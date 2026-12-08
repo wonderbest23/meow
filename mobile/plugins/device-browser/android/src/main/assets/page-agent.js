@@ -19,6 +19,7 @@
     }
     return out.join(" ");
   };
+  var GROUPS = [["amazon.com","amazon.co.jp","amazon.co.uk","amazon.de","amazon.fr","amazon.it","amazon.es","amazon.ca","amazon.com.au","amazon.in","amazon.sg"],["google.com","google.co.kr","google.co.jp","google.co.uk","google.de","google.fr"],["ebay.com","ebay.co.uk","ebay.de","ebay.com.au"],["booking.com"],["agoda.com"],["apple.com","icloud.com"],["microsoft.com","live.com","outlook.com"],["coupang.com","coupangeats.com"],["naver.com"],["kakao.com","daum.net"]];
   var secretItem = function (it) {
     if (!it || FIELD.indexOf(it.kind) < 0) return false;
     var words = norm((it.label || "") + " " + (it.name || "") + " " + (it.autocomplete || ""));
@@ -94,19 +95,22 @@
   }
   return { text: (document.body ? document.body.innerText : "").replace(/[ \t]+/g, " ").slice(0, 6000), elements: out.slice(0, 400) };
 })(); };
+  // 카드 로그인이 채운 아이디 칸(그 요소에 표시 FILLED) — 그 값은 읽기 답에 싣지 않는다(아이디도 휴대폰 밖으로 나가지 않게)
+  var FILLED = "oneulCardFilled";
   var read = function () {
     var part = readScreen() || { text: "", elements: [] };
-    var elements = [], focused = null;
+    var elements = [], focused = null, filled = [], marked = document.querySelectorAll("input");
+    for (var j = 0; j < marked.length; j++) if (marked[j][FILLED] === true && marked[j].value) filled.push(String(marked[j].value).slice(0, 200));
     for (var i = 0; i < part.elements.length; i++) {
       var it = part.elements[i], here = it.focusedHere === true;
       delete it.focusedHere;
-      if (secretItem(it)) it.value = "";
+      if (secretItem(it) || (filled.length && typeof it.value === "string" && filled.indexOf(it.value) >= 0)) it.value = "";
       if (here) focused = elements.length;
       elements.push(it);
     }
-    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, keys: KEYS };
+    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, keys: KEYS, cardLogin: true };
   };
-  var where = function () { return { url: location.href, title: document.title, keys: KEYS }; };
+  var where = function () { return { url: location.href, title: document.title, keys: KEYS, cardLogin: true }; };
   var fire = function (target, type, x, y) {
     var init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, view: window };
     var Ctor = type.indexOf("pointer") === 0 && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
@@ -233,7 +237,71 @@
     box.dispatchEvent(new Event("change", { bubbles: true }));
     return { ok: true };
   };
-  var ops = { read: read, where: where, click: click, type: type, key: key, scroll: scroll, select: select };
+  // 카드 로그인(3판) — 같은 사이트 묶음인가(scope.ts fillAllowed 와 같은 규칙: 같은 호스트 · 하위 주소 · 표의 한 묶음)
+  var bare = function (h) { return String(h || "").toLowerCase().replace(/[.]$/, "").replace(/^www[.]/, ""); };
+  var under = function (h, b) { return h === b || (h.length > b.length && h.slice(h.length - b.length - 1) === "." + b); };
+  var sameSite = function (site, host) {
+    var base = bare(site), page = bare(host);
+    if (!base || !page) return false;
+    if (base === page) return true;
+    var scope = [base];
+    for (var g = 0; g < GROUPS.length; g++) {
+      var hit = false;
+      for (var m = 0; m < GROUPS[g].length; m++) if (under(base, GROUPS[g][m])) hit = true;
+      if (hit) { scope = scope.concat(GROUPS[g]); break; }
+    }
+    for (var s = 0; s < scope.length; s++) if (under(page, scope[s])) return true;
+    return false;
+  };
+  var shown = function (el) {
+    if (!el || el.disabled) return false;
+    var r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return false;
+    var cs = getComputedStyle(el);
+    return cs.visibility !== "hidden" && cs.display !== "none";
+  };
+  var ID_TYPES = ["text", "email", "tel", ""];
+  var LOGIN_BUTTON = /로그인|log ?in|sign ?in/i;
+  var cardLogin = function (a) {
+    if (typeof a.password !== "string" || !a.password || (a.username !== undefined && typeof a.username !== "string")) return { ok: false, why: "args" };
+    if (!sameSite(a.site, location.hostname)) return { ok: false, why: "site" };
+    var pws = [], all = document.querySelectorAll("input");
+    for (var i = 0; i < all.length; i++) if (String(all[i].type).toLowerCase() === "password" && shown(all[i])) pws.push(all[i]);
+    // 비밀번호 칸이 둘 이상(가입 · 비밀번호 바꾸기 화면) — 로그인 화면이 아니다. 넣지 않는다
+    if (pws.length !== 1) return { ok: false, why: pws.length ? "many" : "nopassword" };
+    var pw = pws[0];
+    if (pw.readOnly) return { ok: false, why: "readonly" };
+    var box = pw.form || null;
+    for (var up = pw.parentElement, d = 0; !box && up && up !== document.body && d < 8; up = up.parentElement, d++) if (up.querySelector("button, input[type=submit], [role=button]")) box = up;
+    if (!box) return { ok: false, why: "noform" };
+    // 아이디 칸 — 같은 묶음 안, 비밀번호 칸 앞의 마지막 보이는 글 칸(비밀 칸 · 읽기 전용은 빼고)
+    var id = null, inputs = box.querySelectorAll("input");
+    for (var k = 0; k < inputs.length; k++) {
+      var it = inputs[k];
+      if (it === pw) break;
+      if (ID_TYPES.indexOf(String(it.getAttribute("type") || "").toLowerCase()) >= 0 && shown(it) && !it.readOnly && !secretNode(it)) id = it;
+    }
+    var user = String(a.username || "");
+    if (user && !id) return { ok: false, why: "noid" };
+    // 누를 단추 — 그 묶음의 제출 단추, 없으면 이름이 로그인인 단추 하나
+    var submit = null, named = null, buttons = box.querySelectorAll("button, input[type=submit], input[type=image], [role=button]");
+    for (var b = 0; b < buttons.length; b++) {
+      var bt = buttons[b];
+      if (!shown(bt)) continue;
+      var kind = String(bt.getAttribute("type") || "").toLowerCase();
+      if (!submit && ((bt.tagName === "BUTTON" && (kind === "submit" || (!kind && bt.form))) || (bt.tagName === "INPUT" && (kind === "submit" || kind === "image")))) submit = bt;
+      if (!named && LOGIN_BUTTON.test(norm(bt.innerText || bt.value || bt.getAttribute("aria-label") || ""))) named = bt;
+    }
+    var press = submit || named;
+    if (!press && !pw.form) return { ok: false, why: "nobutton" };
+    if (id && user) { try { id.focus({ preventScroll: true }); } catch (e) { id.focus(); } put(id, user.slice(0, 200), user.slice(0, 200), "insertText"); id[FILLED] = true; }
+    try { pw.focus({ preventScroll: true }); } catch (e) { pw.focus(); }
+    put(pw, a.password.slice(0, 200), null, "insertText");
+    if (press) press.click();
+    else if (typeof pw.form.requestSubmit === "function") pw.form.requestSubmit(); else pw.form.submit();
+    return { ok: true };
+  };
+  var ops = { read: read, where: where, click: click, type: type, key: key, scroll: scroll, select: select, card_login: cardLogin };
   var out;
   try { out = Object.prototype.hasOwnProperty.call(ops, op) ? ops[op](args) : { ok: false, why: "op" }; }
   catch (e) { out = { ok: false, why: "error" }; }

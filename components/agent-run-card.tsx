@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Maximize2, Minimize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { createDeviceBridge, deviceBrowserPlugin, type DeviceBridge } from "../lib/agent/device/bridge";
+import { cardLoginLine, cardLoginOnDevice } from "../lib/agent/device/card-login";
 import { HANDOFF_DONE, HANDOFF_PRIVACY, OTP_GUIDE, handoffGuide } from "../lib/agent/guide";
 import { IDENTITY_APPROVED_LABEL } from "../lib/agent/identity";
 import { HANDOVER_TEXT, HANDOVER_TIMING, realClock, RequestHandover, type Cancel } from "../lib/agent/remote/handover";
@@ -682,7 +683,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   if (vaultLogin) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-vault-login="" hidden={handed === vaultLogin.id || undefined}>
     {handed !== vaultLogin.id && <AgentVaultLoginCard key={vaultLogin.id} site={vaultLogin.vault!}
       {...(vaultLogin.retry ? { notice: vaultLogin.message, ...(typedUser.current && typedUser.current.site === vaultLogin.vault ? { defaultUsername: typedUser.current.username } : {}) } : {})}
-      onSave={(site, username, password, options) => { typedUser.current = { site, username }; return saveVaultLoginFromCard(site, username, password, options); }}
+      /* 기기 길(휴대폰 안 브라우저 일)은 값을 휴대폰 안 화면에 바로 넣는다(card-login.ts) — 작업 서버 · 금고로 보내지 않고, 저장 칸도 없다. 넣은 뒤에는 값 없는 [다 했어요]만(onSaved) */
+      onSave={(site, username, password, options) => { typedUser.current = { site, username }; return deviceRun ? cardLoginOnDevice(site, username, password).then((result): VaultLoginSaveResult => (result.ok ? { ok: true } : { ok: false, why: cardLoginLine(result.why) })) : saveVaultLoginFromCard(site, username, password, options); }}
+      remember={!deviceRun}
       onSay={(text) => notify.current.onSay?.(text)}
       onOtherWay={() => chooseOtherWay(vaultLogin.id)}
       socials={(vaultLogin.options ?? []).filter((option) => socialLoginLabel(option.label))}

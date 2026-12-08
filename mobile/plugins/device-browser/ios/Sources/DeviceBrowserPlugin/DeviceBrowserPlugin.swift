@@ -37,6 +37,8 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
     /// 화면 스크립트가 하는 걸음 · 그 가운데 화면을 바꾸는 걸음(protocol.ts 의 DEVICE_MUTATING 과 같다)
     static let pageOps: Set<String> = ["where", "read", "click", "type", "key", "scroll", "select"]
     static let mutating: Set<String> = ["goto", "click", "type", "key", "scroll", "select"]
+    /// 손님 차례에만 받는 걸음 — 대화 안 로그인 카드가 직접 부른다(lib/agent/device/card-login.ts). 작업 서버는 보낼 수 없다(protocol.ts DEVICE_OPS 에 없다 — 웹 다리가 거른다)
+    static let humanOps: Set<String> = ["card_login"]
     static let maxShot = 1_500_000
     /// http → https 로 바꿔 연 횟수의 상한(한 페이지가 다 뜰 때까지) — 사이트가 https 를 다시 http 로 보내는 되돌이를 끊는다
     static let maxUpgrades = 5
@@ -202,10 +204,13 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
         let op = call.getString("op") ?? ""
         let args = (call.options["args"] as? [String: Any]) ?? [:]
         onMain {
-            guard Self.pageOps.contains(op) else { call.resolve(["result": "{\"ok\":false,\"why\":\"op\"}"]); return }
+            let human = Self.humanOps.contains(op)
+            guard Self.pageOps.contains(op) || human else { call.resolve(["result": "{\"ok\":false,\"why\":\"op\"}"]); return }
             guard self.trustedCaller(), let web = self.current, let agent = self.pageAgent else { call.reject("closed"); return }
-            let changes = Self.mutating.contains(op)
-            if changes && (self.paused || !self.agentTurn) { call.resolve(["paused": true]); return }
+            // 카드 로그인은 손님 차례(turn human)에만 — 에이전트 차례에는 하지 않는다(값은 이 화면 안에서만 쓰고 답에 싣지 않는다)
+            if human && self.agentTurn { call.resolve(["result": "{\"ok\":false,\"why\":\"turn\"}"]); return }
+            let changes = Self.mutating.contains(op) || human
+            if Self.mutating.contains(op) && (self.paused || !self.agentTurn) { call.resolve(["paused": true]); return }
             web.callAsyncJavaScript("return \(agent)(op, args);", arguments: ["op": op, "args": args], in: nil, in: .defaultClient) { result in
                 var text = "{\"ok\":false,\"why\":\"error\"}"
                 if case .success(let value) = result, let answer = value as? String { text = answer }

@@ -60,6 +60,11 @@ export const IDENTITY_APPROVED_STEP = IDENTITY_APPROVED_LABEL;
 export const IDENTITY_FALLBACK = "본인 정보를 대신 넣지 못했어요. 화면에서 직접 인증해 주세요";
 /** [인증했어요]를 눌렀는데 아직 승인 전이면 다시 기다리는 횟수 — 넘으면 화면을 넘긴다 */
 export const IDENTITY_MAX_RETRY = 2;
+/**
+ * 기기 길 로그인 카드(휴대폰 안 브라우저 — 값은 휴대폰 안에서만 넣는다 · lib/agent/device/card-login.ts)를 같은 사이트에 여는 최대 횟수.
+ * 넘으면(같은 사이트 카드가 네 번째로 필요하면) 카드 대신 화면 넘겨받기 — 손님이 화면에서 직접 마친다. 규칙 시험: scripts/device-login-card.test.ts
+ */
+export const DEVICE_CARD_MAX = 3;
 /** 손님이 기기 안 브라우저를 직접 만져 에이전트가 멈췄을 때 — 카드 · 화면 한 줄 */
 export const HUMAN_TOOK_MESSAGE = "직접 하시는 동안 멈췄어요. 다 하시면 [다 했어요]를 눌러 주세요";
 
@@ -188,6 +193,13 @@ export class AgentRun {
   /** 이 일에서 로그인이 된 적이 있는가(되돌린 로그인 상태 · 엔진이 확인한 로그인 · 손님이 화면에서 한 로그인) — 다시 로그인 화면이면 '로그인이 풀렸어요' · 마지막 로그인 카드가 화면 넘겨받기였는가 */
   private loggedIn = false;
   private lastLoginScreen = false;
+  /**
+   * 기기 길 로그인 카드 — 사이트(묶음 호스트)마다 연 횟수 · 지금 떠 있는 기기 카드의 요청 번호 · 손님이 그 카드로 휴대폰 안 화면에 값을 넣고 돌려준 주소.
+   * 그 주소에 있는 동안 두뇌에게 입력칸 값 · 화면 그림을 주지 않는다(값은 휴대폰 안에만 — 엔진은 넣은 값을 모르지만 화면에 남은 값을 읽어 넘기지도 않는다)
+   */
+  private readonly deviceCards = new Map<string, number>();
+  private deviceCardId: string | null = null;
+  private cardTyped: string | null = null;
   /*
    * 손님에게 넘기는 장면 표(lib/rules/human-demands.json · demands.ts)의 진행 — 두뇌에게 묻기 전에 엔진이 화면을 읽고 카드로 넘긴다(AI 0번)
    *   code      인증번호 카드를 낸 화면 · 손님이 마쳤다고 했나     approval  앱 승인 기다림 · 승인했다고 했나 · 다시 물은 횟수
@@ -377,6 +389,8 @@ export class AgentRun {
     let url = "";
     try { url = await this.opts.driver.url(); } catch { /* 아래에서 실패 처리 */ }
     if (!(await this.addressOk(url)).ok) { await this.finish("failed", failLine("off_site")); return; }
+    // 기기 길 로그인 카드에 답했다 — 손님이 휴대폰 안 화면에 값을 넣었다. 그 주소에 있는 동안 입력칸 값 · 화면 그림은 두뇌에게 가지 않는다(observe)
+    if (this.deviceCardId === request.id) { this.deviceCardId = null; this.cardTyped = url; }
     this.record("human", HANDOFF_STEP);
     this.history.push({ by: "human", reason });
     if (reason === "payment" && this.payment?.state === "handed" && await this.paymentChecked()) return;
@@ -688,18 +702,20 @@ export class AgentRun {
     const { driver, brain } = this.opts;
     const [url, title, read] = [known ?? await driver.url(), await driver.title(), await driver.read()];
     if (this.tainted && this.tainted.url !== url) this.tainted = null;
+    if (this.cardTyped && this.cardTyped !== url) this.cardTyped = null;
     const keys = this.tainted?.keys;
     // 본인확인 정보를 넣은 화면이 아직 떠 있는가(화면 밖으로 넘친 칸까지 본다) — 떠 있는 동안 그 칸의 값과 화면 그림을 두뇌에게 주지 않는다
     const step = this.hint?.identity;
     if (this.identity.poured && step) { const all = await this.everything(); if (!step.fields.some((field) => findIdentityElement(all.elements, field.label, "field"))) this.identity.poured = false; }
     const hidden = this.identity.poured && step ? new Set(step.fields.map((field) => findIdentityElement(read.elements, field.label, "field")).filter(Boolean)) : null;
-    const elements = keys || hidden ? read.elements.map((el) => keys?.has(elementKey(el)) || hidden?.has(el) ? { ...el, value: "" } : el) : read.elements;
+    const typed = this.cardTyped !== null;
+    const elements = keys || hidden || typed ? read.elements.map((el) => keys?.has(elementKey(el)) || hidden?.has(el) || (typed && (el.kind === "input" || el.kind === "textarea")) ? { ...el, value: "" } : el) : read.elements;
     const observation: Observation = { url, title, text: read.text, elements, focused: read.focused };
     // 읽은 화면의 숫자 열쇠를 모은다(가린 칸 값은 이미 비었다) — 맺음 글 · 결과의 숫자는 이 일에서 읽은 화면에 있던 수만 나간다
     this.numbers.add(title); this.numbers.add(read.text);
     for (const el of elements) { this.numbers.add(el.label); this.numbers.add(el.value); }
     // 금고 값을 가려지지 않는 칸에 넣은 화면이면 그림을 주지 않는다
-    if (brain.wantsScreenshot && !this.tainted && !this.identity.poured) {
+    if (brain.wantsScreenshot && !this.tainted && !this.identity.poured && !this.cardTyped) {
       observation.screenshot = await driver.screenshot();
       // 기기가 빈 그림(한 색)이라 그림 대신 까닭을 보냈다 — 두뇌는 그림 없이 요소 목록으로 일하고, 호출 기록에 까닭 blank
       if (!observation.screenshot.length && driver.lastShotWhy === "blank") observation.screenshotWhy = "blank";
@@ -905,11 +921,23 @@ export class AgentRun {
     const socials = ask.kind === "login" && reason === "login" ? socialWays(all) : [];
     // 소셜 로그인 단추만 있는 화면 · 부탁에 소셜 가입이라고 한 일은 아이디 · 비밀번호 칸이 소용없다 — 단추가 읽혔으면 칸 없는 단추 카드, 안 읽혔으면 처음부터 화면 넘겨받기
     const fits = vaultCardFits({ elements: all, goal: this.task.goal });
-    const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && (this.opts.connect ? (observation.elements ?? []).some((element) => element.inputType === "password") || socials.length > 0 : !hasSession) && loginSaveAllowed(observation.url)
+    const passwordShown = (observation.elements ?? []).some((element) => element.inputType === "password");
+    const serverCard = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && (this.opts.connect ? passwordShown || socials.length > 0 : !hasSession) && loginSaveAllowed(observation.url)
       && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url)))
       && (fits || socials.length > 0)
       // 손님이 화면에서 로그인하고 마쳤다고 했는데 아직 로그인 화면 — 같은 화면을 다시(카드로 바꾸지 않는다)
-      && !(retry && this.lastLoginScreen) ? scopeHost(siteOf(observation.url)) : "";
+      && !(retry && this.lastLoginScreen);
+    /*
+     * 기기 길(휴대폰 안 브라우저) 로그인 카드 — 금고 · 잠근 상자 없이 같은 카드를 연다. 값은 앱 안 카드 → 앱 부품 → 휴대폰 안 화면으로만 가고(lib/agent/device/card-login.ts),
+     * 작업 서버에는 값 없는 [다 했어요]만 온다. 기기가 그 걸음을 한다고 알렸을 때(드라이버 cardLogin — 새 앱 빌드)만, 비밀번호 칸 · 소셜 단추가 보일 때만.
+     * 예전 앱 · 보안문자 · QR · 2단계 인증(비밀번호 칸 없음) · 같은 사이트 카드가 DEVICE_CARD_MAX 번을 넘음 → 지금처럼 화면 넘겨받기([열기])
+     */
+    const cardHost = scopeHost(siteOf(observation.url));
+    const deviceCard = !serverCard && ask.kind === "login" && reason === "login" && this.opts.driver.cardLogin === true && loginSaveAllowed(observation.url)
+      && ((passwordShown && fits) || socials.length > 0)
+      && !(retry && this.lastLoginScreen)
+      && Boolean(cardHost) && (this.deviceCards.get(cardHost) ?? 0) < DEVICE_CARD_MAX;
+    const vaultSite = serverCard ? cardHost : deviceCard ? cardHost : "";
     // 금고 카드를 낼 때 로그인 화면의 다른 길(아이디 찾기 · 일회용 번호 · QR …)이 보이면 — 카드의 보기로 싣고, 처음 카드면 한 줄에 미리 알린다(ways.ts)
     const ways = vaultSite && fits ? loginWays(all) : [];
     const options = vaultSite ? cardOptions(ways, socials) : [];
@@ -917,7 +945,9 @@ export class AgentRun {
     const elsewhere = vaultSite && !loginAgain && this.before && !urlAllowed(observation.url, this.before) ? `${vaultSite}에 로그인해 주세요` : "";
     const said = paid?.message || elsewhere || ask.message || askMessage(reason);
     const message = ways.length && !loginAgain ? `${said.replace(/[.\s]+$/, "")}.${waysHint(ways)}` : said;
-    const request = this.open({ kind: ask.kind, reason, message, ...(options.length ? { options } : {}), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false, ...(fits ? {} : { socialOnly: true }) } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
+    const request = this.open({ kind: ask.kind, reason, message, ...(options.length ? { options } : {}), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false, ...(fits && (!deviceCard || passwordShown) ? {} : { socialOnly: true }) } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
+    this.deviceCardId = null;
+    if (deviceCard) { this.deviceCards.set(cardHost, (this.deviceCards.get(cardHost) ?? 0) + 1); this.deviceCardId = request.id; }
     if (ask.kind === "approve" && ask.autonomy && action) {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };

@@ -24,6 +24,11 @@ export function deviceBrowserEnabled(env?: Record<string, string | undefined>): 
   return source[DEVICE_BROWSER_ENV] === "1";
 }
 
+/*
+ * 작업 서버가 보낼 수 있는 걸음 — 카드 로그인(card_login — 손님이 대화 안 카드에 넣은 아이디 · 비밀번호를 휴대폰 안 화면에 넣기)은 여기에 없다.
+ * 그 걸음은 앱 안 카드만 앱 부품을 직접 불러 한다(lib/agent/device/card-login.ts) — 값이 작업 서버 · 기록 · 두뇌를 지나지 않는다. 다리(bridge.ts)는 이 표로 걸러 작업 서버가 보낸 card_login 을 거절한다.
+ * 규칙 시험: scripts/device-login-card.test.ts
+ */
 export const DEVICE_OPS = ["open", "goto", "where", "read", "click", "type", "key", "scroll", "select", "shot", "turn", "close"] as const;
 export type DeviceOp = (typeof DEVICE_OPS)[number];
 /** 화면을 바꾸는 걸음 — 손님이 만져서 멈춘 동안 기기가 하지 않는다 · 끊겼다 다시 붙어도 다시 보내지 않는다 */
@@ -74,6 +79,10 @@ export const PAGE_KEY_FRACTION = 0.85;
 export function cleanDeviceKeys(raw: unknown): string[] {
   const keys = raw && typeof raw === "object" ? (raw as Record<string, unknown>).keys : null;
   return Array.isArray(keys) ? keys.filter((key): key is string => typeof key === "string" && DEVICE_KEYS.includes(key)) : [];
+}
+/** 기기가 카드 로그인(화면 스크립트 3판 — 다음 앱 빌드)을 한다고 알렸는가(where · read 답의 cardLogin:true). 알리지 않는 예전 앱이면 false — 엔진은 지금처럼 화면 넘겨받기 */
+export function cleanDeviceCardLogin(raw: unknown): boolean {
+  return Boolean(raw && typeof raw === "object" && (raw as Record<string, unknown>).cardLogin === true);
 }
 export type DeviceKeyStep = { op: "key"; key: string } | { op: "scroll"; dy: number };
 /** 두뇌 키 하나 → 기기 걸음 하나, 못 쓰면 null. known: 이 기기가 하는 키(DEVICE_BASE_KEYS + 알린 키) · viewHeight: 기기 화면 높이(CSS px) */

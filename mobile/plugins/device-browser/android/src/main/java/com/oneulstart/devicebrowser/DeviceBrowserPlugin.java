@@ -53,6 +53,8 @@ import java.util.Set;
 public class DeviceBrowserPlugin extends Plugin {
     private static final Set<String> PAGE_OPS = new HashSet<>(Arrays.asList("where", "read", "click", "type", "key", "scroll", "select"));
     private static final Set<String> MUTATING = new HashSet<>(Arrays.asList("goto", "click", "type", "key", "scroll", "select"));
+    /** 손님 차례에만 받는 걸음 — 대화 안 로그인 카드가 직접 부른다(lib/agent/device/card-login.ts). 작업 서버는 보낼 수 없다(protocol.ts DEVICE_OPS 에 없다 — 웹 다리가 거른다) */
+    private static final Set<String> HUMAN_OPS = new HashSet<>(Arrays.asList("card_login"));
     private static final int MAX_SHOT = 1_500_000;
     /** http → https 로 바꿔 연 횟수의 상한(한 페이지가 다 뜰 때까지) — 되돌이를 끊는다 */
     private static final int MAX_UPGRADES = 5;
@@ -290,11 +292,14 @@ public class DeviceBrowserPlugin extends Plugin {
         JSObject args = call.getObject("args", new JSObject());
         main.post(() -> {
             JSObject out = new JSObject();
-            if (!PAGE_OPS.contains(op)) { out.put("result", "{\"ok\":false,\"why\":\"op\"}"); call.resolve(out); return; }
+            boolean human = HUMAN_OPS.contains(op);
+            if (!PAGE_OPS.contains(op) && !human) { out.put("result", "{\"ok\":false,\"why\":\"op\"}"); call.resolve(out); return; }
             String agent = pageAgent();
             if (!trustedCaller() || web == null || agent == null) { call.reject("closed"); return; }
-            boolean changes = MUTATING.contains(op);
-            if (changes && (paused || !agentTurn)) { out.put("paused", true); call.resolve(out); return; }
+            // 카드 로그인은 손님 차례(turn human)에만 — 에이전트 차례에는 하지 않는다(값은 이 화면 안에서만 쓰고 답에 싣지 않는다)
+            if (human && agentTurn) { out.put("result", "{\"ok\":false,\"why\":\"turn\"}"); call.resolve(out); return; }
+            boolean changes = MUTATING.contains(op) || human;
+            if (MUTATING.contains(op) && (paused || !agentTurn)) { out.put("paused", true); call.resolve(out); return; }
             WebView view = web;
             String script = "(" + agent + ")(" + JSONObject.quote(op) + "," + args.toString() + ")";
             view.evaluateJavascript(script, (value) -> {
