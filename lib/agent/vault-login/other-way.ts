@@ -37,6 +37,13 @@ export function socialWays(elements: readonly Pick<ScreenElement, "label" | "kin
   return out.slice(0, SOCIAL_WAYS_MAX);
 }
 
+/**
+ * 소셜 단추를 누른 뒤의 넘어감(runner.ts hop)을 좁히는 값 한 곳 —
+ *   looks  누른 뒤 원래 사이트에서 이만큼 화면을 봐도 밖으로 안 나가면 닫는다(누른 단추가 넘어가지 않은 것)
+ *   hosts  넘어가며 이 일의 사이트에 더할 수 있는 호스트 수(인증 서버 → 로그인 서버 식의 연쇄용). 넘으면 더하지 않고 닫는다
+ */
+export const SOCIAL_HOP = { looks: 3, hosts: 3 } as const;
+
 /** 로그인 화면에 소셜 로그인 단추가 있는가 */
 export function socialLoginButtons(elements: readonly Pick<ScreenElement, "label" | "kind">[] = []): string[] {
   return elements.filter((element) => (element.kind === "button" || element.kind === "link") && socialLoginLabel(element.label)).map((element) => element.label);

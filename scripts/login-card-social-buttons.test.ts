@@ -5,9 +5,9 @@ import { AGENT_KEY_HEADER } from "../lib/agent/remote/token";
 import { memoryLedger } from "../lib/agent/run/cost-meter";
 import { cleanRequest } from "../lib/agent/run/requests";
 import { createScriptedBrain } from "../lib/agent/run/scripted-brain";
-import type { Brain } from "../lib/agent/run/types";
+import type { AgentAction, Brain } from "../lib/agent/run/types";
 import { saveVaultItemOnRunner } from "../lib/agent/vault-login/runner-save";
-import { socialLoginLabel, socialWays } from "../lib/agent/vault-login/other-way";
+import { SOCIAL_HOP, socialLoginLabel, socialWays } from "../lib/agent/vault-login/other-way";
 import { newTransitKeys, sealForRunner, transitPrivateKey } from "../lib/agent/vault-login/transit";
 import { ephemeralKeyRing } from "../lib/agent/vault-sealed/crypto";
 import { MemorySealedStore } from "../lib/agent/vault-sealed/store";
@@ -26,6 +26,9 @@ import { memorySummaries, readConfig, RunnerCore, type PublicRun } from "./agent
  *   4) 넘어간 화면에 아이디 · 비밀번호 칸이 있으면 그 사이트 이름으로 금고 카드가 다시 — 연결 · 맡긴 일 둘 다. 카드 값으로 로그인이 이어진다
  *   5) 카드로 안 되는 화면 — 보안문자는 화면 넘겨받기, 휴대폰 앱 승인 기다림은 표(lib/rules/human-demands.json)의 앱 승인 카드
  *   6) 소셜 단추만 있는 화면 · '네이버로 가입했어' 류 부탁도 단추가 읽혔으면 단추 카드 먼저(칸 없는 카드) — 단추가 안 읽히면 예전처럼 화면 넘겨받기
+ *   7) 넘어감(hop)은 좁다 — 소셜 단추를 누른 직후의 넘어감에만 열리고(SOCIAL_HOP.looks 번 안에 밖으로 안 나가면 닫힘), 더하는 호스트는 SOCIAL_HOP.hosts 개까지,
+ *      두뇌의 걸음이 한 번이라도 실행되면 그 뒤 새 호스트는 더하지 않는다(이미 더한 호스트 안의 금고 카드 로그인 · 원래 사이트로 돌아오기는 그대로),
+ *      일이 끝나거나 손님이 다른 카드에 답하면 닫힌다
  */
 const ROOT = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
@@ -42,7 +45,9 @@ const RIGHT = { username: "MARK-social-id@example.com", password: "MARK-social-p
 const owner = (name: string) => `social-btn-${name}`.padEnd(32, "x");
 const SHOP: AgentConnection = { id: "test-shop", name: "시험 가게", category: "sell", summary: "시험이에요.", loginUrl: `https://${SITE}/login`, site: SITE, allow: [SITE], loginPage: [/\/login$/], keepDays: 30, status: "ready", verified: true, probe: { at: "2026-12-08", headless: "ok", headed: "ok" } };
 
-async function world(site: Partial<FakeSiteOptions>) {
+/** 엔진 속(시험만 본다) — 넘어감 상태 · 이 일의 사이트 · 닿은 주소 처리 · 끝내기 */
+type Inside = { hop: unknown; sites: string[]; landed(url: string): void; finish(status: "stopped", ended: string | null): Promise<void> };
+async function world(site: Partial<FakeSiteOptions>, brain: { onHop?: AgentAction } = {}) {
   const config = readConfig({ AGENT_RUNNER_KEY: KEY, ANTHROPIC_API_KEY: "synthetic-not-a-real-key", AGENT_ALLOWED_ORIGINS: "https://oneulstart.com" });
   assert.ok(config.ok);
   const vault = new SealedVault(new MemorySealedStore(), await ephemeralKeyRing());
@@ -54,7 +59,7 @@ async function world(site: Partial<FakeSiteOptions>) {
     config: config.config, log: () => {}, summaries: memorySummaries(), stepDelayMs: 0, ledgerFor: () => memoryLedger(), now: () => Date.parse("2026-12-08T01:00:00Z"), schedule: () => () => {},
     recipes: (id) => (id === TEST_RECIPE.id ? TEST_RECIPE : undefined), connections: (id) => (id === SHOP.id ? SHOP : undefined),
     createDriver: async () => { const made = testSite({ host: SITE, login: true, ...site }); sites.push(made); return { driver: made, dispose: async () => {} }; },
-    createBrain: () => { const inner = createScriptedBrain({ loginScreen: /로그인/ }); return { wantsScreenshot: false, async next(input) { if (watch.chosen && input.observation.url === `https://${SITE}/login`) watch.brainOnLogin++; return inner.next(input); } } satisfies Brain; },
+    createBrain: () => { const inner = createScriptedBrain({ loginScreen: /로그인/ }); let once = brain.onHop; return { wantsScreenshot: false, async next(input) { if (watch.chosen && input.observation.url === `https://${SITE}/login`) watch.brainOnLogin++; if (once && input.observation.url.startsWith(`https://${HOP}/`)) { const step = once; once = undefined; return step; } return inner.next(input); } } satisfies Brain; },
     sealedFor: (who) => vault.forCustomer(who),
     saveVaultItem: (who, item) => saveVaultItemOnRunner(vault, privateKey, who, item),
     openVaultItem: (into, who, item) => saveVaultItemOnRunner(into, privateKey, who, item),
@@ -82,7 +87,8 @@ async function world(site: Partial<FakeSiteOptions>) {
     assert.equal((await call("POST", `/runs/${id}/answer`, { requestId: now.request!.id, answer: { action: "done" } })).json.ok, true);
     return settle(id, now);
   };
-  return { sites, watch, call, state, settle, connect, task, press, submit };
+  const inside = (id: string) => (core as unknown as { live: Map<string, { run: Inside }> }).live.get(id)!.run;
+  return { sites, watch, call, state, settle, connect, task, press, submit, inside };
 }
 
 const SOCIAL_LABELS = ["네이버로 로그인", "카카오로 로그인"];
@@ -198,6 +204,75 @@ const SOCIAL_LABELS = ["네이버로 로그인", "카카오로 로그인"];
     // 손님 화면으로 가는 길에서도 표시가 남는다(로그인 요청에만)
     assert.equal(cleanRequest({ id: "req-1", kind: "login", status: "pending", reason: "login", message: "", since: 1, socialOnly: true, vault: SITE })?.socialOnly, true);
     assert.equal(cleanRequest({ id: "req-1", kind: "choice", status: "pending", reason: "confirm", message: "", since: 1, socialOnly: true })?.socialOnly, undefined);
+  });
+
+  await rule("7) 넘어감(hop)은 좁다 — 누른 직후에만 · 호스트 수 상한 · 두뇌 걸음 뒤 새 호스트 없음 · 끝 · 다른 답이면 닫힘", async () => {
+    assert.ok(SOCIAL_HOP.looks >= 1 && SOCIAL_HOP.hosts >= 1, "값 한 곳(other-way.ts SOCIAL_HOP)");
+    // 가) 누른 단추가 다른 호스트로 안 넘어감(가짜 사이트는 바로 로그인) — looks 번 안에 닫히고, 그 뒤 닿은 다른 호스트는 더하지 않는다
+    const stay = await world({ social: "also" });
+    const stayId = await stay.task(owner("hop-stay"));
+    await stay.settle(stayId);
+    await stay.press(stayId, "네이버로 로그인");
+    const s1 = stay.inside(stayId);
+    assert.equal(s1.hop, null, "밖으로 안 나갔으면 닫힌다");
+    s1.landed("https://elsewhere.test/page");
+    assert.ok(!s1.sites.includes("elsewhere.test"), "닫힌 뒤 닿은 호스트는 이 일의 사이트가 아니다");
+    // 나) 원래 사이트에만 머문 채 looks 번 — 닫힌다(두뇌 걸음 없이도). 막 연 넘어감 그대로 놓고 본다
+    s1.hop = { home: [...s1.sites], left: false, looks: 0, added: 0 };
+    for (let i = 1; i < SOCIAL_HOP.looks; i++) { s1.landed(`https://${SITE}/login`); assert.ok(s1.hop, `${i} 번째까지는 열려 있다`); }
+    s1.landed(`https://${SITE}/login`);
+    assert.equal(s1.hop, null, `${SOCIAL_HOP.looks} 번 안에 밖으로 안 나가면 닫힌다`);
+    s1.landed("https://elsewhere2.test/page");
+    assert.ok(!s1.sites.includes("elsewhere2.test"));
+    // 넘어가는 동안의 금고 카드
+    const run = await world({ social: "also", socialHop: { host: HOP, account: RIGHT } });
+    const runId = await run.task(owner("hop-cap"));
+    await run.settle(runId);
+    await run.press(runId, "네이버로 로그인");
+    const r = run.inside(runId);
+    assert.ok(r.hop, "넘어간 서비스의 금고 카드를 기다리는 동안은 열려 있다");
+    assert.ok(r.sites.includes(HOP), "넘어간 호스트는 더해졌다");
+    // 다) 호스트 수 상한 — 더한 것까지 SOCIAL_HOP.hosts 개, 넘으면 더하지 않고 닫힌다
+    for (let i = 1; i <= SOCIAL_HOP.hosts + 1; i++) r.landed(`https://chain${i}.social.test/step`);
+    const added = r.sites.filter((host) => host === HOP || /^chain\d+\.social\.test$/.test(host));
+    assert.equal(added.length, SOCIAL_HOP.hosts, `더한 호스트는 ${SOCIAL_HOP.hosts} 개까지 — ${added.join(",")}`);
+    assert.equal(r.hop, null, "상한을 넘으면 닫힌다");
+    // 라) 끝나면 닫힌다
+    const end = await world({ social: "also", socialHop: { host: HOP, account: RIGHT } });
+    const endId = await end.task(owner("hop-end"));
+    await end.settle(endId);
+    await end.press(endId, "네이버로 로그인");
+    const e = end.inside(endId);
+    assert.ok(e.hop);
+    await e.finish("stopped", null);
+    assert.equal(e.hop, null, "일이 끝나면 닫힌다");
+    // 마) 손님이 다른 카드에 답하면(여기서는 넘어간 서비스의 금고 카드) 닫힌다 — 이미 더한 호스트 안의 로그인 · 돌아오기는 그대로
+    const ans = await world({ social: "also", socialHop: { host: HOP, account: RIGHT } });
+    const ansId = await ans.task(owner("hop-answer"));
+    await ans.settle(ansId);
+    await ans.press(ansId, "네이버로 로그인");
+    const next = await ans.submit(owner("hop-answer"), ansId, RIGHT);
+    assert.equal(ans.sites.at(-1)!.loggedIn, true, "이미 더한 호스트 안에서 금고 카드 로그인은 된다");
+    assert.notEqual(next.status, "failed", next.ended ?? "");
+    const a = ans.inside(ansId);
+    assert.ok(a, "일이 아직 살아 있다(신청서 차례)");
+    assert.equal(a.hop, null, "다른 카드에 답하면 닫힌다");
+    a.landed("https://late.test/x");
+    assert.ok(!a.sites.includes("late.test"));
+    // 바) 두뇌의 걸음이 한 번 실행되면 그 뒤 새 호스트는 더하지 않는다 — 금고 카드 로그인 · 원래 사이트로 돌아오기는 그대로(맡긴 일 — 연결하기는 대본이라 두뇌가 없다)
+    const con = await world({ social: "also", socialHop: { host: HOP, account: RIGHT } }, { onHop: { kind: "scroll", dy: 200, note: "아래를 봤어요" } });
+    const conId = await con.task(owner("hop-brain"));
+    await con.settle(conId);
+    const card = await con.press(conId, "카카오로 로그인");
+    assert.equal(card.request?.vault, HOP, `두뇌가 한 걸음 한 뒤에도 넘어간 서비스의 금고 카드 — ${JSON.stringify(card.request)} ${card.ended ?? ""}`);
+    const c = con.inside(conId);
+    assert.equal(c.hop, null, "두뇌 걸음이 실행되면 닫힌다");
+    c.landed("https://after-brain.test/x");
+    assert.ok(!c.sites.includes("after-brain.test"), "그 뒤 닿은 새 호스트는 더하지 않는다");
+    const done = await con.submit(owner("hop-brain"), conId, RIGHT);
+    assert.equal(con.sites.at(-1)!.loggedIn, true, "이미 더한 호스트 안의 금고 카드 로그인은 된다");
+    assert.notEqual(done.status, "failed", `원래 사이트로 돌아와 이어진다 — ${done.ended ?? ""}`);
+    assert.notEqual(done.request?.kind, "login");
   });
 
   if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exit(1); }
