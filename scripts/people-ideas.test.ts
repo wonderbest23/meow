@@ -1,18 +1,24 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { IDEAS_TEXT, IDEA_TAGS, PEOPLE_IDEAS, PEOPLE_IDEAS_ENV, ideaTagLine, ideasByTag, moveSplitItem, peopleIdeasEnabled, peopleIdeasFor } from "../lib/people/ideas";
+import * as IDEAS from "../lib/people/ideas";
+import { IDEAS_TEXT, IDEA_TAGS, PEOPLE_IDEAS, PEOPLE_IDEAS_ENV, ideaTagLine, ideasByTag, moveSplitItem, peopleIdeasEnabled, peopleIdeasFor, type PeopleIdea } from "../lib/people/ideas";
 import { talkGate } from "../lib/talk/gate";
 
 /*
  * 사람 탭 · 직원 연결 아이디어 시안(2026-12-06 사장님: "아이디어로 여러 개 일단 추가해 놔. 내가 뺄 건 빼면 되니까") — 크롬 없이 PR 마다. 실제 화면은 scripts/ui-rules.d/people-ideas.mjs
  *   가) 꺼져 있으면 변화 없음   스위치는 "1" 일 때만 · 화면은 문 뒤에서 값 하나(스위치 + 운영자)로만 덧붙는다
  *   가2) 운영자만               스위치가 켜져도 운영자가 아니면 안 보인다 — 손님에게 대화를 연(TALK_OPEN_TO_ALL) 문을 지난 손님도. 운영 설정에서 켜도 되는 까닭
- *   나) 목록은 한 곳            카드마다 이름 · 한 줄 · 어떤 때 · 꼬리표 · 첫 화면(조각 1개 이상 + 단추) · 번호가 겹치지 않는다 · 8~12개
+ *   나) 목록은 한 곳            카드마다 갈래 · 이름 · 한 줄 · 어떤 때 · 꼬리표 · 첫 화면(조각 2개 이상 + 단추) · 번호 · 이름 · 한 줄이 겹치지 않는다 · 36~45개
+ *                               연결 필요 · 법 확인 카드는 무엇이 필요한지(need)를 적는다 · 바로 카드는 적지 않는다
  *   다) 한 줄 지우면 사라진다    아이디어 번호를 아는 파일은 목록 파일뿐(화면 · 시험이 번호를 적지 않는다) · 지운 목록으로도 고르기가 돈다
  *   라) 시안이다                서버 · 운영 DB · 실제 AI · 문자 · 메일 · 전화 길이 없다 · 화면 파일에 한국어를 적지 않는다(글은 목록 파일)
  *   마) 375 에서 넘치지 않게    글 길이 상한 · 꼬리표 세 가지가 모두 쓰인다 · 맡기기 판은 누르면 반대쪽으로
  *   바) 생김새 = 잰 값 대입      lib/talk/measured.json people · createSheet 값 그대로(새 숫자를 짓지 않는다)
+ *   사) 갈래(2026-12-08 사장님: "카테고리별로 다 만들어서 직접 추가해") — 갈래 표 한 곳 · 모든 카드가 아는 갈래 · 갈래마다 3장 이상 · 갈래마다 '바로' 1장 이상
+ *       · 갈래 + 꼬리표로 고르면 둘 다 맞는 카드만 · 묶음 합 = 전체 · 접힌 묶음은 3장 · 한 덩어리를 지우면 그 카드만 빠진다
+ *   아) 화면 — 갈래 칩(전체 + 표)이 먼저, 꼬리표 칩은 둘째 줄(옅은 칩) · 둘 다 같은 칩 부품 · 갈래 줄은 가로로 밀어 본다(375 에서 줄바꿈 없이)
+ *       · 머리 숫자 = 고른 결과 수 · '전체' 면 갈래 이름 아래 묶음 + [더 보기] · 고른 결과가 없으면 안내 한 줄
  */
 const failures: string[] = [];
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -75,10 +81,16 @@ const LIST = "lib/people/ideas.ts", VIEW = "app/plan/people/PeopleIdeas.tsx", ST
     assert.match(read("wrangler.jsonc"), new RegExp(`"${PEOPLE_IDEAS_ENV}": "1"`), "운영 설정에서 켜 둔다(운영자만 보이는 것이 위에서 보장될 때만)");
   });
 
-  await rule("나) 목록은 한 곳 — 카드마다 이름 · 한 줄 · 어떤 때 · 꼬리표 · 첫 화면(조각 + 단추) · 번호가 겹치지 않는다 · 8~12개", () => {
-    assert.ok(PEOPLE_IDEAS.length >= 8 && PEOPLE_IDEAS.length <= 12, `아이디어 ${PEOPLE_IDEAS.length}개`);
+  await rule("나) 목록은 한 곳 — 카드마다 갈래 · 이름 · 한 줄 · 어떤 때 · 꼬리표 · 첫 화면(조각 2개 + 단추) · 겹치지 않는다 · 36~45개 · 연결 · 법 카드는 need", () => {
+    assert.ok(PEOPLE_IDEAS.length >= 36 && PEOPLE_IDEAS.length <= 45, `아이디어 ${PEOPLE_IDEAS.length}개`);
     assert.equal(new Set(PEOPLE_IDEAS.map((idea) => idea.id)).size, PEOPLE_IDEAS.length, "번호가 겹친다");
     assert.equal(new Set(PEOPLE_IDEAS.map((idea) => idea.name)).size, PEOPLE_IDEAS.length, "이름이 겹친다");
+    assert.equal(new Set(PEOPLE_IDEAS.map((idea) => idea.line)).size, PEOPLE_IDEAS.length, "한 줄 설명이 겹친다");
+    for (const idea of PEOPLE_IDEAS) {
+      if (idea.tag === "now") assert.equal(idea.need, undefined, `${idea.id}: 바로 카드에 필요한 것(need)이 붙었다`);
+      else assert.ok(idea.need?.trim(), `${idea.id}: ${idea.tag} 카드는 무엇이 필요한지(need)를 적는다`);
+      assert.ok(idea.first.blocks.length >= 2 && idea.first.blocks.length <= 3, `${idea.id}: 첫 화면 조각 ${idea.first.blocks.length}개(2~3)`);
+    }
     const tags = new Set<string>(IDEA_TAGS.map((tag) => tag.id));
     for (const idea of PEOPLE_IDEAS) {
       assert.match(idea.id, /^[a-z][a-z0-9]*$/, idea.id);
@@ -107,6 +119,16 @@ const LIST = "lib/people/ideas.ts", VIEW = "app/plan/people/PeopleIdeas.tsx", ST
     assert.ok(!ideasByTag(PEOPLE_IDEAS[0].tag, fewer).some((idea) => idea.id === PEOPLE_IDEAS[0].id));
     assert.deepEqual(ideasByTag(null, []), []);
     assert.equal(IDEA_TAGS.reduce((sum, tag) => sum + ideasByTag(tag.id).length, 0), PEOPLE_IDEAS.length, "꼬리표별 합 = 전체");
+    // 어느 한 덩어리를 지워도 그 카드만 빠진다 — 묶음 · 갈래 고르기 · 꼬리표 고르기 모두
+    const { ideaGroups, ideasBy } = IDEAS;
+    assert.equal(typeof ideaGroups, "function", "ideaGroups"); assert.equal(typeof ideasBy, "function", "ideasBy");
+    for (const gone of PEOPLE_IDEAS) {
+      const rest = PEOPLE_IDEAS.filter((idea) => idea !== gone);
+      const before = ideaGroups({ category: null, tag: null }), after = ideaGroups({ category: null, tag: null }, rest);
+      const ids = (groups: typeof before) => groups.flatMap((group) => group.ideas.map((idea) => idea.id));
+      assert.deepEqual(ids(after), ids(before).filter((id) => id !== gone.id), `${gone.id} 를 지우면 그 카드만 빠진다`);
+      assert.deepEqual(ideasBy({ category: gone.category, tag: null }, rest).map((idea) => idea.id), ideasBy({ category: gone.category, tag: null }).map((idea) => idea.id).filter((id) => id !== gone.id));
+    }
   });
 
   await rule("라) 시안이다 — 서버 · 운영 DB · 실제 AI · 발송 길이 없다 · 화면 파일에 한국어를 적지 않는다", () => {
@@ -132,6 +154,8 @@ const LIST = "lib/people/ideas.ts", VIEW = "app/plan/people/PeopleIdeas.tsx", ST
       }
     }
     for (const tag of IDEA_TAGS) assert.ok(ideasByTag(tag.id).length >= 2, `꼬리표 '${tag.label}' 이 두 장도 안 된다`);
+    for (const category of IDEAS.IDEA_CATEGORIES ?? []) assert.ok([...category.label].length <= 10, `갈래 이름 '${category.label}' 이 길다`);
+    for (const idea of PEOPLE_IDEAS) assert.ok([...idea.first.note].length <= 60, `${idea.id} 첫 화면 안내가 길다(${[...idea.first.note].length})`);
     assert.equal(ideaTagLine({ ...PEOPLE_IDEAS[0], tag: "now", need: undefined }), IDEA_TAGS[0].label);
     assert.equal(ideaTagLine({ ...PEOPLE_IDEAS[0], tag: "law", need: "x" }), `${IDEA_TAGS[2].label} · x`);
     const board = { left: ["a", "b"], right: ["c"] };
@@ -159,6 +183,63 @@ const LIST = "lib/people/ideas.ts", VIEW = "app/plan/people/PeopleIdeas.tsx", ST
     const people = read("app/plan/people/people.module.css"), action = decl(css, ".action"), submit = decl(people, ".submit");
     for (const key of ["min-height", "border-radius", "background", "color", "font-size", "font-weight"]) assert.equal(action[key], submit[key], `큰 단추 ${key} = 사람 추가 시트 단추`);
     assert.match(code(read(VIEW)), /<TalkSheet name="people-idea"/, "첫 화면은 같은 시트 부품(막 · 손잡이 · 뒤로 표)");
+  });
+
+  await rule("사) 갈래 — 표 한 곳 · 모든 카드가 아는 갈래 · 갈래마다 3장 이상(바로 1장 이상) · 갈래 + 꼬리표 고르기 · 묶음 합 = 전체 · 접으면 3장", () => {
+    const { IDEA_CATEGORIES, IDEAS_PER_GROUP, ideaGroups, ideasBy, groupShown } = IDEAS;
+    assert.ok(Array.isArray(IDEA_CATEGORIES) && IDEA_CATEGORIES.length >= 8, "갈래 표(IDEA_CATEGORIES)가 있다");
+    const cats = new Set<string>(IDEA_CATEGORIES.map((category) => category.id));
+    assert.equal(cats.size, IDEA_CATEGORIES.length, "갈래 번호가 겹친다");
+    assert.equal(new Set(IDEA_CATEGORIES.map((category) => category.label)).size, IDEA_CATEGORIES.length, "갈래 이름이 겹친다");
+    for (const category of IDEA_CATEGORIES) assert.match(category.id, /^[a-z][a-z0-9]*$/, category.id);
+    for (const idea of PEOPLE_IDEAS) {
+      assert.ok(cats.has(idea.category), `${idea.id}: 모르는 갈래 '${idea.category}'`);
+      assert.ok(!cats.has(idea.id), `${idea.id}: 아이디어 번호가 갈래 번호와 같다(헷갈린다)`);
+    }
+    for (const category of IDEA_CATEGORIES) {
+      const mine = PEOPLE_IDEAS.filter((idea) => idea.category === category.id);
+      assert.ok(mine.length >= 3, `갈래 '${category.label}' 이 ${mine.length}장(3장 이상)`);
+      assert.ok(mine.some((idea) => idea.tag === "now"), `갈래 '${category.label}' 에 지금 바로 되는 카드가 없다`);
+    }
+    assert.ok(Number.isInteger(IDEAS_PER_GROUP) && IDEAS_PER_GROUP > 1 && IDEAS_PER_GROUP < PEOPLE_IDEAS.length, "접힌 묶음 장 수는 한 장보다 많고 전체보다 적다");
+    for (const category of [null, ...IDEA_CATEGORIES.map((item) => item.id)]) for (const tag of [null, ...IDEA_TAGS.map((item) => item.id)]) {
+      const picked = ideasBy({ category, tag });
+      assert.ok(picked.every((idea) => (!category || idea.category === category) && (!tag || idea.tag === tag)), `${category}·${tag}: 다른 카드가 섞였다`);
+      assert.equal(picked.length, PEOPLE_IDEAS.filter((idea) => (!category || idea.category === category) && (!tag || idea.tag === tag)).length, `${category}·${tag}: 빠진 카드`);
+      const groups = ideaGroups({ category, tag });
+      assert.equal(groups.reduce((sum, group) => sum + group.ideas.length, 0), picked.length, `${category}·${tag}: 묶음 합 = 고른 결과`);
+      assert.ok(groups.every((group) => group.ideas.length > 0), "빈 묶음은 그리지 않는다");
+      assert.deepEqual(groups.map((group) => group.category.id), IDEA_CATEGORIES.map((item) => item.id).filter((id) => groups.some((group) => group.category.id === id)), "묶음 순서 = 표 순서");
+      for (const group of groups) {
+        assert.equal(groupShown(group.ideas, false).length, Math.min(IDEAS_PER_GROUP, group.ideas.length));
+        assert.equal(groupShown(group.ideas, true).length, group.ideas.length);
+      }
+    }
+    const one: PeopleIdea[] = [{ ...PEOPLE_IDEAS[0] }];
+    assert.equal(ideaGroups({ category: null, tag: null }, one).length, 1, "카드 한 장이면 묶음 하나");
+    assert.deepEqual(ideaGroups({ category: null, tag: null }, []), []);
+  });
+
+  await rule("아) 화면 — 갈래 칩이 먼저(표에서) · 꼬리표 칩은 둘째 줄 · 같은 칩 부품 · 갈래 줄은 가로로 밀기 · 머리 숫자 = 고른 결과 · 묶음 + 더 보기 · 빈 결과 안내", () => {
+    const view = code(read(VIEW)), css = read(STYLE);
+    const catAt = view.indexOf("data-people-idea-cat="), tagAt = view.indexOf("data-people-idea-filter=");
+    assert.ok(catAt > 0 && tagAt > catAt, "갈래 칩 줄이 꼬리표 칩 줄보다 먼저");
+    assert.match(view, /IDEA_CATEGORIES\.map\(/, "갈래 칩은 표(IDEA_CATEGORIES)에서 만든다");
+    assert.match(view, /IDEA_TAGS\.map\(/, "꼬리표 칩은 표(IDEA_TAGS)에서 만든다");
+    assert.match(view, /className=\{`\$\{styles\.chip\} \$\{styles\.soft\}`\}/, "꼬리표 칩 = 같은 칩 부품(styles.chip)에 옅은 표시(styles.soft)만 덧붙인다");
+    assert.ok((view.match(/styles\.chip\b/g)?.length ?? 0) >= 4, "갈래 칩 · 꼬리표 칩 · 고르기 칩 · 더 보기가 같은 칩 부품");
+    assert.match(view, /data-people-ideas-count="">\{picked\.length\}/, "머리 숫자 = 고른 결과 수(보이는 장 수가 아니라)");
+    assert.match(view, /ideaGroups\(/, "묶음은 ideaGroups 로");
+    assert.match(view, /groupShown\(/, "접힌 묶음은 groupShown 으로");
+    assert.match(view, /data-people-idea-more=/, "[더 보기] 단추");
+    assert.match(view, /IDEAS_TEXT\.none/, "고른 결과가 없으면 안내 한 줄");
+    const scroll = decl(css, ".scroll");
+    assert.equal(scroll["flex-wrap"], "nowrap", "갈래 줄은 줄바꿈하지 않는다");
+    assert.match(scroll["overflow-x"] ?? "", /^(auto|scroll)$/, "갈래 줄은 가로로 밀어 본다");
+    const soft = decl(css, ".soft"), softOn = decl(css, `.soft[aria-pressed="true"]`);
+    assert.equal(soft.background, "transparent", "꼬리표 줄은 옅게(바탕 없음)");
+    assert.equal(hex(softOn.background), hex(M.people.chipOff), "옅은 칩을 고르면 칩 바탕(잰 값)");
+    const group = decl(css, ".group"); assert.equal(group["font-size"], px(M.people.emptyText)); assert.equal(group.padding, `0 0 0 ${px(M.people.groupTextLeft)}`);
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙 실패`); process.exitCode = 1; }
