@@ -13,6 +13,7 @@ import { EXPLORE_MINE_HASH, EXPLORE_VIEW_HASH } from "../../../lib/explore/tasks
 import { SHOWCASE_LIST_STATE_KEY, SHOWCASE_PAGE as PAGE, parseShowcaseListState, showcaseDay, type ShowcaseListState } from "../../../lib/explore/showcase-view";
 import explore from "./explore.module.css";
 import styles from "./showcase.module.css";
+import FundingRealStrip from "../funding/FundingRealStrip";
 
 /*
  * 찾아보기의 '사업 구경' 보기 — '이런 사업은 어때요'(오늘창업이 만든 예시 사업 · 목업). 줄을 누르면 상세(/plan/explore/showcase/<id>).
@@ -158,6 +159,7 @@ export default function ShowcaseSection() {
       </div>
     </> : purpose === "fund" ? <>
       <p className={styles.fundNote} data-showcase-fund-note="">{SHOWCASE_FUND_NOTE}</p>
+      <FundingRealStrip />
       <div className={styles.chips} role="group" aria-label={SHOWCASE_SECTION_TEXT.kinds}>
         {kinds.map((item) => <button key={item.id} type="button" className={explore.chip} aria-pressed={kind === item.id} onClick={() => pick(setKind)(item.id)} data-showcase-kind={item.id}>{item.label}</button>)}
         {SHOWCASE_FUND_SORTS.map((item) => <button key={item.id} type="button" className={explore.chip} aria-pressed={fundSort === item.id} onClick={() => pick(setFundSort)(item.id)} data-showcase-fund-sort={item.id}>{item.label}</button>)}

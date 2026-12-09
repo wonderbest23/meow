@@ -1,0 +1,87 @@
+/*
+ * 보상형 펀딩(실제 돈) 화면 — 모집 · 참여 확인 시트 · 내 참여 · 창업자 모집 만들기 · 현황. 휴대폰 375px 전용.
+ * 틀 안 화면 규칙(scripts/frame-vocabulary.test.ts): 색은 실측 토큰(--ui-*)만 · 글자 px(잰 크기) · 모서리 잰 값 · 테두리 판 없음(구분선만).
+ * 부품 값은 사업 구경 상세와 같은 종류(하위 화면 회색 바탕 + 흰 카드 20 · 값 줄 · 타일 16 · 검정 알약 48 · 시트는 components/talk-sheet).
+ */
+.screen { display: grid; align-content: start; gap: 12px; min-width: 0; padding-bottom: 24px; }
+.screen > * { min-width: 0; }
+.layer { display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: 20px; background: var(--ui-card); color: var(--ui-ink); }
+.layer > * { min-width: 0; }
+.layer h2 { margin: 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 1.3; }
+.title { margin: 0; color: var(--ui-ink); font-size: 21px; font-weight: 700; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.text { margin: 0; color: var(--ui-ink); font-size: 15px; line-height: 1.5; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.small { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.meta { margin: 0; color: var(--ui-faint); font-size: 14px; line-height: 1.3; }
+.strong { margin: 0; color: var(--ui-ink); font-size: 15px; font-weight: 700; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+
+.figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; }
+.figure b { color: var(--ui-ink); font-size: 21px; font-weight: 700; line-height: 1.3; }
+.figure span { color: var(--ui-sub); font-size: 14px; line-height: 1.3; }
+.bar { height: 8px; border-radius: 999px; background: var(--ui-meter); overflow: hidden; }
+.bar span { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: var(--ui-ink); }
+
+.notice { display: grid; gap: 6px; min-width: 0; padding: 12px 14px; border-radius: 16px; background: var(--ui-soft); }
+
+.rows { display: grid; min-width: 0; margin: 0; }
+.rows div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; min-height: 53px; }
+.rows div + div { border-top: 1px solid var(--ui-card-line); }
+.rows dt { flex: none; color: var(--ui-ink); font-size: 15px; line-height: 1.3; }
+.rows dd { min-width: 0; margin: 0; padding: 8px 0; color: var(--ui-value); font-size: 15px; line-height: 1.35; text-align: right; word-break: keep-all; overflow-wrap: anywhere; }
+
+.rewards { display: grid; gap: 8px; min-width: 0; }
+.reward { display: grid; gap: 4px; width: 100%; min-width: 0; margin: 0; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--ui-soft); color: var(--ui-ink); font: inherit; text-align: left; -webkit-tap-highlight-color: transparent; }
+button.reward { cursor: pointer; }
+.reward:disabled { color: var(--ui-faint); cursor: default; }
+.rewardTop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.rewardTop span { min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.rewardTop b { flex: none; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.reward small { color: var(--ui-sub); font-size: 14px; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.reward[aria-pressed=true] { background: var(--ui-ink); color: var(--ui-on-ink); }
+.reward[aria-pressed=true] small { color: var(--ui-faint); }
+
+.stepper { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.stepper output { flex: 1; min-width: 0; color: var(--ui-ink); font-size: 21px; font-weight: 700; line-height: 1.3; text-align: center; }
+.round { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: var(--ui-chip); color: var(--ui-ink); font: inherit; font-size: 21px; line-height: 1; cursor: pointer; }
+.round:disabled { color: var(--ui-faint); cursor: default; }
+
+.sheetBody { display: grid; gap: 12px; min-width: 0; max-height: 58dvh; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 4px; }
+.sheetBody > * { min-width: 0; }
+.bullets { display: grid; gap: 6px; margin: 0; padding: 0 0 0 18px; color: var(--ui-ink); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.agree { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: start; gap: 10px; min-width: 0; color: var(--ui-ink); font-size: 15px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; cursor: pointer; }
+.agree input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--ui-ink); }
+.sheetActions { display: grid; gap: 8px; padding-top: 12px; }
+
+.press { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; margin: 0; padding: 0 16px; border: 0; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font: inherit; font-size: 16px; font-weight: 600; line-height: 1; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.press:disabled { background: var(--ui-chip); color: var(--ui-sub); cursor: default; }
+.quiet { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; margin: 0; padding: 0 16px; border: 0; border-radius: 999px; background: var(--ui-chip); color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; line-height: 1; text-decoration: none; cursor: pointer; }
+.chip { flex: none; display: inline-flex; align-items: center; box-sizing: border-box; height: 32px; margin: 0; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ui-chip); color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.chip[data-tone=danger] { color: var(--ui-danger); }
+.press:focus-visible, .quiet:focus-visible, .chip:focus-visible, .reward:focus-visible, .round:focus-visible, .field:focus-visible, .agree input:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.dock { position: sticky; bottom: 0; z-index: 2; margin: 0 -16px; padding: 20px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--ui-page) 72%, transparent); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+
+.status { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; }
+.status:empty { display: none; }
+.problem { margin: 0; color: var(--ui-danger); font-size: 14px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.tag { justify-self: start; padding: 3px 9px; border-radius: 999px; background: var(--ui-chip); color: var(--ui-sub); font-size: 13px; line-height: 1.3; }
+
+.list { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.list li { display: grid; gap: 6px; min-width: 0; padding: 14px 0; }
+.list li + li { border-top: 1px solid var(--ui-card-line); }
+.rowTop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.rowTop a, .rowTop span { min-width: 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 1.3; text-decoration: none; word-break: keep-all; overflow-wrap: anywhere; }
+.rowTop b { flex: none; color: var(--ui-ink); font-size: 15px; font-weight: 700; line-height: 1.3; }
+.empty { display: grid; justify-items: center; gap: 12px; margin: 0; padding: 32px 0; color: var(--ui-faint); font-size: 15px; text-align: center; }
+
+.form { display: grid; gap: 12px; min-width: 0; }
+.label { display: grid; gap: 6px; min-width: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.3; }
+.field { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; margin: 0; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--ui-page); color: var(--ui-ink); font: inherit; font-size: 17px; line-height: 1.4; }
+textarea.field { min-height: 120px; resize: vertical; }
+.field::placeholder { color: var(--ui-faint); }
+.field[aria-invalid=true] { box-shadow: inset 0 0 0 2px var(--ui-danger); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.rewardEdit { display: grid; gap: 10px; min-width: 0; padding: 12px 0; }
+.rewardEdit + .rewardEdit { border-top: 1px solid var(--ui-card-line); }
+.problem:empty { display: none; }
+.subhead { margin: 8px 0 0; color: var(--ui-value); font-size: 13px; font-weight: 600; line-height: 1.3; }
+.strip { display: grid; gap: 6px; min-width: 0; margin: 4px 0 0; padding: 12px 14px; border-radius: 16px; background: var(--ui-soft); }

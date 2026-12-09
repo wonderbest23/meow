@@ -21,6 +21,7 @@ import { removeTalkMemoryRows } from "./talk/memory-supabase";
 import { removeScheduleRows } from "./schedule/delete";
 import { removePushDeviceRows } from "./push/devices";
 import { removeArtifactRows } from "./artifacts/store";
+import { removeFundingRowsFor } from "./funding/account-delete";
 
 /**
  * 회원 탈퇴 — 개인정보처리방침의 기준을 그대로 따른다.
@@ -30,6 +31,7 @@ import { removeArtifactRows } from "./artifacts/store";
  *   예약 작업 · 앱 안 알림 · 먼저 하는 제안 표 7개(lib/schedule/delete.ts), 알림 받을 기기(push_devices — lib/push/devices.ts),
  *   이용 한도 칸(rate_limits 의 계정 번호 칸 — 전화 분 · 대화 횟수).
  *   앱 연결(MCP) 표 3개 connections · connection_secrets · connection_events(토큰 철회를 먼저 시도 — lib/connect/service.ts).
+ *   보상형 펀딩의 결제 전 참여 · 초안 모집 · 빌링키 봉투(lib/funding — 결제된 참여 · 끝난 모집은 계정 해시만 끊어 남긴다).
  * 보관 기간이 지난 줄은 탈퇴 전에도 lib/retention/purge.ts 가 하루 한 번 지운다.
  * 남기는 것: 결제·환불 기록 — 전자상거래법상 보존 의무가 있어 삭제할 수 없다.
  *   대신 계정 식별자(owner_id)를 끊어 사람과 연결되지 않게 분리한다.
@@ -154,6 +156,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await removeArtifactRows(supabase, ownerHash);
     // 4-7) 앱 연결(MCP) — 연결마다 토큰 철회를 시도(열쇠가 없거나 실패해도 진행)하고 연결 · 봉인한 열쇠 · 사용 기록 줄을 지운다. 표가 없으면 건너뛰고, 그 밖의 오류는 던진다
     await removeOwnerConnections(ownerHash, new SupabaseConnectStore(supabase), await connectDeps.keyRing(), connectDeps.fetch);
+    // 4-7b) 보상형 펀딩(lib/funding) — 결제 전 참여 · 초안 모집 · 빌링키 봉투는 지우고(나이스페이 빌링키 삭제 시도), 결제 · 환불된 참여와 끝난 모집은
+    //       대금결제 기록이라 계정 해시만 끊는다(아래 5번과 같은 규칙). 표가 없으면 건너뛰고, 그 밖의 오류는 던진다
+    await removeFundingRowsFor(ownerHash);
     // 4-8) 이용 한도 칸(전화 분 · 대화 횟수 — key 가 계정 번호인 칸) — 예전엔 탈퇴 뒤에도 하루 칸이 남았다(lib/retention/rules.ts counters)
     result.deleted.usageCounters = await optionalDelete("rate_limits", "key", userId);
 

@@ -155,3 +155,43 @@ export async function cancelNicepayPaymentDetailed(tid: string, reason: string, 
     return { ok: false, message: "나이스페이에 연결하지 못했습니다" };
   }
 }
+
+/*
+ * ── 넓히기(2026-12-08 보상형 펀딩 — lib/funding/nicepay-port.ts) ──
+ * 위 계획서 결제 함수는 그대로 두고, 같은 서명 · 같은 환경 구분(nicepayEnvironment — 운영에서 sandbox 면 던져 막힘)으로
+ * 다른 끝점을 부를 수 있게 세 함수만 내보낸다. 비밀 열쇠 값은 밖으로 나가지 않는다(서명 결과만).
+ */
+
+/** 나이스페이 전문생성일시(ISO 8601, 한국 시간 +09:00) */
+export function nicepayEdiDate(now: Date = new Date()): string {
+  return `${new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 23)}+09:00`;
+}
+
+/** 위변조 검증 값 hex(sha256(값들을 이어 붙인 것 + SecretKey)). 열쇠가 없으면 null */
+export function nicepaySignData(parts: ReadonlyArray<string | number>): string | null {
+  const secretKey = nicepaySecretKey();
+  if (!secretKey) return null;
+  return createHash("sha256").update(`${parts.join("")}${secretKey}`).digest("hex");
+}
+
+/** 응답 signature 가 hex(sha256(값들 + SecretKey)) 와 같은지 — 전체를 비교한다 */
+export function nicepaySignatureMatches(parts: ReadonlyArray<string | number>, signature: unknown): boolean {
+  const expected = nicepaySignData(parts);
+  if (!expected || typeof signature !== "string" || signature.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i += 1) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  return diff === 0;
+}
+
+/** 서버 승인 모델 API 호출(Basic 인증 · JSON) — 결과 판정은 부른 쪽이 resultCode 로 한다(HTTP 상태가 아니라) */
+export async function nicepayServerCall(method: "GET" | "POST", path: string, body?: Record<string, unknown>, timeoutMs = 20_000): Promise<{ httpOk: boolean; raw: Record<string, unknown> }> {
+  if (!/^\/[A-Za-z0-9/_\-.]+$/.test(path)) throw new Error("NICEPAY_PATH_INVALID");
+  const response = await nicepayFetch(`${nicepayEnvironment().api}${path}`, {
+    method,
+    headers: { Authorization: basicAuthHeader(), ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const value: unknown = await response.json().catch(() => null);
+  return { httpOk: response.ok, raw: value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {} };
+}
