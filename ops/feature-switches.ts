@@ -88,7 +88,6 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   // 사장님이 고를 일
   { env: "SOCIAL_ENABLED", state: "owner", what: "친구 · 프로필(내 설정 — 남에게 보이는 프로필 · 전화번호로 찾기 · 연락처 맞추기 · 낯선 사람과 AI 대화)", why: "사람 탭 친구(PEOPLE_FRIENDS)와 겹치는 두 번째 친구 체계이고 남에게 보이는 프로필 · 전화번호 찾기가 묶여 있다 — 하나로 고를 일" },
   { env: "EXPLORE_REFERENCE_BOARD", state: "owner", what: "둘러보기를 참고 앱 판으로 바꾸기", why: "기능이 아니라 둘러보기 내용 바꾸기(지금 판 ↔ 참고 판)" },
-  { env: "SHOWCASE_REAL_PAY_SLOT", state: "keep", what: "조각투자 실제 결제 자리", why: "돈 — 모의 투자는 이미 모두에게 열림" },
   // 자리만
   { env: "PEOPLE_AGENT_CHAT_ENABLED", state: "skeleton", what: "남의 AI 와 대화", why: "자리(자료 꼴 · 문)만 — 대화 길이 아직 없음" },
 ];
@@ -107,7 +106,6 @@ export const OPERATOR_ONLY: Record<string, KeepWhy> = {
   "app/api/talk/route.ts": "한도",
   "lib/play/api.ts": "한도",
   "app/plan/my/page.tsx": "한도",
-  "app/plan/explore/showcase/[id]/page.tsx": "결제",
   "lib/agent/remote/service.ts": "한도",
   "lib/agent/remote/server.ts": "한도",
   "lib/agent/vault-access-server.ts": "한도",

@@ -1,11 +1,11 @@
-import type { EquityTerms, RevenueShareTerms } from "./crowdfund";
 import { exploreStart } from "./tasks";
 /** 시작 노트 단계의 일감 — 찾아보기 일감 표에서(지금 되는 일만 · 문장은 표에서) */
 const showcaseStepTask = (taskId: string) => exploreStart(taskId);
 
 /*
  * 찾아보기의 '사업 구경'('이런 사업은 어때요') — 오늘창업(운영자)이 만든 예시 사업 모음. 순수 데이터(화면 · 시험이 같이 쓴다).
- * 쓰임 두 가지(2026-12-08 사장님): 아이디어 얻기(이런 사업 · 저런 사업을 보고 시작 노트대로 따라 시작) · 펀딩 · 투자(모의 — 실제 돈은 금융 등록이 먼저).
+ * 쓰임 두 가지(2026-12-08 사장님): 아이디어 얻기(이런 사업 · 저런 사업을 보고 시작 노트대로 따라 시작) · 펀딩(예시 모집 · 체험 — 실제 결제는 새 펀딩 부품이 잇는다).
+ * 펀딩은 보상형 하나(2026-12-09 사장님 "과감하게 포기하자, 다른 방향으로 가자"): 돈을 내고 물건 · 서비스 · 이용권 · 멤버십을 받는다. 이익 · 지분을 나누는 갈래는 없다.
  * 여기 있는 사업은 모두 **지어낸 예시**다: 상호 · 대표(가명) · 지역 · 비용 · 매출 · 응원 수 모두 실제가 아니다. DB 없이 코드에 둔다.
  *   그래서 화면 어디에서든 이 자료를 보이면 SHOWCASE_EXAMPLE_LABEL('오늘창업이 예시로 만든 사업이에요')을 함께 보인다(시험이 지킨다).
  *   실제 손님 사업을 싣게 되면 이 파일 대신 저장소(lib/explore/showcase-store.ts 의 ShowcaseRepository)를 실제 DB 로 바꾼다.
@@ -16,7 +16,7 @@ const showcaseStepTask = (taskId: string) => exploreStart(taskId);
  *   did       오늘창업으로 한 일 — 둘러보기 일감 표(lib/explore/tasks.ts)의 '지금 되는 일' 번호만(아직 안 되는 일을 했다고 쓰지 않는다)
  *   cheers    응원 수(지어낸 시작 값). 이 기기에서 누른 응원은 저장소가 더한다
  *   postedAt  올린 날(최신순 정렬)
- *   campaign  조각투자(모의) 모집 — 영업 중 · 준비 중 사업만. 가상 돈으로만 돌고, 계산 규칙과 법정 값의 출처는 lib/explore/crowdfund.ts
+ *   campaign  예시 모집(보상형) — 영업 중 · 준비 중 사업만. 보상 단계(물건 · 이용권 · 멤버십 · 수업 · 이름 올리기)와 보내는 달. 실제 결제는 되지 않는다
  *   note      시작 노트(운영자가 쓴 따라 하기 메모) — 시작 비용 나눔(합이 비용대 안) · 한 달 손익 예시(영업 중만, 매출 범위 안) · 첫 걸음(찾아보기의 '지금 되는 일' 번호) · 조심할 점
  * 숫자는 서로 맞아야 한다(시험이 본다): 비용대 ↔ 비용 나눔 합 ↔ 매출 범위 ↔ 손익 ↔ 모집 목표(준비 중은 시작 비용 안, 영업 중은 그 두 배 안 — 늘리는 돈).
  * 유명 브랜드 · 프랜차이즈 이름은 쓰지 않는다(시험이 금지 목록으로 본다).
@@ -41,7 +41,7 @@ export type ShowcaseBusiness = {
   ownerProfile: { career: string; ventures: number };
   /** 소식(진행 글) — 최신이 위 */
   updates: ReadonlyArray<{ at: string; text: string }>;
-  /** 조각투자(모의) 모집 — 아이디어 단계는 없다 */
+  /** 예시 모집(보상형) — 아이디어 단계는 없다 */
   campaign?: ShowcaseCampaign;
   /** 시작 노트 — 운영자가 쓴 따라 하기 메모 */
   note: ShowcaseNote;
@@ -86,46 +86,57 @@ export const SHOWCASE_SORTS: ReadonlyArray<{ id: ShowcaseSort; label: string }> 
   { id: "latest", label: "최신순" },
 ];
 
-/* 조각투자(모의) — 가상 돈으로만. 결제 · 계좌 · 송금 · 본인확인 칸은 만들지 않는다(실제 모집은 온라인소액투자중개업 등록이 먼저). 계산은 lib/explore/crowdfund.ts */
-export const SHOWCASE_INVEST_NOTICE = "모의 투자예요 · 실제 돈이 오가지 않아요";
-/** 보상형은 투자가 아니다 — 안내 줄도 '참여'로 */
-export const SHOWCASE_REWARD_NOTICE = "모의 참여예요 · 실제 돈이 오가지 않아요";
-export const SHOWCASE_INVEST_AMOUNTS = [1_000, 2_000, 5_000, 10_000, 50_000] as const;
-export type ShowcaseCampaignBase = { goal: number; raised: number; backers: number; startsAt: string; endsAt: string; feeRate: number };
-export type ShowcaseCampaign =
-  | (ShowcaseCampaignBase & { kind: "revenue"; terms: RevenueShareTerms })
-  | (ShowcaseCampaignBase & { kind: "equity"; terms: EquityTerms; dividendExample: number })
-  | (ShowcaseCampaignBase & { kind: "reward"; deliverBy: string; rewards: ReadonlyArray<ShowcaseReward> });
-export type ShowcaseReward = { amount: number; title: string; note: string };
-export const SHOWCASE_CAMPAIGN_KIND_LABEL: Record<ShowcaseCampaign["kind"], string> = { revenue: "수익배분형", equity: "지분형", reward: "보상형" };
 /*
- * 돌려받는 방식 — 두 가지를 모두 그린다(법률 조사 2026-12-06).
- *   reward 보상형: 돈이 아니라 물건 · 이용권으로 돌려받는다.
- *   share  수익 나눔형(수익배분형 · 지분형): 번 돈을 나눠 받는다 — 금융 등록 · 제휴가 먼저라 화면에 '준비 중'을 붙이고 모의로만 돈다.
- * 수익 나눔형 글에는 '보장 · 확정 · 무조건' 같은 말을 쓰지 않고, 예상 · 가정과 '원금을 잃을 수 있어요'를 함께 보인다(시험이 본다).
+ * 예시 모집(보상형 하나) — 돈을 내고 물건 · 서비스 · 이용권 · 멤버십을 받는다. 실제 결제는 되지 않는다(이 기기에만 남는 체험).
+ * 결제 · 계좌 · 송금 · 본인확인 칸은 만들지 않는다. 실제 결제는 새 펀딩 부품(lib/funding)이 따로 잇는다.
+ * 돈으로 돌려주는 약속(수익 · 이자 · 배당 · 원금 · 지분 · 몇 % 돌려드림 · 캐시백)은 보상 · 화면 글에 한 글자도 없다 — 금지 낱말 표 SHOWCASE_MONEY_BACK_WORDS 한 곳(시험이 모든 보상 · 화면 글을 본다).
  */
-export type ShowcasePayback = "reward" | "share";
-export const showcasePayback = (campaign: Pick<ShowcaseCampaign, "kind">): ShowcasePayback => (campaign.kind === "reward" ? "reward" : "share");
-export const SHOWCASE_PAYBACK_LABEL: Record<ShowcasePayback, string> = { reward: "보상형", share: "수익 나눔형" };
-export const SHOWCASE_SHARE_SOON = "준비 중";
-export const SHOWCASE_LOSS_LINE = "원금을 잃을 수 있어요";
-export const SHOWCASE_TAX_LINE = "받을 때 세금 15.4%를 떼요";
-/** 위험 · 알아 둘 것 — 상세의 '위험' 층과 모의 투자 확인 시트가 같이 쓴다(약속으로 읽히는 말 없이) */
-export const SHOWCASE_RISKS: Record<ShowcasePayback, readonly string[]> = {
-  share: ["장사가 안 되면 넣은 돈보다 적게 돌려받아요", "가게가 문을 닫으면 돌려받지 못할 수 있어요", "중간에 되팔거나 먼저 돌려받기 어려워요"],
-  reward: ["보상이 늦어지거나 바뀔 수 있어요", "가게 사정으로 보상을 받지 못할 수 있어요"],
+export const SHOWCASE_EXAMPLE_NOTICE = "예시 모집이에요 · 실제 결제는 되지 않아요";
+/** 보상형에는 법정 비율 기준이 없다 — 목표에 못 미치면 모두 취소(우리가 정한 값) */
+export const SHOWCASE_FAIL_LINE = "목표(100%)에 못 미치면 모두 취소돼요";
+/** 모집 기간은 10일 이상 — 우리가 정한 값(법이 아니다) */
+export const SHOWCASE_MIN_DAYS = 10;
+export type ShowcaseRewardType = "product" | "pass" | "membership" | "class" | "credit";
+/** 보상 종류 — 물건 · 이용권(몇 회) · 멤버십 · 구독(얼마 동안) · 수업 · 클래스 · 이름 올리기 */
+export const SHOWCASE_REWARD_TYPES: ReadonlyArray<{ id: ShowcaseRewardType; label: string }> = [
+  { id: "product", label: "물건" }, { id: "pass", label: "이용권" }, { id: "membership", label: "멤버십 · 구독" }, { id: "class", label: "수업 · 클래스" }, { id: "credit", label: "이름 올리기" },
+];
+export type ShowcaseReward = { amount: number; title: string; note: string; type: ShowcaseRewardType };
+export type ShowcaseCampaign = {
+  goal: number; raised: number; backers: number; startsAt: string; endsAt: string;
+  /** 모이면 사업자가 오늘창업에 내는 몫(예시 값) — 참여하는 분은 내지 않는다 */ feeRate: number;
+  /** 보상을 보내기 시작하는 달(YYYY-MM) */ deliverBy: string;
+  rewards: ReadonlyArray<ShowcaseReward>;
 };
-/** 모의 투자 · 참여 확인 시트의 글 */
-export const SHOWCASE_CONFIRM_TEXT = {
-  title: (verb: string) => `모의 ${verb} 확인`, back: "돌려받는 것", risks: "알아 둘 것", ok: "확인", cancel: "취소",
-  done: (amount: string, verb: string) => `${amount} 모의 ${verb}했어요`, changed: "바뀐 것", where: "사업 구경 '내 참여 · 저장'에서 다시 볼 수 있어요 · 마감 전까지 취소할 수 있어요",
-  toMine: "내 참여 보기", close: "닫기",
+/** 'YYYY-MM' → 'YYYY년 M월' */
+export const showcaseDeliverLabel = (month: string) => month.replace(/^(\d{4})-0?(\d{1,2})$/, "$1년 $2월");
+/** 위험 · 알아 둘 것 — 상세의 '위험' 층과 참여 확인 시트가 같이 쓴다(약속으로 읽히는 말 없이) */
+export const SHOWCASE_RISKS: readonly string[] = ["보상이 늦어지거나 바뀔 수 있어요", "가게 사정으로 보상을 받지 못할 수 있어요", SHOWCASE_FAIL_LINE];
+/** 보상 층 · 숫자 층 · 수수료 층의 글 — 화면은 이 표의 말만 쓴다 */
+export const SHOWCASE_REWARD_TEXT = {
+  numbers: "모집", raised: "모였어요", goal: "목표", backers: "참여", days: "남은 날", min: "최소 금액", ended: "끝났어요",
+  title: "보상", group: "보상 고르기", deliver: (month: string) => `돈이 아니라 물건 · 이용권으로 받아요 · ${month} 무렵부터 받아요`,
+  fee: "수수료", feeLine: (rate: string) => `모이면 사업자가 모은 돈의 ${rate}%를 오늘창업에 내요(예시). 참여하는 분은 수수료를 내지 않아요.`,
+  risks: "위험 · 알아 둘 것", cancel: "마감 전까지는 언제든 취소할 수 있어요", local: (joined: boolean) => (joined ? "응원 · 질문 · 예시 참여는 이 기기에만 남아요" : "응원 · 질문은 이 기기에만 남아요"),
+  people: (count: string) => `${count}명`, peopleTitle: "참여한 사람들", dayCount: (days: number) => `${days}일`, join: (amount: string) => `${amount} 예시로 참여하기`, joined: (amount: string) => `예시 참여 ${amount}`, undo: "취소하기",
+  undone: "예시 참여를 취소했어요 · 다시 고를 수 있어요", done: (amount: string) => `${amount} 예시로 참여했어요`,
 } as const;
-/** 고를 수 있는 금액 — 보상형은 보상 목록의 금액, 수익 나눔형은 SHOWCASE_INVEST_AMOUNTS(남은 금액 안에서) */
-export function showcaseAmounts(campaign: ShowcaseCampaign): number[] {
+/** 참여 확인 시트의 글 */
+export const SHOWCASE_CONFIRM_TEXT = {
+  title: "예시 참여 확인", back: "받는 것", risks: "알아 둘 것", ok: "확인", cancel: "취소", example: "예시",
+  done: (amount: string) => `${amount} 예시로 참여했어요`, changed: "바뀐 것", raised: "모은 돈", backers: "참여", mine: "내 예시 참여",
+  where: "사업 구경 '내 참여 · 저장'에서 다시 볼 수 있어요 · 마감 전까지 취소할 수 있어요", toMine: "내 참여 보기", close: "닫기",
+} as const;
+/** 고를 수 있는 금액 — 보상 목록의 금액(남은 모집 금액 안에서) */
+export function showcaseAmounts(campaign: Pick<ShowcaseCampaign, "goal" | "raised" | "rewards">): number[] {
   const remaining = Math.max(0, campaign.goal - campaign.raised);
-  return (campaign.kind === "reward" ? campaign.rewards.map((reward) => reward.amount) : [...SHOWCASE_INVEST_AMOUNTS]).filter((value) => value <= remaining);
+  return campaign.rewards.map((reward) => reward.amount).filter((value) => value <= remaining);
 }
+/** 고른 금액의 보상 — 보상 금액이 아니면 null */
+export const showcaseRewardFor = (campaign: Pick<ShowcaseCampaign, "rewards">, amount: number) => campaign.rewards.find((reward) => reward.amount === amount) ?? null;
+
+/* 금지 낱말 한 표(돈으로 돌려주는 약속 · 투자 낱말) — lib/reward-words.ts 한 곳. 보상 글 · 펀딩 화면 글 · 화면 파일을 모두 이 표로 본다 */
+export { SHOWCASE_INVEST_WORDS, SHOWCASE_MONEY_BACK_WORDS, showcaseInvestWord, showcaseMoneyBackWord } from "../reward-words";
 
 /* 협업 제안 — 고르기만(글 · 연락처 없음) */
 export type ShowcaseCollabKind = "sell-together" | "buy-together" | "promo-swap";
@@ -209,57 +220,53 @@ const BUSINESSES: ReadonlyArray<Omit<ShowcaseBusiness, "campaign" | "emoji" | "a
 ];
 
 /*
- * 모의 모집 표 — 금액은 원 · 기간은 날짜. 지어낸 값이다(예시 사업과 같다).
- *   수익배분형 [목표, 모은 돈, 참여자, 시작, 마감, 예시 수수료율, 배분율(한 달 매출의), 기간(달), 상환 상한 배수]
- *   보상형     [목표, 모은 돈, 참여자, 시작, 마감, 예시 수수료율, 보상을 보내는 달, 보상 목록(금액 · 무엇 · 덧말)] — 돈이 아니라 물건 · 이용권으로 돌려받는다
- *   지분형     [목표, 모은 돈, 참여자, 시작, 마감, 예시 수수료율, 기존 주식 수, 예시 1년 배당 총액]  — 주당 1,000원(1,000원 = 1주)
- * 청약 기간은 10일 이상(시행령 제118조의16③1의2) · 목표는 발행 한도(30억 원) 안(시험이 본다).
+ * 예시 모집 표(보상형) — 금액은 원 · 기간은 날짜. 지어낸 값이다(예시 사업과 같다).
+ *   [목표, 모은 돈, 참여자, 시작, 마감, 예시 수수료율, 보상을 보내기 시작하는 달, 보상 단계(금액 · 무엇 · 덧말 · 종류)]
+ * 보상은 그 업종 · 그 가게 규모에 맞게(가게가 실제로 파는 값 언저리 · 이용권은 몇 회/얼마 동안을 밝힌다). 돈으로 돌려주는 말은 금지 낱말 표가 막는다.
+ * 숫자는 서로 맞아야 한다(시험이 본다): 평균 참여 금액(모은 돈 ÷ 참여자)이 가장 싼 보상과 가장 비싼 보상 사이 · 보내는 달은 마감 다음 달부터 몇 달 안 ·
+ *   목표는 가게가 보낼 수 있는 양(준비 중은 시작 비용 안, 영업 중은 그 두 배 안) · 모집 기간 10일 이상.
  */
-type R = ["revenue", number, number, number, string, string, number, number, number, number];
-type Q = ["equity", number, number, number, string, string, number, number, number];
-type W = ["reward", number, number, number, string, string, number, string, Array<[number, string, string]>];
-const CAMPAIGNS: Record<string, R | Q | W> = {
-  "sodam-banchan": ["revenue", 10_000_000, 7_420_000, 186, "2026-11-20", "2027-01-19", 0.06, 0.065, 24, 1.5],
-  "alley-lunchbox": ["revenue", 20_000_000, 18_350_000, 412, "2026-11-10", "2027-01-09", 0.06, 0.05, 36, 1.4],
-  "roasting-alley": ["equity", 15_000_000, 6_210_000, 97, "2026-11-25", "2027-02-23", 0.07, 100_000, 3_000_000],
-  "camping-second": ["revenue", 5_000_000, 1_830_000, 64, "2026-11-28", "2027-01-27", 0.06, 0.06, 24, 1.3],
-  "closet-crew": ["revenue", 8_000_000, 8_000_000, 233, "2026-11-01", "2026-12-31", 0.06, 0.07, 24, 1.5],
-  "tangerine-letter": ["reward", 6_000_000, 4_960_000, 301, "2026-11-15", "2027-01-14", 0.05, "2027-02", [[10_000, "귤청 1병", "500g · 택배비 포함"], [30_000, "귤 5kg 한 상자", "손편지와 같이 · 택배비 포함"], [55_000, "귤 5kg 두 상자", "두 곳으로 나눠 보낼 수 있어요"]]],
-  "block-playground": ["equity", 20_000_000, 9_100_000, 122, "2026-11-18", "2027-02-16", 0.07, 150_000, 4_000_000],
-  "ten-minute-english": ["revenue", 3_000_000, 920_000, 41, "2026-12-01", "2027-01-30", 0.06, 0.045, 24, 1.3],
-  "walk-buddy": ["revenue", 4_000_000, 3_120_000, 158, "2026-11-22", "2027-01-21", 0.06, 0.05, 24, 1.5],
-  "tail-kitchen": ["equity", 25_000_000, 13_700_000, 205, "2026-11-12", "2027-02-10", 0.07, 200_000, 6_000_000],
-  "fingertip-garden": ["revenue", 10_000_000, 5_640_000, 139, "2026-11-26", "2027-01-25", 0.06, 0.075, 24, 1.5],
-  "one-page-home": ["revenue", 3_000_000, 1_140_000, 37, "2026-11-30", "2027-01-29", 0.06, 0.05, 24, 1.3],
-  "turns-on-again": ["equity", 30_000_000, 21_480_000, 264, "2026-11-08", "2027-02-06", 0.07, 200_000, 8_000_000],
-  "slow-leather": ["revenue", 5_000_000, 2_270_000, 88, "2026-11-24", "2027-01-23", 0.06, 0.065, 24, 1.4],
-  "clay-hands": ["equity", 30_000_000, 11_900_000, 176, "2026-11-16", "2027-02-14", 0.07, 300_000, 5_000_000],
-  "laundry-run": ["revenue", 15_000_000, 12_880_000, 297, "2026-11-14", "2027-01-13", 0.06, 0.07, 36, 1.5],
-  "tidy-day": ["revenue", 6_000_000, 2_050_000, 73, "2026-11-27", "2027-01-26", 0.06, 0.055, 24, 1.4],
-  "morning-green": ["reward", 30_000_000, 8_640_000, 141, "2026-11-21", "2027-02-19", 0.07, "2027-04", [[10_000, "샐러드 1회 이용권", "문 열면 쓸 수 있어요"], [50_000, "샐러드 6회 이용권", "한 번은 덤이에요"], [100_000, "샐러드 13회 이용권", "석 달 안에 써요"]]],
-  "green-span": ["equity", 4_000_000, 1_210_000, 52, "2026-11-25", "2027-02-23", 0.07, 50_000, 0],
-  "after-work-writing": ["equity", 3_000_000, 640_000, 29, "2026-11-17", "2027-02-15", 0.07, 30_000, 0],
-  "butler-instead": ["equity", 4_000_000, 1_560_000, 48, "2026-11-12", "2027-02-10", 0.07, 40_000, 0],
-  "scalp-pause": ["equity", 40_000_000, 9_880_000, 117, "2026-11-19", "2027-02-17", 0.07, 400_000, 0],
-  "seat-left": ["equity", 18_000_000, 9_830_000, 389, "2026-11-05", "2027-02-03", 0.07, 500_000, 0],
-  "yarn-skein": ["reward", 4_000_000, 2_480_000, 91, "2026-11-14", "2027-02-12", 0.07, "2027-03", [[20_000, "컵받침 뜨개 키트", "실 · 바늘 · 영상 설명"], [40_000, "목도리 뜨개 키트", "실 · 바늘 · 영상 설명"], [58_000, "키트 두 가지", "컵받침 + 목도리"]]],
-  "paddy-stay": ["equity", 100_000_000, 46_500_000, 528, "2026-11-02", "2027-01-31", 0.07, 1_000_000, 0],
-  "snack-nook": ["revenue", 10_000_000, 6_400_000, 152, "2026-11-29", "2027-01-28", 0.06, 0.03, 36, 1.4],
-  "click-booth": ["reward", 20_000_000, 7_320_000, 268, "2026-11-23", "2027-01-22", 0.07, "2027-03", [[8_000, "촬영 2회 이용권", "문 열면 쓸 수 있어요"], [20_000, "촬영 6회 이용권", "친구와 나눠 써도 돼요"], [50_000, "촬영 16회 · 소품 대여", "석 달 안에 써요"]]],
-  "clinic-together": ["revenue", 4_000_000, 2_160_000, 81, "2026-11-26", "2027-01-25", 0.06, 0.05, 24, 1.4],
-  "hundred-muscle": ["equity", 10_000_000, 3_420_000, 74, "2026-11-20", "2027-02-18", 0.07, 100_000, 0],
-  "town-letter": ["reward", 2_000_000, 1_140_000, 96, "2026-11-30", "2027-01-29", 0.05, "2027-02", [[6_000, "석 달 구독", "지금 받는 편지 그대로"], [20_000, "1년 구독", "동네 지도 엽서와 같이"], [50_000, "1년 구독 · 가게 소개", "내 가게를 한 번 소개해요"]]],
-  "detail-studio": ["revenue", 5_000_000, 2_830_000, 104, "2026-11-25", "2027-01-24", 0.06, 0.04, 24, 1.4],
-  "granny-jang": ["reward", 10_000_000, 4_710_000, 162, "2026-11-18", "2027-02-16", 0.07, "2027-04", [[15_000, "고추장 작은 병", "300g · 국내 배송"], [35_000, "고추장 · 된장 세트", "각 300g · 국내 배송"], [80_000, "장 세트 해외 배송", "배송비 포함 · 한 곳"]]],
+type P = "product" | "pass" | "membership" | "class" | "credit";
+type W = [number, number, number, string, string, number, string, Array<[number, string, string, P]>];
+const CAMPAIGNS: Record<string, W> = {
+  "sodam-banchan": [10_000_000, 7_420_000, 140, "2026-11-20", "2027-01-19", 0.05, "2027-02", [[18_000, "반찬 꾸러미 1회", "네 가지 · 동네 배달", "product"], [66_000, "반찬 꾸러미 4회", "한 달 · 주 1회 배달", "pass"], [130_000, "반찬 꾸러미 8회", "두 달 · 주 1회 배달", "pass"]]],
+  "alley-lunchbox": [20_000_000, 18_350_000, 412, "2026-11-10", "2027-01-09", 0.05, "2027-02", [[24_000, "도시락 3회 교환권", "8천 원 도시락 · 포장", "pass"], [75_000, "도시락 10회 교환권", "두 달 안에 써요", "pass"], [140_000, "도시락 20회 교환권", "저녁 예약 먼저 받아요", "pass"]]],
+  "roasting-alley": [15_000_000, 6_210_000, 97, "2026-11-25", "2027-02-23", 0.05, "2027-03", [[12_000, "원두 200g 한 봉", "그 주에 볶은 원두", "product"], [45_000, "원두 정기 배송 4회", "한 달 · 주 1회 200g", "membership"], [120_000, "원두 정기 배송 12회", "석 달 · 주 1회 200g", "membership"]]],
+  "camping-second": [5_000_000, 1_830_000, 64, "2026-11-28", "2027-01-27", 0.05, "2027-02", [[15_000, "장비 세척 맡기기 1회", "의자 · 테이블 한 개", "pass"], [35_000, "손질한 캠핑 의자", "중고 · 세척 · 택배비 포함", "product"], [78_000, "처음 캠핑 묶음", "의자 둘 · 랜턴 · 코펠", "product"]]],
+  "closet-crew": [8_000_000, 8_000_000, 233, "2026-11-01", "2026-12-31", 0.05, "2027-01", [[20_000, "빈티지 티셔츠 한 벌", "방송 전에 먼저 골라요", "product"], [45_000, "빈티지 겉옷 한 벌", "방송 전에 먼저 골라요", "product"], [90_000, "석 달 멤버십", "방송 30분 먼저 · 택배비 없음", "membership"]]],
+  "tangerine-letter": [6_000_000, 4_960_000, 301, "2026-11-15", "2027-01-14", 0.05, "2027-02", [[10_000, "귤청 1병", "500g · 택배비 포함", "product"], [30_000, "귤 5kg 한 상자", "손편지와 같이 · 택배비 포함", "product"], [55_000, "귤 5kg 두 상자", "두 곳으로 나눠 보낼 수 있어요", "product"]]],
+  "block-playground": [8_000_000, 5_070_000, 68, "2026-11-18", "2027-02-16", 0.05, "2027-03", [[35_000, "방학 특강 1회", "2시간 · 한 반 네 명", "class"], [150_000, "한 달 수업", "주 2회 · 한 반 네 명", "class"], [280_000, "두 달 수업 · 교재", "주 2회 · 블록 교재 포함", "class"]]],
+  "ten-minute-english": [3_000_000, 920_000, 23, "2026-12-01", "2027-01-30", 0.05, "2027-02", [[30_000, "2주 맛보기", "평일 아침 10분 · 10회", "class"], [60_000, "한 달 수업", "평일 아침 10분 · 20회", "class"], [165_000, "석 달 수업", "평일 아침 10분 · 60회", "class"]]],
+  "walk-buddy": [4_000_000, 3_120_000, 158, "2026-11-22", "2027-01-21", 0.05, "2027-02", [[18_000, "산책 1회", "40분 · 사진과 걸은 길", "pass"], [65_000, "산책 4회", "한 달 안에 써요", "pass"], [150_000, "산책 10회", "석 달 안에 써요", "pass"]]],
+  "tail-kitchen": [12_000_000, 7_600_000, 115, "2026-11-12", "2027-02-10", 0.05, "2027-03", [[12_000, "간식 한 봉", "닭가슴살 또는 고구마", "product"], [33_000, "간식 세 봉 묶음", "재료 세 가지 하나씩", "product"], [99_000, "간식 정기 배송 석 달", "한 달에 세 봉", "membership"]]],
+  "fingertip-garden": [10_000_000, 5_640_000, 139, "2026-11-26", "2027-01-25", 0.05, "2027-02", [[35_000, "기본 손 관리 1회", "젤 한 가지 색", "pass"], [60_000, "계절 디자인 1회", "열 가지 중 골라요", "pass"], [160_000, "계절 디자인 3회", "석 달 안에 써요", "pass"]]],
+  "one-page-home": [3_000_000, 1_140_000, 14, "2026-11-30", "2027-01-29", 0.05, "2027-02", [[30_000, "홈페이지 고치기 3회", "메뉴 · 시간 바꾸기", "pass"], [150_000, "한 장 홈페이지", "얼리버드 · 1년 고치기 포함", "product"], [250_000, "홈페이지 · 가게 사진", "가게 사진 열 장 찍어 넣기", "product"]]],
+  "turns-on-again": [15_000_000, 10_800_000, 132, "2026-11-08", "2027-02-06", 0.05, "2027-03", [[30_000, "노트북 점검 · 청소", "택배 왕복 · 1회", "pass"], [150_000, "노트북 부품 바꾸기", "SSD · 배터리 중 하나", "product"], [290_000, "고친 노트북 한 대", "석 달 무상 수리", "product"]]],
+  "slow-leather": [5_000_000, 2_270_000, 88, "2026-11-24", "2027-01-23", 0.05, "2027-03", [[12_000, "가죽 키링", "이름 새기기 무료", "product"], [55_000, "손바느질 카드지갑", "이름 새기기 무료", "product"], [98_000, "손바느질 반지갑", "이름 새기기 무료", "product"]]],
+  "clay-hands": [12_000_000, 6_900_000, 102, "2026-11-16", "2027-02-14", 0.05, "2027-03", [[45_000, "원데이 클래스 1인", "그릇 하나 · 3주 뒤 택배", "class"], [85_000, "원데이 클래스 2인", "둘이 같이 · 그릇 둘", "class"], [160_000, "4주 정규반", "주 1회 · 그릇 넷", "class"]]],
+  "laundry-run": [15_000_000, 12_880_000, 297, "2026-11-14", "2027-01-13", 0.05, "2027-02", [[12_000, "빨래 가방 1회", "저녁에 가져가 다음 날", "pass"], [42_000, "빨래 가방 4회", "한 달 안에 써요", "pass"], [115_000, "빨래 가방 12회", "석 달 안에 써요", "pass"]]],
+  "tidy-day": [6_000_000, 2_050_000, 40, "2026-11-27", "2027-01-26", 0.05, "2027-02", [[35_000, "옷장 하나 정리", "두 시간 · 한 사람", "pass"], [99_000, "주방 정리", "세 시간 · 한 사람", "pass"], [190_000, "반나절 집 정리", "두 사람 · 옷장 · 주방", "pass"]]],
+  "morning-green": [30_000_000, 8_640_000, 141, "2026-11-21", "2027-02-19", 0.05, "2027-04", [[10_000, "샐러드 1회 이용권", "문 열면 쓸 수 있어요", "pass"], [50_000, "샐러드 6회 이용권", "한 번은 덤이에요", "pass"], [100_000, "샐러드 13회 이용권", "석 달 안에 써요", "pass"]]],
+  "green-span": [4_000_000, 1_210_000, 52, "2026-11-25", "2027-02-23", 0.05, "2027-03", [[12_000, "작은 화분 하나", "여섯 가지 중 골라요", "product"], [30_000, "작은 화분 셋", "흙이 안 쏟아지게 싸요", "product"], [55_000, "화분 셋 · 다달이 하나", "석 달 동안 한 달에 하나 더", "membership"]]],
+  "after-work-writing": [3_000_000, 640_000, 29, "2026-11-17", "2027-02-15", 0.05, "2027-03", [[20_000, "첫 모임 한 번", "2시간 · 글 한 편 읽기", "class"], [90_000, "6주 모임 한 기", "매주 한 편 · 서로 읽기", "class"], [120_000, "6주 모임 · 문집", "쓴 글을 작은 책으로", "class"]]],
+  "butler-instead": [4_000_000, 1_560_000, 48, "2026-11-12", "2027-02-10", 0.05, "2027-04", [[25_000, "방문 돌봄 1회", "밥 · 물 · 화장실 · 놀이", "pass"], [90_000, "방문 돌봄 4회", "여행 한 번 넉넉히", "pass"], [200_000, "방문 돌봄 10회", "1년 안에 나눠 써요", "pass"]]],
+  "scalp-pause": [15_000_000, 9_880_000, 117, "2026-11-19", "2027-02-17", 0.05, "2027-05", [[30_000, "두피 관리 1회", "30분 · 저녁 7시 이후", "pass"], [100_000, "두피 관리 4회", "한 달 묶음", "pass"], [270_000, "두피 관리 12회", "석 달 묶음", "pass"]]],
+  "seat-left": [18_000_000, 9_830_000, 389, "2026-11-05", "2027-02-03", 0.05, "2027-04", [[10_000, "이름 올리기", "첫 화면 고마운 분들에", "credit"], [45_000, "가게 6개월 이용권", "얼리버드 · 미용실 사장님용", "membership"], [80_000, "가게 1년 이용권", "얼리버드 · 미용실 사장님용", "membership"]]],
+  "yarn-skein": [4_000_000, 2_480_000, 91, "2026-11-14", "2027-02-12", 0.05, "2027-03", [[20_000, "컵받침 뜨개 키트", "실 · 바늘 · 영상 설명", "product"], [40_000, "목도리 뜨개 키트", "실 · 바늘 · 영상 설명", "product"], [58_000, "키트 두 가지", "컵받침 · 목도리", "product"]]],
+  "paddy-stay": [30_000_000, 18_600_000, 132, "2026-11-02", "2027-01-31", 0.05, "2027-05", [[20_000, "이름 새긴 나무패", "마루에 걸어 둬요", "credit"], [150_000, "주중 하룻밤", "한 팀 · 넷까지", "pass"], [250_000, "주말 하룻밤", "한 팀 · 넷까지 · 아침 꾸러미", "pass"]]],
+  "snack-nook": [10_000_000, 6_400_000, 152, "2026-11-29", "2027-01-28", 0.05, "2027-02", [[10_000, "아이스크림 10개", "교환권 · 석 달 안에 써요", "pass"], [30_000, "아이스크림 30개 · 과자", "교환권 · 석 달 안에 써요", "pass"], [60_000, "간식 꾸러미 4회", "한 달에 한 번 골라 가요", "membership"]]],
+  "click-booth": [20_000_000, 7_320_000, 268, "2026-11-23", "2027-01-22", 0.05, "2027-03", [[8_000, "촬영 2회 이용권", "문 열면 쓸 수 있어요", "pass"], [20_000, "촬영 6회 이용권", "친구와 나눠 써도 돼요", "pass"], [50_000, "촬영 16회 · 소품 대여", "석 달 안에 써요", "pass"]]],
+  "clinic-together": [4_000_000, 2_160_000, 54, "2026-11-26", "2027-01-25", 0.05, "2027-02", [[35_000, "병원 동행 1회", "세 시간까지 · 진료 정리", "pass"], [130_000, "병원 동행 4회", "석 달 안에 써요", "pass"], [240_000, "병원 동행 8회", "반년 안에 써요", "pass"]]],
+  "hundred-muscle": [6_000_000, 3_420_000, 74, "2026-11-20", "2027-02-18", 0.05, "2027-04", [[20_000, "체험 수업 2회", "의자에 앉아서 하는 운동", "class"], [80_000, "한 달 수업", "주 2회 · 한 반 여섯 명", "class"], [220_000, "석 달 수업", "주 2회 · 한 반 여섯 명", "class"]]],
+  "town-letter": [2_000_000, 1_140_000, 96, "2026-11-30", "2027-01-29", 0.05, "2027-02", [[6_000, "석 달 구독", "지금 받는 편지 그대로", "membership"], [20_000, "1년 구독", "동네 지도 엽서와 같이", "membership"], [50_000, "1년 구독 · 가게 소개", "내 가게를 한 번 소개해요", "membership"]]],
+  "detail-studio": [5_000_000, 2_830_000, 40, "2026-11-25", "2027-01-24", 0.05, "2027-02", [[30_000, "상품 사진 다듬기 5장", "배경 정리 · 밝기", "pass"], [120_000, "상품 설명 글 3개", "상세 글만 · 수정 한 번", "product"], [220_000, "상세페이지 1개", "얼리버드 · 수정 두 번", "product"]]],
+  "granny-jang": [10_000_000, 4_710_000, 162, "2026-11-18", "2027-02-16", 0.05, "2027-04", [[15_000, "고추장 작은 병", "300g · 국내 배송", "product"], [35_000, "고추장 · 된장 세트", "각 300g · 국내 배송", "product"], [80_000, "장 세트 해외 배송", "배송비 포함 · 한 곳", "product"]]],
 };
 function campaignOf(id: string): ShowcaseCampaign | undefined {
   const row = CAMPAIGNS[id];
   if (!row) return undefined;
-  const [kind, goal, raised, backers, startsAt, endsAt, feeRate] = row;
-  if (kind === "reward") { const [, , , , , , , deliverBy, rewards] = row as W; return { kind, goal, raised, backers, startsAt, endsAt, feeRate, deliverBy, rewards: rewards.map(([amount, title, note]) => ({ amount, title, note })) }; }
-  if (kind === "revenue") { const [, , , , , , , shareRate, months, capMultiple] = row as R; return { kind, goal, raised, backers, startsAt, endsAt, feeRate, terms: { basis: "revenue", shareRate, months, capMultiple } }; }
-  const [, , , , , , , sharesBefore, dividendExample] = row as Q;
-  return { kind, goal, raised, backers, startsAt, endsAt, feeRate, terms: { pricePerShare: 1_000, sharesBefore }, dividendExample };
+  const [goal, raised, backers, startsAt, endsAt, feeRate, deliverBy, rewards] = row;
+  return { goal, raised, backers, startsAt, endsAt, feeRate, deliverBy, rewards: rewards.map(([amount, title, note, type]) => ({ amount, title, note, type })) };
 }
 /*
  * 하는 사람 · 어떤 사업인지 — [그림 글자, 한 줄 이력, 지금까지 한 사업 수, 무엇을 파는지, 누가 사는지, 문 연 달(영업 중만)]. 모두 지어낸 예시다.
@@ -401,12 +408,12 @@ export function showcaseBackerFaces(business: Pick<ShowcaseBusiness, "id">, coun
 }
 
 /** 모집이 열려 있나 — 시작일 0시부터 마감일 23:59(한국 시간)까지 */
-export function showcaseCampaignOpen(campaign: Pick<ShowcaseCampaignBase, "startsAt" | "endsAt">, now: Date): boolean {
+export function showcaseCampaignOpen(campaign: Pick<ShowcaseCampaign, "startsAt" | "endsAt">, now: Date): boolean {
   const start = Date.parse(`${campaign.startsAt}T00:00:00+09:00`), end = Date.parse(`${campaign.endsAt}T23:59:59+09:00`);
   return now.getTime() >= start && now.getTime() <= end;
 }
 /** 마감까지 남은 날(오늘 마감이면 0) */
-export function showcaseDaysLeft(campaign: Pick<ShowcaseCampaignBase, "endsAt">, now: Date): number {
+export function showcaseDaysLeft(campaign: Pick<ShowcaseCampaign, "endsAt">, now: Date): number {
   const end = Date.parse(`${campaign.endsAt}T23:59:59+09:00`);
   return Math.max(0, Math.floor((end - now.getTime()) / 86_400_000));
 }
@@ -454,32 +461,29 @@ export const SHOWCASE_NOTE_TEXT = {
   steps: "이렇게 시작해요", caution: "조심할 점", start: "이 사업처럼 시작하기",
 } as const;
 
-/* ── 쓰임 두 가지 — 아이디어 얻기 · 펀딩 · 투자 ── */
+/* ── 쓰임 — 아이디어 얻기 · 펀딩 · 내 참여 · 저장 ── */
 export type ShowcasePurpose = "idea" | "fund" | "mine";
-/** 셋째 칸 '내 참여 · 저장' — 이 기기에서 모의 투자 · 참여한 사업(금액 · 상태 · 합계)과 저장한 사업. 주소 #showcase/mine 으로도 바로 열린다 */
-export const SHOWCASE_PURPOSES: ReadonlyArray<{ id: ShowcasePurpose; label: string }> = [{ id: "idea", label: "아이디어 얻기" }, { id: "fund", label: "펀딩 · 투자" }, { id: "mine", label: "내 참여 · 저장" }];
+/** 셋째 칸 '내 참여 · 저장' — 이 기기에서 예시로 참여한 사업(금액 · 보상 · 상태 · 합계)과 저장한 사업. 주소 #showcase/mine 으로도 바로 열린다 */
+export const SHOWCASE_PURPOSES: ReadonlyArray<{ id: ShowcasePurpose; label: string }> = [{ id: "idea", label: "아이디어 얻기" }, { id: "fund", label: "펀딩" }, { id: "mine", label: "내 참여 · 저장" }];
 /** '내 참여 · 저장' 칸의 글 — 화면은 이 표의 말만 쓴다 */
 export const SHOWCASE_MINE_TEXT = {
-  pledges: "모의 투자 · 참여", saved: "저장한 사업", local: "이 기기에만 남아요 · 실제 돈은 오가지 않았어요",
-  noPledges: "아직 모의 투자 · 참여한 사업이 없어요", toFund: "펀딩 · 투자 보기",
+  pledges: "예시 참여", saved: "저장한 사업", local: "이 기기에만 남아요 · 실제 결제는 되지 않았어요",
+  noPledges: "아직 예시로 참여한 사업이 없어요", toFund: "펀딩 보기",
   noSaved: "저장한 사업이 없어요 · 상세에서 '관심 저장'을 누르면 여기 모여요", toIdea: "아이디어 얻기",
   failed: "불러오지 못했어요", retry: "다시 불러오기",
   sum: (count: number, total: string) => `모두 ${count.toLocaleString("ko-KR")}건 · 합계 ${total}`,
   split: (open: number, closed: number) => `모집 중 ${open}건 · 끝남 ${closed}건`,
-  mine: (verb: string, amount: string) => `내 모의 ${verb} ${amount}`,
-  row: (verb: string) => `모의 ${verb}`,
+  mine: (amount: string) => `내 예시 참여 ${amount}`,
+  row: "예시 참여",
   at: (day: string) => `${day}에 넣음`,
 } as const;
-/** 목표를 다 모은 모집의 글 — 카드 · 상세 숫자 · 예상 수익 */
-export const SHOWCASE_FULL_TEXT = { state: "목표를 다 모았어요", days: "다 모았어요", min: "없음", note: "목표를 다 모아 더 넣을 수 없어요 · 아래는 1만 원 기준 예시예요" } as const;
-/** 모의 '투자'(수익 나눔형) / '참여'(보상형) */
-export const showcaseVerb = (campaign: Pick<ShowcaseCampaign, "kind">) => (showcasePayback(campaign) === "reward" ? "참여" : "투자");
+/** 목표를 다 모은 모집의 글 — 카드 · 상세 숫자 · 보상 층 */
+export const SHOWCASE_FULL_TEXT = { state: "목표를 다 모았어요", days: "다 모았어요", min: "없음", note: "목표를 다 모아 더 참여할 수 없어요" } as const;
 /** 없는 사업 번호 화면의 글 */
 export const SHOWCASE_MISSING_TEXT = { title: "찾는 사업이 없어요", body: "주소가 바뀌었거나 내려간 예시 사업이에요. 사업 구경에서 다시 골라 주세요.", back: "사업 구경으로 돌아가기" } as const;
-/** 모의 모집의 지금 상태 한 줄 — 내 참여 목록 · 확인 시트가 같이 쓴다 */
-/** 목표 금액을 다 모은 모집 — 기간 안이어도 더 넣을 금액이 없다(상세는 투자 단추 대신 [이 사업처럼 시작하기]) */
-export const showcaseCampaignFull = (campaign: Pick<ShowcaseCampaignBase, "raised" | "goal">) => campaign.raised >= campaign.goal;
-export function showcaseCampaignState(campaign: Pick<ShowcaseCampaignBase, "startsAt" | "endsAt" | "raised" | "goal">, now: Date): { open: boolean; label: string } {
+/** 목표 금액을 다 모은 모집 — 기간 안이어도 더 고를 보상이 없다(상세는 참여 단추 대신 [이 사업처럼 시작하기]) */
+export const showcaseCampaignFull = (campaign: Pick<ShowcaseCampaign, "raised" | "goal">) => campaign.raised >= campaign.goal;
+export function showcaseCampaignState(campaign: Pick<ShowcaseCampaign, "startsAt" | "endsAt" | "raised" | "goal">, now: Date): { open: boolean; label: string } {
   if (showcaseCampaignOpen(campaign, now)) return showcaseCampaignFull(campaign) ? { open: false, label: SHOWCASE_FULL_TEXT.state } : { open: true, label: `모집 중 · ${showcaseDaysLeftLabel(showcaseDaysLeft(campaign, now))}` };
   return { open: false, label: now.getTime() < Date.parse(`${campaign.startsAt}T00:00:00+09:00`) ? "모집 전" : "모집 끝남" };
 }
@@ -488,21 +492,42 @@ export function showcaseDefaultAmount(campaign: ShowcaseCampaign): number {
   const amounts = showcaseAmounts(campaign);
   return amounts.includes(10_000) ? 10_000 : amounts[0] ?? 0;
 }
+/*
+ * 참여 한 건 검사 · 마감 정산 — 지운 모의 투자 계산(crowdfund.ts)의 규칙 중 보상형에도 맞는 것만 옮겼다: 열린 기간 · 보상 금액 · 남은 금액 · 가득 참 / 목표 미달이면 모두 취소 · 수수료는 사업자 쪽(원 단위 버림).
+ * 화면 · 저장소 · 시험이 같이 쓴다(시험: scripts/explore-reward-only.test.ts)
+ */
+export type ShowcasePledgeCheck = { ok: true } | { ok: false; code: "closed" | "full" | "reward" | "remaining"; message: string };
+export function showcaseCheckPledge(campaign: ShowcaseCampaign, amount: number, now: Date): ShowcasePledgeCheck {
+  if (!showcaseCampaignOpen(campaign, now)) return { ok: false, code: "closed", message: "모집 기간이 아니에요." };
+  if (showcaseCampaignFull(campaign)) return { ok: false, code: "full", message: "목표를 다 모아 더 참여할 수 없어요." };
+  if (!showcaseRewardFor(campaign, amount)) return { ok: false, code: "reward", message: "보상을 골라 주세요." };
+  if (amount > campaign.goal - campaign.raised) return { ok: false, code: "remaining", message: "남은 모집 금액보다 많아요." };
+  return { ok: true };
+}
+export type ShowcaseSettlement =
+  | { status: "failed"; raised: number; refunds: number[]; fee: 0; ownerReceives: 0 }
+  | { status: "success"; raised: number; refunds: number[]; fee: number; ownerReceives: number };
+export const showcaseCampaignSucceeds = (goal: number, raised: number) => raised >= goal;
+export function showcaseSettle(input: { goal: number; pledges: readonly number[]; feeRate: number }): ShowcaseSettlement {
+  const raised = input.pledges.reduce((sum, amount) => sum + amount, 0);
+  if (!showcaseCampaignSucceeds(input.goal, raised)) return { status: "failed", raised, refunds: [...input.pledges], fee: 0, ownerReceives: 0 };
+  const fee = Math.floor(raised * input.feeRate + 1e-9);
+  return { status: "success", raised, refunds: input.pledges.map(() => 0), fee, ownerReceives: raised - fee };
+}
 export type ShowcaseFundSort = "closing" | "raised";
 export const SHOWCASE_FUND_SORTS: ReadonlyArray<{ id: ShowcaseFundSort; label: string }> = [{ id: "closing", label: "마감 임박순" }, { id: "raised", label: "많이 모인 순" }];
-export const SHOWCASE_FUND_KINDS: ReadonlyArray<{ id: ShowcaseCampaign["kind"]; label: string }> = (["reward", "revenue", "equity"] as const).map((id) => ({ id, label: SHOWCASE_CAMPAIGN_KIND_LABEL[id] }));
-export const SHOWCASE_FUND_NOTE = "모두 모의 모집이에요 · 실제 돈이 오가지 않아요";
-export const SHOWCASE_SECTION_TEXT = { purpose: "사업 구경 쓰임", categories: "업종", filters: "단계 · 시작 비용 · 정렬", kinds: "모집 방식 · 정렬", empty: "맞는 사업이 없어요", noFund: "지금 모집 중인 사업이 없어요", reset: "조건 지우기", more: "더 보기", saved: "저장함", all: "전체", latest: "최신순", start: "시작" } as const;
+export const SHOWCASE_FUND_NOTE = "모두 예시 모집이에요 · 실제 결제는 되지 않아요";
+export const SHOWCASE_SECTION_TEXT = { purpose: "사업 구경 쓰임", categories: "업종", filters: "단계 · 시작 비용 · 정렬", fundSorts: "정렬", empty: "맞는 사업이 없어요", noFund: "지금 모집 중인 사업이 없어요", reset: "조건 지우기", more: "더 보기", saved: "저장함", all: "전체", latest: "최신순", start: "시작" } as const;
 /** 모은 비율(%) — 내림 */
-export const showcaseRaisedPct = (campaign: Pick<ShowcaseCampaignBase, "raised" | "goal">) => Math.floor((campaign.raised / campaign.goal) * 100);
+export const showcaseRaisedPct = (campaign: Pick<ShowcaseCampaign, "raised" | "goal">) => Math.floor((campaign.raised / campaign.goal) * 100);
 /** 모집 카드 둘째 줄 — 목표 금액 · 참여한 사람 수 */
-export const showcaseFundLine = (campaign: Pick<ShowcaseCampaignBase, "goal" | "backers">) => `목표 ${showcaseManLabel(Math.round(campaign.goal / 10_000))} · ${campaign.backers.toLocaleString("ko-KR")}명 참여`;
+export const showcaseFundLine = (campaign: Pick<ShowcaseCampaign, "goal" | "backers">) => `목표 ${showcaseManLabel(Math.round(campaign.goal / 10_000))} · ${campaign.backers.toLocaleString("ko-KR")}명 참여`;
 /** 남은 날 글 */
 export const showcaseDaysLeftLabel = (days: number) => (days <= 0 ? "오늘 마감" : `${days}일 남음`);
-/** 펀딩 · 투자 목록 — 지금 열린 모집만. 마감 임박순(남은 날 적은 순) · 많이 모인 순(비율 높은 순) */
-export function showcaseFundList(options: { kind?: ShowcaseCampaign["kind"] | "all"; sort?: ShowcaseFundSort } = {}, now: Date = new Date()): ShowcaseBusiness[] {
-  const { kind = "all", sort = "closing" } = options;
-  const items = SHOWCASE_BUSINESSES.filter((business) => business.campaign && showcaseCampaignOpen(business.campaign, now) && (kind === "all" || business.campaign.kind === kind));
+/** 펀딩 목록 — 지금 열린 모집만. 마감 임박순(남은 날 적은 순) · 많이 모인 순(비율 높은 순) */
+export function showcaseFundList(options: { sort?: ShowcaseFundSort } = {}, now: Date = new Date()): ShowcaseBusiness[] {
+  const { sort = "closing" } = options;
+  const items = SHOWCASE_BUSINESSES.filter((business) => business.campaign && showcaseCampaignOpen(business.campaign, now));
   // 목표를 다 모은 모집은 더 넣을 수 없어 맨 뒤로(정렬과 상관없이)
   const full = (business: ShowcaseBusiness) => Number(showcaseCampaignFull(business.campaign!));
   return [...items].sort((a, b) => full(a) - full(b) || (sort === "closing"
@@ -545,3 +570,9 @@ export function showcaseStepHref(businessId: string, taskId: string): string | n
   if (!business || !business.note.steps.includes(taskId) || !showcaseStepTask(taskId)) return null;
   return `/plan/talk?showcase=${encodeURIComponent(`${businessId}${SHOWCASE_STEP_SEPARATOR}${taskId}`)}`;
 }
+
+/** 펀딩 화면 글 표 모음 — 금지 낱말 시험(scripts/explore-reward-only.test.ts)이 표 안의 모든 글을 본다 */
+export const SHOWCASE_SCREEN_TEXT_TABLES = {
+  SHOWCASE_REWARD_TEXT, SHOWCASE_CONFIRM_TEXT, SHOWCASE_MINE_TEXT, SHOWCASE_FULL_TEXT, SHOWCASE_SECTION_TEXT,
+  notices: { example: SHOWCASE_EXAMPLE_NOTICE, fund: SHOWCASE_FUND_NOTE, fail: SHOWCASE_FAIL_LINE, label: SHOWCASE_EXAMPLE_LABEL, risks: SHOWCASE_RISKS },
+} as const;

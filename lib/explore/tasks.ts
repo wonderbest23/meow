@@ -57,7 +57,7 @@ export const EXPLORE_CHIPS: ReadonlyArray<{ id: "featured" | "all" | ExploreCate
 export const EXPLORE_VIEWS = [{ id: "tasks", label: "맡길 일" }, { id: "showcase", label: "사업 구경" }] as const;
 export type ExploreView = (typeof EXPLORE_VIEWS)[number]["id"];
 export const EXPLORE_VIEW_HASH = "#showcase";
-/** 사업 구경 안의 '내 참여 · 저장' 칸으로 바로 — 모의 투자 결과 시트의 [내 참여 보기]가 이 주소 */
+/** 사업 구경 안의 '내 참여 · 저장' 칸으로 바로 — 예시 참여 결과 시트의 [내 참여 보기]가 이 주소 */
 export const EXPLORE_MINE_HASH = "#showcase/mine";
 /** 주소 끝(#…) → 보기. #showcase 로 시작하면 사업 구경(#showcase/mine 포함) */
 export const exploreViewOf = (hash: string): ExploreView => (/^#showcase(?:$|[/#])/.test(hash) ? "showcase" : "tasks");
@@ -108,7 +108,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "startup-budget", category: "money", title: "시작 비용 정리", line: "문 여는 데 드는 돈을 항목별로 적어 봐요.", say: "가게 여는 데 드는 돈을 항목별로 정리해 줘", status: "ready", tools: doc },
   { id: "profit-check", category: "money", title: "한 달 손익 계산", line: "가격과 손님 수를 말해 주면 남는 돈을 계산해요.", say: "한 달에 얼마 남는지 같이 계산해 줘", status: "ready", tools: doc, featured: true },
   { id: "break-even", category: "money", title: "본전 계산", line: "고정비와 한 개당 남는 돈으로 언제 본전인지 셈해요.", say: "한 달에 몇 개를 팔아야 본전인지 계산해 줘", status: "ready", tools: doc },
-  { id: "funding-story", category: "money", title: "펀딩 소개 글 쓰기", line: "후원 · 투자 모집 페이지에 넣을 소개 글을 써요.", say: "펀딩 모집 페이지에 넣을 사업 소개 글을 써 줘", status: "ready", tools: doc },
+  { id: "funding-story", category: "money", title: "펀딩 소개 글 쓰기", line: "후원 · 선주문 모집 페이지에 넣을 소개 글을 써요.", say: "펀딩 모집 페이지에 넣을 사업 소개 글을 써 줘", status: "ready", tools: doc },
   { id: "gov-support", category: "money", title: "받을 수 있는 지원금 찾기", line: "내 사업에 맞는 공고를 찾아 정리해요. 신청은 직접.", say: "내가 받을 수 있는 정부 지원금 찾아 줘", status: "soon", tools: web, recipeId: "gov-support", selfSubmit: true },
   { id: "policy-loan", category: "money", title: "정책자금 조건 비교", line: "소상공인 대출의 금리와 조건을 견줘요. 신청은 직접.", say: "소상공인 정책자금 조건 비교해 줘", status: "soon", tools: web, recipeId: "gov-support", selfSubmit: true },
 

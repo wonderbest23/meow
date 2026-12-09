@@ -1,6 +1,6 @@
 import {
-  SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_FUND_KINDS, SHOWCASE_FUND_SORTS, SHOWCASE_PURPOSES, SHOWCASE_STAGES,
-  type ShowcaseCampaign, type ShowcaseCategoryId, type ShowcaseCostBand, type ShowcaseFundSort, type ShowcasePurpose, type ShowcaseSort, type ShowcaseStage,
+  SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_FUND_SORTS, SHOWCASE_PURPOSES, SHOWCASE_STAGES,
+  type ShowcaseCategoryId, type ShowcaseCostBand, type ShowcaseFundSort, type ShowcasePurpose, type ShowcaseSort, type ShowcaseStage,
 } from "./showcase-data";
 
 /*
@@ -18,7 +18,7 @@ export const SHOWCASE_LIST_STATE_KEY = "oneul_showcase_list_v1";
 export const SHOWCASE_PAGE = 6;
 export type ShowcaseListState = {
   purpose: ShowcasePurpose; chip: "all" | "saved" | ShowcaseCategoryId; stage: ShowcaseStage | "all"; cost: ShowcaseCostBand | "all"; sort: ShowcaseSort;
-  kind: "all" | ShowcaseCampaign["kind"]; fundSort: ShowcaseFundSort; shown: number; scroll: number | null;
+  fundSort: ShowcaseFundSort; shown: number; scroll: number | null;
 };
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): value is T => typeof value === "string" && (allowed as readonly string[]).includes(value);
 
@@ -27,13 +27,14 @@ export function parseShowcaseListState(raw: string | null): ShowcaseListState | 
   let value: Record<string, unknown>;
   try { value = JSON.parse(raw) as Record<string, unknown>; } catch { return null; }
   if (!value || typeof value !== "object") return null;
-  const { purpose, chip, stage, cost, sort, kind, fundSort, shown, scroll } = value;
+  // 옛 값의 kind(모집 방식 칩 — 2026-12-09 보상형 하나로 없앰)는 읽지 않고 버린다
+  const { purpose, chip, stage, cost, sort, fundSort, shown, scroll } = value;
   if (!oneOf(purpose, SHOWCASE_PURPOSES.map((item) => item.id))) return null;
   if (!oneOf(chip, ["all", "saved", ...SHOWCASE_CATEGORIES.map((item) => item.id)])) return null;
   if (!oneOf(stage, ["all", ...SHOWCASE_STAGES.map((item) => item.id)]) || !oneOf(cost, ["all", ...SHOWCASE_COST_BANDS.map((item) => item.id)])) return null;
-  if (!oneOf(sort, ["popular", "latest"] as const) || !oneOf(kind, ["all", ...SHOWCASE_FUND_KINDS.map((item) => item.id)]) || !oneOf(fundSort, SHOWCASE_FUND_SORTS.map((item) => item.id))) return null;
+  if (!oneOf(sort, ["popular", "latest"] as const) || !oneOf(fundSort, SHOWCASE_FUND_SORTS.map((item) => item.id))) return null;
   // 펼친 수는 한 쪽(6) 단위로 사업 수(50) 안에서만 · 스크롤은 0 이상 정수 또는 없음
   const pages = typeof shown === "number" && Number.isInteger(shown) && shown >= SHOWCASE_PAGE && shown <= 60 && shown % SHOWCASE_PAGE === 0 ? shown : SHOWCASE_PAGE;
   const at = typeof scroll === "number" && Number.isFinite(scroll) && scroll >= 0 && scroll < 1_000_000 ? Math.round(scroll) : null;
-  return { purpose, chip, stage, cost, sort, kind, fundSort, shown: pages, scroll: at };
+  return { purpose, chip, stage, cost, sort, fundSort, shown: pages, scroll: at };
 }
