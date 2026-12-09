@@ -104,7 +104,7 @@ type SearchFn = (context: TalkToolContext, query: string) => Promise<unknown>;
  */
 /** 가격 공개 페이지를 코드가 읽는 함수(lib/providers/seed.ts seedRows 를 감싼 것) — /api/talk 이 넘긴다. 시험은 가짜를 넘기거나 넘기지 않는다(그러면 예전대로 웹 검색 길만) */
 export type SeedFn = (row: PricedService, region: string, said: readonly string[]) => Promise<SeedResult>;
-export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; seed?: SeedFn }): TalkTool[] {
+export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; seed?: SeedFn; /** 이 차례에 웹 검색을 할 수 있는가(기본 예) — 못 하면(하루 검색 수를 다 씀 · 검색 꺼짐) 코드가 읽는 가격 페이지 길만 남는다 */ searchable?: boolean }): TalkTool[] {
   let attempts = 0;
   const find: TalkTool = {
     name: FIND_PRICED, status: "ready", activity: STATUS_WORDS.search,
@@ -132,6 +132,8 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
         seedNote = seed ? "seed_sources_had_no_row_in_region" : "seed_sources_unread";
       }
       const pool = context.searched;
+      // 웹 검색을 못 하는 차례(하루 검색 수를 다 씀 · 검색 꺼짐) — 가격 페이지에서 못 찾았으면 그 사실만 말한다. 브라우저 일로 돌리지 않는다(2026-12-09 3차 점검: 검색 수를 다 쓴 계정에서 가격 도구가 통째로 빠져 11건 모두 '찾아보지 못했어요')
+      if (deps.searchable === false) return { status: "none", ...(seedNote ? { seed: seedNote } : {}), service: row.id, region: region || null, note: NO_SEARCH_NOTE };
       if (!pool) return { error: "searching is not possible in this turn - tell the founder in one plain line that you could not look it up just now, and help another way" };
       const queries = serviceQueries(row, row.regional ? region : "", words);
       if (deps.search) {
@@ -204,12 +206,18 @@ export function withPricedTools<T extends TalkTool>(base: readonly T[], priced: 
   return priced.length ? [...base.filter((tool) => !PRICED_SUPERSEDES.includes(tool.name)), ...priced] : base;
 }
 
+/** 웹 검색 없이 가격 페이지에서도 못 찾았을 때 AI 에게 주는 안내 — 지어내지 않고, 브라우저 일로 돌리지 않고, 아는 범위의 기준만 */
+export const NO_SEARCH_NOTE = "The known price pages list no provider with a published price for this service in that area, and web search is not available in this turn. Tell the founder exactly that in one plain line (가격을 올려 둔 곳을 찾지 못했어요), do not invent providers or prices, do not start a browser job for it, and offer what you can do now (what decides the price, what to ask a provider).";
+
 /**
- * 한 차례의 가격 비교 자리 — /api/talk 과 시험이 같은 문을 쓴다. 검색할 길(서버 웹 검색 또는 내장 웹 검색 도구)이 없는 차례 · 음성 대화에는 아무것도 덧붙이지 않는다(도구 표 · 지침 그대로).
+ * 한 차례의 가격 비교 자리 — /api/talk 과 시험이 같은 문을 쓴다. 음성 대화에는 아무것도 덧붙이지 않는다. 검색할 길(서버 웹 검색 또는 내장 웹 검색 도구)이 없는 차례에는 코드가 읽는 가격 페이지가 있을 때 찾기 도구만 붙인다(규칙 시험 scripts/rule-priced-without-search.test.ts).
  * pool 은 그 차례의 검색 바구니 — 웹 검색 자리(webSearchTurn)와 도구 맥락(context.searched)에 같은 것을 넘긴다
  */
 export function pricedProviderTurn(input: { serverTools: ReadonlyArray<unknown>; builtin: readonly TalkTool[]; apply: boolean; voice?: boolean; pool?: SearchPool; seed?: SeedFn }): { pool: SearchPool | null; tools: TalkTool[] } {
   const builtinSearch = input.builtin.find((tool) => tool.name === "web_search" && typeof tool.run === "function");
-  if (input.voice || (!input.serverTools.length && !builtinSearch)) return { pool: null, tools: [] };
+  const searchable = Boolean(input.serverTools.length || builtinSearch);
+  // 검색 길이 없어도 코드가 읽는 가격 페이지(seed)가 있으면 찾기 도구는 붙는다 — 검색 결과로 줄을 내는 보여 주기 도구만 뺀다. 둘 다 없으면 아무것도 붙이지 않는다
+  if (input.voice || (!searchable && !input.seed)) return { pool: null, tools: [] };
+  if (!searchable) return { pool: input.pool ?? searchPool(), tools: pricedProviderTools({ apply: input.apply, seed: input.seed!, searchable: false }).filter((tool) => tool.name === FIND_PRICED) };
   return { pool: input.pool ?? searchPool(), tools: pricedProviderTools({ apply: input.apply, ...(input.seed ? { seed: input.seed } : {}), ...(builtinSearch?.run ? { search: (context: TalkToolContext, query: string) => builtinSearch.run!(context, { query }, FIND_PRICED) } : {}) }) };
 }
