@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { getServerSupabase } from "../persistence";
 import { ownerSmsRelayConfig, sendOwnerSmsRelay, type OwnerSmsEvent } from "./owner-sms-relay";
+import { APPLY_SMS_TEXT } from "../apply/copy";
 
 const ENDPOINT = "https://apis.aligo.in/send/";
 const MESSAGE = "[오늘창업] 새 고객센터 문의가 접수됐습니다.";
@@ -55,9 +56,18 @@ async function readReceipt(response: Response) {
   }
 }
 
+/*
+ * 신청(lib/apply) 알림 — 같은 보내기 길 · 같은 하루 한도. 글은 고정 문구(이름 · 전화 없이 종류만 — APPLY_SMS_TEXT).
+ * 중계 서버(relay)에는 아직 이 글이 없어, relay 길에서는 기존 고정 문구(support-inquiry)로 보낸다 — 중계 서버에 글 한 줄을 더한 뒤 바꾼다.
+ */
+export type ApplySmsEvent = "apply-office" | "apply-tax";
+const APPLY_EVENT_TEXT: Record<ApplySmsEvent, string> = { "apply-office": APPLY_SMS_TEXT.office, "apply-tax": APPLY_SMS_TEXT.tax };
+
 // Call only after a newly saved event. Never retry an uncertain send.
-export async function notifyOwnerBySms(eventId?: string, eventType: OwnerSmsEvent = "support-inquiry"): Promise<OwnerSmsResult> {
+export async function notifyOwnerBySms(eventId?: string, requested: OwnerSmsEvent | ApplySmsEvent = "support-inquiry"): Promise<OwnerSmsResult> {
   if (process.env.OWNER_SMS_ENABLED !== "1") return result("disabled", "SMS_DISABLED");
+  const applyText = requested === "apply-office" || requested === "apply-tax" ? APPLY_EVENT_TEXT[requested] : null;
+  const eventType: OwnerSmsEvent = applyText ? "support-inquiry" : requested as OwnerSmsEvent;
   if (eventType !== "support-inquiry" && eventType !== "business-plan-ready") return result("blocked", "SMS_EVENT_INVALID");
   if (eventType === "business-plan-ready" && process.env.OWNER_SMS_REPORT_READY_ENABLED !== "1") return result("disabled", "REPORT_SMS_DISABLED");
   const transport = process.env.OWNER_SMS_TRANSPORT ?? "aligo";
@@ -100,7 +110,7 @@ export async function notifyOwnerBySms(eventId?: string, eventType: OwnerSmsEven
       headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
       body: new URLSearchParams({
         key: config.apiKey, user_id: config.userId, sender: config.from, receiver: config.to,
-        msg: MESSAGE, msg_type: "SMS", testmode_yn: config.mode === "test" ? "Y" : "N",
+        msg: applyText ?? MESSAGE, msg_type: "SMS", testmode_yn: config.mode === "test" ? "Y" : "N",
       }),
     });
     // Workers 의 fetch 는 redirect "error" 를 받지 않는다 — "manual" 로 받고 3xx 는 따라가지 않고 거절한다

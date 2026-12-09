@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { translator } from "./index";
 import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, type Locale } from "./locales";
 
@@ -31,4 +31,11 @@ export function useLocale(): Locale {
   return given ?? chosen;
 }
 
-export const useT = () => translator(useLocale());
+/**
+ * 언어에 묶은 t — 언어가 같으면 같은 함수(그리기마다 새 함수면 useCallback · useEffect 의 의존에 넣은 부품이 그릴 때마다 다시 돌았다.
+ * 2026-12-09 관리자 신청 목록이 불러오기를 끝없이 되풀이했다 — 규칙 시험 scripts/rule-stable-translator.test.ts)
+ */
+export function useT() {
+  const locale = useLocale();
+  return useMemo(() => translator(locale), [locale]);
+}

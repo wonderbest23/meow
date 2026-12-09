@@ -134,6 +134,7 @@ suites.push("rule-call-end-says-why"); // 손님이 끊지 않았는데 통화�
 suites.push("rule-no-silent-press"); // 눌렀는데 아무 일도 안 하는 단추는 없다 — AI 동의 단계 [동의하고 시작] 8 칸 · 칸이 비면 칸 바로 아래 한 줄 + 빨간 동그라미(누를 때마다) · 동그라미 자체로도 체크 — 2026-12-07 운영 iOS
 suites.push("rule-advertised-products-on-sale"); // 화면이 값과 함께 말하는 상품은 서버가 실제로 파는 상품뿐(판매 중 목록 lib/marketing/new-customer-offers.ts ↔ 결제 준비 길 · 손님 화면 전부) — 2026-12-07 점검 '도메인 구매까지 맡기면 29,900원'
 suites.push("rule-press-any-focus"); // 말풍선 길게 누르기는 입력칸 초점과 상관없이 메뉴를 연다 — 떼기 · 취소 · 8px 넘게 움직임만 취소(벗어남은 취소 아님) · 누른 요소가 포인터를 붙잡는다(lib/talk/press-hold.ts 한 곳) — 2026-12-07 사이트 점검 A-41
+suites.push("rule-stable-translator"); // 화면 글 함수(useT)는 언어가 같으면 같은 함수 — 그리기마다 새 함수면 훅 의존에 넣은 부품이 끝없이 다시 돈다(2026-12-09 관리자 신청 목록 불러오기 되풀이)
 suites.push("rule-menu-send-on-talk"); // 메뉴 항목은 지금 대화 탭에 있어도 같은 일을 한다 — 적기 + 알림, 대화 화면은 열 때와 알림마다 꺼낸다 · 옛 주소 링크(계획서 · 홈페이지)도 같은 길(goTalkAction 하나) — 2026-12-07 사이트 점검 A-46 · 48 · 49
 suites.push("rule-no-studio-links"); // 손님 화면(대화 틀 · 첫 화면 · 로그인)의 링크 · 이동은 옛 스튜디오(/plan/studio · chat · document · homepage)로 가지 않는다 — 예외는 이름과 까닭 — 2026-12-07 사이트 점검 A-2 · 48 · 49
 suites.push("home-input-to-talk"); // 첫 화면 입력칸 · 시작 단추에서 쓴 말은 대화 탭(/plan/talk)의 첫 마디 — 주소에 글을 싣지 않고 이 탭 세션 저장소로 · 한 번만 · 5분 — 2026-12-08 사이트 점검(옛 작업실로 감)
@@ -182,6 +183,7 @@ suites.push("sheet-open-top"); // 아래에서 올라오는 시트 전부가 열
 suites.push("talk-entry");
 suites.push("connect-mcp");
 suites.push("integrations-connect", "integrations-send"); // 문자 · 알림톡 · 전자서명 열쇠 연결과 보내기(가짜 업체 — 실제 업체 · AI 0)
+suites.push("apply-request"); // 신청(사무실 계약 · 세무사 상담) — 칸 표 한 곳 · 필수 칸 · 동의 둘 · 금지 칸 / 낱말 · 꺼짐 = 변화 없음 · 기록 · 문자에 이름 / 전화 없음 · 하루 한도 · 두 번 눌러도 한 건 · 휴대폰 꼴 · 상태는 운영자만(AI · 문자 0)
 suites.push("sign-link"); // 자체 서명 링크 — 토큰 해시만 · 같은 404 · 한 번만 · 문서 지문 · 서명본 = 원본 + 확인서 · 스위치 꺼짐 = 예전 그대로(업체 · AI 0)
 suites.push("account-consents"); // 내 계정 › 동의 표(종류 × 상태 × 바꾼 때) — 끄면 광고 알림 · 진행 단계 문자 · AI 길이 실제로 멈춘다 · 계정 정보는 가진 값만(2026-12-06)
 suites.push("ref-look-me-login-loading"); // 내 계정 · 로그인 · 불러오는 중 — 참고 앱 모양 한 벌(값은 실측 표에서, 2026-12-06)

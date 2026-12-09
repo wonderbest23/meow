@@ -68,6 +68,7 @@ export const THINKING_TOOL_WORDS: Readonly<Record<string, string>> = {
   place_call: "전화 준비하는 중",
   send_text: "문자 준비하는 중",
   request_signature: "서명 요청 준비하는 중",
+  apply_request: "신청서 준비하는 중",
   save_facts: "사업 정보 적는 중",
   get_business: "사업 정보 보는 중",
   make_plan: "계획서 준비하는 중",

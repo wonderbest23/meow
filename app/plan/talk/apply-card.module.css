@@ -1,0 +1,31 @@
+/* 신청 카드 · 신청서 시트(TalkApply — lib/apply). 카드 틀은 승인 카드(components/agent-approval-card.module.css), 입력칸은 앱 공통(components/app-field). 여기는 덧붙임만 */
+.primary { box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 12px; padding: 0 18px; border: 0; border-radius: 999px; background: #000; color: #fff; font-size: 16px; font-weight: 700; font-family: inherit; cursor: pointer; }
+.primary:disabled { background: #7a7a7a; color: #f9f9f9; opacity: 1 !important; cursor: default; }
+.note { margin: 8px 0 0; color: #555; font-size: 14px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.done { display: grid; gap: 4px; margin-top: 12px; }
+.doneTitle { margin: 0; color: #000; font-size: 16px; font-weight: 700; line-height: 1.4; }
+.doneLine { margin: 0; color: #333; font-size: 15px; line-height: 1.4; }
+.state { display: flex; gap: 8px; align-items: baseline; margin: 6px 0 0; color: #7f7f7f; font-size: 14px; }
+.state strong { color: #000; font-size: 15px; }
+.sheet { display: grid; gap: 14px; padding-bottom: 8px; }
+.group { display: grid; gap: 12px; min-width: 0; }
+.group h3 { margin: 6px 0 0; color: #000; font-size: 15px; font-weight: 700; line-height: 1.4; }
+.field { display: grid; gap: 6px; min-width: 0; }
+/* 칸 이름과 '· 선택'을 한 줄로 — 공통 라벨은 grid 라 덧붙인 글이 다음 줄로 내려갔다 */
+.label { display: block; }
+.optional { color: #7f7f7f; font-weight: 400; }
+.consent { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; min-width: 0; padding: 12px; border-radius: 16px; background: #f4f4f4; cursor: pointer; }
+.consent input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: #000; }
+.consent span { display: grid; gap: 4px; min-width: 0; }
+.consent strong { color: #000; font-size: 15px; line-height: 1.4; word-break: keep-all; }
+.consent small { color: #555; font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+/* 시트 아래 여백(talk-sheet: 20 + 안전 영역)까지 덮어야 아래 칸이 단추 밑으로 비치지 않는다 */
+.actions { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); margin-bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); padding: 8px 0 calc(env(safe-area-inset-bottom) + 20px); background: #ffffff; }
+.actions .primary { margin-top: 0; }
+.actions > p { margin: 0 0 8px; }
+/* 어두운 테마 — 밝은 값은 위 그대로, 어두운 값만 덮는다(--ui-* · 규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) .primary { background: var(--ui-ink); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) :is(.note, .doneLine, .consent small) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.doneTitle, .state strong, .group h3, .consent strong) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .consent { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .actions { background: var(--app-panel); }

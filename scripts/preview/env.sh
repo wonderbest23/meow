@@ -67,6 +67,8 @@ export INTEGRATIONS_SEND_ENABLED="${INTEGRATIONS_SEND_ENABLED:-1}"
 export CONNECT_VAULT_KEY="${CONNECT_VAULT_KEY:-$(openssl rand -base64 32)}"
 # 자체 서명 링크(lib/sign-link) — 미리보기에서만 켠다(운영 기본 꺼짐). 저장은 프로세스 메모리, 업체 · AI 호출 없음
 export SIGN_LINK_ENABLED="${SIGN_LINK_ENABLED:-1}"
+# 신청(lib/apply) — 미리보기에서만 켠다(운영 기본 꺼짐). 저장은 프로세스 메모리, 문자 · AI 호출 없음(OWNER_SMS_ENABLED 없음)
+export APPLY_REQUEST_ENABLED="${APPLY_REQUEST_ENABLED:-1}"
 # 셸에 남아 있을지 모르는 운영 DB·다른 AI 키를 지운다
 unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY OPENAI_API_KEY
 

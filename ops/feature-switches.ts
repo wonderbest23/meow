@@ -55,6 +55,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "MCP_CONNECT_ENABLED", state: "on", what: "앱 · 서비스 연결(MCP) — 연결 열쇠 비밀값(CONNECT_VAULT_KEY)이 없으면 코드가 그대로 꺼 둔다" },
   { env: "INTEGRATIONS_CONNECT_ENABLED", state: "on", what: "문자 · 알림톡 · 전자서명 열쇠 연결(나 › 앱 · 서비스 연결) — 연결 열쇠(CONNECT_VAULT_KEY)가 없으면 코드가 그대로 꺼 둔다" },
   { env: "INTEGRATIONS_SEND_ENABLED", state: "owner", what: "대화에서 문자 · 알림톡 · 서명 요청 보내기(send_text · request_signature)", why: "개인정보 처리방침의 문자 한 줄은 넣었다(2026-12-09, 사장님 OK). 실제 업체 열쇠로 한 번 보내 본 다음 켠다(알리고는 중계 서버 v5 배포 · customerKeyEnabled 뒤)" },
+  { env: "APPLY_REQUEST_ENABLED", state: "owner", what: "신청 — 대화에서 사무실 계약 신청 · 세무사 상담 신청 카드 → 앱 안 신청서 → 운영자에게 문자 · 메일 · 관리자 신청 목록(/admin/apply — lib/apply)", why: "개인정보 처리방침에 신청 때 모으는 것(이름 · 휴대폰 · 이메일 · 업종 · 지역 등) · 목적 · 보관 기간 · 제3자 제공 줄을 사장님 OK 뒤 넣고, 운영 DB 에 20261212120000_apply_requests.sql 을 적용한 다음 켠다" },
   { env: "SIGN_LINK_ENABLED", state: "on", what: "자체 서명 링크(업체 · 열쇠 없이 대화에서 서명 요청 → /sign/<토큰> 공개 화면 → 서명본을 모음함에 — lib/sign-link) — 2026-12-09 사장님 OK(처리방침 줄 · 운영 표 적용 뒤 켬)" },
   { env: "STAFF_LEARN_ENABLED", state: "on", what: "업무 가르치기(보여 주며 가르치기 — AI 0번)" },
   // 비밀값이 더 필요
