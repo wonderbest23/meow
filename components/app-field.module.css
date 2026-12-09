@@ -10,6 +10,12 @@
 .control { composes: tokens from "./workspace-theme.module.css"; }
 :where(.control) { display:block; width:100%; min-width:0; margin:0; }
 .control[data-app-field][data-app-field] { box-sizing:border-box; height:44px; padding:0 12px; border:1px solid var(--app-line); border-radius:8px; background:var(--app-surface); color:var(--app-text); font:inherit; font-size:1rem; font-weight:400; line-height:1.5; letter-spacing:0; box-shadow:none; transition:border-color .15s; }
+/*
+ * 날짜 · 시각 칸 — 아이폰 사파리는 날짜 칸에 고유 최소 폭이 있어 width:100% 를 무시하고 좁은 시트 밖으로 넘쳤다(2026-12-10 점검 6차 신청서 시작일 · 375px).
+ * 기본 모양을 떼고(appearance none) 폭을 부모에 묶는다. 모든 신청서 · 화면의 날짜 칸이 이 한 줄을 지난다 — 규칙: scripts/rule-date-fields-fit.test.ts · scripts/ui-rules.d/date-fields-fit.mjs
+ */
+.control[data-app-field][data-app-field]:is([type=date], [type=time], [type=datetime-local], [type=month], [type=week]) { -webkit-appearance:none; appearance:none; display:block; width:100%; min-width:0; max-width:100%; text-align:left; }
+.control[data-app-field][data-app-field]:is([type=date], [type=time], [type=datetime-local], [type=month], [type=week])::-webkit-date-and-time-value { text-align:left; min-width:0; }
 .control[data-app-field=textarea][data-app-field] { height:auto; min-height:88px; padding:10px 12px; resize:vertical; }
 /*
  * 설정 화면(lovable 구조 3단계) — data-size="compact" 32px(행 카드 오른쪽 칸), data-size="large" 48px(휴대폰 선택칸),

@@ -72,6 +72,19 @@ async function main() {
     for (const selector of [".listName", ".listSub"]) assert.ok(blockWith(sheet, selector) && !cuts(blockWith(sheet, selector)), `${selector} 은 자르지 않는다`);
   });
 
+  // 2026-12-10 손님 대화 점검 6차 7 · 10 · 12: 모두 보기 머리의 긴 제목('대구 수성구 세무 기장료 …')이 … 로 잘렸다 — 제목은 줄을 바꾼다
+  await rule("4) 모두 보기 머리 제목 · 카드 제목은 자르지 않는다(줄 바꿈)", () => {
+    const all = css("components/talk-compare-all.module.css");
+    const title = blockWith(all, ".title");
+    assert.ok(title, ".title 규칙");
+    assert.ok(!cuts(title), `모두 보기 제목이 잘린다: ${title}`);
+    assert.notEqual(prop(title, "overflow"), "hidden", "모두 보기 제목 overflow hidden 없음");
+    const heading = blockWith(all, ".heading");
+    assert.ok(!heading || !cuts(heading), ".heading 도 자르지 않는다");
+    const card = css("components/talk-compare-card.module.css");
+    for (const selector of [".title", ".head .title"]) { const body = blockWith(card, selector); if (body) assert.ok(!cuts(body), `카드 ${selector} 가 잘린다: ${body}`); }
+  });
+
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
   console.log("\nrule-price-rows-readable: all rules passed");
 }

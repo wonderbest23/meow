@@ -8,7 +8,7 @@ import { TALK_LIMITS } from "./config";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
-import { dropIdentifierSentences } from "./customer-words";
+import { customerText } from "./customer-words";
 
 /** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
 export const TOOL_TEXT_GAP = "\n\n";
@@ -60,7 +60,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 할 말 없는 차례 — '(답장 없음)' 같은 자리표시 글 · 공백뿐이면 확정 답을 빈 글로(화면 · 기록이 같은 함수로 모은다 — lib/talk/no-reply.ts)
     if (reason !== "failed" && final && !turn.cards && isNoReply(final)) final = "";
     // 손님 글이 되는 한 곳 — 도구 이름 같은 내부 이름이 든 문장은 싣지 않는다(화면 · 서버 기록이 이 확정 답을 쓴다 · lib/talk/customer-words.ts · scripts/rule-no-tool-names.test.ts)
-    if (reason !== "failed") final = dropIdentifierSentences(final);
+    if (reason !== "failed") final = customerText(final);
     if (reason !== "failed") emit({ type: "assistant", text: final, parts: bubbleParts(final) });
     else if (final.trim()) emit({ type: "system", event: "chat_response_interrupted" });
     emit({ type: "done", reason, steps });
@@ -92,6 +92,16 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   let spoke = false, seg = 0;
   /** 이번 차례에 AI 글이 처음 나간 걸음 — 글을 모두 쓰는 도구(narrated)가 돌면 거기서부터 거둔다 */
   let firstSaid = 0;
+  // AI 를 부르기 전 — 이번 말을 코드가 맡는 도구(before)가 있으면 AI 0번으로 그 도구가 쓴 글만 내고 닫는다(서명 문서가 없을 때 묻는 것 — lib/integrations/document-asks.ts · scripts/rule-sign-doc-preroute.test.ts)
+  for (const tool of tools) {
+    if (!tool.before) continue;
+    const out = await tool.before(context).catch(() => null);
+    if (!out) continue;
+    seg = 1; toolUsed = true; toolCalls.push(tool.name);
+    emit({ type: "activity", state: "tool", label: tool.activity, tool: tool.name });
+    speakIfSilent();
+    return close("asked", 1);
+  }
   for (let step = 1; step <= deps.maxSteps; step++) {
     seg = step;
     const spokeBefore: boolean = spoke;

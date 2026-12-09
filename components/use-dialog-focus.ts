@@ -8,7 +8,7 @@ import { useBackLayer } from "../lib/client/back-stack";
  *
  * 예전엔 창이 열려도 초점이 뒤 화면에 남아 Tab 이 뒤 화면으로 빠져나갔고, Esc 로 닫히지 않았고,
  * 닫으면 초점이 문서 맨 앞(body)으로 가 키보드·화면 낭독 사용자는 어디에 있는지 잃었다.
- *  - 열리면 창 안 첫 단추로 초점을 옮긴다
+ *  - 열리면 창 안 첫 단추로 초점을 옮긴다(글자 칸에는 저절로 두지 않는다 — 자판이 올라와 창을 가린다 · pickInitialFocus)
  *  - Tab·Shift+Tab 은 창 안에서만 돈다
  *  - Esc 는 onEscape 에 맡긴다(저장하지 않은 수정이 있으면 확인을 묻는 등 창마다 다르다)
  *  - 닫히면 연 단추로 초점을 돌려준다
@@ -20,6 +20,23 @@ const openStack: HTMLElement[] = [];
 
 export function focusableIn(node: HTMLElement): HTMLElement[] {
   return Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => !el.closest("[inert]") && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden");
+}
+
+/** 글자를 치는 칸인가 — 여기에 초점이 가면 휴대폰 자판이 올라온다 */
+const TYPING_INPUT = /^(?:text|search|email|tel|url|number|password|date|datetime-local|month|time|week|)$/;
+export function isTypingField(el: Pick<HTMLElement, "tagName" | "getAttribute">): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (el.getAttribute("contenteditable") === "true") return true;
+  return tag === "INPUT" && TYPING_INPUT.test((el.getAttribute("type") ?? "").toLowerCase());
+}
+/**
+ * 창을 열 때 처음 초점 — 글자 칸이 아닌 첫 단추(닫기 · 보내기 …). 없으면 null(창 자체에 초점).
+ * 2026-12-10 손님 대화 점검 6차: 신청 시트가 열리자 미리 채운 첫 칸(지역)에 초점이 가 자판이 올라오고 시트 절반을 가렸다 — 손님이 칸을 누를 때만 자판.
+ * 규칙 시험: scripts/rule-sheet-no-autofocus.test.ts
+ */
+export function pickInitialFocus<E extends Pick<HTMLElement, "tagName" | "getAttribute">>(items: readonly E[]): E | null {
+  return items.find((el) => !isTypingField(el)) ?? null;
 }
 
 export function useDialogFocus<T extends HTMLElement>(open: boolean, options: { onEscape?: () => void; initialFocus?: () => HTMLElement | null | undefined } = {}) {
@@ -35,7 +52,7 @@ export function useDialogFocus<T extends HTMLElement>(open: boolean, options: { 
     const opener = document.activeElement instanceof HTMLElement && !node.contains(document.activeElement) ? document.activeElement : null;
     const start = () => {
       if (node.contains(document.activeElement)) return;
-      const target = latest.current.initialFocus?.() ?? focusableIn(node)[0];
+      const target = latest.current.initialFocus?.() ?? pickInitialFocus(focusableIn(node));
       if (target) target.focus({ preventScroll: true });
       else { if (!node.hasAttribute("tabindex")) node.setAttribute("tabindex", "-1"); node.focus({ preventScroll: true }); }
     };

@@ -1,7 +1,7 @@
 import hubsRaw from "../../data/providers/sources/findsemusa-hubs.json";
 import { checkUrl } from "../agent/run/net-guard";
 import { placeLabel, placeOf, placeWithin, type Place } from "./place";
-import type { PriceSource, PricedService } from "./services";
+import type { PriceSource, PricedService, RowCount } from "./services";
 
 /*
  * 가격을 공개한 페이지를 코드가 직접 읽는다 — 서비스 표(data/providers/services.json)의 sources 줄마다 읽는 법(reader)이 하나.
@@ -15,7 +15,7 @@ import type { PriceSource, PricedService } from "./services";
 export const SEED_PAGES_MAX = 3;
 export const SEED_LIMITS = { timeoutMs: 6000, maxBytes: 1_500_000, cacheMs: 6 * 60 * 60 * 1000, rows: 5 } as const;
 export const SEED_AGENT = "OneulstartPriceReader/1.0 (+https://oneulstart.com)";
-export type SeedRow = { name: string; price: string; unit: string; region: string; url: string; place: Place | null };
+export type SeedRow = { name: string; price: string; unit: string; region: string; url: string; place: Place | null; /** 읽은 페이지의 종류(표 sources.label — 카드 제목이 덮는다) */ kind?: string; /** 곳으로 세는 법(표 sources.rows — 기본 plans) */ count?: RowCount };
 export type SeedResult = { rows: SeedRow[]; /** national: 손님 지역에 줄이 없고 전국 어디서나 받는 곳의 줄만 */ scope: "unit" | "sido" | "national" | "none"; label: string; hosts: string[]; read: string[]; skipped: Array<{ url: string; why: string }> };
 export type SeedFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -269,7 +269,7 @@ export async function seedRows(service: PricedService, regionWords: string, said
       for (const row of read(html, page.url, page.hint, source)) {
         if (row.url === page.url && !source.self) continue;
         const same = (seen: SeedRow) => (source.self ? seen.url === row.url && seen.name === row.name : seen.url === row.url) || (seen.name === row.name && seen.price === row.price);
-        if (!all.some(same)) all.push({ ...row, from: new URL(page.url).hostname.replace(/^www\./, ""), national: source.area === "전국" });
+        if (!all.some(same)) all.push({ ...row, ...(source.label ? { kind: source.label } : {}), count: source.rows ?? "plans", from: new URL(page.url).hostname.replace(/^www\./, ""), national: source.area === "전국" });
       }
     }
   }

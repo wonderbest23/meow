@@ -186,8 +186,16 @@ function without(thinking: TalkThinking, ...keys: Array<"endedAt" | "end" | "wai
 function capped(thinking: TalkThinking): TalkThinking {
   return thinking.lines.length > THINKING_LIMITS.lines ? { ...thinking, lines: thinking.lines.slice(-THINKING_LIMITS.lines) } : thinking;
 }
+/**
+ * 같은 글의 줄은 하나 — 처음 나온 차례 그대로(2026-12-10 점검 6차: '웹 검색하는 중 / 생각하는 중 / 웹 검색하는 중 …'이 겹쳐 펼쳐졌다).
+ * 화면(thinkingSee · thinkingPlan) · 서버 기록(history.ts → thinkingSee) · 저장(cleanThinking)이 모두 이 함수를 지난다. 규칙 시험: scripts/rule-thinking-unique-lines.test.ts
+ */
+export function uniqueLines<L extends { text: string }>(lines: readonly L[]): L[] {
+  const seen = new Set<string>();
+  return lines.filter((line) => (seen.has(line.text) ? false : (seen.add(line.text), true)));
+}
 function withLine(thinking: TalkThinking, text: string | null, at: number): TalkThinking {
-  if (!text || thinking.lines.at(-1)?.text === text) return thinking;
+  if (!text || thinking.lines.some((line) => line.text === text)) return thinking;
   return capped({ ...thinking, lines: [...thinking.lines, { text, at }] });
 }
 
@@ -289,10 +297,11 @@ export function cleanThinking(raw: unknown, maxBytes: number = THINKING_LIMITS.c
   const value = (raw ?? {}) as Record<string, unknown>;
   const startedAt = Number(value.startedAt);
   if (!Number.isFinite(startedAt) || startedAt <= 0 || !Array.isArray(value.lines)) return null;
-  const lines = value.lines.flatMap((item): TalkThinkingLine[] => {
+  const all = value.lines.flatMap((item): TalkThinkingLine[] => {
     const line = (item ?? {}) as Record<string, unknown>, text = thinkingLine(line.text), at = Number(line.at);
     return text && Number.isFinite(at) && at > 0 ? [{ text, at }] : [];
-  }).slice(-THINKING_LIMITS.lines);
+  });
+  const lines = uniqueLines(all).slice(-THINKING_LIMITS.lines);
   const endedAt = Number(value.endedAt), end = value.end === "done" || value.end === "stopped" || value.end === "failed" ? value.end : undefined, seen = Number(value.seen);
   let clean: TalkThinking = { startedAt, ...(Number.isFinite(endedAt) && endedAt > 0 ? { endedAt } : {}), ...(end ? { end } : {}), ...(value.wait === true ? { wait: true as const } : {}), ...(Number.isSafeInteger(seen) && seen > 0 ? { seen } : {}), lines };
   const size = (item: TalkThinking) => new TextEncoder().encode(JSON.stringify(item)).length;
@@ -335,7 +344,7 @@ export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming
     const notice = messages.find((message) => message.role === "user" && message.report?.runId === card.runId);
     const answer = notice ? byId.get(`${notice.id}-a`) : undefined;
     merged.add(holder.id); if (answer) merged.add(answer.id);
-    const lines = [...(turn?.lines ?? []), ...(card.thinking?.lines ?? []), ...(answer?.thinking?.lines ?? [])].slice(-THINKING_LIMITS.lines);
+    const lines = uniqueLines([...(turn?.lines ?? []), ...(card.thinking?.lines ?? []), ...(answer?.thinking?.lines ?? [])]).slice(-THINKING_LIMITS.lines);
     const startedAt = turn?.startedAt ?? card.thinking?.startedAt ?? answer?.thinking?.startedAt ?? card.at ?? holder.at;
     let state: ThinkingState;
     if (card.outcome?.status === "stopped") state = "stopped";
@@ -353,7 +362,7 @@ export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming
     if (opts.streaming !== message.id && isSilentAnswer(message)) continue;
     const thinking = message.thinking;
     let state: ThinkingState = thinking.endedAt ? endOf(thinking) : opts.streaming === message.id ? "live" : message.failed ? "failed" : "done";
-    let lines = thinking.lines;
+    let lines = uniqueLines(thinking.lines);
     // 예전에 적힌 '확인을 기다리는 중' 끝줄은 끝난 차례에서 빼고 그린다(진행형으로 남지 않게)
     if (thinkingEnded(state) && lines.at(-1)?.text === THINKING_WORDS.wait) lines = lines.slice(0, -1);
     // 답을 쓰기 시작했지만 아직 다 쓴 말풍선이 없으면 '답 쓰는 중'으로 돈다 — 말풍선은 한꺼번에 오니 그사이 빈 곳이 없게(그릴 때만 · 요약 시간은 쓰기 시작한 때까지)

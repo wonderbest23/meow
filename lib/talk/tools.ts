@@ -163,6 +163,11 @@ export type TalkTool = {
   /** 이 차례의 설명 · 입력 모양을 바꿔 끼운다(없거나 null 이면 위 값 그대로) — 서명 요청의 자체 서명 링크 갈래(lib/sign-link/tool.ts) */
   shape?(context: TalkToolContext): { description: string; input_schema: Record<string, unknown> } | null;
   run?(context: TalkToolContext, input: Record<string, unknown>, callId: string): Promise<unknown>;
+  /**
+   * AI 를 부르기 전 — 이번 말만 보고 코드가 이 차례를 맡을지 정한다. 결과(narrated)를 돌려주면 엔진이 AI 를 부르지 않고 도구가 쓴 글(turn.tail)로 차례를 닫는다. null 이면 AI 차례.
+   * 고정 답이 AI 의 도구 선택에 달려 있지 않게(2026-12-10 점검 6차 23 — 서명 문서가 없을 때 묻는 것 · lib/integrations/document-asks.ts preDocumentAsk)
+   */
+  before?(context: TalkToolContext): Promise<unknown | null>;
 };
 
 /** AI 가 다음 말을 고르는 동안의 한 줄(실측 '생각 중…') */

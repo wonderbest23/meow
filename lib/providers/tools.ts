@@ -5,12 +5,12 @@ import { STATUS_WORDS } from "../agent/status-words";
 import { applyCard } from "../apply/card";
 import { APPLY_AFTER_COMPARE } from "../apply/copy";
 import { applyPrefill } from "../apply/tool";
-import { compareCard, COMPARE_LIMITS } from "../talk/compare";
+import { clipClause, compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { searchPool, type SearchPool } from "./pool";
 import { detectRegion } from "./region";
 import type { SeedResult } from "./seed";
-import { matchService, PROVIDER_QUERIES_MAX, serviceLabel, serviceQueries, type PricedService } from "./services";
+import { askedKinds, kindLabel, matchService, PROVIDER_QUERIES_MAX, scopedService, serviceLabel, serviceQueries, type PricedService, type RowCount } from "./services";
 
 /*
  * 가격을 공개한 업체 찾기 → 비교 카드 → 신청 — 서비스가 무엇이든 한 길(서비스 표 data/providers/services.json).
@@ -31,6 +31,8 @@ export const SHOW_PRICE_COMPARE = "show_price_compare";
 export const PRICE_FEW = 3;
 const ROWS_MAX = 8, HOSTS_MAX = 3;
 
+/** '한 곳' · '2곳' */
+const placeWord = (places: number) => (places === 1 ? "한 곳" : `${places}곳`);
 /** 목적격 조사 — 받침이 있으면 '을', 없으면 '를' */
 const objectParticle = (word: string) => { const code = (word.trim().at(-1) ?? "").charCodeAt(0) - 0xac00; return code < 0 || code > 11171 || code % 28 ? "을" : "를"; };
 export const PRICE_SAY = {
@@ -38,12 +40,17 @@ export const PRICE_SAY = {
   intro: (region: string, label: string) => { const what = `${region ? `${region} ` : ""}${label}`; return `${what}${objectParticle(what)} 가격을 공개한 곳에서 찾아봤어요.`; },
   /** 아무 곳도 못 찾은 차례의 첫 줄 — '찾아봤어요' 다음 줄에 '찾지 못했어요'가 따로 오지 않게 한 문장(2026-12-09 점검 5차 15 · 18 · 19). 찾아본 곳은 등록된 가격 페이지만(lookedHosts allow) */
   noneIntro: (region: string, label: string, hosts: string) => { const what = `${region ? `${region} ` : ""}${label}`; return `${what}${objectParticle(what)} 가격을 공개한 곳에서 찾아봤지만, 가격을 올려 둔 곳은 찾지 못했어요.${hosts ? ` 찾아본 곳: ${hosts}` : ""}`; },
-  enough: (count: number, unit: string) => `가격이 공개된 곳 ${count}곳을 ${unit} 기준으로 모았어요.`,
-  // 출처는 괄호 밖에 — 좁은 화면에서 '(' 뒤가 줄바꿈되어 '찾았어요( 출처'로 보였다(2026-12-09 점검 2차)
-  few: (count: number, hosts: string) => `가격이 공개된 곳은 ${count}곳만 찾았어요. 출처: ${hosts}`,
+  /*
+   * 찾은 수 — '곳'은 서로 다른 업체 · 출처(placeTally), 줄은 '가지'. 한 사이트가 안내하는 시세 줄이면 그렇다고(2026-12-10 점검 6차 14 · 16: 두 곳 넷을 '4곳', 한 사이트 시세 다섯을 '5곳').
+   * 출처 사이트는 카드 줄에 있으니 말풍선에 '출처:'를 덧붙이지 않는다(6차 11 · 19). 규칙 시험: scripts/rule-price-count-kind.test.ts
+   */
+  enough: (count: number, unit: string, places: number = count, guide = false) => (guide ? `${placeWord(places)}이 안내하는 시세 ${count}가지를 ${unit} 기준으로 모았어요.` : places === count ? `가격이 공개된 곳 ${count}곳을 ${unit} 기준으로 모았어요.` : `가격이 공개된 곳 ${places}곳의 ${count}가지를 ${unit} 기준으로 모았어요.`),
+  few: (count: number, places: number = count, guide = false) => (guide ? `${placeWord(places)}이 안내하는 시세 ${count}가지만 찾았어요.` : places === count ? `가격이 공개된 곳은 ${count}곳만 찾았어요.` : `가격이 공개된 곳은 ${places}곳만 찾았어요(${count}가지).`),
   none: (hosts: string) => (hosts ? `찾아본 곳에서는 가격을 올려 둔 곳을 찾지 못했어요. 찾아본 곳: ${hosts}` : "이번 검색에서는 가격을 올려 둔 곳을 찾지 못했어요."),
   /** 손님이 말한 시군구에는 없어 시도 전체로 넓혔을 때 — 카드 제목도 '대구 전체' */
   widened: (asked: string, scope: string) => `${asked}에는 가격을 올린 곳이 없어서 ${scope}에서 모았어요.`,
+  /** 넓힌 차례의 첫 줄(카드 위) — 넓힌 사실을 첫 줄부터 말하고, 첫 줄 · 카드 제목 · 뒤 줄의 지역이 같다(2026-12-10 점검 6차 10: 첫 줄은 '서울 성수동 … 찾아봤어요', 뒤 줄이 '성수동에는 없어서 서울 전체에서') */
+  widenedIntro: (asked: string, scope: string, label: string) => { const what = `${scope} ${label}`; return `${asked}에는 가격을 올린 곳이 없어서, ${what}${objectParticle(what)} 가격을 공개한 곳에서 찾아봤어요.`; },
   /** 손님 지역에 줄이 없고 전국 어디서나 맡기는 곳(온라인 대행 · 기기)의 줄만 있을 때 — 손님 지역 이름은 넣지 않는다(지역 업체가 아니다 · 2026-12-09 점검 5차 14 · 16) */
   national: () => "어느 지역에서나 맡길 수 있는 곳의 공개 가격이에요.",
   /** 이번 말에 지역이 없어 이 대화의 앞 말에 나온 지역으로 찾았을 때(동네에서 받는 서비스만 — 표의 regional) — 어디서 온 지역인지 말한다 */
@@ -51,7 +58,7 @@ export const PRICE_SAY = {
   cautions: (list: readonly string[]) => `주의할 점: ${list.join(" ")}`,
   page: "업체 줄을 누르면 그곳 페이지에서 바로 확인하실 수 있어요.",
   noRank: "가격 순으로 놓았을 뿐, 고른 순서가 아니에요.",
-  line: (unit: string, count: number) => `${unit} · ${count}곳 · 누르면 출처 페이지로 가요`,
+  line: (unit: string, count: number, places: number = count, guide = false) => `${unit} · ${guide ? `${placeWord(places)}의 안내 시세 ${count}가지` : places === count ? `${count}곳` : `${places}곳 · ${count}가지`} · 누르면 출처 페이지로 가요`,
 } as const;
 
 const flat = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -114,14 +121,20 @@ export function parseWon(text: string): number | null {
   return Number.isFinite(total) && total > 0 ? total : null;
 }
 
-export type PriceRow = { name: string; price: string; url: string };
+export type PriceRow = { name: string; price: string; url: string; /** 종류(표 sources.label) */ kind?: string; /** 곳으로 세는 법(표 sources.rows) — 없으면 사이트 하나 = 한 곳 */ count?: RowCount };
+/** 줄 → 곳 수 — places 줄은 업체 · 지점마다, 그 밖에는 사이트마다 한 곳. guide: 모든 줄이 사이트 안내 시세 */
+export function placeTally(rows: readonly PriceRow[]): { rows: number; places: number; guide: boolean } {
+  const keys = new Set(rows.map((row) => (row.count === "places" ? `${hostOf(row.url)}|${row.name}` : hostOf(row.url) || row.url)));
+  return { rows: rows.length, places: Math.min(keys.size, rows.length) || rows.length, guide: rows.length > 0 && rows.every((row) => row.count === "guide") };
+}
 export type PriceCheck = { accepted: PriceRow[]; dropped: { not_searched: number; no_price: number; incomplete: number } };
 /** AI 가 넘긴 줄 거르기 — 이름 · 가격 글이 있고, 가격에 숫자가 있고, 주소가 이번 차례 검색에 나온 줄만(주소는 검색에 나온 그대로로 바꾼다). 같은 업체 · 주소는 한 번 */
 export function checkPriceRows(rows: unknown, pool: SearchPool): PriceCheck {
   const out: PriceCheck = { accepted: [], dropped: { not_searched: 0, no_price: 0, incomplete: 0 } };
   for (const item of (Array.isArray(rows) ? rows : []).slice(0, ROWS_MAX)) {
     const row = (item ?? {}) as Record<string, unknown>;
-    const name = flat(row.name, COMPARE_LIMITS.name), price = flat(row.price, 40);
+    // 가격 글은 마디 끝에서만 줄인다(2026-12-10 점검 6차 19 — lib/talk/compare.ts clipClause)
+    const name = flat(row.name, COMPARE_LIMITS.name), price = clipClause(flat(row.price, 400), COMPARE_LIMITS.sub);
     if (!name || !price) { out.dropped.incomplete += 1; continue; }
     const hit = pool.find(row.url);
     if (!hit) { out.dropped.not_searched += 1; continue; }
@@ -155,7 +168,8 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
     const cautions = row.cautions.filter((line) => !PRESUMES_FOUND.test(line));
     return [head, opts.carried ?? "", cautions.length ? PRICE_SAY.cautions(cautions) : "", zeroNextLine(row, opts.have)].filter(Boolean).join("\n\n");
   }
-  const head = count >= PRICE_FEW ? PRICE_SAY.enough(count, opts.unit ?? row.unit) : PRICE_SAY.few(count, hostsOf(accepted.map((item) => item.url)));
+  const tally = placeTally(accepted.slice(0, count));
+  const head = count >= PRICE_FEW ? PRICE_SAY.enough(count, opts.unit ?? row.unit, tally.places, tally.guide) : PRICE_SAY.few(count, tally.places, tally.guide);
   const intro = opts.intro ?? (opts.label !== undefined ? PRICE_SAY.intro(opts.region ?? "", opts.label) : "");
   return [intro, opts.carried ?? "", opts.widened ?? "", head, row.cautions.length ? PRICE_SAY.cautions(row.cautions) : "", next].filter(Boolean).join("\n\n");
 }
@@ -166,7 +180,8 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
  */
 export function priceCompareCard(row: PricedService, label: string, region: string, accepted: readonly PriceRow[], id: string, unit: string = row.unit, after?: string) {
   const items = accepted.slice(0, COMPARE_LIMITS.items);
-  const line = [PRICE_SAY.line(unit, items.length), row.noRank ? PRICE_SAY.noRank : ""].filter(Boolean).join(" · ");
+  const tally = placeTally(items);
+  const line = [PRICE_SAY.line(unit, items.length, tally.places, tally.guide), row.noRank ? PRICE_SAY.noRank : ""].filter(Boolean).join(" · ");
   return compareCard({ emoji: row.emoji, title: `${region ? `${region} ` : ""}${label} 가격`, line, columns: ["", ""], rows: [], items: items.map((item) => ({ name: item.name, sub: item.price, source: shownHost(hostOf(item.url)), url: item.url })), ...(after ? { after } : {}) }, id);
 }
 
@@ -192,15 +207,21 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
     async run(context, input, callId) {
       const words = flat(input.service, 40), row = matchService(words), place = regionPlan(row, input.region, context.said), region = place.region;
       // 가격을 공개한 페이지를 코드가 먼저 읽는다(서비스 표의 sources) — 줄이 있으면 카드까지 이 도구가 내고 차례를 닫는다. 없으면 웹 검색 길
-      let seedNote = row.sources.length ? "" : "no_seed_source";
-      if (deps.seed && row.sources.length) {
-        const seed = await deps.seed(row, region, place.said).catch(() => null);
+      // 손님이 말한 종류(비상주 사무실 · 1인 소호 자리 / 카드 단말기 · 키오스크 · 포스)만 — 그 종류 페이지만 읽고, 그 종류 줄이 없으면 다른 종류 줄을 내지 않는다(2026-12-10 점검 6차 11 · 12 · 16)
+      const kinds = askedKinds(row, [words, context.said.at(-1) ?? ""]), scoped = scopedService(row, kinds);
+      let seedNote = scoped.sources.length ? "" : row.sources.length ? "no_seed_source_for_kind" : "no_seed_source";
+      if (deps.seed && scoped.sources.length) {
+        const seed = await deps.seed(scoped, region, place.said).catch(() => null);
         if (seed?.rows.length) {
           const asked = region || seed.label;
           // 전국 줄이면 손님 지역은 글 · 제목 어디에도 없다 — 그 줄이 지역 업체가 아니라는 한 줄만(손님이 이번 말에 지역을 말했을 때)
           const national = seed.scope === "national";
-          const widened = seed.scope === "sido" && asked && asked !== seed.label ? PRICE_SAY.widened(asked, seed.label) : national && region && !place.carried ? PRICE_SAY.national() : undefined;
-          const shown = showPriceRows(context, deps, { row, label: serviceLabel(row, words), title: national ? "" : seed.label, region: national ? "" : region, applyRegion: region, carried: place.carried && !national, rows: seed.rows.map((item) => ({ name: item.name, price: item.price, url: item.url })), searched: seed.read, industry: input.industry, callId: callId ?? FIND_PRICED, unit: seed.rows[0].unit, ...(widened ? { widened } : {}) });
+          // 시도 전체로 넓혔으면 — 첫 줄(카드 위)부터 그렇게 말한다(2026-12-10 점검 6차 10)
+          const from = seed.scope === "sido" && asked && asked !== seed.label ? asked : undefined;
+          const widened = !from && national && region && !place.carried ? PRICE_SAY.national() : undefined;
+          // 카드 제목은 보이는 줄의 종류를 모두 덮는다(6차 16: 키오스크 줄인데 '카드 단말기 · 포스')
+          const seen = [...new Set(seed.rows.map((item) => item.kind).filter((kind): kind is string => Boolean(kind)))];
+          const shown = showPriceRows(context, deps, { row, label: kindLabel(row, words, seen.length ? seen : kinds), title: national ? "" : seed.label, region: national ? "" : region, applyRegion: region, carried: place.carried && !national, rows: seed.rows.map((item) => ({ name: item.name, price: item.price, url: item.url, ...(item.kind ? { kind: item.kind } : {}), ...(item.count ? { count: item.count } : {}) })), searched: seed.read, industry: input.industry, callId: callId ?? FIND_PRICED, unit: seed.rows[0].unit, ...(widened ? { widened } : {}), ...(from ? { from } : {}) });
           return { ...shown, source: "seed", scope: seed.scope };
         }
         seedNote = seed ? "seed_sources_had_no_row_in_region" : "seed_sources_unread";
@@ -209,7 +230,7 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
       // 웹 검색을 못 하는 차례(하루 검색 수를 다 씀 · 검색 꺼짐) — 가격 페이지에서 못 찾았으면 그 사실만 말한다. 브라우저 일로 돌리지 않는다(2026-12-09 3차 점검: 검색 수를 다 쓴 계정에서 가격 도구가 통째로 빠져 11건 모두 '찾아보지 못했어요')
       if (deps.searchable === false) return { status: "none", ...(seedNote ? { seed: seedNote } : {}), service: row.id, region: region || null, note: NO_SEARCH_NOTE };
       if (!pool) return { error: "searching is not possible in this turn - tell the founder in one plain line that you could not look it up just now, and help another way" };
-      const queries = serviceQueries(row, row.regional ? region : "", words);
+      const queries = serviceQueries(scoped, row.regional ? region : "", words);
       if (deps.search) {
         for (const query of queries) {
           const out = await deps.search(context, query).catch(() => null) as { results?: Array<{ title?: unknown; url?: unknown; snippet?: unknown }> } | null;
@@ -244,7 +265,7 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
       if (!checked.accepted.length && checked.dropped.not_searched > 0 && searched.length && attempts === 1) {
         return { status: "retry", dropped: checked.dropped, candidates: searched.slice(0, 12).map((hit) => ({ title: hit.title, url: hit.url })), note: `No row's address came from this turn's search results. Call ${SHOW_PRICE_COMPARE} once more using only the urls listed in candidates.` };
       }
-      const shown = showPriceRows(context, deps, { row, label: serviceLabel(row, words), title: region, region, applyRegion: region, carried: place.carried, rows: checked.accepted, searched: searched.map((hit) => hit.url), industry: input.industry, callId });
+      const shown = showPriceRows(context, deps, { row, label: kindLabel(row, words, askedKinds(row, [words, context.said.at(-1) ?? ""])), title: region, region, applyRegion: region, carried: place.carried, rows: checked.accepted, searched: searched.map((hit) => hit.url), industry: input.industry, callId });
       return { ...shown, dropped: checked.dropped };
     },
   };
@@ -255,9 +276,9 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
  * 줄을 보여 주는 한 길 — 비교 카드(줄이 있을 때만) → 신청 카드(세무사 · 사무실) → 카드 뒤 글(코드가 쓴다). AI 가 넘긴 줄(show_price_compare)과 코드가 읽은 줄(seed)이 같은 길을 지난다.
  * 카드를 내지 않으면 카드를 말하는 글도 없다(찾은 수 0 → '찾지 못했어요' · 다음 길 글은 카드가 있을 때만)
  */
-function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input: { row: PricedService; label: string; title: string; region: string; /** 신청서 지역 칸 — 글에 쓰지 않아도(전국 줄) 손님이 말한 지역은 채운다 */ applyRegion?: string; carried?: boolean; rows: readonly PriceRow[]; searched: readonly string[]; industry?: unknown; callId: string; unit?: string; widened?: string }) {
+function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input: { row: PricedService; label: string; title: string; region: string; /** 신청서 지역 칸 — 글에 쓰지 않아도(전국 줄) 손님이 말한 지역은 채운다 */ applyRegion?: string; carried?: boolean; rows: readonly PriceRow[]; searched: readonly string[]; industry?: unknown; callId: string; unit?: string; widened?: string; /** 손님이 말한 곳 — 줄이 없어 title(시도 전체)로 넓혔을 때 */ from?: string }) {
   const { row, callId } = input;
-  const intro = PRICE_SAY.intro(input.region, input.label);
+  const intro = input.from ? PRICE_SAY.widenedIntro(input.from, input.title, input.label) : PRICE_SAY.intro(input.region, input.label);
   const card = input.rows.length ? priceCompareCard(row, input.label, input.title, input.rows, `${callId}-cmp`.slice(-120), input.unit, intro) : null;
   if (card) context.emit({ type: "card", card });
   let next = card && row.next === "provider_page" ? PRICE_SAY.page : "";

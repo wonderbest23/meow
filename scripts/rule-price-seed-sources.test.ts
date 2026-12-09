@@ -129,7 +129,7 @@ async function main() {
   });
 
   const context = (said: string, events: TalkEvent[], tail: string[]) => ({ ownerHash: "o", planId: null, said: [said], now: () => new Date("2026-12-09T08:00:00Z"), emit: (event: TalkEvent) => events.push(event), turn: { say: [], tail }, store: {} } as unknown as TalkToolContext);
-  const seedOf = (rows: number, scope: "unit" | "sido" = "unit") => async () => ({ rows: Array.from({ length: rows }, (_, i) => ({ name: `업체 ${i + 1}`, price: `월 ${(i + 7) * 10_000}원`, unit: "월 기장료", region: "황금동", url: `https://www.findsemusa.com/user/semusa/semusaview.do?semusa_id=x${i}`, place: { sido: "대구", unit: "수성구" } })), scope, label: scope === "sido" ? "대구 전체" : "대구 수성구", hosts: ["findsemusa.com"], read: ["https://www.findsemusa.com/hub/daegu/suseong-gu"], skipped: [] });
+  const seedOf = (rows: number, scope: "unit" | "sido" = "unit") => async () => ({ rows: Array.from({ length: rows }, (_, i) => ({ name: `업체 ${i + 1}`, price: `월 ${(i + 7) * 10_000}원`, unit: "월 기장료", region: "황금동", url: `https://www.findsemusa.com/user/semusa/semusaview.do?semusa_id=x${i}`, place: { sido: "대구", unit: "수성구" }, count: "places" })), scope, label: scope === "sido" ? "대구 전체" : "대구 수성구", hosts: ["findsemusa.com"], read: ["https://www.findsemusa.com/hub/daegu/suseong-gu"], skipped: [] });
 
   await rule("6) 도구 — 읽은 줄이 있으면 코드가 카드 + 글, 차례를 닫는다 · 3곳 못 되면 몇 곳 · 어디서 · 넓혔으면 그 사실 · 카드 없으면 카드 말 없음", async () => {
     for (const [count, scope] of [[1, "unit"], [2, "sido"], [3, "unit"], [5, "unit"]] as const) {
@@ -142,8 +142,9 @@ async function main() {
       assert.equal(cards.length, 1); assert.equal(cards[0].compare.items.length, count);
       assert.ok(cards[0].title.startsWith(scope === "sido" ? "대구 전체 " : "대구 수성구 "), `제목: ${cards[0].title}`);
       const text = tail.join("\n");
-      if (count < 3) assert.ok(text.includes(PRICE_SAY.few(count, "findsemusa.com")), `몇 곳 · 어디서: ${text}`);
-      if (scope === "sido") assert.ok(text.includes(PRICE_SAY.widened("대구 수성구", "대구 전체")), `넓힌 사실: ${text}`);
+      // 2026-12-10 점검 6차: 출처는 카드 줄에(말풍선에 '출처:' 없음 · I) · 넓힌 사실은 카드 위 첫 줄에(M) — scripts/rule-price-count-kind.test.ts
+      if (count < 3) assert.ok(text.includes(PRICE_SAY.few(count)) && !text.includes("출처:"), `몇 곳: ${text}`);
+      if (scope === "sido") assert.ok(text.split("\n")[0]!.startsWith("대구 수성구에는 가격을 올린 곳이 없어서, 대구 전체 "), `넓힌 사실은 첫 줄에: ${text}`);
       assert.doesNotMatch(text, /\( /, "괄호 뒤 빈칸 없음");
       assert.equal(compareHasAll(cards[0].compare), count > COMPARE_CARD_ITEMS, `[모두 보기]는 ${count > COMPARE_CARD_ITEMS ? "있다" : "없다"}(줄 ${count})`);
     }
