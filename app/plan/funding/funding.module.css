@@ -83,3 +83,5 @@ textarea.field { min-height: 120px; resize: vertical; }
 .rewardEdit { display: grid; gap: 10px; min-width: 0; padding: 12px 0; }
 .rewardEdit + .rewardEdit { border-top: 1px solid var(--ui-card-line); }
 .problem:empty { display: none; }
+.subhead { margin: 8px 0 0; color: var(--ui-value); font-size: 13px; font-weight: 600; line-height: 1.3; }
+.strip { display: grid; gap: 6px; min-width: 0; margin: 4px 0 0; padding: 12px 14px; border-radius: 16px; background: var(--ui-soft); }

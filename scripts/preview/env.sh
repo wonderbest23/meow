@@ -72,7 +72,8 @@ unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLI
 export ANTHROPIC_API_KEY=synthetic-not-a-real-key
 export NODE_OPTIONS="--import ./scripts/synthetic-e2e/fake-anthropic.mjs"
 
-# 보상형 펀딩(실제 돈) 화면 · 길 — 미리보기에서만 켠다(운영 기본 꺼짐 · ops/feature-switches.ts contract). 저장은 프로세스 메모리, 결제 · 지급은 가짜 포트(lib/funding/server.ts)
+# 보상형 펀딩(실제 돈) 화면 · 길 — 미리보기에서만 켠다(운영 기본 꺼짐 · ops/feature-switches.ts contract). 저장은 프로세스 메모리, 결제는 가짜 포트(lib/funding/server.ts),
+# 지급은 직접 판매 기본값(운영자 직접 이체 기록 — 바깥 호출 없음). 바로 결제 · 직접 판매가 기본이라 따로 적지 않는다
 export FUNDING_REAL_ENABLED="${FUNDING_REAL_ENABLED:-1}"
 # 수수료율(만분율) — 미리보기 값일 뿐 운영 값이 아니다(운영은 사장님이 정한다 · 정하지 않으면 모집을 열 수 없다)
 export FUNDING_FEE_RATE_BPS="${FUNDING_FEE_RATE_BPS:-500}"

@@ -16,5 +16,5 @@ export default async function FundingMinePage({ searchParams }: { searchParams: 
   const identity = await fundingIdentity();
   if (!identity) return <TalkSideLogin title={FUNDING_COPY.mineTitle} next="/plan/funding/mine" />;
   const { result } = await searchParams;
-  return <MyPledges initial={await myPledges(deps, identity.ownerHash)} result={result === "ok" || result === "fail" ? result : null} />;
+  return <MyPledges initial={await myPledges(deps, identity.ownerHash)} result={result === "ok" || result === "fail" ? result : null} mode={deps.mode} />;
 }

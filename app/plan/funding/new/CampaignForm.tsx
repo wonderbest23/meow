@@ -2,16 +2,24 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { campaignProblems, SELLER_FIELDS, type Problem, type Seller } from "../../../../lib/funding/domain";
+import { campaignProblems, SELLER_FIELDS, won, type Problem, type Seller } from "../../../../lib/funding/domain";
 import { SubScreen } from "../../my/SubScreen";
 import { FUNDING_COPY } from "../../../../lib/funding/copy";
 import styles from "../funding.module.css";
 
 export type RewardValue = { name: string; price: number; quantity: number; shipMonth: string; delayPromise: string };
-export type FormValue = { id: string | null; title: string; summary: string; goalAmount: number; deadline: string; withdrawalNote: string; seller: Seller; rewards: RewardValue[]; reviewNote: string };
+export type AccountValue = { bank: string; number: string; holder: string };
+export type FormValue = {
+  id: string | null; title: string; summary: string; goalAmount: number; deadline: string; withdrawalNote: string; seller: Seller; rewards: RewardValue[]; reviewNote: string;
+  /** 공급 약정 동의 칸 · 정산 계좌가 저장돼 있는지(계좌 자체는 서버가 다시 보내지 않는다) */
+  supplyAgreed: boolean; hasPayoutAccount: boolean;
+};
+export type FormLimits = { maxGoal: number; firstPercent: number; direct: boolean };
 
 const EMPTY_REWARD: RewardValue = { name: "", price: 0, quantity: 0, shipMonth: "", delayPromise: "" };
-const EMPTY: FormValue = { id: null, title: "", summary: "", goalAmount: 0, deadline: "", withdrawalNote: "", seller: { tradeName: "", representative: "", bizNo: "", address: "", contact: "" }, rewards: [EMPTY_REWARD], reviewNote: "" };
+const EMPTY: FormValue = { id: null, title: "", summary: "", goalAmount: 0, deadline: "", withdrawalNote: "", seller: { tradeName: "", representative: "", bizNo: "", address: "", contact: "" }, rewards: [EMPTY_REWARD], reviewNote: "", supplyAgreed: false, hasPayoutAccount: false };
+const EMPTY_ACCOUNT: AccountValue = { bank: "", number: "", holder: "" };
+const ACCOUNT_FIELDS = ["bank", "number", "holder"] as const;
 const T = FUNDING_COPY.form;
 const digits = (text: string) => { const value = Number(text.replace(/[^0-9]/g, "").slice(0, 10)); return Number.isSafeInteger(value) ? value : 0; };
 
@@ -19,13 +27,17 @@ const digits = (text: string) => { const value = Number(text.replace(/[^0-9]/g, 
  * 모집 만들기 — 칸을 채우면 그 자리에서 빠진 칸 · 금지 문구(수익 · 원금 · 이자 · 배당 · 지분 …)를 알려 준다(검사는 서버와 같은 함수 campaignProblems).
  * [저장]은 초안으로, [확인 요청]은 저장 뒤 오늘창업 확인으로 보낸다(문제가 있으면 서버도 거절).
  */
-export default function CampaignForm({ initial }: { initial: FormValue | null }) {
+export default function CampaignForm({ initial, limits }: { initial: FormValue | null; limits: FormLimits }) {
   const router = useRouter();
   const [value, setValue] = useState<FormValue>(initial ?? EMPTY);
   const [touched, setTouched] = useState<Set<string>>(new Set(initial ? ["*"] : []));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
-  const problems = useMemo(() => campaignProblems(value, new Date()), [value]);
+  const [account, setAccount] = useState<AccountValue>(EMPTY_ACCOUNT);
+  const accountFilled = ACCOUNT_FIELDS.every((key) => account[key].trim()) ? true : false;
+  const problems = useMemo(() => campaignProblems({
+    ...value, supplyAgreedAt: value.supplyAgreed ? "agreed" : null, hasPayoutAccount: limits.direct ? value.hasPayoutAccount || accountFilled : undefined,
+  }, new Date(), { maxGoal: limits.maxGoal }), [value, accountFilled, limits]);
   const shown = (field: string): Problem[] => problems.filter((problem) => problem.field === field && (touched.has("*") || touched.has(field) || problem.message.includes(T.forbiddenMark)));
   const touch = (field: string) => setTouched((prev) => new Set(prev).add(field));
   const set = (patch: Partial<FormValue>) => setValue({ ...value, ...patch });
@@ -40,12 +52,13 @@ export default function CampaignForm({ initial }: { initial: FormValue | null })
     setBusy(true); setStatus(""); setTouched(new Set(["*"]));
     try {
       const response = await fetch(value.id ? `/api/funding/campaigns/${encodeURIComponent(value.id)}` : "/api/funding/campaigns", {
-        method: value.id ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value),
+        method: value.id ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...value, ...(accountFilled ? { payoutAccount: account } : {}) }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) { setStatus(typeof data.message === "string" ? data.message : T.saveFailed); return; }
       const id = typeof data.id === "string" ? data.id : value.id;
-      setValue((prev) => ({ ...prev, id }));
+      setValue((prev) => ({ ...prev, id, hasPayoutAccount: prev.hasPayoutAccount || accountFilled }));
+      if (accountFilled) setAccount(EMPTY_ACCOUNT);
       if (!review) { setStatus(T.saved); return; }
       const sent = await fetch(`/api/funding/campaigns/${encodeURIComponent(id ?? "")}/review`, { method: "POST" });
       const result = await sent.json().catch(() => ({}));
@@ -58,7 +71,7 @@ export default function CampaignForm({ initial }: { initial: FormValue | null })
   return <SubScreen id="funding-new" title={value.id ? FUNDING_COPY.editTitle : FUNDING_COPY.newTitle} tone="gray" back={{ href: "/plan/funding/manage", label: T.back }}>
     <div className={styles.screen} data-funding-screen="new">
       {value.reviewNote ? <p className={styles.problem} data-funding-review-note="">{FUNDING_COPY.manage.reviewNote(value.reviewNote)}</p> : null}
-      <section className={styles.notice} role="note"><p className={styles.small}>{T.intro}</p></section>
+      <section className={styles.notice} role="note"><p className={styles.small}>{T.intro}</p><p className={styles.small} data-funding-limits="">{T.limits(won(limits.maxGoal))}</p></section>
 
       <section className={`${styles.layer} ${styles.form}`} data-funding-form="what">
         <h2>{T.what}</h2>
@@ -102,6 +115,25 @@ export default function CampaignForm({ initial }: { initial: FormValue | null })
         </div>)}
         <label className={styles.label}>{T.withdrawal}<input className={styles.field} value={value.withdrawalNote} maxLength={600} placeholder={T.withdrawalExample} onChange={(e) => set({ withdrawalNote: e.target.value })} data-funding-field="withdrawalNote" /></label>
         <Problems field="withdrawalNote" />
+      </section>
+
+      {limits.direct ? <section className={`${styles.layer} ${styles.form}`} data-funding-form="account">
+        <h2>{T.account}</h2>
+        <p className={styles.small}>{value.hasPayoutAccount ? T.accountSaved : T.accountNote}</p>
+        {ACCOUNT_FIELDS.map((key) => <label key={key} className={styles.label}>{key === "bank" ? T.bank : key === "number" ? T.accountNumber : T.holder}
+          <input className={styles.field} value={account[key]} maxLength={30} autoComplete="off" inputMode={key === "number" ? "numeric" : undefined} onChange={(e) => setAccount({ ...account, [key]: e.target.value })} onBlur={() => touch("payoutAccount")} data-funding-field={`account.${key}`} />
+        </label>)}
+        <Problems field="payoutAccount" />
+      </section> : null}
+
+      <section className={`${styles.layer} ${styles.form}`} data-funding-form="supply">
+        <h2>{FUNDING_COPY.supply.title}</h2>
+        <ul className={styles.bullets}>{FUNDING_COPY.supply.lines(limits.firstPercent).map((line) => <li key={line}>{line}</li>)}</ul>
+        <label className={styles.agree}>
+          <input type="checkbox" checked={value.supplyAgreed} onChange={(e) => { set({ supplyAgreed: e.target.checked }); touch("supply"); }} data-funding-supply-agree="" />
+          <span>{FUNDING_COPY.supply.agree}</span>
+        </label>
+        <Problems field="supply" />
       </section>
 
       <p className={styles.status} role="status" data-funding-form-status="">{status}</p>

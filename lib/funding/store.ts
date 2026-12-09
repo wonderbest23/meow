@@ -1,18 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Envelope } from "../agent/vault-sealed/crypto";
-import type { SealedBillkey } from "./billkey-vault";
-import type { Campaign, CampaignStatus, Payout, Pledge, PledgeStatus, Reward, Seller } from "./domain";
+import type { SealedBillkey, SealedPayoutAccount } from "./billkey-vault";
+import type { Campaign, CampaignStatus, Payout, PayoutStage, Pledge, PledgeStatus, Reward, Seller } from "./domain";
 
 /*
- * 펀딩 저장소 — 표 여섯(supabase/migrations/20261208145012_funding.sql, 사장님 OK 뒤 적용). 서비스 역할로만 닿는다.
- *   funding_campaigns · funding_rewards · funding_pledges · funding_billkeys(빌링키 봉투 — 평문 칸 없음) · funding_payouts · funding_events(돈 · 상태 사건 기록 — 카드 · 빌링키 없음)
+ * 펀딩 저장소 — 표 일곱(supabase/migrations/20261208145012_funding.sql, 사장님 OK 뒤 적용). 서비스 역할로만 닿는다.
+ *   funding_campaigns · funding_rewards · funding_pledges · funding_billkeys(빌링키 봉투 — 평문 칸 없음) · funding_payout_accounts(창업자 정산 계좌 봉투 — 평문 칸 없음)
+ *   funding_payouts(모집마다 1차 · 2차 두 줄) · funding_events(돈 · 상태 사건 기록 — 카드 · 빌링키 · 계좌 없음)
  * 메모리 구현(시험 · 합성 미리보기)과 Supabase 구현(운영)이 같은 모양(lib/connect/store.ts 와 같은 방식).
  * 표가 없으면(운영 미적용) available() 이 false → 기능이 꺼진 것으로 읽는다(lib/funding/server.ts).
  * 상태를 바꾸는 쓰기는 모두 '지금 상태가 이것일 때만'(조건부) — 두 번 마감 처리 · 두 번 누름에도 한 번만 바뀐다.
  */
 export const T = {
   campaigns: "funding_campaigns", rewards: "funding_rewards", pledges: "funding_pledges",
-  billkeys: "funding_billkeys", payouts: "funding_payouts", events: "funding_events",
+  billkeys: "funding_billkeys", accounts: "funding_payout_accounts", payouts: "funding_payouts", events: "funding_events",
 } as const;
 const MISSING_TABLE = new Set(["PGRST205", "42P01"]);
 
@@ -42,10 +43,16 @@ export interface FundingStore {
   putBillkey(sealed: SealedBillkey): Promise<void>;
   readBillkey(pledgeId: string): Promise<SealedBillkey | null>;
   removeBillkey(pledgeId: string): Promise<void>;
-  getPayout(campaignId: string): Promise<Payout | null>;
-  /** 모집 하나에 지급 한 줄 — 이미 있으면 false */
+  putPayoutAccount(sealed: SealedPayoutAccount): Promise<void>;
+  readPayoutAccount(campaignId: string): Promise<SealedPayoutAccount | null>;
+  removePayoutAccount(campaignId: string): Promise<void>;
+  getPayout(campaignId: string, stage: PayoutStage): Promise<Payout | null>;
+  listPayouts(campaignId: string): Promise<Payout[]>;
+  /** 모집 하나에 단계마다 지급 한 줄 — 이미 있으면 false */
   insertPayout(payout: Payout): Promise<boolean>;
   updatePayout(id: string, from: readonly Payout["status"][], patch: Partial<Payout> & { status: Payout["status"] }): Promise<boolean>;
+  /** 이체 전 지급 줄의 금액을 새로 맞춘다(그 사이 환불) — 지금 상태가 ready 일 때만 */
+  repricePayout(id: string, money: Pick<Payout, "gross" | "fee" | "net" | "amount">): Promise<boolean>;
   log(event: FundingEvent): Promise<void>;
   /** 회원 탈퇴 — 남겨야 하는 줄(결제 기록)의 계정 해시를 끊는다 */
   anonymizeOwner(ownerHash: string): Promise<number>;
@@ -58,6 +65,8 @@ export class MemoryFundingStore implements FundingStore {
   campaigns = new Map<string, Campaign>();
   pledges = new Map<string, Pledge>();
   billkeys = new Map<string, SealedBillkey>();
+  accounts = new Map<string, SealedPayoutAccount>();
+  /** 열쇠 = 모집 번호:단계 */
   payouts = new Map<string, Payout>();
   events: Array<FundingEvent & { at: string }> = [];
   async available() { return true; }
@@ -112,12 +121,23 @@ export class MemoryFundingStore implements FundingStore {
   async putBillkey(sealed: SealedBillkey) { this.billkeys.set(sealed.pledgeId, clone(sealed)); }
   async readBillkey(pledgeId: string) { const row = this.billkeys.get(pledgeId); return row ? clone(row) : null; }
   async removeBillkey(pledgeId: string) { this.billkeys.delete(pledgeId); }
-  async getPayout(campaignId: string) { const row = this.payouts.get(campaignId); return row ? clone(row) : null; }
-  async insertPayout(payout: Payout) { if (this.payouts.has(payout.campaignId)) return false; this.payouts.set(payout.campaignId, clone(payout)); return true; }
+  async putPayoutAccount(sealed: SealedPayoutAccount) { this.accounts.set(sealed.campaignId, clone(sealed)); }
+  async readPayoutAccount(campaignId: string) { const row = this.accounts.get(campaignId); return row ? clone(row) : null; }
+  async removePayoutAccount(campaignId: string) { this.accounts.delete(campaignId); }
+  async getPayout(campaignId: string, stage: PayoutStage) { const row = this.payouts.get(`${campaignId}:${stage}`); return row ? clone(row) : null; }
+  async listPayouts(campaignId: string) { return [...this.payouts.values()].filter((row) => row.campaignId === campaignId).sort((a, b) => a.stage - b.stage).map(clone); }
+  async insertPayout(payout: Payout) { const key = `${payout.campaignId}:${payout.stage}`; if (this.payouts.has(key)) return false; this.payouts.set(key, clone(payout)); return true; }
   async updatePayout(id: string, from: readonly Payout["status"][], patch: Partial<Payout> & { status: Payout["status"] }) {
     const row = [...this.payouts.values()].find((item) => item.id === id);
     if (!row || !from.includes(row.status)) return false;
-    this.payouts.set(row.campaignId, { ...row, ...clone(patch) });
+    const { id: _id, campaignId: _c, stage: _s, gross: _g, fee: _f, net: _n, amount: _a, ...rest } = patch;
+    this.payouts.set(`${row.campaignId}:${row.stage}`, { ...row, ...clone(rest) });
+    return true;
+  }
+  async repricePayout(id: string, money: Pick<Payout, "gross" | "fee" | "net" | "amount">) {
+    const row = [...this.payouts.values()].find((item) => item.id === id);
+    if (!row || row.status !== "ready") return false;
+    this.payouts.set(`${row.campaignId}:${row.stage}`, { ...row, gross: money.gross, fee: money.fee, net: money.net, amount: money.amount });
     return true;
   }
   async log(event: FundingEvent) { this.events.push({ ...event, at: new Date().toISOString() }); }
@@ -137,10 +157,10 @@ const num = (value: unknown) => Number(value ?? 0);
 const fail = (table: string, error: { code?: string } | null) => { if (error) throw Object.assign(new Error(`FUNDING_STORE_FAILED:${table}`), { code: error.code }); };
 const missing = (error: { code?: string } | null) => Boolean(error && MISSING_TABLE.has(error.code ?? ""));
 
-const CAMPAIGN_COLUMNS = "id, owner_hash, status, title, summary, goal_amount, deadline, deadline_at, seller, withdrawal_note, fee_bps, charge_mode, submall_id, review_note, created_at, updated_at, published_at, closed_at";
+const CAMPAIGN_COLUMNS = "id, owner_hash, status, title, summary, goal_amount, deadline, deadline_at, seller, withdrawal_note, fee_bps, charge_mode, seller_model, first_payout_bps, supply_terms_version, supply_agreed_at, has_payout_account, shipped_at, settled_at, submall_id, review_note, created_at, updated_at, published_at, closed_at";
 const REWARD_COLUMNS = "id, campaign_id, name, price, quantity, claimed, ship_month, delay_promise, sort";
-const PLEDGE_COLUMNS = "id, campaign_id, reward_id, owner_hash, quantity, amount, status, order_id, charge_order_id, tid, card_label, failure_code, failure_message, terms_version, agreed_at, created_at, updated_at";
-const PAYOUT_COLUMNS = "id, campaign_id, gross, fee, net, status, provider_ref, result_code, created_at, updated_at";
+const PLEDGE_COLUMNS = "id, campaign_id, reward_id, owner_hash, quantity, amount, status, order_id, charge_order_id, tid, card_label, failure_code, failure_message, terms_version, ship_agreed, agreed_at, created_at, updated_at";
+const PAYOUT_COLUMNS = "id, campaign_id, stage, gross, fee, net, amount, status, transferred_on, transferred_amount, provider_ref, result_code, created_at, updated_at";
 
 const toReward = (row: Row): Reward => ({
   id: str(row.id), campaignId: str(row.campaign_id), name: str(row.name), price: num(row.price), quantity: num(row.quantity), claimed: num(row.claimed),
@@ -150,7 +170,12 @@ const toCampaign = (row: Row, rewards: Reward[]): Campaign => ({
   id: str(row.id), ownerHash: str(row.owner_hash), status: str(row.status) as CampaignStatus, title: str(row.title), summary: str(row.summary),
   goalAmount: num(row.goal_amount), deadline: str(row.deadline).slice(0, 10), deadlineAt: str(row.deadline_at), seller: (row.seller ?? {}) as Seller,
   withdrawalNote: str(row.withdrawal_note), feeBps: row.fee_bps === null || row.fee_bps === undefined ? null : num(row.fee_bps),
-  chargeMode: row.charge_mode === "reserve" || row.charge_mode === "immediate" ? row.charge_mode : null, submallId: row.submall_id ? str(row.submall_id) : null,
+  chargeMode: row.charge_mode === "reserve" || row.charge_mode === "immediate" ? row.charge_mode : null,
+  sellerModel: row.seller_model === "direct" || row.seller_model === "broker" ? row.seller_model : null,
+  firstPayoutBps: row.first_payout_bps === null || row.first_payout_bps === undefined ? null : num(row.first_payout_bps),
+  supplyTermsVersion: str(row.supply_terms_version), supplyAgreedAt: row.supply_agreed_at ? str(row.supply_agreed_at) : null, hasPayoutAccount: row.has_payout_account === true,
+  shippedAt: row.shipped_at ? str(row.shipped_at) : null, settledAt: row.settled_at ? str(row.settled_at) : null,
+  submallId: row.submall_id ? str(row.submall_id) : null,
   reviewNote: str(row.review_note), createdAt: str(row.created_at), updatedAt: str(row.updated_at),
   publishedAt: row.published_at ? str(row.published_at) : null, closedAt: row.closed_at ? str(row.closed_at) : null,
   rewards: rewards.filter((reward) => reward.campaignId === str(row.id)).sort((a, b) => a.sort - b.sort),
@@ -158,11 +183,12 @@ const toCampaign = (row: Row, rewards: Reward[]): Campaign => ({
 const toPledge = (row: Row): Pledge => ({
   id: str(row.id), campaignId: str(row.campaign_id), rewardId: str(row.reward_id), ownerHash: str(row.owner_hash), quantity: num(row.quantity), amount: num(row.amount),
   status: str(row.status) as PledgeStatus, orderId: str(row.order_id), chargeOrderId: str(row.charge_order_id), tid: row.tid ? str(row.tid) : null,
-  cardLabel: str(row.card_label), failureCode: str(row.failure_code), failureMessage: str(row.failure_message), termsVersion: str(row.terms_version),
+  cardLabel: str(row.card_label), failureCode: str(row.failure_code), failureMessage: str(row.failure_message), termsVersion: str(row.terms_version), shipAgreed: str(row.ship_agreed),
   agreedAt: str(row.agreed_at), createdAt: str(row.created_at), updatedAt: str(row.updated_at),
 });
 const toPayout = (row: Row): Payout => ({
-  id: str(row.id), campaignId: str(row.campaign_id), gross: num(row.gross), fee: num(row.fee), net: num(row.net), status: str(row.status) as Payout["status"],
+  id: str(row.id), campaignId: str(row.campaign_id), stage: num(row.stage) === 2 ? 2 : 1, gross: num(row.gross), fee: num(row.fee), net: num(row.net), amount: num(row.amount),
+  status: str(row.status) as Payout["status"], transferredOn: str(row.transferred_on).slice(0, 10), transferredAmount: row.transferred_amount === null || row.transferred_amount === undefined ? null : num(row.transferred_amount),
   providerRef: str(row.provider_ref), resultCode: str(row.result_code), createdAt: str(row.created_at), updatedAt: str(row.updated_at),
 });
 
@@ -170,6 +196,8 @@ const campaignRow = (c: Partial<Campaign>): Row => {
   const out: Row = {};
   const map: Array<[keyof Campaign, string]> = [["id", "id"], ["ownerHash", "owner_hash"], ["status", "status"], ["title", "title"], ["summary", "summary"], ["goalAmount", "goal_amount"],
     ["deadline", "deadline"], ["deadlineAt", "deadline_at"], ["seller", "seller"], ["withdrawalNote", "withdrawal_note"], ["feeBps", "fee_bps"], ["chargeMode", "charge_mode"],
+    ["sellerModel", "seller_model"], ["firstPayoutBps", "first_payout_bps"], ["supplyTermsVersion", "supply_terms_version"], ["supplyAgreedAt", "supply_agreed_at"],
+    ["hasPayoutAccount", "has_payout_account"], ["shippedAt", "shipped_at"], ["settledAt", "settled_at"],
     ["submallId", "submall_id"], ["reviewNote", "review_note"], ["createdAt", "created_at"], ["updatedAt", "updated_at"], ["publishedAt", "published_at"], ["closedAt", "closed_at"]];
   for (const [key, column] of map) if (c[key] !== undefined) out[column] = c[key];
   return out;
@@ -179,15 +207,16 @@ const pledgeRow = (p: Partial<Pledge>): Row => {
   const out: Row = {};
   const map: Array<[keyof Pledge, string]> = [["id", "id"], ["campaignId", "campaign_id"], ["rewardId", "reward_id"], ["ownerHash", "owner_hash"], ["quantity", "quantity"], ["amount", "amount"],
     ["status", "status"], ["orderId", "order_id"], ["chargeOrderId", "charge_order_id"], ["tid", "tid"], ["cardLabel", "card_label"], ["failureCode", "failure_code"],
-    ["failureMessage", "failure_message"], ["termsVersion", "terms_version"], ["agreedAt", "agreed_at"], ["createdAt", "created_at"], ["updatedAt", "updated_at"]];
+    ["failureMessage", "failure_message"], ["termsVersion", "terms_version"], ["shipAgreed", "ship_agreed"], ["agreedAt", "agreed_at"], ["createdAt", "created_at"], ["updatedAt", "updated_at"]];
   for (const [key, column] of map) if (p[key] !== undefined) out[column] = p[key];
   return out;
 };
 const payoutRow = (p: Partial<Payout>): Row => {
   const out: Row = {};
-  const map: Array<[keyof Payout, string]> = [["id", "id"], ["campaignId", "campaign_id"], ["gross", "gross"], ["fee", "fee"], ["net", "net"], ["status", "status"],
-    ["providerRef", "provider_ref"], ["resultCode", "result_code"], ["createdAt", "created_at"], ["updatedAt", "updated_at"]];
+  const map: Array<[keyof Payout, string]> = [["id", "id"], ["campaignId", "campaign_id"], ["stage", "stage"], ["gross", "gross"], ["fee", "fee"], ["net", "net"], ["amount", "amount"], ["status", "status"],
+    ["transferredOn", "transferred_on"], ["transferredAmount", "transferred_amount"], ["providerRef", "provider_ref"], ["resultCode", "result_code"], ["createdAt", "created_at"], ["updatedAt", "updated_at"]];
   for (const [key, column] of map) if (p[key] !== undefined) out[column] = p[key];
+  if (out.transferred_on === "") out.transferred_on = null; // 날짜 칸 — 이체 전에는 빈 값이 아니라 null
   return out;
 };
 
@@ -306,20 +335,48 @@ export class SupabaseFundingStore implements FundingStore {
     return { pledgeId: str(row.pledge_id), ownerHash: str(row.owner_hash), envelope };
   }
   async removeBillkey(pledgeId: string) { const { error } = await this.db.from(T.billkeys).delete().eq("pledge_id", pledgeId); if (!missing(error)) fail(T.billkeys, error); }
-  async getPayout(campaignId: string) {
-    const { data, error } = await this.db.from(T.payouts).select(PAYOUT_COLUMNS).eq("campaign_id", campaignId).maybeSingle();
+  async putPayoutAccount(sealed: SealedPayoutAccount) {
+    const e = sealed.envelope;
+    const { error } = await this.db.from(T.accounts).upsert({ campaign_id: sealed.campaignId, owner_hash: sealed.ownerHash, key_version: e.keyVersion, wrapped_key: e.wrappedKey, wrap_nonce: e.wrapNonce, ciphertext: e.ciphertext, nonce: e.nonce });
+    fail(T.accounts, error);
+  }
+  async readPayoutAccount(campaignId: string) {
+    const { data, error } = await this.db.from(T.accounts).select("campaign_id, owner_hash, key_version, wrapped_key, wrap_nonce, ciphertext, nonce").eq("campaign_id", campaignId).maybeSingle();
+    if (missing(error)) return null;
+    fail(T.accounts, error);
+    if (!data) return null;
+    const row = data as Row;
+    const envelope: Envelope = { keyVersion: str(row.key_version), wrappedKey: str(row.wrapped_key), wrapNonce: str(row.wrap_nonce), ciphertext: str(row.ciphertext), nonce: str(row.nonce) };
+    return { campaignId: str(row.campaign_id), ownerHash: str(row.owner_hash), envelope };
+  }
+  async removePayoutAccount(campaignId: string) { const { error } = await this.db.from(T.accounts).delete().eq("campaign_id", campaignId); if (!missing(error)) fail(T.accounts, error); }
+  async getPayout(campaignId: string, stage: PayoutStage) {
+    const { data, error } = await this.db.from(T.payouts).select(PAYOUT_COLUMNS).eq("campaign_id", campaignId).eq("stage", stage).maybeSingle();
     if (missing(error)) return null;
     fail(T.payouts, error);
     return data ? toPayout(data as Row) : null;
   }
+  async listPayouts(campaignId: string) {
+    const { data, error } = await this.db.from(T.payouts).select(PAYOUT_COLUMNS).eq("campaign_id", campaignId).order("stage", { ascending: true });
+    if (missing(error)) return [];
+    fail(T.payouts, error);
+    return (data ?? []).map((row) => toPayout(row as Row));
+  }
   async insertPayout(payout: Payout) {
     const { error } = await this.db.from(T.payouts).insert(payoutRow(payout));
-    if (error?.code === "23505") return false; // 모집 하나에 지급 한 줄(unique)
+    if (error?.code === "23505") return false; // 모집 하나에 단계마다 한 줄(unique campaign_id, stage)
     fail(T.payouts, error);
     return true;
   }
   async updatePayout(id: string, from: readonly Payout["status"][], patch: Partial<Payout> & { status: Payout["status"] }) {
-    const { data, error } = await this.db.from(T.payouts).update(payoutRow(patch)).eq("id", id).in("status", [...from]).select("id");
+    // 금액 칸(gross · fee · net · amount · stage)은 만든 뒤 바꾸지 않는다
+    const { id: _id, campaignId: _c, stage: _s, gross: _g, fee: _f, net: _n, amount: _a, ...rest } = patch;
+    const { data, error } = await this.db.from(T.payouts).update(payoutRow(rest)).eq("id", id).in("status", [...from]).select("id");
+    fail(T.payouts, error);
+    return Boolean(data?.length);
+  }
+  async repricePayout(id: string, money: Pick<Payout, "gross" | "fee" | "net" | "amount">) {
+    const { data, error } = await this.db.from(T.payouts).update({ gross: money.gross, fee: money.fee, net: money.net, amount: money.amount }).eq("id", id).eq("status", "ready").select("id");
     fail(T.payouts, error);
     return Boolean(data?.length);
   }

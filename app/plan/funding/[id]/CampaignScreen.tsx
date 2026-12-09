@@ -5,7 +5,7 @@ import { useState } from "react";
 import { TalkSheet } from "../../../../components/talk-sheet";
 import { phoneFrameHost } from "../../../../lib/client/phone-frame";
 import type { ChargeMode } from "../../../../lib/funding/config";
-import { CAMPAIGN_STATUS_LABEL, PLEDGE_AGREEMENTS, SELLER_FIELDS, won, type PledgeAgreement } from "../../../../lib/funding/domain";
+import { CAMPAIGN_STATUS_LABEL, OPERATOR_FIELDS, pledgeAgreementsFor, SELLER_FIELDS, won, type PledgeAgreement } from "../../../../lib/funding/domain";
 import type { CampaignView } from "../../../../lib/funding/service";
 import { loadNicepaySdk } from "../../../../lib/payments/nicepay-sdk";
 import { SubScreen } from "../../my/SubScreen";
@@ -17,6 +17,7 @@ const T = FUNDING_COPY.campaign;
 /*
  * 모집 화면 + 참여 확인 시트. 금액 · 주문 번호는 서버가 정한다(/api/funding/pledges) — 여기서는 나이스페이 창만 연다.
  * 결제 예약 모드면 빌링 창(amount 0 · isBill Y — 카드만 등록), 바로 결제 모드면 일반 결제창.
+ * 직접 판매(direct)면 '파는 곳: 오늘창업(사업자 정보 표)'과 '만드는 곳: 창업자'를 따로 보인다(전자상거래법 제13조 ② 1호).
  */
 export default function CampaignScreen({ view, mode }: { view: CampaignView; mode: ChargeMode }) {
   const router = useRouter();
@@ -24,14 +25,15 @@ export default function CampaignScreen({ view, mode }: { view: CampaignView; mod
   const [open, setOpen] = useState(false);
   const [rewardId, setRewardId] = useState(view.rewards.find((reward) => reward.left > 0)?.id ?? "");
   const [quantity, setQuantity] = useState(1);
-  const [agreed, setAgreed] = useState<Record<PledgeAgreement, boolean>>({ broker: false, charge: false, cancel: false });
+  const agreements = pledgeAgreementsFor(view.model);
+  const [agreed, setAgreed] = useState<Partial<Record<PledgeAgreement, boolean>>>({});
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const reward = view.rewards.find((item) => item.id === rewardId) ?? null;
   const percent = campaign.goalAmount > 0 ? Math.min(100, Math.floor((view.total / campaign.goalAmount) * 100)) : 0;
   const open4pledge = campaign.status === "public" && view.daysLeft >= 0 && !view.mine;
   const maxQuantity = reward ? Math.max(1, Math.min(10, reward.left)) : 1;
-  const ready = Boolean(reward && reward.left >= quantity && PLEDGE_AGREEMENTS.every((key) => agreed[key]));
+  const ready = Boolean(reward && reward.left >= quantity && agreements.every((key) => agreed[key] === true));
 
   async function register() {
     if (!reward || busy) return;
@@ -63,7 +65,7 @@ export default function CampaignScreen({ view, mode }: { view: CampaignView; mod
       </section>
 
       <section className={styles.notice} data-funding-notice="" role="note">
-        <p className={styles.strong} data-funding-broker="">{FUNDING_COPY.broker(campaign.seller.tradeName)}</p>
+        <p className={styles.strong} data-funding-who={view.model}>{FUNDING_COPY.who[view.model](campaign.seller.tradeName)}</p>
         <p className={styles.small} data-funding-no-charge="">{FUNDING_COPY.noCharge(mode)}</p>
       </section>
 
@@ -82,8 +84,13 @@ export default function CampaignScreen({ view, mode }: { view: CampaignView; mod
       </section>
 
       <section className={styles.layer} data-funding-layer="seller">
-        <h2>{T.seller}</h2>
-        <dl className={styles.rows}>{SELLER_FIELDS.map(({ key, label }) => <div key={key}><dt>{label}</dt><dd>{key === "bizNo" ? bizNoLabel(campaign.seller.bizNo) : campaign.seller[key]}</dd></div>)}</dl>
+        <h2>{T.seller[view.model]}</h2>
+        {view.model === "direct" ? <>
+          <h3 className={styles.subhead}>{T.sellerHead}</h3>
+          <dl className={styles.rows} data-funding-operator="">{OPERATOR_FIELDS.map(({ key, label }) => <div key={key}><dt>{label}</dt><dd>{view.operator?.[key] ? (key === "bizNo" ? bizNoLabel(view.operator[key]) : view.operator[key]) : T.operatorMissing}</dd></div>)}</dl>
+          <h3 className={styles.subhead}>{T.makerHead}</h3>
+        </> : null}
+        <dl className={styles.rows} data-funding-maker="">{SELLER_FIELDS.map(({ key, label }) => <div key={key}><dt>{label}</dt><dd>{key === "bizNo" ? bizNoLabel(campaign.seller.bizNo) : campaign.seller[key]}</dd></div>)}</dl>
         {campaign.withdrawalNote ? <p className={styles.small} data-funding-withdrawal="">{T.withdrawal(campaign.withdrawalNote)}</p> : null}
       </section>
 
@@ -94,7 +101,7 @@ export default function CampaignScreen({ view, mode }: { view: CampaignView; mod
 
     <TalkSheet name="funding-pledge" title={T.sheetTitle} open={open} onClose={() => { if (!busy) setOpen(false); }}>
       <div className={styles.sheetBody}>
-        <div className={styles.rewards}>{view.rewards.map((item) => <button key={item.id} type="button" className={styles.reward} aria-pressed={item.id === rewardId} disabled={item.left < 1} onClick={() => { setRewardId(item.id); setQuantity(1); }} data-funding-pick={item.id}>
+        <div className={styles.rewards}>{view.rewards.map((item) => <button key={item.id} type="button" className={styles.reward} aria-pressed={item.id === rewardId} disabled={item.left < 1} onClick={() => { setRewardId(item.id); setQuantity(1); setAgreed({ ...agreed, ship: false }); }} data-funding-pick={item.id}>
           <span className={styles.rewardTop}><span>{item.name}</span><b>{won(item.price)}</b></span>
           <small>{shipLabel(item.shipMonth)}</small>
         </button>)}</div>
@@ -104,10 +111,10 @@ export default function CampaignScreen({ view, mode }: { view: CampaignView; mod
           <button type="button" className={styles.round} aria-label={T.plus} disabled={quantity >= maxQuantity} onClick={() => setQuantity(quantity + 1)}>+</button>
         </div>
         <p className={styles.strong} data-funding-when="">{FUNDING_COPY.whenCharged(mode, campaign.deadline)}</p>
-        <ul className={styles.bullets}>{FUNDING_COPY.rules.map((line) => <li key={line}>{line}</li>)}</ul>
-        {PLEDGE_AGREEMENTS.map((key) => <label key={key} className={styles.agree}>
-          <input type="checkbox" checked={agreed[key]} onChange={(event) => setAgreed({ ...agreed, [key]: event.target.checked })} data-funding-agree={key} />
-          <span>{FUNDING_COPY.agree[key]}</span>
+        <ul className={styles.bullets}>{FUNDING_COPY.rules(view.model, reward?.shipMonth ?? "", reward?.delayPromise ?? "").map((line) => <li key={line}>{line}</li>)}</ul>
+        {agreements.map((key) => <label key={key} className={styles.agree}>
+          <input type="checkbox" checked={agreed[key] === true} onChange={(event) => setAgreed({ ...agreed, [key]: event.target.checked })} data-funding-agree={key} />
+          <span>{key === "ship" ? FUNDING_COPY.agree.ship(reward?.shipMonth ?? "") : FUNDING_COPY.agree[key]}</span>
         </label>)}
         <p className={styles.problem} role="status">{status}</p>
       </div>

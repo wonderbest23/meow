@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { fundingChargeMode, fundingFeeBps, fundingRealEnabled, kstDate, kstDaysLeft, kstDeadlineEnd } from "../lib/funding/config";
 import {
-  campaignProblems, canMoveCampaign, canMovePledge, chargeOrderIdFor, closeOutcome, forbiddenTermsIn, FORBIDDEN_TERMS, pledgeAmount, publishBlockers, settle, validBizNo,
-  type Campaign,
+  FUNDING_SAFETY, fundingChargeMode, fundingFeeBps, fundingFirstPayoutBps, fundingMaxGoal, fundingRealEnabled, fundingSellerModel, kstAddDays, kstDate, kstDaysLeft, kstDeadlineEnd, kstMonthDay,
+} from "../lib/funding/config";
+import { cancelDayOf, FUNDING_COPY } from "../lib/funding/copy";
+import {
+  campaignProblems, canMoveCampaign, canMovePledge, chargeOrderIdFor, closeOutcome, firstPayoutAmount, forbiddenTermsIn, FORBIDDEN_TERMS, pledgeAgreementsFor, pledgeAmount, pledgeSettled,
+  publishBlockers, secondPayout, settle, validBizNo, type Campaign, type OperatorInfo,
 } from "../lib/funding/domain";
 
 /*
@@ -13,14 +16,18 @@ import {
  *   4) 금액은 원 단위 정수 · 정산은 모은 돈 = 지급 + 수수료(원 단위까지, 수수료 버림)
  *   5) 날짜는 한국 시간 한 곳 — 마감일의 끝은 그날 23:59:59.999 KST
  *   6) 상태 기계 — 끝난 상태에서 움직이지 않는다 · 결제 예약 → 바로 결제됨으로 건너뛰지 않는다
- *   7) 스위치 기본 꺼짐 · 결제 방식 기본 '결제 예약'
+ *   7) 스위치 기본 꺼짐 · 결제 방식 기본 '바로 결제'(결제 예약은 빌링 계약 표시가 있어야) · 판매 모델 기본 '직접 판매'(중개는 지급대행 계약 표시가 있어야)
+ *   8) 1단계 안전장치 표 한 곳(FUNDING_SAFETY) — 카드만 · 한 건씩 확인 · 30일 · 목표 상한 · 1차 비율 · 철회 기간 / 화면 글이 이 표를 읽는다
+ *   9) 두 번 지급 — 1차 = 공급가 × 비율(버림), 2차 = 지금 공급가 − 1차(음수면 멈춤) · 일부 취소는 끝난 상태가 아니다
  */
 const now = new Date("2026-12-08T03:00:00Z"); // 한국 12월 8일 정오
+const OPERATOR: OperatorInfo = { name: "시험 상호", representative: "시험 대표", bizNo: "1234567890", mailOrderNo: "2026-시험-0001", address: "시험 주소", contact: "02-000-0000" };
 const good = (): Campaign => ({
   id: "c1", ownerHash: "o1", status: "review", title: "손으로 굽는 도자기 컵", summary: "작업실에서 하나씩 굽는 컵을 미리 주문받아요.", goalAmount: 1_000_000,
   deadline: "2026-12-31", deadlineAt: kstDeadlineEnd("2026-12-31")!.toISOString(),
   seller: { tradeName: "흙과불 공방", representative: "김도예", bizNo: "1208147521", address: "서울 마포구 어딘가 1", contact: "02-000-0000" },
-  withdrawalNote: "", feeBps: null, chargeMode: null, submallId: null, reviewNote: "", createdAt: now.toISOString(), updatedAt: now.toISOString(), publishedAt: null, closedAt: null,
+  withdrawalNote: "", feeBps: null, chargeMode: null, sellerModel: null, firstPayoutBps: null, supplyTermsVersion: "supply-draft", supplyAgreedAt: now.toISOString(), hasPayoutAccount: true,
+  shippedAt: null, settledAt: null, submallId: null, reviewNote: "", createdAt: now.toISOString(), updatedAt: now.toISOString(), publishedAt: null, closedAt: null,
   rewards: [{ id: "r1", campaignId: "c1", name: "컵 하나", price: 25_000, quantity: 100, claimed: 0, shipMonth: "2027-03", delayPromise: "새 날짜를 알리고 원하면 전액 환불", sort: 0 }],
 });
 
@@ -29,7 +36,7 @@ assert.deepEqual(campaignProblems(good(), now), [], "완전한 모집은 문제 
 for (const { term } of FORBIDDEN_TERMS) {
   const bad = good(); bad.summary = `참여하면 ${term} 을 드려요`;
   assert.ok(campaignProblems(bad, now).some((p) => p.field === "summary" && p.message.includes("쓸 수 없어요")), `${term}: 설명에 있으면 걸린다`);
-  assert.ok(publishBlockers(bad, 500, now).length > 0, `${term}: 공개 불가`);
+  assert.ok(publishBlockers(bad, 500, now, { operator: OPERATOR }).length > 0, `${term}: 공개 불가`);
 }
 assert.deepEqual(forbiddenTermsIn("투자금 회수 보장"), ["투자", "투자금회수"], "띄어 써도 걸린다");
 assert.deepEqual(forbiddenTermsIn("수 익 률 10%"), ["수익", "수익률"], "글자 사이 공백도");
@@ -44,7 +51,7 @@ assert.ok(campaignProblems(titleBad, now).some((p) => p.field === "title"), "제
 // 2) 판매자 신원
 for (const key of ["tradeName", "representative", "bizNo", "address", "contact"] as const) {
   const bad = good(); bad.seller[key] = " ";
-  assert.ok(publishBlockers(bad, 500, now).some((p) => p.field === `seller.${key}`), `판매자 ${key} 없으면 공개 불가`);
+  assert.ok(publishBlockers(bad, 500, now, { operator: OPERATOR }).some((p) => p.field === `seller.${key}`), `만드는 곳 ${key} 없으면 공개 불가`);
 }
 assert.ok(validBizNo("120-81-47521"), "검증 숫자가 맞는 번호");
 assert.ok(!validBizNo("1208147522"), "검증 숫자가 틀린 번호");
@@ -57,8 +64,11 @@ assert.equal(fundingFeeBps({}), null, "정하지 않으면 null");
 assert.equal(fundingFeeBps({ FUNDING_FEE_RATE_BPS: "abc" }), null);
 assert.equal(fundingFeeBps({ FUNDING_FEE_RATE_BPS: "500" }), 500);
 assert.equal(fundingFeeBps({ FUNDING_FEE_RATE_BPS: "9999" }), null, "30% 넘으면 받지 않는다");
-assert.ok(publishBlockers(good(), null, now).some((p) => p.field === "fee"), "수수료율이 없으면 공개 불가");
-assert.deepEqual(publishBlockers(good(), 500, now), [], "수수료율이 있으면 공개 가능");
+assert.ok(publishBlockers(good(), null, now, { operator: OPERATOR }).some((p) => p.field === "fee"), "수수료율이 없으면 공개 불가");
+assert.deepEqual(publishBlockers(good(), 500, now, { operator: OPERATOR }), [], "수수료율이 있으면 공개 가능");
+assert.ok(publishBlockers(good(), 500, now, { operator: null }).some((p) => p.field.startsWith("operator.")), "직접 판매는 파는 곳(오늘창업) 정보가 있어야 공개");
+assert.ok(publishBlockers(good(), 500, now, { operator: { ...OPERATOR, mailOrderNo: "" } }).some((p) => p.field === "operator.mailOrderNo"), "통신판매업 신고번호가 비면 공개 불가");
+assert.deepEqual(publishBlockers(good(), 500, now, { model: "broker", operator: null }), [], "중개형은 파는 곳 = 창업자");
 
 // 4) 금액 · 정산
 assert.equal(pledgeAmount({ price: 25_000 }, 3), 75_000);
@@ -98,7 +108,49 @@ assert.ok(chargeOrderIdFor("x".repeat(100)).length <= 64, "64자 안");
 // 7) 스위치 · 방식
 assert.equal(fundingRealEnabled({}), false, "기본 꺼짐");
 assert.equal(fundingRealEnabled({ FUNDING_REAL_ENABLED: "1" }), true);
-assert.equal(fundingChargeMode({}), "reserve", "기본은 결제 예약");
-assert.equal(fundingChargeMode({ FUNDING_CHARGE_MODE: "immediate" }), "immediate");
+assert.equal(fundingChargeMode({}), "immediate", "기본은 바로 결제(지금 연결된 일반 카드 결제)");
+assert.equal(fundingChargeMode({ FUNDING_CHARGE_MODE: "reserve" }), "immediate", "빌링 계약 표시 없이는 결제 예약을 고를 수 없다");
+assert.equal(fundingChargeMode({ FUNDING_CHARGE_MODE: "reserve", FUNDING_BILLING_CONTRACTED: "1" }), "reserve", "빌링 계약 뒤에만 결제 예약");
+assert.equal(fundingSellerModel({}), "direct", "기본은 직접 판매");
+assert.equal(fundingSellerModel({ FUNDING_SELLER_MODEL: "broker" }), "direct", "지급대행 계약 표시 없이는 중개형을 고를 수 없다");
+assert.equal(fundingSellerModel({ FUNDING_SELLER_MODEL: "broker", FUNDING_PAYOUT_CONTRACTED: "1" }), "broker");
+
+// 8) 1단계 안전장치 표
+assert.deepEqual({ ...FUNDING_SAFETY }, { cardOnly: true, operatorReview: true, maxDays: 30, defaultMaxGoal: 5_000_000, defaultFirstPayoutBps: 5000, withdrawalDays: 7 }, "안전장치 표 값");
+assert.equal(fundingMaxGoal({}), FUNDING_SAFETY.defaultMaxGoal, "목표 상한 기본 500만 원");
+assert.equal(fundingMaxGoal({ FUNDING_MAX_GOAL: "3000000" }), 3_000_000);
+assert.equal(fundingMaxGoal({ FUNDING_MAX_GOAL: "abc" }), FUNDING_SAFETY.defaultMaxGoal, "이상한 값은 기본값");
+assert.equal(fundingFirstPayoutBps({}), 5000, "1차 기본 50%");
+assert.equal(fundingFirstPayoutBps({ FUNDING_FIRST_PAYOUT_BPS: "7000" }), 7000);
+assert.equal(fundingFirstPayoutBps({ FUNDING_FIRST_PAYOUT_BPS: "9500" }), 5000, "90% 넘으면 받지 않는다");
+const atLimit = good(); atLimit.deadline = kstAddDays(kstDate(now), FUNDING_SAFETY.maxDays);
+assert.ok(!campaignProblems(atLimit, now).some((p) => p.field === "deadline"), "30일째 마감은 된다");
+const tooLong = good(); tooLong.deadline = kstAddDays(kstDate(now), FUNDING_SAFETY.maxDays + 1);
+assert.ok(campaignProblems(tooLong, now).some((p) => p.field === "deadline"), "31일은 안 된다");
+const overGoal = good(); overGoal.goalAmount = 5_000_001;
+assert.ok(campaignProblems(overGoal, now).some((p) => p.field === "goalAmount"), "기본 상한 넘으면 안 된다");
+assert.ok(!campaignProblems(overGoal, now, { maxGoal: 10_000_000 }).some((p) => p.field === "goalAmount"), "상한 설정을 따른다");
+const noSupply = good(); noSupply.supplyAgreedAt = null;
+assert.ok(campaignProblems(noSupply, now).some((p) => p.field === "supply"), "공급 약정 동의가 없으면 문제");
+const noAccount = good(); noAccount.hasPayoutAccount = false;
+assert.ok(campaignProblems(noAccount, now).some((p) => p.field === "payoutAccount"), "정산 계좌가 없으면 문제");
+assert.ok(FUNDING_COPY.form.limits("500만 원").includes(`${FUNDING_SAFETY.maxDays}일`) && FUNDING_COPY.form.limits("500만 원").includes("500만 원"), "만들기 화면이 상한 · 기간을 보여 준다");
+assert.equal(FUNDING_COPY.whenCharged("immediate", "2026-12-20"), "지금 결제되고, 목표에 못 미치면 12월 21일에 전액 취소돼요.", "참여 시트의 결제 시점 줄 — 마감 다음 날");
+assert.equal(cancelDayOf("2026-12-31"), "1월 1일");
+assert.equal(kstMonthDay("2027-03-05"), "3월 5일");
+assert.deepEqual(pledgeAgreementsFor("direct"), ["seller", "ship", "charge", "cancel"], "직접 판매 동의 = 파는 곳 확인 · 보내는 달 · 결제 시점 · 취소 규칙");
+
+// 9) 두 번 지급
+assert.equal(firstPayoutAmount(95_000, 5000), 47_500);
+assert.equal(firstPayoutAmount(99_999, 5000), 49_999, "버림");
+for (const [paid, bps, first] of [[[25_000, 25_000, 25_000], 500, 35_625], [[10_001, 3], 333, 0], [[1_000_000], 1234, 400_000]] as const) {
+  const second = secondPayout(paid, bps, first);
+  assert.equal(second.gross, second.fee + second.net);
+  assert.equal(first + second.amount, second.net, "1차 + 2차 = 지금 공급가");
+}
+assert.throws(() => secondPayout([10_000], 500, 20_000), /REFUND_EXCEEDS_FIRST/, "환불이 1차보다 크면 멈춘다");
+assert.deepEqual(secondPayout([], 500, 0), { gross: 0, fee: 0, net: 0, amount: 0 }, "모두 환불되고 1차도 0이면 0");
+assert.ok(!pledgeSettled("cancel_pending") && !pledgeSettled("paid") && pledgeSettled("canceled") && pledgeSettled("refunded"), "확인 필요 · 결제됨은 끝난 상태가 아니다");
+assert.ok(canMovePledge("paid", "cancel_pending") && canMovePledge("cancel_pending", "canceled") && !canMovePledge("cancel_pending", "paid"), "확인 필요에서 결제됨으로 되돌아가지 않는다");
 
 console.log("funding-rules: ok");

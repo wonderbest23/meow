@@ -1,4 +1,5 @@
 import { cleanCampaignInput, createCampaign, myCampaigns } from "../../../../lib/funding/service";
+import { cleanPayoutAccount } from "../../../../lib/funding/billkey-vault";
 import { fundingErrorResponse, fundingRoute, NO_STORE } from "../../../../lib/funding/server";
 
 export const runtime = "nodejs";
@@ -15,7 +16,13 @@ export async function POST(request: Request) {
   const route = await fundingRoute(request, { write: true, limit: 10, bucket: "campaign" });
   if ("response" in route) return route.response;
   try {
-    const { campaign, problems } = await createCampaign(route.deps, route.ownerHash!, cleanCampaignInput(await request.json().catch(() => null)));
+    const { campaign, problems } = await createCampaign(route.deps, route.ownerHash!, campaignBody(await request.json().catch(() => null)));
     return Response.json({ id: campaign.id, problems }, { status: 201, headers: NO_STORE });
   } catch (error) { return fundingErrorResponse(error); }
+}
+
+/** 몸통 → 모집 입력. 정산 계좌는 새로 적었을 때만(모양이 맞을 때만) — 봉인해 저장하고 응답 · 기록에 다시 싣지 않는다 */
+function campaignBody(raw: unknown) {
+  const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return cleanCampaignInput(body, cleanPayoutAccount(body.payoutAccount));
 }

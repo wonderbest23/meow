@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { nicepayConfigured } from "../payments/nicepay-client";
 import { getServerSupabase } from "../persistence";
 import { fundingKeyRing } from "./billkey-vault";
-import { fundingChargeMode, fundingFeeBps } from "./config";
-import { nicepayFundingPayments, nicepayPayouts } from "./nicepay-port";
+import { fundingChargeMode, fundingFeeBps, fundingFirstPayoutBps, fundingMaxGoal, fundingSellerModel } from "./config";
+import { nicepayFundingPayments } from "./nicepay-port";
+import { manualPayouts } from "./ports";
 import { forgetOwner } from "./service";
 import { SupabaseFundingStore } from "./store";
 
@@ -16,7 +17,7 @@ export async function removeFundingRowsFor(ownerHash: string) {
   const supabase = getServerSupabase();
   if (!supabase) return { removed: 0, kept: 0 };
   return forgetOwner({
-    store: new SupabaseFundingStore(supabase), payments: nicepayConfigured() ? nicepayFundingPayments : null, payout: nicepayPayouts, ring: await fundingKeyRing(),
-    feeBps: fundingFeeBps(), mode: fundingChargeMode(), now: () => new Date(), newId: () => randomUUID(),
+    store: new SupabaseFundingStore(supabase), payments: nicepayConfigured() ? nicepayFundingPayments : null, payout: manualPayouts, ring: await fundingKeyRing(),
+    feeBps: fundingFeeBps(), mode: fundingChargeMode(), model: fundingSellerModel(), firstPayoutBps: fundingFirstPayoutBps(), maxGoal: fundingMaxGoal(), operator: null, now: () => new Date(), newId: () => randomUUID(),
   }, ownerHash);
 }

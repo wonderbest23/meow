@@ -7,7 +7,11 @@ import { assertNoSecrets } from "./lib/no-secrets";
 /*
  * 보상형 펀딩 울타리(코드 검색 · 문 · 나이스페이 포트 모양) — 실제 나이스페이 0(가짜 fetch) · 실제 돈 0 · DB 0.
  *   1) 스위치(FUNDING_REAL_ENABLED) 꺼짐 = 모든 펀딩 길 404 · 모든 화면이 맨 먼저 notFound
- *   2) 오늘창업 계좌로 받는 길 없음 — 펀딩 코드에 계좌이체 · 가상계좌 · 입금 길이 없고, 창업자에게 돈을 보내는 호출은 지급 포트(requestPayout) 하나뿐(service.ts)
+ *   2) 손님 돈을 받는 길은 카드 결제창 하나 — 계좌이체 · 가상계좌 · 입금 길이 없다. 계좌 낱말은 창업자 정산 계좌(돈을 보낼 곳)를 다루는 정해진 파일에만.
+ *      직접 판매 지급은 운영자 직접 이체 기록(recordTransfer — 금액 대조), 중개형만 지급 포트(requestPayout — service.ts 하나, 결제 조회 뒤)
+ *   2b) 바로 결제(기본)는 빌링 끝점(/v1/subscribe/…)을 한 번도 부르지 않는다 — 실제 나이스페이 포트 + 가짜 fetch 로 참여 → 미달 마감까지 돌려 본다
+ *   2c) 직접 판매 화면 글에 중개자 문구('통신판매중개자' · '당사자가 아닙니다' · '우리 계좌를 거치지 않습니다')가 없다 · 파는 곳 정보는 사업자 정보 표를 읽기만
+ *   2d) 사업 구경(찾아보기)에는 실제 모집 띠 부품 한 줄만 — 스위치가 꺼져 있으면(모집 없음) 띠가 아무것도 그리지 않는다
  *   3) 나이스페이 포트는 지금 결제 코드의 서명 · 환경 구분만 거친다 — 펀딩 코드에 fetch · 주소 글자 없음 · 운영에서 sandbox 면 호출 0번
  *   4) 문서에서 확인한 끝점 · 칸 · 서명 규칙 그대로(빌키확정 · 빌키승인 · 빌키삭제 · 망취소) — 응답 서명이 틀리면 받지 않는다
  *   5) 지급대행은 계약 전 — 실제 포트는 돈을 움직이지 않고 '계약 전'(fetch 0번)
@@ -27,7 +31,7 @@ function walk(dir: string, match: RegExp): string[] {
   }
   return out;
 }
-const FUNDING_CODE = [...walk("lib/funding", /\.tsx?$/), ...walk("app/api/funding", /\.ts$/), ...walk("app/api/admin/funding", /\.ts$/), ...walk("app/plan/funding", /\.tsx?$/)];
+const FUNDING_CODE = [...walk("lib/funding", /\.tsx?$/), ...walk("app/api/funding", /\.ts$/), ...walk("app/api/admin/funding", /\.ts$/), ...walk("app/plan/funding", /\.tsx?$/), ...walk("app/admin/funding", /\.tsx?$/)];
 const ROUTES = [...walk("app/api/funding", /^route\.ts$/), ...walk("app/api/admin/funding", /^route\.ts$/)];
 const PAGES = walk("app/plan/funding", /^page\.tsx$/);
 
@@ -51,12 +55,29 @@ async function main() {
     assert.match(body, /^[^\n]*\)\s*\{\s*const deps = await fundingDeps\(\);\s*if \(!deps\) notFound\(\);/, `${file}: 화면은 맨 먼저 스위치 · 표를 보고 없으면 notFound`);
   }
 
-  // 2) 오늘창업 계좌로 받는 길 없음
-  const MONEY_IN = /manual-transfer|manualTransfer|vbank|virtual-?account|depositor|bankAccount|account_?number|계좌번호|입금 계좌/i;
+  // 2) 손님 돈은 카드로만 — 입금 길 없음
+  const MONEY_IN = /manual-transfer|manualTransfer|vbank|virtual-?account|depositor|입금 계좌/i;
   for (const file of FUNDING_CODE) assert.ok(!MONEY_IN.test(code(read(file))), `${file}: 계좌이체 · 가상계좌 · 입금 길이 없다`);
+  // 계좌 낱말은 창업자 정산 계좌(오늘창업이 공급가를 보낼 곳)를 다루는 파일에만 — 손님에게 계좌를 받는 칸이 아니다
+  const ACCOUNT_WORDS = /bankAccount|account_?number|계좌번호/i;
+  const ACCOUNT_FILES: Record<string, string> = {
+    "lib/funding/billkey-vault.ts": "정산 계좌를 봉인하는 곳(평문 칸 없음)",
+    "lib/funding/copy.ts": "만들기 화면의 정산 계좌 칸 이름",
+    "app/plan/funding/new/CampaignForm.tsx": "창업자가 정산 계좌를 적는 칸(서버가 봉인 · 다시 보내지 않음)",
+  };
+  for (const file of FUNDING_CODE) if (ACCOUNT_WORDS.test(code(read(file)))) assert.ok(ACCOUNT_FILES[file], `${file}: 계좌 낱말은 정해진 파일(${Object.keys(ACCOUNT_FILES).join(", ")})에만`);
+  for (const file of Object.keys(ACCOUNT_FILES)) assert.ok(existsSync(join(ROOT, file)), `${file}: 허용 표의 파일이 있다(빈 허용 금지)`);
   const payoutCallers = FUNDING_CODE.filter((file) => /\.requestPayout\(/.test(code(read(file))));
-  assert.deepEqual(payoutCallers, ["lib/funding/service.ts"], "창업자에게 돈을 보내는 호출은 서비스의 지급 포트 하나");
-  assert.ok(/deps\.payout\.requestPayout\(/.test(read("lib/funding/service.ts")), "지급은 deps.payout(나이스페이 지급대행 포트)으로만");
+  assert.deepEqual(payoutCallers, ["lib/funding/service.ts"], "지급 포트 호출은 서비스 하나");
+  assert.ok(/deps\.payout\.requestPayout\(/.test(read("lib/funding/service.ts")), "중개형 지급은 deps.payout(지급대행 포트)으로만");
+  const prepare = code(read("lib/funding/service.ts")).split("export async function preparePayout")[1]?.split("\nexport ")[0] ?? "";
+  assert.ok(prepare.indexOf("deps.payments.lookup(") > 0 && prepare.indexOf("deps.payments.lookup(") < prepare.indexOf("deps.store.insertPayout(") && prepare.indexOf("deps.store.insertPayout(") < prepare.indexOf("deps.payout.requestPayout("), "지급 줄 · 지급 호출 전에 결제 조회");
+  const transfer = code(read("lib/funding/service.ts")).split("export async function recordTransfer")[1]?.split("\nexport ")[0] ?? "";
+  assert.ok(/input\.amount !== payout\.amount/.test(transfer) && /updatePayout\(payout\.id, \["ready"\]/.test(transfer), "[이체했어요]는 금액 대조 · 이체 전에서만(한 번)");
+  const { manualPayouts } = await import("../lib/funding/ports");
+  assert.equal(manualPayouts.kind, "manual");
+  const server = code(read("lib/funding/server.ts"));
+  assert.ok(/fundingSellerModel\(\) === "direct" \? manualPayouts/.test(server), "직접 판매는 직접 이체 포트(바깥 호출 없음)");
   const pledgeRoute = code(read("app/api/funding/pledges/route.ts"));
   assert.ok(/method: "card"/.test(pledgeRoute) && !/method: "(?!card)/.test(pledgeRoute), "결제창은 카드만(가상계좌 · 계좌이체 없음)");
   const service = code(read("lib/funding/service.ts"));
@@ -147,6 +168,80 @@ async function main() {
   assert.equal(calls[0].url, "https://sandbox-api.nicepay.co.kr/v1/payments/PAY1/cancel");
   assert.ok(!("cancelAmt" in calls[0].body) && calls[0].body.orderId === "fcancel_a", "전액 취소 · 고정 취소 번호");
 
+  // 2b) 바로 결제는 빌링 끝점을 부르지 않는다 — 실제 포트로 참여 → 마감 전 취소 → 미달 마감
+  {
+    const { ephemeralKeyRing } = await import("../lib/agent/vault-sealed/crypto");
+    const { MemoryFundingStore } = await import("../lib/funding/store");
+    const service = await import("../lib/funding/service");
+    const { kstDeadlineEnd } = await import("../lib/funding/config");
+    let clock = new Date("2026-12-08T03:00:00Z");
+    let n = 0;
+    const deps = {
+      store: new MemoryFundingStore(), payments: nicepayFundingPayments, payout: manualPayouts, ring: await ephemeralKeyRing(), feeBps: 500, mode: "immediate" as const, model: "direct" as const,
+      firstPayoutBps: 5000, maxGoal: 5_000_000, operator: { name: "a", representative: "b", bizNo: "1234567890", mailOrderNo: "c", address: "d", contact: "e" },
+      now: () => clock, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
+    };
+    const canceled = new Set<string>();
+    reply = (url, body) => {
+      const tid = decodeURIComponent(url.split("/payments/")[1]?.split("/")[0] ?? "");
+      if (url.endsWith("/cancel")) { canceled.add(tid); return { resultCode: "0000" }; }
+      if (url.includes("/payments/")) return { resultCode: "0000", status: canceled.has(tid) ? "cancelled" : "paid", tid, amount: body.amount ?? 25_000 };
+      return {};
+    };
+    calls.length = 0;
+    const { campaign } = await service.createCampaign(deps, "seller", {
+      title: "컵", summary: "컵을 미리 주문받아요.", goalAmount: 100_000, deadline: "2026-12-20", withdrawalNote: "",
+      seller: { tradeName: "공방", representative: "김", bizNo: "1208147521", address: "서울", contact: "02-000-0000" },
+      rewards: [{ name: "컵", price: 25_000, quantity: 10, shipMonth: "2027-03", delayPromise: "전액 환불" }], supplyAgreed: true, payoutAccount: { bank: "은행", number: "110-000-000000", holder: "김" },
+    });
+    await service.requestReview(deps, "seller", campaign.id);
+    await service.approveCampaign(deps, campaign.id);
+    const agree = { seller: true, ship: true, charge: true, cancel: true };
+    for (const owner of ["a", "b", "c"]) {
+      const started = await service.startPledge(deps, owner, { campaignId: campaign.id, rewardId: campaign.rewards[0].id, quantity: 1, agreements: agree });
+      assert.equal(started.window.isBill, false, "바로 결제 창(빌링 아님)");
+      await service.confirmCard(deps, { orderId: started.window.orderId, tid: `T_${owner}`, amount: started.window.amount });
+    }
+    await service.cancelPledge(deps, "c", [...deps.store.pledges.values()].find((p) => p.ownerHash === "c")!.id);
+    clock = new Date(kstDeadlineEnd("2026-12-20")!.getTime() + 60_000);
+    const summary = await service.closeCampaign(deps, campaign.id);
+    assert.ok(summary.outcome === "failed" && summary.done, "미달 마감 처리 끝");
+    assert.ok(calls.length >= 6, `나이스페이 호출을 거쳤다(${calls.length})`);
+    assert.deepEqual(calls.filter((c) => /\/v1\/subscribe/.test(c.url)).map((c) => c.url), [], "바로 결제는 /v1/subscribe 를 한 번도 부르지 않는다");
+    assert.ok(calls.every((c) => /^https:\/\/sandbox-api\.nicepay\.co\.kr\/v1\/payments\/T_[abc](\/cancel)?$/.test(c.url)), `끝점은 승인 · 취소뿐: ${calls.map((c) => c.url).join(", ")}`);
+    assert.equal([...deps.store.pledges.values()].filter((p) => p.status === "paid").length, 0, "미달 뒤 결제됨 0");
+  }
+
+  // 2c) 직접 판매 글에 중개자 문구 없음 · 파는 곳 정보는 읽기만
+  {
+    const { FUNDING_COPY } = await import("../lib/funding/copy");
+    const BROKER_WORDS = /통신판매중개|중개자|중개만|당사자가 아닙|당사자 아님|우리 계좌를 거치지|계좌를 거치지 않/;
+    const directText = [
+      FUNDING_COPY.who.direct("만드는 곳"), ...FUNDING_COPY.rules("direct", "2027-03", "전액 환불"), FUNDING_COPY.agree.seller, FUNDING_COPY.campaign.seller.direct,
+      ...FUNDING_COPY.supply.lines(50), FUNDING_COPY.strip.note, FUNDING_COPY.form.sellerNote, FUNDING_COPY.form.intro, FUNDING_COPY.noCharge("immediate"), FUNDING_COPY.whenCharged("immediate", "2026-12-20"),
+    ].join("\n");
+    assert.ok(!BROKER_WORDS.test(directText), `직접 판매 글에 중개자 문구가 없다: ${directText.match(BROKER_WORDS)?.[0]}`);
+    assert.ok(BROKER_WORDS.test(FUNDING_COPY.who.broker("판매자")), "중개형 글은 따로 있다(나중)");
+    assert.ok(/오늘창업이 직접 팔고/.test(FUNDING_COPY.who.direct("x")) && /환불 · 청약철회는 오늘창업이 책임/.test(FUNDING_COPY.who.direct("x")), "직접 판매: 파는 곳 = 오늘창업, 환불 책임 = 오늘창업");
+    const screen = code(read("app/plan/funding/[id]/CampaignScreen.tsx"));
+    assert.ok(/FUNDING_COPY\.who\[view\.model\]/.test(screen) && /OPERATOR_FIELDS\.map/.test(screen), "모집 화면이 판매 모델에 맞는 글 · 파는 곳(오늘창업) 정보를 보인다");
+  }
+  const legalImports = FUNDING_CODE.flatMap((file) => [...code(read(file)).matchAll(/import\s+\{([^}]*)\}\s+from\s+"([^"]*platform-legal[^"]*)"/g)].map((m) => ({ file, names: m[1].split(",").map((x) => x.trim()).filter(Boolean), from: m[2] })));
+  assert.deepEqual(legalImports.map((row) => row.file).sort(), ["lib/funding/server.ts", "lib/funding/server.ts"], "사업자 정보 표는 server.ts 한 곳에서만 읽는다");
+  for (const row of legalImports) for (const name of row.names) assert.ok(["getPlatformLegalSettings", "homeFooterBusiness"].includes(name), `${row.file}: platform-legal 에서 읽기 함수만(${name})`);
+  assert.ok(!/savePlatformLegal|upsert|createLegalDocument/.test(FUNDING_CODE.map((file) => code(read(file))).filter((src) => /platform-legal/.test(src)).join("\n").split("\n").filter((line) => /platform-legal/.test(line)).join("\n")), "약관 · 사업자 정보를 쓰지 않는다");
+
+  // 2d) 사업 구경 — 부품 한 줄 · 꺼지면 그리지 않음
+  {
+    const showcase = read("app/plan/explore/ShowcaseSection.tsx");
+    assert.deepEqual(showcase.split("\n").filter((line) => line.includes("FundingRealStrip")).map((line) => line.trim()), ['import FundingRealStrip from "../funding/FundingRealStrip";', "<FundingRealStrip />"], "사업 구경에는 import 한 줄 · 자리 한 줄만");
+    assert.ok(!/lib\/funding\//.test(showcase), "사업 구경은 펀딩 코드를 직접 읽지 않는다");
+    const strip = code(read("app/plan/funding/FundingRealStrip.tsx"));
+    assert.match(strip, /export function FundingStripView\(\{ rows \}: \{ rows: PublicCampaignRow\[\] \| null \}\) \{\s*if \(!rows\?\.length\) return null;/, "모집이 없으면(스위치 꺼짐 → 404 → null · 0건) 아무것도 그리지 않는다 — 사업 구경이 글자 하나까지 그대로");
+    assert.match(strip, /response\.ok \? response\.json\(\) : null/, "404(꺼짐)면 띠 자료 없음");
+    assert.equal((strip.match(/fetch\(/g) ?? []).length, 1, "펀딩 보기를 열 때 한 번만 묻는다");
+  }
+
   // 5) 지급대행은 계약 전
   calls.length = 0;
   const payout = await nicepayPayouts.requestPayout({ payoutId: "p", campaignId: "c", submallId: "s", amount: 1000 });
@@ -173,26 +268,34 @@ async function main() {
   assert.ok(migration, "펀딩 마이그레이션이 있다");
   const sql = read(`supabase/migrations/${migration}`);
   assert.match(sql.split("\n")[0], /사장님 OK 뒤 적용/, "머리 주석 — 사장님 OK 뒤 적용");
-  const TABLES = ["funding_campaigns", "funding_rewards", "funding_pledges", "funding_billkeys", "funding_payouts", "funding_events"];
+  const TABLES = ["funding_campaigns", "funding_rewards", "funding_pledges", "funding_billkeys", "funding_payout_accounts", "funding_payouts", "funding_events"];
   for (const table of TABLES) {
     assert.ok(sql.includes(`create table if not exists public.${table}`), `${table}: 반복 실행 안전`);
     assert.ok(sql.includes(`alter table public.${table} enable row level security`), `${table}: RLS`);
   }
   assert.ok(/revoke all on public\.funding_campaigns[^;]*from public, anon, authenticated/.test(sql) && /grant all on public\.funding_campaigns[^;]*to service_role/.test(sql), "서비스 역할만");
   const columns = [...sql.matchAll(/^\s{2}([a-z_]+)\s+(?:text|integer|uuid|jsonb|date|timestamptz|bigint)/gm)].map((m) => m[1]);
-  for (const bad of ["bid", "billkey", "billing_key", "card_number", "card_no", "card_num", "account_number"]) assert.ok(!columns.includes(bad), `평문 칸 ${bad} 없음`);
+  for (const bad of ["bid", "billkey", "billing_key", "card_number", "card_no", "card_num", "account_number", "bank_account", "account_no", "bank", "holder"]) assert.ok(!columns.includes(bad), `평문 칸 ${bad} 없음`);
   assert.ok(/funding_billkeys[\s\S]*ciphertext text not null/.test(sql), "빌링키는 봉투(ciphertext)로만");
+  assert.ok(/create table if not exists public\.funding_payout_accounts \([^;]*ciphertext text not null/.test(sql), "정산 계좌도 봉투로만");
   assert.ok(/gross = fee \+ net/.test(sql), "지급 = 수수료 + 지급액 check");
+  assert.ok(/unique \(campaign_id, stage\)/.test(sql) && /stage in \(1, 2\)/.test(sql), "지급은 단계(1 · 2)마다 한 줄");
+  assert.ok(/status <> 'sent' or \(transferred_on is not null and transferred_amount = amount\)/.test(sql), "이체함 = 이체한 날 · 금액이 보낼 금액과 같을 때만(표도 막는다)");
+  assert.ok(/'cancel_pending'/.test(sql), "참여 상태에 '확인 필요'");
+  assert.ok(/supply_agreed_at timestamptz/.test(sql) && /supply_terms_version text/.test(sql), "공급 약정 동의 판 · 시각");
   assert.ok(/claimed <= quantity/.test(sql), "수량 초과는 표도 막는다");
   const { MIGRATION_CHECKS } = await import("../lib/schema-readiness");
   const check = MIGRATION_CHECKS.find((row) => row.file === migration);
   assert.ok(check && TABLES.every((table) => check.tables?.includes(table)) && check.onlyWhen?.env === "FUNDING_REAL_ENABLED", "운영 상태 목록 · 스위치가 켜질 때만 필요");
   const { FEATURE_SWITCHES } = await import("../ops/feature-switches");
-  assert.equal(FEATURE_SWITCHES.find((row) => row.env === "FUNDING_REAL_ENABLED")?.state, "contract", "스위치는 contract(계약 · 약관 · 변호사 먼저) — 운영에서 꺼짐");
+  const fundingSwitch = FEATURE_SWITCHES.find((row) => row.env === "FUNDING_REAL_ENABLED");
+  assert.equal(fundingSwitch?.state, "contract", "스위치는 contract — 운영에서 꺼짐");
+  assert.equal(fundingSwitch && "why" in fundingSwitch ? fundingSwitch.why : "", "사장님 '병합해' · 수수료율(FUNDING_FEE_RATE_BPS) · 약관 글 넣기 뒤", "켜기 전 할 일");
   const vars = (JSON.parse(read("wrangler.jsonc").replace(/^\s*\/\/.*$/gm, "")) as { vars: Record<string, string> }).vars;
   assert.ok(!vars.FUNDING_REAL_ENABLED && !vars.FUNDING_FEE_RATE_BPS, "운영 설정에서 켜지 않았다 · 수수료율을 지어 넣지 않았다");
+  for (const name of ["FUNDING_CHARGE_MODE", "FUNDING_SELLER_MODEL", "FUNDING_BILLING_CONTRACTED", "FUNDING_PAYOUT_CONTRACTED"]) assert.ok(!vars[name], `${name}: 운영 설정에 없다(기본 = 바로 결제 · 직접 판매)`);
   assert.ok(/await removeFundingRowsFor\(ownerHash\)/.test(code(read("lib/account-delete.ts"))), "회원 탈퇴가 펀딩 줄을 지운다");
-  assert.ok(!/\bfrom\s+"[^"]*platform-legal/.test(FUNDING_CODE.map((file) => read(file)).join("\n")), "약관 코드(lib/platform-legal)를 건드리지 않는다 — 약관은 docs 초안");
+  assert.ok(!/펀딩|funding/i.test(walk("lib/platform-legal", /\.ts$/).map((file) => read(file)).join("\n")), "약관 코드(lib/platform-legal)에 펀딩 글을 넣지 않았다 — 약관은 docs 초안");
 
   // 7) 로그에 빌링키 · 카드 없음
   for (const file of FUNDING_CODE) {

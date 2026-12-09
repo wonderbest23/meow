@@ -8,9 +8,12 @@ import { syntheticPreviewEnabled } from "../synthetic-preview";
 import { getAuthenticatedUser } from "../account-auth";
 import { hashIdentityToken, userProjectToken } from "../identity-tokens";
 import { fundingKeyRing } from "./billkey-vault";
-import { fundingChargeMode, fundingFeeBps, fundingRealEnabled } from "./config";
+import { getPlatformLegalSettings } from "../platform-legal/repository";
+import { homeFooterBusiness } from "../platform-legal/footer";
+import { fundingChargeMode, fundingFeeBps, fundingFirstPayoutBps, fundingMaxGoal, fundingRealEnabled, fundingSellerModel } from "./config";
+import type { OperatorInfo } from "./domain";
 import { nicepayFundingPayments, nicepayPayouts } from "./nicepay-port";
-import { FakeFundingPayments, FakePayouts } from "./ports";
+import { FakeFundingPayments, FakePayouts, manualPayouts } from "./ports";
 import { FundingError, type FundingDeps } from "./service";
 import { MemoryFundingStore, SupabaseFundingStore, type FundingStore } from "./store";
 
@@ -19,15 +22,26 @@ import { MemoryFundingStore, SupabaseFundingStore, type FundingStore } from "./s
  *   저장소  운영은 DB(서비스 역할). 합성 미리보기(이 Mac · DB 없음)에서만 서버 메모리. 그 밖에 DB 가 없으면 저장소 없음 = 꺼짐.
  *           표가 아직 없으면(운영 미적용) available() false = 꺼짐.
  *   결제    나이스페이 설정이 있으면(nicepayConfigured — 운영에서 sandbox 면 false) 실제 포트. 합성 미리보기에서만 가짜 포트. 그 밖에는 없음(참여를 받지 않는다).
- *   지급    합성 미리보기는 가짜, 그 밖에는 나이스페이 지급대행 포트(계약 전이라 돈을 움직이지 않고 '계약 전'으로 답한다).
+ *   지급    직접 판매(direct — 기본)는 운영자 직접 이체(manual — 바깥 호출 없음). 중개형(broker — 지급대행 계약 뒤)은 나이스페이 지급대행 포트(합성 미리보기는 가짜).
+ *   파는 곳 오늘창업 사업자 정보는 지금 사업자 정보 표(lib/platform-legal — 바닥글과 같은 값)를 읽기만 한다(fundingOperator). 쓰지 않는다.
  *   열쇠    빌링키 봉인은 CONNECT_VAULT_KEY(lib/funding/billkey-vault.ts). 합성 미리보기에서 열쇠가 없으면 프로세스 안 임시 열쇠.
  * 스위치(FUNDING_REAL_ENABLED)가 꺼져 있으면 fundingDeps() 가 null — 길은 404, 화면은 notFound.
  */
-const memory = globalThis as typeof globalThis & { __fundingPreview?: { store: MemoryFundingStore; payments: FakeFundingPayments; payout: FakePayouts } };
+const memory = globalThis as typeof globalThis & { __fundingPreview?: { store: MemoryFundingStore; payments: FakeFundingPayments; payout: FakePayouts; offsetMs: number } };
 const preview = () => serverPersistenceMode() === "demo-memory" && syntheticPreviewEnabled();
 
 function previewParts() {
-  return (memory.__fundingPreview ??= { store: new MemoryFundingStore(), payments: new FakeFundingPayments(), payout: new FakePayouts() });
+  return (memory.__fundingPreview ??= { store: new MemoryFundingStore(), payments: new FakeFundingPayments(), payout: new FakePayouts(), offsetMs: 0 });
+}
+
+/**
+ * 합성 미리보기 전용 시계 — 마감 · 청약철회 기간을 화면으로 확인하려고 펀딩 시계만 앞으로 돌린다(/api/dev/synthetic-funding-clock).
+ * 운영(DB 있음 · 합성 미리보기 아님)에서는 false 를 돌려주고 아무것도 바꾸지 않는다.
+ */
+export function advancePreviewFundingClock(days: number): boolean {
+  if (!preview() || !Number.isInteger(days) || days < 0 || days > 60) return false;
+  previewParts().offsetMs += days * 86_400_000;
+  return true;
 }
 
 function store(): FundingStore | null {
@@ -38,6 +52,17 @@ function store(): FundingStore | null {
 
 let previewRing: ReturnType<typeof fundingKeyRing> | null = null;
 
+/** 파는 곳(오늘창업) 표시 정보 — 첫 화면 바닥글과 같은 사업자 정보 표에서 읽기만 한다. 신고번호는 '신고 완료'일 때만 */
+export async function fundingOperator(): Promise<OperatorInfo | null> {
+  const settings = await getPlatformLegalSettings().catch(() => null);
+  if (!settings) return null;
+  const b = homeFooterBusiness(settings);
+  return {
+    name: b.operatorName, representative: b.representativeName, bizNo: b.businessRegistrationNumber,
+    mailOrderNo: b.mailOrderStatus === "reported" ? b.mailOrderSalesNumber : "", address: b.businessAddress, contact: [b.supportPhone, b.supportEmail].filter(Boolean).join(" · "),
+  };
+}
+
 export async function fundingDeps(): Promise<FundingDeps | null> {
   if (!fundingRealEnabled()) return null;
   const db = store();
@@ -47,11 +72,15 @@ export async function fundingDeps(): Promise<FundingDeps | null> {
   return {
     store: db,
     payments: nicepayConfigured() ? nicepayFundingPayments : isPreview ? previewParts().payments : null,
-    payout: isPreview ? previewParts().payout : nicepayPayouts,
+    payout: fundingSellerModel() === "direct" ? manualPayouts : isPreview ? previewParts().payout : nicepayPayouts,
     ring,
     feeBps: fundingFeeBps(),
     mode: fundingChargeMode(),
-    now: () => new Date(),
+    model: fundingSellerModel(),
+    firstPayoutBps: fundingFirstPayoutBps(),
+    maxGoal: fundingMaxGoal(),
+    operator: await fundingOperator(),
+    now: isPreview ? () => new Date(Date.now() + previewParts().offsetMs) : () => new Date(),
     newId: () => randomUUID(),
   };
 }

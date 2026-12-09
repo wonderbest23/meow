@@ -2,10 +2,12 @@ import type { Seller } from "./domain";
 
 /*
  * 펀딩이 바깥(나이스페이)과 닿는 두 포트 — 결제 포트 · 지급 포트. 서비스(lib/funding/service.ts)는 이 모양만 안다.
- *   결제 포트   빌링키 발급(빌키확정) · 빌링키 결제(빌키승인) · 빌링키 삭제 · 바로 결제 승인(지금 승인 길 재사용) · 취소(부분취소) · 결제 조회
+ *   결제 포트   바로 결제 승인(지금 계획서 결제의 승인 길 그대로 — 기본) · 취소(전액) · 결제 조회 /
+ *               빌링키 발급 · 빌링키 결제 · 빌링키 삭제(결제 예약 — 나이스페이 빌링 계약 뒤에만 쓰인다, lib/funding/config.ts fundingChargeMode)
  *               실제 구현: lib/funding/nicepay-port.ts(나이스페이 개발자 문서에서 확인한 끝점 · 칸만)
- *   지급 포트   서브몰 등록 · 지급 요청 · 결과 읽기 — 나이스페이 지급대행. 요청 모양은 문서에서 확인하지 못해 실제 구현이 없다(계약 뒤).
- * 참여금이 오늘창업 계좌를 거치는 길은 없다 — 창업자에게 가는 돈은 지급 포트(나이스페이가 보관한 돈을 서브몰로)로만.
+ *   지급 포트   manual(기본 — direct): 돈을 움직이지 않는다. 운영자가 은행에서 직접 이체하고 화면에 기록한다(lib/funding/service.ts recordTransfer).
+ *               nicepay(broker — 나중): 나이스페이 지급대행. 요청 모양은 문서에서 확인하지 못해 실제 구현이 없다(계약 뒤).
+ * 직접 판매(direct)에서는 참여금이 일반 카드 결제 정산으로 오늘창업 계좌에 들어오고, 오늘창업이 공급가를 창업자에게 두 번 나눠 보낸다(판매 당사자 — 일반 통신판매).
  * 아래 Fake* 는 시험 · 합성 미리보기용(부른 횟수를 센다). 빌링키 · 카드 번호는 응답 · 기록 · 화면에 싣지 않는다.
  */
 export type ChargeOk = { ok: true; tid: string; amount: number; paidAt: string | null; cardLabel: string };
@@ -24,15 +26,15 @@ export interface FundingPaymentPort {
   expireBillkey(input: { bid: string; orderId: string }): Promise<{ ok: boolean; code: string }>;
   /** 바로 결제 모드 — 일반 결제창 인증(tid)을 서버가 승인(지금 계획서 결제와 같은 길) */
   approve(input: { tid: string; amount: number }): Promise<ChargeResult>;
-  /** 결제 취소(전액 — amount 를 주면 그 금액) */
+  /** 결제 취소(전액) — 실패 · 끊김이면 ok:false. 서비스는 실패하면 조회로 '취소됨'을 확인하고, 확인 못 하면 '확인 필요'로 남긴다 */
   cancel(input: { tid: string; amount: number; reason: string; cancelOrderId: string }): Promise<{ ok: boolean; message: string }>;
-  /** 결제 조회(읽기만) — 지급 전 확인에 쓴다 */
+  /** 결제 조회(읽기만) — 지급 전 확인 · 취소 확인에 쓴다. status 는 나이스페이 상태 그대로(paid · cancelled · partialCancelled …) */
   lookup(input: { tid: string; amount: number }): Promise<{ paid: boolean; status: string | null }>;
 }
 
 export type PayoutRequestResult = { ok: true; ref: string } | { ok: false; code: string; message: string; notContracted?: boolean };
 export interface PayoutPort {
-  readonly kind: "nicepay" | "fake";
+  readonly kind: "manual" | "nicepay" | "fake";
   registerSubmall(input: { campaignId: string; seller: Seller }): Promise<{ ok: true; submallId: string } | { ok: false; code: string; message: string; notContracted?: boolean }>;
   requestPayout(input: { payoutId: string; campaignId: string; submallId: string; amount: number }): Promise<PayoutRequestResult>;
   readPayout(input: { ref: string }): Promise<{ status: "requested" | "done" | "failed"; code: string }>;
@@ -53,6 +55,12 @@ export class FakeFundingPayments implements FundingPaymentPort {
   unpaidTids = new Set<string>();
   /** 결제 포트가 던진다(연결 끊김) */
   throwOnCharge = false;
+  /** 이 tid 는 취소 응답이 끊긴다(취소는 안 된 채) — '확인 필요' 시험 */
+  dropCancelTids = new Set<string>();
+  /** 이 tid 는 일부만 취소된 상태로 조회된다 */
+  partialTids = new Set<string>();
+  /** 이 tid 는 승인은 됐는데 응답이 끊긴다(결과 모름) — 결제 결과 확인 불가 시험 */
+  unknownApproveTids = new Set<string>();
   private paid = new Map<string, { amount: number; canceled: boolean }>();
   private usedOrders = new Set<string>();
   private seq = 0;
@@ -76,10 +84,12 @@ export class FakeFundingPayments implements FundingPaymentPort {
   async approve(input: { tid: string; amount: number }): Promise<ChargeResult> {
     this.approvals.push(input);
     this.paid.set(input.tid, { amount: input.amount, canceled: false });
+    if (this.unknownApproveTids.has(input.tid)) return { ok: false, code: "NETWORK", message: "응답 없음", unknown: true };
     return { ok: true, tid: input.tid, amount: input.amount, paidAt: new Date().toISOString(), cardLabel: "시험카드" };
   }
   async cancel(input: { tid: string; amount: number; reason: string; cancelOrderId: string }) {
     this.cancels.push({ tid: input.tid, amount: input.amount, cancelOrderId: input.cancelOrderId });
+    if (this.dropCancelTids.has(input.tid)) return { ok: false, message: "나이스페이에 연결하지 못했습니다" };
     const row = this.paid.get(input.tid);
     if (!row || row.canceled) return { ok: false, message: "취소할 결제가 없어요" };
     row.canceled = true;
@@ -89,9 +99,18 @@ export class FakeFundingPayments implements FundingPaymentPort {
     this.lookups.push(input.tid);
     const row = this.paid.get(input.tid);
     const paid = Boolean(row && !row.canceled && row.amount === input.amount && !this.unpaidTids.has(input.tid));
+    if (this.partialTids.has(input.tid)) return { paid: false, status: "partialCancelled" };
     return { paid, status: paid ? "paid" : row?.canceled ? "cancelled" : null };
   }
 }
+
+/** 운영자 직접 이체(direct 기본) — 바깥을 부르지 않는다. 서비스는 이 포트면 지급 줄을 '이체 전'으로 만들고 운영자 기록을 기다린다 */
+export const manualPayouts: PayoutPort = {
+  kind: "manual",
+  async registerSubmall() { return { ok: false, code: "MANUAL", message: "운영자가 직접 이체해요" }; },
+  async requestPayout() { return { ok: false, code: "MANUAL", message: "운영자가 직접 이체해요" }; },
+  async readPayout() { return { status: "requested" as const, code: "MANUAL" }; },
+};
 
 export class FakePayouts implements PayoutPort {
   readonly kind = "fake" as const;

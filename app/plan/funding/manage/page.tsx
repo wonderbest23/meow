@@ -8,6 +8,8 @@ import { fundingDeps, fundingIdentity } from "../../../../lib/funding/server";
 import { SubScreen } from "../../my/SubScreen";
 import { daysLabel, FUNDING_COPY } from "../../../../lib/funding/copy";
 import styles from "../funding.module.css";
+import ShipButton from "./ShipButton";
+import { kstDate } from "../../../../lib/funding/config";
 
 export const metadata: Metadata = { title: FUNDING_COPY.meta.manage };
 const T = FUNDING_COPY.manage;
@@ -29,6 +31,9 @@ export default async function FundingManagePage() {
           {row.status === "draft" && row.problems.length ? <p className={styles.problem}>{T.fixCount(row.problems.length)}</p> : null}
           {row.reviewNote && row.status === "draft" ? <p className={styles.problem}>{T.reviewNote(row.reviewNote)}</p> : null}
           {row.status === "review" ? <p className={styles.meta}>{T.reviewing}</p> : null}
+          {row.payouts.map((payout) => <p key={payout.stage} className={styles.meta} data-funding-payout={payout.stage}>{T.payout(payout.stage, won(payout.amount), payout.transferredOn)}</p>)}
+          {row.shippedAt ? <p className={styles.meta} data-funding-shipped="">{T.shipped(kstDate(new Date(row.shippedAt)))}</p> : null}
+          {row.canShip ? <ShipButton id={row.id} /> : null}
         </li>)}</ul> : <div className={styles.empty}><p>{T.empty}</p></div>}
       </section>
       <div className={styles.dock}><Link className={styles.press} href="/plan/funding/new" data-funding-new="">{T.create}</Link></div>
