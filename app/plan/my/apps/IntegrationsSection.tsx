@@ -7,6 +7,7 @@ import { useT } from "../../../../lib/i18n/client";
 import { useBackLayer } from "../../../../lib/client/back-stack";
 import { INTEGRATION_GROUPS } from "../../../../lib/integrations/catalog";
 import type { IntegrationView } from "../../../../lib/integrations/service";
+import { showNumber } from "../../../../lib/integrations/text-rules";
 import { AppTile } from "./AppTile";
 import styles from "./apps.module.css";
 import own from "./integrations.module.css";
@@ -16,6 +17,7 @@ import own from "./integrations.module.css";
  *   줄을 누르면 아래에서 시트가 열린다 — 할 수 있는 일 한 줄 · 먼저 모을 것 · 가입하러 가기 · 넣을 칸 · [연결]
  *   연결한 뒤   보내는 번호 · 잔액 · 카카오 채널 · [끊기](한 번 더 묻는다)
  *   열쇠는 이 화면에서 서버로 한 번 보낼 뿐 다시 받지 않는다 — 연결한 뒤에는 칸도 끝 네 자리도 보이지 않는다
+ *   발송 서버 IP(알리고) — 서버가 환경값에서 읽어 준 값(step.copy)을 [복사] 단추와 함께. 값은 저장소에 없다
  *   ?integration=solapi 로 오면(대화의 '연결하러 가기' 카드) 그 시트가 바로 열린다
  */
 export function IntegrationsSection({ items, send, open }: { items: IntegrationView[]; send: boolean; open: string | null }) {
@@ -97,7 +99,7 @@ function IntegrationSheet({ item, send, onClose }: { item: IntegrationView; send
       {item.ready && !connection && <>
         <h3 className={own.sub}>{tr("integ.prepare")}</h3>
         <ol className={own.prep}>
-          {item.prepare.map((step) => <li key={step.what}><b>{step.what}</b><span>{step.where} · {step.days}</span></li>)}
+          {item.prepare.map((step) => <li key={step.what}><b>{step.what}</b><span>{step.where} · {step.days}</span>{step.copy && <CopyValue value={step.copy} />}</li>)}
         </ol>
         <a className={own.signup} href={item.signupUrl} target="_blank" rel="noopener noreferrer" data-integrations-signup="">{tr("integ.signup")}</a>
         <form id={formId} className={own.form} onSubmit={(event) => { event.preventDefault(); if (filled && !busy) void call("POST", { provider: item.id, fields: Object.fromEntries(item.fields.map((field) => [field.name, (values[field.name] ?? "").trim()])) }); }}>
@@ -127,8 +129,15 @@ function IntegrationSheet({ item, send, onClose }: { item: IntegrationView; send
   </div>;
 }
 
-/** 01012345678 → 010-1234-5678 (손님 자기 번호라 가리지 않는다) */
-function showNumber(value: string): string {
-  const digits = value.replace(/\D/g, "");
-  return digits.length === 11 ? `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}` : digits.length === 10 ? `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}` : value;
+/** 발송 서버 IP 처럼 손님이 업체 화면에 붙여 넣을 값 — [복사] 뒤 '복사됨' */
+function CopyValue({ value }: { value: string }) {
+  const tr = useT();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); setCopied(true); } catch { setCopied(false); }
+  };
+  return <span className={own.copyRow}>
+    <code className={own.copyValue}>{value}</code>
+    <button type="button" className={own.copyButton} onClick={() => void copy()} data-integrations-copy="">{tr(copied ? "integ.copied" : "integ.copy")}</button>
+  </span>;
 }

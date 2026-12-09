@@ -18,13 +18,16 @@ export function buildTalkIntegrations(parts: {
   sms(id: string): SmsPort | null; sign(id: string): SignPort | null;
   documents(owner: string): Promise<DocumentRow[]>;
   now?: () => number;
+  /** 업체 표를 읽을 환경값(중계 설정) — 없으면 process.env */
+  env?: Record<string, string | undefined>;
 }): TalkIntegrations {
   const { owner, store, ring } = parts;
   const exp = () => (parts.now ?? Date.now)() + TICKET_TTL_MS;
   const keys = (provider: string) => openIntegrationKeys(store, ring, owner, provider).catch(() => null);
   return {
-    async texting() {
-      for (const entry of providersFor("sms")) {
+    // 연결이 둘이면 표 순서(문자는 알리고 먼저) · 알림톡은 알림톡을 하는 업체만
+    async texting(job = "sms") {
+      for (const entry of providersFor(job, parts.env)) {
         const port = parts.sms(entry.id);
         const opened = port ? await keys(entry.id) : null;
         if (port && opened) return { entry, senders: (await port.status(opened.keys).catch(() => null))?.senders ?? [] };
@@ -37,7 +40,7 @@ export function buildTalkIntegrations(parts: {
       return port && opened ? port.templates(opened.keys) : [];
     },
     async signing() {
-      for (const entry of providersFor("esign")) if (parts.sign(entry.id) && await keys(entry.id)) return { entry };
+      for (const entry of providersFor("esign", parts.env)) if (parts.sign(entry.id) && await keys(entry.id)) return { entry };
       return null;
     },
     async document(ref) {

@@ -267,6 +267,8 @@ export const zh: Catalog = {
   "integ.cut": "断开连接",
   "integ.prepare": "请先准备",
   "integ.signup": "去注册",
+  "integ.copy": "复制",
+  "integ.copied": "已复制",
   "integ.checking": "正在确认",
   "integ.connect": "连接",
   "integ.goConnect": "去连接",

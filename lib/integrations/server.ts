@@ -9,7 +9,7 @@ import { connectDeps } from "../connect/server";
 import { checkRateLimit } from "../rate-limit";
 import { syntheticPreviewEnabled } from "../synthetic-preview";
 import { safeFileName } from "../work/make";
-import { findIntegration } from "./catalog";
+import { entryReady, findIntegration } from "./catalog";
 import { dailySigns, dailyTexts, integrationsSendEnabled, ticketSigningKey } from "./config";
 import { modusignPort } from "./esign/modusign";
 import type { SignPort } from "./esign/port";
@@ -17,6 +17,7 @@ import { fakeVendors } from "./fake-vendors";
 import { openIntegrationKeys, type IntegrationDeps } from "./service";
 import type { SignDeps } from "./sign";
 import { solapiPort } from "./sms/solapi";
+import { aligoPort, aligoRelayConfig } from "./sms/aligo";
 import type { Fetch, SmsPort } from "./sms/port";
 import type { TextDeps } from "./text";
 import { buildTalkIntegrations } from "./talk-parts";
@@ -32,7 +33,14 @@ import type { TalkIntegrations } from "./tools";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const holder = globalThis as typeof globalThis & { __integrationFake?: ReturnType<typeof fakeVendors> };
 const vendorFetch = (): Fetch => (syntheticPreviewEnabled() ? (holder.__integrationFake ??= fakeVendors()).fetch : (input, init) => fetch(input, init));
-const smsPort = (id: string): SmsPort | null => (id === "solapi" && findIntegration(id)?.status === "ready" ? solapiPort(vendorFetch()) : null);
+// 알리고는 고정 IP 중계 서버를 거친다(lib/integrations/sms/aligo.ts) — 중계 설정이 없으면 null(줄도 준비 중)
+const smsPort = (id: string): SmsPort | null => {
+  const entry = findIntegration(id);
+  if (!entry || !entryReady(entry, process.env)) return null;
+  if (id === "solapi") return solapiPort(vendorFetch());
+  const relay = id === "aligo" ? aligoRelayConfig(process.env) : null;
+  return relay ? aligoPort(vendorFetch(), relay) : null;
+};
 const signPort = (id: string): SignPort | null => (id === "modusign" && findIntegration(id)?.status === "ready" ? modusignPort(vendorFetch()) : null);
 
 export const integrationDeps: IntegrationDeps = {

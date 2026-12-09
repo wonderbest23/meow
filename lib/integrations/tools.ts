@@ -2,7 +2,7 @@ import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
-import type { IntegrationEntry } from "./catalog";
+import { providersFor, type IntegrationEntry } from "./catalog";
 import type { Signer } from "./esign/port";
 import type { SmsTemplate } from "./sms/port";
 import { AD_REFUSAL, checkRecipients, fillTemplate, isAdText, NIGHT_REFUSAL, quietHours, showNumber, textEstimate, textKind, type TextKind } from "./text-rules";
@@ -17,7 +17,7 @@ import { AD_REFUSAL, checkRecipients, fillTemplate, isAdText, NIGHT_REFUSAL, qui
  */
 export type TalkIntegrations = {
   /** 문자 업체 연결 — 없으면 null. senders: 업체에 등록된 활성 발신번호 */
-  texting(): Promise<{ entry: IntegrationEntry; senders: string[] } | null>;
+  texting(job?: "sms" | "alimtalk"): Promise<{ entry: IntegrationEntry; senders: string[] } | null>;
   templates(provider: string): Promise<SmsTemplate[]>;
   signing(): Promise<{ entry: IntegrationEntry } | null>;
   /** 모음함 문서 — 번호를 주면 그 항목, 'latest' 면 가장 최근 문서. 이 계정 것만 */
@@ -54,17 +54,17 @@ export const SEND_TEXT_TOOL: TalkTool = {
     const who = checkRecipients(input.to, context.said);
     if (!who.ok) return { error: who.why };
     if (quietHours(context.now())) return { status: "refused", error: NIGHT_REFUSAL };
-    const texting = await integrations.texting().catch(() => null);
+    const asked = clean(input.template, 80);
+    const texting = await integrations.texting(asked ? "alimtalk" : "sms").catch(() => null);
     if (!texting) {
-      context.emit({ type: "card", card: needCard(callId, "문자", "solapi") });
+      context.emit({ type: "card", card: needCard(callId, "문자", (asked ? providersFor("alimtalk") : providersFor("sms"))[0]?.id ?? "solapi") });
       context.turn?.say.push("문자를 보내려면 먼저 문자 업체를 연결해 주세요.");
       return { status: "needs_connection", note: "The founder has no messaging account connected. A card that opens the connection screen is shown. Nothing was sent. Your turn ends here." };
     }
-    if (!texting.senders.length) return { error: "the founder's messaging account has no registered sending number - tell them to register one in their 솔라피 console first" };
+    if (!texting.senders.length) return { error: `the founder's messaging account has no registered sending number - tell them to register one in their ${texting.entry.name} console first` };
     const wanted = clean(input.from, 30).replace(/\D/g, "");
     const from = wanted && texting.senders.includes(wanted) ? wanted : texting.senders[0];
     let type: TextKind, text: string, template: { id: string; channelId: string; values: Record<string, string> } | undefined, templateName = "";
-    const asked = clean(input.template, 80);
     if (asked) {
       if (!texting.entry.jobs.some((job) => job.job === "alimtalk" && job.status === "ready")) return { error: "알림톡 is not available for this account" };
       const list = await integrations.templates(texting.entry.id).catch(() => []);
