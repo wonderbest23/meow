@@ -37,7 +37,8 @@
           "reader": "findsemusa-hub",
           "url": "https://www.findsemusa.com/hub/{page}",
           "pages": "findsemusa-hubs",
-          "unit": "월 기장료"
+          "unit": "월 기장료",
+          "rows": "places"
         }
       ],
       "zero": {
@@ -196,21 +197,56 @@
           "name": "코워크시티",
           "reader": "coworkcity-offices",
           "url": "https://www.coworkcity.co.kr/offices",
-          "unit": "1년 이용료"
+          "unit": "1년 이용료",
+          "rows": "places",
+          "label": "비상주 사무실"
         },
         {
           "id": "zaksimspace",
           "name": "작심스페이스",
           "reader": "zaksimspace-locations",
           "url": "https://zaksimspace.co.kr/locations",
-          "unit": "1년 이용료"
+          "unit": "1년 이용료",
+          "rows": "places",
+          "label": "비상주 사무실"
         }
       ],
       "zero": {
         "say": "원하시면 아래 사무실 계약 신청서로 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.",
         "needs": "apply",
         "else": "원하시면 사무실 업체에 보낼 문의 글(지역, 이용 기간, 사업자등록 주소로 쓸 수 있는지)을 써 드릴게요."
-      }
+      },
+      "kinds": [
+        {
+          "label": "비상주 사무실",
+          "names": [
+            "비상주",
+            "사업자 주소",
+            "사업자등록용 주소",
+            "사업자등록 주소",
+            "주소만",
+            "주소 대여",
+            "주소지"
+          ]
+        },
+        {
+          "label": "1인 소호 · 공유오피스 자리",
+          "names": [
+            "소호",
+            "1인 사무실",
+            "1인실",
+            "공유 오피스",
+            "공유오피스",
+            "좌석",
+            "책상"
+          ],
+          "queries": [
+            "{region} 1인 소호 사무실 월 가격",
+            "{region} 공유오피스 1인실 월 이용료",
+            "{region} 소호오피스 월 임대료"
+          ]
+        }
+      ]
     },
     {
       "id": "signboard",
@@ -281,7 +317,8 @@
           "label": "카드 단말기",
           "rowsOf": [
             "기기값"
-          ]
+          ],
+          "rows": "guide"
         },
         {
           "id": "posconnect-kiosk",
@@ -294,7 +331,8 @@
           "label": "키오스크",
           "rowsOf": [
             "구매가"
-          ]
+          ],
+          "rows": "guide"
         },
         {
           "id": "posconnect-pos",
@@ -307,12 +345,37 @@
           "label": "포스",
           "rowsOf": [
             "초기 비용"
-          ]
+          ],
+          "rows": "guide"
         }
       ],
       "zero": {
         "say": "원하시면 단말기 업체에 보낼 문의 글을 써 드릴게요. 약정 기간, 카드 수수료, 해지 위약금을 꼭 묻도록 넣어 드릴게요."
-      }
+      },
+      "kinds": [
+        {
+          "label": "카드 단말기",
+          "names": [
+            "카드 단말기",
+            "카드단말기",
+            "단말기"
+          ]
+        },
+        {
+          "label": "키오스크",
+          "names": [
+            "키오스크"
+          ]
+        },
+        {
+          "label": "포스",
+          "names": [
+            "포스",
+            "포스기",
+            "POS"
+          ]
+        }
+      ]
     },
     {
       "id": "policy-fund",
@@ -343,7 +406,7 @@
       "emoji": "🏦",
       "sources": [],
       "zero": {
-        "say": "업종과 대표자 나이를 알려 주시면 확인된 정책자금 표에서 맞을 만한 자금을 골라 드릴게요."
+        "say": "업종과 대표자 나이를 알려 주시면 소상공인시장진흥공단 안내 기준으로 맞을 만한 자금을 골라 드릴게요."
       }
     },
     {

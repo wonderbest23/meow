@@ -32,6 +32,41 @@ export const COMPARE_KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5�
 
 // 줄바꿈(\s 는 줄 구분 문자까지 포함)을 띄어쓰기 하나로 — 받은 글이 새 줄 · 칸을 만들지 못한다
 const flat = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+/*
+ * 긴 글 줄이기 — 마디 끝(쉼표 · 가운뎃점 · 빗금 · 쌍반점 앞, 닫는 괄호 뒤, 여는 괄호 앞)에서만 자르고, 남은 여는 괄호는 닫는다. 나눔 글자로 끝나지 않는다.
+ * 2026-12-10 손님 대화 점검 6차 19: 가격 글을 40자에서 잘라 "최저 5,000원부터 (기본형 5~15만 원, 표준형 15~50만 원," 처럼 끊겼다. 규칙 시험: scripts/rule-price-text-clause.test.ts
+ */
+const OPENERS: Record<string, string> = { "(": ")", "[": "]", "（": "）" };
+const CLOSERS = new Set(Object.values(OPENERS));
+const SEPARATORS = new Set([",", "，", "·", "・", ";", "/", "|"]);
+const TRAILING = /[\s,，·・;:/|\-–—(（[]+$/;
+const closeOpen = (text: string): string => {
+  const stack: string[] = [];
+  for (const ch of text) { if (OPENERS[ch]) stack.push(OPENERS[ch]); else if (CLOSERS.has(ch) && stack.at(-1) === ch) stack.pop(); }
+  return text + stack.reverse().join("");
+};
+export function clipClause(value: string, max: number): string {
+  const text = value.replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  const ends: number[] = [];
+  for (let i = 1; i < text.length; i++) {
+    const ch = text[i]!, before = text[i - 1]!;
+    if (SEPARATORS.has(ch) || OPENERS[ch]) ends.push(i);
+    if (CLOSERS.has(before)) ends.push(i);
+  }
+  for (const end of [...new Set(ends)].sort((a, b) => b - a)) {
+    if (end > max) continue;
+    const head = text.slice(0, end).replace(TRAILING, "");
+    if (!head) continue;
+    const closed = closeOpen(head);
+    if (closed.length <= max) return closed;
+  }
+  // 마디 끝이 없으면 띄어쓰기에서 — 열린 괄호부터는 뺀다
+  const cut = text.slice(0, max).replace(/\s+\S*$/, "").replace(TRAILING, "");
+  const open = Math.max(...Object.keys(OPENERS).map((ch) => cut.lastIndexOf(ch)));
+  const plain = (open >= 0 && closeOpen(cut) !== cut ? cut.slice(0, open) : cut).replace(TRAILING, "");
+  return plain || text.slice(0, max);
+}
 const httpsUrl = (value: unknown) => {
   if (typeof value !== "string" || value.length > COMPARE_LIMITS.url) return "";
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : ""; } catch { return ""; }
@@ -45,11 +80,11 @@ export function cleanCompare(input: unknown): TalkCompare | null {
   const title = flat(raw.title, COMPARE_LIMITS.title);
   if (!title) return null;
   const columns = list(raw.columns);
-  const rows = list(raw.rows).flatMap((item): TalkCompareRow[] => { const row = (item ?? {}) as Record<string, unknown>; const name = flat(row.name, COMPARE_LIMITS.name), value = flat(row.value, COMPARE_LIMITS.value); return name && value ? [{ name, value }] : []; }).slice(0, COMPARE_LIMITS.rows);
+  const rows = list(raw.rows).flatMap((item): TalkCompareRow[] => { const row = (item ?? {}) as Record<string, unknown>; const name = flat(row.name, COMPARE_LIMITS.name), value = typeof row.value === "string" ? clipClause(row.value, COMPARE_LIMITS.value) : ""; return name && value ? [{ name, value }] : []; }).slice(0, COMPARE_LIMITS.rows);
   const items = list(raw.items).flatMap((item): TalkCompareItem[] => {
     const one = (item ?? {}) as Record<string, unknown>;
     const name = flat(one.name, COMPARE_LIMITS.name), url = httpsUrl(one.url), image = httpsUrl(one.image), source = flat(one.source, COMPARE_LIMITS.source);
-    return name && url ? [{ name, sub: flat(one.sub, COMPARE_LIMITS.sub), url, ...(image ? { image } : {}), ...(source ? { source } : {}) }] : [];
+    return name && url ? [{ name, sub: typeof one.sub === "string" ? clipClause(one.sub, COMPARE_LIMITS.sub) : "", url, ...(image ? { image } : {}), ...(source ? { source } : {}) }] : [];
   }).slice(0, COMPARE_LIMITS.items);
   if (!rows.length && !items.length) return null;
   const emoji = typeof raw.emoji === "string" && raw.emoji.length <= 16 && EMOJI.test(raw.emoji) ? raw.emoji : undefined;

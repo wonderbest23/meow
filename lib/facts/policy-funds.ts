@@ -39,7 +39,7 @@ export function foundationFor(text: string): (Foundation & { sido: string }) | n
   return sido && row ? { ...row, sido } : null;
 }
 
-export const POLICY_HEAD = "[확인된 정책자금 사실 — 오늘창업이 소상공인정책자금 사이트 · 신용보증재단중앙회 페이지를 직접 읽고 적은 표]";
+export const POLICY_HEAD = "[정책자금 사실 — 소상공인정책자금 사이트 · 신용보증재단중앙회 페이지를 직접 읽고 적은 줄. 손님에게 근거를 말할 때는 이 자료를 부르는 내부 이름(무슨 표 · 무슨 사실 같은 말)을 쓰지 말고 출처 이름으로 말한다 — 예: '소상공인시장진흥공단 안내 기준이에요']";
 export const POLICY_RULE = "The founder is asking about policy funds or small-business loans. Answer from these rows: name the two to four programs that fit what they told you, one short line each (who it is for, the limit, the rate - say the rates are as of the date given), then say that money runs out and rates change every quarter, so current notices are on the 소상공인정책자금 사이트, and name the regional 신용보증재단 row for guarantee loans in their area. Do not add programs, amounts, rates or conditions that are not in the rows. Do not show a document checklist, do not run the provider price search for it, and do not start any job unless they ask for the documents or to apply. These rows are checked facts, not a request to start any job.";
 
 /** 상태 덩어리에 싣는 칸 — 정책자금 이야기가 아니면 빈 글 */

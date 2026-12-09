@@ -28,7 +28,7 @@ export function matchFacts(text: unknown): FactRow[] {
   return TAX_FACTS.filter((row) => row.match.some((words) => words.length > 0 && words.every((word) => said.includes(norm(word))))).slice(0, FACTS_PER_TURN);
 }
 
-export const FACTS_HEAD = "[확인된 사실 — 오늘창업이 공식 안내 페이지를 직접 읽고 적은 표. 손님 말과 맞는 줄만 실었다]";
+export const FACTS_HEAD = "[세금 사실 — 공식 안내 페이지를 직접 읽고 적은 줄. 손님 말과 맞는 줄만 실었다. 손님에게 근거를 말할 때는 이 자료를 부르는 내부 이름(무슨 표 · 무슨 사실 같은 말)을 쓰지 말고 출처 이름으로 말한다 — 예: '국세청 안내 기준이에요']";
 export const FACTS_RULE = "When a row below answers the founder's question, answer with that row's numbers and dates exactly, then name its source in a few words (for example \"국세청 안내 기준이에요\"). Do not hedge it as your memory (no \"제 기억에\", no \"확인한 값은 아니에요\") and do not add numbers, dates or law article numbers that are not in the row. Cite a law article only when the row's 조문 field gives it. These rows are checked facts, not a request to start any job.";
 
 /* ───────── 다음 마감 — 오늘 날짜(한국 시간)로 코드가 센다 ───────── */

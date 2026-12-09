@@ -20,7 +20,15 @@ export type PriceSource = { id: string; name: string; reader: string; url: strin
   /** 전국 어디서나 맡기는 곳(온라인 대행 · 기기) — 줄에 지역이 없고 어느 지역에서 찾아도 줄이 된다 */ area?: "전국";
   /** 읽는 페이지가 곧 가격 페이지 — 줄 주소가 그 페이지여도 된다(목록 페이지가 아니다) */ self?: boolean;
   /** JSON-LD 읽는 법이 고르는 상품 이름 */ pick?: string[];
-  /** 시세 표 읽는 법 — 값 줄 이름(기기값 · 구매가 …) · 줄 이름 앞에 붙는 종류 말 */ rowsOf?: string[]; label?: string };
+  /** 시세 표 읽는 법 — 값 줄 이름(기기값 · 구매가 …) · 줄 이름 앞에 붙는 종류 말. label 은 이 페이지 줄의 종류(표의 kinds 이름 — 카드 제목이 덮는다) */ rowsOf?: string[]; label?: string;
+  /** 이 페이지 줄을 '곳'으로 세는 법 — places: 줄마다 다른 업체 · 지점(찾아줘세무사 · 사무실 지점) / plans: 한 업체의 요금제(사이트 하나 = 한 곳, 기본) / guide: 한 사이트가 안내하는 시세 */
+  rows?: RowCount };
+export type RowCount = "places" | "plans" | "guide";
+/**
+ * 서비스 안의 종류(비상주 사무실 · 1인 소호 자리 / 카드 단말기 · 키오스크 · 포스) — 손님이 한 종류를 말하면 그 종류 페이지(sources.label)의 줄만, 카드 제목은 줄의 종류를 모두 덮는다.
+ * queries: 그 종류만 물었을 때 웹에서 찾는 말(없으면 서비스의 queries). 2026-12-10 점검 6차 11 · 12 · 16 — 규칙 시험: scripts/rule-price-count-kind.test.ts
+ */
+export type ServiceKind = { label: string; names: string[]; queries?: string[] };
 /** 가격을 공개한 곳을 하나도 못 찾았을 때 덧붙이는 확인된 다음 길 한 줄 — 사람이 공식 페이지를 읽고 적은 것만(출처 · 확인 날짜). 없으면 이 칸이 없다 */
 export type NoneNext = { say: string; sources: Array<{ name: string; url: string }>; checked: string };
 /**
@@ -29,7 +37,7 @@ export type NoneNext = { say: string; sources: Array<{ name: string; url: string
  * 모든 서비스 줄에 none(확인된 밖의 길) 이나 zero 가 있다 — 못 찾은 답이 막다른 곳으로 끝나지 않게(2026-12-09 점검 5차 15 · 19). 규칙 시험: scripts/rule-price-zero-next.test.ts
  */
 export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string };
-export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; noRank: boolean; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext };
+export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; noRank: boolean; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[] };
 
 export const PRICED_SERVICES: readonly PricedService[] = (raw as { services: PricedService[] }).services;
 export const FALLBACK_SERVICE_ID = "other";
@@ -57,6 +65,28 @@ export function matchService(words: unknown): PricedService {
 export function serviceLabel(row: PricedService, words: unknown): string {
   const own = flat(words, SERVICE_WORDS_MAX);
   return row.label.replace("{service}", own || "서비스");
+}
+
+/**
+ * 손님이 말한 종류(표의 kinds 이름) — 서비스 말 · 이번 손님 말에서 이름이 가장 길게 맞는 것들. 종류 표가 없거나 아무 종류도 말하지 않았으면 []
+ * '비상주 · 소호'처럼 둘 다 말하면 둘 다(그 서비스의 모든 줄)
+ */
+export function askedKinds(row: PricedService, texts: readonly unknown[]): string[] {
+  const kinds = row.kinds ?? [];
+  if (!kinds.length) return [];
+  const said = squash(texts.map((text) => flat(text, 400)).join(" "));
+  return kinds.filter((kind) => kind.names.some((name) => { const needle = squash(name); return needle && said.includes(needle); })).map((kind) => kind.label);
+}
+/** 종류만 남긴 서비스 줄 — 그 종류 페이지만 읽고, 그 종류의 찾는 말(하나만 물었을 때). 물은 종류가 없으면 그대로 */
+export function scopedService(row: PricedService, kinds: readonly string[]): PricedService {
+  if (!kinds.length) return row;
+  const one = kinds.length === 1 ? row.kinds?.find((kind) => kind.label === kinds[0]) : undefined;
+  return { ...row, sources: row.sources.filter((source) => !source.label || kinds.includes(source.label)), ...(one?.queries?.length ? { queries: one.queries } : {}) };
+}
+/** 카드 · 글의 서비스 이름 — 종류가 있는 서비스는 보이는 줄의 종류(없으면 물은 종류)를 표 순서로 모두(카드 단말기 · 키오스크). 그 밖에는 serviceLabel */
+export function kindLabel(row: PricedService, words: unknown, kinds: readonly string[]): string {
+  const ordered = (row.kinds ?? []).map((kind) => kind.label).filter((label) => kinds.includes(label));
+  return ordered.length ? ordered.join(" · ") : serviceLabel(row, words);
 }
 
 /** 찾는 말 — 표의 틀에 지역 · 서비스 말을 넣는다. 지역이 없으면 그 자리를 비운다. 같은 말은 한 번, PROVIDER_QUERIES_MAX 까지 */

@@ -12,7 +12,7 @@
 .back svg { width: 24px; height: 24px; }
 .back:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 .heading { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 0 60px; text-align: center; }
-.title { margin: 0; overflow: hidden; color: #000000; font-size: 18px; font-weight: 700; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.title { margin: 0; color: #000000; font-size: 18px; font-weight: 700; line-height: 24px; max-width: 100%; word-break: keep-all; overflow-wrap: anywhere; } /* 긴 제목은 줄을 바꾼다(… 로 자르지 않는다 · 2026-12-10 점검 6차 · rule-price-rows-readable 4) */
 .count { margin: 0; color: #7f7f7f; font-size: 14px; line-height: 18px; }
 .body { display: grid; min-width: 0; padding: 0 20px; }
 .line { margin: 26px 0 0; color: #b2b2b2; font-size: 16px; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }

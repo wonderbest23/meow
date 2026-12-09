@@ -9,6 +9,8 @@ import { AgentIdentityCard } from "../../../components/agent-identity-card";
 import { AgentVaultLoginCard } from "../../../components/agent-vault-login-card";
 import { TalkPill } from "../../../components/talk-pill";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
+import { TalkApply } from "../../plan/talk/TalkApply";
+import { applyCard } from "../../../lib/apply/card";
 import { TalkRestCard } from "../../../components/talk-rest-cards";
 import { AppLockScreen } from "../../../components/app-lock-gate";
 import { REST_SAID, type RestCard } from "../../../lib/talk/cards-rest";
@@ -99,6 +101,8 @@ export default function TalkCardsFixture() {
           <div className={styles.mine}><p className={styles.me} data-talk-message="user">{SAMPLES.ask}</p></div>
           {SCENES.map((scene) => <div key={scene.fixture} className={styles.turn} data-thinking-fixture={scene.fixture}><TalkThinkingBlock view={scene.view} />{"reply" in scene && scene.reply ? <p className={styles.ai}>{scene.reply}</p> : null}{"approval" in scene && scene.approval ? <AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /> : null}</div>)}
         </>}
+        {/* 신청 카드(사무실 — 날짜 칸이 있는 신청서). 2026-12-10 점검 6차: 375px 에서 시작일 칸이 시트 밖으로 넘쳤다 — scripts/ui-rules.d/date-fields-fit.mjs 가 열어 잰다 */}
+        <div className={styles.turn} data-card-fixture="apply-office"><TalkApply card={applyCard("fixture-apply-office", "office", { region: "서울 성수동", industry: "카페" })} /></div>
         {/* 4-1 승인 카드 — 답 기다릴 때 · 답한 뒤(거절 · 승인 둘 다 — 단추 네 칸) */}
         <div className={styles.turn} data-card-fixture="approval-waiting"><AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /></div>
         <div className={styles.turn} data-card-fixture="approval-answered"><AgentApprovalCard view={VIEW} chosen="decline" questionClassName={styles.ai} /></div>

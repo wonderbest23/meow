@@ -9,7 +9,7 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  * "여러 곳을 나란히 비교하는 기능은 아직 준비하고 있어요"(10). 가짜 AI 대본만(실제 AI · 실제 검색 0원).
  *   1) 이번 차례 검색 결과에 없는 주소의 줄은 빠진다(AI 가 지어낸 업체 · 출처) — 카드의 업체 줄은 모두 검색에 나온 https 주소이고 누르면 그 출처
  *   2) 가격 글에 숫자가 없는 줄('견적 문의')은 '가격을 공개한 곳'이 아니라 빠진다 · http · 개인 식별 정보가 든 주소는 바구니에 들어가지 않는다
- *   3) 3곳보다 적으면 몇 곳을 어디서 찾았는지 그대로 말한다(0 · 1 · 2곳 모두) — '준비 중'이라는 말은 도구 결과 · 카드 · 덧붙는 글 · 지침 어디에도 없다
+ *   3) 3곳보다 적으면 몇 곳을 찾았는지 그대로 말한다(0 · 1 · 2곳 모두 — 어디서는 카드 줄의 출처, 2026-12-10 6차 I) — '준비 중'이라는 말은 도구 결과 · 카드 · 덧붙는 글 · 지침 어디에도 없다
  *   4) 비교 카드 다음에 AI 를 더 부르지 않는다(차례 끝) — 덧말 · '신청할까요?' 걸음이 없다
  *   5) 순서는 원 단위 가격 순 · 1등 굵게 칸(표) 없음 · 세무사 · 사무실 카드에는 '고른 순서가 아니에요'
  *   6) 주소가 모두 어긋나면 한 번만 다시(검색에 나온 주소 목록을 준다) — 두 번째는 그대로 끝내고 정직하게 말한다
@@ -109,7 +109,8 @@ async function main() {
       const text = priceTail(row, accepted, SEARCHED.map((item) => item.url), "");
       assert.doesNotMatch(text, FORBIDDEN, text);
       if (accepted.length >= PRICE_FEW) assert.ok(text.includes(`${accepted.length}곳`), text);
-      else if (accepted.length) { assert.ok(text.includes(`${accepted.length}곳`), text); assert.ok(text.includes("office-a.example.kr"), `어디서: ${text}`); }
+      // 2026-12-10 점검 6차 11 · 19: 출처 사이트는 카드 줄에 있다 — 말풍선에 '출처: 사이트'를 덧붙이지 않는다(scripts/rule-price-count-kind.test.ts)
+      else if (accepted.length) { assert.ok(text.includes(`${accepted.length}곳`), text); assert.ok(!text.includes("office-a.example.kr"), `출처는 카드 줄에만: ${text}`); }
       // 2026-12-09 점검 5차 D: 못 찾았을 때 '찾아본 곳'은 그 서비스 표에 등록된 가격 페이지만 — 웹 검색에 나온 아무 사이트(office-a.example.kr)는 올리지 않는다(scripts/rule-price-zero-next.test.ts)
       else assert.ok(!text.includes("office-a.example.kr") && text.includes("찾지 못했어요"), text);
       // 아무 곳도 못 찾았으면 찾은 값을 전제하는 주의 줄은 빠진다(2026-12-09 점검 4차 19 — PRESUMES_FOUND)
@@ -117,7 +118,7 @@ async function main() {
     }
     // 차례 전체로 — 1곳만 찾은 비교
     const out = await turn("가게 이름을 상표로 등록하고 싶어요. 변리사 비용을 비교해 주세요", [findStep("상표 변리사"), showStep(SEARCHED, [{ name: "A 특허", price: "6만 6천 원", url: SEARCHED[0].url }], { service: "상표 변리사" })]);
-    assert.ok(out.final.includes(PRICE_SAY.few(1, "office-a.example.kr")), `1곳 · 출처를 말한다: ${out.final}`);
+    assert.ok(out.final.includes(PRICE_SAY.few(1)) && !out.final.includes("office-a.example.kr"), `1곳만 · 출처는 카드 줄에(말풍선에 없음): ${out.final}`);
     for (const text of [out.final, ...out.toolResults.map((item) => JSON.stringify(item)), ...out.cards.map((card) => JSON.stringify(card))]) assert.doesNotMatch(text, FORBIDDEN, "준비 중 없음");
     // 지침 — 두 도구가 열린 도구로 있고 '준비 중' 도구 줄에 비교가 없다
     const priced = pricedProviderTurn({ serverTools: SERVER_TOOLS, builtin: [], apply: true });

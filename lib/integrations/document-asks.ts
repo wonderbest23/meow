@@ -6,15 +6,24 @@ import type { TalkToolContext } from "../talk/tools";
  * 2026-12-09 손님 대화 점검 5차 23: 같은 부탁("알바생이랑 근로계약서를 쓰려고 하는데 서명을 받을 수 있게 해 주세요")에 앞 차례는 둘, 이번엔 셋을 물었고, 계약서를 만든 뒤 무엇이 오는지 말하지 않았다.
  *   request_signature 가 문서를 찾지 못했고 이번 말이 표의 문서 종류를 말하면 — 고정 목록 + '계약서를 만들면 서명 카드로 이어 간다' 한 줄을 코드가 쓰고 차례를 닫는다(narrated — AI 가 앞서 쓴 글은 엔진이 거둔다)
  *   표에 없는 문서 · 문서가 이미 있으면 예전 길 그대로. 규칙 시험: scripts/rule-sign-doc-asks.test.ts
+ * 2026-12-10 점검 6차 23: AI 가 request_signature 를 부르지 않고 다른 두 질문을 지어냈다 — 표가 도는 것이 AI 의 선택에 달려 있었다.
+ *   이번 말이 표의 문서 종류 + 서명 말(signWords)이고 모음함에 그 문서가 없으면 엔진이 AI 를 부르기 전에(도구의 before — lib/talk/engine.ts) 같은 글을 쓰고 닫는다.
+ *   '그 문서가 있다' = 모음함 맨 위 문서의 제목이 그 종류 이름일 때(맨 위가 사업계획서면 근로계약서는 없다). 규칙 시험: scripts/rule-sign-doc-preroute.test.ts
  */
 type Kind = { id: string; title: string; names: string[]; asks: string[] };
-export const DOCUMENT_ASK_KINDS: readonly Kind[] = (raw as { kinds: Kind[] }).kinds;
+const TABLE = raw as { kinds: Kind[]; signWords: string[] };
+export const DOCUMENT_ASK_KINDS: readonly Kind[] = TABLE.kinds;
 
 const squash = (value: string) => value.replace(/\s+/g, "");
 /** 이번 손님 말이 말한 문서 종류 — 없으면 null */
 export function documentKind(said: string): Kind | null {
   const text = squash(said);
   return DOCUMENT_ASK_KINDS.find((kind) => kind.names.some((name) => text.includes(squash(name)))) ?? null;
+}
+/** 이번 말이 표의 문서 종류 + 서명 부탁인가 — 그 종류(아니면 null) */
+export function signatureAsk(said: string): Kind | null {
+  const kind = documentKind(said);
+  return kind && TABLE.signWords.some((word) => said.includes(word)) ? kind : null;
 }
 
 /** 고정 목록 글 — 문서가 없다는 한 줄 · 번호 목록 · 만든 뒤 이어지는 것 한 줄(서명 링크 카드 · 서명 요청 카드) */
@@ -24,15 +33,35 @@ export function documentAskText(kind: Kind, via: "link" | "service"): string {
   return `모음함에 ${kind.title}가 아직 없어서 먼저 만들어야 해요. 아래 ${kind.asks.length}가지만 알려 주세요.\n\n${list}\n\n${next}`;
 }
 
+/** 모음함에 그 종류 문서가 있나 — 번호로 가리킨 문서면 있다고 보고, 맨 위 문서(latest)는 제목이 그 종류 이름일 때만 */
+async function hasDocument(integrations: NonNullable<TalkToolContext["integrations"]>, kind: Kind, ref: string): Promise<boolean> {
+  const doc = await integrations.document(ref || "latest").catch(() => null);
+  if (!doc) return false;
+  if (ref && ref !== "latest") return true;
+  const title = squash(doc.title ?? "");
+  return kind.names.some((name) => title.includes(squash(name)));
+}
+function asked(context: TalkToolContext, kind: Kind): Record<string, unknown> {
+  if (context.turn) (context.turn.tail ??= []).push(documentAskText(kind, context.integrations?.ownSign ? "link" : "service"));
+  return { status: "needs_details", narrated: true, document: kind.title, asks: kind.asks, note: `The ${kind.title} is not in 모음함 yet. The service asked the founder the fixed details for it and said a signing card follows once it is made. Your turn ends here: write nothing. Next turn, when the founder answers, make the document (make_document), then call request_signature with document "latest".` };
+}
+
 /**
- * request_signature 맨 앞 — 이번 말의 문서 종류가 표에 있고 모음함에 문서가 없으면 고정 목록을 내고 차례를 닫는다. 그 밖에는 null(예전 길)
+ * request_signature 맨 앞 — 이번 말의 문서 종류가 표에 있고 모음함에 그 문서가 없으면 고정 목록을 내고 차례를 닫는다. 그 밖에는 null(예전 길)
  */
 export async function missingDocumentAsk(context: TalkToolContext, ref: string): Promise<Record<string, unknown> | null> {
   const integrations = context.integrations;
   const kind = documentKind(context.said.at(-1) ?? "");
   if (!integrations || !kind) return null;
-  const doc = await integrations.document(ref || "latest").catch(() => null);
-  if (doc) return null;
-  if (context.turn) (context.turn.tail ??= []).push(documentAskText(kind, integrations.ownSign ? "link" : "service"));
-  return { status: "needs_details", narrated: true, document: kind.title, asks: kind.asks, note: `The ${kind.title} is not in 모음함 yet. The service asked the founder the fixed details for it and said a signing card follows once it is made. Your turn ends here: write nothing. Next turn, when the founder answers, make the document (make_document), then call request_signature with document "latest".` };
+  if (await hasDocument(integrations, kind, ref)) return null;
+  return asked(context, kind);
+}
+
+/** AI 를 부르기 전(엔진의 before) — 이번 말이 표의 문서 종류 + 서명 부탁이고 모음함에 그 문서가 없으면 같은 글을 코드가 쓰고 차례를 닫는다. 아니면 null(AI 차례) */
+export async function preDocumentAsk(context: TalkToolContext): Promise<Record<string, unknown> | null> {
+  const integrations = context.integrations;
+  const kind = signatureAsk(context.said.at(-1) ?? "");
+  if (!integrations || !kind) return null;
+  if (await hasDocument(integrations, kind, "latest")) return null;
+  return asked(context, kind);
 }

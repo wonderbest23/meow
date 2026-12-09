@@ -8,7 +8,7 @@ import raw from "../../data/talk/customer-words.json";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -28,6 +28,32 @@ export function dropIdentifierSentences(text: string): string {
     if (!hasIdentifier(line)) return line;
     const lead = line.match(/^\s*/)?.[0] ?? "";
     const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !hasIdentifier(sentence)).join(" ");
+    return kept ? `${lead}${kept}` : null;
+  }).filter((line): line is string => line !== null);
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+}
+
+/*
+ * ④ 내부 자료 이름 · 앞 주제를 미루는 여는 말(2026-12-10 점검 6차 17 '확인된 표 기준으로' · 1 · 2 · 3 · 4 · 6 '꽃집 얘기는 잠시 두고, 이쪽부터 볼게요').
+ *   지침에도 적었지만(lib/talk/prompt.ts GENERAL_LATEST · 사실 표 머리) 새어 나오면 코드가 뺀다 — 내부 이름 문장 빼기(③)와 같은 자리 · 같은 모양. 규칙 시험: scripts/rule-no-internal-words.test.ts
+ */
+const ASIDE = new RegExp(WORDS.internal.asideTopic), FILLER = new RegExp(WORDS.internal.filler);
+const internalIn = (sentence: string) => WORDS.internal.sentences.some((word) => sentence.includes(word));
+/** 문장 하나 → 남길 문장(빼면 '') */
+function cleanSentence(sentence: string): string {
+  if (internalIn(sentence)) return "";
+  if (!ASIDE.test(sentence)) return sentence;
+  const rest = sentence.replace(ASIDE, "").trim();
+  return !rest || FILLER.test(rest) ? "" : rest;
+}
+/** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④)이 든 문장을 뺀다. 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
+export function customerText(text: string): string {
+  const once = dropIdentifierSentences(text);
+  if (!internalIn(once) && !ASIDE.test(once)) return once;
+  const lines = once.split("\n").map((line) => {
+    if (!line.trim()) return line;
+    const lead = line.match(/^\s*/)?.[0] ?? "";
+    const kept = line.trim().split(/(?<=[.!?。])\s+/).map(cleanSentence).filter(Boolean).join(" ");
     return kept ? `${lead}${kept}` : null;
   }).filter((line): line is string => line !== null);
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");

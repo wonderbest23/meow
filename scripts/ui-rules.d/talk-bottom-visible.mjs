@@ -1,6 +1,6 @@
 /*
  * 대화 맨 아래 내용은 입력창에 가려지지 않는다 — 자판이 열리든 닫히든(2026-12-07 운영 iOS 375×812: 보기 칩이 자판을 내린 뒤 입력창 뒤에 반쯤 가렸다).
- *   맨 아래 내용 = 대화 줄의 마지막 것(보기 칩 · 카드 · 마지막 말풍선). 맨 아래에 붙어 있던 화면이면 그 아래끝 → 대화 칸 아래끝 · 입력창 위끝이 실측 사이(talk/bubble.toComposer 15)
+ *   맨 아래 내용 = 대화 줄의 마지막 것(보기 칩 · 카드 · 마지막 말풍선)과 그 안의 가장 아래 글(상자 밖으로 내려간 작은 줄까지 · 2026-12-10 6차 17). 맨 아래에 붙어 있던 화면이면 그 아래끝 → 대화 칸 아래끝 · 입력창 위끝이 실측 사이(talk/bubble.toComposer 15)
  *   그대로여야 한다 — 그보다 좁으면(아래 여백을 먹었거나 입력창 뒤로 내려감) 위반.
  *   자판을 흉내 낸다: 글 칸 초점(탭 줄이 걷힘) + 화면 높이 줄이기, 초점 빼기(탭 줄이 돌아옴) + 화면 높이 되돌리기 — 네 상태마다 잰다.
  * 휴대폰 폭에서만(PC 배치 없음). 가짜 AI 대본: '어느 쪽부터 할지 물어봐' → 글 한 줄 + 보기 칩 둘(scripts/synthetic-e2e/fake-anthropic.mjs). 실제 AI 0.
@@ -29,7 +29,15 @@ export async function walkBottom({ page, BASE, sleep, width, onState }) {
     const last = lines ? [...lines.children].reverse().find((node) => node.getBoundingClientRect().height > 0) : null;
     if (!thread || !last || !composer) return null;
     const floor = Math.min(thread.getBoundingClientRect().bottom, composer.getBoundingClientRect().top);
-    return { over: Math.round(last.getBoundingClientRect().bottom - floor), what: last.getAttribute("data-talk-choices") !== null ? "보기 칩" : last.getAttribute("data-talk-message") ?? last.className };
+    // 마지막 것 안의 가장 아래 글 · 단추까지 — 말풍선 밑 작은 줄(출처 · 상태 · 덩어리 줄)이 마지막 것의 상자 밖으로 내려가도 잡는다(2026-12-10 점검 6차 17: 마지막 말풍선 밑 한 줄이 입력창 뒤에)
+    let bottom = last.getBoundingClientRect().bottom, deepest = last;
+    for (const node of last.querySelectorAll("*")) {
+      const r = node.getBoundingClientRect(), cs = getComputedStyle(node);
+      if (r.height === 0 || cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0) continue;
+      if (r.bottom > bottom) { bottom = r.bottom; deepest = node; }
+    }
+    const label = deepest === last ? (last.getAttribute("data-talk-choices") !== null ? "보기 칩" : last.getAttribute("data-talk-message") ?? last.className) : `${last.getAttribute("data-talk-message") ?? last.className} 안 '${(deepest.textContent ?? deepest.tagName).trim().slice(0, 20)}'`;
+    return { over: Math.round(bottom - floor), what: label };
   });
   const settle = async () => { await sleep(120); await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); await sleep(120); };
 
