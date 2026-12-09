@@ -326,7 +326,8 @@ async function main() {
       assert.ok(sql.includes(`alter table public.${table} enable row level security;`) && sql.includes(`revoke all on public.${table} from public, anon, authenticated;`) && sql.includes(`grant all on public.${table} to service_role;`), `${table}: 서비스 열쇠만`);
     }
     const row = FEATURE_SWITCHES.find((item) => item.env === "SIGN_LINK_ENABLED");
-    assert.equal(row?.state, "owner");
+    assert.equal(row?.state, "on"); // 2026-12-09 사장님 OK 로 켬 — 처리방침에 서명 줄이 있어야 한다
+    assert.ok(/서명 링크\(선택\)/.test(read("lib/platform-legal/domain.ts")) && /서명 링크의 서명 요청/.test(read("lib/platform-legal/domain.ts")), "켠 스위치는 처리방침의 수집 · 보관 줄과 함께 간다");
     assert.ok(read("lib/account-delete.ts").includes('optionalDelete("sign_requests", "owner_hash", ownerHash)'), "탈퇴하면 지운다");
   });
 
@@ -337,6 +338,14 @@ async function main() {
     const service = read("lib/integrations/service.ts");
     assert.ok(service.includes("!entry.hidden || rows.some((row) => row.provider === entry.id)"));
     assert.ok(read("app/plan/my/apps/IntegrationsSection.tsx").includes('data-integrations-row="sign-link"'), "서명 링크 한 줄");
+    // 규칙: 앱 줄(.row)은 칸 셋(아이콘 · 글 · 오른쪽 표시) — 아이콘 칸이 빠지면 글이 40px 칸에 들어가 잘린다(2026-12-09 운영에서 "서…")
+    for (const file of readdirSync(join(ROOT, "app/plan/my/apps")).filter((name) => name.endsWith(".tsx"))) {
+      const src = read(`app/plan/my/apps/${file}`);
+      for (const part of src.split("className={styles.row}").slice(1)) {
+        const body = part.slice(0, part.search(/<\/(button|a|Link)>/));
+        assert.ok(/<AppTile |styles\.tileAsk/.test(body), `${file}: 아이콘 칸이 없는 줄 — ${body.slice(0, 80)}`);
+      }
+    }
   });
 
   await rule("13) PDF — 우리 그리개 모양만 받는다 · 증분 갱신 뒤에도 다시 읽힌다", async () => {
