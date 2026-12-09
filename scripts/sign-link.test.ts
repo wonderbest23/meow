@@ -326,7 +326,8 @@ async function main() {
       assert.ok(sql.includes(`alter table public.${table} enable row level security;`) && sql.includes(`revoke all on public.${table} from public, anon, authenticated;`) && sql.includes(`grant all on public.${table} to service_role;`), `${table}: 서비스 열쇠만`);
     }
     const row = FEATURE_SWITCHES.find((item) => item.env === "SIGN_LINK_ENABLED");
-    assert.equal(row?.state, "owner");
+    assert.equal(row?.state, "on"); // 2026-12-09 사장님 OK 로 켬 — 처리방침에 서명 줄이 있어야 한다
+    assert.ok(/서명 링크\(선택\)/.test(read("lib/platform-legal/domain.ts")) && /서명 링크의 서명 요청/.test(read("lib/platform-legal/domain.ts")), "켠 스위치는 처리방침의 수집 · 보관 줄과 함께 간다");
     assert.ok(read("lib/account-delete.ts").includes('optionalDelete("sign_requests", "owner_hash", ownerHash)'), "탈퇴하면 지운다");
   });
 

@@ -104,6 +104,8 @@
     "MCP_CONNECT_ENABLED": "1",
     // 문자 · 알림톡 · 전자서명 열쇠 연결 화면(lib/integrations) — 연결만. 보내기(INTEGRATIONS_SEND_ENABLED)는 처리방침 한 줄 · 실제 시험 뒤(ops/feature-switches.ts)
     "INTEGRATIONS_CONNECT_ENABLED": "1",
+    // 자체 서명 링크(lib/sign-link) — 2026-12-09 사장님 OK. 처리방침 줄 · 운영 표(20261211110000) 적용 뒤 켬
+    "SIGN_LINK_ENABLED": "1",
     "STAFF_LEARN_ENABLED": "1",
     // 대화 하루 한도(#673) — 사장님 "한도 정해 놓자 참고 앱처럼"(2026-12-05). 매일 새벽 4시에 다시 참. 가격(#637)은 아직 보류.
     "TALK_DAILY_LIMIT_ENABLED": "1",
