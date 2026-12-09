@@ -121,6 +121,7 @@ suites.push("rule-queued-ask-visible"); // 줄에 선 부탁은 손님이 본다
 suites.push("rule-price-never-browser"); // 가격 · 업체 비교 부탁은 서버 브라우저(start_work)로 가지 않는다 — 코드가 가르고 find_priced_providers 로 돌려보낸다(계정 · 검색 · 앞 일 · 시작 주소 모든 칸) — 2026-12-09 손님 대화 점검 2차 13
 suites.push("rule-blocked-turn-visible"); // 막힌 차례는 늘 보인다 — 카드는 보이는 말 아래 · 기다리는 앞 일 뒤 새 부탁은 한 줄 · 덜어 낸 옛 말은 다시 올려도 살아나지 않는다 — 2026-12-09 점검 2차 13→15
 suites.push("rule-price-seed-sources"); // 가격 공개 페이지는 코드가 읽어 줄로 · 지역은 코드가 판정(시군구 → 없으면 시도 전체 '○○ 전체') · robots.txt · 페이지 상한 · 줄 셋 이하면 [모두 보기] 없음 — 2026-12-09 점검 2차
+suites.push("rule-priced-without-search"); // 가격 찾기는 웹 검색에 매이지 않는다 — 검색을 못 하는 차례에도 가격 페이지 읽기 길은 돈다(2026-12-09 3차 점검: 검색 수를 다 쓴 계정에서 비교 카드 0)
 suites.push("rule-outbound-press-clears"); // 앱 밖으로 나갔다 돌아오면 눌린 모양이 남지 않는다(새 창 링크 · 화면 숨김 → 다음 손가락까지 누름 모양 끔) — 2026-12-07 운영 iOS 링크 카드
 suites.push("rule-no-empty-reply"); // 할 말이 없는 차례는 화면에도 기록에도 아무것도 남기지 않는다 — 조용한 도구 결과(silent)는 엔진이 그 걸음 글을 거두고 닫는다 · '(답장 없음)' 같은 자리표시 · 빈 답은 판별 한 곳(lib/talk/no-reply.ts)으로 비우고 그리지 않는다 — 2026-12-07 운영
 suites.push("rule-google-login-asks-account"); // 앱의 구글 로그인은 늘 계정 고르기를 띄운다(기억한 계정으로 묻지 않고 들어가지 않는다) — 2026-12-07 시뮬레이터
