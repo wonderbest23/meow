@@ -50,9 +50,11 @@ async function main() {
       const out = await run(item);
       const first = out.text.split("\n\n")[0] ?? "";
       // 2026-12-09 점검 5차 B: 못 찾은 차례는 '찾아봤어요' 다음 줄에 '찾지 못했어요'가 따로 오지 않게 한 문장('찾아봤지만, … 찾지 못했어요.')
-      assert.match(first, item.rows ? /찾아봤어요\.$/ : /찾아봤지만, 가격을 올려 둔 곳은 찾지 못했어요\.$/, `첫 줄(${item.service}): ${first}`);
+      // 2026-12-10 점검 7차: 끝말 '없었어요' · 찾아본 곳은 표의 이름으로 한 문장 · 목적어는 하나('가격을 공개한 곳에서 X를' — scripts/rule-price-intro-order.test.ts)
+      assert.match(first, item.rows ? /찾아봤어요\.$/ : /찾아봤지만, 가격을 올려 둔 곳은 없었어요\.( 찾아본 곳은 [^.]+\.)?$/, `첫 줄(${item.service}): ${first}`);
       assert.doesNotMatch(first, BROKEN_PROMISE, first);
-      assert.match(first, /[을를] 가격을/, `조사: ${first}`);
+      assert.match(first, /^가격을 공개한 곳에서 .+[을를] 찾아봤/, `조사: ${first}`);
+      assert.doesNotMatch(first, /[을를] 가격을/, `목적어 하나: ${first}`);
     }
     const find = tools.pricedProviderTools({ apply: true }).find((tool) => tool.name === tools.FIND_PRICED)!;
     assert.match(find.description, /write nothing before it/i, "찾기 도구 설명 — 앞에 아무것도 쓰지 않는다");

@@ -49,13 +49,14 @@ async function main() {
     for (const urls of seen) {
       const text = tools.priceTail(matchService("로고 제작"), [], urls, "");
       assert.doesNotMatch(text, /찾아본 곳:/, text);
-      assert.match(text, /찾지 못했어요/);
+      assert.match(text, /가격을 올려 둔 곳이 없었어요/); // 2026-12-10 점검 7차: 못 찾은 말 문장이 바뀜(PRICE_SAY.none)
     }
     // 2026-12-09 점검 5차 D: 못 찾은 답의 '찾아본 곳'은 등록된 가격 페이지만(허락 표) — 간판은 등록된 곳이 없어 줄이 없고, 세무는 등록된 곳(findsemusa.com)만 남는다
     const mixed = tools.priceTail(matchService("간판 제작"), [], ["https://miso.kr/a", "https://soomgo.com/b", "https://en.wikipedia.org/c"], "");
-    assert.doesNotMatch(mixed, /찾아본 곳:/, mixed);
+    assert.doesNotMatch(mixed, /찾아본 곳(:|은)/, mixed);
     const tax = tools.priceTail(matchService("세무사 기장료"), [], ["https://www.findsemusa.com/hub/x", "https://soomgo.com/b"], "");
-    assert.match(tax, /찾아본 곳: findsemusa\.com(?!,)/, tax);
+    // 2026-12-10 점검 7차 11: 찾아본 곳은 주소가 아니라 표의 이름으로 한 문장(lookedNames — scripts/rule-price-zero-clean.test.ts)
+    assert.match(tax, /^찾아줘세무사에서 찾아봤지만, 가격을 올려 둔 곳은 없었어요\.(\n|$)/, tax);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

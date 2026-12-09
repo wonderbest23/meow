@@ -162,6 +162,36 @@ export function readPriceGuideTable(html: string, pageUrl: string, source: Price
   return out;
 }
 
+/** 마크인포 비용안내 — 출원 서비스 표의 줄마다 서비스 이름 · 문자상표 총액(복합상표가 다르면 그 값도). 줄 그어진 옛 값은 읽지 않는다 · 표 머리 글대로 1상표 1분류 · 관납료 · 부가세 포함(2026-12-10 점검 7차 BB) */
+export function readMarkinfoCost(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const at = html.indexOf('id="cost-application-service"');
+  if (at < 0) return [];
+  const out: SeedRow[] = [];
+  for (const row of html.slice(at).split('class="m-cost-row').slice(1)) {
+    const name = strip((row.match(/<p class="font-weight-bold text-body-1[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "").replace(/<span class="d-md-none[^"]*"[^>]*>[^<]*<\/span>/g, ""));
+    const totals = row.split('class="m-cost-application__fee"').slice(1).map((fee) => ({
+      kind: strip(fee.match(/<p class="d-md-none[^"]*"[^>]*>([^<]*)<\/p>/)?.[1] ?? ""),
+      total: fee.match(/<p class="text-body-1 font-weight-bold[^"]*"[^>]*>\s*총 ([\d,]+원)<\/p>/)?.[1] ?? "",
+    })).filter((fee) => fee.kind && won(fee.total));
+    if (!name || !totals.length) continue;
+    const [first, second] = totals;
+    const more = second && second.total !== first.total ? ` · ${second.kind} 총 ${second.total}` : "";
+    out.push({ name: `${source.name} ${name}`, price: `${first.kind} 총 ${first.total}${more}(관납료 · 부가세 포함)`, unit: source.unit, region: "", url: pageUrl, place: null });
+  }
+  return out;
+}
+
+/** 크몽 비용 안내 글(kmong.com/prices/…) — '지난 거래데이터에 따르면' 문단의 최저 · 평균 · 최고 값을 무엇인지 붙여 한 줄로. 업체 값이 아니라 거래 기준 시세(표 rows guide) · 둘 넘게 못 읽으면 줄 없음 */
+export function readKmongPriceGuide(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const text = strip(html.match(/<p>[^<]*지난 거래데이터[^<]*<\/p>/)?.[0] ?? "");
+  const parts = ["최저", "평균", "최고"].flatMap((word) => {
+    const found = text.match(new RegExp(`${word}[^.]*?(\\d+(?:\\.\\d+)?만 원)\\s*(수준|정도|이상)?`));
+    return found ? [`${word} ${found[1]}${found[2] ? ` ${found[2]}` : ""}`] : [];
+  });
+  if (parts.length < 2) return [];
+  return [{ name: source.name, price: parts.join(" · "), unit: source.unit, region: "", url: pageUrl, place: null }];
+}
+
 const READERS: Record<string, (html: string, pageUrl: string, hint: Place | null, source: PriceSource) => SeedRow[]> = {
   "findsemusa-hub": (html, url, hint) => readFindsemusaHub(html, url, hint),
   "coworkcity-offices": (html, url) => readCoworkcityOffices(html, url),
@@ -171,6 +201,8 @@ const READERS: Record<string, (html: string, pageUrl: string, hint: Place | null
   "markup-plans": (html, url, _hint, source) => readMarkupPlans(html, url, source),
   "helpme-trademark": (html, url, _hint, source) => readHelpmeTrademark(html, url, source),
   "price-guide-table": (html, url, _hint, source) => readPriceGuideTable(html, url, source),
+  "markinfo-cost": (html, url, _hint, source) => readMarkinfoCost(html, url, source),
+  "kmong-price-guide": (html, url, _hint, source) => readKmongPriceGuide(html, url, source),
 };
 export const SEED_READERS: readonly string[] = Object.keys(READERS);
 

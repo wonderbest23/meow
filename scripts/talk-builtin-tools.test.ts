@@ -101,7 +101,7 @@ async function main() {
     assert.match(route, /const builtin = talkBuiltinTools\(\{ operator: sees \}\)/, "운영자 판별은 같은 곳");
     assert.match(route, /const tools = talkToolsWith\(builtin\)/);
     assert.match(route, /const talkTools = withPricedTools\(turnTools, priced\.tools\);/, "가격 비교 도구는 차례 도구 뒤에만 붙는다 — 없으면 같은 배열(지침 그대로, scripts/rule-price-compare-searched.test.ts 3)");
-    assert.match(route, /system: talkSystemPrompt\(\{ \.\.\.\(talkTools === TALK_TOOLS \? \{\} : \{ tools: talkTools \}\), \.\.\.\(planOptional \? \{ rules: planOptionalRules\(\) \} : \{ mode: "plan-first" as const \}\) \}\)/, "꺼졌을 때 지침 호출이 예전과 같다(turnTools = 도구 표 + 켜졌을 때만 기억 도구)");
+    assert.match(route, /const promptList = promptTools\(talkTools, context\);[\s\S]*system: talkSystemPrompt\(\{ \.\.\.\(promptList === TALK_TOOLS \? \{\} : \{ tools: promptList \}\), \.\.\.\(planOptional \? \{ rules: planOptionalRules\(\) \} : \{ mode: "plan-first" as const \}\) \}\)/, "꺼졌을 때 지침 호출이 예전과 같다(turnTools = 도구 표 + 켜졌을 때만 기억 도구)");
     assert.match(route, /const turnTools = memory \? \[\.\.\.base, [^\n]*\] : base;/);
     // 계획서 옵션 모드(기본 — 범용 비서)는 도구 표를 바꿔 끼운다. TALK_PLAN_FORCED=1 이면 base = tools(scripts/talk-plan-optional.test.ts)
     assert.match(route, /const planTools = planOptional \? planOptionalTools\(tools, [^\n]*\) : tools;\n[^\n]*\n\s*const base = withWaitTools\(planTools, waits\?\.tools \?\? null\);/);

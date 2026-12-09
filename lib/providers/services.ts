@@ -28,7 +28,7 @@ export type RowCount = "places" | "plans" | "guide";
  * 서비스 안의 종류(비상주 사무실 · 1인 소호 자리 / 카드 단말기 · 키오스크 · 포스) — 손님이 한 종류를 말하면 그 종류 페이지(sources.label)의 줄만, 카드 제목은 줄의 종류를 모두 덮는다.
  * queries: 그 종류만 물었을 때 웹에서 찾는 말(없으면 서비스의 queries). 2026-12-10 점검 6차 11 · 12 · 16 — 규칙 시험: scripts/rule-price-count-kind.test.ts
  */
-export type ServiceKind = { label: string; names: string[]; queries?: string[] };
+export type ServiceKind = { label: string; names: string[]; queries?: string[]; /** 이 종류에 가격 페이지가 없을 때 못 찾은 답의 끝줄(한 문장) — 무엇이 공개돼 있는지 · 이어서 할 일(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts) */ zero?: ZeroNext };
 /** 가격을 공개한 곳을 하나도 못 찾았을 때 덧붙이는 확인된 다음 길 한 줄 — 사람이 공식 페이지를 읽고 적은 것만(출처 · 확인 날짜). 없으면 이 칸이 없다 */
 export type NoneNext = { say: string; sources: Array<{ name: string; url: string }>; checked: string };
 /**
@@ -110,6 +110,19 @@ export function serviceQueries(row: PricedService, region: string, words: unknow
 const PRICE_WORD = /(가격|비용|요금|시세|얼마|견적|기장료|수수료|이용료|임대료|월세|단가)/;
 const FIND_WORD = /(비교|찾|알아|어디|싼|싸게|저렴|공개|모아|목록|근처|추천|리스트|알려|조사|뽑아)/;
 const COMPARE_WORD = /(비교|견줘|견주|어디가\s*(?:더\s*)?싸|싼\s*곳|저렴한\s*곳|가격\s*공개|공개된\s*곳|근처|여러\s*곳)/;
+/*
+ * 이번 말이 몇 곳을 물었나 · 비교를 물었나 — 찾은 곳이 모자라면 코드가 그렇다고 말한다(lib/providers/tools.ts priceTail · 2026-12-10 점검 7차 14 · 16 · 19).
+ * n: '두 곳 · 세 군데 · 3곳 · 업체 3개' 의 수(하나는 비교가 아니다 — null). compare: 비교 · 어디가 얼마 · 어디가 싼 · 여러 곳. 규칙 시험: scripts/rule-price-shortfall.test.ts
+ */
+const NATIVE: Record<string, number> = { 두: 2, 세: 3, 석: 3, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
+const ASKED_COUNT = /(\d{1,2}|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉|열)\s*(?:곳|군데|개\s*(?:업체|사무소|회사|사이트)|업체|사무소)|(?:업체|사무소|회사|곳)\s*(\d{1,2}|두|세|네|다섯)\s*(?:개|곳|군데)/;
+const COMPARE_ASK = /비교|견줘|견주|어디(?:가|서)?\s*(?:더\s*)?(?:얼마|싸|싼|저렴)|여러\s*곳|곳마다/;
+export function compareAsk(text: string): { n: number | null; compare: boolean } {
+  const said = text.replace(/\s+/g, " ");
+  const match = said.match(ASKED_COUNT), word = match?.[1] ?? match?.[2];
+  const n = word ? (/^\d+$/.test(word) ? Number(word) : NATIVE[word] ?? null) : null;
+  return { n: n !== null && n >= 2 ? n : null, compare: COMPARE_ASK.test(said) || (n !== null && n >= 2) };
+}
 export function isPriceAsk(text: string): boolean {
   const said = text.replace(/\s+/g, " ");
   if (!PRICE_WORD.test(said)) return false;

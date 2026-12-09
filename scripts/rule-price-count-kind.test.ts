@@ -58,7 +58,8 @@ async function main() {
       assert.doesNotMatch(where, new RegExp(`${n}곳`), `줄 수를 '곳'으로 셌다: ${where}`);
       assert.match(where, new RegExp(`${n}가지`), `줄은 가지: ${where}`);
     }
-    assert.match(out.text, new RegExp(`한 곳이 안내하는 시세 ${n}가지`), out.text);
+    // 2026-12-10 점검 7차 16: 비교를 물었는데 한 곳의 시세뿐이면 그렇다고(PRICE_SAY.short — scripts/rule-price-shortfall.test.ts)
+    assert.match(out.text, new RegExp(`${n}가지 모두 한 곳이 안내하는 시세라, 여러 곳 값을 비교하기는 어려워요`), out.text);
     assert.match(out.card!.compare.line, /한 곳/, out.card!.compare.line);
   });
 
@@ -68,7 +69,8 @@ async function main() {
     assert.ok(n > hosts, `줄 ${n} · 사이트 ${hosts}`);
     for (const where of [out.text, out.card!.compare.line]) {
       assert.doesNotMatch(where, new RegExp(`${n}곳`), where);
-      assert.match(where, new RegExp(`${hosts}곳`), where);
+      // 2026-12-10 점검 7차 14: 말풍선은 '세 곳'을 물었는데 두 곳뿐이라고 우리말 수로('두 곳뿐이었어요' — scripts/rule-price-shortfall.test.ts), 카드 한 줄은 예전 그대로 '2곳'
+      assert.match(where, where === out.text ? /두 곳뿐이었어요/ : new RegExp(`${hosts}곳`), where);
       assert.match(where, new RegExp(`${n}가지`), where);
     }
   });
@@ -84,7 +86,7 @@ async function main() {
     const showRows = [{ name: "크몽 로고 디자인", price: "최저 5,000원부터", url: "https://kmong.com/category/logo" }];
     const out = await run("가게 홍보용 로고를 만들어 주는 곳이 얼마인지 비교해 주세요", { service: "로고 디자인" }, { showRows });
     assert.ok(out.card, out.text);
-    assert.match(out.text, /1곳/, out.text);
+    assert.match(out.text, /한 곳뿐이라 비교는 어려워요/, out.text); // 2026-12-10 점검 7차 19: 비교를 물었는데 한 곳뿐(scripts/rule-price-shortfall.test.ts)
     assert.doesNotMatch(out.text, /출처/, `말풍선에 출처를 또 적었다: ${out.text}`);
     assert.equal(out.card!.compare.items[0]!.source, "kmong.com", "출처는 카드 줄에");
   });
@@ -102,7 +104,7 @@ async function main() {
   await rule("N) 손님이 말한 종류의 줄만 — 1인 소호 자리를 물었는데 비상주(주소만) 줄을 내지 않는다 · 주소만이면 비상주 줄", async () => {
     const desk = await run("부산 서면에서 1인 소호오피스를 구하고 있어요. 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요", { service: "1인 소호오피스", region: "부산 서면" });
     assert.equal(desk.card, undefined, `비상주 줄 카드가 떴다: ${desk.card?.title}`);
-    assert.match(desk.text, /찾지 못했어요/, desk.text);
+    assert.match(desk.text, /가격을 올려 둔 곳은 없었어요/, desk.text); // 2026-12-10 점검 7차: 못 찾은 끝말
     assert.match(desk.text, /소호/, `물은 종류 이름으로 말한다: ${desk.text}`);
     const address = await run("판교에서 사업자등록용 주소만 빌리고 싶어요. 마음에 드는 곳이 있으면 계약 신청까지 하고 싶어요", { service: "사업자등록용 주소", region: "판교" });
     assert.ok(address.card, address.text);

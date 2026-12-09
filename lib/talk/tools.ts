@@ -669,4 +669,13 @@ export const TALK_TOOLS: TalkTool[] = [
 
 /** AI 에게 줄 도구 — context 를 주면 그 차례에 쓸 수 없는 도구(available false)는 뺀다 */
 export const readyTools = (tools: readonly TalkTool[] = TALK_TOOLS, context?: TalkToolContext) => tools.filter((tool) => tool.status === "ready" && tool.run && (!context || !tool.available || tool.available(context)));
+/**
+ * 지침(talkToolBrief)에 실을 도구 목록 — 이 차례 맥락에서 부를 수 없는 도구(available 이 false)는 '준비 중' 줄로. 바뀐 것이 없으면 같은 배열.
+ * 2026-12-10 점검 7차 23: 운영에서 request_signature 가 빠졌는데(서명 표 열쇠 없음) 지침에는 '부를 수 있는 도구'로 실려 AI 가 '전자서명으로 받게 도와드릴게요'라고 답했다.
+ * 규칙 시험: scripts/rule-sign-preroute-real-context.test.ts
+ */
+export function promptTools<T extends TalkTool>(tools: readonly T[], context: TalkToolContext): readonly T[] {
+  if (!tools.some((tool) => tool.status === "ready" && tool.available && !tool.available(context))) return tools;
+  return tools.map((tool) => (tool.status === "ready" && tool.available && !tool.available(context) ? { ...tool, status: "soon" as const } : tool));
+}
 export const toolDefinitions = (tools: readonly TalkTool[] = TALK_TOOLS): ToolDefinition[] => readyTools(tools).map(({ name, description, input_schema }) => ({ name, description, input_schema }));

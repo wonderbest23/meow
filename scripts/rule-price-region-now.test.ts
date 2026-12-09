@@ -78,7 +78,7 @@ async function main() {
   await rule("5) 동네 서비스 + 이번 말의 지역 — 예전 그대로", async () => {
     const out = await run([EARLIER.ulsan, "광주 서구에서 온라인 쇼핑몰을 해요. 세무사 기장료가 가격이 공개된 곳으로 얼마인지 찾아 주세요"], { service: "세무사 기장료", region: "광주 서구" }, { rows: 4 });
     assert.match(out.title, /^광주 서구 /, out.title);
-    assert.match(out.text.split("\n\n")[0] ?? "", /^광주 서구 /, out.text);
+    assert.match(out.text.split("\n\n")[0] ?? "", /^가격을 공개한 곳에서 광주 서구 /, out.text); // 2026-12-10 점검 7차: 첫 줄 어순이 '가격을 공개한 곳에서 X를'(scripts/rule-price-intro-order.test.ts)
     assert.doesNotMatch(out.text, /울산|따로 말하지 않으셔서/, out.text);
     assert.deepEqual(out.seen.said, ["광주 서구에서 온라인 쇼핑몰을 해요. 세무사 기장료가 가격이 공개된 곳으로 얼마인지 찾아 주세요"], "동 · 동네를 더 찾을 때도 이번 말만 본다");
   });

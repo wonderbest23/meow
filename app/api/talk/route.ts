@@ -9,7 +9,7 @@ import { enforceRateLimit } from "../../../lib/rate-limit";
 import { loadBusiness, talkStateHead } from "../../../lib/talk/business";
 import { talkMaxSteps } from "../../../lib/talk/config";
 import { runTalkTurn } from "../../../lib/talk/engine";
-import { serverBrowserState, talkSystemPrompt } from "../../../lib/talk/prompt";
+import { serverBrowserState, talkSystemPrompt, todayState } from "../../../lib/talk/prompt";
 import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
 import { talkFailLine } from "../../../lib/talk/fail-table";
 import { turnWasCut } from "../../../lib/talk/limits";
@@ -17,7 +17,7 @@ import { DAILY_LIMIT_LINK, dailyLimitEnabled } from "../../../lib/talk/daily-lim
 import { refundTalkTurn, talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkRemoteAvailable, talkStore, talkWorkDeps } from "../../../lib/talk/server";
 import { talkDocumentFacts, talkDocuments } from "../../../lib/talk/documents";
 import { admitTalkTurn } from "../../../lib/talk/service";
-import { pendingRequestState, TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
+import { pendingRequestState, promptTools, TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
 import { talkGate } from "../../../lib/talk/gate";
 import { resumeWithTime, talkResume } from "../../../lib/talk/resume";
 import { agentDeps, agentVaultStore } from "../../../lib/agent/remote/server";
@@ -262,7 +262,7 @@ export async function POST(request: Request) {
         // 열린 기다림 한 줄(문이 켜졌고 결과 차례가 아닐 때만 — 꺼짐이면 상태 덩어리 그대로)
         const waitLine = waits && !report ? await waits.state().catch(() => null) : null;
         // 사업 상태는 사업이 있거나 계획서가 켜졌을 때(손님이 원함 · 옛 스위치)만 붙인다 — 그 밖에는 머리 한 줄(lib/talk/business.ts talkStateHead)
-        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message, new Date()) ? `\n${factsState(turn.message, new Date())}` : ""}${!report && policyFundState(turn.message) ? `\n${policyFundState(turn.message)}` : ""}`, waitLine);
+        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${todayState(new Date())}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message, new Date()) ? `\n${factsState(turn.message, new Date())}` : ""}${!report && policyFundState(turn.message) ? `\n${policyFundState(turn.message)}` : ""}`, waitLine);
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)
@@ -288,8 +288,10 @@ export async function POST(request: Request) {
         context.searchable = webSearch.length > 0 || builtin.some((tool) => tool.name === "web_search");
         const talkTools = withPricedTools(turnTools, priced.tools);
         const turnModel = search.wrap(talkModelCall(config, context, abort.signal));
+        // 지침의 도구 목록 — 이 차례에 부를 수 없는 도구는 '준비 중'으로(서명 표 열쇠가 없으면 request_signature · 2026-12-10 점검 7차 23)
+        const promptList = promptTools(talkTools, context);
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(search.ensure ? { ensure: search.ensure } : {}), ...(report?.work && !otherWay ? { ensure: resultSaid(report.work) } : {}), ...(report?.work && !otherWay ? { guard: groundedSaid(report.work) } : {}), ...(attachments ? { attachments } : {}) },
-          { model: searchMeter && webSearch.length ? meteredWebSearchModel(turnModel, searchMeter) : turnModel, system: talkSystemPrompt({ ...(talkTools === TALK_TOOLS ? {} : { tools: talkTools }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }) + talkWebSearchRuleFor(webSearch), tools: report && !otherWay ? RESULT_CARD_TOOLS : talkTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
+          { model: searchMeter && webSearch.length ? meteredWebSearchModel(turnModel, searchMeter) : turnModel, system: talkSystemPrompt({ ...(promptList === TALK_TOOLS ? {} : { tools: promptList }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }) + talkWebSearchRuleFor(webSearch), tools: report && !otherWay ? RESULT_CARD_TOOLS : talkTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);

@@ -30,12 +30,12 @@ async function main() {
   const reader = (name: string) => { const fn = seed[name] as Reader | undefined; assert.equal(typeof fn, "function", `읽는 법 ${name}`); return fn!; };
 
   await rule("1) 법인설립 · 상표 · 단말기 줄에 읽는 곳 — 아는 읽는 법 · https · 전국 줄 표시", () => {
-    for (const id of ["corp-registration", "trademark", "card-terminal", "office", "tax"]) {
+    for (const id of ["corp-registration", "trademark", "card-terminal", "office", "tax", "logo"]) {
       const row = byId(id);
       assert.ok(row.sources.length >= 1, `${id} 읽는 곳`);
       for (const source of row.sources) assert.ok(SEED_READERS.includes(source.reader), `${id}/${source.id} 읽는 법 ${source.reader}`);
     }
-    for (const id of ["corp-registration", "trademark", "card-terminal"]) assert.ok(byId(id).sources.every((source) => (source as { area?: string }).area === "전국"), `${id} 전국 줄`);
+    for (const id of ["corp-registration", "trademark", "card-terminal", "logo"]) assert.ok(byId(id).sources.every((source) => (source as { area?: string }).area === "전국"), `${id} 전국 줄`);
     assert.ok(byId("office").sources.length >= 2 && byId("tax").sources.length >= 1);
   });
 
@@ -56,7 +56,19 @@ async function main() {
     assert.deepEqual(card.map((row) => [row.name, row.price]), [["포스커넥트 안내 시세 · 카드 단말기 유선", "기기값 3만~10만 원"], ["포스커넥트 안내 시세 · 카드 단말기 무선", "기기값 4.3만~16.5만 원"]]);
     const kiosk = reader("readPriceGuideTable")(fixture("posconnect-kiosk.html"), "https://posconnect.co.kr/device/kiosk/", sourceOf("card-terminal", "posconnect-kiosk"));
     assert.deepEqual(kiosk.map((row) => row.price), ["구매가 100만~150만 원", "구매가 250만~350만 원"]);
-    for (const row of [...corp, ...offers, ...plans, ...hm, ...card, ...kiosk]) {
+    // 2026-12-10 점검 7차 BB: 상표 셋째 사이트(마크인포 — 줄 그어진 옛 값은 읽지 않는다) · 로고 첫 가격 페이지(크몽 거래 기준 시세 — 숫자마다 무엇인지)
+    const mi = reader("readMarkinfoCost")(fixture("markinfo-services.html"), "https://markinfo.kr/info/services", sourceOf("trademark", "markinfo"));
+    assert.deepEqual(mi.map((row) => [row.name, row.price]), [
+      ["마크인포 간편출원", "문자상표 총 94,400원(관납료 · 부가세 포함)"],
+      ["마크인포 조사출원", "문자상표 총 149,400원 · 복합상표 총 226,400원(관납료 · 부가세 포함)"],
+      ["마크인포 총알출원", "문자상표 총 441,400원 · 복합상표 총 518,400원(관납료 · 부가세 포함)"],
+    ]);
+    assert.ok(mi.every((row) => !row.price.includes("99,900원")), "줄 그어진 옛 값은 줄이 아니다");
+    const logo = reader("readKmongPriceGuide")(fixture("kmong-logo-prices.html"), "https://kmong.com/prices/%EB%A1%9C%EA%B3%A0-%EB%94%94%EC%9E%90%EC%9D%B8", sourceOf("logo", "kmong-logo"));
+    assert.deepEqual(logo.map((row) => [row.name, row.price]), [["크몽 지난 거래 기준 시세", "최저 3만 원 수준 · 평균 12만 원 정도 · 최고 24만 원 이상"]]);
+    assert.equal(sourceOf("logo", "kmong-logo").rows, "guide", "거래 기준 시세는 업체 값이 아니다(rows guide)");
+    assert.deepEqual(reader("readKmongPriceGuide")("<p>값이 없는 글</p>", "https://kmong.com/prices/x", sourceOf("logo", "kmong-logo")), [], "못 읽으면 줄 없음(지어내지 않는다)");
+    for (const row of [...corp, ...offers, ...plans, ...hm, ...card, ...kiosk, ...mi, ...logo]) {
       assert.match(row.price, /\d/, `가격 숫자: ${row.name}`);
       assert.match(row.url, /^https:\/\//, `https: ${row.url}`);
     }

@@ -67,7 +67,7 @@
       "unit": "건당 대행 수수료",
       "cautions": [
         "등록면허세 같은 공과금은 대행 수수료와 따로예요.",
-        "자본금에 따라 공과금이 달라지고, 서울 같은 과밀억제권역은 등록면허세가 더 붙을 수 있어요.",
+        "자본금에 따라 공과금이 달라지고, 본점이 과밀억제권역(수도권 일부)에 있으면 등록면허세가 더 붙을 수 있어요.",
         "부가세가 따로인지 확인하세요."
       ],
       "next": "provider_page",
@@ -151,6 +151,15 @@
           "name": "헬프미 상표",
           "reader": "helpme-trademark",
           "url": "https://trademark.help-me.kr/pricing",
+          "unit": "한 분류 출원 비용",
+          "area": "전국",
+          "self": true
+        },
+        {
+          "id": "markinfo",
+          "name": "마크인포",
+          "reader": "markinfo-cost",
+          "url": "https://markinfo.kr/info/services",
           "unit": "한 분류 출원 비용",
           "area": "전국",
           "self": true
@@ -244,7 +253,12 @@
             "{region} 1인 소호 사무실 월 가격",
             "{region} 공유오피스 1인실 월 이용료",
             "{region} 소호오피스 월 임대료"
-          ]
+          ],
+          "zero": {
+            "say": "1인 소호 자리는 값을 올려 둔 곳이 없고 비상주(주소만 쓰는) 사무실 값만 공개돼 있어서, 원하시면 그 값을 보여 드리거나 아래 사무실 계약 신청서로 신청하실 수 있어요.",
+            "needs": "apply",
+            "else": "1인 소호 자리는 값을 올려 둔 곳이 없고 비상주(주소만 쓰는) 사무실 값만 공개돼 있어서, 원하시면 그 값을 보여 드리거나 업체에 보낼 문의 글을 써 드릴게요."
+          }
         }
       ]
     },
@@ -474,7 +488,18 @@
       "next": "provider_page",
       "noRank": false,
       "emoji": "🎨",
-      "sources": [],
+      "sources": [
+        {
+          "id": "kmong-logo",
+          "name": "크몽 지난 거래 기준 시세",
+          "reader": "kmong-price-guide",
+          "url": "https://kmong.com/prices/%EB%A1%9C%EA%B3%A0-%EB%94%94%EC%9E%90%EC%9D%B8",
+          "unit": "디자인 값",
+          "area": "전국",
+          "self": true,
+          "rows": "guide"
+        }
+      ],
       "zero": {
         "say": "원하시면 로고 초안을 여기서 바로 그려 드릴게요. 가게 이름과 원하는 느낌만 알려 주세요.",
         "needs": "image",

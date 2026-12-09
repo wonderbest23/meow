@@ -143,8 +143,9 @@ async function main() {
       assert.ok(cards[0].title.startsWith(scope === "sido" ? "대구 전체 " : "대구 수성구 "), `제목: ${cards[0].title}`);
       const text = tail.join("\n");
       // 2026-12-10 점검 6차: 출처는 카드 줄에(말풍선에 '출처:' 없음 · I) · 넓힌 사실은 카드 위 첫 줄에(M) — scripts/rule-price-count-kind.test.ts
-      if (count < 3) assert.ok(text.includes(PRICE_SAY.few(count)) && !text.includes("출처:"), `몇 곳: ${text}`);
-      if (scope === "sido") assert.ok(text.split("\n")[0]!.startsWith("대구 수성구에는 가격을 올린 곳이 없어서, 대구 전체 "), `넓힌 사실은 첫 줄에: ${text}`);
+      // 2026-12-10 점검 7차: '비교해 줘'인데 한 곳뿐이면 비교가 어렵다는 한 문장(PRICE_SAY.short — scripts/rule-price-shortfall.test.ts), 두 곳은 예전 그대로
+      if (count < 3) assert.ok(text.includes(count === 1 ? PRICE_SAY.short(1, 1, false, "월 기장료") : PRICE_SAY.few(count)) && !text.includes("출처:"), `몇 곳: ${text}`);
+      if (scope === "sido") assert.ok(text.split("\n")[0]!.startsWith("대구 수성구에는 가격을 올린 곳이 없어서, 대구 전체에서 ") /* 2026-12-10 점검 7차: 'X를'은 넓힌 곳 뒤에 한 번(scripts/rule-price-intro-order.test.ts) */, `넓힌 사실은 첫 줄에: ${text}`);
       assert.doesNotMatch(text, /\( /, "괄호 뒤 빈칸 없음");
       assert.equal(compareHasAll(cards[0].compare), count > COMPARE_CARD_ITEMS, `[모두 보기]는 ${count > COMPARE_CARD_ITEMS ? "있다" : "없다"}(줄 ${count})`);
     }
