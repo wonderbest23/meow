@@ -47,7 +47,8 @@ async function main() {
   await rule("2) 카드 화면 — 가격 · 출처는 다른 요소, 사진 없는 줄의 이름 · 가격은 자르지 않는다 · 사진 있는 줄은 실측대로", () => {
     (Module as unknown as { _extensions: Record<string, (module: { exports: unknown }) => void> })._extensions[".css"] = (module) => { module.exports = { __esModule: true, default: new Proxy({}, { get: (_, name) => String(name) }) }; };
     const { TalkCompareCard } = Module.createRequire(import.meta.url)("../components/talk-compare-card") as typeof import("../components/talk-compare-card");
-    const html = renderToStaticMarkup(createElement(TalkCompareCard, { compare: card.compare }));
+    // 줄바꿈 묶음 글자(U+2060 · U+00A0 — lib/talk/line-breaks.ts, 2026-12-10 점검 8차)는 보이지 않는 글자라 빼고 본다
+    const html = renderToStaticMarkup(createElement(TalkCompareCard, { compare: card.compare })).replace(/\u2060/g, "").replace(/\u00a0/g, " ");
     assert.match(html, /data-talk-compare-price="">1년 240,000원\(월 20,000원꼴\) · 월 결제 25,000원</, "가격 글 한 요소에 그대로");
     assert.match(html, /data-talk-compare-source="">coworkcity\.co\.kr</, "출처는 제 요소");
     const sheet = css("components/talk-compare-card.module.css");

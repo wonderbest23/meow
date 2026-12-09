@@ -1,0 +1,39 @@
+import raw from "../../data/talk/light-questions.json";
+
+/*
+ * 가벼운 질문 답의 모양 — 고정 말은 코드가 쓴다(표 data/talk/light-questions.json 한 곳).
+ * 2026-12-10 점검 8차 1 · 2 · 3 · 4 · 6: 7차까지 "되짚기 + 까닭 + '건너뛰셔도 돼요.' + 번호 질문 둘"이던 첫마디 답이, 지침이 조금 바뀌자(#848 — 도구 목록 · [오늘] 줄 · 사실 질문 줄)
+ *   "먼저 한 가지만 짐작으로 정리해 둘게요. … 나머지 값은 제가 임시로 정해 두고 나중에 바꿀 수 있어요." · "먼저 제가 이해한 내용을 짧게 정리할게요."(뒤에 정리 없음)로 흔들리고
+ *   '건너뛰셔도 괜찮아요.'가 따로 말풍선이 됐다. 모양이 AI 글에만 달려 있으면 지침이 조금만 바뀌어도 흔들린다.
+ *   질문 줄(번호 · 물음표 · 괄호 안 ' · ' 보기)이 하나나 둘인 답이면:
+ *     ① AI 가 쓴 건너뛰기 말(skipSentences)은 어디에 있든 문장째 빼고  ② 첫 문단의 빈 말(filler — 알리기만 하는 말 · 임시로 정해 둔다는 말)도 문장째 빼고
+ *     ③ 건너뛰기 한 줄(skip)은 첫 문단 끝에 한 번(질문 바로 앞 · 같은 말풍선 — 질문 문단은 앞 문단에 붙는다, lib/talk/bubbles.ts)
+ *   같은 글을 다시 넣어도 같다(말풍선마다 다시 거르는 화면 — lib/talk/stream-events.ts talkBubbles). 규칙 시험: scripts/rule-light-question-shape.test.ts
+ */
+type Table = { skip: string; question: string; maxQuestions: number; skipSentences: string[]; filler: string[] };
+const TABLE = raw as unknown as Table;
+export const LIGHT_SKIP: string = TABLE.skip;
+export const LIGHT_QUESTION = new RegExp(TABLE.question);
+const SKIPS = TABLE.skipSentences.map((pattern) => new RegExp(pattern));
+const FILLERS = TABLE.filler.map((pattern) => new RegExp(pattern));
+
+const sentencesOf = (line: string) => line.trim().split(/(?<=[.!?。])\s+/).filter(Boolean);
+const isSkip = (sentence: string) => SKIPS.some((pattern) => pattern.test(sentence));
+const isFiller = (sentence: string) => FILLERS.some((pattern) => pattern.test(sentence.trim()));
+
+/** 질문 줄이 하나나 둘인 답이면 고정 말을 코드가 맞춘 글, 아니면 같은 글 */
+export function shapeLightQuestions(text: string): string {
+  const lines = text.split("\n");
+  const at = lines.flatMap((line, index) => (LIGHT_QUESTION.test(line) ? [index] : []));
+  if (!at.length || at.length > TABLE.maxQuestions) return text;
+  const first = at[0]!, last = at.at(-1)!;
+  // 질문 줄 사이에 다른 글이 끼면 이 모양이 아니다
+  if (lines.slice(first, last + 1).some((line) => line.trim() && !LIGHT_QUESTION.test(line))) return text;
+  // 질문 앞에 글(되짚기)이 없는 답 · 질문 줄만 인용한 글은 이 모양이 아니다
+  if (!lines.slice(0, first).some((line) => line.trim())) return text;
+  const lead = lines.slice(0, first).flatMap((line) => sentencesOf(line)).filter((sentence) => !isSkip(sentence) && !isFiller(sentence)).join(" ");
+  const questions = lines.slice(first, last + 1).filter((line) => line.trim()).map((line) => line.trim());
+  const rest = lines.slice(last + 1).map((line) => (line.trim() ? sentencesOf(line).filter((sentence) => !isSkip(sentence)).join(" ") || null : "")).filter((line): line is string => line !== null)
+    .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return [`${lead ? `${lead} ` : ""}${LIGHT_SKIP}`, questions.join("\n"), rest].filter(Boolean).join("\n\n");
+}

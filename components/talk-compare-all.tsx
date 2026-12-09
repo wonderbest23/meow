@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { ChevronLeft } from "lucide-react";
 import { COMPARE_ALL_TEXT, COMPARE_KEYCAPS, type TalkCompare } from "../lib/talk/compare";
 import { ScreenBackdrop } from "./screen-backdrop";
+import { bindLineBreaks } from "../lib/talk/line-breaks";
 import { useDialogFocus } from "./use-dialog-focus";
 import styles from "./talk-compare-all.module.css";
 import theme from "./workspace-theme.module.css";
@@ -31,19 +32,19 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
       </div>
     </header>
     <div className={styles.body}>
-      {compare.line && <p className={styles.line} data-talk-compare-all-line="">{compare.line}</p>}
+      {compare.line && <p className={styles.line} data-talk-compare-all-line="">{bindLineBreaks(compare.line)}</p>}
       {compare.rows.length > 0 && <div className={styles.table} role="table" aria-label={compare.title} data-talk-compare-all-table="">
         <div className={styles.head2} role="row"><span role="columnheader">{left}</span><span role="columnheader">{right}</span></div>
         {compare.rows.map((row, index) => <div key={index} className={styles.row} role="row" data-talk-compare-all-row="">
-          <span className={styles.key} role="cell">{row.name}</span><span className={styles.value} role="cell">{row.value}</span>
+          <span className={styles.key} role="cell">{bindLineBreaks(row.name)}</span><span className={styles.value} role="cell">{bindLineBreaks(row.value)}</span>
         </div>)}
       </div>}
       {/* 사진이 하나도 없는 상품 줄(가격 비교)은 빈 회색 그림 칸 격자 대신 글 목록 — 이름 · 가격을 자르지 않고, 출처 사이트는 제 줄(2026-12-09 점검 5차 G · scripts/rule-price-rows-readable.test.ts) */}
       {compare.items.length > 0 && !compare.items.some((item) => item.image) && <ol className={styles.list} data-talk-compare-all-list="">
         {compare.items.map((item, index) => <li key={index}>
           <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.listItem} data-talk-compare-all-item="">
-            <span className={styles.listName}>{COMPARE_KEYCAPS[index]} {item.name}</span>
-            {item.sub && <span className={styles.listSub} data-talk-compare-price="">{item.sub}</span>}
+            <span className={styles.listName}>{COMPARE_KEYCAPS[index]} {bindLineBreaks(item.name)}</span>
+            {item.sub && <span className={styles.listSub} data-talk-compare-price="">{bindLineBreaks(item.sub)}</span>}
             {item.source && <span className={styles.listSource} data-talk-compare-source="">{item.source}</span>}
           </a>
         </li>)}
@@ -52,8 +53,8 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
         {compare.items.map((item, index) => <li key={index}>
           <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-all-item="">
             {item.image ? <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" className={styles.photo} /> : <span className={styles.photo} aria-hidden="true" data-empty="" />}
-            <span className={styles.name}>{COMPARE_KEYCAPS[index]} {item.name}</span>
-            {item.sub && <span className={styles.sub}>{item.sub}</span>}
+            <span className={styles.name}>{COMPARE_KEYCAPS[index]} {bindLineBreaks(item.name)}</span>
+            {item.sub && <span className={styles.sub}>{bindLineBreaks(item.sub)}</span>}
           </a>
         </li>)}
       </ol>}
