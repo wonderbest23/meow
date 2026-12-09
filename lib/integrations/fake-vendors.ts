@@ -1,3 +1,4 @@
+import { ALIGO_RELAY_PATH, aligoRelaySignature } from "./sms/aligo";
 import type { Fetch } from "./sms/port";
 
 /*
@@ -5,15 +6,17 @@ import type { Fetch } from "./sms/port";
  * 진짜 연결 코드(sms/solapi.ts · esign/modusign.ts)를 그대로 지나게 하려고 HTTP 모양으로 답한다. 받은 요청은 calls 에 남는다(시험이 열쇠 · 번호가 어디로 갔는지 본다).
  *   열쇠   솔라피 apiKey 가 'BAD' 로 시작하거나 모두싸인 apiKey 가 'BAD' 로 시작하면 403(열쇠 틀림)
  *   서명   문서 상태는 status 로 바꾼다(기본 ON_GOING). COMPLETED 면 서명본 주소가 같이 온다
+ *   알리고 우리 중계 서버의 새 길(ALIGO_RELAY_PATH · 어느 주소든)을 흉내 낸다 — 알리고 열쇠(key)가 'BAD' 로 시작하면 알리고 거절(-101).
+ *          relaySecret 을 주면 서명까지 같은 열쇠로 확인하고(틀리면 401 · relayRejected 를 센다), 없으면(합성 미리보기) 머리줄 모양만 본다
  */
 export type FakeVendorCall = { url: string; method: string; headers: Record<string, string>; body: string };
-export type FakeVendors = { fetch: Fetch; calls: FakeVendorCall[]; setDocStatus(status: string): void };
+export type FakeVendors = { fetch: Fetch; calls: FakeVendorCall[]; setDocStatus(status: string): void; readonly relayRejected: number };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const FAKE_PDF = "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% fake signed copy\n%%EOF\n";
 
-export function fakeVendors(): FakeVendors {
+export function fakeVendors(opts: { relaySecret?: string } = {}): FakeVendors {
   const calls: FakeVendorCall[] = [];
-  let docStatus = "ON_GOING";
+  let docStatus = "ON_GOING", relayRejected = 0;
   const fetcher: Fetch = async (input, init) => {
     const url = String(input), method = (init?.method ?? "GET").toUpperCase();
     const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>));
@@ -42,8 +45,18 @@ export function fakeVendors(): FakeVendors {
       if (path === "/documents/doc_fake_0001") return json({ id: "doc_fake_0001", status: docStatus, file: { downloadUrl: "https://files.modusign.example/fake-signed.pdf" } });
       return json({ message: "Not found" }, 404);
     }
+    if (path === ALIGO_RELAY_PATH && method === "POST") {
+      const time = headers["x-oneul-time"] ?? "", mac = headers["x-oneul-signature"] ?? "", body = typeof init?.body === "string" ? init.body : "";
+      const signed = /^\d{10}$/.test(time) && /^[0-9a-f]{64}$/.test(mac) && (!opts.relaySecret || mac === await aligoRelaySignature(opts.relaySecret, time, body));
+      if (!signed) { relayRejected++; return json({ status: "blocked", code: "SIGNATURE_INVALID" }, 401); }
+      const data = JSON.parse(body || "{}") as { op?: string; key?: string; receivers?: unknown[]; msgType?: string };
+      if (String(data.key ?? "").startsWith("BAD")) return json({ status: "rejected", code: "ALIGO_REJECTED_-101", op: data.op, resultCode: -101 });
+      if (data.op === "remain") return json({ status: "accepted", code: "REMAIN_OK", op: "remain", resultCode: 1, sms: 500, lms: 200, mms: 50 });
+      if (data.op === "send") return json({ status: "accepted", code: "PROVIDER_ACCEPTED", op: "send", resultCode: 1, success: data.receivers?.length ?? 0, failed: 0, msgId: "fake-1", msgType: data.msgType });
+      return json({ status: "blocked", code: "INVALID_REQUEST" }, 400);
+    }
     if (url === "https://files.modusign.example/fake-signed.pdf") return new Response(new TextEncoder().encode(FAKE_PDF), { status: 200, headers: { "Content-Type": "application/pdf" } });
     return json({ message: "fake vendors: unknown host" }, 404);
   };
-  return { fetch: fetcher, calls, setDocStatus: (status) => { docStatus = status; } };
+  return { fetch: fetcher, calls, setDocStatus: (status) => { docStatus = status; }, get relayRejected() { return relayRejected; } };
 }

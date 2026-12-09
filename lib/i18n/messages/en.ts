@@ -267,6 +267,8 @@ export const en: Catalog = {
   "integ.cut": "Disconnect",
   "integ.prepare": "Get these ready first",
   "integ.signup": "Sign up",
+  "integ.copy": "Copy",
+  "integ.copied": "Copied",
   "integ.checking": "Checking",
   "integ.connect": "Connect",
   "integ.goConnect": "Go connect",
