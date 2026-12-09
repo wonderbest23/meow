@@ -121,7 +121,7 @@ async function main() {
     const blocked = createConnectBrain(SHOP);
     const history = [{ by: "agent" as const, action: { kind: "navigate" as const, url: SHOP.loginUrl }, outcome: "ok" as const }];
     const action = await blocked.next({ goal: "", recipe: connectRecipe(SHOP), vault: {}, sealed: [], history, observation: { url: "https://apply.test/sso/login", title: "Access Denied", text: "You don't have permission to access", elements: [] } });
-    assert.equal(action.kind, "fail"); assert.match((action as Extract<AgentAction, { kind: "fail" }>).reason, /접속을 막아서 연결하지 못했어요/);
+    assert.equal(action.kind, "fail"); assert.match((action as Extract<AgentAction, { kind: "fail" }>).reason, /제가 대신 열지 못하게 해 두어서 연결하지 못했어요/);
     // 대본이 낼 수 있는 걸음의 종류
     const kinds = new Set<string>();
     for (const observation of [{ url: "about:blank", title: "", text: "" }, { url: "https://apply.test/login", title: "", text: "" }, { url: "https://apply.test/form", title: "", text: "" }, { url: "https://evil.example/", title: "", text: "" }])

@@ -59,7 +59,7 @@ async function startWorkOnce(deviceBrowser: boolean | undefined, input: Record<s
 }
 
 const BLOCKED_RUN = (more: Record<string, unknown> = {}) => ({
-  id: "run-1", status: "failed" as const, result: null, ended: "그 사이트가 서버 브라우저 접속을 막았어요", goal: "무선 청소기 최저가 찾아 줘", title: "최저가 찾기",
+  id: "run-1", status: "failed" as const, result: null, ended: "그 사이트가 제가 대신 열지 못하게 해 두었어요", goal: "무선 청소기 최저가 찾아 줘", title: "최저가 찾기",
   blocked: { site: "shop.example", kind: "blocked" as const, signal: "HTTP 403" },
   steps: [{ n: 1, at: 1, by: "agent" as const, text: "검색창에 무선 청소기를 넣었어요" }, { n: 2, at: 2, by: "system" as const, text: "끝" }],
   ...more,

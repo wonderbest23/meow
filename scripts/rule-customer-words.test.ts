@@ -36,7 +36,7 @@ async function main() {
   });
 
   await rule("② 휴대폰으로 이어 가는 결과 차례 — 고정 한 줄 · 자료에 기술 말 없음, 쓰지 말 낱말 목록", async () => {
-    const run = { id: "run-1", status: "failed" as const, result: null, ended: "구글이 서버 브라우저 접속을 막았어요", goal: "울산 정책자금 찾아 줘", title: "정책자금 찾기",
+    const run = { id: "run-1", status: "failed" as const, result: null, ended: "구글이 제가 대신 열지 못하게 해 두었어요", goal: "울산 정책자금 찾아 줘", title: "정책자금 찾기",
       blocked: { site: "google.com", kind: "blocked" as const, signal: "HTTP 403" }, steps: [] };
     const out = await reportFollowUp(run, { deviceBrowser: true, startDevice: async () => ({ ok: true as const, runId: "run-dev" }) });
     assert.ok(out?.card, "이어 가는 카드");
@@ -67,6 +67,24 @@ async function main() {
     const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
     const approved = talk.slice(talk.indexOf("const approved = useCallback"), talk.indexOf("const kept = useCallback"));
     assert.match(approved, /declinedStepLine\(/);
+  });
+
+  await rule("⑤ 실패 한 줄 전부(표의 모든 종류) · 막힌 사이트 한 줄에 기술 말 없음", async () => {
+    const kinds = await import("../lib/agent/run/fail-kinds");
+    for (const kind of kinds.FAIL_KIND_NAMES) {
+      const line = kinds.failLine(kind, "정부24가");
+      assert.equal(hasBanned(line), false, `${kind}: ${line}`);
+    }
+    const { closedSiteAnswer } = await import("../lib/talk/blocked");
+    const routes = await import("../lib/agent/site-routes");
+    let seen = 0;
+    for (const route of routes.SITE_ROUTES) for (const host of route.hosts) for (const deviceBrowser of [true, false]) {
+      const answer = closedSiteAnswer(`https://${host}/`, { deviceBrowser });
+      if (!answer) continue;
+      seen += 1;
+      assert.equal(hasBanned(answer.say), false, `${route.name}: ${answer.say}`);
+    }
+    assert.ok(seen > 0, "막힌 사이트가 표에 하나는 있다");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
