@@ -38,10 +38,17 @@ function cleanRows(raw: unknown): TalkRow[] {
   return (Array.isArray(raw) ? raw : []).flatMap((item) => { const row = (item ?? {}) as Record<string, unknown>; return str(row.label, 60) && str(row.value, 300) ? [{ label: row.label, value: row.value, ...(row.guess === true ? { guess: true } : {}) }] : []; }).slice(0, 6);
 }
 
+/** 길면 버리지 않고 줄인다(끝에 …) — 글이 아니면 null */
+const cut = (value: unknown, max: number): string | null => (typeof value === "string" ? (value.length <= max ? value : `${value.slice(0, max - 1)}…`) : null);
+/*
+ * 끝난 결과 — 글이 길어도 결과를 버리지 않고 줄인다. 버리면 카드가 '안 끝난 일'로 보여 지킴이가 다시 붙고 '생각하는 중'이 되살아난다
+ * (2026-12-09 점검 3차 20-c: 300자 넘는 요약 → 결과 사라짐 → 생각하는 중 + 맨 아래로 되풀이 — scripts/rule-finished-job-stays.test.ts)
+ */
 function cleanOutcome(raw: unknown): TalkTaskOutcome | null {
   const outcome = (raw ?? {}) as Record<string, unknown>;
-  if ((outcome.status !== "done" && outcome.status !== "failed" && outcome.status !== "stopped") || !str(outcome.line, 300)) return null;
-  return { status: outcome.status, line: outcome.line, ...(str(outcome.label, 40) && outcome.label ? { label: outcome.label } : {}), ...(str(outcome.value, 120) && outcome.value ? { value: outcome.value } : {}) };
+  const line = cut(outcome.line, 300), label = cut(outcome.label, 40), value = cut(outcome.value, 120);
+  if ((outcome.status !== "done" && outcome.status !== "failed" && outcome.status !== "stopped") || line === null) return null;
+  return { status: outcome.status, line, ...(label ? { label } : {}), ...(value ? { value } : {}) };
 }
 
 /** 서류 카드의 목록 — 모양이 맞는 줄만(글은 길이를 자른다). 상태 · 색 이름은 정해진 것만 */

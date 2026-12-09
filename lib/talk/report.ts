@@ -1,4 +1,5 @@
 import { isDeclinedLine, pressedLabel, pressedSaid } from "../agent/run/approval";
+import { CUSTOMER_BANNED, hasBanned } from "./customer-words";
 import { failShape, isFailLine, waysQuestion } from "../agent/run/fail-kinds";
 import type { RunState } from "../agent/run/types";
 import { afterServerBlocked, routeFacts, routeOrDefault, routeSay, type RouteKind } from "../agent/site-routes";
@@ -116,15 +117,21 @@ function blockedReport(run: WorkReportRun & { blocked: NonNullable<RunState["blo
   const why = qr ? "this site's login asks to scan a QR code with a phone, which the founder cannot do while the server browser shows it on that same phone" : "this site does not let the server browser in";
   const PLAIN = "Do not offer to try the server browser again, do not mention technical words (API, HTTP numbers, names of blocking systems), add no facts that are not here, and do not open a set-up question or offer reply options in this turn.";
   if (next === "device_browser" && context.continued) {
+    /*
+     * 휴대폰으로 이어 가는 차례 — 손님 글에 기술 말이 나가지 않게(2026-12-09 점검 3차 17 · 20: '구글이 서버 브라우저 접속을 막아서 … 진행 상황만 한 줄로').
+     * 기술 말이 든 까닭 줄 · 고정 한 줄은 싣지 않고, 화면 동작 설명은 빼고, 쓰지 말 낱말 목록을 준다(data/talk/customer-words.json — scripts/rule-customer-words.test.ts)
+     */
+    const plainEnded = ended && !hasBanned(ended) ? ended : "";
+    const plainWhy = qr ? why : "this site could not be opened from here";
     const lines = [
       ...head,
-      `상태: ${qr ? "로그인이 휴대폰으로 QR 코드를 찍는 방식이라" : "서버 브라우저가 막혀서"}, 하던 일을 손님 휴대폰 안 브라우저로 이어서 시작함(작업 카드가 이미 보임)`,
-      ...(ended ? [`까닭: ${ended}`] : []),
+      `상태: ${qr ? "로그인이 휴대폰으로 QR 코드를 찍는 방식이라" : "이 사이트는 여기서 열리지 않아서"}, 하던 일을 손님 휴대폰 안 브라우저로 이어서 시작함(작업 카드가 이미 보임)`,
+      ...(plainEnded ? [`까닭: ${plainEnded}`] : []),
       `Site: ${route.name}`,
       DATA,
-      `Tell the founder in one short sentence that ${why}, so the same job now continues in the browser inside their phone. It is NOT finished - do not say it is done. Its screen stays hidden and one status line shows the progress; they are asked only when their own hand is needed (login, identity check, approval). ${PLAIN}`,
+      `Tell the founder in one short, plain sentence that ${plainWhy}, so the same job now continues on their phone. It is NOT finished - do not say it is done. They will be asked only when their own hand is needed (login, identity check, approval). Do not describe how the screen or progress is shown. Never use these words: ${CUSTOMER_BANNED.join(", ")}. ${PLAIN}`,
     ];
-    return { state: lines.join("\n"), say: [endedLine, routeSay(route, "device_browser")].filter(Boolean).join(" ") };
+    return { state: lines.join("\n"), say: [plainEnded ? endedLine : "", routeSay(route, "device_browser")].filter(Boolean).join(" ") };
   }
   if (otherWay) {
     const lines = [

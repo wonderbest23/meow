@@ -321,6 +321,7 @@ suites.push("tab-switch-skeleton", "alert-kinds", "tab-bar-place"); // 탭을 �
 suites.push("site-check-doors"); // 사이트 점검 C(2026-12-07) — 화면이 열린 계정엔 자료 길도(문 하나) · 꺼진 기능 주소는 안 부름 · 내 설정에서 연 화면은 ← 내 설정 + 옛 2칸 막대 없음 · 도움말에 없는 화면 요소 없음 · 꺼 둔 화면은 404 · 큰 글씨 넘침 없음 · 법적 고지 전화 · 메일 링크 · 링크 이름 = 가는 곳
 suites.push("own-look"); // 우리 모양 표(lib/look/own-look.json) — 닮은 곳을 바꾼 항목은 화면 코드에 그 값이 있고, 실측 표(참고 앱) 값과 다르며, 옛 글이 남지 않는다(2026-12-08)
 suites.push("rule-priced-providers", "rule-price-compare-searched", "rule-priced-apply-card", "rule-search-page-no-ask", "rule-tool-text-gap"); // 가격 공개 업체 찾기 → 비교 → 신청 한 길(2026-12-09 손님 대화 점검 23건) — 서비스 표 줄마다 찾는 말 · 단위 · 주의 · 다음 길 · 표에 없는 서비스도 같은 길 · 지역은 손님 말에서 / 검색에 나온 주소의 줄만 카드에 · 3곳 못 되면 몇 곳 · 어디서 · '준비 중' 없음 / 세무사 · 사무실은 비교 뒤 바로 신청 카드(지역 채움) / 공개 검색 결과 페이지 여는 걸음만 묻지 않음(다른 사이트는 예전 그대로) / 도구 앞뒤 말이 붙지 않음
+suites.push("rule-knowledge-not-browser", "rule-search-home-no-ask", "rule-customer-words", "rule-memory-background", "rule-finished-job-stays", "rule-apply-asked-card", "rule-tax-facts"); // 손님 대화 점검 3차(2026-12-09) — 아는 것 묻기는 서버 브라우저로 안 감 / 검색 엔진 첫 화면 · 결과 화면은 묻지 않음 / 손님 글에 기술 말 없음 · 단계 카드 [취소] 뒤 한 줄 / 저장된 사업 · 기억은 배경(말하지 않음 · '말씀하신' 없음) / 끝난 일은 끝난 채로 그 자리 / 신청하겠다는 말엔 그 차례에 신청 카드 / 확인된 세금 사실 표
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

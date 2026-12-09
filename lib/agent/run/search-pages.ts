@@ -11,6 +11,24 @@ export const PUBLIC_SEARCH_PAGES: ReadonlyArray<{ name: string; host: string; pa
   { name: "다음 검색", host: "search.daum.net", path: "/search" },
   { name: "구글 검색", host: "www.google.com", path: "/search" },
   { name: "빙 검색", host: "www.bing.com", path: "/search" },
+  /*
+   * 검색 엔진의 첫 화면 · apex 주소 · 휴대폰 결과 주소(2026-12-09 점검 3차 17 · 20: 휴대폰 안 브라우저로 이어 간 일이 https://google.com 을 열려다
+   * '구글' 연결의 먼저 묻기에 걸려 "google.com를 열어 볼까요?" 카드가 떴다). 계정 화면(메일 · 캘린더 · 로그인 · 블로그 · 지도)은 넣지 않는다 — scripts/rule-search-home-no-ask.test.ts
+   */
+  { name: "구글 첫 화면", host: "google.com", path: "/" },
+  { name: "구글 첫 화면", host: "www.google.com", path: "/" },
+  { name: "구글 검색", host: "google.com", path: "/search" },
+  { name: "네이버 첫 화면", host: "naver.com", path: "/" },
+  { name: "네이버 첫 화면", host: "www.naver.com", path: "/" },
+  { name: "네이버 첫 화면(휴대폰)", host: "m.naver.com", path: "/" },
+  { name: "네이버 검색 첫 화면", host: "search.naver.com", path: "/" },
+  { name: "네이버 검색(휴대폰)", host: "m.search.naver.com", path: "/search.naver" },
+  { name: "다음 첫 화면", host: "daum.net", path: "/" },
+  { name: "다음 첫 화면", host: "www.daum.net", path: "/" },
+  { name: "다음 검색(휴대폰)", host: "m.search.daum.net", path: "/search" },
+  { name: "빙 첫 화면", host: "bing.com", path: "/" },
+  { name: "빙 첫 화면", host: "www.bing.com", path: "/" },
+  { name: "빙 검색", host: "bing.com", path: "/search" },
 ];
 
 /** 이 주소가 허용 목록의 공개 검색 결과 페이지인가 */

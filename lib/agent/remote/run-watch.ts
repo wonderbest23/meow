@@ -32,8 +32,10 @@ export const runEnded = (status: string | undefined) => ENDED.has(String(status)
 /** 일 카드에 적어 둘 끝난 결과 — 실시간 통로로 알았든 지킴이로 알았든 같은 모양(대화 기록 · 결과 차례가 실패했을 때의 한 줄) */
 export function workOutcome(run: WatchedRun): { status: "done" | "stopped" | "failed"; line: string; label?: string; value?: string } {
   const status = run.status === "done" ? "done" : run.status === "stopped" ? "stopped" : "failed";
-  const line = (status === "done" ? run.result?.summary : run.ended) || (status === "done" ? "끝났어요" : "멈췄어요");
-  return { status, line, ...(run.result?.label ? { label: run.result.label } : {}), ...(run.result?.value ? { value: run.result.value } : {}) };
+  const full = (status === "done" ? run.result?.summary : run.ended) || (status === "done" ? "끝났어요" : "멈췄어요");
+  // 대화 저장 거르기(lib/talk/storage.ts cleanOutcome)와 같은 길이로 — 긴 요약 때문에 결과가 사라지지 않게(scripts/rule-finished-job-stays.test.ts)
+  const cap = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
+  return { status, line: cap(full, 300), ...(run.result?.label ? { label: cap(run.result.label, 40) } : {}), ...(run.result?.value ? { value: cap(run.result.value, 120) } : {}) };
 }
 
 /** GET /api/agent/runs/:id 한 번 — 던지지 않는다 */

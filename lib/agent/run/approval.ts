@@ -116,6 +116,15 @@ export function approvalSaid(name: string | undefined, chosen: "approve" | "decl
   if (chosen === "approve") return words.yes;
   return declineCloses(name) ? `${words.dont} 말고 브라우저를 닫아 주세요.` : `${words.dont} 말고 취소해 주세요.`;
 }
+/**
+ * 단계 카드(열기 · 누르기 · 채우기)의 [취소] 뒤 화면이 남기는 한 줄 — 그 걸음 하나만 하지 않고 일은 다른 길로 이어 간다(브라우저를 닫지 않는다 · declineCloses).
+ * 2026-12-09 점검 3차 17: 'google.com를 열어 볼까요?'에 [취소]를 누르자 말 없이 일이 이어져 손님은 취소가 무엇을 했는지 몰랐다.
+ * 되돌리기 어려운 단추 카드 · 전화 카드는 null(엔진의 '…않고 브라우저를 닫았어요' 한 줄 · 전화 카드 글이 그대로). 규칙 시험: scripts/rule-customer-words.test.ts
+ */
+export function declinedStepLine(name: string | undefined): string | null {
+  const step = Object.values(STEP_VERBS).find((item) => item.verb === name);
+  return step ? `알겠어요. 그 곳은 ${step.dont} 않고, 다른 길로 이어서 할게요.` : null;
+}
 /** [취소] 뒤 엔진의 한 줄 — 무엇을 안 했고 무엇을 닫았는지(실측 2026-12-06 상황 2-다). 사이트 이름을 모르면 브라우저만 */
 export function declinedLine(name: string | undefined, site?: string): string {
   const where = site?.replace(/\s+/g, " ").trim().slice(0, 20);
