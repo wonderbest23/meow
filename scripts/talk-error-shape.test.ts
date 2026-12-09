@@ -26,10 +26,10 @@ assert.match(TALK_MESSAGES.unsent, /보낸 말은 그대로 있어요/, "못 보
 
 // ── 거절돼도 보낸 말을 지우지 않는다 ──
 const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
-const refused = talk.match(/const refused = \(why: string\) => \{[\s\S]*?\n {4}\};/)?.[0] ?? "";
+const refused = talk.match(/const refused = \(why: string, kind: TalkFailKind\) => \{[\s\S]*?\n {4}\};/)?.[0] ?? "";
 assert.ok(refused, "거절 처리가 있다");
 assert.ok(!/message\.id !== said\.id/.test(refused), "손님 말풍선을 거두지 않는다");
-assert.ok(/sendError: why/.test(refused), "말풍선을 실패(sendError = 까닭 → '전송 안 됨')로 남긴다");
+assert.ok(/sendMark\(why, kind\)/.test(refused), "말풍선을 실패(sendError = 까닭 → '전송 안 됨' · sendFail = 그 종류 — lib/talk/send-fail.ts)로 남긴다");
 assert.ok(/setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\)/.test(refused), "입력창이 비었을 때만 글을 돌려준다(쓰던 글을 덮지 않는다)");
 assert.ok(/setBand\(why\)/.test(refused), "까닭은 띠에");
 

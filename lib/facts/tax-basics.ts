@@ -1,5 +1,6 @@
 import raw from "../../data/facts/tax-basics.json";
 import holidaysRaw from "../../data/facts/kr-holidays.json";
+import { SOURCE_SENTENCE_RULE } from "../talk/customer-words";
 
 /*
  * 확인된 세금 · 신고 사실 표 — 정본은 data/facts/tax-basics.json 한 곳('지침 = 자료 표'). 지침에 숫자를 글로 넣지 않는다.
@@ -29,7 +30,7 @@ export function matchFacts(text: unknown): FactRow[] {
 }
 
 export const FACTS_HEAD = "[세금 사실 — 공식 안내 페이지를 직접 읽고 적은 줄. 손님 말과 맞는 줄만 실었다. 손님에게 근거를 말할 때는 이 자료를 부르는 내부 이름(무슨 표 · 무슨 사실 같은 말)을 쓰지 말고 출처 이름으로 말한다 — 예: '국세청 안내 기준이에요']";
-export const FACTS_RULE = "When a row below answers the founder's question, answer with that row's numbers and dates exactly, then name its source in a few words (for example \"국세청 안내 기준이에요\"). Do not hedge it as your memory (no \"제 기억에\", no \"확인한 값은 아니에요\") and do not add numbers, dates or law article numbers that are not in the row. Cite a law article only when the row's 조문 field gives it. These rows are checked facts, not a request to start any job.";
+export const FACTS_RULE = "When a row below answers the founder's question, answer with that row's numbers and dates exactly, then name its source in a few words (for example \"국세청 안내 기준이에요\"). Do not hedge it as your memory (no \"제 기억에\", no \"확인한 값은 아니에요\") and do not add numbers, dates or law article numbers that are not in the row. Cite a law article only when the row's 조문 field gives it." + " " + SOURCE_SENTENCE_RULE + " These rows are checked facts, not a request to start any job.";
 
 /* ───────── 다음 마감 — 오늘 날짜(한국 시간)로 코드가 센다 ───────── */
 type Holidays = { fixed: readonly string[]; dated: readonly string[] };

@@ -38,15 +38,26 @@ export type TalkTurnDeps = { model: TalkModel; system: string; tools: readonly T
 export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: string[] };
 
 /** 지난 대화를 AI 에게 줄 모양으로 — 글만, 길이 제한, 손님 말로 시작, 개인 식별 정보 모양은 가린다 */
-export function talkMessages(input: TalkTurnInput): TurnMessage[] {
+/*
+ * 바로 앞 AI 차례가 코드가 쓴 고정 질문일 때 손님 말 블록에 붙는 한 줄 — 지난 차례는 지우지 않고(손님 답이면 그대로 이어 가야 한다) '할 일 아님'만 밝힌다.
+ * 2026-12-10 점검 7차 1: 서명 고정 질문(도구의 before — lib/integrations/document-asks.ts) 뒤 새 주제 "동네에 작은 꽃집을 열고 싶어요"에
+ *   AI 가 "방금 근로계약서 얘기를 하던 중이라 … 알바생 서명 건도 이어서 진행할까요, 아니면 꽃집 준비가 먼저인가요?" — 기록에는 AI 가 한 말처럼 남아 풀어야 할 열린 일로 읽혔다.
+ * 어느 도구가 쓴 글인지는 그 도구의 wrote 가 가린다. 규칙 시험: scripts/rule-topic-switch-clean.test.ts
+ */
+export const CODE_ASK_NOTE = "[지난 차례] Your last message above was written by the service, not by you: fixed questions it asks before it can do that job. It is background only, not an open task. If the founder's latest message answers those questions, carry on with that job. Otherwise answer the latest message on its own: do not mention those questions, that job or its topic, and never ask which to do first.";
+
+export function talkMessages(input: TalkTurnInput, tools: readonly Pick<TalkTool, "wrote">[] = []): TurnMessage[] {
   const turns = input.history.filter((turn) => (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim()).slice(-TALK_LIMITS.historyTurns);
   // AI 가 먼저 한 말로 시작하면(예: 프로필 ⋮ → 고치기의 먼저 말 — 지금 예약 설정) 버리지 않고 앞에 손님 자리 한 줄을 둔다(모델은 손님 말로 시작해야 한다)
   if (turns.length && turns[0].role !== "user") turns.unshift({ role: "user", text: TALK_OPENED_BY_APP });
   const past: TurnMessage[] = turns.map((turn) => ({ role: turn.role, content: maskPii(turn.text.trim().slice(0, TALK_LIMITS.historyText)) }));
+  // 바로 앞 AI 차례가 코드가 쓴 고정 질문이면 '배경, 할 일 아님' 한 줄(사업 상태 블록 앞)
+  const last = turns.at(-1);
+  const codeAsk = last?.role === "assistant" && tools.some((tool) => tool.wrote?.(last.text) === true);
   // 사업 상태(서버가 만든 자료)는 손님 말 앞 블록에 — 지침(캐시)에는 넣지 않는다
   // 첨부(그림 · 문서)는 맨 앞, 사업 상태 · 손님 말은 그 뒤 글 블록 — 캐시 꼬리는 글 블록에 걸린다. 첨부만 보낸 말이면 손님 말 블록이 없다
   const said = maskPii(input.message);
-  return [...past, { role: "user", content: [...(input.attachments ?? []), { type: "text", text: input.state }, ...(said.trim() ? [{ type: "text", text: said }] : [])] }];
+  return [...past, { role: "user", content: [...(input.attachments ?? []), ...(codeAsk ? [{ type: "text" as const, text: CODE_ASK_NOTE }] : []), { type: "text", text: input.state }, ...(said.trim() ? [{ type: "text", text: said }] : [])] }];
 }
 
 export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Promise<TalkTurnResult> {
@@ -88,7 +99,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (tail) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${tail}`, seg: seg || 1 }); spoke = true; turn.tail = []; }
   };
   const tools = readyTools(deps.tools, context), definitions = tools.map((tool) => { const shaped = tool.shape?.(context); return { name: tool.name, description: shaped?.description ?? tool.description, input_schema: shaped?.input_schema ?? tool.input_schema }; });
-  const messages = talkMessages(input), toolCalls: string[] = [];
+  const messages = talkMessages(input, deps.tools), toolCalls: string[] = [];
   let spoke = false, seg = 0;
   /** 이번 차례에 AI 글이 처음 나간 걸음 — 글을 모두 쓰는 도구(narrated)가 돌면 거기서부터 거둔다 */
   let firstSaid = 0;

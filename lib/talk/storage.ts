@@ -19,6 +19,7 @@ import { WORK_RUNNING_MARK } from "./work-active";
 import { cleanAgain, cleanQueued } from "./work-line-keep";
 import { isRunEnd } from "./browser-card";
 import { backupBeforeHiding, deviceHiddenBefore, visibleAt } from "../visibility/hidden-before";
+import { isTalkFailKind } from "./send-fail";
 
 /*
  * 자율 채팅의 대화 기록 — 이 기기(localStorage)에 사업별로 둔다. 서버 기록(TALK_HISTORY_ENABLED=1 · lib/talk/history.ts)이 켜져 있으면 화면이 열 때 서버 기록과 합친다(서버가 기준 — lib/talk/history-sync.ts).
@@ -146,6 +147,8 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     // 이 말에서 줄 선 부탁들 — 앱을 닫았다 열어도 줄이 남게(lib/talk/work-line-keep.ts)
     const queued = message.role === "user" ? cleanQueued(message.queued) : [];
     const sendError = message.role === "user" && str(message.sendError, 200) && message.sendError.trim() ? message.sendError : null;
+    // 못 보낸 까닭의 종류 — 까닭 글이 있을 때만(다시 열어도 한도 띠가 연결 띠로 바뀌지 않게 · lib/talk/send-fail.ts)
+    const sendFail = sendError && isTalkFailKind(message.sendFail) ? message.sendFail : null;
     const replied = (message.replyTo ?? {}) as Record<string, unknown>;
     const replyTo = str(replied.text, 200) && replied.text.trim() ? { text: replied.text, role: replied.role === "user" ? "user" as const : "assistant" as const } : null;
     // 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) — 정수 · 글 길이 안 · 64개까지
@@ -157,7 +160,7 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const thinking = message.role === "assistant" ? cleanThinking(message.thinking) : null;
     // 손님 말의 출처(둘러보기 [시작] — lib/talk/from.ts) — 손님 말에만
     const from = message.role === "user" ? cleanTalkFrom(message.from) : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(again ? { again } : {}), ...(queued.length ? { queued } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}), ...(from ? { from } : {}) }];
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(again ? { again } : {}), ...(queued.length ? { queued } : {}), ...(sendError ? { sendError } : {}), ...(sendFail ? { sendFail } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}), ...(from ? { from } : {}) }];
   }).slice(-TALK_KEEP);
 }
 

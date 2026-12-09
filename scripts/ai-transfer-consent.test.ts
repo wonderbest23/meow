@@ -296,13 +296,13 @@ assert.ok(!/isOperator|operator/i.test(read("lib/consent/ai-consent-gate.ts")), 
 const talk = read("app/plan/talk/Talk.tsx");
 // 동의 안 함/필요 답(403 · 까닭 있음)은 거절 길(refused)로 간다 — 말풍선을 거두고 까닭은 입력창 위 띠, 쓴 말은 입력창으로(입력창이 비어 있을 때). 저절로 다시 보내지 않는다
 // 거절 답은 실패 표(lib/talk/fail-table.ts)를 지나 — 동의 코드는 거절 길(저절로 다시 아님), 띠의 한 줄은 동의 문구
-assert.match(talk, /talkFailure\(\{ status: res\.status, code: body\?\.error\?\.code, message: body\?\.error\?\.message \}\), why = failure\.line;\s*if \(said\.report\) fail\([^;]*\); else if \(failure\.next === "auto"\) offline\(\); else refused\(why\);/, "자율 채팅이 거절 답을 거절(쓴 말 보존) 길로 보내지 않아요");
+assert.match(talk, /talkFailure\(\{ status: res\.status, code: body\?\.error\?\.code, message: body\?\.error\?\.message \}\), why = failure\.line;\s*if \(said\.report\) fail\([^;]*\); else if \(failure\.next === "auto"\) offline\(failure\.kind\); else refused\(why, failure\.kind\);/, "자율 채팅이 거절 답을 거절(쓴 말 보존) 길로 보내지 않아요");
 for (const [code, message] of [[AI_CONSENT_REQUIRED_CODE, AI_CONSENT_MESSAGES.required], [AI_CONSENT_DECLINED_CODE, AI_CONSENT_MESSAGES.declined]] as const) {
   const failure = talkFailure({ status: 403, code, message });
   assert.ok(failure.next !== "auto" && failure.line === message, `${code}: 동의 거절은 거절 길(쓴 말 보존) · 동의 문구 그대로`);
 }
 assert.match(talk, /const refused = [\s\S]{0,400}setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\)/, "보내지 못한 말을 입력창으로 돌려놓지 않아요");
-assert.ok(!/const refused = \(why: string\) => \{[^}]*pending\.current\.add/.test(talk), "거절된 말을 저절로 다시 보내면 안 돼요");
+assert.ok(!/const refused = \(why: string, kind: TalkFailKind\) => \{[^}]*pending\.current\.add/.test(talk), "거절된 말을 저절로 다시 보내면 안 돼요");
 // 둘러보기 [시작] · 사례 문장은 보내지 않고 입력창 초안으로 — 동의 전에는 아무것도 나가지 않고, 거절해도 초안이 남는다
 assert.match(talk, /const opened = takeTalkOpen\(window\);\s*\n\s*if \(opened\.draft\) setDraft\(opened\.draft\)/, "둘러보기 문장이 입력창 초안으로 들어가지 않아요");
 console.log("f) 미들웨어 · 모든 화면 카드 · 설정 철회 줄 · 운영자 예외 없음");

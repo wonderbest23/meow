@@ -33,6 +33,9 @@ export function documentAskText(kind: Kind, via: "link" | "service"): string {
   return `모음함에 ${kind.title}가 아직 없어서 먼저 만들어야 해요. 아래 ${kind.asks.length}가지만 알려 주세요.\n\n${list}\n\n${next}`;
 }
 
+/** 이 글이 코드가 쓴 고정 목록 글인가(어느 종류 · 어느 길이든) — 지난 차례를 배경으로 표시할 때(lib/talk/engine.ts talkMessages · 도구의 wrote) */
+export const isDocumentAskText = (text: string): boolean => DOCUMENT_ASK_KINDS.some((kind) => (["link", "service"] as const).some((via) => text.includes(documentAskText(kind, via))));
+
 /** 모음함에 그 종류 문서가 있나 — 번호로 가리킨 문서면 있다고 보고, 맨 위 문서(latest)는 제목이 그 종류 이름일 때만 */
 async function hasDocument(integrations: NonNullable<TalkToolContext["integrations"]>, kind: Kind, ref: string): Promise<boolean> {
   const doc = await integrations.document(ref || "latest").catch(() => null);

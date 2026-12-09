@@ -80,11 +80,11 @@ async function main() {
   });
 
   await rule("b) 보내기 실패 — 끊기면 말풍선은 남고 '전송 안 됨' · 띠 · 저절로 다시(단추 없음) · 거절이면 말풍선은 '전송 안 됨'으로 남고 쓴 말은 입력창에 · 그 말은 AI 기록에 넣지 않는다", () => {
-    assert.match(talk, /const offline = \(\) => \{[\s\S]*?pending\.current\.add\(said\.id\); setCut\(true\);[\s\S]*?sendError: TALK_MESSAGES\.unsent/, "끊기면 말풍선에 '전송 안 됨' 표시를 달고 다시 보낼 말로 둔다");
-    assert.ok(!/const offline = \(\) => \{[^}]*setDraft/.test(talk), "끊긴 말은 입력창에 되돌리지 않는다(말풍선이 남고 저절로 보낸다)");
-    assert.match(talk, /const refused = \(why: string\) => \{[\s\S]*?message\.id === said\.id \? \{ \.\.\.message, sendError: why \}[\s\S]*?setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\); setBand\(why\);/, "거절은 말풍선을 '전송 안 됨'으로 남기고 쓴 말을 입력창에(비었을 때), 까닭은 띠에 — scripts/talk-error-shape.test.ts");
+    assert.match(talk, /const offline = \([^)]*\) => \{[\s\S]*?pending\.current\.add\(said\.id\); setCut\(true\);[\s\S]*?\.\.\.sendMark\(TALK_MESSAGES\.unsent, kind\)/, "끊기면 말풍선에 '전송 안 됨' 표시를 달고 다시 보낼 말로 둔다");
+    assert.ok(!/const offline = \([^)]*\) => \{[^}]*setDraft/.test(talk), "끊긴 말은 입력창에 되돌리지 않는다(말풍선이 남고 저절로 보낸다)");
+    assert.match(talk, /const refused = \(why: string, kind: TalkFailKind\) => \{[\s\S]*?message\.id === said\.id \? \{ \.\.\.message, \.\.\.sendMark\(why, kind\) \}[\s\S]*?setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\); setBand\(why\);/, "거절은 말풍선을 '전송 안 됨'으로 남기고 쓴 말을 입력창에(비었을 때), 까닭은 띠에 — scripts/talk-error-shape.test.ts");
     // 거절 답은 실패 표로 읽는다(lib/talk/fail-table.ts) — 까닭 코드가 있으면 거절(표의 한 줄), 코드 없는 응답 없음 · 408 · 5xx 는 끊김(저절로 다시)
-    assert.match(talk, /talkFailure\(\{ status: res\.status, code: body\?\.error\?\.code, message: body\?\.error\?\.message \}\), why = failure\.line;\s*if \(said\.report\) fail\([^;]*\); else if \(failure\.next === "auto"\) offline\(\); else refused\(why\);/, "서버가 까닭을 주면 거절, 아니면(연결 · 관문) 끊김");
+    assert.match(talk, /talkFailure\(\{ status: res\.status, code: body\?\.error\?\.code, message: body\?\.error\?\.message \}\), why = failure\.line;\s*if \(said\.report\) fail\([^;]*\); else if \(failure\.next === "auto"\) offline\(failure\.kind\); else refused\(why, failure\.kind\);/, "서버가 까닭을 주면 거절, 아니면(연결 · 관문) 끊김");
     assert.notEqual(talkFailure({ status: 429, code: "TALK_DAILY_LIMIT", message: "오늘 쓸 수 있는 대화를 다 썼어요. 내일 보내 주세요." }).next, "auto", "까닭 있는 거절은 저절로 다시 보내지 않는다");
     for (const status of [0, 408, 502, 503]) assert.equal(talkFailure({ status }).next, "auto", `코드 없는 ${status} 는 끊김 — 저절로 다시`);
     assert.match(talk, /catch \{ if \(reached && finish\) await recover\(\); else if \(reached \|\| said\.report\) fail\(TALK_MESSAGES\.failed\); else offline\(\); \}/, "연결이 끊겨도 끊김으로(답을 받기 시작한 뒤면 답 실패 — 서버가 끝까지 하는 차례면 서버 기록에서 채움, scripts/talk-finish.test.ts)");
