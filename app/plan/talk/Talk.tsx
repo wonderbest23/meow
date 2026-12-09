@@ -33,7 +33,7 @@ import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAns
 import { recoverTalkTurn, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
 import { epochChanged, keepAcrossEpoch, knownEpoch, rememberEpoch } from "../../../lib/talk/seq-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
-import { approvalSaid } from "../../../lib/agent/run/approval";
+import { approvalSaid, declinedStepLine } from "../../../lib/agent/run/approval";
 import { TalkPill } from "../../../components/talk-pill";
 import { STATUS_WORDS } from "../../../lib/agent/status-words";
 import { rememberApprovalThumb, TalkCardView, type WorkPatch } from "./TalkCards";
@@ -681,7 +681,9 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     if (card.thumb) rememberApprovalThumb(cardId, card.thumb);
     if (shots.current && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
     const kept: TalkCard = { kind: "approval", id: cardId, title: card.title, line: "", ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), pairs: card.pairs ?? [], verb: card.verb, question: card.question, chosen: card.chosen };
-    keepInTalk([{ id: uid(), role: "assistant", text: "", at, cards: [kept] }, said], from);
+    // 단계 카드(열기 · 누르기 · 채우기)의 [취소] — 그 걸음만 하지 않고 일은 이어 간다는 한 줄(lib/agent/run/approval.ts declinedStepLine). AI 에게는 보내지 않는다
+    const after = card.chosen === "decline" ? declinedStepLine(card.verb) : null;
+    keepInTalk([{ id: uid(), role: "assistant", text: "", at, cards: [kept] }, said, ...(after ? [{ id: uid(), role: "assistant" as const, text: after, at: at + 2 }] : [])], from);
     setSeen(said.id);
   }, [keepInTalk]);
   /*

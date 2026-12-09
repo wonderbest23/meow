@@ -6,6 +6,24 @@ import { APPLY_SAY } from "./copy";
 import { cleanPrefill } from "./domain";
 import { chatFieldsFor, isApplyKind, OFFICE_UNDECIDED, APPLY_OFFICES, findField, type ApplyKind } from "./fields";
 import { detectRegion } from "../providers/region";
+import regionTable from "../../data/providers/regions.json";
+
+/*
+ * 손님 말(최근부터)의 동네 이름 → "시도 시군구" — 손으로 넣은 동네 표(areas: 판교 · 송도 · 서면 …)만, 뒤에 장소 말(에 · 에서 · 쪽 · 근처 · 역)이 올 때만.
+ * 줄인 시군구 이름(기장 · 고양)은 보지 않는다 — "기장 맡기고 싶어"가 부산 기장군이 되지 않게(scripts/apply-request.test.ts 11)
+ */
+const AREAS = Object.entries((regionTable as { areas?: Record<string, string> }).areas ?? {});
+const areaRegion = (said: readonly string[]) => {
+  for (let i = said.length - 1; i >= 0; i--) {
+    const line = typeof said[i] === "string" ? said[i] : "";
+    for (const [name, where] of AREAS) {
+      const at = line.indexOf(name);
+      if (at < 0 || (at > 0 && /[가-힣]/.test(line[at - 1])) || !/^(?:에서|에|쪽|근처|역|\s|[,.!?]|$)/.test(line.slice(at + name.length))) continue;
+      return where.replace("|", " ");
+    }
+  }
+  return "";
+};
 
 /*
  * 대화 도구 apply_request — 신청 카드만 낸다(저장 · 알림은 손님이 시트에서 [신청하기]를 누를 때 /api/apply 가). 스위치가 켜졌을 때만 도구 목록에 붙는다(lib/apply/server.ts applyTalkTools).
@@ -32,14 +50,15 @@ export function applyPrefill(kind: ApplyKind, input: Record<string, unknown>, sa
     if (field.type === "text" && !saidIn(value, said)) continue;
     raw[field.id] = value;
   }
-  if (!raw.region) { const region = detectRegion(said); if (region) raw.region = region; }
+  // 행정구역 이름이 없으면 동네 이름(판교 · 송도 · 서면 …)의 시군구로(data/providers/regions.json areas — 2026-12-09 점검 3차 12: "판교에서 …"인데 지역 칸이 비었다)
+  if (!raw.region) { const region = detectRegion(said) || areaRegion(said); if (region) raw.region = region; }
   return cleanPrefill(kind, raw, now);
 }
 
 export const APPLY_TOOL: TalkTool = {
   name: "apply_request", status: "ready", activity: STATUS_WORDS.command, ends: true,
   when: "the founder wants to sign a contract with a 비상주 사무실 / 공유 오피스 (business address office) they picked or compared, or asks to be connected to a 세무사 (tax accountant) for bookkeeping, tax filing, incorporation or a consultation",
-  description: "Show an application card inside the chat: kind \"office\" (사무실 계약 신청) or \"tax\" (세무사 상담 신청). Prefill only what the founder already said in this conversation - the card shows it and the founder only checks it; leave out anything they did not say. Never pass the founder's name, phone number or email (they type those themselves on the form), and never pass 주민등록번호, passwords, 홈택스 or certificate details, card or bank account numbers. Nothing is sent until the founder checks the form, ticks the two consents and taps 신청하기. Applications go to 오늘창업's operator first, who contacts the founder within 2 business days; for a 세무사, the founder's contact details are not passed to any accountant until the founder chooses one. 오늘창업 takes no money for connecting a 세무사. Do not say it was applied or sent. After the card say at most one short line.",
+  description: "Show an application card inside the chat: kind \"office\" (사무실 계약 신청) or \"tax\" (세무사 상담 신청). Prefill only what the founder already said in this conversation - the card shows it and the founder only checks it; leave out anything they did not say. Never pass the founder's name, phone number or email (they type those themselves on the form), and never pass 주민등록번호, passwords, 홈택스 or certificate details, card or bank account numbers. Nothing is sent until the founder checks the form, ticks the two consents and taps 신청하기. Applications go to 오늘창업's operator first, who contacts the founder within 2 business days; for a 세무사, the founder's contact details are not passed to any accountant until the founder chooses one. 오늘창업 takes no money for connecting a 세무사. Do not say it was applied or sent. After the card say at most one short line. When the founder says they want to apply, sign or be connected, call this in the same turn - never ask \"신청서를 띄워 드릴까요?\" first.",
   input_schema: { type: "object", properties: {
     kind: { type: "string", enum: ["office", "tax"] },
     bizType: { type: "string", enum: enumOf("bizType"), description: "personal 개인사업자 · corp 법인 · planned 아직 없음(설립 예정) - only if said." },

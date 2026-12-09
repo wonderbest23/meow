@@ -1,4 +1,5 @@
 import { STATUS_WORDS } from "../agent/status-words";
+import { customerStepLine } from "./customer-words";
 import { maskPii } from "./pii";
 import type { TalkCard, TalkEvent, TalkMessage } from "./protocol";
 import { isSilentAnswer } from "./no-reply";
@@ -250,7 +251,8 @@ export function workThinking(prev: TalkThinking | undefined, run: ThinkingRun, n
     if (step.by !== "agent") continue;
     const host = opts.startUrl ? hostOf(opts.startUrl) : "";
     const first = !next.lines.length && /^사이트에 접속했어요$/.test(String(step.text).trim());
-    next = withLine(next, first ? thinkingLine(host ? `${host} 여는 중` : THINKING_WORDS.site) : stepWord(String(step.text)), now);
+    // 걸음 이름의 기술 말 · 뜻 없는 줄(닫기 · 광고 누르기)은 손님 글 표로 거른다(lib/talk/customer-words.ts)
+    next = withLine(next, first ? thinkingLine(host ? `${host} 여는 중` : THINKING_WORDS.site) : customerStepLine(stepWord(String(step.text))), now);
   }
   if (status === "needs_human" && !next.wait) next = withLine({ ...next, wait: true }, THINKING_WORDS.wait, now);
   if (ENDED.has(status)) next = { ...without(next, "wait"), endedAt: now, end: status as TalkThinkingEnd };
@@ -259,7 +261,10 @@ export function workThinking(prev: TalkThinking | undefined, run: ThinkingRun, n
 
 /** 일 카드에 적을 것 — run(작업 서버 상태)이 있으면 덩어리로 바꿔 넣는다. 바뀐 것이 하나도 없으면 null(적지 · 올리지 않는다) */
 export function workPatchOf<P extends { run?: ThinkingRun; at?: number; runId?: string; outcome?: unknown }>(card: TalkCard | undefined, patch: P, now: number): (Omit<P, "run"> & { thinking?: TalkThinking }) | null {
-  const { run, ...rest } = patch;
+  const { run, ...given } = patch;
+  // 이미 끝난 일 카드(같은 일)에 또 온 끝 소식은 자리(at) · 결과를 바꾸지 않는다 — 지킴이 · 실시간 통로가 두 번 알려도 카드가 맨 아래로 내려오지 않게(scripts/rule-finished-job-stays.test.ts)
+  const settled = card?.kind === "work" && Boolean(card.outcome) && (!given.runId || given.runId === card.runId);
+  const rest = settled ? (Object.fromEntries(Object.entries(given).filter(([key]) => key !== "at" && key !== "outcome")) as typeof given) : given;
   const before = card?.kind === "work" ? card.thinking : undefined;
   const thinking = run && card?.kind === "work" && !card.outcome ? workThinking(before, run, now, { startUrl: card.startUrl }) : before;
   const changed = thinking !== before;
@@ -314,9 +319,11 @@ export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming
   const now = opts.now ?? Date.now();
   const top = new Map<string, ThinkingView>(), work = new Map<string, ThinkingView>(), merged = new Set<string>();
   const byId = new Map(messages.map((message) => [message.id, message]));
+  // 어느 일의 결과 차례(답) — 그 차례의 줄은 그 일의 덩어리에만 그린다. 결과 차례 안에서 이어 간 카드(휴대폰 길)가 같은 줄을 또 그리지 않게(scripts/rule-finished-job-stays.test.ts)
+  const answers = new Set(messages.flatMap((message) => (message.role === "user" && message.report?.runId ? [`${message.id}-a`] : [])));
   for (const holder of messages) for (const card of holder.cards ?? []) {
     if (card.kind !== "work" || !card.runId) continue;
-    const turn = holder.role === "assistant" ? holder.thinking : undefined;
+    const turn = holder.role === "assistant" && !answers.has(holder.id) ? holder.thinking : undefined;
     const notice = messages.find((message) => message.role === "user" && message.report?.runId === card.runId);
     const answer = notice ? byId.get(`${notice.id}-a`) : undefined;
     merged.add(holder.id); if (answer) merged.add(answer.id);

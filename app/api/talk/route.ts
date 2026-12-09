@@ -43,6 +43,8 @@ import { scheduleToolDeps } from "../../../lib/schedule/server";
 import { talkWaitWiring } from "../../../lib/wait/server";
 import { withWaitState, withWaitTools } from "../../../lib/wait/wire";
 import { applyTalkTools } from "../../../lib/apply/server";
+import { factsState } from "../../../lib/facts/tax-basics";
+import { applyCardIfAsked, withApplyEnsure } from "../../../lib/apply/asked";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
@@ -167,9 +169,10 @@ export async function POST(request: Request) {
   const turnWork = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
       let closed = false;
       // 손님에게 보인 글 · 카드(기록 · 끊김 표시용). 하루 횟수는 우리 쪽 오류로 끊긴 차례만 돌려준다 — 손님이 끊은 차례는 글이 없어도 센다(lib/talk/limits.ts)
-      const shown = { text: 0, cards: 0 };
+      // apply: 이 차례에 신청 카드가 나갔나(차례 끝 덧붙임이 또 내지 않게 — lib/apply/asked.ts)
+      const shown = { text: 0, cards: 0, apply: false };
       let cut = false;
-      const emit = (event: TalkEvent) => { recorder?.see(event); if (event.type === "text" && event.text.trim()) shown.text += 1; if (event.type === "card") shown.cards += 1; if (closed) return; try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch { closed = true; } };
+      const emit = (event: TalkEvent) => { recorder?.see(event); if (event.type === "text" && event.text.trim()) shown.text += 1; if (event.type === "card") shown.cards += 1; if (event.type === "card" && event.card.kind === "apply") shown.apply = true; if (closed) return; try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch { closed = true; } };
       // 받은 말의 번호를 흐름 첫 줄로(스위치) — 아니면 시작 기록은 AI 를 기다리게 하지 않는다
       if (seqHistory && recorder) { const accepted = await recorder.accepted().catch(() => null); if (accepted) emit({ type: "accepted", ...accepted }); }
       else void recorder?.begin();
@@ -200,6 +203,8 @@ export async function POST(request: Request) {
           identityAvailable: async () => { const result = await readAgentIdentity(identity, agentDeps); return "available" in result.body && result.body.available === true; },
           // 손님 휴대폰 안 브라우저를 쓸 수 있는가(앱 + 스위치 + 운영자) · 이 차례에 다시 열지 않을 막힌 사이트
           deviceBrowser, ...(followUp?.avoid ? { avoidSites: [followUp.avoid] } : {}),
+          // 신청 카드를 낼 수 있는 차례인가(APPLY_REQUEST_ENABLED + 저장소) — 신청을 부탁한 말이 다른 길(start_work)로 새도 그 차례에 카드를 낸다(lib/apply/asked.ts)
+          apply: Boolean(applyTalkTools()),
           // 서버 브라우저 일 — 문 걸기 · 하루 상한 · 남의 작업 막기는 /api/agent/* 와 같은 함수(lib/agent/remote/service.ts)
           ...(remote ? { work: {
             start: async (spec) => { const result = await startAgentRun(identity, spec, startDeps); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const, message: result.body.error.message }; },
@@ -256,7 +261,7 @@ export async function POST(request: Request) {
         // 열린 기다림 한 줄(문이 켜졌고 결과 차례가 아닐 때만 — 꺼짐이면 상태 덩어리 그대로)
         const waitLine = waits && !report ? await waits.state().catch(() => null) : null;
         // 사업 상태는 사업이 있거나 계획서가 켜졌을 때(손님이 원함 · 옛 스위치)만 붙인다 — 그 밖에는 머리 한 줄(lib/talk/business.ts talkStateHead)
-        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`, waitLine);
+        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message) ? `\n${factsState(turn.message)}` : ""}`, waitLine);
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)
@@ -275,8 +280,11 @@ export async function POST(request: Request) {
         // 사실 질문은 웹 검색 먼저(웹 검색이 붙은 차례에만 — lib/talk/web-sources.ts): AI 에게 가는 start_work 설명에 한 문장 + 인용 출처를 답 끝 '출처' 줄로(깨끗한 주소만). 검색이 없으면 모델 · 답 그대로
         // 가격을 공개한 업체 찾기 → 비교 카드 → 신청(lib/providers — 서비스 표 data/providers/services.json). 검색할 길이 있는 차례에만 두 도구를 덧붙이고, 그 차례 검색 바구니를 웹 검색 자리 · 도구 맥락에 같이 넘긴다
         const search = webSearchTurn({ serverTools: webSearch, voice: turn.channel === "voice" });
+        // 신청하겠다는 말인데 이 차례에 신청 카드가 없으면 차례 끝에 카드 + 한 줄(lib/apply/asked.ts) — 출처 줄 덧붙임 앞에 잇는다. 결과 차례에는 붙이지 않는다
+        if (!report) search.ensure = withApplyEnsure(search.ensure, (text, cards) => applyCardIfAsked(context, turn.message, { shown: shown.apply, said: text, cards }));
         const priced = report && !otherWay ? { pool: null, tools: [] } : pricedProviderTurn({ serverTools: webSearch, builtin, apply: Boolean(applyTalkTools()), voice: turn.channel === "voice", ...(search.pool ? { pool: search.pool } : {}), seed: (row, region, said) => seedRows(row, region, said, { fetch: (url, init) => fetch(url, init) }) });
         if (priced.pool) context.searched = priced.pool;
+        context.searchable = webSearch.length > 0 || builtin.some((tool) => tool.name === "web_search");
         const talkTools = withPricedTools(turnTools, priced.tools);
         const turnModel = search.wrap(talkModelCall(config, context, abort.signal));
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(search.ensure ? { ensure: search.ensure } : {}), ...(report?.work && !otherWay ? { ensure: resultSaid(report.work) } : {}), ...(report?.work && !otherWay ? { guard: groundedSaid(report.work) } : {}), ...(attachments ? { attachments } : {}) },

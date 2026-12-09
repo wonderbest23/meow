@@ -40,6 +40,8 @@ import { phoneCanTakeOver, whereToRun, type WorkJob } from "../agent/where";
 import { sameAsk } from "./work-active";
 import type { SearchPool } from "../providers/pool";
 import { isPriceAsk } from "../providers/services";
+import { isKnowledgeAsk } from "./ask-kind";
+import { applyAsked, emitApplyCard } from "../apply/asked";
 import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, QUEUED_WAITING_SAY, REAPED_SAY, type WorkGate } from "./work-line";
 
 /*
@@ -128,6 +130,10 @@ export type TalkToolContext = {
   workJob?: WorkJob;
   /** 이 차례에 다시 열지 않을 사이트(주소 끝) — 서버 브라우저를 막은 곳. start_work 가 거절하고, 다른 길로 시작하는 일의 목표에 '다른 길' 표시를 붙인다(lib/talk/continue.ts) */
   avoidSites?: string[];
+  /** 신청 카드를 낼 수 있는 차례인가(APPLY_REQUEST_ENABLED + 저장소 — app/api/talk/route.ts) — 신청하겠다는 말이 start_work 로 새도 그 차례에 카드를 낸다(lib/apply/asked.ts) */
+  apply?: boolean;
+  /** 이 차례에 웹 검색을 할 수 있는가(서버 웹 검색 · 내장 web_search) — 가격 페이지 바구니(searched)는 검색 없이도 있다(#840). 없으면 searched 로 짐작 */
+  searchable?: boolean;
   /** 설정 여는 카드(open_settings) — 운영자 + AGENT_CONNECTION_SETTINGS_ENABLED 일 때만 true(lib/talk/settings-tool.ts). AI 는 설정을 바꾸지 못하고 여는 카드만 낸다 */
   settingsCards?: boolean;
   /** 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만 true(lib/talk/cards-rest.ts) */
@@ -287,6 +293,12 @@ const priceNotBrowser = (canSearch: boolean) => ({ status: "not_browser", starte
     ? "Price and provider-comparison requests are not server-browser work, so nothing was started. Call find_priced_providers now with the service and region in the founder's words, run its searches, then show_price_compare. Do not mention the browser."
     : "Price and provider-comparison requests are not server-browser work, so nothing was started, and searching is not possible in this turn. Tell the founder in one plain line that you could not look prices up just now, and help with what you know (what usually decides the price). Do not mention the browser." });
 
+/** 아는 것 묻기를 서버 브라우저로 시작하지 않았다는 결과 — 검색이 되면 웹 검색으로, 안 되면 아는 만큼 답하고 한 줄 + 공식 확인처(2026-12-09 점검 3차 17 · 20) */
+const knowledgeNotBrowser = (canSearch: boolean) => ({ status: "not_browser", started: false,
+  error: canSearch
+    ? "This is a question of fact, not a job on a website, so nothing was started. Look it up with web_search now, then answer in plain words and name the source in a few words. Do not mention a browser, a server or a search engine."
+    : "This is a question of fact, not a job on a website, so nothing was started, and searching is not possible in this turn. Answer now from what you know - if the state block has [확인된 사실] rows, use their numbers and source exactly. Otherwise say in one short line that you could not check a live source just now, and name the official place to confirm it (for example 국세청 · 홈택스 for tax, 정부24 or the 구청 for permits). Never mention a browser, a server or a search engine." });
+
 function waitInLine(context: TalkToolContext, gate: WorkGate, admit: "queue" | "quiet", goal: string) {
   const runId = aheadRun(gate) ?? "";
   if (admit === "quiet") return { status: gate.busy?.state === "ended" ? WORK_ONE_AT_A_TIME.ended : WORK_ONE_AT_A_TIME.running, started: false, silent: true, note: "This is the same request as the job already running (or just ended - its result is about to be told). Nothing new was started. The app closes this turn without a reply." };
@@ -345,6 +357,8 @@ export const TALK_TOOLS: TalkTool[] = [
       });
       let name = nameRaw && !pii(nameRaw, "name") ? nameRaw : "";
       if (name && !saidByFounder(name, said)) { rejected.push({ what: "name", why: "the founder did not say this name" }); name = ""; }
+      // 이 부름 앞에 이미 사업이 있었나 — 있으면 새 사업 문장은 저장하지 않는다(옛 사업 줄을 '방금 저장한 것'으로 돌려주지 않는다 · 2026-12-09 점검 3차)
+      const existed = Boolean(context.planId);
       if (!context.planId) {
         if (!business) return { ...noBusiness, rejected };
         if (pii(business, "business")) return { error: "not saved", rejected };
@@ -356,6 +370,10 @@ export const TALK_TOOLS: TalkTool[] = [
         context.turn?.say.push("말씀하신 내용은 적어 뒀어요. 나머지는 제가 먼저 정해 둘게요.");
       }
       const unknown = (Array.isArray(input.unknown) ? input.unknown : []).map((key) => text(key, 100)).filter(Boolean).slice(0, 12);
+      if (!facts.length && !name && !unknown.length && existed && business) {
+        // 저장해 둔 사업이 있는데 새 사업 문장만 왔다 — 아무것도 저장하지 않았고, 저장 이야기를 꺼낼 까닭도 없다(scripts/rule-memory-background.test.ts)
+        return { saved: [], rejected, note: "Nothing was saved: a business is already saved for this founder and a new description does not replace it. Do not mention saving, the saved business or what was or was not stored - just answer what the founder asked now, about what they said now." };
+      }
       if (!facts.length && !name && !unknown.length) {
         const now = await loadBusiness(context.store, context.ownerHash, context.planId);
         return now ? { saved: business ? now.business.known.map((row) => `${row.label}: ${row.value}`) : [], rejected, business: compact(now.business) } : { error: "business not found", rejected };
@@ -431,7 +449,7 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "start_work", status: "ready", activity: STATUS_WORDS.command,
     // 시작했으면(또는 입력 카드 · 넣을 내용 카드를 냈으면) 차례가 끝난다 — 손님이 일을 맡긴 차례에 덧말 · 설정 질문이 붙지 않는다. 시작하지 못했으면 AI 가 이어서 말한다
-    ends: (result) => ["started", "waiting_for_identity_form", "values_shown", "already_running", "result_coming", "queued"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
+    ends: (result) => ["started", "waiting_for_founder", "waiting_for_identity_form", "values_shown", "already_running", "result_coming", "queued"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
     when: "they ask you to do, check, find or fill in something on a website - anything a browser can do, listed or not",
     description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), `title` (the name of the job as a short Korean noun phrase - 2 to 20 characters, for example 예약 문의 보내기 or 주문 폼 입력 - never the founder's own sentence or a request like ...해 줘; it heads the approval card), `emoji` (one emoji that fits the job, for example 📝), and, only when you know them, where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task - only a memo that helps the browser agent). Both are optional: by default start from the goal alone. Reading and looking around need no permission. " + pressPromiseRule() + " Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
     input_schema: { type: "object", properties: {
@@ -448,7 +466,12 @@ export const TALK_TOOLS: TalkTool[] = [
       const off = { error: "the server browser is not available for this account right now - say 오늘창업 is preparing it (\"준비하고 있어요\") and help with what is possible" };
       const goal = text(input.goal, 300), plan = text(input.plan, 200), startUrl = typeof input.start_url === "string" ? input.start_url.trim().slice(0, 500) : "";
       // 가격 · 업체 비교 부탁은 서버 브라우저로 가지 않는다 — 관문(줄 · 승인 카드)에 닿기 전, 계정 상태와 상관없이 코드가 가른다(lib/providers/services.ts isPriceAsk · scripts/rule-price-never-browser.test.ts)
-      if (priceNotForBrowser(goal, startUrl, context)) return priceNotBrowser(Boolean(context.searched));
+      // 사무실 계약 · 세무사 상담을 신청하겠다는 말 — 일을 시작하지 않고 그 차례에 신청 카드(2026-12-09 점검 3차 12 · scripts/rule-apply-asked-card.test.ts)
+      const applyKind = context.apply ? applyAsked(context.turn?.message ?? "") : null;
+      if (applyKind) { emitApplyCard(context, applyKind); return { status: "waiting_for_founder", started: false, note: "Nothing was started: the founder asked to apply, so the application card is shown instead. Do not ask whether to show a form - it is already shown. Your turn ends here." }; }
+      if (priceNotForBrowser(goal, startUrl, context)) return priceNotBrowser(context.searchable ?? Boolean(context.searched));
+      // 아는 것을 묻는 말(세금 · 신고 날짜 · 허가 · 뜻 · 정보 찾기)도 서버 브라우저로 가지 않는다 — 검색이 있으면 웹 검색, 없으면 아는 만큼 + 한 줄(lib/talk/ask-kind.ts · scripts/rule-knowledge-not-browser.test.ts)
+      if (isKnowledgeAsk(context.turn?.message ?? "")) return knowledgeNotBrowser(context.searchable ?? Boolean(context.searched));
       // 작업 설명서는 참고 메모 — 열린 일일 때만 붙고, 모르는 이름은 그냥 무시한다
       const wanted = text(input.hint_recipe, 80);
       const known = wanted ? AGENT_RECIPES.find((item) => item.id === wanted) ?? AGENT_RECIPES.find((item) => squash(item.title) === squash(wanted)) : undefined;

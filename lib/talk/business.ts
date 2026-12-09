@@ -105,11 +105,13 @@ export function businessState(business: TalkBusiness | null): string {
   return [
     "[지금 사업 상태 — 서버가 붙인 자료]",
     `사업 이름: ${business.title}`,
-    `[손님이 말한 것]\n${rows(business.known)}`,
+    // 칸 이름이 '[손님이 말한 것]'이면 AI 가 옛 기록을 이번 말로 여겨 '말씀하신 …'이라고 했다(2026-12-09 점검 3차 — scripts/rule-memory-background.test.ts)
+    `[예전에 저장해 둔 것 — 손님이 앞서 말했던 사업 정보]\n${rows(business.known)}`,
     `[서비스가 먼저 정해 둔 것(짐작)]\n${rows(business.guessed)}`,
     `[save_facts 칸 이름]\n${business.keys.map((item) => `${item.key}=${item.label}`).join(", ")}`,
     ...(business.hasPlan ? ["[만들어 둔 것] 사업계획서"] : []),
     "This saved business is background for the conversation, not a checklist: do not steer toward 사업자등록, opening steps or a plan unless they ask. They may already be running it.",
+    "Never talk about this saved record in your reply (no \"저장된 사업은 …\", no \"기록에는 …\", no saying what was or was not saved), and never present it as something the founder just said (no \"말씀하신 …\" unless they said it in this conversation). If the founder now talks about a different business, answer about what they said now; do not list saved rows that do not answer the request.",
   ].join("\n");
 }
 
