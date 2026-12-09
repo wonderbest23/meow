@@ -11,13 +11,13 @@ import { cleanName, squashName } from "./domain";
  * 규칙 시험: scripts/sign-link.test.ts
  */
 export const OWN_SIGN_SHAPE = {
-  description: "Prepare an electronic signature request for a document in the founder's 모음함, signed through an 오늘창업 sign link (no outside service, no phone number or email needed). This only shows an approval card with the document name, the signer's name and the deadline - nothing happens until the founder taps 서명 링크 만들기 on the card; then the founder copies or shares the link to the signer themselves. `document`: the 모음함 item id, or \"latest\" for the document just made in this chat. `signer_name`: exactly as the founder wrote it. `sender_name`: optional - the founder's own name or business name, only if they said it in this chat. `days`: 1-14 (default 7). Do not ask for the signer's phone number or email.",
+  description: "Prepare an electronic signature request for a document in the founder's 모음함, signed through an 오늘창업 sign link (no outside service, no phone number or email needed). This only shows an approval card with the document name, the signer's name and the deadline - nothing happens until the founder taps 서명 링크 만들기 on the card; then the founder copies or shares the link to the signer themselves. `document`: the 모음함 item id, or \"latest\" for the document just made in this chat. `signer_name`: exactly as the founder wrote it. `sender_name`: optional - the founder's own name or business name, only if they said it in this chat. `days`: 1-14 (default 7). Do not ask for the signer's phone number or email. If the document is not in 모음함 yet (for example a 근로계약서 still to be made), call this tool straight away with document \"latest\" and write nothing before it: the service itself asks the founder the fixed details for that document type.",
   input_schema: { type: "object", properties: {
     document: { type: "string", description: "모음함 item id, or \"latest\"." },
     signer_name: { type: "string", description: "Signer's name as the founder wrote it." },
     sender_name: { type: "string", description: "Optional: the founder's name or business name as they wrote it in this chat." },
     days: { type: "number", description: "Days the signer has to sign (1-14, default 7)." },
-  }, required: ["document", "signer_name"] },
+  }, required: ["document"] },
 } as const;
 
 const said = (value: string, lines: readonly string[]) => { const needle = squashName(value); return needle.length > 0 && lines.some((line) => squashName(String(line ?? "")).includes(needle)); };

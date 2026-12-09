@@ -33,7 +33,7 @@ export const CHAT_EXIT_TABLE: Row[] = [
   { file: "app/plan/talk/profile/schedule/[id]/ScheduleMore.tsx", pattern: "router", count: 2, who: "customer", why: "예약 메뉴 지우기 · 고치기" },
   { file: "app/plan/talk/profile/memory/[path]/MemoryEdit.tsx", pattern: "router", count: 1, who: "customer", why: "기억 고치기 저장 뒤" },
   { file: "components/talk-compare-all.tsx", pattern: "portal", count: 1, who: "customer", why: "비교 카드 [모두 보기]" },
-  { file: "components/talk-compare-all.tsx", pattern: "_blank", count: 1, who: "customer", why: "비교 줄 누름" },
+  { file: "components/talk-compare-all.tsx", pattern: "_blank", count: 2, who: "customer", why: "비교 줄 누름(사진 있는 격자 · 사진 없는 글 목록 — 2026-12-09 점검 5차 G)" },
   { file: "components/talk-compare-card.tsx", pattern: "_blank", count: 1, who: "customer", why: "비교 줄 누름" },
   { file: "components/agent-approval-card.tsx", pattern: "_blank", count: 1, who: "customer", why: "승인 카드의 원본 링크 누름" },
   { file: "components/agent-device-screen.tsx", pattern: "portal", count: 1, who: "customer", why: "기기 화면 — 브라우저 카드 [열기] · [화면 보기] · 상태 한 줄 누름에서만(scripts/device-no-app-jump.test.ts 4)" },

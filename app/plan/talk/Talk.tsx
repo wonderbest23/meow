@@ -778,6 +778,9 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
               // 할 말 없는 답(예전 기록의 '(답장 없음)' · 빈 답 포함)은 말풍선도 생각 줄도 그리지 않는다 — 흐르는 중인 답은 그린다(lib/talk/no-reply.ts)
               if (message.id !== streaming && isSilentAnswer(message)) return [];
               const said = receipt(message, index);
+              // 말풍선 → 카드 자리 — 말 앞 카드(결과 표) · 말풍선 아래 카드(가격 비교 첫 줄 아래) · 말 뒤 카드 한 곳(lib/talk/result-cards.ts turnCards)
+              const bubbles = message.role === "user" ? [] : (streaming === message.id && !message.parts ? settledBubbles(message.text, { keepBold: true }) : talkBubbles(message.text, message.parts, { keepBold: true }));
+              const split = turnCards(message.cards ?? [], bubbles);
               const typing = streaming === message.id && !message.text.trim() && !message.cards?.length;
               const top = thinking.top.get(message.id);
               return [when.has(message.id) ? <p key={`${message.id}-when`} className={styles.when} data-talk-when>{when.get(message.id)}</p> : null,
@@ -795,9 +798,9 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
                 </div>
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-id={message.id} data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined} data-typing={typing ? "" : undefined}>
                   {/* 맡긴 일의 결과 — 표 카드가 말(맺음 글)보다 먼저(lib/talk/result-cards.ts turnCards) */}
-                  {turnCards(message.cards ?? []).before.map(cardView)}
-                  {(streaming === message.id && !message.parts ? settledBubbles(message.text, { keepBold: true }) : talkBubbles(message.text, message.parts, { keepBold: true })).map((bubble) => ({ bubble, text: bubble.replace(/\*\*/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={`${styles.ai}${reactedAt(message, n)}`} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : piece.text))}{badge(message, n, "ai")}</p>, linkAfter(text, message)])}
-                  {turnCards(message.cards ?? []).after.filter((card) => !movedOut.has(card.id)).map(cardView)}
+                  {split.before.map(cardView)}
+                  {bubbles.map((bubble) => ({ bubble, text: bubble.replace(/\*\*/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={`${styles.ai}${reactedAt(message, n)}`} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : piece.text))}{badge(message, n, "ai")}</p>, linkAfter(text, message), ...(split.at.get(n) ?? []).filter((card) => !movedOut.has(card.id)).map(cardView)])}
+                  {split.after.filter((card) => !movedOut.has(card.id)).map(cardView)}
                 </div>,
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={introPick} onPicked={picked} /> : null,
               after(message)]; })}

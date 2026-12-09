@@ -8,6 +8,7 @@ import { TALK_LIMITS } from "./config";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
+import { dropIdentifierSentences } from "./customer-words";
 
 /** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
 export const TOOL_TEXT_GAP = "\n\n";
@@ -25,6 +26,7 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  *   말 먼저     차례가 끝났는데 보인 말이 없으면 도구가 한 일에서 한 줄을 조립해 보인다(AI 를 더 부르지 않는다). 보기 칩은 카드와 겹치지 않고, 같은 보기를 잇달아 내지 않는다
  *   흐름 사건   AI 글 첫 조각 앞 typing · 도구를 쓴 뒤 toolUsed · 글 조각 seg(걸음 번호) · 끝에 확정 답(assistant + parts) · 글이 나오다 끊기면 system 끊김.
  *               retry 를 켜면 다시 해 볼 만한 실패만 걸음마다 한 번 다시 부르고, 그 걸음에 나간 글은 먼저 거둔다(lib/talk/stream-events.ts · scripts/talk-stream.test.ts)
+ *   글 쓰는 도구 도구 결과가 narrated 면 그 차례의 글은 도구(코드)가 모두 쓴 것 — AI 가 앞서 쓴 글은 거둔다(retract · 가격 찾기 lib/providers/tools.ts)
  *   대화 기록   손님 기기에서 온 글만 쓴다(도구 부름 · 생각 블록은 걸음 사이에만 그대로 돌려주고 손님 말을 넘어 남기지 않는다). 개인 식별 정보 모양은 가려 보낸다
  */
 export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void; /** Anthropic 서버 도구(웹 검색 — lib/talk/web-search-server.ts) */ serverTools?: Array<Record<string, unknown>>; onServerTool?(name: string): void }) => Promise<ToolTurnResult>;
@@ -57,6 +59,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   const close = (reason: TalkEndReason, steps: number): TalkTurnResult => {
     // 할 말 없는 차례 — '(답장 없음)' 같은 자리표시 글 · 공백뿐이면 확정 답을 빈 글로(화면 · 기록이 같은 함수로 모은다 — lib/talk/no-reply.ts)
     if (reason !== "failed" && final && !turn.cards && isNoReply(final)) final = "";
+    // 손님 글이 되는 한 곳 — 도구 이름 같은 내부 이름이 든 문장은 싣지 않는다(화면 · 서버 기록이 이 확정 답을 쓴다 · lib/talk/customer-words.ts · scripts/rule-no-tool-names.test.ts)
+    if (reason !== "failed") final = dropIdentifierSentences(final);
     if (reason !== "failed") emit({ type: "assistant", text: final, parts: bubbleParts(final) });
     else if (final.trim()) emit({ type: "system", event: "chat_response_interrupted" });
     emit({ type: "done", reason, steps });
@@ -86,6 +90,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   const tools = readyTools(deps.tools, context), definitions = tools.map((tool) => { const shaped = tool.shape?.(context); return { name: tool.name, description: shaped?.description ?? tool.description, input_schema: shaped?.input_schema ?? tool.input_schema }; });
   const messages = talkMessages(input), toolCalls: string[] = [];
   let spoke = false, seg = 0;
+  /** 이번 차례에 AI 글이 처음 나간 걸음 — 글을 모두 쓰는 도구(narrated)가 돌면 거기서부터 거둔다 */
+  let firstSaid = 0;
   for (let step = 1; step <= deps.maxSteps; step++) {
     seg = step;
     const spokeBefore: boolean = spoke;
@@ -99,7 +105,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (gap && !chunk.trim()) return;
       // AI 글 첫 조각 바로 앞 — 입력 중(thinking + typing), 걸음마다 한 번
       if (!typed) { typed = true; emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true }); }
-      gap = false; spoke = true; wrote = true; emit({ type: "text", text, seg: step });
+      gap = false; spoke = true; wrote = true; firstSaid ||= step; emit({ type: "text", text, seg: step });
     }, ...(deps.serverTools?.length ? { serverTools: deps.serverTools, onServerTool: (name: string) => {
       toolUsed = true; toolCalls.push(name);
       // 서버 도구(웹 검색)는 같은 걸음 안에서 돈다 — 도구 앞 말("찾아볼게요.")과 뒤 말이 한 글자도 띄지 않고 붙지 않게, 걸음이 바뀔 때와 같은 문단 나눔(2026-12-09 점검: "찾아볼게요.강남역 …")
@@ -111,6 +117,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 다시 시도(스위치) — 다시 해 볼 만한 실패만, 걸음마다 한 번. 그 걸음에 나간 글은 먼저 거둔다(도구는 실패한 걸음에서 실행되지 않았다)
     if (!answer.ok && deps.retry && TALK_RETRYABLE.has(answer.failure ?? "")) {
       if (wrote) emit({ type: "retract", seg: step });
+      if (firstSaid === step) firstSaid = 0;
       spoke = spokeBefore; gap = spokeBefore; typed = false; wrote = false; held = "";
       emit({ type: "activity", state: "retrying", label: TALK_RETRYING });
       answer = await call();
@@ -122,7 +129,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (kept) {
         emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true });
         emit({ type: "text", text: `${gap ? "\n\n" : ""}${kept}`, seg: step });
-        gap = false; spoke = true; wrote = true;
+        gap = false; spoke = true; wrote = true; firstSaid ||= step;
       }
     }
     if (!answer.ok) {
@@ -136,7 +143,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     messages.push({ role: "assistant", content: answer.content });
     const results: TurnBlock[] = [];
     // 조용한 차례 — 이 걸음의 도구가 모두 silent(같은 말 · 말없이 줄만 세움)를 돌려줬으면 그 걸음의 AI 글을 거두고 닫는다(lib/talk/no-reply.ts)
-    let ended = false, quiet = 0, loud = 0;
+    let ended = false, quiet = 0, loud = 0, narrated = false;
     for (const call of answer.calls) {
       const tool = tools.find((item) => item.name === call.name);
       const reply = (content: unknown, isError = false) => results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(content), ...(isError ? { is_error: true } : {}) });
@@ -148,10 +155,13 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       toolUsed = true;
       emit({ type: "activity", state: "tool", label: tool.activity, tool: call.name });
       // 차례 끝 — 보기 칩은 늘, 일 시작은 시작했을 때만(도구가 결과를 보고 정한다). 끝난 뒤에는 덧말 걸음이 없다(같은 말 두 번 · 끼어드는 질문 없음)
-      try { const out = await tool.run(context, call.input, call.id); reply(out); if ((out as { silent?: unknown } | null)?.silent === true) quiet += 1; else loud += 1; if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true; }
+      try { const out = await tool.run(context, call.input, call.id); reply(out); if ((out as { silent?: unknown } | null)?.silent === true) quiet += 1; else loud += 1; if ((out as { narrated?: unknown } | null)?.narrated === true) narrated = true; if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true; }
       catch { loud += 1; reply({ error: "the tool failed - say you could not do it right now" }, true); }
     }
     if (ended && quiet && !loud && wrote) { emit({ type: "retract", seg: step }); spoke = spokeBefore; }
+    // 글을 모두 쓰는 도구(가격 찾기 — 첫 줄 · 찾은 수 · 주의 · 다음 길을 코드가 쓴다)가 돌았다 — 이 차례에 AI 가 앞서 쓴 글('…찾아볼게요.' · 도구 이름)은 거둔다.
+    // 같은 뜻 두 줄(찾아볼게요 → 찾아봤어요)이 나오지 않고, 말하는 것은 코드가 쓴 줄 하나뿐(2026-12-09 점검 5차 8 · 10 · 12~16 · 18 · 19 — scripts/rule-price-one-narration.test.ts)
+    if (narrated && firstSaid) { emit({ type: "retract", seg: firstSaid }); firstSaid = 0; spoke = false; }
     if (ended) { speakIfSilent(); return close("asked", step); }
     messages.push({ role: "user", content: results });
   }

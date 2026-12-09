@@ -23,7 +23,13 @@ export type PriceSource = { id: string; name: string; reader: string; url: strin
   /** 시세 표 읽는 법 — 값 줄 이름(기기값 · 구매가 …) · 줄 이름 앞에 붙는 종류 말 */ rowsOf?: string[]; label?: string };
 /** 가격을 공개한 곳을 하나도 못 찾았을 때 덧붙이는 확인된 다음 길 한 줄 — 사람이 공식 페이지를 읽고 적은 것만(출처 · 확인 날짜). 없으면 이 칸이 없다 */
 export type NoneNext = { say: string; sources: Array<{ name: string; url: string }>; checked: string };
-export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; noRank: boolean; emoji: string; sources: PriceSource[]; none?: NoneNext };
+/**
+ * 가격을 공개한 곳을 하나도 못 찾았을 때 이 앱이 이어서 해 줄 수 있는 일 한 줄(밖의 사실이 아니라 우리가 하는 일 — 견적 문의 글 쓰기 · 신청서 · 그림 그리기).
+ * needs: 그 일이 이 차례에 있어야 쓰는 줄(apply = 신청 카드 · image = 그림 만들기 도구) — 없으면 else 줄. 없던 차례에 없는 기능을 말하지 않는다
+ * 모든 서비스 줄에 none(확인된 밖의 길) 이나 zero 가 있다 — 못 찾은 답이 막다른 곳으로 끝나지 않게(2026-12-09 점검 5차 15 · 19). 규칙 시험: scripts/rule-price-zero-next.test.ts
+ */
+export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string };
+export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; noRank: boolean; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext };
 
 export const PRICED_SERVICES: readonly PricedService[] = (raw as { services: PricedService[] }).services;
 export const FALLBACK_SERVICE_ID = "other";

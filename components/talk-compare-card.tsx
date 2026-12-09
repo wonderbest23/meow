@@ -14,6 +14,7 @@ import styles from "./talk-compare-card.module.css";
  *   누를 때 = 0.96배 · 0.15초 · 사진 없는 줄 = 사진 자리 없이 글이 가로 가득(둘 다 구현(앱 코드) 23 C-9 — 값은 lib/talk/cards-rest-values.json compare)
  *   상품 줄은 카드에 COMPARE_CARD_ITEMS(3)개까지, 맨 아래 흰 알약 [모두 보기] → 앱 안 새 화면(큰 표 + 두 칸 격자 — talk-compare-all.tsx). 2026-12-06 실측(측정 폴더 02 · 08-long):
  *   카드에 상품 셋 + [모두 보기], 새 화면에 전부. 알약 값은 talk-compare-card.module.css .all(registry compare-all/pill.*)
+ * 사진 없는 줄(가격 비교 — lib/providers/tools.ts)은 이름 · 가격을 자르지 않고 줄을 바꾸고, 출처 사이트는 가격 아래 제 줄(2026-12-09 점검 5차 G — 규칙 시험 scripts/rule-price-rows-readable.test.ts)
  * 규칙 시험: scripts/talk-compare-card.test.ts · scripts/talk-compare-all.test.ts · 화면 규칙 ⑲(scripts/ui-rules-compare-card.mjs) · scripts/ui-rules.d/compare-all.mjs
  */
 export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
@@ -38,7 +39,8 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
           {item.image && <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />}
           <span className={styles.text}>
             <span className={styles.name}>{COMPARE_KEYCAPS[index]} {item.name}</span>
-            {item.sub && <span className={styles.sub}>{item.sub}</span>}
+            {item.sub && <span className={styles.sub} data-talk-compare-price="">{item.sub}</span>}
+            {item.source && <span className={styles.source} data-talk-compare-source="">{item.source}</span>}
           </span>
           <ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
         </a>

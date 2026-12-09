@@ -111,7 +111,8 @@ async function main() {
     let answer: Msg = { id: "r1-a", role: "assistant", text: "", at: T0 + 40_002, thinking: t.thinkingStart(T0 + 40_002, "report") };
     assert.equal(t.thinkingPlan([...messages, notice], { busy: new Set(["r1"]) }).work.get("w1")?.state, "live", "결과 차례가 줄 서 있으면 아직 도는 중");
     assert.equal(t.thinkingPlan([...messages, notice, answer], { streaming: "r1-a" }).work.get("w1")?.state, "live", "결과를 정리하는 동안도 같은 덩어리에서");
-    answer = t.thinkingOn({ ...answer, text: "1위는 …" }, { type: "text", text: "1위는 …" }, T0 + 42_000);
+    // 2026-12-09 점검 5차 H: 덩어리는 결과가 '보인' 때 멈춘다(확정 답 · 다 쓴 말풍선) — 첫 글 조각이 아니라
+    answer = t.thinkingOn({ ...answer, text: "1위는 …" }, { type: "assistant", text: "1위는 …", parts: [] }, T0 + 42_000);
     const done = t.thinkingPlan([...messages, notice, answer], {}).work.get("w1")!;
     assert.equal(done.state, "done");
     assert.equal(t.thinkingPlan([...messages, notice, answer], {}).top.has("r1-a"), false, "결과 차례도 같은 덩어리(위에 따로 없음)");
@@ -195,7 +196,8 @@ async function main() {
     assert.ok(row.meta?.thinking, "서버 기록의 AI 답 줄 meta 에 덩어리가 남는다(있는 칸 — 표를 바꾸지 않는다)");
     const back = rowToMessage(row, clock);
     assert.deepEqual(back.thinking?.lines.map((line) => line.text), ["부탁 읽는 중", "웹 검색하는 중"]);
-    assert.equal(t.thinkingHead(t.thinkingPlan([back], {}).top.get("m1-a")!), "3초 동안 생각함", "다른 기기 · 새로 고침에도 같은 요약");
+    // 2026-12-09 점검 5차 H: 요약은 보낸 때부터 답이 보인 때까지 — '맑아요.' 한 말풍선은 차례가 끝난 4.5초에 처음 보인다(입력 중 소식 3초가 아니라)
+    assert.equal(t.thinkingHead(t.thinkingPlan([back], {}).top.get("m1-a")!), "5초 동안 생각함", "다른 기기 · 새로 고침에도 같은 요약");
     // meta 칸은 DB 가 2048바이트까지 — 긴 덩어리도 들어가게 줄인다
     const long = { startedAt: T0, lines: Array.from({ length: 60 }, (_, i) => ({ text: `아주 긴 단계 설명 글 ${i}번째 줄을 읽고 정리하는 중`, at: T0 + i })) };
     const meta = (await import("../lib/talk/history")).safeTalkRow({ clientMsgId: "m9-a", role: "assistant", kind: "answer", status: "done", text: "답", cards: null, choices: null, meta: { thinking: long }, at: new Date(T0).toISOString() })!.meta;

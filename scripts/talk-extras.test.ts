@@ -295,7 +295,7 @@ async function main() {
     assert.match(css, new RegExp(`\\.turn > a\\.link \\{ margin-top: ${L.gap - M.bubble.sameGap}px; \\}`), "같은 쪽 간격 2 + 4 = 6");
     const talk = read("app/plan/talk/Talk.tsx");
     assert.match(talk, /\{linkAfter\(message\.text, message\)\}/, "손님 말풍선 다음");
-    assert.match(talk, /<p key=\{n\} className=\{`\$\{styles\.ai\}[^\n]*<\/p>, linkAfter\(text, message\)\]/, "AI 는 주소가 든 그 말풍선 다음");
+    assert.match(talk, /<p key=\{n\} className=\{`\$\{styles\.ai\}[^\n]*<\/p>, linkAfter\(text, message\), \.\.\.\(split\.at\.get\(n\) \?\? \[\]\)\.filter\(\(card\) => !movedOut\.has\(card\.id\)\)\.map\(cardView\)\]/, "AI 는 주소가 든 그 말풍선 다음(2026-12-09 점검 5차 F: 그 뒤에 그 말풍선 자리의 가격 비교 카드)");
     assert.match(talk, /if \(!extras \|\| streaming === message\.id\) return null;/, "운영자 · 스위치 · 다 나온 뒤에만");
   });
 }
