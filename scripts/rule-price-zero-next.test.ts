@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
  *   1) 표의 모든 줄에 none 또는 zero 가 있다 · zero 의 needs 는 apply · image 뿐이고 needs 가 있으면 else 줄도 있다
  *   2) 못 찾은 답의 끝줄 = 다음 길(줄마다) — 그 일이 이 차례에 없으면(신청 카드 꺼짐 · 그림 도구 없음) else 줄, 없는 기능을 말하지 않는다
  *   3) 로고 — 그림 도구가 있는 차례에만 '초안을 그려 드릴게요'(도구: make_image · lib/artifacts/talk.ts)
- *   4) '찾아본 곳' — 5차 점검의 실제 목록은 어느 것도 오르지 않고, 등록된 가격 페이지(findsemusa.com)는 오른다
+ *   4) '찾아본 곳' — 5차 점검의 실제 목록은 어느 것도 오르지 않고, 등록된 가격 페이지(찾아줘세무사 — 표의 이름)는 오른다
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -82,7 +82,9 @@ async function main() {
       for (const url of searched) assert.ok(!text.includes(new URL(url).hostname.replace(/^www\./, "")), `${service}: ${url}`);
     }
     const tax = tools.priceTail(matchService("세무사 기장료"), [], ["https://www.findsemusa.com/hub/gwangju", "https://soomgo.com/x"], "", { label: "세무 기장료", region: "광주 서구" });
-    assert.match(tax, /찾아본 곳: findsemusa\.com$/m, tax);
+    // 2026-12-10 점검 7차 11: 주소 날것이 아니라 표의 이름으로 한 문장(lookedNames — scripts/rule-price-zero-clean.test.ts)
+    assert.match(tax, /찾아본 곳은 찾아줘세무사예요\./, tax);
+    assert.doesNotMatch(tax, /findsemusa\.com/, tax);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

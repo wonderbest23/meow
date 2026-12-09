@@ -60,9 +60,54 @@ function cleanSentence(sentence: string): string {
   const rest = sentence.replace(ASIDE, "").trim();
   return !rest || FILLER.test(rest) ? "" : rest;
 }
-/** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
-export function customerText(text: string): string {
-  const once = dropIdentifierSentences(text).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`);
+/*
+ * ⑦ 괄호는 한 줄 안에서 열고 닫는다(2026-12-10 점검 7차 17 · 23 — 저장된 AI 글에 '(' 바로 뒤 줄바꿈: "되세요? (\n만 39세 이하 · 40세 이상)").
+ *   여는 괄호로 끝나는 줄은 다음 글과 붙이고(사이 빈 줄도), 한 줄에서 열린 괄호가 바로 다음 줄들(빈 줄 없이, 셋까지)에서 닫히면 빈칸 하나로 잇는다. 닫히지 않으면 그대로.
+ *   규칙 시험: scripts/rule-no-dangling-bracket.test.ts
+ */
+const OPENERS = "([（「『【", CLOSERS = ")]）」』】";
+const OPEN_AT_END = /([([（「『【])[ \t]*(?:\n[ \t]*)+/g;
+const depthOf = (line: string) => { let depth = 0; for (const char of line) { if (OPENERS.includes(char)) depth++; else if (CLOSERS.includes(char)) depth--; } return depth; };
+export function joinBrackets(text: string): string {
+  if (!/[([（「『【]/.test(text)) return text;
+  const lines = text.replace(OPEN_AT_END, "$1").split("\n"), out: string[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    let line = lines[index]!;
+    if (depthOf(line) > 0) {
+      let joined = line, end = index;
+      while (depthOf(joined) > 0 && end + 1 < lines.length && end - index < 3 && lines[end + 1]!.trim()) { end++; joined = `${joined.trimEnd()} ${lines[end]!.trim()}`; }
+      if (depthOf(joined) <= 0) { line = joined; index = end; }
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
+/*
+ * ⑧ 찾아본 기사의 날수가 오늘과 어긋나면 그 문장을 뺀다(2026-12-10 점검 7차 22: 오늘 12월 10일인데 "12월 8일 개봉한 영화예요. 개봉 6일 만에 누적 관객 …").
+ *   글에 'M월 D일 개봉'이 있고 어느 문장이 '개봉 N일 만에(째)'를 말하는데 오늘(한국 시간)까지 지난 날 + 1 보다 N 이 크면 그 문장만 뺀다(개봉일이 오늘보다 뒤면 지난해).
+ *   오늘을 넣지 않으면(now 없음) 하지 않는다. 지침(lib/talk/prompt.ts SEARCHED_DATES_RULE)이 먼저 막는다. 규칙 시험: scripts/rule-searched-dates-fit.test.ts
+ */
+const RELEASED = /(\d{1,2})월\s*(\d{1,2})일(?:에)?\s*개봉/;
+const DAY_COUNT = /개봉\s*(\d{1,3})\s*일\s*(?:만에|째)/;
+export function dropStaleDayCounts(text: string, now?: Date): string {
+  const found = now ? text.match(RELEASED) : null;
+  if (!found || !DAY_COUNT.test(text)) return text;
+  const kst = new Date(now!.getTime() + 9 * 60 * 60 * 1000), today = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate());
+  let released = Date.UTC(kst.getUTCFullYear(), Number(found[1]) - 1, Number(found[2]));
+  if (released > today) released = Date.UTC(kst.getUTCFullYear() - 1, Number(found[1]) - 1, Number(found[2]));
+  const passed = Math.round((today - released) / 86_400_000);
+  const stale = (sentence: string) => { const count = sentence.match(DAY_COUNT); return Boolean(count && Number(count[1]) > passed + 1); };
+  return text.split("\n").map((line) => {
+    if (!DAY_COUNT.test(line)) return line;
+    const lead = line.match(/^\s*/)?.[0] ?? "";
+    return `${lead}${line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !stale(sentence)).join(" ")}`;
+  }).join("\n");
+}
+
+/** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥), 줄을 건넌 괄호는 한 줄로(⑦), 오늘과 어긋난 날수 문장은 뺀다(⑧ — now 를 넣었을 때). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
+export function customerText(text: string, options: { now?: Date } = {}): string {
+  const once = dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`);
   if (!internalIn(once) && !ASIDE.test(once) && !earlierIn(once)) return once;
   const lines = once.split("\n").map((line) => {
     if (!line.trim()) return line;

@@ -71,8 +71,19 @@ const WORK_GOAL_ONLY = "If you do not know which site to open, start from the go
  *   ④ 결과가 많으면 몇 개 + 총 개수 + 좁힐 질문  ⑤ 부탁이 모호하면 필요한 것을 한 번에  ⑥ 로그인이 필요하면 길과 한계  ⑦ 답 끝에 다음 걸음 한 가지
  * 규칙 시험: scripts/talk-blocked-continue.test.ts
  */
+/*
+ * 찾아본 기사의 날짜 · 날수는 오늘과 맞게(2026-12-10 점검 7차 22: 오늘 12월 10일인데 "12월 8일 개봉 … 개봉 6일 만에"). 오늘 날짜는 상태 덩어리의 [오늘] 줄(todayState — 지침은 캐시라 날짜를 넣지 않는다).
+ * 새어 나오면 손님 글이 되는 한 곳(lib/talk/customer-words.ts customerText ⑧)이 어긋난 날수 문장을 뺀다. 규칙 시험: scripts/rule-searched-dates-fit.test.ts
+ */
+export const SEARCHED_DATES_RULE = "Today's date is the [오늘] line of the state block. Never state a count of days or a date that contradicts it; when a searched article's relative dates (\"개봉 6일 만에\", \"사흘 전\", \"이번 주\") do not fit today, leave that number out and keep only the dated fact.";
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+/** 상태 덩어리의 오늘 줄 — 한국 시간 */
+export function todayState(now: Date): string {
+  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  return `[오늘] ${kst.getUTCFullYear()}년 ${kst.getUTCMonth() + 1}월 ${kst.getUTCDate()}일(${WEEKDAYS[kst.getUTCDay()]}) — 한국 시간`;
+}
 export const GENERAL_HANDLING: ReadonlyArray<{ id: string; text: string }> = [
-  { id: "facts-search", text: `For a question of fact (prices, opening hours, news, rules, anything that changes or that you are not sure of), look it up first - a web search if you have one - and then answer, naming where it came from (the site or page) in a few words. ${SOURCE_SENTENCE_RULE} When no web search is available in this turn, answer from what you know (or the [확인된 사실] rows if the state block has them), say in one short line that you could not check a live source just now, and name the official place to confirm it. The server browser (start_work) is for doing something on a website for the founder, never for looking up a fact.` },
+  { id: "facts-search", text: `For a question of fact (prices, opening hours, news, rules, anything that changes or that you are not sure of), look it up first - a web search if you have one - and then answer, naming where it came from (the site or page) in a few words. ${SOURCE_SENTENCE_RULE} When no web search is available in this turn, answer from what you know (or the [확인된 사실] rows if the state block has them), say in one short line that you could not check a live source just now, and name the official place to confirm it. The server browser (start_work) is for doing something on a website for the founder, never for looking up a fact. ${SEARCHED_DATES_RULE}` },
   { id: "site-search", text: "When the job is on a particular site (find, compare, check the price of something there), go straight to that site's own search results for the words they gave: pass that search address as `start_url` when you are sure of it, otherwise give start_work the goal alone - never stop to ask which page to open." },
   { id: "said-not-done", text: "When the founder told you not to do something (\"결제는 하지 마\", \"보내지는 마\"), keep to it, and at the end of your answer say in one short line that you did not do it (for example \"결제는 안 했어요.\")." },
   { id: "many-results", text: "When there are many results, show only the best few (about three), say how many there were in total, and end with one question that narrows them down (for example a price range, an area or a date)." },

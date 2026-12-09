@@ -64,7 +64,7 @@ async function main() {
     for (const text of [out.final, out.streamed]) {
       assert.doesNotMatch(text, WILL, text);
       assert.ok(!text.includes(FIND_PRICED) && !text.includes("정리할게요"), `AI 글이 남았다: ${text}`);
-      assert.match(text, /찾지 못했어요/, text);
+      assert.match(text, /가격을 올려 둔 곳은 없었어요/, text); // 2026-12-10 점검 7차: 못 찾은 끝말 '없었어요'(PRICE_SAY.noneIntro)
     }
   });
 
@@ -77,8 +77,8 @@ async function main() {
       const paragraphs = out.final.split("\n\n");
       const found = paragraphs.findIndex((line) => /찾아봤어요\.$/.test(line));
       assert.ok(found < 0, `'찾아봤어요.'로 끝나는 줄이 있다(다음 줄이 '못 찾았어요'): ${out.final}`);
-      assert.match(paragraphs[0] ?? "", /찾아봤지만, 가격을 올려 둔 곳은 찾지 못했어요\./, `첫 줄 한 문장: ${out.final}`);
-      assert.equal((out.final.match(/찾지 못했어요/g) ?? []).length, 1, `'찾지 못했어요'는 한 번: ${out.final}`);
+      assert.match(paragraphs[0] ?? "", /찾아봤지만, 가격을 올려 둔 곳은 없었어요\./, `첫 줄 한 문장: ${out.final}`);
+      assert.equal((out.final.match(/없었어요|찾지 못했어요/g) ?? []).length, 1, `못 찾은 말은 한 번: ${out.final}`);
     }
   });
 

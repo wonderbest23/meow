@@ -1,5 +1,6 @@
 import raw from "../../data/talk/document-asks.json";
 import type { TalkToolContext } from "../talk/tools";
+import { hasFinalConsonant, withEul } from "../josa";
 
 /*
  * 서명을 받으려는데 모음함에 그 문서가 아직 없을 때 — 문서 종류(근로계약서 …)마다 고정된 짧은 목록을 코드가 묻는다(표 한 곳 data/talk/document-asks.json).
@@ -11,7 +12,8 @@ import type { TalkToolContext } from "../talk/tools";
  *   '그 문서가 있다' = 모음함 맨 위 문서의 제목이 그 종류 이름일 때(맨 위가 사업계획서면 근로계약서는 없다). 규칙 시험: scripts/rule-sign-doc-preroute.test.ts
  */
 type Kind = { id: string; title: string; names: string[]; asks: string[] };
-const TABLE = raw as { kinds: Kind[]; signWords: string[] };
+type Unavailable = { lead: string; make: string; has: string; plain: string };
+const TABLE = raw as unknown as { kinds: Kind[]; signWords: string[]; unavailable: Unavailable };
 export const DOCUMENT_ASK_KINDS: readonly Kind[] = TABLE.kinds;
 
 const squash = (value: string) => value.replace(/\s+/g, "");
@@ -33,8 +35,20 @@ export function documentAskText(kind: Kind, via: "link" | "service"): string {
   return `모음함에 ${kind.title}가 아직 없어서 먼저 만들어야 해요. 아래 ${kind.asks.length}가지만 알려 주세요.\n\n${list}\n\n${next}`;
 }
 
+/*
+ * 서명을 받을 수 없는 상태(context.integrations 없음 — 서명 링크 · 업체 보내기가 꺼졌거나 서명 표 열쇠가 없다)의 글 — 표 data/talk/document-asks.json unavailable.
+ * 2026-12-10 점검 7차 23: 운영에 서명 표 열쇠가 없어 request_signature 가 빠졌는데, 앞길(before)도 그 도구와 함께 빠져 AI 가 '전자서명으로 받게 도와드릴게요'라고 답했다.
+ *   make  결과물(문서 만들기)이 있으면 그 문서를 만들 고정 목록 · plain 없으면 직접 주고받으라는 한 줄 · has 그 문서가 이미 모음함에 있으면
+ * 규칙 시험: scripts/rule-sign-preroute-real-context.test.ts
+ */
+export function documentUnavailableText(kind: Kind, mode: "make" | "has" | "plain"): string {
+  const list = kind.asks.map((ask, index) => `${index + 1}. ${ask}`).join("\n");
+  const fill = (text: string) => text.replaceAll("{title_eun}", `${kind.title}${hasFinalConsonant(kind.title) ? "은" : "는"}`).replaceAll("{title_eul}", withEul(kind.title)).replaceAll("{title}", kind.title).replaceAll("{n}", String(kind.asks.length)).replaceAll("{list}", list);
+  return `${TABLE.unavailable.lead} ${fill(TABLE.unavailable[mode])}`;
+}
+
 /** 이 글이 코드가 쓴 고정 목록 글인가(어느 종류 · 어느 길이든) — 지난 차례를 배경으로 표시할 때(lib/talk/engine.ts talkMessages · 도구의 wrote) */
-export const isDocumentAskText = (text: string): boolean => DOCUMENT_ASK_KINDS.some((kind) => (["link", "service"] as const).some((via) => text.includes(documentAskText(kind, via))));
+export const isDocumentAskText = (text: string): boolean => DOCUMENT_ASK_KINDS.some((kind) => (["link", "service"] as const).some((via) => text.includes(documentAskText(kind, via))) || (["make", "has", "plain"] as const).some((mode) => text.includes(documentUnavailableText(kind, mode))));
 
 /** 모음함에 그 종류 문서가 있나 — 번호로 가리킨 문서면 있다고 보고, 맨 위 문서(latest)는 제목이 그 종류 이름일 때만 */
 async function hasDocument(integrations: NonNullable<TalkToolContext["integrations"]>, kind: Kind, ref: string): Promise<boolean> {
@@ -60,11 +74,28 @@ export async function missingDocumentAsk(context: TalkToolContext, ref: string):
   return asked(context, kind);
 }
 
-/** AI 를 부르기 전(엔진의 before) — 이번 말이 표의 문서 종류 + 서명 부탁이고 모음함에 그 문서가 없으면 같은 글을 코드가 쓰고 차례를 닫는다. 아니면 null(AI 차례) */
+/** 서명을 못 하는 상태 — 결과물 저장소(모음함 목록)로 그 종류 문서가 있는지 본다(맨 위 문서 제목이 그 종류일 때) */
+async function storedDocument(context: TalkToolContext, kind: Kind): Promise<boolean> {
+  const rows = await context.artifacts?.store.list(context.ownerHash).catch(() => []) ?? [];
+  const latest = rows.filter((row) => row.kind === "document").sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+  return Boolean(latest && kind.names.some((name) => squash(latest.title ?? "").includes(squash(name))));
+}
+function unavailable(context: TalkToolContext, kind: Kind, mode: "make" | "has" | "plain"): Record<string, unknown> {
+  if (context.turn) (context.turn.tail ??= []).push(documentUnavailableText(kind, mode));
+  return { status: "needs_details", narrated: true, document: kind.title, signing: "unavailable", note: `Signature requests are not available right now. The service told the founder so${mode === "make" ? ` and asked the fixed details to make the ${kind.title}` : ""}. Your turn ends here: write nothing. Never promise to send or collect a signature.` };
+}
+
+/**
+ * AI 를 부르기 전(엔진의 before) — 이번 말이 표의 문서 종류 + 서명 부탁이면 코드가 글을 쓰고 차례를 닫는다. 아니면 null(AI 차례).
+ *   서명을 할 수 있으면(context.integrations) 모음함에 그 문서가 없을 때 고정 목록, 있으면 AI 차례(서명 카드 길).
+ *   서명을 할 수 없으면 늘 정직한 표의 글(만들 수 있으면 만들 목록 · 이미 있으면 내려받아 직접 · 만들 수 없으면 직접 주고받기) — AI 가 서명을 약속하지 않게.
+ * 엔진은 이 before 를 도구의 available 과 상관없이 부른다(lib/talk/engine.ts — 2026-12-10 점검 7차 23)
+ */
 export async function preDocumentAsk(context: TalkToolContext): Promise<Record<string, unknown> | null> {
   const integrations = context.integrations;
   const kind = signatureAsk(context.said.at(-1) ?? "");
-  if (!integrations || !kind) return null;
+  if (!kind) return null;
+  if (!integrations) return unavailable(context, kind, !context.artifacts ? "plain" : await storedDocument(context, kind) ? "has" : "make");
   if (await hasDocument(integrations, kind, "latest")) return null;
   return asked(context, kind);
 }

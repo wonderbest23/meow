@@ -71,7 +71,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 할 말 없는 차례 — '(답장 없음)' 같은 자리표시 글 · 공백뿐이면 확정 답을 빈 글로(화면 · 기록이 같은 함수로 모은다 — lib/talk/no-reply.ts)
     if (reason !== "failed" && final && !turn.cards && isNoReply(final)) final = "";
     // 손님 글이 되는 한 곳 — 도구 이름 같은 내부 이름이 든 문장은 싣지 않는다(화면 · 서버 기록이 이 확정 답을 쓴다 · lib/talk/customer-words.ts · scripts/rule-no-tool-names.test.ts)
-    if (reason !== "failed") final = customerText(final);
+    // 오늘을 넣어 — 찾아본 기사의 어긋난 날수 문장을 뺀다(⑧ · 2026-12-10 점검 7차 22)
+    if (reason !== "failed") final = customerText(final, { now: context.now?.() });
     if (reason !== "failed") emit({ type: "assistant", text: final, parts: bubbleParts(final) });
     else if (final.trim()) emit({ type: "system", event: "chat_response_interrupted" });
     emit({ type: "done", reason, steps });
@@ -104,8 +105,9 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   /** 이번 차례에 AI 글이 처음 나간 걸음 — 글을 모두 쓰는 도구(narrated)가 돌면 거기서부터 거둔다 */
   let firstSaid = 0;
   // AI 를 부르기 전 — 이번 말을 코드가 맡는 도구(before)가 있으면 AI 0번으로 그 도구가 쓴 글만 내고 닫는다(서명 문서가 없을 때 묻는 것 — lib/integrations/document-asks.ts · scripts/rule-sign-doc-preroute.test.ts)
-  for (const tool of tools) {
-    if (!tool.before) continue;
+  // 앞길은 도구의 available 과 상관없이 본다 — 도구가 이 계정 · 이 서버에서 빠져도(서명 표 열쇠 없음) 그 상태에 맞는 정직한 글을 코드가 쓴다(2026-12-10 점검 7차 23 — 운영에서 request_signature 가 빠지며 앞길도 함께 빠졌다 · scripts/rule-sign-preroute-real-context.test.ts)
+  for (const tool of deps.tools) {
+    if (!tool.before || tool.status !== "ready") continue;
     const out = await tool.before(context).catch(() => null);
     if (!out) continue;
     seg = 1; toolUsed = true; toolCalls.push(tool.name);

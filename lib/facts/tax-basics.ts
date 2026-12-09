@@ -14,7 +14,9 @@ import { SOURCE_SENTENCE_RULE } from "../talk/customer-words";
 export type FactSource = { name: string; url: string };
 /** 해마다 돌아오는 마감 — 답 글의 {next} 자리를 코드가 오늘 날짜로 채운다(지난 예시 날짜를 답에 박아 두지 않는다 · 2026-12-09 점검 4차 21) */
 export type FactDeadline = { label: string; month: number; day: number };
-export type FactRow = { id: string; question: string; match: string[][]; answer: string; law?: string; sources: FactSource[]; checked: string; deadlines?: FactDeadline[] };
+/** 그 신고가 돌아오는 주기 — 알림 일정 제안 문장은 코드가 이 칸으로 만든다(2026-12-10 점검 7차 21: 해마다 한 번인 종합소득세에 '매달 신고 준비'). 되풀이하는 신고가 아니면 null */
+export type FactRepeats = { every: "해마다" | "반기마다" | "분기마다" | "매달"; duty: string; note?: string };
+export type FactRow = { id: string; question: string; match: string[][]; answer: string; law?: string; sources: FactSource[]; checked: string; deadlines?: FactDeadline[]; repeats: FactRepeats | null };
 export const TAX_FACTS: readonly FactRow[] = (raw as { rows: FactRow[] }).rows;
 /** 공식 출처로 받는 곳 — 이 밖의 주소는 출처가 아니다 */
 export const OFFICIAL_FACT_HOSTS: readonly string[] = ["www.nts.go.kr", "www.law.go.kr", "www.gov.kr", "www.wetax.go.kr", "www.hometax.go.kr"];
@@ -30,7 +32,14 @@ export function matchFacts(text: unknown): FactRow[] {
 }
 
 export const FACTS_HEAD = "[세금 사실 — 공식 안내 페이지를 직접 읽고 적은 줄. 손님 말과 맞는 줄만 실었다. 손님에게 근거를 말할 때는 이 자료를 부르는 내부 이름(무슨 표 · 무슨 사실 같은 말)을 쓰지 말고 출처 이름으로 말한다 — 예: '국세청 안내 기준이에요']";
-export const FACTS_RULE = "When a row below answers the founder's question, answer with that row's numbers and dates exactly, then name its source in a few words (for example \"국세청 안내 기준이에요\"). Do not hedge it as your memory (no \"제 기억에\", no \"확인한 값은 아니에요\") and do not add numbers, dates or law article numbers that are not in the row. Cite a law article only when the row's 조문 field gives it." + " " + SOURCE_SENTENCE_RULE + " These rows are checked facts, not a request to start any job.";
+export const FACTS_RULE = "When a row below answers the founder's question, answer with that row's numbers and dates exactly, then name its source in a few words (for example \"국세청 안내 기준이에요\"). Do not hedge it as your memory (no \"제 기억에\", no \"확인한 값은 아니에요\") and do not add numbers, dates or law article numbers that are not in the row. Cite a law article only when the row's 조문 field gives it." + " " + SOURCE_SENTENCE_RULE + " If you offer a reminder schedule, use the row's 알림 제안 sentence exactly as written, and never state a different frequency (매달, 분기마다 …) than that sentence; when it says 알림 제안: 없음, do not offer a recurring reminder." + " These rows are checked facts, not a request to start any job.";
+
+/** 알림 일정 제안 한 문장 — 주기는 표의 repeats 에서(AI 가 짓지 않는다). 규칙 시험: scripts/rule-tax-fact-repeats.test.ts */
+export function reminderOffer(row: FactRow): string {
+  if (!row.repeats) return "";
+  const { every, duty, note } = row.repeats;
+  return `원하시면 ${duty} 마감 전에 챙겨 드리도록 ${every}${note ? `(${note})` : ""} 알림 일정을 만들어 드릴까요?`;
+}
 
 /* ───────── 다음 마감 — 오늘 날짜(한국 시간)로 코드가 센다 ───────── */
 type Holidays = { fixed: readonly string[]; dated: readonly string[] };
@@ -69,5 +78,5 @@ export function fillDeadlines(row: FactRow, now: Date, holidays: Holidays = HOLI
 export function factsState(text: unknown, now: Date = new Date()): string {
   const rows = matchFacts(text);
   if (!rows.length) return "";
-  return [FACTS_HEAD, FACTS_RULE, ...rows.map((row) => `- 질문: ${row.question} / 답: ${fillDeadlines(row, now)}${row.law ? ` / 조문: ${row.law}` : ""} / 출처: ${row.sources.map((source) => source.name).join(" · ")} / 확인: ${row.checked}`)].join("\n");
+  return [FACTS_HEAD, FACTS_RULE, ...rows.map((row) => `- 질문: ${row.question} / 답: ${fillDeadlines(row, now)}${row.law ? ` / 조문: ${row.law}` : ""} / 출처: ${row.sources.map((source) => source.name).join(" · ")} / 확인: ${row.checked} / 알림 제안: ${reminderOffer(row) || "없음"}`)].join("\n");
 }

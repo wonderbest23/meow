@@ -30,7 +30,7 @@ const call = (id: string, name: string, input: Record<string, unknown>) => ({ id
 async function main() {
   const { runTalkTurn } = await import("../lib/talk/engine");
   const { webSearchTurn } = await import("../lib/talk/web-sources");
-  const { pricedProviderTurn, withPricedTools, PRICE_SAY, PRICE_FEW, priceTail, PRESUMES_FOUND, checkPriceRows, FIND_PRICED, SHOW_PRICE_COMPARE } = await import("../lib/providers/tools");
+  const { pricedProviderTurn, withPricedTools, PRICE_SAY, PRICE_FEW, priceTail, PRICE_CAUTION, checkPriceRows, FIND_PRICED, SHOW_PRICE_COMPARE } = await import("../lib/providers/tools");
   const { searchPool } = await import("../lib/providers/pool");
   const { matchService, PRICED_SERVICES, PROVIDER_QUERIES_MAX } = await import("../lib/providers/services");
   const { TALK_TOOLS } = await import("../lib/talk/tools");
@@ -112,13 +112,16 @@ async function main() {
       // 2026-12-10 점검 6차 11 · 19: 출처 사이트는 카드 줄에 있다 — 말풍선에 '출처: 사이트'를 덧붙이지 않는다(scripts/rule-price-count-kind.test.ts)
       else if (accepted.length) { assert.ok(text.includes(`${accepted.length}곳`), text); assert.ok(!text.includes("office-a.example.kr"), `출처는 카드 줄에만: ${text}`); }
       // 2026-12-09 점검 5차 D: 못 찾았을 때 '찾아본 곳'은 그 서비스 표에 등록된 가격 페이지만 — 웹 검색에 나온 아무 사이트(office-a.example.kr)는 올리지 않는다(scripts/rule-price-zero-next.test.ts)
-      else assert.ok(!text.includes("office-a.example.kr") && text.includes("찾지 못했어요"), text);
-      // 아무 곳도 못 찾았으면 찾은 값을 전제하는 주의 줄은 빠진다(2026-12-09 점검 4차 19 — PRESUMES_FOUND)
-      for (const caution of row.cautions.filter((line) => accepted.length > 0 || !PRESUMES_FOUND.test(line))) assert.ok(text.includes(caution), `주의 줄: ${caution}`);
+      // 2026-12-10 점검 7차: 못 찾은 말은 '가격을 올려 둔 곳이 없었어요' 한 문장(PRICE_SAY.none — scripts/rule-price-zero-clean.test.ts)
+      else assert.ok(!text.includes("office-a.example.kr") && text.includes("없었어요"), text);
+      // 아무 곳도 못 찾았으면 가격 주의 줄은 빠진다(보인 값이 없다 — 2026-12-10 점검 7차 11, 4차 19 의 PRESUMES_FOUND 를 PRICE_CAUTION 으로 넓힘 · scripts/rule-price-zero-clean.test.ts)
+      if (accepted.length) for (const caution of row.cautions) assert.ok(text.includes(caution), `주의 줄: ${caution}`);
+      else for (const caution of row.cautions) assert.equal(text.includes(caution), !PRICE_CAUTION.test(caution), `못 찾은 차례 — 가격 주의 줄은 빠지고 서비스 주의는 남는다: ${caution}`);
     }
     // 차례 전체로 — 1곳만 찾은 비교
     const out = await turn("가게 이름을 상표로 등록하고 싶어요. 변리사 비용을 비교해 주세요", [findStep("상표 변리사"), showStep(SEARCHED, [{ name: "A 특허", price: "6만 6천 원", url: SEARCHED[0].url }], { service: "상표 변리사" })]);
-    assert.ok(out.final.includes(PRICE_SAY.few(1)) && !out.final.includes("office-a.example.kr"), `1곳만 · 출처는 카드 줄에(말풍선에 없음): ${out.final}`);
+    // 2026-12-10 점검 7차: 비교를 물었는데 한 곳뿐이면 '몇 곳만 찾았어요'가 아니라 비교가 어렵다는 한 문장(scripts/rule-price-shortfall.test.ts)
+    assert.ok(out.final.includes("값을 공개한 곳은 한 곳뿐이라 비교는 어려워요.") && !out.final.includes(PRICE_SAY.few(1)) && !out.final.includes("office-a.example.kr"), `1곳만 · 출처는 카드 줄에(말풍선에 없음): ${out.final}`);
     for (const text of [out.final, ...out.toolResults.map((item) => JSON.stringify(item)), ...out.cards.map((card) => JSON.stringify(card))]) assert.doesNotMatch(text, FORBIDDEN, "준비 중 없음");
     // 지침 — 두 도구가 열린 도구로 있고 '준비 중' 도구 줄에 비교가 없다
     const priced = pricedProviderTurn({ serverTools: SERVER_TOOLS, builtin: [], apply: true });
@@ -158,7 +161,7 @@ async function main() {
     const retry = out.toolResults.find((item) => (item as { status?: string }).status === "retry") as { candidates: Array<{ url: string }> } | undefined;
     assert.ok(retry && retry.candidates.length === SEARCHED.length, "다시 할 때 검색에 나온 주소 목록");
     assert.ok(!out.cards.some((card) => card.kind === "compare"));
-    assert.ok(out.final.includes("찾지 못했어요"), out.final);
+    assert.ok(out.final.includes("가격을 올려 둔 곳은 없었어요"), out.final);
   });
 
   await rule("7) 찾는 말은 표의 틀 · 손님 지역 · 상한까지 · 검색 길이 없거나 음성이면 도구 없음 · 내장 검색 도구는 직접 찾는다", async () => {
