@@ -21,7 +21,7 @@ import { ScreenBackdrop } from "../../../../components/screen-backdrop";
  */
 type View = AppFilter | "connected";
 
-export function AppsScreen({ items, focusSearch, integrations = null, openIntegration = null }: { items: ReadonlyArray<AppItem>; focusSearch: boolean; integrations?: { items: IntegrationView[]; send: boolean } | null; openIntegration?: string | null }) {
+export function AppsScreen({ items, focusSearch, integrations = null, openIntegration = null }: { items: ReadonlyArray<AppItem>; focusSearch: boolean; integrations?: { items: IntegrationView[]; send: boolean; signLink?: boolean } | null; openIntegration?: string | null }) {
   const router = useRouter();
   const [view, setView] = useState<View>(ALL);
   const [query, setQuery] = useState("");
@@ -78,7 +78,7 @@ export function AppsScreen({ items, focusSearch, integrations = null, openIntegr
       {group.rows.map((item) => <AppRow key={item.key} item={item} />)}
     </section>)}
 
-    {!searching && view === ALL && integrations && <IntegrationsSection items={integrations.items} send={integrations.send} open={openIntegration} />}
+    {!searching && view === ALL && integrations && <IntegrationsSection items={integrations.items} send={integrations.send} signLink={integrations.signLink === true} open={openIntegration} />}
 
     {draft && <section className={styles.group} data-apps-group="ask">
       <button type="button" className={styles.row} onClick={ask} data-apps-ask="">

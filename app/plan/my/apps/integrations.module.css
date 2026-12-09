@@ -39,3 +39,10 @@
 .foot { flex: none; display: grid; justify-items: center; padding-top: 12px; }
 .foot .cut { margin: 0; }
 .foot .ask { margin: 0; }
+/* '서명 링크 — 연결 없이 써요' 설명 시트(TalkSheet 안) — 글 세 줄 + 닫기 */
+.linkInfo { display: grid; gap: 10px; padding: 0 16px; font-size: 16px; line-height: 1.5; color: #000; }
+.linkInfo p { margin: 0; }
+.linkInfoNote { color: #7f7f7f; font-size: 14px; }
+.linkInfoFoot { display: grid; padding: 16px 16px calc(12px + env(safe-area-inset-bottom)); }
+:global(html[data-app-theme="dark"]) .linkInfo { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .linkInfoNote { color: var(--ui-sub); }

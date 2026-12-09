@@ -1,0 +1,31 @@
+/* 받은 사람 서명 화면 — 휴대폰 폭 하나(가운데 480px 까지). 우리 앱의 흰 바탕 · 회색 글 · 파란 주 단추 */
+.page { min-height: 100dvh; max-width: 480px; margin: 0 auto; padding: 24px 16px calc(32px + env(safe-area-inset-bottom)); display: grid; align-content: start; gap: 16px; background: #fff; color: #111; font-size: 15px; line-height: 1.5; box-sizing: border-box; }
+.head { display: grid; gap: 4px; }
+.eyebrow { margin: 0; color: #5f6368; font-size: 13px; }
+.title { margin: 0; font-size: 21px; line-height: 1.35; font-weight: 700; word-break: keep-all; }
+.card { display: grid; gap: 12px; padding: 16px; border: 1px solid #e5e7eb; border-radius: 16px; }
+.pairs { margin: 0; display: grid; gap: 8px; }
+.pairs div { display: grid; grid-template-columns: 88px 1fr; gap: 8px; }
+.pairs dt { color: #5f6368; font-size: 14px; }
+.pairs dd { margin: 0; word-break: break-all; }
+.notice { display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: #f6f7f9; color: #4b5058; font-size: 13px; }
+.notice p { margin: 0; }
+.check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 600; }
+.check input { width: 22px; height: 22px; accent-color: #2563eb; flex: none; }
+.field { display: grid; gap: 6px; font-size: 14px; color: #5f6368; }
+.field input { height: 48px; padding: 0 14px; border: 1px solid #d9dbe0; border-radius: 12px; font-size: 16px; color: #111; background: #fff; }
+.actions, .sheetActions { display: grid; gap: 8px; }
+.sheetActions { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+.primary { min-height: 52px; border: 0; border-radius: 14px; background: linear-gradient(180deg, #3b82f6, #2563eb); color: #fff; font-size: 16px; font-weight: 700; }
+.primary:disabled { background: #c7d2fe; }
+.secondary { min-height: 46px; border: 1px solid #d9dbe0; border-radius: 12px; background: #fff; color: #111; font-size: 15px; font-weight: 600; }
+.quiet { min-height: 44px; border: 0; background: transparent; color: #5f6368; font-size: 15px; }
+.why { margin: 0; color: #c62828; font-size: 14px; }
+.muted { margin: 0; color: #5f6368; font-size: 14px; }
+.result { display: grid; gap: 10px; padding-top: 32vh; justify-items: center; text-align: center; }
+.resultTitle { margin: 0; font-size: 22px; font-weight: 700; }
+.docName { margin: 0; font-weight: 600; word-break: break-all; }
+.result .primary { width: 100%; margin-top: 8px; }
+.reasons { display: grid; gap: 8px; padding: 0 16px; }
+.reason { min-height: 48px; padding: 0 14px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; color: #111; font-size: 15px; text-align: left; }
+.reason[data-chosen] { border-color: #2563eb; background: #eff6ff; font-weight: 600; }

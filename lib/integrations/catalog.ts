@@ -5,6 +5,7 @@
  *   확인   열쇠가 맞는지는 돈이 들지 않는 조회 하나로 본다(check — 업체 공식 문서에서 확인한 끝점만)
  *   상태   ready(지금 연결할 수 있다) · soon(까닭 한 줄). 하는 일(jobs)마다도 ready / soon
  *   요금   단가는 출처 주소 · 확인한 날과 함께. 화면 · 카드에는 늘 '어림'으로만 보인다
+ *   숨김   hidden — 연결 화면 목록에 보이지 않는다(코드 · 표는 그대로). 이미 연결한 계정에는 보인다(끊을 수 있게). 까닭 한 줄 필수
  *   중계   needs "relay" 줄(알리고)은 고정 IP 중계 서버 설정(lib/integrations/sms/aligo.ts aligoRelayConfig)이 있을 때만 ready — 없으면 줄 자체가 준비 중
  * 규칙 시험: scripts/integrations-connect.test.ts
  */
@@ -42,6 +43,8 @@ export type IntegrationEntry = {
   prices?: { sms: number; lms: number; alimtalk: number; vat: "별도" | "포함"; checked: string; source: string };
   status: IntegrationStatus;
   why?: string;
+  /** 연결 화면에서 숨김(이미 연결한 계정에는 보임) — 까닭 한 줄 */
+  hidden?: { why: string };
   /** 고정 IP 중계 서버가 있어야 열리는 줄 */
   needs?: "relay";
 };
@@ -114,6 +117,8 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     priceUrl: "https://modusign.co.kr/pricing",
     docsUrl: "https://developers.modusign.co.kr/docs/api-key로-요청하기",
     status: "ready",
+    // 2026-12-09 사장님 "싸인은 API 쓰지 말자" — API 는 월 119,000원 요금제 전용이라 손님에게 권하지 않는다. 서명은 자체 서명 링크(lib/sign-link)로
+    hidden: { why: "모두싸인 API 는 유료 요금제(월 119,000원) 전용 — 서명은 오늘창업 서명 링크로 받는다(2026-12-09 사장님 결정)" },
   },
 ];
 

@@ -88,7 +88,7 @@ function tableRecord(font: Buffer, tag: string) {
 
 type Cmap12Group = { start: number; end: number; glyph: number };
 
-class TrueTypeFont {
+export class TrueTypeFont {
   readonly unitsPerEm: number;
   readonly ascent: number;
   readonly descent: number;

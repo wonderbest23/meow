@@ -114,6 +114,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/connect/callback", why: "OAuth 가 돌아오는 길 — 코드를 열쇠로 바꿔 봉인할 뿐 AI 없음" },
   { path: "/api/integrations", why: "문자 · 전자서명 업체 열쇠 연결 · 끊기 · 상태 — 업체의 돈 안 드는 확인 조회만, AI 를 부르지 않는다" },
   { path: "/api/talk/outbound", why: "승인 카드의 [보내기] 뒤 문자 · 서명 요청을 손님 업체 계정으로 보내기 · 서명 상태 읽기 — 서명한 표만 받고 AI 를 부르지 않는다" },
+  { path: "/api/sign", why: "자체 서명 링크의 받은 사람 화면(로그인 없음) — 문서 보기 · 서명 · 거절 · 서명본 받기. 저장소와 PDF 그리기만, AI 를 부르지 않는다(lib/sign-link)" },
   { path: "/api/people/work-map/google", why: "일 지도 구글 허락 화면으로 보내기(OAuth 시작) — AI 없음(AI 는 훑기 길에서만)" },
   { path: "/api/people/work-map/google/callback", why: "일 지도 구글 허락이 돌아오는 길 — 코드를 열쇠로 바꿔 봉인 쿠키로 줄 뿐 AI 없음(AI 는 훑기 길에서만)" },
   { path: "/api/people/learn", why: "보여 주며 가르치기 목록 · 마치기 — 작업 서버가 적어 둔 기록을 코드가 초안으로 바꿀 뿐 AI 없음(원격 화면 시작은 맡긴 일 길에서 막는다)" },

@@ -78,6 +78,7 @@ export const WEB_APP_ONLY_OPEN: ReadonlyArray<{ path: string; why: string }> = [
   { path: "/dev", why: "개발용(운영에선 닫힘)" },
   { path: "/launch", why: "손님 공개 홈페이지" },
   { path: "/customer-site", why: "손님 홈페이지 보기" },
+  { path: "/sign", why: "서명 링크 — 서명할 분이 앱 없이 휴대폰 브라우저에서 열어 서명한다(lib/sign-link)" },
   { path: "/payment", why: "결제(계좌이체 안내)" },
   { path: "/plan/pay", why: "결제 · 결제 결과" },
   { path: "/plan/me", why: "내 계정 · 환불 요청 · 계정 삭제" },

@@ -150,6 +150,8 @@ export type TalkTool = {
   unread?: (context: TalkToolContext) => void;
   /** 이 차례에 쓸 수 있는가 — 없으면 언제나. false 면 엔진이 AI 에게 주지 않는다 */
   available?(context: TalkToolContext): boolean;
+  /** 이 차례의 설명 · 입력 모양을 바꿔 끼운다(없거나 null 이면 위 값 그대로) — 서명 요청의 자체 서명 링크 갈래(lib/sign-link/tool.ts) */
+  shape?(context: TalkToolContext): { description: string; input_schema: Record<string, unknown> } | null;
   run?(context: TalkToolContext, input: Record<string, unknown>, callId: string): Promise<unknown>;
 };
 

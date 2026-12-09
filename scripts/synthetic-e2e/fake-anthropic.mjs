@@ -400,6 +400,9 @@ function talkScript(body, system, plainOnly = false) {
   // 문자 · 서명 요청 — 도구가 있고 말에 휴대폰 번호 + '문자' / '서명'이 있으면 카드만 낸다(가짜 업체 · lib/integrations/tools.ts)
   const mobileNo = said.match(/01[016789][-\s]?\d{3,4}[-\s]?\d{4}/);
   if ((body.tools ?? []).some(tool => tool?.name === "send_text") && mobileNo && /문자/.test(said)) return { text: "", calls: [{ name: "send_text", input: { to: [mobileNo[0]], text: (said.match(/[“"']([^“”"']{2,300})[”"']/) ?? [])[1] ?? "안녕하세요. 내일 오후 2시 예약 확인드려요. 변경이 필요하면 이 번호로 답장 주세요." } }] };
+  // 자체 서명 링크(SIGN_LINK_ENABLED) — 도구 입력에 받을 곳이 없으면(번호 없이도) 이름만으로 부른다
+  const signTool = (body.tools ?? []).find(tool => tool?.name === "request_signature");
+  if (signTool && !(signTool.input_schema?.required ?? []).includes("signer_contact") && /서명/.test(said) && /([가-힣]{2,4})\s*(?:님|씨)/.test(said)) return { text: "", calls: [{ name: "request_signature", input: { document: "latest", signer_name: (said.match(/([가-힣]{2,4})\s*(?:님|씨)/) ?? [])[1] } }] };
   if ((body.tools ?? []).some(tool => tool?.name === "request_signature") && mobileNo && /서명/.test(said)) return { text: "", calls: [{ name: "request_signature", input: { document: "latest", signer_name: (said.match(/([가-힣]{2,4})\s*(?:님|씨)/) ?? [])[1] ?? "김민수", signer_contact: mobileNo[0] } }] };
   // 서류 준비 — 세무사 글을 붙여 넣으면 목록을 만들고, 지난 대화의 서류 목록에 빈칸이 있고 이번 말에 날짜 · 금액 줄이 있으면 그 표를 넘긴다
   // 서류 표 — '…하려면 뭐가 필요해?'면 표의 일 이름 · 부르는 말(도구 설명의 목록)에서 고르고, 없으면 other(표에 없는 일)

@@ -9,7 +9,8 @@ import type { Fetch } from "../sms/port";
  */
 export type { Fetch };
 export type SignKeys = Readonly<Record<string, string>>;
-export type Signer = { name: string; via: "kakao" | "email"; contact: string };
+/** via "link" — 자체 서명 링크(lib/sign-link): 받을 곳이 없다(손님이 링크를 직접 건넨다 · contact 는 빈 글). 업체로는 가지 않는다 */
+export type Signer = { name: string; via: "kakao" | "email" | "link"; contact: string };
 export type SignState = "waiting" | "done" | "declined" | "processing";
 export interface SignPort {
   id: string;

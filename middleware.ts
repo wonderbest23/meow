@@ -16,6 +16,14 @@ import { accountProtectionEnabled } from "./lib/account-protection";
 import { closedMyScreen } from "./lib/prefs/off-screens";
 import { isEditorPreviewAccount } from "./lib/landing/editor-preview";
 import { syntheticPreviewEnabled } from "./lib/synthetic-preview";
+import { signLinkPath } from "./lib/sign-link/config";
+
+/** 자체 서명 링크(/sign/<토큰> · /api/sign) — 토큰이 든 주소가 새지 않게 Referrer 를 보내지 않고, 검색에 잡히지 않게(lib/sign-link). withSecurityHeaders 는 이미 단 no-referrer 를 두고 간다 */
+const SIGN_HEADERS = { "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" } as const;
+function signLinkHeaders(pathname: string, response: NextResponse) {
+  if (signLinkPath(pathname)) for (const [name, value] of Object.entries(SIGN_HEADERS)) response.headers.set(name, value);
+  return response;
+}
 
 // Admin API endpoints that must stay reachable without an existing admin session:
 // the session endpoint is how an operator logs in, checks status, and logs out.
@@ -32,7 +40,8 @@ function withSecurityHeaders(response: NextResponse) {
   response.headers.set("X-Frame-Options", "SAMEORIGIN");
   response.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  // 서명 링크 화면이 먼저 단 no-referrer 는 그대로 둔다(signLinkHeaders)
+  if (response.headers.get("Referrer-Policy") !== "no-referrer") response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   if (process.env.NODE_ENV === "production") {
     response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
@@ -102,7 +111,7 @@ export async function middleware(request: NextRequest) {
   const writes = await freshenLogin(request);
   const response = await route(request, Boolean(writes));
   for (const cookie of writes ?? []) response.cookies.set(cookie);
-  return withSecurityHeaders(response);
+  return withSecurityHeaders(signLinkHeaders(request.nextUrl.pathname, response));
 }
 
 async function route(request: NextRequest, cookiesChanged: boolean): Promise<NextResponse> {

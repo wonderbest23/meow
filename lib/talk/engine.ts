@@ -81,7 +81,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     turn.tail = [];
     if (tail) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${tail}`, seg: seg || 1 }); spoke = true; turn.tail = []; }
   };
-  const tools = readyTools(deps.tools, context), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
+  const tools = readyTools(deps.tools, context), definitions = tools.map((tool) => { const shaped = tool.shape?.(context); return { name: tool.name, description: shaped?.description ?? tool.description, input_schema: shaped?.input_schema ?? tool.input_schema }; });
   const messages = talkMessages(input), toolCalls: string[] = [];
   let spoke = false, seg = 0;
   for (let step = 1; step <= deps.maxSteps; step++) {
