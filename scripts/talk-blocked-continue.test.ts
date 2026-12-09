@@ -189,7 +189,9 @@ async function main() {
     // 대화 API — 다른 길 차례는 도구 · 웹 검색 · 여러 걸음, 그 밖의 결과 차례는 도구 없이 한 걸음
     const route = code("app/api/talk/route.ts");
     assert.match(route, /const otherWay = Boolean\(followUp\?\.avoid\);/);
-    assert.match(route, /tools: report && !otherWay \? RESULT_CARD_TOOLS : turnTools, context, maxSteps: report && !otherWay \? 1 : talkMaxSteps\(\)/);
+    assert.match(route, /tools: report && !otherWay \? RESULT_CARD_TOOLS : talkTools, context, maxSteps: report && !otherWay \? 1 : talkMaxSteps\(\)/);
+    assert.match(route, /const talkTools = withPricedTools\(turnTools, priced\.tools\);/, "가격 비교 도구는 차례 도구 뒤에만 붙는다 — 없으면 같은 배열(지침 그대로, scripts/rule-price-compare-searched.test.ts 3)");
+    assert.match(route, /const priced = report && !otherWay \? \{ pool: null, tools: \[\] \}/, "결과 차례에는 가격 비교 도구도 없다");
     assert.match(route, /const webSearch = report && !otherWay \? \[\] : talkWebSearchServerTools\(/);
     // start_work — 막힌 사이트는 그 차례에 거절, 다른 사이트 · 목표만 시작은 '다른 길' 표시를 붙여 한 번만
     const { TALK_TOOLS } = await import("../lib/talk/tools");

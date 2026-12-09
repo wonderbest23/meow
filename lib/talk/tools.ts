@@ -38,6 +38,7 @@ import { connectionForSite } from "../agent/connections";
 import { routeOrDefault, serverBrowserClosed } from "../agent/site-routes";
 import { phoneCanTakeOver, whereToRun, type WorkJob } from "../agent/where";
 import { sameAsk } from "./work-active";
+import type { SearchPool } from "../providers/pool";
 import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, QUEUED_WAITING_SAY, REAPED_SAY, type WorkGate } from "./work-line";
 
 /*
@@ -134,6 +135,8 @@ export type TalkToolContext = {
   workResult?: WorkResult;
   /** 이 손님의 연결 상태(연결 표 id · 연결됨) — 연결 카드가 이미 연결된 서비스를 빼는 데만 쓴다(lib/talk/connect-need.ts). 값 · 비밀은 없다 */
   connections?: () => Promise<ReadonlyArray<{ id: string; connected: boolean }>>;
+  /** 이번 차례에 실제로 검색해서 나온 주소 바구니(lib/providers/pool.ts) — 가격 비교 카드(show_price_compare)는 여기 있는 주소의 줄만 받는다. 웹 검색이 붙은 차례에만 있다 */
+  searched?: SearchPool;
 };
 export type TalkTool = {
   name: string;

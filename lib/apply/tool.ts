@@ -5,17 +5,36 @@ import { applyCard } from "./card";
 import { APPLY_SAY } from "./copy";
 import { cleanPrefill } from "./domain";
 import { chatFieldsFor, isApplyKind, OFFICE_UNDECIDED, APPLY_OFFICES, findField, type ApplyKind } from "./fields";
+import { detectRegion } from "../providers/region";
 
 /*
  * 대화 도구 apply_request — 신청 카드만 낸다(저장 · 알림은 손님이 시트에서 [신청하기]를 누를 때 /api/apply 가). 스위치가 켜졌을 때만 도구 목록에 붙는다(lib/apply/server.ts applyTalkTools).
  *   미리 채우기  표(lib/apply/fields.ts)의 대화 칸만. 고르는 칸은 표의 값만, 글 칸(업종 · 지역 · 상호)은 손님이 이 대화에서 한 말에 있는 것만(AI 가 지어낸 값은 버린다).
  *               이름 · 휴대폰 · 이메일은 받지 않는다 — 손님이 시트에 직접 넣는다. 주민등록번호 · 비밀번호 · 계좌 같은 값은 어느 칸에도 없다
+ *   지역 칸     AI 가 빠뜨리면 손님 말에서 코드가 찾은 행정구역 이름(lib/providers/region.ts — 2026-12-09 점검 09: "전주에서 …"인데 지역 칸이 비었다)
  *   AI 는 신청 여부 · 값을 다시 보지 못한다 — 다음 차례 기록에는 '신청 카드를 보여 줬다'는 한 줄만(lib/apply/card.ts applyHistory)
  * 규칙 시험: scripts/apply-request.test.ts
  */
 const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
 const saidIn = (value: string, said: readonly string[]) => { const needle = squash(value); return needle.length > 0 && said.some((line) => squash(line).includes(needle)); };
 const enumOf = (id: string) => [...(findField(id)?.options ?? [])];
+
+/**
+ * 신청 카드에 미리 채울 값 — 표의 대화 칸만, 글 칸은 손님이 한 말에 있는 값만. 지역은 비면 손님 말에서 찾은 행정구역(detectRegion).
+ * apply_request 와 가격 비교 카드 뒤의 신청 카드(lib/providers/tools.ts)가 같이 쓴다
+ */
+export function applyPrefill(kind: ApplyKind, input: Record<string, unknown>, said: readonly string[], now: Date): Record<string, string> {
+  const raw: Record<string, unknown> = {};
+  for (const field of chatFieldsFor(kind)) {
+    const value = input[field.id];
+    if (typeof value !== "string" || !value.trim()) continue;
+    // 글 칸은 손님이 한 말에 있는 값만(하고 싶은 말 칸은 대화 요약이라 예외 — 손님이 시트에서 고친다)
+    if (field.type === "text" && !saidIn(value, said)) continue;
+    raw[field.id] = value;
+  }
+  if (!raw.region) { const region = detectRegion(said); if (region) raw.region = region; }
+  return cleanPrefill(kind, raw, now);
+}
 
 export const APPLY_TOOL: TalkTool = {
   name: "apply_request", status: "ready", activity: STATUS_WORDS.command, ends: true,
@@ -38,15 +57,7 @@ export const APPLY_TOOL: TalkTool = {
   async run(context, input, callId) {
     if (!isApplyKind(input.kind)) return { error: "kind must be office or tax" };
     const kind: ApplyKind = input.kind;
-    const raw: Record<string, unknown> = {};
-    for (const field of chatFieldsFor(kind)) {
-      const value = input[field.id];
-      if (typeof value !== "string" || !value.trim()) continue;
-      // 글 칸은 손님이 한 말에 있는 값만(하고 싶은 말 칸은 대화 요약이라 예외 — 손님이 시트에서 고친다)
-      if (field.type === "text" && !saidIn(value, context.said)) continue;
-      raw[field.id] = value;
-    }
-    const prefill = cleanPrefill(kind, raw, context.now());
+    const prefill = applyPrefill(kind, input, context.said, context.now());
     // 카드 번호 = 도구 호출 번호 + 무작위 8자 — 신청 한 건의 열쇠(계정 + 카드)라 다른 카드와 절대 겹치면 안 된다(가짜 AI 는 서버를 다시 켜면 호출 번호가 1부터 다시 시작했다)
     context.emit({ type: "card", card: applyCard(`${callId}-${randomUUID().slice(0, 8)}`.slice(-120), kind, prefill) });
     context.turn?.say.push(APPLY_SAY[kind]);

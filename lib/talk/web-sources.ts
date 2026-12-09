@@ -1,6 +1,7 @@
 import type { ToolDefinition, TurnBlock } from "../llm/tool-turn";
 import type { TalkModel } from "./engine";
 import { detectPii } from "./pii";
+import { searchPool, type SearchPool } from "../providers/pool";
 
 /*
  * 사실 질문은 웹 검색 먼저 — 서버 웹 검색 도구가 붙은 차례(TALK_WEB_SEARCH_ENABLED=1 + 운영자 · lib/talk/web-search-server.ts)에만 켜지는 두 가지.
@@ -75,13 +76,17 @@ export function searchFirstDefinitions(definitions: readonly ToolDefinition[]): 
  * 한 차례의 웹 검색 자리 — /api/talk 과 시험이 같은 문을 쓴다. 웹 검색이 붙지 않은 차례에는 아무것도 하지 않는다(wrap 은 받은 모델 그대로 · ensure 없음).
  *   wrap    AI 걸음마다 start_work 설명에 한 문장을 덧붙여 보내고(searchFirstDefinitions), 답에서 인용 출처를 모은다(citedSources)
  *   ensure  차례 끝에 '출처' 줄(엔진의 덧붙이기) — 음성 대화에는 없다
+ *   pool    이번 차례 검색 결과 바구니(lib/providers/pool.ts — 주지 않으면 이 자리가 하나 만든다) — 걸음마다 검색 결과 · 인용 주소를 넣는다. 가격 비교 카드는 여기 있는 주소의 줄만 받는다
  */
-export function webSearchTurn(input: { serverTools: ReadonlyArray<unknown>; voice?: boolean }): { wrap(model: TalkModel): TalkModel; ensure?: (said: string, cards: number) => string } {
+export function webSearchTurn(input: { serverTools: ReadonlyArray<unknown>; voice?: boolean; pool?: SearchPool }): { wrap(model: TalkModel): TalkModel; ensure?: (said: string, cards: number) => string; pool?: SearchPool } {
   if (!input.serverTools.length) return { wrap: (model) => model };
+  const pool = input.pool ?? searchPool();
   const seen: Array<{ title: string; url: string }> = [];
   return {
+    pool,
     wrap: (model) => async (request) => {
       const result = await model({ ...request, tools: searchFirstDefinitions(request.tools) });
+      if (result.ok) pool.collect(result.content);
       if (result.ok) for (const source of citedSources(result.content)) if (!seen.some((item) => item.url === source.url)) seen.push(source);
       return result;
     },
