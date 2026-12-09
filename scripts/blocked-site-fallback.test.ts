@@ -116,7 +116,7 @@ async function main() {
     const state = await make(web, brainOf([{ kind: "navigate", url: "https://www.gov.kr/" }, { kind: "done", summary: "끝" }], calls), "https://www.gov.kr/").start();
     assert.equal(state.status, "failed");
     assert.deepEqual(state.blocked && { site: state.blocked.site, kind: state.blocked.kind }, { site: "plus.gov.kr", kind: "blocked" });
-    assert.match(state.ended ?? "", /정부24가 서버 브라우저 접속을 막았어요/);
+    assert.match(state.ended ?? "", /정부24가 제가 대신 열지 못하게 해 두었어요/);
     assert.equal(calls.n, 1, "막힌 뒤 두뇌를 다시 부르지 않는다(헛걸음 · AI 비용 없음)");
     assert.equal(state.request ?? null, null, "막힌 화면을 손님에게 넘기지 않는다(같은 브라우저라 소용없다)");
     assert.ok(web.closed, "브라우저를 닫았다");
@@ -126,7 +126,7 @@ async function main() {
     const web = new StatusWeb({ "https://wing.coupang.com/": { text: "" } }, { "https://wing.coupang.com/": 403 });
     const state = await make(web, brainOf([{ kind: "navigate", url: "https://wing.coupang.com/" }, { kind: "done", summary: "끝" }], { n: 0 }), "https://wing.coupang.com/").start();
     assert.equal(state.blocked?.signal, "HTTP 403");
-    assert.match(state.ended ?? "", /쿠팡 판매자센터가 서버 브라우저 접속을 막았어요/);
+    assert.match(state.ended ?? "", /쿠팡 판매자센터가 제가 대신 열지 못하게 해 두었어요/);
     const install = await make(new FakeWeb({ "https://www.startbiz.go.kr/": { text: "보안 프로그램을 설치해 주세요. 설치 후 이용하실 수 있습니다." } }), brainOf([{ kind: "navigate", url: "https://www.startbiz.go.kr/" }, { kind: "done", summary: "끝" }], { n: 0 }), "https://www.startbiz.go.kr/").start();
     assert.equal(install.blocked?.kind, "install");
     assert.match(install.ended ?? "", /보안 프로그램을 깔아야 해서/);
@@ -198,7 +198,7 @@ async function main() {
     assert.equal(webCase.started.length, 0, "작업 서버를 부르지 않는다");
     assert.equal(webCase.result.status, "site_blocks_server_browser");
     assert.equal(webCase.result.next, "customer_step");
-    assert.match(webCase.say.join(" "), /정부24는 서버 브라우저 접속을 막아요\. 이 단계는 정부24 앱에서 직접 해 주셔야 해요/);
+    assert.match(webCase.say.join(" "), /정부24는 제가 대신 열지 못하게 해 둔 곳이에요\. 이 단계는 정부24 앱에서 직접 해 주셔야 해요/);
     // 2026-12-05: 앱 손님(기기 길이 열림)은 다음 길을 말하고 끝내지 않고 그 자리에서 휴대폰 안 브라우저로 시작한다(scripts/talk-blocked-continue.test.ts 2c)
     const appCase = await run("https://plus.gov.kr/", true);
     assert.equal(appCase.result.status, "started"); assert.equal(appCase.result.where, "device");
@@ -211,12 +211,12 @@ async function main() {
 
   await rule("5b) 대화 — 도는 중에 막히면 결과 차례가 같은 표로 다음 길을 싣고, 다시 서버 브라우저로 하자고 하지 않는다", async () => {
     const { workReport } = await import("../lib/talk/report");
-    const run = { status: "failed" as const, result: null, ended: "정부24가 서버 브라우저 접속을 막았어요", goal: "통신판매업 신고", blocked: { site: "plus.gov.kr", kind: "blocked" as const, signal: "차단 주소" } };
+    const run = { status: "failed" as const, result: null, ended: "정부24가 제가 대신 열지 못하게 해 두었어요", goal: "통신판매업 신고", blocked: { site: "plus.gov.kr", kind: "blocked" as const, signal: "차단 주소" } };
     const web = workReport(run)!;
     assert.match(web.state, /Next way: customer_step/);
     assert.match(web.state, /Do not offer to try the server browser again/);
     assert.ok(!web.state.includes("차단 주소") && !web.state.includes("mbuster"), "차단 장치 신호는 AI 에게도 주지 않는다(사이트 이름 · 길만)");
-    assert.match(web.say, /^정부24가 서버 브라우저 접속을 막았어요\. 이 단계는 정부24 앱에서 직접 해 주셔야 해요/);
+    assert.match(web.say, /^정부24가 제가 대신 열지 못하게 해 두었어요\. 이 단계는 정부24 앱에서 직접 해 주셔야 해요/);
     assert.match(workReport(run, { deviceBrowser: true })!.state, /Next way: device_browser/);
     const plain = workReport({ status: "failed", result: null, ended: "사이트가 열리지 않았어요", goal: "x" })!;
     assert.ok(!plain.state.includes("Next way"), "막힘이 아닌 실패는 예전 그대로");
@@ -233,7 +233,7 @@ async function main() {
     const { ownerAlias } = await import("../lib/agent/remote/token");
     const KEY = "k".repeat(40), identity = { userId: "user-op", email: "op@example.com", ownerHash: "hash-op" };
     const owner = await ownerAlias(KEY, identity.userId);
-    const reply = (blocked: unknown, detours?: unknown) => async () => new Response(JSON.stringify({ id: "run-1", owner, recipeId: "", status: "failed", steps: [], handoff: null, result: null, ended: "정부24가 서버 브라우저 접속을 막았어요", startedAt: 1, endedAt: 2, blocked, detours }), { status: 200, headers: { "content-type": "application/json" } });
+    const reply = (blocked: unknown, detours?: unknown) => async () => new Response(JSON.stringify({ id: "run-1", owner, recipeId: "", status: "failed", steps: [], handoff: null, result: null, ended: "정부24가 제가 대신 열지 못하게 해 두었어요", startedAt: 1, endedAt: 2, blocked, detours }), { status: 200, headers: { "content-type": "application/json" } });
     const deps = (blocked: unknown, detours?: unknown) => ({ env: { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY }, fetch: reply(blocked, detours) as unknown as typeof fetch, isOperator: (email: string) => email === "op@example.com", loadPlan: async () => null, countDailyStart: async () => true, now: () => new Date("2026-12-04T03:00:00Z") });
     const good = await readAgentRun(identity, "run-1", deps({ site: "plus.gov.kr", kind: "blocked", signal: "차단 주소" }) as never);
     assert.deepEqual((good.body as { run: RunState }).run.blocked, { site: "plus.gov.kr", kind: "blocked", signal: "차단 주소" });
@@ -255,8 +255,8 @@ async function main() {
       assert.match(line, /요\.$|요\.?["']?$/, `${item.id}/${kind}: 해요체로 끝난다 — ${line}`);
     }
     for (const item of SITE_ROUTES) for (const kind of ["blocked", "install"] as const) assert.ok(!INTERNAL.test(blockedLine(item.name, kind)));
-    assert.equal(blockedLine("홈택스", "blocked"), "홈택스가 서버 브라우저 접속을 막았어요.", "실패 답 꼴 — 까닭 한 문장(마침표), 다음 길은 결과 차례가 표로 싣는다");
-    assert.equal(blockedLine("온라인법인설립", "install"), "온라인법인설립이 보안 프로그램을 깔아야 해서 서버 브라우저로는 열 수 없어요.");
+    assert.equal(blockedLine("홈택스", "blocked"), "홈택스가 제가 대신 열지 못하게 해 두었어요.", "실패 답 꼴 — 까닭 한 문장(마침표), 다음 길은 결과 차례가 표로 싣는다");
+    assert.equal(blockedLine("온라인법인설립", "install"), "온라인법인설립이 보안 프로그램을 깔아야 해서 제가 대신 열 수 없어요.");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙이 떨어졌어요`); process.exit(1); }

@@ -22,7 +22,7 @@ export function createConnectBrain(connection: Pick<AgentConnection, "name" | "l
     wantsScreenshot: false,
     async next({ observation, history, sealed = [] }: BrainInput): Promise<AgentAction> {
       if (!history.some((item) => item.by === "agent" && item.action.kind === "navigate" && item.outcome === "ok")) return { kind: "navigate", url: connection.loginUrl, note: `${connection.name} 로그인 화면을 열었어요` };
-      if (blockedScreen({ title: observation.title, text: observation.text ?? "" })) return { kind: "fail", reason: `${connection.name}에서 서버 브라우저의 접속을 막아서 연결하지 못했어요` };
+      if (blockedScreen({ title: observation.title, text: observation.text ?? "" })) return { kind: "fail", reason: `${connection.name}에서 제가 대신 열지 못하게 해 두어서 연결하지 못했어요` };
       // 금고 카드로 받은 값(또는 저장해 둔 로그인)이 이 사이트에 있으면 — 넣고 로그인을 한 번 누른다
       const pour = pourLogin({ sealed, observation, history });
       if (pour) return pour;

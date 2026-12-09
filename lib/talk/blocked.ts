@@ -13,7 +13,7 @@ export type ClosedSiteAnswer = { status: "site_blocks_server_browser"; started: 
 export function closedSiteAnswer(url: string, context: { deviceBrowser?: boolean; turn?: { say: string[] } }): ClosedSiteAnswer | null {
   if (!url || !serverBrowserClosed(url)) return null;
   const { route, next } = afterServerBlocked(url, { deviceBrowser: context.deviceBrowser === true });
-  const say = `${withTopic(route.name)} 서버 브라우저 접속을 막아요. ${routeSay(route, next)}`;
+  const say = `${withTopic(route.name)} 제가 대신 열지 못하게 해 둔 곳이에요. ${routeSay(route, next)}`;
   context.turn?.say.push(say);
   return {
     status: "site_blocks_server_browser", started: false, site: route.name, next, facts: routeFacts(route, next), say,

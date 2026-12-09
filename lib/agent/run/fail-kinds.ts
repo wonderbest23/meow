@@ -102,7 +102,7 @@ const ROWS: Readonly<Record<FailKind, FailRow>> = {
   login_blocked: {
     why: "사이트가 로그인을 막았어요(계정 잠김 · 비정상 접근)",
     brain: "The site locked the account or refused the login as unusual access. Do not try to get past it and do not try the login again.",
-    reason: "사이트가 로그인을 막았어요(잠김 · 비정상 접근).",
+    reason: "사이트에서 로그인이 잠겼어요(여러 번 틀렸거나 평소와 다른 로그인).",
     ways: null, turn: "사이트에서 푼 뒤 다시 시작해 주세요.", safety: false, retry: false,
   },
   code_wrong: {
@@ -162,7 +162,7 @@ const ROWS: Readonly<Record<FailKind, FailRow>> = {
   browser_gone: {
     why: "서버 브라우저가 스스로 닫혔어요",
     brain: "The server browser closed by itself, so the task stopped. There is nothing more to do in this task.",
-    reason: "서버 브라우저가 스스로 닫혀서 멈췄어요.",
+    reason: "열어 둔 화면이 스스로 닫혀서 멈췄어요.",
     ways: [FROM_START, DIY], safety: false, retry: false,
   },
   // 휴대폰 안 일이 앱 닫힘 · 통로 끊김으로 다시 붙지 못했다(lib/agent/where.ts DEVICE_GONE) — 서버로 잇지 않고(로그인 상태가 휴대폰에만) 까닭 한 줄로 끝낸다
@@ -180,22 +180,22 @@ const ROWS: Readonly<Record<FailKind, FailRow>> = {
   },
   // 사이트가 서버 브라우저를 막음 · 보안 프로그램 — 다음 길은 사이트 길 표(lib/agent/site-routes.ts)가 이어서 말한다(lib/talk/report.ts blockedReport). 여기는 까닭만
   site_blocked: {
-    why: "사이트가 서버 브라우저 접속을 막았어요",
+    why: "사이트가 제가 대신 열지 못하게 해 두었어요",
     brain: "This site refuses automated visits from this browser. Do not try to get past it.",
-    reason: "{subject} 서버 브라우저 접속을 막았어요.",
+    reason: "{subject} 제가 대신 열지 못하게 해 두었어요.",
     ways: null, safety: false, retry: false,
   },
   site_install: {
     why: "사이트가 보안 프로그램 설치를 요구해요",
     brain: "This site requires a security program to be installed, which this browser cannot do.",
-    reason: "{subject} 보안 프로그램을 깔아야 해서 서버 브라우저로는 열 수 없어요.",
+    reason: "{subject} 보안 프로그램을 깔아야 해서 제가 대신 열 수 없어요.",
     ways: null, safety: false, retry: false,
   },
   // 로그인이 QR 찍기라 서버 브라우저로는 손님이 할 수 없다(같은 휴대폰) — 결과 차례가 휴대폰 안 브라우저로 이어서 시작한다(lib/talk/continue.ts). 사이트가 막은 것이 아니다
   login_needs_phone: {
     why: "로그인이 휴대폰으로 QR 코드를 찍는 방식이에요",
     brain: "This login asks to scan a QR code with a phone. The founder is on that same phone, so it cannot be done here. Do not try to get past it.",
-    reason: "{subject} 휴대폰으로 QR 코드를 찍어 로그인해야 해서 서버 브라우저로는 할 수 없어요.",
+    reason: "{subject} 휴대폰으로 QR 코드를 찍어 로그인해야 해서 제가 대신 할 수 없어요.",
     ways: null, safety: false, retry: false,
   },
   // 안전 검사가 같은 일의 걸음을 상한만큼 막았다 — {subject} 자리에는 마지막으로 막은 까닭(guard.ts 의 한국어 한 줄). 예전 '안전 규칙에 막혀서 멈췄어요: …'

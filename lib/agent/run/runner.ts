@@ -652,7 +652,7 @@ export class AgentRun {
 
   /**
    * 사이트가 서버 브라우저를 막았는가(lib/agent/run/site-block.ts) — 뚫지 않는다(위장 · 주소 바꾸기 · 캡차 풀이 없음).
-   *   blocked · install  이 길은 여기서 끝: blocked 를 적고 '○○가 서버 브라우저 접속을 막았어요'로 끝낸다 → 대화가 다음 길(site-routes.ts)로 넘어간다
+   *   blocked · install  이 길은 여기서 끝: blocked 를 적고 '○○가 제가 대신 열지 못하게 해 두었어요'로 끝낸다 → 대화가 다음 길(site-routes.ts)로 넘어간다
    *   check              사람 확인 화면 — 손님에게 그 화면을 넘긴다. 손님이 마쳤다고 한 뒤에도 같은 화면이면 막힌 것으로 본다
    */
   private async siteWall(observation: Observation): Promise<"go" | "stop" | "paused" | "detour"> {
