@@ -29,7 +29,17 @@
       ],
       "next": "tax",
       "noRank": true,
-      "emoji": "🧾"
+      "emoji": "🧾",
+      "sources": [
+        {
+          "id": "findsemusa",
+          "name": "찾아줘세무사",
+          "reader": "findsemusa-hub",
+          "url": "https://www.findsemusa.com/hub/{page}",
+          "pages": "findsemusa-hubs",
+          "unit": "월 기장료"
+        }
+      ]
     },
     {
       "id": "corp-registration",
@@ -56,7 +66,8 @@
       ],
       "next": "provider_page",
       "noRank": false,
-      "emoji": "⚖️"
+      "emoji": "⚖️",
+      "sources": []
     },
     {
       "id": "trademark",
@@ -83,7 +94,8 @@
       ],
       "next": "provider_page",
       "noRank": false,
-      "emoji": "📝"
+      "emoji": "📝",
+      "sources": []
     },
     {
       "id": "office",
@@ -115,7 +127,23 @@
       ],
       "next": "office",
       "noRank": true,
-      "emoji": "🏢"
+      "emoji": "🏢",
+      "sources": [
+        {
+          "id": "coworkcity",
+          "name": "코워크시티",
+          "reader": "coworkcity-offices",
+          "url": "https://www.coworkcity.co.kr/offices",
+          "unit": "1년 이용료"
+        },
+        {
+          "id": "zaksimspace",
+          "name": "작심스페이스",
+          "reader": "zaksimspace-locations",
+          "url": "https://zaksimspace.co.kr/locations",
+          "unit": "1년 이용료"
+        }
+      ]
     },
     {
       "id": "signboard",
@@ -141,7 +169,8 @@
       ],
       "next": "provider_page",
       "noRank": false,
-      "emoji": "🔆"
+      "emoji": "🔆",
+      "sources": []
     },
     {
       "id": "card-terminal",
@@ -168,7 +197,8 @@
       ],
       "next": "provider_page",
       "noRank": false,
-      "emoji": "💳"
+      "emoji": "💳",
+      "sources": []
     },
     {
       "id": "policy-fund",
@@ -196,7 +226,8 @@
       ],
       "next": "provider_page",
       "noRank": false,
-      "emoji": "🏦"
+      "emoji": "🏦",
+      "sources": []
     },
     {
       "id": "mail-order-report",
@@ -220,7 +251,8 @@
       ],
       "next": "provider_page",
       "noRank": false,
-      "emoji": "🛒"
+      "emoji": "🛒",
+      "sources": []
     },
     {
       "id": "other",
@@ -239,7 +271,9 @@
       ],
       "next": "provider_page",
       "noRank": false,
-      "emoji": "🔎"
+      "emoji": "🔎",
+      "sources": []
     }
-  ]
+  ],
+  "sources_about": "sources: 가격을 공개한 페이지를 코드가 직접 읽는 곳(lib/providers/seed.ts). url 의 {page} 는 pages 표(data/providers/sources/*.json)에서 지역으로 고른다. robots.txt 가 막은 곳은 넣지 않는다(2026-12-09 확인: bisangju.com 은 모든 봇을 막아 뺐고, stage9.co.kr 은 AI 쓰임을 막아 뺐다). 빈 줄([])은 가격을 모아 둔 공개 페이지를 아직 못 찾은 서비스 — 웹 검색으로만 찾는다"
 }

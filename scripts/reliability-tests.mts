@@ -118,6 +118,9 @@ suites.push("approval-after-press"); // 승인 뒤 맺음(누른 단추 + 결과
 suites.push("rule-finished-run-card"); // 끝난 일(성공 · 실패 · 취소)의 넘겨받은 카드 = 빈 그림 상자 없음 · '만료됨 · 다시 열기' 없음 · 부제는 끝 상태 한 줄(실행 길 2 × 끝 3 × 그림 2 × 넘긴 때 2) — 2026-12-07 운영 장바구니 담기
 suites.push("rule-card-screen-returns-to-talk"); // 대화 카드에서 연 화면은 닫으면(← · 팝업 닫기 · 연결 끝남) 그 대화로 · '할 수 있는 일' 줄은 카드의 부탁과 어긋나지 않는다 — 2026-12-07 운영 iOS 네이버 메일
 suites.push("rule-queued-ask-visible"); // 줄에 선 부탁은 손님이 본다(AI 가 먼저 말해도 한 줄) · 지켜보지 않는 · 손님 손만 기다리는 앞 일은 거두고 새 일 · 로그인 화면을 떠나면 그 일을 거둔다 — 2026-12-07 운영
+suites.push("rule-price-never-browser"); // 가격 · 업체 비교 부탁은 서버 브라우저(start_work)로 가지 않는다 — 코드가 가르고 find_priced_providers 로 돌려보낸다(계정 · 검색 · 앞 일 · 시작 주소 모든 칸) — 2026-12-09 손님 대화 점검 2차 13
+suites.push("rule-blocked-turn-visible"); // 막힌 차례는 늘 보인다 — 카드는 보이는 말 아래 · 기다리는 앞 일 뒤 새 부탁은 한 줄 · 덜어 낸 옛 말은 다시 올려도 살아나지 않는다 — 2026-12-09 점검 2차 13→15
+suites.push("rule-price-seed-sources"); // 가격 공개 페이지는 코드가 읽어 줄로 · 지역은 코드가 판정(시군구 → 없으면 시도 전체 '○○ 전체') · robots.txt · 페이지 상한 · 줄 셋 이하면 [모두 보기] 없음 — 2026-12-09 점검 2차
 suites.push("rule-outbound-press-clears"); // 앱 밖으로 나갔다 돌아오면 눌린 모양이 남지 않는다(새 창 링크 · 화면 숨김 → 다음 손가락까지 누름 모양 끔) — 2026-12-07 운영 iOS 링크 카드
 suites.push("rule-no-empty-reply"); // 할 말이 없는 차례는 화면에도 기록에도 아무것도 남기지 않는다 — 조용한 도구 결과(silent)는 엔진이 그 걸음 글을 거두고 닫는다 · '(답장 없음)' 같은 자리표시 · 빈 답은 판별 한 곳(lib/talk/no-reply.ts)으로 비우고 그리지 않는다 — 2026-12-07 운영
 suites.push("rule-google-login-asks-account"); // 앱의 구글 로그인은 늘 계정 고르기를 띄운다(기억한 계정으로 묻지 않고 들어가지 않는다) — 2026-12-07 시뮬레이터

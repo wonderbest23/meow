@@ -38,10 +38,15 @@ export function aheadRun(gate: WorkGate): string | null {
   return gate.startedThisTurn || gate.busy?.runId || null;
 }
 
-/** 화면이 그 앞 일을 지켜보지 않는다(다른 기기에서 시작 등) — 결과 차례가 이 화면에 오지 않으니 짧은 한 줄을 남긴다 */
+/**
+ * 줄 섰다는 한 줄을 남기는가 — ① 화면이 그 앞 일을 지켜보지 않는다(다른 기기에서 시작 등): 결과 차례가 이 화면에 오지 않는다
+ * ② 앞 일이 손님 손을 기다린다(needs_human): 지켜보는 일이어도 한 줄 — 그 카드가 화면에 안 보이면 손님은 답 없는 대화만 본다
+ *    (2026-12-09 손님 대화 점검 2차 13→15: 승인 카드가 안 뜬 채 기다리는 일 뒤에 말없이 줄 서 무응답). 이 차례에 막 시작한 일 뒤는 그 카드가 이번 답에 있다
+ * 규칙 시험: scripts/talk-work-line.test.ts 1 · scripts/rule-blocked-turn-visible.test.ts
+ */
 export function queueLine(gate: WorkGate): boolean {
   const ahead = aheadRun(gate);
-  return Boolean(ahead) && !gate.startedThisTurn && ahead !== gate.watching;
+  return Boolean(ahead) && !gate.startedThisTurn && (ahead !== gate.watching || gate.busy?.waiting === true);
 }
 
 /** 줄 항목에 담는 목표 문장 길이(안팎) · 한 차례에 줄 세울 수 있는 수 */

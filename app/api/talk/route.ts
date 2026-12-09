@@ -49,6 +49,7 @@ import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/serve
 import { meteredWebSearchModel, talkWebSearchMeter, talkWebSearchOpen, talkWebSearchRuleFor, talkWebSearchServerTools } from "../../../lib/talk/web-search-server";
 import { webSearchTurn } from "../../../lib/talk/web-sources";
 import { pricedProviderTurn, withPricedTools } from "../../../lib/providers/tools";
+import { seedRows } from "../../../lib/providers/seed";
 import { adoptedWords, planOfferState, planOptionalResume, planOptionalRules, planOptionalTools, talkPlanOptional } from "../../../lib/talk/plan-optional";
 import { bubbleParts, talkModelRetryEnabled } from "../../../lib/talk/stream-events";
 import { keepTurnAlive, talkFinishOnServerEnabled, TALK_FINISH_HEADER } from "../../../lib/talk/finish-turn";
@@ -274,7 +275,7 @@ export async function POST(request: Request) {
         // 사실 질문은 웹 검색 먼저(웹 검색이 붙은 차례에만 — lib/talk/web-sources.ts): AI 에게 가는 start_work 설명에 한 문장 + 인용 출처를 답 끝 '출처' 줄로(깨끗한 주소만). 검색이 없으면 모델 · 답 그대로
         // 가격을 공개한 업체 찾기 → 비교 카드 → 신청(lib/providers — 서비스 표 data/providers/services.json). 검색할 길이 있는 차례에만 두 도구를 덧붙이고, 그 차례 검색 바구니를 웹 검색 자리 · 도구 맥락에 같이 넘긴다
         const search = webSearchTurn({ serverTools: webSearch, voice: turn.channel === "voice" });
-        const priced = report && !otherWay ? { pool: null, tools: [] } : pricedProviderTurn({ serverTools: webSearch, builtin, apply: Boolean(applyTalkTools()), voice: turn.channel === "voice", ...(search.pool ? { pool: search.pool } : {}) });
+        const priced = report && !otherWay ? { pool: null, tools: [] } : pricedProviderTurn({ serverTools: webSearch, builtin, apply: Boolean(applyTalkTools()), voice: turn.channel === "voice", ...(search.pool ? { pool: search.pool } : {}), seed: (row, region, said) => seedRows(row, region, said, { fetch: (url, init) => fetch(url, init) }) });
         if (priced.pool) context.searched = priced.pool;
         const talkTools = withPricedTools(turnTools, priced.tools);
         const turnModel = search.wrap(talkModelCall(config, context, abort.signal));

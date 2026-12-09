@@ -78,8 +78,8 @@ async function main() {
             assert.ok(WORK_ADMITS.includes(got), `셋 밖의 결과: ${got}`);
             const reap = !startedThisTurn && busy?.state === "running" && "waiting" in busy && busy.waiting === true && busy.runId !== watching;
             assert.equal(got, !ahead ? "start" : sameAsk ? "quiet" : reap ? "reap" : "queue", JSON.stringify(gate));
-            // 한 줄은 지켜보지 않는 일 뒤에 섰을 때만(이 차례에 막 시작한 일 뒤는 화면이 그 카드를 갖고 있다)
-            assert.equal(queueLine(gate), ahead && !startedThisTurn && busy?.runId !== watching, `한 줄: ${JSON.stringify(gate)}`);
+            // 한 줄은 지켜보지 않는 일 뒤, 또는 손님 손을 기다리는 일 뒤에 섰을 때(지켜보는 일이어도 — 2026-12-09 점검 2차 15 무응답). 이 차례에 막 시작한 일 뒤는 화면이 그 카드를 갖고 있다
+            assert.equal(queueLine(gate), ahead && !startedThisTurn && (busy?.runId !== watching || (busy !== null && "waiting" in busy && busy.waiting === true)), `한 줄: ${JSON.stringify(gate)}`);
             seen += 1;
           }
     assert.equal(seen, busies.length * watches.length * startedList.length * sames.length, "모든 조합을 돌았다");

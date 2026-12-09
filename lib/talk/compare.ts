@@ -19,8 +19,12 @@ export const COMPARE_LIMITS = { title: 60, line: 200, column: 12, rows: 10, item
  */
 export const COMPARE_CARD_ITEMS = 3;
 export const COMPARE_ALL_TEXT = { open: "모두 보기", back: "대화로 돌아가기", count: (n: number) => `${n}개 항목` } as const;
-/** [모두 보기]가 있는가 — 상품 줄이 있을 때만(표만 있으면 카드가 이미 다 보인다) */
-export const compareHasAll = (compare: Pick<TalkCompare, "items">) => compare.items.length > 0;
+/**
+ * [모두 보기]가 있는가 — 상품 줄이 있고, 새 화면이 카드보다 더 보여 줄 때만: 카드에 다 안 들어간 줄(넷 이상) · 큰 표(표 줄) · 큰 그림(사진).
+ * 표도 사진도 없는 줄 셋 이하 카드(가격 비교 — lib/providers/tools.ts)는 이미 다 보여서 알약이 없다(2026-12-09 점검 2차: 1곳뿐인데 [모두 보기]). 규칙 시험: scripts/rule-price-seed-sources.test.ts
+ */
+export const compareHasAll = (compare: Pick<TalkCompare, "items"> & Partial<Pick<TalkCompare, "rows">>) =>
+  compare.items.length > 0 && (compare.items.length > COMPARE_CARD_ITEMS || (compare.rows?.length ?? 0) > 0 || compare.items.some((item) => Boolean(item.image)));
 /** 상품 이름 앞 번호(참고 앱 캡처 16-3 의 1️⃣ 2️⃣ 3️⃣) */
 export const COMPARE_KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"] as const;
 

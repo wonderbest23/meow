@@ -47,6 +47,7 @@ import { TalkFrame } from "./TalkFrame";
 import { TalkRunWatch } from "./TalkRunWatch";
 import { TalkThinkingBlock } from "./TalkThinking";
 import { isSilentAnswer } from "../../../lib/talk/no-reply";
+import { cardPlaces } from "../../../lib/talk/card-places";
 import { TalkNewAnswer } from "./TalkNewAnswer";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import { useTalkFind, useTalkJump, useTalkSendOnce } from "./use-talk-extras";
@@ -727,15 +728,8 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
    * 시간 순서 — 일 카드에서 손님에게 새 일이 생겼으면(at: 승인 요청 · 끝) 그 카드는 그때까지 나온 말 아래에 놓는다.
    * 카드를 낸 말보다 뒤에 손님이 한 말(예: "본인 정보를 맡겼어요")이 있고 요청이 그 뒤에 왔다면, 요청 카드는 그 말 아래다.
    */
-  const moved = new Map<string, TalkCard[]>(), movedOut = new Set<string>();
-  messages.forEach((message, index) => { for (const card of message.cards ?? []) {
-    // 도는 일은 새 걸음이 올 때마다 맨 아래로(덩어리가 늘 대화 맨 아래에서 자란다 — lib/talk/thinking.ts workPlaceAt)
-    const placeAt = workPlaceAt(card);
-    if (card.kind !== "work" || !placeAt) continue;
-    let to = index;
-    for (let next = index + 1; next < messages.length && messages[next].at <= placeAt; next++) to = next;
-    if (to !== index) { movedOut.add(card.id); moved.set(messages[to].id, [...(moved.get(messages[to].id) ?? []), card]); }
-  } });
+  // 도는 일은 새 걸음이 올 때마다 맨 아래로(덩어리가 늘 대화 맨 아래에서 자란다 — lib/talk/thinking.ts workPlaceAt). 카드는 늘 보이는 말 아래(숨은 말 아래로 가면 카드도 사라진다 — lib/talk/card-places.ts)
+  const { moved, movedOut } = cardPlaces(messages, { placeAt: (card) => { const placeAt = workPlaceAt(card); return placeAt; }, hidden: (message) => Boolean(message.report || message.again || (message.id !== streaming && isSilentAnswer(message))) });
   const rest = restStates(messages, payOpened.ids);
   /*
    * 알림 허용 질문이 뜨는 때 — 한 표(lib/push/ask-moment.ts). 일이 끝난 뒤 · 키보드 · 기다리는 카드 · 답 만드는 중이 없을 때 한 번(scripts/push-ask-moment.test.ts).
