@@ -51,7 +51,7 @@ export const USER_CONTENT_SURFACES: ReadonlyArray<UserContentSurface> = [
   },
   {
     id: "showcase", what: "둘러보기 · 이런 사업은 어때요(사업 구경)", source: "builtin",
-    files: ["app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", "app/plan/explore/showcase/[id]/InvestPanel.tsx", "app/plan/explore/showcase/[id]/page.tsx"],
+    files: ["app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", "app/plan/explore/showcase/[id]/RewardPanel.tsx", "app/plan/explore/showcase/[id]/page.tsx"],
     why: "우리가 지어 넣은 예시 사업뿐 — 다른 계정이 올리는 길이 없고, 질문 · 반응은 이 기기에만 남는다. 실제 손님 사업을 싣는 PR 에서 entry 를 단다",
     guard: "showcase-builtin-only",
   },

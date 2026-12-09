@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TalkSideLogin } from "../../../../../components/talk-side-screen";
-import { showcaseRealPaySlot } from "../../../../../lib/explore/showcase-config";
 import { createMockShowcaseRepository, memoryShowcaseStorage } from "../../../../../lib/explore/showcase-store";
 import { talkPageGate } from "../../../../../lib/talk/server";
 import ShowcaseDetail, { SHOWCASE_DETAIL_TITLE } from "./ShowcaseDetail";
@@ -19,6 +18,5 @@ export default async function ShowcaseDetailPage({ params }: { params: Promise<{
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={SHOWCASE_DETAIL_TITLE} next={`/plan/explore/showcase/${encodeURIComponent(id)}`} />; notFound(); }
   const business = await createMockShowcaseRepository(memoryShowcaseStorage()).get(id);
   if (!business) notFound();
-  // 실제 결제 자리(눌리지 않는 '준비 중') — 운영자 + SHOWCASE_REAL_PAY_SLOT 일 때만. 기본 꺼짐
-  return <ShowcaseDetail business={business} realSlot={gate.operator && showcaseRealPaySlot()} />;
+  return <ShowcaseDetail business={business} />;
 }
