@@ -7,7 +7,7 @@ import { mv } from "../lib/measured/index.mjs";
  * 참고 앱에 이 화면은 없다 — 같은 앱의 같은 종류 부품 실측만 쓴다(새 부품을 지어내지 않고, 이미 실측으로 만든 부품을 그대로 가져다 쓴다):
  *   X-14  업종 칩 = 둘러보기 칩(explore .chip) · 사업 줄 = 둘러보기 목록 줄(틀 없음 · 구분선 #E5E5E5 · 제목 18 굵게 · 설명 14 #7F7F7F · 흐린 줄 14 #B2B2B2)
  *   X-15  상세 = 하위 화면(R-LAYOUT-3: ← 원 44 + 가운데 제목 · 아래 탭 줄 없음) · [이 사업처럼 시작하기] = 검정 알약 48 · 응원 · 저장 · 단골 = 칩
- *   X-16  모의 투자 금액 · 협업 종류 = 칩 · [모의 투자하기] · [제안 남기기] · [질문 남기기] = 검정 알약 48(못 누를 때 '준비 중' 알약) · 모은 돈 막대 = 사용량 막대(8 · #EEE / #000)
+ *   X-16  협업 종류 = 칩 · [예시로 참여하기] · [제안 남기기] · [질문 남기기] = 검정 알약 48(못 누를 때 '준비 중' 알약) · 모은 돈 막대 = 사용량 막대(8 · #EEE / #000)
  *   대화  AI 말풍선 연달아 — 이웃 쪽 왼쪽 모서리 6 · 바깥 20 · 타자 중 점 셋은 묶음 아님(앞과 12) — 참고 앱 캡처 16-3 등 픽셀(카드 담당에게서 넘어온 값)
  *   X-17  (2026-12-06) 상세 = 회색 하위 화면 위 흰 카드 층(모서리 20 · 카드 사이 12 · 안쪽 16 — 나 탭 카드) · 얼굴 원 = 사람 탭 얼굴 40 · 사업 이름 21 굵게 ·
  *         값 줄(왼쪽 17 · 오른쪽 15 · 줄 53) · 아래 고정 검정 알약 하나. 예전 '실측 대기' 부품(고르기 상자 · 배지 · 펼침 단추 · 테두리 판 · 경고 띠)은 없앴다 —
@@ -39,7 +39,7 @@ function tag(src: string, marker: string): string {
   return src.slice(open, src.indexOf(">", at) + 1);
 }
 
-const SECTION = "app/plan/explore/ShowcaseSection.tsx", DETAIL = "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", INVEST = "app/plan/explore/showcase/[id]/InvestPanel.tsx";
+const SECTION = "app/plan/explore/ShowcaseSection.tsx", DETAIL = "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", REWARD = "app/plan/explore/showcase/[id]/RewardPanel.tsx";
 const CSS = "app/plan/explore/showcase.module.css";
 
 async function main() {
@@ -73,18 +73,18 @@ async function main() {
   });
 
   await rule("X-15 · X-16 주 단추 = 검정 알약 48(explore .sheetStart) · 못 누를 때 '준비 중' 알약 값", () => {
-    const detail = read(DETAIL), invest = read(INVEST), css = read(CSS);
+    const detail = read(DETAIL), css = read(CSS);
     assert.match(tag(detail, 'data-showcase-dock-start=""'), /^<Link href=\{start\} className=\{explore\.sheetStart\} data-showcase-action="start"/, "[이 사업처럼 시작하기](아래 고정)");
     assert.match(tag(read("app/plan/explore/showcase/[id]/OwnerSheet.tsx"), 'data-showcase-owner-close=""'), /^<button type="button" className=\{`\$\{explore\.sheetStart\} \$\{styles\.press\}`\}/, "프로필 시트 [닫기]");
-    for (const [src, marker] of [[detail, 'data-showcase-action="invest"'], [detail, 'data-showcase-action="invest-cancel"'], [detail, 'data-showcase-action="collab"'], [detail, 'data-showcase-action="question"']] as const)
+    for (const [src, marker] of [[detail, 'data-showcase-action="pledge"'], [detail, 'data-showcase-action="pledge-cancel"'], [detail, 'data-showcase-action="collab"'], [detail, 'data-showcase-action="question"']] as const)
       assert.match(tag(src, marker), /^<button type="button" className=\{`\$\{explore\.sheetStart\} \$\{styles\.press\}`\}/, `${marker}: 검정 알약 48 이 아니에요`);
     const off = decl(css, ".press:disabled"); assert.equal(off.background, "var(--ui-chip)"); assert.equal(off.color, "var(--ui-sub)");
     assert.equal(decl(css, ".press").border, "0");
   });
 
-  await rule("X-15 · X-16 누름 칩 = 둘러보기 칩 — 응원 · 저장 · 단골 · 협업 종류 · 모의 투자 금액", () => {
-    const detail = read(DETAIL), invest = read(INVEST);
-    for (const [src, marker] of [[detail, 'data-showcase-action="cheer"'], [detail, 'data-showcase-action="save"'], [detail, 'data-showcase-action="regular"'], [detail, "data-showcase-collab="], [invest, "data-showcase-amount={value}"]] as const) {
+  await rule("X-15 · X-16 누름 칩 = 둘러보기 칩 — 응원 · 저장 · 단골 · 협업 종류(모의 투자 금액 칩은 2026-12-09 투자형과 함께 지움 — 보상은 보상 카드로 고른다)", () => {
+    const detail = read(DETAIL);
+    for (const [src, marker] of [[detail, 'data-showcase-action="cheer"'], [detail, 'data-showcase-action="save"'], [detail, 'data-showcase-action="regular"'], [detail, "data-showcase-collab="]] as const) {
       const found = tag(src, marker);
       assert.match(found, /^<button (?:key=\{[^}]+\} )?type="button" className=\{explore\.chip\}/, `${marker}: 칩이 아니에요 — ${found.slice(0, 80)}`);
       assert.match(found, /aria-pressed=/, `${marker}: 눌림 상태`);
@@ -115,8 +115,8 @@ async function main() {
     assert.match(tag(section, 'data-showcase-cover=""'), /^<span className=\{styles\.cover\}/, "대표 그림 표지");
     const cover = decl(css, ".cover"); assert.equal(cover.width, px(mv("doc10/2-4/row.emojiSize"))); assert.equal(cover.height, px(mv("doc10/2-4/row.emojiSize"))); assert.equal(cover["border-radius"], px(mv("tokens/radius.radiusTile")));
     for (const id of ["hero", "owner", "about", "note", "risks", "news", "backers", "more"]) assert.match(detail, new RegExp(`className=\\{[^}]*styles\\.layer[^}]*\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
-    for (const id of ["numbers", "returns", "fee"]) assert.match(read(INVEST), new RegExp(`className=\\{styles\\.layer\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
-    const order = ["hero", "owner", "about", "note", "<InvestPanel", "risks", "news", "backers", "more", "data-showcase-dock"].map((id) => detail.indexOf(id.startsWith("<") || id.startsWith("data-") ? id : `data-showcase-layer="${id}"`));
+    for (const id of ["numbers", "rewards", "fee"]) assert.match(read(REWARD), new RegExp(`className=\\{styles\\.layer\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
+    const order = ["hero", "owner", "about", "note", "<RewardPanel", "risks", "news", "backers", "more", "data-showcase-dock"].map((id) => detail.indexOf(id.startsWith("<") || id.startsWith("data-") ? id : `data-showcase-layer="${id}"`));
     assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), "층 순서: 맨 위 → 하는 사람 → 어떤 사업 → 시작 노트 → 숫자 · 수익 · 수수료 → 위험 → 소식 → 참여한 사람들 → 더 하기 → 아래 고정");
     assert.equal(decl(css, ".dock").position, "sticky"); assert.equal(decl(css, ".dock").bottom, "0");
   });

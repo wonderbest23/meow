@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  SHOWCASE_CAMPAIGN_KIND_LABEL, SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_FUND_KINDS, SHOWCASE_FUND_NOTE, SHOWCASE_FUND_SORTS, SHOWCASE_MINE_TEXT, SHOWCASE_PURPOSES,
+  SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_FUND_NOTE, SHOWCASE_FUND_SORTS, SHOWCASE_MINE_TEXT, SHOWCASE_PURPOSES,
   SHOWCASE_SECTION_TEXT, SHOWCASE_SECTION_TITLE, SHOWCASE_STAGES,
-  SHOWCASE_FULL_TEXT, showcaseVerb, showcaseCampaignFull, showcaseCampaignState, showcaseCategoryLabel, showcaseCostLabel, showcaseDaysLeft, showcaseDaysLeftLabel, showcaseDetailHref, showcaseFundLine, showcaseFundList, showcasePayback, showcaseRaisedPct, showcaseRevenueLabel, showcaseStageLabel,
-  type ShowcaseBusiness, type ShowcaseCampaign, type ShowcaseCategoryId, type ShowcaseCostBand, type ShowcaseFundSort, type ShowcasePurpose, type ShowcaseSort, type ShowcaseStage,
+  SHOWCASE_FULL_TEXT, showcaseCampaignFull, showcaseCampaignState, showcaseCategoryLabel, showcaseCostLabel, showcaseDaysLeft, showcaseDaysLeftLabel, showcaseDetailHref, showcaseFundLine, showcaseFundList, showcaseRaisedPct, showcaseRevenueLabel, showcaseRewardFor, showcaseStageLabel,
+  type ShowcaseBusiness, type ShowcaseCategoryId, type ShowcaseCostBand, type ShowcaseFundSort, type ShowcasePurpose, type ShowcaseSort, type ShowcaseStage,
 } from "../../../lib/explore/showcase-data";
 import { browserShowcaseStorage, createMockShowcaseRepository, type ShowcasePledge } from "../../../lib/explore/showcase-store";
 import { EXPLORE_MINE_HASH, EXPLORE_VIEW_HASH } from "../../../lib/explore/tasks";
@@ -16,11 +16,11 @@ import styles from "./showcase.module.css";
 
 /*
  * 찾아보기의 '사업 구경' 보기 — '이런 사업은 어때요'(오늘창업이 만든 예시 사업 · 목업). 줄을 누르면 상세(/plan/explore/showcase/<id>).
- *   맨 위     쓰임 세 가지(칩): 아이디어 얻기(모든 사업 — 시작 비용 · 매출로 고르고 상세의 시작 노트대로 따라 한다) · 펀딩 · 투자(열린 모의 모집만) ·
- *             내 참여 · 저장(이 기기에서 모의 투자 · 참여한 사업 — 금액 · 상태 · 합계, 저장한 사업. 주소 #showcase/mine)
- *   줄        [대표 그림 표지 40] 사업 이름 · '예시' / 한 줄 소개 / (아이디어) 시작 비용 · 매출  (펀딩) 모은 돈 막대 + % · 방식 · 남은 날 / 흐린 줄
+ *   맨 위     쓰임 세 가지(칩): 아이디어 얻기(모든 사업 — 시작 비용 · 매출로 고르고 상세의 시작 노트대로 따라 한다) · 펀딩(열린 예시 모집만 — 보상형 하나) ·
+ *             내 참여 · 저장(이 기기에서 예시로 참여한 사업 — 금액 · 보상 · 상태 · 합계, 저장한 사업. 주소 #showcase/mine)
+ *   줄        [대표 그림 표지 40] 사업 이름 · '예시' / 한 줄 소개 / (아이디어) 시작 비용 · 매출  (펀딩) 모은 돈 막대 + % · 남은 날 / 흐린 줄
  *   아이디어  칩 두 줄 — 업종(전체 · 저장함 · 업종) / 단계 · 시작 비용 · 최신순
- *   펀딩      칩 한 줄 — 방식(보상형 · 수익배분형 · 지분형) / 마감 임박순 · 많이 모인 순. 머리에 '모의 모집' 한 줄
+ *   펀딩      칩 한 줄 — 마감 임박순 · 많이 모인 순(종류는 보상형 하나라 종류 칩이 없다). 머리에 '예시 모집' 한 줄
  *   모든 줄에 '예시' · 머리에 '오늘창업이 예시로 만든 사업이에요'(사업 · 숫자 모두 지어낸 것)
  * 고른 칸 · 칩 · 펼친 수 · 스크롤 자리는 이 탭(세션 저장소)에 남긴다 — 상세에서 ← 로 돌아오면 보던 그대로(lib/explore/showcase-view.ts)
  * 자료는 저장소(lib/explore/showcase-store.ts) · 자료 함수(lib/explore/showcase-data.ts)로 읽는다 — 지금은 목업 + 이 기기 저장.
@@ -28,7 +28,6 @@ import styles from "./showcase.module.css";
  * 규칙 시험: scripts/frame-vocabulary.test.ts · scripts/explore-showcase.test.ts · scripts/measured-values-5.test.ts · scripts/ui-rules.mjs '사업 구경' · scripts/ui-rules.d/showcase-frame.mjs · showcase-press.mjs
  */
 type Chip = "all" | "saved" | ShowcaseCategoryId;
-type Kind = "all" | ShowcaseCampaign["kind"];
 type Row = { business: ShowcaseBusiness; cheers: number };
 const won = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;
 
@@ -46,7 +45,6 @@ export default function ShowcaseSection() {
   const [stage, setStage] = useState<ShowcaseStage | "all">("all");
   const [cost, setCost] = useState<ShowcaseCostBand | "all">("all");
   const [sort, setSort] = useState<ShowcaseSort>("popular");
-  const [kind, setKind] = useState<Kind>("all");
   const [fundSort, setFundSort] = useState<ShowcaseFundSort>("closing");
   const [shown, setShown] = useState(PAGE);
   const [items, setItems] = useState<Row[] | null>(null);
@@ -63,13 +61,13 @@ export default function ShowcaseSection() {
   useEffect(() => {
     const state = readListState();
     if (state) {
-      setPurpose(state.purpose); setChip(state.chip as Chip); setStage(state.stage); setCost(state.cost); setSort(state.sort); setKind(state.kind); setFundSort(state.fundSort); setShown(state.shown);
+      setPurpose(state.purpose); setChip(state.chip as Chip); setStage(state.stage); setCost(state.cost); setSort(state.sort); setFundSort(state.fundSort); setShown(state.shown);
       pendingScroll.current = state.scroll;
     }
     if (window.location.hash.startsWith(EXPLORE_MINE_HASH)) { setPurpose("mine"); pendingScroll.current = null; }
     setRestored(true);
   }, []);
-  const snapshot = useCallback((scroll: number | null): ShowcaseListState => ({ purpose, chip, stage, cost, sort, kind, fundSort, shown, scroll }), [purpose, chip, stage, cost, sort, kind, fundSort, shown]);
+  const snapshot = useCallback((scroll: number | null): ShowcaseListState => ({ purpose, chip, stage, cost, sort, fundSort, shown, scroll }), [purpose, chip, stage, cost, sort, fundSort, shown]);
   useEffect(() => { if (restored) writeListState(snapshot(null)); }, [restored, snapshot]);
   // '내 참여 · 저장'에서 다른 칸으로 옮기면 주소도 #showcase 로(새로 고침해도 고른 칸 그대로)
   useEffect(() => {
@@ -87,7 +85,7 @@ export default function ShowcaseSection() {
         const marks = await repo.marks();
         const pledges = await repo.pledges();
         const list = purpose === "fund"
-          ? showcaseFundList({ kind, sort: fundSort }, now)
+          ? showcaseFundList({ sort: fundSort }, now)
           : purpose === "mine"
             ? (await repo.list({})).filter((business) => marks.saved.includes(business.id))
             : (await repo.list({ category: chip === "all" || chip === "saved" ? "all" : chip, stage, cost, sort })).filter((business) => chip !== "saved" || marks.saved.includes(business.id));
@@ -98,7 +96,7 @@ export default function ShowcaseSection() {
       }
     })();
     return () => { live = false; };
-  }, [repo, restored, purpose, chip, stage, cost, sort, kind, fundSort, now, tries]);
+  }, [repo, restored, purpose, chip, stage, cost, sort, fundSort, now, tries]);
 
   // 상세에서 돌아온 뒤 — 목록이 그려지면 보던 스크롤 자리로 한 번
   useEffect(() => {
@@ -113,9 +111,8 @@ export default function ShowcaseSection() {
   useEffect(() => { if (items !== null && chip === "saved" && !saved.length) setChip("all"); }, [items, chip, saved.length]);
 
   const pick = <T,>(set: (value: T) => void) => (value: T) => { set(value); setShown(PAGE); };
-  const reset = () => { setChip("all"); setStage("all"); setCost("all"); setKind("all"); setShown(PAGE); };
+  const reset = () => { setChip("all"); setStage("all"); setCost("all"); setShown(PAGE); };
   const chips: Array<{ id: Chip; label: string }> = [{ id: "all", label: SHOWCASE_SECTION_TEXT.all }, ...(saved.length ? [{ id: "saved" as const, label: SHOWCASE_SECTION_TEXT.saved }] : []), ...SHOWCASE_CATEGORIES];
-  const kinds: Array<{ id: Kind; label: string }> = [{ id: "all", label: SHOWCASE_SECTION_TEXT.all }, ...SHOWCASE_FUND_KINDS];
   const pledgeOf = (id: string) => mine.find((item) => item.business.id === id)?.pledge ?? null;
 
   const card = ({ business, cheers }: Row, fund: boolean) => {
@@ -130,8 +127,8 @@ export default function ShowcaseSection() {
           <span className={styles.line} data-showcase-line="">{business.line}</span>
           {campaign ? <>
             <span className={styles.bar} aria-hidden="true" data-showcase-bar=""><span style={{ width: `${Math.min(100, showcaseRaisedPct(campaign))}%` }} /></span>
-            <span className={styles.facts}><span><b>{showcaseRaisedPct(campaign)}%</b> · {SHOWCASE_CAMPAIGN_KIND_LABEL[campaign.kind]} · {showcaseCampaignFull(campaign) ? SHOWCASE_FULL_TEXT.state : showcaseDaysLeftLabel(days ?? 0)}</span><span>{showcaseFundLine(campaign)}</span></span>
-            {pledge ? <span className={styles.facts} data-showcase-card-pledge=""><b>{SHOWCASE_MINE_TEXT.mine(showcaseVerb(campaign), won(pledge.amount))}</b></span> : null}
+            <span className={styles.facts}><span><b>{showcaseRaisedPct(campaign)}%</b> · {showcaseCampaignFull(campaign) ? SHOWCASE_FULL_TEXT.state : showcaseDaysLeftLabel(days ?? 0)}</span><span>{showcaseFundLine(campaign)}</span></span>
+            {pledge ? <span className={styles.facts} data-showcase-card-pledge=""><b>{SHOWCASE_MINE_TEXT.mine(won(pledge.amount))}</b></span> : null}
           </> : <span className={styles.facts}><span>{SHOWCASE_SECTION_TEXT.start} <b>{showcaseCostLabel(business.costBand)}</b></span><span>{showcaseRevenueLabel(business.revenue)}</span></span>}
           <span className={styles.meta}>{showcaseCategoryLabel(business.category)} · {business.region} · {showcaseStageLabel(business.stage)} · 응원 {cheers.toLocaleString("ko-KR")}</span>
         </span>
@@ -158,8 +155,7 @@ export default function ShowcaseSection() {
       </div>
     </> : purpose === "fund" ? <>
       <p className={styles.fundNote} data-showcase-fund-note="">{SHOWCASE_FUND_NOTE}</p>
-      <div className={styles.chips} role="group" aria-label={SHOWCASE_SECTION_TEXT.kinds}>
-        {kinds.map((item) => <button key={item.id} type="button" className={explore.chip} aria-pressed={kind === item.id} onClick={() => pick(setKind)(item.id)} data-showcase-kind={item.id}>{item.label}</button>)}
+      <div className={styles.chips} role="group" aria-label={SHOWCASE_SECTION_TEXT.fundSorts}>
         {SHOWCASE_FUND_SORTS.map((item) => <button key={item.id} type="button" className={explore.chip} aria-pressed={fundSort === item.id} onClick={() => pick(setFundSort)(item.id)} data-showcase-fund-sort={item.id}>{item.label}</button>)}
       </div>
     </> : <p className={styles.fundNote} data-showcase-mine-note="">{SHOWCASE_MINE_TEXT.local}</p>}
@@ -178,7 +174,7 @@ export default function ShowcaseSection() {
                 <span className={styles.cover} aria-hidden="true" data-showcase-cover="">{business.emoji}</span>
                 <span className={styles.cardBody}>
                   <span className={styles.cardTop}><strong className={styles.name}>{business.name}</strong><span className={styles.mark} data-showcase-example-mark="">예시</span></span>
-                  <span className={styles.facts}><span>{SHOWCASE_MINE_TEXT.row(showcaseVerb(campaign))} <b>{won(pledge.amount)}</b></span><span>{SHOWCASE_CAMPAIGN_KIND_LABEL[campaign.kind]}</span></span>
+                  <span className={styles.facts}><span>{SHOWCASE_MINE_TEXT.row} <b>{won(pledge.amount)}</b></span><span>{showcaseRewardFor(campaign, pledge.amount)?.title}</span></span>
                   <span className={styles.meta} data-showcase-pledge-state={state.open ? "open" : "closed"}>{state.label} · {SHOWCASE_MINE_TEXT.at(showcaseDay(pledge.at))}</span>
                 </span>
               </Link>
@@ -192,7 +188,7 @@ export default function ShowcaseSection() {
       : items.length ? <>
         <ul className={styles.list} data-showcase-list={purpose}>{items.slice(0, shown).map((row) => card(row, purpose === "fund"))}</ul>
         {items.length > shown ? <button type="button" className={`${explore.chip} ${styles.more}`} onClick={() => setShown(shown + PAGE)} data-showcase-more="">{SHOWCASE_SECTION_TEXT.more} {items.length - shown}</button> : null}
-      </> : purpose === "fund" && kind === "all"
+      </> : purpose === "fund"
         // 거른 게 없는데 비었다 = 지금 열린 모집이 하나도 없다 → '조건 지우기'는 아무 일도 안 하니 아이디어 얻기로
         ? <div className={styles.empty} data-showcase-fund-none=""><p>{SHOWCASE_SECTION_TEXT.noFund}</p><button type="button" className={explore.chip} onClick={() => pick(setPurpose)("idea")} data-showcase-go="idea">{SHOWCASE_MINE_TEXT.toIdea}</button></div>
         : <div className={styles.empty}><p>{SHOWCASE_SECTION_TEXT.empty}</p><button type="button" className={explore.chip} onClick={reset} data-showcase-reset="">{SHOWCASE_SECTION_TEXT.reset}</button></div>}

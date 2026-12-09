@@ -3,7 +3,7 @@
  * 참고 앱에 이 화면은 없다 — 같은 앱의 같은 종류 부품 실측 값이 화면에 그대로 나오는지 잰다. 자기 브라우저 맥락을 따로 열고 닫는다(이 기기 저장 반응이 섞이지 않게). 375 · 412px.
  *   X-14  업종 칩 32 · #F4F4F4 / 고른 칩 #000 흰 글 · 글 15 · 칩 사이 8 · 사업 줄 틀 없음 · 줄 사이 1px #E5E5E5 · 이름 18 굵게 · 설명 14 #7F7F7F
  *   X-15  상세 = 하위 화면: ← 원 44(둘러보기로) · 아래 탭 줄 없음 · [이 사업처럼 시작하기] 검정 알약 48 · 응원 칩 32
- *   X-16  금액 칩 32 · [모의 투자하기] 검정 알약 48 · 모은 돈 막대 8(#EEE / #000) · 못 누르는 [제안 남기기] = '준비 중' 알약(#F4F4F4 / #7F7F7F)
+ *   X-16  [예시로 참여하기] 검정 알약 48 · 모은 돈 막대 8(#EEE / #000) · 못 누르는 [제안 남기기] = '준비 중' 알약(#F4F4F4 / #7F7F7F)
  *   대화  첫 화면 AI 말풍선 둘(연달아) — 이웃 쪽 왼쪽 모서리 6 · 바깥 20(bubbleGroup — 카드 담당에게서 넘어온 값)
  *   가로 넘침 없음
  * 혼자 돌리기: node scripts/ui-rules-measured-values-5.mjs http://127.0.0.1:60207
@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const near = (a, b, d = 0.6) => typeof a === "number" && Math.abs(a - b) <= d;
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255})`; };
 const flat = (value) => (value || "").replace(/\s+/g, "");
-const CAMPAIGN = "turns-on-again"; // 모의 모집 중인 예시 사업(ui-rules '사업 구경(조각투자)'와 같은 사업)
+const CAMPAIGN = "turns-on-again"; // 예시 모집 중인 사업(ui-rules '사업 구경(예시 모집)'와 같은 사업)
 
 /** 한 요소의 잴 값 — 브라우저 안에서 */
 function measure(selector) {
@@ -73,18 +73,17 @@ async function detail(page, base, at, where, violations) {
   if (!head.cheer || !near(head.cheer.h, C.height) || flat(head.cheer.bg) !== rgb(C.background)) violations.push(`${where} · X-15 [응원하기] ${JSON.stringify(head.cheer)} ≠ 칩 ${C.height} · ${C.background}`);
   if (head.scroll > at) violations.push(`${where} · 사업 구경 상세 가로 넘침(문서 폭 ${head.scroll}px)`);
 
-  // X-16 모의 조각투자(숫자 · 예상 수익 층 — 늘 펼쳐져 있다)
-  if (await page.$("[data-showcase-action=invest-cancel]")) { await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300); }
-  const invest = await page.evaluate((measureSrc) => {
+  // X-16 예시 모집(숫자 · 보상 층 — 보상형 하나, 2026-12-09). 모의 투자 금액 칩(칩 32)은 투자형과 함께 지웠다 — 보상은 보상 카드로 고른다
+  if (await page.$("[data-showcase-action=pledge-cancel]")) { await page.evaluate(() => document.querySelector("[data-showcase-action=pledge-cancel]")?.click()); await sleep(300); }
+  const join = await page.evaluate((measureSrc) => {
     const m = new Function(`return (${measureSrc})`)();
     const bar = document.querySelector("[data-showcase-layer=numbers] [data-showcase-bar]"), fill = bar?.firstElementChild;
-    return { amount: m("[data-showcase-amount]"), go: m("[data-showcase-action=invest]"), bar: bar ? { h: bar.getBoundingClientRect().height, bg: getComputedStyle(bar).backgroundColor, fill: fill ? getComputedStyle(fill).backgroundColor : null } : null, scroll: document.documentElement.scrollWidth };
+    return { go: m("[data-showcase-action=pledge]"), bar: bar ? { h: bar.getBoundingClientRect().height, bg: getComputedStyle(bar).backgroundColor, fill: fill ? getComputedStyle(fill).backgroundColor : null } : null, scroll: document.documentElement.scrollWidth };
   }, measure.toString());
   const M = V.meter;
-  if (!invest.amount || !near(invest.amount.h, C.height)) violations.push(`${where} · X-16 모의 투자 금액 ${JSON.stringify(invest.amount)} ≠ 칩 32`);
-  if (!invest.go || !near(invest.go.h, P.height) || flat(invest.go.bg) !== rgb(P.background) || flat(invest.go.color) !== rgb(P.color) || invest.go.border !== "0px") violations.push(`${where} · X-16 [모의 투자하기] ${JSON.stringify(invest.go)} ≠ 검정 알약 ${P.height} · 테두리 없음`);
-  if (!invest.bar || !near(invest.bar.h, M.height) || flat(invest.bar.bg) !== rgb(M.track) || flat(invest.bar.fill) !== rgb(M.fill)) violations.push(`${where} · X-16 모은 돈 막대 ${JSON.stringify(invest.bar)} ≠ ${M.height} · ${M.track} / ${M.fill}`);
-  if (invest.scroll > at) violations.push(`${where} · 모의 조각투자 가로 넘침(문서 폭 ${invest.scroll}px)`);
+  if (!join.go || !near(join.go.h, P.height) || flat(join.go.bg) !== rgb(P.background) || flat(join.go.color) !== rgb(P.color) || join.go.border !== "0px") violations.push(`${where} · X-16 [예시로 참여하기] ${JSON.stringify(join.go)} ≠ 검정 알약 ${P.height} · 테두리 없음`);
+  if (!join.bar || !near(join.bar.h, M.height) || flat(join.bar.bg) !== rgb(M.track) || flat(join.bar.fill) !== rgb(M.fill)) violations.push(`${where} · X-16 모은 돈 막대 ${JSON.stringify(join.bar)} ≠ ${M.height} · ${M.track} / ${M.fill}`);
+  if (join.scroll > at) violations.push(`${where} · 예시 모집 가로 넘침(문서 폭 ${join.scroll}px)`);
 
   // 못 누르는 주 단추 = '준비 중' 알약 값(협업 종류를 고르기 전)
   await page.evaluate(() => document.querySelector("[data-showcase-toggle=collab]")?.click()); await sleep(300);

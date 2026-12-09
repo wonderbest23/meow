@@ -1517,7 +1517,7 @@ try {
        * 사업 구경(둘러보기 아래 '이런 사업은 어때요' · 목업) — scripts/explore-showcase.test.ts 의 화면 쪽.
        *   모든 카드에 '예시' · 걸러 보기가 실제로 걸러진다 · 상세 맨 위 '예시로 만든 사업이에요'
        *   죽은 단추 없음: 상세의 모든 단추를 하나씩 눌러 화면(글 · aria-pressed · aria-expanded)이 바뀌는지 본다(이미 고른 보기 칩은 빼고)
-       *   조각투자(모의): 안내 줄 '모의 투자예요 · 실제 돈이 오가지 않아요' · 입력칸 없음 · 금액을 고르면 계산이 바뀐다 · 모의 투자가 남는다
+       *   예시 모집(보상형 하나 — 2026-12-09): 안내 줄 '예시 모집이에요 · 실제 결제는 되지 않아요' · 입력칸 없음 · 보상을 고르면 아래 단추 금액이 바뀐다 · 확인 시트를 거쳐 예시 참여가 남는다
        */
       // 한 폭에서 한 번(휴대폰은 375 — 넘침 기준 폭이 그 폭이다)
       if (at === width) {
@@ -1551,13 +1551,14 @@ try {
           const open = await cardInfo();
           if (!open.length || open.some(card => !/영업 중/.test(card.text))) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
           await check(page, "사업 구경(걸러 보기)", width);
-          // 펀딩 · 투자 — 모집 중인 사업만, 카드마다 막대 · % · 방식 · 남은 날. 마감 임박순(남은 날이 줄지 않는다)
+          // 펀딩 — 모집 중인 사업만, 카드마다 막대 · % · 남은 날. 마감 임박순(남은 날이 줄지 않는다)
           await page.evaluate(() => document.querySelector("[data-showcase-purpose=fund]")?.click()); await sleep(300);
           const funds = await page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), bar: !!card.querySelector("[data-showcase-bar]"), text: card.innerText, left: Number(card.getAttribute("data-days-left")) })));
-          if (!funds.length) violations.push(`${width}px · 사업 구경(펀딩 · 투자) · 카드가 없어요`);
-          for (const card of funds) if (!card.bar || !/\d+%/.test(card.text) || !/(보상형|수익배분형|지분형)/.test(card.text) || !/(\d+일 남음|오늘 마감)/.test(card.text) || !/예시/.test(card.text)) violations.push(`${width}px · 사업 구경(펀딩 · 투자) · ${card.id}: 막대 · % · 방식 · 남은 날 · '예시' 중 빠진 것이 있어요`);
-          if (funds.some((card, i) => i && card.left < funds[i - 1].left)) violations.push(`${width}px · 사업 구경(펀딩 · 투자) · 마감 임박순이 아니에요`);
-          await check(page, "사업 구경(펀딩 · 투자)", width);
+          if (!funds.length) violations.push(`${width}px · 사업 구경(펀딩) · 카드가 없어요`);
+          for (const card of funds) if (!card.bar || !/\d+%/.test(card.text) || !/(\d+일 남음|오늘 마감|목표를 다 모았어요)/.test(card.text) || !/예시/.test(card.text)) violations.push(`${width}px · 사업 구경(펀딩) · ${card.id}: 막대 · % · 남은 날 · '예시' 중 빠진 것이 있어요`);
+          for (const card of funds) if (/투자|수익배분형|지분형|배당/.test(card.text)) violations.push(`${width}px · 사업 구경(펀딩) · ${card.id}: 투자 낱말이 보여요(보상형 하나)`);
+          if (funds.some((card, i) => i && card.left < funds[i - 1].left)) violations.push(`${width}px · 사업 구경(펀딩) · 마감 임박순이 아니에요`);
+          await check(page, "사업 구경(펀딩)", width);
           await page.evaluate(() => document.querySelector("[data-showcase-purpose=idea]")?.click()); await sleep(300);
           if (!(await page.$("[data-showcase-chip]"))) violations.push(`${width}px · 사업 구경 · [아이디어 얻기]로 돌아와도 업종 칩이 없어요`);
         }
@@ -1584,30 +1585,28 @@ try {
             if ((await shot()) === was) violations.push(`${width}px · 사업 구경 상세 · ${id}: '${target.label}' 단추를 눌러도 아무것도 바뀌지 않아요`);
           }
         }
-        // 조각투자(모의) — 지분형 사업에서
+        // 예시 모집(보상형) — 옛 지분형이던 사업(turns-on-again)에서: 보상을 고르면 아래 단추가 바뀌고, 확인 시트를 거쳐 남는다
         await page.goto(`${BASE}/plan/explore/showcase/turns-on-again`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-        await page.waitForSelector("[data-showcase-panel=invest]", { timeout: 20000 }).catch(() => {}); // 예상 수익 층은 늘 펼쳐져 있다(펼침 단추 없음)
-        if (await page.$("[data-showcase-action=invest-cancel]")) { await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300); }
-        const panel = await page.evaluate(() => { const p = document.querySelector("[data-showcase-panel=invest]"); return p ? { text: p.innerText, fields: p.querySelectorAll("input, select, textarea, [contenteditable]").length } : null; });
-        if (!panel) violations.push(`${width}px · 조각투자 · 예상 수익 층이 없어요`);
+        await page.waitForSelector("[data-showcase-panel=reward]", { timeout: 20000 }).catch(() => {});
+        if (await page.$("[data-showcase-action=pledge-cancel]")) { await page.evaluate(() => document.querySelector("[data-showcase-action=pledge-cancel]")?.click()); await sleep(300); }
+        const panel = await page.evaluate(() => { const p = document.querySelector("[data-showcase-panel=reward]"); return p ? { text: p.innerText, fields: p.querySelectorAll("input, select, textarea, [contenteditable]").length, amounts: [...p.querySelectorAll("[data-showcase-amount]")].map((b) => b.getAttribute("data-showcase-amount")) } : null; });
+        if (!panel) violations.push(`${width}px · 예시 모집 · 보상 층이 없어요`);
         else {
-          if (!/모의 투자예요 · 실제 돈이 오가지 않아요/.test(panel.text)) violations.push(`${width}px · 조각투자 · '모의 투자예요 · 실제 돈이 오가지 않아요' 줄이 없어요`);
-          if (panel.fields) violations.push(`${width}px · 조각투자 · 입력칸이 ${panel.fields}개 있어요(금액은 단추로만 · 결제 · 계좌 칸 금지)`);
-          if (/계좌|카드 ?번호|송금하|본인 ?확인|연락처/.test(panel.text)) violations.push(`${width}px · 조각투자 · 결제 · 계좌 · 본인확인 말이 보여요`);
-          const calc = () => page.evaluate(() => document.querySelector("[data-showcase-calc]")?.innerText ?? "");
-          const first = await calc();
-          await page.evaluate(() => document.querySelector("[data-showcase-amount='5000']")?.click()); await sleep(250);
-          const after = await calc();
-          if (after === first || !/5주/.test(after)) violations.push(`${width}px · 조각투자 · 5,000원을 골라도 예상 계산이 바뀌지 않아요`);
-          await check(page, "사업 구경(조각투자)", width);
-          // 모의 투자는 확인 시트를 거친다(2026-12-08 — 한 번 눌러 바로 넣지 않는다): 시트의 금액 확인 → [확인] → 결과 → 닫기
-          await page.evaluate(() => document.querySelector("[data-showcase-action=invest]")?.click()); await sleep(400);
-          if (!/5,000원/.test(await page.evaluate(() => document.querySelector("[data-showcase-confirm-amount]")?.innerText ?? ""))) violations.push(`${width}px · 조각투자 · 확인 시트에 고른 금액(5,000원)이 보이지 않아요`);
+          if (!/예시 모집이에요 · 실제 결제는 되지 않아요/.test(panel.text)) violations.push(`${width}px · 예시 모집 · '예시 모집이에요 · 실제 결제는 되지 않아요' 줄이 없어요`);
+          if (panel.fields) violations.push(`${width}px · 예시 모집 · 입력칸이 ${panel.fields}개 있어요(보상은 단추로만 · 결제 · 계좌 칸 금지)`);
+          if (/계좌|카드 ?번호|송금하|본인 ?확인|연락처|투자|수익|배당|지분|원금/.test(panel.text)) violations.push(`${width}px · 예시 모집 · 결제 · 계좌 · 투자 말이 보여요`);
+          const pick = panel.amounts.at(-1);
+          await page.evaluate((amount) => document.querySelector(`[data-showcase-amount='${amount}']`)?.click(), pick); await sleep(250);
+          const label = await page.evaluate(() => document.querySelector("[data-showcase-action=pledge]")?.innerText ?? "");
+          if (!label.includes(Number(pick).toLocaleString("ko-KR"))) violations.push(`${width}px · 예시 모집 · 보상을 골라도 아래 단추 금액이 그대로예요('${label}')`);
+          await check(page, "사업 구경(예시 모집)", width);
+          await page.evaluate(() => document.querySelector("[data-showcase-action=pledge]")?.click()); await sleep(400);
+          if (!(await page.evaluate((amount) => (document.querySelector("[data-showcase-confirm-amount]")?.innerText ?? "").includes(Number(amount).toLocaleString("ko-KR")), pick))) violations.push(`${width}px · 예시 모집 · 확인 시트에 고른 금액이 보이지 않아요`);
           await page.evaluate(() => document.querySelector("[data-showcase-confirm=ok]")?.click()); await sleep(400);
-          if (!(await page.$("[data-showcase-confirm-sheet=done]"))) violations.push(`${width}px · 조각투자 · 확인 뒤 결과(바뀐 것 · 어디서 다시 보는지)가 보이지 않아요`);
+          if (!(await page.$("[data-showcase-confirm-sheet=done]"))) violations.push(`${width}px · 예시 모집 · 확인 뒤 결과(바뀐 것 · 어디서 다시 보는지)가 보이지 않아요`);
           await page.evaluate(() => document.querySelector("[data-showcase-confirm-close]")?.click()); await sleep(300);
-          if (!/5,000원/.test(await page.evaluate(() => document.querySelector("[data-showcase-pledge]")?.innerText ?? ""))) violations.push(`${width}px · 조각투자 · 모의 투자를 눌러도 남지 않았어요`);
-          await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300);
+          if (!(await page.$("[data-showcase-pledge]"))) violations.push(`${width}px · 예시 모집 · 참여해도 남지 않았어요`);
+          await page.evaluate(() => document.querySelector("[data-showcase-action=pledge-cancel]")?.click()); await sleep(300);
         }
       }
 

@@ -2,8 +2,8 @@
  * 찾아보기 · 사업 구경 '눌러서 보이는 화면' — 누르면 뜨는 화면이 비거나 막히지 않는다(2026-12-08 사장님: "눌러서 보이는 화면들도 운영에 바로 도입할 수 있게").
  *   일감 시트   지금 되는 일: ① 해 드리는 일 ② 미리 알려 주시면 좋아요 ③ 받는 것 ⑤ 쓰는 도구가 보인다
  *               준비 중인 일: 왜 아직인지 + 대신 할 일 단추 → 누르면 그 일의 시트로 바뀌고 [이 일 맡기기]가 있다
- *   모의 투자   단추 → 확인 시트(금액) → [확인] → 결과(바뀐 것) → [내 참여 보기] → '내 참여 · 저장'에 그 사업 줄이 있다
- *   돌아오기    펀딩 · 투자 칸에서 상세로 갔다 ←로 오면 같은 칸
+ *   예시 참여   단추 → 확인 시트(금액) → [확인] → 결과(바뀐 것) → [내 참여 보기] → '내 참여 · 저장'에 그 사업 줄이 있다
+ *   돌아오기    펀딩 칸에서 상세로 갔다 ←로 오면 같은 칸
  *   없는 번호   공통 404 가 아니라 '찾는 사업이 없어요' + 사업 구경으로 돌아가는 단추
  * 소스 쪽 규칙: scripts/explore-tasks.test.ts (h) · scripts/explore-showcase.test.ts (l). 휴대폰 폭(375)에서만.
  */
@@ -38,15 +38,15 @@ export default async function showcasePress({ page, BASE, width, mobile, violati
     await page.keyboard.press("Escape"); await sleep(300);
   }
 
-  // ── 모의 투자 확인 → 내 참여 ──
+  // ── 예시 참여 확인 → 내 참여 ──
   await login("/plan/explore/showcase/alley-lunchbox");
   if (!(await page.waitForSelector("[data-showcase-dock]", { timeout: 30000 }).then(() => true).catch(() => false))) { bad("검사 못 함: 사업 상세가 뜨지 않았어요"); return; }
-  if (await page.$("[data-showcase-action=invest-cancel]")) { await click("[data-showcase-action=invest-cancel]"); await sleep(300); }
-  if (!(await click("[data-showcase-action=invest]"))) bad("모집 중 상세에 모의 투자 단추가 없어요");
+  if (await page.$("[data-showcase-action=pledge-cancel]")) { await click("[data-showcase-action=pledge-cancel]"); await sleep(300); }
+  if (!(await click("[data-showcase-action=pledge]"))) bad("모집 중 상세에 예시 참여 단추가 없어요");
   else {
     await sleep(400);
-    if (!(await page.$("dialog[data-showcase-confirm-sheet=ask][open]"))) bad("모의 투자 단추를 눌러도 확인 시트가 뜨지 않았어요(한 번에 넣으면 안 돼요)");
-    if (await page.$("[data-showcase-pledge]")) bad("확인 전에 모의 투자가 들어갔어요");
+    if (!(await page.$("dialog[data-showcase-confirm-sheet=ask][open]"))) bad("예시 참여 단추를 눌러도 확인 시트가 뜨지 않았어요(한 번에 넣으면 안 돼요)");
+    if (await page.$("[data-showcase-pledge]")) bad("확인 전에 예시 참여가 들어갔어요");
     await click("[data-showcase-confirm=ok]"); await sleep(400);
     const changed = await page.evaluate(() => document.querySelector("[data-showcase-confirm-changed]")?.innerText ?? "");
     if (!/→/.test(changed)) bad("확인 뒤 결과에 바뀐 것(전 → 후)이 없어요");
@@ -56,10 +56,10 @@ export default async function showcasePress({ page, BASE, width, mobile, violati
     // 치우기 — 다음 규칙이 깨끗한 상태로
     await login("/plan/explore/showcase/alley-lunchbox");
     await page.waitForSelector("[data-showcase-dock]", { timeout: 30000 }).catch(() => {});
-    await click("[data-showcase-action=invest-cancel]"); await sleep(300);
+    await click("[data-showcase-action=pledge-cancel]"); await sleep(300);
   }
 
-  // ── 돌아오기 — 펀딩 · 투자 칸을 지킨다 ──
+  // ── 돌아오기 — 펀딩 칸을 지킨다 ──
   await login("/plan/explore#showcase");
   if (await page.waitForSelector("[data-showcase-purpose=fund]", { timeout: 30000 }).then(() => true).catch(() => false)) {
     await click("[data-showcase-purpose=fund]"); await sleep(400);
@@ -70,7 +70,7 @@ export default async function showcasePress({ page, BASE, width, mobile, violati
       await page.evaluate(() => history.back()); await sleep(1500);
       await page.waitForSelector("[data-showcase-purpose]", { timeout: 20000 }).catch(() => {}); await sleep(500);
       const pressed = await page.evaluate(() => document.querySelector("[data-showcase-purpose][aria-pressed=true], [data-showcase-purpose][aria-selected=true]")?.dataset.showcasePurpose ?? "");
-      if (pressed !== "fund") bad(`상세에서 ←로 돌아오면 고른 칸(펀딩 · 투자)이 풀려요(지금 '${pressed || "없음"}')`);
+      if (pressed !== "fund") bad(`상세에서 ←로 돌아오면 고른 칸(펀딩)이 풀려요(지금 '${pressed || "없음"}')`);
     }
   } else bad("사업 구경 쓰임 칸이 뜨지 않았어요");
 
