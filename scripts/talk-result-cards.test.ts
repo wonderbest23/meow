@@ -139,7 +139,9 @@ async function main() {
     assert.equal(text, CLOSING, "표가 나갔으면 맺음 글만('잠깐 멈출게요' · 되풀이 없음)");
     assert.deepEqual(events.flatMap((event) => (event.type === "card" ? [event.card.kind] : [])), ["compare"], "표 카드 하나");
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /tools: report && !otherWay \? RESULT_CARD_TOOLS : turnTools/, "결과 차례는 표 카드 도구만(다른 길 차례는 예전 그대로)");
+    assert.match(route, /tools: report && !otherWay \? RESULT_CARD_TOOLS : talkTools/, "결과 차례는 표 카드 도구만(다른 길 차례는 예전 그대로)");
+    assert.match(route, /const talkTools = withPricedTools\(turnTools, priced\.tools\);/, "가격 비교 도구는 차례 도구 뒤에만 붙는다 — 없으면 같은 배열(지침 그대로, scripts/rule-price-compare-searched.test.ts 3)");
+    assert.match(route, /const priced = report && !otherWay \? \{ pool: null, tools: \[\] \}/, "결과 차례에는 가격 비교 도구도 없다");
     assert.match(route, /report\?\.work && !otherWay \? \{ workResult: report\.work \} : \{\}/, "결과 차례에만 카드 자료(결과 글)를 도구에 준다");
     assert.match(route, /report\?\.work && !otherWay \? \{ ensure: resultSaid\(report\.work\) \} : \{\}/, "결과 차례에만 내려앉기를 건다");
   });

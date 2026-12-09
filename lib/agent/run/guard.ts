@@ -5,6 +5,7 @@ import { connectionModeAt, type ConnectionPermissionTable } from "../connection-
 import { normalizeLabel } from "./label-norm";
 import { APPROVAL_DECLINE, approvalButton, verbForButton, verbForStep } from "./approval";
 import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
+import { isPublicSearchPage } from "./search-pages";
 import type { RequestKind } from "./requests";
 import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefView } from "./types";
 
@@ -28,6 +29,7 @@ import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefVie
  *      드라이버는 포커스가 무엇이든 적는다(입력 칸만이 아니라). 포커스를 모르는데(null) 화면에 되돌리기 어려운 단추가 하나라도 있으면 Enter · Space 는 손님 몫 카드
  *   7) 정부 사이트(site-policy.ts 의 pressAfterApproval false)에서는 표에 없는 문구여도 끝말이 하기 · 완료 · 신고 · 등록 …인 단추(commitLike)를 되돌리기 어려운 단추로 본다(정부 사이트 규칙대로 hand). 찾아보기 · 보기 · 로그인은 아니다
  *   8) 이름은 판정 전에 한 곳에서 정규화한다(label-norm.ts — NFKC · 보이지 않는 글자 · 특수 빈칸 · 소문자 · '결 제 하 기' 붙이기). 표의 줄은 손님 몫(결제 · 송금 · 탈퇴 · 서명)이 먼저라 가장 엄한 줄이 이긴다
+ *   9) 공개 검색 결과 페이지(search-pages.ts 이름 붙인 허용 목록)를 여는 걸음만 연결 권한 표의 '먼저 묻기'를 건너뛴다 — 하지 않기 · 손님 단계 · 그 밖의 모든 사이트는 그대로
  * 판단은 두뇌의 말이 아니라 드라이버가 읽은 화면 요소로 한다. 두뇌가 스스로 표시(irreversible)하면 그것도 따른다.
  * 캡차 풀이 · 자동화 숨기기 · 사용자 에이전트 위장은 없다 — 보안문자 · 차단을 만나면 손님에게 화면을 넘긴다.
  */
@@ -452,7 +454,9 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
   if (ruled && ctx.connectionModes && connectionModeAt(ctx.connectionModes, ctx.observation.url, "look")) return verdict;
   if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
   if (conn?.mode === "auto") return verdict;
-  if (!kind || (!conn && !mustAsk(normalizeAutonomy(ctx.autonomy), kind))) return verdict;
+  // 9) 공개 검색 결과 페이지를 읽으려고 여는 걸음 — 연결의 '먼저 묻기'만 건너뛰고 손님이 고른 단계 검사로 간다(search-pages.ts 허용 목록 · 꺼 둔 연결은 위에서 이미 막혔다)
+  const asks = conn?.mode === "ask" && action.kind === "navigate" && isPublicSearchPage(action.url) ? null : conn;
+  if (!kind || (!asks && !mustAsk(normalizeAutonomy(ctx.autonomy), kind))) return verdict;
   const step = stepKey(action, ctx.observation);
   if (ctx.approved && ctx.approved === step) return verdict;
   if (ctx.declined?.has(step)) return { verdict: "block", why: "손님이 하지 않기로 한 일이에요" };

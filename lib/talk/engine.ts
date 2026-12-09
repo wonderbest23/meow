@@ -9,6 +9,8 @@ import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
 
+/** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
+export const TOOL_TEXT_GAP = "\n\n";
 /** 서버 도구가 도는 동안의 상태 한 줄 — 내장 웹 검색과 같은 실측 이름 */
 const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_ACTIVITY };
 
@@ -93,12 +95,17 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (!chunk) return;
       // 거르는 차례 — 한 조각도 먼저 내보내지 않는다(거르기 전 숫자가 화면에 잠깐이라도 비치지 않게)
       if (input.guard) { held += chunk; return; }
-      const text = gap ? `\n\n${chunk.replace(/^\s+/, "")}` : chunk;
+      const text = gap ? `${TOOL_TEXT_GAP}${chunk.replace(/^\s+/, "")}` : chunk;
       if (gap && !chunk.trim()) return;
       // AI 글 첫 조각 바로 앞 — 입력 중(thinking + typing), 걸음마다 한 번
       if (!typed) { typed = true; emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true }); }
       gap = false; spoke = true; wrote = true; emit({ type: "text", text, seg: step });
-    }, ...(deps.serverTools?.length ? { serverTools: deps.serverTools, onServerTool: (name: string) => { toolUsed = true; toolCalls.push(name); emit({ type: "activity", state: "tool", label: SERVER_TOOL_ACTIVITY[name] ?? TALK_THINKING, tool: name }); } } : {}) });
+    }, ...(deps.serverTools?.length ? { serverTools: deps.serverTools, onServerTool: (name: string) => {
+      toolUsed = true; toolCalls.push(name);
+      // 서버 도구(웹 검색)는 같은 걸음 안에서 돈다 — 도구 앞 말("찾아볼게요.")과 뒤 말이 한 글자도 띄지 않고 붙지 않게, 걸음이 바뀔 때와 같은 문단 나눔(2026-12-09 점검: "찾아볼게요.강남역 …")
+      if (input.guard) { if (held.trim()) held = `${held.replace(/\s+$/, "")}${TOOL_TEXT_GAP}`; } else if (spoke) gap = true;
+      emit({ type: "activity", state: "tool", label: SERVER_TOOL_ACTIVITY[name] ?? TALK_THINKING, tool: name });
+    } } : {}) });
     emit({ type: "activity", state: "thinking", label: TALK_THINKING });
     let answer = await call();
     // 다시 시도(스위치) — 다시 해 볼 만한 실패만, 걸음마다 한 번. 그 걸음에 나간 글은 먼저 거둔다(도구는 실패한 걸음에서 실행되지 않았다)

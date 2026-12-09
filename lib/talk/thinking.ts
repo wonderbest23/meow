@@ -83,6 +83,8 @@ export const THINKING_TOOL_WORDS: Readonly<Record<string, string>> = {
   document_checklist: "필요한 서류 찾는 중",
   check_business_number: "사업자 확인하는 중",
   web_search: "웹 검색하는 중",
+  find_priced_providers: "가격 공개한 곳 찾는 중",
+  show_price_compare: "가격 비교표 만드는 중",
   weather: "날씨 보는 중",
   directions: "길 찾는 중",
   find_parking: "주차장 찾는 중",

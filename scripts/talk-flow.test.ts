@@ -88,7 +88,9 @@ async function main() {
     // 차례의 도구 = 도구 표(TALK_TOOLS + 켜진 내장 도구 — tools) + 기억이 켜진 운영자만 기억 도구 셋(turnTools) — 결과 차례는 그래도 도구 없이(scripts/talk-memory.test.ts g · scripts/talk-builtin-tools.test.ts 5)
     // 2026-12-05: 막혀서 끝난 일의 결과 차례만 다른 길(웹 검색 · 다른 사이트)로 먼저 알아보도록 도구를 쥔다(otherWay — scripts/talk-blocked-continue.test.ts 3)
     // 2026-12-06: 끝난 일의 결과 차례는 표 카드 도구 하나만 쥔다(새 일 · 보기 칩 · 다른 카드 없음 — scripts/talk-result-cards.test.ts)
-    assert.match(route, /tools: report && !otherWay \? RESULT_CARD_TOOLS : turnTools\b/, "결과 차례는 표 카드 도구만(다른 길 차례만 예외)");
+    assert.match(route, /tools: report && !otherWay \? RESULT_CARD_TOOLS : talkTools\b/, "결과 차례는 표 카드 도구만(다른 길 차례만 예외)");
+    assert.match(route, /const talkTools = withPricedTools\(turnTools, priced\.tools\);/, "가격 비교 도구는 차례 도구 뒤에만 붙는다 — 없으면 같은 배열(지침 그대로, scripts/rule-price-compare-searched.test.ts 3)");
+    assert.match(route, /const priced = report && !otherWay \? \{ pool: null, tools: \[\] \}/, "결과 차례에는 가격 비교 도구도 없다");
     const { RESULT_CARD_TOOLS } = await import("../lib/talk/result-cards");
     assert.deepEqual(RESULT_CARD_TOOLS.map((tool) => tool.name).sort(), ["show_table"], "결과 차례 도구는 표 카드 하나뿐 — start_work · offer_choices 같은 도구가 끼지 않는다");
     assert.ok(RESULT_CARD_TOOLS.every((tool) => tool.ends === true), "카드를 부르면 차례가 끝난다(결과 차례는 AI 한 번)");
