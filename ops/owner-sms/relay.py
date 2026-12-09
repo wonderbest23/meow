@@ -2,7 +2,10 @@
 
 v1/v2: fixed owner alerts. v3: fixed-template alerts to a homepage owner's own phone (opt-in, capped).
 v4: fixed templates filled only with strictly validated params (payment, lead contact, visitor receipt,
-domain start, tax deadline). Long ones may go as LMS with a fixed title; v1-v3 bodies keep working unchanged."""
+domain start, tax deadline). Long ones may go as LMS with a fixed title; v1-v3 bodies keep working unchanged.
+v5 (separate path PATH_KEY, switch customerKeyEnabled, default off): passes a signed request carrying the
+customer's own Aligo key to Aligo (send / remain) and returns only result code, counts, message id and type.
+The customer's key, numbers and text are never written to a file, the database or a log."""
 import hashlib
 import hmac
 import json
@@ -12,6 +15,7 @@ import sqlite3
 import ssl
 import threading
 import time
+from collections import deque
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,10 +59,18 @@ DOMAIN = r"(?:www\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|kr|co\.kr)"
 EVENT_ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 MAX_BODY = 2048
 MAX_RECEIPT = 16384
+# v5 — 손님 자기 열쇠 통과 길. 기존 길과 경로가 달라 서명도 섞이지 않는다(경로가 서명에 들어간다)
+PATH_KEY = "/_oneulstart/customer-key-sms"
+REMAIN = "https://apis.aligo.in/remain/"
+MAX_KEY_BODY = 8192
+KEY_MAX_RECEIVERS = 20
+KEY_SMS_BYTES = 90
+KEY_LMS_BYTES = 2000
+KEY_TITLE_BYTES = 44
 
 
-def signature(secret, timestamp, body):
-    value = timestamp.encode() + b"\nPOST\n" + PATH.encode() + b"\n" + body
+def signature(secret, timestamp, body, path=PATH):
+    value = timestamp.encode() + b"\nPOST\n" + path.encode() + b"\n" + body
     return hmac.new(secret.encode(), value, hashlib.sha256).hexdigest()
 
 
@@ -95,6 +107,12 @@ def load_config(path):
                 raise ValueError("CUSTOMER_DAILY_LIMIT_REQUIRED")
             if type(config.get("perRecipientDailyLimit")) is not int or not 1 <= config["perRecipientDailyLimit"] <= 50:
                 raise ValueError("PER_RECIPIENT_LIMIT_REQUIRED")
+    # v5: 손님 열쇠 통과 — 키가 없으면 꺼짐. 켜면 분당 상한을 같이 적는다
+    if "customerKeyEnabled" in config:
+        if type(config["customerKeyEnabled"]) is not bool:
+            raise ValueError("EXPLICIT_CUSTOMER_KEY_ENABLE_REQUIRED")
+        if config["customerKeyEnabled"] and (type(config.get("customerKeyPerMinute")) is not int or not 1 <= config["customerKeyPerMinute"] <= 600):
+            raise ValueError("CUSTOMER_KEY_PER_MINUTE_REQUIRED")
     return config
 
 
@@ -279,9 +297,132 @@ def aligo_send(config, event_type="support-inquiry", recipient=None, message=Non
             "receiptId": str(message_id)}
 
 
+def key_bytes(text):
+    """사이트(lib/integrations/text-rules.ts textBytes)와 같은 셈 — 영문 · 숫자 · 빈칸 1, 나머지 2"""
+    return sum(1 if ord(char) < 128 else 2 for char in text)
+
+
+def _aligo_post(url, fields):
+    """알리고에 한 번 — 리다이렉트를 따라가지 않고 4초 · 16KB 안에서 JSON 을 읽는다. 실패는 None"""
+    body = urllib.parse.urlencode(fields).encode()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
+                                        urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    request = urllib.request.Request(url, data=body, method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"})
+    started = time.monotonic()
+    try:
+        with opener.open(request, timeout=4) as response:
+            chunks, size = [], 0
+            while True:
+                if time.monotonic() - started >= 4:
+                    raise TimeoutError("PROVIDER_DEADLINE")
+                chunk = response.read1(4096)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_RECEIPT:
+                    raise ValueError("RECEIPT_TOO_LARGE")
+                chunks.append(chunk)
+            receipt = json.loads(b"".join(chunks))
+    except urllib.error.HTTPError as error:
+        error.close()
+        return {"_http": error.code}
+    except Exception:
+        return None
+    return receipt if isinstance(receipt, dict) else None
+
+
+def aligo_customer_key(config, op, fields):
+    """v5 — 손님 열쇠로 알리고 send / remain. 알리고 답의 글(message)은 돌려주지 않는다(열쇠 · 번호가 섞여 올 수 있다)."""
+    if op == "remain":
+        receipt = _aligo_post(REMAIN, {"key": fields["key"], "user_id": fields["userId"]})
+    else:
+        form = {"key": fields["key"], "user_id": fields["userId"], "sender": fields["sender"],
+                "receiver": ",".join(fields["receivers"]), "msg": fields["msg"], "msg_type": fields["msgType"],
+                "testmode_yn": "Y" if config["mode"] == "test" else "N"}
+        if fields["msgType"] == "LMS" and fields.get("title"):
+            form["title"] = fields["title"]
+        receipt = _aligo_post(PROVIDER, form)
+    if receipt is None:
+        return {"status": "uncertain", "code": "PROVIDER_UNCONFIRMED", "op": op}
+    if "_http" in receipt:
+        return {"status": "rejected" if 400 <= receipt["_http"] < 500 else "uncertain", "code": "PROVIDER_HTTP_" + str(receipt["_http"]), "op": op}
+    code = receipt_integer(receipt.get("result_code"))
+    if code is None:
+        return {"status": "uncertain", "code": "INVALID_PROVIDER_RECEIPT", "op": op}
+    if code < 0:
+        return {"status": "rejected", "code": "ALIGO_REJECTED_" + str(code), "op": op, "resultCode": code}
+    if code != 1:
+        return {"status": "uncertain", "code": "UNCONFIRMED_PROVIDER_RECEIPT", "op": op, "resultCode": code}
+    if op == "remain":
+        counts = [receipt_integer(receipt.get(name)) for name in ("SMS_CNT", "LMS_CNT", "MMS_CNT")]
+        sms, lms, mms = (value if value is not None and value >= 0 else None for value in counts)
+        return {"status": "accepted", "code": "REMAIN_OK", "op": "remain", "resultCode": 1, "sms": sms, "lms": lms, "mms": mms}
+    success, failed, message_id = (receipt_integer(receipt.get(name)) for name in ("success_cnt", "error_cnt", "msg_id"))
+    if success is None or failed is None or success < 0 or failed < 0 or receipt.get("msg_type") != fields["msgType"]:
+        return {"status": "uncertain", "code": "UNCONFIRMED_PROVIDER_RECEIPT", "op": "send", "resultCode": 1}
+    return {"status": "test_accepted" if config["mode"] == "test" else "accepted",
+            "code": "ALIGO_TEST_ACCEPTED" if config["mode"] == "test" else "PROVIDER_ACCEPTED",
+            "op": "send", "resultCode": 1, "success": success, "failed": failed,
+            "msgId": str(message_id) if message_id is not None and message_id > 0 else None, "msgType": fields["msgType"]}
+
+
+KEY_SEND_FIELDS = {"version", "kind", "op", "nonce", "mode", "key", "userId", "sender", "receivers", "msg", "msgType"}
+KEY_REMAIN_FIELDS = {"version", "kind", "op", "nonce", "mode", "key", "userId"}
+
+
+def key_request_fields(data):
+    """v5 요청 검사 — 맞으면 알리고에 넘길 칸만, 틀리면 (코드) 문자열"""
+    if not isinstance(data, dict) or data.get("version") != 5 or type(data.get("version")) is not int or data.get("kind") != "customer-key":
+        return "INVALID_REQUEST"
+    op = data.get("op")
+    if op == "remain":
+        if set(data) != KEY_REMAIN_FIELDS:
+            return "INVALID_REQUEST"
+    elif op == "send":
+        if set(data) not in (KEY_SEND_FIELDS, KEY_SEND_FIELDS | {"title"}):
+            return "INVALID_REQUEST"
+    else:
+        return "INVALID_REQUEST"
+    if (not isinstance(data.get("nonce"), str) or not re.fullmatch(r"[a-f0-9]{32}", data["nonce"])
+            or not isinstance(data.get("key"), str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", data["key"])
+            or not isinstance(data.get("userId"), str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{1,79}", data["userId"])
+            or data.get("mode") not in ("test", "live")):
+        return "INVALID_REQUEST"
+    fields = {"key": data["key"], "userId": data["userId"]}
+    if op == "remain":
+        return fields
+    receivers = data.get("receivers")
+    if not isinstance(data.get("sender"), str) or not re.fullmatch(r"0\d{8,10}|1\d{7}", data["sender"]):
+        return "INVALID_REQUEST"
+    if (not isinstance(receivers, list) or not receivers or len(set(map(str, receivers))) != len(receivers)
+            or not all(isinstance(number, str) and re.fullmatch(r"01[016789]\d{7,8}", number) for number in receivers)):
+        return "INVALID_REQUEST"
+    if len(receivers) > KEY_MAX_RECEIVERS:
+        return "TOO_MANY_RECIPIENTS"
+    msg, kind = data.get("msg"), data.get("msgType")
+    if not isinstance(msg, str) or not msg.strip() or kind not in ("SMS", "LMS"):
+        return "INVALID_REQUEST"
+    size = key_bytes(msg)
+    if kind != ("SMS" if size <= KEY_SMS_BYTES else "LMS" if size <= KEY_LMS_BYTES else None):
+        return "INVALID_REQUEST"
+    # 광고 문자는 받지 않는다(사이트와 같은 규칙 — 정보성만)
+    if re.match(r"\s*[(（\[]\s*광\s*고\s*[)）\]]", msg):
+        return "AD_TEXT_BLOCKED"
+    if "title" in data:
+        title = data["title"]
+        if kind != "LMS" or not isinstance(title, str) or not title.strip() or "\n" in title or key_bytes(title) > KEY_TITLE_BYTES:
+            return "INVALID_REQUEST"
+        fields["title"] = title
+    fields.update({"sender": data["sender"], "receivers": list(receivers), "msg": msg, "msgType": kind})
+    return fields
+
+
 class Relay:
-    def __init__(self, config, db_path, sender=aligo_send, clock=time.time):
+    def __init__(self, config, db_path, sender=aligo_send, clock=time.time, key_sender=aligo_customer_key):
         self.config, self.db_path, self.sender, self.clock = config, str(db_path), sender, clock
+        # v5: 같은 서명 요청을 두 번 받지 않는다 — 메모리에만(서명 해시 · 시각), 2분 지나면 버린다
+        self.key_sender, self.key_seen, self.key_lock = key_sender, deque(), threading.Lock()
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("""CREATE TABLE IF NOT EXISTS attempts (
@@ -294,6 +435,8 @@ class Relay:
                 db.execute("ALTER TABLE attempts ADD COLUMN kind TEXT NOT NULL DEFAULT 'owner'")
             if "recipient_hash" not in columns:
                 db.execute("ALTER TABLE attempts ADD COLUMN recipient_hash TEXT")
+            # v5 기록 — 시각 · op · 결과 코드 · 건수뿐(열쇠 · 번호 · 글 · 그 해시 없음). 분당 상한도 이 표로 센다
+            db.execute("CREATE TABLE IF NOT EXISTS key_log (at INTEGER NOT NULL, op TEXT NOT NULL, code TEXT NOT NULL, success INTEGER NOT NULL, failed INTEGER NOT NULL)")
         os.chmod(self.db_path, 0o600)
 
     @contextmanager
@@ -305,6 +448,8 @@ class Relay:
             db.close()
 
     def handle(self, path, headers, body):
+        if path == PATH_KEY:
+            return self.handle_key(headers, body)
         if path != PATH:
             return 404, {"status": "blocked", "code": "NOT_FOUND"}
         if len(body) > MAX_BODY:
@@ -441,6 +586,65 @@ class Relay:
         return self.attempt("customer", data, body, base, data["recipient"], lambda: self.sender(self.config, event_type, data["recipient"], message))
 
 
+    def handle_key(self, headers, body):
+        """v5 — 손님 자기 알리고 열쇠 통과. 서명 → 같은 요청 거절 → 검사 → 모드 → 스위치 → 밤 → 분당 상한 → 기록(값 없음) → 알리고."""
+        if len(body) > MAX_KEY_BODY:
+            return 413, {"status": "blocked", "code": "BODY_TOO_LARGE"}
+        stamp, supplied = headers.get("x-oneul-time", ""), headers.get("x-oneul-signature", "")
+        now = self.clock()
+        if (not re.fullmatch(r"\d{10}", stamp) or abs(now - int(stamp)) > 60
+                or not re.fullmatch(r"[a-f0-9]{64}", supplied)
+                or not hmac.compare_digest(supplied, signature(self.config["secret"], stamp, body, PATH_KEY))):
+            return 401, {"status": "blocked", "code": "SIGNATURE_INVALID"}
+        with self.key_lock:
+            while self.key_seen and self.key_seen[0][0] < now - 120:
+                self.key_seen.popleft()
+            if any(seen == supplied for _, seen in self.key_seen):
+                return 409, {"status": "blocked", "code": "REPLAYED"}
+            self.key_seen.append((now, supplied))
+        try:
+            data = json.loads(body)
+        except ValueError:
+            return 400, {"status": "blocked", "code": "INVALID_REQUEST"}
+        fields = key_request_fields(data)
+        if isinstance(fields, str):
+            return 400, {"status": "blocked", "code": fields}
+        op = data["op"]
+        if data["mode"] != self.config["mode"]:
+            return 409, {"status": "blocked", "code": "PRIVATE_CONFIG_MISMATCH", "op": op}
+        if not self.config["enabled"] or self.config.get("customerKeyEnabled") is not True:
+            return 503, {"status": "blocked", "code": "CUSTOMER_KEY_DISABLED", "op": op}
+        if op == "send" and ((int(now) // 3600 + 9) % 24 >= 21 or (int(now) // 3600 + 9) % 24 < 8):
+            return 403, {"status": "blocked", "code": "NIGHT_BLOCKED", "op": op}
+        try:
+            with self.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                used = db.execute("SELECT count(*) FROM key_log WHERE at > ?", (int(now) - 60,)).fetchone()[0]
+                if used >= self.config["customerKeyPerMinute"]:
+                    db.commit()
+                    return 429, {"status": "blocked", "code": "MINUTE_LIMIT_REACHED", "op": op}
+                row = db.execute("INSERT INTO key_log (at,op,code,success,failed) VALUES (?,?,?,0,0)", (int(now), op, "IN_PROGRESS")).lastrowid
+                db.commit()
+        except sqlite3.Error:
+            return 503, {"status": "blocked", "code": "DURABLE_LIMIT_UNAVAILABLE", "op": op}
+        try:
+            result = self.key_sender(self.config, op, fields)
+            if not isinstance(result, dict) or result.get("status") not in {"accepted", "test_accepted", "rejected", "uncertain"}:
+                raise ValueError()
+        except Exception:
+            result = {"status": "uncertain", "code": "PROVIDER_UNCONFIRMED", "op": op}
+        allowed = ("status", "code", "op", "resultCode") + (("success", "failed", "msgId", "msgType") if op == "send" else ("sms", "lms", "mms"))
+        result = {name: result[name] for name in allowed if name in result}
+        result["op"] = op
+        try:
+            with self.connect() as db:
+                db.execute("UPDATE key_log SET code=?,success=?,failed=? WHERE rowid=?",
+                           (str(result.get("code", ""))[:80], int(result.get("success") or 0), int(result.get("failed") or 0), row))
+        except (sqlite3.Error, ValueError, TypeError):
+            pass
+        return 200, result
+
+
 def serve(config_path, db_path, port):
     relay = Relay(load_config(config_path), db_path)
     slots = threading.BoundedSemaphore(4)
@@ -465,7 +669,8 @@ def serve(config_path, db_path, port):
             try:
                 self.connection.settimeout(5)
                 length = self.headers.get("Content-Length", "")
-                if not re.fullmatch(r"\d{1,4}", length) or not 0 < int(length) <= MAX_BODY or self.headers.get("Transfer-Encoding"):
+                limit = MAX_KEY_BODY if self.path == PATH_KEY else MAX_BODY
+                if not re.fullmatch(r"\d{1,4}", length) or not 0 < int(length) <= limit or self.headers.get("Transfer-Encoding"):
                     self.reply(400, {"status": "blocked", "code": "INVALID_LENGTH"})
                     return
                 body = self.rfile.read(int(length))

@@ -267,6 +267,8 @@ export const vi: Catalog = {
   "integ.cut": "Ngắt kết nối",
   "integ.prepare": "Chuẩn bị trước",
   "integ.signup": "Đi đăng ký",
+  "integ.copy": "Sao chép",
+  "integ.copied": "Đã sao chép",
   "integ.checking": "Đang kiểm tra",
   "integ.connect": "Kết nối",
   "integ.goConnect": "Đi kết nối",

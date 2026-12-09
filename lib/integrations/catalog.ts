@@ -5,8 +5,10 @@
  *   확인   열쇠가 맞는지는 돈이 들지 않는 조회 하나로 본다(check — 업체 공식 문서에서 확인한 끝점만)
  *   상태   ready(지금 연결할 수 있다) · soon(까닭 한 줄). 하는 일(jobs)마다도 ready / soon
  *   요금   단가는 출처 주소 · 확인한 날과 함께. 화면 · 카드에는 늘 '어림'으로만 보인다
+ *   중계   needs "relay" 줄(알리고)은 고정 IP 중계 서버 설정(lib/integrations/sms/aligo.ts aligoRelayConfig)이 있을 때만 ready — 없으면 줄 자체가 준비 중
  * 규칙 시험: scripts/integrations-connect.test.ts
  */
+import { aligoRelayConfig } from "./sms/aligo";
 export type IntegrationJob = "sms" | "alimtalk" | "esign";
 export type IntegrationStatus = "ready" | "soon";
 export type IntegrationField = {
@@ -18,7 +20,8 @@ export type IntegrationField = {
   secret: boolean;
   placeholder: string;
 };
-export type IntegrationPrep = { what: string; where: string; days: string };
+/** copy: "relayIp" 면 화면이 환경값의 발송 서버 IP 를 [복사] 단추와 함께 보인다(값은 저장소에 없다) */
+export type IntegrationPrep = { what: string; where: string; days: string; copy?: "relayIp" };
 export type IntegrationEntry = {
   id: "solapi" | "modusign" | "aligo";
   name: string;
@@ -39,7 +42,11 @@ export type IntegrationEntry = {
   prices?: { sms: number; lms: number; alimtalk: number; vat: "별도" | "포함"; checked: string; source: string };
   status: IntegrationStatus;
   why?: string;
+  /** 고정 IP 중계 서버가 있어야 열리는 줄 */
+  needs?: "relay";
 };
+type Env = Record<string, string | undefined>;
+export const RELAY_NOT_READY_WHY = "알리고는 접속 IP를 미리 등록해야 해서, 우리 고정 IP 중계 서버가 준비되면 열어요.";
 
 export const INTEGRATION_GROUPS: ReadonlyArray<{ id: IntegrationEntry["group"]; label: string }> = [
   { id: "message", label: "문자 · 알림톡" },
@@ -47,6 +54,29 @@ export const INTEGRATION_GROUPS: ReadonlyArray<{ id: IntegrationEntry["group"]; 
 ];
 
 export const INTEGRATIONS: readonly IntegrationEntry[] = [
+  {
+    // 문자 첫째 — 사장님이 이미 쓰는 업체. 알리고는 부르는 쪽 IP 를 등록해야 해서 우리 고정 IP 중계 서버(ops/owner-sms/relay.py v5)를 거친다
+    id: "aligo", name: "알리고", group: "message", needs: "relay",
+    summary: "내 알리고 계정 · 발신번호로 문자를 보내요.",
+    jobs: [{ job: "sms", status: "ready" }],
+    fields: [
+      { name: "apiKey", label: "API Key", pattern: "^[A-Za-z0-9_-]{8,128}$", secret: true, placeholder: "알리고 관리자 › 연동형 API › 발급키" },
+      { name: "userId", label: "아이디", pattern: "^[A-Za-z0-9][A-Za-z0-9_.@-]{1,79}$", secret: false, placeholder: "알리고 로그인 아이디" },
+      // 발신번호 목록 조회 API 를 알리고 문서에서 확인하지 못해 손님이 적는다(알리고에 등록한 번호여야 보내진다)
+      { name: "sender", label: "보내는 번호", pattern: "^(0\\d{1,2}-?\\d{3,4}-?\\d{4}|1\\d{3}-?\\d{4})$", secret: false, placeholder: "알리고에 등록한 발신번호" },
+    ],
+    check: { what: "잔여 건수 조회(돈 안 듦, 중계 서버 통과)", method: "GET", path: "https://apis.aligo.in/remain/", docs: "https://smartsms.aligo.in/admin/api/spec.html" },
+    prepare: [
+      { what: "발신번호 등록", where: "알리고 관리자 › 발신번호 관리", days: "확인 못 함" },
+      { what: "발송 서버 IP에 아래 IP 등록", where: "알리고 관리자 › 연동형 API › 발송 서버 IP", days: "당일", copy: "relayIp" },
+      { what: "API Key 발급", where: "알리고 관리자 › 연동형 API", days: "당일" },
+    ],
+    signupUrl: "https://smartsms.aligo.in",
+    priceUrl: "https://smartsms.aligo.in",
+    docsUrl: "https://smartsms.aligo.in/admin/api/spec.html",
+    // 요금은 공식 페이지에서 확인하지 못해 적지 않는다 → 카드에 요금 줄이 나오지 않는다
+    status: "ready",
+  },
   {
     id: "solapi", name: "솔라피", group: "message",
     summary: "내 발신번호로 문자를 보내고, 카카오 채널이 있으면 알림톡도 보내요.",
@@ -85,24 +115,15 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     docsUrl: "https://developers.modusign.co.kr/docs/api-key로-요청하기",
     status: "ready",
   },
-  {
-    id: "aligo", name: "알리고", group: "message",
-    summary: "문자 보내기(다음 차례).",
-    jobs: [{ job: "sms", status: "soon", why: "접속 IP 등록이 필요해요." }],
-    fields: [],
-    check: { what: "잔여 건수 조회", method: "GET", path: "https://apis.aligo.in/remain/", docs: "https://smartsms.aligo.in/admin/api/spec.html" },
-    prepare: [{ what: "발신번호 등록", where: "알리고 관리자", days: "확인 못 함" }],
-    signupUrl: "https://smartsms.aligo.in",
-    priceUrl: "https://smartsms.aligo.in",
-    docsUrl: "https://smartsms.aligo.in/admin/api/spec.html",
-    status: "soon",
-    why: "알리고는 접속 IP를 미리 등록해야 해서, 우리 고정 IP 중계 서버가 생긴 뒤에 열어요.",
-  },
 ];
 
 export const findIntegration = (id: unknown): IntegrationEntry | undefined => (typeof id === "string" ? INTEGRATIONS.find((entry) => entry.id === id) : undefined);
-/** 이 일을 지금 할 수 있는 업체(ready 줄 · ready 일) — 표 순서대로 */
-export const providersFor = (job: IntegrationJob): IntegrationEntry[] => INTEGRATIONS.filter((entry) => entry.status === "ready" && entry.jobs.some((item) => item.job === job && item.status === "ready"));
+/** 지금 열 수 있는 줄인가 — ready 이고, 중계가 필요한 줄은 중계 설정까지 있어야 */
+export const entryReady = (entry: IntegrationEntry, env?: Env | null): boolean => entry.status === "ready" && (entry.needs !== "relay" || aligoRelayConfig(env) !== null);
+/** 준비 중 까닭 한 줄 */
+export const entryWhy = (entry: IntegrationEntry, env?: Env | null): string | null => (entryReady(entry, env) ? null : entry.status !== "ready" ? entry.why ?? null : RELAY_NOT_READY_WHY);
+/** 이 일을 지금 할 수 있는 업체(열 수 있는 줄 · ready 일) — 표 순서대로(문자는 알리고 먼저) */
+export const providersFor = (job: IntegrationJob, env?: Env | null): IntegrationEntry[] => INTEGRATIONS.filter((entry) => entryReady(entry, env) && entry.jobs.some((item) => item.job === job && item.status === "ready"));
 
 /** 칸 검사 — 표의 칸만 · 모양이 맞아야. 값은 앞뒤 빈칸만 지운다. 틀린 칸은 라벨로만 알린다(값은 싣지 않는다) */
 export function checkFields(entry: IntegrationEntry, raw: unknown): { ok: true; fields: Record<string, string> } | { ok: false; why: string } {

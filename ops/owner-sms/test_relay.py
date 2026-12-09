@@ -9,7 +9,7 @@ import unittest
 import uuid
 from pathlib import Path
 from unittest.mock import patch
-from relay import CUSTOMER_EVENTS_V4, PATH, Relay, aligo_send, customer_message, load_config, message_fits, signature, sms_bytes, v4_message
+from relay import CUSTOMER_EVENTS_V4, PATH, PATH_KEY, Relay, aligo_customer_key, aligo_send, customer_message, load_config, message_fits, signature, sms_bytes, v4_message
 
 NOW = 1800000000
 CONFIG = {"secret": "syntheticSecret" + "x" * 40, "ownerPhone": "01000000001",
@@ -478,6 +478,188 @@ class V4RelayTests(unittest.TestCase):
         sms = urllib.parse.parse_qs(sent[1].data.decode())
         self.assertEqual((sms["msg_type"], sms["sender"], sms["receiver"]), (["SMS"], [CONFIG["ownerPhone"]], [CONFIG["ownerPhone"]]))
         self.assertNotIn("title", sms)
+
+
+KEY_CONFIG = {**CONFIG, "customerKeyEnabled": True, "customerKeyPerMinute": 5}
+CUSTOMER_KEY = "custKeyFAKE0123456789abcd"
+CUSTOMER_USER = "fake-shop-owner"
+DAY_NOW = 1800000000 - (1800000000 % 86400) + 5 * 3600  # 한국 오후 2시(UTC 05:00)
+
+
+def key_request(op="send", stamp=None, clock=DAY_NOW, raw=None, **extra):
+    data = {"version": 5, "kind": "customer-key", "op": op, "nonce": uuid.uuid4().hex, "mode": "live", "key": CUSTOMER_KEY, "userId": CUSTOMER_USER}
+    if op == "send":
+        data.update({"sender": "0212345678", "receivers": ["01012345678", "01098765432"], "msg": "내일 오후 2시 예약 확인드려요.", "msgType": "SMS"})
+    data.update(extra)
+    body = raw if raw is not None else json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode()
+    stamp = stamp or str(clock)
+    return {"x-oneul-time": stamp, "x-oneul-signature": signature(CONFIG["secret"], stamp, body, PATH_KEY)}, body
+
+
+class CustomerKeyRelayTests(unittest.TestCase):
+    """v5 — 손님이 연결한 자기 알리고 열쇠로 보내기 · 잔여 건수(새 길 PATH_KEY). 열쇠 · 번호 · 글은 어디에도 남기지 않는다."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="oneul-sms-key-")
+        self.db = Path(self.temp.name) / "attempts.sqlite"
+        self.calls = []
+        def key_sender(config, op, fields):
+            self.calls.append((op, dict(fields)))
+            if op == "remain":
+                return {"status": "accepted", "code": "REMAIN_OK", "op": "remain", "resultCode": 1, "sms": 120, "lms": 40, "mms": 10}
+            return {"status": "accepted", "code": "PROVIDER_ACCEPTED", "op": "send", "resultCode": 1, "success": len(fields["receivers"]), "failed": 0, "msgId": "555", "msgType": fields["msgType"]}
+        self.key_sender = key_sender
+        self.owner_calls = []
+        self.relay = Relay(KEY_CONFIG, self.db, lambda *args: self.owner_calls.append(args) or {"status": "accepted", "code": "PROVIDER_ACCEPTED"}, lambda: DAY_NOW, key_sender=key_sender)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_send_and_remain_pass_through_only_allowed_fields(self):
+        status, result = self.relay.handle(PATH_KEY, *key_request())
+        self.assertEqual(status, 200)
+        self.assertEqual((result["status"], result["success"], result["failed"], result["msgType"], result["msgId"]), ("accepted", 2, 0, "SMS", "555"))
+        self.assertEqual(set(result), {"status", "code", "op", "resultCode", "success", "failed", "msgId", "msgType"}, "돌려주는 칸은 결과 코드 · 건수 · 메시지 번호 · 종류뿐")
+        op, fields = self.calls[0]
+        self.assertEqual(op, "send")
+        self.assertEqual((fields["key"], fields["userId"], fields["sender"], fields["receivers"]), (CUSTOMER_KEY, CUSTOMER_USER, "0212345678", ["01012345678", "01098765432"]))
+        status, result = self.relay.handle(PATH_KEY, *key_request("remain"))
+        self.assertEqual((status, result["op"], result["sms"], result["lms"], result["mms"]), (200, "remain", 120, 40, 10))
+        self.assertEqual(self.calls[1], ("remain", {"key": CUSTOMER_KEY, "userId": CUSTOMER_USER}))
+        lms = "가" * 60
+        status, result = self.relay.handle(PATH_KEY, *key_request(msg=lms, msgType="LMS", title="예약 안내"))
+        self.assertEqual((status, self.calls[2][1]["msgType"], self.calls[2][1]["title"]), (200, "LMS", "예약 안내"))
+
+    def test_signature_wrong_or_expired_never_sends(self):
+        headers, body = key_request()
+        self.assertEqual(self.relay.handle(PATH_KEY, {}, body)[0], 401)
+        self.assertEqual(self.relay.handle(PATH_KEY, headers, body + b" ")[0], 401, "본문을 고치면 서명이 맞지 않는다")
+        self.assertEqual(self.relay.handle(PATH_KEY, {**headers, "x-oneul-signature": "0" * 64}, body)[0], 401)
+        old = str(DAY_NOW - 61)
+        self.assertEqual(self.relay.handle(PATH_KEY, *key_request(stamp=old))[0], 401, "60초가 지난 서명")
+        # 기존 길(PATH)의 서명으로는 새 길에 들어오지 못한다(경로가 서명에 들어간다)
+        stamp = str(DAY_NOW)
+        self.assertEqual(self.relay.handle(PATH_KEY, {"x-oneul-time": stamp, "x-oneul-signature": signature(CONFIG["secret"], stamp, body)}, body)[0], 401)
+        self.assertEqual(self.calls, [])
+
+    def test_same_signed_request_is_not_replayed(self):
+        headers, body = key_request()
+        self.assertEqual(self.relay.handle(PATH_KEY, headers, body)[0], 200)
+        self.assertEqual(self.relay.handle(PATH_KEY, headers, body)[1]["code"], "REPLAYED")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_switch_off_by_default_and_global_off(self):
+        for config in (CONFIG, {**KEY_CONFIG, "customerKeyEnabled": False}, {**KEY_CONFIG, "enabled": False}):
+            relay = Relay(config, Path(self.temp.name) / ("off-%d.sqlite" % len(self.calls)), lambda *a: {}, lambda: DAY_NOW, key_sender=self.key_sender)
+            status, result = relay.handle(PATH_KEY, *key_request())
+            self.assertEqual((status, result["code"]), (503, "CUSTOMER_KEY_DISABLED"))
+        self.assertEqual(self.calls, [])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            for broken in [{"customerKeyEnabled": "yes"}, {"customerKeyEnabled": True}, {"customerKeyEnabled": True, "customerKeyPerMinute": 0}, {"customerKeyEnabled": True, "customerKeyPerMinute": 601}]:
+                path.write_text(json.dumps({**CONFIG, **broken})); path.chmod(0o600)
+                with self.assertRaises(ValueError, msg=broken):
+                    load_config(path)
+            path.write_text(json.dumps(KEY_CONFIG)); path.chmod(0o600)
+            self.assertTrue(load_config(path)["customerKeyEnabled"])
+            path.write_text(json.dumps(CONFIG)); path.chmod(0o600)
+            self.assertNotIn("customerKeyEnabled", load_config(path), "키가 없으면 꺼짐")
+
+    def test_twenty_one_recipients_and_bad_fields_rejected(self):
+        many = ["010%08d" % i for i in range(21)]
+        self.assertEqual(self.relay.handle(PATH_KEY, *key_request(receivers=many))[0], 400, "21명")
+        self.assertEqual(self.relay.handle(PATH_KEY, *key_request(receivers=many[:20]))[0], 200, "20명까지")
+        for extra in [{"receivers": []}, {"receivers": ["0212345678"]}, {"receivers": ["01012345678", "01012345678"]}, {"receivers": "01012345678"},
+                      {"sender": "abc"}, {"key": "x"}, {"key": "a b c d e f g h"}, {"userId": "-bad"}, {"msg": ""}, {"msg": "가" * 46, "msgType": "SMS"},
+                      {"msg": "짧은 글", "msgType": "LMS"}, {"msg": "가" * 1001, "msgType": "LMS"}, {"msgType": "MMS"}, {"title": "제목"}, {"extra": 1},
+                      {"kind": "other"}, {"op": "list"}, {"version": 6}, {"nonce": "short"}, {"msg": "(광고) 할인합니다"}]:
+            self.assertEqual(self.relay.handle(PATH_KEY, *key_request(**extra))[0], 400, extra)
+        self.assertEqual(self.relay.handle(PATH_KEY, *key_request(mode="test"))[0], 409, "설정과 다른 모드")
+        self.assertEqual(self.relay.handle(PATH_KEY, *key_request(raw=b"x" * 8193))[0], 413, "본문 크기 상한")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_night_hours_korea_time_blocked(self):
+        night = DAY_NOW + 8 * 3600  # 한국 밤 10시
+        relay = Relay(KEY_CONFIG, self.db, lambda *a: {}, lambda: night, key_sender=self.key_sender)
+        self.assertEqual(relay.handle(PATH_KEY, *key_request(clock=night))[1]["code"], "NIGHT_BLOCKED")
+        self.assertEqual(relay.handle(PATH_KEY, *key_request("remain", clock=night))[0], 200, "잔여 건수 조회는 밤에도")
+        self.assertEqual([op for op, _ in self.calls], ["remain"])
+
+    def test_per_minute_limit(self):
+        for _ in range(5):
+            self.assertEqual(self.relay.handle(PATH_KEY, *key_request("remain"))[0], 200)
+        self.assertEqual(self.relay.handle(PATH_KEY, *key_request())[1]["code"], "MINUTE_LIMIT_REACHED")
+        later = Relay(KEY_CONFIG, self.db, lambda *a: {}, lambda: DAY_NOW + 61, key_sender=self.key_sender)
+        self.assertEqual(later.handle(PATH_KEY, *key_request(clock=DAY_NOW + 61))[0], 200, "1분 뒤 다시")
+        self.assertEqual(len(self.calls), 6)
+
+    def test_nothing_personal_is_stored(self):
+        self.relay.handle(PATH_KEY, *key_request())
+        self.relay.handle(PATH_KEY, *key_request("remain"))
+        self.relay.handle(PATH_KEY, *key_request(msg="가" * 60, msgType="LMS", title="예약 안내"))
+        with self.relay.connect() as db:
+            rows = db.execute("SELECT * FROM key_log").fetchall()
+            columns = [row[1] for row in db.execute("PRAGMA table_info(key_log)")]
+            self.assertEqual(db.execute("SELECT count(*) FROM attempts").fetchone()[0], 0, "기존 기록표에는 쓰지 않는다")
+        self.assertEqual(columns, ["at", "op", "code", "success", "failed"], "기록은 시각 · op · 결과 코드 · 건수뿐")
+        self.assertEqual([(row[1], row[2], row[3]) for row in rows], [("send", "PROVIDER_ACCEPTED", 2), ("remain", "REMAIN_OK", 0), ("send", "PROVIDER_ACCEPTED", 2)])
+        stored = b"".join(path.read_bytes() for path in Path(self.temp.name).iterdir() if path.is_file())
+        for secret in [CUSTOMER_KEY, CUSTOMER_USER, "01012345678", "01098765432", "0212345678", "예약 확인", "예약 안내"]:
+            self.assertNotIn(secret.encode(), stored, secret)
+            self.assertNotIn(hashlib.sha256(secret.encode()).hexdigest().encode(), stored)
+
+    def test_provider_contract_send_and_remain_no_network(self):
+        sent = []
+        replies = []
+        class Response:
+            def __init__(self, data): self.chunks = [json.dumps(data).encode(), b""]
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read1(self, _size): return self.chunks.pop(0)
+        class Opener:
+            def open(self, request, timeout):
+                sent.append(request)
+                return Response(replies.pop(0))
+        import urllib.parse
+        fields = {"key": CUSTOMER_KEY, "userId": CUSTOMER_USER, "sender": "0212345678", "receivers": ["01012345678", "01098765432"], "msg": "가" * 60, "msgType": "LMS", "title": "예약 안내"}
+        with patch("relay.urllib.request.build_opener", return_value=Opener()):
+            replies.append({"result_code": "1", "message": "success", "msg_id": "123", "success_cnt": 2, "error_cnt": 0, "msg_type": "LMS"})
+            out = aligo_customer_key(KEY_CONFIG, "send", fields)
+            self.assertEqual(out, {"status": "accepted", "code": "PROVIDER_ACCEPTED", "op": "send", "resultCode": 1, "success": 2, "failed": 0, "msgId": "123", "msgType": "LMS"})
+            replies.append({"result_code": "1", "message": "success", "msg_id": "124", "success_cnt": 1, "error_cnt": 1, "msg_type": "LMS"})
+            self.assertEqual(aligo_customer_key({**KEY_CONFIG, "mode": "test"}, "send", fields)["status"], "test_accepted")
+            replies.append({"result_code": -101, "message": "인증오류입니다." + CUSTOMER_KEY})
+            rejected = aligo_customer_key(KEY_CONFIG, "send", fields)
+            self.assertEqual((rejected["status"], rejected["code"], rejected["resultCode"]), ("rejected", "ALIGO_REJECTED_-101", -101))
+            self.assertNotIn(CUSTOMER_KEY, json.dumps(rejected), "업체 글(message)은 돌려주지 않는다")
+            replies.append({"result_code": "1", "message": "success", "SMS_CNT": 120, "LMS_CNT": "40", "MMS_CNT": 10})
+            self.assertEqual(aligo_customer_key(KEY_CONFIG, "remain", {"key": CUSTOMER_KEY, "userId": CUSTOMER_USER}),
+                             {"status": "accepted", "code": "REMAIN_OK", "op": "remain", "resultCode": 1, "sms": 120, "lms": 40, "mms": 10})
+            replies.append({"result_code": "nope"})
+            self.assertEqual(aligo_customer_key(KEY_CONFIG, "remain", {"key": CUSTOMER_KEY, "userId": CUSTOMER_USER})["status"], "uncertain")
+        first = urllib.parse.parse_qs(sent[0].data.decode())
+        self.assertEqual(sent[0].full_url, "https://apis.aligo.in/send/")
+        self.assertEqual(set(first), {"key", "user_id", "sender", "receiver", "msg", "msg_type", "title", "testmode_yn"})
+        self.assertEqual((first["receiver"], first["user_id"], first["testmode_yn"], first["msg_type"]), (["01012345678,01098765432"], [CUSTOMER_USER], ["N"], ["LMS"]))
+        self.assertEqual(urllib.parse.parse_qs(sent[1].data.decode())["testmode_yn"], ["Y"])
+        self.assertEqual(sent[3].full_url, "https://apis.aligo.in/remain/")
+        self.assertEqual(set(urllib.parse.parse_qs(sent[3].data.decode())), {"key", "user_id"})
+
+    def test_existing_v1_to_v4_still_pass_on_old_path(self):
+        old = Relay(KEY_CONFIG, Path(self.temp.name) / "old.sqlite", lambda *a: {"status": "accepted", "code": "PROVIDER_ACCEPTED"}, lambda: NOW, key_sender=self.key_sender)
+        status, result = old.handle(PATH, *request())
+        self.assertEqual((status, result["status"]), (200, "accepted"))
+        relay = Relay({**V4, **KEY_CONFIG, "customerEnabled": True}, Path(self.temp.name) / "v4.sqlite", lambda *a: {"status": "accepted", "code": "PROVIDER_ACCEPTED"}, lambda: NOW, key_sender=self.key_sender)
+        self.assertEqual(relay.handle(PATH, *customer_request())[0], 200, "v3")
+        self.assertEqual(relay.handle(PATH, *v4_request("payment-receipt", {"product": "plan", "orderId": ORDER}))[0], 200, "v4")
+        self.assertEqual(old.handle(PATH, *request(version=2, service="oneulstart", eventType="business-plan-ready"))[1]["code"], "REPORT_SMS_DISABLED", "v2 그대로")
+        # 새 모양을 기존 길로 보내면 받지 않는다 · 기존 길의 본문 상한(2KB)도 그대로
+        headers, body = key_request()
+        stamp = str(NOW)
+        self.assertEqual(old.handle(PATH, {"x-oneul-time": stamp, "x-oneul-signature": signature(CONFIG["secret"], stamp, body)}, body)[0], 400)
+        big = b"{" + b" " * 2100 + b"}"
+        self.assertEqual(old.handle(PATH, {"x-oneul-time": stamp, "x-oneul-signature": signature(CONFIG["secret"], stamp, big)}, big)[0], 413)
+        self.assertEqual(self.calls, [])
 
 
 if __name__ == "__main__":

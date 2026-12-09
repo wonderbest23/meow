@@ -15,6 +15,10 @@
 .prep li { display: grid; gap: 2px; font-size: var(--apps-row-nameSize); line-height: 1.4; word-break: keep-all; }
 .prep b { font-weight: 400; }
 .prep span { color: var(--apps-row-lineColor); font-size: var(--apps-row-lineSize); }
+.prep .copyRow { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; color: var(--apps-head-titleColor); }
+.copyValue { padding: 6px 10px; border: 1px solid var(--apps-head-ring); border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--apps-row-nameSize); user-select: all; }
+.copyButton { min-height: 36px; padding: 0 14px; border: 1px solid var(--apps-head-ring); border-radius: 999px; background: var(--apps-page-background); color: var(--apps-head-titleColor); font: inherit; font-size: var(--apps-row-lineSize); cursor: pointer; }
+.copyButton:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
 .signup { display: inline-block; margin: 14px 0 0; color: var(--apps-head-titleColor); font-size: var(--apps-row-nameSize); text-decoration: underline; text-underline-offset: 3px; }
 .form { display: grid; gap: 14px; margin: 20px 0 0; justify-items: stretch; }
 .field { display: grid; gap: 6px; }
