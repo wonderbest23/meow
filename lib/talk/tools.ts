@@ -39,6 +39,7 @@ import { routeOrDefault, serverBrowserClosed } from "../agent/site-routes";
 import { phoneCanTakeOver, whereToRun, type WorkJob } from "../agent/where";
 import { sameAsk } from "./work-active";
 import type { SearchPool } from "../providers/pool";
+import { isPriceAsk } from "../providers/services";
 import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, QUEUED_WAITING_SAY, REAPED_SAY, type WorkGate } from "./work-line";
 
 /*
@@ -270,6 +271,22 @@ export const WORK_ONE_AT_A_TIME = { running: "already_running", ended: "result_c
  *   quiet  도는 일을 시작시킨 같은 말 — 새 일도 답도 없다(#709)
  * 조용한 결과(quiet · 말없는 줄)는 silent 를 단다 — 엔진이 그 걸음의 AI 글을 거두고 차례를 닫는다(규칙 시험 scripts/rule-no-empty-reply.test.ts)
  */
+/**
+ * 가격 · 업체 비교 부탁은 서버 브라우저 일이 아니다 — 목표나 손님 말이 가격 부탁이면(isPriceAsk) 시작하지 않는다.
+ * 손님이 그 사이트 주소를 직접 말했으면(start_url 의 호스트가 손님 말에 있음) 그 사이트를 여는 일이라 막지 않는다
+ */
+function priceNotForBrowser(goal: string, startUrl: string, context: TalkToolContext): boolean {
+  if (!isPriceAsk(goal) && !isPriceAsk(context.turn?.message ?? "")) return false;
+  let host = "";
+  try { host = startUrl ? new URL(startUrl).hostname.replace(/^www\./, "") : ""; } catch { host = ""; }
+  const said = (context.said ?? []).join(" ") + " " + (context.turn?.message ?? "");
+  return !(host && said.includes(host));
+}
+const priceNotBrowser = (canSearch: boolean) => ({ status: "not_browser", started: false,
+  error: canSearch
+    ? "Price and provider-comparison requests are not server-browser work, so nothing was started. Call find_priced_providers now with the service and region in the founder's words, run its searches, then show_price_compare. Do not mention the browser."
+    : "Price and provider-comparison requests are not server-browser work, so nothing was started, and searching is not possible in this turn. Tell the founder in one plain line that you could not look prices up just now, and help with what you know (what usually decides the price). Do not mention the browser." });
+
 function waitInLine(context: TalkToolContext, gate: WorkGate, admit: "queue" | "quiet", goal: string) {
   const runId = aheadRun(gate) ?? "";
   if (admit === "quiet") return { status: gate.busy?.state === "ended" ? WORK_ONE_AT_A_TIME.ended : WORK_ONE_AT_A_TIME.running, started: false, silent: true, note: "This is the same request as the job already running (or just ended - its result is about to be told). Nothing new was started. The app closes this turn without a reply." };
@@ -430,6 +447,8 @@ export const TALK_TOOLS: TalkTool[] = [
       if (connectCardShown(context)) return WORK_AFTER_CONNECT_CARD;
       const off = { error: "the server browser is not available for this account right now - say 오늘창업 is preparing it (\"준비하고 있어요\") and help with what is possible" };
       const goal = text(input.goal, 300), plan = text(input.plan, 200), startUrl = typeof input.start_url === "string" ? input.start_url.trim().slice(0, 500) : "";
+      // 가격 · 업체 비교 부탁은 서버 브라우저로 가지 않는다 — 관문(줄 · 승인 카드)에 닿기 전, 계정 상태와 상관없이 코드가 가른다(lib/providers/services.ts isPriceAsk · scripts/rule-price-never-browser.test.ts)
+      if (priceNotForBrowser(goal, startUrl, context)) return priceNotBrowser(Boolean(context.searched));
       // 작업 설명서는 참고 메모 — 열린 일일 때만 붙고, 모르는 이름은 그냥 무시한다
       const wanted = text(input.hint_recipe, 80);
       const known = wanted ? AGENT_RECIPES.find((item) => item.id === wanted) ?? AGENT_RECIPES.find((item) => squash(item.title) === squash(wanted)) : undefined;

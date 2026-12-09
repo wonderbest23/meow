@@ -10,11 +10,14 @@ import type { ApplyKind } from "../apply/fields";
  *   unit      가격으로 보는 단위(월 기장료 · 월 이용료 · 건당 수수료 · 기기 값 …) — 비교 카드 한 줄에 그대로
  *   cautions  늘 덧붙이는 주의 줄(부가세 별도 여부 · 약정 …)
  *   next      카드 다음 길 — tax · office = 이미 있는 신청 카드(lib/apply) · provider_page = 카드의 업체 줄을 누르면 그 업체 페이지
+ *   sources   가격을 공개한 페이지를 코드가 직접 읽는 곳(빈 줄 = 아직 못 찾음 — 웹 검색으로만 찾는다 · lib/providers/seed.ts)
  *   noRank    순서는 가격 순일 뿐 고른 순서가 아니라고 카드에 적는다(세무사 — 세무사법 제2조의2, 소개 대가 없음 · 순위 없음)
  * 규칙 시험: scripts/rule-priced-providers.test.ts
  */
 export type ServiceNext = ApplyKind | "provider_page";
-export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; noRank: boolean; emoji: string };
+/** 가격을 공개한 페이지를 코드가 직접 읽는 곳(lib/providers/seed.ts) — url 의 {page} 는 pages 표에서 지역으로 고른다. unit: 그 페이지 가격의 단위 */
+export type PriceSource = { id: string; name: string; reader: string; url: string; pages?: string; unit: string };
+export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; noRank: boolean; emoji: string; sources: PriceSource[] };
 
 export const PRICED_SERVICES: readonly PricedService[] = (raw as { services: PricedService[] }).services;
 export const FALLBACK_SERVICE_ID = "other";
@@ -53,4 +56,20 @@ export function serviceQueries(row: PricedService, region: string, words: unknow
     if (query && !out.includes(query)) out.push(query);
   }
   return out.slice(0, PROVIDER_QUERIES_MAX);
+}
+
+/*
+ * 가격 · 업체 비교 부탁인가 — 이런 부탁은 서버 브라우저 일(start_work)로 가지 않는다(2026-12-09 손님 대화 점검 2차 13:
+ * 가격 찾기가 서버 브라우저 일로 새어 검색 결과 링크 누르기 승인을 기다리다 대화가 멈췄다). 가격 찾기의 길은 하나 — find_priced_providers.
+ *   가격 말(가격 · 비용 · 요금 · 견적 · 기장료 · 수수료 · 이용료 …)이 있고 ① 서비스 표의 업체 서비스(세무사 · 사무실 · 간판 …)를 찾는 말이거나 ② 여러 곳을 견주는 말(비교 · 싼 곳 · 근처 …)이면 가격 부탁이다
+ *   한 가게 · 한 상품의 값(교보문고에서 책 가격)은 그 사이트를 여는 일이라 여기 들지 않는다. 손님이 직접 말한 사이트 주소에서 하는 일도 start_work 가 막지 않는다
+ * 규칙 시험: scripts/rule-price-never-browser.test.ts
+ */
+const PRICE_WORD = /(가격|비용|요금|시세|얼마|견적|기장료|수수료|이용료|임대료|월세|단가)/;
+const FIND_WORD = /(비교|찾|알아|어디|싼|싸게|저렴|공개|모아|목록|근처|추천|리스트|알려|조사|뽑아)/;
+const COMPARE_WORD = /(비교|견줘|견주|어디가\s*(?:더\s*)?싸|싼\s*곳|저렴한\s*곳|가격\s*공개|공개된\s*곳|근처|여러\s*곳)/;
+export function isPriceAsk(text: string): boolean {
+  const said = text.replace(/\s+/g, " ");
+  if (!PRICE_WORD.test(said)) return false;
+  return COMPARE_WORD.test(said) || (FIND_WORD.test(said) && matchService(said).id !== FALLBACK_SERVICE_ID);
 }

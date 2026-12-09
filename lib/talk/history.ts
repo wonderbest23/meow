@@ -25,6 +25,8 @@ import { cleanSearchQuery, searchSnippet, TALK_SEARCH } from "./search";
  */
 export const TALK_HISTORY_ENV = "TALK_HISTORY_ENABLED";
 export const TALK_HISTORY_LIMITS = { text: 12_000, cardsBytes: 64_000, choices: 5, choice: 60, perThread: TALK_KEEP, upload: TALK_KEEP, keepDays: 180, staleSendingMs: 3 * 60_000, pruneChance: 0.02 } as const;
+/** 기기 말을 올릴 때 대화의 가장 새 말보다 이만큼 넘게 오래된 말은 새 줄로 만들지 않는다(덜어 낸 옛 말이 맨 끝에 살아나지 않게 — upload) */
+export const TALK_UPLOAD_BEHIND_MS = 6 * 60 * 60 * 1000;
 export const talkHistoryEnabled = (env: Record<string, string | undefined> = process.env) => env[TALK_HISTORY_ENV]?.trim() === "1";
 /** 사업이 생기기 전의 대화 자리 */
 export const NEW_THREAD = "new";
@@ -335,11 +337,16 @@ export class TalkHistory {
     return this.safe("upload", async () => {
       const planKey = planKeyOf(planId);
       let saved = 0;
+      // 대화의 가장 새 말보다 한참 오래된 기기 말은 새로 만들지 않는다 — 서버가 대화당 상한으로 덜어 낸 옛 말을 기기가 다시 올리면 새 번호(맨 끝)로 살아나
+      //   새 부탁의 답처럼 보였다(2026-12-09 손님 대화 점검 2차 14: 12-06 의 옛 말이 답으로 나왔다). 이미 있는 말의 카드 바꾸기는 그대로
+      const newest = (await this.store.list(ownerHash, planKey)).rows.reduce((max, row) => Math.max(max, Date.parse(row.at) || 0), 0);
       for (const message of messages.slice(0, TALK_HISTORY_LIMITS.upload)) {
         const row = messageToRow(message);
         const clean = row && safeTalkRow(row);
         // 숨긴 말(기준 전)은 옛 기기가 보내도 올리지 않는다
         if (!clean || !visibleAt(clean.at, this.hideBefore)) continue;
+        const behind = newest > 0 && (Date.parse(clean.at) || 0) < newest - TALK_UPLOAD_BEHIND_MS;
+        if (behind && !(await this.store.find(ownerHash, clean.clientMsgId))) continue;
         const put = await this.store.put(ownerHash, planKey, clean);
         if (put.created) saved += 1;
         else if (put.row.role === "assistant" && clean.cards && JSON.stringify(put.row.cards) !== JSON.stringify(clean.cards)) { await this.store.update(ownerHash, clean.clientMsgId, { cards: clean.cards }); saved += 1; }

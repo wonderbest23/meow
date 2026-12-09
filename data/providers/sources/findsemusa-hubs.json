@@ -1,0 +1,825 @@
+{
+ "about": "찾아줘세무사(findsemusa.com) 지역 허브 페이지 표 — 그 사이트 사이트맵(sitemap-pseo.xml)의 /hub/ 주소와 각 페이지 이동 경로(BreadcrumbList)에서 2026-12-09 에 뽑았다. 시도 · 시군구는 lib/korea-emd.json 이름. 줄을 손으로 지어 넣지 않는다",
+ "checkedAt": "2026-12-09",
+ "pages": [
+  {
+   "path": "seoul/gangnam-gu",
+   "sido": "서울",
+   "name": "강남구",
+   "sigungu": "강남구"
+  },
+  {
+   "path": "seoul/seocho-gu",
+   "sido": "서울",
+   "name": "서초구",
+   "sigungu": "서초구"
+  },
+  {
+   "path": "seoul/songpa-gu",
+   "sido": "서울",
+   "name": "송파구",
+   "sigungu": "송파구"
+  },
+  {
+   "path": "seoul/yeongdeungpo-gu",
+   "sido": "서울",
+   "name": "영등포구",
+   "sigungu": "영등포구"
+  },
+  {
+   "path": "seoul/gangseo-gu",
+   "sido": "서울",
+   "name": "강서구",
+   "sigungu": "강서구"
+  },
+  {
+   "path": "seoul/geumcheon-gu",
+   "sido": "서울",
+   "name": "금천구",
+   "sigungu": "금천구"
+  },
+  {
+   "path": "seoul/mapo-gu",
+   "sido": "서울",
+   "name": "마포구",
+   "sigungu": "마포구"
+  },
+  {
+   "path": "seoul/seongdong-gu",
+   "sido": "서울",
+   "name": "성동구",
+   "sigungu": "성동구"
+  },
+  {
+   "path": "seoul/gwangjin-gu",
+   "sido": "서울",
+   "name": "광진구",
+   "sigungu": "광진구"
+  },
+  {
+   "path": "seoul/dongdaemun-gu",
+   "sido": "서울",
+   "name": "동대문구",
+   "sigungu": "동대문구"
+  },
+  {
+   "path": "seoul/guro-gu",
+   "sido": "서울",
+   "name": "구로구",
+   "sigungu": "구로구"
+  },
+  {
+   "path": "seoul/gangdong-gu",
+   "sido": "서울",
+   "name": "강동구",
+   "sigungu": "강동구"
+  },
+  {
+   "path": "seoul/jung-gu",
+   "sido": "서울",
+   "name": "중구",
+   "sigungu": "중구"
+  },
+  {
+   "path": "seoul/yangcheon-gu",
+   "sido": "서울",
+   "name": "양천구",
+   "sigungu": "양천구"
+  },
+  {
+   "path": "seoul/jongno-gu",
+   "sido": "서울",
+   "name": "종로구",
+   "sigungu": "종로구"
+  },
+  {
+   "path": "seoul/yongsan-gu",
+   "sido": "서울",
+   "name": "용산구",
+   "sigungu": "용산구"
+  },
+  {
+   "path": "seoul/dongjak-gu",
+   "sido": "서울",
+   "name": "동작구",
+   "sigungu": "동작구"
+  },
+  {
+   "path": "seoul/gwanak-gu",
+   "sido": "서울",
+   "name": "관악구",
+   "sigungu": "관악구"
+  },
+  {
+   "path": "seoul/seodaemun-gu",
+   "sido": "서울",
+   "name": "서대문구",
+   "sigungu": "서대문구"
+  },
+  {
+   "path": "seoul/eunpyeong-gu",
+   "sido": "서울",
+   "name": "은평구",
+   "sigungu": "은평구"
+  },
+  {
+   "path": "seoul/jungnang-gu",
+   "sido": "서울",
+   "name": "중랑구",
+   "sigungu": "중랑구"
+  },
+  {
+   "path": "seoul/dobong-gu",
+   "sido": "서울",
+   "name": "도봉구",
+   "sigungu": "도봉구"
+  },
+  {
+   "path": "seoul/seongbuk-gu",
+   "sido": "서울",
+   "name": "성북구",
+   "sigungu": "성북구"
+  },
+  {
+   "path": "seoul/gangbuk-gu",
+   "sido": "서울",
+   "name": "강북구",
+   "sigungu": "강북구"
+  },
+  {
+   "path": "seoul/nowon-gu",
+   "sido": "서울",
+   "name": "노원구",
+   "sigungu": "노원구"
+  },
+  {
+   "path": "seoul/gangnam-gu/yeoksam",
+   "sido": "서울",
+   "name": "역삼동",
+   "sigungu": "강남구",
+   "area": "역삼동"
+  },
+  {
+   "path": "seoul/gangnam-gu/gangnam-station",
+   "sido": "서울",
+   "name": "강남역",
+   "sigungu": "강남구",
+   "area": "강남역"
+  },
+  {
+   "path": "seoul/gangnam-gu/samseong",
+   "sido": "서울",
+   "name": "삼성동",
+   "sigungu": "강남구",
+   "area": "삼성동"
+  },
+  {
+   "path": "seoul/gangnam-gu/nonhyeon",
+   "sido": "서울",
+   "name": "논현동",
+   "sigungu": "강남구",
+   "area": "논현동"
+  },
+  {
+   "path": "seoul/gangnam-gu/cheongdam",
+   "sido": "서울",
+   "name": "청담동",
+   "sigungu": "강남구",
+   "area": "청담동"
+  },
+  {
+   "path": "seoul/gangnam-gu/daechi",
+   "sido": "서울",
+   "name": "대치동",
+   "sigungu": "강남구",
+   "area": "대치동"
+  },
+  {
+   "path": "seoul/gangnam-gu/gaepo",
+   "sido": "서울",
+   "name": "개포동",
+   "sigungu": "강남구",
+   "area": "개포동"
+  },
+  {
+   "path": "seoul/gangnam-gu/dogok",
+   "sido": "서울",
+   "name": "도곡동",
+   "sigungu": "강남구",
+   "area": "도곡동"
+  },
+  {
+   "path": "seoul/seocho-gu/seocho-dong",
+   "sido": "서울",
+   "name": "서초동",
+   "sigungu": "서초구",
+   "area": "서초동"
+  },
+  {
+   "path": "seoul/seocho-gu/bangbae",
+   "sido": "서울",
+   "name": "방배동",
+   "sigungu": "서초구",
+   "area": "방배동"
+  },
+  {
+   "path": "seoul/seocho-gu/banpo",
+   "sido": "서울",
+   "name": "반포·잠원동",
+   "sigungu": "서초구",
+   "area": "반포·잠원동"
+  },
+  {
+   "path": "seoul/seocho-gu/yangjae",
+   "sido": "서울",
+   "name": "양재동",
+   "sigungu": "서초구",
+   "area": "양재동"
+  },
+  {
+   "path": "seoul/songpa-gu/munjeong",
+   "sido": "서울",
+   "name": "문정동",
+   "sigungu": "송파구",
+   "area": "문정동"
+  },
+  {
+   "path": "seoul/songpa-gu/jamsil",
+   "sido": "서울",
+   "name": "잠실",
+   "sigungu": "송파구",
+   "area": "잠실"
+  },
+  {
+   "path": "seoul/songpa-gu/bangi",
+   "sido": "서울",
+   "name": "방이동",
+   "sigungu": "송파구",
+   "area": "방이동"
+  },
+  {
+   "path": "seoul/songpa-gu/garak",
+   "sido": "서울",
+   "name": "가락동",
+   "sigungu": "송파구",
+   "area": "가락동"
+  },
+  {
+   "path": "seoul/songpa-gu/songpa-dong",
+   "sido": "서울",
+   "name": "송파동",
+   "sigungu": "송파구",
+   "area": "송파동"
+  },
+  {
+   "path": "seoul/songpa-gu/samjeon",
+   "sido": "서울",
+   "name": "삼전동",
+   "sigungu": "송파구",
+   "area": "삼전동"
+  },
+  {
+   "path": "seoul/yeongdeungpo-gu/yeouido",
+   "sido": "서울",
+   "name": "여의도",
+   "sigungu": "영등포구",
+   "area": "여의도"
+  },
+  {
+   "path": "seoul/yeongdeungpo-gu/dangsan",
+   "sido": "서울",
+   "name": "당산·양평동",
+   "sigungu": "영등포구",
+   "area": "당산·양평동"
+  },
+  {
+   "path": "seoul/yeongdeungpo-gu/yeongdeungpo-dong",
+   "sido": "서울",
+   "name": "영등포동",
+   "sigungu": "영등포구",
+   "area": "영등포동"
+  },
+  {
+   "path": "seoul/gangseo-gu/magok",
+   "sido": "서울",
+   "name": "마곡",
+   "sigungu": "강서구",
+   "area": "마곡"
+  },
+  {
+   "path": "seoul/geumcheon-gu/gasan",
+   "sido": "서울",
+   "name": "가산디지털단지",
+   "sigungu": "금천구",
+   "area": "가산디지털단지"
+  },
+  {
+   "path": "seoul/geumcheon-gu/doksan",
+   "sido": "서울",
+   "name": "독산동",
+   "sigungu": "금천구",
+   "area": "독산동"
+  },
+  {
+   "path": "seoul/mapo-gu/gongdeok",
+   "sido": "서울",
+   "name": "공덕",
+   "sigungu": "마포구",
+   "area": "공덕"
+  },
+  {
+   "path": "seoul/mapo-gu/hongdae",
+   "sido": "서울",
+   "name": "홍대·합정",
+   "sigungu": "마포구",
+   "area": "홍대·합정"
+  },
+  {
+   "path": "seoul/mapo-gu/sinchon-mapo",
+   "sido": "서울",
+   "name": "신촌·대흥동",
+   "sigungu": "마포구",
+   "area": "신촌·대흥동"
+  },
+  {
+   "path": "seoul/seongdong-gu/seongsu",
+   "sido": "서울",
+   "name": "성수동",
+   "sigungu": "성동구",
+   "area": "성수동"
+  },
+  {
+   "path": "seoul/seongdong-gu/wangsimni",
+   "sido": "서울",
+   "name": "왕십리",
+   "sigungu": "성동구",
+   "area": "왕십리"
+  },
+  {
+   "path": "seoul/gwangjin-gu/guui",
+   "sido": "서울",
+   "name": "구의동",
+   "sigungu": "광진구",
+   "area": "구의동"
+  },
+  {
+   "path": "seoul/guro-gu/guro-dong",
+   "sido": "서울",
+   "name": "구로디지털단지",
+   "sigungu": "구로구",
+   "area": "구로디지털단지"
+  },
+  {
+   "path": "seoul/gangdong-gu/cheonho",
+   "sido": "서울",
+   "name": "천호",
+   "sigungu": "강동구",
+   "area": "천호"
+  },
+  {
+   "path": "seoul/yangcheon-gu/mokdong",
+   "sido": "서울",
+   "name": "목동",
+   "sigungu": "양천구",
+   "area": "목동"
+  },
+  {
+   "path": "seoul/yangcheon-gu/sinjeong",
+   "sido": "서울",
+   "name": "신정동",
+   "sigungu": "양천구",
+   "area": "신정동"
+  },
+  {
+   "path": "seoul/dongdaemun-gu/cheongnyangni",
+   "sido": "서울",
+   "name": "청량리·전농동",
+   "sigungu": "동대문구",
+   "area": "청량리·전농동"
+  },
+  {
+   "path": "seoul/dongjak-gu/daebang",
+   "sido": "서울",
+   "name": "대방동",
+   "sigungu": "동작구",
+   "area": "대방동"
+  },
+  {
+   "path": "seoul/gwanak-gu/bongcheon",
+   "sido": "서울",
+   "name": "봉천동",
+   "sigungu": "관악구",
+   "area": "봉천동"
+  },
+  {
+   "path": "seoul/nowon-gu/gongneung",
+   "sido": "서울",
+   "name": "공릉동",
+   "sigungu": "노원구",
+   "area": "공릉동"
+  },
+  {
+   "path": "seoul/dobong-gu/changdong",
+   "sido": "서울",
+   "name": "창동",
+   "sigungu": "도봉구",
+   "area": "창동"
+  },
+  {
+   "path": "seoul",
+   "sido": "서울",
+   "name": "서울"
+  },
+  {
+   "path": "gyeonggi",
+   "sido": "경기",
+   "name": "경기"
+  },
+  {
+   "path": "gyeonggi/hwaseong",
+   "sido": "경기",
+   "name": "화성시",
+   "sigungu": "화성시"
+  },
+  {
+   "path": "gyeonggi/seongnam",
+   "sido": "경기",
+   "name": "성남시",
+   "sigungu": "성남시"
+  },
+  {
+   "path": "gyeonggi/suwon",
+   "sido": "경기",
+   "name": "수원시",
+   "sigungu": "수원시"
+  },
+  {
+   "path": "gyeonggi/anyang",
+   "sido": "경기",
+   "name": "안양시",
+   "sigungu": "안양시"
+  },
+  {
+   "path": "gyeonggi/bucheon",
+   "sido": "경기",
+   "name": "부천시",
+   "sigungu": "부천시"
+  },
+  {
+   "path": "gyeonggi/goyang",
+   "sido": "경기",
+   "name": "고양시",
+   "sigungu": "고양시"
+  },
+  {
+   "path": "gyeonggi/yongin",
+   "sido": "경기",
+   "name": "용인시",
+   "sigungu": "용인시"
+  },
+  {
+   "path": "gyeonggi/hanam",
+   "sido": "경기",
+   "name": "하남시",
+   "sigungu": "하남시"
+  },
+  {
+   "path": "gyeonggi/gimpo",
+   "sido": "경기",
+   "name": "김포시",
+   "sigungu": "김포시"
+  },
+  {
+   "path": "gyeonggi/ansan",
+   "sido": "경기",
+   "name": "안산시",
+   "sigungu": "안산시"
+  },
+  {
+   "path": "gyeonggi/pyeongtaek",
+   "sido": "경기",
+   "name": "평택시",
+   "sigungu": "평택시"
+  },
+  {
+   "path": "gyeonggi/guri",
+   "sido": "경기",
+   "name": "구리시",
+   "sigungu": "구리시"
+  },
+  {
+   "path": "gyeonggi/namyangju",
+   "sido": "경기",
+   "name": "남양주시",
+   "sigungu": "남양주시"
+  },
+  {
+   "path": "gyeonggi/siheung",
+   "sido": "경기",
+   "name": "시흥시",
+   "sigungu": "시흥시"
+  },
+  {
+   "path": "gyeonggi/gwangmyeong",
+   "sido": "경기",
+   "name": "광명시",
+   "sigungu": "광명시"
+  },
+  {
+   "path": "gyeonggi/paju",
+   "sido": "경기",
+   "name": "파주시",
+   "sigungu": "파주시"
+  },
+  {
+   "path": "gyeonggi/yangju",
+   "sido": "경기",
+   "name": "양주시",
+   "sigungu": "양주시"
+  },
+  {
+   "path": "gyeonggi/uijeongbu",
+   "sido": "경기",
+   "name": "의정부시",
+   "sigungu": "의정부시"
+  },
+  {
+   "path": "gyeonggi/gunpo",
+   "sido": "경기",
+   "name": "군포시",
+   "sigungu": "군포시"
+  },
+  {
+   "path": "gyeonggi/hwaseong/dongtan",
+   "sido": "경기",
+   "name": "동탄",
+   "sigungu": "화성시",
+   "area": "동탄"
+  },
+  {
+   "path": "gyeonggi/hwaseong/byeongjeom",
+   "sido": "경기",
+   "name": "병점",
+   "sigungu": "화성시",
+   "area": "병점"
+  },
+  {
+   "path": "gyeonggi/hwaseong/bongdam",
+   "sido": "경기",
+   "name": "봉담",
+   "sigungu": "화성시",
+   "area": "봉담"
+  },
+  {
+   "path": "gyeonggi/seongnam/bundang",
+   "sido": "경기",
+   "name": "분당",
+   "sigungu": "성남시 분당구",
+   "area": "분당"
+  },
+  {
+   "path": "gyeonggi/seongnam/jeongja",
+   "sido": "경기",
+   "name": "정자동",
+   "sigungu": "성남시 분당구",
+   "area": "정자동"
+  },
+  {
+   "path": "gyeonggi/seongnam/seohyeon",
+   "sido": "경기",
+   "name": "서현동",
+   "sigungu": "성남시 분당구",
+   "area": "서현동"
+  },
+  {
+   "path": "gyeonggi/seongnam/pangyo",
+   "sido": "경기",
+   "name": "판교",
+   "sigungu": "성남시 분당구",
+   "area": "판교"
+  },
+  {
+   "path": "gyeonggi/goyang/ilsan",
+   "sido": "경기",
+   "name": "일산",
+   "sigungu": "고양시",
+   "area": "일산"
+  },
+  {
+   "path": "gyeonggi/suwon/gwanggyo",
+   "sido": "경기",
+   "name": "광교",
+   "sigungu": "수원시",
+   "area": "광교"
+  },
+  {
+   "path": "gyeonggi/anyang/pyeongchon",
+   "sido": "경기",
+   "name": "평촌",
+   "sigungu": "안양시 동안구",
+   "area": "평촌"
+  },
+  {
+   "path": "busan",
+   "sido": "부산",
+   "name": "부산"
+  },
+  {
+   "path": "incheon",
+   "sido": "인천",
+   "name": "인천"
+  },
+  {
+   "path": "daegu",
+   "sido": "대구",
+   "name": "대구"
+  },
+  {
+   "path": "daejeon",
+   "sido": "대전",
+   "name": "대전"
+  },
+  {
+   "path": "gwangju",
+   "sido": "광주",
+   "name": "광주"
+  },
+  {
+   "path": "ulsan",
+   "sido": "울산",
+   "name": "울산"
+  },
+  {
+   "path": "sejong",
+   "sido": "세종",
+   "name": "세종"
+  },
+  {
+   "path": "cheongju",
+   "sido": "충북",
+   "name": "청주",
+   "sigungu": "청주시"
+  },
+  {
+   "path": "jeonju",
+   "sido": "전북",
+   "name": "전주",
+   "sigungu": "전주시"
+  },
+  {
+   "path": "changwon",
+   "sido": "경남",
+   "name": "창원",
+   "sigungu": "창원시"
+  },
+  {
+   "path": "cheonan",
+   "sido": "충남",
+   "name": "천안",
+   "sigungu": "천안시"
+  },
+  {
+   "path": "asan",
+   "sido": "충남",
+   "name": "아산",
+   "sigungu": "아산시"
+  },
+  {
+   "path": "yangsan",
+   "sido": "경남",
+   "name": "양산",
+   "sigungu": "양산시"
+  },
+  {
+   "path": "gimhae",
+   "sido": "경남",
+   "name": "김해",
+   "sigungu": "김해시"
+  },
+  {
+   "path": "pohang",
+   "sido": "경북",
+   "name": "포항",
+   "sigungu": "포항시"
+  },
+  {
+   "path": "gumi",
+   "sido": "경북",
+   "name": "구미",
+   "sigungu": "구미시"
+  },
+  {
+   "path": "jeju",
+   "sido": "제주",
+   "name": "제주"
+  },
+  {
+   "path": "incheon/songdo",
+   "sido": "인천",
+   "name": "송도",
+   "sigungu": "연수구",
+   "area": "송도"
+  },
+  {
+   "path": "incheon/cheongna",
+   "sido": "인천",
+   "name": "청라",
+   "sigungu": "서구",
+   "area": "청라"
+  },
+  {
+   "path": "incheon/geomdan",
+   "sido": "인천",
+   "name": "검단",
+   "sigungu": "서구",
+   "area": "검단"
+  },
+  {
+   "path": "incheon/namdong-gu",
+   "sido": "인천",
+   "name": "남동구",
+   "sigungu": "남동구"
+  },
+  {
+   "path": "incheon/bupyeong",
+   "sido": "인천",
+   "name": "부평",
+   "sigungu": "부평구"
+  },
+  {
+   "path": "incheon/gyeyang-gu",
+   "sido": "인천",
+   "name": "계양구",
+   "sigungu": "계양구"
+  },
+  {
+   "path": "busan/haeundae",
+   "sido": "부산",
+   "name": "해운대",
+   "sigungu": "해운대구"
+  },
+  {
+   "path": "busan/yeonje-gu",
+   "sido": "부산",
+   "name": "연제구",
+   "sigungu": "연제구"
+  },
+  {
+   "path": "busan/suyeong-gu",
+   "sido": "부산",
+   "name": "수영구",
+   "sigungu": "수영구"
+  },
+  {
+   "path": "busan/myeongji",
+   "sido": "부산",
+   "name": "명지",
+   "sigungu": "강서구",
+   "area": "명지"
+  },
+  {
+   "path": "daegu/suseong-gu",
+   "sido": "대구",
+   "name": "수성구",
+   "sigungu": "수성구"
+  },
+  {
+   "path": "daegu/dalseo-gu",
+   "sido": "대구",
+   "name": "달서구",
+   "sigungu": "달서구"
+  },
+  {
+   "path": "daegu/dong-gu",
+   "sido": "대구",
+   "name": "동구",
+   "sigungu": "동구"
+  },
+  {
+   "path": "daejeon/yuseong",
+   "sido": "대전",
+   "name": "유성",
+   "sigungu": "유성구"
+  },
+  {
+   "path": "daejeon/dunsan",
+   "sido": "대전",
+   "name": "둔산",
+   "sigungu": "서구",
+   "area": "둔산"
+  },
+  {
+   "path": "gwangju/gwangsan-gu",
+   "sido": "광주",
+   "name": "광산구",
+   "sigungu": "광산구"
+  },
+  {
+   "path": "changwon/masan",
+   "sido": "경남",
+   "name": "마산",
+   "sigungu": "창원시",
+   "area": "마산"
+  }
+ ]
+}
