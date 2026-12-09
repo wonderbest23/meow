@@ -10,6 +10,7 @@ import { fakeVendors } from "../lib/integrations/fake-vendors";
 import { connectIntegration, type IntegrationDeps } from "../lib/integrations/service";
 import { checkSignature, requestSignature, type SignDeps } from "../lib/integrations/sign";
 import { solapiPort } from "../lib/integrations/sms/solapi";
+import { ALIGO_RELAY_PATH, aligoPort, aligoRelayConfig } from "../lib/integrations/sms/aligo";
 import { buildTalkIntegrations } from "../lib/integrations/talk-parts";
 import { sendText, type TextDeps } from "../lib/integrations/text";
 import { isAdText, quietHours, textBytes, textEstimate, textKind } from "../lib/integrations/text-rules";
@@ -33,6 +34,8 @@ import { readyTools, TALK_TOOLS, type TalkToolContext } from "../lib/talk/tools"
  *  10) 서명: 문서는 서버가 보관함에서 읽는다 · 서명자는 말한 이름 · 연락처만 · 상태 다시 읽기 · 끝나면 서명본을 한 번만 보관함에
  *  11) 스위치: 보내기 꺼짐 → 도구가 AI 에게 가지 않는다(context.integrations 없음) · 길은 404
  *  12) 카드 저장 · 화면: 저장 정리(cleanTalkCard) · 답한 카드 · 화면은 표만 보낸다
+ *  13) 알리고(중계 서버 통과): 연결이 둘이면 문자는 알리고 먼저 · 알림톡은 솔라피 · 카드(보내는 번호 = 손님이 적은 번호, 요금 줄 없음) → [보내기] → 중계 한 번
+ *      밤 · 광고 · 말하지 않은 번호 · 21명 규칙 그대로 · 중계에 가는 것은 서명한 요청뿐(알리고 직접 호출 0)
  */
 const ROOT = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -44,7 +47,10 @@ async function rule(name: string, body: () => Promise<void> | void) {
 
 const SOLAPI_KEY = "NCSFAKEKEY0123456789", SOLAPI_SECRET = "FAKESECRETVALUEABCDEFGHIJKLMNOPQRS";
 const MODU_KEY = "modu_FAKE_KEY_0123456789abcdef", MODU_MAIL = "owner@example.invalid";
-const KEYS = [SOLAPI_KEY, SOLAPI_SECRET, MODU_KEY];
+const ALIGO_KEY = "aligoFAKEkey0123456789abcdef", ALIGO_USER = "fake-shop";
+const KEYS = [SOLAPI_KEY, SOLAPI_SECRET, MODU_KEY, ALIGO_KEY];
+const RELAY_SECRET = "relayFakeSecret_" + "x".repeat(40);
+const RELAY_ENV = { OWNER_SMS_RELAY_URL: "https://relay.example.invalid/_oneulstart/support-owner-sms", OWNER_SMS_RELAY_SECRET: RELAY_SECRET, OWNER_SMS_MODE: "live", INTEGRATIONS_RELAY_IP: "203.0.113.7" };
 const TICKET_KEY = "integrations-test-ticket-key-0123456789";
 const OWNER = "owner-a";
 const DAY = Date.UTC(2026, 11, 8, 5, 0, 0); // 한국 오후 2시
@@ -52,14 +58,16 @@ const NIGHT = Date.UTC(2026, 11, 8, 13, 30, 0); // 한국 밤 10시 30분
 const NUMBER = "010-2345-6789", DIGITS = "01023456789";
 const MESSAGE = "안녕하세요. 내일 오후 2시 예약 확인드려요.";
 
-async function world(opts: { daily?: number; now?: number; connect?: boolean } = {}) {
-  const vendors = fakeVendors();
+async function world(opts: { daily?: number; now?: number; connect?: boolean; aligo?: boolean } = {}) {
+  const vendors = fakeVendors({ relaySecret: RELAY_SECRET });
+  const relay = opts.aligo ? aligoRelayConfig(RELAY_ENV) : null;
   const store = new MemoryConnectStore();
   const ring = await ephemeralKeyRing();
   let now = opts.now ?? DAY;
-  const sms = (id: string) => (id === "solapi" ? solapiPort(vendors.fetch) : null);
+  const sms = (id: string) => (id === "solapi" ? solapiPort(vendors.fetch) : id === "aligo" && relay ? aligoPort(vendors.fetch, relay, { now: () => now }) : null);
   const sign = (id: string) => (id === "modusign" ? modusignPort(vendors.fetch) : null);
-  const deps: IntegrationDeps = { env: { INTEGRATIONS_CONNECT_ENABLED: "1" }, store: () => store, keyRing: async () => ring, sms, sign };
+  const deps: IntegrationDeps = { env: { INTEGRATIONS_CONNECT_ENABLED: "1", ...(opts.aligo ? RELAY_ENV : {}) }, store: () => store, keyRing: async () => ring, sms, sign };
+  if (opts.aligo) await connectIntegration({ userId: "u", email: null, ownerHash: OWNER }, { provider: "aligo", fields: { apiKey: ALIGO_KEY, userId: ALIGO_USER, sender: "02-1234-5678" } }, deps);
   if (opts.connect !== false) {
     await connectIntegration({ userId: "u", email: null, ownerHash: OWNER }, { provider: "solapi", fields: { apiKey: SOLAPI_KEY, apiSecret: SOLAPI_SECRET } }, deps);
     await connectIntegration({ userId: "u", email: null, ownerHash: OWNER }, { provider: "modusign", fields: { email: MODU_MAIL, apiKey: MODU_KEY } }, deps);
@@ -76,7 +84,7 @@ async function world(opts: { daily?: number; now?: number; connect?: boolean } =
     readPdf: async (owner, artifactId) => { pdfReads.push(`${owner}:${artifactId}`); return owner === OWNER && artifactId === "doc-1" ? { bytes: new TextEncoder().encode("%PDF-1.4 test"), pages: 2 } : null; },
     saveSigned: async (owner, title, bytes) => { saved.push({ owner, title, bytes }); return "saved-1"; },
   };
-  const parts = buildTalkIntegrations({ owner: OWNER, key: TICKET_KEY, store, ring, sms, sign, now: () => now, documents: async () => [{ id: "doc-1", kind: "document", version: 1, title: "근로계약서", updatedAt: "2026-12-08T00:00:00Z" }] });
+  const parts = buildTalkIntegrations({ owner: OWNER, key: TICKET_KEY, store, ring, sms, sign, now: () => now, env: opts.aligo ? RELAY_ENV : {}, documents: async () => [{ id: "doc-1", kind: "document", version: 1, title: "근로계약서", updatedAt: "2026-12-08T00:00:00Z" }] });
   const cards: TalkOutboundCard[] = [];
   const context = (said: string[], over: Partial<TalkToolContext> = {}): TalkToolContext => ({
     ownerHash: OWNER, planId: null, said, store: {} as TalkToolContext["store"], remoteAvailable: false, now: () => new Date(now),
@@ -316,6 +324,42 @@ await rule("12) 카드 저장 · 화면 — 저장 정리 · 답한 카드 · �
   assert.match(view, /disabled=\{Boolean\(chosen\)\}/, "답한 카드는 단추가 다시 살아나지 않는다");
   assert.match(read("app/plan/talk/TalkCards.tsx"), /card\.kind === "outbound"/);
   assert.match(read("app/plan/talk/Talk.tsx"), /onOutbound=\{saveOutbound\}/);
+});
+
+await rule("13) 알리고 — 문자는 알리고 먼저 · 알림톡은 솔라피 · 카드 → [보내기] → 중계 한 번 · 규칙 그대로", async () => {
+  const w = await world({ aligo: true });
+  const relaySends = () => w.vendors.calls.filter((call) => call.url.endsWith(ALIGO_RELAY_PATH) && JSON.parse(call.body).op === "send");
+  const out = await SEND_TEXT_TOOL.run!(w.context([`${NUMBER} 로 문자`]), { to: [NUMBER], text: MESSAGE }, "a1") as Record<string, unknown>;
+  assert.equal(out.status, "waiting_for_approval");
+  const card = w.cards[0];
+  assert.equal(card.site, "알리고", "연결이 둘이면 문자는 알리고 먼저");
+  assert.deepEqual(card.rows.map((row) => row.name), ["보내는 번호", "받는 사람", "글", "종류"], "알리고 요금은 확인 못 해 요금 줄 없음");
+  assert.equal(card.rows[0].value, "02-1234-5678", "보내는 번호 = 손님이 적은 번호");
+  assert.equal(relaySends().length, 0, "도구는 보내지 않는다");
+  const sent = await sendText(OWNER, card.ticket, w.text);
+  assert.ok(sent.ok && sent.accepted === 1, JSON.stringify(sent));
+  assert.equal(relaySends().length, 1, "중계에 한 번");
+  const body = JSON.parse(relaySends()[0].body) as Record<string, unknown>;
+  assert.deepEqual([body.version, body.kind, body.op, body.sender, body.receivers, body.msg, body.msgType], [5, "customer-key", "send", "0212345678", [DIGITS], MESSAGE, "SMS"]);
+  assert.equal(w.vendors.relayRejected, 0, "서명이 맞다");
+  assert.ok(w.vendors.calls.every((call) => !call.url.includes("aligo.in")), "알리고 직접 호출 0");
+  assert.deepEqual(await sendText(OWNER, card.ticket, w.text), { ok: false, error: "already" });
+  // 알림톡은 솔라피로
+  await SEND_TEXT_TOOL.run!(w.context([NUMBER]), { to: [NUMBER], template: "예약 확인", variables: { 이름: "민수", 날짜: "내일" } }, "a2");
+  assert.equal(w.cards.at(-1)!.site, "솔라피", "알림톡은 솔라피");
+  // 규칙 그대로 — 말하지 않은 번호 · 21명 · 광고 · 밤
+  assert.ok(((await SEND_TEXT_TOOL.run!(w.context(["문자"]), { to: ["010-1111-2222"], text: MESSAGE }, "a3")) as Record<string, unknown>).error);
+  const many = Array.from({ length: TEXT_MAX_RECIPIENTS + 1 }, (_, i) => `010-5555-${String(1000 + i)}`);
+  assert.ok(((await SEND_TEXT_TOOL.run!(w.context([many.join(" ")]), { to: many, text: MESSAGE }, "a4")) as Record<string, unknown>).error);
+  assert.equal(((await SEND_TEXT_TOOL.run!(w.context([NUMBER]), { to: [NUMBER], text: "(광고) 할인" }, "a5")) as Record<string, unknown>).status, "refused");
+  w.setNow(Date.UTC(2026, 11, 8, 11, 45)); // 한국 20:45 에 카드
+  await SEND_TEXT_TOOL.run!(w.context([NUMBER]), { to: [NUMBER], text: MESSAGE }, "a6");
+  w.setNow(Date.UTC(2026, 11, 8, 12, 1)); // 한국 21:01 에 누름
+  assert.deepEqual(await sendText(OWNER, w.cards.at(-1)!.ticket, w.text), { ok: false, error: "night" });
+  assert.equal(relaySends().length, 1, "거절이면 중계에 가지 않는다");
+  noKeys("카드 · 결과", [w.cards, sent]);
+  const log = JSON.stringify(w.store.events);
+  for (const bad of [DIGITS, "0212345678", MESSAGE, ALIGO_KEY, ALIGO_USER]) assert.ok(!log.includes(bad), `기록에 ${bad}`);
 });
 
 if (failures.length) { console.error(`\n${failures.length} rule(s) failed`); process.exit(1); }

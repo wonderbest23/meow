@@ -2,10 +2,11 @@ import type { KeyRing } from "../agent/vault-sealed/crypto";
 import type { AgentIdentity, AgentResult } from "../agent/remote/service";
 import { openKeyFields, sealSecret, type ConnectionRecord, type ConnectStore, type OAuthPublic } from "../connect/store";
 import { signLinkEnabled } from "../sign-link/config";
-import { checkFields, findIntegration, INTEGRATIONS, type IntegrationEntry, type IntegrationField, type IntegrationPrep } from "./catalog";
+import { checkFields, entryReady, entryWhy, findIntegration, INTEGRATIONS, type IntegrationEntry, type IntegrationField, type IntegrationPrep } from "./catalog";
 import { integrationsConnectEnabled, integrationsSendEnabled } from "./config";
 import type { SignPort } from "./esign/port";
 import { IntegrationError, type SmsPort } from "./sms/port";
+import { aligoRelayConfig } from "./sms/aligo";
 
 /*
  * 바깥 연동 열쇠 — 연결 · 끊기 · 상태 읽기(설계 6-1 · 6-7). 보내기는 text.ts · sign.ts.
@@ -43,9 +44,11 @@ export async function integrationGate(identity: AgentIdentity | null, deps: Inte
 
 /* ── 화면에 가는 모양(열쇠 · 열쇠 힌트 없음) ── */
 export type IntegrationConnectionView = { id: string; connectedAt: string; checked: boolean; balance: number | null; senders: string[]; channels: string[] };
+/** 먼저 준비할 것 한 줄 — copy 는 [복사] 단추로 보일 값(발송 서버 IP, 환경값에서) */
+export type IntegrationPrepView = Omit<IntegrationPrep, "copy"> & { copy?: string };
 export type IntegrationView = {
   id: string; name: string; group: IntegrationEntry["group"]; summary: string; ready: boolean; why: string | null;
-  prepare: IntegrationPrep[]; signupUrl: string; fields: IntegrationField[]; connection: IntegrationConnectionView | null;
+  prepare: IntegrationPrepView[]; signupUrl: string; fields: IntegrationField[]; connection: IntegrationConnectionView | null;
 };
 
 async function connectionView(record: ConnectionRecord, ready: Ready, deps: IntegrationDeps): Promise<IntegrationConnectionView> {
@@ -66,11 +69,12 @@ export async function listIntegrations(identity: AgentIdentity | null, deps: Int
   const rows = await ready.store.list(ready.identity.ownerHash, "api_key");
   // 숨긴 업체(catalog hidden)는 이미 연결한 계정에만 보인다
   const shown = INTEGRATIONS.filter((entry) => !entry.hidden || rows.some((row) => row.provider === entry.id));
+  const relayIp = aligoRelayConfig(deps.env)?.ip ?? "";
   const items = await Promise.all(shown.map(async (entry): Promise<IntegrationView> => {
     const record = rows.find((row) => row.provider === entry.id) ?? null;
     return {
-      id: entry.id, name: entry.name, group: entry.group, summary: entry.summary, ready: entry.status === "ready", why: entry.why ?? null,
-      prepare: [...entry.prepare], signupUrl: entry.signupUrl, fields: entry.fields.map((field) => ({ ...field })),
+      id: entry.id, name: entry.name, group: entry.group, summary: entry.summary, ready: entryReady(entry, deps.env), why: entryWhy(entry, deps.env),
+      prepare: entry.prepare.map(({ copy, ...step }) => (copy === "relayIp" && relayIp ? { ...step, copy: relayIp } : step)), signupUrl: entry.signupUrl, fields: entry.fields.map((field) => ({ ...field })),
       connection: record ? await connectionView(record, ready, deps) : null,
     };
   }));
@@ -84,7 +88,7 @@ export async function connectIntegration(identity: AgentIdentity | null, body: u
   const input = body && typeof body === "object" ? body as { provider?: unknown; fields?: unknown } : {};
   const entry = findIntegration(input.provider);
   if (!entry) return INTEGRATION_NOT_FOUND();
-  if (entry.status !== "ready") return failWith(409, "INTEGRATION_NOT_READY", entry.why ?? "아직 연결할 수 없어요.");
+  if (!entryReady(entry, deps.env)) return failWith(409, "INTEGRATION_NOT_READY", entryWhy(entry, deps.env) ?? "아직 연결할 수 없어요.");
   const checked = checkFields(entry, input.fields);
   if (!checked.ok) return failWith(400, "INTEGRATION_FIELDS", checked.why);
   const ownerHash = ready.identity.ownerHash;

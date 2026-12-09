@@ -267,6 +267,8 @@ export const ja: Catalog = {
   "integ.cut": "接続を解除",
   "integ.prepare": "先に準備するもの",
   "integ.signup": "登録しに行く",
+  "integ.copy": "コピー",
+  "integ.copied": "コピーしました",
   "integ.checking": "確認中",
   "integ.connect": "接続",
   "integ.goConnect": "接続しに行く",

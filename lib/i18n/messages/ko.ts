@@ -274,6 +274,8 @@ export const ko = {
   "integ.cut": "연결 끊기",
   "integ.prepare": "먼저 준비할 것",
   "integ.signup": "가입하러 가기",
+  "integ.copy": "복사",
+  "integ.copied": "복사됨",
   "integ.checking": "확인하는 중",
   "integ.connect": "연결",
   "integ.goConnect": "연결하러 가기",

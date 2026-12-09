@@ -3,12 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ephemeralKeyRing } from "../lib/agent/vault-sealed/crypto";
 import { MemoryConnectStore, openKeyFields, type ConnectionRecord } from "../lib/connect/store";
-import { INTEGRATIONS, checkFields, findIntegration, providersFor } from "../lib/integrations/catalog";
+import { INTEGRATIONS, checkFields, entryReady, findIntegration, providersFor } from "../lib/integrations/catalog";
 import { integrationsConnectEnabled, integrationsSendEnabled } from "../lib/integrations/config";
 import { modusignPort } from "../lib/integrations/esign/modusign";
 import { fakeVendors } from "../lib/integrations/fake-vendors";
 import { connectIntegration, disconnectIntegration, listIntegrations, openIntegrationKeys, type IntegrationDeps } from "../lib/integrations/service";
 import { solapiAuthorization, solapiPort } from "../lib/integrations/sms/solapi";
+import { ALIGO_RELAY_PATH, aligoPort, aligoRelayConfig } from "../lib/integrations/sms/aligo";
 import { FEATURE_SWITCHES } from "../ops/feature-switches";
 
 /*
@@ -23,6 +24,8 @@ import { FEATURE_SWITCHES } from "../ops/feature-switches";
  *   8) 스위치 표: 연결 on(운영 설정 1) · 보내기는 꺼진 채 까닭(처리방침 · 실제 시험)
  *   9) 솔라피 서명 모양: HMAC-SHA256(secret, date+salt) 16진 — 공식 문서 예시 모양
  *  10) 화면: 연결 화면 묶음 두 개 · 시트(할 수 있는 일 · 준비 · 가입 · 칸 · [연결]) · 연결 뒤(보내는 번호 · 잔액 · [끊기] 한 번 더) · 열쇠 값을 화면에 다시 그리지 않는다
+ *  11) 알리고: 중계 서버(고정 IP)가 설정돼 있지 않으면 줄 자체가 준비 중 · 연결 409 · 보내는 길에서 빠진다. 설정되면 문자 묶음의 첫째
+ *      연결 확인은 알리고를 직접 부르지 않고 중계 서버로 서명 요청(새 길) · 발송 서버 IP 는 환경값에서 읽어 [복사] 줄로 · IP 값은 저장소에 없다
  */
 const ROOT = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -34,19 +37,23 @@ async function rule(name: string, body: () => Promise<void> | void) {
 
 const SOLAPI_KEY = "NCSFAKEKEY0123456789", SOLAPI_SECRET = "FAKESECRETVALUEABCDEFGHIJKLMNOPQRS";
 const MODU_KEY = "modu_FAKE_KEY_0123456789abcdef", MODU_MAIL = "owner@example.invalid";
-const KEYS = [SOLAPI_KEY, SOLAPI_SECRET, MODU_KEY];
+const ALIGO_KEY = "aligoFAKEkey0123456789abcdef", ALIGO_USER = "fake-shop", ALIGO_SENDER = "02-1234-5678";
+const KEYS = [SOLAPI_KEY, SOLAPI_SECRET, MODU_KEY, ALIGO_KEY];
+const RELAY_SECRET = "relayFakeSecret_" + "x".repeat(40), RELAY_IP = "203.0.113.7";
+const RELAY_ENV = { OWNER_SMS_RELAY_URL: "https://relay.example.invalid/_oneulstart/support-owner-sms", OWNER_SMS_RELAY_SECRET: RELAY_SECRET, OWNER_SMS_MODE: "live", INTEGRATIONS_RELAY_IP: RELAY_IP };
 const ON = { INTEGRATIONS_CONNECT_ENABLED: "1" };
 const ME = { userId: "u-1", email: "me@example.invalid", ownerHash: "owner-a" };
 const OTHER = { userId: "u-2", email: "you@example.invalid", ownerHash: "owner-b" };
 
 async function setup(env: Record<string, string | undefined> = ON) {
-  const vendors = fakeVendors();
+  const vendors = fakeVendors({ relaySecret: RELAY_SECRET });
+  const relay = aligoRelayConfig(env);
   const store = new MemoryConnectStore();
   const ring = await ephemeralKeyRing();
   let n = 0;
   const deps: IntegrationDeps = {
     env, store: () => store, keyRing: async () => ring,
-    sms: (id) => (id === "solapi" ? solapiPort(vendors.fetch) : null),
+    sms: (id) => (id === "solapi" ? solapiPort(vendors.fetch) : id === "aligo" && relay ? aligoPort(vendors.fetch, relay) : null),
     sign: (id) => (id === "modusign" ? modusignPort(vendors.fetch) : null),
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
   };
@@ -62,10 +69,10 @@ const noKeys = (label: string, value: unknown) => {
 
 (async () => {
 await rule("1) 표 — ready 줄마다 확인 조회 · 칸 · 준비 · 가입 · 출처, soon 은 까닭", () => {
-  assert.deepEqual(INTEGRATIONS.map((row) => [row.id, row.status]), [["solapi", "ready"], ["modusign", "ready"], ["aligo", "soon"]]);
+  assert.deepEqual(INTEGRATIONS.map((row) => [row.id, row.status]), [["aligo", "ready"], ["solapi", "ready"], ["modusign", "ready"]], "문자 묶음 첫째는 알리고");
   for (const row of INTEGRATIONS.filter((item) => item.status === "ready")) {
     assert.equal(row.check.method, "GET", `${row.id}: 확인은 돈 안 드는 조회`);
-    assert.match(row.check.path, /^https:\/\/api\./, `${row.id}: 확인 끝점`);
+    assert.match(row.check.path, /^https:\/\/apis?\./, `${row.id}: 확인 끝점`);
     assert.match(row.check.docs, /^https:\/\//, `${row.id}: 확인 끝점의 공식 문서`);
     assert.ok(row.fields.length >= 2, `${row.id}: 넣을 칸`);
     for (const field of row.fields) { assert.doesNotThrow(() => new RegExp(field.pattern)); assert.ok(field.label && field.placeholder, `${row.id}.${field.name}: 라벨 · 안내`); }
@@ -75,9 +82,9 @@ await rule("1) 표 — ready 줄마다 확인 조회 · 칸 · 준비 · 가입 
   }
   const solapi = findIntegration("solapi")!;
   assert.ok(solapi.prices && solapi.prices.checked && solapi.prices.source && solapi.prices.vat, "단가는 출처 · 확인한 날 · 부가세와 함께");
-  const aligo = findIntegration("aligo")!;
-  assert.match(aligo.why ?? "", /IP/, "알리고는 IP 등록 까닭 한 줄");
-  assert.deepEqual(providersFor("sms").map((row) => row.id), ["solapi"], "soon 줄은 보내는 길에 쓰이지 않는다");
+  assert.deepEqual(providersFor("sms", {}).map((row) => row.id), ["solapi"], "중계가 없으면 알리고는 보내는 길에 쓰이지 않는다");
+  assert.deepEqual(providersFor("sms", RELAY_ENV).map((row) => row.id), ["aligo", "solapi"], "중계가 있으면 알리고 먼저");
+  assert.deepEqual(providersFor("alimtalk", RELAY_ENV).map((row) => row.id), ["solapi"], "알림톡은 솔라피");
   assert.deepEqual(providersFor("esign").map((row) => row.id), ["modusign"]);
 });
 
@@ -89,7 +96,7 @@ await rule("2) 칸 검사 — 모양이 틀리면 업체에 보내지 않는다 
   const { vendors, deps } = await setup();
   const out = await connectIntegration(ME, { provider: "solapi", fields: { apiKey: "bad key!", apiSecret: SOLAPI_SECRET } }, deps);
   assert.equal(out.status, 400); assert.equal(vendors.calls.length, 0, "칸이 틀리면 업체 호출 0");
-  assert.equal((await connectIntegration(ME, { provider: "aligo", fields: {} }, deps)).status, 409, "soon 줄은 연결하지 않는다");
+  assert.equal((await connectIntegration(ME, { provider: "aligo", fields: { apiKey: ALIGO_KEY, userId: ALIGO_USER, sender: ALIGO_SENDER } }, deps)).status, 409, "중계가 없으면 알리고는 연결하지 않는다");
   assert.equal((await connectIntegration(ME, { provider: "nope", fields: {} }, deps)).status, 404);
 });
 
@@ -218,6 +225,54 @@ await rule("10) 화면 — 묶음 두 개 · 시트 부품 · 연결 뒤 상태 
   const apps = read("app/plan/my/apps/AppsScreen.tsx");
   assert.match(apps, /<IntegrationsSection /); assert.match(apps, /style=\{appsLookVars\(\)\}/, "값 표 변수 안에 그린다");
   assert.match(read("app/plan/my/apps/page.tsx"), /integrationsConnectEnabled\(process\.env\)/, "스위치가 꺼지면 묶음을 그리지 않는다");
+});
+
+await rule("11) 알리고 — 중계 없으면 준비 중 · 있으면 첫째 · 중계로 서명 요청 · IP 는 환경값 [복사] · 저장소에 IP 없음", async () => {
+  const aligo = findIntegration("aligo")!;
+  assert.deepEqual(aligo.fields.map((field) => [field.name, field.secret]), [["apiKey", true], ["userId", false], ["sender", false]], "API Key · 아이디 · 보내는 번호(알리고는 발신번호 조회 API 가 확인되지 않아 손님이 적는다)");
+  assert.equal(aligo.prices, undefined, "공식 요금을 확인하지 못해 단가 없음 → 카드에 요금 줄 없음");
+  assert.ok(aligo.prepare.some((step) => /발신번호/.test(step.what)) && aligo.prepare.some((step) => /발송 서버 IP/.test(step.what) && step.copy === "relayIp"), "먼저 준비: 발신번호 등록 · 발송 서버 IP 등록([복사])");
+  for (const missing of ["OWNER_SMS_RELAY_URL", "OWNER_SMS_RELAY_SECRET", "INTEGRATIONS_RELAY_IP"]) {
+    const env = { ...ON, ...RELAY_ENV, [missing]: undefined };
+    assert.equal(entryReady(aligo, env), false, `${missing} 가 없으면 준비 중`);
+  }
+  assert.equal(entryReady(aligo, { ...RELAY_ENV, INTEGRATIONS_RELAY_IP: "1.2.3" }), false, "IP 모양이 틀리면 준비 중");
+  assert.equal(entryReady(aligo, { ...RELAY_ENV, OWNER_SMS_RELAY_URL: "http://relay.example.invalid/_oneulstart/support-owner-sms" }), false, "https 만");
+  assert.equal(aligoRelayConfig(RELAY_ENV)?.endpoint, `https://relay.example.invalid${ALIGO_RELAY_PATH}`, "중계 주소는 기존 사장님 문자 중계와 같은 서버의 새 길");
+  const off = await setup(ON);
+  const offList = await listIntegrations(ME, off.deps);
+  const offRow = "items" in offList.body ? offList.body.items.find((row) => row.id === "aligo") : undefined;
+  assert.ok(offRow && !offRow.ready && /준비|중계/.test(offRow.why ?? ""), "중계가 없으면 줄 자체가 준비 중");
+  assert.ok(!JSON.stringify(offList).includes(RELAY_IP));
+  const { vendors, store, deps } = await setup({ ...ON, ...RELAY_ENV });
+  const listed = await listIntegrations(ME, deps);
+  const items = "items" in listed.body ? listed.body.items : [];
+  assert.deepEqual(items.filter((row) => row.group === "message").map((row) => [row.id, row.ready]), [["aligo", true], ["solapi", true]], "문자 묶음 첫째 = 알리고");
+  const ipStep = items[0].prepare.find((step) => step.copy);
+  assert.equal(ipStep?.copy, RELAY_IP, "IP 는 환경값에서 [복사] 줄로");
+  const bad = await connectIntegration(ME, { provider: "aligo", fields: { apiKey: `BAD${ALIGO_KEY}`, userId: ALIGO_USER, sender: ALIGO_SENDER } }, deps);
+  assert.equal(bad.status, 400); assert.match(JSON.stringify(bad.body), /IP/, "거절되면 열쇠 · IP 등록을 보라고");
+  const ok = await connectIntegration(ME, { provider: "aligo", fields: { apiKey: ALIGO_KEY, userId: ALIGO_USER, sender: ALIGO_SENDER } }, deps);
+  assert.equal(ok.status, 200);
+  const item = "item" in ok.body ? ok.body.item : null;
+  assert.deepEqual(item?.connection?.senders, ["0212345678"], "보내는 번호 = 손님이 적은 번호");
+  assert.ok(vendors.calls.length > 0 && vendors.calls.every((call) => !call.url.includes("aligo.in")), "알리고를 직접 부르지 않는다");
+  const relayCall = vendors.calls.find((call) => call.url.endsWith(ALIGO_RELAY_PATH))!;
+  assert.equal(relayCall.url, `https://relay.example.invalid${ALIGO_RELAY_PATH}`);
+  assert.match(relayCall.headers["x-oneul-time"], /^\d{10}$/); assert.match(relayCall.headers["x-oneul-signature"], /^[0-9a-f]{64}$/);
+  assert.deepEqual(JSON.parse(relayCall.body).op, "remain", "연결 확인 = 잔여 건수 조회(돈 안 듦)");
+  assert.equal(vendors.relayRejected, 0, "서명이 맞다(가짜 중계가 같은 열쇠로 확인)");
+  noKeys("응답", [bad, ok, await listIntegrations(ME, deps)]);
+  noKeys("기록", store.events);
+  assert.ok(!JSON.stringify([...store.connections.values()]).includes(ALIGO_SENDER.replace(/-/g, "")), "번호도 봉투 밖에 없다");
+  for (const file of ["lib/integrations/catalog.ts", "lib/integrations/sms/aligo.ts", "lib/integrations/service.ts", "app/plan/my/apps/IntegrationsSection.tsx"]) {
+    assert.doesNotMatch(read(file), /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/, `${file}: IP 값을 저장소에 적지 않는다`);
+  }
+  const aligoCode = read("lib/integrations/sms/aligo.ts");
+  assert.match(aligoCode, /redirect: "manual"/, "리다이렉트를 따라가지 않는다");
+  assert.doesNotMatch(aligoCode, /apis\.aligo\.in/, "사이트는 알리고 주소를 부르지 않는다(중계만)");
+  const screen = read("app/plan/my/apps/IntegrationsSection.tsx");
+  assert.match(screen, /data-integrations-copy/); assert.match(screen, /navigator\.clipboard/);
 });
 
 if (failures.length) { console.error(`\n${failures.length} rule(s) failed`); process.exit(1); }
