@@ -1,6 +1,7 @@
 import type { KeyRing } from "../agent/vault-sealed/crypto";
 import type { AgentIdentity, AgentResult } from "../agent/remote/service";
 import { openKeyFields, sealSecret, type ConnectionRecord, type ConnectStore, type OAuthPublic } from "../connect/store";
+import { signLinkEnabled } from "../sign-link/config";
 import { checkFields, findIntegration, INTEGRATIONS, type IntegrationEntry, type IntegrationField, type IntegrationPrep } from "./catalog";
 import { integrationsConnectEnabled, integrationsSendEnabled } from "./config";
 import type { SignPort } from "./esign/port";
@@ -59,11 +60,13 @@ async function connectionView(record: ConnectionRecord, ready: Ready, deps: Inte
   } catch { return base; }
 }
 
-export async function listIntegrations(identity: AgentIdentity | null, deps: IntegrationDeps): Promise<AgentResult<{ items: IntegrationView[]; send: boolean }>> {
+export async function listIntegrations(identity: AgentIdentity | null, deps: IntegrationDeps): Promise<AgentResult<{ items: IntegrationView[]; send: boolean; signLink: boolean }>> {
   const ready = await integrationGate(identity, deps);
   if (isFail(ready)) return ready;
   const rows = await ready.store.list(ready.identity.ownerHash, "api_key");
-  const items = await Promise.all(INTEGRATIONS.map(async (entry): Promise<IntegrationView> => {
+  // 숨긴 업체(catalog hidden)는 이미 연결한 계정에만 보인다
+  const shown = INTEGRATIONS.filter((entry) => !entry.hidden || rows.some((row) => row.provider === entry.id));
+  const items = await Promise.all(shown.map(async (entry): Promise<IntegrationView> => {
     const record = rows.find((row) => row.provider === entry.id) ?? null;
     return {
       id: entry.id, name: entry.name, group: entry.group, summary: entry.summary, ready: entry.status === "ready", why: entry.why ?? null,
@@ -71,7 +74,7 @@ export async function listIntegrations(identity: AgentIdentity | null, deps: Int
       connection: record ? await connectionView(record, ready, deps) : null,
     };
   }));
-  return { status: 200, body: { items, send: integrationsSendEnabled(deps.env) } };
+  return { status: 200, body: { items, send: integrationsSendEnabled(deps.env), signLink: signLinkEnabled(deps.env) } };
 }
 
 const NO_OAUTH = {} as OAuthPublic;

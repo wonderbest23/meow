@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { TalkOwnSign } from "./TalkOwnSign";
 import { useT } from "../../../lib/i18n/client";
 import type { OutboundPatch, TalkOutboundCard } from "../../../lib/integrations/card";
 import approval from "../../../components/agent-approval-card.module.css";
@@ -16,6 +17,7 @@ import styles from "./talk.module.css";
  *                못 받으면 카드가 되돌아오고 까닭 한 줄
  *   sign 뒤      다시 열 때마다 상태를 한 번 읽는다(sign_status) — 끝났거나 거절됐으면 결과 한 줄을 남기고 더 읽지 않는다
  *   need         연결이 없을 때 — 연결 화면을 여는 카드(설정 여는 카드와 같은 틀)
+ *   sign · link  자체 서명 링크 카드(card.via "link") — ./TalkOwnSign.tsx 가 그린다(같은 승인 카드 틀)
  */
 export type OutboundSave = (cardId: string, patch: OutboundPatch, say?: string) => void;
 type Reply = { ok?: boolean; line?: string; live?: string; state?: string; accepted?: number; error?: { code?: string; message?: string } };
@@ -28,16 +30,18 @@ export function TalkOutbound({ card, onSave }: { card: TalkOutboundCard; onSave?
   const pressed = useRef(false);
   const tr = useT();
 
-  // 서명 요청을 보낸 뒤 — 열 때 한 번 상태를 읽는다
+  // 서명 요청을 보낸 뒤 — 열 때 한 번 상태를 읽는다(자체 서명 링크는 TalkOwnSign 이 읽는다)
   useEffect(() => {
-    if (card.mode !== "sign" || card.chosen !== "approve" || !card.live || card.ended || !onSave) return;
+    if (card.mode !== "sign" || card.via === "link" || card.chosen !== "approve" || !card.live || card.ended || !onSave) return;
     let alive = true;
     void post("sign_status", card.live).then((reply) => {
       if (!alive || !reply.ok) return;
       if (reply.state === "done" || reply.state === "declined") onSave(card.id, { ended: true, result: reply.line ?? "" }, reply.line);
     });
     return () => { alive = false; };
-  }, [card.id, card.mode, card.chosen, card.live, card.ended, onSave]);
+  }, [card.id, card.mode, card.via, card.chosen, card.live, card.ended, onSave]);
+
+  if (card.mode === "sign" && card.via === "link") return <TalkOwnSign card={card} {...(onSave ? { onSave } : {})} />;
 
   if (card.mode === "need") {
     return <div className={settings.card} data-talk-card="outbound" data-outbound-mode="need">

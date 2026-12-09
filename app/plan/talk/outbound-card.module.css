@@ -1,2 +1,27 @@
 /* 연동 승인 카드 덧붙임 — 글 전문은 손님이 쓴 줄바꿈 그대로 보인다(승인 카드 실측 틀은 components/agent-approval-card.module.css) */
 .full { white-space: pre-wrap; }
+/* 자체 서명 링크 카드(TalkOwnSign) — 링크 한 줄 · 복사 · 공유 · 취소 · 상태 한 줄 · 내 서명 시트 */
+.ownFirst { justify-self: start; min-height: 40px; margin-top: 10px; padding: 0 14px; border: 1px solid #e5e5e5; border-radius: 999px; background: #fff; color: #000; font-size: 15px; font-family: inherit; }
+.linkBox { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 16px; background: #fff; }
+.linkText { margin: 0; font-size: 14px; line-height: 1.4; color: #1f2937; overflow-wrap: anywhere; word-break: break-all; user-select: all; }
+.linkNote { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: #7f7f7f; }
+.linkBox .linkNote { margin: 0; }
+.linkButtons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.linkButtons button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: #f4f4f4; color: #000; font-size: 15px; font-family: inherit; }
+.linkButtons .linkCancel { margin-left: auto; background: transparent; color: #db1a1d; }
+.linkButtons .linkPrimary, .linkPrimary { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #000; color: #fff; font-size: 16px; font-weight: 700; font-family: inherit; }
+.linkPrimary:disabled { background: #7a7a7a; }
+.linkStatus { margin: 10px 0 0; font-size: 15px; line-height: 1.4; color: #333; }
+.ownSheet { display: grid; gap: 12px; padding: 0 16px; }
+.ownField { display: grid; gap: 6px; font-size: 14px; color: #7f7f7f; }
+.ownField input { height: 46px; padding: 0 14px; border: 1px solid #e5e5e5; border-radius: 12px; font-size: 16px; color: #000; background: #fff; font-family: inherit; }
+.ownActions { display: grid; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+/* 어두운 테마 — 밝은 값은 위 그대로, 어두운 값만 덮는다(--ui-* · 규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) .ownFirst { background: var(--ui-card); color: var(--ui-ink); border-color: var(--ui-hair); }
+:global(html[data-app-theme="dark"]) .linkBox { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .linkText { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .linkButtons button { background: var(--ui-card); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .linkButtons .linkCancel { background: transparent; color: var(--ui-danger-text); }
+:global(html[data-app-theme="dark"]) .linkStatus { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) .ownField input { background: var(--ui-card); color: var(--ui-ink); border-color: var(--ui-hair); }
+:global(html[data-app-theme="dark"]) :is(.linkButtons .linkPrimary, .linkPrimary) { background: var(--ui-ink); color: var(--ui-on-ink); }

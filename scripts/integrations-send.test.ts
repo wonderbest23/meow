@@ -286,7 +286,9 @@ await rule("11) 스위치 — 보내기 꺼짐 → 도구가 AI 에게 가지 �
   assert.ok(names(w.context([])).includes("send_text") && names(w.context([])).includes("request_signature"));
   const server = read("lib/integrations/server.ts");
   assert.match(server, /if \(!identity \|\| !integrationsSendEnabled\(process\.env\)\) return null;/, "보내기 스위치가 꺼지면 부품 · 길 deps 모두 없음");
-  assert.match(server, /export async function talkIntegrations[\s\S]*?const ready = await base\(identity\);\s*if \(!ready \|\| !identity\) return undefined;/);
+  assert.match(server, /async function vendorIntegrations[\s\S]*?const ready = await base\(identity\);\s*if \(!ready \|\| !identity\) return undefined;/);
+  // 자체 서명 링크(lib/sign-link)는 따로 켜는 스위치 — 꺼져 있으면 업체 부품만(아래 실제 호출이 undefined 를 확인)
+  assert.match(server, /export async function talkIntegrations[\s\S]*?ownSignIntegrations\(identity\.ownerHash\)[\s\S]*?await vendorIntegrations\(identity\)/);
   assert.match(read("app/api/talk/route.ts"), /talkIntegrations\(identity\)/);
   const route = read("app/api/talk/outbound/route.ts");
   assert.match(route, /if \(!deps\) return notFound\(\);[\s\S]*if \(!deps\) return notFound\(\);/, "deps 가 없으면 404");
@@ -295,6 +297,7 @@ await rule("11) 스위치 — 보내기 꺼짐 → 도구가 AI 에게 가지 �
   const { textDeps, signDeps, talkIntegrations } = await import("../lib/integrations/server");
   const saved = process.env.INTEGRATIONS_SEND_ENABLED;
   delete process.env.INTEGRATIONS_SEND_ENABLED;
+  assert.equal(process.env.SIGN_LINK_ENABLED, undefined, "서명 링크 스위치도 꺼진 채");
   assert.equal(await textDeps({ ownerHash: OWNER }), null); assert.equal(await signDeps({ ownerHash: OWNER }, "http://localhost"), null); assert.equal(await talkIntegrations({ ownerHash: OWNER }), undefined);
   if (saved !== undefined) process.env.INTEGRATIONS_SEND_ENABLED = saved;
 });

@@ -19,6 +19,7 @@ import type { SignDeps } from "./sign";
 import { solapiPort } from "./sms/solapi";
 import type { Fetch, SmsPort } from "./sms/port";
 import type { TextDeps } from "./text";
+import { ownSignIntegrations } from "../sign-link/server";
 import { buildTalkIntegrations } from "./talk-parts";
 import type { TalkIntegrations } from "./tools";
 
@@ -92,6 +93,15 @@ export async function signDeps(identity: Who | null, origin: string): Promise<Si
 
 /** /api/talk 의 도구 부품 — 꺼져 있으면 없음. 열쇠는 부품 안에서만 연다(lib/integrations/talk-parts.ts) */
 export async function talkIntegrations(identity: Who | null): Promise<TalkIntegrations | undefined> {
+  // 자체 서명 링크(SIGN_LINK_ENABLED · lib/sign-link) — 켜졌으면 request_signature 가 업체 대신 서명 링크 카드를 낸다. 꺼져 있으면 업체 부품 그대로(vendorIntegrations)
+  const own = identity ? ownSignIntegrations(identity.ownerHash) : undefined;
+  const parts = await vendorIntegrations(identity);
+  if (!parts) return own;
+  return own ? { ...parts, ownSign: true } : parts;
+}
+
+/** 보내기 스위치 · 연결 열쇠가 있을 때의 업체 부품(문자 · 서명) — 예전 talkIntegrations 그대로 */
+async function vendorIntegrations(identity: Who | null): Promise<TalkIntegrations | undefined> {
   const ready = await base(identity);
   if (!ready || !identity) return undefined;
   return buildTalkIntegrations({ ...ready, owner: identity.ownerHash, sms: smsPort, sign: signPort, documents: (owner) => artifactStore().list(owner) });

@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { useT } from "../../../../lib/i18n/client";
 import { useBackLayer } from "../../../../lib/client/back-stack";
+import { TalkSheet } from "../../../../components/talk-sheet";
 import { INTEGRATION_GROUPS } from "../../../../lib/integrations/catalog";
 import type { IntegrationView } from "../../../../lib/integrations/service";
 import { AppTile } from "./AppTile";
@@ -17,15 +18,18 @@ import own from "./integrations.module.css";
  *   연결한 뒤   보내는 번호 · 잔액 · 카카오 채널 · [끊기](한 번 더 묻는다)
  *   열쇠는 이 화면에서 서버로 한 번 보낼 뿐 다시 받지 않는다 — 연결한 뒤에는 칸도 끝 네 자리도 보이지 않는다
  *   ?integration=solapi 로 오면(대화의 '연결하러 가기' 카드) 그 시트가 바로 열린다
+ *   전자서명 묶음: 숨긴 업체(catalog hidden — 모두싸인)는 이미 연결한 계정에만. 자체 서명 링크(SIGN_LINK_ENABLED)가 켜졌으면 '서명 링크 — 연결 없이 써요' 한 줄(누르면 설명 시트)
  */
-export function IntegrationsSection({ items, send, open }: { items: IntegrationView[]; send: boolean; open: string | null }) {
+export function IntegrationsSection({ items, send, signLink = false, open }: { items: IntegrationView[]; send: boolean; signLink?: boolean; open: string | null }) {
   const [picked, setPicked] = useState<string | null>(open && items.some((item) => item.id === open) ? open : null);
+  const [linkSheet, setLinkSheet] = useState(false);
   const item = items.find((row) => row.id === picked) ?? null;
   const tr = useT();
   return <>
     {INTEGRATION_GROUPS.map((group) => {
       const rows = items.filter((row) => row.group === group.id);
-      if (!rows.length) return null;
+      const ownLink = group.id === "esign" && signLink;
+      if (!rows.length && !ownLink) return null;
       return <section key={group.id} className={styles.group} aria-labelledby={`integrations-${group.id}`} data-integrations-group={group.id}>
         <h2 id={`integrations-${group.id}`} className={styles.groupHead}><b className={styles.groupTitle}>{group.label}</b></h2>
         {rows.map((row) => <button key={row.id} type="button" className={styles.row} onClick={() => setPicked(row.id)} data-integrations-row={row.id} data-state={row.connection ? "connected" : row.ready ? "ready" : "soon"}>
@@ -33,9 +37,21 @@ export function IntegrationsSection({ items, send, open }: { items: IntegrationV
           <span className={styles.rowText}><b>{row.name}</b><span>{row.connection ? tr("integ.connected") : row.ready ? row.summary : tr("integ.soon")}</span></span>
           {row.connection ? <ChevronRight className={styles.rowChevron} strokeWidth={2} aria-label={tr("integ.connected")} /> : <Plus className={styles.rowPlus} strokeWidth={1.5} aria-hidden="true" />}
         </button>)}
+        {ownLink ? <button type="button" className={styles.row} onClick={() => setLinkSheet(true)} data-integrations-row="sign-link" data-state="ready">
+          <span className={styles.rowText}><b>{tr("integ.linkWhy")}</b></span>
+          <ChevronRight className={styles.rowChevron} strokeWidth={2} aria-hidden="true" />
+        </button> : null}
       </section>;
     })}
     {item && <IntegrationSheet key={item.id} item={item} send={send} onClose={() => setPicked(null)} />}
+    <TalkSheet name="sign-link-info" title={tr("integ.linkWhy")} open={linkSheet} onClose={() => setLinkSheet(false)}>
+      <div className={own.linkInfo} data-sign-link-info="">
+        <p>{tr("integ.linkWhyLine")}</p>
+        <p>{tr("integ.linkWhyHow")}</p>
+        <p className={own.linkInfoNote}>{tr("integ.linkWhyKind")}</p>
+      </div>
+      <div className={own.linkInfoFoot}><button type="button" className={styles.blackPill} onClick={() => setLinkSheet(false)} data-sign-link-info-close="">{tr("integ.close")}</button></div>
+    </TalkSheet>
   </>;
 }
 

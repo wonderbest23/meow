@@ -1,6 +1,7 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
+import { OWN_SIGN_SHAPE, runOwnSignature } from "../sign-link/tool";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import type { IntegrationEntry } from "./catalog";
 import type { Signer } from "./esign/port";
@@ -24,7 +25,11 @@ export type TalkIntegrations = {
   document(ref: string): Promise<{ artifactId: string; version: number; title: string } | null>;
   /** 승인 전 표에 서명(주인 · 기한은 서버가 채운다) */
   textTicket(spec: { id: string; provider: string; from: string; to: string[]; type: TextKind; text: string; template?: { id: string; channelId: string; values: Record<string, string> } }): Promise<string>;
-  signTicket(spec: { id: string; provider: string; artifactId: string; version: number; title: string; signer: Signer; days: number }): Promise<string>;
+  signTicket(spec: { id: string; provider: string; artifactId: string; version: number; title: string; signer: Signer; days: number; sender?: string }): Promise<string>;
+  /** 자체 서명 링크(SIGN_LINK_ENABLED) — 켜졌으면 request_signature 가 업체 대신 우리 서명 링크 카드를 낸다(lib/sign-link/tool.ts) */
+  ownSign?: boolean;
+  /** 문자 보내기를 쓸 수 있는가 — 서명 링크만 켜져 있고 보내기 스위치가 꺼졌으면 false(send_text 를 AI 에게 주지 않는다). 없으면 true */
+  canText?: boolean;
 };
 
 const clean = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : "");
@@ -47,10 +52,10 @@ export const SEND_TEXT_TOOL: TalkTool = {
     from: { type: "string", description: "Optional: which registered sending number to use, if the founder said one." },
   }, required: ["to"] },
   ends: (result) => ["waiting_for_approval", "needs_connection"].includes(String((result as { status?: unknown } | null)?.status)),
-  available: (context) => Boolean(context.integrations),
+  available: (context) => Boolean(context.integrations) && context.integrations?.canText !== false,
   async run(context: TalkToolContext, input, callId) {
     const integrations = context.integrations;
-    if (!integrations) return { error: "texting is not available right now" };
+    if (!integrations || integrations.canText === false) return { error: "texting is not available right now" };
     const who = checkRecipients(input.to, context.said);
     if (!who.ok) return { error: who.why };
     if (quietHours(context.now())) return { status: "refused", error: NIGHT_REFUSAL };
@@ -100,7 +105,7 @@ export const SEND_TEXT_TOOL: TalkTool = {
 
 export const REQUEST_SIGNATURE_TOOL: TalkTool = {
   name: "request_signature", status: "ready", activity: STATUS_WORDS.command,
-  when: "the founder asks you to send a document from their 모음함 (contract, 근로계약서, 약정서 …) to someone for an electronic signature - only to a person whose name and mobile number or email the founder gave in this chat",
+  when: "the founder asks you to get a document from their 모음함 (contract, 근로계약서, 약정서 …) signed electronically by someone - only for a person whose name the founder gave in this chat",
   description: "Prepare an electronic signature request (모두싸인, from the founder's own account) for a document in the founder's 모음함. This only shows an approval card with the document name, signer, where the request goes and the deadline - nothing is sent until the founder taps the card button. `document`: the 모음함 item id, or \"latest\" for the document just made in this chat. `signer_name` and `signer_contact` (a mobile number → sent by KakaoTalk, or an email) exactly as the founder wrote them. `days`: 1-14 (default 7).",
   input_schema: { type: "object", properties: {
     document: { type: "string", description: "모음함 item id, or \"latest\"." },
@@ -110,9 +115,12 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
   }, required: ["document", "signer_name", "signer_contact"] },
   ends: (result) => ["waiting_for_approval", "needs_connection"].includes(String((result as { status?: unknown } | null)?.status)),
   available: (context) => Boolean(context.integrations),
+  // 자체 서명 링크가 켜졌을 때만 설명 · 입력 모양이 바뀐다(받을 곳 없음). 꺼져 있으면 위 설명 · 모양 그대로
+  shape: (context) => (context.integrations?.ownSign ? OWN_SIGN_SHAPE : null),
   async run(context: TalkToolContext, input, callId) {
     const integrations = context.integrations;
     if (!integrations) return { error: "signature requests are not available right now" };
+    if (integrations.ownSign) return runOwnSignature(context, input, callId);
     const name = clean(input.signer_name, 30).replace(/\s+/g, " ");
     if (!name || /[/?<>\\":*|₩]/.test(name) || !saidIt(name, context.said)) return { error: "the founder did not give this signer name in the chat - ask them for it" };
     const contact = clean(input.signer_contact, 120);

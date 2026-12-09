@@ -26,7 +26,7 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
 }
 
 /** 문자 · 알림톡 · 전자서명 열쇠 연결(lib/integrations) — 스위치가 꺼졌거나 연결 열쇠가 없으면 묶음을 그리지 않는다 */
-async function readIntegrations(): Promise<{ items: IntegrationView[]; send: boolean } | null> {
+async function readIntegrations(): Promise<{ items: IntegrationView[]; send: boolean; signLink: boolean } | null> {
   if (!integrationsConnectEnabled(process.env)) return null;
   const listed = await listIntegrations(await agentIdentity(), integrationDeps).catch(() => null);
   return listed && "items" in listed.body ? listed.body : null;
