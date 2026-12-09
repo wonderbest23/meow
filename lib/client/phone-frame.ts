@@ -55,6 +55,7 @@ const INNER_CSS = "html[data-phone-frame],html[data-phone-frame] *{scrollbar-wid
 /*
  * 그리기 전에 도는 짧은 스크립트 — 맨 위 레이아웃(app/layout.tsx)이 <head> 에 넣는다. 결과는 window.__oneulPhoneFrame 에 남긴다:
  *   "shell" 맨 위 문서가 틀만 그린다 · "inner" 틀 안 화면이다 · "off" 예전 그대로
+ * 틀 문서는 바깥 해시만 바뀌는 이동(다시 불러오지 않는다)을 안쪽에 넘긴다 — 안 넘기면 /plan/explore 에서 #showcase 를 붙여도 안쪽 화면이 그대로다(2026-12-10)
  */
 export const PHONE_FRAME_BOOT_SCRIPT = `(function(w,d){try{
 var NAME=${JSON.stringify(PHONE_FRAME_NAME)},MIN=${PHONE_FRAME_MIN_WIDTH},loc=w.location,root=d.documentElement;
@@ -102,6 +103,7 @@ var frame=d.createElement("iframe");frame.name=NAME;frame.title="\\uC624\\uB298\
 frame.setAttribute("allow","clipboard-read; clipboard-write; microphone; fullscreen; web-share; identity-credentials-get");
 frame.addEventListener("load",function(){try{frame.contentWindow.focus()}catch(e){}});
 frame.src=here();
+w.addEventListener("hashchange",function(){try{var il=frame.contentWindow.location;if(il.pathname+il.search+il.hash===here())return;if(il.pathname+il.search===loc.pathname+loc.search)il.hash=loc.hash;else il.replace(here())}catch(e){}});
 box.appendChild(frame);d.body.appendChild(box);
 d.addEventListener("DOMContentLoaded",function(){var rest=d.getElementById("phone-shell-rest");if(rest&&rest.parentNode)rest.parentNode.removeChild(rest)});
 }catch(e){}})(window,document);`;

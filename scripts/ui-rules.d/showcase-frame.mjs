@@ -105,10 +105,22 @@ export default async function showcaseFrame({ page, BASE, width, mobile, check, 
   }
   await check(page, "사업 구경 틀(보상형)", width);
 
-  // 목록 — 얼굴 원 40 · 모은 돈 막대
-  await page.goto(`${BASE}/plan/explore`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-  await page.waitForSelector("[data-showcase-card]", { timeout: 30000 }).catch(() => {});
-  const list = await page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map((card) => { const face = card.querySelector("[data-showcase-face]"), bar = card.querySelector("[data-showcase-bar]"); return { id: card.dataset.showcaseCard, face: face?.getBoundingClientRect().width, bar: bar ? bar.getBoundingClientRect().height : null, select: document.querySelectorAll("[data-showcase-section] select").length }; }));
-  if (!list.length) bad("검사 못 함: 목록 줄이 뜨지 않았어요");
-  for (const row of list) if (!near(row.face, faceSize) || (row.bar !== null && !near(row.bar, mv("mv5/meter.height"))) || row.select) bad(`목록 줄 ${JSON.stringify(row)} ≠ 얼굴 원 ${faceSize} · 막대 ${mv("mv5/meter.height")} · 고르기 상자 없음`);
+  // 목록 — 줄마다 대표 그림 표지(타일 40 · 모서리 16 · 글자 그림, 사진 아님) · 펀딩 줄은 모은 돈 막대 8 · 고르기 상자 없음
+  // 사업 구경은 찾아보기의 둘째 보기라 주소 #showcase 로 연다(2026-12-08 #824 부터 /plan/explore 첫 보기는 '맡길 일'). 줄의 얼굴 원은 같은 PR 에서 대표 그림 표지로 바뀌었다
+  // (소스 쪽 값은 scripts/measured-values-5.test.ts '대표 그림 표지'). 아이디어 얻기 · 펀딩 두 칸을 모두 잰다 — 펀딩 줄에는 막대가 꼭 있어야 한다
+  await page.goto(`${BASE}/plan/explore#showcase`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await page.waitForSelector("[data-showcase-purpose=idea]", { timeout: 30000 }).catch(() => {});
+  const tile = mv("doc10/2-4/row.emojiSize"), tileRadius = mv("tokens/radius.radiusTile"), meter = mv("mv5/meter.height");
+  for (const purpose of ["idea", "fund"]) {
+    await click(`[data-showcase-purpose=${purpose}]`);
+    await page.waitForSelector(`[data-showcase-list=${purpose}] [data-showcase-card]`, { timeout: 30000 }).catch(() => {});
+    const list = await page.evaluate((purpose) => [...document.querySelectorAll(`[data-showcase-list=${purpose}] [data-showcase-card]`)].map((card) => { const cover = card.querySelector("[data-showcase-cover]"), bar = card.querySelector("[data-showcase-bar]"), r = cover?.getBoundingClientRect(); return { id: card.dataset.showcaseCard, cover: r ? { w: r.width, h: r.height, radius: parseFloat(getComputedStyle(cover).borderTopLeftRadius), img: !!cover.querySelector("img"), text: cover.textContent.trim().length > 0 } : null, bar: bar ? bar.getBoundingClientRect().height : null, select: document.querySelectorAll("[data-showcase-section] select").length }; }), purpose);
+    if (!list.length) { bad(`검사 못 함: '${purpose}' 목록 줄이 뜨지 않았어요`); continue; }
+    for (const row of list) {
+      const cover = row.cover;
+      if (!cover || !near(cover.w, tile) || !near(cover.h, tile) || !near(cover.radius, tileRadius) || cover.img || !cover.text || row.select) bad(`목록 줄(${purpose}) ${JSON.stringify(row)} ≠ 대표 그림 표지 ${tile} · 모서리 ${tileRadius} · 글자 그림 · 고르기 상자 없음`);
+      if (purpose === "fund" ? !near(row.bar, meter) : row.bar !== null) bad(`목록 줄(${purpose}) ${row.id} 막대 ${row.bar} ≠ ${purpose === "fund" ? `모은 돈 막대 ${meter}` : "막대 없음(아이디어 줄)"}`);
+    }
+    await check(page, `사업 구경 틀(목록 · ${purpose})`, width);
+  }
 }

@@ -98,6 +98,31 @@ assert.ok(new RegExp(`#phone-shell iframe\\{[^}]*width:${PHONE_FRAME_WIDTH}px`).
 assert.ok(/overflow:hidden/.test(PHONE_FRAME_BOOT_SCRIPT), "틀 문서는 스크롤이 없다(가로 넘침 없음)");
 assert.ok(/var\(--paper,#[0-9a-f]+\)/.test(PHONE_FRAME_BOOT_SCRIPT) && /var\(--line,#[0-9a-f]+\)/.test(PHONE_FRAME_BOOT_SCRIPT), "틀 색은 기존 변수(--paper · --line)를 쓴다");
 assert.ok(/data-app-theme=dark/.test(PHONE_FRAME_BOOT_SCRIPT) && /prefers-color-scheme:dark/.test(PHONE_FRAME_BOOT_SCRIPT), "다크 모드 색이 있다");
+{
+  // 바깥 주소의 해시만 바뀌면(같은 문서 안 이동 — 주소창에 #showcase 를 붙이거나 같은 화면의 #링크) 브라우저는 다시 불러오지 않는다.
+  // 틀 문서가 그 해시를 안쪽에 넘겨야 안쪽 화면이 바뀐다(2026-12-10 — 1440px 에서 /plan/explore → /plan/explore#showcase 가 그대로 '맡길 일' 이었다).
+  const shell = fakeWindow({ url: "https://oneulstart.com/plan/explore", width: 1440 });
+  const { frames } = boot(shell);
+  const innerUrl = new URL("https://oneulstart.com/plan/explore");
+  const replaced: string[] = [];
+  frames[0].contentWindow = { location: {
+    get pathname() { return innerUrl.pathname; }, get search() { return innerUrl.search; },
+    get hash() { return innerUrl.hash; }, set hash(next: string) { innerUrl.hash = next; },
+    replace(next: string) { replaced.push(next); },
+  } };
+  assert.ok(shell.listeners.hashchange?.length, "틀 문서가 바깥 해시 바뀜을 듣는다");
+  shell.url.hash = "#showcase";
+  shell.listeners.hashchange.forEach(fn => fn());
+  assert.equal(innerUrl.hash, "#showcase", "바깥 해시가 바뀌면 안쪽 해시도 같은 값이 된다(같은 경로면 다시 불러오지 않고 해시만)");
+  assert.deepEqual(replaced, [], "같은 경로 · 쿼리면 안쪽을 다시 불러오지 않는다");
+  shell.listeners.hashchange.forEach(fn => fn());
+  assert.equal(innerUrl.hash, "#showcase", "이미 같으면 그대로");
+  // 안쪽이 다른 화면에 있을 때(바깥 주소가 아직 따라오기 전) — 바깥 주소 그대로 안쪽을 연다
+  innerUrl.pathname = "/plan/talk"; innerUrl.hash = "";
+  shell.url.hash = "#mine";
+  shell.listeners.hashchange.forEach(fn => fn());
+  assert.deepEqual(replaced, ["/plan/explore#mine"], "경로가 다르면 바깥 주소 그대로 안쪽을 연다");
+}
 
 // ── b) 휴대폰 폭 · 휴대폰 기기 · 우리 앱 — 틀도 iframe 도 없고 문서에 손대지 않는다 ──
 for (const [name, options] of [
