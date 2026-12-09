@@ -338,6 +338,14 @@ async function main() {
     const service = read("lib/integrations/service.ts");
     assert.ok(service.includes("!entry.hidden || rows.some((row) => row.provider === entry.id)"));
     assert.ok(read("app/plan/my/apps/IntegrationsSection.tsx").includes('data-integrations-row="sign-link"'), "서명 링크 한 줄");
+    // 규칙: 앱 줄(.row)은 칸 셋(아이콘 · 글 · 오른쪽 표시) — 아이콘 칸이 빠지면 글이 40px 칸에 들어가 잘린다(2026-12-09 운영에서 "서…")
+    for (const file of readdirSync(join(ROOT, "app/plan/my/apps")).filter((name) => name.endsWith(".tsx"))) {
+      const src = read(`app/plan/my/apps/${file}`);
+      for (const part of src.split("className={styles.row}").slice(1)) {
+        const body = part.slice(0, part.search(/<\/(button|a|Link)>/));
+        assert.ok(/<AppTile |styles\.tileAsk/.test(body), `${file}: 아이콘 칸이 없는 줄 — ${body.slice(0, 80)}`);
+      }
+    }
   });
 
   await rule("13) PDF — 우리 그리개 모양만 받는다 · 증분 갱신 뒤에도 다시 읽힌다", async () => {

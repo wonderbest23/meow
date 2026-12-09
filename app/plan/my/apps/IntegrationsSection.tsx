@@ -40,7 +40,8 @@ export function IntegrationsSection({ items, send, signLink = false, open }: { i
           {row.connection ? <ChevronRight className={styles.rowChevron} strokeWidth={2} aria-label={tr("integ.connected")} /> : <Plus className={styles.rowPlus} strokeWidth={1.5} aria-hidden="true" />}
         </button>)}
         {ownLink ? <button type="button" className={styles.row} onClick={() => setLinkSheet(true)} data-integrations-row="sign-link" data-state="ready">
-          <span className={styles.rowText}><b>{tr("integ.linkWhy")}</b></span>
+          <AppTile name={tr("integ.linkWhy")} kind="row" />
+          <span className={styles.rowText}><b>{tr("integ.linkWhy").split(" — ")[0]}</b><span>{tr("integ.linkWhy").split(" — ")[1] ?? ""}</span></span>
           <ChevronRight className={styles.rowChevron} strokeWidth={2} aria-hidden="true" />
         </button> : null}
       </section>;
