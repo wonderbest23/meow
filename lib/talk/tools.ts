@@ -168,6 +168,12 @@ export type TalkTool = {
    * 고정 답이 AI 의 도구 선택에 달려 있지 않게(2026-12-10 점검 6차 23 — 서명 문서가 없을 때 묻는 것 · lib/integrations/document-asks.ts preDocumentAsk)
    */
   before?(context: TalkToolContext): Promise<unknown | null>;
+  /**
+   * 지난 AI 차례 글이 이 도구(코드)가 쓴 글인가 — before 로 글을 쓰는 도구는 반드시 둔다(scripts/rule-topic-switch-clean.test.ts).
+   * 바로 앞 AI 차례가 코드가 쓴 고정 질문이면 엔진이 손님 말 블록에 '서비스가 쓴 배경, 할 일 아님' 한 줄을 붙인다(lib/talk/engine.ts talkMessages) —
+   * 2026-12-10 점검 7차 1: 서명 고정 질문 뒤 새 주제 '꽃집'에 AI 가 "알바생 서명 건도 이어서 진행할까요, 아니면 꽃집 준비가 먼저인가요?"
+   */
+  wrote?(text: string): boolean;
 };
 
 /** AI 가 다음 말을 고르는 동안의 한 줄(실측 '생각 중…') */

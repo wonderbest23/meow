@@ -2,7 +2,7 @@ import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
 import { OWN_SIGN_SHAPE, runOwnSignature } from "../sign-link/tool";
-import { missingDocumentAsk, preDocumentAsk } from "./document-asks";
+import { isDocumentAskText, missingDocumentAsk, preDocumentAsk } from "./document-asks";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import { providersFor, type IntegrationEntry } from "./catalog";
 import type { Signer } from "./esign/port";
@@ -122,6 +122,8 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
   shape: (context) => (context.integrations?.ownSign ? OWN_SIGN_SHAPE : null),
   // AI 를 부르기 전 — 이번 말이 표의 문서 종류 + 서명 부탁이고 그 문서가 없으면 고정 목록을 코드가 쓴다(AI 가 이 도구를 부르지 않아도 · 2026-12-10 점검 6차 23)
   before: (context) => preDocumentAsk(context),
+  // 지난 차례가 이 도구가 쓴 고정 목록이면 엔진이 배경으로 표시한다(새 주제 차례에 앞 서명 건을 끌어오지 않게 · 2026-12-10 점검 7차 1)
+  wrote: isDocumentAskText,
   async run(context: TalkToolContext, input, callId) {
     const integrations = context.integrations;
     if (!integrations) return { error: "signature requests are not available right now" };

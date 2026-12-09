@@ -127,7 +127,7 @@ async function main() {
     const branch = talk.slice(talk.indexOf("if (!res.ok || !res.body) {"), talk.indexOf("} else {", talk.indexOf("if (!res.ok || !res.body) {")));
     assert.match(branch, /talkFailure\(\{ status: res\.status, code: body\?\.error\?\.code, message: body\?\.error\?\.message \}\)/, "거절 답은 표로 읽는다");
     assert.doesNotMatch(branch, /const why = body\?\.error\?\.message/, "서버 글을 그대로 쓰지 않는다");
-    assert.match(branch, /else if \(failure\.next === "auto"\) offline\(\); else refused\(why\);/, "다시 하면 되는 실패는 저절로 다시(말풍선 '전송 안 됨'), 그 밖은 표의 줄을 띠에");
+    assert.match(branch, /else if \(failure\.next === "auto"\) offline\(failure\.kind\); else refused\(why, failure\.kind\);/, "다시 하면 되는 실패는 저절로 다시(말풍선 '전송 안 됨'), 그 밖은 표의 줄을 띠에");
     assert.match(branch, /if \(said\.report\) fail\(failure\.next === "auto" \? talkFailLine\("failed"\) : why\)/, "결과 차례(숨은 차례)는 답 말풍선에 '연결되면 보낼게요' 문장을 쓰지 않는다");
     assert.match(talk, /else if \(event\.type === "error"\) fail\(talkFailure\(\{ code: event\.code, message: event\.message \}\)\.line\)/, "흐름 속 오류도 표로");
     assert.match(talk, /talkFailChips\(last, CONTINUE\)/, "답 아래 칩은 표의 다음 행동으로");

@@ -8,7 +8,7 @@ import raw from "../../data/talk/customer-words.json";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -38,22 +38,38 @@ export function dropIdentifierSentences(text: string): string {
  *   지침에도 적었지만(lib/talk/prompt.ts GENERAL_LATEST · 사실 표 머리) 새어 나오면 코드가 뺀다 — 내부 이름 문장 빼기(③)와 같은 자리 · 같은 모양. 규칙 시험: scripts/rule-no-internal-words.test.ts
  */
 const ASIDE = new RegExp(WORDS.internal.asideTopic), FILLER = new RegExp(WORDS.internal.filler);
+/*
+ * ⑤ 앞 주제를 끌어오는 문장(2026-12-10 점검 7차 1 — 앞 차례가 코드가 쓴 서명 고정 질문이었는데 새 주제 '꽃집'에
+ *   "방금 근로계약서 얘기를 하던 중이라 헷갈리지 않게 여쭤볼게요. 알바생 서명 건도 이어서 진행할까요, 아니면 꽃집 준비가 먼저인가요?").
+ *   ④의 '…얘기는 잠시 두고'와 같은 갈래 — 문장째 빼고, 그 문장을 알리던 여는 말('먼저 알려 드릴 게 있어요.')은 바로 뒤 문장이 빠졌을 때만 함께 뺀다.
+ *   지침(lib/talk/prompt.ts GENERAL_LATEST)과 지난 차례 배경 표시(lib/talk/engine.ts talkMessages — 도구의 wrote)가 먼저 막고, 새어 나오면 여기서. 규칙 시험: scripts/rule-topic-switch-clean.test.ts
+ */
+const EARLIER = WORDS.internal.earlierTopic.map((pattern) => new RegExp(pattern)), ANNOUNCE = new RegExp(WORDS.internal.announce);
+/*
+ * ⑥ 출처 · 근거는 따로 한 문장(2026-12-10 점검 7차 5 '…신청할 수 있어요(국세청 사업자등록 안내 기준이에요).' — 줄 끝에 '(' 가 홀로 남았다).
+ *   지침(사실 표 규칙 · 사실 질문 지침)에 SOURCE_SENTENCE_RULE 을 싣고, 새어 나오면 '…요(… 이에요).' → '…요. … 이에요.'. 규칙 시험: scripts/rule-source-own-sentence.test.ts
+ */
+export const SOURCE_SENTENCE_RULE: string = WORDS.source.rule;
+const SOURCE_PAREN = new RegExp(WORDS.source.paren, "g");
 const internalIn = (sentence: string) => WORDS.internal.sentences.some((word) => sentence.includes(word));
+const earlierIn = (text: string) => EARLIER.some((pattern) => pattern.test(text));
 /** 문장 하나 → 남길 문장(빼면 '') */
 function cleanSentence(sentence: string): string {
-  if (internalIn(sentence)) return "";
+  if (internalIn(sentence) || earlierIn(sentence)) return "";
   if (!ASIDE.test(sentence)) return sentence;
   const rest = sentence.replace(ASIDE, "").trim();
   return !rest || FILLER.test(rest) ? "" : rest;
 }
-/** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④)이 든 문장을 뺀다. 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
+/** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
 export function customerText(text: string): string {
-  const once = dropIdentifierSentences(text);
-  if (!internalIn(once) && !ASIDE.test(once)) return once;
+  const once = dropIdentifierSentences(text).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`);
+  if (!internalIn(once) && !ASIDE.test(once) && !earlierIn(once)) return once;
   const lines = once.split("\n").map((line) => {
     if (!line.trim()) return line;
     const lead = line.match(/^\s*/)?.[0] ?? "";
-    const kept = line.trim().split(/(?<=[.!?。])\s+/).map(cleanSentence).filter(Boolean).join(" ");
+    const sentences = line.trim().split(/(?<=[.!?。])\s+/), cleaned = sentences.map(cleanSentence);
+    // 알리는 여는 말은 바로 뒤 문장이 빠졌을 때만 함께 뺀다(뒤에 진짜 내용이 오면 남는다)
+    const kept = cleaned.filter((sentence, index) => sentence && !(ANNOUNCE.test(sentence) && index + 1 < sentences.length && !cleaned[index + 1])).join(" ");
     return kept ? `${lead}${kept}` : null;
   }).filter((line): line is string => line !== null);
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");

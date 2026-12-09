@@ -15,7 +15,8 @@ import { takeTalkOpen, type TalkStart } from "../../../lib/talk/explore-start";
 import { tabStorage, takeHomeStart } from "../../../lib/talk/home-start";
 import { TALK_FROM_LINE, type TalkFrom } from "../../../lib/talk/from";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
-import { talkFailChips, talkFailLine, talkFailure } from "../../../lib/talk/fail-table";
+import { talkFailChips, talkFailLine, talkFailure, type TalkFailKind } from "../../../lib/talk/fail-table";
+import { reopenSend, resendable, sendMark } from "../../../lib/talk/send-fail";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "../../../lib/talk/protocol";
 import { REWIND_BODY, rewindTo } from "../../../lib/talk/rewind";
 import { firstLink } from "../../../lib/talk/link-preview";
@@ -318,15 +319,16 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     const backup = reported?.kind === "work" ? reported.outcome?.line : undefined;
     let reached = false;
     /* 연결이 끊겼다 — 말풍선은 남기고 '전송 안 됨'. 연결되면 retry 가 같은 번호로 다시 보낸다(서버는 같은 번호를 하루 횟수에 두 번 세지 않는다) */
-    const offline = () => {
+    const offline = (kind: TalkFailKind = "offline") => {
       pending.current.add(said.id); setCut(true);
-      update((current) => current.filter((message) => message.id !== reply.id).map((message) => (message.id === said.id ? { ...message, sendError: TALK_MESSAGES.unsent } : message)));
+      update((current) => current.filter((message) => message.id !== reply.id).map((message) => (message.id === said.id ? { ...message, ...sendMark(TALK_MESSAGES.unsent, kind) } : message)));
     };
-    /* 서버가 거절했다(한도 · 동의 안 함 등) — 다시 보내도 같다. 말풍선을 거두고 쓴 말은 입력창으로(비어 있을 때), 까닭은 입력창 위 띠에 */
-    const refused = (why: string) => {
+    /* 서버가 거절했다(한도 · 동의 안 함 등) — 다시 보내도 같다. 말풍선을 거두고 쓴 말은 입력창으로(비어 있을 때), 까닭은 입력창 위 띠에.
+       까닭의 종류(sendFail)도 남긴다 — 탭을 옮기거나 다시 열어도 연결 띠로 바뀌지 않고 재전송 줄에 들지 않는다(lib/talk/send-fail.ts · 2026-12-10 점검 7차 6) */
+    const refused = (why: string, kind: TalkFailKind) => {
       pending.current.delete(said.id);
       // 거절돼도 보낸 말은 지우지 않는다(명세 02 §2-2 failed 로 남김 · ou6:64 '입력창에 그대로') — 말풍선을 '전송 안 됨'으로 남기고, 입력창이 비었으면 글도 돌려준다. 까닭은 띠
-      update((current) => current.filter((message) => message.id !== reply.id).map((message) => (message.id === said.id ? { ...message, sendError: why } : message)));
+      update((current) => current.filter((message) => message.id !== reply.id).map((message) => (message.id === said.id ? { ...message, ...sendMark(why, kind) } : message)));
       setDraft((current) => (current.trim() ? current : said.text)); setBand(why);
     };
     const fail = (text: string) => patch(reply.id, (message) => ({ ...message, text: message.text ? `${message.text}\n\n${text}` : backup ?? text, failed: !backup && !message.text && !message.cards?.length }));
@@ -347,7 +349,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
         const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string; link?: { href?: unknown; label?: unknown } } } | null;
         // 실패 표 한 곳(lib/talk/fail-table.ts) — 코드로 손님 한 줄 + 다음 행동. 표에 없는 코드는 기본 줄, 응답 없음 · 5xx 는 저절로 다시
         const failure = talkFailure({ status: res.status, code: body?.error?.code, message: body?.error?.message }), why = failure.line;
-        if (said.report) fail(failure.next === "auto" ? talkFailLine("failed") : why); else if (failure.next === "auto") offline(); else refused(why);
+        if (said.report) fail(failure.next === "auto" ? talkFailLine("failed") : why); else if (failure.next === "auto") offline(failure.kind); else refused(why, failure.kind);
         const link = body?.error?.link;
         // 안쪽 주소(/ 로 시작, // 아님)만 단추로 — 밖으로 나가는 주소는 그리지 않는다
         if (why && typeof link?.href === "string" && /^\/(?!\/)/.test(link.href) && typeof link.label === "string") setBandLink({ for: why, href: link.href, label: link.label });
@@ -425,7 +427,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   }, [ready, messages, flushAsks, pump]);
 
   /** 끊겨서 못 보낸 말 가운데 아직 줄에 없는 것 — 새 말보다 먼저 줄 세운다(말한 차례대로 가게) */
-  const backlog = useCallback(() => all.current.filter((message) => message.sendError && pending.current.has(message.id) && !queue.current.includes(message.id) && message.id !== flying.current).map((message) => message.id), []);
+  const backlog = useCallback(() => all.current.filter((message) => resendable(message) && pending.current.has(message.id) && !queue.current.includes(message.id) && message.id !== flying.current).map((message) => message.id), []);
 
   /** from: 손님 말의 출처(둘러보기 [시작] — 말풍선 위 작은 두 줄, lib/talk/from.ts) */
   const send = useCallback((text: string, replyTo?: TalkReply | null, files: PickedAttachment[] = [], from?: TalkFrom): string | null => {
@@ -484,11 +486,12 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     const timer = window.setInterval(retry, RETRY_MS);
     return () => { window.removeEventListener("online", retry); window.clearInterval(timer); };
   }, [cut, retry]);
-  /* 다시 열었을 때 맨 끝에 못 보낸 말이 남아 있으면(답이 없는 채로) 그 말들도 다시 보낸다 */
+  /* 다시 열었을 때 맨 끝에 못 보낸 말이 남아 있으면(답이 없는 채로) — 연결 때문에 못 보낸 말만 다시 보내고, 거절된 말은 그 까닭 띠를 다시 띄운다(lib/talk/send-fail.ts) */
   useEffect(() => {
     if (!ready) return;
-    const lastSpoken = all.current.findLastIndex(spoke);
-    all.current.forEach((message, index) => { if (message.sendError && index > lastSpoken) pending.current.add(message.id); });
+    const back = reopenSend(all.current);
+    back.resend.forEach((id) => pending.current.add(id));
+    if (back.band) setBand(back.band);
     if (pending.current.size) { setCut(true); retry(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
