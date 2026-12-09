@@ -1,4 +1,5 @@
 import raw from "../../data/talk/customer-words.json";
+import { shapeLightQuestions } from "./light-questions";
 
 /*
  * 손님이 읽는 글의 기술 말 거르기 — 낱말은 data/talk/customer-words.json 한 곳.
@@ -8,7 +9,7 @@ import raw from "../../data/talk/customer-words.json";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -105,8 +106,35 @@ export function dropStaleDayCounts(text: string, now?: Date): string {
   }).join("\n");
 }
 
-/** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥), 줄을 건넌 괄호는 한 줄로(⑦), 오늘과 어긋난 날수 문장은 뺀다(⑧ — now 를 넣었을 때). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
+/*
+ * ⑨ 괄호 안 영문 — 한글 이름 바로 뒤 괄호에 영문 식별자 · 사이트 이름 한 낱말만 있으면 괄호째 뺀다(2026-12-10 점검 8차 22 '박스오피스 순위 사이트(movierank) 기준이에요.').
+ *   표의 allowed(PDF · SNS …)는 그대로. 영문 약어(glosses — NCB)에는 쉬운 말: 괄호 밖이면 '신용평점(NCB)', 괄호 안이면 쉬운 말만. 규칙 시험: scripts/rule-source-latin-words.test.ts
+ * ⑩ 겹친 말 — '…시면, 원하시면 …' 조건 마디 둘 → 앞 것 하나(8차 22) · 이름 바로 뒤 괄호의 전화번호만 → '…사이트나 전화 1533-0100' · '(전화 …)'(8차 17)
+ */
+const LATIN = new RegExp(WORDS.latin.token, "g"), ALLOWED = new Set([...WORDS.latin.allowed, ...WORDS.latin.glosses.map((gloss) => gloss.term)].map((word) => word.toLowerCase()));
+const STACKED = new RegExp(WORDS.phrasing.stacked, "g");
+const PHONE_PAREN = new RegExp(`([가-힣])[ \\t]?\\([ \\t]*(${WORDS.phrasing.phone})[ \\t]*\\)`, "g");
+/** 줄의 index 자리가 괄호 안인가 */
+const insideBracket = (line: string, index: number) => { let depth = 0; for (const char of line.slice(0, index)) { if (OPENERS.includes(char)) depth++; else if (CLOSERS.includes(char)) depth = Math.max(0, depth - 1); } return depth > 0; };
+export function plainLatin(text: string): string {
+  let out = text.replace(LATIN, (whole, before: string, token: string) => (ALLOWED.has(token.toLowerCase()) ? whole : before));
+  for (const { term, word } of WORDS.latin.glosses) {
+    const pattern = new RegExp(`(?<![A-Za-z])${term}(?![A-Za-z])`, "g");
+    if (!pattern.test(out)) continue;
+    out = out.split("\n").map((line) => line.split(/(?<=[.!?。])\s+/).map((sentence) => (sentence.includes(word) ? sentence
+      : sentence.replace(pattern, (_match, offset: number) => (insideBracket(sentence, offset) ? word : `${word}(${term})`)))).join(" ")).join("\n");
+  }
+  return out;
+}
+export function plainPhrasing(text: string): string {
+  return text.replace(STACKED, "$1, ").replace(PHONE_PAREN, (_whole, before: string, phone: string, offset: number, all: string) => (all.slice(Math.max(0, offset - 2), offset + 1).endsWith("사이트") ? `${before}나 전화 ${phone}` : `${before}(전화 ${phone})`));
+}
+
+/** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥), 줄을 건넌 괄호는 한 줄로(⑦), 오늘과 어긋난 날수 문장은 뺀다(⑧ — now 를 넣었을 때). 괄호 안 영문 식별자는 빼고 약어엔 쉬운 말(⑨), 겹친 조건 · 괄호 전화번호는 고친다(⑩), 가벼운 질문 답의 고정 말은 코드가(lib/talk/light-questions.ts). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
 export function customerText(text: string, options: { now?: Date } = {}): string {
+  return shapeLightQuestions(cleanCustomerText(plainPhrasing(plainLatin(text)), options));
+}
+function cleanCustomerText(text: string, options: { now?: Date }): string {
   const once = dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`);
   if (!internalIn(once) && !ASIDE.test(once) && !earlierIn(once)) return once;
   const lines = once.split("\n").map((line) => {

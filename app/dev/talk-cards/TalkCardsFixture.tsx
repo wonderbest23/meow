@@ -26,6 +26,7 @@ import { TalkCardView } from "../../plan/talk/TalkCards";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
 import styles from "../../plan/talk/talk.module.css";
 import { TalkThinkingBlock } from "../../plan/talk/TalkThinking";
+import { bindLineBreaks } from "../../../lib/talk/line-breaks";
 import type { ThinkingState, ThinkingView } from "../../../lib/talk/thinking";
 import SAMPLES from "../../../lib/talk/thinking-samples.json";
 
@@ -78,6 +79,22 @@ const WAIT = { state: "waiting" } as const;
 const T0 = 1_700_000_000_000;
 const SCENES = SAMPLES.scenes.map((scene) => ({ ...scene, view: { key: `fx-${scene.fixture}`, state: scene.state as ThinkingState, startedAt: T0, ...("seconds" in scene && scene.seconds ? { endedAt: T0 + scene.seconds * 1000 } : {}), lines: scene.lines.map((text, index) => ({ text, at: T0 + index * 3_000 })) } satisfies ThinkingView }));
 
+/* 줄바꿈 장면(?wrap=1) — 2026-12-10 점검 8차 3 · 4 · 14 · 17 의 글 그대로. 말풍선(대화와 같은 묶기 함수) · 비교 카드 줄 · 모두 보기 목록. 화면 규칙 scripts/ui-rules.d/line-break-binding.mjs 가 폭을 바꿔 가며 줄 첫머리 · 끝을 잰다 */
+const WRAP_BUBBLES = [
+  "네일숍 창업을 준비 중이시군요. 건너뛰셔도 돼요.\n\n1. 어떤 형태로 하실 생각인가요? (혼자 운영하는 작은 샵 · 직원과 함께 하는 샵 · 집이나 방문 출장)\n2. 손님은 누가 될까요? (근처 주민 · 직장인 · 특별한 날 찾는 손님)",
+  "1. 어떤 방식으로 운영하실 건가요? (강사가 이끄는 수업 · 회원끼리 모여 말하는 자유 스터디 · 외국인 튜터와 하는 소그룹)",
+  "울산 지역 보증 대출은 울산신용보증재단(052-289-2300)에서 알아볼 수 있어요. 신용보증재단중앙회 재단 현황 기준이에요.",
+  "최신 공고는 소상공인정책자금 사이트(1533-0100)에서 확인하세요. 예산이 다 나가면 마감되고, 금리는 분기마다 바뀌어요.",
+];
+const WRAP_COMPARE: TalkCompare = {
+  emoji: "™️", title: "상표 출원 비용 가격", line: "출원 비용 · 3곳 · 5가지 · 누르면 출처 페이지로 가요", columns: ["", ""], rows: [],
+  items: [
+    { name: "마크인포 복합상표", sub: "복합상표 총 226,400원(관납료 · 부가세 포함)", source: "markinfo.co.kr", url: "https://markinfo.example/a" },
+    { name: "크몽 지난 거래 기준 시세", sub: "최저 3만 원 수준 · 평균 12만 원 정도 · 최고 24만 원 이상", source: "kmong.com", url: "https://kmong.example/b" },
+    { name: "특허법인 한 분류 출원(관납료 별도)", sub: "1분류 출원 대리 수수료 150,000원(부가세 별도) · 등록 성공 보수 별도", source: "patent.example", url: "https://patent.example/c" },
+  ],
+};
+
 /* /plan 화면과 같은 바깥 표식(app/plan/layout.tsx 의 plan-ui · 테마) — 없으면 globals.css 의 사이트 전역 단추 정규화(모서리 · 굵기 !important)가 카드 단추를 덮는다 */
 export default function TalkCardsFixture() {
   /* 만료 카드 [다시 열기]가 보낸 손님 말 — 대화의 send 대신 여기 붙인다(PR 검사가 세 번 눌러 하나인지 센다) */
@@ -91,12 +108,18 @@ export default function TalkCardsFixture() {
   const [thinking, setThinking] = useState(false);
   // ?handover=1 — 넘겨받기 전체 화면(scripts/ui-rules.d/card-readable.mjs)
   const [handover, setHandover] = useState(false);
-  useEffect(() => { const query = new URLSearchParams(window.location.search); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); setThinking(query.get("thinking") === "1"); setHandover(query.get("handover") === "1"); }, []);
+  // ?wrap=1 — 줄바꿈 장면(scripts/ui-rules.d/line-break-binding.mjs)
+  const [wrap, setWrap] = useState(false);
+  useEffect(() => { const query = new URLSearchParams(window.location.search); setWrap(query.get("wrap") === "1"); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); setThinking(query.get("thinking") === "1"); setHandover(query.get("handover") === "1"); }, []);
   return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread" working={status}>
     <div className={styles.stage}><div className={styles.room}><div className={styles.thread} data-talk-thread>
       <div className={styles.lines}>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>
         <div className={styles.turn} data-talk-message="assistant"><p className={styles.ai}>네, 맡을게요. 문의를 채우고 보내기 전에 여쭤볼게요.</p></div>
+        {wrap && <div data-wrap-fixture="">
+          {WRAP_BUBBLES.map((text, index) => <div key={index} className={styles.turn} data-wrap-bubble={index}><p className={styles.ai} data-talk-bubble="">{bindLineBreaks(text)}</p></div>)}
+          <div className={styles.turn} data-wrap-compare=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={WRAP_COMPARE} /></div></div>
+        </div>}
         {thinking && <>
           <div className={styles.mine}><p className={styles.me} data-talk-message="user">{SAMPLES.ask}</p></div>
           {SCENES.map((scene) => <div key={scene.fixture} className={styles.turn} data-thinking-fixture={scene.fixture}><TalkThinkingBlock view={scene.view} />{"reply" in scene && scene.reply ? <p className={styles.ai}>{scene.reply}</p> : null}{"approval" in scene && scene.approval ? <AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /> : null}</div>)}

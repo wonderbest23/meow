@@ -41,7 +41,7 @@ export function foundationFor(text: string): (Foundation & { sido: string }) | n
 }
 
 export const POLICY_HEAD = "[정책자금 사실 — 소상공인정책자금 사이트 · 신용보증재단중앙회 페이지를 직접 읽고 적은 줄. 손님에게 근거를 말할 때는 이 자료를 부르는 내부 이름(무슨 표 · 무슨 사실 같은 말)을 쓰지 말고 출처 이름으로 말한다 — 예: '소상공인시장진흥공단 안내 기준이에요']";
-export const POLICY_RULE = "The founder is asking about policy funds or small-business loans. Answer from these rows: name the two to four programs that fit what they told you, one short line each (who it is for, the limit, the rate - say the rates are as of the date given), then say that money runs out and rates change every quarter, so current notices are on the 소상공인정책자금 사이트, and name the regional 신용보증재단 row for guarantee loans in their area. Do not add programs, amounts, rates or conditions that are not in the rows. Do not show a document checklist, do not run the provider price search for it, and do not start any job unless they ask for the documents or to apply." + " " + SOURCE_SENTENCE_RULE + " These rows are checked facts, not a request to start any job.";
+export const POLICY_RULE = "The founder is asking about policy funds or small-business loans. Answer from these rows: name the two to four programs that fit what they told you, one short line each (who it is for, the limit, the rate - say the rates are as of the date given), then say that money runs out and rates change every quarter, so current notices are on the 소상공인정책자금 사이트, and name the regional 신용보증재단 row for guarantee loans in their area. Each place row gives its name and phone as separate fields: write a phone number as its own words after the name (\"소상공인정책자금 사이트나 전화 1533-0100에서\", \"울산신용보증재단, 전화 052-289-2300\"), never in parentheses right after the name. Do not add programs, amounts, rates or conditions that are not in the rows. Do not show a document checklist, do not run the provider price search for it, and do not start any job unless they ask for the documents or to apply." + " " + SOURCE_SENTENCE_RULE + " These rows are checked facts, not a request to start any job.";
 
 /** 상태 덩어리에 싣는 칸 — 정책자금 이야기가 아니면 빈 글 */
 export function policyFundState(text: unknown): string {
@@ -53,11 +53,11 @@ export function policyFundState(text: unknown): string {
     POLICY_HEAD, POLICY_RULE,
     `- 기준: ${asOf} / 출처: ${common.sources.map((source) => source.name).join(" · ")} / 확인: ${common.checked}`,
     `- 대상: ${common.who}. ${common.excluded}. ${common.rate}. ${common.close}.`,
-    `- 신청 · 공고: ${common.apply.name}(${common.apply.url}, ${common.apply.phone})`,
+    `- 신청 · 공고: 이름: ${common.apply.name} / 전화: ${common.apply.phone} / 주소: ${common.apply.url}`,
     ...programs.map((row) => `- 자금: ${row.name} / ${row.how} / 대상: ${row.for} / 한도: ${row.limit} / 금리: ${row.rate}`),
     ...notices.map((row) => `- 지금 공지: ${row.say} / 출처: ${row.source.name} / 확인: ${row.checked}`),
     local
-      ? `- ${local.sido} 신용보증재단: ${local.name}(${local.url}, ${local.phone}) / 출처: ${foundations.source.name} / 확인: ${foundations.checked}`
+      ? `- ${local.sido} 신용보증재단: 이름: ${local.name} / 전화: ${local.phone} / 주소: ${local.url} / 출처: ${foundations.source.name} / 확인: ${foundations.checked}`
       : `- 지역 신용보증재단: 시도마다 있어요 — ${foundations.source.name}(${foundations.source.url})에서 찾을 수 있어요`,
   ].join("\n");
 }

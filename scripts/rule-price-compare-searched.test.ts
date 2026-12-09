@@ -110,7 +110,8 @@ async function main() {
       assert.doesNotMatch(text, FORBIDDEN, text);
       if (accepted.length >= PRICE_FEW) assert.ok(text.includes(`${accepted.length}곳`), text);
       // 2026-12-10 점검 6차 11 · 19: 출처 사이트는 카드 줄에 있다 — 말풍선에 '출처: 사이트'를 덧붙이지 않는다(scripts/rule-price-count-kind.test.ts)
-      else if (accepted.length) { assert.ok(text.includes(`${accepted.length}곳`), text); assert.ok(!text.includes("office-a.example.kr"), `출처는 카드 줄에만: ${text}`); }
+      // 2026-12-10 점검 8차 19: 하나는 '1곳'이 아니라 '한 곳'(scripts/rule-price-count-one.test.ts)
+      else if (accepted.length) { assert.ok(text.includes(accepted.length === 1 ? "한 곳" : `${accepted.length}곳`), text); assert.ok(!text.includes("office-a.example.kr"), `출처는 카드 줄에만: ${text}`); }
       // 2026-12-09 점검 5차 D: 못 찾았을 때 '찾아본 곳'은 그 서비스 표에 등록된 가격 페이지만 — 웹 검색에 나온 아무 사이트(office-a.example.kr)는 올리지 않는다(scripts/rule-price-zero-next.test.ts)
       // 2026-12-10 점검 7차: 못 찾은 말은 '가격을 올려 둔 곳이 없었어요' 한 문장(PRICE_SAY.none — scripts/rule-price-zero-clean.test.ts)
       else assert.ok(!text.includes("office-a.example.kr") && text.includes("없었어요"), text);

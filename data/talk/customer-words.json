@@ -1,17 +1,51 @@
 {
   "about": "손님이 읽는 글에 나가면 안 되는 기술 말 · 손님에게 의미 없는 걸음 줄 — 한 곳. 읽는 곳: lib/talk/customer-words.ts(생각함 덩어리 걸음 줄 · 휴대폰으로 이어 가는 결과 차례) · 규칙 시험: scripts/rule-customer-words.test.ts",
-  "banned": ["서버 브라우저", "접속", "막아서", "막았어요", "막아요", "차단", "스크롤", "링크", "API", "HTTP"],
-  "dropSteps": ["'닫기'", "'닫기 버튼'", "'X'", "'×'", "'오늘 하루 보지 않기'", "'다시 보지 않기'", "'오늘 그만 보기'", "광고", "팝업", "쿠키"],
+  "banned": [
+    "서버 브라우저",
+    "접속",
+    "막아서",
+    "막았어요",
+    "막아요",
+    "차단",
+    "스크롤",
+    "링크",
+    "API",
+    "HTTP"
+  ],
+  "dropSteps": [
+    "'닫기'",
+    "'닫기 버튼'",
+    "'X'",
+    "'×'",
+    "'오늘 하루 보지 않기'",
+    "'다시 보지 않기'",
+    "'오늘 그만 보기'",
+    "광고",
+    "팝업",
+    "쿠키"
+  ],
   "swaps": [
-    [" 링크 누르는 중", " 누르는 중"],
-    ["에 접속하는 중", " 여는 중"],
-    ["접속하는 중", "여는 중"]
+    [
+      " 링크 누르는 중",
+      " 누르는 중"
+    ],
+    [
+      "에 접속하는 중",
+      " 여는 중"
+    ],
+    [
+      "접속하는 중",
+      "여는 중"
+    ]
   ],
   "identifiers": {
     "about": "AI 가 쓴 글이 손님 말풍선 · 기록이 되는 곳(lib/talk/engine.ts 확정 답 · lib/talk/stream-events.ts talkBubbles)에서 이 모양의 낱말이 든 문장은 빼고 싣는다 — 도구 이름(find_priced_providers) 같은 내부 이름이 손님에게 보이지 않게(2026-12-09 손님 대화 점검 5차 11). 주소 · 메일 · @이름 안의 글자는 보지 않는다. 규칙 시험: scripts/rule-no-tool-names.test.ts",
     "snake": "(?<![\\w./:@#-])[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+(?![\\w/-]|\\.\\w)",
     "camel": "(?<![\\w./:@#-])[a-z]{2,}[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)*(?![\\w/-]|\\.\\w)",
-    "toolWords": ["directions", "weather"]
+    "toolWords": [
+      "directions",
+      "weather"
+    ]
   },
   "internal": {
     "about": "AI 가 쓴 글에서 손님에게 뜻 없는 말을 빼는 표 — 확정 답(lib/talk/engine.ts)과 말풍선(lib/talk/stream-events.ts)이 같은 함수(lib/talk/customer-words.ts customerText)를 지난다. sentences: 이 말이 든 문장은 뺀다(내부 자료 이름 '확인된 표' — 2026-12-10 점검 6차 17). asideTopic: 앞 주제를 미뤄 둔다는 마디(6차 1 · 2 · 3 · 4 · 6 '꽃집 얘기는 잠시 두고, 이쪽부터 볼게요') — 그 마디를 빼고, 남은 것이 filler('…부터 볼게요' 같은 빈 말)면 문장째 뺀다. 규칙 시험: scripts/rule-no-internal-words.test.ts",
@@ -35,5 +69,43 @@
     "about": "출처 · 근거 말은 따로 한 문장 — 문장을 통째로 담은 괄호로 앞 문장에 붙이지 않는다(2026-12-10 점검 7차 5 '…미리 신청할 수 있어요(국세청 사업자등록 안내 기준이에요).' — 화면에서 '(' 가 줄 끝에 홀로 남았다). rule: AI 에게 사실을 주는 곳(lib/facts/tax-basics.ts · policy-funds.ts · lib/talk/prompt.ts facts-search)이 그대로 싣는 문장. paren: '…요(… 이에요).' 모양 — customerText(lib/talk/customer-words.ts)가 '…요. … 이에요.'로 고친다. 규칙 시험: scripts/rule-source-own-sentence.test.ts",
     "rule": "Say the source or basis as its own short sentence after the fact (\"…미리 신청할 수 있어요. 국세청 안내 기준이에요.\"), never inside parentheses glued to the sentence before it.",
     "paren": "([요다])[ \\t]*\\(\\s*([^()]{2,80}?(?:요|니다))\\s*\\)[ \\t]*\\.?"
+  },
+  "latin": {
+    "about": "손님 글의 괄호 안 영문 — 한글 이름 바로 뒤 괄호에 영문 식별자 · 사이트 이름 한 낱말만 들었으면 괄호째 뺀다(2026-12-10 점검 8차 22 '박스오피스 순위 사이트(movierank) 기준이에요.'). allowed: 빼지 않는 영문 낱말(대소문자 무시). glosses: 손님이 모를 수 있는 영문 약어는 쉬운 말을 붙인다 — 괄호 밖이면 '신용평점(NCB)', 이미 괄호 안이면 쉬운 말만('중·저신용(신용평점 839점 이하)'). 같은 문장에 쉬운 말이 이미 있으면 그대로. 읽는 곳: lib/talk/customer-words.ts customerText ⑨ · 규칙 시험: scripts/rule-source-latin-words.test.ts",
+    "token": "([가-힣])[ \\t]?\\([ \\t]*((?=[\\w.-]*[A-Za-z])(?:[a-z][a-z0-9-]*|[A-Za-z0-9-]+)(?:\\.[a-z0-9-]+)*)[ \\t]*\\)",
+    "allowed": [
+      "PDF",
+      "PPT",
+      "SNS",
+      "QR",
+      "POS",
+      "PC",
+      "AI",
+      "URL",
+      "Wi-Fi",
+      "iPhone",
+      "iOS",
+      "Android",
+      "Excel",
+      "Word",
+      "PowerPoint",
+      "KakaoTalk",
+      "LTE",
+      "5G",
+      "VAT",
+      "ID",
+      "OK"
+    ],
+    "glosses": [
+      {
+        "term": "NCB",
+        "word": "신용평점"
+      }
+    ]
+  },
+  "phrasing": {
+    "about": "손님 글의 겹친 말 고치기(2026-12-10 점검 8차 17 · 22). stacked: '…시면, 원하시면 …'처럼 조건 마디 둘이 잇달면 뒤 것을 뺀다. phone: 이름 바로 뒤 괄호에 전화번호만 있으면 — 사이트 이름 뒤는 '…사이트나 전화 1533-0100', 다른 이름 뒤는 '(전화 …)'. 읽는 곳: lib/talk/customer-words.ts customerText ⑩ · 규칙 시험: scripts/rule-source-latin-words.test.ts",
+    "stacked": "([가-힣]+(?:시|으시)면)[ \\t]*,[ \\t]*(?:원하시면|필요하시면|괜찮으시면)[ \\t]+",
+    "phone": "(?:0\\d{1,2}-\\d{3,4}-\\d{4}|1\\d{3}-\\d{4})"
   }
 }

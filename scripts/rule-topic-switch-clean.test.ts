@@ -30,7 +30,8 @@ async function main() {
 
   await rule("1) 점검 7차 1의 글 그대로 — 첫 말풍선은 새 주제 한 줄만", () => {
     assert.equal(clean(CASE1_ONE), "꽃집을 열고 싶으시군요.");
-    assert.equal(clean(`${CASE1_ONE}\n\n${CASE1_TWO}`), `꽃집을 열고 싶으시군요.\n\n${CASE1_TWO}`);
+    // 질문 답의 앞 문단은 한 말풍선으로 모이고 건너뛰기 한 줄은 질문 바로 앞(2026-12-10 점검 8차 — lib/talk/light-questions.ts · scripts/rule-light-question-shape.test.ts)
+    assert.equal(clean(`${CASE1_ONE}\n\n${CASE1_TWO}`), `꽃집을 열고 싶으시군요. ${CASE1_TWO}`);
   });
 
   await rule("2) 같은 갈래의 다른 모양 — 문장째 빠진다(알리는 여는 말도 함께)", () => {

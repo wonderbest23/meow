@@ -37,6 +37,8 @@ const placeWord = (places: number) => (places === 1 ? "한 곳" : `${places}곳`
 /** 작은 수는 우리말로 — '두 곳뿐' */
 const NATIVE_PLACES = ["", "한 곳", "두 곳", "세 곳", "네 곳", "다섯 곳"];
 const placesWord = (places: number) => NATIVE_PLACES[places] ?? `${places}곳`;
+/** 줄 수 — 하나면 '하나'('1가지'가 아니다 · 2026-12-10 점검 8차 19 '1가지 모두 한 곳이 안내하는 시세라'). 규칙 시험: scripts/rule-price-count-one.test.ts */
+const kindWord = (count: number) => (count === 1 ? "하나" : `${count}가지`);
 /** 찾아본 곳 한 문장 — 표의 이름(sources.name)으로. 없으면 빈 글(2026-12-10 점검 7차 11: '찾아본 곳: coworkcity.co.kr' — 주소 날것 · 마침표 없음) */
 const lookedSentence = (names: string) => (names ? ` 찾아본 곳은 ${withIeyo(names)}.` : "");
 /*
@@ -52,14 +54,14 @@ export const PRICE_SAY = {
    * 찾은 수 — '곳'은 서로 다른 업체 · 출처(placeTally), 줄은 '가지'. 한 사이트가 안내하는 시세 줄이면 그렇다고(2026-12-10 점검 6차 14 · 16: 두 곳 넷을 '4곳', 한 사이트 시세 다섯을 '5곳').
    * 출처 사이트는 카드 줄에 있으니 말풍선에 '출처:'를 덧붙이지 않는다(6차 11 · 19). 규칙 시험: scripts/rule-price-count-kind.test.ts
    */
-  enough: (count: number, unit: string, places: number = count, guide = false) => (guide ? `${placeWord(places)}이 안내하는 시세 ${count}가지를 ${unit} 기준으로 모았어요.` : places === count ? `가격이 공개된 곳 ${count}곳을 ${unit} 기준으로 모았어요.` : `가격이 공개된 곳 ${places}곳의 ${count}가지를 ${unit} 기준으로 모았어요.`),
-  few: (count: number, places: number = count, guide = false) => (guide ? `${placeWord(places)}이 안내하는 시세 ${count}가지만 찾았어요.` : places === count ? `가격이 공개된 곳은 ${count}곳만 찾았어요.` : `가격이 공개된 곳은 ${places}곳만 찾았어요(${count}가지).`),
+  enough: (count: number, unit: string, places: number = count, guide = false) => (guide ? `${placeWord(places)}이 안내하는 시세 ${count}가지를 ${unit} 기준으로 모았어요.` : places === count ? `가격이 공개된 곳 ${placeWord(count)}을 ${unit} 기준으로 모았어요.` : `가격이 공개된 곳 ${placeWord(places)}의 ${count}가지를 ${unit} 기준으로 모았어요.`),
+  few: (count: number, places: number = count, guide = false) => (guide ? `${placeWord(places)}이 안내하는 시세 ${kindWord(count)}만 찾았어요.` : places === count ? `가격이 공개된 곳은 ${placeWord(count)}만 찾았어요.` : `가격이 공개된 곳은 ${placeWord(places)}만 찾았어요(${count}가지).`),
   /*
    * 물은 만큼 못 찾았을 때의 찾은 수 문장 — 이번 말이 N곳 · 비교를 물었는데 서로 다른 곳이 max(N, 2)보다 적으면(2026-12-10 점검 7차 14 · 16 · 19).
    * 한 곳뿐이면 비교가 어렵다고, 아니면 몇 곳뿐이었다고 한 문장. 규칙 시험: scripts/rule-price-shortfall.test.ts
    */
   short: (count: number, places: number, guide: boolean, unit: string) => (places <= 1
-    ? (guide ? `${count}가지 모두 한 곳이 안내하는 시세라, 여러 곳 값을 비교하기는 어려워요.` : "값을 공개한 곳은 한 곳뿐이라 비교는 어려워요.")
+    ? (guide ? (count === 1 ? "한 곳이 안내하는 시세 하나뿐이라, 여러 곳 값을 비교하기는 어려워요." : `${count}가지 모두 한 곳이 안내하는 시세라, 여러 곳 값을 비교하기는 어려워요.`) : "값을 공개한 곳은 한 곳뿐이라 비교는 어려워요.")
     : `값을 올려 둔 곳은 ${placesWord(places)}뿐이었어요.${count !== places ? ` ${placesWord(places)}의 ${count}가지를 ${unit} 기준으로 모았어요.` : ""}`),
   none: (names: string) => (names ? `${names}에서 찾아봤지만, 가격을 올려 둔 곳은 없었어요.` : "이번 검색에서는 가격을 올려 둔 곳이 없었어요."),
   /** 손님이 말한 시군구에는 없어 시도 전체로 넓혔을 때 — 카드 제목도 '대구 전체' */
@@ -73,7 +75,7 @@ export const PRICE_SAY = {
   cautions: (list: readonly string[]) => `주의할 점: ${list.join(" ")}`,
   page: "업체 줄을 누르면 그곳 페이지에서 바로 확인하실 수 있어요.",
   noRank: "가격 순으로 놓았을 뿐, 고른 순서가 아니에요.",
-  line: (unit: string, count: number, places: number = count, guide = false) => `${unit} · ${guide ? `${placeWord(places)}의 안내 시세 ${count}가지` : places === count ? `${count}곳` : `${places}곳 · ${count}가지`} · 누르면 출처 페이지로 가요`,
+  line: (unit: string, count: number, places: number = count, guide = false) => `${unit} · ${guide ? `${placeWord(places)}의 안내 시세 ${kindWord(count)}` : places === count ? placeWord(count) : `${placeWord(places)} · ${count}가지`} · 누르면 출처 페이지로 가요`,
 } as const;
 
 const flat = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -171,10 +173,9 @@ export function zeroNextLine(row: PricedService, have: { apply?: boolean; image?
   // 물은 종류가 하나이고 그 종류에 제 다음 길이 있으면 그것(가격 페이지가 없는 종류 — 1인 소호 자리 · 2026-12-10 점검 7차 11)
   const kind = kinds.length === 1 ? row.kinds?.find((item) => item.label === kinds[0]) : undefined;
   if (kind?.zero) return !kind.zero.needs || have[kind.zero.needs] ? kind.zero.say : kind.zero.else ?? "";
-  if (row.none) return row.none.say;
-  const zero = row.zero;
-  if (!zero) return "";
-  return !zero.needs || have[zero.needs] ? zero.say : zero.else ?? "";
+  // 밖의 길(none — 확인된 사실)과 이 앱이 이어서 할 일(zero)이 둘 다 있으면 한 문단에 둘 다(2026-12-10 점검 8차 18: '정부24에서 직접'으로만 끝나 앱이 해 줄 일이 없었다 · scripts/rule-price-zero-once.test.ts)
+  const zero = row.zero, offer = zero ? (!zero.needs || have[zero.needs] ? zero.say : zero.else ?? "") : "";
+  return [row.none?.say ?? "", offer].filter(Boolean).join(" ");
 }
 /**
  * 카드 뒤에 코드가 붙이는 글 — 찾은 수(적으면 몇 곳 · 어디서) · 주의 줄 · 다음 길. '준비 중'이 없다

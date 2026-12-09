@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { COMPARE_ALL_TEXT, COMPARE_CARD_ITEMS, COMPARE_KEYCAPS, compareHasAll, type TalkCompare } from "../lib/talk/compare";
 import { restVars } from "../lib/talk/cards-rest-vars";
+import { bindLineBreaks } from "../lib/talk/line-breaks";
 import { TalkCompareAll } from "./talk-compare-all";
 import styles from "./talk-compare-card.module.css";
 
@@ -24,12 +25,12 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
   return <section className={styles.card} style={restVars("compare")} aria-label={compare.title} data-talk-compare="">
     <p className={styles.title}>{compare.emoji && <span aria-hidden="true">{compare.emoji} </span>}{compare.title}</p>
     <p className={styles.count}>{count}개 항목</p>
-    {compare.line && <p className={styles.line}>{compare.line}</p>}
+    {compare.line && <p className={styles.line}>{bindLineBreaks(compare.line)}</p>}
     {compare.rows.length > 0 && <div className={styles.table} role="table" aria-label={compare.title} data-talk-compare-table="">
       <div className={styles.head} role="row"><span role="columnheader">{left}</span><span role="columnheader">{right}</span></div>
       <div className={styles.rows} role="rowgroup">
         {compare.rows.map((row, index) => <div key={index} className={styles.row} role="row" data-best={index === 0 ? "" : undefined} data-talk-compare-row="">
-          <span className={styles.key} role="cell">{row.name}</span><span className={styles.value} role="cell">{row.value}</span>
+          <span className={styles.key} role="cell">{bindLineBreaks(row.name)}</span><span className={styles.value} role="cell">{bindLineBreaks(row.value)}</span>
         </div>)}
       </div>
     </div>}
@@ -38,8 +39,8 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
         <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-item="" data-photo={item.image ? "" : undefined}>
           {item.image && <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />}
           <span className={styles.text}>
-            <span className={styles.name}>{COMPARE_KEYCAPS[index]} {item.name}</span>
-            {item.sub && <span className={styles.sub} data-talk-compare-price="">{item.sub}</span>}
+            <span className={styles.name}>{COMPARE_KEYCAPS[index]} {bindLineBreaks(item.name)}</span>
+            {item.sub && <span className={styles.sub} data-talk-compare-price="">{bindLineBreaks(item.sub)}</span>}
             {item.source && <span className={styles.source} data-talk-compare-source="">{item.source}</span>}
           </span>
           <ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
