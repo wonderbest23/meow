@@ -1,0 +1,55 @@
+import { randomUUID } from "node:crypto";
+import { STATUS_WORDS } from "../agent/status-words";
+import type { TalkTool } from "../talk/tools";
+import { applyCard } from "./card";
+import { APPLY_SAY } from "./copy";
+import { cleanPrefill } from "./domain";
+import { chatFieldsFor, isApplyKind, OFFICE_UNDECIDED, APPLY_OFFICES, findField, type ApplyKind } from "./fields";
+
+/*
+ * 대화 도구 apply_request — 신청 카드만 낸다(저장 · 알림은 손님이 시트에서 [신청하기]를 누를 때 /api/apply 가). 스위치가 켜졌을 때만 도구 목록에 붙는다(lib/apply/server.ts applyTalkTools).
+ *   미리 채우기  표(lib/apply/fields.ts)의 대화 칸만. 고르는 칸은 표의 값만, 글 칸(업종 · 지역 · 상호)은 손님이 이 대화에서 한 말에 있는 것만(AI 가 지어낸 값은 버린다).
+ *               이름 · 휴대폰 · 이메일은 받지 않는다 — 손님이 시트에 직접 넣는다. 주민등록번호 · 비밀번호 · 계좌 같은 값은 어느 칸에도 없다
+ *   AI 는 신청 여부 · 값을 다시 보지 못한다 — 다음 차례 기록에는 '신청 카드를 보여 줬다'는 한 줄만(lib/apply/card.ts applyHistory)
+ * 규칙 시험: scripts/apply-request.test.ts
+ */
+const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
+const saidIn = (value: string, said: readonly string[]) => { const needle = squash(value); return needle.length > 0 && said.some((line) => squash(line).includes(needle)); };
+const enumOf = (id: string) => [...(findField(id)?.options ?? [])];
+
+export const APPLY_TOOL: TalkTool = {
+  name: "apply_request", status: "ready", activity: STATUS_WORDS.command, ends: true,
+  when: "the founder wants to sign a contract with a 비상주 사무실 / 공유 오피스 (business address office) they picked or compared, or asks to be connected to a 세무사 (tax accountant) for bookkeeping, tax filing, incorporation or a consultation",
+  description: "Show an application card inside the chat: kind \"office\" (사무실 계약 신청) or \"tax\" (세무사 상담 신청). Prefill only what the founder already said in this conversation - the card shows it and the founder only checks it; leave out anything they did not say. Never pass the founder's name, phone number or email (they type those themselves on the form), and never pass 주민등록번호, passwords, 홈택스 or certificate details, card or bank account numbers. Nothing is sent until the founder checks the form, ticks the two consents and taps 신청하기. Applications go to 오늘창업's operator first, who contacts the founder within 2 business days; for a 세무사, the founder's contact details are not passed to any accountant until the founder chooses one. 오늘창업 takes no money for connecting a 세무사. Do not say it was applied or sent. After the card say at most one short line.",
+  input_schema: { type: "object", properties: {
+    kind: { type: "string", enum: ["office", "tax"] },
+    bizType: { type: "string", enum: enumOf("bizType"), description: "personal 개인사업자 · corp 법인 · planned 아직 없음(설립 예정) - only if said." },
+    industry: { type: "string", description: "업종 in the founder's words." },
+    region: { type: "string", description: "지역 in the founder's words (시도 · 시군구)." },
+    officePick: { type: "string", enum: [...APPLY_OFFICES.map((office) => office.id), OFFICE_UNDECIDED], description: "kind office: the office the founder picked (id), or undecided." },
+    company: { type: "string", description: "kind office: 상호, only if the founder said one." },
+    want: { type: "string", enum: enumOf("want"), description: "kind tax: bookkeeping 기장 · filing 신고 · incorporation 법인 설립 · consult 상담." },
+    taxType: { type: "string", enum: enumOf("taxType"), description: "kind tax: 과세 유형 if said, else leave out." },
+    sales: { type: "string", enum: enumOf("sales"), description: "kind tax: 연매출 구간 if said (none = 매출 없음 · u75m = 7,500만 원 이하 …)." },
+    staff: { type: "string", enum: enumOf("staff"), description: "kind tax: 직원 수 if said." },
+    situation: { type: "string", enum: enumOf("situation"), description: "kind tax: new 새로 시작 · switch 세무사 바꾸기 · never 장부를 써 본 적 없음 · software 회계 프로그램 사용." },
+    memo: { type: "string", description: "Optional: one or two short Korean sentences summing up what the founder wants, from this conversation." },
+  }, required: ["kind"] },
+  async run(context, input, callId) {
+    if (!isApplyKind(input.kind)) return { error: "kind must be office or tax" };
+    const kind: ApplyKind = input.kind;
+    const raw: Record<string, unknown> = {};
+    for (const field of chatFieldsFor(kind)) {
+      const value = input[field.id];
+      if (typeof value !== "string" || !value.trim()) continue;
+      // 글 칸은 손님이 한 말에 있는 값만(하고 싶은 말 칸은 대화 요약이라 예외 — 손님이 시트에서 고친다)
+      if (field.type === "text" && !saidIn(value, context.said)) continue;
+      raw[field.id] = value;
+    }
+    const prefill = cleanPrefill(kind, raw, context.now());
+    // 카드 번호 = 도구 호출 번호 + 무작위 8자 — 신청 한 건의 열쇠(계정 + 카드)라 다른 카드와 절대 겹치면 안 된다(가짜 AI 는 서버를 다시 켜면 호출 번호가 1부터 다시 시작했다)
+    context.emit({ type: "card", card: applyCard(`${callId}-${randomUUID().slice(0, 8)}`.slice(-120), kind, prefill) });
+    context.turn?.say.push(APPLY_SAY[kind]);
+    return { status: "waiting_for_founder", prefilled: Object.keys(prefill), note: "Only the application card is shown. Nothing is saved or sent until the founder checks the form and taps 신청하기. Do not say it was applied. Your turn ends here." };
+  },
+};

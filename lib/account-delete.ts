@@ -101,6 +101,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await optionalDelete("people_links", "peer_hash", ownerHash);
     // 자체 서명 링크 — 내가 만든 서명 요청(열람 · 서명 기록은 따라 지워진다 · 표가 없으면 건너뜀). 모음함의 서명본은 결과물과 함께 지워진다
     await optionalDelete("sign_requests", "owner_hash", ownerHash);
+    // 신청(사무실 계약 · 세무사 상담 — lib/apply) — 내가 낸 신청(이름 · 휴대폰 · 칸 값). 표가 없으면 건너뜀
+    await optionalDelete("apply_requests", "owner_hash", ownerHash);
     // 내가 보낸 신고 — 신고 기록은 남기고 신고한 계정 표시만 지운다(표가 없으면 건너뜀)
     checked(await supabase.from("content_reports").update({ reporter_hash: null }).eq("reporter_hash", ownerHash), "content_reports");
     // 대화 하루 한도 사용량(숫자만 — 표가 없으면 건너뜀)

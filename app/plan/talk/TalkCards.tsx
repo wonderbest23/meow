@@ -28,6 +28,7 @@ import type { RunEnd } from "../../../lib/talk/browser-card";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import { TalkCallCard, type CallSave } from "./TalkCall";
 import { TalkOutbound, type OutboundSave } from "./TalkOutbound";
+import { TalkApply } from "./TalkApply";
 import { TalkScheduleCard } from "./TalkScheduleCard";
 import { useTaskRows } from "../agent/use-task-rows";
 import { TalkSettingsCard } from "./TalkSettingsCard";
@@ -77,6 +78,7 @@ export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, 
   if (card.kind === "vault_login") return <AgentVaultLoginCard site={card.site} state={card.state} />;
   if (card.kind === "call") return onCall ? <TalkCallCard card={card} onCall={onCall} onApproved={onApproved} onLine={onLine} /> : null;
   if (card.kind === "outbound") return <TalkOutbound card={card} {...(onOutbound ? { onSave: onOutbound } : {})} />;
+  if (card.kind === "apply") return <TalkApply card={card} />;
   // 결과물 카드(lib/artifacts/talk.ts) — 미니앱만 참고 앱 실측 12-1-f 대로. 문서 · 그림은 실측 대기(그리지 않는다)
   if (card.kind === "artifact") return <ArtifactCard card={card} />;
   // 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것(작업 서버 자료로 코드가 만든 카드, 참고 앱 실측 명세 16 §2). 단추 없음 · 상품 줄은 새 창 링크

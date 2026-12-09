@@ -42,6 +42,7 @@ import { talkIntegrations } from "../../../lib/integrations/server";
 import { scheduleToolDeps } from "../../../lib/schedule/server";
 import { talkWaitWiring } from "../../../lib/wait/server";
 import { withWaitState, withWaitTools } from "../../../lib/wait/wire";
+import { applyTalkTools } from "../../../lib/apply/server";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
@@ -108,7 +109,8 @@ export async function POST(request: Request) {
   // 문자 · 알림톡 · 서명 요청(send_text · request_signature) — INTEGRATIONS_SEND_ENABLED + 서명 열쇠일 때만, 로그인한 모든 계정(lib/integrations/server.ts). 열쇠는 도구에 가지 않는다
   const integrations = await talkIntegrations(identity).catch(() => undefined);
   // 내장 도구(날씨 · 길찾기 · X 검색 · 당근 매물 · 주차장) — 운영자 + 스위치 + 업체가 있을 때만. 없으면 도구 표 · 지침이 예전 그대로(lib/talk/builtin/server.ts)
-  const builtin = talkBuiltinTools({ operator: sees });
+  // + 신청 도구(apply_request — APPLY_REQUEST_ENABLED, lib/apply)는 스위치가 켜졌을 때만 같은 자리에 덧붙는다. 꺼짐이면 빈 배열 그대로 → 도구 표 TALK_TOOLS · 지침 예전 그대로
+  const builtin = talkBuiltinTools({ operator: sees }).concat(applyTalkTools() ?? []);
   const tools = talkToolsWith(builtin);
   /*
    * 결과 차례 — 화면이 '이 작업이 끝났다'(작업 번호만)를 보냈다. 결과는 작업 서버에서 직접 읽는다(그 손님의 작업일 때만 — /api/agent/* 와 같은 문지기).

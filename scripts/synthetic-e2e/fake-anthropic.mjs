@@ -337,6 +337,22 @@ function talkScript(body, system, plainOnly = false) {
   const planNeed = /지원사업|대출|투자|동업|정책자금/.test(packed);
   // 갈림길 보기 칩(offer_choices) — '어느 쪽부터 할지 물어봐' 말에만 글 한 줄 + 보기 둘. 화면 규칙 scripts/ui-rules.d/talk-bottom-visible.mjs 가 대화 맨 아래 칩이 입력창에 가리지 않는지 본다
   if (/어느쪽.{0,6}(물어|골라)/.test(packed)) return { text: `남은 일이 두 가지예요${mark}.`, calls: [{ name: "offer_choices", input: { question: "어느 쪽을 이어서 할까요?", options: ["홈페이지 초안 이어서 만들기", "사업자등록 신청 준비 이어서 하기"] } }] };
+  // 신청 카드(apply_request — APPLY_REQUEST_ENABLED 일 때만 도구가 있다). 세무사 상담 · 사무실 계약 신청 말에만, 대화에서 들은 값만 채운다(이름 · 전화는 싣지 않는다)
+  if (Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "apply_request")) {
+    const kind = /세무사/.test(packed) && /연결|상담|신청/.test(packed) ? "tax" : /사무실/.test(packed) && /계약|신청/.test(packed) ? "office" : null;
+    if (kind) {
+      const input = { kind };
+      const region = said.match(/(서울|부산|인천|대구|대전|광주|경기)\s*[가-힣]+(구|시)/);
+      if (region) input.region = region[0];
+      const industry = said.match(/([가-힣]{2,10})(을|를)?\s*(하려|할\s*거|운영|창업)/);
+      const job = industry?.[1].replace(/(을|를)$/, "");
+      if (job && !/사무실|세무사/.test(job)) input.industry = job;
+      if (/법인/.test(packed)) input.bizType = "corp"; else if (/개인사업/.test(packed)) input.bizType = "personal";
+      if (kind === "tax") { if (/기장|장부/.test(packed)) input.want = "bookkeeping"; else if (/신고/.test(packed)) input.want = "filing"; else if (/설립/.test(packed)) input.want = "incorporation"; }
+      if (kind === "office" && /작심/.test(packed)) input.officePick = "zaksimspace";
+      return { text: `신청 카드를 띄울게요${mark}.`, calls: [{ name: "apply_request", input }] };
+    }
+  }
   // 계획서 옵션 모드 — 거절 · 홈페이지(디자인) · 보관함 · 계획서가 도움이 될 이야기(지원사업 · 대출 · 투자 · 동업)
   if (optional) {
     const lastAi = blocksOf([...(body.messages ?? [])].reverse().find(message => message.role === "assistant")).map(block => block?.text ?? "").join("\n");

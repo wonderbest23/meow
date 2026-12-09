@@ -3,6 +3,7 @@ import { cleanThinking } from "./thinking";
 import { cleanSettingsLinkCard } from "../agent/connection-settings";
 import { callCardHistory, cleanCallCard } from "./call-card";
 import { cleanOutboundCard, outboundHistory } from "../integrations/card";
+import { applyHistory, cleanApplyCard } from "../apply/card";
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
 import { cleanScheduleCard, scheduleCardLine } from "../schedule/card";
 import type { WorkCard } from "../work/checklist";
@@ -105,6 +106,7 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   }
   if (card.kind === "call") return cleanCallCard(card);
   if (card.kind === "outbound") return cleanOutboundCard(card);
+  if (card.kind === "apply") return cleanApplyCard(card);
   if (card.kind === "browser") { const emoji = cleanApprovalEmoji(card.emoji); return { kind: "browser", id: card.id, title: card.title, line: card.line, ...(emoji ? { emoji } : {}), ...(str(card.workId, 120) && card.workId ? { workId: card.workId } : {}), ...(isRunEnd(card.ended) ? { ended: card.ended } : {}) }; }
   if (card.kind === "vault_login") { const site = str(card.site, 200) ? scopeHost(card.site) : ""; return site && (card.state === "saved" || card.state === "sent" || card.state === "superseded") ? { kind: "vault_login", id: card.id, title: card.title, line: card.line, site, state: card.state } : null; }
   if (card.kind === "schedule") return cleanScheduleCard(card);
@@ -221,6 +223,8 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? callCardHistory(card)
       : card.kind === "outbound"
       ? outboundHistory(card)
+      : card.kind === "apply"
+      ? applyHistory(card)
       : card.kind === "schedule"
       ? scheduleCardLine(card)
       : card.kind === "settings"
