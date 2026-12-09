@@ -1,26 +1,38 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { EXPLORE_TASK_EMOJI, exploreStartHref, type ExploreTask } from "../../../lib/explore/tasks";
+import { ChevronRight } from "lucide-react";
+import { EXPLORE_TASK_EMOJI, EXPLORE_TASKS, EXPLORE_TOOLS, exploreStartHref, type ExploreTask } from "../../../lib/explore/tasks";
+import { EXPLORE_SHEET_TEXT, EXPLORE_TOOL_LINE, exploreTaskDetail } from "../../../lib/explore/task-details";
 import styles from "./explore.module.css";
 
 /*
  * 찾아보기 상세 시트 — 목록 줄을 누르면 아래에서 올라온다(참고 앱 실측 2-4: 위 모서리 32 · 손잡이 #E5E5E5 · 막 30% 검정 · 바깥 누르면 닫힘).
- *   안   [이모지] + 제목 21 굵게 / 설명 회색 / (작업 설명서에 손님이 직접 하는 일이 있으면) 구분선 + 소제목 + 번호 목록 / 아래 검정 알약 48
- *   참고 앱의 '목록에서 빼기' 원 단추는 우리에게 그 기능이 없어 만들지 않는다. 번호 목록은 우리 자료(작업 설명서의 customerActions)가 있을 때만.
+ *   위    [이모지] + 제목 21 굵게 — 늘 보인다(안쪽만 스크롤)
+ *   안    설명 회색 / (준비 중이면) 왜 아직인지 한 줄 + 대신 지금 할 수 있는 일(누르면 그 일의 시트로 바뀐다 — 링크가 아니라 단추)
+ *         ① 해 드리는 일(번호) ② 미리 알려 주시면 좋아요 ③ 받는 것 ④ 직접 하실 일(번호 — 작업 설명서가 있으면 그 손님 몫, 없으면 일감 시트 자료) ⑤ 쓰는 도구
+ *         자료는 한 곳: lib/explore/task-details.ts(일감마다 그 일에 맞는 말 · 지어낸 숫자 없음)
+ *   아래  검정 알약 48 — 아래에 붙어 있다(안이 길어도 단추 줄은 화면 안 · scripts/ui-rules.d/sheet-open-top.mjs ③)
+ *   참고 앱의 '목록에서 빼기' 원 단추는 우리에게 그 기능이 없어 만들지 않는다.
  *   [이 일 맡기기]가 일을 맡기는 단추 하나다(목록 줄 끝에는 참고 앱의 [시작] 알약을 두지 않는다 — lib/look/own-look.json explore.*).
  *   주소는 exploreStartHref 하나 — 준비 중인 일은 눌리지 않는 '준비 중'.
- * 브라우저의 dialog(showModal)를 쓴다 — 초점이 시트 안에서 돌고, Esc 로 닫힌다.
+ * 브라우저의 dialog(showModal)를 쓴다 — 초점이 시트 안에서 돌고, Esc 로 닫힌다. 열면 초점은 제목(맨 위)으로 — 아래 단추로 가면 아이폰 사파리가 아래로 내려 연다.
  */
-export function ExploreSheet({ task, steps, onClose }: { task: ExploreTask; steps: readonly string[]; onClose: () => void }) {
+export function ExploreSheet({ task, steps, onClose, onPick }: { task: ExploreTask; steps: readonly string[]; onClose: () => void; /** 준비 중인 일의 '대신 지금 할 수 있어요' — 그 일의 시트로 바꾼다 */ onPick?: (task: ExploreTask) => void }) {
   const ref = useRef<HTMLDialogElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
+    titleRef.current?.focus({ preventScroll: true });
     return () => { if (dialog?.open) dialog.close(); };
   }, []);
   const href = exploreStartHref(task);
+  const detail = exploreTaskDetail(task.id);
+  // ④ 직접 하실 일 — 작업 설명서의 손님 몫이 정본, 없으면 일감 시트 자료
+  const self = steps.length ? steps : detail?.self ?? [];
+  const instead = (detail?.soon?.instead ?? []).map((id) => EXPLORE_TASKS.find((item) => item.id === id)).filter((item): item is ExploreTask => Boolean(item && exploreStartHref(item)));
   return <dialog ref={ref} className={styles.sheet} aria-labelledby={titleId} data-explore-sheet={task.id}
     onCancel={(event) => { event.preventDefault(); onClose(); }}
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -28,14 +40,39 @@ export function ExploreSheet({ task, steps, onClose }: { task: ExploreTask; step
       <span className={styles.handle} aria-hidden="true" data-explore-handle="" />
       <div className={styles.sheetHead}>
         <span className={styles.sheetIcon} aria-hidden="true" data-explore-sheet-icon="">{EXPLORE_TASK_EMOJI[task.id]}</span>
-        <h2 id={titleId} className={styles.sheetTitle}>{task.title}</h2>
+        <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.sheetTitle}>{task.title}</h2>
       </div>
-      <p className={styles.sheetLine}>{task.line}</p>
-      {steps.length > 0 && <>
-        <hr className={styles.sheetRule} />
-        <h3 className={styles.sheetSub}>직접 하실 일</h3>
-        <ol className={styles.steps}>{steps.map((step, index) => <li key={step}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span><span>{step}</span></li>)}</ol>
-      </>}
+      <div className={styles.sheetBody} data-explore-sheet-body="">
+        <p className={styles.sheetLine}>{task.line}</p>
+        {!href && detail?.soon ? <section data-explore-sheet-why="">
+          <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.soon}</h3>
+          <p className={styles.sheetText}>{detail.soon.why}</p>
+          {instead.length && onPick ? <>
+            <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.instead}</h3>
+            <ul className={styles.sheetAlts}>{instead.map((item) => <li key={item.id}>
+              <button type="button" className={styles.sheetAlt} onClick={() => onPick(item)} data-explore-sheet-instead={item.id}>
+                <span className={styles.sheetAltIcon} aria-hidden="true">{EXPLORE_TASK_EMOJI[item.id]}</span><span className={styles.sheetAltText}><b>{item.title}</b><small>{item.line}</small></span><ChevronRight size={20} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </li>)}</ul>
+          </> : null}
+        </section> : null}
+        {detail ? <>
+          <hr className={styles.sheetRule} />
+          <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.does}</h3>
+          <ol className={styles.steps} data-explore-sheet-part="does">{detail.does.map((line, index) => <li key={line}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span><span>{line}</span></li>)}</ol>
+          <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.bring}</h3>
+          <ul className={styles.sheetDots} data-explore-sheet-part="bring">{detail.bring.map((line) => <li key={line}>{line}</li>)}</ul>
+          <p className={styles.sheetNote}>{EXPLORE_SHEET_TEXT.bringNote}</p>
+          <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.get}</h3>
+          <ul className={styles.sheetDots} data-explore-sheet-part="get">{detail.get.map((line) => <li key={line}>{line}</li>)}</ul>
+        </> : null}
+        {self.length > 0 && <>
+          <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.self}</h3>
+          <ol className={styles.steps} data-explore-sheet-part="self">{self.map((step, index) => <li key={step}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span><span>{step}</span></li>)}</ol>
+        </>}
+        <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.tools}</h3>
+        <ul className={styles.sheetTools} data-explore-sheet-part="tools">{task.tools.map((tool) => <li key={tool}><b>{EXPLORE_TOOLS[tool].label}</b><span>{EXPLORE_TOOL_LINE[tool]}</span></li>)}</ul>
+      </div>
       <div className={styles.sheetFoot}>
         {href ? <a href={href} className={styles.sheetStart} data-explore-sheet-start="">이 일 맡기기</a> : <span className={styles.sheetSoon} data-explore-sheet-soon="">준비 중</span>}
       </div>

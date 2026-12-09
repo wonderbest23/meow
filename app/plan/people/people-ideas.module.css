@@ -3,6 +3,9 @@
  *   묶음 제목 = 묶음 머리(48 · 17 굵게 · 왼쪽 16) · 고르기 칩 = 칩 실측(32 · 사이 8 · 고르면 검정, 글 15 · 500)
  *   카드 = 흰 카드 r21 · 사이 12 · 안쪽 16 · 이름 17 굵게 · 설명 14(#000 50%) · [해 보기] = 검정 알약 43
  *   첫 화면(시트) 줄 = 만들기 시트 줄 바탕 #FAFAFA · 제목 16 · 설명 14 · 줄 높이 = 사람 줄 56 · 큰 단추 = 사람 추가 시트 단추(48)
+ *   시트 머리 = 시트 제목 줄(19 굵게 · 위 18 · 아래 16 — components/talk-sheet.module.css .title) + 오른쪽 닫기 원(칩 바탕 · 36)
+ *   맨 아래 단추 줄(.dock) = 시트 스크롤 판 바닥에 붙는다(sticky) — 시트 아래 여백(안전 영역 + 20)만큼 내려 그 여백을 흰 바탕으로 덮는다
+ *   둘째 단추(.second) = 큰 단추와 같은 크기 · 칩 바탕(#F4F4F4) · '예시' 꼬리(.sample) = 칩 바탕 작은 알약
  * 시험: scripts/people-ideas.test.ts(값 = 표) · scripts/ui-rules.d/people-ideas.mjs(375 · 412 화면)
  */
 .wrap { display: grid; gap: 12px; min-width: 0; }
@@ -44,13 +47,22 @@ button.row { cursor: pointer; }
 .side { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .message { margin: 0; padding: 16px; border-radius: 12px; background: #fafafa; color: #000000; font-size: 16px; line-height: 22px; word-break: keep-all; }
 .action { min-height: 48px; border: 0; border-radius: 24px; background: #000000; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer; }
-.draft { margin: 0; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; text-align: center; word-break: keep-all; }
+a.action, .second { display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 0 16px; text-align: center; text-decoration: none; }
+.second { min-height: 48px; border-radius: 24px; background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 700; }
+.dock { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); z-index: 1; display: grid; gap: 8px; margin: 0 -16px calc(-1 * (env(safe-area-inset-bottom) + 20px)); padding: 12px 16px calc(env(safe-area-inset-bottom) + 20px); background: #ffffff; }
+.hint { margin: 0; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; word-break: keep-all; }
+.sample { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #f4f4f4; color: rgb(0 0 0 / .5); font-size: 13px; line-height: 18px; vertical-align: top; }
+.sheetHead { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 8px; margin: 18px 0 16px; }
+.sheetTitle { grid-column: 2; margin: 0; color: #000000; font-size: 19px; font-weight: 700; line-height: 26px; text-align: center; word-break: keep-all; }
+.close { grid-column: 3; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: #f4f4f4; color: #000000; cursor: pointer; }
+.close svg { width: 20px; height: 20px; }
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
-:global(html[data-app-theme="dark"]) :is(.head, .name, .when, .chip, .row, .message) { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) :is(.count, .line, .tag, .note, .blockTitle, .rowValue, .stepNo, .draft, .group, .none, .soft) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.head, .name, .when, .chip, .row, .message, .sheetTitle, .close, .second) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.count, .line, .tag, .note, .blockTitle, .rowValue, .stepNo, .hint, .sample, .group, .none, .soft) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) :is(.idea) { background: var(--ui-card); }
-:global(html[data-app-theme="dark"]) :is(.chip, .row, .message) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) :is(.chip, .row, .message, .close, .second, .sample) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .dock { background: var(--app-panel); }
 :global(html[data-app-theme="dark"]) .chip[aria-pressed="true"], :global(html[data-app-theme="dark"]) :is(.open, .action) { background: var(--ui-ink); color: var(--ui-on-ink); }
 :global(html[data-app-theme="dark"]) .soft { background: transparent; }
 :global(html[data-app-theme="dark"]) .soft[aria-pressed="true"] { background: var(--ui-chip); color: var(--ui-ink); }

@@ -58,8 +58,13 @@ export AGENT_VAULT_LOG_ENABLED="${AGENT_VAULT_LOG_ENABLED:-1}"
 export ACCOUNT_PROTECTION_ENABLED="${ACCOUNT_PROTECTION_ENABLED:-1}"
 # 사업(대화)별 알림 끄기 — 미리보기에서만 켠다(운영 기본값은 꺼짐). 음성 대화 화면은 미리보기 쿠키(syn_calls=1)를 단 운영자에게 켜진다(lib/talk/calls-server.ts)
 export TALK_ROOM_MUTE_ENABLED="${TALK_ROOM_MUTE_ENABLED:-1}"
-# 사람 탭 · 직원 연결 아이디어 시안(lib/people/ideas.ts) — 미리보기에서만 켠다(운영 설정에는 없다 · 기본 꺼짐). 운영자 계정에게만, 저장 없음
+# 사람 탭 · 직원 연결 아이디어(lib/people/ideas.ts) — 운영 설정에서도 켜져 있다. 로그인한 모든 계정에게, 큰 단추는 대화로 넘긴다(저장 없음)
 export PEOPLE_IDEAS_ENABLED="${PEOPLE_IDEAS_ENABLED:-1}"
+# 문자 · 알림톡 · 전자서명 연결과 보내기(lib/integrations) — 미리보기에서는 둘 다 켠다. 업체는 가짜(lib/integrations/fake-vendors.ts · 실제 호출 0원),
+# 연결 열쇠는 이번 실행에만 쓰는 무작위 32바이트(저장소 · 운영 값과 무관)
+export INTEGRATIONS_CONNECT_ENABLED="${INTEGRATIONS_CONNECT_ENABLED:-1}"
+export INTEGRATIONS_SEND_ENABLED="${INTEGRATIONS_SEND_ENABLED:-1}"
+export CONNECT_VAULT_KEY="${CONNECT_VAULT_KEY:-$(openssl rand -base64 32)}"
 # 셸에 남아 있을지 모르는 운영 DB·다른 AI 키를 지운다
 unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY OPENAI_API_KEY
 

@@ -6,6 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Lock, Plus, Search } from "lucide-react";
 import { ALL, APPS_TITLE, CONNECT_DRAFT_KEY, CONNECT_DRAFT_TAIL, TALK_CONNECT_PARAM, appGroups, appHref, appPills, appsLookVars, connectDraft, connectedApps, searchApps, type AppFilter, type AppItem } from "../../../../lib/connect/apps";
 import { AppTile } from "./AppTile";
+import { IntegrationsSection } from "./IntegrationsSection";
+import type { IntegrationView } from "../../../../lib/integrations/service";
 import styles from "./apps.module.css";
 import { ScreenBackdrop } from "../../../../components/screen-backdrop";
 
@@ -19,7 +21,7 @@ import { ScreenBackdrop } from "../../../../components/screen-backdrop";
  */
 type View = AppFilter | "connected";
 
-export function AppsScreen({ items, focusSearch }: { items: ReadonlyArray<AppItem>; focusSearch: boolean }) {
+export function AppsScreen({ items, focusSearch, integrations = null, openIntegration = null }: { items: ReadonlyArray<AppItem>; focusSearch: boolean; integrations?: { items: IntegrationView[]; send: boolean } | null; openIntegration?: string | null }) {
   const router = useRouter();
   const [view, setView] = useState<View>(ALL);
   const [query, setQuery] = useState("");
@@ -75,6 +77,8 @@ export function AppsScreen({ items, focusSearch }: { items: ReadonlyArray<AppIte
       </h2>
       {group.rows.map((item) => <AppRow key={item.key} item={item} />)}
     </section>)}
+
+    {!searching && view === ALL && integrations && <IntegrationsSection items={integrations.items} send={integrations.send} open={openIntegration} />}
 
     {draft && <section className={styles.group} data-apps-group="ask">
       <button type="button" className={styles.row} onClick={ask} data-apps-ask="">

@@ -30,3 +30,15 @@
 .unread { justify-self: stretch; min-width: 0; }
 .unread > summary { min-height: 32px; color: var(--app-muted); font-size: .8125rem; line-height: 32px; cursor: pointer; }
 .unread ul { display: grid; gap: 4px; margin: 0; padding: 0 0 0 16px; color: var(--app-body); font-size: .875rem; line-height: 1.6; }
+
+/* 서류 표 체크리스트(lib/documents/card.ts)의 펼친 줄 — 칸 이름 64 · 손은 둘러보기 칩 모양(알약 32 · 15 · 500 · 테두리 없음), 색은 --app-* 토큰 */
+.reqDetail { display: grid; gap: 10px; margin: 0 0 10px; min-width: 0; }
+.facts { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--app-raised); }
+.facts > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: baseline; min-width: 0; }
+.facts dt { color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
+.facts dd { min-width: 0; margin: 0; color: var(--app-body); font-size: .875rem; line-height: 1.6; }
+.hands { display: flex; flex-wrap: wrap; gap: 8px; }
+.act { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--app-raised); color: var(--app-text); font-size: .9375rem; font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.act[data-on] { background: var(--app-text); color: var(--app-surface); }
+.act:disabled { opacity: .6; cursor: default; }
+.act:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }

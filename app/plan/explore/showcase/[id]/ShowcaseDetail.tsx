@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { EXPLORE_TASK_EMOJI, EXPLORE_TASKS, exploreStartHref } from "../../../../../lib/explore/tasks";
+import { EXPLORE_TASK_EMOJI, EXPLORE_TASKS } from "../../../../../lib/explore/tasks";
 import {
-  SHOWCASE_COLLAB_KINDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_NOTE_TEXT, SHOWCASE_QUESTION_MAX,
-  showcaseManLabel, showcaseMonthProfit, showcaseStartTotal, showcaseAmounts, showcaseBackerFaces, showcaseCampaignOpen, showcaseCategoryLabel, showcaseCollabLabel, showcaseCostLabel, showcasePayback, showcaseRevenueLabel, showcaseStageLine, showcaseStartHref,
+  SHOWCASE_COLLAB_KINDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_NOTE_TEXT, SHOWCASE_QUESTION_MAX, SHOWCASE_RISKS,
+  showcaseManLabel, showcaseMonthProfit, showcaseStartTotal, showcaseBackerFaces, showcaseCampaignFull, showcaseCampaignOpen, showcaseCategoryLabel, showcaseCollabLabel, showcaseCostLabel, showcaseDefaultAmount, showcasePayback, showcaseRevenueLabel, showcaseStageLine, showcaseStartHref, showcaseStepHref,
   type ShowcaseBusiness, type ShowcaseCollabKind,
 } from "../../../../../lib/explore/showcase-data";
 import { browserShowcaseStorage, createMockShowcaseRepository, showcaseRegularOpen, type ShowcaseReaction, type ShowcaseViewerState } from "../../../../../lib/explore/showcase-store";
 import { SubScreen } from "../../../my/SubScreen";
 import explore from "../../explore.module.css";
 import styles from "../../showcase.module.css";
+import { InvestConfirm } from "./InvestConfirm";
 import InvestPanel, { won } from "./InvestPanel";
 import { OwnerSheet } from "./OwnerSheet";
 
@@ -29,7 +30,9 @@ import { OwnerSheet } from "./OwnerSheet";
  *   news     소식(진행 글) — 있을 때만
  *   backers  참여한 사람들(얼굴 원 겹쳐 놓기) — 모집 중인 사업만
  *   more     협업 제안 · 질문 남기기(줄을 누르면 그 자리에서 펼침)
- *   dock     아래 고정 검정 알약 하나 — 모집 중이면 [○원 모의 투자하기 / 참여하기](누른 뒤에는 취소), 아니면 [이 사업처럼 시작하기]
+ *   dock     아래 고정 검정 알약 하나 — 모집 중이면 [○원 모의 투자하기 / 참여하기](누르면 확인 시트 InvestConfirm 이 먼저 — 넣은 뒤에는 취소), 아니면 [이 사업처럼 시작하기]
+ *            아래에서 한 일(취소)의 결과 한 줄은 단추 바로 위에(맨 위 상태 줄은 내려와 있으면 안 보인다)
+ *   시작 노트의 단계 줄 · [이 사업처럼 시작하기]는 대화 초안에 이 사업 맥락(이름 · 업종 · 지역 · 한 줄)이 이어진다(주소에는 번호만 — showcaseStepHref · showcaseStartHref)
  * 행동은 모두 이 기기에만 남는다 · 누르면 반드시 무엇이 바뀐다(ui-rules '죽은 단추 없음'). 실제 돈은 오가지 않는다(모의).
  * 틀 안 화면이라 틀 부품만 쓴다 — 규칙 시험: scripts/frame-vocabulary.test.ts · scripts/ui-rules.d/showcase-frame.mjs
  */
@@ -37,10 +40,6 @@ export const SHOWCASE_DETAIL_TITLE = "사업 구경";
 export const SHOWCASE_BACK = { href: "/plan/explore#showcase", label: "찾아보기로 돌아가기" };
 type Panel = "collab" | "question" | null;
 const EMPTY: ShowcaseViewerState = { cheered: false, saved: false, regular: false, invest: null, collab: null, questions: [] };
-const RISKS = {
-  share: ["장사가 안 되면 넣은 돈보다 적게 돌려받아요", "가게가 문을 닫으면 돌려받지 못할 수 있어요", "중간에 되팔거나 먼저 돌려받기 어려워요"],
-  reward: ["보상이 늦어지거나 바뀔 수 있어요", "가게 사정으로 보상을 받지 못할 수 있어요"],
-} as const;
 
 export default function ShowcaseDetail({ business, realSlot = false }: { business: ShowcaseBusiness; /** 실제 결제 자리('준비 중') — 운영자 전용 스위치, 기본 꺼짐 */ realSlot?: boolean }) {
   const repo = useMemo(() => createMockShowcaseRepository(browserShowcaseStorage()), []);
@@ -53,7 +52,9 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
   const [collab, setCollab] = useState<ShowcaseCollabKind | null>(null);
   const [question, setQuestion] = useState("");
   const [now, setNow] = useState(() => new Date());
-  const [amount, setAmount] = useState<number>(() => { const amounts = campaign ? showcaseAmounts(campaign) : []; return amounts.includes(10_000) ? 10_000 : amounts[0] ?? 0; });
+  const [amount, setAmount] = useState<number>(() => (campaign ? showcaseDefaultAmount(campaign) : 0));
+  const [confirming, setConfirming] = useState(false);
+  const [dockStatus, setDockStatus] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -61,16 +62,28 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
     return () => { live = false; };
   }, [repo, business]);
 
-  async function act(reaction: ShowcaseReaction, done: (next: ShowcaseViewerState) => string) {
+  // 결과 한 줄은 누른 자리 가까이 — 맨 위 칩(응원 · 저장 · 단골)은 맨 위 줄, 협업 · 질문은 그 펼친 칸 안
+  const [statusAt, setStatusAt] = useState<"hero" | "panel">("hero");
+  async function act(reaction: ShowcaseReaction, done: (next: ShowcaseViewerState) => string, at: "hero" | "panel" = "hero") {
+    setStatusAt(at);
     const result = await repo.react(business.id, reaction);
-    if (!result.ok) { setStatus(result.message); return; }
+    if (!result.ok) { setStatus(result.message); return result; }
     setState(result.state); setCheers(await repo.cheers(business)); setStatus(done(result.state));
+    return result;
+  }
+  // 아래 고정 자리에서 한 일 — 결과 한 줄을 단추 바로 위에
+  async function actDock(reaction: ShowcaseReaction, done: string) {
+    const result = await repo.react(business.id, reaction);
+    if (!result.ok) { setDockStatus(result.message); return; }
+    setState(result.state); setCheers(await repo.cheers(business)); setDockStatus(done);
   }
   const toggle = (next: Panel) => setPanel((current) => (current === next ? null : next));
   const start = showcaseStartHref(business.id);
   const did = business.did.map((id) => EXPLORE_TASKS.find((task) => task.id === id)?.title).filter(Boolean) as string[];
   const stageLine = showcaseStageLine(business, now);
+  // 모집 기간 안 · 넣은 것 취소는 다 모았어도 된다 / 새로 넣기는 목표를 다 모으지 않았을 때만
   const open = campaign ? showcaseCampaignOpen(campaign, now) : false;
+  const full = campaign ? showcaseCampaignFull(campaign) : false;
   const payback = campaign ? showcasePayback(campaign) : null;
   const verb = payback === "reward" ? "참여" : "투자";
 
@@ -85,10 +98,10 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
       <p className={styles.small} role="note" data-showcase-example="">{SHOWCASE_EXAMPLE_LABEL} · 이름과 숫자는 지어낸 것이에요</p>
       <div className={styles.actions}>
         <button type="button" className={explore.chip} aria-pressed={state.cheered} onClick={() => act({ kind: "cheer" }, (next) => (next.cheered ? "응원했어요" : "응원을 거뒀어요"))} data-showcase-action="cheer">{state.cheered ? "응원했어요" : "응원하기"}</button>
-        <button type="button" className={explore.chip} aria-pressed={state.saved} onClick={() => act({ kind: "save" }, (next) => (next.saved ? "저장했어요 · 찾아보기 '저장함'에서 다시 볼 수 있어요" : "저장을 뺐어요"))} data-showcase-action="save">{state.saved ? "저장됨" : "관심 저장"}</button>
+        <button type="button" className={explore.chip} aria-pressed={state.saved} onClick={() => act({ kind: "save" }, (next) => (next.saved ? "저장했어요 · 사업 구경 '내 참여 · 저장'에서 다시 볼 수 있어요" : "저장을 뺐어요"))} data-showcase-action="save">{state.saved ? "저장됨" : "관심 저장"}</button>
         {showcaseRegularOpen(business) ? <button type="button" className={explore.chip} aria-pressed={state.regular} onClick={() => act({ kind: "regular" }, (next) => (next.regular ? "단골 관심을 표시했어요" : "단골 관심을 뺐어요"))} data-showcase-action="regular">{state.regular ? "단골이에요" : "단골 되기"}</button> : null}
       </div>
-      <p className={styles.status} role="status" data-showcase-status="">{status}</p>
+      <p className={styles.status} role="status" data-showcase-status="">{statusAt === "hero" ? status : ""}</p>
     </section>
 
     <section className={styles.layer} data-showcase-layer="owner">
@@ -135,7 +148,7 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
       </> : null}
       <p className={styles.noteHead}>{SHOWCASE_NOTE_TEXT.steps}</p>
       <ol className={styles.stepList} data-showcase-note="steps">{business.note.steps.map((id, index) => {
-        const task = EXPLORE_TASKS.find((item) => item.id === id), href = task ? exploreStartHref(task) : null;
+        const task = EXPLORE_TASKS.find((item) => item.id === id), href = showcaseStepHref(business.id, id);
         return task && href ? <li key={id}><Link href={href} className={styles.rowLink} data-showcase-step={id}><span className={styles.stepText}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span>{EXPLORE_TASK_EMOJI[id]} {task.title}</span><ChevronRight size={20} strokeWidth={2} aria-hidden="true" /></Link></li> : null;
       })}</ol>
       <p className={styles.text} data-showcase-caution=""><b>{SHOWCASE_NOTE_TEXT.caution}</b> · {business.note.caution}</p>
@@ -147,7 +160,7 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
     <section className={styles.layer} data-showcase-layer="risks">
       <h2>위험 · 알아 둘 것</h2>
       <ul className={styles.bullets}>
-        {(payback ? RISKS[payback] : []).map((line) => <li key={line}>{line}</li>)}
+        {(payback ? SHOWCASE_RISKS[payback] : []).map((line) => <li key={line}>{line}</li>)}
         {campaign ? <li>마감 전까지는 언제든 취소할 수 있어요</li> : null}
         <li>응원 · 질문{campaign ? ` · 모의 ${verb}` : ""}는 이 기기에만 남아요</li>
       </ul>
@@ -170,31 +183,36 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
       <button type="button" className={styles.rowLink} aria-expanded={panel === "collab"} onClick={() => toggle("collab")} data-showcase-toggle="collab">협업 제안{state.collab ? " · 보냄" : ""}<ChevronRight size={20} strokeWidth={2} aria-hidden="true" /></button>
       {panel === "collab" ? <div className={styles.open} data-showcase-panel="collab">
         <p className={styles.small}>예시 사업이라 사장님께 전해지지 않아요</p>
+        {statusAt === "panel" && status ? <p className={styles.status} role="status" data-showcase-panel-status="">{status}</p> : null}
         {state.collab ? <>
           <p className={styles.text}>{showcaseCollabLabel(state.collab)} 제안을 남겼어요</p>
-          <div className={styles.actions}><button type="button" className={explore.chip} onClick={() => act({ kind: "collab", collab: null }, () => "협업 제안을 거뒀어요")} data-showcase-action="collab-cancel">제안 거두기</button></div>
+          <div className={styles.actions}><button type="button" className={explore.chip} onClick={() => act({ kind: "collab", collab: null }, () => "협업 제안을 거뒀어요", "panel")} data-showcase-action="collab-cancel">제안 거두기</button></div>
         </> : <>
           <div className={styles.pickRow} role="group" aria-label="협업 종류">
             {SHOWCASE_COLLAB_KINDS.map((kind) => <button key={kind.id} type="button" className={explore.chip} aria-pressed={collab === kind.id} onClick={() => setCollab(kind.id)} data-showcase-collab={kind.id}>{kind.label}</button>)}
           </div>
-          <button type="button" className={`${explore.sheetStart} ${styles.press}`} disabled={!collab} onClick={() => collab && act({ kind: "collab", collab }, () => "협업 제안을 남겼어요")} data-showcase-action="collab">제안 남기기</button>
+          <button type="button" className={`${explore.sheetStart} ${styles.press}`} disabled={!collab} onClick={() => collab && act({ kind: "collab", collab }, () => "협업 제안을 남겼어요 · 예시라 실제로 전해지지는 않아요", "panel")} data-showcase-action="collab">제안 남기기</button>
         </>}
       </div> : null}
       <button type="button" className={styles.rowLink} aria-expanded={panel === "question"} onClick={() => toggle("question")} data-showcase-toggle="question">질문 남기기{state.questions.length ? ` · ${state.questions.length}` : ""}<ChevronRight size={20} strokeWidth={2} aria-hidden="true" /></button>
       {panel === "question" ? <div className={styles.open} data-showcase-panel="question">
         <p className={styles.small}>예시 사업이라 답이 오지 않아요</p>
+        {statusAt === "panel" && status ? <p className={styles.status} role="status" data-showcase-panel-status="">{status}</p> : null}
         <textarea className={styles.field} aria-label="질문" value={question} maxLength={SHOWCASE_QUESTION_MAX} placeholder="궁금한 점을 적어 주세요" onChange={(event) => setQuestion(event.target.value)} data-showcase-question="" />
-        <button type="button" className={`${explore.sheetStart} ${styles.press}`} disabled={!question.trim()} onClick={() => act({ kind: "question", text: question }, () => { setQuestion(""); return "질문을 남겼어요"; })} data-showcase-action="question">질문 남기기</button>
+        <button type="button" className={`${explore.sheetStart} ${styles.press}`} disabled={!question.trim()} onClick={() => act({ kind: "question", text: question }, () => { setQuestion(""); return "질문을 남겼어요 · 이 기기에만 남고 답은 오지 않아요"; }, "panel")} data-showcase-action="question">질문 남기기</button>
         {state.questions.length ? <ul className={styles.questions}>{state.questions.map((item) => <li key={item.at}>{item.text}</li>)}</ul> : null}
       </div> : null}
     </div></section>
 
     <div className={styles.dock} data-showcase-dock="">
-      {campaign && open ? (state.invest
-        ? <button type="button" className={`${explore.sheetStart} ${styles.press}`} onClick={() => act({ kind: "invest", amount: null }, () => `모의 ${verb}를 취소했어요`)} data-showcase-action="invest-cancel"><span data-showcase-pledge="">모의 {verb} {won(state.invest.amount)}</span> · 취소하기</button>
-        : <button type="button" className={`${explore.sheetStart} ${styles.press}`} onClick={() => act({ kind: "invest", amount }, (next) => (next.invest ? `${won(next.invest.amount)} 모의 ${verb}했어요` : ""))} data-showcase-action="invest">{won(amount)} 모의 {verb}하기</button>)
+      {dockStatus ? <p className={styles.dockStatus} role="status" data-showcase-dock-status="">{dockStatus}</p> : null}
+      {campaign && open && (state.invest || !full) ? (state.invest
+        ? <button type="button" className={`${explore.sheetStart} ${styles.press}`} onClick={() => actDock({ kind: "invest", amount: null }, `모의 ${verb}를 취소했어요 · 다시 고를 수 있어요`)} data-showcase-action="invest-cancel"><span data-showcase-pledge="">모의 {verb} {won(state.invest.amount)}</span> · 취소하기</button>
+        : <button type="button" className={`${explore.sheetStart} ${styles.press}`} disabled={!amount} onClick={() => { setDockStatus(""); setConfirming(true); }} data-showcase-action="invest">{won(amount)} 모의 {verb}하기</button>)
         : start ? <Link href={start} className={explore.sheetStart} data-showcase-action="start" data-showcase-dock-start="">이 사업처럼 시작하기 →</Link> : null}
     </div>
     {profile ? <OwnerSheet business={business} stageLine={stageLine} onClose={() => setProfile(false)} /> : null}
+    {confirming && campaign ? <InvestConfirm business={business} campaign={campaign} amount={amount} onClose={() => setConfirming(false)}
+      onConfirm={async () => { const result = await act({ kind: "invest", amount }, (next) => (next.invest ? `${won(next.invest.amount)} 모의 ${verb}했어요` : "")); return result.ok ? { ok: true } : { ok: false, message: result.message }; }} /> : null}
   </div></SubScreen>;
 }

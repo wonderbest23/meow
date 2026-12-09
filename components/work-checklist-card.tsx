@@ -3,35 +3,38 @@ import type { WorkCard } from "../lib/work/checklist";
 import { StatusBadge } from "./status-badge";
 import { TalkPill } from "./talk-pill";
 import styles from "./work-checklist-card.module.css";
+import { RequirementDetail, RequirementNotes, type RowHands } from "./work-requirement-detail";
 
 /*
  * 서류 준비 상황판 카드 — 대화 안에 넣는다. 내용은 lib/work/checklist.ts 의 boardCard 가 만든 것만 그린다(여기서 판단하지 않는다).
  * 카드마다 단추 하나(자율 채팅 규칙): 부르는 쪽이 지금 할 일 하나를 action 으로 준다(예: 묶음 받기). 없으면 단추가 없다.
  * 줄을 누르면 그 서류를 요청한 원문 문장이 펼쳐진다(단추가 아니라 details — 근거를 늘 확인할 수 있게).
  * 단추는 참고 앱에서 잰 부품(components/talk-pill — 검정 알약 42 가로 꽉). 카드 틀은 우리 것 그대로(명세 10 §7).
+ * 서류 표 체크리스트(card.task — lib/documents/card.ts)면 펼친 줄 안의 손과 출처는 work-requirement-detail.tsx 가 그린다(카드 단추 하나는 그대로).
  */
-export function WorkChecklistCard({ card, action, busy = false, children }: { card: WorkCard; action?: { label: string; onClick(): void } | { label: string; href: string; download: string } | null; busy?: boolean; children?: ReactNode }) {
+export function WorkChecklistCard({ card, action, busy = false, hands, children }: { card: WorkCard; action?: { label: string; onClick(): void } | { label: string; href: string; download: string } | null; busy?: boolean; hands?: RowHands; children?: ReactNode }) {
   return <section className={styles.card} data-talk-card="work" data-work-card={card.boardId}>
     <div className={styles.head}><strong>{card.title}</strong><small>{card.line}</small></div>
     {card.transcribed && <p className={styles.note}>캡처에서 읽은 글이에요. 틀린 곳이 있으면 알려 주세요.</p>}
     {card.rows.length > 0 && <ul className={styles.rows}>{card.rows.map((row) => <li key={row.id}>
       <details className={styles.row} data-work-row={row.status}>
         <summary>
-          <span className={styles.name}>{row.name}<small>{[row.condition ? "해당하실 때만" : null, row.source, row.where, row.due].filter(Boolean).join(" · ")}</small></span>
+          <span className={styles.name}>{row.name}<small>{card.task ? [row.condition, row.where].filter(Boolean).join(" · ") : [row.condition ? "해당하실 때만" : null, row.source, row.where, row.due].filter(Boolean).join(" · ")}</small></span>
           <StatusBadge tone={row.tone} done={row.status === "ready"}>{row.statusLabel}</StatusBadge>
         </summary>
-        <dl className={styles.detail}>
+        {card.task ? <RequirementDetail row={row} hands={hands} /> : <dl className={styles.detail}>
           <div><dt>요청 글</dt><dd>“{row.reason}”</dd></div>
           {row.condition && <div><dt>조건</dt><dd>“{row.condition}”</dd></div>}
           {row.files.length > 0 && <div><dt>파일</dt><dd>{row.files.join(", ")}</dd></div>}
           {row.blanks.length > 0 && <div><dt>빈칸</dt><dd>{row.blanks.join(", ")}</dd></div>}
-        </dl>
+        </dl>}
       </details>
     </li>)}</ul>}
     {card.unread.length > 0 && <details className={styles.unread} data-work-unread>
       <summary>읽지 못한 부분 {card.unread.length}곳</summary>
       <ul>{card.unread.map((passage) => <li key={passage}>{passage}</li>)}</ul>
     </details>}
+    {card.task && <RequirementNotes card={card} />}
     {children}
     {action && ("href" in action
       ? <TalkPill href={action.href} download={action.download}>{action.label}</TalkPill>

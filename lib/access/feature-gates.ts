@@ -59,7 +59,7 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   // 둘러보기 · 사람
   { file: "app/plan/explore/page.tsx", see: 1, operator: 0, open: ["둘러보기 참고 보드"], keep: [] },
   { file: "app/plan/explore/showcase/[id]/page.tsx", see: 0, operator: 1, open: [], keep: ["실제 결제 자리(돈)"] },
-  { file: "app/plan/people/page.tsx", see: 3, operator: 0, open: ["직원 연결 아이디어 시안(PEOPLE_IDEAS_ENABLED)", "일 지도 입구(STAFF_MAP_ENABLED — 기본 꺼짐)", "업무 가르치기 입구(STAFF_LEARN_ENABLED — 기본 꺼짐)"], keep: [] },
+  { file: "app/plan/people/page.tsx", see: 2, operator: 0, open: ["일 지도 입구(STAFF_MAP_ENABLED — 기본 꺼짐)", "업무 가르치기 입구(STAFF_LEARN_ENABLED — 기본 꺼짐)"], keep: [] }, // 직원 연결 아이디어(PEOPLE_IDEAS_ENABLED)는 운영자 문이 아니다 — 문을 지난 모든 계정(gate.ok · 2026-12-08)
   { file: "app/plan/people/work-map/page.tsx", see: 1, operator: 0, open: ["일 지도 화면(STAFF_MAP_ENABLED — 기본 꺼짐)"], keep: [] },
   { file: "lib/staff-map/server.ts", see: 1, operator: 0, open: ["일 지도 — 판단을 넘긴다"], keep: [] },
   { file: "app/plan/people/learn/page.tsx", see: 1, operator: 0, open: ["업무 가르치기 화면(STAFF_LEARN_ENABLED — 기본 꺼짐)"], keep: [] },
