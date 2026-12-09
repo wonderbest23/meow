@@ -22,7 +22,7 @@ async function main() {
   const { searchPool } = await import("../lib/providers/pool");
   const { PRICED_SERVICES } = await import("../lib/providers/services");
   const { APPLY_TOOL } = await import("../lib/apply/tool");
-  const { APPLY_SAY } = await import("../lib/apply/copy");
+  const { APPLY_AFTER_COMPARE } = await import("../lib/apply/copy");
 
   function context(said: string[]) {
     const events: TalkEvent[] = [];
@@ -47,7 +47,7 @@ async function main() {
       const apply = cards()[1];
       assert.ok(apply.kind === "apply" && apply.apply === row.next, `${row.id}: 신청 종류 ${row.next}`);
       assert.equal(apply.kind === "apply" ? apply.prefill.region : "", "서울 마포구", `${row.id}: 지역 칸`);
-      assert.ok(ctx.turn!.tail!.join(" ").includes(APPLY_SAY[row.next as "tax" | "office"]), "덧붙는 글이 신청서를 말한다");
+      assert.ok(ctx.turn!.tail!.join(" ").includes(APPLY_AFTER_COMPARE[row.next as "tax" | "office"]), "덧붙는 글이 신청서를 말한다(비교 뒤 한 줄 — 2026-12-09 점검 4차)");
       assert.ok(!/신청할까요/.test(ctx.turn!.tail!.join(" ")), "묻지 않는다");
       assert.equal(typeof show.ends === "function" ? show.ends(out) : show.ends, true, "차례가 끝난다(묻는 걸음 없음)");
     }

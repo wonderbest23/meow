@@ -37,9 +37,12 @@
       "id": "income-tax-period",
       "question": "종합소득세 신고는 언제 하나요?",
       "match": [["종합소득세", "신고"], ["종합소득세", "언제"], ["종합소득세", "기간"], ["종합소득세", "납부"], ["종소세"], ["성실신고"]],
-      "answer": "전년도 소득을 다음 해 5월 1일~5월 31일에 신고 · 납부해요. 성실신고확인서를 내는 사업자는 5월 1일~6월 30일이에요. 마감일이 토요일이나 공휴일이면 그다음 날까지예요(2025년 귀속분은 2026년 6월 1일까지).",
+      "answer": "전년도 소득을 다음 해 5월 1일~5월 31일에 신고 · 납부해요. 성실신고확인서를 내는 사업자는 5월 1일~6월 30일이에요. 마감일이 토요일 · 일요일 · 공휴일이면 그다음 날까지예요. {next}",
+      "law": "국세기본법 제5조",
+      "deadlines": [{ "label": "종합소득세 신고 · 납부 마감", "month": 5, "day": 31 }, { "label": "성실신고확인 대상", "month": 6, "day": 30 }],
       "sources": [
-        { "name": "국세청 종합소득세 신고납부기한", "url": "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?mi=2225&cntntsId=7665" }
+        { "name": "국세청 종합소득세 신고납부기한", "url": "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?mi=2225&cntntsId=7665" },
+        { "name": "국가법령정보센터 국세기본법 제5조", "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=289999&efYd=20261002&chrClsCd=010202&ancYnChk=0" }
       ],
       "checked": "2026-12-09"
     },

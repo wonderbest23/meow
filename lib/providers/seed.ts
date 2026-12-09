@@ -16,7 +16,7 @@ export const SEED_PAGES_MAX = 3;
 export const SEED_LIMITS = { timeoutMs: 6000, maxBytes: 1_500_000, cacheMs: 6 * 60 * 60 * 1000, rows: 5 } as const;
 export const SEED_AGENT = "OneulstartPriceReader/1.0 (+https://oneulstart.com)";
 export type SeedRow = { name: string; price: string; unit: string; region: string; url: string; place: Place | null };
-export type SeedResult = { rows: SeedRow[]; scope: "unit" | "sido" | "none"; label: string; hosts: string[]; read: string[]; skipped: Array<{ url: string; why: string }> };
+export type SeedResult = { rows: SeedRow[]; /** national: 손님 지역에 줄이 없고 전국 어디서나 받는 곳의 줄만 */ scope: "unit" | "sido" | "national" | "none"; label: string; hosts: string[]; read: string[]; skipped: Array<{ url: string; why: string }> };
 export type SeedFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 type Hub = { path: string; sido: string; name: string; sigungu?: string; area?: string };
@@ -42,7 +42,9 @@ export function readFindsemusaHub(html: string, pageUrl: string, hint: Place | n
   return out;
 }
 
-/** 코워크시티 비상주 지점 목록 — 카드(이름 · 주소 · 1년 값) + 지점 상세 주소는 페이지의 ItemList(JSON-LD) */
+/** 코워크시티 비상주 지점 목록 — 카드(이름 · 주소 · 1년 값) + 지점 상세 주소는 페이지의 ItemList(JSON-LD).
+ * 월 값은 페이지가 직접 적은 것만 덧붙인다(2026-12-09 점검 4차 11: '월 얼마'를 물었는데 1년 값만) — 제목의 '월 ○원부터'(연 결제를 달로 나눈 값, 페이지 글 그대로)가
+ * 그 카드의 1년 값 ÷ 12 와 같을 때 '월 ○원꼴', 페이지 요금 표(officePrices)의 개인 1년 값이 그 카드 값과 같을 때 개인 월 결제 값. 다른 값의 지점에는 붙이지 않는다 */
 export function readCoworkcityOffices(html: string, pageUrl: string): SeedRow[] {
   const urls = new Map<string, string>();
   for (const block of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
@@ -54,17 +56,24 @@ export function readCoworkcityOffices(html: string, pageUrl: string): SeedRow[] 
       }
     } catch { /* 읽지 못한 자료 블록은 건너뛴다 */ }
   }
+  const plain = html.replace(/\\"/g, "\"");
+  const fromTitle = Number(decode(html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "").match(/월\s*([\d,]+)원부터/)?.[1].replace(/,/g, "") ?? NaN);
+  const plan = (name: string) => Number(plain.match(new RegExp(`"name":"${name}"[^}]*?"price":(\\d+)`))?.[1] ?? NaN);
+  const yearly = plan("개인/년"), monthly = plan("개인/월");
   const out: SeedRow[] = [];
   const clean = html.replace(/<!-- -->/g, "");
   for (const match of clean.matchAll(/<h3[^>]*>([^<]+)<\/h3>\s*<p[^>]*>([^<]+)<\/p>([\s\S]{0,1200}?)<span[^>]*>([\d,]+)원<\/span>/g)) {
     const name = decode(match[1]), address = decode(match[2]), price = `${match[4]}원`, url = urls.get(name) ?? "";
     if (!name || !url || !won(price)) continue;
-    out.push({ name: `코워크시티 ${name}`, price: `1년 ${price}`, unit: "1년 이용료", region: address, url, place: placeOf(address) });
+    const value = Number(match[4].replace(/,/g, ""));
+    const perMonth = Number.isFinite(fromTitle) && fromTitle * 12 === value ? `(월 ${fromTitle.toLocaleString("en-US")}원꼴)` : "";
+    const monthPlan = Number.isFinite(yearly) && Number.isFinite(monthly) && yearly === value ? ` · 월 결제 ${monthly.toLocaleString("en-US")}원` : "";
+    out.push({ name: `코워크시티 ${name}`, price: `1년 ${price}${perMonth}${monthPlan}`, unit: "1년 이용료", region: address, url, place: placeOf(address) });
   }
   return out;
 }
 
-/** 작심스페이스 전국 지점 — 줄마다 이름 · 주소 · '12개월 ○원' · 지점 상세 주소 */
+/** 작심스페이스 전국 지점 — 줄마다 이름 · 주소 · '12개월 ○원' · 페이지가 적은 '월 ○원/월'(있을 때만) · 지점 상세 주소 */
 export function readZaksimspaceLocations(html: string, pageUrl: string): SeedRow[] {
   const out: SeedRow[] = [];
   const clean = html.replace(/<!-- -->/g, "");
@@ -73,18 +82,95 @@ export function readZaksimspaceLocations(html: string, pageUrl: string): SeedRow
     const name = decode(item.match(/<p class="text-\[15px\][^"]*">([^<]+)/)?.[1] ?? "");
     const address = decode(item.match(/<p class="text-\[12px\][^"]*line-clamp-1">([^<]+)<\/p>/)?.[1] ?? "");
     const total = item.match(/(\d+)개월\s*([\d,]+원)/);
+    const month = item.match(/>월\s*([\d,]+원)<span[^>]*>\/월</)?.[1];
     const href = item.match(/href="(\/locations\/[^"]+)"/)?.[1] ?? "";
     const url = href ? absolute(href, pageUrl) : "";
     if (!name || !address || !total || !url || total[1] !== "12") continue;
-    out.push({ name: `작심스페이스 ${name}`, price: `1년 ${total[2]}`, unit: "1년 이용료", region: address, url, place: placeOf(address) });
+    out.push({ name: `작심스페이스 ${name}`, price: `1년 ${total[2]}${month ? `(월 ${month}꼴)` : ""}`, unit: "1년 이용료", region: address, url, place: placeOf(address) });
   }
   return out;
 }
 
-const READERS: Record<string, (html: string, pageUrl: string, hint: Place | null) => SeedRow[]> = {
-  "findsemusa-hub": readFindsemusaHub,
+/* 아래 읽는 법은 한 페이지가 곧 가격 페이지(줄 주소 = 읽은 페이지 — 표 줄 self) · 전국 어디서나 받는 곳(area 전국)이다 */
+const commaWon = (value: number) => `${value.toLocaleString("en-US")}원`;
+const strip = (text: string) => decode(text.replace(/<[^>]+>/g, " "));
+
+/** JSON-LD Offer(Product.offers · OfferCatalog) — 표 줄의 pick(상품 이름)만. 가격 · 단위 · 부가세 포함 여부는 자료 그대로 */
+export function readJsonLdOffers(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const picked = new Map<string, SeedRow>();
+  const unitWord: Record<string, string> = { "1회": "건당", 연: "1년", 월: "월" };
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    const item = node as Record<string, unknown>;
+    if (item["@type"] === "Offer" && typeof item.name === "string" && (source.pick ?? []).includes(item.name) && typeof item.price === "number" && item.priceCurrency === "KRW") {
+      const spec = (item.priceSpecification ?? {}) as { unitText?: unknown; valueAddedTaxIncluded?: unknown };
+      const unit = typeof spec.unitText === "string" ? unitWord[spec.unitText] ?? "" : "";
+      const vat = spec.valueAddedTaxIncluded === false ? "(부가세 별도)" : spec.valueAddedTaxIncluded === true ? "(부가세 포함)" : "";
+      if (!picked.has(item.name)) picked.set(item.name, { name: `${source.name} ${item.name}`, price: `${unit ? `${unit} ` : ""}${commaWon(item.price)}${vat}`, unit: source.unit, region: "", url: pageUrl, place: null });
+    }
+    for (const value of Object.values(item)) if (value && typeof value === "object") visit(value);
+  };
+  for (const block of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) { try { visit(JSON.parse(block[1])); } catch { /* 읽지 못한 자료 블록은 건너뛴다 */ } }
+  return [...picked.values()];
+}
+
+/** 헬프미 법인등기 비용 페이지 — 제목의 회사 종류 · '수수료' 묶음 값(부가세 포함) · '공과금' 묶음 값 */
+export function readHelpmeCorp(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const title = decode(html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "").split(" - ")[0].replace(/\s*등기 비용/, "").trim();
+  const group = (label: string) => html.match(new RegExp(`>${label}</span><span class="_groupPrice[^"]*"><strong>([\\d,]+)</strong>원`))?.[1];
+  const fee = group("수수료"), dues = group("공과금");
+  if (!title || !fee) return [];
+  return [{ name: `${source.name} ${title}`, price: `수수료 ${fee}원${dues ? `(공과금 ${dues}원 별도)` : ""}`, unit: source.unit, region: "", url: pageUrl, place: null }];
+}
+
+/** 상표맨 비용 안내 — 요금 카드(이름 · 합계 · 신청 주소). 합계는 페이지 말대로 관납료 · 부가세를 더한 값 */
+export function readMarkupPlans(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const out: SeedRow[] = [];
+  for (const match of html.matchAll(/<div class="mk-card mk-plan[^"]*">([\s\S]*?)<\/a>/g)) {
+    const card = match[1];
+    const name = strip(card.match(/<p class="mk-plan-k">([\s\S]*?)<\/p>/)?.[1] ?? "");
+    const sum = card.match(/mk-plan-sum"><dt>합계<\/dt><dd>([\d,]+원)<\/dd>/)?.[1] ?? "";
+    const href = absolute(card.match(/href="([^"]+)"/)?.[1] ?? "", pageUrl);
+    if (!name || !won(sum)) continue;
+    out.push({ name: `${source.name} ${name}`, price: `합계 ${sum}(관납료 포함)`, unit: source.unit, region: "", url: href || pageUrl, place: null });
+  }
+  return out;
+}
+
+/** 헬프미 상표 이용요금 — 상표출원 표의 총 비용(관납료+수수료) */
+export function readHelpmeTrademark(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const section = html.match(/<section id="application">([\s\S]*?)<\/section>/)?.[1] ?? "";
+  const total = section.match(/총 비용[\s\S]{0,120}?<span>([\d,]+)<\/span>원/)?.[1];
+  const head = strip(section.match(/<h2>([\s\S]*?)<\/h2>/)?.[1] ?? "");
+  if (!total || !head) return [];
+  return [{ name: `${source.name} ${head}`, price: `합계 ${total}원(관납료 포함)`, unit: source.unit, region: "", url: pageUrl, place: null }];
+}
+
+/** 시세 안내 표(포스커넥트 기기 페이지) — 첫 표의 열 이름(종류) × 값 줄(기기값 · 구매가 · 초기 비용 — 원이 든 칸만). 업체 가격이 아니라 안내 시세라 이름에 그렇게 적는다 */
+export function readPriceGuideTable(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const table = html.match(/<table[\s\S]*?<\/table>/)?.[0] ?? "";
+  const heads = [...(table.match(/<thead>([\s\S]*?)<\/thead>/)?.[1] ?? "").matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((cell) => strip(cell[1])).slice(1);
+  const out: SeedRow[] = [];
+  for (const row of table.matchAll(/<tr>\s*<th[^>]*>([\s\S]*?)<\/th>([\s\S]*?)<\/tr>/g)) {
+    const label = strip(row[1]);
+    if (!(source.rowsOf ?? []).includes(label)) continue;
+    [...row[2].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((cell) => strip(cell[1])).forEach((value, index) => {
+      if (heads[index] && /\d/.test(value) && /원/.test(value)) out.push({ name: `${source.name} · ${source.label ?? ""} ${heads[index]}`.replace(/\s+/g, " ").trim(), price: `${label} ${value}`, unit: source.unit, region: "", url: pageUrl, place: null });
+    });
+  }
+  return out;
+}
+
+const READERS: Record<string, (html: string, pageUrl: string, hint: Place | null, source: PriceSource) => SeedRow[]> = {
+  "findsemusa-hub": (html, url, hint) => readFindsemusaHub(html, url, hint),
   "coworkcity-offices": (html, url) => readCoworkcityOffices(html, url),
   "zaksimspace-locations": (html, url) => readZaksimspaceLocations(html, url),
+  "jsonld-offers": (html, url, _hint, source) => readJsonLdOffers(html, url, source),
+  "helpme-corp": (html, url, _hint, source) => readHelpmeCorp(html, url, source),
+  "markup-plans": (html, url, _hint, source) => readMarkupPlans(html, url, source),
+  "helpme-trademark": (html, url, _hint, source) => readHelpmeTrademark(html, url, source),
+  "price-guide-table": (html, url, _hint, source) => readPriceGuideTable(html, url, source),
 };
 export const SEED_READERS: readonly string[] = Object.keys(READERS);
 
@@ -161,9 +247,10 @@ export const clearSeedMemo = () => memo.clear();
 export async function seedRows(service: PricedService, regionWords: string, said: readonly string[], deps: { fetch: SeedFetch; now?: () => number }): Promise<SeedResult> {
   const target = targetPlace(regionWords, said);
   const empty: SeedResult = { rows: [], scope: "none", label: target ? placeLabel(target) : "", hosts: [], read: [], skipped: [] };
-  if (!service.sources.length || (service.regional && !target)) return empty;
+  const anyNational = service.sources.some((source) => source.area === "전국");
+  if (!service.sources.length || (service.regional && !target && !anyNational)) return empty;
   const now = deps.now?.() ?? Date.now();
-  const all: Array<SeedRow & { from: string }> = [];
+  const all: Array<SeedRow & { from: string; national: boolean }> = [];
   let pages = 0;
   for (const source of service.sources) {
     const read = READERS[source.reader];
@@ -178,22 +265,39 @@ export async function seedRows(service: PricedService, regionWords: string, said
       const html = await readText(page.url, deps.fetch, now, SEED_LIMITS.maxBytes);
       if (!html) { empty.skipped.push({ url: page.url, why: "unread" }); continue; }
       empty.read.push(page.url);
-      // 같은 업체는 한 번(같은 상세 주소 · 같은 이름 + 가격 — 시군구 허브와 시도 허브에 함께 나온다)
-      for (const row of read(html, page.url, page.hint)) if (row.url !== page.url && !all.some((seen) => seen.url === row.url || (seen.name === row.name && seen.price === row.price))) all.push({ ...row, from: new URL(page.url).hostname.replace(/^www\./, "") });
+      // 같은 업체는 한 번(같은 상세 주소 · 같은 이름 + 가격 — 시군구 허브와 시도 허브에 함께 나온다). 가격 페이지 자체가 줄인 곳(self)은 같은 주소에 상품 여럿 — 이름으로 가른다
+      for (const row of read(html, page.url, page.hint, source)) {
+        if (row.url === page.url && !source.self) continue;
+        const same = (seen: SeedRow) => (source.self ? seen.url === row.url && seen.name === row.name : seen.url === row.url) || (seen.name === row.name && seen.price === row.price);
+        if (!all.some(same)) all.push({ ...row, from: new URL(page.url).hostname.replace(/^www\./, ""), national: source.area === "전국" });
+      }
     }
   }
-  if (!target) return { ...empty, rows: all.slice(0, SEED_LIMITS.rows), scope: "none" };
-  const inUnit = all.filter((row) => placeWithin(row.place, target, "unit"));
-  const inSido = all.filter((row) => placeWithin(row.place, target, "sido"));
-  const chosen = target.unit && inUnit.length ? inUnit : inSido;
-  const scope = !chosen.length ? "none" : target.unit && inUnit.length ? "unit" : "sido";
-  // 가격 낮은 순, 같은 값이면 출처를 번갈아(한 사이트가 카드를 다 차지하지 않게)
-  const sorted = [...chosen].sort((a, b) => wonValue(a.price) - wonValue(b.price));
-  const seenHost = new Map<string, number>();
-  const ranked = sorted.map((row, index) => { const nth = seenHost.get(row.from) ?? 0; seenHost.set(row.from, nth + 1); return { row, key: wonValue(row.price) * 1000 + nth, index }; })
-    .sort((a, b) => a.key - b.key || a.index - b.index).map((item) => item.row);
-  const rows = ranked.slice(0, SEED_LIMITS.rows);
-  return { ...empty, rows: rows.map(({ from: _from, ...row }) => row), scope, label: scope === "sido" ? `${target.sido} 전체` : placeOf(regionWords)?.unit ? regionWords.trim() : placeLabel(target), hosts: [...new Set(rows.map((row) => row.from))] };
+  const finish = (chosen: typeof all, scope: SeedResult["scope"], label: string): SeedResult => {
+    const rows = fairPick(chosen, SEED_LIMITS.rows);
+    return { ...empty, rows: rows.map(({ from: _from, national: _national, ...row }) => row), scope: rows.length ? scope : "none", label, hosts: [...new Set(rows.map((row) => row.from))] };
+  };
+  const national = all.filter((row) => row.national);
+  if (!target) return finish(all, "none", "");
+  const inUnit = all.filter((row) => !row.national && placeWithin(row.place, target, "unit"));
+  const inSido = all.filter((row) => !row.national && placeWithin(row.place, target, "sido"));
+  if (target.unit && inUnit.length) return finish(inUnit, "unit", placeOf(regionWords)?.unit ? regionWords.trim() : placeLabel(target));
+  if (inSido.length) return finish(inSido, "sido", `${target.sido} 전체`);
+  if (national.length) return finish(national, "national", "전국");
+  return { ...empty, scope: "none" };
+}
+
+/**
+ * 카드에 올릴 줄 고르기 — 출처(사이트)마다 가격 낮은 순으로 줄을 세운 뒤 번갈아 하나씩 뽑고, 뽑힌 줄을 가격 순으로 놓는다.
+ * 2026-12-09 점검 4차 10 · 12: 한 사이트 줄이 조금 더 싸서 다섯 칸을 모두 차지했다(코워크시티 다섯 줄 · 작심스페이스 0줄). 사이트가 하나면 예전과 같다
+ */
+export function fairPick<T extends { price: string; from: string }>(rows: readonly T[], max: number): T[] {
+  const byHost = new Map<string, T[]>();
+  for (const row of rows) byHost.set(row.from, [...(byHost.get(row.from) ?? []), row]);
+  const queues = [...byHost.values()].map((list) => [...list].sort((a, b) => wonValue(a.price) - wonValue(b.price)));
+  const picked: T[] = [];
+  while (picked.length < max && queues.some((queue) => queue.length)) for (const queue of queues) { const next = queue.shift(); if (next && picked.length < max) picked.push(next); }
+  return picked.map((row, index) => ({ row, index })).sort((a, b) => wonValue(a.row.price) - wonValue(b.row.price) || a.index - b.index).map((item) => item.row);
 }
 const wonValue = (price: string) => Number(price.match(/([\d,]+)원/)?.[1].replace(/,/g, "") ?? Number.MAX_SAFE_INTEGER);
 
