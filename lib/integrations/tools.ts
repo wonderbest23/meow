@@ -2,6 +2,7 @@ import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
 import { OWN_SIGN_SHAPE, runOwnSignature } from "../sign-link/tool";
+import { missingDocumentAsk } from "./document-asks";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import { providersFor, type IntegrationEntry } from "./catalog";
 import type { Signer } from "./esign/port";
@@ -103,23 +104,28 @@ export const SEND_TEXT_TOOL: TalkTool = {
   },
 };
 
+/** 문서가 아직 없을 때 — AI 가 묻지 말고 먼저 이 도구를 부른다(무엇을 물을지는 표 · 코드가 정한다 — lib/integrations/document-asks.ts) */
+export const DOCUMENT_FIRST = "If the document is not in 모음함 yet (for example a 근로계약서 still to be made), call this tool straight away with document \"latest\" and write nothing before it: the service itself asks the founder the fixed details for that document type.";
 export const REQUEST_SIGNATURE_TOOL: TalkTool = {
   name: "request_signature", status: "ready", activity: STATUS_WORDS.command,
   when: "the founder asks you to get a document from their 모음함 (contract, 근로계약서, 약정서 …) signed electronically by someone - only for a person whose name the founder gave in this chat",
-  description: "Prepare an electronic signature request (모두싸인, from the founder's own account) for a document in the founder's 모음함. This only shows an approval card with the document name, signer, where the request goes and the deadline - nothing is sent until the founder taps the card button. `document`: the 모음함 item id, or \"latest\" for the document just made in this chat. `signer_name` and `signer_contact` (a mobile number → sent by KakaoTalk, or an email) exactly as the founder wrote them. `days`: 1-14 (default 7).",
+  description: "Prepare an electronic signature request (모두싸인, from the founder's own account) for a document in the founder's 모음함. This only shows an approval card with the document name, signer, where the request goes and the deadline - nothing is sent until the founder taps the card button. `document`: the 모음함 item id, or \"latest\" for the document just made in this chat. `signer_name` and `signer_contact` (a mobile number → sent by KakaoTalk, or an email) exactly as the founder wrote them. `days`: 1-14 (default 7). " + DOCUMENT_FIRST,
   input_schema: { type: "object", properties: {
     document: { type: "string", description: "모음함 item id, or \"latest\"." },
     signer_name: { type: "string", description: "Signer's name as the founder wrote it." },
     signer_contact: { type: "string", description: "Signer's mobile number or email, exactly as the founder wrote it." },
     days: { type: "number", description: "Days the signer has to sign (1-14, default 7)." },
   }, required: ["document", "signer_name", "signer_contact"] },
-  ends: (result) => ["waiting_for_approval", "needs_connection"].includes(String((result as { status?: unknown } | null)?.status)),
+  ends: (result) => ["waiting_for_approval", "needs_connection", "needs_details"].includes(String((result as { status?: unknown } | null)?.status)),
   available: (context) => Boolean(context.integrations),
   // 자체 서명 링크가 켜졌을 때만 설명 · 입력 모양이 바뀐다(받을 곳 없음). 꺼져 있으면 위 설명 · 모양 그대로
   shape: (context) => (context.integrations?.ownSign ? OWN_SIGN_SHAPE : null),
   async run(context: TalkToolContext, input, callId) {
     const integrations = context.integrations;
     if (!integrations) return { error: "signature requests are not available right now" };
+    // 문서가 아직 없고 이번 말이 표의 문서 종류(근로계약서 …)면 고정 목록을 코드가 묻는다(lib/integrations/document-asks.ts — 2026-12-09 점검 5차 23)
+    const missing = await missingDocumentAsk(context, clean(input.document, 60));
+    if (missing) return missing;
     if (integrations.ownSign) return runOwnSignature(context, input, callId);
     const name = clean(input.signer_name, 30).replace(/\s+/g, " ");
     if (!name || /[/?<>\\":*|₩]/.test(name) || !saidIt(name, context.said)) return { error: "the founder did not give this signer name in the chat - ask them for it" };

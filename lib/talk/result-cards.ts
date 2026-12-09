@@ -115,9 +115,23 @@ export function resultCardState(work: WorkResult): string[] {
  * 같은 AI 차례 안의 카드 자리 — 표(비교) 카드는 말보다 먼저(표 → 말). 그 밖의 카드는 말 뒤.
  * 링크 카드(lib/talk/result-link.ts)는 표가 있으면 표 바로 뒤 · 말 앞(표 → 링크 → 맺음 글), 표가 없으면 말 뒤(답 글 → 링크) — 참고 앱 실측 순서. 서버가 낸 차례와 상관없이 이 자리에 그린다
  */
-export function turnCards(cards: readonly TalkCard[]): { before: TalkCard[]; after: TalkCard[] } {
-  const tables = cards.filter(cardBeforeWords), links = cards.filter((card) => card.kind === "link"), rest = cards.filter((card) => !cardBeforeWords(card) && card.kind !== "link");
-  return tables.length ? { before: [...tables, ...links], after: rest } : { before: [], after: [...rest, ...links] };
+/**
+ * 놓을 말풍선이 정해진 비교 카드(compare.after — 가격 비교 차례: 코드가 쓴 첫 줄 → 카드 → 찾은 수 · 주의 · 다음 길, 2026-12-09 점검 5차 F)는 그 말풍선 바로 아래(at: 말풍선 번호 → 카드).
+ * 그 말풍선이 아직 없으면(흐르는 중) 말 뒤 — 첫 줄이 오면 그 아래로 올라간다. 맡긴 일의 결과 표(after 없음)는 예전 그대로 말 앞(참고 앱 실측).
+ * bubbles: 그 차례의 말풍선 글(화면에 그리는 그대로). 규칙 시험: scripts/rule-price-card-order.test.ts
+ */
+const anchorKey = (text: string) => text.replace(/\*\*/g, "").replace(/\s+/g, "");
+export function turnCards(cards: readonly TalkCard[], bubbles: readonly string[] = []): { before: TalkCard[]; after: TalkCard[]; at: Map<number, TalkCard[]> } {
+  const at = new Map<number, TalkCard[]>(), floating: TalkCard[] = [];
+  const anchored = (card: TalkCard) => card.kind === "compare" && Boolean(card.compare.after);
+  for (const card of cards.filter(anchored)) {
+    const want = anchorKey((card as Extract<TalkCard, { kind: "compare" }>).compare.after!);
+    const index = bubbles.findIndex((bubble) => anchorKey(bubble).startsWith(want));
+    if (index >= 0) at.set(index, [...(at.get(index) ?? []), card]); else floating.push(card);
+  }
+  const free = cards.filter((card) => !anchored(card));
+  const tables = free.filter(cardBeforeWords), links = free.filter((card) => card.kind === "link"), rest = free.filter((card) => !cardBeforeWords(card) && card.kind !== "link");
+  return tables.length ? { before: [...tables, ...links], after: [...floating, ...rest], at } : { before: [], after: [...floating, ...rest, ...links], at };
 }
 
 export const RESULT_CARD_TOOLS: TalkTool[] = [

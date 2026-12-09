@@ -6,5 +6,11 @@
     [" 링크 누르는 중", " 누르는 중"],
     ["에 접속하는 중", " 여는 중"],
     ["접속하는 중", "여는 중"]
-  ]
+  ],
+  "identifiers": {
+    "about": "AI 가 쓴 글이 손님 말풍선 · 기록이 되는 곳(lib/talk/engine.ts 확정 답 · lib/talk/stream-events.ts talkBubbles)에서 이 모양의 낱말이 든 문장은 빼고 싣는다 — 도구 이름(find_priced_providers) 같은 내부 이름이 손님에게 보이지 않게(2026-12-09 손님 대화 점검 5차 11). 주소 · 메일 · @이름 안의 글자는 보지 않는다. 규칙 시험: scripts/rule-no-tool-names.test.ts",
+    "snake": "(?<![\\w./:@#-])[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+(?![\\w/-]|\\.\\w)",
+    "camel": "(?<![\\w./:@#-])[a-z]{2,}[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)*(?![\\w/-]|\\.\\w)",
+    "toolWords": ["directions", "weather"]
+  }
 }

@@ -1,5 +1,5 @@
 import { maskPii, maskPiiNumbers } from "./pii";
-import { cleanThinking, THINKING_LIMITS, thinkingDone, thinkingSee, thinkingStart, type TalkThinking } from "./thinking";
+import { answerShown, cleanThinking, THINKING_LIMITS, thinkingDone, thinkingSee, thinkingStart, type TalkThinking } from "./thinking";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "./protocol";
 import { TALK_SEQ_LIMIT, talkSeqEnabled, type TalkAccepted, type TalkPageQuery, type TalkPrior } from "./seq";
 import { cleanTalkCard, TALK_KEEP } from "./storage";
@@ -440,10 +440,10 @@ export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string,
       return { clientMsgId, seq: row.seq, prevSeq: found?.prevSeq ?? 0 };
     },
     see(event: TalkEvent) {
-      thinking = thinkingSee(thinking, event, now());
-      // 글 조각 · 거둠(retract) · 확정 답 — 화면과 같은 규칙(lib/talk/stream-events.ts)
+      // 글 조각 · 거둠(retract) · 확정 답 — 화면과 같은 규칙(lib/talk/stream-events.ts). 덩어리는 글을 붙인 뒤 '답이 보였나'로 멈춘다(화면과 같은 함수 — lib/talk/thinking.ts answerShown)
       if (event.type === "text" || event.type === "retract" || event.type === "assistant") got.text = reader.apply(got.text, event);
-      else if (event.type === "card") got.cards.push(event.card);
+      thinking = thinkingSee(thinking, event, now(), { shown: event.type === "text" && answerShown(got.text) });
+      if (event.type === "card") got.cards.push(event.card);
       else if (event.type === "choices") got.choices = event.options;
       else if (event.type === "plan") got.planId = event.planId;
       // 줄 선 부탁 — 손님 말 줄의 meta 에 남긴다(화면이 끊겨 이 흐름을 못 받았어도 다시 열면 줄이 남게, lib/talk/work-line-keep.ts)

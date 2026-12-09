@@ -35,7 +35,9 @@ export function mergeTalk(server: readonly TalkMessage[], allDevice: readonly Ta
     // 첨부 이름 · 말풍선 반응 · 손님 말의 출처(lib/talk/from.ts)는 이 기기에만 있다(서버 기록에 칸이 없다) — 서버 말에 옮겨 붙인다
     const local = { ...(mine?.files?.length ? { files: mine.files } : {}), ...(mine?.reactions?.length ? { reactions: mine.reactions } : {}),
       // 생각하는 중 덩어리 — 서버 줄에 없으면(예전 답 · 아직 만드는 중) 이 기기 것을 남긴다
-      ...(mine?.thinking && !message.thinking ? { thinking: mine.thinking } : {}),
+      // 이 기기가 끝까지 잰 덩어리가 있으면 그것이 이긴다 — 'N초 동안 생각함'은 손님이 보낸 때부터 답이 보인 때까지 이 기기가 잰 값 하나(서버 줄은 서버가 받은 때부터 재서 더 짧다 ·
+      // 합칠 때 서버 값으로 바뀌어 다 끝난 답의 숫자가 7초 → 4초로 바뀌었다, 2026-12-09 점검 5차 H — scripts/rule-thinking-time-fixed.test.ts)
+      ...(mine?.thinking && (!message.thinking || mine.thinking.endedAt) ? { thinking: mine.thinking } : {}),
       // 줄 선 부탁 — 서버 줄에 없으면(서버가 적기 전 · 예전 줄) 이 기기 것을 남긴다(lib/talk/work-line-keep.ts)
       ...(mine?.queued?.length && !message.queued?.length ? { queued: mine.queued } : {}),
       ...(mine?.from ? { from: mine.from } : {}) };

@@ -121,7 +121,8 @@ async function main() {
     assert.deepEqual(split.before.map((card) => card.id), ["c"], "말 앞: 표 카드");
     assert.deepEqual(split.after.map((card) => card.id), ["b"], "그 밖의 카드는 말 뒤");
     const talk = read("app/plan/talk/Talk.tsx");
-    const before = talk.indexOf("turnCards(message.cards ?? []).before.map(cardView)"), words = talk.indexOf("talkBubbles(", before), after = talk.indexOf("turnCards(message.cards ?? []).after", words);
+    // 2026-12-09 점검 5차 F: 나누기는 그대로 turnCards 한 곳 — 차례마다 split = turnCards(cards, bubbles) 를 한 번 만들고 split.before → 말풍선 → split.after 순서로 그린다
+    const splitAt = talk.indexOf("const split = turnCards(message.cards ?? [], bubbles)"), before = talk.indexOf("{split.before.map(cardView)}", splitAt), words = talk.indexOf("{bubbles.map(", before), after = talk.indexOf("{split.after.filter(", words);
     assert.ok(before > 0 && words > before && after > words, "화면: AI 차례 안에서 표 카드가 말풍선보다 먼저, 나머지 카드는 말풍선 뒤");
     const { ctx, events } = context(done.work);
     let calls = 0;

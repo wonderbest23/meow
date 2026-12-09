@@ -49,7 +49,8 @@ async function main() {
     ]) {
       const out = await run(item);
       const first = out.text.split("\n\n")[0] ?? "";
-      assert.match(first, /찾아봤어요\.$/, `첫 줄(${item.service}): ${first}`);
+      // 2026-12-09 점검 5차 B: 못 찾은 차례는 '찾아봤어요' 다음 줄에 '찾지 못했어요'가 따로 오지 않게 한 문장('찾아봤지만, … 찾지 못했어요.')
+      assert.match(first, item.rows ? /찾아봤어요\.$/ : /찾아봤지만, 가격을 올려 둔 곳은 찾지 못했어요\.$/, `첫 줄(${item.service}): ${first}`);
       assert.doesNotMatch(first, BROKEN_PROMISE, first);
       assert.match(first, /[을를] 가격을/, `조사: ${first}`);
     }

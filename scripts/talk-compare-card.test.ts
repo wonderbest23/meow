@@ -137,8 +137,10 @@ await check("5) 화면 연결 · 링크 안전", async () => {
   assert.match(read("lib/talk/protocol.ts"), /kind: "compare"; id: string; title: string; line: string; compare: TalkCompare/, "카드 종류");
   const talk = read("app/plan/talk/Talk.tsx");
   // 2026-12-06: 말 앞 카드 · 말 뒤 카드 나누기는 lib/talk/result-cards.ts turnCards 한 곳(비교 카드 → 말 — scripts/talk-result-cards.test.ts 3)
-  const first = talk.indexOf("turnCards(message.cards ?? []).before.map(cardView)"), words = Math.max(talk.indexOf("aiBubbles(plainText(", first), talk.indexOf("talkBubbles(", first)), rest = talk.indexOf("turnCards(message.cards ?? []).after", words);
-  assert.ok(first > 0 && words > first && rest > words, "같은 AI 차례 안에서 비교 카드가 말보다 먼저, 다른 카드는 말 뒤(참고 앱 순서)");
+  // 2026-12-09 점검 5차 F: 놓을 말풍선이 정해진 가격 비교 카드(compare.after)만 그 말풍선 아래 — 나누기는 그대로 turnCards 한 곳(split = turnCards(cards, bubbles)), 결과 표는 예전처럼 말 앞
+  const splitAt = talk.indexOf("const split = turnCards(message.cards ?? [], bubbles)"), first = talk.indexOf("{split.before.map(cardView)}", splitAt), words = talk.indexOf("{bubbles.map(", first), rest = talk.indexOf("{split.after.filter(", words);
+  assert.ok(splitAt > 0 && first > splitAt && words > first && rest > words, "같은 AI 차례 안에서 비교 카드가 말보다 먼저, 다른 카드는 말 뒤(참고 앱 순서)");
+  assert.ok(talk.indexOf("talkBubbles(message.text, message.parts", splitAt - 400) > 0, "말풍선은 talkBubbles 그대로");
   const { cardBeforeWords, compareCard } = await import("../lib/talk/compare");
   assert.equal(cardBeforeWords(compareCard(SAMPLE, "c")!), true);
   assert.equal(cardBeforeWords({ kind: "browser", id: "b", title: "t", line: "l" }), false);

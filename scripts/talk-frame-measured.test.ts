@@ -171,7 +171,10 @@ async function main() {
     const { thinkingStart, thinkingSee } = await import("../lib/talk/thinking");
     const begun = thinkingStart(1_000, "ask");
     assert.ok(!begun.endedAt, "보내자마자 도는 중");
-    assert.ok(thinkingSee(begun, { type: "text", text: "네" }, 2_000)?.endedAt, "답 글이 오면 멈춘다");
+    // 2026-12-09 점검 5차 H: 멈추는 때는 답이 '보인' 때 — 다 쓴 말풍선이 생긴 글 조각(shown) · 확정 답 · 카드. 입력 중 소식 · 아직 다 쓰지 않은 조각에는 멈추지 않는다
+    assert.ok(thinkingSee(begun, { type: "text", text: "네" }, 2_000, { shown: true })?.endedAt, "답 글이 보이면 멈춘다");
+    assert.ok(thinkingSee(begun, { type: "assistant", text: "네", parts: [] }, 2_000)?.endedAt, "확정 답이 오면 멈춘다");
+    assert.ok(!thinkingSee(begun, { type: "activity", state: "thinking", label: "입력하는 중", typing: true }, 2_000)?.endedAt, "입력 중 소식에는 멈추지 않는다");
     assert.ok(thinkingSee(begun, { type: "card", card: { kind: "result", id: "r", planId: "p", what: "plan", title: "t", line: "l", href: "/x" } }, 2_000)?.endedAt, "카드가 오면 멈춘다");
   });
 

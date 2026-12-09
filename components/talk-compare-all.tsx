@@ -38,7 +38,17 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
           <span className={styles.key} role="cell">{row.name}</span><span className={styles.value} role="cell">{row.value}</span>
         </div>)}
       </div>}
-      {compare.items.length > 0 && <ol className={styles.grid} data-talk-compare-all-grid="">
+      {/* 사진이 하나도 없는 상품 줄(가격 비교)은 빈 회색 그림 칸 격자 대신 글 목록 — 이름 · 가격을 자르지 않고, 출처 사이트는 제 줄(2026-12-09 점검 5차 G · scripts/rule-price-rows-readable.test.ts) */}
+      {compare.items.length > 0 && !compare.items.some((item) => item.image) && <ol className={styles.list} data-talk-compare-all-list="">
+        {compare.items.map((item, index) => <li key={index}>
+          <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.listItem} data-talk-compare-all-item="">
+            <span className={styles.listName}>{COMPARE_KEYCAPS[index]} {item.name}</span>
+            {item.sub && <span className={styles.listSub} data-talk-compare-price="">{item.sub}</span>}
+            {item.source && <span className={styles.listSource} data-talk-compare-source="">{item.source}</span>}
+          </a>
+        </li>)}
+      </ol>}
+      {compare.items.some((item) => item.image) && <ol className={styles.grid} data-talk-compare-all-grid="">
         {compare.items.map((item, index) => <li key={index}>
           <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-all-item="">
             {item.image ? <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" className={styles.photo} /> : <span className={styles.photo} aria-hidden="true" data-empty="" />}

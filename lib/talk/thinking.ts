@@ -3,6 +3,7 @@ import { customerStepLine } from "./customer-words";
 import { maskPii } from "./pii";
 import type { TalkCard, TalkEvent, TalkMessage } from "./protocol";
 import { isSilentAnswer } from "./no-reply";
+import { settledBubbles } from "./stream-events";
 
 /*
  * 대화 안 '생각하는 중' 덩어리 — 2026-12-06 사장님 결정: "[참고 앱]은 상단에 진행중이 뜨잖아. 우리는 채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼"
@@ -195,18 +196,25 @@ export function thinkingStart(at: number, kind: "ask" | "report" = "ask"): TalkT
   return { startedAt: at, lines: [{ text: kind === "report" ? THINKING_WORDS.report : THINKING_WORDS.ask, at }] };
 }
 
-/** AI 차례의 흐름 소식 하나 — 도구는 한 줄 더하고(끝났던 덩어리면 다시 연다), 답 글 · 카드가 오면 멈춘다 */
-export function thinkingSee(thinking: TalkThinking | undefined, event: TalkEvent, now: number): TalkThinking | undefined {
+/**
+ * AI 차례의 흐름 소식 하나 — 도구는 한 줄 더하고(끝났던 덩어리면 다시 연다), 손님 눈에 답이 처음 보이면 멈춘다.
+ * 'N초 동안 생각함'의 N 은 보낸 때부터 답이 처음 보인 때까지 하나(2026-12-09 점검 5차: 글 첫 조각 · 입력 중 소식에 멈춰 '2초'인데 답은 7초 뒤에 보였다).
+ *   보인 때 = 카드 · 확정 답(assistant) · 다 쓴 말풍선이 생긴 글 조각(opts.shown — 부르는 쪽이 lib/talk/stream-events.ts settledBubbles 로 정한다). 입력 중 소식(typing)에는 멈추지 않는다
+ * 규칙 시험: scripts/rule-thinking-time-fixed.test.ts
+ */
+export function thinkingSee(thinking: TalkThinking | undefined, event: TalkEvent, now: number, opts: { shown?: boolean } = {}): TalkThinking | undefined {
   if (!thinking) return thinking;
   if (event.type === "activity") {
-    if (event.typing) return thinking.endedAt ? thinking : { ...thinking, endedAt: now, end: "done" };
+    if (event.typing) return thinking;
     const word = activityWord(event);
     if (!word) return thinking;
     return withLine(thinking.endedAt ? without(thinking, "endedAt", "end") : thinking, word, now);
   }
-  if ((event.type === "text" && event.text.trim()) || event.type === "card") return thinking.endedAt ? thinking : { ...thinking, endedAt: now, end: "done" };
+  if ((event.type === "text" && event.text.trim() && opts.shown) || event.type === "card" || event.type === "assistant") return thinking.endedAt ? thinking : { ...thinking, endedAt: now, end: "done" };
   return thinking;
 }
+/** 이 글 조각이 붙은 뒤 다 쓴 말풍선이 하나라도 있나 — 화면 · 서버 기록이 같은 함수로 '답이 보인 때'를 정한다 */
+export const answerShown = (textAfter: string) => settledBubbles(textAfter).length > 0;
 
 /** 차례 끝 — 끝나지 않았으면 끝낸다(실패면 '끝내지 못함') */
 export function thinkingDone(thinking: TalkThinking | undefined, now: number, failed = false): TalkThinking | undefined {
@@ -225,7 +233,7 @@ export function thinkingInto(messages: TalkMessage[], id: string, change: (messa
 
 /** 화면의 말 하나에 — Talk.tsx 가 흐름 소식마다 부른다 */
 export function thinkingOn(message: TalkMessage, event: TalkEvent, now: number): TalkMessage {
-  const next = thinkingSee(message.thinking, event, now);
+  const next = thinkingSee(message.thinking, event, now, { shown: event.type === "text" && answerShown(`${message.text}${event.text}`) });
   return next === message.thinking ? message : { ...message, thinking: next };
 }
 export function thinkingEnd(message: TalkMessage, now: number): TalkMessage {
@@ -349,7 +357,7 @@ export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming
     // 예전에 적힌 '확인을 기다리는 중' 끝줄은 끝난 차례에서 빼고 그린다(진행형으로 남지 않게)
     if (thinkingEnded(state) && lines.at(-1)?.text === THINKING_WORDS.wait) lines = lines.slice(0, -1);
     // 답을 쓰기 시작했지만 아직 다 쓴 말풍선이 없으면 '답 쓰는 중'으로 돈다 — 말풍선은 한꺼번에 오니 그사이 빈 곳이 없게(그릴 때만 · 요약 시간은 쓰기 시작한 때까지)
-    if (state === "done" && opts.writing === message.id) { state = "live"; lines = withWriting(lines, thinking.endedAt ?? lastAt(lines, thinking.startedAt)); }
+    if ((state === "done" || state === "live") && opts.writing === message.id) { state = "live"; lines = withWriting(lines, thinking.endedAt ?? lastAt(lines, thinking.startedAt)); }
     const endedAt = thinkingEnded(state) ? thinking.endedAt ?? lastAt(thinking.lines, thinking.startedAt) : undefined;
     top.set(message.id, { key: `top-${message.id}`, state, lines, startedAt: thinking.startedAt, ...(endedAt ? { endedAt } : {}) });
   }

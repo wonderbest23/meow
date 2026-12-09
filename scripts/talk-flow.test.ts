@@ -191,7 +191,8 @@ async function main() {
     assert.equal(aiBubbles("오늘은 맑아요.(미리보기 가짜 AI)").at(-1), "오늘은 맑아요.(미리보기 가짜 AI)", "끝난 답의 마지막 글자가 잘리지 않는다(괄호로 끝나도)");
     assert.equal(aiBubbles("알려 드릴게요 [가린 번호] 는 받지 않아요").join(""), "알려 드릴게요 [가린 번호] 는 받지 않아요", "다 쓴 답은 꼬리표 숨김을 거치지 않는다");
     // 흘러나오는 중에는 다 쓴 말풍선만(settledBubbles — 같은 빈 줄 규칙 · 말풍선 단위로 한꺼번에, talk-bubble-delivery 1) · 확정 뒤에는 parts
-    assert.match(read("app/plan/talk/Talk.tsx"), /\(streaming === message\.id && !message\.parts \? settledBubbles\(message\.text, \{ keepBold: true \}\) : talkBubbles\(message\.text, message\.parts, \{ keepBold: true \}\)\)\.map/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
+    // 2026-12-09 점검 5차 F: 말풍선 목록을 먼저 세어(const bubbles) 가격 비교 카드를 놓을 말풍선을 정한다 — 그리는 규칙은 같다
+    assert.match(read("app/plan/talk/Talk.tsx"), /const bubbles = message\.role === "user" \? \[\] : \(streaming === message\.id && !message\.parts \? settledBubbles\(message\.text, \{ keepBold: true \}\) : talkBubbles\(message\.text, message\.parts, \{ keepBold: true \}\)\);[\s\S]*?\{bubbles\.map\(/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
   });
 
   // 바꾼 까닭(2026-12-06 사장님 결정): 이름 아래 상태 한 줄 자리를 없앴다 — 진행 글은 대화 안 덩어리(app/plan/talk/TalkThinking.tsx)

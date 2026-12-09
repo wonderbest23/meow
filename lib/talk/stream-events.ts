@@ -1,5 +1,6 @@
 import { bubbleParts, holdPartial, paragraphRanges, plainText, splitByParts } from "./bubbles";
 import type { TalkEvent, TalkMessage } from "./protocol";
+import { dropIdentifierSentences } from "./customer-words";
 
 /*
  * 대화 흐름의 사건 — 참고 앱 앱 코드 사실(명세 02 §2-3 `B/r93.java:1263-1495` · 01 §2-3 `JADX/b12.java:100-113` · 00 §5)과 우리 규칙(01 ② A-3 · A-4 · B-7)을 한 곳에.
@@ -31,7 +32,8 @@ export const TALK_RETRYABLE = new Set(["unavailable", "rate_limited", "timeout"]
 export function talkBubbles(text: string, parts: readonly number[] | undefined, options: { keepBold?: boolean } = {}): string[] {
   const pieces = parts ? splitByParts(text, parts) : splitByParts(text, bubbleParts(text));
   // keepBold: **굵게** 표시를 남긴다 — 화면이 말풍선마다 첫 한 번만 굵게(lib/talk/reply-style.ts boldOnce)
-  return pieces.map((piece) => plainText(piece, options).trim()).filter(Boolean);
+  // 흐르는 동안 보이는 말풍선도 같은 거르기 — 내부 이름이 든 문장은 확정 답 전에도 비치지 않는다(lib/talk/customer-words.ts · 확정 답은 엔진이 이미 거른다)
+  return pieces.map((piece) => dropIdentifierSentences(plainText(piece, options).trim())).filter(Boolean);
 }
 
 /** 목록 표시('12. ' · '- ')인지 정해지는 글자 수 — 빈칸을 뺀 문단 첫 네 글자면 목록인지 아닌지 더는 바뀌지 않는다 */

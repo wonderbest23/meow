@@ -58,7 +58,7 @@ async function main() {
     }
     assert.match(talk, /streaming === message\.id && !message\.parts \? settledBubbles\(message\.text, \{ keepBold: true \}\) : talkBubbles\(message\.text, message\.parts, \{ keepBold: true \}\)/, "화면은 흘러나오는 답을 다 쓴 말풍선만 그린다(확정 답이 오면 parts 로 전부)");
     assert.ok(!/holdPartial\(message\.text\)/.test(talk), "자라는 글을 그대로 그리는 길이 남아 있어요");
-    // 첫 말풍선이 보일 때까지 덩어리는 '답 쓰는 중'으로 돈다(기록에는 적지 않는다 — 'N초 동안 생각함'은 답을 쓰기 시작한 때까지)
+    // 첫 말풍선이 보일 때까지 덩어리는 '답 쓰는 중'으로 돈다(기록에는 적지 않는다 — 'N초 동안 생각함'은 답이 처음 보인 때까지)
     assert.equal(typeof S.talkWriting, "function", "lib/talk/stream-events.ts talkWriting(아직 보이는 말풍선이 없는 흐르는 답) 이 없어요");
     assert.ok(T.THINKING_WORDS.write, "THINKING_WORDS.write('답 쓰는 중') 가 없어요");
     let answer: Msg = { id: "u1-a", role: "assistant", text: "", at: T0, thinking: T.thinkingStart(T0) };
@@ -69,10 +69,12 @@ async function main() {
     assert.equal(writing.state, "live", "말풍선이 아직 없으면 덩어리는 도는 중");
     assert.equal(writing.lines.at(-1)?.text, T.THINKING_WORDS.write, "마지막 줄 '답 쓰는 중'");
     assert.ok(!answer.thinking!.lines.some((line) => line.text === T.THINKING_WORDS.write), "'답 쓰는 중'은 그릴 때만(기록에 적지 않는다)");
-    answer = { ...answer, text: `${answer.text} 대책이에요.\n\n둘째 문단을 쓰는 중이에요` };
+    // 2026-12-09 점검 5차 H: 'N초 동안 생각함'은 보낸 때부터 답이 처음 보인 때(다 쓴 첫 말풍선)까지 — 입력 중 소식(3초)이 아니라 첫 말풍선이 보인 5초(scripts/rule-thinking-time-fixed.test.ts)
+    const more = " 대책이에요.\n\n둘째 문단을 쓰는 중이에요";
+    answer = { ...T.thinkingOn(answer, { type: "text", text: more }, T0 + 5_000), text: `${answer.text}${more}` };
     assert.equal(S.talkWriting!([answer], "u1-a"), null, "첫 말풍선이 보이면 쓰는 중이 아니다");
     const done = T.thinkingPlan([answer], { streaming: "u1-a", writing: S.talkWriting!([answer], "u1-a") } as never).top.get("u1-a")!;
-    assert.equal(done.state, "done"); assert.equal(T.thinkingHead(done), "3초 동안 생각함", "요약은 답을 쓰기 시작한 때까지");
+    assert.equal(done.state, "done"); assert.equal(T.thinkingHead(done), "5초 동안 생각함", "요약은 답이 처음 보인 때까지");
     assert.equal(S.talkWriting!([{ ...answer, text: "짧", parts: [] }], "u1-a"), null, "확정 답이 왔으면 쓰는 중이 아니다");
     assert.equal(S.talkWriting!([{ ...answer, text: "", cards: [{ kind: "work", id: "w", title: "일", line: "", goal: "일" }] } as Msg], "u1-a"), null, "카드가 떴으면 덩어리는 끝(카드가 보인다)");
     assert.match(talk, /writing: talkWriting\(messages, streaming\)/, "화면이 덩어리 자리에 쓰는 중을 넘긴다");

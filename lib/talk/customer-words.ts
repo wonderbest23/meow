@@ -8,9 +8,30 @@ import raw from "../../data/talk/customer-words.json";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]> };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
+
+/*
+ * ③ AI 가 쓴 글의 내부 이름 — 도구 이름(find_priced_providers) · 낱말을 붙여 쓴 영문 이름(showPriceCompare)이 든 문장은 손님 글에 싣지 않는다(2026-12-09 점검 5차 11:
+ *   말풍선 하나가 통째로 "find_priced_providers를 바로 불러요."). 지침에 '쓰지 말라'고 적는 것만으로는 막지 못해, 글이 말풍선 · 기록이 되는 곳에서 코드가 뺀다.
+ *   주소 · 메일 안의 글자는 보지 않는다(경로의 밑줄은 이름이 아니다). 규칙 시험: scripts/rule-no-tool-names.test.ts
+ */
+const IDENT = [new RegExp(WORDS.identifiers.snake), new RegExp(WORDS.identifiers.camel), new RegExp(`(?<![\\w./:@#-])(?:${WORDS.identifiers.toolWords.join("|")})(?![\\w/-]|\\.\\w)`)];
+const ADDRESS = /\b(?:https?:\/\/|www\.)\S+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+/** 글에 내부 이름 모양의 낱말이 들었나(주소 · 메일은 빼고 본다) */
+export const hasIdentifier = (text: string): boolean => { const plain = text.replace(ADDRESS, " "); return IDENT.some((pattern) => pattern.test(plain)); };
+/** 내부 이름이 든 문장을 뺀 글 — 줄 · 문단 모양은 그대로, 비게 된 줄은 빠지고 빈 줄은 하나로. 바뀐 것이 없으면 같은 글 */
+export function dropIdentifierSentences(text: string): string {
+  if (!hasIdentifier(text)) return text;
+  const lines = text.split("\n").map((line) => {
+    if (!hasIdentifier(line)) return line;
+    const lead = line.match(/^\s*/)?.[0] ?? "";
+    const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !hasIdentifier(sentence)).join(" ");
+    return kept ? `${lead}${kept}` : null;
+  }).filter((line): line is string => line !== null);
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+}
 
 /** 손님 글에 기술 말이 들었나 */
 export const hasBanned = (text: string): boolean => CUSTOMER_BANNED.some((word) => text.includes(word));

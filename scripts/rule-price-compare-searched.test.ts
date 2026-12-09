@@ -110,7 +110,8 @@ async function main() {
       assert.doesNotMatch(text, FORBIDDEN, text);
       if (accepted.length >= PRICE_FEW) assert.ok(text.includes(`${accepted.length}곳`), text);
       else if (accepted.length) { assert.ok(text.includes(`${accepted.length}곳`), text); assert.ok(text.includes("office-a.example.kr"), `어디서: ${text}`); }
-      else assert.ok(text.includes("office-a.example.kr") && text.includes("찾지 못했어요"), text);
+      // 2026-12-09 점검 5차 D: 못 찾았을 때 '찾아본 곳'은 그 서비스 표에 등록된 가격 페이지만 — 웹 검색에 나온 아무 사이트(office-a.example.kr)는 올리지 않는다(scripts/rule-price-zero-next.test.ts)
+      else assert.ok(!text.includes("office-a.example.kr") && text.includes("찾지 못했어요"), text);
       // 아무 곳도 못 찾았으면 찾은 값을 전제하는 주의 줄은 빠진다(2026-12-09 점검 4차 19 — PRESUMES_FOUND)
       for (const caution of row.cautions.filter((line) => accepted.length > 0 || !PRESUMES_FOUND.test(line))) assert.ok(text.includes(caution), `주의 줄: ${caution}`);
     }

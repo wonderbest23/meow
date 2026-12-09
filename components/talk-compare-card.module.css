@@ -31,6 +31,9 @@
 .text { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .name { overflow: hidden; color: #000000; font-size: 15px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .sub { overflow: hidden; color: #7a7a7a; font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+/* 사진 없는 줄(가격 비교) — 이름 · 가격은 자르지 않고 줄을 바꾼다, 출처 사이트는 가격 아래 제 줄(2026-12-09 점검 5차 G · scripts/rule-price-rows-readable.test.ts). 사진 있는 상품 줄은 위 실측 그대로 한 줄 … */
+.item:not([data-photo]) .name, .item:not([data-photo]) .sub { overflow: visible; white-space: normal; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
+.source { overflow: hidden; color: #aaaaaa; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: #aaaaaa; }
 .item { transition: transform var(--rc-cmp-press-time); }
 .item:active { transform: scale(var(--rc-cmp-press-scale)); }
@@ -45,7 +48,7 @@
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.title, .line, .row .value, .item, .name) { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) :is(.row .key, .sub) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.row .key, .sub, .source) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .row[data-best] .key { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.head) { border-color: var(--ui-hair); }
 :global(html[data-app-theme="dark"]) :is(.all) { background: var(--ui-card); color: var(--ui-ink); }

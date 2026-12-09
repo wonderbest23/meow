@@ -51,8 +51,11 @@ async function main() {
       assert.doesNotMatch(text, /찾아본 곳:/, text);
       assert.match(text, /찾지 못했어요/);
     }
+    // 2026-12-09 점검 5차 D: 못 찾은 답의 '찾아본 곳'은 등록된 가격 페이지만(허락 표) — 간판은 등록된 곳이 없어 줄이 없고, 세무는 등록된 곳(findsemusa.com)만 남는다
     const mixed = tools.priceTail(matchService("간판 제작"), [], ["https://miso.kr/a", "https://soomgo.com/b", "https://en.wikipedia.org/c"], "");
-    assert.match(mixed, /찾아본 곳: miso\.kr, soomgo\.com(?!,)/, mixed);
+    assert.doesNotMatch(mixed, /찾아본 곳:/, mixed);
+    const tax = tools.priceTail(matchService("세무사 기장료"), [], ["https://www.findsemusa.com/hub/x", "https://soomgo.com/b"], "");
+    assert.match(tax, /찾아본 곳: findsemusa\.com(?!,)/, tax);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
