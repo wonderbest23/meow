@@ -38,7 +38,8 @@ class RelayTests(unittest.TestCase):
         def sender(config, event_type):
             self.calls += 1
             self.assertEqual(config["ownerPhone"], CONFIG["ownerPhone"])
-            self.assertIn(event_type, {"support-inquiry", "business-plan-ready"})
+            self.assertIn(event_type, {"support-inquiry", "business-plan-ready", "apply-office", "apply-tax"})
+            self.last_event = event_type
             return {"status": "accepted", "code": "PROVIDER_ACCEPTED", "receiptId": "100"}
         self.sender = sender
         self.relay = Relay(CONFIG, self.db, sender, lambda: NOW)
@@ -164,6 +165,16 @@ class RelayTests(unittest.TestCase):
                 fixture[field] = value
                 self.assertEqual(aligo_send(CONFIG)["status"], "uncertain")
                 fixture[field] = original
+
+    def test_apply_events_send_fixed_apply_text(self):
+        from relay import MESSAGES
+        self.assertEqual(MESSAGES["apply-office"], "[오늘창업] 새 신청 1건(사무실)")
+        self.assertEqual(MESSAGES["apply-tax"], "[오늘창업] 새 신청 1건(세무사)")
+        for index, event in enumerate(["apply-office", "apply-tax"]):
+            event_id = "00000000-0000-4000-8000-0000000000a%d" % index
+            status, result = self.relay.handle(PATH, *request(event_id, version=2, service="oneulstart", eventType=event))
+            self.assertEqual((status, result["status"], result["eventType"], self.last_event), (200, "accepted", event, event))
+        self.assertEqual(self.relay.handle(PATH, *request(version=2, service="oneulstart", eventType="support-inquiry"))[0], 400)
 
     def test_report_event_requires_explicit_opt_in_and_fixed_service(self):
         report = {"version": 2, "service": "oneulstart", "eventType": "business-plan-ready"}

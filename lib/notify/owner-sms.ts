@@ -58,7 +58,7 @@ async function readReceipt(response: Response) {
 
 /*
  * 신청(lib/apply) 알림 — 같은 보내기 길 · 같은 하루 한도. 글은 고정 문구(이름 · 전화 없이 종류만 — APPLY_SMS_TEXT).
- * 중계 서버(relay)에는 아직 이 글이 없어, relay 길에서는 기존 고정 문구(support-inquiry)로 보낸다 — 중계 서버에 글 한 줄을 더한 뒤 바꾼다.
+ * 중계 서버(relay) 길도 같은 글 — eventType "apply-office" · "apply-tax" 로 보내고 글은 중계 서버 표(ops/owner-sms/relay.py MESSAGES)가 정한다.
  */
 export type ApplySmsEvent = "apply-office" | "apply-tax";
 const APPLY_EVENT_TEXT: Record<ApplySmsEvent, string> = { "apply-office": APPLY_SMS_TEXT.office, "apply-tax": APPLY_SMS_TEXT.tax };
@@ -101,7 +101,7 @@ export async function notifyOwnerBySms(eventId?: string, requested: OwnerSmsEven
     controller.signal.throwIfAborted();
     transmitted = true;
     if (relay?.success) {
-      const receipt = await sendOwnerSmsRelay(relay.data, eventId!, controller.signal, eventType);
+      const receipt = await sendOwnerSmsRelay(relay.data, eventId!, controller.signal, applyText ? requested as ApplySmsEvent : eventType);
       return result(receipt.status, receipt.code);
     }
     if (!config) return result("blocked", "SMS_CONFIG_REQUIRED");

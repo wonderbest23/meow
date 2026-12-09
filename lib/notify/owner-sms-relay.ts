@@ -4,6 +4,8 @@ import type { OwnerSmsResult } from "./owner-sms";
 
 const PATH = "/_oneulstart/support-owner-sms";
 export type OwnerSmsEvent = "support-inquiry" | "business-plan-ready";
+/** 중계 서버가 아는 글(ops/owner-sms/relay.py MESSAGES) — 신청 알림 둘 포함 */
+export type RelaySmsEvent = OwnerSmsEvent | "apply-office" | "apply-tax";
 const configSchema = z.object({
   endpoint: z.string().url().refine(value => {
     const url = new URL(value);
@@ -18,7 +20,7 @@ const receiptSchema = z.object({
   eventId: z.string().uuid(), mode: z.enum(["test", "live"]),
   status: z.enum(["blocked", "test_accepted", "accepted", "rejected", "uncertain"]),
   code: z.string().regex(/^[A-Z][A-Z0-9_-]{0,79}$/), duplicate: z.boolean().optional(),
-  eventType: z.enum(["support-inquiry", "business-plan-ready"]).optional(),
+  eventType: z.enum(["support-inquiry", "business-plan-ready", "apply-office", "apply-tax"]).optional(),
 });
 
 export function ownerSmsRelayConfig() {
@@ -34,7 +36,7 @@ async function hmac(secret: string, text: string) {
   return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(text))), value => value.toString(16).padStart(2, "0")).join("");
 }
 
-export async function sendOwnerSmsRelay(config: z.infer<typeof configSchema>, eventId: string, signal: AbortSignal, eventType: OwnerSmsEvent = "support-inquiry"): Promise<OwnerSmsResult> {
+export async function sendOwnerSmsRelay(config: z.infer<typeof configSchema>, eventId: string, signal: AbortSignal, eventType: RelaySmsEvent = "support-inquiry"): Promise<OwnerSmsResult> {
   const recipientCheck = await hmac(config.secret, `recipient:${config.recipient}`);
   // Keep existing inquiry bytes stable so deployed receipts still deduplicate.
   const body = JSON.stringify(eventType === "support-inquiry"
@@ -66,7 +68,7 @@ export async function sendOwnerSmsRelay(config: z.infer<typeof configSchema>, ev
     for (const chunk of chunks) { all.set(chunk, offset); offset += chunk.byteLength; }
     const parsed = receiptSchema.safeParse(JSON.parse(new TextDecoder().decode(all)));
     if (!parsed.success || parsed.data.eventId !== eventId || parsed.data.mode !== config.mode
-      || (eventType === "business-plan-ready" && parsed.data.eventType !== eventType)
+      || (eventType !== "support-inquiry" && parsed.data.eventType !== eventType)
       || (parsed.data.status === "accepted" && (config.mode !== "live" || parsed.data.code !== "PROVIDER_ACCEPTED"))
       || (parsed.data.status === "test_accepted" && (config.mode !== "test" || parsed.data.code !== "ALIGO_TEST_ACCEPTED"))) {
       return { status: "uncertain", code: "RELAY_INVALID_RECEIPT" };

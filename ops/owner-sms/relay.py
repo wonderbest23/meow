@@ -29,6 +29,9 @@ MESSAGE = "[오늘창업] 새 고객센터 문의가 접수됐습니다."
 MESSAGES = {
     "support-inquiry": MESSAGE,
     "business-plan-ready": "[오늘창업] 새 사업안 생성과 저장이 완료됐습니다.",
+    # 신청(사무실 계약 · 세무사 상담) — 이름 · 전화 없이 종류만(사이트 lib/apply/copy.ts APPLY_SMS_TEXT 와 같은 글)
+    "apply-office": "[오늘창업] 새 신청 1건(사무실)",
+    "apply-tax": "[오늘창업] 새 신청 1건(세무사)",
 }
 # 사장님(고객) 알림 — 받는 번호만 요청에서 받고, 글은 여기 고정 문구로만 만든다(숫자 외 자유 글 없음).
 CUSTOMER_EVENTS = ("homepage-lead", "weekly-report")
@@ -471,7 +474,7 @@ class Relay:
             event_type = "support-inquiry"
             if data["version"] == 2:
                 expected |= {"service", "eventType"}
-                if data.get("service") != "oneulstart" or data.get("eventType") != "business-plan-ready":
+                if data.get("service") != "oneulstart" or data.get("eventType") not in MESSAGES or data.get("eventType") == "support-inquiry":
                     raise ValueError()
                 event_type = data["eventType"]
             if set(data) != expected or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", data["eventId"]):

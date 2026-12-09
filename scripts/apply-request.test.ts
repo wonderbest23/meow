@@ -29,7 +29,7 @@ import { FEATURE_SWITCHES } from "../ops/feature-switches";
  *   7) 하루 신청 수 한도(계정당, 기본 5 · 한국 날짜) · 8) 같은 카드 두 번 = 한 건(알림 한 번) · 9) 휴대폰 번호 꼴
  *  10) 상태 옮기기는 운영자만: 손님 길에는 상태를 바꾸는 길이 없다 · 관리자 길은 관리자 세션 먼저 · 표의 다음 상태로만 · 본 상태일 때만
  *  11) 카드 · 기록: 카드에 이름 · 전화가 끼지 않는다 · AI 에게 다시 가는 줄에 값이 없다 · 도구는 손님이 말하지 않은 글 값을 버린다
- *  12) 공유 파일: 탈퇴 때 지움 · 스위치 표 owner · 새 표는 마이그레이션 파일만(RLS · 서비스 열쇠 · 유일 제약)
+ *  12) 공유 파일: 탈퇴 때 지움 · 스위치 표 on(처리방침 줄과 함께) · 새 표는 마이그레이션 파일만(RLS · 서비스 열쇠 · 유일 제약)
  */
 const ROOT = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -218,6 +218,10 @@ async function main() {
     // 서버 연결은 기존 운영자 문자 함수(새 문자 길 없음)
     const server = read("lib/apply/server.ts");
     assert.match(server, /notifyOwnerBySms\(id, kind === "office" \? "apply-office" : "apply-tax"\)/);
+    // 규칙: 중계 길도 직접 길과 같은 글 — 신청 알림이 '새 문의' 문구로 나가지 않는다
+    const relayPy = read("ops/owner-sms/relay.py");
+    for (const [event, text] of [["apply-office", APPLY_SMS_TEXT.office], ["apply-tax", APPLY_SMS_TEXT.tax]] as const) assert.ok(relayPy.includes(`"${event}": "${text}"`), `중계 서버 글 표에 없는 신청 글: ${event}`);
+    assert.match(read("lib/notify/owner-sms.ts"), /sendOwnerSmsRelay\(relay\.data, eventId!, controller\.signal, applyText \? requested as ApplySmsEvent : eventType\)/);
     assert.doesNotMatch(server, /fetch\(|aligo|relay/i, "문자 업체를 직접 부르지 않는다");
     // 같은 문자 함수가 신청 글을 보낸다(알리고 직접 길 — 가짜 DB · 가짜 fetch)
     const require = createRequire(import.meta.url);
@@ -357,10 +361,13 @@ async function main() {
     for (const id of ids) assert.ok(cleanApplyCard({ kind: "apply", id, apply: "office", prefill: {} }) && isCardId(id), id);
   });
 
-  await rule("12) 공유 파일 — 탈퇴 때 지움 · 스위치 표 owner · 마이그레이션 파일(RLS · 서비스 열쇠 · 유일 제약 · 금지 칸 없음) · 시험 줄", () => {
+  await rule("12) 공유 파일 — 탈퇴 때 지움 · 스위치 표 on(처리방침 줄과 함께) · 마이그레이션 파일(RLS · 서비스 열쇠 · 유일 제약 · 금지 칸 없음) · 시험 줄", () => {
     assert.match(read("lib/account-delete.ts"), /optionalDelete\("apply_requests", "owner_hash", ownerHash\)/);
     const row = FEATURE_SWITCHES.find((item) => item.env === "APPLY_REQUEST_ENABLED");
-    assert.ok(row && row.state === "owner" && row.why, "스위치 표 — owner 와 까닭");
+    assert.ok(row && row.state === "on", "스위치 표 — 2026-12-09 사장님 OK 로 켬");
+    // 켠 스위치는 처리방침의 수집 · 보관 · 제3자 제공 줄과 함께 간다
+    const legal = read("lib/platform-legal/domain.ts");
+    for (const line of ["사무실 계약 신청·세무사 상담 신청(선택):", "사무실 계약 신청·세무사 상담 신청 기록:", "사무실 계약 신청 — 제공받는 자:", "세무사 상담 신청 — 제공받는 자:"]) assert.ok(legal.includes(line), `처리방침에 없는 줄: ${line}`);
     const file = "supabase/migrations/20261212120000_apply_requests.sql";
     assert.ok(existsSync(join(ROOT, file)));
     const sql = read(file);
