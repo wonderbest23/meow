@@ -37,6 +37,14 @@ export const APPLY_SAY: Record<ApplyKind, string> = {
   office: "사무실 계약 신청서를 준비했어요. 카드에서 내용을 확인하고 신청해 주세요.",
   tax: "세무사 상담 신청서를 준비했어요. 카드에서 내용을 확인하고 신청해 주세요.",
 };
+/**
+ * 가격 비교 뒤에 붙는 신청 카드의 한 줄 — 손님은 비교만 부탁했을 수 있다(2026-12-09 점검 4차 7 · 8 · 10 · 11 · 12: '신청이나 문의는 보내지 않을게요' · '정해지면 띄워 드릴게요' 뒤에 바로 신청 카드).
+ * 카드는 원하면 쓰는 것이고, 손님이 직접 보내기 전에는 아무 데도 가지 않는다 — 비교 차례의 첫 줄(lib/providers/tools.ts PRICE_SAY.intro)과 어긋나지 않는다. 규칙 시험: scripts/rule-price-turn-lines.test.ts
+ */
+export const APPLY_AFTER_COMPARE: Record<ApplyKind, string> = {
+  office: "마음에 드는 곳이 있으면 아래 사무실 계약 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.",
+  tax: "상담을 받아 보고 싶으시면 아래 세무사 상담 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.",
+};
 export const APPLY_CARD_LINE: Record<ApplyKind, string> = {
   office: "대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.",
   tax: "대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.",

@@ -16,8 +16,14 @@ import type { ApplyKind } from "../apply/fields";
  */
 export type ServiceNext = ApplyKind | "provider_page";
 /** 가격을 공개한 페이지를 코드가 직접 읽는 곳(lib/providers/seed.ts) — url 의 {page} 는 pages 표에서 지역으로 고른다. unit: 그 페이지 가격의 단위 */
-export type PriceSource = { id: string; name: string; reader: string; url: string; pages?: string; unit: string };
-export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; noRank: boolean; emoji: string; sources: PriceSource[] };
+export type PriceSource = { id: string; name: string; reader: string; url: string; pages?: string; unit: string;
+  /** 전국 어디서나 맡기는 곳(온라인 대행 · 기기) — 줄에 지역이 없고 어느 지역에서 찾아도 줄이 된다 */ area?: "전국";
+  /** 읽는 페이지가 곧 가격 페이지 — 줄 주소가 그 페이지여도 된다(목록 페이지가 아니다) */ self?: boolean;
+  /** JSON-LD 읽는 법이 고르는 상품 이름 */ pick?: string[];
+  /** 시세 표 읽는 법 — 값 줄 이름(기기값 · 구매가 …) · 줄 이름 앞에 붙는 종류 말 */ rowsOf?: string[]; label?: string };
+/** 가격을 공개한 곳을 하나도 못 찾았을 때 덧붙이는 확인된 다음 길 한 줄 — 사람이 공식 페이지를 읽고 적은 것만(출처 · 확인 날짜). 없으면 이 칸이 없다 */
+export type NoneNext = { say: string; sources: Array<{ name: string; url: string }>; checked: string };
+export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; noRank: boolean; emoji: string; sources: PriceSource[]; none?: NoneNext };
 
 export const PRICED_SERVICES: readonly PricedService[] = (raw as { services: PricedService[] }).services;
 export const FALLBACK_SERVICE_ID = "other";

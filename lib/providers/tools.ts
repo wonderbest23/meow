@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { domainToUnicode } from "node:url";
+import notSources from "../../data/providers/not-price-sources.json";
 import { STATUS_WORDS } from "../agent/status-words";
 import { applyCard } from "../apply/card";
-import { APPLY_SAY } from "../apply/copy";
+import { APPLY_AFTER_COMPARE } from "../apply/copy";
 import { applyPrefill } from "../apply/tool";
 import { compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
@@ -29,13 +31,19 @@ export const SHOW_PRICE_COMPARE = "show_price_compare";
 export const PRICE_FEW = 3;
 const ROWS_MAX = 8, HOSTS_MAX = 3;
 
+/** 목적격 조사 — 받침이 있으면 '을', 없으면 '를' */
+const objectParticle = (word: string) => { const code = (word.trim().at(-1) ?? "").charCodeAt(0) - 0xac00; return code < 0 || code > 11171 || code % 28 ? "을" : "를"; };
 export const PRICE_SAY = {
+  /** 차례의 첫 줄 — 코드가 쓴다(2026-12-09 점검 4차 18: 첫 줄이 없는 차례 · 7 · 8 · 10 · 11: AI 첫 줄이 '신청이나 문의는 보내지 않을게요'라 한 뒤 신청 카드가 떴다). 찾은 일만 말하고 무엇을 하지 않겠다는 약속은 없다 */
+  intro: (region: string, label: string) => { const what = `${region ? `${region} ` : ""}${label}`; return `${what}${objectParticle(what)} 가격을 공개한 곳에서 찾아봤어요.`; },
   enough: (count: number, unit: string) => `가격이 공개된 곳 ${count}곳을 ${unit} 기준으로 모았어요.`,
   // 출처는 괄호 밖에 — 좁은 화면에서 '(' 뒤가 줄바꿈되어 '찾았어요( 출처'로 보였다(2026-12-09 점검 2차)
   few: (count: number, hosts: string) => `가격이 공개된 곳은 ${count}곳만 찾았어요. 출처: ${hosts}`,
   none: (hosts: string) => (hosts ? `찾아본 곳에서는 가격을 올려 둔 곳을 찾지 못했어요. 찾아본 곳: ${hosts}` : "이번 검색에서는 가격을 올려 둔 곳을 찾지 못했어요."),
   /** 손님이 말한 시군구에는 없어 시도 전체로 넓혔을 때 — 카드 제목도 '대구 전체' */
   widened: (asked: string, scope: string) => `${asked}에는 가격을 올린 곳이 없어서 ${scope}에서 모았어요.`,
+  /** 손님 지역에 줄이 없고 전국 어디서나 맡기는 곳(온라인 대행 · 기기)의 줄만 있을 때 */
+  national: (asked: string) => `${asked}에서만 받는 곳이 아니라 전국 어디서나 맡길 수 있는 곳의 공개 가격이에요.`,
   cautions: (list: readonly string[]) => `주의할 점: ${list.join(" ")}`,
   page: "업체 줄을 누르면 그곳 페이지에서 바로 확인하실 수 있어요.",
   noRank: "가격 순으로 놓았을 뿐, 고른 순서가 아니에요.",
@@ -46,7 +54,24 @@ const flat = (value: unknown, max: number) => (typeof value === "string" ? value
 const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
 const saidIn = (value: string, said: readonly string[]) => { const needle = squash(value); return needle.length > 0 && said.some((line) => squash(line).includes(needle)); };
 export const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
-const hostsOf = (urls: readonly string[]) => [...new Set(urls.map(hostOf).filter(Boolean))].slice(0, HOSTS_MAX).join(", ");
+/** 가격을 올리는 곳이 아닌 사이트(백과사전 · 블로그 · 글쓰기 플랫폼 · 영상 · 쇼핑몰 만들기 도구 …) — 표 한 곳 data/providers/not-price-sources.json */
+export const NOT_PRICE_SOURCES: readonly string[] = (notSources as { hosts: string[] }).hosts;
+const notPriceSource = (host: string) => NOT_PRICE_SOURCES.some((name) => host === name || host.endsWith(`.${name}`));
+/** 손님에게 보이는 사이트 이름 — 한글 주소(xn--)는 한글로 풀고, 풀리지 않으면 뺀다 */
+export function shownHost(host: string): string {
+  if (!host.split(".").some((part) => part.startsWith("xn--"))) return host;
+  const name = domainToUnicode(host);
+  // 풀린 이름의 마디는 한글 · 영문 소문자 · 숫자 · 붙임표뿐이어야 한다(다른 글자로 풀리면 손님이 읽을 이름이 아니다)
+  return name && name.split(".").every((part) => (/^[a-z0-9-]+$/.test(part) && !part.startsWith("xn--")) || /^[가-힣0-9-]+$/.test(part)) ? name : "";
+}
+/**
+ * '찾아본 곳' · '출처'로 손님에게 보이는 사이트 — 가격을 올리는 곳이 아닌 사이트는 빼고, 한글 주소는 한글로, 같은 곳은 한 번, HOSTS_MAX 까지.
+ * 남는 곳이 없으면 빈 글(부르는 쪽이 그 줄을 통째로 뺀다). 규칙 시험: scripts/rule-price-looked-hosts.test.ts
+ */
+export function lookedHosts(urls: readonly string[]): string {
+  return [...new Set(urls.map(hostOf).filter((host) => host && !notPriceSource(host)).map(shownHost).filter(Boolean))].slice(0, HOSTS_MAX).join(", ");
+}
+const hostsOf = lookedHosts;
 
 /** 지역 — AI 가 넘긴 값은 손님이 한 말에 있을 때만, 아니면 손님 말에서 코드가 찾은 행정구역 */
 export function regionFor(input: unknown, said: readonly string[]): string {
@@ -84,11 +109,16 @@ export function checkPriceRows(rows: unknown, pool: SearchPool): PriceCheck {
   return out;
 }
 
+/** 찾은 값을 전제하는 주의 줄('업체 홈페이지에 적힌 값이라' · '세무사가 직접 올린 값이라') — 아무 곳도 못 찾았으면 빠진다(2026-12-09 점검 4차 19) */
+export const PRESUMES_FOUND = /값이라|적힌 값|올린 값/;
 /** 카드 뒤에 코드가 붙이는 글 — 찾은 수(적으면 몇 곳 · 어디서) · 주의 줄 · 다음 길. '준비 중'이 없다 */
-export function priceTail(row: PricedService, accepted: readonly PriceRow[], searched: readonly string[], next: string, opts: { unit?: string; widened?: string } = {}): string {
+export function priceTail(row: PricedService, accepted: readonly PriceRow[], searched: readonly string[], next: string, opts: { unit?: string; widened?: string; intro?: string } = {}): string {
   const count = Math.min(accepted.length, COMPARE_LIMITS.items);
   const head = count >= PRICE_FEW ? PRICE_SAY.enough(count, opts.unit ?? row.unit) : count > 0 ? PRICE_SAY.few(count, hostsOf(accepted.map((item) => item.url))) : PRICE_SAY.none(hostsOf(searched));
-  return [opts.widened ?? "", head, PRICE_SAY.cautions(row.cautions), next].filter(Boolean).join("\n\n");
+  // 아무 곳도 못 찾았을 때 — 표의 확인된 다음 길 한 줄(사람이 공식 페이지를 읽고 적은 것만 · 없으면 없음). 주의 줄은 '찾은 값'을 전제하지 않는 것만 남는다
+  const self = count === 0 && row.none ? row.none.say : "";
+  const cautions = count === 0 ? row.cautions.filter((line) => !PRESUMES_FOUND.test(line)) : row.cautions;
+  return [opts.intro ?? "", opts.widened ?? "", head, self, cautions.length ? PRICE_SAY.cautions(cautions) : "", next].filter(Boolean).join("\n\n");
 }
 
 /** 비교 카드 — 표 칸 없이 업체 줄만(이름 · 가격 · 출처 사이트, 누르면 출처) */
@@ -111,7 +141,7 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
     // 코드가 읽은 줄로 카드를 냈으면 차례가 끝난다(카드 뒤 글도 코드가 붙였다)
     ends: (result) => (result as { status?: unknown } | null)?.status === "shown",
     when: "the founder wants the prices of a service from the providers that sell it, wants them compared, or wants ones nearby (세무사 기장료, 비상주 · 소호 사무실, 법무사, 변리사, 간판, 카드 단말기 · 포스, 정책자금, 통신판매업 신고 대행, or any other service) - instead of a single web_search",
-    description: `Plan the search for providers that publish their prices. Give the service in the founder's own words and the region they said. The service first reads known price pages itself: if that finds providers it shows the comparison card and the lines after it, and your turn ends (write nothing more). Otherwise it returns at most ${PROVIDER_QUERIES_MAX} search queries: run web_search once for each, then call ${SHOW_PRICE_COMPARE} in the same turn. Read-only. Do not ask the founder anything first.`,
+    description: `Plan the search for providers that publish their prices. Call it straight away and write nothing before it: the service writes every line of this answer itself (its first line, the count, the cautions and the next step), so a line of yours would repeat or contradict it. Give the service in the founder's own words and the region they said. The service first reads known price pages itself: if that finds providers it shows the comparison card and the lines after it, and your turn ends (write nothing more). Otherwise it returns at most ${PROVIDER_QUERIES_MAX} search queries: run web_search once for each, then call ${SHOW_PRICE_COMPARE} in the same turn. Read-only. Do not ask the founder anything first.`,
     input_schema: { type: "object", properties: {
       service: { type: "string", description: "The service in the founder's words (예: 세무사 기장, 비상주 사무실, 간판)." },
       region: { type: "string", description: "The region in the founder's words (시도 · 시군구 · 역), only if they said one." },
@@ -125,8 +155,8 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
         const seed = await deps.seed(row, region, context.said).catch(() => null);
         if (seed?.rows.length) {
           const asked = region || seed.label;
-          const widened = seed.scope === "sido" && asked && asked !== seed.label ? PRICE_SAY.widened(asked, seed.label) : undefined;
-          const shown = showPriceRows(context, deps, { row, label: serviceLabel(row, words), title: seed.label, region, rows: seed.rows.map((item) => ({ name: item.name, price: item.price, url: item.url })), searched: seed.read, industry: input.industry, callId: callId ?? FIND_PRICED, unit: seed.rows[0].unit, ...(widened ? { widened } : {}) });
+          const widened = seed.scope === "sido" && asked && asked !== seed.label ? PRICE_SAY.widened(asked, seed.label) : seed.scope === "national" && region ? PRICE_SAY.national(region) : undefined;
+          const shown = showPriceRows(context, deps, { row, label: serviceLabel(row, words), title: seed.scope === "national" ? "" : seed.label, region, rows: seed.rows.map((item) => ({ name: item.name, price: item.price, url: item.url })), searched: seed.read, industry: input.industry, callId: callId ?? FIND_PRICED, unit: seed.rows[0].unit, ...(widened ? { widened } : {}) });
           return { ...shown, source: "seed", scope: seed.scope };
         }
         seedNote = seed ? "seed_sources_had_no_row_in_region" : "seed_sources_unread";
@@ -190,9 +220,11 @@ function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input
     const kind = row.next;
     const prefill = applyPrefill(kind, { region: input.region, industry: input.industry }, context.said, context.now());
     context.emit({ type: "card", card: applyCard(`${callId}-${randomUUID().slice(0, 8)}`.slice(-120), kind, prefill) });
-    next = APPLY_SAY[kind];
+    // 비교 뒤 신청 카드 한 줄 — '원하시면 이어서' + '직접 보내기 전에는 아무 데도 가지 않아요'(첫 줄과 서로 어긋나지 않는다 · lib/apply/copy.ts)
+    next = APPLY_AFTER_COMPARE[kind];
   }
-  const tail = priceTail(row, input.rows, input.searched, next, { ...(input.unit ? { unit: input.unit } : {}), ...(input.widened ? { widened: input.widened } : {}) });
+  const intro = PRICE_SAY.intro(input.region, input.label);
+  const tail = priceTail(row, input.rows, input.searched, next, { intro, ...(input.unit ? { unit: input.unit } : {}), ...(input.widened ? { widened: input.widened } : {}) });
   context.turn?.tail?.push(tail);
   return { status: "shown" as const, shown: card ? card.compare.items.length : 0, shown_text: tail, note: "The card and the lines after it are shown to the founder by the service. Your turn ends here." };
 }

@@ -30,7 +30,7 @@ const call = (id: string, name: string, input: Record<string, unknown>) => ({ id
 async function main() {
   const { runTalkTurn } = await import("../lib/talk/engine");
   const { webSearchTurn } = await import("../lib/talk/web-sources");
-  const { pricedProviderTurn, withPricedTools, PRICE_SAY, PRICE_FEW, priceTail, checkPriceRows, FIND_PRICED, SHOW_PRICE_COMPARE } = await import("../lib/providers/tools");
+  const { pricedProviderTurn, withPricedTools, PRICE_SAY, PRICE_FEW, priceTail, PRESUMES_FOUND, checkPriceRows, FIND_PRICED, SHOW_PRICE_COMPARE } = await import("../lib/providers/tools");
   const { searchPool } = await import("../lib/providers/pool");
   const { matchService, PRICED_SERVICES, PROVIDER_QUERIES_MAX } = await import("../lib/providers/services");
   const { TALK_TOOLS } = await import("../lib/talk/tools");
@@ -111,7 +111,8 @@ async function main() {
       if (accepted.length >= PRICE_FEW) assert.ok(text.includes(`${accepted.length}곳`), text);
       else if (accepted.length) { assert.ok(text.includes(`${accepted.length}곳`), text); assert.ok(text.includes("office-a.example.kr"), `어디서: ${text}`); }
       else assert.ok(text.includes("office-a.example.kr") && text.includes("찾지 못했어요"), text);
-      for (const caution of row.cautions) assert.ok(text.includes(caution), `주의 줄: ${caution}`);
+      // 아무 곳도 못 찾았으면 찾은 값을 전제하는 주의 줄은 빠진다(2026-12-09 점검 4차 19 — PRESUMES_FOUND)
+      for (const caution of row.cautions.filter((line) => accepted.length > 0 || !PRESUMES_FOUND.test(line))) assert.ok(text.includes(caution), `주의 줄: ${caution}`);
     }
     // 차례 전체로 — 1곳만 찾은 비교
     const out = await turn("가게 이름을 상표로 등록하고 싶어요. 변리사 비용을 비교해 주세요", [findStep("상표 변리사"), showStep(SEARCHED, [{ name: "A 특허", price: "6만 6천 원", url: SEARCHED[0].url }], { service: "상표 변리사" })]);

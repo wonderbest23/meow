@@ -67,7 +67,39 @@
       "next": "provider_page",
       "noRank": false,
       "emoji": "⚖️",
-      "sources": []
+      "sources": [
+        {
+          "id": "helpme-corp",
+          "name": "헬프미",
+          "reader": "helpme-corp",
+          "url": "https://reg.help-me.kr/pricing/%EB%B2%95%EC%9D%B8%EC%84%A4%EB%A6%BD/%EC%A3%BC%EC%8B%9D%ED%9A%8C%EC%82%AC-%EC%9D%BC%EB%B0%98",
+          "unit": "대행 수수료",
+          "area": "전국",
+          "self": true
+        },
+        {
+          "id": "helpme-corp-llc",
+          "name": "헬프미",
+          "reader": "helpme-corp",
+          "url": "https://reg.help-me.kr/pricing/%EB%B2%95%EC%9D%B8%EC%84%A4%EB%A6%BD/%EC%9C%A0%ED%95%9C%ED%9A%8C%EC%82%AC-%EC%9D%BC%EB%B0%98",
+          "unit": "대행 수수료",
+          "area": "전국",
+          "self": true
+        },
+        {
+          "id": "k-incorp",
+          "name": "코워크시티 법인설립지원센터",
+          "reader": "jsonld-offers",
+          "url": "https://k-incorp.org/price",
+          "unit": "대행 수수료",
+          "area": "전국",
+          "self": true,
+          "pick": [
+            "법인등기 단독",
+            "설립 + 주소"
+          ]
+        }
+      ]
     },
     {
       "id": "trademark",
@@ -86,16 +118,35 @@
         "상표 등록 대행 비용 가격표",
         "변리사 상표 출원 비용 비교"
       ],
-      "unit": "한 분류 출원 수수료",
+      "unit": "한 분류 출원 비용",
       "cautions": [
-        "특허청에 내는 관납료는 따로예요.",
+        "특허청에 내는 관납료가 값에 들어 있는지 곳마다 확인하세요.",
         "분류가 늘면 값도 늘어요.",
         "등록될 때 성공 수수료가 따로 붙는 곳이 있어요."
       ],
       "next": "provider_page",
       "noRank": false,
       "emoji": "📝",
-      "sources": []
+      "sources": [
+        {
+          "id": "markup",
+          "name": "상표맨",
+          "reader": "markup-plans",
+          "url": "https://mark-up.kr/cost-guide.php",
+          "unit": "한 분류 출원 비용",
+          "area": "전국",
+          "self": true
+        },
+        {
+          "id": "helpme-trademark",
+          "name": "헬프미 상표",
+          "reader": "helpme-trademark",
+          "url": "https://trademark.help-me.kr/pricing",
+          "unit": "한 분류 출원 비용",
+          "area": "전국",
+          "self": true
+        }
+      ]
     },
     {
       "id": "office",
@@ -192,13 +243,54 @@
       ],
       "unit": "기기 값 · 월 사용료",
       "cautions": [
+        "포스커넥트 줄은 한 업체 값이 아니라 그곳이 안내하는 시세예요.",
         "아주 싼 값은 약정이나 카드 수수료 조건이 붙는 경우가 많아요.",
         "약정 기간과 해지 위약금을 꼭 물어보세요."
       ],
       "next": "provider_page",
       "noRank": false,
       "emoji": "💳",
-      "sources": []
+      "sources": [
+        {
+          "id": "posconnect-card",
+          "name": "포스커넥트 안내 시세",
+          "reader": "price-guide-table",
+          "url": "https://posconnect.co.kr/device/card-terminal/",
+          "unit": "기기 값",
+          "area": "전국",
+          "self": true,
+          "label": "카드 단말기",
+          "rowsOf": [
+            "기기값"
+          ]
+        },
+        {
+          "id": "posconnect-kiosk",
+          "name": "포스커넥트 안내 시세",
+          "reader": "price-guide-table",
+          "url": "https://posconnect.co.kr/device/kiosk/",
+          "unit": "기기 값",
+          "area": "전국",
+          "self": true,
+          "label": "키오스크",
+          "rowsOf": [
+            "구매가"
+          ]
+        },
+        {
+          "id": "posconnect-pos",
+          "name": "포스커넥트 안내 시세",
+          "reader": "price-guide-table",
+          "url": "https://posconnect.co.kr/device/pos/",
+          "unit": "기기 값",
+          "area": "전국",
+          "self": true,
+          "label": "포스",
+          "rowsOf": [
+            "초기 비용"
+          ]
+        }
+      ]
     },
     {
       "id": "policy-fund",
@@ -246,13 +338,27 @@
       ],
       "unit": "건당 대행료",
       "cautions": [
-        "신고 자체에는 수수료가 없고, 등록면허세는 따로 내요.",
-        "사업자등록증이 먼저 있어야 해요."
+        "사업자등록증과 구매안전서비스 이용 확인증이 먼저 있어야 해요.",
+        "신고하고 나면 해마다 등록면허세가 따로 나와요."
       ],
       "next": "provider_page",
       "noRank": false,
       "emoji": "🛒",
-      "sources": []
+      "sources": [],
+      "none": {
+        "say": "통신판매업 신고는 대행 없이 정부24에서 직접 온라인으로 할 수 있어요. 사업장이 있는 구청이 받아요.",
+        "sources": [
+          {
+            "name": "서울시 통신판매업 신고 안내",
+            "url": "https://news.seoul.go.kr/economy/archives/95"
+          },
+          {
+            "name": "강남구청 통신판매업 신고 안내",
+            "url": "https://www.gangnam.go.kr/board/B_000060/1071199/view.do"
+          }
+        ],
+        "checked": "2026-12-09"
+      }
     },
     {
       "id": "other",
@@ -275,5 +381,5 @@
       "sources": []
     }
   ],
-  "sources_about": "sources: 가격을 공개한 페이지를 코드가 직접 읽는 곳(lib/providers/seed.ts). url 의 {page} 는 pages 표(data/providers/sources/*.json)에서 지역으로 고른다. robots.txt 가 막은 곳은 넣지 않는다(2026-12-09 확인: bisangju.com 은 모든 봇을 막아 뺐고, stage9.co.kr 은 AI 쓰임을 막아 뺐다). 빈 줄([])은 가격을 모아 둔 공개 페이지를 아직 못 찾은 서비스 — 웹 검색으로만 찾는다"
+  "sources_about": "sources: 가격을 공개한 페이지를 코드가 직접 읽는 곳(lib/providers/seed.ts). url 의 {page} 는 pages 표(data/providers/sources/*.json)에서 지역으로 고른다. robots.txt 가 막은 곳은 넣지 않는다(2026-12-09 확인: bisangju.com 은 모든 봇을 막아 뺐고, stage9.co.kr 은 AI 쓰임을 막아 뺐다). 빈 줄([])은 가격을 모아 둔 공개 페이지를 아직 못 찾은 서비스 — 웹 검색으로만 찾는다 2026-12-09 4차: 법인설립(헬프미 · 코워크시티 법인설립지원센터) · 상표(상표맨 · 헬프미 상표) · 단말기(포스커넥트 안내 시세)를 더했다 — 모두 robots.txt 가 열어 둔 공개 가격 페이지. area 전국 = 지역이 없는 온라인 대행 · 기기 줄, self = 읽는 페이지가 곧 가격 페이지. 크몽(로고)은 페이지 아래에 자동 수집 금지를 적어 두어 넣지 않았고, 숨고는 우리 읽기를 막았고(403), 간판 · 통신판매업 신고 대행은 가격을 적은 공개 페이지를 찾지 못했다."
 }
