@@ -231,7 +231,7 @@ async function main() {
     assert.match(text("facts-search"), /look it up first - a web search/); assert.match(text("facts-search"), /naming where it came from/);
     assert.match(text("site-search"), /that site's own search results/); assert.match(text("site-search"), /never stop to ask which page to open/);
     assert.match(text("said-not-done"), /at the end of your answer say in one short line that you did not do it/);
-    assert.match(text("many-results"), /best few/); assert.match(text("many-results"), /how many there were in total/); assert.match(text("many-results"), /one question that narrows/);
+    assert.match(text("many-results"), /cheapest first/); assert.doesNotMatch(text("many-results"), /best few/); assert.match(text("many-results"), /how many there were in total/); assert.match(text("many-results"), /one question that narrows/);
     assert.match(text("vague-ask"), /everything you need in one message/);
     assert.match(text("login-limit"), /they log in themselves/); assert.match(text("login-limit"), /what you cannot do for them/);
     assert.match(text("next-step"), /one suggested next step - only one/);

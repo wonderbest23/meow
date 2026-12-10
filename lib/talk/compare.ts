@@ -11,11 +11,15 @@ import type { TalkCard } from "./protocol";
 export type TalkCompareRow = { name: string; value: string };
 /** image 가 없으면(https 그림이 아니면) 사진 자리에 번호 이모지 칸(components/talk-compare-card — 값은 lib/talk/cards-rest-values.json compare) */
 /** source: 출처 사이트 이름(가격 비교 줄 — 가격 sub 와 따로 제 줄에 · 2026-12-09 점검 5차 G) */
-export type TalkCompareItem = { name: string; sub: string; url: string; image?: string; source?: string };
+/** reviews: 출처 페이지가 올린 후기 수 · pick: 믿을 수 있는 픽의 이유 한 줄(있으면 그 줄이 픽 — 첫 줄에만 · lib/providers/rank.ts 가 정한다) */
+export type TalkCompareItem = { name: string; sub: string; url: string; image?: string; source?: string; reviews?: number; pick?: string };
 /** after: 이 카드를 놓을 말풍선의 첫머리(같은 차례 글) — 있으면 그 말풍선 바로 아래, 없으면 말 앞(lib/talk/result-cards.ts turnCards) */
 export type TalkCompare = { emoji?: string; title: string; line: string; columns: [string, string]; rows: TalkCompareRow[]; items: TalkCompareItem[]; after?: string };
 
-export const COMPARE_LIMITS = { title: 60, line: 200, column: 12, rows: 10, items: 5, name: 80, value: 30, sub: 60, url: 500, source: 60, after: 200 } as const;
+export const COMPARE_LIMITS = { title: 60, line: 200, column: 12, rows: 10, items: 5, name: 80, value: 30, sub: 60, url: 500, source: 60, after: 200, pick: 40, reviews: 10_000_000 } as const;
+/** 믿을 수 있는 픽 표시 말 · 줄의 '후기 N개' — 글은 data/providers/trusted-pick.json 한 곳 */
+export { PICK_TEXT, reviewsText } from "../providers/rank";
+import { rankRows } from "../providers/rank";
 /**
  * 대화 안 표 카드에는 상품 줄을 셋까지만 — 상품 줄이 있으면 맨 아래 흰 알약 [모두 보기] → 앱 안 새 화면(큰 표 + 두 칸 격자, 상품 전부 · components/talk-compare-all.tsx).
  * 참고 앱 실측(2026-12-06 측정 폴더 02 · 08: 상품 넷 → 카드에 셋 + [모두 보기], 표만 있는 카드에는 [모두 보기] 없음). 규칙 시험: scripts/talk-compare-all.test.ts
@@ -85,13 +89,26 @@ export function cleanCompare(input: unknown): TalkCompare | null {
   const items = list(raw.items).flatMap((item): TalkCompareItem[] => {
     const one = (item ?? {}) as Record<string, unknown>;
     const name = typeof one.name === "string" ? flat(plainRowLatin(one.name), COMPARE_LIMITS.name) : "", url = httpsUrl(one.url), image = httpsUrl(one.image), source = flat(one.source, COMPARE_LIMITS.source);
-    return name && url ? [{ name, sub: typeof one.sub === "string" ? clipClause(plainRowLatin(one.sub), COMPARE_LIMITS.sub) : "", url, ...(image ? { image } : {}), ...(source ? { source } : {}) }] : [];
-  }).slice(0, COMPARE_LIMITS.items);
+    const reviews = typeof one.reviews === "number" && Number.isInteger(one.reviews) && one.reviews >= 0 && one.reviews <= COMPARE_LIMITS.reviews ? one.reviews : undefined;
+    const pick = flat(one.pick, COMPARE_LIMITS.pick);
+    return name && url ? [{ name, sub: typeof one.sub === "string" ? clipClause(plainRowLatin(one.sub), COMPARE_LIMITS.sub) : "", url, ...(image ? { image } : {}), ...(source ? { source } : {}), ...(reviews !== undefined ? { reviews } : {}), ...(pick ? { pick } : {}) }] : [];
+  }).slice(0, COMPARE_LIMITS.items)
+    // 픽은 첫 줄 하나뿐(순서를 정한 문이 첫 줄에만 붙인다 — 다른 줄에 온 픽은 버린다)
+    .map((item, index) => (index > 0 && item.pick ? (({ pick: _pick, ...rest }) => rest)(item) : item));
   if (!rows.length && !items.length) return null;
   const emoji = typeof raw.emoji === "string" && raw.emoji.length <= 16 && EMOJI.test(raw.emoji) ? raw.emoji : undefined;
   const after = flat(raw.after, COMPARE_LIMITS.after);
   return { ...(emoji ? { emoji } : {}), title, line: flat(raw.line, COMPARE_LIMITS.line),
     columns: columns.length === 2 ? [flat(columns[0], COMPARE_LIMITS.column), flat(columns[1], COMPARE_LIMITS.column)] : ["", ""], rows, items, ...(after ? { after } : {}) };
+}
+
+/**
+ * 맡긴 일(작업 서버)의 비교 카드 줄도 같은 한 문(lib/providers/rank.ts rankRows)으로 — 저렴한 순 · 픽 조건이 맞으면 첫 줄이 픽.
+ * 작업 서버가 보낸 후기 수 · 픽은 믿지 않는다(출처 페이지에서 코드가 확인한 수가 아니다) — 버리고 값만으로 다시 정한다. 표 줄(rows)은 그대로.
+ */
+export function rankedCompare(compare: TalkCompare): TalkCompare {
+  const ranked = rankRows(compare.items.map(({ pick: _pick, reviews: _reviews, ...item }) => ({ ...item, price: item.sub })));
+  return { ...compare, items: ranked.rows.map(({ price: _price, ...item }, index) => ({ ...item, ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}) })) };
 }
 
 /** 이 카드는 같은 AI 차례의 말보다 먼저 놓는다 — 참고 앱은 비교 카드 다음 말풍선이 요약 · 제안(명세 16 §2 · 캡처 16-3) */

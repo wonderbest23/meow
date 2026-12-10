@@ -11,7 +11,7 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *   2) 가격 글에 숫자가 없는 줄('견적 문의')은 '가격을 공개한 곳'이 아니라 빠진다 · http · 개인 식별 정보가 든 주소는 바구니에 들어가지 않는다
  *   3) 3곳보다 적으면 몇 곳을 찾았는지 그대로 말한다(0 · 1 · 2곳 모두 — 어디서는 카드 줄의 출처, 2026-12-10 6차 I) — '준비 중'이라는 말은 도구 결과 · 카드 · 덧붙는 글 · 지침 어디에도 없다
  *   4) 비교 카드 다음에 AI 를 더 부르지 않는다(차례 끝) — 덧말 · '신청할까요?' 걸음이 없다
- *   5) 순서는 원 단위 가격 순 · 1등 굵게 칸(표) 없음 · 세무사 · 사무실 카드에는 '고른 순서가 아니에요'
+ *   5) 순서는 원 단위 가격 순 · 1등 굵게 칸(표) 없음 · 설명 줄은 순서 말('저렴한 순') · 첫 줄이 믿을 수 있는 픽(2026-12-10 사장님 — 예전 '고른 순서가 아니에요'는 없앴다 · scripts/rule-trusted-pick.test.ts)
  *   6) 주소가 모두 어긋나면 한 번만 다시(검색에 나온 주소 목록을 준다) — 두 번째는 그대로 끝내고 정직하게 말한다
  *   7) 찾는 말은 표의 틀 · 손님이 말한 지역으로, 상한까지 · 검색할 길이 없는 차례 · 음성 대화에는 도구가 붙지 않는다(지침 그대로) · 내장 검색 도구가 있으면 직접 찾는다
  *   8) 웹 검색 자리(webSearchTurn)가 서버 검색 결과 블록 · 인용 주소를 바구니에 넣는다 — /api/talk 과 같은 문
@@ -141,7 +141,7 @@ async function main() {
     assert.equal(out.result.reason, "asked");
   });
 
-  await rule("5) 원 단위 가격 순 · 표 칸(1등 굵게) 없음 · 세무사 · 사무실 카드는 '고른 순서가 아니에요'", async () => {
+  await rule("5) 원 단위 가격 순 · 표 칸(1등 굵게) 없음 · 설명 줄은 순서 말 · 첫 줄이 픽", async () => {
     const out = await turn("서울 마포구에서 카페를 하는데 근처 세무사 기장 비용을 비교해 주세요", [findStep("세무사 기장"), showStep(SEARCHED, [
       { name: "가 세무사", price: "월 11만 원", url: SEARCHED[0].url },
       { name: "나 세무사", price: "월 5만 5천 원", url: SEARCHED[1].url },
@@ -151,8 +151,9 @@ async function main() {
     assert.ok(compare && compare.kind === "compare");
     assert.deepEqual(compare.compare.items.map((item) => item.name), ["나 세무사", "다 세무사", "가 세무사"]);
     assert.equal(compare.compare.rows.length, 0, "표 칸 없음");
-    assert.ok(compare.compare.line.includes(PRICE_SAY.noRank));
-    for (const row of PRICED_SERVICES.filter((item) => !item.noRank)) assert.ok(!row.cautions.some((line) => line.includes(PRICE_SAY.noRank)));
+    assert.ok(compare.compare.line.includes("저렴한 순") && !compare.compare.line.includes("고른 순서"), compare.compare.line);
+    assert.equal(compare.compare.items[0]?.pick, "가장 저렴해요", "서로 다른 세 곳 · 가장 싼 줄이 픽");
+    for (const row of PRICED_SERVICES) assert.ok(!row.cautions.some((line) => line.includes("고른 순서")));
   });
 
   await rule("6) 주소가 모두 어긋나면 한 번만 다시 — 두 번째는 끝내고 정직하게", async () => {

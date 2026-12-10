@@ -2,7 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { ChevronLeft } from "lucide-react";
-import { COMPARE_ALL_TEXT, COMPARE_KEYCAPS, type TalkCompare } from "../lib/talk/compare";
+import { COMPARE_ALL_TEXT, COMPARE_KEYCAPS, PICK_TEXT, reviewsText, type TalkCompare } from "../lib/talk/compare";
 import { ScreenBackdrop } from "./screen-backdrop";
 import { boundText } from "./bound-text";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -15,7 +15,7 @@ import theme from "./workspace-theme.module.css";
  *   상품을 누르면 그 상품 쪽을 앱 밖 브라우저로(대화 카드의 상품 줄과 같다). ‹ · 기기 뒤로 단추 · Esc 는 대화로(뒤로 가기 표 — lib/client/back-stack.ts, useDialogFocus 가 올린다).
  * 상태 표시줄 · 홈 막대 자리도 흰 바탕(ScreenBackdrop — 맨 나중에 연 화면이 이긴다).
  * 몸(body)에 바로 붙인다 — 대화 줄 안(움직임 · 가둠이 걸린 조상)에 두면 전체 화면이 그 상자에 갇힌다(그림 보기 화면과 같은 까닭).
- * 자료는 카드와 같은 것(이미 거른 cleanCompare 결과)만 받는다. 규칙 시험: scripts/talk-compare-all.test.ts · 화면 규칙 scripts/ui-rules.d/compare-all.mjs
+ * 자료는 카드와 같은 것(이미 거른 cleanCompare 결과)만 받는다. 믿을 수 있는 픽 · 후기 수도 카드와 같게(글 목록 줄). 규칙 시험: scripts/talk-compare-all.test.ts · 화면 규칙 scripts/ui-rules.d/compare-all.mjs
  */
 export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onClose(): void }) {
   const ref = useDialogFocus<HTMLDivElement>(true, { onEscape: onClose });
@@ -44,8 +44,10 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
         {compare.items.map((item, index) => <li key={index}>
           <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.listItem} data-talk-compare-all-item="">
             <span className={styles.listName}>{COMPARE_KEYCAPS[index]} {boundText(item.name)}</span>
+            {item.pick && <span className={styles.listPick} data-talk-compare-pick=""><b className={styles.badge}>{PICK_TEXT.badge}</b> {item.pick}</span>}
             {item.sub && <span className={styles.listSub} data-talk-compare-price="">{boundText(item.sub)}</span>}
             {item.source && <span className={styles.listSource} data-talk-compare-source="">{item.source}</span>}
+            {item.reviews !== undefined && !item.pick && <span className={styles.listSource} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
           </a>
         </li>)}
       </ol>}

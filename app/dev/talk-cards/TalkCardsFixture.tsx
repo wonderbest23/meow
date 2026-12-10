@@ -19,6 +19,7 @@ import { HANDOFF_DONE } from "../../../lib/agent/guide";
 import { approvalSaid } from "../../../lib/agent/run/approval";
 import { failLine } from "../../../lib/agent/run/fail-kinds";
 import type { TalkCompare } from "../../../lib/talk/compare";
+import { orderText, pickSentence, rankRows, type RankRow } from "../../../lib/providers/rank";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { tableCard } from "../../../lib/talk/result-cards";
 import TABLE_SAMPLE from "../../../lib/talk/result-table-samples.json";
@@ -54,6 +55,24 @@ const COMPARE: TalkCompare = {
     { name: "다솜 생수 무라벨 큰 묶음 상품 이름이 아주 긴 경우 (2L × 12개)", sub: "6,020원 · 내일(토) 도착", url: "https://shop.example/p/3", image: BOTTLES(4) },
   ],
 };
+/*
+ * 믿을 수 있는 픽(2026-12-10) — 가격 비교 카드와 같은 한 문(lib/providers/rank.ts)으로 세운 가짜 줄(이름은 지어낸 것). 후기 있음 · 후기 없음 · 같은 값 · 픽 없음(한 곳 요금제).
+ * 화면 규칙 scripts/ui-rules.d/trusted-pick.mjs 가 320 · 375 에서 넘침 · 알약 한 줄 · 픽 하나를 잰다
+ */
+const pickCase = (unit: string, rows: RankRow[]) => {
+  const ranked = rankRows(rows, unit);
+  const compare: TalkCompare = { emoji: "🧾", title: "서울 강남구 세무 기장료 가격", line: [unit, `${rows.length}곳`, orderText(ranked), "누르면 출처 페이지로 가요"].filter(Boolean).join(" · "), columns: ["", ""], rows: [],
+    items: ranked.rows.map((row, index) => ({ name: row.name, sub: row.price, source: new URL(row.url).hostname, url: row.url, ...(row.reviews !== undefined ? { reviews: row.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}) })) };
+  return { compare, say: pickSentence(ranked) };
+};
+const fee = (name: string, price: string, n: number, reviews?: number): RankRow => ({ name, price, url: `https://tax.example.kr/p/${n}`, unit: "월 기장료", count: "places", ...(reviews !== undefined ? { reviews } : {}) });
+const PICKS = {
+  reviews: pickCase("월 기장료", [fee("가나다라세무회계컨설팅 본점(김가나 세무사)", "월 99,000원", 1, 373), fee("마바세무회계(이마바 세무사)", "월 77,000원", 2, 1204), fee("사아세무(박사아 세무사)", "월 88,000원", 3, 76)]),
+  plain: pickCase("월 기장료", [fee("가나세무회계(김가나 세무사)", "월 110,000원", 4), fee("다라세무(이다라 세무사)", "월 55,000원", 5)]),
+  tie: pickCase("월 기장료", [fee("가나세무회계(김가나 세무사)", "월 88,000원", 6, 25), fee("다라세무(이다라 세무사)", "월 88,000원", 7, 257), fee("마바세무(박마바 세무사)", "월 99,000원", 8, 61)]),
+  none: pickCase("기기 값", [{ name: "안내 시세 · 카드 단말기 유선", price: "기기값 150,000원", url: "https://pos.example.kr/a", count: "guide", unit: "기기 값" }, { name: "안내 시세 · 카드 단말기 무선", price: "기기값 250,000원", url: "https://pos.example.kr/a", count: "guide", unit: "기기 값" }]),
+};
+
 /* 넷째 · 다섯째는 앞 상품 글을 다시 쓴다(새 화면 글은 늘리지 않는다) — 다섯째는 그림 없음 */
 COMPARE.items.push({ ...COMPARE.items[0], url: "https://shop.example/p/4" }, { name: COMPARE.items[1].name, sub: COMPARE.items[1].sub, url: "https://shop.example/p/5" });
 
@@ -182,6 +201,8 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-rest-fixture="suggestions-waiting"><TalkRestCard card={SUGGEST} state={WAIT} onSay={(text) => setRestSaid((list) => [...list, text])} /></div>
         <div className={styles.turn} data-rest-fixture="suggestions-answered"><TalkRestCard card={{ ...SUGGEST, id: "rs2" }} state={{ state: "answered", said: "거래처 세 곳에 납품 일정 묻기" }} onSay={none} /></div>
         <div className={styles.turn} data-rest-fixture="interrupted"><p className={styles.ai}>지난달 매출을 정리하면, 카드 매출이</p></div>
+        {/* 믿을 수 있는 픽 — 후기 있음 · 후기 없음 · 같은 값 · 픽 없음. 카드 다음 말풍선은 코드가 쓰는 한 문장(픽이 있을 때만) */}
+        {Object.entries(PICKS).map(([key, item]) => <div key={key} className={styles.turn} data-pick-fixture={key}><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={item.compare} /></div>{item.say && <p className={styles.ai}>{boundText(item.say)}</p>}</div>)}
         <div className={styles.turn} data-rest-fixture="compare-nophoto"><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={{ ...COMPARE, rows: [], items: COMPARE.items.map(({ image: _image, ...item }) => item) }} /></div></div>
       </div>
     </div></div></div>
