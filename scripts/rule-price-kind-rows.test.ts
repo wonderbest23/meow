@@ -54,7 +54,7 @@ async function main() {
       for (const cell of crafted) {
         const { text, compare } = await turn(asked.names[0]!, said, cell.rows, "서울 마포구");
         assert.equal(compare, null, `${row.id}/${asked.label} ← ${other.label} ${cell.why}: 카드가 나왔다 ${JSON.stringify(compare?.items)}`);
-        const want = (tools.zeroNextLine as (r: unknown, have: unknown, kinds?: readonly string[]) => string)(row, { apply: row.next === "tax" || row.next === "office" }, [asked.label]);
+        const want = (tools.zeroNextLine as (r: unknown, have: unknown, kinds?: readonly string[]) => string)(row, { apply: false }, [asked.label]); // 줄이 다 빠진 차례 · 신청하겠다는 말 없음 → 신청 카드 없음(2026-12-10 점검 11차 11)
         assert.equal(text.split("\n\n").at(-1), want, `${row.id}/${asked.label} ← ${cell.why}: 끝줄 — ${text}`);
       }
     }
@@ -99,7 +99,7 @@ async function main() {
     const said = "부산 서면에서 1인 소호오피스를 구하고 있어요. 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요";
     const { text, compare } = await turn("1인 소호오피스", said, [{ name: "코워크시티(전국 동일가, 개인 비상주)", price: "월 20,000원 (VAT 포함)", url: "https://www.coworkcity.co.kr/offices" }], "부산 서면");
     assert.equal(compare, null, "카드가 나왔다");
-    assert.equal(text, [tools.PRICE_SAY.noneIntro("부산 서면", desk.label, ""), "주의할 점: 사업자등록 주소로 쓸 수 있는지 계약 전에 꼭 물어보세요.", (desk as Kind & { zero: { say: string } }).zero.say].join("\n\n"), text);
+    assert.equal(text, [tools.PRICE_SAY.noneIntro("부산 서면", desk.label, ""), "주의할 점: 사업자등록 주소로 쓸 수 있는지 계약 전에 꼭 물어보세요.", (desk as Kind & { zero: { else: string } }).zero.else].join("\n\n"), text);
     // 이름에 표시 말이 없어도 표가 비상주 출처로 등록한 사이트(코워크시티)의 줄이면 빠진다
     const host = await turn("1인 소호오피스", said, [{ name: "코워크시티 서면점", price: "월 20,000원", url: "https://www.coworkcity.co.kr/offices/busan" }], "부산 서면");
     assert.equal(host.compare, null, "비상주 출처 사이트 줄이 소호 자리 카드에");

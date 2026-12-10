@@ -14,16 +14,25 @@ import raw from "../../data/talk/light-questions.json";
  *   그래서 고정 말은 첫마디 차례에만: 이 차례의 손님 말(message)이 있고, 물음이 아니고(isAsking), 질문 앞 글에 사실(숫자 · 출처 문장 — 표 factLead)이 없을 때.
  *   손님 말을 아는 곳은 엔진(lib/talk/engine.ts — 확정 답을 한 번 거른다)뿐이다. 손님 말 없이 부르면(화면이 말풍선마다 다시 거르는 lib/talk/stream-events.ts talkBubbles) 고치지 않는다.
  */
-type Table = { skip: string; question: string; maxQuestions: number; skipSentences: string[]; filler: string[]; askCues: string[]; factLead: string };
+type Table = { skip: string; question: string; maxQuestions: number; skipSentences: string[]; filler: string[]; askCues: string[]; intentEnds: string[]; askStrong: string[]; factLead: string };
 const TABLE = raw as unknown as Table;
 export const LIGHT_SKIP: string = TABLE.skip;
 export const LIGHT_QUESTION = new RegExp(TABLE.question);
 const SKIPS = TABLE.skipSentences.map((pattern) => new RegExp(pattern));
 const FILLERS = TABLE.filler.map((pattern) => new RegExp(pattern));
 const ASKS = TABLE.askCues.map((pattern) => new RegExp(pattern));
+const INTENT_ENDS = TABLE.intentEnds.map((pattern) => new RegExp(pattern));
+const ASK_STRONG = TABLE.askStrong.map((pattern) => new RegExp(pattern));
 const FACT_LEAD = new RegExp(TABLE.factLead);
 /** 손님 말이 물음인가 — 물음표 · 물음 끝('까요 · 나요 · 는지 · ㄹ지') · '모르겠 · 궁금 · 고민' · 물음 낱말(표 askCues). 물은 차례의 답은 고정 말을 붙이지 않는다(2026-12-10 점검 10차 5) */
-export const isAsking = (message: string) => ASKS.some((pattern) => pattern.test(message.trim()));
+export function isAsking(message: string): boolean {
+  const said = message.trim();
+  if (ASK_STRONG.some((pattern) => pattern.test(said))) return true;
+  // 뜻을 밝힌 말('~려고요' · '~싶어요' · '~준비 중이에요')로 끝나면 물음 낱말이 끼어 있어도 첫마디다(2026-12-10 점검 11차 · 표 intentEnds · scripts/rule-intent-not-question.test.ts)
+  const last = (said.split(/(?<=[.!?。])\s+/).filter(Boolean).at(-1) ?? said).replace(/[\s.!~…ㅎㅋ^]+$/, "");
+  if (INTENT_ENDS.some((pattern) => pattern.test(last))) return false;
+  return ASKS.some((pattern) => pattern.test(said));
+}
 
 const sentencesOf = (line: string) => line.trim().split(/(?<=[.!?。])\s+/).filter(Boolean);
 const isSkip = (sentence: string) => SKIPS.some((pattern) => pattern.test(sentence));

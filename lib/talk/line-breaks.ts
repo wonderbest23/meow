@@ -32,6 +32,12 @@ export function bindLineBreaks(text: string): string {
  *     (다) 묶음 폭은 표의 maxRunEm 이하(widthEm 어림 — 320px 화면 가장 좁은 글 자리 실측에서). 더 넓은 낱말은 여는 괄호 앞 · 닫는 괄호와 쉼표 뒤(없으면 상한 자리)에서
  *          조각으로 나누고, 조각 사이는 줄바꿈 자리(wbr — boundText 가 그린다). 어느 조각도 상한을 넘지 않는다(옆으로 넘침 없음)
  *     (라) 예전 규칙 그대로 — 여는 괄호는 뒤 글자와 같은 조각 · '·' · ',' · ')'로 줄이 시작하지 않는다(bindLineBreaks)
+ * 2026-12-10 점검 11차(iOS 앱): 숫자 앞 짧은 말이 줄 끝에 홀로 — '월 결제' / '40,000원' · '복합상표 총' / '226,400원' · '최고' / '24만 원 이상' · '만' / '39세' · '신용평점' / '839점' ·
+ *   '(공과금' / '155,000원 별도)', 날짜가 갈림 — '2027년 6월' / '30일(수)' · '5월 1일~5월' / '31일':
+ *     (마) 빈칸 하나로 이어진 날짜 낱말(숫자 + 년 · 월 · 일로 시작 — '2027년' · '30일(수)' · '1일~5월')은 통째로 한 묶음
+ *     (바) 숫자로 시작하는 묶음(가 · 나 · 마)은 바로 앞 짧은 말 하나(여는 괄호 + 한글 1~4자, 숫자 없음, 앞이 빈칸이나 글 첫머리)와 U+00A0 으로 한 묶음
+ *         짧은 말이 앞 낱말 끝에 여는 괄호로 붙어 있으면('240,900원(공과금 155,000원 별도)') 그 낱말을 여는 괄호 앞에서 나눠(사이는 줄바꿈 자리 wbr) 괄호 쪽을 숫자와 묶는다
+ *     둘 다 폭 상한(다) 이하일 때만 — 넘으면 따로(예전 규칙)
  * 화면 쪽: components/bound-text.tsx boundText · 규칙 시험: scripts/rule-line-break-binding.test.ts · scripts/ui-rules.d/line-break-binding.mjs
  */
 type BreakTable = { maxRunEm: number; units: string[]; unitTailMax: number };
@@ -108,24 +114,85 @@ function splitWide(token: string): string[] {
  * 그릴 조각 — 기호 든 낱말 · 숫자 + 단위는 keep(줄이 안 바뀌는 묶음), 나머지는 그대로. 조각마다 bindLineBreaks 를 거친 글이라
  * 이어 붙여 묶음 글자(U+2060)를 빼고 U+00A0 을 빈칸으로 돌리면 원래 글이다. keep 조각은 NOWRAP_MAX_EM 폭 이하. 묶을 낱말이 없으면 조각 하나
  */
+/** 날짜 낱말 · 짧은 말 · 숫자로 시작하는 묶음 */
+const DATE_WORD = /^[([（]?\d{1,4}(?:년|월|일)/;
+const SHORT_LABEL = /^[([（「『【]?[가-힣]{1,4}$/;
+const STARTS_NUMBER = /^[([（]?\d/;
+const TAIL_LABEL = /^(.*[^\s])([([（「『【][가-힣]{1,4})$/;
+type Item = { text: string; kind: "space" | "plain" | "keep" | "wide"; date?: boolean; wbr?: boolean };
+
 export function lineBreakRuns(text: string): LineBreakRun[] {
   if (!text) return [{ text, keep: false }];
   const tokens = text.split(/([ \t\n\r]+)/);
+  // 1) 낱말 → 항목: 빈칸 · 그냥 낱말 · 묶음(기호 든 낱말 · 숫자 + 단위) · 넓은 낱말
+  const items: Item[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (!token) continue;
+    if (SPACE_RUN.test(token)) { items.push({ text: token, kind: "space" }); continue; }
+    if (!special(token)) { items.push({ text: token, kind: "plain" }); continue; }
+    const units = unitAfter(tokens, i);
+    const joined = units ? tokens.slice(i, i + 1 + 2 * units).map((piece) => (piece === " " ? NBSP : piece)).join("") : "";
+    if (units && widthEm(joined) <= NOWRAP_MAX_EM) { items.push({ text: joined, kind: "keep" }); i += 2 * units; continue; }
+    if (widthEm(token) <= NOWRAP_MAX_EM) { items.push({ text: token, kind: "keep", date: DATE_WORD.test(token) }); continue; }
+    items.push({ text: token, kind: "wide" });
+  }
+  const fits = (left: string, right: string) => widthEm(`${left}${NBSP}${right}`) <= NOWRAP_MAX_EM;
+  // 2) (마) 빈칸 하나로 이어진 날짜 낱말 → 한 묶음. 통째로 상한을 넘으면 뒤에서부터 묶는다('2027년' | '6월 30일(수)까지예요.' — 달과 날이 먼저 붙는다)
+  const isDate = (item: Item | undefined) => item?.kind === "keep" && item.date === true;
+  for (let k = 0; k < items.length; k++) {
+    if (!isDate(items[k])) continue;
+    let end = k;
+    while (items[end + 1]?.text === " " && isDate(items[end + 2])) end += 2;
+    if (end === k) continue;
+    const chain = items.slice(k, end + 1).filter((_, index) => index % 2 === 0).map((item) => item.text);
+    const groups: string[] = [];
+    for (const word of chain.reverse()) {
+      if (groups.length && fits(word, groups[0]!)) groups[0] = `${word}${NBSP}${groups[0]}`;
+      else groups.unshift(word);
+    }
+    const merged = groups.flatMap((text, index) => [...(index ? [{ text: " ", kind: "space" as const }] : []), { text, kind: "keep" as const, date: true }]);
+    items.splice(k, end - k + 1, ...merged);
+    k += merged.length - 1;
+  }
+  // 3) (바) 짧은 말 + 빈칸 하나 + 숫자로 시작하는 묶음 → 한 묶음(짧은 말 앞은 빈칸이나 글 첫머리)
+  for (let k = 2; k < items.length; k++) {
+    const label = items[k - 2]!, gap = items[k - 1]!, number = items[k]!;
+    if (number.kind !== "keep" || !STARTS_NUMBER.test(number.text) || gap.text !== " ") continue;
+    if ((label.kind !== "plain" && label.kind !== "keep") || !SHORT_LABEL.test(label.text)) continue;
+    if (k > 2 && items[k - 3]!.kind !== "space") continue;
+    if (!fits(label.text, number.text)) continue;
+    items.splice(k - 2, 3, { text: `${label.text}${NBSP}${number.text}`, kind: "keep" });
+    k -= 2;
+  }
+  //    앞 낱말 끝에 여는 괄호로 붙은 짧은 말 — 여는 괄호 앞에서 나눠 괄호 쪽을 숫자와(사이는 줄바꿈 자리)
+  for (let k = 2; k < items.length; k++) {
+    const word = items[k - 2]!, gap = items[k - 1]!, number = items[k]!;
+    if (number.kind !== "keep" || !STARTS_NUMBER.test(number.text) || gap.text !== " " || word.kind !== "keep") continue;
+    const match = word.text.match(TAIL_LABEL);
+    if (!match || !fits(match[2]!, number.text)) continue;
+    items.splice(k - 2, 3, { text: match[1]!, kind: special(match[1]!) ? "keep" : "plain" }, { text: `${match[2]}${NBSP}${number.text}`, kind: "keep", wbr: true });
+  }
+  // 4) 항목 → 조각
   const runs: LineBreakRun[] = [];
   const push = (run: LineBreakRun) => {
     const last = runs.at(-1);
     if (!run.keep && !run.wbr && last && !last.keep) last.text += run.text;
     else runs.push(run);
   };
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]!;
-    if (!token) continue;
-    if (SPACE_RUN.test(token) || !special(token)) { push({ text: token, keep: false }); continue; }
-    const units = unitAfter(tokens, i);
-    const joined = units ? tokens.slice(i, i + 1 + 2 * units).map((piece) => (piece === " " ? NBSP : piece)).join("") : "";
-    if (units && widthEm(joined) <= NOWRAP_MAX_EM) { push({ text: joined, keep: true }); i += 2 * units; continue; }
-    if (widthEm(token) <= NOWRAP_MAX_EM) { push({ text: token, keep: true }); continue; }
-    splitWide(token).forEach((piece, index) => push({ text: piece, keep: special(piece), ...(index ? { wbr: true } : {}) }));
+  for (const item of items) {
+    if (item.kind === "space" || item.kind === "plain") push({ text: item.text, keep: false });
+    else if (item.kind === "keep") push({ text: item.text, keep: true, ...(item.wbr ? { wbr: true } : {}) });
+    else splitWide(item.text).forEach((piece, index) => push({ text: piece, keep: special(piece), ...(index ? { wbr: true } : {}) }));
+  }
+  // 묶음 바로 뒤의 ' ·' · ' ,'는 묶음 안으로(줄이 안 바뀌는 빈칸 + 기호) — 넓은 묶음 끝에서 '·'가 다음 줄 첫머리로 가지 않게(크롬 · WebKit 모두 묶음 경계를 줄바꿈 자리로 본다)
+  for (let k = 0; k + 1 < runs.length; k++) {
+    const run = runs[k]!, next = runs[k + 1]!;
+    const mark = next.keep ? null : next.text.match(/^[ \t]+[·,，]/);
+    if (!run.keep || !mark || widthEm(`${run.text}${mark[0]}`) > NOWRAP_MAX_EM) continue;
+    run.text += mark[0];
+    next.text = next.text.slice(mark[0].length);
+    if (!next.text) runs.splice(k + 1, 1);
   }
   if (runs.length === 1 && !runs[0]!.keep) return [{ text: bindLineBreaks(text), keep: false }];
   return runs.map((run) => ({ ...run, text: bindLineBreaks(run.text) }));
