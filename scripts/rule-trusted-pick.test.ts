@@ -169,7 +169,8 @@ async function main() {
     // 픽이 없으면 픽 문장은 없고, 같은 값이면 같음 문장 하나(2026-12-10 점검 11차 10 · 12 — 길잡이 없는 목록 없음 · scripts/rule-pick-always-guides.test.ts)
     const none = tools.priceTail(office, [{ name: "코워크시티 A", price: "1년 330,000원", url: "https://www.coworkcity.co.kr/offices/a", count: "places" }, { name: "코워크시티 B", price: "1년 330,000원", url: "https://www.coworkcity.co.kr/offices/b", count: "places" }], [], "", { label: "비상주 사무실" });
     assert.doesNotMatch(none, /가장 저렴한 곳은|인 곳 중/, none);
-    assert.ok(none.includes("가장 저렴한 값은 1년 330,000원이고, 두 곳이 같아요. 다니기 편한 곳으로 고르시면 돼요."), none);
+    // 비상주 사무실은 주소만 쓰는 곳 — 고르는 법은 표의 그 종류 한 줄(2026-12-10 점검 12차 B · scripts/rule-pick-always-guides.test.ts 6)
+    assert.ok(none.includes("가장 저렴한 값은 1년 330,000원이고, 두 곳이 같아요. 사업자등록 주소로 쓰고 싶은 동네로 고르시면 돼요."), none);
     for (const text of [tail, most, tie]) assert.doesNotMatch(text, BANNED, text);
   });
 

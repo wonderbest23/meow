@@ -30,7 +30,9 @@ export type RowCount = "places" | "plans" | "guide";
  * 서비스 안의 종류(비상주 사무실 · 1인 소호 자리 / 카드 단말기 · 키오스크 · 포스) — 손님이 한 종류를 말하면 그 종류 페이지(sources.label)의 줄만, 카드 제목은 줄의 종류를 모두 덮는다.
  * queries: 그 종류만 물었을 때 웹에서 찾는 말(없으면 서비스의 queries). 2026-12-10 점검 6차 11 · 12 · 16 — 규칙 시험: scripts/rule-price-count-kind.test.ts
  */
-export type ServiceKind = { label: string; names: string[]; queries?: string[]; /** 이 종류에 가격 페이지가 없을 때 못 찾은 답의 끝줄(한 문장) — 무엇이 공개돼 있는지 · 이어서 할 일(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts) */ zero?: ZeroNext };
+export type ServiceKind = { label: string; names: string[]; queries?: string[]; /** 이 종류에 가격 페이지가 없을 때 못 찾은 답의 끝줄(한 문장) — 무엇이 공개돼 있는지 · 이어서 할 일(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts) */ zero?: ZeroNext;
+  /** 값이 같은 줄을 고르는 법 한 줄(없으면 서비스의 tieClose) · visited: 손님이 직접 다니는 종류('다니기' 말은 이런 종류에만) — 2026-12-10 점검 12차 B · scripts/rule-pick-always-guides.test.ts 6 */ tieClose?: string; visited?: boolean;
+  /** 손님이 종류를 말하지 않았을 때 픽 · 가장 저렴한 문장이 견주는 종류(서비스에 하나까지) · marks: 줄 이름 · 가격 글에서 이 종류를 알아보는 말(names 에 더한다) — 12차 D · 같은 시험 7 */ default?: boolean; marks?: string[] };
 /** 가격을 공개한 곳을 하나도 못 찾았을 때 덧붙이는 확인된 다음 길 한 줄 — 사람이 공식 페이지를 읽고 적은 것만(출처 · 확인 날짜). 없으면 이 칸이 없다 */
 export type NoneNext = { say: string; sources: Array<{ name: string; url: string }>; checked: string };
 /**
@@ -39,7 +41,13 @@ export type NoneNext = { say: string; sources: Array<{ name: string; url: string
  * 모든 서비스 줄에 none(확인된 밖의 길) 이나 zero 가 있다 — 못 찾은 답이 막다른 곳으로 끝나지 않게(2026-12-09 점검 5차 15 · 19). 규칙 시험: scripts/rule-price-zero-next.test.ts
  */
 export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string };
-export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[] };
+export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[];
+  /** 값이 같은 줄을 고르는 법 한 줄(종류가 덮을 수 있다) · visited: 손님이 직접 다니는 서비스 — 12차 B */ tieClose?: string; visited?: boolean;
+  /**
+   * 같은 페이지 · 같은 카드에 함께 오르는 상품 종류(법인 설립의 주식회사 · 유한회사 · 등기만 · 설립 + 주소). kinds 와 달리 읽는 곳을 나누지 않고 카드에서 줄을 거르지 않는다 —
+   * 픽 · 가장 저렴한 문장만 한 상품(물은 상품 · 없으면 default) 줄끼리 견주고 그 상품을 말한다(2026-12-10 점검 12차 D · scripts/rule-pick-always-guides.test.ts 7)
+   */
+  products?: ServiceKind[] };
 
 export const PRICED_SERVICES: readonly PricedService[] = (raw as { services: PricedService[] }).services;
 export const FALLBACK_SERVICE_ID = "other";
@@ -74,7 +82,8 @@ export function serviceLabel(row: PricedService, words: unknown): string {
  * '비상주 · 소호'처럼 둘 다 말하면 둘 다(그 서비스의 모든 줄)
  */
 export function askedKinds(row: PricedService, texts: readonly unknown[]): string[] {
-  const kinds = row.kinds ?? [];
+  // 상품 종류(products)도 같은 셈 — 그 이름은 kinds 를 쓰는 곳(읽는 곳 · 줄 거르기 · 제목 · 못 찾은 끝줄)에 없어 거르지 않고, 픽이 견주는 상품만 정한다(targetKind)
+  const kinds = [...(row.kinds ?? []), ...(row.products ?? [])];
   if (!kinds.length) return [];
   const said = squash(texts.map((text) => flat(text, 400)).join(" "));
   return kinds.filter((kind) => kind.names.some((name) => { const needle = squash(name); return needle && said.includes(needle); })).map((kind) => kind.label);
@@ -89,6 +98,36 @@ export function scopedService(row: PricedService, kinds: readonly string[]): Pri
 export function kindLabel(row: PricedService, words: unknown, kinds: readonly string[]): string {
   const ordered = (row.kinds ?? []).map((kind) => kind.label).filter((label) => kinds.includes(label));
   return ordered.length ? ordered.join(" · ") : serviceLabel(row, words);
+}
+
+/** 값이 같은 줄을 고르는 법 한 줄 — 그 종류의 tieClose → 서비스의 tieClose → 빈 글(부르는 쪽이 전국 기본 줄을 쓴다). 12차 B */
+export function tieClose(row: Pick<PricedService, "tieClose" | "kinds">, kind?: string): string {
+  return (kind ? row.kinds?.find((item) => item.label === kind)?.tieClose : undefined) ?? row.tieClose ?? "";
+}
+/** 픽이 견주는 종류 — 손님이 한 종류만 말했으면 그것, 아니면 표의 기본 종류(없으면 빈 글 — 줄이 가장 많은 종류) */
+export function targetKind(row: Partial<Pick<PricedService, "kinds" | "products">>, asked: readonly string[] = []): string {
+  return asked.length === 1 ? asked[0]! : rowKinds(row).find((kind) => kind.default)?.label ?? "";
+}
+/** 줄이 가질 수 있는 종류 — 표의 kinds + products */
+export const rowKinds = (row: Partial<Pick<PricedService, "kinds" | "products">>): ServiceKind[] => [...(row.kinds ?? []), ...(row.products ?? [])];
+/** 그 종류를 알아보는 말 — 이름(names) + 줄 표시(marks) */
+export const kindMarks = (kind: ServiceKind): string[] => [...kind.names, ...(kind.marks ?? [])];
+const hostOfUrl = (url: string) => { try { return new URL(url.replace(/\{[^}]*\}/g, "x")).hostname.replace(/^www\./, ""); } catch { return ""; } };
+/**
+ * 줄의 종류 — 줄에 적힌 종류(코드가 읽은 페이지의 sources.label) → 그 사이트가 표에 한 종류로만 등록됐으면 그 종류 → 이름 · 가격 글에 한 종류의 표시 말(kindMarks — 업체 이름 첫 낱말은 빼고 본다)
+ * → 모르면 presume(물은 · 기본 종류 — 종류 표시가 없는 줄은 그 종류로 본다 · kindRows 가 물은 종류에서 남기는 줄과 같은 셈). 종류 표가 없는 서비스는 줄에 적힌 종류 그대로
+ */
+export function rowKindOf(row: Partial<Pick<PricedService, "kinds" | "products" | "sources">>, item: { kind?: string; name: string; price: string; url: string }, presume = ""): string | undefined {
+  if (item.kind) return item.kind;
+  const kinds = rowKinds(row);
+  if (!kinds.length) return undefined;
+  const host = hostOfUrl(item.url), labels = new Set((row.sources ?? []).filter((source) => host && hostOfUrl(source.url) === host).map((source) => source.label));
+  if (labels.size === 1) { const only = [...labels][0]; if (only) return only; }
+  const squashed = (text: string) => text.toLowerCase().replace(/\s+/g, "");
+  const brands = [...new Set((row.sources ?? []).map((source) => source.name.split(/\s+/)[0] ?? "").filter((word) => word.length > 1))];
+  const text = squashed(brands.reduce((all, brand) => all.split(brand).join(" "), `${item.name} ${item.price}`));
+  const hits = kinds.filter((kind) => kindMarks(kind).some((mark) => { const needle = squashed(mark); return needle && text.includes(needle); }));
+  return hits.length === 1 ? hits[0]!.label : hits.length ? undefined : presume || undefined;
 }
 
 /** 찾는 말 — 표의 틀에 지역 · 서비스 말을 넣는다. 지역이 없으면 그 자리를 비운다. 같은 말은 한 번, PROVIDER_QUERIES_MAX 까지 */

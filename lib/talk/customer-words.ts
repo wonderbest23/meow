@@ -11,7 +11,7 @@ import { hasFinalConsonant } from "../josa";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -157,6 +157,22 @@ export function plainRowLatin(text: string): string {
   }
   return out;
 }
+/*
+ * ⑪ 영문 파일 이름은 쉬운 말로(표 latin.plain — 2026-12-10 점검 12차 22 '메뉴판 이미지나 PDF를 바로 만들어 드릴 수 있어요'). '<낱말> 파일'은 한 번만,
+ *   뒤 조사는 쉬운 말 받침에 맞춘다. 파일 이름(메뉴판.pdf) · 주소 속 글자 · 영문 낱말 속 글자는 그대로. 규칙 시험: scripts/rule-off-topic-tail.test.ts 1
+ */
+const VOWEL_TO_CONSONANT: Record<string, string> = { 를: "을", 가: "이", 는: "은", 와: "과", 랑: "이랑", 나: "이나", 라: "이라", 야: "이야", 예요: "이에요", 여서: "이어서" };
+const PLAIN_FILE = WORDS.latin.plain.map(({ term, word }) => ({ word, pattern: new RegExp(`(?<![A-Za-z0-9._/@-])${term}(?:\\s?파일)?(?![A-Za-z0-9])(예요|여서|[를가는와랑나라야](?![가-힣])|[랑나라야])?`, "g") }));
+export function plainFileWords(text: string): string {
+  let out = text;
+  for (const { word, pattern } of PLAIN_FILE) {
+    const final = hasFinalConsonant(word), rieul = final && (word.charCodeAt(word.length - 1) - 0xac00) % 28 === 8;
+    out = out.replace(pattern, (_whole, particle: string | undefined) => `${word}${particle ? (final ? VOWEL_TO_CONSONANT[particle] ?? particle : particle) : ""}`);
+    // '로'는 ㄹ 받침이면 그대로, 다른 받침이면 '으로'
+    if (final && !rieul) out = out.split(`${word}로`).join(`${word}으로`);
+  }
+  return out;
+}
 export function plainPhrasing(text: string): string {
   return text.replace(STACKED, "$1, ").replace(PHONE_PAREN, (_whole, before: string, phone: string, offset: number, all: string) => (all.slice(Math.max(0, offset - 2), offset + 1).endsWith("사이트") ? `${before}나 전화 ${phone}` : `${before}(전화 ${phone})`));
 }
@@ -164,7 +180,7 @@ export function plainPhrasing(text: string): string {
 /** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥), 줄을 건넌 괄호는 한 줄로(⑦), 오늘과 어긋난 날수 문장은 뺀다(⑧ — now 를 넣었을 때). 괄호 안 영문 식별자는 빼고 약어엔 쉬운 말(⑨), 겹친 조건 · 괄호 전화번호는 고친다(⑩), 가벼운 질문 답의 고정 말은 코드가(lib/talk/light-questions.ts). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
 export function customerText(text: string, options: { now?: Date; /** 이 차례의 손님 말 — 있을 때만 가벼운 질문 답의 고정 말을 맞춘다(엔진 · lib/talk/light-questions.ts) */ message?: string } = {}): string {
   // 번호 목록 줄은 제 줄에(2026-12-10 점검 11차 2 — lib/talk/list-items.ts) → 그다음 가벼운 질문 모양
-  return shapeLightQuestions(numberedItemsOnOwnLines(cleanCustomerText(plainPhrasing(plainLatin(text)), options)), options.message);
+  return shapeLightQuestions(numberedItemsOnOwnLines(cleanCustomerText(plainPhrasing(plainLatin(plainFileWords(text))), options)), options.message);
 }
 function cleanCustomerText(text: string, options: { now?: Date }): string {
   const once = mergeSourceSentences(dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`));

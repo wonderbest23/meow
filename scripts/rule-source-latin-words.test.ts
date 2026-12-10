@@ -28,8 +28,10 @@ async function main() {
         assert.equal(customerText(`${before} (${token}) 기준이에요.`), `${before} 기준이에요.`, `${before} (${token})`);
       }
     }
-    assert.ok(words.latin && words.latin.allowed.includes("PDF"), "허용 낱말은 표 한 곳");
-    for (const keep of ["메뉴판(PDF)으로 만들어 드릴게요.", "홍보는 인스타그램(SNS)으로 해요.", "소상공인정책자금 사이트나 전화 1533-0100에서 확인하세요.", "생수(2L × 12개)예요.", "카드 단말기(POS 포함)예요.", "서비스(Google Calendar) 연결이에요."])
+    // 'PDF'는 2026-12-10 점검 12차 22부터 그대로 두는 낱말이 아니라 쉬운 말 표(latin.plain → '문서 파일')에 있다 — scripts/rule-off-topic-tail.test.ts 1
+    assert.ok(words.latin && words.latin.allowed.includes("SNS"), "허용 낱말은 표 한 곳");
+    assert.equal(customerText("메뉴판(PDF)으로 만들어 드릴게요."), "메뉴판(문서 파일)으로 만들어 드릴게요.");
+    for (const keep of ["홍보는 인스타그램(SNS)으로 해요.", "소상공인정책자금 사이트나 전화 1533-0100에서 확인하세요.", "생수(2L × 12개)예요.", "카드 단말기(POS 포함)예요.", "서비스(Google Calendar) 연결이에요."])
       assert.equal(customerText(keep), keep, keep);
   });
 
@@ -61,9 +63,12 @@ async function main() {
   });
 
   const { GENERAL_STEER } = await import("../lib/talk/prompt");
+  const { businessLine } = await import("../lib/talk/business-line");
   rule("5) 돌리는 줄 지침 — 조건 마디 하나까지 · 저장 안 된 앞 대화의 사업 이름 없음", () => {
-    assert.match(GENERAL_STEER, /at most one condition clause - never two stacked in a row/);
-    assert.match(GENERAL_STEER, /names no business at all - not one mentioned earlier in the conversation but not saved/);
+    // 2026-12-10 점검 12차 22부터 그 줄은 코드가 표(data/talk/business-line.json)에서 만든 한 문장 — 조건 마디는 그 문장에 하나뿐이고, 지침은 글자 그대로 옮기라고 한다
+    for (const text of [businessLine(null), businessLine({ title: "카페" })]) assert.equal((text.match(/(?:으면|면|시면)(?=\s)/g) ?? []).length, 1, `조건 마디 하나: ${text}`);
+    assert.match(GENERAL_STEER, /copied word for word as its own last paragraph/);
+    assert.match(GENERAL_STEER, /never name any other business - not one mentioned earlier in the conversation but not saved/);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

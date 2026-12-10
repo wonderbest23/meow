@@ -27,7 +27,8 @@ export const PICK_TEXT = pickRaw as {
   order: { price: string; priceReviews: string };
   say: { cheapest: string; tie: string; mostReviews: string; cheapestVat: string; tieVat: string; tieArea: string; tieAreaVat: string };
   minReviews: number;
-  guide: { tie: string; regional: string; national: string; fewReviews: string; unsureFirst: string; unsureSecond: string; included: string; excluded: string };
+  guide: { tie: string; national: string; fewReviews: string; unsureFirst: string; unsureSecond: string; included: string; excluded: string };
+  kind: { in: string; inTie: string };
   vat: { rate: number; uncertainGap: number; excluded: string[]; included: string[] };
   banned: string[];
 };
@@ -60,7 +61,7 @@ const RANGE = /\d\s*(?:원|만|천|억)?\s*[~∼〜]\s*\d|최저[\s\S]*최고/;
 export type VatBasis = "excluded" | "included" | "unknown";
 export type RankRow = { name: string; price: string; url: string; kind?: string; count?: RowCount; /** 표 sources.unit(읽은 줄만) */ unit?: string; /** 출처 페이지가 올린 후기 수 */ reviews?: number;
   /** 출처 페이지가 스스로 적은 부가세 기준(services.json sources[].vat) — 가격 글에 표시가 없을 때만 쓴다 */ vat?: Exclude<VatBasis, "unknown"> };
-export type PickReason = { text: string; tie: boolean; reviews?: number; /** 픽 줄의 가격이 부가세 별도 — 더해서 견줬다 */ vat?: boolean; /** 같은 값 가운데 물은 곳에 있어 골랐다 */ area?: string };
+export type PickReason = { text: string; tie: boolean; reviews?: number; /** 픽 줄의 가격이 부가세 별도 — 더해서 견줬다 */ vat?: boolean; /** 같은 값 가운데 물은 곳에 있어 골랐다 */ area?: string; /** 다른 종류 줄이 섞인 카드에서 이 종류끼리만 견줬다(이유 · 문장이 종류를 앞에 말한다) */ kind?: string };
 const squashVat = (text: string) => text.toLowerCase().replace(/\s+/g, "");
 /** 가격 글의 부가세 기준 — 표의 표시 말(vat.excluded · included)로만. '공과금 별도'는 부가세 표시가 아니다 */
 export function vatBasis(price: string): VatBasis {
@@ -103,7 +104,8 @@ export type Verdict<T> =
   | { kind: "unsure"; first: T; second: T; firstVat: VatBasis; secondVat: VatBasis }
   | { kind: "none" };
 export type Ranked<T> = { rows: T[]; /** 견줄 수 있는 줄인가(rows 와 같은 순서) */ comparable: boolean[]; /** 첫 줄이 픽이면 그 이유 */ pick: PickReason | null; /** 견줄 수 있는 줄이 둘 이상 — 카드가 '저렴한 순'이라 말할 수 있다 */ ordered: boolean; /** 후기 수가 있는 줄이 있다 */ anyReviews: boolean;
-  /** 길잡이(pick 이면 pick 과 같다) */ verdict: Verdict<T> };
+  /** 길잡이(pick 이면 pick 과 같다) */ verdict: Verdict<T>;
+  /** 다른 종류 줄이 섞여 견준 종류를 말해야 할 때 그 종류(아니면 빈 글) — 12차 D */ named: string };
 
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 /** 서로 다른 업체 열쇠 — places 줄은 업체 · 지점마다, 그 밖에는 사이트마다 한 곳(lib/providers/tools.ts placeTally 와 같은 셈) */
@@ -120,14 +122,19 @@ export function priceBasis(row: RankRow, serviceUnit = ""): string | null {
 /**
  * 한 문 — 줄 순서 + 픽. serviceUnit: 서비스 표의 unit(웹 검색 줄의 기간을 모를 때 · 기준이 같은 수일 때 고르는 데 쓴다)
  */
-export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "", options: { /** 손님이 말한 곳 — 값이 같을 때 그 곳의 줄을 먼저 */ area?: string } = {}): Ranked<T> {
+export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "", options: { /** 손님이 말한 곳 — 값이 같을 때 그 곳의 줄을 먼저 */ area?: string; /** 견줄 종류(물은 종류 · 표의 기본 종류 — lib/providers/services.ts targetKind) — 그 종류 줄이 있으면 견줄 줄은 그 종류 안에서만 */ target?: string; /** 종류가 여럿인 서비스 — 다른 종류 줄이 섞이면 견준 종류를 말한다 */ name?: boolean } = {}): Ranked<T> {
   const area = options.area?.trim() ?? "";
   const items = input.map((row, index) => ({ row, index, value: comparedWon(row.price, row.vat), vat: rowVat(row.price, row.vat), basis: priceBasis(row, serviceUnit), reviews: reviewsOf(row), here: area ? nameInArea(row.name, area) : false }));
   const counts = new Map<string, number>();
   for (const item of items) if (item.basis !== null) counts.set(item.basis, (counts.get(item.basis) ?? 0) + 1);
   const servicePeriod = periodOf(serviceUnit);
   let main: string | null = null;
+  // 견줄 종류가 정해졌고 그 종류 줄이 있으면 그 종류의 기준만 후보(다른 종류 줄이 더 싸거나 많아도 견주지 않는다 — 12차 D · 13: 등기 단독 · 유한회사 · 설립 + 주소를 주식회사 설립과 한 줄로 견줬다)
+  const kindOfBasis = (basis: string) => basis.slice(0, basis.lastIndexOf("|"));
+  const target = options.target ?? "";
+  const scoped = target && [...counts.keys()].some((basis) => kindOfBasis(basis) === target);
   for (const [basis, count] of counts) {
+    if (scoped && kindOfBasis(basis) !== target) continue;
     const best = main === null ? 0 : counts.get(main)!;
     if (count > best || (count === best && main !== null && basis.split("|")[1] === servicePeriod && main.split("|")[1] !== servicePeriod)) main = basis;
   }
@@ -140,6 +147,10 @@ export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "
   const anyReviews = items.some((item) => item.reviews !== undefined);
   let pick: PickReason | null = null;
   let verdict: Verdict<T> = { kind: "none" };
+  // 카드에 다른 종류 줄이 섞였으면 견준 종류를 이유 · 문장 앞에 말한다
+  const mainKind = main === null ? "" : kindOfBasis(main);
+  const named = options.name && mainKind && items.some((item) => (item.row.kind ?? "") !== mainKind) ? mainKind : "";
+  const lead = (tie: boolean) => (named ? fill(tie ? PICK_TEXT.kind.inTie : PICK_TEXT.kind.in, { kind: named }) : "");
   const first = head[0];
   if (first && first.value !== null) {
     const providers = new Set(head.map((item) => providerKey(item.row))).size;
@@ -170,9 +181,9 @@ export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "
         verdict = { kind: "tie", count: tied.length, places, price: headPrice(first.row.price), fewReviews: tied.every((item) => item.reviews !== undefined && item.reviews < PICK_TEXT.minReviews) };
       }
     }
-    if (pick) verdict = { kind: "pick" };
+    if (pick) { pick = { ...pick, text: `${lead(pick.tie)}${pick.text}`, ...(named ? { kind: named } : {}) }; verdict = { kind: "pick" }; }
   }
-  return { rows: ordered.map((item) => item.row), comparable: ordered.map(inMain), pick, ordered: head.length >= 2, anyReviews, verdict };
+  return { rows: ordered.map((item) => item.row), comparable: ordered.map(inMain), pick, ordered: head.length >= 2, anyReviews, verdict, named };
 }
 
 /** 카드 설명 줄의 순서 말 — 견줄 수 있는 줄이 둘 이상일 때만(후기 수가 있으면 값이 같을 때의 기준까지) */
@@ -189,29 +200,31 @@ const rowWithBasis = (row: RankRow, basis: VatBasis) => `${row.name}(${[headPric
 
 /**
  * 카드 다음 말풍선의 길잡이 한 문장 — 픽이면 픽 문장(후기 문장은 그 줄이 후기 수가 있는 줄(둘 이상) 가운데 가장 많을 때만), 같은 값이면 같음 문장, 부가세 기준을 몰라 못 정하면 모름 문장.
- * 견줄 줄이 둘 이상이 아니면 빈 글. regional: 동네에서 받는 서비스(같음 문장의 고르는 법이 '가까운 곳')
+ * 견줄 줄이 둘 이상이 아니면 빈 글. close: 같음 문장의 고르는 법 한 줄(서비스 · 종류 표의 tieClose — lib/providers/services.ts · 12차 B), 없으면 표의 전국 기본 줄.
+ * 다른 종류 줄이 섞인 카드면 문장 앞에 견준 종류('주식회사 설립 중 …' — 12차 D)
  */
-export function pickSentence<T extends RankRow>(ranked: Ranked<T>, options: { regional?: boolean } = {}): string {
+export function pickSentence<T extends RankRow>(ranked: Ranked<T>, options: { close?: string } = {}): string {
   const first = ranked.rows[0];
   if (!first) return "";
   const verdict = ranked.verdict;
+  const kindIn = ranked.named ? fill(PICK_TEXT.kind.in, { kind: ranked.named }) : "", kindInTie = ranked.named ? fill(PICK_TEXT.kind.inTie, { kind: ranked.named }) : "";
   if (verdict.kind === "tie") {
     const price = verdict.price, count = countWord(verdict.count, verdict.places);
-    const lead = fill(PICK_TEXT.guide.tie, { priceIgo: `${price}${hasFinalConsonant(price) ? "이고" : "고"}`, countIga: withIGa(count) });
-    return [lead, options.regional ? PICK_TEXT.guide.regional : PICK_TEXT.guide.national, verdict.fewReviews ? PICK_TEXT.guide.fewReviews : ""].filter(Boolean).join(" ");
+    const lead = `${kindIn}${fill(PICK_TEXT.guide.tie, { priceIgo: `${price}${hasFinalConsonant(price) ? "이고" : "고"}`, countIga: withIGa(count) })}`;
+    return [lead, options.close || PICK_TEXT.guide.national, verdict.fewReviews ? PICK_TEXT.guide.fewReviews : ""].filter(Boolean).join(" ");
   }
   if (verdict.kind === "unsure") {
     const a = rowWithBasis(verdict.first, verdict.firstVat), b = rowWithBasis(verdict.second, verdict.secondVat);
     const firstIeyo = `${withIeyo(a)}.`;
-    return verdict.firstVat === "unknown"
+    return kindIn + (verdict.firstVat === "unknown"
       ? fill(PICK_TEXT.guide.unsureFirst, { firstIeyo, secondGwa: `${b}${hasFinalConsonant(b) ? "과" : "와"}` })
-      : fill(PICK_TEXT.guide.unsureSecond, { firstIeyo, secondEun: `${b}${hasFinalConsonant(b) ? "은" : "는"}` });
+      : fill(PICK_TEXT.guide.unsureSecond, { firstIeyo, secondEun: `${b}${hasFinalConsonant(b) ? "은" : "는"}` }));
   }
   if (!ranked.pick) return "";
   const vat = Boolean(ranked.pick.vat);
-  if (ranked.pick.area) return `${withIeyo(fill(vat ? PICK_TEXT.say.tieAreaVat : PICK_TEXT.say.tieArea, { price: headPrice(first.price), name: first.name, area: ranked.pick.area }))}.`;
-  if (ranked.pick.tie) return `${withIeyo(fill(vat ? PICK_TEXT.say.tieVat : PICK_TEXT.say.tie, { price: headPrice(first.price), name: first.name }))}.`;
-  const lead = `${withIeyo(fill(vat ? PICK_TEXT.say.cheapestVat : PICK_TEXT.say.cheapest, { price: first.price, name: first.name }))}.`;
+  if (ranked.pick.area) return `${kindInTie}${withIeyo(fill(vat ? PICK_TEXT.say.tieAreaVat : PICK_TEXT.say.tieArea, { price: headPrice(first.price), name: first.name, area: ranked.pick.area }))}.`;
+  if (ranked.pick.tie) return `${kindInTie}${withIeyo(fill(vat ? PICK_TEXT.say.tieVat : PICK_TEXT.say.tie, { price: headPrice(first.price), name: first.name }))}.`;
+  const lead = `${kindIn}${withIeyo(fill(vat ? PICK_TEXT.say.cheapestVat : PICK_TEXT.say.cheapest, { price: first.price, name: first.name }))}.`;
   const mine = reviewsOf(first), others = ranked.rows.slice(1).map(reviewsOf).filter((n): n is number => n !== undefined);
   const most = mine !== undefined && others.length >= 1 && others.every((n) => n < mine);
   return most ? `${lead} ${fill(PICK_TEXT.say.mostReviews, { n: mine })}` : lead;
