@@ -27,16 +27,20 @@
   },
   "minReviewsAbout": "값이 같은 줄을 후기 수로 고르는 것은 이긴 줄의 후기가 이 수 이상일 때만(2026-12-10 점검 11차 8: 후기 1개 대 0개로 '믿을 수 있는 픽' — 너무 약함). 아래면 같음 문장",
   "minReviews": 3,
-  "guideAbout": "알약이 없을 때 카드 뒤 한 문장 — tie: 가장 낮은 값을 여러 곳이 같이 가짐({priceIgo} = 줄 가격 글의 첫 원 값까지 + 이고/고, {countIga} = '세 곳이' · '두 가지가') 뒤에 regional(동네 서비스) 또는 national, 같은 값 줄이 모두 후기 수가 있고 minReviews 미만이면 fewReviews. unsureFirst · unsureSecond: 맨 위 두 줄 가운데 첫째 · 둘째의 부가세 기준을 모름({firstIeyo} = '이름(가격[, 기준])이에요.' · {secondGwa} · {secondEun})",
+  "guideAbout": "알약이 없을 때 카드 뒤 한 문장 — tie: 가장 낮은 값을 여러 곳이 같이 가짐({priceIgo} = 줄 가격 글의 첫 원 값까지 + 이고/고, {countIga} = '세 곳이' · '두 가지가') 뒤에 고르는 법 한 줄 — 서비스 · 종류 표의 tieClose(data/providers/services.json · 2026-12-10 점검 12차 B: 비상주 · 세무사에 '다니기 편한 곳'), 없으면 national, 같은 값 줄이 모두 후기 수가 있고 minReviews 미만이면 fewReviews. unsureFirst · unsureSecond: 맨 위 두 줄 가운데 첫째 · 둘째의 부가세 기준을 모름({firstIeyo} = '이름(가격[, 기준])이에요.' · {secondGwa} · {secondEun})",
   "guide": {
     "tie": "가장 저렴한 값은 {priceIgo}, {countIga} 같아요.",
-    "regional": "다니기 편한 곳으로 고르시면 돼요.",
     "national": "출처 페이지에서 담긴 내용을 보고 고르시면 돼요.",
     "fewReviews": "후기는 아직 거의 없어요.",
     "unsureFirst": "가장 낮은 값은 {firstIeyo} 부가세가 들어간 값인지는 적혀 있지 않아, {secondGwa} 견줘 보세요.",
     "unsureSecond": "가장 낮은 값은 {firstIeyo} {secondEun} 부가세가 들어간 값인지 적혀 있지 않아, 함께 견줘 보세요.",
     "included": "부가세 포함",
     "excluded": "부가세 별도"
+  },
+  "kindAbout": "종류가 여럿인 서비스(법인 설립: 주식회사 · 유한회사 · 등기만 · 설립 + 주소)에서 카드에 다른 종류 줄이 섞이면 픽 · 문장은 한 종류(물은 종류 · 없으면 표의 기본 종류) 줄끼리만 견주고 그 종류를 앞에 말한다 — in: 가장 저렴한 · 가장 낮은 문장과 이유, inTie: 같은 값 가운데 고른 문장과 이유(2026-12-10 점검 12차 D · scripts/rule-pick-always-guides.test.ts 7)",
+  "kind": {
+    "in": "{kind} 중 ",
+    "inTie": "{kind}에서 "
   },
   "vat": {
     "about": "부가세 기준 — 견줄 때만 쓴다(보이는 가격 글은 그대로). 띄어쓰기 · 대소문자는 빼고 가격 글에서 찾는다. excluded 는 ×rate(원 단위 반올림), included 는 그대로, 둘 다 없으면 그대로 두되 '모름'. '공과금 별도'는 부가세 표시가 아니다. 맨 위 두 줄 값 차이가 uncertainGap 보다 작고 한쪽만 '모름'이면 픽 없음",

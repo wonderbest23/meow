@@ -7,6 +7,7 @@ import { deviceHiddenBefore, rememberHiddenBefore } from "../visibility/hidden-b
  * 대화 화면이 열릴 때 서버 기록과 이 기기 기록을 합친다(app/plan/talk/Talk.tsx). 서버가 기준이다.
  *   같은 번호의 말은 서버 것(글 · 상태). 단, 일 카드의 작업 번호 · 결과는 화면이 작업 서버에서 받아 적으므로 기기 쪽이 더 나아가 있으면 기기 카드를 쓰고 서버에 올린다.
  *   기기에만 있는 말은 시각 자리에 끼우고 서버에 올린다. 보내지 못한 말(sendError)은 이 기기에만 남는다(올리지 않는다).
+ *   서버가 꽉 찬 창을 줬으면 그보다 앞선 기기 말(서버가 덜어 낸 줄)은 버린다 · 시각이 한참 앞선 서버 줄은 그 시각 자리에 그린다(inTimeOrder — 12차).
  * 서버 기록이 꺼져 있거나(enabled:false) 받지 못하면 화면은 지금처럼 기기 기록만 쓴다.
  * 규칙 시험: scripts/talk-history.test.ts
  */
@@ -44,14 +45,33 @@ export function mergeTalk(server: readonly TalkMessage[], allDevice: readonly Ta
     if (mine && deviceAhead(mine, message)) { const better = { ...message, cards: mine.cards }; upload.push(better); return { ...better, ...local }; }
     return { ...message, ...local };
   });
+  // 서버가 꽉 찬 창(상한 200줄)을 줬으면 그보다 앞선 기기 말은 서버가 덜어 낸 줄이다 — 올리지도 그리지도 않고 기기 사본에서도 뺀다(보내지 못한 말만 남는다).
+  //   경계는 서버의 가장 낮은 번호 줄(server[0])의 시각 — 서버 올리기(lib/talk/history.ts upload)와 같은 경계(2026-12-10 점검 12차 · scripts/rule-trimmed-lines-stay-gone.test.ts)
+  const floor = server.length >= TALK_KEEP ? server[0]!.at : -Infinity;
   for (const message of device) {
     if (onServer.has(message.id)) continue;
+    if (message.at < floor && !message.sendError) continue;
     // 시각 자리에 끼운다(서버 말끼리의 순서는 그대로)
     const at = merged.findIndex((item) => item.at > message.at);
     if (at < 0) merged.push(message); else merged.splice(at, 0, message);
     if (!message.sendError) upload.push(message);
   }
-  return { merged: cleanTalkMessages(merged).slice(-TALK_KEEP), upload: cleanTalkMessages(upload) };
+  return { merged: inTimeOrder(cleanTalkMessages(merged)).slice(-TALK_KEEP), upload: cleanTalkMessages(upload) };
+}
+
+/** 기기 · 서버 시계가 어긋날 수 있는 만큼 — 이보다 작게 앞선 줄은 번호 차례 그대로(답이 질문 위로 올라가지 않게) */
+export const TALK_RENDER_SKEW_MS = 2 * 60_000;
+/**
+ * 그리는 차례 — 서버 번호 차례를 지키되, 시각이 앞 줄보다 TALK_RENDER_SKEW_MS 넘게 앞선 줄(늦게 올라와 새 번호를 받은 기기 말)은 그 시각 자리로 옮긴다.
+ * 기기가 올린 줄은 그보다 새 줄 아래에 그려지지 않는다(2026-12-10 점검 12차 — 옛 손님 말 · 옛 답이 대화 맨 아래에 보였다)
+ */
+export function inTimeOrder(messages: readonly TalkMessage[]): TalkMessage[] {
+  const out: TalkMessage[] = [];
+  for (const message of messages) {
+    const at = out.findIndex((item) => item.at > message.at + TALK_RENDER_SKEW_MS);
+    if (at < 0) out.push(message); else out.splice(at, 0, message);
+  }
+  return out;
 }
 
 /**

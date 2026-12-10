@@ -14,7 +14,8 @@ import { applyAsked } from "../apply/asked";
 import { detectRegion } from "./region";
 import type { SeedResult } from "./seed";
 import { withEul, withIeyo } from "../josa";
-import { askedKinds, compareAsk, kindLabel, matchService, PROVIDER_QUERIES_MAX, scopedService, serviceLabel, serviceQueries, type PricedService, type RowCount } from "./services";
+import { askedKinds, compareAsk, kindLabel, kindMarks, matchService, PROVIDER_QUERIES_MAX, rowKindOf, rowKinds, scopedService, serviceLabel, serviceQueries, targetKind, tieClose, type PricedService, type RowCount } from "./services";
+export { tieClose };
 
 /*
  * 가격을 공개한 업체 찾기 → 비교 카드 → 신청 — 서비스가 무엇이든 한 길(서비스 표 data/providers/services.json).
@@ -145,11 +146,13 @@ function sourceVat(row: Partial<Pick<PricedService, "sources">>, url: string): "
 }
 /**
  * 카드에 오르는 줄의 순서 · 픽 — 한 문(rankRows)으로 세운 뒤 카드 칸 수만큼 자르고, 보이는 줄로 다시 픽을 정한다(가려진 줄이 픽 조건을 채우지 않게).
- * 줄 글에 부가세 표시가 없으면 출처 표의 기준(sourceVat)을 붙이고, area(손님이 말한 곳)는 같은 값일 때 그 곳의 줄을 먼저
+ * 줄 글에 부가세 표시가 없으면 출처 표의 기준(sourceVat)을 붙이고, area(손님이 말한 곳)는 같은 값일 때 그 곳의 줄을 먼저.
+ * 종류가 있는 서비스는 줄마다 종류를 붙이고(lib/providers/services.ts rowKindOf — 표시 없는 줄은 물은 · 기본 종류), 픽은 그 종류 줄끼리만(12차 D)
  */
-export function shownRanking<T extends PriceRow>(row: Pick<PricedService, "unit"> & Partial<Pick<PricedService, "sources">>, rows: readonly T[], area = ""): Ranked<T> {
-  const withVat = rows.map((item) => { const vat = item.vat ?? sourceVat(row, item.url); return vat ? { ...item, vat } : item; });
-  return rankRows(rankRows(withVat, row.unit, { area }).rows.slice(0, COMPARE_LIMITS.items), row.unit, { area });
+export function shownRanking<T extends PriceRow>(row: Pick<PricedService, "unit"> & Partial<Pick<PricedService, "sources" | "kinds" | "products">>, rows: readonly T[], area = "", kinds: readonly string[] = []): Ranked<T> {
+  const target = targetKind(row, kinds), name = rowKinds(row).length > 1;
+  const withVat = rows.map((item) => { const vat = item.vat ?? sourceVat(row, item.url), kind = rowKindOf(row, item, target); return { ...item, ...(vat ? { vat } : {}), ...(kind ? { kind } : {}) }; });
+  return rankRows(rankRows(withVat, row.unit, { area, target, name }).rows.slice(0, COMPARE_LIMITS.items), row.unit, { area, target, name });
 }
 /** 줄 → 곳 수 — places 줄은 업체 · 지점마다, 그 밖에는 사이트마다 한 곳. guide: 모든 줄이 사이트 안내 시세 */
 export function placeTally(rows: readonly PriceRow[]): { rows: number; places: number; guide: boolean } {
@@ -196,7 +199,7 @@ export function zeroNextLine(row: PricedService, have: { apply?: boolean; image?
  * 아무 곳도 못 찾았으면: 첫 줄 한 문장('찾아봤지만 … 찾지 못했어요' — 찾아본 곳은 등록된 가격 페이지만) → '찾은 값'을 전제하지 않는 주의 줄 → 끝줄은 늘 다음 길(zeroNextLine)
  */
 export function priceTail(row: PricedService, accepted: readonly PriceRow[], searched: readonly string[], next: string, opts: { unit?: string; widened?: string; intro?: string; region?: string; label?: string; carried?: string; have?: { apply?: boolean; image?: boolean }; /** 손님이 물은 종류(표의 kinds 이름) */ kinds?: readonly string[]; /** 이번 손님 말 — 몇 곳 · 비교를 물었는지 코드가 읽는다 */ said?: string; /** 가까운 곳 한 문장(nearLine — 찾은 수 문장 바로 뒤) */ near?: string; /** 손님이 말한 곳 — 같은 값일 때 그 곳의 줄이 픽(카드와 같은 값을 넘긴다) */ area?: string } = {}): string {
-  const ranked = shownRanking(row, accepted, opts.area ?? "");
+  const ranked = shownRanking(row, accepted, opts.area ?? "", opts.kinds ?? []);
   const count = ranked.rows.length, kinds = opts.kinds ?? [];
   if (count === 0) {
     // 못 찾은 차례 — 가격 주의 줄은 없다(보인 값이 없다 · 서비스 주의만) · 찾아본 곳은 물은 종류의 등록 페이지 이름만 · 끝줄은 물은 종류의 다음 길(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts)
@@ -213,7 +216,7 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
   const intro = opts.intro ?? (opts.label !== undefined ? PRICE_SAY.intro(opts.region ?? "", opts.label) : "");
   const more = short && tally.places <= 1 && row.next === "provider_page" ? zeroNextLine(row, opts.have, kinds) : "";
   // 길잡이 한 문장 — 픽 · 같은 값 · 부가세 기준을 몰라 못 정함 가운데 하나(찾은 수 문장 바로 다음 · lib/providers/rank.ts pickSentence · 2026-12-10 점검 11차)
-  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, pickSentence(ranked, { regional: row.regional }), row.cautions.length ? PRICE_SAY.cautions(row.cautions) : "", next, more].filter(Boolean).join("\n\n");
+  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, pickSentence(ranked, { close: tieClose(row, ranked.rows[0]?.kind) }), row.cautions.length ? PRICE_SAY.cautions(row.cautions) : "", next, more].filter(Boolean).join("\n\n");
 }
 
 /*
@@ -252,7 +255,7 @@ export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly
     if (item.kind) return kinds.includes(item.kind);
     if (otherOnly.has(hostOf(item.url))) return false;
     const text = squashed(brands.reduce((all, brand) => all.split(brand).join(" "), `${item.name} ${item.price}`));
-    return !others.some((kind) => kind.names.some((name) => { const needle = squashed(name); return needle && text.includes(needle); }));
+    return !others.some((kind) => kindMarks(kind).some((name) => { const needle = squashed(name); return needle && text.includes(needle); }));
   });
   return { kept, wrong: rows.length - kept.length };
 }
@@ -262,8 +265,8 @@ export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly
  * 줄 순서 · 첫 줄의 믿을 수 있는 픽(pick — 이유 한 줄) · 후기 수(reviews)는 한 문(shownRanking)에서. 설명 줄에 순서 말(저렴한 순 …)
  * after: 이 카드를 놓을 말풍선(차례의 첫 줄) — 첫 줄 → 카드 → 찾은 수 · 주의 · 다음 길 순서(lib/talk/result-cards.ts turnCards · 점검 5차 F)
  */
-export function priceCompareCard(row: PricedService, label: string, region: string, accepted: readonly PriceRow[], id: string, unit: string = row.unit, after?: string, /** 손님이 말한 곳(priceTail 과 같은 값) */ area = "") {
-  const ranked = shownRanking(row, accepted, area), items = ranked.rows;
+export function priceCompareCard(row: PricedService, label: string, region: string, accepted: readonly PriceRow[], id: string, unit: string = row.unit, after?: string, /** 손님이 말한 곳(priceTail 과 같은 값) */ area = "", /** 손님이 물은 종류(priceTail 과 같은 값) */ kinds: readonly string[] = []) {
+  const ranked = shownRanking(row, accepted, area, kinds), items = ranked.rows;
   const tally = placeTally(items);
   const line = PRICE_SAY.line(unit, items.length, tally.places, tally.guide, orderText(ranked));
   return compareCard({ emoji: row.emoji, title: `${region ? `${region} ` : ""}${label} 가격`, line, columns: ["", ""], rows: [], items: items.map((item, index) => ({ name: item.name, sub: item.price, source: shownHost(hostOf(item.url)), url: item.url, ...(item.reviews !== undefined ? { reviews: item.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}) })), ...(after ? { after } : {}) }, id);
@@ -367,11 +370,11 @@ function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input
   input = { ...input, rows: kindRows(row, input.kinds ?? [], input.rows).kept };
   const intro = input.from ? PRICE_SAY.widenedIntro(input.from, input.title, input.label) : PRICE_SAY.intro(input.region, input.label);
   const area = input.applyRegion ?? input.region;
-  const card = input.rows.length ? priceCompareCard(row, input.label, input.title, input.rows, `${callId}-cmp`.slice(-120), input.unit, intro, area) : null;
+  const card = input.rows.length ? priceCompareCard(row, input.label, input.title, input.rows, `${callId}-cmp`.slice(-120), input.unit, intro, area, input.kinds ?? []) : null;
   if (card) context.emit({ type: "card", card });
   let next = card && row.next === "provider_page" ? PRICE_SAY.page : "";
   // 신청 카드는 물은 종류의 견줄 줄을 하나라도 보였거나 손님이 신청하겠다고 했을 때만(2026-12-10 점검 11차 11: 소호 자리를 못 찾은 차례에 사무실 계약 신청 카드 · scripts/rule-apply-card-needs-rows.test.ts)
-  const showedRows = card !== null && shownRanking(row, input.rows, area).comparable.some(Boolean);
+  const showedRows = card !== null && shownRanking(row, input.rows, area, input.kinds ?? []).comparable.some(Boolean);
   const applying = (row.next === "tax" || row.next === "office") && deps.apply && (showedRows || applyAsked(context.said.at(-1) ?? "") !== null);
   if (applying) {
     const kind = row.next as "tax" | "office";
@@ -382,7 +385,7 @@ function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input
   }
   const carried = input.carried && input.region ? PRICE_SAY.carried(input.region) : undefined;
   const have = { apply: applying, image: Boolean((context as { artifacts?: { image?: unknown } }).artifacts?.image) };
-  const tail = priceTail(row, input.rows, input.searched, next, { intro, region: input.region, label: input.label, have, kinds: input.kinds ?? [], said: context.said.at(-1) ?? "", area, ...(carried ? { carried } : {}), ...(input.unit ? { unit: input.unit } : {}), ...(input.widened ? { widened: input.widened } : {}), ...(input.nearOf ? { near: nearLine(input.nearOf, shownRanking(row, input.rows, area).rows.map((item) => item.name)) } : {}) });
+  const tail = priceTail(row, input.rows, input.searched, next, { intro, region: input.region, label: input.label, have, kinds: input.kinds ?? [], said: context.said.at(-1) ?? "", area, ...(carried ? { carried } : {}), ...(input.unit ? { unit: input.unit } : {}), ...(input.widened ? { widened: input.widened } : {}), ...(input.nearOf ? { near: nearLine(input.nearOf, shownRanking(row, input.rows, area, input.kinds ?? []).rows.map((item) => item.name)) } : {}) });
   context.turn?.tail?.push(tail);
   // narrated: 이 차례의 글은 이 도구가 모두 썼다 — 엔진이 이 차례에 AI 가 앞서 쓴 글('…찾아볼게요.')을 거둔다(같은 뜻 두 줄 · 도구 이름 말하기 없음 · lib/talk/engine.ts)
   return { status: "shown" as const, narrated: true as const, shown: card ? card.compare.items.length : 0, shown_text: tail, note: "The card and the lines after it are shown to the founder by the service. Your turn ends here." };

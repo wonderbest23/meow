@@ -25,7 +25,7 @@ import { cleanSearchQuery, searchSnippet, TALK_SEARCH } from "./search";
  */
 export const TALK_HISTORY_ENV = "TALK_HISTORY_ENABLED";
 export const TALK_HISTORY_LIMITS = { text: 12_000, cardsBytes: 64_000, choices: 5, choice: 60, perThread: TALK_KEEP, upload: TALK_KEEP, keepDays: 180, staleSendingMs: 3 * 60_000, pruneChance: 0.02 } as const;
-/** 기기 말을 올릴 때 대화의 가장 새 말보다 이만큼 넘게 오래된 말은 새 줄로 만들지 않는다(덜어 낸 옛 말이 맨 끝에 살아나지 않게 — upload) */
+/** 기기 말을 올릴 때 대화의 가장 새 말보다 이만큼 넘게 오래된 말은 새 줄로 만들지 않는다(덜어 낸 옛 말이 맨 끝에 살아나지 않게 — upload). 상한에 닿은 대화는 덜어 낸 경계보다 앞선 줄도(12차) */
 export const TALK_UPLOAD_BEHIND_MS = 6 * 60 * 60 * 1000;
 export const talkHistoryEnabled = (env: Record<string, string | undefined> = process.env) => env[TALK_HISTORY_ENV]?.trim() === "1";
 /** 사업이 생기기 전의 대화 자리 */
@@ -339,13 +339,19 @@ export class TalkHistory {
       let saved = 0;
       // 대화의 가장 새 말보다 한참 오래된 기기 말은 새로 만들지 않는다 — 서버가 대화당 상한으로 덜어 낸 옛 말을 기기가 다시 올리면 새 번호(맨 끝)로 살아나
       //   새 부탁의 답처럼 보였다(2026-12-09 손님 대화 점검 2차 14: 12-06 의 옛 말이 답으로 나왔다). 이미 있는 말의 카드 바꾸기는 그대로
-      const newest = (await this.store.list(ownerHash, planKey)).rows.reduce((max, row) => Math.max(max, Date.parse(row.at) || 0), 0);
+      const listed = (await this.store.list(ownerHash, planKey)).rows;
+      const newest = listed.reduce((max, row) => Math.max(max, Date.parse(row.at) || 0), 0);
+      // 상한에 닿은 대화 — 덜어 낸 경계(가장 낮은 번호 줄의 시각 · 가장 이른 시각이 아니다 — 저장소 list 는 번호 차례)보다 앞선 새 줄은 만들지 않는다.
+      //   서버 trim 은 번호가 낮은 줄부터 지우는데 기기 사본에는 그 줄이 남아, 6시간 안이면 올리기가 새 번호(맨 끝)로 되살렸고 그 올리기가 다시 상한을 넘겨
+      //   또 한 줄을 덜어 다음 합치기에서 살아났다(2026-12-10 손님 대화 점검 12차 — scripts/rule-trimmed-lines-stay-gone.test.ts)
+      const floor = listed.length >= TALK_HISTORY_LIMITS.perThread ? Date.parse(listed[0]!.at) || 0 : 0;
       for (const message of messages.slice(0, TALK_HISTORY_LIMITS.upload)) {
         const row = messageToRow(message);
         const clean = row && safeTalkRow(row);
         // 숨긴 말(기준 전)은 옛 기기가 보내도 올리지 않는다
         if (!clean || !visibleAt(clean.at, this.hideBefore)) continue;
-        const behind = newest > 0 && (Date.parse(clean.at) || 0) < newest - TALK_UPLOAD_BEHIND_MS;
+        const at = Date.parse(clean.at) || 0;
+        const behind = (newest > 0 && at < newest - TALK_UPLOAD_BEHIND_MS) || (floor > 0 && at < floor);
         if (behind && !(await this.store.find(ownerHash, clean.clientMsgId))) continue;
         const put = await this.store.put(ownerHash, planKey, clean);
         if (put.created) saved += 1;

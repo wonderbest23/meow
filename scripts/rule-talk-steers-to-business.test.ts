@@ -81,10 +81,12 @@ async function main() {
     for (const must of [
       /When their latest message drifts away from it/, // 이번 말에 묶인다
       /one natural line that ties back to their business/,
-      /If the state block holds their saved business, that line names one thing you can do for that business right now/,
-      /if not, it says you can help shape a business idea, make a business plan or a homepage, or handle business registration for them/,
+      // 2026-12-10 점검 12차 22 — 잇는 한 줄은 코드가 표에서 만든 한 문장(상태 덩어리)을 글자 그대로. 예전 '해 줄 일 하나를 말하라'(→ 묻지 않은 만들 것 목록)와
+      //   '계획서를 말하면 대화당 한 번인 권유'(그 줄은 이제 계획서를 말하지 않는다)는 그 문장이 대신한다 — 문장 규칙은 scripts/rule-off-topic-tail.test.ts
+      /That line is the sentence the state block gives after \[line back to their business\], copied word for word as its own last paragraph/,
+      /never offer a specific thing to make/,
+      /never name any other business - not one mentioned earlier in the conversation but not saved/,
       /words only: it calls no tool and shows no card/,
-      /that counts as the one plan offer of the conversation, so once the plan has been offered, leave the plan out of it/,
       /never a question about what business they run/,
       /takes the place of the suggested next step/,
       /at most once in a run of drifting messages, not in every answer/,
