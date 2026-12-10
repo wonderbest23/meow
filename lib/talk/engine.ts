@@ -11,6 +11,8 @@ import { isNoReply } from "./no-reply";
 import { customerText } from "./customer-words";
 import { businessLineIn, businessLineTail } from "./business-line";
 import { signPromiseKept } from "../integrations/sign-follow";
+import { openingText } from "./biz-opening";
+import { hasLightQuestions } from "./light-questions";
 
 /** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
 export const TOOL_TEXT_GAP = "\n\n";
@@ -63,7 +65,7 @@ export function talkMessages(input: TalkTurnInput, tools: readonly Pick<TalkTool
 }
 
 export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Promise<TalkTurnResult> {
-  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, tail: [] as string[], reused: [] as string[], message: input.message, owed: undefined as (() => string) | undefined });
+  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, tail: [] as string[], reused: [] as string[], message: input.message, owed: undefined as (() => string) | undefined, opening: false as boolean | undefined });
   // 카드를 냈는지 센다(보기 칩이 카드와 겹치지 않게) — 도구는 context.emit 으로 낸다
   const send = context.emit, said = talkStreamText();
   let final = "", toolUsed = false, signCard = false;
@@ -74,6 +76,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (reason !== "failed" && final && !turn.cards && isNoReply(final)) final = "";
     // 손님 글이 되는 한 곳 — 도구 이름 같은 내부 이름이 든 문장은 싣지 않는다(화면 · 서버 기록이 이 확정 답을 쓴다 · lib/talk/customer-words.ts · scripts/rule-no-tool-names.test.ts)
     // 오늘을 넣어 — 찾아본 기사의 어긋난 날수 문장을 뺀다(⑧ · 2026-12-10 점검 7차 22). 손님 말을 넣어 — 첫마디 차례에만 가벼운 질문 답의 고정 말(10차 5 · lib/talk/light-questions.ts)
+    // 이 사업의 첫마디 차례(save_facts 가 정한다 — lib/talk/biz-opening.ts) — 저장 · 짐작을 알리는 문장은 어디에 있든 뺀다(2026-12-11 점검 19차 2)
+    if (reason !== "failed" && turn.opening) final = openingText(final);
     if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message });
     // 사업으로 잇는 한 줄(상태 덩어리가 준 문장)이 답에 있으면 맨 끝 문단에 그 한 문장만 — 같은 문단의 다른 권유 · 만들 것 목록은 뺀다(2026-12-10 점검 12차 22 · lib/talk/business-line.ts)
     if (reason !== "failed") final = businessLineTail(final, businessLineIn(input.state));
@@ -202,6 +206,9 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 같은 뜻 두 줄(찾아볼게요 → 찾아봤어요)이 나오지 않고, 말하는 것은 코드가 쓴 줄 하나뿐(2026-12-09 점검 5차 8 · 10 · 12~16 · 18 · 19 — scripts/rule-price-one-narration.test.ts)
     if (narrated && firstSaid) { emit({ type: "retract", seg: firstSaid }); firstSaid = 0; spoke = false; }
     if (ended) { speakIfSilent(); return close("asked", step); }
+    // 이 사업의 첫마디 차례인데 첫마디 답(되짚기 + 가벼운 질문)을 이미 썼다 — AI 를 다시 부르지 않고 닫는다. 도구 결과를 받은 AI 가 답을 다시 쓰거나(18차 2 — 두 번)
+    // '나머지는 짐작해서 적어 두었다' + 할 일 두 가지로 바꿔 쓰지 않게(19차 2). 글을 쓰기 전에 도구를 불렀으면 결과의 한 줄(첫마디 모양으로만)을 들고 다음 걸음으로
+    if (turn.opening && hasLightQuestions(final)) { speakIfSilent(); return close("end", step); }
     messages.push({ role: "user", content: results });
   }
   // 걸음 상한 — 더 부르지 않고 정직하게 멈춘다

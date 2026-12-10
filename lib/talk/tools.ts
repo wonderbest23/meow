@@ -88,6 +88,7 @@ export type TalkToolContext = {
    */
   turn?: { say: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[]; /** 손님이 이번 말에 말하지 않은 예전 값을 쓴 이름(lib/talk/reply-style.ts) */ reused?: string[]; message?: string; /** 이 차례에 막 시작한 일 번호 — 한 말에 일 여러 개면 둘째부터 그 뒤에 줄 선다(lib/talk/work-line.ts) */ startedThisTurn?: string; /** 이 차례에 줄 세운 수(QUEUED_PER_TURN 까지) */ queued?: number;
     /** 이 차례에 카드로 보인 문서 번호 — 서명 카드는 서명할 문서 카드와 같은 차례에(lib/sign-link/tool.ts · 2026-12-10 점검 14차 23) */ docs?: string[];
+    /** 이 사업의 첫마디 차례(save_facts 가 정한다 — lib/talk/biz-opening.ts): 저장 · 짐작 말 없음 · 질문 모양 글이 나갔으면 엔진이 닫는다 */ opening?: boolean;
     /** 코드가 써야 할 답(가격 찾기가 카드도 못 찾은 줄도 내지 않고 끝난 차례 — 엔진이 차례 끝에 AI 글을 거두고 이 글을 낸다 · 2026-12-10 점검 13차 18 · scripts/rule-price-owed-line.test.ts) */ owed?: () => string };
   /** 지난 대화(화면이 보낸 것) — 도는 일을 시작시킨 말과 이번 말이 같은지 가리는 데만 쓴다(lib/talk/work-active.ts sameAsk) */
   history?: ReadonlyArray<{ role: string; text: string }>;

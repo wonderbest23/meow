@@ -190,6 +190,9 @@ async function main() {
   });
 
   await rule("d) 가짜 AI 첫 문장 24개 — 계획서 · 결제 카드 없이 대화가 이어지고 지금 할 수 있는 일을 말한다", async () => {
+    const { businessOpening } = await import("../lib/talk/biz-opening");
+    const { LIGHT_SKIP } = await import("../lib/talk/light-questions");
+    let openings = 0, others = 0;
     for (const sentence of FIRSTS) {
       const talk = conversation();
       const first = await talk.say(sentence);
@@ -198,6 +201,18 @@ async function main() {
       assert.ok(!first.result.toolCalls.includes("make_plan"), `계획서 도구를 부르지 않는다 — ${first.result.toolCalls.join(",")}`);
       assert.ok(!/결제|49,000|사업계획서/.test(first.text), `결제 · 계획서 권유 없음 — ${first.text}`);
       assert.ok(!AMOUNT_ASK.test(first.text) && first.choices.length === 0, `금액 질문 · 보기 칩 없음 — ${first.text}`);
+      // 2026-12-11 기대 바뀜(규칙이 바뀜 — 점검 19차 2 · scripts/rule-business-opening.test.ts): 자세한 값 없이 사업을 처음 말한 한 문장(첫마디)은 biz-start 모양 —
+      //   되짚기 + '건너뛰셔도 돼요.' + 가벼운 질문 둘, 짐작 알림 · 할 일 권유 없음. 첫마디가 아닌 문장(자세히 말함 · 뜻을 밝힌 말로 끝나지 않음)은 아래 예전 기대 그대로
+      if (businessOpening({ message: sentence, business: sentence, saved: [] })) {
+        // 손님에게 남는 글은 확정 답(assistant — 고정 말 '건너뛰셔도 돼요.'를 코드가 붙인 글)
+        const settled = first.events.flatMap((event) => (event.type === "assistant" ? [event.text] : [])).at(-1) ?? "";
+        assert.ok(settled.includes(`${LIGHT_SKIP}\n\n1. `), `첫마디 모양 — ${sentence}: ${JSON.stringify(settled)}`);
+        assert.doesNotMatch(first.text, /짐작|홈페이지|적어\s*(?:두|뒀)/, `첫마디에 짐작 알림 · 할 일 권유 없음 — ${first.text}`);
+        assert.equal((first.text.match(/\?/g) ?? []).length, 2, `가벼운 질문 둘 — ${first.text}`);
+        openings += 1;
+        continue;
+      }
+      others += 1;
       assert.match(first.text, /홈페이지/, "지금 할 수 있는 일을 말한다");
       assert.match(first.text, /짐작/, "말하지 않은 칸은 짐작으로 둔다고 말한다");
       // 저장된 이름이 짧은 이름이면 그 이름으로 받고, 손님 문장 그대로면 되풀이하지 않는다('…싶어요, 좋아요'가 없다)
@@ -206,6 +221,7 @@ async function main() {
       if (!/(?:요|다|죠|까)[.!?]?$/.test(title)) assert.ok(first.text.startsWith(`${title},`), `저장된 사업 이름으로 받는다 — ${title} / ${first.text}`);
       assert.equal((first.text.match(/\?/g) ?? []).length, 1, `질문은 하나 — ${first.text}`);
     }
+    assert.ok(openings >= 5 && others >= 3, `첫마디 · 첫마디 아닌 문장 모두 돈다 — ${openings} · ${others}`);
     // 첫 말에 계획서를 원하면 그때는 옵션 카드
     const asked = await conversation().say("동네 빵집을 하려는데 사업계획서도 만들어 줘");
     assert.deepEqual(asked.cards.map((card) => card.kind), ["confirm-plan"], "손님이 원하면 첫 차례에도 옵션 카드");

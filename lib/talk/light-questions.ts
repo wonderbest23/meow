@@ -29,12 +29,33 @@ export function isAsking(message: string): boolean {
   const said = message.trim();
   if (ASK_STRONG.some((pattern) => pattern.test(said))) return true;
   // 뜻을 밝힌 말('~려고요' · '~싶어요' · '~준비 중이에요')로 끝나면 물음 낱말이 끼어 있어도 첫마디다(2026-12-10 점검 11차 · 표 intentEnds · scripts/rule-intent-not-question.test.ts)
-  const last = (said.split(/(?<=[.!?。])\s+/).filter(Boolean).at(-1) ?? said).replace(/[\s.!~…ㅎㅋ^]+$/, "");
-  if (INTENT_ENDS.some((pattern) => pattern.test(last))) return false;
+  if (isIntentLine(said)) return false;
   return ASKS.some((pattern) => pattern.test(said));
 }
 
+/** 손님 말의 마지막 문장이 뜻을 밝힌 말('~려고요' · '~싶어요' · '~준비 중이에요' — 표 intentEnds)로 끝나는가 */
+export function isIntentLine(message: string): boolean {
+  const said = message.trim();
+  const last = (said.split(/(?<=[.!?。])\s+/).filter(Boolean).at(-1) ?? said).replace(/[\s.!~…ㅎㅋ^]+$/, "");
+  return INTENT_ENDS.some((pattern) => pattern.test(last));
+}
+
 const sentencesOf = (line: string) => line.trim().split(/(?<=[.!?。])\s+/).filter(Boolean);
+/** 손님 말의 문장 수 */
+export const sentenceCount = (message: string): number => sentencesOf(message).length;
+/** 글에 가벼운 질문 줄(번호 · 물음표 · 괄호 안 ' · ' 보기)이 하나 이상, 표 maxQuestions 이하로 있는가 — 첫마디 답을 이미 썼는가(lib/talk/engine.ts) */
+export function hasLightQuestions(text: string): boolean {
+  const count = text.split("\n").filter((line) => LIGHT_QUESTION.test(line)).length;
+  return count > 0 && count <= TABLE.maxQuestions;
+}
+/** 첫마디 차례의 글에서 빈 말(표 filler — 저장 · 짐작 · 임시로 정해 둠 · 나중에 바꿀 수 있음을 알리는 문장)을 문장째 뺀다 — 질문 줄이 없는 글에도(lib/talk/biz-opening.ts) */
+export function dropFillerSentences(text: string): string {
+  return text.split("\n").map((line) => {
+    if (!line.trim() || LIGHT_QUESTION.test(line)) return line;
+    const kept = sentencesOf(line).filter((sentence) => !isFiller(sentence));
+    return kept.length ? kept.join(" ") : null;
+  }).filter((line): line is string => line !== null).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 const isSkip = (sentence: string) => SKIPS.some((pattern) => pattern.test(sentence));
 const isFiller = (sentence: string) => FILLERS.some((pattern) => pattern.test(sentence.trim()));
 

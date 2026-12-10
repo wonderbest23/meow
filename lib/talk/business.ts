@@ -17,6 +17,7 @@ import type { TalkRow } from "./protocol";
  */
 export type TalkBusiness = {
   planId: string; title: string; revision: number;
+  /** 손님이 말한 사업 소개 문장(intake 'business' 칸, basis user) — 없으면 빈 글. 같은 사업인지 견주는 데 쓴다(lib/talk/biz-opening.ts) */ about?: string;
   /** 손님이 말한 값 */ known: TalkRow[];
   /** 서비스가 먼저 정해 둔 값(짐작) */ guessed: TalkRow[];
   /** save_facts 가 받는 칸 이름 — 손님이 말한 사실을 읽어 넣을 자리(묻는 목록이 아니다) */ keys: Array<{ key: string; label: string }>;
@@ -41,6 +42,7 @@ export function talkBusiness(plan: ServerPlan, snapshot: IntakeSnapshot | null =
   const row = (item: IntakeSnapshot["summary"][number]): TalkRow => ({ label: item.label, value: item.value, ...(item.basis === "user" ? {} : { guess: true }) });
   return {
     planId: plan.id, title: plan.title, revision: coach.revision,
+    about: snapshot.summary.find((item) => item.id === "business" && item.basis === "user")?.value ?? "",
     known: snapshot.summary.filter((item) => item.basis === "user").map(row),
     guessed: snapshot.summary.filter((item) => item.basis !== "user").map(row),
     // 칸 이름표 — 읽어 넣는 길(read)의 이름과 칸 이름만. 질문 문장 · 묻는 차례 · 보기는 싣지 않는다
