@@ -11,7 +11,7 @@ import type { ApplyKind } from "../apply/fields";
  *   cautions  늘 덧붙이는 주의 줄(부가세 별도 여부 · 약정 …)
  *   next      카드 다음 길 — tax · office = 이미 있는 신청 카드(lib/apply) · provider_page = 카드의 업체 줄을 누르면 그 업체 페이지
  *   sources   가격을 공개한 페이지를 코드가 직접 읽는 곳(빈 줄 = 아직 못 찾음 — 웹 검색으로만 찾는다 · lib/providers/seed.ts)
- *   noRank    순서는 가격 순일 뿐 고른 순서가 아니라고 카드에 적는다(세무사 — 세무사법 제2조의2, 소개 대가 없음 · 순위 없음)
+ *   순서 · 픽 모든 서비스가 같은 한 문(lib/providers/rank.ts — 저렴한 순 · 값이 같으면 후기 많은 순 · 믿을 수 있는 픽). 2026-12-10 사장님 결정으로 '고른 순서가 아니에요'(noRank) 칸은 없앴다
  * 규칙 시험: scripts/rule-priced-providers.test.ts
  */
 export type ServiceNext = ApplyKind | "provider_page";
@@ -37,7 +37,7 @@ export type NoneNext = { say: string; sources: Array<{ name: string; url: string
  * 모든 서비스 줄에 none(확인된 밖의 길) 이나 zero 가 있다 — 못 찾은 답이 막다른 곳으로 끝나지 않게(2026-12-09 점검 5차 15 · 19). 규칙 시험: scripts/rule-price-zero-next.test.ts
  */
 export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string };
-export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; noRank: boolean; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[] };
+export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[] };
 
 export const PRICED_SERVICES: readonly PricedService[] = (raw as { services: PricedService[] }).services;
 export const FALLBACK_SERVICE_ID = "other";

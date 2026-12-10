@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { COMPARE_ALL_TEXT, COMPARE_CARD_ITEMS, COMPARE_KEYCAPS, compareHasAll, type TalkCompare } from "../lib/talk/compare";
+import { COMPARE_ALL_TEXT, COMPARE_CARD_ITEMS, COMPARE_KEYCAPS, compareHasAll, PICK_TEXT, reviewsText, type TalkCompare } from "../lib/talk/compare";
 import { restVars } from "../lib/talk/cards-rest-vars";
 import { boundText } from "./bound-text";
 import { TalkCompareAll } from "./talk-compare-all";
@@ -16,7 +16,8 @@ import styles from "./talk-compare-card.module.css";
  *   상품 줄은 카드에 COMPARE_CARD_ITEMS(3)개까지, 맨 아래 흰 알약 [모두 보기] → 앱 안 새 화면(큰 표 + 두 칸 격자 — talk-compare-all.tsx). 2026-12-06 실측(측정 폴더 02 · 08-long):
  *   카드에 상품 셋 + [모두 보기], 새 화면에 전부. 알약 값은 talk-compare-card.module.css .all(registry compare-all/pill.*)
  * 사진 없는 줄(가격 비교 — lib/providers/tools.ts)은 이름 · 가격을 자르지 않고 줄을 바꾸고, 출처 사이트는 가격 아래 제 줄(2026-12-09 점검 5차 G — 규칙 시험 scripts/rule-price-rows-readable.test.ts)
- * 규칙 시험: scripts/talk-compare-card.test.ts · scripts/talk-compare-all.test.ts · 화면 규칙 ⑲(scripts/ui-rules-compare-card.mjs) · scripts/ui-rules.d/compare-all.mjs
+ * 믿을 수 있는 픽(2026-12-10 사장님) — 첫 줄에 pick 이 있으면 이름 아래 검정 알약 '믿을 수 있는 픽' + 이유 한 줄, 후기 수가 있는 줄은 출처 아래 '후기 N개'(픽 줄은 이유에 이미 있다). 글은 data/providers/trusted-pick.json
+ * 규칙 시험: scripts/talk-compare-card.test.ts · scripts/talk-compare-all.test.ts · scripts/rule-trusted-pick.test.ts · 화면 규칙 ⑲(scripts/ui-rules-compare-card.mjs) · scripts/ui-rules.d/compare-all.mjs · scripts/ui-rules.d/trusted-pick.mjs
  */
 export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
   const [all, setAll] = useState(false);
@@ -40,8 +41,10 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
           {item.image && <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />}
           <span className={styles.text}>
             <span className={styles.name}>{COMPARE_KEYCAPS[index]} {boundText(item.name)}</span>
+            {item.pick && <span className={styles.pick} data-talk-compare-pick=""><b className={styles.badge}>{PICK_TEXT.badge}</b> {item.pick}</span>}
             {item.sub && <span className={styles.sub} data-talk-compare-price="">{boundText(item.sub)}</span>}
             {item.source && <span className={styles.source} data-talk-compare-source="">{item.source}</span>}
+            {item.reviews !== undefined && !item.pick && <span className={styles.source} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
           </span>
           <ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
         </a>

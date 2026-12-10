@@ -11,7 +11,7 @@ import { TALK_WEB_SEARCH_MAX_USES } from "../lib/talk/web-search-server";
  * 가격을 공개한 업체 찾기의 서비스 표(data/providers/services.json) 규칙 — 2026-12-09 손님 대화 점검(23건)에서 '비교'가 업체 하나 · 없음으로 끝났다.
  * 사장님: 세무사 · 사무실 · 법무사 · 변리사 · 간판 · 단말기 · 정책자금 · 통신판매업 대행은 같은 모양 — 새 서비스는 표 줄 하나여야 한다(코드가 아니라).
  *   1) 모든 줄에 찾는 말 틀(둘 이상) · 가격 단위 · 주의 줄 · 다음 길이 있다. 지역 서비스는 틀에 지역 자리가 있다. 이모지는 비교 카드가 받는 것
- *   2) 다음 길은 이미 있는 신청 종류(tax · office) 아니면 업체 페이지 — 새 신청 종류는 없다. 세무사 · 사무실 줄은 순위 없음 + 금지 낱말(소개 대가 · 추천 · 최저가 …) 없음
+ *   2) 다음 길은 이미 있는 신청 종류(tax · office) 아니면 업체 페이지 — 새 신청 종류는 없다. 세무사 · 사무실 줄은 금지 낱말(소개 대가 · 추천 · 최저가 …) 없음(순서 · 픽은 모든 서비스가 같은 객관 기준 — 2026-12-10)
  *   3) 표에 없는 서비스도 같은 길 — 맨 끝 줄 하나가 받는다(창업자가 쓴 말로 찾는 말 · 이름)
  *   4) 같은 뜻 말은 자기 줄로 돌아온다(다른 줄에 뺏기지 않는다)
  *   5) 찾는 말은 한 번에 PROVIDER_QUERIES_MAX 까지 — 서버 웹 검색의 걸음당 상한과 같다(하루 검색 수 상한은 그대로)
@@ -40,11 +40,11 @@ async function main() {
     }
   });
 
-  await rule("2) 다음 길은 이미 있는 신청 카드(tax · office) 아니면 업체 페이지 · 세무사 · 사무실 줄은 순위 없음 + 금지 낱말 없음", () => {
+  await rule("2) 다음 길은 이미 있는 신청 카드(tax · office) 아니면 업체 페이지 · 세무사 · 사무실 줄은 금지 낱말 없음 · 고른 순서 칸 없음", () => {
     const applyRows = PRICED_SERVICES.filter((row) => row.next !== "provider_page");
     assert.deepEqual([...new Set(applyRows.map((row) => row.next))].sort(), ["office", "tax"], "신청 카드로 가는 줄은 이미 있는 두 종류뿐");
     for (const row of applyRows) {
-      assert.equal(row.noRank, true, `${row.id} 순위 없음`);
+      assert.ok(!("noRank" in row), `${row.id} '고른 순서가 아니에요' 칸 없음(2026-12-10 사장님: 픽은 모든 서비스에 — scripts/rule-trusted-pick.test.ts)`);
       for (const text of [row.label, row.unit, ...row.cautions, ...row.queries]) assert.doesNotMatch(text, APPLY_BANNED_WORDS, `${row.id} 금지 낱말: ${text}`);
     }
   });

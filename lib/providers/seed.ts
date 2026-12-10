@@ -15,7 +15,7 @@ import type { PriceSource, PricedService, RowCount } from "./services";
 export const SEED_PAGES_MAX = 3;
 export const SEED_LIMITS = { timeoutMs: 6000, maxBytes: 1_500_000, cacheMs: 6 * 60 * 60 * 1000, rows: 5 } as const;
 export const SEED_AGENT = "OneulstartPriceReader/1.0 (+https://oneulstart.com)";
-export type SeedRow = { name: string; price: string; unit: string; region: string; url: string; place: Place | null; /** 읽은 페이지의 종류(표 sources.label — 카드 제목이 덮는다) */ kind?: string; /** 곳으로 세는 법(표 sources.rows — 기본 plans) */ count?: RowCount };
+export type SeedRow = { name: string; price: string; unit: string; region: string; url: string; place: Place | null; /** 읽은 페이지의 종류(표 sources.label — 카드 제목이 덮는다) */ kind?: string; /** 곳으로 세는 법(표 sources.rows — 기본 plans) */ count?: RowCount; /** 그 페이지가 그 줄에 올린 후기 수(읽는 법이 페이지에서 읽은 것만 — 짓지 않는다 · lib/providers/rank.ts) */ reviews?: number };
 export type SeedResult = { rows: SeedRow[]; /** national: 손님 지역에 줄이 없고 전국 어디서나 받는 곳의 줄만 */ scope: "unit" | "sido" | "national" | "none"; label: string; hosts: string[]; read: string[]; skipped: Array<{ url: string; why: string }> };
 export type SeedFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -27,7 +27,7 @@ const decode = (text: string) => text.replace(/<!-- -->/g, "").replace(/&amp;/g,
 const absolute = (href: string, base: string) => { try { const url = new URL(decode(href), base); return url.protocol === "https:" ? url.href : ""; } catch { return ""; } };
 const won = (text: string) => /^\d{1,3}(,\d{3})+원$|^\d+원$/.test(text);
 
-/** 찾아줘세무사 지역 허브 — 세무사 카드(이름 · 사무소 · 동 · 기장료(월) · 상세 주소) */
+/** 찾아줘세무사 지역 허브 — 세무사 카드(이름 · 사무소 · 동 · 기장료(월) · 후기 수 · 상세 주소). 후기 수는 카드의 '후기 N건' 칸 그대로(없으면 비움 · 2026-12-10 믿을 수 있는 픽) */
 export function readFindsemusaHub(html: string, pageUrl: string, hint: Place | null): SeedRow[] {
   const out: SeedRow[] = [];
   for (const match of html.matchAll(/<li class="pc-card">([\s\S]*?)<\/li>/g)) {
@@ -36,8 +36,9 @@ export function readFindsemusaHub(html: string, pageUrl: string, hint: Place | n
     const who = decode(card.match(/<strong>([^<]+)<\/strong>/)?.[1] ?? ""), office = decode(card.match(/<em>([^<]*)<\/em>/)?.[1] ?? "");
     const dong = decode(card.match(/class="pc-card__dong">([^<]*)</)?.[1] ?? ""), fee = decode(card.match(/class="fee">([^<]*)</)?.[1] ?? "");
     const url = absolute(href?.[1] ?? href?.[2] ?? "", pageUrl);
+    const reviews = card.match(/<dt>\s*후기\s*<\/dt>\s*<dd>\s*([\d,]+)\s*<small>\s*건\s*<\/small>/)?.[1];
     if (!who || !won(fee) || !url) continue;
-    out.push({ name: office && office !== who ? `${office}(${who})` : who, price: `월 ${fee}`, unit: "월 기장료", region: dong, url, place: placeOf(dong, hint) });
+    out.push({ name: office && office !== who ? `${office}(${who})` : who, price: `월 ${fee}`, unit: "월 기장료", region: dong, url, place: placeOf(dong, hint), ...(reviews ? { reviews: Number(reviews.replace(/,/g, "")) } : {}) });
   }
   return out;
 }
@@ -323,10 +324,11 @@ export async function seedRows(service: PricedService, regionWords: string, said
  * 카드에 올릴 줄 고르기 — 출처(사이트)마다 가격 낮은 순으로 줄을 세운 뒤 번갈아 하나씩 뽑고, 뽑힌 줄을 가격 순으로 놓는다.
  * 2026-12-09 점검 4차 10 · 12: 한 사이트 줄이 조금 더 싸서 다섯 칸을 모두 차지했다(코워크시티 다섯 줄 · 작심스페이스 0줄). 사이트가 하나면 예전과 같다
  */
-export function fairPick<T extends { price: string; from: string }>(rows: readonly T[], max: number): T[] {
+export function fairPick<T extends { price: string; from: string; reviews?: number }>(rows: readonly T[], max: number): T[] {
   const byHost = new Map<string, T[]>();
   for (const row of rows) byHost.set(row.from, [...(byHost.get(row.from) ?? []), row]);
-  const queues = [...byHost.values()].map((list) => [...list].sort((a, b) => wonValue(a.price) - wonValue(b.price)));
+  // 값이 같으면 후기 많은 줄 먼저 — 카드의 순서 · 픽(lib/providers/rank.ts)과 같은 기준으로 고른다
+  const queues = [...byHost.values()].map((list) => [...list].sort((a, b) => wonValue(a.price) - wonValue(b.price) || (b.reviews ?? -1) - (a.reviews ?? -1)));
   const picked: T[] = [];
   while (picked.length < max && queues.some((queue) => queue.length)) for (const queue of queues) { const next = queue.shift(); if (next && picked.length < max) picked.push(next); }
   return picked.map((row, index) => ({ row, index })).sort((a, b) => wonValue(a.row.price) - wonValue(b.row.price) || a.index - b.index).map((item) => item.row);

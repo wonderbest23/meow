@@ -28,7 +28,6 @@
         "어느 세무사가 맞는지는 상담에서 확인하셔야 해요."
       ],
       "next": "tax",
-      "noRank": true,
       "emoji": "🧾",
       "sources": [
         {
@@ -71,7 +70,6 @@
         "부가세가 따로인지 확인하세요."
       ],
       "next": "provider_page",
-      "noRank": false,
       "emoji": "⚖️",
       "sources": [
         {
@@ -134,7 +132,6 @@
         "등록될 때 성공 수수료가 따로 붙는 곳이 있어요."
       ],
       "next": "provider_page",
-      "noRank": false,
       "emoji": "📝",
       "sources": [
         {
@@ -198,7 +195,6 @@
         "사업자등록 주소로 쓸 수 있는지 계약 전에 꼭 물어보세요."
       ],
       "next": "office",
-      "noRank": true,
       "emoji": "🏢",
       "sources": [
         {
@@ -285,7 +281,6 @@
         "가게 밖에 다는 간판은 구청 신고나 허가가 필요할 수 있어요."
       ],
       "next": "provider_page",
-      "noRank": false,
       "emoji": "🔆",
       "sources": [],
       "zero": {
@@ -317,7 +312,6 @@
         "약정 기간과 해지 위약금을 꼭 물어보세요."
       ],
       "next": "provider_page",
-      "noRank": false,
       "emoji": "💳",
       "sources": [
         {
@@ -416,7 +410,6 @@
         "금리는 분기마다 바뀔 수 있어요."
       ],
       "next": "provider_page",
-      "noRank": false,
       "emoji": "🏦",
       "sources": [],
       "zero": {
@@ -444,7 +437,6 @@
         "신고하고 나면 해마다 등록면허세가 따로 나와요."
       ],
       "next": "provider_page",
-      "noRank": false,
       "emoji": "🛒",
       "sources": [],
       "none": {
@@ -489,7 +481,6 @@
         "간판 · 명함에 쓰기 전에 같은 이름의 상표가 있는지 보세요."
       ],
       "next": "provider_page",
-      "noRank": false,
       "emoji": "🎨",
       "sources": [
         {
@@ -525,7 +516,6 @@
         "부가세가 포함된 값인지 확인하세요."
       ],
       "next": "provider_page",
-      "noRank": false,
       "emoji": "🔎",
       "sources": [],
       "zero": {
