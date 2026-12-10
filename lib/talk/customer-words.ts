@@ -3,6 +3,7 @@ import { shapeLightQuestions } from "./light-questions";
 import { dropRepeatedBlocks } from "./repeat-blocks";
 import { numberedItemsOnOwnLines } from "./list-items";
 import { hasFinalConsonant } from "../josa";
+import { namesBusiness } from "./business-line";
 
 /*
  * 손님이 읽는 글의 기술 말 거르기 — 낱말은 data/talk/customer-words.json 한 곳.
@@ -266,6 +267,22 @@ export function dropUnaskedSelfConduct(text: string, turn: { acted: boolean; mes
     if (!selfConductIn(line)) return line;
     const lead = line.match(/^\s*/)?.[0] ?? "";
     const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !selfConductIn(sentence)).join(" ");
+    return kept ? `${lead}${kept}` : null;
+  }).filter((line): line is string => line !== null);
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+}
+
+/*
+ * ⑨ 지금 이야기하는 사업이 아닌 저장된 사업에 잇는 문장(2026-12-11 점검 22차 20 — 여러 사업을 말한 대화 끝 지식 질문 답에 "중고 명품 가방을 온라인으로 파실 때 …").
+ *   상태 덩어리의 표시 줄(lib/talk/business-line.ts savedAsideState — 저장된 사업이 지금 사업이 아닐 때만)이 먼저 막고, 새어 나오면 여기서 — names 는 그 줄이 준 저장된 이름 · 첫 사업 문장.
+ *   손님이 이번 말에 그 사업을 말했으면 그대로(표시 줄도 없다). 문장째 빼고 말풍선의 나머지는 그대로, 남는 것이 없으면 말풍선째. 규칙 시험: scripts/rule-saved-business-not-current.test.ts
+ */
+export function dropSavedBusinessTie(text: string, turn: { names: readonly string[]; message: string }): string {
+  if (!turn.names.length || namesBusiness(turn.message, turn.names) || !namesBusiness(text, turn.names)) return text;
+  const lines = text.split("\n").map((line) => {
+    if (!namesBusiness(line, turn.names)) return line;
+    const lead = line.match(/^\s*/)?.[0] ?? "";
+    const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !namesBusiness(sentence, turn.names)).join(" ");
     return kept ? `${lead}${kept}` : null;
   }).filter((line): line is string => line !== null);
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");

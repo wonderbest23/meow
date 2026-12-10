@@ -99,7 +99,9 @@ async function main() {
     const said = "부산 서면에서 1인 소호오피스를 구하고 있어요. 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요";
     const { text, compare } = await turn("1인 소호오피스", said, [{ name: "코워크시티(전국 동일가, 개인 비상주)", price: "월 20,000원 (VAT 포함)", url: "https://www.coworkcity.co.kr/offices" }], "부산 서면");
     assert.equal(compare, null, "카드가 나왔다");
-    assert.equal(text, [tools.PRICE_SAY.noneIntro("부산 서면", desk.label, ""), "주의할 점: 사업자등록 주소로 쓸 수 있는지 계약 전에 꼭 물어보세요.", (desk as Kind & { zero: { else: string } }).zero.else].join("\n\n"), text);
+    // 22차 11: 비상주에만 맞는 주의(사업자등록 주소)는 없고, 끝줄은 비상주 제안 + 소호 · 공유오피스 문의 글(scripts/rule-price-zero-kind-cautions.test.ts)
+    assert.equal(text, [tools.PRICE_SAY.noneIntro("부산 서면", desk.label, ""), tools.zeroNextLine(office, { apply: false }, [desk.label])].join("\n\n"), text);
+    assert.ok(text.includes((desk as Kind & { zero: { else: string } }).zero.else), "비상주 제안 한 문장");
     // 이름에 표시 말이 없어도 표가 비상주 출처로 등록한 사이트(코워크시티)의 줄이면 빠진다
     const host = await turn("1인 소호오피스", said, [{ name: "코워크시티 서면점", price: "월 20,000원", url: "https://www.coworkcity.co.kr/offices/busan" }], "부산 서면");
     assert.equal(host.compare, null, "비상주 출처 사이트 줄이 소호 자리 카드에");

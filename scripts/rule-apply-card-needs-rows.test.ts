@@ -53,7 +53,8 @@ async function main() {
     const desk = (office.kinds ?? []).find((kind) => kind.label.includes("소호"))!;
     const out = await turn("1인 소호오피스", "부산 서면에서 1인 소호오피스를 구하고 있어요. 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요", true, []);
     assert.equal(out.apply, 0, out.tail);
-    assert.equal(out.tail.split("\n\n").at(-1), desk.zero!.else);
+    // 22차 11: 비상주 제안 한 문장 뒤에 소호 · 공유오피스 문의 글(표의 ask — scripts/rule-price-zero-kind-cautions.test.ts)
+    assert.equal(out.tail.split("\n\n").at(-1), `${desk.zero!.else} ${desk.zero!.ask}`);
     assert.equal(desk.zero!.else, "비상주(주소만 쓰는) 사무실 값은 공개돼 있는데, 보여 드릴까요?");
     // 같은 말에 신청하겠다는 말이 붙으면 카드 + 그 길을 말하는 문장
     const asked = await turn("1인 소호오피스", "부산 서면에서 1인 소호오피스를 구하고 있어요. 계약 신청까지 하고 싶어요", true, []);

@@ -671,6 +671,54 @@ async function main() {
     }
   });
 
+  /*
+   * 12) 2026-12-11 점검 22차 7 · 9 · 13(iOS 앱): 줄 끝 짧은 낱말이 마지막 줄에 홀로 — 신청 카드 한 줄 '대화에서 들은 내용을 채워 뒀어요. 확인만 해' / '주세요.' ·
+   *     비교 카드 줄 이름 '코워크시티 법인설립지원센터 법인등기' / '단독'. 규칙 하나: 줄(글 끝 · 줄바꿈 앞)의 마지막 그냥 낱말이 4자 이하(문장 부호 포함 · 표 widowMax)면 바로 앞 낱말과 한 묶음.
+   *     앞 낱말이 가름 글자('·' · ',' · '/')면 그대로(줄이 '·'로 시작하지 않게) · 폭 상한 이하일 때만(넘침 없음) · 이어 붙이면 원래 글. 신청 카드 한 줄도 boundText 로 그린다
+   */
+  rule("12) 줄 끝 짧은 낱말은 앞 낱말과 한 묶음(마지막 줄에 홀로 남지 않음) · 앞이 가름 글자면 그대로 · 폭 상한 이하 · 신청 카드 한 줄도 묶어 그림", () => {
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm, bubbleMax = (mod as unknown as { BUBBLE_MAX_EM: number }).BUBBLE_MAX_EM;
+    const table = JSON.parse(read("data/talk/line-breaks.json")) as { widowMax?: number };
+    assert.equal(table.widowMax, 4, "표 widowMax(4자)");
+    const plainRun = (run: { text: string }) => run.text.split(WJ).join("").split(NBSP).join(" ");
+    const ROUND22: Array<[string, string]> = [
+      ["대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.", "해 주세요."],
+      ["코워크시티 법인설립지원센터 법인등기 단독", "법인등기 단독"],
+    ];
+    for (const [text, pair] of ROUND22) for (const limit of [max, bubbleMax]) {
+      const runs = runsOf(text, limit);
+      assert.ok(runs.some((run) => run.keep && plainRun(run) === pair), `'${pair}' 한 묶음(상한 ${limit}): ${JSON.stringify(runs.map(plainRun))}`);
+    }
+    // 말뭉치 — 줄마다 끝 낱말(그냥 낱말 · 4자 이하)과 앞 낱말이 같은 묶음, 아니면 그래서(가름 글자 · 상한 넘음 · 기호 든 끝 낱말)
+    const corpus = [...ROUND22.map(([text]) => text), ...REAL, ...ROUND9, ...cells, "1. 꽃집을 어디에 열고 싶으세요?\n2. 손님은 주로 누구일까요?", "업체 줄을 누르면 그곳 페이지에서 바로 확인하실 수 있어요.", "헬프미 유한회사 법인설립", "카드 단말기 · 키오스크", "신용평점이요 839점"];
+    let joined = 0;
+    for (const text of corpus) for (const limit of [max, bubbleMax]) {
+      const runs = runsOf(text, limit);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
+      for (const run of runs) if (run.keep) assert.ok(width(run.text) <= limit, `묶음 폭 ${width(run.text)}em > ${limit}: '${plainRun(run)}'`);
+      const owner: number[] = [];
+      runs.forEach((run, index) => { for (const char of run.text) if (char !== WJ) owner.push(index); });
+      let offset = 0;
+      for (const line of text.split("\n")) {
+        const words = line.split(" ");
+        const last = words.at(-1)!, prev = words.at(-2);
+        const lastAt = offset + [...line].length - [...last].length;
+        offset += [...line].length + 1;
+        if (!prev || !last || [...last].length > 4 || /[^가-힣A-Za-z.?!…]/.test(last) || /^[·,，/]$/.test(prev)) continue;
+        if (width(`${prev} ${last}`) > limit) continue;
+        joined++;
+        assert.equal(owner[lastAt - 1], owner[lastAt], `'${prev} ${last}' 끝 낱말이 앞 낱말과 갈림(상한 ${limit}): ${JSON.stringify(runs.map(plainRun))}`);
+        assert.ok(runs[owner[lastAt]!]!.keep, `'${last}' 묶음 밖`);
+      }
+    }
+    assert.ok(joined >= 10, `잰 줄 끝 ${joined}`);
+    // 그대로인 것 — 앞이 가름 글자('·')면 '·'로 시작하는 묶음을 만들지 않는다 · 숫자 든 끝 낱말은 예전 규칙(6번 '5자 넘는 말')
+    assert.ok(!runsOf("카드 단말기 · 키오스크").some((run) => run.keep && plainRun(run).startsWith("·")), "가름 글자로 시작하는 묶음");
+    assert.ok(!runsOf("신용평점이요 839점").some((run) => plainRun(run).includes(`신용평점이요${NBSP}839점`)), "숫자 든 끝 낱말은 그대로");
+    // 쓰는 곳 — 신청 카드 한 줄
+    assert.match(read("app/plan/talk/TalkApply.tsx"), /\{boundText\(tr\("apply\.card\.line"\)\)\}/, "신청 카드 한 줄은 boundText 로");
+  });
+
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
   console.log("\nrule-line-break-binding: all rules passed");
 }
