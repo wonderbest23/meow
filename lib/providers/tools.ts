@@ -15,7 +15,7 @@ import { applyAsked } from "../apply/asked";
 import { detectRegion } from "./region";
 import type { SeedResult } from "./seed";
 import { hasFinalConsonant, withEul, withIeyo } from "../josa";
-import { askedKinds, compareAsk, kindLabel, kindMarks, matchService, PROVIDER_QUERIES_MAX, rowKindOf, rowKinds, scopedService, serviceLabel, serviceQueries, targetKind, tieClose, type PricedService, type RowCount } from "./services";
+import { askedKinds, cautionsFor, compareAsk, kindLabel, kindMarks, matchService, PROVIDER_QUERIES_MAX, rowKindOf, rowKinds, scopedService, serviceLabel, serviceQueries, targetKind, tieClose, type PricedService, type RowCount } from "./services";
 export { tieClose };
 
 /*
@@ -218,7 +218,8 @@ export const PRICE_CAUTION = /값|가격|금액|수수료|부가세|관납료|�
 export function zeroNextLine(row: PricedService, have: { apply?: boolean; image?: boolean } = {}, kinds: readonly string[] = []): string {
   // 물은 종류가 하나이고 그 종류에 제 다음 길이 있으면 그것(가격 페이지가 없는 종류 — 1인 소호 자리 · 2026-12-10 점검 7차 11)
   const kind = kinds.length === 1 ? row.kinds?.find((item) => item.label === kinds[0]) : undefined;
-  if (kind?.zero) return !kind.zero.needs || have[kind.zero.needs] ? kind.zero.say : kind.zero.else ?? "";
+  // else 줄이 옆 종류를 보여 줄지 묻기만 하면 그 종류의 문의 글 쓰기 제안(ask)을 덧붙인다 — 손님이 지금 할 수 있는 일 하나(2026-12-11 점검 22차 11)
+  if (kind?.zero) return !kind.zero.needs || have[kind.zero.needs] ? kind.zero.say : [kind.zero.else ?? "", kind.zero.ask ?? ""].filter(Boolean).join(" ");
   // 밖의 길(none — 확인된 사실)과 이 앱이 이어서 할 일(zero)이 둘 다 있으면 한 문단에 둘 다(2026-12-10 점검 8차 18: '정부24에서 직접'으로만 끝나 앱이 해 줄 일이 없었다 · scripts/rule-price-zero-once.test.ts)
   // {what}: 손님이 종류를 둘 이상 물었으면 그 이름들(표 순서), 아니면 표의 낱말(20차 16: 카드 단말기 · 키오스크를 물었는데 '단말기 업체에')
   const asked = (row.kinds ?? []).map((item) => item.label).filter((label) => kinds.includes(label));
@@ -237,7 +238,7 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
     // 못 찾은 차례 — 가격 주의 줄은 없다(보인 값이 없다 · 서비스 주의만) · 찾아본 곳은 물은 종류의 등록 페이지 이름만 · 끝줄은 물은 종류의 다음 길(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts)
     const looked = lookedNames(scopedService(row, kinds), searched);
     const head = opts.label !== undefined ? PRICE_SAY.noneIntro(opts.region ?? "", opts.label, looked) : PRICE_SAY.none(looked);
-    const cautions = row.cautions.filter((line) => !PRICE_CAUTION.test(line));
+    const cautions = cautionsFor(row, kinds).filter((line) => !PRICE_CAUTION.test(line));
     return [head, opts.carried ?? "", cautions.length ? PRICE_SAY.cautions(cautions) : "", zeroNextLine(row, opts.have, kinds)].filter(Boolean).join("\n\n");
   }
   const tally = placeTally(ranked.rows), unit = opts.unit ?? row.unit;
@@ -252,7 +253,7 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
   // 길잡이 한 문장 — 픽 · 같은 값 · 부가세 기준을 몰라 못 정함 가운데 하나(찾은 수 문장 바로 다음 · lib/providers/rank.ts pickSentence · 2026-12-10 점검 11차)
   // 업체 값 줄과 한 사이트의 시세 · 범위 줄이 함께면 길잡이 끝에 그 줄이 시세라는 한 문장(17차 19 · goingRateLine)
   const guide = [pickSentence(ranked, { ...guideWords(row), close: tieClose(row, ranked.rows[0]?.kind), brief: tally.places <= 1 }), goingRateLine(ranked.rows)].filter(Boolean).join(" ");
-  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, guide, row.cautions.length ? PRICE_SAY.cautions(row.cautions) : "", next, more].filter(Boolean).join("\n\n");
+  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, guide, cautionsFor(row, kinds).length ? PRICE_SAY.cautions(cautionsFor(row, kinds)) : "", next, more].filter(Boolean).join("\n\n");
 }
 
 /** 길잡이 문장의 말 — 줄의 곳 이름은 출처 표 이름(그 사이트가 표에 등록됐을 때 · 없으면 빈 글 — pickSentence 가 줄 이름 · 사이트 이름으로), 종류의 '… 값' 말은 표의 value(없으면 '{종류} 값') — 2026-12-10 점검 13차 13 */

@@ -59,7 +59,7 @@ export function bindLineBreaks(text: string): string {
  *     (더) 마침표 · 물음표 없이 끝나는 글(이름 · 제목 줄)의 글 끝 ' · ' 뒤 마디(낱말 2~3개)는 한 묶음. 모두 폭 상한 이하일 때만
  */
 type BreakGroup = { open: string; close: string; maxWords: number };
-type BreakTable = { maxRunEm: number; bubbleRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; groupScanMax: number; groups: BreakGroup[] };
+type BreakTable = { maxRunEm: number; bubbleRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; widowMax: number; groupScanMax: number; groups: BreakGroup[] };
 const BREAKS = breaksTable as unknown as BreakTable;
 export const NOWRAP_MAX_EM: number = BREAKS.maxRunEm;
 /** 말풍선 안 묶음 폭 상한(표 bubbleRunEm — 말풍선 글 자리는 카드 줄보다 넓다 · 17차 13) */
@@ -378,6 +378,16 @@ export function lineBreakRuns(text: string, max: number = NOWRAP_MAX_EM): LineBr
       const count = words.reduce((sum, item) => sum + item.text.split(NBSP).length, 0);
       if (count <= clauseMax && widthEm(whole) <= max) items.splice(dot + 2, tail.length, { text: whole, kind: "keep" });
     }
+  }
+  // 3-2c) (머) 줄 끝 짧은 낱말 — 줄(글 끝 · 줄바꿈 앞)의 마지막 낱말이 숫자 · 기호 없는 그냥 낱말이고 표의 widowMax 자 이하(문장 부호 포함)면 바로 앞 낱말과 한 묶음(마지막 줄에 짧은 낱말 하나만 남지 않게).
+  //      2026-12-11 점검 22차 7 · 9 · 13(iOS 앱): 신청 카드 한 줄 '…확인만 해' / '주세요.' · 비교 카드 줄 이름 '…법인등기' / '단독'. 앞 낱말이 가름 글자('·' · ',' · '/')면 그대로(줄이 '·'로 시작하지 않게) · 폭 상한 이하일 때만
+  for (let k = items.length - 1; k >= 2; k--) {
+    const tail = items[k]!, gap = items[k - 1]!, prev = items[k - 2]!;
+    const lineEnd = k === items.length - 1 || (items[k + 1]!.kind === "space" && /\n/.test(items[k + 1]!.text) && (k + 1 === items.length - 1 || /^[ \t]*\n/.test(items[k + 1]!.text)));
+    if (!lineEnd || tail.kind !== "plain" || tail.wbr || tail.text.includes(NBSP) || [...tail.text].length > BREAKS.widowMax) continue;
+    if (gap.text !== " " || (prev.kind !== "plain" && prev.kind !== "keep") || /^[·,，/]$/.test(prev.text) || !fits(prev.text, tail.text)) continue;
+    items.splice(k - 2, 3, { text: `${prev.text}${NBSP}${tail.text}`, kind: "keep", ...(prev.wbr ? { wbr: true } : {}) });
+    k -= 2;
   }
   // 3-3) (너) 짧은 괄호 무리는 앞 낱말에 붙는다 — 여는 괄호 바로 앞(빈칸 없이 붙은 자리 · 글 가운데의 빈칸 하나)이 줄바꿈 자리면 그 괄호로 줄이 시작한다.
   //      2026-12-10 점검 17차 13 · 14: '…과밀억제권역' / '(수도권 일부)에 있으면…' · '(관납료 · 부가세 포함)'. 무리(표 groups 의 괄호 — 낱말 maxWords 개 이하에서 닫힘)가 짧으면

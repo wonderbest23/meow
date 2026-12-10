@@ -51,6 +51,45 @@ export function businessIsCurrent(title: string, said: readonly string[]): boole
   return own.size === 1 && talked.size === 1 && talked.has([...own][0]!);
 }
 
+/*
+ * 저장된 사업이 지금 이야기하는 사업이 아닐 때의 표시 — 2026-12-11 손님 대화 점검 22차 20: 여러 사업을 말한 긴 대화 끝 지식 질문(간이과세자 세금계산서)의 답에
+ *   "중고 명품 가방을 온라인으로 파실 때 …" — 계정에 저장된 사업(상태 덩어리 lib/talk/business.ts businessState)을 지금 사업처럼 끌어왔다.
+ *   ① 상태 덩어리에 이 줄(머리 SAVED_ASIDE_HEAD + 저장된 이름 · 첫 사업 문장 + 꺼내지 말라는 배경 줄) — 기억은 배경(#841)과 같은 모양
+ *   ② 손님 글이 되는 한 곳(lib/talk/engine.ts close → lib/talk/customer-words.ts dropSavedBusinessTie)이 이 줄을 읽어 그 사업을 말하는 문장을 뺀다
+ *   판단: 사업 이름 · 첫 사업 문장 가운데 하나가 businessIsCurrent 이거나, 손님이 이번 말(said 의 마지막)에 그 사업을 말했으면 지금 사업(표시 없음).
+ * 규칙 시험: scripts/rule-saved-business-not-current.test.ts
+ */
+export const SAVED_ASIDE_HEAD = "[지금 이야기하는 사업 아님]";
+const SAVED_ASIDE_NOTE = "The founder has talked about other kinds of business in this conversation and did not bring up this saved business in their latest message, so it is not the current topic. It is background only: do not tie your answer to it - do not name it, its products or its kind, and do not give advice for it - unless the founder brings it up.";
+const ASIDE_JOIN = " / ";
+const savedNames = (business: { title: string; about?: string }) => [business.title, business.about ?? ""].map((name) => name.replace(/\s+/g, " ").trim()).filter(Boolean);
+/** 글이 그 사업(이름 · 첫 사업 문장)을 말하는가 — 이름이 그대로 들었거나, 세부 업종 사전의 종류가 그 사업의 종류와 겹칠 때(맡기려는 서비스 이름은 먼저 지운다 — kindsIn) */
+export function namesBusiness(text: string, names: readonly string[]): boolean {
+  const plain = squash(text);
+  if (names.some((name) => squash(name).length >= 2 && plain.includes(squash(name)))) return true;
+  const own = kindsIn(names.join("\n"));
+  if (!own.size) return false;
+  return [...kindsIn(text)].some((kind) => own.has(kind));
+}
+/** 저장된 사업이 이 차례에 이야기할 사업인가 — said 는 이 대화에서 손님이 한 말(지난 말 + 이번 말) */
+export function savedBusinessInPlay(business: { title: string; about?: string }, said: readonly string[]): boolean {
+  const names = savedNames(business);
+  if (names.some((name) => businessIsCurrent(name, said))) return true;
+  const latest = said.at(-1) ?? "";
+  return Boolean(latest) && namesBusiness(latest, names);
+}
+/** 상태 덩어리에 싣는 표시 줄 — 저장된 사업이 지금 사업이 아닐 때만(아니면 빈 글) */
+export function savedAsideState(business: { title: string; about?: string } | null, said: readonly string[]): string {
+  if (!business || savedBusinessInPlay(business, said)) return "";
+  const names = savedNames(business);
+  return names.length ? `${SAVED_ASIDE_HEAD} ${names.join(ASIDE_JOIN)}\n${SAVED_ASIDE_NOTE}` : "";
+}
+/** 상태 덩어리에서 표시 줄의 이름들을 다시 읽는다(없으면 빈 목록) */
+export function savedAsideIn(state: string): string[] {
+  const at = state.indexOf(SAVED_ASIDE_HEAD);
+  return at < 0 ? [] : state.slice(at + SAVED_ASIDE_HEAD.length).split("\n")[0]!.split(ASIDE_JOIN).map((name) => name.trim()).filter(Boolean);
+}
+
 /** 그 한 문장 — 저장된 사업이 지금 하는 사업으로 분명하면 그 이름(길면 '사업'), 아니면(저장된 사업 없음 · 여러 사업 · 다른 사업) 사업 이름 없는 문장 */
 export function businessLine(business: { title: string } | null, said: readonly string[] = []): string {
   if (!business) return TABLE.noBusiness;

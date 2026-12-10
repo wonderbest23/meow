@@ -20,7 +20,7 @@ const SIDO = /서울|부산|대구|인천|광주|대전|울산|세종|경기|강
 
 async function main() {
   const tools = await import("../lib/providers/tools") as typeof import("../lib/providers/tools") & Record<string, unknown>;
-  const { PRICED_SERVICES } = await import("../lib/providers/services");
+  const { PRICED_SERVICES, askedKinds, cautionsFor } = await import("../lib/providers/services");
   const { searchPool } = await import("../lib/providers/pool");
   type Kind = { label: string; names: string[]; zero?: { say: string; needs?: string; else?: string } };
   const zeroTurn = async (service: string, said: string, apply: boolean, searched: string[], region?: string) => {
@@ -43,8 +43,10 @@ async function main() {
         const text = await zeroTurn(words, `부산 서면에서 ${words} 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요`, apply, [...registered, "https://soomgo.com/x", "https://www.daangn.com/y"]);
         // 보인 값이 없으니 돈 이야기 주의 줄은 없다 — 서비스 자체의 주의(구청 신고 · 사업자등록 주소)만 남는다
         const caution = text.split("\n\n").find((line) => line.startsWith("주의할 점")) ?? "";
-        for (const line of row.cautions) if (caution.includes(line)) assert.doesNotMatch(line, MONEY, `${row.id}/${kind?.label ?? "-"}: 보인 값이 없는데 가격 주의 줄 — ${line}`);
-        assert.equal(caution, row.cautions.filter((line) => !MONEY.test(line)).length ? `주의할 점: ${row.cautions.filter((line) => !MONEY.test(line)).join(" ")}` : "", `${row.id}/${kind?.label ?? "-"}: 서비스 주의만 — ${text}`);
+        // 서비스 주의 + 손님 말이 고른 종류의 주의(종류를 고르지 않았으면 모든 종류 — 2026-12-11 점검 22차 11 · scripts/rule-price-zero-kind-cautions.test.ts)
+        const own = cautionsFor(row, askedKinds(row, [words, `부산 서면에서 ${words} 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요`]));
+        for (const line of own) if (caution.includes(line)) assert.doesNotMatch(line, MONEY, `${row.id}/${kind?.label ?? "-"}: 보인 값이 없는데 가격 주의 줄 — ${line}`);
+        assert.equal(caution, own.filter((line) => !MONEY.test(line)).length ? `주의할 점: ${own.filter((line) => !MONEY.test(line)).join(" ")}` : "", `${row.id}/${kind?.label ?? "-"}: 서비스 주의만 — ${text}`);
         assert.doesNotMatch(text, HOST, `${row.id}/${kind?.label ?? "-"}: 주소 날것 — ${text}`);
         const last = text.split("\n\n").at(-1) ?? "";
         // 못 찾은 차례 · 신청하겠다는 말 없음 → 신청 카드 없음(2026-12-10 점검 11차 11 · scripts/rule-apply-card-needs-rows.test.ts) — 끝줄은 카드 없는 길(else)
@@ -69,13 +71,15 @@ async function main() {
     }
   });
 
-  await rule("3) 7차 11 그대로 — 1인 소호는 비상주 값만 공개돼 있다고 한 문장 · 주의 줄 · 주소 없음", async () => {
+  await rule("3) 7차 11 그대로 — 1인 소호는 비상주 값이 공개돼 있다는 제안 + 문의 글 · 비상주에만 맞는 주의 없음(22차 11) · 주소 없음", async () => {
     const office = PRICED_SERVICES.find((row) => row.id === "office")!;
     const desk = ((office.kinds ?? []) as Kind[]).find((kind) => kind.label.includes("소호"))!;
     const said = "부산 서면에서 1인 소호오피스를 구하고 있어요. 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요";
     const text = await zeroTurn("1인 소호오피스", said, true, ["https://www.coworkcity.co.kr/offices"], "부산 서면");
     // 신청하겠다는 말이 없는 못 찾은 차례 — 신청 카드 없이 가장 가까운 길(비상주 값을 보여 드릴지) 한 문장(2026-12-10 점검 11차 11)
-    assert.equal(text, [tools.PRICE_SAY.noneIntro("부산 서면", desk.label, ""), "주의할 점: 사업자등록 주소로 쓸 수 있는지 계약 전에 꼭 물어보세요.", desk.zero!.else].join("\n\n"), text);
+    // 22차 11: '사업자등록 주소로 쓸 수 있는지' 주의는 비상주 종류의 줄이라 소호 자리 차례에는 없고, 끝줄은 비상주 제안 + 소호 · 공유오피스 문의 글(scripts/rule-price-zero-kind-cautions.test.ts)
+    assert.equal(text, [tools.PRICE_SAY.noneIntro("부산 서면", desk.label, ""), tools.zeroNextLine(office, { apply: false }, [desk.label])].join("\n\n"), text);
+    assert.ok(tools.zeroNextLine(office, { apply: false }, [desk.label]).startsWith(desk.zero!.else!), "비상주 제안 한 문장이 먼저");
     assert.doesNotMatch(text, /부가세|월 값/, "7차 11 의 가격 주의 줄(부가세 · 계약 기간 월 값)이 없다");
     assert.match(desk.zero!.say, /비상주/);
   });

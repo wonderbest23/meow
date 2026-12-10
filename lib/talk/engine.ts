@@ -8,8 +8,8 @@ import { TALK_LIMITS } from "./config";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
-import { customerText, dropUnaskedSelfConduct } from "./customer-words";
-import { businessLineIn, businessLineTail } from "./business-line";
+import { customerText, dropSavedBusinessTie, dropUnaskedSelfConduct } from "./customer-words";
+import { businessLineIn, businessLineTail, savedAsideIn } from "./business-line";
 import { signPromiseKept } from "../integrations/sign-follow";
 import { openingText } from "./biz-opening";
 import { hasLightQuestions } from "./light-questions";
@@ -84,6 +84,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message });
     // 내가 누르고 멈추는 것을 말하는 문장은 그 일을 하는 차례에만 — 카드를 냈거나 돌고 있는 일 · 기다리는 승인 요청이 있거나 이번 말이 부탁일 때(2026-12-11 점검 21차 20 · scripts/rule-self-conduct-only-when-asked.test.ts)
     if (reason !== "failed") final = dropUnaskedSelfConduct(final, { acted: turn.cards > 0 || workOnScreen(input.state), message: input.message });
+    // 지금 이야기하는 사업이 아닌 저장된 사업에 잇는 문장은 뺀다 — 상태 덩어리의 표시 줄이 있을 때만(2026-12-11 점검 22차 20 · scripts/rule-saved-business-not-current.test.ts)
+    if (reason !== "failed") final = dropSavedBusinessTie(final, { names: savedAsideIn(input.state), message: input.message });
     // 사업으로 잇는 한 줄(상태 덩어리가 준 문장)이 답에 있으면 맨 끝 문단에 그 한 문장만 — 같은 문단의 다른 권유 · 만들 것 목록은 뺀다(2026-12-10 점검 12차 22 · lib/talk/business-line.ts)
     if (reason !== "failed") final = businessLineTail(final, businessLineIn(input.state));
     // 같은 차례 약속('이어서 서명 링크 카드를 띄울게요')인데 서명 카드가 없으면 그 문장을 지우고 무엇이 필요한지 한 문장(2026-12-10 점검 13차 23 · lib/integrations/sign-follow.ts)
