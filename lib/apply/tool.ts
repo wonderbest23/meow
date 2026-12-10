@@ -5,9 +5,10 @@ import { applyCard } from "./card";
 import { APPLY_SAY } from "./copy";
 import { cleanPrefill } from "./domain";
 import { chatFieldsFor, isApplyKind, OFFICE_UNDECIDED, APPLY_OFFICES, findField, type ApplyKind } from "./fields";
-import { detectRegion } from "../providers/region";
+import { regionInLine } from "../providers/region";
 import { askedKinds, PRICED_SERVICES, rowKinds } from "../providers/services";
 import { loadBusiness, savedIndustry } from "../talk/business";
+import { businessIsCurrent } from "../talk/business-line";
 import regionTable from "../../data/providers/regions.json";
 
 /*
@@ -37,6 +38,35 @@ const areaRegion = (said: readonly string[]) => {
  */
 const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
 const saidIn = (value: string, said: readonly string[]) => { const needle = squash(value); return needle.length > 0 && said.some((line) => squash(line).includes(needle)); };
+
+/*
+ * 미리 채우는 값은 어디서 오나(2026-12-11 점검 20차 10 · 12 — 사업 여럿을 말한 대화에서 사무실 신청서의 업종이 저장된 사업 '유통 · 온라인 판매'):
+ *   (1) 손님의 이번 말 → (2) 이 대화에서 분명한 값 → 아니면 비운다(손님이 시트에서 채운다).
+ *   분명한 값: 업종 = 손님이 지금 이야기하는 사업(사업으로 잇는 한 줄과 같은 판단 lib/talk/business-line.ts businessIsCurrent — 대화의 사업 종류가 없거나 하나뿐이고 그 사업일 때)
+ *             지역 = 이 대화에서 손님이 말한 지역이 하나뿐일 때 · 그 밖의 글 칸(상호)은 손님이 한 말에 있으면
+ *   앞 차례의 값은 뒤에 다른 사업 · 지역을 말했으면 쓰지 않는다. 규칙 시험: scripts/rule-apply-prefill-current.test.ts
+ */
+const lastOf = (said: readonly string[]) => (said.length ? [said[said.length - 1]!] : []);
+/** 한 줄의 지역 — 행정구역 이름(regionInLine) → 동네 이름(areaRegion) */
+const lineRegion = (line: string) => regionInLine(line) || areaRegion([line]);
+/** 이 대화에서 손님이 말한 지역들(같은 글자는 하나) */
+const talkRegions = (said: readonly string[]) => [...new Set(said.map((line) => (typeof line === "string" ? lineRegion(line) : "")).filter(Boolean))];
+/** 이번 말 → 대화에 하나뿐인 지역 → 빈 글 */
+export function currentRegion(said: readonly string[]): string {
+  const now = lastOf(said)[0];
+  const here = typeof now === "string" ? lineRegion(now) : "";
+  if (here) return here;
+  const all = talkRegions(said);
+  return all.length === 1 ? all[0]! : "";
+}
+/** 앞 차례에만 있는 글 칸 값을 써도 되는가 — 그 칸이 대화에서 분명할 때만 */
+function clearInTalk(id: string, value: string, said: readonly string[]): boolean {
+  if (id === "industry") return businessIsCurrent(value, said);
+  if (id === "region") return talkRegions(said).length <= 1;
+  return true;
+}
+/** 글 칸 값 — 이번 말에 있으면 받고, 앞 차례에만 있으면 대화에서 분명할 때만 */
+const textFrom = (id: string, value: string, said: readonly string[]) => saidIn(value, lastOf(said)) || (saidIn(value, said) && clearInTalk(id, value, said));
 const enumOf = (id: string) => [...(findField(id)?.options ?? [])];
 
 /*
@@ -55,12 +85,17 @@ export function kindApplyValues(kind: ApplyKind, asked: readonly string[]): Reco
   if (!row || asked.length !== 1) return {};
   return { ...(rowKinds(row).find((item) => item.label === asked[0])?.apply ?? {}) };
 }
-/** 저장된 사업에서 아는 칸 — 업종(손님이 고른 · 말한 것만 · lib/talk/business.ts savedIndustry). 사업이 없으면 빈 값 */
-export async function savedApplyFacts(context: { store?: TalkToolContext["store"]; ownerHash?: string; planId?: string | null }): Promise<Record<string, string>> {
+/**
+ * 저장된 사업에서 아는 칸 — 업종(손님이 고른 · 말한 것만 · lib/talk/business.ts savedIndustry). 사업이 없으면 빈 값.
+ * 저장된 사업이 손님이 이 대화에서 이야기하는 사업일 때만(businessIsCurrent — 사업 이름 · 첫 사업 문장으로 본다). 다른 사업 · 여러 사업을 말했으면 빈 값(20차 10 · 12)
+ */
+export async function savedApplyFacts(context: { store?: TalkToolContext["store"]; ownerHash?: string; planId?: string | null; said?: readonly string[] }): Promise<Record<string, string>> {
   if (!context.store || !context.planId || !context.ownerHash) return {};
   const current = await loadBusiness(context.store, context.ownerHash, context.planId).catch(() => null);
   const industry = current ? savedIndustry(current.plan) : "";
-  return industry ? { industry } : {};
+  if (!current || !industry) return {};
+  const said = context.said ?? [];
+  return [current.business.title, current.business.about].some((name) => name && businessIsCurrent(name, said)) ? { industry } : {};
 }
 
 /**
@@ -73,12 +108,12 @@ export function applyPrefill(kind: ApplyKind, input: Record<string, unknown>, sa
   for (const field of chatFieldsFor(kind)) {
     const value = input[field.id];
     if (typeof value !== "string" || !value.trim()) continue;
-    // 글 칸은 손님이 한 말에 있는 값만(하고 싶은 말 칸은 대화 요약이라 예외 — 손님이 시트에서 고친다)
-    if (field.type === "text" && !saidIn(value, said)) continue;
+    // 글 칸은 손님이 이번 말에 한 값 · 대화에서 분명한 값만(하고 싶은 말 칸은 대화 요약이라 예외 — 손님이 시트에서 고친다)
+    if (field.type === "text" && !textFrom(field.id, value, said)) continue;
     raw[field.id] = value;
   }
-  // 행정구역 이름이 없으면 동네 이름(판교 · 송도 · 서면 …)의 시군구로(data/providers/regions.json areas — 2026-12-09 점검 3차 12: "판교에서 …"인데 지역 칸이 비었다)
-  if (!raw.region) { const region = detectRegion(said) || areaRegion(said); if (region) raw.region = region; }
+  // 지역이 없으면 손님 말에서 코드가 — 이번 말 → 대화에 하나뿐인 지역(행정구역 이름 · 동네 이름 판교 · 송도 · 서면 … — 2026-12-09 점검 3차 12 · 20차)
+  if (!raw.region) { const region = currentRegion(said); if (region) raw.region = region; }
   for (const field of chatFieldsFor(kind)) if (!raw[field.id] && known[field.id]) raw[field.id] = known[field.id];
   return cleanPrefill(kind, raw, now);
 }

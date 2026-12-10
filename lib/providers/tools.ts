@@ -4,6 +4,7 @@ import notSources from "../../data/providers/not-price-sources.json";
 import { STATUS_WORDS } from "../agent/status-words";
 import { applyCard } from "../apply/card";
 import { APPLY_AFTER_COMPARE } from "../apply/copy";
+import { officeOfUrl } from "../apply/fields";
 import { applyPrefill, kindApplyValues, savedApplyFacts } from "../apply/tool";
 import { clipClause, compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
@@ -13,7 +14,7 @@ import { askedArea, goingRateLine, nameInArea, oneVatBasis, orderText, parseWon,
 import { applyAsked } from "../apply/asked";
 import { detectRegion } from "./region";
 import type { SeedResult } from "./seed";
-import { withEul, withIeyo } from "../josa";
+import { hasFinalConsonant, withEul, withIeyo } from "../josa";
 import { askedKinds, compareAsk, kindLabel, kindMarks, matchService, PROVIDER_QUERIES_MAX, rowKindOf, rowKinds, scopedService, serviceLabel, serviceQueries, targetKind, tieClose, type PricedService, type RowCount } from "./services";
 export { tieClose };
 
@@ -43,6 +44,24 @@ const NATIVE_PLACES = ["", "한 곳", "두 곳", "세 곳", "네 곳", "다섯 �
 const placesWord = (places: number) => NATIVE_PLACES[places] ?? `${places}곳`;
 /** 줄 수 — 하나면 '하나'('1가지'가 아니다 · 2026-12-10 점검 8차 19 '1가지 모두 한 곳이 안내하는 시세라'). 규칙 시험: scripts/rule-price-count-one.test.ts */
 const kindWord = (count: number) => (count === 1 ? "하나" : `${count}가지`);
+/** 'N가지' + 종류의 셈(있으면 괄호 — '4가지(카드 단말기 둘, 키오스크 둘)') — 20차 16 */
+const countMix = (count: number, mix: string) => `${count}가지${mix ? `(${mix})` : ""}`;
+/** 셈 말 — '하나' · '둘' … (카드 칸 수 상한 안) */
+const NATIVE_COUNT = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟"];
+/** 'A와 B' · 'A, B와 C' — 낱말마다 받침을 본다 */
+const joinWa = (words: readonly string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")}${hasFinalConsonant(words.at(-2)!) ? "과" : "와"} ${words.at(-1)}`);
+/**
+ * 종류가 섞인 줄의 셈 — '카드 단말기 둘, 키오스크 둘'(표의 종류 순서 · 종류 이름은 표 그대로). 줄의 종류가 둘 이상 · 모든 줄의 종류를 앎 · 한 종류에 줄이 둘 이상일 때만, 아니면 빈 글. 쓰는 곳은 'N가지(…)'로 수와 함께.
+ * 2026-12-11 점검 20차 16: '4가지 모두 한 곳이 안내하는 시세라' — 무엇이 몇 가지인지 말하지 않았다. 규칙 시험: scripts/rule-price-kind-order.test.ts
+ */
+export function kindTally(row: Partial<Pick<PricedService, "kinds" | "products">>, rows: readonly PriceRow[]): string {
+  const order = rowKinds(row).map((kind) => kind.label);
+  const present = order.filter((kind) => rows.some((item) => item.kind === kind));
+  if (present.length < 2 || rows.some((item) => !item.kind || !order.includes(item.kind))) return "";
+  // 종류마다 줄이 하나면 '4가지'로 충분하다(뒤 문장이 종류를 하나씩 말한다) — 한 종류에 줄이 둘 이상일 때만 센다
+  if (present.every((kind) => rows.filter((item) => item.kind === kind).length === 1)) return "";
+  return present.map((kind) => { const n = rows.filter((item) => item.kind === kind).length; return `${kind} ${NATIVE_COUNT[n] ?? `${n}가지`}`; }).join(", ");
+}
 /** 찾아본 곳 한 문장 — 표의 이름(sources.name)으로. 없으면 빈 글(2026-12-10 점검 7차 11: '찾아본 곳: coworkcity.co.kr' — 주소 날것 · 마침표 없음) */
 const lookedSentence = (names: string) => (names ? ` 찾아본 곳은 ${withIeyo(names)}.` : "");
 /*
@@ -58,15 +77,16 @@ export const PRICE_SAY = {
    * 찾은 수 — '곳'은 서로 다른 업체 · 출처(placeTally), 줄은 '가지'. 한 사이트가 안내하는 시세 줄이면 그렇다고(2026-12-10 점검 6차 14 · 16: 두 곳 넷을 '4곳', 한 사이트 시세 다섯을 '5곳').
    * 출처 사이트는 카드 줄에 있으니 말풍선에 '출처:'를 덧붙이지 않는다(6차 11 · 19). 규칙 시험: scripts/rule-price-count-kind.test.ts
    */
-  enough: (count: number, unit: string, places: number = count, guide = false) => (guide ? `${placeWord(places)}이 안내하는 시세 ${count}가지를 ${unit} 기준으로 모았어요.` : places === count ? `가격이 공개된 곳 ${placeWord(count)}을 ${unit} 기준으로 모았어요.` : `가격이 공개된 곳 ${placeWord(places)}의 ${count}가지를 ${unit} 기준으로 모았어요.`),
-  few: (count: number, places: number = count, guide = false) => (guide ? `${placeWord(places)}이 안내하는 시세 ${kindWord(count)}만 찾았어요.` : places === count ? `가격이 공개된 곳은 ${placeWord(count)}만 찾았어요.` : `가격이 공개된 곳은 ${placeWord(places)}만 찾았어요(${count}가지).`),
+  /* mix: 종류가 섞인 줄의 셈(kindTally — '카드 단말기 둘, 키오스크 둘') — 있으면 '{n}가지' 뒤 괄호에(short 는 '…, 이렇게 {n}가지 모두') 그 말(20차 16 — 수는 그대로) */
+  enough: (count: number, unit: string, places: number = count, guide = false, mix = "") => (guide ? `${placeWord(places)}이 안내하는 시세 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.` : places === count && !mix ? `가격이 공개된 곳 ${placeWord(count)}을 ${unit} 기준으로 모았어요.` : `가격이 공개된 곳 ${placeWord(places)}의 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.`),
+  few: (count: number, places: number = count, guide = false, mix = "") => (guide ? `${placeWord(places)}이 안내하는 시세 ${mix ? countMix(count, mix) : kindWord(count)}만 찾았어요.` : places === count && !mix ? `가격이 공개된 곳은 ${placeWord(count)}만 찾았어요.` : `가격이 공개된 곳은 ${placeWord(places)}만 찾았어요(${mix ? `${count}가지: ${mix}` : `${count}가지`}).`),
   /*
    * 물은 만큼 못 찾았을 때의 찾은 수 문장 — 이번 말이 N곳 · 비교를 물었는데 서로 다른 곳이 max(N, 2)보다 적으면(2026-12-10 점검 7차 14 · 16 · 19).
    * 한 곳뿐이면 비교가 어렵다고, 아니면 몇 곳뿐이었다고 한 문장. 규칙 시험: scripts/rule-price-shortfall.test.ts
    */
-  short: (count: number, places: number, guide: boolean, unit: string) => (places <= 1
-    ? (guide ? (count === 1 ? "한 곳이 안내하는 시세 하나뿐이라, 여러 곳 값을 비교하기는 어려워요." : `${count}가지 모두 한 곳이 안내하는 시세라, 여러 곳 값을 비교하기는 어려워요.`) : "값을 공개한 곳은 한 곳뿐이라 비교는 어려워요.")
-    : `값을 올려 둔 곳은 ${placesWord(places)}뿐이었어요.${count !== places ? ` ${placesWord(places)}의 ${count}가지를 ${unit} 기준으로 모았어요.` : ""}`),
+  short: (count: number, places: number, guide: boolean, unit: string, mix = "") => (places <= 1
+    ? (guide ? (count === 1 ? "한 곳이 안내하는 시세 하나뿐이라, 여러 곳 값을 비교하기는 어려워요." : `${mix ? `${mix}, 이렇게 ` : ""}${count}가지 모두 한 곳이 안내하는 시세라, 여러 곳 값을 비교하기는 어려워요.`) : "값을 공개한 곳은 한 곳뿐이라 비교는 어려워요.")
+    : `값을 올려 둔 곳은 ${placesWord(places)}뿐이었어요.${count !== places || mix ? ` ${placesWord(places)}의 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.` : ""}`),
   none: (names: string) => (names ? `${names}에서 찾아봤지만, 가격을 올려 둔 곳은 없었어요.` : "이번 검색에서는 가격을 올려 둔 곳이 없었어요."),
   /** 손님이 말한 시군구에는 없어 시도 전체로 넓혔을 때 — 카드 제목도 '대구 전체' */
   widened: (asked: string, scope: string) => `${asked}에는 가격을 올린 곳이 없어서 ${scope}에서 모았어요.`,
@@ -157,7 +177,9 @@ export function shownRanking<T extends PriceRow>(row: Pick<PricedService, "unit"
   // 출처 표로 안 부가세 기준은 보이는 가격 글에도(shownBasisPrice — 14차 14: 기준이 달라 보이는 두 줄을 견준 픽)
   const withVat = rows.map((item) => { const vat = item.vat ?? sourceVat(row, item.url), kind = rowKindOf(row, item, target); return { ...item, price: shownBasisPrice(item.price, vat), ...(vat ? { vat } : {}), ...(kind ? { kind } : {}) }; });
   // 보이는 줄을 한 부가세 기준으로(oneVatBasis — 16차 13: '포함' 줄과 '별도' 줄이 한 목록에 섞여 숫자 그대로 견줬다)
-  return rankRows(oneVatBasis(rankRows(withVat, row.unit, { area, target, name }).rows.slice(0, COMPARE_LIMITS.items)), row.unit, { area, target, name });
+  // 종류가 섞인 카드는 종류가 먼저 — 표의 종류 순서(rowKinds · 20차 16)
+  const order = name ? rowKinds(row).map((kind) => kind.label) : [];
+  return rankRows(oneVatBasis(rankRows(withVat, row.unit, { area, target, name, order }).rows.slice(0, COMPARE_LIMITS.items)), row.unit, { area, target, name, order });
 }
 /** 줄 → 곳 수 — places 줄은 업체 · 지점마다, 그 밖에는 사이트마다 한 곳. guide: 모든 줄이 사이트 안내 시세 */
 export function placeTally(rows: readonly PriceRow[]): { rows: number; places: number; guide: boolean } {
@@ -196,7 +218,10 @@ export function zeroNextLine(row: PricedService, have: { apply?: boolean; image?
   const kind = kinds.length === 1 ? row.kinds?.find((item) => item.label === kinds[0]) : undefined;
   if (kind?.zero) return !kind.zero.needs || have[kind.zero.needs] ? kind.zero.say : kind.zero.else ?? "";
   // 밖의 길(none — 확인된 사실)과 이 앱이 이어서 할 일(zero)이 둘 다 있으면 한 문단에 둘 다(2026-12-10 점검 8차 18: '정부24에서 직접'으로만 끝나 앱이 해 줄 일이 없었다 · scripts/rule-price-zero-once.test.ts)
-  const zero = row.zero, offer = zero ? (!zero.needs || have[zero.needs] ? zero.say : zero.else ?? "") : "";
+  // {what}: 손님이 종류를 둘 이상 물었으면 그 이름들(표 순서), 아니면 표의 낱말(20차 16: 카드 단말기 · 키오스크를 물었는데 '단말기 업체에')
+  const asked = (row.kinds ?? []).map((item) => item.label).filter((label) => kinds.includes(label));
+  const what = asked.length >= 2 ? joinWa(asked) : row.zero?.what ?? "";
+  const zero = row.zero, offer = zero ? (!zero.needs || have[zero.needs] ? zero.say : zero.else ?? "").replace("{what}", what) : "";
   return [row.none?.say ?? "", offer].filter(Boolean).join(" ");
 }
 /**
@@ -217,7 +242,9 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
   // 물은 만큼 못 찾았으면 그렇다고(이번 말의 N곳 · 비교 — scripts/rule-price-shortfall.test.ts). 한 곳뿐이면 표의 다음 길도 덧붙인다(업체 줄 안내로만 끝나지 않게)
   const asked = compareAsk(opts.said ?? ""), need = asked.n ?? (asked.compare ? 2 : 0);
   const short = need > 0 && tally.places < Math.max(need, 2);
-  const head = short ? PRICE_SAY.short(count, tally.places, tally.guide, unit) : count >= PRICE_FEW ? PRICE_SAY.enough(count, unit, tally.places, tally.guide) : PRICE_SAY.few(count, tally.places, tally.guide);
+  // 종류가 섞인 카드는 종류를 이름으로 센다(20차 16 · kindTally)
+  const mix = kindTally(row, ranked.rows);
+  const head = short ? PRICE_SAY.short(count, tally.places, tally.guide, unit, mix) : count >= PRICE_FEW ? PRICE_SAY.enough(count, unit, tally.places, tally.guide, mix) : PRICE_SAY.few(count, tally.places, tally.guide, mix);
   const intro = opts.intro ?? (opts.label !== undefined ? PRICE_SAY.intro(opts.region ?? "", opts.label) : "");
   const more = short && tally.places <= 1 && row.next === "provider_page" ? zeroNextLine(row, opts.have, kinds) : "";
   // 길잡이 한 문장 — 픽 · 같은 값 · 부가세 기준을 몰라 못 정함 가운데 하나(찾은 수 문장 바로 다음 · lib/providers/rank.ts pickSentence · 2026-12-10 점검 11차)
@@ -399,7 +426,10 @@ async function showPriceRows(context: TalkToolContext, deps: { apply: boolean },
     const kind = row.next as "tax" | "office";
     // 대화가 아는 칸 — 물은 종류(안 물었으면 카드가 견준 한 종류 · 카드 이름이 종류 하나일 때) · 저장된 사업의 업종(13차 10 · 12 · scripts/rule-apply-prefill-known.test.ts)
     const asked = input.kinds?.length ? input.kinds : rowKinds(row).some((item) => item.label === input.label) ? [input.label] : [];
-    const known = { ...kindApplyValues(kind, asked), ...(await savedApplyFacts(context)) };
+    // 사무실 칸 — 이 카드의 픽(믿을 수 있는 픽)이 하나면 그 줄의 업체(신청 칸 사무실 표에 있을 때만). 값이 같고 픽이 없으면 손님이 고른다(20차 12 · scripts/rule-apply-prefill-current.test.ts)
+    const ranked = shownRanking(row, input.rows, area, input.kinds ?? []);
+    const picked = kind === "office" && ranked.pick && ranked.rows[0] ? officeOfUrl(ranked.rows[0].url) : "";
+    const known = { ...kindApplyValues(kind, asked), ...(await savedApplyFacts(context)), ...(picked ? { officePick: picked } : {}) };
     const prefill = applyPrefill(kind, { region: input.applyRegion ?? input.region, industry: input.industry }, context.said, context.now(), known);
     context.emit({ type: "card", card: applyCard(`${callId}-${randomUUID().slice(0, 8)}`.slice(-120), kind, prefill) });
     // 비교 뒤 신청 카드 한 줄 — '원하시면 이어서' + '직접 보내기 전에는 아무 데도 가지 않아요'(첫 줄과 서로 어긋나지 않는다 · lib/apply/copy.ts)

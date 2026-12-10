@@ -453,15 +453,20 @@ async function main() {
       oneRun(text, `${open}듄: 파트 3${close}가`);
       assert.ok(!owners(text).runs.some((run) => run.keep && plainRun(run).includes(`${close}와${NBSP}${open}`)), `닫는 따옴표와 다음 여는 따옴표를 한 무리로 묶지 않는다: ${open}${close}`);
     }
-    // (하) 가름 글자로 시작하는 조각 경계 없음 — 14차 5 그대로 + 확인 화면 글 모두
-    const corpus = [...ROUND14, ...[...fixture.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((match) => JSON.parse(`"${match[1]}"`) as string).filter((text) => /[가-힣]/.test(text) && text.length > 8), ...REAL, ...ROUND9];
-    for (const text of corpus) {
-      const runs = runsOf(text);
+    // (하) 가름 글자로 시작하는 조각 경계 없음 — 14차 5 그대로 + 확인 화면 글 모두, 카드 상한 · 말풍선 상한 둘 다
+    //    2026-12-11 점검 20차 14(iOS 앱 말풍선): '가장 저렴한 곳은 합계 90,000원(관납료' / '· 부가세 포함)인 상표맨 기본형이에요.' — 말풍선 상한에서 쉼표 마디 묶음(카)이 '·'로 시작했다.
+    //    '·'로 끝나는 줄은 괜찮고 '·'로 시작하는 줄은 안 된다
+    const ROUND20 = ["가장 저렴한 곳은 합계 90,000원(관납료 · 부가세 포함)인 상표맨 기본형이에요."];
+    const bubbleLimit = (mod as unknown as { BUBBLE_MAX_EM: number }).BUBBLE_MAX_EM;
+    const corpus = [...ROUND14, ...ROUND20, ...[...fixture.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((match) => JSON.parse(`"${match[1]}"`) as string).filter((text) => /[가-힣]/.test(text) && text.length > 8), ...REAL, ...ROUND9];
+    for (const text of corpus) for (const limit of [max, bubbleLimit]) {
+      const runs = runsOf(text, limit);
+      for (const run of runs) if (run.keep) assert.ok(width(run.text) <= limit, `묶음 폭 ${width(run.text)}em > ${limit}: '${plainRun(run)}'`);
       assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text.slice(0, 30)}`);
       // 줄바꿈 자리 = 빈칸(U+0020 · 줄바꿈) · 조각 경계. 그 자리 바로 뒤 글자가 '/' · '·'면 안 된다
       const flat = runs.map((run) => run.text.split(WJ).join("")).join("");
       for (const match of flat.matchAll(/[ \t]+([/·])/g)) assert.fail(`'${match[1]}' 앞이 줄바꿈 자리: '${flat.slice(Math.max(0, match.index! - 8), match.index! + 6)}'`);
-      runs.forEach((run, index) => { if (index && /^[/·]/.test(plainRun(run))) assert.fail(`조각이 '${plainRun(run)[0]}'로 시작: '${plainRun(run).slice(0, 10)}'`); });
+      runs.forEach((run, index) => { if (index && /^[/·]/.test(plainRun(run))) assert.fail(`조각이 '${plainRun(run)[0]}'로 시작(상한 ${limit}): '${plainRun(run).slice(0, 10)}'`); });
     }
     const options = runsOf(ROUND14[2]!).map((run) => run.text.split(WJ).join("")).join("");
     assert.ok(options.includes(`받아요${NBSP}/ 세금계산서를`) && options.includes(`발행해요${NBSP}/ 아직`) && options.includes(`곳${NBSP}/ 여러`), "' / ' 앞 빈칸은 줄이 안 바뀌는 빈칸");

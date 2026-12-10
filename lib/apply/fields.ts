@@ -44,6 +44,18 @@ export const OFFICE_UNDECIDED = "undecided";
 /** 신청 칸에 고를 수 있는 사무실 — 한국 비상주 · 공유 오피스(해외 주소 · 법인 설립 대행은 빼고). 순서는 표 순서 그대로(뜻 없음 — 제휴 · 추천이 아니다) */
 export const APPLY_OFFICES = OFFICES.filter((office) => office.country === "KR").map((office) => ({ id: office.id, name: office.name }));
 export const officeName = (id: string) => APPLY_OFFICES.find((office) => office.id === id)?.name ?? "";
+const siteOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
+/**
+ * 줄 주소(비교 카드의 출처 페이지)의 사이트가 신청 칸 사무실 표(lib/agent/offices.ts — 신청 주소 · 출처)의 한 곳이면 그 id, 아니면(없음 · 여럿) 빈 글.
+ * 비교 카드의 픽 줄을 신청서 사무실 칸에 골라 둘 때 쓴다(2026-12-11 점검 20차 12 · scripts/rule-apply-prefill-current.test.ts)
+ */
+export function officeOfUrl(url: string): string {
+  const host = siteOf(url);
+  if (!host) return "";
+  const same = (other: string) => other === host || host.endsWith(`.${other}`) || other.endsWith(`.${host}`);
+  const hits = OFFICES.filter((office) => office.country === "KR" && [office.applyUrl, ...office.sources].map(siteOf).some((site) => site && same(site)));
+  return hits.length === 1 && APPLY_OFFICES.some((office) => office.id === hits[0]!.id) ? hits[0]!.id : "";
+}
 
 export const APPLY_FIELDS: readonly ApplyField[] = [
   // 두 갈래 공통

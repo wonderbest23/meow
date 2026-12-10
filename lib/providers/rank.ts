@@ -22,7 +22,9 @@ import type { RowCount } from "./services";
  *          부가세 기준은 가격 글의 표시 → 없으면 줄의 vat(출처 표 services.json sources[].vat — 그 페이지가 스스로 적은 것만)
  *          견줄 수 없어도 카드에 값 줄이 둘 이상이면(2026-12-10 점검 13차 13: 주식회사 줄 하나 + 다른 상품 줄 셋 — 아무 말도 없었다) single(그 기준의 줄 하나 · 함께 보이는 다른 종류)
  *          또는 one(견줄 줄이 모두 한 곳의 값 — 가장 낮은 값). 알약은 없다
- * 규칙 시험: scripts/rule-trusted-pick.test.ts · scripts/rule-pick-always-guides.test.ts
+ *   종류   줄이 서로 다른 종류(서비스 표 kinds · products — options.order 가 표의 순서)에 속하면 종류가 먼저(2026-12-11 점검 20차 16: 카드 단말기 · 키오스크 줄이 값 순서로만 섰다):
+ *          견준 종류(물은 · 기본 종류, 없으면 견줄 줄이 가장 많은 종류 — 같으면 표 순서)가 맨 위, 나머지는 한 종류씩 붙여서(그 종류의 가장 낮은 값 순서 — 종류마다 줄이 하나면 예전 값 순서 그대로), 종류 안은 저렴한 순. 표에 없는 종류 · 종류를 모르는 줄은 한 무리로 같은 셈
+ * 규칙 시험: scripts/rule-trusted-pick.test.ts · scripts/rule-pick-always-guides.test.ts · scripts/rule-price-kind-order.test.ts
  */
 export const PICK_TEXT = pickRaw as {
   badge: string;
@@ -176,7 +178,7 @@ export function priceBasis(row: RankRow, serviceUnit = ""): string | null {
 /**
  * 한 문 — 줄 순서 + 픽. serviceUnit: 서비스 표의 unit(웹 검색 줄의 기간을 모를 때 · 기준이 같은 수일 때 고르는 데 쓴다)
  */
-export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "", options: { /** 손님이 말한 곳 — 값이 같을 때 그 곳의 줄을 먼저 */ area?: string; /** 견줄 종류(물은 종류 · 표의 기본 종류 — lib/providers/services.ts targetKind) — 그 종류 줄이 있으면 견줄 줄은 그 종류 안에서만 */ target?: string; /** 종류가 여럿인 서비스 — 다른 종류 줄이 섞이면 견준 종류를 말한다 */ name?: boolean } = {}): Ranked<T> {
+export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "", options: { /** 손님이 말한 곳 — 값이 같을 때 그 곳의 줄을 먼저 */ area?: string; /** 견줄 종류(물은 종류 · 표의 기본 종류 — lib/providers/services.ts targetKind) — 그 종류 줄이 있으면 견줄 줄은 그 종류 안에서만 */ target?: string; /** 종류가 여럿인 서비스 — 다른 종류 줄이 섞이면 견준 종류를 말한다 */ name?: boolean; /** 서비스 표의 종류 순서(kinds · products) — 줄의 종류가 둘 이상이면 종류가 먼저(20차 16) */ order?: readonly string[] } = {}): Ranked<T> {
   const area = options.area?.trim() ?? "";
   const items = input.map((row, index) => ({ row, index, value: comparedWon(row.price, row.vat), vat: rowVat(row.price, row.vat), basis: priceBasis(row, serviceUnit), reviews: reviewsOf(row), here: area ? nameInArea(row.name, area) : false }));
   const counts = new Map<string, number>();
@@ -187,10 +189,16 @@ export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "
   const kindOfBasis = (basis: string) => basis.slice(0, basis.lastIndexOf("|"));
   const target = options.target ?? "";
   const scoped = target && [...counts.keys()].some((basis) => kindOfBasis(basis) === target);
+  // 종류 순서(표) — 줄의 종류가 둘 이상일 때만 쓴다. 표에 없는 종류 · 종류를 모르는 줄은 맨 뒤
+  const order = options.order ?? [];
+  const kindAt = (kind: string | undefined) => { const at = order.indexOf(kind ?? ""); return at < 0 ? order.length : at; };
+  const grouped = order.length > 1 && new Set(items.map((item) => item.row.kind).filter((kind) => kind && order.includes(kind))).size > 1;
   for (const [basis, count] of counts) {
     if (scoped && kindOfBasis(basis) !== target) continue;
     const best = main === null ? 0 : counts.get(main)!;
-    if (count > best || (count === best && main !== null && basis.split("|")[1] === servicePeriod && main.split("|")[1] !== servicePeriod)) main = basis;
+    const period = (one: string) => one.split("|")[1] === servicePeriod;
+    // 줄 수가 같으면 서비스 단위의 기간 → (종류가 섞인 카드) 표에서 앞선 종류
+    if (count > best || (count === best && main !== null && (period(basis) && !period(main) || (grouped && period(basis) === period(main) && kindAt(kindOfBasis(basis)) < kindAt(kindOfBasis(main)))))) main = basis;
   }
   type Item = (typeof items)[number];
   const inMain = (item: Item) => main !== null && item.basis === main;
@@ -200,7 +208,16 @@ export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "
   const known = (item: Item) => item.vat !== "unknown";
   const sorted = items.filter(inMain).sort(byPrice);
   const mixed = sorted.some(known) && sorted.some((item) => !known(item));
-  const head = mixed ? [...sorted.filter(known), ...sorted.filter((item) => !known(item))] : sorted, tail = items.filter((item) => !inMain(item)).sort(byPrice);
+  // 견주지 않는 줄 — 종류가 섞였으면 견준 종류의 나머지 줄(다른 기간 · 범위)이 먼저(맨 위 무리에 붙는다), 그다음 표의 종류 순서로 한 종류씩, 종류 안은 값 순서(20차 16)
+  const headKind = main === null ? "" : kindOfBasis(main);
+  const rest = items.filter((item) => !inMain(item)).sort(byPrice);
+  // 다른 종류는 그 종류의 가장 낮은 줄 순서로(종류마다 줄이 하나면 예전 값 순서 그대로) — 표에 없는 종류 · 종류를 모르는 줄(시세 줄 …)은 한 무리로 같은 셈
+  const groupKey = (kind: string | undefined) => (kind && order.includes(kind) ? kind : "");
+  const firstAt = new Map<string, number>();
+  rest.forEach((item, at) => { const key = groupKey(item.row.kind); if (!firstAt.has(key)) firstAt.set(key, at); });
+  const groupAt = (kind: string | undefined) => (headKind && kind === headKind ? -1 : firstAt.get(groupKey(kind)) ?? rest.length);
+  const byKind = (a: Item, b: Item) => groupAt(a.row.kind) - groupAt(b.row.kind) || byPrice(a, b);
+  const head = mixed ? [...sorted.filter(known), ...sorted.filter((item) => !known(item))] : sorted, tail = grouped ? [...rest].sort(byKind) : rest;
   const ordered = [...head, ...tail];
   const anyReviews = items.some((item) => item.reviews !== undefined);
   let pick: PickReason | null = null;

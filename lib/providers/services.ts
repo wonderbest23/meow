@@ -41,7 +41,8 @@ export type NoneNext = { say: string; sources: Array<{ name: string; url: string
  * needs: 그 일이 이 차례에 있어야 쓰는 줄(apply = 신청 카드 · image = 그림 만들기 도구) — 없으면 else 줄. 없던 차례에 없는 기능을 말하지 않는다
  * 모든 서비스 줄에 none(확인된 밖의 길) 이나 zero 가 있다 — 못 찾은 답이 막다른 곳으로 끝나지 않게(2026-12-09 점검 5차 15 · 19). 규칙 시험: scripts/rule-price-zero-next.test.ts
  */
-export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string };
+export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string;
+  /** say 의 {what} 자리 — 손님이 종류를 둘 이상 물었으면 그 종류 이름들(표 순서 · '카드 단말기와 키오스크'), 아니면 이 낱말(2026-12-11 점검 20차 16 · scripts/rule-price-kind-order.test.ts) */ what?: string };
 export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[];
   /** 값이 같은 줄을 고르는 법 한 줄(종류가 덮을 수 있다) · visited: 손님이 직접 다니는 서비스 — 12차 B */ tieClose?: string; visited?: boolean;
   /**
