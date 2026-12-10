@@ -56,9 +56,11 @@ export function bindLineBreaks(text: string): string {
  *     (하) 고르는 말 사이 ' / '의 앞 빈칸은 줄이 안 바뀌는 빈칸 — '/'로 시작하는 줄 없음('·' · ','와 같다)
  */
 type BreakGroup = { open: string; close: string; maxWords: number };
-type BreakTable = { maxRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; groupScanMax: number; groups: BreakGroup[] };
+type BreakTable = { maxRunEm: number; bubbleRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; groupScanMax: number; groups: BreakGroup[] };
 const BREAKS = breaksTable as unknown as BreakTable;
 export const NOWRAP_MAX_EM: number = BREAKS.maxRunEm;
+/** 말풍선 안 묶음 폭 상한(표 bubbleRunEm — 말풍선 글 자리는 카드 줄보다 넓다 · 17차 13) */
+export const BUBBLE_MAX_EM: number = BREAKS.bubbleRunEm;
 const OPENERS = "([（「『【", CLOSERS = ")]）」』】";
 /** 묶음 하나 — keep: 줄이 안 바뀌는 묶음(nowrap) · wbr: 바로 앞 조각과 빈칸 없이 붙었지만 그 사이가 줄바꿈 자리(넓은 낱말을 나눈 곳) */
 export type LineBreakRun = { text: string; keep: boolean; wbr?: boolean; /** 묶음 바로 뒤 빈칸 하나 — 화면은 white-space: normal(줄 첫머리 · 끝에서 사라진다) */ gap?: boolean };
@@ -125,14 +127,14 @@ function unitAfter(tokens: readonly string[], at: number): number {
   return 0;
 }
 /** 상한보다 넓은 낱말을 조각으로 — 여는 괄호 앞 · 닫는 괄호와 쉼표 · '·' · '/' 뒤를 먼저, 없으면 상한 안 가장 먼 자리(여는 괄호 바로 뒤 · 닫는 괄호 · 쉼표 바로 앞은 피한다) */
-function splitWide(token: string): string[] {
+function splitWide(token: string, max: number = NOWRAP_MAX_EM): string[] {
   const chars = [...token], out: string[] = [];
   let start = 0;
   while (start < chars.length) {
-    if (widthEm(chars.slice(start).join("")) <= NOWRAP_MAX_EM) { out.push(chars.slice(start).join("")); break; }
+    if (widthEm(chars.slice(start).join("")) <= max) { out.push(chars.slice(start).join("")); break; }
     let best = -1, soft = -1;
     for (let k = start + 1; k < chars.length; k++) {
-      if (widthEm(chars.slice(start, k).join("")) > NOWRAP_MAX_EM) break;
+      if (widthEm(chars.slice(start, k).join("")) > max) break;
       const before = chars[k - 1]!, after = chars[k]!;
       if (OPENERS.includes(before) || CLOSERS.includes(after) || /[,，·.%]/.test(after)) continue;
       soft = k;
@@ -156,9 +158,59 @@ const STARTS_NUMBER = /^[([（]?\d/;
 const TAIL_LABEL = /^(.*[^\s])([([（「『【][가-힣]{1,4})$/;
 type Item = { text: string; kind: "space" | "plain" | "keep" | "wide"; date?: boolean; wbr?: boolean };
 
-export function lineBreakRuns(text: string): LineBreakRun[] {
+/** 큰 자리로 끝나는 숫자 낱말 — 나눠 쓴 금액의 앞 조각('11만' · '1억' · '3천' · '(2천만') */
+const AMOUNT_PART = /^[([（]?\d[\d,.]*[십백천만억조]+$/;
+/** 짧은 괄호 무리 — items[at] 이 여는 괄호로 시작하고, 그 무리가 표 groups 의 낱말 수 안에서 닫히나 */
+function shortGroupAt(items: readonly Item[], at: number): boolean {
+  const first = items[at]!.text, open = first[0]!;
+  const group = BREAKS.groups.find((item) => item.open === open);
+  if (!group) return false;
+  let words = 0;
+  for (let k = at; k < items.length; k += 2) {
+    const item = items[k]!;
+    if (item.kind === "space" || item.kind === "wide") return false;
+    words += item.text.split(NBSP).length;
+    if (words > group.maxWords) return false;
+    if (item.text.indexOf(group.close, k === at ? 1 : 0) >= 0) return true;
+    if (items[k + 1]?.text !== " ") return false;
+  }
+  return false;
+}
+/** (너) 여는 괄호 앞 줄바꿈 자리 없애기 — lineBreakRuns 3-3 */
+function attachShortGroups(items: Item[], max: number): void {
+  for (let k = 1; k < items.length; k++) {
+    const cur = items[k]!;
+    if (cur.kind === "space" || !/^[(（]/.test(cur.text) || !shortGroupAt(items, k)) continue;
+    // 바로 앞: 빈칸 없이 붙은 조각(wbr) 또는 글 가운데의 빈칸 하나
+    const spaced = items[k - 1]!.text === " ";
+    const at = spaced ? k - 2 : k - 1;
+    const prev = items[at];
+    if (!prev || prev.kind === "space" || prev.kind === "wide" || (!spaced && !cur.wbr)) continue;
+    if (spaced && /[.!?…:]$/.test(prev.text)) continue;
+    const joint = spaced ? NBSP : "";
+    const words = prev.text.split(NBSP);
+    let from = -1;
+    // 숫자 + 단위('7천만 원' · '12 만 원')는 가르지 않는다 — 숫자가 든 낱말 · 여러 낱말 단위의 앞 낱말 바로 뒤에서는 나누지 않는다
+    const unitHead = (word: string) => /\d/.test(word) || UNITS.some((unit) => unit.includes(" ") && unit.split(" ")[0] === word);
+    for (let m = 0; m < words.length; m++) if ((m === 0 || !unitHead(words[m - 1]!)) && widthEm(`${words.slice(m).join(NBSP)}${joint}${cur.text}`) <= max) { from = m; break; }
+    if (from < 0) continue;
+    const head = words.slice(0, from).join(NBSP), tail = `${words.slice(from).join(NBSP)}${joint}${cur.text}`;
+    const next: Item[] = head ? [{ text: head, kind: "keep", ...(prev.wbr ? { wbr: true } : {}) }, { text: " ", kind: "space" }, { text: tail, kind: "keep" }] : [{ text: tail, kind: "keep", ...(prev.wbr ? { wbr: true } : {}) }];
+    items.splice(at, k - at + 1, ...next);
+    k = at + next.length - 1;
+  }
+}
+
+export function lineBreakRuns(text: string, max: number = NOWRAP_MAX_EM): LineBreakRun[] {
   if (!text) return [{ text, keep: false }];
   const tokens = text.split(/([ \t\n\r]+)/);
+  // 0) (거) 나눠 쓴 한 금액('11만 2,500원' · '1억 2천만 원' · '3천 500원') — 큰 자리(십 · 백 · 천 · 만 · 억 · 조)로 끝나는 숫자 낱말 + 빈칸 하나 + 숫자로 시작하는 낱말은 한 낱말(사이는 U+00A0).
+  //    2026-12-10 점검 17차 19: 비교 카드 가격 줄 '… 올린 값 11만' / '2,500원)' · '18만' / '7,500원)'. 폭 상한 이하일 때만
+  for (let i = 0; i + 2 < tokens.length; i++) {
+    while (i + 2 < tokens.length && AMOUNT_PART.test(tokens[i]!) && tokens[i + 1] === " " && /^\d/.test(tokens[i + 2]!) && widthEm(`${tokens[i]}${NBSP}${tokens[i + 2]}`) <= max) {
+      tokens.splice(i, 3, `${tokens[i]}${NBSP}${tokens[i + 2]}`);
+    }
+  }
   // 1) 낱말 → 항목: 빈칸 · 그냥 낱말 · 묶음(기호 든 낱말 · 숫자 + 단위) · 넓은 낱말
   const items: Item[] = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -166,25 +218,25 @@ export function lineBreakRuns(text: string): LineBreakRun[] {
     if (!token) continue;
     if (SPACE_RUN.test(token)) { items.push({ text: token, kind: "space" }); continue; }
     // (아) 셈 말 + 세는 말('세 곳이')
-    if (NUMBER_WORDS.has(token) && tokens[i + 1] === " " && counterWord(tokens[i + 2]) && widthEm(`${token}${NBSP}${tokens[i + 2]}`) <= NOWRAP_MAX_EM) { items.push({ text: `${token}${NBSP}${tokens[i + 2]}`, kind: "keep" }); i += 2; continue; }
+    if (NUMBER_WORDS.has(token) && tokens[i + 1] === " " && counterWord(tokens[i + 2]) && widthEm(`${token}${NBSP}${tokens[i + 2]}`) <= max) { items.push({ text: `${token}${NBSP}${tokens[i + 2]}`, kind: "keep" }); i += 2; continue; }
     if (!special(token)) { items.push({ text: token, kind: "plain" }); continue; }
     const units = unitAfter(tokens, i);
     const joined = units ? tokens.slice(i, i + 1 + 2 * units).map((piece) => (piece === " " ? NBSP : piece)).join("") : "";
-    if (units && widthEm(joined) <= NOWRAP_MAX_EM) { items.push({ text: joined, kind: "keep" }); i += 2 * units; continue; }
+    if (units && widthEm(joined) <= max) { items.push({ text: joined, kind: "keep" }); i += 2 * units; continue; }
     // (타) 숫자 + 단위 + 괄호 무리가 통째로 넓으면 괄호 앞에서 나눈다 — 단위는 숫자와, 괄호 무리는 다음 줄로 갈 수 있다(사이는 줄바꿈 자리 wbr)
     if (units) {
       const cut = joined.search(/[([（]/);
       const head = cut > 0 ? joined.slice(0, cut) : "", rest = cut > 0 ? joined.slice(cut) : "";
-      if (head && !/[\s\u00a0]$/.test(head) && widthEm(head) <= NOWRAP_MAX_EM) {
-        items.push({ text: head, kind: "keep" }, { text: rest, kind: widthEm(rest) <= NOWRAP_MAX_EM ? "keep" : "wide", wbr: true });
+      if (head && !/[\s\u00a0]$/.test(head) && widthEm(head) <= max) {
+        items.push({ text: head, kind: "keep" }, { text: rest, kind: widthEm(rest) <= max ? "keep" : "wide", wbr: true });
         i += 2 * units;
         continue;
       }
     }
-    if (widthEm(token) <= NOWRAP_MAX_EM) { items.push({ text: token, kind: "keep", date: DATE_WORD.test(token) }); continue; }
+    if (widthEm(token) <= max) { items.push({ text: token, kind: "keep", date: DATE_WORD.test(token) }); continue; }
     items.push({ text: token, kind: "wide" });
   }
-  const fits = (left: string, right: string) => widthEm(`${left}${NBSP}${right}`) <= NOWRAP_MAX_EM;
+  const fits = (left: string, right: string) => widthEm(`${left}${NBSP}${right}`) <= max;
   // 1-2) (자) 무리 — 꺾쇠 제목 · 짧은 괄호 무리를 통째로(여는 글자가 든 묶음부터 짝 닫는 글자가 든 낱말까지, 빈칸 하나씩)
   for (let k = 0; k < items.length; k++) {
     const first = items[k]!;
@@ -210,9 +262,9 @@ export function lineBreakRuns(text: string): LineBreakRun[] {
     if (!closed || words > group.maxWords) continue;
     const prefix = first.text.slice(0, at);
     const body = [first.text.slice(at), ...items.slice(k + 2, end + 1).filter((_, index) => index % 2 === 0).map((item) => item.text)].join(NBSP);
-    if (widthEm(`${prefix}${body}`) <= NOWRAP_MAX_EM) items.splice(k, end - k + 1, { text: `${prefix}${body}`, kind: "keep" });
+    if (widthEm(`${prefix}${body}`) <= max) items.splice(k, end - k + 1, { text: `${prefix}${body}`, kind: "keep" });
     // 앞 낱말 끝에 붙은 여는 글자(소상공인(신용평점 · 7천만 원(5년,) — 통째로 넘치면 여는 글자 앞에서 나눈다(앞 조각도 묶음 · 사이는 줄바꿈 자리)
-    else if (prefix && !/\s$/.test(prefix) && widthEm(body) <= NOWRAP_MAX_EM) items.splice(k, end - k + 1, { text: prefix, kind: "keep" }, { text: body, kind: "keep", wbr: true });
+    else if (prefix && !/\s$/.test(prefix) && widthEm(body) <= max) items.splice(k, end - k + 1, { text: prefix, kind: "keep" }, { text: body, kind: "keep", wbr: true });
   }
   // 2) (마) 빈칸 하나로 이어진 날짜 낱말 → 한 묶음. 통째로 상한을 넘으면 뒤에서부터 묶는다('2027년' | '6월 30일(수)까지예요.' — 달과 날이 먼저 붙는다)
   const isDate = (item: Item | undefined) => item?.kind === "keep" && item.date === true;
@@ -264,7 +316,7 @@ export function lineBreakRuns(text: string): LineBreakRun[] {
     if (farOk && head) choices.push({ from: k - 4, text: `${far!.text}${NBSP}${label.text}${NBSP}${head}`, rest: number.text.slice(cut) });
     choices.push({ from: k - 2, text: `${label.text}${NBSP}${number.text}`, rest: null });
     if (head) choices.push({ from: k - 2, text: `${label.text}${NBSP}${head}`, rest: number.text.slice(cut) });
-    const chosen = choices.find((choice) => widthEm(choice.text) <= NOWRAP_MAX_EM);
+    const chosen = choices.find((choice) => widthEm(choice.text) <= max);
     if (!chosen) continue;
     items.splice(chosen.from, k - chosen.from + 1, { text: chosen.text, kind: "keep" }, ...(chosen.rest ? [{ text: chosen.rest, kind: "keep" as const, wbr: true }] : []));
     k = chosen.from;
@@ -299,9 +351,13 @@ export function lineBreakRuns(text: string): LineBreakRun[] {
       if (words.length < 2 || count > clauseMax) continue;
       const whole = words.map((item) => item.text).join(NBSP);
       // 닫는 괄호 뒤 조사까지 든 마지막 마디가 넘치면 따로 둔다 — 빈칸 없는 낱말('별도)이에요.')은 가르지 않는다(5번 (가))
-      if (widthEm(whole) <= NOWRAP_MAX_EM) items.splice(s, e - s + 1, { text: whole, kind: "keep", ...(words[0]!.wbr ? { wbr: true } : {}) });
+      if (widthEm(whole) <= max) items.splice(s, e - s + 1, { text: whole, kind: "keep", ...(words[0]!.wbr ? { wbr: true } : {}) });
     }
   }
+  // 3-3) (너) 짧은 괄호 무리는 앞 낱말에 붙는다 — 여는 괄호 바로 앞(빈칸 없이 붙은 자리 · 글 가운데의 빈칸 하나)이 줄바꿈 자리면 그 괄호로 줄이 시작한다.
+  //      2026-12-10 점검 17차 13 · 14: '…과밀억제권역' / '(수도권 일부)에 있으면…' · '(관납료 · 부가세 포함)'. 무리(표 groups 의 괄호 — 낱말 maxWords 개 이하에서 닫힘)가 짧으면
+  //      앞 묶음의 뒤 낱말을 될 수 있는 대로 많이 괄호 쪽으로 옮겨 한 묶음 — 앞 낱말 하나 + 괄호까지도 폭 상한을 넘으면 예전 그대로(넘침 없음이 먼저). 문장 첫머리의 괄호는 그대로
+  attachShortGroups(items, max);
   // 4) 항목 → 조각
   const runs: LineBreakRun[] = [];
   const push = (run: LineBreakRun) => {
@@ -312,13 +368,13 @@ export function lineBreakRuns(text: string): LineBreakRun[] {
   for (const item of items) {
     if (item.kind === "space" || item.kind === "plain") push({ text: item.text, keep: false });
     else if (item.kind === "keep") push({ text: item.text, keep: true, ...(item.wbr ? { wbr: true } : {}) });
-    else splitWide(item.text).forEach((piece, index) => push({ text: piece, keep: special(piece), ...(index || item.wbr ? { wbr: true } : {}) }));
+    else splitWide(item.text, max).forEach((piece, index) => push({ text: piece, keep: special(piece), ...(index || item.wbr ? { wbr: true } : {}) }));
   }
   // 묶음 바로 뒤의 ' ·' · ' ,'는 묶음 안으로(줄이 안 바뀌는 빈칸 + 기호) — 넓은 묶음 끝에서 '·'가 다음 줄 첫머리로 가지 않게(크롬 · WebKit 모두 묶음 경계를 줄바꿈 자리로 본다)
   for (let k = 0; k + 1 < runs.length; k++) {
     const run = runs[k]!, next = runs[k + 1]!;
     const mark = next.keep ? null : next.text.match(/^[ \t]+[·,，/]/);
-    if (!run.keep || !mark || widthEm(`${run.text}${mark[0]}`) > NOWRAP_MAX_EM) continue;
+    if (!run.keep || !mark || widthEm(`${run.text}${mark[0]}`) > max) continue;
     run.text += mark[0];
     next.text = next.text.slice(mark[0].length);
     if (!next.text) runs.splice(k + 1, 1);

@@ -9,7 +9,7 @@ import { clipClause, compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { searchPool, type SearchPool } from "./pool";
 import { placeOf } from "./place";
-import { askedArea, nameInArea, oneVatBasis, orderText, parseWon, pickSentence, rankRows, shownBasisPrice, stemPlace, verifiedReviews, type Ranked } from "./rank";
+import { askedArea, goingRateLine, nameInArea, oneVatBasis, orderText, parseWon, pickSentence, rankRows, shownBasisPrice, stemPlace, verifiedReviews, type Ranked } from "./rank";
 import { applyAsked } from "../apply/asked";
 import { detectRegion } from "./region";
 import type { SeedResult } from "./seed";
@@ -72,8 +72,11 @@ export const PRICE_SAY = {
   widened: (asked: string, scope: string) => `${asked}에는 가격을 올린 곳이 없어서 ${scope}에서 모았어요.`,
   /** 넓힌 차례의 첫 줄(카드 위) — 넓힌 사실을 첫 줄부터 말하고, 첫 줄 · 카드 제목 · 뒤 줄의 지역이 같다(2026-12-10 점검 6차 10: 첫 줄은 '서울 성수동 … 찾아봤어요', 뒤 줄이 '성수동에는 없어서 서울 전체에서') */
   widenedIntro: (asked: string, scope: string, label: string) => `${asked}에는 가격을 올린 곳이 없어서, ${scope}에서 ${withEul(label)} 찾아봤어요.`,
-  /** 손님 지역에 줄이 없고 전국 어디서나 맡기는 곳(온라인 대행 · 기기)의 줄만 있을 때 — 손님 지역 이름은 넣지 않는다(지역 업체가 아니다 · 2026-12-09 점검 5차 14 · 16) */
-  national: () => "어느 지역에서나 맡길 수 있는 곳의 공개 가격이에요.",
+  /**
+   * 손님 지역에 줄이 없고 전국 어디서나 맡기는 곳(온라인 대행 · 기기)의 줄만 있을 때 — 지역 업체가 아니라고(2026-12-09 점검 5차 14 · 16).
+   * 손님이 이번 말에 말한 지역은 이 한 문장에만 넣어 그곳에서도 맡길 수 있다고 한다(2026-12-10 점검 17차 13: '어느 지역에서나'만으로는 인천 연수구를 물은 손님이 제 지역 결과인지 몰랐다). 제목 · 첫 줄에는 여전히 지역이 없다
+   */
+  national: (region = "") => (region ? `${region}에서도 맡길 수 있는, 지역과 상관없는 곳의 공개 가격이에요.` : "어느 지역에서나 맡길 수 있는 곳의 공개 가격이에요."),
   /** 이번 말에 지역이 없어 이 대화의 앞 말에 나온 지역으로 찾았을 때(동네에서 받는 서비스만 — 표의 regional) — 어디서 온 지역인지 말한다 */
   carried: (region: string) => `지역을 따로 말하지 않으셔서 ${region} 기준으로 찾았어요.`,
   cautions: (list: readonly string[]) => `주의할 점: ${list.join(" ")}`,
@@ -218,7 +221,9 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
   const intro = opts.intro ?? (opts.label !== undefined ? PRICE_SAY.intro(opts.region ?? "", opts.label) : "");
   const more = short && tally.places <= 1 && row.next === "provider_page" ? zeroNextLine(row, opts.have, kinds) : "";
   // 길잡이 한 문장 — 픽 · 같은 값 · 부가세 기준을 몰라 못 정함 가운데 하나(찾은 수 문장 바로 다음 · lib/providers/rank.ts pickSentence · 2026-12-10 점검 11차)
-  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, pickSentence(ranked, { ...guideWords(row), close: tieClose(row, ranked.rows[0]?.kind), brief: tally.places <= 1 }), row.cautions.length ? PRICE_SAY.cautions(row.cautions) : "", next, more].filter(Boolean).join("\n\n");
+  // 업체 값 줄과 한 사이트의 시세 · 범위 줄이 함께면 길잡이 끝에 그 줄이 시세라는 한 문장(17차 19 · goingRateLine)
+  const guide = [pickSentence(ranked, { ...guideWords(row), close: tieClose(row, ranked.rows[0]?.kind), brief: tally.places <= 1 }), goingRateLine(ranked.rows)].filter(Boolean).join(" ");
+  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, guide, row.cautions.length ? PRICE_SAY.cautions(row.cautions) : "", next, more].filter(Boolean).join("\n\n");
 }
 
 /** 길잡이 문장의 말 — 줄의 곳 이름은 출처 표 이름(그 사이트가 표에 등록됐을 때 · 없으면 빈 글 — pickSentence 가 줄 이름 · 사이트 이름으로), 종류의 '… 값' 말은 표의 value(없으면 '{종류} 값') — 2026-12-10 점검 13차 13 */
@@ -317,7 +322,7 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
           const national = seed.scope === "national";
           // 시도 전체로 넓혔으면 — 첫 줄(카드 위)부터 그렇게 말한다(2026-12-10 점검 6차 10)
           const from = seed.scope === "sido" && asked && asked !== seed.label ? asked : undefined;
-          const widened = !from && national && region && !place.carried ? PRICE_SAY.national() : undefined;
+          const widened = !from && national && region && !place.carried ? PRICE_SAY.national(region) : undefined;
           // 카드 제목은 보이는 줄의 종류를 모두 덮는다(6차 16: 키오스크 줄인데 '카드 단말기 · 포스')
           const seen = [...new Set(seed.rows.map((item) => item.kind).filter((kind): kind is string => Boolean(kind)))];
           const shown = await showPriceRows(context, deps, { row, kinds, label: kindLabel(row, words, seen.length ? seen : kinds),title: national ? "" : seed.label, region: national ? "" : region, applyRegion: region, carried: place.carried && !national, rows: seed.rows.map((item) => ({ name: item.name, price: item.price, url: item.url, unit: item.unit, ...(item.kind ? { kind: item.kind } : {}), ...(item.count ? { count: item.count } : {}), ...(item.reviews !== undefined ? { reviews: item.reviews } : {}) })), searched: seed.read, industry: input.industry, callId: callId ?? FIND_PRICED, unit: seed.rows[0].unit, ...(widened ? { widened } : {}), ...(from ? { from } : {}), ...(seed.scope === "unit" && region ? { nearOf: region } : {}) });

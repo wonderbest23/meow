@@ -131,6 +131,10 @@ const WRAP_BUBBLES = [
   "가장 저렴한 곳은 법무통(수수료 99,000원, 부가세 별도, 공과금 155,000원 별도, 등기 대행 포함)이에요.",
   "상표 출원은 마크인포(관납료 62,000원, 부가세 포함, 수수료 99,000원 별도)가 가장 저렴해요.",
   "월 임대료가 같은 곳은 공유오피스 두 곳(보증금 없음, 관리비 포함, 주차 별도)이에요.",
+  /* 2026-12-10 점검 17차 13 · 19 — 여는 괄호로 시작하는 줄('(수도권 일부)에 있으면…') · 나눠 쓴 한 금액 갈림('올린 값 11만' / '2,500원)') */
+  "주의할 점: 등록면허세 같은 공과금은 대행 수수료와 따로예요. 자본금에 따라 공과금이 달라지고, 본점이 과밀억제권역(수도권 일부)에 있으면 등록면허세가 더 붙을 수 있어요. 부가세가 따로인지 확인하세요.",
+  "가장 저렴한 곳은 약 123,750원(부가세 포함 · 올린 값 112,500원)인 플로우웍스 라이트(텍스트형)예요.",
+  "한도는 1억 2천만 원이고, 첫 달은 3천 500원만 내면 돼요. 올린 값은 18만 7,500원이에요.",
 ];
 /* 12 · 13차 7: 픽 이유가 '…가장' / '많아요(9개)'로 — 마지막 낱말이 홀로 둘째 줄에 */
 const WRAP_COMPARE_PICK: TalkCompare = {
@@ -178,7 +182,7 @@ export default function TalkCardsFixture() {
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>
         <div className={styles.turn} data-talk-message="assistant"><p className={styles.ai}>네, 맡을게요. 문의를 채우고 보내기 전에 여쭤볼게요.</p></div>
         {wrap && <div data-wrap-fixture="">
-          {WRAP_BUBBLES.map((text, index) => <div key={index} className={styles.turn} data-wrap-bubble={index}><p className={styles.ai} data-talk-bubble="">{boundText(text)}</p></div>)}
+          {WRAP_BUBBLES.map((text, index) => <div key={index} className={styles.turn} data-wrap-bubble={index}><p className={styles.ai} data-talk-bubble="">{boundText(text, "bubble")}</p></div>)}
           <div className={styles.turn} data-wrap-compare=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={WRAP_COMPARE} /></div></div>
           <div className={styles.turn} data-wrap-compare=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={WRAP_COMPARE_PICK} /></div></div>
         </div>}

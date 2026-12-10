@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
  * 판정은 코드 한 곳(lib/providers/tools.ts regionPlan). 칸(실제 AI · 네트워크 0):
  *   1) 전국 서비스 + 앞 말의 지역 — 글 · 카드 제목에 그 지역 없음(줄이 있을 때 · 없을 때)
  *   2) AI 가 지역 칸에 앞 말의 지역을 넣어도 이번 말에 없으면 쓰지 않는다
- *   3) 이번 말에 지역이 있고 줄이 전국이면 — 제목 · 첫 줄에 지역 없음, '어느 지역에서나' 한 줄(지역 이름 없이)
+ *   3) 이번 말에 지역이 있고 줄이 전국이면 — 제목 · 첫 줄에 지역 없음, 전국 줄이라는 한 줄에만 이번 말의 지역('인천 연수구에서도 맡길 수 있는, 지역과 상관없는 곳' — 17차 13)
  *   4) 동네 서비스 + 이번 말에 지역 없음 + 앞 말에 지역 — 그 지역으로 찾고 '지역을 따로 말하지 않으셔서 …' 한 줄
  *   5) 동네 서비스 + 이번 말의 지역 — 예전 그대로(제목 · 첫 줄에 그 지역, 가져왔다는 줄 없음)
  */
@@ -60,11 +60,15 @@ async function main() {
     assert.doesNotMatch(`${tax.text} ${tax.title}`, /울산/, tax.text);
   });
 
-  await rule("3) 이번 말의 지역 + 전국 줄 — 제목 · 첫 줄에 지역 없음, '어느 지역에서나' 한 줄(지역 이름 없이)", async () => {
+  // 17차 13: 예전 기대('어느 지역에서나' — 지역 이름 없이)를 바꿈 — 물은 지역을 그 한 줄에만 넣어 그곳에서도 맡길 수 있다고 한다. 그 줄 밖(제목 · 첫 줄 · 다른 줄)에는 여전히 없다
+  await rule("3) 이번 말의 지역 + 전국 줄 — 제목 · 첫 줄에 지역 없음, 전국 줄이라는 한 줄에만 이번 말의 지역", async () => {
     const out = await run([EARLIER.incheon], { service: "법인 설립 법무사", region: "인천 연수구" }, { rows: 4, national: true });
+    const line = (tools.PRICE_SAY.national as (region?: string) => string)("인천 연수구");
+    assert.equal(line, "인천 연수구에서도 맡길 수 있는, 지역과 상관없는 곳의 공개 가격이에요.");
     assert.doesNotMatch(out.title, /인천|연수구/, out.title);
-    assert.doesNotMatch(out.text, /인천|연수구/, out.text);
-    assert.ok(out.text.includes((tools.PRICE_SAY.national as () => string)()), out.text);
+    assert.ok(out.text.includes(line), out.text);
+    assert.doesNotMatch(out.text.replace(line, ""), /인천|연수구/, out.text);
+    assert.doesNotMatch(out.text.split("\n\n")[0]!, /인천|연수구/, "첫 줄에 지역 없음");
   });
 
   await rule("4) 동네 서비스 + 이번 말에 지역 없음 + 앞 말에 지역 — 그 지역으로 찾고 그렇다고 말한다", async () => {

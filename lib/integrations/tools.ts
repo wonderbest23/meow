@@ -1,10 +1,10 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
-import { holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showSignedDocument } from "../sign-link/tool";
+import { askSigner, holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showSignedDocument, signerFromDocument } from "../sign-link/tool";
 import { makeSignDocument } from "../artifacts/talk";
 import { carriesTerms, owedBlanks, signAllTerms, signFlowKind, signFlowLines } from "./sign-follow";
-import { documentFieldValues } from "./document-fields";
+import { documentFieldValues, kindTitle } from "./document-fields";
 import { documentKind, isDocumentAskText, missingDocumentAsk, preDocumentAsk } from "./document-asks";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import { providersFor, type IntegrationEntry } from "./catalog";
@@ -138,8 +138,12 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
     if (fresh && fresh.sign !== "model") return fresh.sign ? { ...fresh, status: fresh.sign === "card" ? "waiting_for_approval" : "needs_details", narrated: true } : fresh;
     if (fresh) input = { ...input, document: fresh.artifact_id };
     if (integrations.ownSign) return runOwnSignature(context, input, callId);
-    const name = clean(input.signer_name, 30).replace(/\s+/g, " ");
-    if (!name || /[/?<>\\":*|₩]/.test(name) || !saidIt(name, context.said)) return { error: "the founder did not give this signer name in the chat - ask them for it" };
+    // 서명할 사람은 문서의 칸 값(칸 표가 있는 종류 — 17차 23). 표가 없는 종류만 AI 가 넘긴 이름(손님이 말한 것)
+    const ref = await integrations.document(clean(input.document, 60) || "latest").catch(() => null);
+    const fixed = ref ? await signerFromDocument(context, ref) : null;
+    if (fixed === "" && ref) { const held = await holdUnready(context, ref, callId); return held ?? askSigner(context); }
+    const name = fixed ?? clean(input.signer_name, 30).replace(/\s+/g, " ");
+    if (!name || /[/?<>\\":*|₩]/.test(name) || (fixed === null && !saidIt(name, context.said))) return { error: "the founder did not give this signer name in the chat - ask them for it" };
     const contact = clean(input.signer_contact, 120);
     let signer: Signer;
     if (/^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,24}$/.test(contact)) {
@@ -195,10 +199,9 @@ async function freshSignDocument(context: TalkToolContext, ref: string, callId: 
   if (terms.length && !(spec && carriesTerms(spec, terms))) {
     const lines = signFlowLines(context.said);
     const values = documentFieldValues(kind, lines);
-    // 문서 제목의 이름은 일할 분 이름 칸만(16차 23: 이름이 빠진 말에서 대표자 이름 '박서연'이 제목에 들어갔다)
-    const name = values.worker_name;
+    // 문서 제목은 코드가 칸 표의 서명할 사람 칸으로('근로계약서 (김민지)' — 16차 23: 대표자 이름 '박서연'이 제목에 · 17차 23: 서명할 사람이 제목에서 잘린 '민지네커')
     const brief = [`${kind.title} — 손님이 이 대화에서 준 조건 그대로:`, ...lines].join(" ");
-    const made = await makeSignDocument(context, { title: name ? `${name} ${kind.title}` : kind.title, brief, kind, values }, callId);
+    const made = await makeSignDocument(context, { title: kindTitle(kind, values), brief, kind, values }, callId);
     return made && made.status === "made" ? made : null;
   }
   // 그 종류 문서인데 서명에 꼭 필요한 칸이 '확인 필요'로 남았으면 서명 카드 대신 그 칸을 묻는 한 문장(빈 칸이 있는 계약서에 서명을 받지 않는다 — make_document 뒤와 같은 규칙).

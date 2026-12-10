@@ -3,7 +3,7 @@ import type { DocSpec } from "../artifacts/types";
 import { runOwnSignature } from "../sign-link/tool";
 import type { TalkToolContext } from "../talk/tools";
 import { DOCUMENT_ASK_KINDS, DOCUMENT_ASK_TABLE, documentKind, isDocumentAskText, signatureAsk, type DocumentAskKind } from "./document-asks";
-import { blankFields as tableBlankFields, givenFields, needsLine } from "./document-fields";
+import { blankFields as tableBlankFields, givenFields, kindSigner, needsLine } from "./document-fields";
 
 /*
  * 서명 흐름에서 문서를 만든 직후 — 같은 차례에 서명 카드를 내거나, 아직 무엇이 필요한지 한 문장(표 data/talk/document-asks.json signNeeds).
@@ -36,7 +36,7 @@ export function blankFields(spec: DocSpec | null | undefined, kind?: DocumentAsk
   return [...new Set((kind ? [kind] : DOCUMENT_ASK_KINDS).flatMap((item) => tableBlankFields(spec, item)))];
 }
 const squash = (text: string) => text.replace(/\s+/g, "");
-/** 서명할 사람 이름 — 만든 문서 제목의 한글 낱말(2~4자) 가운데 손님이 이 대화에서 말했고 문서 종류 이름이 아닌 것이 하나뿐일 때, 아니면 '이름은 ○○' 꼴의 손님 말 */
+/** 서명할 사람 이름(칸 표에 서명할 사람 칸이 없는 종류만 — 있으면 lib/integrations/document-fields.ts kindSigner) — 만든 문서 제목의 한글 낱말(2~4자) 가운데 손님이 이 대화에서 말했고 문서 종류 이름이 아닌 것이 하나뿐일 때, 아니면 '이름은 ○○' 꼴의 손님 말 */
 export function signerName(title: string, said: readonly string[], kind: DocumentAskKind): string {
   const lines = said.map((line) => String(line ?? ""));
   const spoken = (word: string) => lines.some((line) => squash(line).includes(word));
@@ -122,7 +122,8 @@ export async function signAfterDocument(context: TalkToolContext, made: { artifa
   const blanks = needsLine(kind, made.spec);
   if (blanks) return need(blanks);
   if (!integrations.ownSign) return "model";
-  const name = signerName(made.title, context.said, kind);
+  // 서명할 사람은 문서의 칸 값(칸 표의 signer — 17차 23: 제목에서 잘린 '민지네커'), 표에 그 칸이 없는 종류만 예전 짐작
+  const name = kindSigner(kind, made.spec) ?? signerName(made.title, context.said, kind);
   if (!name) return need(SIGN_NEEDS.name);
   const out = await runOwnSignature(context, { document: made.artifactId, signer_name: name }, `${callId}-sign`.slice(-120)).catch(() => null) as { status?: unknown } | null;
   return out?.status === "waiting_for_approval" ? "card" : need(SIGN_NEEDS.name);

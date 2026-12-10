@@ -5,7 +5,7 @@ import type { ImageShape } from "./image";
 import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailure, type MakeResult } from "./service";
 import { SIGN_NEEDS, signAfterDocument, signFlowKind, signFlowLines } from "../integrations/sign-follow";
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
-import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, readFields, templateDoc } from "../integrations/document-fields";
+import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, templateDoc } from "../integrations/document-fields";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -85,7 +85,7 @@ export async function makeSignDocument(context: TalkToolContext, input: { title:
   const deps = context.artifacts;
   if (!deps) return null;
   const title = text(input.title, 80);
-  return finish(context, `${callId}-doc`.slice(-120), await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.kind, input.values), artifactId: null, format: "docx", fill: (spec) => applyFields(spec, input.kind, input.values), ...templateBuild(context, input.kind, input.values, title) })) as Promise<Record<string, unknown>>;
+  return finish(context, `${callId}-doc`.slice(-120), await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.kind, input.values), artifactId: null, format: "docx", fill: (spec) => applyFields(spec, input.kind, input.values), name: (spec) => kindTitle(input.kind, readFields(input.kind, spec)), ...templateBuild(context, input.kind, input.values, title) })) as Promise<Record<string, unknown>>;
 }
 /**
  * 문서 틀이 있는 종류(근로계약서)면 코드가 칸 값으로 문서를 쓴다 — 작성자(AI)를 부르지 않는다. 고칠 때는 예전 판의 칸 값 위에 이번 대화의 값.
@@ -130,10 +130,11 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       if (!deps) return off;
       if (!isDocFormat(input.format)) return { error: "format must be pptx, docx, xlsx or pdf" };
       const title = text(input.title, 80), brief = text(input.request, 2400);
-      // 칸 표가 있는 종류(근로계약서 …)면 손님이 준 값을 칸에 넣는다 — AI 가 넘긴 값 위에 빈 칸은 손님 말에서(15차 23)
+      // 칸 표가 있는 종류(근로계약서 …)면 손님이 준 값을 칸에 넣는다 — AI 가 넘긴 값 위에 빈 칸은 손님 말에서(15차 23).
+      // 제목도 코드가 다 쓴 문서의 칸 값으로('근로계약서 (김민지)' — AI 가 지은 '민지네커피 근로계약서'가 서명할 사람 '민지네커'가 되었다 · 17차 23)
       const kind = documentKind(title);
       const values = kind && kindFields(kind).length ? fieldValues(context, kind, input.fields) : null;
-      return finish(context, callId, await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(kind && values ? { fill: (spec: DocSpec) => applyFields(spec, kind, values), ...templateBuild(context, kind, values, title) } : {}) }));
+      return finish(context, callId, await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(kind && values ? { fill: (spec: DocSpec) => applyFields(spec, kind, values), name: (spec: DocSpec) => kindTitle(kind, readFields(kind, spec)), ...templateBuild(context, kind, values, title) } : {}) }));
     },
   },
   {

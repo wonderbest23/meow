@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Download, Share, X } from "lucide-react";
 import { TalkSheet } from "./talk-sheet";
-import { DOC_CARD_TEXT, docDisplayName, docFileHref, docSpecHref } from "../lib/artifacts/doc-card";
+import { DOC_CARD_TEXT, DOC_TABLE_FIT_COLUMNS, docDisplayName, docFileHref, docSpecHref } from "../lib/artifacts/doc-card";
 import { boundText } from "./bound-text";
 import { cleanDocSpec, docSpecMarkdown } from "../lib/artifacts/document";
 import type { DocSpec, TalkArtifactCard } from "../lib/artifacts/types";
@@ -29,7 +29,7 @@ export function DocBody({ spec }: { spec: DocSpec }) {
       {section.title ? <h3>{boundText(section.title)}</h3> : null}
       {section.blocks.map((block, at) => (block.type === "paragraph" ? <p key={at}>{boundText(block.text)}</p>
         : block.type === "bullets" ? <ul key={at}>{block.items.map((item, line) => <li key={line}>{boundText(item)}</li>)}</ul>
-        : <div key={at} className={styles.scroller}><table>
+        : <div key={at} className={styles.scroller}><table data-fit={block.columns.length <= DOC_TABLE_FIT_COLUMNS ? "" : undefined}>
           <thead><tr>{block.columns.map((cell, column) => <th key={column}>{boundText(cell)}</th>)}</tr></thead>
           <tbody>{block.rows.map((row, line) => <tr key={line}>{row.map((cell, column) => <td key={column}>{boundText(cell)}</td>)}</tr>)}</tbody>
         </table></div>))}

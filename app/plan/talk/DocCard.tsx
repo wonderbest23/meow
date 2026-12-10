@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { DocBody, DocViewer } from "../../../components/talk-doc-viewer";
-import { cleanDocMeta, DOC_CARD_TEXT, docKindWord, docLoad, docMetaHref, docMetaLine, docPreviewHref, docTaskLine, type DocFileMeta } from "../../../lib/artifacts/doc-card";
+import { cleanDocMeta, DOC_CARD_TEXT, docIconText, docKindWord, docLoad, docMetaHref, docMetaLine, docPreviewHref, docTaskLine, type DocFileMeta } from "../../../lib/artifacts/doc-card";
 import { cleanDocSpec } from "../../../lib/artifacts/document";
 import { DOC_FORMAT_INFO, type DocSpec, type TalkArtifactCard } from "../../../lib/artifacts/types";
 import styles from "./doc-card.module.css";
@@ -63,7 +63,7 @@ export function DocCard({ card }: { card: TalkArtifactCard }) {
     <div role="button" tabIndex={0} className={styles.file} aria-label={name} data-artifact-card="document" data-format={format ?? ""} onClick={show} onKeyDown={onKey}>
       <div className={styles.preview} aria-hidden="true" data-artifact-file-preview="">{preview ? <div className={styles.mini}><DocBody spec={preview} /></div> : <div className={styles.mini} data-artifact-file-placeholder=""><DocBody spec={{ title: card.title, sections: [] }} /><div className={styles.placeholder}><i /><i /><i /><i /></div></div>}</div>
       <div className={styles.band}>
-        <span className={styles.fileIcon} data-format={format ?? ""} aria-hidden="true" data-artifact-file-icon="">{ext.toUpperCase()}</span>
+        <span className={styles.fileIcon} data-format={format ?? ""} aria-hidden="true" data-artifact-file-icon="">{docIconText(format)}</span>
         <span className={styles.fileText}>
           <b className={styles.fileName} data-artifact-file-name="">{base}</b>
           <span className={styles.fileMeta} data-artifact-file-meta="">{line}</span>
