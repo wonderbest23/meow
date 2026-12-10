@@ -19,6 +19,7 @@ import { renderToStaticMarkup } from "react-dom/server";
  *   9) 맡긴 일(작업 서버)의 비교 카드도 같은 문 — 저렴한 순 · 작업 서버가 보낸 후기 수 · 픽은 버린다
  *  10) 지침 — 가격 비교 도구 설명 · 대처 규칙이 픽과 어긋나지 않는다(순위 금지 문장 없음 · 저렴한 순 · 다른 픽을 말하지 않음)
  *  11) 기간이 섞인 가격 글 — '1년 330,000원(월 27,500원꼴)'은 1년 값으로 읽고 월 값 줄과 견주지 않는다
+ *  12) 부가세 기준 — '부가세 별도'는 ×1.1 로 견주고(보이는 글 그대로) 픽이면 '부가세를 더해도', 맨 위 두 줄이 10% 안이고 한쪽만 기준을 모르면 픽 없음 · '공과금 별도'는 부가세 표시가 아님(헬프미 vs 코워크시티 법인설립 실제 줄)
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -235,6 +236,54 @@ async function main() {
     const seeded = rankRows([{ name: "A", price: "1년 330,000원(월 27,500원꼴)", url: at("a.kr"), unit: "1년 이용료" }, { name: "B", price: "1년 300,000원(월 25,000원꼴)", url: at("b.kr"), unit: "1년 이용료" }], office.unit);
     assert.deepEqual(seeded.rows.map((row) => row.name), ["B", "A"]);
     assert.equal(seeded.pick?.text, "가장 저렴해요");
+  });
+
+  await rule("12) 부가세 기준 — 별도는 ×1.1 로 견줌(보이는 글 그대로) · 별도 픽은 '부가세를 더해도' · 한쪽만 모름 + 10% 안이면 픽 없음 · '공과금 별도'는 부가세 표시가 아님", () => {
+    const row = (name: string, price: string, host: string): Row => ({ name, price, url: at(host) });
+    assert.equal(rank.vatBasis("수수료 240,900원(공과금 155,000원 별도)"), "unknown", "공과금 별도는 부가세 표시가 아니다");
+    assert.equal(rank.vatBasis("건당 300,000원(부가세 별도)"), "excluded");
+    assert.equal(rank.vatBasis("월 20,000원 (VAT 포함)"), "included");
+    assert.equal(rank.vatBasis("월 20,000원 vat별도"), "excluded");
+    assert.equal(rank.comparedWon("건당 300,000원(부가세 별도)"), 330000);
+    assert.equal(rank.comparedWon("월 33,333원 부가세 제외"), 36666, "원 단위 반올림");
+    // 별도 vs 포함 — 별도 100,000(→110,000)가 포함 105,000 보다 뒤로(순서가 뒤집힘) · 둘 다 아는 기준이라 픽은 포함 줄
+    const flip = rankRows([row("별도 업체", "100,000원(부가세 별도)", "a.kr"), row("포함 업체", "105,000원(부가세 포함)", "b.kr")]);
+    assert.deepEqual(flip.rows.map((item) => item.name), ["포함 업체", "별도 업체"]);
+    assert.equal(flip.pick?.text, "가장 저렴해요");
+    assert.equal(flip.rows[1]!.price, "100,000원(부가세 별도)", "보이는 가격 글은 그대로");
+    // 별도 줄이 더해도 가장 쌈 — 이유 · 말풍선이 그렇게 말한다
+    const vatPick = rankRows([row("별도 업체", "90,000원(부가세 별도)", "a.kr"), row("포함 업체", "105,000원(부가세 포함)", "b.kr")]);
+    assert.equal(vatPick.pick?.text, "부가세를 더해도 가장 저렴해요");
+    assert.equal(pickSentence(vatPick), "부가세를 더해도 가장 저렴한 곳은 90,000원(부가세 별도)인 별도 업체예요.");
+    const vatReviews = rankRows([{ ...row("별도 업체", "90,000원(부가세 별도)", "a.kr"), reviews: 12 }, { ...row("포함 업체", "105,000원(부가세 포함)", "b.kr"), reviews: 3 }]);
+    assert.equal(vatReviews.pick?.text, "부가세를 더해도 가장 저렴하고 후기 12개예요");
+    // 포함 줄이 픽이면 '부가세' 말이 없다
+    assert.doesNotMatch(flip.pick!.text + pickSentence(flip), /부가세를 더해도/);
+    // 한쪽만 모름 + 10% 안 → 픽 없음(순서 · 나머지는 그대로)
+    const unsure = rankRows([row("모름 업체", "100,000원", "a.kr"), row("포함 업체", "105,000원(부가세 포함)", "b.kr")]);
+    assert.equal(unsure.pick, null, "모름 100,000 vs 포함 105,000 — 5% 차이");
+    assert.deepEqual(unsure.rows.map((item) => item.name), ["모름 업체", "포함 업체"], "순서는 그대로");
+    assert.ok(unsure.ordered, "순서 말은 그대로");
+    const unsure2 = rankRows([row("포함 업체", "100,000원(VAT 포함)", "a.kr"), row("모름 업체", "108,000원", "b.kr")]);
+    assert.equal(unsure2.pick, null, "위가 아는 기준 · 둘째가 모름 · 8% 차이");
+    // 한쪽만 모름이어도 10% 이상 차이면 픽은 남는다 · 둘 다 모름이면 같은 기준이라 남는다
+    assert.equal(rankRows([row("모름 업체", "100,000원", "a.kr"), row("포함 업체", "110,000원(부가세 포함)", "b.kr")]).pick?.text, "가장 저렴해요", "10% 차이");
+    assert.equal(rankRows([row("가", "100,000원", "a.kr"), row("나", "101,000원", "b.kr")]).pick?.text, "가장 저렴해요", "둘 다 모름");
+    // 실제 줄 — 헬프미(공과금 별도 = 모름) vs 코워크시티 법인설립지원센터(부가세 별도 ×1.1 = 330,000): 37% 차이라 헬프미가 픽
+    const corp = PRICED_SERVICES.find((service) => service.id === "corp-registration")!;
+    const real = [
+      { name: "코워크시티 법인설립지원센터 법인설립", price: "건당 300,000원(부가세 별도)", url: "https://k-incorp.org/price", unit: "대행 수수료" },
+      { name: "헬프미 주식회사 일반", price: "수수료 240,900원(공과금 155,000원 별도)", url: "https://reg.help-me.kr/pricing/a", unit: "대행 수수료" },
+    ];
+    const card = tools.priceCompareCard(corp, "법인 설립 대행 비용", "", real, "corp")!;
+    assert.deepEqual(card.compare.items.map((item) => item.sub), ["수수료 240,900원(공과금 155,000원 별도)", "건당 300,000원(부가세 별도)"]);
+    assert.equal(card.compare.items[0]!.pick, "가장 저렴해요");
+    const tail = tools.priceTail(corp, real, [], "", { label: "법인 설립 대행 비용" });
+    assert.ok(tail.includes("가장 저렴한 곳은 수수료 240,900원(공과금 155,000원 별도)인 헬프미 주식회사 일반이에요."), tail);
+    // 코워크시티 값이 26.5만 원(→ 291,500, 21% 차이)이어도 픽 · 22만 원(→ 242,000, 0.5% 차이 · 한쪽만 모름)이면 픽 없음
+    const close = tools.priceCompareCard(corp, "법인 설립 대행 비용", "", [{ ...real[0]!, price: "건당 220,000원(부가세 별도)" }, real[1]!], "corp2")!;
+    assert.ok(!close.compare.items.some((item) => item.pick), JSON.stringify(close.compare.items.map((item) => [item.sub, item.pick])));
+    for (const text of [PICK_TEXT.reason.cheapestVat, PICK_TEXT.reason.cheapestReviewsVat, PICK_TEXT.reason.tieReviewsVat, PICK_TEXT.say.cheapestVat, PICK_TEXT.say.tieVat]) assert.doesNotMatch(text, BANNED, text);
   });
 
   if (failed) { console.log(`${failed} rule(s) failed`); process.exit(1); }
