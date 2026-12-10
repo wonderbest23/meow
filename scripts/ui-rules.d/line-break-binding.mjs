@@ -189,6 +189,9 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
       const next = box.nextSibling;
       if (next?.nodeType === Node.TEXT_NODE && /^[ \u00a0]/.test(next.data)) out.push(`구조: 묶음 뒤 빈칸이 사이 빈칸 조각 밖 '${box.textContent}|${next.data.slice(0, 6)}'`);
       if (next?.nodeType === Node.ELEMENT_NODE && next.hasAttribute("data-gap")) { checked.gaps++; if (getComputedStyle(next).whiteSpace !== "normal") out.push(`구조: 사이 빈칸이 white-space: normal 이 아님 '${box.textContent}'`); }
+      // 15차 18 구조: 묶음 바로 앞 빈칸도 data-gap 조각 — 그냥 글 조각이 빈칸으로 끝나고 바로 뒤가 묶음이면 iOS WebKit 에서 그 빈칸이 다음 줄 첫머리에 남았다(' 포함, 공과금 155,000원')
+      const prev = box.previousSibling;
+      if (prev?.nodeType === Node.TEXT_NODE && /[  ]$/.test(prev.data) && !/\n[  ]*$/.test(prev.data)) out.push(`구조: 묶음 앞 빈칸이 사이 빈칸 조각 밖 '${prev.data.slice(-6)}|${box.textContent}'`);
     }
     // 13차 7 구조: 픽 이유의 마지막 두 낱말은 같은 묶음(마지막 줄에 낱말 하나만 남지 않게)
     for (const pick of document.querySelectorAll("[data-wrap-compare] [data-talk-compare-pick]")) {

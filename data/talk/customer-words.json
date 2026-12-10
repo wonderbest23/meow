@@ -142,11 +142,20 @@
       "(?:도구|툴|시스템|서버)(?:가|를|에|에서|의|로)?\\s*[^.!?\\n]{0,15}?(?:오류|에러|문제가|실패|막혀|안\\s*돼|작동하지)",
       "(?:오류|에러)(?:가|로|때문|이\\s*나|가\\s*나)"
     ],
+    "resultsAbout": "찾아본 일이 어떻게 됐는지를 말하는 문장 모양('검색 결과가 … 맞지 않았고' · '찾아본 결과 … 없었어요' — 2026-12-10 점검 15차 22). 지난 일(맞지 않았 · 없었 · 안 나왔)만 — 손님 가게 홍보 조언('네이버 검색 결과에 가게가 나오게 하려면' · '검색 결과에 가게가 나오지 않으면' · '나오지 않았다면')은 아니다. patterns 와 같이 바꾸되, 뒤 마디가 결과의 사실이면 그 마디를 쓴다(fact)",
+    "results": [
+      "검색\\s*결과(?:가|는|에서|에는|에|도|로는|를\\s*보니)?\\s*[^.!?\\n]{0,30}?(?:맞지\\s*않았|맞지\\s*않아서|안\\s*맞았|없었|안\\s*나왔|나오지\\s*않았|달랐|부족했|엉뚱했|뿐이었)(?!다면|으면|던|더라도)",
+      "찾아\\s*본\\s*결과(?:가|는|에서|로는)?\\s*[^.!?\\n]{0,30}?(?:맞지\\s*않았|안\\s*맞았|없었|안\\s*나왔|나오지\\s*않았|달랐)(?!다면|으면|던|더라도)"
+    ],
+    "factAbout": "안의 사정 문장이 '… 맞지 않았고, 이번 주말 상영작은 확인하지 못했어요.'처럼 뒤 마디에 결과의 사실을 담으면 그 마디를 사실 한 줄로 쓴다(2026-12-10 점검 15차 22). clause: 마디를 가르는 이어 주는 말 · fact: 사실 마디 모양. restate: 바꾼 문장 바로 뒤에서 못 한다는 말만 되풀이하는 문장('그래서 지금 상영 중인 영화는 짚어 드리기 어려워요.')은 뺀다",
+    "clause": "(?:고|서|며|는데|지만|으나)\\s*,?\\s+",
+    "fact": "(?:확인하지|찾지|알아보지|보지)\\s*못했어요[.!]?$",
+    "restate": "(?:짚어|알려|추천해|말씀|안내해|골라|소개해)\\s*(?:드리기(?:가|는)?|드릴\\s*수가?)\\s*(?:어려워요|어렵습니다|힘들어요|없어요)",
     "priceWords": "가격|비용|값|요금|수수료|견적|대행료|기장료|이용료|임대료",
     "line": "이번에는 확인하지 못했어요.",
     "priceLine": "이번에는 가격을 확인하지 못했어요.",
     "retry": "(?:잠시|조금|나중에|이따가?)\\s*(?:뒤에|후에|있다가)?\\s*[^.!?\\n]{0,30}?다시\\s*[^.!?\\n]{0,12}?(?:드릴까요|드릴게요|볼까요|해\\s*볼게요)",
     "referBack": "(?:앞서|아까|이전에|위에서|앞에서|먼저)\\s*(?:안내|말씀|설명|알려)\\s*(?:해\\s*)?(?:드린|드렸던|드렸듯이|드린\\s*것처럼|한|했던|했듯이)\\s*(?:것처럼|대로|바와\\s*같이|내용대로)?\\s*[,，]?\\s*",
-    "rule": "Never explain the service's own state to the founder: no words about search being blocked or unavailable, search limits, tools, systems or errors. When something was not found or could not be checked, say it as a plain fact about the result (\"이번에는 가격을 확인하지 못했어요.\"). Do not refer back to earlier answers (nothing like \"앞서 안내한 대로\" or \"앞서 말씀드린 것처럼\") - state the fact again in full."
+    "rule": "Never explain the service's own state to the founder: no words about search being blocked or unavailable, search limits, search results or how the lookup went (nothing like \"검색 결과가 … 맞지 않았고\"), tools, systems or errors. When something was not found or could not be checked, say it as a plain fact about the result (\"이번에는 가격을 확인하지 못했어요.\"). Do not refer back to earlier answers (nothing like \"앞서 안내한 대로\" or \"앞서 말씀드린 것처럼\") - state the fact again in full."
   }
 }

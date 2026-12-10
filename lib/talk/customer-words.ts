@@ -11,7 +11,7 @@ import { hasFinalConsonant } from "../josa";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; results: string[]; clause: string; fact: string; restate: string; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -186,20 +186,38 @@ export function plainPhrasing(text: string): string {
  */
 export const STATE_WORDS_RULE: string = WORDS.state.rule;
 export const STATE_LINES = { line: WORDS.state.line, priceLine: WORDS.state.priceLine } as const;
-const STATE = WORDS.state.patterns.map((pattern) => new RegExp(pattern)), STATE_PRICE = new RegExp(WORDS.state.priceWords), RETRY = new RegExp(WORDS.state.retry), REFER_BACK = new RegExp(WORDS.state.referBack, "g");
+const STATE = WORDS.state.patterns.map((pattern) => new RegExp(pattern)), STATE_RESULTS = WORDS.state.results.map((pattern) => new RegExp(pattern)), STATE_PRICE = new RegExp(WORDS.state.priceWords), RETRY = new RegExp(WORDS.state.retry), REFER_BACK = new RegExp(WORDS.state.referBack, "g");
 /** 글에 안의 사정을 말하는 문장이 있나 */
-export const hasInternalState = (text: string): boolean => STATE.some((pattern) => pattern.test(text));
+export const hasInternalState = (text: string): boolean => STATE.some((pattern) => pattern.test(text)) || STATE_RESULTS.some((pattern) => pattern.test(text));
+const STATE_CLAUSE = new RegExp(WORDS.state.clause, "g"), STATE_FACT = new RegExp(WORDS.state.fact), STATE_RESTATE = new RegExp(WORDS.state.restate);
+/**
+ * 안의 사정 문장 → 결과의 사실 한 줄. 뒤 마디가 사정 말 없는 사실('이번 주말 상영작은 확인하지 못했어요.')이면 그 마디, 아니면 표의 한 줄(값 말이 들었으면 priceLine).
+ * 2026-12-10 점검 15차 22: "검색 결과가 영화관 상영작과 맞지 않았고, 이번 주말 상영작은 확인하지 못했어요."
+ */
+function stateFact(sentence: string): string {
+  const parts = STATE_RESULTS.some((pattern) => pattern.test(sentence)) ? sentence.split(STATE_CLAUSE) : [];
+  for (let index = parts.length - 1; index > 0; index--) {
+    const tail = parts.slice(index).join(" ").trim();
+    if (STATE_FACT.test(tail) && !hasInternalState(tail)) return /[.!]$/.test(tail) ? tail : `${tail}.`;
+  }
+  return STATE_PRICE.test(sentence) ? WORDS.state.priceLine : WORDS.state.line;
+}
 export function dropInternalState(text: string): string {
   let out = text.replace(REFER_BACK, "");
   if (!hasInternalState(out)) return out;
   const said = new Set<string>();
+  // 바로 앞 문장을 사실 한 줄로 바꿨나 — 그 뒤 못 한다는 말만 되풀이하는 문장은 뺀다(15차 22 '그래서 지금 상영 중인 영화는 짚어 드리기 어려워요.')
+  let replaced = false;
   out = out.split("\n").map((line) => {
     if (!line.trim()) return line;
     const lead = line.match(/^\s*/)?.[0] ?? "";
     const kept = line.trim().split(/(?<=[.!?。])\s+/).map((sentence) => {
       if (RETRY.test(sentence)) return "";
+      if (replaced && STATE_RESTATE.test(sentence)) return "";
+      replaced = false;
       if (!hasInternalState(sentence)) return sentence;
-      const fact = STATE_PRICE.test(sentence) ? WORDS.state.priceLine : WORDS.state.line;
+      replaced = true;
+      const fact = stateFact(sentence);
       if (said.has(fact)) return "";
       said.add(fact);
       return fact;

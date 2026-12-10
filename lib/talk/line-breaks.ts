@@ -56,7 +56,7 @@ export function bindLineBreaks(text: string): string {
  *     (하) 고르는 말 사이 ' / '의 앞 빈칸은 줄이 안 바뀌는 빈칸 — '/'로 시작하는 줄 없음('·' · ','와 같다)
  */
 type BreakGroup = { open: string; close: string; maxWords: number };
-type BreakTable = { maxRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; groups: BreakGroup[] };
+type BreakTable = { maxRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; groupScanMax: number; groups: BreakGroup[] };
 const BREAKS = breaksTable as unknown as BreakTable;
 export const NOWRAP_MAX_EM: number = BREAKS.maxRunEm;
 const OPENERS = "([（「『【", CLOSERS = ")]）」』】";
@@ -237,6 +237,8 @@ export function lineBreakRuns(text: string): LineBreakRun[] {
     if (number.kind !== "keep" || !STARTS_NUMBER.test(number.text) || gap.text !== " " || word.kind !== "keep") continue;
     const match = word.text.match(TAIL_LABEL);
     if (!match || !fits(match[2]!, number.text)) continue;
+    // 15차 18: 앞 낱말째 숫자와 통째로 상한 이하면 나누지 않고 한 묶음('한 곳(수수료 240,900원,' — 셈 말 + 세는 말도 함께)
+    if (fits(word.text, number.text)) { items.splice(k - 2, 3, { text: `${word.text}${NBSP}${number.text}`, kind: "keep", ...(word.wbr ? { wbr: true } : {}) }); continue; }
     items.splice(k - 2, 3, { text: match[1]!, kind: "keep" }, { text: `${match[2]}${NBSP}${number.text}`, kind: "keep", wbr: true });
   }
   // 3) (바) 짧은 말 + 빈칸 하나 + 숫자로 시작하는 묶음 → 한 묶음(짧은 말 앞은 빈칸이나 글 첫머리)
@@ -267,6 +269,39 @@ export function lineBreakRuns(text: string): LineBreakRun[] {
     items.splice(chosen.from, k - chosen.from + 1, { text: chosen.text, kind: "keep" }, ...(chosen.rest ? [{ text: chosen.rest, kind: "keep" as const, wbr: true }] : []));
     k = chosen.from;
   }
+  // 3-2) (카) 긴 괄호 무리(무리 표의 낱말 수 · 폭을 넘어 통째로 못 묶은 것) 안에서는 쉼표로 가른 마디마다 — 낱말 2~3개 · 폭 상한 이하인 마디('부가세 포함,' · '주차 별도)이에요.')를 한 묶음.
+  //      2026-12-10 점검 15차 18 '한 곳(수수료 240,900원, 부가세' / ' 포함, 공과금 155,000원' / '별도)이에요.'
+  const clauseMax = BREAKS.clauseWordsMax;
+  for (let k = items.length - 1; k >= 0; k--) {
+    const first = items[k]!;
+    if (first.kind === "space") continue;
+    const at = Math.max(...[...OPENERS].map((open) => first.text.lastIndexOf(open)));
+    if (at < 0) continue;
+    const close = CLOSERS[OPENERS.indexOf(first.text[at]!)]!;
+    if (first.text.indexOf(close, at) > 0) continue;
+    // 닫는 괄호가 든 낱말까지(빈칸 하나씩) — 무리 낱말 수 상한 groupScanMax
+    let end = -1;
+    for (let j = k + 2, words = 1; j < items.length && words <= BREAKS.groupScanMax; j += 2, words++) {
+      if (items[j - 1]!.text !== " " || items[j]!.kind === "space" || items[j]!.kind === "wide") break;
+      if (items[j]!.text.includes(close)) { end = j; break; }
+    }
+    if (end < 0) continue;
+    // 마디 나누기 — 여는 괄호로 시작하는 첫 낱말은 첫 마디에 든다(앞 낱말에 붙은 여는 괄호면 빼고)
+    const starts = at === 0 || OPENERS.includes(first.text[0]!) ? k : k + 2;
+    const segments: Array<[number, number]> = [];
+    let from = starts;
+    for (let j = starts; j <= end; j += 2) {
+      if (j === end || /[,，]$/.test(items[j]!.text)) { segments.push([from, j]); from = j + 2; }
+    }
+    for (const [s, e] of segments.reverse()) {
+      const words = items.slice(s, e + 1).filter((_, index) => index % 2 === 0);
+      const count = words.reduce((sum, item) => sum + item.text.split(NBSP).length, 0);
+      if (words.length < 2 || count > clauseMax) continue;
+      const whole = words.map((item) => item.text).join(NBSP);
+      // 닫는 괄호 뒤 조사까지 든 마지막 마디가 넘치면 따로 둔다 — 빈칸 없는 낱말('별도)이에요.')은 가르지 않는다(5번 (가))
+      if (widthEm(whole) <= NOWRAP_MAX_EM) items.splice(s, e - s + 1, { text: whole, kind: "keep", ...(words[0]!.wbr ? { wbr: true } : {}) });
+    }
+  }
   // 4) 항목 → 조각
   const runs: LineBreakRun[] = [];
   const push = (run: LineBreakRun) => {
@@ -296,6 +331,16 @@ export function lineBreakRuns(text: string): LineBreakRun[] {
     if (next.text === " ") { next.gap = true; continue; }
     next.text = next.text.slice(1);
     runs.splice(k + 1, 0, { text: " ", keep: false, gap: true });
+  }
+  // (차-2) 묶음 바로 앞의 빈칸 하나도 따로 '사이 빈칸' 조각 — WebKit 은 묶음 앞 경계도 줄바꿈 자리로 봐서, 그냥 글 끝 빈칸이 다음 줄 첫머리에 남았다
+  //       (2026-12-10 점검 15차 18 '부가세' / ' 포함, 공과금 155,000원'). 어느 말풍선이든 줄은 빈칸으로 시작하지 않는다
+  for (let k = 1; k < runs.length; k++) {
+    const before = runs[k - 1]!, run = runs[k]!;
+    if (!run.keep || run.wbr || before.keep || before.gap || !before.text.endsWith(" ") || before.text.endsWith("\n ")) continue;
+    if (before.text === " ") { before.gap = true; continue; }
+    before.text = before.text.slice(0, -1);
+    runs.splice(k, 0, { text: " ", keep: false, gap: true });
+    k++;
   }
   if (runs.length === 1 && !runs[0]!.keep) return [{ text: bindLineBreaks(text), keep: false }];
   return runs.map((run) => ({ ...run, text: bindLineBreaks(run.text) }));

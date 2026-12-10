@@ -2,7 +2,8 @@ import raw from "../../data/talk/document-asks.json";
 import type { DocSpec } from "../artifacts/types";
 import { runOwnSignature } from "../sign-link/tool";
 import type { TalkToolContext } from "../talk/tools";
-import { DOCUMENT_ASK_TABLE, documentKind, isDocumentAskText, signatureAsk, type DocumentAskKind } from "./document-asks";
+import { DOCUMENT_ASK_KINDS, DOCUMENT_ASK_TABLE, documentKind, isDocumentAskText, signatureAsk, type DocumentAskKind } from "./document-asks";
+import { blankFields as tableBlankFields, givenFields } from "./document-fields";
 
 /*
  * 서명 흐름에서 문서를 만든 직후 — 같은 차례에 서명 카드를 내거나, 아직 무엇이 필요한지 한 문장(표 data/talk/document-asks.json signNeeds).
@@ -27,14 +28,12 @@ export function signFlowKind(said: readonly string[]): DocumentAskKind | null {
   for (const line of [...said].slice(-FLOW_SAID).reverse()) { const kind = signatureAsk(String(line ?? "")); if (kind) return kind; }
   return null;
 }
-/** 문서의 '확인 필요' 칸 이름 — 표 줄에서 그 칸 바로 앞 칸(같은 이름은 한 번, 넷까지) */
-export function blankFields(spec: DocSpec | null | undefined): string[] {
-  const out: string[] = [];
-  for (const section of spec?.sections ?? []) for (const block of section.blocks) {
-    if (block.type !== "table") continue;
-    for (const row of block.rows) row.forEach((cell, index) => { const label = String(row[index - 1] ?? "").trim(); if (String(cell).trim() === "확인 필요" && label && label !== "확인 필요" && !out.includes(label)) out.push(label); });
-  }
-  return out.slice(0, 4);
+/**
+ * 서명을 막는 빈 칸 이름 — 문서 종류의 칸 표(data/talk/document-asks.json kinds[].fields)에서 서명에 꼭 필요한(required) 칸이 '확인 필요'로 남은 것만.
+ * 묻는 목록(asks)에 없는 칸(연락처 · 생년월일 …)은 막지 않는다(2026-12-10 점검 15차 23 — lib/integrations/document-fields.ts). 종류를 안 주면 표의 모든 종류로 본다
+ */
+export function blankFields(spec: DocSpec | null | undefined, kind?: DocumentAskKind | null): string[] {
+  return [...new Set((kind ? [kind] : DOCUMENT_ASK_KINDS).flatMap((item) => tableBlankFields(spec, item)))];
 }
 const squash = (text: string) => text.replace(/\s+/g, "");
 /** 서명할 사람 이름 — 만든 문서 제목의 한글 낱말(2~4자) 가운데 손님이 이 대화에서 말했고 문서 종류 이름이 아닌 것이 하나뿐일 때, 아니면 '이름은 ○○' 꼴의 손님 말 */
@@ -54,15 +53,30 @@ export function signerName(title: string, said: readonly string[], kind: Documen
 const NUMBER_TERM = new RegExp(DOCUMENT_ASK_TABLE.terms.number, "g"), NAME_TERM = new RegExp(DOCUMENT_ASK_TABLE.terms.name);
 /** 견줄 때의 글 — 빈칸 · 쉼표 · 가운뎃점을 뺀다('11,000원' = '11000원' · '12월 15일' = '12월15일') */
 const flat = (text: string) => text.replace(/[\s,·]/g, "");
-export function signTerms(context: Pick<TalkToolContext, "said" | "history">): string[] {
-  if (!signFlowKind(context.said)) return [];
+/** 이번 말을 계약 조건으로 보나 — 서명 흐름이고, 이번 말이 서명 부탁이거나 · 바로 앞 AI 차례가 코드가 쓴 묻는 글이거나 · 숫자 조건이 minNumbers 개 이상 */
+export function signTermsGate(context: Pick<TalkToolContext, "said" | "history">): boolean {
+  if (!signFlowKind(context.said)) return false;
   const now = String(context.said.at(-1) ?? "");
   const lastAi = [...(context.history ?? [])].reverse().find((item) => item.role === "assistant")?.text ?? "";
+  const asked = isDocumentAskText(lastAi) || SIGN_NEEDS.told.some((mark) => lastAi.includes(mark));
+  return Boolean(signatureAsk(now)) || asked || [...now.matchAll(NUMBER_TERM)].length >= DOCUMENT_ASK_TABLE.terms.minNumbers;
+}
+export function signTerms(context: Pick<TalkToolContext, "said" | "history">): string[] {
+  if (!signTermsGate(context)) return [];
+  const now = String(context.said.at(-1) ?? "");
   const numbers = [...now.matchAll(NUMBER_TERM)].map((match) => flat(match[0]));
   const name = now.match(NAME_TERM)?.[1];
-  const asked = isDocumentAskText(lastAi) || SIGN_NEEDS.told.some((mark) => lastAi.includes(mark));
-  if (!signatureAsk(now) && !asked && numbers.length < DOCUMENT_ASK_TABLE.terms.minNumbers) return [];
   return [...new Set([...(name ? [name] : []), ...numbers])];
+}
+/**
+ * 서명할 문서가 담아야 할 조건 전부 — 이번 말의 숫자 · 이름(signTerms)에 더해 서명 흐름의 손님 말(서명 부탁부터)에 든 칸 표의 값(가게 이름 · 대표자 · 주소 …, givenFields).
+ * 2026-12-10 점검 15차 23: 숫자 · 이름만 보아서, 같은 이름 · 시급 · 시간으로 예전에 만든 계약서(사업장 칸이 빈)를 '이번 문서'로 다시 썼다
+ */
+export function signAllTerms(context: Pick<TalkToolContext, "said" | "history">): string[] {
+  const kind = signFlowKind(context.said);
+  if (!kind || !signTermsGate(context)) return [];
+  const fields = Object.values(givenFields(kind, signFlowLines(context.said)));
+  return [...new Set([...signTerms(context), ...fields])];
 }
 /** 문서 글 전체(제목 · 칸 · 표 · 글) */
 export function documentText(spec: DocSpec | null | undefined): string {
@@ -88,7 +102,7 @@ const fill = (template: string, values: Record<string, string>) => template.repl
 
 /** 서명할 문서에 '확인 필요' 칸이 남았으면 그 칸을 묻는 한 문장을 코드가 써야 할 답(turn.owed)으로 — 남았으면 true */
 export function owedBlanks(context: TalkToolContext, kind: DocumentAskKind, spec: DocSpec | null | undefined): boolean {
-  const blanks = blankFields(spec);
+  const blanks = blankFields(spec, kind);
   if (!blanks.length) return false;
   const line = fill(SIGN_NEEDS.blanks, { title: kind.title, fields: blanks.join(", ") });
   if (context.turn) context.turn.owed = () => line;
@@ -103,7 +117,7 @@ export async function signAfterDocument(context: TalkToolContext, made: { artifa
   const need = (line: string): SignFollow => { if (context.turn) context.turn.owed = () => line; return "needs"; };
   const integrations = context.integrations;
   if (!integrations) return need(SIGN_NEEDS.off);
-  const blanks = blankFields(made.spec);
+  const blanks = blankFields(made.spec, kind);
   if (blanks.length) return need(fill(SIGN_NEEDS.blanks, { title: kind.title, fields: blanks.join(", ") }));
   if (!integrations.ownSign) return "model";
   const name = signerName(made.title, context.said, kind);
