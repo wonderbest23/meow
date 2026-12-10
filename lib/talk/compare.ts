@@ -19,7 +19,7 @@ export type TalkCompare = { emoji?: string; title: string; line: string; columns
 export const COMPARE_LIMITS = { title: 60, line: 200, column: 12, rows: 10, items: 5, name: 80, value: 30, sub: 60, url: 500, source: 60, after: 200, pick: 40, reviews: 10_000_000 } as const;
 /** 믿을 수 있는 픽 표시 말 · 줄의 '후기 N개' — 글은 data/providers/trusted-pick.json 한 곳 */
 export { PICK_TEXT, reviewsText } from "../providers/rank";
-import { rankRows } from "../providers/rank";
+import { oneVatBasis, rankRows } from "../providers/rank";
 /**
  * 대화 안 표 카드에는 상품 줄을 셋까지만 — 상품 줄이 있으면 맨 아래 흰 알약 [모두 보기] → 앱 안 새 화면(큰 표 + 두 칸 격자, 상품 전부 · components/talk-compare-all.tsx).
  * 참고 앱 실측(2026-12-06 측정 폴더 02 · 08: 상품 넷 → 카드에 셋 + [모두 보기], 표만 있는 카드에는 [모두 보기] 없음). 규칙 시험: scripts/talk-compare-all.test.ts
@@ -107,8 +107,9 @@ export function cleanCompare(input: unknown): TalkCompare | null {
  * 작업 서버가 보낸 후기 수 · 픽은 믿지 않는다(출처 페이지에서 코드가 확인한 수가 아니다) — 버리고 값만으로 다시 정한다. 표 줄(rows)은 그대로.
  */
 export function rankedCompare(compare: TalkCompare): TalkCompare {
-  const ranked = rankRows(compare.items.map(({ pick: _pick, reviews: _reviews, ...item }) => ({ ...item, price: item.sub })));
-  return { ...compare, items: ranked.rows.map(({ price: _price, ...item }, index) => ({ ...item, ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}) })) };
+  // 한 카드는 한 부가세 기준(oneVatBasis — 16차 13): '별도' 줄은 보이는 글(sub)도 부가세를 더한 값으로
+  const ranked = rankRows(oneVatBasis(compare.items.map(({ pick: _pick, reviews: _reviews, ...item }) => ({ ...item, price: item.sub }))));
+  return { ...compare, items: ranked.rows.map(({ price, ...rest }, index) => { const { vat: _vat, ...item } = rest as typeof rest & { vat?: unknown }; return { ...item, sub: clipClause(price, COMPARE_LIMITS.sub), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}) }; }) };
 }
 
 /** 이 카드는 같은 AI 차례의 말보다 먼저 놓는다 — 참고 앱은 비교 카드 다음 말풍선이 요약 · 제안(명세 16 §2 · 캡처 16-3) */

@@ -261,15 +261,23 @@ async function main() {
     assert.equal(vatReviews.pick?.text, "부가세를 더해도 가장 저렴하고 후기 12개예요");
     // 포함 줄이 픽이면 '부가세' 말이 없다
     assert.doesNotMatch(flip.pick!.text + pickSentence(flip), /부가세를 더해도/);
-    // 한쪽만 모름 + 10% 안 → 픽 없음(순서 · 나머지는 그대로)
+    // 한쪽만 모름 + 10% 안 → 픽 없음. 2026-12-10 점검 16차 13: 기준을 모르는 줄은 아는 줄 뒤에 선다(예전 기대 '순서는 그대로 — 모름 업체 먼저'를 바꿈:
+    //   한 카드는 한 기준으로 줄을 세운다 — 기준을 모르는 100,000원을 포함 105,000원 앞에 두면 다른 기준의 숫자를 그대로 견준 순서가 된다)
     const unsure = rankRows([row("모름 업체", "100,000원", "a.kr"), row("포함 업체", "105,000원(부가세 포함)", "b.kr")]);
     assert.equal(unsure.pick, null, "모름 100,000 vs 포함 105,000 — 5% 차이");
-    assert.deepEqual(unsure.rows.map((item) => item.name), ["모름 업체", "포함 업체"], "순서는 그대로");
+    assert.deepEqual(unsure.rows.map((item) => item.name), ["포함 업체", "모름 업체"], "기준을 아는 줄이 먼저 · 모르는 줄은 뒤");
+    assert.equal(unsure.verdict.kind, "unsure", "모름 문장");
     assert.ok(unsure.ordered, "순서 말은 그대로");
     const unsure2 = rankRows([row("포함 업체", "100,000원(VAT 포함)", "a.kr"), row("모름 업체", "108,000원", "b.kr")]);
     assert.equal(unsure2.pick, null, "위가 아는 기준 · 둘째가 모름 · 8% 차이");
-    // 한쪽만 모름이어도 10% 이상 차이면 픽은 남는다 · 둘 다 모름이면 같은 기준이라 남는다
-    assert.equal(rankRows([row("모름 업체", "100,000원", "a.kr"), row("포함 업체", "110,000원(부가세 포함)", "b.kr")]).pick?.text, "가장 저렴해요", "10% 차이");
+    // 아는 줄이 모르는 줄보다 10% 이상 낮으면 픽은 남는다 · 둘 다 모름이면 같은 기준이라 남는다.
+    // 16차 13: 모르는 줄이 더 낮으면(예전 기대: 모름 100,000 vs 포함 110,000 → 모름 업체가 픽) 모르는 줄은 아는 줄 뒤 · 픽 없음 · '뒤에 두었어요' 모름 문장으로 바꿈
+    //   (기준을 모르는 줄에 '믿을 수 있는 픽'을 주면 다른 기준의 숫자를 그대로 견준 픽이 된다)
+    assert.equal(rankRows([row("포함 업체", "100,000원(부가세 포함)", "a.kr"), row("모름 업체", "110,000원", "b.kr")]).pick?.text, "가장 저렴해요", "아는 줄이 10% 낮음");
+    const lower = rankRows([row("모름 업체", "100,000원", "a.kr"), row("포함 업체", "110,000원(부가세 포함)", "b.kr")]);
+    assert.equal(lower.pick, null, "모르는 줄이 더 낮음 — 픽 없음");
+    assert.deepEqual(lower.rows.map((item) => item.name), ["포함 업체", "모름 업체"]);
+    assert.equal(pickSentence(lower), "부가세 기준이 적힌 곳 중 가장 낮은 값은 포함 업체(110,000원, 부가세 포함)예요. 모름 업체(100,000원)는 더 낮지만 부가세가 들어간 값인지 적혀 있지 않아 뒤에 두었어요. 함께 견줘 보세요.");
     assert.equal(rankRows([row("가", "100,000원", "a.kr"), row("나", "101,000원", "b.kr")]).pick?.text, "가장 저렴해요", "둘 다 모름");
     // 실제 줄 — 헬프미(공과금 별도 = 모름) vs 코워크시티 법인설립지원센터(부가세 별도 ×1.1 = 330,000): 37% 차이라 헬프미가 픽
     const corp = PRICED_SERVICES.find((service) => service.id === "corp-registration")!;
@@ -278,7 +286,8 @@ async function main() {
       { name: "헬프미 주식회사 일반", price: "수수료 240,900원(공과금 155,000원 별도)", url: "https://reg.help-me.kr/pricing/a", unit: "대행 수수료" },
     ];
     const card = tools.priceCompareCard(corp, "법인 설립 대행 비용", "", real, "corp")!;
-    assert.deepEqual(card.compare.items.map((item) => item.sub), ["수수료 240,900원(부가세 포함, 공과금 155,000원 별도)", "건당 300,000원(부가세 별도)"]);
+    // 16차 13: 한 카드에 '포함' 줄과 '별도' 줄 — '별도' 줄은 부가세를 더한 값으로(페이지가 올린 값은 괄호에). 예전 기대 '건당 300,000원(부가세 별도)' 그대로를 바꿈
+    assert.deepEqual(card.compare.items.map((item) => item.sub), ["수수료 240,900원(부가세 포함, 공과금 155,000원 별도)", "건당 330,000원(부가세 포함 · 올린 값 300,000원)"]);
     assert.equal(card.compare.items[0]!.pick, "가장 저렴해요");
     const tail = tools.priceTail(corp, real, [], "", { label: "법인 설립 대행 비용" });
     assert.ok(tail.includes("가장 저렴한 곳은 수수료 240,900원(부가세 포함, 공과금 155,000원 별도)인 헬프미 주식회사 일반이에요."), tail);

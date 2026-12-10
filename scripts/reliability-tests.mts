@@ -337,6 +337,7 @@ suites.push("rule-apply-prefill-known"); // 손님 대화 점검 12 · 13차(202
 suites.push("rule-sign-doc-terms"); // 손님 대화 점검 14차(2026-12-10) — 서명 카드 곁엔 늘 서명할 그 문서 카드 · 손님이 새 조건을 주면 서명할 문서는 그 조건을 담음(예전 같은 종류 빈 문서를 그대로 쓰지 않고 이번 대화의 조건으로 새로 만듦) · 묻는 것은 표의 목록 전부를 한 번에 · 서명 카드 차례의 글은 카드를 가리켜 또 묻지 않음 (줄바꿈 — 숫자 + 단위는 괄호가 붙어도 한 묶음 · 따옴표 제목 · '/'로 시작하는 줄 없음은 rule-line-break-binding 8번 · 픽은 보이는 같은 부가세 기준끼리는 rule-pick-always-guides 10번 · 예 · 아니오 질문의 빈 갈래는 rule-source-latin-words 4-1번)
 suites.push("rule-sign-doc-fields"); // 손님 대화 점검 15차(2026-12-10) — 서명 문서의 칸은 표 한 곳(빈 칸 검사가 물을 수 있는 칸 = 묻는 목록 · 꼭 필요하지 않은 칸은 막지 않음) · 손님이 준 값은 모두 문서에(AI fields + 손님 말에서 코드가) · 문서를 만들거나 빈 칸을 묻는 차례엔 늘 그 문서 카드 · 다 받으면 문서 카드 + 서명 카드 (속사정 '검색 결과가 …'는 rule-no-internal-state 6번 · 빈칸으로 시작하는 줄 없음 · 긴 괄호 무리 안 짧은 말 묶음은 rule-line-break-binding 9번)
 suites.push("rule-sign-doc-ready"); // 손님 대화 점검 16차(2026-12-10) — 서명할 문서는 다 채워진 문서: '확인 필요'가 하나라도 남으면 서명 카드 없음(자체 서명 · 업체 서명 · 모음함 문서 모두) · 법이 적으라고 한 칸(근로기준법 제17조 · 시행령 제8조 · 기간제법 제17조 · 제43조)은 첫 말 목록에 모두 · 계약 체결일은 오늘 · 꼭 필요하지 않은 줄은 뺌 · 빠진 칸만 다시 묻기 · 서명 칸은 서명 전 빈칸 · 보기 시트 머리에 파일 종류 꼬리 없음 · 문서 글은 묶음 그리기
+// 손님 대화 점검 16차(2026-12-10) 가격 — 한 카드는 한 부가세 기준('포함' 줄과 '별도' 줄이 함께면 '별도' 줄은 부가세를 더한 값 · 페이지 값은 괄호에 · 기준을 모르는 줄은 아는 줄 뒤) · 로고 · 통신판매업 신고 대행 가격 페이지 더함 — 새 스위트 없이 rule-pick-always-guides 11 · 12 · rule-trusted-pick 12 · rule-price-page-readers 1 · 2 가 돈다
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

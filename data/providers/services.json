@@ -503,7 +503,19 @@
       ],
       "next": "provider_page",
       "emoji": "🛒",
-      "sources": [],
+      "sources": [
+        {
+          "id": "hwangadmin-mail-order",
+          "name": "황윤상 행정사 사무소",
+          "reader": "admin-office-fee",
+          "url": "https://hwangadmin.com/work/mail-order-business-report/",
+          "unit": "건당 대행료",
+          "area": "전국",
+          "self": true,
+          "vat": "excluded",
+          "vatSaid": "행정사 수임료 기본 300,000원부터 — 모든 행정사 수임료는 부가가치세(VAT 10%) 별도입니다."
+        }
+      ],
       "none": {
         "say": "통신판매업 신고는 대행 없이 정부24에서 직접 온라인으로 할 수 있어요. 사업장이 있는 구청이 받아요.",
         "sources": [
@@ -558,6 +570,28 @@
           "area": "전국",
           "self": true,
           "rows": "guide"
+        },
+        {
+          "id": "neverdesigning",
+          "name": "네버디자이닝",
+          "reader": "neverdesigning-pricing",
+          "url": "https://neverdesigning.com/pricing/",
+          "unit": "디자인 값",
+          "area": "전국",
+          "self": true,
+          "vat": "included",
+          "vatSaid": "로고·CI 디자인 가격 안내 — 전문로고 30 33만 원부터 고급로고 500 550만 원까지 (VAT 포함) · 카드마다 (vat포함)"
+        },
+        {
+          "id": "flowworks-logo",
+          "name": "플로우웍스",
+          "reader": "flowworks-logo-table",
+          "url": "https://flowworks.io/blog/logo-design-cost",
+          "unit": "디자인 값",
+          "area": "전국",
+          "self": true,
+          "vat": "excluded",
+          "vatSaid": "플로우웍스는 로고를 유형별 정가로 운영합니다. 아래가 실제 상품 단가입니다(VAT 별도)."
         }
       ],
       "zero": {
@@ -590,5 +624,5 @@
       }
     }
   ],
-  "sources_about": "sources: 가격을 공개한 페이지를 코드가 직접 읽는 곳(lib/providers/seed.ts). url 의 {page} 는 pages 표(data/providers/sources/*.json)에서 지역으로 고른다. robots.txt 가 막은 곳은 넣지 않는다(2026-12-09 확인: bisangju.com 은 모든 봇을 막아 뺐고, stage9.co.kr 은 AI 쓰임을 막아 뺐다). 빈 줄([])은 가격을 모아 둔 공개 페이지를 아직 못 찾은 서비스 — 웹 검색으로만 찾는다 2026-12-09 4차: 법인설립(헬프미 · 코워크시티 법인설립지원센터) · 상표(상표맨 · 헬프미 상표) · 단말기(포스커넥트 안내 시세)를 더했다 — 모두 robots.txt 가 열어 둔 공개 가격 페이지. area 전국 = 지역이 없는 온라인 대행 · 기기 줄, self = 읽는 페이지가 곧 가격 페이지. 크몽(로고)은 페이지 아래에 자동 수집 금지를 적어 두어 넣지 않았고, 숨고는 우리 읽기를 막았고(403), 간판 · 통신판매업 신고 대행은 가격을 적은 공개 페이지를 찾지 못했다. vat · vatSaid: 그 페이지가 스스로 적은 부가세 기준(included · excluded)과 그 말 — 2026-12-10 각 페이지를 GET 해서 확인한 것만(코워크시티 지점 목록 · 작심스페이스 · 크몽 · 포스커넥트는 값의 부가세 기준을 적지 않았고, 코워크시티 법인설립지원센터는 상품마다 JSON-LD 가 따로 적어 줄 글에 이미 있다). 줄 가격 글에 표시가 없을 때만 쓴다(lib/providers/tools.ts shownRanking)"
+  "sources_about": "sources: 가격을 공개한 페이지를 코드가 직접 읽는 곳(lib/providers/seed.ts). url 의 {page} 는 pages 표(data/providers/sources/*.json)에서 지역으로 고른다. robots.txt 가 막은 곳은 넣지 않는다(2026-12-09 확인: bisangju.com 은 모든 봇을 막아 뺐고, stage9.co.kr 은 AI 쓰임을 막아 뺐다). 빈 줄([])은 가격을 모아 둔 공개 페이지를 아직 못 찾은 서비스 — 웹 검색으로만 찾는다 2026-12-09 4차: 법인설립(헬프미 · 코워크시티 법인설립지원센터) · 상표(상표맨 · 헬프미 상표) · 단말기(포스커넥트 안내 시세)를 더했다 — 모두 robots.txt 가 열어 둔 공개 가격 페이지. area 전국 = 지역이 없는 온라인 대행 · 기기 줄, self = 읽는 페이지가 곧 가격 페이지. 크몽(로고)은 페이지 아래에 자동 수집 금지를 적어 두어 넣지 않았고, 숨고는 우리 읽기를 막았고(403), 간판 · 통신판매업 신고 대행은 가격을 적은 공개 페이지를 찾지 못했다. vat · vatSaid: 그 페이지가 스스로 적은 부가세 기준(included · excluded)과 그 말 — 2026-12-10 각 페이지를 GET 해서 확인한 것만(코워크시티 지점 목록 · 작심스페이스 · 크몽 · 포스커넥트는 값의 부가세 기준을 적지 않았고, 코워크시티 법인설립지원센터는 상품마다 JSON-LD 가 따로 적어 줄 글에 이미 있다). 줄 가격 글에 표시가 없을 때만 쓴다(lib/providers/tools.ts shownRanking). 2026-12-10 점검 16차: 로고(네버디자이닝 가격 안내 — 부가세 포함, 플로우웍스 로고 단가표 — 부가세 별도) · 통신판매업 신고 대행(황윤상 행정사 사무소 수임료 — 부가세 별도)을 더했다 — 모두 robots.txt 가 열어 둔(네버디자이닝 · 황윤상 행정사는 AI 읽기도 명시해 허용) 공개 가격 페이지이고 이용약관에 자동 읽기 금지가 없다. 넣지 않은 곳: 위워크(403) · 리저스(봇 차단 화면) · office-hub(429) · 다나와(403) — 우리 읽기를 막음, 레드프린팅(robots.txt 가 AI 쓰임을 막음), 반디로고(https 없음), 패스트파이브 · 라우드소싱(가격이 페이지 글에 없음 — 화면에서 그림), 토스플레이스 · 페이히어(기기 값을 적지 않음 — 대리점 정책 · 무료), 하나정보 키오스크(카드 가맹 조건에 매인 값), 디자인다름(경기 구리 한 곳 · 조립 · 시공비를 뺀 부품 단가라 견적 값이 아님). 부산 1인 소호 · 공유오피스 자리 · 간판 제작 · 카드 단말기 · 키오스크는 이번에도 값을 직접 올린 공개 페이지를 더 찾지 못했다"
 }
