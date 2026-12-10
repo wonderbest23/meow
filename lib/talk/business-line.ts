@@ -1,4 +1,5 @@
 import raw from "../../data/talk/business-line.json";
+import { BUSINESS_KINDS } from "../plan-builder/business-kinds";
 
 /*
  * 사업과 상관없는 말에 답한 뒤 붙이는 '사업으로 잇는 한 줄' — 문장은 표(data/talk/business-line.json) 한 곳에서 코드가 만든다.
@@ -7,20 +8,47 @@ import raw from "../../data/talk/business-line.json";
  *   ① 문장: 저장된 사업 이름(짧을 때만) + 정해진 한 문장 — 상태 덩어리(/api/talk)에 머리 BUSINESS_LINE_HEAD 와 함께 싣는다
  *   ② 지침(lib/talk/prompt.ts GENERAL_STEER): 그 문장을 글자 그대로 제 문단으로 — 지침에는 한국어 문장이 없다
  *   ③ 확정 답(lib/talk/engine.ts): 그 문장이 답에 있으면 맨 끝 문단에 그 한 문장만(같은 문단 · 뒤의 다른 권유 문장은 뺀다). 손님 말이 벗어났는지는 코드가 가르지 않는다(AI 가 판단)
- * 규칙 시험: scripts/rule-off-topic-tail.test.ts
+ *   ④ 사업 이름은 손님이 지금 하는 사업이 분명할 때만(2026-12-11 점검 18차 22: 꽃집 · 중고 명품 가방 · 네일숍 · 쿠키 · 카페를 차례로 말한 대화 끝에
+ *      "중고 명품 가방 일로 …" — 저장된 사업만 보고 대화를 보지 않았다). 손님이 한 말에서 세부 업종 사전(lib/plan-builder/business-kinds.ts)으로 사업 종류를 찾아,
+ *      말한 종류가 없거나 · 하나뿐이고 저장된 사업과 같을 때만 이름을 단다. 아니면 표의 사업 이름 없는 문장(noBusiness)
+ *   ⑤ 확정 답: AI 가 표의 꼴(withBusiness · noBusiness)로 다른 문장을 쓰면 상태 덩어리가 준 문장으로 바꾼다
+ * 규칙 시험: scripts/rule-off-topic-tail.test.ts · scripts/rule-steer-line-current-business.test.ts
  */
 const TABLE = raw as { head: string; withBusiness: string; noName: string; noBusiness: string; businessMax: number };
 export const BUSINESS_LINE_HEAD = TABLE.head;
 
-/** 그 한 문장 — 저장된 사업이 있으면 그 이름(길면 '사업'), 없으면 사업 준비 */
-export function businessLine(business: { title: string } | null): string {
+/** 글에서 찾은 세부 업종(사전의 줄 번호) — 앞선 줄이 이긴다(스터디카페가 카페보다 먼저: 찾은 낱말은 지우고 다음 줄을 본다) */
+function kindsIn(text: string): Set<number> {
+  const found = new Set<number>();
+  let rest = text;
+  BUSINESS_KINDS.forEach(([test], index) => {
+    if (rest.search(test) < 0) return;
+    found.add(index);
+    rest = rest.replace(new RegExp(test.source, test.flags.includes("g") ? test.flags : `${test.flags}g`), " ");
+  });
+  return found;
+}
+/**
+ * 저장된 사업이 손님이 지금 하는 사업으로 분명한가 — 손님이 한 말(said)에 사업 종류가 없거나, 하나뿐이고 저장된 사업의 종류와 같을 때만.
+ * 여러 사업을 말했거나 다른 사업을 말했거나 저장된 사업의 종류를 모르면(말한 종류가 있을 때) 분명하지 않다
+ */
+function savedIsCurrent(title: string, said: readonly string[]): boolean {
+  const talked = kindsIn(said.join("\n"));
+  if (talked.size === 0) return true;
+  const own = kindsIn(title);
+  return own.size === 1 && talked.size === 1 && talked.has([...own][0]!);
+}
+
+/** 그 한 문장 — 저장된 사업이 지금 하는 사업으로 분명하면 그 이름(길면 '사업'), 아니면(저장된 사업 없음 · 여러 사업 · 다른 사업) 사업 이름 없는 문장 */
+export function businessLine(business: { title: string } | null, said: readonly string[] = []): string {
   if (!business) return TABLE.noBusiness;
   const title = business.title.replace(/\s+/g, " ").trim();
+  if (!savedIsCurrent(title, said)) return TABLE.noBusiness;
   const name = title && title.length <= TABLE.businessMax && !/[A-Za-z]/.test(title) ? title : TABLE.noName;
   return TABLE.withBusiness.replace("{business}", name);
 }
-/** 상태 덩어리에 싣는 줄 */
-export const businessLineState = (business: { title: string } | null) => `${TABLE.head} ${businessLine(business)}`;
+/** 상태 덩어리에 싣는 줄 — said 는 이 대화에서 손님이 한 말(지난 말 + 이번 말) */
+export const businessLineState = (business: { title: string } | null, said: readonly string[] = []) => `${TABLE.head} ${businessLine(business, said)}`;
 /** 상태 덩어리에서 그 문장을 다시 읽는다(없으면 빈 글) */
 export function businessLineIn(state: string): string {
   const at = state.indexOf(TABLE.head);
@@ -28,6 +56,10 @@ export function businessLineIn(state: string): string {
 }
 
 const squash = (text: string) => text.replace(/\s+/g, "");
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** 표의 꼴로 쓴 잇는 줄 — '{아무 사업} 일로 도울 것이 있으면 말씀해 주세요.' · 사업 이름 없는 문장. AI 가 상태가 준 문장 대신 다른 이름을 달아도 이 꼴이면 그 문장으로 바꾼다 */
+const [withHead = "", withTail = ""] = TABLE.withBusiness.split("{business}");
+const SHAPED = new RegExp(`(?<=^|[\\s.!?])(?:${escape(withHead)}[가-힣0-9][가-힣0-9 ]{0,${TABLE.businessMax * 2}}?${escape(withTail)}|${escape(TABLE.noBusiness)})`, "g");
 const splitSentences = (text: string) => text.trim().split(/(?<=[.!?。])\s+/).filter(Boolean);
 /** 권유 문장 — 그 줄과 같은 문단에 덧붙은 '…하시면 … 드릴 수 있어요 / 드릴게요 / 말씀해 주세요' */
 const OFFER = /(?:시면|면)\s[^.!?]*(?:드릴\s?수\s?있어요|드릴게요|드려요|말씀해\s?주세요)[.!]?$/;
@@ -37,6 +69,7 @@ const OFFER = /(?:시면|면)\s[^.!?]*(?:드릴\s?수\s?있어요|드릴게요|�
  * 그 문장이 없으면 그대로(사업 이야기 답 · 인사 — 손님 말을 코드가 가르지 않는다)
  */
 export function businessLineTail(text: string, line: string): string {
+  if (line) text = text.replace(SHAPED, () => line);
   if (!line || !squash(text).includes(squash(line))) return text;
   const paragraphs = text.split(/\n[ \t]*\n/).map((paragraph) => {
     const lines = paragraph.split("\n").map((row) => {
