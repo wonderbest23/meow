@@ -107,11 +107,23 @@
         "word": "부가세"
       }
     ],
-    "plainAbout": "plain: 손님 글에 영문 그대로 두지 않고 쉬운 말로 바꾸는 파일 이름(2026-12-10 점검 12차 22 '메뉴판 이미지나 PDF를 바로 만들어 드릴 수 있어요') — 뒤 조사는 쉬운 말 받침에 맞춘다(를→을 · 가→이 · 는→은 · 와→과 · 나→이나 · 예요→이에요), '<낱말> 파일'은 한 번만. 파일 이름(메뉴판.pdf) · 주소 속 글자는 그대로. allowed 와 겹치지 않는다. 규칙 시험: scripts/rule-off-topic-tail.test.ts 1",
+    "plainAbout": "plain: 손님 글에 영문 그대로 두지 않고 쉬운 말로 바꾸는 파일 이름(2026-12-10 점검 12차 22 '메뉴판 이미지나 PDF를 바로 만들어 드릴 수 있어요') — 뒤 조사는 쉬운 말 받침에 맞춘다(를→을 · 가→이 · 는→은 · 와→과 · 나→이나 · 예요→이에요), '<낱말> 파일'은 한 번만. 파일 이름(메뉴판.pdf) · 주소 속 글자는 그대로. allowed 와 겹치지 않는다. 규칙 시험: scripts/rule-off-topic-tail.test.ts 1 2026-12-10 점검 13차 23: 문서 카드 정보 줄의 종류 칸('10KB · docx')도 이 표로 쉬운 말('10KB · 워드 파일' — lib/artifacts/doc-card.ts docKindWord, 대소문자 무시) · 규칙 시험: scripts/rule-sign-promise-kept.test.ts 5",
     "plain": [
       {
         "term": "PDF",
         "word": "문서 파일"
+      },
+      {
+        "term": "docx",
+        "word": "워드 파일"
+      },
+      {
+        "term": "pptx",
+        "word": "파워포인트 파일"
+      },
+      {
+        "term": "xlsx",
+        "word": "엑셀 파일"
       }
     ]
   },
@@ -119,5 +131,20 @@
     "about": "손님 글의 겹친 말 고치기(2026-12-10 점검 8차 17 · 22). stacked: '…시면, 원하시면 …'처럼 조건 마디 둘이 잇달면 뒤 것을 뺀다. phone: 이름 바로 뒤 괄호에 전화번호만 있으면 — 사이트 이름 뒤는 '…사이트나 전화 1533-0100', 다른 이름 뒤는 '(전화 …)'. 읽는 곳: lib/talk/customer-words.ts customerText ⑩ · 규칙 시험: scripts/rule-source-latin-words.test.ts",
     "stacked": "([가-힣]+(?:시|으시)면)[ \\t]*,[ \\t]*(?:원하시면|필요하시면|괜찮으시면)[ \\t]+",
     "phone": "(?:0\\d{1,2}-\\d{3,4}-\\d{4}|1\\d{3}-\\d{4})"
+  },
+  "state": {
+    "about": "손님 글은 안의 사정을 설명하지 않는다(2026-12-10 점검 13차 18 '검색이 지금 막혀서 대행 업체 가격은 확인하지 못했어요.' · '앞서 안내한 대로 …' · '잠시 뒤에 … 다시 찾아 드릴까요?'). patterns: 안의 사정(검색이 막힘 · 검색 한도 · 도구 · 오류)을 말하는 문장 모양 — 그 문장은 결과의 사실 한 줄(line, 값 말 priceWords 가 든 문장이면 priceLine)로 바꾸고, 같은 줄이 이미 있으면 뺀다. retry: 그런 문장이 있던 글의 '잠시 뒤에 다시 찾아 드릴까요?' 꼴 문장은 뺀다. referBack: 앞 차례를 가리키는 여는 말('앞서 안내한 대로') — 그 말만 빼고 사실은 그대로 둔다. rule: 지침(lib/talk/prompt.ts beginner)에 싣는 같은 규칙. 읽는 곳: lib/talk/customer-words.ts customerText ⑫ · 규칙 시험: scripts/rule-no-internal-state.test.ts",
+    "patterns": [
+      "검색(?:이|은|도|을|를)?\\s*(?:지금|잠시|현재|일시적으로)?\\s*(?:막혀|막혔|막힌|막혀서|안\\s*돼|안\\s*되|되지\\s*않|불가|어려워|어렵|제한|멈춰|끊겨|실패)",
+      "검색\\s*(?:한도|횟수|수를\\s*다|수가\\s*다|제한)",
+      "(?:도구|툴|시스템|서버)(?:가|를|에|에서|의|로)?\\s*[^.!?\\n]{0,15}?(?:오류|에러|문제가|실패|막혀|안\\s*돼|작동하지)",
+      "(?:오류|에러)(?:가|로|때문|이\\s*나|가\\s*나)"
+    ],
+    "priceWords": "가격|비용|값|요금|수수료|견적|대행료|기장료|이용료|임대료",
+    "line": "이번에는 확인하지 못했어요.",
+    "priceLine": "이번에는 가격을 확인하지 못했어요.",
+    "retry": "(?:잠시|조금|나중에|이따가?)\\s*(?:뒤에|후에|있다가)?\\s*[^.!?\\n]{0,30}?다시\\s*[^.!?\\n]{0,12}?(?:드릴까요|드릴게요|볼까요|해\\s*볼게요)",
+    "referBack": "(?:앞서|아까|이전에|위에서|앞에서|먼저)\\s*(?:안내|말씀|설명|알려)\\s*(?:해\\s*)?(?:드린|드렸던|드렸듯이|드린\\s*것처럼|한|했던|했듯이)\\s*(?:것처럼|대로|바와\\s*같이|내용대로)?\\s*[,，]?\\s*",
+    "rule": "Never explain the service's own state to the founder: no words about search being blocked or unavailable, search limits, tools, systems or errors. When something was not found or could not be checked, say it as a plain fact about the result (\"이번에는 가격을 확인하지 못했어요.\"). Do not refer back to earlier answers (nothing like \"앞서 안내한 대로\" or \"앞서 말씀드린 것처럼\") - state the fact again in full."
   }
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { DocBody, DocViewer } from "../../../components/talk-doc-viewer";
-import { cleanDocMeta, DOC_CARD_TEXT, docLoad, docMetaHref, docMetaLine, docPreviewHref, docTaskLine, type DocFileMeta } from "../../../lib/artifacts/doc-card";
+import { cleanDocMeta, DOC_CARD_TEXT, docKindWord, docLoad, docMetaHref, docMetaLine, docPreviewHref, docTaskLine, type DocFileMeta } from "../../../lib/artifacts/doc-card";
 import { cleanDocSpec } from "../../../lib/artifacts/document";
 import { DOC_FORMAT_INFO, type DocSpec, type TalkArtifactCard } from "../../../lib/artifacts/types";
 import styles from "./doc-card.module.css";
@@ -51,7 +51,7 @@ export function DocCard({ card }: { card: TalkArtifactCard }) {
   const ext = format ? DOC_FORMAT_INFO[format].ext : "";
   const name = info.meta?.name ?? (ext ? `${card.title}.${ext}` : card.title);
   const base = ext && name.endsWith(`.${ext}`) ? name.slice(0, -(ext.length + 1)) : name;
-  const line = info.meta ? docMetaLine(info.meta) : ext;
+  const line = info.meta ? docMetaLine(info.meta) : format ? docKindWord(format) : "";
   const preview = info.preview;
   const show = () => setOpen(true);
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); show(); } };

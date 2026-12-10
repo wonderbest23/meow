@@ -2,7 +2,7 @@
  * 대화 안 문서 — 할 일 카드 · 파일 카드 · 보기 시트 · 보관함 '대화에서 보기'를 실제로 눌러 본다(2026-12-06 참고 앱 실측 415~417 · 값 lib/measured/registry.json doc-card/* · doc-viewer/* · 단위 규칙 scripts/talk-doc-card.test.ts).
  *   장면: 합성 미리보기(가짜 AI) 운영자 syn-1 · 결과물 스위치 켬. 대화에서 'PDF 문서 만들어 줘' → 가짜 AI 가 문서 도구를 부른다(실제 AI 0).
  *   카드   할 일 카드(70 · 21 · #F4F4F4 · '… 만들기' / '완료 · 때' 회색) 아래 파일 카드(288 · 둘레 4 · 미리보기 158(글이 그려짐) · 띠 66 · PDF 빨강 아이콘 · 글 왼끝 56)
- *          정보 줄 '쪽 · 크기 · pdf' — 크기는 받는 파일 바이트 수와 같다
+ *          정보 줄 '쪽 · 크기 · 문서 파일'(종류는 쉬운 말 — 13차 23) — 크기는 받는 파일 바이트 수와 같다
  *   시트   카드를 누르면 아래 시트: 위끝 61 · ✕ · 이름(.pdf) · 저장 · 공유 차례 · 원 바깥 23 · 저장↔공유 9 · 원 위 35 · 글 왼끝 20 · 초점이 시트 안 · 저장 = 그 판 파일
  *          Esc(뒤로 표) 로 닫힘 · 다시 열어 ✕ 로 닫힘
  *   보관함 문서 줄 ⋯ '대화에서 보기' → 그 문서 카드가 든 말이 화면 안(data-talk-found)
@@ -58,7 +58,7 @@ export default async function docCard({ page, BASE, width, check, violations, sl
   if (!near(f.icon.w, mv("doc-card/file.iconWidth")) || !near(f.icon.h, mv("doc-card/file.iconHeight")) || !near(f.icon.left, mv("doc-card/file.iconLeft")) || !near(f.icon.mid, 0) || hex(f.icon.bg) !== mv("doc-card/file.pdfColor")) bad(`종류 아이콘 ${JSON.stringify(f.icon)} ≠ 실측(PDF 빨강 · 띠 가운데)`);
   if (!near(f.textLeft, mv("doc-card/file.textLeft")) || !near(f.toMeta, mv("doc-card/file.nameToMeta")) || hex(f.metaColor) !== mv("doc-card/file.metaColor")) bad(`이름 · 정보 줄 자리 ${f.textLeft} · ${f.toMeta} · ${f.metaColor}`);
   if (!f.previewText) bad("미리보기에 문서 글이 그려지지 않았어요");
-  if (meta && !/^\d+페이지 · \d+(KB|\.\dMB) · pdf$/.test(meta)) bad(`정보 줄 '${meta}' ≠ '쪽 · 크기 · pdf'(실측 차례 ${mv("doc-card/file.metaWords").join(" · ")})`);
+  if (meta && !/^\d+페이지 · \d+(KB|\.\dMB) · 문서 파일$/.test(meta)) bad(`정보 줄 '${meta}' ≠ '쪽 · 크기 · 문서 파일'(실측 차례 ${mv("doc-card/file.metaWords").join(" · ")} · 종류는 쉬운 말 — 13차 23)`);
   await check(page, "대화 문서 카드", width);
 
   // 보기 시트

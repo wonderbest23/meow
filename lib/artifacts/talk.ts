@@ -3,6 +3,7 @@ import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { isDocFormat } from "./document";
 import type { ImageShape } from "./image";
 import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailure, type MakeResult } from "./service";
+import { signAfterDocument } from "../integrations/sign-follow";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -53,14 +54,19 @@ export function artifactCard(id: string, result: Extract<MakeResult, { ok: true 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const idOf = (value: unknown) => (isArtifactId(value) ? value : null);
 
-function finish(context: TalkToolContext, callId: string, result: MakeResult) {
+async function finish(context: TalkToolContext, callId: string, result: MakeResult) {
   if (!result.ok) return { error: FAIL[result.code], ...(result.why ? { detail: result.why } : {}) };
   const card = artifactCard(callId, result);
   context.emit({ type: "card", card });
   context.turn?.say.push(card.line);
-  return { status: "made", artifact_id: result.summary.id, kind: result.summary.kind, title: result.summary.title, version: result.version.version, created: result.created, note: "It is saved in 모음함 and shown as a card. Tell the founder in one short line; do not describe the code or the file contents. Your turn ends here." };
+  // 서명 흐름에서 만든 문서면 같은 차례에 서명 카드 또는 무엇이 더 필요한지 한 문장(2026-12-10 점검 13차 23 — lib/integrations/sign-follow.ts)
+  const content = result.version.content;
+  const sign = result.summary.kind === "document" ? await signAfterDocument(context, { artifactId: result.summary.id, title: result.summary.title, spec: content.kind === "document" ? content.spec : null }, callId) : null;
+  const next = sign === "model" ? "Now, in this same turn, call request_signature with document \"latest\" and the signer the founder named." : sign ? "The service has shown what comes next for the signature (the signing card or the one thing still needed). Your turn ends here: write nothing more." : "Tell the founder in one short line; do not describe the code or the file contents. Your turn ends here.";
+  return { status: "made", artifact_id: result.summary.id, kind: result.summary.kind, title: result.summary.title, version: result.version.version, created: result.created, ...(sign ? { sign } : {}), note: `It is saved in 모음함 and shown as a card. ${next}` };
 }
-const made = (result: unknown) => (result as { status?: unknown } | null)?.status === "made";
+/** 만들었으면 차례를 닫는다 — 서명 흐름에서 업체 서명(받을 곳이 더 필요)이면 AI 가 같은 차례에 request_signature 를 부르도록 닫지 않는다 */
+const made = (result: unknown) => (result as { status?: unknown } | null)?.status === "made" && (result as { sign?: unknown }).sign !== "model";
 const COMMON = {
   title: { type: "string", description: "Short Korean name for it (2-30 characters), e.g. 매출 장부 · 가게 홍보 포스터 · 3월 행사 안내." },
   request: { type: "string", description: "What the founder asked for, in their words plus details you agreed on (one to five sentences). For an edit, only the change." },

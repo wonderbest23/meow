@@ -5,6 +5,7 @@
  *   자판을 흉내 낸다: 글 칸 초점(탭 줄이 걷힘) + 화면 높이 줄이기, 초점 빼기(탭 줄이 돌아옴) + 화면 높이 되돌리기 — 네 상태마다 잰다.
  * 휴대폰 폭에서만(PC 배치 없음). 가짜 AI 대본: '어느 쪽부터 할지 물어봐' → 글 한 줄 + 보기 칩 둘(scripts/synthetic-e2e/fake-anthropic.mjs). 실제 AI 0.
  * 고친 곳: app/plan/talk/Talk.tsx — 대화 칸 · 대화 줄의 크기가 바뀌면(자판 · 탭 줄 · 칩) 맨 아래에 붙어 있던 화면은 맨 아래로 다시 붙는다.
+ * 13차 17: '답이 끝난 직후'(기다림 없이 두 그림 차례) 상태도 잰다 — 붙음은 손님이 위로 올렸을 때만 풀린다(app/plan/talk/talk-stick.ts · scripts/rule-talk-stick.test.ts).
  */
 import { mv } from "../../lib/measured/index.mjs";
 
@@ -39,8 +40,8 @@ export async function walkBottom({ page, BASE, sleep, width, onState }) {
     const label = deepest === last ? (last.getAttribute("data-talk-choices") !== null ? "보기 칩" : last.getAttribute("data-talk-message") ?? last.className) : `${last.getAttribute("data-talk-message") ?? last.className} 안 '${(deepest.textContent ?? deepest.tagName).trim().slice(0, 20)}'`;
     return { over: Math.round(bottom - floor), what: label };
   });
-  const settle = async () => { await sleep(120); await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); await sleep(120); };
 
+  const settle = async () => { await sleep(120); await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); await sleep(120); };
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "domcontentloaded", timeout: 120000 });
   await until("입력칸", () => page.$("[data-talk-composer] textarea")).catch(() => null);
   const agreed = await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) })).then(r => r.status)`).catch(() => 0);
@@ -54,7 +55,10 @@ export async function walkBottom({ page, BASE, sleep, width, onState }) {
   // 대화가 화면보다 길어야 가림이 생긴다 — 긴 답 둘 뒤에 보기 칩
   await sendAndWait(SAY_LONG);
   await sendAndWait(SAY_LONG);
-  await sendAndWait(SAY_PICK);
+  // 답이 끝난 직후 — 잠깐 기다리지 않고 두 그림 차례만(2026-12-10 점검 13차 17: 확정 답이 다시 감기고 카드가 붙는 사이 붙음이 풀려 마지막 말풍선이 입력창 뒤에 남았다 · app/plan/talk/talk-stick.ts)
+  { const before = await answers(); await send(SAY_PICK); await until(`'${SAY_PICK}' 답이 끝난다`, async () => (await answers()) > before && (await idle())); }
+  await settle();
+  await onState("답이 끝난 직후", await hidden());
   await until("보기 칩", () => page.$("[data-talk-choices]"), 20000);
   const tall = await page.evaluate(() => { const thread = document.querySelector("[data-talk-thread]"); return thread ? thread.scrollHeight - thread.clientHeight : 0; });
   if (tall < 100) throw new Error(`대화가 짧아 가림을 볼 수 없어요(${tall}px)`);

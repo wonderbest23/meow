@@ -57,8 +57,9 @@ async function main() {
     assert.equal(docSizeLabel(Math.round(2.35 * 1024 * 1024)), "2.4MB");
     const order = mv("doc-card/file.metaWords") as string[];
     const line = docMetaLine({ name: "행사 안내.pdf", format: "pdf", size: 66 * 1024, pages: 4 });
-    assert.equal(line, "4페이지 · 66KB · pdf", `실측 차례 ${order.join(" · ")}`);
-    assert.equal(docMetaLine({ name: "행사 안내.docx", format: "docx", size: 7 * 1024, pages: null }), "7KB · docx", "쪽을 모르면 쪽 없이(실측 '7KB · md' 꼴)");
+    // 종류 칸은 쉬운 말(2026-12-10 점검 13차 23 '10KB · docx' — 표 data/talk/customer-words.json latin.plain). 차례는 실측 그대로
+    assert.equal(line, "4페이지 · 66KB · 문서 파일", `실측 차례 ${order.join(" · ")}`);
+    assert.equal(docMetaLine({ name: "행사 안내.docx", format: "docx", size: 7 * 1024, pages: null }), "7KB · 워드 파일", "쪽을 모르면 쪽 없이(실측 '7KB · md' 꼴)");
     const pdf = await renderDocFile(spec, "pdf", { today: "2026-12-06", font });
     const inFile = Number(Buffer.from(pdf.bytes).toString("latin1").match(/\/Type \/Pages [^>]*\/Count (\d+)/)?.[1]);
     assert.ok(inFile >= 1, "PDF 속 쪽 수를 읽을 수 있다");

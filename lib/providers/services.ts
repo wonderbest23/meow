@@ -30,7 +30,7 @@ export type RowCount = "places" | "plans" | "guide";
  * 서비스 안의 종류(비상주 사무실 · 1인 소호 자리 / 카드 단말기 · 키오스크 · 포스) — 손님이 한 종류를 말하면 그 종류 페이지(sources.label)의 줄만, 카드 제목은 줄의 종류를 모두 덮는다.
  * queries: 그 종류만 물었을 때 웹에서 찾는 말(없으면 서비스의 queries). 2026-12-10 점검 6차 11 · 12 · 16 — 규칙 시험: scripts/rule-price-count-kind.test.ts
  */
-export type ServiceKind = { label: string; names: string[]; queries?: string[]; /** 이 종류에 가격 페이지가 없을 때 못 찾은 답의 끝줄(한 문장) — 무엇이 공개돼 있는지 · 이어서 할 일(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts) */ zero?: ZeroNext;
+export type ServiceKind = { label: string; /** 길잡이 문장의 '… 값' 말(주식회사 설립 값 · 등기만 맡기는 값 — 없으면 '{label} 값' · 13차 13) */ value?: string; names: string[]; queries?: string[]; /** 이 종류에 가격 페이지가 없을 때 못 찾은 답의 끝줄(한 문장) — 무엇이 공개돼 있는지 · 이어서 할 일(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts) */ zero?: ZeroNext;
   /** 값이 같은 줄을 고르는 법 한 줄(없으면 서비스의 tieClose) · visited: 손님이 직접 다니는 종류('다니기' 말은 이런 종류에만) — 2026-12-10 점검 12차 B · scripts/rule-pick-always-guides.test.ts 6 */ tieClose?: string; visited?: boolean;
   /** 손님이 종류를 말하지 않았을 때 픽 · 가장 저렴한 문장이 견주는 종류(서비스에 하나까지) · marks: 줄 이름 · 가격 글에서 이 종류를 알아보는 말(names 에 더한다) — 12차 D · 같은 시험 7 */ default?: boolean; marks?: string[];
   /** 이 종류를 물었을 때 신청서(lib/apply/fields.ts)에 미리 채우는 칸 값(칸 id → 고르는 값) — 13차 10 · 12: 비상주를 비교한 차례의 사무실 신청서 종류 칸. 규칙 시험: scripts/rule-apply-prefill-known.test.ts */ apply?: Record<string, string> };
