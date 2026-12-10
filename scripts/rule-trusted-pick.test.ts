@@ -185,7 +185,7 @@ async function main() {
     assert.ok(html.includes(">후기 76개<") && html.includes(">후기 373개<"), "다른 줄의 후기 수");
     // 모두 보기는 원본 파일에서 같은 칸을 쓰는지 본다(포털이라 서버 그림이 없다)
     const all = readFileSync(new URL("../components/talk-compare-all.tsx", import.meta.url), "utf8");
-    assert.match(all, /item\.pick && <span className=\{styles\.listPick\} data-talk-compare-pick=""><b className=\{styles\.badge\}>\{PICK_TEXT\.badge\}<\/b> \{item\.pick\}/);
+    assert.match(all, /item\.pick && <span className=\{styles\.listPick\} data-talk-compare-pick=""><b className=\{styles\.badge\}>\{PICK_TEXT\.badge\}<\/b> \{boundText\(keepLastWords\(item\.pick\)\)\}/); // 픽 이유는 끝 두 낱말을 묶어 그린다(13차 · rule-line-break-binding 7번)
     assert.match(all, /data-talk-compare-reviews="">\{reviewsText\(item\.reviews\)\}/);
     // cleanCompare — 첫 줄이 아닌 픽은 버리고, 후기 수는 정수만
     const cleaned = compare.cleanCompare({ title: "t", items: [{ name: "a", url: at("a.kr"), sub: "1원" }, { name: "b", url: at("b.kr"), pick: "가장 저렴해요", reviews: 3.5 }] })!;

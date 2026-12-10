@@ -279,6 +279,7 @@
       "kinds": [
         {
           "label": "비상주 사무실",
+          "apply": { "officeType": "address" },
           "names": [
             "비상주",
             "사업자 주소",
@@ -293,6 +294,7 @@
         },
         {
           "label": "1인 소호 · 공유오피스 자리",
+          "apply": { "officeType": "seat" },
           "names": [
             "소호",
             "1인 사무실",

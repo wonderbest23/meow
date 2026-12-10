@@ -4,7 +4,7 @@ import notSources from "../../data/providers/not-price-sources.json";
 import { STATUS_WORDS } from "../agent/status-words";
 import { applyCard } from "../apply/card";
 import { APPLY_AFTER_COMPARE } from "../apply/copy";
-import { applyPrefill } from "../apply/tool";
+import { applyPrefill, kindApplyValues, savedApplyFacts } from "../apply/tool";
 import { clipClause, compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { searchPool, type SearchPool } from "./pool";
@@ -318,7 +318,7 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
           const widened = !from && national && region && !place.carried ? PRICE_SAY.national() : undefined;
           // 카드 제목은 보이는 줄의 종류를 모두 덮는다(6차 16: 키오스크 줄인데 '카드 단말기 · 포스')
           const seen = [...new Set(seed.rows.map((item) => item.kind).filter((kind): kind is string => Boolean(kind)))];
-          const shown = showPriceRows(context, deps, { row, kinds, label: kindLabel(row, words, seen.length ? seen : kinds),title: national ? "" : seed.label, region: national ? "" : region, applyRegion: region, carried: place.carried && !national, rows: seed.rows.map((item) => ({ name: item.name, price: item.price, url: item.url, unit: item.unit, ...(item.kind ? { kind: item.kind } : {}), ...(item.count ? { count: item.count } : {}), ...(item.reviews !== undefined ? { reviews: item.reviews } : {}) })), searched: seed.read, industry: input.industry, callId: callId ?? FIND_PRICED, unit: seed.rows[0].unit, ...(widened ? { widened } : {}), ...(from ? { from } : {}), ...(seed.scope === "unit" && region ? { nearOf: region } : {}) });
+          const shown = await showPriceRows(context, deps, { row, kinds, label: kindLabel(row, words, seen.length ? seen : kinds),title: national ? "" : seed.label, region: national ? "" : region, applyRegion: region, carried: place.carried && !national, rows: seed.rows.map((item) => ({ name: item.name, price: item.price, url: item.url, unit: item.unit, ...(item.kind ? { kind: item.kind } : {}), ...(item.count ? { count: item.count } : {}), ...(item.reviews !== undefined ? { reviews: item.reviews } : {}) })), searched: seed.read, industry: input.industry, callId: callId ?? FIND_PRICED, unit: seed.rows[0].unit, ...(widened ? { widened } : {}), ...(from ? { from } : {}), ...(seed.scope === "unit" && region ? { nearOf: region } : {}) });
           return { ...shown, source: "seed", scope: seed.scope };
         }
         seedNote = seed ? "seed_sources_had_no_row_in_region" : "seed_sources_unread";
@@ -363,7 +363,7 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
         return { status: "retry", dropped: checked.dropped, candidates: searched.slice(0, 12).map((hit) => ({ title: hit.title, url: hit.url })), note: `No row's address came from this turn's search results. Call ${SHOW_PRICE_COMPARE} once more using only the urls listed in candidates.` };
       }
       const kinds = askedKinds(row, [words, context.said.at(-1) ?? ""]);
-      const shown = showPriceRows(context, deps, { row, kinds, label: kindLabel(row, words, kinds), title: region, region, applyRegion: region, carried: place.carried, rows: checked.accepted, searched: searched.map((hit) => hit.url), industry: input.industry, callId });
+      const shown = await showPriceRows(context, deps, { row, kinds, label: kindLabel(row, words, kinds), title: region, region, applyRegion: region, carried: place.carried, rows: checked.accepted, searched: searched.map((hit) => hit.url), industry: input.industry, callId });
       return { ...shown, dropped: checked.dropped };
     },
   };
@@ -374,7 +374,7 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
  * 줄을 보여 주는 한 길 — 비교 카드(줄이 있을 때만) → 신청 카드(세무사 · 사무실) → 카드 뒤 글(코드가 쓴다). AI 가 넘긴 줄(show_price_compare)과 코드가 읽은 줄(seed)이 같은 길을 지난다.
  * 카드를 내지 않으면 카드를 말하는 글도 없다(찾은 수 0 → '찾지 못했어요' · 다음 길 글은 카드가 있을 때만)
  */
-function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input: { row: PricedService; label: string; /** 손님이 물은 종류 */ kinds?: readonly string[]; title: string; region: string; /** 신청서 지역 칸 — 글에 쓰지 않아도(전국 줄) 손님이 말한 지역은 채운다 */ applyRegion?: string; carried?: boolean; rows: readonly PriceRow[]; searched: readonly string[]; industry?: unknown; callId: string; unit?: string; widened?: string; /** 손님이 말한 곳 — 줄이 없어 title(시도 전체)로 넓혔을 때 */ from?: string; /** 동네로 물었는데 시군구로 받은 줄(코드가 읽은 줄 · scope unit) — 가까운 곳 한 문장 */ nearOf?: string }) {
+async function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input: { row: PricedService; label: string; /** 손님이 물은 종류 */ kinds?: readonly string[]; title: string; region: string; /** 신청서 지역 칸 — 글에 쓰지 않아도(전국 줄) 손님이 말한 지역은 채운다 */ applyRegion?: string; carried?: boolean; rows: readonly PriceRow[]; searched: readonly string[]; industry?: unknown; callId: string; unit?: string; widened?: string; /** 손님이 말한 곳 — 줄이 없어 title(시도 전체)로 넓혔을 때 */ from?: string; /** 동네로 물었는데 시군구로 받은 줄(코드가 읽은 줄 · scope unit) — 가까운 곳 한 문장 */ nearOf?: string }) {
   const { row, callId } = input;
   // 이 길이 이 차례의 글을 쓴다 — 찾기 도구가 맡겨 둔 '코드가 쓸 답'은 지운다
   if (context.turn) context.turn.owed = undefined;
@@ -390,7 +390,10 @@ function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input
   const applying = (row.next === "tax" || row.next === "office") && deps.apply && (showedRows || applyAsked(context.said.at(-1) ?? "") !== null);
   if (applying) {
     const kind = row.next as "tax" | "office";
-    const prefill = applyPrefill(kind, { region: input.applyRegion ?? input.region, industry: input.industry }, context.said, context.now());
+    // 대화가 아는 칸 — 물은 종류(안 물었으면 카드가 견준 한 종류 · 카드 이름이 종류 하나일 때) · 저장된 사업의 업종(13차 10 · 12 · scripts/rule-apply-prefill-known.test.ts)
+    const asked = input.kinds?.length ? input.kinds : rowKinds(row).some((item) => item.label === input.label) ? [input.label] : [];
+    const known = { ...kindApplyValues(kind, asked), ...(await savedApplyFacts(context)) };
+    const prefill = applyPrefill(kind, { region: input.applyRegion ?? input.region, industry: input.industry }, context.said, context.now(), known);
     context.emit({ type: "card", card: applyCard(`${callId}-${randomUUID().slice(0, 8)}`.slice(-120), kind, prefill) });
     // 비교 뒤 신청 카드 한 줄 — '원하시면 이어서' + '직접 보내기 전에는 아무 데도 가지 않아요'(첫 줄과 서로 어긋나지 않는다 · lib/apply/copy.ts)
     next = APPLY_AFTER_COMPARE[kind];
