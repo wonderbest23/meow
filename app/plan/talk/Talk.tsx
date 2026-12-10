@@ -30,7 +30,7 @@ import { againTurns, dueAsks, type QueuedAsk } from "../../../lib/talk/queued-as
 import { keptAsks, newAsks, withQueued } from "../../../lib/talk/work-line-keep";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
 import { boldOnce } from "../../../lib/talk/reply-style";
-import { bindLineBreaks } from "../../../lib/talk/line-breaks";
+import { boundText } from "../../../components/bound-text";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
 import { recoverTalkTurn, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
 import { epochChanged, keepAcrossEpoch, knownEpoch, rememberEpoch } from "../../../lib/talk/seq-sync";
@@ -803,7 +803,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-id={message.id} data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined} data-typing={typing ? "" : undefined}>
                   {/* 맡긴 일의 결과 — 표 카드가 말(맺음 글)보다 먼저(lib/talk/result-cards.ts turnCards) */}
                   {split.before.map(cardView)}
-                  {bubbles.map((bubble) => ({ bubble, text: bubble.replace(/\*\*/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={`${styles.ai}${reactedAt(message, n)}`} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{bindLineBreaks(piece.text)}</strong> : bindLineBreaks(piece.text)))}{badge(message, n, "ai")}</p>, linkAfter(text, message), ...(split.at.get(n) ?? []).filter((card) => !movedOut.has(card.id)).map(cardView)])}
+                  {bubbles.map((bubble) => ({ bubble, text: bubble.replace(/\*\*/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={`${styles.ai}${reactedAt(message, n)}`} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{boundText(piece.text)}</strong> : <Fragment key={k}>{boundText(piece.text)}</Fragment>))}{badge(message, n, "ai")}</p>, linkAfter(text, message), ...(split.at.get(n) ?? []).filter((card) => !movedOut.has(card.id)).map(cardView)])}
                   {split.after.filter((card) => !movedOut.has(card.id)).map(cardView)}
                 </div>,
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={introPick} onPicked={picked} /> : null,

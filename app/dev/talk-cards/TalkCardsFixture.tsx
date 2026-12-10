@@ -26,7 +26,7 @@ import { TalkCardView } from "../../plan/talk/TalkCards";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
 import styles from "../../plan/talk/talk.module.css";
 import { TalkThinkingBlock } from "../../plan/talk/TalkThinking";
-import { bindLineBreaks } from "../../../lib/talk/line-breaks";
+import { boundText } from "../../../components/bound-text";
 import type { ThinkingState, ThinkingView } from "../../../lib/talk/thinking";
 import SAMPLES from "../../../lib/talk/thinking-samples.json";
 
@@ -85,10 +85,17 @@ const WRAP_BUBBLES = [
   "1. 어떤 방식으로 운영하실 건가요? (강사가 이끄는 수업 · 회원끼리 모여 말하는 자유 스터디 · 외국인 튜터와 하는 소그룹)",
   "울산 지역 보증 대출은 울산신용보증재단(052-289-2300)에서 알아볼 수 있어요. 신용보증재단중앙회 재단 현황 기준이에요.",
   "최신 공고는 소상공인정책자금 사이트(1533-0100)에서 확인하세요. 예산이 다 나가면 마감되고, 금리는 분기마다 바뀌어요.",
+  /* 2026-12-10 점검 9차 2 · 6 · 17 · 20 — 8차의 WORD JOINER 를 넣고도 iOS 앱에서 '(' 가 줄 끝에 남은 글 그대로 */
+  "중고 명품 가방 온라인 판매를 생각하고 계시군요. 건너뛰셔도 돼요.\n\n1. 어떤 손님에게 팔고 싶으세요? (명품 좋아하는 20~30대 · 가성비 찾는 중고 구매자 · 선물용으로 찾는 직장인)\n2. 어디서 팔고 싶으세요? (스마트스토어 · 인스타그램 · 중고 거래 앱)",
+  "직접 구운 쿠키를 온라인으로 팔고 싶으시군요. 건너뛰셔도 돼요.\n\n1. 어떤 손님에게 팔고 싶으세요? (선물 찾는 20~30대 · 아이 간식 찾는 가족 · 카페나 가게 납품)\n2. 어디서 팔고 싶으세요? (스마트스토어 · 인스타그램 · 지인과 동네 주문)",
+  "울산 카페 창업이면 아래 자금이 맞아 보여요. 금리는 2026년 4분기 기준이고, 소상공인시장진흥공단 안내 기준이에요.\n\n- 일반경영안정자금: 업력과 상관없이 소상공인이면 신청할 수 있어요. 한도는 7천만 원(5년, 거치 2년)이고 금리는 연 4.72%예요.\n- 청년고용연계자금: 업력 3년 미만이고 만 39세 이하 청년 대표라면 맞아요. 한도는 7천만 원(5년)이고 금리는 연 4.12%예요.\n- 신용취약소상공인자금: 신용평점 839점 이하이고 신용관리 교육을 이수한 경우예요. 한도는 3천만 원(5년)이고 금리는 연 5.72%예요.",
+  "네, 간이과세자도 세금계산서를 발행할 수 있는 경우가 있어요. 직전 연도 공급대가(매출) 합계가 4,800만 원 이상이면 발행해요.",
 ];
 const WRAP_COMPARE: TalkCompare = {
   emoji: "™️", title: "상표 출원 비용 가격", line: "출원 비용 · 3곳 · 5가지 · 누르면 출처 페이지로 가요", columns: ["", ""], rows: [],
   items: [
+    /* 9차 14: 모두 보기 줄에서 '226,400원(' 이 줄 끝에 — 카드에 보이게 맨 앞에 둔다 */
+    { name: "마크인포 조사출원", sub: "문자상표 총 149,400원 · 복합상표 총 226,400원(관납료 · 부가세 포함)", source: "markinfo.kr", url: "https://markinfo.example/d" },
     { name: "마크인포 복합상표", sub: "복합상표 총 226,400원(관납료 · 부가세 포함)", source: "markinfo.co.kr", url: "https://markinfo.example/a" },
     { name: "크몽 지난 거래 기준 시세", sub: "최저 3만 원 수준 · 평균 12만 원 정도 · 최고 24만 원 이상", source: "kmong.com", url: "https://kmong.example/b" },
     { name: "특허법인 한 분류 출원(관납료 별도)", sub: "1분류 출원 대리 수수료 150,000원(부가세 별도) · 등록 성공 보수 별도", source: "patent.example", url: "https://patent.example/c" },
@@ -117,7 +124,7 @@ export default function TalkCardsFixture() {
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>
         <div className={styles.turn} data-talk-message="assistant"><p className={styles.ai}>네, 맡을게요. 문의를 채우고 보내기 전에 여쭤볼게요.</p></div>
         {wrap && <div data-wrap-fixture="">
-          {WRAP_BUBBLES.map((text, index) => <div key={index} className={styles.turn} data-wrap-bubble={index}><p className={styles.ai} data-talk-bubble="">{bindLineBreaks(text)}</p></div>)}
+          {WRAP_BUBBLES.map((text, index) => <div key={index} className={styles.turn} data-wrap-bubble={index}><p className={styles.ai} data-talk-bubble="">{boundText(text)}</p></div>)}
           <div className={styles.turn} data-wrap-compare=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={WRAP_COMPARE} /></div></div>
         </div>}
         {thinking && <>

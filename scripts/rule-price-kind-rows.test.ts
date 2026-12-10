@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+
+/*
+ * 규칙: 종류가 있는 서비스(표 kinds — 비상주 사무실 · 1인 소호 자리 / 카드 단말기 · 키오스크 · 포스)에서 손님이 종류 하나를 물었으면
+ *   (1) 그 종류의 줄만 카드에 든다 — 다른 종류의 표시 말(표 kinds[].names: 비상주 · 주소만 · 사업자등록 주소 …)이 이름 · 가격 글에 든 줄, 표가 다른 종류의 출처로만 등록한 사이트의 줄,
+ *       코드가 읽은 줄 중 다른 종류(kind)의 줄은 빠진다. 검색 · AI 가 넘긴 줄(show_price_compare)과 코드가 읽은 줄(seed)이 같은 문을 지난다.
+ *   (2) 빼고 나서 남은 줄이 없으면 그 차례는 못 찾은 차례 — 카드 없음 · 끝줄은 그 종류의 zero 한 문장(8차 11 과 같은 답)
+ *   (3) 줄 글의 영문 약어에는 손님 말 표(data/talk/customer-words.json latin.glosses)의 쉬운 말 — 'VAT 포함' → '부가세 포함'
+ *   종류를 묻지 않았거나 둘 다 물었으면 거르지 않는다.
+ * 2026-12-10 손님 대화 점검 9차 11 "부산 서면에서 1인 소호오피스를 구하고 있어요. 월 얼마인지 …": 카드 '부산 서면 1인 소호 · 공유오피스 자리 가격'에
+ *   '코워크시티(전국 동일가, 개인 비상주)' · '월 20,000원 (VAT 포함)' 한 줄 — 비상주 값이 소호 자리 카드에(종류가 틀림). 코드가 읽은 줄이 아니라 검색 → AI 줄 길:
+ *   종류는 코드가 읽는 페이지(scopedService)만 걸렀고, show_price_compare 가 받은 줄에는 종류 문이 없었다(8차에는 AI 가 줄 없이 불러 우연히 맞았다).
+ * 칸(실제 AI · 네트워크 0): 1) 표의 종류 있는 서비스 × 물은 종류 × 다른 종류 × (이름에 표시 말 · 가격에 표시 말 · 다른 종류 출처 사이트) → 카드 없음 · 끝줄 zero
+ *   2) 같은 칸의 제 종류 줄(검색에 나온 아무 사이트)은 카드에 남는다 — 지나치게 빼지 않는다 · 종류를 안 물음 / 둘 다 물음은 그대로
+ *   3) 코드가 읽은 줄의 kind 문(kindRows)  4) 9차 11 그대로  5) 표의 약어 모두 — 카드 줄 글에 영문 약어가 남지 않고 쉬운 말
+ */
+let failed = 0;
+async function rule(name: string, body: () => Promise<void> | void) {
+  try { await body(); console.log(`PASS ${name}`); } catch (error) { failed++; console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
+}
+type Kind = { label: string; names: string[] };
+type Card = { kind: string; compare?: { title: string; items: Array<{ name: string; sub: string; url: string }> } };
+
+async function main() {
+  const tools = await import("../lib/providers/tools") as typeof import("../lib/providers/tools") & Record<string, unknown>;
+  const { PRICED_SERVICES } = await import("../lib/providers/services");
+  const { searchPool } = await import("../lib/providers/pool");
+  const words = (await import("../data/talk/customer-words.json")).default as unknown as { latin: { glosses: Array<{ term: string; word: string }> } };
+  const turn = async (service: string, said: string, rows: Array<{ name: string; price: string; url: string }>, region?: string) => {
+    const tail: string[] = [], cards: Card[] = [];
+    const pool = searchPool();
+    for (const row of rows) pool.add({ url: row.url, title: "t", snippet: "s" });
+    const [, show] = tools.pricedProviderTools({ apply: true });
+    const ctx = { ownerHash: "o", planId: null, said: [said], now: () => new Date("2026-12-10T08:00:00Z"), emit: (event: { type: string; card?: Card }) => { if (event.type === "card" && event.card) cards.push(event.card); }, searched: pool, turn: { say: [], tail, cards: 0, question: "" }, store: {} } as never;
+    await show.run!(ctx, { service, rows, ...(region ? { region } : {}) }, "call-k");
+    return { text: tail.join("\n\n"), compare: cards.find((card) => card.kind === "compare")?.compare ?? null };
+  };
+  const hostOnlyOf = (row: (typeof PRICED_SERVICES)[number], label: string) => {
+    const hosts = (source: { url: string }) => tools.hostOf(source.url.replace(/\{[^}]*\}/g, "x"));
+    return [...new Set(row.sources.filter((source) => source.label === label).map(hosts))].filter((host) => host && !row.sources.some((source) => hosts(source) === host && source.label !== label));
+  };
+  const kinded = PRICED_SERVICES.filter((row) => (row.kinds ?? []).length > 1);
+
+  await rule("1) 물은 종류 × 다른 종류의 줄(이름 · 가격의 표시 말 · 다른 종류 출처 사이트) → 카드 없음 · 끝줄은 그 종류의 다음 길", async () => {
+    assert.ok(kinded.length >= 2, "종류 있는 서비스가 표에 있다(사무실 · 카드 단말기)");
+    for (const row of kinded) for (const asked of row.kinds as Kind[]) for (const other of (row.kinds as Kind[]).filter((kind) => kind !== asked)) {
+      const said = `서울 마포구에서 ${asked.names[0]} 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요`;
+      const crafted: Array<{ why: string; rows: Array<{ name: string; price: string; url: string }> }> = [];
+      for (const marker of other.names) {
+        crafted.push({ why: `이름에 '${marker}'`, rows: [{ name: `가나 오피스(${marker})`, price: "월 20,000원", url: "https://ganaoffice.example.kr/p" }] });
+        crafted.push({ why: `가격에 '${marker}'`, rows: [{ name: "다라 센터", price: `${marker} 월 33,000원`, url: "https://dara.example.kr/p" }] });
+      }
+      for (const host of hostOnlyOf(row, other.label)) crafted.push({ why: `다른 종류 출처 ${host}`, rows: [{ name: "마바 지점", price: "월 25,000원", url: `https://www.${host}/branch/1` }] });
+      for (const cell of crafted) {
+        const { text, compare } = await turn(asked.names[0]!, said, cell.rows, "서울 마포구");
+        assert.equal(compare, null, `${row.id}/${asked.label} ← ${other.label} ${cell.why}: 카드가 나왔다 ${JSON.stringify(compare?.items)}`);
+        const want = (tools.zeroNextLine as (r: unknown, have: unknown, kinds?: readonly string[]) => string)(row, { apply: row.next === "tax" || row.next === "office" }, [asked.label]);
+        assert.equal(text.split("\n\n").at(-1), want, `${row.id}/${asked.label} ← ${cell.why}: 끝줄 — ${text}`);
+      }
+    }
+  });
+
+  await rule("2) 제 종류 줄은 남는다 · 종류를 안 물음 / 둘 다 물음은 거르지 않는다", async () => {
+    for (const row of kinded) {
+      const kinds = row.kinds as Kind[];
+      for (const asked of kinds) {
+        const mine = { name: `가나 ${asked.names[0]} 기본형`, price: "월 30,000원", url: "https://gana-mine.example.kr/p" };
+        const { compare } = await turn(asked.names[0]!, `서울 마포구 ${asked.names[0]} 가격 알려 주세요`, [mine], "서울 마포구");
+        assert.deepEqual(compare?.items.map((item) => item.name), [mine.name], `${row.id}/${asked.label}: 제 종류 줄이 빠졌다`);
+      }
+      const other = { name: `다라 ${kinds[1]!.names[0]}`, price: "월 40,000원", url: "https://dara-other.example.kr/p" };
+      // 종류 이름이 아닌 서비스 말(사무실 · 비즈니스 센터)이 있으면 — 종류를 안 물은 차례
+      const plain = row.names.find((name) => !kinds.some((kind) => kind.names.some((marker) => name.includes(marker) || marker.includes(name))));
+      if (plain) {
+        const none = await turn(plain, `서울 마포구 ${plain} 가격 비교해 주세요`, [other], "서울 마포구");
+        assert.equal(none.compare?.items.length, 1, `${row.id}: 종류를 안 물었는데('${plain}') 걸렀다`);
+      }
+      const both = await turn(kinds.map((kind) => kind.names[0]).join(" · "), `서울 마포구 ${kinds.map((kind) => kind.names[0]).join(", ")} 가격 비교해 주세요`, [other], "서울 마포구");
+      assert.equal(both.compare?.items.length, 1, `${row.id}: 종류를 모두 물었는데 걸렀다`);
+    }
+  });
+
+  await rule("3) 코드가 읽은 줄 — kind 가 다른 종류면 빠지고, 물은 종류면 표시 말과 상관없이 남는다", () => {
+    const kindRows = tools.kindRows as ((row: unknown, kinds: readonly string[], rows: readonly unknown[]) => { kept: unknown[]; wrong: number }) | undefined;
+    assert.ok(kindRows, "lib/providers/tools.ts kindRows");
+    for (const row of kinded) {
+      const kinds = row.kinds as Kind[];
+      const [a, b] = [kinds[0]!, kinds[1]!];
+      const rows = [{ name: "가 지점", price: "1년 240,000원", url: "https://a.example.kr/1", kind: b.label }, { name: `나 지점 ${b.names[0]} 겸용`, price: "1년 250,000원", url: "https://a.example.kr/2", kind: a.label }];
+      const out = kindRows!(row, [a.label], rows);
+      assert.deepEqual(out.kept, [rows[1]], `${row.id}: 코드가 읽은 줄의 종류 문`);
+      assert.equal(out.wrong, 1);
+    }
+  });
+
+  await rule("4) 9차 11 그대로 — 비상주 줄 하나는 소호 자리 카드에 들지 않고 8차 11 과 같은 못 찾은 답", async () => {
+    const office = PRICED_SERVICES.find((row) => row.id === "office")!;
+    const desk = (office.kinds as Kind[]).find((kind) => kind.label.includes("소호"))!;
+    const said = "부산 서면에서 1인 소호오피스를 구하고 있어요. 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요";
+    const { text, compare } = await turn("1인 소호오피스", said, [{ name: "코워크시티(전국 동일가, 개인 비상주)", price: "월 20,000원 (VAT 포함)", url: "https://www.coworkcity.co.kr/offices" }], "부산 서면");
+    assert.equal(compare, null, "카드가 나왔다");
+    assert.equal(text, [tools.PRICE_SAY.noneIntro("부산 서면", desk.label, ""), "주의할 점: 사업자등록 주소로 쓸 수 있는지 계약 전에 꼭 물어보세요.", (desk as Kind & { zero: { say: string } }).zero.say].join("\n\n"), text);
+    // 이름에 표시 말이 없어도 표가 비상주 출처로 등록한 사이트(코워크시티)의 줄이면 빠진다
+    const host = await turn("1인 소호오피스", said, [{ name: "코워크시티 서면점", price: "월 20,000원", url: "https://www.coworkcity.co.kr/offices/busan" }], "부산 서면");
+    assert.equal(host.compare, null, "비상주 출처 사이트 줄이 소호 자리 카드에");
+  });
+
+  await rule("5) 줄 글의 영문 약어는 표의 쉬운 말 — 'VAT 포함' → '부가세 포함'", async () => {
+    const glosses = words.latin.glosses;
+    assert.ok(glosses.some((gloss) => gloss.term === "VAT" && gloss.word === "부가세"), "표에 VAT → 부가세");
+    for (const { term, word } of glosses) {
+      const { compare } = await turn("세무사 기장", "서울 마포구 세무사 기장료 비교", [{ name: `가나 세무(${term} 안내)`, price: `월 100,000원 (${term} 포함)`, url: "https://gana-tax.example.kr/p" }, { name: "다라 세무", price: `월 120,000원 ${term} 별도`, url: "https://dara-tax.example.kr/p" }], "서울 마포구");
+      assert.ok(compare, `${term}: 카드`);
+      for (const item of compare!.items) {
+        assert.doesNotMatch(`${item.name} ${item.sub}`, new RegExp(`(?<![A-Za-z])${term}(?![A-Za-z])`), `${term}: 줄 글에 약어가 남음 — ${item.name} / ${item.sub}`);
+        assert.match(`${item.name} ${item.sub}`, new RegExp(word), `${term}: 쉬운 말이 없다 — ${item.name} / ${item.sub}`);
+      }
+    }
+    const one = await turn("세무사 기장", "서울 마포구 세무사 기장료", [{ name: "가나 세무", price: "월 20,000원 (VAT 포함)", url: "https://gana-tax.example.kr/q" }], "서울 마포구");
+    assert.equal(one.compare?.items[0]?.sub, "월 20,000원 (부가세 포함)");
+  });
+
+  if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
+  console.log("\nrule-price-kind-rows: all rules passed");
+}
+void main();

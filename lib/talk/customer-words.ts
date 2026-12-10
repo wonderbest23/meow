@@ -126,6 +126,16 @@ export function plainLatin(text: string): string {
   }
   return out;
 }
+/** 비교 카드 줄 글(이름 · 가격) — 표의 영문 약어는 쉬운 말로 바꾼다('VAT 포함' → '부가세 포함'). 쉬운 말이 이미 있으면 괄호 속 약어만 뺀다(2026-12-10 점검 9차 11 · scripts/rule-price-kind-rows.test.ts) */
+export function plainRowLatin(text: string): string {
+  let out = text;
+  for (const { term, word } of WORDS.latin.glosses) {
+    const bare = new RegExp(`(?<![A-Za-z])${term}(?![A-Za-z])`, "g");
+    if (!bare.test(out)) continue;
+    out = out.includes(word) ? out.replace(new RegExp(`\\s?\\(\\s*${term}\\s*\\)`, "g"), "").replace(bare, word) : out.replace(bare, word);
+  }
+  return out;
+}
 export function plainPhrasing(text: string): string {
   return text.replace(STACKED, "$1, ").replace(PHONE_PAREN, (_whole, before: string, phone: string, offset: number, all: string) => (all.slice(Math.max(0, offset - 2), offset + 1).endsWith("사이트") ? `${before}나 전화 ${phone}` : `${before}(전화 ${phone})`));
 }

@@ -328,6 +328,7 @@ suites.push("rule-sign-doc-preroute", "rule-price-text-clause", "rule-price-coun
 suites.push("rule-topic-switch-clean", "rule-refused-keeps-reason", "rule-source-own-sentence"); // 손님 대화 점검 7차(2026-12-10) — 새 주제면 앞 주제(코드가 쓴 고정 질문 포함)를 말하지도 무엇부터 할지 묻지도 않음 / 까닭이 정해진 거절은 탭을 옮겨도 그 까닭 · 재전송 없음 / 출처는 따로 한 문장(괄호 안 아님)
 suites.push("rule-sign-preroute-real-context", "rule-no-dangling-bracket", "rule-price-zero-clean", "rule-price-intro-order", "rule-tax-fact-repeats", "rule-searched-dates-fit", "rule-price-shortfall"); // 손님 대화 점검 7차 고침(2026-12-10) — 서명 앞길은 route 와 같은 맥락 · 스위치 조합마다 AI 0번 · 서명을 못 하면 정직한 표의 글 · 부를 수 없는 도구는 지침에 '준비 중' / 줄 끝 여는 괄호 없음 / 못 찾은 가격 차례는 주의 줄 · 주소 없음 · 물은 종류의 다음 길 / 첫 줄 목적어 하나 / 세금 알림 주기는 표에서 / 기사 날수는 오늘과 맞게 / 물은 만큼 못 찾으면 그렇다고
 suites.push("rule-light-question-shape", "rule-line-break-binding", "rule-price-count-one", "rule-source-latin-words", "rule-price-zero-once", "rule-fact-phone-fields"); // 손님 대화 점검 8차(2026-12-10) — 첫마디 질문 답의 고정 말(건너뛰기 한 줄 · 빈 알림 말 없음)은 코드가 / 말풍선 · 카드 줄은 여는 괄호로 끝나지도 · '·'로 시작하지도 않음 / 하나는 '하나' · '한 곳' / 괄호 안 영문 식별자 없음 · 약어엔 쉬운 말 · 겹친 조건 없음 / 못 찾았다는 한 번 · 밖의 길 뒤에 이 앱의 일 / 사실 줄의 전화번호는 따로 칸
+suites.push("rule-price-kind-rows", "rule-price-near-rows"); // 손님 대화 점검 9차(2026-12-10) — 물은 종류의 줄만 카드에(다른 종류 표시 말 · 다른 종류 출처 사이트 · 코드가 읽은 줄의 종류) · 다 빠지면 그 종류의 못 찾은 답 · 줄 글의 영문 약어는 쉬운 말 / 동네로 물었는데 시군구로 받은 줄이면 가까운 곳 한 문장 (줄바꿈 nowrap 묶음은 rule-line-break-binding 4번 · 질문 앞 되짚기 한 문장은 rule-light-question-shape 5번)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
