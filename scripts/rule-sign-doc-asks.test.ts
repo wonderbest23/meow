@@ -57,10 +57,14 @@ async function main() {
     assert.doesNotMatch(text, /링크/);
   });
 
-  await rule("4) 문서가 이미 있으면 · 표에 없는 문서면 예전 길 그대로", async () => {
-    const has = await run({ own: true, doc: true });
+  await rule("4) 이번 부탁이 이미 만든 문서를 가리키면 · 표에 없는 문서면 예전 길 그대로 / 예전 같은 종류 문서만 있으면 새로 만들 목록(14차 23)", async () => {
+    const has = await run({ said: "모음함에 있는 근로계약서로 알바생 서명 받게 해 주세요", own: true, doc: true });
     assert.notEqual(has.out.status, "needs_details");
     assert.equal(has.text, "", "목록 없음");
+    // 2026-12-10 점검 14차 23: 예전(다른 대화)에 만든 계약서가 맨 위에 있다고 이름만 묻고 그 빈 문서에 서명 카드를 냈다 — 가리키지 않았으면 이번 조건으로 새로 만들 목록 전부를 한 번에
+    const older = await run({ own: true, doc: true });
+    assert.equal(older.out.status, "needs_details");
+    assert.equal(older.text, asks.documentAskText(asks.documentKind(SAID)!, "link", "renew"));
     const other = await run({ said: "임대차 계약서 서명 받게 해 주세요", own: true, doc: false });
     assert.notEqual(other.out.status, "needs_details");
     assert.match(String(other.out.error ?? ""), /signer name|make the document/, "예전 오류 길");

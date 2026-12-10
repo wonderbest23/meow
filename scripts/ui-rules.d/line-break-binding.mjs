@@ -15,6 +15,9 @@
  *     구조  셈 말(표 numberWords) + 세는 말(표 counters)은 같은 묶음 · 짧은 말 둘 + 숫자 낱말은 (합친 폭이 상한 이하면) 같은 묶음 · 꺾쇠 제목 · 짧은 괄호 무리(표 groups)는
  *           (그 폭이 상한 이하면) 여는 글자부터 닫는 글자까지 한 묶음 · 묶음 바로 뒤 빈칸은 data-gap 조각(white-space: normal) · 픽 이유의 마지막 두 낱말은 같은 묶음
  *     줄    폭을 바꿔 가며 잰 줄이 빈칸(폭 있는)으로 시작하지 않는다
+ *   2026-12-10 점검 14차 5 · 17 · 22: '7천만' / '원(5년)이에요.' · '‘어벤져스:' / '둠스데이’가' · '/ 세금계산서를 발행해요'(가름 글자로 시작하는 줄) —
+ *     구조  숫자 낱말 + 빈칸 + 단위로 시작하는 낱말(표 units)은 (숫자 + 단위의 폭이 상한 이하면) 단위까지 같은 묶음 · 따옴표 제목(표 groups — 여닫는 글자가 같은 '는 낱말 첫머리 것만 여는 글자)도 무리
+ *     줄    폭을 바꿔 가며 잰 줄이 '/' 로 시작하지 않는다('·' · ',' 와 같다)
  *   소스 쪽: scripts/rule-line-break-binding.test.ts
  */
 import { readFileSync } from "node:fs";
@@ -24,9 +27,9 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
   const bad = (text) => violations.push(`${width}px · 줄바꿈 묶기 · ${text}`);
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/dev/talk-cards?wrap=1")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   if (!(await page.waitForSelector("[data-wrap-fixture] [data-wrap-bubble]", { timeout: 20000 }).catch(() => null))) { bad("검사 못 함: /dev/talk-cards?wrap=1 에 줄바꿈 장면이 없어요"); return; }
-  const found = await page.evaluate(([view, maxEm, numberWords, counters, groups]) => {
+  const found = await page.evaluate(([view, maxEm, numberWords, counters, groups, units]) => {
     const targets = [...document.querySelectorAll("[data-wrap-bubble] [data-talk-bubble], [data-wrap-compare] [data-talk-compare-price], [data-wrap-compare] [data-talk-compare-item] span:not([data-nobreak]):not([data-gap]), [data-wrap-compare] p")];
-    const out = [], checked = { targets: targets.length, widths: 0, words: 0, labels: 0, counters: 0, groups: 0, pairs: 0, gaps: 0, picks: 0 };
+    const out = [], checked = { targets: targets.length, widths: 0, words: 0, labels: 0, counters: 0, groups: 0, pairs: 0, gaps: 0, picks: 0, units: 0 };
     /** 글 폭 어림 — lib/talk/line-breaks.ts widthEm 과 같은 값(코드가 묶을지 정한 기준 그대로 본다) */
     const widthEm = (text) => { let sum = 0; for (const char of text) { const code = char.codePointAt(0); if (char === "⁠" || code === 0xfe0f) continue; if (/[0-9]/.test(char)) sum += 0.62; else if (/[a-z]/.test(char)) sum += 0.66; else if (/[A-Z]/.test(char)) sum += 0.82; else if (char === "%") sum += 0.92; else if (/[ \u00a0\t]/.test(char)) sum += 0.27; else if (code < 0x2190 && !/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(char)) sum += 0.45; else sum += 0.9; } return sum; };
     const SHORT = /^[([（「『【]?[가-힣]{1,4}$/, DATE = /^[([（]?\d{1,4}(?:년|월|일)/, NUMBER = /^[([（]?\d/;
@@ -146,11 +149,28 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
           if ((left[0].box !== headBox || right[0].box !== headBox) && widthEm(whole) <= maxEm && headText.replace(/\u00a0/g, " ").endsWith(textOf(head))) out.push(`구조: 짧은 말 둘과 숫자가 다른 묶음 '${whole}'`);
         }
       }
+      // 14차 17 구조 — 숫자 낱말 + 빈칸 + 단위로 시작하는 낱말: 단위 글자까지 같은 묶음(뒤 괄호 무리는 다음 묶음이어도 된다 — 그 자리는 <wbr>)
+      for (let k = 0; k + 2 < words.length; k++) {
+        const left = words[k], gap = words[k + 1], right = words[k + 2];
+        if (!Array.isArray(left) || Array.isArray(gap) || !/[ \u00a0]/.test(gap) || !Array.isArray(right)) continue;
+        const l = textOf(left), r = textOf(right);
+        if (!/\d/.test(l) || !/\d[\d,.]*[십백천만억조]*$/.test(l)) continue;
+        const unit = units.filter((name) => !name.includes(" ")).sort((a, b) => b.length - a.length).find((name) => r.startsWith(name));
+        if (!unit) continue;
+        const after = r.slice(unit.length).replace(/[([（][^()（）]*[)）]/g, "");
+        if (/[A-Za-z]/.test(after) || [...after].filter((c) => /[가-힣]/.test(c)).length > 3) continue;
+        if (widthEm(`${l} ${unit}`) > maxEm) continue;
+        checked.units++;
+        const unitMarks = right.filter((mark) => mark.char !== "⁠").slice(0, [...unit].length);
+        if (!left.at(-1).box || unitMarks.some((mark) => mark.box !== left.at(-1).box)) out.push(`구조: 숫자와 단위가 다른 묶음 '${l} ${r}'`);
+      }
       // 12차 구조 — 꺾쇠 제목 · 짧은 괄호 무리(표 groups): 여는 글자부터 짝 닫는 글자까지(빈칸 하나씩 maxWords 낱말 이하 · 폭이 상한 이하)는 한 묶음
       const flat = marks.filter((mark) => mark.char !== "⁠");
       for (let i = 0; i < flat.length; i++) {
         const group = groups.find((item) => item.open === flat[i].char);
         if (!group) continue;
+        // 14차: 여닫는 글자가 같은 따옴표는 낱말 첫머리(앞이 빈칸 · 줄 첫머리 · 여는 괄호)의 것만 여는 글자
+        if (group.open === group.close && i > 0 && !/[ \u00a0\n([（「『【]/.test(flat[i - 1].char)) continue;
         let j = i + 1, spaces = 0;
         while (j < flat.length && flat[j].char !== group.close && flat[j].char !== group.open && flat[j].char !== "\n") { if (/[ \u00a0]/.test(flat[j].char)) spaces++; j++; }
         if (j >= flat.length || flat[j].char !== group.close || spaces === 0 || spaces + 1 > group.maxWords) continue;
@@ -185,7 +205,7 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
         const lines = linesOf(el);
         lines.forEach(({ text: line, fragment }, k) => {
           if (/[([（「『【‘“]$/.test(line)) out.push(`${w}px 줄 끝 여는 괄호 · 따옴표: '${line.slice(-14)}' → '${(lines[k + 1]?.text ?? "").slice(0, 10)}'`);
-          if (k > 0 && /^[·,，)\]）」』】]/.test(line)) out.push(`${w}px 줄 첫머리 '${line[0]}': '${line.slice(0, 14)}'`);
+          if (k > 0 && /^[·,，/)\]）」』】]/.test(line)) out.push(`${w}px 줄 첫머리 '${line[0]}': '${line.slice(0, 14)}'`);
           if (k > 0 && fragment && w >= 190) out.push(`${w}px 낱말 가운데서 줄바꿈(${fragment}): '${lines[k - 1].text.slice(-10)}' / '${line.slice(0, 10)}'`);
           if (k > 0 && lines[k].lead) out.push(`${w}px 빈칸으로 시작하는 줄: '${line.slice(0, 12)}'`);
         });
@@ -193,10 +213,11 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
       el.setAttribute("style", before);
     }
     return { out: [...new Set(out)], checked };
-  }, [width, BREAKS.maxRunEm, BREAKS.numberWords, BREAKS.counters, BREAKS.groups]).catch((error) => ({ out: [`검사 못 함: ${String(error).slice(0, 120)}`], checked: { targets: 0, widths: 0, words: 0, labels: 0, counters: 0, groups: 0, pairs: 0, gaps: 0, picks: 0 } }));
+  }, [width, BREAKS.maxRunEm, BREAKS.numberWords, BREAKS.counters, BREAKS.groups, BREAKS.units]).catch((error) => ({ out: [`검사 못 함: ${String(error).slice(0, 120)}`], checked: { targets: 0, widths: 0, words: 0, labels: 0, counters: 0, groups: 0, pairs: 0, gaps: 0, picks: 0, units: 0 } }));
   if (found.checked.targets < 6) bad(`검사 못 함: 잴 글이 ${found.checked.targets}개`);
   if (found.checked.words < 20) bad(`검사 못 함: 잰 기호 든 낱말이 ${found.checked.words}개`);
   if (found.checked.labels < 10) bad(`검사 못 함: 잰 짧은 말 · 날짜 + 숫자가 ${found.checked.labels}개`);
   if (found.checked.counters < 2 || found.checked.groups < 6 || found.checked.pairs < 2 || found.checked.gaps < 10 || found.checked.picks < 1) bad(`검사 못 함: 셈 말 ${found.checked.counters} · 무리 ${found.checked.groups} · 짧은 말 둘 ${found.checked.pairs} · 사이 빈칸 ${found.checked.gaps} · 픽 ${found.checked.picks}`);
+  if (found.checked.units < 6) bad(`검사 못 함: 잰 숫자 + 단위가 ${found.checked.units}개`);
   for (const line of found.out.slice(0, 12)) bad(line);
 }

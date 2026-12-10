@@ -157,7 +157,7 @@ async function main() {
 
   await rule("7) 말풍선 한 문장은 픽이 있을 때만 — 이름 · 가격 · 맞는 조사, 후기 문장은 정말 가장 많을 때만", () => {
     const tail = tools.priceTail(tax, taxRows, [], "", { label: "세무 기장료", region: "서울 강남구" });
-    assert.ok(tail.includes("가장 저렴한 곳은 월 77,000원인 다세무회계(다 세무사)예요."), tail);
+    assert.ok(tail.includes("가장 저렴한 곳은 월 77,000원(부가세 포함)인 다세무회계(다 세무사)예요."), tail);
     assert.doesNotMatch(tail, /후기도/, "픽 줄에 후기 수가 없으면 후기 문장 없음");
     assert.ok(tail.includes("금액은 세무사가 직접 올린 값이라 기준으로만 봐 주세요") && tail.includes("어느 세무사가 맞는지는 상담에서 확인하셔야 해요"), "세무사 주의 줄 그대로");
     const most = tools.priceTail(tax, [{ ...taxRows[2]!, reviews: 500 }, taxRows[0]!, taxRows[1]!], [], "", { label: "세무 기장료" });
@@ -278,10 +278,10 @@ async function main() {
       { name: "헬프미 주식회사 일반", price: "수수료 240,900원(공과금 155,000원 별도)", url: "https://reg.help-me.kr/pricing/a", unit: "대행 수수료" },
     ];
     const card = tools.priceCompareCard(corp, "법인 설립 대행 비용", "", real, "corp")!;
-    assert.deepEqual(card.compare.items.map((item) => item.sub), ["수수료 240,900원(공과금 155,000원 별도)", "건당 300,000원(부가세 별도)"]);
+    assert.deepEqual(card.compare.items.map((item) => item.sub), ["수수료 240,900원(부가세 포함, 공과금 155,000원 별도)", "건당 300,000원(부가세 별도)"]);
     assert.equal(card.compare.items[0]!.pick, "가장 저렴해요");
     const tail = tools.priceTail(corp, real, [], "", { label: "법인 설립 대행 비용" });
-    assert.ok(tail.includes("가장 저렴한 곳은 수수료 240,900원(공과금 155,000원 별도)인 헬프미 주식회사 일반이에요."), tail);
+    assert.ok(tail.includes("가장 저렴한 곳은 수수료 240,900원(부가세 포함, 공과금 155,000원 별도)인 헬프미 주식회사 일반이에요."), tail);
     // 코워크시티 값이 22만 원(→ 242,000, 0.5% 차이)이어도 — 헬프미 페이지가 수수료 묶음 안에 부가가치세를 적어(services.json helpme-corp vat: included) 두 기준을 모두 안다 → 헬프미가 픽
     // (2026-12-10 점검 11차: 예전에는 헬프미 기준을 '모름'으로 봐 픽이 없었다)
     const close = tools.priceCompareCard(corp, "법인 설립 대행 비용", "", [{ ...real[0]!, price: "건당 220,000원(부가세 별도)" }, real[1]!], "corp2")!;

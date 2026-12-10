@@ -282,16 +282,19 @@ async function main() {
     assert.ok(shaped && !(shaped.input_schema as { required: string[] }).required.includes("signer_contact"));
     const out = await REQUEST_SIGNATURE_TOOL.run!(ctx(true), { document: "latest", signer_name: "김민수", sender_name: "박사장" }, "c1") as { status?: string };
     assert.equal(out.status, "waiting_for_approval");
-    assert.equal(cards.length, 1);
-    assert.equal(cards[0].kind, "outbound"); assert.equal(cards[0].mode, "sign"); assert.equal(cards[0].via, "link");
+    // 2026-12-10 점검 14차 23: 서명 카드는 늘 서명할 문서 카드와 같은 차례에 — 이 차례에 문서 카드가 없었으니 코드가 그 문서 카드를 같이 낸다
+    const signCards = () => cards.filter((card) => card.kind === "outbound");
+    assert.equal(signCards().length, 1);
+    assert.ok(cards.some((card) => (card as unknown as { kind: string; artifactId?: string }).kind === "artifact" && (card as unknown as { artifactId?: string }).artifactId === "doc-1"), "서명할 문서 카드가 같은 차례에");
+    assert.equal(signCards()[0].kind, "outbound"); assert.equal(signCards()[0].mode, "sign"); assert.equal(signCards()[0].via, "link");
     assert.equal(tickets[0].provider, "own"); assert.equal(tickets[0].sender, "박사장");
-    const ticket = await readSignTicket(cards[0].ticket, KEY, Date.now());
+    const ticket = await readSignTicket(signCards()[0].ticket, KEY, Date.now());
     assert.equal(ticket?.signer.via, "link");
     const notSaid = await REQUEST_SIGNATURE_TOOL.run!(ctx(true), { document: "latest", signer_name: "이영희" }, "c2") as { error?: string };
     assert.ok(notSaid.error, "말하지 않은 이름은 안 된다");
     const fake = await REQUEST_SIGNATURE_TOOL.run!(ctx(true), { document: "latest", signer_name: "김민수", sender_name: "최대표" }, "c3") as { status?: string };
     assert.equal(fake.status, "waiting_for_approval");
-    assert.ok(!cards[1].rows.some((row) => row.value === "최대표"), "말하지 않은 보낸 사람 이름은 싣지 않는다");
+    assert.ok(!signCards()[1].rows.some((row) => row.value === "최대표"), "말하지 않은 보낸 사람 이름은 싣지 않는다");
     // 서명 링크만 켜지고 보내기가 꺼졌으면 문자 도구는 AI 에게 가지 않는다
     const names = readyTools(TALK_TOOLS, ctx(true)).map((tool) => tool.name);
     assert.ok(names.includes("request_signature") && !names.includes("send_text"));

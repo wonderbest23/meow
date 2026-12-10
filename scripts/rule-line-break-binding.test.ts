@@ -155,8 +155,12 @@ async function main() {
           //   7번(자) — 또는 뒤 조각이 짝 닫는 괄호까지 든 괄호 무리 통째('7천만 원' | '(5년, 거치 2년)이고'). 그 밖의 갈림은 그대로 잘못
           const tail = runs[ids[1] ?? -1]?.text.split(WJ).join("") ?? "";
           const wholeGroup = /^\(/.test(tail) && tail.includes(")") && piece.slice(piece.lastIndexOf("(")).length < [...tail].length;
+          // 14차 17 (타) — 또는 단위 바로 뒤 괄호 무리('7천만 원' | '(5년)이에요.'): 앞 짧은 말 · 숫자 · 단위가 한 묶음이고 괄호 무리가 통째로 다음 줄로 갈 수 있다(앞 조각은 표의 단위로 끝난다)
+          const head = piece.slice(0, piece.indexOf("("));
+          const afterUnit = /^\(/.test(tail) && tail === piece.slice(head.length) && table.units.some((unit) => head.endsWith(unit.split(" ").at(-1)!));
           const split = ids.length === 2 && /^[([（「『【]/.test(runs[ids[1]!]!.text) && runs[ids[1]!]!.wbr === true && (/[([（「『【][가-힣]{1,4}$/.test(piece) || wholeGroup);
-          assert.ok(ids.length === 1 || split, `낱말이 조각 사이에서 갈림: '${piece}' (${text.slice(0, 40)})`);
+          const unitSplit = afterUnit && ids.length < 3 && runs[ids[1]!]!.wbr === true;
+          assert.ok(ids.length === 1 || split || unitSplit, `낱말이 조각 사이에서 갈림: '${piece}' (${text.slice(0, 40)})`);
           for (const id of ids) assert.ok(runs[id]!.keep || (split && id === ids[0] && !special(runs[id]!.text)), `낱말이 묶음 밖: '${piece}'`);
         }
         at += length;
@@ -362,14 +366,14 @@ async function main() {
           if (counter) { counters++; assert.ok(same(spans[k]!.at, spans[k + 2]!.end), `셈 말과 세는 말이 갈림: '${word} ${next}' (${text.slice(0, 40)})`); }
         }
         // 꺾쇠 제목 · 낱말 셋 이하 괄호 무리 — 여는 쪽 낱말부터 닫는 쪽 낱말까지(여는 괄호 앞 글은 빼고)
-        const open = word.search(/[<〈《(（]/);
+        const open = word.search(/[<〈《(（‘“]/);
         if (open < 0) continue;
-        const closer = ({ "<": ">", "〈": "〉", "《": "》", "(": ")", "（": "）" } as Record<string, string>)[word[open]!]!;
+        const closer = ({ "<": ">", "〈": "〉", "《": "》", "(": ")", "（": "）", "‘": "’", "“": "”" } as Record<string, string>)[word[open]!]!;
         if (word.slice(open).includes(closer)) continue;
         let end = k;
         while (end + 2 < spans.length && spans[end + 1]!.word === " " && !spans[end]!.word.slice(end === k ? open : 0).includes(closer)) end += 2;
         if (!spans[end]!.word.includes(closer)) continue;
-        const words = (end - k) / 2 + 1, limit = /[<〈《]/.test(word[open]!) ? 5 : 3;
+        const words = (end - k) / 2 + 1, limit = /[<〈《‘“]/.test(word[open]!) ? 5 : 3;
         const from = spans[k]!.at + [...word.slice(0, open)].length;
         const groupText = text.slice(0, 0) + [...text].slice(from, spans[end]!.end).join("");
         if (words > limit || width(groupText) > max) continue;
@@ -392,6 +396,74 @@ async function main() {
     const view = read("components/bound-text.tsx");
     assert.match(view, /run\.gap \? <span data-gap="" style=\{GAP_STYLE\}>/, "boundText: 사이 빈칸 조각은 data-gap");
     assert.match(view, /GAP_STYLE = \{ whiteSpace: "normal" \}/, "사이 빈칸은 white-space: normal(줄 첫머리 · 끝에서 사라진다)");
+  });
+
+  /*
+   * 8) 2026-12-10 손님 대화 점검 14차 17 · 22 · 5(iOS 앱): '한도는 7천만' / '원(5년)이에요.' · '12월 16일에 ‘듄: 파트 3’와 ‘어벤져스:' / '둠스데이’가' · '3.3%를 떼고 받아요' / '/ 세금계산서를 발행해요 / 아직 잘 몰라요'.
+   *    규칙:
+   *      (타) 숫자 + 단위는 뒤에 괄호 무리가 붙어도 한 묶음 — 통째로 넓으면 괄호 앞에서 나눈다(괄호 쪽이 다음 줄로 · 사이는 <wbr>)
+   *      (파) 따옴표 제목(‘…’ · “…” · '…' · "…")은 꺾쇠 제목처럼 통째로(표 groups — 폭 상한 이하일 때)
+   *      (하) ' / ' · ' · ' 가름 글자로 시작하는 조각 경계가 없다 — 가름 글자 앞 빈칸은 줄이 안 바뀌는 빈칸
+   *    말뭉치 = 14차 글 그대로(확인 화면 ?wrap=1 에도 있다) + 단위 표의 칸마다 '숫자 단위(괄호)조사'
+   */
+  rule("8) 숫자 + 단위는 괄호가 붙어도 한 묶음 · 따옴표 제목은 통째로 · '/' · '·'로 시작하는 줄 없음", () => {
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm;
+    const plainRun = (run: { text: string }) => run.text.split(WJ).join("");
+    const fixture = read("app/dev/talk-cards/TalkCardsFixture.tsx");
+    const table = JSON.parse(read("data/talk/line-breaks.json")) as { units: string[]; groups: Array<{ open: string; close: string }> };
+    const ROUND14 = [
+      "울산에서 카페를 준비 중이시군요. 소상공인시장진흥공단 안내 기준으로, 받을 수 있는 자금은 아래 세 가지예요. 금리는 2026년 4분기 기준이에요.\n\n1. 일반경영안정자금: 업력과 상관없이 소상공인이 대상이고, 한도는 7천만 원(5년, 거치 2년)이에요. 금리는 연 4.72%예요.\n2. 청년고용연계자금: 업력 3년 미만의 만 39세 이하 대표가 대상이고, 한도는 7천만 원(5년)이에요. 금리는 연 4.12%예요.\n3. 신용취약소상공인자금: 신용평점 839점 이하이고 신용관리 교육을 이수한 분이 대상이에요. 한도는 3천만 원(5년, 거치 2년)이고, 금리는 연 5.72%예요.",
+      "이번 주말(12월 12~13일)에는 새로 나온 대작이 없고, 대작은 다음 주에 나와요. 12월 16일에 ‘듄: 파트 3’와 ‘어벤져스: 둠스데이’가 개봉해요. 영화 기사와 12월 개봉작 목록을 보고 정리했어요.",
+      "어떤 경우인지 알려 주시면 더 좁혀 드릴게요.\n\n1. 일감을 받는 곳: 한 곳 / 여러 곳\n2. 돈을 받는 방식: 3.3%를 떼고 받아요 / 세금계산서를 발행해요 / 아직 잘 몰라요",
+    ];
+    for (const text of ROUND14) assert.ok(fixture.includes(JSON.stringify(text).slice(1, -1)), `확인 화면 ?wrap=1 에 14차 글: ${text.slice(0, 30)}`);
+    for (const pair of [["‘", "’"], ["“", "”"], ["'", "'"]]) assert.ok(table.groups.some((group) => group.open === pair[0] && group.close === pair[1]), `따옴표 ${pair[0]}…${pair[1]} 는 표 groups 한 곳`);
+    /** 원문에서 want 가 든 자리의 글자들이 한 묶음 안인가 */
+    const owners = (text: string) => { const runs = runsOf(text), owner: number[] = []; runs.forEach((run, index) => { for (const char of run.text) if (char !== WJ) owner.push(index); }); return { runs, owner }; };
+    const oneRun = (text: string, want: string) => {
+      const { runs, owner } = owners(text), at = [...text].join("").indexOf(want);
+      assert.ok(at >= 0, `글에 '${want}'`);
+      const from = [...text.slice(0, at)].length, set = new Set(owner.slice(from, from + [...want].length));
+      assert.ok(set.size === 1 && runs[[...set][0]!]!.keep, `한 묶음이 아님 '${want}' — ${JSON.stringify(runs.map((run) => plainRun(run)))}`);
+    };
+    // (타) 14차 17 그대로 + 단위 표의 칸마다
+    // 짧은 말과 숫자 + 단위 + 괄호 무리가 통째로 넘치면 괄호 앞에서 — 짧은 말 · 숫자 · 단위가 한 묶음, 괄호 무리도 한 묶음(13차 '숫자 앞 짧은 말'과 함께, WebKit 화면에서 '한도는 / 7천만' 갈림 없음)
+    oneRun(ROUND14[0]!, "한도는 7천만 원");
+    oneRun(ROUND14[0]!, "(5년)이에요.");
+    oneRun("7천만 원(5년)이에요.", "7천만 원(5년)이에요.");
+    oneRun(ROUND14[0]!, "7천만 원");
+    oneRun(ROUND14[0]!, "3천만 원");
+    for (const unit of table.units) {
+      for (const tail of ["(5년)이에요.", "(관납료 포함)이고", "(월 20,000원꼴)부터"]) {
+        const text = `한도는 12 ${unit}${tail} 금리는 연 4%예요.`;
+        oneRun(text, `12 ${unit}`);
+        const { runs } = owners(text);
+        for (const run of runs) if (run.keep) assert.ok(width(run.text) <= max, `묶음 폭 ${width(run.text)}em > ${max}: '${plainRun(run)}'`);
+      }
+    }
+    const longTail = runsOf("한도는 7천만 원(5년 거치 후 원리금 분할 상환 · 최대 10년까지)이에요.");
+    assert.ok(longTail.some((run) => run.keep && plainRun(run).replace(/\u00a0/g, " ").endsWith("7천만 원")) || longTail.some((run) => run.keep && plainRun(run).replace(/\u00a0/g, " ").includes("7천만 원(")), `괄호가 넓으면 괄호 앞에서 나눠도 단위는 숫자와: ${JSON.stringify(longTail.map((run) => plainRun(run)))}`);
+    // (파) 따옴표 제목 — 14차 22 그대로 + 따옴표 종류마다
+    oneRun(ROUND14[1]!, "‘어벤져스: 둠스데이’가");
+    oneRun(ROUND14[1]!, "‘듄: 파트 3’와");
+    for (const [open, close] of [["‘", "’"], ["“", "”"], ["'", "'"], ["\"", "\""]]) {
+      const text = `기사 기준으로는 ${open}어벤져스: 둠스데이${close}와 ${open}듄: 파트 3${close}가 다음 주 개봉이에요.`;
+      oneRun(text, `${open}어벤져스: 둠스데이${close}와`);
+      oneRun(text, `${open}듄: 파트 3${close}가`);
+      assert.ok(!owners(text).runs.some((run) => run.keep && plainRun(run).includes(`${close}와${NBSP}${open}`)), `닫는 따옴표와 다음 여는 따옴표를 한 무리로 묶지 않는다: ${open}${close}`);
+    }
+    // (하) 가름 글자로 시작하는 조각 경계 없음 — 14차 5 그대로 + 확인 화면 글 모두
+    const corpus = [...ROUND14, ...[...fixture.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((match) => JSON.parse(`"${match[1]}"`) as string).filter((text) => /[가-힣]/.test(text) && text.length > 8), ...REAL, ...ROUND9];
+    for (const text of corpus) {
+      const runs = runsOf(text);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text.slice(0, 30)}`);
+      // 줄바꿈 자리 = 빈칸(U+0020 · 줄바꿈) · 조각 경계. 그 자리 바로 뒤 글자가 '/' · '·'면 안 된다
+      const flat = runs.map((run) => run.text.split(WJ).join("")).join("");
+      for (const match of flat.matchAll(/[ \t]+([/·])/g)) assert.fail(`'${match[1]}' 앞이 줄바꿈 자리: '${flat.slice(Math.max(0, match.index! - 8), match.index! + 6)}'`);
+      runs.forEach((run, index) => { if (index && /^[/·]/.test(plainRun(run))) assert.fail(`조각이 '${plainRun(run)[0]}'로 시작: '${plainRun(run).slice(0, 10)}'`); });
+    }
+    const options = runsOf(ROUND14[2]!).map((run) => run.text.split(WJ).join("")).join("");
+    assert.ok(options.includes(`받아요${NBSP}/ 세금계산서를`) && options.includes(`발행해요${NBSP}/ 아직`) && options.includes(`곳${NBSP}/ 여러`), "' / ' 앞 빈칸은 줄이 안 바뀌는 빈칸");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

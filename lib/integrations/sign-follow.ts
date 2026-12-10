@@ -2,7 +2,7 @@ import raw from "../../data/talk/document-asks.json";
 import type { DocSpec } from "../artifacts/types";
 import { runOwnSignature } from "../sign-link/tool";
 import type { TalkToolContext } from "../talk/tools";
-import { documentKind, signatureAsk, type DocumentAskKind } from "./document-asks";
+import { DOCUMENT_ASK_TABLE, documentKind, isDocumentAskText, signatureAsk, type DocumentAskKind } from "./document-asks";
 
 /*
  * 서명 흐름에서 문서를 만든 직후 — 같은 차례에 서명 카드를 내거나, 아직 무엇이 필요한지 한 문장(표 data/talk/document-asks.json signNeeds).
@@ -16,9 +16,9 @@ import { documentKind, signatureAsk, type DocumentAskKind } from "./document-ask
  *     업체 서명(받을 곳이 더 필요)                          → AI 가 같은 차례에 request_signature 를 부른다(차례를 닫지 않는다)
  * 약속 문장('이어서 서명 링크 카드를 띄울게요')이 카드 없이 남으면 차례 끝에 지운다(signPromiseKept — lib/talk/engine.ts). 규칙 시험: scripts/rule-sign-promise-kept.test.ts
  */
-type SignNeeds = { name: string; blanks: string; off: string; told: string[]; promise: string; condition: string };
+type SignNeeds = { name: string; blanks: string; off: string; told: string[]; promise: string; condition: string; cardAsk: string; doc: string };
 export const SIGN_NEEDS = (raw as unknown as { signNeeds: SignNeeds }).signNeeds;
-const PROMISE = new RegExp(SIGN_NEEDS.promise), CONDITION = new RegExp(SIGN_NEEDS.condition);
+const PROMISE = new RegExp(SIGN_NEEDS.promise), CONDITION = new RegExp(SIGN_NEEDS.condition), CARD_ASK = new RegExp(SIGN_NEEDS.cardAsk);
 /** 서명 흐름의 손님 말을 몇 개까지 거슬러 보나 — 묻고 · 답하고 · 빈 칸을 채우는 세 차례 */
 const FLOW_SAID = 4;
 
@@ -46,8 +46,54 @@ export function signerName(title: string, said: readonly string[], kind: Documen
   for (const line of [...lines].reverse()) { const found = line.match(/이름은\s*([가-힣]{2,4}?)(?=이고|이에요|예요|입니다|이며|씨|님|[,.\s]|$)/)?.[1]; if (found) return found; }
   return "";
 }
+/*
+ * 이번 말이 준 계약 조건(표 data/talk/document-asks.json terms) — 서명할 문서는 이 조건을 담아야 한다. 2026-12-10 점검 14차 23: 이름 · 시급 · 요일 · 시작일을 받은 차례에
+ *   예전(다른 대화)에 만든 빈 계약서에 서명 카드를 냈다(손님은 무엇에 서명받는지 볼 수 없었고, 그 문서에는 새 조건이 없었다).
+ *   조건으로 보는 때: 이번 말이 서명 부탁이거나 · 바로 앞 AI 차례가 코드가 쓴 묻는 글(고정 목록 · signNeeds 한 문장)이거나 · 숫자 조건이 minNumbers 개 이상('기한은 3일로'는 조건이 아니다)
+ */
+const NUMBER_TERM = new RegExp(DOCUMENT_ASK_TABLE.terms.number, "g"), NAME_TERM = new RegExp(DOCUMENT_ASK_TABLE.terms.name);
+/** 견줄 때의 글 — 빈칸 · 쉼표 · 가운뎃점을 뺀다('11,000원' = '11000원' · '12월 15일' = '12월15일') */
+const flat = (text: string) => text.replace(/[\s,·]/g, "");
+export function signTerms(context: Pick<TalkToolContext, "said" | "history">): string[] {
+  if (!signFlowKind(context.said)) return [];
+  const now = String(context.said.at(-1) ?? "");
+  const lastAi = [...(context.history ?? [])].reverse().find((item) => item.role === "assistant")?.text ?? "";
+  const numbers = [...now.matchAll(NUMBER_TERM)].map((match) => flat(match[0]));
+  const name = now.match(NAME_TERM)?.[1];
+  const asked = isDocumentAskText(lastAi) || SIGN_NEEDS.told.some((mark) => lastAi.includes(mark));
+  if (!signatureAsk(now) && !asked && numbers.length < DOCUMENT_ASK_TABLE.terms.minNumbers) return [];
+  return [...new Set([...(name ? [name] : []), ...numbers])];
+}
+/** 문서 글 전체(제목 · 칸 · 표 · 글) */
+export function documentText(spec: DocSpec | null | undefined): string {
+  if (!spec) return "";
+  const parts: string[] = [spec.title ?? ""];
+  const walk = (value: unknown) => { if (typeof value === "string") parts.push(value); else if (Array.isArray(value)) value.forEach(walk); else if (value && typeof value === "object") Object.values(value).forEach(walk); };
+  walk(spec.sections);
+  return parts.join(" ");
+}
+/** 문서가 이번 조건을 모두 담았나(조건이 없으면 참) */
+export function carriesTerms(spec: DocSpec | null | undefined, terms: readonly string[]): boolean {
+  if (!terms.length) return true;
+  const text = flat(documentText(spec));
+  return terms.every((term) => text.includes(flat(term)));
+}
+/** 서명 흐름의 손님 말(서명 부탁 말부터 이번 말까지) — 이번 대화의 조건으로 문서를 새로 만들 때 그 부탁 글 */
+export function signFlowLines(said: readonly string[]): string[] {
+  const lines = [...said].slice(-FLOW_SAID).map((line) => String(line ?? ""));
+  const at = lines.map((line) => Boolean(signatureAsk(line))).lastIndexOf(true);
+  return at >= 0 ? lines.slice(at) : lines.slice(-1);
+}
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 
+/** 서명할 문서에 '확인 필요' 칸이 남았으면 그 칸을 묻는 한 문장을 코드가 써야 할 답(turn.owed)으로 — 남았으면 true */
+export function owedBlanks(context: TalkToolContext, kind: DocumentAskKind, spec: DocSpec | null | undefined): boolean {
+  const blanks = blankFields(spec);
+  if (!blanks.length) return false;
+  const line = fill(SIGN_NEEDS.blanks, { title: kind.title, fields: blanks.join(", ") });
+  if (context.turn) context.turn.owed = () => line;
+  return true;
+}
 export type SignFollow = "card" | "needs" | "model" | null;
 /** 문서를 만든 직후(make_document) — 서명 흐름이 아니면 null. needs 면 한 문장을 코드가 써야 할 답(turn.owed)으로 */
 export async function signAfterDocument(context: TalkToolContext, made: { artifactId: string; title: string; spec?: DocSpec | null }, callId: string): Promise<SignFollow> {
@@ -66,6 +112,15 @@ export async function signAfterDocument(context: TalkToolContext, made: { artifa
   return out?.status === "waiting_for_approval" ? "card" : need(SIGN_NEEDS.name);
 }
 
+/** 글에서 고른 문장을 지운다(줄 · 문단 모양은 그대로) */
+function dropSentences(text: string, drop: (sentence: string) => boolean): string {
+  return text.split(/(\n[ \t]*\n)/).map((block) => block.split("\n").map((line) => {
+    const lead = line.match(/^\s*/)?.[0] ?? "";
+    const sentences = line.trim().split(/(?<=[.!?。])\s+/);
+    const left = sentences.filter((sentence) => !drop(sentence));
+    return left.length === sentences.length ? line : left.length ? `${lead}${left.join(" ")}` : null;
+  }).filter((line): line is string => line !== null).join("\n")).join("").replace(/\n{3,}/g, "\n\n").trim();
+}
 /** 약속 문장 — '이어서 서명 링크 카드를 띄울게요' 꼴(조건 '알려 주시면 …'이 붙은 다음 차례 약속은 아니다) */
 export const signPromise = (sentence: string) => PROMISE.test(sentence) && !CONDITION.test(sentence);
 /**
@@ -73,7 +128,9 @@ export const signPromise = (sentence: string) => PROMISE.test(sentence) && !COND
  * signCard: 이 차례에 서명 카드(outbound · sign)를 냈나
  */
 export function signPromiseKept(text: string, signCard: boolean, canSign: boolean): string {
-  if (signCard || !text) return text;
+  if (!text) return text;
+  // 서명 카드를 낸 차례 — 카드가 제 질문과 단추를 가지므로 글의 '카드에서 … 눌러 주세요' · '… 만들까요?' 문장은 지운다(한 차례에 묻는 것 하나 · 14차 23)
+  if (signCard) return dropSentences(text, (sentence) => CARD_ASK.test(sentence));
   let removed = false;
   const kept = text.split(/(\n[ \t]*\n)/).map((block) => block.split("\n").map((line) => {
     const lead = line.match(/^\s*/)?.[0] ?? "";

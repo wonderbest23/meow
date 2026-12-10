@@ -9,7 +9,7 @@ import { clipClause, compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { searchPool, type SearchPool } from "./pool";
 import { placeOf } from "./place";
-import { askedArea, nameInArea, orderText, parseWon, pickSentence, rankRows, stemPlace, verifiedReviews, type Ranked } from "./rank";
+import { askedArea, nameInArea, orderText, parseWon, pickSentence, rankRows, shownBasisPrice, stemPlace, verifiedReviews, type Ranked } from "./rank";
 import { applyAsked } from "../apply/asked";
 import { detectRegion } from "./region";
 import type { SeedResult } from "./seed";
@@ -151,7 +151,8 @@ function sourceVat(row: Partial<Pick<PricedService, "sources">>, url: string): "
  */
 export function shownRanking<T extends PriceRow>(row: Pick<PricedService, "unit"> & Partial<Pick<PricedService, "sources" | "kinds" | "products">>, rows: readonly T[], area = "", kinds: readonly string[] = []): Ranked<T> {
   const target = targetKind(row, kinds), name = rowKinds(row).length > 1;
-  const withVat = rows.map((item) => { const vat = item.vat ?? sourceVat(row, item.url), kind = rowKindOf(row, item, target); return { ...item, ...(vat ? { vat } : {}), ...(kind ? { kind } : {}) }; });
+  // 출처 표로 안 부가세 기준은 보이는 가격 글에도(shownBasisPrice — 14차 14: 기준이 달라 보이는 두 줄을 견준 픽)
+  const withVat = rows.map((item) => { const vat = item.vat ?? sourceVat(row, item.url), kind = rowKindOf(row, item, target); return { ...item, price: shownBasisPrice(item.price, vat), ...(vat ? { vat } : {}), ...(kind ? { kind } : {}) }; });
   return rankRows(rankRows(withVat, row.unit, { area, target, name }).rows.slice(0, COMPARE_LIMITS.items), row.unit, { area, target, name });
 }
 /** 줄 → 곳 수 — places 줄은 업체 · 지점마다, 그 밖에는 사이트마다 한 곳. guide: 모든 줄이 사이트 안내 시세 */

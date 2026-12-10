@@ -137,7 +137,8 @@ async function main() {
     ];
     const c14 = tools.priceCompareCard(trademark, "상표 출원 비용", "", marks, "c14")!;
     assert.equal(c14.compare.items[0]!.pick, "가장 저렴해요", "상표맨 페이지가 '관납료와 부가세가 모두 포함된 금액'이라 적었다 — 둘 다 포함, 상표맨이 픽");
-    assert.equal(c14.compare.items[0]!.sub, "합계 90,000원(관납료 포함)", "보이는 가격 글은 그대로");
+    // 14차 14: 손님 눈에 기준이 다른 두 줄을 견준 픽으로 보였다 — 출처 표로 안 기준은 보이는 글에도(숫자는 그대로 · rank.ts shownBasisPrice)
+    assert.equal(c14.compare.items[0]!.sub, "합계 90,000원(관납료 · 부가세 포함)", "출처 페이지가 적은 부가세 기준을 보이는 가격 글에(숫자는 그대로)");
     // 모름 — 출처 표에 없는 사이트의 줄(기준을 모름) vs 마크인포(포함)
     const odd: Row[] = [{ name: "상표 갑 기본형", price: "합계 90,000원", url: "https://odd.example.kr/p", unit: "한 분류 출원 비용" }, marks[1]!];
     const t14 = tools.priceTail(trademark, odd, [], "", { label: "상표 출원 비용" });
@@ -262,7 +263,7 @@ async function main() {
     assert.equal(c13.compare.items[0]!.name, "헬프미 주식회사 법인설립 (일반 업종)", "물은(기본) 종류 줄이 맨 위");
     const t13 = tools.priceTail(corp, r13, [], "", { label: corp.label });
     assert.ok(!/가장 저렴한/.test(t13), "가장 저렴한 문장 없음");
-    assert.ok(t13.includes("주식회사 설립 값을 올린 곳은 헬프미 한 곳(수수료 240,900원, 공과금 155,000원 별도)이에요. 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값도 함께 보여 드려요."), t13);
+    assert.ok(t13.includes("주식회사 설립 값을 올린 곳은 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요. 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값도 함께 보여 드려요."), t13);
     assert.equal(guideCount(kinds(t13), 0), 1, t13);
     // 주식회사 줄이 둘이면(웹 검색 줄 — 종류 표시가 없는 '법인설립' 줄은 기본 종류로 본다) 그 둘 사이에서만 고르고 종류를 말한다
     const r13b: Row[] = [...r13, { name: "가나 법무사 법인설립", price: "건당 280,000원(부가세 포함)", url: "https://gana.example.kr/p", unit: "대행 수수료" }];
@@ -270,7 +271,7 @@ async function main() {
     const t13b = tools.priceTail(corp, r13b, [], "", { label: corp.label });
     assert.equal(c13b.compare.items[0]!.name, "헬프미 주식회사 법인설립 (일반 업종)");
     assert.equal(c13b.compare.items[0]!.pick, "주식회사 설립 중 가장 저렴해요");
-    assert.ok(t13b.includes("주식회사 설립 중 가장 저렴한 곳은 수수료 240,900원(공과금 155,000원 별도)인 헬프미 주식회사 법인설립 (일반 업종)이에요."), t13b);
+    assert.ok(t13b.includes("주식회사 설립 중 가장 저렴한 곳은 수수료 240,900원(부가세 포함, 공과금 155,000원 별도)인 헬프미 주식회사 법인설립 (일반 업종)이에요."), t13b);
   });
 
   await rule("8) 등록된 모든 가격 페이지 × 물은 종류 — 실제 읽는 법이 실제 페이지 자료에서 읽은 줄로 실제 길(찾기 도구 → 카드 · 카드 뒤 글): 값 줄 둘 이상이면 길잡이 정확히 하나 (13차 13)", async () => {
@@ -335,7 +336,7 @@ async function main() {
     // 한 곳의 요금제 둘 — 찾은 수 문장이 '한 곳만'이라 했으니 가장 낮은 값만
     const plans: Row[] = [{ name: "상표맨 기본형", price: "합계 90,000원(관납료 포함)", url: "https://mark-up.kr/a", unit: "한 분류 출원 비용" }, { name: "상표맨 절약형", price: "합계 156,000원(관납료 포함)", url: "https://mark-up.kr/b", unit: "한 분류 출원 비용" }];
     const tp = tools.priceTail(trademark, plans, [], "", { label: "상표 출원 비용" });
-    assert.ok(tp.includes("가격이 공개된 곳은 한 곳만 찾았어요(2가지).\n\n가장 낮은 값은 상표맨 기본형(합계 90,000원, 관납료 포함)이에요."), tp);
+    assert.ok(tp.includes("가격이 공개된 곳은 한 곳만 찾았어요(2가지).\n\n가장 낮은 값은 상표맨 기본형(합계 90,000원, 관납료 · 부가세 포함)이에요."), tp);
     assert.equal(guideCount(kinds(tp), 0), 1, tp);
     // 한 곳의 줄 둘 + 다른 곳의 다른 종류 줄 — 찾은 수가 두 곳이라 '모두 한 곳의 값' 문장까지
     const corp = PRICED_SERVICES.find((service) => service.id === "corp-registration")!;
@@ -343,6 +344,95 @@ async function main() {
     const t2 = tools.priceTail(corp, two, [], "", { label: corp.label });
     assert.ok(t2.includes("주식회사 설립 값 두 가지 모두 ga.example.kr 한 곳의 값이에요. 가장 낮은 값은 가 법무사 주식회사 설립(건당 300,000원, 부가세 포함)이에요."), t2);
     assert.equal(guideCount(kinds(t2), 0), 1, t2);
+  });
+
+  /*
+   * 10) 2026-12-10 점검 14차 14: '믿을 수 있는 픽 · 가장 저렴해요'가 '합계 90,000원(관납료 포함)'(상표맨 — 페이지는 부가세 포함이라 적음)에, 둘째 줄은 '총 94,400원(관납료 · 부가세 포함)' —
+   *     손님 눈에는 기준이 다른 두 줄을 견준 픽이었다. 규칙: 픽 · '가장 저렴한' 문장은 손님이 보는 같은 기준끼리만 견준다 —
+   *       (가) 출처 표(services.json sources[].vat)로 안 기준은 보이는 가격 글에 있다(숫자는 그대로)
+   *       (나) 맨 위 두 줄의 보이는 기준이 한쪽만 모름이고 값 차이가 부가세로 뒤집힐 수 있으면(uncertainGap 안) 픽 없음 · 모름 문장(맨 위 두 곳에서 부가세를 확인하라는 말)
+   *       (다) 픽 줄이 '부가세 별도'면 이유가 '부가세를 더해도 …'
+   *     칸: 등록된 모든 출처(실제 읽는 법 × 실제 페이지 자료 — 안내 시세 출처는 이 규칙 밖) × 출처 표 기준(포함 · 별도 · 없음) × 견줄 줄의 기준(포함 · 별도 · 모름) × 값 차이(-5% · +5% · +20%)
+   */
+  await rule("10) 등록된 모든 출처 × 부가세 기준 — 출처 표로 안 기준은 보이는 글에 · 픽은 보이는 같은 기준끼리 · 한쪽만 모름 + 차이 안이면 모름 문장 (14차 14)", async () => {
+    const seed = await import("../lib/providers/seed");
+    const FIXTURES: Record<string, string> = { findsemusa: "findsemusa-hub-gangnam.html", "helpme-corp": "helpme-corp.html", "helpme-corp-llc": "helpme-corp-llc.html", "k-incorp": "k-incorp-price.html", markup: "markup-cost.html", "helpme-trademark": "helpme-trademark.html", markinfo: "markinfo-services.html", coworkcity: "coworkcity-offices.html", zaksimspace: "zaksimspace-locations.html", "posconnect-card": "posconnect-card.html", "posconnect-kiosk": "posconnect-kiosk.html", "posconnect-pos": "posconnect-pos.html", "kmong-logo": "kmong-logo-prices.html" };
+    const REGION: Record<string, string> = { tax: "서울 강남구", office: "서울 강남구" };
+    const plainUrl = (url: string) => new URL(url.replace(/\{[^}]*\}/g, "x"));
+    const BASIS = { included: T.guide!.included, excluded: T.guide!.excluded } as const;
+    let cells = 0, unsureCells = 0, pickCells = 0, sources = 0;
+    // 14차 14 그대로 — 상표맨(출처 표: 포함) vs 마크인포
+    const c14 = tools.priceCompareCard(trademark, "상표 출원 비용", "", [
+      { name: "상표맨 기본형", price: "합계 90,000원(관납료 포함)", url: "https://mark-up.kr/apply.php?plan=basic", unit: "한 분류 출원 비용" },
+      { name: "마크인포 간편출원", price: "문자상표 총 94,400원(관납료 · 부가세 포함)", url: "https://markinfo.kr/info/services", unit: "한 분류 출원 비용" },
+    ], "c14r")!;
+    assert.equal(c14.compare.items[0]!.sub, "합계 90,000원(관납료 · 부가세 포함)", "픽 줄이 보이는 글에 부가세 기준을 말한다");
+    for (const service of PRICED_SERVICES.filter((item) => item.sources.length)) {
+      const pages: Array<[string, string]> = service.sources.map((source) => {
+        assert.ok(FIXTURES[source.id], `${service.id}/${source.id}: 실제 페이지 자료가 없다(scripts/fixtures/price-pages)`);
+        const url = plainUrl(source.url);
+        return [`${url.host}${url.pathname.replace(/\/x$/, "")}`, readFileSync(new URL(`./fixtures/price-pages/${FIXTURES[source.id]}`, import.meta.url), "utf8")];
+      });
+      const fetcher = async (address: string) => {
+        const url = new URL(address);
+        if (url.pathname === "/robots.txt") return new Response("User-agent: *\nAllow: /");
+        const hit = pages.find(([key]) => `${url.host}${url.pathname}`.startsWith(key));
+        return hit ? new Response(hit[1]) : new Response("", { status: 404 });
+      };
+      const region = REGION[service.id] ?? "";
+      for (const source of service.sources.filter((item) => item.rows !== "guide")) {
+        const host = plainUrl(source.url).host;
+        // 출처 하나씩 실제 읽는 법으로(다른 출처 줄에 밀려 잘리지 않게)
+        seed.clearSeedMemo();
+        const read = await seed.seedRows({ ...service, sources: [source] }, region, [[region, service.names[0], "가격 비교해 주세요"].filter(Boolean).join(" ")], { fetch: fetcher as never, now: () => 1 });
+        const own = read.rows.filter((row) => { try { return new URL(row.url).host === host; } catch { return false; } }).filter((row) => rank.parseWon(row.price) !== null);
+        assert.ok(own.length, `${service.id}/${source.id}: 실제 읽는 법이 실제 자료에서 값 줄을 읽는다`);
+        sources++;
+        const real = own.sort((a, b) => rank.parseWon(a.price)! - rank.parseWon(b.price)!)[0]!;
+        for (const vat of ["included", "excluded", undefined] as const) {
+          const table = { ...service, sources: service.sources.map((item) => (plainUrl(item.url).host === host ? { ...item, vat } : item)) } as typeof service; // 같은 사이트의 출처는 함께(한 사이트 = 한 기준)
+          for (const basis of ["included", "excluded", "unknown"] as const) {
+            for (const ratio of [0.95, 1.05, 1.2]) {
+              const head = rank.headPrice(real.price), won = rank.parseWon(head)!;
+              const otherWon = Math.round((won * ratio) / 100) * 100;
+              const otherPrice = `${head.replace(/\d[\d,]*(?=\s*원)/, otherWon.toLocaleString("en-US"))}${basis === "unknown" ? "" : `(${BASIS[basis]})`}`;
+              const rows: Row[] = [{ ...real } as Row, { ...(real as Row), name: `견줌 ${real.name}`, price: otherPrice, url: "https://odd.example.kr/p", reviews: undefined }];
+              const label = `${service.id}/${source.id} 출처 ${vat ?? "없음"} × 견줌 ${basis} × ${ratio}`;
+              const card = tools.priceCompareCard(table, service.label, region, rows, "v10", undefined, undefined, region)!;
+              const tail = tools.priceTail(table, rows, [], "", { label: service.label, region, area: region });
+              cells++;
+              const items = card.compare.items;
+              // (가) 출처 표로 안 기준은 보이는 글에(숫자는 그대로)
+              const realItem = items.find((item) => item.url === real.url && item.name === real.name)!;
+              assert.ok(realItem, `${label}: 줄`);
+              if (vat && rank.vatBasis(real.price) === "unknown") assert.equal(rank.vatBasis(realItem.sub), vat, `${label}: 보이는 글에 출처 기준 — '${realItem.sub}'`);
+              assert.equal(rank.parseWon(realItem.sub), rank.parseWon(real.price), `${label}: 숫자는 그대로`);
+              // (나) 보이는 기준끼리 — 맨 위 두 줄
+              const shown = items.map((item) => ({ item, basis: rank.vatBasis(item.sub), value: rank.comparedWon(item.sub)! })).sort((a, b) => a.value - b.value);
+              const [a, b] = shown;
+              const oneUnknown = (a!.basis === "unknown") !== (b!.basis === "unknown");
+              const close = (b!.value - a!.value) / a!.value < T.vat.uncertainGap;
+              const badge = items.filter((item) => item.pick);
+              if (oneUnknown && close && a!.value !== b!.value) {
+                unsureCells++;
+                assert.equal(badge.length, 0, `${label}: 보이는 기준이 한쪽만 모름 · ${Math.round(((b!.value - a!.value) / a!.value) * 100)}% — 픽 없음 (${items.map((item) => item.sub).join(" | ")})`);
+                assert.match(tail, /부가세가 들어간 값인지/, `${label}: 모름 문장\n${tail}`);
+                assert.doesNotMatch(tail, /가장 저렴한 곳은/, `${label}: '가장 저렴한' 문장 없음`);
+              }
+              if (badge.length) {
+                pickCells++;
+                assert.ok(!(oneUnknown && close), `${label}: 기준이 다른 두 줄을 견준 픽 (${items.map((item) => item.sub).join(" | ")})`);
+                assert.equal(badge[0], items[0], `${label}: 픽은 첫 줄`);
+                if (rank.vatBasis(items[0]!.sub) === "excluded") assert.match(badge[0]!.pick!, /부가세를 더해도/, `${label}: 별도 줄 픽의 이유`);
+                const sentence = tail.split("\n\n").find((part) => part.includes("가장 저렴한 곳은")) ?? "";
+                if (sentence) assert.ok(sentence.includes(items[0]!.sub), `${label}: 문장의 가격은 보이는 글 그대로 — ${sentence}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    assert.ok(sources >= 9 && cells >= 200 && unsureCells >= 20 && pickCells >= 20, `출처 ${sources} · 칸 ${cells} · 모름 칸 ${unsureCells} · 픽 칸 ${pickCells}`);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
