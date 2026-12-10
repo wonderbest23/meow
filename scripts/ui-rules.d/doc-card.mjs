@@ -3,7 +3,7 @@
  *   장면: 합성 미리보기(가짜 AI) 운영자 syn-1 · 결과물 스위치 켬. 대화에서 'PDF 문서 만들어 줘' → 가짜 AI 가 문서 도구를 부른다(실제 AI 0).
  *   카드   할 일 카드(70 · 21 · #F4F4F4 · '… 만들기' / '완료 · 때' 회색) 아래 파일 카드(288 · 둘레 4 · 미리보기 158(글이 그려짐) · 띠 66 · PDF 빨강 아이콘 · 글 왼끝 56)
  *          정보 줄 '쪽 · 크기 · 문서 파일'(종류는 쉬운 말 — 13차 23) — 크기는 받는 파일 바이트 수와 같다
- *   시트   카드를 누르면 아래 시트: 위끝 61 · ✕ · 이름(.pdf) · 저장 · 공유 차례 · 원 바깥 23 · 저장↔공유 9 · 원 위 35 · 글 왼끝 20 · 초점이 시트 안 · 저장 = 그 판 파일
+ *   시트   카드를 누르면 아래 시트: 위끝 61 · ✕ · 이름(파일 종류 꼬리 없이 — 16차 23) · 저장 · 공유 차례 · 원 바깥 23 · 저장↔공유 9 · 원 위 35 · 글 왼끝 20 · 초점이 시트 안 · 저장 = 그 판 파일
  *          Esc(뒤로 표) 로 닫힘 · 다시 열어 ✕ 로 닫힘
  *   보관함 문서 줄 ⋯ '대화에서 보기' → 그 문서 카드가 든 말이 화면 안(data-talk-found)
  * 휴대폰 폭에서만(1440 은 휴대폰 틀이라 위끝 자리가 틀 기준이다).
@@ -84,7 +84,8 @@ export default async function docCard({ page, BASE, width, check, violations, sl
   if (!order.every((name, at) => xs[name] !== undefined && (at === 0 || xs[name] > xs[order[at - 1]])) || !(sheet.title && sheet.title.left > sheet.close.right && sheet.title.right < sheet.save.left)) bad(`머리 차례 ${JSON.stringify(xs)} ≠ ${order.join(" · ")}(이름은 닫기와 저장 사이)`);
   if (sheet.close && (!near(sheet.close.left, mv("doc-viewer/button.side")) || !near(width - sheet.share.right, mv("doc-viewer/button.side")) || !near(sheet.share.left - sheet.save.right, mv("doc-viewer/button.gap")) || !near(sheet.close.top - sheet.top, mv("doc-viewer/button.top")) || !near(sheet.size, mv("doc-viewer/button.size")))) bad(`머리 원 자리 ${JSON.stringify({ close: sheet.close, share: sheet.share, top: sheet.top })}`);
   if (!near(sheet.body, mv("doc-viewer/body.side"))) bad(`글 왼끝 ${sheet.body} ≠ ${mv("doc-viewer/body.side")}`);
-  if (!/\.pdf$/.test(sheet.name.trim())) bad(`시트 이름 '${sheet.name}' 이 파일 이름(.pdf)이 아니에요`);
+  // 머리 이름은 파일 종류 꼬리(.pdf · .docx …) 없는 문서 이름(16차 23: '근로계약서 (김… .docx') — 종류는 정보 줄의 쉬운 말
+  if (!sheet.name.trim() || /\.(?:pdf|docx|pptx|xlsx)$/i.test(sheet.name.trim())) bad(`시트 이름 '${sheet.name}' 에 파일 종류 꼬리가 보여요(문서 이름만 — 16차 23)`);
   if (!sheet.focusIn) bad("시트가 열렸는데 초점이 시트 밖이에요");
   if (!/^\/api\/artifacts\/[0-9a-f-]{36}\/file\?v=\d+&download=1$/.test(sheet.href) || !sheet.download) bad(`저장 '${sheet.href}' ≠ 그 판 파일 받기`);
   if (sheet.overflow > 0) bad(`시트가 옆으로 넘쳐요(${sheet.overflow})`);

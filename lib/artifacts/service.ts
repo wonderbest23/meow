@@ -74,12 +74,19 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
 }
 
 /** fill: 작성자가 쓴 내용을 고른 뒤 코드가 칸 값을 넣는 곳(서명 문서의 칸 표 — lib/integrations/document-fields.ts applyFields · 2026-12-10 점검 15차 23) */
-export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat; fill?: (spec: DocSpec) => DocSpec }): Promise<MakeResult> {
+/** build: 문서 틀이 있는 종류(근로계약서)는 코드가 칸 값으로 문서를 쓴다 — 작성자(AI)를 부르지 않는다(lib/integrations/document-fields.ts templateDoc · 2026-12-10 점검 16차 23) */
+export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat; fill?: (spec: DocSpec) => DocSpec; build?: (previous: DocSpec | undefined) => DocSpec | null }): Promise<MakeResult> {
   const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
   if (!title || !brief) return { ok: false, code: "invalid", why: "title and request are required" };
   const found = await target(deps, input, "document");
   if (!found.ok) return found;
   const previous: DocSpec | undefined = found.previous?.content.kind === "document" ? found.previous.content.spec : undefined;
+  const built = input.build?.(previous) ?? null;
+  if (built) {
+    const checked = cleanDocSpec(built, title);
+    if (!checked.ok) return { ok: false, code: "invalid", why: checked.why };
+    return save(deps, input, "document", title, input.format, { kind: "document", format: input.format, spec: checked.spec }, brief);
+  }
   const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanDocSpec(raw, title);

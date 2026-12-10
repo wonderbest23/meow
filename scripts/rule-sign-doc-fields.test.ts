@@ -23,13 +23,15 @@ async function rule(name: string, body: () => Promise<void> | void) {
 }
 const T1 = "알바생이랑 근로계약서를 쓰려고 하는데 서명을 받을 수 있게 해 주세요";
 const T2_PROD = "알바생 이름은 김민지이고, 시급 11,000원에 월·수·금 오후 2시부터 6시까지 일해요. 12월 15일부터 시작해요. 가게 이름은 민지네커피, 대표자는 박서연, 가게 주소는 서울 마포구 월드컵로 10이에요.";
-const T2_NO_SHOP = "이름은 김민지이고, 시급 11,000원에 월·수·금 오후 2시부터 6시까지 일해요. 12월 15일부터 시작해요.";
+/** 16차 23: 서명 카드는 법이 적으라고 한 칸(근로기준법 제17조 · 기간제법 제17조 …)을 모두 받은 차례에만 — 이 시험의 말씨는 끝에 나머지 칸(REST)을 같이 준다(scripts/rule-sign-doc-ready.test.ts) */
+const REST = "하는 일은 서빙이에요. 월급날은 매달 10일, 계좌이체로 줘요. 쉬는 시간 없음. 주휴일은 일요일. 끝나는 날은 정하지 않았어요.";
+const T2_NO_SHOP = `이름은 김민지이고, 시급 11,000원에 월·수·금 오후 2시부터 6시까지 일해요. 12월 15일부터 시작해요. ${REST}`;
 const SHOP_ONLY = "가게는 민지네커피예요. 대표자 박서연, 주소 서울 마포구 월드컵로 10";
 /** 받은 값 — 견줄 때는 빈칸 · 쉼표 · 가운뎃점을 뺀다 */
 const WANT = { worker_name: "김민지", wage: "11000원", start_date: "12월15일", shop_name: "민지네커피", owner_name: "박서연", shop_address: "서울마포구월드컵로10" };
 /** 운영 2차례 글 + 말 순서 · 말씨가 다른 여섯 이상 + 두 말에 나눠 준 것 */
 const SAYINGS: Array<{ name: string; lines: string[] }> = [
-  { name: "운영 15차 23 그대로", lines: [T2_PROD] },
+  { name: "운영 15차 23 그대로", lines: [`${T2_PROD} ${REST}`] },
   { name: "상호는 … 사장은 … 주소: …", lines: ["상호는 민지네커피고 사장은 박서연이에요. 주소: 서울 마포구 월드컵로 10. 일할 분은 김민지, 시급은 11,000원이고 월수금 14시~18시 근무, 시작일은 12월 15일이에요."] },
   { name: "'/'로 가른 쪽글", lines: ["주소: 서울 마포구 월드컵로 10 / 상호: 민지네커피 / 대표: 박서연 / 근로자 김민지 / 시급 11000원 / 매주 월, 수, 금 오후 2시~6시 / 12월 15일 첫 출근"] },
   { name: "합니다체 · 사업장 먼저", lines: ["사업장 주소는 서울 마포구 월드컵로 10, 대표자 성명은 박서연, 상호명은 민지네커피입니다. 김민지 씨가 12월 15일부터 월·수·금 오후 2시부터 6시까지 시급 11,000원으로 일해요."] },
@@ -103,7 +105,8 @@ async function main() {
     make: [{ text: "계약서를 만들고 서명 링크를 준비할게요.", calls: [{ id: "m1", name: "make_document", input: { title: `${signer} 근로계약서`, format: "docx", request: `${signer} 알바 근로계약서. 시급과 근무 시간은 손님이 말한 대로.` } }] }, { text: "카드에서 서명 링크 만들기를 눌러 주세요." }],
     fields: [{ text: "계약서를 만들게요.", calls: [{ id: "m2", name: "make_document", input: { title: `${signer} 근로계약서`, format: "docx", request: "근로계약서", fields: { worker_name: "김민지", wage: "11,000원", shop_name: "민지네커피", owner_name: "김사장", shop_address: "서울 마포구 월드컵로 10" } } }] }, { text: "" }],
   });
-  const BLANKS_SHOP = follow.SIGN_NEEDS.blanks.replace("{title}", kind.title).replace("{fields}", "상호, 대표자 성명, 사업장 주소");
+  // 16차 23: 빈 칸 질문은 번호 목록 — 사업장 세 칸이 모두 비면 묻는 목록의 그 줄 그대로
+  const BLANKS_SHOP = follow.SIGN_NEEDS.blanks.replace("{n}", "1").replace("{list}", `1. ${kind.asks.find((ask) => /가게 이름/.test(ask))}`);
 
   await rule("1) 한 표 — 빈 칸 검사가 물을 수 있는 칸은 모두 묻는 목록에 · 서명에 꼭 필요하지 않은 칸(연락처 · 생년월일 …)은 막지 않는다", () => {
     assert.ok(table.length >= kind.asks.length, "칸 표가 있다");
@@ -113,7 +116,8 @@ async function main() {
     }
     for (let index = 1; index <= kind.asks.length; index++) assert.ok(table.some((field) => field.required && field.ask === index), `목록 ${index}. ${kind.asks[index - 1]} 에 칸이 없다`);
     // 빈 칸 검사가 내는 이름은 모두 required 칸 이름(= 묻는 목록에 있는 칸)
-    const everyBlank: Spec = { title: "근로계약서", sections: [{ title: "s", blocks: [{ type: "table", columns: ["항목", "내용"], rows: [...ROWS, "생년월일", "근로자 주소", "휴대폰 번호", "사업주 연락처"].map((row) => [row, "확인 필요"]) }, { type: "paragraph", text: "근로자 연락처: 확인 필요" }] }] } as Spec;
+    // 16차 23: 꼭 필요한 칸은 법이 적으라고 한 칸 모두(업무 · 지급일 · 지급 방법 · 휴게 · 주휴일 · 종료일이 늘었다) — 문서에 그 칸 줄을 모두 '확인 필요'로 둔다
+    const everyBlank: Spec = { title: "근로계약서", sections: [{ title: "s", blocks: [{ type: "table", columns: ["항목", "내용"], rows: [...new Set([...ROWS, ...table.filter((field) => field.required).map((field) => field.label)]), "생년월일", "근로자 주소", "휴대폰 번호", "사업주 연락처"].map((row) => [row, "확인 필요"]) }, { type: "paragraph", text: "근로자 연락처: 확인 필요" }] }] } as Spec;
     const required = table.filter((field) => field.required).map((field) => field.label);
     assert.deepEqual(follow.blankFields(everyBlank, kind), required, "물을 수 있는 칸 = required 칸");
     assert.deepEqual(follow.blankFields(OLDER_PROD, kind), ["상호", "대표자 성명", "사업장 주소"], "운영 예전 문서 — 연락처는 막지 않는다");
@@ -167,7 +171,8 @@ async function main() {
 
   let cells = 0;
   await rule("2 · 3 · 4) 진짜 엔진 — 운영 예전 문서(조건은 담고 사업장만 빈) × 말씨 여덟 × AI 길 셋 × 작성자 둘: 문서 카드('서명할 문서예요.') + 서명 카드로 끝 · 묻지 않음 · 서명 문서에 받은 값 모두", async () => {
-    for (const author of ["blank", "copy"] as const) for (const way of ["rush", "make", "fields"] as const) for (const { name, lines } of SAYINGS) {
+    for (const author of ["blank", "copy"] as const) for (const way of ["rush", "make", "fields"] as const) for (const { name, lines: said } of SAYINGS) {
+      const lines = said.at(-1)!.includes(REST) || said.some((line) => line === T2_NO_SHOP) ? said : [...said.slice(0, -1), `${said.at(-1)} ${REST}`];
       const label = `${name} × ${way} × 작성자 ${author}`;
       const { store, turn } = await world(author, OLDER_PROD);
       const one = await turn(T1, []);

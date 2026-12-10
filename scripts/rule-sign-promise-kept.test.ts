@@ -36,6 +36,10 @@ async function main() {
     return { title: ask.title, sections: [{ title: "근로 조건", blocks: [{ type: "table", columns: ["항목", "내용"], rows: [["근로자", "김민수"], ["시급", "10,320원"], ["상호", "확인 필요"], ["대표자 성명", "확인 필요"], ["사업장 주소", "확인 필요"]] }] }] };
   } };
   const said13 = ["근로계약서 만들어서 알바생한테 서명받고 싶어요", "김민수, 시급 10,320원, 월~금 10시부터 4시, 12월 15일부터예요"];
+  // 16차 23: 근로계약서는 코드가 칸 표의 틀로 쓴다(작성자를 부르지 않는다) — 서명 카드는 법이 적으라고 한 칸을 모두 받은 차례에만(scripts/rule-sign-doc-ready.test.ts)
+  const REST = "하는 일은 서빙이에요. 월급날은 매달 10일, 계좌이체로 줘요. 쉬는 시간 30분. 주휴일은 일요일. 끝나는 날은 정하지 않았어요. 가게 이름은 가나카페, 대표자는 박서연, 가게 주소는 서울 마포구 월드컵로 10이에요.";
+  const full = ["근로계약서 만들어서 알바생한테 서명받고 싶어요", `알바생 이름은 김민수예요. 시급 10,320원, 월~금 10시부터 4시, 12월 15일부터예요. ${REST}`];
+  const SHORT_NEEDS = "서명 링크를 만들려면 아래 7가지를 더 알려 주세요.\n\n1. 일할 분 이름과 하는 일\n2. 월급날(매달 며칠인지)\n3. 월급 주는 방법(예: 계좌이체)\n4. 쉬는 시간(없으면 '없음')\n5. 주휴일(예: 일요일)\n6. 계약이 끝나는 날(정하지 않았으면 '정하지 않음')\n7. 가게 이름 · 대표자 이름 · 가게 주소";
   const integrations = (own: boolean) => ({
     ...(own ? { ownSign: true } : {}), canText: false, texting: async () => null, templates: async () => [], signing: async () => null,
     document: async () => ({ artifactId: "doc-1", version: 1, title: "김민수 근로계약서" }),
@@ -55,16 +59,20 @@ async function main() {
   };
 
   await rule("1) 문서 만듦 × 서명 길 — 같은 차례에 서명 카드, 아니면 표의 한 문장 하나", async () => {
-    const own = await run({ sign: "own" });
-    assert.equal(own.out.status, "made"); assert.equal(own.signCards, 1, "자체 서명 링크 + 이름 앎 → 같은 차례 서명 카드"); assert.equal(own.tail.length, 0); assert.equal(own.ends, true);
-    const noName = await run({ sign: "own", said: ["근로계약서 만들어서 서명받고 싶어요", "시급 10,320원, 월~금 10시부터 4시, 12월 15일부터예요"], title: "근로계약서" });
-    assert.equal(noName.signCards, 0); assert.deepEqual(noName.tail, [SIGN_NEEDS.name], "이름 모름 → name 한 문장"); assert.equal(noName.ends, true);
-    const blanks = await run({ sign: "own", author: blank });
-    assert.equal(blanks.signCards, 0);
-    assert.deepEqual(blanks.tail, ["서명 링크를 만들려면 근로계약서의 비어 있는 칸(상호, 대표자 성명, 사업장 주소)을 채워야 해요. 알려 주시겠어요?"], "빈 칸 → blanks 한 문장(칸 이름)");
-    const off = await run({ sign: "off" });
+    const own = await run({ sign: "own", said: full });
+    assert.equal(own.out.status, "made"); assert.equal(own.signCards, 1, "자체 서명 링크 + 이름 앎 + 칸 모두 → 같은 차례 서명 카드"); assert.equal(own.tail.length, 0); assert.equal(own.ends, true);
+    // 이름은 꼭 필요한 칸 — 이름만 빠지면 빈 칸 목록의 한 줄(16차 23: 예전 name 한 문장은 칸 목록에 들어갔다)
+    const noName = await run({ sign: "own", said: ["근로계약서 만들어서 서명받고 싶어요", `시급 10,320원, 월~금 10시부터 4시, 12월 15일부터예요. ${REST}`], title: "근로계약서" });
+    assert.equal(noName.signCards, 0); assert.deepEqual(noName.tail, ["서명 링크를 만들려면 아래 1가지를 더 알려 주세요.\n\n1. 일할 분 이름"], "이름 모름 → 그 칸만 묻는다"); assert.equal(noName.ends, true);
+    // 13차 23 그대로(넷만 줌) — 작성자가 무엇을 쓰든(빈 칸 작성자 포함) 빠진 칸만 번호 목록으로
+    for (const author of [blank, filled]) {
+      const blanks = await run({ sign: "own", author });
+      assert.equal(blanks.signCards, 0);
+      assert.deepEqual(blanks.tail, [SHORT_NEEDS], "빈 칸 → 빠진 칸만 묻는 목록");
+    }
+    const off = await run({ sign: "off", said: full });
     assert.equal(off.signCards, 0); assert.deepEqual(off.tail, [SIGN_NEEDS.off], "꺼짐 → off 한 문장"); assert.equal(off.ends, true);
-    const vendor = await run({ sign: "vendor" });
+    const vendor = await run({ sign: "vendor", said: full });
     assert.equal(vendor.out.sign, "model"); assert.equal(vendor.ends, false, "업체 서명 → 차례를 닫지 않고 AI 가 request_signature"); assert.match(String(vendor.out.note), /request_signature/);
     for (const line of [SIGN_NEEDS.name, SIGN_NEEDS.off, SIGN_NEEDS.blanks]) assert.ok(!/검색|도구|시스템|오류|에러|[A-Za-z]/.test(line.replace(/\{\w+\}/g, "")), `표 문장에 속사정 · 영문 없음: ${line}`);
   });
@@ -96,14 +104,14 @@ async function main() {
   await rule("4) 엔진 — 약속만 하고 카드가 없는 차례 · 문서를 만든 차례 모두 마지막 글에 카드 없는 약속이 없다", async () => {
     const { talkStreamText } = await import("../lib/talk/stream-events");
     const step = (calls: Array<{ id: string; name: string; input: Record<string, unknown> }> = []) => ({ ok: true, content: [], text: "", calls, stopReason: calls.length ? "tool_use" : "end_turn", usage: null });
-    const engineTurn = async (sign: "own" | "off", script: Array<{ text?: string; calls?: Array<{ id: string; name: string; input: Record<string, unknown> }> }>) => {
+    const engineTurn = async (sign: "own" | "off", script: Array<{ text?: string; calls?: Array<{ id: string; name: string; input: Record<string, unknown> }> }>, lines: string[] = said13) => {
       const events: Array<{ type: string; text?: string; card?: { kind?: string; mode?: string } }> = [];
-      const context = { ownerHash: OWNER, planId: null, said: said13, store: { loadPlan: async () => null, save: async () => { throw new Error("no"); } }, remoteAvailable: false, now: () => new Date("2026-12-10T03:00:00Z"), emit: (event: never) => events.push(event),
+      const context = { ownerHash: OWNER, planId: null, said: lines, store: { loadPlan: async () => null, save: async () => { throw new Error("no"); } }, remoteAvailable: false, now: () => new Date("2026-12-10T03:00:00Z"), emit: (event: never) => events.push(event),
         artifacts: { store: new MemoryArtifactStore(() => new Date("2026-12-10T03:00:00Z"), () => `b${++n}`.padEnd(12, "0")), author: filled, image: null },
         ...(sign === "own" ? { integrations: integrations(true) } : {}) } as unknown as Ctx;
       let at = 0;
       const model = async (request: { onText: (text: string) => void }) => { const next = script[at++]; assert.ok(next, "대본보다 많이 불렀다"); if (next.text) request.onText(next.text); return step(next.calls); };
-      await runTalkTurn({ message: said13[1]!, history: [], state: "[상태]" }, { model: model as never, system: "s", tools: [...TALK_TOOLS, ...ARTIFACT_TOOLS] as never, context, maxSteps: 4 });
+      await runTalkTurn({ message: lines.at(-1)!, history: [], state: "[상태]" }, { model: model as never, system: "s", tools: [...TALK_TOOLS, ...ARTIFACT_TOOLS] as never, context, maxSteps: 4 });
       const final = [...events].reverse().find((event) => event.type === "assistant")?.text ?? "";
       const reader = talkStreamText();
       const streamed = events.filter((event) => event.type === "text" || event.type === "retract").reduce((text, event) => reader.apply(text, event as never), "");
@@ -118,8 +126,13 @@ async function main() {
     }
     // 13차 23 대본: 문서를 만들고 AI 가 약속 문장 → 자체 서명이면 같은 차례 카드, 꺼짐이면 off 한 문장 · 약속 문장은 남지 않는다
     const made = [{ text: "이어서 서명 링크 카드를 띄울게요.", calls: [{ id: "m1", name: "make_document", input: { title: "김민수 근로계약서", format: "docx", request: "근로계약서" } }] }, { text: "이어서 서명 링크 카드를 띄울게요." }];
-    const own = await engineTurn("own", made);
+    // 칸을 모두 받은 차례면 같은 차례 서명 카드 · 넷만 받은 13차 23 그대로면 빠진 칸 목록(16차 23) — 둘 다 약속 문장은 남지 않는다
+    const own = await engineTurn("own", made, full);
     assert.equal(own.signCards, 1, "같은 차례 서명 카드");
+    const short = await engineTurn("own", made);
+    assert.equal(short.signCards, 0);
+    assert.ok(short.final.endsWith(SHORT_NEEDS), short.final);
+    for (const text of [short.final, short.streamed]) assert.ok(!text.includes("띄울게요"), text);
     const off = await engineTurn("off", made);
     assert.equal(off.signCards, 0);
     assert.ok(off.final.includes(SIGN_NEEDS.off), off.final);

@@ -3,7 +3,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Download, Share, X } from "lucide-react";
 import { TalkSheet } from "./talk-sheet";
-import { DOC_CARD_TEXT, docFileHref, docSpecHref } from "../lib/artifacts/doc-card";
+import { DOC_CARD_TEXT, docDisplayName, docFileHref, docSpecHref } from "../lib/artifacts/doc-card";
+import { boundText } from "./bound-text";
 import { cleanDocSpec, docSpecMarkdown } from "../lib/artifacts/document";
 import type { DocSpec, TalkArtifactCard } from "../lib/artifacts/types";
 import styles from "./talk-doc-viewer.module.css";
@@ -17,17 +18,20 @@ import styles from "./talk-doc-viewer.module.css";
  */
 type Card = Pick<TalkArtifactCard, "artifactId" | "version">;
 
-/** 문서 글 — 보기 시트와 파일 카드 미리보기(작게)가 같이 쓴다 */
+/**
+ * 문서 글 — 보기 시트와 파일 카드 미리보기(작게)가 같이 쓴다. 글은 말풍선과 같은 묶음 그리기(boundText — 짧은 괄호 무리 · 숫자 + 단위는 한 묶음)로:
+ * 2026-12-10 점검 16차 23 보기 시트에서 '…매장 업무 (' / '사용자 (' 처럼 줄이 여는 괄호로 끝났다
+ */
 export function DocBody({ spec }: { spec: DocSpec }) {
   return <div className={styles.doc}>
-    <h2>{spec.title}</h2>
+    <h2>{boundText(spec.title)}</h2>
     {spec.sections.map((section, index) => <Fragment key={index}>
-      {section.title ? <h3>{section.title}</h3> : null}
-      {section.blocks.map((block, at) => (block.type === "paragraph" ? <p key={at}>{block.text}</p>
-        : block.type === "bullets" ? <ul key={at}>{block.items.map((item, line) => <li key={line}>{item}</li>)}</ul>
+      {section.title ? <h3>{boundText(section.title)}</h3> : null}
+      {section.blocks.map((block, at) => (block.type === "paragraph" ? <p key={at}>{boundText(block.text)}</p>
+        : block.type === "bullets" ? <ul key={at}>{block.items.map((item, line) => <li key={line}>{boundText(item)}</li>)}</ul>
         : <div key={at} className={styles.scroller}><table>
-          <thead><tr>{block.columns.map((cell, column) => <th key={column}>{cell}</th>)}</tr></thead>
-          <tbody>{block.rows.map((row, line) => <tr key={line}>{row.map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody>
+          <thead><tr>{block.columns.map((cell, column) => <th key={column}>{boundText(cell)}</th>)}</tr></thead>
+          <tbody>{block.rows.map((row, line) => <tr key={line}>{row.map((cell, column) => <td key={column}>{boundText(cell)}</td>)}</tr>)}</tbody>
         </table></div>))}
     </Fragment>)}
   </div>;
@@ -68,16 +72,17 @@ export function DocViewer({ card, name, onClose }: { card: Card; name: string; o
     }
   };
 
-  const dot = name.lastIndexOf(".");
+  // 머리의 이름은 파일 종류 꼬리('.docx')를 뗀 이름 — 받는 파일 이름(download · 공유)은 그대로(16차 23)
+  const shown = docDisplayName(name);
   const head = <div className={styles.head}>
     <button type="button" className={styles.round} onClick={onClose} aria-label={DOC_CARD_TEXT.close} data-doc-viewer-close=""><X aria-hidden="true" strokeWidth={1.8} /></button>
-    <p className={styles.name} data-doc-viewer-title=""><span>{dot > 0 ? name.slice(0, dot) : name}</span>{dot > 0 ? <span>{name.slice(dot)}</span> : null}</p>
+    <p className={styles.name} data-doc-viewer-title=""><span>{shown}</span></p>
     <div className={styles.tools}>
       <a href={`${fileHref}&download=1`} download={name} className={styles.round} aria-label={DOC_CARD_TEXT.save} data-doc-viewer-save=""><Download aria-hidden="true" strokeWidth={1.8} /></a>
       <button type="button" className={styles.round} onClick={() => void share()} aria-label={DOC_CARD_TEXT.share} data-doc-viewer-share=""><Share aria-hidden="true" strokeWidth={1.8} /></button>
     </div>
   </div>;
-  return <TalkSheet name="doc-viewer" title={name} open onClose={onClose} className={styles.sheet} head={head}>
+  return <TalkSheet name="doc-viewer" title={shown} open onClose={onClose} className={styles.sheet} head={head}>
     <hr className={styles.rule} />
     <div className={styles.body} data-doc-viewer-body="">
       {note ? <p className={styles.status} role="status">{note}</p> : null}

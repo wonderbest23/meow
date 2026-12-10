@@ -139,7 +139,7 @@ async function main() {
   });
 
   await rule("5) 보기 시트 — 아래 시트 한 부품(뒤로 표 · Esc · 막) · 머리 차례 = 실측 · 저장 = 그 판 파일 · 공유 = 파일 → 글 → 복사 · 몸 = 실측", () => {
-    assert.match(viewer, /<TalkSheet name="doc-viewer" title=\{name\} open onClose=\{onClose\} className=\{styles\.sheet\} head=\{/, "아래 시트 부품 하나(useDialogFocus → 뒤로 표)");
+    assert.match(viewer, /<TalkSheet name="doc-viewer" title=\{shown\} open onClose=\{onClose\} className=\{styles\.sheet\} head=\{/, "아래 시트 부품 하나(useDialogFocus → 뒤로 표) · 제목은 파일 종류 꼬리 없는 이름(16차 23)");
     assert.match(read("components/talk-sheet.tsx"), /useDialogFocus<HTMLDivElement>\(open, \{ onEscape: onClose \}\)/);
     assert.match(read("components/talk-sheet.tsx"), /className=\{className \? `\$\{styles\.sheet\} \$\{className\}` : styles\.sheet\}/, "덧붙는 class 는 시트 모양을 바꾸지 않고 더한다");
     const order = mv("doc-viewer/actions") as string[];
@@ -180,7 +180,8 @@ async function main() {
     assert.equal(prop(vcss, ".doc th, .doc td", "padding"), `${px("doc-viewer/table.cellY")} ${px("doc-viewer/table.cellX")}`);
     assert.equal(prop(vcss, ".doc th", "border-bottom"), `1px solid ${hex("doc-viewer/table.border")}`);
     assert.equal(prop(vcss, ".doc tbody tr + tr td", "border-top"), `1px solid ${hex("doc-viewer/table.rowLine")}`);
-    assert.match(viewer, /<h2>\{spec\.title\}<\/h2>[\s\S]*<h3>\{section\.title\}<\/h3>/, "문서 제목 · 절 제목");
+    // 글은 말풍선과 같은 묶음 그리기(boundText — 16차 23: 줄이 여는 괄호로 끝났다)
+    assert.match(viewer, /<h2>\{boundText\(spec\.title\)\}<\/h2>[\s\S]*<h3>\{boundText\(section\.title\)\}<\/h3>/, "문서 제목 · 절 제목");
   });
 
   await rule("6) 보관함 → 대화에서 보기 — 문서 줄도 그 카드가 든 말로 · 대화 카드는 data-artifact-card=\"document\" 그대로", () => {

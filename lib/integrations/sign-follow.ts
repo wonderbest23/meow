@@ -3,7 +3,7 @@ import type { DocSpec } from "../artifacts/types";
 import { runOwnSignature } from "../sign-link/tool";
 import type { TalkToolContext } from "../talk/tools";
 import { DOCUMENT_ASK_KINDS, DOCUMENT_ASK_TABLE, documentKind, isDocumentAskText, signatureAsk, type DocumentAskKind } from "./document-asks";
-import { blankFields as tableBlankFields, givenFields } from "./document-fields";
+import { blankFields as tableBlankFields, givenFields, needsLine } from "./document-fields";
 
 /*
  * 서명 흐름에서 문서를 만든 직후 — 같은 차례에 서명 카드를 내거나, 아직 무엇이 필요한지 한 문장(표 data/talk/document-asks.json signNeeds).
@@ -17,7 +17,7 @@ import { blankFields as tableBlankFields, givenFields } from "./document-fields"
  *     업체 서명(받을 곳이 더 필요)                          → AI 가 같은 차례에 request_signature 를 부른다(차례를 닫지 않는다)
  * 약속 문장('이어서 서명 링크 카드를 띄울게요')이 카드 없이 남으면 차례 끝에 지운다(signPromiseKept — lib/talk/engine.ts). 규칙 시험: scripts/rule-sign-promise-kept.test.ts
  */
-type SignNeeds = { name: string; blanks: string; off: string; told: string[]; promise: string; condition: string; cardAsk: string; doc: string };
+type SignNeeds = { name: string; blanks: string; blanksAny: string; off: string; told: string[]; promise: string; condition: string; cardAsk: string; doc: string };
 export const SIGN_NEEDS = (raw as unknown as { signNeeds: SignNeeds }).signNeeds;
 const PROMISE = new RegExp(SIGN_NEEDS.promise), CONDITION = new RegExp(SIGN_NEEDS.condition), CARD_ASK = new RegExp(SIGN_NEEDS.cardAsk);
 /** 서명 흐름의 손님 말을 몇 개까지 거슬러 보나 — 묻고 · 답하고 · 빈 칸을 채우는 세 차례 */
@@ -98,13 +98,14 @@ export function signFlowLines(said: readonly string[]): string[] {
   const at = lines.map((line) => Boolean(signatureAsk(line))).lastIndexOf(true);
   return at >= 0 ? lines.slice(at) : lines.slice(-1);
 }
-const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 
-/** 서명할 문서에 '확인 필요' 칸이 남았으면 그 칸을 묻는 한 문장을 코드가 써야 할 답(turn.owed)으로 — 남았으면 true */
+/**
+ * 서명할 문서에 '확인 필요'가 하나라도 남았으면 빈 칸만 묻는 글을 코드가 써야 할 답(turn.owed)으로 — 남았으면 true.
+ * 2026-12-10 점검 16차 23: 칸 표의 꼭 필요한 칸만 보아서, 표로 알아볼 수 없는 '확인 필요' 여덟 군데가 남은 계약서에 서명 카드가 나갔다(lib/integrations/document-fields.ts needsLine)
+ */
 export function owedBlanks(context: TalkToolContext, kind: DocumentAskKind, spec: DocSpec | null | undefined): boolean {
-  const blanks = blankFields(spec, kind);
-  if (!blanks.length) return false;
-  const line = fill(SIGN_NEEDS.blanks, { title: kind.title, fields: blanks.join(", ") });
+  const line = needsLine(kind, spec);
+  if (!line) return false;
   if (context.turn) context.turn.owed = () => line;
   return true;
 }
@@ -117,8 +118,9 @@ export async function signAfterDocument(context: TalkToolContext, made: { artifa
   const need = (line: string): SignFollow => { if (context.turn) context.turn.owed = () => line; return "needs"; };
   const integrations = context.integrations;
   if (!integrations) return need(SIGN_NEEDS.off);
-  const blanks = blankFields(made.spec, kind);
-  if (blanks.length) return need(fill(SIGN_NEEDS.blanks, { title: kind.title, fields: blanks.join(", ") }));
+  // 문서 어디든 '확인 필요'가 남았으면 서명 카드 없이 빈 칸만 묻는다(16차 23)
+  const blanks = needsLine(kind, made.spec);
+  if (blanks) return need(blanks);
   if (!integrations.ownSign) return "model";
   const name = signerName(made.title, context.said, kind);
   if (!name) return need(SIGN_NEEDS.name);

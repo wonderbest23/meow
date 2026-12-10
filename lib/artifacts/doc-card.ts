@@ -41,6 +41,15 @@ export function docSizeLabel(bytes: number): string {
  */
 const PLAIN_KIND = new Map((words as { latin: { plain: Array<{ term: string; word: string }> } }).latin.plain.map((item) => [item.term.toLowerCase(), item.word]));
 export const docKindWord = (format: DocFormat): string => PLAIN_KIND.get(DOC_FORMAT_INFO[format].ext) ?? `${DOC_FORMAT_INFO[format].label} 파일`;
+/**
+ * 손님에게 보이는 파일 이름 — 끝의 파일 종류 꼬리('.docx' · '.pdf' …)를 뗀 이름(종류는 정보 줄의 쉬운 말 — docKindWord). 받는 파일 이름은 그대로.
+ * 2026-12-10 점검 16차 23: 앱 안 보기 시트 머리가 '근로계약서 (김… .docx'. 규칙 시험: scripts/rule-sign-doc-ready.test.ts · 화면 규칙 scripts/ui-rules.d/doc-card.mjs
+ */
+export function docDisplayName(name: string): string {
+  const exts = Object.values(DOC_FORMAT_INFO).map((info) => info.ext.toLowerCase());
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && exts.includes(name.slice(dot + 1).toLowerCase()) ? name.slice(0, dot) : name;
+}
 /** 파일 카드 정보 줄 — 실측 차례 쪽 · 크기 · 종류(쪽을 모르면 빼고) · 종류는 쉬운 말 */
 export function docMetaLine(meta: DocFileMeta): string {
   return [meta.pages ? `${meta.pages}페이지` : null, docSizeLabel(meta.size), docKindWord(meta.format)].filter(Boolean).join(" · ");
