@@ -23,7 +23,8 @@ async function rule(name: string, body: () => Promise<void> | void) {
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const T1 = "알바생이랑 근로계약서를 쓰려고 하는데 서명을 받을 수 있게 해 주세요";
 const T2_REAL = "이름은 김민지이고, 시급 11,000원에 월·수·금 오후 2시부터 6시까지 일해요. 12월 15일부터 시작해요.";
-const T2 = `${T2_REAL} 가게는 가나카페, 대표는 박사장, 주소는 서울 마포구 합정동 1번지예요.`;
+// 16차 23: 서명 카드는 법이 적으라고 한 칸을 모두 받은 차례에만(scripts/rule-sign-doc-ready.test.ts) — 조건을 준 차례는 그 칸을 모두 준다 · 대표자 이름은 이름 칸 모양('박사장'은 이름이 아니다)
+const T2 = `${T2_REAL} 가게는 가나카페, 대표는 박서연, 주소는 서울 마포구 합정동 1번지예요. 하는 일은 서빙이에요. 월급날은 매달 10일, 계좌이체로 줘요. 쉬는 시간 없음. 주휴일은 일요일. 끝나는 날은 정하지 않았어요.`;
 const TERMS = ["김민지", "11000원", "2시", "6시", "12월", "15일"];
 
 async function main() {

@@ -1,7 +1,7 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
-import { OWN_SIGN_SHAPE, runOwnSignature, showSignedDocument } from "../sign-link/tool";
+import { holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showSignedDocument } from "../sign-link/tool";
 import { makeSignDocument } from "../artifacts/talk";
 import { carriesTerms, owedBlanks, signAllTerms, signFlowKind, signFlowLines } from "./sign-follow";
 import { documentFieldValues } from "./document-fields";
@@ -159,6 +159,9 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
     }
     const doc = await integrations.document(clean(input.document, 60) || "latest").catch(() => null);
     if (!doc) return { error: "no such document in the founder's 모음함 - make the document first (make_document) or ask which one" };
+    // '확인 필요'가 남은 문서에는 서명 카드를 내지 않는다(16차 23 — 자체 서명 링크와 같은 문)
+    const held = await holdUnready(context, doc, callId);
+    if (held) return held;
     const days = Math.min(14, Math.max(1, Math.round(typeof input.days === "number" && Number.isFinite(input.days) ? input.days : 7)));
     const ticket = await integrations.signTicket({ id: callId, provider: signing.entry.id, artifactId: doc.artifactId, version: doc.version, title: doc.title, signer, days });
     const rows = [
@@ -192,7 +195,8 @@ async function freshSignDocument(context: TalkToolContext, ref: string, callId: 
   if (terms.length && !(spec && carriesTerms(spec, terms))) {
     const lines = signFlowLines(context.said);
     const values = documentFieldValues(kind, lines);
-    const name = values.worker_name || terms.find((term) => /^[가-힣]{2,4}$/.test(term));
+    // 문서 제목의 이름은 일할 분 이름 칸만(16차 23: 이름이 빠진 말에서 대표자 이름 '박서연'이 제목에 들어갔다)
+    const name = values.worker_name;
     const brief = [`${kind.title} — 손님이 이 대화에서 준 조건 그대로:`, ...lines].join(" ");
     const made = await makeSignDocument(context, { title: name ? `${name} ${kind.title}` : kind.title, brief, kind, values }, callId);
     return made && made.status === "made" ? made : null;

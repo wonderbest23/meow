@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
  *   같은 부탁에는 늘 같은 목록 · 같은 수. 끝줄은 '만들면 서명 카드로 이어 간다'(카드는 실제로 있는 길만 — 자체 서명 링크면 링크 카드, 업체면 서명 요청 카드).
  * 2026-12-09 손님 대화 점검 5차 23: 같은 부탁에 앞 차례는 둘, 이번엔 셋을 물었고 계약서를 만든 뒤 무엇이 오는지 말하지 않았다(AI 가 그때그때 골랐다).
  * 칸(실제 AI 0):
- *   1) 표 — 종류마다 이름 · 묻는 것 2~4개 · 값(원 · 날짜)을 지어 넣지 않는다
+ *   1) 표 — 종류마다 이름 · 묻는 것 2~6개 · 값(원 · 날짜)을 지어 넣지 않는다(16차 23: 근로계약서는 법이 적으라고 한 칸이 모두 목록에 — 넷에서 여섯 줄로, scripts/rule-sign-doc-ready.test.ts)
  *   2) 문서가 없고 이번 말이 근로계약서 → 고정 목록 + 서명 링크 카드 약속 · 차례를 닫고(ends) 글은 코드가 쓴다(narrated) · 같은 부탁 두 번 = 같은 글
  *   3) 업체 길(자체 서명 링크 꺼짐)이면 '서명 요청 카드' — 없는 카드를 약속하지 않는다
  *   4) 문서가 이미 있으면 · 표에 없는 문서면 예전 길 그대로(목록 없음)
@@ -30,11 +30,11 @@ async function main() {
     return { out, text: tail.join("\n\n"), cards };
   };
 
-  await rule("1) 표 — 종류마다 이름 · 묻는 것 2~4개 · 값을 지어 넣지 않는다", () => {
+  await rule("1) 표 — 종류마다 이름 · 묻는 것 2~6개 · 값을 지어 넣지 않는다", () => {
     assert.ok(asks.DOCUMENT_ASK_KINDS.some((kind) => kind.title === "근로계약서"), "근로계약서 줄");
     for (const kind of asks.DOCUMENT_ASK_KINDS) {
       assert.ok(kind.names.length > 0, kind.id);
-      assert.ok(kind.asks.length >= 2 && kind.asks.length <= 4, `${kind.id}: 묻는 것 ${kind.asks.length}개`);
+      assert.ok(kind.asks.length >= 2 && kind.asks.length <= 6, `${kind.id}: 묻는 것 ${kind.asks.length}개`);
       for (const ask of kind.asks) assert.doesNotMatch(ask, /\d/, `${kind.id}: 지어낸 값 '${ask}'`);
     }
   });

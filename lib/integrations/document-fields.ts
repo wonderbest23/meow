@@ -14,9 +14,19 @@ import type { DocumentAskKind } from "./document-asks";
  *     문서를 만든 뒤 코드가 그 값을 칸에 넣고(applyFields) 다시 본다 — 빈 칸 검사는 표의 required 칸만(blankFields), 묻는 목록(asks)에 없는 칸은 막지 않는다.
  * 규칙 시험: scripts/rule-sign-doc-fields.test.ts
  */
-export type DocField = { id: string; ask: number | null; label: string; labels: string[]; required: boolean; shape: string; cues: string[]; finds: string[] };
-type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; notNames: string[]; shapes: Record<string, string> };
+export type DocField = {
+  id: string; ask: number | null; label: string; labels: string[]; required: boolean; shape: string; cues: string[]; finds: string[];
+  /** 빈 칸을 다시 물을 때 그 칸 한 줄 */ need?: string;
+  /** 끝말을 뗀 값이 이 꼴이면 이 값(모른다는 말 검사보다 먼저) */ maps?: Array<{ when: string; value: string }>;
+  /** 문서에 쓸 때 앞말(이미 '매'로 시작하면 그대로) */ prefix?: string;
+  /** 문서에 쓸 때 바꾸는 값 */ show?: Record<string, string>;
+  /** 날짜에 해가 없으면 다가오는 날의 해 */ year?: "upcoming";
+  /** 손님이 말하지 않으면 코드가 정하는 값 */ derive?: "today";
+};
+type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
+type SignNeedsText = { blanks: string; blanksAny: string };
+const NEEDS = (raw as unknown as { signNeeds: SignNeedsText }).signNeeds;
 export const BLANK = "확인 필요";
 
 /** 문서 종류의 칸 표(없으면 빈 목록) */
@@ -35,11 +45,16 @@ function patternsOf(field: DocField) {
   compiled.set(field.id, made);
   return made;
 }
-/** 값 다듬기 — 끝말(이에요 · 예요 …) · 이름 뒤 존칭을 떼고, 모양이 맞으면 그 값(아니면 빈 글) */
-export function cleanValue(field: Pick<DocField, "shape">, value: string): string {
+const mapCache = new Map<string, RegExp>();
+const mapsOf = (source: string) => { let found = mapCache.get(source); if (!found) mapCache.set(source, (found = new RegExp(source))); return found; };
+/** 값 다듬기 — 끝말(이에요 · 예요 …) · 이름 뒤 존칭을 떼고, 정해진 말(maps)이면 그 말, 모양이 맞으면 그 값(아니면 빈 글) */
+export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocField, "maps">>, value: string): string {
   let out = value.replace(/\s+/g, " ").trim();
   for (let k = 0; k < 2; k++) out = out.replace(TAILS, "").trim();
   if (field.shape === "name") out = out.replace(HONOR, "").trim();
+  // 정해진 말로 바꾸는 값('없어요' → '없음' · '계좌이체' → '근로자 명의 계좌로 입금') — '없어 · 정하지'도 여기서는 값이다(16차 23)
+  const mapped = out ? field.maps?.find((item) => mapsOf(item.when).test(out)) : undefined;
+  if (mapped) return mapped.value;
   if ((field.shape === "name" && PARSE.notNames.includes(out)) || UNKNOWN.test(out)) return "";
   const shape = SHAPES[field.shape];
   return out && (!shape || shape.test(out)) ? out : "";
@@ -76,8 +91,10 @@ export function documentFieldValues(kind: DocumentAskKind | null | undefined, li
   const out = givenFields(kind, lines);
   const ai = fromAi && typeof fromAi === "object" ? fromAi as Record<string, unknown> : {};
   for (const field of kindFields(kind).filter((item) => item.required)) {
-    const value = typeof ai[field.id] === "string" ? cleanValue(field, ai[field.id] as string) : "";
-    if (value && saidIn(value, lines)) out[field.id] = value;
+    const given = typeof ai[field.id] === "string" ? (ai[field.id] as string).trim() : "";
+    const value = given ? cleanValue(field, given) : "";
+    // 정해진 말로 바꾼 값('계좌이체' → '근로자 명의 계좌로 입금')은 AI 가 넘긴 글이 손님 말에 있는지로 본다
+    if (value && (saidIn(value, lines) || saidIn(given, lines))) out[field.id] = value;
   }
   return out;
 }
@@ -127,7 +144,8 @@ export function applyFields(spec: DocSpec, kind: DocumentAskKind | null | undefi
   for (const section of next.sections ?? []) for (const block of section.blocks) {
     if (block.type === "table") {
       for (const row of block.rows) for (let index = 1; index < row.length; index++) {
-        if (!isBlank(row[index])) continue;
+        // 서명 칸('서명 또는 인')은 서명하는 자리 — 이름 · 값을 넣지 않는다(16차 23: 근로자 서명 칸에 서명 전부터 '김민지')
+        if (!isBlank(row[index]) || isSignCell(block.columns?.[index])) continue;
         const field = labelField(kind, block.columns ?? [], row, index);
         if (field && values[field.id]) row[index] = values[field.id]!;
       }
@@ -151,6 +169,10 @@ export function applyFields(spec: DocSpec, kind: DocumentAskKind | null | undefi
  * 서명을 막는 빈 칸 — 표의 required 칸 가운데 문서에 '확인 필요'로 남은 것(표 순서 · 이름은 표의 label). 묻는 목록(asks)에 없는 칸(연락처 …)은 막지 않는다
  */
 export function blankFields(spec: DocSpec | null | undefined, kind: DocumentAskKind | null | undefined): string[] {
+  return blankFieldList(spec, kind).map((field) => field.label);
+}
+/** 서명을 막는 빈 칸(표의 칸 그대로 — 표 순서) */
+export function blankFieldList(spec: DocSpec | null | undefined, kind: DocumentAskKind | null | undefined): DocField[] {
   const fields = kindFields(kind).filter((field) => field.required);
   if (!spec || !kind || !fields.length) return [];
   const blank = new Set<string>();
@@ -166,7 +188,137 @@ export function blankFields(spec: DocSpec | null | undefined, kind: DocumentAskK
       for (const field of fields) if (lines.some((line) => inlineBlank(field).test(line))) blank.add(field.id);
     }
   }
-  return fields.filter((field) => blank.has(field.id)).map((field) => field.label);
+  return fields.filter((field) => blank.has(field.id));
+}
+
+/** 서명 칸인가 — 열 이름에 표의 서명 낱말(fieldParse.signCells)이 있다 */
+export const isSignCell = (column: unknown): boolean => { const name = String(column ?? ""); return Boolean(name) && PARSE.signCells.some((word) => name.includes(word)); };
+/** 문서 어디든 '확인 필요'가 남았나(제목 · 절 이름 · 글 · 목록 · 표 칸) — 남았으면 서명 카드를 내지 않는다(16차 23 규칙 a) */
+export function hasBlank(spec: DocSpec | null | undefined): boolean {
+  return Boolean(spec) && documentText(spec!).includes(BLANK);
+}
+/**
+ * 서명할 문서에 '확인 필요'가 남았을 때 손님에게 다시 묻는 글 — 남지 않았으면 null.
+ *   표의 칸으로 무엇인지 아는 빈 칸: 번호 목록(칸의 need — 묻는 목록 한 줄의 칸이 모두 비면 그 줄 그대로) · 모르는 빈 칸만: blanksAny 한 문장
+ * 2026-12-10 점검 16차 23 — 규칙 시험: scripts/rule-sign-doc-ready.test.ts
+ */
+export function needsLine(kind: DocumentAskKind | null | undefined, spec: DocSpec | null | undefined, title?: string): string | null {
+  if (!spec) return null;
+  // 문서 틀이 있는 종류(근로계약서)는 꼭 필요한 칸이 문서에서 읽혀야 한다 — 예전(작성자가 쓴) 문서에 그 칸 줄이 아예 없어도 빈 칸이다
+  const known = kindTemplate(kind) ? readFields(kind, spec) : null;
+  const marked = blankFieldList(spec, kind);
+  const blanks = kindFields(kind).filter((field) => marked.includes(field) || (known && field.required && !known[field.id]));
+  if (!hasBlank(spec) && !blanks.length) return null;
+  if (!blanks.length) return NEEDS.blanksAny.replaceAll("{title}", kind?.title ?? title ?? spec?.title ?? "문서");
+  const lines: string[] = [], done = new Set<string>();
+  for (const field of blanks) {
+    if (done.has(field.id)) continue;
+    const group = field.ask ? kindFields(kind).filter((item) => item.required && item.ask === field.ask) : [];
+    const whole = group.length > 1 && group.every((item) => blanks.some((blank) => blank.id === item.id));
+    if (whole && kind?.asks[field.ask! - 1]) { lines.push(kind.asks[field.ask! - 1]!); group.forEach((item) => done.add(item.id)); continue; }
+    lines.push(field.need ?? field.label);
+    done.add(field.id);
+  }
+  return NEEDS.blanks.replaceAll("{n}", String(lines.length)).replaceAll("{list}", lines.map((line, index) => `${index + 1}. ${line}`).join("\n"));
+}
+
+/*
+ * 문서 틀(data/talk/document-asks.json kinds[].doc) — 칸 표가 있는 문서 종류(근로계약서)는 코드가 칸 값으로 문서를 쓴다(AI 작성자를 부르지 않는다).
+ * 2026-12-10 점검 16차 23(운영 rev 8e597963): 작성자(AI)가 쓴 계약서에 '확인 필요'가 여덟 군데(종료일 · 업무 · 휴게 · 주휴일 · 지급일 · 지급 방법 · 4대 보험 · 체결일) 남았는데
+ *   빈 칸 검사는 칸 표의 칸만 보아서 서명 카드가 나갔다. 작성자가 쓴 글의 '확인 필요'는 칸 표로 다 알아볼 수 없다(무엇을 물을지 모른다) — 그래서 문서를 표에서 쓴다.
+ *   꼭 필요한 칸이 비면 그 자리만 '확인 필요'(서명 카드 없음 · 빈 칸만 다시 묻는다), 꼭 필요하지 않은 칸이 비면 그 줄을 뺀다. 계약 체결일은 오늘(한국 시각). 서명 칸은 늘 빈칸.
+ */
+type TemplateBlock = { type: "paragraph"; text: string } | { type: "bullets"; items: string[] } | { type: "table"; columns: string[]; rows: string[][] };
+type TemplateSection = { title: string; blocks: TemplateBlock[] };
+/** 문서 종류의 문서 틀(없으면 null) */
+export const kindTemplate = (kind: DocumentAskKind | null | undefined): TemplateSection[] | null => ((kind as unknown as { doc?: TemplateSection[] } | null)?.doc ?? null);
+const PLACE = /\{(\w+)\}/g;
+/** 한국 시각의 오늘 — [해, 달, 날] */
+export function koreaDay(now: Date): [number, number, number] {
+  const kst = new Date(now.getTime() + 9 * 3600 * 1000);
+  return [kst.getUTCFullYear(), kst.getUTCMonth() + 1, kst.getUTCDate()];
+}
+const DATE_PARTS = /(?:(\d{4})\s*년|(내년)|(올해))?\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/;
+/** 날짜에 해를 붙인다 — 해가 없으면 오늘 기준 다가오는 날(두 달 넘게 지난 달 · 날이면 내년) */
+export function withYear(value: string, now: Date): string {
+  const match = value.match(DATE_PARTS);
+  if (!match) return value;
+  const [y, m, d] = koreaDay(now);
+  const month = Number(match[4]), day = Number(match[5]);
+  let year = match[1] ? Number(match[1]) : match[2] ? y + 1 : y;
+  if (!match[1] && !match[2] && !match[3] && Date.UTC(year, month - 1, day) < Date.UTC(y, m - 1, d) - 60 * 86400000) year += 1;
+  return value.replace(match[0], `${year}년 ${month}월 ${day}일`);
+}
+/** 문서에 쓰는 값 — show · year · prefix 를 거쳐 */
+function showValue(field: DocField, value: string, now: Date): string {
+  let out = field.show?.[value] ?? value;
+  if (field.year === "upcoming") out = withYear(out, now);
+  if (field.prefix && !/^매/.test(out) && !field.show?.[value]) out = `${field.prefix}${out}`;
+  return out;
+}
+/** 코드가 정하는 값(derive) — 손님이 말하지 않았을 때 */
+function derived(field: DocField, now: Date): string {
+  if (field.derive !== "today") return "";
+  const [y, m, d] = koreaDay(now);
+  return `${y}년 ${m}월 ${d}일`;
+}
+/**
+ * 칸 값 → 문서(틀 그대로). 꼭 필요한 칸이 빈 글 조각은 그 칸(표 칸 · 글 줄)을 '확인 필요'로, 꼭 필요하지 않은 칸이 빈 줄 · 글은 뺀다. 틀이 없는 종류면 null
+ */
+export function templateDoc(kind: DocumentAskKind | null | undefined, values: Record<string, string>, title: string, now: Date): DocSpec | null {
+  const template = kindTemplate(kind);
+  if (!kind || !template) return null;
+  const byId = new Map(kindFields(kind).map((field) => [field.id, field]));
+  /** 틀 글 하나 — 값을 채운 글, 꼭 필요한 칸이 비면 BLANK, 꼭 필요하지 않은 칸이 비면 null(뺀다) */
+  const fill = (text: string): string | null => {
+    let missingRequired = false, missingOptional = false;
+    const out = text.replace(PLACE, (_, id: string) => {
+      const field = byId.get(id);
+      if (!field) return "";
+      const value = values[id] || derived(field, now);
+      if (!value) { if (field.required) missingRequired = true; else missingOptional = true; return ""; }
+      return showValue(field, value, now);
+    });
+    if (missingOptional) return null;
+    if (missingRequired) return text.includes(":") ? `${text.slice(0, text.indexOf(":") + 1)} ${BLANK}` : BLANK;
+    return out;
+  };
+  const sections = template.map((section) => ({
+    title: section.title,
+    blocks: section.blocks.flatMap((block): DocSpec["sections"][number]["blocks"] => {
+      if (block.type === "paragraph") { const text = fill(block.text); return text === null ? [] : [{ type: "paragraph", text }]; }
+      if (block.type === "bullets") { const items = block.items.map(fill).filter((item): item is string => item !== null); return items.length ? [{ type: "bullets", items }] : []; }
+      const rows = block.rows.flatMap((row) => { const cells = row.map((cell) => fill(cell)); return cells.some((cell) => cell === null) ? [] : [cells as string[]]; });
+      return rows.length ? [{ type: "table", columns: [...block.columns], rows }] : [];
+    }),
+  })).filter((section) => section.blocks.length);
+  return { title, sections };
+}
+/** 예전 판 문서에서 칸 값을 읽는다(고칠 때 — 이번 대화에 없는 값을 잃지 않게). '확인 필요' · 빈 칸 · 서명 칸은 읽지 않는다 */
+export function readFields(kind: DocumentAskKind | null | undefined, spec: DocSpec | null | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!kind || !spec) return out;
+  for (const section of spec.sections ?? []) for (const block of section.blocks) {
+    if (block.type !== "table") {
+      // 글 · 목록의 '칸 이름: 값' 줄(4대 보험: 가입 · 계약 체결일: …)
+      for (const line of block.type === "paragraph" ? [block.text] : block.items) {
+        const match = line.match(/^\s*([^:：]{1,20})[:：]\s*(.+)$/);
+        const field = match ? fieldForLabel(kind, match[1]!) : null;
+        if (!field || out[field.id] || field.derive || isBlank(match![2])) continue;
+        const value = cleanValue(field, match![2]!);
+        if (value) out[field.id] = value;
+      }
+      continue;
+    }
+    for (const row of block.rows) for (let index = 1; index < row.length; index++) {
+      if (isBlank(row[index]) || isSignCell(block.columns?.[index])) continue;
+      const field = labelField(kind, block.columns ?? [], row, index);
+      if (!field || out[field.id] || field.derive) continue;
+      const value = cleanValue(field, String(row[index]));
+      if (value) out[field.id] = value;
+    }
+  }
+  return out;
 }
 
 /** AI 도구 입력 모양 — make_document 의 fields(표의 칸마다 한 글). 표에 칸이 있는 문서 종류의 이름 */

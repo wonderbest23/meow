@@ -4,6 +4,8 @@ import raw from "../../data/talk/document-asks.json";
 import type { TalkToolContext } from "../talk/tools";
 import { SIGN_LIMITS } from "./config";
 import { cleanName, squashName } from "./domain";
+import { documentKind } from "../integrations/document-asks";
+import { needsLine } from "../integrations/document-fields";
 
 /*
  * 대화 도구 request_signature 의 자체 서명 링크 갈래 — 스위치 SIGN_LINK_ENABLED 가 켜졌을 때만(context.integrations.ownSign). 도구 이름 · 카드 종류(outbound · sign)는 그대로.
@@ -34,6 +36,19 @@ export async function showSignedDocument(context: TalkToolContext, doc: { artifa
   context.emit({ type: "card", card });
   if (context.turn) { (context.turn.docs ??= []).push(doc.artifactId); context.turn.say.push(DOC_LINE); }
 }
+/**
+ * 서명 카드를 내기 직전 — 서명할 문서에 '확인 필요'가 하나라도 남았으면 서명 카드를 내지 않고 그 문서 카드 + 빈 칸만 묻는 글(코드가 쓴 답 turn.owed). 아니면 null.
+ * 자체 서명 링크 · 업체 서명 모두 이 문 하나를 지난다(lib/integrations/tools.ts). 2026-12-10 점검 16차 23: '확인 필요' 여덟 군데인 계약서에 서명 카드가 나갔다 — 규칙 시험: scripts/rule-sign-doc-ready.test.ts
+ */
+export async function holdUnready(context: TalkToolContext, doc: { artifactId: string; version: number; title: string }, callId: string): Promise<Record<string, unknown> | null> {
+  const version = await context.artifacts?.store.version(context.ownerHash, doc.artifactId).catch(() => null);
+  const spec = version?.content.kind === "document" ? version.content.spec : null;
+  const line = needsLine(documentKind(doc.title), spec, doc.title);
+  if (!line) return null;
+  await showSignedDocument(context, doc, callId);
+  if (context.turn) context.turn.owed = () => line;
+  return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The document still has blank fields, so no signing card was shown. The service showed the document and asked the founder only for the blank fields. Your turn ends here: write nothing." };
+}
 const said = (value: string, lines: readonly string[]) => { const needle = squashName(value); return needle.length > 0 && lines.some((line) => squashName(String(line ?? "")).includes(needle)); };
 const clip = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
@@ -46,6 +61,8 @@ export async function runOwnSignature(context: TalkToolContext, input: Record<st
   const sender = senderRaw && said(senderRaw, context.said) ? senderRaw : "";
   const doc = await integrations.document(clip(input.document, 60) || "latest").catch(() => null);
   if (!doc) return { error: "no such document in the founder's 모음함 - make the document first (make_document) or ask which one" };
+  const held = await holdUnready(context, doc, callId);
+  if (held) return held;
   const days = Math.min(SIGN_LIMITS.maxDays, Math.max(SIGN_LIMITS.minDays, Math.round(typeof input.days === "number" && Number.isFinite(input.days) ? input.days : 7)));
   const ticket = await integrations.signTicket({ id: callId, provider: "own", artifactId: doc.artifactId, version: doc.version, title: doc.title, signer: { name, via: "link", contact: "" }, days, ...(sender ? { sender } : {}) });
   const rows = [
