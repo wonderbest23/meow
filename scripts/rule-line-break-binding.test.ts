@@ -158,7 +158,7 @@ async function main() {
           // 14차 17 (타) — 또는 단위 바로 뒤 괄호 무리('7천만 원' | '(5년)이에요.'): 앞 짧은 말 · 숫자 · 단위가 한 묶음이고 괄호 무리가 통째로 다음 줄로 갈 수 있다(앞 조각은 표의 단위로 끝난다)
           const head = piece.slice(0, piece.indexOf("("));
           const afterUnit = /^\(/.test(tail) && tail === piece.slice(head.length) && table.units.some((unit) => head.endsWith(unit.split(" ").at(-1)!));
-          const split = ids.length === [0, 1].length && /^[([（「『【]/.test(runs[ids[1]!]!.text) && runs[ids[1]!]!.wbr === true && (/[([（「『【][가-힣]{1,4}$/.test(piece) || wholeGroup);
+          const split = ids.length === 2 && /^[([（「『【]/.test(runs[ids[1]!]!.text) && runs[ids[1]!]!.wbr === true && (/[([（「『【][가-힣]{1,4}$/.test(piece) || wholeGroup);
           const unitSplit = afterUnit && ids.length < 3 && runs[ids[1]!]!.wbr === true;
           assert.ok(ids.length === 1 || split || unitSplit, `낱말이 조각 사이에서 갈림: '${piece}' (${text.slice(0, 40)})`);
           for (const id of ids) assert.ok(runs[id]!.keep || (split && id === ids[0] && !special(runs[id]!.text)), `낱말이 묶음 밖: '${piece}'`);
@@ -246,7 +246,7 @@ async function main() {
       for (let k = 2; k < spans.length; k += 2) {
         const label = spans[k - 2]!, gap = spans[k - 1]!, num = spans[k]!;
         if (gap.word !== " " || !/^[([（]?\d/.test(num.word)) continue;
-        if (k >= 4 ? !/^[ \t\n]+$/.test(spans[k - 3]!.word) : k !== [0, 1].length) continue;
+        if (k >= 4 && !/^[ \t\n]+$/.test(spans[k - 3]!.word)) continue;
         const numRun = runs[owner[num.at]!]!;
         if (DATE.test(label.word) && DATE.test(num.word)) {
           dates++;
@@ -527,7 +527,7 @@ async function main() {
    *      (거) 나눠 쓴 한 금액('11만 2,500원' · '1억 2천만 원' · '3천 500원')은 한 묶음(폭 상한 이하일 때)
    *      (너) 짧은 괄호 무리(표 groups 의 괄호 — 낱말 maxWords 개 이하에서 닫힘)는 앞 낱말에 붙는다 — 여는 괄호 바로 앞이 줄바꿈 자리가 아니다.
    *           앞 낱말 + 괄호 무리(닫는 괄호 뒤 조사까지)가 그 자리 폭 상한을 넘을 때만 예외(넘침 없음이 먼저). 문장 첫머리의 괄호는 그대로
-   *      (더) 말풍선은 말풍선 폭 상한(표 bubbleRunEm — 말풍선 글 자리 14.2em 실측에서)으로 그린다(카드 · 모두 보기 · 문서 보기는 maxRunEm)
+   *      (더) 말풍선은 말풍선 폭 상한(표 bubbleRunEm — 우리 앱 320px 화면의 말풍선 글 자리 14.2em 보다 좁게)으로 그린다(카드 · 모두 보기 · 문서 보기는 maxRunEm)
    *      (러) 부가세를 더한 줄의 '올린 값'은 더한 값과 같은 숫자 꼴('약 123,750원(부가세 포함 · 올린 값 112,500원)') — 한 가격 줄은 한 숫자 꼴
    *    말뭉치 = 17차 글 그대로 + 확인 화면 글 모두 + 만든 칸(짧은 말 × 금액 · 낱말 × 짧은 괄호 무리), 카드 상한 · 말풍선 상한 둘 다
    */
@@ -535,7 +535,7 @@ async function main() {
   rule("10) 나눠 쓴 한 금액은 한 묶음 · 짧은 괄호 무리는 앞 낱말에 붙음(여는 괄호로 시작하는 줄 없음) · 말풍선 상한 · 올린 값은 같은 숫자 꼴", () => {
     const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm, bubbleMax = (mod as unknown as { BUBBLE_MAX_EM: number }).BUBBLE_MAX_EM;
     const table = JSON.parse(read("data/talk/line-breaks.json")) as { bubbleRunEm: number; maxRunEm: number; groups: Array<{ open: string; close: string; maxWords: number }> };
-    assert.ok(bubbleMax === table.bubbleRunEm && bubbleMax > max && bubbleMax <= 13.8, `말풍선 상한 ${bubbleMax} — 표 한 곳 · 실측 14.2em 에서 여유 0.4em`);
+    assert.ok(bubbleMax === table.bubbleRunEm && bubbleMax > max && bubbleMax <= 13.8, `말풍선 상한 ${bubbleMax} — 표 한 곳 · 우리 앱 말풍선 글 자리 14.2em 에서 여유 0.4em`);
     const plainRun = (run: { text: string }) => run.text.split(WJ).join("");
     const fixture = read("app/dev/talk-cards/TalkCardsFixture.tsx");
     const ROUND17 = [
