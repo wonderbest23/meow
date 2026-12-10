@@ -41,6 +41,7 @@ export const TALK_FAIL_TABLE: Readonly<Record<TalkFailKind, TalkFailRow>> = {
   busy: { codes: ["RATE_LIMITED"], line: TALK_MESSAGES.busy, next: "resend" },
   // 하루 한도 — 서버가 '○시에 다시'를 넣은 문장을 보낸다(lib/talk/limits.ts dailyLimitLine)
   daily_limit: { codes: ["TALK_DAILY_LIMIT"], line: TALK_MESSAGES.dailyLimit, next: "usage", server: true },
+  // 대화별 오늘 AI 비용 상한(lib/talk/plan-cap.ts) — '내일 다시' 줄은 다음 날 정말 다시 차는 한도에서만(scripts/rule-tomorrow-resets.test.ts)
   plan_cap: { codes: ["TALK_PLAN_CAP"], line: TALK_MESSAGES.planCap, next: "tomorrow" },
   bad_request: { codes: ["TALK_BAD_REQUEST"], line: "보낸 말을 읽지 못했어요. 조금 짧게 다시 보내 주세요.", next: "shorter" },
   // 첨부 — 개수 · 형식 · 크기 · 모두 크기 · 모양 문장이 따로다(lib/talk/attach.ts ATTACH_REFUSED)
