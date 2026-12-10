@@ -1,4 +1,5 @@
 import raw from "../../data/talk/business-line.json";
+import services from "../../data/providers/services.json";
 import { BUSINESS_KINDS } from "../plan-builder/business-kinds";
 
 /*
@@ -17,10 +18,20 @@ import { BUSINESS_KINDS } from "../plan-builder/business-kinds";
 const TABLE = raw as { head: string; withBusiness: string; noName: string; noBusiness: string; businessMax: number };
 export const BUSINESS_LINE_HEAD = TABLE.head;
 
-/** 글에서 찾은 세부 업종(사전의 줄 번호) — 앞선 줄이 이긴다(스터디카페가 카페보다 먼저: 찾은 낱말은 지우고 다음 줄을 본다) */
+/*
+ * 손님이 맡기려고 찾는 서비스의 이름(서비스 표 data/providers/services.json 의 label · names — 세무사 · 법무사 · 사무실 · 간판 …)은 손님의 사업이 아니다.
+ * 2026-12-11 점검 20차: "춘천에서 세무사 상담을 신청하고 싶어요" — 사전의 '세무 · 회계 대행' 줄에 걸려, 도시락 가게 손님의 업종 칸이 비었다. 업종을 찾기 전에 그 이름들을 지운다(긴 이름부터)
+ */
+const SERVICE_NAMES = (services as { services: Array<{ label: string; names?: string[] }> }).services
+  .flatMap((service) => [service.label, ...(service.names ?? [])])
+  .filter((name) => name && !/[{}]/.test(name))
+  .sort((a, b) => b.length - a.length);
+const escapeName = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SERVICE_WORDS = new RegExp(SERVICE_NAMES.map(escapeName).join("|"), "gi");
+/** 글에서 찾은 세부 업종(사전의 줄 번호) — 앞선 줄이 이긴다(스터디카페가 카페보다 먼저: 찾은 낱말은 지우고 다음 줄을 본다). 맡기려는 서비스 이름은 먼저 지운다 */
 function kindsIn(text: string): Set<number> {
   const found = new Set<number>();
-  let rest = text;
+  let rest = text.replace(SERVICE_WORDS, " ");
   BUSINESS_KINDS.forEach(([test], index) => {
     if (rest.search(test) < 0) return;
     found.add(index);
@@ -29,10 +40,11 @@ function kindsIn(text: string): Set<number> {
   return found;
 }
 /**
- * 저장된 사업이 손님이 지금 하는 사업으로 분명한가 — 손님이 한 말(said)에 사업 종류가 없거나, 하나뿐이고 저장된 사업의 종류와 같을 때만.
- * 여러 사업을 말했거나 다른 사업을 말했거나 저장된 사업의 종류를 모르면(말한 종류가 있을 때) 분명하지 않다
+ * 그 사업(이름 · 업종 글)이 손님이 지금 하는 사업으로 분명한가 — 손님이 한 말(said)에 사업 종류가 없거나, 하나뿐이고 그 사업의 종류와 같을 때만.
+ * 여러 사업을 말했거나 다른 사업을 말했거나 그 사업의 종류를 모르면(말한 종류가 있을 때) 분명하지 않다.
+ * 판단은 이 한 곳 — 사업으로 잇는 한 줄과 신청서의 업종 칸(lib/apply/tool.ts applyPrefill · savedApplyFacts — 2026-12-11 점검 20차 10 · 12)이 같이 쓴다
  */
-function savedIsCurrent(title: string, said: readonly string[]): boolean {
+export function businessIsCurrent(title: string, said: readonly string[]): boolean {
   const talked = kindsIn(said.join("\n"));
   if (talked.size === 0) return true;
   const own = kindsIn(title);
@@ -43,7 +55,7 @@ function savedIsCurrent(title: string, said: readonly string[]): boolean {
 export function businessLine(business: { title: string } | null, said: readonly string[] = []): string {
   if (!business) return TABLE.noBusiness;
   const title = business.title.replace(/\s+/g, " ").trim();
-  if (!savedIsCurrent(title, said)) return TABLE.noBusiness;
+  if (!businessIsCurrent(title, said)) return TABLE.noBusiness;
   const name = title && title.length <= TABLE.businessMax && !/[A-Za-z]/.test(title) ? title : TABLE.noName;
   return TABLE.withBusiness.replace("{business}", name);
 }

@@ -345,7 +345,10 @@ export function lineBreakRuns(text: string, max: number = NOWRAP_MAX_EM): LineBr
     for (let j = starts; j <= end; j += 2) {
       if (j === end || /[,，]$/.test(items[j]!.text)) { segments.push([from, j]); from = j + 2; }
     }
-    for (const [s, e] of segments.reverse()) {
+    for (const [first, e] of segments.reverse()) {
+      // 마디가 가름 글자 낱말 하나('·' · ',' · '/')로 시작하면 그 글자는 빼고 묶는다 — 묶음이 '·'로 시작하면 그 줄이 '·'로 시작한다.
+      //   빠진 '·'는 아래 '묶음 바로 뒤의 ' ·''로 앞 묶음 끝에 붙는다('…(관납료 ·' / '부가세 포함)인' — '·'로 끝나는 줄은 괜찮다). 2026-12-11 점검 20차 14(말풍선 상한)
+      const s = /^[·,，/]$/.test(items[first]!.text) && first + 2 <= e ? first + 2 : first;
       const words = items.slice(s, e + 1).filter((_, index) => index % 2 === 0);
       const count = words.reduce((sum, item) => sum + item.text.split(NBSP).length, 0);
       if (words.length < 2 || count > clauseMax) continue;
@@ -371,10 +374,28 @@ export function lineBreakRuns(text: string, max: number = NOWRAP_MAX_EM): LineBr
     else splitWide(item.text, max).forEach((piece, index) => push({ text: piece, keep: special(piece), ...(index || item.wbr ? { wbr: true } : {}) }));
   }
   // 묶음 바로 뒤의 ' ·' · ' ,'는 묶음 안으로(줄이 안 바뀌는 빈칸 + 기호) — 넓은 묶음 끝에서 '·'가 다음 줄 첫머리로 가지 않게(크롬 · WebKit 모두 묶음 경계를 줄바꿈 자리로 본다)
+  //   통째로 넘치면 묶음을 나눠 뒤 조각 끝에 붙인다 — 닫히지 않은 마지막 여는 괄호 앞('복합상표 총 226,400원' / '(관납료 ·' — 사이는 줄바꿈 자리) →
+  //   짧은 말과 숫자 사이('수수료' / '150,000원(부가세 별도) ·' — 사이는 빈칸). '·'로 끝나는 줄은 괜찮고 '·'로 시작하는 줄은 안 된다(2026-12-11 점검 20차 14 · 말풍선 상한)
   for (let k = 0; k + 1 < runs.length; k++) {
-    const run = runs[k]!, next = runs[k + 1]!;
+    const next = runs[k + 1]!;
     const mark = next.keep ? null : next.text.match(/^[ \t]+[·,，/]/);
-    if (!run.keep || !mark || widthEm(`${run.text}${mark[0]}`) > max) continue;
+    if (!runs[k]!.keep || !mark) continue;
+    if (widthEm(`${runs[k]!.text}${mark[0]}`) > max) {
+      const whole = runs[k]!, text = whole.text, fitsWith = (rest: string) => widthEm(`${rest}${mark[0]}`) <= max;
+      const open = text.search(/[([（][^([（]*$/), openRest = open > 0 ? text.slice(open) : "";
+      // 닫히지 않은 여는 괄호 앞에서만(닫힌 짧은 괄호 무리는 앞 낱말에 붙어 있어야 한다 — 10번 (너))
+      if (open > 0 && !/[\s\u00a0]$/.test(text.slice(0, open)) && !/[)）]/.test(openRest) && fitsWith(openRest)) {
+        runs.splice(k, 1, { text: text.slice(0, open), keep: true, ...(whole.wbr ? { wbr: true } : {}) }, { text: openRest, keep: true, wbr: true });
+        k++;
+      } else {
+        // 짧은 말 + 숫자 묶음(3번 (바) · (사))의 숫자 앞 빈칸 — 뒤 조각이 숫자로 시작하는 자리 가운데 가장 앞(숫자와 함께 남는 말이 가장 많은 자리)
+        const at = [...text.matchAll(/\u00a0(?=[([（]?\d)/g)].map((match) => match.index!).find((index) => fitsWith(text.slice(index + 1)));
+        if (at === undefined) continue;
+        runs.splice(k, 1, { text: text.slice(0, at), keep: true, ...(whole.wbr ? { wbr: true } : {}) }, { text: " ", keep: false }, { text: text.slice(at + 1), keep: true });
+        k += 2;
+      }
+    }
+    const run = runs[k]!;
     run.text += mark[0];
     next.text = next.text.slice(mark[0].length);
     if (!next.text) runs.splice(k + 1, 1);
