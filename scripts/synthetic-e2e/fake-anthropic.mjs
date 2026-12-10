@@ -266,6 +266,8 @@ function talkScript(body, system, plainOnly = false) {
       if (saved.out.error) return { text: `지금은 적어 두지 못했어요. 어떤 사업을 하고 싶은지 한 문장으로 다시 말씀해 주세요${mark}.`, calls: [] };
       // 첫 말 — 같은 걸음에 부른 make_plan 의 결과로 다음 단계(계획서 확인 카드)를 말한다. 금액 · 시간은 묻지 않는다(짐작으로 둔다)
       const plan = done.find(item => item.name === "make_plan");
+      // 이 사업의 첫마디 차례(도구가 정한다 — lib/talk/biz-opening.ts) — 되짚기 + 가벼운 질문 둘만(저장 · 짐작 알림 · 할 일 권유 없음 · 2026-12-11 점검 19차 2)
+      if (saved.out.opening === true) return { text: `말씀하신 일을 시작하려고 하시는군요${mark}.\n1. 손님은 누가 될까요? (동네 주민 · 직장인 · 온라인 손님)\n2. 어떻게 시작해 볼까요? (혼자 작게 · 온라인부터 · 가게부터)`, calls: [] };
       if (saved.input.business) {
         const name = saved.out.business?.name ?? "새 사업";
         // 계획서 옵션 모드(lib/talk/plan-optional.ts) — 첫 말 뒤에는 계획서를 권하지 않고 지금 할 수 있는 일을 말한다(손님이 원했으면 옵션 카드 한 줄)

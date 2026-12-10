@@ -5,6 +5,7 @@ import { TALK_RULES } from "./prompt";
 import type { TalkHistoryTurn } from "./protocol";
 import { talkResume, type TalkResume } from "./resume";
 import { NO_BUSINESS, resultCard, type TalkTool } from "./tools";
+import { withBusinessOpening } from "./biz-opening";
 
 /*
  * 계획서는 고르는 옵션 — 2026-12-05 사장님: "지금 자율채팅이고 사업기획서 제작은 그냥 별도옵션으로 결제하고 홈페이지개설이나 그런거나, 디자인, 그런것도 참고 앱처럼 하면될것같애 … 지금은 무조건 결제를 유도하는 형태니까".
@@ -131,10 +132,12 @@ function optionalShowCard(base: TalkTool): TalkTool {
   };
 }
 
-/** 옵션 모드의 도구 — make_plan · show_card 를 바꾸고 make_homepage 를 make_plan 뒤에 더한다 */
+/** 옵션 모드의 도구 — make_plan · show_card 를 바꾸고 make_homepage 를 make_plan 뒤에 더한다 · save_facts 에 첫마디 문을 건다 */
 export function planOptionalTools(base: readonly TalkTool[], offer: PlanOffer & { hadBusiness: boolean }): TalkTool[] {
   return base.flatMap((tool) => tool.name === "make_plan" ? [optionalMakePlan(tool, offer), MAKE_HOMEPAGE]
     : tool.name === "show_card" ? [optionalShowCard(tool)]
+    // 이 사업의 첫마디 차례 — 저장 · 짐작을 말하지 않는다(lib/talk/biz-opening.ts · 2026-12-11 점검 19차 2)
+    : tool.name === "save_facts" ? [withBusinessOpening(tool)]
     : [tool]);
 }
 

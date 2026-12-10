@@ -15,8 +15,18 @@
     "제가\\s*(?:먼저\\s*)?정해\\s*(?:둘|두고|둘게요)",
     "나중에\\s*(?:언제든\\s*)?바꿀\\s*수\\s*있어요",
     "(?:이해한|들은|말씀하신)\\s*(?:내용|것)을?\\s*(?:짧게\\s*|먼저\\s*)?정리(?:할게요|해\\s*(?:둘게요|드릴게요|볼게요))",
-    "^(?:먼저|우선|일단)?\\s*(?:한\\s*가지만\\s*|짧게\\s*)?정리(?:할게요|해\\s*(?:둘게요|드릴게요|볼게요))[.!]?$"
+    "^(?:먼저|우선|일단)?\\s*(?:한\\s*가지만\\s*|짧게\\s*)?정리(?:할게요|해\\s*(?:둘게요|드릴게요|볼게요))[.!]?$",
+    "짐작(?:해서?|으로)?\\s*(?:적어|정해)\\s*(?:두|뒀|놓|놨)",
+    "(?:적어|정해)\\s*(?:두었|뒀|놓았|놨)",
+    "언제든\\s*(?:다시\\s*)?바꿀\\s*수\\s*있어요"
   ],
+  "openingAbout": "이번 차례가 '이 사업의 첫마디'인가 — 코드가 정하는 한 곳(lib/talk/biz-opening.ts businessOpening). AI 가 save_facts 에 사업 문장(business)을 넘겼고 그 문장이 이번 손님 말에서 온 것 · 손님 말이 물음이 아님(askCues · askStrong) · 뜻을 밝힌 한 문장(intentEnds) · 자세한 값이 없음(openingDetail — 숫자 · 예산 같은 말, 두 문장 이상) · 저장된 사업이 없거나 저장된 사업 문장과 다름. 그러면 그 차례는 저장 · 짐작을 말하지 않는다: 사업이 없으면 조용히 만들고(말 없음 · 짐작 줄을 AI 에게 돌려주지 않음), 다른 사업이 저장돼 있으면 아무것도 저장하지 않는다(새 사업의 사실을 옛 사업에 넣지 않는다). 결과에는 openingNote 만 — 첫마디 모양(되짚기 + 가벼운 질문 둘까지)으로만 답하라. 엔진은 이 차례에 질문 모양 글이 이미 나갔으면 AI 를 다시 부르지 않고 닫는다. 2026-12-11 점검 19차 2: '중고 명품 가방을 온라인으로 팔아보려고요'(앞 차례 꽃집)의 답이 질문 없이 '고객이나 가격 같은 나머지는 제가 먼저 짐작해서 적어 두었고, 언제든 바꿀 수 있어요.' + '지금 바로 할 수 있는 일은 두 가지예요.' — 지침 business 줄의 '저장한 뒤에는 나머지는 짐작이라고 말하고 할 수 있는 일 한두 가지를 권하라'가 저장 도구 뒤에 biz-start 를 이겼다. 규칙 시험: scripts/rule-business-opening.test.ts",
+  "openingDetail": [
+    "\\d",
+    "예산|자본금|보증금|월세|임대료",
+    "(?:손님|고객|가격|값)은\\s"
+  ],
+  "openingNote": "This is the founder's first line about this business. Nothing was shown to the founder as saved or guessed, and nothing about it is to be announced. Do not mention saving, what was or was not stored, guessed values, values set for now or changing them later, and do not offer the plan, tasks or a list of things you can do in this turn. Reply only in the shape of the rule for a first line about a business: one sentence that says back what they said, then at most two light questions, each on its own numbered line ending with its question mark and followed by three example answers in parentheses separated by \" · \". If you already wrote that reply in this turn, write nothing more.",
   "askAbout": "고정 말(질문 앞 글 자르기 · 건너뛰기 한 줄)은 첫마디(사업 종류만 말한 말) 차례에만 — 손님 말이 물음이면(물음표 · 아래 물음 끝) 그 차례 답은 손대지 않는다. 2026-12-10 점검 10차 5: '유튜브 편집 일을 하는데 사업자를 내야 할지 모르겠어요'의 답이 첫 문장만 남고 잘렸다. 질문 앞 글에 사실(factLead — 숫자 · 출처 문장)이 있어도 손대지 않는다. 규칙 시험: scripts/rule-light-question-shape.test.ts 6번",
   "askCues": [
     "[?？]",
