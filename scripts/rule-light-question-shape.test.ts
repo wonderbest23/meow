@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 /*
  * 규칙: 첫마디('○○ 하고 싶어요')의 가벼운 질문 답은 AI 가 조금 흔들려도 같은 모양 —
@@ -14,6 +15,11 @@ import assert from "node:assert/strict";
  *   4) 지침(biz-start)은 이 차례 모양만 말한다 — 되짚기 한 문장 · 보기 셋 질문 둘까지 · 그 밖의 말 없음 · 건너뛰기 말은 서비스가 씀
  *   5) 2026-12-10 점검 9차 1 · 3(운영 051ef457): 지침이 '되짚기 한 문장만'이라 해도 "말씀하신 내용만 가지고 먼저 방향을 잡아 볼게요." ·
  *      "어떤 손님에게, 어떻게 팔지가 방향을 가장 많이 바꿔요."(서비스 가게에 '팔지')처럼 둘째 문장이 붙었다 — 코드가 맞춘다: 질문 앞 글은 첫 문장(되짚기) + 건너뛰기 한 줄뿐
+ *   6) 2026-12-10 점검 10차 5(운영 3aa9e13f — 5번 칸이 낳은 퇴행): "유튜브 편집 일을 하는데 사업자를 내야 할지 모르겠어요"는 질문인데, 9차에 다 하던 답(언제 내는지 · 안 내도 되는 경우 · 20일 · 출처)이
+ *      "유튜브 편집 일로 돈을 받고 계시면, … 필요할 수 있어요. 건너뛰셔도 돼요. 1. 일감은 어떻게 받나요? (…)"로 잘렸다. 글만 보고 정했기 때문이다.
+ *      규칙: 고정 말(자르기 · 건너뛰기 한 줄)은 첫마디 차례에만 — 손님 말이 질문이 아니고(물음표 · '까요 · 나요 · 는지 · ㄹ지 · 모르겠 · 궁금' 같은 물음 끝 없음, 표 data/talk/light-questions.json askCues)
+ *      질문 앞 글에 사실(숫자 · 출처 문장)이 없을 때만. 손님 말을 아는 곳은 엔진(lib/talk/engine.ts — customerText(final, { message }))뿐이라 손님 말 없이 부르면(화면의 말풍선 다시 거르기) 고치지 않는다.
+ *      질문한 차례의 답은 한 글자도 바뀌지 않고 번호 질문도 AI 가 쓴 그대로. 지침(biz-start)도 '물은 말이면 이 모양이 아니라 답 먼저'를 말한다
  */
 let failed = 0;
 function rule(name: string, body: () => void) {
@@ -45,10 +51,12 @@ async function main() {
   const { talkBubbles } = await import("../lib/talk/stream-events");
   const light = await import("../lib/talk/light-questions").catch(() => null);
   const SKIP = light?.LIGHT_SKIP ?? "건너뛰셔도 돼요.";
+  /** 이 차례의 손님 말 — 첫마디(사업 종류만 말한 말). 고정 말은 엔진이 손님 말을 보고 정한다(6번 칸 — 질문한 차례에는 손대지 않는다) */
+  const START = { message: "꽃집을 열고 싶어요" };
 
   /** 모양 검사 — 첫 말풍선에 되짚기 · 건너뛰기 한 줄 · 질문, 건너뛰기는 글 전체에 한 번 */
   const shaped = (input: string, label: string, restate = input.split(/(?<=[.!?])\s+/)[0]!) => {
-    const out = customerText(input);
+    const out = customerText(input, START);
     const bubbles = aiBubbles(out);
     const first = bubbles[0] ?? "";
     assert.equal(out.split(SKIP).length - 1, 1, `${label}: 건너뛰기 한 줄은 한 번 — ${JSON.stringify(out)}`);
@@ -63,7 +71,7 @@ async function main() {
     // 되짚기(원래 첫 문장)는 남는다
     assert.ok(first.startsWith(restate), `${label}: 되짚기 문장이 첫머리 — ${JSON.stringify(first)}`);
     // 한 번 더 지나도 · 말풍선마다 다시 걸러도 같다
-    assert.equal(customerText(out), out, `${label}: 두 번 지나면 같다`);
+    assert.equal(customerText(out, START), out, `${label}: 두 번 지나면 같다`);
     const shown = talkBubbles(out, undefined);
     assert.equal(shown.join("\n\n").split(SKIP).length - 1, 1, `${label}: 화면 말풍선에서도 한 번`);
     return out;
@@ -73,9 +81,9 @@ async function main() {
     ROUND7.forEach((text, index) => shaped(text, `7차 ${[1, 2, 3, 4, 6][index]}`));
     ROUND8.forEach((text, index) => shaped(text, `8차 ${[1, 2, 3, 4, 6][index]}`));
     // 7차 2 의 질문 뒤 진짜 내용(정품 걱정)은 남는다
-    assert.match(customerText(ROUND7[1]!), /정품 여부를 손님이 가장 많이 걱정해요/);
+    assert.match(customerText(ROUND7[1]!, START), /정품 여부를 손님이 가장 많이 걱정해요/);
     // 7차 모양에서 질문 앞 둘째 문장(까닭)은 빠진다 — 9차부터 질문 앞 글은 되짚기 한 문장 + 건너뛰기 한 줄(5번 칸). 그 밖은 그대로
-    assert.equal(customerText(ROUND7[0]!), ROUND7[0]!.replace(" 아직 어떤 꽃집인지, 누가 올지는 정해지지 않았어요.", ""));
+    assert.equal(customerText(ROUND7[0]!, START), ROUND7[0]!.replace(" 아직 어떤 꽃집인지, 누가 올지는 정해지지 않았어요.", ""));
   });
 
   rule("2) 흔들림 칸 — 건너뛰기 자리 × 말씨 × 빈 알림 말 → 같은 모양", () => {
@@ -107,7 +115,7 @@ async function main() {
       "1. 어떤 꽃집인가요? (생화 · 꽃다발 · 화분)\n2. 손님은 누구인가요? (주민 · 직장인 · 행사)\n3. 예산은요? (천만 원 · 삼천만 원 · 오천만 원)",
       "1. 어떤 꽃집인가요? (생화 · 꽃다발 · 화분)\n그 밖에 궁금한 점도 있어요.\n2. 손님은 누구인가요? (주민 · 직장인 · 행사)",
       "건너뛰셔도 돼요. 다음에 이어서 해요.",
-    ]) assert.equal(customerText(keep), keep, keep);
+    ]) assert.equal(customerText(keep, START), keep, keep);
   });
 
   rule("5) 9차 1 · 3 — 질문 앞 글은 되짚기 첫 문장 + 건너뛰기 한 줄뿐(둘째 문장은 빠진다)", () => {
@@ -122,7 +130,7 @@ async function main() {
     }
     // 둘째 · 셋째 문장이 어떤 말이든(까닭 · 알림 · 다짐) — 첫 문장만
     for (const extra of ["방향을 잡는 데 도움이 될 질문 두 가지만 드릴게요.", "누가 오는지에 따라 방향이 꽤 달라져요. 예산도 중요해요.", "좋은 생각이에요!"]) {
-      const out = customerText(`쿠키를 팔고 싶으시군요. ${extra}\n\n1. 어디서 파실 건가요? (스마트스토어 · 인스타그램 · 동네 주문)`);
+      const out = customerText(`쿠키를 팔고 싶으시군요. ${extra}\n\n1. 어디서 파실 건가요? (스마트스토어 · 인스타그램 · 동네 주문)`, START);
       assert.equal(out, `쿠키를 팔고 싶으시군요. ${SKIP}\n\n1. 어디서 파실 건가요? (스마트스토어 · 인스타그램 · 동네 주문)`, extra);
     }
   });
@@ -138,6 +146,38 @@ async function main() {
     assert.match(start, /nothing about guessing, setting values for now or changing them later/);
     assert.match(start, /the service itself adds one line saying they can skip them/);
     assert.doesNotMatch(start, /one or two sentences/);
+  });
+
+  rule("6) 10차 5 — 질문한 차례의 답은 그대로(자르지 않고 건너뛰기 한 줄도 없음) · 첫마디 차례만 고정 말", () => {
+    const ASKED = "유튜브 편집 일을 하는데 사업자를 내야 할지 모르겠어요";
+    /* 9차 5 답(운영 051ef457) — 말풍선은 빈 줄로 */
+    const ROUND9_CASE5 = "유튜브 편집 일은 프리랜서로 일감을 받는 경우가 많아요. 사업자등록을 꼭 해야 하는지는 일의 방식과 소득 규모에 따라 달라서, 최종 판단은 세무서나 세무사에게 확인하세요.\n\n사업자를 내는 쪽으로 기우는 경우는 이래요.\n- 여러 곳에서 계속 일감을 받는 경우\n- 세금계산서를 요구하는 업체와 일하는 경우\n- 사무실이나 장비를 갖추고 사업처럼 일하는 경우\n\n사업자 없이도 일할 수 있는 경우는 이래요.\n- 가끔 일감을 받는 경우\n- 받을 때 3.3%를 떼고 받는 경우\n\n사업자등록은 사업을 시작한 날부터 20일 안에 신청해야 해요. 국세청 사업자등록 안내 기준이에요.\n\n지금 일하시는 방식이 어떤가요?\n\n1. 거래처 수: 한두 곳 / 여러 곳\n2. 대금 받는 방식: 3.3% 떼고 받음 / 세금계산서 발행 요구";
+    /* 10차 5 — 화면에 남은 글에서 코드가 넣은 건너뛰기 한 줄을 뺀 것(AI 가 쓴 첫 문장 + 질문) · 잘리기 전 모양(답 + 질문) */
+    const ROUND10_CASE5 = "유튜브 편집 일로 돈을 받고 계시면, 보통 프리랜서로 일하는 경우도 사업자등록이 필요할 수 있어요.\n\n1. 일감은 어떻게 받나요? (유튜버 개인에게 직접 · 편집 대행 회사를 통해 · 크몽 같은 외주 사이트)";
+    const ROUND10_FULL = "유튜브 편집 일로 돈을 받고 계시면, 보통 프리랜서로 일하는 경우도 사업자등록이 필요할 수 있어요. 여러 곳에서 계속 일감을 받거나 세금계산서를 요구받으면 사업자를 내는 쪽이 맞아요. 가끔 받는 일이고 3.3%를 떼고 받는다면 사업자 없이도 일할 수 있어요.\n\n1. 일감은 어떻게 받나요? (유튜버 개인에게 직접 · 편집 대행 회사를 통해 · 크몽 같은 외주 사이트)";
+    for (const text of [ROUND9_CASE5, ROUND10_CASE5, ROUND10_FULL]) {
+      assert.equal(customerText(text, { message: ASKED }), text, `질문한 차례: ${text.slice(0, 30)}`);
+      assert.ok(!customerText(text, { message: ASKED }).includes(SKIP) || text.includes(SKIP), "건너뛰기 한 줄을 넣지 않는다");
+    }
+    // 물음 끝 칸 — 질문 · 모르겠다 · 궁금하다 · 해야 하나요 · 얼마 들까요 → 그대로
+    const ROUND8_FLOWER = ROUND8[0]!;
+    for (const message of [ASKED, "간이과세자도 세금계산서 발행할 수 있어요?", "카페 차리려면 뭐부터 해야 하나요", "네일숍 하려는데 위생교육 받아야 하는지 궁금해요", "꽃집 하고 싶은데 얼마나 들까요", "쿠키를 온라인으로 팔아도 되는지 모르겠어요", "꽃집을 할지 말지 고민이에요"]) {
+      assert.equal(customerText(ROUND8_FLOWER, { message }), ROUND8_FLOWER, `물은 말: ${message}`);
+    }
+    // 첫마디 칸 — 종류만 말한 말 → 고정 말
+    for (const message of ["꽃집을 열고 싶어요", "네일숍 창업을 준비 중이에요", "중고 명품 가방을 온라인으로 팔고 싶어요", "직접 구운 쿠키를 온라인으로 팔려고 해요", "성인 영어 회화 스터디룸을 하려고요", "동네에 작은 꽃집"]) {
+      assert.ok(customerText(ROUND8_FLOWER, { message }).startsWith(`꽃집을 열고 싶으시군요. ${SKIP}`), `첫마디: ${message}`);
+    }
+    // 첫마디여도 질문 앞 글에 사실(숫자 · 출처 문장)이 있으면 답이 든 글 — 그대로
+    const factual = "꽃집을 열고 싶으시군요. 꽃집은 사업자등록을 사업 시작 20일 안에 해요. 국세청 사업자등록 안내 기준이에요.\n\n1. 어떤 꽃을 주로 팔까요? (생화 다발 · 화분과 식물 · 선물용 꽃바구니)";
+    assert.equal(customerText(factual, START), factual, "사실이 든 질문 앞 글");
+    // 손님 말 없이(화면의 말풍선 다시 거르기) 부르면 고치지 않는다 — 엔진이 손님 말과 함께 한 번만
+    assert.equal(customerText(ROUND8_FLOWER), ROUND8_FLOWER, "손님 말 없이는 그대로");
+    assert.ok(!talkBubbles(ROUND10_FULL, undefined).join("\n").includes(SKIP), "화면 말풍선에도 건너뛰기 한 줄 없음");
+    const engine = readFileSync(new URL("../lib/talk/engine.ts", import.meta.url), "utf8");
+    assert.match(engine, /customerText\(final, \{ now: context\.now\?\.\(\), message: input\.message \}\)/, "엔진은 손님 말과 함께 거른다");
+    assert.match(start, /If their message asks something/, "지침 biz-start: 물은 말이면 답 먼저");
+    assert.match(start, /answer it first/, "지침 biz-start: 답 먼저");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
