@@ -26,13 +26,14 @@ const CASE1_TWO = "꽃집 이야기부터 정리해 볼게요. 두 가지만 골
 
 async function main() {
   const words = await import("../lib/talk/customer-words") as Record<string, unknown>;
-  const clean = words.customerText as (text: string) => string;
+  const clean = words.customerText as (text: string, options?: { message?: string }) => string;
 
   await rule("1) 점검 7차 1의 글 그대로 — 첫 말풍선은 새 주제 한 줄만", () => {
     assert.equal(clean(CASE1_ONE), "꽃집을 열고 싶으시군요.");
     // 질문 답의 앞 문단은 한 말풍선으로 모이고 건너뛰기 한 줄은 질문 바로 앞(2026-12-10 점검 8차 — lib/talk/light-questions.ts · scripts/rule-light-question-shape.test.ts)
     // 질문 앞 글은 되짚기 첫 문장 하나만(2026-12-10 점검 9차 1 · 3 — '꽃집 이야기부터 정리해 볼게요. 두 가지만 골라 주세요.'도 빠진다)
-    assert.equal(clean(`${CASE1_ONE}\n\n${CASE1_TWO}`), `꽃집을 열고 싶으시군요. 건너뛰셔도 돼요.\n\n${CASE1_TWO.split("\n\n")[1]}`);
+    // 고정 말은 첫마디 차례(손님 말이 물음이 아님)에만 — 엔진이 손님 말과 함께 거른다(2026-12-10 점검 10차 5). 7차 1 의 손님 말 그대로
+    assert.equal(clean(`${CASE1_ONE}\n\n${CASE1_TWO}`, { message: "동네에 작은 꽃집을 열고 싶어요" }), `꽃집을 열고 싶으시군요. 건너뛰셔도 돼요.\n\n${CASE1_TWO.split("\n\n")[1]}`);
   });
 
   await rule("2) 같은 갈래의 다른 모양 — 문장째 빠진다(알리는 여는 말도 함께)", () => {

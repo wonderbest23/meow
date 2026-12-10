@@ -62,7 +62,7 @@ async function main() {
   });
 
   await rule("6) 확정 답 · 말풍선이 같은 함수", () => {
-    assert.match(read("lib/talk/engine.ts"), /customerText\(final(?:\)|, \{ now: context\.now\?\.\(\) \}\))/);
+    assert.match(read("lib/talk/engine.ts"), /customerText\(final(?:\)|, \{ now: context\.now\?\.\(\)(?:, message: input\.message)? \}\))/);
     assert.match(read("lib/talk/stream-events.ts"), /customerText\(/);
   });
 
