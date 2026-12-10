@@ -8,6 +8,7 @@ import { applyPrefill } from "../apply/tool";
 import { clipClause, compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { searchPool, type SearchPool } from "./pool";
+import { placeOf } from "./place";
 import { detectRegion } from "./region";
 import type { SeedResult } from "./seed";
 import { withEul, withIeyo } from "../josa";
@@ -181,7 +182,7 @@ export function zeroNextLine(row: PricedService, have: { apply?: boolean; image?
  * 카드 뒤에 코드가 붙이는 글 — 찾은 수(적으면 몇 곳 · 어디서) · 주의 줄 · 다음 길. '준비 중'이 없다
  * 아무 곳도 못 찾았으면: 첫 줄 한 문장('찾아봤지만 … 찾지 못했어요' — 찾아본 곳은 등록된 가격 페이지만) → '찾은 값'을 전제하지 않는 주의 줄 → 끝줄은 늘 다음 길(zeroNextLine)
  */
-export function priceTail(row: PricedService, accepted: readonly PriceRow[], searched: readonly string[], next: string, opts: { unit?: string; widened?: string; intro?: string; region?: string; label?: string; carried?: string; have?: { apply?: boolean; image?: boolean }; /** 손님이 물은 종류(표의 kinds 이름) */ kinds?: readonly string[]; /** 이번 손님 말 — 몇 곳 · 비교를 물었는지 코드가 읽는다 */ said?: string } = {}): string {
+export function priceTail(row: PricedService, accepted: readonly PriceRow[], searched: readonly string[], next: string, opts: { unit?: string; widened?: string; intro?: string; region?: string; label?: string; carried?: string; have?: { apply?: boolean; image?: boolean }; /** 손님이 물은 종류(표의 kinds 이름) */ kinds?: readonly string[]; /** 이번 손님 말 — 몇 곳 · 비교를 물었는지 코드가 읽는다 */ said?: string; /** 가까운 곳 한 문장(nearLine — 찾은 수 문장 바로 뒤) */ near?: string } = {}): string {
   const count = Math.min(accepted.length, COMPARE_LIMITS.items), kinds = opts.kinds ?? [];
   if (count === 0) {
     // 못 찾은 차례 — 가격 주의 줄은 없다(보인 값이 없다 · 서비스 주의만) · 찾아본 곳은 물은 종류의 등록 페이지 이름만 · 끝줄은 물은 종류의 다음 길(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts)
@@ -197,7 +198,50 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
   const head = short ? PRICE_SAY.short(count, tally.places, tally.guide, unit) : count >= PRICE_FEW ? PRICE_SAY.enough(count, unit, tally.places, tally.guide) : PRICE_SAY.few(count, tally.places, tally.guide);
   const intro = opts.intro ?? (opts.label !== undefined ? PRICE_SAY.intro(opts.region ?? "", opts.label) : "");
   const more = short && tally.places <= 1 && row.next === "provider_page" ? zeroNextLine(row, opts.have, kinds) : "";
-  return [intro, opts.carried ?? "", opts.widened ?? "", head, row.cautions.length ? PRICE_SAY.cautions(row.cautions) : "", next, more].filter(Boolean).join("\n\n");
+  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, row.cautions.length ? PRICE_SAY.cautions(row.cautions) : "", next, more].filter(Boolean).join("\n\n");
+}
+
+/*
+ * 가까운 곳 한 문장 — 손님이 동네 이름(판교 · 성수 · 서면)으로 물었는데 코드가 그 동네가 든 시군구(성남 분당 · 성동구)로 줄을 받았고 줄 이름에 그 동네가 없는 줄이 섞였으면
+ *   "판교 한 곳과 가까운 성남 분당 세 곳이에요." (동네 줄이 없으면 "판교 이름이 붙은 곳은 없고, 가까운 성남 분당 두 곳이에요."). 모두 동네 줄이거나 시군구를 그대로 물었으면 빈 글.
+ * 2026-12-10 점검 9차 12: '판교 비상주 사무실 가격'에 판교 직영점 + 성남 분당 1 · 2 · 3호점 — 나머지가 가까운 지점이라는 말이 없었다. 규칙 시험: scripts/rule-price-near-rows.test.ts
+ */
+const stemPlace = (word: string) => (word.length > 2 ? word.replace(/[시군구동역]$/, "") : word);
+export function nearLine(asked: string, names: readonly string[]): string {
+  // '서울 성수동'처럼 여러 낱말이면 맨 끝 낱말이 손님이 말한 동네
+  const unit = placeOf(asked)?.unit, area = asked.trim().split(/\s+/).at(-1) ?? "";
+  if (!area || !unit || !names.length) return "";
+  const parts = unit.split(" ");
+  const wider = parts.length > 1 ? parts.map((part) => part.replace(/[시군구]$/, "")).join(" ") : unit;
+  // 시군구를 그대로 물었으면(분당 · 분당구 · 마포구) 가까운 곳이 아니다
+  if (parts.some((part) => stemPlace(part) === stemPlace(area))) return "";
+  const squash = (text: string) => text.replace(/\s+/g, "");
+  const inside = names.filter((name) => squash(name).includes(squash(stemPlace(area)))).length, outside = names.length - inside;
+  if (!outside) return "";
+  return inside ? `${area} ${placesWord(inside)}과 가까운 ${wider} ${placesWord(outside)}이에요.` : `${area} 이름이 붙은 곳은 없고, 가까운 ${wider} ${placesWord(outside)}이에요.`;
+}
+
+/*
+ * 물은 종류의 줄만 — 종류가 있는 서비스(표 kinds)에서 손님이 종류 일부만 물었으면 다른 종류의 줄은 카드에 들지 않는다. AI 가 넘긴 줄과 코드가 읽은 줄이 같은 문(showPriceRows)을 지난다.
+ *   코드가 읽은 줄(kind 있음): 물은 종류가 아니면 뺀다. 그 밖의 줄: 이름 · 가격 글에 다른 종류의 표시 말(표 kinds[].names — 업체 이름 첫 낱말은 빼고 본다: '포스커넥트'의 '포스')이 있거나,
+ *   표가 다른 종류의 출처로만 등록한 사이트의 줄이면 뺀다. 종류를 안 물었거나 모두 물었으면 그대로.
+ * 2026-12-10 점검 9차 11: '1인 소호 · 공유오피스 자리' 카드에 '코워크시티(전국 동일가, 개인 비상주)' · '월 20,000원 (VAT 포함)' — 종류는 코드가 읽는 페이지(scopedService)만 걸렀고 검색 → AI 줄에는 문이 없었다.
+ * 규칙 시험: scripts/rule-price-kind-rows.test.ts
+ */
+export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly string[], rows: readonly T[]): { kept: T[]; wrong: number } {
+  const others = (row.kinds ?? []).filter((kind) => !kinds.includes(kind.label));
+  if (!kinds.length || !others.length) return { kept: [...rows], wrong: 0 };
+  const squashed = (text: string) => text.toLowerCase().replace(/\s+/g, "");
+  const brands = [...new Set(row.sources.map((source) => source.name.split(/\s+/)[0] ?? "").filter((word) => word.length > 1))];
+  const sourceHost = (source: { url: string }) => hostOf(source.url.replace(/\{[^}]*\}/g, "x"));
+  const otherOnly = new Set(row.sources.filter((source) => source.label && !kinds.includes(source.label)).map(sourceHost).filter((host) => host && !row.sources.some((source) => sourceHost(source) === host && (!source.label || kinds.includes(source.label)))));
+  const kept = rows.filter((item) => {
+    if (item.kind) return kinds.includes(item.kind);
+    if (otherOnly.has(hostOf(item.url))) return false;
+    const text = squashed(brands.reduce((all, brand) => all.split(brand).join(" "), `${item.name} ${item.price}`));
+    return !others.some((kind) => kind.names.some((name) => { const needle = squashed(name); return needle && text.includes(needle); }));
+  });
+  return { kept, wrong: rows.length - kept.length };
 }
 
 /**
@@ -247,7 +291,7 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
           const widened = !from && national && region && !place.carried ? PRICE_SAY.national() : undefined;
           // 카드 제목은 보이는 줄의 종류를 모두 덮는다(6차 16: 키오스크 줄인데 '카드 단말기 · 포스')
           const seen = [...new Set(seed.rows.map((item) => item.kind).filter((kind): kind is string => Boolean(kind)))];
-          const shown = showPriceRows(context, deps, { row, kinds, label: kindLabel(row, words, seen.length ? seen : kinds),title: national ? "" : seed.label, region: national ? "" : region, applyRegion: region, carried: place.carried && !national, rows: seed.rows.map((item) => ({ name: item.name, price: item.price, url: item.url, ...(item.kind ? { kind: item.kind } : {}), ...(item.count ? { count: item.count } : {}) })), searched: seed.read, industry: input.industry, callId: callId ?? FIND_PRICED, unit: seed.rows[0].unit, ...(widened ? { widened } : {}), ...(from ? { from } : {}) });
+          const shown = showPriceRows(context, deps, { row, kinds, label: kindLabel(row, words, seen.length ? seen : kinds),title: national ? "" : seed.label, region: national ? "" : region, applyRegion: region, carried: place.carried && !national, rows: seed.rows.map((item) => ({ name: item.name, price: item.price, url: item.url, ...(item.kind ? { kind: item.kind } : {}), ...(item.count ? { count: item.count } : {}) })), searched: seed.read, industry: input.industry, callId: callId ?? FIND_PRICED, unit: seed.rows[0].unit, ...(widened ? { widened } : {}), ...(from ? { from } : {}), ...(seed.scope === "unit" && region ? { nearOf: region } : {}) });
           return { ...shown, source: "seed", scope: seed.scope };
         }
         seedNote = seed ? "seed_sources_had_no_row_in_region" : "seed_sources_unread";
@@ -303,8 +347,10 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
  * 줄을 보여 주는 한 길 — 비교 카드(줄이 있을 때만) → 신청 카드(세무사 · 사무실) → 카드 뒤 글(코드가 쓴다). AI 가 넘긴 줄(show_price_compare)과 코드가 읽은 줄(seed)이 같은 길을 지난다.
  * 카드를 내지 않으면 카드를 말하는 글도 없다(찾은 수 0 → '찾지 못했어요' · 다음 길 글은 카드가 있을 때만)
  */
-function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input: { row: PricedService; label: string; /** 손님이 물은 종류 */ kinds?: readonly string[]; title: string; region: string; /** 신청서 지역 칸 — 글에 쓰지 않아도(전국 줄) 손님이 말한 지역은 채운다 */ applyRegion?: string; carried?: boolean; rows: readonly PriceRow[]; searched: readonly string[]; industry?: unknown; callId: string; unit?: string; widened?: string; /** 손님이 말한 곳 — 줄이 없어 title(시도 전체)로 넓혔을 때 */ from?: string }) {
+function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input: { row: PricedService; label: string; /** 손님이 물은 종류 */ kinds?: readonly string[]; title: string; region: string; /** 신청서 지역 칸 — 글에 쓰지 않아도(전국 줄) 손님이 말한 지역은 채운다 */ applyRegion?: string; carried?: boolean; rows: readonly PriceRow[]; searched: readonly string[]; industry?: unknown; callId: string; unit?: string; widened?: string; /** 손님이 말한 곳 — 줄이 없어 title(시도 전체)로 넓혔을 때 */ from?: string; /** 동네로 물었는데 시군구로 받은 줄(코드가 읽은 줄 · scope unit) — 가까운 곳 한 문장 */ nearOf?: string }) {
   const { row, callId } = input;
+  // 물은 종류의 줄만(9차 11) — 다 빠지면 못 찾은 차례(그 종류의 zero 끝줄)
+  input = { ...input, rows: kindRows(row, input.kinds ?? [], input.rows).kept };
   const intro = input.from ? PRICE_SAY.widenedIntro(input.from, input.title, input.label) : PRICE_SAY.intro(input.region, input.label);
   const card = input.rows.length ? priceCompareCard(row, input.label, input.title, input.rows, `${callId}-cmp`.slice(-120), input.unit, intro) : null;
   if (card) context.emit({ type: "card", card });
@@ -319,7 +365,7 @@ function showPriceRows(context: TalkToolContext, deps: { apply: boolean }, input
   }
   const carried = input.carried && input.region ? PRICE_SAY.carried(input.region) : undefined;
   const have = { apply: applying, image: Boolean((context as { artifacts?: { image?: unknown } }).artifacts?.image) };
-  const tail = priceTail(row, input.rows, input.searched, next, { intro, region: input.region, label: input.label, have, kinds: input.kinds ?? [], said: context.said.at(-1) ?? "", ...(carried ? { carried } : {}), ...(input.unit ? { unit: input.unit } : {}), ...(input.widened ? { widened: input.widened } : {}) });
+  const tail = priceTail(row, input.rows, input.searched, next, { intro, region: input.region, label: input.label, have, kinds: input.kinds ?? [], said: context.said.at(-1) ?? "", ...(carried ? { carried } : {}), ...(input.unit ? { unit: input.unit } : {}), ...(input.widened ? { widened: input.widened } : {}), ...(input.nearOf ? { near: nearLine(input.nearOf, input.rows.slice(0, COMPARE_LIMITS.items).map((item) => item.name)) } : {}) });
   context.turn?.tail?.push(tail);
   // narrated: 이 차례의 글은 이 도구가 모두 썼다 — 엔진이 이 차례에 AI 가 앞서 쓴 글('…찾아볼게요.')을 거둔다(같은 뜻 두 줄 · 도구 이름 말하기 없음 · lib/talk/engine.ts)
   return { status: "shown" as const, narrated: true as const, shown: card ? card.compare.items.length : 0, shown_text: tail, note: "The card and the lines after it are shown to the founder by the service. Your turn ends here." };

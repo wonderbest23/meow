@@ -8,6 +8,7 @@ import raw from "../../data/talk/light-questions.json";
  *   질문 줄(번호 · 물음표 · 괄호 안 ' · ' 보기)이 하나나 둘인 답이면:
  *     ① AI 가 쓴 건너뛰기 말(skipSentences)은 어디에 있든 문장째 빼고  ② 첫 문단의 빈 말(filler — 알리기만 하는 말 · 임시로 정해 둔다는 말)도 문장째 빼고
  *     ③ 건너뛰기 한 줄(skip)은 첫 문단 끝에 한 번(질문 바로 앞 · 같은 말풍선 — 질문 문단은 앞 문단에 붙는다, lib/talk/bubbles.ts)
+ *     ④ 질문 앞 글은 남은 문장 중 첫 문장(되짚기) 하나만 — 둘째 문장(까닭 · 알림)은 뺀다(9차 1 · 3)
  *   같은 글을 다시 넣어도 같다(말풍선마다 다시 거르는 화면 — lib/talk/stream-events.ts talkBubbles). 규칙 시험: scripts/rule-light-question-shape.test.ts
  */
 type Table = { skip: string; question: string; maxQuestions: number; skipSentences: string[]; filler: string[] };
@@ -31,7 +32,8 @@ export function shapeLightQuestions(text: string): string {
   if (lines.slice(first, last + 1).some((line) => line.trim() && !LIGHT_QUESTION.test(line))) return text;
   // 질문 앞에 글(되짚기)이 없는 답 · 질문 줄만 인용한 글은 이 모양이 아니다
   if (!lines.slice(0, first).some((line) => line.trim())) return text;
-  const lead = lines.slice(0, first).flatMap((line) => sentencesOf(line)).filter((sentence) => !isSkip(sentence) && !isFiller(sentence)).join(" ");
+  // 질문 앞 글은 되짚기 첫 문장 하나만(2026-12-10 점검 9차 1 · 3: '말씀하신 내용만 가지고 먼저 방향을 잡아 볼게요.' · '어떻게 팔지가 방향을 가장 많이 바꿔요.' — 지침만으로는 둘째 문장이 붙었다)
+  const lead = lines.slice(0, first).flatMap((line) => sentencesOf(line)).filter((sentence) => !isSkip(sentence) && !isFiller(sentence)).slice(0, 1).join(" ");
   const questions = lines.slice(first, last + 1).filter((line) => line.trim()).map((line) => line.trim());
   const rest = lines.slice(last + 1).map((line) => (line.trim() ? sentencesOf(line).filter((sentence) => !isSkip(sentence)).join(" ") || null : "")).filter((line): line is string => line !== null)
     .join("\n").replace(/\n{3,}/g, "\n\n").trim();

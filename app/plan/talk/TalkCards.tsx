@@ -1,7 +1,7 @@
 "use client";
 
 import { AgentVaultLoginCard } from "../../../components/agent-vault-login-card";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CircleCheck, CircleDashed, Compass, FileText, Globe, Inbox, ListChecks } from "lucide-react";
 import { AgentApprovalCard } from "../../../components/agent-approval-card";
@@ -21,7 +21,7 @@ import { TalkCompareCard } from "../../../components/talk-compare-card";
 import { TalkRestCard } from "../../../components/talk-rest-cards";
 import { isRestCard, type RestState } from "../../../lib/talk/cards-rest";
 import { boldOnce } from "../../../lib/talk/reply-style";
-import { bindLineBreaks } from "../../../lib/talk/line-breaks";
+import { boundText } from "../../../components/bound-text";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
 import type { ThinkingRun } from "../../../lib/talk/thinking";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
@@ -92,7 +92,7 @@ export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, 
   // 연결 카드는 바로 뒤에 '연결하면 바로 해 줄 일' 말풍선을 함께 그린다(card.then — lib/talk/connect-need.ts). 굵게는 처음 한 곳만
   if (isRestCard(card)) return <>
     <div className={styles.run} data-talk-card={card.kind}><TalkRestCard card={card} state={rest ?? { state: "waiting" }} onSay={onSay} {...(onRestOpened ? { onOpened: onRestOpened } : {})} /></div>
-    {card.kind === "connections" && card.then ? <p className={styles.ai} data-talk-bubble="" data-talk-connect-then="">{boldOnce(card.then).map((piece, k) => (piece.bold ? <strong key={k}>{bindLineBreaks(piece.text)}</strong> : bindLineBreaks(piece.text)))}</p> : null}
+    {card.kind === "connections" && card.then ? <p className={styles.ai} data-talk-bubble="" data-talk-connect-then="">{boldOnce(card.then).map((piece, k) => (piece.bold ? <strong key={k}>{boundText(piece.text)}</strong> : <Fragment key={k}>{boundText(piece.text)}</Fragment>))}</p> : null}
   </>;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan

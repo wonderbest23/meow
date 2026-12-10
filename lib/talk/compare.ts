@@ -1,3 +1,4 @@
+import { plainRowLatin } from "./customer-words";
 import type { TalkCard } from "./protocol";
 
 /*
@@ -80,11 +81,11 @@ export function cleanCompare(input: unknown): TalkCompare | null {
   const title = flat(raw.title, COMPARE_LIMITS.title);
   if (!title) return null;
   const columns = list(raw.columns);
-  const rows = list(raw.rows).flatMap((item): TalkCompareRow[] => { const row = (item ?? {}) as Record<string, unknown>; const name = flat(row.name, COMPARE_LIMITS.name), value = typeof row.value === "string" ? clipClause(row.value, COMPARE_LIMITS.value) : ""; return name && value ? [{ name, value }] : []; }).slice(0, COMPARE_LIMITS.rows);
+  const rows = list(raw.rows).flatMap((item): TalkCompareRow[] => { const row = (item ?? {}) as Record<string, unknown>; const name = typeof row.name === "string" ? flat(plainRowLatin(row.name), COMPARE_LIMITS.name) : "", value = typeof row.value === "string" ? clipClause(plainRowLatin(row.value), COMPARE_LIMITS.value) : ""; return name && value ? [{ name, value }] : []; }).slice(0, COMPARE_LIMITS.rows);
   const items = list(raw.items).flatMap((item): TalkCompareItem[] => {
     const one = (item ?? {}) as Record<string, unknown>;
-    const name = flat(one.name, COMPARE_LIMITS.name), url = httpsUrl(one.url), image = httpsUrl(one.image), source = flat(one.source, COMPARE_LIMITS.source);
-    return name && url ? [{ name, sub: typeof one.sub === "string" ? clipClause(one.sub, COMPARE_LIMITS.sub) : "", url, ...(image ? { image } : {}), ...(source ? { source } : {}) }] : [];
+    const name = typeof one.name === "string" ? flat(plainRowLatin(one.name), COMPARE_LIMITS.name) : "", url = httpsUrl(one.url), image = httpsUrl(one.image), source = flat(one.source, COMPARE_LIMITS.source);
+    return name && url ? [{ name, sub: typeof one.sub === "string" ? clipClause(plainRowLatin(one.sub), COMPARE_LIMITS.sub) : "", url, ...(image ? { image } : {}), ...(source ? { source } : {}) }] : [];
   }).slice(0, COMPARE_LIMITS.items);
   if (!rows.length && !items.length) return null;
   const emoji = typeof raw.emoji === "string" && raw.emoji.length <= 16 && EMOJI.test(raw.emoji) ? raw.emoji : undefined;

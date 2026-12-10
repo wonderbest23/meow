@@ -76,7 +76,7 @@ async function main() {
       { name: "A 비즈니스센터", price: "월 2만 9천 원(부가세 별도)", url: "https://office-a.example.kr/gangnam?branch=2" },
       { name: "B 오피스", price: "월 33,000원", url: "https://office-b.example.com/price/" },
       { name: "지어낸 오피스", price: "월 1만 원", url: "https://made-up.example.org/" },
-      { name: "C 소호", price: "월 5만 원", url: "https://office-c.example.net" },
+      { name: "C 센터", price: "월 5만 원", url: "https://office-c.example.net" }, // 비상주를 물은 차례 — 이름에 다른 종류(소호) 표시 말이 든 줄은 빠진다(2026-12-10 점검 9차 11 · rule-price-kind-rows)
     ])], { apply: false });
     const compare = out.cards.find((card) => card.kind === "compare");
     assert.ok(compare && compare.kind === "compare", "비교 카드가 나온다");
