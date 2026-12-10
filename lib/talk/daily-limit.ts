@@ -1,5 +1,5 @@
 import { accountLimit } from "../account-limits";
-import type { TalkUsage } from "../prefs/usage";
+import { usageWindow, type TalkUsage } from "../prefs/usage";
 
 /*
  * 대화 하루 한도 — 참고 앱처럼 '하루 한도 · 매일 새벽 4시에 다시 참 · 다 쓰면 띠 · 사용량은 %와 다시 차는 때'. 스위치 TALK_DAILY_LIMIT_ENABLED 기본 꺼짐.
@@ -50,6 +50,14 @@ export function dailyWindow(now: Date, resetHour: number): { start: Date; resetA
   const day = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate());
   const start = day - KST_MS + resetHour * 3_600_000;
   return { start: new Date(start), resetAt: new Date(start + DAY_MS) };
+}
+
+/**
+ * 대화의 '오늘' 창 — 하루 말 수가 지금 쓰는 창과 같다: 하루 한도가 켜져 있으면 한국 시각 resetHour 시 창, 꺼져 있으면 공유 카운터의 창(세계 표준시 0시 = 한국 오전 9시).
+ * '내일 다시'라고 말하는 대화의 한도(하루 말 수 · 대화 비용 상한 lib/talk/plan-cap.ts)는 모두 이 창으로 센다 — 모든 '내일'이 같은 때를 말한다
+ */
+export function talkDayWindow(now: Date, env: Env = process.env): { start: Date; resetAt: Date } {
+  return dailyLimitEnabled(env) ? dailyWindow(now, resetHourOf(env[TALK_DAILY_LIMIT_RESET_HOUR_ENV])) : usageWindow(now);
 }
 
 /*

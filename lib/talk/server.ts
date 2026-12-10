@@ -2,7 +2,6 @@ import { agentDeps, agentIdentity } from "../agent/remote/server";
 import { agentRemoteStatus } from "../agent/remote/service";
 import type { LLMConfig } from "../llm/complete";
 import { anthropicConfigFrom } from "../llm/config";
-import { planFreeAiCapReached } from "../llm/plan-cost-cap";
 import { streamToolTurn } from "../llm/tool-turn";
 import { withUsageContext } from "../llm/usage-context";
 import { resolvePlanAccess } from "../plan-builder/access";
@@ -23,6 +22,7 @@ import type { WorkAi } from "../work/types";
 import { koreaToday } from "../agent/vault";
 import { talkWorkId } from "./documents";
 import { talkDailyLimitMeter } from "./daily-limit-server";
+import { talkPlanCapReached } from "./plan-cap";
 
 /*
  * /api/talk · /plan/talk 가 같이 쓰는 서버 쪽 연결 — 로그인 · 운영자 판별은 실행형 에이전트와 같은 곳(lib/agent/remote/server.ts),
@@ -42,7 +42,8 @@ export function talkModelConfig(): LLMConfig | null {
 export const talkAdmissionDeps: TalkAdmissionDeps = {
   isOperator: agentDeps.isOperator,
   modelReady: () => Boolean(talkModelConfig()),
-  planCapReached: (planId) => planFreeAiCapReached(planId),
+  // 대화별 비용 상한은 오늘 창만 센다(거절 줄이 '내일 다시' — lib/talk/plan-cap.ts)
+  planCapReached: (planId) => talkPlanCapReached(planId),
   // 끊긴 차례로 돌려준 수만큼 한도를 늘려 센다(lib/talk/limits.ts · refundTalkTurn)
   // 대화 하루 한도(TALK_DAILY_LIMIT_ENABLED — 새벽 4시 창 · lib/talk/daily-limit.ts)가 켜져 있고 표가 있으면 그것으로, 계량기가 null 이면 기존 공유 카운터로
   countDailyTurn: async (userId, limit) => {

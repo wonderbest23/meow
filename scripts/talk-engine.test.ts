@@ -96,7 +96,7 @@ async function main() {
     assert.ok(!blocked.ok && blocked.code === "TALK_DAILY_LIMIT" && zero.seen.counted === 0, "상한 0 이면 아무도 보내지 못한다");
     const capped = admission({ planCapReached: async () => true });
     const cap = await admitTalkTurn(OPERATOR, { ...body, planId: "plan_x" }, capped.deps);
-    assert.ok(!cap.ok && cap.status === 429 && cap.code === "TALK_PLAN_CAP" && capped.seen.counted === 0, "사업별 AI 비용 상한 → 멈추고, 하루 횟수도 세지 않는다");
+    assert.ok(!cap.ok && cap.status === 429 && cap.code === "TALK_PLAN_CAP" && capped.seen.counted === 0, "대화별 오늘 AI 비용 상한 → 멈추고, 하루 횟수도 세지 않는다");
     const noModel = admission({ modelReady: () => false });
     const down = await admitTalkTurn(OPERATOR, body, noModel.deps);
     assert.ok(!down.ok && down.status === 503 && noModel.seen.counted === 0, "AI 연결이 없으면 503");
@@ -403,7 +403,8 @@ async function main() {
     assert.ok(/admitTalkTurn\(/.test(route) && route.indexOf("admitTalkTurn(") < route.indexOf("runTalkTurn("), "문 · 상한이 AI 호출보다 먼저");
     assert.ok(/crossSiteBlocked\(request\)/.test(route), "다른 사이트의 화면이 부르지 못한다");
     assert.ok(!/savePlanState|getServerSupabase|\.from\(/.test(route + server + business), "자율 채팅은 저장소를 직접 만지지 않는다 — 기존 저장 함수(saveIntakeCommand)로만");
-    assert.ok(/saveIntakeCommand\(/.test(server) && /agentDeps\.isOperator/.test(server) && /checkRateLimit\(TALK_DAILY_BUCKET/.test(server) && /const TALK_DAILY_BUCKET = TALK_USAGE_BUCKET;/.test(server) && /planFreeAiCapReached/.test(server), "기존 저장 · 운영자 판별 · 한도 카운터 · 비용 상한을 재사용한다");
+    assert.ok(/saveIntakeCommand\(/.test(server) && /agentDeps\.isOperator/.test(server) && /checkRateLimit\(TALK_DAILY_BUCKET/.test(server) && /const TALK_DAILY_BUCKET = TALK_USAGE_BUCKET;/.test(server) && /talkPlanCapReached\(/.test(server) && !/planLifetime/.test(server), "기존 저장 · 운영자 판별 · 한도 카운터 · 비용 상한을 재사용한다");
+    // 2026-12-10 기대 바뀜(규칙이 바뀜): 비용 상한은 평생 합(planFreeAiCapReached)이 아니라 오늘 창의 합(talkPlanCapReached) — 거절 줄이 '내일 다시'라서(scripts/rule-tomorrow-resets.test.ts)
     assert.ok(/recordLlmUsage\(/.test(turn) && /api\.anthropic\.com\/v1\/messages/.test(turn) && !/@anthropic-ai\/sdk/.test(turn), "AI 호출은 기존 호출 계층과 같은 길(사용량 기록 포함)");
     assert.ok(!/TALK_ENABLED/.test(read("wrangler.jsonc")), "운영 설정에는 켜는 값이 없다(꺼져 있다)");
   }

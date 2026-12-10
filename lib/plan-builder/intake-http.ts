@@ -17,7 +17,7 @@ import { createIntake, IntakeError, intakeSnapshot, readIntake, intakeJobClock }
 import { expireStaleIntakeJob, intakeCommandSchema, saveIntakeCommand, updateIntakeJob } from "./intake-service";
 import { runIntakeJobWithBudget } from "./intake-execution.server";
 import { intakeFeatureEnabled, type IntakeCommand, type IntakeJobRequest, type IntakePayload } from "./intake-types";
-import { PLAN_FREE_AI_CAP_MESSAGE, planFreeAiCapReached } from "../llm/plan-cost-cap";
+import { PLAN_FREE_AI_CAP_MESSAGE, planLifetimeFreeAiCapReached } from "../llm/plan-cost-cap";
 import { ksicPath, searchKsic, sectorForKsic } from "./ksic";
 import { intakeJobExpired } from "./intake-timing";
 import { classifyEditRequest, EDIT_DAILY_LIMIT } from "./intake-edit-filter";
@@ -139,8 +139,8 @@ export async function intakePost(request: Request, prepare: (request: Request) =
     const aiLimited = needsAI && aiAvailable ? await enforceRateLimit("business-intake-ai", request, { key: identity.hash, limit: 24, windowMs: 600_000 }) : null;
     // 같은 계획서의 수정 요청은 하루 20번까지 — 계정 한도와 별개로, 한 계획서를 끝없이 고치며 AI를 쓰지 않도록.
     const editLimited = editNeedsAI && aiAvailable && !aiLimited ? await enforceRateLimit("business-intake-edit-daily", request, { key: `${identity.hash}:${command.planId ?? ""}`, limit: EDIT_DAILY_LIMIT, windowMs: 86_400_000 }) : null;
-    // 사업 1건당 무료 AI 비용 상한(lib/llm/plan-cost-cap.ts). 원문 메모 저장은 AI 없이 계속되고, AI 작업만 멈춘다.
-    const capReached = needsAI && aiAvailable && !aiLimited && !editLimited ? await planFreeAiCapReached(command.planId) : false;
+    // 사업 1건당 무료 AI 비용 평생 상한(lib/llm/plan-cost-cap.ts — 문구는 내일을 약속하지 않는다). 원문 메모 저장은 AI 없이 계속되고, AI 작업만 멈춘다.
+    const capReached = needsAI && aiAvailable && !aiLimited && !editLimited ? await planLifetimeFreeAiCapReached(command.planId) : false;
     if (capReached && command.action !== "message") return json({ code: "ai_limit", message: PLAN_FREE_AI_CAP_MESSAGE }, 429);
     // AI 사용 기록에 사업(계획서)을 붙인다 — 사업별 비용 집계
     // 손님 AI 하루 한도: AI 작업을 만들기 바로 앞에서 센다(saveIntakeCommand 안 — 거절 · 같은 요청 다시 보내기 · AI가 필요 없는 메모는 세지 않는다).

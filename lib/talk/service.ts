@@ -10,7 +10,7 @@ import { cleanAgain } from "./work-line-keep";
 
 /*
  * /api/talk 가 AI 를 부르기 전에 거치는 문과 상한 — next 전용 기능을 쓰지 않아 시험이 그대로 돈다(scripts/talk-engine.test.ts).
- * 순서: 문(꺼짐 404 · 로그인 401 · 운영자 403 — 손님에게 열기를 켜면 손님도 통과) → 요청 모양(400) → AI 연결 없음(503) → 사업별 AI 비용 상한(429) → 하루 말 횟수(429, 여기서 한 번 센다 · 운영자/손님 한도가 다르다).
+ * 순서: 문(꺼짐 404 · 로그인 401 · 운영자 403 — 손님에게 열기를 켜면 손님도 통과) → 요청 모양(400) → AI 연결 없음(503) → 대화별 오늘 AI 비용 상한(429) → 하루 말 횟수(429, 여기서 한 번 센다 · 운영자/손님 한도가 다르다).
  * 거절된 말 · 같은 번호로 다시 보낸 말은 하루 횟수에 세지 않는다. 한도 문구에는 다시 차는 시각을 넣는다(lib/talk/limits.ts). 상한에 닿으면 "오늘은 여기까지"라고 정직하게 답한다.
  */
 export type TalkAdmissionDeps = {
@@ -18,7 +18,7 @@ export type TalkAdmissionDeps = {
   isOperator(email: string | null): boolean;
   /** AI 연결(열쇠)이 있는가 */
   modelReady(): boolean;
-  /** 이 사업의 무료 AI 비용 상한에 닿았는가(lib/llm/plan-cost-cap.ts) */
+  /** 이 대화의 오늘 무료 AI 비용 상한에 닿았는가(lib/talk/plan-cap.ts — 오늘 창만 센다, 거절 줄이 '내일 다시') */
   planCapReached(planId: string | undefined): Promise<boolean>;
   /** 오늘 말 횟수를 하나 올리고, 상한 안이면 true(기존 공유 한도 카운터). 넘었으면 다시 차기까지 남은 초를 함께 */
   countDailyTurn(userId: string, limit: number): Promise<boolean | { ok: boolean; retryAfterSeconds: number }>;
