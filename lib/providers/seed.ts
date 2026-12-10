@@ -193,6 +193,65 @@ export function readKmongPriceGuide(html: string, pageUrl: string, source: Price
   return [{ name: source.name, price: parts.join(" · "), unit: source.unit, region: "", url: pageUrl, place: null }];
 }
 
+/*
+ * 2026-12-10 점검 16차 15 · 18 · 19 — '가격을 올려 둔 곳은 없었어요'만 받은 서비스에 가격을 직접 올린 공개 페이지를 더했다(모두 robots.txt 가 우리 읽기를 막지 않는 곳 · 2026-12-10 GET 확인).
+ * 읽는 법마다 그 페이지가 적은 값 · 부가세 표시만 줄에 싣는다(짓지 않는다).
+ */
+/** 네버디자이닝 가격 안내 — 로고 디자인 칸(전문 로고 · 고급 로고)의 카드마다 이름 · '(vat포함)' 표시 · 값 · 구성 첫 두 줄(시안 · 수정 횟수) · 상세 주소. 브랜딩 · 캐릭터('~' 값)는 읽지 않는다 */
+export function readNeverdesigningPricing(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const at = html.indexOf('id="logo"');
+  if (at < 0) return [];
+  const out: SeedRow[] = [];
+  for (const group of html.slice(at).split('<div class="pricing-group" id="').slice(1)) {
+    if (!/^logo-(pro|premium)"/.test(group)) continue;
+    for (const card of group.split('<div class="pricing-card"').slice(1)) {
+      const name = strip(card.match(/<h3 class="pricing-card__name">([\s\S]*?)<\/h3>/)?.[1] ?? "");
+      const price = strip(card.match(/<div class="pricing-card__price">[\s\S]*?<strong>([\s\S]*?)<\/strong>/)?.[1] ?? "");
+      const vat = strip(card.match(/<span class="pricing-card__vat">([\s\S]*?)<\/span>/)?.[1] ?? "").replace(/\s+/g, "").toLowerCase();
+      const items = [...card.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((item) => strip(item[1]!).replace(/^-\s*/, "").replace(/\s*\([^)]*\)/, "")).filter((item) => /시안|수정/.test(item)).slice(0, 2);
+      const href = absolute(card.match(/href="([^"]+)"/)?.[1] ?? "", pageUrl);
+      if (!name || !won(price)) continue;
+      const basis = vat.includes("vat포함") ? "부가세 포함" : vat.includes("vat별도") ? "부가세 별도" : "";
+      const notes = [basis, items.join(" · ")].filter(Boolean).join(", ");
+      out.push({ name: `${source.name} ${name}`, price: `${price}${notes ? `(${notes})` : ""}`, unit: source.unit, region: "", url: href || pageUrl, place: null });
+    }
+  }
+  return out;
+}
+
+/** 플로우웍스 로고 단가표 글 — '로고 디자인 단가표' 칸의 첫 표(등급 · 구성 · 단가). 범위 값('~' — 시안 추가)은 읽지 않는다 · 표 앞 문단이 'VAT 별도'라 적었으면 그 표시 */
+export function readFlowworksLogoTable(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const at = html.indexOf("로고 디자인 단가표");
+  if (at < 0) return [];
+  const section = html.slice(at, html.indexOf("</table>", at) + 8);
+  const lead = strip(section.match(/<p>([\s\S]*?)<\/p>/)?.[1] ?? "").replace(/\s+/g, "").toLowerCase();
+  const basis = lead.includes("vat별도") || lead.includes("부가세별도") ? "부가세 별도" : lead.includes("vat포함") || lead.includes("부가세포함") ? "부가세 포함" : "";
+  const out: SeedRow[] = [];
+  for (const row of (section.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1] ?? "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const [grade, what, price] = [...row[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((cell) => strip(cell[1]!));
+    if (!grade || !price || /[~∼〜]/.test(price) || !/\d\s*원$/.test(price)) continue;
+    const kind = (what ?? "").split(/\s+—\s+/)[0]?.trim();
+    out.push({ name: `${source.name} ${grade}${kind ? `(${kind})` : ""}`, price: `${price}${basis ? `(${basis})` : ""}`, unit: source.unit, region: "", url: pageUrl, place: null });
+  }
+  return out;
+}
+
+/** 행정사 사무소 업무 페이지의 수임료 칸 — '행정사 수임료' 묶음의 선택지(기본 · …) 값과 그 아래 부가세 말. 제목(업무 | 사무소 이름)에서 업무 · 사무소 이름 */
+export function readAdminOfficeFee(html: string, pageUrl: string, source: PriceSource): SeedRow[] {
+  const [work, office] = decode(html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "").split("|").map((part) => part.trim());
+  const box = html.match(/<article[^>]*>(?:(?!<\/article>)[\s\S])*?행정사 수임료[\s\S]*?<\/article>/)?.[0] ?? "";
+  const said = strip(box.match(/<small[^>]*>([\s\S]*?)<\/small>/)?.[1] ?? "").replace(/\s+/g, "");
+  const basis = /(VAT|부가가치세|부가세)[^별포]*별도/i.test(said) ? "부가세 별도" : /(VAT|부가가치세|부가세)[^별포]*포함/i.test(said) ? "부가세 포함" : "";
+  const out: SeedRow[] = [];
+  for (const option of box.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)) {
+    const label = strip(option[1]!.match(/class="option-label"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "");
+    const value = strip(option[1]!.match(/<strong[^>]*>([\s\S]*?)<\/strong>/)?.[1] ?? "");
+    if (!/^[\d,]+원(부터)?$/.test(value)) continue;
+    out.push({ name: [office || source.name, work].filter(Boolean).join(" "), price: `${label ? `${label} ` : ""}${value}${basis ? `(${basis})` : ""}`, unit: source.unit, region: "", url: pageUrl, place: null });
+  }
+  return out;
+}
+
 const READERS: Record<string, (html: string, pageUrl: string, hint: Place | null, source: PriceSource) => SeedRow[]> = {
   "findsemusa-hub": (html, url, hint) => readFindsemusaHub(html, url, hint),
   "coworkcity-offices": (html, url) => readCoworkcityOffices(html, url),
@@ -204,6 +263,9 @@ const READERS: Record<string, (html: string, pageUrl: string, hint: Place | null
   "price-guide-table": (html, url, _hint, source) => readPriceGuideTable(html, url, source),
   "markinfo-cost": (html, url, _hint, source) => readMarkinfoCost(html, url, source),
   "kmong-price-guide": (html, url, _hint, source) => readKmongPriceGuide(html, url, source),
+  "neverdesigning-pricing": (html, url, _hint, source) => readNeverdesigningPricing(html, url, source),
+  "flowworks-logo-table": (html, url, _hint, source) => readFlowworksLogoTable(html, url, source),
+  "admin-office-fee": (html, url, _hint, source) => readAdminOfficeFee(html, url, source),
 };
 export const SEED_READERS: readonly string[] = Object.keys(READERS);
 
