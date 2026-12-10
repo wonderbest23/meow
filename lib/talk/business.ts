@@ -51,6 +51,16 @@ export function talkBusiness(plan: ServerPlan, snapshot: IntakeSnapshot | null =
 
 const failure = (error: unknown): SaveOutcome => error instanceof IntakeError ? { ok: false, code: error.code, message: error.message } : { ok: false, code: "save_failed", message: "저장하지 못했어요" };
 
+/**
+ * 저장된 사업의 업종 — 손님이 고른 · 말한 업종(intake 'industry' 칸, basis user)만. 짐작 · '아직 미정'은 빈 글.
+ * 신청서(lib/apply/tool.ts savedApplyFacts)가 업종 칸을 미리 채우는 데 쓴다(2026-12-10 점검 13차 12: 저장된 사업이 있는데 사무실 신청서 업종 칸이 비었다)
+ */
+export function savedIndustry(plan: ServerPlan): string {
+  const row = snapshotOf(plan)?.summary.find((item) => item.id === "industry" && item.basis === "user");
+  const value = row?.value.trim() ?? "";
+  return value && value !== "아직 미정" ? value : "";
+}
+
 export async function loadBusiness(store: BusinessStore, ownerHash: string, planId: string | null): Promise<{ plan: ServerPlan; business: TalkBusiness } | null> {
   if (!planId) return null;
   const plan = await store.loadPlan(ownerHash, planId);

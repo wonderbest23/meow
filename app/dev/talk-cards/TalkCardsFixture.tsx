@@ -115,7 +115,25 @@ const WRAP_BUBBLES = [
   /* 2026-12-10 점검 11차 — 숫자 앞 짧은 말이 줄 끝에 홀로('신용평점' / '839점' · '만' / '39세') · 날짜가 갈림('2027년 6월' / '30일(수)' · '5월 1일~5월' / '31일') */
   "청년고용연계자금은 대표가 만 39세 이하여야 하고, 신용취약소상공인자금은 신용평점 839점 이하일 때 신청할 수 있어요. 올해 접수는 2027년 6월 30일(수)까지예요.",
   "종합소득세 신고 기간은 5월 1일~5월 31일이에요. 성실신고확인 대상이면 6월 30일까지예요.",
+  /* 2026-12-10 점검 12 · 13차 — 셈 말이 갈림('세' / '곳이 같아요.') · 꺾쇠 제목이 갈림('<프레디의' / '피자가게 2>') · 짧은 괄호가 갈림('(관납료' / '포함)' · '(수도권' / '일부)' · '(신용평점 839점' / ' 이하)이' — 빈칸으로 시작하는 줄) */
+  "가장 저렴한 값은 월 88,000원이고, 세 곳이 같아요. 상담해 보고 맞는 곳으로 고르시면 돼요. 후기는 아직 거의 없어요.",
+  "가장 저렴한 값은 1년 240,000원이고, 세 곳이 같아요. 사업자등록 주소로 쓰고 싶은 동네로 고르시면 돼요.",
+  "박스오피스 기사에는 <주토피아 2>, <국보>, <세계의 주인>, <프레디의 피자가게 2>가 올라 있어요. 가족이나 친구와 보기엔 <주토피아 2>, 묵직한 드라마를 원하면 <국보>, 가볍게 긴장감을 즐기려면 <프레디의 피자가게 2>가 맞아요.",
+  "가장 저렴한 곳은 합계 90,000원(관납료 포함)인 상표맨 기본형이에요.",
+  "가장 저렴한 곳은 수수료 240,900원(공과금 155,000원 별도)인 헬프미 주식회사 법인설립 (일반 업종)이에요.",
+  "주의할 점: 등록면허세 같은 공과금은 대행 수수료와 따로예요. 자본금에 따라 공과금이 달라지고, 본점이 과밀억제권역(수도권 일부)에 있으면 등록면허세가 더 붙을 수 있어요. 부가세가 따로인지 확인하세요.",
+  "- 신용취약소상공인자금: 신용관리 교육을 이수한 중·저신용 소상공인(신용평점 839점 이하)이 대상이에요.\n한도는 3천만 원(5년)이고\n금리는 연 5.72%예요.",
 ];
+/* 12 · 13차 7: 픽 이유가 '…가장' / '많아요(9개)'로 — 마지막 낱말이 홀로 둘째 줄에 */
+const WRAP_COMPARE_PICK: TalkCompare = {
+  emoji: "🧾", title: "대구 수성구 세무 기장료 가격", line: "월 기장료 · 5곳 · 저렴한 순 · 값이 같으면 후기 많은 순 · 누르면 출처 페이지로 가요", columns: ["", ""], rows: [],
+  items: [
+    { name: "세무법인 아성 대구지점(강다영 세무사)", sub: "월 77,000원", source: "findsemusa.com", url: "https://findsemusa.example/a", pick: "값이 같은 곳 중 후기가 가장 많아요(9개)", reviews: 9 },
+    { name: "알파세무회계(권영은 세무사)", sub: "월 77,000원", source: "findsemusa.com", url: "https://findsemusa.example/b", reviews: 2 },
+    /* 12 · 13차 10 · 12: 카드 줄이 '… · 월' / '결제 40,000원'으로(위 카드에서는 넷째 줄이라 모두 보기에만 있다 — 카드에 보이게 여기 셋째 줄에도) */
+    { name: "코워크시티 서울 강남구청 직영점", sub: "1년 240,000원(월 20,000원꼴) · 월 결제 40,000원", source: "coworkcity.co.kr", url: "https://coworkcity.example/g", reviews: 0 },
+  ],
+};
 const WRAP_COMPARE: TalkCompare = {
   emoji: "™️", title: "상표 출원 비용 가격", line: "출원 비용 · 5곳 · 7가지 · 누르면 출처 페이지로 가요", columns: ["", ""], rows: [],
   items: [
@@ -154,13 +172,14 @@ export default function TalkCardsFixture() {
         {wrap && <div data-wrap-fixture="">
           {WRAP_BUBBLES.map((text, index) => <div key={index} className={styles.turn} data-wrap-bubble={index}><p className={styles.ai} data-talk-bubble="">{boundText(text)}</p></div>)}
           <div className={styles.turn} data-wrap-compare=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={WRAP_COMPARE} /></div></div>
+          <div className={styles.turn} data-wrap-compare=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={WRAP_COMPARE_PICK} /></div></div>
         </div>}
         {thinking && <>
           <div className={styles.mine}><p className={styles.me} data-talk-message="user">{SAMPLES.ask}</p></div>
           {SCENES.map((scene) => <div key={scene.fixture} className={styles.turn} data-thinking-fixture={scene.fixture}><TalkThinkingBlock view={scene.view} />{"reply" in scene && scene.reply ? <p className={styles.ai}>{scene.reply}</p> : null}{"approval" in scene && scene.approval ? <AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /> : null}</div>)}
         </>}
         {/* 신청 카드(사무실 — 날짜 칸이 있는 신청서). 2026-12-10 점검 6차: 375px 에서 시작일 칸이 시트 밖으로 넘쳤다 — scripts/ui-rules.d/date-fields-fit.mjs 가 열어 잰다 */}
-        <div className={styles.turn} data-card-fixture="apply-office"><TalkApply card={applyCard("fixture-apply-office", "office", { region: "서울 성수동", industry: "카페" })} /></div>
+        <div className={styles.turn} data-card-fixture="apply-office"><TalkApply card={applyCard("fixture-apply-office", "office", { region: "서울 성수동", industry: "카페", officeType: "address" })} /></div>
         {/* 4-1 승인 카드 — 답 기다릴 때 · 답한 뒤(거절 · 승인 둘 다 — 단추 네 칸) */}
         <div className={styles.turn} data-card-fixture="approval-waiting"><AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /></div>
         <div className={styles.turn} data-card-fixture="approval-answered"><AgentApprovalCard view={VIEW} chosen="decline" questionClassName={styles.ai} /></div>

@@ -152,7 +152,10 @@ async function main() {
           tokens++;
           const ids = [...new Set(owner.slice(at, at + length))];
           // 하나만 예외(6 · 11차 '240,900원(공과금 155,000원'): 끝의 '(짧은 말'이 뒤 숫자와 묶이면 여는 괄호 앞에서 둘로 — 뒤 조각은 여는 괄호로 시작하고 줄바꿈 자리(wbr)다
-          const split = ids.length === 2 && /^[([（「『【]/.test(runs[ids[1]!]!.text) && runs[ids[1]!]!.wbr === true && /[([（「『【][가-힣]{1,4}$/.test(piece);
+          //   7번(자) — 또는 뒤 조각이 짝 닫는 괄호까지 든 괄호 무리 통째('7천만 원' | '(5년, 거치 2년)이고'). 그 밖의 갈림은 그대로 잘못
+          const tail = runs[ids[1] ?? -1]?.text.split(WJ).join("") ?? "";
+          const wholeGroup = /^\(/.test(tail) && tail.includes(")") && piece.slice(piece.lastIndexOf("(")).length < [...tail].length;
+          const split = ids.length === 2 && /^[([（「『【]/.test(runs[ids[1]!]!.text) && runs[ids[1]!]!.wbr === true && (/[([（「『【][가-힣]{1,4}$/.test(piece) || wholeGroup);
           assert.ok(ids.length === 1 || split, `낱말이 조각 사이에서 갈림: '${piece}' (${text.slice(0, 40)})`);
           for (const id of ids) assert.ok(runs[id]!.keep || (split && id === ids[0] && !special(runs[id]!.text)), `낱말이 묶음 밖: '${piece}'`);
         }
@@ -179,7 +182,10 @@ async function main() {
     assert.ok(tokens >= 60 && pairs >= 8, `잰 낱말 ${tokens} · 숫자 + 단위 ${pairs}`);
     // 10차 그대로 — 갈렸던 자리
     const runOf = (text: string, part: string) => runsOf(text).find((run) => run.text.split(WJ).join("").includes(part));
-    assert.ok(runOf(ROUND10[0]!, "226,400원(관납료")?.keep, "'226,400원(관납료' 한 묶음");
+    // 10차 '226,' / '400원(' — 숫자 안에서 갈리지 않는다. 12 · 13차(7번 사) 뒤로는 '복합상표 총 226,400원'이 한 묶음이고 '(관납료'는 여는 괄호 앞(줄바꿈 자리 wbr)에서 나뉜 다음 묶음
+    const price = runsOf(ROUND10[0]!), at226 = price.findIndex((run) => run.text.split(WJ).join("").endsWith(`총${NBSP}226,400원`));
+    assert.ok(at226 >= 0 && price[at226]!.keep, `'복합상표 총 226,400원' 한 묶음 — ${JSON.stringify(price.map((run) => run.text))}`);
+    assert.ok(price[at226 + 1]?.keep && price[at226 + 1]!.wbr && price[at226 + 1]!.text.startsWith("("), "'(관납료'는 여는 괄호 앞에서 나뉜 묶음");
     assert.ok(runOf(ROUND10[1]!, "4.72%예요.")?.keep, "'4.72%예요.' 한 묶음");
     assert.ok(runOf(ROUND10[1]!, `7천만${NBSP}원,`)?.keep, "'7천만 원,' 한 묶음(줄이 안 바뀌는 빈칸)");
     assert.ok(runOf(ROUND10[2]!, "'어벤져스:")?.keep, "\"'어벤져스:\" 한 묶음");
@@ -257,13 +263,135 @@ async function main() {
     // 실제 줄 글 — '(공과금'이 앞 값에 붙어 있으면 여는 괄호 앞에서 나눠 '(공과금 155,000원'을 한 묶음(앞 조각과 사이는 줄바꿈 자리)
     const dues = runsOf("수수료 240,900원(공과금 155,000원 별도)").map((run) => ({ ...run, text: plainRun(run) }));
     const duesRun = dues.find((run) => run.text.startsWith("(공과금"));
-    assert.ok(duesRun?.keep && duesRun.wbr && duesRun.text === `(공과금${NBSP}155,000원`, JSON.stringify(dues));
+    // 7번(자) 뒤로 짧은 괄호 무리가 통째로 묶음 — 묶음은 "(공과금 155,000원 별도)" 전체(그 앞부분 "(공과금 155,000원" 을 품는다)
+    assert.ok(duesRun?.keep && duesRun.wbr && duesRun.text === `(공과금${NBSP}155,000원${NBSP}별도)`, JSON.stringify(dues));
     assert.ok(dues.some((run) => run.keep && run.text.endsWith("240,900원")), JSON.stringify(dues));
     // 붙이지 않는 것 — 5자 넘는 말 · 숫자 든 말 · 줄 첫머리가 아닌 짧은 말 조각(앞에 빈칸 없이 붙은 말) · 상한을 넘는 묶음
     const apart = (text: string, left: string, right: string) => !runsOf(text).some((run) => plainRun(run).includes(`${left}${NBSP}${right}`));
     assert.ok(apart("신용평점이요 839점", "신용평점이요", "839점"), "5자 넘는 말");
     assert.ok(apart("2호선 3번 출구", "2호선", "3번"), "숫자 든 말은 짧은 말이 아니다");
     assert.ok(apart("수수료 1,234,567,890,123원", "수수료", "1,234,567,890,123원"), "붙이면 상한을 넘는다");
+  });
+
+  /*
+   * 7) 2026-12-10 점검 12 · 13차(iOS 앱 WebKit): 아직 갈리는 자리 —
+   *    '… · 월' / '결제 40,000원'(숫자 앞 짧은 말 둘) · '세' / '곳이 같아요.'(셈 말 + 세는 말) · '<프레디의' / '피자가게 2>'(꺾쇠 제목) ·
+   *    '(관납료' / '포함)' · '(수도권' / '일부)' · '(신용평점 839점' / ' 이하)이'(짧은 괄호 안 · 빈칸으로 시작하는 줄) · 픽 이유 '…가장' / '많아요(9개)'(마지막 낱말 홀로).
+   *    규칙(폭 상한 이하일 때만, 넘으면 예전 규칙 그대로):
+   *      (사) 숫자로 시작하는 묶음은 바로 앞 짧은 말 둘까지(먼 쪽만 여는 괄호 허용) 한 묶음
+   *      (아) 셈 말(표 numberWords — 한 · 두 · 세 …) + 빈칸 + 세는 말(표 counters — 곳 · 가지 · 개 …)로 시작하는 낱말은 한 묶음. 숫자 + 세는 말('4곳')은 원래 한 낱말
+   *      (자) 꺾쇠 제목(<…> · 〈…〉 · 《…》)과 낱말 셋 이하의 괄호 무리는 통째로 한 묶음. 앞 낱말 끝에 붙은 여는 괄호는 앞에서 나눌 수 있다(사이는 <wbr>)
+   *      (차) 묶음 바로 뒤의 빈칸 하나는 따로 '사이 빈칸' 조각(gap) — 화면은 white-space: normal 로 그린다. WebKit 은 묶음 경계를 줄바꿈 자리로 보고 pre-wrap 말풍선에서 빈칸이 다음 줄 첫머리에 남는다
+   *      (카) 픽 이유는 마지막 두 낱말을 줄이 안 바뀌는 빈칸으로(마지막 줄에 낱말 하나만 남지 않게 — text-wrap: balance 는 앱 최소 iOS 15 에서 안 된다)
+   *    말뭉치 = 12 · 13차 글 그대로(확인 화면 ?wrap=1 에도 있다) + 확인 화면 글 모두
+   */
+  rule("7) 짧은 말 둘 + 숫자 · 셈 말 + 세는 말 · 꺾쇠 제목 · 짧은 괄호 무리는 한 묶음 · 묶음 뒤 빈칸은 사이 빈칸 조각 · 픽 이유 끝 두 낱말 — 폭 상한 이하일 때", () => {
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm;
+    const table = JSON.parse(read("data/talk/line-breaks.json")) as { numberWords?: string[]; counters?: string[] };
+    assert.ok(table.numberWords?.includes("세") && table.counters?.includes("곳"), "셈 말 · 세는 말은 표(data/talk/line-breaks.json) 한 곳");
+    const fixture = read("app/dev/talk-cards/TalkCardsFixture.tsx");
+    const plainRun = (run: { text: string }) => run.text.split(WJ).join("");
+    const ROUND13 = [
+      "1년 240,000원(월 20,000원꼴) · 월 결제 40,000원",
+      "가장 저렴한 값은 월 88,000원이고, 세 곳이 같아요. 상담해 보고 맞는 곳으로 고르시면 돼요. 후기는 아직 거의 없어요.",
+      "가장 저렴한 값은 1년 240,000원이고, 세 곳이 같아요. 사업자등록 주소로 쓰고 싶은 동네로 고르시면 돼요.",
+      "박스오피스 기사에는 <주토피아 2>, <국보>, <세계의 주인>, <프레디의 피자가게 2>가 올라 있어요. 가족이나 친구와 보기엔 <주토피아 2>, 묵직한 드라마를 원하면 <국보>, 가볍게 긴장감을 즐기려면 <프레디의 피자가게 2>가 맞아요.",
+      "가장 저렴한 곳은 합계 90,000원(관납료 포함)인 상표맨 기본형이에요.",
+      "주의할 점: 등록면허세 같은 공과금은 대행 수수료와 따로예요. 자본금에 따라 공과금이 달라지고, 본점이 과밀억제권역(수도권 일부)에 있으면 등록면허세가 더 붙을 수 있어요. 부가세가 따로인지 확인하세요.",
+      "- 신용취약소상공인자금: 신용관리 교육을 이수한 중·저신용 소상공인(신용평점 839점 이하)이 대상이에요.\n한도는 3천만 원(5년)이고\n금리는 연 5.72%예요.",
+    ];
+    for (const text of ROUND13) assert.ok(fixture.includes(JSON.stringify(text).slice(1, -1)), `확인 화면 ?wrap=1 에 12 · 13차 글: ${text.slice(0, 30)}`);
+    assert.ok(fixture.includes("값이 같은 곳 중 후기가 가장 많아요(9개)"), "확인 화면 ?wrap=1 에 픽 이유");
+    const together = (text: string, want: string) => {
+      const run = runsOf(text).find((item) => plainRun(item).includes(want));
+      assert.ok(run?.keep, `한 묶음 '${want.replace(/ /g, "␣")}' — ${JSON.stringify(runsOf(text).map((item) => plainRun(item)))}`);
+      return run!;
+    };
+    // (사) 짧은 말 둘 + 숫자
+    together(ROUND13[0]!, `월${NBSP}결제${NBSP}40,000원`);
+    together("복합상표 총 226,400원", `복합상표${NBSP}총${NBSP}226,400원`);
+    together("문자상표 총 149,400원 · 복합상표 총 226,400원", `복합상표${NBSP}총${NBSP}226,400원`);
+    // (아) 셈 말 + 세는 말 — 표의 칸마다
+    for (const word of table.numberWords!) for (const counter of table.counters!) together(`값이 같은 곳이 ${word} ${counter}이에요.`, `${word}${NBSP}${counter}이에요.`);
+    together(ROUND13[1]!, `세${NBSP}곳이`);
+    for (const text of ["4곳이 같아요.", "5가지를 모았어요."]) assert.ok(runsOf(text).some((run) => run.keep && /^\d/.test(plainRun(run))), `숫자 + 세는 말은 한 낱말: ${text}`);
+    assert.ok(!runsOf("세 곳이 아니라 세무사예요.").some((run) => plainRun(run).includes(`곳이${NBSP}아니라`)), "세는 말 뒤 낱말은 붙이지 않는다");
+    assert.ok(!runsOf("열 수 있어요.").some((run) => plainRun(run).includes(`열${NBSP}수`)), "세는 말 표에 없는 낱말은 붙이지 않는다");
+    // (자) 꺾쇠 제목 · 짧은 괄호 무리
+    together(ROUND13[3]!, `<프레디의${NBSP}피자가게${NBSP}2>가`);
+    together(ROUND13[3]!, `<주토피아${NBSP}2>,`);
+    together(ROUND13[4]!, `(관납료${NBSP}포함)인`);
+    const metro = together(ROUND13[5]!, `(수도권${NBSP}일부)에`);
+    assert.ok(metro.wbr && plainRun(metro).startsWith("("), `앞 낱말에 붙은 괄호는 여는 괄호 앞에서 나눈다(사이는 줄바꿈 자리): ${plainRun(metro)}`);
+    const score = together(ROUND13[6]!, `(신용평점${NBSP}839점${NBSP}이하)이`);
+    assert.ok(score.wbr, "소상공인 | (신용평점 839점 이하)이 — 사이는 줄바꿈 자리");
+    assert.ok(!runsOf("(혼자 운영하는 작은 샵 · 직원과 함께 하는 샵)").some((run) => run.keep && plainRun(run).includes(`작은${NBSP}샵`)), "낱말이 넷 넘는 괄호는 통째로 묶지 않는다");
+    // (차) 묶음 바로 뒤 빈칸은 따로 사이 빈칸 조각 — 묶음 바로 뒤 조각이 빈칸으로 시작하면 그 조각은 빈칸 하나뿐인 gap 조각
+    const corpus = [...ROUND13, ...[...fixture.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((match) => JSON.parse(`"${match[1]}"`) as string).filter((text) => /[가-힣]/.test(text) && text.length > 8), ...REAL, ...ROUND9];
+    let groups = 0, pairs = 0, counters = 0;
+    const LABEL = /^[가-힣]{1,4}$/, FAR = /^[([（「『【]?[가-힣]{1,4}$/;
+    for (const text of corpus) {
+      const runs = runsOf(text);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
+      runs.forEach((run, index) => {
+        if (run.keep) assert.ok(width(run.text) <= max, `묶음 폭 ${width(run.text)}em > ${max}: '${run.text}'`);
+        const before = runs[index - 1];
+        if (!run.keep && before?.keep && /^ /.test(run.text)) assert.ok(run.gap === true && run.text === " ", `묶음 뒤 빈칸이 다음 조각 첫머리: '${plainRun(before)}' | '${run.text.slice(0, 8)}'`);
+        if (run.gap) assert.ok(run.text === " " && before?.keep && !run.keep, `사이 빈칸 조각은 묶음 바로 뒤 빈칸 하나: '${run.text}'`);
+      });
+      // 원문 글자 → 조각 번호
+      const owner: number[] = [];
+      runs.forEach((run, index) => { for (const char of run.text) if (char !== WJ) owner.push(index); });
+      const spans: Array<{ word: string; at: number; end: number }> = [];
+      let at = 0;
+      for (const word of text.split(/([ \t\n]+)/)) { spans.push({ word, at, end: at + [...word].length }); at += [...word].length; }
+      const same = (from: number, to: number) => new Set(owner.slice(from, to)).size === 1;
+      for (let k = 0; k < spans.length; k += 2) {
+        const word = spans[k]!.word;
+        // 짧은 말 둘 + 숫자로 시작하는 낱말(먼 쪽 앞은 빈칸이나 글 첫머리)
+        if (k >= 4 && spans[k - 1]!.word === " " && spans[k - 3]!.word === " " && /^[([（]?\d/.test(word) && LABEL.test(spans[k - 2]!.word) && FAR.test(spans[k - 4]!.word) && (k < 6 || /^[ \t\n]+$/.test(spans[k - 5]!.word))) {
+          const numRun = runs[owner[spans[k]!.at]!]!;
+          const whole = `${spans[k - 4]!.word} ${spans[k - 2]!.word} ${plainRun(numRun).replace(/ /g, " ").slice(plainRun(numRun).indexOf(word.slice(0, 1)))}`;
+          pairs++;
+          assert.ok(same(spans[k - 4]!.at, spans[k]!.at + 1) || width(whole) > max || !numRun.keep, `짧은 말 둘과 숫자가 갈림: '${spans[k - 4]!.word} ${spans[k - 2]!.word} ${word}' (${text.slice(0, 40)})`);
+        }
+        // 셈 말 + 세는 말
+        if (k + 2 < spans.length && spans[k + 1]!.word === " " && table.numberWords!.includes(word) && (k === 0 || /^[ \t\n]+$/.test(spans[k - 1]!.word))) {
+          const next = spans[k + 2]!.word;
+          const counter = table.counters!.find((name) => next.startsWith(name) && [...next.slice(name.length)].filter((char) => /[가-힣]/.test(char)).length <= 3 && !/[A-Za-z0-9]/.test(next.slice(name.length)));
+          if (counter) { counters++; assert.ok(same(spans[k]!.at, spans[k + 2]!.end), `셈 말과 세는 말이 갈림: '${word} ${next}' (${text.slice(0, 40)})`); }
+        }
+        // 꺾쇠 제목 · 낱말 셋 이하 괄호 무리 — 여는 쪽 낱말부터 닫는 쪽 낱말까지(여는 괄호 앞 글은 빼고)
+        const open = word.search(/[<〈《(（]/);
+        if (open < 0) continue;
+        const closer = ({ "<": ">", "〈": "〉", "《": "》", "(": ")", "（": "）" } as Record<string, string>)[word[open]!]!;
+        if (word.slice(open).includes(closer)) continue;
+        let end = k;
+        while (end + 2 < spans.length && spans[end + 1]!.word === " " && !spans[end]!.word.slice(end === k ? open : 0).includes(closer)) end += 2;
+        if (!spans[end]!.word.includes(closer)) continue;
+        const words = (end - k) / 2 + 1, limit = /[<〈《]/.test(word[open]!) ? 5 : 3;
+        const from = spans[k]!.at + [...word.slice(0, open)].length;
+        const groupText = text.slice(0, 0) + [...text].slice(from, spans[end]!.end).join("");
+        if (words > limit || width(groupText) > max) continue;
+        groups++;
+        assert.ok(same(from, spans[end]!.end) && runs[owner[from]!]!.keep, `무리가 갈림: '${groupText}' (${text.slice(0, 40)})`);
+      }
+    }
+    assert.ok(groups >= 8 && pairs >= 3 && counters >= 2, `잰 무리 ${groups} · 짧은 말 둘 ${pairs} · 셈 말 ${counters}`);
+    // (카) 픽 이유 — 마지막 두 낱말 한 묶음 · 카드와 모두 보기가 같은 함수로 그린다
+    assert.ok(mod!.keepLastWords, "keepLastWords");
+    const reason = mod!.keepLastWords!("값이 같은 곳 중 후기가 가장 많아요(9개)");
+    assert.ok(runsOf(reason).some((run) => run.keep && plainRun(run) === `가장${NBSP}많아요(9개)`), JSON.stringify(runsOf(reason)));
+    assert.equal(mod!.keepLastWords!("짧아요"), "짧아요", "낱말 하나면 그대로");
+    assert.equal(mod!.keepLastWords!(`가${"나".repeat(14)} ${"다".repeat(12)}`).includes(NBSP), false, "두 낱말이 상한을 넘으면 그대로");
+    for (const file of ["components/talk-compare-card.tsx", "components/talk-compare-all.tsx"]) {
+      const source = read(file);
+      assert.ok(source.includes("boundText(keepLastWords(item.pick))"), `${file}: 픽 이유는 boundText(keepLastWords(item.pick))`);
+      assert.ok(!/\{item\.pick\}/.test(source), `${file}: 픽 이유를 묶지 않고 그리는 곳`);
+    }
+    const view = read("components/bound-text.tsx");
+    assert.match(view, /run\.gap \? <span data-gap="" style=\{GAP_STYLE\}>/, "boundText: 사이 빈칸 조각은 data-gap");
+    assert.match(view, /GAP_STYLE = \{ whiteSpace: "normal" \}/, "사이 빈칸은 white-space: normal(줄 첫머리 · 끝에서 사라진다)");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
