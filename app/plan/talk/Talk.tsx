@@ -73,6 +73,7 @@ import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
 import { patchOutboundCard, type OutboundPatch } from "../../../lib/integrations/card";
 import { useTalkLiveEvents } from "../../../lib/talk/live-events-client";
 import styles from "./talk.module.css";
+import { stickAfterScroll } from "./talk-stick";
 import { useBackLayer } from "../../../lib/client/back-stack";
 import { deviceBrowserPlugin } from "../../../lib/agent/device/bridge";
 
@@ -186,6 +187,8 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   const thread = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const stick = useRef(true);
+  /** 마지막으로 우리가 맨 아래로 놓은 자리 — 손님이 이보다 위로 올렸을 때만 붙음이 풀린다(app/plan/talk/talk-stick.ts) */
+  const pinned = useRef<number | null>(null);
   const press = usePress(setMenu);
   /** 화면을 연 때 — 대화가 비어 있을 때 첫 대화 고정 글의 시각 */
   const [openedAt] = useState(() => Date.now());
@@ -580,7 +583,23 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     setMulti(next);
   }, [draft]);
   /* 새 말 · 흘러나오는 글을 따라 내려간다 — 손님이 위로 올려 읽는 중이면 그대로 둔다 */
-  useEffect(() => { const node = thread.current; if (node && stick.current) node.scrollTop = node.scrollHeight; }, [messages, resumeLine, acted, streaming]);
+  // 그리기 전에(useLayoutEffect) — 그린 뒤에 놓으면 그 사이 온 스크롤 사건이 늘어난 내용을 '손님이 멀어짐'으로 읽었다(13차 17)
+  const pin = useCallback((node: HTMLDivElement) => { node.scrollTop = node.scrollHeight; pinned.current = node.scrollTop; }, []);
+  useLayoutEffect(() => { const node = thread.current; if (node && stick.current) pin(node); }, [messages, resumeLine, acted, streaming, pin]);
+  /*
+   * 답이 끝난 뒤 늦게 바뀌는 자리 — 확정 답이 말풍선 여럿으로 다시 감김 · 카드가 붙음 · 글꼴 · 그림이 늦게 옴. 다음 두 그림 차례 · 글꼴 준비 · 그림 다 받음마다 붙어 있으면 다시 맨 아래로(13차 17)
+   */
+  useEffect(() => {
+    if (streaming) return;
+    const node = thread.current;
+    if (!node) return;
+    const again = () => { if (stick.current && thread.current) pin(thread.current); };
+    let frame = requestAnimationFrame(() => { again(); frame = requestAnimationFrame(again); });
+    const timer = window.setTimeout(again, 400);
+    void document.fonts?.ready.then(again).catch(() => {});
+    node.addEventListener("load", again, true);
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); node.removeEventListener("load", again, true); };
+  }, [streaming, messages, pin]);
   /*
    * 대화 칸 · 대화 줄의 크기가 바뀌면(자판이 열리고 닫힘 · 아래 탭 줄이 걷히고 돌아옴 · 보기 칩 · 늦게 뜬 그림) — 맨 아래에 붙어 있던 화면은 다시 맨 아래로.
    * 2026-12-07 운영 iOS: 보기 칩을 낸 뒤 자판이 바뀌자 칩이 입력창 뒤에 반쯤 가렸다(칸만 작아지고 스크롤 자리는 그대로). 규칙: scripts/ui-rules.d/talk-bottom-visible.mjs
@@ -588,17 +607,19 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   useEffect(() => {
     const node = thread.current;
     if (!node || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(() => { if (stick.current) node.scrollTop = node.scrollHeight; });
+    const watch = new ResizeObserver(() => { if (stick.current) pin(node); });
     watch.observe(node);
     if (node.firstElementChild) watch.observe(node.firstElementChild);
     return () => watch.disconnect();
-  }, []);
+  }, [pin]);
   const onScroll = () => {
     const node = thread.current; if (!node) return;
-    stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; setAway(!stick.current);
+    const next = stickAfterScroll({ scrollTop: node.scrollTop, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight, pinned: pinned.current, stick: stick.current });
+    stick.current = next.stick; setAway(!stick.current);
+    if (next.repin) pin(node); else if (next.stick) pinned.current = node.scrollTop; else pinned.current = null;
     if (stick.current) setMark(null); else setMark((was) => was ?? answerMark(messages, streaming));
   };
-  const latest = () => { const node = thread.current; if (!node) return; stick.current = true; setAway(false); setMark(null); node.scrollTo({ top: node.scrollHeight, behavior: "smooth" }); };
+  const latest = () => { const node = thread.current; if (!node) return; stick.current = true; pinned.current = node.scrollTop; setAway(false); setMark(null); node.scrollTo({ top: node.scrollHeight, behavior: "smooth" }); };
   // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
   useBackLayer(Boolean(sheet || attach), () => { setSheet(null); setAttach(false); });
   useEffect(() => {

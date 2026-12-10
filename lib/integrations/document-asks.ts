@@ -12,6 +12,7 @@ import { hasFinalConsonant, withEul } from "../josa";
  *   '그 문서가 있다' = 모음함 맨 위 문서의 제목이 그 종류 이름일 때(맨 위가 사업계획서면 근로계약서는 없다). 규칙 시험: scripts/rule-sign-doc-preroute.test.ts
  */
 type Kind = { id: string; title: string; names: string[]; asks: string[] };
+export type DocumentAskKind = Kind;
 type Unavailable = { lead: string; make: string; has: string; plain: string };
 const TABLE = raw as unknown as { kinds: Kind[]; signWords: string[]; unavailable: Unavailable };
 export const DOCUMENT_ASK_KINDS: readonly Kind[] = TABLE.kinds;

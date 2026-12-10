@@ -10,6 +10,7 @@ import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
 import { customerText } from "./customer-words";
 import { businessLineIn, businessLineTail } from "./business-line";
+import { signPromiseKept } from "../integrations/sign-follow";
 
 /** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
 export const TOOL_TEXT_GAP = "\n\n";
@@ -62,11 +63,11 @@ export function talkMessages(input: TalkTurnInput, tools: readonly Pick<TalkTool
 }
 
 export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Promise<TalkTurnResult> {
-  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, tail: [] as string[], reused: [] as string[], message: input.message });
+  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, tail: [] as string[], reused: [] as string[], message: input.message, owed: undefined as (() => string) | undefined });
   // 카드를 냈는지 센다(보기 칩이 카드와 겹치지 않게) — 도구는 context.emit 으로 낸다
   const send = context.emit, said = talkStreamText();
-  let final = "", toolUsed = false;
-  const emit = (context.emit = (event) => { if (event.type === "card") turn.cards += 1; final = said.apply(final, event); send(event.type === "activity" && toolUsed ? { ...event, toolUsed: true } : event); });
+  let final = "", toolUsed = false, signCard = false;
+  const emit = (context.emit = (event) => { if (event.type === "card") { turn.cards += 1; const card = event.card as { kind?: unknown; mode?: unknown }; if (card.kind === "outbound" && card.mode === "sign") signCard = true; } final = said.apply(final, event); send(event.type === "activity" && toolUsed ? { ...event, toolUsed: true } : event); });
   // 끝 — 다 말했으면 확정 답(글 + 말풍선 자르는 위치), 글이 나오다 끊겼으면 끊김 사건. 그 뒤 done
   const close = (reason: TalkEndReason, steps: number): TalkTurnResult => {
     // 할 말 없는 차례 — '(답장 없음)' 같은 자리표시 글 · 공백뿐이면 확정 답을 빈 글로(화면 · 기록이 같은 함수로 모은다 — lib/talk/no-reply.ts)
@@ -76,6 +77,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message });
     // 사업으로 잇는 한 줄(상태 덩어리가 준 문장)이 답에 있으면 맨 끝 문단에 그 한 문장만 — 같은 문단의 다른 권유 · 만들 것 목록은 뺀다(2026-12-10 점검 12차 22 · lib/talk/business-line.ts)
     if (reason !== "failed") final = businessLineTail(final, businessLineIn(input.state));
+    // 같은 차례 약속('이어서 서명 링크 카드를 띄울게요')인데 서명 카드가 없으면 그 문장을 지우고 무엇이 필요한지 한 문장(2026-12-10 점검 13차 23 · lib/integrations/sign-follow.ts)
+    if (reason !== "failed") final = signPromiseKept(final, signCard, Boolean(context.integrations));
     if (reason !== "failed") emit({ type: "assistant", text: final, parts: bubbleParts(final) });
     else if (final.trim()) emit({ type: "system", event: "chat_response_interrupted" });
     emit({ type: "done", reason, steps });
@@ -86,6 +89,16 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
    * 보기 칩을 냈으면 그 질문 문장을 덧붙인다(말 없이 칩만 나오지 않게).
    */
   const speakIfSilent = () => {
+    /*
+     * 코드가 써야 할 답 — 가격 찾기 도구가 돌았는데 카드도 '못 찾았어요' 줄도 내지 않고 차례가 끝났다(웹 검색이 실패했거나 AI 가 보여 주기 도구를 부르지 않았다).
+     * 이 차례 AI 글('검색이 지금 막혀서 …' · '앞서 안내한 대로 …')은 거두고 코드가 쓴 못 찾은 답(찾아본 곳 · 확인된 다음 길)을 낸다 — 검색이 됐든 안 됐든 같은 길(2026-12-10 점검 13차 18)
+     */
+    const owed = turn.owed?.() ?? "";
+    turn.owed = undefined;
+    if (owed) {
+      if (firstSaid) { emit({ type: "retract", seg: firstSaid }); firstSaid = 0; spoke = false; }
+      turn.tail.push(owed);
+    }
     if (!spoke) {
       const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
       if (line) { spoke = true; emit({ type: "text", text: line, seg: seg || 1 }); }

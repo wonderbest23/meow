@@ -1,3 +1,4 @@
+import words from "../../data/talk/customer-words.json";
 import { lastSeenLabel } from "../account-protection";
 import { isDocFormat } from "./document";
 import { DOC_FORMAT_INFO, type DocFormat, type DocSpec, type TalkArtifactCard } from "./types";
@@ -34,10 +35,15 @@ export function docSizeLabel(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))}KB`;
 }
 
-/** 파일 카드 정보 줄 — 실측 차례 쪽 · 크기 · 종류(쪽을 모르면 빼고) */
+/*
+ * 파일 종류의 쉬운 말 — 손님 글의 쉬운 말 표(data/talk/customer-words.json latin.plain) 한 곳에서, 대소문자 무시('docx' → '워드 파일' · 'pdf' → '문서 파일').
+ * 2026-12-10 점검 13차 23: 파일 줄이 '10KB · docx'. 표에 없는 종류는 표의 이름(DOC_FORMAT_INFO.label)에 '파일'. 규칙 시험: scripts/rule-sign-promise-kept.test.ts 5
+ */
+const PLAIN_KIND = new Map((words as { latin: { plain: Array<{ term: string; word: string }> } }).latin.plain.map((item) => [item.term.toLowerCase(), item.word]));
+export const docKindWord = (format: DocFormat): string => PLAIN_KIND.get(DOC_FORMAT_INFO[format].ext) ?? `${DOC_FORMAT_INFO[format].label} 파일`;
+/** 파일 카드 정보 줄 — 실측 차례 쪽 · 크기 · 종류(쪽을 모르면 빼고) · 종류는 쉬운 말 */
 export function docMetaLine(meta: DocFileMeta): string {
-  const ext = DOC_FORMAT_INFO[meta.format].ext;
-  return [meta.pages ? `${meta.pages}페이지` : null, docSizeLabel(meta.size), ext].filter(Boolean).join(" · ");
+  return [meta.pages ? `${meta.pages}페이지` : null, docSizeLabel(meta.size), docKindWord(meta.format)].filter(Boolean).join(" · ");
 }
 
 /** 할 일 카드 아래 줄 — 만든 때를 모르면 때를 지어내지 않는다 */

@@ -11,7 +11,7 @@ import { hasFinalConsonant } from "../josa";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string }; state: { patterns: string[]; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -177,10 +177,40 @@ export function plainPhrasing(text: string): string {
   return text.replace(STACKED, "$1, ").replace(PHONE_PAREN, (_whole, before: string, phone: string, offset: number, all: string) => (all.slice(Math.max(0, offset - 2), offset + 1).endsWith("사이트") ? `${before}나 전화 ${phone}` : `${before}(전화 ${phone})`));
 }
 
+/*
+ * ⑫ 안의 사정을 설명하지 않는다(2026-12-10 점검 13차 18 — 하루 검색 수가 남은 계정에 "검색이 지금 막혀서 대행 업체 가격은 확인하지 못했어요." · "앞서 안내한 대로 …"(보이는 차례에 그 안내가 없었다) · "잠시 뒤에 … 다시 찾아 드릴까요?").
+ *   안의 사정(검색이 막힘 · 검색 한도 · 도구 · 오류)을 말하는 문장은 결과의 사실 한 줄(표 state.line · 값 말이 들었으면 priceLine)로 바꾸고 같은 줄은 한 번만, 그런 글의 '잠시 뒤에 다시 …' 문장은 뺀다.
+ *   앞 차례를 가리키는 여는 말('앞서 안내한 대로')은 그 말만 빼고 사실은 그대로 — 지침(STATE_WORDS_RULE)이 먼저 막는다. 규칙 시험: scripts/rule-no-internal-state.test.ts
+ */
+export const STATE_WORDS_RULE: string = WORDS.state.rule;
+export const STATE_LINES = { line: WORDS.state.line, priceLine: WORDS.state.priceLine } as const;
+const STATE = WORDS.state.patterns.map((pattern) => new RegExp(pattern)), STATE_PRICE = new RegExp(WORDS.state.priceWords), RETRY = new RegExp(WORDS.state.retry), REFER_BACK = new RegExp(WORDS.state.referBack, "g");
+/** 글에 안의 사정을 말하는 문장이 있나 */
+export const hasInternalState = (text: string): boolean => STATE.some((pattern) => pattern.test(text));
+export function dropInternalState(text: string): string {
+  let out = text.replace(REFER_BACK, "");
+  if (!hasInternalState(out)) return out;
+  const said = new Set<string>();
+  out = out.split("\n").map((line) => {
+    if (!line.trim()) return line;
+    const lead = line.match(/^\s*/)?.[0] ?? "";
+    const kept = line.trim().split(/(?<=[.!?。])\s+/).map((sentence) => {
+      if (RETRY.test(sentence)) return "";
+      if (!hasInternalState(sentence)) return sentence;
+      const fact = STATE_PRICE.test(sentence) ? WORDS.state.priceLine : WORDS.state.line;
+      if (said.has(fact)) return "";
+      said.add(fact);
+      return fact;
+    }).filter(Boolean).join(" ");
+    return kept ? `${lead}${kept}` : null;
+  }).filter((line): line is string => line !== null).join("\n");
+  return out.replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+}
+
 /** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥), 줄을 건넌 괄호는 한 줄로(⑦), 오늘과 어긋난 날수 문장은 뺀다(⑧ — now 를 넣었을 때). 괄호 안 영문 식별자는 빼고 약어엔 쉬운 말(⑨), 겹친 조건 · 괄호 전화번호는 고친다(⑩), 가벼운 질문 답의 고정 말은 코드가(lib/talk/light-questions.ts). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
 export function customerText(text: string, options: { now?: Date; /** 이 차례의 손님 말 — 있을 때만 가벼운 질문 답의 고정 말을 맞춘다(엔진 · lib/talk/light-questions.ts) */ message?: string } = {}): string {
   // 번호 목록 줄은 제 줄에(2026-12-10 점검 11차 2 — lib/talk/list-items.ts) → 그다음 가벼운 질문 모양
-  return shapeLightQuestions(numberedItemsOnOwnLines(cleanCustomerText(plainPhrasing(plainLatin(plainFileWords(text))), options)), options.message);
+  return shapeLightQuestions(numberedItemsOnOwnLines(cleanCustomerText(dropInternalState(plainPhrasing(plainLatin(plainFileWords(text)))), options)), options.message);
 }
 function cleanCustomerText(text: string, options: { now?: Date }): string {
   const once = mergeSourceSentences(dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`));
