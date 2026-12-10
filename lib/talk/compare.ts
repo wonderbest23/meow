@@ -12,11 +12,12 @@ export type TalkCompareRow = { name: string; value: string };
 /** image 가 없으면(https 그림이 아니면) 사진 자리에 번호 이모지 칸(components/talk-compare-card — 값은 lib/talk/cards-rest-values.json compare) */
 /** source: 출처 사이트 이름(가격 비교 줄 — 가격 sub 와 따로 제 줄에 · 2026-12-09 점검 5차 G) */
 /** reviews: 출처 페이지가 올린 후기 수 · pick: 믿을 수 있는 픽의 이유 한 줄(있으면 그 줄이 픽 — 첫 줄에만 · lib/providers/rank.ts 가 정한다) */
-export type TalkCompareItem = { name: string; sub: string; url: string; image?: string; source?: string; reviews?: number; pick?: string };
+/** kind: 이 줄의 종류 이름(서비스 표의 종류 — 종류가 둘 이상 섞인 카드에만 · lib/providers/tools.ts priceCompareCard). 화면은 무리 첫 줄 위에 그 이름 한 줄(kindHeadAt) */
+export type TalkCompareItem = { name: string; sub: string; url: string; image?: string; source?: string; reviews?: number; pick?: string; kind?: string };
 /** after: 이 카드를 놓을 말풍선의 첫머리(같은 차례 글) — 있으면 그 말풍선 바로 아래, 없으면 말 앞(lib/talk/result-cards.ts turnCards) */
 export type TalkCompare = { emoji?: string; title: string; line: string; columns: [string, string]; rows: TalkCompareRow[]; items: TalkCompareItem[]; after?: string };
 
-export const COMPARE_LIMITS = { title: 60, line: 200, column: 12, rows: 10, items: 5, name: 80, value: 30, sub: 60, url: 500, source: 60, after: 200, pick: 40, reviews: 10_000_000 } as const;
+export const COMPARE_LIMITS = { title: 60, line: 200, column: 12, rows: 10, items: 5, name: 80, value: 30, sub: 60, url: 500, source: 60, after: 200, pick: 40, reviews: 10_000_000, kind: 30 } as const;
 /** 믿을 수 있는 픽 표시 말 · 줄의 '후기 N개' — 글은 data/providers/trusted-pick.json 한 곳 */
 export { PICK_TEXT, reviewsText } from "../providers/rank";
 import { oneVatBasis, rankRows } from "../providers/rank";
@@ -32,6 +33,14 @@ export const COMPARE_ALL_TEXT = { open: "모두 보기", back: "대화로 돌아
  */
 export const compareHasAll = (compare: Pick<TalkCompare, "items"> & Partial<Pick<TalkCompare, "rows">>) =>
   compare.items.length > 0 && (compare.items.length > COMPARE_CARD_ITEMS || (compare.rows?.length ?? 0) > 0 || compare.items.some((item) => Boolean(item.image)));
+/**
+ * 종류 이름 줄 — 종류가 섞인 카드(줄에 kind 가 있다)에서 무리 첫 줄이면 그 종류 이름, 아니면 null. 대화 카드 · 모두 보기가 그 줄 위에 작은 한 줄로 그린다.
+ * 한 종류의 줄은 붙어 있다(lib/providers/rank.ts rankRows — scripts/rule-price-kind-order.test.ts). 2026-12-11 점검 21차 13 · 규칙 시험: scripts/rule-price-kind-label.test.ts
+ */
+export const kindHeadAt = (items: readonly Pick<TalkCompareItem, "kind">[], index: number): string | null => {
+  const kind = items[index]?.kind;
+  return kind && (index === 0 || items[index - 1]?.kind !== kind) ? kind : null;
+};
 /** 상품 이름 앞 번호(참고 앱 캡처 16-3 의 1️⃣ 2️⃣ 3️⃣) */
 export const COMPARE_KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"] as const;
 
@@ -90,8 +99,8 @@ export function cleanCompare(input: unknown): TalkCompare | null {
     const one = (item ?? {}) as Record<string, unknown>;
     const name = typeof one.name === "string" ? flat(plainRowLatin(one.name), COMPARE_LIMITS.name) : "", url = httpsUrl(one.url), image = httpsUrl(one.image), source = flat(one.source, COMPARE_LIMITS.source);
     const reviews = typeof one.reviews === "number" && Number.isInteger(one.reviews) && one.reviews >= 0 && one.reviews <= COMPARE_LIMITS.reviews ? one.reviews : undefined;
-    const pick = flat(one.pick, COMPARE_LIMITS.pick);
-    return name && url ? [{ name, sub: typeof one.sub === "string" ? clipClause(plainRowLatin(one.sub), COMPARE_LIMITS.sub) : "", url, ...(image ? { image } : {}), ...(source ? { source } : {}), ...(reviews !== undefined ? { reviews } : {}), ...(pick ? { pick } : {}) }] : [];
+    const pick = flat(one.pick, COMPARE_LIMITS.pick), kind = flat(one.kind, COMPARE_LIMITS.kind);
+    return name && url ? [{ name, sub: typeof one.sub === "string" ? clipClause(plainRowLatin(one.sub), COMPARE_LIMITS.sub) : "", url, ...(image ? { image } : {}), ...(source ? { source } : {}), ...(reviews !== undefined ? { reviews } : {}), ...(pick ? { pick } : {}), ...(kind ? { kind } : {}) }] : [];
   }).slice(0, COMPARE_LIMITS.items)
     // 픽은 첫 줄 하나뿐(순서를 정한 문이 첫 줄에만 붙인다 — 다른 줄에 온 픽은 버린다)
     .map((item, index) => (index > 0 && item.pick ? (({ pick: _pick, ...rest }) => rest)(item) : item));

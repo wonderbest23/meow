@@ -69,6 +69,8 @@ const lookedSentence = (names: string) => (names ? ` 찾아본 곳은 ${withIeyo
  */
 const whatOf = (region: string, label: string) => `${region ? `${region} ` : ""}${label}`;
 export const PRICE_SAY = {
+  /** 종류가 섞인 카드에서 종류를 모르는 줄 무리의 이름 줄(lib/talk/compare.ts kindHeadAt — 21차 13). 종류를 아는 줄은 표의 종류 이름 */
+  otherKind: "그 밖",
   /** 차례의 첫 줄 — 코드가 쓴다(2026-12-09 점검 4차 18: 첫 줄이 없는 차례 · 7 · 8 · 10 · 11: AI 첫 줄이 '신청이나 문의는 보내지 않을게요'라 한 뒤 신청 카드가 떴다). 찾은 일만 말하고 무엇을 하지 않겠다는 약속은 없다 */
   intro: (region: string, label: string) => `가격을 공개한 곳에서 ${withEul(whatOf(region, label))} 찾아봤어요.`,
   /** 아무 곳도 못 찾은 차례의 첫 줄 — '찾아봤어요' 다음 줄에 '찾지 못했어요'가 따로 오지 않게 한 문장(2026-12-09 점검 5차 15 · 18 · 19). 찾아본 곳은 등록된 가격 페이지의 표 이름만(lookedNames) */
@@ -310,8 +312,11 @@ export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly
 export function priceCompareCard(row: PricedService, label: string, region: string, accepted: readonly PriceRow[], id: string, unit: string = row.unit, after?: string, /** 손님이 말한 곳(priceTail 과 같은 값) */ area = "", /** 손님이 물은 종류(priceTail 과 같은 값) */ kinds: readonly string[] = []) {
   const ranked = shownRanking(row, accepted, area, kinds), items = ranked.rows;
   const tally = placeTally(items);
-  const line = PRICE_SAY.line(unit, items.length, tally.places, tally.guide, orderText(ranked));
-  return compareCard({ emoji: row.emoji, title: `${region ? `${region} ` : ""}${label} 가격`, line, columns: ["", ""], rows: [], items: items.map((item, index) => ({ name: item.name, sub: item.price, source: shownHost(hostOf(item.url)), url: item.url, ...(item.reviews !== undefined ? { reviews: item.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}) })), ...(after ? { after } : {}) }, id);
+  // 종류가 섞인 카드(21차 13) — 줄마다 종류 이름(화면은 무리 첫 줄 위에 한 줄 · lib/talk/compare.ts kindHeadAt), 설명 줄은 '저렴한 순'을 말하지 않는다(종류를 건너 값으로 세운 목록이 아니다)
+  //   종류를 모르는 줄(표의 표시 말이 둘 이상 · 없음)은 한 무리로 서므로(rankRows) 그 무리도 이름 줄을 가진다 — 앞 무리 이름 아래에 들어가 보이지 않게
+  const mixed = new Set(items.map((item) => item.kind ?? "")).size > 1 && items.some((item) => item.kind);
+  const line = PRICE_SAY.line(unit, items.length, tally.places, tally.guide, mixed ? "" : orderText(ranked));
+  return compareCard({ emoji: row.emoji, title: `${region ? `${region} ` : ""}${label} 가격`, line, columns: ["", ""], rows: [], items: items.map((item, index) => ({ name: item.name, sub: item.price, source: shownHost(hostOf(item.url)), url: item.url, ...(item.reviews !== undefined ? { reviews: item.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}), ...(mixed ? { kind: item.kind || PRICE_SAY.otherKind } : {}) })), ...(after ? { after } : {}) }, id);
 }
 
 type SearchFn = (context: TalkToolContext, query: string) => Promise<unknown>;

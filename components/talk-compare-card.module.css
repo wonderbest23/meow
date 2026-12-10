@@ -34,6 +34,8 @@
 /* 사진 없는 줄(가격 비교) — 이름 · 가격은 자르지 않고 줄을 바꾼다, 출처 사이트는 가격 아래 제 줄(2026-12-09 점검 5차 G · scripts/rule-price-rows-readable.test.ts). 사진 있는 상품 줄은 위 실측 그대로 한 줄 … */
 .item:not([data-photo]) .name, .item:not([data-photo]) .sub { overflow: visible; white-space: normal; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
 .source { overflow: hidden; color: #aaaaaa; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+/* 종류 이름 줄(2026-12-11 점검 21차 13) — 종류가 섞인 카드에서 무리 첫 줄 위에 작게 한 줄. 줄을 바꿀 수 있고 자르지 않는다(scripts/rule-price-kind-label.test.ts) */
+.kind { margin: 2px 0 6px; color: #7a7a7a; font-size: 13px; font-weight: 600; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 /* 믿을 수 있는 픽(2026-12-10 사장님) — 이름 아래 한 줄: 검정 알약(12 굵게 흰 글) + 이유 13 #000. 줄을 바꿀 수 있고 자르지 않는다(scripts/ui-rules.d/trusted-pick.mjs — 320 · 375 넘침 없음) */
 .pick { color: #000000; font-size: 13px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
 .badge { display: inline-block; margin-right: 2px; padding: 0 8px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
@@ -52,7 +54,7 @@
 :global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.title, .line, .row .value, .item, .name, .pick) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .badge { background: var(--ui-ink); color: var(--ui-chip); }
-:global(html[data-app-theme="dark"]) :is(.row .key, .sub, .source) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.row .key, .sub, .source, .kind) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .row[data-best] .key { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.head) { border-color: var(--ui-hair); }
 :global(html[data-app-theme="dark"]) :is(.all) { background: var(--ui-card); color: var(--ui-ink); }

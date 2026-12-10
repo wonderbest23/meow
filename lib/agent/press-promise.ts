@@ -33,7 +33,7 @@ const handSites = () => SITE_POLICIES.filter((item) => !item.policy.pressAfterAp
 
 /** AI 에게 가는 한 덩어리(영어 지침) — 대화 지침의 일 맡기기 줄 · start_work 설명이 이것을 쓴다 */
 export function pressPromiseRule(): string {
-  return `Who presses a button that is hard to undo is fixed by 오늘창업, and what you promise must match it. The founder presses these themselves on the screen - you stop right before them and never press them, not even after approval: ${enList("hand")}. You press these only after the founder approves them on an approval card: ${enList("press")}. On sites ending in ${handSites()} (government sites) the founder presses every one of them. So never promise to do a founder-pressed one "after approval" or "with approval": say you stop before it and that they press it (for example "결제 앞에서 멈출게요. 결제는 직접 눌러 주세요.").`;
+  return `Who presses a button that is hard to undo is fixed by 오늘창업, and what you promise must match it. The founder presses these themselves on the screen - you stop right before them and never press them, not even after approval: ${enList("hand")}. You press these only after the founder approves them on an approval card: ${enList("press")}. On sites ending in ${handSites()} (government sites) the founder presses every one of them. So never promise to do a founder-pressed one "after approval" or "with approval": say you stop before it and that they press it (for example "결제 앞에서 멈출게요. 결제는 직접 눌러 주세요."). Say any of this only in a turn where the founder asks you to do such a step or a work card is on screen; when they only ask a question about one (for example whether a tax invoice can be issued), answer the question and say nothing about who presses it or where you stop.`;
 }
 
 /** 손님에게 보이는 한 줄(첫 대화 안내) */

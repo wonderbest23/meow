@@ -40,6 +40,9 @@
 .listPick { color: #000000; font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
 .badge { display: inline-block; margin-right: 2px; padding: 0 8px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 
+/* 종류 이름 줄(2026-12-11 점검 21차 13) — 종류가 섞인 카드에서 무리 첫 줄 위에 작게 한 줄(대화 카드와 같은 모양 · scripts/rule-price-kind-label.test.ts) */
+.kind { margin: 16px 0 0; color: #7a7a7a; font-size: 13px; font-weight: 600; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.all) { background: var(--ui-page); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.back) { border-color: var(--ui-ring); background: var(--ui-card); color: var(--ui-icon); }
@@ -47,5 +50,5 @@
 :global(html[data-app-theme="dark"]) :is(.photo) { background: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.listItem, .listName, .listPick) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .badge { background: var(--ui-ink); color: var(--ui-chip); }
-:global(html[data-app-theme="dark"]) :is(.listSub, .listSource) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.listSub, .listSource, .kind) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .list > li + li { border-color: var(--ui-hair); }

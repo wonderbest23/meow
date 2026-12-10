@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { COMPARE_ALL_TEXT, COMPARE_CARD_ITEMS, COMPARE_KEYCAPS, compareHasAll, PICK_TEXT, reviewsText, type TalkCompare } from "../lib/talk/compare";
+import { COMPARE_ALL_TEXT, COMPARE_CARD_ITEMS, COMPARE_KEYCAPS, compareHasAll, kindHeadAt, PICK_TEXT, reviewsText, type TalkCompare } from "../lib/talk/compare";
 import { restVars } from "../lib/talk/cards-rest-vars";
 import { boundText } from "./bound-text";
 import { keepLastWords } from "../lib/talk/line-breaks";
@@ -18,6 +18,7 @@ import styles from "./talk-compare-card.module.css";
  *   카드에 상품 셋 + [모두 보기], 새 화면에 전부. 알약 값은 talk-compare-card.module.css .all(registry compare-all/pill.*)
  * 사진 없는 줄(가격 비교 — lib/providers/tools.ts)은 이름 · 가격을 자르지 않고 줄을 바꾸고, 출처 사이트는 가격 아래 제 줄(2026-12-09 점검 5차 G — 규칙 시험 scripts/rule-price-rows-readable.test.ts)
  * 믿을 수 있는 픽(2026-12-10 사장님) — 첫 줄에 pick 이 있으면 이름 아래 검정 알약 '믿을 수 있는 픽' + 이유 한 줄, 후기 수가 있는 줄은 출처 아래 '후기 N개'(픽 줄은 이유에 이미 있다). 글은 data/providers/trusted-pick.json
+ * 종류가 섞인 카드(2026-12-11 점검 21차 13) — 무리 첫 줄 위에 작은 종류 이름 한 줄(kindHeadAt · scripts/rule-price-kind-label.test.ts)
  * 규칙 시험: scripts/talk-compare-card.test.ts · scripts/talk-compare-all.test.ts · scripts/rule-trusted-pick.test.ts · 화면 규칙 ⑲(scripts/ui-rules-compare-card.mjs) · scripts/ui-rules.d/compare-all.mjs · scripts/ui-rules.d/trusted-pick.mjs
  */
 export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
@@ -38,6 +39,7 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
     </div>}
     {compare.items.length > 0 && <ol className={styles.items} data-talk-compare-items="">
       {compare.items.slice(0, COMPARE_CARD_ITEMS).map((item, index) => <li key={index}>
+        {kindHeadAt(compare.items, index) && <p className={styles.kind} data-talk-compare-kind="">{boundText(item.kind!)}</p>}
         <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-item="" data-photo={item.image ? "" : undefined}>
           {item.image && <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />}
           <span className={styles.text}>

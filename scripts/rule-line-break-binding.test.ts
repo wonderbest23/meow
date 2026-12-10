@@ -620,6 +620,57 @@ async function main() {
     assert.equal(rank.includedPrice("건당 300,000원(부가세 별도)"), "건당 330,000원(부가세 포함 · 올린 값 300,000원)");
   });
 
+  rule("11) 긴 괄호 무리의 여는 괄호 낱말은 혼자 줄 끝에 남지 않음(첫 ' · ' 마디째, 길면 다음 낱말과) · 글 끝 ' · ' 뒤 짧은 마디는 한 묶음", () => {
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm, bubbleMax = (mod as unknown as { BUBBLE_MAX_EM: number }).BUBBLE_MAX_EM;
+    const plainRun = (run: { text: string }) => run.text.split(WJ).join("").split(NBSP).join(" ");
+    const owners = (text: string, limit: number) => { const runs = runsOf(text, limit), owner: number[] = []; runs.forEach((run, index) => { for (const char of run.text) if (char !== WJ) owner.push(index); }); return { runs, owner }; };
+    // 2026-12-11 점검 21차 1 · 2 · 3 · 4 · 6(iOS 앱): '…어디쯤인가요? (집' / '근처 · 상가 밀집 지역 · …' · '(가방' / '위주 · …' · '(30~40대' / '여성 · …' · '(젤' / '네일 · …' · '(소그룹' / '수업 · …' · '(수제' / '쿠키 · …' · '(선물 사려는' / '사람 · …'
+    const ROUND21 = [
+      "1. 꽃집을 열 동네는 어디쯤인가요? (집 근처 · 상가 밀집 지역 · 아직 못 정함)",
+      "2. 주로 누구에게 팔 건가요? (동네 주민 · 선물 사려는 직장인 · 행사나 가게 납품)",
+      "1. 어떤 물건을 주로 팔 건가요? (가방 위주 · 가방과 지갑 · 여러 명품 잡화)",
+      "2. 누구에게 팔 건가요? (30~40대 여성 · 선물 사려는 사람 · 명품 입문자)",
+      "1. 어떤 일을 주로 하실 건가요? (젤 네일 · 네일아트 · 손발 관리 함께)",
+      "1. 어떤 방식으로 운영하실 건가요? (소그룹 수업 · 자유롭게 말하는 모임 · 공간만 빌려주기)",
+      "1. 어떤 쿠키를 주로 팔 건가요? (수제 쿠키 · 선물용 세트 · 건강한 쿠키)",
+      "2. 누구에게 팔 건가요? (선물 사려는 사람 · 동네 주민 · 카페나 가게 납품)",
+    ];
+    // 만든 칸 — 첫 마디 낱말 2 · 3 · 4 · 5개 × 뒤 마디 수 2 · 3
+    const FIRST = ["집 근처", "선물 사려는 사람", "혼자 운영하는 작은 샵", "아주 작게 혼자 시작하는 가게"];
+    const made = FIRST.flatMap((first) => [`1. 어디서 하실 건가요? (${first} · 상가 밀집 지역)`, `1. 어디서 하실 건가요? (${first} · 상가 밀집 지역 · 아직 못 정함)`]);
+    let checked = 0;
+    for (const text of [...ROUND21, ...made, ...REAL, ...ROUND9]) for (const limit of [max, bubbleMax]) {
+      const { runs, owner } = owners(text, limit);
+      for (const run of runs) if (run.keep) assert.ok(width(run.text) <= limit, `묶음 폭 ${width(run.text)}em > ${limit}: '${plainRun(run)}'`);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
+      // 여는 괄호 + 낱말 하나 뒤에 빈칸이 오는 자리(괄호 무리가 그 낱말에서 닫히지 않는다) — 그 낱말과 다음 낱말은 한 nowrap 묶음
+      for (const match of text.matchAll(/\(([^\s()]+) (?=[^\s·,/)])/g)) {
+        const at = match.index!, next = at + match[0].length;
+        if (width(text.slice(at, text.indexOf(" ", next) < 0 ? undefined : text.indexOf(" ", next))) > limit) continue;
+        checked++;
+        assert.ok(runs[owner[at]!]!.keep && owner[at] === owner[next], `'(${match[1]}' 이 혼자 줄 끝에 남을 수 있음(상한 ${limit}): ${JSON.stringify(runs.map(plainRun))}`);
+      }
+    }
+    assert.ok(checked >= 20, `잰 여는 괄호 ${checked}`);
+    // 첫 마디가 상한 안의 낱말 셋 이하면 마디째 한 묶음('·'는 그 묶음 끝에 붙는다) — 줄은 ' · ' 뒤에서 바뀐다
+    for (const limit of [max, bubbleMax]) {
+      assert.ok(runsOf(ROUND21[0]!, limit).some((run) => run.keep && plainRun(run).replace(/ ·$/, "") === "(집 근처"), JSON.stringify(runsOf(ROUND21[0]!, limit).map(plainRun)));
+      assert.ok(runsOf(ROUND21[7]!, limit).some((run) => run.keep && plainRun(run).replace(/ ·$/, "") === "(선물 사려는 사람"), JSON.stringify(runsOf(ROUND21[7]!, limit).map(plainRun)));
+    }
+    // 글 끝 ' · ' 뒤 짧은 마디(이름 · 제목 줄) — 20차 16 · 21차 16 비교 카드 줄 '포스커넥트 안내 시세 · 카드 단말기' / '유선'
+    for (const name of ["카드 단말기 유선", "카드 단말기 무선", "키오스크 탁상형", "키오스크 스탠드형"]) for (const limit of [max, bubbleMax]) {
+      const text = `포스커넥트 안내 시세 · ${name}`;
+      const runs = runsOf(text, limit);
+      assert.ok(runs.some((run) => run.keep && plainRun(run) === name), `'${name}' 한 묶음(상한 ${limit}): ${JSON.stringify(runs.map(plainRun))}`);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text);
+    }
+    // 마침표 · 물음표로 끝나는 글(말풍선 문장) · 낱말 넷 이상 · 낱말 하나인 끝 마디는 예전 그대로
+    for (const text of ["가격을 공개한 곳에서 카드 단말기 · 키오스크를 찾아봤어요.", "포스커넥트 안내 시세 · 아주 큰 매장용 키오스크 스탠드형", "카드 단말기 · 키오스크"]) {
+      const tail = text.slice(text.lastIndexOf(" · ") + 3);
+      assert.ok(!runsOf(text).some((run) => run.keep && plainRun(run) === tail), `${text}: ${JSON.stringify(runsOf(text).map(plainRun))}`);
+    }
+  });
+
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
   console.log("\nrule-line-break-binding: all rules passed");
 }
