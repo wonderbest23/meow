@@ -54,7 +54,7 @@ async function main() {
     assert.equal(typeof today, "function", "lib/talk/prompt.ts todayState(now)");
     assert.equal(today!(DEC10), "[오늘] 2026년 12월 10일(목) — 한국 시간");
     assert.match(readFileSync(new URL("../app/api/talk/route.ts", import.meta.url), "utf8"), /todayState\(new Date\(\)\)/, "route 가 상태 덩어리에 [오늘] 줄을 싣는다");
-    assert.match(readFileSync(new URL("../lib/talk/engine.ts", import.meta.url), "utf8"), /customerText\(final, \{ now: context\.now\?\.\(\) \}\)/, "엔진이 오늘을 넣어 손님 글을 고친다");
+    assert.match(readFileSync(new URL("../lib/talk/engine.ts", import.meta.url), "utf8"), /customerText\(final, \{ now: context\.now\?\.\(\)(?:, message: input\.message)? \}\)/, "엔진이 오늘을 넣어 손님 글을 고친다");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

@@ -1,5 +1,6 @@
 import raw from "../../data/talk/customer-words.json";
 import { shapeLightQuestions } from "./light-questions";
+import { hasFinalConsonant } from "../josa";
 
 /*
  * 손님이 읽는 글의 기술 말 거르기 — 낱말은 data/talk/customer-words.json 한 곳.
@@ -9,7 +10,7 @@ import { shapeLightQuestions } from "./light-questions";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -52,6 +53,25 @@ const EARLIER = WORDS.internal.earlierTopic.map((pattern) => new RegExp(pattern)
  */
 export const SOURCE_SENTENCE_RULE: string = WORDS.source.rule;
 const SOURCE_PAREN = new RegExp(WORDS.source.paren, "g");
+/*
+ * ⑥-2 한 말풍선에 출처 문장은 하나(2026-12-10 점검 10차 20 '부가가치세법 제36조 제1항 제2호 기준이에요. 국세청 안내와 국가법령정보센터 기준이에요.').
+ *   문단(빈 줄로 나뉜 덩어리 = 말풍선)마다 출처 문장('<이름> 기준이에요.')이 둘 이상이면 마지막 자리에 하나로 — 'A와 B 기준이에요.'(받침에 맞게 와/과, 이름에 이미 와/과가 있으면 쉼표).
+ *   같은 이름은 한 번. 날짜 기준 · 문장 속 기준은 출처 문장이 아니다(표 source.notName). 규칙 시험: scripts/rule-source-own-sentence.test.ts 4번
+ */
+const SOURCE_SENTENCE = new RegExp(WORDS.source.sentence), NOT_SOURCE_NAME = new RegExp(WORDS.source.notName);
+const sourceName = (sentence: string) => { const name = sentence.trim().match(SOURCE_SENTENCE)?.[1]?.trim(); return name && !NOT_SOURCE_NAME.test(name) ? name : null; };
+const joinNames = (names: readonly string[]) => (names.length === 2 && !names.some((name) => /[와과]\s/.test(name) || name.includes(",")) ? `${names[0]}${hasFinalConsonant(names[0]!) ? "과" : "와"} ${names[1]}` : names.join(", "));
+export function mergeSourceSentences(text: string): string {
+  return text.split(/(\n[ \t]*\n)/).map((block) => {
+    const lines = block.split("\n").map((line) => { const lead = line.match(/^\s*/)?.[0] ?? ""; return { lead, sentences: line.trim() ? line.trim().split(/(?<=[.!?。])\s+/) : [] }; });
+    const spots = lines.flatMap((line, row) => line.sentences.flatMap((sentence, col) => (sourceName(sentence) ? [{ row, col, name: sourceName(sentence)! }] : [])));
+    if (spots.length < 2) return block;
+    const names = [...new Set(spots.map((spot) => spot.name))], last = spots.at(-1)!;
+    for (const spot of spots) lines[spot.row]!.sentences[spot.col] = spot === last ? `${joinNames(names)} 기준이에요.` : "";
+    return lines.map((line) => ({ ...line, sentences: line.sentences.filter(Boolean) })).filter((line, row) => line.sentences.length || !spots.some((spot) => spot.row === row))
+      .map((line) => (line.sentences.length ? `${line.lead}${line.sentences.join(" ")}` : line.lead)).join("\n");
+  }).join("");
+}
 const internalIn = (sentence: string) => WORDS.internal.sentences.some((word) => sentence.includes(word));
 const earlierIn = (text: string) => EARLIER.some((pattern) => pattern.test(text));
 /** 문장 하나 → 남길 문장(빼면 '') */
@@ -141,11 +161,11 @@ export function plainPhrasing(text: string): string {
 }
 
 /** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥), 줄을 건넌 괄호는 한 줄로(⑦), 오늘과 어긋난 날수 문장은 뺀다(⑧ — now 를 넣었을 때). 괄호 안 영문 식별자는 빼고 약어엔 쉬운 말(⑨), 겹친 조건 · 괄호 전화번호는 고친다(⑩), 가벼운 질문 답의 고정 말은 코드가(lib/talk/light-questions.ts). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
-export function customerText(text: string, options: { now?: Date } = {}): string {
-  return shapeLightQuestions(cleanCustomerText(plainPhrasing(plainLatin(text)), options));
+export function customerText(text: string, options: { now?: Date; /** 이 차례의 손님 말 — 있을 때만 가벼운 질문 답의 고정 말을 맞춘다(엔진 · lib/talk/light-questions.ts) */ message?: string } = {}): string {
+  return shapeLightQuestions(cleanCustomerText(plainPhrasing(plainLatin(text)), options), options.message);
 }
 function cleanCustomerText(text: string, options: { now?: Date }): string {
-  const once = dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`);
+  const once = mergeSourceSentences(dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`));
   if (!internalIn(once) && !ASIDE.test(once) && !earlierIn(once)) return once;
   const lines = once.split("\n").map((line) => {
     if (!line.trim()) return line;

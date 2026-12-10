@@ -80,16 +80,16 @@ async function main() {
     for (const file of ["app/plan/talk/Talk.tsx", "app/plan/talk/TalkCards.tsx", "components/talk-compare-card.tsx", "components/talk-compare-all.tsx"]) assert.ok(!read(file).includes("bindLineBreaks("), `${file}: 글자 묶음만(bindLineBreaks)으로 그리는 곳 — boundText 로`);
   });
 
-  rule("4) 여는 괄호는 nowrap 묶음 안에 뒤 글자와 함께 · 묶음은 NOWRAP_MAX 자 이하 · 이어 붙이면 원래 글", () => {
-    assert.ok(mod?.lineBreakRuns && mod.NOWRAP_MAX, "lineBreakRuns · NOWRAP_MAX");
-    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX;
+  rule("4) 여는 괄호는 nowrap 묶음 안에 뒤 글자와 함께 · 묶음은 폭 상한(NOWRAP_MAX_EM) 이하 · 이어 붙이면 원래 글", () => {
+    assert.ok(mod?.lineBreakRuns && mod.NOWRAP_MAX_EM && mod.widthEm, "lineBreakRuns · NOWRAP_MAX_EM · widthEm");
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm;
     const long = "가나다라마바사아자차카타파하가나다(가나다라마바사아자차카타파하)입니다 · 재단(052-289-2300)에서";
     for (const text of [...cells, ...ROUND9, long]) {
       const runs = runsOf(text);
       assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
       for (const run of runs) {
         const plain = [...run.text.split(WJ).join("")];
-        if (run.keep) assert.ok(plain.length <= max, `묶음 ${plain.length}자 > ${max}: '${run.text}'`);
+        if (run.keep) assert.ok(width(run.text) <= max, `묶음 ${width(run.text)}em > ${max}: '${run.text}'`);
         plain.forEach((char, index) => {
           if ("([（「『【".includes(char)) {
             assert.ok(run.keep, `여는 괄호가 묶음 밖: '${run.text}' (${text})`);
@@ -105,6 +105,91 @@ async function main() {
     assert.match(view, /data-nobreak=""/, "묶음 표식");
     assert.match(view, /whiteSpace: "nowrap"/, "묶음은 white-space: nowrap");
     assert.match(view, /lineBreakRuns\(text\)/, "boundText 는 lineBreakRuns 로");
+  });
+
+  /*
+   * 5) 2026-12-10 점검 10차 14 · 17 · 22(운영 3aa9e13f iOS 앱): 괄호 둘레 묶음 뒤에도 빈칸 없는 낱말 안에서 줄이 바뀌었다 —
+   *    "복합상표 총 226," / "400원(관납료 …"(12자 상한이 숫자 가운데를 잘랐고 WebKit 은 ',' 뒤에서 바꾼다) · "연 4.72%" / "예요." · "7천만" / "원," · "기준으로는 '" / "어벤져스: …".
+   *    규칙 하나: 줄은 빈칸에서만 바뀐다. 숫자 · 괄호 · 따옴표 · 기호가 든 낱말은 통째로 한 묶음(폭 상한 이하일 때), 숫자 낱말 + 단위 낱말(표 data/talk/line-breaks.json)은 U+00A0 으로 이은 한 묶음.
+   *    상한보다 넓은 낱말은 조각으로 나누되 어느 조각도 상한을 넘지 않고, 조각 사이는 줄바꿈 자리(wbr)다. 말뭉치 = 10차 세 글 + 확인 화면(/dev/talk-cards)의 숫자 든 글 모두 + 가격 줄 모양
+   */
+  rule("5) 빈칸에서만 줄바꿈 — 기호 든 낱말은 한 묶음 · 숫자 + 단위는 한 묶음 · 이어 붙이면 원래 글 · 묶음은 폭 상한 이하", () => {
+    assert.ok(mod?.lineBreakRuns && mod.NOWRAP_MAX_EM && mod.widthEm, "lineBreakRuns · NOWRAP_MAX_EM · widthEm");
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm;
+    const table = JSON.parse(read("data/talk/line-breaks.json")) as { maxRunEm: number; units: string[] };
+    assert.equal(max, table.maxRunEm, "상한은 표 한 곳");
+    const ROUND10 = [
+      "문자상표 총 149,400원 · 복합상표 총 226,400원(관납료 · 부가세 포함)",
+      "울산 카페는 소상공인 정책자금 중 아래 두 가지가 먼저 맞아요. 금리는 2026년 4분기 기준(10월 10일부터 적용)이에요.\n\n1. 일반경영안정자금: 업력과 상관없이 소상공인이 받을 수 있어요. 한도는 7천만 원, 5년(거치 2년), 금리는 연 4.72%예요. 은행에서 대출받는 방식이에요.\n2. 청년고용연계자금: 업력 3년 미만이고 대표가 만 39세 이하인 청년이면 받을 수 있어요. 한도는 7천만 원, 5년, 금리는 연 4.12%예요.",
+      "이번 주말(12~13일)에 새로 개봉하는 영화는 검색에서 확실히 확인하지 못했어요. 12월 개봉작을 정리한 기사 기준으로는 '어벤져스: 둠스데이'와 '듄: 파트 3'가 12월 16일 개봉을 앞두고 있다고 해요. 이 두 편은 이번 주말이 아니라 다음 주 개봉이에요.",
+    ];
+    const fixture = read("app/dev/talk-cards/TalkCardsFixture.tsx");
+    for (const text of ROUND10) assert.ok(fixture.includes(JSON.stringify(text).slice(1, -1)), `확인 화면 ?wrap=1 에 10차 글: ${text.slice(0, 30)}`);
+    const fromFixture = [...fixture.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((match) => JSON.parse(`"${match[1]}"`) as string).filter((text) => /\d/.test(text) && /[가-힣]/.test(text));
+    const ROWS = ["월 150,000원", "1년 1,200,000원(월 100,000원꼴)", "합계 90,000원(관납료 포함)", "최저 3만 원 수준 · 평균 12만 원 정도 · 최고 24만 원 이상", "1분류 출원 대리 수수료 150,000원(부가세 별도) · 등록 성공 보수 별도", "보증금 1,000만 원 / 월 55만 원(VAT 별도)", "1일 2시간 · 주 3회 · 3개월 과정 45만 원"];
+    const corpus = [...ROUND10, ...fromFixture, ...ROWS, ...REAL, ...ROUND9, ...cells];
+    assert.ok(fromFixture.length >= 10, `확인 화면 글 ${fromFixture.length}개`);
+    /** 묶어야 할 낱말 — 숫자 · 괄호 · 따옴표 · 기호가 든 빈칸 없는 낱말(끝의 마침표 · 물음표 · 느낌표 · 쌍점은 빼고 본다 · 한 글자 낱말은 안에 줄바꿈 자리가 없다) */
+    const special = (token: string) => [...token].length > 1 && /[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z]/.test(token.replace(/[.?!…:;]+$/, ""));
+    const numberToken = /\d[\d,.]*[십백천만억조]*$/;
+    let tokens = 0, pairs = 0;
+    for (const text of corpus) {
+      const runs = runsOf(text);
+      const joined = runs.map((run) => run.text).join("");
+      assert.equal(joined.split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
+      for (const run of runs) if (run.keep) assert.ok(width(run.text) <= max, `묶음 폭 ${width(run.text).toFixed(2)}em > ${max}: '${run.text}'`);
+      // 원문 글자마다 어느 조각인지(묶음 글자는 원문에 없다)
+      const owner: number[] = [];
+      runs.forEach((run, index) => { for (const char of run.text) if (char !== WJ) owner.push(index); });
+      assert.equal(owner.length, [...text].length, `글자 수: ${text}`);
+      const chars = [...text];
+      // (가) 기호 든 낱말은 한 묶음 — 원문을 빈칸으로 나눈 낱말
+      let at = 0;
+      for (const piece of text.split(/([ \t\n]+)/)) {
+        const length = [...piece].length;
+        if (piece && !/^[ \t\n]+$/.test(piece) && special(piece) && width(piece) <= max) {
+          tokens++;
+          const ids = new Set(owner.slice(at, at + length));
+          assert.equal(ids.size, 1, `낱말이 조각 사이에서 갈림: '${piece}' (${text.slice(0, 40)})`);
+          assert.ok(runs[[...ids][0]!]!.keep, `낱말이 묶음 밖: '${piece}'`);
+        }
+        at += length;
+      }
+      // (나) 숫자 낱말 + 빈칸 하나 + 단위 낱말 → 한 묶음, 사이는 줄이 안 바뀌는 빈칸
+      const words = text.split(" ");
+      let offset = 0;
+      for (let k = 0; k + 1 < words.length; k++) {
+        const word = words[k]!.split(/[\t\n]/).at(-1)!, next = words[k + 1]!.split(/[\t\n]/)[0]!;
+        const start = offset + [...words[k]!].length - [...word].length;
+        offset += [...words[k]!].length + 1;
+        if (!word || !numberToken.test(word) || !/\d/.test(word)) continue;
+        const unit = table.units.find((name) => !name.includes(" ") && next.startsWith(name) && /^[^A-Za-z]{0,4}$/.test(next.slice(name.length)) && ([...next.slice(name.length)].filter((char) => /[가-힣]/.test(char)).length <= 3));
+        if (!unit || width(`${word} ${next}`) > max) continue;
+        pairs++;
+        const space = start + [...word].length;
+        assert.equal(chars[space], " ", `빈칸 자리: ${word} ${next}`);
+        assert.equal(owner[space - 1], owner[space + 1], `숫자와 단위가 갈림: '${word} ${next}' (${text.slice(0, 40)})`);
+        const run = runs[owner[space]!]!;
+        assert.ok(run.keep && run.text.includes(`${NBSP}`), `숫자 + 단위 사이는 줄이 안 바뀌는 빈칸: '${run.text}'`);
+      }
+    }
+    assert.ok(tokens >= 60 && pairs >= 8, `잰 낱말 ${tokens} · 숫자 + 단위 ${pairs}`);
+    // 10차 그대로 — 갈렸던 자리
+    const runOf = (text: string, part: string) => runsOf(text).find((run) => run.text.split(WJ).join("").includes(part));
+    assert.ok(runOf(ROUND10[0]!, "226,400원(관납료")?.keep, "'226,400원(관납료' 한 묶음");
+    assert.ok(runOf(ROUND10[1]!, "4.72%예요.")?.keep, "'4.72%예요.' 한 묶음");
+    assert.ok(runOf(ROUND10[1]!, `7천만${NBSP}원,`)?.keep, "'7천만 원,' 한 묶음(줄이 안 바뀌는 빈칸)");
+    assert.ok(runOf(ROUND10[2]!, "'어벤져스:")?.keep, "\"'어벤져스:\" 한 묶음");
+    assert.ok(runOf(ROUND10[2]!, "둠스데이'와")?.keep, "\"둠스데이'와\" 한 묶음");
+    // 상한보다 넓은 낱말 — 조각마다 상한 이하 · 여는 괄호는 조각 첫머리(뒤 글자와 함께) · 조각 사이는 줄바꿈 자리(wbr)
+    for (const wide of ["울산신용보증재단(052-289-2300)에서", "가나다라마바사아자차카타파하가나다(가나다라마바사아자차카타파하)입니다", "https://www.example.com/very/long/path/1234567890", "1,234,567,890,123,456,789원"]) {
+      const runs = runsOf(`안내는 ${wide} 확인`);
+      for (const run of runs) if (run.keep) assert.ok(width(run.text) <= max, `넓은 낱말 조각 ${width(run.text).toFixed(2)}em: '${run.text}'`);
+      const inside = runs.filter((run) => !/^[ \t\n]|[ \t\n]$/.test(run.text) && run.text.trim());
+      assert.ok(inside.slice(1).some((run) => run.wbr), `넓은 낱말 조각 사이 줄바꿈 자리: ${wide}`);
+    }
+    // 화면: wbr 조각 앞에 <wbr />
+    assert.match(read("components/bound-text.tsx"), /run\.wbr \? <wbr \/> : null/, "boundText: 조각 사이 줄바꿈 자리");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

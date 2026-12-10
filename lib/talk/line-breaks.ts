@@ -1,3 +1,5 @@
+import breaksTable from "../../data/talk/line-breaks.json";
+
 /*
  * 화면에 그리는 글의 줄바꿈 묶기 — 말풍선 · 비교 카드 줄이 같은 함수를 쓴다(저장된 글 · 복사되는 글은 그대로, 그릴 때만).
  * 2026-12-10 점검 8차 3 · 4 · 14 · 17: 저장된 글에는 줄바꿈이 없는데 화면에서 "1. 어떤 형태로 하실 생각인가요? (" / "혼자 운영하는 …" ·
@@ -22,67 +24,109 @@ export function bindLineBreaks(text: string): string {
 
 /*
  * 줄이 안 바뀌는 묶음(nowrap) — 2026-12-10 점검 9차 2 · 6 · 14 · 17 · 20: WORD JOINER 를 넣었는데도 iOS 앱(WebKit · word-break: keep-all · text-wrap: pretty)에서
- *   "팔고 싶으세요? (" / "명품 좋아하는 …" · "226,400원(" / "관납료 · …" · "3천만 원(" / "5년)이고" · "공급대가(" / "매출) 합계가"처럼 여는 괄호가 줄 끝에 남았다.
- *   유니코드 줄바꿈 종류에 기대지 않는다: 여는 괄호 + 뒤 낱말(다음 빈칸이나 닫는 괄호까지), 닫는 괄호 앞 낱말 + 닫는 괄호 + 붙은 조사를 white-space: nowrap 묶음으로 그린다.
- *   묶음은 NOWRAP_MAX 자까지 — 그보다 길면(320px 화면에서 옆으로 넘칠 수 있다) 괄호와 바로 옆 한 글자만 묶는다(여는 괄호는 늘 뒤 글자 하나 이상과 같은 묶음).
+ *   "팔고 싶으세요? (" / "명품 좋아하는 …" · "226,400원(" / "관납료 · …"처럼 여는 괄호가 줄 끝에 남았다 → 괄호 둘레를 white-space: nowrap 묶음으로.
+ * 2026-12-10 점검 10차 14 · 17 · 22: 괄호 둘레만 묶자 WebKit 이 빈칸 없는 낱말 안에서 줄을 바꿨다 — "복합상표 총 226," / "400원(관납료 …"(12자 상한이 숫자 가운데를 잘랐고
+ *   ',' 뒤가 줄바꿈 자리) · "연 4.72%" / "예요." · "7천만" / "원," · "기준으로는 '" / "어벤져스: …". 유니코드 줄바꿈 종류에 기대지 않는 규칙 하나 — 줄은 빈칸(빈칸 · 탭 · 줄바꿈)에서만 바뀐다:
+ *     (가) 숫자 · 괄호 · 따옴표 · 기호가 든 빈칸 없는 낱말(끝의 . ? ! : 는 빼고 본다)은 통째로 한 묶음
+ *     (나) 숫자 낱말 + 빈칸 하나 + 단위 낱말(표 data/talk/line-breaks.json units — '7천만 원' · '3만 원' · '5 곳')은 그 빈칸을 U+00A0 으로 바꾼 한 묶음
+ *     (다) 묶음 폭은 표의 maxRunEm 이하(widthEm 어림 — 320px 화면 가장 좁은 글 자리 실측에서). 더 넓은 낱말은 여는 괄호 앞 · 닫는 괄호와 쉼표 뒤(없으면 상한 자리)에서
+ *          조각으로 나누고, 조각 사이는 줄바꿈 자리(wbr — boundText 가 그린다). 어느 조각도 상한을 넘지 않는다(옆으로 넘침 없음)
+ *     (라) 예전 규칙 그대로 — 여는 괄호는 뒤 글자와 같은 조각 · '·' · ',' · ')'로 줄이 시작하지 않는다(bindLineBreaks)
  * 화면 쪽: components/bound-text.tsx boundText · 규칙 시험: scripts/rule-line-break-binding.test.ts · scripts/ui-rules.d/line-break-binding.mjs
  */
-export const NOWRAP_MAX = 12;
+type BreakTable = { maxRunEm: number; units: string[]; unitTailMax: number };
+const BREAKS = breaksTable as unknown as BreakTable;
+export const NOWRAP_MAX_EM: number = BREAKS.maxRunEm;
 const OPENERS = "([（「『【", CLOSERS = ")]）」』】";
-const SPACE = /\s/;
-export type LineBreakRun = { text: string; keep: boolean };
+/** 묶음 하나 — keep: 줄이 안 바뀌는 묶음(nowrap) · wbr: 바로 앞 조각과 빈칸 없이 붙었지만 그 사이가 줄바꿈 자리(넓은 낱말을 나눈 곳) */
+export type LineBreakRun = { text: string; keep: boolean; wbr?: boolean };
 
-/** 글자 i 와 i+1 사이를 붙일지(true = 그 사이에서 줄을 바꾸지 않는다) — 넉넉한 묶음 */
-function glueOf(chars: readonly string[], minimal: boolean): boolean[] {
-  const glue = new Array<boolean>(Math.max(0, chars.length - 1)).fill(false);
-  const word = (c: string | undefined) => c !== undefined && !SPACE.test(c);
-  for (let i = 0; i < chars.length; i++) {
-    const c = chars[i]!;
-    if (OPENERS.includes(c)) {
-      // 여는 괄호 → 뒤 낱말(빈칸 · 닫는 괄호 전까지, 닫는 괄호는 함께)
-      for (let j = i; j + 1 < chars.length && word(chars[j + 1]) && (minimal ? j === i : true); j++) {
-        glue[j] = true;
-        if (CLOSERS.includes(chars[j + 1]!) || OPENERS.includes(chars[j + 1]!)) break;
-      }
-    }
-    if (CLOSERS.includes(c)) {
-      // 앞 낱말 → 닫는 괄호(빈칸 · 여는 괄호 뒤까지)
-      for (let j = i - 1; j >= 0 && word(chars[j]) && (minimal ? j === i - 1 : true); j--) {
-        glue[j] = true;
-        if (OPENERS.includes(chars[j]!)) break;
-      }
-      // 닫는 괄호 → 붙은 조사(한글 · 빈칸 전까지)
-      for (let j = i; j + 1 < chars.length && /[가-힣]/.test(chars[j + 1]!) && (minimal ? j < i + 2 : true); j++) glue[j] = true;
-    }
+/**
+ * 글 폭 어림(글자 크기 배수) — 진짜 WebKit 실측(2026-12-10 · 말풍선 글꼴 16px: 한글 0.865 · 숫자 0.61 · % 0.906 · 영문 a 0.53 · m 0.85 · A 0.65 · W 0.95 · 쉼표 · 마침표 · 따옴표 0.28 · 괄호 0.36 · 빈칸 0.26)보다
+ * 조금 넓게: 한글 · 한자 · 전각 · 그림 글자 0.9, 숫자 0.62, 영문 소문자 0.66 · 대문자 0.82, % 0.92, 빈칸 0.27, 그 밖 기호 0.45. 묶음 글자(U+2060)는 0
+ */
+export function widthEm(text: string): number {
+  let sum = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0)!;
+    if (char === WORD_JOINER || code === 0xfe0f) continue;
+    if (/[0-9]/.test(char)) sum += 0.62;
+    else if (/[a-z]/.test(char)) sum += 0.66;
+    else if (/[A-Z]/.test(char)) sum += 0.82;
+    else if (char === "%") sum += 0.92;
+    else if (/[ \u00a0\t]/.test(char)) sum += 0.27;
+    else if (code < 0x2190 && !/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(char)) sum += 0.45;
+    else sum += 0.9;
   }
-  return glue;
+  return Math.round(sum * 100) / 100;
+}
+const SPACE_RUN = /^[ \t\n\r]+$/;
+/** 묶어야 할 낱말 — 한글 · 영문 글자가 아닌 글자(숫자 · 괄호 · 따옴표 · % · ~ · , · - · / · 그림 글자 …)가 든 낱말. 끝의 . ? ! : 는 빼고 본다. 한 글자 낱말('·')은 안에 줄바꿈 자리가 없다 */
+const special = (token: string) => [...token].length > 1 && /[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z]/.test(token.replace(/[.?!…:;]+$/, ""));
+const NUMBER_WORD = /\d[\d,.]*[십백천만억조]*$/;
+const UNITS = [...BREAKS.units].sort((a, b) => b.length - a.length);
+/** tokens[at](숫자 낱말) 뒤에 빈칸 하나씩 끼고 이어지는 단위 — 맞으면 단위가 차지한 낱말 수 */
+function unitAfter(tokens: readonly string[], at: number): number {
+  const word = tokens[at]!;
+  if (!/\d/.test(word) || !NUMBER_WORD.test(word)) return 0;
+  for (const unit of UNITS) {
+    const words = unit.split(" ");
+    const fits = words.every((part, k) => {
+      const sep = tokens[at + 1 + 2 * k], next = tokens[at + 2 + 2 * k];
+      if (sep !== " " || next === undefined) return false;
+      if (k < words.length - 1) return next === part;
+      if (!next.startsWith(part)) return false;
+      const tail = next.slice(part.length);
+      return !/[A-Za-z]/.test(tail) && [...tail].filter((char) => /[가-힣]/.test(char)).length <= BREAKS.unitTailMax;
+    });
+    if (fits) return words.length;
+  }
+  return 0;
+}
+/** 상한보다 넓은 낱말을 조각으로 — 여는 괄호 앞 · 닫는 괄호와 쉼표 · '·' · '/' 뒤를 먼저, 없으면 상한 안 가장 먼 자리(여는 괄호 바로 뒤 · 닫는 괄호 · 쉼표 바로 앞은 피한다) */
+function splitWide(token: string): string[] {
+  const chars = [...token], out: string[] = [];
+  let start = 0;
+  while (start < chars.length) {
+    if (widthEm(chars.slice(start).join("")) <= NOWRAP_MAX_EM) { out.push(chars.slice(start).join("")); break; }
+    let best = -1, soft = -1;
+    for (let k = start + 1; k < chars.length; k++) {
+      if (widthEm(chars.slice(start, k).join("")) > NOWRAP_MAX_EM) break;
+      const before = chars[k - 1]!, after = chars[k]!;
+      if (OPENERS.includes(before) || CLOSERS.includes(after) || /[,，·.%]/.test(after)) continue;
+      soft = k;
+      if (OPENERS.includes(after) || CLOSERS.includes(before) || /[,，·/]/.test(before)) best = k;
+    }
+    const cut = best > start ? best : soft > start ? soft : start + 1;
+    out.push(chars.slice(start, cut).join(""));
+    start = cut;
+  }
+  return out;
 }
 
 /**
- * 그릴 조각 — 괄호 둘레는 keep(줄이 안 바뀌는 묶음), 나머지는 그대로. 조각마다 bindLineBreaks 를 거친 글이라 이어 붙여 묶음 글자를 빼면 원래 글이다.
- * 묶음은 NOWRAP_MAX 자를 넘지 않는다. 괄호가 없으면 조각 하나
+ * 그릴 조각 — 기호 든 낱말 · 숫자 + 단위는 keep(줄이 안 바뀌는 묶음), 나머지는 그대로. 조각마다 bindLineBreaks 를 거친 글이라
+ * 이어 붙여 묶음 글자(U+2060)를 빼고 U+00A0 을 빈칸으로 돌리면 원래 글이다. keep 조각은 NOWRAP_MAX_EM 폭 이하. 묶을 낱말이 없으면 조각 하나
  */
 export function lineBreakRuns(text: string): LineBreakRun[] {
   if (!text) return [{ text, keep: false }];
-  const chars = [...text];
-  if (!chars.some((c) => OPENERS.includes(c) || CLOSERS.includes(c))) return [{ text: bindLineBreaks(text), keep: false }];
-  const wide = glueOf(chars, false), tight = glueOf(chars, true);
-  // 넉넉한 묶음 중 NOWRAP_MAX 를 넘는 것은 좁은 묶음(괄호와 바로 옆 글자)으로
-  const glue = [...wide];
-  for (let start = 0; start < chars.length;) {
-    let end = start;
-    while (end < glue.length && glue[end]) end++;
-    if (end - start + 1 > NOWRAP_MAX) for (let k = start; k < end; k++) glue[k] = tight[k]!;
-    start = end + 1;
+  const tokens = text.split(/([ \t\n\r]+)/);
+  const runs: LineBreakRun[] = [];
+  const push = (run: LineBreakRun) => {
+    const last = runs.at(-1);
+    if (!run.keep && !run.wbr && last && !last.keep) last.text += run.text;
+    else runs.push(run);
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (!token) continue;
+    if (SPACE_RUN.test(token) || !special(token)) { push({ text: token, keep: false }); continue; }
+    const units = unitAfter(tokens, i);
+    const joined = units ? tokens.slice(i, i + 1 + 2 * units).map((piece) => (piece === " " ? NBSP : piece)).join("") : "";
+    if (units && widthEm(joined) <= NOWRAP_MAX_EM) { push({ text: joined, keep: true }); i += 2 * units; continue; }
+    if (widthEm(token) <= NOWRAP_MAX_EM) { push({ text: token, keep: true }); continue; }
+    splitWide(token).forEach((piece, index) => push({ text: piece, keep: special(piece), ...(index ? { wbr: true } : {}) }));
   }
-  const out: LineBreakRun[] = [];
-  let piece = "", keep = false;
-  const flush = () => { if (piece) out.push({ text: piece, keep }); piece = ""; };
-  for (let i = 0; i < chars.length; i++) {
-    const inRun = (i > 0 && glue[i - 1]) || (i < glue.length && glue[i]);
-    if (Boolean(inRun) !== keep || (keep && i > 0 && !glue[i - 1])) { flush(); keep = Boolean(inRun); }
-    piece += chars[i];
-  }
-  flush();
-  return out.map((run) => ({ text: bindLineBreaks(run.text), keep: run.keep }));
+  if (runs.length === 1 && !runs[0]!.keep) return [{ text: bindLineBreaks(text), keep: false }];
+  return runs.map((run) => ({ ...run, text: bindLineBreaks(run.text) }));
 }
