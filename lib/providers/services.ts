@@ -22,7 +22,9 @@ export type PriceSource = { id: string; name: string; reader: string; url: strin
   /** JSON-LD 읽는 법이 고르는 상품 이름 */ pick?: string[];
   /** 시세 표 읽는 법 — 값 줄 이름(기기값 · 구매가 …) · 줄 이름 앞에 붙는 종류 말. label 은 이 페이지 줄의 종류(표의 kinds 이름 — 카드 제목이 덮는다) */ rowsOf?: string[]; label?: string;
   /** 이 페이지 줄을 '곳'으로 세는 법 — places: 줄마다 다른 업체 · 지점(찾아줘세무사 · 사무실 지점) / plans: 한 업체의 요금제(사이트 하나 = 한 곳, 기본) / guide: 한 사이트가 안내하는 시세 */
-  rows?: RowCount };
+  rows?: RowCount;
+  /** 그 페이지가 스스로 적은 부가세 기준(포함 · 별도) — 줄 가격 글에 표시가 없을 때 이 출처 줄의 기준. vatSaid 는 그 페이지의 말 그대로(2026-12-10 점검 11차 14 · scripts/rule-pick-always-guides.test.ts) */
+  vat?: "included" | "excluded"; vatSaid?: string };
 export type RowCount = "places" | "plans" | "guide";
 /**
  * 서비스 안의 종류(비상주 사무실 · 1인 소호 자리 / 카드 단말기 · 키오스크 · 포스) — 손님이 한 종류를 말하면 그 종류 페이지(sources.label)의 줄만, 카드 제목은 줄의 종류를 모두 덮는다.

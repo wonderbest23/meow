@@ -37,7 +37,9 @@
           "url": "https://www.findsemusa.com/hub/{page}",
           "pages": "findsemusa-hubs",
           "unit": "월 기장료",
-          "rows": "places"
+          "rows": "places",
+          "vat": "included",
+          "vatSaid": "기장료는 부가세 포함 월 요금이고, 수수료 견적을 요청하면 여러 세무사가 보낸 금액을 한 화면에서 비교할 수 있어요."
         }
       ],
       "zero": {
@@ -79,7 +81,9 @@
           "url": "https://reg.help-me.kr/pricing/%EB%B2%95%EC%9D%B8%EC%84%A4%EB%A6%BD/%EC%A3%BC%EC%8B%9D%ED%9A%8C%EC%82%AC-%EC%9D%BC%EB%B0%98",
           "unit": "대행 수수료",
           "area": "전국",
-          "self": true
+          "self": true,
+          "vat": "included",
+          "vatSaid": "수수료 240,900 원 — 기본 수수료 219,000 원 · 부가가치세 21,900 원(수수료 묶음 안에 부가가치세가 들어 있다)"
         },
         {
           "id": "helpme-corp-llc",
@@ -88,7 +92,9 @@
           "url": "https://reg.help-me.kr/pricing/%EB%B2%95%EC%9D%B8%EC%84%A4%EB%A6%BD/%EC%9C%A0%ED%95%9C%ED%9A%8C%EC%82%AC-%EC%9D%BC%EB%B0%98",
           "unit": "대행 수수료",
           "area": "전국",
-          "self": true
+          "self": true,
+          "vat": "included",
+          "vatSaid": "수수료 383,900 원 — 기본 수수료 349,000 원 · 부가가치세 34,900 원(수수료 묶음 안에 부가가치세가 들어 있다)"
         },
         {
           "id": "k-incorp",
@@ -141,7 +147,9 @@
           "url": "https://mark-up.kr/cost-guide.php",
           "unit": "한 분류 출원 비용",
           "area": "전국",
-          "self": true
+          "self": true,
+          "vat": "included",
+          "vatSaid": "1개 상품류, 지정상품 10개 기준이며 특허청 관납료와 부가세가 모두 포함된 금액입니다."
         },
         {
           "id": "helpme-trademark",
@@ -150,7 +158,9 @@
           "url": "https://trademark.help-me.kr/pricing",
           "unit": "한 분류 출원 비용",
           "area": "전국",
-          "self": true
+          "self": true,
+          "vat": "included",
+          "vatSaid": "관납료 상표출원 관납료 46,000원 x 1개 류 · 수수료(부가세 포함) 상표출원 수수료 66,000원 x 1개 류"
         },
         {
           "id": "markinfo",
@@ -159,7 +169,9 @@
           "url": "https://markinfo.kr/info/services",
           "unit": "한 분류 출원 비용",
           "area": "전국",
-          "self": true
+          "self": true,
+          "vat": "included",
+          "vatSaid": "1상표 1분류 기준이며, 부가가치세(VAT)가 포함된 금액입니다."
         }
       ],
       "zero": {
@@ -251,9 +263,9 @@
             "{region} 소호오피스 월 임대료"
           ],
           "zero": {
-            "say": "비상주(주소만 쓰는) 사무실 값은 공개돼 있으니, 원하시면 그 값을 보여 드리거나 아래 사무실 계약 신청서로 신청하실 수 있어요.",
+            "say": "비상주(주소만 쓰는) 사무실 값은 공개돼 있으니, 보여 드리거나 아래 사무실 계약 신청서로 바로 신청하실 수 있어요.",
             "needs": "apply",
-            "else": "비상주(주소만 쓰는) 사무실 값은 공개돼 있으니, 원하시면 그 값을 보여 드리거나 업체에 보낼 문의 글을 써 드릴게요."
+            "else": "비상주(주소만 쓰는) 사무실 값은 공개돼 있는데, 보여 드릴까요?"
           }
         }
       ]
@@ -523,5 +535,5 @@
       }
     }
   ],
-  "sources_about": "sources: 가격을 공개한 페이지를 코드가 직접 읽는 곳(lib/providers/seed.ts). url 의 {page} 는 pages 표(data/providers/sources/*.json)에서 지역으로 고른다. robots.txt 가 막은 곳은 넣지 않는다(2026-12-09 확인: bisangju.com 은 모든 봇을 막아 뺐고, stage9.co.kr 은 AI 쓰임을 막아 뺐다). 빈 줄([])은 가격을 모아 둔 공개 페이지를 아직 못 찾은 서비스 — 웹 검색으로만 찾는다 2026-12-09 4차: 법인설립(헬프미 · 코워크시티 법인설립지원센터) · 상표(상표맨 · 헬프미 상표) · 단말기(포스커넥트 안내 시세)를 더했다 — 모두 robots.txt 가 열어 둔 공개 가격 페이지. area 전국 = 지역이 없는 온라인 대행 · 기기 줄, self = 읽는 페이지가 곧 가격 페이지. 크몽(로고)은 페이지 아래에 자동 수집 금지를 적어 두어 넣지 않았고, 숨고는 우리 읽기를 막았고(403), 간판 · 통신판매업 신고 대행은 가격을 적은 공개 페이지를 찾지 못했다."
+  "sources_about": "sources: 가격을 공개한 페이지를 코드가 직접 읽는 곳(lib/providers/seed.ts). url 의 {page} 는 pages 표(data/providers/sources/*.json)에서 지역으로 고른다. robots.txt 가 막은 곳은 넣지 않는다(2026-12-09 확인: bisangju.com 은 모든 봇을 막아 뺐고, stage9.co.kr 은 AI 쓰임을 막아 뺐다). 빈 줄([])은 가격을 모아 둔 공개 페이지를 아직 못 찾은 서비스 — 웹 검색으로만 찾는다 2026-12-09 4차: 법인설립(헬프미 · 코워크시티 법인설립지원센터) · 상표(상표맨 · 헬프미 상표) · 단말기(포스커넥트 안내 시세)를 더했다 — 모두 robots.txt 가 열어 둔 공개 가격 페이지. area 전국 = 지역이 없는 온라인 대행 · 기기 줄, self = 읽는 페이지가 곧 가격 페이지. 크몽(로고)은 페이지 아래에 자동 수집 금지를 적어 두어 넣지 않았고, 숨고는 우리 읽기를 막았고(403), 간판 · 통신판매업 신고 대행은 가격을 적은 공개 페이지를 찾지 못했다. vat · vatSaid: 그 페이지가 스스로 적은 부가세 기준(included · excluded)과 그 말 — 2026-12-10 각 페이지를 GET 해서 확인한 것만(코워크시티 지점 목록 · 작심스페이스 · 크몽 · 포스커넥트는 값의 부가세 기준을 적지 않았고, 코워크시티 법인설립지원센터는 상품마다 JSON-LD 가 따로 적어 줄 글에 이미 있다). 줄 가격 글에 표시가 없을 때만 쓴다(lib/providers/tools.ts shownRanking)"
 }

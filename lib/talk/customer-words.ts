@@ -1,5 +1,6 @@
 import raw from "../../data/talk/customer-words.json";
 import { shapeLightQuestions } from "./light-questions";
+import { numberedItemsOnOwnLines } from "./list-items";
 import { hasFinalConsonant } from "../josa";
 
 /*
@@ -162,7 +163,8 @@ export function plainPhrasing(text: string): string {
 
 /** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥), 줄을 건넌 괄호는 한 줄로(⑦), 오늘과 어긋난 날수 문장은 뺀다(⑧ — now 를 넣었을 때). 괄호 안 영문 식별자는 빼고 약어엔 쉬운 말(⑨), 겹친 조건 · 괄호 전화번호는 고친다(⑩), 가벼운 질문 답의 고정 말은 코드가(lib/talk/light-questions.ts). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
 export function customerText(text: string, options: { now?: Date; /** 이 차례의 손님 말 — 있을 때만 가벼운 질문 답의 고정 말을 맞춘다(엔진 · lib/talk/light-questions.ts) */ message?: string } = {}): string {
-  return shapeLightQuestions(cleanCustomerText(plainPhrasing(plainLatin(text)), options), options.message);
+  // 번호 목록 줄은 제 줄에(2026-12-10 점검 11차 2 — lib/talk/list-items.ts) → 그다음 가벼운 질문 모양
+  return shapeLightQuestions(numberedItemsOnOwnLines(cleanCustomerText(plainPhrasing(plainLatin(text)), options)), options.message);
 }
 function cleanCustomerText(text: string, options: { now?: Date }): string {
   const once = mergeSourceSentences(dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`));

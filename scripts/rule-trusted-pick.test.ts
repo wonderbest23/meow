@@ -97,7 +97,7 @@ async function main() {
     assert.doesNotMatch(plain.pick!.text, /후기/);
     const reviewed = rankRows([{ name: "가", price: "월 3만 원", url: at("a.kr"), reviews: 1204 }, { name: "나", price: "월 4만 원", url: at("b.kr") }]);
     assert.equal(reviewed.pick?.text, "가장 저렴하고 후기 1,204개예요");
-    for (const text of Object.values(PICK_TEXT.reason)) assert.ok(/[가-힣]/.test(text) && !/[A-Za-z]/.test(text.replace(/\{n\}/g, "")), `이유 글은 한국어: ${text}`);
+    for (const text of Object.values(PICK_TEXT.reason)) assert.ok(/[가-힣]/.test(text) && !/[A-Za-z]/.test(text.replace(/\{\w+\}/g, "")), `이유 글은 한국어: ${text}`);
   });
 
   await rule("4) 후기 수는 출처 페이지의 수만 — 읽는 법이 읽은 수 · 웹 검색 줄은 결과 글에 적힌 수일 때만", async () => {
@@ -166,9 +166,10 @@ async function main() {
     assert.doesNotMatch(notMost, /후기도/, "373개가 더 많으면 후기 문장 없음");
     const tie = pickSentence(rankRows([{ name: "코워크시티 강남점", price: "1년 330,000원", url: at("a.kr"), reviews: 9 }, { name: "작심스페이스 역삼점", price: "1년 330,000원", url: at("b.kr"), reviews: 3 }]));
     assert.equal(tie, "가장 저렴한 값(1년 330,000원)인 곳 중 후기가 가장 많은 곳은 코워크시티 강남점이에요.");
-    // 픽이 없으면 문장 없음
+    // 픽이 없으면 픽 문장은 없고, 같은 값이면 같음 문장 하나(2026-12-10 점검 11차 10 · 12 — 길잡이 없는 목록 없음 · scripts/rule-pick-always-guides.test.ts)
     const none = tools.priceTail(office, [{ name: "코워크시티 A", price: "1년 330,000원", url: "https://www.coworkcity.co.kr/offices/a", count: "places" }, { name: "코워크시티 B", price: "1년 330,000원", url: "https://www.coworkcity.co.kr/offices/b", count: "places" }], [], "", { label: "비상주 사무실" });
-    assert.doesNotMatch(none, /가장 저렴한/, none);
+    assert.doesNotMatch(none, /가장 저렴한 곳은|인 곳 중/, none);
+    assert.ok(none.includes("가장 저렴한 값은 1년 330,000원이고, 두 곳이 같아요. 다니기 편한 곳으로 고르시면 돼요."), none);
     for (const text of [tail, most, tie]) assert.doesNotMatch(text, BANNED, text);
   });
 
@@ -280,9 +281,13 @@ async function main() {
     assert.equal(card.compare.items[0]!.pick, "가장 저렴해요");
     const tail = tools.priceTail(corp, real, [], "", { label: "법인 설립 대행 비용" });
     assert.ok(tail.includes("가장 저렴한 곳은 수수료 240,900원(공과금 155,000원 별도)인 헬프미 주식회사 일반이에요."), tail);
-    // 코워크시티 값이 26.5만 원(→ 291,500, 21% 차이)이어도 픽 · 22만 원(→ 242,000, 0.5% 차이 · 한쪽만 모름)이면 픽 없음
+    // 코워크시티 값이 22만 원(→ 242,000, 0.5% 차이)이어도 — 헬프미 페이지가 수수료 묶음 안에 부가가치세를 적어(services.json helpme-corp vat: included) 두 기준을 모두 안다 → 헬프미가 픽
+    // (2026-12-10 점검 11차: 예전에는 헬프미 기준을 '모름'으로 봐 픽이 없었다)
     const close = tools.priceCompareCard(corp, "법인 설립 대행 비용", "", [{ ...real[0]!, price: "건당 220,000원(부가세 별도)" }, real[1]!], "corp2")!;
-    assert.ok(!close.compare.items.some((item) => item.pick), JSON.stringify(close.compare.items.map((item) => [item.sub, item.pick])));
+    assert.equal(close.compare.items[0]!.pick, "가장 저렴해요", JSON.stringify(close.compare.items.map((item) => [item.sub, item.pick])));
+    // 출처 표에 기준이 없는 사이트의 줄이면 그대로 모름 → 픽 없음 · 모름 문장
+    const odd = [{ ...real[0]!, price: "건당 220,000원(부가세 별도)" }, { ...real[1]!, url: "https://odd.example.kr/corp" }];
+    assert.ok(!tools.priceCompareCard(corp, "법인 설립 대행 비용", "", odd, "corp3")!.compare.items.some((item) => item.pick), "기준 모름 · 0.5% 차이");
     for (const text of [PICK_TEXT.reason.cheapestVat, PICK_TEXT.reason.cheapestReviewsVat, PICK_TEXT.reason.tieReviewsVat, PICK_TEXT.say.cheapestVat, PICK_TEXT.say.tieVat]) assert.doesNotMatch(text, BANNED, text);
   });
 

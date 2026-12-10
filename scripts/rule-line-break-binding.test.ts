@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
  *   4) 2026-12-10 점검 9차 2 · 6 · 14 · 17 · 20: WORD JOINER 를 넣고도 iOS WebKit 에서 '(' 가 줄 끝에 남았다 — 유니코드 줄바꿈 종류에 기대지 않는 묶음(lineBreakRuns):
  *      여는 괄호는 모두 keep 조각(nowrap) 안에 뒤 글자 하나 이상과 함께 · 닫는 괄호는 앞 글자와 함께 · keep 조각은 NOWRAP_MAX 자 이하(320px 넘침 없음) · 이어 붙이면 원래 글 ·
  *      boundText 는 keep 조각을 data-nobreak + white-space: nowrap 으로 그린다
+ *   5) 10차 — 빈칸에서만 줄바꿈  6) 11차 — 숫자 묶음은 앞 짧은 말과 한 묶음 · 날짜는 통째로
  */
 let failed = 0;
 function rule(name: string, body: () => void) {
@@ -149,9 +150,11 @@ async function main() {
         const length = [...piece].length;
         if (piece && !/^[ \t\n]+$/.test(piece) && special(piece) && width(piece) <= max) {
           tokens++;
-          const ids = new Set(owner.slice(at, at + length));
-          assert.equal(ids.size, 1, `낱말이 조각 사이에서 갈림: '${piece}' (${text.slice(0, 40)})`);
-          assert.ok(runs[[...ids][0]!]!.keep, `낱말이 묶음 밖: '${piece}'`);
+          const ids = [...new Set(owner.slice(at, at + length))];
+          // 하나만 예외(6 · 11차 '240,900원(공과금 155,000원'): 끝의 '(짧은 말'이 뒤 숫자와 묶이면 여는 괄호 앞에서 둘로 — 뒤 조각은 여는 괄호로 시작하고 줄바꿈 자리(wbr)다
+          const split = ids.length === 2 && /^[([（「『【]/.test(runs[ids[1]!]!.text) && runs[ids[1]!]!.wbr === true && /[([（「『【][가-힣]{1,4}$/.test(piece);
+          assert.ok(ids.length === 1 || split, `낱말이 조각 사이에서 갈림: '${piece}' (${text.slice(0, 40)})`);
+          for (const id of ids) assert.ok(runs[id]!.keep || (split && id === ids[0] && !special(runs[id]!.text)), `낱말이 묶음 밖: '${piece}'`);
         }
         at += length;
       }
@@ -190,6 +193,77 @@ async function main() {
     }
     // 화면: wbr 조각 앞에 <wbr />
     assert.match(read("components/bound-text.tsx"), /run\.wbr \? <wbr \/> : null/, "boundText: 조각 사이 줄바꿈 자리");
+  });
+
+  /*
+   * 6) 2026-12-10 점검 11차(iOS 앱): 숫자 묶음 앞의 짧은 말이 줄 끝에 홀로 남았다 — '월 결제' / '40,000원' · '복합상표 총' / '226,400원' · '최고' / '24만 원 이상' · '만' / '39세' ·
+   *    '신용평점' / '839점' · '(공과금' / '155,000원 별도)', 날짜가 갈렸다 — '2027년 6월' / '30일(수)' · '5월 1일~5월' / '31일'.
+   *    규칙 하나: 숫자로 시작하는 묶음(숫자 + 단위 포함)은 바로 앞 짧은 말 하나(여는 괄호 + 한글 1~4자, 숫자 없음)와 줄이 안 바뀌는 빈칸으로 한 묶음,
+   *    빈칸 하나로 이어진 날짜 낱말(숫자 + 년 · 월 · 일로 시작)은 통째로 한 묶음 — 둘 다 폭 상한 이하일 때만(넘으면 따로 · 예전 규칙). 말뭉치 = 11차 글 + 확인 화면 글 모두
+   */
+  rule("6) 숫자 묶음은 앞 짧은 말과 한 묶음 · 날짜는 통째로 — 폭 상한 이하일 때, 아니면 그래서 따로", () => {
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm;
+    const ROUND11: Array<[string, string]> = [
+      ["월 결제 40,000원", `결제${NBSP}40,000원`],
+      ["복합상표 총 226,400원", `총${NBSP}226,400원`],
+      ["최고 24만 원 이상", `최고${NBSP}24만${NBSP}원`],
+      ["만 39세", `만${NBSP}39세`],
+      ["신용평점 839점", `신용평점${NBSP}839점`],
+      ["(공과금 155,000원 별도)", `(공과금${NBSP}155,000원`],
+      ["2027년 6월 30일(수)", `2027년${NBSP}6월${NBSP}30일(수)`],
+      ["5월 1일~5월 31일", `5월${NBSP}1일~5월${NBSP}31일`],
+    ];
+    const fixture = read("app/dev/talk-cards/TalkCardsFixture.tsx");
+    const plainRun = (run: { text: string }) => run.text.split(WJ).join("");
+    for (const [phrase, want] of ROUND11) {
+      assert.ok(fixture.includes(phrase), `확인 화면 ?wrap=1 에 11차 글: ${phrase}`);
+      for (const text of [phrase, `안내는 ${phrase} 기준이에요.`]) {
+        const run = runsOf(text).find((item) => plainRun(item).includes(want));
+        assert.ok(run?.keep, `한 묶음 '${want.replace(/\u00a0/g, "␣")}' — ${JSON.stringify(runsOf(text).map((item) => plainRun(item)))}`);
+      }
+    }
+    // 말뭉치 전체 — 짧은 말 + 빈칸 + 숫자 묶음: 같은 묶음이거나, 붙이면 상한을 넘는다
+    const LABEL = /^[([（「『【]?[가-힣]{1,4}$/, DATE = /^[([（]?\d{1,4}(?:년|월|일)/;
+    const fromFixture = [...fixture.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((match) => JSON.parse(`"${match[1]}"`) as string).filter((text) => /\d/.test(text) && /[가-힣]/.test(text));
+    let labels = 0, dates = 0;
+    for (const text of [...ROUND11.map(([phrase]) => phrase), ...fromFixture, ...REAL, ...ROUND9]) {
+      const runs = runsOf(text);
+      const owner: number[] = [];
+      runs.forEach((run, index) => { for (const char of run.text) if (char !== WJ) owner.push(index); });
+      const words = text.split(/([ \t\n]+)/);
+      let at = 0;
+      const spans = words.map((word) => { const span = { word, at, end: at + [...word].length }; at = span.end; return span; });
+      for (let k = 2; k < spans.length; k += 2) {
+        const label = spans[k - 2]!, gap = spans[k - 1]!, num = spans[k]!;
+        if (gap.word !== " " || !/^[([（]?\d/.test(num.word)) continue;
+        if (k >= 4 ? !/^[ \t\n]+$/.test(spans[k - 3]!.word) : k !== 2) continue;
+        const numRun = runs[owner[num.at]!]!;
+        if (DATE.test(label.word) && DATE.test(num.word)) {
+          dates++;
+          const together = owner[label.end - 1] === owner[num.at];
+          assert.ok(together || width(`${plainRun(runs[owner[label.end - 1]!]!)} ${plainRun(numRun)}`) > max, `날짜가 갈림: '${label.word} ${num.word}' (${text.slice(0, 40)})`);
+          continue;
+        }
+        if (!LABEL.test(label.word)) continue;
+        labels++;
+        const together = owner[label.end - 1] === owner[num.at];
+        assert.ok(together || width(`${label.word} ${plainRun(numRun)}`) > max, `짧은 말과 숫자가 갈림: '${label.word} ${num.word}' (${text.slice(0, 40)})`);
+        if (together) assert.ok(numRun.keep && plainRun(numRun).includes(`${label.word}${NBSP}`), `사이는 줄이 안 바뀌는 빈칸: '${plainRun(numRun)}'`);
+      }
+      for (const run of runs) if (run.keep) assert.ok(width(run.text) <= max, `묶음 폭 ${width(run.text)}em: '${run.text}'`);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
+    }
+    assert.ok(labels >= 20 && dates >= 4, `잰 짧은 말 ${labels} · 날짜 ${dates}`);
+    // 실제 줄 글 — '(공과금'이 앞 값에 붙어 있으면 여는 괄호 앞에서 나눠 '(공과금 155,000원'을 한 묶음(앞 조각과 사이는 줄바꿈 자리)
+    const dues = runsOf("수수료 240,900원(공과금 155,000원 별도)").map((run) => ({ ...run, text: plainRun(run) }));
+    const duesRun = dues.find((run) => run.text.startsWith("(공과금"));
+    assert.ok(duesRun?.keep && duesRun.wbr && duesRun.text === `(공과금${NBSP}155,000원`, JSON.stringify(dues));
+    assert.ok(dues.some((run) => run.keep && run.text.endsWith("240,900원")), JSON.stringify(dues));
+    // 붙이지 않는 것 — 5자 넘는 말 · 숫자 든 말 · 줄 첫머리가 아닌 짧은 말 조각(앞에 빈칸 없이 붙은 말) · 상한을 넘는 묶음
+    const apart = (text: string, left: string, right: string) => !runsOf(text).some((run) => plainRun(run).includes(`${left}${NBSP}${right}`));
+    assert.ok(apart("신용평점이요 839점", "신용평점이요", "839점"), "5자 넘는 말");
+    assert.ok(apart("2호선 3번 출구", "2호선", "3번"), "숫자 든 말은 짧은 말이 아니다");
+    assert.ok(apart("수수료 1,234,567,890,123원", "수수료", "1,234,567,890,123원"), "붙이면 상한을 넘는다");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

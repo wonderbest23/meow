@@ -47,7 +47,8 @@ async function main() {
         assert.equal(caution, row.cautions.filter((line) => !MONEY.test(line)).length ? `주의할 점: ${row.cautions.filter((line) => !MONEY.test(line)).join(" ")}` : "", `${row.id}/${kind?.label ?? "-"}: 서비스 주의만 — ${text}`);
         assert.doesNotMatch(text, HOST, `${row.id}/${kind?.label ?? "-"}: 주소 날것 — ${text}`);
         const last = text.split("\n\n").at(-1) ?? "";
-        const want = (tools.zeroNextLine as (r: unknown, have: unknown, kinds?: readonly string[]) => string)(row, { apply: apply && (row.next === "tax" || row.next === "office") }, kind ? [kind.label] : []);
+        // 못 찾은 차례 · 신청하겠다는 말 없음 → 신청 카드 없음(2026-12-10 점검 11차 11 · scripts/rule-apply-card-needs-rows.test.ts) — 끝줄은 카드 없는 길(else)
+        const want = (tools.zeroNextLine as (r: unknown, have: unknown, kinds?: readonly string[]) => string)(row, { apply: false }, kind ? [kind.label] : []);
         assert.equal(last, want, `${row.id}/${kind?.label ?? "-"}: 끝줄 ${last}`);
         const scopedSources = row.sources.filter((source) => !kind || !source.label || source.label === kind.label);
         if (scopedSources.length) assert.ok(scopedSources.some((source) => text.includes(source.name)), `${row.id}/${kind?.label ?? "-"}: 찾아본 곳은 표의 이름으로 — ${text}`);
@@ -73,7 +74,8 @@ async function main() {
     const desk = ((office.kinds ?? []) as Kind[]).find((kind) => kind.label.includes("소호"))!;
     const said = "부산 서면에서 1인 소호오피스를 구하고 있어요. 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요";
     const text = await zeroTurn("1인 소호오피스", said, true, ["https://www.coworkcity.co.kr/offices"], "부산 서면");
-    assert.equal(text, [tools.PRICE_SAY.noneIntro("부산 서면", desk.label, ""), "주의할 점: 사업자등록 주소로 쓸 수 있는지 계약 전에 꼭 물어보세요.", desk.zero!.say].join("\n\n"), text);
+    // 신청하겠다는 말이 없는 못 찾은 차례 — 신청 카드 없이 가장 가까운 길(비상주 값을 보여 드릴지) 한 문장(2026-12-10 점검 11차 11)
+    assert.equal(text, [tools.PRICE_SAY.noneIntro("부산 서면", desk.label, ""), "주의할 점: 사업자등록 주소로 쓸 수 있는지 계약 전에 꼭 물어보세요.", desk.zero!.else].join("\n\n"), text);
     assert.doesNotMatch(text, /부가세|월 값/, "7차 11 의 가격 주의 줄(부가세 · 계약 기간 월 값)이 없다");
     assert.match(desk.zero!.say, /비상주/);
   });

@@ -50,13 +50,14 @@ async function main() {
   await rule("2) 못 찾은 답의 끝줄 = 다음 길(줄마다) · 그 일이 이 차례에 없으면 else 줄", async () => {
     for (const row of PRICED_SERVICES as Row[]) {
       const service = row.id === "other" ? "꽃 배달 대행" : row.names[0] ?? row.label;
-      for (const apply of [true, false]) for (const image of [true, false]) {
-        const text = await zeroTurn(service, `${service} 가격을 비교해 주세요`, { apply, image });
+      // 신청하겠다는 말(asks)도 칸 — 못 찾은 차례의 신청 카드는 그 말이 있을 때만(2026-12-10 점검 11차 11 · scripts/rule-apply-card-needs-rows.test.ts)
+      for (const apply of [true, false]) for (const image of [true, false]) for (const asks of [true, false]) {
+        const text = await zeroTurn(service, `${service} 가격을 비교해 주세요${asks ? ". 계약 신청까지 하고 싶어요" : ""}`, { apply, image });
         const last = text.split("\n\n").at(-1) ?? "";
-        const want = tools.zeroNextLine(row, { apply: apply && (row.next === "tax" || row.next === "office"), image });
+        const want = tools.zeroNextLine(row, { apply: apply && asks && (row.next === "tax" || row.next === "office"), image });
         assert.ok(want, `${row.id}: 다음 길 글`);
         assert.equal(last, want, `${row.id}(신청 ${apply} · 그림 ${image}) 끝줄: ${text}`);
-        if (row.zero?.needs === "apply" && !(apply && (row.next === "tax" || row.next === "office"))) assert.doesNotMatch(last, /신청서/, `${row.id}: 신청 카드 없는 차례에 신청서 말: ${last}`);
+        if (row.zero?.needs === "apply" && !(apply && asks && (row.next === "tax" || row.next === "office"))) assert.doesNotMatch(last, /신청서/, `${row.id}: 신청 카드 없는 차례에 신청서 말: ${last}`);
         if (row.zero?.needs === "image" && !image) assert.doesNotMatch(last, /그려/, `${row.id}: 그림 도구 없는 차례에 그려 준다는 말: ${last}`);
       }
     }
