@@ -8,7 +8,7 @@ import { TALK_LIMITS } from "./config";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
-import { customerText } from "./customer-words";
+import { customerText, dropUnaskedSelfConduct } from "./customer-words";
 import { businessLineIn, businessLineTail } from "./business-line";
 import { signPromiseKept } from "../integrations/sign-follow";
 import { openingText } from "./biz-opening";
@@ -64,6 +64,9 @@ export function talkMessages(input: TalkTurnInput, tools: readonly Pick<TalkTool
   return [...past, { role: "user", content: [...(input.attachments ?? []), ...(codeAsk ? [{ type: "text" as const, text: CODE_ASK_NOTE }] : []), { type: "text", text: input.state }, ...(said.trim() ? [{ type: "text", text: said }] : [])] }];
 }
 
+/** 상태 덩어리에 돌고 있는 일 · 기다리는 승인 요청이 있는가(lib/talk/stop.ts runningWorkState · lib/talk/tools.ts 승인 요청 줄 — 없으면 '[대기 중인 승인 요청] 없어요') */
+const workOnScreen = (state: string): boolean => state.includes("[돌고 있는 일]") || (state.includes("[대기 중인 승인 요청]") && !state.includes("[대기 중인 승인 요청] 없어요"));
+
 export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Promise<TalkTurnResult> {
   const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, tail: [] as string[], reused: [] as string[], message: input.message, owed: undefined as (() => string) | undefined, opening: false as boolean | undefined });
   // 카드를 냈는지 센다(보기 칩이 카드와 겹치지 않게) — 도구는 context.emit 으로 낸다
@@ -79,6 +82,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 이 사업의 첫마디 차례(save_facts 가 정한다 — lib/talk/biz-opening.ts) — 저장 · 짐작을 알리는 문장은 어디에 있든 뺀다(2026-12-11 점검 19차 2)
     if (reason !== "failed" && turn.opening) final = openingText(final);
     if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message });
+    // 내가 누르고 멈추는 것을 말하는 문장은 그 일을 하는 차례에만 — 카드를 냈거나 돌고 있는 일 · 기다리는 승인 요청이 있거나 이번 말이 부탁일 때(2026-12-11 점검 21차 20 · scripts/rule-self-conduct-only-when-asked.test.ts)
+    if (reason !== "failed") final = dropUnaskedSelfConduct(final, { acted: turn.cards > 0 || workOnScreen(input.state), message: input.message });
     // 사업으로 잇는 한 줄(상태 덩어리가 준 문장)이 답에 있으면 맨 끝 문단에 그 한 문장만 — 같은 문단의 다른 권유 · 만들 것 목록은 뺀다(2026-12-10 점검 12차 22 · lib/talk/business-line.ts)
     if (reason !== "failed") final = businessLineTail(final, businessLineIn(input.state));
     // 같은 차례 약속('이어서 서명 링크 카드를 띄울게요')인데 서명 카드가 없으면 그 문장을 지우고 무엇이 필요한지 한 문장(2026-12-10 점검 13차 23 · lib/integrations/sign-follow.ts)

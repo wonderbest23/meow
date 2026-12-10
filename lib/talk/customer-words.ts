@@ -12,7 +12,7 @@ import { hasFinalConsonant } from "../josa";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; results: string[]; clause: string; fact: string; restate: string; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; results: string[]; clause: string; fact: string; restate: string; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] }; selfConduct: { sentences: string[]; askAction: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -243,6 +243,29 @@ function cleanCustomerText(text: string, options: { now?: Date }): string {
     const sentences = line.trim().split(/(?<=[.!?。])\s+/), cleaned = sentences.map(cleanSentence);
     // 알리는 여는 말은 바로 뒤 문장이 빠졌을 때만 함께 뺀다(뒤에 진짜 내용이 오면 남는다)
     const kept = cleaned.filter((sentence, index) => sentence && !(ANNOUNCE.test(sentence) && index + 1 < sentences.length && !cleaned[index + 1])).join(" ");
+    return kept ? `${lead}${kept}` : null;
+  }).filter((line): line is string => line !== null);
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+}
+
+/*
+ * ⑪ 내가 누르고 멈추는 것을 말하는 문장은 그 일을 하는 차례에만(2026-12-11 손님 대화 점검 21차 20 — "부가세 간이과세자는 세금계산서를 발행할 수 있어요?"에
+ *   "세금계산서 발행은 직접 눌러야 하는 단계라서, 발행할 때는 제가 대신 누르지 않고 그 앞에서 멈춰요."). 대화 지침의 '누가 누르나' 덩어리(lib/agent/press-promise.ts)가
+ *   물은 차례엔 말하지 말라고 적지만(모델 몫), 새어 나오면 손님 글이 되는 한 곳(lib/talk/engine.ts close)에서 코드가 뺀다.
+ *   acted: 이 차례에 카드를 냈거나 상태 덩어리에 돌고 있는 일 · 기다리는 승인 요청이 있다 · message: 이번 손님 말 — 부탁하는 말(표 selfConduct.askAction)이면 그대로.
+ *   문장 표: data/talk/customer-words.json selfConduct.sentences. 손님이 누르는 것을 알려 주는 문장('업체 줄을 누르면 …')은 걸리지 않는다. 규칙 시험: scripts/rule-self-conduct-only-when-asked.test.ts
+ */
+const SELF_CONDUCT = WORDS.selfConduct.sentences.map((pattern) => new RegExp(pattern)), ASK_ACTION = WORDS.selfConduct.askAction.map((pattern) => new RegExp(pattern));
+const selfConductIn = (text: string) => SELF_CONDUCT.some((pattern) => pattern.test(text));
+/** 이번 손님 말이 일을 부탁하는 말인가('해 주세요' · '해줘' · '해 줄 수 있어요?' · '부탁' · '맡길게요') */
+export const asksForAction = (message: string): boolean => ASK_ACTION.some((pattern) => pattern.test(message.trim()));
+/** 그냥 물은 차례면 내가 누르고 멈추는 것을 말하는 문장을 뺀 글 — 줄 · 문단 모양은 그대로, 비게 된 말풍선은 빠진다. 바뀐 것이 없으면 같은 글 */
+export function dropUnaskedSelfConduct(text: string, turn: { acted: boolean; message: string }): string {
+  if (turn.acted || asksForAction(turn.message) || !selfConductIn(text)) return text;
+  const lines = text.split("\n").map((line) => {
+    if (!selfConductIn(line)) return line;
+    const lead = line.match(/^\s*/)?.[0] ?? "";
+    const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !selfConductIn(sentence)).join(" ");
     return kept ? `${lead}${kept}` : null;
   }).filter((line): line is string => line !== null);
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");

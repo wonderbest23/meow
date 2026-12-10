@@ -54,6 +54,9 @@ export function bindLineBreaks(text: string): string {
  *     (타) 숫자 + 단위는 뒤에 괄호 무리가 붙어도 한 묶음 — 단위 뒤 조사 수에서 괄호 무리를 빼고, 통째로 넓으면 괄호 앞에서 나눈다(괄호 쪽이 다음 줄로)
  *     (파) 따옴표 제목(‘…’ · “…” · '…')도 꺾쇠 제목처럼 무리(표 groups)
  *     (하) 고르는 말 사이 ' / '의 앞 빈칸은 줄이 안 바뀌는 빈칸 — '/'로 시작하는 줄 없음('·' · ','와 같다)
+ * 2026-12-11 점검 21차 1 ~ 4 · 6 · 16(iOS 앱): '…어디쯤인가요? (집' / '근처 · 상가 밀집 지역 · …' · '포스커넥트 안내 시세 · 카드 단말기' / '유선':
+ *     (긴 괄호 무리) 쉼표 마디처럼 ' · ' · ' / ' 마디도 낱말 셋 이하면 한 묶음 — 여는 괄호로 시작하는 첫 마디가 더 길면 여는 괄호 낱말 + 다음 낱말만 한 묶음
+ *     (더) 마침표 · 물음표 없이 끝나는 글(이름 · 제목 줄)의 글 끝 ' · ' 뒤 마디(낱말 2~3개)는 한 묶음. 모두 폭 상한 이하일 때만
  */
 type BreakGroup = { open: string; close: string; maxWords: number };
 type BreakTable = { maxRunEm: number; bubbleRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; groupScanMax: number; groups: BreakGroup[] };
@@ -342,8 +345,9 @@ export function lineBreakRuns(text: string, max: number = NOWRAP_MAX_EM): LineBr
     const starts = at === 0 || OPENERS.includes(first.text[0]!) ? k : k + 2;
     const segments: Array<[number, number]> = [];
     let from = starts;
+    // 마디 끝 — 쉼표로 끝나는 낱말, 또는 바로 뒤가 가름 낱말 ' · ' · ' / '(고르는 말 무리 — 2026-12-11 점검 21차 1 '(집' / '근처 · 상가 밀집 지역 · …')
     for (let j = starts; j <= end; j += 2) {
-      if (j === end || /[,，]$/.test(items[j]!.text)) { segments.push([from, j]); from = j + 2; }
+      if (j === end || /[,，]$/.test(items[j]!.text) || /^[·/]$/.test(items[j + 2]?.text ?? "")) { segments.push([from, j]); from = j + 2; }
     }
     for (const [first, e] of segments.reverse()) {
       // 마디가 가름 글자 낱말 하나('·' · ',' · '/')로 시작하면 그 글자는 빼고 묶는다 — 묶음이 '·'로 시작하면 그 줄이 '·'로 시작한다.
@@ -351,10 +355,28 @@ export function lineBreakRuns(text: string, max: number = NOWRAP_MAX_EM): LineBr
       const s = /^[·,，/]$/.test(items[first]!.text) && first + 2 <= e ? first + 2 : first;
       const words = items.slice(s, e + 1).filter((_, index) => index % 2 === 0);
       const count = words.reduce((sum, item) => sum + item.text.split(NBSP).length, 0);
-      if (words.length < 2 || count > clauseMax) continue;
+      if (words.length < 2) continue;
+      // 여는 괄호로 시작하는 첫 마디가 길면(낱말 clauseWordsMax 개 넘음) 여는 괄호 낱말과 다음 낱말만 한 묶음 — '(혼자' 가 혼자 줄 끝에 남지 않게(21차)
+      if (count > clauseMax) {
+        const pair = `${words[0]!.text}${NBSP}${words[1]!.text}`;
+        if (s === starts && OPENERS.includes(words[0]!.text[0]!) && words[0]!.text.split(NBSP).length + words[1]!.text.split(NBSP).length === 2 && widthEm(pair) <= max) items.splice(s, 3, { text: pair, kind: "keep", ...(words[0]!.wbr ? { wbr: true } : {}) });
+        continue;
+      }
       const whole = words.map((item) => item.text).join(NBSP);
       // 닫는 괄호 뒤 조사까지 든 마지막 마디가 넘치면 따로 둔다 — 빈칸 없는 낱말('별도)이에요.')은 가르지 않는다(5번 (가))
       if (widthEm(whole) <= max) items.splice(s, e - s + 1, { text: whole, kind: "keep", ...(words[0]!.wbr ? { wbr: true } : {}) });
+    }
+  }
+  // 3-2b) (더) 글 끝 ' · ' 뒤 짧은 마디 — 마침표 · 물음표 없이 끝나는 글(비교 카드 줄 이름 같은 이름 · 제목 줄)의 마지막 가름 낱말 뒤 마디가 낱말 2~clauseWordsMax 개 · 폭 상한 이하면 한 묶음.
+  //      2026-12-11 점검 21차 16: '포스커넥트 안내 시세 · 카드 단말기' / '유선' — 줄은 ' · ' 뒤에서 바뀐다. 문장(말풍선 글)은 그대로
+  if (!/[.!?…。]$/.test(text.trim())) {
+    let dot = -1;
+    for (let k = items.length - 1; k >= 0; k--) if (items[k]!.kind !== "space" && /^[·/]$/.test(items[k]!.text)) { dot = k; break; }
+    const tail = dot >= 0 ? items.slice(dot + 2) : [];
+    if (dot >= 0 && items[dot + 1]?.text === " " && tail.length >= 3 && tail.length % 2 === 1 && tail.every((item, index) => (index % 2 ? item.text === " " : item.kind === "plain" || item.kind === "keep"))) {
+      const words = tail.filter((_, index) => index % 2 === 0), whole = words.map((item) => item.text).join(NBSP);
+      const count = words.reduce((sum, item) => sum + item.text.split(NBSP).length, 0);
+      if (count <= clauseMax && widthEm(whole) <= max) items.splice(dot + 2, tail.length, { text: whole, kind: "keep" });
     }
   }
   // 3-3) (너) 짧은 괄호 무리는 앞 낱말에 붙는다 — 여는 괄호 바로 앞(빈칸 없이 붙은 자리 · 글 가운데의 빈칸 하나)이 줄바꿈 자리면 그 괄호로 줄이 시작한다.
