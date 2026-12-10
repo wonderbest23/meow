@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+/*
+ * 규칙 — 서명 카드는 늘 서명할 그 문서를 같은 차례에 볼 수 있게(문서 카드) 나오고, 손님이 새 조건을 주면 서명할 문서는 그 조건을 담는다. 한 차례에 묻는 것 하나.
+ * 2026-12-10 손님 대화 점검 14차 23(운영 rev 215c3eec):
+ *   1차례 "알바생이랑 근로계약서를 쓰려고 하는데 서명을 받을 수 있게 해 주세요" → "먼저 계약서에 넣을 기본 내용을 여쭤볼게요." + 이름만 물음
+ *     (까닭: 모음함 맨 위에 다른 대화에서 만든 같은 종류 계약서가 있어 '문서 있음'으로 보고 AI 차례로 넘겼다 — lib/integrations/document-asks.ts)
+ *   2차례 이름 · 시급 · 요일 · 시간 · 시작일 → 문서 카드 없이 서명 카드(문서 '근로계약서 김민지' — 예전 빈 계약서) + "카드에서 서명 링크 만들기를 눌러 주세요." + "이대로 서명 링크를 만들까요?"
+ *     (까닭: AI 가 make_document 없이 request_signature(latest)를 불렀고, 도구는 맨 위 문서가 이번 조건을 담았는지 보지 않았다)
+ * 칸(실제 AI 0 · 진짜 엔진 runTalkTurn + 가짜 AI + 진짜 결과물 저장소 · 자체 서명 링크):
+ *   {모음함에 예전 같은 종류 문서(빈 조건) 있음 · 없음} × {2차례 조건을 줌 · 안 줌} × {2차례 AI 가 request_signature 바로 부름 · make_document 먼저}
+ *   1) 1차례 — 표의 묻는 것 전부를 한 번에(AI 0번) · '기본 내용을 여쭤볼게요' 뒤 하나만 묻지 않는다 · 예전 문서가 있으면 새로 만든다는 첫 줄
+ *   2) 서명 카드가 있는 차례에는 늘 그 문서의 문서 카드(같은 문서 번호)
+ *   3) 조건을 준 차례 — 서명할 문서(서명 표의 문서 번호)는 그 조건(이름 · 시급 · 시간 · 날짜)을 모두 담는다 · 예전 빈 문서가 아니다
+ *   4) 서명 카드가 있는 차례의 글 — '카드에서 … 눌러 주세요' · '… 만들까요?' 문장이 없다(묻는 것은 카드의 질문 하나)
+ *   5) 조건 판별 — '기한은 3일로 해 주세요' 같은 서명 설정 말은 조건이 아니다 · 14차 23 2차례 글의 조건
+ */
+let failed = 0;
+async function rule(name: string, body: () => Promise<void> | void) {
+  try { await body(); console.log(`PASS ${name}`); } catch (error) { failed++; console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
+}
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const T1 = "알바생이랑 근로계약서를 쓰려고 하는데 서명을 받을 수 있게 해 주세요";
+const T2_REAL = "이름은 김민지이고, 시급 11,000원에 월·수·금 오후 2시부터 6시까지 일해요. 12월 15일부터 시작해요.";
+const T2 = `${T2_REAL} 가게는 가나카페, 대표는 박사장, 주소는 서울 마포구 합정동 1번지예요.`;
+const TERMS = ["김민지", "11000원", "2시", "6시", "12월", "15일"];
+
+async function main() {
+  const { runTalkTurn } = await import("../lib/talk/engine");
+  const { TALK_TOOLS } = await import("../lib/talk/tools");
+  const { ARTIFACT_TOOLS } = await import("../lib/artifacts/talk");
+  const { MemoryArtifactStore } = await import("../lib/artifacts/store");
+  const asks = await import("../lib/integrations/document-asks");
+  const follow = await import("../lib/integrations/sign-follow");
+  type Ctx = import("../lib/talk/tools").TalkToolContext;
+  type Spec = import("../lib/artifacts/types").DocSpec;
+  const kind = asks.DOCUMENT_ASK_KINDS.find((item) => item.id === "labor-contract")!;
+  const CARD_ASK = new RegExp(follow.SIGN_NEEDS.cardAsk);
+
+  /** 부탁 글을 그대로 담는 작성자(가짜 AI) — 손님이 준 조건이 문서에 들어간다. 사업장 칸은 부탁 글에 있으면 채운다 */
+  const author = { async miniapp() { return null; }, async document(ask: { title: string; brief: string }): Promise<Spec> {
+    const has = (word: string) => ask.brief.includes(word);
+    return { title: ask.title, sections: [{ title: "근로 조건", blocks: [{ type: "paragraph", text: ask.brief }, { type: "table", columns: ["항목", "내용"], rows: [["상호", has("가나카페") ? "가나카페" : "확인 필요"], ["대표자 성명", has("박사장") ? "박사장" : "확인 필요"], ["사업장 주소", has("합정동") ? "서울 마포구 합정동 1번지" : "확인 필요"]] }] }] } as Spec;
+  } };
+  const OLDER: Spec = { title: "아르바이트 근로계약서 (김민지)", sections: [{ title: "근로 조건", blocks: [{ type: "table", columns: ["항목", "내용"], rows: [["근로자", "김민지"], ["시급", "확인 필요"], ["근무", "확인 필요"], ["시작일", "확인 필요"]] }] }] } as Spec;
+
+  type Card = { kind?: string; mode?: string; artifactId?: string; question?: string; ticket?: string };
+  type Step = { text?: string; calls?: Array<{ id: string; name: string; input: Record<string, unknown> }> };
+  const step = (calls: Step["calls"] = []) => ({ ok: true, content: [], text: "", calls, stopReason: calls.length ? "tool_use" : "end_turn", usage: null });
+
+  async function world(older: boolean) {
+    let n = 0;
+    const store = new MemoryArtifactStore(() => new Date(Date.UTC(2026, 11, 10, 3, 0, n)), () => `doc${++n}`.padEnd(12, "0"));
+    if (older) await store.create("o".repeat(64), { kind: "document", title: OLDER.title, planId: null, format: "docx", content: { kind: "document", format: "docx", spec: OLDER }, note: "예전 대화" });
+    const tickets: Array<{ artifactId: string; title: string }> = [];
+    const integrations = {
+      ownSign: true, canText: false, texting: async () => null, templates: async () => [], signing: async () => null, textTicket: async () => "x",
+      document: async (ref: string) => { const rows = (await store.list("o".repeat(64))).filter((row) => row.kind === "document"); const row = ref === "latest" ? rows[0] : rows.find((item) => item.id === ref); return row ? { artifactId: row.id, version: row.version, title: row.title } : null; },
+      signTicket: async (spec: { artifactId: string; title: string }) => { tickets.push(spec); return `ticket-${tickets.length}`; },
+    };
+    const turn = async (message: string, history: Array<{ role: "user" | "assistant"; text: string }>, script: Step[]) => {
+      const events: Array<{ type: string; text?: string; card?: Card }> = [];
+      const said = [...history.filter((item) => item.role === "user").map((item) => item.text), message];
+      const context = { ownerHash: "o".repeat(64), planId: null, said, history, store: { loadPlan: async () => null, save: async () => { throw new Error("no"); } }, remoteAvailable: false, now: () => new Date("2026-12-10T03:00:00Z"), emit: (event: never) => events.push(event),
+        artifacts: { store, author, image: null }, integrations } as unknown as Ctx;
+      let at = 0, calls = 0;
+      const model = async (request: { onText: (text: string) => void }) => { calls += 1; const next = script[at++] ?? {}; if (next.text) request.onText(next.text); return step(next.calls); };
+      const before = tickets.length;
+      await runTalkTurn({ message, history, state: "[상태]" }, { model: model as never, system: "s", tools: [...TALK_TOOLS, ...ARTIFACT_TOOLS] as never, context, maxSteps: 5 });
+      const final = [...events].reverse().find((event) => event.type === "assistant")?.text ?? "";
+      const cards = events.filter((event) => event.type === "card").map((event) => event.card!);
+      return { final, calls, signCards: cards.filter((card) => card.kind === "outbound" && card.mode === "sign"), docCards: cards.filter((card) => card.kind === "artifact"), tickets: tickets.slice(before) };
+    };
+    return { store, turn };
+  }
+  const specOf = async (store: InstanceType<typeof MemoryArtifactStore>, id: string) => { const version = await store.version("o".repeat(64), id); return version?.content.kind === "document" ? version.content.spec : null; };
+  /** 2차례 AI 대본 — 14차 23 그대로(바로 request_signature) · 또는 make_document 먼저 */
+  const RUSH = "김민지 님 이름과 시급 11,000원, 월·수·금 오후 2시~6시, 12월 15일 시작 내용으로 서명 요청을 준비할게요. 카드에서 서명 링크 만들기를 눌러 주세요.\n\n이대로 서명 링크를 만들까요?";
+  const scripts: Record<string, Step[]> = {
+    rush: [{ text: RUSH, calls: [{ id: "s1", name: "request_signature", input: { document: "latest", signer_name: "김민지" } }] }, { text: "이대로 서명 링크를 만들까요?" }],
+    make: [{ text: "계약서를 만들고 서명 링크를 준비할게요.", calls: [{ id: "m1", name: "make_document", input: { title: "김민지 근로계약서", format: "docx", request: `근로계약서 — ${T2}` } }] }, { text: "카드에서 서명 링크 만들기를 눌러 주세요." }],
+  };
+
+  let cells = 0;
+  await rule("1) 1차례 — 표의 묻는 것 전부를 한 번에(AI 0번) · 예전 같은 종류 문서가 있으면 새로 만든다는 첫 줄", async () => {
+    for (const older of [true, false]) {
+      const { turn } = await world(older);
+      const one = await turn(T1, [], [{ text: "알바생 근로계약서를 서명받을 수 있게 준비할게요. 먼저 계약서에 넣을 기본 내용을 여쭤볼게요.\n\n서명하실 알바생의 이름이 필요해요. 이름을 알려 주세요." }]);
+      assert.equal(one.calls, 0, `예전 문서 ${older}: AI 를 불렀다`);
+      assert.equal(one.final, asks.documentAskText(kind, "link", older ? "renew" : "missing"), one.final);
+      for (const [index, ask] of kind.asks.entries()) assert.ok(one.final.includes(`${index + 1}. ${ask}`), `목록 ${ask}`);
+      assert.doesNotMatch(one.final, /여쭤볼게요[\s\S]*이름을 알려 주세요/, "기본 내용을 묻겠다고 하고 하나만 묻지 않는다");
+      assert.equal(one.signCards.length, 0);
+    }
+    // 묻는 것은 계약서가 서명할 수 있게 되는 데 필요한 것 모두 — 사업장 칸(상호 · 대표자 · 주소)도 같은 목록에(나중에 빈 칸으로 다시 묻지 않게)
+    assert.ok(kind.asks.some((ask) => /가게 이름/.test(ask) && /대표자/.test(ask) && /주소/.test(ask)), JSON.stringify(kind.asks));
+    const table = JSON.parse(read("data/talk/document-asks.json")) as { ask?: { missing?: string; renew?: string; next?: Record<string, string> } };
+    assert.ok(table.ask?.missing && table.ask.renew && table.ask.next?.link && table.ask.next.service, "고정 목록 글은 표 한 곳(ask)");
+  });
+
+  await rule("2 · 3 · 4) {예전 문서 있음 · 없음} × {조건 줌 · 안 줌} × {AI 가 바로 서명 · 문서 먼저} — 서명 카드 곁엔 늘 그 문서 카드 · 조건을 준 차례의 서명 문서는 조건을 담는다 · 묻는 것은 카드 하나", async () => {
+    for (const older of [true, false]) for (const terms of [true, false]) for (const way of ["rush", "make"] as const) {
+      const label = `예전 ${older ? "있음" : "없음"} × 조건 ${terms ? "줌" : "안 줌"} × ${way}`;
+      const { store, turn } = await world(older);
+      const history: Array<{ role: "user" | "assistant"; text: string }> = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link", older ? "renew" : "missing") }];
+      const message = terms ? T2 : "이름은 김민지예요. 나머지는 나중에 정할게요.";
+      const two = await turn(message, history, scripts[way]!);
+      cells++;
+      // 2) 서명 카드 곁엔 늘 그 문서 카드(같은 문서 번호)
+      for (const ticket of two.tickets) assert.ok(two.docCards.some((card) => card.artifactId === ticket.artifactId), `${label}: 서명할 문서 ${ticket.title} 의 문서 카드가 같은 차례에 없다 (${JSON.stringify(two.docCards)})`);
+      assert.equal(two.signCards.length, two.tickets.length, `${label}: 서명 카드 = 서명 표`);
+      // 3) 조건을 준 차례 — 서명 문서는 그 조건을 모두 담는다(예전 빈 문서가 아니다)
+      if (terms) {
+        assert.equal(two.signCards.length, 1, `${label}: 서명 카드 하나 — ${two.final}`);
+        const spec = await specOf(store, two.tickets[0]!.artifactId);
+        assert.ok(follow.carriesTerms(spec, TERMS), `${label}: 서명할 문서에 이번 조건이 없다 — ${follow.documentText(spec).slice(0, 120)}`);
+        assert.notEqual(spec?.title, OLDER.title, `${label}: 예전 빈 문서에 서명`);
+      }
+      // 4) 서명 카드가 있는 차례 — 글은 카드를 가리켜 묻지 않는다(묻는 것은 카드의 질문 하나)
+      if (two.signCards.length) {
+        for (const sentence of two.final.split(/(?<=[.!?])\s+/)) assert.ok(!CARD_ASK.test(sentence), `${label}: 카드와 겹치는 문장 '${sentence}' — ${two.final}`);
+        assert.ok(!/눌러 주세요/.test(two.final) && !/만들까요\?/.test(two.final), `${label}: ${two.final}`);
+        assert.equal(two.signCards[0]!.question, "이대로 서명 링크를 만들까요?", "묻는 것은 카드의 질문 하나");
+      }
+    }
+    assert.equal(cells, 8);
+  });
+
+  await rule("5) 조건 판별 — 14차 23 2차례 글의 조건 · 서명 설정 말('기한은 3일로')은 조건이 아니다 · 서명 흐름 밖이면 없음", () => {
+    const history = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }];
+    assert.deepEqual(follow.signTerms({ said: [T1, T2_REAL], history }), ["김민지", "11000원", "2시", "6시", "12월", "15일"]);
+    // 앞 AI 차례가 AI 가 쓴 질문이어도 숫자 조건이 둘 이상이면 조건(운영 14차 23 은 AI 가 이름만 물었다)
+    assert.deepEqual(follow.signTerms({ said: [T1, T2_REAL], history: [{ role: "user", text: T1 }, { role: "assistant", text: "서명하실 알바생의 이름이 필요해요. 이름을 알려 주세요." }] }).length, 6);
+    assert.deepEqual(follow.signTerms({ said: [T1, T2_REAL, "기한은 3일로 해 주세요"], history: [{ role: "assistant", text: "카드를 확인해 주세요." }] }), [], "서명 설정 말");
+    assert.deepEqual(follow.signTerms({ said: ["오늘 매출 120,000원이고 손님 30명이었어요"], history: [] }), [], "서명 흐름 밖");
+    assert.equal(follow.carriesTerms(OLDER, ["김민지", "11000원"]), false, "예전 빈 문서는 시급을 담지 않는다");
+    assert.equal(follow.carriesTerms({ title: "t", sections: [{ title: "s", blocks: [{ type: "paragraph", text: "시급 11,000원 · 오후 2시~6시 · 2026년 12월 15일" }] }] } as never, ["11000원", "2시", "6시", "12월", "15일"]), true, "쉼표 · 빈칸 · 가운뎃점은 견주지 않는다");
+  });
+
+  if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
+  console.log("\nrule-sign-doc-terms: all rules passed");
+}
+void main();

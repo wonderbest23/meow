@@ -1,4 +1,6 @@
+import type { TalkArtifactCard } from "../artifacts/types";
 import type { TalkOutboundCard } from "../integrations/card";
+import raw from "../../data/talk/document-asks.json";
 import type { TalkToolContext } from "../talk/tools";
 import { SIGN_LIMITS } from "./config";
 import { cleanName, squashName } from "./domain";
@@ -20,6 +22,18 @@ export const OWN_SIGN_SHAPE = {
   }, required: ["document"] },
 } as const;
 
+const DOC_LINE = (raw as unknown as { signNeeds: { doc: string } }).signNeeds.doc;
+/**
+ * 서명할 문서 카드 — 이 차례에 그 문서 카드가 아직 없으면 같이 낸다(2026-12-10 점검 14차 23: 서명 카드만 나와 손님이 무엇에 서명받는지 볼 수 없었다).
+ * 문서를 이 차례에 만들었으면(make_document — turn.docs) 이미 있다
+ */
+export async function showSignedDocument(context: TalkToolContext, doc: { artifactId: string; version: number; title: string }, callId: string): Promise<void> {
+  if (context.turn?.docs?.includes(doc.artifactId)) return;
+  const summary = await context.artifacts?.store.read(context.ownerHash, doc.artifactId).then((found) => found?.summary ?? null).catch(() => null);
+  const card: TalkArtifactCard = { kind: "artifact", id: `${callId}-doc`.slice(-120), artifactId: doc.artifactId, what: "document", title: summary?.title ?? doc.title, line: DOC_LINE, version: summary?.version ?? doc.version, ...(summary?.format ? { format: summary.format } : {}), ...(summary && Date.parse(summary.updatedAt) ? { at: Date.parse(summary.updatedAt) } : {}) };
+  context.emit({ type: "card", card });
+  if (context.turn) { (context.turn.docs ??= []).push(doc.artifactId); context.turn.say.push(DOC_LINE); }
+}
 const said = (value: string, lines: readonly string[]) => { const needle = squashName(value); return needle.length > 0 && lines.some((line) => squashName(String(line ?? "")).includes(needle)); };
 const clip = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
@@ -42,7 +56,8 @@ export async function runOwnSignature(context: TalkToolContext, input: Record<st
     { name: "기한", value: `${days}일` },
   ];
   const card: TalkOutboundCard = { kind: "outbound", id: callId, mode: "sign", via: "link", title: "서명 요청", line: `${name}님께 받을 서명 링크를 만들게요.`, emoji: "✍️", site: "", rows, verb: "서명 링크 만들기", question: "이대로 서명 링크를 만들까요?", ticket };
+  await showSignedDocument(context, doc, callId);
   context.emit({ type: "card", card });
-  context.turn?.say.push(`${name}님께 보낼 서명 링크를 준비했어요. 카드에서 [서명 링크 만들기]를 누르면 링크가 생겨요.`);
-  return { status: "waiting_for_approval", sent: false, note: "Only an approval card is shown. No link exists yet - it is made only when the founder taps the card button, and the founder shares it themselves. The signed copy goes to 모음함 when the signer signs. Do not say you sent anything. Your turn ends here." };
+  // 한 차례에 묻는 것 하나(14차 23) — 카드가 제 질문('이대로 서명 링크를 만들까요?')과 단추를 가진다. 글은 코드가 쓴다(narrated — AI 가 앞서 쓴 '카드에서 … 눌러 주세요'는 엔진이 거둔다)
+  return { status: "waiting_for_approval", sent: false, narrated: true, note: "Only an approval card is shown, next to a card of the document to be signed. No link exists yet - it is made only when the founder taps the card button, and the founder shares it themselves. The signed copy goes to 모음함 when the signer signs. Do not say you sent anything. Your turn ends here: write nothing." };
 }

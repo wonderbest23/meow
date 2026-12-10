@@ -62,6 +62,14 @@ async function main() {
     for (const keep of ["울산신용보증재단(전화 052-289-2300)이에요.", "2026년 4분기(10월 10일부터 적용) 기준이에요.", "5년(거치 2년)이에요."]) assert.equal(customerText(keep), keep, keep);
   });
 
+  rule("4-1) 예 · 아니오 질문 끝의 빈 갈래는 뺀다 — '아니면' 뒤가 앞말의 부정뿐일 때만 (14차 17)", () => {
+    // 2026-12-10 점검 14차 17 그대로
+    assert.equal(customerText("만 39세 이하 대표이신가요, 아니면 아닌가요? 맞는 자금을 더 좁혀 드릴게요."), "만 39세 이하 대표이신가요? 맞는 자금을 더 좁혀 드릴게요.");
+    for (const empty of ["아닌가요", "아니신가요", "아니세요", "안 그런가요", "그렇지 않으신가요"]) assert.equal(customerText(`사업자를 내셨나요, 아니면 ${empty}?`), "사업자를 내셨나요?", empty);
+    assert.equal(customerText("직원이 있으신가요 아니면 아닌가요?"), "직원이 있으신가요?", "쉼표 없이");
+    for (const keep of ["혼자 하시나요, 아니면 직원과 함께 하시나요?", "온라인으로 파시나요, 아니면 매장에서 파시나요?", "아니면 아닌 대로 괜찮아요."]) assert.equal(customerText(keep), keep, keep);
+  });
+
   const { GENERAL_STEER } = await import("../lib/talk/prompt");
   const { businessLine } = await import("../lib/talk/business-line");
   rule("5) 돌리는 줄 지침 — 조건 마디 하나까지 · 저장 안 된 앞 대화의 사업 이름 없음", () => {

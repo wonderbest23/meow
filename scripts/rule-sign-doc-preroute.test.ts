@@ -67,8 +67,12 @@ async function main() {
   });
 
   await rule("3) 문서가 이미 있으면 · 서명 말이 없으면 · 표에 없는 문서면 — AI 차례", async () => {
-    const has = await turn("알바생이랑 근로계약서를 쓰려고 하는데 서명을 받을 수 있게 해 주세요", { own: true, doc: { title: "근로계약서 (홍길동)" } });
-    assert.ok(has.calls > 0, "문서가 있으면 AI 가 답한다");
+    const has = await turn("방금 만든 근로계약서로 서명을 받을 수 있게 해 주세요", { own: true, doc: { title: "근로계약서 (홍길동)" } });
+    assert.ok(has.calls > 0, "이번 부탁이 이미 만든 문서를 가리키면 AI 가 답한다");
+    // 2026-12-10 점검 14차 23: 가리키지 않았으면 예전 같은 종류 문서는 이번 부탁의 문서가 아니다 — 새로 만들 목록 전부(AI 0번)
+    const older = await turn("알바생이랑 근로계약서를 쓰려고 하는데 서명을 받을 수 있게 해 주세요", { own: true, doc: { title: "근로계약서 (홍길동)" } });
+    assert.equal(older.final, asks.documentAskText(asks.DOCUMENT_ASK_KINDS[0]!, "link", "renew"), older.final);
+    assert.equal(older.calls, 0);
     const make = await turn("근로계약서 양식 좀 만들어 주세요", { own: true, doc: null });
     assert.ok(make.calls > 0, "서명 말이 없으면 AI 차례");
     const other = await turn("임대차 계약서 서명 받게 해 주세요", { own: true, doc: null });

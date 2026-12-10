@@ -1,6 +1,6 @@
 import raw from "../../data/talk/document-asks.json";
 import type { TalkToolContext } from "../talk/tools";
-import { hasFinalConsonant, withEul } from "../josa";
+import { hasFinalConsonant, withEul, withIGa } from "../josa";
 
 /*
  * 서명을 받으려는데 모음함에 그 문서가 아직 없을 때 — 문서 종류(근로계약서 …)마다 고정된 짧은 목록을 코드가 묻는다(표 한 곳 data/talk/document-asks.json).
@@ -14,7 +14,9 @@ import { hasFinalConsonant, withEul } from "../josa";
 type Kind = { id: string; title: string; names: string[]; asks: string[] };
 export type DocumentAskKind = Kind;
 type Unavailable = { lead: string; make: string; has: string; plain: string };
-const TABLE = raw as unknown as { kinds: Kind[]; signWords: string[]; unavailable: Unavailable };
+type AskText = { missing: string; renew: string; next: { link: string; service: string } };
+const TABLE = raw as unknown as { kinds: Kind[]; signWords: string[]; unavailable: Unavailable; ask: AskText; existing: string[]; terms: { number: string; name: string; minNumbers: number } };
+export const DOCUMENT_ASK_TABLE = TABLE;
 export const DOCUMENT_ASK_KINDS: readonly Kind[] = TABLE.kinds;
 
 const squash = (value: string) => value.replace(/\s+/g, "");
@@ -29,11 +31,14 @@ export function signatureAsk(said: string): Kind | null {
   return kind && TABLE.signWords.some((word) => said.includes(word)) ? kind : null;
 }
 
-/** 고정 목록 글 — 문서가 없다는 한 줄 · 번호 목록 · 만든 뒤 이어지는 것 한 줄(서명 링크 카드 · 서명 요청 카드) */
-export function documentAskText(kind: Kind, via: "link" | "service"): string {
+/**
+ * 고정 목록 글 — 첫 줄(없음 missing · 예전 것은 있지만 이번 부탁의 문서가 아님 renew) · 번호 목록(표의 묻는 것 모두 — 한 번에) · 만든 뒤 이어지는 것 한 줄(서명 링크 카드 · 서명 요청 카드).
+ * 글은 모두 표(data/talk/document-asks.json ask) — 2026-12-10 점검 14차 23
+ */
+export function documentAskText(kind: Kind, via: "link" | "service", lead: "missing" | "renew" = "missing"): string {
   const list = kind.asks.map((ask, index) => `${index + 1}. ${ask}`).join("\n");
-  const next = via === "link" ? "알려 주시면 계약서를 만들고, 이어서 서명 링크 카드를 띄워 드릴게요." : "알려 주시면 계약서를 만들고, 이어서 서명 요청 카드를 띄워 드릴게요.";
-  return `모음함에 ${kind.title}가 아직 없어서 먼저 만들어야 해요. 아래 ${kind.asks.length}가지만 알려 주세요.\n\n${list}\n\n${next}`;
+  const first = TABLE.ask[lead].replaceAll("{title_ga}", withIGa(kind.title)).replaceAll("{title_eul}", withEul(kind.title)).replaceAll("{n}", String(kind.asks.length));
+  return `${first}\n\n${list}\n\n${TABLE.ask.next[via]}`;
 }
 
 /*
@@ -49,18 +54,25 @@ export function documentUnavailableText(kind: Kind, mode: "make" | "has" | "plai
 }
 
 /** 이 글이 코드가 쓴 고정 목록 글인가(어느 종류 · 어느 길이든) — 지난 차례를 배경으로 표시할 때(lib/talk/engine.ts talkMessages · 도구의 wrote) */
-export const isDocumentAskText = (text: string): boolean => DOCUMENT_ASK_KINDS.some((kind) => (["link", "service"] as const).some((via) => text.includes(documentAskText(kind, via))) || (["make", "has", "plain"] as const).some((mode) => text.includes(documentUnavailableText(kind, mode))));
+export const isDocumentAskText = (text: string): boolean => DOCUMENT_ASK_KINDS.some((kind) => (["link", "service"] as const).some((via) => (["missing", "renew"] as const).some((lead) => text.includes(documentAskText(kind, via, lead)))) || (["make", "has", "plain"] as const).some((mode) => text.includes(documentUnavailableText(kind, mode))));
 
-/** 모음함에 그 종류 문서가 있나 — 번호로 가리킨 문서면 있다고 보고, 맨 위 문서(latest)는 제목이 그 종류 이름일 때만 */
-async function hasDocument(integrations: NonNullable<TalkToolContext["integrations"]>, kind: Kind, ref: string): Promise<boolean> {
+/** 이번 말이 이미 만든 문서를 가리키나('모음함에 있는 …' · '방금 만든 …' · '이거' — 표 existing) */
+export const refersExisting = (said: string): boolean => TABLE.existing.some((word) => said.includes(word));
+/**
+ * 모음함에 이번 부탁의 그 종류 문서가 있나 — 번호로 가리킨 문서면 있다. 맨 위 문서(latest)는 제목이 그 종류 이름이고, 이번 말이 이미 만든 문서를 가리킬 때만.
+ * 2026-12-10 점검 14차 23: 예전(다른 대화)에 만든 빈 계약서가 맨 위에 있어 '있다'로 보고 이름만 물었고, 다음 차례에 새 조건이 없는 그 문서에 서명 카드를 냈다.
+ * 반환: has(이번 문서 있음) · older(같은 종류 예전 문서만 있음 — renew 목록) · none
+ */
+async function documentState(integrations: NonNullable<TalkToolContext["integrations"]>, kind: Kind, ref: string, said: string): Promise<"has" | "older" | "none"> {
   const doc = await integrations.document(ref || "latest").catch(() => null);
-  if (!doc) return false;
-  if (ref && ref !== "latest") return true;
+  if (!doc) return "none";
+  if (ref && ref !== "latest") return "has";
   const title = squash(doc.title ?? "");
-  return kind.names.some((name) => title.includes(squash(name)));
+  if (!kind.names.some((name) => title.includes(squash(name)))) return "none";
+  return refersExisting(said) ? "has" : "older";
 }
-function asked(context: TalkToolContext, kind: Kind): Record<string, unknown> {
-  if (context.turn) (context.turn.tail ??= []).push(documentAskText(kind, context.integrations?.ownSign ? "link" : "service"));
+function asked(context: TalkToolContext, kind: Kind, lead: "missing" | "renew" = "missing"): Record<string, unknown> {
+  if (context.turn) (context.turn.tail ??= []).push(documentAskText(kind, context.integrations?.ownSign ? "link" : "service", lead));
   return { status: "needs_details", narrated: true, document: kind.title, asks: kind.asks, note: `The ${kind.title} is not in 모음함 yet. The service asked the founder the fixed details for it and said a signing card follows once it is made. Your turn ends here: write nothing. Next turn, when the founder answers, make the document (make_document), then call request_signature with document "latest".` };
 }
 
@@ -69,10 +81,11 @@ function asked(context: TalkToolContext, kind: Kind): Record<string, unknown> {
  */
 export async function missingDocumentAsk(context: TalkToolContext, ref: string): Promise<Record<string, unknown> | null> {
   const integrations = context.integrations;
-  const kind = documentKind(context.said.at(-1) ?? "");
+  const said = context.said.at(-1) ?? "";
+  const kind = documentKind(said);
   if (!integrations || !kind) return null;
-  if (await hasDocument(integrations, kind, ref)) return null;
-  return asked(context, kind);
+  const state = await documentState(integrations, kind, ref, said);
+  return state === "has" ? null : asked(context, kind, state === "older" ? "renew" : "missing");
 }
 
 /** 서명을 못 하는 상태 — 결과물 저장소(모음함 목록)로 그 종류 문서가 있는지 본다(맨 위 문서 제목이 그 종류일 때) */
@@ -97,6 +110,6 @@ export async function preDocumentAsk(context: TalkToolContext): Promise<Record<s
   const kind = signatureAsk(context.said.at(-1) ?? "");
   if (!kind) return null;
   if (!integrations) return unavailable(context, kind, !context.artifacts ? "plain" : await storedDocument(context, kind) ? "has" : "make");
-  if (await hasDocument(integrations, kind, "latest")) return null;
-  return asked(context, kind);
+  const state = await documentState(integrations, kind, "latest", context.said.at(-1) ?? "");
+  return state === "has" ? null : asked(context, kind, state === "older" ? "renew" : "missing");
 }

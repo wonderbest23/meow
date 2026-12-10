@@ -11,7 +11,8 @@ import type { RowCount } from "./services";
  *   픽     첫 줄이 (가) 견줄 수 있는 줄이 둘 이상이고 서로 다른 업체가 둘 이상이거나, 견줄 수 있는 줄 가운데 후기 수가 있는 줄이 둘 이상이고
  *          (나) 값이 가장 낮거나, 가장 낮은 값이 같은 줄 가운데 후기가 가장 많을 때만. 아니면 픽 없음(한 사이트의 시세 줄 · 한 곳뿐 · 값도 후기도 같음).
  *   후기   출처 페이지가 스스로 올린 수만(읽는 법이 페이지에서 읽은 수 · 웹 검색 줄은 그 결과 글에 그 수가 '후기 N'으로 적혀 있을 때만 — reviewsOnPage). 짓거나 어림하지 않는다.
- *   부가세 견줄 때만 표의 vat 로 맞춘다 — '부가세 별도' 줄은 ×1.1(원 반올림), '부가세 포함'은 그대로, 둘 다 없으면 그대로 두되 '모름'. 보이는 가격 글은 그대로.
+ *   부가세 견줄 때만 표의 vat 로 맞춘다 — '부가세 별도' 줄은 ×1.1(원 반올림), '부가세 포함'은 그대로, 둘 다 없으면 그대로 두되 '모름'. 보이는 가격 글의 숫자는 그대로,
+ *          출처 표로 안 기준은 글에 넣는다(shownBasisPrice — 14차 14: 손님이 보는 두 줄의 기준이 달라 보였다).
  *          픽 줄이 '별도'면 이유 · 말풍선이 '부가세를 더해도 …'라고 말한다. 맨 위 두 줄 값 차이가 10% 보다 작고 한쪽만 '모름'이면 픽 없음(순서는 그대로).
  *   이유   값과 후기 수라는 사실만(data/providers/trusted-pick.json) — '좋다 · 1위' 같은 말은 없다. 세무사도 같은 기준(사장님 결정) — 금액 주의 줄은 그대로 남는다.
  *   길잡이 2026-12-10 사장님 '어떤 항목이든 사용자가 헷갈리지않게' · 점검 11차 8 · 10 · 12 · 14 — 견줄 줄이 둘 이상인 카드(위 (가))는 늘 셋 가운데 하나(verdict):
@@ -81,6 +82,22 @@ export function comparedWon(price: string, source?: RankRow["vat"]): number | nu
 export function rowVat(price: string, source?: RankRow["vat"]): VatBasis {
   const own = vatBasis(price);
   return own !== "unknown" ? own : source ?? "unknown";
+}
+/**
+ * 보이는 가격 글의 부가세 기준 — 글에 표시가 없고 출처 표(services.json sources[].vat — 그 페이지가 스스로 적은 것)가 기준을 알면 그 말을 글에 넣는다(숫자는 그대로).
+ * 2026-12-10 점검 14차 14: '합계 90,000원(관납료 포함)'(상표맨 — 페이지는 부가세 포함이라 적음)에 픽, 둘째 줄은 '총 94,400원(관납료 · 부가세 포함)' — 손님 눈에는 기준이 다른 두 줄을 견준 픽이었다.
+ *   첫 원 값 바로 뒤에 넣는다: 뒤 괄호가 '(… 포함)'이고 포함이면 '(관납료 · 부가세 포함)', 다른 괄호면 그 첫머리에 '부가세 포함, ', 괄호가 없으면 '(부가세 포함)' · '(부가세 별도)'.
+ *   픽 · 문장은 늘 손님이 보는 기준끼리 견준다
+ */
+export function shownBasisPrice(price: string, source?: RankRow["vat"]): string {
+  if (!source || vatBasis(price) !== "unknown" || parseWon(price) === null) return price;
+  const word = source === "included" ? PICK_TEXT.guide.included : PICK_TEXT.guide.excluded;
+  const head = headPrice(price), rest = price.slice(head.length);
+  const group = rest.match(/^\s*\(([^()]*)\)/);
+  if (!group) return `${head}(${word})${rest}`;
+  const inner = group[1]!.trim(), after = rest.slice(group[0].length);
+  const merged = source === "included" && /\S\s*포함$/.test(inner) ? `${inner.replace(/\s*포함$/, "")} · ${word}` : `${word}, ${inner}`;
+  return `${head}(${merged})${after}`;
 }
 /** 가격 글의 첫 원 값까지('1년 240,000원(월 20,000원꼴) · …' → '1년 240,000원') — 길잡이 문장에 쓴다. 원 값이 없으면 글 그대로 */
 export function headPrice(price: string): string {

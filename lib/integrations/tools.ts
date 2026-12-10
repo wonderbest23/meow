@@ -1,8 +1,10 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
-import { OWN_SIGN_SHAPE, runOwnSignature } from "../sign-link/tool";
-import { isDocumentAskText, missingDocumentAsk, preDocumentAsk } from "./document-asks";
+import { OWN_SIGN_SHAPE, runOwnSignature, showSignedDocument } from "../sign-link/tool";
+import { makeSignDocument } from "../artifacts/talk";
+import { carriesTerms, owedBlanks, signFlowKind, signFlowLines, signTerms } from "./sign-follow";
+import { documentKind, isDocumentAskText, missingDocumentAsk, preDocumentAsk } from "./document-asks";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import { providersFor, type IntegrationEntry } from "./catalog";
 import type { Signer } from "./esign/port";
@@ -130,6 +132,10 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
     // 문서가 아직 없고 이번 말이 표의 문서 종류(근로계약서 …)면 고정 목록을 코드가 묻는다(lib/integrations/document-asks.ts — 2026-12-09 점검 5차 23)
     const missing = await missingDocumentAsk(context, clean(input.document, 60));
     if (missing) return missing;
+    // 서명할 문서는 이번 대화의 조건을 담은 것 — 아니면 이번 조건으로 새로 만들어(문서 카드) 그 문서로 서명 카드(14차 23)
+    const fresh = await freshSignDocument(context, clean(input.document, 60), callId);
+    if (fresh && fresh.sign !== "model") return fresh.sign ? { ...fresh, status: fresh.sign === "card" ? "waiting_for_approval" : "needs_details", narrated: true } : fresh;
+    if (fresh) input = { ...input, document: fresh.artifact_id };
     if (integrations.ownSign) return runOwnSignature(context, input, callId);
     const name = clean(input.signer_name, 30).replace(/\s+/g, " ");
     if (!name || /[/?<>\\":*|₩]/.test(name) || !saidIt(name, context.said)) return { error: "the founder did not give this signer name in the chat - ask them for it" };
@@ -160,10 +166,36 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
       { name: "받을 곳", value: signer.via === "kakao" ? `카카오톡 ${showNumber(signer.contact)}` : `메일 ${signer.contact}` },
       { name: "기한", value: `${days}일` },
     ];
+    await showSignedDocument(context, doc, callId);
     context.emit({ type: "card", card: { kind: "outbound", id: callId, mode: "sign", title: "서명 요청", line: `${name}님께 서명을 요청할게요.`, emoji: "✍️", site: signing.entry.name, rows, verb: "서명 요청 보내기", question: "이대로 서명을 요청할까요?", ticket } });
-    context.turn?.say.push(`${name}님께 보낼 서명 요청을 준비했어요. 카드에서 [서명 요청 보내기]를 누르면 보내요.`);
-    return { status: "waiting_for_approval", sent: false, note: "Only an approval card is shown. Nothing has been sent. It is sent only when the founder taps the card button; the signed copy goes to 모음함 when everyone has signed. Do not say you sent it. Your turn ends here." };
+    // 한 차례에 묻는 것 하나(14차 23) — 카드가 제 질문과 단추를 가진다. 글은 코드가 쓴다(narrated)
+    return { status: "waiting_for_approval", sent: false, narrated: true, note: "Only an approval card is shown, next to a card of the document to be signed. Nothing has been sent. It is sent only when the founder taps the card button; the signed copy goes to 모음함 when everyone has signed. Do not say you sent it. Your turn ends here: write nothing." };
   },
 };
+
+/**
+ * 서명 흐름에서 서명할 문서 고르기 — 2026-12-10 점검 14차 23: 이름 · 시급 · 요일 · 시작일을 받은 차례에 AI 가 문서를 만들지 않고 request_signature(latest)를 불러,
+ *   예전(다른 대화)에 만든 빈 계약서에 서명 카드가 나갔다(문서 카드 없음 · 새 조건 없음).
+ *   이번 말이 조건을 주었고(signTerms) 그 문서가 이 차례에 만든 것이 아니며 조건을 다 담지 않았으면 — 이번 대화의 손님 말로 그 종류 문서를 새로 만든다(make_document 와 같은 길:
+ *   문서 카드 · 서명 카드 또는 필요한 한 문장). 그 밖에는 null(가리킨 문서 그대로)
+ */
+async function freshSignDocument(context: TalkToolContext, ref: string, callId: string): Promise<(Record<string, unknown> & { sign?: unknown; artifact_id?: string }) | null> {
+  const kind = signFlowKind(context.said), integrations = context.integrations;
+  if (!kind || !integrations || !context.artifacts) return null;
+  const terms = signTerms(context);
+  const doc = await integrations.document(ref || "latest").catch(() => null);
+  if (doc && context.turn?.docs?.includes(doc.artifactId)) return null;
+  const version = doc ? await context.artifacts.store.version(context.ownerHash, doc.artifactId).catch(() => null) : null;
+  const spec = version?.content.kind === "document" ? version.content.spec : null;
+  if (terms.length && !(spec && carriesTerms(spec, terms))) {
+    const name = terms.find((term) => /^[가-힣]{2,4}$/.test(term));
+    const brief = [`${kind.title} — 손님이 이 대화에서 준 조건 그대로:`, ...signFlowLines(context.said)].join(" ");
+    const made = await makeSignDocument(context, { title: name ? `${name} ${kind.title}` : kind.title, brief }, callId);
+    return made && made.status === "made" ? made : null;
+  }
+  // 그 종류 문서인데 '확인 필요' 칸이 남았으면 서명 카드 대신 그 칸을 묻는 한 문장(빈 칸이 있는 계약서에 서명을 받지 않는다 — make_document 뒤와 같은 규칙)
+  if (doc && spec && documentKind(doc.title)?.id === kind.id && owedBlanks(context, kind, spec)) return { status: "needs_details", sign: "needs", note: "The document still has blank fields. The service asked the founder for them. Your turn ends here: write nothing." };
+  return null;
+}
 
 export const INTEGRATION_TOOLS: TalkTool[] = [SEND_TEXT_TOOL, REQUEST_SIGNATURE_TOOL];

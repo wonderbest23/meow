@@ -11,7 +11,7 @@ import { hasFinalConsonant } from "../josa";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string }; state: { patterns: string[]; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -134,6 +134,8 @@ export function dropStaleDayCounts(text: string, now?: Date): string {
  */
 const LATIN = new RegExp(WORDS.latin.token, "g"), ALLOWED = new Set([...WORDS.latin.allowed, ...WORDS.latin.glosses.map((gloss) => gloss.term)].map((word) => word.toLowerCase()));
 const STACKED = new RegExp(WORDS.phrasing.stacked, "g");
+/** 예 · 아니오 질문 끝의 빈 갈래('…이신가요, 아니면 아닌가요?' → '…이신가요?' — 2026-12-10 점검 14차 17) */
+const EMPTY_ALT = new RegExp(WORDS.phrasing.emptyAlt, "g");
 const PHONE_PAREN = new RegExp(`([가-힣])[ \\t]?\\([ \\t]*(${WORDS.phrasing.phone})[ \\t]*\\)`, "g");
 /** 줄의 index 자리가 괄호 안인가 */
 const insideBracket = (line: string, index: number) => { let depth = 0; for (const char of line.slice(0, index)) { if (OPENERS.includes(char)) depth++; else if (CLOSERS.includes(char)) depth = Math.max(0, depth - 1); } return depth > 0; };
@@ -174,7 +176,7 @@ export function plainFileWords(text: string): string {
   return out;
 }
 export function plainPhrasing(text: string): string {
-  return text.replace(STACKED, "$1, ").replace(PHONE_PAREN, (_whole, before: string, phone: string, offset: number, all: string) => (all.slice(Math.max(0, offset - 2), offset + 1).endsWith("사이트") ? `${before}나 전화 ${phone}` : `${before}(전화 ${phone})`));
+  return text.replace(STACKED, "$1, ").replace(EMPTY_ALT, "").replace(PHONE_PAREN, (_whole, before: string, phone: string, offset: number, all: string) => (all.slice(Math.max(0, offset - 2), offset + 1).endsWith("사이트") ? `${before}나 전화 ${phone}` : `${before}(전화 ${phone})`));
 }
 
 /*
