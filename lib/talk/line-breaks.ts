@@ -59,7 +59,7 @@ export function bindLineBreaks(text: string): string {
  *     (더) 마침표 · 물음표 없이 끝나는 글(이름 · 제목 줄)의 글 끝 ' · ' 뒤 마디(낱말 2~3개)는 한 묶음. 모두 폭 상한 이하일 때만
  */
 type BreakGroup = { open: string; close: string; maxWords: number };
-type BreakTable = { maxRunEm: number; bubbleRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; widowMax: number; groupScanMax: number; groups: BreakGroup[] };
+type BreakTable = { maxRunEm: number; bubbleRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; widowMax: number; widowMinEm: number; groupScanMax: number; groups: BreakGroup[] };
 const BREAKS = breaksTable as unknown as BreakTable;
 export const NOWRAP_MAX_EM: number = BREAKS.maxRunEm;
 /** 말풍선 안 묶음 폭 상한(표 bubbleRunEm — 말풍선 글 자리는 카드 줄보다 넓다 · 17차 13) */
@@ -381,13 +381,31 @@ export function lineBreakRuns(text: string, max: number = NOWRAP_MAX_EM): LineBr
   }
   // 3-2c) (머) 줄 끝 짧은 낱말 — 줄(글 끝 · 줄바꿈 앞)의 마지막 낱말이 숫자 · 기호 없는 그냥 낱말이고 표의 widowMax 자 이하(문장 부호 포함)면 바로 앞 낱말과 한 묶음(마지막 줄에 짧은 낱말 하나만 남지 않게).
   //      2026-12-11 점검 22차 7 · 9 · 13(iOS 앱): 신청 카드 한 줄 '…확인만 해' / '주세요.' · 비교 카드 줄 이름 '…법인등기' / '단독'. 앞 낱말이 가름 글자('·' · ',' · '/')면 그대로(줄이 '·'로 시작하지 않게) · 폭 상한 이하일 때만
+  //      2026-12-11 점검 23차 7 · 8 · 9 · 10 · 12: 묶어도 '해 주세요.'(두 낱말 · 6자 이하)가 둘째 줄에 홀로 — 줄 끝 묶음은 폭이 표의 widowMinEm(신청 카드 한 줄 글 자리의 ⅓쯤) 이상이 될 때까지
+  //      앞 낱말을 더 묶는다('확인만 해 주세요.'). 끝 낱말이 숫자 · 기호 없는 짧은 그냥 낱말(widowMax 자 이하)이고 그 줄이 폭 상한보다 넓을 때만 ·
+  //      더 묶을 때는 문장 끝(. ? !)을 넘지 않는다 · 폭 상한 이하일 때만.
+  //      줄 끝 묶음(≤ 폭 상한 ≤ 글 자리)은 마지막 줄로 낱말을 옮길 뿐이라 줄 수가 늘거나 옆으로 넘치지 않는다
+  const joinable = (gap: Item | undefined, prev: Item | undefined, tail: string) => gap?.text === " " && prev !== undefined && (prev.kind === "plain" || prev.kind === "keep") && !/^[·,，/]$/.test(prev.text) && fits(prev.text, tail);
   for (let k = items.length - 1; k >= 2; k--) {
-    const tail = items[k]!, gap = items[k - 1]!, prev = items[k - 2]!;
+    const tail = items[k]!;
     const lineEnd = k === items.length - 1 || (items[k + 1]!.kind === "space" && /\n/.test(items[k + 1]!.text) && (k + 1 === items.length - 1 || /^[ \t]*\n/.test(items[k + 1]!.text)));
     if (!lineEnd || tail.kind !== "plain" || tail.wbr || tail.text.includes(NBSP) || [...tail.text].length > BREAKS.widowMax) continue;
-    if (gap.text !== " " || (prev.kind !== "plain" && prev.kind !== "keep") || /^[·,，/]$/.test(prev.text) || !fits(prev.text, tail.text)) continue;
-    items.splice(k - 2, 3, { text: `${prev.text}${NBSP}${tail.text}`, kind: "keep", ...(prev.wbr ? { wbr: true } : {}) });
-    k -= 2;
+    // 더 묶는 것은 그 줄이 가장 좁은 글 자리(폭 상한)보다 넓어 둘째 줄이 생길 수 있을 때만 — 한 줄에 드는 짧은 글은 예전 그대로
+    let start = k;
+    while (start > 0 && !(items[start - 1]!.kind === "space" && /\n/.test(items[start - 1]!.text))) start--;
+    const wraps = widthEm(items.slice(start, k + 1).map((item) => item.text).join("")) > max;
+    let at = k, block = tail.text, wbr = false, first = true;
+    while (at >= 2 && (first || (wraps && widthEm(block) < BREAKS.widowMinEm))) {
+      const gap = items[at - 1], prev = items[at - 2];
+      if (!joinable(gap, prev, block) || (!first && /[.!?…。]$/.test(prev!.text))) break;
+      block = `${prev!.text}${NBSP}${block}`;
+      wbr = Boolean(prev!.wbr);
+      at -= 2;
+      first = false;
+    }
+    if (at === k) continue;
+    items.splice(at, k - at + 1, { text: block, kind: "keep", ...(wbr ? { wbr: true } : {}) });
+    k = at;
   }
   // 3-3) (너) 짧은 괄호 무리는 앞 낱말에 붙는다 — 여는 괄호 바로 앞(빈칸 없이 붙은 자리 · 글 가운데의 빈칸 하나)이 줄바꿈 자리면 그 괄호로 줄이 시작한다.
   //      2026-12-10 점검 17차 13 · 14: '…과밀억제권역' / '(수도권 일부)에 있으면…' · '(관납료 · 부가세 포함)'. 무리(표 groups 의 괄호 — 낱말 maxWords 개 이하에서 닫힘)가 짧으면

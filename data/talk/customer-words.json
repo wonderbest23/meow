@@ -67,11 +67,14 @@
   },
   "source": {
     "about": "출처 · 근거 말은 따로 한 문장 — 문장을 통째로 담은 괄호로 앞 문장에 붙이지 않는다(2026-12-10 점검 7차 5 '…미리 신청할 수 있어요(국세청 사업자등록 안내 기준이에요).' — 화면에서 '(' 가 줄 끝에 홀로 남았다). rule: AI 에게 사실을 주는 곳(lib/facts/tax-basics.ts · policy-funds.ts · lib/talk/prompt.ts facts-search)이 그대로 싣는 문장. paren: '…요(… 이에요).' 모양 — customerText(lib/talk/customer-words.ts)가 '…요. … 이에요.'로 고친다. 규칙 시험: scripts/rule-source-own-sentence.test.ts",
-    "rule": "Say the source or basis as its own short sentence after the fact (\"…미리 신청할 수 있어요. 국세청 안내 기준이에요.\"), never inside parentheses glued to the sentence before it.",
+    "rule": "Say the source or basis as its own short sentence after the fact (\"…미리 신청할 수 있어요. 국세청 안내 기준이에요.\"), never inside parentheses glued to the sentence before it. Name each source by a name the founder can read: never by Latin letters alone (an English acronym or site name such as \"PPSS\") - say what it is in Korean instead (\"영화 개봉작을 정리한 기사\"), or leave it out when another source is named.",
     "paren": "([요다])[ \\t]*\\(\\s*([^()]{2,80}?(?:요|니다))\\s*\\)[ \\t]*\\.?",
     "sentenceAbout": "출처 문장('<이름> 기준이에요.') — 한 문단(말풍선)에 하나. 둘 이상이면 customerText 가 문단의 마지막 출처 자리에 하나로 합친다('A와 B 기준이에요.' · 받침에 맞게 와/과 · 이름에 이미 와/과가 있으면 쉼표). 날짜 기준(숫자로 시작 · 'N년 · N월 · N분기')과 문장 속 기준('금리는 … 기준이에요' — 은/는/이/가 마디)은 출처 문장이 아니다. 2026-12-10 점검 10차 20 '부가가치세법 제36조 제1항 제2호 기준이에요. 국세청 안내와 국가법령정보센터 기준이에요.' 규칙 시험: scripts/rule-source-own-sentence.test.ts 4번",
     "sentence": "^([^.!?\\n,()]{2,60}?)\\s*기준(?:이에요|입니다)\\.?$",
-    "notName": "^\\d|\\d\\s*(?:년|월|일|분기|시)|(?:은|는|이|가|을|를)\\s"
+    "notName": "^\\d|\\d\\s*(?:년|월|일|분기|시)|(?:은|는|이|가|을|를)\\s",
+    "latinAbout": "출처 문장의 영문 이름 — '<이름> 기준이에요.' 문장에서 출처 이름이 영문 글자뿐(한글이 붙지 않음 · latin.allowed 아님)이면 손님이 읽지 못한다. 한글 이름 출처가 함께 있으면 영문 이름을 빼고(와 · 과 · 쉼표째), 혼자면 무엇인지로: 앞에 꾸밈말('…정리한')이 있으면 영문만 빼고('…정리한 기사' — 뒤 낱말이 없으면 기사), 꾸밈말이 없으면 latinAlone. 영문 뒤 낱말이 latinNouns 가 아니면('OECD 통계') 이름의 일부라 그대로. 한글 이름을 지어내지 않는다. 2026-12-11 점검 23차 22 '2026년 12월 개봉작을 정리한 PPSS와 뉴스버즈 기사 기준이에요.' 읽는 곳: lib/talk/customer-words.ts readableSourceNames · 규칙 시험: scripts/rule-source-name-readable.test.ts",
+    "latinNouns": ["기사", "자료", "글", "보도", "페이지", "사이트", "블로그", "게시물", "포스트", "정리"],
+    "latinAlone": "찾아본 기사"
   },
   "latin": {
     "about": "손님 글의 괄호 안 영문 — 한글 이름 바로 뒤 괄호에 영문 식별자 · 사이트 이름 한 낱말만 들었으면 괄호째 뺀다(2026-12-10 점검 8차 22 '박스오피스 순위 사이트(movierank) 기준이에요.'). allowed: 빼지 않는 영문 낱말(대소문자 무시). glosses: 손님이 모를 수 있는 영문 약어는 쉬운 말을 붙인다(비교 카드 줄 글은 쉬운 말로 바꾼다 — 'VAT 포함' → '부가세 포함', 2026-12-10 점검 9차 11 · lib/talk/compare.ts) — 괄호 밖이면 '신용평점(NCB)', 이미 괄호 안이면 쉬운 말만('중·저신용(신용평점 839점 이하)'). 같은 문장에 쉬운 말이 이미 있으면 그대로. 읽는 곳: lib/talk/customer-words.ts customerText ⑨ · 규칙 시험: scripts/rule-source-latin-words.test.ts",

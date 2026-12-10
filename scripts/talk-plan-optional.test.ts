@@ -203,7 +203,7 @@ async function main() {
       assert.ok(!AMOUNT_ASK.test(first.text) && first.choices.length === 0, `금액 질문 · 보기 칩 없음 — ${first.text}`);
       // 2026-12-11 기대 바뀜(규칙이 바뀜 — 점검 19차 2 · scripts/rule-business-opening.test.ts): 자세한 값 없이 사업을 처음 말한 한 문장(첫마디)은 biz-start 모양 —
       //   되짚기 + '건너뛰셔도 돼요.' + 가벼운 질문 둘, 짐작 알림 · 할 일 권유 없음. 첫마디가 아닌 문장(자세히 말함 · 뜻을 밝힌 말로 끝나지 않음)은 아래 예전 기대 그대로
-      if (businessOpening({ message: sentence, business: sentence, saved: [] })) {
+      if (businessOpening({ message: sentence, business: sentence })) {
         // 손님에게 남는 글은 확정 답(assistant — 고정 말 '건너뛰셔도 돼요.'를 코드가 붙인 글)
         const settled = first.events.flatMap((event) => (event.type === "assistant" ? [event.text] : [])).at(-1) ?? "";
         assert.ok(settled.includes(`${LIGHT_SKIP}\n\n1. `), `첫마디 모양 — ${sentence}: ${JSON.stringify(settled)}`);

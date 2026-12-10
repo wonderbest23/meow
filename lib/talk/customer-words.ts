@@ -3,7 +3,7 @@ import { shapeLightQuestions } from "./light-questions";
 import { dropRepeatedBlocks } from "./repeat-blocks";
 import { numberedItemsOnOwnLines } from "./list-items";
 import { hasFinalConsonant } from "../josa";
-import { namesBusiness } from "./business-line";
+import { namesBusiness, namesSavedBusiness } from "./business-line";
 
 /*
  * 손님이 읽는 글의 기술 말 거르기 — 낱말은 data/talk/customer-words.json 한 곳.
@@ -13,7 +13,7 @@ import { namesBusiness } from "./business-line";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; results: string[]; clause: string; fact: string; restate: string; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] }; selfConduct: { sentences: string[]; askAction: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string; latinNouns: string[]; latinAlone: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; results: string[]; clause: string; fact: string; restate: string; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] }; selfConduct: { sentences: string[]; askAction: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -74,6 +74,47 @@ export function mergeSourceSentences(text: string): string {
     return lines.map((line) => ({ ...line, sentences: line.sentences.filter(Boolean) })).filter((line, row) => line.sentences.length || !spots.some((spot) => spot.row === row))
       .map((line) => (line.sentences.length ? `${line.lead}${line.sentences.join(" ")}` : line.lead)).join("\n");
   }).join("");
+}
+/*
+ * ⑥-3 출처 문장의 영문 이름(2026-12-11 점검 23차 22 '2026년 12월 개봉작을 정리한 PPSS와 뉴스버즈 기사 기준이에요.' — 'PPSS'가 무엇인지 모른다).
+ *   '<이름> 기준이에요.' 문장에서 홀로 선 영문 낱말(앞뒤에 한글이 붙지 않음 · 표 latin.allowed 아님)이 출처 이름이면: 다른 이름과 와 · 과 · 쉼표로 이어져 있으면 그 이음째 빼고,
+ *   혼자면 무엇인지로 — 앞에 꾸밈말이 있으면 영문만 빼고('…정리한 기사'), 없으면 표 source.latinAlone('찾아본 기사'). 영문 뒤 낱말이 표 latinNouns(기사 · 자료 …)가 아니면('OECD 통계')
+ *   이름의 일부라 그대로. 한글 이름을 지어내지 않는다. 지침의 출처 문장 규칙(source.rule)이 먼저 막는다. 규칙 시험: scripts/rule-source-name-readable.test.ts
+ */
+const SOURCE_TAIL = /^(.*?)\s*(기준(?:이에요|입니다)\.?)$/;
+const LATIN_NAME = /(^|[\s,])([A-Za-z][A-Za-z0-9&.'-]*[A-Za-z0-9])(?=$|[\s,]|[와과]\s)/g;
+const LATIN_NOUNS = new Set(WORDS.source.latinNouns);
+/** 출처 이름 글(문장의 '기준이에요' 앞) → 영문 이름을 뺀 글(바뀐 것이 없으면 같은 글) */
+function readableName(name: string): string {
+  for (let round = 0; round < 4; round++) {
+    const found = [...name.matchAll(LATIN_NAME)].find((match) => !ALLOWED.has(match[2]!.toLowerCase()));
+    if (!found) return name;
+    const start = found.index! + found[1]!.length, end = start + found[2]!.length;
+    const before = name.slice(0, start), after = name.slice(end);
+    const joinedAfter = after.match(/^(?:[와과]|\s*,)\s+(?=\S)/);
+    const joinedBefore = before.match(/([가-힣A-Za-z0-9)]{2,})(?:[와과]|\s*,)\s+$/);
+    if (joinedAfter) { name = `${before}${after.slice(joinedAfter[0].length)}`; continue; }
+    if (joinedBefore) { name = `${before.slice(0, before.length - joinedBefore[0].length)}${joinedBefore[1]}${after}`; continue; }
+    // 혼자 — 뒤 낱말이 없거나 표의 낱말 하나일 때만(그 밖은 이름의 일부)
+    const noun = after.trim();
+    if (noun && (!LATIN_NOUNS.has(noun) || !/^\s/.test(after))) return name;
+    const lead = before.trim();
+    return lead ? `${lead} ${noun || "기사"}` : WORDS.source.latinAlone;
+  }
+  return name;
+}
+export function readableSourceNames(text: string): string {
+  if (!/[A-Za-z]/.test(text)) return text;
+  return text.split("\n").map((line) => {
+    if (!/[A-Za-z]/.test(line) || !line.includes("기준")) return line;
+    const lead = line.match(/^\s*/)?.[0] ?? "";
+    return `${lead}${line.trim().split(/(?<=[.!?。])\s+/).map((sentence) => {
+      const match = sentence.match(SOURCE_TAIL);
+      if (!match || !/[A-Za-z]/.test(match[1]!)) return sentence;
+      const name = readableName(match[1]!);
+      return name === match[1] ? sentence : `${name} ${match[2]}`;
+    }).join(" ")}`;
+  }).join("\n");
 }
 const internalIn = (sentence: string) => WORDS.internal.sentences.some((word) => sentence.includes(word));
 const earlierIn = (text: string) => EARLIER.some((pattern) => pattern.test(text));
@@ -236,7 +277,7 @@ export function customerText(text: string, options: { now?: Date; /** 이 차례
   return shapeLightQuestions(numberedItemsOnOwnLines(cleanCustomerText(dropInternalState(plainPhrasing(plainLatin(plainFileWords(dropRepeatedBlocks(text))))), options)), options.message);
 }
 function cleanCustomerText(text: string, options: { now?: Date }): string {
-  const once = mergeSourceSentences(dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`));
+  const once = readableSourceNames(mergeSourceSentences(dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`)));
   if (!internalIn(once) && !ASIDE.test(once) && !earlierIn(once)) return once;
   const lines = once.split("\n").map((line) => {
     if (!line.trim()) return line;
@@ -278,14 +319,18 @@ export function dropUnaskedSelfConduct(text: string, turn: { acted: boolean; mes
  *   손님이 이번 말에 그 사업을 말했으면 그대로(표시 줄도 없다). 문장째 빼고 말풍선의 나머지는 그대로, 남는 것이 없으면 말풍선째. 규칙 시험: scripts/rule-saved-business-not-current.test.ts
  */
 export function dropSavedBusinessTie(text: string, turn: { names: readonly string[]; message: string }): string {
-  if (!turn.names.length || namesBusiness(turn.message, turn.names) || !namesBusiness(text, turn.names)) return text;
+  // 이번 말이 사업을 말한 차례에는 저장된 사업을 이름으로만 찾는다 — 이번 말의 사업 문장은 빼지 않는다(2026-12-11 점검 23차 · lib/talk/business-line.ts namesSavedBusiness)
+  const tied = (part: string) => namesSavedBusiness(part, turn.names, turn.message);
+  if (!turn.names.length || namesBusiness(turn.message, turn.names) || !tied(text)) return text;
   const lines = text.split("\n").map((line) => {
-    if (!namesBusiness(line, turn.names)) return line;
+    if (!tied(line)) return line;
     const lead = line.match(/^\s*/)?.[0] ?? "";
-    const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !namesBusiness(sentence, turn.names)).join(" ");
+    const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !tied(sentence)).join(" ");
     return kept ? `${lead}${kept}` : null;
   }).filter((line): line is string => line !== null);
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+  const left = lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+  // 다 빠지면 빈 답 대신 원래 글 — 손님이 아무 답도 못 받는 것보다 낫다
+  return left || text;
 }
 
 /** 손님 글에 기술 말이 들었나 */

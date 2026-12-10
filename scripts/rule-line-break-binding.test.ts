@@ -682,7 +682,8 @@ async function main() {
     assert.equal(table.widowMax, 4, "표 widowMax(4자)");
     const plainRun = (run: { text: string }) => run.text.split(WJ).join("").split(NBSP).join(" ");
     const ROUND22: Array<[string, string]> = [
-      ["대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.", "해 주세요."],
+      // 23차부터 이 글은 '확인만 해 주세요.'까지 한 묶음(13번 — 둘째 줄이 '해 주세요.'뿐이면 아직 홀로 남은 줄)
+      ["대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.", "확인만 해 주세요."],
       ["코워크시티 법인설립지원센터 법인등기 단독", "법인등기 단독"],
     ];
     for (const [text, pair] of ROUND22) for (const limit of [max, bubbleMax]) {
@@ -717,6 +718,69 @@ async function main() {
     assert.ok(!runsOf("신용평점이요 839점").some((run) => plainRun(run).includes(`신용평점이요${NBSP}839점`)), "숫자 든 끝 낱말은 그대로");
     // 쓰는 곳 — 신청 카드 한 줄
     assert.match(read("app/plan/talk/TalkApply.tsx"), /\{boundText\(tr\("apply\.card\.line"\)\)\}/, "신청 카드 한 줄은 boundText 로");
+  });
+
+  /*
+   * 13) 2026-12-11 점검 23차 7 · 8 · 9 · 10 · 12(iOS 앱, 07-d.png): 12번으로 묶어도 신청 카드 한 줄이 '대화에서 들은 내용을 채워 뒀어요. 확인만' / '해 주세요.' —
+   *     두 낱말(6자 이하)뿐인 마지막 줄도 홀로 남은 줄이다. 규칙: 줄 끝 짧은 낱말 묶음은 폭이 표 widowMinEm(신청 카드 한 줄 글 자리 약 18em 의 ⅓쯤) 이상이 될 때까지 앞 낱말을 더 묶는다 —
+   *     그 줄이 폭 상한보다 넓을 때만(한 줄에 드는 짧은 글은 그대로) · 문장 끝(. ? !)은 넘지 않음 · 묶음은 폭 상한 이하. 줄 끝 묶음은 마지막 줄로 낱말을 옮길 뿐이라
+   *     줄 수가 늘거나 옆으로 넘치지 않는다(아래 줄 나누기 흉내로 글 자리 12 ~ 22em 모두 잰다)
+   */
+  rule("13) 두 줄 글의 마지막 줄은 글 자리의 ⅓쯤 이상('확인만 해 주세요.') · 한 줄 글 · 문장 끝은 그대로 · 줄 수가 늘지 않고 넘치지 않음", () => {
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm, bubbleMax = (mod as unknown as { BUBBLE_MAX_EM: number }).BUBBLE_MAX_EM;
+    const table = JSON.parse(read("data/talk/line-breaks.json")) as { widowMinEm?: number };
+    const least = table.widowMinEm ?? 0;
+    assert.ok(least > 0, "표 widowMinEm");
+    const plainRun = (run: { text: string }) => run.text.split(WJ).join("").split(NBSP).join(" ");
+    const APPLY = "대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.";
+    // 줄 나누기 흉내 — 묶음은 통째로, 그냥 글은 빈칸에서. 줄 첫머리 빈칸은 버린다
+    const layout = (runs: ReadonlyArray<{ text: string; keep: boolean }>, room: number) => {
+      const pieces = runs.flatMap((run) => (run.keep ? [plainRun(run)] : plainRun(run).split(/( )/).filter(Boolean)));
+      const lines: string[] = [""];
+      for (const piece of pieces) {
+        const line = lines.at(-1)!;
+        if (piece === " ") { if (line) lines[lines.length - 1] = `${line} `; continue; }
+        if (line && width(`${line}${piece}`) > room) lines.push(piece);
+        else lines[lines.length - 1] = `${line}${piece}`;
+      }
+      return lines.map((line) => line.trim());
+    };
+    for (const limit of [max, bubbleMax]) {
+      const runs = runsOf(APPLY, limit);
+      assert.ok(runs.some((run) => run.keep && plainRun(run) === "확인만 해 주세요."), `'확인만 해 주세요.' 한 묶음(상한 ${limit}): ${JSON.stringify(runs.map(plainRun))}`);
+    }
+    // 신청 카드 글 자리(07-d.png 약 18em) — 둘째 줄이 '확인만 해 주세요.'
+    assert.deepEqual(layout(runsOf(APPLY, max), 18), ["대화에서 들은 내용을 채워 뒀어요.", "확인만 해 주세요."]);
+    // 그대로인 것 — 한 줄에 드는 짧은 글 · 문장 끝을 넘지 않음
+    assert.ok(!runsOf("열 수 있어요.").some((run) => plainRun(run).includes(`열 수`)), "한 줄 글은 예전 그대로");
+    const two = runsOf("신청서는 대화에서 들은 내용으로 미리 채워 두었어요. 네 좋아요.", max);
+    assert.ok(two.some((run) => run.keep && plainRun(run) === "네 좋아요."), `문장 끝을 넘지 않음: ${JSON.stringify(two.map(plainRun))}`);
+    // 말뭉치 × 글 자리 12 ~ 22em — 묶음은 폭 상한 이하 · 원래 글 · 넘침 없음 · 묶기 전보다 줄 수가 늘지 않음 · 두 줄 이상이고 끝 낱말이 짧은 그냥 낱말이면 마지막 줄은 widowMinEm 이상(문장 끝 · 상한에 걸리면 그래서)
+    const corpus = [APPLY, ...REAL, ...ROUND9, "상담을 받아 보고 싶으시면 아래 세무사 상담 신청서로 이어서 신청하실 수 있어요.", "가격이 공개된 곳 5곳을 월 기장료 기준으로 모았어요.", "어느 세무사가 맞는지는 상담에서 확인하셔야 해요."];
+    let measured = 0;
+    for (const text of corpus) for (const limit of [max, bubbleMax]) for (let room = Math.ceil(limit); room <= 22; room += 1) {
+      const runs = runsOf(text, limit);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
+      for (const run of runs) if (run.keep) assert.ok(width(run.text) <= limit, `묶음 폭 ${width(run.text)}em > ${limit}`);
+      for (const line of text.split("\n")) {
+        const lineRuns = runsOf(line, limit), now = layout(lineRuns, room);
+        for (const row of now) assert.ok(width(row) <= room || !row.includes(" "), `넘침(${room}em): '${row}'`);
+        // 더 묶기 전(12번만 — 끝 두 낱말 묶음)과 견줘 줄 수가 늘지 않는다
+        const end = lineRuns.at(-1), endWords = end ? plainRun(end).split(" ") : [];
+        if (end?.keep && endWords.length >= 3) {
+          const before = layout([...lineRuns.slice(0, -1), { text: `${endWords.slice(0, -2).join(" ")} `, keep: false }, { text: endWords.slice(-2).join(NBSP), keep: true }], room);
+          assert.ok(now.length <= before.length, `줄 수가 늘었다(${room}em): ${JSON.stringify(now)} / 더 묶기 전 ${JSON.stringify(before)}`);
+        }
+        const words = line.split(" "), last = words.at(-1) ?? "";
+        if (now.length < 2 || [...last].length > 4 || /[^가-힣A-Za-z.?!…]/.test(last)) continue;
+        const tail = now.at(-1)!;
+        if (width(tail) >= least) { measured++; continue; }
+        // 그래서: 마지막 줄 앞 낱말이 문장 끝이거나, 더 묶으면 폭 상한을 넘거나, 앞이 가름 글자
+        const before2 = now.at(-2)!.split(" ").at(-1) ?? "";
+        assert.ok(/[.!?…。·,，/]$/.test(before2) || /^[·,，/]$/.test(before2) || width(`${before2} ${tail}`) > limit, `마지막 줄 '${tail}'(${width(tail)}em < ${least}) — 글 자리 ${room}em: ${JSON.stringify(now)}`);
+      }
+    }
+    assert.ok(measured >= 10, `잰 두 줄 글 ${measured}`);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
