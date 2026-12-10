@@ -6,16 +6,19 @@ import { lineBreakRuns } from "../lib/talk/line-breaks";
  * 줄은 빈칸에서만 바뀐다. 상한보다 넓은 낱말을 나눈 조각 사이에는 줄바꿈 자리(<wbr />)를 둔다(옆으로 넘치지 않게).
  * 말풍선 · 연결 카드 뒤 말풍선 · 비교 카드 · 모두 보기가 모두 이 함수로 그린다. 저장 · 복사 글은 그대로(그릴 때만).
  * 2026-12-10 점검 9차: WORD JOINER 만으로는 iOS WebKit 이 여는 괄호 뒤에서 줄을 바꿨다. 10차: 낱말 안('226,' / '400원' · '4.72%' / '예요' · "'" / '어벤져스')에서 바꿨다.
+ * 12 · 13차: 묶음 바로 뒤 빈칸 하나는 data-gap 조각(white-space: normal) — 줄 첫머리에 빈칸이 남지 않는다.
  * 규칙 시험: scripts/rule-line-break-binding.test.ts · scripts/ui-rules.d/line-break-binding.mjs
  */
 export const NOBREAK_STYLE = { whiteSpace: "nowrap" } as const;
+/** 묶음 바로 뒤 빈칸 — pre-wrap 말풍선 안에서도 줄 첫머리 · 끝에서 사라지는 빈칸(2026-12-10 점검 12차 17: WebKit 이 묶음 경계에서 줄을 바꿔 ' 이하)이'처럼 빈칸으로 줄이 시작했다) */
+export const GAP_STYLE = { whiteSpace: "normal" } as const;
 export function boundText(text: string): ReactNode {
   const runs = lineBreakRuns(text);
   if (runs.length === 1 && !runs[0]!.keep) return runs[0]!.text;
   return runs.map((run, index) => (
     <Fragment key={index}>
       {run.wbr ? <wbr /> : null}
-      {run.keep ? <span data-nobreak="" style={NOBREAK_STYLE}>{run.text}</span> : run.text}
+      {run.keep ? <span data-nobreak="" style={NOBREAK_STYLE}>{run.text}</span> : run.gap ? <span data-gap="" style={GAP_STYLE}>{run.text}</span> : run.text}
     </Fragment>
   ));
 }

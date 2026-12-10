@@ -332,6 +332,7 @@ suites.push("rule-light-question-shape", "rule-line-break-binding", "rule-price-
 suites.push("rule-price-kind-rows", "rule-price-near-rows"); // 손님 대화 점검 9차(2026-12-10) — 물은 종류의 줄만 카드에(다른 종류 표시 말 · 다른 종류 출처 사이트 · 코드가 읽은 줄의 종류) · 다 빠지면 그 종류의 못 찾은 답 · 줄 글의 영문 약어는 쉬운 말 / 동네로 물었는데 시군구로 받은 줄이면 가까운 곳 한 문장 (줄바꿈 nowrap 묶음은 rule-line-break-binding 4번 · 질문 앞 되짚기 한 문장은 rule-light-question-shape 5번)
 suites.push("rule-intent-not-question", "rule-numbered-items-own-line", "rule-pick-always-guides", "rule-apply-card-needs-rows", "rule-web-search-korea"); // 손님 대화 점검 11차(2026-12-10) — 하려는 말(~려고요 · ~싶어요 · ~준비 중이에요)은 질문이 아님 / 줄 안의 번호 항목(1. 2.)은 제 줄로 / 견줄 줄이 둘 이상인 카드는 늘 길잡이 하나(픽 · 같은 값 문장 · 부가세 기준 모름 문장 · 같은 값은 물은 곳 → 후기 3개 이상) / 신청 카드는 견줄 줄을 보였거나 신청하겠다고 했을 때만 / 웹 검색은 한국 위치 · 한국어 검색어 (짧은 말 · 날짜 + 숫자 한 묶음은 rule-line-break-binding 6번)
 suites.push("rule-trimmed-lines-stay-gone", "rule-off-topic-tail"); // 손님 대화 점검 12차(2026-12-10) — 지운 줄은 되살아나지 않음(서버: 한도면 가장 오래된 줄보다 앞 시각 새 줄 거절 · 화면: 서버 창이 꽉 차면 그보다 오래된 기기 줄은 올리지도 그리지도 않음) / 사업으로 잇는 한 줄은 표의 한 문장(영문 · 만들 것 목록 없음) · PDF 는 문서 파일 (같은 값 고르는 법 · 상품 안 픽은 rule-pick-always-guides 6 · 7)
+suites.push("rule-apply-prefill-known"); // 손님 대화 점검 12 · 13차(2026-12-10) — 모든 신청서는 대화가 아는 칸(말한 지역 · 물은 서비스 종류 · 저장된 사업의 업종)을 같은 길로 미리 채운다 (줄바꿈 — 짧은 말 둘 + 숫자 · 셈 말 + 세는 말 · 꺾쇠 제목 · 짧은 괄호 무리 · 묶음 뒤 사이 빈칸 · 픽 이유 끝 두 낱말은 rule-line-break-binding 7번)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

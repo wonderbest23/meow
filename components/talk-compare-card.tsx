@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { COMPARE_ALL_TEXT, COMPARE_CARD_ITEMS, COMPARE_KEYCAPS, compareHasAll, PICK_TEXT, reviewsText, type TalkCompare } from "../lib/talk/compare";
 import { restVars } from "../lib/talk/cards-rest-vars";
 import { boundText } from "./bound-text";
+import { keepLastWords } from "../lib/talk/line-breaks";
 import { TalkCompareAll } from "./talk-compare-all";
 import styles from "./talk-compare-card.module.css";
 
@@ -41,7 +42,7 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
           {item.image && <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />}
           <span className={styles.text}>
             <span className={styles.name}>{COMPARE_KEYCAPS[index]} {boundText(item.name)}</span>
-            {item.pick && <span className={styles.pick} data-talk-compare-pick=""><b className={styles.badge}>{PICK_TEXT.badge}</b> {item.pick}</span>}
+            {item.pick && <span className={styles.pick} data-talk-compare-pick=""><b className={styles.badge}>{PICK_TEXT.badge}</b> {boundText(keepLastWords(item.pick))}</span>}
             {item.sub && <span className={styles.sub} data-talk-compare-price="">{boundText(item.sub)}</span>}
             {item.source && <span className={styles.source} data-talk-compare-source="">{item.source}</span>}
             {item.reviews !== undefined && !item.pick && <span className={styles.source} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}

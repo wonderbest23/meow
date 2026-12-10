@@ -53,6 +53,9 @@ export const APPLY_FIELDS: readonly ApplyField[] = [
   { id: "industry", type: "text", kinds: ["office", "tax"], required: ["office", "tax"], fromChat: true, max: 40, basis: { office: 3, tax: 3 } },
   { id: "region", type: "text", kinds: ["office", "tax"], required: ["office", "tax"], fromChat: true, max: 40, basis: { office: 6, tax: 3 } },
   // 사무실 계약에만
+  // 종류(비상주 사무실 · 1인 소호/공유오피스 자리) — 손님이 물은 종류(data/providers/services.json office kinds 의 apply)로 미리 채운다. 근거: 스테이지나인 상담 폼 '상품 타입'(1곳).
+  //   2026-12-10 점검 13차 10 · 12: 비상주 사무실을 비교한 차례에 연 신청서에 종류 칸이 없어 물은 종류가 신청에 남지 않았다
+  { id: "officeType", type: "select", kinds: ["office"], required: [], options: ["address", "seat"], fromChat: true, max: 20, basis: { office: 1 } },
   { id: "officePick", type: "select", kinds: ["office"], required: ["office"], options: [...APPLY_OFFICES.map((office) => office.id), OFFICE_UNDECIDED], fromChat: true, max: 40, basis: { office: 6 }, names: "offices" },
   { id: "term", type: "select", kinds: ["office"], required: ["office"], options: ["m3", "m6", "m12", "m24", "monthly"], fromChat: false, max: 20, basis: { office: 5 } },
   { id: "startDate", type: "date", kinds: ["office"], required: ["office"], fromChat: false, max: 10, basis: { office: 2 } },

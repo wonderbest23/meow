@@ -5,6 +5,7 @@ import { ChevronLeft } from "lucide-react";
 import { COMPARE_ALL_TEXT, COMPARE_KEYCAPS, PICK_TEXT, reviewsText, type TalkCompare } from "../lib/talk/compare";
 import { ScreenBackdrop } from "./screen-backdrop";
 import { boundText } from "./bound-text";
+import { keepLastWords } from "../lib/talk/line-breaks";
 import { useDialogFocus } from "./use-dialog-focus";
 import styles from "./talk-compare-all.module.css";
 import theme from "./workspace-theme.module.css";
@@ -44,7 +45,7 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
         {compare.items.map((item, index) => <li key={index}>
           <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.listItem} data-talk-compare-all-item="">
             <span className={styles.listName}>{COMPARE_KEYCAPS[index]} {boundText(item.name)}</span>
-            {item.pick && <span className={styles.listPick} data-talk-compare-pick=""><b className={styles.badge}>{PICK_TEXT.badge}</b> {item.pick}</span>}
+            {item.pick && <span className={styles.listPick} data-talk-compare-pick=""><b className={styles.badge}>{PICK_TEXT.badge}</b> {boundText(keepLastWords(item.pick))}</span>}
             {item.sub && <span className={styles.listSub} data-talk-compare-price="">{boundText(item.sub)}</span>}
             {item.source && <span className={styles.listSource} data-talk-compare-source="">{item.source}</span>}
             {item.reviews !== undefined && !item.pick && <span className={styles.listSource} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
