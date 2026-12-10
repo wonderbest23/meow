@@ -340,6 +340,7 @@ suites.push("rule-sign-doc-ready"); // 손님 대화 점검 16차(2026-12-10) �
 // 손님 대화 점검 16차(2026-12-10) 가격 — 한 카드는 한 부가세 기준('포함' 줄과 '별도' 줄이 함께면 '별도' 줄은 부가세를 더한 값 · 페이지 값은 괄호에 · 기준을 모르는 줄은 아는 줄 뒤) · 로고 · 통신판매업 신고 대행 가격 페이지 더함 — 새 스위트 없이 rule-pick-always-guides 11 · 12 · rule-trusted-pick 12 · rule-price-page-readers 1 · 2 가 돈다
 suites.push("rule-sign-signer-from-fields"); // 손님 대화 점검 17차(2026-12-10) — 서명 카드의 서명할 사람은 서명할 문서의 칸 표 값(근로자 성명)에서만 · 칸 표가 있는 문서의 제목도 코드가('근로계약서 (김민지)') · 그 칸이 비면 묻는다(가게 이름 · 대표자 · AI 가 넘긴 이름 아님)
 suites.push("rule-tomorrow-resets"); // 대화 비용 상한 고침(2026-12-10) — '내일 다시'라고 말하는 거절 줄(실패 표 next tomorrow · 줄에 내일)은 모두 다음 날 경계에서 정말 다시 차는 한도: D 날 거절 · 새 사용 없이 D+1 통과(하루 한도 켬 · 끔 두 창) · 대화 비용 상한은 오늘 창만(하루 말 수와 같은 창) · 계획서 대화의 평생 상한은 그대로(이름이 평생 · 하루를 드러냄)
+suites.push("rule-steer-line-current-business"); // 손님 대화 점검 18차(2026-12-11) — 사업으로 잇는 한 줄은 손님이 지금 하는 사업이 분명할 때만 그 이름(이 대화에서 말한 사업 종류가 없거나 하나뿐이고 저장된 사업과 같을 때) · 여러 사업 · 다른 사업이면 표의 사업 이름 없는 문장 · AI 가 같은 꼴로 다른 이름을 달면 상태가 준 문장으로
 suites.push("rule-no-repeat-in-turn"); // 손님 대화 점검 18차(2026-12-11) — 한 차례 답은 같은 글을 두 번 보이지 않음: AI 가 도구(우리 도구 · 웹 검색 · 서버 도구 이어 가기) 뒤 같은 답을 다시 써도 · 다시 시도 · 거르는 차례 · 공백만 다른 다시 씀 · 기록에 두 번 든 예전 답 · 흐르는 동안 말풍선 모두 한 번(lib/talk/repeat-blocks.ts 한 곳 — customerText · talkBubbles) · 어느 길이든 첫마디 모양은 보통 답과 같음('건너뛰셔도 돼요.' + 빈 줄) · 다른 글은 남음
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;

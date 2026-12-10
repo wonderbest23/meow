@@ -92,7 +92,7 @@ async function main() {
     assert.match(GENERAL_STEER, /never offer a specific thing to make/);
     assert.doesNotMatch(GENERAL_STEER, /names one thing you can do/, "예전 '해 줄 수 있는 일 하나' 문장은 없다(그 말이 만들 것 목록을 낳았다)");
     assert.ok(!/[가-힣]/.test(GENERAL_STEER.replace("오늘창업", "").replace(line!.BUSINESS_LINE_HEAD, "")), "지침에 손님에게 옮길 한국어 문장을 박지 않는다(문장은 표 한 곳)");
-    assert.match(read("app/api/talk/route.ts"), /businessLineState\(current\?\.business \?\? null\)/, "/api/talk 이 상태에 그 줄을 싣는다");
+    assert.match(read("app/api/talk/route.ts"), /businessLineState\(current\?\.business \?\? null, context\.said\)/, "/api/talk 이 상태에 그 줄을 싣는다(손님이 한 말과 함께 — 사업 이름은 지금 하는 사업이 분명할 때만, scripts/rule-steer-line-current-business.test.ts)");
   });
 
   await rule("4) 확정 답 — 그 줄이 있으면 맨 끝 문단에 그 한 문장만 · 22 실제 글 · 사업 이야기 답은 그대로", async () => {

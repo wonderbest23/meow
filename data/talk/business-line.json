@@ -1,5 +1,5 @@
 {
-  "about": "사업과 상관없는 말(영화 · 요리 · 여행 …)에 답한 뒤 붙이는 '사업으로 잇는 한 줄' — 한 곳. 2026-12-07 사장님: 자율 채팅이 사업에서 벗어나면 대화를 사업 쪽으로 돌린다. 2026-12-10 점검 12차 22: AI 가 지은 줄이 묻지 않은 만들 것 목록(홍보용 그림 · 영문 파일 이름)을 권했다 — 그래서 문장은 코드가 이 표에서 만들어 상태 덩어리에 싣고, 지침은 글자 그대로 옮기라고만 한다. 한 문장 · 영문 없음 · 만들 것 없음 · 질문 아님. {business} = 저장된 사업 이름(businessMax 자 넘으면 noName 말). 읽는 곳: lib/talk/business-line.ts · 규칙 시험: scripts/rule-off-topic-tail.test.ts",
+  "about": "사업과 상관없는 말(영화 · 요리 · 여행 …)에 답한 뒤 붙이는 '사업으로 잇는 한 줄' — 한 곳. 2026-12-07 사장님: 자율 채팅이 사업에서 벗어나면 대화를 사업 쪽으로 돌린다. 2026-12-10 점검 12차 22: AI 가 지은 줄이 묻지 않은 만들 것 목록(홍보용 그림 · 영문 파일 이름)을 권했다 — 그래서 문장은 코드가 이 표에서 만들어 상태 덩어리에 싣고, 지침은 글자 그대로 옮기라고만 한다. 한 문장 · 영문 없음 · 만들 것 없음 · 질문 아님. {business} = 저장된 사업 이름(businessMax 자 넘으면 noName 말) — 손님이 지금 하는 사업이 분명할 때만(이 대화에서 손님이 말한 사업 종류가 없거나 하나뿐이고 저장된 사업과 같을 때). 여러 사업을 말했거나 다른 사업을 말했으면 noBusiness(2026-12-11 점검 18차 22). 읽는 곳: lib/talk/business-line.ts · 규칙 시험: scripts/rule-off-topic-tail.test.ts · scripts/rule-steer-line-current-business.test.ts",
   "head": "[line back to their business]",
   "withBusiness": "{business} 일로 도울 것이 있으면 말씀해 주세요.",
   "noName": "사업",
