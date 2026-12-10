@@ -213,6 +213,32 @@ async function main() {
     assert.match(dcss, /\n\.placeholder \{/, "자리 표시 회색 줄");
   });
 
+  // 8) 2026-12-10 점검 17차 23 — 파일 카드 아이콘 안 글은 한 줄에 드는 세 글자까지('DOCX'가 'DOC' / 'X'로 접힘) · 칸이 적은 표는 화면 폭에 맞춘다(서명 표 머리가 375 오른끝에 잘림)
+  await rule("8) 아이콘 글은 세 글자까지(넘으면 글 없이 — 종류는 정보 줄 쉬운 말) · 칸 셋 이하 표는 폭에 맞춤 (17차 23)", async () => {
+    const { docIconText, DOC_ICON_TEXT_MAX, DOC_TABLE_FIT_COLUMNS, docKindWord } = await import("../lib/artifacts/doc-card") as Record<string, unknown> & { docIconText: (f: string | null) => string; DOC_ICON_TEXT_MAX: number; DOC_TABLE_FIT_COLUMNS: number; docKindWord: (f: string) => string };
+    const { DOC_FORMAT_INFO } = await import("../lib/artifacts/types");
+    assert.equal(typeof docIconText, "function", "docIconText");
+    for (const format of Object.keys(DOC_FORMAT_INFO)) {
+      const text = docIconText(format);
+      assert.ok(text.length <= DOC_ICON_TEXT_MAX, `${format}: 아이콘 글 '${text}'이 세 글자를 넘는다`);
+      assert.ok(text === "" || text === DOC_FORMAT_INFO[format as keyof typeof DOC_FORMAT_INFO].ext.toUpperCase(), `${format}: 아이콘 글은 종류 꼬리 그대로 · 아니면 없음`);
+      assert.ok(docKindWord(format as never).trim(), `${format}: 정보 줄 쉬운 말`);
+    }
+    assert.equal(docIconText("pdf"), "PDF", "실측 — PDF 아이콘 안의 흰 'PDF'");
+    assert.equal(docIconText("docx"), "", "'DOCX'는 접혀 보인다 — 글 없이");
+    const card = read("app/plan/talk/DocCard.tsx");
+    assert.match(card, /data-artifact-file-icon="">\{docIconText\(format\)\}<\/span>/, "카드 아이콘은 docIconText 한 곳");
+    assert.doesNotMatch(card, /ext\.toUpperCase\(\)/, "꼬리를 그대로 대문자로 쓰지 않는다");
+    const viewer = read("components/talk-doc-viewer.tsx"), vcss = read("components/talk-doc-viewer.module.css");
+    assert.ok(Number.isInteger(DOC_TABLE_FIT_COLUMNS) && DOC_TABLE_FIT_COLUMNS >= 1, "맞춤 칸 수");
+    assert.match(viewer, /<table data-fit=\{block\.columns\.length <= DOC_TABLE_FIT_COLUMNS \? "" : undefined\}>/, "칸 수로 맞춤 표시");
+    assert.equal(prop(vcss, ".doc table[data-fit]", "width"), "100%");
+    assert.equal(prop(vcss, ".doc table[data-fit] th, .doc table[data-fit] td", "min-width"), "0");
+    assert.equal(prop(vcss, ".doc table[data-fit] th", "white-space"), "normal");
+    // 칸이 많은 표는 예전 그대로 옆으로 민다
+    assert.notEqual(prop(vcss, ".doc th, .doc td", "min-width"), "0", "칸 최소 폭은 그대로");
+  });
+
   if (failures.length) { console.log(`\n${failures.length}개 문서 카드 규칙이 지켜지지 않아요`); process.exit(1); }
   console.log("talk-doc-card: 크기 · 쪽 줄 · 파일 정보 길 · 할 일 카드 · 카드 모양 · 보기 시트 · 대화에서 보기 통과");
 }

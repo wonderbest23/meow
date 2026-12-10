@@ -82,6 +82,8 @@ export const fakeArtifactAuthor: ArtifactAuthor = {
     return { title: ask.title, sections: [
       { title: "요약", blocks: [{ type: "paragraph", text: ask.brief.slice(0, 300) || "부탁하신 내용을 정리했어요." }, { type: "bullets", items: ["첫째 항목(미리보기)", "둘째 항목(미리보기)"] }] },
       { title: "표", blocks: [{ type: "table", columns: ["항목", "내용"], rows: [["기간", "확인 필요"], ["금액", "확인 필요"]] }] },
+      // 서명 칸 셋(구분 · 성명 · 서명 또는 인) — 화면 규칙이 휴대폰 폭에서 표가 옆으로 밀리지 않는지 본다(17차 23 · scripts/ui-rules.d/doc-card.mjs)
+      { title: "서명", blocks: [{ type: "table", columns: ["구분", "성명", "서명 또는 인"], rows: [["사업주", "박서연", ""], ["근로자", "김민지", ""]] }] },
     ] };
   },
 };

@@ -68,8 +68,8 @@ async function main() {
   const { customerText } = await import("../lib/talk/customer-words");
   rule("3) 쓰는 곳 — 말풍선 · 연결 카드 뒤 말풍선 · 비교 카드 · 모두 보기, 저장 글에는 묶음 글자 없음", () => {
     const talk = read("app/plan/talk/Talk.tsx");
-    assert.match(talk, /boldOnce\(bubble\)\.map\(\(piece, k\) => \(piece\.bold \? <strong key=\{k\}>\{boundText\(piece\.text\)\}<\/strong> : <Fragment key=\{k\}>\{boundText\(piece\.text\)\}<\/Fragment>\)\)/, "대화 말풍선");
-    assert.match(read("app/plan/talk/TalkCards.tsx"), /boldOnce\(card\.then\)\.map\(\(piece, k\) => \(piece\.bold \? <strong key=\{k\}>\{boundText\(piece\.text\)\}<\/strong> : <Fragment key=\{k\}>\{boundText\(piece\.text\)\}<\/Fragment>\)\)/, "연결 카드 뒤 말풍선");
+    assert.match(talk, /boldOnce\(bubble\)\.map\(\(piece, k\) => \(piece\.bold \? <strong key=\{k\}>\{boundText\(piece\.text, "bubble"\)\}<\/strong> : <Fragment key=\{k\}>\{boundText\(piece\.text, "bubble"\)\}<\/Fragment>\)\)/, "대화 말풍선(말풍선 상한 — 17차 13)");
+    assert.match(read("app/plan/talk/TalkCards.tsx"), /boldOnce\(card\.then\)\.map\(\(piece, k\) => \(piece\.bold \? <strong key=\{k\}>\{boundText\(piece\.text, "bubble"\)\}<\/strong> : <Fragment key=\{k\}>\{boundText\(piece\.text, "bubble"\)\}<\/Fragment>\)\)/, "연결 카드 뒤 말풍선");
     for (const file of ["components/talk-compare-card.tsx", "components/talk-compare-all.tsx"]) {
       const source = read(file);
       for (const part of ["compare.line", "row.name", "row.value", "item.name", "item.sub"]) {
@@ -105,7 +105,7 @@ async function main() {
     const view = read("components/bound-text.tsx");
     assert.match(view, /data-nobreak=""/, "묶음 표식");
     assert.match(view, /whiteSpace: "nowrap"/, "묶음은 white-space: nowrap");
-    assert.match(view, /lineBreakRuns\(text\)/, "boundText 는 lineBreakRuns 로");
+    assert.match(view, /lineBreakRuns\(text, place === "bubble" \? BUBBLE_MAX_EM : NOWRAP_MAX_EM\)/, "boundText 는 lineBreakRuns 로(말풍선만 말풍선 상한 — 17차 13)");
   });
 
   /*
@@ -158,7 +158,7 @@ async function main() {
           // 14차 17 (타) — 또는 단위 바로 뒤 괄호 무리('7천만 원' | '(5년)이에요.'): 앞 짧은 말 · 숫자 · 단위가 한 묶음이고 괄호 무리가 통째로 다음 줄로 갈 수 있다(앞 조각은 표의 단위로 끝난다)
           const head = piece.slice(0, piece.indexOf("("));
           const afterUnit = /^\(/.test(tail) && tail === piece.slice(head.length) && table.units.some((unit) => head.endsWith(unit.split(" ").at(-1)!));
-          const split = ids.length === 2 && /^[([（「『【]/.test(runs[ids[1]!]!.text) && runs[ids[1]!]!.wbr === true && (/[([（「『【][가-힣]{1,4}$/.test(piece) || wholeGroup);
+          const split = ids.length === [0, 1].length && /^[([（「『【]/.test(runs[ids[1]!]!.text) && runs[ids[1]!]!.wbr === true && (/[([（「『【][가-힣]{1,4}$/.test(piece) || wholeGroup);
           const unitSplit = afterUnit && ids.length < 3 && runs[ids[1]!]!.wbr === true;
           assert.ok(ids.length === 1 || split || unitSplit, `낱말이 조각 사이에서 갈림: '${piece}' (${text.slice(0, 40)})`);
           for (const id of ids) assert.ok(runs[id]!.keep || (split && id === ids[0] && !special(runs[id]!.text)), `낱말이 묶음 밖: '${piece}'`);
@@ -246,7 +246,7 @@ async function main() {
       for (let k = 2; k < spans.length; k += 2) {
         const label = spans[k - 2]!, gap = spans[k - 1]!, num = spans[k]!;
         if (gap.word !== " " || !/^[([（]?\d/.test(num.word)) continue;
-        if (k >= 4 ? !/^[ \t\n]+$/.test(spans[k - 3]!.word) : k !== 2) continue;
+        if (k >= 4 ? !/^[ \t\n]+$/.test(spans[k - 3]!.word) : k !== [0, 1].length) continue;
         const numRun = runs[owner[num.at]!]!;
         if (DATE.test(label.word) && DATE.test(num.word)) {
           dates++;
@@ -517,6 +517,102 @@ async function main() {
       }
     }
     assert.ok(keeps(ROUND15[3]!).includes("주차 별도)이에요."), JSON.stringify(keeps(ROUND15[3]!)));
+  });
+
+  /*
+   * 10) 2026-12-10 점검 17차 19 · 13 · 14(iOS 앱 WebKit):
+   *    비교 카드 가격 줄 '약 123,750원(부가세 포함 · 올린 값 11만' / '2,500원)' · '18만' / '7,500원)' — 한 금액이 조각 사이에서 갈렸다.
+   *    말풍선 '…과밀억제권역' / '(수도권 일부)에 있으면…' · 모두 보기 '(관납료 · 부가세 포함)'으로 시작하는 둘째 줄 — 여는 괄호로 줄이 시작했다.
+   *    규칙:
+   *      (거) 나눠 쓴 한 금액('11만 2,500원' · '1억 2천만 원' · '3천 500원')은 한 묶음(폭 상한 이하일 때)
+   *      (너) 짧은 괄호 무리(표 groups 의 괄호 — 낱말 maxWords 개 이하에서 닫힘)는 앞 낱말에 붙는다 — 여는 괄호 바로 앞이 줄바꿈 자리가 아니다.
+   *           앞 낱말 + 괄호 무리(닫는 괄호 뒤 조사까지)가 그 자리 폭 상한을 넘을 때만 예외(넘침 없음이 먼저). 문장 첫머리의 괄호는 그대로
+   *      (더) 말풍선은 말풍선 폭 상한(표 bubbleRunEm — 말풍선 글 자리 14.2em 실측에서)으로 그린다(카드 · 모두 보기 · 문서 보기는 maxRunEm)
+   *      (러) 부가세를 더한 줄의 '올린 값'은 더한 값과 같은 숫자 꼴('약 123,750원(부가세 포함 · 올린 값 112,500원)') — 한 가격 줄은 한 숫자 꼴
+   *    말뭉치 = 17차 글 그대로 + 확인 화면 글 모두 + 만든 칸(짧은 말 × 금액 · 낱말 × 짧은 괄호 무리), 카드 상한 · 말풍선 상한 둘 다
+   */
+  const rank = await import("../lib/providers/rank");
+  rule("10) 나눠 쓴 한 금액은 한 묶음 · 짧은 괄호 무리는 앞 낱말에 붙음(여는 괄호로 시작하는 줄 없음) · 말풍선 상한 · 올린 값은 같은 숫자 꼴", () => {
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm, bubbleMax = (mod as unknown as { BUBBLE_MAX_EM: number }).BUBBLE_MAX_EM;
+    const table = JSON.parse(read("data/talk/line-breaks.json")) as { bubbleRunEm: number; maxRunEm: number; groups: Array<{ open: string; close: string; maxWords: number }> };
+    assert.ok(bubbleMax === table.bubbleRunEm && bubbleMax > max && bubbleMax <= 13.8, `말풍선 상한 ${bubbleMax} — 표 한 곳 · 실측 14.2em 에서 여유 0.4em`);
+    const plainRun = (run: { text: string }) => run.text.split(WJ).join("");
+    const fixture = read("app/dev/talk-cards/TalkCardsFixture.tsx");
+    const ROUND17 = [
+      "주의할 점: 등록면허세 같은 공과금은 대행 수수료와 따로예요. 자본금에 따라 공과금이 달라지고, 본점이 과밀억제권역(수도권 일부)에 있으면 등록면허세가 더 붙을 수 있어요. 부가세가 따로인지 확인하세요.",
+      "가장 저렴한 곳은 약 123,750원(부가세 포함 · 올린 값 112,500원)인 플로우웍스 라이트(텍스트형)예요.",
+      "한도는 1억 2천만 원이고, 첫 달은 3천 500원만 내면 돼요. 올린 값은 18만 7,500원이에요.",
+    ];
+    for (const text of ROUND17) assert.ok(fixture.includes(text), `확인 화면(?wrap=1)에 17차 글: ${text.slice(0, 20)}`);
+    const owners = (text: string, limit: number) => { const runs = runsOf(text, limit), owner: number[] = []; runs.forEach((run, index) => { for (const char of run.text) if (char !== WJ) owner.push(index); }); return { runs, owner }; };
+    const oneRun = (text: string, want: string, limit = max) => {
+      const { runs, owner } = owners(text, limit), at = text.indexOf(want);
+      assert.ok(at >= 0, `글에 '${want}'`);
+      const from = [...text.slice(0, at)].length, set = new Set(owner.slice(from, from + [...want].length));
+      assert.ok(set.size === 1 && runs[[...set][0]!]!.keep, `한 묶음이 아님 '${want}' — ${JSON.stringify(runs.map((run) => plainRun(run)))}`);
+    };
+    // (거) 표처럼 — 운영 글 그대로 + 만든 칸
+    const AMOUNTS = ["11만 2,500원", "18만 7,500원", "1억 2천만 원", "3천 500원", "2억 5천만 원", "7만 5천 원"];
+    for (let a = 1; a <= 9; a++) for (const b of ["1,000원", "2,500원", "9,900원"]) AMOUNTS.push(`${a * 3}만 ${b}`);
+    oneRun("약 123,750원(부가세 포함 · 올린 값 11만 2,500원)", "11만 2,500원)");
+    oneRun("약 206,250원(부가세 포함 · 올린 값 18만 7,500원)", "18만 7,500원)");
+    for (const amount of AMOUNTS) for (const text of [`올린 값 ${amount}`, `합계는 ${amount}이에요.`, `약 123,750원(부가세 포함 · 올린 값 ${amount})`]) {
+      oneRun(text, amount);
+      for (const run of runsOf(text)) if (run.keep) assert.ok(width(run.text) <= max, `묶음 폭 ${width(run.text)}em: '${plainRun(run)}'`);
+      assert.equal(runsOf(text).map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
+    }
+    // (너) 여는 괄호 앞 줄바꿈 자리 없음 — 앞 낱말 + 짧은 무리가 상한 안이면
+    const groups = table.groups.filter((group) => group.open === "(" || group.open === "（");
+    let checked = 0, exempt = 0;
+    const noParenStart = (text: string, limit: number) => {
+      const { runs, owner } = owners(text, limit);
+      const chars = [...text];
+      chars.forEach((char, at) => {
+        if (char !== "(" && char !== "（") return;
+        const group = groups.find((item) => item.open === char)!;
+        const before = chars.slice(0, at).join("");
+        if (/(^|[.!?…:]\s*|\n\s*)$/.test(before)) return; // 문장 첫머리
+        const spaced = / $/.test(before) && !/  $/.test(before);
+        if (!spaced && /\s$/.test(before)) return;
+        // 앞 낱말 — 숫자 + 단위('7천만 원')는 한 낱말로 본다(묶음 함수도 가르지 않는다)
+        const words = (spaced ? before.slice(0, -1) : before).split(/\s/);
+        const prevWord = words.length > 1 && /\d/.test(words.at(-2)!) && !/\d/.test(words.at(-1)!) ? `${words.at(-2)}${NBSP}${words.at(-1)}` : words.at(-1) ?? "";
+        if (!prevWord) return;
+        const after = chars.slice(at).join("");
+        const close = after.indexOf(group.close);
+        if (close < 0) return;
+        const inside = after.slice(0, close + 1).split(/\s/);
+        if (inside.length > group.maxWords) return; // 짧은 무리만
+        const tail = after.slice(close + 1).match(/^[^\s]*/)![0];
+        const piece = `${prevWord}${spaced ? NBSP : ""}${inside.join(NBSP)}${tail}`;
+        if (width(piece) > limit) { exempt++; return; }
+        checked++;
+        const prevAt = spaced ? at - 2 : at - 1;
+        assert.equal(owner[prevAt], owner[at], `여는 괄호로 줄이 시작할 수 있음(상한 ${limit}): '${text.slice(Math.max(0, at - 10), at + 10)}' — ${JSON.stringify(runs.map((run) => plainRun(run)).filter((part) => part.includes(char) || part.trim()).slice(0, 40))}`);
+      });
+    };
+    const WORDS = ["과밀억제권역", "법인설립", "헬프미", "알파세무회계", "240,900원", "7천만 원", "소상공인", "라이트"];
+    const INNERS = ["수도권 일부", "일반 업종", "권영은 세무사", "5년", "공과금 별도", "텍스트형"];
+    const made: string[] = [];
+    for (const word of WORDS) for (const inner of INNERS) for (const join of ["", " "]) made.push(`본점이 ${word}${join}(${inner})에 있으면 더 붙어요.`, `가장 저렴한 곳은 ${word}${join}(${inner})이에요.`);
+    const corpus = [...ROUND17, ...made, ...[...fixture.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((match) => JSON.parse(`"${match[1]}"`) as string).filter((text) => /[가-힣]/.test(text) && text.length > 8), ...REAL, ...ROUND9];
+    for (const text of corpus) for (const limit of [max, bubbleMax]) {
+      noParenStart(text, limit);
+      const runs = runsOf(text, limit);
+      for (const run of runs) if (run.keep) assert.ok(width(run.text) <= limit, `묶음 폭 ${width(run.text)}em > ${limit}: '${plainRun(run)}'`);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text.slice(0, 30)}`);
+    }
+    assert.ok(checked >= 100, `잰 괄호 ${checked} (상한을 넘어 예외 ${exempt})`);
+    // 운영 17차 13 글 — 말풍선 상한에서 '과밀억제권역(수도권 일부)에'가 한 묶음
+    oneRun(ROUND17[0]!, "과밀억제권역(수도권 일부)에", bubbleMax);
+    // 숫자 + 단위는 괄호 무리로 옮길 때도 가르지 않는다
+    for (const text of ["한도는 7천만 원(5년, 거치 2년)이에요.", "한도는 12 만 원(월 20,000원꼴)부터 금리는 연 4%예요."]) for (const limit of [max, bubbleMax]) {
+      assert.ok(!runsOf(text, limit).some((run) => /^원/.test(plainRun(run))), `단위가 숫자와 갈림(상한 ${limit}): ${JSON.stringify(runsOf(text, limit).map((run) => plainRun(run)))}`);
+    }
+    // (러) 올린 값은 더한 값과 같은 숫자 꼴
+    assert.equal(rank.includedPrice("약 11만 2,500원(부가세 별도)"), "약 123,750원(부가세 포함 · 올린 값 112,500원)");
+    assert.equal(rank.includedPrice("약 18만 7,500원(부가세 별도)"), "약 206,250원(부가세 포함 · 올린 값 187,500원)");
+    assert.equal(rank.includedPrice("건당 300,000원(부가세 별도)"), "건당 330,000원(부가세 포함 · 올린 값 300,000원)");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

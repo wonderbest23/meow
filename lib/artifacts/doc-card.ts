@@ -26,6 +26,19 @@ export const DOC_CARD_TEXT = {
   failed: "문서를 열지 못했어요. 다시 시도해 주세요.",
 } as const;
 
+/**
+ * 파일 카드 종류 아이콘(19 × 26 · 글 6px) 안의 글 — 한 줄에 들어가는 세 글자까지만(실측 PDF 빨강 아이콘 안의 흰 'PDF').
+ * 네 글자 꼬리('DOCX' · 'PPTX' · 'XLSX')는 'DOC' / 'X' 로 접혀 보였다(2026-12-10 점검 17차 23) — 그런 종류는 아이콘에 글을 쓰지 않고, 종류는 정보 줄의 쉬운 말(docKindWord — '워드 파일')로만.
+ * 규칙 시험: scripts/talk-doc-card.test.ts 8
+ */
+export const DOC_ICON_TEXT_MAX = 3;
+export const docIconText = (format: DocFormat | null): string => { const ext = format ? DOC_FORMAT_INFO[format].ext.toUpperCase() : ""; return ext.length <= DOC_ICON_TEXT_MAX ? ext : ""; };
+/**
+ * 보기 시트의 표 — 칸이 이만큼 이하면 화면 폭에 맞춘다(칸 최소 폭 없이 낱말 사이에서 줄을 바꿈 · 옆으로 밀리지 않음). 더 많으면 예전처럼 옆으로 민다.
+ * 2026-12-10 점검 17차 23: 서명 표(구분 · 성명 · 서명 또는 인) 머리 '서명 또는 인'이 375 폭에서 오른끝에 잘렸다(칸마다 최소 120). 화면 규칙 scripts/ui-rules.d/doc-card.mjs
+ */
+export const DOC_TABLE_FIT_COLUMNS = 3;
+
 /** 미리보기에 싣는 양 — 카드 미리보기 칸(실측 158)에 보이는 만큼만 */
 export const DOC_PREVIEW_LIMITS = { sections: 2, blocks: 4, rows: 3, items: 4 } as const;
 

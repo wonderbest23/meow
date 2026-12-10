@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { lineBreakRuns } from "../lib/talk/line-breaks";
+import { BUBBLE_MAX_EM, lineBreakRuns, NOWRAP_MAX_EM } from "../lib/talk/line-breaks";
 
 /*
  * 화면에 그리는 글 — 숫자 · 괄호 · 따옴표 · 기호가 든 낱말과 숫자 + 단위는 줄이 안 바뀌는 묶음(white-space: nowrap · data-nobreak), 나머지는 bindLineBreaks 글(lib/talk/line-breaks.ts).
@@ -12,8 +12,9 @@ import { lineBreakRuns } from "../lib/talk/line-breaks";
 export const NOBREAK_STYLE = { whiteSpace: "nowrap" } as const;
 /** 묶음 바로 뒤 빈칸 — pre-wrap 말풍선 안에서도 줄 첫머리 · 끝에서 사라지는 빈칸(2026-12-10 점검 12차 17: WebKit 이 묶음 경계에서 줄을 바꿔 ' 이하)이'처럼 빈칸으로 줄이 시작했다) */
 export const GAP_STYLE = { whiteSpace: "normal" } as const;
-export function boundText(text: string): ReactNode {
-  const runs = lineBreakRuns(text);
+/** place: 그리는 자리 — "bubble"(말풍선 · 넓은 글 자리 BUBBLE_MAX_EM) · 없으면 카드 · 모두 보기 · 문서 보기(NOWRAP_MAX_EM). 2026-12-10 점검 17차 13 */
+export function boundText(text: string, place?: "bubble"): ReactNode {
+  const runs = lineBreakRuns(text, place === "bubble" ? BUBBLE_MAX_EM : NOWRAP_MAX_EM);
   if (runs.length === 1 && !runs[0]!.keep) return runs[0]!.text;
   return runs.map((run, index) => (
     <Fragment key={index}>

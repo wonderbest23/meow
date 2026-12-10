@@ -75,17 +75,21 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
 
 /** fill: 작성자가 쓴 내용을 고른 뒤 코드가 칸 값을 넣는 곳(서명 문서의 칸 표 — lib/integrations/document-fields.ts applyFields · 2026-12-10 점검 15차 23) */
 /** build: 문서 틀이 있는 종류(근로계약서)는 코드가 칸 값으로 문서를 쓴다 — 작성자(AI)를 부르지 않는다(lib/integrations/document-fields.ts templateDoc · 2026-12-10 점검 16차 23) */
-export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat; fill?: (spec: DocSpec) => DocSpec; build?: (previous: DocSpec | undefined) => DocSpec | null }): Promise<MakeResult> {
+/** name: 칸 표가 있는 종류(근로계약서)는 제목도 코드가 다 쓴 문서의 칸 값으로 쓴다('근로계약서 (김민지)' — lib/integrations/document-fields.ts kindTitle · 2026-12-10 점검 17차 23) */
+export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat; fill?: (spec: DocSpec) => DocSpec; build?: (previous: DocSpec | undefined) => DocSpec | null; name?: (spec: DocSpec) => string }): Promise<MakeResult> {
   const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
   if (!title || !brief) return { ok: false, code: "invalid", why: "title and request are required" };
   const found = await target(deps, input, "document");
   if (!found.ok) return found;
   const previous: DocSpec | undefined = found.previous?.content.kind === "document" ? found.previous.content.spec : undefined;
+  /** 코드가 정한 제목이 있으면 문서 머리와 저장 제목 모두 그 제목 */
+  const named = (spec: DocSpec): { title: string; spec: DocSpec } => { const own = input.name ? artifactTitle(input.name(spec)) : ""; return own ? { title: own, spec: { ...spec, title: own } } : { title, spec }; };
   const built = input.build?.(previous) ?? null;
   if (built) {
     const checked = cleanDocSpec(built, title);
     if (!checked.ok) return { ok: false, code: "invalid", why: checked.why };
-    return save(deps, input, "document", title, input.format, { kind: "document", format: input.format, spec: checked.spec }, brief);
+    const out = named(checked.spec);
+    return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
   }
   const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
   if (!raw) return { ok: false, code: "author_failed" };
@@ -93,8 +97,8 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
   // 칸을 넣은 내용도 같은 검사를 지난다(넘치면 넣기 전 내용)
   const filled = input.fill ? cleanDocSpec(input.fill(cleaned.spec), title) : null;
-  const spec = filled?.ok ? filled.spec : cleaned.spec;
-  return save(deps, input, "document", title, input.format, { kind: "document", format: input.format, spec }, brief);
+  const out = named(filled?.ok ? filled.spec : cleaned.spec);
+  return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
 }
 
 const toBase64 = (bytes: Uint8Array) => { let text = ""; for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000)); return btoa(text); };

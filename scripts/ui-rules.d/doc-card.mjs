@@ -5,6 +5,8 @@
  *          정보 줄 '쪽 · 크기 · 문서 파일'(종류는 쉬운 말 — 13차 23) — 크기는 받는 파일 바이트 수와 같다
  *   시트   카드를 누르면 아래 시트: 위끝 61 · ✕ · 이름(파일 종류 꼬리 없이 — 16차 23) · 저장 · 공유 차례 · 원 바깥 23 · 저장↔공유 9 · 원 위 35 · 글 왼끝 20 · 초점이 시트 안 · 저장 = 그 판 파일
  *          Esc(뒤로 표) 로 닫힘 · 다시 열어 ✕ 로 닫힘
+ *          칸 셋 이하 표(서명 표 — 구분 · 성명 · 서명 또는 인)는 옆으로 밀리지 않고 머리 칸이 표 안(17차 23: '서명 또는 인'이 375 오른끝에 잘림)
+ *          파일 카드 아이콘 글은 한 줄(17차 23: 'DOCX'가 'DOC' / 'X'로 접힘)
  *   보관함 문서 줄 ⋯ '대화에서 보기' → 그 문서 카드가 든 말이 화면 안(data-talk-found)
  * 휴대폰 폭에서만(1440 은 휴대폰 틀이라 위끝 자리가 틀 기준이다).
  */
@@ -58,6 +60,9 @@ export default async function docCard({ page, BASE, width, check, violations, sl
   if (!near(f.icon.w, mv("doc-card/file.iconWidth")) || !near(f.icon.h, mv("doc-card/file.iconHeight")) || !near(f.icon.left, mv("doc-card/file.iconLeft")) || !near(f.icon.mid, 0) || hex(f.icon.bg) !== mv("doc-card/file.pdfColor")) bad(`종류 아이콘 ${JSON.stringify(f.icon)} ≠ 실측(PDF 빨강 · 띠 가운데)`);
   if (!near(f.textLeft, mv("doc-card/file.textLeft")) || !near(f.toMeta, mv("doc-card/file.nameToMeta")) || hex(f.metaColor) !== mv("doc-card/file.metaColor")) bad(`이름 · 정보 줄 자리 ${f.textLeft} · ${f.toMeta} · ${f.metaColor}`);
   if (!f.previewText) bad("미리보기에 문서 글이 그려지지 않았어요");
+  // 아이콘 글은 한 줄 — 접히면 'DOC' / 'X' 처럼 보인다(17차 23)
+  const iconLines = await page.evaluate(() => { const icon = [...document.querySelectorAll('[data-artifact-card="document"]')].at(-1)?.querySelector("[data-artifact-file-icon]"); if (!icon || !icon.textContent.trim()) return 0; const range = document.createRange(); range.selectNodeContents(icon); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size; });
+  if (iconLines > 1) bad(`종류 아이콘 글이 ${iconLines}줄로 접혀요(한 줄에 드는 세 글자까지 — 17차 23)`);
   if (meta && !/^\d+페이지 · \d+(KB|\.\dMB) · 문서 파일$/.test(meta)) bad(`정보 줄 '${meta}' ≠ '쪽 · 크기 · 문서 파일'(실측 차례 ${mv("doc-card/file.metaWords").join(" · ")} · 종류는 쉬운 말 — 13차 23)`);
   await check(page, "대화 문서 카드", width);
 
@@ -89,6 +94,15 @@ export default async function docCard({ page, BASE, width, check, violations, sl
   if (!sheet.focusIn) bad("시트가 열렸는데 초점이 시트 밖이에요");
   if (!/^\/api\/artifacts\/[0-9a-f-]{36}\/file\?v=\d+&download=1$/.test(sheet.href) || !sheet.download) bad(`저장 '${sheet.href}' ≠ 그 판 파일 받기`);
   if (sheet.overflow > 0) bad(`시트가 옆으로 넘쳐요(${sheet.overflow})`);
+  // 칸 셋 이하 표는 화면 폭에 맞는다 — 옆으로 밀리지 않고 머리 칸이 모두 표 안(17차 23: 서명 표 '서명 또는 인'이 오른끝에 잘림). 가짜 AI 문서에 서명 표(칸 셋)가 있다
+  const tables = await page.evaluate(() => [...document.querySelectorAll("[data-doc-viewer-sheet] [data-doc-viewer-body] table")].map((table) => {
+    const scroller = table.parentElement, r = scroller.getBoundingClientRect();
+    const heads = [...table.querySelectorAll("th")].map((th) => ({ text: th.textContent, right: th.getBoundingClientRect().right }));
+    return { fit: table.hasAttribute("data-fit"), columns: heads.length, heads: heads.map((h) => h.text).join(" · "), push: scroller.scrollWidth - scroller.clientWidth, cut: heads.filter((h) => h.right > r.right + 0.5).map((h) => h.text) };
+  }));
+  const fit = tables.filter((table) => table.fit);
+  if (!fit.some((table) => table.heads.includes("서명 또는 인"))) bad(`보기 시트에 칸 셋 표(서명 표)가 없어 맞춤을 못 봤어요(${tables.map((t) => t.heads).join(" / ")})`);
+  for (const table of fit) if (table.push > 0 || table.cut.length) bad(`칸 ${table.columns} 표(${table.heads})가 옆으로 ${table.push}px 밀리거나 머리가 잘려요(${table.cut.join(", ")})`);
   // 크기 줄 = 받는 파일 바이트(같은 판을 받아 본다 — AI 0)
   if (meta && sheet.href) {
     const bytes = await page.evaluate(async (href) => { const response = await fetch(href); return response.ok ? (await response.arrayBuffer()).byteLength : -1; }, sheet.href).catch(() => -1);

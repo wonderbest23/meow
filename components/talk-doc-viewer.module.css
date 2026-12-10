@@ -28,6 +28,10 @@
 .doc th, .doc td { padding: 8px 12px; min-width: 120px; font-size: 16px; line-height: 20px; text-align: left; vertical-align: top; overflow-wrap: normal; }
 .doc th { border-bottom: 1px solid #e5e5e5; font-weight: 700; white-space: nowrap; }
 .doc tbody tr + tr td { border-top: 1px solid #f2f2f2; }
+/* 칸이 적은 표(DOC_TABLE_FIT_COLUMNS 이하)는 화면 폭에 맞춘다 — 칸 최소 폭 없이 낱말 사이에서 줄을 바꾼다(17차 23: 서명 표 머리 '서명 또는 인'이 오른끝에 잘림) */
+.doc table[data-fit] { width: 100%; }
+.doc table[data-fit] th, .doc table[data-fit] td { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.doc table[data-fit] th { white-space: normal; }
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.round) { border-color: var(--ui-ring); background: var(--ui-card); color: var(--ui-icon); }

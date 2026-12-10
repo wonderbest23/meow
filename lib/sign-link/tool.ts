@@ -5,7 +5,7 @@ import type { TalkToolContext } from "../talk/tools";
 import { SIGN_LIMITS } from "./config";
 import { cleanName, squashName } from "./domain";
 import { documentKind } from "../integrations/document-asks";
-import { needsLine } from "../integrations/document-fields";
+import { kindSigner, needsLine } from "../integrations/document-fields";
 
 /*
  * 대화 도구 request_signature 의 자체 서명 링크 갈래 — 스위치 SIGN_LINK_ENABLED 가 켜졌을 때만(context.integrations.ownSign). 도구 이름 · 카드 종류(outbound · sign)는 그대로.
@@ -49,20 +49,43 @@ export async function holdUnready(context: TalkToolContext, doc: { artifactId: s
   if (context.turn) context.turn.owed = () => line;
   return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The document still has blank fields, so no signing card was shown. The service showed the document and asked the founder only for the blank fields. Your turn ends here: write nothing." };
 }
+/**
+ * 서명할 사람 — 칸 표가 있는 문서 종류(근로계약서)면 그 문서의 서명할 사람 칸 값(AI 가 넘긴 이름은 보지 않는다). 표에 그 칸이 없는 종류면 null(AI 가 넘긴 이름 — 손님이 말한 것만).
+ * 2026-12-10 점검 17차 23: 서명할 사람이 제목에서 잘린 '민지네커'였다 · AI 가 넘긴 대표자 이름도 손님이 말했으니 통과했다 — 규칙 시험: scripts/rule-sign-signer-from-fields.test.ts
+ */
+export async function signerFromDocument(context: TalkToolContext, doc: { artifactId: string; title: string }): Promise<string | null> {
+  const kind = documentKind(doc.title);
+  if (kindSigner(kind, null) === null) return null;
+  const version = await context.artifacts?.store.version(context.ownerHash, doc.artifactId).catch(() => null);
+  // 문서 내용을 읽을 수 없으면(결과물 저장소가 없는 길) 예전 길 — 손님이 말한 이름만
+  if (version?.content.kind !== "document") return null;
+  return kindSigner(kind, version.content.spec) ?? "";
+}
+const NAME_LINE = (raw as unknown as { signNeeds: { name: string } }).signNeeds.name;
+/** 서명할 사람 칸이 빈 문서 — 서명 카드 없이 누가 서명하는지 묻는다(코드가 쓴 답) */
+export function askSigner(context: TalkToolContext): Record<string, unknown> {
+  if (context.turn) context.turn.owed = () => NAME_LINE;
+  return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The document does not say who signs, so no signing card was shown. The service asked the founder for the signer's name. Your turn ends here: write nothing." };
+}
 const said = (value: string, lines: readonly string[]) => { const needle = squashName(value); return needle.length > 0 && lines.some((line) => squashName(String(line ?? "")).includes(needle)); };
 const clip = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
 export async function runOwnSignature(context: TalkToolContext, input: Record<string, unknown>, callId: string): Promise<unknown> {
   const integrations = context.integrations;
   if (!integrations?.ownSign) return { error: "signature requests are not available right now" };
-  const name = cleanName(clip(input.signer_name, 60));
-  if (!name || !said(name, context.said)) return { error: "the founder did not give this signer name in the chat - ask them for it" };
+  const asked = cleanName(clip(input.signer_name, 60));
   const senderRaw = cleanName(clip(input.sender_name, 60));
   const sender = senderRaw && said(senderRaw, context.said) ? senderRaw : "";
   const doc = await integrations.document(clip(input.document, 60) || "latest").catch(() => null);
+  if (!doc && (!asked || !said(asked, context.said))) return { error: "the founder did not give this signer name in the chat - ask them for it" };
   if (!doc) return { error: "no such document in the founder's 모음함 - make the document first (make_document) or ask which one" };
   const held = await holdUnready(context, doc, callId);
   if (held) return held;
+  // 서명할 사람은 문서의 칸 값(칸 표가 있는 종류) — 없으면 묻는다. 표가 없는 종류만 AI 가 넘긴 이름(손님이 말한 것)
+  const fixed = await signerFromDocument(context, doc);
+  if (fixed === "") return askSigner(context);
+  const name = fixed ?? asked;
+  if (!name || (fixed === null && !said(name, context.said))) return { error: "the founder did not give this signer name in the chat - ask them for it" };
   const days = Math.min(SIGN_LIMITS.maxDays, Math.max(SIGN_LIMITS.minDays, Math.round(typeof input.days === "number" && Number.isFinite(input.days) ? input.days : 7)));
   const ticket = await integrations.signTicket({ id: callId, provider: "own", artifactId: doc.artifactId, version: doc.version, title: doc.title, signer: { name, via: "link", contact: "" }, days, ...(sender ? { sender } : {}) });
   const rows = [

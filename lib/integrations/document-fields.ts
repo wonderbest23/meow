@@ -321,6 +321,26 @@ export function readFields(kind: DocumentAskKind | null | undefined, spec: DocSp
   return out;
 }
 
+/*
+ * 서명할 사람 · 제목은 칸 표에서(data/talk/document-asks.json kinds[].signer). 2026-12-10 손님 대화 점검 17차 23: AI 가 지은 제목 '민지네커피 근로계약서'에서
+ *   한글 네 자('민지네커')를 서명할 사람으로 골랐다(lib/integrations/sign-follow.ts signerName) — 서명할 사람은 문서의 칸 값, 제목도 코드가 그 값으로 쓴다.
+ * 규칙 시험: scripts/rule-sign-signer-from-fields.test.ts
+ */
+/** 문서 종류의 서명할 사람 칸 id(없으면 null) */
+export const signerField = (kind: DocumentAskKind | null | undefined): string | null => ((kind as unknown as { signer?: string } | null)?.signer ?? null);
+/** 칸 표가 있는 문서 종류의 제목 — '근로계약서 (김민지)'(서명할 사람 칸 값이 없으면 종류 이름만) */
+export function kindTitle(kind: DocumentAskKind, values: Record<string, string>): string {
+  const id = signerField(kind);
+  const name = id ? String(values[id] ?? "").trim() : "";
+  return name ? `${kind.title} (${name})` : kind.title;
+}
+/** 서명할 문서의 서명할 사람 — 칸 표의 signer 칸 값(문서에서 읽는다). 표에 그 칸이 없는 종류면 null, 칸 값이 비면 "" */
+export function kindSigner(kind: DocumentAskKind | null | undefined, spec: DocSpec | null | undefined): string | null {
+  const id = signerField(kind);
+  if (!kind || !id) return null;
+  return readFields(kind, spec)[id] ?? "";
+}
+
 /** AI 도구 입력 모양 — make_document 의 fields(표의 칸마다 한 글). 표에 칸이 있는 문서 종류의 이름 */
 export function fieldsSchema(kinds: readonly DocumentAskKind[]): { type: "object"; description: string; properties: Record<string, { type: "string"; description: string }> } {
   const properties: Record<string, { type: "string"; description: string }> = {};

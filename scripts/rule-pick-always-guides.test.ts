@@ -278,7 +278,8 @@ async function main() {
     assert.equal(c13.compare.items[0]!.name, "헬프미 주식회사 법인설립 (일반 업종)", "물은(기본) 종류 줄이 맨 위");
     const t13 = tools.priceTail(corp, r13, [], "", { label: corp.label });
     assert.ok(!/가장 저렴한/.test(t13), "가장 저렴한 문장 없음");
-    assert.ok(t13.includes("주식회사 설립 값을 올린 곳은 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요. 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값도 함께 보여 드려요."), t13);
+    // 17차 13: 어느 줄이 견줄 줄인지(맨 위 줄) · 다른 줄은 왜 그대로 견줄 수 없는지까지(예전 기대 '… 묶은 값도 함께 보여 드려요.'를 바꿈 — 독립 판정이 '헷갈린다')
+    assert.ok(t13.includes("주식회사 설립 값을 올린 곳은 맨 위 줄의 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요. 함께 보이는 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은 맡기는 일이 달라 그대로 견주기는 어려워요."), t13);
     assert.equal(guideCount(kinds(t13), 0), 1, t13);
     // 주식회사 줄이 둘이면(웹 검색 줄 — 종류 표시가 없는 '법인설립' 줄은 기본 종류로 본다) 그 둘 사이에서만 고르고 종류를 말한다
     const r13b: Row[] = [...r13, { name: "가나 법무사 법인설립", price: "건당 280,000원(부가세 포함)", url: "https://gana.example.kr/p", unit: "대행 수수료" }];
@@ -349,7 +350,8 @@ async function main() {
     const other = PRICED_SERVICES.find((service) => service.id === "other")!;
     const tm = tools.priceTail(other, mixed, [], "", { label: "공유 사무실" });
     assert.equal(guideCount(kinds(tm), 0), 1, tm);
-    assert.ok(/같은 기준으로 견줄 값을 올린 곳은 (가|나) 사무실 한 곳\((월 50,000원|1년 400,000원)\)이에요\. 다른 줄은 기간이나 종류가 달라 함께 보여 드려요\./.test(tm), tm);
+    // 17차 13: '맨 위 줄의' · '그대로 견주기는 어려워요'(예전 기대 '함께 보여 드려요'를 바꿈)
+    assert.ok(/같은 기준으로 견줄 값을 올린 곳은 맨 위 줄의 (가|나) 사무실 한 곳\((월 50,000원|1년 400,000원)\)이에요\. 다른 줄은 기간이나 종류가 달라 그대로 견주기는 어려워요\./.test(tm), tm);
     assert.ok(!tools.priceCompareCard(other, "공유 사무실", "", mixed, "m")!.compare.items.some((item) => item.pick), "알약 없음");
     // 한 곳의 요금제 둘 — 찾은 수 문장이 '한 곳만'이라 했으니 가장 낮은 값만
     const plans: Row[] = [{ name: "상표맨 기본형", price: "합계 90,000원(관납료 포함)", url: "https://mark-up.kr/a", unit: "한 분류 출원 비용" }, { name: "상표맨 절약형", price: "합계 156,000원(관납료 포함)", url: "https://mark-up.kr/b", unit: "한 분류 출원 비용" }];
@@ -429,7 +431,8 @@ async function main() {
               if (converted) {
                 assert.equal(rank.vatBasis(realItem.sub), "included", `${label}: 한 기준(포함)으로 — '${realItem.sub}'`);
                 assert.equal(rank.parseWon(realItem.sub), Math.round(rank.parseWon(real.price)! * T.vat.rate), `${label}: 부가세를 더한 값 — '${realItem.sub}'`);
-                assert.ok(realItem.sub.includes(rank.headPrice(real.price).match(/\d[\d,]*(?:\.\d+)?\s*(?:억|만|천|백)?(?:\s*\d[\d,]*(?:\.\d+)?\s*(?:만|천|백)?)*\s*원$/)![0]), `${label}: 페이지가 올린 값이 보인다 — '${realItem.sub}'`);
+                // 17차 19: 페이지가 올린 값은 더한 값과 같은 숫자 꼴로('올린 값 112,500원' — 페이지 글이 '11만 2,500원'이어도). 예전 기대는 페이지 글 그대로였다
+                assert.ok(realItem.sub.includes(`올린 값 ${rank.parseWon(real.price)!.toLocaleString("en-US")}원`), `${label}: 페이지가 올린 값이 같은 숫자 꼴로 보인다 — '${realItem.sub}'`);
               } else {
                 if (vat && rank.vatBasis(real.price) === "unknown") assert.equal(rank.vatBasis(realItem.sub), vat, `${label}: 보이는 글에 출처 기준 — '${realItem.sub}'`);
                 assert.equal(rank.parseWon(realItem.sub), rank.parseWon(real.price), `${label}: 숫자는 그대로`);
@@ -537,6 +540,86 @@ async function main() {
     const job = rankedCompare({ title: "견적", line: "", columns: ["", ""], rows: [], items: [{ name: "가", sub: "월 50,000원(VAT 별도)", url: "https://a.example.kr/" }, { name: "나", sub: "월 53,000원(부가세 포함)", url: "https://b.example.kr/" }, { name: "다", sub: "월 40,000원", url: "https://c.example.kr/" }] });
     assert.deepEqual(job.items.map((item) => [item.name, item.sub]), [["나", "월 53,000원(부가세 포함)"], ["가", "월 55,000원(부가세 포함 · 올린 값 50,000원)"], ["다", "월 40,000원"]]);
     oneBasis(job.items, "맡긴 일");
+  });
+
+  /*
+   * 13) 2026-12-10 점검 17차 13 · 19 — 카드에 서로 다른 종류의 값 줄이 섞이면(주식회사 설립 · 등기만 · 유한회사 · 설립 + 주소 / 업체 값 줄 + 한 사이트의 시세 줄)
+   *     (가) 길잡이 문장이 그 차이를 말한다 — 종류가 섞였으면 '그대로 견주기는 어려워요'와 다른 종류의 '… 값'을 모두, 하나(single) 문장이면 견줄 줄이 '맨 위 줄'이라고
+   *     (나) 시세 · 범위 줄(한 업체 값이 아님)이 업체 값 줄과 함께면 그 줄 이름과 '안내하는 시세'를 말하는 한 문장 — 정확히 한 번. 알약 '가장 저렴해요'가 시세 줄의 더 낮은 숫자 위에 서도 그 문장이 있다
+   *     (다) 값 줄이 둘 이상인 카드에 알약도 길잡이 문장도 없는 일은 없다
+   *     칸: 종류가 여럿인 모든 서비스 × 물은 종류 × (다른 종류 줄 있음 · 없음) × (시세 줄 있음 · 없음) + 17차 실제 줄(13 · 19)
+   */
+  await rule("13) 종류 · 시세가 섞인 카드 — 차이를 말하는 길잡이 한 문장 · 시세 줄 문장 정확히 한 번 · 알약도 문장도 없는 카드 없음 (17차 13 · 19)", () => {
+    const G = T.guide as Record<string, string>;
+    assert.ok(G.goingRate && G.goingRate.includes("{names}") && /시세/.test(G.goingRate), "표에 시세 줄 문장(goingRate)");
+    // 시세 줄 문장의 뒷부분 전부(서비스 주의 줄의 '… 줄은 한 업체 값이 아니라 그곳이 안내하는 시세예요'와 헷갈리지 않게)
+    const rateWords = G.goingRate.split("{names}")[1]!.trim();
+    type Kind = { label: string; names: string[]; value?: string; default?: boolean };
+    type Service = (typeof PRICED_SERVICES)[number] & { products?: Kind[] };
+    const rateRow = (n: number): Row => ({ name: `가나 마켓 지난 거래 기준 시세${n ? ` ${n}` : ""}`, price: "최저 1만 원 수준 · 평균 5만 원 정도 · 최고 9만 원 이상", url: "https://market.example.kr/prices", count: "guide", unit: "값" });
+    const check = (service: Service, rows: Row[], label: string) => {
+      const card = tools.priceCompareCard(service, service.label, "", rows, "g13")!;
+      const tail = tools.priceTail(service, rows, [], "", { label: service.label });
+      const badge = card.compare.items.filter((item) => item.pick).length;
+      const found = kinds(tail);
+      const rates = rows.filter((row) => row.count === "guide");
+      const valued = rows.filter((row) => row.count !== "guide");
+      if (valued.length >= 2) assert.ok(badge === 1 || guideCount(found, badge) >= 1, `${label}: 알약도 길잡이도 없다\n${tail}`);
+      const kindsShown = [...new Set(valued.map((row) => row.kind ?? ""))];
+      if (kindsShown.length > 1) {
+        assert.ok(/그대로 견주기는 어려워요/.test(tail), `${label}: 종류가 섞였는데 차이를 말하지 않는다\n${tail}`);
+        if (found.single) assert.ok(/맨 위 줄의 /.test(tail), `${label}: 하나 문장은 견줄 줄이 맨 위 줄이라고\n${tail}`);
+      }
+      const rateSaid = tail.split(rateWords).length - 1;
+      if (rates.length && valued.length) {
+        assert.equal(rateSaid, 1, `${label}: 시세 줄 문장 정확히 한 번\n${tail}`);
+        for (const row of rates) assert.ok(tail.includes(row.name), `${label}: 시세 줄 이름(${row.name})\n${tail}`);
+      } else assert.equal(rateSaid, 0, `${label}: 시세 줄이 없거나 모두 시세면 그 문장 없음\n${tail}`);
+      assert.doesNotMatch(tail, BANNED, `${label}: ${tail}`);
+      return { tail, card };
+    };
+    let cells = 0;
+    for (const service of PRICED_SERVICES as readonly Service[]) {
+      const all = [...((service.kinds ?? []) as Kind[]), ...(service.products ?? [])];
+      const target = all.find((kind) => kind.default)?.label ?? all[0]?.label;
+      for (const others of [false, true]) for (const rate of [0, 1, 2]) {
+        if (others && all.length < 2) continue;
+        const rows: Row[] = [];
+        let host = 0;
+        for (const base of [90_000, 120_000]) rows.push({ name: `업체${++host}${target ? ` ${target}` : ""}`, price: `${base.toLocaleString("en-US")}원`, url: `https://s${host}.example.kr/p`, unit: service.unit, ...(target ? { kind: target } : {}) });
+        if (others) for (const kind of all.filter((item) => item.label !== target)) rows.push({ name: `업체${++host} ${kind.label}`, price: "50,000원", url: `https://s${host}.example.kr/p`, unit: service.unit, kind: kind.label });
+        for (let n = 0; n < rate; n++) rows.push(rateRow(n));
+        check(service, rows, `${service.id} · 다른 종류 ${others} · 시세 줄 ${rate}`);
+        cells++;
+      }
+    }
+    // 17차 13 실제 줄
+    const corp = PRICED_SERVICES.find((service) => service.id === "corp-registration")! as Service;
+    const r13: Row[] = [
+      { name: "헬프미 주식회사 법인설립 (일반 업종)", price: "수수료 240,900원(공과금 155,000원 별도)", url: "https://reg.help-me.kr/pricing/a", unit: "대행 수수료" },
+      { name: "코워크시티 법인설립지원센터 법인등기 단독", price: "건당 300,000원(부가세 별도)", url: "https://k-incorp.org/price", unit: "대행 수수료" },
+      { name: "헬프미 유한회사 법인설립", price: "수수료 383,900원(공과금 155,000원 별도)", url: "https://reg.help-me.kr/pricing/b", unit: "대행 수수료" },
+      { name: "코워크시티 법인설립지원센터 설립 + 주소", price: "건당 600,000원(부가세 별도)", url: "https://k-incorp.org/price", unit: "대행 수수료" },
+    ];
+    const t13 = tools.priceTail(corp, r13, [], "", { label: corp.label });
+    assert.ok(/맨 위 줄의 헬프미/.test(t13) && /등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은 맡기는 일이 달라 그대로 견주기는 어려워요\./.test(t13), t13);
+    // 17차 19 실제 줄 — 로고: 플로우웍스 · 네버디자이닝 + 크몽 시세
+    const logo = PRICED_SERVICES.find((service) => service.id === "logo")! as Service;
+    const kmong = logo.sources.find((source) => source.rows === "guide")!;
+    const r19: Row[] = [
+      { name: "플로우웍스 라이트(텍스트형)", price: "112,500원", url: "https://flowworks.io/logo-cost", unit: "디자인 값" },
+      { name: "플로우웍스 스탠다드(심볼형)", price: "187,500원", url: "https://flowworks.io/logo-cost", unit: "디자인 값" },
+      { name: "네버디자이닝 전문로고 30", price: "330,000원(부가세 포함, 시안 2종 · 수정 3회)", url: "https://neverdesigning.com/pricing", unit: "디자인 값" },
+      { name: "네버디자이닝 전문로고 60", price: "660,000원(부가세 포함, 시안 4종 · 수정 5회)", url: "https://neverdesigning.com/pricing", unit: "디자인 값" },
+      { name: kmong.name, price: "최저 3만 원 수준 · 평균 12만 원 정도 · 최고 24만 원 이상", url: kmong.url, count: "guide", unit: kmong.unit ?? "디자인 값" },
+    ];
+    const { tail: t19, card: c19 } = check(logo, r19, "17차 19");
+    assert.equal(c19.compare.items.at(-1)!.name, kmong.name, "시세 줄은 견줄 줄 뒤");
+    assert.ok(t19.includes(`${kmong.name} 줄은 한 업체 값이 아니라 그 사이트가 안내하는 시세라, 견주지 않고 따로 보여 드려요.`), t19);
+    // 범위 줄('5만~10만 원')도 한 업체 값이 아니다
+    const range: Row[] = [...r19.slice(0, 2), { name: "다라 디자인 범위", price: "5만~10만 원", url: "https://dara.example.kr/p", unit: "디자인 값" }];
+    assert.ok(tools.priceTail(logo, range, [], "", { label: logo.label }).includes("다라 디자인 범위 줄은 한 업체 값이 아니라"), "범위 줄");
+    assert.ok(cells >= 20, `칸 ${cells}`);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

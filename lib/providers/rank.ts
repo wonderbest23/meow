@@ -31,7 +31,7 @@ export const PICK_TEXT = pickRaw as {
   order: { price: string; priceReviews: string };
   say: { cheapest: string; tie: string; mostReviews: string; cheapestVat: string; tieVat: string; tieArea: string; tieAreaVat: string };
   minReviews: number;
-  guide: { tie: string; national: string; fewReviews: string; unsureFirst: string; unsureSecond: string; included: string; excluded: string; vatAdded: string; single: string; singleBasis: string; singleOthers: string; singleOthersBasis: string; one: string; oneBrief: string; value: string };
+  guide: { tie: string; national: string; fewReviews: string; unsureFirst: string; unsureSecond: string; included: string; excluded: string; vatAdded: string; single: string; singleBasis: string; singleOthers: string; singleOthersBasis: string; goingRate: string; one: string; oneBrief: string; value: string };
   kind: { in: string; inTie: string };
   vat: { rate: number; uncertainGap: number; excluded: string[]; included: string[] };
   banned: string[];
@@ -117,7 +117,8 @@ export function includedPrice(price: string): string {
   const words = new RegExp(`\\s*(?:${PICK_TEXT.vat.excluded.map(loose).join("|")})\\s*`, "gi");
   // 별도 표시를 지우고 빈 괄호 · 앞뒤에 남은 이음표를 정리한다
   const rest = price.slice(head.length).replace(words, " ").replace(/\(\s*[,·/]?\s*/g, "(").replace(/\s*[,·/]?\s*\)/g, ")").replace(/\(\s*\)/g, "").replace(/\s+/g, " ").replace(/\s+$/, "");
-  const note = fill(PICK_TEXT.guide.vatAdded, { price: number.trim() });
+  // 페이지가 올린 값도 더한 값과 같은 숫자 꼴로('올린 값 112,500원' — 한 가격 줄은 한 숫자 꼴 · 2026-12-10 점검 17차 19: '약 123,750원(부가세 포함 · 올린 값 11만 2,500원)')
+  const note = fill(PICK_TEXT.guide.vatAdded, { price: `${won.toLocaleString("en-US")}원` });
   const lead = rest.match(/^[^()·]*/)![0].replace(/\s+$/, ""), after = rest.slice(rest.match(/^[^()·]*/)![0].length);
   const group = after.match(/^\(([^()]*)\)/);
   return group ? `${added}${lead}(${note}, ${group[1]!.trim()})${after.slice(group[0].length)}` : `${added}${lead}(${note})${after ? ` ${after.trim()}` : ""}`;
@@ -157,7 +158,8 @@ export type Verdict<T> =
   | { kind: "none" };
 export type Ranked<T> = { rows: T[]; /** 견줄 수 있는 줄인가(rows 와 같은 순서) */ comparable: boolean[]; /** 첫 줄이 픽이면 그 이유 */ pick: PickReason | null; /** 견줄 수 있는 줄이 둘 이상 — 카드가 '저렴한 순'이라 말할 수 있다 */ ordered: boolean; /** 후기 수가 있는 줄이 있다 */ anyReviews: boolean;
   /** 길잡이(pick 이면 pick 과 같다) */ verdict: Verdict<T>;
-  /** 다른 종류 줄이 섞여 견준 종류를 말해야 할 때 그 종류(아니면 빈 글) — 12차 D */ named: string };
+  /** 다른 종류 줄이 섞여 견준 종류를 말해야 할 때 그 종류(아니면 빈 글) — 12차 D */ named: string;
+  /** 견준 종류와 다른, 함께 보이는 값 줄의 종류(named 일 때만 — 17차 13: 왜 그대로 견줄 수 없는지 한 문장) */ apart?: string[] };
 
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 /** 서로 다른 업체 열쇠 — places 줄은 업체 · 지점마다, 그 밖에는 사이트마다 한 곳(lib/providers/tools.ts placeTally 와 같은 셈) */
@@ -247,7 +249,8 @@ export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "
       } else verdict = { kind: "one", row: first.row, count: head.length };
     }
   }
-  return { rows: ordered.map((item) => item.row), comparable: ordered.map(inMain), pick, ordered: head.length >= 2, anyReviews, verdict, named };
+  const apart = named ? [...new Set(items.filter((item) => item.basis !== null).map((item) => item.row.kind ?? "").filter((kind) => kind && kind !== mainKind))] : [];
+  return { rows: ordered.map((item) => item.row), comparable: ordered.map(inMain), pick, ordered: head.length >= 2, anyReviews, verdict, named, apart };
 }
 
 /** 카드 설명 줄의 순서 말 — 견줄 수 있는 줄이 둘 이상일 때만(후기 수가 있으면 값이 같을 때의 기준까지) */
@@ -271,7 +274,34 @@ const rowWithBasis = (row: RankRow, basis: VatBasis) => `${row.name}(${[headPric
  * 견줄 줄이 둘 이상이 아니면 빈 글. close: 같음 문장의 고르는 법 한 줄(서비스 · 종류 표의 tieClose — lib/providers/services.ts · 12차 B), 없으면 표의 전국 기본 줄.
  * 다른 종류 줄이 섞인 카드면 문장 앞에 견준 종류('주식회사 설립 중 …' — 12차 D)
  */
-export function pickSentence<T extends RankRow>(ranked: Ranked<T>, options: { close?: string; /** 줄의 곳 이름(표의 출처 이름 — 없으면 줄 이름) */ provider?: (row: T) => string; /** 종류의 '… 값' 말(표 products[].value — 없으면 '{종류} 값') */ value?: (kind: string) => string; /** 찾은 수 문장이 이미 '한 곳뿐'이라 말했다 — one 은 가장 낮은 값만 */ brief?: boolean } = {}): string {
+type SentenceOptions<T> = { close?: string; /** 줄의 곳 이름(표의 출처 이름 — 없으면 줄 이름) */ provider?: (row: T) => string; /** 종류의 '… 값' 말(표 products[].value — 없으면 '{종류} 값') */ value?: (kind: string) => string; /** 찾은 수 문장이 이미 '한 곳뿐'이라 말했다 — one 은 가장 낮은 값만 */ brief?: boolean };
+/**
+ * 종류가 섞인 카드(named)의 길잡이 — 픽 · 같음 · 모름 · 한 곳 문장 끝에도 다른 종류 줄을 왜 그대로 견줄 수 없는지 한 문장(하나 문장은 제 둘째 문장이 그 말).
+ * 2026-12-10 점검 17차 13: 주식회사 설립 · 등기만 · 유한회사 · 설립 + 주소 줄이 함께인 카드에서 독립 판정이 '헷갈린다'고 했다
+ */
+export function pickSentence<T extends RankRow>(ranked: Ranked<T>, options: SentenceOptions<T> = {}): string {
+  const core = pickCore(ranked, options);
+  if (!core || ranked.verdict.kind === "single" || !ranked.apart?.length) return core;
+  const valueOf = (kind: string) => options.value?.(kind) || fill(PICK_TEXT.guide.value, { kind });
+  return `${core} ${apartLine(ranked.apart.map(valueOf))}`;
+}
+/** '함께 보이는 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은 맡기는 일이 달라 그대로 견주기는 어려워요.' */
+/** 한 업체 값이 아닌 줄 — 한 사이트의 안내 시세(count guide) · 범위('최저 … 최고' · '5만~10만 원') */
+export const isGoingRate = (row: RankRow) => row.count === "guide" || RANGE.test(row.price);
+/**
+ * 업체 값 줄과 시세 · 범위 줄이 한 카드에 함께면 — 그 줄이 시세라 견주지 않았다는 한 문장(모두 시세면 빈 글: 찾은 수 문장이 이미 '안내하는 시세'라 말한다).
+ * 2026-12-10 점검 17차 19: 크몽 시세 줄 '최저 3만 원 수준 · 평균 12만 원 정도'가 '가장 저렴해요' 픽(123,750원)보다 낮아 보였는데 아무 말이 없었다
+ */
+export function goingRateLine(rows: readonly RankRow[]): string {
+  const rates = rows.filter(isGoingRate);
+  if (!rates.length || rates.length === rows.length) return "";
+  return fill(PICK_TEXT.guide.goingRate, { names: joinAnd([...new Set(rates.map((row) => row.name))]) });
+}
+function apartLine(values: readonly string[]): string {
+  const words = joinAnd(values);
+  return words ? fill(PICK_TEXT.guide.singleOthers, { othersEun: `${words}${hasFinalConsonant(words) ? "은" : "는"}` }) : "";
+}
+function pickCore<T extends RankRow>(ranked: Ranked<T>, options: SentenceOptions<T> = {}): string {
   const first = ranked.rows[0];
   if (!first) return "";
   const verdict = ranked.verdict;
@@ -292,8 +322,7 @@ export function pickSentence<T extends RankRow>(ranked: Ranked<T>, options: { cl
   if (verdict.kind === "single") {
     const values = { provider: providerOf(verdict.row), price: flatPrice(verdict.row.price) };
     const lead = ranked.named ? fill(PICK_TEXT.guide.single, { ...values, value: valueOf(ranked.named) }) : fill(PICK_TEXT.guide.singleBasis, values);
-    const others = verdict.others.map(valueOf);
-    return `${lead} ${others.length ? fill(PICK_TEXT.guide.singleOthers, { others: joinAnd(others) }) : PICK_TEXT.guide.singleOthersBasis}`;
+    return `${lead} ${apartLine(verdict.others.map(valueOf)) || PICK_TEXT.guide.singleOthersBasis}`;
   }
   if (verdict.kind === "one") {
     const lowest = fill(PICK_TEXT.guide.oneBrief, { rowIeyo: withIeyo(`${verdict.row.name}(${flatPrice(verdict.row.price)})`) });
