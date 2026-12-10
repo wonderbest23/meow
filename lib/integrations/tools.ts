@@ -3,7 +3,8 @@ import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
 import { OWN_SIGN_SHAPE, runOwnSignature, showSignedDocument } from "../sign-link/tool";
 import { makeSignDocument } from "../artifacts/talk";
-import { carriesTerms, owedBlanks, signFlowKind, signFlowLines, signTerms } from "./sign-follow";
+import { carriesTerms, owedBlanks, signAllTerms, signFlowKind, signFlowLines } from "./sign-follow";
+import { documentFieldValues } from "./document-fields";
 import { documentKind, isDocumentAskText, missingDocumentAsk, preDocumentAsk } from "./document-asks";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import { providersFor, type IntegrationEntry } from "./catalog";
@@ -182,19 +183,26 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
 async function freshSignDocument(context: TalkToolContext, ref: string, callId: string): Promise<(Record<string, unknown> & { sign?: unknown; artifact_id?: string }) | null> {
   const kind = signFlowKind(context.said), integrations = context.integrations;
   if (!kind || !integrations || !context.artifacts) return null;
-  const terms = signTerms(context);
+  // 이번 말의 조건 전부 — 숫자 · 이름에 더해 칸 표의 값(가게 이름 · 대표자 · 주소 …). 15차 23: 숫자 · 이름만 보아 사업장 칸이 빈 예전 문서를 다시 썼다
+  const terms = signAllTerms(context);
   const doc = await integrations.document(ref || "latest").catch(() => null);
   if (doc && context.turn?.docs?.includes(doc.artifactId)) return null;
   const version = doc ? await context.artifacts.store.version(context.ownerHash, doc.artifactId).catch(() => null) : null;
   const spec = version?.content.kind === "document" ? version.content.spec : null;
   if (terms.length && !(spec && carriesTerms(spec, terms))) {
-    const name = terms.find((term) => /^[가-힣]{2,4}$/.test(term));
-    const brief = [`${kind.title} — 손님이 이 대화에서 준 조건 그대로:`, ...signFlowLines(context.said)].join(" ");
-    const made = await makeSignDocument(context, { title: name ? `${name} ${kind.title}` : kind.title, brief }, callId);
+    const lines = signFlowLines(context.said);
+    const values = documentFieldValues(kind, lines);
+    const name = values.worker_name || terms.find((term) => /^[가-힣]{2,4}$/.test(term));
+    const brief = [`${kind.title} — 손님이 이 대화에서 준 조건 그대로:`, ...lines].join(" ");
+    const made = await makeSignDocument(context, { title: name ? `${name} ${kind.title}` : kind.title, brief, kind, values }, callId);
     return made && made.status === "made" ? made : null;
   }
-  // 그 종류 문서인데 '확인 필요' 칸이 남았으면 서명 카드 대신 그 칸을 묻는 한 문장(빈 칸이 있는 계약서에 서명을 받지 않는다 — make_document 뒤와 같은 규칙)
-  if (doc && spec && documentKind(doc.title)?.id === kind.id && owedBlanks(context, kind, spec)) return { status: "needs_details", sign: "needs", note: "The document still has blank fields. The service asked the founder for them. Your turn ends here: write nothing." };
+  // 그 종류 문서인데 서명에 꼭 필요한 칸이 '확인 필요'로 남았으면 서명 카드 대신 그 칸을 묻는 한 문장(빈 칸이 있는 계약서에 서명을 받지 않는다 — make_document 뒤와 같은 규칙).
+  // 묻는 그 문서 카드도 같은 차례에(15차 23: 문서를 볼 수 없었다)
+  if (doc && spec && documentKind(doc.title)?.id === kind.id && owedBlanks(context, kind, spec)) {
+    await showSignedDocument(context, doc, callId);
+    return { status: "needs_details", sign: "needs", note: "The document still has blank fields. The service showed it and asked the founder for them. Your turn ends here: write nothing." };
+  }
   return null;
 }
 

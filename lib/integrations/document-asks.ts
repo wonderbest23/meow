@@ -73,7 +73,7 @@ async function documentState(integrations: NonNullable<TalkToolContext["integrat
 }
 function asked(context: TalkToolContext, kind: Kind, lead: "missing" | "renew" = "missing"): Record<string, unknown> {
   if (context.turn) (context.turn.tail ??= []).push(documentAskText(kind, context.integrations?.ownSign ? "link" : "service", lead));
-  return { status: "needs_details", narrated: true, document: kind.title, asks: kind.asks, note: `The ${kind.title} is not in 모음함 yet. The service asked the founder the fixed details for it and said a signing card follows once it is made. Your turn ends here: write nothing. Next turn, when the founder answers, make the document (make_document), then call request_signature with document "latest".` };
+  return { status: "needs_details", narrated: true, document: kind.title, asks: kind.asks, note: `The ${kind.title} is not in 모음함 yet. The service asked the founder the fixed details for it and said a signing card follows once it is made. Your turn ends here: write nothing. Next turn, when the founder answers, make the document (make_document, passing fields with every value the founder gave), then call request_signature with document "latest".` };
 }
 
 /**

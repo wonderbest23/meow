@@ -341,7 +341,8 @@ async function main() {
         if (run.keep) assert.ok(width(run.text) <= max, `묶음 폭 ${width(run.text)}em > ${max}: '${run.text}'`);
         const before = runs[index - 1];
         if (!run.keep && before?.keep && /^ /.test(run.text)) assert.ok(run.gap === true && run.text === " ", `묶음 뒤 빈칸이 다음 조각 첫머리: '${plainRun(before)}' | '${run.text.slice(0, 8)}'`);
-        if (run.gap) assert.ok(run.text === " " && before?.keep && !run.keep, `사이 빈칸 조각은 묶음 바로 뒤 빈칸 하나: '${run.text}'`);
+        // 15차 18: 사이 빈칸 조각은 묶음 바로 뒤 또는 바로 앞의 빈칸 하나(묶음 앞 빈칸도 WebKit 에서 다음 줄 첫머리에 남았다 — 9번)
+        if (run.gap) assert.ok(run.text === " " && (before?.keep || runs[index + 1]?.keep) && !run.keep, `사이 빈칸 조각은 묶음 바로 뒤 · 앞 빈칸 하나: '${run.text}'`);
       });
       // 원문 글자 → 조각 번호
       const owner: number[] = [];
@@ -464,6 +465,58 @@ async function main() {
     }
     const options = runsOf(ROUND14[2]!).map((run) => run.text.split(WJ).join("")).join("");
     assert.ok(options.includes(`받아요${NBSP}/ 세금계산서를`) && options.includes(`발행해요${NBSP}/ 아직`) && options.includes(`곳${NBSP}/ 여러`), "' / ' 앞 빈칸은 줄이 안 바뀌는 빈칸");
+  });
+
+  /*
+   * 9) 2026-12-10 점검 15차 18(iOS 앱 WebKit): "주식회사 설립 값을 올린 곳은 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요." 가
+   *    "한 곳(수수료 240,900원, 부가세" / " 포함, 공과금 155,000원" / "별도)이에요." 로 — 빈칸으로 시작하는 줄 · '부가세 포함' 갈림.
+   *      (차-2) 묶음 바로 앞의 빈칸 하나도 사이 빈칸 조각(gap — 화면은 white-space: normal) — 어느 말풍선이든 그냥 글 조각이 빈칸으로 끝나고 바로 뒤가 묶음인 자리가 없다
+   *      (카) 긴 괄호 무리(낱말 수 · 폭이 넘어 통째로 못 묶은 것) 안의 쉼표 마디는 낱말 셋 이하 · 폭 상한 이하면 한 묶음('부가세 포함,' · '공과금 155,000원 별도)')
+   *    말뭉치 = 15차 글 그대로 + 쉼표로 가른 긴 괄호 무리 + 확인 화면 글 모두(?wrap=1 에도 있다 — 화면 쪽은 scripts/ui-rules.d/line-break-binding.mjs 가 320 · 375 · 390 · 430px 에서 잰다)
+   */
+  rule("9) 빈칸으로 시작하는 줄 없음(묶음 앞 빈칸도 사이 빈칸 조각) · 긴 괄호 무리 안 짧은 쉼표 마디는 한 묶음", () => {
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm;
+    const plainRun = (run: { text: string }) => run.text.split(WJ).join("");
+    const fixture = read("app/dev/talk-cards/TalkCardsFixture.tsx");
+    const ROUND15 = [
+      "주식회사 설립 값을 올린 곳은 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요.",
+      "가장 저렴한 곳은 법무통(수수료 99,000원, 부가세 별도, 공과금 155,000원 별도, 등기 대행 포함)이에요.",
+      "상표 출원은 마크인포(관납료 62,000원, 부가세 포함, 수수료 99,000원 별도)가 가장 저렴해요.",
+      "월 임대료가 같은 곳은 공유오피스 두 곳(보증금 없음, 관리비 포함, 주차 별도)이에요.",
+    ];
+    for (const text of ROUND15) assert.ok(fixture.includes(text), `확인 화면(?wrap=1)에 15차 글: ${text.slice(0, 20)}`);
+    const corpus = [...ROUND15, ...[...fixture.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((match) => JSON.parse(`"${match[1]}"`) as string).filter((text) => /[가-힣]/.test(text) && text.length > 8), ...REAL, ...ROUND9];
+    let before = 0;
+    for (const text of corpus) {
+      const runs = runsOf(text);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text.slice(0, 30)}`);
+      runs.forEach((run, index) => {
+        const next = runs[index + 1];
+        // 그냥 글 조각이 빈칸으로 끝나고 바로 뒤가 묶음 — WebKit 에서 그 빈칸이 다음 줄 첫머리에 남는다(15차 18 ' 포함, …')
+        if (!run.keep && !run.gap && next?.keep && !next.wbr && / $/.test(run.text)) assert.fail(`묶음 앞 빈칸이 사이 빈칸 조각이 아님: '${run.text.slice(-10)}' | '${plainRun(next).slice(0, 10)}' (${text.slice(0, 30)})`);
+        if (run.gap) { before++; assert.equal(run.text, " "); }
+        if (run.keep) assert.ok(width(run.text) <= max, `묶음 폭 ${width(run.text)}em > ${max}: '${run.text}'`);
+      });
+    }
+    assert.ok(before > 0);
+    // (카) 15차 18 그대로 — '부가세 포함,' 한 묶음 · '공과금 155,000원' 한 묶음 · '한 곳(수수료 240,900원,' 한 묶음(셈 말 + 세는 말도 함께)
+    //      '공과금 155,000원 별도)이에요.'는 통째로 상한(11.5em)을 넘고 '별도)이에요.'는 빈칸 없는 낱말이라 가르지 않는다(5번 (가)) — '별도)이에요.'가 따로 한 묶음
+    const keeps = (text: string) => runsOf(text).filter((run) => run.keep).map((run) => plainRun(run).replace(/ /g, " "));
+    const round15 = keeps(ROUND15[0]!);
+    assert.ok(round15.includes("부가세 포함,"), `'부가세 포함' 한 묶음: ${JSON.stringify(round15)}`);
+    assert.ok(round15.includes("공과금 155,000원") && round15.includes("별도)이에요."), `'공과금 155,000원' · '별도)이에요.' 한 묶음씩: ${JSON.stringify(round15)}`);
+    assert.ok(round15.includes("한 곳(수수료 240,900원,"), `'한 곳(수수료 240,900원,' 한 묶음: ${JSON.stringify(round15)}`);
+    // 쉼표 마디마다 — 낱말 셋 이하이고 (닫는 괄호 뒤 조사까지 넣어) 폭 상한 이하면 한 묶음
+    for (const text of ROUND15) {
+      const inside = text.slice(text.indexOf("(") + 1, text.indexOf(" ", text.lastIndexOf(")")) > 0 ? text.indexOf(" ", text.lastIndexOf(")")) : text.length);
+      const all = keeps(text);
+      for (const clause of inside.split(/,\s+/).slice(1)) {
+        const words = clause.trim().split(" ");
+        if (words.length < 2 || words.length > 3 || width(clause.trim().replace(/ /g, NBSP)) > max) continue;
+        assert.ok(all.some((run) => run.includes(clause.trim())), `마디 '${clause.trim()}' 가 한 묶음이 아님: ${JSON.stringify(all)}`);
+      }
+    }
+    assert.ok(keeps(ROUND15[3]!).includes("주차 별도)이에요."), JSON.stringify(keeps(ROUND15[3]!)));
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

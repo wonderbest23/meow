@@ -3,9 +3,14 @@ import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { isDocFormat } from "./document";
 import type { ImageShape } from "./image";
 import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailure, type MakeResult } from "./service";
-import { signAfterDocument } from "../integrations/sign-follow";
+import { SIGN_NEEDS, signAfterDocument, signFlowKind, signFlowLines } from "../integrations/sign-follow";
+import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
+import { applyFields, documentFieldValues, fieldsSchema, kindFields } from "../integrations/document-fields";
 import { isArtifactId } from "./store";
-import { DOC_FORMAT_INFO, DOC_FORMATS, type MadeKind, type TalkArtifactCard } from "./types";
+import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
+
+/** 칸 표가 있는 문서 종류(근로계약서 …) — make_document 의 fields 입력 */
+const FIELD_KINDS = DOCUMENT_ASK_KINDS.filter((kind) => kindFields(kind).length);
 
 /*
  * 자율 채팅의 결과물 도구 — 만들기 시트의 세 줄(참고 앱 실측 2-6: 문서 · 이미지 · 미니앱)을 말로 시킬 때.
@@ -56,7 +61,11 @@ const idOf = (value: unknown) => (isArtifactId(value) ? value : null);
 
 async function finish(context: TalkToolContext, callId: string, result: MakeResult) {
   if (!result.ok) return { error: FAIL[result.code], ...(result.why ? { detail: result.why } : {}) };
-  const card = artifactCard(callId, result);
+  const made = artifactCard(callId, result);
+  // 서명을 받을 수 있는 서명 흐름에서 만든 그 종류 문서 — 카드 한 줄은 '서명할 문서예요.'(서명 카드 · 빈 칸을 묻는 한 문장과 같은 차례 · 15차 23). 서명을 못 하면 '만들었어요' 그대로
+  const flowKind = signFlowKind(context.said);
+  const signDoc = Boolean(context.integrations) && result.summary.kind === "document" && flowKind !== null && documentKind(result.summary.title)?.id === flowKind.id;
+  const card = signDoc ? { ...made, line: SIGN_NEEDS.doc } : made;
   context.emit({ type: "card", card });
   context.turn?.say.push(card.line);
   // 이 차례에 카드로 보인 문서 — 서명 카드는 늘 서명할 문서 카드와 같은 차례에(lib/sign-link/tool.ts · 14차 23)
@@ -72,10 +81,23 @@ async function finish(context: TalkToolContext, callId: string, result: MakeResu
  * 서명 흐름에서 이번 대화의 조건으로 문서를 새로 만든다 — request_signature 가 맨 위 문서가 이번 조건을 담지 않았다고 볼 때(lib/integrations/tools.ts · 2026-12-10 점검 14차 23).
  * make_document 와 같은 길(문서 카드 · 서명 카드 또는 필요한 한 문장 — finish → signAfterDocument). 결과물 저장소가 없으면 null
  */
-export async function makeSignDocument(context: TalkToolContext, input: { title: string; brief: string }, callId: string): Promise<Record<string, unknown> | null> {
+export async function makeSignDocument(context: TalkToolContext, input: { title: string; brief: string; kind: DocumentAskKind; values: Record<string, string> }, callId: string): Promise<Record<string, unknown> | null> {
   const deps = context.artifacts;
   if (!deps) return null;
-  return finish(context, `${callId}-doc`.slice(-120), await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title: text(input.title, 80), brief: text(input.brief, 2400), artifactId: null, format: "docx" })) as Promise<Record<string, unknown>>;
+  return finish(context, `${callId}-doc`.slice(-120), await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title: text(input.title, 80), brief: withFields(text(input.brief, 2400), input.kind, input.values), artifactId: null, format: "docx", fill: (spec) => applyFields(spec, input.kind, input.values) })) as Promise<Record<string, unknown>>;
+}
+/*
+ * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).
+ * 2026-12-10 점검 15차 23: 손님이 준 가게 이름 · 대표자 · 주소가 문서에 '확인 필요'로 남았다. 손님 말은 서명 흐름의 말(서명 부탁부터), 아니면 최근 말
+ */
+function fieldValues(context: TalkToolContext, kind: DocumentAskKind, fromAi: unknown): Record<string, string> {
+  const lines = signFlowKind(context.said) ? signFlowLines(context.said) : [...context.said].slice(-4).map((line) => String(line ?? ""));
+  return documentFieldValues(kind, lines, fromAi);
+}
+/** 작성자에게 넘기는 부탁 글 끝에 칸 값 한 줄(작성자가 그 칸에 쓰게 — 코드가 다시 넣고 본다) */
+function withFields(brief: string, kind: DocumentAskKind, values: Record<string, string>): string {
+  const rows = kindFields(kind).filter((field) => values[field.id]).map((field) => `${field.label}: ${values[field.id]}`);
+  return rows.length ? `${brief}\n[칸] ${rows.join(" / ")}`.slice(0, 2400) : brief;
 }
 /** 만들었으면 차례를 닫는다 — 서명 흐름에서 업체 서명(받을 곳이 더 필요)이면 AI 가 같은 차례에 request_signature 를 부르도록 닫지 않는다 */
 const made = (result: unknown) => (result as { status?: unknown } | null)?.status === "made" && (result as { sign?: unknown }).sign !== "model";
@@ -90,14 +112,18 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   {
     name: "make_document", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a document file - a PPT, Word, Excel or PDF (for example 메뉴판 PDF, 행사 안내 PPT, 매출 정리 엑셀), or a change to one already made; ${PREPARING}. ${noTopic("a document", "문서 만들어 줘", "메뉴판 PDF")}`,
-    description: "Make a document file and save it in 모음함 (a card appears). Pass `title`, `format` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and `request`. To change one already made, also pass `artifact_id`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요.",
-    input_schema: { type: "object", properties: { ...COMMON, format: { type: "string", enum: [...DOC_FORMATS] } }, required: ["title", "format", "request"] },
+    description: `Make a document file and save it in 모음함 (a card appears). Pass \`title\`, \`format\` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and \`request\`. To change one already made, also pass \`artifact_id\`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, also pass \`fields\` with every value the founder gave in this chat (${FIELD_KINDS.flatMap((kind) => kindFields(kind).filter((field) => field.required).map((field) => field.id)).join(", ")}).`,
+    input_schema: { type: "object", properties: { ...COMMON, format: { type: "string", enum: [...DOC_FORMATS] }, fields: fieldsSchema(FIELD_KINDS) }, required: ["title", "format", "request"] },
     available: (context) => Boolean(context.artifacts),
     async run(context, input, callId) {
       const deps = context.artifacts;
       if (!deps) return off;
       if (!isDocFormat(input.format)) return { error: "format must be pptx, docx, xlsx or pdf" };
-      return finish(context, callId, await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title: text(input.title, 80), brief: text(input.request, 2400), artifactId: idOf(input.artifact_id), format: input.format }));
+      const title = text(input.title, 80), brief = text(input.request, 2400);
+      // 칸 표가 있는 종류(근로계약서 …)면 손님이 준 값을 칸에 넣는다 — AI 가 넘긴 값 위에 빈 칸은 손님 말에서(15차 23)
+      const kind = documentKind(title);
+      const values = kind && kindFields(kind).length ? fieldValues(context, kind, input.fields) : null;
+      return finish(context, callId, await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(kind && values ? { fill: (spec: DocSpec) => applyFields(spec, kind, values) } : {}) }));
     },
   },
   {

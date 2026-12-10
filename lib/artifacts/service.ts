@@ -73,7 +73,8 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
   return save(deps, input, "miniapp", title, null, { kind: "miniapp", html: cleaned.html }, brief, artifactIcon(input.icon));
 }
 
-export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat }): Promise<MakeResult> {
+/** fill: 작성자가 쓴 내용을 고른 뒤 코드가 칸 값을 넣는 곳(서명 문서의 칸 표 — lib/integrations/document-fields.ts applyFields · 2026-12-10 점검 15차 23) */
+export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat; fill?: (spec: DocSpec) => DocSpec }): Promise<MakeResult> {
   const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
   if (!title || !brief) return { ok: false, code: "invalid", why: "title and request are required" };
   const found = await target(deps, input, "document");
@@ -83,7 +84,10 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanDocSpec(raw, title);
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
-  return save(deps, input, "document", title, input.format, { kind: "document", format: input.format, spec: cleaned.spec }, brief);
+  // 칸을 넣은 내용도 같은 검사를 지난다(넘치면 넣기 전 내용)
+  const filled = input.fill ? cleanDocSpec(input.fill(cleaned.spec), title) : null;
+  const spec = filled?.ok ? filled.spec : cleaned.spec;
+  return save(deps, input, "document", title, input.format, { kind: "document", format: input.format, spec }, brief);
 }
 
 const toBase64 = (bytes: Uint8Array) => { let text = ""; for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000)); return btoa(text); };
