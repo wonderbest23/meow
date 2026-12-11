@@ -23,6 +23,9 @@ function load(url: string): Promise<LinkPreview | null> {
   return pending;
 }
 
+/** 확인 화면(/dev/talk-cards)만 — 서버에 묻지 않고 미리보기를 먼저 넣어 둔다(바깥 사이트 없이 링크 카드를 그려 본다) */
+export const primeLinkPreview = (url: string, preview: LinkPreview) => { if (!seen.has(url)) seen.set(url, Promise.resolve(preview)); };
+
 export function TalkLinkPreview({ url }: { url: string }) {
   const [preview, setPreview] = useState<LinkPreview | null>(null);
   const [broken, setBroken] = useState(false);

@@ -2,6 +2,7 @@ import { SETTINGS_TARGETS, isSettingsTarget, settingsLinkCard } from "../agent/c
 import { findConnection } from "../agent/connections";
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool } from "./tools";
+import { CARD_LEAD } from "./card-text";
 
 /*
  * 설정 여는 카드(R6 — 저장소 밖 명세 03 119 · 253줄) — 금고 · 연결 권한 · 연결 공유 · 공개 범위 · 계정 보호는 AI 가 바꾸지 못한다.
@@ -21,7 +22,7 @@ export const SETTINGS_TOOLS: TalkTool[] = [{
     const connection = typeof input.connection === "string" && findConnection(input.connection) ? input.connection : null;
     const card = settingsLinkCard(input.target, callId, connection);
     context.emit({ type: "card", card });
-    context.turn?.say.push(card.line);
+    context.turn?.say.push(CARD_LEAD.settings);
     return { status: "shown", title: card.title, note: "You did not change anything. The founder changes it on the screen the card opens. Your turn ends here." };
   },
 }];

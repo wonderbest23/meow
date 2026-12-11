@@ -144,7 +144,9 @@ async function main() {
       assert.doesNotMatch(card.compare.line, BANNED);
     }
     const card = tools.priceCompareCard(tax, "세무 기장료", "서울 강남구", taxRows, "t")!;
-    assert.ok(card.compare.line.includes(PICK_TEXT.order.priceReviews), `후기 수가 있으면 값이 같을 때 기준까지: ${card.compare.line}`);
+    // 2026-12-11 사장님 결정('가독성이 떨어지잖아' — 375 폭에서 설명 줄이 '… · 값이' / '같으면 후기 많은 순' 두 줄): 후기 수가 있어도 설명 줄은 '저렴한 순'까지.
+    //   값이 같을 때의 기준은 말풍선(pickSentence)이 말하고 줄마다 '후기 N개'가 보인다 — 예전 단언(설명 줄에 '값이 같으면 후기 많은 순')을 바꿨다
+    assert.ok(card.compare.line.endsWith(PICK_TEXT.order.price) && !/후기/.test(card.compare.line), `후기 수가 있어도 설명 줄은 '저렴한 순'까지: ${card.compare.line}`);
     assert.deepEqual(card.compare.items.map((item) => item.name), ["다세무회계(다 세무사)", "나세무회계(나 세무사)", "가세무회계(가 세무사)"]);
     assert.equal(card.compare.items[0]!.pick, "가장 저렴해요", "세무사에도 픽(객관 기준만)");
     assert.deepEqual(card.compare.items.map((item) => item.reviews), [undefined, 76, 373]);

@@ -46,7 +46,7 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
             <span className={styles.listName} data-talk-compare-name=""><PickName lead={COMPARE_KEYCAPS[index]} name={item.name} pick={Boolean(item.pick)} badge={styles.badge} /></span>
             {item.sub && <span className={styles.listSub} data-talk-compare-price="">{boundText(item.sub)}</span>}
             {item.source && <span className={styles.listSource} data-talk-compare-source="">{item.source}</span>}
-            {item.reviews !== undefined && !item.pick && <span className={styles.listSource} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
+            {item.reviews !== undefined && <span className={styles.listSource} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
             {/* 한 업체의 지점을 합친 줄(30차 10) — 지점마다 제 출처 링크 줄(카드와 같다) */}
             {item.branches && <span className={styles.branches} data-talk-compare-branches="">{item.branches.map((branch, at) => <a key={at} href={branch.url} target="_blank" rel="noopener noreferrer" className={styles.branch} data-talk-compare-branch="">{boundText(branch.name)}</a>)}</span>}
           </>;

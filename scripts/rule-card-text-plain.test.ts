@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import Module from "node:module";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -16,12 +16,26 @@ import { renderToStaticMarkup } from "react-dom/server";
  *   5) 신청 카드 — '대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.' 줄 없음(자료 · 화면 글 · 다섯 말 모두) · 안전 약속('직접 보내기 전에는 아무 데도 가지 않아요')은 대화 글에 한 번 남는다
  *   6) 결과 카드 — 이미 있는 계획서 카드에 '만들어 둔 계획서가 있어요.' 없음(빈 줄은 그리지 않는다) · 다른 결과 카드의 사실 줄은 그대로
  *   7) 서명 요청 카드 — 상태는 제목 옆 작은 표(data-sign-tag) · 상태 문장 줄 없음 · 서명 끝이면 사실 한 줄('서명본을 모음함에 넣었어요.')만
+ * 2026-12-11 사장님 "비슷한 문제가 더 없을까?" — 같은 종류를 한 규칙으로:
+ *   8) 대화가 그릴 수 있는 카드 종류(lib/talk/protocol.ts TalkCard) 모두가 /dev/talk-cards 장면을 가진다(표 data/talk/card-text.json kinds) — 장면 없는 종류는 아무도 본 적이 없었다
+ *   9) 가격 비교 카드 설명 줄은 375 폭 한 줄 — '저렴한 순'까지(값이 같을 때 기준은 말풍선)
+ *  10) 코드가 쓰는 카드 앞 · 뒤 한 줄(표 data/talk/card-text.json lead) — 한 문장 · 카드 제목 · 단추 · 누르는 법 없음 · 안전 약속은 남는다
+ *  11) 후기 수가 있는 줄은 픽 줄도 같은 자리에 '후기 N개'
+ *  12) 줄 이름 + 표 — 끝 괄호 무리 + 표가 한 줄에 서면 무리 앞에서 줄을 바꾼다
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
   try { await body(); console.log(`PASS ${name}`); } catch (error) { failed++; console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+/** 저장소 아래 폴더의 .ts 파일(시험 · 타입 선언 제외) */
+function* walk(dir: string): Generator<string> {
+  for (const name of readdirSync(new URL(`../${dir}`, import.meta.url))) {
+    const path = `${dir}/${name}`;
+    if (statSync(new URL(`../${path}`, import.meta.url)).isDirectory()) yield* walk(path);
+    else if (/\.ts$/.test(name) && !/\.(test|d)\.ts$/.test(name)) yield path;
+  }
+}
 const plain = (html: string) => html.replace(/<[^>]*data-nobreak[^>]*>([^<]*)<\/span>/g, "$1").replace(/⁠/g, "").replace(/ /g, " ");
 
 async function main() {
@@ -64,8 +78,9 @@ async function main() {
     assert.ok(!/개 항목/.test(html), "'n개 항목' 줄 없음");
     assert.ok(!html.includes(reason), `카드에 픽 이유 글 없음: ${reason}`);
     // 알약은 줄 이름 칸 안, 이름 글 다음(이름 칸이 알약으로 끝난다) — 따로 한 줄(span)이 아니다
-    // 이름 글(번호 글자 뒤) — 끝 괄호 무리 + 알약이 넓으면 무리의 마지막 빈칸에서 갈라 끝 낱말과 알약이 한 묶음(알약만 홀로 줄을 차지하지 않게)
-    assert.match(html, new RegExp(`data-talk-compare-name=""[^>]*>.*?다라세무\\(이다라(?:<[^>]+>|\\s)*<span data-nobreak="" style="white-space:nowrap">세무사\\) <b class="badge" data-talk-compare-pick="">${rank.PICK_TEXT.badge}</b></span></span><span class="sub"`), html.slice(html.indexOf("<ol"), html.indexOf("<ol") + 700));
+    // 이름 글(번호 글자 뒤) — 끝 괄호 무리 + 알약이 한 줄(TAG_LINE_EM)에 서면 무리 앞에서 줄바꿈 자리(<wbr>)를 두고 무리 통째와 알약이 한 묶음(2026-12-11 사장님이 본 375 화면 '…상수(김광택' / '세무사) [픽]' —
+    // 예전 단언은 무리 안 마지막 빈칸에서 가른 모양('다라세무(이다라' / '세무사) [픽]')이었다. 무리 + 알약도 못 서는 긴 무리만 예전처럼 안에서 가른다 — 12)
+    assert.match(html, new RegExp(`data-talk-compare-name=""[^>]*>.*?다라세무<wbr/><span data-nobreak="" style="white-space:nowrap">\\(이다라 세무사\\) <b class="badge" data-talk-compare-pick="">${rank.PICK_TEXT.badge}</b></span></span><span class="sub"`), html.slice(html.indexOf("<ol"), html.indexOf("<ol") + 700));
     const raw = renderToStaticMarkup(createElement(TalkCompareCard, { compare: card.compare }));
     // 끝 묶음이 짧으면 알약과 줄이 안 바뀌는 한 묶음(브랜드 줄 '… · 지점 3곳'), 넓으면 무리의 마지막 빈칸에서 갈라 끝 낱말과 — 어느 쪽이든 알약은 이름 칸의 마지막
     const brandHtml = renderToStaticMarkup(createElement(TalkCompareCard, { compare: { ...card.compare, items: [{ ...card.compare.items[0]!, name: "코워크시티 · 지점 3곳" }, ...card.compare.items.slice(1)] } }));
@@ -119,7 +134,122 @@ async function main() {
     assert.equal(ko["integ.linkSignedLine"], "서명본을 모음함에 넣었어요.");
   });
 
+
+  /*
+   * 2026-12-11 사장님 "비슷한 문제가 더 없을까?" — 같은 종류의 문제를 한 규칙으로(8 ~ 12)
+   */
+  await rule("8) 카드 종류 표 — 대화가 그릴 수 있는 모든 종류(TalkCard kind)가 /dev/talk-cards 장면을 가진다(장면 없는 새 종류는 여기서 막힌다)", async () => {
+    const { CARD_KIND_SCENES } = await import("../lib/talk/card-text");
+    const protocol = read("lib/talk/protocol.ts");
+    const union = protocol.slice(protocol.indexOf("export type TalkCard ="), protocol.indexOf("export type TalkCallCard"));
+    const kinds = new Set([...union.matchAll(/kind: "([\w-]+)"/g)].map((match) => match[1]!));
+    // 이름으로 넣은 종류(| TalkCallCard · | RestCard …) — 그 정의(같은 파일 또는 import 한 파일)의 kind 들
+    const imports = new Map<string, string>();
+    for (const match of protocol.matchAll(/import type \{([^}]+)\} from "([^"]+)"/g)) for (const name of match[1]!.split(",").map((part) => part.trim()).filter(Boolean)) imports.set(name, match[2]!);
+    const refs = [...union.matchAll(/^\s*\|\s*([A-Z]\w+);?\s*$/gm)].map((match) => match[1]!);
+    assert.ok(refs.length >= 6, `이름으로 넣은 종류 ${refs.join(", ")}`);
+    for (const ref of refs) {
+      const from = imports.get(ref), source = from ? read(`lib/talk/${from}.ts`) : protocol;
+      const at = source.indexOf(`export type ${ref} =`);
+      assert.ok(at >= 0, `${ref} 정의를 못 찾음`);
+      const block = source.slice(at, source.indexOf("\nexport ", at + 1) < 0 ? undefined : source.indexOf("\nexport ", at + 1));
+      const found = [...block.matchAll(/kind: "([\w-]+)"/g)].map((match) => match[1]!);
+      assert.ok(found.length > 0, `${ref}: kind 없음`);
+      for (const kind of found) kinds.add(kind);
+    }
+    assert.ok(kinds.size >= 20, `종류 ${kinds.size}`);
+    const missing = [...kinds].filter((kind) => !CARD_KIND_SCENES[kind]?.length);
+    assert.deepEqual(missing, [], `장면이 없는 카드 종류 — lib/talk/card-fixture-samples.json kinds 에 가짜 카드를 더하고 data/talk/card-text.json kinds 에 넣으세요: ${missing.join(", ")}`);
+    assert.deepEqual(Object.keys(CARD_KIND_SCENES).filter((kind) => !kinds.has(kind)), [], "표에만 있는 종류(지운 종류)");
+    const fixture = read("app/dev/talk-cards/TalkCardsFixture.tsx");
+    const samples = JSON.parse(read("lib/talk/card-fixture-samples.json")) as { kinds: { key: string; card: { kind: string } }[] };
+    for (const [kind, scenes] of Object.entries(CARD_KIND_SCENES)) for (const scene of scenes) {
+      const [attr, value = ""] = scene.split(":");
+      if (attr === "kind") { const sample = samples.kinds.find((item) => item.key === value); assert.ok(sample && sample.card.kind === kind, `${kind}: 가짜 카드 ${value}(종류 ${sample?.card.kind})`); continue; }
+      assert.ok(["card", "rest", "pick", "compare", "table"].includes(attr!), `${kind}: 장면 이름 ${scene}`);
+      assert.ok(value === "" ? fixture.includes(`data-${attr}-fixture=""`) : fixture.includes(`data-${attr}-fixture="${value}"`) || fixture.includes(`["${value}",`) || new RegExp(`\\b${value}: pickCase\\(`).test(fixture), `${kind}: /dev/talk-cards 에 장면 ${scene} 없음`);
+    }
+    assert.match(fixture, /KIND_SCENES\.map\(\(scene\) => <div key=\{scene\.key\} className=\{styles\.turn\} data-kind-fixture=\{scene\.key\}><TalkCardView /, "가짜 카드는 대화와 같은 TalkCardView 로");
+    assert.match(read("scripts/ui-rules.d/card-text-plain.mjs"), /CARD_KIND_SCENES|"kinds"|TABLE\.kinds/, "화면 규칙이 표의 장면을 모두 잰다");
+  });
+
+  await rule("9) 가격 비교 카드 설명 줄은 375 폭 한 줄 — 모든 서비스 · 단위 · 곳 수 · 가지 수에서 기준 · 곳 수 · '저렴한 순'까지(값이 같을 때 기준은 말풍선)", async () => {
+    const { widthEm } = await import("../lib/talk/line-breaks");
+    // 375 폭 비교 카드 글 자리 288px(카드 320 − 안쪽 16 × 2) ÷ 설명 글 15px = 19.2em — 어림 폭(widthEm 은 한글을 조금 넓게 잰다)이 19em 이하
+    const SUBTITLE_EM = 19;
+    const units = new Set<string>();
+    for (const service of PRICED_SERVICES as unknown as { unit: string; products?: { unit?: string }[] }[]) { units.add(service.unit); for (const product of service.products ?? []) if (product.unit) units.add(product.unit); }
+    const max = compare.COMPARE_LIMITS.items;
+    for (const unit of units) for (const [count, places, guide] of [[max, max, false], [max, 2, false], [max, 1, true], [max, 2, true]] as const) {
+      const line = tools.PRICE_SAY.line(unit, count, places, guide, guide ? "" : rank.PICK_TEXT.order.price);
+      assert.ok(widthEm(line) <= SUBTITLE_EM, `설명 줄이 375 폭에서 두 줄: '${line}' (${widthEm(line)}em)`);
+    }
+    // 후기 수가 있는 카드도 순서 말은 '저렴한 순'(예전 '저렴한 순 · 값이 같으면 후기 많은 순')
+    assert.equal(rank.orderText({ ordered: true }), rank.PICK_TEXT.order.price);
+    assert.doesNotMatch(read("data/providers/trusted-pick.json"), /값이 같으면 후기 많은 순/);
+  });
+
+  await rule("10) 코드가 쓰는 카드 앞 · 뒤 한 줄 — 많아야 짧은 한 문장 · 카드 제목 · 단추 · 누르는 법 없음 · 안전 약속은 한 문장으로 남는다 · 카드를 가리키는 줄은 표에서만", async () => {
+    const { CARD_LEAD } = await import("../lib/talk/card-text");
+    const table = JSON.parse(read("data/talk/card-text.json")) as { lead: Record<string, { text: string; cards: string[] }> };
+    const code = [...walk("lib")].map((file) => read(file)).join("\n");
+    for (const [key, row] of Object.entries(table.lead)) {
+      const text = row.text;
+      assert.equal(CARD_LEAD[key as keyof typeof CARD_LEAD], text, key);
+      assert.ok(code.includes(`CARD_LEAD.${key}`), `${key}: 쓰는 곳 없음`);
+      if (!text) continue;
+      assert.ok((text.match(/[.?!](\s|$)/g) ?? []).length <= 1 && text.length <= 30, `${key}: 한 문장 · 30자 안 '${text}'`);
+      assert.ok(!/\[|누르면|눌러|카드에서|신청서로/.test(text), `${key}: 단추 · 누르는 법 '${text}'`);
+      assert.equal(cardHelperLine(text), "", `${key}: 되풀이 도움 문장 '${text}'`);
+      for (const title of row.cards) assert.ok(!text.includes(title), `${key}: 카드 제목 · 단추 '${title}'를 되풀이 '${text}'`);
+    }
+    // 안전 약속은 그대로 한 문장(로그인 · 신청)
+    assert.equal(CARD_LEAD.login, "비밀번호는 저에게 오지 않아요.");
+    assert.equal(CARD_LEAD.apply, "직접 보내기 전에는 아무 데도 가지 않아요.");
+    // 카드를 가리키거나 단추를 말하는 줄을 코드에 글로 바로 쓰지 않는다 — 표(data/talk/card-text.json lead)를 거친다
+    for (const file of walk("lib")) {
+      for (const match of read(file).matchAll(/say\.push\(\s*(["'`])((?:\\.|(?!\1).)*)\1/g)) {
+        assert.ok(!/카드|\[|아래|누르면|눌러/.test(match[2]!), `${file}: 카드를 가리키는 줄은 표에서 — '${match[2]!.slice(0, 40)}'`);
+      }
+    }
+    const applyCopy = await import("../lib/apply/copy");
+    for (const line of [...Object.values(applyCopy.APPLY_SAY), ...Object.values(applyCopy.APPLY_AFTER_COMPARE)]) assert.equal(line, CARD_LEAD.apply);
+  });
+
+  await rule("11) 후기 수 — 후기 수가 있는 줄은 픽 줄도 같은 자리에 '후기 N개'(카드 · 모두 보기)", () => {
+    const req = Module.createRequire(import.meta.url);
+    const { TalkCompareCard } = req("../components/talk-compare-card") as typeof import("../components/talk-compare-card");
+    const tax = PRICED_SERVICES.find((service) => service.id === "tax")!;
+    const rows = [{ name: "가나세무회계(김가나 세무사)", price: "월 77,000원", url: at("a-tax.example.kr", "1"), reviews: 1204 }, { name: "다라세무(이다라 세무사)", price: "월 88,000원", url: at("b-tax.example.kr", "2"), reviews: 76 }, { name: "마바세무(박마바 세무사)", price: "월 99,000원", url: at("c-tax.example.kr", "3") }];
+    const card = tools.priceCompareCard(tax, "세무 기장료", "서울 강남구", rows, "r")!;
+    assert.ok(card.compare.items[0]!.pick && card.compare.items[0]!.reviews === 1204, "픽 줄에도 후기 수 자료");
+    const html = renderToStaticMarkup(createElement(TalkCompareCard, { compare: card.compare }));
+    const shown = [...html.matchAll(/data-talk-compare-reviews="">([^<]+)</g)].map((match) => match[1]);
+    assert.deepEqual(shown, ["후기 1,204개", "후기 76개"], "후기 수가 있는 줄마다(픽 줄 포함) 같은 자리");
+    for (const file of ["components/talk-compare-card.tsx", "components/talk-compare-all.tsx"]) assert.doesNotMatch(read(file), /item\.reviews !== undefined && !item\.pick/, `${file}: 픽 줄만 후기 수를 숨기지 않는다`);
+  });
+
+  await rule("12) 줄 이름 + 표 — 끝 괄호 무리 + 표가 한 줄에 서면 무리 앞에서 줄을 바꾼다(무리 안에서 가르지 않는다) · 못 서는 긴 무리만 안에서", async () => {
+    const lines = await import("../lib/talk/line-breaks");
+    const strip = (text: string) => text.replace(/⁠/g, "").replace(/ /g, " ");
+    for (const [name, head, group] of [["세무회계 가나(김가나 세무사)", "세무회계 가나", "(김가나 세무사)"], ["다라세무 (이다라 세무사)", "다라세무 ", "(이다라 세무사)"], ["마바세무회계(이마바 세무사)", "마바세무회계", "(이마바 세무사)"]] as const) {
+      const out = lines.tagTailRuns(name);
+      assert.equal(strip(out.tail ?? ""), group, `${name}: 끝 묶음은 괄호 무리 통째`);
+      assert.equal(strip(out.runs.map((run) => run.text).join("")), head, `${name}: 앞은 무리 앞까지`);
+      const last = out.runs.at(-1)!;
+      assert.ok(last.gap || last.wbr, `${name}: 무리 앞은 줄바꿈 자리(사이 빈칸 · wbr)`);
+      assert.ok(lines.widthEm(out.tail!) + lines.PICK_BADGE_EM <= lines.TAG_LINE_EM, `${name}: 무리 + 표가 한 줄 폭 안`);
+    }
+    // 무리 + 표가 한 줄 폭을 넘는 긴 무리는 예전처럼 무리 안 마지막 빈칸에서(표만 홀로 서지 않게)
+    const long = lines.tagTailRuns("가나세무회계(김가나 세무사 사무소 강남 본점)");
+    assert.ok(long.tail !== null && !strip(long.tail).startsWith("("), `긴 무리는 안에서: ${long.tail}`);
+    // 그린 모양 — 무리 앞 <wbr> + 무리 · 표 한 묶음
+    const { boundTextWithTag } = await import("../components/bound-text");
+    const html = renderToStaticMarkup(createElement("span", null, boundTextWithTag("마바세무회계(이마바 세무사)", createElement("b", { "data-talk-compare-pick": "" }, "픽"))));
+    assert.match(html.replace(/⁠/g, ""), /마바세무회계<\/span><wbr\/><span data-nobreak="" style="white-space:nowrap">\(이마바 ?세무사\) <b data-talk-compare-pick="">픽<\/b><\/span>/, html);
+  });
+
   if (failed) { console.log(`\nrule-card-text-plain: ${failed}개 실패`); process.exit(1); }
-  console.log("\nrule-card-text-plain: 카드 글 규칙 7개 통과");
+  console.log("\nrule-card-text-plain: 카드 글 규칙 12개 통과");
 }
 void main();

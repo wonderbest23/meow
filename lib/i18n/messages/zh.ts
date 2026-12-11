@@ -295,7 +295,7 @@ export const zh: Catalog = {
   "integ.linkCanceled": "已取消签名请求。",
   "integ.linkCanceledTag": "已取消",
   "integ.linkRelink": "获取新链接",
-  "integ.linkRelinkLine": "链接只在生成时显示。获取新链接后，之前的链接将失效。",
+  "integ.linkRelinkLine": "获取新链接后，之前的链接将失效。",
   "integ.linkWaiting": "等待签名",
   "integ.linkOpened": "已打开",
   "integ.linkSigned": "已签名",

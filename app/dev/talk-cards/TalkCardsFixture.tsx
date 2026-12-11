@@ -26,6 +26,9 @@ import TABLE_SAMPLE from "../../../lib/talk/result-table-samples.json";
 import CARD_SAMPLE from "../../../lib/talk/card-fixture-samples.json";
 import { TalkCardView } from "../../plan/talk/TalkCards";
 import { TalkOutbound } from "../../plan/talk/TalkOutbound";
+import { primeLinkPreview } from "../../plan/talk/TalkLinkPreview";
+import type { LinkPreview } from "../../../lib/talk/link-preview";
+import type { TalkCard } from "../../../lib/talk/protocol";
 import type { TalkOutboundCard } from "../../../lib/integrations/card";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
 import styles from "../../plan/talk/talk.module.css";
@@ -149,7 +152,7 @@ const WRAP_BUBBLES = [
 ];
 /* 12 · 13차 7: 픽 이유가 '…가장' / '많아요(9개)'로 — 마지막 낱말이 홀로 둘째 줄에 */
 const WRAP_COMPARE_PICK: TalkCompare = {
-  emoji: "🧾", title: "대구 수성구 세무 기장료 가격", line: "월 기장료 · 5곳 · 저렴한 순 · 값이 같으면 후기 많은 순", columns: ["", ""], rows: [],
+  emoji: "🧾", title: "대구 수성구 세무 기장료 가격", line: "월 기장료 · 5곳 · 저렴한 순", columns: ["", ""], rows: [],
   items: [
     { name: "세무법인 아성 대구지점(강다영 세무사)", sub: "월 77,000원", source: "findsemusa.com", url: "https://findsemusa.example/a", pick: "값이 같은 곳 중 후기가 가장 많아요(9개)", reviews: 9 },
     { name: "알파세무회계(권영은 세무사)", sub: "월 77,000원", source: "findsemusa.com", url: "https://findsemusa.example/b", reviews: 2 },
@@ -175,6 +178,12 @@ const WRAP_COMPARE: TalkCompare = {
  * 서명 요청 카드(자체 서명 링크 — lib/sign-link/tool.ts 와 같은 모양 · 지어낸 문서 · 이름) — 만들기 전 · 만든 뒤(기다림) · 열어 봄 · 서명 끝 · 문자 보내기(승인 카드 틀).
  * onSave 를 주지 않아 상태를 읽거나 보내지 않는다. 상태는 제목 옆 작은 표인지 화면 규칙 scripts/ui-rules.d/card-text-plain.mjs 가 잰다
  */
+/*
+ * 카드 종류 장면(data/talk/card-text.json kinds) — 다른 장면이 없던 종류를 대화와 같은 TalkCardView 로(자료는 lib/talk/card-fixture-samples.json kinds — 한글 글은 자료 파일에만).
+ * live: false 는 지난 카드(접힌 한 줄). 링크 카드는 바깥 사이트 없이 미리보기를 먼저 넣어 둔다. 상태를 읽는 카드(서류 · 예약 · 신청)는 서버 답이 없어도 그 자리 그대로 그린다
+ */
+const KIND_SCENES = (CARD_SAMPLE.kinds as unknown as { key: string; card: TalkCard; live?: boolean; preview?: LinkPreview }[]);
+for (const scene of KIND_SCENES) if (scene.preview && scene.card.kind === "link") primeLinkPreview(scene.card.url, scene.preview);
 const SIGN = CARD_SAMPLE.sign as TalkOutboundCard;
 const SIGNS: [string, TalkOutboundCard][] = [
   ["sign-ask", SIGN],
@@ -265,6 +274,7 @@ export default function TalkCardsFixture() {
         {/* 믿을 수 있는 픽 — 후기 있음 · 후기 없음 · 같은 값 · 픽 없음. 카드 다음 말풍선은 코드가 쓰는 한 문장(픽이 있을 때만) */}
         {Object.entries(PICKS).map(([key, item]) => <div key={key} className={styles.turn} data-pick-fixture={key}><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={item.compare} /></div>{item.say && <p className={styles.ai}>{boundText(item.say)}</p>}</div>)}
         {SIGNS.map(([key, card]) => <div key={key} className={styles.turn} data-card-fixture={key}><TalkOutbound card={card} /></div>)}
+        {KIND_SCENES.map((scene) => <div key={scene.key} className={styles.turn} data-kind-fixture={scene.key}><TalkCardView {...ours} live={scene.live !== false} onCall={none} card={scene.card} /></div>)}
         <div className={styles.turn} data-rest-fixture="compare-nophoto"><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={{ ...COMPARE, rows: [], items: COMPARE.items.map(({ image: _image, ...item }) => item) }} /></div></div>
       </div>
     </div></div></div>

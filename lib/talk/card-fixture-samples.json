@@ -84,5 +84,297 @@
     "value": "내일 오후 2시 상담 예약 확인드려요."
    }
   ]
- }
+ },
+ "kindsAbout": "대화가 그리는 카드 종류마다 하나 이상 — 다른 장면이 없는 종류(일 · 값 요약 · 결과 종류 · 서류 · 전화 · 연결 안내 · 세무사 신청 · 예약 · 결과물 · 설정)의 가짜 카드. /dev/talk-cards 가 대화와 같은 TalkCardView 로 그린다(data-kind-fixture). 종류 ↔ 장면 표는 data/talk/card-text.json kinds",
+ "kinds": [
+  {
+   "key": "task-live",
+   "card": {
+    "kind": "task",
+    "id": "fx-task-1",
+    "planId": "p-preview",
+    "recipeId": "biz-registration",
+    "title": "사업자등록",
+    "line": "인증 · 제출만 직접 하시면 돼요.",
+    "rows": [
+     {
+      "label": "상호",
+      "value": "가나다 카페"
+     },
+     {
+      "label": "업종",
+      "value": "카페"
+     },
+     {
+      "label": "사업장 주소",
+      "value": "서울 마포구",
+      "guess": true
+     }
+    ],
+    "startable": false,
+    "href": "/plan/agent?recipe=biz-registration&planId=p-preview"
+   }
+  },
+  {
+   "key": "task-done",
+   "card": {
+    "kind": "task",
+    "id": "fx-task-2",
+    "planId": "p-preview",
+    "recipeId": "biz-registration",
+    "title": "통신판매업 신고",
+    "line": "",
+    "rows": [],
+    "startable": false,
+    "href": "/plan/agent?recipe=mail-order&planId=p-preview",
+    "outcome": {
+     "status": "done",
+     "line": "신고를 접수했어요.",
+     "label": "접수 번호",
+     "value": "2026-0000"
+    }
+   }
+  },
+  {
+   "key": "task-folded",
+   "live": false,
+   "card": {
+    "kind": "task",
+    "id": "fx-task-3",
+    "planId": "p-preview",
+    "recipeId": "biz-registration",
+    "title": "사업자등록",
+    "line": "",
+    "rows": [],
+    "startable": false,
+    "href": "/plan/agent?recipe=biz-registration&planId=p-preview"
+   }
+  },
+  {
+   "key": "result-direction",
+   "card": {
+    "kind": "result",
+    "id": "fx-r-dir",
+    "planId": "p-preview",
+    "what": "direction",
+    "title": "사업 방향",
+    "line": "가나다 카페",
+    "href": "/plan/overview?planId=p-preview"
+   }
+  },
+  {
+   "key": "result-homepage",
+   "card": {
+    "kind": "result",
+    "id": "fx-r-home",
+    "planId": "p-preview",
+    "what": "homepage",
+    "title": "홈페이지",
+    "line": "디자인까지 바꿀 수 있어요.",
+    "href": "/plan/homepage?planId=p-preview"
+   }
+  },
+  {
+   "key": "result-files",
+   "card": {
+    "kind": "result",
+    "id": "fx-r-files",
+    "planId": "p-preview",
+    "what": "files",
+    "title": "모음함",
+    "line": "만든 계획서 · 홈페이지 모음",
+    "href": "/plan/files"
+   }
+  },
+  {
+   "key": "documents-live",
+   "card": {
+    "kind": "documents",
+    "id": "fx-docs-1",
+    "title": "부가세 신고 서류",
+    "line": "",
+    "card": {
+     "boardId": "fx-board",
+     "title": "부가세 신고 서류",
+     "line": "준비 1/3",
+     "rows": [
+      {
+       "id": "d1",
+       "name": "사업자등록증 사본",
+       "status": "ready",
+       "statusLabel": "준비됨",
+       "tone": "success",
+       "source": "",
+       "reason": "",
+       "due": null,
+       "where": null,
+       "condition": null,
+       "files": [],
+       "blanks": []
+      },
+      {
+       "id": "d2",
+       "name": "카드 매출 내역",
+       "status": "customer",
+       "statusLabel": "올려 주세요",
+       "tone": "warning",
+       "source": "",
+       "reason": "",
+       "due": null,
+       "where": null,
+       "condition": null,
+       "files": [],
+       "blanks": []
+      },
+      {
+       "id": "d3",
+       "name": "임대차 계약서",
+       "status": "waiting",
+       "statusLabel": "기다림",
+       "tone": "neutral",
+       "source": "",
+       "reason": "",
+       "due": null,
+       "where": null,
+       "condition": null,
+       "files": [],
+       "blanks": []
+      }
+     ],
+     "unread": [],
+     "transcribed": false,
+     "ready": 1,
+     "total": 3,
+     "makeable": 0
+    }
+   }
+  },
+  {
+   "key": "documents-folded",
+   "live": false,
+   "card": {
+    "kind": "documents",
+    "id": "fx-docs-2",
+    "title": "부가세 신고 서류",
+    "line": "",
+    "card": {
+     "boardId": "fx-board-2",
+     "title": "부가세 신고 서류",
+     "line": "",
+     "rows": [],
+     "unread": [],
+     "transcribed": false,
+     "ready": 1,
+     "total": 3,
+     "makeable": 0
+    }
+   }
+  },
+  {
+   "key": "call-ask",
+   "card": {
+    "kind": "call",
+    "id": "fx-call-1",
+    "title": "영업시간 묻기",
+    "line": "가나 카페에 전화해서 물어볼게요.",
+    "counterpart": "가나 카페",
+    "number": "02-000-0000",
+    "questions": [
+     "토요일에도 여나요?"
+    ],
+    "disclosure": "오늘창업 AI가 대신 전화드렸어요.",
+    "ticket": "fx"
+   }
+  },
+  {
+   "key": "outbound-need",
+   "card": {
+    "kind": "outbound",
+    "id": "fx-need-1",
+    "mode": "need",
+    "title": "문자 업체 연결",
+    "line": "내 문자 업체 열쇠를 연결하면 대화에서 바로 보낼 수 있어요.",
+    "emoji": "🔌",
+    "site": "",
+    "rows": [],
+    "verb": "",
+    "question": "",
+    "href": "/plan/my/integrations"
+   }
+  },
+  {
+   "key": "apply-tax",
+   "card": {
+    "kind": "apply",
+    "id": "fixture-apply-tax",
+    "apply": "tax",
+    "title": "세무사 상담 신청",
+    "line": "",
+    "prefill": {
+     "region": "서울 강남구",
+     "want": "bookkeeping"
+    }
+   }
+  },
+  {
+   "key": "schedule-ask",
+   "card": {
+    "kind": "schedule",
+    "id": "fx-sch-1",
+    "scheduleId": "fx-sch",
+    "title": "매출 정리",
+    "line": "매주 월요일 오전 9시",
+    "question": "‘매출 정리’ — 매주 월요일 오전 9시에 할까요?",
+    "options": [
+     {
+      "id": "confirm",
+      "label": "예약하기"
+     },
+     {
+      "id": "cancel",
+      "label": "그만두기"
+     }
+    ]
+   }
+  },
+  {
+   "key": "artifact-miniapp",
+   "card": {
+    "kind": "artifact",
+    "id": "fx-art-1",
+    "artifactId": "fx-art",
+    "what": "miniapp",
+    "title": "하루 매출 계산기",
+    "line": "미니앱 만들었어요.",
+    "version": 1,
+    "icon": "🧮"
+   }
+  },
+  {
+   "key": "settings-open",
+   "card": {
+    "kind": "settings",
+    "id": "fx-set-1",
+    "target": "vault",
+    "title": "맡긴 로그인 · 금고",
+    "line": "맡긴 로그인은 직접 보고 지울 수 있어요.",
+    "href": "/plan/agent/connections"
+   }
+  },
+  {
+   "key": "link-preview",
+   "card": {
+    "kind": "link",
+    "id": "fx-link-1",
+    "title": "",
+    "line": "",
+    "url": "https://link.preview.example/page"
+   },
+   "preview": {
+    "url": "https://link.preview.example/page",
+    "title": "가나다 카페 메뉴와 영업시간",
+    "host": "link.preview.example"
+   }
+  }
+ ]
 }

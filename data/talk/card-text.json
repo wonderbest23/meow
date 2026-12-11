@@ -9,5 +9,46 @@
     { "pattern": "^만들어\\s*둔\\s*.+(이|가)\\s*있어요\\.?$", "why": "제목 · [열기]가 있는 것을 말한다", "examples": ["만들어 둔 계획서가 있어요."] }
   ],
   "pickReasonAbout": "믿을 수 있는 픽 이유 글(data/providers/trusted-pick.json reason)은 카드 · 모두 보기에 보이지 않는다 — 알약만 이름 줄 끝에, 까닭은 카드 다음 말풍선(lib/providers/rank.ts pickSentence)과 AI 에게 주는 자료(lib/talk/report.ts)에만",
-  "tagAbout": "상태 · 종류 표 — 제목(줄 이름)과 같은 줄, 제목 글 뒤. 줄이 좁으면 제목이 먼저 줄을 바꾸고 표는 제목 끝 낱말과 함께 선다(표만 홀로 줄을 차지하지 않는다 · 넘침 없음). 화면 표식: 픽 알약 [data-talk-compare-pick] · 서명 상태 [data-sign-tag]"
+  "tagAbout": "상태 · 종류 표 — 제목(줄 이름)과 같은 줄, 제목 글 뒤. 줄이 좁으면 제목이 먼저 줄을 바꾸고 표는 제목 끝 낱말과 함께 선다(표만 홀로 줄을 차지하지 않는다 · 넘침 없음). 화면 표식: 픽 알약 [data-talk-compare-pick] · 서명 상태 [data-sign-tag]",
+  "kindsAbout": "대화가 그릴 수 있는 카드 종류(lib/talk/protocol.ts TalkCard 의 kind) 하나하나 ↔ /dev/talk-cards 의 장면(이름:값 = data-이름-fixture 값, kind 장면은 lib/talk/card-fixture-samples.json kinds). 2026-12-11 사장님 \"비슷한 문제가 더 없을까?\" — 장면이 없던 종류(서류 · 일 · 예약 · 전화 · 설정 · 결과 종류)는 아무도 본 적이 없었다. 새 종류를 만들면 장면을 더하고 이 표에 넣어야 시험(scripts/rule-card-text-plain.test.ts 8)이 지나고, 화면 규칙(scripts/ui-rules.d/card-text-plain.mjs)이 이 표의 장면을 모두 375 · 320 에서 잰다",
+  "kinds": {
+    "work": ["card:identity"],
+    "task": ["kind:task-live", "kind:task-done", "kind:task-folded"],
+    "confirm-plan": ["card:plan-confirm"],
+    "result": ["card:result", "kind:result-direction", "kind:result-homepage", "kind:result-files"],
+    "documents": ["kind:documents-live", "kind:documents-folded"],
+    "approval": ["card:approval-waiting", "card:approval-answered", "card:approval-approved"],
+    "choice": ["card:choice-waiting", "card:choice-answered"],
+    "browser": ["card:browser-live", "card:browser-expired", "card:browser-ended"],
+    "vault_login": ["card:vault-login-pending", "card:vault-login-saved", "card:vault-login-superseded"],
+    "call": ["kind:call-ask"],
+    "outbound": ["card:sign-ask", "card:sign-waiting", "card:sign-opened", "card:sign-signed", "card:text-ask", "kind:outbound-need"],
+    "apply": ["card:apply-office", "kind:apply-tax"],
+    "schedule": ["kind:schedule-ask"],
+    "artifact": ["kind:artifact-miniapp"],
+    "compare": ["compare:", "pick:reviews", "pick:brand", "table:result"],
+    "link": ["kind:link-preview"],
+    "settings": ["kind:settings-open"],
+    "login": ["rest:login-waiting", "rest:login-answered", "rest:login-superseded"],
+    "otp": ["rest:otp-waiting"],
+    "payment": ["rest:payment-waiting"],
+    "connections": ["rest:connections"],
+    "suggestions": ["rest:suggestions-waiting", "rest:suggestions-answered"]
+  },
+  "leadAbout": "코드가 쓰는 카드 앞 · 뒤 한 줄(AI 가 말 없이 도구만 불렀을 때 · 가격 비교 뒤 신청 카드) 한 곳 — 많아야 짧은 한 문장. 카드 제목 · 단추([보내기] · [걸기] · [예약하기] · [열기])를 되풀이하지 않고 \"카드에서 … 누르면\" 같은 누르는 법을 말하지 않는다. 안전 · 약속 문장(직접 보내기 전에는 아무 데도 가지 않아요 · 비밀번호는 저에게 오지 않아요 · 누르기 전에는 … 않아요)이 있으면 그 한 문장이 그 줄이다. 빈 글 = 카드만(제목 · 단추가 다 말한다). 2026-12-11 사장님이 본 신청 카드 앞 줄: \"상담을 받아 보고 싶으시면 아래 세무사 상담 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.\" 규칙 시험: scripts/rule-card-text-plain.test.ts 10 · cards = 그 줄 다음에 오는 카드의 제목들(되풀이 검사)",
+  "lead": {
+    "apply": {"text": "직접 보내기 전에는 아무 데도 가지 않아요.", "cards": ["사무실 계약 신청", "세무사 상담 신청", "신청서 열기"]},
+    "text": {"text": "누르기 전에는 보내지 않아요.", "cards": ["문자 보내기", "알림톡 보내기", "보내기"]},
+    "need": {"text": "아직 보내지 않았어요.", "cards": ["문자 업체 연결", "전자서명 업체 연결", "연결하러 가기"]},
+    "call": {"text": "", "cards": ["걸기", "아직 걸지 않았어요"]},
+    "schedule": {"text": "누르기 전에는 예약하지 않아요.", "cards": ["예약하기", "그만두기"]},
+    "login": {"text": "비밀번호는 저에게 오지 않아요.", "cards": ["로그인"]},
+    "otp": {"text": "인증번호가 오면 알려 주세요.", "cards": ["인증 코드"]},
+    "settings": {"text": "이 설정은 제가 바꿀 수 없어요.", "cards": ["설정 열기", "연결 권한", "연결한 앱 공유", "맡긴 로그인 · 금고", "말해도 되는 범위", "계정 보호"]},
+    "planOffer": {"text": "필요 없으면 그냥 이어서 말씀하셔도 돼요.", "cards": ["사업계획서 만들기", "사업계획서를 지금 만들까요?"]},
+    "planMake": {"text": "", "cards": ["사업계획서 만들기"]},
+    "homepage": {"text": "", "cards": ["홈페이지", "열기"]},
+    "files": {"text": "", "cards": ["모음함", "열기"]},
+    "result": {"text": "", "cards": ["열기"]}
+  }
 }

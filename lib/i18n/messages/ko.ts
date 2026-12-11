@@ -302,7 +302,7 @@ export const ko = {
   "integ.linkCanceled": "서명 요청을 취소했어요.",
   "integ.linkCanceledTag": "요청 취소됨",
   "integ.linkRelink": "새 링크 받기",
-  "integ.linkRelinkLine": "링크는 만든 화면에서만 보여요. 새 링크를 받으면 먼저 보낸 링크는 끊겨요.",
+  "integ.linkRelinkLine": "새 링크를 받으면 먼저 보낸 링크는 끊겨요.",
   "integ.linkWaiting": "서명 기다리는 중",
   "integ.linkOpened": "열어 봄",
   "integ.linkSigned": "서명 끝",

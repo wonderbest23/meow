@@ -295,7 +295,7 @@ export const ja: Catalog = {
   "integ.linkCanceled": "署名依頼を取り消しました。",
   "integ.linkCanceledTag": "取り消し済み",
   "integ.linkRelink": "新しいリンクをもらう",
-  "integ.linkRelinkLine": "リンクは作成した画面でだけ表示されます。新しいリンクをもらうと前のリンクは無効になります。",
+  "integ.linkRelinkLine": "新しいリンクをもらうと前のリンクは無効になります。",
   "integ.linkWaiting": "署名待ち",
   "integ.linkOpened": "開封済み",
   "integ.linkSigned": "署名完了",

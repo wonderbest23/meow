@@ -22,12 +22,15 @@
  */
 import { readFileSync } from "node:fs";
 const BREAKS = JSON.parse(readFileSync(new URL("../../data/talk/line-breaks.json", import.meta.url), "utf8"));
+/** 줄 이름 끝 무리 + 작은 표 한 줄 폭(lib/talk/line-breaks.ts TAG_LINE_EM) */
+const TAG_LINE_EM = Number(/export const TAG_LINE_EM = ([\d.]+);/.exec(readFileSync(new URL("../../lib/talk/line-breaks.ts", import.meta.url), "utf8"))?.[1]);
 
 export default async function lineBreakBinding({ page, BASE, width, violations }) {
   const bad = (text) => violations.push(`${width}px · 줄바꿈 묶기 · ${text}`);
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/dev/talk-cards?wrap=1")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   if (!(await page.waitForSelector("[data-wrap-fixture] [data-wrap-bubble]", { timeout: 20000 }).catch(() => null))) { bad("검사 못 함: /dev/talk-cards?wrap=1 에 줄바꿈 장면이 없어요"); return; }
-  const found = await page.evaluate(([view, maxEm, numberWords, counters, groups, units]) => {
+  if (!(TAG_LINE_EM > 0)) { bad("검사 못 함: TAG_LINE_EM 을 못 읽음"); return; }
+  const found = await page.evaluate(([view, maxEm, numberWords, counters, groups, units, tagLineEm]) => {
     const targets = [...document.querySelectorAll("[data-wrap-bubble] [data-talk-bubble], [data-wrap-compare] [data-talk-compare-price], [data-wrap-compare] [data-talk-compare-item] span:not([data-nobreak]):not([data-gap]), [data-wrap-compare] p")];
     const out = [], checked = { targets: targets.length, widths: 0, words: 0, labels: 0, counters: 0, groups: 0, pairs: 0, gaps: 0, picks: 0, units: 0 };
     /** 글 폭 어림 — lib/talk/line-breaks.ts widthEm 과 같은 값(코드가 묶을지 정한 기준 그대로 본다) */
@@ -75,7 +78,10 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
       }
       for (const box of el.querySelectorAll("[data-nobreak]")) {
         const size = parseFloat(getComputedStyle(box).fontSize);
-        if (box.getBoundingClientRect().width > size * maxEm + 0.5) out.push(`구조: 묶음 폭이 상한(${maxEm}em)보다 넓음 '${box.textContent}'`);
+        // 뺌 하나(2026-12-11 사장님 375 화면 '…(김광택' / '세무사) [픽]'): 줄 이름 끝 괄호 무리 + 작은 표(픽 알약 · 서명 상태) 묶음은 한 줄 폭 TAG_LINE_EM 까지 — 무리를 안에서 가르지 않게.
+        // 표가 없는 묶음은 모두 그대로 maxEm(아래 시험 rule-line-break-binding 7 · rule-card-text-plain 12 가 나머지가 그대로 도는지 본다)
+        const limit = box.querySelector("[data-talk-compare-pick],[data-sign-tag]") ? tagLineEm : maxEm;
+        if (box.getBoundingClientRect().width > size * limit + 0.5) out.push(`구조: 묶음 폭이 상한(${limit}em)보다 넓음 '${box.textContent}'`);
       }
       // 낱말 묶음 검사는 boundText 로 그린 글만 — 카드 제목 · 'N개 항목'(코드가 쓴 짧은 글 · 묶음 없음)은 빼고, 묶음이 하나라도 있는 p(카드 한 줄)는 본다
       if (el.matches("[data-wrap-compare] p") && !el.querySelector("[data-nobreak]")) continue;
@@ -218,7 +224,7 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
       el.setAttribute("style", before);
     }
     return { out: [...new Set(out)], checked };
-  }, [width, BREAKS.maxRunEm, BREAKS.numberWords, BREAKS.counters, BREAKS.groups, BREAKS.units]).catch((error) => ({ out: [`검사 못 함: ${String(error).slice(0, 120)}`], checked: { targets: 0, widths: 0, words: 0, labels: 0, counters: 0, groups: 0, pairs: 0, gaps: 0, picks: 0, units: 0 } }));
+  }, [width, BREAKS.maxRunEm, BREAKS.numberWords, BREAKS.counters, BREAKS.groups, BREAKS.units, TAG_LINE_EM]).catch((error) => ({ out: [`검사 못 함: ${String(error).slice(0, 120)}`], checked: { targets: 0, widths: 0, words: 0, labels: 0, counters: 0, groups: 0, pairs: 0, gaps: 0, picks: 0, units: 0 } }));
   if (found.checked.targets < 6) bad(`검사 못 함: 잴 글이 ${found.checked.targets}개`);
   if (found.checked.words < 20) bad(`검사 못 함: 잰 기호 든 낱말이 ${found.checked.words}개`);
   if (found.checked.labels < 10) bad(`검사 못 함: 잰 짧은 말 · 날짜 + 숫자가 ${found.checked.labels}개`);

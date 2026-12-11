@@ -295,7 +295,7 @@ export const en: Catalog = {
   "integ.linkCanceled": "Signature request canceled.",
   "integ.linkCanceledTag": "Canceled",
   "integ.linkRelink": "Get a new link",
-  "integ.linkRelinkLine": "The link is shown only when it is made. Getting a new link turns off the old one.",
+  "integ.linkRelinkLine": "Getting a new link turns off the old one.",
   "integ.linkWaiting": "Waiting",
   "integ.linkOpened": "Opened",
   "integ.linkSigned": "Signed",

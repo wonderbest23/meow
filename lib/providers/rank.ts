@@ -34,7 +34,7 @@ export const PICK_TEXT = pickRaw as {
   branchRow: string;
   reason: { cheapest: string; cheapestReviews: string; tieReviews: string; tieReviewed: string; brand: string; cheapestVat: string; cheapestReviewsVat: string; tieReviewsVat: string; tieReviewedVat: string; brandVat: string; tieArea: string; tieAreaVat: string };
   reviews: string;
-  order: { price: string; priceReviews: string };
+  order: { price: string };
   say: { cheapest: string; tie: string; mostReviews: string; cheapestVat: string; tieVat: string; tieReviewed: string; tieReviewedVat: string; tieArea: string; tieAreaVat: string };
   minReviews: number;
   guide: { tie: string; national: string; fewReviews: string; unsureFirst: string; unsureSecond: string; included: string; excluded: string; vatAdded: string; single: string; singleBasis: string; singleOthers: string; singleOthersBasis: string; goingRate: string; one: string; oneBrief: string; branches: string; value: string };
@@ -313,9 +313,13 @@ export function brandRows<T extends RankRow>(ranked: Pick<Ranked<T>, "rows" | "p
   return [merged, ...ranked.rows.slice(brand.count)];
 }
 
-/** 카드 설명 줄의 순서 말 — 견줄 수 있는 줄이 둘 이상일 때만(후기 수가 있으면 값이 같을 때의 기준까지) */
-export function orderText(ranked: Pick<Ranked<unknown>, "ordered" | "anyReviews">): string {
-  return ranked.ordered ? (ranked.anyReviews ? PICK_TEXT.order.priceReviews : PICK_TEXT.order.price) : "";
+/**
+ * 카드 설명 줄의 순서 말 — 견줄 수 있는 줄이 둘 이상일 때만 '저렴한 순'.
+ * 값이 같을 때의 기준('값이 같으면 후기 많은 순')은 설명 줄에 두지 않는다 — 375 폭에서 설명 줄이 두 줄이 됐다(2026-12-11 사장님 '가독성이 떨어지잖아').
+ * 값이 같은 줄이 있을 때는 카드 다음 말풍선(pickSentence — '…중 후기가 가장 많은 곳은')이 말하고, 줄마다 '후기 N개'가 보인다. 규칙 시험: scripts/rule-card-text-plain.test.ts 9
+ */
+export function orderText(ranked: Pick<Ranked<unknown>, "ordered">): string {
+  return ranked.ordered ? PICK_TEXT.order.price : "";
 }
 
 const NATIVE = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];

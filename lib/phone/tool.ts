@@ -1,6 +1,7 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "./number";
+import { CARD_LEAD } from "../talk/card-text";
 
 /*
  * AI 도구 '전화 걸기'(place_call) — 참고 앱 코드 사실(명세 05 1-1): 앱에 전화 걸기 단추는 없고, 손님이 대화로 시키면 서버 에이전트의 내장 도구(phone-call)가 건다.
@@ -45,7 +46,8 @@ export const PLACE_CALL_TOOL: TalkTool = {
     const business = await phone.business(context.planId).catch(() => null);
     const prepared = await phone.prepare({ purpose, counterpart, to: number.digits, display: number.display, questions, business });
     context.emit({ type: "card", card: { kind: "call", id: callId, title: purpose, line: `${counterpart}에 전화해서 물어볼게요.`, counterpart, number: number.display, questions, disclosure: prepared.disclosure, ticket: prepared.ticket } });
-    context.turn?.say.push(`${counterpart}에 걸 전화를 준비했어요. 카드에서 [걸기]를 누르면 걸어요.`);
+    // 카드 상태 줄이 '아직 걸지 않았어요'를 말한다 — 앞 줄 없음(data/talk/card-text.json lead.call · 2026-12-11)
+    if (CARD_LEAD.call) context.turn?.say.push(CARD_LEAD.call);
     return { status: "waiting_for_approval", started: false, note: "Only an approval card is shown. Nothing has been dialed. The call starts when the founder presses the call button, and the result will be added to this chat when the call ends. Do not say you called. Your turn ends here." };
   },
 };

@@ -112,11 +112,12 @@ async function main() {
     assert.equal(entry.playbook.status, "draft");
     assert.equal(entry.schedule.nextRunAt, null, "초안은 다음 시각이 없다(실행 0)");
     assert.deepEqual(entry.playbook.sources.map((source) => source.kind), ["chat"], "대화에서 만든 절차");
-    // 손님이 읽는 한 줄 — 조사는 이름의 받침대로(‘…정리’를 · ‘…준비물’을), 둘 다 적거나 틀리지 않는다
-    for (const [name, particle] of [["지난주 매출 정리", "를"], ["세금 신고 준비물", "을"]] as const) {
+    // 손님이 읽는 한 줄 — 2026-12-11 사장님 '쓸데없는 문구는 없어졌으면'으로 일부러 바꿈: 예전 줄('…에 ‘이름’을 하려면 [예약하기]를 눌러 주세요.')은
+    // 카드 질문('‘이름’ — 때에 할까요?')과 단추를 되풀이했다. 이제 코드 줄은 안전 약속 한 문장(data/talk/card-text.json lead.schedule)이고 이름 · 때 · 단추는 카드에만
+    for (const name of ["지난주 매출 정리", "세금 신고 준비물"]) {
       const turn = { say: [] as string[], question: "", cards: 0 };
-      await SCHEDULE_TOOLS[0].run!({ ...context, turn, emit: () => undefined }, { name, task: "정리해 줘", rule: { freq: "daily", at: "08:00" } }, `call-${particle}`);
-      assert.ok(turn.say[0]?.includes(`‘${name}’${particle} 하려면`), `${name} → ${particle}: ${turn.say[0]}`);
+      await SCHEDULE_TOOLS[0].run!({ ...context, turn, emit: () => undefined }, { name, task: "정리해 줘", rule: { freq: "daily", at: "08:00" } }, `call-${name.length}`);
+      assert.deepEqual(turn.say, ["누르기 전에는 예약하지 않아요."], `${name}: ${turn.say.join(" / ")}`);
     }
   });
   await rule("b) 운영자 + 스위치일 때만 AI 에게 보인다(context.schedule 이 없으면 도구 목록에 없음)", async () => {

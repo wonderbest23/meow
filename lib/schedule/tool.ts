@@ -1,7 +1,7 @@
 import { STATUS_WORDS } from "../agent/status-words";
-import { withEul } from "../josa";
 import type { TalkCard } from "../talk/protocol";
 import type { TalkTool } from "../talk/tools";
+import { CARD_LEAD } from "../talk/card-text";
 
 /*
  * 대화 도구 draft_schedule — "매주 월요일 9시에 ○○ 해 줘" → 예약 초안(draft)을 쓰고 확인 카드를 낸다. AI 는 확정하지 못한다(설계 13 E18):
@@ -50,7 +50,7 @@ export const SCHEDULE_TOOLS: TalkTool[] = [{
     if (!saved.ok) return { status: "refused", error: saved.why };
     const card = scheduleCard({ callId, scheduleId: saved.scheduleId, name: saved.name, line: saved.line });
     context.emit({ type: "card", card });
-    context.turn?.say.push(`${saved.line}에 ${withEul(`‘${saved.name}’`)} 하려면 [예약하기]를 눌러 주세요.`);
+    context.turn?.say.push(CARD_LEAD.schedule);
     return { status: "drafted", name: saved.name, when: saved.line, note: "A draft only. It runs after the founder taps 예약하기 on the card. Your turn ends here." };
   },
 }];
