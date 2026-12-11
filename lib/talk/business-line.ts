@@ -16,8 +16,31 @@ import { isIntentLine } from "./light-questions";
  *   ⑤ 확정 답: AI 가 표의 꼴(withBusiness · noBusiness)로 다른 문장을 쓰면 상태 덩어리가 준 문장으로 바꾼다
  * 규칙 시험: scripts/rule-off-topic-tail.test.ts · scripts/rule-steer-line-current-business.test.ts
  */
-const TABLE = raw as { head: string; withBusiness: string; noName: string; noBusiness: string; businessMax: number };
+const TABLE = raw as { head: string; withBusiness: string; noName: string; noBusiness: string; businessMax: number; stage: { running: string[]; preparing: string[]; runningWeak: string[] } };
 export const BUSINESS_LINE_HEAD = TABLE.head;
+
+/*
+ * 손님이 문을 열기 전인지 · 이미 가게를 하는지 — 판단은 이 한 곳(표 data/talk/business-line.json stage).
+ * 2026-12-11 손님 대화 점검 24차 17: "울산에서 카페를 준비 중인데 … 정책자금이나 대출을 찾아 주세요"의 답에 사업자등록 뒤에야 신청한다는 말이 없었다(lib/facts/policy-funds.ts preOpeningState).
+ * 손님이 한 말(said — 지난 말 + 이번 말)을 가장 최근 말부터 보고, 처음 걸린 말이 정한다. 한 말 안에서는 분명한 운영 말 → 준비 말 → 약한 운영 말('…을 하고 있어요') 차례.
+ * 규칙 시험: scripts/rule-pre-opening-funds.test.ts
+ */
+export type FoundingStage = "preparing" | "running" | "";
+const stageTest = (patterns: readonly string[]) => patterns.map((pattern) => new RegExp(pattern));
+const STAGE = { running: stageTest(TABLE.stage.running), preparing: stageTest(TABLE.stage.preparing), runningWeak: stageTest(TABLE.stage.runningWeak) };
+const stageOf = (message: string): FoundingStage => {
+  const said = message.replace(/\s+/g, " ");
+  if (STAGE.running.some((test) => test.test(said))) return "running";
+  if (STAGE.preparing.some((test) => test.test(said))) return "preparing";
+  return STAGE.runningWeak.some((test) => test.test(said)) ? "running" : "";
+};
+export function foundingStage(said: readonly string[]): FoundingStage {
+  for (let index = said.length - 1; index >= 0; index--) {
+    const stage = stageOf(said[index] ?? "");
+    if (stage) return stage;
+  }
+  return "";
+}
 
 /*
  * 손님이 맡기려고 찾는 서비스의 이름(서비스 표 data/providers/services.json 의 label · names — 세무사 · 법무사 · 사무실 · 간판 …)은 손님의 사업이 아니다.

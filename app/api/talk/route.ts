@@ -45,7 +45,7 @@ import { talkWaitWiring } from "../../../lib/wait/server";
 import { withWaitState, withWaitTools } from "../../../lib/wait/wire";
 import { applyTalkTools } from "../../../lib/apply/server";
 import { factsState } from "../../../lib/facts/tax-basics";
-import { policyFundState } from "../../../lib/facts/policy-funds";
+import { policyFundState, preOpeningState } from "../../../lib/facts/policy-funds";
 import { applyCardIfAsked, withApplyEnsure } from "../../../lib/apply/asked";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
@@ -266,7 +266,7 @@ export async function POST(request: Request) {
         // 저장된 사업이 지금 이야기하는 사업이 아니면 '꺼내지 말라'는 표시 줄 — 엔진이 같은 줄을 읽어 그 사업에 잇는 문장을 뺀다(2026-12-11 점검 22차 20 · lib/talk/business-line.ts)
         //   결과 차례(맡긴 일의 보고)에는 붙이지 않는다 — 보고 글은 그 일의 이야기다
         const aside = report ? "" : savedAsideState(current?.business ?? null, context.said);
-        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${businessLineState(current?.business ?? null, context.said)}${aside ? `\n${aside}` : ""}\n${todayState(new Date())}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message, new Date()) ? `\n${factsState(turn.message, new Date())}` : ""}${!report && policyFundState(turn.message) ? `\n${policyFundState(turn.message)}` : ""}`, waitLine);
+        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${businessLineState(current?.business ?? null, context.said)}${aside ? `\n${aside}` : ""}\n${todayState(new Date())}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message, new Date()) ? `\n${factsState(turn.message, new Date())}` : ""}${!report && policyFundState(turn.message) ? `\n${policyFundState(turn.message)}` : ""}${!report && preOpeningState(turn.message, context.said) ? `\n${preOpeningState(turn.message, context.said)}` : ""}`, waitLine);
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)
