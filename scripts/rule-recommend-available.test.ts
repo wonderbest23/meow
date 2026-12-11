@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 /*
  * 규칙: 추천을 부탁받으면 물은 때 · 곳 · 조건에 지금 맞는 것 두세 개(한 줄씩). 첫 검색에 하나뿐이면 한 번 더 찾는다.
  *   맞지 않거나(아직 안 나옴 · 끝남 · 다 팔림 · 다른 곳) 확인하지 못한 것으로 답을 채우지 않는다 — 눈에 띄는 것 하나만 짧은 한 마디.
+ * 2026-12-11 손님 대화 점검 29차 22: 물은 때(그 주말)에 맞는 출처가 아닌 지난 글로 추천했다 — 물은 때의 출처 · 더 오래된 출처면 그 날짜를 밝힌다.
  * 2026-12-11 손님 대화 점검 28차 22: "주말에 볼 만한 영화 추천해 주세요"에 실제로 고를 수 있는 것은 하나뿐이고, 나머지는 그 주말에 볼 수 없는 것 ·
  *   개봉일을 확인하지 못한 것으로 채웠다.
  * 땜질이 아니라 지침 한 곳(lib/talk/prompt.ts GENERAL_RECOMMEND)의 일반 규칙 — 주제 낱말 · 손님에게 옮길 한국어 문장이 없다. 실제 AI 0원(지침 글을 본다).
@@ -38,6 +39,9 @@ async function main() {
       /Do not fill the answer with options that do not fit what they asked[^.]*or that you could not confirm/,
       /at most one short clause may mention a single notable one of those/,
       /If after the second search only one still fits, say so plainly in one line/,
+      // 29차 22: 물은 때가 있는 추천은 그때의 출처 · 출처가 더 오래됐으면 그 날짜를 밝힌다(주제 낱말 없이)
+      /When the question is tied to a time[^.]*use a source written for that time/,
+      /if the newest source you found is older than that, say so plainly and give its date/,
     ]) assert.match(text, must);
     assert.match(text, /Business ideas are not this/, "사업 아이디어는 biz-ideas 줄");
   });

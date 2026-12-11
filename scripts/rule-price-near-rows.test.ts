@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 
 /*
  * 규칙: 손님이 동네 이름(판교 · 성수 · 서면 …)으로 물었는데 코드가 읽은 줄을 그 동네가 든 시군구(성남 분당 · 성동구 · 부산진구)로 받았고
- *   줄 이름에 그 동네가 없는 줄이 섞였으면, 찾은 수 문장 바로 뒤에 두 무리를 쉬운 말로 한 문장 — "판교 한 곳과 가까운 성남 분당 세 곳이에요."
- *   (동네가 든 줄이 없으면 "판교 이름이 붙은 곳은 없고, 가까운 성남 분당 두 곳이에요.") 수는 우리말(한 곳 · 두 곳 …). 줄이 모두 그 동네면 이 문장이 없다.
+ *   줄 이름에 그 동네가 없는 줄이 섞였으면, 찾은 수 문장 바로 뒤에 두 무리를 쉬운 말로 한 문장 — "판교 한 곳과 가까운 성남 분당 세 곳을 모았어요."
+ *   (동네가 든 줄이 없으면 "판교 이름이 붙은 곳은 없고, 가까운 성남 분당 두 곳을 모았어요.") 수는 우리말(한 곳 · 두 곳 …). 줄이 모두 그 동네면 이 문장이 없다.
  *   시군구를 그대로 물었으면(분당 · 분당구 · 마포구) 이 문장이 없다. 카드 설명 줄은 그대로.
  * 2026-12-10 손님 대화 점검 9차 12: '판교 비상주 사무실 가격' 카드에 코워크시티 판교 직영점 + 성남 분당 1 · 2 · 3호점 — 나머지가 가까운 지점이라는 말이 없었다.
  * 칸(실제 AI · 네트워크 0 — 코드가 읽은 줄은 가짜로 준다): 1) 9차 12 그대로  2) 표의 동네 이름(regions.json areas) 모두 × 동네 줄 수(0 · 1 · 2) × 밖 줄 수(0 · 1 · 3)
@@ -35,7 +35,7 @@ async function main() {
   await rule("1) 9차 12 그대로 — 판교 한 곳과 가까운 성남 분당 세 곳", async () => {
     const { text } = await run("판교", ["코워크시티 판교 직영점", "코워크시티 성남 분당 3호점", "코워크시티 성남 분당 2호점", "코워크시티 성남 분당 1호점"]);
     const count = text.split("\n\n").find((line) => line.includes("모았어요")) ?? "";
-    assert.equal(count, "4곳을 1년 이용료 기준으로 모았어요. 판교 한 곳과 가까운 성남 분당 세 곳이에요.", text); // 25차: 찾은 수 문장은 첫 줄의 '가격이 공개된 곳'을 되풀이하지 않는다(scripts/rule-price-tail-plain.test.ts)
+    assert.equal(count, "판교 한 곳과 가까운 성남 분당 세 곳을 모았어요.", text); // 25차: 찾은 수 문장은 첫 줄의 '가격이 공개된 곳'을 되풀이하지 않는다(scripts/rule-price-tail-plain.test.ts) · 29차: 카드 설명 줄의 '4곳 · 1년 이용료'도 되풀이하지 않는다(scripts/rule-count-not-in-subtitle.test.ts)
   });
 
   await rule("2) 표의 동네 이름 모두 × 동네 줄 0 · 1 · 2 × 밖 줄 0 · 1 · 3 — 두 무리를 맞는 수로, 모두 동네면 문장 없음", async () => {
@@ -51,8 +51,8 @@ async function main() {
         const near = text.split(/(?<=[.!?])\s+|\n\n/).filter((sentence) => sentence.includes("가까운"));
         const label = `${area}(${wider}) 안 ${inside} · 밖 ${outside}`;
         if (!outside) assert.deepEqual(near, [], `${label}: 모두 동네인데 — ${text}`);
-        else if (inside) assert.deepEqual(near, [`${area} ${NATIVE[inside]}과 가까운 ${wider} ${NATIVE[outside]}이에요.`], `${label}: ${text}`);
-        else assert.deepEqual(near, [`${area} 이름이 붙은 곳은 없고, 가까운 ${wider} ${NATIVE[outside]}이에요.`], `${label}: ${text}`);
+        else if (inside) assert.deepEqual(near, [`${area} ${NATIVE[inside]}과 가까운 ${wider} ${NATIVE[outside]}을 모았어요.`], `${label}: ${text}`);
+        else assert.deepEqual(near, [`${area} 이름이 붙은 곳은 없고, 가까운 ${wider} ${NATIVE[outside]}을 모았어요.`], `${label}: ${text}`);
         cells++;
       }
     }

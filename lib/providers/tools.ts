@@ -81,8 +81,13 @@ export const PRICE_SAY = {
    * 출처 사이트는 카드 줄에 있으니 말풍선에 '출처:'를 덧붙이지 않는다(6차 11 · 19). 규칙 시험: scripts/rule-price-count-kind.test.ts
    */
   /* mix: 종류가 섞인 줄의 셈(kindTally — '카드 단말기 둘, 키오스크 둘') — 있으면 '{n}가지' 뒤 괄호에(short 는 '…, 이렇게 {n}가지 모두') 그 말(20차 16 — 수는 그대로) */
-  /* enough 는 카드 앞 첫 줄('가격을 공개한 곳에서 …를 찾아봤어요.')의 말을 되풀이하지 않는다 — '5곳을 월 기장료 기준으로 모았어요.'(2026-12-11 점검 25차 · scripts/rule-price-tail-plain.test.ts) */
-  enough: (count: number, unit: string, places: number = count, guide = false, mix = "") => (guide ? `${placeWord(places)}이 안내하는 시세 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.` : places === count && !mix ? `${placeWord(count)}을 ${unit} 기준으로 모았어요.` : `${placeWord(places)}의 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.`),
+  /* enough 는 카드 앞 첫 줄('가격을 공개한 곳에서 …를 찾아봤어요.')의 말을 되풀이하지 않는다(2026-12-11 점검 25차 · scripts/rule-price-tail-plain.test.ts) */
+  /*
+   * enough 는 카드 설명 줄(line — '월 기장료 · 5곳 · 저렴한 순 …')이 이미 보이는 수 · 기준(곳 수 · 가지 수 · 단위 · 안내 시세)을 되풀이하지 않는다 — 설명 줄에 없는 것만:
+   *   종류가 섞인 줄의 셈(mix)이 있으면 'N가지(카드 단말기 둘, 키오스크 둘)를 모았어요.', 없으면 빈 글(가까운 곳 문장 nearLine 은 홀로 선다).
+   *   2026-12-11 점검 28 · 29차 블라인드 읽기: 카드 설명 줄 '월 기장료 · 5곳 · 저렴한 순 …' 바로 뒤 말풍선 '5곳을 월 기장료 기준으로 모았어요.' 규칙 시험: scripts/rule-count-not-in-subtitle.test.ts
+   */
+  enough: (count: number, unit: string, places: number = count, guide = false, mix = "") => (mix ? `${countMix(count, mix)}를 모았어요.` : ""),
   few: (count: number, places: number = count, guide = false, mix = "") => (guide ? `${placeWord(places)}이 안내하는 시세 ${mix ? countMix(count, mix) : kindWord(count)}만 찾았어요.` : places === count && !mix ? `가격이 공개된 곳은 ${placeWord(count)}만 찾았어요.` : `가격이 공개된 곳은 ${placeWord(places)}만 찾았어요(${mix ? `${count}가지: ${mix}` : `${count}가지`}).`),
   /*
    * 물은 만큼 못 찾았을 때의 찾은 수 문장 — 이번 말이 N곳 · 비교를 물었는데 서로 다른 곳이 max(N, 2)보다 적으면(2026-12-10 점검 7차 14 · 16 · 19).
@@ -258,8 +263,9 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
   // 업체 값 줄과 한 사이트의 시세 · 범위 줄이 함께면 길잡이 끝에 그 줄이 시세라는 한 문장(17차 19 · goingRateLine)
   const guide = [pickSentence(ranked, { ...guideWords(row), close: tieClose(row, ranked.rows[0]?.kind), brief: tally.places <= 1 }), goingRateLine(ranked.rows)].filter(Boolean).join(" ");
   // 주의 줄 — 부가세가 따로인지 묻는 줄(표 vatCautions)은 보이는 줄 가운데 부가세 기준을 모르는 줄이 있을 때만(25차 13 · cautionsFor)
-  const cautions = cautionsFor(row, kinds, ranked.rows);
-  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, guide, cautions.length ? PRICE_SAY.cautions(cautions) : "", next, more].filter(Boolean).join("\n\n");
+  // 같은 답이 이미 '안내하는 시세'라 말했으면 같은 사실의 주의 줄(표 guideCautions)은 뺀다(29차 16)
+  const cautions = cautionsFor(row, kinds, ranked.rows, [head, opts.near ?? "", guide].join(" "));
+  return [intro, opts.carried ?? "", opts.widened ?? "", [head, opts.near ?? ""].filter(Boolean).join(" "), guide, cautions.length ? PRICE_SAY.cautions(cautions) : "", next, more].filter(Boolean).join("\n\n");
 }
 
 /** 길잡이 문장의 말 — 줄의 곳 이름은 출처 표 이름(그 사이트가 표에 등록됐을 때 · 없으면 빈 글 — pickSentence 가 줄 이름 · 사이트 이름으로), 종류의 '… 값' 말은 표의 value(없으면 '{종류} 값') — 2026-12-10 점검 13차 13 */
@@ -272,7 +278,7 @@ export function guideWords(row: Partial<Pick<PricedService, "sources" | "kinds" 
 
 /*
  * 가까운 곳 한 문장 — 손님이 동네 이름(판교 · 성수 · 서면)으로 물었는데 코드가 그 동네가 든 시군구(성남 분당 · 성동구)로 줄을 받았고 줄 이름에 그 동네가 없는 줄이 섞였으면
- *   "판교 한 곳과 가까운 성남 분당 세 곳이에요." (동네 줄이 없으면 "판교 이름이 붙은 곳은 없고, 가까운 성남 분당 두 곳이에요."). 모두 동네 줄이거나 시군구를 그대로 물었으면 빈 글.
+ *   "판교 한 곳과 가까운 성남 분당 세 곳을 모았어요." (동네 줄이 없으면 "판교 이름이 붙은 곳은 없고, 가까운 성남 분당 두 곳을 모았어요.") — 찾은 수 문장이 없어도 홀로 선다(29차 · PRICE_SAY.enough). 모두 동네 줄이거나 시군구를 그대로 물었으면 빈 글.
  * 2026-12-10 점검 9차 12: '판교 비상주 사무실 가격'에 판교 직영점 + 성남 분당 1 · 2 · 3호점 — 나머지가 가까운 지점이라는 말이 없었다. 규칙 시험: scripts/rule-price-near-rows.test.ts
  */
 export function nearLine(asked: string, names: readonly string[]): string {
@@ -285,7 +291,7 @@ export function nearLine(asked: string, names: readonly string[]): string {
   if (parts.some((part) => stemPlace(part) === stemPlace(area))) return "";
   const inside = names.filter((name) => nameInArea(name, asked)).length, outside = names.length - inside;
   if (!outside) return "";
-  return inside ? `${area} ${placesWord(inside)}과 가까운 ${wider} ${placesWord(outside)}이에요.` : `${area} 이름이 붙은 곳은 없고, 가까운 ${wider} ${placesWord(outside)}이에요.`;
+  return inside ? `${area} ${placesWord(inside)}과 가까운 ${wider} ${placesWord(outside)}을 모았어요.` : `${area} 이름이 붙은 곳은 없고, 가까운 ${wider} ${placesWord(outside)}을 모았어요.`;
 }
 
 /*

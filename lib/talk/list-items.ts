@@ -29,3 +29,27 @@ export function numberedItemsOnOwnLines(text: string): string {
   for (const item of moves.sort((a, b) => b.at - a.at)) out = `${out.slice(0, item.at)}\n${out.slice(item.at + item.space)}`;
   return out;
 }
+
+/*
+ * 목록 줄의 이름 · 설명 사이 — 'N. 이름: 설명' · '- 이름: 설명' 줄에서 이름이 이미 ': '를 품으면(영화 · 책 제목 '도그 스타: 마지막 희망') 구분 ':' 뒤에서 줄을 바꾼다 —
+ *   이름이 제 줄 하나를 차지해 어디까지가 이름인지 보인다('2. 도그 스타: 마지막 희망:' ↵ '묵직한 SF를 찾을 때 어울려요.').
+ * 2026-12-11 점검 29차 22: "2. 도그 스타: 마지막 희망: 묵직한 SF를 찾을 때 어울려요." — 제목 안의 ':'와 구분 ':'가 한 줄에 잇달아 어디까지가 제목인지 읽히지 않았다.
+ *   구분은 그 줄의 마지막 ': '. 줄표(' — ') · 따옴표가 아니라 줄바꿈인 까닭: 손님 글은 빈칸 · 줄바꿈 말고는 글자 · 부호를 바꾸지 않는다(scripts/rule-text-letters-kept.test.ts —
+ *   부호까지 견준다). ': '가 하나뿐인 줄 · 목록이 아닌 줄은 그대로, 두 번 해도 같다.
+ * 규칙 시험: scripts/rule-list-title-colon.test.ts
+ */
+const LIST_HEAD = /^([ \t]*(?:\d{1,2}[.)]|[-•])[ \t]+)(.*)$/;
+export const LIST_NAME_SEPARATOR = ":\n";
+export function listTitleSeparator(text: string): string {
+  if (!text || !text.includes(": ")) return text;
+  return text.split("\n").map((line) => {
+    const match = LIST_HEAD.exec(line);
+    if (!match) return line;
+    const body = match[2]!;
+    if (body.split(": ").length < 3) return line;
+    const at = body.lastIndexOf(": ");
+    const name = body.slice(0, at), rest = body.slice(at + 2).trimStart();
+    if (!name.trim() || !rest.trim() || /^(?:\d{1,2}[.)]|[-•])[ \t]/.test(rest)) return line;
+    return `${match[1]}${name}${LIST_NAME_SEPARATOR}${rest}`;
+  }).join("\n");
+}

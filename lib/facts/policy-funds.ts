@@ -2,7 +2,7 @@ import raw from "../../data/facts/policy-funds.json";
 import { placeOf } from "../providers/place";
 import { SOURCE_SENTENCE_RULE } from "../talk/customer-words";
 import { foundingStage } from "../talk/business-line";
-import { addAfterOpening } from "../talk/added-sentence";
+import { addAfterOpening, liftAfterOpening, LIST_LINE } from "../talk/added-sentence";
 
 /*
  * 소상공인 정책자금 확인된 사실 표 — 정본은 data/facts/policy-funds.json 한 곳('지침 = 자료 표'). 세금 사실 표(lib/facts/tax-basics.ts)와 같은 모양.
@@ -72,10 +72,11 @@ export function policyFundState(text: unknown): string {
  *   ② 문장 둘은 확인된 표(data/facts/policy-funds.json preOpening — 신청 사이트 회원가입이 사업자번호 있는 업체만이라는 페이지)에서. 예비창업자용 자금 이름 · 금액은 적지 않는다
  *   ③ 상태 덩어리에 머리 PRE_OPENING_HEAD + 두 문장 → 확정 답(lib/talk/engine.ts close → preOpeningTail)이 AI 가 말하지 않은 문장만 넣는다
  *   ④ 넣는 자리는 답의 첫 문단 앞이 아니라 사업자등록 순서를 말한 문단(없으면 첫 문단) 바로 뒤 · 답이 이미 신청 사이트 이름이나 전화를 말했으면 그 안내 없는 짧은 문장(표 prefounderShort) — 2026-12-11 점검 28차 17
+ *   ⑤ AI 가 그 문장들을 스스로 말했어도 같은 규칙 — 목록 · 주의 뒤(맨 끝)에 두었으면 첫마디 바로 뒤(목록 앞)로 옮기고, 같은 신청 안내가 답의 다른 곳에도 있으면 표의 긴 문장을 짧은 문장으로 — 2026-12-11 점검 29차 17
  * 규칙 시험: scripts/rule-pre-opening-funds.test.ts · scripts/rule-added-sentence-after-opening.test.ts
  */
 export const PRE_OPENING_HEAD = "[opening not yet - sentences the code adds after your opening paragraph]";
-const PRE_OPENING_NOTE = "The founder has said they have not opened yet. Policy funds are applied for only after business registration, so do not tell them they can apply now. The code adds the sentences above right after your opening paragraph when you have not said the same - do not repeat them in other words, and do not add programs, amounts or conditions for founders who have not opened.";
+const PRE_OPENING_NOTE = "The founder has said they have not opened yet. Policy funds are applied for only after business registration, so do not tell them they can apply now. Lead with this condition: say it right after your one opening sentence, before you name or list any program - never at the end. The code adds the sentences above right after your opening paragraph when you have not said the same - do not repeat them in other words, and do not add programs, amounts or conditions for founders who have not opened. Give the site and phone for current notices only once in the whole reply.";
 const PRE_OPENING_SAY = [POLICY_FUNDS.preOpening.say.registration, POLICY_FUNDS.preOpening.say.prefounder];
 const PRE_OPENING_ALREADY = [new RegExp(POLICY_FUNDS.preOpening.already.registration), new RegExp(POLICY_FUNDS.preOpening.already.prefounder)];
 const PRE_OPENING_JOIN = " ";
@@ -96,13 +97,22 @@ const squash = (text: string) => text.replace(/\s+/g, "");
 const states = (text: string, index: number) => squash(text).includes(squash(PRE_OPENING_SAY[index]!)) || PRE_OPENING_ALREADY[index]!.test(text);
 /** 답이 이미 신청 안내(신청 사이트 이름 · 전화)를 말했나 — 말했으면 예비창업자 문장은 그 안내 없는 짧은 문장으로 */
 const givesPointer = (text: string) => [POLICY_FUNDS.common.apply.phone, POLICY_FUNDS.common.apply.name].some((pointer) => squash(text).includes(squash(pointer)));
+/** 답의 다른 곳에도 같은 신청 안내가 있으면 표의 긴 예비창업자 문장을 짧은 문장으로(같은 안내 두 번 없음) */
+function onePointer(text: string): string {
+  const long = POLICY_FUNDS.preOpening.say.prefounder;
+  if (!text.includes(long) || !givesPointer(text.replace(long, ""))) return text;
+  return text.replace(long, POLICY_FUNDS.preOpening.say.prefounderShort);
+}
 /**
- * 확정 답 — 그 문장들 가운데 답이 아직 말하지 않은 것(글자 그대로도, 같은 뜻 모양 already 도 없는 것)만 한 문단으로 넣는다.
- * 자리: 사업자등록 순서를 말한 문단 바로 뒤, 없으면 첫 문단 바로 뒤(첫 문단 앞에는 넣지 않는다 — lib/talk/added-sentence.ts).
- * 답이 이미 신청 안내를 말했으면 예비창업자 문장은 표의 짧은 문장(같은 안내를 두 번 넣지 않는다). 빈 답 · 줄 없음은 그대로
+ * 확정 답 — ① AI 가 사업자등록 조건을 늦게(목록 · 주의 뒤) 말했으면 그 문장(과 같은 문단의 예비창업자 문장)을 첫마디 바로 뒤 · 목록 앞으로 옮긴다
+ * ② 표의 긴 예비창업자 문장이 있고 같은 안내가 답의 다른 곳에도 있으면 짧은 문장으로
+ * ③ 그 문장들 가운데 답이 아직 말하지 않은 것(글자 그대로도, 같은 뜻 모양 already 도 없는 것)만 한 문단으로 넣는다.
+ * 자리: 사업자등록 순서를 말한 문단 바로 뒤, 없으면 첫 문단 바로 뒤 · 그 문단에 목록이 이어지면 목록 앞(첫 문단 앞에는 넣지 않는다 — lib/talk/added-sentence.ts).
+ * 답이 이미 신청 안내를 말했으면 예비창업자 문장은 표의 짧은 문장(같은 안내를 두 번 넣지 않는다). 빈 답 · 줄 없음은 그대로 · 두 번 해도 같다
  */
-export function preOpeningTail(text: string, sentences: readonly string[]): string {
-  if (!text.trim() || !sentences.length) return text;
+export function preOpeningTail(reply: string, sentences: readonly string[]): string {
+  if (!reply.trim() || !sentences.length) return reply;
+  const text = onePointer(liftAfterOpening(reply, (sentence) => !LIST_LINE.test(sentence) && states(sentence, 0), (sentence) => !LIST_LINE.test(sentence) && states(sentence, 1)));
   const missing = sentences.flatMap((sentence) => {
     const index = PRE_OPENING_SAY.indexOf(sentence);
     if (index < 0) return squash(text).includes(squash(sentence)) ? [] : [sentence];

@@ -108,7 +108,8 @@ async function main() {
       const accepted = SEARCHED.slice(0, Math.min(count, SEARCHED.length)).map((item, index) => ({ name: `세무사 ${index + 1}`, price: `월 ${5 + index}만 원`, url: item.url }));
       const text = priceTail(row, accepted, SEARCHED.map((item) => item.url), "");
       assert.doesNotMatch(text, FORBIDDEN, text);
-      if (accepted.length >= PRICE_FEW) assert.ok(text.includes(`${accepted.length}곳`), text);
+      // 2026-12-11 점검 29차: 찾은 수 · 기준은 카드 설명 줄에(말풍선은 되풀이하지 않는다 — scripts/rule-count-not-in-subtitle.test.ts)
+      if (accepted.length >= PRICE_FEW) { const { priceCompareCard } = await import("../lib/providers/tools"); assert.ok(priceCompareCard(row, row.label, "", accepted, "c")!.compare.line.includes(`${accepted.length}곳`), text); assert.ok(!text.includes(`${accepted.length}곳을`), text); }
       // 2026-12-10 점검 6차 11 · 19: 출처 사이트는 카드 줄에 있다 — 말풍선에 '출처: 사이트'를 덧붙이지 않는다(scripts/rule-price-count-kind.test.ts)
       // 2026-12-10 점검 8차 19: 하나는 '1곳'이 아니라 '한 곳'(scripts/rule-price-count-one.test.ts)
       else if (accepted.length) { assert.ok(text.includes(accepted.length === 1 ? "한 곳" : `${accepted.length}곳`), text); assert.ok(!text.includes("office-a.example.kr"), `출처는 카드 줄에만: ${text}`); }
