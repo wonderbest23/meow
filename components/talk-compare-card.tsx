@@ -17,7 +17,7 @@ import styles from "./talk-compare-card.module.css";
  *   상품 줄은 카드에 COMPARE_CARD_ITEMS(3)개까지, 맨 아래 흰 알약 [모두 보기] → 앱 안 새 화면(큰 표 + 두 칸 격자 — talk-compare-all.tsx). 2026-12-06 실측(측정 폴더 02 · 08-long):
  *   카드에 상품 셋 + [모두 보기], 새 화면에 전부. 알약 값은 talk-compare-card.module.css .all(registry compare-all/pill.*)
  * 사진 없는 줄(가격 비교 — lib/providers/tools.ts)은 이름 · 가격을 자르지 않고 줄을 바꾸고, 출처 사이트는 가격 아래 제 줄(2026-12-09 점검 5차 G — 규칙 시험 scripts/rule-price-rows-readable.test.ts)
- * 믿을 수 있는 픽(2026-12-10 사장님) — 첫 줄에 pick 이 있으면 이름 줄 끝에 작은 검정 알약 '믿을 수 있는 픽'(PickName — 이름 끝 낱말과 한 묶음이라 알약만 홀로 다음 줄에 서지 않는다).
+ * 믿을 수 있는 픽(2026-12-10 사장님) — 첫 줄에 pick 이 있으면 이름 줄 끝에 작은 배지 '믿을 수 있는 픽'(components/talk-badge.tsx — 2026-12-12 토스식)(PickName — 이름 끝 낱말과 한 묶음이라 알약만 홀로 다음 줄에 서지 않는다).
  *   이유 글은 카드 · 모두 보기에 그리지 않는다 — 카드 다음 말풍선(lib/providers/rank.ts pickSentence)이 말한다(2026-12-11 사장님 '믿을수있는픽 이게 옆에 그냥 카테고리 하나로 제목 옆에 표시되고 쓸데없는 문구는 없어졌으면').
  *   후기 수가 있는 줄은 픽 줄도 다른 줄도 같은 자리(출처 아래) '후기 N개' — 2026-12-11 사장님 결정('저렴한 순, 후기 많은 순 · 믿을 수 있는 픽'의 근거를 손님이 줄마다 본다 · 예전에는 픽 줄만 숨겼다). 글은 data/providers/trusted-pick.json
  * 머리는 제목 · 설명(기준 · 곳 수 · '저렴한 순' — 375 폭 한 줄)만 — 'n개 항목' 줄 · '누르면 출처 페이지로 가요'는 없다(같은 사장님 말 · 카드 글 규칙 data/talk/card-text.json · scripts/rule-card-text-plain.test.ts)
@@ -42,7 +42,7 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
     {compare.items.length > 0 && <ol className={styles.items} data-talk-compare-items="">
       {compare.items.slice(0, COMPARE_CARD_ITEMS).map((item, index) => {
         const text = <span className={styles.text}>
-          <span className={styles.name} data-talk-compare-name="" data-pick-clip={item.image && item.pick ? "" : undefined}><PickName lead={COMPARE_KEYCAPS[index]} name={item.name} pick={Boolean(item.pick)} badge={styles.badge} {...(item.image ? { clip: styles.nameClip } : {})} /></span>
+          <span className={styles.name} data-talk-compare-name="" data-pick-clip={item.image && item.pick ? "" : undefined}><PickName lead={COMPARE_KEYCAPS[index]} name={item.name} pick={Boolean(item.pick)} {...(item.image ? { clip: styles.nameClip } : {})} /></span>
           {item.sub && <span className={styles.sub} data-talk-compare-price="">{boundText(item.sub, undefined, { kind: "compare", role: "price" })}</span>}
           {item.source && <span className={styles.source} data-talk-compare-source="">{item.source}</span>}
           {item.reviews !== undefined && <span className={styles.source} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}

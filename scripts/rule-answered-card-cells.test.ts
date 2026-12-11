@@ -6,7 +6,7 @@ import Module from "node:module";
 import type { ApprovalChoice } from "../components/agent-approval-card";
 import { pressTier } from "../lib/agent/run/guard";
 import { mv } from "../lib/measured/index.mjs";
-import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
+import { ANSWERED_CELLS, CANCEL_VARS, cellLook } from "./answered-card-cells.mjs";
 
 /*
  * 규칙: 답한 승인 카드의 단추 모양은 (단추 역할 × 고름) 네 칸 모두가 실측 표(lib/measured/registry.json)에 있고, 화면이 네 칸 모두 그 값과 같다.
@@ -26,7 +26,8 @@ function rule(name: string, body: () => void) {
 
 type Cell = (typeof ANSWERED_CELLS)[number];
 type Decl = { background?: string; color?: string };
-const hexRgb = (value: string) => { const hex = value.trim().toLowerCase(); assert.match(hex, /^#[0-9a-f]{6}$/, `색은 #RRGGBB 로 적는다: ${value}`); const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
+// [취소] 글자색은 표 변수(사장님 2026-12-12 결정 D2 — lib/look/ours.json approvalCancel)라 그 값으로 풀어 견준다
+const hexRgb = (value: string) => { const name = /^var\((--approval-cancel[\w-]*)\)$/.exec(value.trim())?.[1]; const hex = (name ? (CANCEL_VARS as Record<string, string>)[name] ?? value : value).trim().toLowerCase(); assert.match(hex, /^#[0-9a-f]{6}$/, `색은 #RRGGBB 로 적는다: ${value}`); const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
 
 /** 승인 카드 CSS 의 단추 규칙을 읽어, 답한 뒤(못 누름) 그 칸의 단추에 적용되는 바탕 · 글자색을 낸다(무게가 같으면 뒤에 온 규칙) */
 function styleOf(css: string, cell: Cell): Decl {

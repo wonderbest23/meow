@@ -43,7 +43,7 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
       {compare.items.length > 0 && !compare.items.some((item) => item.image) && <ol className={styles.list} data-talk-compare-all-list="">
         {compare.items.map((item, index) => {
           const body = <>
-            <span className={styles.listName} data-talk-compare-name=""><PickName lead={COMPARE_KEYCAPS[index]} name={item.name} pick={Boolean(item.pick)} badge={styles.badge} /></span>
+            <span className={styles.listName} data-talk-compare-name=""><PickName lead={COMPARE_KEYCAPS[index]} name={item.name} pick={Boolean(item.pick)} /></span>
             {item.sub && <span className={styles.listSub} data-talk-compare-price="">{boundText(item.sub, undefined, { kind: "compare", role: "price" })}</span>}
             {item.source && <span className={styles.listSource} data-talk-compare-source="">{item.source}</span>}
             {item.reviews !== undefined && <span className={styles.listSource} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}

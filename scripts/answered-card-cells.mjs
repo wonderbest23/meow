@@ -1,4 +1,16 @@
+import { readFileSync } from "node:fs";
 import { mv } from "../lib/measured/index.mjs";
+
+/*
+ * [취소] 글자색 한 가지만 사장님 2026-12-12 결정 D2 — 일부러 다르게(빨강은 실패 · 급함에만): 잰 빨강(doc09 · doc10 의 [취소] 글자색 줄은 표에 그대로 둔다)
+ * 대신 lib/look/ours.json approvalCancel 의 값. 바탕 · 굵기 · 높이 · 실행 단추는 잰 값 그대로 본다.
+ */
+const CANCEL = JSON.parse(readFileSync(new URL("../lib/look/ours.json", import.meta.url), "utf8")).approvalCancel.vars;
+const rgbHex = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
+/** 승인 카드 [취소] 글자색(빈칸 없는 rgb) — state: "base"(답 전) · "idle"(답한 뒤 안 고름) · "chosen"(고름) */
+export const cancelColor = (state) => rgbHex(CANCEL[state === "base" ? "--approval-cancel" : `--approval-cancel-${state}`]);
+/** 승인 카드 CSS 의 [취소] 변수 이름 → #RRGGBB(밝은 화면) */
+export const CANCEL_VARS = CANCEL;
 
 /*
  * 답한 승인 카드의 단추 — (단추 역할 × 고름) 네 칸과 그 값이 있는 실측 표(lib/measured/registry.json) 줄.
@@ -20,5 +32,5 @@ export function rgbOf(id) {
   return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`;
 }
 
-/** 그 칸이 보여야 하는 모양 — 실측 표에서 읽은 바탕 · 글자색 */
-export const cellLook = (cell) => ({ bg: rgbOf(cell.bgId), color: rgbOf(cell.colorId) });
+/** 그 칸이 보여야 하는 모양 — 실측 표에서 읽은 바탕 · 글자색([취소] 글자색만 위 D2 표) */
+export const cellLook = (cell) => ({ bg: rgbOf(cell.bgId), color: cell.role === "no" ? cancelColor(cell.chosen ? "chosen" : "idle") : rgbOf(cell.colorId) });

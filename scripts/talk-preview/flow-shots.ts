@@ -5,6 +5,10 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import puppeteer from "puppeteer-core";
 import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
+import ours from "../../lib/look/ours.json";
+
+// [취소] 글자색만 사장님 2026-12-12 결정 D2 — 일부러 다르게(빨강은 실패 · 급함에만): 잰 빨강 대신 표 lib/look/ours.json approvalCancel 값
+const CANCEL_RGB = ((hex: string) => `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(", ")})`)(ours.approvalCancel.vars["--approval-cancel"]);
 
 /*
  * 자율 채팅의 진행 방식(참고 앱 명세 01 · 02 의 구조)을 375px 에서 눌러 보기 — 이 Mac · 실제 AI 0원 · 실제 사이트 0번. PR 검사에는 넣지 않는다(크롬 필요).
@@ -133,7 +137,7 @@ async function main() {
     assert.match(look.text, /예약자테스트 손님/, "이름–값"); assert.match(look.text, /상태보내기 전 대기 중/, "상태 줄");
     assert.match(look.site, /\/free\/hongdae$/, `사이트 주소 한 줄 — ${look.site}`);
     assert.ok(look.thumb, "그 순간의 서버 화면 썸네일");
-    assert.ok(look.noLeft && look.yes[0] === "rgb(0, 0, 0)" && look.yes[1] === "rgb(255, 255, 255)" && Number(look.yes[2]) >= 700 && look.no[0] === "rgb(244, 244, 244)" && look.no[1] === "rgb(219, 26, 29)" && Number(look.no[2]) === 400 && look.height === 44, JSON.stringify(look));
+    assert.ok(look.noLeft && look.yes[0] === "rgb(0, 0, 0)" && look.yes[1] === "rgb(255, 255, 255)" && Number(look.yes[2]) >= 700 && look.no[0] === "rgb(244, 244, 244)" && look.no[1] === CANCEL_RGB && Number(look.no[2]) === 400 && look.height === 44, JSON.stringify(look));
     assert.ok(look.right <= W, `375px 안 — 오른쪽 끝 ${look.right}`);
     await shot("4-1-승인-대기");
     await page.evaluate(() => { const all = document.querySelectorAll<HTMLElement>("[data-agent-approval] [data-agent-answer=approve]"); all[all.length - 1].click(); });

@@ -50,7 +50,7 @@ export function AgentBrowserCard({ title, emoji, line, thumb, since, live = true
     <div className={styles.head}>
       <span className={styles.tile} aria-hidden="true">{emoji ?? <Globe size={20} />}</span>
       <div className={styles.headText}>
-        <strong className={styles.title} data-card-title=""><CardTitle title={title} tag={endTag} {...(ended ? { state: ended } : {})} {...(ended === "done" ? { tone: "done" as const } : {})} /></strong>
+        <strong className={styles.title} data-card-title=""><CardTitle title={title} tag={endTag} {...(ended ? { state: ended } : {})} kind="browser" /></strong>
         {shownLine ? <p className={styles.line} data-agent-browser-line=""><span className={styles.text}>{shownLine}</span>{!expired && since ? <span className={styles.time} data-agent-browser-time="">{`\u00a0· ${browserElapsed(since, now)}`}</span> : null}</p> : null}
       </div>
     </div>

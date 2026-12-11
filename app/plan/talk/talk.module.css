@@ -174,7 +174,7 @@
 .rewindRow .rewindYes { color: #ff0000; }
 
 /* 카드 — 제목 · 한 줄 · 단추 하나(생김새는 카드 담당 작업이 정한다 — 예전 값 그대로) */
-.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); color: var(--app-text); }
+.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: var(--card-pad); border: 1px solid var(--app-line); border-radius: var(--card-radius); background: var(--app-surface); color: var(--app-text); }
 .card > :is(dl, p, div) { justify-self: stretch; }
 .card[data-row] { grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .card strong { font-size: .9375rem; font-weight: 650; line-height: 1.45; }
@@ -205,8 +205,7 @@
 .folded svg { flex: none; color: var(--app-muted); }
 .folded[data-outcome="done"] svg { color: var(--app-text); }
 .folded span { min-width: 0; overflow: hidden; color: var(--app-body); text-overflow: ellipsis; white-space: nowrap; }
-.folded small { flex: none; font-size: inherit; }
-.folded small::before { content: "· "; }
+.folded [data-talk-badge] { flex: none; margin-left: 0; }
 
 /* 시트 — 결과물은 대화 칸 위에 열린다(머리줄 아래부터). 입력창은 대화 칸 밖(아래)이라 그대로 남는다.
  * 생김새는 참고 앱 아래 시트 실측(lib/talk/measured-values.json sheet · sheetHead): 막 30% 검정 · 위 r32 · 손잡이 28×6 #E5E5E5(위 7) · 그림자 없음(10 §2-4 · 2-6)

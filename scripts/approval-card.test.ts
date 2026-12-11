@@ -90,7 +90,9 @@ async function main() {
     assert.ok(!/^\.buttons/m.test(cardCss), "단추 규칙은 '.card .buttons' 아래에만");
     const yes = block(cardCss, ".card .buttons .yes"), no = block(cardCss, ".card .buttons .no");
     assert.match(yes, /background:\s*#000000/i); assert.match(yes, /color:\s*#ffffff/i); assert.match(yes, /font-weight:\s*700/);
-    assert.match(no, /background:\s*#f4f4f4/i); assert.match(no, /color:\s*#db1a1d/i); assert.match(no, /font-weight:\s*400/);
+    assert.match(no, /background:\s*#f4f4f4/i); assert.match(no, /font-weight:\s*400/);
+    // [취소] 글자색만 사장님 2026-12-12 결정 D2 — 일부러 다르게(빨강은 실패 · 급함에만): 잰 빨강 대신 표 lib/look/ours.json approvalCancel 의 변수
+    assert.match(no, /color:\s*var\(--approval-cancel\)/); assert.match((JSON.parse(readFileSync(new URL("../lib/look/ours.json", import.meta.url), "utf8")) as { approvalCancel: { vars: Record<string, string> } }).approvalCancel.vars["--approval-cancel"]!, /^#[0-9a-f]{6}$/i);
     // 동사 한 단어 — 버튼 글에서. 한글 버튼은 끝 낱말, 영어 버튼은 앞 낱말
     const expect: Array<[string, string, string?]> = [["제출하기", "제출"], ["예약 문의 보내기", "보내기"], ["Submit order", "제출"], ["결제하기", "결제"], ["예약하기", "예약"], ["삭제", "삭제"], ["회원 가입하기", "가입"], ["다음", "제출", "submit"], ["", "결제", "payment"], ["???", "진행"]];
     for (const [label, verb, reason] of expect) assert.equal(verbForButton(label, reason), verb, `'${label}' → ${verb}`);
