@@ -15,7 +15,7 @@ const TABLE = JSON.parse(readFileSync(new URL("../../data/talk/card-text.json", 
 const HOSTS = "[data-card-fixture],[data-rest-fixture],[data-pick-fixture],[data-compare-fixture],[data-table-fixture],[data-kind-fixture]";
 const SCENES = Object.entries(TABLE.kinds).flatMap(([kind, list]) => list.map((scene) => { const [attr, value = ""] = scene.split(":"); return { kind, scene, selector: `[data-${attr}-fixture="${value}"]` }; }));
 
-function measure([hostSelector, badge, scenes]) {
+function measure([hostSelector, badge, scenes, cancel]) {
   const out = [];
   const rgb = (text) => { const m = /rgba?\(([^)]+)\)/.exec(text ?? ""); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
   const hex = (c) => `#${[c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
@@ -64,9 +64,23 @@ function measure([hostSelector, badge, scenes]) {
       else { chevrons++; if (b.right < s.right - 24) out.push(`${name}: 꺾쇠가 줄 끝이 아니에요`); }
     }
   }
+  // ⑥ 승인 카드 단추 줄의 [취소] 글은 빨강이 아니라 표 회색(2026-12-12 사장님 결정 D2) — 같은 단추 줄을 쓰는 카드(승인 · 사업계획서 만들기 · 연결 필요 · 문자 · 서명)를 class 로 모두 찾는다
+  let cancels = 0;
+  const probe = document.querySelector("button[data-agent-answer=decline]");
+  const cls = probe && [...probe.classList].find((c) => /(^|_)no(_|$)/.test(c));
+  if (!cls) out.push("승인 카드 [취소] 단추를 찾지 못했어요");
+  for (const el of cls ? document.querySelectorAll(`button.${CSS.escape(cls)}`) : []) {
+    const r = el.getBoundingClientRect(); if (r.height < 8) continue;
+    cancels++;
+    const cs = getComputedStyle(el), fg = rgb(cs.color), bg = rgb(cs.backgroundColor), label = el.textContent.trim();
+    const state = el.hasAttribute("data-chosen") ? "--approval-cancel-chosen" : el.disabled ? "--approval-cancel-idle" : "--approval-cancel";
+    if (!fg || hex(fg) !== cancel[state].toUpperCase()) out.push(`[취소] '${label}' 글자 ${fg && hex(fg)} ≠ 표 ${state} ${cancel[state]}`);
+    else { const { h, s } = hsl(fg); if (s > 0.3 && (h < 20 || h > 340)) out.push(`[취소] '${label}' 글자가 빨강 ${hex(fg)}`); }
+    if (state !== "--approval-cancel-chosen" && fg && bg && bg.a > 0.9 && ratio(fg, bg) < 4.5) out.push(`[취소] '${label}' 대비 ${ratio(fg, bg).toFixed(2)} < 4.5`);
+  }
   let shown = 0;
   for (const { kind, scene, selector } of scenes) { const host = document.querySelector(selector); const r = host?.getBoundingClientRect(); if (!host || !r || r.height < 8) out.push(`카드 종류 '${kind}' 장면 ${scene}이 화면에 없어요`); else shown++; }
-  return { out, roots: roots.length, badges, chevrons, shown };
+  return { out, roots: roots.length, badges, chevrons, shown, cancels };
 }
 
 export default async function tossBadge({ page, BASE, width, mobile, violations, sleep }) {
@@ -77,10 +91,10 @@ export default async function tossBadge({ page, BASE, width, mobile, violations,
     await page.goto(`${BASE}/dev/talk-cards`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
     if (!(await page.waitForSelector("[data-pick-fixture=sheet]", { timeout: 20000 }).catch(() => null))) { bad("검사 못 함: /dev/talk-cards 장면이 없어요"); continue; }
     await sleep(300);
-    const seen = await page.evaluate(measure, [HOSTS, OURS.badge, SCENES]).catch((error) => ({ out: [`검사 못 함: ${String(error).slice(0, 120)}`], roots: 0, badges: 0, chevrons: 0, shown: 0 }));
+    const seen = await page.evaluate(measure, [HOSTS, OURS.badge, SCENES, OURS.approvalCancel.vars]).catch((error) => ({ out: [`검사 못 함: ${String(error).slice(0, 120)}`], roots: 0, badges: 0, chevrons: 0, shown: 0, cancels: 0 }));
     for (const line of seen.out) bad(line);
     // 장면 · 배지 · 꺾쇠 수가 줄면 검사가 빈 것 — 카드 45 이상 · 배지(제목 옆 · 픽 · 서명 · 서류 줄) 12 이상 · 서류 줄 꺾쇠 3 이상 · 종류 장면 모두
-    if (seen.roots < 45 || seen.badges < 12 || seen.chevrons < 3 || seen.shown !== SCENES.length) bad(`검사 못 함: 카드 ${seen.roots} · 배지 ${seen.badges} · 꺾쇠 ${seen.chevrons} · 종류 장면 ${seen.shown}/${SCENES.length}`);
+    if (seen.roots < 45 || seen.badges < 12 || seen.chevrons < 3 || seen.cancels < 3 || seen.shown !== SCENES.length) bad(`검사 못 함: 카드 ${seen.roots} · 배지 ${seen.badges} · 꺾쇠 ${seen.chevrons} · 취소 단추 ${seen.cancels} · 종류 장면 ${seen.shown}/${SCENES.length}`);
   }
   await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }).catch(() => {});
 }

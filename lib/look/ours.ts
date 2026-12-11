@@ -17,7 +17,7 @@ export function oursVars(...groups: OursGroup[]): CSSProperties {
  * 배지 종류(tones)는 --badge-<종류>-bg/-fg 로, 어두운 화면 값은 html[data-app-theme="dark"] 에서 같은 이름을 덮는다. 규칙 시험: scripts/rule-toss-badge.test.ts
  */
 type Tone = { bg: string; fg: string; darkBg: string; darkFg: string };
-type RootGroup = { root?: boolean; vars: Record<string, string>; tones?: Record<string, Tone> };
+type RootGroup = { root?: boolean; vars: Record<string, string>; darkVars?: Record<string, string>; tones?: Record<string, Tone> };
 export const BADGE_TONES = Object.keys(ours.badge.tones) as (keyof typeof ours.badge.tones)[];
 export type BadgeTone = keyof typeof ours.badge.tones;
 function rootCss(): string {
@@ -25,6 +25,7 @@ function rootCss(): string {
   const light: string[] = [], dark: string[] = [];
   for (const group of groups) {
     for (const [name, value] of Object.entries(group.vars)) light.push(`${name}:${value}`);
+    for (const [name, value] of Object.entries(group.darkVars ?? {})) dark.push(`${name}:${value}`);
     for (const [tone, colors] of Object.entries(group.tones ?? {})) {
       light.push(`--badge-${tone}-bg:${colors.bg}`, `--badge-${tone}-fg:${colors.fg}`);
       dark.push(`--badge-${tone}-bg:${colors.darkBg}`, `--badge-${tone}-fg:${colors.darkFg}`);

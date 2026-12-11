@@ -124,5 +124,27 @@
       "--card-chevron": "#B0B8C1",
       "--card-chevron-size": "18px"
     }
+  },
+  "approvalCancel": {
+    "_": "승인 카드 [취소] 글자색(components/agent-approval-card.module.css .no 세 상태). 2026-12-12 사장님 결정 D2: 빨강은 실패 · 급함에만 → 취소 글은 회색(배지 neutral 글자색 계열). 참고 앱 잰 값(#DB1A1D, lib/measured/registry.json)과 일부러 다르다 — 잰 값은 지우지 않는다. 바탕 · 굵기 · 크기 · 자리는 잰 값 그대로. 실패 까닭 줄(.why)은 빨강 유지. vars = 밝은 화면, darkVars = 어두운 화면, on = 놓이는 바탕(대비 계산용 — 어두운 고름 바탕은 --app-soft 를 카드 위에 겹친 근사). 규칙 시험 scripts/rule-toss-badge.test.ts 8 · 화면 scripts/ui-rules.d/toss-badge.mjs",
+    "root": true,
+    "vars": {
+      "--approval-cancel": "#4E5968",
+      "--approval-cancel-idle": "#4E5968",
+      "--approval-cancel-chosen": "#8B95A1"
+    },
+    "darkVars": {
+      "--approval-cancel": "#D1D3D6",
+      "--approval-cancel-idle": "#D1D3D6",
+      "--approval-cancel-chosen": "#8B95A1"
+    },
+    "on": {
+      "base": "#F4F4F4",
+      "idle": "#FFFFFF",
+      "chosen": "#F9F9F9",
+      "dark-base": "#2E2E2D",
+      "dark-idle": "#272726",
+      "dark-chosen": "#363635"
+    }
   }
 }

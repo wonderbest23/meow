@@ -165,7 +165,42 @@ async function main() {
     for (const want of ["data-talk-badge", "data/talk/card-text.json", "lib/look/ours.json", "kinds", "알약", "꺾쇠", "대비"]) assert.ok(source.includes(want), `${path} 가 '${want}' 를 본다`);
   });
 
+  await rule("8) 승인 카드 [취소] 글은 빨강이 아니라 회색 — 표 한 곳(ours.json approvalCancel) · 대비 4.5 (2026-12-12 사장님 결정 D2: 빨강은 실패 · 급함에만)", () => {
+    const group = json("lib/look/ours.json").approvalCancel as { root?: boolean; vars?: Record<string, string>; darkVars?: Record<string, string>; on?: Record<string, string> } | undefined;
+    assert.ok(group?.root && group.vars && group.darkVars && group.on, "ours.json approvalCancel 묶음(root · vars · darkVars · on — on 은 놓이는 바탕)");
+    const names = ["--approval-cancel", "--approval-cancel-idle", "--approval-cancel-chosen"];
+    type Table = Record<string, string>;
+    const sides: [string, Table][] = [["밝은", group!.vars!], ["어두운", group!.darkVars!]];
+    const on: Table = group!.on!;
+    for (const name of names) for (const [where, table] of sides) {
+      const value = table[name]; assert.ok(value, `${where} 화면 ${name}`);
+      const { h, s } = hsl(value!); assert.ok(!(s > 0.3 && (h < 20 || h > 340)), `${where} ${name} ${value} 는 빨강 계열이 아니다`);
+    }
+    // 기본(#F4F4F4 위) · 못 누름(안 고름, 흰 위)은 대비 4.5 — 고른 뒤는 한 단계 옅게(기본보다 대비가 낮다)
+    for (const [where, table] of sides) {
+      const bgs = on;
+      const prefix = where === "밝은" ? "" : "dark-";
+      for (const [name, bgKey] of [["--approval-cancel", "base"], ["--approval-cancel-idle", "idle"]] as const) {
+        const bg = bgs[`${prefix}${bgKey}`]; assert.ok(bg, `바탕 ${prefix}${bgKey}`);
+        assert.ok(contrast(table[name]!, bg!) >= 4.5, `${where} ${name} ${table[name]} 대 ${bg} = ${contrast(table[name]!, bg!).toFixed(2)} < 4.5`);
+      }
+      const chosenBg = bgs[`${prefix}chosen`]!;
+      assert.ok(contrast(table["--approval-cancel-chosen"]!, chosenBg) < contrast(table["--approval-cancel"]!, bgs[`${prefix}base`]!), `${where} 고른 뒤는 한 단계 옅게`);
+    }
+    // CSS 는 변수만 — .no 세 상태와 어두운 덮개에 색 값을 직접 적지 않는다
+    const css = bare(read("components/agent-approval-card.module.css"));
+    const noRules = [...css.matchAll(/([^{}]*\.card \.buttons \.no[^{}]*)\{([^}]*)\}/g)];
+    assert.ok(noRules.length >= 6, `.no 규칙 ${noRules.length}개(밝은 3 · 어두운 3)`);
+    for (const [, selector, body] of noRules) {
+      const color = /(?:^|;)\s*color:\s*([^;]+)/.exec(body!)?.[1]?.trim();
+      assert.ok(color, `${selector!.trim()} 에 글자색`);
+      assert.match(color!, /^var\(--approval-cancel(?:-idle|-chosen)?\)$/, `${selector!.trim()} 글자색은 표 변수 — 지금 ${color}`);
+    }
+    // 실패 까닭 줄(.why)은 빨강 그대로(빨강 = 실패)
+    assert.match(css, /\.why \{[^}]*color:\s*#db1a1d/i, "실패 까닭 줄은 빨강 유지");
+  });
+
   if (failed) { console.log(`\nrule-toss-badge: ${failed}개 실패`); process.exit(1); }
-  console.log("\nrule-toss-badge: 토스식 배지 · 줄 규칙 7개 통과");
+  console.log("\nrule-toss-badge: 토스식 배지 · 줄 규칙 8개 통과");
 }
 void main();
