@@ -19,7 +19,7 @@ async function main() {
   const { PRICED_SERVICES } = await import("../lib/providers/services");
   // '못 찾았다' 말 — 코드가 쓰는 첫 줄에서 뽑는다(손으로 두 번 적지 않는다)
   const none = tools.PRICE_SAY.none("");
-  const NOT_FOUND = [none.match(/(올려 둔 곳)/)![1]!, "올린 곳", "찾지 못", "없었어요"];
+  const NOT_FOUND = [none.match(/(공개한 곳)/)![1]!, "올려 둔 곳", "올린 곳", "찾지 못", "없었어요"];
   const notFound = (text: string) => NOT_FOUND.filter((word) => text.includes(word));
   type Zero = { say: string; else?: string };
   type Row = (typeof PRICED_SERVICES)[number] & { zero?: Zero; none?: { say: string }; kinds?: Array<{ label: string; zero?: Zero }> };

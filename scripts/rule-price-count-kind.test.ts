@@ -104,7 +104,7 @@ async function main() {
   await rule("N) 손님이 말한 종류의 줄만 — 1인 소호 자리를 물었는데 비상주(주소만) 줄을 내지 않는다 · 주소만이면 비상주 줄", async () => {
     const desk = await run("부산 서면에서 1인 소호오피스를 구하고 있어요. 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요", { service: "1인 소호오피스", region: "부산 서면" });
     assert.equal(desk.card, undefined, `비상주 줄 카드가 떴다: ${desk.card?.title}`);
-    assert.match(desk.text, /가격을 올려 둔 곳은 없었어요/, desk.text); // 2026-12-10 점검 7차: 못 찾은 끝말
+    assert.match(desk.text, /가격을 공개한 곳은 없었어요/, desk.text); // 2026-12-10 점검 7차: 못 찾은 끝말
     assert.match(desk.text, /소호/, `물은 종류 이름으로 말한다: ${desk.text}`);
     const address = await run("판교에서 사업자등록용 주소만 빌리고 싶어요. 마음에 드는 곳이 있으면 계약 신청까지 하고 싶어요", { service: "사업자등록용 주소", region: "판교" });
     assert.ok(address.card, address.text);

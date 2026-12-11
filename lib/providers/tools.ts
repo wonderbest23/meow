@@ -75,7 +75,7 @@ export const PRICE_SAY = {
   /** 차례의 첫 줄 — 코드가 쓴다(2026-12-09 점검 4차 18: 첫 줄이 없는 차례 · 7 · 8 · 10 · 11: AI 첫 줄이 '신청이나 문의는 보내지 않을게요'라 한 뒤 신청 카드가 떴다). 찾은 일만 말하고 무엇을 하지 않겠다는 약속은 없다 */
   intro: (region: string, label: string) => `가격을 공개한 곳에서 ${withEul(whatOf(region, label))} 찾아봤어요.`,
   /** 아무 곳도 못 찾은 차례의 첫 줄 — '찾아봤어요' 다음 줄에 '찾지 못했어요'가 따로 오지 않게 한 문장(2026-12-09 점검 5차 15 · 18 · 19). 찾아본 곳은 등록된 가격 페이지의 표 이름만(lookedNames) */
-  noneIntro: (region: string, label: string, names: string) => `가격을 공개한 곳에서 ${withEul(whatOf(region, label))} 찾아봤지만, 가격을 올려 둔 곳은 없었어요.${lookedSentence(names)}`,
+  noneIntro: (region: string, label: string, names: string) => `${withEul(whatOf(region, label))} 찾아봤지만, 가격을 공개한 곳은 없었어요.${lookedSentence(names)}`,
   /*
    * 찾은 수 — '곳'은 서로 다른 업체 · 출처(placeTally), 줄은 '가지'. 한 사이트가 안내하는 시세 줄이면 그렇다고(2026-12-10 점검 6차 14 · 16: 두 곳 넷을 '4곳', 한 사이트 시세 다섯을 '5곳').
    * 출처 사이트는 카드 줄에 있으니 말풍선에 '출처:'를 덧붙이지 않는다(6차 11 · 19). 규칙 시험: scripts/rule-price-count-kind.test.ts
@@ -90,12 +90,12 @@ export const PRICE_SAY = {
    */
   short: (count: number, places: number, guide: boolean, unit: string, mix = "") => (places <= 1
     ? (guide ? (count === 1 ? "한 곳이 안내하는 시세 하나뿐이라, 여러 곳 값을 비교하기는 어려워요." : `${mix ? `${mix}, 이렇게 ` : ""}${count}가지 모두 한 곳이 안내하는 시세라, 여러 곳 값을 비교하기는 어려워요.`) : "값을 공개한 곳은 한 곳뿐이라 비교는 어려워요.")
-    : `값을 올려 둔 곳은 ${placesWord(places)}뿐이었어요.${count !== places || mix ? ` ${placesWord(places)}의 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.` : ""}`),
-  none: (names: string) => (names ? `${names}에서 찾아봤지만, 가격을 올려 둔 곳은 없었어요.` : "이번 검색에서는 가격을 올려 둔 곳이 없었어요."),
+    : `값을 공개한 곳은 ${placesWord(places)}뿐이었어요.${count !== places || mix ? ` ${placesWord(places)}의 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.` : ""}`),
+  none: (names: string) => (names ? `${names}에서 찾아봤지만, 가격을 공개한 곳은 없었어요.` : "이번 검색에서는 가격을 공개한 곳이 없었어요."),
   /** 손님이 말한 시군구에는 없어 시도 전체로 넓혔을 때 — 카드 제목도 '대구 전체' */
-  widened: (asked: string, scope: string) => `${asked}에는 가격을 올린 곳이 없어서 ${scope}에서 모았어요.`,
+  widened: (asked: string, scope: string) => `${asked}에는 가격을 공개한 곳이 없어서 ${scope}에서 모았어요.`,
   /** 넓힌 차례의 첫 줄(카드 위) — 넓힌 사실을 첫 줄부터 말하고, 첫 줄 · 카드 제목 · 뒤 줄의 지역이 같다(2026-12-10 점검 6차 10: 첫 줄은 '서울 성수동 … 찾아봤어요', 뒤 줄이 '성수동에는 없어서 서울 전체에서') */
-  widenedIntro: (asked: string, scope: string, label: string) => `${asked}에는 가격을 올린 곳이 없어서, ${scope}에서 ${withEul(label)} 찾아봤어요.`,
+  widenedIntro: (asked: string, scope: string, label: string) => `${asked}에는 가격을 공개한 곳이 없어서, ${scope}에서 ${withEul(label)} 찾아봤어요.`,
   /**
    * 손님 지역에 줄이 없고 전국 어디서나 맡기는 곳(온라인 대행 · 기기)의 줄만 있을 때 — 지역 업체가 아니라고(2026-12-09 점검 5차 14 · 16).
    * 손님이 이번 말에 말한 지역은 이 한 문장에만 넣어 그곳에서도 맡길 수 있다고 한다(2026-12-10 점검 17차 13: '어느 지역에서나'만으로는 인천 연수구를 물은 손님이 제 지역 결과인지 몰랐다). 제목 · 첫 줄에는 여전히 지역이 없다

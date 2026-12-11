@@ -73,7 +73,7 @@ async function main() {
       { name: "코워크시티 법인설립지원센터 설립 + 주소", price: "건당 600,000원(부가세 별도)", url: "https://k-incorp.org/price", unit: "대행 수수료" },
     ];
     const tail = tools.priceTail(corp, rows, [], "", { label: corp.label });
-    assert.ok(tail.includes(`주식회사 설립 값을 올린 곳은 맨 위 줄의 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요. ${SHORT}`), tail);
+    assert.ok(tail.includes(`주식회사 설립 값을 공개한 곳은 맨 위 줄의 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요. ${SHORT}`), tail);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

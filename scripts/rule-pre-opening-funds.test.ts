@@ -12,7 +12,7 @@ import type { TalkToolContext } from "../lib/talk/tools";
  * 2026-12-11 손님 대화 점검 24차 17: "울산에서 카페를 준비 중인데 받을 수 있는 정책자금이나 대출을 찾아 주세요" — 답이 일반경영안정자금 "업력과 상관없이 소상공인이 받을 수 있어요" ·
  *   청년고용연계자금 · 신용취약소상공인자금과 한도 · 금리를 댔지만, 사업자등록 뒤에야 신청할 수 있다는 말이 없어 지금 바로 신청할 수 있다고 읽혔다.
  * 구조: 단계 판단은 한 곳(lib/talk/business-line.ts foundingStage — 표 data/talk/business-line.json stage) · 문장은 확인된 표 한 곳(data/facts/policy-funds.json preOpening)
- *   → 상태 덩어리 줄(lib/facts/policy-funds.ts preOpeningState) → 확정 답(lib/talk/engine.ts close → preOpeningTail)이 빠진 문장만 첫 문단으로 넣는다.
+ *   → 상태 덩어리 줄(lib/facts/policy-funds.ts preOpeningState) → 확정 답(lib/talk/engine.ts close → preOpeningTail)이 빠진 문장만 첫 문단 바로 뒤에 넣는다(28차 17 — 답 앞에 넣지 않음).
  * 칸(실제 AI 0원): 준비 중 × 자금 질문 → 문장 있음 / 가게 하는 중 × 자금 질문 → 없음 / 준비 중 × 다른 질문 → 없음 / AI 가 이미 말함 → 겹치지 않음 /
  *   단계 판단 말투 여러 가지(가장 최근 말이 이긴다) / 표의 출처 · 전화가 공식 표와 같음 / 엔진 · /api/talk 이 잇는다
  */
@@ -29,7 +29,7 @@ const RUNNING = "울산에서 카페를 3년째 운영 중인데 받을 수 있�
 // 24차 17 답(줄인 것) — 사업자등록 말이 없다
 const REPLY = "울산에서 카페를 준비 중이시면 소상공인시장진흥공단 자금을 먼저 보세요.\n\n- 일반경영안정자금: 업력과 상관없이 소상공인이 받을 수 있어요. 한도 7천만 원, 연 4.72%예요.\n- 청년고용연계자금: 업력 3년 미만 청년 대표면 한도 7천만 원, 연 4.12%예요.\n\n예산이 다 나가면 마감하니 소상공인정책자금 사이트나 전화 1533-0100에서 지금 공고를 확인해 보세요.";
 
-type PreOpening = { say: { registration: string; prefounder: string }; source: { name: string; url: string }; checked: string; fact: string };
+type PreOpening = { say: { registration: string; prefounder: string; prefounderShort: string }; source: { name: string; url: string }; checked: string; fact: string };
 
 async function main() {
   const funds = await import("../lib/facts/policy-funds") as Record<string, unknown> & typeof import("../lib/facts/policy-funds");
@@ -81,19 +81,20 @@ async function main() {
     assert.deepEqual(preOpeningIn!("[지금 상태]\n아무 줄"), []);
   });
 
-  await rule("4) 확정 답 — 빠진 문장만 첫 문단으로 · 이미 말했으면 겹치지 않음 · 줄이 없으면 그대로", () => {
+  await rule("4) 확정 답 — 빠진 문장만 첫 문단 바로 뒤로(답 앞이 아님 · 답이 이미 신청 안내를 말했으면 짧은 문장) · 이미 말했으면 겹치지 않음 · 줄이 없으면 그대로", () => {
     assert.ok(preOpeningTail, "lib/facts/policy-funds.ts preOpeningTail");
     const pre = table.preOpening!;
     const both = [pre.say.registration, pre.say.prefounder];
     const fixed = preOpeningTail!(REPLY, both);
-    assert.ok(fixed.startsWith(`${pre.say.registration} ${pre.say.prefounder}\n\n`), fixed);
-    assert.ok(fixed.endsWith(REPLY));
+    const [first, ...rest] = REPLY.split("\n\n");
+    // REPLY 는 이미 신청 사이트 · 전화를 말한다 — 예비창업자 문장은 안내 없는 짧은 문장(scripts/rule-added-sentence-after-opening.test.ts)
+    assert.equal(fixed, [first, `${pre.say.registration} ${pre.say.prefounderShort}`, ...rest].join("\n\n"), fixed);
     assert.equal(preOpeningTail!(fixed, both), fixed, "두 번 넣어도 같다");
     assert.equal(preOpeningTail!(REPLY, []), REPLY, "줄이 없으면 그대로");
     assert.equal(preOpeningTail!("", both), "", "빈 답은 그대로");
     // AI 가 다른 말로 이미 말함 — 겹치지 않는다
     const said = `정책자금은 사업자등록을 하신 뒤에 신청할 수 있어요.\n\n${REPLY}`;
-    assert.equal(preOpeningTail!(said, both), `${pre.say.prefounder}\n\n${said}`, "등록 문장은 이미 있음 — 예비창업자 문장만");
+    assert.equal(preOpeningTail!(said, both), said.replace("\n\n", `\n\n${pre.say.prefounderShort}\n\n`), "등록 문장은 이미 있음 — 예비창업자 문장만, 그 문단 바로 뒤");
     const saidBoth = `사업자등록을 마친 다음에 신청하세요. 예비창업자 지원은 공단에 물어보세요.\n\n${REPLY}`;
     assert.equal(preOpeningTail!(saidBoth, both), saidBoth);
     // '사업자등록'이 신청 순서와 상관없는 말이면 말한 것이 아니다
@@ -114,7 +115,8 @@ async function main() {
     };
     const pre = table.preOpening!;
     const preparing = await reply(ASK, `[지금 상태 — 서버가 붙인 자료]\n${funds.policyFundState(ASK)}\n${preOpeningState!(ASK, [ASK])}`);
-    assert.ok(preparing.startsWith(`${pre.say.registration} ${pre.say.prefounder}`), preparing);
+    assert.equal(preparing.split("\n\n")[0], REPLY.split("\n\n")[0], "답의 첫마디가 첫 문단");
+    assert.equal(preparing.split("\n\n")[1], `${pre.say.registration} ${pre.say.prefounderShort}`, preparing);
     const running = await reply(RUNNING, `[지금 상태 — 서버가 붙인 자료]\n${funds.policyFundState(RUNNING)}\n${preOpeningState!(RUNNING, [RUNNING])}`);
     assert.ok(!running.includes("사업자등록") && !running.includes("예비창업자"), running);
   });

@@ -39,7 +39,7 @@ async function main() {
     pick: /가장 저렴한 곳은|가장 저렴한 값\(.+\)인 곳 중/.test(tail),
     tie: /가장 저렴한 값은 .+이고, .+ 같아요\./.test(tail),
     unsure: /가장 낮은 값은 .+이에요\.|가장 낮은 값은 .+예요\./.test(tail) && /부가세가 들어간 값인지/.test(tail),
-    single: /값을 올린 곳은 .+ 한 곳\(.+\)이에요\./.test(tail),
+    single: /값을 공개한 곳은 .+ 한 곳\(.+\)이에요\./.test(tail),
     one: /한 곳의 값이에요\. 가장 낮은 값은 |^가장 낮은 값은 [^\n]+\.$/m.test(tail) && !/부가세가 들어간 값인지/.test(tail),
   });
   const guideCount = (found: ReturnType<typeof kinds>, badge: number) => [found.pick && badge === 1, found.tie, found.unsure, found.single, found.one].filter(Boolean).length;
@@ -59,7 +59,7 @@ async function main() {
   /** 길잡이 문장 속 숫자는 모두 줄 글(가격 · 후기 수)에 있다 */
   const numbersFromRows = (tail: string, rows: readonly Row[]) => {
     const pool = rows.map((row) => `${row.price} ${row.reviews ?? ""}`).join(" ");
-    const sentence = tail.split("\n\n").filter((part) => /가장 저렴한|가장 낮은 값|값을 올린 곳은/.test(part)).join(" ");
+    const sentence = tail.split("\n\n").filter((part) => /가장 저렴한|가장 낮은 값|값을 공개한 곳은/.test(part)).join(" ");
     for (const number of sentence.match(/\d[\d,]*/g) ?? []) assert.ok(pool.includes(number), `줄에 없는 숫자 ${number}: ${sentence}`);
   };
 
@@ -285,7 +285,7 @@ async function main() {
     assert.ok(!/가장 저렴한/.test(t13), "가장 저렴한 문장 없음");
     // 17차 13: 어느 줄이 견줄 줄인지(맨 위 줄) · 다른 줄은 왜 그대로 견줄 수 없는지까지(예전 기대 '… 묶은 값도 함께 보여 드려요.'를 바꿈 — 독립 판정이 '헷갈린다')
     // 26차 C: 둘째 문장은 다른 종류를 늘어놓지 않는 짧은 문장(예전 기대 '함께 보이는 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은 …'을 바꿈 — 읽기 어려웠다 · scripts/rule-mixed-kind-plain.test.ts)
-    assert.ok(t13.includes("주식회사 설립 값을 올린 곳은 맨 위 줄의 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요. 종류가 다른 줄은 맡기는 일이 달라서 값을 바로 비교하기는 어려워요."), t13);
+    assert.ok(t13.includes("주식회사 설립 값을 공개한 곳은 맨 위 줄의 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요. 종류가 다른 줄은 맡기는 일이 달라서 값을 바로 비교하기는 어려워요."), t13);
     assert.equal(guideCount(kinds(t13), 0), 1, t13);
     // 주식회사 줄이 둘이면(웹 검색 줄 — 종류 표시가 없는 '법인설립' 줄은 기본 종류로 본다) 그 둘 사이에서만 고르고 종류를 말한다
     const r13b: Row[] = [...r13, { name: "가나 법무사 법인설립", price: "건당 280,000원(부가세 포함)", url: "https://gana.example.kr/p", unit: "대행 수수료" }];
@@ -357,7 +357,7 @@ async function main() {
     const tm = tools.priceTail(other, mixed, [], "", { label: "공유 사무실" });
     assert.equal(guideCount(kinds(tm), 0), 1, tm);
     // 17차 13: '맨 위 줄의' · '그대로 견주기는 어려워요'(예전 기대 '함께 보여 드려요'를 바꿈)
-    assert.ok(/같은 기준으로 견줄 값을 올린 곳은 맨 위 줄의 (가|나) 사무실 한 곳\((월 50,000원|1년 400,000원)\)이에요\. 다른 줄은 기간이나 종류가 달라 그대로 견주기는 어려워요\./.test(tm), tm);
+    assert.ok(/같은 기준으로 견줄 값을 공개한 곳은 맨 위 줄의 (가|나) 사무실 한 곳\((월 50,000원|1년 400,000원)\)이에요\. 다른 줄은 기간이나 종류가 달라 그대로 견주기는 어려워요\./.test(tm), tm);
     assert.ok(!tools.priceCompareCard(other, "공유 사무실", "", mixed, "m")!.compare.items.some((item) => item.pick), "알약 없음");
     // 한 곳의 요금제 둘 — 찾은 수 문장이 '한 곳만'이라 했으니 가장 낮은 값만
     const plans: Row[] = [{ name: "상표맨 기본형", price: "합계 90,000원(관납료 포함)", url: "https://mark-up.kr/a", unit: "한 분류 출원 비용" }, { name: "상표맨 절약형", price: "합계 156,000원(관납료 포함)", url: "https://mark-up.kr/b", unit: "한 분류 출원 비용" }];
