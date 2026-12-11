@@ -78,7 +78,7 @@ async function main() {
   await rule("C3) 서로 다른 업체 줄(세무사 다섯 · 한 사이트에 모인 것) — 'N곳' 그대로", async () => {
     const rows = Array.from({ length: 5 }, (_, i) => ({ name: `세무회계 ${i + 1}`, price: `월 ${(i + 7) * 11_000}원`, unit: "월 기장료", region: "", url: `https://www.findsemusa.com/semusa/${i}`, place: null, count: "places" as const }));
     const out = await run("대구 수성구 세무사 기장료 비교해 주세요", { service: "세무사 기장료", region: "대구 수성구" }, { fake: { rows, scope: "unit", label: "대구 수성구", hosts: ["findsemusa.com"], read: [], skipped: [] } as never });
-    assert.match(out.text, /5곳/, out.text);
+    assert.doesNotMatch(out.text, /5가지/, out.text); // 29차: 찾은 수는 카드 설명 줄에(말풍선은 되풀이하지 않는다 — scripts/rule-count-not-in-subtitle.test.ts) · 서로 다른 업체 줄을 '가지'로 세지 않는다
     assert.match(out.card!.compare.line, /5곳/, out.card!.compare.line);
   });
 

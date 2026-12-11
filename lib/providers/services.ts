@@ -46,7 +46,7 @@ export type NoneNext = { say: string; sources: Array<{ name: string; url: string
 export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string;
   /** else 줄 뒤에 붙는 문의 글 쓰기 제안(써 드릴게요 + 넣을 것) — else 줄이 옆 종류를 보여 줄지 묻기만 해서 손님이 지금 할 수 있는 일이 없을 때(2026-12-11 점검 22차 11 · scripts/rule-price-zero-kind-cautions.test.ts) */ ask?: string;
   /** say 의 {what} 자리 — 손님이 종류를 둘 이상 물었으면 그 종류 이름들(표 순서 · '카드 단말기와 키오스크'), 아니면 이 낱말(2026-12-11 점검 20차 16 · scripts/rule-price-kind-order.test.ts) */ what?: string };
-export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; /** 부가세가 따로인지 묻는 주의 줄(cautions 의 글 그대로) */ vatCautions?: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[];
+export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; /** 부가세가 따로인지 묻는 주의 줄(cautions 의 글 그대로) */ vatCautions?: string[]; /** 줄이 한 곳이 안내하는 시세라는 주의 줄(cautions 의 글 그대로) — 29차 16 */ guideCautions?: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[];
   /** 값이 같은 줄을 고르는 법 한 줄(종류가 덮을 수 있다) · visited: 손님이 직접 다니는 서비스 — 12차 B */ tieClose?: string; visited?: boolean;
   /**
    * 같은 페이지 · 같은 카드에 함께 오르는 상품 종류(법인 설립의 주식회사 · 유한회사 · 등기만 · 설립 + 주소). kinds 와 달리 읽는 곳을 나누지 않고 카드에서 줄을 거르지 않는다 —
@@ -109,13 +109,19 @@ export function kindLabel(row: PricedService, words: unknown, kinds: readonly st
  * 보일 주의 줄 — 서비스의 주의(모든 종류) + 물은 종류의 주의(종류를 말하지 않았으면 모든 종류의 주의). 다른 종류에만 맞는 주의는 싣지 않는다(22차 11).
  * shown(카드에 보이는 줄)을 주면 '부가세가 따로인지' 묻는 줄(표 vatCautions)은 부가세 기준을 모르는 줄이 하나라도 있을 때만 — 모든 줄이 '부가세 포함' · '부가세 별도'를 스스로 말하면
  * 그 물음은 줄과 어긋난다(2026-12-11 점검 25차 13: 모든 줄이 부가세 포함인데 '부가세가 따로인지 확인하세요.'). 규칙 시험: scripts/rule-price-tail-plain.test.ts
+ * said(같은 답에서 코드가 이미 쓴 찾은 수 · 길잡이 문장)가 '안내하는 시세'를 말했으면 같은 사실의 주의 줄(표 guideCautions)은 뺀다 — 2026-12-11 점검 29차 16:
+ *   '카드 단말기 둘, 키오스크 둘, 이렇게 4가지 모두 한 곳이 안내하는 시세라 …' 다음 주의 말풍선이 같은 사실(그 줄이 한 업체 값이 아닌 시세)로 시작했다. 규칙 시험: scripts/rule-caution-not-in-guide.test.ts
  */
-export function cautionsFor(row: Pick<PricedService, "cautions" | "kinds"> & { vatCautions?: readonly string[] }, kinds: readonly string[] = [], shown?: ReadonlyArray<{ price: string; vat?: Exclude<VatBasis, "unknown"> }>): string[] {
+export function cautionsFor(row: Pick<PricedService, "cautions" | "kinds"> & { vatCautions?: readonly string[]; guideCautions?: readonly string[] }, kinds: readonly string[] = [], shown?: ReadonlyArray<{ price: string; vat?: Exclude<VatBasis, "unknown"> }>, said = ""): string[] {
   const own = (row.kinds ?? []).filter((kind) => !kinds.length || kinds.includes(kind.label)).flatMap((kind) => kind.cautions ?? []);
   const all = [...row.cautions, ...own.filter((line, index) => !row.cautions.includes(line) && own.indexOf(line) === index)];
   const stated = Boolean(shown?.length) && shown!.every((item) => rowVat(item.price, item.vat) !== "unknown");
-  return stated ? all.filter((line) => !(row.vatCautions ?? []).includes(line)) : all;
+  const vatOk = stated ? all.filter((line) => !(row.vatCautions ?? []).includes(line)) : all;
+  // 같은 답의 찾은 수 · 길잡이 문장이 이미 '…이 안내하는 시세'라 말했으면 같은 사실의 주의 줄(표 guideCautions)은 싣지 않는다(2026-12-11 점검 29차 16)
+  return GOING_RATE_SAID.test(said) ? vatOk.filter((line) => !(row.guideCautions ?? []).includes(line)) : vatOk;
 }
+/** 줄이 한 곳 · 그 사이트가 안내하는 시세라는 말 — 찾은 수 문장(PRICE_SAY) · 길잡이(goingRate) · 표의 guideCautions 가 모두 이 말로 말한다. 규칙 시험: scripts/rule-caution-not-in-guide.test.ts */
+export const GOING_RATE_SAID = /안내하는\s*시세/;
 
 /** 값이 같은 줄을 고르는 법 한 줄 — 그 종류의 tieClose → 서비스의 tieClose → 빈 글(부르는 쪽이 전국 기본 줄을 쓴다). 12차 B */
 export function tieClose(row: Pick<PricedService, "tieClose" | "kinds">, kind?: string): string {

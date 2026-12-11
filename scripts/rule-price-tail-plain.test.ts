@@ -86,15 +86,15 @@ async function main() {
 
   await rule("다) 찾은 수 문장 — '가격이 공개된 곳'을 되풀이하지 않음(곳 · 곳의 가지), '한 곳만 찾았어요'는 그대로", () => {
     const { PRICE_SAY } = tools;
-    assert.equal(PRICE_SAY.enough(5, "월 기장료"), "5곳을 월 기장료 기준으로 모았어요.");
-    assert.equal(PRICE_SAY.enough(4, "월 이용료", 2), "2곳의 4가지를 월 이용료 기준으로 모았어요.");
+    assert.equal(PRICE_SAY.enough(5, "월 기장료"), ""); // 29차: 카드 설명 줄이 이미 '월 기장료 · 5곳'(scripts/rule-count-not-in-subtitle.test.ts)
+    assert.equal(PRICE_SAY.enough(4, "월 이용료", 2), "");
     assert.equal(PRICE_SAY.few(1), "가격이 공개된 곳은 한 곳만 찾았어요.");
     const tax = PRICED_SERVICES.find((service) => service.id === "tax")!;
     const rows: Row[] = Array.from({ length: 5 }, (_, k) => ({ name: `세무 ${k}`, price: `월 ${(8 + k) * 11},000원`, url: `https://${k}.example.kr/p`, unit: "월 기장료" }));
     const tail = tools.priceTail(tax, rows, [], "", { label: "세무 기장료", region: "대구 수성구" });
     const [intro, count] = tail.split("\n\n");
     assert.equal(intro, "가격을 공개한 곳에서 대구 수성구 세무 기장료를 찾아봤어요.");
-    assert.equal(count, "5곳을 월 기장료 기준으로 모았어요.");
+    assert.doesNotMatch(count!, /5곳을 월 기장료 기준으로 모았어요/, tail); // 29차: 찾은 수 · 기준은 카드 설명 줄에만
     assert.doesNotMatch(count!, /가격이 공개된 곳|가격을 공개한 곳/);
   });
 
