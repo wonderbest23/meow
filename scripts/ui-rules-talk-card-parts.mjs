@@ -12,7 +12,7 @@
  * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 제목 옆 상태 표 '만들기 전'(2026-12-11 사장님 결정 — 예전 끝 줄 '상태') · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
-import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
+import { ANSWERED_CELLS, cancelColor, cellLook } from "./answered-card-cells.mjs";
 import { mv } from "../lib/measured/index.mjs";
 
 const hexRgb = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
@@ -24,7 +24,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 잰 단추 모양 — 이름: 맞는지 보는 함수 */
 const PROFILES = {
   "승인 카드 실행": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 44 && b.pill,
-  "승인 카드 거절": (b) => b.bg === "rgb(244,244,244)" && b.color === "rgb(219,26,29)" && b.weight === 400 && b.height === 44 && b.pill,
+  // [취소] 글자색만 사장님 2026-12-12 결정 D2 — 일부러 다르게(빨강은 실패 · 급함에만): 표 lib/look/ours.json approvalCancel
+  "승인 카드 거절": (b) => b.bg === "rgb(244,244,244)" && b.color === cancelColor("base") && b.weight === 400 && b.height === 44 && b.pill,
   ...Object.fromEntries(ANSWERED_CELLS.map((cell) => [`승인 카드 답한 뒤 ${cell.name}`, (b) => b.bg === cellLook(cell).bg && b.color === cellLook(cell).color && b.height === 44 && b.pill && b.text.startsWith("✓") === cell.chosen])),
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
