@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { CATALOGS } from "../lib/i18n";
 import { ko } from "../lib/i18n/messages/ko";
 import { APPLY_DAILY_DEFAULT, applyDaily, applyRequestEnabled } from "../lib/apply/config";
-import { APPLY_BANNED_WORDS, APPLY_CARD_LINE, APPLY_FAILURE_LINES, APPLY_SAY, APPLY_SMS_TEXT, APPLY_TITLE, applyMail } from "../lib/apply/copy";
+import { APPLY_BANNED_WORDS, APPLY_FAILURE_LINES, APPLY_SAY, APPLY_SMS_TEXT, APPLY_TITLE, applyMail } from "../lib/apply/copy";
 import { applyHistory, cleanApplyCard } from "../lib/apply/card";
 import { APPLY_NEXT, APPLY_STATES, checkApply, cleanPhone, isCardId, privateValue } from "../lib/apply/domain";
 import { APPLY_BASIS_TOTAL, APPLY_CONSENTS, APPLY_FIELDS, APPLY_KINDS, APPLY_OFFICES, chatFieldsFor, fieldsFor, OFFICE_UNDECIDED, requiredFor, type ApplyKind } from "../lib/apply/fields";
@@ -144,7 +144,7 @@ async function main() {
     // 화면 글(ko · 다른 언어) · 서버 글 · 도구 설명에 소개 대가 · 할인 · 광고 말이 없다
     const koTexts = Object.entries(ko).filter(([key]) => key.startsWith("apply.")).map(([, value]) => value);
     assert.ok(koTexts.length > 40, "apply.* 글이 있다");
-    const serverTexts = [...Object.values(APPLY_FAILURE_LINES), ...Object.values(APPLY_SAY), ...Object.values(APPLY_CARD_LINE), ...Object.values(APPLY_TITLE), ...Object.values(APPLY_SMS_TEXT), ...applyMail("tax", "x").lines, applyMail("tax", "x").subject];
+    const serverTexts = [...Object.values(APPLY_FAILURE_LINES), ...Object.values(APPLY_SAY), ...Object.values(APPLY_TITLE), ...Object.values(APPLY_SMS_TEXT), ...applyMail("tax", "x").lines, applyMail("tax", "x").subject];
     for (const text of [...koTexts, ...serverTexts, APPLY_TOOL.description, APPLY_TOOL.when]) assert.doesNotMatch(text, APPLY_BANNED_WORDS, `금지 낱말: ${text}`);
     for (const [locale, catalog] of Object.entries(CATALOGS)) {
       if (locale === "ko") continue;

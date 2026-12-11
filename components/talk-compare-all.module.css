@@ -1,7 +1,7 @@
 /*
  * 표 카드 [모두 보기] 화면 — 참고 앱 실측(2026-12-06 측정 폴더 08-long 모두 보기 화면 캡처, 1080px = 411dp · 2.625배 · 픽셀로 잰 값). 값의 정본은 lib/measured/registry.json compare-all/*.
  *   바탕 #FFFFFF · 좌우 20(53px) · ‹ 원 = 하위 화면 머리줄 그대로(44 · 테두리 #E1E1E1 · 아이콘 #4C4C4C · 왼 16 — 실측 120px 는 45.7, 우리 하위 화면 44 대입)
- *   제목 18 굵게 #000(글자 높이로 추정) · 'n개 항목' 14 #7F7F7F(추정 · 색 실측)
+ *   제목 18 굵게 #000(글자 높이로 추정) · 'n개 항목' 14 #7F7F7F(추정 · 색 실측) — 2026-12-11 사장님 결정으로 그리지 않는다(data/talk/card-text.json)
  *   설명 16 #B2B2B2(추정 · 색 실측) · 표: 줄 간격 29(76px) · 글 16(카드 15 보다 6~10% 넓음 — 추정) · 머리 #B2B2B2 · 이름 #7F7F7F · 값 #000 오른쪽, 줄 선 없음
  *   격자: 두 칸 · 칸 사이 13(34px) · 그림 높이 112(294px) · 그림 아래 이름 16 굵게 #000(카드 15 굵게보다 7% 넓음 — 추정) · 값 · 종류 14 #7F7F7F(카드와 같은 폭 — 실측) · 다음 줄까지 20(53px)
  *   대입: 그림 모서리 12(카드 상품 사진) · 설명 · 표 · 격자 사이 여백(쪽 글 링크 줄이 우리에겐 없어 글자 윗선 사이로 맞춤)
@@ -13,7 +13,6 @@
 .back:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 .heading { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 0 60px; text-align: center; }
 .title { margin: 0; color: #000000; font-size: 18px; font-weight: 700; line-height: 24px; max-width: 100%; word-break: keep-all; overflow-wrap: anywhere; } /* 긴 제목은 줄을 바꾼다(… 로 자르지 않는다 · 2026-12-10 점검 6차 · rule-price-rows-readable 4) */
-.count { margin: 0; color: #7f7f7f; font-size: 14px; line-height: 18px; }
 .body { display: grid; min-width: 0; padding: 0 20px; }
 .line { margin: 26px 0 0; color: #b2b2b2; font-size: 16px; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }
 .table { margin-top: 10px; }
@@ -39,9 +38,8 @@
 /* 한 업체의 지점을 합친 줄의 지점 링크 줄(30차 10) */
 .branches { display: grid; margin-top: 4px; }
 .branch { display: block; min-height: 32px; padding: 7px 0; box-sizing: border-box; color: #000000; font-size: 15px; line-height: 18px; text-decoration: underline; text-underline-offset: 3px; word-break: keep-all; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; }
-/* 믿을 수 있는 픽 — 카드와 같은 알약 + 이유(talk-compare-card.module.css .pick · .badge) */
-.listPick { color: #000000; font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
-.badge { display: inline-block; margin-right: 2px; padding: 0 8px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+/* 믿을 수 있는 픽 — 카드와 같은 알약(이름 줄 끝 · 이유 글 없음 — talk-compare-card.module.css .badge) */
+.badge { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: 1px; white-space: nowrap; }
 
 /* 종류 이름 줄(2026-12-11 점검 21차 13) — 종류가 섞인 카드에서 무리 첫 줄 위에 작게 한 줄(대화 카드와 같은 모양 · scripts/rule-price-kind-label.test.ts) */
 .kind { margin: 16px 0 0; color: #7a7a7a; font-size: 13px; font-weight: 600; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -51,7 +49,7 @@
 :global(html[data-app-theme="dark"]) :is(.back) { border-color: var(--ui-ring); background: var(--ui-card); color: var(--ui-icon); }
 :global(html[data-app-theme="dark"]) :is(.title, .row .value, .item, .name) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.photo) { background: var(--ui-chip); }
-:global(html[data-app-theme="dark"]) :is(.listItem, .listName, .listPick, .branch) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.listItem, .listName, .branch) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .badge { background: var(--ui-ink); color: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.listSub, .listSource, .kind) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .list > li + li { border-color: var(--ui-hair); }

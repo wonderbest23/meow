@@ -49,7 +49,7 @@ export function bindLineBreaks(text: string): string {
  *     (자) 무리(표 groups — 괄호는 낱말 셋 · 꺾쇠 제목은 다섯 이하)는 여는 글자부터 닫는 글자 낱말까지 통째로 한 묶음. 앞 낱말 끝에 붙은 '여는 괄호 + 한글 1~4자'는
  *          통째로 넘치면 여는 괄호 앞에서 나눈다(사이는 줄바꿈 자리 wbr)
  *     (차) 묶음 바로 뒤의 빈칸 하나는 묶음 끝에 넣는다(묶음 끝 빈칸은 줄 끝에서 사라지고, 줄은 그 뒤에서 바뀐다)
- *     모두 폭 상한(다) 이하일 때만 — 넘으면 예전 규칙. 픽 이유의 마지막 두 낱말은 keepLastWords(아래)
+ *     모두 폭 상한(다) 이하일 때만 — 넘으면 예전 규칙. 픽 알약은 줄 이름 끝 낱말과 한 묶음(pickNameParts · 아래)
  * 2026-12-10 점검 14차 5 · 17 · 22(iOS 앱): '7천만' / '원(5년)이에요.' · '‘어벤져스:' / '둠스데이’가' · '3.3%를 떼고 받아요' / '/ 세금계산서를 발행해요':
  *     (타) 숫자 + 단위는 뒤에 괄호 무리가 붙어도 한 묶음 — 단위 뒤 조사 수에서 괄호 무리를 빼고, 통째로 넓으면 괄호 앞에서 나눈다(괄호 쪽이 다음 줄로)
  *     (파) 따옴표 제목(‘…’ · “…” · '…')도 꺾쇠 제목처럼 무리(표 groups)
@@ -105,12 +105,32 @@ const counterWord = (word: string | undefined) => word !== undefined && COUNTERS
   return !/[A-Za-z0-9]/.test(tail) && [...tail].filter((char) => /[가-힣]/.test(char)).length <= BREAKS.unitTailMax;
 });
 
-/** 픽 이유 같은 짧은 한 줄 — 마지막 두 낱말을 줄이 안 바뀌는 빈칸으로(마지막 줄에 낱말 하나만 남지 않게). 두 낱말이 폭 상한을 넘으면 그대로 */
-export function keepLastWords(text: string): string {
-  const at = text.lastIndexOf(" ");
-  if (at <= 0) return text;
-  if (widthEm(text.slice(text.lastIndexOf(" ", at - 1) + 1)) > NOWRAP_MAX_EM) return text;
-  return `${text.slice(0, at)}${NBSP}${text.slice(at + 1)}`;
+/** '믿을 수 있는 픽' 알약 폭 어림(줄 이름 글자 크기 배수 — 알약 글 12px 굵게 일곱 자 + 좌우 8 · 이름 15px 기준 약 6.2em, 여유를 두어 6.5) */
+export const PICK_BADGE_EM = 6.5;
+/**
+ * 글 + 끝 표 나눔 — 글의 묶음들(lineBreakRuns) 가운데 마지막 묶음(그냥 글이면 마지막 낱말)을 tail 로 떼어 표와 한 묶음으로 그리게 한다(components/bound-text.tsx boundTextWithTag).
+ * 떼어 낸 앞 빈칸은 사이 빈칸 조각(gap)으로 runs 끝에 둔다. 끝 묶음 + 표가 상한을 넘으면 그 묶음의 마지막 빈칸에서 갈라 마지막 낱말만 표와 묶는다.
+ * 그 낱말 + 표 폭(PICK_BADGE_EM)도 상한을 넘으면 tail 은 null(묶지 않는다 — 옆으로 넘치지 않게).
+ * 2026-12-11 사장님 '제목 옆에 카테고리 하나로' — 표만 홀로 다음 줄에 서지 않는다. 규칙 시험: scripts/rule-card-text-plain.test.ts · scripts/rule-line-break-binding.test.ts 7
+ */
+export function tagTailRuns(text: string, max: number = NOWRAP_MAX_EM): { runs: LineBreakRun[]; tail: string | null } {
+  const runs = lineBreakRuns(text.trim(), max);
+  const last = runs.at(-1);
+  if (!last) return { runs, tail: null };
+  const fits = (piece: string) => widthEm(piece) + PICK_BADGE_EM <= max;
+  if (last.keep) {
+    if (fits(last.text)) return { runs: runs.slice(0, -1), tail: last.text };
+    // 끝 묶음 + 표가 넓으면(괄호 무리 '(강다영 세무사)' + 알약 — 320 폭 이름 칸 13.6em 을 넘음) 묶음의 마지막 빈칸에서 한 번만 가른다: 표만 홀로 줄을 차지하는 것보다 무리가 갈리는 쪽
+    const cut = Math.max(last.text.lastIndexOf("\u00a0"), last.text.lastIndexOf(" "));
+    const word = cut < 0 ? "" : last.text.slice(cut + 1);
+    if (!word || !fits(word)) return { runs, tail: null };
+    return { runs: [...runs.slice(0, -1), { ...last, text: last.text.slice(0, cut) }, { text: " ", keep: false, gap: true }], tail: word };
+  }
+  const at = last.text.lastIndexOf(" ");
+  const word = at < 0 ? last.text : last.text.slice(at + 1);
+  if (!word || !fits(word)) return { runs, tail: null };
+  const rest = at < 0 ? [] : [{ text: last.text.slice(0, at), keep: false, ...(last.wbr ? { wbr: true } : {}) }, { text: " ", keep: false, gap: true }];
+  return { runs: [...runs.slice(0, -1), ...rest.filter((run) => run.text)], tail: at < 0 && last.wbr ? null : word };
 }
 /** tokens[at](숫자 낱말) 뒤에 빈칸 하나씩 끼고 이어지는 단위 — 맞으면 단위가 차지한 낱말 수 */
 function unitAfter(tokens: readonly string[], at: number): number {

@@ -44,8 +44,8 @@ await check("1) 카드 모양 — 참고 앱 실측 값(캡처 16-3)", () => {
   has(card, "max-width", /^calc\(100% - 30px\)$/, "폭 = 말풍선 최대 폭(375 화면에서 357)");
   const title = rule(css, ".title");
   has(title, "font-size", /^16px$/, "제목 16"); has(title, "font-weight", /^600$/, "제목 굵게(600)"); has(title, "color", /^#000000$/i, "제목 #000");
-  const count = rule(css, ".count");
-  has(count, "font-size", /^12px$/, "'n개 항목' 12"); has(count, "color", /^#aaaaaa$/i, "'n개 항목' #AAAAAA");
+  // 'n개 항목' 줄(실측 12 #AAAAAA)은 2026-12-11 사장님 결정으로 그리지 않는다 — 줄을 보면 아는 되풀이 글(data/talk/card-text.json · scripts/rule-card-text-plain.test.ts)
+  assert.ok(!/^\.count\s*\{/m.test(css), "'n개 항목' 줄 모양이 없다");
   const line = rule(css, ".line");
   has(line, "font-size", /^15px$/, "설명 15"); has(line, "line-height", /^17px$/, "설명 줄 간격 17(두 줄 사이 17.1)"); has(line, "color", /^#000000$/i, "설명 #000");
   const head = rule(css, ".head");
@@ -131,7 +131,8 @@ await check("5) 화면 연결 · 링크 안전", async () => {
   const view = read("components/talk-compare-card.tsx");
   assert.match(view, /target="_blank" rel="noopener noreferrer"/, "상품 줄은 새 창 · noopener");
   assert.match(view, /referrerPolicy="no-referrer"/, "상품 그림은 referrer 없이");
-  assert.match(view, /\{count\}개 항목/, "'n개 항목'");
+  assert.doesNotMatch(view, /\}개 항목|COMPARE_ALL_TEXT\.count/, "'n개 항목' 줄 없음(2026-12-11 사장님)");
+  assert.match(view, /data-talk-compare-total=\{compareTotal\(compare\)\}/, "줄 수는 화면 글이 아니라 카드 표식으로만(화면 규칙이 모두 보기를 견준다)");
   const { COMPARE_KEYCAPS } = await import("../lib/talk/compare");
   assert.deepEqual(COMPARE_KEYCAPS.slice(0, 3), ["1️⃣", "2️⃣", "3️⃣"], "상품 이름 앞 번호 이모지");
   assert.match(read("lib/talk/protocol.ts"), /kind: "compare"; id: string; title: string; line: string; compare: TalkCompare/, "카드 종류");

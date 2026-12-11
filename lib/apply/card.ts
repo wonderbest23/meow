@@ -1,4 +1,4 @@
-import { APPLY_CARD_LINE, APPLY_TITLE } from "./copy";
+import { APPLY_TITLE } from "./copy";
 import { cleanPrefill } from "./domain";
 import { isApplyKind, type ApplyKind } from "./fields";
 
@@ -8,10 +8,11 @@ import { isApplyKind, type ApplyKind } from "./fields";
  *   상태     카드에 적지 않는다 — 열 때마다 서버(/api/apply?card=)에 묻는다(서버가 정본 · 이 기기 기록이 지워져도 그대로)
  *   기록     AI 에게 다시 보내는 줄에는 종류만(값 없음)
  */
-export type TalkApplyCard = { kind: "apply"; id: string; apply: ApplyKind; title: string; line: string; prefill: Record<string, string> };
+/** 카드 글은 제목 · 칸 · 단추뿐 — '대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.' 줄은 칸이 이미 보여 주는 것을 되풀이해 뺐다(2026-12-11 · data/talk/card-text.json) */
+export type TalkApplyCard = { kind: "apply"; id: string; apply: ApplyKind; title: string; line: ""; prefill: Record<string, string> };
 
 export function applyCard(id: string, kind: ApplyKind, prefill: Record<string, string>): TalkApplyCard {
-  return { kind: "apply", id, apply: kind, title: APPLY_TITLE[kind], line: APPLY_CARD_LINE[kind], prefill };
+  return { kind: "apply", id, apply: kind, title: APPLY_TITLE[kind], line: "", prefill };
 }
 
 /** 저장 · 불러오기 때 다시 거른다 — 날짜 칸(시작일)은 대화 칸이 아니라 시계와 상관없다 */

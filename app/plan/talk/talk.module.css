@@ -36,7 +36,7 @@
 .lines > .chips[data-side], .lines > .resume[data-side] { margin-top: 8px; }
 
 /* 말풍선 */
-.turn { display: grid; justify-items: start; gap: 2px; min-width: 0; } /* 말풍선 → 카드도 2(같은 쪽 이어짐 — 10 §4-1 · §12-1, lib/talk/measured-values.json cardGap) */
+.turn { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 2px; min-width: 0; } /* 말풍선 → 카드도 2(같은 쪽 이어짐 — 10 §4-1 · §12-1, lib/talk/measured-values.json cardGap) · 칸 폭은 대화 폭(minmax(0, 1fr)) — 정한 폭 카드(로그인 알약 349 · 328)가 칸을 넓혀 320 폭에서 옆으로 넘치지 않게 max-width 가 대화 폭을 따른다(2026-12-11 card-text-plain ④) */
 .turn:empty { display: none; }
 .ai { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: #f4f4f4; color: #000000; font-size: 1rem; font-weight: 400; line-height: 1.1875rem; white-space: pre-wrap; text-wrap: pretty; }
 .turn[data-failed] .ai { color: #7a7a7a; }

@@ -2,7 +2,7 @@ import { plainRowLatin } from "./customer-words";
 import type { TalkCard } from "./protocol";
 
 /*
- * 비교 카드의 자료 — 참고 앱이 쿠팡 일에서 낸 '비교 카드'(명세 16 §2 · 캡처 16-3): 이모지 + 제목 · 'n개 항목' · 설명 · 표(머리 둘 + 줄마다 이름 · 값, 1등 줄만 굵게) · 상품 줄(사진 · 번호 이모지 + 이름 · 가격 · 배송 · ›).
+ * 비교 카드의 자료 — 참고 앱이 쿠팡 일에서 낸 '비교 카드'(명세 16 §2 · 캡처 16-3): 이모지 + 제목 · 설명 · 표(머리 둘 + 줄마다 이름 · 값, 1등 줄만 굵게) · 상품 줄(사진 · 번호 이모지 + 이름 · 가격 · 배송 · ›).
  * 카드 값은 AI 의 말이 아니라 작업 서버가 준 자료(run.result.compare)에서 이 파일이 만든다. 받은 자료는 믿지 않는다:
  *   글은 줄바꿈을 띄어쓰기로 바꾸고 길이를 자른다 · 상품 주소 · 그림 주소는 https 만(사용자 정보가 든 주소는 버린다) · 줄 수 상한 · 이모지 칸은 이모지 하나만
  *   상품 줄은 주소와 그림이 다 있을 때만(참고 앱은 상품 줄마다 사진과 › 가 있다 — 사진 없는 줄 모양은 실측이 없다)
@@ -23,12 +23,20 @@ export const COMPARE_LIMITS = { title: 60, line: 200, column: 12, rows: 10, item
 /** 믿을 수 있는 픽 표시 말 · 줄의 '후기 N개' — 글은 data/providers/trusted-pick.json 한 곳 */
 export { PICK_TEXT, reviewsText } from "../providers/rank";
 import { oneVatBasis, rankRows } from "../providers/rank";
+import { cardHelperLine } from "./card-text";
+/** 카드 설명 줄에서 되풀이 도움 마디(' · '로 나뉜 '누르면 출처 페이지로 가요' · 'n개 항목' 따위 — data/talk/card-text.json)를 뺀다. 작업 서버 · 옛 대화 기록의 줄도 같은 문 */
+export const plainCardLine = (line: string) => line.split(" · ").filter((part) => !cardHelperLine(part)).join(" · ");
 /**
  * 대화 안 표 카드에는 상품 줄을 셋까지만 — 상품 줄이 있으면 맨 아래 흰 알약 [모두 보기] → 앱 안 새 화면(큰 표 + 두 칸 격자, 상품 전부 · components/talk-compare-all.tsx).
  * 참고 앱 실측(2026-12-06 측정 폴더 02 · 08: 상품 넷 → 카드에 셋 + [모두 보기], 표만 있는 카드에는 [모두 보기] 없음). 규칙 시험: scripts/talk-compare-all.test.ts
  */
 export const COMPARE_CARD_ITEMS = 3;
-export const COMPARE_ALL_TEXT = { open: "모두 보기", back: "대화로 돌아가기", count: (n: number) => `${n}개 항목` } as const;
+export const COMPARE_ALL_TEXT = { open: "모두 보기", back: "대화로 돌아가기" } as const;
+/**
+ * 카드 자료의 줄 수(상품 줄, 없으면 표 줄) — 화면 글로는 쓰지 않는다(2026-12-11 사장님: 'n개 항목' 줄은 줄을 보면 아는 쓸데없는 문구 — 카드 글 규칙 data/talk/card-text.json).
+ * 카드 표식(data-talk-compare-total)으로만 남겨 화면 규칙이 [모두 보기]가 자료 전부를 보이는지 잰다(scripts/ui-rules.d/compare-all.mjs)
+ */
+export const compareTotal = (compare: Pick<TalkCompare, "items" | "rows">) => compare.items.length || compare.rows.length;
 /**
  * [모두 보기]가 있는가 — 상품 줄이 있고, 새 화면이 카드보다 더 보여 줄 때만: 카드에 다 안 들어간 줄(넷 이상) · 큰 표(표 줄) · 큰 그림(사진).
  * 표도 사진도 없는 줄 셋 이하 카드(가격 비교 — lib/providers/tools.ts)는 이미 다 보여서 알약이 없다(2026-12-09 점검 2차: 1곳뿐인데 [모두 보기]). 규칙 시험: scripts/rule-price-seed-sources.test.ts
@@ -111,7 +119,7 @@ export function cleanCompare(input: unknown): TalkCompare | null {
   if (!rows.length && !items.length) return null;
   const emoji = typeof raw.emoji === "string" && raw.emoji.length <= 16 && EMOJI.test(raw.emoji) ? raw.emoji : undefined;
   const after = flat(raw.after, COMPARE_LIMITS.after);
-  return { ...(emoji ? { emoji } : {}), title, line: flat(raw.line, COMPARE_LIMITS.line),
+  return { ...(emoji ? { emoji } : {}), title, line: plainCardLine(flat(raw.line, COMPARE_LIMITS.line)),
     columns: columns.length === 2 ? [flat(columns[0], COMPARE_LIMITS.column), flat(columns[1], COMPARE_LIMITS.column)] : ["", ""], rows, items, ...(after ? { after } : {}) };
 }
 

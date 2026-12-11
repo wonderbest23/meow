@@ -72,11 +72,15 @@ async function main() {
     assert.match(read("app/plan/talk/TalkCards.tsx"), /boldOnce\(card\.then\)\.map\(\(piece, k\) => \(piece\.bold \? <strong key=\{k\}>\{boundText\(piece\.text, "bubble"\)\}<\/strong> : <Fragment key=\{k\}>\{boundText\(piece\.text, "bubble"\)\}<\/Fragment>\)\)/, "연결 카드 뒤 말풍선");
     for (const file of ["components/talk-compare-card.tsx", "components/talk-compare-all.tsx"]) {
       const source = read(file);
-      for (const part of ["compare.line", "row.name", "row.value", "item.name", "item.sub"]) {
+      for (const part of ["compare.line", "row.name", "row.value", "item.sub"]) {
         assert.ok(source.includes(`boundText(${part})`), `${file}: ${part}`);
         assert.ok(!new RegExp(`\\{${part.replace(".", "\\.")}\\}`).test(source), `${file}: ${part} 를 묶지 않고 그리는 곳`);
       }
+      // 줄 이름은 픽 알약과 함께 PickName(components/talk-pick-name.tsx)이 boundText · boundTextWithTag 로 그린다(2026-12-11)
+      assert.ok(source.includes("name={item.name}") && !/[^=]\{item\.name\}/.test(source), `${file}: item.name 은 PickName 으로`);
     }
+    const pickName = read("components/talk-pick-name.tsx");
+    assert.ok(pickName.includes("{boundText(name)}") && pickName.includes("boundTextWithTag(name, tag)") && !/\{name\}/.test(pickName), "PickName: 줄 이름은 늘 묶어 그린다");
     for (const text of REAL) assert.ok(!customerText(text).includes(WJ), "저장 · 복사 글에는 묶음 글자가 없다");
     for (const file of ["app/plan/talk/Talk.tsx", "app/plan/talk/TalkCards.tsx", "components/talk-compare-card.tsx", "components/talk-compare-all.tsx"]) assert.ok(!read(file).includes("bindLineBreaks("), `${file}: 글자 묶음만(bindLineBreaks)으로 그리는 곳 — boundText 로`);
   });
@@ -286,7 +290,7 @@ async function main() {
    *      (아) 셈 말(표 numberWords — 한 · 두 · 세 …) + 빈칸 + 세는 말(표 counters — 곳 · 가지 · 개 …)로 시작하는 낱말은 한 묶음. 숫자 + 세는 말('4곳')은 원래 한 낱말
    *      (자) 꺾쇠 제목(<…> · 〈…〉 · 《…》)과 낱말 셋 이하의 괄호 무리는 통째로 한 묶음. 앞 낱말 끝에 붙은 여는 괄호는 앞에서 나눌 수 있다(사이는 <wbr>)
    *      (차) 묶음 바로 뒤의 빈칸 하나는 따로 '사이 빈칸' 조각(gap) — 화면은 white-space: normal 로 그린다. WebKit 은 묶음 경계를 줄바꿈 자리로 보고 pre-wrap 말풍선에서 빈칸이 다음 줄 첫머리에 남는다
-   *      (카) 픽 이유는 마지막 두 낱말을 줄이 안 바뀌는 빈칸으로(마지막 줄에 낱말 하나만 남지 않게 — text-wrap: balance 는 앱 최소 iOS 15 에서 안 된다)
+   *      (카) 픽 알약은 줄 이름 끝 낱말과 한 묶음(알약만 홀로 다음 줄에 서지 않게 — 이유 글은 2026-12-11 사장님 결정으로 카드에 없다)
    *    말뭉치 = 12 · 13차 글 그대로(확인 화면 ?wrap=1 에도 있다) + 확인 화면 글 모두
    */
   rule("7) 짧은 말 둘 + 숫자 · 셈 말 + 세는 말 · 꺾쇠 제목 · 짧은 괄호 무리는 한 묶음 · 묶음 뒤 빈칸은 사이 빈칸 조각 · 픽 이유 끝 두 낱말 — 폭 상한 이하일 때", () => {
@@ -383,16 +387,25 @@ async function main() {
       }
     }
     assert.ok(groups >= 8 && pairs >= 3 && counters >= 2, `잰 무리 ${groups} · 짧은 말 둘 ${pairs} · 셈 말 ${counters}`);
-    // (카) 픽 이유 — 마지막 두 낱말 한 묶음 · 카드와 모두 보기가 같은 함수로 그린다
-    assert.ok(mod!.keepLastWords, "keepLastWords");
-    const reason = mod!.keepLastWords!("값이 같은 곳 중 후기가 가장 많아요(9개)");
-    assert.ok(runsOf(reason).some((run) => run.keep && plainRun(run) === `가장${NBSP}많아요(9개)`), JSON.stringify(runsOf(reason)));
-    assert.equal(mod!.keepLastWords!("짧아요"), "짧아요", "낱말 하나면 그대로");
-    assert.equal(mod!.keepLastWords!(`가${"나".repeat(14)} ${"다".repeat(12)}`).includes(NBSP), false, "두 낱말이 상한을 넘으면 그대로");
+    // (카) 픽 알약 — 2026-12-11 사장님 결정으로 이유 글은 카드 · 모두 보기에 없다(말풍선만). 알약은 줄 이름 끝 낱말과 한 묶음(알약만 홀로 다음 줄에 서지 않게) · 카드와 모두 보기가 같은 부품
+    assert.ok(mod!.tagTailRuns, "tagTailRuns");
+    const tagged = (text: string) => { const out = mod!.tagTailRuns!(text); return { head: out.runs.map((run) => run.text).join(""), tail: out.tail, gapBefore: out.runs.at(-1)?.gap ?? false }; };
+    const strip = (text: string | null) => (text ?? "").replace(/\u2060/g, "").replace(/\u00a0/g, " ");
+    // 끝 묶음은 lineBreakRuns 의 묶음을 가르지 않는다 — 통째로 알약과 묶거나(폭 상한 이하), 넓으면 묶지 않는다(알약은 사이 빈칸 뒤)
+    for (const name of ["가나세무회계(김가나 세무사)", "다라세무 (이다라 세무사)", "세무법인 아성 대구지점(강다영 세무사)", "가나오피스 서울 강남구청 직영점"]) {
+      const out = mod!.tagTailRuns!(name), whole = mod!.lineBreakRuns!(name.trim());
+      assert.equal(strip(out.runs.map((run) => run.text).join("") + (out.tail ?? "")).replace(/\s+/g, " "), strip(whole.map((run) => run.text).join("")).replace(/\s+/g, " "), `앞 묶음 + 끝 묶음 = 원래 글: ${name}`);
+      if (out.tail !== null) assert.ok(width(out.tail) + mod!.PICK_BADGE_EM! <= max && (whole.some((run) => run.keep && run.text === out.tail) || !/\s/.test(out.tail)), `끝 묶음은 한 묶음 · 한 낱말이고 폭 상한 이하: ${name} → ${out.tail}`);
+    }
+    const brand = tagged("코워크시티 · 지점 3곳");
+    assert.ok(strip(brand.tail).endsWith("3곳") && brand.gapBefore, `끝 낱말 앞 빈칸은 사이 빈칸 조각: ${JSON.stringify(brand)}`);
+    assert.deepEqual(tagged("짧아요"), { head: "", tail: "짧아요", gapBefore: false }, "낱말 하나면 그 낱말과 알약이 한 묶음");
+    const wide = `가${"나".repeat(14)} ${"다".repeat(12)}`;
+    assert.equal(tagged(wide).tail, null, "끝 낱말 + 알약이 폭 상한을 넘으면 묶지 않는다(옆으로 넘침 없음)");
     for (const file of ["components/talk-compare-card.tsx", "components/talk-compare-all.tsx"]) {
       const source = read(file);
-      assert.ok(source.includes("boundText(keepLastWords(item.pick))"), `${file}: 픽 이유는 boundText(keepLastWords(item.pick))`);
-      assert.ok(!/\{item\.pick\}/.test(source), `${file}: 픽 이유를 묶지 않고 그리는 곳`);
+      assert.ok(source.includes("<PickName lead={COMPARE_KEYCAPS[index]} name={item.name} pick={Boolean(item.pick)}"), `${file}: 줄 이름 + 알약은 PickName 한 부품`);
+      assert.ok(!/\{(boundText\()?(keepLastWords\()?item\.pick\)?\)?\}/.test(source), `${file}: 픽 이유 글(item.pick)을 그리는 곳`);
     }
     const view = read("components/bound-text.tsx");
     assert.match(view, /run\.gap \? <span data-gap="" style=\{GAP_STYLE\}>/, "boundText: 사이 빈칸 조각은 data-gap");
@@ -716,8 +729,8 @@ async function main() {
     // 그대로인 것 — 앞이 가름 글자('·')면 '·'로 시작하는 묶음을 만들지 않는다 · 숫자 든 끝 낱말은 예전 규칙(6번 '5자 넘는 말')
     assert.ok(!runsOf("카드 단말기 · 키오스크").some((run) => run.keep && plainRun(run).startsWith("·")), "가름 글자로 시작하는 묶음");
     assert.ok(!runsOf("신용평점이요 839점").some((run) => plainRun(run).includes(`신용평점이요${NBSP}839점`)), "숫자 든 끝 낱말은 그대로");
-    // 쓰는 곳 — 신청 카드 한 줄
-    assert.match(read("app/plan/talk/TalkApply.tsx"), /\{boundText\(tr\("apply\.card\.line"\)\)\}/, "신청 카드 한 줄은 boundText 로");
+    // 쓰는 곳 — 신청 카드 한 줄은 2026-12-11 사장님 결정으로 없어졌다(칸을 되풀이하는 도움 문장 — scripts/rule-card-text-plain.test.ts 5). 글 묶기는 위 줄들로 잰다
+    assert.doesNotMatch(read("app/plan/talk/TalkApply.tsx"), /apply\.card\.line/, "신청 카드 한 줄 없음");
   });
 
   /*
