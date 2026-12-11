@@ -35,7 +35,7 @@ async function main() {
   await rule("1) 9차 12 그대로 — 판교 한 곳과 가까운 성남 분당 세 곳", async () => {
     const { text } = await run("판교", ["코워크시티 판교 직영점", "코워크시티 성남 분당 3호점", "코워크시티 성남 분당 2호점", "코워크시티 성남 분당 1호점"]);
     const count = text.split("\n\n").find((line) => line.includes("모았어요")) ?? "";
-    assert.equal(count, "가격이 공개된 곳 4곳을 1년 이용료 기준으로 모았어요. 판교 한 곳과 가까운 성남 분당 세 곳이에요.", text);
+    assert.equal(count, "4곳을 1년 이용료 기준으로 모았어요. 판교 한 곳과 가까운 성남 분당 세 곳이에요.", text); // 25차: 찾은 수 문장은 첫 줄의 '가격이 공개된 곳'을 되풀이하지 않는다(scripts/rule-price-tail-plain.test.ts)
   });
 
   await rule("2) 표의 동네 이름 모두 × 동네 줄 0 · 1 · 2 × 밖 줄 0 · 1 · 3 — 두 무리를 맞는 수로, 모두 동네면 문장 없음", async () => {

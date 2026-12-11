@@ -80,7 +80,8 @@ export const PRICE_SAY = {
    * 출처 사이트는 카드 줄에 있으니 말풍선에 '출처:'를 덧붙이지 않는다(6차 11 · 19). 규칙 시험: scripts/rule-price-count-kind.test.ts
    */
   /* mix: 종류가 섞인 줄의 셈(kindTally — '카드 단말기 둘, 키오스크 둘') — 있으면 '{n}가지' 뒤 괄호에(short 는 '…, 이렇게 {n}가지 모두') 그 말(20차 16 — 수는 그대로) */
-  enough: (count: number, unit: string, places: number = count, guide = false, mix = "") => (guide ? `${placeWord(places)}이 안내하는 시세 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.` : places === count && !mix ? `가격이 공개된 곳 ${placeWord(count)}을 ${unit} 기준으로 모았어요.` : `가격이 공개된 곳 ${placeWord(places)}의 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.`),
+  /* enough 는 카드 앞 첫 줄('가격을 공개한 곳에서 …를 찾아봤어요.')의 말을 되풀이하지 않는다 — '5곳을 월 기장료 기준으로 모았어요.'(2026-12-11 점검 25차 · scripts/rule-price-tail-plain.test.ts) */
+  enough: (count: number, unit: string, places: number = count, guide = false, mix = "") => (guide ? `${placeWord(places)}이 안내하는 시세 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.` : places === count && !mix ? `${placeWord(count)}을 ${unit} 기준으로 모았어요.` : `${placeWord(places)}의 ${countMix(count, mix)}를 ${unit} 기준으로 모았어요.`),
   few: (count: number, places: number = count, guide = false, mix = "") => (guide ? `${placeWord(places)}이 안내하는 시세 ${mix ? countMix(count, mix) : kindWord(count)}만 찾았어요.` : places === count && !mix ? `가격이 공개된 곳은 ${placeWord(count)}만 찾았어요.` : `가격이 공개된 곳은 ${placeWord(places)}만 찾았어요(${mix ? `${count}가지: ${mix}` : `${count}가지`}).`),
   /*
    * 물은 만큼 못 찾았을 때의 찾은 수 문장 — 이번 말이 N곳 · 비교를 물었는데 서로 다른 곳이 max(N, 2)보다 적으면(2026-12-10 점검 7차 14 · 16 · 19).
@@ -181,7 +182,9 @@ export function shownRanking<T extends PriceRow>(row: Pick<PricedService, "unit"
   // 보이는 줄을 한 부가세 기준으로(oneVatBasis — 16차 13: '포함' 줄과 '별도' 줄이 한 목록에 섞여 숫자 그대로 견줬다)
   // 종류가 섞인 카드는 종류가 먼저 — 표의 종류 순서(rowKinds · 20차 16)
   const order = name ? rowKinds(row).map((kind) => kind.label) : [];
-  return rankRows(oneVatBasis(rankRows(withVat, row.unit, { area, target, name, order }).rows.slice(0, COMPARE_LIMITS.items)), row.unit, { area, target, name, order });
+  // 줄이 속한 업체 — 지점을 여럿 둔 출처(코워크시티 · 작심스페이스)의 줄은 이름이 그 출처 표 이름으로 시작한다. 모음 사이트(찾아줘세무사)의 줄은 아니다 — 같은 값 지점이면 그 업체가 픽(25차 10)
+  const brand = (item: T) => (row.sources ?? []).find((source) => hostOf(source.url.replace(/\{[^}]*\}/g, "x")) === hostOf(item.url) && squash(item.name).startsWith(squash(source.name)))?.name ?? "";
+  return rankRows(oneVatBasis(rankRows(withVat, row.unit, { area, target, name, order, brand }).rows.slice(0, COMPARE_LIMITS.items)), row.unit, { area, target, name, order, brand });
 }
 /** 줄 → 곳 수 — places 줄은 업체 · 지점마다, 그 밖에는 사이트마다 한 곳. guide: 모든 줄이 사이트 안내 시세 */
 export function placeTally(rows: readonly PriceRow[]): { rows: number; places: number; guide: boolean } {
@@ -253,7 +256,9 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
   // 길잡이 한 문장 — 픽 · 같은 값 · 부가세 기준을 몰라 못 정함 가운데 하나(찾은 수 문장 바로 다음 · lib/providers/rank.ts pickSentence · 2026-12-10 점검 11차)
   // 업체 값 줄과 한 사이트의 시세 · 범위 줄이 함께면 길잡이 끝에 그 줄이 시세라는 한 문장(17차 19 · goingRateLine)
   const guide = [pickSentence(ranked, { ...guideWords(row), close: tieClose(row, ranked.rows[0]?.kind), brief: tally.places <= 1 }), goingRateLine(ranked.rows)].filter(Boolean).join(" ");
-  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, guide, cautionsFor(row, kinds).length ? PRICE_SAY.cautions(cautionsFor(row, kinds)) : "", next, more].filter(Boolean).join("\n\n");
+  // 주의 줄 — 부가세가 따로인지 묻는 줄(표 vatCautions)은 보이는 줄 가운데 부가세 기준을 모르는 줄이 있을 때만(25차 13 · cautionsFor)
+  const cautions = cautionsFor(row, kinds, ranked.rows);
+  return [intro, opts.carried ?? "", opts.widened ?? "", opts.near ? `${head} ${opts.near}` : head, guide, cautions.length ? PRICE_SAY.cautions(cautions) : "", next, more].filter(Boolean).join("\n\n");
 }
 
 /** 길잡이 문장의 말 — 줄의 곳 이름은 출처 표 이름(그 사이트가 표에 등록됐을 때 · 없으면 빈 글 — pickSentence 가 줄 이름 · 사이트 이름으로), 종류의 '… 값' 말은 표의 value(없으면 '{종류} 값') — 2026-12-10 점검 13차 13 */
