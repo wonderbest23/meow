@@ -1,6 +1,7 @@
 import raw from "../../data/talk/business-line.json";
 import services from "../../data/providers/services.json";
 import { BUSINESS_KINDS } from "../plan-builder/business-kinds";
+import { isIntentLine } from "./light-questions";
 
 /*
  * 사업과 상관없는 말에 답한 뒤 붙이는 '사업으로 잇는 한 줄' — 문장은 표(data/talk/business-line.json) 한 곳에서 코드가 만든다.
@@ -63,20 +64,58 @@ export const SAVED_ASIDE_HEAD = "[지금 이야기하는 사업 아님]";
 const SAVED_ASIDE_NOTE = "The founder has talked about other kinds of business in this conversation and did not bring up this saved business in their latest message, so it is not the current topic. It is background only: do not tie your answer to it - do not name it, its products or its kind, and do not give advice for it - unless the founder brings it up.";
 const ASIDE_JOIN = " / ";
 const savedNames = (business: { title: string; about?: string }) => [business.title, business.about ?? ""].map((name) => name.replace(/\s+/g, " ").trim()).filter(Boolean);
+/** 글이 그 사업(이름 · 첫 사업 문장)을 이름 그대로 말하는가 */
+const namesByName = (text: string, names: readonly string[]) => {
+  const plain = squash(text);
+  return names.some((name) => squash(name).length >= 2 && plain.includes(squash(name)));
+};
 /** 글이 그 사업(이름 · 첫 사업 문장)을 말하는가 — 이름이 그대로 들었거나, 세부 업종 사전의 종류가 그 사업의 종류와 겹칠 때(맡기려는 서비스 이름은 먼저 지운다 — kindsIn) */
 export function namesBusiness(text: string, names: readonly string[]): boolean {
-  const plain = squash(text);
-  if (names.some((name) => squash(name).length >= 2 && plain.includes(squash(name)))) return true;
+  if (namesByName(text, names)) return true;
   const own = kindsIn(names.join("\n"));
   if (!own.size) return false;
   return [...kindsIn(text)].some((kind) => own.has(kind));
+}
+
+/*
+ * 이번 말이 말한 사업 — 사업 생각을 밝힌 말에는 그 사업으로 답한다(2026-12-11 손님 대화 점검 23차 2: 저장된 '중고 명품 가방'과 같은 말을 다시 한 차례가
+ *   '이미 있는 사업'으로 다뤄져 첫마디가 없었고, 답은 앞 차례 꽃집 질문을 가리켰다). 아래 셋이 이 한 곳의 판단을 쓴다:
+ *   ① 첫마디 문(lib/talk/biz-opening.ts businessOpening) — '이미 물었다'는 바로 앞 답이 같은 사업 종류의 첫마디일 때만(sameBusiness). 저장된 사업은 보지 않는다
+ *   ② '사업 아님' 표시(savedBusinessInPlay) — 이번 말이 사업을 말하면(statesBusiness) 그 사업과 저장된 사업이 다른 종류라고 코드가 보일 때만(provablyOther) 붙인다
+ *   ③ 저장된 사업 거르기(lib/talk/customer-words.ts dropSavedBusinessTie) — 이번 말이 사업을 말한 차례에는 저장된 사업을 이름으로만 찾는다(namesSavedBusiness)
+ * 규칙 시험: scripts/rule-reply-about-this-business.test.ts
+ */
+/** 이번 말이 사업을 말하는가 — 세부 업종 사전의 종류가 있거나, 뜻을 밝힌 말('~려고요' · '~싶어요' · '~준비 중이에요')일 때 */
+export function statesBusiness(message: string): boolean {
+  return kindsIn(message).size > 0 || isIntentLine(message);
+}
+/** 두 글이 같은 사업을 말하는가 — 한쪽이 다른 쪽을 그대로 품거나, 둘 다 사업 종류가 있고 겹칠 때. 종류를 모르면 같다고 보지 않는다 */
+export function sameBusiness(a: string, b: string): boolean {
+  if (namesByName(a, [b]) || namesByName(b, [a])) return true;
+  const left = kindsIn(a), right = kindsIn(b);
+  return [...left].some((kind) => right.has(kind));
+}
+/** 이번 말이 그 사업과 다른 사업을 말한다고 코드가 보일 수 있는가 — 둘 다 사업 종류가 있고 겹치지 않을 때만 */
+function provablyOther(message: string, names: readonly string[]): boolean {
+  const mine = kindsIn(message), own = kindsIn(names.join("\n"));
+  return mine.size > 0 && own.size > 0 && ![...mine].some((kind) => own.has(kind));
+}
+/**
+ * 글이 저장된 사업을 말하는가(거르기용) — 이번 말이 사업을 말한 차례에는 이름(이름 · 첫 사업 문장)으로만: 그 차례의 답은 이번 말의 사업 이야기라,
+ * 종류 낱말(예: 쿠키 첫마디 보기의 '선물 가방 세트')로 저장된 사업(가방)의 문장으로 보지 않는다. 사업을 말하지 않은 차례(지식 질문)는 종류 낱말까지(#868)
+ */
+export function namesSavedBusiness(text: string, names: readonly string[], message: string): boolean {
+  return statesBusiness(message) ? namesByName(text, names) : namesBusiness(text, names);
 }
 /** 저장된 사업이 이 차례에 이야기할 사업인가 — said 는 이 대화에서 손님이 한 말(지난 말 + 이번 말) */
 export function savedBusinessInPlay(business: { title: string; about?: string }, said: readonly string[]): boolean {
   const names = savedNames(business);
   if (names.some((name) => businessIsCurrent(name, said))) return true;
   const latest = said.at(-1) ?? "";
-  return Boolean(latest) && namesBusiness(latest, names);
+  if (!latest) return false;
+  if (namesBusiness(latest, names)) return true;
+  // 이번 말이 사업을 말했는데 다른 사업이라고 보일 수 없으면(종류를 모름) 그 사업일 수 있다 — 표시를 붙이지 않는다
+  return statesBusiness(latest) && !provablyOther(latest, names);
 }
 /** 상태 덩어리에 싣는 표시 줄 — 저장된 사업이 지금 사업이 아닐 때만(아니면 빈 글) */
 export function savedAsideState(business: { title: string; about?: string } | null, said: readonly string[]): string {

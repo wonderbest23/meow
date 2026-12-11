@@ -13,7 +13,7 @@ import type { TalkToolContext } from "../lib/talk/tools";
  *   그 글은 지침 business 줄(lib/talk/prompt.ts GENERAL_BUSINESS)의 '사업을 저장한 뒤 그 차례에 나머지는 짐작이고 언제든 바꿀 수 있다고 말하고, 할 수 있는 일
  *   한두 가지를 권하고 어느 쪽부터 할지 물어라' 그대로다 — 저장 도구(save_facts)를 부른 차례에는 그 줄이 첫마디 규칙(biz-start)을 이겼고,
  *   도구 결과는 짐작 줄(guessed_by_service)과 '나머지는 제가 먼저 정해 둘게요' 말을 들고 왔다. 18차의 같은 말은 글을 쓴 뒤 도구를 불러 답을 다시 썼다(#863).
- * 칸: 첫 사업(저장된 사업 없음) · 둘째 다른 사업(저장된 사업이 다름) · 저장된 사업과 같음(첫마디 아님 — 예전 그대로) · 손님이 자세히 말함(첫마디 아님 — 예전 그대로) · 물음(첫마디 아님)
+ * 칸: 첫 사업(저장된 사업 없음) · 둘째 다른 사업(저장된 사업이 다름) · 저장된 사업과 같음(앞 답이 다른 사업이면 첫마디 — 23차 2 · 앞 답이 같은 사업 첫마디면 아님) · 손님이 자세히 말함(첫마디 아님 — 예전 그대로) · 물음(첫마디 아님)
  *   × 길: 도구 없음 · 글 먼저 뒤 도구 · 도구 먼저 · 도구 결과 뒤 이어 쓰기(짐작 문장 · 할 일 목록)
  * 가짜 AI 대본 · 메모리 저장소만(실제 AI 0원 · 운영 DB 없음)
  */
@@ -70,7 +70,7 @@ async function main() {
     const who = await owner(options.saved);
     const history = options.history ?? [];
     const events: TalkEvent[] = [];
-    const context = { ownerHash: who.ownerHash, planId: who.planId, said: [...history.filter((item) => item.role === "user").map((item) => item.text), message], store, remoteAvailable: false, now: () => new Date("2026-12-11T03:00:00Z"), emit: (event: TalkEvent) => events.push(event) } as TalkToolContext;
+    const context = { ownerHash: who.ownerHash, planId: who.planId, said: [...history.filter((item) => item.role === "user").map((item) => item.text), message], history, store, remoteAvailable: false, now: () => new Date("2026-12-11T03:00:00Z"), emit: (event: TalkEvent) => events.push(event) } as TalkToolContext;
     const seen: TurnMessage[][] = [];
     let at = 0;
     const model: TalkModel = async (request) => {
@@ -97,26 +97,28 @@ async function main() {
   await rule("1) 첫마디를 정하는 한 곳(lib/talk/biz-opening.ts businessOpening)이 있다", () => {
     assert.ok(gate && typeof gate.businessOpening === "function", "lib/talk/biz-opening.ts businessOpening 이 없다");
   });
-  await rule("2) 칸 — 첫 사업 · 둘째 다른 사업 · 셋째 다른 사업은 첫마디 / 같은 사업 · 자세히 말함 · 물음 · 앞 차례 말을 옮긴 저장은 첫마디 아님", () => {
+  await rule("2) 칸 — 첫 사업 · 둘째 다른 사업 · 셋째 다른 사업 · 저장된 사업과 같은 사업(앞 답이 다른 사업)은 첫마디 / 앞 답이 같은 사업 첫마디 · 자세히 말함 · 물음 · 앞 차례 말을 옮긴 저장은 첫마디 아님", () => {
     const opening = gate!.businessOpening;
-    assert.equal(opening({ message: FIRST, business: FIRST, saved: [] }), true, "첫 사업");
-    assert.equal(opening({ message: SECOND, business: SECOND, saved: ["동네에 작은 꽃집을 열고 싶어요", FIRST] }), true, "둘째 다른 사업(저장된 사업이 꽃집)");
-    assert.equal(opening({ message: THIRD, business: "성인 대상 영어 회화 스터디룸", saved: ["중고 명품 가방", SECOND] }), true, "셋째 다른 사업 · 문장 일부만 넘김");
-    assert.equal(opening({ message: SECOND, business: SECOND, saved: ["중고 명품 가방", SECOND] }), false, "저장된 사업과 같음");
-    assert.equal(opening({ message: SECOND, business: SECOND, saved: ["중고 명품 가방", ""] }), false, "저장된 사업 이름이 문장에 들어 있음");
-    assert.equal(opening({ message: DETAIL, business: DETAIL, saved: [] }), false, "자세히 말함(두 문장 · 숫자)");
-    assert.equal(opening({ message: "망원동에 예산 3천만 원으로 꽃집을 열고 싶어요", business: "꽃집", saved: [] }), false, "자세히 말함(숫자)");
-    assert.equal(opening({ message: ASK, business: "유튜브 편집", saved: [] }), false, "물음");
-    assert.equal(opening({ message: "동네 주민이랑 꽃다발 위주로 하려고요", business: FIRST, saved: [] }), false, "앞 차례 말을 옮긴 저장(답한 뒤)");
-    assert.equal(opening({ message: "알바생이랑 근로계약서를 쓰려고 하는데 서명을 받을 수 있게 해 주세요", business: "알바생", saved: [] }), false, "부탁(뜻을 밝힌 말로 끝나지 않음)");
+    // 2026-12-11 점검 23차 2: '이미 물었다'는 저장된 사업이 아니라 바로 앞 답(asked)이 같은 사업 종류의 첫마디일 때만(scripts/rule-reply-about-this-business.test.ts)
+    const FLOWER_OPENING = "동네에 작은 꽃집을 열고 싶으시군요. 건너뛰셔도 돼요.\n\n1. 손님은 누구인가요? (동네 주민 · 근처 직장인 · 선물 손님)\n2. 어떻게 팔고 싶으세요? (가게 판매 · 꽃 구독 · 배달)";
+    assert.equal(opening({ message: FIRST, business: FIRST }), true, "첫 사업");
+    assert.equal(opening({ message: SECOND, business: SECOND, asked: FLOWER_OPENING }), true, "둘째 다른 사업(앞 답이 꽃집 첫마디)");
+    assert.equal(opening({ message: THIRD, business: "성인 대상 영어 회화 스터디룸", asked: SHAPE }), true, "셋째 다른 사업 · 문장 일부만 넘김");
+    assert.equal(opening({ message: SECOND, business: SECOND, asked: FLOWER_OPENING }), true, "저장된 사업과 같아도 앞 답이 다른 사업이면 첫마디(23차 2)");
+    assert.equal(opening({ message: SECOND, business: SECOND, asked: SHAPE }), false, "앞 답이 같은 사업 첫마디 — 이미 물음");
+    assert.equal(opening({ message: DETAIL, business: DETAIL }), false, "자세히 말함(두 문장 · 숫자)");
+    assert.equal(opening({ message: "망원동에 예산 3천만 원으로 꽃집을 열고 싶어요", business: "꽃집" }), false, "자세히 말함(숫자)");
+    assert.equal(opening({ message: ASK, business: "유튜브 편집" }), false, "물음");
+    assert.equal(opening({ message: "동네 주민이랑 꽃다발 위주로 하려고요", business: FIRST }), false, "앞 차례 말을 옮긴 저장(답한 뒤)");
+    assert.equal(opening({ message: "알바생이랑 근로계약서를 쓰려고 하는데 서명을 받을 수 있게 해 주세요", business: "알바생" }), false, "부탁(뜻을 밝힌 말로 끝나지 않음)");
   });
 
   // ── 2. 저장 도구(save_facts) — 첫마디 차례에는 저장 · 짐작을 말하지 않는다 ──
-  const direct = async (message: string, input: Record<string, unknown>, saved?: string, base = false) => {
+  const direct = async (message: string, input: Record<string, unknown>, saved?: string, base = false, history: Array<{ role: "user" | "assistant"; text: string }> = []) => {
     const who = await owner(saved);
     const tool = (base ? TALK_TOOLS : tools(Boolean(who.planId))).find((item) => item.name === "save_facts")!;
     const say: string[] = [];
-    const context = { ownerHash: who.ownerHash, planId: who.planId, said: [message], store, remoteAvailable: false, now: () => new Date("2026-12-11T03:00:00Z"), emit: () => {}, turn: { message, say, question: "", cards: 0 } } as unknown as TalkToolContext;
+    const context = { ownerHash: who.ownerHash, planId: who.planId, said: [message], history, store, remoteAvailable: false, now: () => new Date("2026-12-11T03:00:00Z"), emit: () => {}, turn: { message, say, question: "", cards: 0 } } as unknown as TalkToolContext;
     const out = await tool.run!(context, input, "t1") as Record<string, unknown>;
     return { out, say: say.filter(Boolean), context, before: who.planId };
   };
@@ -138,10 +140,14 @@ async function main() {
     assert.doesNotMatch(JSON.stringify(got.out), /guessed_by_service|꽃/, `AI 에게 옛 사업 줄 · 짐작 줄: ${JSON.stringify(got.out)}`);
     assert.equal(got.context.planId, got.before, "저장된 사업을 바꾸지 않는다");
   });
-  await rule("5) 저장된 사업과 같은 사업 — 첫마디 아님(예전 그대로: 저장한 것 없음 메모 · 첫마디 표시 없음)", async () => {
+  await rule("5) 저장된 사업과 같은 사업 — 앞 답이 그 사업 첫마디가 아니면 첫마디(23차 2: 첫마디 메모 · 저장된 사업 그대로) / 앞 답이 그 사업 첫마디면 첫마디 아님(저장한 것 없음 메모)", async () => {
     const got = await direct(SECOND, { business: SECOND }, SECOND);
-    assert.notEqual((got.context.turn as { opening?: boolean }).opening, true, "같은 사업은 첫마디가 아니다");
-    assert.match(String(got.out.note ?? ""), /Nothing was saved: a business is already saved/, `예전 메모 그대로: ${JSON.stringify(got.out)}`);
+    assert.equal((got.context.turn as { opening?: boolean }).opening, true, "저장된 사업과 같아도 첫마디");
+    assert.match(String(got.out.note ?? ""), /first line about this business/, `첫마디 메모: ${JSON.stringify(got.out)}`);
+    assert.equal(got.context.planId, got.before, "저장된 사업을 바꾸지 않는다");
+    const again = await direct(SECOND, { business: SECOND }, SECOND, false, [{ role: "user", text: SECOND }, { role: "assistant", text: SHAPE }]);
+    assert.notEqual((again.context.turn as { opening?: boolean }).opening, true, "같은 사업 첫마디를 이미 물었다");
+    assert.match(String(again.out.note ?? ""), /Nothing was saved: a business is already saved/, `예전 메모 그대로: ${JSON.stringify(again.out)}`);
   });
   await rule("6) 손님이 자세히 말함 — 첫마디 아님(예전 그대로: 사업을 만들고 '적어 뒀어요' 한 줄 · 사업 상태를 돌려줌)", async () => {
     const got = await direct(DETAIL, { business: DETAIL });
@@ -186,8 +192,8 @@ async function main() {
     assert.doesNotMatch(got.text, GUESS_TALK, `저장 · 짐작 알림: ${JSON.stringify(got.text)}`);
     assert.ok(got.text.startsWith("중고 명품 가방을 온라인으로 파는 일이시군요."), "되짚기는 남는다");
   });
-  await rule("13) 저장된 사업과 같은 사업 — 첫마디 아님: 도구 뒤 AI 가 예전처럼 이어 쓴다", async () => {
-    const got = await turn(SECOND, [{ text: "네, 이어서 볼게요.", calls: save({ business: SECOND }) }, { text: "무엇부터 할까요?" }], { saved: SECOND });
+  await rule("13) 앞 답이 같은 사업 첫마디(저장된 사업도 같음) — 첫마디 아님: 도구 뒤 AI 가 예전처럼 이어 쓴다", async () => {
+    const got = await turn(SECOND, [{ text: "네, 이어서 볼게요.", calls: save({ business: SECOND }) }, { text: "무엇부터 할까요?" }], { saved: SECOND, history: [{ role: "user", text: SECOND }, { role: "assistant", text: SHAPE }] });
     assert.equal(got.calls, 2, "예전 그대로 결과를 받아 이어 쓴다");
     assert.ok(got.text.includes("무엇부터 할까요?"));
   });

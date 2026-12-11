@@ -1,6 +1,7 @@
 import raw from "../../data/talk/light-questions.json";
-import { dropFillerSentences, isAsking, isIntentLine, sentenceCount } from "./light-questions";
-import { loadBusiness, saveFacts, startBusiness } from "./business";
+import { dropFillerSentences, hasLightQuestions, isAsking, isIntentLine, LIGHT_QUESTION, sentenceCount } from "./light-questions";
+import { saveFacts, startBusiness } from "./business";
+import { sameBusiness } from "./business-line";
 import { detectPii } from "./pii";
 import { saidByFounder, type TalkTool } from "./tools";
 
@@ -12,7 +13,7 @@ import { saidByFounder, type TalkTool } from "./tools";
  *   할 수 있는 일 한두 가지를 권하고 어느 쪽부터 할지 물어라' 그대로다. 저장 도구(save_facts)를 부른 차례에는 그 줄이 biz-start(첫마디 모양)를 이겼다 —
  *   도구 결과가 짐작 줄(guessed_by_service)과 '나머지는 제가 먼저 정해 둘게요' 말을 들고 왔다. 18차의 같은 말은 글을 쓴 뒤 도구를 불러 답을 다시 썼다(두 번 — #863).
  * 그래서 한 곳에서 정한다: AI 가 save_facts 에 넘긴 사업 문장(business)이 이번 손님 말에서 왔고, 손님 말이 물음이 아니고(isAsking), 뜻을 밝힌 한 문장이고(isIntentLine),
- *   자세한 값이 없고(openingDetail · 두 문장 이상이면 자세함), 저장된 사업이 없거나 저장된 사업 문장과 다르면 그 차례는 첫마디다.
+ *   자세한 값이 없고(openingDetail · 두 문장 이상이면 자세함), 바로 앞 답이 같은 사업의 첫마디 질문이 아니면 그 차례는 첫마디다(저장된 사업과 같아도 — 23차 2).
  *   첫마디 차례에는 (lib/talk/tools.ts save_facts) 저장 · 짐작 말이 없고 짐작 줄을 AI 에게 돌려주지 않으며, 다른 사업이 저장돼 있으면 아무것도 저장하지 않는다.
  *   (lib/talk/engine.ts) 질문 모양 글이 이미 나갔으면 AI 를 다시 부르지 않고 닫고, 확정 답에서는 저장 · 짐작을 알리는 문장(표 filler)을 문장째 뺀다.
  * 이 문은 범용 비서(계획서 옵션 — 기본) 도구에만 건다(lib/talk/plan-optional.ts planOptionalTools). 옛 '계획서 먼저'(되돌리는 스위치 TALK_PLAN_FORCED=1)는 그 규칙 표 그대로 —
@@ -26,25 +27,31 @@ const DETAILS = TABLE.openingDetail.map((pattern) => new RegExp(pattern));
 export const BUSINESS_OPENING_NOTE: string = TABLE.openingNote;
 
 const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
-/** 같은 사업 문장인가 — 띄어쓰기 · 문장부호를 빼고 한쪽이 다른 쪽을 품는다 */
-function sameSentence(a: string, b: string): boolean {
-  const left = squash(a), right = squash(b);
-  return left.length >= 2 && right.length >= 2 && (left === right || left.includes(right) || right.includes(left));
+/** 앞 답의 되짚기 — 첫 질문 줄 앞 글(첫마디 답이 아니면 빈 글) */
+function openingAbout(reply: string): string {
+  if (!hasLightQuestions(reply)) return "";
+  const lines = reply.split("\n");
+  const at = lines.findIndex((line) => LIGHT_QUESTION.test(line));
+  return lines.slice(0, at < 0 ? 0 : at).join(" ").trim();
 }
 
 /**
  * 이번 차례가 이 사업의 첫마디인가.
- * message: 이번 손님 말 · business: AI 가 save_facts 에 넘긴 사업 문장 · saved: 저장된 사업의 이름과 손님이 말한 줄 값(없으면 빈 목록)
+ * message: 이번 손님 말 · business: AI 가 save_facts 에 넘긴 사업 문장 · asked: 바로 앞 답(없으면 빈 글)
+ * '이미 물었다'는 바로 앞 답이 같은 사업 종류(lib/talk/business-line.ts sameBusiness)의 첫마디 질문일 때만 — 저장된 사업은 보지 않는다.
+ *   2026-12-11 점검 23차 2: 저장된 사업(예전 차례의 중고 명품 가방)과 같은 말을 긴 대화에서 다시 했더니(앞 답은 꽃집 첫마디) '같은 사업 → 첫마디 아님'이 되어
+ *   save_facts 가 '이미 저장된 사업' 메모를 돌려줬고, 답은 가방을 되짚지 않고 앞 꽃집 질문을 가리켰다. 규칙 시험: scripts/rule-reply-about-this-business.test.ts
  */
-export function businessOpening(input: { message?: string; business?: string; saved?: readonly string[] }): boolean {
+export function businessOpening(input: { message?: string; business?: string; asked?: string }): boolean {
   const message = (input.message ?? "").trim(), business = (input.business ?? "").trim();
   if (!message || !business) return false;
   // 사업 문장이 이번 손님 말에서 온 것 — 앞 차례 말을 옮긴 것(답한 뒤 저장)은 첫마디가 아니다
   if (!squash(message).includes(squash(business))) return false;
   if (isAsking(message) || !isIntentLine(message)) return false;
   if (sentenceCount(message) > 1 || DETAILS.some((pattern) => pattern.test(message))) return false;
-  // 저장된 사업과 같은 사업이면 첫마디가 아니다(예전 그대로)
-  return !(input.saved ?? []).some((value) => sameSentence(value, business));
+  // 바로 앞 답이 같은 사업의 첫마디 질문이면 이미 물었다
+  const about = openingAbout(input.asked ?? "");
+  return !(about && sameBusiness(about, message));
 }
 
 /** 첫마디 차례의 확정 답 — 저장 · 짐작을 알리는 문장(표 filler)은 어디에 있든 문장째 뺀다 */
@@ -67,8 +74,9 @@ export function withBusinessOpening(base: TalkTool): TalkTool {
       const business = text(input.business);
       const existed = Boolean(context.planId);
       if (!business) return run(context, input, callId);
-      const saved = existed ? await loadBusiness(context.store, context.ownerHash, context.planId).catch(() => null) : null;
-      if (!businessOpening({ message: context.turn?.message, business, saved: saved ? [saved.business.title, saved.business.about ?? ""] : [] })) return run(context, input, callId);
+      // 바로 앞 답 — 같은 사업의 첫마디를 이미 물었는지만 본다(저장된 사업은 보지 않는다 · 2026-12-11 점검 23차 2)
+      const asked = [...(context.history ?? [])].reverse().find((item) => item.role === "assistant")?.text ?? "";
+      if (!businessOpening({ message: context.turn?.message, business, asked })) return run(context, input, callId);
       if (context.turn) context.turn.opening = true;
       if (detectPii(business)) return run(context, input, callId);
       const said = [...context.said, ...(context.adopted ?? [])];
