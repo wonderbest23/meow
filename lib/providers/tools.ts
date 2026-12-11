@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { domainToUnicode } from "node:url";
 import notSources from "../../data/providers/not-price-sources.json";
+import servicesRaw from "../../data/providers/services.json";
 import { STATUS_WORDS } from "../agent/status-words";
 import { applyCard } from "../apply/card";
 import { APPLY_AFTER_COMPARE } from "../apply/copy";
@@ -310,6 +311,16 @@ export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly
   return { kept, wrong: rows.length - kept.length };
 }
 
+/*
+ * 카드 제목 — '<지역> <이름> 가격'. 이름이 이미 값 말(표 data/providers/services.json cardTitle.priceEnds — 비용 · 요금 · 기장료 …)로 끝나면 '가격'을 덧붙이지 않는다.
+ * 2026-12-11 손님 대화 점검 26차 B: '법인 설립 대행 비용 가격' · '상표 출원 비용 가격'. 규칙 시험: scripts/rule-card-title-one-price-word.test.ts
+ */
+const CARD_TITLE = (servicesRaw as { cardTitle: { tail: string; priceEnds: string[] } }).cardTitle;
+const PRICE_END = new RegExp(`(?:${CARD_TITLE.priceEnds.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`);
+export function priceCardTitle(region: string, label: string): string {
+  const name = `${region ? `${region} ` : ""}${label}`.trim();
+  return PRICE_END.test(name) ? name : `${name} ${CARD_TITLE.tail}`;
+}
 /**
  * 비교 카드 — 표 칸 없이 업체 줄만(이름 · 가격 · 출처 사이트, 누르면 출처). 가격(sub)과 출처 사이트(source)는 따로 — 화면이 가격을 자르지 않고 출처는 제 줄에(2026-12-09 점검 5차 10)
  * 줄 순서 · 첫 줄의 믿을 수 있는 픽(pick — 이유 한 줄) · 후기 수(reviews)는 한 문(shownRanking)에서. 설명 줄에 순서 말(저렴한 순 …)
@@ -322,7 +333,7 @@ export function priceCompareCard(row: PricedService, label: string, region: stri
   //   종류를 모르는 줄(표의 표시 말이 둘 이상 · 없음)은 한 무리로 서므로(rankRows) 그 무리도 이름 줄을 가진다 — 앞 무리 이름 아래에 들어가 보이지 않게
   const mixed = new Set(items.map((item) => item.kind ?? "")).size > 1 && items.some((item) => item.kind);
   const line = PRICE_SAY.line(unit, items.length, tally.places, tally.guide, mixed ? "" : orderText(ranked));
-  return compareCard({ emoji: row.emoji, title: `${region ? `${region} ` : ""}${label} 가격`, line, columns: ["", ""], rows: [], items: items.map((item, index) => ({ name: item.name, sub: item.price, source: shownHost(hostOf(item.url)), url: item.url, ...(item.reviews !== undefined ? { reviews: item.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}), ...(mixed ? { kind: item.kind || PRICE_SAY.otherKind } : {}) })), ...(after ? { after } : {}) }, id);
+  return compareCard({ emoji: row.emoji, title: priceCardTitle(region, label), line, columns: ["", ""], rows: [], items: items.map((item, index) => ({ name: item.name, sub: item.price, source: shownHost(hostOf(item.url)), url: item.url, ...(item.reviews !== undefined ? { reviews: item.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}), ...(mixed ? { kind: item.kind || PRICE_SAY.otherKind } : {}) })), ...(after ? { after } : {}) }, id);
 }
 
 type SearchFn = (context: TalkToolContext, query: string) => Promise<unknown>;

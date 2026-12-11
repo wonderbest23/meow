@@ -315,7 +315,6 @@ export function pickSentence<T extends RankRow>(ranked: Ranked<T>, options: Sent
   const valueOf = (kind: string) => options.value?.(kind) || fill(PICK_TEXT.guide.value, { kind });
   return `${core} ${apartLine(ranked.apart.map(valueOf))}`;
 }
-/** '함께 보이는 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은 맡기는 일이 달라 그대로 견주기는 어려워요.' */
 /** 한 업체 값이 아닌 줄 — 한 사이트의 안내 시세(count guide) · 범위('최저 … 최고' · '5만~10만 원') */
 export const isGoingRate = (row: RankRow) => row.count === "guide" || RANGE.test(row.price);
 /**
@@ -327,9 +326,12 @@ export function goingRateLine(rows: readonly RankRow[]): string {
   if (!rates.length || rates.length === rows.length) return "";
   return fill(PICK_TEXT.guide.goingRate, { names: joinAnd([...new Set(rates.map((row) => row.name))]) });
 }
+/**
+ * 다른 종류 줄이 함께 보일 때 한 문장 — '종류가 다른 줄은 맡기는 일이 달라서 값을 바로 비교하기는 어려워요.'(표 guide.singleOthers).
+ * 다른 종류 이름은 늘어놓지 않는다 — 카드가 종류 이름 줄로 이미 보여 준다(2026-12-11 점검 26차 C · scripts/rule-mixed-kind-plain.test.ts). 다른 종류가 없으면 빈 글
+ */
 function apartLine(values: readonly string[]): string {
-  const words = joinAnd(values);
-  return words ? fill(PICK_TEXT.guide.singleOthers, { othersEun: `${words}${hasFinalConsonant(words) ? "은" : "는"}` }) : "";
+  return values.some(Boolean) ? PICK_TEXT.guide.singleOthers : "";
 }
 function pickCore<T extends RankRow>(ranked: Ranked<T>, options: SentenceOptions<T> = {}): string {
   const first = ranked.rows[0];

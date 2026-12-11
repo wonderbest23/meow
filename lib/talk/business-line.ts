@@ -16,7 +16,7 @@ import { isIntentLine } from "./light-questions";
  *   ⑤ 확정 답: AI 가 표의 꼴(withBusiness · noBusiness)로 다른 문장을 쓰면 상태 덩어리가 준 문장으로 바꾼다
  * 규칙 시험: scripts/rule-off-topic-tail.test.ts · scripts/rule-steer-line-current-business.test.ts
  */
-const TABLE = raw as { head: string; withBusiness: string; noName: string; noBusiness: string; businessMax: number; stage: { running: string[]; preparing: string[]; runningWeak: string[] } };
+const TABLE = raw as { head: string; withBusiness: string; noName: string; noBusiness: string; businessMax: number; businessTurn: string[]; stage: { running: string[]; preparing: string[]; runningWeak: string[] } };
 export const BUSINESS_LINE_HEAD = TABLE.head;
 
 /*
@@ -172,16 +172,31 @@ const squash = (text: string) => text.replace(/\s+/g, "");
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** 표의 꼴로 쓴 잇는 줄 — '{아무 사업} 일로 도울 것이 있으면 말씀해 주세요.' · 사업 이름 없는 문장. AI 가 상태가 준 문장 대신 다른 이름을 달아도 이 꼴이면 그 문장으로 바꾼다 */
 const [withHead = "", withTail = ""] = TABLE.withBusiness.split("{business}");
-const SHAPED = new RegExp(`(?<=^|[\\s.!?])(?:${escape(withHead)}[가-힣0-9][가-힣0-9 ]{0,${TABLE.businessMax * 2}}?${escape(withTail)}|${escape(TABLE.noBusiness)})`, "g");
+const SHAPED_BODY = `${escape(withHead)}[가-힣0-9][가-힣0-9 ]{0,${TABLE.businessMax * 2}}?${escape(withTail)}|${escape(TABLE.noBusiness)}`;
+const SHAPED = new RegExp(`(?<=^|[\\s.!?])(?:${SHAPED_BODY})`, "g");
 const splitSentences = (text: string) => text.trim().split(/(?<=[.!?。])\s+/).filter(Boolean);
 /** 권유 문장 — 그 줄과 같은 문단에 덧붙은 '…하시면 … 드릴 수 있어요 / 드릴게요 / 말씀해 주세요' */
 const OFFER = /(?:시면|면)\s[^.!?]*(?:드릴\s?수\s?있어요|드릴게요|드려요|말씀해\s?주세요)[.!]?$/;
 
+/*
+ * 이번 말이 사업 질문인가 — 판단은 이 한 곳(표 data/talk/business-line.json businessTurn + 맡길 서비스 이름 data/providers/services.json).
+ * 2026-12-11 손님 대화 점검 26차 D: "부가세 간이과세자는 세금계산서를 발행할 수 있어요?"의 답 끝에 '사업 준비로 도울 것이 있으면 말씀해 주세요.' —
+ *   그 줄은 사업과 상관없는 말에 답한 차례에만 쓴다. 코드가 붙이는 줄이 아니라(AI 가 상태 덩어리의 문장을 옮긴다) 확정 답(businessLineTail)이 사업 질문 차례에서 뺀다.
+ *   걸리지 않는 말(영화 · 요리 · 여행 …)은 예전 그대로 AI 가 판단한다. 규칙 시험: scripts/rule-steer-line-off-business-only.test.ts
+ */
+const BUSINESS_TURN = TABLE.businessTurn.map((pattern) => new RegExp(pattern));
+const SERVICE_TEST = new RegExp(SERVICE_NAMES.map(escapeName).join("|"), "i");
+export function businessTurn(message: string): boolean {
+  const said = message.replace(/\s+/g, " ");
+  return BUSINESS_TURN.some((test) => test.test(said)) || SERVICE_TEST.test(said);
+}
+
 /**
- * 확정 답의 끝 — 그 문장(line)이 답에 있으면 다른 곳의 그 문장은 빼고 맨 끝 문단에 그 한 문장만 둔다. 그 문장이 든 문단의 다른 권유 문장도 뺀다.
+ * 확정 답의 끝 — 사업 질문 차례(message — businessTurn)면 그 문장과 표의 꼴로 쓴 잇는 줄을 모두 뺀다(26차 D). 아니면 그 문장(line)이 답에 있으면 다른 곳의 그 문장은 빼고 맨 끝 문단에 그 한 문장만 둔다. 그 문장이 든 문단의 다른 권유 문장도 뺀다.
  * 그 문장이 없으면 그대로(사업 이야기 답 · 인사 — 손님 말을 코드가 가르지 않는다)
  */
-export function businessLineTail(text: string, line: string): string {
+export function businessLineTail(text: string, line: string, message = ""): string {
+  if (message && businessTurn(message)) return dropSteerLine(text, line);
   if (line) text = text.replace(SHAPED, () => line);
   if (!line || !squash(text).includes(squash(line))) return text;
   const paragraphs = text.split(/\n[ \t]*\n/).map((paragraph) => {
@@ -195,4 +210,15 @@ export function businessLineTail(text: string, line: string): string {
     return lines.join("\n");
   }).filter((paragraph) => paragraph.trim());
   return [...paragraphs, line].join("\n\n");
+}
+/** 잇는 줄 빼기 — 그 문장 · 표의 꼴로 쓴 줄을 앞 빈칸째 빼고, 빈 줄 · 빈 문단은 지운다. 다른 글은 그대로 */
+function dropSteerLine(text: string, line: string): string {
+  const pattern = new RegExp(`[ \\t]*(?:${[...(line ? [escape(line)] : []), SHAPED_BODY].join("|")})`, "g");
+  if (!pattern.test(text)) return text;
+  pattern.lastIndex = 0;
+  const paragraphs = text.split(/\n[ \t]*\n/).map((paragraph) => paragraph.split("\n").map((row) => {
+    const kept = row.replace(pattern, "");
+    return kept === row ? row : kept.trim() ? kept.replace(/^[ \t]+|[ \t]+$/g, "") : null;
+  }).filter((row): row is string => row !== null).join("\n")).filter((paragraph) => paragraph.trim());
+  return paragraphs.join("\n\n");
 }

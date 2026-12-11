@@ -1,5 +1,10 @@
 {
   "about": "가격을 공개한 업체 찾기 · 비교 · 신청의 서비스 표 — 한 곳. 새 서비스는 줄 하나를 더한다(코드 없음). 읽는 곳: lib/providers/services.ts · 규칙 시험: scripts/rule-priced-providers.test.ts · tieClose: 값이 같은 줄을 견줄 때 고르는 법 한 줄(종류마다 덮을 수 있다 — 직접 다니는 종류만 visited, '다니기' 말은 그 종류에만 · 2026-12-10 점검 12차 B) · products: 같은 페이지 · 같은 카드에 함께 오르는 상품 종류(법인 설립의 주식회사 · 유한회사 · 등기만 · 설립 + 주소 — 카드에는 모두 남고 픽 · 가장 저렴한 문장만 한 상품 줄끼리 견준다. kinds 와 달리 읽는 곳을 나누지 않고 줄을 거르지 않는다) · default: 손님이 종류 · 상품을 말하지 않았을 때 픽이 견주는 것(서비스에 하나까지) · marks: 줄 이름 · 가격 글에서 그것을 알아보는 말(names 에 더한다) — 12차 D · vatCautions: 주의 줄 가운데 부가세가 따로인지 묻는 줄(cautions 의 글 그대로 · 부가세 말만 든 한 줄) — 카드에 보이는 줄이 모두 부가세 기준을 스스로 말하면 싣지 않는다(lib/providers/services.ts cautionsFor · 2026-12-11 점검 25차 13 · scripts/rule-price-tail-plain.test.ts)",
+  "cardTitle": {
+    "about": "가격 비교 카드 제목 — '<지역> <서비스 · 종류 이름> 가격'. 이름이 priceEnds 의 값 말로 끝나면 tail 을 덧붙이지 않는다(2026-12-11 손님 대화 점검 26차 B: '법인 설립 대행 비용 가격' · '상표 출원 비용 가격'). 만드는 곳: lib/providers/tools.ts priceCardTitle · 규칙 시험: scripts/rule-card-title-one-price-word.test.ts",
+    "tail": "가격",
+    "priceEnds": ["가격", "비용", "요금", "값", "견적", "수수료", "기장료", "이용료", "대행료", "임대료", "사용료", "설치비", "제작비"]
+  },
   "services": [
     {
       "id": "tax",
