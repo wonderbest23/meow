@@ -163,7 +163,7 @@ async function main() {
     const retry = out.toolResults.find((item) => (item as { status?: string }).status === "retry") as { candidates: Array<{ url: string }> } | undefined;
     assert.ok(retry && retry.candidates.length === SEARCHED.length, "다시 할 때 검색에 나온 주소 목록");
     assert.ok(!out.cards.some((card) => card.kind === "compare"));
-    assert.ok(out.final.includes("가격을 올려 둔 곳은 없었어요"), out.final);
+    assert.ok(out.final.includes("가격을 공개한 곳은 없었어요"), out.final);
   });
 
   await rule("7) 찾는 말은 표의 틀 · 손님 지역 · 상한까지 · 검색 길이 없거나 음성이면 도구 없음 · 내장 검색 도구는 직접 찾는다", async () => {

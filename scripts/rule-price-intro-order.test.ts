@@ -19,9 +19,9 @@ async function main() {
     for (const label of labels) for (const region of ["", "부산 서면"]) {
       const what = `${region ? `${region} ` : ""}${label}`;
       assert.equal(PRICE_SAY.intro(region, label), `가격을 공개한 곳에서 ${what}${eul(what)} 찾아봤어요.`);
-      assert.equal(PRICE_SAY.noneIntro(region, label, ""), `가격을 공개한 곳에서 ${what}${eul(what)} 찾아봤지만, 가격을 올려 둔 곳은 없었어요.`);
+      assert.equal(PRICE_SAY.noneIntro(region, label, ""), `${what}${eul(what)} 찾아봤지만, 가격을 공개한 곳은 없었어요.`);
     }
-    assert.equal(PRICE_SAY.widenedIntro("서울 성수동", "서울 전체", "비상주 사무실"), "서울 성수동에는 가격을 올린 곳이 없어서, 서울 전체에서 비상주 사무실을 찾아봤어요.");
+    assert.equal(PRICE_SAY.widenedIntro("서울 성수동", "서울 전체", "비상주 사무실"), "서울 성수동에는 가격을 공개한 곳이 없어서, 서울 전체에서 비상주 사무실을 찾아봤어요.");
   });
   rule("2) 목적격 조사가 잇달아 오지 않는다", () => {
     for (const label of labels) for (const line of [PRICE_SAY.intro("광주 서구", label), PRICE_SAY.noneIntro("광주 서구", label, ""), PRICE_SAY.widenedIntro("광주 서구", "광주 전체", label)]) assert.doesNotMatch(line, /[을를] 가격을/, line);

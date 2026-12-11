@@ -159,7 +159,7 @@ async function main() {
     const tail = tools.priceTail(tax, taxRows, [], "", { label: "세무 기장료", region: "서울 강남구" });
     assert.ok(tail.includes("가장 저렴한 곳은 월 77,000원(부가세 포함)인 다세무회계(다 세무사)예요."), tail);
     assert.doesNotMatch(tail, /후기도/, "픽 줄에 후기 수가 없으면 후기 문장 없음");
-    assert.ok(tail.includes("금액은 세무사가 직접 올린 값이라 기준으로만 봐 주세요") && tail.includes("어느 세무사가 맞는지는 상담에서 확인하셔야 해요"), "세무사 주의 줄 그대로");
+    assert.ok(tail.includes("금액은 세무사가 직접 공개한 값이라 기준으로만 봐 주세요") && tail.includes("어느 세무사가 맞는지는 상담에서 확인하셔야 해요"), "세무사 주의 줄 그대로");
     const most = tools.priceTail(tax, [{ ...taxRows[2]!, reviews: 500 }, taxRows[0]!, taxRows[1]!], [], "", { label: "세무 기장료" });
     assert.ok(most.includes("다세무회계(다 세무사)예요. 후기도 500개로 가장 많아요."), most);
     const notMost = tools.priceTail(tax, [{ ...taxRows[2]!, reviews: 100 }, taxRows[0]!, taxRows[1]!], [], "", { label: "세무 기장료" });

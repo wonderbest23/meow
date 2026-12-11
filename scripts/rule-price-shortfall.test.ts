@@ -43,7 +43,7 @@ async function main() {
       if (places < Math.max(n, 2)) assert.match(text, SHORT, `${word} · ${places}곳: ${text}`);
       else assert.doesNotMatch(text, SHORT, `${word} · ${places}곳: ${text}`);
     }
-    assert.match(await turn("상표 출원", "브랜드 이름을 상표로 등록하고 싶어요. 변리사 비용을 세 곳 정도 비교해 주세요", 2), /값을 올려 둔 곳은 두 곳뿐이었어요\./);
+    assert.match(await turn("상표 출원", "브랜드 이름을 상표로 등록하고 싶어요. 변리사 비용을 세 곳 정도 비교해 주세요", 2), /값을 공개한 곳은 두 곳뿐이었어요\./);
   });
 
   await rule("2) 비교만 물음 — 한 곳이면 모자람, 두 곳 이상이면 없음", async () => {

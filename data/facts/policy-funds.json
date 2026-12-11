@@ -52,13 +52,14 @@
     }
   },
   "preOpening": {
-    "about": "아직 문을 열기 전(사업자등록 전) 손님이 정책자금 · 대출을 물을 때 답 첫 문단에 넣는 두 문장 — 2026-12-11 손님 대화 점검 24차 17. 단계 판단은 lib/talk/business-line.ts foundingStage(표 data/talk/business-line.json stage), 넣는 곳은 lib/facts/policy-funds.ts preOpeningTail. 예비창업자용 자금은 확인한 페이지가 없어 이름 · 금액을 적지 않고 공식 신청 사이트 · 전화(common.apply)에 물어보라고만 한다. already: AI 가 이미 같은 뜻을 말했는지 보는 문장 모양(겹치지 않게). 규칙 시험: scripts/rule-pre-opening-funds.test.ts",
+    "about": "아직 문을 열기 전(사업자등록 전) 손님이 정책자금 · 대출을 물을 때 답에 넣는 두 문장 — 2026-12-11 손님 대화 점검 24차 17. 단계 판단은 lib/talk/business-line.ts foundingStage(표 data/talk/business-line.json stage), 넣는 곳은 lib/facts/policy-funds.ts preOpeningTail — 답의 첫 문단 앞이 아니라 사업자등록 순서를 말한 문단(없으면 첫 문단) 바로 뒤(lib/talk/added-sentence.ts · 2026-12-11 점검 28차 17). prefounderShort: 답이 이미 신청 사이트 이름이나 전화(common.apply)를 말했으면 같은 안내를 두 번 넣지 않게 쓰는 짧은 문장. 예비창업자용 자금은 확인한 페이지가 없어 이름 · 금액을 적지 않고 공식 신청 사이트 · 전화(common.apply)에 물어보라고만 한다. already: AI 가 이미 같은 뜻을 말했는지 보는 문장 모양(겹치지 않게). 규칙 시험: scripts/rule-pre-opening-funds.test.ts",
     "fact": "소상공인정책자금 사이트의 회원가입은 '사업자 회원가입'(개인 사업자 · 법인 사업자 등 사업자번호가 있는 업체가 회원등록) — 신청 · 확인서 발급은 이 사이트에서 한다",
     "source": { "name": "소상공인정책자금 회원가입", "url": "https://ols.semas.or.kr/ols/man/SMAN030M/page.do" },
     "checked": "2026-12-11",
     "say": {
       "registration": "소상공인 정책자금은 사업자등록을 마친 뒤에 신청할 수 있어요.",
-      "prefounder": "아직 열기 전이라면 예비창업자도 받을 수 있는 지원이 있는지 소상공인정책자금 사이트나 전화 1533-0100에서 먼저 물어보세요."
+      "prefounder": "아직 열기 전이라면 예비창업자도 받을 수 있는 지원이 있는지 소상공인정책자금 사이트나 전화 1533-0100에서 먼저 물어보세요.",
+      "prefounderShort": "아직 열기 전이라면 예비창업자도 받을 수 있는 지원이 있는지 먼저 물어보세요."
     },
     "already": {
       "registration": "사업자\\s*등록(?!\\s*번호)[^.!?\\n]*(?:뒤|후|다음|마친|마치|하고\\s*나서|있어야|해야|부터|먼저)",

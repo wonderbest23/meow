@@ -52,7 +52,7 @@ async function main() {
     const mail = PRICED_SERVICES.find((row) => row.id === "mail-order-report")!;
     for (const text of [out.final, out.streamed]) {
       assert.doesNotMatch(text, /막혀|앞서 안내|다시 찾아 드릴까요/, text);
-      assert.match(text, /가격을 올려 둔 곳은 없었어요\./, text);
+      assert.match(text, /가격을 공개한 곳은 없었어요\./, text);
       assert.ok(mail.none && text.includes(mail.none.say), `확인된 다음 길(정부24): ${text}`);
     }
   });
@@ -68,7 +68,7 @@ async function main() {
         assert.equal(out.cards, 0, label);
         for (const text of [out.final, out.streamed]) {
           assert.doesNotMatch(text, /찾아볼게요|막혀|다시 찾아 드릴까요/, `${label}: ${text}`);
-          assert.match(text.split("\n\n")[0] ?? "", /찾아봤지만, 가격을 올려 둔 곳은 없었어요\.|가격을 올려 둔 곳은 없었어요\./, `${label}: ${text}`);
+          assert.match(text.split("\n\n")[0] ?? "", /찾아봤지만, 가격을 공개한 곳은 없었어요\.|가격을 공개한 곳은 없었어요\./, `${label}: ${text}`);
         }
         cells++;
       }
@@ -79,7 +79,7 @@ async function main() {
   await rule("3) 보여 주기를 빈 줄로 부른 차례 — 코드 줄 한 번(맡긴 답은 지워져 두 번 나오지 않는다)", async () => {
     const said = "통신판매업 신고를 대신 해 주는 곳과 비용을 알려 주세요";
     const out = await turn(said, "search_now", [{ calls: [{ id: "c1", name: FIND_PRICED, input: { service: "통신판매업 신고 대행" } }] }, { calls: [{ id: "c2", name: SHOW_PRICE_COMPARE, input: { service: "통신판매업 신고 대행", rows: [] } }] }]);
-    assert.equal((out.final.match(/가격을 올려 둔 곳은 없었어요/g) ?? []).length, 1, out.final);
+    assert.equal((out.final.match(/가격을 공개한 곳은 없었어요/g) ?? []).length, 1, out.final);
   });
 
   await rule("4) 코드가 읽은 줄로 카드를 낸 차례 — 맡긴 답은 쓰이지 않는다(카드 + 찾은 수)", async () => {

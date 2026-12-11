@@ -135,10 +135,10 @@ async function main() {
     const before = new Map(TALK_PLAN_FIRST_RULES.map((item) => [item.id, item.text]));
     const handling = GENERAL_HANDLING.map((item) => item.id);
     for (const item of TALK_RULES) {
-      if (["role", "business", "plan", ...special, "work", ...handling, "latest", "steer", "free"].includes(item.id)) continue;
+      if (["role", "business", "plan", ...special, "work", ...handling, "latest", "steer", "recommend", "free"].includes(item.id)) continue;
       assert.equal(item.text, before.get(item.id), `규칙 ${item.id} 글자 그대로`);
     }
-    assert.deepEqual(TALK_RULES.map((item) => item.id), TALK_PLAN_FIRST_RULES.flatMap((item) => item.id === "loose" ? ["business", "plan", ...special] : item.id === "work" ? ["work", ...handling] : item.id === "reply" ? ["reply", "latest", "steer", "free"] : [item.id]), "규칙 순서 그대로(대처 규칙은 work 바로 뒤 · 사업 특화 셋은 plan 바로 뒤 · 이번 말 먼저는 reply 바로 뒤 — scripts/talk-latest-first.test.ts · 사업으로 돌리기 · 대화 무료는 그 뒤 — scripts/rule-talk-steers-to-business.test.ts)");
+    assert.deepEqual(TALK_RULES.map((item) => item.id), TALK_PLAN_FIRST_RULES.flatMap((item) => item.id === "loose" ? ["business", "plan", ...special] : item.id === "work" ? ["work", ...handling] : item.id === "reply" ? ["reply", "latest", "steer", "recommend", "free"] : [item.id]), "규칙 순서 그대로(대처 규칙은 work 바로 뒤 · 사업 특화 셋은 plan 바로 뒤 · 이번 말 먼저는 reply 바로 뒤 — scripts/talk-latest-first.test.ts · 사업으로 돌리기 · 대화 무료는 그 뒤 — scripts/rule-talk-steers-to-business.test.ts)");
     const work = TALK_RULES.find((item) => item.id === "work")!.text, old = before.get("work")!;
     assert.equal(work, old.replace("If you do not know which site to open, ask that one thing.", "If you do not know which site to open, start from the goal alone - the server browser can search for it."));
     // 누가 누르나 약속은 되돌리기 어려운 상태 변경 표에서 만든 문장 하나(lib/agent/press-promise.ts · scripts/press-promise.test.ts — 2026-12-06 운영: '승인 뒤 제출' 약속이 실제 동작과 달랐다)
