@@ -38,7 +38,8 @@
 /* 한 업체의 지점을 합친 줄의 지점 링크 줄(30차 10) */
 .branches { display: grid; margin-top: 4px; }
 .branch { display: block; min-height: 32px; padding: 7px 0; box-sizing: border-box; color: #000000; font-size: 15px; line-height: 18px; text-decoration: underline; text-underline-offset: 3px; word-break: keep-all; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; }
-/* 믿을 수 있는 픽 — 카드와 같은 대화 배지(이름 줄 끝 · 이유 글 없음 — components/talk-badge.tsx · 2026-12-12 토스식) */
+/* 믿을 수 있는 픽 — 카드와 같은 알약(이름 줄 끝 · 이유 글 없음 — talk-compare-card.module.css .badge) */
+.badge { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: 1px; white-space: nowrap; }
 
 /* 종류 이름 줄(2026-12-11 점검 21차 13) — 종류가 섞인 카드에서 무리 첫 줄 위에 작게 한 줄(대화 카드와 같은 모양 · scripts/rule-price-kind-label.test.ts) */
 .kind { margin: 16px 0 0; color: #7a7a7a; font-size: 13px; font-weight: 600; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -49,5 +50,6 @@
 :global(html[data-app-theme="dark"]) :is(.title, .row .value, .item, .name) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.photo) { background: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.listItem, .listName, .branch) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .badge { background: var(--ui-ink); color: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.listSub, .listSource, .kind) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .list > li + li { border-color: var(--ui-hair); }

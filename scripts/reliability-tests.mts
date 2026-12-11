@@ -124,7 +124,6 @@ suites.push("rule-price-seed-sources"); // 가격 공개 페이지는 코드가 
 suites.push("rule-priced-without-search"); // 가격 찾기는 웹 검색에 매이지 않는다 — 검색을 못 하는 차례에도 가격 페이지 읽기 길은 돈다(2026-12-09 3차 점검: 검색 수를 다 쓴 계정에서 비교 카드 0)
 suites.push("rule-trusted-pick"); // 믿을 수 있는 픽(2026-12-10 사장님) — 모든 업체 · 선택지 목록은 한 문(lib/providers/rank.ts): 저렴한 순 · 값이 같으면 후기 많은 순 · 견줄 수 없는 줄은 뒤 · 픽은 0 또는 1(조건 맞을 때만) · 이유는 사실만 · 후기는 출처 페이지의 수만 · 과장 말 없음 · 말풍선 한 문장은 픽이 있을 때만
 suites.push("rule-card-text-plain"); // 대화 카드 글(2026-12-11 사장님 '쓸데없는 문구는 없어졌으면') — 제목 · 칸 · 단추를 되풀이하는 도움 문장 없음(data/talk/card-text.json) · 픽 알약은 이름 줄 끝(이유는 말풍선) · 상태는 제목 옆 작은 표
-suites.push("rule-toss-badge"); // 토스식 배지 · 목록 줄(2026-12-12 사장님 대비 그림 승인) — 대화 카드의 모든 작은 표는 한 부품(components/talk-badge.tsx) · 알약 아님(모서리 5 · 12px · 600) · 종류 넷(할 일 파랑 · 끝남 회색 · 실패 빨강 · 됨 초록, 표 lib/look/ours.json badge · 상태 → 종류 data/talk/card-text.json statusTone) · 대비 4.5:1 · 살구 · 주황 없음 · 누를 수 있는 서류 줄 끝 꺾쇠 · 우리 카드 판 모서리 · 여백은 표 값
 suites.push("rule-outbound-press-clears"); // 앱 밖으로 나갔다 돌아오면 눌린 모양이 남지 않는다(새 창 링크 · 화면 숨김 → 다음 손가락까지 누름 모양 끔) — 2026-12-07 운영 iOS 링크 카드
 suites.push("rule-no-empty-reply"); // 할 말이 없는 차례는 화면에도 기록에도 아무것도 남기지 않는다 — 조용한 도구 결과(silent)는 엔진이 그 걸음 글을 거두고 닫는다 · '(답장 없음)' 같은 자리표시 · 빈 답은 판별 한 곳(lib/talk/no-reply.ts)으로 비우고 그리지 않는다 — 2026-12-07 운영
 suites.push("rule-google-login-asks-account"); // 앱의 구글 로그인은 늘 계정 고르기를 띄운다(기억한 계정으로 묻지 않고 들어가지 않는다) — 2026-12-07 시뮬레이터

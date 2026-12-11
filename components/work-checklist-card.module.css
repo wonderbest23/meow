@@ -1,12 +1,12 @@
 /*
  * 서류 준비 상황판 카드 — 자율 채팅(/plan/talk)의 대화 안에 들어간다. 생김새는 그 채팅의 카드(app/plan/talk/talk.module.css .card)와 같다:
- *   판      폭 420 까지 · 안쪽 · 모서리는 표(lib/look/ours.json card — 2026-12-12 토스식 16 · 16) · 1px 선 · 흰 판
+ *   판      폭 420 까지 · 안쪽 12 14 · r12 · 1px 선 · 흰 판
  *   제목     15/1.45 · 650        한 줄 설명  13/1.5 · 흐린 색
  *   단추     AppButton small 하나(판 왼쪽)
- * 새로 정한 것은 목록 줄뿐이다: 줄 높이는 표(--card-row 56 — 넉넉한 여백), 이름 15/600, 아래 줄 13 흐린 색, 오른쪽에 대화 배지(components/talk-badge.tsx) + 옅은 꺾쇠(펼침).
+ * 새로 정한 것은 목록 줄뿐이다: 줄 높이 44 이상(손가락), 이름 15/600, 아래 줄 13 흐린 색, 오른쪽에 공통 상태 배지(components/status-badge).
  * 색은 --app-* 토큰만(다크 테마도 같은 토큰). 움직임 없음. 두 카드의 판 값이 같은지는 scripts/work-parts.test.ts 가 견준다.
  */
-.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: var(--card-pad); border: 1px solid var(--app-line); border-radius: var(--card-radius); background: var(--app-surface); color: var(--app-text); word-break: keep-all; }
+.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); color: var(--app-text); word-break: keep-all; }
 .card :is(p, strong, small, span, dd, dt) { overflow-wrap: anywhere; }
 .head { display: grid; min-width: 0; }
 .head strong { font-size: .9375rem; font-weight: 650; line-height: 1.45; }
@@ -16,10 +16,8 @@
 .rows { justify-self: stretch; display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .rows > li { min-width: 0; }
 .rows > li + li { border-top: 1px solid var(--app-line); }
-.row > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: var(--card-row); padding: var(--card-row-pad) 0; cursor: pointer; list-style: none; }
+.row > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 6px 0; cursor: pointer; list-style: none; }
 .row > summary::-webkit-details-marker { display: none; }
-/* 누를 수 있는 줄 끝 옅은 꺾쇠(2026-12-12 토스식) · 색 · 크기는 표(lib/look/ours.json card) */
-.chevron { flex: none; width: var(--card-chevron-size); height: var(--card-chevron-size); color: var(--card-chevron); }
 .row > summary:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 6px; }
 .name { display: grid; min-width: 0; color: var(--app-text); font-size: .9375rem; font-weight: 600; line-height: 1.5; }
 .name small { color: var(--app-muted); font-size: .8125rem; font-weight: 400; line-height: 1.5; }
