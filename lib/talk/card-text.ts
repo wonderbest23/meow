@@ -48,20 +48,3 @@ export function documentsTag(card: { ready: number; total: number; task?: string
 export const browserTag = (state: keyof typeof CARD_STATUS.browser): string => CARD_STATUS.browser[state];
 /** 카드에 그릴 사실 한 줄 — 되풀이 도움 · 상태 문장 꼴이면 그리지 않는다(빈 글). 옛 기록 · 작업 서버 · 다른 폴더가 만든 줄도 같은 문 */
 export const cardFactLine = (line: string | undefined | null): string => (line && !cardHelperLine(line) ? line : "");
-
-/*
- * 상태 → 작은 표의 종류(색) 한 곳(data/talk/card-text.json statusTone — 2026-12-12 사장님 토스식 대비 그림 승인). 표에 없는 칸은 중립(회색).
- * 그리는 부품 components/talk-badge.tsx(종류 이름은 lib/look/ours.json badge.tones 와 같다 — 시험이 본다). 규칙 시험: scripts/rule-toss-badge.test.ts 3
- */
-export type BadgeTone = "todo" | "neutral" | "danger" | "done";
-type ToneTable = Record<string, Record<string, string> | string>;
-const TONE_TABLE = table.statusTone as ToneTable;
-const asTone = (value: unknown): BadgeTone => (value === "todo" || value === "danger" || value === "done" ? value : "neutral");
-/** 카드 종류 · 상태의 표 종류 — kind = status 표의 칸 이름(approval · confirm-plan · browser …) 또는 row · sign · explore */
-export function badgeTone(kind: string | undefined, state?: string): BadgeTone {
-  const row = kind ? TONE_TABLE[kind] : undefined;
-  if (typeof row === "string") return asTone(row);
-  return asTone(row && state ? row[state] : undefined);
-}
-/** 믿을 수 있는 픽 표의 종류 */
-export const PICK_TONE: BadgeTone = asTone(TONE_TABLE.pick);

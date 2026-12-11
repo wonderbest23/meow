@@ -75,7 +75,7 @@ export default function Explore({ selfSteps = {} }: { selfSteps?: Readonly<Recor
               <span className={styles.icon} aria-hidden="true" data-explore-icon="">{EXPLORE_TASK_EMOJI[task.id]}</span>
               <div className={styles.body}>
                 {/* 종류(문서 · 브라우저) · '준비 중'은 제목 옆 작은 표(2026-12-11 사장님 '상태 · 종류는 제목 옆 작은 표' — 예전에는 설명 아래 따로 한 줄) */}
-                <strong className={styles.title} data-explore-title="" data-card-title=""><CardTitle title={task.title} tag={href ? task.tools.map((tool) => EXPLORE_TOOLS[tool].label).join(" · ") : EXPLORE_SOON} kind="explore" state={href ? "tools" : "soon"} /></strong>
+                <strong className={styles.title} data-explore-title="" data-card-title=""><CardTitle title={task.title} tag={href ? task.tools.map((tool) => EXPLORE_TOOLS[tool].label).join(" · ") : EXPLORE_SOON} state={href ? "tools" : "soon"} /></strong>
                 <p className={styles.line} data-explore-line="">{task.line}</p>
               </div>
               <ChevronRight className={styles.chevron} aria-hidden="true" data-explore-chevron="" />

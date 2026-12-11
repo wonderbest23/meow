@@ -37,12 +37,13 @@
 .source { overflow: hidden; color: #aaaaaa; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
 /* 종류 이름 줄(2026-12-11 점검 21차 13) — 종류가 섞인 카드에서 무리 첫 줄 위에 작게 한 줄. 줄을 바꿀 수 있고 자르지 않는다(scripts/rule-price-kind-label.test.ts) */
 .kind { margin: 2px 0 6px; color: #7a7a7a; font-size: 13px; font-weight: 600; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
-/* 믿을 수 있는 픽(2026-12-10 사장님 · 2026-12-11 '제목 옆에 카테고리 하나로') — 줄 이름 끝의 작은 대화 배지(components/talk-badge.tsx — 2026-12-12 토스식: 연한 파랑 바탕 · 진한 파랑 글 · 모서리 5, 예전 검정 알약). 이유 글은 없다(카드 다음 말풍선).
+/* 믿을 수 있는 픽(2026-12-10 사장님 · 2026-12-11 '제목 옆에 카테고리 하나로') — 줄 이름 끝의 작은 검정 알약(12 굵게 흰 글). 이유 글은 없다(카드 다음 말풍선).
  *   이름 끝 낱말과 한 묶음(components/talk-pick-name.tsx) — 알약만 홀로 다음 줄에 서지 않는다 · 320 · 375 넘침 없음(scripts/ui-rules.d/trusted-pick.mjs · card-text-plain.mjs)
  *   사진 있는 상품 줄(이름 한 줄 … 자름)은 이름만 자르고 알약은 그대로 보인다(data-pick-clip) */
+.badge { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: 1px; white-space: nowrap; }
 .name[data-pick-clip] { display: flex; align-items: center; min-width: 0; }
 .name[data-pick-clip] .nameClip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.name[data-pick-clip] [data-talk-compare-pick] { flex: none; }
+.name[data-pick-clip] .badge { flex: none; }
 .chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: #aaaaaa; }
 /* 한 업체의 지점을 합친 줄의 지점 링크 줄(30차 10) — 값 글과 같은 크기, 누르는 자리는 줄 하나(44px 미만이지만 줄 전체 폭) */
 .branches { display: grid; gap: 0; margin-top: 4px; }
@@ -63,6 +64,7 @@
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.title, .line, .row .value, .item, .name, .branch) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .badge { background: var(--ui-ink); color: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.row .key, .sub, .source, .kind) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .row[data-best] .key { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.head) { border-color: var(--ui-hair); }

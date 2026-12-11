@@ -14,8 +14,7 @@ import { workOutcome } from "../../../lib/agent/remote/run-watch";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
 import { CardTitle } from "../../../components/card-tag";
-import { badgeTone, CARD_STATUS, cardFactLine, documentsTag } from "../../../lib/talk/card-text";
-import { TalkBadge } from "../../../components/talk-badge";
+import { CARD_STATUS, cardFactLine, documentsTag } from "../../../lib/talk/card-text";
 import { TalkPill } from "../../../components/talk-pill";
 import { nativePlatform } from "../../../lib/native-app";
 import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
@@ -199,7 +198,7 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
   const mark = (side: "approve" | "decline") => (chosen === side ? <span aria-hidden="true">✓ </span> : null);
   return <>
     <section className={approval.card} data-talk-card="confirm-plan" data-step={state.step} data-answered={chosen ? "" : undefined} aria-label={`${card.title} 만들기`}>
-      <header className={approval.head}><strong className={approval.title} data-card-title="" role="status"><CardTitle title={`${card.title} 만들기`} tag={CARD_STATUS["confirm-plan"][state.step]} kind="confirm-plan" state={state.step} /></strong></header>
+      <header className={approval.head}><strong className={approval.title} data-card-title="" role="status"><CardTitle title={`${card.title} 만들기`} tag={CARD_STATUS["confirm-plan"][state.step]} state={state.step} /></strong></header>
       {state.line ? <p className={approval.site} data-plan-line="">{boundText(state.line, undefined, { kind: "confirm-plan", role: "price" })}</p> : null}
       <div className={approval.buttons}>
         <button type="button" className={approval.no} disabled={Boolean(chosen)} data-chosen={chosen === "decline" ? "" : undefined} onClick={() => set({ step: "declined", line: "" })}>{mark("decline")}{APPROVAL_DECLINE}</button>
@@ -255,8 +254,8 @@ function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept, onHol
 function FoldedLine({ kind, title, state, done = false, outcome }: { kind: "work" | "task" | "documents"; title: string; state: string; done?: boolean; outcome?: string }) {
   const Icon = done ? CircleCheck : CircleDashed;
   return <p className={styles.folded} data-talk-card={kind} data-folded="" data-outcome={outcome}>
-    {/* 상태(끝났어요 · 지난 일 · 준비 n/m)는 제목 바로 뒤 같은 줄의 작은 표 — 대화 배지 하나(components/talk-badge.tsx · 2026-12-12 토스식, 종류 statusTone.folded) */}
-    <Icon size={16} aria-hidden="true" /><span>{title}</span><TalkBadge tone={badgeTone("folded")} data-card-tag={kind}>{state}</TalkBadge>
+    {/* 상태(끝났어요 · 지난 일 · 준비 n/m)는 제목 바로 뒤 같은 줄의 작은 글 — 상태 표(data-card-tag)와 같은 자리 */}
+    <Icon size={16} aria-hidden="true" /><span>{title}</span><small data-card-tag={kind}>{state}</small>
   </p>;
 }
 
@@ -264,7 +263,7 @@ function FoldedLine({ kind, title, state, done = false, outcome }: { kind: "work
 function ValuesCard({ card, live, onOpen }: { card: Extract<TalkCard, { kind: "task" }>; live: boolean; onOpen: Open }) {
   if (!live) return <FoldedLine kind="task" title={card.title} state={card.outcome?.status === "done" ? "끝났어요" : "지난 일"} done={card.outcome?.status === "done"} outcome={card.outcome?.status} />;
   if (card.outcome?.status === "done") return <section className={styles.card} data-talk-card="task" data-outcome="done">
-    <strong data-card-title=""><CardTitle title={card.title} tag={CARD_STATUS.task.done} kind="task" state="done" /></strong>
+    <strong data-card-title=""><CardTitle title={card.title} tag={CARD_STATUS.task.done} state="done" tone="done" /></strong>
     {cardFactLine(card.outcome.line) ? <p className={styles.cardLine}>{card.outcome.line}</p> : null}
     {card.outcome.value && <dl className={styles.result}><dt>{card.outcome.label ?? "결과"}</dt><dd><KeyValue kind="task" role="result">{card.outcome.value}</KeyValue></dd></dl>}
   </section>;

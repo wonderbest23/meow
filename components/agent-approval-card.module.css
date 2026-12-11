@@ -39,14 +39,13 @@
 .card .buttons button:active:not(:disabled) { transform: scale(.97); }
 .card .buttons button:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 /* 단추 모양은 한 단계 아래로 — 공통 규칙(굵기 · 바탕 없음)보다 앞서게 */
-/* [취소] 글자색은 표 한 곳(lib/look/ours.json approvalCancel) — 2026-12-12 사장님 결정 D2: 빨강은 실패 · 급함에만이라 회색(잰 값 #DB1A1D 와 일부러 다름). 바탕 · 굵기 · 크기는 잰 값 그대로 */
-.card .buttons .no { background: #f4f4f4; color: var(--approval-cancel); font-weight: 400; }
+.card .buttons .no { background: #f4f4f4; color: #db1a1d; font-weight: 400; }
 .card .buttons .yes { background: #000000; color: #ffffff; font-weight: 700; }
 /* 답한 뒤 — 둘 다 못 누른다. 흐리게 하지 않는다 */
 .card .buttons button:disabled { opacity: 1 !important; cursor: default !important; }
 .card .buttons .yes:disabled { background: #7a7a7a; color: #f9f9f9; }
-.card .buttons .no:disabled { background: #ffffff; color: var(--approval-cancel-idle); }
-.card .buttons .no[data-chosen] { background: #f9f9f9; color: var(--approval-cancel-chosen); }
+.card .buttons .no:disabled { background: #ffffff; color: #db1a1d; }
+.card .buttons .no[data-chosen] { background: #f9f9f9; color: #e88789; }
 
 .why { margin: 10px 0 0; color: #db1a1d; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; word-break: keep-all; }
 
@@ -57,6 +56,6 @@
 :global(html[data-app-theme="dark"]) :is(.thumb) { background: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.link) { color: #5aa2ff; } /* 어두운 바탕에서 읽히는 같은 계열 링크 색(밝은 테마 #1169e5 실측) */
 :global(html[data-app-theme="dark"]) :is(.why) { color: var(--ui-danger-text); }
-:global(html[data-app-theme="dark"]) .card .buttons .no { background: var(--ui-chip); color: var(--approval-cancel); }
-:global(html[data-app-theme="dark"]) .card .buttons .no:disabled { background: var(--ui-card); color: var(--approval-cancel-idle); }
-:global(html[data-app-theme="dark"]) .card .buttons .no[data-chosen] { background: var(--app-soft); color: var(--approval-cancel-chosen); }
+:global(html[data-app-theme="dark"]) .card .buttons .no { background: var(--ui-chip); color: var(--ui-danger-text); }
+:global(html[data-app-theme="dark"]) .card .buttons .no:disabled { background: var(--ui-card); color: var(--ui-danger-text); }
+:global(html[data-app-theme="dark"]) .card .buttons .no[data-chosen] { background: var(--app-soft); color: #e88789; }

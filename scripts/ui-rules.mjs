@@ -61,7 +61,7 @@ import { own } from "../lib/look/own-look.mjs";
 import { compareCardRule } from "./ui-rules-compare-card.mjs";
 import { talkExtras } from "./ui-rules-talk-extras.mjs";
 import { measuredValues } from "./ui-rules-measured-values.mjs";
-import { ANSWERED_CELLS, cancelColor, cellLook } from "./answered-card-cells.mjs";
+import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -1342,8 +1342,7 @@ try {
         }
         const { waiting, answered } = measured;
         want(waiting.bg === "rgb(255,255,255)", `답 기다릴 때: 카드 바탕 ${waiting.bg} ≠ #FFF`);
-        // [취소] 글자색만 사장님 2026-12-12 결정 D2 — 일부러 다르게(빨강은 실패 · 급함에만): 표 lib/look/ours.json approvalCancel
-        want(waiting.no.bg === "rgb(244,244,244)" && waiting.no.color === cancelColor("base") && waiting.no.weight === 400 && waiting.no.text === "취소", `[취소] ${JSON.stringify(waiting.no)} ≠ #F4F4F4 · ${cancelColor("base")} · 보통 굵기`);
+        want(waiting.no.bg === "rgb(244,244,244)" && waiting.no.color === "rgb(219,26,29)" && waiting.no.weight === 400 && waiting.no.text === "취소", `[취소] ${JSON.stringify(waiting.no)} ≠ #F4F4F4 · #DB1A1D · 보통 굵기`);
         want(waiting.yes.bg === "rgb(0,0,0)" && waiting.yes.color === "rgb(255,255,255)" && waiting.yes.weight >= 700 && /^[가-힣]{2,3}$/.test(waiting.yes.text), `[실행] ${JSON.stringify(waiting.yes)} ≠ #000 · #FFF · 굵게 · 동사 한 단어`);
         want(!waiting.no.disabled && !waiting.yes.disabled, "답 기다릴 때: 단추가 눌려야 해요");
         /* 답한 뒤 — 거절 · 승인 두 카드의 단추 네 칸(역할 × 고름)을 모두 실측 표 값과 견준다(scripts/answered-card-cells.mjs) */

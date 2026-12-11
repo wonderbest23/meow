@@ -8,8 +8,6 @@ import { useT } from "../../../lib/i18n/client";
 import type { TalkOutboundCard } from "../../../lib/integrations/card";
 import type { Stroke } from "../../../lib/sign-link/domain";
 import { boundTextWithTag } from "../../../components/bound-text";
-import { TalkBadge } from "../../../components/talk-badge";
-import { badgeTone } from "../../../lib/talk/card-text";
 import { downloadFile, shareText } from "../../../lib/talk/share";
 import { KeyValue } from "../../../components/talk-key-value";
 import { keyPairs } from "../../../lib/talk/key-values";
@@ -91,7 +89,7 @@ export function TalkOwnSign({ card, onSave }: { card: TalkOutboundCard; onSave?:
   return <div className={styles.run} data-talk-card="outbound" data-outbound-mode="sign" data-outbound-via="link" data-sign-state={state ?? "ask"}>
     <p className={styles.ai}>{card.question}</p>
     <div className={approval.card} {...(chosen ? { "data-answered": "" } : {})}>
-      <div className={approval.head}><span className={approval.emoji} aria-hidden="true">{card.emoji}</span><span className={approval.title}>{tag ? boundTextWithTag(card.title, <TalkBadge tone={badgeTone("sign", state === "signed" || state === "declined" || state === "canceled" ? state : card.opened ? "opened" : "waiting")} data-sign-tag={state ?? ""}>{tag}</TalkBadge>) : card.title}</span></div>
+      <div className={approval.head}><span className={approval.emoji} aria-hidden="true">{card.emoji}</span><span className={approval.title}>{tag ? boundTextWithTag(card.title, <b className={own.tag} data-sign-tag={state ?? ""}>{tag}</b>) : card.title}</span></div>
       <div className={approval.body}>
         <dl className={approval.pairs}>
           {card.rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd className={own.full}><KeyValue kind="outbound" role="pair" on={keyPairs("outbound", card.rows.map((one) => one.name)).has(row.name)}>{row.value}</KeyValue></dd></div>)}
