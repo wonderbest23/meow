@@ -1,0 +1,13 @@
+{
+  "about": "화면 장면 /dev/talk-cards 의 brand 픽 장면(지어낸 업체) — 한 업체의 지점 셋이 같은 값 · 물은 곳(성수동)에 있는 지점 없음 + 다른 업체 둘. 2026-12-11 점검 30차 10 · 화면 규칙 scripts/ui-rules.d/trusted-pick.mjs ⑤",
+  "unit": "1년 이용료",
+  "area": "서울 성수동",
+  "brands": { "office.example.kr": "가나오피스", "space.example.kr": "다라스페이스" },
+  "rows": [
+    { "name": "가나오피스 서울 강남구청 직영점", "price": "1년 240,000원(월 20,000원꼴) · 월 결제 40,000원", "url": "https://office.example.kr/b/1" },
+    { "name": "가나오피스 서울 신촌 직영점", "price": "1년 240,000원(월 20,000원꼴) · 월 결제 40,000원", "url": "https://office.example.kr/b/2" },
+    { "name": "가나오피스 서울 강서구 직영점", "price": "1년 240,000원(월 20,000원꼴) · 월 결제 40,000원", "url": "https://office.example.kr/b/3" },
+    { "name": "다라스페이스 신설동 1호점", "price": "1년 250,000원(월 20,833원꼴)", "url": "https://space.example.kr/l/4" },
+    { "name": "다라스페이스 교대역 1호점", "price": "1년 250,000원(월 20,833원꼴)", "url": "https://space.example.kr/l/5" }
+  ]
+}

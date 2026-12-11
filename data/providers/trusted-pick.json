@@ -1,6 +1,8 @@
 {
   "about": "믿을 수 있는 픽 — 손님에게 보이는 글 한 곳. 2026-12-10 사장님: \"항상 모든건 저렴한거위주로, 리뷰가많거나 그런순으로 추천해줘야해 믿을수있는픽 같은개념으로 어떤 항목이든 사용자가 헷갈리지않게\". 순서 · 고르기는 lib/providers/rank.ts 한 문, 규칙 시험 scripts/rule-trusted-pick.test.ts. {n} = 후기 수(쉼표), {price} = 가격 글 그대로, {name} = 업체 이름. 이유는 객관 기준(값 · 출처가 올린 후기 수)만 — 품질 말 없음 2026-12-10 사장님 '어떤 항목이든 사용자가 헷갈리지않게' · 점검 11차 8 · 10 · 12 · 14: 견줄 줄이 둘 이상인 카드는 늘 길잡이 하나(픽 · 같음 문장 · 모름 문장 — guide) · 값이 같으면 물은 곳(tieArea) → 후기(minReviews 이상) 차례, 규칙 시험 scripts/rule-pick-always-guides.test.ts",
   "badge": "믿을 수 있는 픽",
+  "branchRowAbout": "픽이 한 업체의 지점들(같은 값 · 물은 곳에 있는 지점 없음)이면 카드는 그 지점 줄들을 업체 한 줄로 — 이 이름({name} = 출처 표의 업체 이름, {count} = 지점 수) 아래에 지점마다 이름 · 출처 링크 줄. 알약 · 이유 · 말풍선 · 신청서 사무실 칸이 모두 그 업체를 말한다(2026-12-11 점검 30차 10: 알약은 강남구청 지점 줄에, 말풍선은 코워크시티). lib/providers/rank.ts brandRows · 규칙 시험 scripts/rule-pick-names-one-thing.test.ts",
+  "branchRow": "{name} · 지점 {count}곳",
   "reason": {
     "cheapest": "가장 저렴해요",
     "cheapestReviews": "가장 저렴하고 후기 {n}개예요",

@@ -11,7 +11,7 @@ import { clipClause, compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { searchPool, type SearchPool } from "./pool";
 import { placeOf } from "./place";
-import { askedArea, goingRateLine, nameInArea, oneVatBasis, orderText, parseWon, pickSentence, rankRows, shownBasisPrice, stemPlace, verifiedReviews, type Ranked } from "./rank";
+import { askedArea, brandRows, goingRateLine, nameInArea, oneVatBasis, orderText, parseWon, pickSentence, rankRows, shownBasisPrice, stemPlace, verifiedReviews, type Ranked } from "./rank";
 import { applyAsked } from "../apply/asked";
 import { detectRegion } from "./region";
 import type { SeedResult } from "./seed";
@@ -339,7 +339,9 @@ export function priceCompareCard(row: PricedService, label: string, region: stri
   //   종류를 모르는 줄(표의 표시 말이 둘 이상 · 없음)은 한 무리로 서므로(rankRows) 그 무리도 이름 줄을 가진다 — 앞 무리 이름 아래에 들어가 보이지 않게
   const mixed = new Set(items.map((item) => item.kind ?? "")).size > 1 && items.some((item) => item.kind);
   const line = PRICE_SAY.line(unit, items.length, tally.places, tally.guide, mixed ? "" : orderText(ranked));
-  return compareCard({ emoji: row.emoji, title: priceCardTitle(region, label), line, columns: ["", ""], rows: [], items: items.map((item, index) => ({ name: item.name, sub: item.price, source: shownHost(hostOf(item.url)), url: item.url, ...(item.reviews !== undefined ? { reviews: item.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}), ...(mixed ? { kind: item.kind || PRICE_SAY.otherKind } : {}) })), ...(after ? { after } : {}) }, id);
+  // 픽이 한 업체의 지점들이면 그 줄들을 업체 한 줄로(알약 · 말풍선 · 신청서가 같은 것을 말한다 — brandRows · 30차 10). 찾은 수는 위에서 합치기 전 줄로 셌다
+  const shown = brandRows(ranked);
+  return compareCard({ emoji: row.emoji, title: priceCardTitle(region, label), line, columns: ["", ""], rows: [], items: shown.map((item, index) => ({ name: item.name, sub: item.price, source: shownHost(hostOf(item.url)), url: item.url, ...(item.reviews !== undefined ? { reviews: item.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}), ...(mixed ? { kind: item.kind || PRICE_SAY.otherKind } : {}), ...(item.branches ? { branches: item.branches } : {}) })), ...(after ? { after } : {}) }, id);
 }
 
 type SearchFn = (context: TalkToolContext, query: string) => Promise<unknown>;

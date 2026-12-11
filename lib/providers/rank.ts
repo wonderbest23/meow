@@ -19,7 +19,8 @@ import type { RowCount } from "./services";
  *   길잡이 2026-12-10 사장님 '어떤 항목이든 사용자가 헷갈리지않게' · 점검 11차 8 · 10 · 12 · 14 — 견줄 줄이 둘 이상인 카드(위 (가))는 늘 셋 가운데 하나(verdict):
  *          pick(알약 + 이유 + 픽 문장) · tie(가장 낮은 값을 여러 곳이 같이 가짐 — 한 문장) · unsure(기준을 아는 맨 위 줄과 모르는 줄을 정할 수 없음 — 한 문장). 글은 표의 guide.
  *          값이 같으면 물은 곳(줄 이름에 손님이 말한 동네 — nearLine 과 같은 신호 nameInArea) → 후기가 다른 같은 값 줄보다 많은 줄 하나(1개 대 0개도 — 이유는 그 수 그대로)
- *          → 모두 한 업체의 지점(같은 사이트 · 줄 이름이 출처 표 이름으로 시작 — options.brand)이면 그 업체(첫 지점 줄 알약 · 문장은 업체 이름 + 지점 수 + 고르는 법) → tie.
+ *          → 모두 한 업체의 지점(같은 사이트 · 줄 이름이 출처 표 이름으로 시작 — options.brand)이면 그 업체(카드는 지점 줄들을 업체 한 줄로 합쳐 알약 — brandRows · 30차 10,
+ *            문장은 업체 이름 + 지점 수 + 고르는 법) → tie.
  *          tie 는 서로 다른 업체이고 값도 후기도 같을 때만(2026-12-11 점검 25차 8 · 10 — 규칙 시험 scripts/rule-tie-pick-resolves.test.ts)
  *          부가세 기준은 가격 글의 표시 → 없으면 줄의 vat(출처 표 services.json sources[].vat — 그 페이지가 스스로 적은 것만)
  *          견줄 수 없어도 카드에 값 줄이 둘 이상이면(2026-12-10 점검 13차 13: 주식회사 줄 하나 + 다른 상품 줄 셋 — 아무 말도 없었다) single(그 기준의 줄 하나 · 함께 보이는 다른 종류)
@@ -30,6 +31,7 @@ import type { RowCount } from "./services";
  */
 export const PICK_TEXT = pickRaw as {
   badge: string;
+  branchRow: string;
   reason: { cheapest: string; cheapestReviews: string; tieReviews: string; tieReviewed: string; brand: string; cheapestVat: string; cheapestReviewsVat: string; tieReviewsVat: string; tieReviewedVat: string; brandVat: string; tieArea: string; tieAreaVat: string };
   reviews: string;
   order: { price: string; priceReviews: string };
@@ -281,6 +283,34 @@ export function rankRows<T extends RankRow>(input: readonly T[], serviceUnit = "
   }
   const apart = named ? [...new Set(items.filter((item) => item.basis !== null).map((item) => item.row.kind ?? "").filter((kind) => kind && kind !== mainKind))] : [];
   return { rows: ordered.map((item) => item.row), comparable: ordered.map(inMain), pick, ordered: head.length >= 2, anyReviews, verdict, named, apart };
+}
+
+/*
+ * 한 업체의 지점이 픽이면 카드 줄도 그 업체 한 줄 — 2026-12-11 점검 30차 10('서울 성수동 비상주 사무실' → 서울 전체로 넓힘):
+ *   맨 위 같은 값 세 줄이 코워크시티 세 지점이었고, 알약이 아무 지점(강남구청 — 성수동에서 먼 곳) 줄에 붙었는데 말풍선 · 신청서는 '코워크시티'를 말했다.
+ *   픽이 업체(pick.brand — 물은 곳에 있는 지점이 없고, 후기로도 한 지점이 갈리지 않음)면 그 같은 값 지점 줄들(맨 위 count 줄 — rankRows 가 같은 값을 먼저 세운다)을
+ *   업체 한 줄로 합친다: 이름은 표의 branchRow('코워크시티 · 지점 3곳'), 값은 같은 값 줄의 가격 글, 주소는 첫 지점의 출처 주소, 지점마다 이름 · 출처 주소(branches — 화면이 지점 줄로 그린다).
+ *   알약 · 이유는 그 업체 줄에, 말풍선(pickSentence)과 신청서 사무실 칸(officeOfUrl — 첫 지점 주소의 업체)도 그 업체 — 셋이 같은 것을 말한다.
+ *   물은 곳에 있는 지점이 픽이면(pick.area) 지금처럼 그 지점 줄. 찾은 수(곳 · 가지)는 합치기 전 줄로 센다(지점 하나가 한 곳).
+ * 규칙 시험: scripts/rule-pick-names-one-thing.test.ts
+ */
+export type BranchLink = { name: string; url: string };
+/** 줄 이름에서 업체 이름 뒤 — '코워크시티 서울 강남구청 직영점' → '서울 강남구청 직영점'(빈칸은 보지 않고 견준다). 남는 것이 없으면 줄 이름 그대로 */
+export function branchName(name: string, brand: string): string {
+  const want = brand.replace(/\s+/g, "");
+  let seen = 0, at = 0;
+  for (; at < name.length && seen < want.length; at++) if (!/\s/.test(name[at]!)) { if (name[at] !== want[seen]) return name; seen++; }
+  const rest = name.slice(at).replace(/^[\s·\-–—,:]+/, "").trim();
+  return seen === want.length && rest ? rest : name;
+}
+/** 픽이 한 업체의 지점들이면 그 줄들을 업체 한 줄(branches)로 — 아니면 줄 그대로 */
+export function brandRows<T extends RankRow>(ranked: Pick<Ranked<T>, "rows" | "pick">): Array<T & { branches?: BranchLink[] }> {
+  const brand = ranked.pick?.brand;
+  if (!brand || brand.count < 2 || ranked.rows.length < brand.count) return [...ranked.rows];
+  const tied = ranked.rows.slice(0, brand.count), first = tied[0]!;
+  const { reviews: _reviews, ...rest } = first;
+  const merged = { ...rest, name: fill(PICK_TEXT.branchRow, { name: brand.name, count: brand.count }), branches: tied.map((row) => ({ name: branchName(row.name, brand.name), url: row.url })) } as T & { branches: BranchLink[] };
+  return [merged, ...ranked.rows.slice(brand.count)];
 }
 
 /** 카드 설명 줄의 순서 말 — 견줄 수 있는 줄이 둘 이상일 때만(후기 수가 있으면 값이 같을 때의 기준까지) */
