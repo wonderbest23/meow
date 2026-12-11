@@ -43,7 +43,7 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
       {compare.items.slice(0, COMPARE_CARD_ITEMS).map((item, index) => {
         const text = <span className={styles.text}>
           <span className={styles.name} data-talk-compare-name="" data-pick-clip={item.image && item.pick ? "" : undefined}><PickName lead={COMPARE_KEYCAPS[index]} name={item.name} pick={Boolean(item.pick)} badge={styles.badge} {...(item.image ? { clip: styles.nameClip } : {})} /></span>
-          {item.sub && <span className={styles.sub} data-talk-compare-price="">{boundText(item.sub)}</span>}
+          {item.sub && <span className={styles.sub} data-talk-compare-price="">{boundText(item.sub, undefined, { kind: "compare", role: "price" })}</span>}
           {item.source && <span className={styles.source} data-talk-compare-source="">{item.source}</span>}
           {item.reviews !== undefined && <span className={styles.source} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
           {/* 한 업체의 지점을 합친 줄(30차 10) — 지점마다 제 출처 링크 줄(링크 안에 링크를 두지 않게 줄 전체는 링크가 아니다) */}

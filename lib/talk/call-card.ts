@@ -49,8 +49,8 @@ export function callCardHistory(card: TalkCallCard): string {
 }
 
 /** 승인 카드에 그릴 것 — 번호는 주소 줄 자리(이름–값에 넣으면 숫자 덩어리라 가려진다), 이름–값은 승인 카드의 둑(cleanApprovalPairs)을 한 번 더 지난다 */
-export function callApprovalView(card: TalkCallCard): { title: string; emoji: string; site: string; pairs: ApprovalPair[]; verb: string; question: string } {
-  return { title: card.title, emoji: CALL_EMOJI, site: card.number, pairs: cleanApprovalPairs([{ name: "상대", value: card.counterpart }, { name: "물을 것", value: card.questions.join(" · ") }, { name: "첫마디", value: card.disclosure }]), verb: CALL_VERB, question: CALL_QUESTION };
+export function callApprovalView(card: TalkCallCard): { title: string; emoji: string; site: string; pairs: ApprovalPair[]; verb: string; question: string; keyKind: "call" } {
+  return { title: card.title, emoji: CALL_EMOJI, site: card.number, pairs: cleanApprovalPairs([{ name: "상대", value: card.counterpart }, { name: "물을 것", value: card.questions.join(" · ") }, { name: "첫마디", value: card.disclosure }]), verb: CALL_VERB, question: CALL_QUESTION, keyKind: "call" };
 }
 
 /** 대화 기록에서 그 카드만 고친다 */

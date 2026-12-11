@@ -44,7 +44,7 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
         {compare.items.map((item, index) => {
           const body = <>
             <span className={styles.listName} data-talk-compare-name=""><PickName lead={COMPARE_KEYCAPS[index]} name={item.name} pick={Boolean(item.pick)} badge={styles.badge} /></span>
-            {item.sub && <span className={styles.listSub} data-talk-compare-price="">{boundText(item.sub)}</span>}
+            {item.sub && <span className={styles.listSub} data-talk-compare-price="">{boundText(item.sub, undefined, { kind: "compare", role: "price" })}</span>}
             {item.source && <span className={styles.listSource} data-talk-compare-source="">{item.source}</span>}
             {item.reviews !== undefined && <span className={styles.listSource} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
             {/* 한 업체의 지점을 합친 줄(30차 10) — 지점마다 제 출처 링크 줄(카드와 같다) */}
@@ -63,7 +63,7 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
           <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-all-item="">
             {item.image ? <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" className={styles.photo} /> : <span className={styles.photo} aria-hidden="true" data-empty="" />}
             <span className={styles.name}>{COMPARE_KEYCAPS[index]} {boundText(item.name)}</span>
-            {item.sub && <span className={styles.sub}>{boundText(item.sub)}</span>}
+            {item.sub && <span className={styles.sub}>{boundText(item.sub, undefined, { kind: "compare", role: "price" })}</span>}
           </a>
         </li>)}
       </ol>}

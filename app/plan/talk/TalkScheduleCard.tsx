@@ -43,7 +43,7 @@ export function TalkScheduleCard({ card, onKept }: { card: ScheduleCard; onKept(
   }, [card.scheduleId]);
   if (state === "gone") return null;
   return <div className={styles.run} data-talk-card="schedule">
-    <AgentChoiceCard view={{ question: card.question, options: card.options, head: { title: card.title, line: card.line } }}
+    <AgentChoiceCard view={{ question: card.question, options: card.options, head: { title: card.title, line: card.line, key: { kind: "schedule", role: "when" } } }}
       onChoose={(optionId) => act(optionId === "confirm" ? "create_scheduled_action" : "delete_scheduled_action", card.scheduleId)}
       onDone={(optionId) => { setState("gone"); onKept({ kind: "choice", title: card.title, question: scheduleKeptLine(card), options: card.options, chosen: optionId }); }} />
   </div>;

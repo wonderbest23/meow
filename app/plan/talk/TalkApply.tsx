@@ -9,6 +9,8 @@ import { checkApply, type ApplyFieldError, type ApplyMine } from "../../../lib/a
 import { APPLY_CONSENTS, FIELD_INPUT, fieldsFor, optionName, type ApplyConsent, type ApplyField } from "../../../lib/apply/fields";
 import { useT } from "../../../lib/i18n/client";
 import type { MessageKey } from "../../../lib/i18n";
+import { KeyValue } from "../../../components/talk-key-value";
+import { keyPairs } from "../../../lib/talk/key-values";
 import own from "./apply-card.module.css";
 import styles from "./talk.module.css";
 
@@ -93,6 +95,7 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
 
   const done = Boolean(mine);
   const rows = fields.filter(filled);
+  const keys = keyPairs("apply", rows.map((field) => field.id));
   return <div className={styles.run} data-talk-card="apply" data-apply-kind={card.apply} data-apply-state={mine?.state ?? (mine === undefined ? "loading" : "ask")}>
     <div className={approval.card} {...(done ? { "data-answered": "" } : {})}>
       <div className={approval.head}><span className={approval.emoji} aria-hidden="true">{EMOJI[card.apply]}</span><span className={approval.title}>{tr(`apply.title.${card.apply}`)}</span></div>
@@ -102,7 +105,7 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
         <p className={own.state}><span>{tr("apply.state.label")}</span><strong data-apply-status={mine.state}>{tr(`apply.state.${mine.state}`)}</strong></p>
       </div> : <>
         {rows.length ? <div className={approval.body}><dl className={approval.pairs}>
-          {rows.map((field) => <div key={field.id}><dt>{tr(`apply.f.${field.id}` as MessageKey)}</dt><dd>{shown(field, card.prefill[field.id] ?? "")}</dd></div>)}
+          {rows.map((field) => <div key={field.id}><dt>{tr(`apply.f.${field.id}` as MessageKey)}</dt><dd><KeyValue kind="apply" role="pair" on={keys.has(field.id)}>{shown(field, card.prefill[field.id] ?? "")}</KeyValue></dd></div>)}
         </dl></div> : <p className={own.note}>{tr("apply.card.empty")}</p>}
         <button type="button" className={own.primary} disabled={mine === undefined} onClick={() => { setWhy(""); setOpen(true); }} data-apply-open="">{mine === undefined ? tr("apply.loading") : tr("apply.card.open")}</button>
       </>}

@@ -1,0 +1,10 @@
+/*
+ * 집중 값(components/talk-key-value.tsx) — 굵기 · 크기 · 색은 lib/look/ours.json emphasis 의 변수만(숫자 · 색을 여기 적지 않는다).
+ * 줄의 다른 글(출처 · 후기 수 · 부가세 포함 여부 · 칸 이름)은 제 자리 색 · 크기 그대로 작고 옅게 남아 대비가 생긴다. 가격(price)은 한 단계 크게(2026-12-12 '토스식 표준').
+ * 규칙 시험: scripts/rule-key-values.test.ts · scripts/ui-rules.d/key-values.mjs
+ */
+.key { font-weight: var(--key-weight); color: var(--key-ink); }
+.key[data-key-value="price"] { font-size: var(--key-price-size); }
+
+/* 어두운 테마 — 본문색 변수(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) .key { color: var(--key-ink-dark); }

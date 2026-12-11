@@ -9,6 +9,8 @@ import type { TalkOutboundCard } from "../../../lib/integrations/card";
 import type { Stroke } from "../../../lib/sign-link/domain";
 import { boundTextWithTag } from "../../../components/bound-text";
 import { downloadFile, shareText } from "../../../lib/talk/share";
+import { KeyValue } from "../../../components/talk-key-value";
+import { keyPairs } from "../../../lib/talk/key-values";
 import own from "./outbound-card.module.css";
 import styles from "./talk.module.css";
 import type { OutboundSave } from "./TalkOutbound";
@@ -90,7 +92,7 @@ export function TalkOwnSign({ card, onSave }: { card: TalkOutboundCard; onSave?:
       <div className={approval.head}><span className={approval.emoji} aria-hidden="true">{card.emoji}</span><span className={approval.title}>{tag ? boundTextWithTag(card.title, <b className={own.tag} data-sign-tag={state ?? ""}>{tag}</b>) : card.title}</span></div>
       <div className={approval.body}>
         <dl className={approval.pairs}>
-          {card.rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd className={own.full}>{row.value}</dd></div>)}
+          {card.rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd className={own.full}><KeyValue kind="outbound" role="pair" on={keyPairs("outbound", card.rows.map((one) => one.name)).has(row.name)}>{row.value}</KeyValue></dd></div>)}
         </dl>
       </div>
       {!chosen ? <button type="button" className={own.ownFirst} onClick={() => { setOwnName(mark?.name ?? ""); setOwnStrokes(mark?.strokes ?? []); setSheet(true); }} data-sign-own-first="">{mark ? tr("integ.linkOwnDone") : tr("integ.linkOwnFirst")}</button> : null}

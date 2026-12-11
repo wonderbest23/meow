@@ -65,5 +65,14 @@
       "--fl-in": ".6s",
       "--fl-out": ".42s"
     }
+  },
+  "emphasis": {
+    "_": "집중 값(components/talk-key-value.tsx · talk-key-value.module.css — 2026-12-12 사장님 '가격 쪽에는 굵기 볼드 처리해서 전체적으로 가독성 높여'). 무엇을 굵게 하는지는 data/talk/card-text.json emphasis, 생김새는 여기만. 굵기 600 이상 · 본문색(밝은 테마 #000 = 말풍선 · 카드 값 글자색, 어두운 테마 --ui-ink). 2026-12-12 사장님 승인 '토스식 표준': 가격(역할 price)은 한 단계 크게(--key-price-size = 줄 이름 15px — 둘레의 '(부가세 포함)' · 출처 · 후기 수는 작고 옅은 그대로). 뒤따르는 토스식 전체 적용은 이 표만 바꾼다. 규칙 시험 scripts/rule-key-values.test.ts · scripts/ui-rules.d/key-values.mjs",
+    "vars": {
+      "--key-weight": "600",
+      "--key-ink": "#000000",
+      "--key-ink-dark": "var(--ui-ink)",
+      "--key-price-size": "15px"
+    }
   }
 }

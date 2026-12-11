@@ -51,7 +51,7 @@ async function main() {
     // 괄호 둘레 줄이 안 바뀌는 묶음(<span data-nobreak> — components/bound-text.tsx, 2026-12-10 점검 9차)도 같은 요소 안의 글이라 벗기고 본다
     // 넓은 낱말을 나눈 줄바꿈 자리(<wbr/> — 2026-12-10 점검 11차 '240,000원' | '(월 20,000원꼴)')도 보이지 않는 표식이라 뺀다
     // 묶음 뒤 사이 빈칸(<span data-gap> — 2026-12-10 점검 13차, 빈칸으로 시작하는 줄 막기)도 같은 요소 안의 글이라 벗기고 본다
-    const html = renderToStaticMarkup(createElement(TalkCompareCard, { compare: card.compare })).replace(/<wbr\/>/g, "").replace(/<span data-gap="" style="white-space:normal">([^<]*)<\/span>/g, "$1").replace(/<span data-nobreak="" style="white-space:nowrap">([^<]*)<\/span>/g, "$1").replace(/\u2060/g, "").replace(/\u00a0/g, " ");
+    const html = renderToStaticMarkup(createElement(TalkCompareCard, { compare: card.compare })).replace(/<wbr\/>/g, "").replace(/<b [^>]*data-key-value="[^"]*"[^>]*>([^<]*)<\/b>/g, "$1").replace(/<span data-gap="" style="white-space:normal">([^<]*)<\/span>/g, "$1").replace(/<span data-nobreak="" style="white-space:nowrap">([^<]*)<\/span>/g, "$1").replace(/\u2060/g, "").replace(/\u00a0/g, " ");
     assert.match(html, /data-talk-compare-price="">1년 240,000원\(월 20,000원꼴\) · 월 결제 25,000원</, "가격 글 한 요소에 그대로");
     assert.match(html, /data-talk-compare-source="">coworkcity\.co\.kr</, "출처는 제 요소");
     const sheet = css("components/talk-compare-card.module.css");
