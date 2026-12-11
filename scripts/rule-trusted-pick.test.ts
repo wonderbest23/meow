@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from "react-dom/server";
  *   5) 과장 말(표의 banned) 없음 — 표의 글 · 이유 · 말풍선 문장 · 카드 설명 줄
  *   6) 카드 설명 줄 — 예전 '고른 순서가 아니에요'가 없고, 견줄 줄이 둘 이상이면 순서 말
  *   7) 말풍선 한 문장은 픽이 있을 때만(이름 · 가격 · 맞는 조사) · 후기 문장은 정말 가장 많을 때만
- *   8) 카드 · 모두 보기 화면 — 픽 줄에 '믿을 수 있는 픽' 알약 + 이유, 다른 줄에 '후기 N개' · 픽은 첫 줄 하나뿐(cleanCompare 가 지킨다)
+ *   8) 카드 · 모두 보기 화면 — 픽 줄 이름 끝에 '믿을 수 있는 픽' 알약(이유 글 없음 — 2026-12-11 사장님), 다른 줄에 '후기 N개' · 픽은 첫 줄 하나뿐(cleanCompare 가 지킨다)
  *   9) 맡긴 일(작업 서버)의 비교 카드도 같은 문 — 저렴한 순 · 작업 서버가 보낸 후기 수 · 픽은 버린다
  *  10) 지침 — 가격 비교 도구 설명 · 대처 규칙이 픽과 어긋나지 않는다(순위 금지 문장 없음 · 저렴한 순 · 다른 픽을 말하지 않음)
  *  11) 기간이 섞인 가격 글 — '1년 330,000원(월 27,500원꼴)'은 1년 값으로 읽고 월 값 줄과 견주지 않는다
@@ -140,7 +140,7 @@ async function main() {
     for (const service of PRICED_SERVICES) {
       const card = tools.priceCompareCard(service, service.label, "", [{ name: "가", price: "30,000원", url: at("a.kr") }, { name: "나", price: "40,000원", url: at("b.kr") }], "c")!;
       assert.doesNotMatch(card.compare.line, /고른 순서/, `${service.id}: ${card.compare.line}`);
-      assert.ok(card.compare.line.includes(PICK_TEXT.order.price) && card.compare.line.endsWith("누르면 출처 페이지로 가요"), `${service.id}: ${card.compare.line}`);
+      assert.ok(card.compare.line.includes(PICK_TEXT.order.price) && card.compare.line.endsWith(PICK_TEXT.order.price) && !card.compare.line.includes("누르면"), `${service.id}: 설명 줄은 기준 · 곳 수 · 순서로 끝나고 누르는 법은 없다(2026-12-11 사장님): ${card.compare.line}`);
       assert.doesNotMatch(card.compare.line, BANNED);
     }
     const card = tools.priceCompareCard(tax, "세무 기장료", "서울 강남구", taxRows, "t")!;
@@ -177,18 +177,21 @@ async function main() {
     for (const text of [tail, most, tie]) assert.doesNotMatch(text, BANNED, text);
   });
 
-  await rule("8) 카드 · 모두 보기 — 픽 알약 + 이유, 다른 줄 '후기 N개' · 픽은 첫 줄 하나뿐", () => {
+  await rule("8) 카드 · 모두 보기 — 픽 알약은 이름 줄 끝(이유 글 없음 — 2026-12-11 사장님), 다른 줄 '후기 N개' · 픽은 첫 줄 하나뿐", () => {
     (Module as unknown as { _extensions: Record<string, (module: { exports: unknown }) => void> })._extensions[".css"] = (module) => { module.exports = { __esModule: true, default: new Proxy({}, { get: (_, name) => String(name) }) }; };
     const req = Module.createRequire(import.meta.url);
     const { TalkCompareCard } = req("../components/talk-compare-card") as typeof import("../components/talk-compare-card");
     const card = tools.priceCompareCard(tax, "세무 기장료", "서울 강남구", taxRows, "t")!;
     const html = renderToStaticMarkup(createElement(TalkCompareCard, { compare: card.compare })).replace(/<[^>]*data-nobreak[^>]*>([^<]*)<\/span>/g, "$1").replace(/[⁠]/g, "").replace(/ /g, " ");
     assert.equal((html.match(/data-talk-compare-pick=""/g) ?? []).length, 1, "픽 줄 하나");
-    assert.ok(html.includes(`${PICK_TEXT.badge}</b> 가장 저렴해요`), html.slice(0, 400));
+    // 알약은 줄 이름 칸 안(이름 끝 낱말 뒤)이고, 이유 글('가장 저렴해요')은 카드에 없다 — 이유는 카드 다음 말풍선(pickSentence)
+    assert.match(html, new RegExp(`data-talk-compare-name=""[^>]*>[^]*?${PICK_TEXT.badge}</b></span>`), html.slice(0, 600));
+    assert.ok(!html.includes("가장 저렴해요"), "카드에 픽 이유 글이 없다");
+    assert.equal(card.compare.items[0]!.pick, "가장 저렴해요", "이유는 자료에 남는다(AI 에게 주는 자료 — lib/talk/report.ts)");
     assert.ok(html.includes(">후기 76개<") && html.includes(">후기 373개<"), "다른 줄의 후기 수");
     // 모두 보기는 원본 파일에서 같은 칸을 쓰는지 본다(포털이라 서버 그림이 없다)
     const all = readFileSync(new URL("../components/talk-compare-all.tsx", import.meta.url), "utf8");
-    assert.match(all, /item\.pick && <span className=\{styles\.listPick\} data-talk-compare-pick=""><b className=\{styles\.badge\}>\{PICK_TEXT\.badge\}<\/b> \{boundText\(keepLastWords\(item\.pick\)\)\}/); // 픽 이유는 끝 두 낱말을 묶어 그린다(13차 · rule-line-break-binding 7번)
+    assert.match(all, /<span className=\{styles\.listName\} data-talk-compare-name=""><PickName lead=\{COMPARE_KEYCAPS\[index\]\} name=\{item\.name\} pick=\{Boolean\(item\.pick\)\} badge=\{styles\.badge\} \/><\/span>/); // 카드와 같은 부품 — 알약은 이름 줄 끝, 이유 글 없음
     assert.match(all, /data-talk-compare-reviews="">\{reviewsText\(item\.reviews\)\}/);
     // cleanCompare — 첫 줄이 아닌 픽은 버리고, 후기 수는 정수만
     const cleaned = compare.cleanCompare({ title: "t", items: [{ name: "a", url: at("a.kr"), sub: "1원" }, { name: "b", url: at("b.kr"), pick: "가장 저렴해요", reviews: 3.5 }] })!;

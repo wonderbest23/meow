@@ -96,7 +96,7 @@ export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, 
   </>;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
-    ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
+    ? <ResultCard what="plan" title="사업계획서" line="" href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
     : <ConfirmPlanCard card={card} onPlanReady={onPlanReady} questionClassName={styles.ai} />;
   // 서류 카드도 지난 것은 접힌 한 줄(일 · 값 요약 카드와 같은 규칙 — 마지막 하나만 살아 있다)
   if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={`준비 ${card.card.ready}/${card.card.total}`} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
@@ -107,12 +107,13 @@ export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, 
   return <ValuesCard card={card} live={live} onOpen={onOpen} />;
 }
 
-/* ── 결과물 카드 ── 우리에게만 있는 카드라 틀은 그대로 두고(명세 10 §7), 단추만 참고 앱에서 잰 [열기](검정 알약 42 · 흰 굵은 글 16 — 서버 브라우저 카드 단추) */
+/* ── 결과물 카드 ── 우리에게만 있는 카드라 틀은 그대로 두고(명세 10 §7), 단추만 참고 앱에서 잰 [열기](검정 알약 42 · 흰 굵은 글 16 — 서버 브라우저 카드 단추).
+ *   한 줄(line)은 제목 · [열기]가 말하지 않는 사실이 있을 때만 — 이미 있는 계획서 카드의 '만들어 둔 계획서가 있어요.'는 되풀이라 빈 글(2026-12-11 · data/talk/card-text.json) */
 function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind; title: string; line: string; href: string; onOpen: Open }) {
   const Icon = ICON[what];
   return <section className={styles.card} data-talk-card="result" data-row>
     <span className={styles.cardIcon}><Icon size={20} aria-hidden="true" /></span>
-    <span className={styles.cardText}><strong>{title}</strong><small>{line}</small></span>
+    <span className={styles.cardText}><strong>{title}</strong>{line ? <small>{line}</small> : null}</span>
     {/* 보관함은 아래 탭 줄의 한 화면이라 시트가 아니라 그 탭으로 간다(시트 안에 탭 줄이 겹치지 않게) */}
     <TalkPill {...(what === "files" ? { href } : { onClick: () => onOpen({ title, href }) })}>열기</TalkPill>
   </section>;

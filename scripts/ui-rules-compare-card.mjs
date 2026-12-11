@@ -1,7 +1,7 @@
 /*
  * 화면 규칙 ⑲ — 비교 카드가 참고 앱 실측 값 그대로인가(명세 16 §2 · 캡처 16-3 픽셀 값, 소스 쪽은 scripts/talk-compare-card.test.ts).
  * 확인 화면 /dev/talk-cards 의 [data-compare-fixture] 를 375 · 412px 에서 getComputedStyle · 상자 크기로 잰다:
- *   묶음 #F4F4F4 r20 안쪽 16 · 폭 = 말풍선 줄 − 30 · 제목 16 굵게(600) · 'n개 항목' 12 #AAAAAA · 설명 15/17
+ *   묶음 #F4F4F4 r20 안쪽 16 · 폭 = 말풍선 줄 − 30 · 제목 16 굵게(600) · 설명 15/17 — 'n개 항목' 줄(실측 12 #AAAAAA)은 2026-12-11 사장님 결정으로 없다(data/talk/card-text.json)
  *   표 머리 15 #AAAAAA + 1 #DBDBDB 선 · 줄 22 · 1등 줄만 16 굵게 #000 · 나머지 이름 #707070 · 값 #000 오른쪽 끝
  *   상품 줄 사진 64 r12 · 사진 → 글 12 · 줄 간격 74 · 이름 15 굵게 한 줄(… 자름) · 가격 · 배송 14 #7A7A7A · › 16 #AAAAAA 카드 끝에서 18 · 새 창(noopener)
  *   카드 다음 AI 말풍선(요약)과 사이 2 · 가로 넘침 없음
@@ -17,7 +17,7 @@ async function look(page) {
     const cs = (el) => getComputedStyle(el), box = (el) => el.getBoundingClientRect();
     const lane = document.querySelector("[data-talk-thread] [class*=lines]");
     const laneBox = lane ? box(lane) : null, lanePad = lane ? parseFloat(cs(lane).paddingLeft) + parseFloat(cs(lane).paddingRight) : 0;
-    const c = box(card), title = card.querySelector("p"), count = title?.nextElementSibling, line = count?.nextElementSibling;
+    const c = box(card), title = card.querySelector("p"), line = title?.nextElementSibling;
     const head = card.querySelector("[role=row]"), rows = [...card.querySelectorAll("[data-talk-compare-row]")];
     const items = [...card.querySelectorAll("[data-talk-compare-item]")];
     const after = host.querySelector(":scope > p");
@@ -25,7 +25,7 @@ async function look(page) {
     return {
       width: c.width, lane: laneBox ? laneBox.width - lanePad : 0, right: c.right, view: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth,
       bg: rgb(cs(card).backgroundColor), radius: cs(card).borderTopLeftRadius, pad: cs(card).padding,
-      title: font(title), count: { ...font(count), text: count?.textContent?.trim() }, line: font(line),
+      title: font(title), count: [...card.querySelectorAll("p")].filter((p) => /개 항목/.test(p.textContent ?? "")).length, line: font(line),
       head: head ? { ...font(head), border: `${cs(head).borderBottomWidth} ${cs(head).borderBottomStyle} ${rgb(cs(head).borderBottomColor)}` } : null,
       rows: rows.map((row) => { const [key, value] = row.querySelectorAll("[role=cell]"); return { h: Math.round(box(row).height * 10) / 10, best: row.hasAttribute("data-best"), key: font(key), value: { ...font(value), right: Math.round((box(row).right - box(value).right) * 10) / 10 } }; }),
       items: items.map((item) => {
@@ -53,7 +53,7 @@ export async function compareCardRule(page, base, width, mobile, violations, che
     want(m.bg === "rgb(244,244,244)" && m.radius === "20px" && m.pad === "16px", `묶음 ${m.bg} · ${m.radius} · ${m.pad} ≠ #F4F4F4 · 20 · 16`);
     want(Math.abs(m.lane - 30 - m.width) <= 1 && m.right <= m.view, `폭 ${Math.round(m.width)} ≠ 말풍선 줄 ${Math.round(m.lane)} − 30`);
     want(m.title?.size === "16px" && m.title.weight === 600 && m.title.color === "rgb(0,0,0)", `제목 ${JSON.stringify(m.title)} ≠ 16 · 600 · #000`);
-    want(m.count?.size === "12px" && m.count.color === "rgb(170,170,170)" && /^\d+개 항목$/.test(m.count.text ?? ""), `'n개 항목' ${JSON.stringify(m.count)} ≠ 12 #AAAAAA`);
+    want(m.count === 0, `'n개 항목' 줄이 ${m.count}개 있어요(2026-12-11 사장님 결정으로 없다)`);
     want(m.line?.size === "15px" && m.line.line === "17px" && m.line.color === "rgb(0,0,0)", `설명 ${JSON.stringify(m.line)} ≠ 15/17 #000`);
     want(m.head?.size === "15px" && m.head.color === "rgb(170,170,170)" && m.head.border === "1px solid rgb(219,219,219)", `표 머리 ${JSON.stringify(m.head)} ≠ 15 #AAAAAA · 아래 1 #DBDBDB`);
     want(m.rows.length >= 2 && m.rows.every((row) => row.h === 22 && row.value.color === "rgb(0,0,0)" && row.value.right <= 0.5), `표 줄 ${JSON.stringify(m.rows.map((row) => [row.h, row.value.color, row.value.right]))} ≠ 22 · 값 #000 오른쪽 끝`);

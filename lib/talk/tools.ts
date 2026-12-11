@@ -440,7 +440,7 @@ export const TALK_TOOLS: TalkTool[] = [
     async run(context, _input, callId) {
       const now = await loadBusiness(context.store, context.ownerHash, context.planId);
       if (!now) return noBusiness;
-      if (now.business.hasPlan) { context.emit({ type: "card", card: resultCard("plan", now.business.planId, "만들어 둔 계획서가 있어요.", callId) }); return { shown: "existing plan card", started: false }; }
+      if (now.business.hasPlan) { context.emit({ type: "card", card: resultCard("plan", now.business.planId, "", callId) }); return { shown: "existing plan card", started: false }; }
       if (!now.business.ready) return { error: "the business is not described enough yet - ask what business it is first" };
       context.turn?.say.push("지금까지 정한 내용으로 사업계획서를 만들 수 있어요.");
       context.emit({ type: "card", card: { kind: "confirm-plan", id: callId, planId: now.business.planId, title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: now.business.revision } });

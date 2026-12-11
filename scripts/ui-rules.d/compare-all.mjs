@@ -15,7 +15,7 @@ export default async function compareAll({ page, BASE, width, check, violations,
     const host = document.querySelector("[data-compare-fixture] [data-talk-compare]"), pill = host.querySelector("[data-talk-compare-all-open]");
     const items = [...host.querySelectorAll("[data-talk-compare-item]")], last = items.at(-1)?.getBoundingClientRect(), c = host.getBoundingClientRect(), cs = getComputedStyle(host);
     const p = pill?.getBoundingClientRect(), ps = pill ? getComputedStyle(pill) : null;
-    return { items: items.length, rows: host.querySelectorAll("[data-talk-compare-row]").length, total: Number(host.querySelector("p + p")?.textContent?.match(/^(\d+)개 항목$/)?.[1] ?? 0), pill: p ? { h: p.height, gap: p.top - last.bottom, left: p.left - (c.left + parseFloat(cs.paddingLeft)), right: c.right - parseFloat(cs.paddingRight) - p.right, bottom: c.bottom - parseFloat(cs.paddingBottom) - p.bottom, bg: ps.backgroundColor, color: ps.color, radius: ps.borderTopLeftRadius, text: pill.textContent.trim() } : null };
+    return { items: items.length, rows: host.querySelectorAll("[data-talk-compare-row]").length, total: Number(host.getAttribute("data-talk-compare-total") ?? 0), pill: p ? { h: p.height, gap: p.top - last.bottom, left: p.left - (c.left + parseFloat(cs.paddingLeft)), right: c.right - parseFloat(cs.paddingRight) - p.right, bottom: c.bottom - parseFloat(cs.paddingBottom) - p.bottom, bg: ps.backgroundColor, color: ps.color, radius: ps.borderTopLeftRadius, text: pill.textContent.trim() } : null };
   });
   if (card.items !== Math.min(card.total, mv("compare-all/card.items")) || card.total <= card.items) bad(`카드 상품 줄 ${card.items} ≠ ${mv("compare-all/card.items")}(실측 — 자료는 ${card.total}, 확인 화면은 카드보다 많아야 해요)`);
   const p = card.pill;
@@ -43,7 +43,7 @@ export default async function compareAll({ page, BASE, width, check, violations,
       rows: root.querySelectorAll("[data-talk-compare-all-row]").length, items: boxes, grid: grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0,
       side: table ? table.left - r.left : -1, sideRight: table ? r.right - table.right - (root.scrollHeight > root.clientHeight ? root.offsetWidth - root.clientWidth : 0) : -1,
       backHit: !!hit && !!hit.closest("[data-talk-compare-all-back]"), focusIn: root.contains(document.activeElement),
-      title: root.querySelector("[data-talk-compare-all-title]")?.textContent ?? "", count: root.querySelector("[data-talk-compare-all-count]")?.textContent ?? "",
+      title: root.querySelector("[data-talk-compare-all-title]")?.textContent ?? "", count: [...root.querySelectorAll("header p, header h2")].filter((el) => /개 항목/.test(el.textContent ?? "")).length,
       overflow: root.scrollWidth - root.clientWidth, docOverflow: document.scrollingElement.scrollWidth - innerWidth,
     };
   });
@@ -58,7 +58,8 @@ export default async function compareAll({ page, BASE, width, check, violations,
   if (Math.abs(all.side - mv("compare-all/page.side")) > 0.5 || Math.abs(all.sideRight - mv("compare-all/page.side")) > 0.5) bad(`좌우 ${all.side} · ${all.sideRight} ≠ ${mv("compare-all/page.side")}`);
   if (!all.backHit) bad("‹ 단추가 가려져 있어요");
   if (!all.focusIn) bad("새 화면이 열렸는데 초점이 새 화면 밖이에요");
-  if (!/생수/.test(all.title) || all.count !== `${card.total}개 항목`) bad(`머리 '${all.title}' / '${all.count}' ≠ 제목 / '${card.total}개 항목'`);
+  // 머리는 제목 하나 — 'n개 항목' 줄은 없다(2026-12-11 사장님 '쓸데없는 문구는 없어졌으면' · data/talk/card-text.json)
+  if (!/생수/.test(all.title) || all.count !== 0) bad(`머리 '${all.title}' · 'n개 항목' 줄 ${all.count} ≠ 제목 하나`);
   if (all.overflow > 0 || all.docOverflow > 0) bad(`가로 넘침(${all.overflow} · ${all.docOverflow})`);
   await check(page, "표 카드 모두 보기", width);
 

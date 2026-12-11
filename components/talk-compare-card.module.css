@@ -1,7 +1,7 @@
 /*
  * 비교 카드 — 참고 앱 실측(명세 16 §2 · 원본 캡처 16-3 을 픽셀로 잰 값, 1dp = 1px. 글자 크기는 같은 화면 16sp 말풍선 글의 글자 간격 · 높이와 견줘 잼).
  *   묶음 #F4F4F4 · 모서리 20 · 폭 = 말풍선 최대 폭(375 화면 357) · 안쪽 16
- *   ① 이모지 + 제목 16 굵게(600) #000  ② 'n개 항목' 12 #AAAAAA  ③ 설명 15 #000(줄 간격 17)
+ *   ① 이모지 + 제목 16 굵게(600) #000  ② 'n개 항목' 12 #AAAAAA — 2026-12-11 사장님 결정으로 그리지 않는다(쓸데없는 문구 · data/talk/card-text.json)  ③ 설명 15 #000(줄 간격 17)
  *   ④ 표: 머리 15 #AAAAAA(왼 이름 · 오른 값) + 아래 1 #DBDBDB 선 · 줄 22 — 1등 줄만 16 굵게 #000, 나머지 이름 15 #707070 · 값 15 #000 오른쪽 정렬
  *   ⑤ 상품 줄: 사진 64(모서리 12) → 12 → 번호 이모지 + 이름 15 굵게(한 줄 … 자름) / 가격 · 배송 14 #7A7A7A · 오른쪽 › 16 #AAAAAA(카드 끝에서 18) · 줄 사이 10
  *   세로 자리(카드 위에서, 캡처 글자 윗선): 제목 19.4 · 'n개 항목' 43.8 · 설명 69 · 86 · 표 머리 117.3 · 선 141 · 표 줄 152 · 174.9 · 197 · 사진 222.5 · 296.4 · 370.3 · 카드 높이 450.3
@@ -14,8 +14,7 @@
  */
 .card { box-sizing: border-box; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 0; padding: 16px; border-radius: 20px; background: #f4f4f4; color: #000000; }
 .title { margin: 0; color: #000000; font-size: 16px; font-weight: 600; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
-.count { margin: 6px 0 0; color: #aaaaaa; font-size: 12px; line-height: 16px; }
-.line { margin: 9px 0 0; color: #000000; font-size: 15px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+.line { margin: 6px 0 0; color: #000000; font-size: 15px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 .table { margin-top: 13px; }
 .head { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 7px; border-bottom: 1px solid #dbdbdb; color: #aaaaaa; font-size: 15px; line-height: 20px; }
 .rows { padding-top: 6px; }
@@ -32,13 +31,19 @@
 .name { overflow: hidden; color: #000000; font-size: 15px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .sub { overflow: hidden; color: #7a7a7a; font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 /* 사진 없는 줄(가격 비교) — 이름 · 가격은 자르지 않고 줄을 바꾼다, 출처 사이트는 가격 아래 제 줄(2026-12-09 점검 5차 G · scripts/rule-price-rows-readable.test.ts). 사진 있는 상품 줄은 위 실측 그대로 한 줄 … */
+/* 사진 있는 상품 줄의 이름은 한 줄(… 자름 — 실측) — 묶음 사이 빈칸 조각(boundText data-gap · white-space: normal 글자 속성)이 그 안에서 줄을 바꾸지 않게(2026-12-11: '가람' / '생수 무라벨 (2L × 12개)'로 두 줄) */
+.item[data-photo] .name [data-gap] { white-space: nowrap !important; }
 .item:not([data-photo]) .name, .item:not([data-photo]) .sub { overflow: visible; white-space: normal; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
 .source { overflow: hidden; color: #aaaaaa; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
 /* 종류 이름 줄(2026-12-11 점검 21차 13) — 종류가 섞인 카드에서 무리 첫 줄 위에 작게 한 줄. 줄을 바꿀 수 있고 자르지 않는다(scripts/rule-price-kind-label.test.ts) */
 .kind { margin: 2px 0 6px; color: #7a7a7a; font-size: 13px; font-weight: 600; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
-/* 믿을 수 있는 픽(2026-12-10 사장님) — 이름 아래 한 줄: 검정 알약(12 굵게 흰 글) + 이유 13 #000. 줄을 바꿀 수 있고 자르지 않는다(scripts/ui-rules.d/trusted-pick.mjs — 320 · 375 넘침 없음) */
-.pick { color: #000000; font-size: 13px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
-.badge { display: inline-block; margin-right: 2px; padding: 0 8px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+/* 믿을 수 있는 픽(2026-12-10 사장님 · 2026-12-11 '제목 옆에 카테고리 하나로') — 줄 이름 끝의 작은 검정 알약(12 굵게 흰 글). 이유 글은 없다(카드 다음 말풍선).
+ *   이름 끝 낱말과 한 묶음(components/talk-pick-name.tsx) — 알약만 홀로 다음 줄에 서지 않는다 · 320 · 375 넘침 없음(scripts/ui-rules.d/trusted-pick.mjs · card-text-plain.mjs)
+ *   사진 있는 상품 줄(이름 한 줄 … 자름)은 이름만 자르고 알약은 그대로 보인다(data-pick-clip) */
+.badge { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: 1px; white-space: nowrap; }
+.name[data-pick-clip] { display: flex; align-items: center; min-width: 0; }
+.name[data-pick-clip] .nameClip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name[data-pick-clip] .badge { flex: none; }
 .chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: #aaaaaa; }
 /* 한 업체의 지점을 합친 줄의 지점 링크 줄(30차 10) — 값 글과 같은 크기, 누르는 자리는 줄 하나(44px 미만이지만 줄 전체 폭) */
 .branches { display: grid; gap: 0; margin-top: 4px; }
@@ -58,7 +63,7 @@
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) :is(.title, .line, .row .value, .item, .name, .pick, .branch) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.title, .line, .row .value, .item, .name, .branch) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .badge { background: var(--ui-ink); color: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.row .key, .sub, .source, .kind) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .row[data-best] .key { color: var(--ui-ink); }

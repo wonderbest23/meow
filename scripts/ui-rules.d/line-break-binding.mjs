@@ -181,7 +181,9 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
         if (widthEm(text) > maxEm) continue;
         checked.groups++;
         const box = flat[i].box;
-        if (!box || flat.slice(i, j + 1).some((mark) => mark.box !== box)) out.push(`구조: 무리가 한 묶음이 아님 '${text}'`);
+        // 뺌 하나(2026-12-11): 줄 이름 끝 무리 + 작은 표(픽 알약 · 서명 상태)가 폭 상한을 넘으면 무리의 마지막 빈칸에서 한 번 갈라 끝 낱말을 표와 묶는다(lib/talk/line-breaks.ts tagTailRuns) — 표만 홀로 줄을 차지하지 않게. 표가 같은 줄인지는 card-text-plain · trusted-pick 장면이 잰다
+        const tagSplit = flat[j].box?.querySelector?.("[data-talk-compare-pick],[data-sign-tag]") && flat.slice(i, j + 1).every((mark) => mark.box === box || mark.box === flat[j].box || /[ \u00a0]/.test(mark.char));
+        if (!tagSplit && (!box || flat.slice(i, j + 1).some((mark) => mark.box !== box))) out.push(`구조: 무리가 한 묶음이 아님 '${text}'`);
       }
     }
     // 12차 17 구조: 묶음 바로 뒤 빈칸은 data-gap 조각(white-space: normal) — 묶음 바로 뒤 글 조각이 빈칸으로 시작하지 않는다
@@ -193,12 +195,12 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
       const prev = box.previousSibling;
       if (prev?.nodeType === Node.TEXT_NODE && /[  ]$/.test(prev.data) && !/\n[  ]*$/.test(prev.data)) out.push(`구조: 묶음 앞 빈칸이 사이 빈칸 조각 밖 '${prev.data.slice(-6)}|${box.textContent}'`);
     }
-    // 13차 7 구조: 픽 이유의 마지막 두 낱말은 같은 묶음(마지막 줄에 낱말 하나만 남지 않게)
+    // 13차 7 → 2026-12-11 사장님 결정: 픽 이유 글은 카드에 없고 알약이 줄 이름 끝 — 알약은 이름 끝 낱말과 같은 줄이 안 바뀌는 묶음(알약만 홀로 다음 줄에 서지 않게)
     for (const pick of document.querySelectorAll("[data-wrap-compare] [data-talk-compare-pick]")) {
       checked.picks++;
-      const last = [...pick.querySelectorAll("[data-nobreak]")].at(-1);
-      const tail = (pick.textContent ?? "").replace(/⁠/g, "").trim();
-      if (!last || !tail.endsWith(last.textContent.replace(/⁠/g, "").trim()) || !/\u00a0/.test(last.textContent)) out.push(`구조: 픽 이유의 마지막 두 낱말이 한 묶음이 아님 '${tail}'`);
+      const keep = pick.parentElement?.closest("[data-nobreak]"), name = pick.closest("[data-talk-compare-name]");
+      const word = (keep?.textContent ?? "").replace(pick.textContent ?? "", "").replace(/\u2060/g, "").trim();
+      if (!name || !keep || !word) out.push(`구조: 픽 알약이 이름 끝 낱말과 한 묶음이 아님 '${(name ?? pick.parentElement)?.textContent?.trim()}'`);
     }
     for (const el of targets) {
       const before = el.getAttribute("style") ?? "";

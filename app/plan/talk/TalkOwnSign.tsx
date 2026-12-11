@@ -7,6 +7,7 @@ import approval from "../../../components/agent-approval-card.module.css";
 import { useT } from "../../../lib/i18n/client";
 import type { TalkOutboundCard } from "../../../lib/integrations/card";
 import type { Stroke } from "../../../lib/sign-link/domain";
+import { boundTextWithTag } from "../../../components/bound-text";
 import { downloadFile, shareText } from "../../../lib/talk/share";
 import own from "./outbound-card.module.css";
 import styles from "./talk.module.css";
@@ -16,7 +17,7 @@ import type { OutboundSave } from "./TalkOutbound";
  * 자체 서명 링크 카드(request_signature · SIGN_LINK_ENABLED — lib/sign-link). 승인 카드 틀 그대로(components/agent-approval-card.module.css).
  *   만들기 전   문서 · 서명할 사람 · 기한 + [내 서명 먼저 넣기](시트: 이름 · 서명 그리기) · [취소] [서명 링크 만들기]
  *   만든 뒤     링크 한 줄 + [링크 복사] [공유] · [요청 취소]. 링크(토큰)는 카드에 저장하지 않는다 — 다시 열면 [새 링크 받기](옛 링크는 끊김)
- *   상태        열 때마다 한 번 읽는다(열람 · 서명 끝 · 거절 · 취소). 서명 끝이면 [서명본 보기](서명본 PDF) — 결과 한 줄은 AI 말풍선으로 한 번
+ *   상태        열 때마다 한 번 읽는다(열람 · 서명 끝 · 거절 · 취소). 제목 옆 작은 표로 보인다(문장 줄 없음 — 서명 끝이면 '서명본을 모음함에 넣었어요.' 한 줄만). 서명 끝이면 [서명본 보기](서명본 PDF) — 결과 한 줄은 AI 말풍선으로 한 번
  * 서버: /api/talk/outbound action sign · sign_status · sign_cancel · sign_relink · sign_pdf(lib/sign-link/outbound.ts). AI 를 부르지 않는다.
  */
 type Reply = { ok?: boolean; live?: string; link?: string; state?: TalkOutboundCard["state"]; opened?: boolean; ended?: boolean; line?: string; artifactId?: string; error?: { message?: string } };
@@ -79,12 +80,14 @@ export function TalkOwnSign({ card, onSave }: { card: TalkOutboundCard; onSave?:
     downloadFile(new File([await res.blob()], `${title.replace(/[\\/:*?"<>|]/g, "")}-signed.pdf`, { type: "application/pdf" }));
   };
   const chosen = card.chosen ?? (busy === "approve" || busy === "decline" ? busy : null);
-  const status = state === "signed" ? tr("integ.linkSignedLine") : state === "declined" ? tr("integ.linkDeclinedLine") : state === "canceled" ? tr("integ.linkCanceled") : card.opened ? tr("integ.linkOpened") : made ? tr("integ.linkWaiting") : "";
+  // 상태는 제목 옆 작은 표(종류 표 — 카드 글 규칙 data/talk/card-text.json). 문장 줄은 표가 말하지 않는 사실(서명본을 모음함에 넣음)만 — 2026-12-11
+  const tag = state === "signed" ? tr("integ.linkSigned") : state === "declined" ? tr("integ.linkDeclinedLine") : state === "canceled" ? tr("integ.linkCanceledTag") : card.opened ? tr("integ.linkOpened") : made ? tr("integ.linkWaiting") : "";
+  const status = state === "signed" ? tr("integ.linkSignedLine") : "";
 
   return <div className={styles.run} data-talk-card="outbound" data-outbound-mode="sign" data-outbound-via="link" data-sign-state={state ?? "ask"}>
     <p className={styles.ai}>{card.question}</p>
     <div className={approval.card} {...(chosen ? { "data-answered": "" } : {})}>
-      <div className={approval.head}><span className={approval.emoji} aria-hidden="true">{card.emoji}</span><span className={approval.title}>{state === "signed" ? tr("integ.linkSigned") : card.title}</span></div>
+      <div className={approval.head}><span className={approval.emoji} aria-hidden="true">{card.emoji}</span><span className={approval.title}>{tag ? boundTextWithTag(card.title, <b className={own.tag} data-sign-tag={state ?? ""}>{tag}</b>) : card.title}</span></div>
       <div className={approval.body}>
         <dl className={approval.pairs}>
           {card.rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd className={own.full}>{row.value}</dd></div>)}

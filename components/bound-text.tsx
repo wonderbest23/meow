@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { BUBBLE_MAX_EM, lineBreakRuns, NOWRAP_MAX_EM } from "../lib/talk/line-breaks";
+import { BUBBLE_MAX_EM, lineBreakRuns, NOWRAP_MAX_EM, tagTailRuns } from "../lib/talk/line-breaks";
 
 /*
  * 화면에 그리는 글 — 숫자 · 괄호 · 따옴표 · 기호가 든 낱말과 숫자 + 단위는 줄이 안 바뀌는 묶음(white-space: nowrap · data-nobreak), 나머지는 bindLineBreaks 글(lib/talk/line-breaks.ts).
@@ -22,4 +22,20 @@ export function boundText(text: string, place?: "bubble"): ReactNode {
       {run.keep ? <span data-nobreak="" style={NOBREAK_STYLE}>{run.text}</span> : run.gap ? <span data-gap="" style={GAP_STYLE}>{run.text}</span> : run.text}
     </Fragment>
   ));
+}
+
+/**
+ * 글 + 끝의 작은 표(믿을 수 있는 픽 알약 · 서명 상태 표) — 글은 boundText 와 같은 묶음으로 그리고, 마지막 묶음(또는 마지막 낱말)과 표를 줄이 안 바뀌는 한 묶음으로 둔다.
+ * 표만 홀로 다음 줄에 서지 않는다. 끝 묶음 + 표가 폭 상한을 넘으면 묶지 않고 표는 사이 빈칸 뒤(옆으로 넘치지 않게). 나눔은 lib/talk/line-breaks.ts tagTailRuns 한 곳
+ * 2026-12-11 사장님 '믿을수있는픽 이게 옆에 그냥 카테고리 하나로 제목 옆에 표시되고' · 규칙 시험 scripts/rule-card-text-plain.test.ts · scripts/ui-rules.d/card-text-plain.mjs
+ */
+export function boundTextWithTag(text: string, tag: ReactNode): ReactNode {
+  const { runs, tail } = tagTailRuns(text);
+  const piece = (run: { text: string; keep: boolean; wbr?: boolean; gap?: boolean }, index: number) => (
+    <Fragment key={index}>
+      {run.wbr ? <wbr /> : null}
+      {run.keep ? <span data-nobreak="" style={NOBREAK_STYLE}>{run.text}</span> : run.gap ? <span data-gap="" style={GAP_STYLE}>{run.text}</span> : run.text}
+    </Fragment>
+  );
+  return <>{runs.map(piece)}{tail !== null ? <span data-nobreak="" style={NOBREAK_STYLE}>{tail}{" "}{tag}</span> : <><span data-gap="" style={GAP_STYLE}>{" "}</span>{tag}</>}</>;
 }

@@ -45,10 +45,6 @@ export const APPLY_AFTER_COMPARE: Record<ApplyKind, string> = {
   office: "마음에 드는 곳이 있으면 아래 사무실 계약 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.",
   tax: "상담을 받아 보고 싶으시면 아래 세무사 상담 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.",
 };
-export const APPLY_CARD_LINE: Record<ApplyKind, string> = {
-  office: "대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.",
-  tax: "대화에서 들은 내용을 채워 뒀어요. 확인만 해 주세요.",
-};
 
 /** 화면 · 글 어디에도 쓰지 않는 말 — 세무사법 제2조의2(소개 · 알선 대가) · 광고 표현. 규칙 시험이 apply 글 전부에서 찾는다 */
 export const APPLY_BANNED_WORDS = /소개비|소개료|수수료|알선료|중개료|커미션|리베이트|제휴|할인|추천|1위|일등|최고|최저가|강추|인기/;

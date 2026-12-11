@@ -110,8 +110,8 @@ export const PRICE_SAY = {
   carried: (region: string) => `지역을 따로 말하지 않으셔서 ${region} 기준으로 찾았어요.`,
   cautions: (list: readonly string[]) => `주의할 점: ${list.join(" ")}`,
   page: "업체 줄을 누르면 그곳 페이지에서 바로 확인하실 수 있어요.",
-  /** 카드 설명 줄 — order: 순서 말(lib/providers/rank.ts orderText — '저렴한 순 · 값이 같으면 후기 많은 순', 견줄 줄이 없으면 빈 글) */
-  line: (unit: string, count: number, places: number = count, guide = false, order = "") => `${unit} · ${guide ? `${placeWord(places)}의 안내 시세 ${kindWord(count)}` : places === count ? placeWord(count) : `${placeWord(places)} · ${count}가지`}${order ? ` · ${order}` : ""} · 누르면 출처 페이지로 가요`,
+  /** 카드 설명 줄 — 기준 · 곳 수 · 순서만(누르는 법은 줄 끝 › 가 말한다 — 2026-12-11 사장님 '쓸데없는 문구는 없어졌으면' · data/talk/card-text.json). order: 순서 말(lib/providers/rank.ts orderText — '저렴한 순 · 값이 같으면 후기 많은 순', 견줄 줄이 없으면 빈 글) */
+  line: (unit: string, count: number, places: number = count, guide = false, order = "") => `${unit} · ${guide ? `${placeWord(places)}의 안내 시세 ${kindWord(count)}` : places === count ? placeWord(count) : `${placeWord(places)} · ${count}가지`}${order ? ` · ${order}` : ""}`,
 } as const;
 
 const flat = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");

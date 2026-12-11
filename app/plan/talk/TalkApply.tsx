@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FieldError, FieldLabel, Select, TextArea, TextField } from "../../../components/app-field";
-import { boundText } from "../../../components/bound-text";
 import { TalkSheet } from "../../../components/talk-sheet";
 import approval from "../../../components/agent-approval-card.module.css";
 import type { TalkApplyCard } from "../../../lib/apply/card";
@@ -102,7 +101,6 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
         <p className={own.doneLine}>{tr("apply.done.line")}</p>
         <p className={own.state}><span>{tr("apply.state.label")}</span><strong data-apply-status={mine.state}>{tr(`apply.state.${mine.state}`)}</strong></p>
       </div> : <>
-        <p className={approval.site} data-apply-line="">{boundText(tr("apply.card.line"))}</p>
         {rows.length ? <div className={approval.body}><dl className={approval.pairs}>
           {rows.map((field) => <div key={field.id}><dt>{tr(`apply.f.${field.id}` as MessageKey)}</dt><dd>{shown(field, card.prefill[field.id] ?? "")}</dd></div>)}
         </dl></div> : <p className={own.note}>{tr("apply.card.empty")}</p>}

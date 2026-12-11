@@ -23,7 +23,10 @@ import { brandRows, orderText, pickSentence, rankRows, type RankRow } from "../.
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { tableCard } from "../../../lib/talk/result-cards";
 import TABLE_SAMPLE from "../../../lib/talk/result-table-samples.json";
+import CARD_SAMPLE from "../../../lib/talk/card-fixture-samples.json";
 import { TalkCardView } from "../../plan/talk/TalkCards";
+import { TalkOutbound } from "../../plan/talk/TalkOutbound";
+import type { TalkOutboundCard } from "../../../lib/integrations/card";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
 import styles from "../../plan/talk/talk.module.css";
 import { TalkThinkingBlock } from "../../plan/talk/TalkThinking";
@@ -60,10 +63,10 @@ const COMPARE: TalkCompare = {
  * 믿을 수 있는 픽(2026-12-10) — 가격 비교 카드와 같은 한 문(lib/providers/rank.ts)으로 세운 가짜 줄(이름은 지어낸 것). 후기 있음 · 후기 없음 · 같은 값 · 픽 없음(한 곳 요금제).
  * 화면 규칙 scripts/ui-rules.d/trusted-pick.mjs 가 320 · 375 에서 넘침 · 알약 한 줄 · 픽 하나를 잰다
  */
-const pickCase = (unit: string, rows: RankRow[], options: { area?: string; brand?: (row: RankRow) => string } = {}) => {
+const pickCase = (unit: string, rows: RankRow[], options: { area?: string; brand?: (row: RankRow) => string; title?: string } = {}) => {
   const ranked = rankRows(rows, unit, options);
-  // 픽이 한 업체의 지점들이면 업체 한 줄(brandRows — 가격 비교 카드와 같은 문 · 30차 10)
-  const compare: TalkCompare = { emoji: "🧾", title: "서울 강남구 세무 기장료 가격", line: [unit, `${rows.length}곳`, orderText(ranked), "누르면 출처 페이지로 가요"].filter(Boolean).join(" · "), columns: ["", ""], rows: [],
+  // 픽이 한 업체의 지점들이면 업체 한 줄(brandRows — 가격 비교 카드와 같은 문 · 30차 10). 설명 줄은 기준 · 곳 수 · 순서만(누르는 법 없음 — data/talk/card-text.json)
+  const compare: TalkCompare = { emoji: "🧾", title: options.title ?? "서울 강남구 세무 기장료 가격", line: [unit, `${rows.length}곳`, orderText(ranked)].filter(Boolean).join(" · "), columns: ["", ""], rows: [],
     items: brandRows(ranked).map((row, index) => ({ name: row.name, sub: row.price, source: new URL(row.url).hostname, url: row.url, ...(row.reviews !== undefined ? { reviews: row.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}), ...(row.branches ? { branches: row.branches } : {}) })) };
   return { compare, say: pickSentence(ranked) };
 };
@@ -75,7 +78,9 @@ const PICKS = {
   reviews: pickCase("월 기장료", [fee("가나다라세무회계컨설팅 본점(김가나 세무사)", "월 99,000원", 1, 373), fee("마바세무회계(이마바 세무사)", "월 77,000원", 2, 1204), fee("사아세무(박사아 세무사)", "월 88,000원", 3, 76)]),
   plain: pickCase("월 기장료", [fee("가나세무회계(김가나 세무사)", "월 110,000원", 4), fee("다라세무(이다라 세무사)", "월 55,000원", 5)]),
   tie: pickCase("월 기장료", [fee("가나세무회계(김가나 세무사)", "월 88,000원", 6, 25), fee("다라세무(이다라 세무사)", "월 88,000원", 7, 257), fee("마바세무(박마바 세무사)", "월 99,000원", 8, 61)]),
-  brand: pickCase(BRAND_SAMPLE.unit, BRAND_ROWS, { area: BRAND_SAMPLE.area, brand: brandOfSample }),
+  brand: pickCase(BRAND_SAMPLE.unit, BRAND_ROWS, { area: BRAND_SAMPLE.area, brand: brandOfSample, title: CARD_SAMPLE.brandTitle }),
+  /* 줄 다섯(카드 셋 + [모두 보기]) — 모두 보기 목록에서도 알약이 이름 줄 끝인지 본다(scripts/ui-rules.d/card-text-plain.mjs) */
+  sheet: pickCase(CARD_SAMPLE.sheet.unit, CARD_SAMPLE.sheet.rows.map(([name, price, n, reviews]) => fee(String(name), String(price), Number(n), reviews === undefined ? undefined : Number(reviews)))),
   none: pickCase("기기 값", [{ name: "안내 시세 · 카드 단말기 유선", price: "기기값 150,000원", url: "https://pos.example.kr/a", count: "guide", unit: "기기 값" }, { name: "안내 시세 · 카드 단말기 무선", price: "기기값 250,000원", url: "https://pos.example.kr/a", count: "guide", unit: "기기 값" }]),
 };
 
@@ -144,7 +149,7 @@ const WRAP_BUBBLES = [
 ];
 /* 12 · 13차 7: 픽 이유가 '…가장' / '많아요(9개)'로 — 마지막 낱말이 홀로 둘째 줄에 */
 const WRAP_COMPARE_PICK: TalkCompare = {
-  emoji: "🧾", title: "대구 수성구 세무 기장료 가격", line: "월 기장료 · 5곳 · 저렴한 순 · 값이 같으면 후기 많은 순 · 누르면 출처 페이지로 가요", columns: ["", ""], rows: [],
+  emoji: "🧾", title: "대구 수성구 세무 기장료 가격", line: "월 기장료 · 5곳 · 저렴한 순 · 값이 같으면 후기 많은 순", columns: ["", ""], rows: [],
   items: [
     { name: "세무법인 아성 대구지점(강다영 세무사)", sub: "월 77,000원", source: "findsemusa.com", url: "https://findsemusa.example/a", pick: "값이 같은 곳 중 후기가 가장 많아요(9개)", reviews: 9 },
     { name: "알파세무회계(권영은 세무사)", sub: "월 77,000원", source: "findsemusa.com", url: "https://findsemusa.example/b", reviews: 2 },
@@ -153,7 +158,7 @@ const WRAP_COMPARE_PICK: TalkCompare = {
   ],
 };
 const WRAP_COMPARE: TalkCompare = {
-  emoji: "™️", title: "상표 출원 비용 가격", line: "출원 비용 · 5곳 · 7가지 · 누르면 출처 페이지로 가요", columns: ["", ""], rows: [],
+  emoji: "™️", title: "상표 출원 비용 가격", line: "출원 비용 · 5곳 · 7가지", columns: ["", ""], rows: [],
   items: [
     /* 9차 14: 모두 보기 줄에서 '226,400원(' 이 줄 끝에 — 카드에 보이게 맨 앞에 둔다 */
     { name: "마크인포 조사출원", sub: "문자상표 총 149,400원 · 복합상표 총 226,400원(관납료 · 부가세 포함)", source: "markinfo.kr", url: "https://markinfo.example/d" },
@@ -165,6 +170,19 @@ const WRAP_COMPARE: TalkCompare = {
     { name: "헬프미 법인설립", sub: "수수료 240,900원(공과금 155,000원 별도)", source: "help-me.kr", url: "https://helpme.example/c" },
   ],
 };
+
+/*
+ * 서명 요청 카드(자체 서명 링크 — lib/sign-link/tool.ts 와 같은 모양 · 지어낸 문서 · 이름) — 만들기 전 · 만든 뒤(기다림) · 열어 봄 · 서명 끝 · 문자 보내기(승인 카드 틀).
+ * onSave 를 주지 않아 상태를 읽거나 보내지 않는다. 상태는 제목 옆 작은 표인지 화면 규칙 scripts/ui-rules.d/card-text-plain.mjs 가 잰다
+ */
+const SIGN = CARD_SAMPLE.sign as TalkOutboundCard;
+const SIGNS: [string, TalkOutboundCard][] = [
+  ["sign-ask", SIGN],
+  ["sign-waiting", { ...SIGN, id: "fx-sign-2", chosen: "approve", live: "fx", state: "waiting" }],
+  ["sign-opened", { ...SIGN, id: "fx-sign-3", chosen: "approve", live: "fx", state: "waiting", opened: true }],
+  ["sign-signed", { ...SIGN, id: "fx-sign-4", chosen: "approve", live: "fx", state: "signed", opened: true, ended: true }],
+  ["text-ask", CARD_SAMPLE.text as TalkOutboundCard],
+];
 
 /* /plan 화면과 같은 바깥 표식(app/plan/layout.tsx 의 plan-ui · 테마) — 없으면 globals.css 의 사이트 전역 단추 정규화(모서리 · 굵기 !important)가 카드 단추를 덮는다 */
 export default function TalkCardsFixture() {
@@ -223,7 +241,7 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-card-fixture="vault-login-retry"><AgentVaultLoginCard site="the-internet.herokuapp.com" notice={failLine("login_wrong")} defaultUsername="tomsmith" onSave={pending} /></div>
         {/* 우리에게만 있는 카드 — 사업계획서 만들기(승인 카드 부품) · 결과물 · 본인확인 · 보기 칩 · 다시 들어왔을 때 줄 */}
         <div className={styles.turn} data-card-fixture="plan-confirm"><TalkCardView {...ours} card={{ kind: "confirm-plan", id: "c1", planId: "p-preview", title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: 1 }} /></div>
-        <div className={styles.turn} data-card-fixture="result"><TalkCardView {...ours} card={{ kind: "result", id: "r1", planId: "p-preview", what: "plan", title: "사업계획서", line: "만들어 둔 계획서가 있어요.", href: "/plan/document?planId=p-preview" }} /></div>
+        <div className={styles.turn} data-card-fixture="result"><TalkCardView {...ours} card={{ kind: "result", id: "r1", planId: "p-preview", what: "plan", title: "사업계획서", line: "", href: "/plan/document?planId=p-preview" }} /></div>
         <div className={styles.turn} data-card-fixture="identity"><AgentIdentityCard app="정부24" onSaved={none} onSkip={none} /></div>
         <div className={styles.chips} data-side="ai" data-card-fixture="chips"><button type="button" className={styles.chip}>강남점</button><button type="button" className={styles.chip}>홍대점</button><button type="button" className={styles.chip}>이어서 해 줘</button></div>
         <div className={styles.resume} data-side="ai" data-card-fixture="resume"><p><span>여기까지 했어요</span>사업 내용을 적어 뒀어요. 다음은 <b>사업계획서 만들기</b>예요.</p><TalkPill onClick={none}>사업계획서 만들기</TalkPill></div>
@@ -246,6 +264,7 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-rest-fixture="interrupted"><p className={styles.ai}>지난달 매출을 정리하면, 카드 매출이</p></div>
         {/* 믿을 수 있는 픽 — 후기 있음 · 후기 없음 · 같은 값 · 픽 없음. 카드 다음 말풍선은 코드가 쓰는 한 문장(픽이 있을 때만) */}
         {Object.entries(PICKS).map(([key, item]) => <div key={key} className={styles.turn} data-pick-fixture={key}><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={item.compare} /></div>{item.say && <p className={styles.ai}>{boundText(item.say)}</p>}</div>)}
+        {SIGNS.map(([key, card]) => <div key={key} className={styles.turn} data-card-fixture={key}><TalkOutbound card={card} /></div>)}
         <div className={styles.turn} data-rest-fixture="compare-nophoto"><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={{ ...COMPARE, rows: [], items: COMPARE.items.map(({ image: _image, ...item }) => item) }} /></div></div>
       </div>
     </div></div></div>
