@@ -42,7 +42,7 @@ const squash = (text: string) => text.normalize("NFC").toLowerCase().replace(/\s
 const saidIt = (value: string, said: readonly string[]) => { const needle = squash(value); return needle.length > 0 && said.some((line) => squash(String(line ?? "")).includes(needle)); };
 
 function needCard(callId: string, what: "문자" | "전자서명", provider: string): TalkOutboundCard {
-  return { kind: "outbound", id: callId, mode: "need", title: what === "문자" ? "문자 업체 연결" : "전자서명 업체 연결", line: what === "문자" ? "내 문자 업체 열쇠를 연결하면 대화에서 바로 보낼 수 있어요." : "내 전자서명 업체 열쇠를 연결하면 대화에서 서명을 요청할 수 있어요.", emoji: "🔗", site: "", rows: [], verb: "연결", question: "", href: `${INTEGRATIONS_HREF}?integration=${provider}` };
+  return { kind: "outbound", id: callId, mode: "need", title: what === "문자" ? "문자 업체 연결" : "전자서명 업체 연결", line: "", emoji: "🔗", site: "", rows: [], verb: "연결", question: "", href: `${INTEGRATIONS_HREF}?integration=${provider}` };
 }
 
 export const SEND_TEXT_TOOL: TalkTool = {

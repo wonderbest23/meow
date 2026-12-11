@@ -113,7 +113,7 @@ const MAKE_HOMEPAGE: TalkTool = {
     const readiness = planLandingReadiness({ planTitle: now.plan.title, business: {}, answers: now.plan.answers, contactEmail: "" });
     if (!readiness.ready) return { error: "not enough for a homepage yet", missing: readiness.missing, note: "Ask the founder for the missing thing in one short line, then call this again." };
     if (CARD_LEAD.homepage) context.turn?.say.push(CARD_LEAD.homepage);
-    context.emit({ type: "card", card: resultCard("homepage", now.business.planId, "디자인까지 바꿀 수 있어요.", callId) });
+    context.emit({ type: "card", card: resultCard("homepage", now.business.planId, "", callId) });
     return { shown: "homepage card", note: "The draft is built when the founder opens the card (free to look at). Design changes, editing and publishing happen in that screen and are paid there - do not quote prices unless asked. It is not published." };
   },
 };
@@ -126,7 +126,7 @@ function optionalShowCard(base: TalkTool): TalkTool {
     input_schema: { type: "object", properties: { what: { type: "string", enum: ["plan", "direction", "files"] } }, required: ["what"] },
     async run(context, input, callId) {
       if (input.what !== "files") return base.run!(context, input, callId);
-      context.emit({ type: "card", card: resultCard("files", context.planId ?? "files", "만든 계획서 · 홈페이지 모음", callId) });
+      context.emit({ type: "card", card: resultCard("files", context.planId ?? "files", "", callId) });
       if (CARD_LEAD.files) context.turn?.say.push(CARD_LEAD.files);
       return { shown: "files" };
     },

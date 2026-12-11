@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { StatusBadge } from "../../../components/status-badge";
+import { CardTitle } from "../../../components/card-tag";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_CHIPS_LABEL, EXPLORE_EMPTY, EXPLORE_TASK_EMOJI, EXPLORE_TOOLS, EXPLORE_VIEW_HASH, EXPLORE_VIEW_LABEL, EXPLORE_VIEWS, exploreCleanHash, exploreStartHref, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
 import { ExploreSheet } from "./ExploreSheet";
 import styles from "./explore.module.css";
 import { EXPLORE_FRAME, ExploreHead } from "./ExploreHead";
 import ShowcaseSection from "./ShowcaseSection";
+
+/** 아직 열리지 않은 일감의 표(예전 '준비 중' 알약과 같은 말) */
+const EXPLORE_SOON = "준비 중";
 
 /*
  * 찾아보기(옛 이름 둘러보기) — 참고 앱 실측 구조(저장소 밖 명세 10 의 2-4 · 원본 캡처)에서 배열만 우리 것으로 바꿨다(2026-12-08 사장님 "카피캣 소리 듣고 싶지 않다" — lib/look/own-look.json explore.*):
@@ -71,12 +74,9 @@ export default function Explore({ selfSteps = {} }: { selfSteps?: Readonly<Recor
               <button type="button" className={styles.open} onClick={() => setOpen(task)} aria-label={`${task.title} 자세히 보기`} aria-haspopup="dialog" data-explore-open={task.id} />
               <span className={styles.icon} aria-hidden="true" data-explore-icon="">{EXPLORE_TASK_EMOJI[task.id]}</span>
               <div className={styles.body}>
-                <strong className={styles.title} data-explore-title="">{task.title}</strong>
+                {/* 종류(문서 · 브라우저) · '준비 중'은 제목 옆 작은 표(2026-12-11 사장님 '상태 · 종류는 제목 옆 작은 표' — 예전에는 설명 아래 따로 한 줄) */}
+                <strong className={styles.title} data-explore-title="" data-card-title=""><CardTitle title={task.title} tag={href ? task.tools.map((tool) => EXPLORE_TOOLS[tool].label).join(" · ") : EXPLORE_SOON} state={href ? "tools" : "soon"} /></strong>
                 <p className={styles.line} data-explore-line="">{task.line}</p>
-                <div className={styles.meta}>
-                  <small className={styles.tools} data-explore-tools="">{task.tools.map((tool) => EXPLORE_TOOLS[tool].label).join(" · ")}</small>
-                  {href ? null : <StatusBadge tone="neutral">준비 중</StatusBadge>}
-                </div>
               </div>
               <ChevronRight className={styles.chevron} aria-hidden="true" data-explore-chevron="" />
             </li>;

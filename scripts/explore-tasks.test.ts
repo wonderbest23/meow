@@ -86,7 +86,9 @@ for (const task of ready) {
   assert.match(screen, /exploreStartHref\(task\)/, "화면은 표의 함수로 주소를 정한다");
   assert.ok(!/<a href=\{href\}/.test(screen) && !/styles\.start/.test(screen), "목록 줄에는 [시작] 링크가 없다(우리 모양 — 시트에서 맡긴다)");
   assert.match(screen, /data-explore-chevron=""/, "줄 끝 ›");
-  assert.match(screen, /: <StatusBadge tone="neutral">준비 중<\/StatusBadge>/, "없으면 '준비 중' 표시(눌리지 않는다)");
+  // '준비 중'은 제목 옆 작은 표(2026-12-11 사장님 '상태 · 종류는 제목 옆 작은 표' — 예전 설명 아래 StatusBadge 알약, scripts/rule-card-text-plain.test.ts 15)
+  assert.match(screen, /tag=\{href \? task\.tools\.map\(\(tool\) => EXPLORE_TOOLS\[tool\]\.label\)\.join\(" · "\) : EXPLORE_SOON\}/, "없으면 '준비 중' 표시(눌리지 않는다)");
+  assert.match(screen, /const EXPLORE_SOON = "준비 중";/);
   for (const [name, source] of [["목록", screen], ["상세 시트", sheet]] as const) assert.equal(source.split("/plan/talk").length, 1, `${name}이 채팅 주소를 직접 만들지 않는다`);
   // 줄 = 상세 시트를 여는 것뿐. 줄로 일이 시작되지 않는다(맡기기는 시트 단추에서 한 번 더 누른다)
   assert.deepEqual([...screen.matchAll(/onClick=\{[^}]*\}/g)].map((match) => match[0]).filter((handler) => /task/.test(handler)), ["onClick={() => setOpen(task)}"], "줄을 누르면 상세 시트만 연다");

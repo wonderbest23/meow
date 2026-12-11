@@ -1,4 +1,5 @@
 import table from "../../data/talk/card-text.json";
+import { approvalVerb } from "../agent/run/approval";
 
 /*
  * 대화 카드 글 규칙(2026-12-11 사장님 '쓸데없는 문구는 없어졌으면' · '가독성이 떨어지잖아') — 글은 data/talk/card-text.json 한 곳.
@@ -23,3 +24,27 @@ export function cardHelperLine(text: string): string {
   if (!plain) return "";
   return CARD_HELPERS.find((helper) => helper.re.test(plain))?.why ?? "";
 }
+
+/*
+ * 카드 상태 → 제목 옆 작은 표(data/talk/card-text.json status 한 곳 — 2026-12-11 사장님: 상태는 제목 옆 작은 표, '상태' 칸 · 상태 문장 없음).
+ * 그리기는 components/card-tag.tsx CardTitle. 규칙 시험: scripts/rule-card-text-plain.test.ts 13 · 화면 scripts/ui-rules.d/card-text-plain.mjs ⑦
+ */
+export const CARD_STATUS = table.status;
+/** 서류 표 체크리스트에서 낼 필요가 없을 수 있는 줄의 이름(lib/documents/card.ts REQUIREMENT_LABEL.official — 시험이 같은지 본다) */
+export const DOCUMENT_OFFICIAL_LABEL = "공무원 확인";
+const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (all, key: string) => (key in vars ? String(vars[key]) : all));
+/** 답하기 전 승인 카드(전화 카드 포함)의 표 — 표의 동사면 'OO 전', 사이트 단추 이름이면 '누르기 전'. 답한 카드는 단추의 ✓ 가 상태라 빈 글 */
+export function approvalTag(verb: string, answered = false): string {
+  if (answered) return "";
+  return approvalVerb(verb).verb === verb ? fill(CARD_STATUS.approval.waiting, { verb }) : CARD_STATUS.approval.button;
+}
+/** 서류 카드 표 — '준비 n/m'(서류 표 체크리스트면 있어요 수 / 공무원 확인을 뺀 수 — 카드 예전 줄과 같은 수). 서류가 없으면 빈 글(그때는 '찾지 못했어요' 사실 줄) */
+export function documentsTag(card: { ready: number; total: number; task?: string; have?: number; rows: readonly { statusLabel: string }[] }): string {
+  const ready = card.task ? card.have ?? 0 : card.ready;
+  const total = card.task ? card.rows.filter((row) => row.statusLabel !== DOCUMENT_OFFICIAL_LABEL).length : card.total;
+  return total > 0 ? fill(CARD_STATUS.documents.count, { ready, total }) : "";
+}
+/** 끝난 서버 브라우저 카드의 표 — 끝 상태(완료 · 못 끝냄 · 멈춤) · 만료됨 */
+export const browserTag = (state: keyof typeof CARD_STATUS.browser): string => CARD_STATUS.browser[state];
+/** 카드에 그릴 사실 한 줄 — 되풀이 도움 · 상태 문장 꼴이면 그리지 않는다(빈 글). 옛 기록 · 작업 서버 · 다른 폴더가 만든 줄도 같은 문 */
+export const cardFactLine = (line: string | undefined | null): string => (line && !cardHelperLine(line) ? line : "");

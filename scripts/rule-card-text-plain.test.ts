@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import Module from "node:module";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -22,6 +22,11 @@ import { renderToStaticMarkup } from "react-dom/server";
  *  10) 코드가 쓰는 카드 앞 · 뒤 한 줄(표 data/talk/card-text.json lead) — 한 문장 · 카드 제목 · 단추 · 누르는 법 없음 · 안전 약속은 남는다
  *  11) 후기 수가 있는 줄은 픽 줄도 같은 자리에 '후기 N개'
  *  12) 줄 이름 + 표 — 끝 괄호 무리 + 표가 한 줄에 서면 무리 앞에서 줄을 바꾼다
+ * 3차(2026-12-11 사장님 결정 그대로 — 상태는 제목 옆 작은 표 · 제목 · 단추를 되풀이하는 문장 없음):
+ *  13) 상태 표 한 곳(data/talk/card-text.json status) — 대화가 그릴 수 있는 모든 카드 종류(kinds 표의 가짜 카드 + 승인 · 사업계획서 만들기 카드)에 '상태' 이름 칸 · 상태 문장 · 되풀이 도움 문장이 없고,
+ *      상태가 있는 카드는 제목 칸 안 작은 표(승인 · 전화 'OO 전' · 사업계획서 만들기 · 서류 '준비 n/m' · 끝난 일 '완료' · 끝난 브라우저 일). 빼는 것: 로그인 · 인증번호 · 결제 · 본인확인 카드의 안전 · 동의 문장
+ *  14) 예약 카드 — 질문 한 문장 대신 제목 = 이름 · 작은 줄 = 언제(375 에서 두 줄이던 '‘매출 정리’ — 매주 월요일 오전 9시에 할까요?')
+ *  15) 대화 밖 탭 — 모음함 · 사람 빈 상태는 제목 + 단추(설명 줄 없음) · 찾아보기 줄의 종류(문서 · 브라우저) · '준비 중'은 제목 옆 작은 표(따로 한 줄 없음)
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -49,8 +54,7 @@ async function main() {
   await rule("1) 글 꼴 표 — 예전 되풀이 문장은 모두 잡고, 안전 · 사실 문장은 잡지 않는다", () => {
     assert.ok(CARD_HELPERS.length >= 5);
     for (const helper of CARD_HELPERS) for (const example of helper.examples) assert.ok(cardHelperLine(example), `잡아야 함: ${example}`);
-    for (const keep of ["로그인 정보는 이 기기에서 지우고, AI도 볼 수 없어요", "카드 정보는 결제 화면에서 직접 넣어요. AI는 볼 수 없어요", "인증번호는 보통 1분 안에 도착해요", "보내기 전 대기 중 (아직 보내지 않았어요)",
-      "마음에 드는 곳이 있으면 아래 사무실 계약 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.", "1년 이용료 · 5곳 · 저렴한 순", "서명본을 모음함에 넣었어요.", "디자인까지 바꿀 수 있어요.", "후기 76개"]) {
+    for (const keep of ["로그인 정보는 이 기기에서 지우고, AI도 볼 수 없어요", "카드 정보는 결제 화면에서 직접 넣어요. AI는 볼 수 없어요", "인증번호는 보통 1분 안에 도착해요", "마음에 드는 곳이 있으면 아래 사무실 계약 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.", "1년 이용료 · 5곳 · 저렴한 순", "서명본을 모음함에 넣었어요.", "가나다 카페", "후기 76개", "인증 · 제출만 직접 하시면 돼요.", "1~2분 걸려요.", "몇 분 걸려요. 여기서 계속 이야기해도 돼요.", "나머지 항목은 결제한 뒤에 만들어요.", "요청 글에서 서류를 찾지 못했어요.", "연결마다 읽기 · 쓰기와 지우기를 바로 하기 · 먼저 묻기 · 하지 않기 가운데 직접 골라 주세요."]) {
       assert.equal(cardHelperLine(keep), "", `남겨야 함: ${keep}`);
     }
   });
@@ -114,7 +118,8 @@ async function main() {
 
   await rule("6) 결과 카드 — 이미 있는 계획서 카드의 되풀이 줄 없음 · 빈 줄은 그리지 않는다", () => {
     for (const file of ["lib/talk/tools.ts", "lib/talk/plan-optional.ts", "app/plan/talk/TalkCards.tsx"]) assert.doesNotMatch(read(file).replace(/\/\*[\s\S]*?\*\//g, ""), /"만들어 둔 계획서가 있어요\."/, file);
-    assert.match(read("app/plan/talk/TalkCards.tsx"), /\{line \? <small>\{line\}<\/small> : null\}/);
+    // 사실 줄은 되풀이 · 상태 문장 꼴이 아닐 때만(cardFactLine — 옛 기록 · 작업 서버가 만든 줄도 같은 문, 3차)
+    assert.match(read("app/plan/talk/TalkCards.tsx"), /\{cardFactLine\(line\) \? <small>\{line\}<\/small> : null\}/);
     for (const literal of read("lib/talk/plan-optional.ts").matchAll(/resultCard\("\w+", [^,]+, "([^"]*)"/g)) assert.equal(cardHelperLine(literal[1]!), "", literal[1]);
   });
 
@@ -249,7 +254,89 @@ async function main() {
     assert.match(html.replace(/⁠/g, ""), /마바세무회계<\/span><wbr\/><span data-nobreak="" style="white-space:nowrap">\(이마바 ?세무사\) <b data-talk-compare-pick="">픽<\/b><\/span>/, html);
   });
 
+  /*
+   * 3차(2026-12-11 사장님 결정 — 상태는 제목 옆 작은 표 · 제목 · 단추를 되풀이하는 문장 없음) — 13 ~ 15
+   */
+  await rule("13) 상태 표 한 곳 — 모든 카드 종류에 '상태' 이름 칸 · 상태 문장 · 되풀이 문장이 없고, 상태는 제목 칸 안 작은 표", async () => {
+    const text = await import("../lib/talk/card-text");
+    const { REQUIREMENT_LABEL } = await import("../lib/documents/card");
+    const req = Module.createRequire(import.meta.url);
+    const { TalkCardView } = req("../app/plan/talk/TalkCards") as typeof import("../app/plan/talk/TalkCards");
+    const { AgentApprovalCard } = req("../components/agent-approval-card") as typeof import("../components/agent-approval-card");
+    const noop = () => undefined;
+    const tagsOf = (html: string) => [...html.matchAll(/data-card-tag="([^"]*)"[^>]*>([^<]+)</g)].map((match) => match[2]!);
+    // 표 글은 짧은 말(문장 아님 · 10자 안)
+    for (const [kind, rows] of Object.entries(text.CARD_STATUS)) for (const [state, tag] of Object.entries(rows as Record<string, string>)) {
+      const shown = tag.replace(/\{verb\}/g, "보내기").replace(/\{\w+\}/g, "10");
+      assert.ok(shown && shown.length <= 10 && !/[.。!?]$|요$/.test(shown), `${kind}.${state}: 표 글은 짧은 말 '${shown}'`);
+    }
+    assert.equal(text.DOCUMENT_OFFICIAL_LABEL, REQUIREMENT_LABEL.official, "서류 표의 '공무원 확인' 이름이 lib/documents/card.ts 와 같다");
+    // 그린 카드 하나를 본다 — '상태' 이름 칸 없음 · 글 줄마다 되풀이 · 상태 문장 꼴 아님(로그인 · 인증번호 · 결제 · 본인확인 카드의 안전 · 동의 문장은 이 표에 없는 꼴이라 그대로)
+    const plainCard = (html: string, where: string) => {
+      assert.doesNotMatch(html, /<dt[^>]*>\s*상태\s*<\/dt>/, `${where}: '상태' 이름 칸`);
+      // 표 안 글은 표(상태 그 자체)라 보지 않는다 — 표 밖의 글 줄만
+      for (const line of plain(html).replace(/<(b|small)[^>]*data-card-tag[^>]*>[^<]*<\/(b|small)>/g, "").replace(/<[^>]+>/g, "\n").split("\n")) assert.equal(cardHelperLine(line), "", `${where}: 글 줄 '${line.trim()}'`);
+    };
+    // 승인 카드 — 답하기 전 'OO 전'(표의 동사) · '누르기 전'(사이트 단추 이름), 답한 뒤 표 없음(단추 ✓). 전화 카드도 같은 부품(lib/talk/call-card.ts — 동사 '걸기')
+    const approvalHtml = (verb: string, chosen?: "approve" | "decline") => renderToStaticMarkup(createElement(AgentApprovalCard, { view: { title: "예약 문의 보내기", pairs: [{ name: "인원", value: "2명" }], verb, question: "보낼까요?" }, ...(chosen ? { chosen } : {}) }));
+    for (const [verb, tag] of [["보내기", "보내기 전"], ["제출", "제출 전"], ["걸기", text.CARD_STATUS.call.waiting], ["카트에 넣기", text.CARD_STATUS.approval.button]] as const) {
+      const html = approvalHtml(verb);
+      plainCard(html, `승인 카드(${verb})`);
+      assert.deepEqual(tagsOf(html), [tag], `승인 카드(${verb}) 표`);
+      assert.match(html, /data-card-title=""[^>]*>[\s\S]*data-card-tag=/, `승인 카드(${verb}): 표는 제목 칸 안`);
+    }
+    for (const chosen of ["approve", "decline"] as const) { const html = approvalHtml("보내기", chosen); plainCard(html, `답한 승인 카드(${chosen})`); assert.deepEqual(tagsOf(html), [], `답한 승인 카드(${chosen}): 표 없음(단추 ✓)`); }
+    const { callApprovalView } = await import("../lib/talk/call-card");
+    const samples = JSON.parse(read("lib/talk/card-fixture-samples.json")) as { kinds: { key: string; card: Record<string, unknown>; live?: boolean }[] };
+    const callSample = samples.kinds.find((item) => item.key === "call-ask")!.card;
+    assert.equal(callApprovalView(callSample as never).verb, "걸기", "전화 카드 동사");
+    // 종류 표의 가짜 카드 모두(대화와 같은 TalkCardView) — 상태가 있는 카드는 표, 모두 '상태' 칸 · 되풀이 줄 없음
+    const want: Record<string, string[]> = { "documents-live": ["준비 1/3"], "task-done": [text.CARD_STATUS.task.done], "call-ask": [text.CARD_STATUS.call.waiting] };
+    let drawn = 0;
+    for (const item of samples.kinds) {
+      const html = renderToStaticMarkup(createElement(TalkCardView, { card: item.card, live: item.live ?? true, hasPlan: false, onOpen: noop, onPlanReady: noop, onWork: noop, onSay: noop, onLine: noop, onApproved: noop, onKept: noop, onCall: noop } as never));
+      if (!html) continue;
+      drawn++;
+      plainCard(html, item.key);
+      if (want[item.key]) assert.deepEqual(tagsOf(html), want[item.key], `${item.key} 표`);
+    }
+    assert.ok(drawn >= 14, `그린 가짜 카드 ${drawn}`);
+    // 사업계획서 만들기 카드 — '만들기 전' 표 · '상태' 칸 없음
+    // (앱 라우터가 있어야 그려지는 카드라 소스로 — 화면은 scripts/ui-rules.d/card-text-plain.mjs 와 ui-rules-talk-card-parts.mjs 가 잰다)
+    const cards = read("app/plan/talk/TalkCards.tsx");
+    assert.match(cards, /<CardTitle title=\{`\$\{card\.title\} 만들기`\} tag=\{CARD_STATUS\["confirm-plan"\]\[state\.step\]\} state=\{state\.step\} \/>/, "사업계획서 만들기: 단계마다 제목 옆 표");
+    for (const literal of cards.matchAll(/set\(\{ step: "\w+", line: "([^"]*)" \}\)|line: card\.optional \? PLAN_OFFER : "([^"]*)"/g)) assert.equal(cardHelperLine(literal[1] ?? literal[2] ?? ""), "", `사업계획서 만들기 사실 줄 '${literal[1] ?? literal[2]}'`);
+    assert.deepEqual(Object.keys(text.CARD_STATUS["confirm-plan"]).sort(), ["declined", "direction", "failed", "idle", "login", "pay", "started", "starting"], "단계 모두 표가 있다");
+    // 서류 표 — 서류 표 체크리스트(task)면 있어요 수 / 공무원 확인을 뺀 수, 서류가 없으면 표 없음
+    assert.equal(text.documentsTag({ ready: 0, total: 3, task: "t", have: 1, rows: [{ statusLabel: "아직" }, { statusLabel: "있어요" }, { statusLabel: REQUIREMENT_LABEL.official }] }), "준비 1/2");
+    assert.equal(text.documentsTag({ ready: 0, total: 0, rows: [] }), "");
+    // 카드 그림에서 예전 상태 줄 길이 끊겼다 — 승인 카드가 상태 쌍을 그리지 않는다(lib/agent 의 approvalStatusPair 는 기록 · 시험용으로 남는다)
+    for (const file of ["components/agent-approval-card.tsx", "app/plan/talk/TalkCards.tsx", "app/plan/talk/TalkCall.tsx", "app/plan/talk/TalkOutbound.tsx"]) assert.doesNotMatch(read(file), /approvalStatusPair|<dt>상태<\/dt>/, file);
+  });
+
+  await rule("14) 예약 카드 — 질문 한 문장 대신 제목 = 이름 · 작은 줄 = 언제 · 답한 카드 머리도 같은 두 마디", async () => {
+    const req = Module.createRequire(import.meta.url);
+    const { TalkScheduleCard, scheduleKeptLine } = req("../app/plan/talk/TalkScheduleCard") as typeof import("../app/plan/talk/TalkScheduleCard");
+    const samples = JSON.parse(read("lib/talk/card-fixture-samples.json")) as { kinds: { key: string; card: { title: string; line: string; question: string } }[] };
+    const card = samples.kinds.find((item) => item.key === "schedule-ask")!.card;
+    const html = plain(renderToStaticMarkup(createElement(TalkScheduleCard, { card: card as never, onKept: () => undefined })));
+    assert.match(html, /data-choice-head=""><strong[^>]*>매출 정리<\/strong><small[^>]*>매주 월요일 오전 9시<\/small>/, html.slice(0, 300));
+    assert.ok(!html.includes(card.question) && !html.includes("할까요?"), "질문 문장 없음");
+    assert.equal(scheduleKeptLine(card), "매출 정리 · 매주 월요일 오전 9시");
+    assert.match(read("app/plan/talk/TalkScheduleCard.tsx"), /question: scheduleKeptLine\(card\)/, "답한 카드 머리");
+  });
+
+  await rule("15) 대화 밖 탭 — 빈 상태는 제목 + 단추(설명 줄 없음) · 찾아보기 종류 · '준비 중'은 제목 옆 작은 표", () => {
+    const noComments = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    const files = noComments(read("app/plan/files/Files.tsx")), people = read("app/plan/people/People.tsx"), explore = read("app/plan/explore/Explore.tsx");
+    assert.doesNotMatch(files, /data-files-empty-text|여기에\s*모여요/, "모음함 빈 상태 설명 줄");
+    assert.doesNotMatch(people.replace(/\{\/\*[\s\S]*?\*\/\}/g, ""), /className=\{styles\.emptyText\}|이어받을 수 있어요/, "사람 빈 상태 설명 줄");
+    assert.doesNotMatch(explore, /data-explore-tools|styles\.meta|<StatusBadge/, "찾아보기 줄: 종류 · 준비 중이 따로 한 줄");
+    assert.match(explore, /data-explore-title="" data-card-title=""><CardTitle title=\{task\.title\} tag=\{href \? task\.tools\.map/, "종류 · 준비 중 = 제목 칸 안 표");
+    assert.ok(existsSync(new URL("./ui-rules.d/tab-text-plain.mjs", import.meta.url)), "화면 규칙(375 · 320) 파일");
+  });
+
   if (failed) { console.log(`\nrule-card-text-plain: ${failed}개 실패`); process.exit(1); }
-  console.log("\nrule-card-text-plain: 카드 글 규칙 12개 통과");
+  console.log("\nrule-card-text-plain: 카드 글 규칙 15개 통과");
 }
 void main();

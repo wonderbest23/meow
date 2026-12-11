@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { Globe } from "lucide-react";
 import { browserElapsed } from "../lib/agent/elapsed";
 import { cleanFinishWords } from "../lib/agent/run/finish-words";
-import { runEndLine } from "../lib/notice/table";
+import { browserTag } from "../lib/talk/card-text";
 import type { RunEnd } from "../lib/talk/browser-card";
 import { pressOnce } from "../lib/talk/reopen";
+import { CardTitle } from "./card-tag";
 import styles from "./agent-browser-card.module.css";
 
 /*
@@ -20,7 +21,8 @@ import styles from "./agent-browser-card.module.css";
  *   참고 앱 실측(명세 10 §4-3): 카드 안내는 한 줄(doc10/4-3/hint.lines — 길면 …), 할 일 안내는 카드 다음 말풍선(doc10/4-3/guide.where).
  *   그래서 카드 한 줄은 그대로 두고, 대화 안(questionClassName — 대화의 AI 답 모양, 승인 카드와 같은 길)에서는 문장 전체를 카드 바로 다음 말풍선으로 한 번 더 놓는다.
  *   만료된 카드(할 일이 끝남)와 말풍선 모양을 받지 않는 곳(옛 팝업)에는 없다. 규칙 시험: scripts/talk-card-readable.test.ts J
- * 끝난 일의 카드(ended — 일이 성공 · 실패 · 취소로 끝남, 실행 길과 상관없이): 부제는 끝 상태 한 줄(알림 표 runEndLine)뿐이고 단추가 없다. 그림이 없으면 그림 상자도 없다.
+ * 끝난 일의 카드(ended — 일이 성공 · 실패 · 취소로 끝남, 실행 길과 상관없이): 끝 상태는 제목 옆 작은 표(완료 · 못 끝냄 · 멈춤 — data/talk/card-text.json status.browser)뿐이고 부제 · 단추가 없다.
+ *   예전 부제 '맡기신 일을 마쳤어요'(알림 표 runEndLine) 문장은 2026-12-11 사장님 결정('상태는 제목 옆 작은 표')으로 표가 됐다. 그림이 없으면 그림 상자도 없다.
  *   만료된 카드(일은 아직 돈다)도 그림이 없으면 상자가 없고, 부제는 끝말 거름(cleanFinishWords)을 거친다 — 일하던 중의 속말이 기록에 그대로 남지 않게. 규칙 시험: scripts/rule-finished-run-card.test.ts
  * 미리보기 자리: 보여 줄 그림이 없으면 그리지 않는다. 빈 자리를 잡는 것은 실시간 화면 그림이 곧 오는 진행 중 서버 브라우저 카드(live)뿐 —
  *   휴대폰 안 브라우저 일(live=false)은 마지막으로 찍은 화면이 있으면 그것을, 없으면 자리 자체가 없다. 규칙 시험: scripts/rule-no-empty-preview.test.ts
@@ -41,13 +43,14 @@ export function AgentBrowserCard({ title, emoji, line, thumb, since, live = true
   const reopen = () => { if (pressOnce(pressed, reopened, () => onReopen?.())) setAsked(true); };
 
   // 기록에 남은 카드의 부제 — 끝난 일이면 끝 상태 한 줄, 아직 도는 일이면 끝말 거름을 거친 글(다 걸러지면 없음). 진행 중 카드는 그대로
-  const shownLine = ended ? runEndLine(ended) : expired ? cleanFinishWords(line, "") : line;
+  const shownLine = ended ? "" : expired ? cleanFinishWords(line, "") : line;
+  const endTag = ended ? browserTag(ended === "done" || ended === "stopped" ? ended : "failed") : "";
   const say = !expired && questionClassName ? <p className={questionClassName} data-agent-browser-say="">{line}</p> : null;
   return <><section className={styles.card} data-agent-browser="" data-expired={expired ? "" : undefined} data-ended={ended}>
     <div className={styles.head}>
       <span className={styles.tile} aria-hidden="true">{emoji ?? <Globe size={20} />}</span>
       <div className={styles.headText}>
-        <strong className={styles.title}>{title}</strong>
+        <strong className={styles.title} data-card-title=""><CardTitle title={title} tag={endTag} {...(ended ? { state: ended } : {})} {...(ended === "done" ? { tone: "done" as const } : {})} /></strong>
         {shownLine ? <p className={styles.line} data-agent-browser-line=""><span className={styles.text}>{shownLine}</span>{!expired && since ? <span className={styles.time} data-agent-browser-time="">{`\u00a0· ${browserElapsed(since, now)}`}</span> : null}</p> : null}
       </div>
     </div>

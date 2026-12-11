@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { APPROVAL_DECLINE, approvalLink, approvalStatusPair, cleanApprovalPairs, type ApprovalPair } from "../lib/agent/run/approval";
+import { APPROVAL_DECLINE, approvalLink, cleanApprovalPairs, type ApprovalPair } from "../lib/agent/run/approval";
+import { approvalTag } from "../lib/talk/card-text";
+import { CardTitle } from "./card-tag";
 import { answerApproval, type ApprovalAnswer, type ApprovalChoice } from "../lib/agent/run/approval-answer";
 import styles from "./agent-approval-card.module.css";
 
@@ -10,7 +12,9 @@ import styles from "./agent-approval-card.module.css";
  *   카드(흰 바탕 · 테두리 없음 · 옅은 그림자 · 안쪽 18)
  *     머리줄   이모지(23) + 일 이름(굵게 17 · 짧은 명사구 — 손님 원래 문장이 아니다)
  *     주소     사이트 주소 한 줄(회색 15 · 제목 아래 7)
- *     본문     왼쪽 서버 화면 썸네일 94×94(r12 · 옅은 회색 선) · 오른쪽(16 띄움) 이름–값 목록(이름 회색 15 · 값 검정 16 · 쌍 사이 10) — 끝 줄은 '상태'
+ *     본문     왼쪽 서버 화면 썸네일 94×94(r12 · 옅은 회색 선) · 오른쪽(16 띄움) 이름–값 목록(이름 회색 15 · 값 검정 16 · 쌍 사이 10).
+ *              예전 끝 줄 '상태'(실측)는 2026-12-11 사장님 결정('상태는 제목 옆 작은 표' · '가독성이 떨어지잖아')으로 제목 옆 작은 표가 됐다 — 답하기 전 'OO 전'(아직 하지 않았다는 안전 뜻),
+ *              답한 뒤에는 표 없음(단추의 ✓ 가 상태). 표 글은 data/talk/card-text.json status.approval(lib/talk/card-text.ts approvalTag)
  *     링크     본문 아래 원본 주소 한 줄(파란 #1169E5 밑줄 16 — 실측 2026-12-06 상황 2-나). 주소 줄이 웹 주소일 때만(approval.ts approvalLink — 전화 카드는 없음)
  *     단추     반반 · 사이 8 · 높이 48 알약. 왼쪽 '취소'(옅은 회색 바탕 · 빨간 글자 · 보통 굵기 17) · 오른쪽 동사 한 단어(검정 바탕 · 흰 글자 굵게 17)
  *   질문은 카드 안이 아니라 카드 **다음** 말풍선(questionClassName — 대화의 AI 답 모양).
@@ -38,7 +42,8 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
   // 누른 순간의 답 — 다시 그리기 전에 온 두 번째 누름도 막는다(답 순서는 approval-answer.ts 하나)
   const live = useRef<ApprovalChoice | null>(null);
   const chosen = given ?? sent;
-  const rows = [...cleanApprovalPairs(view.pairs), approvalStatusPair(view.verb)];
+  const rows = cleanApprovalPairs(view.pairs);
+  const tag = approvalTag(view.verb, Boolean(chosen));
   const link = approvalLink(view.site);
 
   const answer = (choice: ApprovalChoice) => answerApproval(choice, { chosen: given ?? live.current, send: onAnswer, show: (shown) => { live.current = shown; setSent(shown); }, why: setWhy, done: onDone });
@@ -48,16 +53,16 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
     <section className={styles.card} data-agent-approval="" data-agent-request="approve" data-answered={chosen ? "" : undefined} aria-label={view.title}>
       <header className={styles.head}>
         {view.emoji && <span className={styles.emoji} aria-hidden="true">{view.emoji}</span>}
-        <strong className={styles.title}>{view.title}</strong>
+        <strong className={styles.title} data-card-title=""><CardTitle title={view.title} tag={tag} state="waiting" /></strong>
       </header>
       {view.site && <p className={styles.site} data-agent-approval-site="">{view.site}</p>}
-      <div className={styles.body}>
+      {view.thumb || rows.length ? <div className={styles.body}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {view.thumb && <img className={styles.thumb} src={view.thumb} alt="입력된 화면" width={94} height={94} draggable={false} data-agent-approval-thumb="" />}
-        <dl className={styles.pairs} data-agent-approval-pairs="">
+        {rows.length ? <dl className={styles.pairs} data-agent-approval-pairs="">
           {rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}
-        </dl>
-      </div>
+        </dl> : null}
+      </div> : null}
       {link && <a className={styles.link} href={link} target="_blank" rel="noopener noreferrer" data-agent-approval-link="">{link}</a>}
       <div className={styles.buttons}>
         <button type="button" className={styles.no} disabled={Boolean(chosen)} data-chosen={chosen === "decline" ? "" : undefined} data-agent-answer="decline" onClick={() => void answer("decline")}>{mark("decline")}{APPROVAL_DECLINE}</button>

@@ -6,6 +6,7 @@ import { TalkOwnSign } from "./TalkOwnSign";
 import { useT } from "../../../lib/i18n/client";
 import type { OutboundPatch, TalkOutboundCard } from "../../../lib/integrations/card";
 import approval from "../../../components/agent-approval-card.module.css";
+import { cardFactLine } from "../../../lib/talk/card-text";
 import own from "./outbound-card.module.css";
 import settings from "./settings-card.module.css";
 import styles from "./talk.module.css";
@@ -46,7 +47,7 @@ export function TalkOutbound({ card, onSave }: { card: TalkOutboundCard; onSave?
   if (card.mode === "need") {
     return <div className={settings.card} data-talk-card="outbound" data-outbound-mode="need">
       <p className={settings.title}>{card.title}</p>
-      <p className={settings.line}>{card.line}</p>
+      {cardFactLine(card.line) ? <p className={settings.line}>{card.line}</p> : null}
       {card.href ? <Link className={settings.open} href={card.href} data-outbound-open="">{tr("integ.goConnect")}</Link> : null}
     </div>;
   }

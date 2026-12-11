@@ -8,7 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server";
  * 규칙: 일이 끝난(성공 · 실패 · 취소) 일의 카드는 어느 실행 길(서버 브라우저 · 휴대폰 안 브라우저)이든
  *   ① 빈 그림 상자를 그리지 않는다 — 보여 줄 그림이 없으면 상자 자체가 없다
  *   ② '만료됨 · 다시 열기' 같은, 끝난 일에 뜻 없는 단추가 없다
- *   ③ 부제는 끝 상태 한 줄(알림 표 lib/notice/table.ts 의 끝 줄 — 마쳤어요 · 끝내지 못했어요 · 멈췄어요)이다. 일하던 중의 속말은 보이지 않는다
+ *   ③ 끝 상태는 제목 옆 작은 표(완료 · 못 끝냄 · 멈춤 — data/talk/card-text.json status.browser)이고 부제 줄이 없다. 일하던 중의 속말은 보이지 않는다
+ *      (예전 ③ '부제는 끝 상태 한 줄(마쳤어요 · 끝내지 못했어요 · 멈췄어요)'은 2026-12-11 사장님 결정 '상태는 제목 옆 작은 표 · 쓸데없는 문구는 없어졌으면'으로 표가 됐다)
  * 2026-12-07 운영 앱(/plan/talk): 휴대폰 안 브라우저로 '장바구니 담기'가 끝난 뒤에도 대화의 넘겨받기 카드가 빈 회색 네모 + '만료됨 · 다시 열기' +
  *   '화면이 제대로 보이지 않아 장바구니…'(일하던 중의 속말)로 남아 손님에게는 실패 · 만료처럼 보였다.
  * 카드가 기록에 넘어간 때가 둘이다 — 일이 끝나는 그 순간(카드에 끝이 적힌다) · 손님이 [다 했어요]로 넘겨받기를 마친 뒤 일이 나중에 끝남(같은 일 카드의 결과로 안다).
@@ -39,25 +40,25 @@ const { TalkCardView, rememberApprovalThumb } = load("../app/plan/talk/TalkCards
 const { AgentBrowserCard } = load("../components/agent-browser-card") as typeof import("../components/agent-browser-card");
 const view = (card: unknown, extra: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(TalkCardView, { card, live: false, hasPlan: false, onOpen: noop, onPlanReady: noop, onWork: noop, onSay: noop, onLine: noop, onApproved: noop, onKept: noop, ...extra } as never));
 
-function finishedLooks(html: string, end: (typeof ENDS)[number], thumb: boolean, endLine: (status: string) => string, where: string) {
+function finishedLooks(html: string, end: (typeof ENDS)[number], thumb: boolean, endTag: (status: (typeof ENDS)[number]) => string, where: string) {
   assert.ok(!html.includes("data-empty"), `${where}: 빈 그림 상자가 없다`);
   assert.equal(html.includes("<img"), thumb, `${where}: 그림이 있으면 그 그림만(없으면 상자 자체가 없다)`);
   assert.ok(!/만료됨|다시 열기|data-agent-browser-reopen|data-agent-browser-expired|data-agent-browser-open/.test(html), `${where}: 끝난 일에 '만료됨 · 다시 열기' · [열기] 단추가 없다`);
-  assert.equal(lineOf(html), endLine(end), `${where}: 부제는 끝 상태 한 줄`);
+  assert.equal(lineOf(html), null, `${where}: 부제 줄 없음(끝 상태는 표)`);
+  assert.ok(html.includes(`data-card-tag="${end}"`) && text(html).includes(endTag(end)), `${where}: 제목 옆 끝 상태 표 '${endTag(end)}'`);
   assert.ok(!html.includes("보이지 않아") && !html.includes("장바구니 버튼을 눌러"), `${where}: 일하던 중의 속말이 보이지 않는다`);
 }
 
 async function main() {
   await rule("0) 끝난 일의 카드(끝이 적힌 카드) — 빈 상자 · '만료됨 · 다시 열기' · 속말 부제가 없다", () => {
-    const { runEndLine } = load("../lib/notice/table") as { runEndLine?: (status: string) => string };
-    const endLine = runEndLine ?? (() => "맡기신 일을 마쳤어요");
+    const { browserTag } = load("../lib/talk/card-text") as typeof import("../lib/talk/card-text");
     const html = view({ kind: "browser", id: "b0", title: "장바구니 담기", line: INNER, ended: "done" }, { ended: "done" });
-    finishedLooks(html, "done", false, endLine, "끝난 카드");
+    finishedLooks(html, "done", false, browserTag, "끝난 카드");
   });
 
   await rule("① ② ③ 끝난 일 24 칸(실행 길 × 끝 상태 × 그림 × 넘긴 때) — 기록 저장 · 다시 읽기를 거쳐도 같은 모양", async () => {
     const lib = await import("../lib/talk/browser-card");
-    const { runEndLine } = await import("../lib/notice/table");
+    const { browserTag } = await import("../lib/talk/card-text");
     const { cleanTalkCard } = await import("../lib/talk/storage");
     let n = 0;
     for (const where of PATHS) for (const end of ENDS) for (const thumb of [false, true]) for (const when of ["at-end", "after"] as const) {
@@ -72,7 +73,7 @@ async function main() {
       const messages = [{ id: "m1", role: "assistant", text: "", at: 1, cards: [work] }, { id: "m2", role: "assistant", text: "", at: 2, cards: [stored] }] as never;
       const ended = lib.browserCardEnded(messages, stored);
       assert.equal(ended, end, `${cell}: 카드의 일이 끝났음을 안다`);
-      finishedLooks(view(stored, { ended }), end, thumb, runEndLine, cell);
+      finishedLooks(view(stored, { ended }), end, thumb, browserTag, cell);
     }
     assert.equal(n, PATHS.length * ENDS.length * 2 * 2, "칸 모두(실행 길 × 끝 상태 × 그림 × 넘긴 때)");
   });

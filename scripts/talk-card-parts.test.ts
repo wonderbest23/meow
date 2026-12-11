@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
  *   서버 브라우저 카드 [열기]   검정 알약 42 · 가로 꽉 · 흰 굵은 글 16
  *   둘러보기 칩      알약 32 · #F4F4F4 바탕 · #000 글 15 굵기 500(앱 코드 typeCapsuleLabel medium)
  * 우리에게만 있는 카드(사업계획서 만들기 · 결과물 · 값 요약 · 서류 · 본인확인 · 다시 들어왔을 때 줄)와 보기 칩도 이 셋만 쓴다 — 파란 그라데이션 주 단추 · 흰 테두리 단추 · 점선 칩은 대화 안에 없다.
- * '사업계획서 만들기' 카드는 승인 카드 부품 그대로다(흰 카드 r28 · 제목 · 이름–값 · 끝 줄 '상태' · [취소] 왼쪽 / 동사 한 단어 오른쪽 · 질문은 카드 다음 말풍선).
+ * '사업계획서 만들기' 카드는 승인 카드 부품 그대로다(흰 카드 r28 · 제목 + 옆 상태 표(2026-12-11 — 예전 끝 줄 '상태') · [취소] 왼쪽 / 동사 한 단어 오른쪽 · 질문은 카드 다음 말풍선).
  * 실제 계산된 값(getComputedStyle)은 scripts/ui-rules.mjs ⑰ 가 확인 화면 /dev/talk-cards 에서 본다. 여기는 크롬 없이 소스로 본다.
  */
 const failures: string[] = [];
@@ -67,14 +67,15 @@ async function main() {
     assert.ok(!/--app-cta|linear-gradient/.test(talkCss), "talk.module.css 에 파란 그라데이션이 없다");
   });
 
-  await rule("3) '사업계획서 만들기' 카드 = 승인 카드 부품 그대로 — 흰 카드 · 제목 · 이름–값(끝 줄 '상태') · [취소] 왼쪽 / 동사 한 단어 오른쪽 · 질문은 카드 다음 말풍선", () => {
+  await rule("3) '사업계획서 만들기' 카드 = 승인 카드 부품 그대로 — 흰 카드 · 제목(옆에 상태 작은 표) · [취소] 왼쪽 / 동사 한 단어 오른쪽 · 질문은 카드 다음 말풍선", () => {
     const cards = code(read("app/plan/talk/TalkCards.tsx"));
     const confirm = part(cards, "ConfirmPlanCard");
     assert.match(cards, /import approval from "\.\.\/\.\.\/\.\.\/components\/agent-approval-card\.module\.css"/, "승인 카드 CSS(실측 값) 그대로");
     assert.match(confirm, /className=\{approval\.card\}/, "흰 카드 r28 · 그림자");
     assert.match(confirm, /className=\{approval\.title\}/, "제목 굵게 17");
-    assert.match(confirm, /className=\{approval\.pairs\}/, "이름–값 목록");
-    assert.match(confirm, /<dt>상태<\/dt>/, "끝 줄 '상태'");
+    // 예전 이름–값 끝 줄 '상태'(실측)는 2026-12-11 사장님 결정('상태는 제목 옆 작은 표')으로 제목 옆 표가 됐다 — scripts/rule-card-text-plain.test.ts 13
+    assert.match(confirm, /<CardTitle title=\{`\$\{card\.title\} 만들기`\} tag=\{CARD_STATUS\["confirm-plan"\]\[state\.step\]\}/, "상태는 제목 옆 작은 표");
+    assert.doesNotMatch(confirm, /<dt>상태<\/dt>/, "'상태' 이름 칸 없음");
     assert.match(confirm, /className=\{approval\.buttons\}/, "단추 줄(반반 · 사이 8)");
     const no = confirm.indexOf("approval.no"), yes = confirm.indexOf("approval.yes");
     assert.ok(no > 0 && yes > no, "[취소]가 왼쪽 · 실행이 오른쪽");

@@ -11,6 +11,9 @@
  */
 .card { box-sizing: border-box; width: 100%; max-width: 321px; min-width: 0; margin: 0; padding: 8px; border: 0; border-radius: 22px; background: #f4f4f4; color: #000000; }
 .question { margin: 0; padding: 8px; color: #000000; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
+/* 제목 + 작은 줄(예약 카드 — head) — 제목은 질문 글과 같은 크기 굵게, 작은 줄은 회색 14 */
+.headTitle { display: block; font-weight: 700; }
+.headLine { display: block; margin-top: 2px; color: #7f7f7f; font-size: 14px; line-height: 1.35; }
 .rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .card .rows button { display: flex; align-items: center; gap: 11px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 8px; border: 0; border-radius: 14px; background: #ffffff; color: #000000; font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.35; text-align: left; opacity: 1; cursor: pointer; }
 .card .rows button:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }

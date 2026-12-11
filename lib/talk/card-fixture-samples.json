@@ -170,7 +170,7 @@
     "planId": "p-preview",
     "what": "homepage",
     "title": "홈페이지",
-    "line": "디자인까지 바꿀 수 있어요.",
+    "line": "",
     "href": "/plan/homepage?planId=p-preview"
    }
   },
@@ -182,7 +182,7 @@
     "planId": "p-preview",
     "what": "files",
     "title": "모음함",
-    "line": "만든 계획서 · 홈페이지 모음",
+    "line": "",
     "href": "/plan/files"
    }
   },
@@ -293,7 +293,7 @@
     "id": "fx-need-1",
     "mode": "need",
     "title": "문자 업체 연결",
-    "line": "내 문자 업체 열쇠를 연결하면 대화에서 바로 보낼 수 있어요.",
+    "line": "",
     "emoji": "🔌",
     "site": "",
     "rows": [],

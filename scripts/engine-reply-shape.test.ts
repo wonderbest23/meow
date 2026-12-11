@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type Anthropic from "@anthropic-ai/sdk";
 import { mv } from "../lib/measured/index.mjs";
 import { approvalButton, approvalSaid, approvalStatusPair, approvalWords, declinedLine, isDeclinedLine, verbForButton } from "../lib/agent/run/approval";
+import { approvalTag } from "../lib/talk/card-text";
 import { CLAUDE_BRAIN_MODEL, createClaudeBrain, STOP_BEFORE_RULE, type ClaudeCall, type ClaudeTrace } from "../lib/agent/run/claude-brain";
 import { CostMeter, memoryLedger } from "../lib/agent/run/cost-meter";
 import { BRAIN_RETRY, FAIL_KIND_NAMES, FAIL_KINDS, failLine, failShape, isFailLine } from "../lib/agent/run/fail-kinds";
@@ -23,7 +24,7 @@ import { FULL_VAULT } from "./agent-run-fake";
  *   ① 일 두 개 잇달아   도는 일이 있을 때 다른 부탁은 버리지 않고 줄 세운다 — 알림 말풍선 없이, 앞 일의 답 뒤에 따로 답한다. 같은 부탁은 답 없이(#709). 같은지 판단은 한 곳(sameAsk)
  *   ② 하지 말라고 한 일 손님이 막은 단계는 그 단추 바로 앞에서 승인 카드 — '알아서' 단계에서도. 되돌리기 어려운 단추만 · 결제 · 최종 제출은 그래도 손님이 누른다
  *   ③ [취소] 뒤          단추 카드를 거절하면 AI 를 다시 부르지 않고 브라우저를 닫고 '…않고 …닫았어요' 한 줄로 끝. 결과 차례도 AI 없이 그 한 줄
- *   ④ 단추 글            카드 오른쪽 단추는 사이트 단추 이름 그대로 · 쓸 수 없는 글(비밀 · 긴 글 · 낯선 영어)은 동사 한 낱말 · 상태 줄 '[단추] 누르기 직전에서 멈춤'
+ *   ④ 단추 글            카드 오른쪽 단추는 사이트 단추 이름 그대로 · 쓸 수 없는 글(비밀 · 긴 글 · 낯선 영어)은 동사 한 낱말 · 제목 옆 상태 표 '누르기 전'(예전 상태 줄 '[단추] 누르기 직전에서 멈춤')
  *   ⑤ 실패 답 꼴         실패 종류 표의 모든 줄 × 여러 사이트 = 까닭 한 문장(+ 오류 부호) + (있으면) 두 길을 한 물음으로 · 엔진의 끝 줄은 모두 표에서
  *   ⑥ AI 실패 다시 하기  다시 할 만한 종류(붐빔 · 서비스 · 연결)만 한 번 · 한 실행 상한 · 요청 오류는 다시 하지 않는다 · 비용 차단기를 다시 본다
  */
@@ -223,13 +224,15 @@ async function main() {
   });
 
   /* ───────── ④ 단추 글 ───────── */
-  await rule("④ 엔진이 누르는 단추 카드의 오른쪽 단추 = 사이트 단추 이름 그대로(손님이 누르는 결제 · 탈퇴는 표의 동사) · 상태 줄 '[단추] 누르기 직전에서 멈춤'", async () => {
+  await rule("④ 엔진이 누르는 단추 카드의 오른쪽 단추 = 사이트 단추 이름 그대로(손님이 누르는 결제 · 탈퇴는 표의 동사) · 제목 옆 상태 표 '누르기 전'(예전 상태 줄 '[단추] 누르기 직전에서 멈춤')", async () => {
     assert.equal(mv("act/2b-cart/card.rightButton"), "사이트 단추 이름");
     for (const label of ["카트에 넣기", "장바구니 담기", "예약하기", "메시지 전송", "동의하고 계속"]) {
       const held = await shopRun(label, { hold: true });
       assert.equal(held.state.request?.verb, label, `${label}: 사이트 단추 이름 그대로`);
       assert.equal(held.state.request?.options?.[0]?.label, label, `${label}: 오른쪽 단추 글`);
       assert.equal(approvalStatusPair(label).value, `[${label}] 누르기 직전에서 멈춰 두었어요`);
+      // 2026-12-11 사장님 결정 — 카드는 상태 줄 대신 제목 옆 작은 표(어느 단추인지는 오른쪽 단추 글이 말한다 · data/talk/card-text.json status.approval)
+      assert.equal(approvalTag(label), "누르기 전", `${label}: 제목 옆 표`);
     }
     assert.match(String(mv("act/2b-cart/card.statusPair")), /누르기 직전/);
     // 손님이 직접 누르는 단추(결제 · 탈퇴 — hand)는 승인해도 엔진이 누르지 않고 화면을 넘긴다 → 사이트 이름이 아니라 표의 동사 한 낱말(결제 카드 실측 '결제')
