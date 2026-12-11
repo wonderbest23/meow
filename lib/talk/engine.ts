@@ -9,10 +9,10 @@ import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
 import { customerText, dropSavedBusinessTie, dropUnaskedSelfConduct } from "./customer-words";
-import { businessLineIn, businessLineTail, savedAsideIn } from "./business-line";
+import { businessLineIn, businessLineTail, otherBusiness, savedAsideIn } from "./business-line";
 import { preOpeningIn, preOpeningTail } from "../facts/policy-funds";
 import { signPromiseKept } from "../integrations/sign-follow";
-import { openingText } from "./biz-opening";
+import { openingAbout, openingText } from "./biz-opening";
 import { hasLightQuestions } from "./light-questions";
 
 /** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
@@ -51,6 +51,21 @@ export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: 
  */
 export const CODE_ASK_NOTE = "[지난 차례] Your last message above was written by the service, not by you: fixed questions it asks before it can do that job. It is background only, not an open task. If the founder's latest message answers those questions, carry on with that job. Otherwise answer the latest message on its own: do not mention those questions, that job or its topic, and never ask which to do first.";
 
+/*
+ * 바로 앞 AI 답이 다른 사업에 대한 가벼운 질문(첫마디 답 — 되짚기 + 번호 질문)이고 이번 손님 말이 그와 다른 사업을 말할 때 손님 말 블록에 붙는 배경 한 줄.
+ * 2026-12-11 손님 대화 점검 31차: 꽃집 첫마디(질문 둘) 다음 '중고 명품 가방을 온라인으로 팔아보려고요'의 답이 가방은 한 번도 말하지 않고
+ *   "꽃집을 열고 싶다는 말씀을 새 사업으로 이해했어요. … 지금은 비워 둘게요." — 답하지 않은 앞 질문 · 앞 사업에 매여 이번 말을 그 질문의 답처럼 다뤘다.
+ * 다른 사업인지는 코드가 둘 다 종류를 알고 겹치지 않을 때만(lib/talk/business-line.ts otherBusiness) — 앞 질문에 답한 말('주로 온라인으로 팔고 싶어요')에는 붙지 않는다.
+ * 메모 뒤에 앞 사업 되짚기 · 이번 말을 그대로 싣는다(어느 사업 이야기인지 이름으로). 규칙 시험: scripts/rule-reply-answers-latest.test.ts
+ */
+export const OTHER_BUSINESS_ASK_NOTE = "[지난 차례] Your last message above asked light questions about a different business than the one in the founder's latest message. They did not answer them: they named another business, so those questions are dropped. Do not mention those questions or that earlier business, do not ask which to do first, and do not treat the latest message as an answer to them. Answer the latest message on its own, for the business it names - if it only states the wish to start that business, it is their first line about it.";
+/** 그 메모 한 블록(붙지 않으면 빈 글) — 앞 답(last) · 이번 손님 말(said) */
+function otherBusinessAsk(last: string, said: string): string {
+  const about = openingAbout(last);
+  if (!about || !said.trim() || !otherBusiness(said, about)) return "";
+  return `${OTHER_BUSINESS_ASK_NOTE}\nEarlier business you asked about: "${maskPii(about)}"\nTheir latest message: "${said}"`;
+}
+
 export function talkMessages(input: TalkTurnInput, tools: readonly Pick<TalkTool, "wrote">[] = []): TurnMessage[] {
   const turns = input.history.filter((turn) => (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim()).slice(-TALK_LIMITS.historyTurns);
   // AI 가 먼저 한 말로 시작하면(예: 프로필 ⋮ → 고치기의 먼저 말 — 지금 예약 설정) 버리지 않고 앞에 손님 자리 한 줄을 둔다(모델은 손님 말로 시작해야 한다)
@@ -62,7 +77,9 @@ export function talkMessages(input: TalkTurnInput, tools: readonly Pick<TalkTool
   // 사업 상태(서버가 만든 자료)는 손님 말 앞 블록에 — 지침(캐시)에는 넣지 않는다
   // 첨부(그림 · 문서)는 맨 앞, 사업 상태 · 손님 말은 그 뒤 글 블록 — 캐시 꼬리는 글 블록에 걸린다. 첨부만 보낸 말이면 손님 말 블록이 없다
   const said = maskPii(input.message);
-  return [...past, { role: "user", content: [...(input.attachments ?? []), ...(codeAsk ? [{ type: "text" as const, text: CODE_ASK_NOTE }] : []), { type: "text", text: input.state }, ...(said.trim() ? [{ type: "text", text: said }] : [])] }];
+  // 바로 앞 답이 다른 사업의 가벼운 질문이고 이번 말이 다른 사업이면 '앞 질문은 버림' 한 줄(사업 상태 블록 앞 · 손님 말은 늘 마지막 글)
+  const otherAsk = !codeAsk && last?.role === "assistant" ? otherBusinessAsk(last.text, said) : "";
+  return [...past, { role: "user", content: [...(input.attachments ?? []), ...(codeAsk ? [{ type: "text" as const, text: CODE_ASK_NOTE }] : []), ...(otherAsk ? [{ type: "text" as const, text: otherAsk }] : []), { type: "text", text: input.state }, ...(said.trim() ? [{ type: "text", text: said }] : [])] }];
 }
 
 /** 상태 덩어리에 돌고 있는 일 · 기다리는 승인 요청이 있는가(lib/talk/stop.ts runningWorkState · lib/talk/tools.ts 승인 요청 줄 — 없으면 '[대기 중인 승인 요청] 없어요') */
