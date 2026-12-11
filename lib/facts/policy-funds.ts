@@ -1,6 +1,7 @@
 import raw from "../../data/facts/policy-funds.json";
 import { placeOf } from "../providers/place";
 import { SOURCE_SENTENCE_RULE } from "../talk/customer-words";
+import { foundingStage } from "../talk/business-line";
 
 /*
  * 소상공인 정책자금 확인된 사실 표 — 정본은 data/facts/policy-funds.json 한 곳('지침 = 자료 표'). 세금 사실 표(lib/facts/tax-basics.ts)와 같은 모양.
@@ -20,6 +21,7 @@ type Table = {
   notices: Array<{ say: string; source: Link; checked: string }>;
   foundations: { source: Link; checked: string; rows: Record<string, Foundation> };
   match: string[][];
+  preOpening: { fact: string; source: Link; checked: string; say: { registration: string; prefounder: string }; already: { registration: string; prefounder: string } };
 };
 export const POLICY_FUNDS = raw as Table;
 /** 공식 출처로 받는 곳 — 공단 정책자금 사이트 · 신용보증재단중앙회 · 시도 신용보증재단(표의 주소) */
@@ -60,4 +62,42 @@ export function policyFundState(text: unknown): string {
       ? `- ${local.sido} 신용보증재단: 이름: ${local.name} / 전화: ${local.phone} / 주소: ${local.url} / 출처: ${foundations.source.name} / 확인: ${foundations.checked}`
       : `- 지역 신용보증재단: 시도마다 있어요 — ${foundations.source.name}(${foundations.source.url})에서 찾을 수 있어요`,
   ].join("\n");
+}
+
+/*
+ * 아직 문을 열기 전 손님의 정책자금 질문 — 2026-12-11 손님 대화 점검 24차 17: "울산에서 카페를 준비 중인데 받을 수 있는 정책자금이나 대출을 찾아 주세요"의 답이
+ *   일반경영안정자금 "업력과 상관없이 소상공인이 받을 수 있어요"까지 댔지만 사업자등록 뒤에야 신청한다는 말이 없어, 지금 바로 신청할 수 있다고 읽혔다.
+ *   ① 단계는 한 곳(lib/talk/business-line.ts foundingStage)이 손님이 한 말로 정한다 — 준비 중일 때만. 가게를 하는 중 · 모름은 지금 답 그대로
+ *   ② 문장 둘은 확인된 표(data/facts/policy-funds.json preOpening — 신청 사이트 회원가입이 사업자번호 있는 업체만이라는 페이지)에서. 예비창업자용 자금 이름 · 금액은 적지 않는다
+ *   ③ 상태 덩어리에 머리 PRE_OPENING_HEAD + 두 문장 → 확정 답(lib/talk/engine.ts close → preOpeningTail)이 AI 가 말하지 않은 문장만 첫 문단으로 넣는다
+ * 규칙 시험: scripts/rule-pre-opening-funds.test.ts
+ */
+export const PRE_OPENING_HEAD = "[opening not yet - sentences the code puts first]";
+const PRE_OPENING_NOTE = "The founder has said they have not opened yet. Policy funds are applied for only after business registration, so do not tell them they can apply now. The code puts the sentences above as the first paragraph of your reply when you have not said the same - do not repeat them in other words, and do not add programs, amounts or conditions for founders who have not opened.";
+const PRE_OPENING_SAY = [POLICY_FUNDS.preOpening.say.registration, POLICY_FUNDS.preOpening.say.prefounder];
+const PRE_OPENING_ALREADY = [new RegExp(POLICY_FUNDS.preOpening.already.registration), new RegExp(POLICY_FUNDS.preOpening.already.prefounder)];
+const PRE_OPENING_JOIN = " ";
+
+/** 상태 덩어리에 싣는 줄 — 정책자금 질문이고 손님이 아직 열기 전이라고 했을 때만(아니면 빈 글). said 는 이 대화에서 손님이 한 말(지난 말 + 이번 말) */
+export function preOpeningState(message: unknown, said: readonly string[]): string {
+  if (!isPolicyFundAsk(message) || foundingStage(said) !== "preparing") return "";
+  return `${PRE_OPENING_HEAD} ${PRE_OPENING_SAY.join(PRE_OPENING_JOIN)}\n${PRE_OPENING_NOTE}`;
+}
+/** 상태 덩어리에서 그 문장들을 다시 읽는다(없으면 빈 목록) */
+export function preOpeningIn(state: string): string[] {
+  const at = state.indexOf(PRE_OPENING_HEAD);
+  if (at < 0) return [];
+  const line = state.slice(at + PRE_OPENING_HEAD.length).split("\n")[0]!.trim();
+  return PRE_OPENING_SAY.filter((sentence) => line.includes(sentence));
+}
+const squash = (text: string) => text.replace(/\s+/g, "");
+/** 확정 답 — 그 문장들 가운데 답이 아직 말하지 않은 것(글자 그대로도, 같은 뜻 모양 already 도 없는 것)만 첫 문단으로. 빈 답 · 줄 없음은 그대로 */
+export function preOpeningTail(text: string, sentences: readonly string[]): string {
+  if (!text.trim() || !sentences.length) return text;
+  const missing = sentences.filter((sentence) => {
+    if (squash(text).includes(squash(sentence))) return false;
+    const index = PRE_OPENING_SAY.indexOf(sentence);
+    return !(index >= 0 && PRE_OPENING_ALREADY[index]!.test(text));
+  });
+  return missing.length ? `${missing.join(PRE_OPENING_JOIN)}\n\n${text}` : text;
 }

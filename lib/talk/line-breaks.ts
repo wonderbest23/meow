@@ -59,7 +59,7 @@ export function bindLineBreaks(text: string): string {
  *     (더) 마침표 · 물음표 없이 끝나는 글(이름 · 제목 줄)의 글 끝 ' · ' 뒤 마디(낱말 2~3개)는 한 묶음. 모두 폭 상한 이하일 때만
  */
 type BreakGroup = { open: string; close: string; maxWords: number };
-type BreakTable = { maxRunEm: number; bubbleRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; widowMax: number; widowMinEm: number; groupScanMax: number; groups: BreakGroup[] };
+type BreakTable = { maxRunEm: number; bubbleRunEm: number; units: string[]; unitTailMax: number; numberWords: string[]; counters: string[]; labelWordsMax: number; clauseWordsMax: number; widowMax: number; widowMinEm: number; boundBefore: string[]; groupScanMax: number; groups: BreakGroup[] };
 const BREAKS = breaksTable as unknown as BreakTable;
 export const NOWRAP_MAX_EM: number = BREAKS.maxRunEm;
 /** 말풍선 안 묶음 폭 상한(표 bubbleRunEm — 말풍선 글 자리는 카드 줄보다 넓다 · 17차 13) */
@@ -95,6 +95,8 @@ const UNITS = [...BREAKS.units].sort((a, b) => b.length - a.length);
 /** 닫힌 괄호 무리 하나('(5년)') — 단위 뒤 조사 수를 셀 때 뺀다 */
 const BRACKET_GROUP = /[([（][^()[\]（）]*[)\]）]/g;
 const NUMBER_WORDS = new Set(BREAKS.numberWords);
+/** 앞 낱말에 붙는 한 글자 매인 말(표 boundBefore) */
+const BOUND_BEFORE = new Set(BREAKS.boundBefore);
 const COUNTERS = [...BREAKS.counters].sort((a, b) => b.length - a.length);
 /** 세는 말로 시작하고 뒤가 조사 · 기호(한글 unitTailMax 자까지)뿐인 낱말인가 */
 const counterWord = (word: string | undefined) => word !== undefined && COUNTERS.some((counter) => {
@@ -406,6 +408,21 @@ export function lineBreakRuns(text: string, max: number = NOWRAP_MAX_EM): LineBr
     if (at === k) continue;
     items.splice(at, k - at + 1, { text: block, kind: "keep", ...(wbr ? { wbr: true } : {}) });
     k = at;
+  }
+  // 3-2d) (버) 한 글자 매인 말(표 boundBefore — 중 · 수 · 것 · 때 …) — 빈칸 하나 뒤 그 한 글자만 있는 낱말은 바로 앞 낱말과 한 묶음(그 말로 줄이 시작하지 않게).
+  //      2026-12-11 점검 24차(iOS 앱): '가장 저렴한 값(월 77,000원)인 곳' / '중 후기가 가장 많은 곳은 …'. 그 줄이 폭 상한보다 넓을 때만(한 줄 글은 예전 그대로) ·
+  //      앞 낱말이 가름 글자면 그대로 · 폭 상한 이하일 때만. 줄 끝 짧은 낱말(머)이 먼저 묶은 것은 건드리지 않는다
+  for (let k = 2; k < items.length; k++) {
+    const word = items[k]!;
+    if (word.kind !== "plain" || !BOUND_BEFORE.has(word.text)) continue;
+    let start = k, end = k;
+    while (start > 0 && !(items[start - 1]!.kind === "space" && /\n/.test(items[start - 1]!.text))) start--;
+    while (end + 1 < items.length && !(items[end + 1]!.kind === "space" && /\n/.test(items[end + 1]!.text))) end++;
+    if (widthEm(items.slice(start, end + 1).map((item) => item.text).join("")) <= max) continue;
+    if (!joinable(items[k - 1], items[k - 2], word.text)) continue;
+    const prev = items[k - 2]!;
+    items.splice(k - 2, 3, { text: `${prev.text}${NBSP}${word.text}`, kind: "keep", ...(prev.wbr ? { wbr: true } : {}) });
+    k -= 2;
   }
   // 3-3) (너) 짧은 괄호 무리는 앞 낱말에 붙는다 — 여는 괄호 바로 앞(빈칸 없이 붙은 자리 · 글 가운데의 빈칸 하나)이 줄바꿈 자리면 그 괄호로 줄이 시작한다.
   //      2026-12-10 점검 17차 13 · 14: '…과밀억제권역' / '(수도권 일부)에 있으면…' · '(관납료 · 부가세 포함)'. 무리(표 groups 의 괄호 — 낱말 maxWords 개 이하에서 닫힘)가 짧으면

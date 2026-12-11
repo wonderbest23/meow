@@ -783,6 +783,38 @@ async function main() {
     assert.ok(counted >= 10, `센 두 줄 글 ${counted}`);
   });
 
+  /*
+   * 14) 2026-12-11 점검 24차(iOS 앱): '가장 저렴한 값(월 77,000원)인 곳' / '중 후기가 가장 많은 곳은 …' — 한 글자 매인 말(표 boundBefore — 중 · 수 · 것 · 때 …)로 줄이 시작했다.
+   *     규칙: 빈칸 하나 뒤 그 한 글자 낱말은 바로 앞 낱말과 한 묶음 — 그 줄이 폭 상한보다 넓을 때만 · 앞이 가름 글자면 그대로 · 묶음은 폭 상한 이하 · 이어 붙이면 원래 글
+   */
+  rule("14) 한 글자 매인 말(중 · 수 · 것 …)은 앞 낱말과 한 묶음 — 줄이 시작하지 않음 · 한 줄 글 · 가름 글자 뒤는 그대로", () => {
+    const runsOf = mod!.lineBreakRuns, max = mod!.NOWRAP_MAX_EM, width = mod!.widthEm, bubbleMax = (mod as unknown as { BUBBLE_MAX_EM: number }).BUBBLE_MAX_EM;
+    const table = JSON.parse(read("data/talk/line-breaks.json")) as { boundBefore?: string[] };
+    const bound = table.boundBefore ?? [];
+    assert.ok(bound.includes("중") && bound.every((word) => [...word].length === 1), "표 boundBefore(한 글자)");
+    const plainRun = (run: { text: string }) => run.text.split(WJ).join("").split(NBSP).join(" ");
+    const ROUND24 = "가장 저렴한 값(월 77,000원)인 곳 중 후기가 가장 많은 곳은 포스커넥트예요.";
+    const cells: Array<[string, string]> = [
+      [ROUND24, "곳 중"],
+      ["사업자등록을 마친 뒤에 신청할 수 있고 예산이 다 나가면 마감해요.", "할 수"],
+      ["가격을 공개한 곳만 모아서 비교할 때 가장 먼저 볼 것 중 하나예요.", "것 중"],
+    ];
+    for (const [text, pair] of cells) for (const limit of [max, bubbleMax]) {
+      const runs = runsOf(text, limit);
+      assert.ok(runs.some((run) => run.keep && plainRun(run).endsWith(pair)), `'${pair}' 한 묶음(상한 ${limit}): ${JSON.stringify(runs.map(plainRun))}`);
+      assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
+      for (const run of runs) if (run.keep) assert.ok(width(run.text) <= limit, `묶음 폭 ${width(run.text)}em > ${limit}`);
+      // 어느 묶음 · 그냥 글 조각도 한 글자 매인 말로 시작하지 않는다(줄은 조각 경계 · 그냥 글의 빈칸에서 바뀐다)
+      for (const run of runs) for (const word of bound) {
+        assert.ok(!new RegExp(`(?:^|[ \\t])${word}(?=[ \\t]|$)`).test(run.keep ? run.text.split(WJ).join("") : run.text.split(WJ).join("")), `'${word}'로 시작할 수 있는 자리: '${plainRun(run)}'`);
+      }
+    }
+    // 그대로인 것 — 한 줄에 드는 짧은 글 · 앞이 가름 글자 · 조사가 붙은 낱말('중에서')
+    assert.ok(!runsOf("열 수 있어요.").some((run) => plainRun(run).includes("열 수")), "한 줄 글은 예전 그대로");
+    assert.ok(!runsOf("카드 단말기 · 키오스크 · 포스 단말기를 함께 비교해 보면 그 · 중 한 곳이 가장 싸요.").some((run) => run.keep && plainRun(run).startsWith("·")), "가름 글자로 시작하는 묶음");
+    assert.ok(!runsOf("가격을 공개한 곳만 모아서 비교해 보면 그중에서 가장 싼 곳은 포스커넥트예요.").some((run) => run.keep && /그중에서/.test(plainRun(run)) && plainRun(run).includes(" ")), "조사 붙은 낱말은 그대로");
+  });
+
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
   console.log("\nrule-line-break-binding: all rules passed");
 }
