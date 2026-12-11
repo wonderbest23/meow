@@ -545,7 +545,7 @@ async function main() {
     const fixture = read("app/dev/talk-cards/TalkCardsFixture.tsx");
     const ROUND17 = [
       "주의할 점: 등록면허세 같은 공과금은 대행 수수료와 따로예요. 자본금에 따라 공과금이 달라지고, 본점이 과밀억제권역(수도권 일부)에 있으면 등록면허세가 더 붙을 수 있어요. 부가세가 따로인지 확인하세요.",
-      "가장 저렴한 곳은 약 123,750원(부가세 포함 · 올린 값 112,500원)인 플로우웍스 라이트(텍스트형)예요.",
+      "가장 저렴한 곳은 약 123,750원(부가세 포함 · 부가세 전 112,500원)인 플로우웍스 라이트(텍스트형)예요.",
       "한도는 1억 2천만 원이고, 첫 달은 3천 500원만 내면 돼요. 올린 값은 18만 7,500원이에요.",
     ];
     for (const text of ROUND17) assert.ok(fixture.includes(text), `확인 화면(?wrap=1)에 17차 글: ${text.slice(0, 20)}`);
@@ -615,9 +615,9 @@ async function main() {
       assert.ok(!runsOf(text, limit).some((run) => /^원/.test(plainRun(run))), `단위가 숫자와 갈림(상한 ${limit}): ${JSON.stringify(runsOf(text, limit).map((run) => plainRun(run)))}`);
     }
     // (러) 올린 값은 더한 값과 같은 숫자 꼴
-    assert.equal(rank.includedPrice("약 11만 2,500원(부가세 별도)"), "약 123,750원(부가세 포함 · 올린 값 112,500원)");
-    assert.equal(rank.includedPrice("약 18만 7,500원(부가세 별도)"), "약 206,250원(부가세 포함 · 올린 값 187,500원)");
-    assert.equal(rank.includedPrice("건당 300,000원(부가세 별도)"), "건당 330,000원(부가세 포함 · 올린 값 300,000원)");
+    assert.equal(rank.includedPrice("약 11만 2,500원(부가세 별도)"), "약 123,750원(부가세 포함 · 부가세 전 112,500원)"); // 25차: 괄호 말 '올린 값' → '부가세 전'
+    assert.equal(rank.includedPrice("약 18만 7,500원(부가세 별도)"), "약 206,250원(부가세 포함 · 부가세 전 187,500원)");
+    assert.equal(rank.includedPrice("건당 300,000원(부가세 별도)"), "건당 330,000원(부가세 포함 · 부가세 전 300,000원)");
   });
 
   rule("11) 긴 괄호 무리의 여는 괄호 낱말은 혼자 줄 끝에 남지 않음(첫 ' · ' 마디째, 길면 다음 낱말과) · 글 끝 ' · ' 뒤 짧은 마디는 한 묶음", () => {

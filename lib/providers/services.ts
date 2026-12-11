@@ -1,5 +1,6 @@
 import raw from "../../data/providers/services.json";
 import type { ApplyKind } from "../apply/fields";
+import { rowVat, type VatBasis } from "./rank";
 
 /*
  * 가격을 공개한 업체 찾기의 서비스 표 — 정본은 data/providers/services.json 한 곳(지침에 글로 넣지 않는다 — '지침 = 자료 표').
@@ -9,6 +10,7 @@ import type { ApplyKind } from "../apply/fields";
  *   queries   찾는 말 틀 — {region} = 창업자가 말한 지역, {service} = 창업자가 쓴 서비스 말(other 줄). regional 이면 적어도 하나에 {region}
  *   unit      가격으로 보는 단위(월 기장료 · 월 이용료 · 건당 수수료 · 기기 값 …) — 비교 카드 한 줄에 그대로
  *   cautions  늘 덧붙이는 주의 줄(부가세 별도 여부 · 약정 …)
+ *   vatCautions 주의 줄 가운데 '부가세가 따로인지'를 묻는 줄(cautions 의 글 그대로) — 보이는 줄이 모두 부가세 기준을 스스로 말하면 싣지 않는다(cautionsFor · 2026-12-11 점검 25차 13)
  *   next      카드 다음 길 — tax · office = 이미 있는 신청 카드(lib/apply) · provider_page = 카드의 업체 줄을 누르면 그 업체 페이지
  *   sources   가격을 공개한 페이지를 코드가 직접 읽는 곳(빈 줄 = 아직 못 찾음 — 웹 검색으로만 찾는다 · lib/providers/seed.ts)
  *   순서 · 픽 모든 서비스가 같은 한 문(lib/providers/rank.ts — 저렴한 순 · 값이 같으면 후기 많은 순 · 믿을 수 있는 픽). 2026-12-10 사장님 결정으로 '고른 순서가 아니에요'(noRank) 칸은 없앴다
@@ -44,7 +46,7 @@ export type NoneNext = { say: string; sources: Array<{ name: string; url: string
 export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string;
   /** else 줄 뒤에 붙는 문의 글 쓰기 제안(써 드릴게요 + 넣을 것) — else 줄이 옆 종류를 보여 줄지 묻기만 해서 손님이 지금 할 수 있는 일이 없을 때(2026-12-11 점검 22차 11 · scripts/rule-price-zero-kind-cautions.test.ts) */ ask?: string;
   /** say 의 {what} 자리 — 손님이 종류를 둘 이상 물었으면 그 종류 이름들(표 순서 · '카드 단말기와 키오스크'), 아니면 이 낱말(2026-12-11 점검 20차 16 · scripts/rule-price-kind-order.test.ts) */ what?: string };
-export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[];
+export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; /** 부가세가 따로인지 묻는 주의 줄(cautions 의 글 그대로) */ vatCautions?: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[];
   /** 값이 같은 줄을 고르는 법 한 줄(종류가 덮을 수 있다) · visited: 손님이 직접 다니는 서비스 — 12차 B */ tieClose?: string; visited?: boolean;
   /**
    * 같은 페이지 · 같은 카드에 함께 오르는 상품 종류(법인 설립의 주식회사 · 유한회사 · 등기만 · 설립 + 주소). kinds 와 달리 읽는 곳을 나누지 않고 카드에서 줄을 거르지 않는다 —
@@ -103,10 +105,16 @@ export function kindLabel(row: PricedService, words: unknown, kinds: readonly st
   return ordered.length ? ordered.join(" · ") : serviceLabel(row, words);
 }
 
-/** 보일 주의 줄 — 서비스의 주의(모든 종류) + 물은 종류의 주의(종류를 말하지 않았으면 모든 종류의 주의). 다른 종류에만 맞는 주의는 싣지 않는다(22차 11) */
-export function cautionsFor(row: Pick<PricedService, "cautions" | "kinds">, kinds: readonly string[] = []): string[] {
+/**
+ * 보일 주의 줄 — 서비스의 주의(모든 종류) + 물은 종류의 주의(종류를 말하지 않았으면 모든 종류의 주의). 다른 종류에만 맞는 주의는 싣지 않는다(22차 11).
+ * shown(카드에 보이는 줄)을 주면 '부가세가 따로인지' 묻는 줄(표 vatCautions)은 부가세 기준을 모르는 줄이 하나라도 있을 때만 — 모든 줄이 '부가세 포함' · '부가세 별도'를 스스로 말하면
+ * 그 물음은 줄과 어긋난다(2026-12-11 점검 25차 13: 모든 줄이 부가세 포함인데 '부가세가 따로인지 확인하세요.'). 규칙 시험: scripts/rule-price-tail-plain.test.ts
+ */
+export function cautionsFor(row: Pick<PricedService, "cautions" | "kinds"> & { vatCautions?: readonly string[] }, kinds: readonly string[] = [], shown?: ReadonlyArray<{ price: string; vat?: Exclude<VatBasis, "unknown"> }>): string[] {
   const own = (row.kinds ?? []).filter((kind) => !kinds.length || kinds.includes(kind.label)).flatMap((kind) => kind.cautions ?? []);
-  return [...row.cautions, ...own.filter((line, index) => !row.cautions.includes(line) && own.indexOf(line) === index)];
+  const all = [...row.cautions, ...own.filter((line, index) => !row.cautions.includes(line) && own.indexOf(line) === index)];
+  const stated = Boolean(shown?.length) && shown!.every((item) => rowVat(item.price, item.vat) !== "unknown");
+  return stated ? all.filter((line) => !(row.vatCautions ?? []).includes(line)) : all;
 }
 
 /** 값이 같은 줄을 고르는 법 한 줄 — 그 종류의 tieClose → 서비스의 tieClose → 빈 글(부르는 쪽이 전국 기본 줄을 쓴다). 12차 B */

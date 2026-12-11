@@ -167,7 +167,10 @@ async function main() {
     const tie = pickSentence(rankRows([{ name: "코워크시티 강남점", price: "1년 330,000원", url: at("a.kr"), reviews: 9 }, { name: "작심스페이스 역삼점", price: "1년 330,000원", url: at("b.kr"), reviews: 3 }]));
     assert.equal(tie, "가장 저렴한 값(1년 330,000원)인 곳 중 후기가 가장 많은 곳은 코워크시티 강남점이에요.");
     // 픽이 없으면 픽 문장은 없고, 같은 값이면 같음 문장 하나(2026-12-10 점검 11차 10 · 12 — 길잡이 없는 목록 없음 · scripts/rule-pick-always-guides.test.ts)
-    const none = tools.priceTail(office, [{ name: "코워크시티 A", price: "1년 330,000원", url: "https://www.coworkcity.co.kr/offices/a", count: "places" }, { name: "코워크시티 B", price: "1년 330,000원", url: "https://www.coworkcity.co.kr/offices/b", count: "places" }], [], "", { label: "비상주 사무실" });
+    // 2026-12-11 점검 25차 10: 한 업체(코워크시티)의 두 지점이 같은 값이면 그 업체가 픽 — 같음 문장은 서로 다른 업체일 때만(scripts/rule-tie-pick-resolves.test.ts). 예전 줄은 코워크시티 A · B 였다
+    const none = tools.priceTail(office, [{ name: "코워크시티 A", price: "1년 330,000원", url: "https://www.coworkcity.co.kr/offices/a", count: "places" }, { name: "작심스페이스 B", price: "1년 330,000원", url: "https://zaksimspace.co.kr/locations/b", count: "places" }], [], "", { label: "비상주 사무실" });
+    const branches = tools.priceTail(office, [{ name: "코워크시티 A", price: "1년 330,000원", url: "https://www.coworkcity.co.kr/offices/a", count: "places" }, { name: "코워크시티 B", price: "1년 330,000원", url: "https://www.coworkcity.co.kr/offices/b", count: "places" }], [], "", { label: "비상주 사무실" });
+    assert.ok(branches.includes("가장 저렴한 곳은 1년 330,000원인 코워크시티예요. 두 지점이 같은 값이에요. 사업자등록 주소로 쓰고 싶은 동네로 고르시면 돼요."), branches);
     assert.doesNotMatch(none, /가장 저렴한 곳은|인 곳 중/, none);
     // 비상주 사무실은 주소만 쓰는 곳 — 고르는 법은 표의 그 종류 한 줄(2026-12-10 점검 12차 B · scripts/rule-pick-always-guides.test.ts 6)
     assert.ok(none.includes("가장 저렴한 값은 1년 330,000원이고, 두 곳이 같아요. 사업자등록 주소로 쓰고 싶은 동네로 고르시면 돼요."), none);
@@ -287,7 +290,7 @@ async function main() {
     ];
     const card = tools.priceCompareCard(corp, "법인 설립 대행 비용", "", real, "corp")!;
     // 16차 13: 한 카드에 '포함' 줄과 '별도' 줄 — '별도' 줄은 부가세를 더한 값으로(페이지가 올린 값은 괄호에). 예전 기대 '건당 300,000원(부가세 별도)' 그대로를 바꿈
-    assert.deepEqual(card.compare.items.map((item) => item.sub), ["수수료 240,900원(부가세 포함, 공과금 155,000원 별도)", "건당 330,000원(부가세 포함 · 올린 값 300,000원)"]);
+    assert.deepEqual(card.compare.items.map((item) => item.sub), ["수수료 240,900원(부가세 포함, 공과금 155,000원 별도)", "건당 330,000원(부가세 포함 · 부가세 전 300,000원)"]); // 25차: 괄호 말 '올린 값' → '부가세 전'(손님이 알아듣는 말 · scripts/rule-price-tail-plain.test.ts)
     assert.equal(card.compare.items[0]!.pick, "가장 저렴해요");
     const tail = tools.priceTail(corp, real, [], "", { label: "법인 설립 대행 비용" });
     assert.ok(tail.includes("가장 저렴한 곳은 수수료 240,900원(부가세 포함, 공과금 155,000원 별도)인 헬프미 주식회사 일반이에요."), tail);

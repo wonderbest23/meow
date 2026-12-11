@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
  *   (같음) 알약 없음 · 가장 낮은 값을 여러 곳이 같이 가졌다는 한 문장(값 · 곳 수는 줄에서, 세는 말은 한국어로) + 고르는 법
  *   (모름) 알약 없음 · 맨 위 두 줄 가운데 한쪽 부가세 기준을 몰라 정할 수 없다는 한 문장(두 줄의 이름 · 가격 · 아는 기준)
  *   없음 · 둘 다는 안 된다. 문장의 숫자는 모두 줄의 글에 있다. 과장 말 없음. 한 사이트 안내 시세(카드 단말기 · 로고)는 제 문장('비교하기는 어려워요') 그대로 — 이 규칙 밖.
- * 값이 같을 때 고르는 차례: 물은 곳(줄 이름에 손님이 말한 동네 — nearLine 과 같은 신호) → 후기 많은 순(이긴 줄의 후기가 minReviews 이상일 때만) → 같음 문장.
+ * 값이 같을 때 고르는 차례: 물은 곳(줄 이름에 손님이 말한 동네 — nearLine 과 같은 신호) → 후기가 다른 같은 값 줄보다 많은 줄 하나(2026-12-11 점검 25차 8: 1개 대 0개도 — 예전 문턱 minReviews 는
+ *   '후기는 아직 거의 없어요' 문턱으로만 남는다) → 모두 한 업체의 지점이면 그 업체(25차 10) → 같음 문장. 칸 · 문장은 scripts/rule-tie-pick-resolves.test.ts
  * 부가세: 줄 글에 표시가 없으면 출처 표(data/providers/services.json sources[].vat)를 쓴다 — 그 페이지가 스스로 적은 것만(vatSaid 에 그 말).
  * 2026-12-10 사장님: "어떤 항목이든 사용자가 헷갈리지않게". 점검 11차 10 · 12(코워크시티 여러 지점 1년 240,000원 같은 값 · 후기 없음 → 알약도 문장도 없음),
  *   14(상표맨 합계 90,000원 vs 마크인포 총 94,400원 부가세 포함 — 10% 안 · 한쪽 기준 모름 → 아무것도 없음), 8(후기 1개 대 0개로 알약 — 너무 약함).
@@ -102,17 +103,20 @@ async function main() {
     assert.ok(cells >= PRICED_SERVICES.length * 6, `칸 ${cells}`);
   });
 
-  await rule("2) 값이 같을 때 — 물은 곳(줄 이름) → 후기(minReviews 이상) → 같음 문장, 세는 말은 한국어", () => {
+  await rule("2) 값이 같을 때 — 물은 곳(줄 이름) → 후기(다른 같은 값 줄보다 많은 줄 하나) → 같음 문장, 세는 말은 한국어", () => {
     const r = (name: string, price: string, extra: Partial<Row> = {}): Row => ({ name, price, url: `https://www.coworkcity.co.kr/offices/${encodeURIComponent(name)}`, unit: "1년 이용료", count: "places", ...extra });
-    // 문턱 아래(2개) — 같음 문장 + 후기는 아직 거의 없어요(모든 같은 값 줄이 3개 미만)
-    const few = rank.rankRows([r("가", "1년 240,000원", { reviews: 2 }), r("나", "1년 240,000원", { reviews: 0 })], office.unit);
-    assert.equal(few.pick, null, "후기 2개는 문턱(3) 아래 — 알약 없음");
+    // 후기 수가 같아 고를 줄이 없음(2 대 2) — 같음 문장 + 후기는 아직 거의 없어요(모든 같은 값 줄이 minReviews 3개 미만).
+    //   25차 8: 예전 칸은 2 대 0 이었다 — 이제 2 대 0 은 픽(아래)이라 '고를 줄이 없는' 칸을 2 대 2 로 바꿈
+    const few = rank.rankRows([r("가", "1년 240,000원", { reviews: 2 }), r("나", "1년 240,000원", { reviews: 2 })], office.unit);
+    assert.equal(few.pick, null, "후기 수가 같음 — 알약 없음");
     const close = tools.tieClose(office, "비상주 사무실");
     assert.equal(rank.pickSentence(few, { close }), "가장 저렴한 값은 1년 240,000원이고, 두 곳이 같아요. 사업자등록 주소로 쓰고 싶은 동네로 고르시면 돼요. 후기는 아직 거의 없어요.");
-    // 문턱(3) — 픽
-    const enough = rank.rankRows([r("가", "1년 240,000원", { reviews: 3 }), r("나", "1년 240,000원", { reviews: 0 })], office.unit);
+    // 후기가 다른 줄보다 많은 줄 하나 — 1개 대 0개도 픽, 이유는 그 수 그대로(25차 8 — 예전에는 문턱 3 아래면 알약 없음)
+    assert.equal(rank.rankRows([r("가", "1년 240,000원", { reviews: 2 }), r("나", "1년 240,000원", { reviews: 0 })], office.unit).pick?.text, "값이 같은 곳 중 후기가 있는 곳이에요(2개)");
+    assert.equal(rank.rankRows([r("가", "1년 240,000원", { reviews: 3 }), r("나", "1년 240,000원", { reviews: 0 })], office.unit).pick?.text, "값이 같은 곳 중 후기가 있는 곳이에요(3개)");
+    const enough = rank.rankRows([r("가", "1년 240,000원", { reviews: 3 }), r("나", "1년 240,000원", { reviews: 1 })], office.unit);
     assert.equal(enough.pick?.text, "값이 같은 곳 중 후기가 가장 많아요(3개)");
-    // 문턱 아래인데 한 줄은 후기 수를 모름 — '거의 없어요'는 말하지 않는다
+    // 한 줄은 후기 수를 모름 — '거의 없어요'는 말하지 않는다(후기 수가 있는 줄이 픽)
     const unknown = rank.rankRows([r("가", "1년 240,000원", { reviews: 2 }), r("나", "1년 240,000원")], office.unit);
     assert.doesNotMatch(rank.pickSentence(unknown, { close }), /거의 없어요/);
     // 물은 곳이 먼저 — 판교 줄 하나
@@ -135,8 +139,9 @@ async function main() {
     const zs = (name: string, slug: string): Row => ({ name, price: "1년 250,000원(월 20,833원꼴)", url: `https://zaksimspace.co.kr/locations/${slug}`, unit: "1년 이용료", count: "places" });
     const seoul = [cw("코워크시티 서울 강남구청 직영점", "a"), cw("코워크시티 서울 신촌 직영점", "b"), cw("코워크시티 서울 강서구 직영점", "c"), zs("작심스페이스 신설동 1호점", "d"), zs("작심스페이스 교대역 1호점", "e")];
     const t10 = tools.priceTail(office, seoul, [], "", { label: "비상주 사무실", region: "서울 성수동", area: "서울 성수동" });
-    assert.ok(t10.includes("가장 저렴한 값은 1년 240,000원이고, 세 곳이 같아요. 사업자등록 주소로 쓰고 싶은 동네로 고르시면 돼요."), t10);
-    assert.ok(!tools.priceCompareCard(office, "비상주 사무실", "서울 전체", seoul, "c10", undefined, undefined, "서울 성수동")!.compare.items.some((item) => item.pick), "같은 값 · 알약 없음");
+    // 25차 10: 같은 값 세 줄이 모두 코워크시티 지점 — 그 업체가 픽(예전 기대 '세 곳이 같아요' · 알약 없음을 바꿈 · scripts/rule-tie-pick-resolves.test.ts)
+    assert.ok(t10.includes("가장 저렴한 곳은 1년 240,000원인 코워크시티예요. 세 지점이 같은 값이에요. 사업자등록 주소로 쓰고 싶은 동네로 고르시면 돼요."), t10);
+    assert.equal(tools.priceCompareCard(office, "비상주 사무실", "서울 전체", seoul, "c10", undefined, undefined, "서울 성수동")!.compare.items[0]!.pick, "가장 저렴해요 · 지점만 고르시면 돼요");
     const pangyo = [cw("코워크시티 판교 직영점", "p"), cw("코워크시티 성남 분당 3호점", "b3"), cw("코워크시티 성남 분당 2호점", "b2"), cw("코워크시티 성남 분당 1호점", "b1")];
     const c12 = tools.priceCompareCard(office, "비상주 사무실", "판교", pangyo, "c12", undefined, undefined, "판교")!;
     assert.equal(c12.compare.items[0]!.name, "코워크시티 판교 직영점");
@@ -162,16 +167,16 @@ async function main() {
     const odd2: Row[] = [{ name: "포함 업체", price: "합계 90,000원(부가세 포함)", url: "https://in.example.kr/p", unit: "한 분류 출원 비용" }, { name: "모름 업체", price: "합계 95,000원", url: "https://odd.example.kr/q", unit: "한 분류 출원 비용" }];
     const t14b = tools.priceTail(trademark, odd2, [], "", { label: "상표 출원 비용" });
     assert.ok(t14b.includes("가장 낮은 값은 포함 업체(합계 90,000원, 부가세 포함)예요. 모름 업체(합계 95,000원)는 부가세가 들어간 값인지 적혀 있지 않아, 함께 견줘 보세요."), t14b);
-    // 8 — 후기 1개 대 0개는 알약이 아니다
+    // 8 — 25차 8: 후기 1개 대 0개도 픽(이유는 그 수 그대로 — 예전 기대 '알약 없음 · 세 곳이 같아요 · 후기는 아직 거의 없어요'를 바꿈)
     const t8rows: Row[] = [
       { name: "김시현세무회계(김시현 세무사)", price: "월 88,000원", url: "https://www.findsemusa.com/user/1", unit: "월 기장료", count: "places", reviews: 1 },
       { name: "회계법인아성(김시영 회계사)", price: "월 88,000원", url: "https://www.findsemusa.com/user/2", unit: "월 기장료", count: "places", reviews: 0 },
       { name: "일우회계법인(노우준 회계사)", price: "월 88,000원", url: "https://www.findsemusa.com/user/3", unit: "월 기장료", count: "places", reviews: 0 },
       { name: "세무법인 청명(김상인 세무사)", price: "월 110,000원", url: "https://www.findsemusa.com/user/4", unit: "월 기장료", count: "places", reviews: 0 },
     ];
-    assert.ok(!tools.priceCompareCard(tax, "세무 기장료", "광주 서구", t8rows, "c8", undefined, undefined, "광주 서구")!.compare.items.some((item) => item.pick), "후기 1개는 알약 아님");
+    assert.equal(tools.priceCompareCard(tax, "세무 기장료", "광주 서구", t8rows, "c8", undefined, undefined, "광주 서구")!.compare.items[0]!.pick, "값이 같은 곳 중 후기가 있는 곳이에요(1개)");
     const t8 = tools.priceTail(tax, t8rows, [], "", { label: "세무 기장료", region: "광주 서구", area: "광주 서구" });
-    assert.ok(t8.includes("가장 저렴한 값은 월 88,000원이고, 세 곳이 같아요. 상담해 보고 맞는 곳으로 고르시면 돼요. 후기는 아직 거의 없어요."), t8);
+    assert.ok(t8.includes("가장 저렴한 값(월 88,000원)인 곳 중 후기가 있는 곳은 김시현세무회계(김시현 세무사)예요."), t8);
   });
 
   await rule("4) 출처 부가세 표 — 값은 included · excluded 만, 그 페이지가 적은 말(vatSaid)과 함께 · 쓰는 곳은 줄 글에 표시가 없을 때만", () => {
@@ -432,7 +437,7 @@ async function main() {
                 assert.equal(rank.vatBasis(realItem.sub), "included", `${label}: 한 기준(포함)으로 — '${realItem.sub}'`);
                 assert.equal(rank.parseWon(realItem.sub), Math.round(rank.parseWon(real.price)! * T.vat.rate), `${label}: 부가세를 더한 값 — '${realItem.sub}'`);
                 // 17차 19: 페이지가 올린 값은 더한 값과 같은 숫자 꼴로('올린 값 112,500원' — 페이지 글이 '11만 2,500원'이어도). 예전 기대는 페이지 글 그대로였다
-                assert.ok(realItem.sub.includes(`올린 값 ${rank.parseWon(real.price)!.toLocaleString("en-US")}원`), `${label}: 페이지가 올린 값이 같은 숫자 꼴로 보인다 — '${realItem.sub}'`);
+                assert.ok(realItem.sub.includes(`부가세 전 ${rank.parseWon(real.price)!.toLocaleString("en-US")}원`), `${label}: 페이지가 적은 부가세 전 값이 같은 숫자 꼴로 보인다 — '${realItem.sub}'`); // 25차: '올린 값' → '부가세 전'
               } else {
                 if (vat && rank.vatBasis(real.price) === "unknown") assert.equal(rank.vatBasis(realItem.sub), vat, `${label}: 보이는 글에 출처 기준 — '${realItem.sub}'`);
                 assert.equal(rank.parseWon(realItem.sub), rank.parseWon(real.price), `${label}: 숫자는 그대로`);
@@ -501,8 +506,8 @@ async function main() {
           const bases = rows.map((row, index) => (index === 0 ? (rank.vatBasis(row.price) !== "unknown" ? rank.vatBasis(row.price) : source.vat ?? "unknown") : rank.vatBasis(row.price)));
           if (bases.includes("included") && bases.includes("excluded")) {
             converted++;
-            for (const item of items) if (/올린 값/.test(item.sub)) assert.equal(rank.vatBasis(item.sub), "included", `${label}: ${item.sub}`);
-            assert.ok(items.some((item) => item.sub.includes(T.guide!.vatAdded.split(" · ")[0]!) && /올린 값 [\d,만천 ]+원/.test(item.sub)), `${label}: 별도 줄에 부가세를 더한 값 · 올린 값 — ${items.map((item) => item.sub).join(" | ")}`);
+            for (const item of items) if (/부가세 전/.test(item.sub)) assert.equal(rank.vatBasis(item.sub), "included", `${label}: ${item.sub}`);
+            assert.ok(items.some((item) => item.sub.includes(T.guide!.vatAdded.split(" · ")[0]!) && /부가세 전 [\d,만천 ]+원/.test(item.sub)), `${label}: 별도 줄에 부가세를 더한 값 · 부가세 전 값 — ${items.map((item) => item.sub).join(" | ")}`);
           }
           if (items.some((item) => rank.vatBasis(item.sub) === "unknown") && items.some((item) => rank.vatBasis(item.sub) !== "unknown")) behind++;
           const found = kinds(tail), badge = items.filter((item) => item.pick).length;
@@ -527,9 +532,9 @@ async function main() {
     const card = tools.priceCompareCard(corp, corp.label, "", r16, "c16")!;
     assert.deepEqual(card.compare.items.map((item) => item.sub), [
       "수수료 240,900원(부가세 포함, 공과금 155,000원 별도)",
-      "건당 330,000원(부가세 포함 · 올린 값 300,000원)",
+      "건당 330,000원(부가세 포함 · 부가세 전 300,000원)",
       "수수료 383,900원(부가세 포함, 공과금 155,000원 별도)",
-      "건당 660,000원(부가세 포함 · 올린 값 600,000원)",
+      "건당 660,000원(부가세 포함 · 부가세 전 600,000원)",
     ]);
     oneBasis(card.compare.items, "16차 13", (item) => item.name.includes("주식회사"));
     // 모두 '별도'면 이미 한 기준 — 그대로
@@ -538,7 +543,7 @@ async function main() {
     // 맡긴 일(작업 서버)의 비교 카드도 같은 한 문
     const { rankedCompare } = await import("../lib/talk/compare");
     const job = rankedCompare({ title: "견적", line: "", columns: ["", ""], rows: [], items: [{ name: "가", sub: "월 50,000원(VAT 별도)", url: "https://a.example.kr/" }, { name: "나", sub: "월 53,000원(부가세 포함)", url: "https://b.example.kr/" }, { name: "다", sub: "월 40,000원", url: "https://c.example.kr/" }] });
-    assert.deepEqual(job.items.map((item) => [item.name, item.sub]), [["나", "월 53,000원(부가세 포함)"], ["가", "월 55,000원(부가세 포함 · 올린 값 50,000원)"], ["다", "월 40,000원"]]);
+    assert.deepEqual(job.items.map((item) => [item.name, item.sub]), [["나", "월 53,000원(부가세 포함)"], ["가", "월 55,000원(부가세 포함 · 부가세 전 50,000원)"], ["다", "월 40,000원"]]);
     oneBasis(job.items, "맡긴 일");
   });
 
