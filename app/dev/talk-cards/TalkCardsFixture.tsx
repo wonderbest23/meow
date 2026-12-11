@@ -19,7 +19,7 @@ import { HANDOFF_DONE } from "../../../lib/agent/guide";
 import { approvalSaid } from "../../../lib/agent/run/approval";
 import { failLine } from "../../../lib/agent/run/fail-kinds";
 import type { TalkCompare } from "../../../lib/talk/compare";
-import { orderText, pickSentence, rankRows, type RankRow } from "../../../lib/providers/rank";
+import { brandRows, orderText, pickSentence, rankRows, type RankRow } from "../../../lib/providers/rank";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { tableCard } from "../../../lib/talk/result-cards";
 import TABLE_SAMPLE from "../../../lib/talk/result-table-samples.json";
@@ -30,6 +30,7 @@ import { TalkThinkingBlock } from "../../plan/talk/TalkThinking";
 import { boundText } from "../../../components/bound-text";
 import type { ThinkingState, ThinkingView } from "../../../lib/talk/thinking";
 import SAMPLES from "../../../lib/talk/thinking-samples.json";
+import BRAND_SAMPLE from "../../../lib/talk/brand-pick-sample.json";
 
 /* 가짜 신청서 화면(썸네일 자리) — 실제 화면 캡처 대신 그린 그림 */
 const THUMB = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="390" height="390"><rect width="390" height="390" fill="#fff"/><rect width="390" height="40" fill="#1f4fb3"/><rect x="20" y="70" width="350" height="36" rx="6" fill="#f1f3f5"/><rect x="20" y="126" width="350" height="36" rx="6" fill="#f1f3f5"/><rect x="20" y="300" width="350" height="44" rx="8" fill="#1f4fb3"/></svg>')}`;
@@ -59,17 +60,22 @@ const COMPARE: TalkCompare = {
  * 믿을 수 있는 픽(2026-12-10) — 가격 비교 카드와 같은 한 문(lib/providers/rank.ts)으로 세운 가짜 줄(이름은 지어낸 것). 후기 있음 · 후기 없음 · 같은 값 · 픽 없음(한 곳 요금제).
  * 화면 규칙 scripts/ui-rules.d/trusted-pick.mjs 가 320 · 375 에서 넘침 · 알약 한 줄 · 픽 하나를 잰다
  */
-const pickCase = (unit: string, rows: RankRow[]) => {
-  const ranked = rankRows(rows, unit);
+const pickCase = (unit: string, rows: RankRow[], options: { area?: string; brand?: (row: RankRow) => string } = {}) => {
+  const ranked = rankRows(rows, unit, options);
+  // 픽이 한 업체의 지점들이면 업체 한 줄(brandRows — 가격 비교 카드와 같은 문 · 30차 10)
   const compare: TalkCompare = { emoji: "🧾", title: "서울 강남구 세무 기장료 가격", line: [unit, `${rows.length}곳`, orderText(ranked), "누르면 출처 페이지로 가요"].filter(Boolean).join(" · "), columns: ["", ""], rows: [],
-    items: ranked.rows.map((row, index) => ({ name: row.name, sub: row.price, source: new URL(row.url).hostname, url: row.url, ...(row.reviews !== undefined ? { reviews: row.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}) })) };
+    items: brandRows(ranked).map((row, index) => ({ name: row.name, sub: row.price, source: new URL(row.url).hostname, url: row.url, ...(row.reviews !== undefined ? { reviews: row.reviews } : {}), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}), ...(row.branches ? { branches: row.branches } : {}) })) };
   return { compare, say: pickSentence(ranked) };
 };
+/** 한 업체의 지점(지어낸 업체 — lib/talk/brand-pick-sample.json) — 같은 값 셋 + 다른 업체 둘, 물은 곳에 있는 지점 없음 */
+const BRAND_ROWS: RankRow[] = BRAND_SAMPLE.rows.map((row) => ({ ...row, unit: BRAND_SAMPLE.unit, count: "places" as const }));
+const brandOfSample = (row: RankRow) => (BRAND_SAMPLE.brands as Record<string, string>)[new URL(row.url).hostname] ?? "";
 const fee = (name: string, price: string, n: number, reviews?: number): RankRow => ({ name, price, url: `https://tax.example.kr/p/${n}`, unit: "월 기장료", count: "places", ...(reviews !== undefined ? { reviews } : {}) });
 const PICKS = {
   reviews: pickCase("월 기장료", [fee("가나다라세무회계컨설팅 본점(김가나 세무사)", "월 99,000원", 1, 373), fee("마바세무회계(이마바 세무사)", "월 77,000원", 2, 1204), fee("사아세무(박사아 세무사)", "월 88,000원", 3, 76)]),
   plain: pickCase("월 기장료", [fee("가나세무회계(김가나 세무사)", "월 110,000원", 4), fee("다라세무(이다라 세무사)", "월 55,000원", 5)]),
   tie: pickCase("월 기장료", [fee("가나세무회계(김가나 세무사)", "월 88,000원", 6, 25), fee("다라세무(이다라 세무사)", "월 88,000원", 7, 257), fee("마바세무(박마바 세무사)", "월 99,000원", 8, 61)]),
+  brand: pickCase(BRAND_SAMPLE.unit, BRAND_ROWS, { area: BRAND_SAMPLE.area, brand: brandOfSample }),
   none: pickCase("기기 값", [{ name: "안내 시세 · 카드 단말기 유선", price: "기기값 150,000원", url: "https://pos.example.kr/a", count: "guide", unit: "기기 값" }, { name: "안내 시세 · 카드 단말기 무선", price: "기기값 250,000원", url: "https://pos.example.kr/a", count: "guide", unit: "기기 값" }]),
 };
 

@@ -40,8 +40,14 @@
 .pick { color: #000000; font-size: 13px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
 .badge { display: inline-block; margin-right: 2px; padding: 0 8px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: #aaaaaa; }
+/* 한 업체의 지점을 합친 줄의 지점 링크 줄(30차 10) — 값 글과 같은 크기, 누르는 자리는 줄 하나(44px 미만이지만 줄 전체 폭) */
+.branches { display: grid; gap: 0; margin-top: 4px; }
+.branch { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 32px; color: #000000; font-size: 14px; line-height: 18px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.branch:focus-visible { outline: 2px solid #000000; outline-offset: 2px; border-radius: 8px; }
+.branchName { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .item { transition: transform var(--rc-cmp-press-time); }
 .item:active { transform: scale(var(--rc-cmp-press-scale)); }
+.item[data-branches]:active { transform: none; }
 /*
  * [모두 보기] 알약 — 2026-12-06 실측(측정 폴더 02 d_0078.8: 알약 [74,1030][928,1156] · 마지막 사진 아래 1009 · 1dp = 2.625px):
  *   카드 안쪽 폭 가득 · 높이 48 · 마지막 상품 줄 아래 8 · 양끝 둥근(24) · 흰 바탕 · 글 15 #000 가운데(글 크기는 글자 상자 높이로 추정). 값의 정본 registry compare-all/pill.*
@@ -52,7 +58,7 @@
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) :is(.title, .line, .row .value, .item, .name, .pick) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.title, .line, .row .value, .item, .name, .pick, .branch) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .badge { background: var(--ui-ink); color: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.row .key, .sub, .source, .kind) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .row[data-best] .key { color: var(--ui-ink); }

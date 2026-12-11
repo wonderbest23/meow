@@ -13,7 +13,9 @@ export type TalkCompareRow = { name: string; value: string };
 /** source: 출처 사이트 이름(가격 비교 줄 — 가격 sub 와 따로 제 줄에 · 2026-12-09 점검 5차 G) */
 /** reviews: 출처 페이지가 올린 후기 수 · pick: 믿을 수 있는 픽의 이유 한 줄(있으면 그 줄이 픽 — 첫 줄에만 · lib/providers/rank.ts 가 정한다) */
 /** kind: 이 줄의 종류 이름(서비스 표의 종류 — 종류가 둘 이상 섞인 카드에만 · lib/providers/tools.ts priceCompareCard). 화면은 무리 첫 줄 위에 그 이름 한 줄(kindHeadAt) */
-export type TalkCompareItem = { name: string; sub: string; url: string; image?: string; source?: string; reviews?: number; pick?: string; kind?: string };
+/** branches: 한 업체의 지점들을 합친 줄(픽이 그 업체 — lib/providers/rank.ts brandRows · 30차 10)의 지점마다 이름 · 출처 주소. 화면은 이름 · 값 아래 지점 줄(누르면 그 지점 출처)로 그린다 */
+export type TalkCompareBranch = { name: string; url: string };
+export type TalkCompareItem = { name: string; sub: string; url: string; image?: string; source?: string; reviews?: number; pick?: string; kind?: string; branches?: TalkCompareBranch[] };
 /** after: 이 카드를 놓을 말풍선의 첫머리(같은 차례 글) — 있으면 그 말풍선 바로 아래, 없으면 말 앞(lib/talk/result-cards.ts turnCards) */
 export type TalkCompare = { emoji?: string; title: string; line: string; columns: [string, string]; rows: TalkCompareRow[]; items: TalkCompareItem[]; after?: string };
 
@@ -100,7 +102,9 @@ export function cleanCompare(input: unknown): TalkCompare | null {
     const name = typeof one.name === "string" ? flat(plainRowLatin(one.name), COMPARE_LIMITS.name) : "", url = httpsUrl(one.url), image = httpsUrl(one.image), source = flat(one.source, COMPARE_LIMITS.source);
     const reviews = typeof one.reviews === "number" && Number.isInteger(one.reviews) && one.reviews >= 0 && one.reviews <= COMPARE_LIMITS.reviews ? one.reviews : undefined;
     const pick = flat(one.pick, COMPARE_LIMITS.pick), kind = flat(one.kind, COMPARE_LIMITS.kind);
-    return name && url ? [{ name, sub: typeof one.sub === "string" ? clipClause(plainRowLatin(one.sub), COMPARE_LIMITS.sub) : "", url, ...(image ? { image } : {}), ...(source ? { source } : {}), ...(reviews !== undefined ? { reviews } : {}), ...(pick ? { pick } : {}), ...(kind ? { kind } : {}) }] : [];
+    // 지점 줄 — 이름 · https 주소가 다 있는 것만, 둘 이상일 때만(한 지점이면 그냥 줄)
+    const branches = list(one.branches).flatMap((branch): TalkCompareBranch[] => { const b = (branch ?? {}) as Record<string, unknown>; const bName = typeof b.name === "string" ? flat(plainRowLatin(b.name), COMPARE_LIMITS.name) : "", bUrl = httpsUrl(b.url); return bName && bUrl ? [{ name: bName, url: bUrl }] : []; }).slice(0, COMPARE_LIMITS.items);
+    return name && url ? [{ name, sub: typeof one.sub === "string" ? clipClause(plainRowLatin(one.sub), COMPARE_LIMITS.sub) : "", url, ...(image ? { image } : {}), ...(source ? { source } : {}), ...(reviews !== undefined ? { reviews } : {}), ...(pick ? { pick } : {}), ...(kind ? { kind } : {}), ...(branches.length >= 2 ? { branches } : {}) }] : [];
   }).slice(0, COMPARE_LIMITS.items)
     // 픽은 첫 줄 하나뿐(순서를 정한 문이 첫 줄에만 붙인다 — 다른 줄에 온 픽은 버린다)
     .map((item, index) => (index > 0 && item.pick ? (({ pick: _pick, ...rest }) => rest)(item) : item));
@@ -117,7 +121,8 @@ export function cleanCompare(input: unknown): TalkCompare | null {
  */
 export function rankedCompare(compare: TalkCompare): TalkCompare {
   // 한 카드는 한 부가세 기준(oneVatBasis — 16차 13): '별도' 줄은 보이는 글(sub)도 부가세를 더한 값으로
-  const ranked = rankRows(oneVatBasis(compare.items.map(({ pick: _pick, reviews: _reviews, ...item }) => ({ ...item, price: item.sub }))));
+  // 지점 합친 줄도 작업 서버 말은 믿지 않는다(합치기는 가격 비교 카드의 한 문 brandRows 만 — 30차 10)
+  const ranked = rankRows(oneVatBasis(compare.items.map(({ pick: _pick, reviews: _reviews, branches: _branches, ...item }) => ({ ...item, price: item.sub }))));
   return { ...compare, items: ranked.rows.map(({ price, ...rest }, index) => { const { vat: _vat, ...item } = rest as typeof rest & { vat?: unknown }; return { ...item, sub: clipClause(price, COMPARE_LIMITS.sub), ...(index === 0 && ranked.pick ? { pick: ranked.pick.text } : {}) }; }) };
 }
 

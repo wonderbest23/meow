@@ -43,16 +43,22 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
       </div>}
       {/* 사진이 하나도 없는 상품 줄(가격 비교)은 빈 회색 그림 칸 격자 대신 글 목록 — 이름 · 가격을 자르지 않고, 출처 사이트는 제 줄(2026-12-09 점검 5차 G · scripts/rule-price-rows-readable.test.ts) */}
       {compare.items.length > 0 && !compare.items.some((item) => item.image) && <ol className={styles.list} data-talk-compare-all-list="">
-        {compare.items.map((item, index) => <li key={index}>
-          {kindHeadAt(compare.items, index) && <p className={styles.kind} data-talk-compare-kind="">{boundText(item.kind!)}</p>}
-          <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.listItem} data-talk-compare-all-item="">
+        {compare.items.map((item, index) => {
+          const body = <>
             <span className={styles.listName}>{COMPARE_KEYCAPS[index]} {boundText(item.name)}</span>
             {item.pick && <span className={styles.listPick} data-talk-compare-pick=""><b className={styles.badge}>{PICK_TEXT.badge}</b> {boundText(keepLastWords(item.pick))}</span>}
             {item.sub && <span className={styles.listSub} data-talk-compare-price="">{boundText(item.sub)}</span>}
             {item.source && <span className={styles.listSource} data-talk-compare-source="">{item.source}</span>}
             {item.reviews !== undefined && !item.pick && <span className={styles.listSource} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
-          </a>
-        </li>)}
+            {/* 한 업체의 지점을 합친 줄(30차 10) — 지점마다 제 출처 링크 줄(카드와 같다) */}
+            {item.branches && <span className={styles.branches} data-talk-compare-branches="">{item.branches.map((branch, at) => <a key={at} href={branch.url} target="_blank" rel="noopener noreferrer" className={styles.branch} data-talk-compare-branch="">{boundText(branch.name)}</a>)}</span>}
+          </>;
+          return <li key={index}>
+            {kindHeadAt(compare.items, index) && <p className={styles.kind} data-talk-compare-kind="">{boundText(item.kind!)}</p>}
+            {item.branches ? <div className={styles.listItem} data-talk-compare-all-item="" data-branches="">{body}</div>
+              : <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.listItem} data-talk-compare-all-item="">{body}</a>}
+          </li>;
+        })}
       </ol>}
       {compare.items.some((item) => item.image) && <ol className={styles.grid} data-talk-compare-all-grid="">
         {compare.items.map((item, index) => <li key={index}>

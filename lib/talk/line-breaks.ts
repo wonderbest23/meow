@@ -381,6 +381,16 @@ export function lineBreakRuns(text: string, max: number = NOWRAP_MAX_EM): LineBr
       if (count <= clauseMax && widthEm(whole) <= max) items.splice(dot + 2, tail.length, { text: whole, kind: "keep" });
     }
   }
+  // 3-2b') (서) 쌍점 뒤 — ':'로 끝나는 낱말과 같은 줄의 다음 낱말은 한 묶음(줄이 ':'로 끝나지 않게). 목록 이름 속 ':'('극장판 짱구는 못말려: 기기괴괴! …')가
+  //      줄바꿈 자리가 되지 않는다. 2026-12-11 점검 30차 22(375pt): '2. 극장판 짱구는 못말려:' / '기기괴괴! 나의 요괴 바캉스:'. 앞 낱말이 시각 · 숫자 꼴('10:30')은 ':'로 끝나지 않아 그대로 ·
+  //      다음 낱말이 넓은 낱말 · 줄바꿈 뒤면 그대로 · 폭 상한 이하일 때만. 규칙 시험: scripts/rule-list-title-colon.test.ts
+  for (let k = 0; k + 2 < items.length; k++) {
+    const word = items[k]!, gap = items[k + 1]!, next = items[k + 2]!;
+    if ((word.kind !== "plain" && word.kind !== "keep") || !/[^:：\s]{1}[:：]$/.test(word.text) || gap.text !== " " || (next.kind !== "plain" && next.kind !== "keep") || next.wbr) continue;
+    // 묶음은 카드 상한(NOWRAP_MAX_EM) 이하 — 말풍선에서도 넓은 쌍점 묶음을 만들지 않는다(쌍점 뒤 묶기는 바람일 뿐, 넘치면 예전 그대로)
+    if (widthEm(`${word.text}${NBSP}${next.text}`) > Math.min(max, NOWRAP_MAX_EM)) continue;
+    items.splice(k, 3, { text: `${word.text}${NBSP}${next.text}`, kind: "keep", ...(word.wbr ? { wbr: true } : {}) });
+  }
   // 3-2c) (머) 줄 끝 짧은 낱말 — 줄(글 끝 · 줄바꿈 앞)의 마지막 낱말이 숫자 · 기호 없는 그냥 낱말이고 표의 widowMax 자 이하(문장 부호 포함)면 바로 앞 낱말과 한 묶음(마지막 줄에 짧은 낱말 하나만 남지 않게).
   //      2026-12-11 점검 22차 7 · 9 · 13(iOS 앱): 신청 카드 한 줄 '…확인만 해' / '주세요.' · 비교 카드 줄 이름 '…법인등기' / '단독'. 앞 낱말이 가름 글자('·' · ',' · '/')면 그대로(줄이 '·'로 시작하지 않게) · 폭 상한 이하일 때만
   //      2026-12-11 점검 23차 7 · 8 · 9 · 10 · 12: 묶어도 '해 주세요.'(두 낱말 · 6자 이하)가 둘째 줄에 홀로 — 줄 끝 묶음은 폭이 표의 widowMinEm(신청 카드 한 줄 글 자리의 ⅓쯤) 이상이 될 때까지

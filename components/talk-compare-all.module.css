@@ -36,6 +36,9 @@
 .listName { color: #000000; font-size: 16px; font-weight: 600; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }
 .listSub { color: #4c4c4c; font-size: 15px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
 .listSource { color: #9a9a9a; font-size: 13px; line-height: 17px; overflow-wrap: anywhere; }
+/* 한 업체의 지점을 합친 줄의 지점 링크 줄(30차 10) */
+.branches { display: grid; margin-top: 4px; }
+.branch { display: block; min-height: 32px; padding: 7px 0; box-sizing: border-box; color: #000000; font-size: 15px; line-height: 18px; text-decoration: underline; text-underline-offset: 3px; word-break: keep-all; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; }
 /* 믿을 수 있는 픽 — 카드와 같은 알약 + 이유(talk-compare-card.module.css .pick · .badge) */
 .listPick { color: #000000; font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
 .badge { display: inline-block; margin-right: 2px; padding: 0 8px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
@@ -48,7 +51,7 @@
 :global(html[data-app-theme="dark"]) :is(.back) { border-color: var(--ui-ring); background: var(--ui-card); color: var(--ui-icon); }
 :global(html[data-app-theme="dark"]) :is(.title, .row .value, .item, .name) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.photo) { background: var(--ui-chip); }
-:global(html[data-app-theme="dark"]) :is(.listItem, .listName, .listPick) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.listItem, .listName, .listPick, .branch) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .badge { background: var(--ui-ink); color: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.listSub, .listSource, .kind) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .list > li + li { border-color: var(--ui-hair); }
