@@ -7,6 +7,9 @@
  *   · 화면마다 공통 check(가로 넘침 · 대비) · 일 지도 안 무엇도 화면 폭을 넘지 않는다
  * 진짜 구글 · 진짜 AI 는 부르지 않는다(시험 자료 + 미리보기의 가짜 AI).
  */
+import { readFileSync } from "node:fs";
+/** 되풀이 도움 문장 꼴(data/talk/card-text.json helper 한 곳) — 빈 상태 = 제목 + 사실 줄(2026-12-11 사장님 '쓸데없는 문구는 없어졌으면' · scripts/rule-card-text-plain.test.ts 16) */
+const HELPERS = JSON.parse(readFileSync(new URL("../../data/talk/card-text.json", import.meta.url), "utf8")).helper.map((row) => new RegExp(row.pattern, "i"));
 const COOKIE = "syn_staffmap";
 const STORE = "oneulstart.workmap.v1";
 
@@ -85,6 +88,9 @@ export default async function staffMap({ page, BASE, mobile, check, sleep, viola
     if (empty.items) say(size, `알림 9할 메일함인데 되풀이 일 카드가 ${empty.items}개 보여요(알림은 신호로만)`);
     if (!empty.gaps.length) say(size, "알림 9할 메일함에서 '어디를 더 연결하면 채워지는지'가 없어요");
     if (!empty.signals) say(size, "알림 9할 메일함에서 알림 신호(결제 · 크레딧 · 읽지 않은 메시지)가 없어요");
+    // 빈 상태 카드 — 제목 + 사실 줄(훑은 수)만. 제목 · 아래 '더 채우려면'을 되풀이하는 설명 줄 없음
+    const emptyLines = await page.evaluate(`[...document.querySelectorAll("[data-work-map-empty] p")].map((el) => el.textContent.replace(/\\s+/g, " ").trim()).filter(Boolean)`);
+    for (const line of emptyLines) if (HELPERS.some((re) => re.test(line))) say(size, `빈 상태에 되풀이 도움 문장 '${line}'`);
     await check(page, `일 지도(알림 9할 ${size})`, size);
     over = await wide();
     if (over.length) say(size, `빈 상태에서 화면 폭을 넘는 것: ${over.join(", ")}`);

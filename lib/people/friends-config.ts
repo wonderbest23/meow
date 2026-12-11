@@ -54,7 +54,8 @@ export const FRIENDS_TEXT = {
   accept: "수락",
   decline: "거절",
   cancel: "요청 취소",
-  empty: "아직 친구가 없어요. 초대 링크를 보내 보세요.",
+  /** 빈 상태 = 짧은 사실 한 줄 — '초대 링크를 보내 보세요'는 머리줄 [친구 초대 링크] 단추가 말한다(2026-12-11 사장님 '쓸데없는 문구는 없어졌으면' · scripts/rule-card-text-plain.test.ts 16) */
+  empty: "아직 친구가 없어요.",
   blockedList: "막은 사람",
   unblock: "막기 풀기",
   level: "말해도 되는 범위",

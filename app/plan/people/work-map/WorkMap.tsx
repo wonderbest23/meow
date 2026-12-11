@@ -104,7 +104,6 @@ function MapView({ map }: { map: WorkMap }) {
   if (!map.items.length) return <>
     <section className={styles.layer} data-work-map-empty="">
       <h2>{WORK_MAP_TEXT.emptyTitle}</h2>
-      <p className={styles.small}>{WORK_MAP_TEXT.emptyLine}</p>
       <p className={styles.faint}>{WORK_MAP_TEXT.coverage(c.files, c.mailSent, c.mailHuman, c.mailAuto)}</p>
     </section>
     {gaps}{signals}

@@ -6,8 +6,14 @@
  *   ③ 찾아보기(/plan/explore) 일감 줄 — 종류(문서 · 브라우저) · '준비 중'은 제목 칸 안 작은 표([data-card-tag]), 제목 글 바로 뒤 같은 줄 · 한 줄 · 줄 안.
  *      따로 한 줄(예전 [data-explore-tools] · 준비 중 알약)이 없다
  *   ④ 세 화면 모두 가로 넘침 없음
+ *   ⑤ 사람 탭 묶음의 빈 상태(친구 칸 — 미리보기 시험 쿠키 syn_friends=1 · 친구가 없는 새 합성 계정) — 빈 줄은 짧은 사실 한 문장 · 되풀이 도움 문장 꼴(data/talk/card-text.json helper —
+ *      '초대 링크를 보내 보세요' 같은 권유)이 아니다. 일 지도 빈 상태는 scripts/ui-rules.d/staff-map.mjs 가 같은 표로 잰다. 단위 규칙: scripts/rule-card-text-plain.test.ts 16
  * 합성 로그인(syn-1)으로 연다. 화면이 안 뜨면 '검사 못 함'으로 남긴다(빈 검사가 초록이 되지 않게).
  */
+import { readFileSync } from "node:fs";
+const HELPERS = JSON.parse(readFileSync(new URL("../../data/talk/card-text.json", import.meta.url), "utf8")).helper.map((row) => new RegExp(row.pattern, "i"));
+/** 사람 탭 친구 칸을 볼 새 합성 계정 — 다른 규칙(people-friends.mjs)이 친구를 맺는 syn-1 과 섞이지 않게 */
+const FRIENDS_EMPTY_UID = "syn-tab-text-plain";
 
 function emptyLines([selector]) {
   const host = document.querySelector(selector);
@@ -79,5 +85,22 @@ export default async function tabTextPlain({ page, BASE, width, mobile, violatio
       if ((await over()) > 1) bad("찾아보기가 옆으로 넘쳐요");
     }
   }
+  // ⑤ 사람 탭 친구 칸 빈 상태 — 친구 · 요청이 없는 새 합성 계정
+  await page.goto(`${BASE}/api/dev/synthetic-login?uid=${FRIENDS_EMPTY_UID}&next=%2Fplan%2Fpeople`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+  await page.evaluate(() => { document.cookie = "syn_friends=1; path=/; max-age=900"; }).catch(() => undefined);
+  for (const at of [width, 320]) {
+    const bad = (text) => violations.push(`${at}px · 탭 글 규칙 · ${text}`);
+    await page.setViewport({ width: at, height: 860, isMobile: true, hasTouch: true });
+    await page.goto(`${BASE}/plan/people`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+    if (!(await page.waitForSelector("[data-friends][aria-busy=false] [data-friends-empty]", { timeout: 20000 }).catch(() => null))) { bad("검사 못 함: 사람 탭 친구 칸 빈 상태가 없어요"); continue; }
+    const line = await page.evaluate(() => (document.querySelector("[data-friends-empty]")?.textContent ?? "").replace(/\s+/g, " ").trim());
+    if (!line) bad("검사 못 함: 친구 칸 빈 줄이 비었어요");
+    else {
+      if (HELPERS.some((re) => re.test(line))) bad(`사람 탭 친구 칸 빈 상태에 되풀이 도움 문장 '${line}'`);
+      if (line.split(/(?<=[.!?])\s+/).filter(Boolean).length > 1) bad(`사람 탭 친구 칸 빈 줄이 한 문장이 아니에요 '${line}'`);
+    }
+    if ((await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) > 1) bad("사람 탭(친구 칸)이 옆으로 넘쳐요");
+  }
+  await page.evaluate(() => { document.cookie = "syn_friends=; path=/; max-age=0"; }).catch(() => undefined);
   await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }).catch(() => {});
 }

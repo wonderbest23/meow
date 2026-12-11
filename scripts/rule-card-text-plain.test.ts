@@ -27,6 +27,8 @@ import { renderToStaticMarkup } from "react-dom/server";
  *      상태가 있는 카드는 제목 칸 안 작은 표(승인 · 전화 'OO 전' · 사업계획서 만들기 · 서류 '준비 n/m' · 끝난 일 '완료' · 끝난 브라우저 일). 빼는 것: 로그인 · 인증번호 · 결제 · 본인확인 카드의 안전 · 동의 문장
  *  14) 예약 카드 — 질문 한 문장 대신 제목 = 이름 · 작은 줄 = 언제(375 에서 두 줄이던 '‘매출 정리’ — 매주 월요일 오전 9시에 할까요?')
  *  15) 대화 밖 탭 — 모음함 · 사람 빈 상태는 제목 + 단추(설명 줄 없음) · 찾아보기 줄의 종류(문서 · 브라우저) · '준비 중'은 제목 옆 작은 표(따로 한 줄 없음)
+ *  16) 사람 탭 묶음(친구 · 사람끼리 · 아이디어 · 업무 가르치기 · 일 지도)의 빈 상태 — 빈 줄은 짧은 사실 한 문장이고 단추(초대 · 연결 · 만들기)나 제목을 되풀이하는 도움 문장이 없다.
+ *      빈 상태 제목(emptyTitle)이 있는 묶음은 설명 줄(emptyLine · empty.text)을 두지 않는다(빈 상태 = 제목 + 단추). 글 표를 모두 훑는다 — 새 묶음의 빈 줄도 같은 문
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -336,7 +338,27 @@ async function main() {
     assert.ok(existsSync(new URL("./ui-rules.d/tab-text-plain.mjs", import.meta.url)), "화면 규칙(375 · 320) 파일");
   });
 
+  await rule("16) 사람 탭 묶음 빈 상태 — 짧은 사실 한 문장 · 단추 · 제목을 되풀이하는 도움 문장 없음 · 제목이 있으면 설명 줄 없음", () => {
+    // 사람 탭 묶음의 글 표(화면 .tsx 는 한국어를 적지 않고 이 표를 읽는다) — 폴더째 훑어 새 표 · 새 묶음도 같은 문을 지나게
+    const sources = [...walk("lib/people"), ...walk("lib/staff-map"), ...walk("lib/staff-learn"), "lib/social/actions.ts"];
+    const empties: { where: string; key: string; text: string }[] = [];
+    for (const path of sources) for (const match of read(path).matchAll(/\b(empty\w*|none)\s*:\s*"([^"]+)"/g)) empties.push({ where: path, key: match[1]!, text: match[2]! });
+    for (const match of read("lib/i18n/messages/ko.ts").matchAll(/"((?:learn|people|friends|staff)[\w.]*\.(?:empty|none)[\w.]*)"\s*:\s*"([^"]+)"/g)) empties.push({ where: "ko.ts", key: match[1]!, text: match[2]! });
+    assert.ok(empties.length >= 6, `사람 탭 빈 글을 ${empties.length}개만 찾음`);
+    const titled = new Set(empties.filter((row) => /emptyTitle$|empty\.title$/.test(row.key)).map((row) => row.where));
+    for (const { where, key, text } of empties) {
+      if (/[Tt]itle$/.test(key)) continue;
+      assert.ok(!(/emptyLine$|emptyText$|empty\.text$/.test(key) && titled.has(where)), `${where} ${key}: 빈 상태 제목이 있는데 설명 줄 '${text}'`);
+      assert.equal(cardHelperLine(text), "", `${where} ${key}: 되풀이 도움 문장 '${text}'`);
+      assert.ok(text.split(/(?<=[.!?。])\s+/).filter(Boolean).length === 1, `${where} ${key}: 빈 줄은 한 문장 '${text}'`);
+    }
+    // 화면 쪽 — 사람 탭 화면이 빈 상태 설명 줄을 그리지 않는다(표에서 지운 열쇠를 다시 부르지 않게)
+    const screens = ["app/plan/people/FriendsSection.tsx", "app/plan/people/work-map/WorkMap.tsx", "app/plan/people/learn/Learn.tsx", "app/plan/people/PeopleIdeas.tsx"];
+    for (const path of screens) assert.doesNotMatch(read(path).replace(/\{\/\*[\s\S]*?\*\/\}/g, ""), /\.emptyLine\b|empty\.text"/, `${path}: 빈 상태 설명 줄`);
+    assert.ok(cardHelperLine("초대 링크를 보내 보세요."), "단추를 되풀이하는 권유 문장은 표가 잡는다");
+  });
+
   if (failed) { console.log(`\nrule-card-text-plain: ${failed}개 실패`); process.exit(1); }
-  console.log("\nrule-card-text-plain: 카드 글 규칙 15개 통과");
+  console.log("\nrule-card-text-plain: 카드 글 규칙 16개 통과");
 }
 void main();
