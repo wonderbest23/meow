@@ -757,7 +757,7 @@ async function main() {
     assert.ok(two.some((run) => run.keep && plainRun(run) === "네 좋아요."), `문장 끝을 넘지 않음: ${JSON.stringify(two.map(plainRun))}`);
     // 말뭉치 × 글 자리 12 ~ 22em — 묶음은 폭 상한 이하 · 원래 글 · 넘침 없음 · 묶기 전보다 줄 수가 늘지 않음 · 두 줄 이상이고 끝 낱말이 짧은 그냥 낱말이면 마지막 줄은 widowMinEm 이상(문장 끝 · 상한에 걸리면 그래서)
     const corpus = [APPLY, ...REAL, ...ROUND9, "상담을 받아 보고 싶으시면 아래 세무사 상담 신청서로 이어서 신청하실 수 있어요.", "가격이 공개된 곳 5곳을 월 기장료 기준으로 모았어요.", "어느 세무사가 맞는지는 상담에서 확인하셔야 해요."];
-    let measured = 0;
+    let counted = 0;
     for (const text of corpus) for (const limit of [max, bubbleMax]) for (let room = Math.ceil(limit); room <= 22; room += 1) {
       const runs = runsOf(text, limit);
       assert.equal(runs.map((run) => run.text).join("").split(WJ).join("").split(NBSP).join(" "), text, `이어 붙이면 원래 글: ${text}`);
@@ -774,13 +774,13 @@ async function main() {
         const words = line.split(" "), last = words.at(-1) ?? "";
         if (now.length < 2 || [...last].length > 4 || /[^가-힣A-Za-z.?!…]/.test(last)) continue;
         const tail = now.at(-1)!;
-        if (width(tail) >= least) { measured++; continue; }
+        if (width(tail) >= least) { counted++; continue; }
         // 그래서: 마지막 줄 앞 낱말이 문장 끝이거나, 더 묶으면 폭 상한을 넘거나, 앞이 가름 글자
         const before2 = now.at(-2)!.split(" ").at(-1) ?? "";
         assert.ok(/[.!?…。·,，/]$/.test(before2) || /^[·,，/]$/.test(before2) || width(`${before2} ${tail}`) > limit, `마지막 줄 '${tail}'(${width(tail)}em < ${least}) — 글 자리 ${room}em: ${JSON.stringify(now)}`);
       }
     }
-    assert.ok(measured >= 10, `잰 두 줄 글 ${measured}`);
+    assert.ok(counted >= 10, `센 두 줄 글 ${counted}`);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
