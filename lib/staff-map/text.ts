@@ -36,8 +36,8 @@ export const WORK_MAP_TEXT = {
   signals: "알림에서 찾은 신호",
   signalsLine: "알림은 일 지도에 넣지 않고 신호로만 써요.",
   gaps: "더 채우려면",
+  /** 빈 상태 = 제목 + 사실 줄(훑은 수) — 설명 줄('이 계정에는 되풀이 자료가 적어요. 아래를 더 연결하면 채워져요.')은 제목 · 아래 '더 채우려면'이 말한다(scripts/rule-card-text-plain.test.ts 16) */
   emptyTitle: "되풀이 일이 아직 적게 보여요",
-  emptyLine: "이 계정에는 되풀이 자료가 적어요. 아래를 더 연결하면 채워져요.",
   rescan: "다시 훑기",
   clear: "지우기",
   cleared: "이 기기에서 지웠어요.",
