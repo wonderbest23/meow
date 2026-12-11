@@ -1,0 +1,10 @@
+/*
+ * 대화 카드의 작은 표(배지) — 토스식 형태(2026-12-12 사장님 승인 대비 그림): 알약이 아닌 모서리 작은 둥근 네모 · 같은 색 계열 아주 연한 바탕 + 진한 글자 · 12px 세미볼드.
+ * 값 · 색은 표 한 곳(lib/look/ours.json badge — 앱 맨 위 :root 변수, lib/look/ours.ts OURS_ROOT_CSS). 여기에는 색 · 숫자를 적지 않는다. 규칙 시험 scripts/rule-toss-badge.test.ts 4
+ */
+.badge { display: inline-block; margin-left: var(--badge-gap); padding: 0 var(--badge-pad); border-radius: var(--badge-radius); font-size: var(--badge-size); font-style: normal; font-weight: var(--badge-weight); line-height: var(--badge-line); letter-spacing: 0; vertical-align: 1px; white-space: nowrap; background: var(--badge-neutral-bg); color: var(--badge-neutral-fg); }
+.badge[data-talk-badge="todo"] { background: var(--badge-todo-bg); color: var(--badge-todo-fg); }
+.badge[data-talk-badge="danger"] { background: var(--badge-danger-bg); color: var(--badge-danger-fg); }
+.badge[data-talk-badge="done"] { background: var(--badge-done-bg); color: var(--badge-done-fg); }
+/* 줄 오른쪽 상태 표(서류 줄) — 제목 옆이 아니라 줄 끝이라 왼쪽 여백 없음 */
+.badge[data-place="end"] { margin-left: 0; }

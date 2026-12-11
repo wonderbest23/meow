@@ -12,8 +12,6 @@
 .linkButtons .linkPrimary, .linkPrimary { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #000; color: #fff; font-size: 16px; font-weight: 700; font-family: inherit; }
 .linkPrimary:disabled { background: #7a7a7a; }
 .linkStatus { margin: 10px 0 0; font-size: 15px; line-height: 1.4; color: #333; }
-/* 상태 표 — 제목 옆 작은 회색 알약(종류 표 · 제목 끝 낱말 뒤에 서고, 좁으면 통째로 다음 줄) */
-.tag { display: inline-block; margin-left: 2px; padding: 0 8px; border-radius: 10px; background: #f0f0f0; color: #4c4c4c; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: 2px; white-space: nowrap; }
 .ownSheet { display: grid; gap: 12px; padding: 0 16px; }
 .ownField { display: grid; gap: 6px; font-size: 14px; color: #7f7f7f; }
 .ownField input { height: 46px; padding: 0 14px; border: 1px solid #e5e5e5; border-radius: 12px; font-size: 16px; color: #000; background: #fff; font-family: inherit; }
@@ -25,6 +23,5 @@
 :global(html[data-app-theme="dark"]) .linkButtons button { background: var(--ui-card); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .linkButtons .linkCancel { background: transparent; color: var(--ui-danger-text); }
 :global(html[data-app-theme="dark"]) .linkStatus { color: var(--ui-sub); }
-:global(html[data-app-theme="dark"]) .tag { background: var(--ui-chip); color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .ownField input { background: var(--ui-card); color: var(--ui-ink); border-color: var(--ui-hair); }
 :global(html[data-app-theme="dark"]) :is(.linkButtons .linkPrimary, .linkPrimary) { background: var(--ui-ink); color: var(--ui-on-ink); }

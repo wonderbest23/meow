@@ -13,6 +13,7 @@ import { SupportChatLauncher } from "../components/support-chat-launcher";
 import { NativeBackButton } from "../components/native-back-button";
 import { PressReset } from "../components/press-reset";
 import { PHONE_FRAME_BOOT_SCRIPT } from "../lib/client/phone-frame";
+import { OURS_ROOT_CSS } from "../lib/look/ours";
 import { sharedOpenGraph } from "./site-metadata";
 
 const HOME_TITLE = "오늘창업 | 대화로 만드는 사업계획서와 홈페이지";
@@ -39,7 +40,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         * 휴대폰 틀(lib/client/phone-frame.ts) — PC 로 열면 맨 위 문서는 틀만 그리고 같은 주소를 폭 430px iframe 으로 띄운다. 휴대폰 · 앱은 그대로.
         * 본문보다 먼저 돌아야 한다(틀을 그릴 때 맨 위 문서의 앱을 띄우지 않는다) — 그래서 <head> 에 둔다.
         */}
-      <head><script dangerouslySetInnerHTML={{ __html: PHONE_FRAME_BOOT_SCRIPT }} /></head>
+      {/* 우리 모양 표의 앱 전체 변수(대화 배지 · 우리 카드 판 — lib/look/ours.json root 묶음) */}
+      <head><script dangerouslySetInnerHTML={{ __html: PHONE_FRAME_BOOT_SCRIPT }} /><style dangerouslySetInnerHTML={{ __html: OURS_ROOT_CSS }} /></head>
       <body>{children}<SupportChatLauncher /><LoginDialogHost /><AuthLinkRescue /><AiConsentHost /><NativeBackButton /><PressReset /></body>
     </html>
   );

@@ -86,11 +86,11 @@ async function main() {
     // 알약은 줄 이름 칸 안, 이름 글 다음(이름 칸이 알약으로 끝난다) — 따로 한 줄(span)이 아니다
     // 이름 글(번호 글자 뒤) — 끝 괄호 무리 + 알약이 한 줄(TAG_LINE_EM)에 서면 무리 앞에서 줄바꿈 자리(<wbr>)를 두고 무리 통째와 알약이 한 묶음(2026-12-11 사장님이 본 375 화면 '…상수(김광택' / '세무사) [픽]' —
     // 예전 단언은 무리 안 마지막 빈칸에서 가른 모양('다라세무(이다라' / '세무사) [픽]')이었다. 무리 + 알약도 못 서는 긴 무리만 예전처럼 안에서 가른다 — 12)
-    assert.match(html, new RegExp(`data-talk-compare-name=""[^>]*>.*?다라세무<wbr/><span data-nobreak="" style="white-space:nowrap">\\(이다라 세무사\\) <b class="badge" data-talk-compare-pick="">${rank.PICK_TEXT.badge}</b></span></span><span class="sub"`), html.slice(html.indexOf("<ol"), html.indexOf("<ol") + 700));
+    assert.match(html, new RegExp(`data-talk-compare-name=""[^>]*>.*?다라세무<wbr/><span data-nobreak="" style="white-space:nowrap">\\(이다라 세무사\\) <b class="badge" data-talk-badge="todo" data-talk-compare-pick="">${rank.PICK_TEXT.badge}</b></span></span><span class="sub"`), html.slice(html.indexOf("<ol"), html.indexOf("<ol") + 700));
     const raw = renderToStaticMarkup(createElement(TalkCompareCard, { compare: card.compare }));
     // 끝 묶음이 짧으면 알약과 줄이 안 바뀌는 한 묶음(브랜드 줄 '… · 지점 3곳'), 넓으면 무리의 마지막 빈칸에서 갈라 끝 낱말과 — 어느 쪽이든 알약은 이름 칸의 마지막
     const brandHtml = renderToStaticMarkup(createElement(TalkCompareCard, { compare: { ...card.compare, items: [{ ...card.compare.items[0]!, name: "코워크시티 · 지점 3곳" }, ...card.compare.items.slice(1)] } }));
-    assert.match(brandHtml, /<span data-nobreak="" style="white-space:nowrap">[^<]*3곳 <b class="badge" data-talk-compare-pick="">/, "알약은 이름 끝 낱말과 줄이 안 바뀌는 한 묶음");
+    assert.match(brandHtml, /<span data-nobreak="" style="white-space:nowrap">[^<]*3곳 <b class="badge" data-talk-badge="todo" data-talk-compare-pick="">/, "알약은 이름 끝 낱말과 줄이 안 바뀌는 한 묶음");
     assert.doesNotMatch(raw, /<span data-gap="" style="white-space:normal"> <\/span><b class="badge"/, "알약은 사이 빈칸 뒤 홀로 서지 않는다(끝 낱말과 한 묶음)");
     for (const text of raw.replace(/<[^>]+>/g, "\n").split("\n")) assert.equal(cardHelperLine(text), "", `카드 글 '${text}'`);
     // 까닭은 카드 다음 말풍선 · AI 에게 주는 자료에 남는다
@@ -102,7 +102,7 @@ async function main() {
   await rule("4) 모두 보기 — 머리에 'n개 항목' 없음 · 카드와 같은 PickName", () => {
     const all = read("components/talk-compare-all.tsx");
     assert.doesNotMatch(all, /data-talk-compare-all-count|COMPARE_ALL_TEXT\.count|\}개 항목/);
-    assert.match(all, /<PickName lead=\{COMPARE_KEYCAPS\[index\]\} name=\{item\.name\} pick=\{Boolean\(item\.pick\)\} badge=\{styles\.badge\} \/>/);
+    assert.match(all, /<PickName lead=\{COMPARE_KEYCAPS\[index\]\} name=\{item\.name\} pick=\{Boolean\(item\.pick\)\} \/>/);
     assert.equal("count" in compare.COMPARE_ALL_TEXT, false);
   });
 
@@ -127,7 +127,7 @@ async function main() {
 
   await rule("7) 서명 요청 카드 — 상태는 제목 옆 작은 표 · 상태 문장 줄 없음", async () => {
     const view = read("app/plan/talk/TalkOwnSign.tsx");
-    assert.match(view, /<span className=\{approval\.title\}>\{tag \? boundTextWithTag\(card\.title, <b className=\{own\.tag\} data-sign-tag=\{state \?\? ""\}>\{tag\}<\/b>\) : card\.title\}<\/span>/, "표는 제목 칸 안, 제목 뒤(픽 알약과 같은 부품)");
+    assert.match(view, /<span className=\{approval\.title\}>\{tag \? boundTextWithTag\(card\.title, <TalkBadge tone=\{badgeTone\("sign", [^}]+\)\} data-sign-tag=\{state \?\? ""\}>\{tag\}<\/TalkBadge>\) : card\.title\}<\/span>/, "표는 제목 칸 안, 제목 뒤(픽 알약과 같은 부품)");
     // 같은 부품의 그림 — 표는 제목 끝 낱말과 줄이 안 바뀌는 한 묶음(표만 홀로 다음 줄에 서지 않는다)
     const { boundTextWithTag } = await import("../components/bound-text");
     const html = renderToStaticMarkup(createElement("span", null, boundTextWithTag("서명 요청", createElement("b", { "data-sign-tag": "waiting" }, "서명 기다리는 중"))));
@@ -306,7 +306,7 @@ async function main() {
     // 사업계획서 만들기 카드 — '만들기 전' 표 · '상태' 칸 없음
     // (앱 라우터가 있어야 그려지는 카드라 소스로 — 화면은 scripts/ui-rules.d/card-text-plain.mjs 와 ui-rules-talk-card-parts.mjs 가 잰다)
     const cards = read("app/plan/talk/TalkCards.tsx");
-    assert.match(cards, /<CardTitle title=\{`\$\{card\.title\} 만들기`\} tag=\{CARD_STATUS\["confirm-plan"\]\[state\.step\]\} state=\{state\.step\} \/>/, "사업계획서 만들기: 단계마다 제목 옆 표");
+    assert.match(cards, /<CardTitle title=\{`\$\{card\.title\} 만들기`\} tag=\{CARD_STATUS\["confirm-plan"\]\[state\.step\]\} kind="confirm-plan" state=\{state\.step\} \/>/, "사업계획서 만들기: 단계마다 제목 옆 표");
     for (const literal of cards.matchAll(/set\(\{ step: "\w+", line: "([^"]*)" \}\)|line: card\.optional \? PLAN_OFFER : "([^"]*)"/g)) assert.equal(cardHelperLine(literal[1] ?? literal[2] ?? ""), "", `사업계획서 만들기 사실 줄 '${literal[1] ?? literal[2]}'`);
     assert.deepEqual(Object.keys(text.CARD_STATUS["confirm-plan"]).sort(), ["declined", "direction", "failed", "idle", "login", "pay", "started", "starting"], "단계 모두 표가 있다");
     // 서류 표 — 서류 표 체크리스트(task)면 있어요 수 / 공무원 확인을 뺀 수, 서류가 없으면 표 없음

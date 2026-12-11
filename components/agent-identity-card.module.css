@@ -1,8 +1,8 @@
 /*
- * 본인확인 정보 입력 카드 — 자율 채팅의 카드(app/plan/talk/talk.module.css .card: 폭 420 · 안쪽 12 14 · r12 · 1px 선)와 같은 값.
+ * 본인확인 정보 입력 카드 — 자율 채팅의 카드(app/plan/talk/talk.module.css .card: 폭 420 · 안쪽 · 모서리는 표 lib/look/ours.json card · 1px 선)와 같은 값.
  * 입력칸 모양은 components/app-field(공통)만 쓴다. 색은 --app-* 토큰만.
  */
-.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); color: var(--app-text); }
+.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: var(--card-pad); border: 1px solid var(--app-line); border-radius: var(--card-radius); background: var(--app-surface); color: var(--app-text); }
 .card strong { font-size: .9375rem; font-weight: 650; line-height: 1.45; }
 .card > :is(p, div) { justify-self: stretch; }
 .line { margin: 0; color: var(--app-body); font-size: .875rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }

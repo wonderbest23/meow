@@ -57,7 +57,7 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
     <section className={styles.card} data-agent-approval="" data-agent-request="approve" data-answered={chosen ? "" : undefined} aria-label={view.title}>
       <header className={styles.head}>
         {view.emoji && <span className={styles.emoji} aria-hidden="true">{view.emoji}</span>}
-        <strong className={styles.title} data-card-title=""><CardTitle title={view.title} tag={tag} state="waiting" /></strong>
+        <strong className={styles.title} data-card-title=""><CardTitle title={view.title} tag={tag} kind="approval" state="waiting" /></strong>
       </header>
       {view.site && <p className={styles.site} data-agent-approval-site=""><KeyValue kind={kind} role="site">{view.site}</KeyValue></p>}
       {view.thumb || rows.length ? <div className={styles.body}>
