@@ -43,6 +43,7 @@ import { isPriceAsk } from "../providers/services";
 import { isKnowledgeAsk } from "./ask-kind";
 import { applyAsked, emitApplyCard } from "../apply/asked";
 import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, QUEUED_WAITING_SAY, REAPED_SAY, type WorkGate } from "./work-line";
+import { CARD_LEAD } from "./card-text";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -442,7 +443,7 @@ export const TALK_TOOLS: TalkTool[] = [
       if (!now) return noBusiness;
       if (now.business.hasPlan) { context.emit({ type: "card", card: resultCard("plan", now.business.planId, "", callId) }); return { shown: "existing plan card", started: false }; }
       if (!now.business.ready) return { error: "the business is not described enough yet - ask what business it is first" };
-      context.turn?.say.push("지금까지 정한 내용으로 사업계획서를 만들 수 있어요.");
+      if (CARD_LEAD.planMake) context.turn?.say.push(CARD_LEAD.planMake);
       context.emit({ type: "card", card: { kind: "confirm-plan", id: callId, planId: now.business.planId, title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: now.business.revision } });
       return { shown: "confirmation card", started: false, note: "Writing starts only when the founder presses the button on the card." };
     },
@@ -605,7 +606,7 @@ export const TALK_TOOLS: TalkTool[] = [
       if (what === "plan" && !now.business.hasPlan) return { error: "there is no plan yet - offer make_plan instead" };
       if (what === "direction" && !now.business.hasDirection) return { error: "the business direction has not been worked out yet" };
       context.emit({ type: "card", card: resultCard(what, now.business.planId, `${now.business.title}`, callId) });
-      context.turn?.say.push("여기에서 열어 볼 수 있어요.");
+      if (CARD_LEAD.result) context.turn?.say.push(CARD_LEAD.result);
       return { shown: what };
     },
   },

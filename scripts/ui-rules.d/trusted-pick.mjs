@@ -4,7 +4,8 @@
  *   ① 픽 줄은 reviews · plain · tie 에 하나씩, none 에는 없다 · 픽은 첫 줄(1️⃣)에만
  *   ② '믿을 수 있는 픽' 알약은 한 줄(줄이 바뀌지 않는다) · 카드 안 · 줄 이름 칸 안에서 이름 글 바로 뒤 같은 줄(알약만 홀로 줄을 차지하지 않는다) ·
  *      이유 글은 카드에 없다(2026-12-11 사장님 '믿을수있는픽 이게 옆에 그냥 카테고리 하나로 제목 옆에 표시되고 쓸데없는 문구는 없어졌으면' — 이유는 ④ 말풍선)
- *   ③ 픽이 아닌 줄의 '후기 N개'는 reviews 장면에 보인다 · 카드 · 화면 가로 넘침 없음
+ *   ③ '후기 N개'는 후기 수가 있는 줄마다 같은 자리 — 픽 줄도(2026-12-11 사장님 결정: 예전에는 픽 줄만 숨겼다) · reviews 장면의 픽 줄에 보인다 · 카드 · 화면 가로 넘침 없음
+ *   ⑥ 픽 줄 이름의 괄호 무리('(이마바 세무사)')는 한 줄 — 무리 안에서 줄이 바뀌지 않는다(2026-12-11 375 화면 '…(김광택' / '세무사) [픽]')
  *   ④ 픽이 있는 장면만 카드 다음 말풍선에 픽 한 문장('가장 저렴한')
  *   ⑤ brand(한 업체의 지점들이 같은 값 · 2026-12-11 점검 30차 10): 알약 줄은 업체 한 줄(이름 '… · 지점 N곳') · 그 아래 지점 링크 줄 N개(카드 안 · 잘림 없음 · 서로 다른 주소) ·
  *      줄 전체는 링크가 아니다(링크 안 링크 없음) · 카드 다음 말풍선이 그 업체 이름을 말한다
@@ -32,6 +33,11 @@ export default async function trustedPick({ page, BASE, width, mobile, violation
       let lastText = null;
       if (nameEl) { const walk = document.createTreeWalker(nameEl, NodeFilter.SHOW_TEXT); for (let node = walk.nextNode(); node; node = walk.nextNode()) { if (badge.contains(node) || !node.data.trim()) continue; const range = document.createRange(); range.selectNodeContents(node); const rects = [...range.getClientRects()].filter((r) => r.width > 0); if (rects.length) lastText = rects.at(-1); } }
       const reviews = [...card.querySelectorAll("[data-talk-compare-reviews]")].map((el) => el.textContent?.trim() ?? "");
+      const pickReviews = Boolean(items[0]?.querySelector("[data-talk-compare-reviews]"));
+      // 괄호 무리가 한 줄인가 — 알약과 같은 묶음 안 글의 줄 상자가 하나
+      let groupLines = 0;
+      const holder = badge?.parentElement;
+      if (holder) for (let node = holder.firstChild; node; node = node.nextSibling) if (node.nodeType === Node.TEXT_NODE && /\(/.test(node.data)) { const range = document.createRange(); range.selectNodeContents(node); groupLines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size; }
       const after = (host.querySelector(":scope > p")?.textContent ?? "").replace(/\u2060/g, "").replace(/\u00a0/g, " ");
       const branches = [...(items[0]?.querySelectorAll("[data-talk-compare-branch]") ?? [])].map((el) => { const r = el.getBoundingClientRect(); return { href: el.getAttribute("href") ?? "", tag: el.tagName, inCard: r.left >= c.left - 0.5 && r.right <= c.right + 0.5, cut: el.scrollWidth > el.clientWidth + 1, nested: Boolean(el.parentElement?.closest("a")) }; });
       const firstName = items[0]?.querySelector("[data-talk-compare-name]")?.textContent?.replace(badge?.textContent ?? "\u0000", "").replace(/\u2060/g, "").replace(/\u00a0/g, " ").replace(/^\S+\s/, "").trim() ?? "";
@@ -39,7 +45,7 @@ export default async function trustedPick({ page, BASE, width, mobile, violation
         key, picks: picks.length, pickInFirst: picks.length ? items[0]?.contains(picks[0]) ?? false : true,
         badge: badge ? { text: badge.textContent?.trim(), h: b.height, lineH, inCard: b.left >= c.left - 0.5 && b.right <= c.right + 0.5 } : null,
         pick: badge ? { inName: Boolean(nameEl), sameLine: Boolean(lastText && b && Math.abs((lastText.top + lastText.bottom) / 2 - (b.top + b.bottom) / 2) <= lineH / 2 && lastText.right <= b.left + 1), text: badge.textContent?.trim() ?? "", reason: [...card.querySelectorAll("[data-talk-compare-item]")].some((el) => /가장 저렴해요|후기가 가장 많아요|에 있어요|지점만 고르시면/.test(el.textContent ?? "")) } : null,
-        reviews, after, branches, firstName, firstIsLink: items[0]?.tagName === "A", cardOver: card.scrollWidth - card.clientWidth, right: c.right, view: document.documentElement.clientWidth,
+        reviews, pickReviews, groupLines, after, branches, firstName, firstIsLink: items[0]?.tagName === "A", cardOver: card.scrollWidth - card.clientWidth, right: c.right, view: document.documentElement.clientWidth,
       };
     }), CASES).catch(() => []);
     const docOver = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth).catch(() => 0);
@@ -57,6 +63,8 @@ export default async function trustedPick({ page, BASE, width, mobile, violation
       if (m.pick?.reason) bad(`${m.key}: 카드에 픽 이유 글이 보여요(말풍선에만)`);
       if (m.cardOver > 1 || m.right > m.view + 0.5) bad(`${m.key}: 카드가 옆으로 넘쳐요(${m.cardOver} · ${m.right}/${m.view})`);
       if (m.key === "reviews" && !(m.reviews.length >= 1 && m.reviews.every((text) => /^후기 [\d,]+개$/.test(text)))) bad(`reviews: 다른 줄의 '후기 N개' ${JSON.stringify(m.reviews)}`);
+      if (m.key === "reviews" && !m.pickReviews) bad("reviews: 픽 줄에 '후기 N개'가 없어요(후기 수가 있는 줄은 모두 같은 자리)");
+      if (m.groupLines > 1) bad(`${m.key}: 픽 줄 이름의 괄호 무리가 두 줄로 갈렸어요`);
       if (want ? !m.after.includes("가장 저렴한") : m.after.includes("가장 저렴한")) bad(`${m.key}: 카드 다음 픽 문장 ${JSON.stringify(m.after)}`);
       if (m.key === "brand") {
         const brand = m.firstName.split(" · ")[0] ?? "";

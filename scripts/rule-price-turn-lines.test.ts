@@ -60,7 +60,7 @@ async function main() {
     assert.match(find.description, /write nothing before it/i, "찾기 도구 설명 — 앞에 아무것도 쓰지 않는다");
   });
 
-  await rule("2) 신청 카드가 붙는 차례 — 어긋난 약속 없음 · 신청 카드 한 줄은 '원하시면 이어서' + '직접 보내기 전에는 가지 않음'", async () => {
+  await rule("2) 신청 카드가 붙는 차례 — 어긋난 약속 없음 · 신청 카드 한 줄은 '직접 보내기 전에는 가지 않음' 한 문장(밀어붙이지 않음)", async () => {
     const after = copy.APPLY_AFTER_COMPARE as Record<string, string> | undefined;
     assert.ok(after && after.tax && after.office, "APPLY_AFTER_COMPARE");
     for (const [service, region, said] of [["세무사 기장료", "광주 서구", "광주 서구에서 온라인 쇼핑몰을 해요. 세무사 기장료가 가격이 공개된 곳으로 얼마인지 찾아 주세요"], ["비상주 사무실", "판교", "판교에서 사업자등록용 주소만 빌리고 싶어요. 마음에 드는 곳이 있으면 계약 신청까지 하고 싶어요"]] as const) {
@@ -72,7 +72,9 @@ async function main() {
       assert.doesNotMatch(out.text, /준비했어요\. 카드에서 내용을 확인하고 신청해 주세요/, "비교만 부탁했을 수 있는데 '신청해 주세요'");
     }
     for (const line of Object.values(after!)) {
-      assert.match(line, /원하시면|있으면|싶으시면/, `원하면 쓰는 것: ${line}`);
+      // 2026-12-11 사장님 '쓸데없는 문구는 없어졌으면'으로 일부러 바꿈 — 예전에는 '원하시면 · 있으면 · 싶으시면 … 신청서로 이어서 신청하실 수 있어요'를 요구했다.
+      // 그 말은 바로 아래 신청 카드 제목 · 단추를 되풀이해서 뺐고, 남는 줄은 안전 약속 한 문장. 밀어붙이는 말(신청해 주세요)이 없는 것은 그대로 본다
+      assert.doesNotMatch(line, /주세요|신청서|아래/, `밀어붙이거나 카드를 되풀이하지 않는다: ${line}`);
       assert.match(line, /직접 보내기 전에는 아무 데도 가지 않아요/, line);
       assert.doesNotMatch(line, copy.APPLY_BANNED_WORDS, line);
     }

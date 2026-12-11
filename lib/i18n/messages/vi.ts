@@ -295,7 +295,7 @@ export const vi: Catalog = {
   "integ.linkCanceled": "Đã hủy yêu cầu ký.",
   "integ.linkCanceledTag": "Đã hủy",
   "integ.linkRelink": "Lấy liên kết mới",
-  "integ.linkRelinkLine": "Liên kết chỉ hiện lúc tạo. Lấy liên kết mới thì liên kết cũ sẽ ngừng hoạt động.",
+  "integ.linkRelinkLine": "Lấy liên kết mới thì liên kết cũ sẽ ngừng hoạt động.",
   "integ.linkWaiting": "Đang chờ ký",
   "integ.linkOpened": "Đã mở",
   "integ.linkSigned": "Đã ký",

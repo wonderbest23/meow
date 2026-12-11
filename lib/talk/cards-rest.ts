@@ -1,6 +1,7 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkMessage } from "./protocol";
 import type { TalkTool } from "./tools";
+import { CARD_LEAD } from "./card-text";
 
 /*
  * 대화 카드 나머지 — 참고 앱 카드 종류(앱 코드 명세 00 §카드 종류 · 02 §카드 제목 규칙: login · otp · payment_card · connections · suggestions + 상태 answered · superseded).
@@ -169,8 +170,8 @@ export const REST_CARD_TOOLS: TalkTool[] = [{
     const card = cleanRestCard({ kind, id: callId, site: input.site, service: input.service, title: input.head, items: input.items, apps: input.apps, planId: context.planId });
     if (!card) return { error: kind === "payment" ? "there is no business yet - payment needs a business" : kind === "suggestions" ? "suggestions need a head and 2-4 distinct items" : "the site or service name is missing" };
     context.emit({ type: "card", card });
-    if (card.kind === "login") context.turn?.say.push("위 카드에서 로그인해 주세요. 비밀번호는 저에게 오지 않아요.");
-    if (card.kind === "otp") context.turn?.say.push("인증번호가 오면 위 카드에서 알려 주세요.");
+    if (card.kind === "login") context.turn?.say.push(CARD_LEAD.login);
+    if (card.kind === "otp") context.turn?.say.push(CARD_LEAD.otp);
     return { shown: card.kind, note: card.kind === "login" || card.kind === "otp" ? "Wait for the founder. Your turn ends here." : "Shown." };
   },
 }];

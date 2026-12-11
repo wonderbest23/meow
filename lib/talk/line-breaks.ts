@@ -108,6 +108,13 @@ const counterWord = (word: string | undefined) => word !== undefined && COUNTERS
 /** '믿을 수 있는 픽' 알약 폭 어림(줄 이름 글자 크기 배수 — 알약 글 12px 굵게 일곱 자 + 좌우 8 · 이름 15px 기준 약 6.2em, 여유를 두어 6.5) */
 export const PICK_BADGE_EM = 6.5;
 /**
+ * 표가 붙는 줄(줄 이름 칸)에서 '끝 괄호 무리 + 표'가 한 줄로 설 수 있는 폭(이름 글자 크기 배수) — 320 폭 가격 비교 카드 이름 칸 약 13.6em 실측(사진 없는 줄 · 15px)에서 여유를 두어 13.4.
+ * 2026-12-11 사장님이 본 375 화면: '세무회계 상수(김광택' / '세무사) [픽]' — 괄호 무리 안에서 갈렸다. 무리 + 표가 이 폭 안이면 무리 앞에서 줄을 바꾼다('세무회계 상수' / '(김광택 세무사) [픽]')
+ */
+export const TAG_LINE_EM = 13.4;
+/** 글 끝의 닫힌 괄호 무리가 시작하는 자리(없으면 -1) — '상수(김광택 세무사)' → 2 */
+const tailGroupAt = (text: string) => { const found = /[([（][^([（)\]）]*[)\]）]$/.exec(text); return found ? found.index : -1; };
+/**
  * 글 + 끝 표 나눔 — 글의 묶음들(lineBreakRuns) 가운데 마지막 묶음(그냥 글이면 마지막 낱말)을 tail 로 떼어 표와 한 묶음으로 그리게 한다(components/bound-text.tsx boundTextWithTag).
  * 떼어 낸 앞 빈칸은 사이 빈칸 조각(gap)으로 runs 끝에 둔다. 끝 묶음 + 표가 상한을 넘으면 그 묶음의 마지막 빈칸에서 갈라 마지막 낱말만 표와 묶는다.
  * 그 낱말 + 표 폭(PICK_BADGE_EM)도 상한을 넘으면 tail 은 null(묶지 않는다 — 옆으로 넘치지 않게).
@@ -120,7 +127,14 @@ export function tagTailRuns(text: string, max: number = NOWRAP_MAX_EM): { runs: 
   const fits = (piece: string) => widthEm(piece) + PICK_BADGE_EM <= max;
   if (last.keep) {
     if (fits(last.text)) return { runs: runs.slice(0, -1), tail: last.text };
-    // 끝 묶음 + 표가 넓으면(괄호 무리 '(강다영 세무사)' + 알약 — 320 폭 이름 칸 13.6em 을 넘음) 묶음의 마지막 빈칸에서 한 번만 가른다: 표만 홀로 줄을 차지하는 것보다 무리가 갈리는 쪽
+    // 끝 괄호 무리 + 표가 한 줄(TAG_LINE_EM)에 서면 무리 앞에서 줄을 바꾼다 — 무리 안('(김광택' / '세무사)')에서 가르지 않는다. 무리 앞이 빈칸이면 사이 빈칸 조각, 붙어 있으면 줄바꿈 자리(wbr)
+    const open = tailGroupAt(last.text);
+    if (open >= 0 && widthEm(last.text.slice(open)) + PICK_BADGE_EM <= TAG_LINE_EM) {
+      const head = last.text.slice(0, open), before = head.replace(/[\s\u00a0\u2060]+$/, "");
+      const joint: LineBreakRun[] = before ? [before.length < head.length ? { text: " ", keep: false, gap: true } : { text: "", keep: false, wbr: true }] : last.wbr ? [{ text: "", keep: false, wbr: true }] : [];
+      return { runs: [...runs.slice(0, -1), ...(before ? [{ ...last, text: before }] : []), ...joint], tail: last.text.slice(open) };
+    }
+    // 무리 + 표도 한 줄에 못 서면(긴 괄호 무리) 묶음의 마지막 빈칸에서 한 번만 가른다: 표만 홀로 줄을 차지하는 것보다 무리가 갈리는 쪽
     const cut = Math.max(last.text.lastIndexOf("\u00a0"), last.text.lastIndexOf(" "));
     const word = cut < 0 ? "" : last.text.slice(cut + 1);
     if (!word || !fits(word)) return { runs, tail: null };

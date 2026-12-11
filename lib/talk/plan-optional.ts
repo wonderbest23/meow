@@ -6,6 +6,7 @@ import type { TalkHistoryTurn } from "./protocol";
 import { talkResume, type TalkResume } from "./resume";
 import { NO_BUSINESS, resultCard, type TalkTool } from "./tools";
 import { withBusinessOpening } from "./biz-opening";
+import { CARD_LEAD } from "./card-text";
 
 /*
  * 계획서는 고르는 옵션 — 2026-12-05 사장님: "지금 자율채팅이고 사업기획서 제작은 그냥 별도옵션으로 결제하고 홈페이지개설이나 그런거나, 디자인, 그런것도 참고 앱처럼 하면될것같애 … 지금은 무조건 결제를 유도하는 형태니까".
@@ -93,7 +94,7 @@ function optionalMakePlan(base: TalkTool, offer: PlanOffer & { hadBusiness: bool
         if (offer.offered) return { shown: 0, refused: "already offered", note: "Not shown: the plan was already offered in this conversation. Do not offer it again unless the founder asks; carry on with the conversation." };
       }
       if (!now.business.ready) return { error: "the business is not described enough yet - ask what business it is first" };
-      context.turn?.say.push("원하시면 지금까지 이야기한 내용으로 사업계획서를 만들어 드려요. 필요 없으면 그냥 이어서 말씀하셔도 돼요.");
+      context.turn?.say.push(CARD_LEAD.planOffer);
       context.emit({ type: "card", card: { kind: "confirm-plan", id: callId, planId: now.business.planId, title: "사업계획서", line: "지금까지 이야기한 내용으로 만들어요.", revision: now.business.revision, optional: true } });
       return { shown: "option card", started: false, note: "This is an option, not a step. Writing and payment start only if the founder presses the card's button. If they do not need it they just keep talking - carry on with them either way." };
     },
@@ -111,7 +112,7 @@ const MAKE_HOMEPAGE: TalkTool = {
     // 기존 홈페이지 길의 조건 그대로(app/api/plan/landing) — 대표 상품 · 고객이 짐작으로라도 있어야 초안이 선다
     const readiness = planLandingReadiness({ planTitle: now.plan.title, business: {}, answers: now.plan.answers, contactEmail: "" });
     if (!readiness.ready) return { error: "not enough for a homepage yet", missing: readiness.missing, note: "Ask the founder for the missing thing in one short line, then call this again." };
-    context.turn?.say.push("홈페이지 초안을 열어 볼 수 있어요.");
+    if (CARD_LEAD.homepage) context.turn?.say.push(CARD_LEAD.homepage);
     context.emit({ type: "card", card: resultCard("homepage", now.business.planId, "디자인까지 바꿀 수 있어요.", callId) });
     return { shown: "homepage card", note: "The draft is built when the founder opens the card (free to look at). Design changes, editing and publishing happen in that screen and are paid there - do not quote prices unless asked. It is not published." };
   },
@@ -126,7 +127,7 @@ function optionalShowCard(base: TalkTool): TalkTool {
     async run(context, input, callId) {
       if (input.what !== "files") return base.run!(context, input, callId);
       context.emit({ type: "card", card: resultCard("files", context.planId ?? "files", "만든 계획서 · 홈페이지 모음", callId) });
-      context.turn?.say.push("모음함에서 모아 볼 수 있어요.");
+      if (CARD_LEAD.files) context.turn?.say.push(CARD_LEAD.files);
       return { shown: "files" };
     },
   };

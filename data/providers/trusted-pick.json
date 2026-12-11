@@ -19,8 +19,7 @@
   },
   "reviews": "후기 {n}개",
   "order": {
-    "price": "저렴한 순",
-    "priceReviews": "저렴한 순 · 값이 같으면 후기 많은 순"
+    "price": "저렴한 순"
   },
   "say": {
     "cheapest": "가장 저렴한 곳은 {price}인 {name}",

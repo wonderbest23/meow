@@ -1,4 +1,5 @@
 import type { ApplyKind } from "./fields";
+import { CARD_LEAD } from "../talk/card-text";
 
 /*
  * 신청의 서버 쪽 글 한 곳 — API 실패 줄 · 운영자 문자 · 운영자 메일 · 대화 한 줄. 화면(카드 · 시트 · 관리자 화면)의 글은 i18n 열쇠 apply.* 에 있다.
@@ -32,19 +33,14 @@ export const APPLY_FAILURE_LINES = {
 } as const;
 export type ApplyFailure = keyof typeof APPLY_FAILURE_LINES;
 
-/** 대화 도구가 카드를 낸 뒤 AI 말이 없을 때 보이는 한 줄 */
-export const APPLY_SAY: Record<ApplyKind, string> = {
-  office: "사무실 계약 신청서를 준비했어요. 카드에서 내용을 확인하고 신청해 주세요.",
-  tax: "세무사 상담 신청서를 준비했어요. 카드에서 내용을 확인하고 신청해 주세요.",
-};
+/** 대화 도구가 카드를 낸 뒤 AI 말이 없을 때 보이는 한 줄 — 카드 글 규칙의 한 줄 표(data/talk/card-text.json lead.apply): 제목 · [신청서 열기]를 되풀이하지 않고 안전 약속 한 문장만(2026-12-11) */
+export const APPLY_SAY: Record<ApplyKind, string> = { office: CARD_LEAD.apply, tax: CARD_LEAD.apply };
 /**
  * 가격 비교 뒤에 붙는 신청 카드의 한 줄 — 손님은 비교만 부탁했을 수 있다(2026-12-09 점검 4차 7 · 8 · 10 · 11 · 12: '신청이나 문의는 보내지 않을게요' · '정해지면 띄워 드릴게요' 뒤에 바로 신청 카드).
  * 카드는 원하면 쓰는 것이고, 손님이 직접 보내기 전에는 아무 데도 가지 않는다 — 비교 차례의 첫 줄(lib/providers/tools.ts PRICE_SAY.intro)과 어긋나지 않는다. 규칙 시험: scripts/rule-price-turn-lines.test.ts
  */
-export const APPLY_AFTER_COMPARE: Record<ApplyKind, string> = {
-  office: "마음에 드는 곳이 있으면 아래 사무실 계약 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.",
-  tax: "상담을 받아 보고 싶으시면 아래 세무사 상담 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.",
-};
+/* 2026-12-11 사장님 '가독성이 떨어지잖아' — 예전 두 문장('…아래 세무사 상담 신청서로 이어서 신청하실 수 있어요. 직접 보내기 전에는 아무 데도 가지 않아요.')은 카드 제목을 되풀이했다. 안전 약속 한 문장만(data/talk/card-text.json lead.apply) */
+export const APPLY_AFTER_COMPARE: Record<ApplyKind, string> = { office: CARD_LEAD.apply, tax: CARD_LEAD.apply };
 
 /** 화면 · 글 어디에도 쓰지 않는 말 — 세무사법 제2조의2(소개 · 알선 대가) · 광고 표현. 규칙 시험이 apply 글 전부에서 찾는다 */
 export const APPLY_BANNED_WORDS = /소개비|소개료|수수료|알선료|중개료|커미션|리베이트|제휴|할인|추천|1위|일등|최고|최저가|강추|인기/;

@@ -395,7 +395,10 @@ async function main() {
     for (const name of ["가나세무회계(김가나 세무사)", "다라세무 (이다라 세무사)", "세무법인 아성 대구지점(강다영 세무사)", "가나오피스 서울 강남구청 직영점"]) {
       const out = mod!.tagTailRuns!(name), whole = mod!.lineBreakRuns!(name.trim());
       assert.equal(strip(out.runs.map((run) => run.text).join("") + (out.tail ?? "")).replace(/\s+/g, " "), strip(whole.map((run) => run.text).join("")).replace(/\s+/g, " "), `앞 묶음 + 끝 묶음 = 원래 글: ${name}`);
-      if (out.tail !== null) assert.ok(width(out.tail) + mod!.PICK_BADGE_EM! <= max && (whole.some((run) => run.keep && run.text === out.tail) || !/\s/.test(out.tail)), `끝 묶음은 한 묶음 · 한 낱말이고 폭 상한 이하: ${name} → ${out.tail}`);
+      // 2026-12-11 사장님 375 화면('…상수(김광택' / '세무사) [픽]')으로 일부러 바꿈 — 끝 괄호 무리(lineBreakRuns 의 한 묶음 통째)는 무리 + 알약이 한 줄 폭(TAG_LINE_EM) 이하면 끝 묶음이 된다.
+      // 예전 단언은 모든 끝 묶음이 묶음 폭 상한(max) 이하여야 했다. 괄호 무리가 아닌 끝 묶음은 그대로 max 이하.
+      const group = out.tail !== null && /^\(.*\)$/.test(strip(out.tail));
+      if (out.tail !== null) assert.ok(width(out.tail) + mod!.PICK_BADGE_EM! <= (group ? mod!.TAG_LINE_EM! : max) && (whole.some((run) => run.keep && strip(run.text) === strip(out.tail)) || group || !/\s/.test(out.tail)), `끝 묶음은 한 묶음 · 한 낱말이고 폭 상한 이하: ${name} → ${out.tail}`);
     }
     const brand = tagged("코워크시티 · 지점 3곳");
     assert.ok(strip(brand.tail).endsWith("3곳") && brand.gapBefore, `끝 낱말 앞 빈칸은 사이 빈칸 조각: ${JSON.stringify(brand)}`);

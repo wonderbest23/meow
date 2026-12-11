@@ -19,8 +19,8 @@ import styles from "./talk-compare-card.module.css";
  * 사진 없는 줄(가격 비교 — lib/providers/tools.ts)은 이름 · 가격을 자르지 않고 줄을 바꾸고, 출처 사이트는 가격 아래 제 줄(2026-12-09 점검 5차 G — 규칙 시험 scripts/rule-price-rows-readable.test.ts)
  * 믿을 수 있는 픽(2026-12-10 사장님) — 첫 줄에 pick 이 있으면 이름 줄 끝에 작은 검정 알약 '믿을 수 있는 픽'(PickName — 이름 끝 낱말과 한 묶음이라 알약만 홀로 다음 줄에 서지 않는다).
  *   이유 글은 카드 · 모두 보기에 그리지 않는다 — 카드 다음 말풍선(lib/providers/rank.ts pickSentence)이 말한다(2026-12-11 사장님 '믿을수있는픽 이게 옆에 그냥 카테고리 하나로 제목 옆에 표시되고 쓸데없는 문구는 없어졌으면').
- *   후기 수가 있는 줄은 출처 아래 '후기 N개'(픽 줄은 그대로 — 말풍선이 말한다). 글은 data/providers/trusted-pick.json
- * 머리는 제목 · 설명(기준 · 곳 수 · 순서)만 — 'n개 항목' 줄 · '누르면 출처 페이지로 가요'는 없다(같은 사장님 말 · 카드 글 규칙 data/talk/card-text.json · scripts/rule-card-text-plain.test.ts)
+ *   후기 수가 있는 줄은 픽 줄도 다른 줄도 같은 자리(출처 아래) '후기 N개' — 2026-12-11 사장님 결정('저렴한 순, 후기 많은 순 · 믿을 수 있는 픽'의 근거를 손님이 줄마다 본다 · 예전에는 픽 줄만 숨겼다). 글은 data/providers/trusted-pick.json
+ * 머리는 제목 · 설명(기준 · 곳 수 · '저렴한 순' — 375 폭 한 줄)만 — 'n개 항목' 줄 · '누르면 출처 페이지로 가요'는 없다(같은 사장님 말 · 카드 글 규칙 data/talk/card-text.json · scripts/rule-card-text-plain.test.ts)
  * 종류가 섞인 카드(2026-12-11 점검 21차 13) — 무리 첫 줄 위에 작은 종류 이름 한 줄(kindHeadAt · scripts/rule-price-kind-label.test.ts)
  * 한 업체의 지점을 합친 줄(branches — 2026-12-11 점검 30차 10) — 업체 이름 · 알약 · 값 아래 지점마다 링크 줄(누르면 그 지점 출처). 줄 전체는 링크가 아니다(scripts/rule-pick-names-one-thing.test.ts)
  * 규칙 시험: scripts/rule-card-text-plain.test.ts · scripts/ui-rules.d/card-text-plain.mjs · scripts/talk-compare-card.test.ts · scripts/talk-compare-all.test.ts · scripts/rule-trusted-pick.test.ts · 화면 규칙 ⑲(scripts/ui-rules-compare-card.mjs) · scripts/ui-rules.d/compare-all.mjs · scripts/ui-rules.d/trusted-pick.mjs
@@ -30,7 +30,7 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
   const [left, right] = compare.columns;
   return <section className={styles.card} style={restVars("compare")} aria-label={compare.title} data-talk-compare="" data-talk-compare-total={compareTotal(compare)}>
     <p className={styles.title}>{compare.emoji && <span aria-hidden="true">{compare.emoji} </span>}{compare.title}</p>
-    {compare.line && <p className={styles.line}>{boundText(compare.line)}</p>}
+    {compare.line && <p className={styles.line} data-talk-compare-line="">{boundText(compare.line)}</p>}
     {compare.rows.length > 0 && <div className={styles.table} role="table" aria-label={compare.title} data-talk-compare-table="">
       <div className={styles.head} role="row"><span role="columnheader">{left}</span><span role="columnheader">{right}</span></div>
       <div className={styles.rows} role="rowgroup">
@@ -45,7 +45,7 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
           <span className={styles.name} data-talk-compare-name="" data-pick-clip={item.image && item.pick ? "" : undefined}><PickName lead={COMPARE_KEYCAPS[index]} name={item.name} pick={Boolean(item.pick)} badge={styles.badge} {...(item.image ? { clip: styles.nameClip } : {})} /></span>
           {item.sub && <span className={styles.sub} data-talk-compare-price="">{boundText(item.sub)}</span>}
           {item.source && <span className={styles.source} data-talk-compare-source="">{item.source}</span>}
-          {item.reviews !== undefined && !item.pick && <span className={styles.source} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
+          {item.reviews !== undefined && <span className={styles.source} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
           {/* 한 업체의 지점을 합친 줄(30차 10) — 지점마다 제 출처 링크 줄(링크 안에 링크를 두지 않게 줄 전체는 링크가 아니다) */}
           {item.branches && <span className={styles.branches} data-talk-compare-branches="">{item.branches.map((branch, at) => <a key={at} href={branch.url} target="_blank" rel="noopener noreferrer" className={styles.branch} data-talk-compare-branch="">
             <span className={styles.branchName}>{boundText(branch.name)}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />

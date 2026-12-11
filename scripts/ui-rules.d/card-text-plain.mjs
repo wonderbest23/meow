@@ -6,19 +6,24 @@
  *      카드 밖 대화 말풍선(장면 바로 아래 p · [data-talk-bubble] · 말풍선 class '…ai')은 보지 않는다(카드 글만)
  *   ③ 상태 · 종류 표(픽 알약 [data-talk-compare-pick] · 서명 상태 [data-sign-tag])는 제목(줄 이름) 칸 안, 제목 글 바로 뒤 같은 줄(표만 홀로 줄을 차지하지 않는다) · 카드 안 · 한 줄
  *   ④ 카드 · 화면 가로 넘침 없음
+ *   ⑤ 카드 종류 표(data/talk/card-text.json kinds — 대화가 그릴 수 있는 모든 종류)의 장면이 모두 화면에 있고 보인다(장면 없는 종류는 아무도 본 적이 없었다 — 2026-12-11 사장님 "비슷한 문제가 더 없을까?")
+ *   ⑥ 비교 카드의 요약 설명 줄([data-talk-compare-line] — ' · '로 이은 기준 · 곳 수 · 순서)은 375 폭에서 한 줄(2026-12-11 '월 기장료 · 5곳 · 저렴한 순 · 값이' / '같으면 후기 많은 순').
+ *      뺀 것 하나 — 문장 설명 줄(' · ' 없이 '…예요'로 끝나는 작업 서버 결과 설명, 참고 앱 실측 16-3 의 두 줄 설명 그대로)은 두 줄을 허용. 나머지 ①~⑤ 는 그 카드에도 그대로 돈다
  */
 import { readFileSync } from "node:fs";
 
 const TABLE = JSON.parse(readFileSync(new URL("../../data/talk/card-text.json", import.meta.url), "utf8"));
 const HELPERS = TABLE.helper.map((row) => row.pattern);
-const HOSTS = "[data-card-fixture],[data-rest-fixture],[data-pick-fixture],[data-compare-fixture],[data-table-fixture]";
+const HOSTS = "[data-card-fixture],[data-rest-fixture],[data-pick-fixture],[data-compare-fixture],[data-table-fixture],[data-kind-fixture]";
+/** 종류 ↔ 장면 — 'card:apply-office' → [data-card-fixture="apply-office"] */
+const SCENES = Object.entries(TABLE.kinds).flatMap(([kind, list]) => list.map((scene) => { const [attr, value = ""] = scene.split(":"); return { kind, scene, selector: `[data-${attr}-fixture="${value}"]` }; }));
 
 /** 브라우저 안에서 — root 들의 글 줄 · 표 위치를 잰다 */
-function measure([hostSelector, helpers, sheet]) {
+function measure([hostSelector, helpers, sheet, scenes, narrow]) {
   const helperRes = helpers.map((pattern) => new RegExp(pattern, "i"));
   const clean = (text) => (text ?? "").replace(/⁠/g, "").replace(/ /g, " ").replace(/\s+/g, " ").trim();
   const out = [];
-  const roots = sheet ? [...document.querySelectorAll("[data-talk-compare-all]")].map((el) => ({ key: "모두 보기", el })) : [...document.querySelectorAll(hostSelector)].map((el) => ({ key: [...el.attributes].filter((a) => /^data-(card|rest|pick|compare|table)-fixture$/.test(a.name)).map((a) => `${a.name.slice(5, -8)}:${a.value || "main"}`)[0] ?? "?", el }));
+  const roots = sheet ? [...document.querySelectorAll("[data-talk-compare-all]")].map((el) => ({ key: "모두 보기", el })) : [...document.querySelectorAll(hostSelector)].map((el) => ({ key: [...el.attributes].filter((a) => /^data-(card|rest|pick|compare|table|kind)-fixture$/.test(a.name)).map((a) => `${a.name.slice(5, -8)}:${a.value || "main"}`)[0] ?? "?", el }));
   let lines = 0, tags = 0;
   for (const { key, el } of roots) {
     // 글 줄 = 바로 아래 글자가 있는 상자(줄 하나 · 칸 하나 · 단추 하나)
@@ -54,8 +59,13 @@ function measure([hostSelector, helpers, sheet]) {
       if (b.left < card.left - 0.5 || b.right > card.right + 0.5) out.push(`${key}: 표 '${label}'가 카드 밖이에요`);
     }
     if (el.scrollWidth > el.clientWidth + 1) out.push(`${key}: 카드가 옆으로 ${el.scrollWidth - el.clientWidth}px 넘쳐요`);
+    // ⑥ 설명 줄 한 줄(375 폭 — 320 은 좁아 두 줄을 허용)
+    if (!narrow) for (const line of el.querySelectorAll("[data-talk-compare-line]")) { if (!clean(line.textContent).includes(" · ")) continue; const h = line.getBoundingClientRect().height, lh = parseFloat(getComputedStyle(line).lineHeight) || 17; if (h > lh * 1.5) out.push(`${key}: 설명 줄이 두 줄이에요 '${clean(line.textContent).slice(0, 40)}'`); }
   }
-  return { out, roots: roots.length, lines, tags, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  // ⑤ 종류 표의 장면 — 있고 보인다
+  let shown = 0;
+  for (const { kind, scene, selector } of scenes ?? []) { const host = document.querySelector(selector); const r = host?.getBoundingClientRect(); if (!host || !r || r.height < 8) out.push(`카드 종류 '${kind}' 장면 ${scene}이 화면에 없어요`); else shown++; }
+  return { out, roots: roots.length, lines, tags, shown, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 }
 
 export default async function cardTextPlain({ page, BASE, width, mobile, violations, sleep }) {
@@ -66,10 +76,10 @@ export default async function cardTextPlain({ page, BASE, width, mobile, violati
     await page.goto(`${BASE}/dev/talk-cards`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
     if (!(await page.waitForSelector("[data-pick-fixture=sheet] [data-talk-compare-all-open]", { timeout: 20000 }).catch(() => null))) { bad("검사 못 함: /dev/talk-cards 에 픽 장면(sheet)이 없어요"); continue; }
     await sleep(300);
-    const cards = await page.evaluate(measure, [HOSTS, HELPERS, false]).catch((error) => ({ out: [`검사 못 함: ${String(error).slice(0, 120)}`], roots: 0, lines: 0, tags: 0, over: 0 }));
+    const cards = await page.evaluate(measure, [HOSTS, HELPERS, false, SCENES, at < 375]).catch((error) => ({ out: [`검사 못 함: ${String(error).slice(0, 120)}`], roots: 0, lines: 0, tags: 0, shown: 0, over: 0 }));
     for (const line of cards.out) bad(line);
-    // 장면 수 · 표 수가 줄면 검사가 빈 것 — 카드 장면 30 이상 · 표(픽 넷 + 서명 셋 이상)
-    if (cards.roots < 30 || cards.lines < 150 || cards.tags < 7) bad(`검사 못 함: 카드 ${cards.roots} · 글 줄 ${cards.lines} · 표 ${cards.tags}`);
+    // 장면 수 · 표 수가 줄면 검사가 빈 것 — 카드 장면 45 이상(종류 장면 포함) · 표(픽 넷 + 서명 셋 이상) · 종류 표의 장면 모두
+    if (cards.roots < 45 || cards.lines < 150 || cards.tags < 7 || cards.shown !== SCENES.length) bad(`검사 못 함: 카드 ${cards.roots} · 글 줄 ${cards.lines} · 표 ${cards.tags} · 종류 장면 ${cards.shown}/${SCENES.length}`);
     if (cards.over > 1) bad(`화면이 옆으로 ${cards.over}px 넘쳐요`);
     // 픽이 있는 [모두 보기] — 머리 · 목록도 같은 규칙
     await page.evaluate(() => document.querySelector("[data-pick-fixture=sheet] [data-talk-compare-all-open]")?.click());

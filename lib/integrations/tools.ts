@@ -11,6 +11,7 @@ import { providersFor, type IntegrationEntry } from "./catalog";
 import type { Signer } from "./esign/port";
 import type { SmsTemplate } from "./sms/port";
 import { AD_REFUSAL, checkRecipients, fillTemplate, isAdText, NIGHT_REFUSAL, quietHours, showNumber, textEstimate, textKind, type TextKind } from "./text-rules";
+import { CARD_LEAD } from "../talk/card-text";
 
 /*
  * AI 도구 둘 — 전화 걸기(place_call)와 같은 세 단: 도구는 **카드만** 낸다(서명된 표를 품은 승인 카드) → 손님이 [보내기] → /api/talk/outbound 가 표를 확인하고 보낸다.
@@ -67,7 +68,7 @@ export const SEND_TEXT_TOOL: TalkTool = {
     const texting = await integrations.texting(asked ? "alimtalk" : "sms").catch(() => null);
     if (!texting) {
       context.emit({ type: "card", card: needCard(callId, "문자", (asked ? providersFor("alimtalk") : providersFor("sms"))[0]?.id ?? "solapi") });
-      context.turn?.say.push("문자를 보내려면 먼저 문자 업체를 연결해 주세요.");
+      context.turn?.say.push(CARD_LEAD.need);
       return { status: "needs_connection", note: "The founder has no messaging account connected. A card that opens the connection screen is shown. Nothing was sent. Your turn ends here." };
     }
     if (!texting.senders.length) return { error: `the founder's messaging account has no registered sending number - tell them to register one in their ${texting.entry.name} console first` };
@@ -102,7 +103,7 @@ export const SEND_TEXT_TOOL: TalkTool = {
     ];
     const title = type === "ATA" ? "알림톡 보내기" : "문자 보내기";
     context.emit({ type: "card", card: { kind: "outbound", id: callId, mode: "text", title, line: `${who.to.length}명에게 보낼게요.`, emoji: "✉️", site: texting.entry.name, rows, verb: "보내기", question: "이대로 보낼까요?", ticket } });
-    context.turn?.say.push(`${who.to.length}명에게 보낼 ${type === "ATA" ? "알림톡을" : "문자를"} 준비했어요. 카드에서 [보내기]를 누르면 보내요.`);
+    context.turn?.say.push(CARD_LEAD.text);
     return { status: "waiting_for_approval", sent: false, recipients: who.to.length, type, note: "Only an approval card is shown. Nothing has been sent. It is sent only when the founder taps 보내기 on the card. Do not say you sent it. Your turn ends here." };
   },
 };
@@ -158,7 +159,7 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
     const signing = await integrations.signing().catch(() => null);
     if (!signing) {
       context.emit({ type: "card", card: needCard(callId, "전자서명", "modusign") });
-      context.turn?.say.push("서명을 요청하려면 먼저 전자서명 업체를 연결해 주세요.");
+      context.turn?.say.push(CARD_LEAD.need);
       return { status: "needs_connection", note: "The founder has no e-signature account connected. A card that opens the connection screen is shown. Nothing was sent. Your turn ends here." };
     }
     const doc = await integrations.document(clean(input.document, 60) || "latest").catch(() => null);
