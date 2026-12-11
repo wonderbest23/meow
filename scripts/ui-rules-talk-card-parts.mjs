@@ -9,7 +9,7 @@
  *   승인 카드 원본 링크 줄(2026-12-06 상황 2-나 screens 762)  [data-agent-approval-link] 안에서만 — 바탕 없음 · #1169E5 보통 16 · 밑줄
  *   금고형 로그인 카드(명세 10 §12-10 · §12-1, [data-vault-login-card] 안에서만) — 접기 48 · 눈 44 #929292 · '기억나지 않나요?' 14 #4C4C4C ·
  *     [로그인] 44 알약(#000 / 칸 빔 #C0C0C0) · 보호 안내 줄 흰 r12 13 #999 · 접힌 알약 흰 52
- * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 끝 줄 '상태' · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
+ * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 제목 옆 상태 표 '만들기 전'(2026-12-11 사장님 결정 — 예전 끝 줄 '상태') · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
 import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
@@ -51,7 +51,7 @@ async function measure(page) {
     const plan = document.querySelector("[data-card-fixture=plan-confirm] [data-talk-card=confirm-plan]");
     const planLook = plan ? (() => {
       const cs = getComputedStyle(plan), [no, yes] = [...plan.querySelectorAll("button")], next = plan.nextElementSibling;
-      return { radius: cs.borderTopLeftRadius, bg: rgb(cs.backgroundColor), text: plan.textContent || "", order: no && yes ? no.getBoundingClientRect().left < yes.getBoundingClientRect().left : false,
+      return { radius: cs.borderTopLeftRadius, bg: rgb(cs.backgroundColor), text: plan.textContent || "", tag: (plan.querySelector("[data-card-title] [data-card-tag]")?.textContent || "").trim(), order: no && yes ? no.getBoundingClientRect().left < yes.getBoundingClientRect().left : false,
         no: no ? (no.textContent || "").trim() : "", question: Boolean(next && next.hasAttribute("data-agent-approval-question")) };
     })() : null;
     const chips = [...document.querySelectorAll("[data-card-fixture=chips] button")].map((el) => el.getBoundingClientRect());
@@ -80,7 +80,7 @@ export async function talkCardParts(page, base, width, mobile, violations) {
     const { plan } = found;
     if (plan.radius !== "28px" || plan.bg !== "rgb(255,255,255)") violations.push(`${where} · 사업계획서 만들기: 승인 카드 틀(흰 · r28)이 아니에요 — ${plan.bg} · ${plan.radius}`);
     if (!plan.order || plan.no !== "취소") violations.push(`${where} · 사업계획서 만들기: [취소]가 왼쪽 · 실행이 오른쪽이 아니에요`);
-    if (!/상태만들기 전 대기 중 \(아직 만들지 않았어요\)/.test(plan.text)) violations.push(`${where} · 사업계획서 만들기: 끝 줄 '상태'가 없어요`);
+    if (plan.tag !== "만들기 전" || /상태/.test(plan.text)) violations.push(`${where} · 사업계획서 만들기: 제목 옆 표 '만들기 전'이 아니에요(표 '${plan.tag}') · 또는 '상태' 칸이 있어요`);
     if (!plan.question) violations.push(`${where} · 사업계획서 만들기: 질문이 카드 다음 말풍선이 아니에요`);
     if (!found.chipGaps.length || found.chipGaps.some((gap) => Math.abs(gap - 8) > 0.5)) violations.push(`${where} · 칩 사이 ${JSON.stringify(found.chipGaps)} ≠ 8px`);
     if (found.scroll > at) violations.push(`${where} · 가로 넘침(문서 폭 ${found.scroll}px)`);

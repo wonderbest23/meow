@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { SettingsLinkCard } from "../../../lib/agent/connection-settings";
+import { cardFactLine } from "../../../lib/talk/card-text";
 import styles from "./settings-card.module.css";
 
 /*
@@ -11,7 +12,8 @@ import styles from "./settings-card.module.css";
 export function TalkSettingsCard({ card }: { card: SettingsLinkCard }) {
   return <div className={styles.card} data-talk-card="settings" data-settings-target={card.target}>
     <p className={styles.title}>{card.title}</p>
-    <p className={styles.line}>{card.line}</p>
+    {/* 한 줄은 단추가 말하지 않는 사실일 때만(예: '맡긴 로그인은 직접 보고 지울 수 있어요.'는 [설정 열기]의 되풀이 — data/talk/card-text.json helper, 2026-12-11) */}
+    {cardFactLine(card.line) ? <p className={styles.line}>{card.line}</p> : null}
     <Link className={styles.open} href={card.href} data-settings-open="">설정 열기</Link>
   </div>;
 }

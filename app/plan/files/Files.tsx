@@ -84,10 +84,11 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
   }, [artifacts]);
   const groups = useMemo(() => (loaded ? fileGroups<Row>([...fileItems(loaded.plans, loaded.homepages), ...loaded.artifacts].sort((a, b) => b.at - a.at)) : []), [loaded]);
 
-  const empty = (title: string, text: string, Icon: typeof FileText, create = false) => <div className={styles.empty} data-files-empty="">
+  // 빈 상태 = 아이콘 · 제목 · 단추뿐(HANDOFF 빈 상태 규칙 · 2026-12-11 사장님 '쓸데없는 문구는 없어졌으면') — 예전 설명 줄('대화로 사업계획서나 홈페이지를 만들면 여기에 모여요' ·
+  // '홈페이지에 넣은 사진이 여기에 모여요')은 제목 · [만들기]가 이미 말한다. 규칙 시험 scripts/rule-card-text-plain.test.ts 15 · 화면 scripts/ui-rules.d/tab-text-plain.mjs
+  const empty = (title: string, Icon: typeof FileText, create = false) => <div className={styles.empty} data-files-empty="">
     <Icon className={styles.emptyIcon} aria-hidden="true" strokeWidth={1.4} />
     <p className={styles.emptyTitle} data-files-empty-title="">{title}</p>
-    <p className={styles.emptyText} data-files-empty-text="">{text}</p>
     {/* 빈 '파일' 칸에는 만들기 단추 하나(같은 만들기 시트) */}
     {create && <button type="button" className={styles.emptyCreate} aria-haspopup="dialog" onClick={() => setSheet(true)} data-files-empty-create=""><Plus aria-hidden="true" />{CREATE_LABEL}</button>}
   </div>;
@@ -115,7 +116,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
               <span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span>
             </Link>; })}
           </section>)}
-        </div> : empty("아직 만든 문서가 없어요", "대화로 사업계획서나 홈페이지를 만들면\n여기에 모여요", FileText, true))
+        </div> : empty("아직 만든 문서가 없어요", FileText, true))
         : (loaded.media.length || loaded.captures.length ? <div className={styles.media}>
           {loaded.captures.map((item, at) => <a key={item.key} href={item.src} className={styles.photo} aria-label={item.title} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewing(at); } }} data-files-capture="" {...press({ id: item.key, text: item.title, role: "assistant" })}>
             <img src={item.src} alt="" loading="lazy" />
@@ -123,7 +124,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
           {loaded.media.map((item) => <Link key={item.key} href={item.href} className={styles.photo} aria-label={item.title}>
             <img src={item.src} alt="" loading="lazy" referrerPolicy="no-referrer" />
           </Link>)}
-        </div> : empty("아직 사진이 없어요", "홈페이지에 넣은 사진이\n여기에 모여요", ImageIcon))}
+        </div> : empty("아직 사진이 없어요", ImageIcon))}
     </div>
     <TalkSheet name="files" title={CREATE_SHEET_TITLE} open={sheet} onClose={() => setSheet(false)}>
       <nav className={styles.kinds} aria-label="만들 것" data-files-artifacts={artifacts ? "" : undefined}>

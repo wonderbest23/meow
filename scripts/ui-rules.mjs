@@ -401,9 +401,10 @@ const SCREEN = (kind) => `((M, kind) => {
     }
     const empty = q("[data-files-empty]");
     if (empty) {
+      // 설명 줄('… 여기에 모여요')은 없앴다 — 빈 상태 = 제목 + 단추(HANDOFF · 2026-12-11 사장님 '쓸데없는 문구는 없어졌으면', 화면 규칙 scripts/ui-rules.d/tab-text-plain.mjs)
       const t = empty.querySelector("[data-files-empty-title]"), d = empty.querySelector("[data-files-empty-text]");
       if (!t || cs(t).fontSize !== F.emptyTitle + "px" || cs(t).color !== rgb(F.emptyTitleColor)) out.push("빈 상태 제목이 17 · 검정이 아니에요");
-      if (!d || cs(d).fontSize !== F.emptyText + "px" || cs(d).color !== rgb(F.emptyTextColor)) out.push("빈 상태 설명이 14 · #B2B2B2 가 아니에요");
+      if (d) out.push("빈 상태에 설명 줄이 있어요(제목 + 단추만)");
       const r = box(empty); if (!near(r.left + r.width / 2, W / 2, 2)) out.push("빈 상태가 가운데가 아니에요");
     }
     // 만들기 = 제목 줄 오른쪽 '+ 만들기' 글자 단추(우리 모양 lib/look/own-look.json files.createButton — 참고 앱의 떠 있는 + 원 44 대신)
@@ -640,7 +641,7 @@ const MEASURED_EXPLORE = [
   ["이모지 칸", "[data-explore-icon]", { w: 40, h: 40 }],
   ["일감 제목", "[data-explore-task][data-state=ready] [data-explore-title]", { fontSize: "18px", fontWeight: "700", lineHeight: "21px", color: C.ink }],
   ["일감 설명", "[data-explore-line]", { fontSize: "14px", color: C.sub }],
-  ["도구 줄", "[data-explore-tools]", { fontSize: "14px", color: C.faint }],
+  // 예전 '도구 줄'(14 · #B2B2B2 따로 한 줄)은 2026-12-11 사장님 결정('종류는 제목 옆 작은 표')으로 제목 옆 표 — 자리 · 한 줄은 scripts/ui-rules.d/tab-text-plain.mjs ③ 이 잰다
   // 줄 끝은 [시작] 알약(실측 50×29) 대신 › (우리 모양 lib/look/own-look.json explore.rowEnd — 소스 쪽 scripts/own-look.test.ts)
   ["줄 끝 ›", "[data-explore-chevron]", { w: 20, h: 20, color: C.faint }],
   ["줄 · 구분선", "[data-explore-task] + [data-explore-task]", { paddingTop: "16px", paddingBottom: "16px", borderTopWidth: "1px", borderTopColor: C.hair }],
@@ -1285,7 +1286,7 @@ try {
             title: rgb(getComputedStyle(card.querySelector("strong")).color), titleWeight: Number(getComputedStyle(card.querySelector("strong")).fontWeight),
             site: rgb(getComputedStyle(card.querySelector("[data-agent-approval-site]")).color), label: rgb(getComputedStyle(card.querySelector("dt")).color), value: rgb(getComputedStyle(card.querySelector("dd")).color),
             thumb: thumb ? { w: thumb.getBoundingClientRect().width, h: thumb.getBoundingClientRect().height, border: getComputedStyle(thumb).borderTopWidth } : null,
-            no: look(no), yes: look(yes), text: card.textContent || "",
+            no: look(no), yes: look(yes), text: card.textContent || "", tag: (card.querySelector("[data-card-title] [data-card-tag]")?.textContent || "").trim(), names: [...card.querySelectorAll("dt")].map((dt) => dt.textContent.trim()),
             question: next && next.hasAttribute("data-agent-approval-question") && !card.contains(next) ? { size: getComputedStyle(next).fontSize, color: rgb(getComputedStyle(next).color) } : null };
         };
         const ai = document.querySelector("[data-talk-message=assistant] p");
@@ -1334,7 +1335,9 @@ try {
           want(card.no.radius >= 22 && card.yes.radius >= 22, `${name}: 단추가 알약이 아니에요(모서리 ${card.no.radius}/${card.yes.radius}px)`);
           want(card.no.opacity === "1" && card.yes.opacity === "1", `${name}: 단추가 흐려요(opacity ${card.no.opacity} · ${card.yes.opacity})`);
           want(!/답 기다리는 중|승인 기다리는 중|화면 보기/.test(card.text), `${name}: 상태 알약 · [화면 보기]가 있어요`);
-          want(/상태보내기 전 대기 중 \(아직 보내지 않았어요\)/.test(card.text), `${name}: 끝 줄 '상태'가 없어요`);
+          // 예전 끝 줄 '상태'(실측 '보내기 전 대기 중 (아직 보내지 않았어요)')는 2026-12-11 사장님 결정('상태는 제목 옆 작은 표')으로 제목 옆 표 — 답하기 전 '보내기 전', 답한 뒤 표 없음(단추 ✓)
+          want(!card.names.includes("상태") && !/대기 중/.test(card.text), `${name}: '상태' 칸 · 상태 문장이 있어요(상태는 제목 옆 작은 표)`);
+          want(card.tag === (name === "답 기다릴 때" ? "보내기 전" : ""), `${name}: 제목 옆 표 '${card.tag}' ≠ '${name === "답 기다릴 때" ? "보내기 전" : "(없음)"}'`);
           want(card.question && measured.ai && card.question.size === measured.ai.size && card.question.color === measured.ai.color, `${name}: 질문이 카드 다음 말풍선(AI 답 모양)이 아니에요 — ${JSON.stringify(card.question)}`);
         }
         const { waiting, answered } = measured;

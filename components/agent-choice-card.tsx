@@ -13,7 +13,8 @@ import styles from "./agent-choice-card.module.css";
  * chosen 을 주면 이미 고른 모양(대화 기록에 남은 카드)으로만 그린다.
  */
 export type ChoiceOption = { id: string; label: string };
-export type ChoiceView = { question: string; options: ChoiceOption[] };
+/** head — 질문 문장 대신 제목(이름) + 작은 줄(언제)(예약 카드 — 2026-12-11 사장님 '가독성': '‘매출 정리’ — 매주 월요일 오전 9시에 할까요?' 한 문장이 375 에서 두 줄이었다) */
+export type ChoiceView = { question: string; options: ChoiceOption[]; head?: { title: string; line: string } };
 
 export function AgentChoiceCard({ view, chosen, onChoose, onDone }: { view: ChoiceView; chosen?: string; onChoose?(optionId: string): Promise<AnswerResult>; onDone?(optionId: string): void }) {
   const [mine, setMine] = useState<string | null>(null);
@@ -30,7 +31,8 @@ export function AgentChoiceCard({ view, chosen, onChoose, onDone }: { view: Choi
   }
 
   return <section className={styles.card} data-agent-choice="" data-agent-request="choice" data-answered={picked ? "" : undefined}>
-    <p className={styles.question}>{view.question}</p>
+    {view.head ? <p className={styles.question} data-choice-head=""><strong className={styles.headTitle}>{view.head.title}</strong>{view.head.line ? <small className={styles.headLine}>{view.head.line}</small> : null}</p>
+      : <p className={styles.question}>{view.question}</p>}
     <ol className={styles.rows}>
       {view.options.map((option, index) => <li key={option.id}>
         <button type="button" disabled={Boolean(picked)} data-chosen={picked === option.id ? "" : undefined} data-agent-choice-option={option.id} onClick={() => void choose(option.id)}>

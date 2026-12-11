@@ -12,7 +12,11 @@ import styles from "./talk.module.css";
  *   [예약하기] → create_scheduled_action(예약 번호) · [그만두기] → delete_scheduled_action. 둘 다 /api/talk/actions(AI 를 부르지 않는다)
  *   받아지면 그 카드를 '답한 선택지 카드' + 손님 말풍선(고른 보기 글)으로 대화 기록에 남긴다(Talk 의 onKept — 서버 브라우저 선택지와 같은 길). 이 카드는 사라진다
  *   다시 열었을 때 이미 확정 · 지운 예약이면 그리지 않는다(답은 기록에 남아 있다)
+ * 카드 머리는 질문 문장('‘매출 정리’ — 매주 월요일 오전 9시에 할까요?') 대신 제목 = 이름 · 작은 줄 = 언제(2026-12-11 사장님 '가독성' — 그 문장이 375 에서 두 줄이었다).
+ *   답한 카드의 머리도 같은 두 마디를 한 줄로(scheduleKeptLine). 규칙 시험: scripts/rule-card-text-plain.test.ts 14
  */
+/** 답한 예약 카드(선택지 카드로 기록에 남는다)의 머리 한 줄 — 이름 · 언제 */
+export const scheduleKeptLine = (card: { title: string; line: string }) => (card.line ? `${card.title} · ${card.line}` : card.title);
 type ScheduleCard = Extract<TalkCard, { kind: "schedule" }>;
 
 async function act(kind: string, scheduleId: string): Promise<AnswerResult> {
@@ -39,8 +43,8 @@ export function TalkScheduleCard({ card, onKept }: { card: ScheduleCard; onKept(
   }, [card.scheduleId]);
   if (state === "gone") return null;
   return <div className={styles.run} data-talk-card="schedule">
-    <AgentChoiceCard view={{ question: card.question, options: card.options }}
+    <AgentChoiceCard view={{ question: card.question, options: card.options, head: { title: card.title, line: card.line } }}
       onChoose={(optionId) => act(optionId === "confirm" ? "create_scheduled_action" : "delete_scheduled_action", card.scheduleId)}
-      onDone={(optionId) => { setState("gone"); onKept({ kind: "choice", title: card.title, question: card.question, options: card.options, chosen: optionId }); }} />
+      onDone={(optionId) => { setState("gone"); onKept({ kind: "choice", title: card.title, question: scheduleKeptLine(card), options: card.options, chosen: optionId }); }} />
   </div>;
 }

@@ -61,7 +61,7 @@ export default function People({ ideas = false, staff = false, learn = false, fr
           <path d="M44.5 46.6c1.7-.8 3.6-1.2 5.5-1.2 6 0 10.6 3.8 11.8 10.6H49.6" fill="#B2B2B2" />
         </svg>
         <h2 className={styles.emptyTitle}>직원을 연결해 보세요</h2>
-        <p className={styles.emptyText}>직원이 하던 업무를 대화에서 이어받을 수 있어요.</p>
+        {/* 설명 줄('직원이 하던 업무를 대화에서 이어받을 수 있어요.')은 없앴다 — 제목 · [직원 연결]이 말한다(빈 상태 = 제목 + 단추, 2026-12-11) */}
         <Link href={talkAskHref("staff")} className={styles.emptyButton}>직원 연결</Link>
       </section>
       <label className={styles.search} data-people-search="">

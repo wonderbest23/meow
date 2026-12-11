@@ -46,7 +46,7 @@ export const PLACE_CALL_TOOL: TalkTool = {
     const business = await phone.business(context.planId).catch(() => null);
     const prepared = await phone.prepare({ purpose, counterpart, to: number.digits, display: number.display, questions, business });
     context.emit({ type: "card", card: { kind: "call", id: callId, title: purpose, line: `${counterpart}에 전화해서 물어볼게요.`, counterpart, number: number.display, questions, disclosure: prepared.disclosure, ticket: prepared.ticket } });
-    // 카드 상태 줄이 '아직 걸지 않았어요'를 말한다 — 앞 줄 없음(data/talk/card-text.json lead.call · 2026-12-11)
+    // 카드 제목 옆 표 '걸기 전'이 아직 걸지 않았음을 말한다 — 앞 줄 없음(data/talk/card-text.json lead.call · 2026-12-11)
     if (CARD_LEAD.call) context.turn?.say.push(CARD_LEAD.call);
     return { status: "waiting_for_approval", started: false, note: "Only an approval card is shown. Nothing has been dialed. The call starts when the founder presses the call button, and the result will be added to this chat when the call ends. Do not say you called. Your turn ends here." };
   },

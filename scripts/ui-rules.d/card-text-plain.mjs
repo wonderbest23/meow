@@ -9,6 +9,8 @@
  *   ⑤ 카드 종류 표(data/talk/card-text.json kinds — 대화가 그릴 수 있는 모든 종류)의 장면이 모두 화면에 있고 보인다(장면 없는 종류는 아무도 본 적이 없었다 — 2026-12-11 사장님 "비슷한 문제가 더 없을까?")
  *   ⑥ 비교 카드의 요약 설명 줄([data-talk-compare-line] — ' · '로 이은 기준 · 곳 수 · 순서)은 375 폭에서 한 줄(2026-12-11 '월 기장료 · 5곳 · 저렴한 순 · 값이' / '같으면 후기 많은 순').
  *      뺀 것 하나 — 문장 설명 줄(' · ' 없이 '…예요'로 끝나는 작업 서버 결과 설명, 참고 앱 실측 16-3 의 두 줄 설명 그대로)은 두 줄을 허용. 나머지 ①~⑤ 는 그 카드에도 그대로 돈다
+ *   ⑦ (3차 · 2026-12-11 사장님 '상태는 제목 옆 작은 표') 어느 카드에도 '상태' 이름 칸(dt)이 없다 — 상태는 ③ 의 표([data-card-tag] — data/talk/card-text.json status).
+ *      상태 문장('… 전 대기 중 (아직 …)' · '맡기신 일을 마쳤어요' · '준비 n/m' 줄)은 ① 의 꼴 표가 잡는다. 표 안 글은 표 자체라 ① 이 보지 않는다
  */
 import { readFileSync } from "node:fs";
 
@@ -32,12 +34,16 @@ function measure([hostSelector, helpers, sheet, scenes, narrow]) {
       if (box.closest("[hidden],[aria-hidden=true]") || getComputedStyle(box).display === "none") continue;
       // 묶음 조각(data-nobreak · data-gap)은 줄의 한 조각 — 그 조각을 품은 상자를 한 줄로 본다
       if (box.closest("[data-nobreak],[data-gap]")) continue;
+      // 상태 · 종류 표 안 글은 표 자체(③ 이 잰다)
+      if (box.closest("[data-card-tag],[data-sign-tag],[data-talk-compare-pick]")) continue;
       // 카드 밖 대화 말풍선은 보지 않는다(카드 글만)
       const bubble = box.closest("[data-talk-bubble],[data-talk-message]") ?? [...el.querySelectorAll(":scope > p, :scope > div > p")].find((p) => p.contains(box) && [...p.classList].some((name) => /(^|_)ai$/.test(name)));
       if (bubble) continue;
       const own = [...box.childNodes].some((node) => (node.nodeType === Node.TEXT_NODE && clean(node.data)) || (node.nodeType === Node.ELEMENT_NODE && node.matches("[data-nobreak],[data-gap]")));
       if (!own) continue;
-      const text = clean(box.innerText ?? box.textContent);
+      const tagText = [...box.querySelectorAll("[data-card-tag],[data-sign-tag],[data-talk-compare-pick]")].map((tag) => clean(tag.textContent));
+      let text = clean(box.innerText ?? box.textContent);
+      for (const label of tagText) if (label && text.endsWith(label)) text = clean(text.slice(0, -label.length));
       if (!text) continue;
       lines++;
       const helper = helperRes.find((re) => re.test(text));
@@ -46,9 +52,11 @@ function measure([hostSelector, helpers, sheet, scenes, narrow]) {
     }
     // 표 — 제목(줄 이름) 칸 안, 제목 글 바로 뒤 같은 줄
     const card = el.getBoundingClientRect();
-    for (const tag of el.querySelectorAll("[data-talk-compare-pick],[data-sign-tag]")) {
+    // ⑦ '상태' 이름 칸 없음
+    for (const dt of el.querySelectorAll("dt")) if (clean(dt.textContent) === "상태") out.push(`${key}: '상태' 이름 칸이 있어요(상태는 제목 옆 작은 표)`);
+    for (const tag of el.querySelectorAll("[data-talk-compare-pick],[data-sign-tag],[data-card-tag]")) {
       tags++;
-      const holder = tag.closest("[data-talk-compare-name]") ?? tag.parentElement?.closest("span, p, h2, h3");
+      const holder = tag.closest("[data-talk-compare-name],[data-card-title]") ?? tag.parentElement?.closest("span, p, h2, h3");
       const b = tag.getBoundingClientRect(), lineH = parseFloat(getComputedStyle(tag).lineHeight) || b.height;
       let last = null;
       if (holder) { const walk = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT); for (let node = walk.nextNode(); node; node = walk.nextNode()) { if (tag.contains(node) || !clean(node.data)) continue; const range = document.createRange(); range.selectNodeContents(node); const rects = [...range.getClientRects()].filter((r) => r.width > 0); if (rects.length) last = rects.at(-1); } }

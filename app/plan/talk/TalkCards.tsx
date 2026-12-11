@@ -13,6 +13,8 @@ import { useAgentWorkRun } from "../../../components/agent-remote";
 import { workOutcome } from "../../../lib/agent/remote/run-watch";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
+import { CardTitle } from "../../../components/card-tag";
+import { CARD_STATUS, cardFactLine, documentsTag } from "../../../lib/talk/card-text";
 import { TalkPill } from "../../../components/talk-pill";
 import { nativePlatform } from "../../../lib/native-app";
 import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
@@ -43,7 +45,7 @@ import styles from "./talk.module.css";
  * 대화 사이에 끼는 카드 — 제목 · 한 줄 · 단추 하나. 카드는 도구 결과로만 생긴다(lib/talk/tools.ts).
  * 단추는 참고 앱에서 잰 부품만 쓴다(scripts/talk-card-parts.test.ts · ui-rules ⑰ — 파란 그라데이션 주 단추 · 흰 테두리 단추가 대화 안에 없다).
  *   결과물   우리에게만 있는 카드 — 틀은 그대로(명세 10 §7), 단추만 잰 [열기](검정 알약). [열기] → 시트(대화 위로 올라온다. 입력창은 남는다)
- *   확인     승인 카드 부품 그대로(명세 09 §5-1 — 흰 카드 r28 · 제목 '사업계획서 만들기' · 끝 줄 '상태' · [취소] 왼쪽 / [만들기] 오른쪽 · 질문은 카드 다음 말풍선).
+ *   확인     승인 카드 부품 그대로(명세 09 §5-1 — 흰 카드 r28 · 제목 '사업계획서 만들기' + 옆 상태 표(2026-12-11 — 예전 끝 줄 '상태') · [취소] 왼쪽 / [만들기] 오른쪽 · 질문은 카드 다음 말풍선).
  *            [만들기] → 기존 작성 흐름을 시작한다(사업 방향 정리 → 작성 시작). 결제 · 무료 범위 규칙은 기존 그대로 — 결제 · 로그인이 필요하면 같은 카드의 오른쪽 단추가 [결제] · [로그인]이 된다
  *   일       말 한마디로 시작한 서버 작업(도구 start_work). 시작 단추가 없다 — 카드가 나올 때 일은 이미 돌고 있다:
  *            진행 중에는 카드를 그리지 않고 걸음을 대화 안 '생각하는 중' 덩어리에 한 줄씩 적는다(onState → 일 카드의 thinking · lib/talk/thinking.ts — 2026-12-06 사장님 결정) → 사람이 필요하면 승인 요청 카드(components/agent-request-card.tsx).
@@ -99,7 +101,7 @@ export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, 
     ? <ResultCard what="plan" title="사업계획서" line="" href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
     : <ConfirmPlanCard card={card} onPlanReady={onPlanReady} questionClassName={styles.ai} />;
   // 서류 카드도 지난 것은 접힌 한 줄(일 · 값 요약 카드와 같은 규칙 — 마지막 하나만 살아 있다)
-  if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={`준비 ${card.card.ready}/${card.card.total}`} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
+  if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={documentsTag(card.card)} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
   // 도는 일 카드 — 알림 지킴이(TalkNoticeSync). 알림 허용 질문(TalkPushAsk — 꺼져 있거나 이미 물었으면 아무것도 안 그림)은 끝난 일 카드 아래, 표가 '보임'이라고 한 뒤에만
   //   (lib/push/ask-moment.ts — 2026-12-06 운영: 도는 일 옆에서 바로 떠 키보드 · 진행 화면을 덮었다)
   if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} onHold={onHold} />{live && card.runId && !card.outcome ? <TalkNoticeSync runId={card.runId} /> : null}
@@ -113,7 +115,7 @@ function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind;
   const Icon = ICON[what];
   return <section className={styles.card} data-talk-card="result" data-row>
     <span className={styles.cardIcon}><Icon size={20} aria-hidden="true" /></span>
-    <span className={styles.cardText}><strong>{title}</strong>{line ? <small>{line}</small> : null}</span>
+    <span className={styles.cardText}><strong>{title}</strong>{cardFactLine(line) ? <small>{line}</small> : null}</span>
     {/* 보관함은 아래 탭 줄의 한 화면이라 시트가 아니라 그 탭으로 간다(시트 안에 탭 줄이 겹치지 않게) */}
     <TalkPill {...(what === "files" ? { href } : { onClick: () => onOpen({ title, href }) })}>열기</TalkPill>
   </section>;
@@ -121,15 +123,14 @@ function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind;
 
 /*
  * ── 확인 카드: 사업계획서 만들기 ── 비용이 큰 일이라 손님이 눌러야 시작한다. 기존 길(/api/plan/chat)을 그대로 부른다.
- * 생김새는 승인 카드 부품 그대로(명세 09 §5-1 — components/agent-approval-card.module.css): 흰 카드 · 제목 · 이름–값의 끝 줄 '상태'(지금 어디까지 왔는지) · [취소] / 동사 한 단어 · 질문은 카드 다음 말풍선.
- * 누르면 곧바로 답한 모양(카드 회색 · 고른 쪽 ✓ · 안 고른 쪽 짙은 회색)이 되고, 작성이 진행되는 동안 '상태' 줄이 바뀐다.
+ * 생김새는 승인 카드 부품 그대로(명세 09 §5-1 — components/agent-approval-card.module.css): 흰 카드 · 제목 · [취소] / 동사 한 단어 · 질문은 카드 다음 말풍선. 상태는 제목 옆 작은 표(만들기 전 · 방향 정리 중 · 만드는 중 …
+ * — data/talk/card-text.json status['confirm-plan'], 2026-12-11 사장님 '상태는 제목 옆 작은 표'. 예전 이름–값 '상태' 줄은 없앴다), 표가 말하지 않는 사실(1~2분 걸려요 · 결제한 뒤에 만들어요 · 실패 까닭)만 표 아래 작은 한 줄. 누르면 곧바로 답한 모양(카드 회색 · 고른 쪽 ✓ · 안 고른 쪽 짙은 회색).
  * 결제 · 로그인이 필요하거나 시작하지 못했으면 같은 카드가 다시 열리고 오른쪽 단추가 [결제] · [로그인] · [다시 만들기]가 된다(기존 흐름 그대로 — 결제 화면 · 로그인 화면으로 간다).
  */
 type PlanState = { step: "idle" | "direction" | "starting" | "started" | "pay" | "login" | "failed" | "declined"; line: string };
 /** 오른쪽 실행 단추 글 — 승인 카드처럼 동사 한 단어(짧은 명사구) */
 const PLAN_VERB = { make: "만들기", retry: "다시 만들기", pay: "결제", login: "로그인" } as const;
 const PLAN_QUESTION = "사업계획서를 지금 만들까요?";
-const PLAN_WAIT = "만들기 전 대기 중 (아직 만들지 않았어요)";
 const PLAN_OFFER = "원하시면 만들어 드려요 · 첫 항목 먼저 보기";
 type IntakeReply = { plan?: { coach?: { revision?: number; design?: unknown }; intake?: { job?: { status?: string; kind?: string } | null }; hasDocuments?: boolean } | null; message?: string; code?: string; started?: boolean; pay?: boolean; login?: boolean };
 const INTAKE = { "content-type": "application/json", "x-business-intake": "2" };
@@ -138,10 +139,10 @@ const requestId = () => crypto.randomUUID();
 function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extract<TalkCard, { kind: "confirm-plan" }>; onPlanReady(): void; questionClassName: string }) {
   const router = useRouter();
   /*
-   * 고르는 옵션 카드(card.optional — lib/talk/plan-optional.ts)는 '상태' 줄에 값을 먼저 보인다(기존 대화의 '사업계획서 만들기' 아래 줄과 같은 말 — app/plan/chat/BusinessIntake.tsx payNote).
+   * 고르는 옵션 카드(card.optional — lib/talk/plan-optional.ts)는 표 아래 한 줄에 값을 먼저 보인다(기존 대화의 '사업계획서 만들기' 아래 줄과 같은 말 — app/plan/chat/BusinessIntake.tsx payNote).
    * 앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다. 결제 화면은 [만들기]를 고른 뒤에만(아래 go — 기존 길 그대로).
    */
-  const [state, setState] = useState<PlanState>({ step: "idle", line: card.optional ? PLAN_OFFER : PLAN_WAIT });
+  const [state, setState] = useState<PlanState>({ step: "idle", line: card.optional ? PLAN_OFFER : "" });
   useEffect(() => {
     if (card.optional && nativePlatform() === null) setState((now) => (now.step === "idle" ? { ...now, line: `${PLAN_OFFER} · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원` } : now));
   }, [card.optional]);
@@ -162,7 +163,7 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
       if (!now?.plan?.coach) return failed();
       // ① 사업 방향이 아직 없으면 먼저 정리한다(기존 대화와 같은 작업 — 1~2분)
       if (!now.plan.coach.design) {
-        set({ step: "direction", line: "먼저 사업 방향을 정리하고 있어요. 1~2분 걸려요." });
+        set({ step: "direction", line: "1~2분 걸려요." });
         const active = ["queued", "running"].includes(now.plan.intake?.job?.status ?? "");
         if (!active) { const started = await post("design", now.plan.coach.revision ?? 0); if (started.status >= 400) return failed(started.body.message); }
         for (let tries = 0; tries < 120; tries++) {
@@ -175,11 +176,11 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
         if (!now?.plan?.coach?.design) return failed();
       }
       // ② 작성 시작 — 결제 전에는 첫 항목만, 그 뒤는 결제 화면으로(기존 규칙 그대로)
-      set({ step: "starting", line: "사업계획서 작성을 시작하고 있어요." });
+      set({ step: "starting", line: "" });
       const started = await post("prepare", now.plan.coach.revision ?? 0);
-      if (started.body.started) { onPlanReady(); return set({ step: "started", line: "만들기 시작했어요. 몇 분 걸려요. 여기서 계속 이야기해도 돼요." }); }
+      if (started.body.started) { onPlanReady(); return set({ step: "started", line: "몇 분 걸려요. 여기서 계속 이야기해도 돼요." }); }
       if (started.status === 402 || started.body.pay) return set({ step: "pay", line: "나머지 항목은 결제한 뒤에 만들어요." });
-      if (started.status === 401 || started.body.login) return set({ step: "login", line: "로그인한 뒤에 만들 수 있어요." });
+      if (started.status === 401 || started.body.login) return set({ step: "login", line: "" });
       return failed(started.status >= 500 ? undefined : started.body.message);
     } catch { failed(); }
   }
@@ -196,12 +197,10 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
   const mark = (side: "approve" | "decline") => (chosen === side ? <span aria-hidden="true">✓ </span> : null);
   return <>
     <section className={approval.card} data-talk-card="confirm-plan" data-step={state.step} data-answered={chosen ? "" : undefined} aria-label={`${card.title} 만들기`}>
-      <header className={approval.head}><strong className={approval.title}>{card.title} 만들기</strong></header>
-      <div className={approval.body}>
-        <dl className={approval.pairs}><div><dt>상태</dt><dd role="status">{state.line}</dd></div></dl>
-      </div>
+      <header className={approval.head}><strong className={approval.title} data-card-title="" role="status"><CardTitle title={`${card.title} 만들기`} tag={CARD_STATUS["confirm-plan"][state.step]} state={state.step} /></strong></header>
+      {state.line ? <p className={approval.site} data-plan-line="">{state.line}</p> : null}
       <div className={approval.buttons}>
-        <button type="button" className={approval.no} disabled={Boolean(chosen)} data-chosen={chosen === "decline" ? "" : undefined} onClick={() => set({ step: "declined", line: "만들지 않았어요" })}>{mark("decline")}{APPROVAL_DECLINE}</button>
+        <button type="button" className={approval.no} disabled={Boolean(chosen)} data-chosen={chosen === "decline" ? "" : undefined} onClick={() => set({ step: "declined", line: "" })}>{mark("decline")}{APPROVAL_DECLINE}</button>
         <button type="button" className={approval.yes} disabled={Boolean(chosen)} data-chosen={chosen === "approve" ? "" : undefined} onClick={go} data-plan-verb={verb}>{mark("approve")}{verb}</button>
       </div>
     </section>
@@ -254,7 +253,8 @@ function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept, onHol
 function FoldedLine({ kind, title, state, done = false, outcome }: { kind: "work" | "task" | "documents"; title: string; state: string; done?: boolean; outcome?: string }) {
   const Icon = done ? CircleCheck : CircleDashed;
   return <p className={styles.folded} data-talk-card={kind} data-folded="" data-outcome={outcome}>
-    <Icon size={16} aria-hidden="true" /><span>{title}</span><small>{state}</small>
+    {/* 상태(끝났어요 · 지난 일 · 준비 n/m)는 제목 바로 뒤 같은 줄의 작은 글 — 상태 표(data-card-tag)와 같은 자리 */}
+    <Icon size={16} aria-hidden="true" /><span>{title}</span><small data-card-tag={kind}>{state}</small>
   </p>;
 }
 
@@ -262,14 +262,14 @@ function FoldedLine({ kind, title, state, done = false, outcome }: { kind: "work
 function ValuesCard({ card, live, onOpen }: { card: Extract<TalkCard, { kind: "task" }>; live: boolean; onOpen: Open }) {
   if (!live) return <FoldedLine kind="task" title={card.title} state={card.outcome?.status === "done" ? "끝났어요" : "지난 일"} done={card.outcome?.status === "done"} outcome={card.outcome?.status} />;
   if (card.outcome?.status === "done") return <section className={styles.card} data-talk-card="task" data-outcome="done">
-    <div className={styles.cardHead}><strong>{card.title}</strong><StatusBadge tone="success">완료</StatusBadge></div>
-    <p className={styles.cardLine}>{card.outcome.line}</p>
+    <strong data-card-title=""><CardTitle title={card.title} tag={CARD_STATUS.task.done} state="done" tone="done" /></strong>
+    {cardFactLine(card.outcome.line) ? <p className={styles.cardLine}>{card.outcome.line}</p> : null}
     {card.outcome.value && <dl className={styles.result}><dt>{card.outcome.label ?? "결과"}</dt><dd>{card.outcome.value}</dd></dl>}
   </section>;
   return <section className={styles.card} data-talk-card="task">
     <strong>{card.title}</strong>
     <LiveTaskRows card={card} />
-    <p className={styles.cardLine}>{card.outcome ? card.outcome.line : card.line}</p>
+    {cardFactLine(card.outcome ? card.outcome.line : card.line) ? <p className={styles.cardLine}>{card.outcome ? card.outcome.line : card.line}</p> : null}
     <TalkPill onClick={() => onOpen({ title: card.title, href: card.href })}>넣을 내용 보기</TalkPill>
   </section>;
 }
