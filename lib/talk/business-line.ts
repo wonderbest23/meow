@@ -124,6 +124,13 @@ function provablyOther(message: string, names: readonly string[]): boolean {
   return mine.size > 0 && own.size > 0 && ![...mine].some((kind) => own.has(kind));
 }
 /**
+ * 두 글이 다른 사업을 말한다고 코드가 보일 수 있는가 — 둘 다 세부 업종 사전의 종류가 있고 겹치지 않을 때만(종류를 모르면 다르다고 보지 않는다).
+ * 바로 앞 답의 가벼운 질문(다른 사업) 뒤 이번 말이 새 사업인지 — lib/talk/engine.ts talkMessages(2026-12-11 점검 31차). 규칙 시험: scripts/rule-reply-answers-latest.test.ts
+ */
+export function otherBusiness(a: string, b: string): boolean {
+  return provablyOther(a, [b]);
+}
+/**
  * 글이 저장된 사업을 말하는가(거르기용) — 이번 말이 사업을 말한 차례에는 이름(이름 · 첫 사업 문장)으로만: 그 차례의 답은 이번 말의 사업 이야기라,
  * 종류 낱말(예: 쿠키 첫마디 보기의 '선물 가방 세트')로 저장된 사업(가방)의 문장으로 보지 않는다. 사업을 말하지 않은 차례(지식 질문)는 종류 낱말까지(#868)
  */

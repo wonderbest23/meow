@@ -19,7 +19,7 @@ import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBu
 import { documentsCard, type TalkDocuments } from "./documents";
 import { closedSiteAnswer, closedSites } from "./blocked";
 import { carriedGoal, onAvoidedSite } from "./continue";
-import { detectPii, PII_LABEL } from "./pii";
+import { detectPii, maskPii, PII_LABEL } from "./pii";
 import { ARTIFACT_TOOLS, type TalkArtifacts } from "../artifacts/talk";
 import { archiveBundle } from "../artifacts/archive";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
@@ -386,7 +386,8 @@ export const TALK_TOOLS: TalkTool[] = [
       const unknown = (Array.isArray(input.unknown) ? input.unknown : []).map((key) => text(key, 100)).filter(Boolean).slice(0, 12);
       if (!facts.length && !name && !unknown.length && existed && business) {
         // 저장해 둔 사업이 있는데 새 사업 문장만 왔다 — 아무것도 저장하지 않았고, 저장 이야기를 꺼낼 까닭도 없다(scripts/rule-memory-background.test.ts)
-        return { saved: [], rejected, note: "Nothing was saved: a business is already saved for this founder and a new description does not replace it. Do not mention saving, the saved business or what was or was not stored - just answer what the founder asked now, about what they said now." };
+        // 이번 손님 말을 그대로 싣는다 — 답은 그 말에(앞 차례 사업 · 저장된 사업이 아니라 · 2026-12-11 점검 31차, scripts/rule-reply-answers-latest.test.ts)
+        return { saved: [], rejected, latest_message: maskPii(context.turn?.message ?? ""), note: "Nothing was saved: a business is already saved for this founder and a new description does not replace it. Do not mention saving, the saved business or what was or was not stored - just answer what the founder asked now, about what they said now: their latest message, quoted in latest_message." };
       }
       if (!facts.length && !name && !unknown.length) {
         const now = await loadBusiness(context.store, context.ownerHash, context.planId);

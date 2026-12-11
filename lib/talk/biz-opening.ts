@@ -2,7 +2,7 @@ import raw from "../../data/talk/light-questions.json";
 import { dropFillerSentences, hasLightQuestions, isAsking, isIntentLine, LIGHT_QUESTION, sentenceCount } from "./light-questions";
 import { saveFacts, startBusiness } from "./business";
 import { sameBusiness } from "./business-line";
-import { detectPii } from "./pii";
+import { detectPii, maskPii } from "./pii";
 import { saidByFounder, type TalkTool } from "./tools";
 
 /*
@@ -27,8 +27,8 @@ const DETAILS = TABLE.openingDetail.map((pattern) => new RegExp(pattern));
 export const BUSINESS_OPENING_NOTE: string = TABLE.openingNote;
 
 const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
-/** 앞 답의 되짚기 — 첫 질문 줄 앞 글(첫마디 답이 아니면 빈 글) */
-function openingAbout(reply: string): string {
+/** 앞 답의 되짚기 — 첫 질문 줄 앞 글(첫마디 답이 아니면 빈 글). 엔진도 쓴다(앞 답이 다른 사업 질문인가 — lib/talk/engine.ts) */
+export function openingAbout(reply: string): string {
   if (!hasLightQuestions(reply)) return "";
   const lines = reply.split("\n");
   const at = lines.findIndex((line) => LIGHT_QUESTION.test(line));
@@ -95,7 +95,8 @@ export function withBusinessOpening(base: TalkTool): TalkTool {
           if (facts.length || keepName) await saveFacts(context.store, context.ownerHash, started.business.planId, facts, keepName, []).catch(() => null);
         }
       }
-      return { saved: [], opening: true, note: BUSINESS_OPENING_NOTE };
+      // 메모가 말하는 '이 사업'은 이번 손님 말의 사업 — 그 말을 그대로 싣는다(저장된 사업 · 앞 차례 사업으로 읽히지 않게 · 2026-12-11 점검 31차, scripts/rule-reply-answers-latest.test.ts)
+      return { saved: [], opening: true, latest_message: maskPii(context.turn?.message ?? ""), note: BUSINESS_OPENING_NOTE };
     },
   };
 }
