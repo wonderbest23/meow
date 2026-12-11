@@ -24,6 +24,7 @@ import { TalkRestCard } from "../../../components/talk-rest-cards";
 import { isRestCard, type RestState } from "../../../lib/talk/cards-rest";
 import { boldOnce } from "../../../lib/talk/reply-style";
 import { boundText } from "../../../components/bound-text";
+import { KeyValue } from "../../../components/talk-key-value";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
 import type { ThinkingRun } from "../../../lib/talk/thinking";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
@@ -198,7 +199,7 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
   return <>
     <section className={approval.card} data-talk-card="confirm-plan" data-step={state.step} data-answered={chosen ? "" : undefined} aria-label={`${card.title} 만들기`}>
       <header className={approval.head}><strong className={approval.title} data-card-title="" role="status"><CardTitle title={`${card.title} 만들기`} tag={CARD_STATUS["confirm-plan"][state.step]} state={state.step} /></strong></header>
-      {state.line ? <p className={approval.site} data-plan-line="">{state.line}</p> : null}
+      {state.line ? <p className={approval.site} data-plan-line="">{boundText(state.line, undefined, { kind: "confirm-plan", role: "price" })}</p> : null}
       <div className={approval.buttons}>
         <button type="button" className={approval.no} disabled={Boolean(chosen)} data-chosen={chosen === "decline" ? "" : undefined} onClick={() => set({ step: "declined", line: "" })}>{mark("decline")}{APPROVAL_DECLINE}</button>
         <button type="button" className={approval.yes} disabled={Boolean(chosen)} data-chosen={chosen === "approve" ? "" : undefined} onClick={go} data-plan-verb={verb}>{mark("approve")}{verb}</button>
@@ -264,7 +265,7 @@ function ValuesCard({ card, live, onOpen }: { card: Extract<TalkCard, { kind: "t
   if (card.outcome?.status === "done") return <section className={styles.card} data-talk-card="task" data-outcome="done">
     <strong data-card-title=""><CardTitle title={card.title} tag={CARD_STATUS.task.done} state="done" tone="done" /></strong>
     {cardFactLine(card.outcome.line) ? <p className={styles.cardLine}>{card.outcome.line}</p> : null}
-    {card.outcome.value && <dl className={styles.result}><dt>{card.outcome.label ?? "결과"}</dt><dd>{card.outcome.value}</dd></dl>}
+    {card.outcome.value && <dl className={styles.result}><dt>{card.outcome.label ?? "결과"}</dt><dd><KeyValue kind="task" role="result">{card.outcome.value}</KeyValue></dd></dl>}
   </section>;
   return <section className={styles.card} data-talk-card="task">
     <strong>{card.title}</strong>

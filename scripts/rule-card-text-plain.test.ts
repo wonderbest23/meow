@@ -322,7 +322,8 @@ async function main() {
     const samples = JSON.parse(read("lib/talk/card-fixture-samples.json")) as { kinds: { key: string; card: { title: string; line: string; question: string } }[] };
     const card = samples.kinds.find((item) => item.key === "schedule-ask")!.card;
     const html = plain(renderToStaticMarkup(createElement(TalkScheduleCard, { card: card as never, onKept: () => undefined })));
-    assert.match(html, /data-choice-head=""><strong[^>]*>매출 정리<\/strong><small[^>]*>매주 월요일 오전 9시<\/small>/, html.slice(0, 300));
+    // 때는 집중 값 굵은 조각(<b data-key-value="when"> — 2026-12-12 scripts/rule-key-values.test.ts) 안의 같은 글
+    assert.match(html.replace(/<b [^>]*data-key-value="when"[^>]*>([^<]*)<\/b>/g, "$1"), /data-choice-head=""><strong[^>]*>매출 정리<\/strong><small[^>]*>매주 월요일 오전 9시<\/small>/, html.slice(0, 300));
     assert.ok(!html.includes(card.question) && !html.includes("할까요?"), "질문 문장 없음");
     assert.equal(scheduleKeptLine(card), "매출 정리 · 매주 월요일 오전 9시");
     assert.match(read("app/plan/talk/TalkScheduleCard.tsx"), /question: scheduleKeptLine\(card\)/, "답한 카드 머리");

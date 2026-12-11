@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 import type { AnswerResult } from "./agent-request-card";
 import styles from "./agent-choice-card.module.css";
+import { KeyValue } from "./talk-key-value";
+import type { KeyMark } from "../lib/talk/key-values";
 
 /*
  * 선택지 카드(자율 채팅) — 참고 앱 화면을 재서 그대로 그린다(저장소 밖 명세 10 §4-2). 실측에 없는 것은 새로 만들지 않는다.
@@ -14,7 +16,7 @@ import styles from "./agent-choice-card.module.css";
  */
 export type ChoiceOption = { id: string; label: string };
 /** head — 질문 문장 대신 제목(이름) + 작은 줄(언제)(예약 카드 — 2026-12-11 사장님 '가독성': '‘매출 정리’ — 매주 월요일 오전 9시에 할까요?' 한 문장이 375 에서 두 줄이었다) */
-export type ChoiceView = { question: string; options: ChoiceOption[]; head?: { title: string; line: string } };
+export type ChoiceView = { question: string; options: ChoiceOption[]; head?: { title: string; line: string; /** 작은 줄이 집중 값이면 그 표의 종류 · 역할(예약 카드의 때 — data/talk/card-text.json emphasis) */ key?: KeyMark } };
 
 export function AgentChoiceCard({ view, chosen, onChoose, onDone }: { view: ChoiceView; chosen?: string; onChoose?(optionId: string): Promise<AnswerResult>; onDone?(optionId: string): void }) {
   const [mine, setMine] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export function AgentChoiceCard({ view, chosen, onChoose, onDone }: { view: Choi
   }
 
   return <section className={styles.card} data-agent-choice="" data-agent-request="choice" data-answered={picked ? "" : undefined}>
-    {view.head ? <p className={styles.question} data-choice-head=""><strong className={styles.headTitle}>{view.head.title}</strong>{view.head.line ? <small className={styles.headLine}>{view.head.line}</small> : null}</p>
+    {view.head ? <p className={styles.question} data-choice-head=""><strong className={styles.headTitle}>{view.head.title}</strong>{view.head.line ? <small className={styles.headLine}>{view.head.key ? <KeyValue kind={view.head.key.kind} role={view.head.key.role}>{view.head.line}</KeyValue> : view.head.line}</small> : null}</p>
       : <p className={styles.question}>{view.question}</p>}
     <ol className={styles.rows}>
       {view.options.map((option, index) => <li key={option.id}>

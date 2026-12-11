@@ -85,6 +85,21 @@
    }
   ]
  },
+ "approvalPayAbout": "승인 카드 장면(card:approval-*)에 더하는 돈 칸 — 보내지는 값(금액)이 집중 값으로 굵게 보이는지(data/talk/card-text.json emphasis · scripts/ui-rules.d/key-values.mjs)",
+ "approvalPay": {
+  "name": "예약금",
+  "value": "30,000원"
+ },
+ "planOfferAbout": "고르는 사업계획서 카드(optional — 값을 먼저 보인다) 장면 card:plan-offer. 앱 라우터가 있어야 그려지는 카드라 kinds(단위 시험이 TalkCardView 로 그린다)가 아니라 따로",
+ "planOffer": {
+  "kind": "confirm-plan",
+  "id": "fx-plan-offer",
+  "planId": "p-preview",
+  "title": "사업계획서",
+  "line": "",
+  "revision": 1,
+  "optional": true
+ },
  "kindsAbout": "대화가 그리는 카드 종류마다 하나 이상 — 다른 장면이 없는 종류(일 · 값 요약 · 결과 종류 · 서류 · 전화 · 연결 안내 · 세무사 신청 · 예약 · 결과물 · 설정)의 가짜 카드. /dev/talk-cards 가 대화와 같은 TalkCardView 로 그린다(data-kind-fixture). 종류 ↔ 장면 표는 data/talk/card-text.json kinds",
  "kinds": [
   {
@@ -204,9 +219,9 @@
        "status": "ready",
        "statusLabel": "준비됨",
        "tone": "success",
-       "source": "",
+       "source": "발급",
        "reason": "",
-       "due": null,
+       "due": "12월 20일까지",
        "where": null,
        "condition": null,
        "files": [],
@@ -218,9 +233,9 @@
        "status": "customer",
        "statusLabel": "올려 주세요",
        "tone": "warning",
-       "source": "",
+       "source": "손님 보유",
        "reason": "",
-       "due": null,
+       "due": "12월 20일까지",
        "where": null,
        "condition": null,
        "files": [],
@@ -232,9 +247,9 @@
        "status": "waiting",
        "statusLabel": "기다림",
        "tone": "neutral",
-       "source": "",
+       "source": "손님 보유",
        "reason": "",
-       "due": null,
+       "due": "12월 20일까지",
        "where": null,
        "condition": null,
        "files": [],

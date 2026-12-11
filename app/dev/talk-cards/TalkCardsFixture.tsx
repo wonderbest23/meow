@@ -43,7 +43,7 @@ const THUMB = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://
 /* 이름–값에는 민감한 값(인증번호 · 연락처 · 카드 모양)을 일부러 섞는다 — 화면에 보이면 PR 검사가 막는다 */
 const VIEW: ApprovalView = {
   title: "예약 문의 보내기", emoji: "📅", site: "dalbit.example/free/hongdae", thumb: THUMB, verb: "보내기",
-  pairs: [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }, { name: "인증번호", value: "123456" }, { name: "메모", value: "010-0000-0000" }, { name: "요청", value: "4111 1111 1111 1111" }],
+  pairs: [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }, { name: "인증번호", value: "123456" }, { name: "메모", value: "010-0000-0000" }, { name: "요청", value: "4111 1111 1111 1111" }, CARD_SAMPLE.approvalPay],
   question: "'예약 문의 보내기' 버튼을 누르려고 해요. 눌러도 될까요?",
 };
 const CHOICE: ChoiceView = { question: "어느 것을 볼까요?", options: [{ id: "o1", label: "강남점 안내" }, { id: "o2", label: "홍대점 안내" }, { id: "o3", label: "회원 가격" }] };
@@ -250,6 +250,7 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-card-fixture="vault-login-retry"><AgentVaultLoginCard site="the-internet.herokuapp.com" notice={failLine("login_wrong")} defaultUsername="tomsmith" onSave={pending} /></div>
         {/* 우리에게만 있는 카드 — 사업계획서 만들기(승인 카드 부품) · 결과물 · 본인확인 · 보기 칩 · 다시 들어왔을 때 줄 */}
         <div className={styles.turn} data-card-fixture="plan-confirm"><TalkCardView {...ours} card={{ kind: "confirm-plan", id: "c1", planId: "p-preview", title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: 1 }} /></div>
+        <div className={styles.turn} data-card-fixture="plan-offer"><TalkCardView {...ours} card={CARD_SAMPLE.planOffer as TalkCard} /></div>
         <div className={styles.turn} data-card-fixture="result"><TalkCardView {...ours} card={{ kind: "result", id: "r1", planId: "p-preview", what: "plan", title: "사업계획서", line: "", href: "/plan/document?planId=p-preview" }} /></div>
         <div className={styles.turn} data-card-fixture="identity"><AgentIdentityCard app="정부24" onSaved={none} onSkip={none} /></div>
         <div className={styles.chips} data-side="ai" data-card-fixture="chips"><button type="button" className={styles.chip}>강남점</button><button type="button" className={styles.chip}>홍대점</button><button type="button" className={styles.chip}>이어서 해 줘</button></div>
@@ -272,7 +273,7 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-rest-fixture="suggestions-answered"><TalkRestCard card={{ ...SUGGEST, id: "rs2" }} state={{ state: "answered", said: "거래처 세 곳에 납품 일정 묻기" }} onSay={none} /></div>
         <div className={styles.turn} data-rest-fixture="interrupted"><p className={styles.ai}>지난달 매출을 정리하면, 카드 매출이</p></div>
         {/* 믿을 수 있는 픽 — 후기 있음 · 후기 없음 · 같은 값 · 픽 없음. 카드 다음 말풍선은 코드가 쓰는 한 문장(픽이 있을 때만) */}
-        {Object.entries(PICKS).map(([key, item]) => <div key={key} className={styles.turn} data-pick-fixture={key}><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={item.compare} /></div>{item.say && <p className={styles.ai}>{boundText(item.say)}</p>}</div>)}
+        {Object.entries(PICKS).map(([key, item]) => <div key={key} className={styles.turn} data-pick-fixture={key}><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={item.compare} /></div>{item.say && <p className={styles.ai} data-talk-bubble="">{boundText(item.say, "bubble")}</p>}</div>)}
         {SIGNS.map(([key, card]) => <div key={key} className={styles.turn} data-card-fixture={key}><TalkOutbound card={card} /></div>)}
         {KIND_SCENES.map((scene) => <div key={scene.key} className={styles.turn} data-kind-fixture={scene.key}><TalkCardView {...ours} live={scene.live !== false} onCall={none} card={scene.card} /></div>)}
         <div className={styles.turn} data-rest-fixture="compare-nophoto"><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={{ ...COMPARE, rows: [], items: COMPARE.items.map(({ image: _image, ...item }) => item) }} /></div></div>

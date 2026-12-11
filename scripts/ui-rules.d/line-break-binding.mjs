@@ -71,7 +71,9 @@ export default async function lineBreakBinding({ page, BASE, width, violations }
         for (let i = 0; i < node.length; i++) {
           if (!"([（「『【".includes(node.data[i])) continue;
           const box = node.parentElement?.closest("[data-nobreak]");
-          const tail = node.data.slice(i + 1).replace(/⁠/g, "");
+          // 괄호 뒤 글 = 같은 묶음 안 그 뒤 글 전부 — 묶음 안 굵은 조각(집중 값 <b data-key-value> · 2026-12-12)이 글 조각을 나눠도 같은 묶음의 글로 본다
+          let tail = node.data.slice(i + 1).replace(/⁠/g, "");
+          if (box && !tail) { const rest = document.createRange(); rest.setStart(node, i + 1); rest.setEnd(box, box.childNodes.length); tail = rest.toString().replace(/⁠/g, ""); }
           if (!box || getComputedStyle(box).whiteSpace !== "nowrap") out.push(`구조: 여는 괄호가 묶음 밖 '${node.data.slice(Math.max(0, i - 6), i + 4)}'`);
           else if (!/^\S/.test(tail)) out.push(`구조: 묶음이 여는 괄호로 끝남 '${box.textContent}'`);
         }

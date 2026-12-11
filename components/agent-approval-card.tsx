@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { APPROVAL_DECLINE, approvalLink, cleanApprovalPairs, type ApprovalPair } from "../lib/agent/run/approval";
 import { approvalTag } from "../lib/talk/card-text";
 import { CardTitle } from "./card-tag";
+import { KeyValue } from "./talk-key-value";
+import { keyPairs } from "../lib/talk/key-values";
 import { answerApproval, type ApprovalAnswer, type ApprovalChoice } from "../lib/agent/run/approval-answer";
 import styles from "./agent-approval-card.module.css";
 
@@ -25,7 +27,7 @@ import styles from "./agent-approval-card.module.css";
  * 실측이 없는 것(썸네일을 눌렀을 때 · 카드가 여럿일 때 · 만료)은 새로 짓지 않았다.
  */
 export type { ApprovalAnswer, ApprovalChoice };
-export type ApprovalView = { title: string; emoji?: string; site?: string; thumb?: string; pairs?: ApprovalPair[]; verb: string; question: string };
+export type ApprovalView = { title: string; emoji?: string; site?: string; thumb?: string; pairs?: ApprovalPair[]; verb: string; question: string; /** 집중 값 표의 종류(data/talk/card-text.json emphasis) — 전화 카드는 "call"(번호 · 상대), 나머지는 승인(돈 · 받는 곳 칸) */ keyKind?: "approval" | "call" };
 
 export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone, questionClassName }: {
   view: ApprovalView;
@@ -45,6 +47,8 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
   const rows = cleanApprovalPairs(view.pairs);
   const tag = approvalTag(view.verb, Boolean(chosen));
   const link = approvalLink(view.site);
+  const kind = view.keyKind ?? "approval";
+  const keys = keyPairs(kind, rows.map((row) => row.name));
 
   const answer = (choice: ApprovalChoice) => answerApproval(choice, { chosen: given ?? live.current, send: onAnswer, show: (shown) => { live.current = shown; setSent(shown); }, why: setWhy, done: onDone });
 
@@ -55,12 +59,12 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
         {view.emoji && <span className={styles.emoji} aria-hidden="true">{view.emoji}</span>}
         <strong className={styles.title} data-card-title=""><CardTitle title={view.title} tag={tag} state="waiting" /></strong>
       </header>
-      {view.site && <p className={styles.site} data-agent-approval-site="">{view.site}</p>}
+      {view.site && <p className={styles.site} data-agent-approval-site=""><KeyValue kind={kind} role="site">{view.site}</KeyValue></p>}
       {view.thumb || rows.length ? <div className={styles.body}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {view.thumb && <img className={styles.thumb} src={view.thumb} alt="입력된 화면" width={94} height={94} draggable={false} data-agent-approval-thumb="" />}
         {rows.length ? <dl className={styles.pairs} data-agent-approval-pairs="">
-          {rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}
+          {rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd><KeyValue kind={kind} role="pair" on={keys.has(row.name)}>{row.value}</KeyValue></dd></div>)}
         </dl> : null}
       </div> : null}
       {link && <a className={styles.link} href={link} target="_blank" rel="noopener noreferrer" data-agent-approval-link="">{link}</a>}

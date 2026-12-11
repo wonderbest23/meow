@@ -7,6 +7,8 @@ import { useT } from "../../../lib/i18n/client";
 import type { OutboundPatch, TalkOutboundCard } from "../../../lib/integrations/card";
 import approval from "../../../components/agent-approval-card.module.css";
 import { cardFactLine } from "../../../lib/talk/card-text";
+import { KeyValue } from "../../../components/talk-key-value";
+import { keyPairs } from "../../../lib/talk/key-values";
 import own from "./outbound-card.module.css";
 import settings from "./settings-card.module.css";
 import styles from "./talk.module.css";
@@ -77,7 +79,7 @@ export function TalkOutbound({ card, onSave }: { card: TalkOutboundCard; onSave?
       {card.site ? <p className={approval.site}>{card.site}</p> : null}
       <div className={approval.body}>
         <dl className={approval.pairs}>
-          {card.rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd className={own.full}>{row.value}</dd></div>)}
+          {card.rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd className={own.full}><KeyValue kind="outbound" role="pair" on={keyPairs("outbound", card.rows.map((one) => one.name)).has(row.name)}>{row.value}</KeyValue></dd></div>)}
         </dl>
       </div>
       <div className={approval.buttons}>

@@ -73,7 +73,8 @@ async function main() {
     for (const file of ["components/talk-compare-card.tsx", "components/talk-compare-all.tsx"]) {
       const source = read(file);
       for (const part of ["compare.line", "row.name", "row.value", "item.sub"]) {
-        assert.ok(source.includes(`boundText(${part})`), `${file}: ${part}`);
+        // 집중 값 역할(boundText(item.sub, undefined, { kind: "compare", role: "price" }) — 2026-12-12 scripts/rule-key-values.test.ts)이 붙어도 같은 함수
+        assert.ok(source.includes(`boundText(${part})`) || source.includes(`boundText(${part}, `), `${file}: ${part}`);
         assert.ok(!new RegExp(`\\{${part.replace(".", "\\.")}\\}`).test(source), `${file}: ${part} 를 묶지 않고 그리는 곳`);
       }
       // 줄 이름은 픽 알약과 함께 PickName(components/talk-pick-name.tsx)이 boundText · boundTextWithTag 로 그린다(2026-12-11)

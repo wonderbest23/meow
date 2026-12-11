@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { WorkCard } from "../lib/work/checklist";
 import { cardFactLine, documentsTag } from "../lib/talk/card-text";
 import { CardTitle } from "./card-tag";
+import { KeyValue } from "./talk-key-value";
 import { StatusBadge } from "./status-badge";
 import { TalkPill } from "./talk-pill";
 import styles from "./work-checklist-card.module.css";
@@ -14,6 +15,13 @@ import { RequirementDetail, RequirementNotes, type RowHands } from "./work-requi
  * 단추는 참고 앱에서 잰 부품(components/talk-pill — 검정 알약 42 가로 꽉). 카드 틀은 우리 것 그대로(명세 10 §7).
  * 서류 표 체크리스트(card.task — lib/documents/card.ts)면 펼친 줄 안의 손과 출처는 work-requirement-detail.tsx 가 그린다(카드 단추 하나는 그대로).
  */
+/** 서류 줄 아래 작은 줄 — 얻는 곳 · 조건은 옅게, 기한은 집중 값(data/talk/card-text.json emphasis.documents · 2026-12-12 사장님 '집중적으로 봐야 하는 부분들'). 글은 예전 ' · ' 이음 그대로 */
+function RowFacts({ facts, due }: { facts: readonly (string | null)[]; due: string | null }): ReactNode {
+  const lead = facts.filter(Boolean).join(" · ");
+  if (!due) return lead;
+  return <>{lead ? `${lead} · ` : null}<KeyValue kind="documents" role="due">{due}</KeyValue></>;
+}
+
 export function WorkChecklistCard({ card, action, busy = false, hands, children }: { card: WorkCard; action?: { label: string; onClick(): void } | { label: string; href: string; download: string } | null; busy?: boolean; hands?: RowHands; children?: ReactNode }) {
   return <section className={styles.card} data-talk-card="work" data-work-card={card.boardId}>
     {/* 준비 수는 제목 옆 작은 표(2026-12-11 사장님 '상태는 제목 옆 작은 표' — data/talk/card-text.json status.documents). 한 줄은 표가 말하지 않는 사실일 때만('요청 글에서 서류를 찾지 못했어요.' · 언제) */}
@@ -22,7 +30,7 @@ export function WorkChecklistCard({ card, action, busy = false, hands, children 
     {card.rows.length > 0 && <ul className={styles.rows}>{card.rows.map((row) => <li key={row.id}>
       <details className={styles.row} data-work-row={row.status}>
         <summary>
-          <span className={styles.name}>{row.name}<small>{card.task ? [row.condition, row.where].filter(Boolean).join(" · ") : [row.condition ? "해당하실 때만" : null, row.source, row.where, row.due].filter(Boolean).join(" · ")}</small></span>
+          <span className={styles.name}>{row.name}<small>{card.task ? [row.condition, row.where].filter(Boolean).join(" · ") : <RowFacts facts={[row.condition ? "해당하실 때만" : null, row.source, row.where]} due={row.due} />}</small></span>
           <StatusBadge tone={row.tone} done={row.status === "ready"}>{row.statusLabel}</StatusBadge>
         </summary>
         {card.task ? <RequirementDetail row={row} hands={hands} /> : <dl className={styles.detail}>
