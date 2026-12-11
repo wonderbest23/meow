@@ -5,6 +5,14 @@
   "noName": "사업",
   "noBusiness": "사업 준비로 도울 것이 있으면 말씀해 주세요.",
   "businessMax": 10,
+  "businessTurnAbout": "이번 손님 말이 사업 질문인가 — 걸리면 확정 답에서 '사업으로 잇는 한 줄'(withBusiness · noBusiness 꼴)을 뺀다. 그 줄은 사업과 상관없는 말에 답한 차례에만(2026-12-11 손님 대화 점검 26차 D: '부가세 간이과세자는 세금계산서를 발행할 수 있어요?'의 답 끝에 '사업 준비로 도울 것이 있으면 말씀해 주세요.'). 세금 · 등록 · 신고 · 자금 · 값 · 가게 일 낱말과 맡길 서비스 이름(data/providers/services.json names). 걸리지 않는 말(영화 · 요리 · 여행 …)은 예전 그대로 AI 가 판단. 읽는 곳: lib/talk/business-line.ts businessTurn · 규칙 시험: scripts/rule-steer-line-off-business-only.test.ts",
+  "businessTurn": [
+    "세금|세무|부가세|부가가치세|소득세|법인세|원천징수|과세|세금계산서|현금영수증|홈택스|기장|연말정산|종합소득",
+    "사업자|등록증|업종|인허가|허가|영업\\s*신고|통신판매업|신고",
+    "정책\\s*자금|대출|보증금|보증|지원금|지원\\s*사업|소상공인|융자|창업|개업|폐업",
+    "가격|비용|견적|수수료|요금|월세|임대료|권리금|매출|마진|원가",
+    "손님|가게|매장|직원|알바|아르바이트|4대\\s*보험|근로\\s*계약|급여|최저\\s*임금|상표|법인|계약서|임대차"
+  ],
   "stageAbout": "손님이 문을 열기 전인지(preparing) 이미 가게를 하는지(running) — 이 대화에서 손님이 한 말을 가장 최근 말부터 보고 처음 걸린 말이 정한다. 한 말 안에서는 running(분명한 말) → preparing → runningWeak('…을 하고 있어요') 차례. 아무것도 안 걸리면 모름(빈 글 — 지금 답 그대로). 읽는 곳: lib/talk/business-line.ts foundingStage · 쓰는 곳: 정책자금 답의 사업자등록 문장(lib/facts/policy-funds.ts preOpeningState — 2026-12-11 점검 24차 17). 규칙 시험: scripts/rule-pre-opening-funds.test.ts",
   "stage": {
     "running": [

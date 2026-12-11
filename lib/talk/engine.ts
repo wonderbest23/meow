@@ -90,7 +90,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 아직 문을 열기 전 손님의 정책자금 답 — 사업자등록 뒤에 신청한다는 문장 · 예비창업자가 물어볼 곳(상태 덩어리가 준 확인된 문장) 가운데 답에 없는 것만 첫 문단으로(2026-12-11 점검 24차 17 · scripts/rule-pre-opening-funds.test.ts)
     if (reason !== "failed") final = preOpeningTail(final, preOpeningIn(input.state));
     // 사업으로 잇는 한 줄(상태 덩어리가 준 문장)이 답에 있으면 맨 끝 문단에 그 한 문장만 — 같은 문단의 다른 권유 · 만들 것 목록은 뺀다(2026-12-10 점검 12차 22 · lib/talk/business-line.ts)
-    if (reason !== "failed") final = businessLineTail(final, businessLineIn(input.state));
+    // 이번 말이 사업 질문(세금 · 등록 · 자금 · 값 · 가게 일)이면 그 줄은 뺀다 — 사업과 상관없는 말에 답한 차례에만(2026-12-11 점검 26차 D · 판단은 lib/talk/business-line.ts businessTurn)
+    if (reason !== "failed") final = businessLineTail(final, businessLineIn(input.state), input.message);
     // 같은 차례 약속('이어서 서명 링크 카드를 띄울게요')인데 서명 카드가 없으면 그 문장을 지우고 무엇이 필요한지 한 문장(2026-12-10 점검 13차 23 · lib/integrations/sign-follow.ts)
     if (reason !== "failed") final = signPromiseKept(final, signCard, Boolean(context.integrations));
     if (reason !== "failed") emit({ type: "assistant", text: final, parts: bubbleParts(final) });

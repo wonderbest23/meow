@@ -284,7 +284,8 @@ async function main() {
     const t13 = tools.priceTail(corp, r13, [], "", { label: corp.label });
     assert.ok(!/가장 저렴한/.test(t13), "가장 저렴한 문장 없음");
     // 17차 13: 어느 줄이 견줄 줄인지(맨 위 줄) · 다른 줄은 왜 그대로 견줄 수 없는지까지(예전 기대 '… 묶은 값도 함께 보여 드려요.'를 바꿈 — 독립 판정이 '헷갈린다')
-    assert.ok(t13.includes("주식회사 설립 값을 올린 곳은 맨 위 줄의 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요. 함께 보이는 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은 맡기는 일이 달라 그대로 견주기는 어려워요."), t13);
+    // 26차 C: 둘째 문장은 다른 종류를 늘어놓지 않는 짧은 문장(예전 기대 '함께 보이는 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은 …'을 바꿈 — 읽기 어려웠다 · scripts/rule-mixed-kind-plain.test.ts)
+    assert.ok(t13.includes("주식회사 설립 값을 올린 곳은 맨 위 줄의 헬프미 한 곳(수수료 240,900원, 부가세 포함, 공과금 155,000원 별도)이에요. 종류가 다른 줄은 맡기는 일이 달라서 값을 바로 비교하기는 어려워요."), t13);
     assert.equal(guideCount(kinds(t13), 0), 1, t13);
     // 주식회사 줄이 둘이면(웹 검색 줄 — 종류 표시가 없는 '법인설립' 줄은 기본 종류로 본다) 그 둘 사이에서만 고르고 종류를 말한다
     const r13b: Row[] = [...r13, { name: "가나 법무사 법인설립", price: "건당 280,000원(부가세 포함)", url: "https://gana.example.kr/p", unit: "대행 수수료" }];
@@ -572,7 +573,8 @@ async function main() {
       if (valued.length >= 2) assert.ok(badge === 1 || guideCount(found, badge) >= 1, `${label}: 알약도 길잡이도 없다\n${tail}`);
       const kindsShown = [...new Set(valued.map((row) => row.kind ?? ""))];
       if (kindsShown.length > 1) {
-        assert.ok(/그대로 견주기는 어려워요/.test(tail), `${label}: 종류가 섞였는데 차이를 말하지 않는다\n${tail}`);
+        // 26차 C: 다른 종류 줄 문장은 표의 짧은 문장(G.singleOthers — '… 값을 바로 비교하기는 어려워요.'), 기간 · 종류를 모르는 줄은 예전 문장(singleOthersBasis)
+        assert.ok(tail.includes(G.singleOthers!) || tail.includes(G.singleOthersBasis!), `${label}: 종류가 섞였는데 차이를 말하지 않는다\n${tail}`);
         if (found.single) assert.ok(/맨 위 줄의 /.test(tail), `${label}: 하나 문장은 견줄 줄이 맨 위 줄이라고\n${tail}`);
       }
       const rateSaid = tail.split(rateWords).length - 1;
@@ -607,7 +609,8 @@ async function main() {
       { name: "코워크시티 법인설립지원센터 설립 + 주소", price: "건당 600,000원(부가세 별도)", url: "https://k-incorp.org/price", unit: "대행 수수료" },
     ];
     const t13 = tools.priceTail(corp, r13, [], "", { label: corp.label });
-    assert.ok(/맨 위 줄의 헬프미/.test(t13) && /등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은 맡기는 일이 달라 그대로 견주기는 어려워요\./.test(t13), t13);
+    // 26차 C: 다른 종류를 늘어놓지 않는 짧은 문장(예전 기대 '등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은 …'을 바꿈)
+    assert.ok(/맨 위 줄의 헬프미/.test(t13) && t13.includes(G.singleOthers!), t13);
     // 17차 19 실제 줄 — 로고: 플로우웍스 · 네버디자이닝 + 크몽 시세
     const logo = PRICED_SERVICES.find((service) => service.id === "logo")! as Service;
     const kmong = logo.sources.find((source) => source.rows === "guide")!;
