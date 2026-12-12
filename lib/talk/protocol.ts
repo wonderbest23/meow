@@ -18,6 +18,7 @@ import type { TalkFrom } from "./from";
 import type { TalkReaction } from "./reactions";
 import type { TalkStreamEvent } from "./stream-events";
 import type { RestCard } from "./cards-rest";
+import type { ContactMethodId } from "./contact";
 import type { TalkAcceptedEvent } from "./seq";
 import type { TalkAgain, TalkQueued } from "./work-line-keep";
 import type { TalkFailKind } from "./fail-table";
@@ -56,6 +57,8 @@ export type TalkCard =
   | { kind: "vault_login"; id: string; title: string; line: string; site: string; state: "saved" | "sent" | "superseded" }
   /** 전화 대행 카드 — 도구 place_call 이 낸다(lib/phone/tool.ts). 승인 카드로 그리고, 답과 통화 진행은 화면이 적어 둔다(lib/talk/call-card.ts — chosen · live · ended) */
   | TalkCallCard
+  /** 연락 방법 고르기 — 도구 contact_counterpart 가 낸다(lib/talk/contact-tool.ts). 확인된 값의 방법(전화 · 문자 · 인스타 DM · 메일)을 한 카드에 나란히, 손님이 고르면 그 방법의 확인 단계(lib/talk/contact-card.ts) */
+  | TalkContactCard
   /** 바깥 연동 카드 — 문자 · 알림톡 · 서명 요청 승인 카드와 연결 안내(lib/integrations/card.ts · tools.ts). 답 · 결과는 화면이 적어 둔다 */
   | TalkOutboundCard
   /** 신청 카드 — 사무실 계약 신청 · 세무사 상담 신청(lib/apply · APPLY_REQUEST_ENABLED). 상태는 서버(/api/apply)가 정본 */
@@ -73,6 +76,11 @@ export type TalkCard =
   /** 대화 카드 나머지 — 금고 로그인 · 인증 코드 · 결제 카드 · 연결 · 제안(lib/talk/cards-rest.ts · 운영자 + TALK_CARDS_REST_ENABLED) */
   | RestCard;
 export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; /** 끝 — 결과 · 끝난 때 · 받은 때 · 확정된 받아쓰기(통화 방 — lib/talk/call-rooms.ts. AI 에게는 보내지 않는다) */ ended?: { outcome: string; at: number; from?: number; lines?: TalkCallLine[] } };
+/**
+ * 연락 방법 카드 — methods: 표(data/talk/contact-methods.json) 순서대로 확인된 값의 방법 · call: AI 가 대신 걸 수 있을 때의 통화표(그때만 — 고르면 예전 전화 카드가 된다) ·
+ * picked: 손님이 고른 방법(확인 단계) · opened: 손님이 앱을 연 방법. 서버는 아무것도 보내지 않는다(문자 · 메일 · DM 은 손님 휴대폰의 앱에서 손님이 보낸다)
+ */
+export type TalkContactCard = { kind: "contact"; id: string; title: string; line: string; counterpart: string; questions: string[]; message: string; methods: { id: ContactMethodId; value: string }[]; call?: { number: string; disclosure: string; ticket: string }; picked?: ContactMethodId; opened?: ContactMethodId[] };
 /** 통화 받아쓰기 한 줄 — me = 우리 쪽(오늘창업 AI) · them = 상대 */
 export type TalkCallLine = { side: "me" | "them"; text: string };
 export type TalkResultKind = "plan" | "direction" | "tasks" | "homepage" | "files";

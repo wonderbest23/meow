@@ -25,7 +25,8 @@ import { archiveBundle } from "../artifacts/archive";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 import { stopWorkTool, type StopOutcome } from "./stop";
 import { changeWorkTool } from "./change-work";
-import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
+import type { TalkPhone } from "../phone/tool";
+import { CONTACT_TOOL } from "./contact-tool";
 import { INTEGRATION_TOOLS, type TalkIntegrations } from "../integrations/tools";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 import type { WaitToolDeps } from "../wait/tool";
@@ -118,7 +119,7 @@ export type TalkToolContext = {
   identityAvailable?: () => Promise<boolean>;
   /** 서류 준비(세무사 글 → 목록 · 초안 · 묶음) — 운영자이고 /api/talk 의 문을 지났을 때만 있다(lib/talk/documents.ts) */
   documents?: TalkDocuments;
-  /** 전화 대행(place_call) — 운영자 + TALK_PHONE_ENABLED 일 때만 있다(lib/talk/calls-server.ts) */
+  /** 전화 대행(AI 대신 걸기 — 도구 contact_counterpart 가 PLACE_CALL_TOOL 로) — 운영자 + TALK_PHONE_ENABLED 일 때만 있다(lib/talk/calls-server.ts) */
   phone?: TalkPhone;
   /** 바깥 연동(send_text · request_signature) — INTEGRATIONS_SEND_ENABLED + 서명 열쇠일 때만 있다(lib/integrations/server.ts). 열쇠는 없다 — 카드 · 표만 만든다 */
   integrations?: TalkIntegrations;
@@ -657,7 +658,8 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   // 서류 표 체크리스트 · 사업자 확인(lib/documents/tool.ts)
   ...DOCUMENT_TOOLS,
-  PLACE_CALL_TOOL,
+  // 연락하기(전화 · 문자 · 인스타 DM · 메일 가운데 확인된 방법을 한 카드에 — lib/talk/contact-tool.ts). AI 대신 걸기(lib/phone/tool.ts PLACE_CALL_TOOL)는 이 도구가 부른다
+  CONTACT_TOOL,
   // 문자 · 알림톡 · 서명 요청 — 승인 카드만 낸다(lib/integrations/tools.ts). context.integrations 가 있을 때만 AI 에게 준다
   ...INTEGRATION_TOOLS,
   ...SCHEDULE_TOOLS,

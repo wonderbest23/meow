@@ -1,0 +1,12 @@
+{
+  "about": "연락 방법 표 한 곳 — 가게 · 업체 · 사람에게 물어볼 일이 있을 때 닿을 수 있는 방법(2026-12-12 사장님: '전화걸기보다는 두개다 보여주는게 좋을것같애 전화 / 문자 혹은 인스타DM,메일보내기등 선택지가있을경우에 말이야!! 문자는 본인핸드폰으로 보내고'). AI 는 도구 contact_counterpart(lib/talk/contact-tool.ts) 하나로 상대 · 물을 것 · 쓸 글 · 알고 있는 연락 값을 넘기고, 어떤 방법을 보일지는 코드(lib/talk/contact.ts)가 이 표로 정한다. 값(번호 · 계정 · 주소)은 손님이 대화에서 말했거나 이번 차례 검색 결과에 나온 것만 — 지어낸 값의 방법은 보이지 않는다. 방법이 둘 이상이면 한 카드에 나란히, 하나면 그 방법의 확인 단계 카드(AI 전화 하나면 예전 전화 카드 그대로). 문자 · 인스타 DM · 메일은 서버가 보내지 않는다 — 손님이 단추를 누를 때만 손님 휴대폰의 그 앱을 연다(글은 채워서). 새 방법(카카오 채널 등)은 아래 methods 에 한 줄 + needs · opens 에 맞는 코드 한 줄(lib/talk/contact.ts CONTACT_NEEDS · CONTACT_OPENERS). 규칙 시험: scripts/rule-contact-methods.test.ts",
+  "methodsAbout": "id = 방법 이름(카드 · 기록에 남는 값) · label = 방법 줄 글 · emoji = 카드 머리 · needs = 필요한 값의 꼴(CONTACT_NEEDS — phone: 걸 수 있는 한국 번호 · mobile: 휴대폰 번호(01X)만 — 02 · 031 · 070 · 15XX 같은 유선 · 대표 번호에는 문자 없음 · instagram: 인스타그램 계정 · email: 메일 주소) · field = 확인 단계 칸 이름(받는 곳) · opens = 손님 기기에서 여는 방식(CONTACT_OPENERS — tel · sms · instagram · mailto) · agent = 그 방법을 AI 가 대신 할 수 있을 때의 길(전화: 운영자 + TALK_PHONE_ENABLED + 업체 + 손님이 대화에서 말한 번호일 때만 AI 가 대신 건다 — 아니면 opens 대로 손님 휴대폰 전화 앱) · verb = 확인 단계의 여는 단추 · copies = 열기 전에 쓸 글을 복사해 둔다(그 앱에 글을 채워 여는 길이 없을 때)",
+  "methods": [
+    { "id": "call", "label": "전화", "emoji": "📞", "needs": "phone", "field": "번호", "opens": "tel", "agent": "ai_call", "verb": "전화 걸기", "copies": false },
+    { "id": "sms", "label": "문자", "emoji": "💬", "needs": "mobile", "field": "받는 번호", "opens": "sms", "verb": "문자 앱 열기", "copies": false },
+    { "id": "instagram", "label": "인스타 DM", "emoji": "📷", "needs": "instagram", "field": "계정", "opens": "instagram", "verb": "인스타 열기", "copies": true },
+    { "id": "email", "label": "메일", "emoji": "✉️", "needs": "email", "field": "받는 주소", "opens": "mailto", "verb": "메일 앱 열기", "copies": false }
+  ],
+  "textAbout": "카드 글 — 짧게(한 상태에 한 줄 + 한 단추 · 도움 글 없음 · 기술 말 없음). counterpart · ask · message · subject = 칸 이름, other = 고른 방법을 물리고 방법 줄로 돌아가는 단추, copied = 인스타 열기를 누른 뒤의 사실 한 줄(글을 복사해 둔 것은 손님이 알아야 하는 새 사실)",
+  "text": { "counterpart": "상대", "ask": "물을 것", "message": "보낼 글", "subject": "제목", "other": "다른 방법", "copied": "보낼 글을 복사해 뒀어요." }
+}

@@ -302,6 +302,120 @@
    }
   },
   {
+   "key": "contact-two",
+   "card": {
+    "kind": "contact",
+    "title": "명함 견적 문의",
+    "line": "",
+    "counterpart": "가나 인쇄",
+    "questions": [
+     "명함 200장 가격",
+     "받는 날"
+    ],
+    "message": "안녕하세요. 명함 200장 견적 부탁드려요.\n언제 받을 수 있는지도 알려 주세요.",
+    "id": "fx-contact-2",
+    "methods": [
+     {
+      "id": "call",
+      "value": "010-0000-1234"
+     },
+     {
+      "id": "sms",
+      "value": "010-0000-1234"
+     }
+    ]
+   }
+  },
+  {
+   "key": "contact-four",
+   "card": {
+    "kind": "contact",
+    "title": "명함 견적 문의",
+    "line": "",
+    "counterpart": "가나 인쇄",
+    "questions": [
+     "명함 200장 가격",
+     "받는 날"
+    ],
+    "message": "안녕하세요. 명함 200장 견적 부탁드려요.\n언제 받을 수 있는지도 알려 주세요.",
+    "id": "fx-contact-4",
+    "methods": [
+     {
+      "id": "call",
+      "value": "010-0000-1234"
+     },
+     {
+      "id": "sms",
+      "value": "010-0000-1234"
+     },
+     {
+      "id": "instagram",
+      "value": "gana_print_ex"
+     },
+     {
+      "id": "email",
+      "value": "hello@gana-print.example"
+     }
+    ],
+    "call": {
+     "number": "010-0000-1234",
+     "disclosure": "오늘창업 AI가 대신 전화드렸어요.",
+     "ticket": "fxcontactticket0001.fxcontactsignature000000001"
+    }
+   }
+  },
+  {
+   "key": "contact-one",
+   "card": {
+    "kind": "contact",
+    "title": "명함 견적 문의",
+    "line": "",
+    "counterpart": "가나 인쇄",
+    "questions": [
+     "명함 200장 가격",
+     "받는 날"
+    ],
+    "message": "안녕하세요. 명함 200장 견적 부탁드려요.\n언제 받을 수 있는지도 알려 주세요.",
+    "id": "fx-contact-1",
+    "methods": [
+     {
+      "id": "email",
+      "value": "hello@gana-print.example"
+     }
+    ]
+   }
+  },
+  {
+   "key": "contact-sms-picked",
+   "card": {
+    "kind": "contact",
+    "title": "명함 견적 문의",
+    "line": "",
+    "counterpart": "가나 인쇄",
+    "questions": [
+     "명함 200장 가격",
+     "받는 날"
+    ],
+    "message": "안녕하세요. 명함 200장 견적 부탁드려요.\n언제 받을 수 있는지도 알려 주세요.",
+    "id": "fx-contact-s",
+    "methods": [
+     {
+      "id": "call",
+      "value": "010-0000-1234"
+     },
+     {
+      "id": "sms",
+      "value": "010-0000-1234"
+     },
+     {
+      "id": "email",
+      "value": "hello@gana-print.example"
+     }
+    ],
+    "picked": "sms"
+   }
+  },
+  {
    "key": "outbound-need",
    "card": {
     "kind": "outbound",

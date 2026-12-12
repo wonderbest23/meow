@@ -2,6 +2,7 @@ import { scopeHost } from "../agent/vault-login/scope";
 import { cleanThinking } from "./thinking";
 import { cleanSettingsLinkCard } from "../agent/connection-settings";
 import { callCardHistory, cleanCallCard } from "./call-card";
+import { cleanContactCard, contactHistory } from "./contact-card";
 import { cleanOutboundCard, outboundHistory } from "../integrations/card";
 import { applyHistory, cleanApplyCard } from "../apply/card";
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
@@ -113,6 +114,7 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
     return { kind: "choice", id: card.id, title: card.title, line: card.line, question: card.question, options, chosen: card.chosen as string };
   }
   if (card.kind === "call") return cleanCallCard(card);
+  if (card.kind === "contact") return cleanContactCard(card);
   if (card.kind === "outbound") return cleanOutboundCard(card);
   if (card.kind === "apply") return cleanApplyCard(card);
   if (card.kind === "browser") { const emoji = cleanApprovalEmoji(card.emoji); return { kind: "browser", id: card.id, title: card.title, line: card.line, ...(emoji ? { emoji } : {}), ...(str(card.workId, 120) && card.workId ? { workId: card.workId } : {}), ...(isRunEnd(card.ended) ? { ended: card.ended } : {}) }; }
@@ -231,6 +233,8 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? `(화면 넘겨받기 카드: ${card.title} — 끝남)`
       : card.kind === "call"
       ? callCardHistory(card)
+      : card.kind === "contact"
+      ? contactHistory(card)
       : card.kind === "outbound"
       ? outboundHistory(card)
       : card.kind === "apply"
