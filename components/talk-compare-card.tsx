@@ -25,7 +25,7 @@ import styles from "./talk-compare-card.module.css";
  * 한 업체의 지점을 합친 줄(branches — 2026-12-11 점검 30차 10) — 업체 이름 · 알약 · 값 아래 지점마다 링크 줄(누르면 그 지점 출처). 줄 전체는 링크가 아니다(scripts/rule-pick-names-one-thing.test.ts)
  * 규칙 시험: scripts/rule-card-text-plain.test.ts · scripts/ui-rules.d/card-text-plain.mjs · scripts/talk-compare-card.test.ts · scripts/talk-compare-all.test.ts · scripts/rule-trusted-pick.test.ts · 화면 규칙 ⑲(scripts/ui-rules-compare-card.mjs) · scripts/ui-rules.d/compare-all.mjs · scripts/ui-rules.d/trusted-pick.mjs
  */
-/** 토스식 가격 줄(사진 없는 줄) — 큰 굵은 값 한 줄 + 둘레 말(괄호 · '·' 뒤)은 작고 옅게 */
+/** 토스식 가격 줄(사진 없는 줄) — 큰 굵은 값 한 줄 + 둘레 말(괄호 · '·' 뒤)은 그 아래 줄에 작고 옅게. 줄이 나뉘니 가름 '·'는 뺀다(줄 첫머리 '·' 없음 — scripts/ui-rules.d/line-break-binding.mjs) */
 function splitPrice(sub: string): [string, string] {
   const at = [sub.indexOf("("), sub.indexOf(" · ")].filter((index) => index > 0);
   if (!at.length) return [sub, ""];
@@ -43,7 +43,7 @@ function PlainRow({ item }: { item: TalkCompareItem }) {
   return <span className={styles.text} data-plain-row="">
     <span className={styles.top}><span className={styles.name} data-talk-compare-name="">{item.pick ? boundTextWithTag(item.name, <b className={styles.badge} data-talk-compare-pick="">{PICK_TEXT.badge}</b>) : boundText(item.name)}</span></span>
     {(item.sub || meta) && <span className={styles.priceRow}>
-      {item.sub ? <span className={styles.price} data-talk-compare-price="">{boundText(price, undefined, { kind: "compare", role: "price" })}{rest && <small>{boundText(rest)}</small>}</span> : <span />}
+      {item.sub ? <span className={styles.price} data-talk-compare-price="">{boundText(price, undefined, { kind: "compare", role: "price" })}{rest && <small>{boundText(rest.replace(/^·\s*/, ""))}</small>}</span> : <span />}
       {meta && <span className={styles.meta}>
         {item.reviews !== undefined && <span className={styles.reviews} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
         {item.source && <span className={styles.metaSource} data-talk-compare-source="">{item.source}</span>}

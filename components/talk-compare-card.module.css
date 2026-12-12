@@ -83,7 +83,7 @@
 .priceRow { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; min-width: 0; }
 .price { min-width: 0; color: var(--tl-ink, #000000); font-size: var(--tl-price-size, 16px); font-weight: 400; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
 .items .price [data-key-value] { font-size: inherit; font-weight: var(--tl-price-weight, 600); }
-.price small { margin-left: 4px; color: var(--tl-sub, #7a7a7a); font-size: 12px; font-weight: 400; }
+.price small { display: block; margin-top: 2px; color: var(--tl-sub, #7a7a7a); font-size: 12px; font-weight: 400; }
 .meta { flex: none; display: grid; justify-items: end; gap: 1px; max-width: 45%; min-width: 0; padding-bottom: 2px; }
 .reviews, .metaSource { max-width: 100%; overflow: hidden; color: var(--tl-sub, #7a7a7a); font-size: 12px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 :global(html[data-app-theme="dark"]) :is(.top .name, .price) { color: var(--ui-ink); }
