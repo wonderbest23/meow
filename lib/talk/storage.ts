@@ -140,6 +140,8 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     if (!str(message.id, 80) || (message.role !== "user" && message.role !== "assistant") || !str(message.text, 12_000) || typeof message.at !== "number") return [];
     const cards = (Array.isArray(message.cards) ? message.cards : []).map(cleanTalkCard).filter((card): card is TalkCard => Boolean(card)).slice(0, 4);
     const choices = (Array.isArray(message.choices) ? message.choices : []).filter((choice): choice is string => str(choice, 60) && choice.length > 0).slice(0, 5);
+    // 다음 말 제안(AI 답에만 — lib/talk/next-say.ts) — 보기 칩과 같은 모양, 셋까지
+    const next = message.role === "assistant" ? (Array.isArray(message.next) ? message.next : []).filter((say): say is string => str(say, 60) && say.length > 0).slice(0, 3) : [];
     if (!message.text.trim() && !cards.length && !(message.role === "user" && cleanFiles(message.files).length)) return [];
     const reported = (message.report ?? {}) as Record<string, unknown>;
     const site = siteFront(reported.site);
@@ -162,7 +164,7 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const thinking = message.role === "assistant" ? cleanThinking(message.thinking) : null;
     // 손님 말의 출처(둘러보기 [시작] — lib/talk/from.ts) — 손님 말에만
     const from = message.role === "user" ? cleanTalkFrom(message.from) : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(again ? { again } : {}), ...(queued.length ? { queued } : {}), ...(sendError ? { sendError } : {}), ...(sendFail ? { sendFail } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}), ...(from ? { from } : {}) }];
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(next.length ? { next } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(again ? { again } : {}), ...(queued.length ? { queued } : {}), ...(sendError ? { sendError } : {}), ...(sendFail ? { sendFail } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}), ...(from ? { from } : {}) }];
   }).slice(-TALK_KEEP);
 }
 
