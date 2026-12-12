@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ArrowUp, Mic, Plus } from "lucide-react";
 import { AgentApprovalCard, type ApprovalView } from "../../../components/agent-approval-card";
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard, type ChoiceView } from "../../../components/agent-choice-card";
@@ -208,12 +209,25 @@ export default function TalkCardsFixture() {
   const [handover, setHandover] = useState(false);
   // ?wrap=1 — 줄바꿈 장면(scripts/ui-rules.d/line-break-binding.mjs)
   const [wrap, setWrap] = useState(false);
-  useEffect(() => { const query = new URLSearchParams(window.location.search); setWrap(query.get("wrap") === "1"); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); setThinking(query.get("thinking") === "1"); setHandover(query.get("handover") === "1"); }, []);
+  // ?shot=1 — 사진용 입력창(대화 화면과 같은 dock 모양 · 동작 없음)
+  const [shot, setShot] = useState(false);
+  // ?chat=1 — 사진용 보통 대화(말풍선 여러 개 + 금액 · 가짜 글)
+  const [chat, setChat] = useState(false);
+  useEffect(() => { const query = new URLSearchParams(window.location.search); setWrap(query.get("wrap") === "1"); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); setThinking(query.get("thinking") === "1"); setHandover(query.get("handover") === "1"); setShot(query.get("shot") === "1"); setChat(query.get("chat") === "1"); }, []);
   return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread" working={status}>
     <div className={styles.stage}><div className={styles.room}><div className={styles.thread} data-talk-thread>
       <div className={styles.lines}>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>
         <div className={styles.turn} data-talk-message="assistant"><p className={styles.ai}>네, 맡을게요. 문의를 채우고 보내기 전에 여쭤볼게요.</p></div>
+        {chat && <>
+          <div className={styles.mine} data-side="me" data-chat-fixture=""><p className={styles.me} data-talk-message="user">성수동에서 작은 카페 열려고 해요</p></div>
+          <div className={styles.turn} data-side="ai" data-talk-message="assistant"><p className={styles.ai}>성수동 카페 준비 중이시군요. 건너뛰셔도 돼요.</p><p className={styles.ai}>{boundText("1. 자리는 몇 평쯤 생각하세요?\n2. 혼자 하실 건가요, 직원과 함께 하실 건가요?", "bubble")}</p></div>
+          <div className={styles.mine} data-side="me"><p className={styles.me} data-talk-message="user">15평, 혼자요</p></div>
+          <div className={styles.mine} data-side="me"><p className={styles.me} data-talk-message="user">보증금은 얼마 정도 들어요?</p></div>
+          <div className={styles.turn} data-side="ai" data-talk-message="assistant" data-chat-money=""><p className={styles.ai}>{boundText("성수동 15평 1층 상가는 보증금 3,000만~5,000만 원, 월세 250만~350만 원 정도예요. 2026년 4분기 매물 기준이에요.", "bubble")}</p><p className={styles.ai}>{boundText("권리금이 붙는 자리가 많아서, 처음 돈은 인테리어까지 합쳐 약 9,000만 원으로 잡아 두면 좋아요.", "bubble")}</p></div>
+          <div className={styles.mine} data-side="me"><p className={styles.me} data-talk-message="user">세무사도 알아봐 줘</p></div>
+          <div className={styles.turn} data-side="ai" data-talk-message="assistant"><p className={styles.ai}>네, 근처 세무사 기장료를 찾아볼게요.</p></div>
+        </>}
         {wrap && <div data-wrap-fixture="">
           {WRAP_BUBBLES.map((text, index) => <div key={index} className={styles.turn} data-wrap-bubble={index}><p className={styles.ai} data-talk-bubble="">{boundText(text, "bubble")}</p></div>)}
           <div className={styles.turn} data-wrap-compare=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={WRAP_COMPARE} /></div></div>
@@ -278,7 +292,9 @@ export default function TalkCardsFixture() {
         {KIND_SCENES.map((scene) => <div key={scene.key} className={styles.turn} data-kind-fixture={scene.key}><TalkCardView {...ours} live={scene.live !== false} onCall={none} card={scene.card} /></div>)}
         <div className={styles.turn} data-rest-fixture="compare-nophoto"><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={{ ...COMPARE, rows: [], items: COMPARE.items.map(({ image: _image, ...item }) => item) }} /></div></div>
       </div>
-    </div></div></div>
+    </div></div>
+    {shot && <div className={styles.dock}><form className={styles.composer} onSubmit={(event) => event.preventDefault()}><button type="button" className={styles.plus} aria-label="첨부"><Plus aria-hidden="true" /></button><textarea rows={1} aria-label="메시지" placeholder="무엇이든 물어보세요" readOnly /><button type="button" className={styles.mic} aria-label="음성"><Mic aria-hidden="true" /></button><button type="button" className={styles.send} aria-label="보내기"><ArrowUp aria-hidden="true" /></button></form></div>}
+    </div>
     {lock && <div data-rest-fixture="app-lock"><AppLockScreen why="" onUnlock={none} /></div>}
     {handover && <AgentHandoverScreen {...HANDOVER} />}
   </TalkFrame></div>;
