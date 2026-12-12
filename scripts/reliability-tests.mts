@@ -361,6 +361,7 @@ suites.push("rule-key-values"); // 손님이 집중해서 봐야 하는 값은 �
 suites.push("rule-contact-methods"); // 연락 방법 고르기(2026-12-12 사장님 '전화 / 문자 혹은 인스타DM,메일보내기등 선택지가있을경우에 … 문자는 본인핸드폰으로 보내고') — 표 한 곳(data/talk/contact-methods.json) · 확인된 값의 방법만 · 유선 번호에는 문자 없음 · 서버 발송 없음 · 링크 = 카드 글 · AI 전화 하나면 예전 카드
 suites.push("rule-toss-look"); // 토스식 2차(2026-12-12 사장님 승인 그림 · "응 적용하고") — 옅은 회색 대화 바탕 · 테두리 · 그림자 없는 흰 카드 r16 · 작은 표는 파랑 한 가지(+ 끝남 회색 글, 초록 · 살구 · 검정 알약 없음) · 큰 굵은 가격 · 글자 대비 4.5 · 흰 말풍선과 흰 카드 사이(값은 lib/look/ours.json toss — 참고 앱 실측과 일부러 다름) · 화면 scripts/ui-rules.d/toss-look.mjs
 suites.push("rule-next-say"); // 다음 말 제안(2026-12-12 사장님 '채팅이 끝나면 그다음 채팅을 유도하는 형태') — AI 차례가 끝났고 눌러야 할 카드 · 보기가 없으면 마지막 답 아래 다음 말 2~3개(값은 같은 응답의 suggest_next — AI 추가 호출 0) · 끝 종류 × 카드 × 값(좋음 · 없음 · 나쁨 · 낡음) 모든 칸 · 지어낸 줄 없음 · 손님 입말 · 한 줄 · 기술 말 · 하지 않는 일 · 되풀이 거름 · 보기 칩 길(기기 저장 · 서버 기록)로 다시 열어도 남음(표 data/talk/next-say.json)
+suites.push("rule-plan-numbers-one-source"); // 계획서의 판매 건수 · 남는 돈은 한 계산 결과에서만 — 숫자 띠 · 돈 장 표 · 좋은 점 · AI 참고 문장이 같은 경우 이름과 숫자(사업 6가지 + 운영 중 2), 본전은 '본전(이익 0원)'(AI 본문은 저장 전에 바꿈) — 2026-12-13 손님 눈 점검 중고 명품 가방 '한 달 31건 팔면 17만 원' vs 본문 '39건이면 86만 원'
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

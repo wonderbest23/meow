@@ -5,9 +5,9 @@ import { EVAL_CASES } from "./plan-eval/cases";
 
 // 사업계획서 품질 채점(docs/사업계획서-품질기준-최종본-2026-10-09.md) — 채점 코드가 맞게 재는지 고정 예시로 확인한다
 
-// 시험 사업 22개(유형 지도의 플랫폼·앱 추가): id가 겹치지 않고, 미분류·운영 중·값 빠짐이 섞여 있다
-assert.equal(EVAL_CASES.length, 22);
-assert.equal(new Set(EVAL_CASES.map(item => item.id)).size, 22);
+// 시험 사업 23개(유형 지도의 플랫폼·앱 추가, 2026-12-13 흑자 목표 동네 카페): id가 겹치지 않고, 미분류·운영 중·값 빠짐이 섞여 있다
+assert.equal(EVAL_CASES.length, 23);
+assert.equal(new Set(EVAL_CASES.map(item => item.id)).size, 23);
 assert.ok(EVAL_CASES.some(item => item.sector === "general") && EVAL_CASES.some(item => item.mode === "operating") && EVAL_CASES.some(item => item.answers["structure.cost"] === undefined));
 
 // 1. 막연한 고객 표현이 남으면 실패, 나이·지역이 구체적이면 통과
@@ -30,8 +30,8 @@ assert.equal(gradeCashflow(cash).pass, true);
 assert.equal(gradeCashflow("12개월 손익 추정").pass, false);
 assert.equal(markdownTables(cash)[0].length, 13, "header + 12 rows; the separator row is skipped");
 
-// 7. 본전과 대표 몫(계획서 품질 Q3, 2026-10-28): 본전 = 대표 몫 0원, 1개 더 팔 때마다 대표 몫
-assert.equal(gradePersonalLiving("본전에서 대표님이 가져가는 돈은 0원입니다. 본전을 넘겨 1개 더 팔 때마다 약 2,491원이 대표님 몫으로 남습니다.").pass, true);
+// 7. 본전과 대표 몫(계획서 품질 Q3, 2026-10-28): 본전 = 이익 0원('본전(이익 0원)', 2026-12-13), 1개 더 팔 때마다 대표 몫
+assert.equal(gradePersonalLiving("본전(이익 0원)은 사업 비용만 메우는 판매량입니다. 본전을 넘겨 1개 더 팔 때마다 약 2,491원이 대표님 몫으로 남습니다.").pass, true);
 assert.equal(gradePersonalLiving("사장님 생활비 월 200만원").pass, false, "living cost alone no longer passes");
 // 4. 부가세를 뺀 본전(3,800,000 ÷ (4,500 − 409 − 1,600) → 월 1,526개)도 일치로 본다
 assert.equal(gradeUnitEconomics("한 개에 실제 남는 돈 2,491원, 본전은 월 1,526개입니다", facts).pass, true);
