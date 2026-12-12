@@ -35,7 +35,7 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  *               retry 를 켜면 다시 해 볼 만한 실패만 걸음마다 한 번 다시 부르고, 그 걸음에 나간 글은 먼저 거둔다(lib/talk/stream-events.ts · scripts/talk-stream.test.ts)
  *   글 쓰는 도구 도구 결과가 narrated 면 그 차례의 글은 도구(코드)가 모두 쓴 것 — AI 가 앞서 쓴 글은 거둔다(retract · 가격 찾기 lib/providers/tools.ts)
  *   다음 말     AI 는 답 글과 같은 응답에서 suggest_next 로 다음 말 2~3개를 낸다 — 그 도구만 부른 걸음은 결과를 다시 주지 않고 닫는다(AI 추가 호출 없음).
- *               붙일지는 차례 끝에 코드가 판정해 next 사건으로 낸다(손님 대화 차례만 — deps.nextSay · lib/talk/next-say.ts nextSayFor · scripts/rule-next-say.test.ts)
+ *               붙일지는 차례 끝에 코드가 판정해 next 사건으로 낸다(손님 대화 차례 · 첫마디 · 결과 차례 · 예약 실행 — 사장님 2026-12-12 결정 · deps.nextSay · lib/talk/next-say.ts nextSayFor · scripts/rule-next-say.test.ts)
  *   대화 기록   손님 기기에서 온 글만 쓴다(도구 부름 · 생각 블록은 걸음 사이에만 그대로 돌려주고 손님 말을 넘어 남기지 않는다). 개인 식별 정보 모양은 가려 보낸다
  */
 export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void; /** Anthropic 서버 도구(웹 검색 — lib/talk/web-search-server.ts) */ serverTools?: Array<Record<string, unknown>>; onServerTool?(name: string): void }) => Promise<ToolTurnResult>;
@@ -43,7 +43,7 @@ export type TalkModel = (request: { system: string; tools: ToolDefinition[]; mes
 /** AI 먼저 말 앞에 두는 손님 자리 — 앱 화면에서 대화를 연 것(손님이 한 말이 아니다) */
 export const TALK_OPENED_BY_APP = "(앱 화면에서 대화를 열었어요)";
 export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string; fallback?: string; /** 차례 끝에 한 번 — 나간 글 · 낸 카드 수를 보고 덧붙일 줄을 돌려준다(없으면 빈 글) */ ensure?: (said: string, cards: number) => string; /** 이번 말에 붙인 사진 · 파일 블록(lib/talk/attach.ts attachmentBlocks) — 손님 말 앞에 놓인다 */ attachments?: TurnBlock[]; /** AI 글을 흘려보내지 않고 걸음마다 모았다가 이것을 거친 글만 한 번에 낸다(결과 차례의 숫자 대조 — lib/talk/result-cards.ts groundedSaid). 거른 글이 비면 아무것도 내지 않는다 */ guard?: (text: string) => string };
-export type TalkTurnDeps = { /** 다음 말 제안(suggest_next)을 AI 에게 주고 차례 끝에 판정한다 — 손님 대화 차례만(/api/talk). 결과 차례 · 예약 실행은 주지 않는다 */ nextSay?: boolean; model: TalkModel; system: string; tools: readonly TalkTool[]; context: TalkToolContext; maxSteps: number; /** AI 호출 다시 시도(TALK_MODEL_RETRY — 기본 꺼짐) */ retry?: boolean; /** Anthropic 서버 도구(TALK_WEB_SEARCH_ENABLED — 기본 꺼짐) */ serverTools?: Array<Record<string, unknown>> };
+export type TalkTurnDeps = { /** 다음 말 제안(suggest_next)을 AI 에게 주고 차례 끝에 판정한다 — 대화 API(손님 차례 · 결과 차례)와 예약 실행이 켠다(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩) */ nextSay?: boolean; model: TalkModel; system: string; tools: readonly TalkTool[]; context: TalkToolContext; maxSteps: number; /** AI 호출 다시 시도(TALK_MODEL_RETRY — 기본 꺼짐) */ retry?: boolean; /** Anthropic 서버 도구(TALK_WEB_SEARCH_ENABLED — 기본 꺼짐) */ serverTools?: Array<Record<string, unknown>> };
 export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: string[] };
 
 /** 지난 대화를 AI 에게 줄 모양으로 — 글만, 길이 제한, 손님 말로 시작, 개인 식별 정보 모양은 가린다 */
@@ -120,7 +120,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (reason !== "failed") final = signPromiseKept(final, signCard, Boolean(context.integrations));
     // 다음 말 — 손님이 눌러야 할 것이 없을 때만, AI 가 준 값을 거른 것만(지어내지 않는다). 값은 그 값 뒤에 AI 글이 또 나가지 않았을 때만 이 답의 것
     if (reason !== "failed" && deps.nextSay) {
-      const next = nextSayFor({ end: reason, cards: shownCards, choices: choiceShown, opening: Boolean(turn.opening), fixed: fixedAsk, final, raw: nextStep && nextStep >= textStep ? nextRaw : undefined, message: input.message, said: input.history.filter((item) => item.role === "user").map((item) => item.text).slice(-6), shown: context.lastChoices });
+      const next = nextSayFor({ end: reason, cards: shownCards, choices: choiceShown, opening: Boolean(turn.opening), report: input.fallback !== undefined, fixed: fixedAsk, final, raw: nextStep && nextStep >= textStep ? nextRaw : undefined, message: input.message, said: input.history.filter((item) => item.role === "user").map((item) => item.text).slice(-6), shown: context.lastChoices });
       if (next.says.length) emit({ type: "next", says: next.says });
       if (next.why !== "card" && next.why !== "choices") console.log("[talk]", JSON.stringify({ event: "next_say", why: next.why, shown: next.says.length, ...(next.dropped?.length ? { dropped: next.dropped.map((item) => item.why) } : {}) }));
     }

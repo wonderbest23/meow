@@ -23,7 +23,7 @@ import type { Playbook, PlaybookRun, RunLogLine, RunStatus, Schedule, ScheduleSt
  */
 type Env = Record<string, string | undefined>;
 export type RunnerIdentity = { userId: string; email: string | null; operator: boolean; /** 지금 판의 AI 국외 이전 동의가 계정에 있나 — 없으면(철회 · 판이 바뀜) AI 를 부르지 않는다 */ consented: boolean };
-export type ScheduledTurnResult = { reason: "done" | "failed" | "cost"; text: string; cards: TalkCard[]; costWon: number; agentRunId: string | null };
+export type ScheduledTurnResult = { reason: "done" | "failed" | "cost"; text: string; cards: TalkCard[]; costWon: number; agentRunId: string | null; /** 결과 답 아래 다음 말(lib/talk/next-say.ts — 엔진이 거른 값) */ next?: string[] };
 export type AgentRunPhase = "running" | "needs_human" | "done" | "failed";
 export type SweepDeps = {
   env: Env;
@@ -38,7 +38,7 @@ export type SweepDeps = {
   /** 화면 없는 대화 차례 한 번(같은 runTalkTurn — lib/schedule/turn.ts) */
   turn(input: { playbook: Playbook; schedule: Schedule; run: PlaybookRun; autonomy: AutonomyLevel; identity: RunnerIdentity }): Promise<ScheduledTurnResult>;
   /** 그 대화에 오늘창업 말 한 줄(서버 대화 기록). 기록이 꺼져 있으면 false */
-  record(ownerHash: string, planId: string | null, message: { id: string; text: string; cards: TalkCard[]; at: number }): Promise<boolean>;
+  record(ownerHash: string, planId: string | null, message: { id: string; text: string; cards: TalkCard[]; at: number; next?: string[] }): Promise<boolean>;
   /** 서버 브라우저 일의 지금 상태 · 멈추기(없으면 기다림 상한만 본다) */
   agentPhase?(run: PlaybookRun, identity: RunnerIdentity): Promise<AgentRunPhase | null>;
   stopAgent?(run: PlaybookRun, identity: RunnerIdentity): Promise<void>;
@@ -165,7 +165,7 @@ async function runOne(deps: SweepDeps, schedule: Schedule, now: Date): Promise<"
   const at = deps.now();
 
   // 그 대화에 오늘창업 말로 — 글 · 카드가 없으면 남기지 않는다
-  if (turn.text.trim() || turn.cards.length) await deps.record(playbook.ownerHash, playbook.body.planId, { id: SCHEDULE_RESULT_ID(run.id), text: turn.text, cards: turn.cards, at: at.getTime() }).catch(() => false);
+  if (turn.text.trim() || turn.cards.length) await deps.record(playbook.ownerHash, playbook.body.planId, { id: SCHEDULE_RESULT_ID(run.id), text: turn.text, cards: turn.cards, at: at.getTime(), ...(turn.next?.length ? { next: turn.next } : {}) }).catch(() => false);
 
   const status: RunStatus = turn.reason === "failed" ? "failed" : turn.reason === "cost" ? "stopped" : turn.agentRunId ? "running" : "done";
   const waitCap = at.getTime() + SCHEDULE_LIMITS.waitMs;

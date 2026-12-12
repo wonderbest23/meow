@@ -129,11 +129,13 @@ async function main() {
     const CLOSING = "구매는 안 했어요. 원하시는 모델이 있으면 말씀해 주세요!";
     const model: Model = async (request) => {
       calls += 1;
-      assert.deepEqual(request.tools.map((item) => item.name), ["show_table"], "결과 차례의 도구는 표 하나뿐(새 일 · 보기 칩 · 링크 카드 없음)");
+      // 사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩(옛 줄: 결과 차례의 도구는 표 하나뿐)
+      assert.deepEqual(request.tools.map((item) => item.name), ["show_table", "suggest_next"], "결과 차례의 도구는 표 + 다음 말뿐(새 일 · 보기 칩 · 링크 카드 없음)");
       request.onText(CLOSING);
       return say(CLOSING, [{ id: "b", name: "show_table", input: { lines: [2, 3] } }]);
     };
-    const result = await runTalkTurn({ message: TALK_REPORT_SAID, history: [], state: done.state, fallback: done.say, ensure: resultSaid(done.work!) }, { model: model as never, system: "", tools: RESULT_CARD_TOOLS, context: ctx, maxSteps: 1 });
+    // 사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩: 대화 API 처럼 다음 말을 켠 결과 차례(app/api/talk/route.ts nextSay: true)
+    const result = await runTalkTurn({ message: TALK_REPORT_SAID, history: [], state: done.state, fallback: done.say, ensure: resultSaid(done.work!) }, { nextSay: true, model: model as never, system: "", tools: RESULT_CARD_TOOLS, context: ctx, maxSteps: 1 });
     assert.equal(calls, 1, "AI 는 한 번만 부른다(비용 그대로)");
     assert.notEqual(result.reason, "steps", "걸음 상한으로 끝나지 않는다");
     const text = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
