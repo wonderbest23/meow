@@ -86,7 +86,8 @@ async function main() {
     // 알약은 줄 이름 칸 안, 이름 글 다음(이름 칸이 알약으로 끝난다) — 따로 한 줄(span)이 아니다
     // 이름 글(번호 글자 뒤) — 끝 괄호 무리 + 알약이 한 줄(TAG_LINE_EM)에 서면 무리 앞에서 줄바꿈 자리(<wbr>)를 두고 무리 통째와 알약이 한 묶음(2026-12-11 사장님이 본 375 화면 '…상수(김광택' / '세무사) [픽]' —
     // 예전 단언은 무리 안 마지막 빈칸에서 가른 모양('다라세무(이다라' / '세무사) [픽]')이었다. 무리 + 알약도 못 서는 긴 무리만 예전처럼 안에서 가른다 — 12)
-    assert.match(html, new RegExp(`data-talk-compare-name=""[^>]*>.*?다라세무<wbr/><span data-nobreak="" style="white-space:nowrap">\\(이다라 세무사\\) <b class="badge" data-talk-compare-pick="">${rank.PICK_TEXT.badge}</b></span></span><span class="sub"`), html.slice(html.indexOf("<ol"), html.indexOf("<ol") + 700));
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 사진 없는 줄은 이름 줄(.top) 다음이 큰 가격 줄(.priceRow) — 알약 묶음 규칙은 그대로
+    assert.match(html, new RegExp(`data-talk-compare-name=""[^>]*>.*?다라세무<wbr/><span data-nobreak="" style="white-space:nowrap">\\(이다라 세무사\\) <b class="badge" data-talk-compare-pick="">${rank.PICK_TEXT.badge}</b></span></span></span><span class="priceRow"`), html.slice(html.indexOf("<ol"), html.indexOf("<ol") + 700));
     const raw = renderToStaticMarkup(createElement(TalkCompareCard, { compare: card.compare }));
     // 끝 묶음이 짧으면 알약과 줄이 안 바뀌는 한 묶음(브랜드 줄 '… · 지점 3곳'), 넓으면 무리의 마지막 빈칸에서 갈라 끝 낱말과 — 어느 쪽이든 알약은 이름 칸의 마지막
     const brandHtml = renderToStaticMarkup(createElement(TalkCompareCard, { compare: { ...card.compare, items: [{ ...card.compare.items[0]!, name: "코워크시티 · 지점 3곳" }, ...card.compare.items.slice(1)] } }));

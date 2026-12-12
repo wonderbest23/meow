@@ -58,6 +58,7 @@ import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 import { talkCardParts } from "./ui-rules-talk-card-parts.mjs";
 import { personProfile } from "./ui-rules-person-profile.mjs";
 import { own } from "../lib/look/own-look.mjs";
+import { tl, tlRgb } from "../lib/look/toss.mjs";
 import { compareCardRule } from "./ui-rules-compare-card.mjs";
 import { talkExtras } from "./ui-rules-talk-extras.mjs";
 import { measuredValues } from "./ui-rules-measured-values.mjs";
@@ -240,7 +241,8 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
     if (!ai) out.push("AI 말풍선이 없어요");
     else {
       const s = cs(ai), r = ai.getBoundingClientRect();
-      if (s.backgroundColor !== rgb(M.bubble.ai)) out.push("AI 말풍선 바탕 " + s.backgroundColor + " ≠ #F4F4F4");
+      // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: AI 말풍선 바탕은 회색 대화 바탕 위 흰색(lib/look/ours.json toss --tl-bubble · 실측 M.bubble.ai 는 registry 에 그대로)
+      if (s.backgroundColor !== ${JSON.stringify(tlRgb("--tl-bubble"))}) out.push("AI 말풍선 바탕 " + s.backgroundColor + " ≠ " + ${JSON.stringify(tl("--tl-bubble"))});
       if (s.borderTopLeftRadius !== M.bubble.radius + "px") out.push("AI 말풍선 모서리 " + s.borderTopLeftRadius);
       if (s.boxShadow !== "none" || parseFloat(s.borderTopWidth)) out.push("AI 말풍선에 테두리 · 그림자가 있어요");
       if (!near(r.left, M.bubble.side)) out.push("AI 말풍선 왼쪽 " + r.left + " ≠ 12");
@@ -260,7 +262,8 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
     else {
       const s = cs(composer), r = composer.getBoundingClientRect(), b = send.getBoundingClientRect();
       if (!box.value && !near(r.height, M.input.height)) out.push("빈 입력창 높이 " + r.height + " ≠ 48");
-      if (s.borderTopLeftRadius !== M.input.radius + "px" || s.backgroundColor !== rgb(M.input.background)) out.push("입력창 " + s.borderTopLeftRadius + " · " + s.backgroundColor + " ≠ r24 · #EAEAEA");
+      // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 입력창 바탕은 흰색(lib/look/ours.json toss --tl-composer · 실측 M.input.background 는 registry 에 그대로)
+      if (s.borderTopLeftRadius !== M.input.radius + "px" || s.backgroundColor !== ${JSON.stringify(tlRgb("--tl-composer"))}) out.push("입력창 " + s.borderTopLeftRadius + " · " + s.backgroundColor + " ≠ r24 · " + ${JSON.stringify(tl("--tl-composer"))});
       if (!near(r.left, M.input.side) || !near(r.right, W - M.input.side)) out.push("입력창 좌우 " + r.left + "~" + r.right + " ≠ 16 · 화면 − 16");
       if (!near(b.width, M.input.circle) || cs(send).backgroundColor !== rgb(M.input.circleColor) || cs(send).borderTopLeftRadius !== "50%") out.push("보내기 원 " + b.width + " · " + cs(send).backgroundColor + " ≠ 35 검정 원");
       if (!near(W - M.input.side - M.input.circleInset - b.right, 0)) out.push("보내기 원이 입력창 오른쪽 안쪽 6 이 아니에요");
@@ -1320,11 +1323,14 @@ try {
       else {
         const want = (ok, what) => { if (!ok) violations.push(`${at} · ${what}`); };
         for (const [name, card] of [["답 기다릴 때", measured.waiting], ["답한 뒤(거절)", measured.answered], ["답한 뒤(승인)", measured.approved]]) {
-          want(card.radius === "28px", `${name}: 모서리 ${card.radius} ≠ 28px`);
+          // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+          want(card.radius === tl("--tl-card-radius"), `${name}: 모서리 ${card.radius} ≠ ${tl("--tl-card-radius")}`);
           want(card.border === "0px", `${name}: 테두리 ${card.border} ≠ 없음`);
           want(card.pad === "18px", `${name}: 안쪽 여백 ${card.pad} ≠ 18px`);
-          want(/rgba\(0, 0, 0, 0\.1\)/.test(card.shadow) && /12px/.test(card.shadow), `${name}: 그림자 ${card.shadow} ≠ 12px 번짐 · 약 5% 검정`);
-          want(Math.abs(card.lane - 30 - card.width) <= 1, `${name}: 너비 ${Math.round(card.width)}px ≠ 말풍선 줄 ${Math.round(card.lane)}px − 30(오른쪽을 비운다)`);
+          // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+          want(card.shadow === tl("--tl-card-shadow"), `${name}: 그림자 ${card.shadow} ≠ ${tl("--tl-card-shadow")}`);
+          // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+          want(Math.abs(card.lane - card.width) <= 1, `${name}: 너비 ${Math.round(card.width)}px ≠ 말풍선 줄 ${Math.round(card.lane)}px(--tl-card-max ${tl("--tl-card-max")})`);
           want(card.right <= width, `${name}: 오른쪽 끝 ${Math.round(card.right)}px 이 화면 밖`);
           want(card.title === "rgb(0,0,0)" && card.titleWeight >= 700, `${name}: 제목 ${card.title} · ${card.titleWeight}`);
           want(card.site === "rgb(127,127,127)" && card.label === "rgb(127,127,127)" && card.value === "rgb(0,0,0)", `${name}: 주소 ${card.site} · 이름 ${card.label} · 값 ${card.value} ≠ #7F7F7F · #7F7F7F · #000`);
@@ -1341,13 +1347,14 @@ try {
           want(card.question && measured.ai && card.question.size === measured.ai.size && card.question.color === measured.ai.color, `${name}: 질문이 카드 다음 말풍선(AI 답 모양)이 아니에요 — ${JSON.stringify(card.question)}`);
         }
         const { waiting, answered } = measured;
-        want(waiting.bg === "rgb(255,255,255)", `답 기다릴 때: 카드 바탕 ${waiting.bg} ≠ #FFF`);
+        want(waiting.bg === tlRgb("--tl-card").replace(/\s+/g, ""), `답 기다릴 때: 카드 바탕 ${waiting.bg} ≠ ${tl("--tl-card")}`);
         want(waiting.no.bg === "rgb(244,244,244)" && waiting.no.color === "rgb(219,26,29)" && waiting.no.weight === 400 && waiting.no.text === "취소", `[취소] ${JSON.stringify(waiting.no)} ≠ #F4F4F4 · #DB1A1D · 보통 굵기`);
         want(waiting.yes.bg === "rgb(0,0,0)" && waiting.yes.color === "rgb(255,255,255)" && waiting.yes.weight >= 700 && /^[가-힣]{2,3}$/.test(waiting.yes.text), `[실행] ${JSON.stringify(waiting.yes)} ≠ #000 · #FFF · 굵게 · 동사 한 단어`);
         want(!waiting.no.disabled && !waiting.yes.disabled, "답 기다릴 때: 단추가 눌려야 해요");
         /* 답한 뒤 — 거절 · 승인 두 카드의 단추 네 칸(역할 × 고름)을 모두 실측 표 값과 견준다(scripts/answered-card-cells.mjs) */
         for (const [name, card, choice] of [["답한 뒤(거절)", answered, "decline"], ["답한 뒤(승인)", measured.approved, "approve"]]) {
-          want(card.bg === "rgb(244,244,244)", `${name}: 카드 바탕 ${card.bg} ≠ #F4F4F4`);
+          // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+          want(card.bg === tlRgb("--tl-answered").replace(/\s+/g, ""), `${name}: 카드 바탕 ${card.bg} ≠ ${tl("--tl-answered")}`);
           want(card.no.disabled && card.yes.disabled, `${name}: 두 단추 모두 못 눌러야 해요`);
           for (const cell of ANSWERED_CELLS) {
             const button = card[cell.role], chosen = (cell.role === "yes") === (choice === "approve");
@@ -1359,20 +1366,24 @@ try {
         want(!/123456|010-0000-0000|4111/.test(measured.page), "민감한 값(인증번호 · 전화 · 카드 모양)이 화면에 보여요");
         /* 선택지 카드 — 명세 10 §4-2 */
         for (const [name, card] of [["선택지 고르기 전", measured.choice.waiting], ["선택지 고른 뒤", measured.choice.answered]]) {
-          want(card.bg === "rgb(244,244,244)" && card.radius === "22px" && card.pad === "8px" && card.border === "0px" && card.shadow === "none", `${name}: 묶음 ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ #F4F4F4 · 22 · 8 · 없음 · 없음`);
-          want(card.width <= 321 + 0.5 && card.right <= width, `${name}: 너비 ${Math.round(card.width)}px > 321 또는 화면 밖`);
+          // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+          want(card.bg === tlRgb("--tl-card").replace(/\s+/g, "") && card.radius === tl("--tl-card-radius") && card.pad === "8px" && card.border === "0px" && card.shadow === "none", `${name}: 묶음 ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ ${tl("--tl-card")} · ${tl("--tl-card-radius")} · 8 · 없음 · 없음`);
+          // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+          want(card.right <= width, `${name}: 너비 ${Math.round(card.width)}px 이 화면 밖(--tl-card-max ${tl("--tl-card-max")})`);
           want(card.question && card.question.size === "16px" && card.question.color === "rgb(0,0,0)" && card.question.inset === 16, `${name}: 질문이 카드 안 16 #000 · 가장자리 16 이 아니에요 — ${JSON.stringify(card.question)}`);
-          want(card.rows.length === 3 && card.rows.every((row) => row.height >= 40 && row.radius === "14px" && row.size === "16px" && row.no.w === 24 && row.no.h === 24 && row.no.bg === "rgb(242,242,242)" && row.no.color === "rgb(168,168,168)" && row.no.size === "13px"), `${name}: 줄 · 번호 칸 ${JSON.stringify(card.rows.map((row) => [row.height, row.radius, row.size, row.no]))} ≠ 40 · 14 · 16 · 24 #F2F2F2 13 #A8A8A8`);
+          want(card.rows.length === 3 && card.rows.every((row) => row.height >= 40 && row.radius === "14px" && row.size === "16px" && row.no.w === 24 && row.no.h === 24 && row.no.bg === tlRgb("--tl-card").replace(/\s+/g, "") && row.no.color === tlRgb("--tl-sub").replace(/\s+/g, "") /* 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 */ && row.no.size === "13px"), `${name}: 줄 · 번호 칸 ${JSON.stringify(card.rows.map((row) => [row.height, row.radius, row.size, row.no]))} ≠ 40 · 14 · 16 · 24 #F2F2F2 13 #A8A8A8`);
           want(card.rows.slice(1).every((row, index) => Math.abs(row.top - card.rows[index].bottom - 4) <= 0.5), `${name}: 줄 사이가 4px 이 아니에요`);
         }
         const chosenRows = measured.choice.answered.rows, openRows = measured.choice.waiting.rows;
-        want(openRows.every((row) => row.bg === "rgb(255,255,255)" && row.color === "rgb(0,0,0)" && row.opacity === "1" && !row.disabled && !row.check), `선택지 고르기 전: 흰 줄 · 검정 글 · 눌림 — ${JSON.stringify(openRows.map((row) => [row.bg, row.opacity, row.disabled]))}`);
+        want(openRows.every((row) => row.bg === tlRgb("--tl-inset").replace(/\s+/g, "") /* 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 */ && row.color === "rgb(0,0,0)" && row.opacity === "1" && !row.disabled && !row.check), `선택지 고르기 전: 흰 줄 · 검정 글 · 눌림 — ${JSON.stringify(openRows.map((row) => [row.bg, row.opacity, row.disabled]))}`);
         want(chosenRows.every((row) => row.disabled) && chosenRows.filter((row) => row.chosen).length === 1, "선택지 고른 뒤: 모든 줄을 못 누르고 고른 줄은 하나");
-        want(chosenRows.every((row) => (row.chosen ? row.bg === "rgb(255,255,255)" && row.opacity === "1" && row.check : row.opacity === "0.5" && !row.check)), `선택지 고른 뒤: 고른 줄만 흰 + ✓, 나머지 흐림 — ${JSON.stringify(chosenRows.map((row) => [row.chosen, row.opacity, row.check]))}`);
+        want(chosenRows.every((row) => (row.chosen ? row.bg === tlRgb("--tl-inset").replace(/\s+/g, "") /* 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 */ && row.opacity === "1" && row.check : row.opacity === "0.5" && !row.check)), `선택지 고른 뒤: 고른 줄만 흰 + ✓, 나머지 흐림 — ${JSON.stringify(chosenRows.map((row) => [row.chosen, row.opacity, row.check]))}`);
         /* 서버 브라우저 카드 — 명세 10 §4-3 */
         for (const [name, card] of [["브라우저 카드", measured.browser.live], ["브라우저 카드 만료", measured.browser.expired]]) {
-          want(card.bg === "rgb(244,244,244)" && card.radius === "22px" && card.pad === "18px" && card.border === "0px" && card.shadow === "none", `${name}: ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ #F4F4F4 · 22 · 18 · 없음 · 없음`);
-          want(Math.abs(card.lane - 30 - card.width) <= 1 && card.right <= width, `${name}: 너비 ${Math.round(card.width)}px ≠ 말풍선 줄 ${Math.round(card.lane)}px − 30`);
+          // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+          want(card.bg === tlRgb("--tl-card").replace(/\s+/g, "") && card.radius === tl("--tl-card-radius") && card.pad === "18px" && card.border === "0px" && card.shadow === "none", `${name}: ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ ${tl("--tl-card")} · ${tl("--tl-card-radius")} · 18 · 없음 · 없음`);
+          // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+          want(Math.abs(card.lane - card.width) <= 1 && card.right <= width, `${name}: 너비 ${Math.round(card.width)}px ≠ 말풍선 줄 ${Math.round(card.lane)}px`);
           want(card.title.size === "16px" && card.title.weight >= 700 && card.title.color === "rgb(0,0,0)", `${name}: 제목 ${JSON.stringify(card.title)} ≠ 16 굵게 #000`);
           want(card.line.size === "16px" && card.line.color === "rgb(154,154,154)" && card.line.oneLine, `${name}: 안내 ${JSON.stringify(card.line)} ≠ 16 #9A9A9A 한 줄`);
           want(Math.abs(card.thumb.ratio - 321 / 158) <= 0.03 && card.thumb.border === "1px rgb(216,216,212)" && card.thumb.radius === "0px" && card.thumb.inner === 36, `${name}: 썸네일 ${JSON.stringify(card.thumb)} ≠ 가로 꽉(안쪽 18×2) · 321:158 · 1px #D8D8D4 · 모서리 없음`);
@@ -1380,7 +1391,7 @@ try {
         const { live, expired } = measured.browser;
         want(live.open && live.open.text === "열기" && live.open.bg === "rgb(0,0,0)" && live.open.color === "rgb(255,255,255)" && live.open.weight >= 700 && live.open.height === 42 && live.open.radius >= 21 && live.open.opacity === "1", `브라우저 카드: [열기] ${JSON.stringify(live.open)} ≠ 검정 알약 42 · 흰 굵은 글`);
         want(live.line.time && /[^\s]\u00a0· \d+:\d{2}$/.test(live.line.text) && live.thumb.opacity === "1", `브라우저 카드: 경과 시간 m:ss 가 없거나 썸네일이 흐려요 — ${live.line.text}`);
-        want(!expired.open && expired.expired && expired.expired.text === "만료됨 · 다시 열기" && expired.expired.bg === "rgb(255,255,255)" && expired.expired.color === "rgb(122,122,122)" && expired.expired.height === 42 && expired.expired.radius >= 21, `브라우저 카드 만료: 흰 알약 '만료됨 · 다시 열기' 42 가 아니에요 — ${JSON.stringify(expired.expired)}`);
+        want(!expired.open && expired.expired && expired.expired.text === "만료됨 · 다시 열기" && expired.expired.bg === tlRgb("--tl-inset").replace(/\s+/g, "") /* 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 */ && expired.expired.color === "rgb(122,122,122)" && expired.expired.height === 42 && expired.expired.radius >= 21, `브라우저 카드 만료: 흰 알약 '만료됨 · 다시 열기' 42 가 아니에요 — ${JSON.stringify(expired.expired)}`);
         want(expired.reopen && expired.reopen.text === "다시 열기" && expired.reopen.color === "rgb(0,0,0)" && expired.reopen.weight >= 700 && expired.reopen.height === 42 && expired.reopen.top === expired.expired.top && expired.reopen.opacity === "1" && !expired.reopen.disabled, `브라우저 카드 만료: [다시 열기]가 알약 안 한 줄 · 검정 굵게 · 누를 수 있는 42 가 아니에요 — ${JSON.stringify(expired.reopen)}`);
         want(!expired.line.time && expired.thumb.opacity === "0.5", `브라우저 카드 만료: 경과 시간이 남았거나 썸네일이 흐리지 않아요(${expired.thumb.opacity})`);
         await check(page, "대화 카드(승인 · 선택지 · 서버 브라우저)", width);
@@ -1442,10 +1453,12 @@ try {
       else {
         const want = (ok, what) => { if (!ok) violations.push(`${at} · ${what}`); };
         const near1 = (a, b, tol = 1) => Math.abs(a - b) <= tol;
-        want(got.bg === "rgb(244, 244, 244)", `카드 바탕 ${got.bg} ≠ #F4F4F4`);
+        // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+        want(got.bg === tlRgb("--tl-card"), `카드 바탕 ${got.bg} ≠ ${tl("--tl-card")}`);
         want(near1(got.h, 56) && got.radius >= 28, `카드 ${Math.round(got.h)} · 모서리 ${got.radius} ≠ 56 · 완전 알약 28`);
         want(near1(got.w, got.lane - 30) && got.right <= width, `카드 폭 ${Math.round(got.w)} ≠ 말풍선 최대(${Math.round(got.lane)} − 30)`);
-        want(near1(got.gapTop, 2, 0.5) && near1(got.gapBottom, 2, 0.5), `앞뒤 말풍선과 ${Math.round(got.gapTop * 10) / 10} · ${Math.round(got.gapBottom * 10) / 10} ≠ 2`);
+        // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+        want(near1(got.gapTop, parseFloat(tl("--tl-bubble-card-gap")), 0.5) && near1(got.gapBottom, parseFloat(tl("--tl-bubble-card-gap")), 0.5), `앞뒤 말풍선과 ${Math.round(got.gapTop * 10) / 10} · ${Math.round(got.gapBottom * 10) / 10} ≠ ${tl("--tl-bubble-card-gap")}`);
         want(near1(got.iconLeft, 16) && near1(got.iconW, 24), `이모지 왼 ${Math.round(got.iconLeft)} · 폭 ${Math.round(got.iconW)} ≠ 16 · 24`);
         want(got.titleSize === "16px" && got.titleColor === "rgb(0, 0, 0)" && near1(got.titleGap, 8), `이름 ${got.titleSize} · ${got.titleColor} · 이모지와 ${Math.round(got.titleGap)} ≠ 16 · 검정 · 8`);
         want(got.chevColor === "rgb(122, 122, 122)" && near1(got.chevRight, 20) && near1(got.chevW, 4) && near1(got.chevH, 6), `› ${got.chevColor} · 안쪽 ${Math.round(got.chevRight)} · ${got.chevW}×${got.chevH} ≠ #7A7A7A · 20 · 4×6`);

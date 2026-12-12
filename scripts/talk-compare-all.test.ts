@@ -53,7 +53,8 @@ async function main() {
     assert.match(prop(cardCss, ".all", "margin"), new RegExp(`^${mv("compare-all/pill.gap")}px 0 0$`), "마지막 상품 줄 아래 = 실측");
     assert.equal(pxOf(prop(cardCss, ".all", "border-radius")), mv("compare-all/pill.radius"), "양끝 둥근 = 실측");
     assert.equal(prop(cardCss, ".all", "width"), "100%", "카드 안쪽 폭 가득");
-    assert.equal(prop(cardCss, ".all", "background").toUpperCase(), mv("compare-all/pill.background"), "흰 바탕(회색 카드 위)");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 흰 카드 위 옅은 회색 알약(lib/look/ours.json toss --tl-inset) — 표가 없을 때 실측 흰 바탕
+    assert.equal(prop(cardCss, ".all", "background").toUpperCase(), `VAR(--TL-INSET, ${mv("compare-all/pill.background")})`, "토스식 표 --tl-inset(표가 없으면 실측 흰 바탕)");
     assert.equal(prop(cardCss, ".all", "color").toUpperCase(), mv("compare-all/pill.color"));
   });
 

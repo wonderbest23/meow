@@ -9,14 +9,13 @@
 .card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: var(--tl-card-pad, 12px 14px); border: var(--tl-card-border, 1px solid var(--app-line)); border-radius: var(--tl-card-radius, 12px); background: var(--tl-card, var(--app-surface)); color: var(--tl-ink, var(--app-text)); word-break: keep-all; }
 .card :is(p, strong, small, span, dd, dt) { overflow-wrap: anywhere; }
 .head { display: grid; justify-self: stretch; min-width: 0; }
-.head strong { font-size: 1rem; font-weight: 700; line-height: 1.45; }
+.head strong { font-size: .9375rem; font-weight: 650; line-height: 1.45; }
 .headRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.countTag { flex: none; padding: 0 7px; border-radius: 6px; background: var(--tl-tag-quiet-bg, #f0f0f0); color: var(--tl-tag-quiet-ink, #4c4c4c); font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+.countTag { flex: none; padding: 0 7px; border-radius: 6px; background: var(--tl-tag-quiet-bg, var(--app-raised)); color: var(--tl-tag-quiet-ink, var(--app-body)); font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; }
 .rowEnd { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.rowTag { padding: 0 7px; border-radius: 6px; background: var(--tl-tag-bg, #eef4ff); color: var(--tl-tag-ink, #1b64da); font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; }
-.rowTag[data-quiet] { background: transparent; color: var(--tl-tag-quiet-ink, #8b95a1); }
-.chevron { flex: none; margin-right: -4px; color: var(--tl-chevron, #b0b8c1); }
-.row[open] .chevron { transform: rotate(90deg); }
+.rowTag { padding: 0 7px; border-radius: 6px; background: var(--tl-tag-bg, var(--app-raised)); color: var(--tl-tag-ink, var(--app-text)); font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+.rowTag[data-quiet] { background: transparent; color: var(--tl-sub, var(--app-muted)); }
+.chevron { flex: none; margin-right: -4px; color: var(--tl-chevron, var(--app-muted)); }
 .head small { color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
 .note { justify-self: stretch; margin: 0; color: var(--app-body); font-size: .8125rem; line-height: 1.5; }
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { tl } from "../lib/look/toss.mjs";
 
 /*
  * 대화 카드 안 단추는 실측 부품만(2026-12-04 사장님: "추측으로 구현하면 절대 안 돼" · "스스로 추측하거나 임의로 하지 말고 그대로 학습해").
@@ -106,7 +107,7 @@ async function main() {
   await rule("5) 보기 칩 · '이어서 해 줘' 칩 = 둘러보기 칩 실측(알약 32 · #F4F4F4 · #000 · 15 · 500) — 흰 테두리 · 점선 칩이 없다", () => {
     const talkCss = css("app/plan/talk/talk.module.css");
     const chip = block(talkCss, ".chip");
-    has(chip, "height", /32px/, "칩 32"); has(chip, "border-radius", /999px/, "알약"); has(chip, "background", /#f4f4f4/, "#F4F4F4"); has(chip, "color", /#000000/, "#000");
+    has(chip, "height", /32px/, "칩 32"); has(chip, "border-radius", /999px/, "알약"); has(chip, "background", /var\(--tl-bubble,/, `토스식 표 --tl-bubble ${tl("--tl-bubble")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 회색 바탕 위 흰 칩)`); has(chip, "color", /#000000/, "#000");
     has(chip, "font-size", /\.9375rem/, "15 = .9375rem(큰 글씨 따라감)"); has(chip, "font-weight", /500/, "굵기 500"); has(chip, "border", /0/, "테두리 없음");
     assert.ok(!/\.chip\[data-ghost\]/.test(talkCss), "점선 칩(모르겠어요)이 따로 없다");
     const explore = css("app/plan/explore/explore.module.css");

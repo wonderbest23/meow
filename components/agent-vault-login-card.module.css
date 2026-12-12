@@ -12,7 +12,7 @@
  * 대입: 카드 위아래 간격(펼침 · 접힘)은 승인 카드의 10(명세 09 §5-1) · 머리줄과 입력칸 사이 · 입력칸과 글 단추 사이 · 단추와 안내 상자 사이 12 는 같은 카드 안쪽 간격(승인 카드 단추 위 12)에서 · 안쪽 위아래 14 는 좌우 14 에서.
  * 단추 규칙은 '.card …' 아래 — 화면 틀의 '.page :is(button)' · 'button:disabled' 보다 앞서게. 못 누르는 단추도 흐리게 하지 않는다.
  */
-.card { box-sizing: border-box; display: grid; gap: 12px; width: 100%; max-width: var(--tl-card-max, calc(100% - 30px)); min-width: 0; margin: 10px 0; padding: 16px; border: 0; border-radius: var(--tl-card-radius, 22px); background: var(--tl-card, #ffffff); box-shadow: var(--tl-card-shadow, 0 2px 10px rgb(0 0 0 / .1)); color: #000000; }
+.card { box-sizing: border-box; display: grid; gap: 12px; width: 100%; max-width: var(--tl-card-max, calc(100% - 30px)); min-width: 0; margin: 10px 0; padding: 14px; border: 0; border-radius: var(--tl-card-radius, 22px); background: var(--tl-card, #ffffff); box-shadow: var(--tl-card-shadow, 0 2px 10px rgb(0 0 0 / .1)); color: #000000; }
 
 .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .globe { flex: none; color: #969696; }
@@ -60,7 +60,8 @@
 .dimTitle { font-size: 17px; }
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
-:global(html[data-app-theme="dark"]) :is(.card, .menu, .notice, .folded) { border-color: var(--ui-hair); background: var(--ui-card); box-shadow: none; }
+:global(html[data-app-theme="dark"]) :is(.menu, .notice, .folded) { border-color: var(--ui-hair); background: var(--ui-card); box-shadow: none; }
+:global(html[data-app-theme="dark"]) :is(.card) { border-color: var(--ui-hair); background: var(--tl-card, var(--ui-card)); box-shadow: none; }
 :global(html[data-app-theme="dark"]) :is(.card, .title, .card .fold, .input, .card .menuItem, .folded) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .card .social { border-color: var(--ui-hair); background: var(--ui-card); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.input, .saved, .superseded) { background: var(--ui-chip); }

@@ -357,6 +357,7 @@ suites.push("rule-pick-names-one-thing"); // 손님 대화 점검 30차(2026-12-
 suites.push("rule-reply-answers-latest"); // 손님 대화 점검 31차(2026-12-11) — 한 차례의 답은 그 차례 손님의 마지막 말에: 손님 말은 늘 마지막 글 · 바로 앞 답이 다른 사업의 가벼운 질문이고 이번 말이 다른 사업이면(둘 다 종류를 알고 겹치지 않을 때만) '앞 질문은 버림' 배경 메모(앞 질문에 답한 말 · 같은 사업엔 없음) · 답 모양을 정하는 도구 결과(첫마디 메모 · 저장 안 함 메모)는 이번 손님 말을 그대로 싣고 그 말의 사업에 답하라고 함(저장된 사업 · 앞 차례 사업 아님) · 지침 biz-start 도 같은 말
 suites.push("rule-key-values"); // 손님이 집중해서 봐야 하는 값은 굵게(2026-12-12 사장님 '가격 쪽에는 굵기 볼드 처리해서 전체적으로 가독성 높여') — 카드 종류마다 집중 값 역할 또는 없음 + 까닭(data/talk/card-text.json emphasis) · 부품 하나(components/talk-key-value.tsx) · 굵기 600 이상 · 본문색 · 한 카드 한두 가지 · 말풍선 금액은 글자 그대로 굵게
 suites.push("rule-contact-methods"); // 연락 방법 고르기(2026-12-12 사장님 '전화 / 문자 혹은 인스타DM,메일보내기등 선택지가있을경우에 … 문자는 본인핸드폰으로 보내고') — 표 한 곳(data/talk/contact-methods.json) · 확인된 값의 방법만 · 유선 번호에는 문자 없음 · 서버 발송 없음 · 링크 = 카드 글 · AI 전화 하나면 예전 카드
+suites.push("rule-toss-look"); // 토스식 2차(2026-12-12 사장님 승인 그림 · "응 적용하고") — 옅은 회색 대화 바탕 · 테두리 · 그림자 없는 흰 카드 r16 · 작은 표는 파랑 한 가지(+ 끝남 회색 글, 초록 · 살구 · 검정 알약 없음) · 큰 굵은 가격 · 글자 대비 4.5 · 흰 말풍선과 흰 카드 사이(값은 lib/look/ours.json toss — 참고 앱 실측과 일부러 다름) · 화면 scripts/ui-rules.d/toss-look.mjs
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

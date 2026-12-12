@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { COMPARE_ALL_TEXT, COMPARE_CARD_ITEMS, COMPARE_KEYCAPS, PICK_TEXT, compareHasAll, compareTotal, kindHeadAt, reviewsText, type TalkCompare, type TalkCompareItem } from "../lib/talk/compare";
 import { restVars } from "../lib/talk/cards-rest-vars";
-import { boundText } from "./bound-text";
+import { boundText, boundTextWithTag } from "./bound-text";
 import { PickName } from "./talk-pick-name";
 import { TalkCompareAll } from "./talk-compare-all";
 import styles from "./talk-compare-card.module.css";
@@ -33,13 +33,22 @@ function splitPrice(sub: string): [string, string] {
   return [sub.slice(0, cut).trim(), sub.slice(cut).trim()];
 }
 
-/** 토스식 줄 — 이름 · 픽 표(오른쪽) / 큰 가격 · 둘레 말 · 후기 수(오른쪽) / 출처(옅게) */
+/*
+ * 토스식 2차 줄(사진 없는 가격 줄 · 2026-12-12 사장님 승인) — 이름 · 픽 표(오른쪽) / 큰 굵은 가격(집중 값) · 둘레 말 작게 | 오른쪽 옅은 두 줄(후기 수 · 출처 주소).
+ * 출처는 없애지 않고 후기 수 아래 한 줄로 조용히(scripts/rule-toss-look.test.ts · scripts/ui-rules.d/toss-look.mjs)
+ */
 function PlainRow({ item }: { item: TalkCompareItem }) {
   const [price, rest] = item.sub ? splitPrice(item.sub) : ["", ""];
+  const meta = item.reviews !== undefined || item.source;
   return <span className={styles.text} data-plain-row="">
-    <span className={styles.top}><span className={styles.name} data-talk-compare-name="">{boundText(item.name)}</span>{item.pick && <b className={styles.badge} data-talk-compare-pick="">{PICK_TEXT.badge}</b>}</span>
-    {item.sub && <span className={styles.priceRow}><span className={styles.price} data-talk-compare-price="">{boundText(price)}{rest && <small>{boundText(rest)}</small>}</span>{item.reviews !== undefined && <span className={styles.reviews} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}</span>}
-    {item.source && <span className={styles.source} data-talk-compare-source="">{item.source}</span>}
+    <span className={styles.top}><span className={styles.name} data-talk-compare-name="">{item.pick ? boundTextWithTag(item.name, <b className={styles.badge} data-talk-compare-pick="">{PICK_TEXT.badge}</b>) : boundText(item.name)}</span></span>
+    {(item.sub || meta) && <span className={styles.priceRow}>
+      {item.sub ? <span className={styles.price} data-talk-compare-price="">{boundText(price, undefined, { kind: "compare", role: "price" })}{rest && <small>{boundText(rest)}</small>}</span> : <span />}
+      {meta && <span className={styles.meta}>
+        {item.reviews !== undefined && <span className={styles.reviews} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}
+        {item.source && <span className={styles.metaSource} data-talk-compare-source="">{item.source}</span>}
+      </span>}
+    </span>}
   </span>;
 }
 
@@ -69,17 +78,16 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
             <span className={styles.branchName}>{boundText(branch.name)}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
           </a>)}</span>}
         </span>;
-        if (!item.image && !item.branches) return <li key={index}>
-          {kindHeadAt(compare.items, index) && <p className={styles.kind} data-talk-compare-kind="">{boundText(item.kind!)}</p>}
-          <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-item="" data-plain=""><PlainRow item={item} /></a>
-        </li>;
+        const plain = !item.image && !item.branches;
         return <li key={index}>
           {kindHeadAt(compare.items, index) && <p className={styles.kind} data-talk-compare-kind="">{boundText(item.kind!)}</p>}
           {item.branches ? <div className={styles.item} data-talk-compare-item="" data-branches="">{text}</div>
-            : <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-item="" data-photo={item.image ? "" : undefined}>
-              {item.image && <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />}
-              {text}
-              <ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
+            : <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-item="" data-plain={plain ? "" : undefined} data-photo={item.image ? "" : undefined}>
+              {plain ? <PlainRow item={item} /> : <>
+                {item.image && <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />}
+                {text}
+                <ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
+              </>}
             </a>}
         </li>;
       })}

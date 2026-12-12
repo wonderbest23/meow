@@ -107,7 +107,8 @@ async function main() {
     assert.deepEqual(mv("call-room/room.sides"), ["them:left", "me:right"]);
     assert.match(screen, /line\.side === "me"\s*\? <div key=\{index\} className=\{talk\.mine\} data-call-line="me"><p className=\{talk\.me\}>/, "우리 AI 말 = 오른쪽(대화 화면 손님 말풍선 자리)");
     assert.match(screen, /: <div key=\{index\} className=\{talk\.turn\} data-call-line="them"><p className=\{talk\.ai\}>/, "상대 말 = 왼쪽 회색");
-    assert.equal(prop(talkCss, ".ai", "background").toUpperCase(), mv("call-room/room.themBackground"), "상대 말풍선 색 = 실측(대화 화면 AI 말풍선과 같다)");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 말풍선은 토스식 표 --tl-bubble(회색 바탕 위 흰색) — 표가 없을 때 실측 색
+    assert.equal(prop(talkCss, ".ai", "background").toUpperCase(), `VAR(--TL-BUBBLE, ${mv("call-room/room.themBackground")})`, "상대 말풍선 색 = 토스식 표(표가 없으면 실측 — 대화 화면 AI 말풍선과 같다)");
     assert.equal(prop(talkCss, ".when", "color").toUpperCase(), mv("call-room/room.timeColor"), "받은 때 · 끝 줄 회색(실측)");
     assert.match(screen, /data-call-room-start="">\{whenLine\(/); assert.match(screen, /data-call-room-end="">\{CALL_ROOM_TEXT\.end\(/);
     assert.equal(mv("call-room/room.noInput"), "none");

@@ -30,7 +30,7 @@ export function WorkChecklistCard({ card, action, busy = false, hands, children 
       <details className={styles.row} data-work-row={row.status}>
         <summary>
           <span className={styles.name}>{row.name}<small>{card.task ? [row.condition, row.where].filter(Boolean).join(" · ") : <RowFacts facts={[row.condition ? "해당하실 때만" : null, row.source, row.where]} due={row.due} />}</small></span>
-          <span className={styles.rowEnd}><b className={styles.rowTag} data-quiet={row.status === "ready" ? "" : undefined}>{row.statusLabel}</b><ChevronRight className={styles.chevron} size={18} strokeWidth={2} aria-hidden="true" /></span>
+          <span className={styles.rowEnd}><b className={styles.rowTag} data-row-tag="" data-quiet={row.status === "ready" ? "" : undefined}>{row.statusLabel}</b><ChevronRight className={styles.chevron} size={18} strokeWidth={2} aria-hidden="true" /></span>
         </summary>
         {card.task ? <RequirementDetail row={row} hands={hands} /> : <dl className={styles.detail}>
           <div><dt>요청 글</dt><dd>“{row.reason}”</dd></div>

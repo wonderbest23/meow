@@ -12,9 +12,9 @@
  *   규칙 시험: scripts/talk-card-readable.test.ts G2 · 화면 규칙 scripts/ui-rules.d/card-readable.mjs
  * 누를 때 · 사진 없는 줄: 구현(앱 코드) 23 C-9 — 값은 lib/talk/cards-rest-values.json compare(var(--rc-cmp-*)).
  */
-.card { box-sizing: border-box; width: 100%; max-width: var(--tl-card-max, calc(100% - 30px)); min-width: 0; margin: 0; padding: var(--tl-card-pad, 16px); border-radius: var(--tl-card-radius, 20px); background: var(--tl-card, #f4f4f4); color: var(--tl-ink, #000000); }
-.title { margin: 0; color: var(--tl-ink, #000000); font-size: 16px; font-weight: 700; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
-.line { margin: 4px 0 0; color: var(--tl-sub, #000000); font-size: 13px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+.card { box-sizing: border-box; width: 100%; max-width: var(--tl-card-max, calc(100% - 30px)); min-width: 0; margin: 0; padding: 16px; border-radius: var(--tl-card-radius, 20px); background: var(--tl-card, #f4f4f4); color: var(--tl-ink, #000000); }
+.title { margin: 0; color: #000000; font-size: 16px; font-weight: 600; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.line { margin: 6px 0 0; color: #000000; font-size: 15px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 .table { margin-top: 13px; }
 .head { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 7px; border-bottom: 1px solid #dbdbdb; color: #aaaaaa; font-size: 15px; line-height: 20px; }
 .rows { padding-top: 6px; }
@@ -44,7 +44,7 @@
 .name[data-pick-clip] { display: flex; align-items: center; min-width: 0; }
 .name[data-pick-clip] .nameClip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name[data-pick-clip] .badge { flex: none; }
-.chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: var(--tl-chevron, #aaaaaa); }
+.chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: #aaaaaa; }
 /* 한 업체의 지점을 합친 줄의 지점 링크 줄(30차 10) — 값 글과 같은 크기, 누르는 자리는 줄 하나(44px 미만이지만 줄 전체 폭) */
 .branches { display: grid; gap: 0; margin-top: 4px; }
 .branch { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 32px; color: #000000; font-size: 14px; line-height: 18px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
@@ -62,15 +62,16 @@
 .all:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
-:global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.card) { background: var(--tl-card, var(--ui-chip)); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.title, .line, .row .value, .item, .name, .branch) { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) .badge { background: var(--ui-ink); color: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .badge { background: var(--tl-tag-bg, var(--ui-ink)); color: var(--tl-tag-ink, var(--ui-chip)); }
 :global(html[data-app-theme="dark"]) :is(.row .key, .sub, .source, .kind) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .row[data-best] .key { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.head) { border-color: var(--ui-hair); }
-:global(html[data-app-theme="dark"]) :is(.all) { background: var(--ui-card); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.all) { background: var(--tl-inset, var(--ui-card)); color: var(--ui-ink); }
 
-/* 토스식 줄(사진 없는 가격 줄 — talk-compare-card.tsx PlainRow · lib/look/ours.json toss) — 줄 사이 넉넉한 여백 + 아주 옅은 구분선, 이름 줄 오른쪽 픽 표, 큰 굵은 가격 한 줄 + 둘레 말 · 후기 수는 작고 옅게 */
+/* 토스식 2차 줄(사진 없는 가격 줄 — talk-compare-card.tsx PlainRow · 값은 lib/look/ours.json toss · 2026-12-12 사장님 승인, 참고 앱 줄과 일부러 다르다) —
+   줄 사이 넉넉한 여백 + 아주 옅은 구분선, 이름 줄 오른쪽 픽 표, 큰 굵은 가격 한 줄 + 둘레 말은 작고 옅게, 오른쪽에 후기 수 · 출처 주소 옅은 두 줄 */
 .items:has(> li > [data-plain]) { gap: 0; margin-top: 6px; }
 .items > li:has(> [data-plain]) + li { border-top: 1px solid var(--tl-line, #e5e5e5); }
 .item[data-plain] { display: block; padding: var(--tl-row-pad, 12px) 0; }
@@ -79,8 +80,11 @@
 .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
 .top .name { flex: 1; font-size: 15px; font-weight: 600; line-height: 20px; color: var(--tl-ink, #000000); }
 .top .badge { flex: none; margin: 0; vertical-align: 0; }
-.priceRow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
-.price { min-width: 0; color: var(--tl-ink, #000000); font-size: var(--tl-price-size, 16px); font-weight: 700; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.priceRow { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; min-width: 0; }
+.price { min-width: 0; color: var(--tl-ink, #000000); font-size: var(--tl-price-size, 16px); font-weight: 400; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.price [data-key-value] { font-size: inherit; font-weight: var(--tl-price-weight, 600); }
 .price small { margin-left: 4px; color: var(--tl-sub, #7a7a7a); font-size: 12px; font-weight: 400; }
-.reviews { flex: none; color: var(--tl-sub, #aaaaaa); font-size: 12px; line-height: 17px; white-space: nowrap; }
-.item[data-plain] .source { color: var(--tl-sub, #aaaaaa); font-size: 12px; opacity: .8; }
+.meta { flex: none; display: grid; justify-items: end; gap: 1px; max-width: 45%; min-width: 0; padding-bottom: 2px; }
+.reviews, .metaSource { max-width: 100%; overflow: hidden; color: var(--tl-sub, #7a7a7a); font-size: 12px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+:global(html[data-app-theme="dark"]) :is(.top .name, .price) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.price small, .reviews, .metaSource) { color: var(--ui-sub); }

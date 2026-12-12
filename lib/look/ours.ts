@@ -11,3 +11,13 @@ export const OURS = ours;
 export function oursVars(...groups: OursGroup[]): CSSProperties {
   return Object.assign({}, ...groups.map((group) => ours[group].vars)) as CSSProperties;
 }
+
+/**
+ * 한 무리의 변수를 한 범위(scope)의 CSS 글로 — 밝은 화면은 vars, 어두운 화면(html[data-app-theme="dark"])은 varsDark 가 덮는다.
+ * 인라인 style 은 어두운 화면 규칙이 덮지 못해서, 변수가 테마마다 다른 무리(toss)는 이 글을 <style> 로 깐다(app/plan/talk/TalkFrame.tsx).
+ */
+export function oursScopeCss(group: OursGroup, scope: string): string {
+  const entry = ours[group] as { vars: Record<string, string>; varsDark?: Record<string, string> };
+  const decl = (vars: Record<string, string>) => Object.entries(vars).map(([name, value]) => `${name}:${value}`).join(";");
+  return `${scope}{${decl(entry.vars)}}${entry.varsDark ? `html[data-app-theme="dark"] ${scope}{${decl(entry.varsDark)}}` : ""}`;
+}

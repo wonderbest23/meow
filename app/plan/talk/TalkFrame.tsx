@@ -14,10 +14,10 @@ import { useFrameViewport } from "./use-frame-viewport";
 import { talkLinkAction } from "../../../lib/talk/talk-links";
 import { goTalkAction } from "./use-talk-extras";
 import styles from "./frame.module.css";
-import { oursVars } from "../../../lib/look/ours";
+import { oursScopeCss } from "../../../lib/look/ours";
 
-/* 토스식 표준(lib/look/ours.json toss) — 화면 · 카드 · 표 변수를 틀에 깐다. 빼면 카드 CSS 가 예전 값으로 돌아간다 */
-const LOOK = oursVars("toss");
+/* 토스식 2차(lib/look/ours.json toss · 2026-12-12 사장님) — 화면 · 카드 · 표 변수를 틀([data-look=toss])에 깐다(어두운 화면은 varsDark). 빼면 카드 CSS 가 예전 값으로 돌아간다 */
+const LOOK_CSS = oursScopeCss("toss", '[data-look="toss"]');
 
 export { TALK_PARTNER };
 
@@ -89,7 +89,8 @@ export function TalkFrame({ title, state, sheet, busy, working = false, planId, 
   const center = mini ? <div className={styles.who}><span className={`${styles.logo} ${styles.logoMini}`} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span></div>
     : room && heading ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-room-head=""><b className={styles.roomTitle}>{heading.title}</b><span className={styles.roomSub}>{heading.sub}</span></div>
     : working ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status=""><Link href={profile ? TALK_PROFILE_HREF : TALK_SETTINGS_HREF} className={styles.pill} aria-label={profile ? TALK_PILL_LABEL.profile : TALK_PILL_LABEL.settings} data-talk-work-pill=""><b>{TALK_PARTNER}</b></Link></div> : null;
-  return <main className={styles.page} style={LOOK} data-look="toss" ref={frameRef} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone} data-keyboard={keyboard ? "up" : undefined} onClickCapture={onLink}>
+  return <main className={styles.page} ref={frameRef} data-look="toss" data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone} data-keyboard={keyboard ? "up" : undefined} onClickCapture={onLink}>
+    <style>{LOOK_CSS}</style>
     <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>
     <div className={styles.fade} aria-hidden="true" />

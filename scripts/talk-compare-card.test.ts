@@ -38,10 +38,13 @@ async function main() {
 await check("1) 카드 모양 — 참고 앱 실측 값(캡처 16-3)", () => {
   const css = read("components/talk-compare-card.module.css");
   const card = rule(css, ".card");
-  has(card, "background", /^#f4f4f4$/i, "묶음 #F4F4F4(말풍선과 같은 회색)");
-  has(card, "border-radius", /^20px$/, "모서리 20(말풍선과 같다)");
+  // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+  has(card, "background", /^var\(--tl-card, #f4f4f4\)$/i, "묶음 = 토스식 표 --tl-card(회색 바탕 위 흰 판)");
+  // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+  has(card, "border-radius", /^var\(--tl-card-radius, 20px\)$/, "모서리 = 토스식 표 --tl-card-radius");
   has(card, "padding", /^16px$/, "안쪽 16(글 · 표 · 사진이 카드 끝에서 16)");
-  has(card, "max-width", /^calc\(100% - 30px\)$/, "폭 = 말풍선 최대 폭(375 화면에서 357)");
+  // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+  has(card, "max-width", /^var\(--tl-card-max, calc\(100% - 30px\)\)$/, "폭 = 토스식 표 --tl-card-max(표가 없으면 말풍선 최대 폭)");
   const title = rule(css, ".title");
   has(title, "font-size", /^16px$/, "제목 16"); has(title, "font-weight", /^600$/, "제목 굵게(600)"); has(title, "color", /^#000000$/i, "제목 #000");
   // 'n개 항목' 줄(실측 12 #AAAAAA)은 2026-12-11 사장님 결정으로 그리지 않는다 — 줄을 보면 아는 되풀이 글(data/talk/card-text.json · scripts/rule-card-text-plain.test.ts)

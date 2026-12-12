@@ -38,6 +38,9 @@
 /* 말풍선 */
 .turn { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 2px; min-width: 0; } /* 말풍선 → 카드도 2(같은 쪽 이어짐 — 10 §4-1 · §12-1, lib/talk/measured-values.json cardGap) · 칸 폭은 대화 폭(minmax(0, 1fr)) — 정한 폭 카드(로그인 알약 349 · 328)가 칸을 넓혀 320 폭에서 옆으로 넘치지 않게 max-width 가 대화 폭을 따른다(2026-12-11 card-text-plain ④) */
 .turn:empty { display: none; }
+/* 토스식 2차(lib/look/ours.json toss --tl-bubble-card-gap · 2026-12-12 사장님 승인) — 흰 AI 말풍선과 흰 카드가 붙으면 한 덩어리로 보여서 둘 사이만 띄운다(말풍선끼리 2 · 묶음 모서리는 그대로). 참고 앱 cardGap 2 와 일부러 다르다 · 화면 규칙 scripts/ui-rules.d/toss-look.mjs */
+.ai + :not(.ai):not([data-talk-thinking]):not(.receipt), :not(.ai):not([data-talk-thinking]) + .ai { margin-top: calc(var(--tl-bubble-card-gap, 2px) - 2px); }
+.run > :not(.ai) + .ai { margin-top: var(--tl-bubble-card-gap, 2px); } /* .run 안은 블록 흐름이라 카드 아래 2 와 겹친다 — 사이 전체를 준다 */
 .ai { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: var(--tl-bubble, #f4f4f4); color: var(--tl-ink, #000000); font-size: 1rem; font-weight: 400; line-height: 1.1875rem; white-space: pre-wrap; text-wrap: pretty; }
 .turn[data-failed] .ai { color: #7a7a7a; }
 /* AI 말풍선 연달아(같은 쪽 2 간격) — 위 · 아래 이웃(말풍선 · 카드)이 있는 쪽 왼쪽 모서리만 6, 바깥은 20(참고 앱 캡처 16-3 · 12-1-e · 12-5-a 등 픽셀, lib/talk/measured-values-5.json bubbleGroup).
@@ -230,7 +233,9 @@
 .starter { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: 0 14px; border: 1px solid #e0e0e0; border-radius: 20px; background: transparent; color: #4c4c4c; font: inherit; font-size: .9375rem; text-align: left; cursor: pointer; }
 
 /* 어두운 화면 테마 — 참고 앱 실측은 밝은 화면만이라, 어두운 테마에서는 같은 자리에 --app-* 토큰을 쓴다 */
-:global(html[data-app-theme="dark"]) .stage :is(.ai, .band, .composer) { background: var(--app-raised); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.band) { background: var(--app-raised); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.ai) { background: var(--tl-bubble, var(--app-raised)); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.composer) { background: var(--tl-composer, var(--app-raised)); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.composer textarea, .plus, .mic, .receipt, .when) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.chip, .menu, .rewind, .attach) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .latest { color: var(--app-text); }

@@ -5,6 +5,7 @@ import { browserElapsed } from "../lib/agent/elapsed";
 import { keptPlace } from "../lib/talk/kept-place";
 import { BROWSER_REOPEN_SAID, pressOnce, reopenAsked } from "../lib/talk/reopen";
 import { stillFrame } from "../lib/agent/remote/still";
+import { tl } from "../lib/look/toss.mjs";
 
 /*
  * 대화 카드 규칙(승인 카드 말고 나머지) — 참고 앱 화면을 재서 만든 명세(저장소 밖 명세 10 「화면 전수 실측」 4장)를 PR 마다 지킨다.
@@ -38,15 +39,16 @@ const part = (source: string, name: string) => { const from = source.indexOf(`fu
 async function main() {
   await rule("1) 4-2 선택지 카드 — 회색 묶음 · 질문은 카드 안 · 흰 줄 40 + 번호 칸 · 고르면 ✓ · 나머지 흐림 · 손님 말풍선 자동", () => {
     const card = block(choiceCss, ".card");
-    has(card, "background", /#f4f4f4/, "묶음 #F4F4F4"); has(card, "max-width", /321px/, "너비 321"); has(card, "border-radius", /22px/, "r22"); has(card, "padding", /8px/, "안쪽 8");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+    has(card, "background", /var\(--tl-card,/, `묶음 = 토스식 표 --tl-card ${tl("--tl-card")}`); has(card, "max-width", /var\(--tl-card-max,/, `너비 = 토스식 표 --tl-card-max ${tl("--tl-card-max")}`); has(card, "border-radius", /var\(--tl-card-radius,/, `모서리 = 토스식 표 --tl-card-radius ${tl("--tl-card-radius")}`); has(card, "padding", /8px/, "안쪽 8");
     assert.ok(!/border:\s*[1-9]|box-shadow/.test(card), "묶음에 테두리 · 그림자 없음");
     const question = block(choiceCss, ".question");
     has(question, "font-size", /16px/, "질문 16"); has(question, "color", /#000000/, "질문 #000"); has(question, "padding", /8px/, "질문은 가장자리에서 8 + 8 = 16");
     has(block(choiceCss, ".rows"), "gap", /4px/, "줄 사이 4");
     const row = block(choiceCss, ".card .rows button");
-    has(row, "min-height", /40px/, "줄 40"); has(row, "border-radius", /14px/, "줄 r14"); has(row, "background", /#ffffff/, "흰 줄"); has(row, "font-size", /16px/, "보기 16"); has(row, "color", /#000000/, "보기 #000");
+    has(row, "min-height", /40px/, "줄 40"); has(row, "border-radius", /14px/, "줄 r14"); has(row, "background", /var\(--tl-inset,/, `줄 = 토스식 표 --tl-inset ${tl("--tl-inset")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 흰 카드 위 옅은 회색 줄)`); has(row, "font-size", /16px/, "보기 16"); has(row, "color", /#000000/, "보기 #000");
     const no = block(choiceCss, ".no");
-    has(no, "width", /24px/, "번호 칸 24"); has(no, "height", /24px/, "번호 칸 24"); has(no, "background", /#f2f2f2/, "번호 칸 #F2F2F2"); has(no, "color", /#a8a8a8/, "번호 #A8A8A8"); has(no, "font-size", /13px/, "번호 13");
+    has(no, "width", /24px/, "번호 칸 24"); has(no, "height", /24px/, "번호 칸 24"); has(no, "background", /var\(--tl-card,/, `번호 칸 = 토스식 표 --tl-card ${tl("--tl-card")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 옅은 회색 줄 위 흰 칸)`); has(no, "color", /var\(--tl-sub,/, `번호 = 토스식 표 --tl-sub ${tl("--tl-sub")}(같은 결정)`); has(no, "font-size", /13px/, "번호 13");
     // 고른 뒤 — 모두 못 누름, 고른 줄은 흰 그대로 + ✓, 나머지는 흐림 .5(앱 코드 textSecondary #000 50%)
     has(block(choiceCss, ".card .rows button:disabled"), "opacity", /1 !important/, "고른 줄은 흐리지 않는다(전역 button:disabled 를 이긴다)");
     has(block(choiceCss, ".card[data-answered] .rows button:not([data-chosen])"), "opacity", /\.5 !important/, "나머지 줄은 흐림");
@@ -67,7 +69,8 @@ async function main() {
 
   await rule("2) 4-3 서버 브라우저 카드 — 회색 말풍선 · 제목 · 안내 한 줄 + 경과 시간 · 썸네일 321:158 · 검정 [열기], 끝나면 흐린 썸네일 · 흰 '만료됨'", () => {
     const card = block(browserCss, ".card");
-    has(card, "background", /#f4f4f4/, "#F4F4F4"); has(card, "border-radius", /22px/, "r22"); has(card, "padding", /18px/, "안쪽 18"); has(card, "max-width", /calc\(100% - 30px\)/, "너비 = AI 말풍선 최대(승인 카드와 같은 값)");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+    has(card, "background", /var\(--tl-card,/, `토스식 표 --tl-card ${tl("--tl-card")}`); has(card, "border-radius", /var\(--tl-card-radius,/, `토스식 표 --tl-card-radius ${tl("--tl-card-radius")}`); has(card, "padding", /18px/, "안쪽 18"); has(card, "max-width", /var\(--tl-card-max,/, "너비 = 토스식 표 --tl-card-max(승인 카드와 같은 값)");
     assert.ok(!/border:\s*[1-9]|box-shadow/.test(card), "테두리 · 그림자 없음(회색 말풍선)");
     const title = block(browserCss, ".title");
     has(title, "font-size", /16px/, "제목 16"); has(title, "font-weight", /700/, "굵게"); has(title, "color", /#000000/, "#000");
@@ -82,7 +85,7 @@ async function main() {
     // 끝/만료
     has(block(browserCss, ".card[data-expired] .thumb"), "opacity", /\.5/, "끝나면 썸네일 흐림(앱 코드 textSecondary .5)");
     const expired = block(browserCss, ".expired");
-    has(expired, "height", /42px/, "같은 자리 · 같은 높이"); has(expired, "background", /#ffffff/, "흰 알약"); has(expired, "border-radius", /999px/, "알약");
+    has(expired, "height", /42px/, "같은 자리 · 같은 높이"); has(expired, "background", /var\(--tl-inset,/, `알약 = 토스식 표 --tl-inset ${tl("--tl-inset")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 흰 카드 위 옅은 회색 알약)`); has(expired, "border-radius", /999px/, "알약");
     assert.match(browserTsx, />만료됨</, "'만료됨'");
     assert.match(browserTsx, /!expired && since \? <span className=\{styles\.time\}/, "끝나면 경과 시간이 사라진다");
     assert.match(browserTsx, /\{`\\u00a0· \$\{browserElapsed\(since, now\)\}`\}/, "'안내 · m:ss' 사이 띄어쓰기는 줄 안(flex)에서 사라지지 않는 빈칸으로(2026-12-04 캡처에서 '주세요· 0:02'로 붙어 보였다)");

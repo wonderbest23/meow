@@ -10,6 +10,7 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
 import { FakeWeb } from "./agent-general-fake";
 import { FULL_VAULT } from "./agent-run-fake";
 import { assertNoSecrets } from "./lib/no-secrets";
+import { tl } from "../lib/look/toss.mjs";
 
 /*
  * 승인 카드 규칙 — 참고 앱 화면을 재서 만든 명세(저장소 밖 명세 09 「승인 카드 실측 2026-12-04」)를 PR 마다 지킨다.
@@ -68,10 +69,14 @@ async function main() {
     assert.ok(runCard.indexOf("if (approval) {") < runCard.indexOf("if (inline) return <section"), "승인 카드는 작업 카드(틀)보다 먼저 정해진다");
     const card = block(cardCss, ".card");
     assert.match(card, /border:\s*0/, "카드 테두리 없음");
-    assert.match(card, /background:\s*#ffffff/i, "카드 흰 바탕");
-    assert.match(card, /border-radius:\s*28px/, "모서리 28(§5-1)"); assert.match(card, /padding:\s*18px/, "안쪽 18");
-    assert.match(card, /box-shadow:\s*0 2px 12px rgb\(0 0 0 \/ \.1\)/, "그림자 약 12 번짐 · 카드 옆 약 5% 검정 · 아래가 조금 더 진함");
-    assert.match(card, /max-width:\s*calc\(100% - 30px\)/, "너비 = AI 말풍선 최대 너비(오른쪽을 비운다)");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+    assert.ok(/background:\s*var\(--tl-card,/.test(card) && tl("--tl-card") === "#ffffff", "카드 흰 바탕(토스식 표 --tl-card)");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+    assert.match(card, /border-radius:\s*var\(--tl-card-radius,/, "모서리 = 토스식 표 --tl-card-radius"); assert.match(card, /padding:\s*18px/, "안쪽 18");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+    assert.ok(/box-shadow:\s*var\(--tl-card-shadow,/.test(card) && tl("--tl-card-shadow") === "none", "그림자 = 토스식 표 --tl-card-shadow(없음)");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+    assert.match(card, /max-width:\s*var\(--tl-card-max,/, "너비 = 토스식 표 --tl-card-max");
     assert.ok(!/--app-(accent|primary)|blue|#2563eb|#3b82f6/i.test(cardCss), "파란 색(강조 · 주 색)을 쓰지 않는다");
     assert.ok(!/border(?!:\s*0)|box-shadow:\s*0 0 0/.test(block(runCss, ".approval")), "승인 차례의 감싸개에 테두리가 없다");
   });
@@ -121,7 +126,8 @@ async function main() {
     assert.equal((cardCode.match(/disabled=\{Boolean\(chosen\)\}/g) ?? []).length, 2, "두 단추 모두 답한 뒤 못 누른다");
     assert.match(cardCode, /chosen === choice \? <span aria-hidden="true">✓ <\/span>/, "고른 쪽에 ✓");
     assert.ok(/\{mark\("decline"\)\}/.test(cardCode) && /\{mark\("approve"\)\}/.test(cardCode));
-    assert.match(block(cardCss, ".card[data-answered]"), /background:\s*#f4f4f4/i, "답한 카드는 #F4F4F4");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
+    assert.match(block(cardCss, ".card[data-answered]"), /background:\s*var\(--tl-answered,/, "답한 카드는 토스식 표 --tl-answered");
     // 답한 단추 색(역할 × 고름 네 칸)은 실측 표에서 읽어 견준다 — scripts/rule-answered-card-cells.test.ts
     // app/globals.css 의 'button:disabled { opacity: .46 !important }' 를 이겨야 한다 — !important 없이는 #7A7A7A 가 #BCBCBC 로 보인다(미리보기에서 겪음)
     assert.match(block(cardCss, ".card .buttons button:disabled"), /opacity:\s*1 !important/, "못 누르는 단추도 흐리게 하지 않는다");

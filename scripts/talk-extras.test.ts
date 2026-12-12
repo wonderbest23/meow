@@ -284,7 +284,7 @@ async function main() {
     const css = read("app/plan/talk/talk.module.css"), L = M.link;
     const rule_ = (selector: string) => { const hit = css.match(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`)); assert.ok(hit, `${selector} 규칙`); return hit![2]; };
     const card = rule_(".link"), picture = rule_(".link img"), row = rule_(".linkRow"), imageRow = rule_(".link[data-image] .linkRow"), icon = rule_(".linkRow svg"), title = rule_(".linkText strong"), domain = rule_(".linkText small");
-    assert.match(card, new RegExp(`width: ${L.width}px;`)); assert.match(card, new RegExp(`border-radius: ${L.radius}px;`)); assert.match(card, new RegExp(`background: ${L.background.toLowerCase()};`));
+    assert.match(card, new RegExp(`width: ${L.width}px;`)); assert.match(card, new RegExp(`border-radius: ${L.radius}px;`)); assert.match(card, new RegExp(`background: var\\(--tl-card, ${L.background.toLowerCase()}\\);`), "바탕 = 토스식 표 --tl-card(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 · 실측 값은 표가 없을 때)");
     assert.match(rule_(".link[data-image]"), new RegExp(`padding: ${L.imageInset}px ${L.imageInset}px 0; border-radius: ${L.imageRadius}px;`));
     assert.match(picture, new RegExp(`height: ${L.picture}px; border-radius: ${L.pictureRadius}px;`));
     assert.match(row, new RegExp(`gap: ${L.textLeft - L.iconLeft - L.icon}px; height: ${L.height}px; padding: 0 ${mv("doc10/12-24/textRight.gap")}px 0 ${L.iconLeft}px;`), "글 오른쪽 여백 = 실측 12-24");

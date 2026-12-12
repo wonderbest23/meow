@@ -19,6 +19,7 @@ const hexRgb = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); retur
 /** 승인 카드 원본 링크 줄 — 실측 표에서(act/2b-cart/card.link.*) */
 const LINK = { color: hexRgb(mv("act/2b-cart/card.link.color")), size: `${mv("act/2b-cart/card.link.fontSize")}px`, weight: mv("act/2b-cart/card.link.weight") };
 
+import { tl, tlRgb } from "../lib/look/toss.mjs";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 잰 단추 모양 — 이름: 맞는지 보는 함수 */
@@ -36,7 +37,8 @@ const PROFILES = {
   "금고 로그인 [로그인]": (b) => b.vault === "pending" && (b.bg === "rgb(0,0,0)" || b.bg === "rgb(192,192,192)") && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 44 && b.pill,
   "금고 로그인 보호 안내 줄": (b) => b.vault === "pending" && b.bg === "rgb(255,255,255)" && b.color === "rgb(153,153,153)" && b.size === "13px" && b.radius === 12 && b.height >= 50,
   "금고 로그인 접힌 알약": (b) => b.vault === "folded" && b.bg === "rgb(255,255,255)" && b.color === "rgb(0,0,0)" && b.height === 52 && b.pill,
-  "둘러보기 칩": (b) => b.bg === "rgb(244,244,244)" && b.color === "rgb(0,0,0)" && b.height === 32 && b.size === "15px" && b.weight === 500 && b.pill,
+  // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 회색 대화 바탕 위 흰 칩(lib/look/ours.json toss --tl-bubble · 실측 #F4F4F4 는 registry 에 그대로)
+  "둘러보기 칩": (b) => b.bg === tlRgb("--tl-bubble").replace(/\s+/g, "") && b.color === "rgb(0,0,0)" && b.height === 32 && b.size === "15px" && b.weight === 500 && b.pill,
 };
 
 async function measure(page) {
@@ -78,7 +80,8 @@ export async function talkCardParts(page, base, width, mobile, violations) {
       if (button.opacity !== "1" && !button.choiceRow) violations.push(`${where} · ${button.where} '${button.text}': 단추가 흐려요(opacity ${button.opacity})`);
     }
     const { plan } = found;
-    if (plan.radius !== "28px" || plan.bg !== "rgb(255,255,255)") violations.push(`${where} · 사업계획서 만들기: 승인 카드 틀(흰 · r28)이 아니에요 — ${plan.bg} · ${plan.radius}`);
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 승인 카드 틀 = 토스식 표(--tl-card · --tl-card-radius)
+    if (plan.radius !== tl("--tl-card-radius") || plan.bg !== tlRgb("--tl-card").replace(/\s+/g, "")) violations.push(`${where} · 사업계획서 만들기: 승인 카드 틀(${tl("--tl-card")} · ${tl("--tl-card-radius")})이 아니에요 — ${plan.bg} · ${plan.radius}`);
     if (!plan.order || plan.no !== "취소") violations.push(`${where} · 사업계획서 만들기: [취소]가 왼쪽 · 실행이 오른쪽이 아니에요`);
     if (plan.tag !== "만들기 전" || /상태/.test(plan.text)) violations.push(`${where} · 사업계획서 만들기: 제목 옆 표 '만들기 전'이 아니에요(표 '${plan.tag}') · 또는 '상태' 칸이 있어요`);
     if (!plan.question) violations.push(`${where} · 사업계획서 만들기: 질문이 카드 다음 말풍선이 아니에요`);

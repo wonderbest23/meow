@@ -322,7 +322,7 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
   await rule("대화 안 미니앱 카드 = 참고 앱 실측 12-1-f(#F4F4F4 · 56 · 알약 28 · 말풍선 최대 폭 · 이모지 24 · 이름 16 · › #7A7A7A 안쪽 20) · 문서 카드(대입: 같은 알약) · 그림 카드(대입: 12-11 캡처 그림) — scripts/artifacts-archive.test.ts", () => {
     const M = ARTIFACT_MEASURED.miniappCard, css = read("app/plan/talk/artifact-card.module.css").replace(/\/\*[\s\S]*?\*\//g, ""), view = read("app/plan/talk/ArtifactCard.tsx");
     const card = /\.card \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    assert.match(card, /background: #f4f4f4/i); assert.match(card, new RegExp(`height: ${M.height}px`)); assert.match(card, new RegExp(`border-radius: ${M.radius}px`));
+    assert.match(card, /background: var\(--tl-card, #f4f4f4\)/i, "바탕 = 토스식 표 --tl-card(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 · 표가 없을 때 실측)"); assert.match(card, new RegExp(`height: ${M.height}px`)); assert.match(card, new RegExp(`border-radius: ${M.radius}px`));
     assert.match(card, new RegExp(`padding: 0 ${M.padRight}px 0 ${M.padLeft}px`)); assert.match(card, /width: calc\(100% - 30px\)/, "폭 = AI 말풍선 최대(.ai 와 같은 식)");
     assert.match(read("app/plan/talk/talk.module.css"), /\.ai \{[^}]*max-width: calc\(100% - 30px\)/);
     assert.match(css, new RegExp(`\\.icon \\{[^}]*width: ${M.icon}px`)); assert.match(css, new RegExp(`\\.title \\{[^}]*margin-left: ${M.iconGap}px[^}]*font-size: ${M.title}px; font-weight: ${M.titleWeight}`));
