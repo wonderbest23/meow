@@ -12,6 +12,7 @@ import { TALK_USAGE_BUCKET } from "../prefs/usage";
 import type { BusinessStore } from "./business";
 import { TALK_USAGE_KIND, talkMaxOutputTokens, talkModel, talkModelTakesFallbacks } from "./config";
 import type { TalkModel } from "./engine";
+import { NEXT_SAY_FILL, type NextSayFill } from "./next-say-fill";
 import { talkGate, type TalkIdentity } from "./gate";
 import type { TalkAdmissionDeps } from "./service";
 import type { TalkToolContext } from "./tools";
@@ -69,6 +70,18 @@ export function talkModelCall(config: LLMConfig, context: Pick<TalkToolContext, 
     system: request.system, tools: request.tools, messages: request.messages, onText: request.onText, serverTools: request.serverTools, onServerTool: request.onServerTool,
     maxOutputTokens: talkMaxOutputTokens(), effort: "low", kind: TALK_USAGE_KIND, timeoutMs: 60_000, signal, fallbacks: talkModelTakesFallbacks(config.model),
   }));
+}
+
+/**
+ * 다음 말 채우기 호출 — 같은 Anthropic 열쇠에 표의 가장 싼 모델(data/talk/next-say.json fill.model), 제안 도구 강제, 짧은 시간 제한.
+ * 사용량 기록은 따로 센 이름(fill.kind)으로 지금 사업에 붙인다 — 사업별 하루 무료 AI 비용 상한이 이 값도 센다. 손님 하루 대화 수 · 검색 수는 건드리지 않는다(입장 때 말 하나에 한 번 세는 것 그대로)
+ */
+export function talkNextSayFill(config: LLMConfig, context: Pick<TalkToolContext, "ownerHash" | "planId">, signal: AbortSignal): NextSayFill {
+  return { call: (request) => withUsageContext({ planId: context.planId ?? undefined, ownerHash: context.ownerHash }, () => streamToolTurn({ ...config, model: request.model }, {
+    system: request.system, tools: request.tools, messages: request.messages, toolChoice: request.toolChoice,
+    maxOutputTokens: request.maxOutputTokens, effort: "low", kind: request.kind, timeoutMs: NEXT_SAY_FILL.timeoutMs,
+    signal: typeof AbortSignal.any === "function" ? AbortSignal.any([signal, request.signal]) : request.signal,
+  })) };
 }
 
 export const talkRemoteAvailable = (identity: TalkIdentity) => agentRemoteStatus(identity, agentDeps).remote;

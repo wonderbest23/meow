@@ -44,6 +44,11 @@ export type ToolTurnParams = {
   serverTools?: Array<Record<string, unknown>>;
   /** 서버 도구가 돌기 시작할 때(server_tool_use 블록 시작) — 상태 한 줄을 내는 데만 쓴다 */
   onServerTool?: (name: string) => void;
+  /**
+   * 도구 강제(tool_choice tool) — 다음 말 채우기(lib/talk/next-say-fill.ts)만 쓴다. 받는 모델에만(Haiku 5.5 — Sonnet 5.5 · Opus 5.5 는 400).
+   * 강제 도구 호출은 생각 없이 도구부터 쓰므로 max_tokens 에 생각 몫을 더하지 않는다(claude-api 문서 Migrating to Claude Haiku 5.5 'Forced tool calls skip thinking')
+   */
+  toolChoice?: { type: "tool"; name: string };
 };
 
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
@@ -64,13 +69,14 @@ export function toolTurnBody(model: string, params: ToolTurnParams) {
   const effort = params.effort ?? "low";
   return {
     model,
-    max_tokens: params.maxOutputTokens + THINKING_HEADROOM[effort],
+    max_tokens: params.maxOutputTokens + (params.toolChoice ? 0 : THINKING_HEADROOM[effort]),
     stream: true,
     output_config: { effort },
     system: [{ type: "text", text: params.system, cache_control: { type: "ephemeral" } }],
     tools: [...params.tools.map((tool) => ({ ...tool, eager_input_streaming: true })), ...(params.serverTools ?? [])],
     messages: withTailCache(params.messages),
     ...(params.fallbacks ? { fallbacks: "default" } : {}),
+    ...(params.toolChoice ? { tool_choice: params.toolChoice } : {}),
   };
 }
 

@@ -15,7 +15,7 @@ import { normalizeAutonomy, type AutonomyLevel } from "../prefs/autonomy";
 import { talkMaxSteps, talkModel } from "../talk/config";
 import type { TalkIdentity } from "../talk/gate";
 import { talkHistoryServer } from "../talk/history-server";
-import { talkModelCall, talkModelConfig, talkStore } from "../talk/server";
+import { talkModelCall, talkModelConfig, talkNextSayFill, talkStore } from "../talk/server";
 import { playbookRunCostCapWon, scheduleEnabled } from "./config";
 import { activityStoreFor, memoryActivityStore, memoryNoticeSettings, noticeSettingsFor, type ActivityStore, type NoticeSettingsStore } from "./notices";
 import { flushActivityMail, sweepSchedules, type RunnerIdentity, type SweepDeps } from "./runner";
@@ -97,6 +97,8 @@ export function sweepDeps(now: () => Date = () => new Date()): SweepDeps {
       const model = talkModelCall(config, { ownerHash: playbook.ownerHash, planId: playbook.body.planId }, signal);
       return scheduledTurn({ playbook, schedule, autonomy }, {
         model, store: talkStore, now, maxSteps: talkMaxSteps(), costCapWon: playbookRunCostCapWon(), costOf: (answer) => costWon(talkModel(), answer.usage),
+        // 다음 말 채우기 — 첫 호출이 제안을 빠뜨리면 가장 싼 모델로 한 번(lib/talk/next-say-fill.ts · 값은 한 번에 1원 아래라 실행 비용 상한 셈에는 넣지 않는다)
+        fill: talkNextSayFill(config, { ownerHash: playbook.ownerHash, planId: playbook.body.planId }, signal),
         // 서버 브라우저 일 — /api/agent/* 와 같은 문 · 하루 상한, 자율 단계는 이 실행의 단계(min(계정, 절차))
         work: remote ? { async start(spec, level) { const result = await startAgentRun(agent, spec, { ...agentDeps, readAutonomy: async () => level }); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const, message: result.body.error.message }; } } : null,
       });

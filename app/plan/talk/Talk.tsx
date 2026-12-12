@@ -372,7 +372,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
           if (event.type === "activity") { setActivityTick((tick) => tick + 1); setToolUsed(Boolean(event.toolUsed)); }
           if (event.type === "activity") setActivity(event.state === "thinking" || event.state === "tool" || event.state === "retrying" ? String(event.label ?? "").slice(0, 20) : "");
           // 답 글이 오는 동안은 '입력 중…', 카드가 뜨면 상태 줄이 사라진다(실측 16 · 10 §12-9 — lib/agent/status-words.ts)
-          else if (event.type === "text" || event.type === "retract" || event.type === "assistant" || event.type === "system") { if (event.type === "text") { setActivity(STATUS_WORDS.typing); } patch(reply.id, (message) => talkStreamText.message(message, event, stream)); }
+          else if (event.type === "text" || event.type === "retract" || event.type === "assistant" || event.type === "system") { if (event.type === "text") { setActivity(STATUS_WORDS.typing); } else if (event.type === "assistant") setActivity(""); patch(reply.id, (message) => talkStreamText.message(message, event, stream)); }
           else if (event.type === "card") { setActivity(""); patch(reply.id, (message) => ({ ...message, cards: [...(message.cards ?? []), event.card] })); }
           else if (event.type === "choices") patch(reply.id, (message) => ({ ...message, choices: event.options }));
           else if (event.type === "next") patch(reply.id, (message) => ({ ...message, next: event.says }));
