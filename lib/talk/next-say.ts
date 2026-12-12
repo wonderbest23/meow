@@ -9,7 +9,7 @@ import type { TalkCard } from "./protocol";
  *         빠뜨렸거나(missing) 거른 뒤 모자라면(bad) 확정 답 뒤 가장 싼 모델로 채우기 호출 한 번(표 fill · lib/talk/next-say-fill.ts)
  *   판정  붙일지는 코드가 차례 끝에 정한다(nextSayFor) — 끝 종류 · 이 차례의 카드 · 보기 칩 · 값 있음/없음/나쁨. 표는 data/talk/next-say.json 한 곳
  *         사업 첫마디 · 결과 차례 · 예약 실행에도 붙는다(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩). 첫마디 · 결과는 서버 기록 줄의 까닭 이름만 다르다(opening · report)
- *   거름  손님 입말 · 한 줄 · 서로 다름 · 방금 손님 말 · 직전 제안과 다름 · 기술 말 없음 · 우리가 하지 않는 일 없음(cleanNextSays). 지어낸 줄로 채우지 않는다
+ *   거름  손님 입말 · 한 줄 · 서로 다름 · 방금 손님 말 · 직전 제안과 다름 · 기술 말 없음 · 우리가 하지 않는 일 없음 · 손님이 말한 적 없는 사실 없음(cleanNextSays). 지어낸 줄로 채우지 않는다
  *   자리  보기 칩과 같은 칩 줄(화면 Talk.tsx [data-talk-choices] — 누르면 그 글이 손님 말로). 값은 next 사건 · TalkMessage.next · 기기 저장 · 서버 기록 meta.next(있는 칸 — 표 변경 없음).
  *         보기 칩(질문의 답 — choices)과 따로 둔다: '보기 칩 없음'(접수 질문표 없음) 규칙이 다음 말 제안과 섞이지 않게
  * 규칙 시험: scripts/rule-next-say.test.ts · 화면 scripts/ui-rules.d/next-say.mjs
@@ -20,7 +20,7 @@ export const NEXT_SAY_TOOL_NAME = table.tool;
 /** AI 에게 주는 도구 — 답 글 뒤, 같은 응답에서 */
 export const NEXT_SAY_TOOL: ToolDefinition = {
   name: table.tool,
-  description: `Offer the founder ${table.min}-${table.max} short things they might say next, shown as tappable chips under your reply (tapping one sends it as their message). Call this at the end of every reply, in the same response, right after your text - long replies too, such as a few options that end by asking which to do first (then the items are the founder picking one of them) - unless in this turn you showed a card the founder must press or reply options (offer_choices); then do not call it. Each item is one short Korean line in the founder's own voice, as they would type it to you (for example "마포구 말고 서대문구도 찾아줘", "준비 서류도 알려줘") - never your voice (no 드릴까요 · 해 보세요 · 궁금하신), never a generic line (궁금한 점 · 고마워요), never the same as what they just said or the chips you showed last turn, and never something this service does not do (moving money, investing, taking passwords). Make them different from each other and specific to this conversation. ${table.answerHint} Calling this does not end the conversation and is not shown as text.`,
+  description: `Offer the founder ${table.min}-${table.max} short things they might say next, shown as tappable chips under your reply (tapping one sends it as their message). Call this at the end of every reply, in the same response, right after your text - long replies too, such as a few options that end by asking which to do first (then the items are the founder picking one of them) - unless in this turn you showed a card the founder must press or reply options (offer_choices); then do not call it. Each item is one short Korean line in the founder's own voice, as they would type it to you (for example "마포구 말고 서대문구도 찾아줘", "준비 서류도 알려줘") - never your voice (no 드릴까요 · 해 보세요 · 궁금하신), never a generic line (궁금한 점 · 고마워요), never the same as what they just said or the chips you showed last turn, and never something this service does not do (moving money, investing, taking passwords). Make them different from each other and specific to this conversation. ${table.answerHint} ${table.inventHint} Calling this does not end the conversation and is not shown as text.`,
   input_schema: { type: "object", properties: { says: { type: "array", items: { type: "string" }, description: `${table.min}-${table.max} short lines in the founder's voice` } }, required: ["says"] },
 };
 
@@ -28,7 +28,23 @@ export type NextSayWhy = "report" | "shown" | "card" | "choices" | "opening" | "
 export type NextSayDrop = { said: string; why: string };
 
 const squash = (value: string) => value.normalize("NFKC").replace(/[\s.,!?~·"'“”‘’()\-…]/g, "").toLowerCase();
-const DROP = new Map(table.drop.map((row) => [row.id, (row.patterns ?? []).map((pattern) => new RegExp(pattern, "u"))]));
+const DROP = new Map(table.drop.map((row) => [row.id, ((row as { patterns?: string[] }).patterns ?? []).map((pattern) => new RegExp(pattern, "u"))]));
+/** 지어낸 사실 거르기(표 drop invented) — 부탁 · 아직 모름 줄은 두고, 서술 줄의 숫자 · 따옴표 속 이름 · '이름은 …예요' 값이 손님 말에 없으면 버린다 */
+const INVENTED = (() => {
+  const row = table.drop.find((item) => item.id === "invented") as unknown as { request: string[]; unsure: string[]; number: string; quoted: string; fact: string };
+  return { request: row.request.map((p) => new RegExp(p, "u")), unsure: row.unsure.map((p) => new RegExp(p, "u")), number: new RegExp(row.number, "gu"), quoted: new RegExp(row.quoted, "gu"), fact: new RegExp(row.fact, "gu") };
+})();
+/** 손님이 한 말(방금 · 앞서)에 없는 구체 값을 서술로 말하면 true */
+export function inventsFact(line: string, customer: readonly string[]): boolean {
+  if (INVENTED.request.some((pattern) => pattern.test(line))) return false;
+  if (INVENTED.unsure.some((pattern) => pattern.test(line))) return false;
+  const heard = squash(customer.join(" ")), digits = customer.join(" ").replace(/[,\s]/g, "");
+  const values: string[] = [];
+  for (const match of line.matchAll(INVENTED.quoted)) values.push(match[1]);
+  for (const match of line.matchAll(INVENTED.fact)) values.push(match[1]);
+  if ([...line.matchAll(INVENTED.number)].some((match) => !digits.includes(match[0].replace(/[,]/g, "").replace(/\.$/, "")))) return true;
+  return values.some((value) => { const flat = squash(value); return flat.length > 0 && !heard.includes(flat); });
+}
 /** 글자는 그대로 — 앞뒤 빈칸 · 감싼 따옴표 · 그림 글자 · 끝 마침표만 다듬는다 */
 function trimLine(value: string): string {
   return value.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/^[\s"'“”‘’「」\-•·*]+|[\s"'“”‘’「」]+$/gu, "").replace(/(?<![.])\.$/u, "").replace(/[ \t]+/g, " ").trim();
@@ -52,6 +68,7 @@ export function cleanNextSays(raw: unknown, context: { message: string; said?: r
       if (!line || !/[\p{L}\p{N}]/u.test(line)) return "empty";
       if (widthEm(line) > table.maxEm) return "long";
       for (const id of ["tech", "ai-voice", "generic", "cannot"]) if (DROP.get(id)!.some((pattern) => pattern.test(line))) return id;
+      if (inventsFact(line, [context.message, ...(context.said ?? [])])) return "invented";
       const flat = squash(line);
       if (said.has(flat)) return "said";
       if (shown.has(flat)) return "repeat";

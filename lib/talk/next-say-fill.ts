@@ -38,7 +38,7 @@ export function nextSayFillRequest(input: { message: string; reply: string }, si
   const reply = whole.length > NEXT_SAY_FILL.replyTailChars ? `…${whole.slice(-NEXT_SAY_FILL.replyTailChars)}` : whole;
   return {
     model: NEXT_SAY_FILL.model,
-    system: NEXT_SAY_FILL.system,
+    system: `${NEXT_SAY_FILL.system} ${NEXT_SAY.inventHint}`,
     tools: [NEXT_SAY_TOOL],
     toolChoice: { type: "tool", name: NEXT_SAY_TOOL_NAME },
     messages: [{ role: "user", content: `[Founder's latest message]\n${message}\n\n[Assistant reply${reply.startsWith("…") ? " — last part" : ""}]\n${reply}` }],
