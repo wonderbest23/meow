@@ -18,7 +18,11 @@ export const ARTIFACT_SHEET_ROWS: ReadonlyArray<{ key: Extract<TalkAskKey, MadeK
 ];
 
 /** 보관함 줄 하나 — summary 는 동작 메뉴(app/plan/files/FileMenu.tsx)가 쓴다 */
-export type ArtifactFileItem = { key: string; kind: ArtifactKind; title: string; label: string; href: string; at: number; summary: ArtifactSummary };
+export type ArtifactFileItem = { key: string; kind: ArtifactKind; title: string; label: string; href: string; at: number; summary: ArtifactSummary; /** 그림 파일 — 누르면 원본 주소로 화면을 바꾸지 않고 앱 안 그림 보기(ImageViewer)로 연다(2026-12-12 운영 iOS: 돌아갈 길이 없었다) */ viewer: boolean };
+
+/** 그림인 결과물 종류 — 열기 주소가 원본 파일이면 모음함은 앱 안 보기 창으로 연다(규칙 시험 scripts/rule-files-image-in-viewer.test.ts) */
+export const ARTIFACT_IMAGE_KINDS: ReadonlySet<ArtifactKind> = new Set<ArtifactKind>(["image", "capture"]);
+export const opensInViewer = (item: Pick<ArtifactSummary, "id" | "kind" | "planId" | "chatKey">): boolean => ARTIFACT_IMAGE_KINDS.has(item.kind) && archiveLinks(item).open.startsWith("/api/artifacts/");
 
 const KIND_LABEL: Record<ArtifactKind, string> = { document: "문서", image: "이미지", miniapp: "미니앱", bundle: "서류 묶음", capture: "화면 캡처" };
 
@@ -37,6 +41,7 @@ export function artifactFileItems(items: ArtifactSummary[]): ArtifactFileItem[] 
       href: archiveLinks(item).open,
       at: Date.parse(item.updatedAt) || 0,
       summary: item,
+      viewer: opensInViewer(item),
     }))
     .sort((a, b) => b.at - a.at);
 }

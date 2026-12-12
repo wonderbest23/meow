@@ -54,6 +54,8 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState<FileMenuTarget | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
+  // 파일 칸의 그림 결과물 — 원본 주소로 화면을 바꾸면 앱에 돌아갈 길이 없다(2026-12-12 운영 iOS) → 앱 안 그림 보기
+  const [viewingFile, setViewingFile] = useState<string | null>(null);
   // 길게 눌러 메뉴가 뜬 뒤 손을 떼며 생기는 누름은 열기가 아니다
   const pressedAt = useRef(0);
   const byKey = useRef(new Map<string, ArtifactSummary>());
@@ -109,6 +111,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
               if (isArtifact(item)) {
                 const Icon = ARTIFACT_ICON[item.kind], body = <><span className={styles.itemTile}><Icon aria-hidden="true" /></span><span className={styles.itemText}><b>{item.title}</b><small>{item.label}</small></span></>;
                 const own = { className: styles.item, onClick: notAfterPress, "data-files-item": item.kind, ...press({ id: item.key, text: item.title, role: "assistant" }) };
+                if (item.viewer) return <a key={item.key} href={item.href} {...own} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewingFile(item.key); } }}>{body}</a>;
                 return item.kind === "miniapp" ? <Link key={item.key} href={item.href} {...own}>{body}</Link> : <a key={item.key} href={item.href} {...own}>{body}</a>;
               }
               const Icon = KIND_ICON[item.kind]; return <Link key={item.key} href={item.href} className={styles.item} data-files-item={item.kind}>
@@ -142,6 +145,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
     </TalkSheet>
     {/* 화면 캡처를 누르면 그림 보기(실측 12-11-b) — 썸네일 줄 = 모음함의 캡처들 */}
     {viewing !== null && loaded && <ImageViewer items={loaded.captures.map((item) => ({ key: item.key, src: item.src, title: item.title, at: item.at, save: `${item.src}?download=1` }))} start={viewing} onClose={() => setViewing(null)} />}
+    {viewingFile !== null && loaded && (() => { const images = loaded.artifacts.filter((item) => item.viewer); return <ImageViewer items={images.map((item) => ({ key: item.key, src: item.href, title: item.title, at: item.at, save: `${item.href}?download=1` }))} start={Math.max(0, images.findIndex((item) => item.key === viewingFile))} onClose={() => setViewingFile(null)} />; })()}
     {menu && <FileMenu target={menu} onClose={() => setMenu(null)} onRemoved={removed} />}
   </TalkSideScreen>;
 }
