@@ -9,6 +9,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { tl } from "../lib/look/toss.mjs";
 
 const V = JSON.parse(readFileSync(new URL("../lib/talk/measured-values.json", import.meta.url), "utf8"));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -34,7 +35,8 @@ async function talkScene(page, base, at, where, violations) {
     return card && bubble ? Math.round((card.getBoundingClientRect().top - bubble.getBoundingClientRect().bottom) * 10) / 10 : null;
   });
   if (gap === null) violations.push(`${where} · 결과물 카드가 든 대화가 뜨지 않았어요`);
-  else if (!near(gap, V.cardGap.afterBubble)) violations.push(`${where} · Y-01 말풍선 → 카드 ${gap} ≠ ${V.cardGap.afterBubble}(10 §4-1)`);
+  // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 흰 말풍선과 흰 카드 사이는 lib/look/ours.json toss --tl-bubble-card-gap(실측 2 는 measured-values 에 그대로)
+  else if (!near(gap, parseFloat(tl("--tl-bubble-card-gap")))) violations.push(`${where} · Y-01 말풍선 → 카드 ${gap} ≠ ${tl("--tl-bubble-card-gap")}(토스식 2차 · 실측 ${V.cardGap.afterBubble})`);
 
   await page.evaluate(() => document.querySelector("[data-talk-card=result] button")?.click());
   await page.waitForSelector("[data-talk-sheet]", { timeout: 10000 }).catch(() => {});

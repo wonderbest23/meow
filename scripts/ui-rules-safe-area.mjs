@@ -4,8 +4,11 @@
  *   그 화면 맨 바깥(data-screen-bg)의 계산된 바탕과 같아야 한다 — 2026-12-04 앱 캡처에서 흰 · 회색 화면 위아래가 연보라 #F6F5FF 였다.
  *   화면: 대화 · 찾아보기 · 사람 · 모음함 · 내 설정 · 내 설정 하위(얼마나 맡기실래요). 값은 실측(대화 · 찾아보기 · 모음함 흰 / 사람 · 나 회색 #F7F7F7).
  */
+import { tlRgb } from "../lib/look/toss.mjs";
+
 const SCREENS = [
-  ["대화", "/plan/talk?new=1", "rgb(255, 255, 255)"],
+  // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 대화 화면 바탕은 lib/look/ours.json toss --tl-screen(실측 흰색은 registry 에 그대로)
+  ["대화", "/plan/talk?new=1", tlRgb("--tl-screen")],
   ["찾아보기", "/plan/explore", "rgb(255, 255, 255)"],
   ["사람", "/plan/people", "rgb(247, 247, 247)"],
   ["모음함", "/plan/files", "rgb(255, 255, 255)"],

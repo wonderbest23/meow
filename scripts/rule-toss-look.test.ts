@@ -133,7 +133,7 @@ rule("6) 가격 비교 줄 — 큰 굵은 가격(집중 값) · 출처는 후기
   ok(/data-talk-compare-source/.test(plain) && /data-talk-compare-reviews/.test(plain), "출처 주소 · 후기 수 줄이 없어요(출처는 남긴다)");
   ok(plain.indexOf("data-talk-compare-reviews") < plain.indexOf("data-talk-compare-source") && /styles\.meta/.test(plain), "출처는 후기 수와 같은 묶음(옆/아래)이어야 해요");
   const css = read("components/talk-compare-card.module.css");
-  ok(/font-size: var\(--tl-price-size,/.test(block(css, ".price")) && /var\(--tl-price-weight,/.test(block(css, ".price [data-key-value]")), "가격 글 크기 · 굵기가 표 변수를 쓰지 않아요");
+  ok(/font-size: var\(--tl-price-size,/.test(block(css, ".price")) && /var\(--tl-price-weight,/.test(block(css, ".items .price [data-key-value]") /* 집중 값 부품(.key[data-key-value=price] 0,2,0)보다 세야 운영 빌드 CSS 순서와 상관없이 이긴다 */), "가격 글 크기 · 굵기가 표 변수를 쓰지 않아요");
   ok(!/background: #0{6}\b/.test(block(css, ".badge")), "픽 표가 검정 알약이에요");
 });
 
