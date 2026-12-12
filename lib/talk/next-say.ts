@@ -5,7 +5,8 @@ import type { TalkCard } from "./protocol";
 
 /*
  * 다음 말 제안 — AI 차례가 끝나면 손님이 다음에 할 만한 말 2~3개를 마지막 답 아래 칩으로(2026-12-12 사장님 '채팅이 끝나면 그다음 채팅을 유도하는 형태').
- *   값    AI 가 답 글과 같은 응답에서 도구 suggest_next 로 함께 낸다 — 추가 AI 호출 없음(엔진이 그 도구만 부른 걸음은 결과를 다시 주지 않고 닫는다 · lib/talk/engine.ts)
+ *   값    AI 가 답 글과 같은 응답에서 도구 suggest_next 로 함께 낸다 — 보통 추가 AI 호출 없음(엔진이 그 도구만 부른 걸음은 결과를 다시 주지 않고 닫는다 · lib/talk/engine.ts).
+ *         빠뜨렸거나(missing) 거른 뒤 모자라면(bad) 확정 답 뒤 가장 싼 모델로 채우기 호출 한 번(표 fill · lib/talk/next-say-fill.ts)
  *   판정  붙일지는 코드가 차례 끝에 정한다(nextSayFor) — 끝 종류 · 이 차례의 카드 · 보기 칩 · 값 있음/없음/나쁨. 표는 data/talk/next-say.json 한 곳
  *         사업 첫마디 · 결과 차례 · 예약 실행에도 붙는다(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩). 첫마디 · 결과는 서버 기록 줄의 까닭 이름만 다르다(opening · report)
  *   거름  손님 입말 · 한 줄 · 서로 다름 · 방금 손님 말 · 직전 제안과 다름 · 기술 말 없음 · 우리가 하지 않는 일 없음(cleanNextSays). 지어낸 줄로 채우지 않는다
@@ -19,7 +20,7 @@ export const NEXT_SAY_TOOL_NAME = table.tool;
 /** AI 에게 주는 도구 — 답 글 뒤, 같은 응답에서 */
 export const NEXT_SAY_TOOL: ToolDefinition = {
   name: table.tool,
-  description: `Offer the founder ${table.min}-${table.max} short things they might say next, shown as tappable chips under your reply (tapping one sends it as their message). Call this at the end of every reply, in the same response, right after your text - unless in this turn you showed a card the founder must press or reply options (offer_choices); then do not call it. Each item is one short Korean line in the founder's own voice, as they would type it to you (for example "마포구 말고 서대문구도 찾아줘", "준비 서류도 알려줘") - never your voice (no 드릴까요 · 해 보세요 · 궁금하신), never a generic line (궁금한 점 · 고마워요), never the same as what they just said or the chips you showed last turn, and never something this service does not do (moving money, investing, taking passwords). Make them different from each other and specific to this conversation. ${table.answerHint} Calling this does not end the conversation and is not shown as text.`,
+  description: `Offer the founder ${table.min}-${table.max} short things they might say next, shown as tappable chips under your reply (tapping one sends it as their message). Call this at the end of every reply, in the same response, right after your text - long replies too, such as a few options that end by asking which to do first (then the items are the founder picking one of them) - unless in this turn you showed a card the founder must press or reply options (offer_choices); then do not call it. Each item is one short Korean line in the founder's own voice, as they would type it to you (for example "마포구 말고 서대문구도 찾아줘", "준비 서류도 알려줘") - never your voice (no 드릴까요 · 해 보세요 · 궁금하신), never a generic line (궁금한 점 · 고마워요), never the same as what they just said or the chips you showed last turn, and never something this service does not do (moving money, investing, taking passwords). Make them different from each other and specific to this conversation. ${table.answerHint} Calling this does not end the conversation and is not shown as text.`,
   input_schema: { type: "object", properties: { says: { type: "array", items: { type: "string" }, description: `${table.min}-${table.max} short lines in the founder's voice` } }, required: ["says"] },
 };
 

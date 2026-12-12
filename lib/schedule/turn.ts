@@ -1,6 +1,7 @@
 import type { AutonomyLevel } from "../prefs/autonomy";
 import { businessState, loadBusiness, type BusinessStore } from "../talk/business";
 import { runTalkTurn, type TalkModel } from "../talk/engine";
+import type { NextSayFill } from "../talk/next-say-fill";
 import { serverBrowserState, talkSystemPrompt } from "../talk/prompt";
 import type { TalkCard, TalkEvent } from "../talk/protocol";
 import { TALK_TOOLS, type TalkToolContext } from "../talk/tools";
@@ -34,6 +35,8 @@ export type ScheduledTurnDeps = {
   costCapWon: number;
   /** 걸음 하나가 쓴 돈(원) — 사용량 → 원(lib/llm/cost.ts). 모르면 0 */
   costOf(result: Awaited<ReturnType<TalkModel>>): number;
+  /** 다음 말 채우기(lib/talk/next-say-fill.ts) — 없으면 채우지 않는다(시험) */
+  fill?: NextSayFill;
   /** 서버 브라우저 일 — 이 계정이 쓸 수 있을 때만(운영자 + 작업 서버 켜짐). 받은 자율 단계로 시작한다 */
   work: null | { start(spec: { goal: string; startUrl?: string; recipeId?: string; planId?: string }, autonomy: AutonomyLevel): Promise<{ ok: true; runId: string } | { ok: false; message: string }> };
 };
@@ -71,7 +74,7 @@ export async function scheduledTurn(input: { playbook: Playbook; schedule: Sched
   };
   const tools = scheduledTools();
   const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(Boolean(work))}\n${scheduledRunState(playbook, schedule)}`;
-  const result = await runTalkTurn({ message: playbook.body.task, history: [], state }, { nextSay: true, model, system: talkSystemPrompt({ tools }), tools, context, maxSteps: deps.maxSteps });
+  const result = await runTalkTurn({ message: playbook.body.task, history: [], state }, { nextSay: true, ...(deps.fill ? { fill: deps.fill } : {}), model, system: talkSystemPrompt({ tools }), tools, context, maxSteps: deps.maxSteps });
   // 실패 차례가 흘린 '잠시 뒤 다시' 한 줄은 대화에 남기지 않는다 — 실패는 알림이 전한다
   const agentRunId = cards.map((card) => (card.kind === "work" ? card.runId : undefined)).find((id): id is string => Boolean(id)) ?? null;
   if (capped) return { reason: "cost", text, cards, costWon: spent, agentRunId };

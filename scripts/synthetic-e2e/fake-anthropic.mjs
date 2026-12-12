@@ -78,6 +78,15 @@ globalThis.fetch = async (input, init) => {
   const system = Array.isArray(body.system) ? body.system.map(b => b.text).join("\n") : String(body.system ?? "");
   if (!schema) { const m = system.match(/출력 스키마: (\{[\s\S]*\})\s*$/); if (m) { try { schema = JSON.parse(m[1]); } catch {} } }
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
+  // 다음 말 채우기(lib/talk/next-say-fill.ts — 가장 싼 모델 · suggest_next 강제): 글 없이 제안 도구 하나만 부른다
+  if (body.stream === true && body.tool_choice?.type === "tool" && body.tool_choice?.name === "suggest_next") {
+    const at = (fillSays++ * 3) % FILL_SAYS.length;
+    return talkStream({ text: "", calls: [{ name: "suggest_next", input: { says: [0, 1, 2].map(n => FILL_SAYS[(at + n) % FILL_SAYS.length]) } }] }, body);
+  }
+  // 운영에서 본 빠뜨림 대본(2026-12-12): 운영 고민('… 어떻게 하면 좋을까')에 대책 셋 + '어느 것부터 할까요?'로 끝나는 긴 답 — 첫 호출이 suggest_next 를 빠뜨린다(엔진이 채우기 호출로 받는다)
+  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts") && MISS_NEXT.test(lastSaid(body))) {
+    return talkStream({ text: WORRY_REPLY, calls: [], skipNext: true }, body);
+  }
   // 자율 채팅 + 서버 웹 검색(웹 검색이 붙은 차례에만 tools 에 web_search_20260209 와 지침 [웹 검색] 줄이 온다 — lib/talk/web-search-server.ts · lib/talk/web-sources.ts):
   // 읽기만 하면 되는 물음이면 서버 검색 한 번 + 인용 붙은 답(start_work 없음). 사이트에서 해야 하는 일 · 도구 결과 걸음은 아래 대본(start_work 등) 그대로
   if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts") && body.tools.some(tool => tool?.type === "web_search_20260209") && system.includes("[웹 검색]")) {
@@ -625,8 +634,15 @@ let talkCall = 0;
  */
 const NEXT_SAYS = ["비용은 얼마나 들어?", "준비할 서류 알려줘", "가까운 곳도 찾아줘", "주의할 점도 알려줘", "비슷한 가게 사례 알려줘", "처음엔 뭐부터 해?"];
 let nextSays = 0;
-function talkStream({ text, calls }, body) {
-  if (text.trim() && (body?.tools ?? []).some(tool => tool?.name === "suggest_next") && !calls.some(call => call.name === "offer_choices")) {
+/* 채우기 호출의 답 — 손님 입말 묶음(앞 칩과 겹치지 않게 따로) */
+const FILL_SAYS = ["할인 안내 문구 만들어줘", "점심 꽃다발 구성 알려줘", "단골 쿠폰 문구 만들어줘", "정기 배송 제안서 만들어줘"];
+let fillSays = 0;
+const MISS_NEXT = /어떻게 하면 좋을까/;
+const WORRY_REPLY = "평일 낮 손님이 적을 때는 세 가지를 해 볼 만해요.\n\n1. 점심시간 한정 작은 꽃다발 — 근처 직장인이 들르기 쉬운 값으로 하나만 정해요.\n2. 근처 가게 · 사무실 정기 배송 — 주 1회 탁상 꽃을 제안해요.\n3. 평일 방문 쿠폰 — 주말 손님에게 평일에 쓰는 쿠폰을 드려요.\n\n원하시면 할인 안내 문구, 정기 배송 제안서, 쿠폰 문구를 바로 만들어 드릴게요. 어느 것부터 할까요?(미리보기 가짜 AI)";
+/** 이번 걸음의 마지막 손님 글(사업 상태 블록 뒤 손님 말) */
+const lastSaid = body => { const last = body.messages?.at(-1); const blocks = Array.isArray(last?.content) ? last.content : [{ type: "text", text: String(last?.content ?? "") }]; return String(blocks.filter(block => block?.type === "text").at(-1)?.text ?? ""); };
+function talkStream({ text, calls, skipNext = false }, body) {
+  if (!skipNext && text.trim() &&(body?.tools ?? []).some(tool => tool?.name === "suggest_next") && !calls.some(call => call.name === "offer_choices")) {
     const at = (nextSays++ * 3) % NEXT_SAYS.length;
     calls = [...calls, { name: "suggest_next", input: { says: [0, 1, 2].map(n => NEXT_SAYS[(at + n) % NEXT_SAYS.length]) } }];
   }

@@ -15,6 +15,7 @@ import { signPromiseKept } from "../integrations/sign-follow";
 import { openingAbout, openingText } from "./biz-opening";
 import { hasLightQuestions } from "./light-questions";
 import { NEXT_SAY_TOOL, NEXT_SAY_TOOL_NAME, nextSayFor } from "./next-say";
+import { fillNextSay, needsFill, type NextSayFill } from "./next-say-fill";
 import type { TalkCard } from "./protocol";
 
 /** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
@@ -36,6 +37,7 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  *   글 쓰는 도구 도구 결과가 narrated 면 그 차례의 글은 도구(코드)가 모두 쓴 것 — AI 가 앞서 쓴 글은 거둔다(retract · 가격 찾기 lib/providers/tools.ts)
  *   다음 말     AI 는 답 글과 같은 응답에서 suggest_next 로 다음 말 2~3개를 낸다 — 그 도구만 부른 걸음은 결과를 다시 주지 않고 닫는다(AI 추가 호출 없음).
  *               붙일지는 차례 끝에 코드가 판정해 next 사건으로 낸다(손님 대화 차례 · 첫마디 · 결과 차례 · 예약 실행 — 사장님 2026-12-12 결정 · deps.nextSay · lib/talk/next-say.ts nextSayFor · scripts/rule-next-say.test.ts)
+ *               붙여야 하는데 값이 없거나 모자라면 확정 답을 낸 뒤 채우기 호출 한 번(deps.fill — 가장 싼 모델 · 도구 강제 · 짧은 시간 제한). 그때 next 는 assistant 와 done 사이에 나간다
  *   대화 기록   손님 기기에서 온 글만 쓴다(도구 부름 · 생각 블록은 걸음 사이에만 그대로 돌려주고 손님 말을 넘어 남기지 않는다). 개인 식별 정보 모양은 가려 보낸다
  */
 export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void; /** Anthropic 서버 도구(웹 검색 — lib/talk/web-search-server.ts) */ serverTools?: Array<Record<string, unknown>>; onServerTool?(name: string): void }) => Promise<ToolTurnResult>;
@@ -43,7 +45,7 @@ export type TalkModel = (request: { system: string; tools: ToolDefinition[]; mes
 /** AI 먼저 말 앞에 두는 손님 자리 — 앱 화면에서 대화를 연 것(손님이 한 말이 아니다) */
 export const TALK_OPENED_BY_APP = "(앱 화면에서 대화를 열었어요)";
 export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string; fallback?: string; /** 차례 끝에 한 번 — 나간 글 · 낸 카드 수를 보고 덧붙일 줄을 돌려준다(없으면 빈 글) */ ensure?: (said: string, cards: number) => string; /** 이번 말에 붙인 사진 · 파일 블록(lib/talk/attach.ts attachmentBlocks) — 손님 말 앞에 놓인다 */ attachments?: TurnBlock[]; /** AI 글을 흘려보내지 않고 걸음마다 모았다가 이것을 거친 글만 한 번에 낸다(결과 차례의 숫자 대조 — lib/talk/result-cards.ts groundedSaid). 거른 글이 비면 아무것도 내지 않는다 */ guard?: (text: string) => string };
-export type TalkTurnDeps = { /** 다음 말 제안(suggest_next)을 AI 에게 주고 차례 끝에 판정한다 — 대화 API(손님 차례 · 결과 차례)와 예약 실행이 켠다(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩) */ nextSay?: boolean; model: TalkModel; system: string; tools: readonly TalkTool[]; context: TalkToolContext; maxSteps: number; /** AI 호출 다시 시도(TALK_MODEL_RETRY — 기본 꺼짐) */ retry?: boolean; /** Anthropic 서버 도구(TALK_WEB_SEARCH_ENABLED — 기본 꺼짐) */ serverTools?: Array<Record<string, unknown>> };
+export type TalkTurnDeps = { /** 다음 말 제안(suggest_next)을 AI 에게 주고 차례 끝에 판정한다 — 대화 API(손님 차례 · 결과 차례)와 예약 실행이 켠다(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩) */ nextSay?: boolean; /** 다음 말 채우기 — nextSay 가 켜진 차례에서 값이 없거나 모자라면(missing · bad) 확정 답 뒤 가장 싼 모델로 한 번(data/talk/next-say.json fill · lib/talk/next-say-fill.ts). 없으면 채우지 않는다 */ fill?: NextSayFill; model: TalkModel; system: string; tools: readonly TalkTool[]; context: TalkToolContext; maxSteps: number; /** AI 호출 다시 시도(TALK_MODEL_RETRY — 기본 꺼짐) */ retry?: boolean; /** Anthropic 서버 도구(TALK_WEB_SEARCH_ENABLED — 기본 꺼짐) */ serverTools?: Array<Record<string, unknown>> };
 export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: string[] };
 
 /** 지난 대화를 AI 에게 줄 모양으로 — 글만, 길이 제한, 손님 말로 시작, 개인 식별 정보 모양은 가린다 */
@@ -99,7 +101,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   let choiceShown = false, nextRaw: unknown = undefined, nextStep = 0, textStep = 0, fixedAsk = false;
   const emit = (context.emit = (event) => { if (event.type === "card") shownCards.push(event.card); if (event.type === "choices") choiceShown = true; if (event.type === "card") { turn.cards += 1; const card = event.card as { kind?: unknown; mode?: unknown }; if (card.kind === "outbound" && card.mode === "sign") signCard = true; } final = said.apply(final, event); send(event.type === "activity" && toolUsed ? { ...event, toolUsed: true } : event); });
   // 끝 — 다 말했으면 확정 답(글 + 말풍선 자르는 위치), 글이 나오다 끊겼으면 끊김 사건. 그 뒤 done
-  const close = (reason: TalkEndReason, steps: number): TalkTurnResult => {
+  const close = async (reason: TalkEndReason, steps: number): Promise<TalkTurnResult> => {
     // 할 말 없는 차례 — '(답장 없음)' 같은 자리표시 글 · 공백뿐이면 확정 답을 빈 글로(화면 · 기록이 같은 함수로 모은다 — lib/talk/no-reply.ts)
     if (reason !== "failed" && final && !turn.cards && isNoReply(final)) final = "";
     // 손님 글이 되는 한 곳 — 도구 이름 같은 내부 이름이 든 문장은 싣지 않는다(화면 · 서버 기록이 이 확정 답을 쓴다 · lib/talk/customer-words.ts · scripts/rule-no-tool-names.test.ts)
@@ -119,13 +121,25 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 같은 차례 약속('이어서 서명 링크 카드를 띄울게요')인데 서명 카드가 없으면 그 문장을 지우고 무엇이 필요한지 한 문장(2026-12-10 점검 13차 23 · lib/integrations/sign-follow.ts)
     if (reason !== "failed") final = signPromiseKept(final, signCard, Boolean(context.integrations));
     // 다음 말 — 손님이 눌러야 할 것이 없을 때만, AI 가 준 값을 거른 것만(지어내지 않는다). 값은 그 값 뒤에 AI 글이 또 나가지 않았을 때만 이 답의 것
-    if (reason !== "failed" && deps.nextSay) {
-      const next = nextSayFor({ end: reason, cards: shownCards, choices: choiceShown, opening: Boolean(turn.opening), report: input.fallback !== undefined, fixed: fixedAsk, final, raw: nextStep && nextStep >= textStep ? nextRaw : undefined, message: input.message, said: input.history.filter((item) => item.role === "user").map((item) => item.text).slice(-6), shown: context.lastChoices });
-      if (next.says.length) emit({ type: "next", says: next.says });
-      if (next.why !== "card" && next.why !== "choices") console.log("[talk]", JSON.stringify({ event: "next_say", why: next.why, shown: next.says.length, ...(next.dropped?.length ? { dropped: next.dropped.map((item) => item.why) } : {}) }));
-    }
+    const nextTurn = reason !== "failed" && deps.nextSay ? { end: reason, cards: shownCards, choices: choiceShown, opening: Boolean(turn.opening), report: input.fallback !== undefined, fixed: fixedAsk, final, message: input.message, said: input.history.filter((item) => item.role === "user").map((item) => item.text).slice(-6), shown: context.lastChoices } : null;
+    let next = nextTurn ? nextSayFor({ ...nextTurn, raw: nextStep && nextStep >= textStep ? nextRaw : undefined }) : null;
+    // 붙여야 하는 칸인데 값이 없거나 모자라면 채우기 한 번(표 fill — lib/talk/next-say-fill.ts). 확정 답을 먼저 내고 기다린다 — 답 글은 늦어지지 않고 칩만 조금 뒤에(next 는 assistant 와 done 사이)
+    const filling = Boolean(next && deps.fill && needsFill(next.why));
+    if (next?.says.length && !filling) emit({ type: "next", says: next.says });
     if (reason !== "failed") emit({ type: "assistant", text: final, parts: bubbleParts(final) });
     else if (final.trim()) emit({ type: "system", event: "chat_response_interrupted" });
+    let fill: { filled: true } | { fill: "failed" | "timeout" | "bad" } | null = null;
+    if (filling && next && nextTurn && deps.fill) {
+      const got = await fillNextSay(deps.fill, { message: input.message, reply: final });
+      if (!got.ok) fill = { fill: got.why };
+      else {
+        const filled = nextSayFor({ ...nextTurn, raw: got.raw });
+        fill = filled.says.length ? { filled: true } : { fill: "bad" };
+        next = { ...filled, why: next.why, ...(filled.dropped?.length ? { dropped: filled.dropped } : {}) };
+      }
+      if (next.says.length) emit({ type: "next", says: next.says });
+    }
+    if (next && next.why !== "card" && next.why !== "choices") console.log("[talk]", JSON.stringify({ event: "next_say", why: next.why, shown: next.says.length, ...(next.dropped?.length ? { dropped: next.dropped.map((item) => item.why) } : {}), ...(fill ?? {}) }));
     emit({ type: "done", reason, steps });
     return { reason, steps, toolCalls };
   };

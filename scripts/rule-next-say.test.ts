@@ -31,6 +31,27 @@ const result = (step: Step): ToolTurnResult => step.fail
 const GOOD = ["마포구 말고 서대문구도 찾아줘", "준비 서류도 알려줘", "월세 시세도 알려줘"];
 const SAID = "망원동 공유오피스 가격 찾아줘";
 const next = (says: unknown = GOOD) => ({ name: "suggest_next", input: { says } });
+/** 채우기 호출(가장 싼 모델 · 도구 강제)의 가짜 — 받은 요청을 남기고 정한 답을 준다. hang = 끝나지 않음(시간 초과) · throw = 던짐 */
+type FillRequest = Parameters<NonNullable<import("../lib/talk/engine").TalkTurnDeps["fill"]>["call"]>[0];
+type Fill = { call: (request: FillRequest) => Promise<ToolTurnResult>; timeoutMs?: number; requests: FillRequest[] };
+const FILLED = ["할인 문구부터 만들어줘", "평일 점심 메뉴 알려줘", "단골 쿠폰 만들어줘"];
+function fill(answer: Step | "hang" | "throw" = { calls: [next(FILLED)] }, timeoutMs?: number): Fill {
+  const requests: FillRequest[] = [];
+  return { requests, ...(timeoutMs ? { timeoutMs } : {}), call: (request) => {
+    requests.push(request);
+    if (answer === "hang") return new Promise<ToolTurnResult>((resolve) => { request.signal.addEventListener("abort", () => resolve(result({ fail: true }))); });
+    if (answer === "throw") return Promise.reject(new Error("network"));
+    return Promise.resolve(result(answer));
+  } };
+}
+/** 서버 기록 줄 [talk] next_say 를 잡는다 */
+async function logged<T>(work: () => Promise<T>): Promise<{ value: T; lines: Array<Record<string, unknown>> }> {
+  const lines: Array<Record<string, unknown>> = [], original = console.log;
+  console.log = (...args: unknown[]) => { if (args[0] === "[talk]" && typeof args[1] === "string") { try { const row = JSON.parse(args[1]); if (row.event === "next_say") { lines.push(row); return; } } catch { /* 다른 줄 */ } } original(...args); };
+  try { return { value: await work(), lines }; } finally { console.log = original; }
+}
+const LONG = `평일 낮 손님이 적은 꽃집이라면 세 가지를 해 볼 만해요.\n\n1. 점심시간 한정 미니 꽃다발 ${"가".repeat(1500)}\n2. 근처 회사 정기 배송\n3. 단골 쿠폰\n\n원하시면 할인 안내 문구, 정기 배송 제안서, 쿠폰 문구를 바로 만들어 드릴게요. 어느 것부터 할까요?`;
+const WORRY = "동네 꽃집인데 평일 낮 손님이 너무 없어. 어떻게 하면 좋을까";
 
 async function main() {
   const { runTalkTurn } = await import("../lib/talk/engine");
@@ -54,13 +75,13 @@ async function main() {
   const fixedTool: TalkTool = { name: "fixed_ask", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async before(context) { context.turn?.tail?.push("어떤 문서에 서명을 받을까요?"); return { narrated: true }; } };
 
   /** 한 차례 — 나간 보기 칩 · AI 부른 수 · 끝 */
-  async function turn(steps: Step[], options: { message?: string; shown?: string[]; history?: Array<{ role: "user" | "assistant"; text: string }>; extra?: TalkTool[]; maxSteps?: number; report?: boolean; off?: boolean } = {}) {
+  async function turn(steps: Step[], options: { message?: string; shown?: string[]; history?: Array<{ role: "user" | "assistant"; text: string }>; extra?: TalkTool[]; maxSteps?: number; report?: boolean; off?: boolean; fill?: Fill } = {}) {
     const events: TalkEvent[] = [];
     let calls = 0;
     const definitions: string[][] = [];
     const model: TalkModel = async (request) => { calls += 1; definitions.push(request.tools.map((tool) => tool.name)); const step = steps.shift() ?? { text: "" }; if (step.text) request.onText(step.text); return result(step); };
     const context = { ownerHash: "rule-next-say", planId: null, said: [], store: {} as never, remoteAvailable: false, now: () => new Date("2026-12-12T03:00:00Z"), emit: (event: TalkEvent) => { events.push(event); }, ...(options.shown ? { lastChoices: options.shown } : {}) } as unknown as TalkToolContext;
-    const out = await runTalkTurn({ message: options.message ?? SAID, history: options.history ?? [], state: "[지금 상태] 사업 없음", ...(options.report ? { fallback: "" } : {}) }, { ...(options.off ? {} : { nextSay: true }), model, system: "s", tools: [...(options.extra ?? []), ...tools], context, maxSteps: options.maxSteps ?? 4 });
+    const out = await runTalkTurn({ message: options.message ?? SAID, history: options.history ?? [], state: "[지금 상태] 사업 없음", ...(options.report ? { fallback: "" } : {}) }, { ...(options.off ? {} : { nextSay: true }), ...(options.fill ? { fill: { call: options.fill.call, timeoutMs: options.fill.timeoutMs ?? 200 } } : {}), model, system: "s", tools: [...(options.extra ?? []), ...tools], context, maxSteps: options.maxSteps ?? 4 });
     const chips = events.flatMap((event) => (event.type === "choices" ? [event.options] : event.type === "next" ? [event.says] : []));
     const nexts = events.filter((event) => event.type === "next").length;
     const final = events.find((event): event is Extract<TalkEvent, { type: "assistant" }> => event.type === "assistant")?.text ?? "";
@@ -73,7 +94,8 @@ async function main() {
     for (const [kind, row] of Object.entries(NEXT_SAY.cards as Record<string, { waits: string; why: string }>)) { assert.ok(["waits", "free", "field"].includes(row.waits), `${kind}: waits | free | field`); assert.ok(row.why.length > 8, `${kind}: 까닭`); }
     const codes = new Set(NEXT_SAY.ends.map((row: { code: string }) => row.code));
     for (const code of ["shown", "report", "card", "choices", "opening", "steps", "failed", "silent", "fixed", "missing", "bad", "no-ai"]) assert.ok(codes.has(code), `끝 꼴 ${code} 가 표에 있다`);
-    for (const row of NEXT_SAY.ends as Array<{ attach: string; why: string }>) { assert.ok(["values", "never"].includes(row.attach)); assert.ok(row.why.length > 8, "까닭"); }
+    // 2026-12-12 채우기(fill) 칸이 생겨 값 종류에 fill 을 더한다 — 값이 없거나 모자란 칸(missing · bad)이 채우기 호출 뒤 붙는다
+    for (const row of NEXT_SAY.ends as Array<{ attach: string; why: string }>) { assert.ok(["values", "never", "fill"].includes(row.attach)); assert.ok(row.why.length > 8, "까닭"); }
     const noAi = NEXT_SAY.ends.find((row: { code: string }) => row.code === "no-ai") as { turns?: string[] };
     for (const item of NO_AI_TURNS) assert.ok(noAi.turns?.includes(item.kind), `AI 0회 차례 ${item.kind} 가 표(no-ai turns)에 — 새 종류는 붙일지 정해 넣는다`);
     assert.ok(NEXT_SAY.min >= 2 && NEXT_SAY.max <= 3, "2~3개");
@@ -265,7 +287,117 @@ async function main() {
     assert.match(talk, /const chips = last && last\.role === "assistant"[^\n]*talkFailChips\(last,/, "칩은 마지막 답에서만 계산한다(새 답이 오면 옛 칩은 사라진다)");
     assert.match(talk, /data-talk-choices>\{chips\.map\(\(text\) => <button[^>]*onClick=\{\(\) => send\(text\)\}/, "누르면 그 글이 손님 말로 간다");
   });
+
+  /*
+   * 채우기(2026-12-12 사장님 '답이 끝날 때마다 다음 말이 늘 붙어야 한다') — 운영에서 긴 운영 고민 답(대책 셋 + '어느 것부터 할까요?')은 매번 suggest_next 를 빠뜨렸다(why=missing).
+   * 붙여야 하는 칸인데 값이 없거나 모자라면 답 글이 다 나간 뒤 가장 싼 모델로 짧은 채우기 호출 한 번(도구 강제). 결과도 같은 거르기 · 실패 · 시간 초과면 조용히 안 붙임
+   */
+  await rule("15) 값 없음(missing) → 채우기 한 번 → 칩 · 확정 답이 먼저 나가고 칩은 그 뒤(done 앞) · 서버 기록 줄 filled", async () => {
+    const filler = fill();
+    const { value: got, lines } = await logged(() => turn([{ text: LONG }], { message: WORRY, fill: filler }));
+    assert.equal(filler.requests.length, 1, "채우기는 한 번");
+    assert.equal(got.calls, 1, "대화 모델은 그대로 한 번");
+    assert.deepEqual(got.chips, [FILLED], "채운 값이 거르기를 지나 칩");
+    const order = got.events.map((event) => event.type).filter((type) => ["assistant", "next", "done"].includes(type));
+    assert.deepEqual(order, ["assistant", "next", "done"], "답 글(확정 답)은 채우기를 기다리지 않는다 — 칩만 조금 뒤에");
+    assert.equal(got.out.reason, "end");
+    assert.deepEqual(lines.map((line) => ({ why: line.why, shown: line.shown, filled: line.filled })), [{ why: "missing", shown: 3, filled: true }], "까닭은 그대로 · 채웠다는 표시");
+  });
+
+  await rule("16) 채우기 요청 — 가장 싼 모델 · 제안 도구만 강제 · 짧은 입력(손님 말 + 답 끝부분) · 작은 최대 토큰 · 따로 센 사용량 이름", async () => {
+    const filler = fill();
+    await turn([{ text: LONG }], { message: WORRY, fill: filler });
+    const request = filler.requests[0];
+    assert.ok(request, "채우기 요청");
+    assert.equal(request.model, NEXT_SAY.fill.model, "모델은 표 값");
+    assert.deepEqual(request.tools.map((tool) => tool.name), ["suggest_next"], "도구는 제안 하나");
+    assert.deepEqual(request.toolChoice, { type: "tool", name: "suggest_next" }, "도구 강제");
+    assert.equal(request.maxOutputTokens, NEXT_SAY.fill.maxOutputTokens);
+    assert.equal(request.kind, NEXT_SAY.fill.kind);
+    assert.equal(request.messages.length, 1, "대화 기록 없이 한 덩어리");
+    const body = JSON.stringify(request.messages);
+    assert.ok(body.includes(WORRY), "방금 손님 말");
+    assert.ok(body.includes("어느 것부터 할까요?"), "답 끝부분(질문)");
+    assert.ok(!body.includes("평일 낮 손님이 적은 꽃집이라면"), "긴 답은 앞을 자른다");
+    assert.ok(body.length < NEXT_SAY.fill.messageChars + NEXT_SAY.fill.replyTailChars + 600, "입력이 짧다");
+    const { toolTurnBody } = await import("../lib/llm/tool-turn");
+    const wire = toolTurnBody(request.model, { system: request.system, tools: request.tools, messages: request.messages, maxOutputTokens: request.maxOutputTokens, kind: request.kind, toolChoice: request.toolChoice }) as Record<string, unknown>;
+    assert.deepEqual(wire.tool_choice, { type: "tool", name: "suggest_next" }, "보내는 요청에 tool_choice");
+    assert.equal(wire.max_tokens, NEXT_SAY.fill.maxOutputTokens, "강제 도구 호출은 생각 몫을 더하지 않는다");
+    assert.ok(!("fallbacks" in wire), "대체 모델 없음");
+    const plain = toolTurnBody("claude-sonnet-5-5", { system: "s", tools: [], messages: [{ role: "user", content: "a" }], maxOutputTokens: 100, kind: "talk" }) as Record<string, unknown>;
+    assert.ok(!("tool_choice" in plain), "대화 걸음은 예전 그대로(tool_choice 없음)");
+  });
+
+  await rule("17) 채우기 값이 나쁨 → 칩 없음 · 첫 값이 모자람(bad) → 채우기 한 번 → 칩 · 서버 기록 줄 fill=bad", async () => {
+    const badFill = fill({ calls: [next(["더 궁금한 점이 있으신가요?", "고마워요"])] });
+    const { value: bad, lines } = await logged(() => turn([{ text: LONG }], { message: WORRY, fill: badFill }));
+    assert.equal(badFill.requests.length, 1);
+    assert.deepEqual(bad.chips, [], "채운 값도 거른 뒤 둘이 안 되면 붙이지 않는다(지어내지 않는다)");
+    assert.equal(lines[0]?.fill, "bad");
+    const noTool = fill({ text: "칩은 이거예요" });
+    assert.deepEqual((await turn([{ text: LONG }], { message: WORRY, fill: noTool })).chips, [], "도구를 안 부른 채우기 답");
+    const thin = fill();
+    const got = await turn([{ text: "세 곳이에요.", calls: [next(["고마워요", "준비 서류도 알려줘"])] }], { fill: thin });
+    assert.equal(thin.requests.length, 1, "거른 뒤 하나뿐(bad)이면 채우기");
+    assert.deepEqual(got.chips, [FILLED]);
+  });
+
+  await rule("18) 채우기 실패 · 던짐 · 시간 초과 → 칩 없음 · 차례는 정상 끝(확정 답 · done) · 서버 기록 줄 fill=failed | timeout", async () => {
+    for (const [answer, code] of [[{ fail: true }, "failed"], ["throw", "failed"], ["hang", "timeout"]] as const) {
+      const filler = fill(answer as Step | "hang" | "throw", 60);
+      const started = Date.now();
+      const { value: got, lines } = await logged(() => turn([{ text: LONG }], { message: WORRY, fill: filler }));
+      assert.equal(filler.requests.length, 1, `${code}: 한 번만(다시 하지 않는다)`);
+      assert.deepEqual(got.chips, [], code);
+      assert.equal(got.out.reason, "end", `${code}: 차례는 실패가 아니다`);
+      assert.ok(got.final.includes("어느 것부터 할까요?"), "확정 답 그대로");
+      assert.equal(got.events.at(-1)?.type, "done");
+      assert.ok(!got.events.some((event) => event.type === "error" || event.type === "system"), "실패 줄 없음");
+      assert.equal(lines[0]?.fill, code);
+      assert.ok(Date.now() - started < 2_000, "시간 제한 안에 닫는다");
+    }
+    assert.ok(NEXT_SAY.fill.timeoutMs > 0 && NEXT_SAY.fill.timeoutMs <= 6000, "시간 제한은 6초 안쪽(표 값)");
+  });
+
+  await rule("19) 붙이지 않는 칸(누를 카드 · 보기 칩 · 실패 · 걸음 상한 · 할 말 없음 · 고정 질문 · 꺼짐)과 첫 값이 좋은 칸 — 채우기 0회", async () => {
+    const cells: Array<[string, Step[], Parameters<typeof turn>[1]]> = [
+      ["누를 카드", [{ text: "홈택스 로그인이 필요해요.", calls: [{ name: "show_wait", input: {} }] }, { text: "" }], {}],
+      ["보기 칩", [{ text: "어느 지점으로 할까요?", calls: [{ name: "offer_choices", input: {} }] }], {}],
+      ["실패", [{ fail: true }], {}],
+      ["걸음 상한", [{ text: "찾아볼게요.", calls: [{ name: "look_up", input: {} }] }, { text: "", calls: [{ name: "look_up", input: {} }] }], { maxSteps: 2 }],
+      ["할 말 없음", [{ text: "" }], {}],
+      ["고정 질문", [], { extra: [fixedTool] }],
+      ["첫 값이 좋음", [{ text: "세 곳이에요.", calls: [next()] }], {}],
+      ["다음 말 꺼짐", [{ text: "세 곳이에요." }], { off: true }],
+    ];
+    for (const [name, steps, options] of cells) {
+      const filler = fill();
+      await turn(steps, { ...options, fill: filler });
+      assert.equal(filler.requests.length, 0, `${name}: 채우기 0회`);
+    }
+    assert.deepEqual(NEXT_SAY.fill?.on, ["missing", "bad"], "채우는 칸은 둘뿐");
+    for (const row of NEXT_SAY.ends as Array<{ code: string; attach: string; why: string }>) {
+      if (["missing", "bad"].includes(row.code)) { assert.equal(row.attach, "fill", row.code); assert.match(row.why, /채우기/, `${row.code}: 새 동작 설명`); }
+    }
+  });
+
+  await rule("20) 모델 고르는 법 — 요금표에서 가장 싼 Claude 모델(새 id 없음) · 그 모델을 저장소가 이미 쓴다 · 사용량 이름이 관리자 화면에 · 대화 API 와 예약 실행이 채우기를 켠다", async () => {
+    const { MODEL_PRICES, USAGE_KIND_LABELS, priceFor } = await import("../lib/llm/cost");
+    const cheapest = [...MODEL_PRICES].sort((a, b) => (a.price.input + a.price.output) - (b.price.input + b.price.output))[0];
+    assert.ok(NEXT_SAY.fill.model.startsWith(cheapest.prefix), `가장 싼 모델 ${cheapest.prefix}`);
+    assert.ok(priceFor(NEXT_SAY.fill.model), "요금표에 있어 사업별 하루 비용 상한이 센다(요금 미확인으로 빠지지 않는다)");
+    assert.match(read("app/api/plan/chat/read/route.ts"), new RegExp(`"${NEXT_SAY.fill.model}"`), "저장소가 이미 쓰는 모델");
+    assert.ok(USAGE_KIND_LABELS[NEXT_SAY.fill.kind], "관리자 'API 사용량'에 따로");
+    assert.match(read("app/api/talk/route.ts"), /fill: talkNextSayFill\(/, "대화 API");
+    assert.match(read("lib/schedule/server.ts"), /fill: talkNextSayFill\(/, "예약 실행");
+    const server = read("lib/talk/server.ts");
+    const body = server.split("export function talkNextSayFill(")[1]?.split("\n}\n")[0];
+    assert.ok(body, "lib/talk/server.ts talkNextSayFill");
+    assert.ok(!/countDailyTurn|TALK_DAILY_BUCKET|checkRateLimit|webSearch/.test(body), "채우기는 손님 하루 대화 수 · 검색 수를 세지 않는다");
+  });
 }
+
 
 main().then(() => {
   if (failures.length) { console.log(`\n${failures.length}개 규칙 실패`); process.exit(1); }

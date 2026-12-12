@@ -20,6 +20,8 @@ export const MODEL_PRICES: Array<{ prefix: string; label: string; price: ModelPr
   { prefix: "claude-fable-5-1", label: "Claude Fable 5.1", price: price(10, 50, 0.25) },
   { prefix: "claude-fable-5", label: "Claude Fable 5", price: price(10, 50, 1) },
   { prefix: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", price: price(2, 10, 0.2) },
+  // 손님 말 읽기(app/api/plan/chat/read/route.ts) · 다음 말 채우기(data/talk/next-say.json fill)가 쓴다. 입력 10만 토큰 이하 요금(넘으면 0.5 · 2.5 — 두 길 모두 짧은 입력)
+  { prefix: "claude-haiku-5-5", label: "Claude Haiku 5.5", price: price(0.1, 0.5, 0.01) },
 ];
 
 /*
@@ -154,5 +156,5 @@ export const USAGE_KIND_LABELS: Record<string, string> = {
   "document-refresh": "문서 고치기", "document-refresh-review": "문서 고치기 검토", "document-assist": "문서 도움",
   "proposal-rewrite": "제안서 다시 쓰기", "proposal-rewrite-review": "제안서 검토", "refinement-review": "다듬기 검토",
   "landing-ai-fill": "홈페이지 AI 채우기", "landing-ai-edit": "홈페이지 AI 수정",
-  "suggest": "입력 도우미", "support-assistant": "고객센터 AI", "talk": "자율 채팅", "talk-web-search": "자율 채팅 웹 검색", "etc": "기타",
+  "suggest": "입력 도우미", "support-assistant": "고객센터 AI", "talk": "자율 채팅", "talk-web-search": "자율 채팅 웹 검색", "talk-next-say": "자율 채팅 다음 말 채우기", "etc": "기타",
 };

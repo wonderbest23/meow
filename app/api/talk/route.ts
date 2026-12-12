@@ -15,7 +15,7 @@ import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
 import { talkFailLine } from "../../../lib/talk/fail-table";
 import { turnWasCut } from "../../../lib/talk/limits";
 import { DAILY_LIMIT_LINK, dailyLimitEnabled } from "../../../lib/talk/daily-limit";
-import { refundTalkTurn, talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkRemoteAvailable, talkStore, talkWorkDeps } from "../../../lib/talk/server";
+import { refundTalkTurn, talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkNextSayFill, talkRemoteAvailable, talkStore, talkWorkDeps } from "../../../lib/talk/server";
 import { talkDocumentFacts, talkDocuments } from "../../../lib/talk/documents";
 import { admitTalkTurn } from "../../../lib/talk/service";
 import { pendingRequestState, promptTools, TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
@@ -295,7 +295,7 @@ export async function POST(request: Request) {
         // 지침의 도구 목록 — 이 차례에 부를 수 없는 도구는 '준비 중'으로(서명 표 열쇠가 없으면 request_signature · 2026-12-10 점검 7차 23)
         const promptList = promptTools(talkTools, context);
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(search.ensure ? { ensure: search.ensure } : {}), ...(report?.work && !otherWay ? { ensure: resultSaid(report.work) } : {}), ...(report?.work && !otherWay ? { guard: groundedSaid(report.work) } : {}), ...(attachments ? { attachments } : {}) },
-          { nextSay: true, model: searchMeter && webSearch.length ? meteredWebSearchModel(turnModel, searchMeter) : turnModel, system: talkSystemPrompt({ ...(promptList === TALK_TOOLS ? {} : { tools: promptList }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }) + talkWebSearchRuleFor(webSearch), tools: report && !otherWay ? RESULT_CARD_TOOLS : talkTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
+          { nextSay: true, model: searchMeter && webSearch.length ? meteredWebSearchModel(turnModel, searchMeter) : turnModel, system: talkSystemPrompt({ ...(promptList === TALK_TOOLS ? {} : { tools: promptList }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }) + talkWebSearchRuleFor(webSearch), tools: report && !otherWay ? RESULT_CARD_TOOLS : talkTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), fill: talkNextSayFill(config, context, abort.signal), ...(webSearch.length ? { serverTools: webSearch } : {}) });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
