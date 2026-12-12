@@ -5,6 +5,10 @@ import { MiniappFrame } from "../../../components/miniapp-frame";
 import type { TalkArtifactCard } from "../../../lib/artifacts/types";
 import { ArtifactCard } from "../../plan/talk/ArtifactCard";
 import talk from "../../plan/talk/talk.module.css";
+import { oursScopeCss } from "../../../lib/look/ours";
+
+/** 대화 틀과 같은 토스식 2차 표(lib/look/ours.json toss)를 깐다 — 카드 · 말풍선이 실제 대화와 같은 값으로 보이게 */
+const LOOK_CSS = oursScopeCss("toss", '[data-look="toss"]');
 
 /** 빠져나가 보는 시험 앱 — 결과는 저장 칸(localStorage → 다리)으로만 알린다. 바깥 주소는 .invalid(어디에도 닿지 않는 이름) */
 export const PROBE_HOST = "oneul-miniapp-leak.invalid";
@@ -24,7 +28,8 @@ const CARD: TalkArtifactCard = { kind: "artifact", id: "fixture-card", artifactI
 
 export default function ArtifactsFixture() {
   const [seen, setSeen] = useState<Record<string, string>>({});
-  return <main style={{ display: "grid", gap: 24, padding: "16px 0", background: "#ffffff", minHeight: "100dvh" }}>
+  return <main data-look="toss" style={{ display: "grid", gap: 24, padding: "16px 0", background: "var(--tl-screen, #ffffff)", minHeight: "100dvh" }}>
+    <style>{LOOK_CSS}</style>
     <section style={{ padding: "0 12px" }} data-fixture-thread="">
       <div className={talk.turn} data-side="ai">
         <p className={talk.ai} data-talk-bubble="">매출 장부 미니앱을 만들어 뒀어요. 아래 카드를 눌러 들어가 보세요.</p>

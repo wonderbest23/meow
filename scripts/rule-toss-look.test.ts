@@ -1,0 +1,141 @@
+import { readFileSync } from "node:fs";
+
+/*
+ * 규칙: 토스식 2차 생김새(2026-12-12 사장님 — 승인 그림 open-check/shots-1212/tag-now-vs-toss.jpg · 전 · 후 사진을 보고 "응 적용하고").
+ *   1차(#882)는 작은 표 색만 바꾸고 초록 · 회색 · 파랑을 섞어 "후가 더 별로"였다(#883 되돌림). 그 그림의 핵심을 일반 규칙으로 건다:
+ *   값은 lib/look/ours.json toss 한 곳(밝은 vars · 어두운 varsDark). 참고 앱 실측(lib/measured/registry.json)과 일부러 다르다 — 잰 값은 지우지 않는다.
+ *   화면 쪽(계산된 값 · 어두운 화면 대비 · 375 · 320)은 scripts/ui-rules.d/toss-look.mjs 가 /dev/talk-cards 에서 잰다.
+ * 칸(실제 AI · 네트워크 0):
+ *   1) 표 — 대화 바탕은 옅은 회색(카드와 다른 색), 카드는 흰 판 · 테두리 0 · 그림자 없음 · 둥근 모서리(12~20), 가격은 본문(16)보다 크게 · 굵기 700 이상, 말풍선–카드 사이 6 이상, 어두운 화면 값이 색 변수마다 있다
+ *   2) 글자 대비 4.5 이상(밝은 화면) — 본문 · 부가 글 · 파랑 표 · 끝남 회색 표 · 말풍선 글
+ *   3) 대화 틀이 표를 깐다(TalkFrame [data-look=toss] · 어두운 화면 포함) · 대화 바탕 · AI 말풍선 · 입력칸이 표 변수를 쓴다
+ *   4) 우리 카드 틀(승인 · 선택 · 브라우저 · 로그인 · 대화 카드 · 서류 · 가격 비교 · 결과물 · 설정 · 본인확인 · 로그인/인증/결제)은 바탕 · 모서리 · 그림자 · 테두리를 표 변수로
+ *   5) 작은 표는 파랑 한 가지(+ 끝남 회색 글) — 표 CSS 의 바탕 · 글자색은 표 변수뿐, 초록 · 살구 · 검정 알약 없음, 서류 줄은 앱 공통 상태 배지(초록 · 살구 색조)를 쓰지 않는다
+ *   6) 가격 비교 줄 — 가격은 집중 값 부품(굵게 · 큰 글), 출처 주소는 없애지 않고 후기 수 옆 옅은 줄
+ */
+let failed = 0;
+function rule(name: string, body: () => void) {
+  try { body(); console.log(`PASS ${name}`); } catch (error) { failed++; console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
+}
+function ok(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
+const read = (path: string) => { try { return readFileSync(new URL(`../${path}`, import.meta.url), "utf8"); } catch { return ""; } };
+type Group = { vars?: Record<string, string>; varsDark?: Record<string, string> };
+const OURS = JSON.parse(read("lib/look/ours.json") || "{}") as Record<string, Group>;
+const TOSS = OURS.toss ?? {};
+const V = TOSS.vars ?? {};
+const D = TOSS.varsDark ?? {};
+
+const hex = (value: string | undefined) => { const m = /^#([0-9a-f]{6})$/i.exec((value ?? "").trim()); return m ? [0, 2, 4].map((at) => parseInt(m[1]!.slice(at, at + 2), 16)) : null; };
+const lum = (rgb: number[]) => { const [r, g, b] = rgb.map((c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+const contrast = (a: string | undefined, b: string | undefined) => { const x = hex(a), y = hex(b); if (!x || !y) return 0; const [hi, lo] = [lum(x), lum(y)].sort((p, q) => q - p); return (hi! + 0.05) / (lo! + 0.05); };
+const px = (value: string | undefined) => Number.parseFloat(value ?? "");
+/** 본문 글 크기 = AI 말풍선 글(talk.module.css .ai 의 rem × 16) */
+const BODY_TEXT = Number.parseFloat(/\n\.ai \{[^}]*font-size: ([\d.]+)rem/.exec(readFileSync(new URL("../app/plan/talk/talk.module.css", import.meta.url), "utf8"))?.[1] ?? "NaN") * 16;
+/** CSS 파일에서 한 선택자의 선언 글(첫 번째) */
+const block = (css: string, selector: string) => { const at = ("\n" + css).indexOf(`\n${selector} {`); if (at < 0) return ""; return css.slice(at, css.indexOf("}", at)); };
+const decl = (body: string, prop: string) => new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;]+);`).exec(body)?.[1]?.trim() ?? "";
+
+const COLOR_KEYS = ["--tl-screen", "--tl-card", "--tl-answered", "--tl-bubble", "--tl-composer", "--tl-inset", "--tl-line", "--tl-ink", "--tl-sub", "--tl-chevron", "--tl-tag-bg", "--tl-tag-ink", "--tl-tag-quiet-bg", "--tl-tag-quiet-ink"];
+
+rule("1) 표 — 옅은 회색 바탕 · 흰 카드 판(테두리 0 · 그림자 없음 · 모서리 16) · 큰 굵은 가격 · 말풍선–카드 사이 · 어두운 값", () => {
+  ok(Object.keys(V).length, "lib/look/ours.json 에 toss 무리(vars)가 없어요");
+  for (const key of COLOR_KEYS) ok(key in V, `toss.vars 에 ${key} 가 없어요`);
+  const screen = hex(V["--tl-screen"]), card = hex(V["--tl-card"]);
+  ok(screen && card, "바탕 · 카드 색은 #RRGGBB 로 적어요");
+  ok(lum(hex(V["--tl-card"])!) === 1, `카드는 흰 판이어야 해요(${V["--tl-card"]})`);
+  const l = lum(screen);
+  ok(l > 0.8 && l < 0.97 && lum(screen!) < 1, `대화 바탕은 카드와 구별되는 옅은 회색이어야 해요(${V["--tl-screen"]} · 밝기 ${l.toFixed(3)})`);
+  ok(V["--tl-card-shadow"] === "none", `카드 그림자는 없음(${V["--tl-card-shadow"]})`);
+  ok(V["--tl-card-border"] === "0", `카드 테두리는 0(${V["--tl-card-border"]})`);
+  ok(px(V["--tl-card-radius"]) >= 12 && px(V["--tl-card-radius"]) <= 20, `카드 모서리는 둥근 판(12~20 · ${V["--tl-card-radius"]})`);
+  ok(lum(hex(V["--tl-bubble"])!) === 1 && lum(hex(V["--tl-composer"])!) === 1, "AI 말풍선 · 입력칸은 회색 바탕 위 흰색");
+  ok(px(V["--tl-price-size"]) > BODY_TEXT, `가격 글은 본문(${BODY_TEXT})보다 커야 해요(${V["--tl-price-size"]})`);
+  ok(Number(V["--tl-price-weight"]) >= 700, `가격 굵기 700 이상(${V["--tl-price-weight"]})`);
+  ok(px(V["--tl-bubble-card-gap"]) >= 6, `흰 말풍선과 흰 카드 사이 6 이상(${V["--tl-bubble-card-gap"]})`);
+  for (const key of COLOR_KEYS) ok(key in D, `어두운 화면 값(toss.varsDark)에 ${key} 가 없어요`);
+});
+
+rule("2) 글자 대비 4.5 이상(밝은 화면)", () => {
+  const pairs: [string, string, string][] = [
+    ["본문 / 카드", "--tl-ink", "--tl-card"], ["본문 / 말풍선", "--tl-ink", "--tl-bubble"], ["부가 글 / 카드", "--tl-sub", "--tl-card"],
+    ["파랑 표 글 / 파랑 표", "--tl-tag-ink", "--tl-tag-bg"], ["끝남 표 글 / 회색 표", "--tl-tag-quiet-ink", "--tl-tag-quiet-bg"], ["본문 / 바탕", "--tl-ink", "--tl-screen"],
+  ];
+  for (const [name, fg, bg] of pairs) { const c = contrast(V[fg], V[bg]); ok(c >= 4.5, `${name}: ${V[fg]} / ${V[bg]} 대비 ${c.toFixed(2)} < 4.5`); }
+});
+
+rule("3) 대화 틀이 표를 깔고(어두운 화면 포함) 바탕 · AI 말풍선 · 입력칸이 표 변수를 쓴다", () => {
+  const frame = read("app/plan/talk/TalkFrame.tsx");
+  ok(/oursScopeCss\("toss"/.test(frame) && /data-look="toss"/.test(frame), "TalkFrame 이 toss 표를 [data-look=toss] 에 깔지 않아요");
+  ok(/varsDark/.test(read("lib/look/ours.ts")) && /data-app-theme="dark"/.test(read("lib/look/ours.ts")), "어두운 화면 값(varsDark)을 까는 길이 없어요(lib/look/ours.ts)");
+  const fcss = read("app/plan/talk/frame.module.css");
+  ok(/\.page \{ --talk-bg: var\(--tl-screen,/.test(fcss), "대화 바탕(--talk-bg)이 --tl-screen 을 쓰지 않아요");
+  const tcss = read("app/plan/talk/talk.module.css");
+  ok(/background: var\(--tl-bubble,/.test(block(tcss, ".ai")), "AI 말풍선 바탕이 --tl-bubble 을 쓰지 않아요");
+  ok(/background: var\(--tl-composer,/.test(block(tcss, ".composer")), "입력칸 바탕이 --tl-composer 를 쓰지 않아요");
+  ok(/--tl-bubble-card-gap/.test(tcss), "말풍선–카드 사이 규칙(--tl-bubble-card-gap)이 없어요");
+});
+
+/** [파일, 선택자, 꼭 표 변수여야 하는 속성들] — 우리 카드 틀 */
+const CARDS: [string, string, string[]][] = [
+  ["components/agent-approval-card.module.css", ".card", ["background", "border-radius", "box-shadow", "max-width"]],
+  ["components/agent-choice-card.module.css", ".card", ["background", "border-radius"]],
+  ["components/agent-browser-card.module.css", ".card", ["background", "border-radius"]],
+  ["components/agent-vault-login-card.module.css", ".card", ["background", "border-radius", "box-shadow"]],
+  ["components/agent-identity-card.module.css", ".card", ["background", "border-radius", "border"]],
+  ["app/plan/talk/talk.module.css", ".card", ["background", "border-radius", "border"]],
+  ["components/work-checklist-card.module.css", ".card", ["background", "border-radius", "border"]],
+  ["components/talk-compare-card.module.css", ".card", ["background", "border-radius", "max-width"]],
+  ["app/plan/talk/artifact-card.module.css", ".card", ["background"]], // 결과물 카드는 56 높이 알약(모서리 28 그대로) — 바탕만
+  ["app/plan/talk/settings-card.module.css", ".card", ["background", "border-radius", "box-shadow"]],
+  ["components/talk-rest-cards.module.css", ".card", ["background", "border-radius", "box-shadow"]],
+  ["components/talk-rest-cards.module.css", ".con", ["background", "border-radius"]],
+  ["components/talk-rest-cards.module.css", ".sug", ["background", "border-radius"]],
+];
+const WANT: Record<string, string> = { background: "--tl-card", "border-radius": "--tl-card-radius", "box-shadow": "--tl-card-shadow", border: "--tl-card-border", "max-width": "--tl-card-max" };
+rule("4) 우리 카드 틀은 바탕 · 모서리 · 그림자 · 테두리를 표 변수로", () => {
+  for (const [file, selector, props] of CARDS) {
+    const body = block(read(file), selector);
+    ok(body, `${file} 에 ${selector} 가 없어요`);
+    for (const prop of props) { const value = decl(body, prop); ok(value.startsWith(`var(${WANT[prop]},`), `${file} ${selector} ${prop}: '${value}' — var(${WANT[prop]}, …) 여야 해요`); }
+  }
+});
+
+const TAGS: [string, string][] = [
+  ["components/card-tag.module.css", ".tag"], ["components/card-tag.module.css", ".tag[data-tone=\"done\"]"], ["app/plan/talk/outbound-card.module.css", ".tag"],
+  ["components/work-checklist-card.module.css", ".rowTag"], ["components/work-checklist-card.module.css", ".rowTag[data-quiet]"], ["components/work-checklist-card.module.css", ".countTag"],
+  ["components/talk-compare-card.module.css", ".badge"],
+];
+rule("5) 작은 표는 파랑 한 가지(+ 끝남 회색 글) — 초록 · 살구 · 검정 알약 없음", () => {
+  for (const [file, selector] of TAGS) {
+    const body = block(read(file), selector);
+    ok(body, `${file} 에 ${selector} 가 없어요`);
+    for (const prop of ["background", "color"]) {
+      const value = decl(body, prop);
+      ok(/^var\(--tl-(tag-bg|tag-ink|tag-quiet-bg|tag-quiet-ink|sub),/.test(value) || value === "transparent", `${file} ${selector} ${prop}: '${value}' — 표 변수(--tl-tag-*)여야 해요`);
+    }
+  }
+  for (const file of new Set(TAGS.map(([file]) => file))) {
+    const css = read(file);
+    ok(!/#e8f5ee|#1f7a4d|#fff4e5|#b25e00/i.test(css), `${file}: 초록 · 살구 표 색이 남아 있어요`);
+    // 어두운 화면의 표(.tag · .badge)도 표 변수를 먼저 — 검정/흰 알약(--ui-ink 바탕)이 돌아오지 않게
+    for (const m of css.matchAll(/data-app-theme="dark"\)\s*(?:\.tag|\.badge)[^{]*\{([^}]*)\}/g)) ok(/background: var\(--tl-tag-(quiet-)?bg,/.test(m[1]!), `${file}: 어두운 화면 표 바탕이 표 변수가 아니에요 — '${m[1]!.trim()}'`);
+  }
+  const checklist = read("components/work-checklist-card.tsx");
+  ok(!/StatusBadge/.test(checklist), "서류 줄이 앱 공통 상태 배지(초록 · 살구 색조)를 써요 — 파랑 표 + 꺾쇠로");
+  ok(/data-row-tag/.test(checklist) && /ChevronRight/.test(checklist), "서류 줄 끝 표(data-row-tag) · 꺾쇠가 없어요");
+});
+
+rule("6) 가격 비교 줄 — 큰 굵은 가격(집중 값) · 출처는 후기 수 옆 옅은 줄로 남는다", () => {
+  const tsx = read("components/talk-compare-card.tsx");
+  const plain = tsx.slice(tsx.indexOf("function PlainRow"), tsx.indexOf("export function TalkCompareCard"));
+  ok(plain.length > 50, "사진 없는 가격 줄(PlainRow)이 없어요");
+  ok(/role: "price"/.test(plain), "가격이 집중 값 부품(role price)으로 그려지지 않아요");
+  ok(/data-talk-compare-source/.test(plain) && /data-talk-compare-reviews/.test(plain), "출처 주소 · 후기 수 줄이 없어요(출처는 남긴다)");
+  ok(plain.indexOf("data-talk-compare-reviews") < plain.indexOf("data-talk-compare-source") && /styles\.meta/.test(plain), "출처는 후기 수와 같은 묶음(옆/아래)이어야 해요");
+  const css = read("components/talk-compare-card.module.css");
+  ok(/font-size: var\(--tl-price-size,/.test(block(css, ".price")) && /var\(--tl-price-weight,/.test(block(css, ".items .price [data-key-value]") /* 집중 값 부품(.key[data-key-value=price] 0,2,0)보다 세야 운영 빌드 CSS 순서와 상관없이 이긴다 */), "가격 글 크기 · 굵기가 표 변수를 쓰지 않아요");
+  ok(!/background: #0{6}\b/.test(block(css, ".badge")), "픽 표가 검정 알약이에요");
+});
+
+if (failed) { console.log(`\n${failed}개 규칙 실패`); process.exit(1); }
+console.log("\n토스식 2차 규칙 모두 통과");

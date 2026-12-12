@@ -14,8 +14,8 @@
  *   app/globals.css 의 'button:disabled { opacity: .46 !important }'(모든 못 누르는 단추) · 채팅 화면 틀의 '.page button:disabled { opacity: .55 }'.
  * 단추 규칙은 '.card .buttons' 아래에 둔다 — 화면 틀의 '.page :is(button) { font: inherit }' · '.page button:disabled'(같은 무게)보다 늘 앞서게.
  */
-.card { box-sizing: border-box; display: grid; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 2px 0; padding: 18px; border: 0; border-radius: 28px; background: #ffffff; box-shadow: 0 2px 12px rgb(0 0 0 / .1); color: #000000; }
-.card[data-answered] { background: #f4f4f4; }
+.card { box-sizing: border-box; display: grid; width: 100%; max-width: var(--tl-card-max, calc(100% - 30px)); min-width: 0; margin: 2px 0; padding: 18px; border: 0; border-radius: var(--tl-card-radius, 28px); background: var(--tl-card, #ffffff); box-shadow: var(--tl-card-shadow, 0 2px 12px rgb(0 0 0 / .1)); color: var(--tl-ink, #000000); }
+.card[data-answered] { background: var(--tl-answered, #f4f4f4); }
 
 .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .emoji { flex: none; font-size: 23px; line-height: 1; }
@@ -23,7 +23,7 @@
 .site { margin: 7px 0 0; color: #7f7f7f; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
 
 .body { display: flex; align-items: flex-start; gap: 16px; min-width: 0; margin-top: 14px; }
-.thumb { flex: none; box-sizing: border-box; width: 94px; height: 94px; border: 0; border-radius: 12px; object-fit: cover; object-position: top left; background: #ffffff; }
+.thumb { flex: none; box-sizing: border-box; width: 94px; height: 94px; border: 0; border-radius: 12px; object-fit: cover; object-position: top left; background: var(--tl-inset, #ffffff); }
 .pairs { flex: 1; display: grid; gap: 10px; min-width: 0; margin: 0; }
 .pairs > div { display: grid; gap: 2px; min-width: 0; }
 .pairs dt { color: #7f7f7f; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -50,8 +50,8 @@
 .why { margin: 10px 0 0; color: #db1a1d; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; word-break: keep-all; }
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(--ui-* 어두운 값 · 규칙 시험 scripts/rule-dark-theme-colors.test.ts). 2026-12-07 대화의 '사업계획서 만들기' 카드가 어두운 테마에서 흰 카드로 남았다 */
-:global(html[data-app-theme="dark"]) .card { background: var(--ui-card); box-shadow: none; color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) .card[data-answered] { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .card { background: var(--tl-card, var(--ui-card)); box-shadow: none; color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .card[data-answered] { background: var(--tl-answered, var(--ui-chip)); }
 :global(html[data-app-theme="dark"]) :is(.title, .pairs dd) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.thumb) { background: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.link) { color: #5aa2ff; } /* 어두운 바탕에서 읽히는 같은 계열 링크 색(밝은 테마 #1169e5 실측) */

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { tl } from "../lib/look/toss.mjs";
 import { TALK_ENTRY_LABEL, TALK_HOME } from "../lib/talk/entry";
 
 /*
@@ -96,7 +97,8 @@ async function main() {
     assert.match(frame, /<img src="\/today-startup-mark-2026-128\.webp"/, "캐릭터 자리는 우리 로고");
     assert.match(nav, /\{TALK_PARTNER\}<\/strong>/, "서랍 이름은 우리 이름");
     assert.ok(!/BusinessAppChrome/.test(frame), "기존 채팅 틀(왼쪽 줄 · 둥근 판 · 그라데이션)을 쓰지 않는다");
-    assert.equal(hex(decl(frameCss, ".page")["--talk-bg"]), hex(M.frame.background), "대화 바탕 흰색");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 M 값은 registry 에 그대로)
+    assert.equal(hex(decl(frameCss, ".page")["--talk-bg"]), `var(--tl-screen, ${hex(M.frame.background)})`, `대화 바탕 = 토스식 표 --tl-screen ${tl("--tl-screen")}(표가 없으면 실측 바탕)`);
   });
 
   await rule("2-3 ☰ 서랍 — 328 · 막 50% · 이름 24 굵게 · 라벨 13 #999 · 줄 48 좌우 14 · 아이콘 24 · 글 17 · 고른 줄 #F2F2F2 r18 · 새 대화 · 목록 없음", () => {
@@ -116,8 +118,9 @@ async function main() {
 
   await rule("R-BUBBLE-1·2·3·4 말풍선 — AI #F4F4F4 r20 안쪽 10/13 · 16/19 #000 · 손님 그림자 없음 · 최대 = 화면 − 12 − 42 · 같은 쪽 2 · 바뀌면 12", () => {
     const ai = decl(talkCss, ".ai"), me = decl(talkCss, ".me"), lines = decl(talkCss, ".lines");
-    assert.equal(hex(ai.background), hex(M.bubble.ai)); assert.equal(ai["border-radius"], px(M.bubble.radius)); assert.equal(ai.padding, `${px(M.bubble.padY)} ${px(M.bubble.padX)}`);
-    assert.equal(ai["font-size"], rem(M.bubble.text)); assert.equal(ai["line-height"], rem(M.bubble.line)); assert.equal(hex(ai.color), hex(M.bubble.color));
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 M 값은 registry 에 그대로)
+    assert.equal(hex(ai.background), `var(--tl-bubble, ${hex(M.bubble.ai)})`, `AI 말풍선 = 토스식 표 --tl-bubble ${tl("--tl-bubble")}`); assert.equal(ai["border-radius"], px(M.bubble.radius)); assert.equal(ai.padding, `${px(M.bubble.padY)} ${px(M.bubble.padX)}`);
+    assert.equal(ai["font-size"], rem(M.bubble.text)); assert.equal(ai["line-height"], rem(M.bubble.line)); assert.equal(hex(ai.color), `var(--tl-ink, ${hex(M.bubble.color)})`, `AI 글 = 토스식 표 --tl-ink ${tl("--tl-ink")}(같은 결정 — 어두운 화면에서 밝게)`);
     assert.ok(!ai.border && !ai["box-shadow"], "AI 말풍선: 테두리 · 그림자 없음");
     assert.equal(me["border-radius"], px(M.bubble.radius)); assert.equal(me.padding, ai.padding); assert.equal(me["font-size"], ai["font-size"]); assert.equal(me["line-height"], ai["line-height"]);
     assert.equal(me["box-shadow"], "none", "손님 말풍선: 그림자 없음"); assert.ok(!me.border);
@@ -192,7 +195,7 @@ async function main() {
 
   await rule("R-INPUT-1·2 입력창 — 48 알약 #EAEAEA r24 · 좌우 16 · + 왼쪽 16 · 자리글 #BBBBBB · 검정 원 35(안쪽 6) · 글 있을 때만 보냄 · 여러 줄이면 단추 아래 줄", () => {
     const dock = decl(talkCss, ".dock"), box = decl(talkCss, ".composer"), holder = decl(talkCss, ".composer textarea::placeholder"), send = decl(talkCss, ".send"), text = decl(talkCss, ".composer textarea"), plus = decl(talkCss, ".plus");
-    assert.equal(box["min-height"], px(M.input.height)); assert.equal(hex(box.background), hex(M.input.background)); assert.equal(box["border-radius"], px(M.input.radius));
+    assert.equal(box["min-height"], px(M.input.height)); assert.equal(hex(box.background), `var(--tl-composer, ${hex(M.input.background)})`, `입력창 = 토스식 표 --tl-composer ${tl("--tl-composer")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게)`); assert.equal(box["border-radius"], px(M.input.radius));
     assert.equal(dock.padding, `0 ${px(M.input.side)} ${px(M.input.toTabBar)}`, "좌우 16 · 아래 탭 줄까지 5");
     assert.equal(box["padding-right"], px(M.input.circleInset), "원은 오른쪽 안쪽 6");
     assert.equal(hex(holder.color), hex(M.input.placeholder)); assert.equal(text["font-size"], rem(M.input.text));
@@ -249,17 +252,20 @@ async function main() {
     // 4-2 생김새는 선택지 카드 한 벌(components/agent-choice-card — 서버 일의 선택지와 같은 부품, scripts/talk-cards.test.ts)이 그린다. 값은 이 표(M.choice)와 같아야 한다
     const choiceCss = read("components/agent-choice-card.module.css"), choiceTsx = read("components/agent-choice-card.tsx");
     const choice = decl(choiceCss, ".card"), row = decl(choiceCss, ".card .rows button"), no = decl(choiceCss, ".no");
-    assert.equal(hex(choice.background), hex(M.choice.background)); assert.equal(choice["border-radius"], px(M.choice.radius)); assert.equal(choice.padding, px(M.choice.pad));
-    assert.equal(choice["max-width"], px(M.choice.width), "최대 321");
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 M 값은 registry 에 그대로)
+    assert.equal(hex(choice.background), `var(--tl-card, ${hex(M.choice.background)})`); assert.equal(choice["border-radius"], `var(--tl-card-radius, ${px(M.choice.radius)})`); assert.equal(choice.padding, px(M.choice.pad));
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 M 값은 registry 에 그대로)
+    assert.equal(choice["max-width"], `var(--tl-card-max, ${px(M.choice.width)})`, "최대 = 토스식 표(표가 없으면 321)");
     assert.equal(decl(choiceCss, ".question")["font-size"], px(M.choice.question));
-    assert.equal(row["min-height"], px(M.choice.row)); assert.equal(row["border-radius"], px(M.choice.rowRadius)); assert.equal(hex(row.background), "#ffffff");
+    assert.equal(row["min-height"], px(M.choice.row)); assert.equal(row["border-radius"], px(M.choice.rowRadius)); assert.equal(hex(row.background), "var(--tl-inset, #ffffff)", "흰 카드 위 옅은 줄(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게)");
     assert.equal(decl(choiceCss, ".rows").gap, px(M.choice.rowGap));
-    assert.equal(no.width, px(M.choice.number)); assert.equal(hex(no.background), hex(M.choice.numberBackground)); assert.equal(no["font-size"], px(M.choice.numberText)); assert.equal(hex(no.color), hex(M.choice.numberColor));
+    assert.equal(no.width, px(M.choice.number)); assert.equal(hex(no.background), `var(--tl-card, ${hex(M.choice.numberBackground)})`, "번호 칸 = 토스식 표(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게)"); assert.equal(no["font-size"], px(M.choice.numberText)); assert.equal(hex(no.color), `var(--tl-sub, ${hex(M.choice.numberColor)})`, "번호 글 = 토스식 표(같은 결정)");
     const pick = part(first, "AutonomyChoice");
     // 첫 대화의 자율 단계는 밀어서 고르는 3칸 막대(2026-12-06 사장님 — 참고 앱의 번호 선택지와 일부러 다르다). 묶음 값은 선택지 카드와 같다
     const firstCss = read("app/plan/talk/talk-first.module.css");
     const firstCard = decl(firstCss, ".card");
-    assert.equal(hex(firstCard.background), hex(M.choice.background)); assert.equal(firstCard["border-radius"], px(M.choice.radius)); assert.equal(firstCard.padding, px(M.choice.pad)); assert.equal(firstCard["max-width"], px(M.choice.width));
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 M 값은 registry 에 그대로)
+    assert.equal(hex(firstCard.background), `var(--tl-card, ${hex(M.choice.background)})`); assert.equal(firstCard["border-radius"], `var(--tl-card-radius, ${px(M.choice.radius)})`); assert.equal(firstCard.padding, px(M.choice.pad)); assert.equal(firstCard["max-width"], `var(--tl-card-max, ${px(M.choice.width)})`);
     assert.match(pick, /<input type="range" min=\{0\} max=\{LAST\} step=\{1\} value=\{index\} disabled=\{done \|\| busy\}/, "막대 하나 — 고른 뒤에는 더 못 민다");
     assert.match(first, /const LAST = AUTONOMY_LEVELS\.length - 1;/, "보기는 내 설정과 같은 세 단계");
     assert.match(first, /const START = autonomyIndex\("max_auto"\);/, "처음 자리는 오른쪽 끝(최대한 알아서)");

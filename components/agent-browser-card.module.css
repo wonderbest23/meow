@@ -10,9 +10,9 @@
  * 위아래 간격은 카드가 갖지 않는다 — 대화 줄의 같은 쪽 2 · 쪽 바뀜 12(lib/talk/measured.json bubble.sameGap · turnGap)를 받는다(명세 10 의 카드 간격 2).
  * 단추 규칙은 '.card .open' — app/globals.css 의 단추 정규화 · 화면 틀의 버튼 규칙보다 앞서게.
  */
-.card { box-sizing: border-box; display: grid; gap: 10px; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 0; padding: 18px; border: 0; border-radius: 22px; background: #f4f4f4; color: #000000; }
+.card { box-sizing: border-box; display: grid; gap: 10px; width: 100%; max-width: var(--tl-card-max, calc(100% - 30px)); min-width: 0; margin: 0; padding: 18px; border: 0; border-radius: var(--tl-card-radius, 22px); background: var(--tl-card, #f4f4f4); color: #000000; }
 .head { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.tile { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 16px; background: #ffffff; color: #000000; font-size: 20px; line-height: 1; }
+.tile { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 16px; background: var(--tl-inset, #ffffff); color: #000000; font-size: 20px; line-height: 1; }
 .headText { display: grid; min-width: 0; }
 .title { min-width: 0; color: #000000; font-size: 16px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; word-break: keep-all; }
 .line { display: flex; min-width: 0; margin: 0; color: #9a9a9a; font-size: 16px; line-height: 1.35; white-space: nowrap; }
@@ -23,13 +23,13 @@
 .card .reopen:disabled { opacity: .5 !important; }
 .card .open { box-sizing: border-box; width: 100%; min-width: 0; height: 42px; padding: 0 16px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; opacity: 1; cursor: pointer; }
 .card .open:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
-.expired { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 42px; margin: 0; border-radius: 999px; background: #ffffff; color: #7a7a7a; font-size: 16px; line-height: 1; white-space: nowrap; }
+.expired { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 42px; margin: 0; border-radius: 999px; background: var(--tl-inset, #ffffff); color: #7a7a7a; font-size: 16px; line-height: 1; white-space: nowrap; }
 .card .reopen { box-sizing: border-box; height: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: #000000; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; }
 .card .reopen:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(--ui-* 어두운 값 · 규칙 시험 scripts/rule-dark-theme-colors.test.ts). */
-:global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) :is(.tile, .expired) { background: var(--ui-card); }
+:global(html[data-app-theme="dark"]) :is(.card) { background: var(--tl-card, var(--ui-chip)); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.tile, .expired) { background: var(--tl-inset, var(--ui-card)); }
 :global(html[data-app-theme="dark"]) :is(.tile, .title, .card .reopen) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.thumb) { border-color: var(--ui-hair); background: var(--ui-card); }
 :global(html[data-app-theme="dark"]) :is(.expired) { color: var(--ui-sub); }

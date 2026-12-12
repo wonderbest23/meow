@@ -5,6 +5,7 @@
  *   켜짐   서랍 아래 가는 줄 · 묶음 이름 · 줄(📞 + 제목 / 회색 한 줄) → 누르면 통화 방: 머리줄 가운데 제목 두 줄 · 받은 때 · 상대 왼쪽 회색 / 우리 AI 오른쪽 · '통화 끝 · 때' · 입력줄 · 아래 탭 없음
  */
 import { mv } from "../../lib/measured/index.mjs";
+import { tl } from "../../lib/look/toss.mjs";
 
 const KEY = "oneulstart.talk.new";
 const hex = (rgb) => `#${(rgb.match(/\d+/g) ?? []).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
@@ -71,7 +72,8 @@ export default async function callRooms({ page, BASE, width, check, violations, 
   });
   const sides = room.lines.map((line) => `${line.side}:${line.left < line.right ? "left" : "right"}`);
   if (sides.join(",") !== "them:left,me:right,them:left") bad(`말풍선 쪽 ${sides.join(",")} ≠ 상대 왼쪽 · 우리 AI 오른쪽(${mv("call-room/room.sides").join(" · ")})`);
-  if (room.lines[0] && hex(room.lines[0].bg) !== mv("call-room/room.themBackground")) bad(`상대 말풍선 ${room.lines[0].bg} ≠ ${mv("call-room/room.themBackground")}`);
+  // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 상대 말풍선은 lib/look/ours.json toss --tl-bubble(실측 값은 registry 에 그대로)
+  if (room.lines[0] && hex(room.lines[0].bg) !== tl("--tl-bubble").toUpperCase()) bad(`상대 말풍선 ${room.lines[0].bg} ≠ ${tl("--tl-bubble")}(실측 ${mv("call-room/room.themBackground")})`);
   const [headTitle, headSub, ...headMore] = room.head;
   if (headTitle !== "명함 견적 문의" || !headSub || headMore.length || /\d{3,}/.test(headSub)) bad(`머리줄 가운데 ${JSON.stringify(room.head)} ≠ 제목 두 줄(번호 없이)`);
   if (!room.start || hex(room.startColor) !== mv("call-room/room.timeColor") || !/^통화 끝 · /.test(room.end)) bad(`받은 때 '${room.start}' · 끝 줄 '${room.end}'`);

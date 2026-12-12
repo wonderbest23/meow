@@ -38,7 +38,10 @@
 /* 말풍선 */
 .turn { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 2px; min-width: 0; } /* 말풍선 → 카드도 2(같은 쪽 이어짐 — 10 §4-1 · §12-1, lib/talk/measured-values.json cardGap) · 칸 폭은 대화 폭(minmax(0, 1fr)) — 정한 폭 카드(로그인 알약 349 · 328)가 칸을 넓혀 320 폭에서 옆으로 넘치지 않게 max-width 가 대화 폭을 따른다(2026-12-11 card-text-plain ④) */
 .turn:empty { display: none; }
-.ai { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: #f4f4f4; color: #000000; font-size: 1rem; font-weight: 400; line-height: 1.1875rem; white-space: pre-wrap; text-wrap: pretty; }
+/* 토스식 2차(lib/look/ours.json toss --tl-bubble-card-gap · 2026-12-12 사장님 승인) — 흰 AI 말풍선과 흰 카드가 붙으면 한 덩어리로 보여서 둘 사이만 띄운다(말풍선끼리 2 · 묶음 모서리는 그대로). 참고 앱 cardGap 2 와 일부러 다르다 · 화면 규칙 scripts/ui-rules.d/toss-look.mjs */
+.ai + :not(.ai):not([data-talk-thinking]):not(.receipt):not([data-rest-state]), :not(.ai):not([data-talk-thinking]):not([data-rest-state]):not(:has(> [data-rest-state="answered"])) + .ai { margin-top: calc(var(--tl-bubble-card-gap, 2px) - 2px); }
+.run > .ai + :not(.ai):not([data-talk-thinking]):not(.receipt):not([data-rest-state]), .run > :not(.ai):not([data-talk-thinking]):not([data-rest-state]):not(:has(> [data-rest-state="answered"])) + .ai { margin-top: var(--tl-bubble-card-gap, 2px); } /* .run 안은 블록 흐름이라 카드 아래 2 와 겹친다 — 사이 전체를 준다(위 줄보다 세게: .run > 를 더 붙인 같은 꼴) */
+.ai { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: var(--tl-bubble, #f4f4f4); color: var(--tl-ink, #000000); font-size: 1rem; font-weight: 400; line-height: 1.1875rem; white-space: pre-wrap; text-wrap: pretty; }
 .turn[data-failed] .ai { color: #7a7a7a; }
 /* AI 말풍선 연달아(같은 쪽 2 간격) — 위 · 아래 이웃(말풍선 · 카드)이 있는 쪽 왼쪽 모서리만 6, 바깥은 20(참고 앱 캡처 16-3 · 12-1-e · 12-5-a 등 픽셀, lib/talk/measured-values-5.json bubbleGroup).
    타자 중 점 셋은 묶음이 아니다 — 앞 AI 와 12 띄우고 앞 말풍선 모서리도 그대로(16-9-a · 12-5-b). 손님 쪽 연달아는 캡처가 없어 실측 대기. 규칙마다 따로 둔다(:has 를 못 읽는 브라우저가 다른 규칙까지 버리지 않게) */
@@ -70,7 +73,7 @@
 /* 보기 칩 — AI 가 낸 짧은 보기(누르면 그 말이 보내진다). 생김새 실측은 카드 담당 작업 몫이라 흰 바탕 + 알약 테두리(머리줄 알약 값)만 */
 /* 보기 칩 · '이어서 해 줘' 칩 — 둘러보기 칩 실측 그대로(명세 10 §2-4: 알약 32 · #F4F4F4 바탕 · #000 글 15 · 굵기 600 · 위아래 누르는 자리 6씩 · 칩 사이 8). 누르는 동안은 고른 칩 모양(검정 · 흰 글) */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.chip { position: relative; display: inline-flex; align-items: center; box-sizing: border-box; height: 32px; max-width: 100%; margin: 0; padding: 0 12px; border: 0; border-radius: 999px; background: #f4f4f4; color: #000000; font: inherit; font-size: .9375rem; font-weight: 500; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.chip { position: relative; display: inline-flex; align-items: center; box-sizing: border-box; height: 32px; max-width: 100%; margin: 0; padding: 0 12px; border: 0; border-radius: 999px; background: var(--tl-bubble, #f4f4f4); color: #000000; font: inherit; font-size: .9375rem; font-weight: 500; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chip::before { content: ""; position: absolute; inset: -6px 0; }
 .chip:active { background: #000000; color: #ffffff; }
 
@@ -97,7 +100,7 @@
 
 /* 입력창 — 언제나 열려 있다 */
 .dock { position: relative; flex: none; box-sizing: border-box; width: 100%; padding: 0 16px 5px; }
-.composer { position: relative; z-index: 5; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "plus text mic send"; align-items: center; min-height: 48px; margin: 0; padding-left: 0; padding-right: 6px; border: 0; border-radius: 24px; background: #eaeaea; }
+.composer { position: relative; z-index: 5; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "plus text mic send"; align-items: center; min-height: 48px; margin: 0; padding-left: 0; padding-right: 6px; border: 0; border-radius: 24px; background: var(--tl-composer, #eaeaea); }
 .composer[data-multi] { grid-template-areas: "text text text text" "plus . mic send"; align-items: end; padding-top: 2px; padding-bottom: 6px; }
 /* 첨부를 고르면 입력창이 위로 자라 한 상자 안 맨 위 줄에 썸네일(실측 12-21 — app/plan/talk/talk-extras.module.css .tray) */
 .composer[data-tray] { grid-template-areas: "tray tray tray tray" "plus text mic send"; }
@@ -152,7 +155,7 @@
 .react .reactMore svg { width: 15px; height: 15px; }
 
 /* 링크 미리보기 — 주소가 든 말풍선 다음 같은 쪽(실측 3-6 · 12-6 · lib/talk/measured.json link). 말풍선과 사이 6(같은 쪽 간격 2 + 4) */
-.link { box-sizing: border-box; display: grid; width: 288px; max-width: calc(100% - 30px); border-radius: 21px; background: #f4f4f4; color: #000000; text-decoration: none; overflow: hidden; }
+.link { box-sizing: border-box; display: grid; width: 288px; max-width: calc(100% - 30px); border-radius: 21px; background: var(--tl-card, #f4f4f4); color: #000000; text-decoration: none; overflow: hidden; }
 .turn > a.link { margin-top: 4px; }
 .mine > a.link { margin-top: 6px; }
 .link[data-image] { padding: 4px 4px 0; border-radius: 22px; }
@@ -174,15 +177,15 @@
 .rewindRow .rewindYes { color: #ff0000; }
 
 /* 카드 — 제목 · 한 줄 · 단추 하나(생김새는 카드 담당 작업이 정한다 — 예전 값 그대로) */
-.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); color: var(--app-text); }
+.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: var(--tl-card-pad, 12px 14px); border: var(--tl-card-border, 1px solid var(--app-line)); border-radius: var(--tl-card-radius, 12px); background: var(--tl-card, var(--app-surface)); color: var(--app-text); }
 .card > :is(dl, p, div) { justify-self: stretch; }
 .card[data-row] { grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .card strong { font-size: .9375rem; font-weight: 650; line-height: 1.45; }
-.cardIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--app-raised); color: var(--app-body); }
+.cardIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--tl-inset, var(--app-raised)); color: var(--app-body); }
 .cardText { display: grid; min-width: 0; }
-.cardText small { color: var(--app-muted); font-size: .8125rem; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.cardText small { color: var(--tl-sub, var(--app-muted)); font-size: .8125rem; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.result { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 12px; border-radius: 8px; background: var(--app-raised); }
+.result { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--tl-inset, var(--app-raised)); }
 .result dt { flex: none; color: var(--app-muted); font-size: .8125rem; }
 .result dd { min-width: 0; margin: 0; font-size: .9375rem; font-weight: 600; text-align: right; }
 .cardLine { margin: 0; color: var(--app-body); font-size: .875rem; line-height: 1.6; }
@@ -230,7 +233,9 @@
 .starter { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: 0 14px; border: 1px solid #e0e0e0; border-radius: 20px; background: transparent; color: #4c4c4c; font: inherit; font-size: .9375rem; text-align: left; cursor: pointer; }
 
 /* 어두운 화면 테마 — 참고 앱 실측은 밝은 화면만이라, 어두운 테마에서는 같은 자리에 --app-* 토큰을 쓴다 */
-:global(html[data-app-theme="dark"]) .stage :is(.ai, .band, .composer) { background: var(--app-raised); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.band) { background: var(--app-raised); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.ai) { background: var(--tl-bubble, var(--app-raised)); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.composer) { background: var(--tl-composer, var(--app-raised)); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.composer textarea, .plus, .mic, .receipt, .when) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.chip, .menu, .rewind, .attach) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .latest { color: var(--app-text); }

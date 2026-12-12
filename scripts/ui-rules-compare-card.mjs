@@ -7,6 +7,8 @@
  *   카드 다음 AI 말풍선(요약)과 사이 2 · 가로 넘침 없음
  * scripts/ui-rules.mjs 의 ⑪(대화 카드) 다음에 부른다.
  */
+import { tl, tlRgb } from "../lib/look/toss.mjs";
+const flat = (name) => tlRgb(name).replace(/\s+/g, "");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function look(page) {
@@ -50,8 +52,10 @@ export async function compareCardRule(page, base, width, mobile, violations, che
     const where = `${at}px · 비교 카드(⑲)`;
     const want = (ok, what) => { if (!ok) violations.push(`${where} · ${what}`); };
     if (!m) { violations.push(`${where} · 검사 못 함: /dev/talk-cards 에 비교 카드가 없어요`); continue; }
-    want(m.bg === "rgb(244,244,244)" && m.radius === "20px" && m.pad === "16px", `묶음 ${m.bg} · ${m.radius} · ${m.pad} ≠ #F4F4F4 · 20 · 16`);
-    want(Math.abs(m.lane - 30 - m.width) <= 1 && m.right <= m.view, `폭 ${Math.round(m.width)} ≠ 말풍선 줄 ${Math.round(m.lane)} − 30`);
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+    want(m.bg === flat("--tl-card") && m.radius === tl("--tl-card-radius") && m.pad === "16px", `묶음 ${m.bg} · ${m.radius} · ${m.pad} ≠ ${tl("--tl-card")} · ${tl("--tl-card-radius")} · 16`);
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+    want(Math.abs(m.lane - m.width) <= 1 && m.right <= m.view, `폭 ${Math.round(m.width)} ≠ 말풍선 줄 ${Math.round(m.lane)}(--tl-card-max ${tl("--tl-card-max")})`);
     want(m.title?.size === "16px" && m.title.weight === 600 && m.title.color === "rgb(0,0,0)", `제목 ${JSON.stringify(m.title)} ≠ 16 · 600 · #000`);
     want(m.count === 0, `'n개 항목' 줄이 ${m.count}개 있어요(2026-12-11 사장님 결정으로 없다)`);
     want(m.line?.size === "15px" && m.line.line === "17px" && m.line.color === "rgb(0,0,0)", `설명 ${JSON.stringify(m.line)} ≠ 15/17 #000`);
@@ -67,7 +71,8 @@ export async function compareCardRule(page, base, width, mobile, violations, che
     want(m.items.every((item) => item.sub?.size === "14px" && item.sub.color === "rgb(122,122,122)"), `가격 · 배송 ${JSON.stringify(m.items.map((item) => item.sub))} ≠ 14 #7A7A7A`);
     want(m.items.every((item) => item.chevron?.w === 16 && item.chevron.color === "rgb(170,170,170)" && Math.abs(item.chevron.right - 18) <= 0.5), `› ${JSON.stringify(m.items.map((item) => item.chevron))} ≠ 16 #AAAAAA · 카드 끝에서 18`);
     want(m.items.every((item) => item.target === "_blank" && item.rel === "noopener noreferrer"), "상품 줄이 새 창 · noopener noreferrer 가 아니에요");
-    want(m.afterGap === 2 && m.afterIsAi === "rgb(244,244,244)", `카드 다음 요약 말풍선과 사이 ${m.afterGap} ≠ 2`);
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
+    want(m.afterGap === parseFloat(tl("--tl-bubble-card-gap")) && m.afterIsAi === flat("--tl-bubble"), `카드 다음 요약 말풍선과 사이 ${m.afterGap} ≠ ${tl("--tl-bubble-card-gap")}(말풍선 ${m.afterIsAi})`);
     want(m.scroll <= m.view, `가로 넘침(${m.scroll} > ${m.view})`);
     await check(page, "대화 카드(비교)", at);
   }

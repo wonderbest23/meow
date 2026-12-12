@@ -277,7 +277,8 @@ async function main() {
     assert.match(tsx, /sealForRunner\(body\.publicKey, "password", password\)/, "비밀번호는 이 기기에서 잠근다");
     const rule = (selector: string) => { const at = css.indexOf(`${selector} {`); assert.ok(at >= 0, `${selector} 규칙`); return css.slice(at, css.indexOf("}", at)); };
     // 12-10 펼친 카드
-    assert.match(rule(".card"), /border-radius: 22px/); assert.match(rule(".card"), /background: #ffffff/); assert.match(rule(".card"), /max-width: calc\(100% - 30px\)/); assert.match(rule(".card"), /padding: 14px/); assert.match(rule(".card"), /border: 0/);
+    // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 판 모서리 · 바탕 · 폭은 lib/look/ours.json toss(표가 없을 때 실측 값)
+    assert.match(rule(".card"), /border-radius: var\(--tl-card-radius, 22px\)/); assert.match(rule(".card"), /background: var\(--tl-card, #ffffff\)/); assert.match(rule(".card"), /max-width: var\(--tl-card-max, calc\(100% - 30px\)\)/); assert.match(rule(".card"), /padding: 14px/); assert.match(rule(".card"), /border: 0/);
     assert.match(rule(".globe"), /#969696/); assert.match(rule(".title"), /font-size: 17px/); assert.match(rule(".title"), /text-overflow: ellipsis/);
     assert.match(rule(".card .fold"), /width: 48px; height: 48px/);
     assert.match(rule(".input"), /height: 44px/); assert.match(rule(".input"), /border-radius: 12px/); assert.match(rule(".input"), /background: #f4f4f4/); assert.match(rule(".input"), /font-size: 17px/);

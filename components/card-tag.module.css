@@ -1,4 +1,5 @@
-/* 카드 제목 옆 상태 작은 표(components/card-tag.tsx) — 서명 요청 표(app/plan/talk/outbound-card.module.css .tag)와 같은 값. 완료 표는 초록 글(예전 '완료' 알약 색) */
-.tag { display: inline-block; margin-left: 2px; padding: 0 8px; border-radius: 10px; background: #f0f0f0; color: #4c4c4c; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: 2px; white-space: nowrap; }
-.tag[data-tone="done"] { background: #e8f5ee; color: #1f7a4d; }
-:global(html[data-app-theme="dark"]) .tag { background: var(--ui-chip); color: var(--ui-sub); }
+/* 카드 제목 옆 상태 작은 표(components/card-tag.tsx) — 서명 요청 표(app/plan/talk/outbound-card.module.css .tag)와 같은 값. 완료 표는 회색 글(토스식 2차 — 표 색은 lib/look/ours.json toss) */
+.tag { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 6px; background: var(--tl-tag-bg, #f0f0f0); color: var(--tl-tag-ink, #4c4c4c); font-size: 12px; font-weight: 600; line-height: 22px; vertical-align: 2px; white-space: nowrap; }
+.tag[data-tone="done"] { background: var(--tl-tag-quiet-bg, #f0f0f0); color: var(--tl-tag-quiet-ink, #4c4c4c); }
+:global(html[data-app-theme="dark"]) .tag { background: var(--tl-tag-bg, var(--ui-chip)); color: var(--tl-tag-ink, var(--ui-sub)); }
+:global(html[data-app-theme="dark"]) .tag[data-tone="done"] { background: var(--tl-tag-quiet-bg, var(--ui-chip)); color: var(--tl-tag-quiet-ink, var(--ui-sub)); }

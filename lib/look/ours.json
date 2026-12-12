@@ -74,5 +74,50 @@
       "--key-ink-dark": "var(--ui-ink)",
       "--key-price-size": "15px"
     }
+  },
+  "toss": {
+    "_": "토스식 2차(2026-12-12 사장님 승인 그림과 전 · 후 사진 → '응 적용하고'). 참고 앱 실측과 일부러 다르다 — 대화 바탕 · AI 말풍선 · 입력칸 · 우리 카드 틀 · 상태 표만 이 표를 따른다(잰 값은 lib/measured/registry.json 에 그대로). 옅은 회색 화면 + 테두리 · 그림자 없는 흰 카드 + 큰 굵은 가격 + 파랑 한 가지 작은 표(끝남은 회색 글) + 넉넉한 줄 · 아주 옅은 구분선 · 줄 끝 옅은 꺾쇠. 대화 틀(TalkFrame)이 이 표를 [data-look=toss] 의 CSS 변수로 깔고(어두운 화면은 varsDark), 카드 CSS 는 var(--tl-…, 예전 값)만 쓴다. 규칙 시험 scripts/rule-toss-look.test.ts · 화면 scripts/ui-rules.d/toss-look.mjs",
+    "vars": {
+      "--tl-screen": "#f2f4f6",
+      "--tl-card": "#ffffff",
+      "--tl-card-radius": "16px",
+      "--tl-card-shadow": "none",
+      "--tl-card-border": "0",
+      "--tl-card-max": "100%",
+      "--tl-card-pad": "18px 20px",
+      "--tl-answered": "#ffffff",
+      "--tl-bubble": "#ffffff",
+      "--tl-composer": "#ffffff",
+      "--tl-inset": "#f2f4f6",
+      "--tl-line": "#f2f4f6",
+      "--tl-ink": "#000000",
+      "--tl-sub": "#6b7684",
+      "--tl-chevron": "#b0b8c1",
+      "--tl-tag-bg": "#e8f3ff",
+      "--tl-tag-ink": "#1b64da",
+      "--tl-tag-quiet-bg": "#f2f4f6",
+      "--tl-tag-quiet-ink": "#4e5968",
+      "--tl-row-pad": "14px",
+      "--tl-price-size": "18px",
+      "--tl-gap": "10px",
+      "--tl-bubble-card-gap": "8px",
+      "--tl-price-weight": "700"
+    },
+    "varsDark": {
+      "--tl-screen": "var(--app-base)",
+      "--tl-card": "var(--app-surface)",
+      "--tl-answered": "var(--app-surface)",
+      "--tl-bubble": "var(--app-surface)",
+      "--tl-composer": "var(--app-surface)",
+      "--tl-inset": "var(--app-raised)",
+      "--tl-line": "var(--app-line)",
+      "--tl-ink": "var(--app-text)",
+      "--tl-sub": "var(--app-muted)",
+      "--tl-chevron": "var(--app-muted)",
+      "--tl-tag-bg": "rgb(116 157 247 / .2)",
+      "--tl-tag-ink": "#a9c4ff",
+      "--tl-tag-quiet-bg": "var(--app-raised)",
+      "--tl-tag-quiet-ink": "var(--app-body)"
+    }
   }
 }

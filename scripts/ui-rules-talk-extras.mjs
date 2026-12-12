@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tl } from "../lib/look/toss.mjs";
 
 const M = JSON.parse(readFileSync(new URL("../lib/talk/measured.json", import.meta.url), "utf8"));
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -57,7 +58,8 @@ const LINK = `((M, url) => {
   if (!near(c.width, L.width)) out.push("카드 폭 " + c.width + " ≠ " + L.width);
   if (!near(c.height, image ? L.imageHeight : L.height)) out.push("카드 높이 " + c.height + " ≠ " + (image ? L.imageHeight : L.height));
   if (s.borderTopLeftRadius !== (image ? L.imageRadius : L.radius) + "px") out.push("카드 모서리 " + s.borderTopLeftRadius);
-  if (s.backgroundColor !== rgb(L.background)) out.push("카드 바탕 " + s.backgroundColor);
+  // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 카드 바탕은 lib/look/ours.json toss --tl-card(실측 L.background 는 registry 에 그대로)
+  if (s.backgroundColor !== rgb(${JSON.stringify(tl("--tl-card"))})) out.push("카드 바탕 " + s.backgroundColor);
   if (!near(c.top - b.bottom, L.gap)) out.push("말풍선과 사이 " + (c.top - b.bottom) + " ≠ " + L.gap);
   if (!near(c.right, b.right)) out.push("카드가 손님 쪽(오른쪽) 끝에 붙지 않았어요");
   const icon = card.querySelector("svg"), strong = card.querySelector("strong"), small = card.querySelector("small"), row = icon?.parentElement;
