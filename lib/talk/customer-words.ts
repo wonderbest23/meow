@@ -13,7 +13,7 @@ import { namesBusiness, namesSavedBusiness } from "./business-line";
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string }; source: { rule: string; paren: string; sentence: string; notName: string; latinNouns: string[]; latinAlone: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; results: string[]; clause: string; fact: string; restate: string; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] }; selfConduct: { sentences: string[]; askAction: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string; cardNarration: string[] }; source: { rule: string; paren: string; sentence: string; notName: string; latinNouns: string[]; latinAlone: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; results: string[]; clause: string; fact: string; restate: string; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] }; selfConduct: { sentences: string[]; askAction: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -116,7 +116,9 @@ export function readableSourceNames(text: string): string {
     }).join(" ")}`;
   }).join("\n");
 }
-const internalIn = (sentence: string) => WORDS.internal.sentences.some((word) => sentence.includes(word));
+// 카드를 띄웠다고 되풀이하는 문장도 같은 길로 뺀다(표 internal.cardNarration — 2026-12-13 운영 점검 '카드를 띄웠어요…' 넷)
+const CARD_NARRATION = WORDS.internal.cardNarration.map((pattern) => new RegExp(pattern));
+const internalIn = (sentence: string) => WORDS.internal.sentences.some((word) => sentence.includes(word)) || CARD_NARRATION.some((pattern) => pattern.test(sentence));
 const earlierIn = (text: string) => EARLIER.some((pattern) => pattern.test(text));
 /** 문장 하나 → 남길 문장(빼면 '') */
 function cleanSentence(sentence: string): string {

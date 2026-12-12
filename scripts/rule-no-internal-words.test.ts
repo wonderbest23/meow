@@ -55,6 +55,20 @@ async function main() {
     for (const rule of [policy.POLICY_RULE, tax.FACTS_RULE]) assert.ok(rule.includes("These rows are checked facts, not a request to start any job."), "안전 문장 그대로");
   });
 
+  await rule("4b) 카드를 띄웠다고 되풀이하는 문장은 뺀다(2026-12-13 운영 점검 '카드를 띄웠어요…' 넷) — 카드 안내가 아닌 문장은 둔다", async () => {
+    const { customerText } = await import("../lib/talk/customer-words");
+    const cells: Array<[string, string]> = [
+      ["카드를 띄웠어요. 아래에서 확인해 주세요.", "아래에서 확인해 주세요."],
+      ["신청 카드를 띄워 드렸어요.", ""],
+      ["비교 카드를 다시 띄웠어요. 가장 싼 곳은 월 10만 원이에요.", "가장 싼 곳은 월 10만 원이에요."],
+      ["계획서 카드를 보여 드렸어요.", ""],
+      ["카드 아래 [만들기]를 누르면 시작돼요.", "카드 아래 [만들기]를 누르면 시작돼요."],
+      ["알려 주시면 계약서를 만들고, 이어서 서명 링크 카드를 띄워 드릴게요.", "알려 주시면 계약서를 만들고, 이어서 서명 링크 카드를 띄워 드릴게요."],
+      ["사업자 카드를 만들면 비용 정리가 쉬워요.", "사업자 카드를 만들면 비용 정리가 쉬워요."],
+    ];
+    for (const [input, want] of cells) assert.equal(customerText(input), want, input);
+  });
+
   await rule("5) 지침이 새 주제 차례에 앞 주제를 말하지 말라고 한다", async () => {
     const { GENERAL_LATEST } = await import("../lib/talk/prompt");
     assert.match(GENERAL_LATEST, /do not name the earlier topic/, GENERAL_LATEST.slice(-200));

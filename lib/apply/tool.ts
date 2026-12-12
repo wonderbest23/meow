@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { businessSaid } from "../talk/business-switch";
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { applyCard } from "./card";
@@ -56,8 +57,9 @@ export function currentRegion(said: readonly string[]): string {
   const now = lastOf(said)[0];
   const here = typeof now === "string" ? lineRegion(now) : "";
   if (here) return here;
+  // 대화에 하나뿐인 지역이어도 다른 사업을 말하던 때의 지역이면 쓰지 않는다(lib/talk/business-switch.ts businessSaid)
   const all = talkRegions(said);
-  return all.length === 1 ? all[0]! : "";
+  return all.length === 1 && talkRegions(businessSaid(said)).includes(all[0]!) ? all[0]! : "";
 }
 /** 앞 차례에만 있는 글 칸 값을 써도 되는가 — 그 칸이 대화에서 분명할 때만 */
 function clearInTalk(id: string, value: string, said: readonly string[]): boolean {

@@ -6,7 +6,8 @@ import { playStoreServer } from "../../../lib/play/server";
 import { crossSiteBlocked } from "../../../lib/agent/remote/server";
 import { readBoundedJson } from "../../../lib/http/bounded-json";
 import { enforceRateLimit } from "../../../lib/rate-limit";
-import { loadBusiness, talkStateHead } from "../../../lib/talk/business";
+import { loadBusiness, startBusiness, talkStateHead } from "../../../lib/talk/business";
+import { settleSwitch } from "../../../lib/talk/business-switch";
 import { businessLineState, savedAsideState } from "../../../lib/talk/business-line";
 import { talkMaxSteps } from "../../../lib/talk/config";
 import { runTalkTurn } from "../../../lib/talk/engine";
@@ -183,7 +184,11 @@ export async function POST(request: Request) {
       if (fixed) { emit({ type: "text", text: fixed, seg: 1 }); emit({ type: "assistant", text: fixed, parts: bubbleParts(fixed) }); emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
-        const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
+        const saved = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
+        // 사업 바꾸기 물음의 답(새 사업으로 · ○○ 이어 가기)은 코드가 받는다 — 새 사업이면 그 문장으로 사업을 만들고 이 차례부터 그 사업(lib/talk/business-switch.ts)
+        const switched = report ? null : await settleSwitch({ history: turn.history, message: turn.message, planId: saved?.business.planId ?? null }, (sentence) => startBusiness(talkStore, identity.ownerHash, sentence));
+        const current = switched?.choice === "new" ? await loadBusiness(talkStore, identity.ownerHash, switched.planId) : saved;
+        if (switched?.choice === "new" && current) emit({ type: "plan", planId: current.business.planId, title: current.business.title });
         // 본인확인 정보 — AI 에게 가는 것은 '받았어요 / 아직' 한 줄뿐(값은 이 서버에 없다)
         const remote = talkRemoteAvailable(identity);
         const identitySaved = remote ? await agentIdentitySaved(identity, agentDeps) : false;
@@ -195,7 +200,7 @@ export async function POST(request: Request) {
         // 기다렸다 깨어나 잇기(TALK_WAIT_ENABLED — 로그인한 모든 계정, lib/wait/server.ts) — 꺼져 있으면 null: context 칸 · 도구 · 상태 줄이 하나도 생기지 않는다
         const waits = talkWaitWiring(identity, { planId: () => context.planId });
         const context: TalkToolContext = {
-          ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
+          ownerHash: identity.ownerHash, planId: current?.business.planId ?? null, ...(switched ? { businessSwitch: switched.choice } : {}),
           said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
           adopted: adoptedWords(turn.history, turn.message),
           // 도는 일을 시작시킨 말과 이번 말이 같은지(같으면 답 없이 · 다르면 줄 세움 — lib/talk/work-active.ts sameAsk) · 화면이 지켜보는 일
