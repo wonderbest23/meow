@@ -396,6 +396,22 @@ async function main() {
     assert.ok(body, "lib/talk/server.ts talkNextSayFill");
     assert.ok(!/countDailyTurn|TALK_DAILY_BUCKET|checkRateLimit|webSearch/.test(body), "채우기는 손님 하루 대화 수 · 검색 수를 세지 않는다");
   });
+
+  await rule("21) 지어낸 사실 — 손님이 말한 적 없는 이름 · 숫자 · 가격을 칩이 손님 입에 넣지 않는다(2026-12-12 '신메뉴 이름은 딸기 라떼예요') · 부탁 · 앞서 말한 사실 · 아직 모름은 둔다", async () => {
+    const ASK = "카페 신메뉴 홍보 문구 써 줘";
+    const whys = (says: unknown[], said: string[] = []) => cleanNextSays(says, { message: ASK, said }).dropped.map((item) => item.why);
+    assert.deepEqual(whys(["신메뉴 이름은 딸기 라떼예요"]), ["invented"], "지어낸 이름");
+    assert.deepEqual(whys(["메뉴 이름은 '봄날 크림'이에요", "가격은 6500원이에요", "하루 손님은 30명쯤이에요"]), ["invented", "invented", "invented"], "따옴표 이름 · 지어낸 숫자");
+    assert.deepEqual(whys(["신메뉴 이름은 딸기 라떼예요", "가격은 6,500원이에요"], ["신메뉴는 딸기 라떼고 6500원이야"]), [], "앞서 손님이 말한 사실은 둔다");
+    assert.deepEqual(whys(["인스타그램 홍보 문구도 써 줘", "입간판용 이미지도 만들어 줘", "가격은 5000원으로 해 줘", "이름 추천해 줘", "이름은 아직 안 정했어요", "동네 주민이 주 손님이에요"]), [], "부탁 · 아직 모름 · 숫자 없는 답은 둔다");
+    // 둘 미만 남으면 기존 길 — 채우기(fill) 또는 칩 없음
+    const bad = nextSayFor({ end: "end", cards: [], choices: false, final: "신메뉴 이름과 특징을 알려 주시면 거기에 맞춰 다시 써 드릴까요?", raw: { says: ["신메뉴 이름은 딸기 라떼예요", "가격은 6500원이에요", "인스타그램 홍보 문구도 써 줘"] }, message: ASK });
+    assert.equal(bad.why, "bad"); assert.deepEqual(bad.says, []);
+    assert.ok(bad.dropped?.some((item) => item.why === "invented"), "서버 기록 줄에 까닭 invented");
+    const { NEXT_SAY_TOOL } = await import("../lib/talk/next-say");
+    assert.ok(NEXT_SAY_TOOL.description.includes(NEXT_SAY.inventHint), "도구 설명에 지어내지 말라는 문장(표 inventHint)");
+    assert.match(read("lib/talk/next-say-fill.ts"), /NEXT_SAY\.inventHint/, "채우기 지시에도 같은 문장");
+  });
 }
 
 
