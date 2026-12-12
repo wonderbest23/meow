@@ -48,6 +48,7 @@ export function talkReplayEvents(replay: Extract<TalkResend, { kind: "replay" }>
     ...(answer.text ? [{ type: "text" as const, text: answer.text }] : []),
     ...(answer.cards ?? []).map((card) => ({ type: "card" as const, card })),
     ...(answer.choices?.length ? [{ type: "choices" as const, options: answer.choices }] : []),
+    ...(answer.role === "assistant" && answer.meta?.next?.length ? [{ type: "next" as const, says: answer.meta.next }] : []),
     { type: "done", reason: answer.choices?.length ? "asked" : "end", steps: 0 },
   ];
 }

@@ -108,10 +108,11 @@ export function talkFailOfText(text: string): TalkFailKind | null {
  * 끝난 답 아래 칩 — 실패 · 끊긴 답이면 표의 다음 행동으로: continue(또는 표에 없는 실패 글)면 [이어서 해 줘], 다른 행동이면 칩 없음(다른 부탁을).
  * 실패가 아니면 그 답의 보기 칩
  */
-export function talkFailChips(message: { text: string; failed?: boolean; cut?: boolean; choices?: string[] }, again: string): string[] | null {
+export function talkFailChips(message: { text: string; failed?: boolean; cut?: boolean; choices?: string[]; next?: string[] }, again: string): string[] | null {
   if (message.failed || message.cut) {
     const kind = talkFailOfText(message.text);
     return !kind || TALK_FAIL_TABLE[kind].next === "continue" ? [again] : null;
   }
-  return message.choices?.length ? message.choices : null;
+  // 보기 칩이 먼저, 없으면 다음 말 제안(lib/talk/next-say.ts) — 칩 줄은 하나
+  return message.choices?.length ? message.choices : message.next?.length ? message.next : null;
 }

@@ -358,6 +358,7 @@ suites.push("rule-reply-answers-latest"); // 손님 대화 점검 31차(2026-12-
 suites.push("rule-key-values"); // 손님이 집중해서 봐야 하는 값은 굵게(2026-12-12 사장님 '가격 쪽에는 굵기 볼드 처리해서 전체적으로 가독성 높여') — 카드 종류마다 집중 값 역할 또는 없음 + 까닭(data/talk/card-text.json emphasis) · 부품 하나(components/talk-key-value.tsx) · 굵기 600 이상 · 본문색 · 한 카드 한두 가지 · 말풍선 금액은 글자 그대로 굵게
 suites.push("rule-contact-methods"); // 연락 방법 고르기(2026-12-12 사장님 '전화 / 문자 혹은 인스타DM,메일보내기등 선택지가있을경우에 … 문자는 본인핸드폰으로 보내고') — 표 한 곳(data/talk/contact-methods.json) · 확인된 값의 방법만 · 유선 번호에는 문자 없음 · 서버 발송 없음 · 링크 = 카드 글 · AI 전화 하나면 예전 카드
 suites.push("rule-toss-look"); // 토스식 2차(2026-12-12 사장님 승인 그림 · "응 적용하고") — 옅은 회색 대화 바탕 · 테두리 · 그림자 없는 흰 카드 r16 · 작은 표는 파랑 한 가지(+ 끝남 회색 글, 초록 · 살구 · 검정 알약 없음) · 큰 굵은 가격 · 글자 대비 4.5 · 흰 말풍선과 흰 카드 사이(값은 lib/look/ours.json toss — 참고 앱 실측과 일부러 다름) · 화면 scripts/ui-rules.d/toss-look.mjs
+suites.push("rule-next-say"); // 다음 말 제안(2026-12-12 사장님 '채팅이 끝나면 그다음 채팅을 유도하는 형태') — AI 차례가 끝났고 눌러야 할 카드 · 보기가 없으면 마지막 답 아래 다음 말 2~3개(값은 같은 응답의 suggest_next — AI 추가 호출 0) · 끝 종류 × 카드 × 값(좋음 · 없음 · 나쁨 · 낡음) 모든 칸 · 지어낸 줄 없음 · 손님 입말 · 한 줄 · 기술 말 · 하지 않는 일 · 되풀이 거름 · 보기 칩 길(기기 저장 · 서버 기록)로 다시 열어도 남음(표 data/talk/next-say.json)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

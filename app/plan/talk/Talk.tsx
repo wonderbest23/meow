@@ -312,7 +312,8 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     // 서버에 닿지 못한 말(sendError) · 첫 대화 고정 글 · 답을 못 받은 고른 단계는 AI 가 본 적이 없다 — 기록에 넣지 않는다(답을 받은 고른 단계는 넣는다)
     const history = talkHistory(all.current.slice(0, index).filter((message) => !message.sendError && !(isIntro(message.id) && !all.current.some((answer) => answer.id === talkAnswerId(message.id))))).slice(-TALK_LIMITS.historyTurns);
     // 바로 앞 AI 차례에 보인 보기 칩 — 서버가 같은 보기를 잇달아 내지 않게 함께 보낸다
-    const shown = all.current.slice(0, index).filter((message) => message.role === "assistant").at(-1)?.choices;
+    const lastAnswer = all.current.slice(0, index).filter((message) => message.role === "assistant").at(-1);
+    const shown = lastAnswer?.choices ?? lastAnswer?.next;
     // 다시 보내는 말이면 '전송 안 됨'을 거두고 '전송됨'으로
     update((current) => [...current.slice(0, index), said.sendError ? { ...said, sendError: undefined } : said, reply, ...current.slice(index + 1)]);
     setStreaming(reply.id); setActivity(STATUS_WORDS.thinking); setSending(said.id);
@@ -374,6 +375,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
           else if (event.type === "text" || event.type === "retract" || event.type === "assistant" || event.type === "system") { if (event.type === "text") { setActivity(STATUS_WORDS.typing); } patch(reply.id, (message) => talkStreamText.message(message, event, stream)); }
           else if (event.type === "card") { setActivity(""); patch(reply.id, (message) => ({ ...message, cards: [...(message.cards ?? []), event.card] })); }
           else if (event.type === "choices") patch(reply.id, (message) => ({ ...message, choices: event.options }));
+          else if (event.type === "next") patch(reply.id, (message) => ({ ...message, next: event.says }));
           else if (event.type === "plan") adoptPlan(event.planId, event.title);
           else if (event.type === "accepted") patch(said.id, (message) => ({ ...message, seq: event.seq }));
           else if (event.type === "error") fail(talkFailure({ code: event.code, message: event.message }).line);

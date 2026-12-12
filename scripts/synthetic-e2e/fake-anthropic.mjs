@@ -85,11 +85,11 @@ globalThis.fetch = async (input, init) => {
     if (script) return webSearchStream(script);
   }
   // 자율 채팅(/api/talk — 도구를 쥔 대화): 도구 목록에 save_facts 가 있으면 대본대로 글 · 도구 부름을 흘려보낸다(아래 talkScript)
-  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts")) return talkStream(talkScript(body, system));
+  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts")) return talkStream(talkScript(body, system), body);
   // 자율 채팅의 결과 차례 + 표 카드 도구(lib/talk/result-cards.ts): 번호 붙은 결과 줄 가운데 '이름 값원' 줄이 둘 이상이면 그 번호로 표 — 말은 맺음 한 줄
   if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "show_table")) {
     const script = resultCardsScript(body);
-    if (script) return talkStream(script);
+    if (script) return talkStream(script, body);
   }
   // 자율 채팅의 결과 차례(lib/talk/report.ts — 도구 없음): 작업 서버가 준 '요약' 줄만 써서 한두 문장으로 전한다(지어내지 않는다)
   if (body.stream === true && system.includes("[자율 채팅 규칙]") && JSON.stringify(body.messages?.at(-1) ?? "").includes("[맡긴 일의 결과")) {
@@ -98,7 +98,7 @@ globalThis.fetch = async (input, init) => {
     const summary = pick("요약"), why = pick("까닭"), finished = /상태: 끝남/.test(block);
     // 요약 다음 줄이 '이름: 값'이면(접수 번호 · 영업시간 같은 결과 값) 함께 전한다
     const rows = block.split("\\n").slice(1), at = rows.findIndex(row => row.startsWith("요약: ")), extra = at >= 0 && rows[at + 1] && !/^(This|까닭|Tell)/.test(rows[at + 1]) ? ` ${rows[at + 1].replace(/\\.*$/, "")}.` : "";
-    return talkStream({ text: finished ? `${summary || "맡기신 일을 끝냈어요"}.${extra}(미리보기 가짜 AI)` : `끝까지 하지 못했어요. ${why} 다시 하려면 말씀해 주세요(미리보기 가짜 AI).`, calls: [] });
+    return talkStream({ text: finished ? `${summary || "맡기신 일을 끝냈어요"}.${extra}(미리보기 가짜 AI)` : `끝까지 하지 못했어요. ${why} 다시 하려면 말씀해 주세요(미리보기 가짜 AI).`, calls: [] }, body);
   }
   /*
    * 흘려보내는 답(stream: true) — 첫 말의 AI 한마디(live-comment.ts)가 이 길로 온다. 예전엔 JSON 한 덩이를 돌려줘 스트림 읽기가 글을 못 찾았고,
@@ -615,7 +615,17 @@ function webSearchStream({ query, text, sources }) {
 }
 
 let talkCall = 0;
-function talkStream({ text, calls }) {
+/*
+ * 다음 말 제안(lib/talk/next-say.ts) — 진짜 AI 처럼 글을 쓴 걸음에 같은 응답으로 suggest_next 를 함께 부른다(보기 칩을 낸 걸음은 빼고). 붙일지는 엔진이 정한다.
+ * 줄은 손님 입말 묶음에서 차례로 셋 — 바로 앞 차례와 겹치지 않게 돈다. 화면 규칙 scripts/ui-rules.d/next-say.mjs 가 본다
+ */
+const NEXT_SAYS = ["비용은 얼마나 들어?", "준비할 서류 알려줘", "가까운 곳도 찾아줘", "주의할 점도 알려줘", "비슷한 가게 사례 알려줘", "처음엔 뭐부터 해?"];
+let nextSays = 0;
+function talkStream({ text, calls }, body) {
+  if (text.trim() && (body?.tools ?? []).some(tool => tool?.name === "suggest_next") && !calls.some(call => call.name === "offer_choices")) {
+    const at = (nextSays++ * 3) % NEXT_SAYS.length;
+    calls = [...calls, { name: "suggest_next", input: { says: [0, 1, 2].map(n => NEXT_SAYS[(at + n) % NEXT_SAYS.length]) } }];
+  }
   const encoder = new TextEncoder();
   const sse = payload => encoder.encode(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
   const gap = Number(process.env.SYNTHETIC_TALK_DELAY_MS ?? 20) || 0;
