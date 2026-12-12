@@ -4,7 +4,7 @@ import { coachAmount, checkCoachFeasibility } from "./coach-feasibility";
 import { intakeCashflowMoney, intakeScenarioInputs, readIntake } from "./intake-core";
 import { buildPlanBusinessContext, type ContextField } from "./context/build";
 import { calculateFinancials, collectFinancialInputs, describeFinancialFields } from "./financials";
-import { breakEvenPer, cashflowFromFields, cashflowScenariosEnabled, implausibleMoneyFromFields } from "./cashflow-scenarios";
+import { breakEvenPer, cashflowFromFields, cashflowScenariosEnabled, headlineFigures, implausibleMoneyFromFields, perDayCount, type Scenario } from "./cashflow-scenarios";
 import { comparePeriods, metricValue, periodDays, periodLabel, previousPeriod, readOperatingState } from "./operating-records";
 import type { ServerPlan } from "./plan-server-store";
 
@@ -16,8 +16,13 @@ export type ExecutiveSummary = {
   /** 쉽게 보기(2026-11-13) — 문서 돈 장과 같은 계산 값. 새로 시작하는 사업에서 계산이 될 때만 있다 */
   easy?: EasySummary;
 };
+/*
+ * 띠 경우(2026-12-13) — 숫자 띠가 처음 보이는 판매량과 한 달 남는 돈. 돈 장 표의 한 줄(같은 이름 · 같은 판매량 · 같은 남는 돈)이고,
+ * 본문 참고 문장의 '계획서 맨 위 숫자 띠' 줄과 같은 값이다(cashflow-scenarios headlineFigures). count: 띠의 막대 단위(하루면 하루 판매, 아니면 한 달 판매)
+ */
+export type EasyHeadline = { key: Scenario["key"]; label: string; volume: number; count: number; net: number };
 /** 판매량은 모두 월 기준. perDay면 화면에서 월 26일로 나눠 '하루'로 보인다(돈 장의 하루 환산과 같은 가정) */
-export type EasySummary = { unit: string; price: number; perDay: boolean; /** 한 달 영업일(돈 장의 하루 환산과 같은 값 — 주당 영업일에서 온다, 없으면 26) */ days: number; /** 하루 본전(올림, cashflow-scenarios breakEvenPer) — perDay 일 때만 쓴다 */ dailyBreakEven: number; enroll: boolean; contribution: number; fixed: number; breakEven: number; cap: number | null; budget: number | null; limit: number | null; shortfall: number };
+export type EasySummary = { headline: EasyHeadline | null; unit: string; price: number; perDay: boolean; /** 한 달 영업일(돈 장의 하루 환산과 같은 값 — 주당 영업일에서 온다, 없으면 26) */ days: number; /** 하루 본전(올림, cashflow-scenarios breakEvenPer) — perDay 일 때만 쓴다 */ dailyBreakEven: number; enroll: boolean; contribution: number; fixed: number; breakEven: number; cap: number | null; budget: number | null; limit: number | null; shortfall: number };
 type Business = { name?: string; description?: string; industry?: string; region?: string; stage?: string };
 const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 
@@ -110,7 +115,7 @@ export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "p
     ...(coach ? [line("입력 비용", `${cost.label} ${cost.value} / ${unitCost.label} ${unitCost.value}`, cost.basis === "proposal" || unitCost.basis === "proposal" ? "proposal" : "user", ["coach.cost", "coach.unitCost"])] : []),
   ]);
   // 새로 시작하는 사업은 문서 돈 장과 같은 본전(부가세를 뺀 '실제 남는 돈' 기준)을 쓴다
-  if (flow && !implausible.length) financialLines.push(line("손익분기", `월 ${flow.breakEven.toLocaleString("ko-KR")}${flow.unit} / 매출 ${won(flow.breakEven * flow.unitPrice)}(${flow.shape.vat === "exempt" ? `면세로 볼 때${flow.taxableBreakEven != null ? `, 과세면 월 ${flow.taxableBreakEven.toLocaleString("ko-KR")}${flow.unit}` : ""}` : "부가세를 뺀 뒤"}, 대표 몫 0원)`, "calculation", ["cashflow.breakEven"], 90));
+  if (flow && !implausible.length) financialLines.push(line("손익분기", `월 ${flow.breakEven.toLocaleString("ko-KR")}${flow.unit} / 매출 ${won(flow.breakEven * flow.unitPrice)}(${flow.shape.vat === "exempt" ? `면세로 볼 때${flow.taxableBreakEven != null ? `, 과세면 월 ${flow.taxableBreakEven.toLocaleString("ko-KR")}${flow.unit}` : ""}` : "부가세를 뺀 뒤"}, 이익 0원)`, "calculation", ["cashflow.breakEven"], 90));
   else if (financials?.breakEven) financialLines.push(line("손익분기", `월 ${financials.breakEven.units.toLocaleString("ko-KR")}건 / 매출 ${won(financials.breakEven.revenue)}`, "calculation", ["financials.breakEven"], 80));
   const evidenceLines: SummaryLine[] = [];
   if (period) {
@@ -152,10 +157,18 @@ export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "p
     version: 1, title: plan.title, planType: plan.planType, sourceVersion: `${plan.id}:${plan.updatedAt}:coach-${coach ? coachDocumentRevision(coach) : "legacy"}:operations-${operations.revision}`,
     abbreviated, note, blocks,
     ...(flow && !implausible.length && flow.contribution > 0 && flow.breakEven > 0 ? { easy: {
-      unit: flow.unit, price: flow.unitPrice, perDay: flow.daily && flow.breakEven / flow.days >= 1, days: flow.days, dailyBreakEven: breakEvenPer(flow.breakEven, flow.days), enroll: flow.shape.cycle === "enroll", contribution: flow.contribution, fixed: flow.monthlyFixedCost,
+      headline: easyHeadline(flow), unit: flow.unit, price: flow.unitPrice, perDay: flow.daily && flow.breakEven / flow.days >= 1, days: flow.days, dailyBreakEven: breakEvenPer(flow.breakEven, flow.days), enroll: flow.shape.cycle === "enroll", contribution: flow.contribution, fixed: flow.monthlyFixedCost,
       breakEven: flow.breakEven, cap: flow.capacity?.volume ?? null, budget: flow.operating ? null : flow.budget, limit: flow.setupLimit, shortfall: flow.operating ? 0 : flow.reviewShortfall,
     } } : {}),
   };
+}
+
+/** 숫자 띠의 첫 자리 — 돈 장 표의 띠 경우 그대로. 띠가 하루로 보이면 돈 장의 '(하루 약 ○개)'와 같은 값 */
+function easyHeadline(flow: NonNullable<ReturnType<typeof cashflowFromFields>>): EasyHeadline | null {
+  const head = headlineFigures(flow);
+  if (!head) return null;
+  const perDay = flow.daily && flow.breakEven / flow.days >= 1;
+  return { key: head.key, label: head.label, volume: head.volume, count: perDay ? perDayCount(head.volume, flow.days) : head.volume, net: head.net };
 }
 
 export const summaryBasisLabel = (basis: SummaryLine["basis"]) => ({ user: "입력", proposal: "제안", calculation: "계산", missing: "확인 필요" })[basis];

@@ -64,4 +64,7 @@ export const EVAL_CASES: EvalCase[] = [
     answers: { business: "주택가에서 3년째 운영 중인 김밥집", customer: "주변 직장인과 주민", problem: "매출이 정체·감소하고 있다", offer: "김밥·라면·분식", channel: "배달앱, 포장", price: 4500, "structure.unitCost": 2000, cost: 6000000, period: "2026-06-01 / 2026-08-31", sales: 54000000, budget: 5000000, hoursPerWeek: 70, capacity: "대표자 부부와 아르바이트 1명 / 하루 250줄", goal: "6개월 안에 월 매출 2,200만원 회복" } },
   { id: "fashion-op", label: "운영 중: 온라인 의류몰 재구매 낮음", mode: "operating", sector: "retail_commerce", tags: ["운영 중", "재구매 낮음"],
     answers: { business: "20대 여성 의류를 파는 온라인 쇼핑몰", customer: "20대 직장인 여성", problem: "재방문·재구매가 낮다", offer: "데일리 원피스·블라우스", channel: "자사몰, 인스타그램 광고", price: 39000, "structure.unitCost": 17000, cost: 4000000, period: "2026-05-01 / 2026-08-31", sales: 120000000, budget: 10000000, hoursPerWeek: 60, goal: "6개월 안에 재구매율 30%" } },
+  // 2026-12-13 손님 눈 점검 다음: 목표가 흑자(본전)인 동네 카페 — 숫자 띠 · 본문이 같은 경우(잘 되는 경우)를 쓰는지 10장 전체로 본다
+  { id: "mangwon-cafe", label: "망원동 10평 동네 카페", mode: "startup", sector: "food_beverage", tags: ["업종 인식", "값 모두", "흑자 목표"],
+    answers: { business: "마포구 망원동에서 10평 작은 동네 카페, 커피 맛이 강점, 주로 동네 주민", customer: "망원동 동네 주민", problem: "동네에 커피 맛이 좋은 편한 카페가 적음", offer: "아메리카노·라떼·핸드드립", channel: "네이버 플레이스, 인스타그램, 당근마켓", price: 4500, "structure.unitCost": 1200, "structure.cost": 3800000, budget: 40000000, hoursPerWeek: 60, capacity: "대표 혼자 / 하루 120잔", goal: "6개월 안에 흑자" } },
 ];

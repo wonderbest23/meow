@@ -9,7 +9,7 @@ import { sectionPromptV3Rules } from "../lib/plan-builder/section-prompt-v3";
  * 시험 사업 20개는 지도에 적은 유형 그대로, 플랫폼·앱 사업도 맞는 유형으로.
  */
 const expected: Record<string, BusinessTypeId | null> = {
-  bakery: "store", cafe: "store", nail: "store", pt: "store", "gimbap-op": "store",
+  bakery: "store", cafe: "store", "mangwon-cafe": "store", nail: "store", pt: "store", "gimbap-op": "store",
   laundry: "visit", moving: "visit", "plant-care": "visit",
   candle: "ship", "dog-treat": "ship", sidedish: "ship", "fashion-op": "ship",
   coding: "lesson", "korean-tutor": "lesson",

@@ -88,11 +88,11 @@ export function gradeCashflow(all: string): ItemResult {
 }
 
 // 7. 본전과 대표 몫 — 계획서 품질 Q3(대표 결정 2026-10-28): 대표 개인 생활비는 이 계획서가 맡지 않는다.
-// 대신 본전에서 대표가 가져가는 돈이 0원이라는 것과, 본전을 넘겨 1개 더 팔 때마다 대표 몫이 얼마인지가 있는지 본다.
+// 대신 본전에서 이익이 0원이라는 것('본전(이익 0원)', 2026-12-13)과, 본전을 넘겨 1개 더 팔 때마다 대표 몫이 얼마인지가 있는지 본다.
 export function gradePersonalLiving(all: string): ItemResult {
   const zero = /본전[^.\n]{0,40}(?:0원|가져가는\s*돈은?\s*0|수입은?\s*0)|대표(?:님)?\s*(?:몫|수입)[^.\n]{0,20}0원/.test(all);
   const share = /대표(?:님|자)?\s*몫|가져갈\s*돈|내\s*월급|대표(?:자)?\s*(?:월급|급여)/.test(all);
-  return { item: 7, name: "본전과 대표 몫", pass: zero && share, detail: `본전 = 대표 수입 0원 ${zero ? "있음" : "없음"} · 1개 더 팔 때 대표 몫 ${share ? "있음" : "없음"}` };
+  return { item: 7, name: "본전과 대표 몫", pass: zero && share, detail: `본전 = 이익 0원 ${zero ? "있음" : "없음"} · 1개 더 팔 때 대표 몫 ${share ? "있음" : "없음"}` };
 }
 
 // 9. 주차별 할 일 — '1주' 같은 주차 줄이 있는 표, 매주 시간 합이 주당 가능 시간 안인지

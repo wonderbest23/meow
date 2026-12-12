@@ -45,8 +45,9 @@ const undecided = "남은 도시락 처리는 아직 정하지 않았습니다."
 assert.equal(removeUndecidedOwned(undecided, DECISION_OWNER, present).markdown, undecided);
 assert.equal(removeUndecidedOwned(undecided, "strategy/price", new Set(["strategy/price"])).markdown, undecided);
 
-// 쓰는 길 두 곳(한 번에 쓰기 · 흘려 쓰기) 모두 이 검사를 거친다
+// 쓰는 길 두 곳(한 번에 쓰기 · 흘려 쓰기) 모두 이 검사를 거친다 — 두 길이 같은 마무리 함수(finishSection)를 지나고, 그 안에 이 검사가 있다
 const generator = readFileSync(new URL("../lib/plan-builder/section-generator.ts", import.meta.url), "utf8");
-assert.equal(generator.match(/guardQuotes\(guardOwnedDecisions\(passed, input\), input\)/g)?.length, 2);
+assert.equal(generator.match(/markdown: finishSection\(passed, input\)/g)?.length, 2);
+assert.match(generator, /export function finishSection\(markdown: string, input: SectionGenInput\): string \{\n  return appendFinancials\(guardQuotes\(guardOwnedDecisions\(guardBreakEvenWording\(markdown, input\), input\), input\), input\);/);
 
 console.log("owned-decisions: undecided sentences about decisions the sales-method chapter owns are removed; decided, unrelated, table and heading lines stay");

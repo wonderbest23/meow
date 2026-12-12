@@ -14,6 +14,7 @@ import { boundedIntakeContext, intakeContextEvidence, INTAKE_CONTEXT_RULES, type
 import { compactCoachContext, intakeDataOnly, onePlaceNotes, SECTION_PROMPT_V3_EXAMPLES, sectionPromptV3Rules } from "./section-prompt-v3";
 import { ESSENTIAL_GROUP_NAMES, essentialGroup, essentialsForChapter } from "./industry-essentials";
 import { removeUndecidedOwned } from "./owned-decisions";
+import { rewriteZeroShare } from "./break-even-wording";
 import { quoteCandidateLines, quoteCandidatesForSection, type PhilosophyQuote } from "./philosophy-quotes";
 import { guardSectionQuotes } from "./quote-guard";
 
@@ -355,7 +356,7 @@ const OPERATING_GOAL_PERIOD_RULE = "대표가 답한 목표 기간(coach.fields�
  * 희망적으로 말하기(2026-11-17, 실제 AI 계획서 9개 점검) — 요약 장이 '가장 큰 위험은…'·'처음에 쓸 수 있는 돈은 738,208원뿐입니다'로 시작해
  * 대표가 결론을 찾지 못했다. 같은 진짜 숫자로 '해 볼 만한 조건'을 맨 앞 한 줄에, 위험은 '지켜야 할 선'으로 뒤에 둔다. 보장하는 말은 쓰지 않는다.
  */
-const HOPE_FIRST_LINE = "첫 문단의 첫 문장은 이 계획의 결론 한 줄입니다: '이 숫자라면 해 볼 만합니다. 조건은 ○○입니다'(조건은 안전선 판매량·시작 규모처럼 계산 자료의 숫자로). 계산 자료로 보아 조건이 정말 어려우면(안전선이 처리량보다 크거나 초기 지출 한도가 0원 아래) '이렇게 바꾸면 가능해집니다. ○○을 바꾸면 ○○입니다'로 씁니다. 그다음 안전선(본전)을 이 사업의 단위로 보여 주고, 목표 경우가 있으면 목표에서의 대표 몫(계산 자료의 숫자)을 씁니다. 첫 소제목도 손해·부족·위험으로 시작하지 않습니다. 결론이 없으면 대표가 하라는 건지 말라는 건지 알 수 없기 때문입니다.";
+const HOPE_FIRST_LINE = "첫 문단의 첫 문장은 이 계획의 결론 한 줄입니다: '이 숫자라면 해 볼 만합니다. 조건은 ○○입니다'(조건은 안전선 판매량·시작 규모처럼 계산 자료의 숫자로). 계산 자료로 보아 조건이 정말 어려우면(안전선이 처리량보다 크거나 초기 지출 한도가 0원 아래) '이렇게 바꾸면 가능해집니다. ○○을 바꾸면 ○○입니다'로 씁니다. 그다음 안전선(본전)을 이 사업의 단위로 보여 주고, 안전선을 넘겼을 때 남는 돈은 계산 자료의 '계획서 맨 위 숫자 띠' 줄에 있는 경우 이름과 숫자 그대로 씁니다. 본전에서 남는 돈은 '대표 몫 0원'이 아니라 '본전(이익 0원)'으로 씁니다. 첫 소제목도 손해·부족·위험으로 시작하지 않습니다. 결론이 없으면 대표가 하라는 건지 말라는 건지 알 수 없기 때문입니다.";
 
 /*
  * 철학자의 말 후보(2026-11-17 대표 결정, philosophy-quotes.ts) — 장마다 그 장에 맞는 자리로 3~4개, 계획서 id로 정해지는 순서, 장끼리 겹치지 않음.
@@ -378,6 +379,21 @@ function guardOwnedDecisions(markdown: string, input: SectionGenInput): string {
   const result = removeUndecidedOwned(markdown, key, present);
   if (result.removed.length) console.info("[section-owned] removed", JSON.stringify({ section: key, count: result.removed.length }));
   return result.markdown;
+}
+
+/** 본전 문구를 '본전(이익 0원)' 한 가지로(break-even-wording.ts) — AI가 '대표님 몫은 0원'으로 써도 저장 전에 같은 말로 바꾼다 */
+function guardBreakEvenWording(markdown: string, input: SectionGenInput): string {
+  const result = rewriteZeroShare(markdown);
+  if (result.count) console.info("[section-break-even-wording] rewrote", JSON.stringify({ section: `${input.chapter.id}/${input.section.id}`, count: result.count }));
+  return result.text;
+}
+
+/**
+ * AI가 쓴 장 본문을 저장할 모양으로 — 문구 거르기(본전 문구 · 맡은 장의 결정 · 명언) 뒤 계산 표를 붙인다.
+ * 한 번에 쓰기와 흘려 쓰기가 같은 함수를 지나간다(한쪽에만 거르기가 빠지지 않게).
+ */
+export function finishSection(markdown: string, input: SectionGenInput): string {
+  return appendFinancials(guardQuotes(guardOwnedDecisions(guardBreakEvenWording(markdown, input), input), input), input);
 }
 
 function guardQuotes(markdown: string, input: SectionGenInput): string {
@@ -419,7 +435,7 @@ function buildUserPromptV3(input: SectionGenInput): string {
     otherNotes.length ? `이 장에서 쓰지 않는 말: ${otherNotes.map(note => `${note.label}(${chapterRef(note.owner)})`).join(", ")}.` : "",
     md ? "<financials>의 표와 그래프는 시스템이 본문 끝에 그대로 붙입니다. 본문에는 이 숫자가 무엇을 뜻하는지, 어떤 가정 위에 있는지, 무엇을 조심해야 하는지 해석을 씁니다. 표를 옮겨 적으면 같은 표가 두 번 나오기 때문입니다." : "",
     // 표 아래 문장과 겹치지 않게(2026-11-17 점검: 간이과세 안내가 본문·표 아래·12주 표에 세 번, '본전에서 대표 몫 0원'이 장마다)
-    md ? "표 아래에는 시스템이 '알아본 뒤 채움' 칸(포장·수수료 등)이 남아 안전선이 낙관적이라는 말, 과세 유형(일반·간이·면세) 안내, 본전에서 대표 몫이 0원이고 1건 더 팔 때마다 생기는 대표 몫, 중단선·초기 지출 한도를 계산한 식을 이미 붙입니다. 본문은 이 문장들을 다시 쓰지 않고, 그 숫자로 무엇을 하면 되는지를 씁니다. 첫 소제목은 안전선을 이 사업의 단위로 보여 주며 넘기는 길로 쓰고(예: '## 하루 6건이면 안전선을 넘깁니다'), 조심스러운 경우의 모자라는 돈과 중단선은 장 뒤쪽 '지켜야 할 선' 소제목 아래에 숫자 그대로 씁니다." : "",
+    md ? "표 아래에는 시스템이 '알아본 뒤 채움' 칸(포장·수수료 등)이 남아 안전선이 낙관적이라는 말, 과세 유형(일반·간이·면세) 안내, 본전(이익 0원)의 뜻과 1건 더 팔 때마다 생기는 대표 몫, 중단선·초기 지출 한도를 계산한 식을 이미 붙입니다. 본문은 이 문장들을 다시 쓰지 않고, 그 숫자로 무엇을 하면 되는지를 씁니다. 첫 소제목은 안전선을 이 사업의 단위로 보여 주며 넘기는 길로 쓰고(예: '## 하루 6건이면 안전선을 넘깁니다'), 조심스러운 경우의 모자라는 돈과 중단선은 장 뒤쪽 '지켜야 할 선' 소제목 아래에 숫자 그대로 씁니다." : "",
     ref ? `<financials>의 숫자는 ${chapterRef(financialTableOwner(input.planType) ?? "financials/expenses")}에 표로 실립니다. 이 장에서는 필요한 값만 문장 속에서 인용합니다.` : "",
     input.coachContext ? "공통 사업 정보로 실제 사업안 본문을 씁니다. 이미 정리된 AI 제안은 빈칸으로 되돌리지 않고 살려 씁니다." : "위 자료만 근거로 이 장의 본문을 씁니다.",
     overview || executive ? HOPE_FIRST_LINE : "",
@@ -673,7 +689,7 @@ export async function generateSection(
   if (!checked) return { markdown: "", source: "failed" };
   const passed = await passQualityCheck(config, checked, input);
   if (!passed) return { markdown: "", source: "failed" };
-  return { markdown: appendFinancials(guardQuotes(guardOwnedDecisions(passed, input), input), input), source: "ai" };
+  return { markdown: finishSection(passed, input), source: "ai" };
 }
 
 function qualitySource(input: SectionGenInput): string {
@@ -740,5 +756,5 @@ export async function streamSection(
    * 스트리밍 화면에는 재무 블록이 델타로 흐르지 않지만, 최종 저장본에는 붙는다.
    * 클라이언트는 마지막 done 페이로드의 markdown/html로 갈아끼우므로 문제없다.
    */
-  return { markdown: appendFinancials(guardQuotes(guardOwnedDecisions(passed, input), input), input), source: "ai" };
+  return { markdown: finishSection(passed, input), source: "ai" };
 }
