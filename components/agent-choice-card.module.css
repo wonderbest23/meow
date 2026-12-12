@@ -9,15 +9,15 @@
  * 위아래 간격은 카드가 갖지 않는다 — 대화 줄의 같은 쪽 2 · 쪽 바뀜 12(lib/talk/measured.json bubble.sameGap · turnGap, app/plan/talk/talk.module.css)를 그대로 받는다.
  * 단추 규칙은 '.card .rows' 아래에 둔다 — app/globals.css 의 'button:disabled { opacity: .46 !important }' · 화면 틀의 버튼 규칙보다 늘 앞서게.
  */
-.card { box-sizing: border-box; width: 100%; max-width: 321px; min-width: 0; margin: 0; padding: 8px; border: 0; border-radius: 22px; background: #f4f4f4; color: #000000; }
+.card { box-sizing: border-box; width: 100%; max-width: var(--tl-card-max, 321px); min-width: 0; margin: 0; padding: 10px; border: 0; border-radius: var(--tl-card-radius, 22px); background: var(--tl-card, #f4f4f4); color: #000000; }
 .question { margin: 0; padding: 8px; color: #000000; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
 /* 제목 + 작은 줄(예약 카드 — head) — 제목은 질문 글과 같은 크기 굵게, 작은 줄은 회색 14 */
 .headTitle { display: block; font-weight: 700; }
-.headLine { display: block; margin-top: 2px; color: #7f7f7f; font-size: 14px; line-height: 1.35; }
+.headLine { display: block; margin-top: 2px; color: var(--tl-sub, #7f7f7f); font-size: 14px; line-height: 1.35; }
 .rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.card .rows button { display: flex; align-items: center; gap: 11px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 8px; border: 0; border-radius: 14px; background: #ffffff; color: #000000; font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.35; text-align: left; opacity: 1; cursor: pointer; }
+.card .rows button { display: flex; align-items: center; gap: 11px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 8px; border: 0; border-radius: 12px; background: var(--tl-inset, #ffffff); color: #000000; font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.35; text-align: left; opacity: 1; cursor: pointer; }
 .card .rows button:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
-.no { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: #f2f2f2; color: #a8a8a8; font-size: 13px; line-height: 1; }
+.no { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--tl-card, #f2f2f2); color: var(--tl-sub, #a8a8a8); font-size: 13px; line-height: 1; }
 .label { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
 .check { flex: none; color: #000000; }
 .card .rows button:disabled { opacity: 1 !important; cursor: default !important; }

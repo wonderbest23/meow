@@ -14,7 +14,7 @@
 /* 칸 이름과 '· 선택'을 한 줄로 — 공통 라벨은 grid 라 덧붙인 글이 다음 줄로 내려갔다 */
 .label { display: block; }
 .optional { color: #7f7f7f; font-weight: 400; }
-.consent { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; min-width: 0; padding: 12px; border-radius: 16px; background: #f4f4f4; cursor: pointer; }
+.consent { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; min-width: 0; padding: 12px; border-radius: 16px; background: var(--tl-inset, #f4f4f4); cursor: pointer; }
 .consent input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: #000; }
 .consent span { display: grid; gap: 4px; min-width: 0; }
 .consent strong { color: #000; font-size: 15px; line-height: 1.4; word-break: keep-all; }

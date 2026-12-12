@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { COMPARE_ALL_TEXT, COMPARE_CARD_ITEMS, COMPARE_KEYCAPS, compareHasAll, compareTotal, kindHeadAt, reviewsText, type TalkCompare } from "../lib/talk/compare";
+import { COMPARE_ALL_TEXT, COMPARE_CARD_ITEMS, COMPARE_KEYCAPS, PICK_TEXT, compareHasAll, compareTotal, kindHeadAt, reviewsText, type TalkCompare, type TalkCompareItem } from "../lib/talk/compare";
 import { restVars } from "../lib/talk/cards-rest-vars";
 import { boundText } from "./bound-text";
 import { PickName } from "./talk-pick-name";
@@ -25,6 +25,24 @@ import styles from "./talk-compare-card.module.css";
  * 한 업체의 지점을 합친 줄(branches — 2026-12-11 점검 30차 10) — 업체 이름 · 알약 · 값 아래 지점마다 링크 줄(누르면 그 지점 출처). 줄 전체는 링크가 아니다(scripts/rule-pick-names-one-thing.test.ts)
  * 규칙 시험: scripts/rule-card-text-plain.test.ts · scripts/ui-rules.d/card-text-plain.mjs · scripts/talk-compare-card.test.ts · scripts/talk-compare-all.test.ts · scripts/rule-trusted-pick.test.ts · 화면 규칙 ⑲(scripts/ui-rules-compare-card.mjs) · scripts/ui-rules.d/compare-all.mjs · scripts/ui-rules.d/trusted-pick.mjs
  */
+/** 토스식 가격 줄(사진 없는 줄) — 큰 굵은 값 한 줄 + 둘레 말(괄호 · '·' 뒤)은 작고 옅게 */
+function splitPrice(sub: string): [string, string] {
+  const at = [sub.indexOf("("), sub.indexOf(" · ")].filter((index) => index > 0);
+  if (!at.length) return [sub, ""];
+  const cut = Math.min(...at);
+  return [sub.slice(0, cut).trim(), sub.slice(cut).trim()];
+}
+
+/** 토스식 줄 — 이름 · 픽 표(오른쪽) / 큰 가격 · 둘레 말 · 후기 수(오른쪽) / 출처(옅게) */
+function PlainRow({ item }: { item: TalkCompareItem }) {
+  const [price, rest] = item.sub ? splitPrice(item.sub) : ["", ""];
+  return <span className={styles.text} data-plain-row="">
+    <span className={styles.top}><span className={styles.name} data-talk-compare-name="">{boundText(item.name)}</span>{item.pick && <b className={styles.badge} data-talk-compare-pick="">{PICK_TEXT.badge}</b>}</span>
+    {item.sub && <span className={styles.priceRow}><span className={styles.price} data-talk-compare-price="">{boundText(price)}{rest && <small>{boundText(rest)}</small>}</span>{item.reviews !== undefined && <span className={styles.reviews} data-talk-compare-reviews="">{reviewsText(item.reviews)}</span>}</span>}
+    {item.source && <span className={styles.source} data-talk-compare-source="">{item.source}</span>}
+  </span>;
+}
+
 export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
   const [all, setAll] = useState(false);
   const [left, right] = compare.columns;
@@ -51,6 +69,10 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
             <span className={styles.branchName}>{boundText(branch.name)}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
           </a>)}</span>}
         </span>;
+        if (!item.image && !item.branches) return <li key={index}>
+          {kindHeadAt(compare.items, index) && <p className={styles.kind} data-talk-compare-kind="">{boundText(item.kind!)}</p>}
+          <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-item="" data-plain=""><PlainRow item={item} /></a>
+        </li>;
         return <li key={index}>
           {kindHeadAt(compare.items, index) && <p className={styles.kind} data-talk-compare-kind="">{boundText(item.kind!)}</p>}
           {item.branches ? <div className={styles.item} data-talk-compare-item="" data-branches="">{text}</div>

@@ -6,23 +6,30 @@
  * 새로 정한 것은 목록 줄뿐이다: 줄 높이 44 이상(손가락), 이름 15/600, 아래 줄 13 흐린 색, 오른쪽에 공통 상태 배지(components/status-badge).
  * 색은 --app-* 토큰만(다크 테마도 같은 토큰). 움직임 없음. 두 카드의 판 값이 같은지는 scripts/work-parts.test.ts 가 견준다.
  */
-.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); color: var(--app-text); word-break: keep-all; }
+.card { display: grid; justify-items: start; gap: 10px; width: 100%; max-width: 420px; min-width: 0; padding: var(--tl-card-pad, 12px 14px); border: var(--tl-card-border, 1px solid var(--app-line)); border-radius: var(--tl-card-radius, 12px); background: var(--tl-card, var(--app-surface)); color: var(--tl-ink, var(--app-text)); word-break: keep-all; }
 .card :is(p, strong, small, span, dd, dt) { overflow-wrap: anywhere; }
-.head { display: grid; min-width: 0; }
-.head strong { font-size: .9375rem; font-weight: 650; line-height: 1.45; }
+.head { display: grid; justify-self: stretch; min-width: 0; }
+.head strong { font-size: 1rem; font-weight: 700; line-height: 1.45; }
+.headRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.countTag { flex: none; padding: 0 7px; border-radius: 6px; background: var(--tl-tag-quiet-bg, #f0f0f0); color: var(--tl-tag-quiet-ink, #4c4c4c); font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+.rowEnd { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.rowTag { padding: 0 7px; border-radius: 6px; background: var(--tl-tag-bg, #eef4ff); color: var(--tl-tag-ink, #1b64da); font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+.rowTag[data-quiet] { background: transparent; color: var(--tl-tag-quiet-ink, #8b95a1); }
+.chevron { flex: none; margin-right: -4px; color: var(--tl-chevron, #b0b8c1); }
+.row[open] .chevron { transform: rotate(90deg); }
 .head small { color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
 .note { justify-self: stretch; margin: 0; color: var(--app-body); font-size: .8125rem; line-height: 1.5; }
 
 .rows { justify-self: stretch; display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .rows > li { min-width: 0; }
-.rows > li + li { border-top: 1px solid var(--app-line); }
-.row > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 6px 0; cursor: pointer; list-style: none; }
+.rows > li + li { border-top: 1px solid var(--tl-line, var(--app-line)); }
+.row > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: var(--tl-row-pad, 6px) 0; cursor: pointer; list-style: none; }
 .row > summary::-webkit-details-marker { display: none; }
 .row > summary:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 6px; }
-.name { display: grid; min-width: 0; color: var(--app-text); font-size: .9375rem; font-weight: 600; line-height: 1.5; }
-.name small { color: var(--app-muted); font-size: .8125rem; font-weight: 400; line-height: 1.5; }
+.name { display: grid; gap: 2px; min-width: 0; color: var(--tl-ink, var(--app-text)); font-size: .9375rem; font-weight: 600; line-height: 1.45; }
+.name small { color: var(--tl-sub, var(--app-muted)); font-size: .8125rem; font-weight: 400; line-height: 1.5; }
 
-.detail { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; background: var(--app-raised); }
+.detail { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--tl-inset, var(--app-raised)); }
 .detail > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; align-items: baseline; min-width: 0; }
 .detail dt { color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
 .detail dd { min-width: 0; margin: 0; color: var(--app-body); font-size: .875rem; line-height: 1.6; }

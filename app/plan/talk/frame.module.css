@@ -11,8 +11,8 @@
  * 실측이 없는 값(지금 값 유지 · 이웃 값에서 가져옴): 머리줄 위 여백(안전 영역 + 12 — 웹에는 상태줄이 없다) · 로고 크기(30) · 알약 안쪽 4 12 · 서랍 위 여백 · 줄 묶음 좌우 8.
  * 규칙 시험: scripts/talk-frame-measured.test.ts(값) · scripts/ui-rules.mjs 규칙 ⑨(계산된 값 · 375 · 412)
  */
-.page { --talk-bg: #ffffff; --talk-top: calc(env(safe-area-inset-top) + 94px); position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; padding-bottom: var(--frame-home-fix, 0px); overflow: hidden; background: var(--talk-bg); color: #000000; font-size: 1rem; letter-spacing: 0; word-break: keep-all; }
-.page[data-screen-bg="gray"] { --talk-bg: #f7f7f7; }
+.page { --talk-bg: var(--tl-screen, #ffffff); --talk-top: calc(env(safe-area-inset-top) + 94px); position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; padding-bottom: var(--frame-home-fix, 0px); overflow: hidden; background: var(--talk-bg); color: #000000; font-size: 1rem; letter-spacing: 0; word-break: keep-all; }
+.page[data-screen-bg="gray"] { --talk-bg: var(--tl-screen, #f7f7f7); }
 .page * { box-sizing: border-box; }
 .page :is(button, a, textarea) { -webkit-tap-highlight-color: transparent; }
 .page :is(button, a, summary):focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }

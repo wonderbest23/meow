@@ -12,9 +12,9 @@
  *   규칙 시험: scripts/talk-card-readable.test.ts G2 · 화면 규칙 scripts/ui-rules.d/card-readable.mjs
  * 누를 때 · 사진 없는 줄: 구현(앱 코드) 23 C-9 — 값은 lib/talk/cards-rest-values.json compare(var(--rc-cmp-*)).
  */
-.card { box-sizing: border-box; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 0; padding: 16px; border-radius: 20px; background: #f4f4f4; color: #000000; }
-.title { margin: 0; color: #000000; font-size: 16px; font-weight: 600; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
-.line { margin: 6px 0 0; color: #000000; font-size: 15px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+.card { box-sizing: border-box; width: 100%; max-width: var(--tl-card-max, calc(100% - 30px)); min-width: 0; margin: 0; padding: var(--tl-card-pad, 16px); border-radius: var(--tl-card-radius, 20px); background: var(--tl-card, #f4f4f4); color: var(--tl-ink, #000000); }
+.title { margin: 0; color: var(--tl-ink, #000000); font-size: 16px; font-weight: 700; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.line { margin: 4px 0 0; color: var(--tl-sub, #000000); font-size: 13px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 .table { margin-top: 13px; }
 .head { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 7px; border-bottom: 1px solid #dbdbdb; color: #aaaaaa; font-size: 15px; line-height: 20px; }
 .rows { padding-top: 6px; }
@@ -40,11 +40,11 @@
 /* 믿을 수 있는 픽(2026-12-10 사장님 · 2026-12-11 '제목 옆에 카테고리 하나로') — 줄 이름 끝의 작은 검정 알약(12 굵게 흰 글). 이유 글은 없다(카드 다음 말풍선).
  *   이름 끝 낱말과 한 묶음(components/talk-pick-name.tsx) — 알약만 홀로 다음 줄에 서지 않는다 · 320 · 375 넘침 없음(scripts/ui-rules.d/trusted-pick.mjs · card-text-plain.mjs)
  *   사진 있는 상품 줄(이름 한 줄 … 자름)은 이름만 자르고 알약은 그대로 보인다(data-pick-clip) */
-.badge { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 10px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: 1px; white-space: nowrap; }
+.badge { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 6px; background: var(--tl-tag-bg, #000000); color: var(--tl-tag-ink, #ffffff); font-size: 12px; font-weight: 600; line-height: 22px; vertical-align: 1px; white-space: nowrap; }
 .name[data-pick-clip] { display: flex; align-items: center; min-width: 0; }
 .name[data-pick-clip] .nameClip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name[data-pick-clip] .badge { flex: none; }
-.chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: #aaaaaa; }
+.chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: var(--tl-chevron, #aaaaaa); }
 /* 한 업체의 지점을 합친 줄의 지점 링크 줄(30차 10) — 값 글과 같은 크기, 누르는 자리는 줄 하나(44px 미만이지만 줄 전체 폭) */
 .branches { display: grid; gap: 0; margin-top: 4px; }
 .branch { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 32px; color: #000000; font-size: 14px; line-height: 18px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
@@ -57,7 +57,7 @@
  * [모두 보기] 알약 — 2026-12-06 실측(측정 폴더 02 d_0078.8: 알약 [74,1030][928,1156] · 마지막 사진 아래 1009 · 1dp = 2.625px):
  *   카드 안쪽 폭 가득 · 높이 48 · 마지막 상품 줄 아래 8 · 양끝 둥근(24) · 흰 바탕 · 글 15 #000 가운데(글 크기는 글자 상자 높이로 추정). 값의 정본 registry compare-all/pill.*
  */
-.all { display: block; box-sizing: border-box; width: 100%; height: 48px; margin: 8px 0 0; padding: 0 16px; border: 0; border-radius: 24px; background: #ffffff; color: #000000; font: inherit; font-size: 15px; font-weight: 400; line-height: 20px; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform var(--rc-cmp-press-time); }
+.all { display: block; box-sizing: border-box; width: 100%; height: 48px; margin: 8px 0 0; padding: 0 16px; border: 0; border-radius: 24px; background: var(--tl-inset, #ffffff); color: #000000; font: inherit; font-size: 15px; font-weight: 400; line-height: 20px; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform var(--rc-cmp-press-time); }
 .all:active { transform: scale(var(--rc-cmp-press-scale)); }
 .all:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 
@@ -69,3 +69,18 @@
 :global(html[data-app-theme="dark"]) .row[data-best] .key { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.head) { border-color: var(--ui-hair); }
 :global(html[data-app-theme="dark"]) :is(.all) { background: var(--ui-card); color: var(--ui-ink); }
+
+/* 토스식 줄(사진 없는 가격 줄 — talk-compare-card.tsx PlainRow · lib/look/ours.json toss) — 줄 사이 넉넉한 여백 + 아주 옅은 구분선, 이름 줄 오른쪽 픽 표, 큰 굵은 가격 한 줄 + 둘레 말 · 후기 수는 작고 옅게 */
+.items:has(> li > [data-plain]) { gap: 0; margin-top: 6px; }
+.items > li:has(> [data-plain]) + li { border-top: 1px solid var(--tl-line, #e5e5e5); }
+.item[data-plain] { display: block; padding: var(--tl-row-pad, 12px) 0; }
+.items > li:last-child > .item[data-plain] { padding-bottom: 2px; }
+.item[data-plain] .text { gap: 4px; }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
+.top .name { flex: 1; font-size: 15px; font-weight: 600; line-height: 20px; color: var(--tl-ink, #000000); }
+.top .badge { flex: none; margin: 0; vertical-align: 0; }
+.priceRow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.price { min-width: 0; color: var(--tl-ink, #000000); font-size: var(--tl-price-size, 16px); font-weight: 700; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.price small { margin-left: 4px; color: var(--tl-sub, #7a7a7a); font-size: 12px; font-weight: 400; }
+.reviews { flex: none; color: var(--tl-sub, #aaaaaa); font-size: 12px; line-height: 17px; white-space: nowrap; }
+.item[data-plain] .source { color: var(--tl-sub, #aaaaaa); font-size: 12px; opacity: .8; }

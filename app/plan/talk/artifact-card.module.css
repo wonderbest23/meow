@@ -3,7 +3,7 @@
  *   #F4F4F4 · 폭 = 말풍선 최대(.ai 의 calc(100% - 30px)) · 높이 56 · 완전 알약 28 · 앞뒤 말풍선과 2(.turn 사이 2 — 카드 위 8 띄움을 받지 않는다)
  *   왼 안쪽 16 → 이모지 24 → 8 → 이름 16 · 500 · #000(한 줄 자름) → 오른쪽 끝 › #7A7A7A 4×6 · 안쪽 20
  */
-.card { box-sizing: border-box; display: flex; align-items: center; width: calc(100% - 30px); height: 56px; margin: 0; padding: 0 20px 0 16px; border-radius: 28px; background: #f4f4f4; color: #000000; text-decoration: none; }
+.card { box-sizing: border-box; display: flex; align-items: center; width: calc(100% - 30px); height: 56px; margin: 0; padding: 0 20px 0 16px; border-radius: var(--tl-card-radius, 28px); background: var(--tl-card, #f4f4f4); color: #000000; text-decoration: none; }
 .icon { flex: none; width: 24px; font-size: 22px; line-height: 24px; text-align: center; }
 .title { flex: 1; min-width: 0; margin-left: 8px; overflow: hidden; font-size: 16px; font-weight: 500; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { flex: none; width: 4px; height: 6px; margin-left: 8px; fill: none; stroke: #7a7a7a; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
