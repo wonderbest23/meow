@@ -45,6 +45,7 @@ import { isKnowledgeAsk } from "./ask-kind";
 import { applyAsked, emitApplyCard } from "../apply/asked";
 import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, QUEUED_WAITING_SAY, REAPED_SAY, type WorkGate } from "./work-line";
 import { CARD_LEAD } from "./card-text";
+import { switchAsk, switchAsked, switchNeeded } from "./business-switch";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -69,6 +70,8 @@ export type TalkToolContext = {
   ownerHash: string;
   /** 지금 사업 — save_facts 가 사업을 만들면 바뀐다 */
   planId: string | null;
+  /** 이번 말이 사업 바꾸기 물음의 답이다(lib/talk/business-switch.ts switchAnswer) — 답한 차례에는 다시 묻지 않는다 */
+  businessSwitch?: "new" | "old";
   /** 손님이 이 대화에서 한 말(이번 말 포함) — 근거 구절을 견주는 데만 쓴다 */
   said: string[];
   /** 손님이 받아들인 AI 의 정의(사업화 · 아이디어 답 바로 뒤 "그걸로 계획서 만들어 줘") — save_facts 의 근거 대조에만 더한다(lib/talk/plan-optional.ts adoptedWords) */
@@ -349,9 +352,30 @@ async function reapAhead(context: TalkToolContext, gate: WorkGate): Promise<stri
   return runId;
 }
 
+/*
+ * 저장된 사업이 있는데 다른 사업을 말했다 — 한 번 묻고 이 차례를 닫는다(2026-12-13 사장님 결정 · 표 data/talk/business-switch.json).
+ * 답하기 전에는 옛 사업에 사실을 적지 않고 계획서 카드도 내지 않는다. 보기는 있는 보기 칩(choices 사건). 물음 글은 코드가 쓴다(owed — 이 차례 AI 글은 거둔다).
+ * 묻지 않으면 null. 규칙 시험: scripts/rule-business-switch.test.ts
+ */
+async function askBusinessSwitch(context: TalkToolContext, sentence: string): Promise<Record<string, unknown> | null> {
+  if (!context.planId || context.businessSwitch) return null;
+  const now = await loadBusiness(context.store, context.ownerHash, context.planId);
+  // 바로 앞 차례에 물었는데 아직 답하지 않았으면(보기를 누르지 않고 다른 말) 그 사이에도 적지 않고 만들지 않는다 — 다시 묻는다
+  const last = context.history?.filter((item) => item.role === "user" || item.role === "assistant").at(-1);
+  const pending = last?.role === "assistant" && typeof last.text === "string" && switchAsked(last.text);
+  if (!now || (!pending && !switchNeeded(now.business, sentence))) return null;
+  const ask = switchAsk(now.business);
+  if (context.turn) { context.turn.question = ""; context.turn.owed = () => ask.question; }
+  context.emit({ type: "choices", options: ask.options });
+  return { saved: [], business_switch: "asked", note: "Nothing was saved and no plan is made: the founder named a different business than the saved one, so the service asked which to continue with. Do not mention saving or the saved business - your turn ends here." };
+}
+const switchAskedResult = (result: unknown) => (result as { business_switch?: unknown } | null)?.business_switch === "asked";
+
 export const TALK_TOOLS: TalkTool[] = [
   {
     name: "save_facts", status: "ready", activity: STATUS_WORDS.command,
+    ends: switchAskedResult,
+    wrote: switchAsked,
     when: "they talk about their own business and state a fact about it (what it is, name, what they sell, to whom, price, where, budget, time, costs, goal) - never for anything else",
     description: "Save facts about the person's own business that they actually said - only when they are talking about their business; never use it for other topics or to start a business they did not describe. The first time, pass `business`: the founder's own description of the business, copied from their message. After that pass `facts`: one item per fact with the field `key` (from the state block), the `value`, and `quote` - the exact words of the founder that state it. If the founder says they do not know or tells you to decide, pass that field's key in `unknown` instead. Only what the founder said: never pass a guess, a default or your own suggestion - except a business definition you proposed that the founder has just adopted in their latest message (\"그걸로 계획서 만들어 줘\"), which counts as their words. Fields the founder did not mention are filled by the service with sensible defaults (shown as guessed). Never pass 주민등록번호, card numbers or passwords - they are rejected and not stored.",
     input_schema: { type: "object", properties: {
@@ -375,6 +399,11 @@ export const TALK_TOOLS: TalkTool[] = [
       if (name && !saidByFounder(name, said)) { rejected.push({ what: "name", why: "the founder did not say this name" }); name = ""; }
       // 이 부름 앞에 이미 사업이 있었나 — 있으면 새 사업 문장은 저장하지 않는다(옛 사업 줄을 '방금 저장한 것'으로 돌려주지 않는다 · 2026-12-09 점검 3차)
       const existed = Boolean(context.planId);
+      // 저장된 사업과 다른 사업을 말했으면 아무것도 적지 않고 한 번 묻는다 — AI 가 뽑은 사업 문장, 없으면 이번 손님 말로 코드가 견준다
+      // AI 가 넘긴 사업 문장이 이번 손님 말에 없으면(앞 차례 사업을 넘김) 이번 손님 말로 견준다
+      const latest = context.turn?.message ?? "";
+      const asked = await askBusinessSwitch(context, business && saidByFounder(business, [latest]) ? business : latest || business);
+      if (asked) return { ...asked, rejected };
       if (!context.planId) {
         if (!business) return { ...noBusiness, rejected };
         if (pii(business, "business")) return { error: "not saved", rejected };
@@ -436,10 +465,14 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   {
     name: "make_plan", status: "ready", activity: STATUS_WORDS.command,
+    ends: switchAskedResult,
     when: "the founder wants the business plan written, or agrees when you offer it",
     description: "Offer to write the business plan. This only shows a confirmation card with one button; nothing is written and nothing is charged until the founder presses it. Do not say the plan is being written.",
     input_schema: { type: "object", properties: {} },
     async run(context, _input, callId) {
+      // 이번 말이 저장된 사업과 다른 사업이면 계획서 카드 대신 한 번 묻는다(옛 사업으로 계획서를 만들지 않는다)
+      const asked = await askBusinessSwitch(context, context.turn?.message ?? "");
+      if (asked) return asked;
       const now = await loadBusiness(context.store, context.ownerHash, context.planId);
       if (!now) return noBusiness;
       if (now.business.hasPlan) { context.emit({ type: "card", card: resultCard("plan", now.business.planId, "", callId) }); return { shown: "existing plan card", started: false }; }

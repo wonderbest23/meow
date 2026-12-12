@@ -222,6 +222,9 @@ async function main() {
     assert.deepEqual(whys(["마포구 서교동 합정동 망원동 연남동 성산동 상암동 공유오피스 다 찾아줘"]), ["long"]);
     assert.deepEqual(whys(["suggest_next 다시", "API 로 보내줘", "https://a.kr 열어줘", "서버 브라우저 열어줘"]), ["tech", "tech", "tech", "tech"]);
     assert.deepEqual(whys(["서류를 알려 드릴까요?", "직접 확인해 보세요", "신청하시겠어요?", "궁금하신 점 있나요"]), ["ai-voice", "ai-voice", "ai-voice", "ai-voice"]);
+    // 할 일을 손님에게 묻는 '…까요?'(2026-12-13 운영 점검: 계획서 카드 차례의 '사업계획서를 지금 만들까요?') — 뭐 · 어떤 · 좋을 같은 손님 질문은 둔다
+    assert.deepEqual(whys(["사업계획서를 지금 만들까요?", "세무사도 찾아볼까요?", "신청서를 띄울까요", "바로 시작할까요?"]), ["ai-voice", "ai-voice", "ai-voice", "ai-voice"]);
+    assert.deepEqual(keep(["가게 이름 뭐로 할까요?", "어떤 메뉴가 좋을까요?"]).kept, ["가게 이름 뭐로 할까요?", "어떤 메뉴가 좋을까요?"], "손님이 묻는 '…까요?'는 둔다");
     assert.deepEqual(whys(["네", "고마워요", "다른 궁금한 거 물어볼게"]), ["generic", "generic", "generic"]);
     assert.deepEqual(whys(["보증금 송금해줘", "비밀번호 넣어줘", "주식 투자 알려줘"]), ["cannot", "cannot", "cannot"]);
     assert.deepEqual(whys([SAID, "준비 서류도 알려줘"], { shown: ["준비 서류도 알려줘"] }), ["said", "repeat"], "방금 손님 말 · 직전 제안");

@@ -14,6 +14,7 @@ import { placeOf } from "./place";
 import { askedArea, brandRows, goingRateLine, nameInArea, oneVatBasis, orderText, parseWon, pickSentence, rankRows, shownBasisPrice, stemPlace, verifiedReviews, type Ranked } from "./rank";
 import { applyAsked } from "../apply/asked";
 import { detectRegion } from "./region";
+import { businessSaid } from "../talk/business-switch";
 import type { SeedResult } from "./seed";
 import { hasFinalConsonant, withEul, withIeyo } from "../josa";
 import { askedKinds, cautionsFor, compareAsk, kindLabel, kindMarks, matchService, PROVIDER_QUERIES_MAX, rowKindOf, rowKinds, scopedService, serviceLabel, serviceQueries, targetKind, tieClose, type PricedService, type RowCount } from "./services";
@@ -159,7 +160,8 @@ export function regionPlan(row: PricedService, input: unknown, said: readonly st
   if (!row.regional) return { region: "", carried: false, said: thisMessage(said) };
   const now = regionFor(input, said);
   if (now) return { region: now, carried: false, said: thisMessage(said) };
-  const earlier = detectRegion(said.slice(0, -1));
+  // 앞 말의 지역은 지금 사업을 말한 뒤의 말에서만 — 다른 사업의 지역을 가져오지 않는다(2026-12-13 운영 점검: 카페 대화의 '마포구'가 세탁소 세무사 비교로 · lib/talk/business-switch.ts)
+  const earlier = detectRegion(businessSaid(said).slice(0, -1));
   return earlier ? { region: earlier, carried: true, said } : { region: "", carried: false, said: thisMessage(said) };
 }
 
