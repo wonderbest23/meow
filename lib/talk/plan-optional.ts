@@ -4,7 +4,7 @@ import { loadBusiness, type TalkBusiness } from "./business";
 import { TALK_RULES } from "./prompt";
 import type { TalkHistoryTurn } from "./protocol";
 import { talkResume, type TalkResume } from "./resume";
-import { NO_BUSINESS, resultCard, type TalkTool } from "./tools";
+import { businessSwitchStep, NO_BUSINESS, resultCard, type TalkTool } from "./tools";
 import { withBusinessOpening } from "./biz-opening";
 import { CARD_LEAD } from "./card-text";
 
@@ -83,7 +83,10 @@ function optionalMakePlan(base: TalkTool, offer: PlanOffer & { hadBusiness: bool
     ...base,
     when: "they ask for a business plan (in words or by saying yes to your offer), or - at most once - when they talk about their own business, starting one, a loan, investors or a government support program. Not in the turn where a business is first described, unless that message is about a loan, investors or a support program",
     description: "Show the business plan as an option card with one button (its price is shown on the card). Nothing is written and nothing is charged unless the founder presses it; they can ignore it and keep talking. Do not say the plan is being written. It is refused when they did not ask for it in the turn a business was first described (unless that message is about a loan, investors or a support program), after it was already offered, or after they declined - then simply carry on with the conversation.",
-    async run(context, _input, callId) {
+    async run(context, input, callId) {
+      // 이번 말이 저장된 사업과 다른 사업이면 계획서 카드 대신 한 번 묻는다 — 기본 도구와 같은 한 문(lib/talk/tools.ts businessSwitchStep · 2026-12-13)
+      const step = await businessSwitchStep(context, input, { legacy: true });
+      if (step?.kind === "ask" || step?.kind === "refuse") return step.result;
       const now = await loadBusiness(context.store, context.ownerHash, context.planId);
       if (!now) return noBusiness;
       if (now.business.hasPlan) { context.emit({ type: "card", card: resultCard("plan", now.business.planId, "", callId) }); return { shown: "existing plan card", started: false }; }

@@ -7,7 +7,7 @@ import { crossSiteBlocked } from "../../../lib/agent/remote/server";
 import { readBoundedJson } from "../../../lib/http/bounded-json";
 import { enforceRateLimit } from "../../../lib/rate-limit";
 import { loadBusiness, startBusiness, talkStateHead } from "../../../lib/talk/business";
-import { settleSwitch } from "../../../lib/talk/business-switch";
+import { settleSwitch, switchPendingState } from "../../../lib/talk/business-switch";
 import { businessLineState, savedAsideState } from "../../../lib/talk/business-line";
 import { talkMaxSteps } from "../../../lib/talk/config";
 import { runTalkTurn } from "../../../lib/talk/engine";
@@ -185,7 +185,8 @@ export async function POST(request: Request) {
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const saved = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
-        // 사업 바꾸기 물음의 답(새 사업으로 · ○○ 이어 가기)은 코드가 받는다 — 새 사업이면 그 문장으로 사업을 만들고 이 차례부터 그 사업(lib/talk/business-switch.ts)
+        // 사업 바꾸기 물음의 답 — 보기 칩 글(새 사업으로 · ○○ 이어 가기)과 정확히 같으면 코드가 받는다(AI 없이). 새 사업이면 그 문장으로 사업을 만들고 이 차례부터 그 사업.
+        //   글로 한 다른 답은 AI 가 읽어 save_facts switch_choice 로 넘기고 같은 함수(takeSwitch)가 실행한다(lib/talk/business-switch.ts · lib/talk/tools.ts businessSwitchStep)
         const switched = report ? null : await settleSwitch({ history: turn.history, message: turn.message, planId: saved?.business.planId ?? null }, (sentence) => startBusiness(talkStore, identity.ownerHash, sentence));
         const current = switched?.choice === "new" ? await loadBusiness(talkStore, identity.ownerHash, switched.planId) : saved;
         if (switched?.choice === "new" && current) emit({ type: "plan", planId: current.business.planId, title: current.business.title });
@@ -271,7 +272,9 @@ export async function POST(request: Request) {
         // 저장된 사업이 지금 이야기하는 사업이 아니면 '꺼내지 말라'는 표시 줄 — 엔진이 같은 줄을 읽어 그 사업에 잇는 문장을 뺀다(2026-12-11 점검 22차 20 · lib/talk/business-line.ts)
         //   결과 차례(맡긴 일의 보고)에는 붙이지 않는다 — 보고 글은 그 일의 이야기다
         const aside = report ? "" : savedAsideState(current?.business ?? null, context.said);
-        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${businessLineState(current?.business ?? null, context.said)}${aside ? `\n${aside}` : ""}\n${todayState(new Date())}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message, new Date()) ? `\n${factsState(turn.message, new Date())}` : ""}${!report && policyFundState(turn.message) ? `\n${policyFundState(turn.message)}` : ""}${!report && preOpeningState(turn.message, context.said) ? `\n${preOpeningState(turn.message, context.said)}` : ""}`, waitLine);
+        // 바로 앞 AI 차례가 사업 바꾸기 물음이고 보기를 누르지 않았다 — 물어 둔 것(새 · 원래)과 글 답을 save_facts switch_choice 로 넘기라는 줄(lib/talk/business-switch.ts)
+        const switchLine = report || switched || !current ? "" : switchPendingState(turn.history);
+        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${businessLineState(current?.business ?? null, context.said)}${aside ? `\n${aside}` : ""}${switchLine ? `\n${switchLine}` : ""}\n${todayState(new Date())}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message, new Date()) ? `\n${factsState(turn.message, new Date())}` : ""}${!report && policyFundState(turn.message) ? `\n${policyFundState(turn.message)}` : ""}${!report && preOpeningState(turn.message, context.said) ? `\n${preOpeningState(turn.message, context.said)}` : ""}`, waitLine);
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)
