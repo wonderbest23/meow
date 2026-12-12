@@ -436,6 +436,80 @@ async function main() {
     assert.deepEqual(schema.switch_choice?.enum, ["new", "old", "unsure"]);
   });
 
+  // ── 2026-12-13 실제 AI 40칸 1회차 o2 · o15: AI 가 save_facts 없이 첫마디 질문만 쓰고 끝냄 → 판단 값도 문도 돌지 않았다(운영에서도 같은 일) ──
+  // 안전망 한 곳(엔진 마무리 → save_facts 의 missed): 저장 도구 · 계획서 도구를 부르지 않고 끝났고 · 답이 첫마디 질문이고 · 이번 말이 사업을 말하고(statesBusiness) ·
+  //   사전이 저장된 사업과 다르다고 확실히 알 때만(둘 다 종류 있음 · 겹침 없음) 그 질문 대신 바꾸기 물음. 사전이 모르면 아무것도 하지 않는다
+  type Scripted = { text?: string; calls?: Array<{ id: string; name: string; input: Record<string, unknown> }> };
+  async function engineTurn(name: string, saved: string | null, message: string, steps: Scripted[], history: Array<{ role: string; text: string }> = []) {
+    const planId = saved ? await ownerOf(name, saved) : null;
+    const before = planId ? await known(name, planId) : "";
+    const events: Array<{ type: string; [key: string]: unknown }> = [];
+    const context = { ownerHash: name, planId, said: [...history.filter((item) => item.role === "user").map((item) => item.text), message], history, store, remoteAvailable: false, now: () => new Date("2026-12-13T08:00:00Z"), emit: (event: { type: string }) => events.push(event) } as unknown as TalkToolContext;
+    let calls = 0;
+    const model = async (request: { onText(chunk: string): void }) => {
+      const step = steps[calls++] ?? {};
+      if (step.text) request.onText(step.text);
+      return { ok: true as const, content: [], text: step.text ?? "", calls: step.calls ?? [], stopReason: step.calls?.length ? "tool_use" : "end_turn", usage: null };
+    };
+    await runTalkTurn({ message, history: history as never, state: "[상태]" }, { model: model as never, system: "s", tools: optional(Boolean(saved)), context, maxSteps: 4, nextSay: true });
+    const final = (events.findLast((event) => event.type === "assistant") as { text: string } | undefined)?.text ?? "";
+    return { final, events, calls, context, planId, oldKept: planId ? (await known(name, planId)) === before : true };
+  }
+  const FLOWER = "동네에 작은 꽃집을 열고 싶어요", POTTERY = "수제 도자기 그릇을 만들어 팔아 볼까 해요";
+  const FLOWER_OPEN = "동네에 작은 꽃집을 열고 싶으시군요.\n1. 어떤 꽃집을 생각하세요? (생화 소매 · 꽃 구독 · 화환)\n2. 주로 어떤 손님을 생각하세요? (동네 주민 · 근처 직장인 · 선물 손님)";
+  const POTTERY_OPEN = "수제 도자기 그릇을 만들어 파는 사업을 해 보고 싶으신 거군요.\n1. 손님은 어디서 만나실 생각인가요? (온라인 · 공방 판매 · 플리마켓)\n2. 어떤 그릇을 주로 만드실 건가요? (식기 · 화분 · 소품)";
+  const SAVED_OPEN = "말씀하신 사업 잘 들었어요.\n1. 어디에서 하실 생각인가요?\n2. 주로 어떤 손님을 생각하세요?";
+  const SWITCH_LINE = /^새 사업으로 시작할까요, 원래 사업\(.+\)으로 이어 갈까요\?$/;
+
+  await rule("31 안전망 — 도구 없이 첫마디 질문만 쓰고 끝나도(o2 드론 → 꽃집 · o15 유튜브 편집 → 도자기) 사전이 확실히 다르면 그 질문 대신 바꾸기 물음 · 보기 칩 · AI 한 번 · 옛 사업 그대로", async () => {
+    for (const [index, saved, message, open] of [[1, DRONE, FLOWER, FLOWER_OPEN], [2, "유튜브 영상 편집 대행을 하고 있어요", POTTERY, POTTERY_OPEN]] as const) {
+      const got = await engineTurn(`owner-switch-31-${index}`, saved, message, [{ text: open }], [{ role: "user", text: saved }, { role: "assistant", text: SAVED_OPEN }]);
+      assert.equal(got.calls, 1, "AI 를 다시 부르지 않는다");
+      assert.match(got.final, SWITCH_LINE, `확정 답(첫마디 질문을 거둠): ${JSON.stringify(got.final)}`);
+      assert.equal(choicesOf(got.events)[0]?.options[0], "새 사업으로");
+      assert.equal(got.context.planId, got.planId, "사업을 바꾸지 않는다(답을 기다림)");
+      assert.ok(got.oldKept, "옛 사업에 적지 않는다");
+      assert.equal(got.events.filter((event) => event.type === "next").length, 0, "다음 말 칩을 겹쳐 내지 않는다");
+    }
+  });
+
+  await rule("32 안전망 — 다음 말 제안(suggest_next)만 함께 불러도 같다(도구 표의 저장 도구는 부르지 않음)", async () => {
+    const got = await engineTurn("owner-switch-32", DRONE, FLOWER, [{ text: FLOWER_OPEN, calls: [{ id: "n1", name: "suggest_next", input: { says: ["생화 소매요"] } }] }], [{ role: "user", text: DRONE }, { role: "assistant", text: SAVED_OPEN }]);
+    assert.match(got.final, SWITCH_LINE, `확정 답: ${JSON.stringify(got.final)}`);
+    assert.equal(choicesOf(got.events).length, 1);
+  });
+
+  await rule("33 안전망은 사전이 모르면 아무것도 하지 않는다(반려견 수제간식 → 드론 촬영 대행) · 저장된 사업이 없으면 · 물음 뒤 차례면 · 계획서 도구를 불렀으면 그대로", async () => {
+    const unknownPair = await engineTurn("owner-switch-33a", DOG, DRONE, [{ text: "드론 촬영 대행을 해 보시려는군요.\n1. 주로 어떤 촬영인가요? (행사 · 부동산 · 광고)" }]);
+    assert.equal(choicesOf(unknownPair.events).length, 0, "사전이 모른다 — 묻지 않는다");
+    assert.match(unknownPair.final, /드론 촬영 대행/, "AI 답 그대로");
+    const none = await engineTurn("owner-switch-33b", null, FLOWER, [{ text: FLOWER_OPEN }]);
+    assert.equal(choicesOf(none.events).length, 0, "저장된 사업 없음");
+    const pendingHistory = [{ role: "user", text: DRONE }, { role: "assistant", text: SAVED_OPEN }, { role: "user", text: FLOWER }, { role: "assistant", text: switchAsk({ title: "드론 촬영 대행" }).question }];
+    const pending = await engineTurn("owner-switch-33c", DRONE, "꽃집을 열고 싶다니까요", [{ text: FLOWER_OPEN }], pendingHistory);
+    assert.equal(choicesOf(pending.events).length, 0, "물음 뒤 차례는 안전망이 다시 묻지 않는다(되풀이 없음 — 글 답은 AI 의 switch_choice 몫)");
+    const plan = await engineTurn("owner-switch-33d", DRONE, `${FLOWER} 계획서도 만들어 줘`, [{ calls: [{ id: "p1", name: "make_plan", input: { business_relation: "same" } }] }, { text: FLOWER_OPEN }]);
+    assert.equal(choicesOf(plan.events).length, 0, "계획서 도구가 판단 값을 받았다 — 안전망은 다시 보지 않는다");
+  });
+
+  await rule("34 안전망은 같은 사업 말을 잘못 묻지 않는다 — 사전이 다르다고 잘못 보는 말(s3 '판매는 강남 쪽에서 직거래도 하려고요')도 답이 첫마디 질문이 아니면 · 물음 말이면 그대로", async () => {
+    const BAG = "중고 명품 가방을 온라인으로 팔아보려고요", S3 = "판매는 강남 쪽에서 직거래도 하려고요";
+    assert.equal(switchNeeded({ title: BAG }, S3), true, "사전은 이 말을 다른 사업으로 잘못 본다");
+    const words = await engineTurn("owner-switch-34a", BAG, S3, [{ text: "강남 직거래는 안전한 장소에서 만나고, 정품 확인서를 함께 보여 주시면 좋아요." }], [{ role: "user", text: BAG }, { role: "assistant", text: SAVED_OPEN }]);
+    assert.equal(choicesOf(words.events).length, 0, "답이 첫마디 질문이 아니면 묻지 않는다");
+    const question = await engineTurn("owner-switch-34b", "마포구에서 작은 카페 차리고 싶어", "원두는 어디서 사는 게 좋아요?", [{ text: "원두는 로스터리와 직접 거래하는 게 좋아요.\n1. 하루에 몇 잔 정도 생각하세요? (50잔 · 100잔 · 200잔)" }]);
+    assert.equal(choicesOf(question.events).length, 0, "사업을 말하지 않은 물음");
+  });
+
+  await rule("35 지침 — 저장된 사업이 있고 다른 사업 첫마디면 첫마디 질문보다 먼저 save_facts(business_relation)를 부르라고 첫마디 규칙(biz-start)에 적혀 있다", async () => {
+    const { GENERAL_BUSINESS_SPECIAL } = await import("../lib/talk/prompt");
+    const start = GENERAL_BUSINESS_SPECIAL.find((item) => item.id === "biz-start")?.text ?? "";
+    assert.match(start, /business is already saved[^.]*different business[^.]*call save_facts first[^.]*business_relation "other"/);
+    const missed = (tool("save_facts") as { missed?: unknown }).missed;
+    assert.equal(typeof missed, "function", "저장 도구에 안전망(missed)이 있다");
+    assert.equal((optTool("save_facts") as { missed?: unknown }).missed, missed, "운영 기본 도구(첫마디 문)도 같은 안전망");
+  });
+
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
   console.log("\nrule-business-switch: all rules passed");
 }

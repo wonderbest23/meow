@@ -46,6 +46,8 @@ import { applyAsked, emitApplyCard } from "../apply/asked";
 import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, QUEUED_WAITING_SAY, REAPED_SAY, type WorkGate } from "./work-line";
 import { CARD_LEAD } from "./card-text";
 import { askedAfter, choiceOf, pendingSwitch, relationOf, sameAsSaved, SWITCH_MAX_ASKS, switchAsk, switchAsked, switchNeeded, takeSwitch } from "./business-switch";
+import { statesBusiness } from "./business-line";
+import { hasLightQuestions } from "./light-questions";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -168,6 +170,11 @@ export type TalkTool = {
   ends?: boolean | ((result: unknown) => boolean);
   /** 입력(JSON)을 읽지 못했을 때 — 실행하지 않고 이것만 부른 뒤 차례를 끝낸다(결과 차례의 표 카드 — lib/talk/result-cards.ts). 없으면 예전대로 오류 결과만 돌려준다 */
   unread?: (context: TalkToolContext) => void;
+  /**
+   * 차례가 이 도구를 부르지 않고 끝났을 때 코드가 대신 하는 일(안전망) — true 면 했다(물음 글은 turn.owed · 보기 칩은 choices 사건 — 엔진이 이 차례 AI 글을 거두고 닫는다).
+   * 엔진 마무리 한 곳(lib/talk/engine.ts)에서만 부른다. called: 이 차례에 부른 도구 이름 · reply: 지금까지의 답 글
+   */
+  missed?: (context: TalkToolContext, turn: { called: readonly string[]; reply: string }) => Promise<boolean>;
   /** 이 차례에 쓸 수 있는가 — 없으면 언제나. false 면 엔진이 AI 에게 주지 않는다 */
   available?(context: TalkToolContext): boolean;
   /** 이 차례의 설명 · 입력 모양을 바꿔 끼운다(없거나 null 이면 위 값 그대로) — 서명 요청의 자체 서명 링크 갈래(lib/sign-link/tool.ts) */
@@ -407,6 +414,19 @@ export async function businessSwitchStep(context: TalkToolContext, input: Record
   const sentence = business && saidByFounder(business, [latest]) ? business : latest || business;
   return switchNeeded(now.business, sentence) ? { kind: "ask", result: askSwitch(context, now.business) } : null;
 }
+/*
+ * 안전망 — AI 가 저장 도구를 부르지 않고 이번 말을 새 사업의 첫마디로 다뤄(되짚기 + 가벼운 질문) 차례를 끝냈다(2026-12-13 실제 AI 40칸 1회차 o2 · o15, 운영에서도 같은 일:
+ *   저장된 드론 촬영 대행 → '동네에 작은 꽃집을 열고 싶어요'에 꽃집 질문을 먼저 하고, 다음 차례에야 바꾸기 물음).
+ * 그 첫마디 질문 대신 바꾸기 물음을 낸다 — 계획서 도구도 부르지 않았고 · 바로 앞 차례가 물음이 아니고 · 답이 첫마디 질문이고 · 이번 말이 사업을 말하고(statesBusiness) ·
+ * 사전이 저장된 사업과 다르다고 확실히 알 때만(둘 다 종류 있음 · 겹침 없음 — 판단 값 없는 예전 판단 그대로). 사전이 모르면 아무것도 하지 않는다(잘못 묻기가 더 나쁘다).
+ * 규칙 시험: scripts/rule-business-switch.test.ts 31~34
+ */
+async function missedSwitch(context: TalkToolContext, turn: { called: readonly string[]; reply: string }): Promise<boolean> {
+  if (turn.called.includes("make_plan") || !hasLightQuestions(turn.reply)) return false;
+  if (!statesBusiness(context.turn?.message ?? "") || pendingSwitch(context.history ?? [])) return false;
+  const step = await businessSwitchStep(context, {}, { legacy: true });
+  return step?.kind === "ask";
+}
 /** 바꾼 차례의 AI 메모 — 저장할 사실이 없을 때 결과로, 있으면 저장 결과에 덧붙인다 */
 const SWITCH_NOTE = {
   new: "The founder chose to start the new business: it is now the current business (the saved one is kept as it was). Carry on with the new business, in their words. Do not mention saving.",
@@ -422,6 +442,7 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "save_facts", status: "ready", activity: STATUS_WORDS.command,
     ends: switchAskedResult,
+    missed: missedSwitch,
     wrote: switchAsked,
     when: "they talk about their own business and state a fact about it (what it is, name, what they sell, to whom, price, where, budget, time, costs, goal); or, when a business is saved, their latest message talks about starting or running a different business, or answers the service's question about switching businesses - never for anything else",
     description: "Save facts about the person's own business that they actually said - only when they are talking about their business; never use it for other topics or to start a business they did not describe. The first time, pass `business`: the founder's own description of the business, copied from their message. After that pass `facts`: one item per fact with the field `key` (from the state block), the `value`, and `quote` - the exact words of the founder that state it. If the founder says they do not know or tells you to decide, pass that field's key in `unknown` instead. Only what the founder said: never pass a guess, a default or your own suggestion - except a business definition you proposed that the founder has just adopted in their latest message (\"그걸로 계획서 만들어 줘\"), which counts as their words. Fields the founder did not mention are filled by the service with sensible defaults (shown as guessed). Never pass 주민등록번호, card numbers or passwords - they are rejected and not stored.\nWhen a business is already saved, you judge whether the latest message is about it: whenever you call this tool then, pass `business_relation`. Also call this tool - even with nothing else to save, even when it is their first line about it and before you write the reply - when the latest message talks about starting or running a business other than the saved one: pass business_relation \"other\" and `business` with their exact words for it. The service then asks the founder once whether to start that new business or keep the saved one, and saves nothing until they answer. A question or fact about the saved business (its name, products, photos, price, place, customers) is \"same\", even in different words. When the state block has [사업 바꾸기 물음 — 손님 답을 기다림], pass `switch_choice` instead, as that line says.",
