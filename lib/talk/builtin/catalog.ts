@@ -12,7 +12,7 @@ export type BuiltinOurs = { kind: "tool"; name: string } | { kind: "new"; name: 
 
 export const REFERENCE_BUILTINS: ReadonlyArray<{ ref: BuiltinRef; meaning: string; ours: BuiltinOurs }> = [
   { ref: "browser", meaning: "서버 컴퓨터의 브라우저", ours: { kind: "tool", name: "start_work" } },
-  { ref: "phone-call", meaning: "남에게 전화", ours: { kind: "tool", name: "place_call" } },
+  { ref: "phone-call", meaning: "남에게 전화", ours: { kind: "tool", name: "contact_counterpart" } },
   { ref: "scheduled-actions", meaning: "예약 · 반복 작업", ours: { kind: "pr", pr: "#596", what: "예약 작업 · 실행 기록" } },
   { ref: "documents", meaning: "문서 · 페이지 만들기", ours: { kind: "pr", pr: "#595", what: "보관함 만들기 — 문서 · 미니앱" } },
   { ref: "images", meaning: "그림 만들기", ours: { kind: "pr", pr: "#595", what: "보관함 만들기 — 이미지" } },

@@ -311,8 +311,8 @@ function talkScript(body, system, plainOnly = false) {
     if (stopped) return { text: `이미 끝난 일이라 멈출 것이 없어요${mark}.`, calls: [] };
     const texted = done.find(item => item.name === "send_text" || item.name === "request_signature");
     if (texted) return { text: texted.out.status === "waiting_for_approval" ? `카드를 보고 누르면 보낼게요${mark}.` : texted.out.status === "needs_connection" ? `먼저 업체를 연결해 주세요. 카드에서 연결 화면으로 갈 수 있어요${mark}.` : `${texted.out.error ?? "보낼 수 없어요."}${mark}`, calls: [] };
-    const placed = done.find(item => item.name === "place_call");
-    if (placed) return { text: placed.out.error ? `그 번호로는 걸 수 없어요. 대화에 번호를 한 번 더 적어 주세요${mark}.` : `카드에서 [걸기]를 누르면 걸게요${mark}.`, calls: [] };
+    const placed = done.find(item => item.name === "contact_counterpart");
+    if (placed) return { text: placed.out.error ? `연락할 번호나 계정을 대화에 한 번 더 적어 주세요${mark}.` : `카드에서 연락할 방법을 골라 주세요${mark}.`, calls: [] };
     const answered = done.find(item => item.name === "answer_request");
     if (answered) return { text: answered.out.passed ? (/decline|dismiss/.test(String(answered.input.answer)) ? `알겠어요. 그건 하지 않을게요${mark}.` : `알겠어요. 이어서 할게요${mark}.`) : `지금은 기다리고 있는 요청이 없어요${mark}.`, calls: [] };
     const home = done.find(item => item.name === "make_homepage");
@@ -412,9 +412,9 @@ function talkScript(body, system, plainOnly = false) {
     if (kind === "choice") { const picked = options.find(option => packed.includes(squash(option))); if (picked) return { text: "", calls: [{ name: "answer_request", input: { answer: "choose", option: picked } }] }; }
     if (kind !== "approve" && kind !== "choice" && /인증했|했어|다했|끝냈|완료|넣었/.test(packed)) return { text: "", calls: [{ name: "answer_request", input: { answer: "done" } }] };
   }
-  // 전화 대행 — 도구가 있고(운영자 + 스위치) 말에 전화번호 + '전화'가 있으면 place_call(승인 카드만 낸다 · 가짜 전화 업체)
-  const phoneNo = said.match(/0\d{1,3}[-\s]?\d{3,4}[-\s]?\d{4}/);
-  if ((body.tools ?? []).some(tool => tool?.name === "place_call") && phoneNo && /전화/.test(said)) return { text: "", calls: [{ name: "place_call", input: { purpose: "가격 문의", counterpart: said.trim().split(/\s+/)[0] || "가게", number: phoneNo[0], questions: ["가격이 얼마인지", "언제 받을 수 있는지"] } }] };
+  // 연락하기 — 도구가 있고 말에 번호 · 인스타 계정 · 메일 가운데 하나 + '전화 · 연락 · 물어'가 있으면 contact_counterpart(어떤 방법을 보일지는 코드가 정한다 · AI 대신 걸기는 가짜 전화 업체)
+  const phoneNo = said.match(/0\d{1,3}[-\s]?\d{3,4}[-\s]?\d{4}/), instaId = said.match(/@([A-Za-z0-9._]{2,30})/), mailTo = said.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
+  if ((body.tools ?? []).some(tool => tool?.name === "contact_counterpart") && (phoneNo || instaId || mailTo) && /전화|연락|물어/.test(said)) return { text: "", calls: [{ name: "contact_counterpart", input: { purpose: "가격 문의", counterpart: said.trim().split(/\s+/)[0] || "가게", questions: ["가격이 얼마인지", "언제 받을 수 있는지"], ...(phoneNo ? { number: phoneNo[0] } : {}), ...(instaId && !mailTo?.[0].includes(instaId[0]) ? { instagram: instaId[0] } : {}), ...(mailTo ? { email: mailTo[0] } : {}) } }] };
   // 문자 · 서명 요청 — 도구가 있고 말에 휴대폰 번호 + '문자' / '서명'이 있으면 카드만 낸다(가짜 업체 · lib/integrations/tools.ts)
   const mobileNo = said.match(/01[016789][-\s]?\d{3,4}[-\s]?\d{4}/);
   if ((body.tools ?? []).some(tool => tool?.name === "send_text") && mobileNo && /문자/.test(said)) return { text: "", calls: [{ name: "send_text", input: { to: [mobileNo[0]], text: (said.match(/[“"']([^“”"']{2,300})[”"']/) ?? [])[1] ?? "안녕하세요. 내일 오후 2시 예약 확인드려요. 변경이 필요하면 이 번호로 답장 주세요." } }] };

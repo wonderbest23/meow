@@ -18,7 +18,7 @@ import { createFakePhone, type FakePhoneScenario } from "../lib/phone/providers/
 import { PHONE_VENDOR_LIST } from "../lib/phone/providers";
 import { hangupCall, pollCall, startCall, type PhoneDeps } from "../lib/phone/service";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../lib/phone/tool";
-import { readyTools, TALK_TOOLS, type TalkToolContext } from "../lib/talk/tools";
+import { TALK_TOOLS, type TalkToolContext } from "../lib/talk/tools";
 import { parseTalkRequest } from "../lib/talk/service";
 import { talkAnswerId } from "../lib/talk/history-sync";
 import type { TalkEvent } from "../lib/talk/protocol";
@@ -173,9 +173,10 @@ await rule("P2 전화 걸기 도구 — 승인 카드만, 걸지 않는다 · �
   const events: TalkEvent[] = [], prepared: unknown[] = [];
   const phone: TalkPhone = { business: async () => "도시락 가게", prepare: async (spec) => { prepared.push(spec); return { callId: "call-9", ticket: "signed", disclosure: phoneDisclosure("도시락 가게") }; } };
   const context = { ownerHash: OWNER, planId: null, said: ["한빛인쇄 02-1234-5678 에 명함 200장 얼마인지 전화해서 물어봐 줘"], store: {} as TalkToolContext["store"], remoteAvailable: false, now: () => new Date(NOW), emit: (event: TalkEvent) => events.push(event), turn: { say: [], question: "", cards: 0 }, phone } satisfies TalkToolContext;
-  assert.ok(TALK_TOOLS.some((tool) => tool.name === "place_call"), "도구 표에 있다");
-  assert.ok(readyTools(TALK_TOOLS, context).some((tool) => tool.name === "place_call"));
-  assert.ok(!readyTools(TALK_TOOLS, { ...context, phone: undefined }).some((tool) => tool.name === "place_call"), "스위치 · 운영자가 아니면 AI 에게 주지 않는다");
+  // 2026-12-12 연락 방법 고르기 — AI 가 내는 연락 도구는 contact_counterpart 하나(전화 · 문자 · DM · 메일). AI 대신 걸기(PLACE_CALL_TOOL)는 contact_counterpart 가 부르고, 그 길은 여전히 운영자 + 스위치 + 업체일 때만(scripts/rule-contact-methods.test.ts 7 · 8)
+  assert.ok(TALK_TOOLS.some((tool) => tool.name === "contact_counterpart"), "도구 표에 연락 도구가 있다");
+  assert.ok(PLACE_CALL_TOOL.available!(context), "전화 부품이 있으면 AI 대신 걸기를 쓸 수 있다");
+  assert.ok(!PLACE_CALL_TOOL.available!({ ...context, phone: undefined }), "스위치 · 운영자가 아니면 AI 대신 걸기는 없다");
   const out = await PLACE_CALL_TOOL.run!(context, { purpose: "명함 견적 문의", counterpart: "한빛인쇄", number: "02-1234-5678", questions: ["명함 200장 가격", "받는 날"] }, "tool-1") as Record<string, unknown>;
   assert.equal(out.started, false, "도구는 걸지 않는다");
   assert.equal(out.status, "waiting_for_approval");

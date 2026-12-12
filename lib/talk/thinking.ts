@@ -68,6 +68,7 @@ export const THINKING_TOOL_WORDS: Readonly<Record<string, string>> = {
   list_artifacts: "모음함 찾아보는 중",
   draft_schedule: "일정 초안 만드는 중",
   place_call: "전화 준비하는 중",
+  contact_counterpart: "연락 방법 찾는 중",
   send_text: "문자 준비하는 중",
   request_signature: "서명 요청 준비하는 중",
   apply_request: "신청서 준비하는 중",

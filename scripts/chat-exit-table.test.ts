@@ -36,6 +36,7 @@ export const CHAT_EXIT_TABLE: Row[] = [
   { file: "components/talk-compare-all.tsx", pattern: "_blank", count: 3, who: "customer", why: "비교 줄 누름(사진 있는 격자 · 사진 없는 글 목록 — 2026-12-09 점검 5차 G) · 업체 한 줄의 지점 링크 줄 누름(2026-12-11 점검 30차 10)" },
   { file: "components/talk-compare-card.tsx", pattern: "_blank", count: 2, who: "customer", why: "비교 줄 누름 · 업체 한 줄의 지점 링크 줄 누름(2026-12-11 점검 30차 10)" },
   { file: "components/agent-approval-card.tsx", pattern: "_blank", count: 1, who: "customer", why: "승인 카드의 원본 링크 누름" },
+  { file: "app/plan/talk/TalkContact.tsx", pattern: "_blank", count: 1, who: "customer", why: "연락 방법 카드의 [인스타 열기] 누름(그 계정 대화 화면 — 전화 · 문자 · 메일 앱도 같은 여는 단추를 손님이 누를 때만)" },
   { file: "components/agent-device-screen.tsx", pattern: "portal", count: 1, who: "customer", why: "기기 화면 — 브라우저 카드 [열기] · [화면 보기] · 상태 한 줄 누름에서만(scripts/device-no-app-jump.test.ts 4)" },
   { file: "components/agent-handover-screen.tsx", pattern: "portal", count: 1, who: "customer", why: "넘겨받기 화면 — 브라우저 카드 [열기]" },
   { file: "mobile/plugins/device-browser/ios/Sources/DeviceBrowserPlugin/DeviceBrowserPlugin.swift", pattern: "ios.open", count: 1, who: "customer", why: "손님 차례에 손님이 방금 누른 앱 주소만(customerChose)" },

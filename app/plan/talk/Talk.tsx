@@ -70,6 +70,7 @@ import type { CallScreenAction } from "../../../lib/voice/call-screen";
 import type { VoiceReply } from "../../../lib/voice/session";
 import { useScheduleEditOpen } from "./talk-profile";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
+import { patchContactCard, type ContactPatch } from "../../../lib/talk/contact-card";
 import { patchOutboundCard, type OutboundPatch } from "../../../lib/integrations/card";
 import { useTalkLiveEvents } from "../../../lib/talk/live-events-client";
 import styles from "./talk.module.css";
@@ -639,6 +640,11 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     pushServerTalk(plan.current, { messages: all.current.filter((message) => message.cards?.some((card) => card.id === cardId) || (say && message.text === say)) });
     if (say) stick.current = true;
   }, [update]);
+  /* 연락 방법 카드의 고름 · 연 방법을 적어 둔다 — AI 대신 걸기를 고르면 그 자리가 예전 전화 카드(app/plan/talk/TalkContact.tsx) */
+  const saveContact = useCallback((cardId: string, change: ContactPatch) => {
+    update((current) => patchContactCard(current, cardId, change));
+    pushServerTalk(plan.current, { messages: all.current.filter((message) => message.cards?.some((card) => card.id === cardId)) });
+  }, [update]);
   /* 문자 · 알림톡 · 서명 요청 카드의 답 · 결과를 적어 둔다 — 결과 한 줄은 AI 말풍선으로(app/plan/talk/TalkOutbound.tsx) */
   const saveOutbound = useCallback((cardId: string, change: OutboundPatch, say?: string) => {
     update((current) => [...patchOutboundCard(current, cardId, change), ...(say ? [{ id: uid(), role: "assistant" as const, text: say, at: Date.now() }] : [])]);
@@ -771,7 +777,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   /* 생각하는 중 덩어리를 어디에 그릴지 — 한 곳(lib/talk/thinking.ts). 위로 올라오던 한 줄(전화 · 줄 서기)도 덩어리가 없으면 대화 맨 아래 덩어리로 */
   const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), writing: talkWriting(messages, streaming), now: Date.now() });
   const cardView = (card: TalkCard) => {
-    const view = <TalkCardView key={card.id} pushAsk={askPush} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={(answered) => approved(answered, card.id)} onKept={(answered) => kept(answered, card.id)} onHold={(on) => holdReport(card.id, on)} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} ended={card.kind === "browser" ? browserCardEnded(messages, card) : undefined} onCall={saveCall} onOutbound={saveOutbound} />;
+    const view = <TalkCardView key={card.id} pushAsk={askPush} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={(answered) => approved(answered, card.id)} onKept={(answered) => kept(answered, card.id)} onHold={(on) => holdReport(card.id, on)} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} ended={card.kind === "browser" ? browserCardEnded(messages, card) : undefined} onCall={saveCall} onOutbound={saveOutbound} onContact={saveContact} />;
     const shown = card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
     // 맡긴 일의 생각하는 중 덩어리는 그 일 카드 바로 앞 — 승인 · 선택 카드는 일 카드 자리에서 나오므로 덩어리 아래에 온다
     const block = thinking.work.get(card.id);
