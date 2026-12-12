@@ -60,8 +60,8 @@ export default async function nextSay({ page, BASE, width, violations, sleep }) 
   // ① 사업 첫마디 — 다음 말 칩 · 보기 칩 없음(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩. 옛 줄: 첫마디 뒤 칩 없음)
   await say("동네에서 작은 꽃집을 해 보려고 해요"); await quiet();
   checkRow(await chips(), "① 사업 첫마디");
-  if (await page.$("[data-talk-chips=choices]")) fail("① 사업 첫마디 답 뒤에 보기 칩(choices)이 있어요(첫 사업 차례에 보기 칩 없음)");
-  if (!(await page.$("[data-talk-chips=next]"))) fail("① 사업 첫마디 답 뒤 칩 줄이 다음 말 칩이 아니에요");
+  if (await page.$("[data-chip-kind=choices]")) fail("① 사업 첫마디 답 뒤에 보기 칩(choices)이 있어요(첫 사업 차례에 보기 칩 없음)");
+  if (!(await page.$("[data-chip-kind=next]"))) fail("① 사업 첫마디 답 뒤 칩 줄이 다음 말 칩이 아니에요");
   await page.evaluate(() => document.querySelector("[data-talk-choices]")?.scrollIntoView({ block: "end" }));
   await shot("0-opening-with-next");
 
