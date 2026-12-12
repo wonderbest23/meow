@@ -293,6 +293,7 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-rest-fixture="compare-nophoto"><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={{ ...COMPARE, rows: [], items: COMPARE.items.map(({ image: _image, ...item }) => item) }} /></div></div>
       </div>
     </div></div>
+    {shot && <style>{"[data-talk-thread] > div > :is([data-kind-fixture], [data-card-fixture], [data-rest-fixture], [data-pick-fixture], [data-compare-fixture], [data-table-fixture]) { margin-top: 12px; }"}</style>}
     {shot && <div className={styles.dock}><form className={styles.composer} onSubmit={(event) => event.preventDefault()}><button type="button" className={styles.plus} aria-label="첨부"><Plus aria-hidden="true" /></button><textarea rows={1} aria-label="메시지" placeholder="무엇이든 물어보세요" readOnly /><button type="button" className={styles.mic} aria-label="음성"><Mic aria-hidden="true" /></button><button type="button" className={styles.send} aria-label="보내기"><ArrowUp aria-hidden="true" /></button></form></div>}
     </div>
     {lock && <div data-rest-fixture="app-lock"><AppLockScreen why="" onUnlock={none} /></div>}
