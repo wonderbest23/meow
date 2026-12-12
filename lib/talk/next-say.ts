@@ -6,7 +6,8 @@ import type { TalkCard } from "./protocol";
 /*
  * 다음 말 제안 — AI 차례가 끝나면 손님이 다음에 할 만한 말 2~3개를 마지막 답 아래 칩으로(2026-12-12 사장님 '채팅이 끝나면 그다음 채팅을 유도하는 형태').
  *   값    AI 가 답 글과 같은 응답에서 도구 suggest_next 로 함께 낸다 — 추가 AI 호출 없음(엔진이 그 도구만 부른 걸음은 결과를 다시 주지 않고 닫는다 · lib/talk/engine.ts)
- *   판정  붙일지는 코드가 차례 끝에 정한다(nextSayFor) — 끝 종류 · 이 차례의 카드 · 보기 칩 · 첫마디 · 값 있음/없음/나쁨. 표는 data/talk/next-say.json 한 곳
+ *   판정  붙일지는 코드가 차례 끝에 정한다(nextSayFor) — 끝 종류 · 이 차례의 카드 · 보기 칩 · 값 있음/없음/나쁨. 표는 data/talk/next-say.json 한 곳
+ *         사업 첫마디 · 결과 차례 · 예약 실행에도 붙는다(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩). 첫마디 · 결과는 서버 기록 줄의 까닭 이름만 다르다(opening · report)
  *   거름  손님 입말 · 한 줄 · 서로 다름 · 방금 손님 말 · 직전 제안과 다름 · 기술 말 없음 · 우리가 하지 않는 일 없음(cleanNextSays). 지어낸 줄로 채우지 않는다
  *   자리  보기 칩과 같은 칩 줄(화면 Talk.tsx [data-talk-choices] — 누르면 그 글이 손님 말로). 값은 next 사건 · TalkMessage.next · 기기 저장 · 서버 기록 meta.next(있는 칸 — 표 변경 없음).
  *         보기 칩(질문의 답 — choices)과 따로 둔다: '보기 칩 없음'(접수 질문표 없음) 규칙이 다음 말 제안과 섞이지 않게
@@ -18,7 +19,7 @@ export const NEXT_SAY_TOOL_NAME = table.tool;
 /** AI 에게 주는 도구 — 답 글 뒤, 같은 응답에서 */
 export const NEXT_SAY_TOOL: ToolDefinition = {
   name: table.tool,
-  description: `Offer the founder ${table.min}-${table.max} short things they might say next, shown as tappable chips under your reply (tapping one sends it as their message). Call this at the end of every reply, in the same response, right after your text - unless in this turn you showed a card the founder must press or reply options (offer_choices); then do not call it. Each item is one short Korean line in the founder's own voice, as they would type it to you (for example "마포구 말고 서대문구도 찾아줘", "준비 서류도 알려줘") - never your voice (no 드릴까요 · 해 보세요 · 궁금하신), never a generic line (궁금한 점 · 고마워요), never the same as what they just said or the chips you showed last turn, and never something this service does not do (moving money, investing, taking passwords). Make them different from each other and specific to this conversation. Calling this does not end the conversation and is not shown as text.`,
+  description: `Offer the founder ${table.min}-${table.max} short things they might say next, shown as tappable chips under your reply (tapping one sends it as their message). Call this at the end of every reply, in the same response, right after your text - unless in this turn you showed a card the founder must press or reply options (offer_choices); then do not call it. Each item is one short Korean line in the founder's own voice, as they would type it to you (for example "마포구 말고 서대문구도 찾아줘", "준비 서류도 알려줘") - never your voice (no 드릴까요 · 해 보세요 · 궁금하신), never a generic line (궁금한 점 · 고마워요), never the same as what they just said or the chips you showed last turn, and never something this service does not do (moving money, investing, taking passwords). Make them different from each other and specific to this conversation. ${table.answerHint} Calling this does not end the conversation and is not shown as text.`,
   input_schema: { type: "object", properties: { says: { type: "array", items: { type: "string" }, description: `${table.min}-${table.max} short lines in the founder's voice` } }, required: ["says"] },
 };
 
@@ -85,8 +86,10 @@ export type NextSayTurn = {
   cards: readonly (TalkCard | { kind: string })[];
   /** 이 차례에 보기 칩(offer_choices)이 나갔다 */
   choices: boolean;
-  /** 사업 첫마디 차례(lib/talk/biz-opening.ts) */
+  /** 사업 첫마디 차례(lib/talk/biz-opening.ts) — 붙는다(서버 기록 줄의 까닭만 opening) */
   opening?: boolean;
+  /** 결과 차례(맡긴 일이 끝나 결과를 전함 — lib/talk/report.ts) — 붙는다(서버 기록 줄의 까닭만 report) */
+  report?: boolean;
   /** 코드가 쓴 고정 질문으로 닫은 차례(도구의 before — AI 0회) */
   fixed?: boolean;
   /** 확정 답 글(할 말 없는 차례면 빈 글) */
@@ -98,7 +101,7 @@ export type NextSayTurn = {
   shown?: readonly string[];
 };
 
-/** 차례 끝 판정 — 붙일 칩(없으면 빈 배열)과 까닭. 순서: 실패 → 걸음 상한 → 고정 질문 → 말 없음 → 보기 → 카드 → 첫마디 → 값 없음 → 거름 */
+/** 차례 끝 판정 — 붙일 칩(없으면 빈 배열)과 까닭. 순서: 실패 → 걸음 상한 → 고정 질문 → 말 없음 → 보기 → 카드 → 값 없음 → 거름. 붙으면 까닭은 결과 차례 report · 첫마디 opening · 그 밖 shown */
 export function nextSayFor(turn: NextSayTurn): { says: string[]; why: NextSayWhy; dropped?: NextSayDrop[] } {
   if (turn.end === "failed") return { says: [], why: "failed" };
   if (turn.end === "steps") return { says: [], why: "steps" };
@@ -106,9 +109,8 @@ export function nextSayFor(turn: NextSayTurn): { says: string[]; why: NextSayWhy
   if (!turn.final.trim() && !turn.cards.length) return { says: [], why: "silent" };
   if (turn.choices) return { says: [], why: "choices" };
   if (turn.cards.some(cardWaits)) return { says: [], why: "card" };
-  if (turn.opening) return { says: [], why: "opening" };
   if (turn.raw === undefined) return { says: [], why: "missing" };
   const { kept, dropped } = cleanNextSays(turn.raw, { message: turn.message, said: turn.said, shown: turn.shown });
   if (kept.length < table.min) return { says: [], why: "bad", dropped };
-  return { says: kept, why: "shown", ...(dropped.length ? { dropped } : {}) };
+  return { says: kept, why: turn.report ? "report" : turn.opening ? "opening" : "shown", ...(dropped.length ? { dropped } : {}) };
 }

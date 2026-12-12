@@ -100,6 +100,10 @@ globalThis.fetch = async (input, init) => {
     const rows = block.split("\\n").slice(1), at = rows.findIndex(row => row.startsWith("요약: ")), extra = at >= 0 && rows[at + 1] && !/^(This|까닭|Tell)/.test(rows[at + 1]) ? ` ${rows[at + 1].replace(/\\.*$/, "")}.` : "";
     return talkStream({ text: finished ? `${summary || "맡기신 일을 끝냈어요"}.${extra}(미리보기 가짜 AI)` : `끝까지 하지 못했어요. ${why} 다시 하려면 말씀해 주세요(미리보기 가짜 AI).`, calls: [] }, body);
   }
+  // 예약 실행(lib/schedule/turn.ts — 손님이 화면에 없는 차례): 짧은 결과 한 줄 — 다음 말 제안(suggest_next)은 talkStream 이 함께 부른다(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩)
+  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "start_work") && JSON.stringify(body.messages ?? "").includes("[예약한 일")) {
+    return talkStream({ text: "예약하신 일을 했어요. 오늘 할 일은 세 가지로 정리했어요(미리보기 가짜 AI).", calls: [] }, body);
+  }
   /*
    * 흘려보내는 답(stream: true) — 첫 말의 AI 한마디(live-comment.ts)가 이 길로 온다. 예전엔 JSON 한 덩이를 돌려줘 스트림 읽기가 글을 못 찾았고,
    * 그래서 가짜 AI 미리보기에서는 한마디가 아예 나오지 않아 순서 버그(2026-11-30 '메이플')를 볼 수 없었다.

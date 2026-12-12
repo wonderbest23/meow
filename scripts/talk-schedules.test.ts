@@ -272,7 +272,8 @@ async function main() {
     const swept = await sweepSchedules(deps);
     assert.ok(!swept.off && swept.ran === 1);
     assert.equal(model.calls, 1, "AI 한 걸음");
-    assert.deepEqual(model.tools[0].sort(), [...SCHEDULED_TOOL_NAMES].sort(), "정해진 도구만(저장 · 계획서 · 보기 칩 · 예약 초안 없음 — start_work 는 대화와 같이 서버 브라우저가 없으면 '준비하고 있어요')");
+    // 사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩(옛 줄: 정해진 도구만 — 다음 말 제안 suggest_next 를 더함)
+    assert.deepEqual(model.tools[0].sort(), [...SCHEDULED_TOOL_NAMES, "suggest_next"].sort(), "정해진 도구 + 다음 말만(저장 · 계획서 · 보기 칩 · 예약 초안 없음 — start_work 는 대화와 같이 서버 브라우저가 없으면 '준비하고 있어요')");
     const thread = await history.read(OWNER, "plan-1");
     assert.equal(thread?.messages.length, 1);
     const [message] = thread!.messages;

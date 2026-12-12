@@ -15,6 +15,7 @@ import type { Playbook, Schedule } from "./store";
  *                   (손님이 화면에 없다 — 묻는 보기 칩을 내도 답할 사람이 없고, 비용이 큰 일은 손님이 눌러야 시작한다)
  *   자율 단계        서버 브라우저 일은 min(계정, 절차) 단계로 시작한다(startWork 가 받는다) — 되돌리기 어려운 걸음은 작업 서버가 승인 카드로 멈춘다(기존 길)
  *   비용 상한        걸음마다 쓴 돈(원)을 더해, 상한에 닿으면 다음 걸음을 부르지 않는다(reason 'cost')
+ *   다음 말          대화 차례와 같이 제안 도구(suggest_next)를 주고, 엔진이 붙인 다음 말을 결과와 함께 돌려준다 — 실행기가 대화 기록 meta.next 에 남겨 손님이 나중에 열면 마지막 답 아래 칩(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩)
  */
 export const SCHEDULED_TOOL_NAMES = ["get_business", "list_tasks", "show_card", "start_work"] as const;
 export const scheduledTools = () => TALK_TOOLS.filter((tool) => (SCHEDULED_TOOL_NAMES as readonly string[]).includes(tool.name));
@@ -42,9 +43,11 @@ export async function scheduledTurn(input: { playbook: Playbook; schedule: Sched
   const current = await loadBusiness(deps.store, playbook.ownerHash, playbook.body.planId).catch(() => null);
   let text = "";
   const cards: TalkCard[] = [];
+  let next: string[] = [];
   const emit = (event: TalkEvent) => {
     if (event.type === "text") text += event.text;
     else if (event.type === "card") cards.push(event.card);
+    else if (event.type === "next") next = event.says;
   };
   let spent = 0, capped = false;
   const model: TalkModel = async (request) => {
@@ -68,9 +71,9 @@ export async function scheduledTurn(input: { playbook: Playbook; schedule: Sched
   };
   const tools = scheduledTools();
   const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(Boolean(work))}\n${scheduledRunState(playbook, schedule)}`;
-  const result = await runTalkTurn({ message: playbook.body.task, history: [], state }, { model, system: talkSystemPrompt({ tools }), tools, context, maxSteps: deps.maxSteps });
+  const result = await runTalkTurn({ message: playbook.body.task, history: [], state }, { nextSay: true, model, system: talkSystemPrompt({ tools }), tools, context, maxSteps: deps.maxSteps });
   // 실패 차례가 흘린 '잠시 뒤 다시' 한 줄은 대화에 남기지 않는다 — 실패는 알림이 전한다
   const agentRunId = cards.map((card) => (card.kind === "work" ? card.runId : undefined)).find((id): id is string => Boolean(id)) ?? null;
   if (capped) return { reason: "cost", text, cards, costWon: spent, agentRunId };
-  return { reason: result.reason === "failed" ? "failed" : "done", text: result.reason === "failed" ? "" : text, cards: result.reason === "failed" ? [] : cards, costWon: spent, agentRunId };
+  return { reason: result.reason === "failed" ? "failed" : "done", text: result.reason === "failed" ? "" : text, cards: result.reason === "failed" ? [] : cards, costWon: spent, agentRunId, ...(result.reason !== "failed" && next.length ? { next } : {}) };
 }

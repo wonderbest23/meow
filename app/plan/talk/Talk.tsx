@@ -838,7 +838,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={introPick} onPicked={picked} /> : null,
               after(message)]; })}
             {thinking.extra && <TalkThinkingBlock key={thinking.extra.key} view={thinking.extra} />}
-            {chips && <div className={styles.chips} data-side="ai" data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} onClick={() => send(text)}>{text}</button>)}</div>}
+            {chips && <div className={styles.chips} data-side="ai" data-talk-chips={last?.failed || last?.cut ? "again" : last?.choices?.length ? "choices" : "next"} data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} onClick={() => send(text)}>{text}</button>)}</div>}
             {resume && <div className={styles.resume} data-side="ai" data-talk-resume>
               <p><span>여기까지 했어요</span>{resume.done}. 다음은 <b>{resume.next}</b>예요.</p>
               <TalkPill onClick={() => send(resume.say)}>{resume.next}</TalkPill>

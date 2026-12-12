@@ -10,7 +10,7 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *   값은 AI 가 같은 응답에서 suggest_next 로 함께 낸다(AI 추가 호출 0) · 값이 없거나 거른 뒤 둘이 안 되면 붙이지 않는다(지어낸 뻔한 줄 없음)
  *   칩 줄은 보기 칩과 같은 줄(누르면 손님 말) · 값은 next 사건 · TalkMessage.next · 기기 저장 · 서버 기록 meta.next(표 변경 없음) — 새 답이 오면 옛 칩은 사라진다(마지막 답에만)
  * 칸: 끝 종류(말로 끝남 · 제안만 부름 · 도구 뒤 이어 씀 · 멈춤 · 결과 차례 · 첫마디 · 걸음 상한 · 실패 · 할 말 없음 · 고정 질문)
- *   (결과 차례 · 예약 실행에는 제안 도구를 주지 않는다 — deps.nextSay 는 손님 대화 차례만)
+ *   (사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩: 결과 차례 · 예약 실행도 제안 도구를 받는다(결과 차례의 도구 = 표 + 다음 말) · 첫마디도 붙는다(보기 칩 choices 는 여전히 없음))
  *   × 이 차례의 카드(없음 · 누를 카드 · 보기만 하는 카드 · 보기 칩) × 값(좋음 · 없음 · 나쁨 · 낡음)
  * 표: data/talk/next-say.json · 판정 lib/talk/next-say.ts · 엔진 lib/talk/engine.ts · 가짜 AI 대본(실제 AI 0원)
  */
@@ -135,17 +135,49 @@ async function main() {
     assert.deepEqual(without.chips, []);
   });
 
-  await rule("8) 결과 차례 · 예약 실행(deps.nextSay 없음) — 제안 도구를 주지 않고 칩도 없다 · 대화 API 는 손님 대화 차례에만 켠다", async () => {
-    const got = await turn([{ text: "가격을 공개한 곳 세 곳을 찾았어요." }], { report: true, maxSteps: 1, off: true });
-    assert.ok(!got.definitions[0].includes("suggest_next"), "도구 목록에 없다(결과 차례의 도구는 표 하나뿐 — talk-result-cards 3)");
-    assert.deepEqual(got.chips, []);
+  // 사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩(옛 8: 결과 차례 · 예약 실행에는 제안 도구 없음 · 칩 없음)
+  await rule("8) 결과 차례 — 도구는 표 + 다음 말(새 일 · 보기 칩 · 링크 카드 없음) · AI 한 번 · 값이 좋으면 결과 답 아래 칩 · 대화 API 는 결과 차례에도 켠다", async () => {
+    const { RESULT_CARD_TOOLS } = await import("../lib/talk/result-cards");
+    const { workReport, TALK_REPORT_SAID } = await import("../lib/talk/report");
+    const done = workReport({ status: "done", result: { summary: "망원동 공유오피스 가격을 확인했어요. 가 오피스 월 25만 원, 나 오피스 월 30만 원, 다 오피스 월 35만 원이에요." }, ended: null, goal: SAID } as never)!;
+    const events: TalkEvent[] = [];
+    let calls = 0;
+    const definitions: string[][] = [];
+    const model: TalkModel = async (request) => { calls += 1; definitions.push(request.tools.map((tool) => tool.name)); request.onText("가격을 공개한 곳 세 곳을 찾았어요."); return result({ text: "가격을 공개한 곳 세 곳을 찾았어요.", calls: [next()] }); };
+    const context = { ownerHash: "rule-next-say", planId: null, said: [], store: {} as never, remoteAvailable: false, now: () => new Date("2026-12-12T03:00:00Z"), emit: (event: TalkEvent) => { events.push(event); }, workResult: done.work } as unknown as TalkToolContext;
+    const out = await runTalkTurn({ message: TALK_REPORT_SAID, history: [], state: done.state, fallback: done.say }, { nextSay: true, model, system: "s", tools: RESULT_CARD_TOOLS, context, maxSteps: 1 });
+    assert.deepEqual(definitions[0], ["show_table", "suggest_next"], "결과 차례의 도구는 표 + 다음 말뿐");
+    assert.equal(calls, 1, "AI 는 한 번(비용 그대로)");
+    assert.notEqual(out.reason, "steps");
+    assert.deepEqual(events.flatMap((event) => (event.type === "next" ? [event.says] : [])), [GOOD], "결과 답 아래 다음 말");
+    assert.equal(nextSayFor({ end: "end", cards: [], choices: false, report: true, final: "결과", raw: GOOD, message: SAID }).why, "report", "서버 기록 줄의 까닭은 report");
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /nextSay: !\(report && !otherWay\)/, "대화 API — 결과 차례가 아닌 손님 차례에 켠다");
+    assert.match(route, /\{ nextSay: true, model:/, "대화 API — 결과 차례 · 손님 차례 모두 켠다");
+    assert.match(route, /tools: report && !otherWay \? RESULT_CARD_TOOLS : talkTools/, "결과 차례의 차례 도구는 그대로 표 카드 하나(다음 말은 엔진이 덧붙인다)");
   });
 
-  await rule("9) 사업 첫마디(질문마다 보기 셋) — 칩 없음", async () => {
-    const got = await turn([{ text: "꽃집을 여시려는군요.\n1. 손님은 누가 될까요? (동네 주민 · 직장인 · 온라인 손님)", calls: [{ name: "opening", input: {} }, next(["동네 주민이요", "직장인이요"])] }], { message: "꽃집을 열고 싶어요" });
-    assert.deepEqual(got.chips, []);
+  await rule("8b) 예약 실행(손님이 화면에 없는 차례) — 제안 도구를 주고, 결과 답의 다음 말을 대화 기록 meta.next 에 남긴다(나중에 열면 마지막 답 아래 칩)", async () => {
+    const { scheduledTurn } = await import("../lib/schedule/turn");
+    const definitions: string[][] = [];
+    const model: TalkModel = async (request) => { definitions.push(request.tools.map((tool) => tool.name)); request.onText("지난주 매출은 기록이 없어 정리할 것이 없었어요."); return result({ text: "지난주 매출은 기록이 없어 정리할 것이 없었어요.", calls: [next()] }); };
+    const got = await scheduledTurn({ playbook: { ownerHash: "rule-next-say", name: "매주 매출 정리", body: { task: "지난주 매출 정리해 줘", planId: null } } as never, schedule: { rule: { freq: "daily", at: "09:00", tz: "Asia/Seoul" } } as never, autonomy: "ask_all" as never },
+      { model, store: { loadPlan: async () => null } as never, now: () => new Date("2026-12-12T00:00:00Z"), maxSteps: 2, costCapWon: 1000, costOf: () => 0, work: null });
+    assert.ok(definitions[0].includes("suggest_next"), "예약 실행에도 제안 도구");
+    assert.deepEqual(got.next, GOOD, "예약 결과에 다음 말");
+    assert.match(read("lib/schedule/runner.ts"), /deps\.record\([^\n]*next: turn\.next/, "실행기가 다음 말을 대화 기록으로 넘긴다");
+    assert.match(read("lib/schedule/server.ts"), /meta: message\.next\?\.length \? \{ next: message\.next \} : null/, "서버 기록 meta.next(있는 칸)");
+  });
+
+  // 사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩(옛 9: 사업 첫마디 — 칩 없음)
+  await rule("9) 사업 첫마디(질문마다 보기 셋) — 보기 칩(choices)은 없고, AI 가 준 다음 말이 거르기를 지나면 칩 · 도구 설명이 첫마디 질문의 답이 되는 손님 말을 권한다", async () => {
+    const got = await turn([{ text: "꽃집을 여시려는군요.\n1. 손님은 누가 될까요? (동네 주민 · 직장인 · 온라인 손님)", calls: [{ name: "opening", input: {} }, next(["동네 주민이 주 손님이에요", "직장인 손님이 많아요"])] }], { message: "꽃집을 열고 싶어요" });
+    assert.deepEqual(got.chips, [["동네 주민이 주 손님이에요", "직장인 손님이 많아요"]], "다음 말 칩");
+    assert.equal(got.events.filter((event) => event.type === "choices").length, 0, "첫 사업 차례에 보기 칩(choices) 없음 — 그대로");
+    assert.equal(nextSayFor({ end: "end", cards: [], choices: false, opening: true, final: "답", raw: GOOD, message: SAID }).why, "opening", "서버 기록 줄의 까닭은 opening");
+    const none = await turn([{ text: "꽃집을 여시려는군요.\n1. 손님은 누가 될까요? (동네 주민 · 직장인 · 온라인 손님)", calls: [{ name: "opening", input: {} }] }], { message: "꽃집을 열고 싶어요" });
+    assert.deepEqual(none.chips, [], "값이 없으면 첫마디도 칩 없음(지어내지 않는다)");
+    const { NEXT_SAY_TOOL } = await import("../lib/talk/next-say");
+    assert.ok(NEXT_SAY.answerHint && NEXT_SAY_TOOL.description.includes(NEXT_SAY.answerHint), "질문으로 끝난 답의 다음 말 = 그 질문의 답(표 answerHint 가 도구 설명에)");
   });
 
   await rule("10) 걸음 상한 · AI 실패 · 할 말 없음 · 코드 고정 질문 — 칩 없음", async () => {

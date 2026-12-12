@@ -1122,7 +1122,8 @@ try {
          */
         await page.waitForFunction(`document.querySelectorAll("[data-talk-message=user]").length >= 1 && [...document.querySelectorAll("[data-talk-message=assistant]")].some(el => el.innerText.trim()) && !document.querySelector("[data-talk-thinking][data-state=live]")`, { timeout: 30000 }).catch(() => {});
         await sleep(800);
-        const firstTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]"), chips: document.querySelectorAll("[data-talk-choices] button").length, said: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).join(" ") })`);
+        // 사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩: 여기서 세는 것은 보기 칩(질문의 답 — choices)만. 다음 말 칩(data-talk-chips=next)은 첫 말에도 붙는다(scripts/ui-rules.d/next-say.mjs ①)
+        const firstTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]"), chips: document.querySelectorAll("[data-talk-choices]:not([data-talk-chips=next]) button").length, said: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).join(" ") })`);
         if (!firstTurn.said.trim()) violations.push(`${width}px · 자율 채팅(첫 말) · 사업 문장 뒤에 AI 답이 오지 않았어요`);
         if (firstTurn.plan) violations.push(`${width}px · 자율 채팅(첫 말) · 사업을 처음 말한 차례에 계획서 카드를 내밀었어요(계획서는 옵션 — 손님이 원할 때)`);
         if (firstTurn.chips || /(얼마|예산|금액|몇\s*시간)[^.?!]*\?/.test(firstTurn.said)) violations.push(`${width}px · 자율 채팅(첫 말) · 금액 질문이나 보기 칩이 나왔어요(접수 질문표는 없어요)`);

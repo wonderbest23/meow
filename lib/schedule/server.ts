@@ -104,7 +104,7 @@ export function sweepDeps(now: () => Date = () => new Date()): SweepDeps {
     async record(ownerHash, planId, message) {
       const history = talkHistoryServer();
       if (!history) return false;
-      const saved = await history.record(ownerHash, planId, { clientMsgId: message.id, role: "assistant", kind: "server", status: "done", text: message.text, cards: message.cards.length ? message.cards : null, choices: null, meta: null, at: new Date(message.at).toISOString() });
+      const saved = await history.record(ownerHash, planId, { clientMsgId: message.id, role: "assistant", kind: "server", status: "done", text: message.text, cards: message.cards.length ? message.cards : null, choices: null, meta: message.next?.length ? { next: message.next } : null, at: new Date(message.at).toISOString() });
       return Boolean(saved);
     },
     async agentPhase(run, identity) {

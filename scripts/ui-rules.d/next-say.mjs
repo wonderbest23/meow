@@ -1,7 +1,7 @@
 /*
  * 다음 말 제안(2026-12-12 사장님 '채팅이 끝나면 그다음 채팅을 유도하는 형태') — 단위 규칙 scripts/rule-next-say.test.ts · 표 data/talk/next-say.json.
  * 가짜 AI 미리보기(글을 쓴 걸음에 suggest_next 를 함께 부른다 — scripts/synthetic-e2e/fake-anthropic.mjs)에서 휴대폰 폭으로:
- *   ① 사업 첫마디(질문마다 보기) 뒤에는 칩 없음
+ *   ① 사업 첫마디(질문마다 보기) 뒤에도 다음 말 칩 2~3개 · 보기 칩(choices)은 없음(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩)
  *   ② 보통 답 뒤 — 마지막 답 아래 칩 2~3개 · 칩 줄은 하나 · 칩마다 한 줄(잘림 없음) · 화면 밖으로 넘치지 않음(375 · 320)
  *   ③ 칩을 누르면 그 글이 손님 말풍선이 되고, 새 답 뒤 칩 줄은 여전히 하나(옛 칩은 사라짐) · 바로 앞 칩과 같은 줄이 없다
  *   ④ 다시 열어도(새로 고침) 마지막 답의 칩이 그대로
@@ -57,9 +57,13 @@ export default async function nextSay({ page, BASE, width, violations, sleep }) 
   await until("입력칸", () => page.$("[data-talk-composer] textarea"));
   await page.evaluate(() => document.documentElement.setAttribute("data-app-theme", "light"));
 
-  // ① 사업 첫마디 — 칩 없음
+  // ① 사업 첫마디 — 다음 말 칩 · 보기 칩 없음(사장님 2026-12-12 결정 — 첫마디 · 결과 차례에도 다음 말 칩. 옛 줄: 첫마디 뒤 칩 없음)
   await say("동네에서 작은 꽃집을 해 보려고 해요"); await quiet();
-  if ((await chips()).rows) fail("① 사업 첫마디 답 뒤에 칩이 있어요(첫마디는 답 글의 보기만)");
+  checkRow(await chips(), "① 사업 첫마디");
+  if (await page.$("[data-talk-chips=choices]")) fail("① 사업 첫마디 답 뒤에 보기 칩(choices)이 있어요(첫 사업 차례에 보기 칩 없음)");
+  if (!(await page.$("[data-talk-chips=next]"))) fail("① 사업 첫마디 답 뒤 칩 줄이 다음 말 칩이 아니에요");
+  await page.evaluate(() => document.querySelector("[data-talk-choices]")?.scrollIntoView({ block: "end" }));
+  await shot("0-opening-with-next");
 
   // ② 보통 답 — 마지막 답 아래 칩
   await say("요즘 매출이 줄어서 걱정이에요"); await quiet();
