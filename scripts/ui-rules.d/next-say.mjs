@@ -7,6 +7,7 @@
  *   ④ 다시 열어도(새로 고침) 마지막 답의 칩이 그대로
  *   ⑤ 손님이 눌러야 할 카드(계획서 확인)가 나온 차례에는 칩 없음
  *   ⑥ 어두운 화면에서도 칩 글자 대비 4.5 이상
+ *   ⑧ 칩은 AI 말풍선과 한눈에 다르다 — 바탕색 · 글자색이 마지막 AI 말풍선과 다르다(밝은 · 어두운 화면 · 2026-12-13 사장님 '채팅이랑 선택이랑 색이 달라야' · 값 lib/look/ours.json toss --tl-chip-*)
  *   ⑦ 첫 호출이 제안을 빠뜨린 답(가짜 AI 대본 '… 어떻게 하면 좋을까')에도 채우기 호출로 칩 2~3개(2026-12-12 사장님 '답이 끝날 때마다 다음 말이 늘')
  * NEXT_SAY_SHOTS=폴더 를 주면 장면마다 375 캡처를 남긴다(사장님 보고용 — 저장소에 올리지 않는다)
  */
@@ -41,6 +42,18 @@ export default async function nextSay({ page, BASE, width, violations, sleep }) 
     const bgOf = (el) => { for (let node = el; node; node = node.parentElement) { const bg = getComputedStyle(node).backgroundColor; if (bg && !/rgba\(0, 0, 0, 0\)|transparent/.test(bg)) return bg; } return "rgb(255, 255, 255)"; };
     return [...document.querySelectorAll("[data-talk-choices] button")].map((b) => { const a = lum(getComputedStyle(b).color), c = lum(bgOf(b)); return { text: b.textContent.trim(), ratio: (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05) }; });
   });
+  /** ⑧ 칩 · 마지막 AI 말풍선의 계산된 바탕 · 글자색 */
+  const look = () => page.evaluate(() => {
+    const chip = document.querySelector("[data-talk-choices] button"), ai = [...document.querySelectorAll("[data-talk-bubble]:not([data-talk-message=\"user\"])")].at(-1);
+    if (!chip || !ai) return null;
+    const c = getComputedStyle(chip), a = getComputedStyle(ai);
+    return { chipBg: c.backgroundColor, chipInk: c.color, aiBg: a.backgroundColor, aiInk: a.color };
+  });
+  const checkLook = (got, where) => {
+    if (!got) { fail(`⑧ ${where}: 칩이나 AI 말풍선을 못 찾았어요`); return; }
+    if (got.chipBg === got.aiBg) fail(`⑧ ${where}: 칩 바탕(${got.chipBg})이 AI 말풍선 바탕과 같아요`);
+    if (got.chipInk === got.aiInk) fail(`⑧ ${where}: 칩 글자색(${got.chipInk})이 AI 말풍선 글자색과 같아요`);
+  };
   const checkRow = (got, where) => {
     if (got.rows !== 1) fail(`${where}: 칩 줄이 ${got.rows}개예요(하나여야 함)`);
     if (got.texts.length < 2 || got.texts.length > 3) fail(`${where}: 칩이 ${got.texts.length}개예요(2~3개)`);
@@ -101,10 +114,12 @@ export default async function nextSay({ page, BASE, width, violations, sleep }) 
     // ⑥ 어두운 화면 — 칩 글자 대비
     await page.evaluate(() => document.documentElement.setAttribute("data-app-theme", "dark")); await sleep(300);
     for (const item of await contrast()) if (item.ratio < 4.5) fail(`⑥ 어두운 화면 칩 '${item.text}' 글자 대비 ${item.ratio.toFixed(2)}(4.5 이상)`);
+    checkLook(await look(), "어두운 화면");
     await page.evaluate(() => document.querySelector("[data-talk-choices]")?.scrollIntoView({ block: "end" }));
     await shot("4-dark");
     await page.evaluate(() => document.documentElement.setAttribute("data-app-theme", "light")); await sleep(200);
     for (const item of await contrast()) if (item.ratio < 4.5) fail(`밝은 화면 칩 '${item.text}' 글자 대비 ${item.ratio.toFixed(2)}(4.5 이상)`);
+    checkLook(await look(), "밝은 화면");
   }
 
   // ⑦ 첫 호출이 제안을 빠뜨린 긴 운영 고민 답(가짜 AI 대본 — 운영 2026-12-12 why=missing) — 엔진의 채우기 호출로 칩이 답 뒤에 붙는다
