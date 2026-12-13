@@ -91,7 +91,7 @@ assert.match(ref, /가격을 바꾸면\(500원씩,.*4,000원 → 본전 하루 �
 assert.match(ref, /관심 글의 댓글·공감 수는 실제 판매 수가 아니므로/);
 assert.match(ref, /중단선: 문을 연 뒤 남은 준비 예산이 11,400,000원\(월 고정비 3개월분\)에 닿으면 계속할지 다시 정합니다/);
 assert.match(ref, /초기 지출 한도: 준비 예산 60,000,000원 − 중단선 11,400,000원 − 문 열기 전 고정비 3,800,000원 − 조심스러운 경우 6개월 부족분 11,396,202원 = 33,403,798원\. 한도까지 쓰면 조심스러운 경우 문 연 뒤 6개월째에 중단선에 닿습니다/);
-assert.match(ref, /매출이 없어도 중단선까지 버티는 기간\(\(준비 예산 − 초기 지출 − 문 열기 전 고정비 − 중단선\) ÷ 월 고정비, 잔액 0원까지는 최대 3개월 더\): 초기 지출 12,000,000원이면 약 8개월/);
+assert.match(ref, /매출이 없어도 중단선까지 버티는 기간\(준비 예산에서 초기 지출·문 열기 전 고정비·중단선을 뺀 돈 ÷ 월 고정비, 잔액 0원까지는 최대 3개월 더\): 초기 지출 12,000,000원이면 약 8개월/);
 assert.match(ref, /문 열기 전 고정비: 계약부터 문 열 때까지 1개월\(가정, 12주 표에서 더 길면 한 달마다 3,800,000원 더\)에도 고정비 3,800,000원이 나가 준비 예산에서 먼저 뺍니다/);
 assert.doesNotMatch(ref, /생활비까지|생활비선|준비 기간 생활비/);
 
@@ -109,7 +109,7 @@ assert.doesNotMatch(cashflowMarkdown(photo) + cashflowReference(photo), /하루 
 // 목표가 없어도 대표 몫이 생기는 '잘 되는 경우'(본전의 1.5배, 가정)를 둔다(2026-11-29) — 조심 · 본전 · 잘 되는 경우
 assert.match(cashflowMarkdown(photo), /### 세 가지 경우로 본 한 달/, "no goal → careful, break-even, good");
 assert.deepEqual(photo.scenarios.map(s => s.key), ["careful", "breakeven", "good"]);
-assert.match(cashflowMarkdown(buildCashflowScenarios({ ...bakery, budget: "5000000원" })!), /1개월도 못 버팀/);
+assert.match(cashflowMarkdown(buildCashflowScenarios({ ...bakery, budget: "5000000원" })!), /1개월 미만/);
 
 // 월 고정비를 모르면 세 가지 고정비 가정으로 본전 판매량(가정 표시)
 const assumed = fixedCostAssumptionsFromFields([{ key: "price", value: "9,000원" }, { key: "unitCost", value: "3,500원" }, { key: "capacity", value: "대표자 혼자 / 하루 40개" }])!;
@@ -179,7 +179,7 @@ assert.match(cashflowReference(buildCashflowScenarios({ unitPrice: 3000, unitVar
   const gimbapMd = cashflowMarkdown(gimbap), gimbapRef = cashflowReference(gimbap);
   assert.doesNotMatch(gimbapMd + gimbapRef, /흑자 전환|중단선|문 열기 전|초기 지출 한도|버티는 기간|관심 조사/);
   assert.match(gimbapMd, /나가는 돈\(부가세 포함\)/);
-  assert.match(gimbapMd, /가정: 지금 실적\(월 4,000줄\)이 그대로, 개선 효과 없음/);
+  assert.match(gimbapMd, /가정: 지금 실적\(월 4,000줄\)이 그대로이고 개선 효과는 없다고 봅니다/);
   assert.match(gimbapMd, /지금 실적\(월 4,000줄\)은 본전\(월 2,870줄\)보다 1,130줄 많아, 한 달 약 2,364,000원이 남습니다/);
   assert.match(gimbapMd, /목표 경우는 지금 그대로보다 12개월 동안 16,730,091원 더 남깁니다/);
   assert.match(gimbapMd, /이번 개선에 쓸 수 있는 돈 5,000,000원을 다 써도, 목표 경우에는 6개월차에 더 남긴 돈으로 되찾습니다/);

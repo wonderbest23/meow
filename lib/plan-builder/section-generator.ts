@@ -17,6 +17,8 @@ import { removeUndecidedOwned } from "./owned-decisions";
 import { rewriteZeroShare } from "./break-even-wording";
 import { quoteCandidateLines, quoteCandidatesForSection, type PhilosophyQuote } from "./philosophy-quotes";
 import { guardSectionQuotes } from "./quote-guard";
+import { decisionBlockOwner, proseBudget, sectionCharCount } from "./length-budget";
+import { flattenNestedParensInMarkdown, politeTableCells } from "./plain-style";
 
 /*
  * 장 작성 지시문 v3(section-prompt-v3.ts) — 상담으로 만든 계획서(공통 사업 정보가 있는 것)의 기본(2026-10-10 블라인드 검토 3회로 결정).
@@ -115,6 +117,13 @@ export interface SectionGenInput extends IntakeContextInput {
   financialsMarkdown?: string;
   /** 표 없이 핵심 수치만 — 다른 섹션이 같은 숫자를 인용할 때 쓴다 */
   financialsReference?: string;
+  /**
+   * 지켜야 할 선 계산(중단선 · 초기 지출 한도 · 자리 판단 · 매출이 없어도 버티는 기간) — 실행 요약 끝에 붙인다(section-service.ts intakeSectionBlocks).
+   * 돈 장이 표까지 장 분량 한도(length-budget.ts) 안에 들게 돈 장 블록에서 떼어 냈다.
+   */
+  decisionsMarkdown?: string;
+  /** 돈 장에서 떼어 낸 지켜야 할 선 계산이 붙는 장(돈 장에만 넘긴다) — 돈 장 본문이 그 계산을 다시 풀지 않게 */
+  decisionsIn?: string;
   /**
    * 아직 해결되지 않은 답변 충돌.
    * 어느 쪽이 맞는지 확정되지 않았으므로 AI가 한쪽을 골라 단정하지 않도록 알려준다.
@@ -299,7 +308,7 @@ function sectionSystemPromptV3(input: SectionGenInput, biz: string): string {
   const operating = /운영|성장|확장/.test(`${input.business?.stage} ${input.planType}`);
   const known = !input.planType || input.planType === "일반 사업계획서" || input.planType === "사업 운영·개선 계획서";
   return [
-    sectionPromptV3Rules({ operating, sectorFocus: DOCUMENT_SECTOR_FOCUS[documentSector(input)], financialOwner: financialTableOwner(input.planType) ?? undefined, executionChapter: hasRoadmap(input.planType),
+    sectionPromptV3Rules({ operating, sectorFocus: DOCUMENT_SECTOR_FOCUS[documentSector(input)], financialOwner: financialTableOwner(input.planType) ?? undefined, decisionOwner: decisionBlockOwner(input.planType ?? "") ?? undefined, executionChapter: hasRoadmap(input.planType),
       // 장 목록은 한 계획서 안에서 모든 장이 같다(캐시 유지)
       chapters: chaptersForType(input.planType).flatMap(chapter => chapter.sections.map(section => ({ key: `${chapter.id}/${section.id}`, title: `${chapter.title} > ${section.title}`, summary: section.summary }))),
       businessTypeId: businessTypeIdOf(input.intakeContext) }),
@@ -393,11 +402,19 @@ function guardBreakEvenWording(markdown: string, input: SectionGenInput): string
  * 한 번에 쓰기와 흘려 쓰기가 같은 함수를 지나간다(한쪽에만 거르기가 빠지지 않게).
  */
 export function finishSection(markdown: string, input: SectionGenInput): string {
-  return appendFinancials(guardQuotes(guardOwnedDecisions(guardBreakEvenWording(markdown, input), input), input), input);
+  return appendFinancials(plainStyle(guardQuotes(guardOwnedDecisions(guardBreakEvenWording(markdown, input), input), input)), input);
 }
 
 function guardQuotes(markdown: string, input: SectionGenInput): string {
   return guardSectionQuotes(markdown, { where: "section", section: `${input.chapter.id}/${input.section.id}`, allowedIds: promptV3(input) ? sectionQuoteCandidates(input).map(quote => quote.id) : undefined, maxQuotes: 1 });
+}
+
+/*
+ * 저장 직전 읽기 쉬움 거르개(plain-style.ts) — 괄호 안의 괄호를 쉼표로 펴고, 표 칸의 줄인 끝맺음('기록함' · '평일 아침에 삼')을 '~합니다'로.
+ * AI가 쓴 본문에만 건다(시스템이 붙이는 계산 블록은 만드는 곳에서 같은 규칙을 지킨다 — 규칙 시험 rule-plan-length-budget).
+ */
+export function plainStyle(markdown: string): string {
+  return politeTableCells(flattenNestedParensInMarkdown(markdown));
 }
 
 function buildUserPromptV3(input: SectionGenInput): string {
@@ -421,6 +438,7 @@ function buildUserPromptV3(input: SectionGenInput): string {
     tag("section_answers", answered.length ? formatAnswers(input.answers) : ""),
     tag("financials", md, ' role="이 장이 싣는 계산 결과"'),
     tag("financials", ref, ' role="참고 — 표는 돈 숫자를 맡은 장에 실림"'),
+    tag("decisions", input.decisionsMarkdown, ' role="이 장 끝에 시스템이 붙이는 지켜야 할 선 계산"'),
     tag("conflicts", (input.conflicts ?? []).map(c => `- ${c.title}: ${c.detail}`).join("\n")),
     tag("context", contextDataV3(input.context, Boolean(md || ref))),
     tag("market_evidence", evidenceDataV3(input.evidence)),
@@ -435,7 +453,9 @@ function buildUserPromptV3(input: SectionGenInput): string {
     otherNotes.length ? `이 장에서 쓰지 않는 말: ${otherNotes.map(note => `${note.label}(${chapterRef(note.owner)})`).join(", ")}.` : "",
     md ? "<financials>의 표와 그래프는 시스템이 본문 끝에 그대로 붙입니다. 본문에는 이 숫자가 무엇을 뜻하는지, 어떤 가정 위에 있는지, 무엇을 조심해야 하는지 해석을 씁니다. 표를 옮겨 적으면 같은 표가 두 번 나오기 때문입니다." : "",
     // 표 아래 문장과 겹치지 않게(2026-11-17 점검: 간이과세 안내가 본문·표 아래·12주 표에 세 번, '본전에서 대표 몫 0원'이 장마다)
-    md ? "표 아래에는 시스템이 '알아본 뒤 채움' 칸(포장·수수료 등)이 남아 안전선이 낙관적이라는 말, 과세 유형(일반·간이·면세) 안내, 본전(이익 0원)의 뜻과 1건 더 팔 때마다 생기는 대표 몫, 중단선·초기 지출 한도를 계산한 식을 이미 붙입니다. 본문은 이 문장들을 다시 쓰지 않고, 그 숫자로 무엇을 하면 되는지를 씁니다. 첫 소제목은 안전선을 이 사업의 단위로 보여 주며 넘기는 길로 쓰고(예: '## 하루 6건이면 안전선을 넘깁니다'), 조심스러운 경우의 모자라는 돈과 중단선은 장 뒤쪽 '지켜야 할 선' 소제목 아래에 숫자 그대로 씁니다." : "",
+    md && input.decisionsIn ? `표 아래에는 시스템이 '알아본 뒤 채움' 칸(포장·수수료 등)이 남아 안전선이 낙관적이라는 말, 과세 유형(일반·간이·면세) 안내, 본전(이익 0원)의 뜻과 1건 더 팔 때마다 생기는 대표 몫을 이미 붙입니다. 중단선·초기 지출 한도의 식·한도 나누기·자리 판단·매출이 없어도 버티는 기간은 시스템이 ${chapterRef(input.decisionsIn)} 끝에 붙이므로 이 장은 쓰지 않습니다. 본문은 이 문장들을 다시 쓰지 않고, 그 숫자로 무엇을 하면 되는지를 씁니다. 첫 소제목은 안전선을 이 사업의 단위로 보여 주며 넘기는 길로 씁니다(예: '## 하루 6건이면 안전선을 넘깁니다'). 시작 자금은 이 사업에 드는 항목(보증금·인테리어·설비·첫 재료 등)과 채우는 방법만 짧은 표로 씁니다. 표를 옮겨 적거나 같은 계산을 풀면 이 장이 장 분량 한도를 넘기 때문입니다.` : "",
+    input.decisionsMarkdown ? "<decisions>의 문장과 표(중단선·초기 지출 한도·한도 나누기·자리 판단·매출이 없어도 버티는 기간)는 시스템이 이 장 끝에 그대로 붙입니다. 본문은 그 식과 표를 다시 쓰지 않고, '## 지금 정할 것'에서 가장 큰 위험을 숫자 하나씩만 짚어 무엇을 정할지 씁니다. 같은 식이 본문과 표 아래에 두 번 나오면 장이 길어지고 숫자가 되풀이되기 때문입니다." : "",
+    md && !input.decisionsIn ? "표 아래에는 시스템이 '알아본 뒤 채움' 칸(포장·수수료 등)이 남아 안전선이 낙관적이라는 말, 과세 유형(일반·간이·면세) 안내, 본전(이익 0원)의 뜻과 1건 더 팔 때마다 생기는 대표 몫, 중단선·초기 지출 한도를 계산한 식을 이미 붙입니다. 본문은 이 문장들을 다시 쓰지 않고, 그 숫자로 무엇을 하면 되는지를 씁니다. 첫 소제목은 안전선을 이 사업의 단위로 보여 주며 넘기는 길로 쓰고(예: '## 하루 6건이면 안전선을 넘깁니다'), 조심스러운 경우의 모자라는 돈과 중단선은 장 뒤쪽 '지켜야 할 선' 소제목 아래에 숫자 그대로 씁니다." : "",
     ref ? `<financials>의 숫자는 ${chapterRef(financialTableOwner(input.planType) ?? "financials/expenses")}에 표로 실립니다. 이 장에서는 필요한 값만 문장 속에서 인용합니다.` : "",
     input.coachContext ? "공통 사업 정보로 실제 사업안 본문을 씁니다. 이미 정리된 AI 제안은 빈칸으로 되돌리지 않고 살려 씁니다." : "위 자료만 근거로 이 장의 본문을 씁니다.",
     overview || executive ? HOPE_FIRST_LINE : "",
@@ -454,9 +474,24 @@ function buildUserPromptV3(input: SectionGenInput): string {
       "2) '## 12주 할 일' — 표(주차 | 할 일 | 걸리는 시간 | 끝났다고 볼 기준)로 1주부터 12주까지 한 줄씩 씁니다. 사업 유형(intake.businessType)이 있으면 그 roadmap 순서를 12주의 뼈대로 삼고, 이 사업에 맞는 구체적인 일로 채웁니다. 같은 유형이면 같은 순서여야 계획이 매번 흔들리지 않기 때문입니다. 1주차는 앞 장들(<prior_sections>)이 '가장 먼저 할 일'로 쓴 일로 시작합니다. 앞 장들이 (확인 필요)로 남긴 일과 계약 전에 확인할 일(공간에서 영업할 수 있는지, 계약 조건 등)을 모두 해당 주차에 넣습니다. 확인할 일이 이 표 한 곳에 있어야 대표가 빠뜨리지 않기 때문입니다. 매주 걸리는 시간의 합은 대표의 주당 가능 시간(hoursPerWeek) 안에 들어가게 합니다. 가정 확인이 계약·인테리어처럼 큰돈 쓰는 일보다 먼저 오고, 영업 신고·사업자등록처럼 순서가 정해진 일은 그 순서대로 넣습니다. 업종 가이드(intake.industryGuide)가 있으면 그 steps를 하나도 빼지 않고 순서대로 해당 주차에 넣고(예: 계약 전 건축물 용도 확인, 신고 전 위생교육·건강진단), 표 아래에 '법정 절차의 보통 순서이고 지역마다 다를 수 있어 관할 기관에 확인한다'고 한 번 밝힙니다. 처음 하는 대표가 가장 많이 놓치는 일이고, 하나라도 빠지면 신고가 늦어져 문 여는 날이 밀리기 때문입니다. 공사·설비처럼 큰돈을 사업자등록 전에 쓰게 되면, 세금계산서에 대표자 주민등록번호를 적어 받아 두고 그 과세기간이 끝난 직후의 기한 안에 등록해야 부가세를 공제받는다는 점을 그 주차에 함께 적습니다. 이 공제는 일반과세자 기준이고, 간이과세자로 등록하면 산 금액의 0.5%만 공제되며 내야 할 세금보다 많아도 돌려받지 않는다는 점(부가가치세법 제63조)도 함께 적습니다. 직접 만들어 파는 사업(제조업)처럼 간이과세를 적용받지 못할 수 있는 업종이면 '관할 세무서 확인'을 붙입니다. 어느 쪽으로 등록하느냐에 따라 돌려받는 돈이 크게 달라지기 때문입니다. 이 안내는 그 주차 칸에 한 번만 쓰고, 간이과세 납부 비율·4,800만 원 기준 같은 과세 유형 전체 설명은 돈 숫자를 맡은 장의 계산 표 아래에 있으므로 다시 쓰지 않습니다. 공사·설비를 사지 않는 사업(매장 없이 방문·화상으로 하는 일 등)이나 부가세가 면제될 수 있는 사업이면 이 안내를 쓰지 않습니다. 인허가가 없는 업종이면 사업자등록을 첫 유료 판매 전으로 앞당깁니다. 인허가·신고가 필요한 업종이면 돈을 받고 파는 시범 판매나 예약 결제는 신고·등록을 마친 주 뒤에 둡니다. 그 전에는 돈을 받지 않고 관심과 예약 의사만 모읍니다. 신고 전에 팔면 법을 어길 수 있기 때문이며, 이 이유는 이 장에서 한 번 설명합니다. 큰돈이 드는 계약은 견적 합계가 계산 자료의 초기 지출 한도 안일 때만 하는 것으로 쓰고, 견적의 매달 나가는 돈(임대료·관리비 등)이 계산에 쓴 월 고정비를 넘으면 숫자를 다시 계산하는 일을 다음 주에 넣습니다. 한도와 고정비가 모든 계산의 전제라, 넘은 채 계약하면 앞 장의 숫자가 모두 틀리기 때문입니다. 관심 조사 방법(어디서 어떻게, 날짜·수량을 묻는 조사 글, 모을 응답 수와 기간)은 이 장에서 한 번만 정합니다. 하루 시간표 확인(계획한 하루를 준비·판매·정리까지 실제로 돌려 보고 걸린 시간을 재는 일)은 계약 전 주차에 넣습니다. 지금 쓸 수 있는 부엌·작업 공간이나 하루 빌린 공간에서 계획한 하루 양으로 해 보고, 잰 시간이 주당 가능 시간 안에 드는지 봅니다. 계약 뒤에 하루를 처음 돌려 보면 시간이 모자란다는 것을 알아도 이미 보증금과 월세가 묶여 있기 때문입니다. 처리량이 계산의 중심이면, 계약 뒤 문을 열기 전에 실제 장소와 설비로 같은 양을 한 번 더 만들어 봅니다. 집에서 만든 양과 실제 설비에서 만든 양은 다를 수 있기 때문입니다. 시험 조리·하루 시간표 확인의 '끝났다고 볼 기준' 칸은 계산 자료의 본전에서 나온 숫자로 적습니다: 앞 장들이 정한 준비 시간 안에 하루 본전 수량(계산 자료의 '하루 환산' 본전, 없으면 일주일 본전을 영업일로 나눈 값)을 만들 수 있는지(예: 아침 준비 ○시간에 본전 ○개). '해 본다'만 적으면 통과했는지 정할 수 없기 때문입니다. " + GOAL_PERIOD_RULE,
       "3) '## 매달 볼 숫자' — 매달 볼 숫자 3개를 표(숫자 | 목표 | 어디서 세는지)로 쓰고, 목표는 자료의 숫자(목표 경우 월별 판매선 등)에서 가져옵니다. 표 아래에 계획서를 다시 보는 때(매달 마지막 주, 12주가 끝날 때 등)와 계속할지 다시 정하는 선(자료의 중단선)을 씁니다.",
     ].join("\n") : "",
-    `분량: 표를 빼고 ${executive ? "1,500~2,200자" : roadmap ? "600~1,200자" : "900~1,500자"}, 소제목 ${roadmap ? "3개" : "2~4개"}.`,
+    lengthLine(input, key, roadmap),
   ].filter(Boolean).join("\n");
   return `<business_data>\n${data}\n</business_data>\n<task>\n${task}\n</task>`;
+}
+
+/*
+ * 분량 줄 — 장 예산은 length-budget.ts 한 곳의 표에서 읽는다(표 · 소제목 · 시스템이 붙이는 블록까지 모두 넣은 글자 수).
+ * 예전 '표를 빼고 900~1,500자'는 표와 붙는 블록을 세지 않아 돈 장이 6,148자 · 12주 장이 4,577자가 됐다(2026-12-13).
+ * 손님에게는 보이지 않는 작성 안내다.
+ */
+function lengthLine(input: SectionGenInput, key: string, roadmap: boolean): string {
+  const budget = proseBudget(input.planType ?? "", key, [input.financialsMarkdown, input.decisionsMarkdown]);
+  const won = (value: number) => value.toLocaleString("ko-KR");
+  return [
+    `분량: 이 장은 표·소제목을 모두 넣어 ${won(budget.total)}자 안입니다(공백은 하나로 셉니다).`,
+    budget.appended ? `그 가운데 시스템이 끝에 붙이는 계산 표·문장이 약 ${won(budget.appended)}자라, 본문은 표를 포함해 ${won(budget.prose)}자 안으로 씁니다.` : "",
+    `소제목 ${roadmap ? "3개" : "2~4개"}. 표 칸은 한 줄 안의 짧은 말로 씁니다. 넘치면 저장 전에 줄입니다.`,
+  ].filter(Boolean).join(" ");
 }
 
 /** 사용자 프롬프트 조립 (테스트에서 직접 확인할 수 있게 공개) */
@@ -534,12 +569,14 @@ function readableValue(v: unknown): string {
  * 확정 재무 블록(표+차트)을 본문 끝에 붙인다.
  * AI가 이미 12개월 표를 통째로 옮겨 적었다면(지시 위반) 중복을 피해 붙이지 않는다.
  */
-export function appendFinancials(markdown: string, input: Pick<SectionGenInput, "financialsMarkdown">): string {
+export function appendFinancials(markdown: string, input: Pick<SectionGenInput, "financialsMarkdown" | "decisionsMarkdown">): string {
+  const decisions = input.decisionsMarkdown?.trim();
+  const withDecisions = decisions ? `${markdown}\n\n${decisions}` : markdown;
   const block = input.financialsMarkdown?.trim();
-  if (!block) return markdown;
+  if (!block) return withDecisions;
   const aiCopied = markdown.includes("| 1월 |") && markdown.includes("| 12월 |");
-  if (aiCopied) return markdown;
-  return `${markdown}\n\n${block}`;
+  if (aiCopied) return withDecisions;
+  return `${withDecisions}\n\n${block}`;
 }
 
 /** 키가 없을 때 쓰는 결정론적 폴백 — 답변으로 구조화된 본문을 만든다(데모 동작 보장). */
@@ -563,6 +600,7 @@ export function fallbackSection(input: SectionGenInput): string {
     }
     parts.push(rows.join("\n")); // 표는 한 블록으로(행 사이 단일 줄바꿈)
   }
+  if (input.decisionsMarkdown) parts.push(input.decisionsMarkdown);
   if (input.financialsMarkdown) {
     parts.push(`## 재무 계산`);
     parts.push(input.financialsMarkdown);
@@ -689,12 +727,12 @@ export async function generateSection(
   if (!checked) return { markdown: "", source: "failed" };
   const passed = await passQualityCheck(config, checked, input);
   if (!passed) return { markdown: "", source: "failed" };
-  return { markdown: finishSection(passed, input), source: "ai" };
+  return { markdown: finishSection(await shrinkToBudget(config, input, passed), input), source: "ai" };
 }
 
 function qualitySource(input: SectionGenInput): string {
   return [formatAnswers(input.answers), formatBusiness(input.business), input.coachContext, intakeContextEvidence(input.intakeContext), input.operatingContext,
-    input.financialsMarkdown, input.financialsReference, formatEvidence(input.evidence), formatContext(input.context), formatConflicts(input.conflicts)].filter(Boolean).join("\n");
+    input.financialsMarkdown, input.financialsReference, input.decisionsMarkdown, formatEvidence(input.evidence), formatContext(input.context), formatConflicts(input.conflicts)].filter(Boolean).join("\n");
 }
 
 /**
@@ -709,6 +747,82 @@ async function passQualityCheck(config: LLMConfig, draft: string, input: Section
   if (!patched || !validateSectionDraft(patched, input)) return null;
   console.info("[section-quality] repaired", JSON.stringify({ section: `${input.chapter.id}/${input.section.id}`, fixed: issues.length }));
   return patched;
+}
+
+/*
+ * 장 예산(length-budget.ts)을 넘으면 한 번만 줄인다 — 품질 보완과 같은 길(patchSectionIssues: 긴 줄만 짚어 그 자리만 바꾸는 편집).
+ * 줄인 글은 숫자 · 근거 링크 · 소제목 · 표 모양(표마다 줄 수 · 칸 수) · 반드시 통과 항목의 말(본전(이익 0원) · 대표 몫 · 시작 자금 항목 · 확인 필요)을
+ * 하나라도 잃으면 받지 않고, 더 짧아지지 않거나 품질 검사(validateSectionDraft)에 걸려도 줄이기 전 글을 쓴다.
+ * 예산 안이면 부르지 않는다(실제 AI 호출은 넘친 장에서만, 장마다 많아야 한 번).
+ * 왜(2026-12-13 망원동 카페 전체 점검): 장 분량을 지시해도 돈 장 · 12주 장이 한도를 넘었고, 검토 · 보완 단계에는 분량을 다시 보는 곳이 없었다.
+ */
+export async function shrinkToBudget(config: LLMConfig, input: SectionGenInput, draft: string): Promise<string> {
+  // 장 예산을 지시문으로 받는 대화형(v3) 계획서만 — 옛 종류는 예산을 듣지 못했으므로 줄이기 호출을 더하지 않는다
+  if (!promptV3(input)) return draft;
+  const key = `${input.chapter.id}/${input.section.id}`;
+  const budget = proseBudget(input.planType ?? "", key, [input.financialsMarkdown, input.decisionsMarkdown]);
+  const length = sectionCharCount(draft);
+  if (length <= budget.prose) return draft;
+  const issues = shrinkIssues(draft, budget.prose);
+  if (!issues.length) return draft;
+  const patched = await patchSectionIssues(config, splitSectionSource(buildUserPrompt(input)), draft, issues);
+  const lost = patched ? essentialsLost(draft, patched) : ["보완 실패"];
+  const shorter = patched ? sectionCharCount(patched) : length;
+  if (!patched || lost.length || shorter >= length || !validateSectionDraft(patched, input)) {
+    console.warn("[section-length] kept", JSON.stringify({ section: key, length, target: budget.prose, shorter, lost }));
+    return draft;
+  }
+  console.info("[section-length] shrunk", JSON.stringify({ section: key, from: length, to: shorter, target: budget.prose }));
+  return patched;
+}
+
+/** 줄일 곳 — 가장 긴 줄(문단 · 표 줄)부터, 넘친 만큼의 두 배를 덮을 때까지(많아야 8곳). 본문에 한 번만 나오는 줄만 짚는다(편집이 그 자리만 바꾸게) */
+export function shrinkIssues(draft: string, target: number): Array<{ quote: string; reason: string }> {
+  const length = sectionCharCount(draft), over = length - target;
+  if (over <= 0) return [];
+  const lines = [...new Set(draft.split("\n").map(line => line.trim()))]
+    .filter(line => line.length >= 40 && !/^#/.test(line) && !/^\|(?:\s*:?-{2,}:?\s*\|)+$/.test(line) && !line.startsWith("```") && draft.split(line).length === 2)
+    .sort((a, b) => b.length - a.length);
+  const picked: string[] = [];
+  let covered = 0;
+  for (const line of lines) {
+    if (picked.length >= 8 || covered >= over * 2) break;
+    picked.push(line);
+    covered += line.length;
+  }
+  const ratio = Math.max(0.4, 1 - over / Math.max(covered, 1));
+  return picked.map(quote => ({
+    quote,
+    reason: `이 장은 표를 포함해 ${target.toLocaleString("ko-KR")}자 안이어야 하는데 지금 ${length.toLocaleString("ko-KR")}자로 ${over.toLocaleString("ko-KR")}자 깁니다. 이 줄을 약 ${Math.round(quote.length * ratio)}자로 줄입니다. 숫자·출처 링크·'(제안)'·'(확인 필요)' 표시는 그대로 두고, 다른 장이 계산을 푼 숫자는 숫자만 남기며, 같은 말·꾸밈말·예시를 뺍니다. 표 줄이면 칸 수를 그대로 두고 칸 글만 줄입니다.`,
+  }));
+}
+
+/* 반드시 통과 항목(품질기준 1장 4·5·7·9·11)이 기대는 말 — 줄이기 전에 있었으면 줄인 뒤에도 있어야 한다 */
+const MUST_KEEP = [/본전\(이익 0원\)/, /대표(?:님)?\s*몫/, /보증금/, /권리금/, /인테리어|공사/, /설비|장비|집기/, /초기\s*재고|재료\s*구입|첫\s*재고/, /인허가|사업자\s*등록/, /홍보비|광고비/, /예비비|운영\s*자금/, /확인 필요/, /\(제안\)/];
+const numbersOf = (text: string) => new Set((text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(token => token.replace(/,/g, "")).filter(token => token.length > 0));
+const tableShapes = (text: string) => {
+  const shapes: string[] = [];
+  let rows = 0, cols = 0;
+  for (const line of `${text}\n`.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("|") && trimmed.endsWith("|")) { rows++; cols = trimmed.slice(1, -1).split("|").length; }
+    else if (rows) { shapes.push(`${rows}x${cols}`); rows = 0; }
+  }
+  return shapes.join(",");
+};
+
+/** 줄인 글이 잃은 것 — 빈 배열이면 받아도 된다 */
+export function essentialsLost(before: string, after: string): string[] {
+  const lost: string[] = [];
+  const kept = numbersOf(after);
+  for (const number of numbersOf(before)) if (!kept.has(number)) lost.push(`숫자 ${number}`);
+  for (const url of before.match(/https?:\/\/[^\s)\]]+/g) ?? []) if (!after.includes(url)) lost.push(`링크 ${url}`);
+  const headings = (text: string) => text.split("\n").filter(line => /^#{1,4}\s/.test(line.trim())).map(line => line.trim());
+  const afterHeadings = new Set(headings(after));
+  for (const heading of headings(before)) if (!afterHeadings.has(heading)) lost.push(`소제목 ${heading}`);
+  if (tableShapes(before) !== tableShapes(after)) lost.push(`표 모양 ${tableShapes(before)} → ${tableShapes(after)}`);
+  for (const pattern of MUST_KEEP) if (pattern.test(before) && !pattern.test(after)) lost.push(`말 ${pattern.source}`);
+  return lost;
 }
 
 export function validateSectionDraft(markdown: string, input: SectionGenInput): boolean {
@@ -756,5 +870,5 @@ export async function streamSection(
    * 스트리밍 화면에는 재무 블록이 델타로 흐르지 않지만, 최종 저장본에는 붙는다.
    * 클라이언트는 마지막 done 페이로드의 markdown/html로 갈아끼우므로 문제없다.
    */
-  return { markdown: finishSection(passed, input), source: "ai" };
+  return { markdown: finishSection(await shrinkToBudget(config, input, passed), input), source: "ai" };
 }

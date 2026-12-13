@@ -26,6 +26,7 @@ import { generateAndSaveCoach } from "./coach-job";
 import { generateAndSaveDeck } from "./deck-job";
 import { collectFinancialInputs, calculateFinancials, financialsToMarkdown, financialsToReference, projectYears, yearsToMarkdown } from "./financials";
 import { financialTableOwner, needsMultiYear, chaptersForType } from "./blueprint";
+import { decisionBlockOwner } from "./length-budget";
 import { findConsistencyIssues, issuesForSection } from "./consistency";
 import { loadPlanEvidence, evidenceForSection, toPromptEvidence, sectionUsesEvidence } from "./market-research";
 import { buildPlanBusinessContext } from "./context/build";
@@ -42,7 +43,7 @@ import { betaApiBoundary } from "../staging/beta-boundary";
 import { verifyBody } from "./section-signature";
 import { PLAN_SECTION_INTERNAL_PATH, PLAN_SECTION_API_PATH, type PlanSectionJob, type PlanOutlineJob } from "./section-protocol";
 import { intakeCashflowMoney, intakeScenarioInputs, planFinancialReference, readIntake } from "./intake-core";
-import { cashflowFromFields, cashflowMarkdown, cashflowScenariosEnabled, fixedCostAssumptionMarkdown, fixedCostAssumptionsFromFields, implausibleMoneyFromFields, implausibleMoneyMarkdown } from "./cashflow-scenarios";
+import { cashflowFromFields, cashflowMarkdown, cashflowMarkdownParts, cashflowScenariosEnabled, type CashflowScenarios, fixedCostAssumptionMarkdown, fixedCostAssumptionsFromFields, implausibleMoneyFromFields, implausibleMoneyMarkdown } from "./cashflow-scenarios";
 export type { PlanSectionJob, PlanOutlineJob } from "./section-protocol";
 export { callPlanSectionService, callPlanOutlineService, callCoachService, callDeckService, callProposalUpdateService, callArtifactChunkService, callIntakeService } from "./section-transport";
 
@@ -66,15 +67,9 @@ export function intakeFinancialTable(plan: Pick<ServerPlan, "planType" | "answer
   if (implausible.length) return implausibleMoneyMarkdown(implausible);
   // 돈 장(cashflow-scenarios.ts): 판매량 하나 대신 세 경우의 12개월 통장 흐름 — 운영 중인 사업도 지금 실적에서 시작해 같은 표를 쓴다(2026-11-16:
   // 예전 손익표는 부가세 없이 '1개월차 흑자 전환'과 12개월 합계 1억 5,501만 원을 보였다)
-  const flow = cashflowScenariosEnabled() && intake ? cashflowFromFields(coach.fields, intakeCashflowMoney(intake, scenario)) : null;
   // 한 건에 실제 남는 돈(부가세를 뺀 뒤)·본전 판매량은 세 경우 표 위에 있다(예전 손익표를 따로 두면 다른 본전이 두 번 나온다)
-  if (flow) {
-    // 표의 '대표님이 정한 값'은 직접 답한 값일 때만 맞다 — AI 초안으로 채운 값이면 그렇게 적는다
-    const drafted = (key: string) => coach.fields.find(field => field.key === key)?.basis === "proposal";
-    const flowTable = cashflowMarkdown(flow).split("\n").map(row => /^\| 판매가 \|/.test(row) && drafted("price") || /^\| 한 [^|]+당 비용 \|/.test(row) && drafted("unitCost") ? row.replace("대표님이 정한 값", "AI 초안 값(확인 필요)") : row).join("\n");
-    // 운영 중인 사업은 '지금 실적'이 어디서 왔는지(실적 매출 ÷ 기간 ÷ 가격)를 표 아래에 그대로 밝힌다
-    return flow.operating && scenario.notes.length ? `${flowTable}\n\n판매량 기준: ${scenario.notes.join(" / ")}` : flowTable;
-  }
+  const cash = intakeCashflow(plan, coach);
+  if (cash) return cash.decorate(cashflowMarkdown(cash.flow));
   // 새로 시작하는 사업에서 처리량(최대치)만 있으면 판매량을 모르는 것과 같다 — 최대치를 매달 판다고 12개월 표를 만들지 않는다
   const capacityOnly = cashflowScenariosEnabled() && intake?.mode !== "operating" && scenario.volumeSource === "capacity";
   if (!scenario.volume || capacityOnly) {
@@ -91,6 +86,41 @@ export function intakeFinancialTable(plan: Pick<ServerPlan, "planType" | "answer
   const table = financialsToMarkdown(result, { growthLabel: null, growthPct: 0 });
   // 판매량의 출처(실적 기준인지, 처리량 최대치인지)를 표 아래에 그대로 밝힌다.
   return scenario.notes.length ? `${table}\n\n판매량 기준: ${scenario.notes.join(" / ")}` : table;
+}
+
+/** 돈 장 계산(세 경우의 통장 흐름) — 계산할 수 없으면 null. decorate는 표의 '대표님이 정한 값'과 운영 중인 사업의 판매량 기준 줄을 고친다 */
+function intakeCashflow(plan: Pick<ServerPlan, "planType" | "answers">, coach: CoachState): { flow: CashflowScenarios; decorate: (markdown: string) => string } | null {
+  const intake = readIntake(plan.answers);
+  const scenario = intake ? intakeScenarioInputs(coach, intake) : null;
+  if (!intake || !scenario || "missing" in scenario || implausibleMoneyFromFields(coach.fields).length || !cashflowScenariosEnabled()) return null;
+  const flow = cashflowFromFields(coach.fields, intakeCashflowMoney(intake, scenario));
+  if (!flow) return null;
+  // 표의 '대표님이 정한 값'은 직접 답한 값일 때만 맞다 — AI 초안으로 채운 값이면 그렇게 적는다
+  const drafted = (key: string) => coach.fields.find(field => field.key === key)?.basis === "proposal";
+  return {
+    flow,
+    decorate: markdown => {
+      const table = markdown.split("\n").map(row => /^\| 판매가 \|/.test(row) && drafted("price") || /^\| 한 [^|]+당 비용 \|/.test(row) && drafted("unitCost") ? row.replace("대표님이 정한 값", "AI 초안 값(확인 필요)") : row).join("\n");
+      // 운영 중인 사업은 '지금 실적'이 어디서 왔는지(실적 매출 ÷ 기간 ÷ 가격)를 표 아래에 그대로 밝힌다
+      return flow.operating && scenario.notes.length ? `${table}\n\n판매량 기준: ${scenario.notes.join(" / ")}` : table;
+    },
+  };
+}
+
+/**
+ * 장마다 시스템이 본문 끝에 붙이는 계산 블록 — 생성 경로는 이것을 쓴다.
+ * 실행 요약이 있는 계획서는 돈 장 묶음(남는 돈 · 경우 · 12개월 통장)을 돈 장에, 지켜야 할 선 묶음(중단선 · 초기 지출 한도 · 자리 · 버티는 기간)을 실행 요약 끝에 붙인다.
+ * 두 묶음을 합치면 intakeFinancialTable(돈 장 한 곳에 모두)과 같은 내용이다(규칙 시험 rule-plan-length-budget).
+ * 왜(2026-12-13 망원동 카페 전체 점검): 돈 장에 계산 블록만 4,319자가 붙어 장 하나 한도 3,000자를 넘었다(장 6,148자).
+ */
+export function intakeSectionBlocks(plan: Pick<ServerPlan, "planType" | "answers">, coach: CoachState, key: string): { financialsMarkdown?: string; decisionsMarkdown?: string; decisionsIn?: string } {
+  const owner = financialTableOwner(plan.planType), decision = decisionBlockOwner(plan.planType);
+  if (key !== owner && key !== decision) return {};
+  const cash = decision ? intakeCashflow(plan, coach) : null;
+  if (!cash) return key === owner ? { financialsMarkdown: intakeFinancialTable(plan, coach, key) } : {};
+  const parts = cashflowMarkdownParts(cash.flow);
+  if (key === owner) return { financialsMarkdown: cash.decorate(parts.money), ...(parts.decisions ? { decisionsIn: decision! } : {}) };
+  return parts.decisions ? { decisionsMarkdown: parts.decisions } : {};
 }
 
 /* 섹션을 최대 4개씩 동시에 저장하므로 충돌이 늘어난다(section-workflow.ts) */
@@ -144,6 +174,8 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
   ]);
   let financialsMarkdown: string | undefined;
   let financialsReference: string | undefined;
+  let decisionsMarkdown: string | undefined;
+  let decisionsIn: string | undefined;
   if (!initialCoach && FINANCIAL_SECTIONS.has(key)) {
     const { inputs, growthLabel, staffIncluded } = collectFinancialInputs(plan.answers);
     const result = calculateFinancials(inputs);
@@ -164,7 +196,7 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
       }
     }
   } else if (initialCoach) {
-    financialsMarkdown = intakeFinancialTable(plan, initialCoach, key);
+    ({ financialsMarkdown, decisionsMarkdown, decisionsIn } = intakeSectionBlocks(plan, initialCoach, key));
   }
 
   const all = findConsistencyIssues(plan.answers, state.business);
@@ -214,6 +246,8 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
     operatingContext,
     financialsMarkdown,
     financialsReference,
+    decisionsMarkdown,
+    decisionsIn,
     conflicts,
     evidence: evidence.length ? evidence : undefined,
     context,

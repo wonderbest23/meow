@@ -22,6 +22,7 @@
  * - 매장을 빌리는 사업은 한도를 보증금 상한과 써서 없어지는 돈 상한으로 나눠 보이고, 감당하기 어려우면 대안 자리를 나란히 둔다
  * - 서비스·수업에는 물건 판매 말(처리량·판매량·수량) 대신 예약·시술 건수, 등록 학생 수로 쓴다
  */
+import { flattenNestedParens, unwrapParens } from "./plain-style";
 import { DEFAULT_DAYS_PER_MONTH, monthDaysFromFields } from "./operating-days";
 import { chapterRef } from "./blueprint";
 import type { BusinessStructure } from "./business-structure";
@@ -582,19 +583,19 @@ const unitCostOf = (result: CashflowScenarios) => result.unitPrice - result.vat 
  */
 function breakEvenBasis(result: CashflowScenarios, s: Scenario): string {
   const net = s.net.at(-1)!;
-  return `월 고정비를 겨우 메우는 ${result.terms.volume}${net === 0 ? ", 이익 0원" : `. 1${result.unit} 단위로 올려 세어 ${won(net)}이 남음`}`;
+  return `월 고정비를 겨우 메우는 ${result.terms.volume}${net === 0 ? ", 이익 0원" : `. 1${result.unit} 단위로 올려 세어 ${won(net)}이 남습니다`}`;
 }
 
 function scenarioBasis(result: CashflowScenarios, s: Scenario): string {
-  if (s.key === "careful" && result.operating?.actualVolume != null) return `가정: 지금 실적(월 ${count(result.operating.actualVolume, result.unit)})이 그대로, 개선 효과 없음. 매출이 줄고 있으면 이보다 낮음`;
+  if (s.key === "careful" && result.operating?.actualVolume != null) return `가정: 지금 실적(월 ${count(result.operating.actualVolume, result.unit)})이 그대로이고 개선 효과는 없다고 봅니다. 매출이 줄고 있으면 이보다 낮습니다`;
   if (s.key === "careful") return result.breakEven <= 1 ? `가정: 본전이 1${result.unit}이라 절반 대신 0${result.unit}` : `가정: ${result.decision.goLabel}의 절반`;
   if (s.key === "good") {
     const last = s.volumes.at(-1)!, months = s.volumes.findIndex(volume => volume === last) + 1;
     const capped = !!result.capacity && last >= result.capacity.volume && last < Math.ceil(result.breakEven * GOOD_FACTOR);
-    return `가정: ${result.decision.goLabel}의 ${GOOD_FACTOR}배${capped ? `(${result.terms.capacity} 최대치에서 멈춤)` : ""}, 조심스러운 경우의 반대쪽. ${months > 1 ? `${months}개월 동안 같은 폭으로 늘어남` : "첫 달부터"}`;
+    return `가정: ${result.decision.goLabel}의 ${GOOD_FACTOR}배${capped ? `(${result.terms.capacity} 최대치까지)` : ""}. ${months > 1 ? `${months}개월 동안 같은 폭으로 증가` : "첫 달부터"}`;
   }
   if (s.key === "breakeven") return capacityShort(result) ? `${result.terms.capacity} 최대치로도 본전(월 ${count(result.breakEven, result.unit)})에 못 미침` : breakEvenBasis(result, s);
-  return `대표 목표(${result.goal!.label ?? `월 매출 ${won(result.goal!.revenue)}`})까지 ${result.operating ? "지금 실적에서 " : ""}${result.goal!.months}개월 동안 같은 폭으로 는다고 가정`;
+  return `대표 목표(${unwrapParens(result.goal!.label ?? `월 매출 ${won(result.goal!.revenue)}`)})까지 ${result.operating ? "지금 실적에서 " : ""}${result.goal!.months}개월 동안 같은 폭으로 는다고 가정`;
 }
 
 /*
@@ -612,7 +613,7 @@ function unknownCostRows(result: CashflowScenarios): Array<{ item: string; note:
   // 결제 방법(Q7): 매장은 카드 단말기, 온라인은 스토어 수수료, 매장 없는 서비스는 계좌이체면 수수료가 없다
   const payment = result.online ? { item: "스토어 판매·결제 수수료", note: "입점한 스토어의 수수료율 확인" }
     : result.shape.premises ? { item: "카드·결제 수수료", note: "가맹한 카드사·결제 서비스의 수수료율 확인" }
-      : { item: "결제 수수료(카드·간편결제로 받을 때)", note: "계좌이체로 받으면 없음. 카드·간편결제로 받으면 그 서비스의 수수료율 확인" };
+      : { item: "결제 수수료(카드·간편결제로 받을 때)", note: "계좌이체로 받으면 없습니다. 카드·간편결제로 받으면 그 서비스의 수수료율 확인" };
   // 운영 중인 온라인 가게(2026-11-16 옷가게): 광고로 주문을 받는데 광고비가 어디에도 없으면 남는 돈이 크게 부풀려진다
   const ads = result.online && result.operating ? [{ item: "광고비(주문 1건당)", note: "월 고정비에 들어 있지 않다면 지난달 광고비 ÷ 주문 수로 확인" }] : [];
   return [...rows, ...ads, payment];
@@ -636,13 +637,13 @@ const VAT_POINTER = "과세 유형(일반·간이·면세)에 따라 부가세�
 const VAT_SIMPLE = "간이과세자는 업종에 따라 매출의 약 1.5~4%를 부가세로 내고, 한 해 매출이 4,800만 원 미만이면 내지 않습니다(부가가치세법 제63조·제69조). 재료·설비를 살 때 세금계산서·카드 영수증으로 낸 부가세는 일반과세자면 공제받지만, 간이과세자는 산 금액의 0.5%만 공제되고 내야 할 세금보다 많아도 돌려받지 않습니다(제63조제3항·제6항)";
 const VAT_EXEMPT_GOODS = "미가공 식료품·도서·의료처럼 부가세가 면제되는 상품·용역이 섞이면 그만큼은 빼지 않습니다";
 const VAT_MAKER = "직접 만들어 파는 사업은 제조업으로 보면 간이과세를 적용받지 못할 수 있으므로(제61조, 대통령령으로 정한 업종) 관할 세무서에서 확인합니다";
-const vatOther = (result: CashflowScenarios) => [VAT_SIMPLE, result.shape.exemptPossible ? VAT_EXEMPT_GOODS : "", result.shape.makesGoods && !result.operating ? VAT_MAKER : "", result.operating ? "지금 어느 쪽인지는 사업자등록증이나 홈택스에서 확인하고, 일반과세자가 아니면 이 표의 부가세 줄을 그에 맞게 바꿉니다" : "어느 쪽인지는 사업자등록 전에 관할 세무서·홈택스에서 확인합니다"].filter(Boolean).join(". ");
+const vatOther = (result: CashflowScenarios) => [VAT_SIMPLE, result.shape.exemptPossible ? VAT_EXEMPT_GOODS : "", result.shape.makesGoods && !result.operating ? VAT_MAKER : "", result.operating ? "지금 어느 쪽인지는 사업자등록증이나 홈택스에서 확인하고, 일반과세자가 아니면 이 표의 부가세 줄을 그에 맞게 바꿉니다" : ""].filter(Boolean).join(". "); // 창업 전에는 위 표의 부가세 줄에 '과세 유형은 세무서 확인'이 있어 다시 쓰지 않는다(2026-12-13 분량)
 
 /*
  * 돌려받는 돈과 써서 없어지는 돈(계획서 품질 Q6) — 초기 지출 입력은 한 숫자라 여기서 나누지 않고, 나눠 적는 원칙만 둔다.
  * 보증금은 한도 안에 함께 센다: 계약 기간 동안은 통장에 없는 돈이라 중단선까지 버티는 데 쓸 수 없기 때문이다.
  */
-const DEPOSIT_SPLIT = "초기 지출은 보증금처럼 계약이 끝나면 돌려받는 돈과 인테리어·장비·간판·권리금처럼 써서 없어지는 돈을 나눠 적습니다. 보증금도 계약 기간 동안은 통장에 없는 돈이라 초기 지출 한도 안에 함께 셉니다(돌려받는 때는 계약이 끝날 때입니다). 그래서 한도는 보증금 상한과 써서 없어지는 돈 상한으로 나눠 보고, 두 합이 한도를 넘지 않게 합니다.";
+const DEPOSIT_SPLIT = "초기 지출은 보증금처럼 계약이 끝나면 돌려받는 돈과 인테리어·장비·간판·권리금처럼 써서 없어지는 돈을 나눠 적습니다. 보증금도 계약 기간 동안은 통장에 없는 돈이라 초기 지출 한도 안에 함께 셉니다. 한도는 보증금 상한과 써서 없어지는 돈 상한으로 나눠, 두 합이 한도를 넘지 않게 합니다.";
 /*
  * 대안 자리(Q9) — 한도로 매장 보증금을 감당하기 어려울 때 나란히 둘 자리. 업종 묶음마다, 시세 숫자 없이(주변 매물 확인).
  * 신고·승계처럼 법이 정하는 일은 '확인'으로만 둔다.
@@ -658,12 +659,12 @@ const alternativeSites = (result: CashflowScenarios, short = false) => ALTERNATI
 /** 매장을 빌리는 사업의 한도 나누기와 자리 판단(Q9) — 표 아래와 참고 문장에 같은 문장 */
 function siteLines(result: CashflowScenarios, short = false): string[] {
   if (!result.shape.premises || result.online || result.setupLimit == null) return [];
-  if (result.setupLimit <= 0) return [`자리 판단(제안): ${result.budgetUpper && result.budgetUpper.setupLimit > 0 ? `준비 예산을 범위 아래쪽으로 잡으면 초기 지출 한도가 없어 매장 보증금을 감당하기 어렵습니다(위쪽 ${won(result.budgetUpper.budget)}이면 한도 ${won(result.budgetUpper.setupLimit)}).` : "초기 지출 한도가 없어 매장 보증금을 감당하기 어렵습니다."} 매장을 빌리는 안과 대안 자리(${alternativeSites(result, short)})로 시작하는 안을 나란히 두고, 대안 자리의 보증금·월세도 주변 매물을 확인해 같은 판단 기준으로 고릅니다.`];
+  if (result.setupLimit <= 0) return [`자리 판단(제안): ${result.budgetUpper && result.budgetUpper.setupLimit > 0 ? `준비 예산을 범위 아래쪽으로 잡으면 초기 지출 한도가 없어 매장 보증금을 감당하기 어렵습니다(위쪽 ${won(result.budgetUpper.budget)}이면 한도 ${won(result.budgetUpper.setupLimit)}).` : "초기 지출 한도가 없어 매장 보증금을 감당하기 어렵습니다."} 매장을 빌리는 안과 대안 자리(${alternativeSites(result, true)})로 시작하는 안을 나란히 두고, 대안 자리의 보증금·월세도 주변 매물을 확인해 같은 판단 기준으로 고릅니다.`];
   // 보증금 상한이 가장 커도 월 고정비(월세 포함)보다 적으면 매장 보증금을 감당하기 어렵다고 함께 말한다 — 시세 숫자를 만들지 않고 입력한 고정비와만 견준다
   const maxDeposit = Math.max(0, ...result.depositSplit.map(row => row.deposit)), tight = maxDeposit < result.monthlyFixedCost;
   return [
     `한도 나누기(제안, 보증금 상한 + 써서 없어지는 돈 상한 = 한도 ${won(result.setupLimit)}): ${result.depositSplit.map(row => `${won(row.deposit)} + ${won(row.spend)}`).join(" / ")}. 보증금 시세는 주변 매물 확인.`,
-    `자리 판단(제안): ${tight ? `보증금 상한이 가장 커도 ${won(maxDeposit)}으로 월 고정비 ${won(result.monthlyFixedCost)}보다 적습니다. 매장 보증금은 대개 한 달 월세보다 크므로 이 한도로는 매장 보증금을 감당하기 어려울 수 있어, 매장을 빌리는 안과 대안 자리로 시작하는 안을 나란히 둡니다. ` : ""}주변 매물의 보증금이 고른 보증금 상한을 넘거나 보증금과 인테리어·설비·간판·권리금 견적의 합이 한도를 넘으면 그 자리는 계약하지 않고, 대안 자리(${alternativeSites(result, short)}) 가운데 하나로 시작해 같은 판단 기준으로 다시 봅니다.`,
+    `자리 판단(제안): ${tight ? `보증금 상한이 가장 커도 ${won(maxDeposit)}으로 월 고정비 ${won(result.monthlyFixedCost)}보다 적습니다. 매장 보증금은 대개 한 달 월세보다 크므로 이 한도로는 매장 보증금을 감당하기 어려울 수 있어, 매장을 빌리는 안과 대안 자리로 시작하는 안을 나란히 둡니다. ` : ""}주변 매물의 보증금이 고른 보증금 상한을 넘거나 보증금과 인테리어·설비·간판·권리금 견적의 합이 한도를 넘으면 그 자리는 계약하지 않고 대안 자리 가운데 하나로 시작해 같은 판단 기준으로 다시 봅니다. 대안 자리: ${alternativeSites(result, short)}.`,
   ];
 }
 /* 매장을 빌리지 않는 사업(Q7) — 보증금·권리금·인테리어·간판 줄 대신 */
@@ -674,7 +675,7 @@ const NO_PREMISES_SETUP = "매장을 빌리지 않으므로 보증금·권리금
  * 부가세가 면제된다(부가가치세법 제26조, 시행령). 이 사업이 해당하는지는 관할 세무서가 정하므로 면세·과세 두 경우의 본전을 함께 보인다.
  */
 const VAT_EXEMPT_BASIS = "교육용역 가운데 주무관청에 허가·인가·등록·신고한 학원·교습소 등이 제공하는 것은 부가세가 면제됩니다(부가가치세법 제26조). 혼자 가르치는 개인과외는 교육용역이나 인적용역 가운데 어느 면세 조항에 드는지 법령에 직접 적혀 있지 않으므로, 면세 여부는 사업자등록 전에 관할 세무서에서 확인합니다";
-const vatExemptLine = (result: CashflowScenarios) => `부가세: 면세로 보고 판매가에서 빼지 않았습니다(면세일 수 있음 — ${VAT_EXEMPT_BASIS}).${result.taxableBreakEven == null ? "" : ` 과세로 확인되면 판매가의 1/11(${won(vatInPrice(result.unitPrice))})을 빼야 해 한 ${result.unit}에 남는 돈이 ${won(result.contribution - vatInPrice(result.unitPrice))}으로 줄고, 본전은 ${result.taxableBreakEven === result.breakEven ? `그대로 월 ${count(result.breakEven, result.unit)}입니다` : `월 ${count(result.taxableBreakEven, result.unit)}으로 늘어납니다`}.`}`;
+const vatExemptLine = (result: CashflowScenarios) => `부가세: 면세로 보고 판매가에서 빼지 않았습니다. ${VAT_EXEMPT_BASIS}.${result.taxableBreakEven == null ? "" : ` 과세로 확인되면 판매가의 1/11(${won(vatInPrice(result.unitPrice))})을 빼야 해 한 ${result.unit}에 남는 돈이 ${won(result.contribution - vatInPrice(result.unitPrice))}으로 줄고, 본전은 ${result.taxableBreakEven === result.breakEven ? `그대로 월 ${count(result.breakEven, result.unit)}입니다` : `월 ${count(result.taxableBreakEven, result.unit)}으로 늘어납니다`}.`}`;
 
 /** 준비 기간 고정비의 이름과 기간 — 매장은 계약부터, 매장이 없으면 고정비가 나가기 시작할 때부터 */
 const prepLabel = (result: CashflowScenarios) => `${result.words.before} 고정비`;
@@ -695,24 +696,31 @@ const openingLine = (result: CashflowScenarios) => (result.prep.openWeek == null
  * 예전 '본전에서 대표님이 가져가는 돈은 0원입니다'는 본전을 손해 보는 선처럼 읽혀 힘이 빠졌다(2026-12-13 손님 눈 점검) — '본전(이익 0원)' 한 가지 말로 쓴다.
  */
 const ownerShareLine = (result: CashflowScenarios) =>
-  `본전(이익 0원)은 사업 비용만 메우는 ${result.terms.volume}입니다. 본전을 넘겨 1${result.unit} 더 ${result.terms.verb} 때마다 약 ${won(result.contribution)}이 대표님 몫으로 남습니다(소득세와 '${UNKNOWN_CELL}' 칸을 빼기 전).`;
+  `본전(이익 0원)은 사업 비용만 메우는 ${result.terms.volume}입니다. 본전을 넘겨 1${result.unit} 더 ${result.terms.verb} 때마다 약 ${won(result.contribution)}이 대표님 몫으로 남습니다(소득세 빼기 전).`;
 
 /** 통장 흐름을 바로 읽히는 문장으로 — 표 아래 주석과 다른 장의 참고값에 같이 쓴다 */
 function cashflowFindings(result: CashflowScenarios, options: { reference?: boolean } = {}): string[] {
-  if (result.operating) return operatingFindings(result);
-  const lines: string[] = [];
-  const careful = result.scenarios[0];
-  // 참고 문장에는 경우별 줄(한 달에 −…원, 12개월 누적 −…원)이 이미 있어 같은 숫자를 다시 쓰지 않는다 — intake-context 8,000자 상한(Q7)
-  if (careful.net[0] < 0 && !options.reference) lines.push(`조심스러운 경우 매달 ${won(-careful.net[0])}씩, 12개월 동안 사업에서 ${won(-result.carefulWorst)} 모자랍니다.`);
-  if (result.stopReserve != null && result.budget != null) lines.push(`중단선: ${result.words.afterOpen} 남은 준비 예산이 ${won(result.stopReserve)}(월 고정비 3개월분)에 닿으면 계속할지 다시 정합니다.`);
+  const { money, decisions } = findingGroups(result, options);
+  return [...decisions, ...money];
+}
+
+/*
+ * 표 아래 문장을 두 묶음으로 — 돈 숫자(money: 경우별 남는 돈·목표·처리량)와 지켜야 할 선(decisions: 중단선·문 열기 전 고정비·초기 지출 한도·자리).
+ * 돈 장 한 장이 표까지 3,000자(채점 12번) 안에 들도록, 실행 요약이 있는 계획서는 지켜야 할 선 묶음을 실행 요약 끝에 붙인다(cashflowMarkdownParts, 2026-12-13 망원동 카페 전체 점검: 돈 장 6,148자).
+ * '조심스러운 경우 매달 …원씩, 12개월 동안 …원 모자랍니다'는 바로 위 두 표에 같은 숫자가 있어 빼었다(같은 숫자 되풀이).
+ */
+function findingGroups(result: CashflowScenarios, options: { reference?: boolean } = {}): { money: string[]; decisions: string[] } {
+  if (result.operating) return { money: operatingFindings(result), decisions: [] };
+  const lines: string[] = [], decisions: string[] = [];
+  if (result.stopReserve != null && result.budget != null) decisions.push(`중단선: ${result.words.afterOpen} 남은 준비 예산이 ${won(result.stopReserve)}(월 고정비 3개월분)에 닿으면 계속할지 다시 정합니다.`);
   // 참고 문장에서는 개업 주차를 같은 줄에 붙인다 — 12주 장이 이 주차를 그대로 쓴다(Q9), intake-context 8,000자 상한
-  if (result.budget != null && result.prepCost > 0) lines.push(`${prepLabel(result)}: ${prepPeriod(result)} ${prepBasis(result)}에도 고정비 ${won(result.prepCost)}이 나가 준비 예산에서 먼저 뺍니다.${options.reference && openingLine(result) ? ` ${openingLine(result)}` : ""}`);
+  if (result.budget != null && result.prepCost > 0) decisions.push(`${prepLabel(result)}: ${prepPeriod(result)} ${prepBasis(result)}에도 고정비 ${won(result.prepCost)}이 나가 준비 예산에서 먼저 뺍니다.${options.reference && openingLine(result) ? ` ${openingLine(result)}` : ""}`);
   // 차량으로 일하는 사업(2026-11-16 이사 계획서): 차량은 개업 주에 계약한다고 보고 그 주부터 고정비를 센다 — 더 일찍 계약하면 더 뺀다는 조건을 함께
-  if (result.prep.months === 0 && result.prep.openWeek != null) lines.push(`고정비 시작: 매장 없이 ${result.shape.vehicle ? "차량으로" : ""} 일하는 사업이라 월 고정비(${result.shape.vehicle ? "차량 할부·리스·보험 등" : "장비 등"})는 ${result.shape.vehicle ? "차량을 계약하는 " : ""}${result.prep.openWeek}주차(개업 주)부터 나간다고 봤습니다(가정). ${result.shape.vehicle ? "차량" : "장비"}을 더 일찍 계약하면 그 주부터 한 달마다 ${won(result.monthlyFixedCost)}을 준비 예산에서 더 뺍니다.${options.reference && openingLine(result) ? ` ${openingLine(result)}${result.shape.vehicle ? " 차량 계약도 그 주에 둡니다." : ""}` : ""}`.replace("매장 없이  일하는", "매장 없이 일하는"));
+  if (result.prep.months === 0 && result.prep.openWeek != null) decisions.push(`고정비 시작: 매장 없이 ${result.shape.vehicle ? "차량으로" : ""} 일하는 사업이라 월 고정비(${result.shape.vehicle ? "차량 할부·리스·보험 등" : "장비 등"})는 ${result.shape.vehicle ? "차량을 계약하는 " : ""}${result.prep.openWeek}주차(개업 주)부터 나간다고 봤습니다(가정). ${result.shape.vehicle ? "차량" : "장비"}을 더 일찍 계약하면 그 주부터 한 달마다 ${won(result.monthlyFixedCost)}을 준비 예산에서 더 뺍니다.${options.reference && openingLine(result) ? ` ${openingLine(result)}${result.shape.vehicle ? " 차량 계약도 그 주에 둡니다." : ""}` : ""}`.replace("매장 없이  일하는", "매장 없이 일하는"));
   const reserve = result.stopReserve ?? 0;
   const reserveText = result.stopReserve != null ? ` − 중단선 ${won(result.stopReserve)}` : "";
   const prepText = result.prepCost > 0 ? ` − ${prepLabel(result)} ${won(result.prepCost)}` : "";
-  if (result.setupLimit != null) lines.push(result.setupLimit <= 0
+  if (result.setupLimit != null) decisions.push(result.setupLimit <= 0
     // 예산이 작아 한도가 없으면 한 문장으로 분명히(Q7 과외: '안전하다'와 '첫 달부터 중단선 아래'가 함께 나왔다)
     ? `준비 예산 ${won(result.budget!)}${result.budgetUpper ? "(범위 아래쪽)" : ""}으로는 ${[`중단선${result.stopReserve != null ? `(${won(reserve)})` : ""}`, result.prepCost > 0 ? `${prepLabel(result)}(${won(result.prepCost)})` : "", result.reviewShortfall > 0 ? `조심스러운 경우 ${REVIEW_MONTHS}개월 부족분(${won(result.reviewShortfall)})` : ""].filter(Boolean).join("·")}을 함께 감당하지 못해 초기 지출 한도가 없습니다(${won(-result.setupLimit)} 모자람). ${result.stopMonth === 0 ? (result.budget! - result.prepCost === reserve ? `초기 지출을 0원으로 해도 ${result.words.at} 남은 준비 예산(${won(reserve)})이 중단선과 같아, 첫 달 매출이 조금만 모자라도 바로 중단선 아래로 내려갑니다.` : `초기 지출을 0원으로 해도 ${result.words.at}부터 남은 준비 예산이 중단선 아래입니다.`) : result.stopMonth != null ? `초기 지출을 0원으로 해도 조심스러운 경우 ${result.words.after} ${result.stopMonth}개월째에 중단선에 닿습니다.` : ""} 고정비·규모를 줄이거나 예산을 다시 봅니다.`
     : result.reviewShortfall === 0
@@ -720,33 +728,33 @@ function cashflowFindings(result: CashflowScenarios, options: { reference?: bool
       : `초기 지출 한도: 준비 예산 ${won(result.budget!)}${result.budgetUpper ? "(범위 아래쪽)" : ""}${reserveText}${prepText} − 조심스러운 경우 ${REVIEW_MONTHS}개월 부족분 ${won(result.reviewShortfall)} = ${won(result.setupLimit)}. 한도까지 쓰면 조심스러운 경우 ${result.words.after} ${result.stopMonth ?? REVIEW_MONTHS}개월째에 중단선에 닿습니다(이 ${REVIEW_MONTHS}개월은 ${ro(`실제 ${result.terms.sold}`)} 판단할 기간, 가정).`);
   if (result.budgetUpper) {
     const up = result.budgetUpper;
-    lines.push(up.setupLimit > 0
+    decisions.push(up.setupLimit > 0
       ? `준비 예산을 범위 위쪽 ${won(up.budget)}으로 잡으면 초기 지출 한도는 ${won(up.budget)}${reserveText}${prepText}${result.reviewShortfall > 0 ? ` − 조심스러운 경우 ${REVIEW_MONTHS}개월 부족분 ${won(result.reviewShortfall)}` : ""} = ${won(up.setupLimit)}입니다. 위 계산은 범위 아래쪽 ${won(result.budget!)}(보수적)으로 했으므로, 실제로 쓸 수 있는 준비 예산을 정하면 그 값으로 한도를 다시 봅니다.`
       : `준비 예산을 범위 위쪽 ${won(up.budget)}으로 잡아도 초기 지출 한도가 없습니다(${won(-up.setupLimit)} 모자람).`);
   }
-  if (result.setupCost != null && result.stopReserve != null && result.budget != null) lines.push(result.stopMonth === 0
+  if (result.setupCost != null && result.stopReserve != null && result.budget != null) decisions.push(result.stopMonth === 0
     ? `초기 지출 ${won(result.setupCost)}을 쓰면 ${result.words.at}부터 남은 준비 예산이 중단선 아래입니다.`
     : result.stopMonth != null
       ? `초기 지출 ${won(result.setupCost)}을 쓰면 조심스러운 경우 ${result.words.after} ${result.stopMonth}개월째에 남은 준비 예산이 중단선에 닿습니다.`
       : `초기 지출 ${won(result.setupCost)}을 써도 조심스러운 경우 12개월 안에 남은 준비 예산이 중단선에 닿지 않습니다.`);
   if (result.unitNote) lines.push(result.unitNote);
-  for (const item of result.runOut) lines.push(`${item.label}에는 준비 예산에서 초기 지출을 뺀 돈이 ${item.month}개월차에 바닥납니다.`);
+  for (const item of result.runOut) decisions.push(`${item.label}에는 준비 예산에서 초기 지출을 뺀 돈이 ${item.month}개월차에 바닥납니다.`);
   const goal = result.scenarios.find(s => s.key === "goal");
   const recover = goal ? goal.cumulative.findIndex(value => value >= 0) : -1;
   // 목표가 본전보다 낮으면 목표에 닿아도 모자란다 — 숨기지 않고 무엇을 바꾸면 되는지 함께(2026-11-16 반찬 정기배송: 80가구 < 본전 91가구)
   if (goal && goal.net.at(-1)! < 0) lines.push(`대표 목표(월 ${count(goal.volumes.at(-1)!, result.unit)})는 본전(월 ${count(result.breakEven, result.unit)})보다 적어, 목표에 닿아도 한 달 ${won(-goal.net.at(-1)!)}이 모자랍니다. 목표를 본전 위로 잡거나 가격·월 고정비를 다시 보면 목표가 곧 흑자가 됩니다.`);
-  if (goal && goal.net[0] < 0) lines.push(recover >= 0 ? `목표 경우에는 ${recover + 1}개월차에 그동안 모자랐던 돈을 모두 메웁니다.` : "목표 경우에도 12개월 안에 그동안 모자랐던 돈을 다 메우지 못합니다.");
+  if (goal && goal.net[0] < 0 && !(recover < 0 && goal.volumes.at(-1)! <= result.breakEven && result.scenarios.some(s => s.key === "good"))) lines.push(recover >= 0 ? `목표 경우에는 ${recover + 1}개월차에 그동안 모자랐던 돈을 모두 메웁니다.` : "목표 경우에도 12개월 안에 그동안 모자랐던 돈을 다 메우지 못합니다.");
   const good = result.scenarios.find(s => s.key === "good");
   if (good) {
     const last = good.volumes.at(-1)!, share = good.net.at(-1)!, back = good.cumulative.findIndex(value => value >= 0);
     // 목표가 본전(흑자·손익분기)이면 목표 경우는 본전에서 멈춘다 — 남는 돈은 잘 되는 경우에서 읽는다고 한 줄로('목표 경우의 대표 몫은 0원'은 쓰지 않는다, 2026-12-13)
     if (goal && goal.volumes.at(-1)! <= result.breakEven) lines.push(`목표 경우는 대표 목표대로 본전(월 ${count(result.breakEven, result.unit)})에 닿는 모습입니다. 본전에서는 사업 비용만 메워 남는 돈이 거의 없고, 본전을 넘겨 돈이 남는 모습은 잘 되는 경우로 봅니다.`);
-    lines.push(`잘 되는 경우(본전의 ${GOOD_FACTOR}배, 가정)에는 월 ${count(last, result.unit)}${perDay(result, last, result.unit, text => `(${text})`)}${result.terms.verb === "팔" ? `${final(count(last, result.unit)) ? "을" : "를"} 팔면` : "이면"} 한 달 약 ${won(share)}이 대표님 몫으로 남습니다(소득세와 '${UNKNOWN_CELL}' 칸을 빼기 전). ${good.net[0] < 0 ? (back >= 0 ? `${back + 1}개월차에 그동안 모자랐던 돈을 모두 메웁니다.` : "12개월 안에 그동안 모자랐던 돈을 다 메우지는 못합니다.") : ""}`.trim());
+    lines.push(`잘 되는 경우(본전의 ${GOOD_FACTOR}배, 가정)에는 월 ${count(last, result.unit)}${perDay(result, last, result.unit, text => `(${text})`)}${result.terms.verb === "팔" ? `${final(count(last, result.unit)) ? "을" : "를"} 팔면` : "이면"} 한 달 약 ${won(share)}이 대표님 몫으로 남습니다. ${good.net[0] < 0 ? (back >= 0 ? `${back + 1}개월차에 그동안 모자랐던 돈을 모두 메웁니다.` : "12개월 안에 그동안 모자랐던 돈을 다 메우지는 못합니다.") : ""}`.trim());
   }
   if (capacityShort(result)) lines.push(`${result.terms.capacity} 최대치(${result.capacity!.note})를 ${result.terms.verb === "팔" ? "다 팔아도" : "다 채워도"} 본전에 못 미칩니다. 가격·고정비·${eul(result.terms.capacity)} 다시 봐야 합니다.`);
   // 표 아래에서는 보증금 나눠 적기 원칙(DEPOSIT_SPLIT) 바로 뒤에 붙인다(cashflowMarkdown)
-  if (options.reference) lines.push(...siteLines(result, true));
-  return lines;
+  if (options.reference) decisions.push(...siteLines(result, true));
+  return { money: lines, decisions };
 }
 
 /*
@@ -846,7 +854,7 @@ export function regularsLine(monthly: number, unit: string, cycle: CashflowShape
   const main = regularsMain(monthly, cycle);
   return `본전(${surveyPeriod(monthly, unit, true)}) ÷ 한 사람이 사는 횟수 = 약 ${main.people.toLocaleString("ko-KR")}명(${main.assumption})`;
 }
-const monthsText = (months: number) => (months >= 12 ? "12개월 이상" : months < 1 ? "1개월도 못 버팀" : `약 ${months}개월`);
+const monthsText = (months: number) => (months >= 12 ? "12개월 이상" : months < 1 ? "1개월 미만" : `약 ${months}개월`);
 
 /*
  * 판단 기준 — 출시 전과 문 연 뒤 두 번(2026-10-11 유형 시뮬레이션 검토: 출시 전에 판매량 기준을 그대로 쓰면
@@ -969,27 +977,48 @@ function unitMarginMarkdown(result: CashflowScenarios): string[] {
     ...unknownCostRows(result).map(row => `| ${row.item} | ${UNKNOWN_CELL} | ${row.note} |`),
     `| **한 ${unit}에 실제 남는 돈** | **${won(result.contribution)}** | '${UNKNOWN_CELL}' 칸을 빼기 전 값 |`,
     "",
-    `- ${breakEvenWord(result)} 이 ${won(result.contribution)}으로 계산했습니다. '${UNKNOWN_CELL}' 칸이 채워지면 남는 돈이 줄고 ${breakEvenWord(result)} 늘어나므로, 아래 숫자는 낙관적인 쪽입니다.`,
+    `- '${UNKNOWN_CELL}' 칸이 채워지면 남는 돈이 줄고 ${breakEvenWord(result)} 늘어나, 아래 숫자는 낙관적인 쪽입니다.`,
     `- ${result.shape.vat === "exempt" ? vatExemptLine(result) : `${vatOther(result)}.`}`,
     `- ${ownerShareLine(result)}`,
   ];
 }
 
-/** 돈 장에 붙는 표·그래프(시스템이 본문 끝에 붙인다). 숫자는 모두 이 파일에서 계산한다 */
+/** 지켜야 할 선 묶음을 실행 요약에 따로 붙일 때의 소제목 */
+export const DECISION_BLOCK_HEADING = "### 지켜야 할 선과 초기 지출 한도";
+
+/** 돈 장에 붙는 표·그래프(시스템이 본문 끝에 붙인다). 숫자는 모두 이 파일에서 계산한다 — 한 장에 모두 붙일 때(실행 요약이 없는 계획서) */
 export function cashflowMarkdown(result: CashflowScenarios): string {
+  const parts = cashflowBlocks(result);
+  return [...parts.money, ...parts.decisions, "", parts.chart].join("\n");
+}
+
+/**
+ * 돈 장 묶음(money: 남는 돈 · 경우 · 12개월 표 · 그래프)과 지켜야 할 선 묶음(decisions: 중단선 · 초기 지출 한도 · 자리 · 버티는 기간)을 따로.
+ * 실행 요약이 있는 계획서는 decisions를 실행 요약 끝에 붙인다(section-service.ts intakeSectionBlocks) — 돈 장이 표까지 장 분량 한도(length-budget.ts) 안에 들게.
+ */
+export function cashflowMarkdownParts(result: CashflowScenarios): { money: string; decisions: string } {
+  const parts = cashflowBlocks(result);
+  const decisions = parts.decisions.join("\n").trim();
+  return { money: [...parts.money, "", parts.chart].join("\n"), decisions: decisions ? `${DECISION_BLOCK_HEADING}\n\n${decisions}` : "" };
+}
+
+function cashflowBlocks(result: CashflowScenarios): { money: string[]; decisions: string[]; chart: string } {
   const { unit } = result;
   const opening = result.budget != null && result.setupCost != null && !result.operating ? result.budget - result.setupCost - result.prepCost : null;
   const headLabel = opening != null ? "통장 잔고" : "통장 누적";
-  const rows = Array.from({ length: 12 }, (_, i) => `| ${i + 1}개월차 | ${result.scenarios.map(s => won((opening ?? 0) + s.cumulative[i])).join(" | ")} |`);
+  // 본전 경우의 통장 줄은 매달 거의 0원이라 12개월 표에서 뺀다(본전 판매량과 남는 돈은 바로 위 경우 표에 있다) — 처리량으로 본전에 못 미치면 그 모습을 보이려 남긴다
+  const columns = result.operating || capacityShort(result) ? result.scenarios : result.scenarios.filter(s => s.key !== "breakeven");
+  const rows = Array.from({ length: 12 }, (_, i) => `| ${i + 1}개월차 | ${columns.map(s => won((opening ?? 0) + s.cumulative[i])).join(" | ")} |`);
   // 그래프는 대표 몫이 생기는 경우를 보인다 — 목표가 본전에서 멈추면(흑자 목표) 잘 되는 경우로(2026-11-29: 목표 경우 그래프가 −373만 원에서 1년 내내 평평했다).
   // 계획서 맨 위 숫자 띠와 같은 경우(headlineScenario) — 그래프 · 띠 · 본문이 한 경우를 말한다
   const shown = headlineScenario(result);
-  return [
+  const findings = findingGroups(result);
+  const money = [
     ...unitMarginMarkdown(result),
     "",
     `### ${kinds(result)} 경우로 본 한 달`,
     "",
-    `한 ${unit}에 실제 남는 돈 ${won(result.contribution)}으로 매달 나가는 ${won(result.monthlyFixedCost)}을 메우는 ${breakEvenWord(result)} 월 ${count(result.breakEven, unit)}${perDay(result, result.breakEven, unit, text => `, ${text}(월 ${result.days}일 ${result.words.day} 기준)`, true)}입니다.`,
+    `${breakEvenWord(result)} 월 ${count(result.breakEven, unit)}${perDay(result, result.breakEven, unit, text => `, ${text}(월 ${result.days}일 ${result.words.day} 기준)`, true)}입니다.`,
     "",
     `| 경우 | 한 달 ${result.terms.sold} | 들어오는 돈(매출) | 나가는 돈${result.shape.vat === "exempt" ? "" : "(부가세 포함)"} | 남거나 모자라는 돈 | 근거 |`,
     "| --- | ---: | ---: | ---: | ---: | --- |",
@@ -1005,33 +1034,36 @@ export function cashflowMarkdown(result: CashflowScenarios): string {
     "",
     `### 12개월 ${headLabel}`,
     "",
-    `| 월 | ${result.scenarios.map(s => `${s.label} ${headLabel}`).join(" | ")} |`,
-    `| --- | ${result.scenarios.map(() => "---:").join(" | ")} |`,
+    `| 월 | ${columns.map(s => `${s.label} ${headLabel}`).join(" | ")} |`,
+    `| --- | ${columns.map(() => "---:").join(" | ")} |`,
     ...rows,
     "",
-    ...cashflowFindings(result).map(line => `- ${line}`),
+    ...findings.money.map(line => `- ${line}`),
+    result.operating ? `- 통장 누적은 지금 통장에 더해지는(모자라면 빠지는) 사업 돈만 더한 값입니다.${result.budget != null ? ` 이번 개선에 쓸 돈 ${won(result.budget)}은 넣지 않았습니다.` : ""} 대표님 개인 생활비와 소득세도 이 계산에 넣지 않았습니다.` : `- ${opening != null ? `통장 잔고는 준비 예산 ${won(result.budget!)}에서 초기 지출 ${won(result.setupCost!)}${result.prepCost > 0 ? `과 ${prepLabel(result)} ${won(result.prepCost)}` : ""}을 뺀 ${won(opening)}에서 시작합니다.` : `통장 누적은 사업에서 들어오고 나간 돈만 더했습니다. 초기 지출${result.prepCost > 0 ? `과 ${prepLabel(result)}` : ""},`} 대표님 개인 생활비와 소득세는 이 계산에 넣지 않았습니다.`,
+    result.capacity ? `- ${result.terms.capacity} 최대치: ${dayWord(result, result.capacity.note)}. 어느 경우도 이보다 많이 ${result.terms.verb === "팔" ? "팔지" : "받지"} 않는다고 계산했습니다.` : undefined,
+  ].filter((line): line is string => line !== undefined);
+  const decisions = [
+    ...findings.decisions.map(line => `- ${line}`),
     result.budget != null && !result.operating ? `- ${result.shape.premises && !result.online ? DEPOSIT_SPLIT : result.shape.service ? NO_PREMISES_SETUP.replace("장비·재료처럼", "홈페이지·도구 이용료·첫 홍보비처럼") : NO_PREMISES_SETUP}` : undefined,
     ...siteLines(result).map(line => `- ${line}`),
-    result.operating ? `- 통장 누적은 지금 통장에 더해지는(모자라면 빠지는) 사업 돈만 더한 값입니다.${result.budget != null ? ` 이번 개선에 쓸 돈 ${won(result.budget)}은 넣지 않았습니다.` : ""} 대표님 개인 생활비와 소득세도 이 계산에 넣지 않았습니다.` : `- ${opening != null ? `통장 잔고는 준비 예산 ${won(result.budget!)}에서 초기 지출 ${won(result.setupCost!)}${result.prepCost > 0 ? `과 ${prepLabel(result)} ${won(result.prepCost)}` : ""}을 뺀 ${won(opening)}에서 시작합니다.` : `통장 누적은 사업에서 들어오고 나간 돈만 더한 값입니다. ${result.prepCost > 0 ? `초기 지출과 ${eun(prepLabel(result))}` : "초기 지출은"} 빠져 있습니다.`} 대표님 개인 생활비와 소득세는 이 계산에 넣지 않았습니다.`,
-    result.capacity ? `- ${result.terms.capacity} 최대치: ${dayWord(result, result.capacity.note)}. 어느 경우도 이보다 많이 ${result.terms.verb === "팔" ? "팔지" : "받지"} 않는다고 계산했습니다.` : undefined,
     ...(result.survival.length ? [
       "",
       "### 매출이 없어도 버티는 기간",
       "",
-      `준비 예산 ${won(result.budget!)}에서 초기 지출${result.prepCost > 0 ? `과 ${prepLabel(result)} ${won(result.prepCost)}` : ""}을 뺀 돈으로 ${result.words.after} 월 고정비 ${won(result.monthlyFixedCost)}을 몇 달 낼 수 있는지입니다(매출이 하나도 없다고 볼 때).${result.setupCost == null ? " 초기 지출 견적을 받으면 이 표로 판단합니다." : ""}`,
+      `준비 예산에서 ${result.prepCost > 0 ? `초기 지출과 ${eul(prepLabel(result))}` : "초기 지출을"} 뺀 돈으로, 매출이 없을 때 ${result.words.after} 월 고정비를 몇 달 낼 수 있는지입니다.${result.setupCost == null ? " 초기 지출 견적을 받으면 이 표로 판단합니다." : ""}`,
       // 판단은 중단선에서 한다 — 잔액 0원까지 센 달수만 두면 중단선 기준과 어긋났다(Q9). 두 선을 나눠 보인다
-      `계속할지 다시 정하는 때는 '중단선까지' 칸입니다(중단선 ${won(result.stopReserve ?? 0)}). '잔액 0원까지'는 중단선 아래의 돈까지 다 쓸 때이며, 그 차이(약 3개월)는 문을 닫거나 바꾸는 데 쓸 돈입니다.`,
+      `계속할지 다시 정하는 때는 '중단선까지' 칸입니다. '잔액 0원까지'와의 차이(약 3개월)는 문을 닫거나 바꾸는 데 쓸 돈입니다.`,
       "",
       "| 초기 지출 | 남는 준비 예산 | 중단선까지 | 잔액 0원까지 |",
       "| ---: | ---: | --- | --- |",
       ...result.survival.map(row => `| ${won(row.spend)} | ${won(result.budget! - row.spend - result.prepCost)} | ${monthsText(row.toStop)} | ${monthsText(row.months)} |`),
     ] : []),
-    "",
-    // 그래프는 하나만(2026-10-10 빵집 시험: 표 3개·그래프 2개로 재무 장이 길다는 채점) — 목표 경우가 있으면 모자랐다가 메워지는 모습을 보인다
-    shown
-      ? chart(`${shown.label} ${headLabel}`, shown.cumulative.map(value => (opening ?? 0) + value), result.operating ? null : (() => { const i = shown.cumulative.findIndex(value => value >= 0); return i >= 0 ? i + 1 : null; })())
-      : chart(`조심스러운 경우 ${headLabel}`, result.scenarios[0].cumulative.map(value => (opening ?? 0) + value), null),
-  ].filter((line): line is string => line !== undefined).join("\n");
+  ].filter((line): line is string => line !== undefined);
+  // 그래프는 하나만(2026-10-10 빵집 시험: 표 3개·그래프 2개로 재무 장이 길다는 채점) — 목표 경우가 있으면 모자랐다가 메워지는 모습을 보인다
+  const chartBlock = shown
+    ? chart(`${shown.label} ${headLabel}`, shown.cumulative.map(value => (opening ?? 0) + value), result.operating ? null : (() => { const i = shown.cumulative.findIndex(value => value >= 0); return i >= 0 ? i + 1 : null; })())
+    : chart(`조심스러운 경우 ${headLabel}`, result.scenarios[0].cumulative.map(value => (opening ?? 0) + value), null);
+  return { money, decisions, chart: chartBlock };
 }
 
 /**
@@ -1054,14 +1086,15 @@ export function cashflowReference(result: CashflowScenarios, options: { basis?: 
     ...cashflowFindings(result, { reference: true }).map(line => `- ${line}`),
     ...decisionLines(result).map(line => `- ${line}`),
     // 참고 문장은 중단선까지만 달수를 쓰고 잔액 0원까지는 한 마디로(중단선이 월 고정비 3개월분이라 최대 3개월 더) — intake-context 8,000자 상한
-    result.survival.length ? `- 매출이 없어도 중단선까지 버티는 기간((준비 예산 − 초기 지출${result.prepCost > 0 ? ` − ${prepLabel(result)}` : ""} − 중단선) ÷ 월 고정비, 잔액 0원까지는 최대 3개월 더): ${result.survival.map(row => `초기 지출 ${won(row.spend)}이면 ${monthsText(row.toStop)}`).join(", ")}` : "",
+    result.survival.length ? `- 매출이 없어도 중단선까지 버티는 기간(준비 예산에서 초기 지출${result.prepCost > 0 ? `·${prepLabel(result)}` : ""}·중단선을 뺀 돈 ÷ 월 고정비, 잔액 0원까지는 최대 3개월 더): ${result.survival.map(row => `초기 지출 ${won(row.spend)}이면 ${monthsText(row.toStop)}`).join(", ")}` : "",
     goalLine(result),
     result.goalPeriodMonths ? (result.operating
       ? `- 목표 기간 세는 법(모든 장에서 같게 씁니다): '${result.goalPeriodMonths}개월 안에'는 ${result.words.at}부터 ${result.goalPeriodMonths}개월로 셉니다(가정).`
       : `- 목표 기간 세는 법(모든 장에서 같게 씁니다): '${result.goalPeriodMonths}개월 안에'는 ${result.words.at}${result.prep.openWeek ? `(${result.prep.openWeek}주차)` : ""}부터 ${result.goalPeriodMonths}개월로 셉니다(가정). 오늘부터 세지 않습니다.`) : undefined,
     result.priceAlternatives.length ? `- 가격을 바꾸면(${won(Math.abs(result.priceAlternatives[0].price - result.unitPrice))}씩, 한 건당 비용은 같다고 가정, ${result.shape.vat === "exempt" ? "부가세는 면세로 봄" : "부가세는 가격마다 다시 뺌"}, ${chapterRef("strategy/price")}에서 씀): ${result.priceAlternatives.map(alt => `${won(alt.price)} → 본전 ${result.daily && alt.breakEven / result.days >= 1 ? `${perDay(result, alt.breakEven, result.unit, text => text, true)} / 한 달 ${count(alt.breakEven, result.unit)}` : surveyPeriodFor(result, alt.breakEven, true)}`).join(" / ")}` : "",
     result.operating ? "- 이번 개선에 쓸 돈, 대표님 개인 생활비, 소득세는 이 계산에 빠져 있습니다." : "- 초기 지출(입력이 없으면), 대표님 개인 생활비, 소득세는 이 계산에 빠져 있습니다.",
-  ].filter(Boolean).join("\n");
+  // 다른 장의 AI가 그대로 옮겨 적지 않게 괄호 안의 괄호를 편다(plain-style.ts)
+  ].filter((line): line is string => !!line).map(line => flattenNestedParens(line)).join("\n");
 }
 
 /*

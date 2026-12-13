@@ -154,7 +154,7 @@ async function main() {
         const row = table.split("\n").find(line => line.startsWith("| 본전 |"));
         assert.ok(row, "돈 장 표에 본전 줄이 있다");
         assert.ok(row!.split("|").map(cell => cell.trim())[5] === won(net), `본전 줄의 남는 돈 칸 = 계산 결과(${won(net)}): ${row}`);
-        if (net !== 0) assert.ok(row!.includes(`${won(net)}이 남음`), `본전 줄 근거 칸이 남는 돈 숫자를 같은 값으로 밝힌다: ${row}`);
+        if (net !== 0) assert.ok(row!.includes(`${won(net)}이 남습니다`), `본전 줄 근거 칸이 남는 돈 숫자를 같은 값으로 밝힌다: ${row}`);
       });
       // 숫자 + 단위 뒤 조사는 단위 글자의 받침에 맞춘다(2026-12-13 망원동 카페 전체 점검: '월 1,973잔(하루 약 76잔)를 팔면')
       rule(`${item.name}: 숫자 + 단위 뒤 조사(을/를 · 이/가 · 은/는)가 받침에 맞다`, () => {

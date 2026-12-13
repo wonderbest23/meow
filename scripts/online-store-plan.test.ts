@@ -206,7 +206,7 @@ async function main() {
     const md = cashflowMarkdown(flow);
     assert.match(md, /\| 초기 지출 \| 남는 준비 예산 \| 중단선까지 \| 잔액 0원까지 \|/);
     assert.match(md, /\| 1,000,000원 \| 3,700,000원 \| 약 9개월 \| 12개월 이상 \|/);
-    assert.match(md, /\| 4,000,000원 \| 700,000원 \| 1개월도 못 버팀 \| 약 2개월 \|/);
+    assert.match(md, /\| 4,000,000원 \| 700,000원 \| 1개월 미만 \| 약 2개월 \|/);
     assert.ok(!/생활비까지|준비 기간 생활비|예산 밖에서 낼 때/.test(md), md);
     assert.ok(md.includes("중단선") || md.includes("900,000원(월 고정비 3개월분)"));
     assert.equal(cashflowMarkdown(flow), md, "deterministic");
@@ -216,7 +216,7 @@ async function main() {
     assert.match(md, /\| 포장·택배 \| 알아본 뒤 채움 \|/);
     assert.match(md, /\| 스토어 판매·결제 수수료 \| 알아본 뒤 채움 \|/);
     const ref = cashflowReference(flow);
-    assert.ok(ref.includes("스토어를 공개한 뒤: 실제 판매 수") && ref.includes("매출이 없어도 중단선까지 버티는 기간((준비 예산 − 초기 지출 − 스토어 공개 전 고정비 − 중단선) ÷ 월 고정비, 잔액 0원까지는 최대 3개월 더): 초기 지출 1,000,000원이면 약 9개월"), ref);
+    assert.ok(ref.includes("스토어를 공개한 뒤: 실제 판매 수") && ref.includes("매출이 없어도 중단선까지 버티는 기간(준비 예산에서 초기 지출·스토어 공개 전 고정비·중단선을 뺀 돈 ÷ 월 고정비, 잔액 0원까지는 최대 3개월 더): 초기 지출 1,000,000원이면 약 9개월"), ref);
     const roomy = buildCashflowScenarios({ unitPrice: 25000, unitVariableCost: 8000, monthlyFixedCost: 300000, budget: "50,000,000원" })!;
     assert.ok(cashflowMarkdown(roomy).includes("문 연 뒤") || !cashflowMarkdown(roomy).includes("스토어 공개"), "store wording for non-online businesses");
     const { coach, intake } = candlePlan();
@@ -314,7 +314,7 @@ async function main() {
     assert.equal(intakeSellsOnline(sidedish.coach, sidedish.intake), false);
     const table = intakeFinancialTable(sidedish.plan, sidedish.coach, financialTableOwner(sidedish.plan.planType)!)!;
     assert.ok(table && !/스토어/.test(table), table);
-    assert.match(table, /\| 결제 수수료\(카드·간편결제로 받을 때\) \| 알아본 뒤 채움 \| 계좌이체로 받으면 없음/);
+    assert.match(table, /\| 결제 수수료\(카드·간편결제로 받을 때\) \| 알아본 뒤 채움 \| 계좌이체로 받으면 없습니다/);
     assert.match(table, /\| 포장·용기 \| 알아본 뒤 채움 \|/, "food still gets the container row");
     assert.doesNotMatch(table, /확인 필요/);
     const sideContext = JSON.parse(confirmedIntakeContext(sidedish.plan.answers)) as { industryGuide?: { steps: string[]; pitfalls: string[] } };
