@@ -115,8 +115,9 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 카드가 어디 있는지 말하는 문장 — 이 차례에 나간 모든 카드(도구 · 차례 끝 보장)와 그 자리(화면과 같은 판정)로 본다. 그 카드가 글 아래인데 '위에 · 이미 띄운 카드'면 빼거나 자리 말만 '아래'로,
     // 그 카드가 없는데 '새로 띄웠어요 · 아래 카드 · 띄울게요'면 뺀다. 다른 거르기(카드를 띄웠다는 되풀이 문장 빼기 · customerText)보다 먼저 — 비면 도구가 쓴 한 줄 · 표의 줄
     // (2026-12-13 운영 '카페 영업신고 서류는 위에 띄운 카드에 정리해 두었어요' + '카드를 새로 띄웠어요' + 글 아래 새 서류 카드 — lib/talk/card-said-where.ts · scripts/rule-card-said-where.test.ts)
+    // 이 차례에 없는 카드를 '아래 카드에서 …'라고 한 문장 — 앞 대화(기기가 보낸 기록의 카드 줄)에 그 종류 카드가 있으면 자리 말만 '위'로, 없으면 뺀다(history)
     // 서명 카드 없는 차례의 서명 약속은 아래 signPromiseKept 가 빼고 필요한 한 문장을 붙인다 — 그 문장은 그 규칙에 맡긴다(owned)
-    if (reason !== "failed") final = cardSaidWhere(final, { cards: shownCards, say: turn.say, ...(signCard ? {} : { owned: signPromise }) });
+    if (reason !== "failed") final = cardSaidWhere(final, { cards: shownCards, say: turn.say, history: input.history, ...(signCard ? {} : { owned: signPromise }) });
     if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message });
     // 내가 누르고 멈추는 것을 말하는 문장은 그 일을 하는 차례에만 — 카드를 냈거나 돌고 있는 일 · 기다리는 승인 요청이 있거나 이번 말이 부탁일 때(2026-12-11 점검 21차 20 · scripts/rule-self-conduct-only-when-asked.test.ts)
     if (reason !== "failed") final = dropUnaskedSelfConduct(final, { acted: turn.cards > 0 || workOnScreen(input.state), message: input.message });

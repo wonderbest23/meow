@@ -276,6 +276,60 @@ async function main() {
     assert.equal(new Set(names).size, names.length, "이름 낱말은 한 종류에만");
   });
 
+  await rule("12 카드를 내지 않은 차례의 '아래 카드에서 … 눌러 주세요' — 앞 대화에 같은 종류 카드가 있으면 문장은 남기고 자리 말만 '위'로(할 일을 알려 주는 말은 사라지지 않는다), 없거나 다른 종류뿐이면 뺀다, '새로 띄웠어요'는 그대로 뺀다", async () => {
+    const DOCS_ONLY = OLD_DOCS;
+    const COMPARE_ONLY: TalkHistoryTurn[] = [{ role: "user", text: "공유오피스 가격 알려 줘" }, { role: "assistant", text: "강남역 근처 가격이에요.\n(비교 카드: 강남역 공유오피스 가격 — A오피스 월 30만 원 · B오피스 월 35만 원)" }];
+    const FACT = "위생교육은 먼저 받으셔야 해요.";
+    const cases: Array<[string, TalkHistoryTurn[], Step[], string, string]> = [
+      ["앞 서류 카드 · 주제 서류", DOCS_ONLY, [], `${FACT} 아래 카드에서 이미 가진 서류는 '있어요'로 표시해 주세요.`, `${FACT} 위 카드에서 이미 가진 서류는 '있어요'로 표시해 주세요.`],
+      ["앞 서류 카드 · 서류 카드", DOCS_ONLY, [], "아래 서류 카드에서 '있어요'를 눌러 주세요.", "위 서류 카드에서 '있어요'를 눌러 주세요."],
+      ["앞 서류 카드 · 이름 없는 카드", DOCS_ONLY, [], "아래에 있는 카드에서 떼는 곳을 확인하세요.", "위에 있는 카드에서 떼는 곳을 확인하세요."],
+      ["앞 서류 카드 · 지금 냈다는 말", DOCS_ONLY, [], `서류 카드를 새로 띄웠어요. ${FACT}`, FACT],
+      ["앞 카드 없음", [], [], `아래 서류 카드에서 '있어요'를 눌러 주세요. ${FACT}`, FACT],
+      ["앞에 다른 종류(비교)만", COMPARE_ONLY, [], `${FACT} 아래 서류 카드에서 '있어요'를 눌러 주세요.`, FACT],
+      ["이 차례 다른 종류 카드(홈페이지) · 앞 서류 카드", DOCS_ONLY, [call("fake_homepage")], "아래 서류 카드에서 '있어요'를 눌러 주세요.", "위 서류 카드에서 '있어요'를 눌러 주세요."],
+    ];
+    for (const [label, history, steps, said, want] of cases) {
+      const got = await turn([...steps, { text: said }], { message: "서류 어떻게 해?", history });
+      assert.equal(got.cards.filter((card) => card.kind === "documents").length, 0, `${label}: 이 차례 서류 카드 없음`);
+      assert.equal(got.text, want, `${label}: ${said} → ${JSON.stringify(got.text)}`);
+    }
+    // 앞 카드 종류는 기기가 보내는 기록 줄(lib/talk/storage.ts talkHistory)에서 읽는다 — 모든 카드 종류의 기록 줄이 그 종류로 읽혀야 한다(쓰는 곳 · 읽는 곳이 어긋나면 여기서 떨어진다)
+    const { talkHistory } = await import("../lib/talk/storage");
+    const { historyCardKinds, cardGroup } = await import("../lib/talk/card-said-where") as unknown as { historyCardKinds: (history: TalkHistoryTurn[]) => Set<string>; cardGroup: (card: TalkCard) => string };
+    const samples = JSON.parse(readFileSync(new URL("../lib/talk/card-fixture-samples.json", import.meta.url), "utf8")) as Record<string, unknown>;
+    const fixtures: TalkCard[] = [];
+    const take = (value: unknown) => { for (const item of Array.isArray(value) ? value : [value]) { const row = item as { card?: TalkCard; kind?: string } | null; if (row?.card) fixtures.push(row.card); else if (row && typeof row.kind === "string") fixtures.push(row as TalkCard); } };
+    for (const value of Object.values(samples.kinds as Record<string, unknown>)) take(value);
+    for (const key of ["sheet", "sign", "text", "approvalPay", "planOffer", "rows"]) take(samples[key]);
+    const made = [
+      compareCard({ title: "강남역 공유오피스 가격", line: "", columns: ["이름", "월 가격"], rows: ROWS, items: [] }, "h-compare")!,
+      { kind: "approval", id: "h-approval", title: "제출", line: "", pairs: [], verb: "제출", question: "제출할까요?", chosen: "approve" },
+      { kind: "choice", id: "h-choice", question: "어느 쪽?", options: [{ id: "a", label: "가" }], chosen: "a" },
+      { kind: "browser", id: "h-browser", title: "홈택스" },
+      { kind: "login", id: "h-login", title: "홈택스 로그인", line: "", site: "hometax" },
+      { kind: "otp", id: "h-otp", title: "인증 코드", line: "", service: "hometax" },
+      { kind: "payment", id: "h-payment", title: "결제", line: "", planId: "plan-1" },
+      { kind: "connections", id: "h-connections", title: "연결", line: "", apps: ["알리고"] },
+      { kind: "suggestions", id: "h-suggestions", title: "제안", line: "", items: [{ label: "가" }] },
+      { kind: "result", id: "h-plan", planId: "plan-1", what: "plan", title: "사업계획서", line: "", href: "/plan" },
+      { kind: "result", id: "h-homepage", planId: "plan-1", what: "homepage", title: "홈페이지", line: "", href: "/plan/homepage" },
+      applyCard("h-apply", "office", {}),
+    ] as unknown as TalkCard[];
+    const misread: string[] = [];
+    for (const card of [...fixtures, ...made]) {
+      const line = talkHistory([{ id: "m", role: "assistant", text: "", cards: [card] } as never])[0]?.text ?? "";
+      const kinds = historyCardKinds([{ role: "assistant", text: `앞 답이에요.\n${line}` }]);
+      // 손님이 이름을 붙인 결과물(하루 매출 계산기 열기)은 종류를 모를 수 있다 — 그때도 '카드가 있었다'(이름 없는 카드)로는 읽혀야 한다
+      const unnamed = line.startsWith("(화면에 보여 준 카드:") && kinds.has("");
+      if (!kinds.has(cardGroup(card)) && !unnamed) misread.push(`${card.kind}: ${line.slice(0, 40)} → ${[...kinds].join(",") || "(없음)"}`);
+    }
+    assert.deepEqual(misread, [], "기록 줄이 그 카드 종류로 읽히지 않는다");
+    assert.equal(historyCardKinds([{ role: "assistant", text: "카드 매출은 따로 정리했어요." }, { role: "user", text: "(비교 카드: 가짜)" }]).size, 0, "손님 말 · 보통 글은 카드 줄이 아니다");
+    const engine = readFileSync(new URL("../lib/talk/engine.ts", import.meta.url), "utf8");
+    assert.match(engine, /cardSaidWhere\(final, \{[^}]*history: input\.history/, "엔진이 이 차례 기록을 넘긴다");
+  });
+
   console.log(`\n${cells - failures.length}/${cells} cells passed`);
   if (failures.length) { console.log(`FAILED: ${failures.join(" | ")}`); process.exit(1); }
   console.log("rule-card-said-where: all cells passed");
