@@ -57,6 +57,8 @@ async function main() {
     { name: "look_up", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run() { return { found: 3 }; } },
     // 일부러 조용히 닫는 차례 — 같은 일이 이미 돌고 있다(운영 start_work 의 quiet · lib/talk/tools.ts)
     { name: "same_work", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, ends: true, async run() { return { status: "already_running", silent: true }; } },
+    // 도구가 쓴 한 줄(말 먼저 — 운영 save_facts 의 '적어 뒀어요' 같은 줄)
+    { name: "note_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.say?.push("적어 뒀어요."); return { saved: true }; } },
   ];
 
   /** 한 차례 — AI 부른 수 · 받은 요청 · 나간 사건 · 확정 답 · 서버 기록 줄 */
@@ -167,6 +169,17 @@ async function main() {
     const quiet = await turn([{ text: "이미 하고 있어요.", calls: [{ name: "same_work", input: {} }] }]);
     assert.equal(quiet.calls, 1); assert.equal(quiet.final, ""); assert.deepEqual(quiet.errors, []); assert.deepEqual(quiet.logs, []);
     assert.equal(quiet.streamed, "", "흘러나간 글도 거둔다(예전 그대로)");
+    // 같은 걸음에 아무것도 보이지 않은 다른 도구가 있어도 — 일은 돌고 있다, '답하지 못했어요 · 다시 보내 주세요'는 틀린 말(대조 2차)
+    const mixed = await turn([{ calls: [{ name: "look_up", input: {} }, { name: "same_work", input: {} }] }]);
+    assert.equal(mixed.calls, 1); assert.deepEqual(mixed.errors, [], "조용한 도구가 끝낸 차례에 실패 줄 없음"); assert.equal(mixed.final, "");
+  });
+
+  await rule("다) 도구가 쓴 한 줄이 있는데 AI 가 자리표시만 — 자리표시를 거두고 도구 줄을 말한다(실패 줄 아님)", async () => {
+    for (const tail of [[next()], []]) {
+      const got = await turn([{ calls: [{ name: "note_say", input: {} }] }, { text: "(답장 없음)", calls: tail }]);
+      assert.equal(got.final, "적어 뒀어요.", `제안 ${tail.length}: 확정 답은 도구 줄`); assert.equal(got.streamed, "적어 뒀어요.", "화면 글에 자리표시가 없다");
+      assert.deepEqual(got.errors, []);
+    }
   });
 
   await rule("바) 보일 글로 본다 — 자리표시 · 도구 이름 문장 · 빈칸만 쓰고 제안만 부르면 '글 없음': 흘러나간 글을 거두고 한 번 더, 답 글이 깨끗하게(앞 빈칸 없음)", async () => {

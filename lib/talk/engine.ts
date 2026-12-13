@@ -190,9 +190,11 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (firstSaid) { emit({ type: "retract", seg: firstSaid }); firstSaid = 0; spoke = false; }
       turn.tail.push(owed);
     }
-    if (!spoke) {
+    {
       const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
-      if (line) { spoke = true; emit({ type: "text", text: line, seg: seg || 1 }); }
+      // AI 가 쓴 글이 손님에게 보일 것이 없는 글뿐이면(자리표시 · 거를 글 · 빈칸) 말하지 않은 것과 같다 — 그 글을 거두고 도구가 쓴 한 줄을 말한다(대조 2차: 자리표시에 밀려 도구 줄이 사라지고 실패 줄이 나왔다)
+      if (line && spoke && !shownText()) { retractAll(); spoke = false; }
+      if (!spoke && line) { spoke = true; emit({ type: "text", text: line, seg: seg || 1 }); }
     }
     // 예전 값을 다시 썼는데 AI 가 밝히지 않았으면 한 줄(lib/talk/reply-style.ts · 명세 01 ② C-13)
     const note = reusedNote(turn.reused ?? [], final);
@@ -350,7 +352,9 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       catch { loud += 1; reply({ error: "the tool failed - say you could not do it right now" }, true); }
     }
     if (ended && quiet && !loud && wrote) { emit({ type: "retract", seg: step }); spoke = spokeBefore; }
-    if (ended && quiet && !loud) quietClose = true;
+    // 조용한 도구(같은 일이 돌고 있음 · 말없이 줄 세움)가 차례를 끝냈다 — 같은 걸음의 다른 도구가 아무것도 보이지 않았어도 실패 줄을 내지 않는다(일은 돌고 있거나 줄에 있다 — '다시 보내 주세요'는 틀린 말).
+    // 끝 그물은 보일 것이 없을 때만 보므로, 다른 도구가 글 · 카드를 냈으면 그대로 보인다(대조 2차: start_work 같은 일 + 아무것도 저장하지 않은 save_facts)
+    if (ended && quiet) quietClose = true;
     // 글을 모두 쓰는 도구(가격 찾기 — 첫 줄 · 찾은 수 · 주의 · 다음 길을 코드가 쓴다)가 돌았다 — 이 차례에 AI 가 앞서 쓴 글('…찾아볼게요.' · 도구 이름)은 거둔다.
     // 같은 뜻 두 줄(찾아볼게요 → 찾아봤어요)이 나오지 않고, 말하는 것은 코드가 쓴 줄 하나뿐(2026-12-09 점검 5차 8 · 10 · 12~16 · 18 · 19 — scripts/rule-price-one-narration.test.ts)
     if (narrated && firstSaid) { emit({ type: "retract", seg: firstSaid }); firstSaid = 0; spoke = false; }
