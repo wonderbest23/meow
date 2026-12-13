@@ -202,8 +202,8 @@ async function main() {
     assert.equal(topic.text, "사무실 비교 결과는 앞에서 띄운 카드에 있어요.", `주제가 다른 종류(비교) — ${JSON.stringify(topic.text)}`);
     const homepage = await turn([call("fake_homepage"), { text: "위에 띄운 서류 카드에서 '있어요'를 눌러 두시면 좋아요." }], { history });
     assert.equal(homepage.text, "위에 띄운 서류 카드에서 '있어요'를 눌러 두시면 좋아요.", JSON.stringify(homepage.text));
-    // 같은 종류의 이름이 붙은 '서류 카드'는 이 차례 카드 — 고친다
-    const same = await turn([checklist(), { text: "위에 띄운 서류 카드에서 '있어요'를 눌러 주세요." }], { history });
+    // 같은 종류의 이름이 붙은 '서류 카드'는 이 차례 카드 — 앞 대화에 서류 카드가 없으면(위에 그 카드가 없다) 고친다. 앞에도 있으면 14칸
+    const same = await turn([checklist(), { text: "위에 띄운 서류 카드에서 '있어요'를 눌러 주세요." }], { history: history.slice(OLD_DOCS.length) });
     assert.equal(same.text, "아래 서류 카드에서 '있어요'를 눌러 주세요.", JSON.stringify(same.text));
   });
 
@@ -342,8 +342,8 @@ async function main() {
       ["① 이 차례 서류 + 앞 비교 카드 · 가장 싼 곳", COMPARE_BEFORE, [checklist()], "위에 띄운 카드에서 가장 싼 곳을 보세요.", "위에 띄운 카드에서 가장 싼 곳을 보세요."],
       // 하나로 못 정함(이름 · 주제 · 동작 말 없음, 대화에 카드 종류 둘) — 이 차례 카드가 그 문장 아래에 있으면 고치지 않고 뺀다
       ["이 차례 서류 + 앞 비교 · 못 정함", COMPARE_BEFORE, [checklist()], `${FACT} 위에 띄운 카드를 눌러 주세요.`, FACT],
-      // 대화에 카드 종류가 하나뿐이면 이름 없는 문장도 그 카드 — 고친다
-      ["이 차례 서류 + 앞 서류 · 하나뿐", OLD_DOCS, [checklist()], "위에 띄운 카드를 눌러 주세요.", "아래 카드를 눌러 주세요."],
+      // 대화에 카드 종류가 하나뿐이면 이름 없는 문장도 그 카드 — 위에 그 카드가 없으면 고친다(앞 대화에도 같은 종류가 있으면 14칸)
+      ["이 차례 서류뿐 · 하나뿐", [], [checklist()], "위에 띄운 카드를 눌러 주세요.", "아래 카드를 눌러 주세요."],
       // ② 카드 없는 차례 — '있어요'(서류 카드 단추)는 서류 카드를 가리킨다: 앞 대화가 비교 카드뿐이면 뺀다
       ["② 앞 비교뿐 · '있어요'", COMPARE_BEFORE, [], `${FACT} 아래 카드에서 '있어요'를 눌러 주세요.`, FACT],
       ["② 앞 서류 · 비교 둘 · 못 정함", BOTH, [], `${FACT} 아래 카드에서 확인해 주세요.`, FACT],
@@ -361,6 +361,36 @@ async function main() {
       if (got.text !== want) wrong.push(`${label}: ${said} → ${JSON.stringify(got.text)}`);
     }
     assert.deepEqual(wrong, [], `${wrong.length}/${cases.length}칸이 어긋남 — ${wrong.join(" / ")}`);
+  });
+
+  await rule("14 같은 종류 카드가 위(앞 대화)와 아래(이 차례)에 다 있으면 '위 · 앞에서' 문장은 그대로 — 이 차례가 그 카드에 담았다는 끝말(정리해 두었어요 · 담았어요 · 띄웠어요)이고 옛것 · 새것을 가르는 말이 없을 때만 고치거나 뺀다, '카드 한도 · 카드 대신 현금'은 화면 카드가 아니다", async () => {
+    const FACT = "신고 전에 위생교육을 먼저 받으세요.";
+    const keep = [
+      "예전에 띄운 서류 카드는 그대로 두고, 새 서류 카드를 아래에 띄웠어요.",
+      "위 카드는 예전 서류예요. 아래 카드가 새 서류예요.",
+      "앞에서 띄운 서류 카드에서 '있어요'로 표시한 건 그대로 반영했어요.",
+      "이미 신고했다면 위 카드는 건너뛰세요.",
+      "지난번 서류 카드는 위에 접혀 있어요.",
+      "처음 띄운 카드에 정리해 두었어요.",
+      "위에 띄운 카드를 눌러 주세요.",
+      "원래 서류 카드는 앞에서 띄워 드렸어요.",
+    ];
+    const cases: Array<[string, TalkHistoryTurn[], string, string]> = [
+      ...keep.map((said): [string, TalkHistoryTurn[], string, string] => [`앞 서류 + 이 차례 서류 · 그대로`, OLD_DOCS, said, said]),
+      // 예외 — 이 차례가 그 카드에 담았다는 끝말 · 옛것 새것 가르는 말 없음: 어디 있는지만 말했으면 빼고, 다른 말이 들었으면 '아래'로
+      ["앞 서류 + 이 차례 서류 · 담았어요", OLD_DOCS, `서류는 위에 띄운 카드에 담았어요. ${FACT}`, FACT],
+      ["앞 서류 + 이 차례 서류 · 이어진 사실", OLD_DOCS, "서류는 5개이고, 앞에서 띄운 카드에 정리해 두었어요.", "서류는 5개이고, 아래 카드에 정리해 두었어요."],
+      // 결제 뜻 — 카드 한도 · 카드 발급 · 카드 대신 현금
+      ["카드 한도 · 대신 현금", [], "카드 한도가 모자라면 위 카드 대신 현금으로 내세요.", "카드 한도가 모자라면 위 카드 대신 현금으로 내세요."],
+      ["카드 대신 현금", OLD_DOCS, "위 카드 대신 현금으로 내셔도 돼요.", "위 카드 대신 현금으로 내셔도 돼요."],
+      ["카드 발급", [], "카드 발급은 이미 앞에서 끝나셨어요.", "카드 발급은 이미 앞에서 끝나셨어요."],
+    ];
+    const wrong: string[] = [];
+    for (const [label, history, said, want] of cases) {
+      const got = await turn([checklist(), { text: said }], { history });
+      if (got.text !== want) wrong.push(`${label}: ${said} → ${JSON.stringify(got.text)}`);
+    }
+    assert.deepEqual(wrong, [], `${wrong.length}/${cases.length}가지 어긋남 — ${wrong.join(" / ")}`);
   });
 
   console.log(`\n${cells - failures.length}/${cells} cells passed`);
