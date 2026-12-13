@@ -1,3 +1,4 @@
+import { PLAN_LENGTH_LIMITS, PLAN_REPEAT_MAX } from "./length-budget";
 import { chapterRef } from "./blueprint";
 import { businessTypeFocus } from "./business-types";
 import { PHILOSOPHY_VOICE_RULES } from "./philosophy-quotes";
@@ -38,7 +39,7 @@ export const CHAPTER_ROLES: Record<string, string> = {
   "market/products": "팔 것의 구성 후보 2~3개(무엇이 몇 개, 어떤 손님용)와 후보마다 한 건당 비용을 확인하는 방법, 처리량의 단위, 지금 팔지 않는 것",
   "market/personas": "손님 무리별 장면과 원하는 것, 그 손님을 만나 첫 판매로 이어지는 길",
   "strategy/product": "유지할 상품과 바꿀 상품, 바꾸는 이유와 드는 돈·시간",
-  "strategy/price": `가격과 그 이유, 계산 자료의 '가격을 바꾸면' 숫자로 만든 대안 가격 비교표, 할인·단품 원칙(남은 상품 처리는 ${chapterRef("strategy/distribution")}이 정한다). 가격과 한 건당 남는 돈은 이 장이 설명한다`,
+  "strategy/price": `가격과 그 이유, 계산 자료의 '가격을 바꾸면' 숫자로 만든 대안 가격 비교표, 할인·단품 원칙(남은 상품 처리는 ${chapterRef("strategy/distribution")}이 정한다). 가격을 정한 이유는 이 장이 설명하고, 한 건에 실제 남는 돈·본전은 숫자만 쓰며 그 계산은 돈 숫자를 맡은 장을 가리킨다`,
   "strategy/distribution": "파는 방법, 영업시간과 쉬는 날, 결제 수단, 예약 받는 방법과 마감 시각, 남은 상품을 어떻게 처리할지(이 장에서 정한다). 영업시간은 준비·판매·정리 시간을 더한 주당 시간이 대표의 주당 가능 시간 안에 드는 범위로 정한다",
   "strategy/promotion": "바로 쓸 문구, 채널별 할 일, 돈이 드는 일과 안 드는 일, 문 연 첫 주 계획, 손님이 어느 채널을 보고 왔는지 세는 방법",
   "strategy/people": "누가 무엇을 맡는지, 시간 배분, 사람을 늘리기 전에 볼 기준",
@@ -58,7 +59,15 @@ const OPERATING_ROLES: Record<string, string> = {
   "summary/roadmap": "먼저 확인할 원인 가설과 판단 기준, 12주 개선 할 일(다른 장의 확인할 일을 모두 여기 주차에 넣는다), 매달 볼 숫자와 목표선",
   "summary/executive": "맨 앞 한 줄 결론(이렇게 바꾸면 목표에 닿는 조건), 그 뒤에 지켜야 할 선으로 가장 큰 위험 2~3개와 지금 정해야 할 결정, 가장 먼저 할 행동 하나(한 줄, 걸리는 시간과 함께). 이미 영업 중이라 개업·계약·신고 일정은 쓰지 않는다",
 };
-function chapterRole(key: string, operating: boolean, chapters?: Array<{ key: string }>): string | undefined {
+/*
+ * 지켜야 할 선 계산(중단선 · 초기 지출 한도 · 자리 판단 · 버티는 기간)을 실행 요약 끝에 붙이는 계획서(length-budget.ts decisionBlockOwner) —
+ * 돈 장은 남는 돈 · 경우 · 12개월 통장만 풀고, 실행 요약은 붙는 계산을 다시 풀지 않는다(2026-12-13: 돈 장 6,148자).
+ */
+const moneyRoleWithDecisions = (decisionOwner: string) => `돈 숫자(한 건에 실제 남는 돈, 본전, 경우별 한 달, 12개월 통장)를 풀어 설명하는 유일한 장. 시작 자금은 이 사업에 드는 항목과 채우는 방법만 짧게 쓰고, 초기 지출 한도가 빠듯하면 지출을 줄일 방법(중고 설비, 이미 갖춰진 공간 등)도 쓴다. 첫 소제목은 안전선(본전)을 이 사업의 단위로 보여 주고 넘기는 길을 말한다. 중단선·초기 지출 한도·자리 판단·버티는 기간은 ${chapterRef(decisionOwner)}이 맡는다`;
+const DECISION_OWNER_ROLE = "끝에 시스템이 지켜야 할 선 계산(중단선·초기 지출 한도·한도 나누기·자리 판단·버티는 기간)을 붙이므로 본문은 그 식과 표를 다시 풀지 않는다";
+function chapterRole(key: string, operating: boolean, chapters?: Array<{ key: string }>, decisionOwner?: string): string | undefined {
+  if (decisionOwner && !operating && key === "financials/expenses" && key !== decisionOwner) return moneyRoleWithDecisions(decisionOwner);
+  if (decisionOwner && !operating && key === decisionOwner && CHAPTER_ROLES[key]) return `${CHAPTER_ROLES[key]}. ${DECISION_OWNER_ROLE}`;
   const role = (operating ? OPERATING_ROLES[key] : undefined) ?? CHAPTER_ROLES[key];
   if (key === "strategy/price" && role && chapters && !chapters.some(chapter => chapter.key === "strategy/distribution")) return role.replace(/\(남은 상품 처리는 [^)]*\)/, "(남은 상품 처리도 이 장이 정한다)");
   return role;
@@ -103,7 +112,7 @@ function notesFor(input: { financialOwner?: string; executionChapter?: boolean }
   ];
 }
 
-export function sectionPromptV3Rules(input: { operating: boolean; sectorFocus: string; financialOwner?: string; executionChapter?: boolean; chapters?: Array<{ key: string; title: string; summary: string }>; businessTypeId?: string | null }): string {
+export function sectionPromptV3Rules(input: { operating: boolean; sectorFocus: string; financialOwner?: string; decisionOwner?: string; executionChapter?: boolean; chapters?: Array<{ key: string; title: string; summary: string }>; businessTypeId?: string | null }): string {
   const order = input.operating
     ? "이미 사업을 하는 대표가 무엇을 유지하고 무엇을 바꿀지 정하는 문서입니다. 장의 내용은 대체로 이 순서로 생각합니다: 지금 생긴 문제 → 원인으로 짐작되는 것(가설) → 유지할 것 → 바꿀 것 → 드는 돈과 시간 → 결과를 판단할 기준. 원인은 확인하기 전까지 '가설'이라고 씁니다. 짐작이 사실처럼 읽히면 엉뚱한 곳에 돈을 쓰게 되기 때문입니다. 확장과 채용은 숫자가 뒷받침할 때만 권하고, 추가 비용과 일이 적은 개선안을 먼저 씁니다."
     : "창업자는 이 문서를 보고 누구에게 무엇을 팔지, 돈이 얼마 들고 언제 모자라는지, 지금 가진 시간과 돈으로 무엇부터 할지 정합니다. 장의 내용은 대체로 이 순서로 생각합니다: 손님 → 팔 것의 구성 → 제안 가격과 이유 → 감당할 수 있는 시작 범위 → 첫 판매 방법 → 다음 행동과 확인할 숫자. 아직 없는 실적은 '목표'로 씁니다.";
@@ -174,7 +183,7 @@ ${input.operating ? OPERATING_FACTS : `- 인허가·신고가 필요한 업종�
 - 장의 첫 소제목과 첫 문장은 손해·부족·중단선·'뿐입니다'로 시작하지 않습니다. 안전선을 넘기는 길, 안전선을 넘겼을 때 남는 돈, 첫걸음처럼 '이렇게 하면 됩니다'로 시작합니다.
 - 본전(손익분기)은 '안전선'이라고 부릅니다. 처음 한 번은 '안전선(본전)'으로 쓰고, 이 사업의 단위로 바꿔 보여 줍니다. 예: '안전선 18명은 4명 반 5개입니다. 목표 40명이면 대표 몫이 매달 약 470만 원입니다.' 안전선을 넘겼을 때 남는 돈은 계산 자료의 '계획서 맨 위 숫자 띠' 줄에 있는 경우 이름과 숫자만 씁니다. 그 줄이 목표 경우가 아니면(목표가 본전에서 멈추면) 목표 경우에서 남는 돈을 따로 말하지 않습니다.
 - 첫걸음은 걸리는 시간과 함께 씁니다. 예: '이번 주 3시간이면 됩니다: 맘카페에 관심 조사 글을 올립니다.'
-- 모자라는 돈, 중단선, 빠듯한 초기 지출 한도는 빼지 않고 숫자 그대로 씁니다. 다만 결론과 첫걸음 뒤, 장 뒤쪽의 '지켜야 할 선'에 씁니다(소제목 예: '### 지켜야 할 선은 남은 준비 예산 750만 원입니다'). 위험 정보는 대표의 돈을 지키는 정보라 빠지면 안 되지만, 결론보다 앞에 오면 결론이 묻히기 때문입니다.
+- 모자라는 돈, 중단선, 빠듯한 초기 지출 한도는 빼지 않고 숫자 그대로 씁니다. 다만 결론과 첫걸음 뒤, 장 뒤쪽의 '지켜야 할 선'에 씁니다(소제목 예: '### 지켜야 할 선은 남은 준비 예산 750만 원입니다'). 위험 정보는 대표의 돈을 지키는 정보라 빠지면 안 되지만, 결론보다 앞에 오면 결론이 묻히기 때문입니다. 이 숫자를 계산과 함께 풀어 쓰는 곳은 <numbers_owner>가 정한 장 한 곳이고, 다른 장은 숫자 하나와 그 장 이름만 씁니다.
 - 조건이 정말 어려우면(안전선이 처리량보다 크거나 초기 지출 한도가 0원 아래) 숨기지 않고 '이렇게 바꾸면 가능해집니다'로 씁니다. 바꿀 것(가격, 시작 규모, 고정비)과 바꾼 뒤 숫자는 계산 자료에 있는 것만 씁니다.
 - 희망은 조건으로 말합니다. '반드시', '무조건', '확실히 번다'처럼 결과를 보장하는 말은 쓰지 않고, 숫자를 바꾸거나 부풀리지 않습니다.
 </hope>
@@ -183,11 +192,13 @@ ${PHILOSOPHY_VOICE_RULES}
 ${input.financialOwner ? `
 <numbers_owner>
 계산 블록의 수치(손익분기·처리량·건당 시간 등)를 표와 함께 자세히 쓰는 곳은 ${chapterRef(input.financialOwner)} 하나입니다. 다른 장에서는 필요할 때 결론만 한 문장으로 인용합니다. 같은 계산을 장마다 다시 풀면 대표가 같은 숫자를 여러 번 읽게 되기 때문입니다.
+- 숫자마다 풀이(어떻게 계산했는지)를 쓰는 장은 하나입니다: 한 건에 실제 남는 돈·본전 판매량·경우별 한 달 남는 돈·12개월 통장은 ${chapterRef(input.financialOwner)}${input.decisionOwner ? `, 중단선·초기 지출 한도·한도 나누기·자리 판단·매출이 없어도 버티는 기간은 ${chapterRef(input.decisionOwner)}(시스템이 그 장 끝에 계산을 붙입니다)` : ""}${input.chapters?.some(chapter => chapter.key === "strategy/price") ? `, 가격 대안은 ${chapterRef("strategy/price")}` : ""}입니다. 다른 장은 그 숫자를 풀지 않고 숫자 하나와 '자세한 계산은 ○○ 장' 한 마디만 씁니다.
+- 한 숫자는 문서 전체의 문장에서 ${PLAN_REPEAT_MAX}번 넘게 나오지 않게 합니다. 가격·본전 판매량·띠의 남는 돈처럼 자주 쓰는 숫자도 장마다 처음 한 번만 쓰고, 같은 장 안에서는 '이 가격', '안전선'처럼 말로 가리킵니다. 같은 숫자가 장마다 되풀이되면 문서가 길어지고 새 숫자가 묻히기 때문입니다.
 </numbers_owner>
 ` : ""}
 ${input.chapters?.length ? `<chapter_roles>
 이 계획서의 장과 장마다 맡을 일입니다. 지금 쓰는 장은 맡은 일을 빠짐없이 하고, 다른 장이 맡은 내용(특히 숫자)은 다시 풀지 않고 결론 한 줄과 장 이름만 씁니다. 다른 장을 가리킬 때는 아래 줄 맨 앞의 이름을 글자 그대로 '○○' 장 형태로만 씁니다(예: ${chapterRef("financials/expenses")}, ${chapterRef("strategy/distribution")}). '돈 장', '실행 장', '재무 장', '비용 장'처럼 따옴표를 빼거나 줄이거나 바꾼 이름은 쓰지 않고, 같은 장을 가리키는 말은 한 장에 한 번만 씁니다. 장마다 같은 설명이 반복되면 대표가 어디를 믿을지 헷갈리고, 문서에 보이는 장 제목과 다른 이름이나 없는 장을 가리키면 찾을 수 없기 때문입니다.
-${input.chapters.map(chapter => { const focus = businessTypeFocus(input.businessTypeId, chapter.key); return `- ${chapterRef(chapter.key)}(${chapter.title}): ${chapterRole(chapter.key, input.operating, input.chapters) ?? chapter.summary}${focus ? `. 이 사업 유형에서는 ${focus}도 이 장이 다룬다` : ""}`; }).join("\n")}
+${input.chapters.map(chapter => { const focus = businessTypeFocus(input.businessTypeId, chapter.key); return `- ${chapterRef(chapter.key)}(${chapter.title}): ${chapterRole(chapter.key, input.operating, input.chapters, input.decisionOwner) ?? chapter.summary}${focus ? `. 이 사업 유형에서는 ${focus}도 이 장이 다룬다` : ""}`; }).join("\n")}
 </chapter_roles>
 ` : ""}
 ${input.chapters?.length ? `<one_place>
@@ -196,10 +207,11 @@ ${onePlaceNotes(input).map(note => `- ${note.label}: ${chapterRef(note.owner)}. 
 </one_place>
 ` : ""}
 <length>
-- 한 장은 표를 빼고 900~1,500자, 소제목 2~4개로 씁니다. 문서 마지막 장(실행 요약)만 표를 빼고 2,200자까지 씁니다.
+- 장마다 분량은 <task>의 '분량' 줄이 정합니다. 그 글자 수는 표·소제목과 시스템이 장 끝에 붙이는 계산 표까지 모두 넣은 수입니다. 문서 전체는 ${PLAN_LENGTH_LIMITS.documentChars.toLocaleString("ko-KR")}자 안이라 장 하나가 길어지면 다른 장이 잘립니다.
 - depth가 practical이면 실행 순서와 비교를, detailed면 다른 안·조건·잘 안될 때 바꿀 기준까지 다룹니다. 이때도 분량은 위 숫자 안에서 맞춥니다.
 - 각 장은 자기 범위만 깊게 씁니다. 다른 장이 맡은 내용은 한 문장으로만 짚습니다.
 - 같은 숫자는 한 장에서 한 번만 씁니다. 결론은 장의 첫 소제목과 첫 문단에서 한 번 말합니다.
+- 괄호 안에 다시 괄호를 넣지 않습니다('목표(흑자(본전 넘기기))' 대신 '목표(흑자, 본전 넘기기)'). 표 칸은 한 줄 안의 짧은 말로 쓰고 명사나 '~합니다'로 끝냅니다('평일 아침에 삼'·'기록함' 대신 '평일 아침 구매'·'기록합니다'). 겹친 괄호와 줄인 끝맺음은 읽는 흐름을 끊기 때문입니다.
 - 앞 장(<prior_sections>)에 이미 나온 설명·주의·방법(혼자 하루에 만들 수 있는 양의 계산, 입력 금액을 다시 확인해 달라는 안내, 돈을 받지 않는 관심 조사 방법 등)은 다시 풀지 않고 '자세한 내용은 ○○ 장에 있습니다'처럼 장 이름과 함께 한 줄로 가리킵니다. 그 내용을 맡은 장(<chapter_roles>)이 정해져 있으면, 앞 장에 아직 없어도 그 장을 가리킵니다. 같은 문장이나 같은 뜻의 문장은 문서 전체에서 한 번만 씁니다. 같은 말이 네댓 번 나오면 대표가 새 내용까지 지나쳐 읽기 때문입니다.
 ${input.executionChapter
   ? "- 할 일과 그 순서는 '12주 할 일과 매달 볼 숫자' 장 한 곳에 모읍니다. 다른 장은 할 일을 '이번 주에는'처럼 따로 정하지 않고, 필요한 일을 한 문장으로만 짚습니다. 장마다 첫 주 할 일이 다르면 대표가 무엇부터 할지 헷갈리기 때문입니다. 할 일이 그 장에 모여 있다는 안내는 문서 첫 장에서 한 번만 하고, 다른 장은 다시 안내하지 않습니다. 같은 안내가 장마다 나오면 분량만 늘기 때문입니다."
@@ -232,8 +244,8 @@ export const SECTION_PROMPT_V3_EXAMPLES = `<examples>
 
 | 손님이 지금 쓰는 곳 | 불편한 점 | 우리 가게가 주는 것 |
 |---|---|---|
-| 큰길 프랜차이즈 꽃집 | 정해진 구성 안에서 고름 | 꽃과 색을 골라 그 자리에서 묶음 |
-| 온라인 꽃배달 | 사진과 실물이 다를 때가 있음 | 받기 전 사진을 카카오톡으로 확인 |
+| 큰길 프랜차이즈 꽃집 | 정해진 구성 안에서 선택 | 고른 꽃과 색으로 그 자리에서 포장 |
+| 온라인 꽃배달 | 사진과 실물이 다를 때가 있습니다 | 받기 전 사진을 카카오톡으로 확인 |
 
 ### 기념일 이틀 전에 먼저 알려 드립니다 (제안)
 
@@ -263,7 +275,7 @@ export const SECTION_PROMPT_V3_EXAMPLES = `<examples>
 |---|---|---|
 | 매달 나가는 돈 | 1,800,000원 | 임대료·관리비 구성 (확인 필요) |
 | 수리 1건 부품값 | 6,000원 | 평균값. 큰 수리는 따로 견적 |
-| 문 열기 전 드는 돈 | 준비 예산 2,500만 원 안 | 공구·보증금은 견적으로 채움 |
+| 문 열기 전 드는 돈 | 준비 예산 2,500만 원 안 | 공구·보증금은 견적 확인 뒤 기록 |
 
 ### 부품은 자주 쓰는 것만 2주 치 둡니다 (제안)
 

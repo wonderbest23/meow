@@ -47,7 +47,8 @@ assert.equal(removeUndecidedOwned(undecided, "strategy/price", new Set(["strateg
 
 // 쓰는 길 두 곳(한 번에 쓰기 · 흘려 쓰기) 모두 이 검사를 거친다 — 두 길이 같은 마무리 함수(finishSection)를 지나고, 그 안에 이 검사가 있다
 const generator = readFileSync(new URL("../lib/plan-builder/section-generator.ts", import.meta.url), "utf8");
-assert.equal(generator.match(/markdown: finishSection\(passed, input\)/g)?.length, 2);
-assert.match(generator, /export function finishSection\(markdown: string, input: SectionGenInput\): string \{\n  return appendFinancials\(guardQuotes\(guardOwnedDecisions\(guardBreakEvenWording\(markdown, input\), input\), input\), input\);/);
+// 넘치면 줄이기(shrinkToBudget, rule-plan-length-budget)를 지난 글도 같은 마무리 함수를 지난다
+assert.equal(generator.match(/markdown: finishSection\(await shrinkToBudget\(config, input, passed\), input\)/g)?.length, 2);
+assert.match(generator, /export function finishSection\(markdown: string, input: SectionGenInput\): string \{\n  return appendFinancials\(plainStyle\(guardQuotes\(guardOwnedDecisions\(guardBreakEvenWording\(markdown, input\), input\), input\)\), input\);/);
 
 console.log("owned-decisions: undecided sentences about decisions the sales-method chapter owns are removed; decided, unrelated, table and heading lines stay");

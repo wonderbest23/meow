@@ -114,7 +114,7 @@ async function main() {
       assert.match(table, /계속할지 다시 정하는 때는 '중단선까지' 칸입니다/);
     }
     assert.match(nail.table, /\| 4,000,000원 \| 14,200,000원 \| 약 4개월 \| 약 7개월 \|/, "(20,000,000 − 4,000,000 − 1,800,000 − 5,400,000) ÷ 1,800,000 = 4");
-    assert.match(nail.reference, /매출이 없어도 중단선까지 버티는 기간\(\(준비 예산 − 초기 지출 − 문 열기 전 고정비 − 중단선\) ÷ 월 고정비, 잔액 0원까지는 최대 3개월 더\): 초기 지출 4,000,000원이면 약 4개월/);
+    assert.match(nail.reference, /매출이 없어도 중단선까지 버티는 기간\(준비 예산에서 초기 지출·문 열기 전 고정비·중단선을 뺀 돈 ÷ 월 고정비, 잔액 0원까지는 최대 3개월 더\): 초기 지출 4,000,000원이면 약 4개월/);
 
     // ── (2) 보증금: 매장을 빌리는 사업만 한도를 보증금 상한 + 써서 없어지는 돈 상한으로, 대안 자리를 나란히 ──
     for (const { flow } of [nail, lunchbox]) {
@@ -122,8 +122,9 @@ async function main() {
       for (const row of flow.depositSplit) assert.equal(row.deposit + row.spend, flow.setupLimit, "the two caps add up to the limit");
     }
     assert.match(nail.table, /한도 나누기\(제안, 보증금 상한 \+ 써서 없어지는 돈 상한 = 한도 7,618,250원\): 2,200,000원 \+ 5,418,250원 \/ 3,800,000원 \+ 3,818,250원 \/ 5,300,000원 \+ 2,318,250원\. 보증금 시세는 주변 매물 확인/);
-    assert.match(nail.table, /대안 자리\(숍인숍\(영업 중인 미용실·네일숍 안 자리를 빌림 — 그 자리에서 미용업 신고가 되는지 관할 구청 확인\)/);
-    assert.match(nail.reference, /대안 자리\(숍인숍, 공유 미용실·1인 미용 공간, 기존 미용 시설 양수\)/, "names only in the shared reference (8,000자 상한)");
+    // 괄호 안에 괄호를 넣지 않는다(rule-plan-length-budget) — 설명이 붙은 대안 자리는 괄호 밖 '대안 자리:' 뒤에
+    assert.match(nail.table, /대안 자리: 숍인숍\(영업 중인 미용실·네일숍 안 자리를 빌림 — 그 자리에서 미용업 신고가 되는지 관할 구청 확인\)/);
+    assert.match(nail.reference, /대안 자리: 숍인숍, 공유 미용실·1인 미용 공간, 기존 미용 시설 양수\./, "names only in the shared reference (8,000자 상한)");
     assert.doesNotMatch(nail.table, /감당하기 어려울 수 있어/, "a 5.3M deposit cap is above one month of fixed costs");
     // 도시락: 보증금 상한이 가장 커도 월 고정비보다 적다 → 그 사실과 대안 자리(공유주방 등)를 함께
     assert.match(lunchbox.table, /보증금 상한이 가장 커도 700,000원으로 월 고정비 2,000,000원보다 적습니다\. 매장 보증금은 대개 한 달 월세보다 크므로 이 한도로는 매장 보증금을 감당하기 어려울 수 있어, 매장을 빌리는 안과 대안 자리로 시작하는 안을 나란히 둡니다/);
