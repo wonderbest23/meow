@@ -17,7 +17,8 @@ import { talkGate, type TalkIdentity } from "./gate";
 import type { TalkAdmissionDeps } from "./service";
 import type { TalkToolContext } from "./tools";
 import { workAi } from "../work/ai";
-import { memoryWorkStore, type WorkStore } from "../work/checklist";
+import type { WorkStore } from "../work/checklist";
+import { serverWorkStore, withBoardPlan } from "../work/board-store";
 import type { WorkDeps } from "../work/tool";
 import type { WorkAi } from "../work/types";
 import { koreaToday } from "../agent/vault";
@@ -87,14 +88,13 @@ export function talkNextSayFill(config: LLMConfig, context: Pick<TalkToolContext
 export const talkRemoteAvailable = (identity: TalkIdentity) => agentRemoteStatus(identity, agentDeps).remote;
 
 /*
- * 서류 준비(prepare_documents · bundle_documents)의 저장 위치 — 이 함수 한 곳에서 고른다. /api/talk 와 내려받기(/api/talk/documents)가 같은 것을 쓴다.
- * 지금은 메모리뿐이다(서버 인스턴스가 바뀌거나 다시 뜨면 사라진다 — 운영자 시험용). 운영 DB 표 work_boards 로 바꾸는 것은 사장님 승인 PR 로 따로:
- * WorkStore(lib/work/checklist.ts)를 구현한 것을 여기서 돌려주면 끝이다. 같은 프로세스 안의 다른 경로가 같은 저장소를 보도록 globalThis 에 하나만 둔다.
+ * 서류 카드(document_checklist · prepare_documents · bundle_documents)의 저장 위치 — 이 함수 한 곳에서 고른다. /api/talk 와 카드의 손(/api/talk/documents — 있어요 · 파일 올리기 · 지금 모양 · 묶음)이 같은 것을 쓴다.
+ * 고르기는 lib/work/board-store.ts serverWorkStore — 지속 저장 모드(운영)면 판은 운영 표 work_boards 라 서버가 다시 뜨거나(배포) 요청이 다른 서버 조각으로 가도 남는다.
+ * 올린 파일 내용은 아직 메모리(비공개 버킷 · 사본 보관 표가 없다 — board-store.ts 주석). 지속 저장이 아니면(데모 · 시험) 판도 메모리.
+ * 규칙 시험: scripts/rule-card-hands-durable.test.ts
  */
-const WORK_STORE_KEY = "__oneulstartTalkWorkStore";
 export function talkWorkStore(): WorkStore {
-  const holder = globalThis as typeof globalThis & { [WORK_STORE_KEY]?: WorkStore };
-  return (holder[WORK_STORE_KEY] ??= memoryWorkStore());
+  return serverWorkStore();
 }
 
 /** 서류 부품이 쓰는 것 — AI 는 기존 공통 호출(lib/work/ai.ts)이고, 사용량 기록에 지금 사업을 붙인다(사업별 비용 상한이 이 길도 센다) */
@@ -102,7 +102,8 @@ export function talkWorkDeps(config: LLMConfig, context: Pick<TalkToolContext, "
   const ai = workAi(config, { signal });
   const scoped = <T>(work: () => Promise<T>) => withUsageContext({ planId: context.planId ?? undefined, ownerHash: context.ownerHash }, work);
   const wrapped: WorkAi = { extract: (input) => scoped(() => ai.extract(input)), transcribe: (input) => scoped(() => ai.transcribe(input)) };
-  return { ai: wrapped, store: talkWorkStore(), now: () => new Date(), today: () => koreaToday(), newId: talkWorkId };
+  // 새로 만드는 판에는 지금 사업을 붙인다(운영 표 plan_id 칸) — 저장할 때 읽는다(차례 중에 사업이 정해질 수 있다)
+  return { ai: wrapped, store: withBoardPlan(talkWorkStore(), () => context.planId), now: () => new Date(), today: () => koreaToday(), newId: talkWorkId };
 }
 
 /** 하루 말 횟수 카운터 이름 — 내 설정의 오늘 사용량(lib/prefs/usage.ts)이 같은 이름을 읽는다 */

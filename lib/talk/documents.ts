@@ -11,7 +11,7 @@ import type { TalkCard } from "./protocol";
  * 서류 준비 부품(lib/work)을 자율 채팅의 도구(prepare_documents · bundle_documents)로 쓰는 연결 — next 전용 기능을 쓰지 않아 시험이 그대로 돈다.
  *   문        운영자 계정에게만 준다(operator 가 아니면 undefined → 엔진이 두 도구를 AI 에게 주지 않는다). /api/talk 의 문(운영자 · 비용 상한 · 하루 횟수)을 지난 뒤에만 만든다
  *   올린 것    이번 말에 붙여 넣은 글(개인 식별 정보 모양은 가린다 — 대화 AI 에게 가는 글과 같다) + 이번 말에 첨부한 사진 · 파일(lib/talk/attach.ts — 읽는 것은 lib/work/intake.ts)
- *   저장       deps.store — 어디에 둘지는 부르는 쪽이 정한다(지금은 lib/talk/server.ts 의 talkWorkStore 한 곳, 메모리)
+ *   저장       deps.store — 어디에 둘지는 부르는 쪽이 정한다(lib/talk/server.ts 의 talkWorkStore 한 곳 — 운영은 표 work_boards, 데모 · 시험은 메모리)
  *   카드       단추는 많아야 하나(보내기 · 저장 — 준비된 서류가 있을 때만). 카드 내용은 lib/work/checklist.ts boardCard 그대로
  * 규칙 시험: scripts/talk-work-tool.test.ts
  */

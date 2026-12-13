@@ -78,7 +78,7 @@ export function boardCard(board: WorkBoard): WorkCard {
   };
 }
 
-/* ── 저장 ── 인터페이스만 둔다. 지금은 메모리 구현뿐이다(운영 DB 표는 만들지 않았다 — 필요한 표는 PR 설명에 SQL 로 적었다) */
+/* ── 저장 ── 인터페이스와 메모리 구현(데모 · 시험). 운영 표 work_boards 구현과 고르기는 lib/work/board-store.ts — 고르는 곳은 lib/talk/server.ts talkWorkStore 한 곳 */
 export interface WorkStore {
   loadBoard(ownerHash: string, boardId: string): Promise<WorkBoard | null>;
   /** 낙관적 잠금 — 저장된 판의 revision 이 expected 와 다르면 false(다른 요청이 먼저 바꿨다) */

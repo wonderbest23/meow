@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 /*
  * 회원 탈퇴 때 실행형 에이전트의 계정별 표 6개에서 그 계정 줄을 지운다(lib/account-delete.ts 가 부른다). 스키마는 그대로.
- *   계정 해시(owner_hash)로   account_prefs(자율 단계) · work_boards(서류 상황판 — 아직 쓰는 코드가 없어도 지운다)
+ *   계정 해시(owner_hash)로   account_prefs(자율 단계) · work_boards(서류 카드 판 — lib/work/board-store.ts. 올린 파일 내용은 서버 메모리뿐이라 지울 운영 저장소가 없다)
  *   작업 서버 가명(owner)으로  work_notice_prefs · work_notice_deferred · work_notice_sends · work_notice_slots(작업 알림)
  *     가명은 작업 서버 열쇠로 만든다(lib/agent/remote/token.ts ownerAlias). 열쇠가 없으면 가명도 없다 = 작업 알림을 보낸 적이 없으니 지울 줄도 없다
  * 표가 없으면(PGRST205 · 42P01) 그 표는 0줄. 그 밖의 DB 오류는 던진다 — 탈퇴가 '완료'라고 답하지 않게(account-delete.ts 와 같은 규칙).

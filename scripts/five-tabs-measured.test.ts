@@ -11,7 +11,7 @@ import { own } from "../lib/look/own-look.mjs";
  *   2-6  보관함: 흰 · 큰 제목 · 나눔 단추 2칸(파일 · 미디어 — #F3F3F3 42 · 고른 칸 흰 34 · 안쪽 4) · 빈 상태 가운데(회색 아이콘 54 · 제목 17 #000 · 설명 14 #B2B2B2)
  *        제목 줄 '+ 만들기'(우리 모양 own-look files.createButton — 참고 앱의 + 원 44 대신) → 만들기 시트(막 30% 검정 · 줄 88 사이 8 #FAFAFA · 아이콘 타일 48 흰 · 제목 16 · 설명 14 두 줄)
  *        우리 내용: 파일 = 이 계정의 사업계획서 · 홈페이지 · 시작 준비(있는 것만, 날짜 묶음, 누르면 그 화면) · 만들기 3줄 = 사업계획서 · 홈페이지 · 서류(대화 초안)
- *        서류 묶음은 아직 서버 메모리에만 있어(lib/talk/server.ts talkWorkStore) 목록 API 가 없다 — 운영 DB 표(work_boards)로 옮기는 PR 뒤에 더한다
+ *        서류 판은 운영 표 work_boards 에 있지만(lib/talk/server.ts talkWorkStore) 목록 API 는 아직 없다 · 올린 파일 내용은 서버 메모리뿐 — 목록은 따로 더한다
  *   초안 주소는 표의 열쇠만(?ask=) — 주소의 글을 초안으로 쓰지 않는다
  */
 const failures: string[] = [];
