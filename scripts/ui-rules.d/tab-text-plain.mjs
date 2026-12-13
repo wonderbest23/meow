@@ -8,12 +8,14 @@
  *   ④ 세 화면 모두 가로 넘침 없음
  *   ⑤ 사람 탭 묶음의 빈 상태(친구 칸 — 미리보기 시험 쿠키 syn_friends=1 · 친구가 없는 새 합성 계정) — 빈 줄은 짧은 사실 한 문장 · 되풀이 도움 문장 꼴(data/talk/card-text.json helper —
  *      '초대 링크를 보내 보세요' 같은 권유)이 아니다. 일 지도 빈 상태는 scripts/ui-rules.d/staff-map.mjs 가 같은 표로 잰다. 단위 규칙: scripts/rule-card-text-plain.test.ts 16
- * 합성 로그인(syn-1)으로 연다. 화면이 안 뜨면 '검사 못 함'으로 남긴다(빈 검사가 초록이 되지 않게).
+ * 이 규칙만 쓰는 새 합성 계정(EMPTY_UID)으로 연다 — 공용 계정 syn-1 에는 앞선 화면 규칙이 자료를 남겨(폴더 규칙은 이름 순: archive-miniapp 이 문서 · 그림 결과물을 만든다)
+ *   모음함 빈 상태가 나올 수 없었다(2026-12-13 PR 검사 '검사 못 함: 모음함 빈 상태가 없어요' · 규칙 시험 scripts/rule-screen-empty-scene-account.test.ts).
+ * 화면이 안 뜨면 '검사 못 함'으로 남긴다(빈 검사가 초록이 되지 않게).
  */
 import { readFileSync } from "node:fs";
 const HELPERS = JSON.parse(readFileSync(new URL("../../data/talk/card-text.json", import.meta.url), "utf8")).helper.map((row) => new RegExp(row.pattern, "i"));
-/** 사람 탭 친구 칸을 볼 새 합성 계정 — 다른 규칙(people-friends.mjs)이 친구를 맺는 syn-1 과 섞이지 않게 */
-const FRIENDS_EMPTY_UID = "syn-tab-text-plain";
+/** 빈 상태를 볼 새 합성 계정(이 규칙만 쓴다) — 다른 규칙이 결과물을 만드는(archive-miniapp) · 친구를 맺는(people-friends) syn-1 과 섞이지 않게 */
+const EMPTY_UID = "syn-tab-text-plain";
 
 function emptyLines([selector]) {
   const host = document.querySelector(selector);
@@ -48,12 +50,12 @@ function exploreRows() {
 
 export default async function tabTextPlain({ page, BASE, width, mobile, violations, sleep }) {
   if (!mobile || typeof page.waitForSelector !== "function") return;
-  await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=%2Fplan%2Ffiles`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+  await page.goto(`${BASE}/api/dev/synthetic-login?uid=${EMPTY_UID}&next=%2Fplan%2Ffiles`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
   for (const at of [width, 320]) {
     const bad = (text) => violations.push(`${at}px · 탭 글 규칙 · ${text}`);
     await page.setViewport({ width: at, height: 860, isMobile: true, hasTouch: true });
     const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    // ① 모음함 — 합성 계정은 만든 것이 없어 두 칸 모두 빈 상태
+    // ① 모음함 — 이 규칙만 쓰는 새 합성 계정은 만든 것이 없어 두 칸 모두 빈 상태
     await page.goto(`${BASE}/plan/files`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
     if (!(await page.waitForSelector("[data-files-empty-title]", { timeout: 20000 }).catch(() => null))) bad("검사 못 함: 모음함 빈 상태가 없어요");
     else {
@@ -85,8 +87,8 @@ export default async function tabTextPlain({ page, BASE, width, mobile, violatio
       if ((await over()) > 1) bad("찾아보기가 옆으로 넘쳐요");
     }
   }
-  // ⑤ 사람 탭 친구 칸 빈 상태 — 친구 · 요청이 없는 새 합성 계정
-  await page.goto(`${BASE}/api/dev/synthetic-login?uid=${FRIENDS_EMPTY_UID}&next=%2Fplan%2Fpeople`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+  // ⑤ 사람 탭 친구 칸 빈 상태 — 친구 · 요청이 없는 같은 새 합성 계정(시험 쿠키를 단 채로 다시 연다)
+  await page.goto(`${BASE}/api/dev/synthetic-login?uid=${EMPTY_UID}&next=%2Fplan%2Fpeople`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
   await page.evaluate(() => { document.cookie = "syn_friends=1; path=/; max-age=900"; }).catch(() => undefined);
   for (const at of [width, 320]) {
     const bad = (text) => violations.push(`${at}px · 탭 글 규칙 · ${text}`);

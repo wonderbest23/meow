@@ -11,6 +11,7 @@
  * 캡처 폴더를 주면 단계마다 그림을 남긴다(12-8-… · R-FILE-…).
  */
 import { mv } from "../lib/measured/index.mjs";
+import { seenText } from "./ui-rules-seen-text.mjs";
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const near = (a, b, d = 1.5) => Math.abs(a - b) <= d;
@@ -18,6 +19,14 @@ const near = (a, b, d = 1.5) => Math.abs(a - b) <= d;
 async function waitFor(page, fn, arg, timeout = 20000) {
   for (let spent = 0; spent < timeout; spent += 300) { const got = await page.evaluate(fn, arg).catch(() => null); if (got) return got; await sleep(300); }
   return null;
+}
+/**
+ * 주제 없는 '미니앱 만들어 줘'의 답 모양 — 말풍선 3개 · 둘째는 '예를 들면' + 번호 줄(참고 앱 실측 12-8). bubbles = 말풍선마다 화면 글(innerText)
+ * 화면 글에는 줄바꿈 묶음 글자('예를⍽들면')가 들어 있다 — 보이는 글(seenText)로 견준다(규칙 시험 scripts/rule-screen-text-seen.test.ts)
+ */
+export function topicAskShapeOk(bubbles) {
+  const seen = bubbles.map(seenText);
+  return seen.length === 3 && /^예를 들면/.test(seen[1]) && seen[1].split("\n").filter(line => /^\s*\d\.\s/.test(line) || /^\d\./.test(line.trim())).length >= 1;
 }
 /** 대화 화면에 들어가기 전에 AI 동의 — 동의 기록이 없으면 대화 화면 대신 동의 단계로 간다(scripts/ui-rules.d/ai-consent-step.mjs 가 본다) */
 const agree = page => page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => {});
@@ -50,7 +59,7 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
   want(sent, "'미니앱' 줄을 눌러도 손님 말 '미니앱 만들어 줘'가 저절로 보내지고 AI 답(말풍선 3개)이 오지 않았어요");
   if (sent) {
     want(sent.mine.filter(text => text === "미니앱 만들어 줘").length === 1, `저절로 보낸 말이 한 번이 아니에요(${sent.mine.join(" / ")})`);
-    want(sent.bubbles.length === 3 && /^예를 들면/.test(sent.bubbles[1]) && sent.bubbles[1].split("\n").filter(line => /^\s*\d\.\s/.test(line) || /^\d\./.test(line.trim())).length >= 1, `AI 답이 말풍선 3개('예를 들면' + 번호)가 아니에요 — ${JSON.stringify(sent.bubbles).slice(0, 200)}`);
+    want(topicAskShapeOk(sent.bubbles), `AI 답이 말풍선 3개('예를 들면' + 번호)가 아니에요 — ${JSON.stringify(sent.bubbles).slice(0, 200)}`);
     want(!sent.cards && !sent.chips, `주제를 묻는 답에 카드 ${sent.cards} · 보기 칩 ${sent.chips}`);
     want(!sent.draft, `입력창에 초안이 남았어요("${sent.draft}")`);
     await snap("12-8-b-바로보낸말-답3개");
