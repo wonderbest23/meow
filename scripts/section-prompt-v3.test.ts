@@ -135,12 +135,12 @@ assert.doesNotMatch(buildUserPrompt(base("market/personas")), /이 숫자라면 
 assert.doesNotMatch(executive, /이 계획의 결론과 가장 큰 위험을 말합니다/);
 assert.match(executive, /가장 큰 위험은 빼지 않되 첫 문단이 아니라 '## 지금 정할 것' 안의 지켜야 할 선으로 씁니다/);
 assert.match(executive, /가장 먼저 할 행동 하나를 걸리는 시간과 함께 씁니다/);
-// 표 아래에 시스템이 붙이는 문장(과세 유형 안내·본전에서 대표 몫 0원)은 본문에서 다시 쓰지 않는다
+// 표 아래에 시스템이 붙이는 문장(과세 유형 안내·본전(이익 0원)의 뜻)은 본문에서 다시 쓰지 않는다
 const money = buildUserPrompt(base("financials/expenses", { financialsMarkdown: "### 한 개에 실제 남는 돈\n| 항목 | 값 |" }));
-assert.match(money, /표 아래에는 시스템이 '알아본 뒤 채움' 칸[^\n]*과세 유형\(일반·간이·면세\) 안내, 본전에서 대표 몫이 0원[^\n]*본문은 이 문장들을 다시 쓰지 않고/);
+assert.match(money, /표 아래에는 시스템이 '알아본 뒤 채움' 칸[^\n]*과세 유형\(일반·간이·면세\) 안내, 본전\(이익 0원\)의 뜻[^\n]*본문은 이 문장들을 다시 쓰지 않고/);
 assert.match(money, /첫 소제목은 안전선을 이 사업의 단위로 보여 주며 넘기는 길로 쓰고[^\n]*'지켜야 할 선' 소제목 아래에 숫자 그대로 씁니다/);
-assert.match(system, /- 본전에서 대표 몫이 0원이라는 설명: '비용' 장\. .*계산 표 아래에 시스템이 이미 붙이므로 맡은 장의 본문은 이 문장을 다시 쓰지 않고/);
-assert.match(buildUserPrompt(base("summary/executive")), /이 장에서 쓰지 않는 말: [^\n]*본전에서 대표 몫이 0원이라는 설명\('비용' 장\)/);
+assert.match(system, /- 본전\(이익 0원\)의 뜻: '비용' 장\. .*계산 표 아래에 시스템이 이미 붙이므로 맡은 장의 본문은 이 문장을 다시 쓰지 않고/);
+assert.match(buildUserPrompt(base("summary/executive")), /이 장에서 쓰지 않는 말: [^\n]*본전\(이익 0원\)의 뜻\('비용' 장\)/);
 assert.match(roadmap, /과세 유형 전체 설명은 돈 숫자를 맡은 장의 계산 표 아래에 있으므로 다시 쓰지 않습니다/);
 // '(확인 필요)'는 꼭 필요한 값에만, 업종 기준값은 '(기준값)'
 assert.match(system, /'\(확인 필요\)' 표시는 문서 전체에서 세 번 안팎으로 줄입니다\. 한 장에는 많아야 한 번/);

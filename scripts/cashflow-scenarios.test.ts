@@ -51,7 +51,7 @@ assert.match(md, /아래 숫자는 낙관적인 쪽입니다/);
 assert.doesNotMatch(md, /확인 필요/);
 assert.match(md, /'알아본 뒤 채움' 칸이 채워지면 남는 돈이 줄고/);
 assert.match(md, /간이과세자는 업종에 따라 매출의 약 1\.5~4%/);
-assert.match(md, /본전에서 대표님이 가져가는 돈은 0원입니다\. 본전을 넘겨 1개 더 팔 때마다 약 2,491원이 대표님 몫으로 남습니다/);
+assert.match(md, /본전\(이익 0원\)은 사업 비용만 메우는 판매량입니다\. 본전을 넘겨 1개 더 팔 때마다 약 2,491원이 대표님 몫으로 남습니다/);
 assert.match(md, /### 세 가지 경우로 본 한 달/);
 assert.match(md, /하루 약 59개\(월 26일 영업 기준\)/, "daily businesses get the per-day line");
 assert.equal((md.match(/^\| \d+개월차 \|/gm) ?? []).length, 12, "12 monthly rows");
@@ -248,7 +248,7 @@ assert.match(cashflowReference(buildCashflowScenarios({ unitPrice: 3000, unitVar
   assert.equal(good.cumulative.findIndex(v => v >= 0) + 1, 6, "6개월차에 모자랐던 돈을 모두 메움");
   const dosirakMd = cashflowMarkdown(dosirak), dosirakRef = cashflowReference(dosirak);
   assert.match(dosirakMd, /### 네 가지 경우로 본 한 달/);
-  assert.match(dosirakMd, /대표 목표는 본전에 닿는 것이라 목표 경우의 대표 몫은 0원입니다/);
+  assert.match(dosirakMd, /목표 경우는 대표 목표대로 본전\(월 663개\)에 닿는 모습입니다\. 본전에서는 사업 비용만 메워 남는 돈이 거의 없고, 본전을 넘겨 돈이 남는 모습은 잘 되는 경우로 봅니다/);
   assert.match(dosirakMd, /잘 되는 경우\(본전의 1\.5배, 가정\)에는 월 995개\(하루 약 38개\)를 팔면 한 달 약 1,254,135원이 대표님 몫으로 남습니다/);
   assert.match(dosirakMd, /"title":"잘 되는 경우 통장 누적"/, "목표가 본전에서 멈추면 그래프는 잘 되는 경우");
   // 준비 예산 범위: 아래쪽으로 계산하고 위쪽 한도도 같은 식으로 — 30,000,000 − 7,500,000 − 2,500,000 − 7,484,184

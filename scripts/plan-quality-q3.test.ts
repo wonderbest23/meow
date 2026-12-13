@@ -65,7 +65,7 @@ async function main() {
     assert.match(table, /낙관적인 쪽입니다/);
     assert.doesNotMatch(table, /5,500원/, "the pre-VAT margin is not shown as what is left");
     // (나) 본전 하나, 대표 몫 한 줄, 생활비 계산 없음
-    assert.match(table, /본전에서 대표님이 가져가는 돈은 0원입니다\. 본전을 넘겨 1개 더 팔 때마다 약 4,682원이 대표님 몫으로 남습니다/);
+    assert.match(table, /본전\(이익 0원\)은 사업 비용만 메우는 판매량입니다\. 본전을 넘겨 1개 더 팔 때마다 약 4,682원이 대표님 몫으로 남습니다/);
     for (const text of [table, reference]) assert.doesNotMatch(text, /생활비까지|생활비선|준비 기간 생활비|1,800,000/);
     assert.match(reference, /- 손익분기: 월 321개/);
     assert.match(reference, /본전은 사업 비용\(월 고정비\)만 메우는 판매량 하나로 씁니다/);

@@ -5,7 +5,7 @@
  * 예전 12개월 표는 처리량 최대치(빵집이면 하루 120개)를 매일 다 판다고 계산해 '1월부터 매달 흑자'로 보였다.
  * 새로 시작하는 사업은 실제 판매량을 모르므로, 판매량 하나를 정하지 않고 대표가 입력한 값에서 나오는 세 경우를 나란히 본다.
  * - 조심스러운 경우: 본전 판매량의 절반(가정 — Start Up Loans 현금흐름 안내의 '판매는 보수적으로'를 숫자로 둔 것)
- * - 본전: 사업 비용(월 고정비)만 겨우 메우는 판매량. 이때 대표가 가져가는 돈은 0원이다
+ * - 본전: 사업 비용(월 고정비)만 겨우 메우는 판매량. 이때 이익은 0원이다 — 문서에는 '본전(이익 0원)'으로 쓴다(break-even-wording.ts)
  * - 목표 경우: 대표가 입력한 목표(예: '6개월 안에 월 매출 1,200만원')까지 첫 달 조심스러운 경우에서 매달 같은 폭으로 늘어난다고 가정
  * 모든 경우는 처리량 최대치를 넘지 않는다. 숫자는 여기서만 계산하고 AI는 인용·해석만 한다.
  *
@@ -234,7 +234,7 @@ export function cashflowTerms(shape: Pick<CashflowShape, "cycle" | "trade" | "se
   }
   return { volume: "판매량", sold: "판매", verb: "팔", capacity: "처리량", counted: "적은 수량", expect: "예상 구매", actual: "실제 판매 수", intent: "주문 의사" };
 }
-type Scenario = { key: "careful" | "breakeven" | "goal" | "good"; label: string; volumes: number[]; net: number[]; cumulative: number[] };
+export type Scenario = { key: "careful" | "breakeven" | "goal" | "good"; label: string; volumes: number[]; net: number[]; cumulative: number[] };
 export type CashflowScenarios = {
   unit: string; daily: boolean; /** 한 달 영업일(하루 환산의 기준) */ days: number; unitPrice: number; monthlyFixedCost: number;
   /** 판매가에 들어 있는 부가세(일반과세자, 판매가의 1/11) */
@@ -337,7 +337,9 @@ type DayBasis = { daily: boolean; days: number };
  */
 export const breakEvenPer = (monthly: number, periodsPerMonth: number) => Math.ceil(monthly / periodsPerMonth - 1e-9);
 /** up: 본전처럼 '이만큼은 넘어야 하는' 수면 올린다(breakEvenPer). 아니면 반올림한 어림값 — 둘 다 월 판매를 날로 나눈 평균이라 '약'을 붙인다 */
-const perDay = (basis: DayBasis, monthly: number, unit: string, wrap: (text: string) => string, up = false) => (basis.daily && monthly / basis.days >= 1 ? wrap(`하루 약 ${count(up ? breakEvenPer(monthly, basis.days) : monthly / basis.days, unit)}`) : "");
+/** 월 판매를 하루로 나눈 어림값(반올림) — 계획서 돈 장의 '(하루 약 ○개)'와 숫자 띠의 하루 판매가 이 함수 하나로 나눈다 */
+export const perDayCount = (monthly: number, days: number) => Math.round(monthly / days);
+const perDay = (basis: DayBasis, monthly: number, unit: string, wrap: (text: string) => string, up = false) => (basis.daily && monthly / basis.days >= 1 ? wrap(`하루 약 ${count(up ? breakEvenPer(monthly, basis.days) : perDayCount(monthly, basis.days), unit)}`) : "");
 const perWeek = (monthly: number, unit: string, up = false) => `일주일 약 ${count(up ? breakEvenPer(monthly, 4.3) : monthly / 4.3, unit)}`;
 /** 처리량 환산 문구('하루 20개 × 월 26일 영업')를 사업에 맞는 말로 */
 const dayWord = (result: { words: Words }, text: string) => text.replace(/월 (\d+)일 영업/g, (_whole, days: string) => `월 ${days}일 ${result.words.day}`);
@@ -549,7 +551,39 @@ export function buildCashflowScenarios(input: CashflowInputs): CashflowScenarios
 }
 
 const capacityShort = (result: CashflowScenarios) => !!result.capacity && result.capacity.volume < result.breakEven;
+
+/*
+ * 띠 경우 — 계획서에서 '몇 개 팔면 한 달에 얼마 남는지'를 한 가지로 말할 때 쓰는 경우 하나(2026-12-13 손님 눈 점검:
+ * 중고 명품 가방 계획서 맨 위 숫자 띠는 '한 달 31건 팔면 17만 원'(본전 + 1, 표에 없는 판매량)인데 본문은 '본전 30개 · 잘 되는 경우 39건이면 86만 원'이었다).
+ * 숫자 띠(MoneyStrip) · 돈 장 그래프 · 본문 참고 문장이 모두 이 함수가 고른 경우의 이름과 숫자를 쓴다.
+ * 잘 되는 경우(목표가 본전에서 멈출 때) → 목표 경우 → 운영 중인 사업은 지금 실적 그대로(조심스러운 경우). 없으면 null(처리량 최대치로도 본전에 못 미칠 때).
+ */
+export function headlineScenario(result: Pick<CashflowScenarios, "scenarios" | "operating">): Scenario | null {
+  return result.scenarios.find(s => s.key === "good") ?? result.scenarios.find(s => s.key === "goal") ?? (result.operating ? result.scenarios[0] : null);
+}
+/** 띠 경우의 숫자 — 마지막 달(목표에 닿은 달) 판매량과 한 달 남는 돈. daily: 돈 장의 '(하루 약 ○개)'와 같은 반올림(perDayCount), 하루 환산을 쓰지 않으면 null */
+export function headlineFigures(result: CashflowScenarios): { key: Scenario["key"]; label: string; volume: number; daily: number | null; net: number } | null {
+  const scenario = headlineScenario(result);
+  if (!scenario) return null;
+  const volume = scenario.volumes.at(-1)!;
+  return { key: scenario.key, label: scenario.label, volume, daily: result.daily && volume / result.days >= 1 ? perDayCount(volume, result.days) : null, net: scenario.net.at(-1)! };
+}
+/** 참고 문장의 띠 경우 줄 — 본문이 띠와 다른 판매량 · 다른 남는 돈을 새로 만들지 않게 */
+function headlineLine(result: CashflowScenarios): string {
+  const head = headlineFigures(result);
+  if (!head) return "";
+  return `- 계획서 맨 위 숫자 띠: ${head.label} — 월 ${count(head.volume, result.unit)}${head.daily != null ? `(하루 약 ${count(head.daily, result.unit)})` : ""}, 한 달에 ${won(head.net)}. 본문에서 '몇 ${result.unit} ${result.terms.verb === "팔" ? "팔면" : "이면"} 한 달에 얼마 남는지'를 한 가지로 말할 때는 이 경우 이름과 이 숫자를 그대로 씁니다. 표에 없는 숫자로 남는 돈을 새로 계산하지 않습니다.`;
+}
 const unitCostOf = (result: CashflowScenarios) => result.unitPrice - result.vat - result.contribution;
+
+/*
+ * 본전 줄의 근거 칸 — 본전은 1개·1건 단위로 올려 세므로 남는 돈 칸이 딱 0원이 아닐 때가 많다(망원동 카페: 1,315잔에 1,665원).
+ * 그 옆에 '이익 0원'이라고 쓰면 한 줄 안에서 숫자가 어긋난다(2026-12-13 손님 눈 점검) — 0원일 때만 '이익 0원', 아니면 올려 센 만큼 남는다고 그 숫자로.
+ */
+function breakEvenBasis(result: CashflowScenarios, s: Scenario): string {
+  const net = s.net.at(-1)!;
+  return `월 고정비를 겨우 메우는 ${result.terms.volume}${net === 0 ? ", 이익 0원" : `. 1${result.unit} 단위로 올려 세어 ${won(net)}이 남음`}`;
+}
 
 function scenarioBasis(result: CashflowScenarios, s: Scenario): string {
   if (s.key === "careful" && result.operating?.actualVolume != null) return `가정: 지금 실적(월 ${count(result.operating.actualVolume, result.unit)})이 그대로, 개선 효과 없음. 매출이 줄고 있으면 이보다 낮음`;
@@ -559,7 +593,7 @@ function scenarioBasis(result: CashflowScenarios, s: Scenario): string {
     const capped = !!result.capacity && last >= result.capacity.volume && last < Math.ceil(result.breakEven * GOOD_FACTOR);
     return `가정: ${result.decision.goLabel}의 ${GOOD_FACTOR}배${capped ? `(${result.terms.capacity} 최대치에서 멈춤)` : ""}, 조심스러운 경우의 반대쪽. ${months > 1 ? `${months}개월 동안 같은 폭으로 늘어남` : "첫 달부터"}`;
   }
-  if (s.key === "breakeven") return capacityShort(result) ? `${result.terms.capacity} 최대치로도 본전(월 ${count(result.breakEven, result.unit)})에 못 미침` : `월 고정비를 겨우 메우는 ${result.terms.volume}, 대표 몫 0원`;
+  if (s.key === "breakeven") return capacityShort(result) ? `${result.terms.capacity} 최대치로도 본전(월 ${count(result.breakEven, result.unit)})에 못 미침` : breakEvenBasis(result, s);
   return `대표 목표(${result.goal!.label ?? `월 매출 ${won(result.goal!.revenue)}`})까지 ${result.operating ? "지금 실적에서 " : ""}${result.goal!.months}개월 동안 같은 폭으로 는다고 가정`;
 }
 
@@ -656,9 +690,12 @@ function prepBasis(result: CashflowScenarios): string {
 /** 12주 장이 같은 개업 주차를 쓰게 하는 한 줄(참고 문장에만) */
 const openingLine = (result: CashflowScenarios) => (result.prep.openWeek == null ? "" : `개업(첫 판매) 주차: 12주 표·실행 요약도 ${result.prep.openWeek}주차${result.prep.startWeek > 1 && result.prep.startWeek < result.prep.openWeek ? `(계약 ${result.prep.startWeek}주차)` : ""}로 씁니다${result.prep.source === "goal" ? "(대표가 답한 개업 목표 기간)" : ""}.`);
 
-/** 본전이 '대표 수입 0원'이라는 것과 본전을 넘긴 뒤 대표 몫 — 입력 없이 계산되는 한 줄 */
+/*
+ * 본전(이익 0원)의 뜻과 본전을 넘긴 뒤 대표 몫 — 입력 없이 계산되는 한 줄.
+ * 예전 '본전에서 대표님이 가져가는 돈은 0원입니다'는 본전을 손해 보는 선처럼 읽혀 힘이 빠졌다(2026-12-13 손님 눈 점검) — '본전(이익 0원)' 한 가지 말로 쓴다.
+ */
 const ownerShareLine = (result: CashflowScenarios) =>
-  `본전은 사업 비용만 메우는 ${ira(result.terms.volume)}, 본전에서 대표님이 가져가는 돈은 0원입니다. 본전을 넘겨 1${result.unit} 더 ${result.terms.verb} 때마다 약 ${won(result.contribution)}이 대표님 몫으로 남습니다(소득세와 '${UNKNOWN_CELL}' 칸을 빼기 전).`;
+  `본전(이익 0원)은 사업 비용만 메우는 ${result.terms.volume}입니다. 본전을 넘겨 1${result.unit} 더 ${result.terms.verb} 때마다 약 ${won(result.contribution)}이 대표님 몫으로 남습니다(소득세와 '${UNKNOWN_CELL}' 칸을 빼기 전).`;
 
 /** 통장 흐름을 바로 읽히는 문장으로 — 표 아래 주석과 다른 장의 참고값에 같이 쓴다 */
 function cashflowFindings(result: CashflowScenarios, options: { reference?: boolean } = {}): string[] {
@@ -702,9 +739,9 @@ function cashflowFindings(result: CashflowScenarios, options: { reference?: bool
   const good = result.scenarios.find(s => s.key === "good");
   if (good) {
     const last = good.volumes.at(-1)!, share = good.net.at(-1)!, back = good.cumulative.findIndex(value => value >= 0);
-    // 목표가 본전(흑자·손익분기)이면 목표 경우의 대표 몫은 0원이다 — 대표 몫은 잘 되는 경우에서 읽는다고 한 줄로
-    if (goal && goal.volumes.at(-1)! <= result.breakEven) lines.push(`대표 목표는 본전에 닿는 것이라 목표 경우의 대표 몫은 0원입니다. 본전을 넘겨 대표 몫이 생기는 모습은 잘 되는 경우로 봅니다.`);
-    lines.push(`잘 되는 경우(본전의 ${GOOD_FACTOR}배, 가정)에는 월 ${count(last, result.unit)}${perDay(result, last, result.unit, text => `(${text})`)}${result.terms.verb === "팔" ? "를 팔면" : "이면"} 한 달 약 ${won(share)}이 대표님 몫으로 남습니다(소득세와 '${UNKNOWN_CELL}' 칸을 빼기 전). ${good.net[0] < 0 ? (back >= 0 ? `${back + 1}개월차에 그동안 모자랐던 돈을 모두 메웁니다.` : "12개월 안에 그동안 모자랐던 돈을 다 메우지는 못합니다.") : ""}`.trim());
+    // 목표가 본전(흑자·손익분기)이면 목표 경우는 본전에서 멈춘다 — 남는 돈은 잘 되는 경우에서 읽는다고 한 줄로('목표 경우의 대표 몫은 0원'은 쓰지 않는다, 2026-12-13)
+    if (goal && goal.volumes.at(-1)! <= result.breakEven) lines.push(`목표 경우는 대표 목표대로 본전(월 ${count(result.breakEven, result.unit)})에 닿는 모습입니다. 본전에서는 사업 비용만 메워 남는 돈이 거의 없고, 본전을 넘겨 돈이 남는 모습은 잘 되는 경우로 봅니다.`);
+    lines.push(`잘 되는 경우(본전의 ${GOOD_FACTOR}배, 가정)에는 월 ${count(last, result.unit)}${perDay(result, last, result.unit, text => `(${text})`)}${result.terms.verb === "팔" ? `${final(count(last, result.unit)) ? "을" : "를"} 팔면` : "이면"} 한 달 약 ${won(share)}이 대표님 몫으로 남습니다(소득세와 '${UNKNOWN_CELL}' 칸을 빼기 전). ${good.net[0] < 0 ? (back >= 0 ? `${back + 1}개월차에 그동안 모자랐던 돈을 모두 메웁니다.` : "12개월 안에 그동안 모자랐던 돈을 다 메우지는 못합니다.") : ""}`.trim());
   }
   if (capacityShort(result)) lines.push(`${result.terms.capacity} 최대치(${result.capacity!.note})를 ${result.terms.verb === "팔" ? "다 팔아도" : "다 채워도"} 본전에 못 미칩니다. 가격·고정비·${eul(result.terms.capacity)} 다시 봐야 합니다.`);
   // 표 아래에서는 보증금 나눠 적기 원칙(DEPOSIT_SPLIT) 바로 뒤에 붙인다(cashflowMarkdown)
@@ -751,7 +788,7 @@ function operatingDecisionLines(result: CashflowScenarios): string[] {
   const goal = result.scenarios.find(s => s.key === "goal");
   const now = actual != null ? `지금 실적(월 ${count(actual, unit)})` : "지난달 실적";
   return [
-    `판단 기준(${chapterRef("summary/roadmap")}에서 씀): 매달 실제 ${terms.sold} 수를 ${goal ? "목표 경우 월별 판매선, " : ""}${now}, 본전(월 ${count(result.breakEven, unit)})과 비교합니다. ${goal ? "목표선 이상이면 하던 개선을 이어 가며 넓히고, 목표선과 지금 실적 사이면 개선 방법을 바꿔 다시 시험합니다." : "지금 실적보다 늘면 하던 개선을 이어 가며 넓히고, 늘지 않으면 개선 방법을 바꿔 다시 시험합니다."} 지금 실적보다 줄면 손님 수·한 번에 쓰는 돈·판매 경로 가운데 어디서 줄었는지 먼저 나눠 봅니다. 본전 아래로 내려가는 달은 대표님 몫이 없으므로 월 고정비부터 다시 봅니다.`,
+    `판단 기준(${chapterRef("summary/roadmap")}에서 씀): 매달 실제 ${terms.sold} 수를 ${goal ? "목표 경우 월별 판매선, " : ""}${now}, 본전(월 ${count(result.breakEven, unit)})과 비교합니다. ${goal ? "목표선 이상이면 하던 개선을 이어 가며 넓히고, 목표선과 지금 실적 사이면 개선 방법을 바꿔 다시 시험합니다." : "지금 실적보다 늘면 하던 개선을 이어 가며 넓히고, 늘지 않으면 개선 방법을 바꿔 다시 시험합니다."} 지금 실적보다 줄면 손님 수·한 번에 쓰는 돈·판매 경로 가운데 어디서 줄었는지 먼저 나눠 봅니다. 본전 아래로 내려가는 달은 사업에서 돈이 모자라므로 월 고정비부터 다시 봅니다.`,
     result.budget != null
       ? `이번 개선에 쓸 돈(${won(result.budget)}) 안에서 실험마다 쓸 돈을 먼저 정하고, 실험 비용은 매달 나가는 돈과 따로 적어 늘어난 판매로 남은 돈과 나란히 비교합니다.`
       : "이번 개선에 쓸 돈은 아직 정하지 않았습니다(확인 필요). 실험마다 쓸 돈을 먼저 정하고, 매달 나가는 돈과 따로 적습니다.",
@@ -944,9 +981,9 @@ export function cashflowMarkdown(result: CashflowScenarios): string {
   const opening = result.budget != null && result.setupCost != null && !result.operating ? result.budget - result.setupCost - result.prepCost : null;
   const headLabel = opening != null ? "통장 잔고" : "통장 누적";
   const rows = Array.from({ length: 12 }, (_, i) => `| ${i + 1}개월차 | ${result.scenarios.map(s => won((opening ?? 0) + s.cumulative[i])).join(" | ")} |`);
-  const goal = result.scenarios.find(s => s.key === "goal");
-  // 그래프는 대표 몫이 생기는 경우를 보인다 — 목표가 본전에서 멈추면(흑자 목표) 잘 되는 경우로(2026-11-29: 목표 경우 그래프가 −373만 원에서 1년 내내 평평했다)
-  const shown = result.scenarios.find(s => s.key === "good") ?? goal;
+  // 그래프는 대표 몫이 생기는 경우를 보인다 — 목표가 본전에서 멈추면(흑자 목표) 잘 되는 경우로(2026-11-29: 목표 경우 그래프가 −373만 원에서 1년 내내 평평했다).
+  // 계획서 맨 위 숫자 띠와 같은 경우(headlineScenario) — 그래프 · 띠 · 본문이 한 경우를 말한다
+  const shown = headlineScenario(result);
   return [
     ...unitMarginMarkdown(result),
     "",
@@ -1013,6 +1050,7 @@ export function cashflowReference(result: CashflowScenarios, options: { basis?: 
     // 하루 환산(월 26일 영업 — 처리량 환산과 같은 가정): 실행 장이 '하루 몇 개면 바꾼다' 같은 판단 기준을 숫자를 지어내지 않고 세우게 한다
     perDay(result, result.breakEven, result.unit, text => `- 하루 환산(월 ${result.days}일 ${result.words.day} 가정): 본전 ${text}`, true),
     ...result.scenarios.map(s => `- ${s.label}(${scenarioBasis(result, s)}): 월 ${count(s.volumes.at(-1)!, result.unit)}${perDay(result, s.volumes.at(-1)!, result.unit, text => `(${text})`)}${s.volumes[0] !== s.volumes.at(-1) ? `, 첫 달 월 ${count(s.volumes[0], result.unit)}${perDay(result, s.volumes[0], result.unit, text => `(${text})`)}` : ""}, 한 달에 ${won(s.net.at(-1)!)}, 12개월 누적 ${won(s.cumulative.at(-1)!)}`),
+    headlineLine(result),
     ...cashflowFindings(result, { reference: true }).map(line => `- ${line}`),
     ...decisionLines(result).map(line => `- ${line}`),
     // 참고 문장은 중단선까지만 달수를 쓰고 잔액 0원까지는 한 마디로(중단선이 월 고정비 3개월분이라 최대 3개월 더) — intake-context 8,000자 상한
