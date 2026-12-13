@@ -330,6 +330,39 @@ async function main() {
     assert.match(engine, /cardSaidWhere\(final, \{[^}]*history: input\.history/, "엔진이 이 차례 기록을 넘긴다");
   });
 
+  await rule("13 자리 말 고치기는 가리키는 카드가 하나로 정해질 때만(종류 낱말 · 주제 · 그 카드에만 있는 동작 말, 또는 대화에 카드 종류가 하나뿐) — 못 정하면 고치지 않고 뺀다, '카드로 결제'는 화면 카드가 아니다", async () => {
+    const FACT = "위생교육은 먼저 받으셔야 해요.";
+    const SIGN_BEFORE: TalkHistoryTurn[] = [{ role: "user", text: "근로계약서 서명 받아 줘" }, { role: "assistant", text: "서명 링크를 만들었어요.\n(서명 링크 카드: 근로계약서 서명 요청 · 손님 답 기다림)" }];
+    const COMPARE_BEFORE: TalkHistoryTurn[] = [{ role: "user", text: "공유오피스 가격 알려 줘" }, { role: "assistant", text: "강남역 근처 가격이에요.\n(비교 카드: 강남역 공유오피스 가격 — A오피스 월 30만 원 · B오피스 월 35만 원)" }];
+    const BOTH = [...OLD_DOCS, ...COMPARE_BEFORE];
+    const cases: Array<[string, TalkHistoryTurn[], Step[], string, string]> = [
+      // ① 이 차례 서류 카드 · 앞 대화의 다른 종류 카드 — 동작 말(서명 · 비교)이 그 카드를 가리킨다: 예전 카드를 가리키는 맞는 말, 그대로
+      ["① 이 차례 서류 + 앞 서명 카드 · 서명", SIGN_BEFORE, [checklist()], "앞에서 띄운 카드를 눌러서 서명하세요.", "앞에서 띄운 카드를 눌러서 서명하세요."],
+      ["① 이 차례 서류 + 앞 비교 카드 · 비교", COMPARE_BEFORE, [checklist()], "앞에서 띄운 카드에서 비교를 볼 수 있어요.", "앞에서 띄운 카드에서 비교를 볼 수 있어요."],
+      ["① 이 차례 서류 + 앞 비교 카드 · 가장 싼 곳", COMPARE_BEFORE, [checklist()], "위에 띄운 카드에서 가장 싼 곳을 보세요.", "위에 띄운 카드에서 가장 싼 곳을 보세요."],
+      // 하나로 못 정함(이름 · 주제 · 동작 말 없음, 대화에 카드 종류 둘) — 이 차례 카드가 그 문장 아래에 있으면 고치지 않고 뺀다
+      ["이 차례 서류 + 앞 비교 · 못 정함", COMPARE_BEFORE, [checklist()], `${FACT} 위에 띄운 카드를 눌러 주세요.`, FACT],
+      // 대화에 카드 종류가 하나뿐이면 이름 없는 문장도 그 카드 — 고친다
+      ["이 차례 서류 + 앞 서류 · 하나뿐", OLD_DOCS, [checklist()], "위에 띄운 카드를 눌러 주세요.", "아래 카드를 눌러 주세요."],
+      // ② 카드 없는 차례 — '있어요'(서류 카드 단추)는 서류 카드를 가리킨다: 앞 대화가 비교 카드뿐이면 뺀다
+      ["② 앞 비교뿐 · '있어요'", COMPARE_BEFORE, [], `${FACT} 아래 카드에서 '있어요'를 눌러 주세요.`, FACT],
+      ["② 앞 서류 · 비교 둘 · 못 정함", BOTH, [], `${FACT} 아래 카드에서 확인해 주세요.`, FACT],
+      ["② 앞 비교뿐 · 가장 싼 곳(비교 카드 동작)", COMPARE_BEFORE, [], "아래 카드에서 가장 싼 곳을 확인해 주세요.", "위 카드에서 가장 싼 곳을 확인해 주세요."],
+      ["② 앞 서류 · 비교 둘 · '있어요'", BOTH, [], "아래 카드에서 '있어요'를 눌러 주세요.", "위 카드에서 '있어요'를 눌러 주세요."],
+      // ③ 결제 뜻의 '카드로 결제 · 계산 · 내다'는 화면 카드가 아니다 — 그대로
+      ["③ 서류 차례 · 위 카드로 결제", [], [checklist()], "위 카드로 결제하시면 포인트가 쌓여요.", "위 카드로 결제하시면 포인트가 쌓여요."],
+      ["③ 카드 없음 · 아래 카드로 결제", OLD_DOCS, [], "아래 카드로 결제하셔도 돼요.", "아래 카드로 결제하셔도 돼요."],
+      ["③ 서류 차례 · 이미 카드로 계산", [], [checklist()], "재료비는 이미 카드로 계산하셨어요.", "재료비는 이미 카드로 계산하셨어요."],
+      ["③ 서류 차례 · 앞에서 카드로 내신", [], [checklist()], "앞에서 카드로 내신 돈도 경비예요.", "앞에서 카드로 내신 돈도 경비예요."],
+    ];
+    const wrong: string[] = [];
+    for (const [label, history, steps, said, want] of cases) {
+      const got = await turn([...steps, { text: said }], { message: "알려 줘", history });
+      if (got.text !== want) wrong.push(`${label}: ${said} → ${JSON.stringify(got.text)}`);
+    }
+    assert.deepEqual(wrong, [], `${wrong.length}/${cases.length}칸이 어긋남 — ${wrong.join(" / ")}`);
+  });
+
   console.log(`\n${cells - failures.length}/${cells} cells passed`);
   if (failures.length) { console.log(`FAILED: ${failures.join(" | ")}`); process.exit(1); }
   console.log("rule-card-said-where: all cells passed");

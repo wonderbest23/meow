@@ -10,8 +10,9 @@ import { cardPlaces } from "./result-cards";
  *   첫 문장은 카드가 '위에 · 이미' 있다고 하고 셋째는 '새로 띄웠다'고 했다 — 서로 어긋나고 첫 문장은 방향이 틀렸다.
  *   계획서 카드만 이 규칙이 있었다(lib/talk/plan-optional.ts settle · #903) — 다른 카드를 낸 차례의 글은 아무도 보지 않았다.
  * 엔진이 이 차례에 나간 카드(도구 · 차례 끝 보장이 context.emit 으로 낸 모든 카드)와 그 자리(lib/talk/result-cards.ts cardPlaces — 화면과 같은 판정)를 넘긴다. 문장마다:
- *   ① 가리키는 카드 — '카드' 바로 앞 종류 이름(서류 카드 · 계획서 카드), 없으면 문장 주제(서류는 · 가격은 …), 그것도 없으면 이름 없는 카드(이 차례 카드 전부).
- *      '카드 매출 · 신용카드 · 카드 결제'는 화면 카드가 아니다(notCard).
+ *   ① 가리키는 카드 — '카드' 바로 앞 종류 이름(서류 카드 · 계획서 카드), 없으면 문장 주제(서류는 · 가격은 …), 없으면 그 카드에만 있는 동작 말(서류 카드 '있어요' · 서명 · 비교 · 가장 싼 곳 — 표 acts),
+ *      그것도 없으면 대화(이 차례 카드 + 앞 대화 기록)에 카드 종류가 딱 하나일 때 그 종류. 하나로 못 정하면 자리 말을 고치지 않는다 — 틀렸을 수 있는 자리 말이면 문장을 뺀다(엉뚱한 카드로 안내하지 않게).
+ *      '카드 매출 · 신용카드 · 카드 결제 · 카드로 결제 · 계산 · 내다'는 화면 카드가 아니다(notCard).
  *   ② 이 차례에 그 카드가 있다 — 그 카드가 모두 이 문장 아래에 그려지는데 '위에 · 앞에서 · 이미 · 아까 띄운 카드'라고 하면 틀린 말.
  *      카드가 문장보다 위에 그려지면(맡긴 일의 결과 표 · 가격 비교 첫 줄 아래 카드 뒤의 글) '위 카드'는 맞는 말 — 그대로.
  *      고치기: 카드가 어디 있는지만 말한 문장(한 마디 — 쉼표 · '…고' 같은 이음 없음 · 끝말이 '띄웠어요 · 정리해 두었어요 · 카드에 있어요')은 뺀다 — 그 문장이 말하는 것은 이 차례 카드가 그대로 보인다.
@@ -24,7 +25,7 @@ import { cardPlaces } from "./result-cards";
  * 번호 · 줄표 목록 줄은 건드리지 않는다(번호가 어긋나지 않게 — lib/talk/repeat-blocks.ts 와 같은 줄 표). 바뀐 것이 없으면 같은 글.
  * 규칙 시험: scripts/rule-card-said-where.test.ts(이 규칙) · scripts/rule-plan-card-this-turn.test.ts(계획서 카드 — earlier · shown 을 같이 쓴다)
  */
-type Kind = { names: string[]; cards: string[] };
+type Kind = { names: string[]; cards: string[]; acts: string[] };
 type Table = {
   earlier: string; shown: string; earlierMore: string; notCard: string; card: string; nameBefore: string; topic: string;
   shownBare: string; aboveAdn: string; aboveNear: string; abovePred: string; abovePlace: string; later: string; belowNear: string; belowAdn: string; belowNow: string; nowPred: string; past: string; will: string; pureEnd: string; joiner: string;
@@ -46,6 +47,8 @@ const cardKey = (card: TalkCard) => (card.kind === "result" ? `result:${card.wha
 const kindOfCard = (card: TalkCard) => KIND_OF_CARD.get(cardKey(card)) ?? cardKey(card);
 /** 카드의 종류 줄 열쇠(표 kinds) — 규칙 시험이 기록 줄 읽기를 맞춰 본다 */
 export const cardGroup = kindOfCard;
+/** 그 카드에만 있는 동작 말(서류 카드 '있어요' · 서명 · 비교 · 가장 싼 곳) → 종류 */
+const ACTS = Object.entries(TABLE.kinds).flatMap(([kind, row]) => row.acts.map((word) => [new RegExp(word), kind] as const));
 const NAMES = [...KIND_OF_NAME.keys()].sort((a, b) => b.length - a.length).map((name) => [...name].join("\\s*")).join("|");
 const fill = (pattern: string) => pattern
   .replace(/\{card\}/g, TABLE.card).replace(/\{names\}/g, NAMES)
@@ -69,6 +72,16 @@ function kindsOf(sentence: string): Set<string> | null {
   if (named.size) return named;
   for (const hit of sentence.matchAll(TOPIC)) named.add(KIND_OF_NAME.get(flat(hit.groups?.name ?? "")) ?? "");
   return named.size ? named : null;
+}
+/**
+ * 문장이 가리키는 카드 종류 하나 — 종류 낱말 · 주제(kindsOf), 없으면 그 카드에만 있는 동작 말(acts), 그것도 없으면 대화(이 차례 카드 + 앞 대화 기록)에 카드 종류가 딱 하나일 때 그 종류.
+ * 여러 종류를 가리키거나 하나로 못 정하면 null — 자리 말을 고치지 않는다(엉뚱한 카드로 안내하지 않게)
+ */
+function pointedKind(sentence: string, cards: readonly TalkCard[], earlier: Set<string>): string | null {
+  const said = kindsOf(sentence) ?? (() => { const acted = new Set(ACTS.filter(([word]) => word.test(sentence)).map(([, kind]) => kind)); return acted.size ? acted : null; })();
+  if (said) return said.size === 1 ? [...said][0]! : null;
+  const all = new Set([...cards.map(kindOfCard), ...earlier]);
+  return all.size === 1 ? [...all][0]! : null;
 }
 const test = (pattern: RegExp, text: string) => { pattern.lastIndex = 0; const hit = pattern.test(text); pattern.lastIndex = 0; return hit; };
 /** '위에 · 앞에서 · 이미 띄운 카드' · '위 카드' · '카드는 앞에서 띄웠어요' · '지난번 카드로 정리했어요' · '카드는 위에 있어요' */
@@ -119,26 +132,30 @@ type Verdict = { keep: true } | { drop: true } | { text: string };
 function judge(sentence: string, at: number, cards: readonly TalkCard[], places: Map<TalkCard, number>, earlier: Set<string>): Verdict {
   const holes: string[] = [];
   const scrub = sentence.replace(NOT_CARD, (word) => { holes.push(word); return HOLE; });
+  const restore = (text: string) => text.replace(new RegExp(HOLE, "g"), () => holes.shift() ?? "");
   // '카드' 낱말 없이 '서류는 앞에서 이미 띄워 드렸어요' — 주제가 카드 종류이고 '띄우다'(이 앱에서 카드를 내는 말)일 때만 카드 문장으로 본다
   const bare = !scrub.includes("카드");
   if (bare && !SHOWN_BARE.test(scrub)) return { keep: true };
-  const kinds = kindsOf(scrub);
-  if (bare && !kinds) return { keep: true };
-  const targets = kinds ? cards.filter((card) => kinds.has(kindOfCard(card))) : [...cards];
-  if (targets.length) {
-    // ② 이 차례에 그 카드가 있다 — 모두 이 문장 아래에 그려질 때만 '위 · 앞 · 이미'가 틀린 말
-    if (!saysAbove(scrub) || !targets.every((card) => (places.get(card) ?? Number.POSITIVE_INFINITY) > at)) return { keep: true };
-    if (onlySaysWhere(scrub)) return { drop: true };
-    return { text: moveBelow(scrub).replace(new RegExp(HOLE, "g"), () => holes.shift() ?? "") };
+  if (bare && !kindsOf(scrub)) return { keep: true };
+  const kind = pointedKind(scrub, cards, earlier);
+  const below = (card: TalkCard) => (places.get(card) ?? Number.POSITIVE_INFINITY) > at;
+  const here = kind === null ? [] : cards.filter((card) => kindOfCard(card) === kind);
+  if (saysAbove(scrub)) {
+    // 하나로 못 정함 — 이 차례 카드가 이 문장 아래에 있으면 '위 · 앞'이 틀렸을 수 있다: 엉뚱한 카드로 고치지 않고 뺀다. 이 차례 카드가 없거나 모두 위면 그대로(예전 · 위 카드)
+    if (kind === null) return cards.some(below) ? { drop: true } : { keep: true };
+    // ② 이 차례에 그 카드가 있고 모두 이 문장 아래 — '위 · 앞 · 이미'가 틀린 말: 어디 있는지만 말한 문장은 빼고, 아니면 자리 말만 '아래'로
+    if (!here.length || !here.every(below)) return { keep: true };
+    return onlySaysWhere(scrub) ? { drop: true } : { text: restore(moveBelow(scrub)) };
   }
-  // ③ 이 차례에 그 카드가 없다 — '앞 · 위에 띄운 카드'는 예전 카드일 수 있어 그대로, '새로 · 방금 띄웠어요 · 띄울게요'(지금 냈다는 말)는 뺀다
-  if (saysAbove(scrub)) return { keep: true };
-  if (saysShownNow(scrub)) return { drop: true };
+  if (here.length) return { keep: true };
+  // ③ 이 차례에 그 카드가 없다(또는 하나로 못 정함) — '새로 · 방금 띄웠어요 · 띄울게요'(지금 냈다는 말)는 뺀다. 못 정해도 이 차례에 카드가 있으면 맞는 말일 수 있다 — 그대로
+  if (saysShownNow(scrub)) return kind === null && cards.length ? { keep: true } : { drop: true };
   if (!saysBelow(scrub)) return { keep: true };
-  // 자리만 '아래'라고 한 문장 — 앞 대화에 그 종류 카드가 있으면 그 카드는 위에 있다: 할 일을 알려 주는 말이면 자리 말만 '위'로, 없으면 뺀다
-  const before = kinds ? [...kinds].some((kind) => earlier.has(kind)) : earlier.size > 0;
-  if (!before || onlySaysWhere(scrub)) return { drop: true };
-  return { text: moveAbove(scrub).replace(new RegExp(HOLE, "g"), () => holes.shift() ?? "") };
+  // 자리만 '아래'라고 한 문장 — 못 정하면 이 차례 카드가 이 문장 아래에 있을 때만 그대로, 아니면 뺀다.
+  // 정해졌는데 이 차례에 없으면 앞 대화에 그 종류 카드가 있을 때만 그 카드(위)를 가리킨다: 할 일을 알려 주는 말이면 자리 말만 '위'로, 없으면 뺀다
+  if (kind === null) return cards.some(below) ? { keep: true } : { drop: true };
+  if (!earlier.has(kind) || onlySaysWhere(scrub)) return { drop: true };
+  return { text: restore(moveAbove(scrub)) };
 }
 
 /** 그 카드를 낸 차례의 글이 비었을 때 한 줄 — 표의 그 카드 줄, 없으면 기본 줄(카드 열쇠: kind · result 는 result:what) */
