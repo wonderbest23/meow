@@ -49,15 +49,17 @@ export function dropRepeatedBlocks(text: string): string {
  *   ① 문장마다 뜻 열쇠 — 괄호 안 말 · 굵게 표시를 빼고, 군말을 빼고, 낱말 끝 조사를 떼고, 마지막 낱말은 끝말을 떼서 띄어 쓰기 없이 잇는다(묻는 말은 '?'를 앞에).
  *      같은 열쇠(minKeyChars 이상)면 같은 내용이다 — 괄호로 덧붙인 말 · 조사 · 끝말 · 띄어쓰기 · '꼭' 같은 군말만 다른 다시 씀. 낱말 하나 · 숫자 · '없'이 다르면 다른 문장.
  *   ② 같은 내용이면 나중에 말한 자리 하나만 남긴다 — 도구 뒤 글은 도구 결과를 보고 쓴 답이라 그 덩어리를 그대로 두고, 앞서 미리 한 말을 뺀다(묻는 말로 끝나는 차례 모양도 그대로).
- *      글은 더 자세한 쪽 — 앞 문장에만 괄호 말이 있으면 그 글을 나중 자리에 쓴다. 괄호 말이 둘 다 있고 서로 들지 않으면 다른 문장으로 둔다.
- *   ③ '할게요'(will) 뒤에 같은 대상의 '했어요'(did)가 오면 '할게요'를 뺀다 — 대상은 동사 마디를 뺀 열쇠 낱말에서 '카드 · 목록 · 다시' 같은 보이기 말을 뺀 것.
- *      대상이 없는 '할게요'('찾아볼게요.')는 같은 동사의 '했어요'('…를 찾아봤어요')와만 짝짓는다(대상이 없으면 동사가 무엇인지를 가린다).
+ *      괄호 말: 한쪽에만 있으면 합쳐 괄호 붙은 글을 나중 자리에 쓴다(운영 사례 '(6시간)'). 둘 다 있으면 낱말(공백 · 쉼표 · 가운뎃점으로 나눔)이
+ *      모두 같을 때만 같은 문장이다 — 숫자는 정확히 같은 수('6시간' · '16시간', '3일' · '13일'은 다름), 낱말이 하나라도 더 있으면('5년' · '5년, 거치 2년') 둘 다 둔다.
+ *   ③ '할게요'(will) 뒤에 같은 동작 · 같은 대상의 '했어요'(did)가 오면 '할게요'를 뺀다.
+ *      같은 동작: 동사 마디의 앞머리가 같은 묶음(verbFamilies — 보여 주기 · 찾기 · 확인 · 만들기 · 비교). 묶음이 다르면('만들어 드릴게요' · '확인했어요') 둘 다 남는다.
+ *      같은 대상: 동사 마디를 뺀 열쇠 낱말에서 '카드 · 목록 · 다시' 같은 보이기 말을 뺀 것이 한쪽에 다 든다. 대상이 없는 '할게요'('찾아볼게요.')는 같은 묶음이면 짝.
  *      조건이 붙은 '할게요'('원하시면 · 알려 주시면 … 해 드릴게요')는 다음 차례 약속이라 짝짓지 않는다.
  *   번호 · 줄표 목록 줄은 건드리지 않는다(번호가 어긋나지 않게). 언제나 한 문장은 남는다(빈 글이 되면 원래 글).
  * 쓰는 곳: 엔진 확정 답의 마지막 고치기(lib/talk/engine.ts close) — 확정 답이 화면 말 · 기록을 바꾸므로 흐르는 동안 앞 말풍선에 보였던 글도 같은 길로 고쳐진다.
  * 규칙 시험: scripts/rule-one-turn-no-repeat.test.ts
  */
-type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; will: string; did: string; condition: string; list: string };
+type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; will: string; did: string; verbFamilies: Record<string, string[]>; condition: string; list: string };
 const SENTENCES = (raw as unknown as { sentences: SentenceTable }).sentences;
 const longestFirst = (list: readonly string[]) => [...list].sort((a, b) => b.length - a.length);
 const PARTICLES = longestFirst(SENTENCES.particles), ENDINGS = longestFirst(SENTENCES.endings);
@@ -73,8 +75,11 @@ function keyWords(sentence: string, predicate = true): string[] {
   const words = plainMarks(sentence).replace(PAREN, "").split(WORD_BREAK).filter((word) => word && !FILLERS.has(word));
   return words.map((word, index) => (predicate && index === words.length - 1 ? stripEnding(word) : stripParticle(word))).filter(Boolean);
 }
-/** 괄호 안 말(공백 뺌) — 같은 내용 가운데 더 자세한 쪽을 고른다 */
-const detailOf = (sentence: string) => (plainMarks(sentence).match(PAREN) ?? []).map((part) => part.replace(/[\s()（）]/g, "")).join("|");
+/** 괄호 안 말 — 괄호마다 낱말(공백 · 쉼표 · 가운뎃점 · 빗금으로 나눔)을 한 칸 띄워 잇는다. 두 문장의 이 값이 글자 그대로 같을 때만 같은 괄호(숫자도 정확히) */
+const detailOf = (sentence: string) => (plainMarks(sentence).match(PAREN) ?? []).map((part) => part.slice(1, -1).split(/[\s,，·、/]+/).filter(Boolean).join(" ")).filter(Boolean).join("|");
+/** 동작 묶음 — 동사 마디(will · did 가 맞은 글)의 앞머리로 고른다. 묶음이 없으면 빈 글(짝짓지 않음) */
+const FAMILIES = Object.entries(SENTENCES.verbFamilies).flatMap(([family, heads]) => heads.map((head) => [head, family] as const)).sort((a, b) => b[0].length - a[0].length);
+export const verbFamily = (verb: string): string => FAMILIES.find(([head]) => verb.trim().startsWith(head))?.[1] ?? "";
 /** 할게요 · 했어요의 대상 — 동사 마디를 뺀 열쇠 낱말에서 보이기 말을 뺀 것 */
 const objectOf = (sentence: string, verb: RegExp) => new Set(keyWords(plainMarks(sentence).trim().replace(verb, ""), false).filter((word) => !SHOW_WORDS.has(word)));
 const within = (small: ReadonlySet<string>, big: ReadonlySet<string>) => [...small].every((word) => big.has(word));
@@ -82,35 +87,35 @@ const within = (small: ReadonlySet<string>, big: ReadonlySet<string>) => [...sma
 /** 한 차례 글에서 같은 내용의 문장을 한 번만 — 바뀐 것이 없으면 같은 글 */
 export function dropRepeatedSentences(text: string): string {
   if (!text.trim()) return text;
-  type Unit = { text: string; key: string; detail: string; will: Set<string> | null; verb: string; dropped: boolean };
+  type Unit = { text: string; key: string; detail: string; will: Set<string> | null; family: string; dropped: boolean };
   const lines = text.split("\n").map((line) => {
     if (!line.trim() || LIST_LINE.test(line)) return { lead: "", units: null as Unit[] | null, line };
     const lead = line.match(/^\s*/)?.[0] ?? "";
     return { lead, line, units: line.trim().split(/(?<=[.!?。])\s+/).map((sentence): Unit => {
       const words = keyWords(sentence), key = words.join(""), will = WILL.exec(plainMarks(sentence).trim());
-      return { text: sentence, key: key.length >= SENTENCES.minKeyChars ? `${/[?？]\s*$/.test(sentence) ? "?" : ""}${key}` : "", detail: detailOf(sentence), will: will && !CONDITION.test(sentence) ? objectOf(sentence, WILL) : null, verb: will?.[0].trim()[0] ?? "", dropped: false };
+      return { text: sentence, key: key.length >= SENTENCES.minKeyChars ? `${/[?？]\s*$/.test(sentence) ? "?" : ""}${key}` : "", detail: detailOf(sentence), will: will && !CONDITION.test(sentence) ? objectOf(sentence, WILL) : null, family: will ? verbFamily(will[0]) : "", dropped: false };
     }) };
   });
   let changed = false;
   const seen: Unit[] = [];
   for (const unit of lines.flatMap((line) => line.units ?? [])) {
-    // ①② 같은 내용 — 앞 문장을 빼고 이 자리에 더 자세한 글
+    // ①② 같은 내용 — 앞 문장을 빼고 이 자리에 더 자세한 글. 괄호 말이 둘 다 있으면 낱말이 모두 같을 때만
     if (unit.key) {
       for (const before of seen) {
         if (before.dropped || before.key !== unit.key) continue;
-        if (before.detail && unit.detail && !before.detail.includes(unit.detail) && !unit.detail.includes(before.detail)) continue;
-        if (before.detail.length > unit.detail.length) { unit.text = before.text; unit.detail = before.detail; changed = true; }
+        if (before.detail && unit.detail && before.detail !== unit.detail) continue;
+        if (before.detail && !unit.detail) { unit.text = before.text; unit.detail = before.detail; }
         before.dropped = true; changed = true;
       }
     }
-    // ③ 같은 대상의 '할게요' 뒤 '했어요' — 앞의 '할게요'를 뺀다. 대상이 없는 '할게요'('찾아볼게요.')는 같은 동사(첫 글자)의 '했어요'와만
+    // ③ 같은 동작 · 같은 대상의 '할게요' 뒤 '했어요' — 앞의 '할게요'를 뺀다(대상이 없는 '할게요'는 같은 동작이면)
     const done = DID.exec(plainMarks(unit.text).trim());
-    if (done) {
-      const did = objectOf(unit.text, DID), verb = done[0].trim()[0];
+    const family = done ? verbFamily(done[0]) : "";
+    if (done && family) {
+      const did = objectOf(unit.text, DID);
       for (const before of seen) {
-        if (before.dropped || !before.will) continue;
-        const same = before.will.size ? within(before.will, did) || (did.size > 0 && within(did, before.will)) : before.verb === verb;
-        if (same) { before.dropped = true; changed = true; }
+        if (before.dropped || !before.will || before.family !== family) continue;
+        if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will))) { before.dropped = true; changed = true; }
       }
     }
     seen.push(unit);
