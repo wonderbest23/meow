@@ -35,6 +35,9 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *      남는 사실이 있으면 빼지 않음 · 자리 낱말만 바꿈(위에 띄운 → 아래에 띄운, 앞에서 이미 → 아래에)
  *   18 독립 대조 5차 — 조건 · 나중 말이 붙은 약속('알려 주시면 아래에 카드로 정리해 드릴게요')은 지금 있는 카드에 대한 말이 아니다: 그대로(이미 담았다는 끝말이면 판정) ·
  *      기록이 상한(TALK_LIMITS.historyTurns)만큼 차면 더 오래된 카드가 잘렸을 수 있다: 위쪽 후보 '없음'은 모름 — 그대로
+ *   19 독립 대조 6차 — 기록 한 차례 글 자르기(TALK_LIMITS.historyText)는 카드 줄을 남기고 본문 가운데를 줄인다(서비스 · 엔진 · 모델이 같은 기록) · 그래도 카드 줄을 잃었을 수 있는 차례가 있으면 위쪽 '없음'은 모름
+ *   20 카드 이름은 더 긴 이름이 먼저 — 기록 줄 머리의 카드 이름(서명 링크 카드 · 연결 안내 카드 …)은 그 머리의 종류로 읽힌다 · 서명 카드를 낸 차례의 '서명 링크 카드를 띄웠어요'는 그대로
+ *   21 화면 카드가 아닌 카드 이름(명함 · 포인트 · 멤버십 · 적립 · 쿠폰 · 교통 · 기프트 카드 · 카드뉴스) — 카드 자리 표 notCard 와 계획서 표 otherCard 둘 다, 두 표가 어긋나지 않게
  */
 const failures: string[] = [];
 let cells = 0;
@@ -499,6 +502,107 @@ async function main() {
     assert.deepEqual(wrong, [], `${wrong.length}/${cases.length}가지 어긋남 — ${wrong.join(" / ")}`);
     const guard = readFileSync(new URL("../lib/talk/card-said-where.ts", import.meta.url), "utf8");
     assert.match(guard, /TALK_LIMITS\.historyTurns/, "기록 상한은 엔진이 쓰는 값(lib/talk/config.ts TALK_LIMITS.historyTurns)에서 읽는다 — 숫자를 새로 적지 않는다");
+  });
+
+  await rule("19 기록 한 차례 글 자르기는 카드 줄을 남기고 본문 가운데를 줄인다 — 서비스 · 엔진 · 모델이 같은 기록을 보고, 긴 답 끝의 카드 줄이 남아 '앞에서 띄운 카드' · '승인 카드는 위에 떠 있어요'가 그대로 · 그래도 카드 줄을 잃었을 수 있는 차례가 있으면 위쪽 '없음'은 모름", async () => {
+    const { TALK_LIMITS } = await import("../lib/talk/config");
+    const { parseTalkRequest } = await import("../lib/talk/service");
+    const { talkMessages } = await import("../lib/talk/engine");
+    const LONG = "카페 창업 이야기를 길게 이어서 드렸어요. ".repeat(Math.ceil(TALK_LIMITS.historyText / 20) + 20);
+    assert.ok(LONG.length > TALK_LIMITS.historyText, "본문이 한 차례 글 상한보다 길다");
+    const LINES: Record<string, string> = {
+      documents: OLD_DOCS[1]!.text.split("\n")[1]!,
+      approval: "(승인 카드: 홈택스 신고 제출 — 이대로 제출할까요? → 손님 답: 제출)",
+      compare: "(비교 카드: 강남역 공유오피스 가격 — A오피스 월 30만 원 · B오피스 월 35만 원)",
+    };
+    const parsed = (line: string) => parseTalkRequest({ message: "알려 줘", history: [{ role: "user", text: "길게 알려 줘" }, { role: "assistant", text: `${LONG}\n${line}` }] });
+    const lost: string[] = [];
+    for (const [kind, line] of Object.entries(LINES)) {
+      const request = parsed(line);
+      const text = request?.history[1]?.text ?? "";
+      if (text.length > TALK_LIMITS.historyText) lost.push(`${kind}: 길이 ${text.length}`);
+      if (!text.includes(line)) lost.push(`${kind}: 서비스가 카드 줄을 잘랐다`);
+      if (!text.startsWith(LONG.slice(0, 20))) lost.push(`${kind}: 본문 앞이 사라졌다`);
+      const seen = talkMessages({ message: "알려 줘", history: request?.history ?? [], state: "" }).map((message) => JSON.stringify(message.content)).join("\n");
+      if (!seen.includes(line.slice(0, 12))) lost.push(`${kind}: 모델이 카드 줄을 못 본다`);
+    }
+    assert.deepEqual(lost, [], "긴 답 끝의 카드 줄");
+    const wrong: string[] = [];
+    const cases: Array<[string, TalkHistoryTurn[], string]> = [
+      ["긴 답 + 서류 카드 줄 · 앞에서 띄운 카드", parsed(LINES.documents!)!.history, "앞에서 띄운 카드를 눌러 주세요."],
+      ["긴 답 + 승인 카드 줄 · 승인 카드는 위에 떠 있어요", parsed(LINES.approval!)!.history, "승인 카드는 위에 떠 있어요."],
+      // 그래도 카드 줄을 잃었을 수 있는 차례(상한에서 그냥 잘린 글 — 표시 없음)가 있으면 위쪽 '없음'은 모름: 그대로
+      ["상한에서 잘린 차례 · 앞에서 띄운 카드", [{ role: "user", text: "길게 알려 줘" }, { role: "assistant", text: LONG.slice(0, TALK_LIMITS.historyText) }], "앞에서 띄운 카드를 눌러 주세요."],
+    ];
+    for (const [label, history, said] of cases) {
+      const got = await turn([{ text: said }], { message: "알려 줘", history });
+      if (got.text !== said) wrong.push(`${label}: ${said} → ${JSON.stringify(got.text)}`);
+    }
+    assert.deepEqual(wrong, [], `${wrong.length}/${cases.length}가지 어긋남 — ${wrong.join(" / ")}`);
+    // 숫자는 한 곳(lib/talk/config.ts TALK_LIMITS.historyText) — 서비스 · 엔진은 그냥 자르지 않고 카드 줄을 남기는 자르기를 쓴다
+    for (const file of ["../lib/talk/service.ts", "../lib/talk/engine.ts"]) {
+      const code = readFileSync(new URL(file, import.meta.url), "utf8");
+      assert.doesNotMatch(code, /\.slice\(0,\s*TALK_LIMITS\.historyText\)/, `${file}: 기록 글을 앞에서부터 잘라 카드 줄을 잃는다`);
+      assert.match(code, /clipHistoryText\(/, `${file}: 카드 줄을 남기는 자르기(clipHistoryText)를 쓰지 않는다`);
+    }
+  });
+
+  await rule("20 카드 이름은 더 긴 이름이 먼저 — 기록 줄 머리의 카드 이름(서명 링크 카드 · 연결 안내 카드 · 화면 넘겨받기 카드 …)은 그 머리의 종류로 읽힌다 · 서명 카드를 낸 차례의 '서명 링크 카드를 띄웠어요 · 띄울게요'는 그대로", async () => {
+    const { kindsSaid } = await import("../lib/talk/card-said-where") as unknown as { kindsSaid: (sentence: string) => Set<string> | null };
+    const table = JSON.parse(readFileSync(new URL("../data/talk/card-said-where.json", import.meta.url), "utf8")) as { history: { heads: Array<[string, string]> } };
+    const misread: string[] = [];
+    for (const [mark, kind] of table.history.heads) {
+      const name = mark.replace(/^\(/, "").replace(/:$/, "").trim();
+      if (!name.endsWith("카드")) continue;
+      const read = kindsSaid(`${name}를 띄웠어요.`);
+      if (!read || read.size !== 1 || !read.has(kind)) misread.push(`${name} → ${read ? [...read].join(",") : "(못 읽음)"} (기대 ${kind})`);
+    }
+    assert.deepEqual(misread, [], "기록 줄 머리의 카드 이름이 다른 종류로 읽힌다");
+    const samples = JSON.parse(readFileSync(new URL("../lib/talk/card-fixture-samples.json", import.meta.url), "utf8")) as { sign: TalkCard };
+    const signTool: TalkTool = {
+      name: "fake_sign", status: "ready", activity: STATUS_WORDS.command, when: "test", description: "test", input_schema: { type: "object", properties: {} },
+      async run(context, _input, callId) { context.emit({ type: "card", card: { ...samples.sign, id: callId } as TalkCard }); return { shown: true }; },
+    };
+    // 카드 자리 규칙 — 서명 카드가 이 차례에 있으면 '서명 링크 카드를 띄웠어요 · 띄울게요'는 맞는 말(링크 종류로 읽어 빼지 않는다)
+    const { cardSaidWhere } = await import("../lib/talk/card-said-where");
+    for (const said of ["서명 링크 카드를 띄웠어요. 김가나님이 서명하면 알려 드릴게요.", "서명 링크 카드를 띄울게요."]) {
+      assert.equal(cardSaidWhere(said, { cards: [samples.sign] }), said, `카드 자리 규칙 — ${said}`);
+    }
+    // 엔진까지 — '띄웠어요'(이미 한 일)는 카드를 띄웠다는 되풀이 문장 규칙(data/talk/customer-words.json cardNarration)이 따로 뺀다: 이 칸은 약속 문장으로 본다
+    const wrong: string[] = [];
+    for (const said of ["서명 링크 카드를 띄울게요. 김가나님이 서명하면 알려 드릴게요."]) {
+      const events: TalkEvent[] = [];
+      let at = 0;
+      const steps: Step[] = [call("fake_sign"), { text: said }];
+      const context = { ownerHash: "rule-card-said-where", planId: null, said: ["서명 받아 줘"], history: [], store: { async loadPlan() { return null; }, async save() { return {}; } } as unknown as TalkToolContext["store"], remoteAvailable: false, now: () => NOW, emit: (event: TalkEvent) => events.push(event) } as TalkToolContext;
+      const model: TalkModel = async (request) => { const step = steps[at++] ?? {}; if (step.text) request.onText(step.text); return result(step); };
+      await runTalkTurn({ message: "서명 받아 줘", history: [], state: "[상태]" }, { model, system: "s", tools: [...TALK_TOOLS, signTool], context, maxSteps: 6 });
+      const final = events.findLast((event): event is Extract<TalkEvent, { type: "assistant" }> => event.type === "assistant");
+      assert.equal(events.filter((event) => event.type === "card").length, 1, "서명 카드가 이 차례에");
+      if (final?.text !== said) wrong.push(`${said} → ${JSON.stringify(final?.text)}`);
+    }
+    assert.deepEqual(wrong, [], `서명 카드를 낸 차례 — ${wrong.join(" / ")}`);
+  });
+
+  await rule("21 화면 카드가 아닌 카드 이름(명함 · 포인트 · 멤버십 · 적립 · 쿠폰 · 교통 · 기프트 카드 · 카드뉴스) — 카드 없는 차례의 '명함 카드에 연락처를 담았어요'는 그대로 · 카드 자리 표 notCard 와 계획서 표 otherCard 둘 다 · 두 표가 어긋나지 않게", async () => {
+    const PHRASES = ["명함 카드", "포인트 카드", "멤버십 카드", "적립 카드", "쿠폰 카드", "교통카드", "기프트 카드", "카드뉴스"];
+    const wrong: string[] = [];
+    for (const phrase of PHRASES) {
+      const said = `${phrase}에 연락처를 담았어요.`;
+      const got = await turn([{ text: said }], { message: "알려 줘" });
+      if (got.text !== said) wrong.push(`${said} → ${JSON.stringify(got.text)}`);
+    }
+    assert.deepEqual(wrong, [], `카드 없는 차례 — ${wrong.join(" / ")}`);
+    const notCard = new RegExp((JSON.parse(readFileSync(new URL("../data/talk/card-said-where.json", import.meta.url), "utf8")) as { notCard: string }).notCard);
+    const otherCardSource = (JSON.parse(readFileSync(new URL("../data/talk/plan-card.json", import.meta.url), "utf8")) as { otherCard: string }).otherCard;
+    const otherCard = new RegExp(otherCardSource);
+    const missing = PHRASES.flatMap((phrase) => [...(notCard.test(phrase) ? [] : [`notCard: ${phrase}`]), ...(otherCard.test(phrase) ? [] : [`otherCard: ${phrase}`])]);
+    assert.deepEqual(missing, [], "화면 카드가 아닌 카드 이름이 표에 없다");
+    // 두 표가 어긋나지 않게 — 카드 자리 표의 '화면 카드가 아닌 카드 이름' 묶음은 모두 계획서 표에도
+    const group = (JSON.parse(readFileSync(new URL("../data/talk/card-said-where.json", import.meta.url), "utf8")) as { notCard: string }).notCard.match(/^\(\?:([^)]*)\)\\s\*카드/)?.[1] ?? "";
+    assert.ok(group.includes("명함"), "카드 자리 표 notCard 첫 묶음(화면 카드가 아닌 카드 이름)을 읽지 못했다");
+    const drift = group.split("|").filter((word) => !otherCard.test(`${word} 카드`));
+    assert.deepEqual(drift, [], "계획서 표 otherCard 에 빠진 이름");
   });
 
   console.log(`\n${cells - failures.length}/${cells} cells passed`);
