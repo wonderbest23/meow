@@ -1,3 +1,4 @@
+import { documentsCount } from "../talk/card-text";
 import { boardCard, moveRow, type WorkCard, type WorkStore } from "../work/checklist";
 import type { WorkBoard, WorkFile } from "../work/types";
 import { findRequirement, isPublicSource, type Requirement } from "./requirements";
@@ -5,6 +6,7 @@ import { findRequirement, isPublicSource, type Requirement } from "./requirement
 /*
  * 서류 표 체크리스트 카드 — 지금 서류 카드(lib/work/checklist.ts boardCard · components/work-checklist-card.tsx)를 그대로 넓혀 쓴다(새 카드 종류 없음).
  * 줄마다 상태 이름: 아직 · 있어요(손님이 표시) · 올렸어요(파일이 붙음) · 공무원 확인(낼 필요 없을 수 있음).
+ * 제목 'N개' · 표 '준비 n/N' · 부제는 손님이 챙길 서류(공무원 확인 줄을 뺀 줄)로 센다 — 공무원 확인 줄은 목록에 그대로, 부제에 '공무원 확인 k개'로 따로(규칙 시험: scripts/rule-doc-card-count.test.ts).
  * 손이 하는 일 두 가지 — 둘 다 판을 바꾸고 새 카드를 돌려준다(AI 를 부르지 않는다):
  *   있어요     markHave — 상태는 '올려 주세요' 그대로, has 표시만(나중에 파일을 올리면 준비됨)
  *   파일 올리기 attachFile — 파일을 저장소에 두고 '준비됨'(lib/work 상태 길: 올려 주세요 → 준비됨). 준비된 것은 [보내기 · 저장] 묶음 → 보관함(lib/artifacts/archive.ts)
@@ -22,12 +24,12 @@ export function requirementsCard(board: WorkBoard, row: Requirement | null = fin
     const link = saved.item.link && isPublicSource(saved.item.link) ? saved.item.link : undefined;
     return { ...cardRow, statusLabel: label, tone, ...(link ? { link } : {}), ...(saved.item.caution ? { caution: saved.item.caution } : {}), ...(saved.has ? { has: true } : {}), ...(typeof saved.item.online === "boolean" ? { online: saved.item.online } : {}) };
   });
-  const have = board.rows.filter((entry) => entry.status === "ready" || entry.has).length;
-  const need = board.rows.filter((entry) => entry.item.who !== "official").length;
+  // 수는 한 곳(lib/talk/card-text.ts documentsCount)에서 — 제목 · 표 '준비 n/N' · 부제 · 접힌 줄이 같은 N(손님이 챙길 서류). 공무원 확인 줄은 목록에 그대로 두고 부제가 따로 센다
+  const count = documentsCount({ ...base, rows, task: board.task });
   const name = row?.name ?? "서류";
   return {
-    ...base, rows, have, task: board.task, title: `${name} 서류 ${board.rows.length}개`.slice(0, 80),
-    line: `${row ? `${row.when} ` : ""}있어요 ${have}개 · 아직 ${Math.max(0, need - have)}개`.slice(0, 300),
+    ...base, rows, have: count.ready, task: board.task, title: `${name} 서류 ${count.total}개`.slice(0, 80),
+    line: `${row ? `${row.when} ` : ""}있어요 ${count.ready}개 · 아직 ${count.total - count.ready}개${count.official ? ` · ${REQUIREMENT_LABEL.official} ${count.official}개` : ""}`.slice(0, 300),
     ...(row ? { notes: row.notes, sources: row.sources, checkedAt: row.checkedAt } : {}),
   };
 }
