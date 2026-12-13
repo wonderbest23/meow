@@ -64,7 +64,10 @@
 .conMore { display: flex; flex: none; align-items: center; height: var(--rc-fold-hit); padding: 0 calc(var(--rc-con-head-pad) - var(--rc-con-inset)); color: var(--rc-con-more-color); font-size: var(--rc-con-more); text-decoration: none; }
 .conRows { display: grid; gap: var(--rc-con-row-gap); margin: 0; padding: 0; list-style: none; }
 .conRow { display: flex; align-items: center; gap: var(--rc-card-gap); height: var(--rc-con-row-h); padding: 0 0 0 calc(var(--rc-con-icon-left) - var(--rc-con-inset)); background: var(--tl-card, var(--rc-con-row-bg)); }
-.conRow:last-child { border-radius: 0 0 calc(var(--rc-con-radius) - var(--rc-con-inset)) calc(var(--rc-con-radius) - var(--rc-con-inset)); }
+/* 목록 줄(li)은 감싸기만 — 판 · 높이는 그 안의 줄(.conRow). 맨 아래 둥근 모서리는 마지막 목록 줄의 맨 아래 것(줄, 또는 그 아래 까닭 한 줄) */
+.conRows > li:last-child > :last-child { border-radius: 0 0 calc(var(--rc-con-radius) - var(--rc-con-inset)) calc(var(--rc-con-radius) - var(--rc-con-inset)); }
+/* 누른 줄 바로 아래 '못 시작한 까닭' 줄 — 글은 결제 카드 한 줄(.payLine) 그대로, 판 · 왼끝은 위 줄과 같게 붙인다(같은 li 안이라 틈 없이 · 새 값 없음) */
+.conLine { padding: 0 var(--rc-card-pad) var(--rc-card-gap) calc(var(--rc-con-icon-left) - var(--rc-con-inset)); background: var(--tl-card, var(--rc-con-row-bg)); }
 .conIcon { display: grid; flex: none; place-items: center; width: var(--rc-con-icon); height: var(--rc-con-icon); border-radius: 999px; background: var(--rc-con-bg); color: var(--rc-con-name-color); font-size: calc(var(--rc-con-icon) * 0.6); line-height: 1; }
 .conName { flex: 1; min-width: 0; overflow: hidden; color: var(--rc-con-name-color); font-size: var(--rc-con-name); text-overflow: ellipsis; white-space: nowrap; }
 .conGo { display: flex; flex: none; align-items: center; height: var(--rc-fold-hit); padding: 0 var(--rc-card-pad); color: var(--rc-con-go-color); font-size: var(--rc-con-go); text-decoration: none; }

@@ -505,5 +505,36 @@
     "host": "link.preview.example"
    }
   }
- ]
+ ],
+ "rowsAbout": "줄 단추 실패 장면(/dev/talk-cards?rows=1) — 연결 카드 목록(줄마다 [연결하기] · 서버 답은 화면 규칙이 실패로 가로챔) · 선택지 · 로그인 소셜 단추가 늘 실패로 받는 까닭 한 줄 · 소셜 단추 이름. 서류 표 체크리스트는 data/documents 의 음식점 · 카페 영업신고로 그린다. 화면 규칙 scripts/ui-rules.d/row-action-feedback.mjs",
+ "rows": {
+  "connections": {
+   "kind": "connections",
+   "id": "rc-rows",
+   "title": "연결된 앱 및 서비스",
+   "line": "",
+   "planId": "p-preview",
+   "apps": [
+    "네이버",
+    "쿠팡 판매자센터",
+    "배민 사장님"
+   ],
+   "ids": [
+    "naver",
+    "coupang-wing",
+    "baemin-ceo"
+   ]
+  },
+  "failed": "연결이 고르지 않아 답을 전하지 못했어요. 다시 눌러 주세요.",
+  "socials": [
+   {
+    "id": "s1",
+    "label": "카카오 로그인"
+   },
+   {
+    "id": "s2",
+    "label": "네이버 로그인"
+   }
+  ]
+ }
 }
