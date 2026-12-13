@@ -101,7 +101,11 @@
       "--tl-price-size": "18px",
       "--tl-gap": "10px",
       "--tl-bubble-card-gap": "8px",
-      "--tl-price-weight": "700"
+      "--tl-price-weight": "700",
+      "--tl-chip-bg": "#e8f3ff",
+      "--tl-chip-ink": "#1b64da",
+      "--tl-chip-press-bg": "#1b64da",
+      "--tl-chip-press-ink": "#ffffff"
     },
     "varsDark": {
       "--tl-screen": "var(--app-base)",
@@ -117,7 +121,11 @@
       "--tl-tag-bg": "rgb(116 157 247 / .2)",
       "--tl-tag-ink": "#a9c4ff",
       "--tl-tag-quiet-bg": "var(--app-raised)",
-      "--tl-tag-quiet-ink": "var(--app-body)"
+      "--tl-tag-quiet-ink": "var(--app-body)",
+      "--tl-chip-bg": "rgb(116 157 247 / .2)",
+      "--tl-chip-ink": "#a9c4ff",
+      "--tl-chip-press-bg": "#1b64da",
+      "--tl-chip-press-ink": "#ffffff"
     }
   }
 }
