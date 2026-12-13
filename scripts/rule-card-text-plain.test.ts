@@ -310,8 +310,9 @@ async function main() {
     assert.match(cards, /<CardTitle title=\{`\$\{card\.title\} 만들기`\} tag=\{CARD_STATUS\["confirm-plan"\]\[state\.step\]\} state=\{state\.step\} \/>/, "사업계획서 만들기: 단계마다 제목 옆 표");
     for (const literal of cards.matchAll(/set\(\{ step: "\w+", line: "([^"]*)" \}\)|line: card\.optional \? PLAN_OFFER : "([^"]*)"/g)) assert.equal(cardHelperLine(literal[1] ?? literal[2] ?? ""), "", `사업계획서 만들기 사실 줄 '${literal[1] ?? literal[2]}'`);
     assert.deepEqual(Object.keys(text.CARD_STATUS["confirm-plan"]).sort(), ["declined", "direction", "failed", "idle", "login", "pay", "started", "starting"], "단계 모두 표가 있다");
-    // 서류 표 — 서류 표 체크리스트(task)면 있어요 수 / 공무원 확인을 뺀 수, 서류가 없으면 표 없음
-    assert.equal(text.documentsTag({ ready: 0, total: 3, task: "t", have: 1, rows: [{ statusLabel: "아직" }, { statusLabel: "있어요" }, { statusLabel: REQUIREMENT_LABEL.official }] }), "준비 1/2");
+    // 서류 표 — 서류 표 체크리스트(task)면 있어요 수 / 공무원 확인을 뺀 수, 서류가 없으면 표 없음(수는 한 곳 documentsCount — scripts/rule-doc-card-count.test.ts)
+    const { WORK_SOURCE_LABEL } = await import("../lib/work/types");
+    assert.equal(text.documentsTag({ ready: 0, total: 3, task: "t", rows: [{ source: WORK_SOURCE_LABEL.make, status: "customer" }, { source: WORK_SOURCE_LABEL.issue, status: "customer", has: true }, { source: WORK_SOURCE_LABEL.check, status: "customer" }] }), "준비 1/2");
     assert.equal(text.documentsTag({ ready: 0, total: 0, rows: [] }), "");
     // 카드 그림에서 예전 상태 줄 길이 끊겼다 — 승인 카드가 상태 쌍을 그리지 않는다(lib/agent 의 approvalStatusPair 는 기록 · 시험용으로 남는다)
     for (const file of ["components/agent-approval-card.tsx", "app/plan/talk/TalkCards.tsx", "app/plan/talk/TalkCall.tsx", "app/plan/talk/TalkOutbound.tsx"]) assert.doesNotMatch(read(file), /approvalStatusPair|<dt>상태<\/dt>/, file);

@@ -369,6 +369,7 @@ suites.push("rule-plan-length-budget"); // 계획서는 짧고 읽기 쉽다(품
 suites.push("rule-screen-rule-seen-text"); // 화면 규칙은 대화 글을 그린 모양(줄 안 바뀌는 빈칸 U+00A0 · 묶음 글자 U+2060)이 아니라 보이는 글로 찾는다(화면 안 SEEN_TEXT = seenText · 화면 규칙 폴더는 innerText 그대로 includes 금지) — 2026-12-13 프로필 3칸 '고치기 먼저 말이 없어요'는 제품이 아니라 검사가 옛 글 모양을 봤다(#891 ~ #896 PR 검사)
 suites.push("rule-doc-sign-table-seen", "rule-card-scenes-steady"); // 화면 규칙 카드 묶음(2026-12-13 #891~#896 빨강 · 검사 문제 둘) — 문서 카드 규칙은 보기 시트가 그린 그대로의 표 글(묶음 글자 든 머리)로 서명 표를 찾는다(보이는 글로 견줌 — 머리 '서명 또는 인'을 못 찾았다) / 확인 화면 종류 장면은 서버가 어떤 답을 해도 같은 그림(로그인한 검사에서 예약 확인 카드가 404 SCHEDULE_NOT_FOUND 로 사라졌다 — 장면 자료는 확인 화면만 넣는다)
 suites.push("rule-screen-account-handoff"); // 화면 폴더 규칙이 끝나면 다음 규칙은 공용 계정(syn-1) · 그 계정 저장본에서 시작한다(scripts/ui-rules-account.mjs) — 2026-12-13 PR 검사 talk-big-text '검사 못 함: Execution context was destroyed'(tab-text-plain 이 다른 계정으로 끝나 다음 syn-1 로그인에 제품의 계정 바뀜 새로고침)
+suites.push("rule-doc-card-count"); // 한 카드 안 같은 묶음의 수는 하나 — 서류 카드의 제목 N개 · 표 '준비 n/N' 분모 · 부제 '있어요 n개 · 아직 m개' 합 · 접힌 줄이 같은 수, 그린 줄 = N + 따로 센 '공무원 확인 k개'(서류 표 모든 일 × 상태 7 · 세무사 글 서류 모든 상태 조합) — 2026-12-13 운영 '음식점 · 카페 영업신고 서류 6개' 옆 '준비 0/5'
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
