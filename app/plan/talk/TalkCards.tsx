@@ -14,7 +14,7 @@ import { workOutcome } from "../../../lib/agent/remote/run-watch";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
 import { CardTitle } from "../../../components/card-tag";
-import { CARD_STATUS, cardFactLine, documentsTag } from "../../../lib/talk/card-text";
+import { CARD_STATUS, cardFactLine, documentsDone, documentsTag } from "../../../lib/talk/card-text";
 import { TalkPill } from "../../../components/talk-pill";
 import { nativePlatform } from "../../../lib/native-app";
 import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
@@ -105,7 +105,7 @@ export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, 
     ? <ResultCard what="plan" title="사업계획서" line="" href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
     : <ConfirmPlanCard card={card} onPlanReady={onPlanReady} questionClassName={styles.ai} />;
   // 서류 카드도 지난 것은 접힌 한 줄(일 · 값 요약 카드와 같은 규칙 — 마지막 하나만 살아 있다)
-  if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={documentsTag(card.card)} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
+  if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={documentsTag(card.card)} done={documentsDone(card.card)} />;
   // 도는 일 카드 — 알림 지킴이(TalkNoticeSync). 알림 허용 질문(TalkPushAsk — 꺼져 있거나 이미 물었으면 아무것도 안 그림)은 끝난 일 카드 아래, 표가 '보임'이라고 한 뒤에만
   //   (lib/push/ask-moment.ts — 2026-12-06 운영: 도는 일 옆에서 바로 떠 키보드 · 진행 화면을 덮었다)
   if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} onHold={onHold} />{live && card.runId && !card.outcome ? <TalkNoticeSync runId={card.runId} /> : null}

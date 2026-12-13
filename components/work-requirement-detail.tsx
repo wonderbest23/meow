@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useT } from "../lib/i18n/client";
-import { WORK_SOURCE_LABEL } from "../lib/work/types";
+import { officialRow } from "../lib/talk/card-text";
 import type { WorkCard, WorkCardRow } from "../lib/work/checklist";
 import styles from "./work-checklist-card.module.css";
 
@@ -16,7 +16,7 @@ export function RequirementDetail({ row, hands }: { row: WorkCardRow; hands?: Ro
   const input = useRef<HTMLInputElement>(null);
   const tr = useT();
   const busy = hands?.busyRow === row.id;
-  const official = row.source === WORK_SOURCE_LABEL.check;
+  const official = officialRow(row);
   return <div className={styles.reqDetail} data-work-requirement={row.id}>
     <dl className={styles.facts}>
       {row.condition && <div><dt>{tr("work.req.condition")}</dt><dd>{row.condition}</dd></div>}
