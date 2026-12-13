@@ -73,9 +73,10 @@
 /* 보기 칩 — AI 가 낸 짧은 보기(누르면 그 말이 보내진다). 생김새 실측은 카드 담당 작업 몫이라 흰 바탕 + 알약 테두리(머리줄 알약 값)만 */
 /* 보기 칩 · '이어서 해 줘' 칩 — 둘러보기 칩 실측 그대로(명세 10 §2-4: 알약 32 · #F4F4F4 바탕 · #000 글 15 · 굵기 600 · 위아래 누르는 자리 6씩 · 칩 사이 8). 누르는 동안은 고른 칩 모양(검정 · 흰 글) */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.chip { position: relative; display: inline-flex; align-items: center; box-sizing: border-box; height: 32px; max-width: 100%; margin: 0; padding: 0 12px; border: 0; border-radius: 999px; background: var(--tl-bubble, #f4f4f4); color: #000000; font: inherit; font-size: .9375rem; font-weight: 500; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.chip { position: relative; display: inline-flex; align-items: center; box-sizing: border-box; height: 32px; max-width: 100%; margin: 0; padding: 0 12px; border: 0; border-radius: 999px; background: var(--tl-chip-bg, #e8f3ff); color: var(--tl-chip-ink, #1b64da); font: inherit; font-size: .9375rem; font-weight: 500; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chip::before { content: ""; position: absolute; inset: -6px 0; }
-.chip:active { background: #000000; color: #ffffff; }
+/* 누르는 칩은 말풍선과 다른 색(옅은 파랑 바탕 · 파랑 글 — lib/look/ours.json toss --tl-chip-* · 2026-12-13 사장님 "채팅이랑 선택이랑 색이 달라야" · 규칙 scripts/rule-toss-look.test.ts 7 · 화면 scripts/ui-rules.d/next-say.mjs ⑧) */
+.chip:active { background: var(--tl-chip-press-bg, #1b64da); color: var(--tl-chip-press-ink, #ffffff); }
 
 .resume { display: grid; justify-items: start; gap: 8px; padding-top: 14px; border-top: 1px solid var(--app-line); }
 .resume p { margin: 0; color: var(--app-body); font-size: .9375rem; line-height: 1.6; }
@@ -237,7 +238,7 @@
 :global(html[data-app-theme="dark"]) .stage :is(.ai) { background: var(--tl-bubble, var(--app-raised)); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.composer) { background: var(--tl-composer, var(--app-raised)); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.composer textarea, .plus, .mic, .receipt, .when) { color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .stage :is(.chip, .menu, .rewind, .attach) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.menu, .rewind, .attach) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .latest { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .latest::before { border-color: var(--app-line); background: var(--app-surface); }
 :global(html[data-app-theme="dark"]) .stage .rewindRow button { background: var(--app-raised); color: var(--app-text); }

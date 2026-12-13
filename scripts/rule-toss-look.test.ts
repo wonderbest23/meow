@@ -137,5 +137,28 @@ rule("6) 가격 비교 줄 — 큰 굵은 가격(집중 값) · 출처는 후기
   ok(!/background: #0{6}\b/.test(block(css, ".badge")), "픽 표가 검정 알약이에요");
 });
 
+/*
+ * 7) 누를 수 있는 칩(보기 칩 · 다음 말 칩 · 다시 하기 — talk.module.css .chip)은 AI 말풍선과 한눈에 다르다(2026-12-13 사장님: "선택해야 하는 대화가 나오면 채팅이랑 선택이랑 색이 달라야 하지 않나? 너무 헷갈리는데").
+ *    흰 말풍선 아래 흰 알약이 이어져 AI 말과 누르는 보기가 구별되지 않았다. 칩은 표 변수(--tl-chip-*)만 쓰고, 바탕 · 글자색이 말풍선과 다르며 글자 대비 4.5 이상, 어두운 화면도 같다.
+ *    화면 쪽(계산된 색 · 밝은/어두운 화면)은 scripts/ui-rules.d/next-say.mjs ⑧.
+ */
+const CHIP_KEYS = ["--tl-chip-bg", "--tl-chip-ink", "--tl-chip-press-bg", "--tl-chip-press-ink"];
+rule("7) 칩은 AI 말풍선과 다른 색(바탕 · 글자) · 표 변수 · 대비 4.5 · 어두운 화면 포함", () => {
+  for (const key of CHIP_KEYS) { ok(key in V, `toss.vars 에 ${key} 가 없어요`); ok(key in D, `toss.varsDark 에 ${key} 가 없어요`); }
+  ok(hex(V["--tl-chip-bg"]) && hex(V["--tl-bubble"]), "칩 · 말풍선 바탕은 #RRGGBB 로 적어요");
+  ok(contrast(V["--tl-chip-bg"], V["--tl-bubble"]) >= 1.08, `칩 바탕(${V["--tl-chip-bg"]})이 말풍선 바탕(${V["--tl-bubble"]})과 거의 같아요`);
+  ok(V["--tl-chip-ink"] !== V["--tl-ink"] && contrast(V["--tl-chip-ink"], V["--tl-ink"]) >= 1.5, `칩 글자색(${V["--tl-chip-ink"]})이 말풍선 글자색(${V["--tl-ink"]})과 같아요`);
+  ok(contrast(V["--tl-chip-ink"], V["--tl-chip-bg"]) >= 4.5, `칩 글자 대비 ${contrast(V["--tl-chip-ink"], V["--tl-chip-bg"]).toFixed(2)} < 4.5`);
+  ok(contrast(V["--tl-chip-press-ink"], V["--tl-chip-press-bg"]) >= 4.5, `누른 칩 글자 대비 ${contrast(V["--tl-chip-press-ink"], V["--tl-chip-press-bg"]).toFixed(2)} < 4.5`);
+  ok(D["--tl-chip-bg"] !== D["--tl-bubble"] && D["--tl-chip-ink"] !== D["--tl-ink"], "어두운 화면에서도 칩 바탕 · 글자가 말풍선과 달라야 해요");
+  const tcss = read("app/plan/talk/talk.module.css");
+  const chip = block(tcss, ".chip"), press = block(tcss, ".chip:active");
+  ok(/^var\(--tl-chip-bg,/.test(decl(chip, "background")) && /^var\(--tl-chip-ink,/.test(decl(chip, "color")), `.chip 바탕 · 글자는 --tl-chip-bg · --tl-chip-ink 만(${decl(chip, "background")} · ${decl(chip, "color")})`);
+  ok(/^var\(--tl-chip-press-bg,/.test(decl(press, "background")) && /^var\(--tl-chip-press-ink,/.test(decl(press, "color")), "누른 칩은 --tl-chip-press-* 만");
+  ok(!/--tl-bubble/.test(chip), ".chip 이 말풍선 색(--tl-bubble)을 쓰면 안 돼요");
+  // 어두운 화면 덮개가 칩 색을 다른 값으로 덮지 않는다(표의 varsDark 가 정한다)
+  for (const line of tcss.split("\n").filter((text) => /data-app-theme="dark"/.test(text) && /\.chip\b/.test(text))) ok(!/background:|color:/.test(line.replace(/border-color:[^;]+;/g, "")) || /--tl-chip-/.test(line), `어두운 화면 줄이 칩 색을 덮어요: ${line.slice(0, 120)}`);
+});
+
 if (failed) { console.log(`\n${failed}개 규칙 실패`); process.exit(1); }
 console.log("\n토스식 2차 규칙 모두 통과");
