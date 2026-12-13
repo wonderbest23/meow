@@ -18,6 +18,9 @@ import styles from "./talk.module.css";
 /** 답한 예약 카드(선택지 카드로 기록에 남는다)의 머리 한 줄 — 이름 · 언제 */
 export const scheduleKeptLine = (card: { title: string; line: string }) => (card.line ? `${card.title} · ${card.line}` : card.title);
 type ScheduleCard = Extract<TalkCard, { kind: "schedule" }>;
+/** 서버에 묻지 않고 '아직 초안'으로 그릴 예약 — 확인 화면(/dev/talk-cards)만(app/dev/talk-cards/prime.ts). 장면이 서버 상태(로그인 · 앞 검사의 흔적)에 따라 사라지지 않게 */
+const draftShown = new Set<string>();
+export const primeScheduleDraft = (scheduleId: string) => { draftShown.add(scheduleId); };
 
 async function act(kind: string, scheduleId: string): Promise<AnswerResult> {
   const res = await fetch("/api/talk/actions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action_id: crypto.randomUUID(), kind, payload: { id: scheduleId } }) }).catch(() => null);
@@ -30,6 +33,7 @@ async function act(kind: string, scheduleId: string): Promise<AnswerResult> {
 export function TalkScheduleCard({ card, onKept }: { card: ScheduleCard; onKept(card: AgentKept): void }) {
   const [state, setState] = useState<"open" | "gone">("open");
   useEffect(() => {
+    if (draftShown.has(card.scheduleId)) return;
     let alive = true;
     void fetch(`/api/talk/screen-data?name=scheduled-action&id=${encodeURIComponent(card.scheduleId)}`, { cache: "no-store" })
       .then(async (res) => {

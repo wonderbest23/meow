@@ -10,6 +10,7 @@ import type { Stroke } from "../../../lib/sign-link/domain";
 import { boundTextWithTag } from "../../../components/bound-text";
 import { downloadFile, shareText } from "../../../lib/talk/share";
 import { KeyValue } from "../../../components/talk-key-value";
+import { TalkPill } from "../../../components/talk-pill";
 import { keyPairs } from "../../../lib/talk/key-values";
 import own from "./outbound-card.module.css";
 import styles from "./talk.module.css";
@@ -18,7 +19,8 @@ import type { OutboundSave } from "./TalkOutbound";
 /*
  * 자체 서명 링크 카드(request_signature · SIGN_LINK_ENABLED — lib/sign-link). 승인 카드 틀 그대로(components/agent-approval-card.module.css).
  *   만들기 전   문서 · 서명할 사람 · 기한 + [내 서명 먼저 넣기](시트: 이름 · 서명 그리기) · [취소] [서명 링크 만들기]
- *   만든 뒤     링크 한 줄 + [링크 복사] [공유] · [요청 취소]. 링크(토큰)는 카드에 저장하지 않는다 — 다시 열면 [새 링크 받기](옛 링크는 끊김)
+ *   만든 뒤     링크 한 줄 + [링크 복사] · 아래 단추 줄 [요청 취소] [공유]. 링크(토큰)는 카드에 저장하지 않는다 — 다시 열면 [요청 취소] [새 링크 받기](옛 링크는 끊김)
+ *   단추는 모두 대화 카드 단추 부품(TalkPill — scripts/talk-card-parts.test.ts 6 · 화면 규칙 ⑰): 곁 단추 soft · 단추 줄은 승인 카드처럼 그만두기(no) 왼쪽 / 하기(go) 오른쪽 반반
  *   상태        열 때마다 한 번 읽는다(열람 · 서명 끝 · 거절 · 취소). 제목 옆 작은 표로 보인다(문장 줄 없음 — 서명 끝이면 '서명본을 모음함에 넣었어요.' 한 줄만). 서명 끝이면 [서명본 보기](서명본 PDF) — 결과 한 줄은 AI 말풍선으로 한 번
  * 서버: /api/talk/outbound action sign · sign_status · sign_cancel · sign_relink · sign_pdf(lib/sign-link/outbound.ts). AI 를 부르지 않는다.
  */
@@ -95,17 +97,18 @@ export function TalkOwnSign({ card, onSave }: { card: TalkOutboundCard; onSave?:
           {card.rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd className={own.full}><KeyValue kind="outbound" role="pair" on={keyPairs("outbound", card.rows.map((one) => one.name)).has(row.name)}>{row.value}</KeyValue></dd></div>)}
         </dl>
       </div>
-      {!chosen ? <button type="button" className={own.ownFirst} onClick={() => { setOwnName(mark?.name ?? ""); setOwnStrokes(mark?.strokes ?? []); setSheet(true); }} data-sign-own-first="">{mark ? tr("integ.linkOwnDone") : tr("integ.linkOwnFirst")}</button> : null}
+      {!chosen ? <TalkPill tone="soft" className={own.gap} onClick={() => { setOwnName(mark?.name ?? ""); setOwnStrokes(mark?.strokes ?? []); setSheet(true); }} data-sign-own-first="">{mark ? tr("integ.linkOwnDone") : tr("integ.linkOwnFirst")}</TalkPill> : null}
       {made && !card.ended ? <div className={own.linkBox} data-sign-link-box="">
         {full ? <p className={own.linkText} data-sign-link="">{full}</p> : <p className={own.linkNote}>{tr("integ.linkRelinkLine")}</p>}
-        <div className={own.linkButtons}>
-          {full ? <><button type="button" onClick={() => void copy()} data-sign-copy="">{tr("integ.linkCopy")}</button><button type="button" onClick={() => void share()} data-sign-share="">{tr("integ.linkShare")}</button></>
-            : <button type="button" disabled={busy === "work"} onClick={() => void work("sign_relink")} data-sign-relink="">{tr("integ.linkRelink")}</button>}
-          <button type="button" className={own.linkCancel} disabled={busy === "work"} onClick={() => void work("sign_cancel")} data-sign-cancel="">{tr("integ.linkCancel")}</button>
-        </div>
+        {full ? <TalkPill tone="soft" onClick={() => void copy()} data-sign-copy="">{tr("integ.linkCopy")}</TalkPill> : null}
+      </div> : null}
+      {made && !card.ended ? <div className={own.pair}>
+        <TalkPill tone="no" size="half" disabled={busy === "work"} onClick={() => void work("sign_cancel")} data-sign-cancel="">{tr("integ.linkCancel")}</TalkPill>
+        {full ? <TalkPill size="half" onClick={() => void share()} data-sign-share="">{tr("integ.linkShare")}</TalkPill>
+          : <TalkPill size="half" loading={busy === "work"} onClick={() => void work("sign_relink")} data-sign-relink="">{tr("integ.linkRelink")}</TalkPill>}
       </div> : null}
       {status ? <p className={own.linkStatus} data-sign-status="">{status}</p> : null}
-      {state === "signed" ? <div className={own.linkButtons}><button type="button" className={own.linkPrimary} onClick={() => void viewSigned()} data-sign-view-signed="">{tr("integ.linkSignedView")}</button></div> : null}
+      {state === "signed" ? <TalkPill className={own.gap} onClick={() => void viewSigned()} data-sign-view-signed="">{tr("integ.linkSignedView")}</TalkPill> : null}
       {!made ? <div className={approval.buttons}>
         <button type="button" className={approval.no} disabled={Boolean(chosen)} {...(chosen === "decline" ? { "data-chosen": "" } : {})} onClick={() => void answer("decline")}>{tr(chosen === "decline" ? "integ.cancelMark" : "integ.cancel")}</button>
         <button type="button" className={approval.yes} disabled={Boolean(chosen)} {...(chosen === "approve" ? { "data-chosen": "" } : {})} onClick={() => void answer("approve")} data-sign-make="">{chosen === "approve" ? tr(card.chosen ? "integ.linkMade" : "integ.linkMaking") : card.verb}</button>
@@ -118,7 +121,7 @@ export function TalkOwnSign({ card, onSave }: { card: TalkOutboundCard; onSave?:
         <label className={own.ownField}><span>{tr("integ.linkOwnName")}</span><input value={ownName} maxLength={30} autoComplete="name" onChange={(event) => setOwnName(event.target.value)} data-sign-own-name="" /></label>
         <SignPad strokes={ownStrokes} onChange={setOwnStrokes} label={tr("sign.padLabel")} clear={tr("sign.clear")} />
       </div>
-      <div className={own.ownActions}><button type="button" className={own.linkPrimary} disabled={!ownName.trim() || !ownStrokes.length} onClick={() => { setMark({ name: ownName.trim(), strokes: ownStrokes }); setSheet(false); }} data-sign-own-save="">{tr("integ.linkOwnSave")}</button></div>
+      <div className={own.ownActions}><TalkPill tone={ownName.trim() && ownStrokes.length ? "go" : "off"} disabled={!ownName.trim() || !ownStrokes.length} onClick={() => { setMark({ name: ownName.trim(), strokes: ownStrokes }); setSheet(false); }} data-sign-own-save="">{tr("integ.linkOwnSave")}</TalkPill></div>
     </TalkSheet>
   </div>;
 }

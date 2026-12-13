@@ -10,13 +10,14 @@ import { APPLY_CONSENTS, FIELD_INPUT, fieldsFor, optionName, type ApplyConsent, 
 import { useT } from "../../../lib/i18n/client";
 import type { MessageKey } from "../../../lib/i18n";
 import { KeyValue } from "../../../components/talk-key-value";
+import { TalkPill } from "../../../components/talk-pill";
 import { keyPairs } from "../../../lib/talk/key-values";
 import own from "./apply-card.module.css";
 import styles from "./talk.module.css";
 
 /*
  * 신청 카드(apply_request · APPLY_REQUEST_ENABLED — lib/apply). 승인 카드 틀 그대로(components/agent-approval-card.module.css).
- *   카드     제목 · 대화에서 채운 칸(이름 — 값) · [신청서 열기]
+ *   카드     제목 · 대화에서 채운 칸(이름 — 값) · [신청서 열기](단추는 대화 카드 단추 부품 TalkPill — scripts/talk-card-parts.test.ts 6)
  *   시트     대화에서 채운 칸(확인) → 직접 넣는 칸(이름 · 휴대폰 · …) → 동의 둘(따로 체크) → [신청하기]. 칸 · 순서 · 필수 · 선택지는 표(lib/apply/fields.ts)에서만
  *            누르면 같은 검증(lib/apply/domain.ts checkApply)을 먼저 화면에서 — 서버(/api/apply)가 다시 검증한다
  *   신청 뒤  '신청을 받았어요 · 영업일 2일 안에 연락드려요' + 진행 상태. 상태는 카드에 적지 않고 열 때마다 서버에 묻는다(같은 카드 두 번 = 한 건)
@@ -107,7 +108,7 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
         {rows.length ? <div className={approval.body}><dl className={approval.pairs}>
           {rows.map((field) => <div key={field.id}><dt>{tr(`apply.f.${field.id}` as MessageKey)}</dt><dd><KeyValue kind="apply" role="pair" on={keys.has(field.id)}>{shown(field, card.prefill[field.id] ?? "")}</KeyValue></dd></div>)}
         </dl></div> : <p className={own.note}>{tr("apply.card.empty")}</p>}
-        <button type="button" className={own.primary} disabled={mine === undefined} onClick={() => { setWhy(""); setOpen(true); }} data-apply-open="">{mine === undefined ? tr("apply.loading") : tr("apply.card.open")}</button>
+        <TalkPill className={own.gap} loading={mine === undefined} onClick={() => { setWhy(""); setOpen(true); }} data-apply-open="">{mine === undefined ? tr("apply.loading") : tr("apply.card.open")}</TalkPill>
       </>}
     </div>
     <TalkSheet name="apply" title={tr(`apply.title.${card.apply}`)} open={open} onClose={() => setOpen(false)}>
@@ -124,7 +125,7 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
         </section>
       </div>
       {/* 안내 줄은 단추와 함께 시트 아래에 붙어 있다 — 시트 중간에 두면 단추 띠에 가려 '눌러도 아무 일 없는' 것처럼 보였다 */}
-      <div className={own.actions}>{why ? <p className={approval.why} role="alert" data-apply-why="">{why}</p> : null}<button type="button" className={own.primary} disabled={busy} onClick={() => void submit()} data-apply-submit="">{busy ? tr("apply.submitting") : tr("apply.submit")}</button></div>
+      <div className={own.actions}>{why ? <p className={approval.why} role="alert" data-apply-why="">{why}</p> : null}<TalkPill loading={busy} onClick={() => void submit()} data-apply-submit="">{busy ? tr("apply.submitting") : tr("apply.submit")}</TalkPill></div>
     </TalkSheet>
   </div>;
 }
