@@ -13,7 +13,8 @@ import { talkLinkGo, TALK_PATH, type TalkLinkAction } from "../../../lib/talk/ta
  *                    세션 저장소의 열쇠를 한 번 꺼내(lib/talk/send-once.ts), 대화가 준비되면 손님 말로 한 번 보낸다(대화 탭에서 누른 메뉴도 같은 일 — 2026-12-07 점검 A-46)
  *   useTalkFind      보관함 '대화에서 보기'(R-FILE-1 · open_chat_file_message) — 주소의 ?find= 카드가 든 말풍선까지 내린다. 이 기기 대화에 없으면 그냥 대화를 연다
  *   useTalkJump      대화 찾기(app/plan/talk/search) 결과 — 주소의 ?msg= 말까지 내려 가운데에 두고 잠깐 강조(TALK_SEARCH.highlightMs). 그 말이 이 기기에 아직 없으면 서버 기록이 들어올 때까지 기다린다
- * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules-archive.mjs(규칙 ㉒) · scripts/talk-search.test.ts · scripts/ui-rules.d/talk-search.mjs
+ *   두 길 모두 내리기는 대화 화면이 넘긴 한 길(go = talk-stick.ts goToMessage — 붙음을 먼저 푼다)로만
+ * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules-archive.mjs(규칙 ㉒) · scripts/talk-search.test.ts · scripts/rule-talk-stick.test.ts · scripts/ui-rules.d/talk-search.mjs
  */
 const session = () => { try { return window.sessionStorage; } catch { return null; } };
 
@@ -52,7 +53,10 @@ export function goTalkAction(action: TalkLinkAction, event?: { preventDefault():
 
 const FIND = /^[A-Za-z0-9_-]{1,80}$/;
 
-export function useTalkFind(ready: boolean, messages: readonly TalkMessage[]) {
+/** 그 말로 가는 길 — 대화 화면의 한 길(app/plan/talk/talk-stick.ts goToMessage: 붙음을 먼저 풀고 가운데로) */
+type GoTo = (node: Element) => void;
+
+export function useTalkFind(ready: boolean, messages: readonly TalkMessage[], go: GoTo) {
   // 대화 화면이 주소를 사업 주소로 바꾸기 전에(첫 그리기) 읽어 둔다
   const [key] = useState(() => {
     if (typeof window === "undefined") return null;
@@ -66,10 +70,10 @@ export function useTalkFind(ready: boolean, messages: readonly TalkMessage[]) {
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   }, []);
-  useLandOnce(ready, key ? findCardMessage(messages, key) : null, "data-talk-found");
+  useLandOnce(ready, go, key ? findCardMessage(messages, key) : null, "data-talk-found");
 }
 
-export function useTalkJump(ready: boolean, messages: readonly TalkMessage[]) {
+export function useTalkJump(ready: boolean, messages: readonly TalkMessage[], go: GoTo) {
   // 대화 화면이 주소를 사업 주소로 바꾸기 전에(첫 그리기) 읽어 둔다
   const [id] = useState(() => (typeof window === "undefined" ? null : readTalkJump(window.location.search)));
   useEffect(() => {
@@ -80,18 +84,19 @@ export function useTalkJump(ready: boolean, messages: readonly TalkMessage[]) {
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   }, []);
   // 그 말이 이 기기에 아직 없으면 서버 기록이 들어올 때까지 기다린다
-  useLandOnce(ready, id && messages.some((message) => message.id === id) ? id : null, "data-talk-jumped", TALK_SEARCH.highlightMs);
+  useLandOnce(ready, go, id && messages.some((message) => message.id === id) ? id : null, "data-talk-jumped", TALK_SEARCH.highlightMs);
 }
 
 /**
- * 두 길(?find= · ?msg=)의 한 내리기 — 그 말이 기록에 보이면 한 번만 가운데로 내리고 표시(mark)를 단다. clearMs 가 있으면 그만큼 뒤 지운다.
+ * 두 길(?find= · ?msg=)의 한 내리기 — 그 말이 기록에 보이면 한 번만 그 말로 가고(go — 붙음을 먼저 풀고 가운데로) 표시(mark)를 단다. clearMs 가 있으면 그만큼 뒤 지운다.
  * 서버 기록 합치기로 말 목록이 바뀌어 다시 그려져도 잡은 타이머는 지우지 않는다 — 떠날 때만 멈춘다
  * (2026-12-06: 기다리는 0.4초 사이 말 목록이 바뀌면 effect 정리가 타이머를 지웠고 다시 걸지 않아 '대화에서 보기'가 말풍선에 닿지 못했다 — scripts/talk-search.test.ts)
+ * (2026-12-13: 여기서 직접 내리면 대화 화면의 붙음이 그대로라, 같은 차례의 다시 붙이기가 맨 아래로 되돌렸다 — scripts/rule-talk-stick.test.ts 4 · 5)
  */
 /** 말풍선이 그려지기를 기다리는 횟수(0.4초씩 — 약 6초) */
 const LAND_TRIES = 15;
 
-function useLandOnce(ready: boolean, id: string | null, mark: string, clearMs?: number) {
+function useLandOnce(ready: boolean, go: GoTo, id: string | null, mark: string, clearMs?: number) {
   const done = useRef(false);
   const timers = useRef<number[]>([]);
   useEffect(() => () => { for (const timer of timers.current) window.clearTimeout(timer); }, []);
@@ -103,10 +108,10 @@ function useLandOnce(ready: boolean, id: string | null, mark: string, clearMs?: 
     const land = (tries: number) => timers.current.push(window.setTimeout(() => {
       const node = document.querySelector(`[data-talk-id="${CSS.escape(id)}"]`);
       if (!node) { if (tries > 1) land(tries - 1); return; }
-      node.scrollIntoView({ block: "center" });
+      go(node);
       node.setAttribute(mark, "");
       if (clearMs) timers.current.push(window.setTimeout(() => node.removeAttribute(mark), clearMs));
     }, 400));
     land(LAND_TRIES);
-  }, [ready, id, mark, clearMs]);
+  }, [ready, go, id, mark, clearMs]);
 }

@@ -139,7 +139,7 @@ async function main() {
 
   await rule("d) 대화 화면 — 주소의 말 번호를 읽어 그 말까지 내려 가운데에 두고 잠깐 강조한다", () => {
     const talk = read("app/plan/talk/Talk.tsx"), extras = read("app/plan/talk/use-talk-extras.ts"), css = read("app/plan/talk/talk.module.css");
-    assert.match(talk, /useTalkJump\(ready, messages\);/, "대화 화면이 부른다");
+    assert.match(talk, /useTalkJump\(ready, messages, goTo\);/, "대화 화면이 부른다(말로 가는 한 길 goTo 와 함께 — scripts/rule-talk-stick.test.ts 5)");
     assert.match(talk, /const wanted = params\.get\("planId"\) \?\? \(fresh \|\| opensNewThread\(params\) \|\| homeSay \? null : lastPlan\(\)\);/, "사업 전 대화 결과는 마지막 사업으로 가지 않는다(첫 화면에서 쓴 새 사업 이야기도 — scripts/home-input-to-talk.test.ts)");
     assert.match(talk, /className=\{styles\.mine\} data-side="me" data-talk-id=\{message\.id\}/, "손님 말에도 말 번호(손님 말 결과로도 간다)");
     assert.match(talk, /data-talk-message="assistant" data-talk-id=\{message\.id\}/, "AI 말 번호");
@@ -148,7 +148,8 @@ async function main() {
     assert.match(hook, /params\.delete\(TALK_SEARCH\.jumpParam\); params\.delete\(TALK_SEARCH\.threadParam\);/, "주소에서 지운다(새로 고침 · 뒤로 가기로 다시 내려가지 않게)");
     assert.match(hook, /messages\.some\(\(message\) => message\.id === id\)/, "그 말이 들어올 때까지(서버 기록 합치기) 기다린다");
     assert.match(hook, /useLandOnce\(ready, [^;]*"data-talk-jumped", TALK_SEARCH\.highlightMs\);/, "같은 한 내리기로 — 잠깐 강조 후 지운다");
-    assert.match(hook, /scrollIntoView\(\{ block: "center" \}\)/, "가운데로");
+    assert.match(hook, /go\(node\);/, "넘겨받은 한 길로 간다");
+    assert.match(read("app/plan/talk/talk-stick.ts"), /node\.scrollIntoView\(\{ block: "center" \}\)/, "가운데로(talk-stick.ts goToMessage)");
     assert.match(hook, /setAttribute\(mark, ""\)[\s\S]*removeAttribute\(mark\), clearMs\)/, "표시를 달고, 시간이 있으면 지운다");
     assert.equal(TALK_SEARCH.highlightMs, mv("talk-search/jump.highlight"));
     const lit = decl(css, ".mine[data-talk-jumped] .me, .turn[data-talk-jumped] .ai");
@@ -164,7 +165,9 @@ async function main() {
       assert.match(hook, /useLandOnce\(ready, /, `${name} 는 같은 한 내리기를 쓴다`);
       assert.doesNotMatch(hook, /scrollIntoView|setTimeout/, `${name} 가 따로 내리거나 타이머를 걸지 않는다`);
     }
-    assert.equal(extras.match(/scrollIntoView\(/g)?.length, 1, "내리는 곳은 한 군데");
+    // 2026-12-13: 내리는 곳은 대화 화면의 한 길(talk-stick.ts goToMessage — 붙음을 먼저 푼다)로 옮겼다. 여전히 한 군데
+    assert.doesNotMatch(extras, /scrollIntoView\(/, "여기서 직접 내리지 않는다");
+    assert.equal(read("app/plan/talk/talk-stick.ts").match(/\.scrollIntoView\(/g)?.length, 1, "내리는 곳은 한 군데");
     const land = body("useLandOnce");
     assert.match(land, /useEffect\(\(\) => \(\) => \{ for \(const timer of timers\.current\) window\.clearTimeout\(timer\); \}, \[\]\);/, "타이머는 떠날 때만 멈춘다");
     const schedule = land.slice(land.indexOf("done.current = true"));
