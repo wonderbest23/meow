@@ -227,7 +227,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
     assert.equal(findCardMessage([at("m1", [docs("a")]), at("m2", [browser]), at("m3", [docs("b")])], "dabc"), "m3", "만들기 → 묶기면 묶은 것");
     assert.equal(findCardMessage([at("m1", [browser])], "none"), null);
     const talk = code("app/plan/talk/Talk.tsx"), hook = code("app/plan/talk/use-talk-extras.ts");
-    assert.match(talk, /useTalkFind\(ready, messages\);/);
+    assert.match(talk, /useTalkFind\(ready, messages, goTo\);/);
     assert.match(talk, /data-talk-message="assistant" data-talk-id=\{message\.id\}/);
     assert.match(hook, /const \[key\] = useState\(\(\) => \{/, "대화 화면이 주소를 바꾸기 전에 읽는다");
     assert.match(hook, /findCardMessage\(messages, key\)/);

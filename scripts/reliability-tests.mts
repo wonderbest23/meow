@@ -365,6 +365,7 @@ suites.push("rule-plan-numbers-one-source"); // 계획서의 판매 건수 · �
 suites.push("rule-screen-text-seen"); // 화면 규칙은 화면 글을 보이는 글로 되돌려 견준다(scripts/ui-rules-seen-text.mjs — 낱말 잇기 U+2060 · 줄이 안 바뀌는 빈칸 U+00A0) — 제품이 넣는 묶음 글자를 모두 되돌림 · 가짜 AI 의 주제 없는 만들기 답 · 끝난 통화 결과가 화면처럼 그려져도 보관함 · 전화 화면 규칙 통과, 틀린 모양은 실패 — 2026-12-13 PR 검사 screen-rules '예를⍽들면' · '알아낸⍽것'
 suites.push("rule-screen-empty-scene-account"); // 빈 상태를 꼭 봐야 하는 화면 규칙 장면은 그 규칙만 쓰는 합성 계정으로 연다(공용 syn-1 아님 · 다른 규칙이 안 씀 · 앞에 로그인) — 2026-12-13 PR 검사 screen-rules '검사 못 함: 모음함 빈 상태가 없어요'(archive-miniapp 이 syn-1 에 결과물을 남김)
 suites.push("rule-plan-length-budget"); // 계획서는 짧고 읽기 쉽다(품질기준 12번) — 장별 예산 한 곳(length-budget.ts, 채점 한도와 같은 값) · 프롬프트가 표 포함 예산을 받음 · 붙는 계산 블록이 장 예산 안(지켜야 할 선 묶음은 실행 요약 끝) · 숫자 풀이는 맡은 장 한 곳 · 저장 전 괄호 안의 괄호 · 표 칸 줄인 끝맺음 없음 · 넘치면 품질 보완 길로 한 번 줄이기(가짜 AI) — 2026-12-13 망원동 카페 실제 AI 24,774자 · 돈 장 6,148자
+suites.push("rule-screen-rule-seen-text"); // 화면 규칙은 대화 글을 그린 모양(줄 안 바뀌는 빈칸 U+00A0 · 묶음 글자 U+2060)이 아니라 보이는 글로 찾는다(화면 안 SEEN_TEXT = seenText · 화면 규칙 폴더는 innerText 그대로 includes 금지) — 2026-12-13 프로필 3칸 '고치기 먼저 말이 없어요'는 제품이 아니라 검사가 옛 글 모양을 봤다(#891 ~ #896 PR 검사)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

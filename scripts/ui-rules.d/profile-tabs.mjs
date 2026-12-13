@@ -15,6 +15,10 @@
  * 혼자 돌리기: node scripts/ui-rules.d/profile-tabs.mjs http://127.0.0.1:<포트> [캡처 폴더]  (375 · 412 — 캡처 폴더를 주면 장면마다 저장)
  */
 import { screenEntries } from "../../lib/measured/index.mjs";
+import { SEEN_TEXT } from "../ui-rules-seen-text.mjs";
+
+/** 고치기 먼저 말의 첫 말풍선에 늘 있는 말(lib/talk/profile-view.ts scheduleEditText) — 말풍선은 그린 글이라 보이는 글(SEEN_TEXT)로 찾는다(scripts/rule-screen-rule-seen-text.test.ts) */
+const EDIT_FIRST = "하도록 되어 있어요";
 
 /** profile/<묶음>.<이름> → M[묶음][이름] (화면 ai-profile 의 줄 중 프로필 3칸 줄) */
 const M = {};
@@ -235,7 +239,7 @@ export default async function profileTabs({ page, BASE, width, mobile, check, vi
     const input = await page.$("[data-talk-composer] textarea"); if (!input) { flag(`'${text}' — 입력창이 없어요`); return; }
     await input.click(); await input.type(text, { delay: 2 });
     await page.evaluate(`document.querySelector("[data-talk-composer] button[type=submit]").click()`);
-    if (expect) await page.waitForFunction((n, word) => [...document.querySelectorAll("[data-talk-message=assistant]")].slice(n).some((el) => el.innerText.includes(word)), { timeout: 30000 }, before, expect).catch(() => flag(`'${text}' 뒤에 '${expect}' 가 나오지 않았어요`));
+    if (expect) await page.waitForFunction(`[...document.querySelectorAll("[data-talk-message=assistant]")].slice(${before}).some((el) => (${SEEN_TEXT})(el).includes(${JSON.stringify(expect)}))`, { timeout: 30000 }).catch(() => flag(`'${text}' 뒤에 '${expect}' 가 나오지 않았어요`));
   };
   const users = () => page.evaluate(`document.querySelectorAll("[data-talk-message=user]").length`).catch(() => 0);
   // 칸 고르기 — 화면이 살아난 뒤(하이드레이션)에야 눌린다 · 고른 칸이 바뀔 때까지 다시 누른다
@@ -364,8 +368,8 @@ export default async function profileTabs({ page, BASE, width, mobile, check, vi
   const chatUsers = lastUsers;
   await openDetail(first.id); await openMenu();
   await page.evaluate(`document.querySelector("[data-profile-schedule-menu-item=edit]")?.click()`);
-  await page.waitForFunction(`[...document.querySelectorAll("[data-talk-message=assistant]")].some(el => el.innerText.includes("하도록 되어 있어요"))`, { timeout: 60000 }).catch(() => {});
-  const edit = await page.evaluate(`(() => { const el = [...document.querySelectorAll("[data-talk-message=assistant]")].reverse().find(m => m.innerText.includes("하도록 되어 있어요")); return el ? { bubbles: el.querySelectorAll("[data-talk-bubble]").length, last: [...el.querySelectorAll("[data-talk-bubble]")].at(-1)?.innerText.trim() ?? "", users: document.querySelectorAll("[data-talk-message=user]").length, url: location.pathname + location.search } : null; })()`);
+  await page.waitForFunction(`[...document.querySelectorAll("[data-talk-message=assistant]")].some((el) => (${SEEN_TEXT})(el).includes(${JSON.stringify(EDIT_FIRST)}))`, { timeout: 60000 }).catch(() => {});
+  const edit = await page.evaluate(`(() => { const el = [...document.querySelectorAll("[data-talk-message=assistant]")].reverse().find((el) => (${SEEN_TEXT})(el).includes(${JSON.stringify(EDIT_FIRST)})); return el ? { bubbles: el.querySelectorAll("[data-talk-bubble]").length, last: (${SEEN_TEXT})([...el.querySelectorAll("[data-talk-bubble]")].at(-1)).trim(), users: document.querySelectorAll("[data-talk-message=user]").length, url: location.pathname + location.search } : null; })()`);
   if (!edit) { flag(`고치기를 눌러도 대화에 AI 의 먼저 말이 없어요(${(await path())})`); return; }
   if (edit.bubbles !== M.edit.bubbles) flag(`고치기 먼저 말이 말풍선 ${edit.bubbles}개(실측 ${M.edit.bubbles})`);
   if (!/\?$/.test(edit.last)) flag(`고치기 둘째 말풍선이 묻는 말이 아니에요(${edit.last})`);

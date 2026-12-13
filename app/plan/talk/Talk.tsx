@@ -74,7 +74,7 @@ import { patchContactCard, type ContactPatch } from "../../../lib/talk/contact-c
 import { patchOutboundCard, type OutboundPatch } from "../../../lib/integrations/card";
 import { useTalkLiveEvents } from "../../../lib/talk/live-events-client";
 import styles from "./talk.module.css";
-import { stickAfterScroll } from "./talk-stick";
+import { goToMessage, stickAfterScroll } from "./talk-stick";
 import { useBackLayer } from "../../../lib/client/back-stack";
 import { deviceBrowserPlugin } from "../../../lib/agent/device/bridge";
 
@@ -457,9 +457,11 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     startOnce.current = null;
     send(start.text, null, [], start.from);
   }, [ready, send]);
-  useTalkFind(ready, messages);
+  /* 대화 안의 어떤 말로 일부러 간다(찾기 결과 · 대화에서 보기 · 알림 작업) — 한 길: 붙음을 먼저 풀고 가운데로, '최신으로'는 간 자리로 바로(talk-stick.ts goToMessage) */
+  const goTo = useCallback((node: Element) => setAway(goToMessage(node, thread.current, { stick, pinned })), []);
+  useTalkFind(ready, messages, goTo);
   // 대화 찾기 결과 → 그 말까지 내려 잠깐 강조(?msg= — use-talk-extras.ts)
-  useTalkJump(ready, messages);
+  useTalkJump(ready, messages, goTo);
 
   /* 음성 대화(TalkVoiceCall) — 확정된 손님 말은 위 보내기 길 그대로(말풍선 · 하루 횟수 · 동의가 채팅과 같다). 답 말풍선이 자라는 만큼 글 조각을 돌려준다 */
   const [voiceCall, setVoiceCall] = useState<{ preview: boolean } | null>(null);
@@ -536,10 +538,9 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
       update((current) => [...current, opened]);
       pushServerTalk(plan.current, { messages: [opened] });
     }
-    stick.current = false;
-    const timer = window.setTimeout(() => thread.current?.querySelector("[data-talk-open-run]")?.scrollIntoView({ block: "center" }), 120);
+    const timer = window.setTimeout(() => { const node = thread.current?.querySelector("[data-talk-open-run]"); if (node) goTo(node); }, 120);
     return () => window.clearTimeout(timer);
-  }, [ready, openRun, update]);
+  }, [ready, openRun, update, goTo]);
 
   /* 프로필의 예약 고치기(?schedule-edit=)로 들어왔으면 — AI 가 먼저 말풍선 둘(지금 설정 · 말로 바꿔 달라, app/plan/talk/talk-profile.tsx) */
   const addEdit = useCallback((message: TalkMessage) => { update((current) => [...current, message]); pushServerTalk(plan.current, { messages: [message] }); stick.current = true; }, [update]);
