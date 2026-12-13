@@ -260,7 +260,8 @@ export async function POST(request: Request) {
         const memory = talkMemoryServer({ operator: sees });
         // 계획서는 고르는 옵션(기본 — 범용 비서, lib/talk/plan-optional.ts) — 계획서 카드를 강제로 내지 않고 홈페이지 · 보관함 도구를 더한다. TALK_PLAN_FORCED=1 이면 옛 '계획서 먼저' 대화
         const planOptional = talkPlanOptional({ operator: sees });
-        const offer = planOfferState(turn.history, turn.message);
+        // 권했다 · 거절했다는 지금 사업의 이야기에서만 센다(사업 바꾸기 물음으로 시작된 새 사업이면 그 물음 뒤부터) · [새 사업으로]가 멈춘 계획서 부탁을 잇는다(2026-12-13 운영)
+        const offer = planOfferState(turn.history, turn.message, current?.business ?? null);
         const planTools = planOptional ? planOptionalTools(tools, { ...offer, hadBusiness: Boolean(current) }) : tools;
         // 기다림 도구는 문이 켜졌을 때만 덧붙는다 — 꺼짐이면 같은 배열(지침도 예전 그대로, lib/wait/wire.ts)
         const base = withWaitTools(planTools, waits?.tools ?? null);
