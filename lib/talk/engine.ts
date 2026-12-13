@@ -15,7 +15,7 @@ import { preOpeningIn, preOpeningTail } from "../facts/policy-funds";
 import { signPromise, signPromiseKept } from "../integrations/sign-follow";
 import { openingAbout, openingText } from "./biz-opening";
 import { hasLightQuestions } from "./light-questions";
-import { NEXT_SAY_TOOL, NEXT_SAY_TOOL_NAME, nextSayFor } from "./next-say";
+import { NEXT_SAY_TOOL, NEXT_SAY_TOOL_NAME, NO_ANSWER_NOTE, nextSayFor } from "./next-say";
 import { fillNextSay, needsFill, type NextSayFill } from "./next-say-fill";
 import type { TalkCard } from "./protocol";
 import { dropRepeatedSentences } from "./repeat-blocks";
@@ -219,10 +219,25 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     }
     return asked;
   };
+  /*
+   * 답 없는 차례 — 손님 말에 대한 차례인데 지금까지 손님에게 보인 것(AI 글 · 카드 · 보기 · 도구가 쓴 한 줄 · 코드가 쓴 물음)이 하나도 없다.
+   * 2026-12-14 운영(iOS 앱): '식품위생교육은 어디서 받아?'에 AI 가 웹 검색 두 번 뒤 답 글 없이 suggest_next 만 불렀고, 엔진이 '제안만 부른 걸음'으로 닫아
+   * 세 번 중 두 번 화면에 아무 답이 없었다(서버 기록 next_say why=silent · stop tool_use). 결과 차례(fallback)는 제 줄(ensure)이 따로 있어 보지 않는다.
+   * 일부러 조용히 닫는 차례(도구가 silent 를 돌려주고 차례를 끝냄 · '(답장 없음)' 자리표시 — lib/talk/no-reply.ts)는 이 판정에 오지 않는다(표 data/talk/next-say.json noAnswer · scripts/rule-no-silent-answer.test.ts)
+   */
+  const unseen = () => input.fallback === undefined && !final.trim() && !turn.cards && !choiceShown && !turn.question && !turn.owed && !turn.say.some((line) => line?.trim()) && !turn.tail.some((line) => line?.trim());
+  /** AI 를 한 번 더 불렀는가 — 차례마다 한 번만 */
+  let answerAsked = false;
   const endTurn = async (step: number): Promise<TalkTurnResult> => {
     if (await missedTool()) { fixedAsk = true; await settle(); speakIfSilent(); return close("asked", step); }
     if (await settle()) { fixedAsk = true; speakIfSilent(); return close("asked", step); }
     speakIfSilent();
+    // 그래도 보인 것이 없다(두 번째도 빈 답 · 도구 없이 빈 답 · 걸음 상한) — 말없이 닫지 않고 '답하지 못했어요' 실패 줄(손님이 다시 보낼 수 있게)
+    if (unseen()) {
+      console.log("[talk]", JSON.stringify({ event: "no_answer", step, then: "failed", asked: answerAsked }));
+      emit({ type: "error", code: "failed", message: talkFailLine("failed") });
+      return close("failed", step);
+    }
     return close("end", step);
   };
   /** 이번 차례에 AI 글이 처음 나간 걸음 — 글을 모두 쓰는 도구(narrated)가 돌면 거기서부터 거둔다 */
@@ -286,10 +301,20 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 서버 도구(웹 검색)가 서버 쪽 걸음 상한에 닿아 멈췄다 — 받은 블록을 그대로 돌려보내 이어 가게 한다(손님 말을 더하지 않는다). 한 걸음으로 센다
     if (!answer.calls.length && answer.stopReason === "pause_turn") { messages.push({ role: "assistant", content: answer.content }); continue; }
     if (!answer.calls.length) return endTurn(step);
-    // 다음 말 제안 — 실행할 일이 아니라 값만 받는다(활동 줄 · 도구 기록 없음). 이 걸음의 부름이 그것뿐이면 AI 를 다시 부르지 않고 차례를 닫는다
+    // 다음 말 제안 — 실행할 일이 아니라 값만 받는다(활동 줄 · 도구 기록 없음). 이 걸음의 부름이 그것뿐이면 AI 를 다시 부르지 않고 차례를 닫는다(답 없는 차례만 한 번 더 — 아래)
     const nextCalls = answer.calls.filter((call) => call.name === NEXT_SAY_TOOL_NAME);
     if (nextCalls.length) { const last = nextCalls.at(-1)!; nextRaw = last.invalid !== undefined ? null : last.input; nextStep = step; }
-    if (nextCalls.length === answer.calls.length) return endTurn(step);
+    if (nextCalls.length === answer.calls.length) {
+      // 답 없는 차례 — 제안만 부르고 끝내려는데 손님에게 보인 것이 하나도 없다. 닫지 않고 그 도구 결과에 '답을 쓰라'를 실어 AI 를 한 번만 더 부른다(걸음 상한 안에서)
+      if (unseen() && !answerAsked && step < deps.maxSteps) {
+        answerAsked = true;
+        console.log("[talk]", JSON.stringify({ event: "no_answer", step, then: "ask_again" }));
+        messages.push({ role: "assistant", content: answer.content });
+        messages.push({ role: "user", content: nextCalls.map((call): TurnBlock => ({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify({ noted: false, note: NO_ANSWER_NOTE }) })) });
+        continue;
+      }
+      return endTurn(step);
+    }
     messages.push({ role: "assistant", content: answer.content });
     const results: TurnBlock[] = nextCalls.map((call) => ({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify({ noted: true, note: "Shown under your final reply. If you write more text after this, call suggest_next again at the end." }) }));
     // 조용한 차례 — 이 걸음의 도구가 모두 silent(같은 말 · 말없이 줄만 세움)를 돌려줬으면 그 걸음의 AI 글을 거두고 닫는다(lib/talk/no-reply.ts)

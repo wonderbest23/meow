@@ -16,11 +16,13 @@ import type { TalkCard } from "./protocol";
  */
 export const NEXT_SAY = table;
 export const NEXT_SAY_TOOL_NAME = table.tool;
+/** 답 없는 차례에 AI 를 한 번 더 부를 때 suggest_next 결과에 싣는 말(표 noAnswerNote · 엔진 lib/talk/engine.ts · scripts/rule-no-silent-answer.test.ts) */
+export const NO_ANSWER_NOTE = table.noAnswerNote;
 
 /** AI 에게 주는 도구 — 답 글 뒤, 같은 응답에서 */
 export const NEXT_SAY_TOOL: ToolDefinition = {
   name: table.tool,
-  description: `Offer the founder ${table.min}-${table.max} short things they might say next, shown as tappable chips under your reply (tapping one sends it as their message). Call this at the end of every reply, in the same response, right after your text - long replies too, such as a few options that end by asking which to do first (then the items are the founder picking one of them) - unless in this turn you showed a card the founder must press or reply options (offer_choices); then do not call it. Each item is one short Korean line in the founder's own voice, as they would type it to you (for example "마포구 말고 서대문구도 찾아줘", "준비 서류도 알려줘") - never your voice (no 드릴까요 · 해 보세요 · 궁금하신), never a generic line (궁금한 점 · 고마워요), never the same as what they just said or the chips you showed last turn, and never something this service does not do (moving money, investing, taking passwords). Make them different from each other and specific to this conversation. ${table.answerHint} ${table.inventHint} Calling this does not end the conversation and is not shown as text.`,
+  description: `Offer the founder ${table.min}-${table.max} short things they might say next, shown as tappable chips under your reply (tapping one sends it as their message). Call this at the end of every reply, in the same response, right after your text - long replies too, such as a few options that end by asking which to do first (then the items are the founder picking one of them) - unless in this turn you showed a card the founder must press or reply options (offer_choices); then do not call it. Each item is one short Korean line in the founder's own voice, as they would type it to you (for example "마포구 말고 서대문구도 찾아줘", "준비 서류도 알려줘") - never your voice (no 드릴까요 · 해 보세요 · 궁금하신), never a generic line (궁금한 점 · 고마워요), never the same as what they just said or the chips you showed last turn, and never something this service does not do (moving money, investing, taking passwords). Make them different from each other and specific to this conversation. ${table.answerHint} ${table.inventHint} ${table.answerFirst} Calling this does not end the conversation and is not shown as text.`,
   input_schema: { type: "object", properties: { says: { type: "array", items: { type: "string" }, description: `${table.min}-${table.max} short lines in the founder's voice` } }, required: ["says"] },
 };
 
