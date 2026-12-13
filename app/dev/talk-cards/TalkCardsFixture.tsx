@@ -27,8 +27,7 @@ import TABLE_SAMPLE from "../../../lib/talk/result-table-samples.json";
 import CARD_SAMPLE from "../../../lib/talk/card-fixture-samples.json";
 import { TalkCardView } from "../../plan/talk/TalkCards";
 import { TalkOutbound } from "../../plan/talk/TalkOutbound";
-import { primeLinkPreview } from "../../plan/talk/TalkLinkPreview";
-import type { LinkPreview } from "../../../lib/talk/link-preview";
+import { primeKindScenes, type KindScene } from "./prime";
 import type { TalkCard } from "../../../lib/talk/protocol";
 import type { TalkOutboundCard } from "../../../lib/integrations/card";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
@@ -181,10 +180,10 @@ const WRAP_COMPARE: TalkCompare = {
  */
 /*
  * 카드 종류 장면(data/talk/card-text.json kinds) — 다른 장면이 없던 종류를 대화와 같은 TalkCardView 로(자료는 lib/talk/card-fixture-samples.json kinds — 한글 글은 자료 파일에만).
- * live: false 는 지난 카드(접힌 한 줄). 링크 카드는 바깥 사이트 없이 미리보기를 먼저 넣어 둔다. 상태를 읽는 카드(서류 · 예약 · 신청)는 서버 답이 없어도 그 자리 그대로 그린다
+ * live: false 는 지난 카드(접힌 한 줄). 서버에 묻는 카드는 장면 자료를 먼저 넣어 두어(./prime.ts primeKindScenes) 서버가 어떤 답을 해도 그 자리 그대로 그린다
  */
-const KIND_SCENES = (CARD_SAMPLE.kinds as unknown as { key: string; card: TalkCard; live?: boolean; preview?: LinkPreview }[]);
-for (const scene of KIND_SCENES) if (scene.preview && scene.card.kind === "link") primeLinkPreview(scene.card.url, scene.preview);
+const KIND_SCENES = CARD_SAMPLE.kinds as unknown as KindScene[];
+primeKindScenes(KIND_SCENES);
 const SIGN = CARD_SAMPLE.sign as TalkOutboundCard;
 const SIGNS: [string, TalkOutboundCard][] = [
   ["sign-ask", SIGN],

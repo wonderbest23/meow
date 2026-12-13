@@ -11,6 +11,17 @@
  * 휴대폰 폭에서만(1440 은 휴대폰 틀이라 위끝 자리가 틀 기준이다).
  */
 import { mv } from "../../lib/measured/index.mjs";
+import { seenText } from "../ui-rules-seen-text.mjs";
+
+/** 서명 표 머리 끝 칸 — 가짜 AI 문서(lib/artifacts/author.ts)의 칸 셋 표(구분 · 성명 · 서명 또는 인) */
+export const SIGN_HEAD = "서명 또는 인";
+/**
+ * 보기 시트에서 읽은 표(브라우저 값) → 견줄 값. 머리 글은 보이는 글로(seenText) — 보기 몸은 칸마다 묶음 그리기(boundText)라
+ * '서명 또는 인'이 '서명 또는\u00a0인'으로 그려진다(2026-12-13 #891~#896 '서명 표가 없어 맞춤을 못 봤어요' — 표는 있었다). 규칙 시험 scripts/rule-doc-sign-table-seen.test.ts
+ */
+export const viewerTables = (raw) => raw.map((table) => ({ ...table, heads: table.heads.map(seenText), cut: table.cut.map(seenText) }));
+/** 서명 표가 맞춤 표(칸 셋 이하 — data-fit)로 보였나 */
+export const signTableShown = (tables) => tables.some((table) => table.fit && table.heads.includes(SIGN_HEAD));
 
 const hex = (rgb) => `#${(rgb.match(/\d+/g) ?? []).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
 const near = (a, b, d = 1.5) => Math.abs(a - b) <= d;
@@ -95,14 +106,13 @@ export default async function docCard({ page, BASE, width, check, violations, sl
   if (!/^\/api\/artifacts\/[0-9a-f-]{36}\/file\?v=\d+&download=1$/.test(sheet.href) || !sheet.download) bad(`저장 '${sheet.href}' ≠ 그 판 파일 받기`);
   if (sheet.overflow > 0) bad(`시트가 옆으로 넘쳐요(${sheet.overflow})`);
   // 칸 셋 이하 표는 화면 폭에 맞는다 — 옆으로 밀리지 않고 머리 칸이 모두 표 안(17차 23: 서명 표 '서명 또는 인'이 오른끝에 잘림). 가짜 AI 문서에 서명 표(칸 셋)가 있다
-  const tables = await page.evaluate(() => [...document.querySelectorAll("[data-doc-viewer-sheet] [data-doc-viewer-body] table")].map((table) => {
+  const tables = viewerTables(await page.evaluate(() => [...document.querySelectorAll("[data-doc-viewer-sheet] [data-doc-viewer-body] table")].map((table) => {
     const scroller = table.parentElement, r = scroller.getBoundingClientRect();
-    const heads = [...table.querySelectorAll("th")].map((th) => ({ text: th.textContent, right: th.getBoundingClientRect().right }));
-    return { fit: table.hasAttribute("data-fit"), columns: heads.length, heads: heads.map((h) => h.text).join(" · "), push: scroller.scrollWidth - scroller.clientWidth, cut: heads.filter((h) => h.right > r.right + 0.5).map((h) => h.text) };
-  }));
-  const fit = tables.filter((table) => table.fit);
-  if (!fit.some((table) => table.heads.includes("서명 또는 인"))) bad(`보기 시트에 칸 셋 표(서명 표)가 없어 맞춤을 못 봤어요(${tables.map((t) => t.heads).join(" / ")})`);
-  for (const table of fit) if (table.push > 0 || table.cut.length) bad(`칸 ${table.columns} 표(${table.heads})가 옆으로 ${table.push}px 밀리거나 머리가 잘려요(${table.cut.join(", ")})`);
+    const heads = [...table.querySelectorAll("th")].map((th) => ({ text: th.textContent ?? "", right: th.getBoundingClientRect().right }));
+    return { fit: table.hasAttribute("data-fit"), columns: heads.length, heads: heads.map((h) => h.text), push: scroller.scrollWidth - scroller.clientWidth, cut: heads.filter((h) => h.right > r.right + 0.5).map((h) => h.text) };
+  })));
+  if (!signTableShown(tables)) bad(`보기 시트에 칸 셋 표(서명 표)가 없어 맞춤을 못 봤어요(${tables.map((t) => t.heads.join(" · ")).join(" / ")})`);
+  for (const table of tables.filter((one) => one.fit)) if (table.push > 0 || table.cut.length) bad(`칸 ${table.columns} 표(${table.heads.join(" · ")})가 옆으로 ${table.push}px 밀리거나 머리가 잘려요(${table.cut.join(", ")})`);
   // 크기 줄 = 받는 파일 바이트(같은 판을 받아 본다 — AI 0)
   if (meta && sheet.href) {
     const bytes = await page.evaluate(async (href) => { const response = await fetch(href); return response.ok ? (await response.arrayBuffer()).byteLength : -1; }, sheet.href).catch(() => -1);
