@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { useT } from "../lib/i18n/client";
 import { officialRow } from "../lib/talk/card-text";
 import type { WorkCard, WorkCardRow } from "../lib/work/checklist";
@@ -9,7 +9,9 @@ import styles from "./work-checklist-card.module.css";
  * 줄을 펼쳤을 때만 보이는 서류 한 장의 손을 여기 모은다: [떼러 가기](공식 주소 · 새 창) · [있어요] · [파일 올리기] — 한 줄에 셋까지.
  * 모양은 둘러보기 칩(알약 32 · 색은 토큰) — 카드 아래 큰 알약(TalkPill)과 섞이지 않게. 규칙은 scripts/documents-requirements.test.ts.
  */
-export type RowHands = { onHave(row: WorkCardRow): void; onFile(row: WorkCardRow, file: File): void; busyRow?: string | null; accept: string };
+export type RowHands = { onHave(row: WorkCardRow): void; onFile(row: WorkCardRow, file: File): void; busyRow?: string | null; accept: string;
+  /** 그 줄의 손이 못 한 까닭 한 줄 — 손 바로 아래, 누른 줄 안에 그린다(카드 끝 공용 줄이 아니다 · scripts/rule-row-action-feedback.test.ts). 모양은 부르는 쪽 상태 한 줄 그대로 */
+  line?(row: WorkCardRow): ReactNode };
 
 /** 서류 한 장 — 언제 · 조건 · 주의 · 올린 파일, 그리고 손 셋 */
 export function RequirementDetail({ row, hands }: { row: WorkCardRow; hands?: RowHands }) {
@@ -32,6 +34,7 @@ export function RequirementDetail({ row, hands }: { row: WorkCardRow; hands?: Ro
         <input ref={input} type="file" accept={hands.accept} hidden onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) hands.onFile(row, file); }} />
       </>}
     </div>
+    {hands?.line?.(row)}
   </div>;
 }
 
