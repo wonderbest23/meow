@@ -1,4 +1,5 @@
 import { TALK_LIMITS } from "./config";
+import { clipHistoryText } from "./history-text";
 import { accountLimit } from "../account-limits";
 import { talkGate, type TalkGate, type TalkIdentity } from "./gate";
 import { dailyLimitLine } from "./limits";
@@ -41,7 +42,7 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   if (input.planId !== undefined && input.planId !== null && (typeof input.planId !== "string" || !PLAN_ID.test(input.planId))) return null;
   const history: TalkHistoryTurn[] = (Array.isArray(input.history) ? input.history : []).flatMap((item) => {
     const turn = (item ?? {}) as Record<string, unknown>;
-    return (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim() ? [{ role: turn.role as TalkHistoryTurn["role"], text: turn.text.slice(0, TALK_LIMITS.historyText) }] : [];
+    return (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim() ? [{ role: turn.role as TalkHistoryTurn["role"], text: clipHistoryText(turn.text) }] : [];
   }).slice(-TALK_LIMITS.historyTurns);
   const shown = (Array.isArray(input.shown) ? input.shown : []).filter((choice): choice is string => typeof choice === "string" && choice.length > 0 && choice.length <= 60).slice(0, 6);
   const runId = typeof input.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.runId) ? input.runId : "";

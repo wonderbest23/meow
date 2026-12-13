@@ -175,6 +175,12 @@ export type TalkTool = {
    * 엔진 마무리 한 곳(lib/talk/engine.ts)에서만 부른다. called: 이 차례에 부른 도구 이름 · reply: 지금까지의 답 글
    */
   missed?: (context: TalkToolContext, turn: { called: readonly string[]; reply: string }) => Promise<boolean>;
+  /**
+   * 차례 끝 보장(AI 가 말로 끝냈거나 도구가 차례를 닫은 뒤 · 확정 답 전) — 이 차례에 꼭 보여야 할 카드를 코드가 낸다. fix 는 확정 답 글을 고친다(화면에 없는 카드를 가리키는 문장 빼기),
+   * asked 면 코드가 물음을 냈다(turn.owed · 보기 칩 — 엔진이 이 차례 AI 글을 거두고 닫는다). 엔진 마무리(lib/talk/engine.ts)에서만 부른다.
+   * cards: 이 차례에 나온 카드 · choices: 이 차례에 보기 칩이 나왔나. 지금은 계획서 카드 하나(lib/talk/plan-optional.ts · scripts/rule-plan-card-this-turn.test.ts)
+   */
+  settle?: (context: TalkToolContext, turn: { called: readonly string[]; reply: string; cards: readonly TalkCard[]; choices: boolean }) => Promise<{ fix?: (text: string) => string; asked?: boolean } | null>;
   /** 이 차례에 쓸 수 있는가 — 없으면 언제나. false 면 엔진이 AI 에게 주지 않는다 */
   available?(context: TalkToolContext): boolean;
   /** 이 차례의 설명 · 입력 모양을 바꿔 끼운다(없거나 null 이면 위 값 그대로) — 서명 요청의 자체 서명 링크 갈래(lib/sign-link/tool.ts) */

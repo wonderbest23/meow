@@ -88,7 +88,7 @@ async function main() {
     const inputs: Array<{ name: string; input: Record<string, unknown> }> = [];
     const message = item.say;
     const context: TalkToolContext = { ownerHash: owner, planId, said: [...history.filter((turn) => turn.role === "user").map((turn) => turn.text), message], adopted: adoptedWords(history, message), history, store, remoteAvailable: false, now: () => new Date(), emit: (event) => events.push(event), ...(lastChoices ? { lastChoices } : {}) };
-    const offer = planOfferState(history, message);
+    const offer = planOfferState(history, message, current?.business ?? null);
     // 운영 기본 도구(계획서 옵션) — 부른 값만 옆에 적고 그대로 돌린다
     const tools = planOptionalTools(TALK_TOOLS, { ...offer, hadBusiness: true }).map((tool): TalkTool => (tool.run ? { ...tool, run: (ctx, input, id) => { inputs.push({ name: tool.name, input }); return tool.run!(ctx, input, id); } } : tool));
     const aside = savedAsideState(current?.business ?? null, context.said);

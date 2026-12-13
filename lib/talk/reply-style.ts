@@ -16,6 +16,10 @@ export const REPLY_STYLE_RULES: ReadonlyArray<{ id: string; text: string }> = [
   { id: "last-action", text: "If the founder has something to do, make it the last sentence of that bubble, and only one thing (for example \"○○에서 인증을 마치면 알려 주세요\")." },
   { id: "questions", text: "If you must ask two or more things, write a numbered list, each item shaped \"무엇: 보기 / 보기\", and no more than three items." },
   { id: "either-or", text: "When a finding needs the founder's judgment, end with one question with two options (\"A 때문인가요, 아니면 B 때문인가요?\")." },
+  // 한 차례에 같은 말 한 번 — 코드(lib/talk/repeat-blocks.ts dropRepeatedSentences)가 확정 답에서 거르고, 이 줄은 덧붙임(2026-12-13 운영 '띄울게요' → '정리했어요' · 위생교육 두 번 · scripts/rule-one-turn-no-repeat.test.ts)
+  { id: "once", text: "Say each thing once per turn. What you write after a tool result continues what you wrote before calling it: never repeat a fact or sentence you already wrote in this turn, and do not say both that you will show something and that you have shown it." },
+  // 이 차례 카드는 글 모두의 아래 — 코드(lib/talk/card-said-where.ts cardSaidWhere)가 확정 답에서 고치고, 이 줄은 덧붙임(2026-12-13 운영 '카페 영업신고 서류는 위에 띄운 카드에 정리해 두었어요' · scripts/rule-card-said-where.test.ts 16)
+  { id: "cardWhere", text: "A card you make in this turn appears below all of your text in this turn. Never say it is above or was shown earlier; just call it '카드'. Say '위' only for a card from an earlier turn." },
 ];
 export const replyStyleText = () => `Reply shape. ${REPLY_STYLE_RULES.map((rule) => rule.text).join(" ")}`;
 

@@ -5,18 +5,21 @@ import { TALK_MESSAGES, type TalkEndReason, type TalkEvent, type TalkHistoryTurn
 import { talkFailLine } from "./fail-table";
 import { readyTools, TALK_THINKING, type TalkTool, type TalkToolContext } from "./tools";
 import { TALK_LIMITS } from "./config";
+import { clipHistoryText } from "./history-text";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
 import { customerText, dropSavedBusinessTie, dropUnaskedSelfConduct } from "./customer-words";
 import { businessLineIn, businessLineTail, otherBusiness, savedAsideIn } from "./business-line";
 import { preOpeningIn, preOpeningTail } from "../facts/policy-funds";
-import { signPromiseKept } from "../integrations/sign-follow";
+import { signPromise, signPromiseKept } from "../integrations/sign-follow";
 import { openingAbout, openingText } from "./biz-opening";
 import { hasLightQuestions } from "./light-questions";
-import { NEXT_SAY_TOOL, NEXT_SAY_TOOL_NAME, nextSayFor } from "./next-say";
+import { NEXT_SAY_TOOL, NEXT_SAY_TOOL_NAME, NO_ANSWER_NOTE, nextSayFor } from "./next-say";
 import { fillNextSay, needsFill, type NextSayFill } from "./next-say-fill";
 import type { TalkCard } from "./protocol";
+import { dropRepeatedSentences } from "./repeat-blocks";
+import { cardSaidWhere } from "./card-said-where";
 
 /** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
 export const TOOL_TEXT_GAP = "\n\n";
@@ -32,6 +35,8 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  *   차례 끝     보기 칩(ends)을 부르면 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 일 시작(start_work)은 시작됐을 때 차례가 끝난다 — 뒤에 덧말 · 설정 질문 걸음이 없다(scripts/talk-flow.test.ts)
  *   활동 한 줄   AI 를 부르기 전에 activity(thinking), 도구를 실행하기 직전에 activity(tool, 그 도구 표 줄의 쉬운 한국어)가 먼저 나간다. done 뒤에는 나가지 않는다
  *   말 먼저     차례가 끝났는데 보인 말이 없으면 도구가 한 일에서 한 줄을 조립해 보인다(AI 를 더 부르지 않는다). 보기 칩은 카드와 겹치지 않고, 같은 보기를 잇달아 내지 않는다
+ *   차례 끝 보장 손님이 원한 차례에 그 카드가 없으면 도구의 settle 이 코드로 낸다 · 답이 화면에 없는 카드를 가리키면 그 문장을 뺀다(계획서 카드 — scripts/rule-plan-card-this-turn.test.ts)
+ *   카드 자리   이 차례에 낸 카드가 글 아래인데 '위에 · 이미 띄운 카드' · 낸 카드가 없는데 '새로 띄웠어요'면 확정 답에서 고친다(모든 카드 — lib/talk/card-said-where.ts · scripts/rule-card-said-where.test.ts)
  *   흐름 사건   AI 글 첫 조각 앞 typing · 도구를 쓴 뒤 toolUsed · 글 조각 seg(걸음 번호) · 끝에 확정 답(assistant + parts) · 글이 나오다 끊기면 system 끊김.
  *               retry 를 켜면 다시 해 볼 만한 실패만 걸음마다 한 번 다시 부르고, 그 걸음에 나간 글은 먼저 거둔다(lib/talk/stream-events.ts · scripts/talk-stream.test.ts)
  *   글 쓰는 도구 도구 결과가 narrated 면 그 차례의 글은 도구(코드)가 모두 쓴 것 — AI 가 앞서 쓴 글은 거둔다(retract · 가격 찾기 lib/providers/tools.ts)
@@ -76,7 +81,7 @@ export function talkMessages(input: TalkTurnInput, tools: readonly Pick<TalkTool
   const turns = input.history.filter((turn) => (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim()).slice(-TALK_LIMITS.historyTurns);
   // AI 가 먼저 한 말로 시작하면(예: 프로필 ⋮ → 고치기의 먼저 말 — 지금 예약 설정) 버리지 않고 앞에 손님 자리 한 줄을 둔다(모델은 손님 말로 시작해야 한다)
   if (turns.length && turns[0].role !== "user") turns.unshift({ role: "user", text: TALK_OPENED_BY_APP });
-  const past: TurnMessage[] = turns.map((turn) => ({ role: turn.role, content: maskPii(turn.text.trim().slice(0, TALK_LIMITS.historyText)) }));
+  const past: TurnMessage[] = turns.map((turn) => ({ role: turn.role, content: maskPii(clipHistoryText(turn.text.trim())) }));
   // 바로 앞 AI 차례가 코드가 쓴 고정 질문이면 '배경, 할 일 아님' 한 줄(사업 상태 블록 앞)
   const last = turns.at(-1);
   const codeAsk = last?.role === "assistant" && tools.some((tool) => tool.wrote?.(last.text) === true);
@@ -99,7 +104,13 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   // 다음 말 판정 재료 — 이 차례에 나온 카드 · 보기 칩, AI 가 준 제안 값(그 값을 준 걸음)과 AI 글이 마지막으로 나간 걸음, 코드가 쓴 고정 질문으로 닫았는가
   const shownCards: TalkCard[] = [];
   let choiceShown = false, nextRaw: unknown = undefined, nextStep = 0, textStep = 0, fixedAsk = false;
-  const emit = (context.emit = (event) => { if (event.type === "card") shownCards.push(event.card); if (event.type === "choices") choiceShown = true; if (event.type === "card") { turn.cards += 1; const card = event.card as { kind?: unknown; mode?: unknown }; if (card.kind === "outbound" && card.mode === "sign") signCard = true; } final = said.apply(final, event); send(event.type === "activity" && toolUsed ? { ...event, toolUsed: true } : event); });
+  // 지금 화면에 흘러나가 있는 글 덩어리(seg) — 보인 것이 없는 차례를 닫을 때 한 번에 거둔다(talkStreamText 와 같은 셈: retract 는 그 덩어리부터 뒤를 모두 거둔다)
+  const liveSegs = new Set<number>();
+  /** 일부러 조용히 닫는 차례 — 그 걸음의 도구가 모두 silent 를 돌려주고 차례를 끝냈다(같은 일이 돌고 있음 · 말없이 줄만 세움 — lib/talk/no-reply.ts) */
+  let quietClose = false;
+  const emit = (context.emit = (event) => { if (event.type === "card") shownCards.push(event.card); if (event.type === "choices") choiceShown = true; if (event.type === "card") { turn.cards += 1; const card = event.card as { kind?: unknown; mode?: unknown }; if (card.kind === "outbound" && card.mode === "sign") signCard = true; } if (event.type === "text" && typeof event.seg === "number") liveSegs.add(event.seg); if (event.type === "retract") for (const seg of [...liveSegs]) if (seg >= event.seg) liveSegs.delete(seg); final = said.apply(final, event); send(event.type === "activity" && toolUsed ? { ...event, toolUsed: true } : event); });
+  /** 흘러나간 글을 모두 거둔다 — 손님에게 보일 것이 없는 글(자리표시 · 거를 글 · 빈칸)만 나간 차례 */
+  const retractAll = () => { if (liveSegs.size) emit({ type: "retract", seg: Math.min(...liveSegs) }); };
   // 끝 — 다 말했으면 확정 답(글 + 말풍선 자르는 위치), 글이 나오다 끊겼으면 끊김 사건. 그 뒤 done
   const close = async (reason: TalkEndReason, steps: number): Promise<TalkTurnResult> => {
     // 할 말 없는 차례 — '(답장 없음)' 같은 자리표시 글 · 공백뿐이면 확정 답을 빈 글로(화면 · 기록이 같은 함수로 모은다 — lib/talk/no-reply.ts)
@@ -108,6 +119,12 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 오늘을 넣어 — 찾아본 기사의 어긋난 날수 문장을 뺀다(⑧ · 2026-12-10 점검 7차 22). 손님 말을 넣어 — 첫마디 차례에만 가벼운 질문 답의 고정 말(10차 5 · lib/talk/light-questions.ts)
     // 이 사업의 첫마디 차례(save_facts 가 정한다 — lib/talk/biz-opening.ts) — 저장 · 짐작을 알리는 문장은 어디에 있든 뺀다(2026-12-11 점검 19차 2)
     if (reason !== "failed" && turn.opening) final = openingText(final);
+    // 카드가 어디 있는지 말하는 문장 — 이 차례에 나간 모든 카드(도구 · 차례 끝 보장)와 그 자리(화면과 같은 판정)로 본다. 그 카드가 글 아래인데 '위에 · 이미 띄운 카드'면 빼거나 자리 말만 '아래'로,
+    // 그 카드가 없는데 '새로 띄웠어요 · 아래 카드 · 띄울게요'면 뺀다. 다른 거르기(카드를 띄웠다는 되풀이 문장 빼기 · customerText)보다 먼저 — 비면 도구가 쓴 한 줄 · 표의 줄
+    // (2026-12-13 운영 '카페 영업신고 서류는 위에 띄운 카드에 정리해 두었어요' + '카드를 새로 띄웠어요' + 글 아래 새 서류 카드 — lib/talk/card-said-where.ts · scripts/rule-card-said-where.test.ts)
+    // 이 차례에 없는 카드를 '아래 카드에서 …'라고 한 문장 — 앞 대화(기기가 보낸 기록의 카드 줄)에 그 종류 카드가 있으면 자리 말만 '위'로, 없으면 뺀다(history)
+    // 서명 카드 없는 차례의 서명 약속은 아래 signPromiseKept 가 빼고 필요한 한 문장을 붙인다 — 그 문장은 그 규칙에 맡긴다(owned)
+    if (reason !== "failed") final = cardSaidWhere(final, { cards: shownCards, say: turn.say, history: input.history, ...(signCard ? {} : { owned: signPromise }) });
     if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message });
     // 내가 누르고 멈추는 것을 말하는 문장은 그 일을 하는 차례에만 — 카드를 냈거나 돌고 있는 일 · 기다리는 승인 요청이 있거나 이번 말이 부탁일 때(2026-12-11 점검 21차 20 · scripts/rule-self-conduct-only-when-asked.test.ts)
     if (reason !== "failed") final = dropUnaskedSelfConduct(final, { acted: turn.cards > 0 || workOnScreen(input.state), message: input.message });
@@ -120,6 +137,21 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (reason !== "failed") final = businessLineTail(final, businessLineIn(input.state), input.message);
     // 같은 차례 약속('이어서 서명 링크 카드를 띄울게요')인데 서명 카드가 없으면 그 문장을 지우고 무엇이 필요한지 한 문장(2026-12-10 점검 13차 23 · lib/integrations/sign-follow.ts)
     if (reason !== "failed") final = signPromiseKept(final, signCard, Boolean(context.integrations));
+    // 차례 끝 보장(도구의 settle)이 준 고치기 — 화면에 없는 계획서 카드를 가리키는 문장 빼기(lib/talk/plan-optional.ts · scripts/rule-plan-card-this-turn.test.ts). 코드가 카드를 낸 뒤의 '앞에서 띄웠다'는 위 cardSaidWhere 한 곳
+    if (reason !== "failed") for (const fix of settled) final = fix(final);
+    // 한 차례에 같은 내용은 한 번 — 모든 고치기 뒤 마지막(도구 앞뒤 · 여러 걸음 · 한 말풍선 안 · 코드가 붙인 줄까지). 같은 내용은 나중 자리에 더 자세한 글로, 같은 것의 '할게요' 뒤 '했어요'면 '할게요'를 뺀다.
+    // 흐르는 동안 앞 말풍선에 보였던 글도 이 확정 답이 화면 말 · 기록을 바꾼다(2026-12-13 운영 '띄울게요' → '정리했어요' · 위생교육 두 번 — lib/talk/repeat-blocks.ts · scripts/rule-one-turn-no-repeat.test.ts)
+    if (reason !== "failed") final = dropRepeatedSentences(final);
+    // 답 없는 차례의 끝 그물 — 모든 거르기 뒤에도 손님에게 보일 것(확정 답 글 · 카드 · 보기)이 없는 손님 차례는 말없이 닫지 않는다(두 번째도 빈 답 · 도구 없이 빈 답 ·
+    // 거르면 비는 글 · 자리표시만 · 걸음 상한). 흘러나간 글을 거두고 '답하지 못했어요' 실패 줄(손님이 다시 보낼 수 있게). 일부러 조용히 닫는 차례(quietClose) · 결과 차례(fallback)는 빼고
+    // (2026-12-14 운영 '식품위생교육은 어디서 받아?' 빈 답 — 위 unseen · 표 data/talk/next-say.json noAnswer · scripts/rule-no-silent-answer.test.ts)
+    if (reason !== "failed" && reason !== "steps" && !quietClose && input.fallback === undefined && !final.trim() && !turn.cards && !choiceShown) {
+      console.log("[talk]", JSON.stringify({ event: "no_answer", step: steps, then: "failed", asked: answerAsked }));
+      retractAll();
+      final = "";
+      emit({ type: "error", code: "failed", message: talkFailLine("failed") });
+      reason = "failed";
+    }
     // 다음 말 — 손님이 눌러야 할 것이 없을 때만, AI 가 준 값을 거른 것만(지어내지 않는다). 값은 그 값 뒤에 AI 글이 또 나가지 않았을 때만 이 답의 것
     const nextTurn = reason !== "failed" && deps.nextSay ? { end: reason, cards: shownCards, choices: choiceShown, opening: Boolean(turn.opening), report: input.fallback !== undefined, fixed: fixedAsk, final, message: input.message, said: input.history.filter((item) => item.role === "user").map((item) => item.text).slice(-6), shown: context.lastChoices } : null;
     let next = nextTurn ? nextSayFor({ ...nextTurn, raw: nextStep && nextStep >= textStep ? nextRaw : undefined }) : null;
@@ -158,9 +190,11 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (firstSaid) { emit({ type: "retract", seg: firstSaid }); firstSaid = 0; spoke = false; }
       turn.tail.push(owed);
     }
-    if (!spoke) {
+    {
       const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
-      if (line) { spoke = true; emit({ type: "text", text: line, seg: seg || 1 }); }
+      // AI 가 쓴 글이 손님에게 보일 것이 없는 글뿐이면(자리표시 · 거를 글 · 빈칸) 말하지 않은 것과 같다 — 그 글을 거두고 도구가 쓴 한 줄을 말한다(대조 2차: 자리표시에 밀려 도구 줄이 사라지고 실패 줄이 나왔다)
+      if (line && spoke && !shownText()) { retractAll(); spoke = false; }
+      if (!spoke && line) { spoke = true; emit({ type: "text", text: line, seg: seg || 1 }); }
     }
     // 예전 값을 다시 썼는데 AI 가 밝히지 않았으면 한 줄(lib/talk/reply-style.ts · 명세 01 ② C-13)
     const note = reusedNote(turn.reused ?? [], final);
@@ -188,8 +222,36 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     }
     return false;
   };
+  /*
+   * 차례 끝 보장 — 도구의 settle 이 이 차례에 꼭 보여야 할 카드를 코드가 낸다(말하기 · 확정 답 전). 고치기는 확정 답(close)에 건다.
+   * 코드가 물음을 냈으면 true(이 차례 AI 글을 거두고 물음으로 닫는다). 지금은 계획서 카드 하나 — 손님이 원한 차례에 카드가 없거나, 답이 없는 카드를 가리킬 때(lib/talk/plan-optional.ts)
+   */
+  const settled: Array<(text: string) => string> = [];
+  const settle = async (): Promise<boolean> => {
+    let asked = false;
+    for (const tool of tools) {
+      if (!tool.settle) continue;
+      const out = await tool.settle(context, { called: toolCalls, reply: final, cards: shownCards, choices: choiceShown }).catch(() => null);
+      if (out?.fix) settled.push(out.fix);
+      if (out?.asked) asked = true;
+    }
+    return asked;
+  };
+  /*
+   * 답 없는 차례 — 손님 말에 대한 차례인데 지금까지 손님에게 보인 것(AI 글 · 카드 · 보기 · 도구가 쓴 한 줄 · 코드가 쓴 물음)이 하나도 없다.
+   * 2026-12-14 운영(iOS 앱): '식품위생교육은 어디서 받아?'에 AI 가 웹 검색 두 번 뒤 답 글 없이 suggest_next 만 불렀고, 엔진이 '제안만 부른 걸음'으로 닫아
+   * 세 번 중 두 번 화면에 아무 답이 없었다(서버 기록 next_say why=silent · stop tool_use). 결과 차례(fallback)는 제 줄(ensure)이 따로 있어 보지 않는다.
+   * 글은 손님에게 보일 글로 본다 — 자리표시('(답장 없음)' · '…' · 빈칸 — lib/talk/no-reply.ts)와 손님 글 거르기(customerText — 도구 이름이 든 문장 등)로 비는 글은 '글 없음'.
+   * 일부러 조용히 닫는 차례(도구가 silent 를 돌려주고 차례를 끝냄)는 그 걸음에서 닫혀 이 판정에 오지 않는다. 그래도 보일 것이 없이 닫히는 차례는 close 의 끝 그물이 실패 줄로
+   * (표 data/talk/next-say.json noAnswer · scripts/rule-no-silent-answer.test.ts)
+   */
+  const shownText = () => { const raw = final.trim(); return Boolean(raw) && !isNoReply(raw) && Boolean(customerText(raw, { now: context.now?.(), message: input.message }).trim()); };
+  const unseen = () => input.fallback === undefined && !shownText() && !turn.cards && !choiceShown && !turn.question && !turn.owed && !turn.say.some((line) => line?.trim()) && !turn.tail.some((line) => line?.trim());
+  /** AI 를 한 번 더 불렀는가 — 차례마다 한 번만 */
+  let answerAsked = false;
   const endTurn = async (step: number): Promise<TalkTurnResult> => {
-    if (await missedTool()) { fixedAsk = true; speakIfSilent(); return close("asked", step); }
+    if (await missedTool()) { fixedAsk = true; await settle(); speakIfSilent(); return close("asked", step); }
+    if (await settle()) { fixedAsk = true; speakIfSilent(); return close("asked", step); }
     speakIfSilent();
     return close("end", step);
   };
@@ -254,10 +316,22 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 서버 도구(웹 검색)가 서버 쪽 걸음 상한에 닿아 멈췄다 — 받은 블록을 그대로 돌려보내 이어 가게 한다(손님 말을 더하지 않는다). 한 걸음으로 센다
     if (!answer.calls.length && answer.stopReason === "pause_turn") { messages.push({ role: "assistant", content: answer.content }); continue; }
     if (!answer.calls.length) return endTurn(step);
-    // 다음 말 제안 — 실행할 일이 아니라 값만 받는다(활동 줄 · 도구 기록 없음). 이 걸음의 부름이 그것뿐이면 AI 를 다시 부르지 않고 차례를 닫는다
+    // 다음 말 제안 — 실행할 일이 아니라 값만 받는다(활동 줄 · 도구 기록 없음). 이 걸음의 부름이 그것뿐이면 AI 를 다시 부르지 않고 차례를 닫는다(답 없는 차례만 한 번 더 — 아래)
     const nextCalls = answer.calls.filter((call) => call.name === NEXT_SAY_TOOL_NAME);
     if (nextCalls.length) { const last = nextCalls.at(-1)!; nextRaw = last.invalid !== undefined ? null : last.input; nextStep = step; }
-    if (nextCalls.length === answer.calls.length) return endTurn(step);
+    if (nextCalls.length === answer.calls.length) {
+      // 답 없는 차례 — 제안만 부르고 끝내려는데 손님에게 보인 것이 하나도 없다. 닫지 않고 그 도구 결과에 '답을 쓰라'를 실어 AI 를 한 번만 더 부른다(걸음 상한 안에서)
+      if (unseen() && !answerAsked && step < deps.maxSteps) {
+        answerAsked = true;
+        console.log("[talk]", JSON.stringify({ event: "no_answer", step, then: "ask_again" }));
+        // 흘러나간 글은 손님에게 보일 것이 없는 글이었다(자리표시 · 거를 글 · 빈칸) — 거두고 다음 걸음의 답 글이 깨끗하게 시작한다
+        retractAll(); spoke = false; firstSaid = 0;
+        messages.push({ role: "assistant", content: answer.content });
+        messages.push({ role: "user", content: nextCalls.map((call): TurnBlock => ({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify({ noted: false, note: NO_ANSWER_NOTE }) })) });
+        continue;
+      }
+      return endTurn(step);
+    }
     messages.push({ role: "assistant", content: answer.content });
     const results: TurnBlock[] = nextCalls.map((call) => ({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify({ noted: true, note: "Shown under your final reply. If you write more text after this, call suggest_next again at the end." }) }));
     // 조용한 차례 — 이 걸음의 도구가 모두 silent(같은 말 · 말없이 줄만 세움)를 돌려줬으면 그 걸음의 AI 글을 거두고 닫는다(lib/talk/no-reply.ts)
@@ -278,16 +352,20 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       catch { loud += 1; reply({ error: "the tool failed - say you could not do it right now" }, true); }
     }
     if (ended && quiet && !loud && wrote) { emit({ type: "retract", seg: step }); spoke = spokeBefore; }
+    // 조용한 도구(같은 일이 돌고 있음 · 말없이 줄 세움)가 차례를 끝냈다 — 같은 걸음의 다른 도구가 아무것도 보이지 않았어도 실패 줄을 내지 않는다(일은 돌고 있거나 줄에 있다 — '다시 보내 주세요'는 틀린 말).
+    // 끝 그물은 보일 것이 없을 때만 보므로, 다른 도구가 글 · 카드를 냈으면 그대로 보인다(대조 2차: start_work 같은 일 + 아무것도 저장하지 않은 save_facts)
+    if (ended && quiet) quietClose = true;
     // 글을 모두 쓰는 도구(가격 찾기 — 첫 줄 · 찾은 수 · 주의 · 다음 길을 코드가 쓴다)가 돌았다 — 이 차례에 AI 가 앞서 쓴 글('…찾아볼게요.' · 도구 이름)은 거둔다.
     // 같은 뜻 두 줄(찾아볼게요 → 찾아봤어요)이 나오지 않고, 말하는 것은 코드가 쓴 줄 하나뿐(2026-12-09 점검 5차 8 · 10 · 12~16 · 18 · 19 — scripts/rule-price-one-narration.test.ts)
     if (narrated && firstSaid) { emit({ type: "retract", seg: firstSaid }); firstSaid = 0; spoke = false; }
-    if (ended) { speakIfSilent(); return close("asked", step); }
+    if (ended) { if (await settle()) fixedAsk = true; speakIfSilent(); return close("asked", step); }
     // 이 사업의 첫마디 차례인데 첫마디 답(되짚기 + 가벼운 질문)을 이미 썼다 — AI 를 다시 부르지 않고 닫는다. 도구 결과를 받은 AI 가 답을 다시 쓰거나(18차 2 — 두 번)
     // '나머지는 짐작해서 적어 두었다' + 할 일 두 가지로 바꿔 쓰지 않게(19차 2). 글을 쓰기 전에 도구를 불렀으면 결과의 한 줄(첫마디 모양으로만)을 들고 다음 걸음으로
-    if (turn.opening && hasLightQuestions(final)) { speakIfSilent(); return close("end", step); }
+    if (turn.opening && hasLightQuestions(final)) { const asked = await settle(); if (asked) fixedAsk = true; speakIfSilent(); return close(asked ? "asked" : "end", step); }
     messages.push({ role: "user", content: results });
   }
   // 걸음 상한 — 더 부르지 않고 정직하게 멈춘다
+  await settle();
   speakIfSilent();
   emit({ type: "text", text: `${spoke ? "\n\n" : ""}${TALK_MESSAGES.steps}`, seg: deps.maxSteps + 1 });
   return close("steps", deps.maxSteps);
