@@ -9,6 +9,7 @@ import { maskPii } from "./pii";
  *   switchNeeded   판단 값이 없을 때만 쓰는 예전 판단 — 둘 다 업종 종류가 있고 겹치지 않을 때만 true
  *   switchAsk      물음 한 문장 + 보기 둘(새 사업으로 · ○○ 이어 가기) — 있는 보기 칩(choices 사건)으로 낸다(lib/talk/tools.ts businessSwitchStep)
  *   pendingSwitch  바로 앞 AI 차례가 그 물음이면 새 사업 문장 · 저장된 사업 이름 · 잇달아 물은 수
+ *   businessSince  지금 사업이 이 대화의 물음으로 시작된 자리 — 계획서 권유 · 거절은 그 뒤부터 센다(lib/talk/plan-optional.ts)
  *   switchAnswer   이번 말이 보기 글과 정확히 같으면(띄어쓰기 · 문장부호만 뺌) 고른 쪽 — 글로 한 다른 답은 AI 가 switch_choice 로 넘긴다
  *   takeSwitch     고른 쪽 실행 — 버튼 길(settleSwitch)과 AI 길(save_facts switch_choice)이 같은 함수로 새 사업을 만든다
  *   businessSaid   지역 · 동네를 앞 말에서 가져올 때 볼 말 — 지금 사업 종류를 말한 줄보다 앞서 다른 사업을 말한 줄이 있으면 그 뒤부터만
@@ -96,6 +97,23 @@ export function pendingSwitch(history: ReadonlyArray<Turn>): { sentence: string;
     asks++;
   }
   return { sentence, savedName: ask.name, ...(ask.fresh ? { newName: ask.fresh } : {}), asks };
+}
+
+/**
+ * 지금 사업이 이 대화의 사업 바꾸기 물음([새 사업으로])으로 시작됐다면 그 물음 바로 뒤 자리(지난 대화의 번호), 아니면 0(대화 전체가 지금 사업의 이야기).
+ * 물음마다 그 물음이 가리킨 새 사업 문장(pendingSwitch 와 같은 방법)을 찾아, 지금 사업의 첫 사업 문장(about — 새 사업은 그 문장으로 만든다 · takeSwitch)과 같은 가장 마지막 물음.
+ * 원래 사업을 골랐으면 그 물음의 새 사업 문장이 지금 사업이 아니므로 자리가 바뀌지 않는다. 계획서를 권했는지 · 거절했는지는 이 자리부터 센다(lib/talk/plan-optional.ts planOfferState)
+ */
+export function businessSince(history: ReadonlyArray<Turn>, about: string | undefined): number {
+  const needle = squash(about ?? "");
+  if (!needle) return 0;
+  let since = 0;
+  history.forEach((item, index) => {
+    if (item.role !== "assistant" || typeof item.text !== "string" || !switchAsked(item.text)) return;
+    const sentence = pendingSwitch(history.slice(0, index + 1))?.sentence ?? "";
+    if (sentence && squash(sentence) === needle) since = index + 1;
+  });
+  return since;
 }
 
 /** 이 사업 문장(손님이 앞서 한 말)을 듣고 이미 물었는가 — 그 말 뒤에 물음이 있었다(손님이 답했다) */
