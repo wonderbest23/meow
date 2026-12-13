@@ -10,8 +10,11 @@
  *     inPhoneFrame 규칙이 직접 연 창(createBrowserContext → newPage)을 공통 검사에 넘길 때 감싸는 함수 — 감싸지 않으면 '검사 못 함'(…reading 'frames')으로 터진다(2026-12-06 #720)
  *     violations  위반 한 줄씩 push(`${폭}px · 화면 · 무엇`)
  *   규칙이 터지면 '검사 못 함' 위반으로 남고 다음 규칙은 돈다. 시험: scripts/ui-rules-folder.test.ts
+ *   규칙이 다른 합성 계정으로 끝나면 실행기가 창을 공용 계정(syn-1) · 빈 기기 저장본으로 되돌린다 — 다음 규칙이 계정 바뀜 새로고침을 맞지 않게
+ *   (scripts/ui-rules-account.mjs · 시험 scripts/rule-screen-account-handoff.test.ts)
  */
 import { readdirSync } from "node:fs";
+import { handBackShared } from "./ui-rules-account.mjs";
 
 export const RULES_DIR = new URL("./ui-rules.d/", import.meta.url);
 /** 규칙 파일 이름 — 번호가 아니라 이름 */
@@ -50,6 +53,8 @@ export async function runFolderRules({ browser, BASE, check, violations, sleep, 
         catch (error) { violations.push(`${width}px · ${rule.name} · 검사 못 함: ${String(error?.message ?? error).slice(0, 160)}`); }
         // 다음 규칙은 같은 폭에서 시작한다(규칙이 412 등으로 바꿔 놓아도)
         await page.setViewport({ width, height: mobile ? 812 : 900, isMobile: mobile, hasTouch: mobile }).catch(() => {});
+        // 다음 규칙은 공용 계정 · 그 계정 저장본에서 시작한다 — 규칙이 다른 계정으로 끝났으면 손님 로그아웃처럼 되돌린다(scripts/ui-rules-account.mjs)
+        await handBackShared(page, BASE).catch((error) => violations.push(`${width}px · ${rule.name} 뒤 · 다음 규칙에 공용 계정을 넘기지 못했어요: ${String(error?.message ?? error).slice(0, 120)}`));
       }
     } finally { await context.close(); }
   }
