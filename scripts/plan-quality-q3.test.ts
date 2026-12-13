@@ -71,7 +71,7 @@ async function main() {
     assert.match(reference, /본전은 사업 비용\(월 고정비\)만 메우는 판매량 하나로 씁니다/);
     // 버티는 기간 = (준비 예산 − 초기 지출 − 문 열기 전 고정비 1개월분(가정, Q7)) ÷ 월 고정비
     assert.match(table, /\| 4,000,000원 \| 14,500,000원 \| 약 6개월 \| 약 9개월 \|/);
-    assert.match(table, /\| 16,000,000원 \| 2,500,000원 \| 1개월도 못 버팀 \| 약 1개월 \|/);
+    assert.match(table, /\| 16,000,000원 \| 2,500,000원 \| 1개월 미만 \| 약 1개월 \|/);
     // 장을 쓰는 AI는 저장된 생활비를 받지 않는다
     const context = JSON.parse(coachContext(lunch.coach, reference)) as { fields: Array<{ key: string }> };
     assert.ok(!context.fields.some(field => field.key === "livingCost"));
@@ -99,7 +99,9 @@ async function main() {
     assert.match(system, /본전은 사업 비용\(월 고정비\)만 메우는 판매량 하나의 뜻으로 쓰고/);
     assert.match(system, /대표 개인 생활비를 더한 판매량이나 생활비로 줄어드는 버티는 기간은 만들지 않습니다/);
     assert.match(system, /'확인 필요'로 남은 칸에 금액을 지어 넣지 않고/);
-    assert.match(system, /돈 숫자\(한 건에 실제 남는 돈, 본전, 통장 흐름, 초기 지출 한도, 버티는 기간\)/);
+    // 돈 숫자의 풀이는 맡은 장 한 곳 — 남는 돈 · 본전 · 통장은 돈 장, 초기 지출 한도 · 버티는 기간은 지켜야 할 선 묶음이 붙는 실행 요약(rule-plan-length-budget)
+    assert.match(system, /돈 숫자\(한 건에 실제 남는 돈, 본전, 경우별 한 달, 12개월 통장\)를 풀어 설명하는 유일한 장/);
+    assert.match(system, /끝에 시스템이 지켜야 할 선 계산\(중단선·초기 지출 한도·한도 나누기·자리 판단·버티는 기간\)을 붙이므로/);
     assert.doesNotMatch(system, /생활비까지 버는 판매량/);
     assert.match(BUSINESS_DESIGN_RULES, /처리량\(하루에 만들 수 있는 양\)을 채우는 것을 완료 기준이나 계약 판단 기준으로 쓰지 않습니다/);
 
