@@ -9,6 +9,7 @@ import { talkResume, type TalkResume } from "./resume";
 import { businessSwitchStep, NO_BUSINESS, resultCard, type TalkTool, type TalkToolContext } from "./tools";
 import { withBusinessOpening } from "./biz-opening";
 import { CARD_LEAD } from "./card-text";
+import { CARD_EARLIER, CARD_SHOWN, cardLead } from "./card-said-where";
 
 /*
  * 계획서는 고르는 옵션 — 2026-12-05 사장님: "지금 자율채팅이고 사업기획서 제작은 그냥 별도옵션으로 결제하고 홈페이지개설이나 그런거나, 디자인, 그런것도 참고 앱처럼 하면될것같애 … 지금은 무조건 결제를 유도하는 형태니까".
@@ -26,6 +27,7 @@ import { CARD_LEAD } from "./card-text";
  * 차례 끝 보장(settle — 2026-12-13 운영: [새 사업으로] 뒤 "계획서 카드는 앞에서 이미 띄웠어요. 그 카드를 눌러 주시면 이어서 만들어요." · 카드 없음):
  *   손님이 계획서를 만들어 달라는 차례(직접 말함 · 권유 뒤 '응' · 사업 바꾸기 물음이 멈춘 그 부탁을 [새 사업으로]로 이은 차례)에는 AI 가 make_plan 을 부르지 않아도 코드가 같은 길로 카드를 낸다.
  *   답이 계획서 카드를 가리키는데 이 차례에 카드가 없으면 — 낼 수 있으면 내고, 낼 수 없으면 그 문장을 뺀다(표 data/talk/plan-card.json). 사업 바꾸기 물음을 기다리는 동안이면 다시 묻는다.
+ *   카드 자리 낱말(앞에서 · 위에 · 이미 / 띄 · 보여 드)은 모든 카드의 카드 자리 규칙과 같은 표(data/talk/card-said-where.json — lib/talk/card-said-where.ts).
  * 규칙 시험: scripts/talk-plan-optional.test.ts · scripts/talk-general-assistant.test.ts · scripts/rule-plan-card-this-turn.test.ts
  */
 export const TALK_PLAN_FORCED_ENV = "TALK_PLAN_FORCED";
@@ -89,10 +91,13 @@ export function planOfferState(history: History, message: string, business?: Cur
 /*
  * 계획서 카드 표(data/talk/plan-card.json) — 만들어 달라는 말 · 카드를 가리키는 문장. 사업마다 다른 규칙 없음
  */
-type PlanCardTable = { planCard: string; card: string; cardAct: string; otherCard: string; earlier: string; shown: string; make: string; how: string; lead: string; instead: string; describe: string };
+type PlanCardTable = { planCard: string; card: string; cardAct: string; otherCard: string; make: string; how: string; instead: string; describe: string };
 const CARD_TABLE = planCardRaw as unknown as PlanCardTable;
 const PLAN_CARD = new RegExp(CARD_TABLE.planCard), ANY_CARD = new RegExp(CARD_TABLE.card), CARD_ACT = new RegExp(CARD_TABLE.cardAct), OTHER_CARD = new RegExp(CARD_TABLE.otherCard);
-const EARLIER = new RegExp(CARD_TABLE.earlier), SHOWN = new RegExp(CARD_TABLE.shown), MAKE = new RegExp(CARD_TABLE.make), HOW = new RegExp(CARD_TABLE.how);
+// 카드 자리 낱말(앞에서 · 위에 · 이미) · 보였다는 낱말(띄 · 보여 드) — 모든 카드의 '카드 자리' 규칙과 같은 표(data/talk/card-said-where.json)
+const EARLIER = CARD_EARLIER, SHOWN = CARD_SHOWN, MAKE = new RegExp(CARD_TABLE.make), HOW = new RegExp(CARD_TABLE.how);
+/** 계획서 카드를 낸 차례의 글이 비었을 때 한 줄 — 카드 자리 표의 계획서 카드 줄 */
+const PLAN_LEAD = cardLead("confirm-plan");
 /** 계획서를 만들어 달라는 말 — 계획서 낱말 + 만들기 낱말, 거절 · 방법 · 양식을 묻는 말은 아니다 */
 const asksPlan = (text: string) => wants(text) && MAKE.test(text) && !HOW.test(text);
 
@@ -121,8 +126,6 @@ function dropSentences(text: string, drop: (sentence: string, dropped: boolean) 
 const cardTalk = (sentence: string) => ANY_CARD.test(sentence) && !OTHER_CARD.test(sentence) && (CARD_ACT.test(sentence) || (EARLIER.test(sentence) && SHOWN.test(sentence)));
 /** 계획서 카드를 가리키는 문장인가 — '계획서 카드' · 계획서 + 카드 누르기 · '계획서는 앞에서 이미 띄웠어요' · 그런 문장 뒤(또는 계획서 이야기 차례)의 카드 문장 */
 const pointsAtPlan = (sentence: string, after: boolean) => PLAN_CARD.test(sentence) || (PLAN_WORD.test(sentence) && cardTalk(sentence)) || (PLAN_WORD.test(sentence) && EARLIER.test(sentence) && SHOWN.test(sentence)) || (after && cardTalk(sentence));
-/** 이미 · 앞에서 · 위에 띄웠다는 카드 문장 — 코드가 이 차례 끝에 카드를 낸 뒤에는 틀린 말이다 */
-const claimsEarlier = (sentence: string) => ANY_CARD.test(sentence) && !OTHER_CARD.test(sentence) && EARLIER.test(sentence) && SHOWN.test(sentence);
 const isPlanCard = (card: TalkCard) => card.kind === "confirm-plan" || (card.kind === "result" && card.what === "plan");
 
 /**
@@ -180,7 +183,8 @@ function optionalMakePlan(base: TalkTool, offer: PlanOffer & { hadBusiness: bool
     /*
      * 차례 끝 보장 — 계획서를 만들어 달라는 차례인데 이 차례에 계획서 카드가 없으면 같은 길(showPlanCard)로 낸다. 답이 계획서 카드를 가리키는데 카드가 없으면 —
      * 계획서 이야기 차례(원함 · 권유를 두고 되물음)면 내고, 아니면 그 문장을 뺀다. 사업 바꾸기 물음을 기다리는 동안이면 다시 묻는다(카드보다 사업이 먼저).
-     * 코드가 카드를 냈으면 '앞에서 · 위에 띄웠다' 문장은 뺀다. 규칙 시험: scripts/rule-plan-card-this-turn.test.ts
+     * 코드가 카드를 낸 뒤의 '앞에서 · 위에 띄웠다' 문장은 모든 카드의 한 곳(엔진 확정 답 lib/talk/card-said-where.ts)이 고친다 — 여기서는 글이 비지 않게만.
+     * 규칙 시험: scripts/rule-plan-card-this-turn.test.ts · scripts/rule-card-said-where.test.ts
      */
     async settle(context, turn) {
       if (turn.cards.some(isPlanCard)) return null;
@@ -199,7 +203,8 @@ function optionalMakePlan(base: TalkTool, offer: PlanOffer & { hadBusiness: bool
       if (!requested && !(pointed && (state.asked || state.replying || waiting))) return pointed ? drop(CARD_TABLE.instead) : null;
       const out = await showPlanCard(context, {}, `plan-settle-${turn.called.length}-${Date.now().toString(36)}`, () => null);
       if (out.asked) return { asked: true };
-      if (out.shown) return { fix: (text) => dropSentences(text, (sentence) => claimsEarlier(sentence)) || CARD_TABLE.lead };
+      // 코드가 카드를 냈다 — 그 뒤의 '앞에서 · 위에 띄웠다'는 모든 카드의 한 곳(엔진 lib/talk/card-said-where.ts)이 고친다. 여기서는 글이 비지 않게만(말 없이 끝난 차례의 예전 계획서 카드)
+      if (out.shown) return { fix: (text) => text.trim() ? text : PLAN_LEAD };
       return pointed ? drop(requested ? CARD_TABLE.describe : CARD_TABLE.instead) : null;
     },
   };
