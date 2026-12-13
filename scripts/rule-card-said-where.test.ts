@@ -393,6 +393,40 @@ async function main() {
     assert.deepEqual(wrong, [], `${wrong.length}/${cases.length}가지 어긋남 — ${wrong.join(" / ")}`);
   });
 
+  await rule("15 앞 서류 카드 + 이 차례 서류 카드(아래) — '카드' 낱말 없는 '서류는 위에 정리했어요'도, 담았다는 동작이 자리 말 마디 끝(…고 · …으니)에 있어도 틀린 말, 위쪽 말과 아래쪽 말을 함께 쓴 문장은 두 카드를 가르는 말이라 그대로", async () => {
+    const FACT = "신고 전에 위생교육을 먼저 받으세요.";
+    const cases: Array<[string, string, string]> = [
+      // ① 틀린 '위' — 어디 있는지만 말했으면 빼고, 다른 말이 들었으면 자리 말만 '아래'로
+      ["'카드' 없는 꼴 · 정리했어요", `서류는 위에 정리했어요. ${FACT}`, FACT],
+      ["서류 카드는 위에 정리했어요", `서류 카드는 위에 정리했어요. ${FACT}`, FACT],
+      ["'카드' 없는 꼴 · 정리해 두었어요", `서류는 위에 정리해 두었어요. ${FACT}`, FACT],
+      ["'카드' 없는 꼴 · 담았어요", `서류는 위에 담았어요. ${FACT}`, FACT],
+      ["마디 끝 …고", "서류는 위 카드에 담았고, 6시간 교육이 필요해요.", "서류는 아래 카드에 담았고, 6시간 교육이 필요해요."],
+      ["마디 끝 …으니", "서류는 위 카드에 정리해 두었으니 확인해 주세요.", "서류는 아래 카드에 정리해 두었으니 확인해 주세요."],
+      ["마디 끝 …는데", "서류는 앞에서 띄운 카드에 정리해 두었는데, 위생교육 이수증이 먼저예요.", "서류는 아래 카드에 정리해 두었는데, 위생교육 이수증이 먼저예요."],
+      // ② 위쪽 말과 아래쪽 말을 함께 쓴 문장 — 두 카드를 가른다, 그대로
+      ["위 · 아래 함께", "위 카드에서 표시한 건 그대로 반영해서 아래 카드에 담았어요.", "위 카드에서 표시한 건 그대로 반영해서 아래 카드에 담았어요."],
+      ["앞에서 · 아래에 함께", "앞에서 띄운 카드의 표시는 아래에 새로 띄운 카드에 옮겨 담았어요.", "앞에서 띄운 카드의 표시는 아래에 새로 띄운 카드에 옮겨 담았어요."],
+      // 위에 정리한 대로(글을 가리킬 수 있는 꼴 · 끝난 동작이 아님)는 그대로
+      ["위에 정리한 대로", "위에 정리한 내용대로 준비하시면 돼요.", "위에 정리한 내용대로 준비하시면 돼요."],
+    ];
+    const wrong: string[] = [];
+    for (const [label, said, want] of cases) {
+      const got = await turn([checklist(), { text: said }], { history: OLD_DOCS });
+      if (got.text !== want) wrong.push(`${label}: ${said} → ${JSON.stringify(got.text)}`);
+    }
+    assert.deepEqual(wrong, [], `${wrong.length}/${cases.length}가지 어긋남 — ${wrong.join(" / ")}`);
+  });
+
+  await rule("16 뿌리 — 답 모양 지침(lib/talk/reply-style.ts)에 '이 차례에 만든 카드는 글 모두의 아래 · 위에 있다 · 앞에서 보였다고 하지 않음 · 위는 앞 차례 카드에만' 한 줄(cardWhere)이 실린다", async () => {
+    const { REPLY_STYLE_RULES, replyStyleText } = await import("../lib/talk/reply-style");
+    const { TALK_RULES } = await import("../lib/talk/prompt");
+    const line = REPLY_STYLE_RULES.find((item) => item.id === "cardWhere");
+    assert.equal(line?.text, "A card you make in this turn appears below all of your text in this turn. Never say it is above or was shown earlier; just call it '카드'. Say '위' only for a card from an earlier turn.", "지침 줄이 없거나 글이 다르다");
+    assert.ok(replyStyleText().includes(line.text), "답 모양 지침 덩어리에 들어 있지 않다");
+    assert.ok(TALK_RULES.find((rule) => rule.id === "style")?.text.includes(line.text), "대화 지침(TALK_RULES style)에 실리지 않는다");
+  });
+
   console.log(`\n${cells - failures.length}/${cells} cells passed`);
   if (failures.length) { console.log(`FAILED: ${failures.join(" | ")}`); process.exit(1); }
   console.log("rule-card-said-where: all cells passed");

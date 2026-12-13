@@ -15,7 +15,8 @@ import { cardPlaces } from "./result-cards";
  *      '카드 매출 · 신용카드 · 카드 결제 · 카드로 결제 · 계산 · 내다'는 화면 카드가 아니다(notCard).
  *   ② 이 차례에 그 카드가 있다 — 그 카드가 모두 이 문장 아래에 그려지는데 '위에 · 앞에서 · 이미 · 아까 띄운 카드'라고 하면 틀린 말.
  *      카드가 문장보다 위에 그려지면(맡긴 일의 결과 표 · 가격 비교 첫 줄 아래 카드 뒤의 글) '위 카드'는 맞는 말 — 그대로.
- *      같은 종류 카드가 앞 대화(위)에도 있으면 '위 · 앞에서'는 그 카드를 가리키는 맞는 말일 수 있다 — 그대로. 이 차례가 그 카드에 담았다는 끝말(정리해 두었어요 · 담았어요 · 띄웠어요)이고
+ *      위쪽 말과 아래쪽 말을 함께 쓴 문장은 두 카드를 가르는 말 — 그대로. '카드' 낱말 없는 '서류는 위에 정리했어요 · 담았어요'도 자리 말 문장이다.
+ *      같은 종류 카드가 앞 대화(위)에도 있으면 '위 · 앞에서'는 그 카드를 가리키는 맞는 말일 수 있다 — 그대로. 자리 말이 걸린 마디의 끝말이 담았다는 동작(정리해 두었어요 · 담았고 · 정리해 두었으니)이고
  *      옛것 · 새것을 가르는 말(예전 · 지난번 · 원래 · 새 · 이번)이 없을 때만 틀린 말로 본다.
  *      고치기: 카드가 어디 있는지만 말한 문장(한 마디 — 쉼표 · '…고' 같은 이음 없음 · 끝말이 '띄웠어요 · 정리해 두었어요 · 카드에 있어요')은 뺀다 — 그 문장이 말하는 것은 이 차례 카드가 그대로 보인다.
  *        다른 말이 든 문장(사실을 이은 문장 · '눌러 주세요' 같은 부탁)은 한 글자도 버리지 않고 자리 말만 '아래'로 — 정보를 버리는 것이 조금 어색한 문장보다 나쁘다.
@@ -30,7 +31,7 @@ import { cardPlaces } from "./result-cards";
 type Kind = { names: string[]; cards: string[]; acts: string[] };
 type Table = {
   earlier: string; shown: string; earlierMore: string; notCard: string; card: string; nameBefore: string; topic: string;
-  shownBare: string; aboveAdn: string; aboveNear: string; abovePred: string; abovePlace: string; later: string; madeEnd: string; oldWords: string; newWords: string; belowNear: string; belowAdn: string; belowNow: string; nowPred: string; past: string; will: string; pureEnd: string; joiner: string;
+  shownBare: string; aboveAdn: string; aboveNear: string; abovePred: string; abovePlace: string; later: string; madeVerb: string; madeTail: string; madeClause: string; aboveMade: string; belowWord: string; oldWords: string; newWords: string; belowNear: string; belowAdn: string; belowNow: string; nowPred: string; past: string; will: string; pureEnd: string; joiner: string;
   fix: { adn: string; pred: string; aboveNear: string; aboveAdn: string }; kinds: Record<string, Kind>;
   history: { heads: Array<[string, string]>; shown: string; acts: Record<string, string> }; lead: { cards: Record<string, string>; card: string; noCard: string };
 };
@@ -53,14 +54,14 @@ export const cardGroup = kindOfCard;
 const ACTS = Object.entries(TABLE.kinds).flatMap(([kind, row]) => row.acts.map((word) => [new RegExp(word), kind] as const));
 const NAMES = [...KIND_OF_NAME.keys()].sort((a, b) => b.length - a.length).map((name) => [...name].join("\\s*")).join("|");
 const fill = (pattern: string) => pattern
-  .replace(/\{card\}/g, TABLE.card).replace(/\{names\}/g, NAMES)
+  .replace(/\{card\}/g, TABLE.card).replace(/\{names\}/g, NAMES).replace(/\{madeVerb\}/g, TABLE.madeVerb).replace(/\{madeTail\}/g, TABLE.madeTail)
   .replace(/\{before\}/g, `${TABLE.earlier}|${TABLE.earlierMore}`).replace(/\{shown\}/g, TABLE.shown);
 const re = (pattern: string, flags = "") => new RegExp(fill(pattern), flags);
 const NOT_CARD = re(TABLE.notCard, "g"), NAME_BEFORE = re(TABLE.nameBefore), TOPIC = re(TABLE.topic, "g");
 const ABOVE_ADN = re(TABLE.aboveAdn, "g"), ABOVE_NEAR = re(TABLE.aboveNear, "g"), ABOVE_PRED = re(TABLE.abovePred, "g"), ABOVE_PLACE = re(TABLE.abovePlace, "g");
 const BELOW_NEAR = re(TABLE.belowNear, "g"), BELOW_ADN = re(TABLE.belowAdn, "g"), BELOW_NOW = re(TABLE.belowNow);
 const SHOWN_BARE = re(TABLE.shownBare), NOW_PRED = re(TABLE.nowPred), PAST = re(TABLE.past), WILL = re(TABLE.will), LATER = re(TABLE.later), PURE_END = re(TABLE.pureEnd), JOINER = re(TABLE.joiner);
-const MADE_END = re(TABLE.madeEnd), OLD_WORDS = re(TABLE.oldWords), NEW_WORDS = re(TABLE.newWords);
+const MADE_CLAUSE = re(TABLE.madeClause), ABOVE_MADE = re(TABLE.aboveMade, "g"), BELOW_WORD = re(TABLE.belowWord), OLD_WORDS = re(TABLE.oldWords), NEW_WORDS = re(TABLE.newWords);
 const CONDITION = new RegExp(REPEAT.condition), LIST_LINE = new RegExp(REPEAT.list);
 /** 화면 카드가 아닌 '카드'(카드 매출 · 신용카드 …) 자리에 놓는 글자 — 고친 뒤 원래 글로 되돌린다 */
 const HOLE = "\u0000";
@@ -87,8 +88,11 @@ function pointedKind(sentence: string, cards: readonly TalkCard[], earlier: Set<
   return all.size === 1 ? [...all][0]! : null;
 }
 const test = (pattern: RegExp, text: string) => { pattern.lastIndex = 0; const hit = pattern.test(text); pattern.lastIndex = 0; return hit; };
-/** '위에 · 앞에서 · 이미 띄운 카드' · '위 카드' · '카드는 앞에서 띄웠어요' · '지난번 카드로 정리했어요' · '카드는 위에 있어요' */
-const saysAbove = (sentence: string) => test(ABOVE_ADN, sentence) || test(ABOVE_NEAR, sentence) || test(ABOVE_PRED, sentence) || test(ABOVE_PLACE, sentence);
+/** '위에 · 앞에서 · 이미 띄운 카드' · '위 카드' · '카드는 앞에서 띄웠어요' · '지난번 카드로 정리했어요' · '카드는 위에 있어요' · '서류는 위에 정리했어요' */
+const ABOVE_ALL = [ABOVE_ADN, ABOVE_NEAR, ABOVE_PRED, ABOVE_PLACE, ABOVE_MADE];
+const saysAbove = (sentence: string) => ABOVE_ALL.some((pattern) => test(pattern, sentence));
+/** 자리 말이 걸린 마디의 끝말이 만들기 · 보이기 동작(정리해 두었어요 · 담았고 · 정리해 두었으니 · 띄웠는데) — 이 차례가 그 카드에 담았다는 말 */
+const madeWhere = (sentence: string) => ABOVE_ALL.some((pattern) => [...sentence.matchAll(new RegExp(pattern.source, "g"))].some((hit) => MADE_CLAUSE.test(sentence.slice(hit.index))));
 /** '새로 띄웠어요' · '카드에 정리했어요' · '카드를 띄울게요'(조건 · 나중 말이 붙은 다음 약속은 아니다) — 이 차례에 카드를 냈다는 말 */
 const saysShownNow = (sentence: string) => BELOW_NOW.test(sentence) || NOW_PRED.test(sentence) || PAST.test(sentence) || (WILL.test(sentence) && !CONDITION.test(sentence) && !LATER.test(sentence));
 /** '아래 카드' · '아래에 있는 카드' — 자리만 아래라고 한 말 */
@@ -101,6 +105,7 @@ const moveBelow = (sentence: string) => sentence
   .replace(ABOVE_NEAR, (...args) => { const groups = args.at(-1) as { lead: string; card: string }; return `${groups.lead}${TABLE.fix.adn}${groups.card}`; })
   .replace(ABOVE_PRED, (...args) => `${TABLE.fix.pred}${(args.at(-1) as { rest: string }).rest}`)
   .replace(ABOVE_PLACE, (...args) => { const groups = args.at(-1) as { card: string; topic: string; rest: string }; return `${groups.card}${groups.topic} ${TABLE.fix.pred}${groups.rest}`; })
+  .replace(ABOVE_MADE, (...args) => `${TABLE.fix.pred}${(args.at(-1) as { rest: string }).rest}`)
   .replace(/[ \t]{2,}/g, " ");
 /** 자리 말만 '위'로 — 앞 대화의 카드를 가리킨다(다른 글자는 그대로) */
 const moveAbove = (sentence: string) => sentence
@@ -138,20 +143,22 @@ function judge(sentence: string, at: number, cards: readonly TalkCard[], places:
   const restore = (text: string) => text.replace(new RegExp(HOLE, "g"), () => holes.shift() ?? "");
   // '카드' 낱말 없이 '서류는 앞에서 이미 띄워 드렸어요' — 주제가 카드 종류이고 '띄우다'(이 앱에서 카드를 내는 말)일 때만 카드 문장으로 본다
   const bare = !scrub.includes("카드");
-  if (bare && !SHOWN_BARE.test(scrub)) return { keep: true };
+  if (bare && !SHOWN_BARE.test(scrub) && !test(ABOVE_MADE, scrub)) return { keep: true };
   if (bare && !kindsOf(scrub)) return { keep: true };
   const kind = pointedKind(scrub, cards, earlier);
   const below = (card: TalkCard) => (places.get(card) ?? Number.POSITIVE_INFINITY) > at;
   const here = kind === null ? [] : cards.filter((card) => kindOfCard(card) === kind);
   if (saysAbove(scrub)) {
+    // 위쪽 말과 아래쪽 말을 함께 쓴 문장('위 카드에서 표시한 건 … 아래 카드에 담았어요') — 두 카드를 가르는 말: 고치지 않는다
+    if (BELOW_WORD.test(scrub)) return { keep: true };
     // 하나로 못 정함 — 이 차례 카드가 이 문장 아래에 있으면 '위 · 앞'이 틀렸을 수 있다: 엉뚱한 카드로 고치지 않고 뺀다. 이 차례 카드가 없거나 모두 위면 그대로(예전 · 위 카드)
     // 다만 옛것을 가리키는 말(예전 · 지난번 · 원래 …)이 있고 앞 대화에 카드가 있으면 예전 카드를 가리키는 맞는 말 — 그대로
     if (kind === null) return cards.some(below) && !(earlier.size && OLD_WORDS.test(scrub)) ? { drop: true } : { keep: true };
     // ② 이 차례에 그 카드가 있고 모두 이 문장 아래 — '위 · 앞 · 이미'가 틀린 말: 어디 있는지만 말한 문장은 빼고, 아니면 자리 말만 '아래'로
     if (!here.length || !here.every(below)) return { keep: true };
-    // 같은 종류 카드가 앞 대화(위)에도 있다 — '위 · 앞에서'는 실제로 위에 있는 그 카드를 가리킬 수 있어 맞는 말. 이 차례가 그 카드에 담았다는 끝말(정리해 두었어요 · 담았어요 · 띄웠어요)이고
+    // 같은 종류 카드가 앞 대화(위)에도 있다 — '위 · 앞에서'는 실제로 위에 있는 그 카드를 가리킬 수 있어 맞는 말. 자리 말이 걸린 마디의 끝말이 담았다는 동작(정리해 두었어요 · 담았고 · 정리해 두었으니)이고
     // 옛것 · 새것을 가르는 말(예전 · 지난번 · 원래 · 새 · 이번)이 없을 때만 틀린 말(2026-12-13 운영 '카페 영업신고 서류는 위에 띄운 카드에 정리해 두었어요')
-    if (earlier.has(kind) && (!MADE_END.test(scrub.trim()) || OLD_WORDS.test(scrub) || NEW_WORDS.test(scrub))) return { keep: true };
+    if (earlier.has(kind) && (!madeWhere(scrub) || OLD_WORDS.test(scrub) || NEW_WORDS.test(scrub))) return { keep: true };
     return onlySaysWhere(scrub) ? { drop: true } : { text: restore(moveBelow(scrub)) };
   }
   if (here.length) return { keep: true };
@@ -182,7 +189,7 @@ function emptyLine(cards: readonly TalkCard[], say: readonly string[]): string {
  * owned: 뒤의 더 좁은 규칙이 맡는 문장(엔진이 정한다 — 서명 카드 없는 차례의 서명 약속은 lib/integrations/sign-follow.ts 가 빼고 필요한 한 문장을 붙인다) — 그대로 둔다
  */
 export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; say?: readonly string[]; history?: ReadonlyArray<{ role: string; text: string }>; owned?: (sentence: string) => boolean }): string {
-  const cardTalk = (part: string) => part.includes("카드") || SHOWN_BARE.test(part);
+  const cardTalk = (part: string) => part.includes("카드") || SHOWN_BARE.test(part) || test(ABOVE_MADE, part);
   if (!text.trim() || !cardTalk(text)) return text;
   const places = cardPlaces(turn.cards, text), earlier = historyCardKinds(turn.history ?? []);
   let changed = false, offset = 0;
