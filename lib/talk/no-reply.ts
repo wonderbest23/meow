@@ -7,6 +7,8 @@ import type { TalkMessage } from "./protocol";
  *         지침도 AI 에게 '쓰지 말라'고 부탁하지 않는다 — 같은 말은 start_work 로 보내 코드가 조용히 닫는다(lib/talk/stop.ts runningWorkState)
  *   그물  그래도 새어 나온 '말 없음' 자리표시 글 · 빈 글뿐인 답은 확정 답에서 비우고(엔진) · 기록에 생각 덩어리 없이 빈 글로 적고(lib/talk/history.ts) ·
  *         기기 기록으로 올리지 않고(messageToRow) · 화면에 말풍선도 'N초 동안 생각함' 줄도 그리지 않는다(Talk.tsx · lib/talk/thinking.ts thinkingPlan)
+ *   2026-12-14 손님 차례(조용히 닫는 차례 · 결과 차례가 아닌)가 자리표시뿐이면 — 엔진이 '답을 쓰라'로 한 번 더 부르고, 그래도 보일 것이 없으면 흘러나간 글을 거두고
+ *         '답하지 못했어요' 실패 줄(말없이 끝나지 않는다 — lib/talk/engine.ts unseen · close 끝 그물 · scripts/rule-no-silent-answer.test.ts). 자리표시 글은 그때도 보이지 않는다
  * 판별은 "차례 전체 글이 그것뿐일 때"만 — 문장 속에 그 글자가 들어간 정상 답은 건드리지 않는다.
  * 규칙 시험: scripts/rule-no-empty-reply.test.ts
  */

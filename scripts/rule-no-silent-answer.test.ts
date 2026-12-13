@@ -13,11 +13,13 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  * 규칙(모든 손님 차례 — 엔진 한 곳 lib/talk/engine.ts unseen · 표 data/talk/next-say.json noAnswer):
  *   가 AI 걸음이 suggest_next 만 부르고 끝나는데 이 차례에 손님에게 보인 것(AI 글 · 카드 · 보기 · 도구가 쓴 한 줄 · 코드가 쓴 물음)이 하나도 없으면
  *      닫지 않고 그 도구 결과에 '답을 쓰라'(표 noAnswerNote)를 실어 AI 를 한 번만 더 부른다 — 웹 검색 뒤든 아니든 같다. 받은 블록(서버 도구 블록 포함)은 그대로 돌려보낸다.
- *   나 그래도 보인 것이 없거나(두 번째도 빈 답) · 도구 없이 빈 답으로 끝나거나 · 걸음 상한이면 말없이 닫지 않고 '답하지 못했어요' 실패 줄(손님이 다시 보낼 수 있게).
+ *   나 모든 거르기 뒤에도 보일 것이 없이 닫히는 손님 차례(두 번째도 빈 답 · 도구 없이 빈 답 · 자리표시만 · 거르면 비는 글 · 걸음 상한)는 말없이 닫지 않고
+ *      흘러나간 글을 거둔 뒤 '답하지 못했어요' 실패 줄(손님이 다시 보낼 수 있게 — 화면은 흘러나간 글 뒤에 실패 줄을 붙이므로 먼저 거둔다).
  *   다 보인 것이 있는 차례는 예전 그대로 — 글이 있으면 제안만 부른 걸음은 AI 를 다시 부르지 않는다(추가 호출 0) · 카드 · 보기 · 도구 줄 · 결과 차례 줄이 있으면 한 번 더 부르지 않는다.
- *   라 일부러 조용히 닫는 차례(도구가 silent 를 돌려주고 차례를 끝냄 · '(답장 없음)' 자리표시)는 그대로 조용하다 — 다시 부르지 않고 실패 줄도 없다.
+ *   라 일부러 조용히 닫는 차례(그 걸음 도구가 모두 silent 를 돌려주고 차례를 끝냄 — 같은 일이 돌고 있음 · 말없이 줄만 세움)는 그대로 조용하다 — 다시 부르지 않고 실패 줄도 없다.
  *   마 AI 에게도 — suggest_next 도구 설명에 '답 글을 먼저, 검색 직후에도 답 대신 부르지 않는다'(표 answerFirst).
- *   바 서버 기록 줄 [talk] no_answer(then ask_again · failed) — 운영에서 얼마나 자주 일어나는지 본다.
+ *   바 글은 보일 글로 본다 — 자리표시('(답장 없음)' · '…' · 빈칸)와 손님 글 거르기(도구 이름 문장 등)로 비는 글은 '글 없음'(대조 1차 지적: 거르기 뒤 빈 차례가 말없이 닫혔다).
+ *   서버 기록 줄 [talk] no_answer(then ask_again · failed) — 운영에서 얼마나 자주 일어나는지 본다.
  */
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -44,6 +46,7 @@ async function main() {
   const { runTalkTurn } = await import("../lib/talk/engine");
   const { NEXT_SAY, NEXT_SAY_TOOL, NO_ANSWER_NOTE } = await import("../lib/talk/next-say");
   const { talkFailLine } = await import("../lib/talk/fail-table");
+  const { talkStreamText } = await import("../lib/talk/stream-events");
   const FAILED = talkFailLine("failed");
 
   const card: TalkCard = { kind: "link", id: "c-link", title: "식품안전나라", line: "foodsafetykorea.go.kr", url: "https://www.foodsafetykorea.go.kr" } as TalkCard;
@@ -79,11 +82,15 @@ async function main() {
       const errors = events.filter((event): event is Extract<TalkEvent, { type: "error" }> => event.type === "error").map((event) => event.message);
       const chips = events.flatMap((event) => (event.type === "next" ? [event.says] : []));
       const cards = events.filter((event) => event.type === "card").length, choices = events.filter((event) => event.type === "choices").length;
-      return { calls, requests, out, final, errors, chips, cards, choices, logs, events };
+      // 화면이 모으는 글 — 화면 · 기록과 같은 함수(talkStreamText)로 사건을 차례대로
+      const reader = talkStreamText();
+      let streamed = "";
+      for (const event of events) streamed = reader.apply(streamed, event);
+      return { calls, requests, out, final, errors, chips, cards, choices, logs, events, streamed };
     } finally { console.log = original; }
   }
-  /** 손님에게 보인 것이 있는가 — 확정 답 글 · 카드 · 보기 · 실패 줄 */
-  const seen = (got: Awaited<ReturnType<typeof turn>>) => Boolean(got.final.trim()) || got.cards > 0 || got.choices > 0 || got.errors.length > 0;
+  /** 손님에게 보인 것이 있는가 — 확정 답 글 · 카드 · 보기 · 실패 줄. 실패 줄이면 흘러나간 글(자리표시 · 거른 글)은 남지 않는다 */
+  const seen = (got: Awaited<ReturnType<typeof turn>>) => Boolean(got.final.trim()) || got.cards > 0 || got.choices > 0 || (got.errors.length > 0 && got.streamed === "");
 
   await rule("가) 운영 그대로 — 웹 검색 두 번 뒤 답 글 없이 suggest_next 만 → 닫지 않고 한 번 더 불러 답 글이 보인다(받은 블록 그대로 · 도구 결과에 '답을 쓰라')", async () => {
     const got = await turn([{ search: true, calls: [next()] }, { text: ANSWER, calls: [next()] }], { search: true });
@@ -156,11 +163,30 @@ async function main() {
     assert.equal(report.calls, 1, "결과 차례는 제 줄이 있다"); assert.match(report.final, /세 곳을 찾았어요/); assert.deepEqual(report.errors, []);
   });
 
-  await rule("라) 일부러 조용히 닫는 차례는 그대로 — 같은 일이 돌고 있음(silent) · '(답장 없음)' 자리표시: 다시 부르지 않고 실패 줄도 없음", async () => {
+  await rule("라) 일부러 조용히 닫는 차례는 그대로 — 같은 일이 돌고 있음(그 걸음 도구가 모두 silent + 차례 끝): 다시 부르지 않고 실패 줄도 없음", async () => {
     const quiet = await turn([{ text: "이미 하고 있어요.", calls: [{ name: "same_work", input: {} }] }]);
     assert.equal(quiet.calls, 1); assert.equal(quiet.final, ""); assert.deepEqual(quiet.errors, []); assert.deepEqual(quiet.logs, []);
-    const placeholder = await turn([{ text: "(답장 없음)", calls: [next()] }]);
-    assert.equal(placeholder.calls, 1); assert.equal(placeholder.final, ""); assert.deepEqual(placeholder.errors, []);
+    assert.equal(quiet.streamed, "", "흘러나간 글도 거둔다(예전 그대로)");
+  });
+
+  await rule("바) 보일 글로 본다 — 자리표시 · 도구 이름 문장 · 빈칸만 쓰고 제안만 부르면 '글 없음': 흘러나간 글을 거두고 한 번 더, 답 글이 깨끗하게(앞 빈칸 없음)", async () => {
+    for (const said of ["(답장 없음)", "…", "web_search 도구로 찾아볼게요.", "suggest_next 를 부를게요.", "   "]) {
+      const got = await turn([{ search: true, text: said, calls: [next()] }, { text: ANSWER, calls: [next()] }], { search: true });
+      assert.equal(got.calls, 2, `${JSON.stringify(said)}: 한 번 더`);
+      assert.equal(got.final, ANSWER, `${JSON.stringify(said)}: 확정 답은 두 번째 걸음 글 그대로`);
+      assert.equal(got.streamed, ANSWER, `${JSON.stringify(said)}: 화면에 흘러나간 글도 답 글만`);
+      assert.deepEqual(got.errors, []);
+    }
+  });
+
+  await rule("나) 끝 그물은 모든 거르기 뒤 — 두 번째도 자리표시 · 거르면 비는 글 · 도구 없이 자리표시만: 흘러나간 글을 거두고 실패 줄(자리표시는 보이지 않는다)", async () => {
+    const again = await turn([{ calls: [next()] }, { text: "(답장 없음)", calls: [next()] }]);
+    assert.equal(again.calls, 2); assert.deepEqual(again.errors, [FAILED]); assert.equal(again.streamed, "", "화면 글에 '(답장 없음)'이 남지 않는다"); assert.equal(again.out.reason, "failed");
+    assert.deepEqual(again.logs.map((row) => row.then), ["ask_again", "failed"]);
+    const filtered = await turn([{ calls: [next()] }, { text: "web_search 도구로 찾아볼게요.", calls: [next()] }]);
+    assert.deepEqual(filtered.errors, [FAILED]); assert.equal(filtered.streamed, "");
+    const bare = await turn([{ text: "(답장 없음)" }]);
+    assert.equal(bare.calls, 1, "제안 부름이 없으면 다시 부를 자리가 없다"); assert.deepEqual(bare.errors, [FAILED]); assert.equal(bare.streamed, "");
   });
 
   await rule("모든 칸 — 손님 차례는 끝에 늘 보이는 것이 있다(조용히 닫는 차례만 빼고)", async () => {
@@ -168,6 +194,9 @@ async function main() {
       ["제안만", [{ calls: [next()] }], {}], ["검색 뒤 제안만", [{ search: true, calls: [next()] }], { search: true }], ["빈 답", [{}], {}], ["검색 뒤 빈 답", [{ search: true }], { search: true }],
       ["도구 뒤 제안만", [{ calls: [{ name: "look_up", input: {} }] }, { calls: [next()] }], {}], ["도구 뒤 빈 답", [{ calls: [{ name: "look_up", input: {} }] }, {}], {}],
       ["제안만 · 상한 1", [{ calls: [next()] }], { maxSteps: 1 }], ["제안만 두 번", [{ calls: [next()] }, { calls: [next()] }], {}],
+      ["자리표시 + 제안", [{ text: "(답장 없음)", calls: [next()] }], {}], ["자리표시 두 번", [{ text: "(답장 없음)", calls: [next()] }, { text: "(답장 없음)", calls: [next()] }], {}],
+      ["도구 이름 문장 + 제안", [{ text: "web_search 도구로 찾아볼게요.", calls: [next()] }], {}], ["자리표시만", [{ text: "(답장 없음)" }], {}], ["빈칸만", [{ text: "  " }], {}],
+      ["검색 뒤 거를 글 두 번", [{ search: true, text: "suggest_next 를 부를게요.", calls: [next()] }, { text: "web_search 다시 할게요.", calls: [next()] }], { search: true }],
     ];
     for (const [name, steps, options] of shapes) {
       const got = await turn(steps.map((step) => ({ ...step })), options);
