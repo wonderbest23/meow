@@ -32,6 +32,7 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  *   차례 끝     보기 칩(ends)을 부르면 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 일 시작(start_work)은 시작됐을 때 차례가 끝난다 — 뒤에 덧말 · 설정 질문 걸음이 없다(scripts/talk-flow.test.ts)
  *   활동 한 줄   AI 를 부르기 전에 activity(thinking), 도구를 실행하기 직전에 activity(tool, 그 도구 표 줄의 쉬운 한국어)가 먼저 나간다. done 뒤에는 나가지 않는다
  *   말 먼저     차례가 끝났는데 보인 말이 없으면 도구가 한 일에서 한 줄을 조립해 보인다(AI 를 더 부르지 않는다). 보기 칩은 카드와 겹치지 않고, 같은 보기를 잇달아 내지 않는다
+ *   차례 끝 보장 손님이 원한 차례에 그 카드가 없으면 도구의 settle 이 코드로 낸다 · 답이 화면에 없는 카드를 가리키면 그 문장을 뺀다(계획서 카드 — scripts/rule-plan-card-this-turn.test.ts)
  *   흐름 사건   AI 글 첫 조각 앞 typing · 도구를 쓴 뒤 toolUsed · 글 조각 seg(걸음 번호) · 끝에 확정 답(assistant + parts) · 글이 나오다 끊기면 system 끊김.
  *               retry 를 켜면 다시 해 볼 만한 실패만 걸음마다 한 번 다시 부르고, 그 걸음에 나간 글은 먼저 거둔다(lib/talk/stream-events.ts · scripts/talk-stream.test.ts)
  *   글 쓰는 도구 도구 결과가 narrated 면 그 차례의 글은 도구(코드)가 모두 쓴 것 — AI 가 앞서 쓴 글은 거둔다(retract · 가격 찾기 lib/providers/tools.ts)
@@ -120,6 +121,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (reason !== "failed") final = businessLineTail(final, businessLineIn(input.state), input.message);
     // 같은 차례 약속('이어서 서명 링크 카드를 띄울게요')인데 서명 카드가 없으면 그 문장을 지우고 무엇이 필요한지 한 문장(2026-12-10 점검 13차 23 · lib/integrations/sign-follow.ts)
     if (reason !== "failed") final = signPromiseKept(final, signCard, Boolean(context.integrations));
+    // 차례 끝 보장(도구의 settle)이 준 고치기 — 화면에 없는 카드를 가리키는 문장 빼기 · 코드가 카드를 낸 뒤의 '앞에서 띄웠다' 빼기(lib/talk/plan-optional.ts · scripts/rule-plan-card-this-turn.test.ts)
+    if (reason !== "failed") for (const fix of settled) final = fix(final);
     // 다음 말 — 손님이 눌러야 할 것이 없을 때만, AI 가 준 값을 거른 것만(지어내지 않는다). 값은 그 값 뒤에 AI 글이 또 나가지 않았을 때만 이 답의 것
     const nextTurn = reason !== "failed" && deps.nextSay ? { end: reason, cards: shownCards, choices: choiceShown, opening: Boolean(turn.opening), report: input.fallback !== undefined, fixed: fixedAsk, final, message: input.message, said: input.history.filter((item) => item.role === "user").map((item) => item.text).slice(-6), shown: context.lastChoices } : null;
     let next = nextTurn ? nextSayFor({ ...nextTurn, raw: nextStep && nextStep >= textStep ? nextRaw : undefined }) : null;
@@ -188,8 +191,24 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     }
     return false;
   };
+  /*
+   * 차례 끝 보장 — 도구의 settle 이 이 차례에 꼭 보여야 할 카드를 코드가 낸다(말하기 · 확정 답 전). 고치기는 확정 답(close)에 건다.
+   * 코드가 물음을 냈으면 true(이 차례 AI 글을 거두고 물음으로 닫는다). 지금은 계획서 카드 하나 — 손님이 원한 차례에 카드가 없거나, 답이 없는 카드를 가리킬 때(lib/talk/plan-optional.ts)
+   */
+  const settled: Array<(text: string) => string> = [];
+  const settle = async (): Promise<boolean> => {
+    let asked = false;
+    for (const tool of tools) {
+      if (!tool.settle) continue;
+      const out = await tool.settle(context, { called: toolCalls, reply: final, cards: shownCards, choices: choiceShown }).catch(() => null);
+      if (out?.fix) settled.push(out.fix);
+      if (out?.asked) asked = true;
+    }
+    return asked;
+  };
   const endTurn = async (step: number): Promise<TalkTurnResult> => {
-    if (await missedTool()) { fixedAsk = true; speakIfSilent(); return close("asked", step); }
+    if (await missedTool()) { fixedAsk = true; await settle(); speakIfSilent(); return close("asked", step); }
+    if (await settle()) { fixedAsk = true; speakIfSilent(); return close("asked", step); }
     speakIfSilent();
     return close("end", step);
   };
@@ -281,13 +300,14 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 글을 모두 쓰는 도구(가격 찾기 — 첫 줄 · 찾은 수 · 주의 · 다음 길을 코드가 쓴다)가 돌았다 — 이 차례에 AI 가 앞서 쓴 글('…찾아볼게요.' · 도구 이름)은 거둔다.
     // 같은 뜻 두 줄(찾아볼게요 → 찾아봤어요)이 나오지 않고, 말하는 것은 코드가 쓴 줄 하나뿐(2026-12-09 점검 5차 8 · 10 · 12~16 · 18 · 19 — scripts/rule-price-one-narration.test.ts)
     if (narrated && firstSaid) { emit({ type: "retract", seg: firstSaid }); firstSaid = 0; spoke = false; }
-    if (ended) { speakIfSilent(); return close("asked", step); }
+    if (ended) { if (await settle()) fixedAsk = true; speakIfSilent(); return close("asked", step); }
     // 이 사업의 첫마디 차례인데 첫마디 답(되짚기 + 가벼운 질문)을 이미 썼다 — AI 를 다시 부르지 않고 닫는다. 도구 결과를 받은 AI 가 답을 다시 쓰거나(18차 2 — 두 번)
     // '나머지는 짐작해서 적어 두었다' + 할 일 두 가지로 바꿔 쓰지 않게(19차 2). 글을 쓰기 전에 도구를 불렀으면 결과의 한 줄(첫마디 모양으로만)을 들고 다음 걸음으로
-    if (turn.opening && hasLightQuestions(final)) { speakIfSilent(); return close("end", step); }
+    if (turn.opening && hasLightQuestions(final)) { const asked = await settle(); if (asked) fixedAsk = true; speakIfSilent(); return close(asked ? "asked" : "end", step); }
     messages.push({ role: "user", content: results });
   }
   // 걸음 상한 — 더 부르지 않고 정직하게 멈춘다
+  await settle();
   speakIfSilent();
   emit({ type: "text", text: `${spoke ? "\n\n" : ""}${TALK_MESSAGES.steps}`, seg: deps.maxSteps + 1 });
   return close("steps", deps.maxSteps);
