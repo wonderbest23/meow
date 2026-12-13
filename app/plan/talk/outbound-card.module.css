@@ -1,16 +1,14 @@
 /* 연동 승인 카드 덧붙임 — 글 전문은 손님이 쓴 줄바꿈 그대로 보인다(승인 카드 실측 틀은 components/agent-approval-card.module.css) */
 .full { white-space: pre-wrap; }
-/* 자체 서명 링크 카드(TalkOwnSign) — 링크 한 줄 · 복사 · 공유 · 취소 · 상태 한 줄 · 내 서명 시트 */
-.ownFirst { justify-self: start; min-height: 40px; margin-top: 10px; padding: 0 14px; border: 1px solid #e5e5e5; border-radius: 999px; background: #fff; color: #000; font-size: 15px; font-family: inherit; }
+/* 자체 서명 링크 카드(TalkOwnSign) — 링크 한 줄 · 상태 한 줄 · 내 서명 시트. 단추는 모두 대화 카드 단추 부품(components/talk-pill) — 여기서는 자리(여백 · 줄)만 정한다(scripts/talk-card-parts.test.ts 6) */
+/* 단추 위 사이 12 = 승인 카드 단추 줄 위 사이(명세 09 §3 buttons.top) */
+.gap { margin-top: 12px; }
+/* 아래 단추 줄 — 승인 카드 단추 줄과 같은 반반 · 사이 8(명세 09 §5-1). 승인 카드의 '.card .buttons button' 은 부품 값을 덮어 쓰므로 그 줄을 빌리지 않는다 */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin-top: 12px; }
 .linkBox { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 16px; background: #fff; }
 .linkText { margin: 0; font-size: 14px; line-height: 1.4; color: #1f2937; overflow-wrap: anywhere; word-break: break-all; user-select: all; }
 .linkNote { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: #7f7f7f; }
 .linkBox .linkNote { margin: 0; }
-.linkButtons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.linkButtons button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: #f4f4f4; color: #000; font-size: 15px; font-family: inherit; }
-.linkButtons .linkCancel { margin-left: auto; background: transparent; color: #db1a1d; }
-.linkButtons .linkPrimary, .linkPrimary { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #000; color: #fff; font-size: 16px; font-weight: 700; font-family: inherit; }
-.linkPrimary:disabled { background: #7a7a7a; }
 .linkStatus { margin: 10px 0 0; font-size: 15px; line-height: 1.4; color: #333; }
 /* 상태 표 — 제목 옆 작은 회색 알약(종류 표 · 제목 끝 낱말 뒤에 서고, 좁으면 통째로 다음 줄) */
 .tag { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 6px; background: var(--tl-tag-bg, #f0f0f0); color: var(--tl-tag-ink, #4c4c4c); font-size: 12px; font-weight: 600; line-height: 22px; vertical-align: 2px; white-space: nowrap; }
@@ -19,12 +17,9 @@
 .ownField input { height: 46px; padding: 0 14px; border: 1px solid #e5e5e5; border-radius: 12px; font-size: 16px; color: #000; background: #fff; font-family: inherit; }
 .ownActions { display: grid; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
 /* 어두운 테마 — 밝은 값은 위 그대로, 어두운 값만 덮는다(--ui-* · 규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
-:global(html[data-app-theme="dark"]) .ownFirst { background: var(--ui-card); color: var(--ui-ink); border-color: var(--ui-hair); }
 :global(html[data-app-theme="dark"]) .linkBox { background: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) .linkText { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) .linkButtons button { background: var(--ui-card); color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) .linkButtons .linkCancel { background: transparent; color: var(--ui-danger-text); }
 :global(html[data-app-theme="dark"]) .linkStatus { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .tag { background: var(--tl-tag-bg, var(--ui-chip)); color: var(--tl-tag-ink, var(--ui-sub)); }
 :global(html[data-app-theme="dark"]) .ownField input { background: var(--ui-card); color: var(--ui-ink); border-color: var(--ui-hair); }
-:global(html[data-app-theme="dark"]) :is(.linkButtons .linkPrimary, .linkPrimary) { background: var(--ui-ink); color: var(--ui-on-ink); }
+

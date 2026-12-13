@@ -5,6 +5,7 @@
  *   go     실행: #000 바탕 · #FFF 글 굵게
  *   no     거절: #F4F4F4 바탕 · #DB1A1D 글 보통 굵기
  *   off    꺼진 실행(칸이 빔): #C0C0C0 바탕 · #FFF 글 굵게(명세 10 §12-10)
+ *   soft   곁 단추(실행도 거절도 아님 — 서명 카드 [내 서명 먼저 넣기] · [링크 복사]): #F4F4F4 바탕(거절 단추 바탕 09 §5-1) · #000 글(참고 앱 곁 단추 되돌리기 창 [취소] 10 §3-8) · 보통 굵기
  * 못 누르는 단추도 흐리게 하지 않는다(opacity 1 !important) — app/globals.css 의 'button:disabled { opacity: .46 !important }' · 대화 틀의 '.page button:disabled' 를 이긴다.
  * 규칙은 속성 고르기([data-…])로 한 단계 올려 둔다 — 대화 틀의 '.page :is(button) { font: inherit }'(같은 무게)보다 늘 앞서게.
  * 규칙 시험: scripts/talk-card-parts.test.ts · scripts/ui-rules.mjs ⑰
@@ -17,6 +18,8 @@
 .pill[data-tone=no] { background: #f4f4f4; color: #db1a1d; font-weight: 400; }
 /* off — 금고형 로그인 카드 [로그인]이 칸이 비어 꺼진 모양(명세 10 §12-10: #C0C0C0 바탕 · 흰 글) */
 .pill[data-tone=off] { background: #c0c0c0; color: #ffffff; font-weight: 700; }
+/* soft — 곁 단추: 회색 바탕 · 보통 굵기는 승인 카드 거절 단추(명세 09 §5-1), 검정 글은 되돌리기 창 [취소](명세 10 §3-8). 빨간 글은 그만두기에만 */
+.pill[data-tone=soft] { background: #f4f4f4; color: #000000; font-weight: 400; }
 .pill:active:not(:disabled) { transform: scale(.97); }
 .pill:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 .pill:disabled { opacity: 1 !important; cursor: default !important; }
@@ -25,3 +28,4 @@
 /* 어두운 테마 — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
 :global(html[data-app-theme="dark"]) .pill[data-tone=no] { background: var(--ui-chip); color: var(--ui-danger-text); }
 :global(html[data-app-theme="dark"]) .pill[data-tone=go] { background: var(--ui-ink); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) .pill[data-tone=soft] { background: var(--ui-chip); color: var(--ui-ink); }
