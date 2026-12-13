@@ -177,6 +177,22 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   const tools = readyTools(deps.tools, context), definitions = [...tools.map((tool) => { const shaped = tool.shape?.(context); return { name: tool.name, description: shaped?.description ?? tool.description, input_schema: shaped?.input_schema ?? tool.input_schema }; }), ...(deps.nextSay ? [NEXT_SAY_TOOL] : [])];
   const messages = talkMessages(input, deps.tools), toolCalls: string[] = [];
   let spoke = false, seg = 0;
+  /*
+   * 안전망 — AI 가 도구 없이(다음 말 제안만 함께) 차례를 끝냈을 때, 이 차례에 부르지 않은 도구의 missed 가 코드가 대신 할 일을 했는지(물음 · 보기 칩).
+   * 했으면 이 차례 AI 글은 거두고(turn.owed) 코드가 쓴 물음으로 닫는다. 지금은 사업 바꾸기 물음 하나(lib/talk/tools.ts save_facts missed · scripts/rule-business-switch.test.ts 31~34)
+   */
+  const missedTool = async (): Promise<boolean> => {
+    for (const tool of tools) {
+      if (!tool.missed || toolCalls.includes(tool.name)) continue;
+      if (await tool.missed(context, { called: toolCalls, reply: final }).catch(() => false)) return true;
+    }
+    return false;
+  };
+  const endTurn = async (step: number): Promise<TalkTurnResult> => {
+    if (await missedTool()) { fixedAsk = true; speakIfSilent(); return close("asked", step); }
+    speakIfSilent();
+    return close("end", step);
+  };
   /** 이번 차례에 AI 글이 처음 나간 걸음 — 글을 모두 쓰는 도구(narrated)가 돌면 거기서부터 거둔다 */
   let firstSaid = 0;
   // AI 를 부르기 전 — 이번 말을 코드가 맡는 도구(before)가 있으면 AI 0번으로 그 도구가 쓴 글만 내고 닫는다(서명 문서가 없을 때 묻는 것 — lib/integrations/document-asks.ts · scripts/rule-sign-doc-preroute.test.ts)
@@ -237,11 +253,11 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     }
     // 서버 도구(웹 검색)가 서버 쪽 걸음 상한에 닿아 멈췄다 — 받은 블록을 그대로 돌려보내 이어 가게 한다(손님 말을 더하지 않는다). 한 걸음으로 센다
     if (!answer.calls.length && answer.stopReason === "pause_turn") { messages.push({ role: "assistant", content: answer.content }); continue; }
-    if (!answer.calls.length) { speakIfSilent(); return close("end", step); }
+    if (!answer.calls.length) return endTurn(step);
     // 다음 말 제안 — 실행할 일이 아니라 값만 받는다(활동 줄 · 도구 기록 없음). 이 걸음의 부름이 그것뿐이면 AI 를 다시 부르지 않고 차례를 닫는다
     const nextCalls = answer.calls.filter((call) => call.name === NEXT_SAY_TOOL_NAME);
     if (nextCalls.length) { const last = nextCalls.at(-1)!; nextRaw = last.invalid !== undefined ? null : last.input; nextStep = step; }
-    if (nextCalls.length === answer.calls.length) { speakIfSilent(); return close("end", step); }
+    if (nextCalls.length === answer.calls.length) return endTurn(step);
     messages.push({ role: "assistant", content: answer.content });
     const results: TurnBlock[] = nextCalls.map((call) => ({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify({ noted: true, note: "Shown under your final reply. If you write more text after this, call suggest_next again at the end." }) }));
     // 조용한 차례 — 이 걸음의 도구가 모두 silent(같은 말 · 말없이 줄만 세움)를 돌려줬으면 그 걸음의 AI 글을 거두고 닫는다(lib/talk/no-reply.ts)

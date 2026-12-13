@@ -1,10 +1,12 @@
 {
-  "about": "저장된 사업이 있는데 손님이 다른 사업을 말하면 한 번 묻는다(2026-12-13 사장님 결정 — 운영 마지막 점검: '중고 명품 가방'이 저장된 계정에서 '마포구에서 작은 카페 차리고 싶어'를 말했더니 계획서가 가방으로 만들어져 가방 이름으로 모음함에 들어갔고, 카페 사실('동네 주민')이 가방 사업에 섞였다). 다른 사업인지는 코드가 본다 — AI 가 손님 말에서 뽑은 사업 문장(save_facts.business, 없으면 이번 손님 말)과 저장된 사업(이름 · 첫 사업 문장)이 둘 다 세부 업종 사전의 종류가 있고 겹치지 않을 때만(lib/talk/business-line.ts otherBusiness — 종류를 모르면 묻지 않는다). 답하기 전에는 옛 사업에 사실을 적지 않고 계획서 카드도 내지 않는다. 보기 칩은 있는 보기 칩(choices 사건 · offer_choices 와 같은 칩 줄). [새 사업으로] → 코드가 그 문장으로 새 사업을 만들고 그 사업으로 잇는다 · [○○ 이어 가기] → 저장된 사업 그대로. 한 사업의 지역은 다른 사업에 쓰지 않는다 — 지역 · 동네를 앞 말에서 가져올 때는 지금 사업 종류를 말한 뒤의 말에서만(businessSaid). 규칙 시험: scripts/rule-business-switch.test.ts",
+  "about": "저장된 사업이 있는데 손님이 다른 사업을 말하면 한 번 묻는다(2026-12-13 사장님 결정 — 운영 마지막 점검: '중고 명품 가방'이 저장된 계정에서 '마포구에서 작은 카페 차리고 싶어'를 말했더니 계획서가 가방으로 만들어져 가방 이름으로 모음함에 들어갔고, 카페 사실('동네 주민')이 가방 사업에 섞였다). 판단은 AI 가 읽고 코드가 따진다(2026-12-13 사장님: 낱말 땜질 말고 구조로 — 사전에 없는 업종끼리는 묻지 않았고, 글로 한 답('카페로 할게요')을 못 알아들었다). ① AI 가 save_facts 에 business_relation(same · other · unsure)과 other 면 손님 말 그대로의 새 사업 문장(business)을 넘긴다. ② 코드 문: 저장된 사업이 있고 · 그 문장이 손님이 한 말 안에 있고 · 세부 업종 사전이 같은 사업이라고 하지 않을 때만(sameBusiness — 거부권, 잘못 묻기가 더 나쁘다) 묻는다. unsure 면 묻지 않고 원래 사업. 판단 값이 없을 때만 예전처럼 사전이 둘 다 알고 다르다고 할 때 묻는다(otherBusiness). ③ 답: 보기 칩을 누른 글(newOption · oldOption — 띄어쓰기 · 문장부호만 빼고 정확히 같은 글)은 코드가 받는다(settleSwitch — AI 없이). 다른 글이면 AI 가 save_facts switch_choice(new · old · unsure)로 넘기고, unsure 면 한 번 더 묻는다(물음이 maxAsks 번 이어졌으면 더 묻지 않고 원래 사업). new 면 두 길 모두 같은 함수(takeSwitch → startBusiness)로 새 사업을 만들고 그 사업으로 잇는다. ④ 새 사업 문장이 물음 바로 앞 손님 말이 아니면(앞서 말한 사업 · 다시 묻기) 물음에 새 사업 이름을 넣는다(questionNamed) — 답을 받을 때 그 이름이 든 손님 말을 새 사업 문장으로 쓴다(대화 기록은 글뿐이라 물음 글이 그 문장을 나른다). 답하기 전에는 옛 사업에 사실을 적지 않고 계획서 카드도 내지 않는다. 한 사업의 지역은 다른 사업에 쓰지 않는다 — 지역 · 동네를 앞 말에서 가져올 때는 지금 사업 종류를 말한 뒤의 말에서만(businessSaid). 규칙 시험: scripts/rule-business-switch.test.ts · 실제 AI 판단 시험: scripts/business-switch-real/",
   "question": "새 사업으로 시작할까요, 원래 사업({name})으로 이어 갈까요?",
   "questionHead": "새 사업으로 시작할까요, 원래 사업(",
+  "questionNamed": "새 사업({new})으로 시작할까요, 원래 사업({name})으로 이어 갈까요?",
   "newOption": "새 사업으로",
   "oldOption": "{name} 이어 가기",
   "nameMax": 12,
-  "newAnswer": ["^새\\s*사업"],
-  "oldAnswer": ["이어\\s*가", "원래\\s*사업", "^기존"]
+  "maxAsks": 2,
+  "pendingHead": "[사업 바꾸기 물음 — 손님 답을 기다림]",
+  "pendingNote": "Your last turn above is this question, written by the service: start the new business or keep going with the saved one. The founder's latest message did not tap a button. If it picks one in any words (for example the new business's name, \"새로 할게요\", \"원래 거요\", \"계속할게요\"), call save_facts with switch_choice \"new\" (start the new business) or \"old\" (keep the saved business) before anything else, and pass any facts from that message in the same call. If it does not clearly pick one (both, not sure, a question back), call save_facts with switch_choice \"unsure\" - the service asks once more. Never decide the choice yourself and never answer the choice only in words."
 }

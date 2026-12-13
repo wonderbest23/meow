@@ -2,8 +2,9 @@ import raw from "../../data/talk/light-questions.json";
 import { dropFillerSentences, hasLightQuestions, isAsking, isIntentLine, LIGHT_QUESTION, sentenceCount } from "./light-questions";
 import { saveFacts, startBusiness } from "./business";
 import { sameBusiness } from "./business-line";
+import { pendingSwitch, relationOf } from "./business-switch";
 import { detectPii, maskPii } from "./pii";
-import { saidByFounder, type TalkTool } from "./tools";
+import { businessSwitchStep, saidByFounder, type TalkTool } from "./tools";
 
 /*
  * 이 사업의 첫마디 차례인가 — 코드가 정하는 한 곳(표 data/talk/light-questions.json openingAbout · openingDetail · openingNote).
@@ -73,6 +74,13 @@ export function withBusinessOpening(base: TalkTool): TalkTool {
     async run(context, input, callId) {
       const business = text(input.business);
       const existed = Boolean(context.planId);
+      // 사업 바꾸기 물음의 답(바로 앞 AI 차례가 그 물음)은 저장 도구 본체의 한 문이 받는다(lib/talk/tools.ts businessSwitchStep)
+      if (existed && pendingSwitch(context.history ?? [])) return run(context, input, callId);
+      // 저장된 사업과 다른 사업이라고 AI 가 판단했으면(business_relation other) 첫마디 전에 같은 한 문이 본다 — 묻거나 되돌리면 그 결과, 아니면(사전 거부권 등) 첫마디 그대로
+      if (existed && relationOf(input.business_relation) === "other") {
+        const step = await businessSwitchStep(context, input, { legacy: false });
+        if (step?.kind === "ask" || step?.kind === "refuse") return step.result;
+      }
       if (!business) return run(context, input, callId);
       // 바로 앞 답 — 같은 사업의 첫마디를 이미 물었는지만 본다(저장된 사업은 보지 않는다 · 2026-12-11 점검 23차 2)
       const asked = [...(context.history ?? [])].reverse().find((item) => item.role === "assistant")?.text ?? "";
