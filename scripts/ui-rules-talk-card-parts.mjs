@@ -37,8 +37,8 @@ const PROFILES = {
   "금고 로그인 [로그인]": (b) => b.vault === "pending" && (b.bg === "rgb(0,0,0)" || b.bg === "rgb(192,192,192)") && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 44 && b.pill,
   "금고 로그인 보호 안내 줄": (b) => b.vault === "pending" && b.bg === "rgb(255,255,255)" && b.color === "rgb(153,153,153)" && b.size === "13px" && b.radius === 12 && b.height >= 50,
   "금고 로그인 접힌 알약": (b) => b.vault === "folded" && b.bg === "rgb(255,255,255)" && b.color === "rgb(0,0,0)" && b.height === 52 && b.pill,
-  // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 회색 대화 바탕 위 흰 칩(lib/look/ours.json toss --tl-bubble · 실측 #F4F4F4 는 registry 에 그대로)
-  "둘러보기 칩": (b) => b.bg === tlRgb("--tl-bubble").replace(/\s+/g, "") && b.color === "rgb(0,0,0)" && b.height === 32 && b.size === "15px" && b.weight === 500 && b.pill,
+  // 사장님 결정 — 토스식, 일부러 다르게: 누르는 칩은 AI 말풍선과 다른 색(2026-12-13 "채팅이랑 선택이랑 색이 달라야" · lib/look/ours.json toss --tl-chip-* · 실측 #F4F4F4/#000 은 registry 에 그대로) · 꼴(32 · 15 · 500 · 알약)은 실측 그대로
+  "둘러보기 칩": (b) => b.bg === tlRgb("--tl-chip-bg").replace(/\s+/g, "") && b.color === tlRgb("--tl-chip-ink").replace(/\s+/g, "") && b.height === 32 && b.size === "15px" && b.weight === 500 && b.pill,
 };
 
 async function measure(page) {

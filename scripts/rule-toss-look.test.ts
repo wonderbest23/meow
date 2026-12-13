@@ -151,6 +151,15 @@ rule("7) 칩은 AI 말풍선과 다른 색(바탕 · 글자) · 표 변수 · �
   ok(contrast(V["--tl-chip-ink"], V["--tl-chip-bg"]) >= 4.5, `칩 글자 대비 ${contrast(V["--tl-chip-ink"], V["--tl-chip-bg"]).toFixed(2)} < 4.5`);
   ok(contrast(V["--tl-chip-press-ink"], V["--tl-chip-press-bg"]) >= 4.5, `누른 칩 글자 대비 ${contrast(V["--tl-chip-press-ink"], V["--tl-chip-press-bg"]).toFixed(2)} < 4.5`);
   ok(D["--tl-chip-bg"] !== D["--tl-bubble"] && D["--tl-chip-ink"] !== D["--tl-ink"], "어두운 화면에서도 칩 바탕 · 글자가 말풍선과 달라야 해요");
+  // 칩 색은 밝은 · 어두운 화면 모두 불투명 #RRGGBB — 반투명이면 화면 규칙이 잰 대비와 눈에 보이는 대비가 달라진다(2026-12-13 #894 화면 규칙: 어두운 화면 칩 대비 1.52로 잼)
+  for (const key of CHIP_KEYS) ok(hex(D[key]), `어두운 화면 ${key} 는 불투명 #RRGGBB 로(${D[key]})`);
+  ok(contrast(D["--tl-chip-ink"], D["--tl-chip-bg"]) >= 4.5, `어두운 화면 칩 글자 대비 ${contrast(D["--tl-chip-ink"], D["--tl-chip-bg"]).toFixed(2)} < 4.5`);
+  ok(contrast(D["--tl-chip-press-ink"], D["--tl-chip-press-bg"]) >= 4.5, `어두운 화면 누른 칩 글자 대비 ${contrast(D["--tl-chip-press-ink"], D["--tl-chip-press-bg"]).toFixed(2)} < 4.5`);
+  // 소개 화면 휴대폰 속 칩은 늘 밝은 칩 — 말풍선용 '어두운 테마에서 회색으로 되돌리기'(phone-screen .gray)를 칩에 붙이지 않는다(화면 scripts/ui-rules.d/intro-phone-fit.mjs)
+  const phone = read("components/intro-site/phone-screen.tsx");
+  ok(/className=\{talk\.chip\}/.test(phone) && !/talk\.chip\} \$\{styles\.gray\}|\$\{talk\.chip\} \$\{styles\.gray\}/.test(phone), "소개 휴대폰 칩이 회색 되돌리기(.gray)를 달고 있어요");
+  // 화면 규칙 '대화 카드 단추'(⑰)도 칩 색을 이 표에서 읽는다
+  ok(/"둘러보기 칩": \(b\) => b\.bg === tlRgb\("--tl-chip-bg"\)/.test(read("scripts/ui-rules-talk-card-parts.mjs")), "화면 규칙 ⑰ 이 칩 색을 --tl-chip-bg 에서 읽지 않아요");
   const tcss = read("app/plan/talk/talk.module.css");
   const chip = block(tcss, ".chip"), press = block(tcss, ".chip:active");
   ok(/^var\(--tl-chip-bg,/.test(decl(chip, "background")) && /^var\(--tl-chip-ink,/.test(decl(chip, "color")), `.chip 바탕 · 글자는 --tl-chip-bg · --tl-chip-ink 만(${decl(chip, "background")} · ${decl(chip, "color")})`);

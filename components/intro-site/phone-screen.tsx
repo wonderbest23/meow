@@ -75,7 +75,8 @@ export const PHONE_TALKS: Record<string, Talk> = {
 
 function TurnView({ turn }: { turn: Turn }) {
   if ("me" in turn) return <div className={talk.mine} data-side="me"><p className={talk.me} data-talk-message="user" data-talk-bubble="">{turn.me}</p></div>;
-  if ("chips" in turn) return <div className={talk.chips} data-side="ai" data-talk-choices="">{turn.chips.map((text) => <button key={text} type="button" className={`${talk.chip} ${styles.gray}`} tabIndex={-1}>{text}</button>)}</div>;
+  // 칩은 말풍선과 다른 밝은 칩 색(lib/look/ours.json toss --tl-chip-*) — 말풍선용 어두운 테마 회색 되돌리기(.gray)를 달지 않는다(규칙 rule-toss-look 7 · 화면 intro-phone-fit)
+  if ("chips" in turn) return <div className={talk.chips} data-side="ai" data-talk-choices="">{turn.chips.map((text) => <button key={text} type="button" className={talk.chip} tabIndex={-1}>{text}</button>)}</div>;
   return <div className={talk.turn} data-side="ai" data-talk-message="assistant">
     {turn.ai.map((text) => <p key={text} className={`${talk.ai} ${styles.gray}`} data-talk-bubble="">{text}</p>)}
     {turn.doc && <a href="#intro" className={card.card} tabIndex={-1} data-artifact-card="document">

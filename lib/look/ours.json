@@ -122,7 +122,7 @@
       "--tl-tag-ink": "#a9c4ff",
       "--tl-tag-quiet-bg": "var(--app-raised)",
       "--tl-tag-quiet-ink": "var(--app-body)",
-      "--tl-chip-bg": "rgb(116 157 247 / .2)",
+      "--tl-chip-bg": "#22304a",
       "--tl-chip-ink": "#a9c4ff",
       "--tl-chip-press-bg": "#1b64da",
       "--tl-chip-press-ink": "#ffffff"
