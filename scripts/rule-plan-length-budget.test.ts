@@ -14,6 +14,7 @@ import type { LLMConfig } from "../lib/llm/complete";
  *   5) 표 칸은 명사나 '~합니다'로 끝난다 — '~함 · ~음 · ~삼'으로 줄여 끝내지 않는다(본문 말투 규칙이 '~합니다'라 그것을 따른다).
  *      이름 붙인 예외 하나: 돈 장의 '알아본 뒤 채움'은 칸 상태를 뜻하는 고정 이름표(plain-style.ts FIXED_CELL_LABELS).
  *   6) 장이 예산을 넘으면 품질 보완과 같은 길(patchSectionIssues)로 한 번 줄이고, 숫자 · 링크 · 소제목 · 표 모양 · 반드시 통과 항목의 말을 잃으면 받지 않는다(가짜 AI).
+ *   7) '12주 할 일' 표의 주차 칸은 늘 'N주'(숫자만 온 칸은 저장 전에 코드가 'N주'로 — 칸 모양은 지시문이 정한 고정 꼴).
  * 왜(2026-12-13 망원동 카페 실제 AI 전체 점검): 12번만 떨어졌다 — 24,774자(20,000자 넘음) · 가장 긴 장 6,148자(돈 장, 계산 블록만 4,319자) ·
  *   같은 숫자 16번 · '대표 목표(흑자(본전 월 1,315잔 넘기기))' · 표 칸 '평일 아침에 삼'.
  * 숫자는 시험에 적지 않는다 — 한도는 채점 코드(THRESHOLDS), 예산은 length-budget.ts, 계산 숫자는 계산 결과에서 읽는다. 유료 AI 호출 없음.
@@ -281,6 +282,25 @@ async function main() {
       assert.equal(calls.length, 0);
       const source = (await import("node:fs")).readFileSync(new URL("../lib/plan-builder/section-generator.ts", import.meta.url), "utf8");
       assert.equal(source.match(/finishSection\(await shrinkToBudget\(config, input, passed\), input\)/g)?.length, 2, "generateSection · streamSection 모두");
+    });
+    await rule("7) '12주 할 일' 표의 주차 칸은 늘 'N주' — AI 가 분량을 줄이며 숫자만 써도 저장 전에 코드가 'N주'로(주차별 할 일 채점 · 반드시 통과 항목이 세는 모양)", async () => {
+      // 왜(2026-12-13 분량 예산 뒤 실제 AI 다시 점검): 12주 표가 '| 1 | …'로 와서 주차 줄 0개 → 9번(반드시 통과) 실패. 칸 모양은 지시문(section-generator.ts '1주부터 12주까지')이 정한 고정 꼴이라 코드가 맡는다.
+      const { gradeWeeklyPlan } = await import("./plan-eval/grade-code");
+      const { weekCells } = await import("../lib/plan-builder/plain-style");
+      const rows = Array.from({ length: THRESHOLDS.weeklyRowsMin + 4 }, (_, n) => `| ${n + 1} | 할 일 ${n + 1} | 3시간 | 기준 ${n + 1} |`);
+      const bare = ["## 12주 할 일", "", "| 주차 | 할 일 | 걸리는 시간 | 끝났다고 볼 기준 |", "|---|---|---|---|", ...rows, "| 11~12 | 개업 | 3시간 | 판매 기록 |"].join("\n");
+      assert.equal(gradeWeeklyPlan(bare).pass, false, "숫자만 있는 주차 칸은 채점이 주차 줄로 세지 않는다(채점은 그대로)");
+      const fixed = generator.plainStyle(bare);
+      assert.equal(fixed.split("\n").length, bare.split("\n").length, "줄 수 그대로");
+      assert.match(fixed, /\| 1주 \| 할 일 1 \|/);
+      assert.match(fixed, /\| 11~12주 \| 개업 \|/);
+      assert.equal(gradeWeeklyPlan(fixed).pass, true, `저장 전 정리 뒤엔 주차 줄로 센다: ${gradeWeeklyPlan(fixed).detail}`);
+      // 이미 'N주' · 'N주차'인 칸, 주차가 아닌 표의 숫자 칸, 본문 숫자는 그대로
+      const kept = ["| 주차 | 할 일 |", "|---|---|", "| 1주 | 가 |", "| 2주차 | 나 |", "", "| 순서 | 할 일 |", "|---|---|", "| 1 | 다 |", "", "1 단계는 그대로입니다."].join("\n");
+      assert.equal(weekCells(kept), kept);
+      // 저장 직전 마무리(finishSection)가 이 정리를 거친다
+      const source = (await import("node:fs")).readFileSync(new URL("../lib/plan-builder/section-generator.ts", import.meta.url), "utf8");
+      assert.match(source, /export function plainStyle\(markdown: string\): string \{\n  return weekCells\(/);
     });
   } finally {
     globalThis.fetch = originalFetch;

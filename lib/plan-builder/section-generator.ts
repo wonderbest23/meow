@@ -18,7 +18,7 @@ import { rewriteZeroShare } from "./break-even-wording";
 import { quoteCandidateLines, quoteCandidatesForSection, type PhilosophyQuote } from "./philosophy-quotes";
 import { guardSectionQuotes } from "./quote-guard";
 import { decisionBlockOwner, proseBudget, sectionCharCount } from "./length-budget";
-import { flattenNestedParensInMarkdown, politeTableCells } from "./plain-style";
+import { flattenNestedParensInMarkdown, politeTableCells, weekCells } from "./plain-style";
 
 /*
  * 장 작성 지시문 v3(section-prompt-v3.ts) — 상담으로 만든 계획서(공통 사업 정보가 있는 것)의 기본(2026-10-10 블라인드 검토 3회로 결정).
@@ -414,7 +414,7 @@ function guardQuotes(markdown: string, input: SectionGenInput): string {
  * AI가 쓴 본문에만 건다(시스템이 붙이는 계산 블록은 만드는 곳에서 같은 규칙을 지킨다 — 규칙 시험 rule-plan-length-budget).
  */
 export function plainStyle(markdown: string): string {
-  return politeTableCells(flattenNestedParensInMarkdown(markdown));
+  return weekCells(politeTableCells(flattenNestedParensInMarkdown(markdown)));
 }
 
 function buildUserPromptV3(input: SectionGenInput): string {

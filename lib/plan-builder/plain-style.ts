@@ -109,6 +109,29 @@ export function terseCells(markdown: string): string[] {
   return found;
 }
 
+/**
+ * '12주 할 일' 표의 주차 칸은 늘 'N주' — 머리 칸이 '주차'(또는 '주')인 열에서 숫자만 온 칸('1' · '11~12')을 'N주'로 바꾼다.
+ * 칸 모양은 지시문(section-generator.ts '1주부터 12주까지 한 줄씩')이 정한 고정 꼴이라 코드가 맡는다.
+ * 왜(2026-12-13): 분량 예산을 받은 AI 가 '| 1 | …'로 줄여 써서 주차별 할 일(품질기준 9번, 반드시 통과)이 주차 줄 0개로 떨어졌다.
+ * 이미 'N주' · 'N주차'인 칸, 주차가 아닌 표, 코드 블록은 그대로 — 규칙 scripts/rule-plan-length-budget.test.ts 7.
+ */
+export function weekCells(markdown: string): string {
+  let fenced = false, weekCol = -1, header = false;
+  return markdown.split("\n").map(line => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("```")) { fenced = !fenced; return line; }
+    if (fenced || !trimmed.startsWith("|") || !trimmed.endsWith("|")) { header = false; weekCol = -1; return line; }
+    const cells = trimmed.slice(1, -1).split("|");
+    if (!header) { header = true; weekCol = cells.findIndex(cell => /^\s*주차?\s*$/.test(cell)); return line; }
+    if (weekCol < 0 || cells.every(cell => /^\s*:?-{2,}:?\s*$/.test(cell))) return line;
+    const cell = cells[weekCol] ?? "";
+    const bare = /^\s*(\d{1,2}(?:\s*[~～\-–]\s*\d{1,2})?)\s*$/.exec(cell);
+    if (!bare) return line;
+    cells[weekCol] = ` ${bare[1]!.replace(/\s+/g, "")}주 `;
+    return `|${cells.join("|")}|`;
+  }).join("\n");
+}
+
 /** 글에 괄호 안의 괄호가 남았는지(규칙 시험용) — 남은 줄을 돌려준다 */
 export function nestedParenLines(markdown: string): string[] {
   let fenced = false;
