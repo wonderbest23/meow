@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { Fragment, useId, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronDown, ChevronRight, Eye, EyeOff, Globe, Lock, Minimize2 } from "lucide-react";
 import { VAULT_CARD_TEXT, vaultCardTitle, vaultForgotSaid } from "../lib/agent/vault-login/card";
 import { sealForRunner, type TransitBox } from "../lib/agent/vault-login/transit";
 import { SAFETY_NOTE_HREF } from "../lib/prefs/settings-menu";
 import styles from "./agent-vault-login-card.module.css";
 import { TalkPill } from "./talk-pill";
+import { useRowLine } from "./use-row-line";
 
 /*
  * 금고형 로그인 카드(자율 채팅 — 서버 브라우저가 로그인 화면에서 멈췄을 때) — 참고 앱 실측(저장소 밖 명세 10 §12-10 · §12-1 · §12-13)의 모양 그대로.
@@ -83,6 +84,7 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
   const [filled, setFilled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");
+  const socialWhy = useRowLine();
   const title = vaultCardTitle(site);
 
   if (state === "saved") return <p className={styles.saved} data-vault-login-card="saved"><Check size={20} aria-hidden="true" className={styles.check} /><span>{VAULT_CARD_TEXT.saved}</span></p>;
@@ -91,18 +93,19 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
   if (folded) return <button type="button" className={styles.folded} onClick={() => setFolded(false)} aria-label={`${title} ${VAULT_CARD_TEXT.expand}`} data-vault-login-card="folded"><Globe size={24} aria-hidden="true" className={styles.globe} /><span className={styles.title}>{title}</span></button>;
 
   const check = () => { const data = form.current ? new FormData(form.current) : null; setFilled(Boolean(String(data?.get("username") ?? "").trim() && String(data?.get("password") ?? ""))); };
+  /* 소셜 단추가 못 전하면 까닭 한 줄은 누른 단추 바로 아래(카드 끝 [로그인] 아래가 아니다 · scripts/rule-row-action-feedback.test.ts). [로그인]의 까닭은 [로그인] 아래 그대로 */
   async function pressSocial(optionId: string) {
     if (busy) return;
-    setBusy(true); setWhy(""); setMenu(false);
+    setBusy(true); setWhy(""); socialWhy.clear(); setMenu(false);
     const result = await Promise.resolve(onSocial?.(optionId)).catch((): VaultLoginSaveResult => ({ ok: false, why: "연결이 고르지 않아 전하지 못했어요. 다시 눌러 주세요." }));
     setBusy(false);
-    if (result && !result.ok) setWhy(result.why);
+    if (result && !result.ok) socialWhy.say(optionId, result.why);
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !filled) return;
     const data = new FormData(event.currentTarget);
-    setBusy(true); setWhy("");
+    setBusy(true); setWhy(""); socialWhy.clear();
     const result = await onSave(site, String(data.get("username") ?? "").trim(), String(data.get("password") ?? ""), { remember: data.get("remember") === "on" }).catch((): VaultLoginSaveResult => ({ ok: false, why: "연결이 고르지 않아 저장하지 못했어요. 다시 눌러 주세요." }));
     setBusy(false);
     if (!result.ok) { setWhy(result.why); return; }
@@ -134,7 +137,10 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
     </> : null}
     {/* 아이디 · 비밀번호 말고 직접 로그인하는 길 — 늘 하나 있고 칸이 비어도 누른다. 사이트의 소셜 단추가 읽혔으면 그 이름 그대로 단추로(엔진이 대신 누른다), 없으면 화면 넘겨받기 한 줄 */}
     {socials.length ? <div className={styles.socials} data-vault-login-socials="">
-      {socials.map((social) => <button key={social.id} type="button" className={styles.social} onClick={() => void pressSocial(social.id)} aria-busy={busy || undefined} data-vault-login-social="">{social.label}</button>)}
+      {socials.map((social) => <Fragment key={social.id}>
+        <button type="button" className={styles.social} onClick={() => void pressSocial(social.id)} aria-busy={busy || undefined} data-vault-login-social="">{social.label}</button>
+        {socialWhy.at(social.id) ? <p className={styles.why} role="alert" data-vault-login-social-why="">{socialWhy.at(social.id)}</p> : null}
+      </Fragment>)}
     </div> : <div className={`${styles.forgotRow} ${fields ? styles.otherRow : ""}`}>
       <button type="button" className={styles.forgot} onClick={() => { setMenu(false); onOtherWay?.(); }} data-vault-login-other="">{VAULT_CARD_TEXT.otherWay}</button>
     </div>}

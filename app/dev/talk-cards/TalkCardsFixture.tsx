@@ -23,6 +23,8 @@ import type { TalkCompare } from "../../../lib/talk/compare";
 import { brandRows, orderText, pickSentence, rankRows, type RankRow } from "../../../lib/providers/rank";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { tableCard } from "../../../lib/talk/result-cards";
+import { requirementsCard } from "../../../lib/documents/card";
+import { requirementBoard, requirements } from "../../../lib/documents/requirements";
 import TABLE_SAMPLE from "../../../lib/talk/result-table-samples.json";
 import CARD_SAMPLE from "../../../lib/talk/card-fixture-samples.json";
 import { TalkCardView } from "../../plan/talk/TalkCards";
@@ -108,6 +110,14 @@ const PAY: RestCard = { kind: "payment", id: "rp1", title: "결제 카드 등록
 const LINKS: RestCard = { kind: "connections", id: "rc1", title: "연결된 앱 및 서비스", line: "구글 캘린더 · 기기 캘린더 · 마이크로소프트 365", planId: "p-preview", apps: ["구글 캘린더", "기기 캘린더", "마이크로소프트 365"] };
 const SUGGEST: RestCard = { kind: "suggestions", id: "rs1", title: "끌리는 걸 하나 골라 보세요.", line: "", items: [{ emoji: "🧾", label: "이번 달 부가세 신고 준비하기" }, { emoji: "📦", label: "거래처 세 곳에 납품 일정 묻기" }, { emoji: "📣", label: "주말 할인 소식을 인스타그램에 올리기 — 사진은 지난주에 찍은 것으로" }, { emoji: "✨", label: "미니앱 새로 만들기" }] };
 const WAIT = { state: "waiting" } as const;
+/* 줄 단추 실패 장면(?rows=1) — 서류 표 체크리스트(음식점 · 카페 영업신고 — 2026-12-13 운영에서 [있어요] 실패가 화면 밖 카드 끝에 뜬 카드) · 연결 카드 목록(줄마다 [연결하기]) · 선택지 · 로그인 소셜 단추.
+ * 서류 · 연결은 서버 답을 화면 규칙이 가로채 실패로 준다, 선택지 · 소셜은 여기서 늘 실패. 글은 lib/talk/card-fixture-samples.json rows.
+ * 화면 규칙 scripts/ui-rules.d/row-action-feedback.mjs · 규칙 시험 scripts/rule-row-action-feedback.test.ts */
+const ROWS_FOOD = requirements().find((entry) => entry.id === "food.report");
+const ROWS_DOCS = ROWS_FOOD ? requirementsCard(requirementBoard(ROWS_FOOD, "fx-rows", new Date("2026-12-13T03:00:00Z")), ROWS_FOOD) : null;
+const ROWS_DOCS_CARD: TalkCard | null = ROWS_DOCS ? { kind: "documents", id: "fx-rows-docs", title: ROWS_DOCS.title, line: ROWS_DOCS.line, card: ROWS_DOCS } : null;
+const ROWS_LINKS = CARD_SAMPLE.rows.connections as RestCard;
+const ROWS_FAIL = async () => ({ ok: false as const, why: CARD_SAMPLE.rows.failed });
 /* 생각하는 중 덩어리(?thinking=1) — 끝(접힘) · 멈춤 · 끝내지 못함 · 확인 기다림(승인 카드와 함께) · 도는 중. 글은 lib/talk/thinking-samples.json, 시각은 고정 값(머리 글 'N초'가 늘 같게) */
 const T0 = 1_700_000_000_000;
 const SCENES = SAMPLES.scenes.map((scene) => ({ ...scene, view: { key: `fx-${scene.fixture}`, state: scene.state as ThinkingState, startedAt: T0, ...("seconds" in scene && scene.seconds ? { endedAt: T0 + scene.seconds * 1000 } : {}), lines: scene.lines.map((text, index) => ({ text, at: T0 + index * 3_000 })) } satisfies ThinkingView }));
@@ -212,12 +222,20 @@ export default function TalkCardsFixture() {
   const [shot, setShot] = useState(false);
   // ?chat=1 — 사진용 보통 대화(말풍선 여러 개 + 금액 · 가짜 글)
   const [chat, setChat] = useState(false);
-  useEffect(() => { const query = new URLSearchParams(window.location.search); setWrap(query.get("wrap") === "1"); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); setThinking(query.get("thinking") === "1"); setHandover(query.get("handover") === "1"); setShot(query.get("shot") === "1"); setChat(query.get("chat") === "1"); }, []);
+  // ?rows=1 — 줄 단추 실패 장면(scripts/ui-rules.d/row-action-feedback.mjs)
+  const [rows, setRows] = useState(false);
+  useEffect(() => { const query = new URLSearchParams(window.location.search); setWrap(query.get("wrap") === "1"); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); setThinking(query.get("thinking") === "1"); setHandover(query.get("handover") === "1"); setShot(query.get("shot") === "1"); setChat(query.get("chat") === "1"); setRows(query.get("rows") === "1"); }, []);
   return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread" working={status}>
     <div className={styles.stage}><div className={styles.room}><div className={styles.thread} data-talk-thread>
       <div className={styles.lines}>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>
         <div className={styles.turn} data-talk-message="assistant"><p className={styles.ai}>네, 맡을게요. 문의를 채우고 보내기 전에 여쭤볼게요.</p></div>
+        {rows && <>
+          {ROWS_DOCS_CARD && <div className={styles.turn} data-rows-fixture="documents"><TalkCardView {...ours} card={ROWS_DOCS_CARD} /></div>}
+          <div className={styles.turn} data-rows-fixture="connections"><TalkRestCard card={ROWS_LINKS} state={WAIT} onSay={none} /></div>
+          <div className={styles.turn} data-rows-fixture="choice"><AgentChoiceCard view={CHOICE} onChoose={ROWS_FAIL} /></div>
+          <div className={styles.turn} data-rows-fixture="vault-socials"><AgentVaultLoginCard site="shop.example.com" socials={CARD_SAMPLE.rows.socials} onSocial={ROWS_FAIL} onSave={pending} /></div>
+        </>}
         {chat && <>
           <div className={styles.mine} data-side="me" data-chat-fixture=""><p className={styles.me} data-talk-message="user">성수동에서 작은 카페 열려고 해요</p></div>
           <div className={styles.turn} data-side="ai" data-talk-message="assistant"><p className={styles.ai}>성수동 카페 준비 중이시군요. 건너뛰셔도 돼요.</p><p className={styles.ai}>{boundText("1. 자리는 몇 평쯤 생각하세요?\n2. 혼자 하실 건가요, 직원과 함께 하실 건가요?", "bubble")}</p></div>

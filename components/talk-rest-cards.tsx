@@ -159,14 +159,17 @@ function ConnectList({ card }: { card: Extract<RestCard, { kind: "connections" }
       <Plug className={styles.conPlug} aria-hidden="true" /><span className={styles.conTitle}>{card.title}</span>
       <Link href={href} onClick={() => markTalkLeave(href)} className={styles.conMore} data-rest-con-more="">더보기 ›</Link>
     </div>
+    {/* 못 시작한 까닭 한 줄은 누른 줄과 같은 목록 줄(li) 안, 그 줄 바로 아래(그 연결의 connectionId 자리) — 카드 끝이 아니다(scripts/rule-row-action-feedback.test.ts) */}
     {card.apps.length > 0 && <ul className={styles.conRows}>
-      {card.apps.map((app, at) => <li key={app} className={styles.conRow} data-rest-con-row="">
-        <span className={styles.conIcon} aria-hidden="true">{[...app][0]}</span><span className={styles.conName}>{app}</span>
-        <Link href={cardHref(card, card.ids?.[at] || undefined, app)} onClick={here.tap(card.ids?.[at] || undefined, app, cardHref(card, card.ids?.[at] || undefined, app))} className={styles.conGo} aria-label={`${app} 연결하기`}>연결하기</Link>
+      {card.apps.map((app, at) => <li key={app}>
+        <div className={styles.conRow} data-rest-con-row="">
+          <span className={styles.conIcon} aria-hidden="true">{[...app][0]}</span><span className={styles.conName}>{app}</span>
+          <Link href={cardHref(card, card.ids?.[at] || undefined, app)} onClick={here.tap(card.ids?.[at] || undefined, app, cardHref(card, card.ids?.[at] || undefined, app))} className={styles.conGo} aria-label={`${app} 연결하기`}>연결하기</Link>
+        </div>
+        {card.ids?.[at] && here.run.error?.connectionId === card.ids[at] ? <div className={styles.conLine}><p className={styles.payLine} role="alert" data-rest-connect-error="">{here.run.error.message}</p></div> : null}
       </li>)}
     </ul>}
     {here.run.card}
-    {here.run.error && <p className={styles.payLine} role="alert" data-rest-connect-error="">{here.run.error.message}</p>}
   </div>;
 }
 
