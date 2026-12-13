@@ -33,6 +33,8 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *   12 카드 없는 차례의 '아래 카드' — 앞 대화 카드로 '위'  13 가리키는 카드 · 결제 뜻 '카드'  14 같은 종류 위 · 아래  15 '카드' 없는 꼴 · 마디 끝  16 답 모양 지침 줄
  *   17 판정 뼈대 하나(독립 대조 4차 뒤) — 후보 카드의 자리가 하나로 정해질 때만 고친다(모두 아래 → '아래', 갈리면 그대로, 후보 없으면 뺀다) · 주제 조사 을/를 · 이/가 · 도 · 만 ·
  *      남는 사실이 있으면 빼지 않음 · 자리 낱말만 바꿈(위에 띄운 → 아래에 띄운, 앞에서 이미 → 아래에)
+ *   18 독립 대조 5차 — 조건 · 나중 말이 붙은 약속('알려 주시면 아래에 카드로 정리해 드릴게요')은 지금 있는 카드에 대한 말이 아니다: 그대로(이미 담았다는 끝말이면 판정) ·
+ *      기록이 상한(TALK_LIMITS.historyTurns)만큼 차면 더 오래된 카드가 잘렸을 수 있다: 위쪽 후보 '없음'은 모름 — 그대로
  */
 const failures: string[] = [];
 let cells = 0;
@@ -465,6 +467,38 @@ async function main() {
       if (got.text !== want) wrong.push(`${label}: ${said} → ${JSON.stringify(got.text)}`);
     }
     assert.deepEqual(wrong, [], `${wrong.length}/${cases.length}가지 어긋남 — ${wrong.join(" / ")}`);
+  });
+
+  await rule("18 조건 · 나중 말이 붙은 약속은 지금 있는 카드에 대한 말이 아니다 — 자리 말이 있어도 그대로(이미 담았다는 끝말이 걸린 문장만 판정) · 기록이 상한만큼 차서 잘렸을 수 있으면 위쪽 후보 '없음'은 모름 — 그대로", async () => {
+    const { TALK_LIMITS } = await import("../lib/talk/config");
+    /** 기록 창이 꽉 찬 대화(카드 줄 없음) — 더 오래된 카드는 잘렸을 수 있다 */
+    const chat = (turns: number): TalkHistoryTurn[] => Array.from({ length: turns }, (_, at) => (at % 2 ? { role: "assistant", text: `네, 알려 드릴게요 ${at}.` } : { role: "user", text: `궁금한 게 있어요 ${at}` }));
+    const FULL = chat(TALK_LIMITS.historyTurns), SHORT = chat(TALK_LIMITS.historyTurns - 2);
+    const cases: Array<[string, TalkHistoryTurn[], Step[], string, string]> = [
+      // ① 조건 · 나중 말이 붙은 약속(카드 없는 차례 · 기록 없음) — 지금 있는 카드에 대한 말이 아니다: 그대로
+      ["조건 약속 · 아래에 카드로 정리해 드릴게요", [], [], "지역을 알려 주시면 아래에 카드로 정리해 드릴게요.", "지역을 알려 주시면 아래에 카드로 정리해 드릴게요."],
+      ["조건 약속 · 원하시면 아래 카드에", [], [], "원하시면 아래 카드에 정리해 드릴게요.", "원하시면 아래 카드에 정리해 드릴게요."],
+      ["조건 약속 · 아래에 카드를 띄울게요", [], [], "확인해 주시면 아래에 카드를 띄울게요.", "확인해 주시면 아래에 카드를 띄울게요."],
+      ["조건 약속 · 서류 카드 + 다음 문장", [], [], "서류가 필요하시면 아래에 서류 카드를 띄워 드릴게요. 말씀해 주세요.", "서류가 필요하시면 아래에 서류 카드를 띄워 드릴게요. 말씀해 주세요."],
+      // 조건이 붙어도 이미 담았다는 끝말(정리해 두었으니)은 지금 있는 카드에 대한 말 — 판정(이 차례 서류 카드는 글 아래)
+      ["조건 + 이미 담았다는 끝말", [], [checklist()], "서류는 위에 띄운 카드에 정리해 두었으니, 이미 가진 서류가 있으면 '있어요'를 눌러 주세요.", "서류는 아래에 띄운 카드에 정리해 두었으니, 이미 가진 서류가 있으면 '있어요'를 눌러 주세요."],
+      // ② 기록이 상한만큼 찼다(잘렸을 수 있음) — 위쪽 후보 '없음'은 모름: 그대로
+      ["기록 꽉 참 · 앞에서 띄운 서류 카드", FULL, [], "앞에서 띄운 서류 카드를 열어 보세요.", "앞에서 띄운 서류 카드를 열어 보세요."],
+      ["기록 꽉 참 · 아래 서류 카드", FULL, [], "아래 서류 카드에서 '있어요'를 눌러 주세요.", "아래 서류 카드에서 '있어요'를 눌러 주세요."],
+      ["기록 꽉 참 · 이 차례 서류 + 위에 띄운 카드", FULL, [checklist()], "위에 띄운 카드를 눌러 주세요.", "위에 띄운 카드를 눌러 주세요."],
+      // 꽉 찼어도 이 차례가 담았다는 끝말이면 이 차례 카드(운영 사례와 같은 예외)
+      ["기록 꽉 참 · 담았다는 끝말", FULL, [checklist()], "서류는 위에 띄운 카드에 정리해 두었어요. 5개예요.", "5개예요."],
+      // 상한보다 짧은 기록 — 잘리지 않았다: 후보가 없으면 뺀다
+      ["기록 덜 참 · 앞에서 띄운 서류 카드", SHORT, [], "신고 전에 위생교육을 먼저 받으세요. 앞에서 띄운 서류 카드를 열어 보세요.", "신고 전에 위생교육을 먼저 받으세요."],
+    ];
+    const wrong: string[] = [];
+    for (const [label, history, steps, said, want] of cases) {
+      const got = await turn([...steps, { text: said }], { message: "알려 줘", history });
+      if (got.text !== want) wrong.push(`${label}: ${said} → ${JSON.stringify(got.text)}`);
+    }
+    assert.deepEqual(wrong, [], `${wrong.length}/${cases.length}가지 어긋남 — ${wrong.join(" / ")}`);
+    const guard = readFileSync(new URL("../lib/talk/card-said-where.ts", import.meta.url), "utf8");
+    assert.match(guard, /TALK_LIMITS\.historyTurns/, "기록 상한은 엔진이 쓰는 값(lib/talk/config.ts TALK_LIMITS.historyTurns)에서 읽는다 — 숫자를 새로 적지 않는다");
   });
 
   console.log(`\n${cells - failures.length}/${cells} cells passed`);

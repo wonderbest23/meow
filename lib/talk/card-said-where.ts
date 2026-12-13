@@ -1,5 +1,6 @@
 import raw from "../../data/talk/card-said-where.json";
 import repeatRaw from "../../data/talk/repeat-blocks.json";
+import { TALK_LIMITS } from "./config";
 import type { TalkCard } from "./protocol";
 import { cardPlaces } from "./result-cards";
 
@@ -21,6 +22,10 @@ import { cardPlaces } from "./result-cards";
  *   ④ 고치기는 자리 낱말만 — 공간 말은 같은 조사의 맞은편 말(위에 → 아래에 · 위의 → 아래의 · 위쪽 → 아래쪽), 때 말(앞에서 · 앞서 · 아까 · 이미 + 바로 뒤 이미)은 '아래에'(뒤가 카드면 '아래').
  *      자리 구절 · 카드 낱말 · 문장 첫 종류 구절 · 담았다 · 있다는 끝말 · 조사를 걷어 내고 남는 말(숫자 · 다른 명사 · '예요')이 없을 때만 문장을 뺀다 — 사실은 사라지지 않는다.
  *   ⑤ 빼서 글이 비면 한 줄 — 카드를 낸 차례: 그 카드의 표 줄(계획서) → 도구가 쓴 한 줄(turn.say — 말 먼저 줄) → 표의 기본 줄 / 카드가 없는 차례: 도구가 쓴 한 줄 → 표의 줄.
+ *   ⑥ 조건 · 나중 말이 붙은 약속('지역을 알려 주시면 아래에 카드로 정리해 드릴게요' · '원하시면 아래 카드에 정리해 드릴게요')은 지금 있는 카드에 대한 말이 아니다 — 자리 말이 있어도 그대로.
+ *      다만 자리 말이 걸린 마디가 이미 담았다는 끝말('…에 정리해 두었으니, … 있으면')이면 지금 카드에 대한 말이라 판정한다(독립 대조 5차).
+ *   ⑦ 기록은 최근 차례만 실린다(lib/talk/config.ts TALK_LIMITS.historyTurns — 기기 · 서버 · 엔진이 같은 값으로 자른다). 기록이 그만큼 차면 더 오래된 카드가 잘렸을 수 있다 —
+ *      위쪽 후보 '없음'은 모름: 알려진 후보가 없으면 그대로, 알려진 후보가 모두 아래여도 위에 모르는 카드가 있을 수 있어 갈린 것으로 본다(담았다는 끝말 예외는 그대로).
  *   '카드 매출 · 신용카드 · 카드로 결제 · 카드 한도 · 카드 대신'은 화면 카드가 아니다(notCard). '카드' 낱말이 없으면 종류 이름 + 띄우다 · 위에 정리했어요 · 위에 있어요 꼴일 때만 카드 문장.
  * 번호 · 줄표 목록 줄은 건드리지 않는다(번호가 어긋나지 않게 — lib/talk/repeat-blocks.ts 와 같은 줄 표). 바뀐 것이 없으면 같은 글.
  * 규칙 시험: scripts/rule-card-said-where.test.ts(이 규칙) · scripts/rule-plan-card-this-turn.test.ts(계획서 카드 — earlier · shown 을 같이 쓴다)
@@ -175,21 +180,25 @@ export function historyCardKinds(history: ReadonlyArray<{ role: string; text: st
 
 type Verdict = { keep: true } | { drop: true } | { text: string };
 const KEEP: Verdict = { keep: true }, DROP: Verdict = { drop: true };
-function judge(sentence: string, at: number, cards: readonly TalkCard[], places: Map<TalkCard, number>, earlier: Set<string>): Verdict {
+function judge(sentence: string, at: number, cards: readonly TalkCard[], places: Map<TalkCard, number>, earlier: Set<string>, clipped: boolean): Verdict {
   const holes: string[] = [];
   const scrub = sentence.replace(NOT_CARD, (word) => { holes.push(word); return HOLE; });
   const restore = (text: string) => text.replace(new RegExp(HOLE, "g"), () => holes.shift() ?? "");
   // '카드' 낱말 없는 문장 — 종류 이름이 있고 '띄우다'(이 앱에서 카드를 내는 말) · '위에 정리했어요' · '위에 있어요' 꼴일 때만 카드 문장
   if (!scrub.includes("카드") && ((!SHOWN_BARE.test(scrub) && !BARE_SHAPES.some((pattern) => test(pattern, scrub))) || !kindsOf(scrub))) return KEEP;
   const above = hitsOf("above", scrub), below = hitsOf("below", scrub);
-  const pool = candidatesOf(pointedKinds(scrub), at, cards, places, earlier);
+  const known = candidatesOf(pointedKinds(scrub), at, cards, places, earlier);
   // 자리 말 없이 '새로 띄웠어요 · 카드에 정리했어요 · 띄울게요' — 이 차례에 냈다는 말: 이 차례 후보가 없으면 틀린 말
-  if (!above.length && !below.length) return saysShownNow(scrub) && !pool.some((one) => one.now) ? DROP : KEEP;
+  if (!above.length && !below.length) return saysShownNow(scrub) && !known.some((one) => one.now) ? DROP : KEEP;
+  // ⑥ 조건 · 나중 말이 붙은 약속은 지금 있는 카드에 대한 말이 아니다 — 그대로. 자리 말이 걸린 마디가 이미 담았다는 끝말이면 지금 카드에 대한 말이라 판정한다
+  if ((CONDITION.test(scrub) || LATER.test(scrub)) && !madeWhere(scrub, [...above, ...below])) return KEEP;
   const said: Side = above.length ? "above" : "below";
   // 위쪽 말과 아래쪽 말을 함께 쓴 문장('위 카드에서 표시한 건 … 아래 카드에 담았어요') — 두 카드를 가르는 말: 그대로
   if (said === "above" && BELOW_WORD.test(scrub)) return KEEP;
-  // ③ 후보가 없으면 사실이 아니다
-  if (!pool.length) return DROP;
+  // ③ 후보가 없으면 사실이 아니다 — ⑦ 다만 기록이 잘렸을 수 있으면 더 오래된 카드가 있을 수 있어 모름: 그대로
+  if (!known.length) return clipped ? KEEP : DROP;
+  // ⑦ 기록이 잘렸을 수 있으면 위에 모르는 카드가 하나 있을 수 있다 — 자리가 갈리는지 볼 때만 센다(이것만으로 고치지 않는다)
+  const pool = clipped ? [...known, { now: false, below: false }] : known;
   // 후보가 위 · 아래로 갈리면 자리를 못 정한다 — 그대로. 예외: 이 차례가 담았다는 끝말이고 옛것 · 새것을 가르는 말이 없으면 이 차례 후보만 본다
   let settled = pool;
   if (split(settled)) {
@@ -217,13 +226,15 @@ function emptyLine(cards: readonly TalkCard[], say: readonly string[]): string {
 /**
  * 한 차례 확정 답에서 카드 자리가 틀린 문장을 빼거나 자리 말만 고친다 — 바뀐 것이 없으면 같은 글.
  * cards: 이 차례에 나간 카드(나간 차례대로) · say: 도구가 이 차례에 쓴 한 줄들(엔진 turn.say — 말 먼저 줄)
- * history: 기기가 보낸 앞 대화(엔진 input.history) — 앞 대화 카드(위)도 후보다
+ * history: 기기가 보낸 앞 대화(엔진 input.history) — 앞 대화 카드(위)도 후보다. 상한(TALK_LIMITS.historyTurns)만큼 차면 잘렸을 수 있어 위쪽 '없음'은 모름
  * owned: 뒤의 더 좁은 규칙이 맡는 문장(엔진이 정한다 — 서명 카드 없는 차례의 서명 약속은 lib/integrations/sign-follow.ts 가 빼고 필요한 한 문장을 붙인다) — 그대로 둔다
  */
 export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; say?: readonly string[]; history?: ReadonlyArray<{ role: string; text: string }>; owned?: (sentence: string) => boolean }): string {
   const cardTalk = (part: string) => part.includes("카드") || SHOWN_BARE.test(part) || BARE_SHAPES.some((pattern) => test(pattern, part));
   if (!text.trim() || !cardTalk(text)) return text;
   const places = cardPlaces(turn.cards, text), earlier = historyCardKinds(turn.history ?? []);
+  // ⑦ 기록이 상한만큼 찼다 — 엔진 · 기기와 같은 셈(역할 user · assistant, 빈 글 빼고)으로 TALK_LIMITS.historyTurns 이상이면 더 오래된 카드가 잘렸을 수 있다
+  const clipped = (turn.history ?? []).filter((one) => (one.role === "user" || one.role === "assistant") && one.text.trim()).length >= TALK_LIMITS.historyTurns;
   let changed = false, offset = 0;
   const lines = text.split("\n").map((line) => {
     const start = offset;
@@ -236,7 +247,7 @@ export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; 
       const at = start + lead.length + body.indexOf(sentence, cursor);
       cursor = body.indexOf(sentence, cursor) + sentence.length;
       if (turn.owned?.(sentence)) return [sentence];
-      const verdict = judge(sentence, at, turn.cards, places, earlier);
+      const verdict = judge(sentence, at, turn.cards, places, earlier, clipped);
       if ("keep" in verdict) return [sentence];
       lineChanged = true;
       return "drop" in verdict ? [] : [verdict.text];
