@@ -11,13 +11,14 @@ import { isNoReply } from "./no-reply";
 import { customerText, dropSavedBusinessTie, dropUnaskedSelfConduct } from "./customer-words";
 import { businessLineIn, businessLineTail, otherBusiness, savedAsideIn } from "./business-line";
 import { preOpeningIn, preOpeningTail } from "../facts/policy-funds";
-import { signPromiseKept } from "../integrations/sign-follow";
+import { signPromise, signPromiseKept } from "../integrations/sign-follow";
 import { openingAbout, openingText } from "./biz-opening";
 import { hasLightQuestions } from "./light-questions";
 import { NEXT_SAY_TOOL, NEXT_SAY_TOOL_NAME, nextSayFor } from "./next-say";
 import { fillNextSay, needsFill, type NextSayFill } from "./next-say-fill";
 import type { TalkCard } from "./protocol";
 import { dropRepeatedSentences } from "./repeat-blocks";
+import { cardSaidWhere } from "./card-said-where";
 
 /** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
 export const TOOL_TEXT_GAP = "\n\n";
@@ -34,6 +35,7 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  *   활동 한 줄   AI 를 부르기 전에 activity(thinking), 도구를 실행하기 직전에 activity(tool, 그 도구 표 줄의 쉬운 한국어)가 먼저 나간다. done 뒤에는 나가지 않는다
  *   말 먼저     차례가 끝났는데 보인 말이 없으면 도구가 한 일에서 한 줄을 조립해 보인다(AI 를 더 부르지 않는다). 보기 칩은 카드와 겹치지 않고, 같은 보기를 잇달아 내지 않는다
  *   차례 끝 보장 손님이 원한 차례에 그 카드가 없으면 도구의 settle 이 코드로 낸다 · 답이 화면에 없는 카드를 가리키면 그 문장을 뺀다(계획서 카드 — scripts/rule-plan-card-this-turn.test.ts)
+ *   카드 자리   이 차례에 낸 카드가 글 아래인데 '위에 · 이미 띄운 카드' · 낸 카드가 없는데 '새로 띄웠어요'면 확정 답에서 고친다(모든 카드 — lib/talk/card-said-where.ts · scripts/rule-card-said-where.test.ts)
  *   흐름 사건   AI 글 첫 조각 앞 typing · 도구를 쓴 뒤 toolUsed · 글 조각 seg(걸음 번호) · 끝에 확정 답(assistant + parts) · 글이 나오다 끊기면 system 끊김.
  *               retry 를 켜면 다시 해 볼 만한 실패만 걸음마다 한 번 다시 부르고, 그 걸음에 나간 글은 먼저 거둔다(lib/talk/stream-events.ts · scripts/talk-stream.test.ts)
  *   글 쓰는 도구 도구 결과가 narrated 면 그 차례의 글은 도구(코드)가 모두 쓴 것 — AI 가 앞서 쓴 글은 거둔다(retract · 가격 찾기 lib/providers/tools.ts)
@@ -110,6 +112,12 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 오늘을 넣어 — 찾아본 기사의 어긋난 날수 문장을 뺀다(⑧ · 2026-12-10 점검 7차 22). 손님 말을 넣어 — 첫마디 차례에만 가벼운 질문 답의 고정 말(10차 5 · lib/talk/light-questions.ts)
     // 이 사업의 첫마디 차례(save_facts 가 정한다 — lib/talk/biz-opening.ts) — 저장 · 짐작을 알리는 문장은 어디에 있든 뺀다(2026-12-11 점검 19차 2)
     if (reason !== "failed" && turn.opening) final = openingText(final);
+    // 카드가 어디 있는지 말하는 문장 — 이 차례에 나간 모든 카드(도구 · 차례 끝 보장)와 그 자리(화면과 같은 판정)로 본다. 그 카드가 글 아래인데 '위에 · 이미 띄운 카드'면 빼거나 자리 말만 '아래'로,
+    // 그 카드가 없는데 '새로 띄웠어요 · 아래 카드 · 띄울게요'면 뺀다. 다른 거르기(카드를 띄웠다는 되풀이 문장 빼기 · customerText)보다 먼저 — 비면 도구가 쓴 한 줄 · 표의 줄
+    // (2026-12-13 운영 '카페 영업신고 서류는 위에 띄운 카드에 정리해 두었어요' + '카드를 새로 띄웠어요' + 글 아래 새 서류 카드 — lib/talk/card-said-where.ts · scripts/rule-card-said-where.test.ts)
+    // 이 차례에 없는 카드를 '아래 카드에서 …'라고 한 문장 — 앞 대화(기기가 보낸 기록의 카드 줄)에 그 종류 카드가 있으면 자리 말만 '위'로, 없으면 뺀다(history)
+    // 서명 카드 없는 차례의 서명 약속은 아래 signPromiseKept 가 빼고 필요한 한 문장을 붙인다 — 그 문장은 그 규칙에 맡긴다(owned)
+    if (reason !== "failed") final = cardSaidWhere(final, { cards: shownCards, say: turn.say, history: input.history, ...(signCard ? {} : { owned: signPromise }) });
     if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message });
     // 내가 누르고 멈추는 것을 말하는 문장은 그 일을 하는 차례에만 — 카드를 냈거나 돌고 있는 일 · 기다리는 승인 요청이 있거나 이번 말이 부탁일 때(2026-12-11 점검 21차 20 · scripts/rule-self-conduct-only-when-asked.test.ts)
     if (reason !== "failed") final = dropUnaskedSelfConduct(final, { acted: turn.cards > 0 || workOnScreen(input.state), message: input.message });
@@ -122,7 +130,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (reason !== "failed") final = businessLineTail(final, businessLineIn(input.state), input.message);
     // 같은 차례 약속('이어서 서명 링크 카드를 띄울게요')인데 서명 카드가 없으면 그 문장을 지우고 무엇이 필요한지 한 문장(2026-12-10 점검 13차 23 · lib/integrations/sign-follow.ts)
     if (reason !== "failed") final = signPromiseKept(final, signCard, Boolean(context.integrations));
-    // 차례 끝 보장(도구의 settle)이 준 고치기 — 화면에 없는 카드를 가리키는 문장 빼기 · 코드가 카드를 낸 뒤의 '앞에서 띄웠다' 빼기(lib/talk/plan-optional.ts · scripts/rule-plan-card-this-turn.test.ts)
+    // 차례 끝 보장(도구의 settle)이 준 고치기 — 화면에 없는 계획서 카드를 가리키는 문장 빼기(lib/talk/plan-optional.ts · scripts/rule-plan-card-this-turn.test.ts). 코드가 카드를 낸 뒤의 '앞에서 띄웠다'는 위 cardSaidWhere 한 곳
     if (reason !== "failed") for (const fix of settled) final = fix(final);
     // 한 차례에 같은 내용은 한 번 — 모든 고치기 뒤 마지막(도구 앞뒤 · 여러 걸음 · 한 말풍선 안 · 코드가 붙인 줄까지). 같은 내용은 나중 자리에 더 자세한 글로, 같은 것의 '할게요' 뒤 '했어요'면 '할게요'를 뺀다.
     // 흐르는 동안 앞 말풍선에 보였던 글도 이 확정 답이 화면 말 · 기록을 바꾼다(2026-12-13 운영 '띄울게요' → '정리했어요' · 위생교육 두 번 — lib/talk/repeat-blocks.ts · scripts/rule-one-turn-no-repeat.test.ts)

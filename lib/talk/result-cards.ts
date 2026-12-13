@@ -1,5 +1,6 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import { groundNumbers, numberBookOf } from "../agent/run/number-guard";
+import { bubbleParts, normalizeParts } from "./bubbles";
 import { cardBeforeWords, compareCard, COMPARE_LIMITS } from "./compare";
 import type { TalkCard } from "./protocol";
 import type { TalkTool } from "./tools";
@@ -132,6 +133,27 @@ export function turnCards(cards: readonly TalkCard[], bubbles: readonly string[]
   const free = cards.filter((card) => !anchored(card));
   const tables = free.filter(cardBeforeWords), links = free.filter((card) => card.kind === "link"), rest = free.filter((card) => !cardBeforeWords(card) && card.kind !== "link");
   return tables.length ? { before: [...tables, ...links], after: [...floating, ...rest], at } : { before: [], after: [...floating, ...rest, ...links], at };
+}
+
+/**
+ * 한 차례 글 안에서 카드가 그려지는 자리 — 글자 위치로(turnCards 와 같은 판정 · 말풍선은 bubbleParts 그대로). 말 앞 카드 0 · 말풍선 아래 카드는 그 말풍선 끝 · 말 뒤 카드는 글 끝.
+ * 이 위치보다 앞에서 시작한 문장의 아래, 이 위치부터 시작한 문장의 위에 카드가 있다. 카드가 어디 있는지 말하는 문장 거르기(lib/talk/card-said-where.ts)가 쓴다
+ */
+export function cardPlaces(cards: readonly TalkCard[], text: string): Map<TalkCard, number> {
+  const cuts = [...normalizeParts(bubbleParts(text), text.length), text.length];
+  const pieces: Array<{ text: string; end: number }> = [];
+  let from = 0;
+  for (const cut of cuts) {
+    const piece = text.slice(from, cut).replace(/^\s*\n|\s+$/g, "").trim();
+    if (piece) pieces.push({ text: piece, end: cut });
+    from = cut;
+  }
+  const split = turnCards(cards, pieces.map((piece) => piece.text));
+  const places = new Map<TalkCard, number>();
+  for (const card of split.before) places.set(card, 0);
+  for (const [index, list] of split.at) for (const card of list) places.set(card, pieces[index]?.end ?? text.length);
+  for (const card of split.after) places.set(card, text.length);
+  return places;
 }
 
 export const RESULT_CARD_TOOLS: TalkTool[] = [
