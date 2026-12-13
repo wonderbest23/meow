@@ -5,6 +5,7 @@ import { TALK_MESSAGES, type TalkEndReason, type TalkEvent, type TalkHistoryTurn
 import { talkFailLine } from "./fail-table";
 import { readyTools, TALK_THINKING, type TalkTool, type TalkToolContext } from "./tools";
 import { TALK_LIMITS } from "./config";
+import { clipHistoryText } from "./history-text";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
@@ -80,7 +81,7 @@ export function talkMessages(input: TalkTurnInput, tools: readonly Pick<TalkTool
   const turns = input.history.filter((turn) => (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim()).slice(-TALK_LIMITS.historyTurns);
   // AI 가 먼저 한 말로 시작하면(예: 프로필 ⋮ → 고치기의 먼저 말 — 지금 예약 설정) 버리지 않고 앞에 손님 자리 한 줄을 둔다(모델은 손님 말로 시작해야 한다)
   if (turns.length && turns[0].role !== "user") turns.unshift({ role: "user", text: TALK_OPENED_BY_APP });
-  const past: TurnMessage[] = turns.map((turn) => ({ role: turn.role, content: maskPii(turn.text.trim().slice(0, TALK_LIMITS.historyText)) }));
+  const past: TurnMessage[] = turns.map((turn) => ({ role: turn.role, content: maskPii(clipHistoryText(turn.text.trim())) }));
   // 바로 앞 AI 차례가 코드가 쓴 고정 질문이면 '배경, 할 일 아님' 한 줄(사업 상태 블록 앞)
   const last = turns.at(-1);
   const codeAsk = last?.role === "assistant" && tools.some((tool) => tool.wrote?.(last.text) === true);

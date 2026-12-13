@@ -1,6 +1,7 @@
 import raw from "../../data/talk/card-said-where.json";
 import repeatRaw from "../../data/talk/repeat-blocks.json";
 import { TALK_LIMITS } from "./config";
+import { historyTurnCut } from "./history-text";
 import type { TalkCard } from "./protocol";
 import { cardPlaces } from "./result-cards";
 
@@ -26,6 +27,8 @@ import { cardPlaces } from "./result-cards";
  *      다만 자리 말이 걸린 마디가 이미 담았다는 끝말('…에 정리해 두었으니, … 있으면')이면 지금 카드에 대한 말이라 판정한다(독립 대조 5차).
  *   ⑦ 기록은 최근 차례만 실린다(lib/talk/config.ts TALK_LIMITS.historyTurns — 기기 · 서버 · 엔진이 같은 값으로 자른다). 기록이 그만큼 차면 더 오래된 카드가 잘렸을 수 있다 —
  *      위쪽 후보 '없음'은 모름: 알려진 후보가 없으면 그대로, 알려진 후보가 모두 아래여도 위에 모르는 카드가 있을 수 있어 갈린 것으로 본다(담았다는 끝말 예외는 그대로).
+ *      한 차례 글은 카드 줄을 남기고 가운데를 줄인다(lib/talk/history-text.ts clipHistoryText — 서비스 · 엔진 · 모델이 같은 기록). 그래도 카드 줄을 잃었을 수 있는 차례
+ *      (글 상한에 닿았는데 줄인 표시가 없음 — historyTurnCut)가 있으면 같은 까닭으로 위쪽 '없음'은 모름(독립 대조 6차).
  *   '카드 매출 · 신용카드 · 카드로 결제 · 카드 한도 · 카드 대신'은 화면 카드가 아니다(notCard). '카드' 낱말이 없으면 종류 이름 + 띄우다 · 위에 정리했어요 · 위에 있어요 꼴일 때만 카드 문장.
  * 번호 · 줄표 목록 줄은 건드리지 않는다(번호가 어긋나지 않게 — lib/talk/repeat-blocks.ts 와 같은 줄 표). 바뀐 것이 없으면 같은 글.
  * 규칙 시험: scripts/rule-card-said-where.test.ts(이 규칙) · scripts/rule-plan-card-this-turn.test.ts(계획서 카드 — earlier · shown 을 같이 쓴다)
@@ -101,6 +104,8 @@ function kindsOf(sentence: string): Set<string> | null {
   }
   return named.size ? named : null;
 }
+/** 문장이 이름으로 가리키는 카드 종류 — 규칙 시험이 기록 줄 머리의 카드 이름을 맞춰 본다 */
+export const kindsSaid = (sentence: string) => kindsOf(sentence);
 /** 문장이 가리키는 종류들 — 종류 낱말 · 주제 · 자리 말 앞 낱말(kindsOf), 없으면 그 카드에만 있는 동작 말(acts). 다 없으면 null — 이름 없는 문장 */
 function pointedKinds(sentence: string): Set<string> | null {
   const said = kindsOf(sentence);
@@ -234,7 +239,9 @@ export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; 
   if (!text.trim() || !cardTalk(text)) return text;
   const places = cardPlaces(turn.cards, text), earlier = historyCardKinds(turn.history ?? []);
   // ⑦ 기록이 상한만큼 찼다 — 엔진 · 기기와 같은 셈(역할 user · assistant, 빈 글 빼고)으로 TALK_LIMITS.historyTurns 이상이면 더 오래된 카드가 잘렸을 수 있다
-  const clipped = (turn.history ?? []).filter((one) => (one.role === "user" || one.role === "assistant") && one.text.trim()).length >= TALK_LIMITS.historyTurns;
+  const turns = (turn.history ?? []).filter((one) => (one.role === "user" || one.role === "assistant") && one.text.trim());
+  // 카드 줄을 잃었을 수 있는 차례(글 상한에서 그냥 잘림 — historyTurnCut)가 있어도 같다
+  const clipped = turns.length >= TALK_LIMITS.historyTurns || turns.some((one) => historyTurnCut(one.text));
   let changed = false, offset = 0;
   const lines = text.split("\n").map((line) => {
     const start = offset;
