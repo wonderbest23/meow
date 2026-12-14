@@ -60,7 +60,7 @@ export function dropRepeatedBlocks(text: string): string {
  * 쓰는 곳: 엔진 확정 답의 마지막 고치기(lib/talk/engine.ts close) — 확정 답이 화면 말 · 기록을 바꾸므로 흐르는 동안 앞 말풍선에 보였던 글도 같은 길로 고쳐진다.
  * 규칙 시험: scripts/rule-one-turn-no-repeat.test.ts
  */
-type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; cardWords: string[]; mannerWords: string[]; times: string; will: string; did: string; verbFamilies: Record<string, string[]>; condition: string; list: string };
+type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; cardWords: string[]; laterWords: string[]; mannerWords: string[]; times: string; will: string; did: string; verbFamilies: Record<string, string[]>; condition: string; list: string };
 const SENTENCES = (raw as unknown as { sentences: SentenceTable }).sentences;
 const longestFirst = (list: readonly string[]) => [...list].sort((a, b) => b.length - a.length);
 const PARTICLES = longestFirst(SENTENCES.particles), ENDINGS = longestFirst(SENTENCES.endings);
@@ -99,6 +99,9 @@ const bareObjectOf = (sentence: string, verb: RegExp) => new Set(rawWords(plainM
 const within = (small: ReadonlySet<string>, big: ReadonlySet<string>) => [...small].every((word) => big.has(word));
 const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && within(a, b);
 const CARD_WORDS = new Set(SENTENCES.cardWords);
+const LATER_WORDS = new Set(SENTENCES.laterWords);
+/** 미루거나 빼는 말(내일 · 나중에 · 다음에 · 말고 …)이 있는 문장인지 */
+const saysLater = (sentence: string) => rawWords(sentence).some((word) => LATER_WORDS.has(word) || LATER_WORDS.has(stripParticle(word)));
 /** 카드 · 목록 · 표 같은 화면에 띄운 것을 말하는 문장인지 */
 const saysCard = (sentence: string) => rawWords(sentence).some((word) => CARD_WORDS.has(word) || CARD_WORDS.has(stripParticle(word)));
 /** 횟수 — 우리말 수 + '번' 가운데 '한 번 더 · 다시 한 번'(언제 · 어떻게 말)이 아닌 것('두 번 더 · 몇 번 더'는 횟수).
@@ -145,11 +148,13 @@ export function dropRepeatedSentences(text: string): string {
         if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will)) || (before.bareWill && same(before.bareWill, bareDid) && same(before.counts, didCounts))) { before.dropped = matched = true; changed = true; }
       }
       // 했어요 쪽 맨 대상이 비고 카드를 말하면('카드를 새로 띄웠어요.') 화면에 띄운 카드를 가리킨다 — 짝이 아직 없으면
-      //   가장 가까운 같은 동작 문장이 카드를 말하는 '할게요'일 때만 그 하나를 뺀다(사이에 같은 동작 '했어요'가 끼면 그쪽을 가리킴), 횟수가 같을 때.
+      //   그 앞 같은 동작 '했어요'까지 사이의 같은 동작 '할게요'(조건 붙은 것 포함)가 딱 하나이고 카드를 말하며 미루거나 빼는 말이 없을 때만 그 하나를 뺀다, 횟수가 같을 때(#911 독립 대조 2차 FAIL).
       //   2026-12-14 운영 #910 뒤 '카드에 다시 정리할게요.' + '카드를 새로 띄웠어요.' · 카드 말이 없으면 '내일 확인할게요' + '방금 확인했어요'까지 지운다(#911 독립 대조 1차 FAIL)
       if (!matched && !bareDid.size && saysCard(unit.text)) {
-        const near = [...seen].reverse().find((before) => before.doneFamily === family || (!before.dropped && before.will && before.family === family));
-        if (near && near.will && near.card && same(near.counts, didCounts)) { near.dropped = true; changed = true; }
+        const back = [...seen].reverse(), stop = back.findIndex((before) => before.doneFamily === family);
+        const wills = (stop < 0 ? back : back.slice(0, stop)).filter((before) => !before.dropped && before.family === family);
+        const [near] = wills;
+        if (wills.length === 1 && near.will && near.card && !saysLater(near.text) && same(near.counts, didCounts)) { near.dropped = true; changed = true; }
       }
       unit.doneFamily = family;
     }
