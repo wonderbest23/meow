@@ -72,11 +72,19 @@ const WORD_BREAK = /[\s,.!?…·:;'"“”‘’「」『』<>~/[\]]+/;
 const plainMarks = (text: string) => text.replace(/[*_`#]/g, "");
 const stripParticle = (word: string) => { for (const particle of PARTICLES) if (word.length > particle.length && word.endsWith(particle)) return word.slice(0, -particle.length); return word; };
 const stripEnding = (word: string) => { for (const ending of ENDINGS) if (word.endsWith(ending)) return word.slice(0, -ending.length); return word; };
-// 대상이 아닌 말 — 보이기 말(카드 · 목록 …)과 언제 · 어떻게 말(이번 · 새로 · 다시 · 더 · 방금 …). 열쇠 낱말과 같은 꼴로 견주게 조사를 뗀 꼴로 둔다('새로' → '새' · '한눈에' → '한눈')
-const NOT_OBJECT = new Set([...SENTENCES.showWords, ...SENTENCES.mannerWords].map(stripParticle));
-/** 열쇠 낱말 — 괄호 말 · 표시 · 군말을 빼고 조사(마지막 낱말은 끝말 — predicate 가 아니면 조사)를 뗀 것 */
+/*
+ * 대상이 아닌 말 — 보이기 말(카드 · 목록 …)과 언제 · 어떻게 말(이번에는 · 새로 · 다시 · 더 · 방금 …). 표에 적힌 꼴 그대로 둔다.
+ *   문장의 낱말이 그 꼴이거나, 조사를 한 번 뗀 꼴이 그 꼴일 때만 뺀다('카드를' → '카드' · '다시는' → '다시').
+ *   표의 말 쪽 조사를 떼지 않는다 — '새로' · '바로' · '결과'를 떼면 '새(새 계약서)' · '바' · '결' 같은 숨은 말이 생겨 다른 대상을 같다고 본다.
+ *   '이번'은 '이번에(는)'처럼 때를 말할 때만 — '이번 달 · 이번 신고서'의 '이번'은 대상을 가린다(독립 대조 1차 FAIL, 2026-12-14).
+ */
+const NOT_OBJECT = new Set([...SENTENCES.showWords, ...SENTENCES.mannerWords]);
+const notObject = (word: string) => NOT_OBJECT.has(word) || NOT_OBJECT.has(stripParticle(word));
+/** 낱말 — 괄호 말 · 표시 · 군말을 뺀 것(조사는 그대로) */
+const rawWords = (sentence: string) => plainMarks(sentence).replace(PAREN, "").split(WORD_BREAK).filter((word) => word && !FILLERS.has(word));
+/** 열쇠 낱말 — 낱말에서 조사(마지막 낱말은 끝말 — predicate 가 아니면 조사)를 뗀 것 */
 function keyWords(sentence: string, predicate = true): string[] {
-  const words = plainMarks(sentence).replace(PAREN, "").split(WORD_BREAK).filter((word) => word && !FILLERS.has(word));
+  const words = rawWords(sentence);
   return words.map((word, index) => (predicate && index === words.length - 1 ? stripEnding(word) : stripParticle(word))).filter(Boolean);
 }
 /** 괄호 안 말 — 괄호마다 낱말(공백 · 쉼표 · 가운뎃점 · 빗금으로 나눔)을 한 칸 띄워 잇는다. 두 문장의 이 값이 글자 그대로 같을 때만 같은 괄호(숫자도 정확히) */
@@ -85,7 +93,7 @@ const detailOf = (sentence: string) => (plainMarks(sentence).match(PAREN) ?? [])
 const FAMILIES = Object.entries(SENTENCES.verbFamilies).flatMap(([family, heads]) => heads.map((head) => [head, family] as const)).sort((a, b) => b[0].length - a[0].length);
 export const verbFamily = (verb: string): string => FAMILIES.find(([head]) => verb.trim().startsWith(head))?.[1] ?? "";
 /** 할게요 · 했어요의 대상 — 동사 마디와 '한 번 · 두 번'(우리말 수 + 번)을 뺀 열쇠 낱말에서 보이기 말 · 언제 · 어떻게 말을 뺀 것 */
-const objectOf = (sentence: string, verb: RegExp) => new Set(keyWords(plainMarks(sentence).trim().replace(verb, "").replace(TIMES, " "), false).filter((word) => !NOT_OBJECT.has(word)));
+const objectOf = (sentence: string, verb: RegExp) => new Set(rawWords(plainMarks(sentence).trim().replace(verb, "").replace(TIMES, " ")).filter((word) => !notObject(word)).map(stripParticle).filter(Boolean));
 const within = (small: ReadonlySet<string>, big: ReadonlySet<string>) => [...small].every((word) => big.has(word));
 
 /** 한 차례 글에서 같은 내용의 문장을 한 번만 — 바뀐 것이 없으면 같은 글 */

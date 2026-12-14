@@ -201,12 +201,24 @@ async function main() {
   const repeatTable = (await import("../data/talk/repeat-blocks.json")).default.sentences as { mannerWords?: string[] };
   await rule("M3) 표에 언제 · 어떻게 말(mannerWords)이 있다", () => assert.ok(Array.isArray(repeatTable.mannerWords) && repeatTable.mannerWords.length >= 10, "sentences.mannerWords 가 없다"));
   for (const word of repeatTable.mannerWords ?? []) {
-    await rule(`M · '${word}' — 할게요 쪽에 붙어도 · 했어요 쪽에 붙어도 같은 동작 · 같은 대상이면 '할게요'가 빠진다(보여 주기 · 찾기)`, () => {
+    await rule(`M · '${word}' — 할게요 쪽에 붙어도 · 했어요 쪽에 붙어도 같은 동작 · 같은 대상이면 '할게요'가 빠지고, 대상이 다르면 둘 다 남는다`, () => {
       assert.equal(drop(`영업신고 서류를 ${word} 띄울게요.\n\n영업신고 서류를 카드에 정리했어요.`), "영업신고 서류를 카드에 정리했어요.");
       assert.equal(drop(`영업신고 서류를 띄울게요.\n\n영업신고 서류를 ${word} 카드에 정리했어요.`), `영업신고 서류를 ${word} 카드에 정리했어요.`);
       assert.equal(drop(`${word} 세무사를 찾아볼게요. 세무사 세 곳을 찾았어요.`), "세무사 세 곳을 찾았어요.");
+      const other = `영업신고 서류를 ${word} 띄울게요.\n\n사업자등록 서류를 카드에 정리했어요.`;
+      assert.equal(drop(other), other, "대상이 다른데 빠졌다");
     });
   }
+  // 숨은 말 막기 — 표의 말(보이기 말 · 언제 · 어떻게 말)에서 끝 글자를 조사로 보고 떼어 낸 꼴('새로'→'새' · '바로'→'바' · '결과'→'결' · '이번에'→'이번')은 대상이다(독립 대조 1차 FAIL)
+  const table = (await import("../data/talk/repeat-blocks.json")).default.sentences as { particles: string[]; showWords: string[]; mannerWords?: string[] };
+  const particlesLongFirst = [...table.particles].sort((a, b) => b.length - a.length);
+  const cutParticle = (word: string) => { for (const particle of particlesLongFirst) if (word.length > particle.length && word.endsWith(particle)) return word.slice(0, -particle.length); return word; };
+  const tableWords = new Set([...table.showWords, ...(table.mannerWords ?? [])]);
+  const hidden = [...new Set([...tableWords].map(cutParticle).filter((cut) => !tableWords.has(cut)))];
+  await rule(`M · 숨은 말) 표의 말에서 조사처럼 끝을 뗀 꼴(${hidden.join(" · ")})은 대상이 아닌 말이 아니다 — 다른 대상과 짝짓지 않는다`, () => {
+    assert.ok(hidden.includes("새") && hidden.includes("이번"), `떼어 낸 꼴을 못 만들었다 — ${hidden.join(", ")}`);
+    for (const cut of hidden) { const text = `${cut} 서류를 띄울게요.\n\n다른 서류를 띄웠어요.`; assert.equal(drop(text), text, `'${cut}'를 대상이 아닌 말로 뺐다`); }
+  });
   const timesCases: Array<[string, string, string]> = [
     ["한 번 더", "카드를 한 번 더 띄울게요.\n\n카드를 띄웠어요.", "카드를 띄웠어요."],
     ["다시 한 번", "영업신고 서류를 다시 한 번 정리할게요.\n\n영업신고 서류를 카드에 정리했어요.", "영업신고 서류를 카드에 정리했어요."],
@@ -221,6 +233,11 @@ async function main() {
     ["'번호' 같은 낱말 속 '번'은 그대로", "사업자 번호를 다시 확인해 볼게요.\n\n대표 번호를 확인했어요."],
     ["조건이 붙은 '한 번 더 … 할게요'(다음 차례 약속)", "원하시면 한 번 더 찾아볼게요.\n\n세무사 세 곳을 찾았어요."],
     ["언제 말이 붙어도 동작이 다르면", "계약서를 다시 확인해 볼게요.\n\n계약서를 새로 만들었어요."],
+    // 독립 대조 1차 FAIL(2026-12-14) — '이번 · 새'가 대상을 가리는 말일 때
+    ["'이번 달' · '지난 달'은 다른 대상", "이번 달 세금을 확인할게요. 지난 달 세금을 확인했어요."],
+    ["'이번 주' · '다음 주'는 다른 대상", "이번 주 일정을 확인할게요. 다음 주 일정을 확인했어요."],
+    ["'이번 신고서' · '지난 신고서'는 다른 대상", "이번 신고서를 만들게요. 지난 신고서를 만들었어요."],
+    ["'새 계약서' · '옛 계약서'는 다른 대상", "새 계약서를 만들게요. 옛 계약서를 만들었어요."],
   ];
   for (const [index, [name, text]] of mannerKeep.entries()) await rule(`M · 남음${index + 1}) ${name}`, () => assert.equal(drop(text), text));
 
