@@ -169,8 +169,8 @@ class MainViewController: CAPBridgeViewController {
     private static let spaceColor = UIColor(red: 3 / 255, green: 3 / 255, blue: 8 / 255, alpha: 1)
     private static let markSize: CGFloat = 64
     private static let ringSize: CGFloat = 108
-    private static let ringWidth: CGFloat = 2.5
-    private static let ringHead: CGFloat = 6
+    private static let ringWidth: CGFloat = 4
+    private static let ringHead: CGFloat = 7
     private static let orbitSize: CGFloat = 164
     private static let orbitDot: CGFloat = 4
     private static let glowColor = UIColor(red: 150 / 255, green: 190 / 255, blue: 1, alpha: 0.95)
