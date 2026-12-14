@@ -53,23 +53,27 @@ export function dropRepeatedBlocks(text: string): string {
  *      모두 같을 때만 같은 문장이다 — 숫자는 정확히 같은 수('6시간' · '16시간', '3일' · '13일'은 다름), 낱말이 하나라도 더 있으면('5년' · '5년, 거치 2년') 둘 다 둔다.
  *   ③ '할게요'(will) 뒤에 같은 동작 · 같은 대상의 '했어요'(did)가 오면 '할게요'를 뺀다.
  *      같은 동작: 동사 마디의 앞머리가 같은 묶음(verbFamilies — 보여 주기 · 찾기 · 확인 · 만들기 · 비교). 묶음이 다르면('만들어 드릴게요' · '확인했어요') 둘 다 남는다.
- *      같은 대상: 동사 마디를 뺀 열쇠 낱말에서 '카드 · 목록 · 다시' 같은 보이기 말을 뺀 것이 한쪽에 다 든다. 대상이 없는 '할게요'('찾아볼게요.')는 같은 묶음이면 짝.
+ *      같은 대상: 동사 마디를 뺀 열쇠 낱말에서 '카드 · 목록' 같은 보이기 말과 '이번에는 · 한 번 더 · 새로 · 다시 · 방금' 같은 언제 · 어떻게 말을 뺀 것이 한쪽에 다 든다.
+ *        (2026-12-14 운영 '이번에는 카드를 한 번 더 띄울게요.' 뒤 '카드를 새로 띄웠어요.' — 언제 · 어떻게 말을 대상으로 세어 둘 다 남았다.) 대상이 없는 '할게요'('찾아볼게요.')는 같은 묶음이면 짝.
  *      조건이 붙은 '할게요'('원하시면 · 알려 주시면 … 해 드릴게요')는 다음 차례 약속이라 짝짓지 않는다.
  *   번호 · 줄표 목록 줄은 건드리지 않는다(번호가 어긋나지 않게). 언제나 한 문장은 남는다(빈 글이 되면 원래 글).
  * 쓰는 곳: 엔진 확정 답의 마지막 고치기(lib/talk/engine.ts close) — 확정 답이 화면 말 · 기록을 바꾸므로 흐르는 동안 앞 말풍선에 보였던 글도 같은 길로 고쳐진다.
  * 규칙 시험: scripts/rule-one-turn-no-repeat.test.ts
  */
-type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; will: string; did: string; verbFamilies: Record<string, string[]>; condition: string; list: string };
+type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; mannerWords: string[]; times: string; will: string; did: string; verbFamilies: Record<string, string[]>; condition: string; list: string };
 const SENTENCES = (raw as unknown as { sentences: SentenceTable }).sentences;
 const longestFirst = (list: readonly string[]) => [...list].sort((a, b) => b.length - a.length);
 const PARTICLES = longestFirst(SENTENCES.particles), ENDINGS = longestFirst(SENTENCES.endings);
-const FILLERS = new Set(SENTENCES.fillers), SHOW_WORDS = new Set(SENTENCES.showWords);
+const FILLERS = new Set(SENTENCES.fillers);
+const TIMES = new RegExp(SENTENCES.times, "g");
 const WILL = new RegExp(SENTENCES.will), DID = new RegExp(SENTENCES.did), CONDITION = new RegExp(SENTENCES.condition), LIST_LINE = new RegExp(SENTENCES.list);
 const PAREN = /[(（][^()（）]*[)）]/g;
 const WORD_BREAK = /[\s,.!?…·:;'"“”‘’「」『』<>~/[\]]+/;
 const plainMarks = (text: string) => text.replace(/[*_`#]/g, "");
 const stripParticle = (word: string) => { for (const particle of PARTICLES) if (word.length > particle.length && word.endsWith(particle)) return word.slice(0, -particle.length); return word; };
 const stripEnding = (word: string) => { for (const ending of ENDINGS) if (word.endsWith(ending)) return word.slice(0, -ending.length); return word; };
+// 대상이 아닌 말 — 보이기 말(카드 · 목록 …)과 언제 · 어떻게 말(이번 · 새로 · 다시 · 더 · 방금 …). 열쇠 낱말과 같은 꼴로 견주게 조사를 뗀 꼴로 둔다('새로' → '새' · '한눈에' → '한눈')
+const NOT_OBJECT = new Set([...SENTENCES.showWords, ...SENTENCES.mannerWords].map(stripParticle));
 /** 열쇠 낱말 — 괄호 말 · 표시 · 군말을 빼고 조사(마지막 낱말은 끝말 — predicate 가 아니면 조사)를 뗀 것 */
 function keyWords(sentence: string, predicate = true): string[] {
   const words = plainMarks(sentence).replace(PAREN, "").split(WORD_BREAK).filter((word) => word && !FILLERS.has(word));
@@ -80,8 +84,8 @@ const detailOf = (sentence: string) => (plainMarks(sentence).match(PAREN) ?? [])
 /** 동작 묶음 — 동사 마디(will · did 가 맞은 글)의 앞머리로 고른다. 묶음이 없으면 빈 글(짝짓지 않음) */
 const FAMILIES = Object.entries(SENTENCES.verbFamilies).flatMap(([family, heads]) => heads.map((head) => [head, family] as const)).sort((a, b) => b[0].length - a[0].length);
 export const verbFamily = (verb: string): string => FAMILIES.find(([head]) => verb.trim().startsWith(head))?.[1] ?? "";
-/** 할게요 · 했어요의 대상 — 동사 마디를 뺀 열쇠 낱말에서 보이기 말을 뺀 것 */
-const objectOf = (sentence: string, verb: RegExp) => new Set(keyWords(plainMarks(sentence).trim().replace(verb, ""), false).filter((word) => !SHOW_WORDS.has(word)));
+/** 할게요 · 했어요의 대상 — 동사 마디와 '한 번 · 두 번'(우리말 수 + 번)을 뺀 열쇠 낱말에서 보이기 말 · 언제 · 어떻게 말을 뺀 것 */
+const objectOf = (sentence: string, verb: RegExp) => new Set(keyWords(plainMarks(sentence).trim().replace(verb, "").replace(TIMES, " "), false).filter((word) => !NOT_OBJECT.has(word)));
 const within = (small: ReadonlySet<string>, big: ReadonlySet<string>) => [...small].every((word) => big.has(word));
 
 /** 한 차례 글에서 같은 내용의 문장을 한 번만 — 바뀐 것이 없으면 같은 글 */

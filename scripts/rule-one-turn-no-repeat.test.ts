@@ -20,6 +20,7 @@ import type { TalkToolContext } from "../lib/talk/tools";
  *     '같은 것' = 같은 동작(동사 묶음 — 보여 주기 · 찾기 · 확인 · 만들기 · 비교) + 같은 대상. 동작이 다르면('만들어 드릴게요' · '확인했어요') 둘 다 남는다.
  *   괄호 말은 낱말이 모두 같을 때만 같은 것(숫자는 정확히 — '6시간' · '16시간'은 다름). 한쪽에만 괄호가 있으면 합쳐 괄호 붙은 글.
  *   독립 대조 1차 FAIL 두 가지(동사를 보지 않은 짝짓기 · 괄호 글자 부분 포함)는 V · D 칸.
+ *   '같은 대상'은 언제 · 어떻게 말(이번에는 · 한 번 더 · 새로 · 다시 · 방금 …)이 달라도 같다 — 2026-12-14 운영 '이번에는 카드를 한 번 더 띄울게요.' 뒤 '카드를 새로 띄웠어요.'가 둘 다 남았다(M 칸, 표의 말마다).
  *   차례 글이 비지 않는다(한 문장은 늘 남는다 · rule-no-empty-reply). 사업 이름 · 흔한 말만 같고 다른 것을 말하는 문장은 남는다(잘못 빼기도 되풀이만큼 나쁘다).
  *   고친 글은 확정 답(assistant)으로 화면 · 기록에 같이 간다 — 흐르는 동안 앞 말풍선에 보였던 글도 확정 답이 바꾼다(#903 고치기와 같은 길).
  * 칸: 엔진(운영 사례 그대로 · 웹 검색 같은 걸음 · 세 걸음 카드 둘 · 되풀이뿐인 차례 · 다른 말은 남음 · 카드 되풀이 문장이 빠진 뒤에도 하나 · 흐름 → 확정 답 → 기록) ×
@@ -182,6 +183,46 @@ async function main() {
     ["같은 '만드는' 동사 묶음(준비할게요 → 만들었어요)", "근로계약서를 준비할게요.\n\n근로계약서를 만들었어요.", "근로계약서를 만들었어요."],
   ];
   for (const [index, [name, text, want]] of pairs.entries()) await rule(`W${index + 1}) 할게요 → 했어요 — ${name}`, () => assert.equal(drop(text), want));
+
+  /* ───────── 문장 함수 — 언제 · 어떻게 말(이번에는 · 한 번 더 · 새로 · 다시 · 방금 …)은 대상이 아니다 ─────────
+   * 2026-12-14 운영 iOS '카페 영업신고 서류 챙겨 줘' 한 차례: '… 이번에는 카드를 한 번 더 띄울게요.' + '카드를 새로 띄웠어요. …' — 같은 동작 · 같은 카드인데
+   *   대상 낱말이 {이번 · 한 · 번 · 더} 와 {새로} 로 달라 짝짓지 못해 둘 다 남았다. 표(data/talk/repeat-blocks.json sentences.mannerWords · times)의 말마다 칸이 생긴다. */
+  const PROD_1214 = "서류는 5개이고, 신고 전에 식품위생교육(6시간)을 먼저 받아야 해요. 이번에는 카드를 한 번 더 띄울게요.\n\n이미 가진 서류는 카드에서 '있어요'로 표시해 주세요. 세부 요건은 마포구청에서 최종 확인해 주세요.\n\n카드를 새로 띄웠어요. 카페라면 영업 신고서와 위생교육 이수증이 기본이에요. 나머지는 조건에 맞을 때만 필요해요.";
+  const WANT_1214 = "서류는 5개이고, 신고 전에 식품위생교육(6시간)을 먼저 받아야 해요.\n\n이미 가진 서류는 카드에서 '있어요'로 표시해 주세요. 세부 요건은 마포구청에서 최종 확인해 주세요.\n\n카드를 새로 띄웠어요. 카페라면 영업 신고서와 위생교육 이수증이 기본이에요. 나머지는 조건에 맞을 때만 필요해요.";
+  await rule("M1) 운영 2026-12-14 그대로 — '이번에는 카드를 한 번 더 띄울게요' 뒤 '카드를 새로 띄웠어요' → '띄울게요' 문장만 빠지고 나머지는 그대로", () => assert.equal(drop(PROD_1214), WANT_1214));
+  await rule("M2) 운영 2026-12-14 — 엔진 한 차례(도구 앞 '한 번 더 띄울게요' · 도구 뒤 '새로 띄웠어요')도 확정 답 · 기록에 '띄울게요'가 없다, 카드는 하나", async () => {
+    const [first, ...rest] = PROD_1214.split("\n\n");
+    const got = await turn([{ pieces: [{ text: first }], calls: [checklist("c1", "food.report")] }, { pieces: [{ text: rest.join("\n\n") }] }]);
+    assert.equal(got.cards.filter((card) => card.kind === "documents").length, 1, "서류 카드 하나");
+    assert.ok(got.flowing.includes("띄울게요"), "흐름에 도구 앞 글이 있어야 이 칸이 뜻이 있다");
+    assert.ok(!got.text.includes("띄울게요") && got.text.includes("카드를 새로 띄웠어요."), JSON.stringify(got.text));
+    assert.equal(got.kept, got.text, "기록이 화면 글과 다르다");
+  });
+  const repeatTable = (await import("../data/talk/repeat-blocks.json")).default.sentences as { mannerWords?: string[] };
+  await rule("M3) 표에 언제 · 어떻게 말(mannerWords)이 있다", () => assert.ok(Array.isArray(repeatTable.mannerWords) && repeatTable.mannerWords.length >= 10, "sentences.mannerWords 가 없다"));
+  for (const word of repeatTable.mannerWords ?? []) {
+    await rule(`M · '${word}' — 할게요 쪽에 붙어도 · 했어요 쪽에 붙어도 같은 동작 · 같은 대상이면 '할게요'가 빠진다(보여 주기 · 찾기)`, () => {
+      assert.equal(drop(`영업신고 서류를 ${word} 띄울게요.\n\n영업신고 서류를 카드에 정리했어요.`), "영업신고 서류를 카드에 정리했어요.");
+      assert.equal(drop(`영업신고 서류를 띄울게요.\n\n영업신고 서류를 ${word} 카드에 정리했어요.`), `영업신고 서류를 ${word} 카드에 정리했어요.`);
+      assert.equal(drop(`${word} 세무사를 찾아볼게요. 세무사 세 곳을 찾았어요.`), "세무사 세 곳을 찾았어요.");
+    });
+  }
+  const timesCases: Array<[string, string, string]> = [
+    ["한 번 더", "카드를 한 번 더 띄울게요.\n\n카드를 띄웠어요.", "카드를 띄웠어요."],
+    ["다시 한 번", "영업신고 서류를 다시 한 번 정리할게요.\n\n영업신고 서류를 카드에 정리했어요.", "영업신고 서류를 카드에 정리했어요."],
+    ["이번엔 · 두 번째 확인이 아닌 '두 번'", "이번엔 가격을 두 번 확인해 볼게요.\n\n가격을 확인했어요. 월 15만 원이에요.", "가격을 확인했어요. 월 15만 원이에요."],
+    ["몇 번 · 붙여 쓴 '한번'", "세무사를 몇 번 더 찾아볼게요. 세무사를 한번 더 찾았어요.", "세무사를 한번 더 찾았어요."],
+  ];
+  for (const [index, [name, text, want]] of timesCases.entries()) await rule(`M · 번${index + 1}) 우리말 수 + '번'은 대상이 아니다 — ${name}`, () => assert.equal(drop(text), want));
+  const mannerKeep: Array<[string, string]> = [
+    ["언제 말이 붙어도 대상이 다르면", "세무사를 다시 찾아볼게요.\n\n사무실을 새로 찾았어요."],
+    ["숫자 차례 번호('1번 · 2번 서류')는 대상", "1번 서류를 띄울게요.\n\n2번 서류를 띄웠어요."],
+    ["'세 번째 · 첫 번째'는 대상", "세 번째 서류를 띄울게요.\n\n첫 번째 서류를 띄웠어요."],
+    ["'번호' 같은 낱말 속 '번'은 그대로", "사업자 번호를 다시 확인해 볼게요.\n\n대표 번호를 확인했어요."],
+    ["조건이 붙은 '한 번 더 … 할게요'(다음 차례 약속)", "원하시면 한 번 더 찾아볼게요.\n\n세무사 세 곳을 찾았어요."],
+    ["언제 말이 붙어도 동작이 다르면", "계약서를 다시 확인해 볼게요.\n\n계약서를 새로 만들었어요."],
+  ];
+  for (const [index, [name, text]] of mannerKeep.entries()) await rule(`M · 남음${index + 1}) ${name}`, () => assert.equal(drop(text), text));
 
   /* ───────── 문장 함수 — 대상이 같아도 동작(동사 묶음)이 다르면 '할게요' · '했어요' 둘 다 남는다(독립 대조 1차 FAIL ①) ───────── */
   const verbs: Array<[string, string]> = [
