@@ -165,12 +165,12 @@ class MainViewController: CAPBridgeViewController {
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
     }
 
-    /// 웹 첫 로딩과 같은 값(lib/look/ours.json firstLoading) — 바탕 #030308 · 로고 64 · 게이지 지름 108 두께 2.5 머리 6, 1.4초에 한 바퀴 · 바깥 궤도 164 점 4, 6초 · 별 3.6초 · 그림 14초에 14%
+    /// 웹 첫 로딩과 같은 값(lib/look/ours.json firstLoading) — 바탕 #030308 · 로고 64 · 게이지 지름 108 두께 4 머리 7, 1.4초에 한 바퀴 · 바깥 궤도 164 점 4, 6초 · 별 3.6초 · 그림 14초에 14%
     private static let spaceColor = UIColor(red: 3 / 255, green: 3 / 255, blue: 8 / 255, alpha: 1)
     private static let markSize: CGFloat = 64
     private static let ringSize: CGFloat = 108
-    private static let ringWidth: CGFloat = 2.5
-    private static let ringHead: CGFloat = 6
+    private static let ringWidth: CGFloat = 4
+    private static let ringHead: CGFloat = 7
     private static let orbitSize: CGFloat = 164
     private static let orbitDot: CGFloat = 4
     private static let glowColor = UIColor(red: 150 / 255, green: 190 / 255, blue: 1, alpha: 0.95)

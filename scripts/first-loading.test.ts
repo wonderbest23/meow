@@ -96,6 +96,9 @@ function loadings(dir: string): string[] {
   /* 3-나) 둥근 게이지 — 로고 한가운데가 중심, 로고 < 게이지 < 바깥 궤도. 예전 가는 진행 줄은 없다 */
   assert.ok(!/--fl-bar|\.bar\b/.test(css + JSON.stringify(ours)), "예전 아래쪽 가는 진행 줄은 남기지 않는다");
   assert.ok(px(ours["--fl-mark"]) + 2 * px(ours["--fl-ring-w"]) < px(ours["--fl-ring"]), "게이지는 로고 바깥을 돈다");
+  /* 게이지 두께 — 2.5px 는 우주 그림 위에서 잘 안 보였다(사장님 2026-12-15 '로딩 링을 더 굵게'). 머리 점은 여전히 줄보다 굵어야 빛나는 점으로 보인다 */
+  assert.ok(px(ours["--fl-ring-w"]) >= 4, "게이지 줄은 4px 이상 — 우주 그림 위에서도 도는 게 보인다");
+  assert.ok(px(ours["--fl-ring-head"]) > px(ours["--fl-ring-w"]), "게이지 머리 점은 줄보다 굵다");
   assert.ok(px(ours["--fl-ring"]) + px(ours["--fl-orbit-dot"]) < px(ours["--fl-orbit"]), "바깥 궤도는 게이지보다 크다");
   assert.ok(px(ours["--fl-orbit"]) <= 240, "바깥 궤도는 가장 좁은 화면(320)에서도 잘리지 않는다");
   for (const layer of ["ring", "orbit"]) assert.match(noComments, new RegExp(`\\.${layer}\\s*\\{[^}]*top:\\s*50%;[^}]*left:\\s*50%`), `${layer} 는 로고와 같은 한가운데가 중심`);
