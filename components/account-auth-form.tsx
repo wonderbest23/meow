@@ -16,6 +16,7 @@ import { DEFAULT_LOGO } from "./site-header";
 import accountStyles from "../app/account/Account.module.css";
 import styles from "./account-auth-form.module.css";
 import { DocLink } from "./doc-sheet";
+import { useT } from "../lib/i18n/client";
 import { Eye, EyeOff } from "lucide-react";
 import { apiMessage, userErrorMessage } from "../lib/client/user-error";
 import { AppButton } from "./app-button";
@@ -110,6 +111,7 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
   onModeChange?: (mode: AuthMode) => void;
 }) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  const tr = useT();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
@@ -353,9 +355,34 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
   const invalid = fieldsInvalid || !!problemShown;
   const passwordField = (label: string, value: string, set: (value: string) => void, autoComplete: string, error?: string) => <PasswordField label={label} value={value} onChange={set} autoComplete={autoComplete} disabled={busy} error={error} />;
 
+  /* 간편 로그인 칸 — 로그인 화면은 맨 위(이메일 칸보다 먼저), 회원가입 화면은 맨 아래(사장님 2026-12-15 · 규칙 시험 rule-login-calm) */
+  const snsSection = entry ? <section className={styles.sns} aria-label="SNS 간편 로그인">
+    {/* 참고 앱 로그인 화면(앱 코드, registry login/*): 폭 가득(최대 317) 알약 단추 60 · 사이 7 · 아이콘 칸 28 + 6 + 글 18 medium. 카카오 노랑 · 구글 검정(밝은 화면) · 애플 검정 */}
+    <div className={styles.snsRow}>
+      <button type="button" className={styles.kakao} disabled={busy} onClick={kakao}>
+        <span className={styles.snsIcon} aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6.9 3 2.8 6.2 2.8 10.1c0 2.5 1.7 4.7 4.2 6l-.9 3.3c-.1.3.3.6.6.4l3.9-2.6c.5.1 1 .1 1.4.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3 12 3z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.kakao}</span>
+      </button>
+      {/* 웹 구글은 공식 버튼(GIS)이 누름을 받는다 — 보이는 알약은 그 위에 얹은 그림(포인터 통과) */}
+      {native ? nativeGoogle && <button type="button" className={styles.google} disabled={busy} onClick={() => nativeLogin("google")}>
+        <span className={styles.googlePlaceholder} aria-hidden="true"><span className={styles.snsIcon}><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.google}</span></span>
+      </button> : <div className={styles.google} aria-busy={!googleReady && !googleUnavailable}>
+        <span className={styles.googlePlaceholder} aria-hidden="true"><span className={styles.snsIcon}><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.google}</span></span>
+        <div ref={googleButtonRef} className={styles.googleReal} />
+      </div>}
+      {native === "ios" && <button type="button" className={styles.apple} disabled={busy} onClick={() => nativeLogin("apple")}>
+        <span className={styles.snsIcon} aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.02-1.5-2.62-1.7-3.19-1.72-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.75 2.21 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.67-2.15.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.33-3.53zM14.18 6.13c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.apple}</span>
+      </button>}
+    </div>
+    {!native && googleUnavailable && <p className={styles.note}>구글 연결이 지연돼요. 이메일이나 카카오로 로그인해 주세요.</p>}
+    {/* 로그인 탭에서도 보인다 — 처음 쓰는 SNS 계정은 로그인 버튼으로 바로 가입된다 */}
+    {/* 문서 링크 — 웹은 새 창, 앱 안은 화면 위에 띄운다(앱에서 새 창은 앱 밖으로 나갔다) */}
+    <p className={styles.note}>SNS로 계속하면 <DocLink href="/terms" title="이용약관">이용약관</DocLink>·<DocLink href="/privacy" title="개인정보처리방침">개인정보처리방침</DocLink>에 동의하고 <DocLink href="/ai-notice" title="인공지능·국외 처리 안내">인공지능·국외 처리 안내</DocLink>를 확인한 것으로 봐요.</p>
+  </section> : null;
+
   /*
-   * 레퍼런스(오늘의집 로그인): 로고 → 이메일·비밀번호를 한 상자로 → 로그인 → 비밀번호 재설정 · 회원가입
-   * → SNS 간편 로그인 원형 아이콘 → 로그인 문의. 제목·설명 문단은 두지 않는다.
+   * 로그인: 로고 → 간편 로그인(카카오 · 구글 · 애플)과 동의 문장 → '또는 이메일로' → 이메일 · 비밀번호 → 로그인 → 비밀번호 재설정 · 회원가입.
+   * 처음 온 사람이 이메일 칸부터 마주치지 않게 간편 로그인을 먼저 둔다(사장님 2026-12-15 "로그인이 어렵네" · 바나나3 시안).
+   * 회원가입 · 비밀번호 재설정은 이메일 칸이 먼저, 간편 로그인은 아래. 제목·설명 문단은 두지 않는다.
    */
   return (
     /* plan-ui: 홈처럼 옛 전역 규칙(버튼 속 아이콘 숨김·모서리 강제)이 남은 화면에서 팝업으로 떠도 카카오·구글 아이콘이 보이게 */
@@ -372,6 +399,8 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
           {mode === "recover" && <p className={styles.sub}>가입한 이메일로 재설정 링크를 보내드려요.</p>}
           {mode === "reset" && <p className={styles.sub}>8자 이상으로 정해 주세요.</p>}
         </header>
+        {mode === "login" && snsSection}
+        {mode === "login" && <p className={styles.or}><span>{tr("auth.orEmail")}</span></p>}
         <div className={styles.group} data-invalid={invalid || undefined}>
           {mode !== "reset" && <label className={styles.cell}><span className={styles.srOnly}>이메일</span><TextField ref={emailInput} type="email" required readOnly={busy} aria-disabled={busy || undefined} aria-invalid={invalid || undefined} aria-describedby={invalid ? formErrorId : undefined} placeholder="이메일" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} /></label>}
           {/*
@@ -382,15 +411,15 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
           {(mode === "register" || mode === "reset") && passwordField("비밀번호 확인", passwordConfirm, setPasswordConfirm, "new-password", mismatch ? mismatchId : undefined)}
         </div>
         {mismatch && <FieldError id={mismatchId} className={styles.fieldError}>비밀번호가 서로 달라요.</FieldError>}
-        {mode === "register" && <ConsentList className={styles.consentList} items={[
+        {mode === "register" && <ConsentList compact className={styles.consentList} items={[
           { key: "terms", label: "이용약관 동의", href: "/terms" },
           { key: "privacy", label: "개인정보 수집·이용 동의", href: "/privacy" },
           { key: "aiNotice", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },
           ...(transfer ? [{
             key: "aiTransfer", label: AI_CONSENT_SIGNUP_LABEL, required: false, href: transfer.notice.policyHref,
-            // 한 줄 안내만 줄 아래에, 받는 곳 · 보내는 것 · 쓰는 곳 · 보관은 동의 단계 · 시트와 같은 요약(긴 글은 '자세히')
+            // 한 줄 안내만 줄 아래에 보이고, 받는 곳 · 보내는 것 · 쓰는 곳 · 보관(동의 단계 · 시트와 같은 요약)은 접어 두고 '자세히 보기'로 편다 — 다 펼쳐 두니 가입 화면이 길고 복잡했다(사장님 2026-12-15). 전문은 › 문서
             note: <span data-signup-ai-consent="">{AI_CONSENT_LEAD}</span>,
-            detail: <AiConsentSummary notice={transfer.notice} look="list" />,
+            detail: <details className={styles.aiDetail}><summary>{tr("auth.aiDetail.more")}</summary><AiConsentSummary notice={transfer.notice} look="list" /></details>,
           }] : []),
         ]} values={{ terms, privacy, aiNotice, aiTransfer }} onChange={(next) => { setTerms(Boolean(next.terms)); setPrivacy(Boolean(next.privacy)); setAiNotice(Boolean(next.aiNotice)); setAiTransfer(Boolean(next.aiTransfer)); }} />}
         {/* 오류는 박스 없이 13px 빨간 글 한 줄(입력칸 테두리가 빨갛게 바뀐다). 안내(메일을 보냈어요 등)는 예전 그대로 */}
@@ -402,28 +431,7 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
             ? <><AppButton variant="link" size="small" onClick={() => switchMode("recover")}>비밀번호 재설정</AppButton><AppButton variant="link" size="small" onClick={() => switchMode("register")}>회원가입</AppButton></>
             : <AppButton variant="link" size="small" onClick={() => switchMode("login")}>{mode === "register" ? "이미 계정이 있어요 · 로그인" : "로그인으로 돌아가기"}</AppButton>}
         </nav>
-        {entry && <section className={styles.sns} aria-label="SNS 간편 로그인">
-          {/* 참고 앱 로그인 화면(앱 코드, registry login/*): 폭 가득(최대 317) 알약 단추 60 · 사이 7 · 아이콘 칸 28 + 6 + 글 18 medium. 카카오 노랑 · 구글 검정(밝은 화면) · 애플 검정 */}
-          <div className={styles.snsRow}>
-            <button type="button" className={styles.kakao} disabled={busy} onClick={kakao}>
-              <span className={styles.snsIcon} aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6.9 3 2.8 6.2 2.8 10.1c0 2.5 1.7 4.7 4.2 6l-.9 3.3c-.1.3.3.6.6.4l3.9-2.6c.5.1 1 .1 1.4.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3 12 3z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.kakao}</span>
-            </button>
-            {/* 웹 구글은 공식 버튼(GIS)이 누름을 받는다 — 보이는 알약은 그 위에 얹은 그림(포인터 통과) */}
-            {native ? nativeGoogle && <button type="button" className={styles.google} disabled={busy} onClick={() => nativeLogin("google")}>
-              <span className={styles.googlePlaceholder} aria-hidden="true"><span className={styles.snsIcon}><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.google}</span></span>
-            </button> : <div className={styles.google} aria-busy={!googleReady && !googleUnavailable}>
-              <span className={styles.googlePlaceholder} aria-hidden="true"><span className={styles.snsIcon}><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.google}</span></span>
-              <div ref={googleButtonRef} className={styles.googleReal} />
-            </div>}
-            {native === "ios" && <button type="button" className={styles.apple} disabled={busy} onClick={() => nativeLogin("apple")}>
-              <span className={styles.snsIcon} aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.02-1.5-2.62-1.7-3.19-1.72-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.75 2.21 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.67-2.15.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.33-3.53zM14.18 6.13c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.apple}</span>
-            </button>}
-          </div>
-          {!native && googleUnavailable && <p className={styles.note}>구글 연결이 지연돼요. 이메일이나 카카오로 로그인해 주세요.</p>}
-          {/* 로그인 탭에서도 보인다 — 처음 쓰는 SNS 계정은 로그인 버튼으로 바로 가입된다 */}
-          {/* 문서 링크 — 웹은 새 창, 앱 안은 화면 위에 띄운다(앱에서 새 창은 앱 밖으로 나갔다) */}
-          <p className={styles.note}>SNS로 계속하면 <DocLink href="/terms" title="이용약관">이용약관</DocLink>·<DocLink href="/privacy" title="개인정보처리방침">개인정보처리방침</DocLink>에 동의하고 <DocLink href="/ai-notice" title="인공지능·국외 처리 안내">인공지능·국외 처리 안내</DocLink>를 확인한 것으로 봐요.</p>
-        </section>}
+        {mode !== "login" && entry && snsSection}
         {/* SNS 칸의 동의 문장에 같은 두 문서 링크가 이미 있다 — 그 칸이 없는 화면(비밀번호 재설정 등)에만 둔다(모바일 점검 r37: 두 번 보였다) */}
         {!entry && <footer className={styles.footer}><DocLink href="/terms" title="이용약관">이용약관</DocLink><DocLink href="/privacy" title="개인정보처리방침">개인정보처리방침</DocLink></footer>}
       </form>

@@ -46,4 +46,21 @@
 .view svg { display: block !important; width: 20px; height: 20px; }
 .view:hover { color: var(--consent-muted); }
 
+/*
+ * 작은 모양(compact) — 회원가입 폼 안. 글 14 · 체크 20 · 옅은 테두리 상자 하나에 묶는다(사장님 2026-12-15 "동의 항목이 너무 크다").
+ * 누르는 자리는 그대로 44px. 결제 · 문의 양식은 예전 크기
+ */
+.compact { padding: 2px 16px 4px; border: 1px solid var(--consent-divider); border-radius: 12px; }
+.compact ul { padding: 2px 0 0; }
+.compact .row { grid-template-columns: 20px minmax(0, 1fr); column-gap: 10px; min-height: 44px; padding: 11px 0; }
+.compact .check { width: 20px; height: 20px; margin-top: 0; }
+.compact .check svg { width: 12px; height: 12px; }
+.compact .text { font-size: .875rem; line-height: 1.45; }
+.compact .text small { font-size: .75rem; }
+.compact .all { padding: 12px 0; }
+.compact .all .text { font-size: .9375rem; }
+.compact .item .row { padding-right: 36px; }
+.compact .view { top: 0; right: -12px; }
+.compact .view svg { width: 18px; height: 18px; }
+
 @media (prefers-reduced-motion: reduce) { .check { transition: none; } }

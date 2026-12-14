@@ -484,4 +484,6 @@ export const en: Catalog = {
   "apply.admin.move.contacted": "Mark contacted",
   "apply.admin.move.handed": "Mark handed over",
   "apply.admin.move.done": "Mark done",
+  "auth.orEmail": "or with email",
+  "auth.aiDetail.more": "See details",
 };

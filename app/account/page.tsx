@@ -135,7 +135,7 @@ export default function AccountPage() {
       {session.authenticated ? (
         <div className={styles.loading}><PlanLoading count={2} note="내 계정으로 이동하고 있어요" /></div>
       ) : (
-        <section className={`${styles.auth} account-auth-shell`}>
+        <section className={`${styles.auth} ${styles.authFill} account-auth-shell`}>
           {linkSignIn ? (
             <div className={styles.linkConfirm} role="dialog" aria-labelledby="link-confirm-title">
               <span className={styles.eyebrow}>오늘창업 계정</span>

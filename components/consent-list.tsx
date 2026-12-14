@@ -8,7 +8,8 @@ import { DocLink } from "./doc-sheet";
 /*
  * 약관 동의 목록 — 앱에서 흔히 보는 모양(대표 요청 2026-10-16: 스타벅스 앱처럼, 지금은 인위적이다).
  *   맨 위 '전체동의' 한 줄 → 선 → 항목마다 [동그란 체크] 이름 (필수/선택) ……… [›] (› 는 문서 보기)
- * 꼭 읽어야 하는 설명(환불 제한·개인정보 수집 항목 등)은 그 줄 아래 작은 글씨로 그대로 보인다 — 접어 두지 않는다.
+ * 꼭 읽어야 하는 설명(환불 제한·개인정보 수집 항목 등 — note)은 그 줄 아래 작은 글씨로 그대로 보인다 — 접어 두지 않는다.
+ * 줄 아래 펼치는 내용(detail)을 접을지는 쓰는 쪽이 정한다 — 회원가입의 AI 국외 이전 요약표는 한 줄 안내(note)를 보이고 표만 '자세히 보기'로 접는다(사장님 2026-12-15).
  * 회원가입·결제·공개 홈페이지 문의 양식이 같이 쓴다.
  */
 export type ConsentItem = {
@@ -30,8 +31,10 @@ function lastWordSplit(label: string): [string, string] {
   return at < 0 ? ["", label] : [label.slice(0, at + 1), label.slice(at + 1)];
 }
 
-export function ConsentList({ items, values, onChange, allLabel = "약관 전체동의", className }: {
+export function ConsentList({ items, values, onChange, allLabel = "약관 전체동의", className, compact }: {
   items: ConsentItem[];
+  /** 작은 모양(글 14 · 체크 20 · 테두리 상자) — 회원가입 폼 안. 누르는 자리는 그대로 44px */
+  compact?: boolean;
   values: Record<string, boolean>;
   onChange: (next: Record<string, boolean>) => void;
   allLabel?: string;
@@ -39,7 +42,7 @@ export function ConsentList({ items, values, onChange, allLabel = "약관 전체
 }) {
   const all = items.length > 0 && items.every((item) => values[item.key]);
   const setAll = (checked: boolean) => onChange(Object.fromEntries(items.map((item) => [item.key, checked])));
-  return <div className={`${styles.list} ${className ?? ""}`}>
+  return <div className={`${styles.list} ${compact ? styles.compact : ""} ${className ?? ""}`}>
     {/* 항목이 하나뿐이면 '전체동의'는 같은 말을 두 번 하는 셈이라 뺀다 */}
     {items.length > 1 && <label className={`${styles.row} ${styles.all}`}>
       <input type="checkbox" checked={all} onChange={(event) => setAll(event.target.checked)} />
