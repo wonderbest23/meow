@@ -39,19 +39,21 @@ export function approvalTag(verb: string, answered = false): string {
   if (answered) return "";
   return approvalVerb(verb).verb === verb ? fill(CARD_STATUS.approval.waiting, { verb }) : CARD_STATUS.approval.button;
 }
-type DocumentsCountCard = { ready: number; total: number; task?: string; rows: readonly { source: string; status: string; has?: boolean }[] };
+type DocumentsCountCard = { ready: number; total: number; task?: string; rows: readonly { source: string; status: string; has?: boolean; optional?: boolean }[] };
 /** 서류 표 체크리스트의 '공무원 확인' 줄 — 떼는 이(who official)가 상황판 출처 '확인 필요'로 온 줄(lib/documents/requirements.ts WHO_SOURCE). 상태(있어요 · 올림)와 상관없이 그 줄이다 */
 export const officialRow = (row: { source: string }): boolean => row.source === WORK_SOURCE_LABEL.check;
 /*
  * 서류 카드 한 장의 수 한 곳 — 제목 'N개' · 제목 옆 표 '준비 n/N' · 부제 '있어요 n개 · 아직 m개' · 접힌 줄의 '다 됨'이 모두 이것만 읽는다.
- *   서류 표 체크리스트(task): N = 손님이 챙길 서류(공무원 확인 줄을 뺀 줄) · n = 그 가운데 있어요 · 올린 것 · official = 공무원 확인 줄(목록에는 그대로 두고 부제가 따로 센다)
+ *   서류 표 체크리스트(task): N = 손님이 챙길 서류(공무원 확인 줄 · 해당할 때만 줄을 뺀 줄) · n = 그 가운데 있어요 · 올린 것 · official = 공무원 확인 줄 · optional = 해당할 때만 줄(둘 다 목록에는 그대로 두고 부제가 따로 센다)
  *   세무사 글 서류(그 밖): N = 모든 줄 · n = 준비됨
  * 2026-12-13 운영: 제목 '음식점 · 카페 영업신고 서류 6개' 옆 표 '준비 0/5'. 규칙 시험: scripts/rule-doc-card-count.test.ts
  */
-export function documentsCount(card: DocumentsCountCard): { ready: number; total: number; official: number } {
-  if (!card.task) return { ready: card.ready, total: card.total, official: 0 };
-  const own = card.rows.filter((row) => !officialRow(row));
-  return { ready: own.filter((row) => row.status === "ready" || row.has === true).length, total: own.length, official: card.rows.length - own.length };
+export function documentsCount(card: DocumentsCountCard): { ready: number; total: number; official: number; optional: number } {
+  if (!card.task) return { ready: card.ready, total: card.total, official: 0, optional: 0 };
+  // '해당할 때만' 줄(손님에게 해당하는지 모름 — lib/documents/card.ts)은 챙길 서류 수에 넣지 않고 따로 센다(2026-12-15 사장님)
+  const optional = card.rows.filter((row) => row.optional === true).length;
+  const own = card.rows.filter((row) => !officialRow(row) && row.optional !== true);
+  return { ready: own.filter((row) => row.status === "ready" || row.has === true).length, total: own.length, official: card.rows.length - own.length - optional, optional };
 }
 /** 서류 카드 표 — '준비 n/N'(documentsCount). 서류가 없으면 빈 글(그때는 '찾지 못했어요' 사실 줄) */
 export function documentsTag(card: DocumentsCountCard): string {
