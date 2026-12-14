@@ -53,26 +53,38 @@ export function dropRepeatedBlocks(text: string): string {
  *      모두 같을 때만 같은 문장이다 — 숫자는 정확히 같은 수('6시간' · '16시간', '3일' · '13일'은 다름), 낱말이 하나라도 더 있으면('5년' · '5년, 거치 2년') 둘 다 둔다.
  *   ③ '할게요'(will) 뒤에 같은 동작 · 같은 대상의 '했어요'(did)가 오면 '할게요'를 뺀다.
  *      같은 동작: 동사 마디의 앞머리가 같은 묶음(verbFamilies — 보여 주기 · 찾기 · 확인 · 만들기 · 비교). 묶음이 다르면('만들어 드릴게요' · '확인했어요') 둘 다 남는다.
- *      같은 대상: 동사 마디를 뺀 열쇠 낱말에서 '카드 · 목록 · 다시' 같은 보이기 말을 뺀 것이 한쪽에 다 든다. 대상이 없는 '할게요'('찾아볼게요.')는 같은 묶음이면 짝.
+ *      같은 대상: 동사 마디를 뺀 열쇠 낱말에서 '카드 · 목록' 같은 보이기 말과 '이번에는 · 한 번 더 · 새로 · 다시 · 방금' 같은 언제 · 어떻게 말을 뺀 것이 한쪽에 다 든다.
+ *        (2026-12-14 운영 '이번에는 카드를 한 번 더 띄울게요.' 뒤 '카드를 새로 띄웠어요.' — 언제 · 어떻게 말을 대상으로 세어 둘 다 남았다.) 대상이 없는 '할게요'('찾아볼게요.')는 같은 묶음이면 짝.
  *      조건이 붙은 '할게요'('원하시면 · 알려 주시면 … 해 드릴게요')는 다음 차례 약속이라 짝짓지 않는다.
  *   번호 · 줄표 목록 줄은 건드리지 않는다(번호가 어긋나지 않게). 언제나 한 문장은 남는다(빈 글이 되면 원래 글).
  * 쓰는 곳: 엔진 확정 답의 마지막 고치기(lib/talk/engine.ts close) — 확정 답이 화면 말 · 기록을 바꾸므로 흐르는 동안 앞 말풍선에 보였던 글도 같은 길로 고쳐진다.
  * 규칙 시험: scripts/rule-one-turn-no-repeat.test.ts
  */
-type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; will: string; did: string; verbFamilies: Record<string, string[]>; condition: string; list: string };
+type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; mannerWords: string[]; times: string; will: string; did: string; verbFamilies: Record<string, string[]>; condition: string; list: string };
 const SENTENCES = (raw as unknown as { sentences: SentenceTable }).sentences;
 const longestFirst = (list: readonly string[]) => [...list].sort((a, b) => b.length - a.length);
 const PARTICLES = longestFirst(SENTENCES.particles), ENDINGS = longestFirst(SENTENCES.endings);
 const FILLERS = new Set(SENTENCES.fillers), SHOW_WORDS = new Set(SENTENCES.showWords);
+const TIMES = new RegExp(SENTENCES.times, "g");
 const WILL = new RegExp(SENTENCES.will), DID = new RegExp(SENTENCES.did), CONDITION = new RegExp(SENTENCES.condition), LIST_LINE = new RegExp(SENTENCES.list);
 const PAREN = /[(（][^()（）]*[)）]/g;
 const WORD_BREAK = /[\s,.!?…·:;'"“”‘’「」『』<>~/[\]]+/;
 const plainMarks = (text: string) => text.replace(/[*_`#]/g, "");
 const stripParticle = (word: string) => { for (const particle of PARTICLES) if (word.length > particle.length && word.endsWith(particle)) return word.slice(0, -particle.length); return word; };
 const stripEnding = (word: string) => { for (const ending of ENDINGS) if (word.endsWith(ending)) return word.slice(0, -ending.length); return word; };
-/** 열쇠 낱말 — 괄호 말 · 표시 · 군말을 빼고 조사(마지막 낱말은 끝말 — predicate 가 아니면 조사)를 뗀 것 */
+/*
+ * 대상이 아닌 말 — 보이기 말(카드 · 목록 …)과 언제 · 어떻게 말(이번에는 · 새로 · 다시 · 더 · 방금 …). 표에 적힌 꼴 그대로 둔다.
+ *   문장의 낱말이 그 꼴이거나, 조사를 한 번 뗀 꼴이 그 꼴일 때만 뺀다('카드를' → '카드' · '다시는' → '다시').
+ *   표의 말 쪽 조사를 떼지 않는다 — '새로' · '바로' · '결과'를 떼면 '새(새 계약서)' · '바' · '결' 같은 숨은 말이 생겨 다른 대상을 같다고 본다.
+ *   '이번'은 '이번에(는)'처럼 때를 말할 때만 — '이번 달 · 이번 신고서'의 '이번'은 대상을 가린다(독립 대조 1차 FAIL, 2026-12-14).
+ */
+const NOT_OBJECT = new Set([...SENTENCES.showWords, ...SENTENCES.mannerWords]);
+const notObject = (word: string) => NOT_OBJECT.has(word) || NOT_OBJECT.has(stripParticle(word));
+/** 낱말 — 괄호 말 · 표시 · 군말을 뺀 것(조사는 그대로) */
+const rawWords = (sentence: string) => plainMarks(sentence).replace(PAREN, "").split(WORD_BREAK).filter((word) => word && !FILLERS.has(word));
+/** 열쇠 낱말 — 낱말에서 조사(마지막 낱말은 끝말 — predicate 가 아니면 조사)를 뗀 것 */
 function keyWords(sentence: string, predicate = true): string[] {
-  const words = plainMarks(sentence).replace(PAREN, "").split(WORD_BREAK).filter((word) => word && !FILLERS.has(word));
+  const words = rawWords(sentence);
   return words.map((word, index) => (predicate && index === words.length - 1 ? stripEnding(word) : stripParticle(word))).filter(Boolean);
 }
 /** 괄호 안 말 — 괄호마다 낱말(공백 · 쉼표 · 가운뎃점 · 빗금으로 나눔)을 한 칸 띄워 잇는다. 두 문장의 이 값이 글자 그대로 같을 때만 같은 괄호(숫자도 정확히) */
@@ -80,20 +92,30 @@ const detailOf = (sentence: string) => (plainMarks(sentence).match(PAREN) ?? [])
 /** 동작 묶음 — 동사 마디(will · did 가 맞은 글)의 앞머리로 고른다. 묶음이 없으면 빈 글(짝짓지 않음) */
 const FAMILIES = Object.entries(SENTENCES.verbFamilies).flatMap(([family, heads]) => heads.map((head) => [head, family] as const)).sort((a, b) => b[0].length - a[0].length);
 export const verbFamily = (verb: string): string => FAMILIES.find(([head]) => verb.trim().startsWith(head))?.[1] ?? "";
-/** 할게요 · 했어요의 대상 — 동사 마디를 뺀 열쇠 낱말에서 보이기 말을 뺀 것 */
+/** 할게요 · 했어요의 대상 — 동사 마디를 뺀 열쇠 낱말에서 보이기 말을 뺀 것(한쪽에 든다 ⊆ 로 견줌) */
 const objectOf = (sentence: string, verb: RegExp) => new Set(keyWords(plainMarks(sentence).trim().replace(verb, ""), false).filter((word) => !SHOW_WORDS.has(word)));
+/** 맨 대상 — 동사 마디와 '한 번 · 두 번'(우리말 수 + 번)을 뺀 낱말에서 보이기 말 · 언제 · 어떻게 말까지 뺀 것(양쪽이 똑같을 때만 짝 — 독립 대조 2차 FAIL) */
+const bareObjectOf = (sentence: string, verb: RegExp) => new Set(rawWords(plainMarks(sentence).trim().replace(verb, "").replace(TIMES, " ")).filter((word) => !notObject(word)).map(stripParticle).filter(Boolean));
 const within = (small: ReadonlySet<string>, big: ReadonlySet<string>) => [...small].every((word) => big.has(word));
+const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && within(a, b);
+/** 횟수 — 우리말 수 + '번' 가운데 '한 번 더 · 다시 한 번'(언제 · 어떻게 말)이 아닌 것('두 번 더 · 몇 번 더'는 횟수).
+ *  맨 대상으로 짝지을 때는 양쪽 횟수가 똑같아야 한다 — 한쪽에만 있어도 다름('두 번 확인할게요' · '방금 확인했어요' — 독립 대조 3 · 4차 FAIL) */
+const countsOf = (sentence: string) => new Set([...plainMarks(sentence).matchAll(TIMES)].filter((hit) => {
+  if (!/^한\s*번$/.test(hit[0])) return true;
+  const before = hit.input.slice(0, hit.index), after = hit.input.slice(hit.index + hit[0].length);
+  return !/^\s*더(?![가-힣])/.test(after) && !/다시\s*$/.test(before);
+}).map((hit) => hit[0].replace(/\s+/g, "")));
 
 /** 한 차례 글에서 같은 내용의 문장을 한 번만 — 바뀐 것이 없으면 같은 글 */
 export function dropRepeatedSentences(text: string): string {
   if (!text.trim()) return text;
-  type Unit = { text: string; key: string; detail: string; will: Set<string> | null; family: string; dropped: boolean };
+  type Unit = { text: string; key: string; detail: string; will: Set<string> | null; bareWill: Set<string> | null; counts: Set<string>; family: string; dropped: boolean };
   const lines = text.split("\n").map((line) => {
     if (!line.trim() || LIST_LINE.test(line)) return { lead: "", units: null as Unit[] | null, line };
     const lead = line.match(/^\s*/)?.[0] ?? "";
     return { lead, line, units: line.trim().split(/(?<=[.!?。])\s+/).map((sentence): Unit => {
       const words = keyWords(sentence), key = words.join(""), will = WILL.exec(plainMarks(sentence).trim());
-      return { text: sentence, key: key.length >= SENTENCES.minKeyChars ? `${/[?？]\s*$/.test(sentence) ? "?" : ""}${key}` : "", detail: detailOf(sentence), will: will && !CONDITION.test(sentence) ? objectOf(sentence, WILL) : null, family: will ? verbFamily(will[0]) : "", dropped: false };
+      return { text: sentence, key: key.length >= SENTENCES.minKeyChars ? `${/[?？]\s*$/.test(sentence) ? "?" : ""}${key}` : "", detail: detailOf(sentence), will: will && !CONDITION.test(sentence) ? objectOf(sentence, WILL) : null, bareWill: will && !CONDITION.test(sentence) ? bareObjectOf(sentence, WILL) : null, counts: countsOf(sentence), family: will ? verbFamily(will[0]) : "", dropped: false };
     }) };
   });
   let changed = false;
@@ -112,10 +134,11 @@ export function dropRepeatedSentences(text: string): string {
     const done = DID.exec(plainMarks(unit.text).trim());
     const family = done ? verbFamily(done[0]) : "";
     if (done && family) {
-      const did = objectOf(unit.text, DID);
+      const did = objectOf(unit.text, DID), bareDid = bareObjectOf(unit.text, DID), didCounts = countsOf(unit.text);
       for (const before of seen) {
         if (before.dropped || !before.will || before.family !== family) continue;
-        if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will))) { before.dropped = true; changed = true; }
+        // 언제 · 어떻게 말을 뺀 맨 대상은 똑같을 때만 — 한쪽에 든다로 넓히면 '곧 계약서' · '어제 계약서'가 짝이 된다
+        if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will)) || (before.bareWill && same(before.bareWill, bareDid) && same(before.counts, didCounts))) { before.dropped = true; changed = true; }
       }
     }
     seen.push(unit);
