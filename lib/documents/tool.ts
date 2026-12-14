@@ -48,7 +48,8 @@ Some documents are needed only in some cases (only_if in the result: renting the
     }
     // 근거는 손님 말 — 이 대화에서 한 말 + 저장된 사업의 손님이 말한 사실(서비스가 짐작한 값은 넣지 않는다)
     const known = await loadBusiness(context.store, context.ownerHash, context.planId).catch(() => null);
-    const evidence = [...context.said, ...(known?.business.known.map((fact) => `${fact.label}: ${fact.value}`) ?? [])];
+    // 저장된 사실은 값만(칸 이름은 서비스가 쓴 글이라 근거가 아니다)
+    const evidence = [...context.said, ...(known?.business.known.map((fact) => fact.value) ?? [])];
     const settled = settleFit(row, input.fit, evidence);
     const board = withFit(requirementBoard(row, documents.deps.newId(), documents.deps.now()), settled.fit);
     if (!(await documents.deps.store.saveBoard(context.ownerHash, board, null))) return { error: "could not save the checklist - call again" };

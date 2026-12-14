@@ -1,4 +1,4 @@
-import { saidByFounder } from "../talk/said";
+import { saidByFounder, squashSaid } from "../talk/said";
 import type { WorkBoard } from "../work/types";
 import type { Requirement } from "./requirements";
 
@@ -9,6 +9,9 @@ import type { Requirement } from "./requirements";
  * 늘 필요한 서류(조건 없음) · 그 일의 서류가 아닌 것은 받지 않는다. 규칙 시험: scripts/rule-doc-optional.test.ts
  */
 export type Fit = "yes" | "no";
+/* 근거 구절은 두 글자 이상이고 대답 한마디('네' · '아니요' …)가 아니어야 한다 — 그런 말은 어느 서류에나 맞아 근거가 되지 못한다(검토 2026-12-15) */
+const BARE_REPLIES = new Set(["네", "넵", "예", "응", "웅", "어", "아니", "아니요", "아뇨", "노", "ㅇㅇ", "ㄴㄴ", "맞아", "맞아요", "좋아", "좋아요"]);
+export const fitQuoteOk = (quote: string) => { const bare = squashSaid(quote); return bare.length >= 2 && !BARE_REPLIES.has(bare); };
 export type FitRejected = { id: string; why: string };
 
 /** AI 가 넘긴 fit 목록 → 받은 것(id → yes/no) · 받지 않은 것 */
@@ -24,7 +27,7 @@ export function settleFit(row: Requirement, raw: unknown, evidence: readonly str
     if (!doc.condition) { rejected.push({ id, why: "always needed - it has no condition" }); continue; }
     if (typeof entry.applies !== "boolean") { rejected.push({ id, why: "applies must be true or false" }); continue; }
     const quote = typeof entry.quote === "string" ? entry.quote.trim() : "";
-    if (!quote || !saidByFounder(quote, evidence)) { rejected.push({ id, why: "quote is not in the founder's own words - only decide from what they said" }); continue; }
+    if (!quote || !fitQuoteOk(quote) || !saidByFounder(quote, evidence)) { rejected.push({ id, why: "quote is not in the founder's own words - only decide from what they said" }); continue; }
     fit[id] = entry.applies ? "yes" : "no";
   }
   return { fit, rejected };

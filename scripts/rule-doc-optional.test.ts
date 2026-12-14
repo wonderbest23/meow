@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
  *  O1  조건이 붙은 서류(표의 condition)는 손님 사정을 모르면 '해당할 때만' 묶음 — 꼭 필요한 서류 다음, 묶음 머리 한 번, 상태 '해당 시', 수(제목 N · 표 n/N · 부제)에 넣지 않고 부제가 '해당할 때만 k개'로 따로 센다
  *  O2  손님 말(이 대화 · 저장된 사업의 손님이 말한 사실)로 해당 없다고 정해진 서류는 목록에서 빼고 카드 아래 한 줄 '해당 없어서 뺐어요: …' — 어떤 것을 뺐는지는 늘 보인다
  *  O3  해당한다고 정해진 서류는 꼭 필요한 서류로(수에 넣고 '아직')
- *  O4  정하기(fit)는 근거가 손님 말에 있을 때만 — 근거 구절이 손님 말 · 저장된 사실에 없거나, 그 일의 서류가 아니거나, 조건이 없는 서류(늘 필요)면 받지 않는다
+ *  O4  정하기(fit)는 근거가 손님 말에 있을 때만 — 근거 구절이 손님 말 · 저장된 사실(값)에 없거나, 한 글자 · 대답 한마디거나, 그 일의 서류가 아니거나, 조건이 없는 서류(늘 필요)면 받지 않는다
  *  O5  '해당할 때만' 서류에 손님이 '있어요' · 파일을 올리면 그 서류는 챙길 서류로 센다(손님이 가진 것)
  *  O6  도구: AI 가 fit 을 넘기면 판에 남고(다시 열어도 같다), 결과에 뺀 것 · 받지 않은 것 · 남은 '해당할 때만'이 있다. 끝에 바로 다음 걸음을 묻는다(속도)
  *  O7  저장한 대화의 카드도 '해당할 때만' 표시와 뺀 서류 줄이 남는다
@@ -90,11 +90,14 @@ async function main() {
       { id: "form", applies: false, quote: "혼자" }, // 늘 필요한 서류
       { id: "shareholders", applies: false, quote: "혼자" }, // 이 일의 서류가 아님
       { id: "funds", applies: false, quote: "" },
-      { id: "id-card", applies: false, quote: "업종: 온라인 의류 판매" }, // 저장된 사업의 손님이 말한 사실
-    ], [...said, "업종: 온라인 의류 판매"]);
+      { id: "id-card", applies: false, quote: "온라인 의류 판매" }, // 저장된 사업의 손님이 말한 사실(값)
+    ], [...said, "온라인 의류 판매"]);
     assert.deepEqual(out.fit, { partners: "no", lease: "no", "id-card": "no" });
     assert.deepEqual(out.rejected.map((item) => item.id).sort(), ["form", "funds", "permit", "shareholders"]);
     assert.deepEqual(settleFit(reg, "아무거나", said), { fit: {}, rejected: [] }, "모양이 틀리면 아무것도 정하지 않는다");
+    // 대답 한마디 · 한 글자는 근거가 아니다(어느 서류에나 맞는다)
+    const bare = settleFit(reg, [{ id: "partners", applies: false, quote: "네" }, { id: "lease", applies: false, quote: "집" }, { id: "permit", applies: false, quote: "아니요" }], ["네", "집에서 해요", "아니요"]);
+    assert.deepEqual(bare.fit, {}, "대답 한마디 · 한 글자 근거로 서류를 빼지 않는다");
     // withFit 은 조건 없는 서류 · 없는 서류를 건드리지 않는다
     const board = withFit(fresh(), { form: "no", nope: "yes" } as Record<string, "yes" | "no">);
     assert.ok(board.rows.every((row) => row.fit === undefined));
