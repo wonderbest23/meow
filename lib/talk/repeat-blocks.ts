@@ -98,12 +98,13 @@ const objectOf = (sentence: string, verb: RegExp) => new Set(keyWords(plainMarks
 const bareObjectOf = (sentence: string, verb: RegExp) => new Set(rawWords(plainMarks(sentence).trim().replace(verb, "").replace(TIMES, " ")).filter((word) => !notObject(word)).map(stripParticle).filter(Boolean));
 const within = (small: ReadonlySet<string>, big: ReadonlySet<string>) => [...small].every((word) => big.has(word));
 const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && within(a, b);
-/** 횟수 — 우리말 수 + '번' 가운데 '한 번 더 · 다시 한 번'(언제 · 어떻게 말)이 아닌 것. 양쪽에 다 있으면 같아야 짝('두 번 확인할게요' · '세 번 확인했어요'는 다름 — 독립 대조 3차 FAIL) */
+/** 횟수 — 우리말 수 + '번' 가운데 '한 번 더 · 다시 한 번'(언제 · 어떻게 말)이 아닌 것('두 번 더 · 몇 번 더'는 횟수).
+ *  맨 대상으로 짝지을 때는 양쪽 횟수가 똑같아야 한다 — 한쪽에만 있어도 다름('두 번 확인할게요' · '방금 확인했어요' — 독립 대조 3 · 4차 FAIL) */
 const countsOf = (sentence: string) => new Set([...plainMarks(sentence).matchAll(TIMES)].filter((hit) => {
+  if (!/^한\s*번$/.test(hit[0])) return true;
   const before = hit.input.slice(0, hit.index), after = hit.input.slice(hit.index + hit[0].length);
   return !/^\s*더(?![가-힣])/.test(after) && !/다시\s*$/.test(before);
 }).map((hit) => hit[0].replace(/\s+/g, "")));
-const sameCounts = (a: ReadonlySet<string>, b: ReadonlySet<string>) => !a.size || !b.size || same(a, b);
 
 /** 한 차례 글에서 같은 내용의 문장을 한 번만 — 바뀐 것이 없으면 같은 글 */
 export function dropRepeatedSentences(text: string): string {
@@ -137,7 +138,7 @@ export function dropRepeatedSentences(text: string): string {
       for (const before of seen) {
         if (before.dropped || !before.will || before.family !== family) continue;
         // 언제 · 어떻게 말을 뺀 맨 대상은 똑같을 때만 — 한쪽에 든다로 넓히면 '곧 계약서' · '어제 계약서'가 짝이 된다
-        if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will)) || (before.bareWill && same(before.bareWill, bareDid) && sameCounts(before.counts, didCounts))) { before.dropped = true; changed = true; }
+        if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will)) || (before.bareWill && same(before.bareWill, bareDid) && same(before.counts, didCounts))) { before.dropped = true; changed = true; }
       }
     }
     seen.push(unit);
