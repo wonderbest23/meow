@@ -264,7 +264,7 @@ async function main() {
 
   await rule("11 구조 — 엔진 한 곳(확정 답 · 다른 거르기 앞이라 빈 글이면 도구가 쓴 한 줄로 채울 수 있다 · 차례 끝 보장 고치기 · 되풀이 거르기 앞) · 계획서 settle 은 '앞에서 띄웠다'를 따로 빼지 않는다 · 낱말은 표 한 곳 · 모든 카드 종류가 표에", () => {
     const engine = readFileSync(new URL("../lib/talk/engine.ts", import.meta.url), "utf8");
-    const at = engine.indexOf("cardSaidWhere(final"), customer = engine.indexOf("final = customerText(final"), settled = engine.indexOf("for (const fix of settled) final = fix(final)"), repeat = engine.indexOf("final = dropRepeatedSentences(final)");
+    const at = engine.indexOf("cardSaidWhere(final"), customer = engine.indexOf("final = customerText(final"), settled = engine.indexOf("for (const fix of settled) final = fix(final)"), repeat = engine.indexOf("final = dropRepeatedSentences(final");
     assert.ok(at > 0, "엔진 확정 답에 cardSaidWhere 가 없다");
     assert.equal(engine.indexOf("cardSaidWhere(final", at + 1), -1, "한 곳에서만");
     assert.ok(customer > 0 && at < customer && customer < settled && settled < repeat, "다른 거르기(customerText) 앞 · 차례 끝 보장 고치기 앞 · 되풀이 거르기 앞");
