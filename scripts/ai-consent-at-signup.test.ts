@@ -168,7 +168,8 @@ assert.ok(!/Anthropic|OpenAI|미국|서울/.test(form + read("lib/consent/ai-con
 // 이름 · 안내 한 줄 · 값은 동의 단계 · 시트와 같은 요약 부품 하나(AiConsentSummary) — 가입 양식이 따로 짓지 않는다
 const summary = read("components/ai-consent/AiConsentSummary.tsx");
 assert.match(form, /note: <span data-signup-ai-consent="">\{AI_CONSENT_LEAD\}<\/span>,/, "가입 양식의 안내 한 줄이 시트와 다른 글이에요");
-assert.match(form, /detail: <AiConsentSummary notice=\{transfer\.notice\} look="list" \/>/, "가입 양식이 동의 단계 · 시트와 같은 요약을 쓰지 않아요");
+// 요약은 접어 두고 '자세히 보기'로 편다(사장님 2026-12-15 — 다 펼쳐 두니 가입 화면이 길었다 · scripts/rule-login-calm.test.ts L4). 부품은 같은 요약 하나
+assert.match(form, /detail: <details className=\{styles\.aiDetail\}><summary>\{tr\("auth\.aiDetail\.more"\)\}<\/summary><AiConsentSummary notice=\{transfer\.notice\} look="list" \/><\/details>/, "가입 양식이 동의 단계 · 시트와 같은 요약을 쓰지 않아요");
 for (const key of Object.keys(AI_CONSENT_ROW_NAMES)) assert.ok(summary.includes(`{AI_CONSENT_ROW_NAMES.${key}}`), `요약에 이름(${key})이 없어요`);
 assert.ok(host.includes("{AI_CONSENT_LEAD}"), "시트에 없는 안내 문장을 가입 양식이 써요");
 assert.ok(read("components/ai-consent/AiConsentRow.tsx").includes(`<b>${AI_CONSENT_SIGNUP_LABEL}</b>`), "설정 줄과 다른 이름이에요");

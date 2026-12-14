@@ -492,6 +492,8 @@ export const ko = {
   "apply.admin.move.contacted": "연락함 표시",
   "apply.admin.move.handed": "넘김 표시",
   "apply.admin.move.done": "끝 표시",
+  "auth.orEmail": "또는 이메일로",
+  "auth.aiDetail.more": "자세히 보기",
 } as const;
 
 export type MessageKey = keyof typeof ko;

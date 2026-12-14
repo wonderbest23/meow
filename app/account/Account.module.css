@@ -10,6 +10,8 @@
 .page :is(button,a):focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:3px; }
 .page :global(.site-header) { border-bottom:1px solid var(--app-line); }
 .auth { width:min(400px,calc(100% - 40px)); margin:56px auto 80px; }
+/* 계정 화면(로그인 · 회원가입)만 — 화면 높이를 채우고 세로 가운데(위에 몰리고 아래가 텅 비었다, 사장님 2026-12-15). 높이 = 화면 - 위아래 여백. 팝업은 이 클래스가 없다 */
+.authFill { display: flex; flex-direction: column; justify-content: center; min-height: calc(100dvh - 136px); }
 .eyebrow { display:block; margin-bottom:12px; font-size:.8125rem; font-weight:600; color:var(--app-primary); }
 .auth h1 { font-size:1.75rem; line-height:1.4; font-weight:700; margin:0 0 4px; color:var(--app-text); }
 .message,.error { font-size:.875rem; line-height:1.7; margin:0; padding:14px 16px; border:1px solid var(--app-line); border-radius:8px; color:var(--app-primary); background:#f5f9ff; text-wrap:balance; }
@@ -20,7 +22,7 @@
 .supportLink strong { font-size:1.125rem; font-weight:700; color:var(--app-text); }
 .supportLink small { font-size:.875rem; color:var(--app-muted); line-height:1.6; }
 .supportLink > svg { flex-shrink:0; }
-@media(max-width:600px) { .auth { margin:32px auto 56px; }.auth h1 { font-size:1.625rem; }.page .auth > form { gap:18px; }.loading { margin:48px auto; } }
+@media(max-width:600px) { .auth { margin:32px auto 56px; }.authFill { min-height:calc(100dvh - 88px); }.auth h1 { font-size:1.625rem; }.page .auth > form { gap:18px; }.loading { margin:48px auto; } }
 @media(prefers-reduced-motion:reduce) { .page * { animation:none!important; transition:none!important; } }
 
 /* 링크 로그인 확인: 어느 계정인지 보여 주고 사용자가 확인해야 로그인한다 */

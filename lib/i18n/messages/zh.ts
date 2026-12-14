@@ -484,4 +484,6 @@ export const zh: Catalog = {
   "apply.admin.move.contacted": "标记为已联系",
   "apply.admin.move.handed": "标记为已转交",
   "apply.admin.move.done": "标记为完成",
+  "auth.orEmail": "或使用邮箱",
+  "auth.aiDetail.more": "查看详情",
 };

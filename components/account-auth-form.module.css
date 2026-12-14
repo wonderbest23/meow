@@ -46,6 +46,11 @@
  *   아래 동의 문장 13 · 행간 18.2 · 옅은 회색(--ui-legal) · 가운데 · 링크 밑줄 · 단추 → 문장 28
  */
 .root .form .sns { display: grid; justify-items: center; gap: 0; margin: 32px 0 0; }
+/* 로그인 화면은 간편 로그인이 머리말 바로 아래(머리말 여백만) — 그 아래 '또는 이메일로' 구분선 뒤에 이메일 칸(사장님 2026-12-15 · 규칙 시험 rule-login-calm) */
+.root .form .header + .sns { margin-top: 0; }
+.root .form .or { display: flex; align-items: center; gap: 12px; margin: 28px 0 20px; color: var(--app-muted); font-size: .8125rem; line-height: 1.4; }
+.root .form .or::before,
+.root .form .or::after { content: ""; flex: 1; height: 1px; background: var(--app-line); }
 .root .form[aria-busy=true] .sns { pointer-events: none; opacity: .6; }
 .root .form .snsRow { display: grid; gap: 7px; width: 100%; max-width: 317px; }
 .root .form .google,
@@ -84,6 +89,11 @@
 
 /* 약관 동의 — 공용 동의 목록(동그란 체크·(필수)·›). 예전 회색 상자·밑줄 링크 대신 */
 .root .form .consentList { margin: 18px 0 4px; }
+/* AI 국외 이전 요약표 — 접어 두고 '자세히 보기'로 편다(체크 글과 같은 줄 시작: 작은 체크 20 + 사이 10) */
+.root .form .aiDetail { margin: 0 0 8px 30px; }
+.root .form .aiDetail > summary { display: flex; align-items: center; width: fit-content; min-height: 44px; margin-top: -8px; color: var(--app-muted); font-size: .8125rem; text-decoration: underline; text-underline-offset: 3px; list-style: none; cursor: pointer; }
+.root .form .aiDetail > summary::-webkit-details-marker { display: none; }
+.root .form .aiDetail[open] > summary { margin-bottom: 4px; }
 /* 비밀번호 보기 단추 — 칸 오른쪽 안쪽, 누르는 자리 44px */
 .root .form .passwordCell { position: relative; }
 .root .form .passwordCell .input { padding-right: 52px; } /* 보기 단추 자리 */

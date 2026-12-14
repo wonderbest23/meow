@@ -484,4 +484,6 @@ export const ja: Catalog = {
   "apply.admin.move.contacted": "連絡済みにする",
   "apply.admin.move.handed": "引き渡し済みにする",
   "apply.admin.move.done": "完了にする",
+  "auth.orEmail": "またはメールで",
+  "auth.aiDetail.more": "詳しく見る",
 };

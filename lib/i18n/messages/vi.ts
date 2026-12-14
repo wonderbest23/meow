@@ -484,4 +484,6 @@ export const vi: Catalog = {
   "apply.admin.move.contacted": "Đánh dấu đã liên hệ",
   "apply.admin.move.handed": "Đánh dấu đã chuyển",
   "apply.admin.move.done": "Đánh dấu xong",
+  "auth.orEmail": "hoặc bằng email",
+  "auth.aiDetail.more": "Xem chi tiết",
 };

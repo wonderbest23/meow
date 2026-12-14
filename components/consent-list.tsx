@@ -30,8 +30,10 @@ function lastWordSplit(label: string): [string, string] {
   return at < 0 ? ["", label] : [label.slice(0, at + 1), label.slice(at + 1)];
 }
 
-export function ConsentList({ items, values, onChange, allLabel = "약관 전체동의", className }: {
+export function ConsentList({ items, values, onChange, allLabel = "약관 전체동의", className, compact }: {
   items: ConsentItem[];
+  /** 작은 모양(글 14 · 체크 20 · 테두리 상자) — 회원가입 폼 안. 누르는 자리는 그대로 44px */
+  compact?: boolean;
   values: Record<string, boolean>;
   onChange: (next: Record<string, boolean>) => void;
   allLabel?: string;
@@ -39,7 +41,7 @@ export function ConsentList({ items, values, onChange, allLabel = "약관 전체
 }) {
   const all = items.length > 0 && items.every((item) => values[item.key]);
   const setAll = (checked: boolean) => onChange(Object.fromEntries(items.map((item) => [item.key, checked])));
-  return <div className={`${styles.list} ${className ?? ""}`}>
+  return <div className={`${styles.list} ${compact ? styles.compact : ""} ${className ?? ""}`}>
     {/* 항목이 하나뿐이면 '전체동의'는 같은 말을 두 번 하는 셈이라 뺀다 */}
     {items.length > 1 && <label className={`${styles.row} ${styles.all}`}>
       <input type="checkbox" checked={all} onChange={(event) => setAll(event.target.checked)} />
