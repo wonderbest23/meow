@@ -135,10 +135,16 @@ export function dropRepeatedSentences(text: string): string {
     const family = done ? verbFamily(done[0]) : "";
     if (done && family) {
       const did = objectOf(unit.text, DID), bareDid = bareObjectOf(unit.text, DID), didCounts = countsOf(unit.text);
+      let matched = false;
       for (const before of seen) {
         if (before.dropped || !before.will || before.family !== family) continue;
         // 언제 · 어떻게 말을 뺀 맨 대상은 똑같을 때만 — 한쪽에 든다로 넓히면 '곧 계약서' · '어제 계약서'가 짝이 된다
-        if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will)) || (before.bareWill && same(before.bareWill, bareDid) && same(before.counts, didCounts))) { before.dropped = true; changed = true; }
+        if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will)) || (before.bareWill && same(before.bareWill, bareDid) && same(before.counts, didCounts))) { before.dropped = matched = true; changed = true; }
+      }
+      // 했어요 쪽 맨 대상이 비면('카드를 새로 띄웠어요.') 앞 말을 가리킨다 — 짝이 아직 없으면 가장 가까운 같은 동작 '할게요' 하나만, 횟수가 같을 때(2026-12-14 운영 #910 뒤)
+      if (!matched && !bareDid.size) {
+        const near = [...seen].reverse().find((before) => !before.dropped && before.will && before.family === family);
+        if (near && same(near.counts, didCounts)) { near.dropped = true; changed = true; }
       }
     }
     seen.push(unit);
