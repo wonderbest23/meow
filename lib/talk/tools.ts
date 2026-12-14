@@ -1,4 +1,5 @@
 import { reusedFromRows } from "./reply-style";
+import { saidByFounder, squashSaid } from "./said";
 import { taskFields, taskRows } from "../agent/task-fields";
 import { IDENTITY_METHODS } from "../agent/identity";
 import { agentBoardHref, agentTaskHref } from "../agent/links";
@@ -226,7 +227,7 @@ export function workTitle(raw: unknown, goal: string): string | null {
   if (/[?？]|(줘|줘요|주세요|줄래|줄래요|할래|할래요|까요|해요|했어요|합니다|하세요|드려요|드릴게요|할게요|입니다|예요|이에요)$/.test(title)) return null;
   return title;
 }
-const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
+const squash = squashSaid;
 /**
  * 서버 쪽에 이 일에 쓸 저장된 로그인이 있는가(lib/agent/where.ts 의 serverLogin) — 그 사이트를 연결해 뒀거나(연결 표 · 서버가 읽은 연결 상태),
  * 본인확인이 있는 일에 본인확인 정보를 맡겨 뒀다(값은 오지 않는다 — 줄이 있는지만). 못 읽으면 없음. 기기 길이 열려 있을 때만 부른다
@@ -236,11 +237,8 @@ async function serverLoginFor(context: TalkToolContext, site: string, identity: 
   if (link && ((await context.connections?.().catch(() => null)) ?? []).some((row) => row.id === link.id && row.connected)) return true;
   return identity && (await context.identitySaved?.().catch(() => false)) === true;
 }
-/** 근거 구절이 손님 말 안에 있는가 — 띄어쓰기 · 문장부호는 뜻을 바꾸지 않는다 */
-export function saidByFounder(quote: string, said: readonly string[]): boolean {
-  const needle = squash(quote);
-  return needle.length >= 1 && said.some((line) => squash(line).includes(needle));
-}
+/** 근거 구절이 손님 말 안에 있는가 — lib/talk/said.ts(서류 표 도구와 같이 쓴다) */
+export { saidByFounder };
 export const sameChoices = (a: readonly string[], b: readonly string[] | undefined) => Boolean(b?.length) && a.length === b!.length && a.every((option) => b!.some((other) => squash(other) === squash(option)));
 const compact = (business: TalkBusiness) => ({
   planId: business.planId, name: business.title,

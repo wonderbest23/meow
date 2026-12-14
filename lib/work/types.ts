@@ -77,7 +77,7 @@ export type WorkFileRef = { id: string; name: string; from: "made" | "customer" 
 export type WorkTable = { columns: string[]; rows: string[][] };
 /** 손님이 이 서류를 위해 알려 준 값 — 판에 남겨 두고 다시 만들 때마다 쓴다(나중에 알려 준 값이 같은 칸의 앞 값을 덮는다) */
 export type WorkGiven = { answers: Fact[]; table: WorkTable | null };
-export type WorkRow = { item: WorkItem; status: WorkStatus; files: WorkFileRef[]; /** 만든 서류에서 비워 둔 칸 — 손님이 채워야 한다 */ blanks: string[]; given?: WorkGiven; /** 손님이 '있어요'라고 표시함(파일은 아직 — 상태는 그대로) */ has?: true };
+export type WorkRow = { item: WorkItem; status: WorkStatus; files: WorkFileRef[]; /** 만든 서류에서 비워 둔 칸 — 손님이 채워야 한다 */ blanks: string[]; given?: WorkGiven; /** 손님이 '있어요'라고 표시함(파일은 아직 — 상태는 그대로) */ has?: true; /** 조건 붙은 서류(item.condition)가 이 손님에게 해당하는가 — 손님 말을 근거로 정한 것만(lib/documents/fit.ts). 없으면 모름 */ fit?: "yes" | "no" };
 /** task: 서류 표의 일 id — 서류 표에서 만든 체크리스트 판만(lib/documents/requirements.ts) · planId: 판을 만든 대화의 사업(있을 때만 — 운영 표 work_boards.plan_id, lib/work/board-store.ts) */
 export type WorkBoard = { id: string; rows: WorkRow[]; unread: string[]; transcribed: boolean; revision: number; updatedAt: string; task?: string; planId?: string };
 

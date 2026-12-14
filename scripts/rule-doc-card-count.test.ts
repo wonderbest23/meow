@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 /*
  * 규칙: 한 카드 안에서 같은 묶음을 세는 숫자는 모두 같은 수다 — 제목의 'N개' · 제목 옆 표 '준비 n/N'의 분모 · 부제 '있어요(준비됨) n개 · 아직 m개'의 합 ·
- *   접힌 한 줄의 표 분모. 목록의 줄은 빼지 않는다 — 그린 줄 수 = N + 부제가 따로 센 '공무원 확인 k개'(손님이 따로 내지 않는 줄).
+ *   접힌 한 줄의 표 분모. 목록의 줄은 빼지 않는다 — 그린 줄 수 = N + 부제가 따로 센 '공무원 확인 k개'(손님이 따로 내지 않는 줄) + '해당할 때만 j개'(손님에게 해당하는지 모르는 줄, 2026-12-15).
  *   표의 분자 = 부제의 '있어요(준비됨) n개', 접힌 줄의 '다 됨' 그림은 n = N 일 때만.
  * 2026-12-13 운영(손님 "카페를 열려면 어떤 신고부터 해야 해요?"): 제목 '음식점 · 카페 영업신고 서류 6개' 옆 표 '준비 0/5' · 부제 '있어요 0개 · 아직 5개' —
  *   제목은 '공무원 확인' 줄까지 세고 표 · 부제는 뺐다. 손님이 읽기에 숫자가 서로 다르면 틀린 내용으로 보인다.
@@ -23,11 +23,11 @@ async function rule(name: string, body: () => Promise<void> | void) {
 /** 보이는 글로 — 줄바꿈 묶음 글자(U+2060 · U+00A0)는 뺀다 */
 const seen = (text: string) => text.replace(/⁠/g, "").replace(/ /g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/&quot;/g, "\"").trim();
 
-type Counts = { title: number | null; tag: [number, number] | null; line: [number, number] | null; official: number };
+type Counts = { title: number | null; tag: [number, number] | null; line: [number, number] | null; official: number; optional: number };
 /** 글 세 자리에서 수를 읽는다 — 제목 끝 'N개' · 표 '준비 n/N' · 부제 '있어요(준비됨) n개 · 아직 m개' · '공무원 확인 k개' */
 function countsOf(title: string, tag: string, line: string): Counts {
-  const t = seen(title).match(/(\d+)\s*개$/), g = seen(tag).match(/^준비\s*(\d+)\s*\/\s*(\d+)$/), l = seen(line).match(/(?:있어요|준비됨)\s*(\d+)\s*개\s*·\s*아직\s*(\d+)\s*개/), o = seen(line).match(/공무원 확인\s*(\d+)\s*개/);
-  return { title: t ? Number(t[1]) : null, tag: g ? [Number(g[1]), Number(g[2])] : null, line: l ? [Number(l[1]), Number(l[2])] : null, official: o ? Number(o[1]) : 0 };
+  const t = seen(title).match(/(\d+)\s*개$/), g = seen(tag).match(/^준비\s*(\d+)\s*\/\s*(\d+)$/), l = seen(line).match(/(?:있어요|준비됨)\s*(\d+)\s*개\s*·\s*아직\s*(\d+)\s*개/), o = seen(line).match(/공무원 확인\s*(\d+)\s*개/), p = seen(line).match(/해당할 때만\s*(\d+)\s*개/);
+  return { title: t ? Number(t[1]) : null, tag: g ? [Number(g[1]), Number(g[2])] : null, line: l ? [Number(l[1]), Number(l[2])] : null, official: o ? Number(o[1]) : 0, optional: p ? Number(p[1]) : 0 };
 }
 /** 같은 묶음 수가 모두 같은가 — 있는 자리끼리 견주고, 그 수를 돌려준다(그린 줄 수 견줄 때 쓴다) */
 function agree(where: string, counts: Counts, rows: number | null): number | null {
@@ -40,7 +40,8 @@ function agree(where: string, counts: Counts, rows: number | null): number | nul
   if (counts.tag && counts.line) assert.equal(counts.tag[0], counts.line[0], `${where}: 표 분자 ${counts.tag[0]} ≠ 부제 있어요 ${counts.line[0]}`);
   if (counts.tag) assert.ok(counts.tag[0] <= counts.tag[1], `${where}: 표 '준비 ${counts.tag[0]}/${counts.tag[1]}'`);
   const total = named[0]?.[1] ?? null;
-  if (rows !== null && total !== null) assert.equal(rows, total + counts.official, `${where}: 그린 줄 ${rows}개 ≠ 센 수 ${total} + 공무원 확인 ${counts.official} — 줄을 빼거나 수를 지어내지 않는다`);
+  // '해당할 때만' 줄(2026-12-15 — scripts/rule-doc-optional.test.ts)도 공무원 확인처럼 목록에 남고 부제가 따로 센다
+  if (rows !== null && total !== null) assert.equal(rows, total + counts.official + counts.optional, `${where}: 그린 줄 ${rows}개 ≠ 센 수 ${total} + 공무원 확인 ${counts.official} + 해당할 때만 ${counts.optional} — 줄을 빼거나 수를 지어내지 않는다`);
   return total;
 }
 

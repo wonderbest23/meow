@@ -72,11 +72,11 @@ function cleanWorkCard(raw: unknown): WorkCard | null {
     if (!status || !tone || !str(row.id, 40) || !str(row.name, 200) || !str(row.statusLabel, 20) || !str(row.source, 20) || !str(row.reason, 1000)) return [];
     return [{ id: row.id, name: row.name, status, statusLabel: row.statusLabel, tone, source: row.source, reason: row.reason, due: orNull(row.due, 200), where: orNull(row.where, 200), condition: orNull(row.condition, 300), files: strings(row.files, 200, 10), blanks: strings(row.blanks, 60, 30),
       // 서류 표 체크리스트의 칸(lib/documents/card.ts) — [떼러 가기]는 공공 주소(https · .go.kr · .or.kr · 정부24)만
-      ...(publicLink(row.link) ? { link: row.link as string } : {}), ...(str(row.caution, 200) && row.caution ? { caution: row.caution } : {}), ...(row.has === true ? { has: true } : {}), ...(typeof row.online === "boolean" ? { online: row.online } : {}) }];
+      ...(publicLink(row.link) ? { link: row.link as string } : {}), ...(str(row.caution, 200) && row.caution ? { caution: row.caution } : {}), ...(row.has === true ? { has: true } : {}), ...(typeof row.online === "boolean" ? { online: row.online } : {}), ...(row.optional === true ? { optional: true as const } : {}) }];
   }).slice(0, 60);
   const sources = (Array.isArray(card.sources) ? card.sources : []).flatMap((item) => { const source = (item ?? {}) as Record<string, unknown>; return publicLink(source.url) && str(source.title, 160) && source.title ? [{ url: source.url as string, title: source.title }] : []; }).slice(0, 4);
   return { boardId: card.boardId, title: card.title, line: card.line, rows, unread: strings(card.unread, 1000, 20), transcribed: card.transcribed === true, ready: count(card.ready), total: count(card.total), makeable: count(card.makeable),
-    ...(str(card.task, 40) && card.task ? { task: card.task, notes: strings(card.notes, 200, 6), sources, ...(str(card.checkedAt, 10) && card.checkedAt ? { checkedAt: card.checkedAt } : {}), have: count(card.have) } : {}) };
+    ...(str(card.task, 40) && card.task ? { task: card.task, notes: strings(card.notes, 200, 6), sources, ...(str(card.checkedAt, 10) && card.checkedAt ? { checkedAt: card.checkedAt } : {}), have: count(card.have), ...(strings(card.skipped, 200, 12).length ? { skipped: strings(card.skipped, 200, 12) } : {}) } : {}) };
 }
 
 export function cleanTalkCard(raw: unknown): TalkCard | null {
