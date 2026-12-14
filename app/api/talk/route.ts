@@ -186,7 +186,7 @@ export async function POST(request: Request) {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const saved = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
         // 사업 바꾸기 물음의 답(새 사업으로 · ○○ 이어 가기)은 코드가 받는다 — 새 사업이면 그 문장으로 사업을 만들고 이 차례부터 그 사업(lib/talk/business-switch.ts)
-        const switched = report ? null : await settleSwitch({ history: turn.history, message: turn.message, planId: saved?.business.planId ?? null }, (sentence) => startBusiness(talkStore, identity.ownerHash, sentence));
+        const switched = report ? null : await settleSwitch({ history: turn.history, message: turn.message, planId: saved?.business.planId ?? null, saved: saved?.business ?? null }, (sentence) => startBusiness(talkStore, identity.ownerHash, sentence));
         const current = switched?.choice === "new" ? await loadBusiness(talkStore, identity.ownerHash, switched.planId) : saved;
         if (switched?.choice === "new" && current) emit({ type: "plan", planId: current.business.planId, title: current.business.title });
         // 본인확인 정보 — AI 에게 가는 것은 '받았어요 / 아직' 한 줄뿐(값은 이 서버에 없다)

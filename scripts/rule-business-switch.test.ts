@@ -14,6 +14,9 @@ import type { TalkToolContext } from "../lib/talk/tools";
  *   6 같은 사업 문장 → 묻지 않는다 · 7 저장된 사업 없음 → 묻지 않는다(사업을 만든다)
  *   8 한 사업의 지역은 다른 사업에 쓰지 않는다(가격 찾기 · 신청서 미리 채우기)
  *   9 지난 차례가 이 물음이면 엔진이 '서비스가 쓴 배경' 글로 본다(wrote)
+ *  10 버튼 대신 글로 답해도 알아듣는다(새 문장 · 저장된 사업과 같은 사업이면 그쪽, 짧은 표 패턴) — 둘 다거나 아무것도 아니면 답이 아니다
+ *  11 업종 사전 밖 사업끼리도 묻는다 — 핵심 명사가 하나도 겹치지 않고 이번 말이 사업을 말할 때만
+ *  12 같은 사업 표현은 묻지 않는다(잘못 묻기가 더 나쁘다)
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -26,7 +29,7 @@ async function main() {
   process.env.NEXT_PUBLIC_BUSINESS_INTAKE_V2 = "1";
   const { loadBusiness, startBusiness } = await import("../lib/talk/business");
   const { TALK_TOOLS } = await import("../lib/talk/tools");
-  const { settleSwitch, switchAsk, switchAnswer, businessSaid } = await import("../lib/talk/business-switch");
+  const { settleSwitch, switchAsk, switchAnswer, switchNeeded, businessSaid } = await import("../lib/talk/business-switch");
   const { regionPlan } = await import("../lib/providers/tools");
   const { matchService } = await import("../lib/providers/services");
   const { currentRegion } = await import("../lib/apply/tool");
@@ -155,6 +158,46 @@ async function main() {
   await rule("9 지난 차례가 이 물음이면 서비스가 쓴 글(wrote)", () => {
     assert.equal(tool("save_facts").wrote?.(switchAsk({ title: "중고 명품 가방" }).question), true);
     assert.equal(tool("save_facts").wrote?.("가방 사업 이야기를 이어 갈게요."), false);
+  });
+
+  await rule("10 글로 답해도 알아듣는다 · 둘 다거나 모르면 답이 아니다", () => {
+    const saved = { title: "중고 명품 가방", about: OLD };
+    const history = [{ role: "user", text: CAFE }, { role: "assistant", text: switchAsk(saved).question }];
+    const cases: Array<[string, "new" | "old" | null]> = [
+      ["카페로 할게요", "new"], ["카페요", "new"], ["새로 할게요", "new"], ["새로 시작", "new"], ["처음부터 할래요", "new"],
+      ["가방 계속할게요", "old"], ["원래 거요", "old"], ["전에 하던 거", "old"], ["그대로 가방으로 할게요", "old"], ["중고 명품 가방 이어 가기", "old"],
+      ["새 사업으로", "new"], ["음 잘 모르겠어요", null], ["카페 말고 가방 계속할게요", null], ["주 손님은 동네 주민이에요", null],
+    ];
+    for (const [said, want] of cases) assert.equal(switchAnswer(history, said, saved)?.choice ?? null, want, said);
+    // 사전 밖 사업끼리도 명사로 알아듣는다
+    const dog = { title: "반려견 수제간식" };
+    const h2 = [{ role: "user", text: "드론 촬영 대행을 해 보려고요" }, { role: "assistant", text: switchAsk(dog).question }];
+    assert.equal(switchAnswer(h2, "드론 쪽으로 갈게요", dog)?.choice, "new");
+    assert.equal(switchAnswer(h2, "수제간식 할게요", dog)?.choice, "old");
+  });
+
+  await rule("11 업종 사전 밖 사업끼리도 묻는다(명사가 하나도 겹치지 않을 때)", () => {
+    const pairs: Array<[string, string]> = [
+      ["반려견 수제간식", "중고 명품 가방을 온라인으로 팔아보려고요"],
+      ["중고 명품 가방", "반려견 수제간식을 만들어 팔고 싶어요"],
+      ["드론 촬영 대행", "동네에서 꽃집을 차리고 싶어요"],
+      ["꽃집", "드론 촬영 대행 사업을 시작하려고요"],
+      ["수제 캔들 공방", "유튜브 편집 대행을 해 보려고요"],
+      ["캠핑카 대여", "어린이 코딩 교실을 열고 싶어요"],
+    ];
+    for (const [title, sentence] of pairs) assert.equal(switchNeeded({ title }, sentence), true, `${title} ↔ ${sentence}`);
+  });
+
+  await rule("12 같은 사업 표현은 묻지 않는다", () => {
+    const bag = { title: "중고 명품 가방", about: OLD };
+    const dog = { title: "반려견 수제간식", about: "반려견 수제간식을 만들어 팔고 싶어요" };
+    const drone = { title: "드론 촬영 대행" };
+    const same: Array<[{ title: string; about?: string }, string]> = [
+      [bag, "가방 가게 이름 정했어"], [bag, "그 온라인 가게"], [bag, "명품 가방 사진은 어떻게 찍어요?"], [bag, "중고 가방 매입은 어디서 해요?"],
+      [bag, "온라인 가게 열려고요"], [bag, "가방 사업 계획서 만들어 줘"], [dog, "간식 가게 이름 정했어요"], [dog, "반려견 간식 포장은 어떻게 해요?"],
+      [dog, "강아지 수제간식 팔고 싶어요"], [drone, "드론 촬영 단가는 얼마로 할까요?"], [drone, "촬영 대행 시작하려고요"], [bag, "주 손님은 20대 여성이에요"],
+    ];
+    for (const [saved, sentence] of same) assert.equal(switchNeeded(saved, sentence), false, `${saved.title} ↔ ${sentence}`);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

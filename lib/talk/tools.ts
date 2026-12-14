@@ -363,7 +363,7 @@ async function askBusinessSwitch(context: TalkToolContext, sentence: string): Pr
   // 바로 앞 차례에 물었는데 아직 답하지 않았으면(보기를 누르지 않고 다른 말) 그 사이에도 적지 않고 만들지 않는다 — 다시 묻는다
   const last = context.history?.filter((item) => item.role === "user" || item.role === "assistant").at(-1);
   const pending = last?.role === "assistant" && typeof last.text === "string" && switchAsked(last.text);
-  if (!now || (!pending && !switchNeeded(now.business, sentence))) return null;
+  if (!now || (!pending && !switchNeeded(now.business, sentence, context.turn?.message || sentence))) return null;
   const ask = switchAsk(now.business);
   if (context.turn) { context.turn.question = ""; context.turn.owed = () => ask.question; }
   context.emit({ type: "choices", options: ask.options });

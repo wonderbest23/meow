@@ -112,6 +112,8 @@ export function namesBusiness(text: string, names: readonly string[]): boolean {
 export function statesBusiness(message: string): boolean {
   return kindsIn(message).size > 0 || isIntentLine(message);
 }
+/** 글에 세부 업종 사전의 종류가 있는가 */
+export const kindsKnown = (text: string): boolean => kindsIn(text).size > 0;
 /** 두 글이 같은 사업을 말하는가 — 한쪽이 다른 쪽을 그대로 품거나, 둘 다 사업 종류가 있고 겹칠 때. 종류를 모르면 같다고 보지 않는다 */
 export function sameBusiness(a: string, b: string): boolean {
   if (namesByName(a, [b]) || namesByName(b, [a])) return true;
