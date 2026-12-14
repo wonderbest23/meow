@@ -52,7 +52,9 @@ for (const other of ["app/plan/pay/PlanCheckout.tsx", "components/public-landing
 assert.match(form, /note: <span data-signup-ai-consent="">\{AI_CONSENT_LEAD\}<\/span>,/, "한 줄 안내는 접지 않는다");
 assert.match(form, /detail: <details className=\{styles\.aiDetail\}><summary>\{tr\("auth\.aiDetail\.more"\)\}<\/summary><AiConsentSummary notice=\{transfer\.notice\} look="list" \/><\/details>,/, "요약표는 접어 두고 '자세히 보기'로 편다(같은 요약 부품)");
 assert.match(form, /href: transfer\.notice\.policyHref/, "문서 보기(›)는 그대로");
-assert.match(css, /\.root \.form \.aiDetail \{[^}]*margin: 0 0 8px 30px;/, "접힌 줄은 체크 글과 같은 줄 시작");
+assert.match(css, /\.root \.form \.aiDetail \{ margin: 0 0 8px; \}/, "펼친 요약은 제 들여쓰기만(겹쳐 밀리지 않게)");
+assert.match(css, /\.root \.form \.aiDetail > summary \{[^}]*padding-left: 30px;/, "'자세히 보기'는 체크 글과 같은 줄 시작");
+assert.match(css, /\.root \.form \.aiDetail > summary:focus-visible \{[^}]*outline: 2px solid/, "키보드 초점이 보인다");
 assert.match(css, /\.root \.form \.aiDetail > summary \{[^}]*min-height: 44px;/, "'자세히 보기' 누르는 자리 44px");
 
 /* L5 */

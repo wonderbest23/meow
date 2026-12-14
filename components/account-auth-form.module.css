@@ -89,10 +89,11 @@
 
 /* 약관 동의 — 공용 동의 목록(동그란 체크·(필수)·›). 예전 회색 상자·밑줄 링크 대신 */
 .root .form .consentList { margin: 18px 0 4px; }
-/* AI 국외 이전 요약표 — 접어 두고 '자세히 보기'로 편다(체크 글과 같은 줄 시작: 작은 체크 20 + 사이 10) */
-.root .form .aiDetail { margin: 0 0 8px 30px; }
-.root .form .aiDetail > summary { display: flex; align-items: center; width: fit-content; min-height: 44px; margin-top: -8px; color: var(--app-muted); font-size: .8125rem; text-decoration: underline; text-underline-offset: 3px; list-style: none; cursor: pointer; }
+/* AI 국외 이전 요약표 — 접어 두고 '자세히 보기'로 편다. 단추 글은 체크 글과 같은 줄 시작(작은 체크 20 + 사이 10 — padding), 펼친 요약은 제 들여쓰기(36)만 — 둘을 더하면 66px 로 밀렸다(검토 2026-12-15) */
+.root .form .aiDetail { margin: 0 0 8px; }
+.root .form .aiDetail > summary { display: flex; align-items: center; width: fit-content; min-height: 44px; margin-top: -8px; padding-left: 30px; color: var(--app-muted); font-size: .8125rem; text-decoration: underline; text-underline-offset: 3px; list-style: none; cursor: pointer; }
 .root .form .aiDetail > summary::-webkit-details-marker { display: none; }
+.root .form .aiDetail > summary:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 4px; }
 .root .form .aiDetail[open] > summary { margin-bottom: 4px; }
 /* 비밀번호 보기 단추 — 칸 오른쪽 안쪽, 누르는 자리 44px */
 .root .form .passwordCell { position: relative; }
