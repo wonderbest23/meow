@@ -47,7 +47,7 @@ const count = (text: string, part: string) => bare(text).split(bare(part)).lengt
 const checklist = (id: string, task: string) => ({ id, name: "document_checklist", input: { task } });
 
 async function main() {
-  const repeat = await import("../lib/talk/repeat-blocks") as { dropRepeatedSentences?: (text: string) => string };
+  const repeat = await import("../lib/talk/repeat-blocks") as { dropRepeatedSentences?: (text: string, options?: { cardTitles?: string[] }) => string };
   const { runTalkTurn } = await import("../lib/talk/engine");
   const { TALK_TOOLS } = await import("../lib/talk/tools");
   const { talkBubbles, talkStreamText } = await import("../lib/talk/stream-events");
@@ -57,9 +57,9 @@ async function main() {
   const { LIGHT_SKIP } = await import("../lib/talk/light-questions");
   const SERVER = [{ type: "web_search_20260209", name: "web_search", max_uses: 3 }];
   const NOW = new Date("2026-12-13T03:00:00Z");
-  const drop = (text: string) => {
+  const drop = (text: string, cardTitles?: string[]) => {
     assert.equal(typeof repeat.dropRepeatedSentences, "function", "문장 되풀이 거르기 함수가 없다(lib/talk/repeat-blocks.ts dropRepeatedSentences)");
-    return repeat.dropRepeatedSentences!(text);
+    return cardTitles ? repeat.dropRepeatedSentences!(text, { cardTitles }) : repeat.dropRepeatedSentences!(text);
   };
 
   /** 한 차례를 돌려 확정 답 · 말풍선 · 흐름만으로 모은 글(화면 · 기록과 같은 함수) · 카드 · 흐르는 동안의 글을 돌려준다 */
@@ -267,22 +267,35 @@ async function main() {
   ];
   for (const [index, [name, text]] of mannerKeep.entries()) await rule(`M · 남음${index + 1}) ${name}`, () => assert.equal(drop(text), text));
 
-  /* ───────── 문장 함수 — '했어요' 쪽 맨 대상이 비면(카드를 새로 띄웠어요) 바로 앞의 같은 동작 '할게요' 하나와 짝 ─────────
+  /* ───────── 문장 함수 — '했어요' 쪽 맨 대상이 비면(카드를 새로 띄웠어요) 이 차례에 띄운 카드를 가리킨다 ─────────
    * 2026-12-14 운영 iOS(#910 배포 뒤) '카페 영업신고 서류 챙겨 줘': '카페 영업신고 서류 목록은 카드에 다시 정리할게요.' + '카드를 새로 띄웠어요.'가 둘 다 남았다 —
-   *   했어요 쪽 대상이 {}(카드 · 새로를 빼면 빈다)라 '한쪽에 든다'가 성립하지 않았다. 빈 대상은 앞 말을 가리키므로 가장 가까운 '할게요' 하나만 뺀다. 횟수는 같아야 한다. */
+   *   했어요 쪽 대상이 {}(카드 · 새로를 빼면 빈다)라 '한쪽에 든다'가 성립하지 않았다.
+   *   빈 대상 '했어요'는 띄운 카드를 가리킨다 — 그 앞 같은 동작 '할게요'가 딱 하나이고, 그 대상 낱말이 모두 이 차례에 띄운 카드 제목에 있을 때만 뺀다.
+   *   (#911 독립 대조 1~3차 FAIL: 카드 말이 없는 약속 · '내일 · 오늘 저녁에 · 주말에' · '안 띄울게요' · '글로' · 다른 카드 종류까지 지웠다 — 낱말 표로 막는 대신 띄운 카드 제목으로) */
   const PROD_1214B = "카페 영업신고 서류 목록은 카드에 다시 정리할게요. 신고 전에 식품위생교육을 먼저 받아야 해요.\n\n카드를 새로 띄웠어요. 이미 가진 서류는 '있어요'로 표시해 주세요.";
-  await rule("E1) 운영 2026-12-14(#910 뒤) 그대로 — '카드에 다시 정리할게요' 뒤 '카드를 새로 띄웠어요' → '정리할게요' 문장만 빠진다", () => assert.equal(drop(PROD_1214B), "신고 전에 식품위생교육을 먼저 받아야 해요.\n\n카드를 새로 띄웠어요. 이미 가진 서류는 '있어요'로 표시해 주세요."));
-  const emptyDrop: Array<[string, string, string]> = [
-    ["카드를 말하는 할게요 · 카드를 말하는 빈 했어요", "세금 신고서 목록을 카드로 띄울게요. 카드를 새로 띄웠어요.", "카드를 새로 띄웠어요."],
+  const CAFE = ["음식점 · 카페 영업신고 서류 5개"];
+  await rule("E1) 운영 2026-12-14(#910 뒤) 그대로 — 띄운 카드 '음식점 · 카페 영업신고 서류 5개'에서 '카드에 다시 정리할게요' 뒤 '카드를 새로 띄웠어요' → '정리할게요' 문장만 빠진다", () => assert.equal(drop(PROD_1214B, CAFE), "신고 전에 식품위생교육을 먼저 받아야 해요.\n\n카드를 새로 띄웠어요. 이미 가진 서류는 '있어요'로 표시해 주세요."));
+  await rule("E3) 엔진 한 차례 — 도구 앞 '카드에 다시 정리할게요' · 서류 카드 · 도구 뒤 '카드를 새로 띄웠어요' → 확정 답 · 기록에 '정리할게요'가 없다(엔진이 띄운 카드 제목을 넘긴다)", async () => {
+    const [first, rest] = PROD_1214B.split("\n\n");
+    const got = await turn([{ pieces: [{ text: first }], calls: [checklist("c1", "food.report")] }, { pieces: [{ text: rest }] }]);
+    const titles = got.cards.flatMap((card) => "title" in card && typeof card.title === "string" ? [card.title] : []);
+    assert.equal(got.cards.filter((card) => card.kind === "documents").length, 1, "서류 카드 하나");
+    assert.ok(!got.text.includes("정리할게요") && got.text.includes("카드를 새로 띄웠어요."), `${JSON.stringify(got.text)} · 카드 제목 ${JSON.stringify(titles)}`);
+    assert.equal(got.kept, got.text, "기록이 화면 글과 다르다");
+  });
+  await rule("E2) 이 차례에 띄운 카드가 없으면 그대로(main 과 같음)", () => assert.equal(drop(PROD_1214B), PROD_1214B));
+  const emptyDrop: Array<[string, string, string[], string]> = [
+    ["카드를 말하는 할게요 · 카드를 말하는 빈 했어요", "세금 신고서 목록을 카드로 띄울게요. 카드를 새로 띄웠어요.", ["부가세 세금 신고서 3개"], "카드를 새로 띄웠어요."],
+    ["사이에 다른 동작 문장", "카페 서류는 카드에 정리할게요. 신고 전에 교육부터 받아요. 카드를 새로 띄웠어요.", CAFE, "신고 전에 교육부터 받아요. 카드를 새로 띄웠어요."],
   ];
-  for (const [index, [name, text, want]] of emptyDrop.entries()) await rule(`E · 빠짐${index + 1}) ${name}`, () => assert.equal(drop(text), want));
+  for (const [index, [name, text, titles, want]] of emptyDrop.entries()) await rule(`E · 빠짐${index + 1}) ${name}`, () => assert.equal(drop(text, titles), want));
   const emptyKeep: Array<[string, string]> = [
     ["동작이 다르면", "서류를 확인할게요. 카드를 새로 띄웠어요."],
     ["조건이 붙은 할게요", "원하시면 서류를 정리할게요. 카드를 띄웠어요."],
-    ["횟수가 한쪽에만", "서류를 두 번 확인할게요. 새로 확인했어요."],
+    ["횟수가 한쪽에만", "서류 카드를 두 번 띄울게요. 카드를 새로 띄웠어요."],
     ["했어요 쪽에 가리는 말이 있으면 빈 대상이 아니다", "서류를 확인할게요. 이미 확인했어요."],
     ["했어요 쪽에 다른 대상", "서류를 확인할게요. 어제 확인했어요."],
-    // 독립 대조 FAIL(2026-12-14 #911 1차) — 카드를 말하지 않는 할게요 · 했어요, 사이에 낀 했어요
+    // #911 독립 대조 1차 FAIL — 카드를 말하지 않는 할게요 · 했어요, 사이에 낀 했어요
     ["카드 말이 없는 '방금 확인했어요'", "계약서를 확인할게요. 방금 확인했어요."],
     ["카드 말이 없는 '찾았어요'", "세무사를 찾아볼게요. 찾았어요."],
     ["'내일' 약속", "세금은 내일 확인할게요. 방금 확인했어요."],
@@ -294,7 +307,7 @@ async function main() {
     ["다른 대상 했어요 뒤 빈 했어요", "세금을 확인할게요. 임대료를 확인했어요. 새로 확인했어요."],
     ["카드 했어요 · 서류 할게요 · 카드 했어요", "카드를 띄웠어요. 서류를 정리할게요. 카드를 새로 띄웠어요."],
     ["카드를 말하는 할게요 뒤 사이에 낀 카드 했어요", "서류 목록을 카드로 띄울게요. 예약 카드를 띄웠어요. 카드를 새로 띄웠어요."],
-    // #911 독립 대조 2차 FAIL — 미루거나 빼는 말(내일 · 나중에 · 다음에 · 말고), 같은 동작 할게요가 여럿
+    // #911 독립 대조 2차 FAIL — 미루거나 빼는 말, 같은 동작 할게요가 여럿
     ["'내일' 카드 약속", "세금 카드는 내일 띄울게요. 지금은 카드를 새로 띄웠어요."],
     ["'내일 카드로'", "내일 카드로 띄울게요. 카드를 새로 띄웠어요."],
     ["'나중에 목록'", "나중에 목록을 정리할게요. 카드를 새로 띄웠어요."],
@@ -303,8 +316,21 @@ async function main() {
     ["'그 다음에' 예약 카드", "서류 카드를 띄울게요. 그 다음에 예약 카드도 띄울게요. 카드를 새로 띄웠어요."],
     ["사이에 조건 할게요", "서류 카드를 띄울게요. 원하시면 예약 카드도 띄울게요. 카드를 새로 띄웠어요."],
     ["할게요 둘(하나는 카드 말 없음)", "서류를 정리할게요. 예약 카드도 띄울게요. 카드를 새로 띄웠어요."],
+    // #911 독립 대조 3차 FAIL — 카드 제목에 없는 말(때 · 부정 · 꼴 · 다른 카드 종류)
+    ["'오늘 저녁에'", "서류 카드를 오늘 저녁에 띄울게요. 카드를 새로 띄웠어요."],
+    ["'주말에'", "서류 카드는 주말에 띄울게요. 카드를 새로 띄웠어요."],
+    ["'신고 뒤에'", "신고 뒤에 서류 카드를 띄울게요. 카드를 새로 띄웠어요."],
+    ["'보내 주신 후에'", "서류를 보내 주신 후에 카드를 띄울게요. 카드를 새로 띄웠어요."],
+    ["'3일 뒤에'", "3일 뒤에 카드를 정리할게요. 카드를 새로 띄웠어요."],
+    ["'추후'", "추후 카드로 정리할게요. 카드를 새로 띄웠어요."],
+    ["'안 띄울게요'", "카드는 안 띄울게요. 카드를 새로 띄웠어요."],
+    ["'못 띄울게요'", "카드는 못 띄울게요. 카드를 새로 띄웠어요."],
+    ["'글로 정리'", "서류 목록은 글로 정리할게요. 카드를 새로 띄웠어요."],
+    ["다른 카드 종류 — 견적서 표", "견적서 표를 띄울게요. 카드를 새로 띄웠어요."],
+    ["다른 카드 종류 — 결제 화면", "결제 화면을 띄울게요. 카드를 새로 띄웠어요."],
+    ["사이에 같은 동작이 아닌 다른 할게요 · 했어요", "서류 카드를 정리할게요. 세금을 확인했어요. 세금 카드를 띄웠어요. 카드를 새로 띄웠어요."],
   ];
-  for (const [index, [name, text]] of emptyKeep.entries()) await rule(`E · 남음${index + 1}) ${name}`, () => assert.equal(drop(text), text));
+  for (const [index, [name, text]] of emptyKeep.entries()) await rule(`E · 남음${index + 1}) ${name}`, () => assert.equal(drop(text, CAFE), text));
 
   /* ───────── 문장 함수 — 대상이 같아도 동작(동사 묶음)이 다르면 '할게요' · '했어요' 둘 다 남는다(독립 대조 1차 FAIL ①) ───────── */
   const verbs: Array<[string, string]> = [
