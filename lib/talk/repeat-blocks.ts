@@ -98,17 +98,23 @@ const objectOf = (sentence: string, verb: RegExp) => new Set(keyWords(plainMarks
 const bareObjectOf = (sentence: string, verb: RegExp) => new Set(rawWords(plainMarks(sentence).trim().replace(verb, "").replace(TIMES, " ")).filter((word) => !notObject(word)).map(stripParticle).filter(Boolean));
 const within = (small: ReadonlySet<string>, big: ReadonlySet<string>) => [...small].every((word) => big.has(word));
 const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && within(a, b);
+/** 횟수 — 우리말 수 + '번' 가운데 '한 번 더 · 다시 한 번'(언제 · 어떻게 말)이 아닌 것. 양쪽에 다 있으면 같아야 짝('두 번 확인할게요' · '세 번 확인했어요'는 다름 — 독립 대조 3차 FAIL) */
+const countsOf = (sentence: string) => new Set([...plainMarks(sentence).matchAll(TIMES)].filter((hit) => {
+  const before = hit.input.slice(0, hit.index), after = hit.input.slice(hit.index + hit[0].length);
+  return !/^\s*더(?![가-힣])/.test(after) && !/다시\s*$/.test(before);
+}).map((hit) => hit[0].replace(/\s+/g, "")));
+const sameCounts = (a: ReadonlySet<string>, b: ReadonlySet<string>) => !a.size || !b.size || same(a, b);
 
 /** 한 차례 글에서 같은 내용의 문장을 한 번만 — 바뀐 것이 없으면 같은 글 */
 export function dropRepeatedSentences(text: string): string {
   if (!text.trim()) return text;
-  type Unit = { text: string; key: string; detail: string; will: Set<string> | null; bareWill: Set<string> | null; family: string; dropped: boolean };
+  type Unit = { text: string; key: string; detail: string; will: Set<string> | null; bareWill: Set<string> | null; counts: Set<string>; family: string; dropped: boolean };
   const lines = text.split("\n").map((line) => {
     if (!line.trim() || LIST_LINE.test(line)) return { lead: "", units: null as Unit[] | null, line };
     const lead = line.match(/^\s*/)?.[0] ?? "";
     return { lead, line, units: line.trim().split(/(?<=[.!?。])\s+/).map((sentence): Unit => {
       const words = keyWords(sentence), key = words.join(""), will = WILL.exec(plainMarks(sentence).trim());
-      return { text: sentence, key: key.length >= SENTENCES.minKeyChars ? `${/[?？]\s*$/.test(sentence) ? "?" : ""}${key}` : "", detail: detailOf(sentence), will: will && !CONDITION.test(sentence) ? objectOf(sentence, WILL) : null, bareWill: will && !CONDITION.test(sentence) ? bareObjectOf(sentence, WILL) : null, family: will ? verbFamily(will[0]) : "", dropped: false };
+      return { text: sentence, key: key.length >= SENTENCES.minKeyChars ? `${/[?？]\s*$/.test(sentence) ? "?" : ""}${key}` : "", detail: detailOf(sentence), will: will && !CONDITION.test(sentence) ? objectOf(sentence, WILL) : null, bareWill: will && !CONDITION.test(sentence) ? bareObjectOf(sentence, WILL) : null, counts: countsOf(sentence), family: will ? verbFamily(will[0]) : "", dropped: false };
     }) };
   });
   let changed = false;
@@ -127,11 +133,11 @@ export function dropRepeatedSentences(text: string): string {
     const done = DID.exec(plainMarks(unit.text).trim());
     const family = done ? verbFamily(done[0]) : "";
     if (done && family) {
-      const did = objectOf(unit.text, DID), bareDid = bareObjectOf(unit.text, DID);
+      const did = objectOf(unit.text, DID), bareDid = bareObjectOf(unit.text, DID), didCounts = countsOf(unit.text);
       for (const before of seen) {
         if (before.dropped || !before.will || before.family !== family) continue;
         // 언제 · 어떻게 말을 뺀 맨 대상은 똑같을 때만 — 한쪽에 든다로 넓히면 '곧 계약서' · '어제 계약서'가 짝이 된다
-        if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will)) || (before.bareWill && same(before.bareWill, bareDid))) { before.dropped = true; changed = true; }
+        if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will)) || (before.bareWill && same(before.bareWill, bareDid) && sameCounts(before.counts, didCounts))) { before.dropped = true; changed = true; }
       }
     }
     seen.push(unit);
