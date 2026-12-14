@@ -148,7 +148,7 @@ async function main() {
     assert.ok(route.indexOf("admitTalkTurn(") < route.indexOf("talkDocuments("), "문을 지난 뒤에 만든다");
   });
 
-  await rule("5) 묶기는 같은 저장소에서 · 저장 위치는 한 곳 · 운영 DB 에 쓰지 않는다", async () => {
+  await rule("5) 묶기는 같은 저장소에서 · 저장 위치는 한 곳 · 대화 길은 운영 DB 표에 직접 쓰지 않는다(표는 저장소 lib/work/board-store.ts 만 — scripts/rule-card-hands-durable.test.ts)", async () => {
     const store = memoryWorkStore();
     const first = context(loan.message, { store });
     const { model } = script("prepare_documents");
@@ -159,7 +159,7 @@ async function main() {
     if (board.ready === 0) assert.ok(empty.error, "준비된 것이 없으면 묶지 않는다");
     const server = read("lib/talk/server.ts");
     assert.match(server, /export function talkWorkStore\(\): WorkStore/, "저장 위치를 고르는 곳은 lib/talk/server.ts 한 곳");
-    assert.ok(!/\.from\(["']work_|\.rpc\(/.test(server + read("app/api/talk/route.ts") + read("app/api/talk/documents/route.ts")), "운영 DB 표에 쓰지 않는다");
+    assert.ok(!/\.from\(["']work_|\.rpc\(/.test(server + read("app/api/talk/route.ts") + read("app/api/talk/documents/route.ts")), "대화 길 · 카드 손 길은 운영 DB 표에 직접 쓰지 않는다(저장소를 거친다)");
     assert.match(read("app/api/talk/documents/route.ts"), /talkGate\(/, "내려받기도 자율 채팅과 같은 문(운영자)");
     assert.match(read("app/api/talk/documents/route.ts"), /talkWorkStore\(\)/, "내려받기도 같은 저장소");
   });

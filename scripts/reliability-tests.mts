@@ -374,6 +374,7 @@ suites.push("rule-one-turn-no-repeat"); // 한 차례에 같은 내용은 한 �
 suites.push("rule-card-said-where"); // 카드가 어디 있는지 말하는 문장은 맞아야 한다(모든 카드 — 엔진 확정 답 한 곳 lib/talk/card-said-where.ts · 표 data/talk/card-said-where.json) — 이 차례 카드가 글 아래인데 '위에 · 앞에서 · 이미 띄운 카드'면 어디 있는지만 말한 문장은 빼고 다른 말이 든 문장은 자리 말만 '아래'로, 카드를 내지 않은 차례의 '새로 띄웠어요 · 아래 카드 · 띄울게요'는 뺌, 다른 종류 · 예전 카드를 가리키는 맞는 말은 그대로, 글은 비지 않음 — 2026-12-13 운영 '카페 영업신고 서류는 위에 띄운 카드에 정리해 두었어요' + '카드를 새로 띄웠어요' + 글 아래 새 서류 카드
 suites.push("rule-row-action-feedback"); // 카드 안 줄 단추를 누른 결과(실패 · 거절 한 줄)는 누른 그 줄 안(또는 그 단추 바로 아래) — 카드 끝 공용 한 줄로 보내지 않음, 성공하면 지움(서류 카드 [있어요] · [파일 올리기] · 연결 카드 목록 · 선택지 · 예약 확인 · 로그인 소셜 단추 + 모든 종류 장면) — 2026-12-13 운영 iOS 375 서류 카드 첫 줄 [있어요] 실패가 카드 맨 아래(화면 밖)에 떠 눌러도 아무 일 없어 보였다
 suites.push("rule-no-silent-answer"); // 손님 말에는 늘 보이는 답 — AI 걸음이 suggest_next 만 부르고 끝나는데 이 차례에 보인 것(글 · 카드 · 보기 · 도구 줄 · 결과 줄)이 없으면 닫지 않고 '답을 쓰라'를 실어 한 번만 더(웹 검색 블록 그대로), 그래도 없거나 · 도구 없이 빈 답 · 걸음 상한이면 '답하지 못했어요' 실패 줄, 글 · 카드가 있는 차례와 일부러 조용히 닫는 차례(silent · 자리표시)는 그대로(표 data/talk/next-say.json noAnswer · answerFirst) — 2026-12-14 운영 iOS '식품위생교육은 어디서 받아?'에 웹 검색 두 번 뒤 suggest_next 만, 세 번 중 두 번 화면에 답 없음
+suites.push("rule-card-hands-durable"); // 대화 카드의 손이 기대는 저장소는 운영 저장 모드에서 메모리가 아니다(2026-12-13 운영: 서류 카드 [있어요] → '서류 목록을 찾지 못했어요' · 다시 연 카드 404 — talkWorkStore 가 메모리뿐이라 배포로 판이 사라짐) — 다시 뜬 서버(새 메모리)에서 판을 읽고 손을 댐 · revision 잠금은 DB 조건부 쓰기 · 남의 계정 해시는 없는 판 · 데모는 메모리 · 표 없음은 메모리, 다른 DB 오류는 던짐 · 표 이름을 쓰는 곳 한정
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

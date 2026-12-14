@@ -75,7 +75,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261115130000_journey_notifications.sql", feature: "진행 단계 안내 발송 기록(없으면 단계 안내 문자가 나가지 않아요)", tables: ["journey_notifications"] },
   { file: "20261117103100_nicepay_bundle_overlap.sql", feature: "묶음(계획서+홈페이지) 중복 카드 결제 막기(없으면 묶음 결제창을 두 탭에 열면 둘 다 승인돼요)", manual: "claim_nicepay_plan_order 함수 본문만 바꾸는 파일이에요 — SQL 편집기에서 함수 본문에 'bundle' 겹침 검사가 있는지 확인" },
   { file: "20261203120000_agent_sealed_items.sql", feature: "실행형 에이전트의 봉인된 금고(저장한 사이트 로그인)", tables: ["agent_sealed_items"], onlyWhen: { env: "AGENT_VAULT_KEY", label: "실행형 에이전트 금고를 켠 경우" } },
-  { file: "20261204120000_agent_work_tables.sql", feature: "실행형 에이전트 계정별 저장(자율 단계 · 서류 상황판 · 작업 알림) — 아직 저장 코드가 쓰지 않아요", tables: ["account_prefs", "work_boards", "work_notice_slots", "work_notice_sends", "work_notice_deferred", "work_notice_prefs"] },
+  { file: "20261204120000_agent_work_tables.sql", feature: "실행형 에이전트 계정별 저장(자율 단계 · 서류 카드 판 · 작업 알림)", tables: ["account_prefs", "work_boards", "work_notice_slots", "work_notice_sends", "work_notice_deferred", "work_notice_prefs"] },
   { file: "20261204155659_social.sql", feature: "사람끼리 · 가입 · 프로필(친구 · 요청 · 차단 · 초대)", tables: ["social_profiles", "social_edges"], onlyWhen: { env: "SOCIAL_ENABLED", label: "친구 · 프로필을 켠 경우" } },
   { file: "20261205014107_projects_client_write_lockdown.sql", feature: "손님 쪽에서 projects 직접 고치기 막기(결제 상태 바꾸기 차단)", manual: "정책 · 권한만 바꾸는 파일이에요" },
   { file: "20261206140000_push_devices.sql", feature: "웹 푸시(브라우저 알림) 받을 기기", tables: ["push_devices"], onlyWhen: { env: "WEB_PUSH_ENABLED", label: "웹 푸시를 켠 경우" } },
