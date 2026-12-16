@@ -32,12 +32,16 @@ rule("G2 앱 · 서비스 연결 제목 = 하위 화면 제목(크기 · 굵기 
 rule("G4 SubScreen 을 쓰는 하위 화면은 모두 화면 여백 검사 목록에 있다", () => {
   assert.ok(existsSync(new URL("./ui-rules.d/screen-gaps.mjs", import.meta.url)), "scripts/ui-rules.d/screen-gaps.mjs 가 없어요");
   const src = read("scripts/ui-rules.d/screen-gaps.mjs");
-  const listed = new Set([...src.matchAll(/"(\/(?:plan|account)\/[^"\s]*)"/g)].map((m) => m[1]));
+  // 목록 = SUBS · TABS 배열에 적힌 길만(주석 속 글자는 세지 않는다)
+  const arrays = [...src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").matchAll(/const (?:SUBS|TABS) = \[([\s\S]*?)\];/g)].map((m) => m[1]).join(" ");
+  const listed = new Set([...arrays.matchAll(/"(\/(?:plan|account)\/[^"\s]*)"/g)].map((m) => m[1]));
+  // SubScreen 을 쓰는 파일은 page.tsx 만이 아니다(화면 부품 Security.tsx · SupportCenter.tsx 등) — 길 폴더 안의 모든 .tsx 를 본다. 길 = page.tsx 가 있는 그 폴더
   const pages: string[] = [];
-  const walk = (dir: string) => { for (const name of readdirSync(new URL(`../${dir}/`, import.meta.url))) { const path = `${dir}/${name}`; if (statSync(new URL(`../${path}`, import.meta.url)).isDirectory()) walk(path); else if (/^(page|layout)\.tsx$/.test(name) && /<SubScreen\b/.test(read(path))) pages.push(dir.replace(/^app/, "")); } };
+  const walk = (dir: string) => { const names = readdirSync(new URL(`../${dir}/`, import.meta.url)); const isRoute = names.includes("page.tsx");
+    for (const name of names) { const path = `${dir}/${name}`; if (statSync(new URL(`../${path}`, import.meta.url)).isDirectory()) walk(path); else if (isRoute && name.endsWith(".tsx") && name !== "loading.tsx" && /<SubScreen\b/.test(read(path))) pages.push(dir.replace(/^app/, "")); } };
   walk("app/plan"); walk("app/account");
   const routes = [...new Set(pages)];
-  assert.ok(routes.length >= 15, `SubScreen 화면이 ${routes.length}개뿐이에요 — 찾는 법이 깨졌어요`);
+  assert.ok(routes.length >= 25, `SubScreen 화면이 ${routes.length}개뿐이에요 — 찾는 법이 깨졌어요`);
   const missing = routes.filter((route) => !listed.has(route.replace(/\[[^\]]+\]/g, "naver")) && !listed.has(route));
   assert.deepEqual(missing, [], `여백 검사 목록에 없는 하위 화면: ${missing.join(", ")}`);
   for (const id of ["talk/pageTitle.size", "talk/pageTitle.weight", "talk/pageTitle.left", "apps/head.titleSize", "apps/head.titleWeight", "mv5/subScreen.back"]) assert.ok(src.includes(`"${id}"`), `검사가 실측 표 값 ${id} 을 읽지 않아요`);
