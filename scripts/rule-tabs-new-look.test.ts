@@ -99,5 +99,21 @@ rule("T5 채팅 · 하위 화면 · 참고 판은 그대로, 단추는 어두운
   }
 });
 
+rule("T6 앱(WebKit)에서 본 흠 — 표가 잘리지 않고 · 그림 없는 안내 띠의 글이 좁은 칸에 눌리지 않고 · 친구 구역이 다른 구역과 같은 왼끝", () => {
+  // 2026-12-16 배포 뒤 시뮬레이터 앱: 찾아보기 카드의 표가 '문…'로 잘렸다 — 줄 수를 자르는 상자(-webkit-box · line-clamp) 안의 블록 표를 WebKit 이 말줄임했다. 카드 제목은 자르지 않는 보통 블록
+  const explore = read("app/plan/explore/explore.module.css");
+  const title = decl(explore, ".groups .title");
+  assert.equal(title.display, "block"); assert.equal(title.overflow, "visible"); assert.equal(title["-webkit-line-clamp"], "unset");
+  const tag = decl(explore, ".title :global([data-card-tag])");
+  assert.equal(tag.display, "block"); assert.equal(tag.width, "fit-content");
+  // 사람: 그림 없는 안내 띠(업무 가르치기 · 업무 지도)는 한 칸 — 글이 그림 칸(좁은 둘째 칸)으로 밀리지 않는다
+  const people = read("app/plan/people/people.module.css");
+  assert.equal(decl(people, ".empty:not(:has(.emptyArt))")["grid-template-columns"], "minmax(0, 1fr)");
+  assert.equal(decl(people, ".emptyText")["grid-column"], "1");
+  assert.equal(decl(people, ".empty + .empty")["margin-top"], L.people.bandGap);
+  // 친구 구역 머리 · 안내 글도 다른 구역처럼 왼끝에서 시작(시트는 빼고)
+  assert.equal(decl(people, ".screen[data-people] .card[data-friends] > :not(dialog)")["padding-inline"], "0");
+});
+
 if (failed) { console.log(`\nrule-tabs-new-look: ${failed}개 실패`); process.exit(1); }
 console.log("\nrule-tabs-new-look: ok");

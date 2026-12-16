@@ -23,7 +23,8 @@
     "bandRadius": "16px",
     "art": "64px",
     "listGap": "0",
-    "cardPadding": "0"
+    "cardPadding": "0",
+    "bandGap": "12px"
   },
   "files": {
     "columns": "repeat(2, minmax(0, 1fr))",
