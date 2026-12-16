@@ -20,7 +20,7 @@ const LIST = (M) => `((M) => {
   if (!near(b.width, v("head", "circle")) || !near(b.height, v("head", "circle")) || !near(b.left, v("head", "side"))) out.push("← 원 " + b.width + "×" + b.height + " · 왼 " + b.left + " ≠ 44 · 16");
   if (!near(p.width, v("head", "circle")) || !near(W - p.right, v("head", "side")) || !near(p.top, b.top)) out.push("+ 원 " + p.width + " · 오른 " + (W - p.right) + " ≠ 44 · 16");
   if (cs(back).borderTopColor !== rgb(v("head", "ring"))) out.push("원 테두리 " + cs(back).borderTopColor);
-  if (cs(title).fontSize !== v("head", "titleSize") + "px" || cs(title).fontWeight !== String(v("head", "titleWeight")) || !near(mid(title), mid(back), 1.5)) out.push("제목 " + cs(title).fontSize + " · " + cs(title).fontWeight + " ≠ 19 · 500 · 원 가운데");
+  if (cs(title).fontSize !== v("head", "titleSize") + "px" || cs(title).fontWeight !== String(v("head", "titleWeight")) || !near(mid(title), mid(back), 1.5)) out.push("제목 " + cs(title).fontSize + " · " + cs(title).fontWeight + " ≠ 19 · 700 · 원 가운데");
   const s = q("[data-apps-secure]");
   if (!s) out.push("보안 안내 상자가 없어요");
   else {

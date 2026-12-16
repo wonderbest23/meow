@@ -51,7 +51,7 @@ rule("1) 값 표 한 곳 — 모든 값에 출처 · 화면 CSS 는 표의 변�
   // 12-12-a 의 잰 값 그대로(사람이 다시 볼 수 있게 몇 개를 박아 둔다)
   const v = (group: string, name: string) => (MEASURED[group] as Record<string, { v: unknown }>)[name].v;
   assert.deepEqual([v("head", "circle"), v("box", "height"), v("box", "tile"), v("pills", "height"), v("pills", "gap"), v("row", "pitch"), v("row", "icon"), v("search", "height"), v("search", "side"), v("search", "bottom"), v("group", "rowsPerGroup")], [44, 60, 36, 29, 8, 59, 40, 56, 32, 40, 3]);
-  assert.equal(vars["--apps-row-pitch"], "59px"); assert.equal(vars["--apps-head-titleWeight"], "500"); assert.equal(vars["--apps-group-rowsPerGroup"], "3");
+  assert.equal(vars["--apps-row-pitch"], "59px"); assert.equal(vars["--apps-head-titleWeight"], "700"); assert.equal(vars["--apps-group-rowsPerGroup"], "3");
   const css = read("app/plan/my/apps/apps.module.css");
   for (const used of css.matchAll(/var\((--apps-[A-Za-z0-9-]+)\)/g)) assert.ok(used[1] in vars, `CSS 가 표에 없는 변수 ${used[1]} 를 쓴다`);
   const body = css.replace(/\/\*[\s\S]*?\*\//g, "");
