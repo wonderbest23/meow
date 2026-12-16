@@ -6,12 +6,39 @@
  *   [대입] 묶음 라벨(내 사업 · 결제 내역 · 동의 — 참고 앱 내 계정에는 없는 묶음) = 내 설정 묶음 라벨 실측 14 회색(--ui-group) · 라벨 → 카드 8 · 왼쪽은 카드 글과 같은 20
  *          줄 아래 회색 한 줄 14(--ui-sub) = 같은 화면 스위치 카드 설명 실측 14
  * 글자 크기는 rem(글자 크기 설정을 따른다 — font-scale-s1 시험). 1rem = 16px 에서 실측 값 그대로. 색은 토큰만(어두운 화면은 토큰이 바꾼다).
+ * 2차 시안(사장님 2026-12-16 — 우리가 정한 값 lib/look/sub-v2-account.json · 규칙 시험 scripts/rule-sub-v2-account.test.ts):
+ *   흰 바탕(틀 tone=white) · 강조색 파랑 하나(--v2-accent: 흰 바탕 위 짙은 파랑, 어두운 화면은 --ui-blue) · 옅은 파란 기운 면 · 카드는 가는 선.
+ *   프로필 구역(얼굴 원 + 이름 · 이메일 · 전화번호) → 이용 상태 띠 → 요약 카드 둘(.pair) → 동의 목록(제목 띠). 줄 안쪽 치수(위 실측)는 그대로.
  * 단추 · 입력칸 · 빈 화면 모양은 공용 부품(AppButton · TextArea · EmptyState)이 정한다 — 단추 자리 클래스는 자리만.
  */
 .page { display: grid; align-content: start; min-width: 0; color: var(--ui-ink); }
+.page { --v2-accent: color-mix(in srgb, var(--ui-blue) 68%, black); }
+:global(html[data-app-theme="dark"]) .page { --v2-accent: var(--ui-blue); }
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* 프로필 구역 — 가운데 정렬: 얼굴 원 → 이름 → 이메일(+ 복사) → 전화번호 → 이용 상태 띠(폭 가득) */
+.profile { display: grid; justify-items: center; gap: .25rem; min-width: 0; padding-top: .25rem; text-align: center; scroll-margin-top: 16px; }
+.face { display: grid; place-items: center; box-sizing: border-box; width: 72px; height: 72px; margin-bottom: .625rem; border-radius: 50%; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--v2-accent); }
+.profileRow { display: grid; justify-items: center; min-width: 0; max-width: 100%; }
+.profileLine { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; max-width: 100%; margin: 0; }
+.profileValue { min-width: 0; color: var(--ui-ink); font-size: 1.0625rem; font-weight: 700; line-height: 1.5rem; overflow-wrap: anywhere; }
+.profileRow[data-profile-line=name] .profileValue { font-size: 1.1875rem; line-height: 1.625rem; }
+.profileRow[data-profile-line=name] ~ .profileRow[data-profile-line=email] .profileValue,
+.profileRow[data-profile-line=phone] .profileValue { color: var(--ui-sub); font-size: .9375rem; font-weight: 400; line-height: 1.375rem; }
+.profileNotice { margin: 0; color: var(--ui-sub); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+.usage { display: flex; align-items: center; justify-self: stretch; gap: .5rem; box-sizing: border-box; min-width: 0; min-height: 2.75rem; margin: 1rem 0 0; padding: .625rem 1rem; border-radius: 14px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--ui-ink); font-size: .9375rem; font-weight: 600; line-height: 1.375rem; text-align: left; word-break: keep-all; overflow-wrap: anywhere; }
+.usage svg { flex: none; color: var(--v2-accent); }
+.usage[data-tone=danger] { background: var(--ui-soft); color: var(--ui-danger-text); }
+.usage[data-tone=danger] svg { color: var(--ui-danger-text); }
+
+/* 내 사업 · 결제 내역 — 줄 목록이 없으면 요약 카드 둘을 나란히(큰 글씨 · 좁은 폭에서는 한 줄에 하나), 목록이 있으면 폭을 다 쓴다 */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; margin-top: 1.25rem; }
+.pair[data-split] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: stretch; }
+.pair > .group { margin-top: 0; }
+.pair:not([data-split]) > .group + .group { margin-top: .75rem; }
 
 /* 카드 · 줄 */
-.card { min-width: 0; overflow: hidden; border-radius: 20px; background: var(--ui-card); }
+.card { box-sizing: border-box; min-width: 0; overflow: hidden; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); }
 .rowWrap { position: relative; display: grid; min-width: 0; }
 .rowWrap + .rowWrap::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px; height: 1px; background: var(--ui-hair); pointer-events: none; }
 .row { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-width: 0; min-height: 3.25rem; padding: .5rem 1rem .5rem 1.25rem; color: var(--ui-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
@@ -30,10 +57,29 @@ a.row:active { background: var(--ui-soft); }
 .rowHint { color: var(--ui-sub); font-size: .8125rem; line-height: 1.5; white-space: nowrap; }
 .notice { margin: 0; padding: 1rem 1.25rem; color: var(--app-danger); font-size: .875rem; line-height: 1.6; }
 
-/* 묶음 — 앞 카드 → 라벨 32 · 라벨 → 카드 8 */
+/* 묶음 — 앞 카드 → 라벨 32 · 라벨: 짙은 파란 선 아이콘 + 굵은 이름(2차 시안) */
 .group { display: grid; min-width: 0; margin-top: 2rem; scroll-margin-top: 16px; }
-.groupLabel { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 .5rem; padding-inline: 1.25rem; color: var(--ui-group); font-size: .875rem; font-weight: 400; line-height: 1.125rem; }
-.groupAside { color: var(--ui-group); font-size: .8125rem; }
+.groupLabel { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 0 .625rem; padding-inline: .25rem; color: var(--ui-ink); font-size: 1rem; font-weight: 700; line-height: 1.375rem; word-break: keep-all; }
+.groupIcon { display: grid; flex: none; color: var(--v2-accent); }
+.groupAside { margin-left: auto; color: var(--ui-sub); font-size: .8125rem; font-weight: 400; white-space: nowrap; }
+/* 요약 카드 — 아이콘 → 이름 → (공용 빈 화면의) 한 줄 안내 → 단추. 공용 빈 화면은 자리만 왼쪽으로 붙이고 그림은 카드 아이콘과 겹치지 않게 뺀다 */
+.group[data-look=summary] { align-content: start; box-sizing: border-box; padding: 1rem; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); }
+.group[data-look=summary] > .groupLabel { flex-direction: column; align-items: flex-start; gap: .5rem; margin-bottom: .25rem; padding-inline: 0; }
+.group[data-look=summary] :global([data-empty-state][data-empty-state][data-size=compact]) { align-items: flex-start; padding: 0; text-align: left; }
+.group[data-look=summary] :global([data-empty-state] [data-empty-part=icon][data-empty-part][data-empty-part]) { display: none; }
+.group[data-look=summary] :global([data-empty-state] [data-empty-part=actions][data-empty-part][data-empty-part]) { justify-content: flex-start; max-width: 100%; }
+/* 요약 카드 안 단추는 칸 폭을 다 쓰는 한 줄 — 두 줄로 꺾이지 않는다(칸이 10rem 보다 좁아지면 카드가 한 줄씩 쌓인다) */
+.group[data-look=summary] :global([data-empty-state] [data-empty-part=actions][data-empty-part][data-empty-part]) { width: 100%; }
+.group[data-look=summary] :global([data-empty-state] [data-empty-part=actions][data-empty-part][data-empty-part]) > * { width: 100%; padding-inline: .5rem; font-size: .875rem; white-space: nowrap; }
+.group[data-look=summary] > .notice { padding: 0; }
+/* 동의 — 제목 띠(옅은 파란 기운) 아래 가는 선으로 나눈 줄 목록. 줄 · 단추 부품(components/account-consents · ai-consent)은 그대로 두고 이 화면에서만 모양을 맞춘다 */
+.group[data-me-group=me-consents] { overflow: hidden; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); }
+.group[data-me-group=me-consents] > .groupLabel { margin: 0; padding: .75rem 1.25rem; border-bottom: 1px solid var(--ui-hair); background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+.group[data-me-group=me-consents] :global([data-account-consents]) { gap: 0; }
+.group[data-me-group=me-consents] :global(:is([data-consent-kind], [data-ai-consent-setting])) { border-radius: 0; background: transparent; }
+.group[data-me-group=me-consents] :global([data-consent-kind] + [data-consent-kind]) { border-top: 1px solid var(--ui-hair); }
+.group[data-me-group=me-consents] :global(:is([data-consent-action], [data-ai-consent-withdraw], [data-ai-consent-open])) { box-sizing: border-box; min-height: 2.75rem; border: 1px solid var(--ui-hair); background: var(--ui-card); }
+.group[data-me-group=me-consents] :global(:is([data-consent-action], [data-ai-consent-withdraw], [data-ai-consent-open]):focus-visible) { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 
 /* 계정 정리 — 카드 밖 글자 줄(실측: 마지막 카드 → 16, 줄 35, 사이 8) */
 .plainGroup { display: grid; gap: .5rem; min-width: 0; margin-top: 1rem; }
@@ -43,7 +89,7 @@ a.row:active { background: var(--ui-soft); }
 .plainRow:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .plainRow.plainDanger { color: var(--ui-danger-text); }
 /* 탈퇴 확인 칸 — 같은 흰 카드로 펼친다 */
-.plainCard { display: grid; gap: .5rem; min-width: 0; padding: 1rem 1.25rem 1.25rem; border-radius: 20px; background: var(--ui-card); }
+.plainCard { display: grid; gap: .5rem; min-width: 0; padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); }
 .plainCardTitle { margin: 0; color: var(--ui-danger-text); font-size: 1.0625rem; line-height: 1.375rem; }
 .plainCardNote { margin: 0; color: var(--ui-sub); font-size: .875rem; line-height: 1.4; }
 

@@ -2,7 +2,8 @@
  * 화면 규칙 — 대화 상대 프로필 3칸(한 일 · 예약한 작업 · 기억). 값은 lib/measured/registry.json profile/*(화면 ai-profile) · 소스 쪽은 scripts/talk-profile-tabs.test.ts.
  * 휴대폰 폭(375)에서만 — 1440 은 같은 화면을 휴대폰 틀 안에 그린다. 합성 운영자(syn-1)로 들어가 AI 동의를 넣고 시작한다(가짜 AI 만 — 실제 AI 없음).
  *   들어가는 길   ☰ 메뉴 한 줄 → 프로필 · 첫 칸(한 일)이 골라져 있다
- *   한 일         빈 화면(그림 · 제목 · 설명 두 줄 · 검정 알약 → 대화) → 예약이 한 번 돈 뒤에는 날짜 묶음 + 카드
+ *   한 일         빈 화면 = 2차 시안(사장님 2026-12-16 — 우리가 정한 값 lib/look/sub-v2-help.json, 참고 앱 실측 아님): 제목 · 설명 → 맡길 수 있는 일 카드 셋(누르면 대화 초안) → 파란 단추(→ 대화)
+ *                 → 예약이 한 번 돈 뒤에는 날짜 묶음 + 카드
  *   예약한 작업    예약이 없으면 대화로 하나(가짜 AI 초안 → [예약하기]) → 카드 · 스위치. 스위치를 끄면 '멈춤' 묶음으로 옮겨 가고 줄은 하는 때만 → 새로 열어도 꺼짐 → 다시 켬
  *                 묶음 제목 옆 + → 대화 입력창에 초안만(보내지 않음)
  *   상세          이름 · ⋮ 원 · 흰 카드 → ⋮ 메뉴 세 줄(고치기 · 멈추기 · 지우기 — 지우기만 빨강)
@@ -16,6 +17,10 @@
  */
 import { screenEntries } from "../../lib/measured/index.mjs";
 import { SEEN_TEXT } from "../ui-rules-seen-text.mjs";
+import { readFileSync } from "node:fs";
+
+/** 한 일 빈 화면(2차 시안)의 우리 값 — 소스 쪽은 scripts/rule-sub-v2-help.test.ts */
+const HELP = JSON.parse(readFileSync(new URL("../../lib/look/sub-v2-help.json", import.meta.url), "utf8"));
 
 /** 고치기 먼저 말의 첫 말풍선에 늘 있는 말(lib/talk/profile-view.ts scheduleEditText) — 말풍선은 그린 글이라 보이는 글(SEEN_TEXT)로 찾는다(scripts/rule-screen-rule-seen-text.test.ts) */
 const EDIT_FIRST = "하도록 되어 있어요";
@@ -27,6 +32,7 @@ for (const e of screenEntries("ai-profile")) {
   const [group, key] = e.id.slice("profile/".length).split(".");
   (M[group] ??= {})[key] = e.value;
 }
+M.help = HELP;
 
 /* 브라우저 안에서 잰다 — 찾은 어긋남을 한 줄씩 돌려준다 */
 function measure(M, kind) {
@@ -35,15 +41,24 @@ function measure(M, kind) {
   const back = q("[data-talk-profile-back]");
   const top = back ? box(back).top : 0, mid = (el) => { const r = box(el); return r.top + r.height / 2 - top; };
   if (kind === "done") {
-    const D = M.done, on = q("[data-talk-profile-segment] [aria-selected=true]"), art = q("[data-profile-done-art]"), t = q("[data-profile-done-title]"), x = q("[data-profile-done-text]"), b = q("[data-profile-done-button]");
+    // 2차 시안(2026-12-16): 그림 하나 대신 맡길 수 있는 일 카드 셋 + 파란 단추. 값은 M.help(lib/look/sub-v2-help.json) — 참고 앱 실측(M.done)은 기억 칸 빈 화면의 CSS 를 소스 시험이 본다
+    const H = M.help, P = H.profile, px = (v) => parseFloat(v), side = back ? box(back).left : 0 /* 화면 좌우 여백 = ← 원의 왼쪽 */, on = q("[data-talk-profile-segment] [aria-selected=true]"), t = q("[data-profile-done-title]"), x = q("[data-profile-done-text]"), b = q("[data-profile-done-button]"), cards = all("[data-profile-done] [data-profile-ask]");
     if (!on || on.getAttribute("data-talk-profile-tab") !== "done") out.push("들어왔을 때 고른 칸이 한 일이 아니에요(" + (on && on.getAttribute("data-talk-profile-tab")) + ")");
-    if (!art || !t || !x || !b) { out.push("한 일 빈 화면(그림 · 제목 · 설명 · 단추) 중 없는 것이 있어요"); return out; }
-    const a = box(art);
-    if (!near(a.width, D.artWidth) || !near(a.height, D.artHeight) || !near(a.top - top, D.artTopFromTop, 2) || !near(a.left + a.width / 2, W / 2)) out.push("그림 " + a.width + "×" + a.height + " · 위 " + Math.round(a.top - top) + " ≠ " + D.artWidth + "×" + D.artHeight + " · " + D.artTopFromTop + " · 가운데");
-    if (cs(t).fontSize !== D.titleSize + "px" || cs(t).color !== rgb(D.titleColor) || !near(box(t).top - a.bottom, D.artToTitle, 1)) out.push("제목 " + cs(t).fontSize + " · " + cs(t).color + " · 그림에서 " + Math.round(box(t).top - a.bottom));
-    if (cs(x).fontSize !== D.textSize + "px" || cs(x).color !== rgb(D.textColor) || !near(box(x).height, 2 * D.textLine, 1.5) || cs(x).textAlign !== "center") out.push("설명 " + cs(x).fontSize + " · " + cs(x).color + " · 높이 " + box(x).height + " — 가운데 두 줄이 아니에요");
+    if (!t || !x || !b) { out.push("한 일 빈 화면(제목 · 설명 · 단추) 중 없는 것이 있어요"); return out; }
+    if (q("[data-profile-done] [data-profile-done-art]")) out.push("한 일 빈 화면에 예전 그림이 남아 있어요");
+    if (cards.map((card) => card.getAttribute("data-profile-ask")).join() !== P.asks.join()) out.push("맡길 수 있는 일 카드가 " + P.asks.join(" · ") + " 차례가 아니에요(" + cards.map((card) => card.getAttribute("data-profile-ask")).join() + ")");
+    const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;color:" + H.accentValue + ";background:" + H.tint; q("[data-profile-done]").appendChild(probe);
+    const accent = cs(probe).color, tint = cs(probe).backgroundColor; probe.remove();
+    for (const card of cards) {
+      const r = box(card), ask = card.getAttribute("data-profile-ask"), icon = card.querySelector("span[aria-hidden=true]"), ib = icon && box(icon);
+      if (card.getAttribute("href") !== "/plan/talk?ask=" + ask) out.push("카드 " + ask + " 가 대화 초안으로 가지 않아요(" + card.getAttribute("href") + ")");
+      if (r.height < px(P.cardMin) - 0.5 || r.height < px(H.tap) || !near(r.left, side) || !near(W - r.right, side) || cs(card).borderTopLeftRadius !== P.cardRadius || !(parseFloat(cs(card).borderTopWidth) > 0)) out.push("카드 " + ask + " " + r.width + "×" + r.height + " · 모서리 " + cs(card).borderTopLeftRadius);
+      if (!ib || !near(ib.width, px(P.icon)) || !near(ib.height, px(P.icon)) || cs(icon).backgroundColor !== tint || cs(icon).color !== accent) out.push("카드 " + ask + " 아이콘 칸 " + (ib && ib.width) + " · " + (icon && cs(icon).backgroundColor) + " · " + (icon && cs(icon).color));
+      if (card.scrollWidth > card.clientWidth + 1) out.push("카드 " + ask + " 글이 칸 밖으로 넘쳐요");
+    }
+    if (cards.length && !(box(t).bottom <= box(x).top + 1 && box(x).bottom <= box(cards[0]).top && box(cards[cards.length - 1]).bottom <= box(b).top)) out.push("제목 → 설명 → 카드 → 단추 차례가 아니에요");
     const r = box(b);
-    if (!near(r.height, D.button) || r.width < D.buttonWidth - 0.5 || cs(b).backgroundColor !== rgb(D.buttonColor) || cs(b).color !== rgb(D.buttonTextColor) || cs(b).fontSize !== D.buttonText + "px" || !near(r.top - box(x).bottom, D.textToButton, 1) || !near(r.left + r.width / 2, W / 2)) out.push("단추 " + r.width + "×" + r.height + " · " + cs(b).backgroundColor);
+    if (!near(r.height, px(P.button)) || !near(r.left, side) || !near(W - r.right, side) || cs(b).backgroundColor !== accent || cs(b).color !== "rgb(255, 255, 255)" || cs(b).borderTopLeftRadius !== P.buttonRadius) out.push("단추 " + r.width + "×" + r.height + " · " + cs(b).backgroundColor + " · " + cs(b).color);
     if (b.getAttribute("href") !== "/plan/talk") out.push("단추가 대화로 가지 않아요(" + b.getAttribute("href") + ")");
     return out;
   }

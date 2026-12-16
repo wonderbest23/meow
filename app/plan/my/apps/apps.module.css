@@ -1,17 +1,18 @@
 /*
  * 앱 · 서비스 연결 · 연결 상세 — 값은 모두 lib/connect/apps-measured.json 의 CSS 변수(--apps-<묶음>-<이름>, 화면 맨 바깥에 appsLookVars() 로 건다).
  * 여기에는 그 값끼리의 계산만 둔다(예: 머리 가운데 → 첫 아이콘 위끝 29 = 머리 줄 반 + 사이 + 줄 안 위 여백). 새 실측이 오면 JSON 만 고친다.
+ * 목록 화면의 새 모양(검색 칸 위 · 파란 띠 · 세 칸 타일)은 아래 .v2 묶음 — 우리가 정한 값(lib/look/sub-v2-apps.json).
  */
 .screen { box-sizing: border-box; min-height: 100dvh; padding: var(--apps-head-top) 0 calc(var(--apps-search-bottom) + var(--apps-search-height) + var(--apps-search-bottom) + env(safe-area-inset-bottom)); background: var(--apps-page-background); color: var(--apps-head-titleColor); }
 
 /* 머리줄 — ← · 가운데 제목 · + (원 44, 좌우 16) */
 .head { display: grid; grid-template-columns: var(--apps-head-circle) minmax(0, 1fr) var(--apps-head-circle); align-items: center; column-gap: var(--apps-head-titleGap); padding: 0 var(--apps-head-side); }
 .circle { display: grid; place-items: center; box-sizing: border-box; width: var(--apps-head-circle); height: var(--apps-head-circle); margin: 0; padding: 0; border: 1px solid var(--apps-head-ring); border-radius: 50%; background: var(--apps-page-background); color: var(--apps-head-iconColor); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.circle:focus-visible, .box:focus-visible, .pill:focus-visible, .row:focus-visible, .connected:focus-visible, .all:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.circle:focus-visible, .box:focus-visible, .pill:focus-visible, .row:focus-visible, .cell:focus-visible, .connected:focus-visible, .all:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .headIcon { width: var(--apps-head-icon); height: var(--apps-head-icon); }
 .title { overflow: hidden; margin: 0; color: var(--apps-head-titleColor); font-size: var(--apps-head-titleSize); font-weight: var(--apps-head-titleWeight); line-height: 1.3; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 
-/* 보안 안내 상자 — 60 · r20 · 자물쇠 타일 36 */
+/* 보안 안내 띠 — 60 · r20 · 자물쇠 타일 36(바탕 · 위 여백은 아래 .v2) */
 .box { display: flex; align-items: center; box-sizing: border-box; height: var(--apps-box-height); margin: var(--apps-box-top) var(--apps-box-side) 0; padding: 0 var(--apps-box-tileLeft); border-radius: var(--apps-box-radius); background: var(--apps-box-background); color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .boxTile { display: grid; flex: none; place-items: center; width: var(--apps-box-tile); height: var(--apps-box-tile); border-radius: var(--apps-box-tileRadius); background: var(--apps-box-tileBackground); color: var(--apps-box-tileIconColor); }
 .boxIcon { width: var(--apps-box-tileIcon); height: var(--apps-box-tileIcon); }
@@ -41,7 +42,7 @@
 .group { display: grid; margin: 0; }
 .groupHead + .row { margin-top: calc(var(--apps-group-headToIcon) - var(--apps-group-headLine) / 2 - (var(--apps-row-pitch) - var(--apps-row-icon)) / 2); }
 
-/* 앱 줄 — 59 간격 · 아이콘 40 r10 · 글 68 에서 · 오른쪽 + 24 · 구분선 없음 */
+/* 앱 줄(찾는 중 · 문자 · 전자서명 묶음) — 59 간격 · 아이콘 40 r10 · 글 68 에서 · 오른쪽 + 24 · 구분선 없음 */
 .row { display: grid; grid-template-columns: var(--apps-row-icon) minmax(0, 1fr) var(--apps-row-plus); align-items: center; column-gap: calc(var(--apps-row-textLeft) - var(--apps-row-side) - var(--apps-row-icon)); box-sizing: border-box; width: 100%; height: var(--apps-row-pitch); margin: 0; padding: 0 var(--apps-row-plusRight) 0 var(--apps-row-side); border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .rowText { display: grid; min-width: 0; }
 .rowText b, .rowText span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -56,14 +57,46 @@
 .tileAsk svg { width: var(--apps-row-plus); height: var(--apps-row-plus); }
 .tile_face { display: grid; place-items: center; box-sizing: border-box; width: var(--apps-group-face); height: var(--apps-group-face); border: var(--apps-group-faceRingWidth) solid var(--apps-group-faceRing); border-radius: 50%; background: var(--apps-row-iconBackground); color: var(--apps-row-nameColor); font-size: var(--apps-group-faceText); font-weight: var(--apps-row-iconWeight); line-height: 1; }
 
-/* 떠 있는 검색 — 56 알약 · 좌우 32 · 아래 40 */
-.search { position: fixed; right: var(--apps-search-side); bottom: calc(var(--apps-search-bottom) + env(safe-area-inset-bottom)); left: var(--apps-search-side); z-index: 5; display: flex; align-items: center; box-sizing: border-box; height: var(--apps-search-height); padding: 0 var(--apps-search-iconLeft); border-radius: 999px; background: var(--apps-search-background); box-shadow: var(--apps-search-shadow); }
+/* 검색 칸 — 머리줄 바로 아래(자리 · 높이 · 모서리는 아래 .v2). 돋보기 16 · 글 17 은 실측 그대로 */
+.search { display: flex; align-items: center; box-sizing: border-box; padding: 0 var(--apps-search-iconLeft); }
 .searchIcon { flex: none; width: var(--apps-search-icon); height: var(--apps-search-icon); color: var(--apps-search-iconColor); }
 /* 글 17(실측) — 전역 휴대폰 입력칸 16 고정(확대 방지, app/globals.css)보다 크니 확대 없이 실측 값을 지킨다 */
 .search input { flex: 1; min-width: 0; height: 100%; margin: 0 0 0 calc(var(--apps-search-textLeft) - var(--apps-search-iconLeft) - var(--apps-search-icon)); padding: 0; border: 0; outline: 0; background: transparent; color: var(--apps-row-nameColor); font: inherit; font-size: max(var(--apps-search-size), 1rem) !important; -webkit-appearance: none; appearance: none; }
 .search input::placeholder { color: var(--apps-search-placeholder); opacity: 1; }
 .search input::-webkit-search-cancel-button { -webkit-appearance: none; }
 .search:focus-within { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+
+/* 세 칸 타일(분류 묶음 · '연결됨' 보기) — 앱 칸 + 아래 이름(가운데 · 줄바꿈), 오른쪽 위에 파란 체크(연결됨) / +(연결 전). 칸 높이는 묶지 않는다(큰 글씨에서 늘어난다) */
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--v2-grid-gap); padding: 0 var(--apps-row-side); }
+.groupHead + .grid { margin-top: var(--v2-grid-top); }
+.tiles + .group { margin-top: var(--v2-group-gap); }
+.cell { position: relative; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; min-width: 0; min-height: var(--v2-cell-min); padding: var(--v2-cell-pad); border: var(--v2-hair); border-radius: var(--v2-cell-radius); background: none; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.cell > .tile_row { flex: none; }
+.cellName { max-width: 100%; margin-top: var(--v2-name-top); color: var(--apps-row-nameColor); font-size: var(--v2-name-size); font-weight: 400; line-height: 1.3; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.cellDone { position: absolute; top: var(--v2-badge-inset); right: var(--v2-badge-inset); display: grid; place-items: center; width: var(--v2-badge); height: var(--v2-badge); border-radius: 50%; background: var(--v2-fill); color: white; }
+.cellDone svg { width: var(--v2-badge-icon); height: var(--v2-badge-icon); }
+.cellPlus { position: absolute; top: var(--v2-badge-inset); right: var(--v2-badge-inset); width: var(--v2-plus); height: var(--v2-plus); color: var(--apps-row-plusColor); }
+
+/*
+ * 새 모양(사장님 2026-12-16 2차 시안) — 목록 화면(AppsScreen)만. 값은 우리가 정한 것(lib/look/sub-v2-apps.json, 규칙 시험 scripts/rule-sub-v2-apps.test.ts).
+ * 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 옅은 파란 띠 · 가는 선. 머리줄 · 줄 모양 · 연결 상세는 위 값 표 그대로.
+ * 파란 글(--v2-accent)은 밝은 화면에서 짙게(흰 바탕 대비), 어두운 화면에서는 --ui-blue 그대로. 체크 바탕(--v2-fill)은 두 화면 모두 짙은 파랑(흰 체크).
+ */
+.v2 { --v2-tint: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); --v2-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --v2-fill: color-mix(in srgb, var(--ui-blue) 68%, black); --v2-hair: 1px solid var(--ui-hair);
+  --v2-end: 32px; --v2-search-top: 16px; --v2-search-height: 44px; --v2-search-radius: 12px; --v2-grid-top: 12px; --v2-grid-gap: 10px; --v2-group-gap: 24px;
+  --v2-cell-radius: 16px; --v2-cell-min: 104px; --v2-cell-pad: 16px 6px 12px; --v2-name-top: 8px; --v2-name-size: 14px; --v2-badge: 20px; --v2-badge-inset: 6px; --v2-badge-icon: 12px; --v2-plus: 16px;
+  padding-bottom: calc(var(--v2-end) + env(safe-area-inset-bottom)); background: var(--ui-card); }
+.v2 .search { position: static; height: var(--v2-search-height); margin: var(--v2-search-top) var(--apps-search-side) 0; border-radius: var(--v2-search-radius); background: var(--ui-page); box-shadow: none; }
+.v2 .box { margin-top: var(--apps-box-top); background: var(--v2-tint); }
+.v2 .boxTile { background: var(--ui-card); color: var(--v2-accent); }
+.v2 .pill[aria-selected=true] { background: var(--v2-tint); color: var(--v2-accent); }
+.v2 .tile_row { background: var(--v2-tint); color: var(--v2-accent); }
+/* 어두운 화면 — 바탕이 토큰을 따라 어두워지니 글 · 머리줄 원 · 칩도 토큰으로(밝은 화면 값은 위 그대로) */
+:global(html[data-app-theme="dark"]) .v2 { --v2-accent: var(--ui-blue); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .v2 .title, :global(html[data-app-theme="dark"]) .v2 .groupTitle, :global(html[data-app-theme="dark"]) .v2 .cellName, :global(html[data-app-theme="dark"]) .v2 .rowText b, :global(html[data-app-theme="dark"]) .v2 .boxText b, :global(html[data-app-theme="dark"]) .v2 .search input { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .v2 .circle { border-color: var(--ui-hair); background: var(--ui-card); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .v2 .pill { background: var(--ui-page); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .v2 .pill[aria-selected=true] { background: var(--v2-tint); color: var(--v2-accent); }
 
 /* 연결 상세(대입 — 못 본 화면: 값의 출처는 JSON 의 detail · dialog) */
 .detailTop { display: grid; grid-template-columns: var(--apps-detail-head) minmax(0, 1fr); align-items: center; column-gap: calc(var(--apps-row-textLeft) - var(--apps-row-side) - var(--apps-row-icon)); margin: var(--apps-detail-headTop) var(--apps-row-side) 0; }

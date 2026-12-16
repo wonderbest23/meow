@@ -519,7 +519,7 @@ async function main() {
     assert.match(page, /gate\.sees && scheduleEnabled\(\) \? await noticeSettingsServer\(\)\.read\(identity\.ownerHash\)/);
     assert.match(page, /<WorkAlerts initial=\{workAlerts\}>\{scheduleAlerts !== null \? <ScheduleAlertSwitch initial=\{scheduleAlerts\} \/> : null\}<\/WorkAlerts>/, "같은 묶음 안의 한 줄(묶음 사이 간격이 실측대로)");
     const row = read("app/plan/my/ScheduleAlertSwitch.tsx");
-    assert.match(row, /className=\{styles\.pill\}/, "같은 화면의 실측 알약 줄 모양");
+    assert.match(row, /className=\{styles\.v2Row\}/, "같은 화면의 줄 모양(2차 시안 2026-12-16 · lib/look/sub-v2-my.json — 예전에는 실측 알약 줄)");
     assert.match(row, /JSON\.stringify\(\{ system_owned_actions: next \}\)/);
   });
 

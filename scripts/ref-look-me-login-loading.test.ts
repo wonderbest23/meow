@@ -52,7 +52,9 @@ assert.match(read("app/plan/me/page.tsx"), /<TalkLoginGate line=\{SIDE_LOGIN_LIN
 
 // 3) 내 계정 — 하위 화면 틀 + 흰 카드 줄
 const me = read("app/plan/me/page.tsx");
-assert.match(me, /<SubScreen id="me" title=\{ME_TITLE\} tone="gray">/, "내 계정이 하위 화면 틀이 아니다");
+// 바탕은 2차 시안(사장님 2026-12-16 — 우리가 정한 값 lib/look/sub-v2-account.json, 규칙 시험 scripts/rule-sub-v2-account.test.ts)에서 흰색으로 바뀌었다. 틀(하위 화면) · 줄 안쪽 실측 값은 그대로
+const meTone = String(JSON.parse(read("lib/look/sub-v2-account.json")).me.tone);
+assert.match(me, new RegExp(`<SubScreen id="me" title=\\{ME_TITLE\\} tone="${meTone}">`), "내 계정이 하위 화면 틀이 아니다");
 assert.doesNotMatch(uncomment(read("app/plan/me/layout.tsx")), /AppFrame/, "예전 설정 틀이 남았다");
 for (const id of ["me-info", "me-business", "me-payments", "me-consents", "me-danger"]) assert.match(me, new RegExp(`id="${id}"`), `#${id} 자리가 없다`);
 assert.match(me, /<LogoutRow look="plain" \/>/, "로그아웃은 카드 밖 글자 줄");

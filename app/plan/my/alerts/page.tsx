@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { Bell, ChevronRight, Headset, MessageSquareText, type LucideIcon } from "lucide-react";
 import { TalkSideLogin } from "../../../../components/talk-side-screen";
 import { ALERT_LINKS, MY_SUB_SCREENS } from "../../../../lib/prefs/settings-menu";
 import { serverWorkPrefsStore, workNoticeOwner } from "../../../../lib/prefs/work-notice-prefs-server";
@@ -18,16 +18,20 @@ import { t } from "../../../../lib/i18n";
 import { TALK_PARTNER } from "../../talk/talk-partner";
 import styles from "../my.module.css";
 
+/** 아래 링크 줄의 앞 아이콘(ALERT_LINKS 의 id) — 표에 줄이 늘어 여기 없으면 종 모양 */
+const LINK_ICONS: Record<string, LucideIcon> = { "stage-alerts": MessageSquareText, "support-badge": Headset };
+
 export const metadata: Metadata = { title: t("ko", "alerts.meta", { name: TALK_PARTNER }) };
 export const dynamic = "force-dynamic";
 
 /*
- * 내 설정 › 알림 — 참고 앱 알림 설정 화면 실측(2-7-3): 흰 바탕 · 줄마다 따로 떨어진 알약 · 오른쪽 스위치 · 아래 가운데 설명.
+ * 내 설정 › 알림 — 2차 시안(사장님 2026-12-16 · 값 lib/look/sub-v2-my.json · 규칙 시험 scripts/rule-sub-v2-my.test.ts): 흰 바탕 · '알림 받기' 대표 카드 · 묶음 이름 + 선으로 나눈 줄 · 오른쪽 스위치.
+ *   예전 모양은 참고 앱 알림 설정 화면 실측(2-7-3 — 줄마다 따로 떨어진 알약 · 아래 가운데 설명).
  * 묶음 차례 — 맨 위: 앱 안에서 운영체제 알림이 꺼져 있으면 안내 줄 + 알림 설정 바로가기(AlertsOffNotice — 작업표 04-L145, 운영자 + PUSH_ENABLED).
  *   ① 알림 종류 다섯 줄(알림 받기 · 친구 신청 · 친구 신청 수락 · 다른 AI 와의 대화 · 아침 인사 — 2026-12-06 참고 앱 행동 표 [알림 설정]과 같은 칸, 문구는 우리 말 · AlertKinds).
  *      기기 알림이 꺼져 있어도 · 손님 누구나 줄과 저장이 있다(이 기기 저장 — lib/prefs/alert-kinds.ts)
  *   ② 대신 하는 일 알림 스위치 셋(우리에게만 있는 설정) + 예약한 일 알림(참고 앱 system_owned_actions 칸 · 운영자 + 스위치일 때만)
- *   ③ 이미 있는 설정 화면으로 가는 알약(진행 단계 안내 문자 · 상담 답변 숫자).
+ *   ③ 이미 있는 설정 화면으로 가는 꺾쇠 줄(진행 단계 안내 문자 · 상담 답변 숫자).
  */
 export default async function AlertsPage() {
   const gate = await talkPageGate();
@@ -41,14 +45,21 @@ export default async function AlertsPage() {
     {gate.sees && pushEnabled() ? <AlertsOffNotice /> : null}
     <AlertKinds />
     <WorkAlerts initial={workAlerts}>{scheduleAlerts !== null ? <ScheduleAlertSwitch initial={scheduleAlerts} /> : null}</WorkAlerts>
-    <div className={styles.pills}>
-      {ALERT_LINKS.map((link) => <div key={link.id} className={styles.pillItem}>
-        <Link className={styles.pill} href={link.href} aria-describedby={`my-alert-${link.id}`} data-my-alert-link={link.id}>
-          <span className={styles.pillLabel}>{link.label}</span>
-          <ChevronRight className={styles.chev} size={20} aria-hidden="true" />
-        </Link>
-        <p id={`my-alert-${link.id}`} className={styles.pillNote}>{link.line}</p>
-      </div>)}
-    </div>
+    <section className={`${styles.v2} ${styles.v2Group}`} aria-labelledby="my-alert-group-more" data-my-alert-links="">
+      <h2 id="my-alert-group-more" className={styles.v2GroupLabel}>{t("ko", "alerts.group.more")}</h2>
+      <div className={styles.v2List}>
+        {ALERT_LINKS.map((link) => {
+          const Icon = LINK_ICONS[link.id] ?? Bell;
+          return <Link key={link.id} className={styles.v2Row} href={link.href} aria-describedby={`my-alert-${link.id}`} data-my-alert-link={link.id}>
+            <Icon className={styles.v2Icon} aria-hidden="true" />
+            <span className={styles.v2Text}>
+              <span className={styles.v2Title}>{link.label}</span>
+              <span id={`my-alert-${link.id}`} className={styles.v2Line}>{link.line}</span>
+            </span>
+            <ChevronRight className={styles.v2Chev} aria-hidden="true" />
+          </Link>;
+        })}
+      </div>
+    </section>
   </SubScreen>;
 }

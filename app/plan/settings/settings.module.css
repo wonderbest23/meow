@@ -1,25 +1,44 @@
 /*
  * 계정 설정 목록 · 환경설정 · 보안 · 기기 및 앱(lovable 구조 3단계) — 자리만. 행 카드 모양은 components/settings-row.
- * 휴대폰 목록(시안 MSettings, lovable 실측 2026-11-01): 검색 32 r8(머리 아래 16, 글자 16) → 목록(화면 좌우 12) 48px r8 · 안쪽 12 · 아이콘 20 · 16px
+ * 휴대폰 목록: 검색 32 r8(머리 아래 16, 글자 16 — lovable 실측 2026-11-01)은 그대로, 목록 모양은 2차 시안(아래 휴대폰 묶음 머리 주석).
  * 묶음은 PC 왼쪽 설정 메뉴와 같다(계정 · 알림·도움) + 보안·기기. 예전 맨 아래 꽉 찬 '사업 설정' 단추는 '계정 › 내 사업' 줄이 되었다.
  */
 .index { display:flex; flex-direction:column; min-height:100%; }
 .search { display:none; }
 .list { display:none; }
+.profile { display:none; }
 .pcOnly { display:block; }
 .none { margin:8px; color:var(--app-muted); font-size:.9375rem; line-height:1.5; }
 .chev { flex:none; width:20px; height:20px; margin-left:auto; color:var(--app-muted); }
 
+/*
+ * 휴대폰 — 2차 시안(사장님 2026-12-16, 우리가 정한 값 lib/look/sub-v2-account.json · 규칙 시험 scripts/rule-sub-v2-account.test.ts):
+ *   프로필 카드(가는 선 r16 · 얼굴 원 48 옅은 파란 기운) → 검색 → 타일(가는 선 r14 · 짙은 파란 선 아이콘 24 · 누르는 칸 88 이상) → 줄 목록(52 이상 · 가는 선 · 아이콘 22 · ›).
+ *   강조색은 파랑 하나(--v2-accent: 흰 바탕 위 짙은 파랑, 어두운 화면은 --ui-blue). 높이는 고정하지 않는다(큰 글씨에서 늘어난다) · 타일은 큰 글씨에서 한 줄에 하나.
+ */
 @media (max-width:900px) {
+  .index { --v2-accent:color-mix(in srgb, var(--ui-blue) 68%, black); }
+  :global(html[data-app-theme="dark"]) .index { --v2-accent:var(--ui-blue); }
+  .profile { display:flex; align-items:center; gap:14px; box-sizing:border-box; min-width:0; margin-bottom:16px; padding:16px; border:1px solid var(--ui-hair); border-radius:16px; background:var(--ui-card); }
+  .face { display:grid; flex:none; place-items:center; box-sizing:border-box; width:48px; height:48px; border-radius:50%; background:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color:var(--v2-accent); }
+  .face > svg { width:24px; height:24px; stroke-width:1.8; }
+  .profileName { min-width:0; margin:0; color:var(--app-text); font-size:1.0625rem; font-weight:700; line-height:1.4; overflow-wrap:anywhere; }
   .search { display:flex; margin-top:0; color:var(--app-muted); }
-  .list { display:flex; flex-direction:column; margin:0 -4px; padding-top:12px; }
-  .item { display:flex; align-items:center; gap:12px; box-sizing:border-box; height:48px; padding:0 12px; border-radius:8px; color:var(--app-text); font-size:1rem; line-height:1.4; text-decoration:none; }
-  .item > svg:first-child { flex:none; width:20px; height:20px; stroke-width:1.8; }
+  .list { display:flex; flex-direction:column; padding-top:16px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap:12px; min-width:0; }
+  .tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; box-sizing:border-box; min-width:0; min-height:5.5rem; padding:12px 8px; border:1px solid var(--ui-hair); border-radius:14px; background:var(--ui-card); color:var(--app-text); font-size:.9375rem; font-weight:500; line-height:1.4; text-align:center; text-decoration:none; word-break:keep-all; overflow-wrap:anywhere; -webkit-tap-highlight-color:transparent; }
+  .tile > svg { flex:none; width:24px; height:24px; color:var(--v2-accent); stroke-width:1.8; }
+  .tile:active { background:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+  .tile:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
+  .rows { display:flex; flex-direction:column; margin-top:20px; }
+  .item { display:flex; align-items:center; gap:12px; box-sizing:border-box; min-height:3.25rem; padding:.5rem 4px; color:var(--app-text); font-size:1rem; line-height:1.4; text-decoration:none; overflow-wrap:anywhere; -webkit-tap-highlight-color:transparent; }
+  .item + .item { border-top:1px solid var(--ui-hair); }
+  .item > svg:first-child { flex:none; width:22px; height:22px; color:var(--v2-accent); stroke-width:1.8; }
   .item:active { background:var(--app-nav-selected); }
-  .item:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:-3px; }
+  .item:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:-3px; border-radius:8px; }
   .pcOnly { display:none; }
   .group { display:flex; flex-direction:column; }
-  .grp { margin:16px 12px 4px; color:var(--app-muted); font-size:.8125rem; line-height:1.4; }
+  .grp { margin:16px 4px 4px; color:var(--app-muted); font-size:.8125rem; line-height:1.4; }
   .group:first-child .grp { margin-top:0; }
 }
 

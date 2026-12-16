@@ -1,0 +1,36 @@
+{
+  "_": "하위 화면 2차 시안 — 대화 프로필(한 일 빈 화면) · 문의 · 문제 알리기 · 손님 문의(공개한 홈페이지가 없을 때)의 값. 참고 앱을 잰 값이 아니라 사장님이 2026-12-16 에 고른 2차 시안에 맞춰 우리가 정한 값이다: 흰 바탕 · 강조색은 파랑(--ui-blue) 하나 · 옅은 파란 기운 · 가는 선 · 선 아이콘. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-help.test.ts 가 본다. 대화 화면(app/plan/talk/talk.module.css)은 건드리지 않는다.",
+  "mark": "2차 시안(2026-12-16)",
+  "tint": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "accent": "var(--help-accent)",
+  "accentValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
+  "accentDark": "var(--ui-blue)",
+  "fill": "var(--help-fill)",
+  "hair": "1px solid var(--ui-hair)",
+  "tap": "44px",
+  "profile": {
+    "asks": ["plan", "documents", "homepage"],
+    "cardRadius": "16px",
+    "cardMin": "68px",
+    "icon": "40px",
+    "iconRadius": "12px",
+    "button": "48px",
+    "buttonRadius": "12px"
+  },
+  "support": {
+    "tone": "white",
+    "phone": "900px",
+    "heading": "1.375rem",
+    "columns": "repeat(2, minmax(0, 1fr))",
+    "tile": "76px",
+    "tileRadius": "14px",
+    "lastOdd": "1 / -1"
+  },
+  "inquiries": {
+    "steps": ["make", "publish", "receive"],
+    "phone": "760px",
+    "icon": "48px",
+    "iconRadius": "14px",
+    "title": "1.25rem"
+  }
+}

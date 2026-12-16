@@ -1,22 +1,26 @@
 "use client";
 
-import { CheckCircle2, ChevronRight, CircleAlert, LogIn, MessageSquareText, RefreshCw, Send } from "lucide-react";
+import { CheckCircle2, ChevronRight, CircleAlert, CreditCard, FileText, Globe, LogIn, MessageCircle, MessageSquareText, RefreshCw, Send, UserRound, type LucideIcon } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { SubScreen } from "../../plan/my/SubScreen";
-import { inquiryCategories, inquiryCategory, inquiryDraftSchema, inquiryPreview, inquirySchema, type InquiryDraft } from "../../../lib/support-chat/inquiry";
+import { inquiryCategories, inquiryCategory, inquiryDraftSchema, inquiryPreview, inquirySchema, type InquiryCategory, type InquiryDraft } from "../../../lib/support-chat/inquiry";
+import { useT } from "../../../lib/i18n/client";
 import type { SupportChat } from "../../../lib/support-chat/repository";
 import PlanLoading, { Spinner } from "../../plan/PlanLoading";
 import { EmptyState } from "../../plan/BusinessEmptyState";
 import styles from "./support.module.css";
 import { StatusBadge } from "../../../components/status-badge";
 import { AppButton } from "../../../components/app-button";
-import { FieldHelp, Select, TextArea, TextField } from "../../../components/app-field";
+import { FieldHelp, TextArea, TextField } from "../../../components/app-field";
 import { SettingsCard, SettingsDisclosure, SettingsHelpLink, SettingsNote, SettingsRow, SettingsSection, SettingsSegment } from "../../../components/settings-row";
 import { faqAnswer, supportFaqCategories } from "../../../lib/support-chat/faq";
 import { nativePlatform } from "../../../lib/native-app";
 
 /** 내 설정의 줄 이름과 같은 제목(lib/prefs/settings-menu.ts 'support' 줄) */
 export const SUPPORT_TITLE = "문의 · 문제 알리기";
+
+/** 문의 유형 칸의 선 아이콘 — 유형(lib/support-chat/inquiry.ts inquiryCategories)마다 하나. 유형을 더하면 여기도 더한다(타입이 본다) */
+const SUPPORT_TYPE_ICON: Record<InquiryCategory, LucideIcon> = { account: UserRound, plan: FileText, payment: CreditCard, website: Globe, other: MessageCircle };
 
 type Reply = { ownerScope: string; chat: SupportChat; requestId?: string; receivedMessageId?: string };
 type View = "write" | "history";
@@ -71,6 +75,7 @@ function dateLabel(value: string) {
 }
 
 export default function SupportCenter() {
+  const tr = useT();
   const [scope, setScope] = useState<string | null>(null);
   const scopeRef = useRef<string | null>(null);
   const [chat, setChat] = useState<SupportChat>(emptyChat);
@@ -191,9 +196,12 @@ export default function SupportCenter() {
    * 내 설정 › 문의 · 문제 알리기 — 다른 내 설정 하위 화면과 같은 틀(app/plan/my/SubScreen: ← 원 + 가운데 제목 · 아래 탭 줄 없음 · 화면 전체가 스크롤).
    * 2026-12-07 손님 375px 누르기: 옛 틀(떠 있는 아래 단추 둘 · 머리줄과 본문에 '고객센터' 제목 두 번 · ‹ 단추)이었다. 본문 제목은 빼고 머리줄 하나만 둔다.
    * 행 카드는 그대로 공용 부품(components/settings-row). '화면 캡처 붙이기'는 지금 문의 접수(/api/account/support)가 글만 받아 두지 않았다.
+   * 2차 시안(2026-12-16 사장님): 흰 바탕 · 머리줄 아래 굵은 물음 한 줄 · 문의 유형은 고르는 목록 대신 아이콘 칸(2열, 실제 라디오 묶음 — 보내는 값은 그대로).
+   *   값은 lib/look/sub-v2-help.json, 규칙 시험 scripts/rule-sub-v2-help.test.ts
    */
-  return <SubScreen id="support" title={SUPPORT_TITLE} tone="gray"><div className={`${styles.page} plan-ui`} data-fill={loggedOut && !loading ? "" : undefined}>
+  return <SubScreen id="support" title={SUPPORT_TITLE} tone="white"><div className={`${styles.page} plan-ui`} data-fill={loggedOut && !loading ? "" : undefined}>
     <div className={styles.lead}>
+      <h2 className={styles.heading} data-support-heading="">{tr("support.heading")}</h2>
       <p>궁금한 점을 남기면 이 화면에서 답을 드려요.</p>
       <div className={styles.leadActions}>
         {scope && !loading && <SettingsSegment label="고객센터 보기" value={view} onChange={setView} items={[{ value: "write", label: "문의하기" }, { value: "history", label: "문의 내역", count: inquiryCount }]} />}
@@ -211,8 +219,15 @@ export default function SupportCenter() {
           {view === "write" && draft ? <>
             <SettingsSection id="support-new" title="새 문의">
               <SettingsCard as="form" onSubmit={submit} aria-busy={busy}>
-                <SettingsRow title="문의 유형" titleFor="support-category"
-                  control={<Select id="support-category" data-size="compact" className={styles.field} value={draft.category} disabled={busy} onChange={event => edit({ category: inquiryCategory(event.target.value) })}>{inquiryCategories.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</Select>} />
+                <SettingsRow stack title="문의 유형" titleId="support-category-label">
+                  <div className={styles.types} role="radiogroup" aria-labelledby="support-category-label" data-support-types="">
+                    {inquiryCategories.map(category => { const Icon = SUPPORT_TYPE_ICON[category.value]; return <label key={category.value} className={styles.typeTile} data-support-type={category.value}>
+                      <input type="radio" name="support-category" value={category.value} checked={draft.category === category.value} disabled={busy} onChange={event => edit({ category: inquiryCategory(event.target.value) })} />
+                      <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
+                      <span>{category.label}</span>
+                    </label>; })}
+                  </div>
+                </SettingsRow>
                 <SettingsRow title="제목" titleFor="support-subject"
                   control={<TextField id="support-subject" data-size="compact" className={styles.field} value={draft.subject} maxLength={80} required disabled={busy} onChange={event => edit({ subject: event.target.value })} placeholder="어떤 도움이 필요하신가요?" />} />
                 <SettingsRow stack title="문의 내용" titleFor="support-message">

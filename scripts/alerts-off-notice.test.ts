@@ -7,7 +7,7 @@ import { ALERTS_OFF_TEXT, alertsOffDue, OS_SETTINGS_TARGET } from "../lib/push/o
  *   (a) 보일 때: 거절(denied) · 이미 물었는데 아직 'prompt'. 켜짐(granted) · 아직 안 물음 · 앱 밖(null)은 안 보인다
  *   (b) 글은 알림 묻기 전 화면(23 문서 C-11)의 거절 뒤 글 · 단추 글과 한 벌(화면마다 다른 말 없음)
  *   (c) 단추는 운영체제 '알림' 설정으로 — 웹 다리 → 두 플랫폼 앱 부품이 target=notifications 를 알림 설정 화면으로 연다(옛 앱은 앱 설정 화면)
- *   (d) 자리: 내 설정 › 알림 맨 위 알약 한 줄 · 운영자 + 앱 알림 스위치(PUSH_ENABLED)일 때만 · 설정에서 돌아오면 다시 본다
+ *   (d) 자리: 내 설정 › 알림 맨 위 안내 줄 하나(2차 시안 2026-12-16) · 운영자 + 앱 알림 스위치(PUSH_ENABLED)일 때만 · 설정에서 돌아오면 다시 본다
  *   (e) 운영체제 권한 창은 여전히 enableAppPush 한 곳에서만(안내 줄은 권한을 묻지 않는다)
  */
 const read = (path: string) => readFileSync(path, "utf8");
@@ -41,7 +41,7 @@ const notice = read("app/plan/my/AlertsOffNotice.tsx");
 assert.match(notice, /appPushPermission\(\)/, "앱 부품의 권한 값을 읽는다");
 assert.match(notice, /openAppSettings\(OS_SETTINGS_TARGET\)/, "단추 = 운영체제 알림 설정");
 assert.match(notice, /visibilitychange/, "설정에서 돌아오면 다시 본다(켜고 오면 줄이 사라짐)");
-assert.match(notice, /styles\.pill\b/, "알림 화면의 알약 줄(실측 2-7-3) 그대로");
+assert.match(notice, /styles\.v2Notice\b/, "알림 화면 2차 시안(사장님 2026-12-16 · lib/look/sub-v2-my.json)의 파란 기운 안내 줄 — 예전에는 실측 알약 줄(2-7-3)");
 assert.ok(!/requestPermission/.test(notice), "(e) 안내 줄은 권한을 묻지 않는다");
 const page = read("app/plan/my/alerts/page.tsx");
 assert.match(page, /gate\.sees && pushEnabled\(\) \? <AlertsOffNotice \/> : null/, "운영자(또는 모두에게 열기) + 앱 알림 스위치일 때만");

@@ -764,18 +764,26 @@ const GAPS_AUTONOMY = [
   ["요약 제목 → 설명", "[data-my-autonomy-summary] b", "bottom", "[data-my-autonomy-summary] p", "top", 10],
   ["단계 카드 → 아래 안내", "[data-my-autonomy-card]", "bottom", "[data-my-autonomy-note]", "top", 16],
 ];
+// 내 설정 › 알림 = 2차 시안(사장님 2026-12-16 — 우리가 정한 값 lib/look/sub-v2-my.json seen. 참고 앱 실측 알약 68 · r34 · 아래 가운데 설명은 이 화면에서 쓰지 않는다. 소스 쪽 scripts/rule-sub-v2-my.test.ts)
+//   '알림 받기' = 파란 기운 대표 카드 · 나머지 = 묶음 이름 + 선으로 나눈 줄(바탕 없음 · 제목 아래 왼쪽 설명 · 파란 선 아이콘). 스위치(52×32 · 켜짐 색)는 실측 그대로
+const SUBV2 = JSON.parse(readFileSync(new URL("../lib/look/sub-v2-my.json", import.meta.url), "utf8")).seen, SA = SUBV2.alerts;
 const MEASURED_ALERTS = [
   ["흰 바탕", "[data-my-sub=alerts]", { backgroundColor: C.white }],
-  ["알약", "[data-my-switch=enabled]", { h: 68, borderTopLeftRadius: "34px", backgroundColor: C.soft, paddingLeft: "22px", paddingRight: "20px" }],
-  ["알약 글", "[data-my-switch=enabled] span", { fontSize: "17px", color: C.ink }],
+  ["대표 카드", "[data-my-alert-kind=allow]", { minH: SA.hero, borderTopLeftRadius: SA.heroRadius, backgroundColor: seenRgb(SUBV2.tint) }],
+  ["대표 카드 제목", "[data-my-alert-kind=allow] span > span:first-child", { fontSize: SA.heroTitle, fontWeight: SA.heroTitleWeight, color: C.ink }],
+  ["대표 카드 스위치", "[data-my-alert-kind=allow] input", { w: 52, h: 32, pill: true }],
+  ["묶음 이름", "[data-my-work-alerts] h2", { fontSize: SA.label, fontWeight: SA.heroTitleWeight, color: C.ink }],
+  ["줄", "[data-my-switch=enabled]", { minH: SA.row, backgroundColor: C.clear, borderTopLeftRadius: "0px" }],
+  ["줄 아이콘", "[data-my-switch=enabled] svg", { color: seenRgb(SUBV2.accent) }],
+  ["줄 제목", "[data-my-switch=enabled] span > span:first-child", { fontSize: SA.rowTitle, color: C.ink }],
+  ["줄 설명", "#my-switch-enabled", { fontSize: SA.rowLine, color: C.sub, textAlign: "start" }],
   ["스위치", "[data-my-switch=enabled] input", { w: 52, h: 32, pill: true }],
   ["켜진 스위치", "[data-my-switch] input:checked:not(:disabled)", { backgroundColor: C.switchOn, optional: true }],
-  ["알약 아래 설명", "[data-my-switch=enabled] + p", { fontSize: "13px", color: C.faint, textAlign: "center" }],
 ];
 const GAPS_ALERTS = [
-  ["알약 → 설명", "[data-my-switch=enabled]", "bottom", "[data-my-switch=enabled] + p", "top", 4],
-  ["설명 → 다음 알약", "[data-my-switch=enabled] + p", "bottom", "[data-my-switch=progress]", "top", 32],
-  ["스위치 오른 20", "[data-my-switch=enabled] input", "right", "[data-my-switch=enabled]", "right", 20],
+  ["묶음 사이", "[data-my-alert-kinds]", "bottom", "[data-my-work-alerts]", "top", SA.group],
+  ["줄 → 다음 줄(띄우지 않고 선만 — 선은 다음 줄 상자 안)", "[data-my-switch=enabled]", "bottom", "[data-my-switch=progress]", "top", 0],
+  ["스위치 오른 끝 = 줄 안쪽 끝", "[data-my-switch=enabled] input", "right", "[data-my-switch=enabled]", "right", SA.rowPadRight],
 ];
 /** 실측 표를 화면에서 잰다(틀 안이면 틀 안) — 어긋난 것은 '실측: 이름 지금 ≠ 실측' 으로 남긴다 */
 async function measure(page, at, screen, props, gaps) {

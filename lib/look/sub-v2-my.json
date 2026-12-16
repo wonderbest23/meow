@@ -1,0 +1,86 @@
+{
+  "_": "내 설정 하위 화면 2차 시안 값 — 계정 보호(/plan/my/protection) · 알림(/plan/my/alerts). 사장님 2026-12-16(2차 시안)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 연한 파란 기운 · 가는 선 · 파란 선 아이콘. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-my.test.ts 가 본다. 하위 화면 틀(← 단추 · 제목 · 좌우 16 · 단추 아래 21)은 그대로다.",
+  "tint": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "accent": "var(--sub-accent)",
+  "accentValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
+  "accentDark": "var(--ui-blue)",
+  "fill": "var(--sub-fill)",
+  "hair": "1px solid var(--ui-hair)",
+  "tap": 44,
+  "protection": {
+    "tone": "white",
+    "gap": "10px",
+    "status": {
+      "radius": "20px",
+      "border": "1px solid var(--ui-hair)",
+      "background": "var(--ui-card)",
+      "badge": "64px",
+      "title": "18px",
+      "titleWeight": "700",
+      "bar": "6px",
+      "barFill": "var(--ui-blue)"
+    },
+    "row": {
+      "minHeight": "64px",
+      "radius": "16px",
+      "border": "1px solid var(--ui-hair)",
+      "icon": "22px"
+    },
+    "turnOn": {
+      "height": "32px",
+      "radius": "999px",
+      "weight": "700"
+    }
+  },
+  "alerts": {
+    "hero": {
+      "minHeight": "88px",
+      "radius": "20px",
+      "border": "1px solid var(--ui-hair)",
+      "badge": "44px",
+      "title": "18px",
+      "titleWeight": "700"
+    },
+    "group": {
+      "top": "28px",
+      "label": "13px",
+      "labelWeight": "700"
+    },
+    "row": {
+      "minHeight": "64px",
+      "icon": "22px",
+      "title": "16px",
+      "line": "13px",
+      "padding": "10px 2px"
+    },
+    "notice": {
+      "radius": "16px",
+      "bottom": "16px"
+    }
+  },
+  "seen": {
+    "_": "브라우저 화면 규칙(scripts/ui-rules.mjs)이 재는 계산된 값 — 색은 rgb 세 수",
+    "accent": [
+      48,
+      103,
+      163
+    ],
+    "tint": [
+      238,
+      246,
+      254
+    ],
+    "alerts": {
+      "hero": 88,
+      "heroRadius": "20px",
+      "heroTitle": "18px",
+      "heroTitleWeight": "700",
+      "row": 64,
+      "rowTitle": "16px",
+      "rowLine": "13px",
+      "group": 28,
+      "label": "13px",
+      "rowPadRight": 2
+    }
+  }
+}
