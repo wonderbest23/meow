@@ -10,7 +10,7 @@
   },
   "tabs": {
     "height": "44px",
-    "button": "43px"
+    "button": "44px"
   },
   "my": {
     "tone": "white",
@@ -34,5 +34,7 @@
     "lead": "1 / -1",
     "icon": "40px"
   },
-  "bar": "var(--ui-blue)"
+  "bar": "var(--ui-blue)",
+  "fill": "var(--tab-fill)",
+  "fillValue": "color-mix(in srgb, var(--ui-blue) 68%, black)"
 }

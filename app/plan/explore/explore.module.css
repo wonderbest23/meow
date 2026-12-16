@@ -17,7 +17,7 @@
 
 /* 보기 전환(맡길 일 · 사업 구경) — 모음함 나눔 단추와 같은 부품(높이 42 · 안쪽 4 · 단추 34 · 글 15/600 · 고른 칸 흰 바탕). 제목 → 전환 16 · 전환 → 칩 12 (우리 모양 lib/look/own-look.json explore.viewSwitch) */
 .views { box-sizing: border-box; display: flex; gap: 0; height: 44px; margin-top: 16px; padding: 0; border-radius: 0; background: transparent; border-bottom: 1px solid var(--ui-hair); }
-.views button { flex: 1; min-width: 0; height: 43px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 15px; font-weight: 600; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.views button { flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 15px; font-weight: 600; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .views button[aria-selected=true] { background: transparent; color: var(--ui-ink); box-shadow: inset 0 -2px 0 var(--ui-blue); }
 .views button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .views + .chips { margin-top: 12px; }
@@ -71,6 +71,15 @@
 .group:first-child .row:first-child .title { font-size: 18px; line-height: 24px; }
 .group:first-child .row:first-child .title :global([data-card-tag]) { display: inline-block; margin: 0; }
 .group:first-child .row:first-child .line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 참고 판(ReferenceExplore — 운영자 스위치, 시트가 없어 설명을 볼 곳이 줄뿐)은 예전 줄 모양 그대로: 새 모양은 본 화면(.groups)만 */
+.list[data-explore-list] { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.list[data-explore-list] .row { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 15px; align-items: start; padding: 16px 0; border: 0; border-radius: 0; }
+.list[data-explore-list] .row + .row { border-top: 1px solid var(--ui-hair); }
+.list[data-explore-list] .icon { border-radius: 0; background: transparent; font-size: 34px; }
+.list[data-explore-list] .title { font-size: 18px; }
+.list[data-explore-list] .title :global([data-card-tag]) { display: inline-block; margin: 0; }
+.list[data-explore-list] .line { display: block; margin: 7px 0 0; }
 
 .empty { margin: 0; padding: 48px 0; color: var(--ui-faint); font-size: 15px; text-align: center; }
 

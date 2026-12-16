@@ -115,7 +115,7 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.equal(decl(css, ".emptyArt").width, L.people.art);
     assert.equal(decl(css, ".emptyTitle")["font-size"], px(P.emptyTitle));
     assert.equal(decl(css, ".emptyText")["font-size"], px(P.emptyText));
-    const button = decl(css, ".emptyButton"); assert.equal(button["min-height"], px(P.emptyButton)); assert.equal(button.background, L.accent);
+    const button = decl(css, ".emptyButton"); assert.equal(button["min-height"], px(P.emptyButton)); assert.equal(button.background, L.fill);
     assert.match(view, /href=\{talkAskHref\("staff"\)\}/, "파란 띠 안내의 단추 = [직원 연결] → 대화 초안");
     assert.match(view, /직원 연결/);
     assert.match(view, /PEOPLE_GROUPS\.map/, "묶음 카드는 직원 · 거래처 표에서");

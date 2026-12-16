@@ -48,7 +48,7 @@ rule("T2 사람 — 선으로 나눈 구역 · 테두리 검색칸 · 파란 띠
   assert.equal(search["border-radius"], L.people.searchRadius); assert.equal(search.border, L.hair); assert.equal(search.background, "transparent");
   const empty = decl(css, ".empty");
   assert.equal(empty.background, TINT); assert.equal(empty["border-radius"], L.people.bandRadius); assert.equal(empty.display, "grid");
-  assert.equal(decl(css, ".emptyButton").background, L.accent);
+  assert.equal(decl(css, ".emptyButton").background, L.fill);
   const face = decl(css, ".face");
   assert.equal(face.background, TINT); assert.equal(face.color, L.accent);
 });
@@ -81,9 +81,22 @@ rule("T4 찾아보기 — 밑줄 탭 · 테두리 칩 · 2열 제목 카드와 �
   assert.match(read("app/plan/explore/ExploreSheet.tsx"), /task\.line/, "설명은 누르면 열리는 시트에 그대로");
 });
 
-rule("T5 채팅은 그대로 — 새 모양 표시는 네 탭 CSS 에만", () => {
-  for (const path of ["app/plan/talk/talk.module.css"]) { let css = ""; try { css = read(path); } catch { continue; } assert.ok(!css.includes("새 모양(2026-12-16)"), `${path} 는 건드리지 않는다`); }
-  for (const path of ["app/plan/my/my.module.css", "app/plan/people/people.module.css", "app/plan/files/files.module.css", "app/plan/explore/explore.module.css"]) assert.ok(read(path).includes("새 모양(2026-12-16)"), `${path} 에 새 모양 설명`);
+rule("T5 채팅 · 하위 화면 · 참고 판은 그대로, 단추는 어두운 화면에서도 읽힌다", () => {
+  for (const path of ["app/plan/talk/talk.module.css"]) assert.ok(!read(path).includes("새 모양(2026-12-16)"), `${path} 는 건드리지 않는다`);
+  for (const path of ["app/plan/my/my.module.css", "app/plan/people/people.module.css", "app/plan/files/files.module.css", "app/plan/explore/explore.module.css"]) assert.ok(read(path).includes("새 모양(2026-12-16)"), `${path} 새 모양 표시`);
+  // 내 설정 새 모양은 .screen 안에서만 — 하위 화면(.sub)은 예전 모양
+  const my = read("app/plan/my/my.module.css"); const from = my.indexOf("새 모양(2026-12-16)"); const block = my.slice(my.indexOf("*/", from) + 2, my.indexOf("/*", my.indexOf("*/", from) + 2));
+  for (const [, sel] of block.matchAll(/(?:^|\})\s*([^{}]+?)\s*\{/g)) for (const one of sel.split(",")) assert.ok(/\.screen\b/.test(one), `내 설정 새 모양 규칙은 .screen 안: ${one.trim()}`);
+  // 참고 판(시트가 없다)에서는 설명 줄이 보인다
+  const explore = read("app/plan/explore/explore.module.css");
+  assert.equal(decl(explore, ".list[data-explore-list] .line").display, "block", "참고 판은 설명을 줄에 둔다");
+  assert.match(read("app/plan/explore/ReferenceExplore.tsx"), /className=\{styles\.list\} data-explore-list/);
+  // 흰 글자 단추 바탕은 밝은 · 어두운 화면 모두 짙은 파랑 — 어두운 화면에서 밝은 파랑(--ui-blue)으로 바꾸지 않는다
+  for (const [path, button] of [["app/plan/people/people.module.css", ".emptyButton"], ["app/plan/files/files.module.css", ".emptyCreate"]] as const) {
+    const css = read(path); assert.equal(decl(css, button).background, L.fill); assert.equal(decl(css, ".screen")["--tab-fill"], L.fillValue);
+    assert.ok(!/data-app-theme="dark"[^{]*\{[^}]*--tab-fill:/.test(css), `${path}: 어두운 화면에서 단추 바탕을 밝게 바꾸지 않는다`);
+    for (const [, sel, inner] of css.matchAll(/(:global\(html\[data-app-theme="dark"\]\)[^{]*)\{([^}]*)\}/g)) if (sel.includes(button)) assert.ok(/var\(--tab-fill\)/.test(inner) || !/background/.test(inner), `${path}: 어두운 화면 ${button} 바탕`);
+  }
 });
 
 if (failed) { console.log(`\nrule-tabs-new-look: ${failed}개 실패`); process.exit(1); }
