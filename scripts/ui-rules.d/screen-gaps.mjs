@@ -14,6 +14,8 @@ const SUBS = ["/plan/my/account-security", "/plan/my/activity", "/plan/my/ai-con
   // 화면 부품 안에서 SubScreen 을 쓰는 화면 — [id] 자리는 naver 로 적는다(없는 자료면 404 라 건너뛴다)
   "/account/support", "/plan/people/learn", "/plan/people/learn/naver", "/plan/people/work-map", "/plan/explore/showcase/naver"];
 // 값은 실측 표(lib/measured/registry.json)에서 읽는다 — ← 단추 위(12) · 단추 아래(21)는 표에 줄이 없는 SubScreen 틀 값(app/plan/my/my.module.css .sub · .subBody)
+// 옛 틀(BusinessAppChrome)의 휴대폰 머리줄 — 원 단추 자리 · 제목은 하위 화면과 같다(오른쪽은 프로필 원이라 본문 시작 자리는 화면마다 다르다 — 재지 않는다)
+const OLD = ["/plan/settings", "/plan/settings/devices", "/plan/agent", "/plan/agent/connections", "/plan/agent/offices", "/plan/inquiries", "/plan/homepage"];
 const SIDE = mv("talk/pageTitle.left"), BACK = mv("mv5/subScreen.back"), BIG = px("talk/pageTitle.size"), TITLE = px("apps/head.titleSize"), WEIGHT = String(mv("talk/pageTitle.weight")), APPS_WEIGHT = String(mv("apps/head.titleWeight"));
 const BACK_TOP = 12, BELOW = 21;
 
@@ -59,6 +61,23 @@ export default async function screenGaps({ page, BASE, mobile, sleep, violations
         if (off(got.body.top - got.back.bottom, BELOW)) violations.push(`${at} · ← 단추 아래 → 본문 ${Math.round(got.body.top - got.back.bottom)} ≠ ${BELOW}`);
         if (off(got.body.left, SIDE) || off(got.body.right, SIDE)) violations.push(`${at} · 본문 좌우 ${Math.round(got.body.left)}/${Math.round(got.body.right)} ≠ ${SIDE}/${SIDE}`);
       }
+    }
+
+    for (const path of OLD) {
+      const res = await page.goto(`${BASE}${path}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+      if (!res || res.status() === 404) continue;
+      await sleep(600);
+      const got = await page.evaluate(`(() => {
+        const bar = [...document.querySelectorAll('header[class*="settingsBar"]')].find((el) => el.getBoundingClientRect().height > 0); if (!bar) return null;
+        const back = bar.querySelector("a, button"), h = bar.querySelector("h1, strong"); if (!back || !h) return null;
+        const b = back.getBoundingClientRect(), cs = getComputedStyle(h);
+        return { left: b.left, top: b.top + scrollY, w: b.width, h: b.height, size: cs.fontSize, weight: cs.fontWeight, align: cs.textAlign };
+      })()`).catch(() => null);
+      if (!got) continue; // 이 머리줄을 안 쓰는 화면(작업실로 넘어감 · 단추 줄이 있는 화면)
+      const at = `${width}px · 옛 틀 ${path}`;
+      if (Math.abs(got.left - SIDE) > 1 || Math.abs(got.top - BACK_TOP) > 1) violations.push(`${at} · 원 단추 자리 ${Math.round(got.left)},${Math.round(got.top)} ≠ ${SIDE},${BACK_TOP}`);
+      if (Math.abs(got.w - BACK) > 1 || Math.abs(got.h - BACK) > 1) violations.push(`${at} · 원 단추 ${Math.round(got.w)}×${Math.round(got.h)} ≠ ${BACK}×${BACK}`);
+      if (got.size !== TITLE || got.weight !== WEIGHT || got.align !== "center") violations.push(`${at} · 제목 ${got.size}/${got.weight}/${got.align} ≠ ${TITLE}/${WEIGHT}/center`);
     }
 
     const res = await page.goto(`${BASE}/plan/my/apps`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
