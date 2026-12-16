@@ -60,10 +60,11 @@ assert.match(read("components/agent-handover-screen.tsx"), /data-screen-bg="blac
 
 // 4) 회색 화면(사람 · 나)은 틀에 회색을 넘긴다 — 위 흐림 · html 바탕이 같은 색
 //    사람 · 나는 진짜 화면과 들어가는 동안 모양이 같은 틀 값(PEOPLE_FRAME · MY_FRAME)을 나눠 쓴다 — 그 값이 회색이고, 화면이 그 값을 쓴다
-assert.match(read("app/plan/people/PeopleHead.tsx"), /export const PEOPLE_FRAME = \{[^}]*tone: "gray"/, "사람 = 회색");
-assert.match(read("app/plan/people/People.tsx"), /<TalkSideScreen \{\.\.\.PEOPLE_FRAME\}/, "사람 화면이 회색 틀 값을 쓴다");
-assert.match(read("app/plan/my/MyHead.tsx"), /export const MY_FRAME = \{[^}]*tone: "gray"/, "나 = 회색");
-assert.match(read("app/plan/my/My.tsx"), /<TalkSideScreen [^>]*\{\.\.\.MY_FRAME\}/, "나 화면이 회색 틀 값을 쓴다");
+// 2026-12-16 새 모양(사장님 "기능은 살리되 다른 플랫폼처럼" — lib/look/tabs-look.json): 사람 · 나는 흰 바탕. 회색 tone 은 틀에 남아 있다(하위 화면 · 다른 화면이 쓴다)
+assert.match(read("app/plan/people/PeopleHead.tsx"), /export const PEOPLE_FRAME = \{[^}]*tone: "white"/, "사람 = 흰 바탕(새 모양)");
+assert.match(read("app/plan/people/People.tsx"), /<TalkSideScreen \{\.\.\.PEOPLE_FRAME\}/, "사람 화면이 틀 값을 쓴다");
+assert.match(read("app/plan/my/MyHead.tsx"), /export const MY_FRAME = \{[^}]*tone: "white"/, "나 = 흰 바탕(새 모양)");
+assert.match(read("app/plan/my/My.tsx"), /<TalkSideScreen [^>]*\{\.\.\.MY_FRAME\}/, "나 화면이 틀 값을 쓴다");
 assert.match(read("app/plan/talk/frame.module.css"), /\.page\[data-screen-bg="gray"\] \{ --talk-bg: #f7f7f7; \}/, "틀의 회색 바탕 = 실측");
 assert.doesNotMatch(read("app/plan/talk/TalkFrame.tsx"), /background\?: string/, "틀 바탕은 색 글자가 아니라 정해진 셋(white · gray) 가운데 하나");
 
