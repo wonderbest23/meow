@@ -49,4 +49,17 @@ rule("G4 SubScreen 을 쓰는 하위 화면은 모두 화면 여백 검사 목�
   for (const tab of ["/plan/explore", "/plan/people", "/plan/files", "/plan/my"]) assert.ok(listed.has(tab), `네 탭 ${tab} 이 검사 목록에 없어요`);
 });
 
+rule("G5 옛 틀(BusinessAppChrome) 휴대폰 머리줄 = 하위 화면 머리줄 자리 · 제목(위 12 · 제목 크기 · 굵기 같다)", () => {
+  // 계정 설정 · 기기 및 앱 · 대신 준비 · 앱 연결 · 손님 문의 · 홈페이지 — 위 16 · 제목 16 보통이라 내 설정 하위 화면과 다른 앱처럼 보였다(2026-12-16 전수조사)
+  const css = bare(read("app/plan/AppChrome.module.css")), sub = decl(read("app/plan/my/my.module.css"), ".subTitle");
+  const phone = css.slice(css.indexOf("@media", css.indexOf(".settingsBar { display:none; }")));
+  // 위 · 좌우 값은 하위 화면 틀(.sub 의 padding 첫 두 값)에서 읽는다 — 두 머리줄이 같은 값을 쓴다
+  const pad = /padding: (\S+) (\S+) /.exec(decl(read("app/plan/my/my.module.css"), ".sub")); assert.ok(pad, ".sub padding 을 못 읽었어요");
+  assert.ok(phone.includes(`padding:calc(${pad[1]} + env(safe-area-inset-top)) ${pad[2]} 0;`), `휴대폰 머리줄 위 · 좌우가 하위 화면(${pad[1]} · ${pad[2]})과 달라요`);
+  const title = decl(css, ".settingsTitle"), size = /font-size: ([^;]+);/.exec(sub)?.[1], weight = /font-weight: ([^;]+);/.exec(sub)?.[1];
+  assert.ok(size && weight); assert.match(title, new RegExp(`font-size:${size}; font-weight:${weight};`), `옛 틀 제목이 하위 화면 제목(${size} · ${weight})과 달라요`);
+  assert.match(title, /text-align:center/);
+  assert.match(read("scripts/ui-rules.d/screen-gaps.mjs"), /const OLD = \[/, "화면 검사에 옛 틀 화면 목록(OLD)이 없어요");
+});
+
 setTimeout(() => { if (failed) { console.log(`\n${failed}개 실패`); process.exit(1); } console.log("\nrule-screen-gaps: 모두 통과"); }, 0);

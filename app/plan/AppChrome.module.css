@@ -69,7 +69,7 @@
  */
 .settingsBar { display:none; }
 @media (max-width:900px) {
-  .settingsBar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-shrink:0; min-height:44px; padding:calc(16px + env(safe-area-inset-top)) 16px 0; background:var(--app-bg); }
+  .settingsBar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-shrink:0; min-height:44px; padding:calc(12px + env(safe-area-inset-top)) 16px 0; background:var(--app-bg); } /* 위 12 · 제목 19 굵게 가운데 — 내 설정 하위 화면 머리줄(app/plan/my/my.module.css .sub · .subTitle)과 같게(2026-12-16 사장님, scripts/rule-screen-gaps.test.ts G5) */
   .surface[data-settings] { background:var(--app-bg); }
 }
 .circle { display:inline-grid; flex:none; place-items:center; width:44px; height:44px; border-radius:50%; background:var(--app-surface); box-shadow:var(--app-ring-shadow); color:var(--app-text); text-decoration:none; }
@@ -79,7 +79,7 @@
 @media (max-width:900px) { :global(main[data-list-only]) .homeBar { position:absolute; top:calc(env(safe-area-inset-top) + 16px); right:16px; z-index:5; min-height:0; padding:0; } }
 .circle:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
 .circleSpace { flex:none; width:44px; height:44px; }
-.settingsTitle { margin:0; min-width:0; overflow:hidden; color:var(--app-text); font-size:1rem; font-weight:500; line-height:1.4; text-overflow:ellipsis; white-space:nowrap; }
+.settingsTitle { flex:1; margin:0; min-width:0; overflow:hidden; color:var(--app-text); font-size:19px; font-weight:700; line-height:1.3; text-align:center; text-overflow:ellipsis; white-space:nowrap; }
 /* '내 사업' 목록(?view=all) — 히어로가 없는 화면이라 그라데이션 없이 판 색만 */
 :global(main[data-list-only]) .hero.hero { background-image:none; }
 
