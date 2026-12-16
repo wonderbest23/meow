@@ -13,6 +13,7 @@ import { TALK_TOOLS, readyTools } from "../lib/talk/tools";
  *   1) 값 표 한 곳(lib/connect/apps-measured.json) — 모든 값에 출처(실측 · 실측(역산) · 앱 코드 · 대입: …)가 있고, 화면 CSS 는 그 표의 변수만 쓴다(변수 없는 숫자 크기 · 색 금지)
  *   2) 줄 = 우리 서비스 표뿐 · 상태(연결됨 · 연결 가능 · 준비 중 · 쓸 때마다 인증 · 불가) · [연결하기]는 지금 시작할 수 있는 것만
  *   3) 한 화면 구조 — 분류 알약(전체 + 줄 있는 분류) · '연결됨' 한 줄 · 묶음마다 3줄(실측) + 전체 보기 · 분류를 고르면 그 분류 전부
+ *      (모양은 2026-12-16 2차 시안부터 검색 칸이 머리줄 아래 · 묶음은 세 칸 타일 — scripts/rule-sub-v2-apps.test.ts. 묶음마다 3개 · 전체 보기 · 검색 동작은 그대로)
  *   4) 검색 · 목록에 없으면 '○○ 연결하고 싶어' 초안(보내지 않음 · 세션 저장소로만)
  *   5) AI 는 연결 · 권한을 바꾸지 못한다
  *   6) 화면 소스 — 나 탭 카드 · [+] 메뉴 줄 · 상세 · 끊기 확인 창 · 로고 그림 없음 · 참고 앱 문구 원문 없음
@@ -50,7 +51,9 @@ rule("1) 값 표 한 곳 — 모든 값에 출처 · 화면 CSS 는 표의 변�
   assert.ok(count > 80, `값 ${count}개`);
   // 12-12-a 의 잰 값 그대로(사람이 다시 볼 수 있게 몇 개를 박아 둔다)
   const v = (group: string, name: string) => (MEASURED[group] as Record<string, { v: unknown }>)[name].v;
-  assert.deepEqual([v("head", "circle"), v("box", "height"), v("box", "tile"), v("pills", "height"), v("pills", "gap"), v("row", "pitch"), v("row", "icon"), v("search", "height"), v("search", "side"), v("search", "bottom"), v("group", "rowsPerGroup")], [44, 60, 36, 29, 8, 59, 40, 56, 32, 40, 3]);
+  assert.deepEqual([v("head", "circle"), v("box", "height"), v("box", "tile"), v("pills", "height"), v("pills", "gap"), v("row", "pitch"), v("row", "icon"), v("search", "height"), v("search", "bottom"), v("group", "rowsPerGroup")], [44, 60, 36, 29, 8, 59, 40, 56, 40, 3]);
+  // 검색 칸 좌우는 이제 잰 값이 아니다 — 머리줄 아래로 올리며 우리가 정했다(사장님 2026-12-16 2차 시안, scripts/rule-sub-v2-apps.test.ts)
+  assert.match((MEASURED.search as Record<string, { from: string }>).side.from, /^대입: /);
   assert.equal(vars["--apps-row-pitch"], "59px"); assert.equal(vars["--apps-head-titleWeight"], "700"); assert.equal(vars["--apps-group-rowsPerGroup"], "3");
   const css = read("app/plan/my/apps/apps.module.css");
   for (const used of css.matchAll(/var\((--apps-[A-Za-z0-9-]+)\)/g)) assert.ok(used[1] in vars, `CSS 가 표에 없는 변수 ${used[1]} 를 쓴다`);
@@ -152,7 +155,7 @@ rule("5) AI 는 연결 · 권한을 바꾸지 못한다 — 열린 대화 도구
 
 rule("6) 화면 소스 — 나 탭 카드 · [+] 메뉴 · 상세 · 끊기 확인 · 로고 그림 · 문구 원문 없음", () => {
   assert.ok(existsSync(join(ROOT, "app", APPS_HREF, "page.tsx"))); assert.ok(existsSync(join(ROOT, "app/plan/my/apps/[id]/page.tsx")));
-  assert.ok(!existsSync(join(ROOT, "app/plan/my/apps/add")), "검색은 같은 화면의 떠 있는 칸 — 따로 화면을 두지 않는다(12-12-a)");
+  assert.ok(!existsSync(join(ROOT, "app/plan/my/apps/add")), "검색은 같은 화면의 칸 — 따로 화면을 두지 않는다(12-12-a)");
   assert.equal(appHref("naver"), "/plan/my/apps/naver");
   assert.match(read("app/plan/my/My.tsx"), /href=\{APPS_HREF\}[^>]*data-my-connections/, "나 탭 카드 → 이 화면");
   assert.match(read("app/plan/talk/TalkAttachMenu.tsx"), /href=\{APPS_HREF\}.*data-talk-attach-apps="".*연결된 앱<\/Link>/, "[+] 메뉴 '연결된 앱' 줄 → 이 화면");

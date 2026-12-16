@@ -11,7 +11,26 @@
 .lead > p { margin:0; color:var(--app-muted); font-size:.875rem; line-height:1.6; }
 .leadActions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
 
-/* 문의 유형 · 제목 칸 288 */
+/*
+ * 2차 시안(2026-12-16) — 우리가 정한 값(lib/look/sub-v2-help.json · 규칙 시험 scripts/rule-sub-v2-help.test.ts). 참고 앱을 잰 값이 아니다.
+ *   흰 바탕(SubScreen tone="white") · 머리줄 아래 굵은 물음 한 줄 · 문의 유형은 아이콘 칸(실제 라디오 묶음) · 강조색은 파랑(--ui-blue) 하나.
+ *   흰 바탕 위 파란 글 · 아이콘은 짙게 섞은 파랑(--help-accent), 어두운 화면에서는 밝은 파랑 그대로.
+ *   휴대폰(~900px)은 유형 칸 2열(홀수로 남는 마지막 칸은 한 줄 전체) · 행 카드는 틀 없이 선으로만. PC 는 행 카드 그대로.
+ */
+.page { --help-accent: color-mix(in srgb, var(--ui-blue) 68%, black); }
+:global(html[data-app-theme="dark"]) .page { --help-accent: var(--ui-blue); }
+.heading { margin:0; color:var(--app-text); font-size:1.375rem; font-weight:700; line-height:1.35; }
+.types { display:grid; grid-template-columns:repeat(auto-fill, minmax(9.5rem, 1fr)); gap:8px; min-width:0; }
+.typeTile { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; box-sizing:border-box; min-width:0; min-height:76px; padding:10px 8px; border:1px solid var(--ui-hair); border-radius:14px; background:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color:var(--help-accent); text-align:center; cursor:pointer; }
+.typeTile span { color:var(--app-text); font-size:.8125rem; font-weight:500; line-height:1.4; }
+/* 라디오는 칸 전체를 덮는 투명 단추 — 칸 어디를 눌러도 고르고, 키보드(방향키)로도 고른다 */
+.typeTile input[type=radio] { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.typeTile:has(:checked) { border-color:var(--help-accent); box-shadow:inset 0 0 0 1px var(--help-accent); }
+.typeTile:has(:checked) span { font-weight:700; }
+.typeTile:has(:focus-visible) { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
+.typeTile:has(:disabled) { opacity:.6; cursor:default; }
+
+/* 제목 칸 288 */
 .field { width:288px; max-width:100%; }
 .message { max-height:560px; }
 .fieldFooter { display:flex; align-items:center; gap:16px; color:var(--app-muted); font-size:.8125rem; line-height:1.5; }
@@ -41,6 +60,9 @@
 .reply p { margin:8px 0 0; color:var(--app-text); font-size:.875rem; line-height:1.7; white-space:pre-wrap; }
 
 @media (max-width:900px) {
+  .types { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .typeTile:last-child:nth-child(odd) { grid-column:1 / -1; }
+  .page :global([data-settings-card][data-mobile]) { padding:0; border-radius:0; background:transparent; box-shadow:none; }
   .field { width:100%; }
   .fieldFooter { flex-wrap:wrap; gap:8px; }
   .fieldFooter > p { flex-basis:100%; }

@@ -89,8 +89,12 @@ assert.match(index, /import \{ SETTINGS_MENU_GROUPS \} from "\.\.\/SettingsMenu"
 assert.match(index, /const MOBILE_GROUPS = \[\.\.\.SETTINGS_MENU_GROUPS\.map/, "PC 메뉴의 모든 줄이 휴대폰 목록에 있다");
 assert.doesNotMatch(index, /사업 설정<\/AppButton>/, "맨 아래 꽉 찬 '사업 설정' 단추는 없다");
 const listCss = uncomment(read("app/plan/settings/settings.module.css"));
-assert.match(listCss, /\.item \{[^}]*height:48px; padding:0 12px; border-radius:8px;[^}]*font-size:1rem;/, "목록 48px r8 안쪽 12 · 16px(lovable 실측)");
-assert.match(listCss, /\.item > svg:first-child \{[^}]*width:20px; height:20px;/, "목록 아이콘 20(lovable 실측)");
+// 목록 모양은 2차 시안(사장님 2026-12-16 — 우리가 정한 값 lib/look/sub-v2-account.json · 규칙 시험 scripts/rule-sub-v2-account.test.ts)으로 바뀌었다:
+//   고정 높이 48 · r8 줄 → 높이를 고정하지 않는 줄(큰 글씨에서 늘어난다) + 가는 선, 아이콘은 짙은 파랑. 글자 크기 16 은 그대로
+const v2 = JSON.parse(read("lib/look/sub-v2-account.json")).settings as Record<string, string>;
+assert.match(listCss, new RegExp(`\\.item \\{[^}]*min-height:${v2.rowMinHeight}; padding:[^;]* ${v2.rowSide};[^}]*font-size:${v2.rowText};`), "목록 줄 — 누르는 높이 · 좌우 안쪽 · 글자 크기(2차 시안 값)");
+assert.doesNotMatch(/\.item \{[^}]*\}/.exec(listCss)?.[0] ?? "", /[;{ ]height:/, "목록 줄 높이를 고정하지 않는다");
+assert.match(listCss, new RegExp(`\\.item > svg:first-child \\{[^}]*width:${v2.rowIcon}; height:${v2.rowIcon};`), "목록 아이콘(2차 시안 값)");
 assert.match(read("app/plan/ProfileMenu.tsx"), /row\(anchor === "sheet" \? "\/plan\/settings" : "\/plan\/me#me-info", <Settings aria-hidden="true" \/>, "계정 설정"/, "휴대폰 프로필 시트의 계정 설정 → 전체 화면 목록");
 assert.match(read("app/plan/PlanShell.tsx"), /pathname\.startsWith\("\/plan\/settings"\)/, "계정 설정 화면이 예전 문서 셸(머리말)을 덧그리지 않는다");
 
@@ -105,9 +109,11 @@ assert.match(prefs, /`\$\{homepageHref\(plan\.id\)\}#hk-leads`/, "문의 알림 
 assert.doesNotMatch(uncomment(chrome), /<MobileTabBar\b|TABBAR_PATHS/, "예전 설정 틀이 옛 2칸 아래 막대를 그린다");
 // 6-1) 내 설정 › 문의 · 문제 알리기 / 로그아웃 · 회원 탈퇴 — 다른 내 설정 하위 화면과 같은 틀(SubScreen: ← 원 + 가운데 제목 한 번, 떠 있는 옛 아래 단추 없음, 화면 전체 스크롤)
 //   2026-12-07 손님 375px 누르기: 옛 틀(AppFrame)이라 떠 있는 아래 단추 둘 · 제목 두 번 · ‹ 단추였고, 탈퇴 칸의 [탈퇴하기]/[취소]가 아래 띠에 가려 스크롤되지 않았다
-for (const [path, file] of [["/account/support", "app/account/support/SupportCenter.tsx"], ["/plan/settings/security", "app/plan/settings/security/Security.tsx"]] as const) {
+//   바탕: 문의 · 문제 알리기는 2차 시안(사장님 2026-12-16)에서 흰 바탕 — 값은 lib/look/sub-v2-help.json support.tone(규칙 시험 scripts/rule-sub-v2-help.test.ts). 보안은 회색 그대로
+const supportTone: string = JSON.parse(read("lib/look/sub-v2-help.json")).support.tone;
+for (const [path, file, tone] of [["/account/support", "app/account/support/SupportCenter.tsx", supportTone], ["/plan/settings/security", "app/plan/settings/security/Security.tsx", "gray"]] as const) {
   const screen = uncomment(read(file));
-  assert.match(screen, /<SubScreen id="[a-z-]+" title=\{[A-Z_]+\} tone="gray">/, `${path}: 내 설정 하위 화면 틀(SubScreen)을 쓰지 않는다`);
+  assert.match(screen, new RegExp(`<SubScreen id="[a-z-]+" title=\\{[A-Z_]+\\} tone="${tone}">`), `${path}: 내 설정 하위 화면 틀(SubScreen)을 쓰지 않는다`);
   assert.doesNotMatch(screen, /AppFrame|SettingsHeader|BusinessAppChrome/, `${path}: 옛 틀 · 두 번째 제목이 남았다`);
 }
 assert.doesNotMatch(uncomment(read("app/plan/settings/security/page.tsx")), /AppFrame/, "보안 화면 page 가 옛 틀을 덧씌운다");

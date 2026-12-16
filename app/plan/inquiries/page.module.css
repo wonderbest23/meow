@@ -30,6 +30,26 @@
 .wrap[data-empty] { grid-template-columns: minmax(0, 1fr); }
 .wrap[data-empty] .list { display: grid; align-content: center; border-right: 0; background: var(--app-surface); }
 .wrap[data-empty] .detail { display: none; }
+/*
+ * 2차 시안(2026-12-16) — 공개한 홈페이지가 없을 때의 세 걸음 안내. 우리가 정한 값(lib/look/sub-v2-help.json · 규칙 시험 scripts/rule-sub-v2-help.test.ts) — 참고 앱을 잰 값이 아니다.
+ *   제목 → ① 홈페이지 만들기(파란 단추) ② 공개하기 ③ 손님 문의 받기 — 걸음마다 파란 기운 아이콘 칸 48 + 이름 + 한 줄, 걸음 사이는 가는 선.
+ *   강조색은 파랑(--ui-blue) 하나 — 흰 바탕 위 아이콘 · 번호는 짙게 섞은 파랑, 어두운 화면에서는 밝은 파랑 그대로. 단추는 공용 AppButton.
+ *   PC 는 칸 가운데(폭 440 까지), 휴대폰(~760px)은 위에서부터.
+ */
+.guide { --help-accent: color-mix(in srgb, var(--ui-blue) 68%, black); box-sizing: border-box; width: 100%; max-width: 440px; margin: 0 auto; padding: 24px 20px 32px; }
+:global(html[data-app-theme="dark"]) .guide { --help-accent: var(--ui-blue); }
+.guideTitle { margin: 0; color: var(--app-text); font-size: 1.25rem; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+.steps { display: grid; grid-template-columns: minmax(0, 1fr); margin: 20px 0 0; padding: 0; list-style: none; }
+.step { position: relative; display: flex; align-items: flex-start; gap: 14px; min-width: 0; padding-bottom: 22px; }
+.step:last-child { padding-bottom: 0; }
+.step:not(:last-child)::before { content: ""; position: absolute; top: 54px; bottom: 6px; left: 23.5px; width: 1px; background: var(--ui-hair); }
+.stepIcon { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--help-accent); }
+.stepBody { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-top: 3px; }
+.stepName { display: flex; align-items: center; gap: 6px; color: var(--app-text); font-size: 1rem; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+.stepNo { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 1.25rem; height: 1.25rem; border: 1px solid var(--help-accent); border-radius: 50%; color: var(--help-accent); font-size: .75rem; font-weight: 700; line-height: 1; }
+.stepLine { color: var(--app-muted); font-size: .875rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.stepAction { display: block; margin-top: 10px; }
+.stepAction > * { white-space: nowrap; }
 .detail { min-height: 0; overflow-y: auto; }
 .thread { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; max-width: 720px; margin: 0 auto; padding: 0 24px 32px; }
 .threadHead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 14px 0; background: var(--app-surface); border-bottom: 1px solid var(--app-hover); }
@@ -54,6 +74,7 @@
 @media (max-width: 760px) {
   .wrap { grid-template-columns: minmax(0, 1fr); }
   .list { border-right: 0; }
+  .wrap[data-empty] .list:has(.guide) { align-content: start; }
   .detail { display: none; }
   .wrap[data-detail] .list { display: none; }
   .wrap[data-detail] .detail { display: block; }

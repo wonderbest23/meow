@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Inbox, RefreshCw, X } from "lucide-react";
+import { ChevronRight, Inbox, MessagesSquare, PanelsTopLeft, RefreshCw, Share2, X } from "lucide-react";
 import BusinessAppChrome from "../BusinessAppChrome";
 import PlanLoading from "../PlanLoading";
 import { EmptyState } from "../BusinessEmptyState";
@@ -17,6 +17,10 @@ import { GUIDE_PARAM, journeyGuide, readJourneyGuide, type JourneyGuideCode } fr
 import { isSamplePlan, loadState } from "../../../lib/plan-builder/plan-store";
 import { AUTH_ERROR, markInquiryHandled, unansweredCount, useInquiries, type Inquiry } from "./use-inquiries";
 import { AppButton } from "../../../components/app-button";
+import { useT } from "../../../lib/i18n/client";
+
+/** 공개한 홈페이지가 없을 때의 세 걸음 안내 — 차례는 lib/look/sub-v2-help.json inquiries.steps, 글은 lib/i18n 표(inquiries.step.*) */
+const GUIDE_STEPS = [{ id: "make", Icon: PanelsTopLeft }, { id: "publish", Icon: Share2 }, { id: "receive", Icon: MessagesSquare }] as const;
 
 /** 받은 시각을 짧게 — 오늘이면 시:분, 아니면 월.일 */
 function shortTime(iso: string) {
@@ -31,6 +35,7 @@ function shortTime(iso: string) {
  * 홈페이지 화면의 '접수된 문의' 칸을 여기로 옮겼다(소유자 요청 2026-10-07).
  */
 export default function InquiriesPage() {
+  const tr = useT();
   const { items, published, error, refresh } = useInquiries();
   const [filter, setFilter] = useState<"all" | "open">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -67,6 +72,13 @@ export default function InquiriesPage() {
     return () => query.removeEventListener("change", sync);
   }, []);
 
+  /*
+   * 빈 화면 제목 — 공개한 홈페이지가 없으면(문의도 0) 제목 아래 세 걸음 안내(① 홈페이지 만들기 ② 공개하기 ③ 손님 문의 받기)를 그린다.
+   * 2차 시안(2026-12-16 사장님) — 값 lib/look/sub-v2-help.json · 규칙 시험 scripts/rule-sub-v2-help.test.ts. 다른 빈 화면(문의 없음 · 답할 것 없음)은 공통 EmptyState 그대로
+   */
+  const emptyTitle = filter === "open" && items?.length ? "답할 문의가 없어요" : published === 0 ? "아직 공개한 홈페이지가 없어요" : "아직 들어온 문의가 없어요";
+  const noSite = items?.length === 0 && published === 0;
+
   return <main className={frame.page}>{/* 휴대폰에서 문의를 열어 둔 동안 머리말 뒤로 단추는 목록으로 — 상세 안의 두 번째 뒤로 단추는 뺐다(뒤로가 두 개였다) */}
     <BusinessAppChrome title="손님 문의" active="inquiries" onBack={selected && phone ? () => setSelectedId(null) : undefined}>
     {guideBanner?.banner && <p className={styles.guideBanner} role="status" data-journey-guide={guideBanner.code}><span>{guideBanner.message}</span><button type="button" onClick={() => setGuide(null)} aria-label="안내 닫기" title="닫기"><X size={16} aria-hidden="true" /></button></p>}
@@ -83,12 +95,21 @@ export default function InquiriesPage() {
         {error ? <p className={styles.notice} role="alert">{error} {error === AUTH_ERROR ? <AppButton variant="text" size="small" className={styles.retry} href={`/account?next=${encodeURIComponent("/plan/inquiries")}`}>다시 로그인</AppButton> : <AppButton type="button" variant="text" size="small" className={styles.retry} onClick={() => refresh(true)}>다시 시도</AppButton>}</p> : null}
         {/* 불러오지 못했으면 '문의 없음'이라고 하지 않는다 — 있는 문의를 없다고 믿게 된다 */}
         {/* 빈 화면 단추는 하나 — 공개한 홈페이지가 없으면 '홈페이지 만들기', 있으면 '알림 번호 설정'(단추 셋이 헷갈렸다, 2026-11-04 사장님) */}
-        {items === null ? null : shown.length === 0 ? <EmptyState icon={Inbox} heading="p"
-          title={filter === "open" && items?.length ? "답할 문의가 없어요" : published === 0 ? "아직 공개한 홈페이지가 없어요" : "아직 들어온 문의가 없어요"}
-          actions={items.length === 0 ? (published === 0
-            ? <AppButton variant="primary" href={recentPlanId ? homepageHref(recentPlanId) : "/plan/chat?new=1"}>홈페이지 만들기<ChevronRight size={18} aria-hidden="true" /></AppButton>
-            : recentPlanId ? <AppButton variant="primary" href={`${homepageHref(recentPlanId)}#hk-leads`}>알림 번호 설정<ChevronRight size={18} aria-hidden="true" /></AppButton>
-            : <AppButton type="button" variant="secondary" onClick={() => refresh(true)}><RefreshCw size={14} aria-hidden /> 새로 확인</AppButton>) : undefined} /> : <ul className={styles.rows}>
+        {items === null ? null : shown.length === 0 ? (noSite ? <div className={styles.guide} data-inquiries-guide="">
+          <p className={styles.guideTitle} data-inquiries-guide-title="">{emptyTitle}</p>
+          <ol className={styles.steps}>
+            {GUIDE_STEPS.map(({ id, Icon }, index) => <li key={id} className={styles.step} data-inquiries-step={id}>
+              <span className={styles.stepIcon} aria-hidden="true"><Icon size={24} strokeWidth={1.8} /></span>
+              <div className={styles.stepBody}>
+                <strong className={styles.stepName}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span>{tr(`inquiries.step.${id}`)}</strong>
+                <span className={styles.stepLine}>{tr(`inquiries.step.${id}.line`)}</span>
+                {id === "make" && <span className={styles.stepAction}><AppButton variant="primary" href={recentPlanId ? homepageHref(recentPlanId) : "/plan/chat?new=1"}>홈페이지 만들기<ChevronRight size={18} aria-hidden="true" /></AppButton></span>}
+              </div>
+            </li>)}
+          </ol>
+        </div> : <EmptyState icon={Inbox} heading="p" title={emptyTitle}
+          actions={items.length === 0 ? (recentPlanId ? <AppButton variant="primary" href={`${homepageHref(recentPlanId)}#hk-leads`}>알림 번호 설정<ChevronRight size={18} aria-hidden="true" /></AppButton>
+            : <AppButton type="button" variant="secondary" onClick={() => refresh(true)}><RefreshCw size={14} aria-hidden /> 새로 확인</AppButton>) : undefined} />) : <ul className={styles.rows}>
           {shown.map(item => <li key={item.lead.id}>
             <button type="button" aria-current={item.lead.id === selected?.lead.id ? "true" : undefined} onClick={() => setSelectedId(item.lead.id)}>
               <i aria-hidden>{item.lead.name.slice(0, 1)}</i>
