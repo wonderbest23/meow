@@ -67,12 +67,14 @@
    첫 일감은 두 칸을 차지하는 대표 카드(제목 + 설명 한 줄 · 오른쪽 그림). 사장님이 바나나3 시안 가운데 고른 '안 A: 2열 카드형(제목 중심)'.
    사장님: "아래 설명이 너무 많으면 안 돼 — 제목만 보이게 하든지 한 줄에 다 보이게" — 설명은 감추고(누르면 열리는 시트에 그대로), 대표 카드만 한 줄(넘치면 …).
    줄 끝 › 는 카드라 감춘다(카드 전체가 그대로 눌린다). 규칙 시험: scripts/rule-tabs-new-look.test.ts */
-.title :global([data-card-tag]) { display: table; margin: 8px 0 0; }
+/* 카드 제목은 줄 수를 자르지 않는 보통 블록 — 줄 수를 자르는 상자(-webkit-box) 안의 블록 표를 WebKit(아이폰 앱)이 '문…'로 말줄임했다(2026-12-16 앱에서 확인) */
+.groups .title { display: block; overflow: visible; -webkit-line-clamp: unset; }
+.title :global([data-card-tag]) { display: block; width: fit-content; margin: 8px 0 0; }
 .group:first-child .row:first-child { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) 48px; column-gap: 14px; align-items: center; padding: 16px 18px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); border-color: transparent; }
 .group:first-child .row:first-child .icon { grid-column: 2; grid-row: 1; width: 48px; height: 48px; background: var(--ui-card); font-size: 26px; line-height: 48px; }
 .group:first-child .row:first-child .body { grid-column: 1; grid-row: 1; }
 .group:first-child .row:first-child .title { font-size: 18px; line-height: 24px; }
-.group:first-child .row:first-child .title :global([data-card-tag]) { display: inline-block; margin: 0; }
+.group:first-child .row:first-child .title :global([data-card-tag]) { display: inline-block; width: auto; margin: 0 0 0 6px; }
 .group:first-child .row:first-child .line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 참고 판(ReferenceExplore — 운영자 스위치, 시트가 없어 설명을 볼 곳이 줄뿐)은 예전 줄 모양 그대로: 새 모양은 본 화면(.groups)만 */
@@ -81,7 +83,7 @@
 .list[data-explore-list] .row + .row { border-top: 1px solid var(--ui-hair); }
 .list[data-explore-list] .icon { border-radius: 0; background: transparent; font-size: 34px; }
 .list[data-explore-list] .title { font-size: 18px; }
-.list[data-explore-list] .title :global([data-card-tag]) { display: inline-block; margin: 0; }
+.list[data-explore-list] .title :global([data-card-tag]) { display: inline-block; width: auto; margin: 0 0 0 4px; }
 .list[data-explore-list] .line { display: block; margin: 7px 0 0; }
 
 .empty { margin: 0; padding: 48px 0; color: var(--ui-faint); font-size: 15px; text-align: center; }
