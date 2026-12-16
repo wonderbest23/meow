@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { EXPLORE_TASKS, exploreIconUrl } from "../lib/explore/tasks";
+import { fileArtUrl } from "../lib/files/art";
 
 /*
  * 네 탭(찾아보기 · 사람 · 모음함 · 내 설정)의 새 모양(사장님 2026-12-16: "레이아웃이 지금 다 똑같으니까 기능은 살리되 다른 플랫폼처럼 보여야 해 · 채팅 쪽은 손대지 말고").
@@ -113,6 +115,31 @@ rule("T6 앱(WebKit)에서 본 흠 — 표가 잘리지 않고 · 그림 없는 
   assert.equal(decl(people, ".empty + .empty")["margin-top"], L.people.bandGap);
   // 친구 구역 머리 · 안내 글도 다른 구역처럼 왼끝에서 시작(시트는 빼고)
   assert.equal(decl(people, ".screen[data-people] .card[data-friends] > :not(dialog)")["padding-inline"], "0");
+});
+
+rule("T7 그림 — 찾아보기 일감 · 모음함 파일 종류마다 같은 선 그림 한 장(이모지 · 제각각 아이콘 대신), 색은 화면의 파랑 하나", () => {
+  // 사장님 2026-12-16: "기본적인 아이콘이나 파일 이미지 형태로 나노바나나3를 통해서 다 만들어서 넣어"
+  const names = (dir: string) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((name) => name.endsWith(".png")).map((name) => name.slice(0, -4)).sort();
+  assert.deepEqual(names(L.explore.art.dir), EXPLORE_TASKS.map((task) => task.id).sort(), "일감마다 그림 한 장 — 일감을 더하면 그림도 더한다(남는 그림도 없다)");
+  assert.deepEqual(names(L.files.art.dir), [...L.files.art.kinds].sort(), "파일 종류마다 그림 한 장");
+  for (const task of EXPLORE_TASKS) assert.equal(exploreIconUrl(task.id), `/${L.explore.art.dir.replace("public/", "")}/${task.id}.png`);
+  for (const kind of L.files.art.kinds) assert.equal(fileArtUrl(kind), `/${L.files.art.dir.replace("public/", "")}/${kind}.png`);
+  // 그림은 색을 입히는 틀(mask) — 밝은 · 어두운 화면 모두 화면의 파랑(--tab-accent)을 따른다. 그림 파일에 색을 굽지 않는다
+  const explore = read("app/plan/explore/explore.module.css"), files = read("app/plan/files/files.module.css");
+  for (const [css, selector, size] of [[explore, ".art", L.explore.art.size], [files, ".tileArt", L.files.art.size]] as const) {
+    const art = decl(css, selector);
+    assert.equal(art.width, size); assert.equal(art.height, size); assert.match(art.background, /var\(--tab-accent/);
+    assert.equal(art["mask-size"], "contain"); assert.equal(art["-webkit-mask-size"], "contain");
+  }
+  assert.equal(decl(explore, ".group:first-child .row:first-child .art").width, L.explore.art.lead);
+  assert.equal(decl(explore, ".sheetIcon .art").width, L.explore.art.sheet);
+  assert.equal(decl(explore, ".sheetAltIcon .art").width, L.explore.art.alt);
+  // 본 화면 · 시트 · 모음함이 그림을 쓴다. 참고 판(운영자)은 예전 이모지 그대로
+  const page = read("app/plan/explore/Explore.tsx"), sheet = read("app/plan/explore/ExploreSheet.tsx"), filesPage = read("app/plan/files/Files.tsx");
+  assert.match(page, /data-explore-icon=""><ExploreArt id=\{task\.id\} \/>/); assert.ok(!page.includes("EXPLORE_TASK_EMOJI"));
+  assert.equal(sheet.match(/<ExploreArt id=/g)?.length, 2); assert.ok(!sheet.includes("EXPLORE_TASK_EMOJI"));
+  assert.equal(filesPage.match(/className=\{styles\.itemTile\}><FileArt kind=\{item\.kind\} \/>/g)?.length, 2);
+  assert.match(read("app/plan/explore/ReferenceExplore.tsx"), /data-explore-icon="">\{task\.emoji\}/);
 });
 
 if (failed) { console.log(`\nrule-tabs-new-look: ${failed}개 실패`); process.exit(1); }

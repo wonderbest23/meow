@@ -136,3 +136,10 @@
 /* 새 모양의 글자 · 단추 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로 */
 .screen { --tab-accent: color-mix(in srgb, var(--ui-blue) 68%, black); }
 :global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-blue); }
+/* 일감 그림(2026-12-16) — 이모지 대신 같은 굵기의 선 그림. 파일은 틀(mask)이고 색은 화면의 파랑 하나. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
+.art { display: block; width: 26px; height: 26px; margin: 7px auto; background: var(--tab-accent, var(--ui-ink)); -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: contain; mask-size: contain; }
+.group:first-child .row:first-child .art { width: 30px; height: 30px; margin: 9px auto; }
+.sheetIcon .art { width: 34px; height: 34px; margin: 3px auto; }
+.sheetAltIcon .art { width: 24px; height: 24px; margin: 0 auto; }
+.sheet { --tab-accent: color-mix(in srgb, var(--ui-blue) 68%, black); }
+:global(html[data-app-theme="dark"]) .sheet { --tab-accent: var(--ui-blue); }

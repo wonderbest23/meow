@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { ImageViewer } from "../../../components/image-viewer";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { Camera, ChevronRight, FileArchive, FileStack, FileText, Globe, ImageIcon, LayoutGrid, ListChecks, Plus, Stamp } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { Camera, ChevronRight, FileArchive, FileStack, FileText, Globe, ImageIcon, LayoutGrid, Plus, Stamp } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { TalkSheet } from "../../../components/talk-sheet";
+import { fileArtUrl } from "../../../lib/files/art";
 import { fileGroups, fileItems, siteMedia, siteState, type FileKind, type FileSite, type HomepageState, type MediaItem } from "../../../lib/files/items";
 import { isPlaceholderPhoto } from "../../../lib/landing/domain";
 import { hydrateFromServer, isSamplePlan, loadState, type Plan } from "../../../lib/plan-builder/plan-store";
@@ -38,7 +39,8 @@ const FILE_KINDS = [
 /** 만들기 단추 글 · 시트 제목(우리 말 — own-look files.createButton · files.sheetTitle) */
 export const CREATE_LABEL = "만들기";
 export const CREATE_SHEET_TITLE = "어떤 걸 맡길까요?";
-const KIND_ICON: Record<FileKind, typeof FileText> = { plan: FileText, homepage: Globe, prep: ListChecks };
+/* 파일 종류 그림 — 선 그림 파일을 틀(mask)로 써서 화면의 파랑을 입힌다. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
+function FileArt({ kind }: { kind: string }) { const image = `url(${fileArtUrl(kind)})`; return <i className={styles.tileArt} style={{ WebkitMaskImage: image, maskImage: image } as CSSProperties} />; }
 const KIND_LABEL: Record<FileKind, string> = { plan: "문서", homepage: "홈페이지", prep: "실행판" };
 const ARTIFACT_ICON: Record<ArtifactKind, typeof FileText> = { document: FileStack, image: ImageIcon, miniapp: LayoutGrid, bundle: FileArchive, capture: Camera };
 
@@ -109,13 +111,13 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
             <p className={styles.day}>{group.label}</p>
             {group.items.map((item) => {
               if (isArtifact(item)) {
-                const Icon = ARTIFACT_ICON[item.kind], body = <><span className={styles.itemTile}><Icon aria-hidden="true" /></span><span className={styles.itemText}><b>{item.title}</b><small>{item.label}</small></span></>;
+                const body = <><span className={styles.itemTile}><FileArt kind={item.kind} /></span><span className={styles.itemText}><b>{item.title}</b><small>{item.label}</small></span></>;
                 const own = { className: styles.item, onClick: notAfterPress, "data-files-item": item.kind, ...press({ id: item.key, text: item.title, role: "assistant" }) };
                 if (item.viewer) return <a key={item.key} href={item.href} {...own} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewingFile(item.key); } }}>{body}</a>;
                 return item.kind === "miniapp" ? <Link key={item.key} href={item.href} {...own}>{body}</Link> : <a key={item.key} href={item.href} {...own}>{body}</a>;
               }
-              const Icon = KIND_ICON[item.kind]; return <Link key={item.key} href={item.href} className={styles.item} data-files-item={item.kind}>
-              <span className={styles.itemTile}><Icon aria-hidden="true" /></span>
+              return <Link key={item.key} href={item.href} className={styles.item} data-files-item={item.kind}>
+              <span className={styles.itemTile}><FileArt kind={item.kind} /></span>
               <span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span>
             </Link>; })}
           </section>)}

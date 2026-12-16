@@ -2,9 +2,10 @@
 
 import { useEffect, useId, useRef } from "react";
 import { ChevronRight } from "lucide-react";
-import { EXPLORE_TASK_EMOJI, EXPLORE_TASKS, EXPLORE_TOOLS, exploreStartHref, type ExploreTask } from "../../../lib/explore/tasks";
+import { EXPLORE_TASKS, EXPLORE_TOOLS, exploreStartHref, type ExploreTask } from "../../../lib/explore/tasks";
 import { EXPLORE_SHEET_TEXT, EXPLORE_TOOL_LINE, exploreTaskDetail } from "../../../lib/explore/task-details";
 import styles from "./explore.module.css";
+import { ExploreArt } from "./ExploreArt";
 
 /*
  * 찾아보기 상세 시트 — 목록 줄을 누르면 아래에서 올라온다(참고 앱 실측 2-4: 위 모서리 32 · 손잡이 #E5E5E5 · 막 30% 검정 · 바깥 누르면 닫힘).
@@ -39,7 +40,7 @@ export function ExploreSheet({ task, steps, onClose, onPick }: { task: ExploreTa
     <div className={styles.sheetInner}>
       <span className={styles.handle} aria-hidden="true" data-explore-handle="" />
       <div className={styles.sheetHead}>
-        <span className={styles.sheetIcon} aria-hidden="true" data-explore-sheet-icon="">{EXPLORE_TASK_EMOJI[task.id]}</span>
+        <span className={styles.sheetIcon} aria-hidden="true" data-explore-sheet-icon=""><ExploreArt id={task.id} /></span>
         <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.sheetTitle}>{task.title}</h2>
       </div>
       <div className={styles.sheetBody} data-explore-sheet-body="">
@@ -51,7 +52,7 @@ export function ExploreSheet({ task, steps, onClose, onPick }: { task: ExploreTa
             <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.instead}</h3>
             <ul className={styles.sheetAlts}>{instead.map((item) => <li key={item.id}>
               <button type="button" className={styles.sheetAlt} onClick={() => onPick(item)} data-explore-sheet-instead={item.id}>
-                <span className={styles.sheetAltIcon} aria-hidden="true">{EXPLORE_TASK_EMOJI[item.id]}</span><span className={styles.sheetAltText}><b>{item.title}</b><small>{item.line}</small></span><ChevronRight size={20} strokeWidth={2} aria-hidden="true" />
+                <span className={styles.sheetAltIcon} aria-hidden="true"><ExploreArt id={item.id} /></span><span className={styles.sheetAltText}><b>{item.title}</b><small>{item.line}</small></span><ChevronRight size={20} strokeWidth={2} aria-hidden="true" />
               </button>
             </li>)}</ul>
           </> : null}
