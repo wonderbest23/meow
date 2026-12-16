@@ -34,6 +34,8 @@
 .screen:not([data-explore-board]) .chip { background: transparent; box-shadow: inset 0 0 0 1px var(--ui-hair); }
 .screen:not([data-explore-board]) .chip[aria-pressed=true] { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--tab-accent); box-shadow: inset 0 0 0 1px var(--ui-blue); }
 .chipEmoji { font-size: 14px; line-height: 1; }
+/* 칩 그림(2026-12-16) — 이모지 대신 같은 선 그림에 색을 입힌 그림. 규칙 시험: scripts/rule-tabs-new-look.test.ts T8 */
+.chipArt { flex: none; display: block; width: 18px; height: 18px; background-position: center; background-repeat: no-repeat; background-size: contain; }
 
 .groups { display: grid; min-width: 0; margin-top: 14px; }
 .groupLabel { margin: 22px 0 10px; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 18px; }

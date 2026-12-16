@@ -54,6 +54,10 @@
       "lead": "30px",
       "sheet": "34px",
       "alt": "24px"
+    },
+    "chipArt": {
+      "dir": "public/icons/explore-chips",
+      "size": "18px"
     }
   },
   "bar": "var(--ui-blue)",

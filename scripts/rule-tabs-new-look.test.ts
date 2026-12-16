@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { EXPLORE_TASKS, exploreIconUrl } from "../lib/explore/tasks";
+import { EXPLORE_CHIPS, EXPLORE_TASKS, exploreChipIconUrl, exploreIconUrl } from "../lib/explore/tasks";
 import { fileArtUrl } from "../lib/files/art";
 
 /*
@@ -140,6 +140,18 @@ rule("T7 그림 — 찾아보기 일감 · 모음함 파일 종류마다 같은 
   assert.equal(sheet.match(/<ExploreArt id=/g)?.length, 2); assert.ok(!sheet.includes("EXPLORE_TASK_EMOJI"));
   assert.equal(filesPage.match(/className=\{styles\.itemTile\}><FileArt kind=\{item\.kind\} \/>/g)?.length, 2);
   assert.match(read("app/plan/explore/ReferenceExplore.tsx"), /data-explore-icon="">\{task\.emoji\}/);
+});
+
+rule("T8 칩 그림 — 분류 칩 앞의 이모지 대신 같은 선 그림에 색을 입힌 그림 한 장씩", () => {
+  // 사장님 2026-12-16(칩 줄 사진): "여기 쪽도 이번에 만든 아이콘에 색감만 입히는 형태로"
+  const names = readdirSync(new URL(`../${L.explore.chipArt.dir}/`, import.meta.url)).filter((name) => name.endsWith(".png")).map((name) => name.slice(0, -4)).sort();
+  assert.deepEqual(names, EXPLORE_CHIPS.map((chip) => chip.id).sort(), "칩마다 그림 한 장 — 칩을 더하면 그림도 더한다(남는 그림도 없다)");
+  for (const chip of EXPLORE_CHIPS) assert.equal(exploreChipIconUrl(chip.id), `/${L.explore.chipArt.dir.replace("public/", "")}/${chip.id}.png`);
+  const art = decl(read("app/plan/explore/explore.module.css"), ".chipArt");
+  assert.equal(art.width, L.explore.chipArt.size); assert.equal(art.height, L.explore.chipArt.size); assert.equal(art["background-size"], "contain"); assert.equal(art.flex, "none");
+  const page = read("app/plan/explore/Explore.tsx");
+  assert.match(page, /className=\{styles\.chipArt\} aria-hidden="true" style=\{\{ backgroundImage: `url\(\$\{exploreChipIconUrl\(item\.id\)\}\)` \}\}/); assert.ok(!page.includes("item.emoji"), "본 화면 칩은 이모지를 쓰지 않는다");
+  assert.match(read("app/plan/explore/ReferenceExplore.tsx"), /className=\{styles\.chipEmoji\} aria-hidden="true">\{item\.emoji\}/, "참고 판 칩은 예전 이모지 그대로");
 });
 
 if (failed) { console.log(`\nrule-tabs-new-look: ${failed}개 실패`); process.exit(1); }

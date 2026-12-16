@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { CardTitle } from "../../../components/card-tag";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
-import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_CHIPS_LABEL, EXPLORE_EMPTY, EXPLORE_TOOLS, EXPLORE_VIEW_HASH, EXPLORE_VIEW_LABEL, EXPLORE_VIEWS, exploreCleanHash, exploreStartHref, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
+import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_CHIPS_LABEL, EXPLORE_EMPTY, EXPLORE_TOOLS, EXPLORE_VIEW_HASH, EXPLORE_VIEW_LABEL, EXPLORE_VIEWS, exploreChipIconUrl, exploreCleanHash, exploreStartHref, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
 import { ExploreSheet } from "./ExploreSheet";
 import styles from "./explore.module.css";
 import { ExploreArt } from "./ExploreArt";
@@ -64,7 +64,7 @@ export default function Explore({ selfSteps = {} }: { selfSteps?: Readonly<Recor
       {view === "showcase" ? <ShowcaseSection /> : <>
         <div className={styles.chips} role="group" aria-label={EXPLORE_CHIPS_LABEL}>
           {EXPLORE_CHIPS.map((item) => <button key={item.id} type="button" className={styles.chip} aria-pressed={chip === item.id} onClick={() => setChip(item.id)} data-explore-chip={item.id}>
-            <span className={styles.chipEmoji} aria-hidden="true">{item.emoji}</span>{item.label}
+            <i className={styles.chipArt} aria-hidden="true" style={{ backgroundImage: `url(${exploreChipIconUrl(item.id)})` }} />{item.label}
           </button>)}
         </div>
         {tasks.length ? <div className={styles.groups} data-explore-list={chip}>{groups.map((group) => <section key={group.id} className={styles.group} aria-label={group.label ?? undefined}>
