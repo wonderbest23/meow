@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { CardTitle } from "../../../components/card-tag";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
-import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_CHIPS_LABEL, EXPLORE_EMPTY, EXPLORE_TASK_EMOJI, EXPLORE_TOOLS, EXPLORE_VIEW_HASH, EXPLORE_VIEW_LABEL, EXPLORE_VIEWS, exploreCleanHash, exploreStartHref, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
+import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_CHIPS_LABEL, EXPLORE_EMPTY, EXPLORE_TOOLS, EXPLORE_VIEW_HASH, EXPLORE_VIEW_LABEL, EXPLORE_VIEWS, exploreChipIconUrl, exploreCleanHash, exploreStartHref, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
 import { ExploreSheet } from "./ExploreSheet";
 import styles from "./explore.module.css";
+import { ExploreArt } from "./ExploreArt";
 import { EXPLORE_FRAME, ExploreHead } from "./ExploreHead";
 import ShowcaseSection from "./ShowcaseSection";
 
@@ -63,7 +64,7 @@ export default function Explore({ selfSteps = {} }: { selfSteps?: Readonly<Recor
       {view === "showcase" ? <ShowcaseSection /> : <>
         <div className={styles.chips} role="group" aria-label={EXPLORE_CHIPS_LABEL}>
           {EXPLORE_CHIPS.map((item) => <button key={item.id} type="button" className={styles.chip} aria-pressed={chip === item.id} onClick={() => setChip(item.id)} data-explore-chip={item.id}>
-            <span className={styles.chipEmoji} aria-hidden="true">{item.emoji}</span>{item.label}
+            <i className={styles.chipArt} aria-hidden="true" style={{ backgroundImage: `url(${exploreChipIconUrl(item.id)})` }} />{item.label}
           </button>)}
         </div>
         {tasks.length ? <div className={styles.groups} data-explore-list={chip}>{groups.map((group) => <section key={group.id} className={styles.group} aria-label={group.label ?? undefined}>
@@ -72,7 +73,7 @@ export default function Explore({ selfSteps = {} }: { selfSteps?: Readonly<Recor
             const href = exploreStartHref(task);
             return <li key={task.id} className={styles.row} data-explore-task={task.id} data-state={href ? "ready" : "soon"}>
               <button type="button" className={styles.open} onClick={() => setOpen(task)} aria-label={`${task.title} 자세히 보기`} aria-haspopup="dialog" data-explore-open={task.id} />
-              <span className={styles.icon} aria-hidden="true" data-explore-icon="">{EXPLORE_TASK_EMOJI[task.id]}</span>
+              <span className={styles.icon} aria-hidden="true" data-explore-icon=""><ExploreArt id={task.id} /></span>
               <div className={styles.body}>
                 {/* 종류(문서 · 브라우저) · '준비 중'은 제목 옆 작은 표(2026-12-11 사장님 '상태 · 종류는 제목 옆 작은 표' — 예전에는 설명 아래 따로 한 줄) */}
                 <strong className={styles.title} data-explore-title="" data-card-title=""><CardTitle title={task.title} tag={href ? task.tools.map((tool) => EXPLORE_TOOLS[tool].label).join(" · ") : EXPLORE_SOON} state={href ? "tools" : "soon"} /></strong>

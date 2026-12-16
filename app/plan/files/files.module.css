@@ -22,6 +22,8 @@
 .item { display: flex; align-items: stretch; gap: 8px; min-height: 0; min-width: 0; color: #000000; text-decoration: none; flex-direction: column; }
 .itemTile { flex: none; display: grid; place-items: center; width: auto; height: auto; border-radius: 14px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--tab-accent); aspect-ratio: 4 / 3; }
 .itemTile svg { width: 30px; height: 30px; }
+/* 파일 종류 그림(2026-12-16) — 종이 모양 선 그림. 파일은 틀(mask)이고 색은 화면의 파랑 하나. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
+.tileArt { display: block; width: 44px; height: 44px; background: var(--tab-accent, var(--ui-ink)); -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: contain; mask-size: contain; }
 .itemText { display: grid; min-width: 0; }
 .itemText b { overflow: hidden; font-size: 15px; font-weight: 600; line-height: 20px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: anywhere; }
 .itemText small { color: #999999; font-size: 13px; line-height: 17px; }

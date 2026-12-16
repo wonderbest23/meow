@@ -28,12 +28,37 @@
   },
   "files": {
     "columns": "repeat(2, minmax(0, 1fr))",
-    "tileRatio": "4 / 3"
+    "tileRatio": "4 / 3",
+    "art": {
+      "dir": "public/icons/files",
+      "size": "44px",
+      "kinds": [
+        "plan",
+        "homepage",
+        "prep",
+        "document",
+        "image",
+        "miniapp",
+        "bundle",
+        "capture"
+      ]
+    }
   },
   "explore": {
     "columns": "repeat(2, minmax(0, 1fr))",
     "lead": "1 / -1",
-    "icon": "40px"
+    "icon": "40px",
+    "art": {
+      "dir": "public/icons/explore",
+      "size": "26px",
+      "lead": "30px",
+      "sheet": "34px",
+      "alt": "24px"
+    },
+    "chipArt": {
+      "dir": "public/icons/explore-chips",
+      "size": "18px"
+    }
   },
   "bar": "var(--ui-blue)",
   "fill": "var(--tab-fill)",

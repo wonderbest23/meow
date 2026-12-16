@@ -85,6 +85,11 @@ export const EXPLORE_TASK_EMOJI: Readonly<Record<string, string>> = {
   "month-review": "📈", "new-item": "✨", "export-check": "✈️", "close-steps": "🚪",
 };
 
+/* 일감 그림 — public/icons/explore/<id>.png (본 화면 · 시트). 이모지 표는 참고 판(운영자)이 쓴다. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
+export function exploreIconUrl(id: string): string { return `/icons/explore/${id}.png`; }
+/* 칩 그림 — public/icons/explore-chips/<칩 id>.png (같은 선 그림에 색을 입힌 것). 규칙 시험 T8 */
+export function exploreChipIconUrl(id: string): string { return `/icons/explore-chips/${id}.png`; }
+
 const doc = ["doc"] as const, web = ["browser"] as const, attach = ["attachment"] as const;
 
 export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
