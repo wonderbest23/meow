@@ -1,0 +1,94 @@
+{
+  "_": "네 탭(찾아보기 · 사람 · 모음함 · 내 설정)의 새 모양 값(2026-12-16 사장님: \"레이아웃이 지금 다 똑같으니까 기능은 살리되 다른 플랫폼처럼 보여야 해 · 채팅은 그대로\"). 참고 앱을 잰 값이 아니라 우리가 정한 값 — 둥근 흰 카드 반복 대신 흰 바탕 · 선과 띠 · 강조색 파랑(--ui-blue) 하나 · 화면마다 다른 배열. 화면 CSS 가 이 값인지는 scripts/rule-tabs-new-look.test.ts · scripts/five-tabs-measured.test.ts 가 본다.",
+  "tint": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "accent": "var(--tab-accent)",
+  "hair": "1px solid var(--ui-hair)",
+  "underline": "inset 0 -2px 0 var(--ui-blue)",
+  "flat": {
+    "radius": "0",
+    "background": "transparent"
+  },
+  "tabs": {
+    "height": "44px",
+    "button": "44px"
+  },
+  "my": {
+    "tone": "white",
+    "face": "52px",
+    "band": "8px solid var(--ui-page)"
+  },
+  "people": {
+    "tone": "white",
+    "searchRadius": "12px",
+    "bandRadius": "16px",
+    "art": "64px",
+    "listGap": "0",
+    "cardPadding": "0"
+  },
+  "files": {
+    "columns": "repeat(2, minmax(0, 1fr))",
+    "tileRatio": "4 / 3"
+  },
+  "explore": {
+    "columns": "repeat(2, minmax(0, 1fr))",
+    "lead": "1 / -1",
+    "icon": "40px"
+  },
+  "bar": "var(--ui-blue)",
+  "fill": "var(--tab-fill)",
+  "fillValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
+  "seen": {
+    "_": "브라우저 화면 규칙(scripts/ui-rules.mjs)이 재는 계산된 값 — 색은 rgb 세 수(±2)",
+    "white": [
+      255,
+      255,
+      255
+    ],
+    "accent": [
+      48,
+      103,
+      163
+    ],
+    "tint": [
+      238,
+      246,
+      254
+    ],
+    "blue": [
+      71,
+      151,
+      239
+    ],
+    "clear": "rgba(0, 0, 0, 0)",
+    "tabs": {
+      "height": 44
+    },
+    "people": {
+      "searchRadius": 12,
+      "listGap": 0
+    },
+    "explore": {
+      "icon": 40,
+      "leadIcon": 48,
+      "iconToTitle": 12,
+      "chipsToList": 14,
+      "titleToLine": 4,
+      "card": "16px",
+      "cardPad": "14px",
+      "title": "16px",
+      "leadTitle": "18px",
+      "leadLine": "24px",
+      "group": "16px"
+    },
+    "my": {
+      "row": 56,
+      "meter": 6,
+      "account": 72,
+      "label": "13px",
+      "usagePad": "18px",
+      "notePad": "12px",
+      "flat": "0px",
+      "band": 28
+    }
+  }
+}

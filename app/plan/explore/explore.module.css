@@ -16,9 +16,9 @@
 /* 좌우 16(실측)은 틀 값(side 16 — 이름Head.tsx 의 틀 값)이 정한다 — 들어가는 동안 모양과 같은 자리 */
 
 /* 보기 전환(맡길 일 · 사업 구경) — 모음함 나눔 단추와 같은 부품(높이 42 · 안쪽 4 · 단추 34 · 글 15/600 · 고른 칸 흰 바탕). 제목 → 전환 16 · 전환 → 칩 12 (우리 모양 lib/look/own-look.json explore.viewSwitch) */
-.views { box-sizing: border-box; display: flex; gap: 2px; height: 42px; margin-top: 16px; padding: 4px; border-radius: 999px; background: var(--ui-chip); }
-.views button { flex: 1; min-width: 0; height: 34px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ui-sub); font: inherit; font-size: 15px; font-weight: 600; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.views button[aria-selected=true] { background: var(--ui-card); color: var(--ui-ink); }
+.views { box-sizing: border-box; display: flex; gap: 0; height: 44px; margin-top: 16px; padding: 0; border-radius: 0; background: transparent; border-bottom: 1px solid var(--ui-hair); }
+.views button { flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 15px; font-weight: 600; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.views button[aria-selected=true] { background: transparent; color: var(--ui-ink); box-shadow: inset 0 -2px 0 var(--ui-blue); }
 .views button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .views + .chips { margin-top: 12px; }
 
@@ -30,23 +30,26 @@
 .chip::before { content: ""; position: absolute; inset: -6px 0; }
 .chip[aria-pressed=true] { background: var(--ui-ink); color: var(--ui-on-ink); }
 .chip:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+/* 칩 새 모양(테두리 · 고른 칩 파란 기운)은 찾아보기 탭 화면 안에서만 — 같은 .chip 을 쓰는 사업 구경 상세 · 확인 시트 · 사람 하위 화면 · 참고 판은 예전 그대로 */
+.screen:not([data-explore-board]) .chip { background: transparent; box-shadow: inset 0 0 0 1px var(--ui-hair); }
+.screen:not([data-explore-board]) .chip[aria-pressed=true] { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--tab-accent); box-shadow: inset 0 0 0 1px var(--ui-blue); }
 .chipEmoji { font-size: 14px; line-height: 1; }
 
-.groups { display: grid; min-width: 0; margin-top: 9px; }
-.groupLabel { margin: 19px 0 5px; color: var(--ui-faint); font-size: 14px; font-weight: 400; line-height: 18px; }
+.groups { display: grid; min-width: 0; margin-top: 14px; }
+.groupLabel { margin: 22px 0 10px; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 18px; }
 .group:first-child .groupLabel { margin-top: 10px; }
-.list { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.list { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
 /* 목록 줄 — 틀 없음. 줄 사이 구분선. 줄 전체가 상세 시트를 여는 단추(.open), 줄 끝 › (우리 모양 — lib/look/own-look.json explore.rowEnd).
    [시작](.start)은 참고 앱 판(ReferenceExplore.tsx)만 쓴다 */
-.row { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 20px; column-gap: 15px; min-width: 0; padding: 16px 0; color: var(--ui-ink); }
+.row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 16px 14px; color: var(--ui-ink); border: 1px solid var(--ui-hair); border-radius: 16px; align-content: start; row-gap: 12px; }
 .row + .row { border-top: 1px solid var(--ui-hair); }
 .open { position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .open:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 8px; }
-.icon { width: 40px; height: 40px; font-size: 34px; line-height: 40px; text-align: center; pointer-events: none; }
+.icon { width: 40px; height: 40px; font-size: 22px; line-height: 40px; text-align: center; pointer-events: none; border-radius: 12px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
 .body { display: grid; min-width: 0; pointer-events: none; }
-.title { display: -webkit-box; overflow: hidden; color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.line { margin: 7px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 1.31; word-break: keep-all; overflow-wrap: anywhere; }
+.title { display: -webkit-box; overflow: hidden; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.line { margin: 4px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 1.31; word-break: keep-all; overflow-wrap: anywhere; display: none; }
 .meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 29px; margin-top: 7px; }
 .tools { min-width: 0; color: var(--ui-faint); font-size: 14px; line-height: 1.3; }
 .meta > :last-child:not(.tools) { flex: none; }
@@ -56,10 +59,31 @@
 .start:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .row[data-state=soon] .title { color: var(--ui-sub); }
 /* 참고 앱 판(ReferenceExplore.tsx)의 줄은 › 가 없다 — 두 칸 그대로 */
-.row:not(:has(> .chevron)) { grid-template-columns: 40px minmax(0, 1fr); }
-.chevron { align-self: center; width: 20px; height: 20px; color: var(--ui-faint); pointer-events: none; }
+.row:not(:has(> .chevron)) { grid-template-columns: minmax(0, 1fr); }
+.chevron { align-self: center; width: 20px; height: 20px; color: var(--ui-faint); pointer-events: none; display: none; }
 
 /* 빈 상태 — 가운데 한 줄 */
+/* 새 모양(2026-12-16) — 보기 전환은 밑줄 탭 · 칩은 테두리(고른 칩 파란 기운) · 일감은 2열 카드에 제목만(연한 색 네모 안 그림 40 · 제목 · 아래 작은 표),
+   첫 일감은 두 칸을 차지하는 대표 카드(제목 + 설명 한 줄 · 오른쪽 그림). 사장님이 바나나3 시안 가운데 고른 '안 A: 2열 카드형(제목 중심)'.
+   사장님: "아래 설명이 너무 많으면 안 돼 — 제목만 보이게 하든지 한 줄에 다 보이게" — 설명은 감추고(누르면 열리는 시트에 그대로), 대표 카드만 한 줄(넘치면 …).
+   줄 끝 › 는 카드라 감춘다(카드 전체가 그대로 눌린다). 규칙 시험: scripts/rule-tabs-new-look.test.ts */
+.title :global([data-card-tag]) { display: table; margin: 8px 0 0; }
+.group:first-child .row:first-child { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) 48px; column-gap: 14px; align-items: center; padding: 16px 18px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); border-color: transparent; }
+.group:first-child .row:first-child .icon { grid-column: 2; grid-row: 1; width: 48px; height: 48px; background: var(--ui-card); font-size: 26px; line-height: 48px; }
+.group:first-child .row:first-child .body { grid-column: 1; grid-row: 1; }
+.group:first-child .row:first-child .title { font-size: 18px; line-height: 24px; }
+.group:first-child .row:first-child .title :global([data-card-tag]) { display: inline-block; margin: 0; }
+.group:first-child .row:first-child .line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 참고 판(ReferenceExplore — 운영자 스위치, 시트가 없어 설명을 볼 곳이 줄뿐)은 예전 줄 모양 그대로: 새 모양은 본 화면(.groups)만 */
+.list[data-explore-list] { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.list[data-explore-list] .row { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 15px; align-items: start; padding: 16px 0; border: 0; border-radius: 0; }
+.list[data-explore-list] .row + .row { border-top: 1px solid var(--ui-hair); }
+.list[data-explore-list] .icon { border-radius: 0; background: transparent; font-size: 34px; }
+.list[data-explore-list] .title { font-size: 18px; }
+.list[data-explore-list] .title :global([data-card-tag]) { display: inline-block; margin: 0; }
+.list[data-explore-list] .line { display: block; margin: 7px 0 0; }
+
 .empty { margin: 0; padding: 48px 0; color: var(--ui-faint); font-size: 15px; text-align: center; }
 
 /* 상세 시트 — 화면 아래에 붙는 dialog. 바깥(막)을 누르면 닫힌다 */
@@ -107,3 +131,6 @@
 .sheetStart { background: var(--ui-ink); color: var(--ui-on-ink); }
 .sheetStart:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .sheetSoon { background: var(--ui-chip); color: var(--ui-sub); }
+/* 새 모양의 글자 · 단추 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로 */
+.screen { --tab-accent: color-mix(in srgb, var(--ui-blue) 68%, black); }
+:global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-blue); }

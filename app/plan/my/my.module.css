@@ -23,7 +23,7 @@
 
 /* ── 내 설정(주 화면) ── */
 /* 회색 바탕 — 옆 화면 틀의 스크롤 판 전체(틀 · 머리줄은 공통 틀 담당) */
-:global([data-side-screen]):has(.screen) { background: var(--ui-page); }
+:global([data-side-screen]):has(.screen) { background: var(--ui-card); }
 .screen { display: grid; align-content: start; min-width: 0; padding-bottom: 8px; color: var(--ui-ink); }
 /* 좌우 16(실측)은 틀 값(side 16 — 이름Head.tsx 의 틀 값)이 정한다 — 들어가는 동안 모양과 같은 자리 */
 
@@ -97,6 +97,31 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .accountText { display: grid; min-width: 0; }
 .accountText b { overflow: hidden; color: var(--ui-ink); font-size: 17px; font-weight: 500; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .accountText span { color: var(--ui-sub); font-size: 15px; line-height: 20px; }
+
+/*
+ * ── 새 모양(2026-12-16) — 내 설정 주 화면만. 사장님: "레이아웃이 지금 다 똑같으니까 기능은 살리되 다른 플랫폼처럼 보여야 해".
+ * 둥근 흰 카드 반복 대신 흰 바탕에 선과 굵은 띠로 구역을 나눈다. 계정은 얼굴 원 프로필 줄, 사용량 막대는 파랑. 하위 화면(.sub …)은 그대로.
+ * 규칙 시험: scripts/rule-tabs-new-look.test.ts
+ */
+.screen .card { border-radius: 0; background: transparent; }
+.screen .account { grid-template-columns: 52px minmax(0, 1fr) 20px; column-gap: 14px; min-height: 72px; padding: 2px 0 18px; }
+.screen .accountIcon { box-sizing: border-box; width: 52px; height: 52px; padding: 14px; border-radius: 50%; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--tab-accent); }
+.screen .accountText b { font-size: 18px; font-weight: 700; line-height: 24px; }
+.screen .account + .usage { margin-top: 0; }
+.screen .usage { padding: 18px 0; border-top: 1px solid var(--ui-hair); }
+.screen .usagePct { color: var(--tab-accent); font-weight: 600; }
+.screen .meter { height: 6px; }
+.screen .meter i { background: var(--ui-blue); }
+.screen .conn { margin-top: 0; padding: 18px 0; border-top: 1px solid var(--ui-hair); }
+.screen .group { margin: 0 -16px; padding: 20px 16px 0; border-top: 8px solid var(--ui-page); }
+.screen .conn + .group { margin-top: 0; }
+.screen .groupLabel { padding-inline: 0; font-size: 13px; font-weight: 700; }
+.screen .note { padding: 12px 0 14px; }
+.screen .note + .rows { margin-top: 0; border-top: 1px solid var(--ui-hair); }
+.screen .rows > * + *::before { left: 0; right: 0; }
+.screen .row { min-height: 56px; padding: 0; }
+.screen .row:focus-visible { border-radius: 8px; }
+.screen .soonNote { padding: 0 0 12px 33px; }
 
 /* ── 하위 화면(단계 · 알림 · 개인정보 안내) — 아래 탭 없음 ── */
 .sub { box-sizing: border-box; min-height: 100dvh; padding: 12px 16px calc(32px + env(safe-area-inset-bottom)); background: var(--ui-page); color: var(--ui-ink); }
@@ -213,3 +238,6 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .eraseButtons button { height: 45px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ui-ask-button); color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 .eraseButtons button:disabled { opacity: .6; cursor: default; }
 .eraseButtons .eraseYes { color: var(--ui-danger); }
+/* 새 모양의 글자 · 단추 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로 */
+.screen { --tab-accent: color-mix(in srgb, var(--ui-blue) 68%, black); }
+:global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-blue); }

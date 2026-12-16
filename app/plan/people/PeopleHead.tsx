@@ -7,7 +7,7 @@ import { TalkSideScreen, TalkSideTitle } from "../../../components/talk-side-scr
  */
 export const PEOPLE_TITLE = "사람";
 /** 틀 값 — 진짜 화면과 들어가는 동안이 같은 값 */
-export const PEOPLE_FRAME = { title: PEOPLE_TITLE, current: "people", tone: "gray", side: 16 } as const;
+export const PEOPLE_FRAME = { title: PEOPLE_TITLE, current: "people", tone: "white", side: 16 } as const;
 
 /** 제목 줄(높이 44) */
 export function PeopleHead() { return <TalkSideTitle look="page" row>{PEOPLE_TITLE}</TalkSideTitle>; }

@@ -21,6 +21,8 @@ async function rule(name: string, body: () => Promise<void> | void) {
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const M = JSON.parse(read("lib/talk/measured.json"));
+/** 네 탭의 새 모양 값(2026-12-16 사장님 "기능은 살리되 다른 플랫폼처럼" — lib/look/tabs-look.json · scripts/rule-tabs-new-look.test.ts). 일부러 바꾼 값은 이 표와, 그대로 둔 값은 실측 표와 견준다 */
+const L = JSON.parse(read("lib/look/tabs-look.json"));
 function decl(css: string, selector: string): Record<string, string> {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, "");
   for (const [, sel, inner] of bare.matchAll(/([^{}]+?)\s*\{([^}]*)\}/g)) {
@@ -90,44 +92,44 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.ok(!/supabase|fetch\(/.test(read("lib/people/store.ts")), "운영 DB · 서버에 올리지 않는다");
   });
 
-  await rule("2-5 사람 화면 값 — 회색 바탕 · 제목 22 · 사람 추가 = 머리줄 원(2-1) · 검색 46 · 카드 r21 사이 12 · 묶음 머리 48 · 사람 줄 56 · 얼굴 40 · 빈 상태 카드", () => {
+  await rule("2-5 사람 화면 값 — 새 모양(흰 바탕 · 선으로 나눈 구역 · 테두리 검색칸 · 파란 띠 안내) + 그대로 둔 실측(제목 22 · 사람 추가 원 · 검색 46 · 묶음 머리 48 · 사람 줄 56 · 얼굴 40)", () => {
     const css = read("app/plan/people/people.module.css"), view = read("app/plan/people/People.tsx");
     const P = M.people;
     // 틀 바탕(위 흐림 · 앱 상태 표시줄 · 홈 막대 자리도) — 회색 tone 의 값이 실측과 같은지는 scripts/screen-backdrop.test.ts
     // 틀 값은 진짜 화면과 들어가는 동안이 같이 쓰는 한 곳(PeopleHead.tsx PEOPLE_FRAME — scripts/tab-switch-skeleton.test.ts)
     assert.match(view, /<TalkSideScreen \{\.\.\.PEOPLE_FRAME\}/, "사람 화면 틀은 PEOPLE_FRAME 값");
-    assert.match(read("app/plan/people/PeopleHead.tsx"), /PEOPLE_FRAME = \{[^}]*tone: "gray"/, `틀 바탕(위 흐림도) ${P.background}`);
+    assert.match(read("app/plan/people/PeopleHead.tsx"), new RegExp(`PEOPLE_FRAME = \\{[^}]*tone: "${L.people.tone}"`), "틀 바탕(위 흐림도) — 새 모양은 흰 바탕(참고 앱은 회색)");
     // 제목 모양은 진짜 화면 · 들어가는 동안이 같이 쓰는 틀의 CSS(TalkSideTitle look="page" — scripts/tab-switch-skeleton.test.ts)
     assert.match(read("app/plan/people/PeopleHead.tsx"), /<TalkSideTitle look="page" row>/, "사람 제목 = 틀의 제목 부품(page · 줄 44)");
     const title = decl(read("components/talk-side-screen.module.css"), ".titlePage"); assert.equal(title["font-size"], px(M.pageTitle.size)); assert.equal(title["font-weight"], String(M.pageTitle.weight));
     // 사람 추가 = 머리줄 오른쪽 원(2-1 · 12-2). 참고 앱 제목 줄 파란 글(P.action)은 '새 묶음' — 우리에게 없는 기능이라 두지 않는다(scripts/measured-values-4.test.ts)
     assert.match(view, /action=\{\{ label: "사람 추가"/, "머리줄 사람 추가 원");
-    const search = decl(css, ".search"); assert.equal(search.height, px(P.search)); assert.equal(hex(search.background), hex(P.searchBackground)); assert.equal(search["border-radius"], px(P.search / 2));
-    const card = decl(css, ".card"); assert.equal(hex(card.background), hex(P.card)); assert.equal(card["border-radius"], px(P.cardRadius)); assert.equal(card.padding, `0 ${px(P.cardInset)}`);
-    assert.equal(decl(css, ".list").gap, px(P.cardGap));
+    const search = decl(css, ".search"); assert.equal(search.height, px(P.search)); assert.equal(search.background, L.flat.background); assert.equal(search.border, L.hair); assert.equal(search["border-radius"], L.people.searchRadius);
+    const card = decl(css, ".card"); assert.equal(card.background, L.flat.background); assert.equal(card["border-radius"], L.flat.radius); assert.equal(card.padding, L.people.cardPadding); assert.equal(card["border-top"], L.hair);
+    assert.equal(decl(css, ".list").gap, L.people.listGap);
     const head = decl(css, ".groupHead"); assert.equal(head["min-height"], px(P.groupRow)); assert.equal(head["font-size"], px(P.groupText));
     assert.equal(decl(css, ".fold").width, px(P.fold));
     const row = decl(css, ".row"); assert.equal(row["min-height"], px(P.row));
     const face = decl(css, ".face"); assert.equal(face.width, px(P.face)); assert.equal(face.height, px(P.face)); assert.equal(face["border-radius"], "50%");
     assert.equal(decl(css, ".name")["font-size"], px(P.nameText));
-    assert.equal(decl(css, ".emptyArt").width, px(P.emptyArt));
+    assert.equal(decl(css, ".emptyArt").width, L.people.art);
     assert.equal(decl(css, ".emptyTitle")["font-size"], px(P.emptyTitle));
     assert.equal(decl(css, ".emptyText")["font-size"], px(P.emptyText));
-    const button = decl(css, ".emptyButton"); assert.equal(button["min-height"], px(P.emptyButton)); assert.equal(hex(button.background), hex(P.emptyButtonColor));
-    assert.match(view, /href=\{talkAskHref\("staff"\)\}/, "빈 상태 검정 단추 = [직원 연결] → 대화 초안");
+    const button = decl(css, ".emptyButton"); assert.equal(button["min-height"], px(P.emptyButton)); assert.equal(button.background, L.fill);
+    assert.match(view, /href=\{talkAskHref\("staff"\)\}/, "파란 띠 안내의 단추 = [직원 연결] → 대화 초안");
     assert.match(view, /직원 연결/);
     assert.match(view, /PEOPLE_GROUPS\.map/, "묶음 카드는 직원 · 거래처 표에서");
     assert.match(view, /aria-expanded=\{!closed\}/, "묶음은 접을 수 있다");
   });
 
-  await rule("2-6 모음함 화면 값 — 나눔 단추 42/34 · 빈 상태 · 만들기 단추(우리 모양) · 만들기 시트(줄 88 · 사이 8 · #FAFAFA · 타일 48)", () => {
+  await rule("2-6 모음함 화면 값 — 새 모양(밑줄 탭) + 그대로 둔 실측(빈 상태 · 만들기 단추 · 만들기 시트 줄 88 · 사이 8 · #FAFAFA · 타일 48)", () => {
     const css = read("app/plan/files/files.module.css"), view = read("app/plan/files/Files.tsx");
     const F = M.files, S = M.createSheet;
     assert.match(read("app/plan/files/FilesHead.tsx"), /<TalkSideTitle look="page">/, "모음함 제목 = 틀의 제목 부품(page)");
     const title = decl(read("components/talk-side-screen.module.css"), ".titlePage"); assert.equal(title["font-size"], px(M.pageTitle.size));
-    const seg = decl(css, ".segment"); assert.equal(seg.height, px(F.segment)); assert.equal(hex(seg.background), hex(F.segmentBackground)); assert.equal(seg.padding, px(F.segmentInset));
-    const on = decl(css, '.segment button[aria-selected="true"]'); assert.equal(hex(on.background), hex(F.segmentOn));
-    assert.equal(decl(css, ".segment button").height, px(F.segmentOnHeight));
+    const seg = decl(css, ".segment"); assert.equal(seg.height, L.tabs.height); assert.equal(seg.background, L.flat.background); assert.equal(seg["border-bottom"], L.hair);
+    const on = decl(css, '.segment button[aria-selected="true"]'); assert.equal(on.background, L.flat.background); assert.equal(on["box-shadow"], L.underline);
+    assert.equal(decl(css, ".segment button").height, L.tabs.button);
     assert.equal(decl(css, ".emptyIcon").width, px(F.emptyIcon));
     const et = decl(css, ".emptyTitle"); assert.equal(et["font-size"], px(F.emptyTitle)); assert.equal(hex(et.color), hex(F.emptyTitleColor));
     const ex = decl(css, ".emptyText"); assert.equal(ex["font-size"], px(F.emptyText)); assert.equal(hex(ex.color), hex(F.emptyTextColor));

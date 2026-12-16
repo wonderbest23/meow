@@ -8,7 +8,7 @@ import { MY_LABEL } from "../../../lib/talk/entry";
  */
 export const MY_TITLE = MY_LABEL;
 /** 틀 값 — 진짜 화면과 들어가는 동안이 같은 값(제목은 고른 언어라 진짜 화면이 따로 넘긴다). 좌우 16 = 실측(예전엔 화면 CSS 가 기둥 20 에서 -4 를 뺐다) */
-export const MY_FRAME = { current: "my", tone: "gray", side: 16 } as const;
+export const MY_FRAME = { current: "my", tone: "white", side: 16 } as const;
 
 /** 큰 제목(고른 언어의 이름은 진짜 화면이 넘긴다) · 아래 20 */
 export function MyHead({ title }: { title: string }) { return <TalkSideTitle look="ink" spaced>{title}</TalkSideTitle>; }
