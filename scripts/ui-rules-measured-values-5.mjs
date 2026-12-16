@@ -12,6 +12,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const V = JSON.parse(readFileSync(new URL("../lib/talk/measured-values-5.json", import.meta.url), "utf8"));
+// 찾아보기 탭 화면 안의 칩은 새 모양(2026-12-16 lib/look/tabs-look.json seen: 테두리 · 고른 칩 파란 기운) — 상세 화면의 칩([응원하기])은 실측 그대로
+const N = JSON.parse(readFileSync(new URL("../lib/look/tabs-look.json", import.meta.url), "utf8")).seen;
+const tone = (v) => { const m = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(v || ""); if (m) return [m[1], m[2], m[3]].map((x) => Math.round(x * 255)); const r = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(v || ""); return r ? [+r[1], +r[2], +r[3]] : null; };
+const isTone = (v, want) => { const got = tone(v); return !!got && got.every((x, i) => Math.abs(x - want[i]) <= 2); };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const near = (a, b, d = 0.6) => typeof a === "number" && Math.abs(a - b) <= d;
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255})`; };
@@ -23,7 +27,7 @@ function measure(selector) {
   const el = document.querySelector(selector);
   if (!el) return null;
   const cs = getComputedStyle(el), r = el.getBoundingClientRect();
-  return { h: r.height, w: r.width, bg: cs.backgroundColor, color: cs.color, size: cs.fontSize, weight: cs.fontWeight, radius: parseFloat(cs.borderTopLeftRadius), border: cs.borderTopWidth, href: el.getAttribute("href") };
+  return { h: r.height, w: r.width, bg: cs.backgroundColor, color: cs.color, size: cs.fontSize, weight: cs.fontWeight, radius: parseFloat(cs.borderTopLeftRadius), border: cs.borderTopWidth, shadow: cs.boxShadow, href: el.getAttribute("href") };
 }
 
 async function list(page, base, at, where, violations) {
@@ -49,8 +53,8 @@ async function list(page, base, at, where, violations) {
     };
   }, measure.toString());
   const C = V.chip, R = V.row;
-  if (!got.on || !near(got.on.h, C.height) || flat(got.on.bg) !== rgb(C.pressed) || flat(got.on.color) !== rgb(C.pressedText) || got.on.size !== `${C.text}px` || got.on.radius < C.height / 2 - 0.5) violations.push(`${where} · X-14 고른 업종 칩 ${JSON.stringify(got.on)} ≠ ${C.height} · ${C.pressed} · 흰 글 ${C.text} · 완전 알약`);
-  if (!got.off || !near(got.off.h, C.height) || flat(got.off.bg) !== rgb(C.background)) violations.push(`${where} · X-14 업종 칩 ${JSON.stringify(got.off)} ≠ ${C.height} · ${C.background}`);
+  if (!got.on || !near(got.on.h, C.height) || !isTone(got.on.bg, N.tint) || !isTone(got.on.color, N.accent) || got.on.size !== `${C.text}px` || got.on.radius < C.height / 2 - 0.5) violations.push(`${where} · X-14 고른 업종 칩 ${JSON.stringify(got.on)} ≠ ${C.height} · 파란 기운 · 짙은 파랑 글 ${C.text} · 완전 알약`);
+  if (!got.off || !near(got.off.h, C.height) || got.off.bg !== N.clear || !/inset/.test(got.off.shadow)) violations.push(`${where} · X-14 업종 칩 ${JSON.stringify(got.off)} ≠ ${C.height} · 바탕 없음 · 테두리`);
   if (!near(got.gap, C.gap)) violations.push(`${where} · X-14 칩 사이 ${got.gap} ≠ 8`);
   if (!got.card || got.card.border !== "0px" || got.card.radius > 0) violations.push(`${where} · X-14 사업 줄에 테두리 판이 남아 있어요 ${JSON.stringify(got.card)}`);
   if (!got.rule || got.rule.width !== "1px" || flat(got.rule.color) !== rgb(R.line)) violations.push(`${where} · X-14 사업 줄 사이 구분선 ${JSON.stringify(got.rule)} ≠ 1px ${R.line}`);

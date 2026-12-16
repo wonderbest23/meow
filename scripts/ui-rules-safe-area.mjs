@@ -10,9 +10,9 @@ const SCREENS = [
   // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 대화 화면 바탕은 lib/look/ours.json toss --tl-screen(실측 흰색은 registry 에 그대로)
   ["대화", "/plan/talk?new=1", tlRgb("--tl-screen")],
   ["찾아보기", "/plan/explore", "rgb(255, 255, 255)"],
-  ["사람", "/plan/people", "rgb(247, 247, 247)"],
+  ["사람", "/plan/people", "rgb(255, 255, 255)"], // 새 모양(2026-12-16 lib/look/tabs-look.json) — 흰 바탕
   ["모음함", "/plan/files", "rgb(255, 255, 255)"],
-  ["내 설정", "/plan/my", "rgb(247, 247, 247)"],
+  ["내 설정", "/plan/my", "rgb(255, 255, 255)"], // 새 모양 — 흰 바탕(하위 화면은 회색 그대로)
   ["얼마나 맡기실래요", "/plan/my/autonomy", "rgb(247, 247, 247)"],
 ];
 

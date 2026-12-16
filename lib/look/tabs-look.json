@@ -36,5 +36,59 @@
   },
   "bar": "var(--ui-blue)",
   "fill": "var(--tab-fill)",
-  "fillValue": "color-mix(in srgb, var(--ui-blue) 68%, black)"
+  "fillValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
+  "seen": {
+    "_": "브라우저 화면 규칙(scripts/ui-rules.mjs)이 재는 계산된 값 — 색은 rgb 세 수(±2)",
+    "white": [
+      255,
+      255,
+      255
+    ],
+    "accent": [
+      48,
+      103,
+      163
+    ],
+    "tint": [
+      238,
+      246,
+      254
+    ],
+    "blue": [
+      71,
+      151,
+      239
+    ],
+    "clear": "rgba(0, 0, 0, 0)",
+    "tabs": {
+      "height": 44
+    },
+    "people": {
+      "searchRadius": 12,
+      "listGap": 0
+    },
+    "explore": {
+      "icon": 40,
+      "leadIcon": 48,
+      "iconToTitle": 12,
+      "chipsToList": 14,
+      "titleToLine": 4,
+      "card": "16px",
+      "cardPad": "14px",
+      "title": "16px",
+      "leadTitle": "18px",
+      "leadLine": "24px",
+      "group": "16px"
+    },
+    "my": {
+      "row": 56,
+      "meter": 6,
+      "account": 72,
+      "label": "13px",
+      "usagePad": "18px",
+      "notePad": "12px",
+      "flat": "0px",
+      "band": 28
+    }
+  }
 }

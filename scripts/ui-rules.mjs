@@ -184,6 +184,9 @@ async function check(page, screen, viewport) {
  *   screen: talk(대화 — 말풍선 · 입력창까지) · side(둘러보기 · 내 설정 — 틀만)
  */
 const MEASURED = JSON.parse(readFileSync(new URL("../lib/talk/measured.json", import.meta.url), "utf8"));
+// 네 탭 새 모양(2026-12-16 사장님 "기능은 살리되 다른 플랫폼처럼") — 일부러 바꾼 값은 참고 앱 실측 대신 이 표의 seen 과 견준다
+const NEWLOOK = JSON.parse(readFileSync(new URL("../lib/look/tabs-look.json", import.meta.url), "utf8")).seen;
+const seenRgb = (c) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 const MEASURE = (screen, current) => `((M, screen, current) => {
   const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el);
   const rgb = hex => { const n = parseInt(hex.slice(1), 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
@@ -356,7 +359,9 @@ async function noCardAfterSend(page, width, screen, ms = 2500) {
 /*
  * 규칙 ⑬ — 사람 · 보관함(참고 앱 실측 2-5 · 2-6). 운영자 계정(syn-1)으로 연 화면에서 잰다. 틀(탭 줄 · 머리줄)은 ⑨ 의 MEASURE 가 본다.
  */
-const SCREEN = (kind) => `((M, kind) => {
+const SCREEN = (kind) => `((M, kind, N) => {
+  const tone = v => { const m = /^color\\(srgb ([\\d.]+) ([\\d.]+) ([\\d.]+)/.exec(v) ; if (m) return [m[1], m[2], m[3]].map(x => Math.round(x * 255)); const r = /^rgba?\\((\\d+), (\\d+), (\\d+)(?:, ([\\d.]+))?\\)/.exec(v); return r ? (r[4] === "0" ? null : [+r[1], +r[2], +r[3]]) : null; };
+  const isTone = (v, want) => { const got = tone(v); return !!got && got.every((x, i) => Math.abs(x - want[i]) <= 2); };
   const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el);
   const rgb = hex => { const n = parseInt(hex.slice(1), 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
   const q = s => document.querySelector(s), box = el => el.getBoundingClientRect();
@@ -365,17 +370,17 @@ const SCREEN = (kind) => `((M, kind) => {
   else { if (cs(title).fontSize !== M.pageTitle.size + "px") out.push("제목 글자 " + cs(title).fontSize + " ≠ " + M.pageTitle.size); if (!near(box(title).left, M.pageTitle.left)) out.push("제목 왼쪽 " + box(title).left + " ≠ 16"); }
   if (kind === "people") {
     const P = M.people;
-    if (frame && cs(frame).backgroundColor !== rgb(P.background)) out.push("바탕 " + cs(frame).backgroundColor + " ≠ #F7F7F7");
+    if (frame && !isTone(cs(frame).backgroundColor, N.white)) out.push("바탕 " + cs(frame).backgroundColor + " ≠ 흰색(새 모양)");
     // 사람 추가 = 머리줄 오른쪽 원 44(2-1 · 12-2) — 참고 앱 제목 줄 파란 글 단추는 '새 묶음'(우리에게 없는 기능)
     const action = q("[data-talk-head] button[data-people-add]");
     if (!action || !near(box(action).width, 44) || !near(box(action).height, 44) || cs(action).borderTopLeftRadius !== "50%" && parseFloat(cs(action).borderTopLeftRadius) < 21.5) out.push("머리줄 오른쪽 사람 추가 원(44)이 없어요");
     const search = q("[data-people-search]");
     if (!search) out.push("검색 알약이 없어요");
-    else { const r = box(search); if (!near(r.height, P.search) || cs(search).backgroundColor !== rgb(P.searchBackground)) out.push("검색 알약 " + r.height + " · " + cs(search).backgroundColor + " ≠ 46 · #EDEDED"); if (!near(r.left, P.searchSide) || !near(r.right, W - P.searchSide)) out.push("검색 알약 좌우 " + r.left + "~" + r.right); }
+    else { const r = box(search); if (!near(r.height, P.search) || tone(cs(search).backgroundColor) || cs(search).borderTopWidth !== "1px" || !near(parseFloat(cs(search).borderTopLeftRadius), N.people.searchRadius)) out.push("검색칸 " + r.height + " · " + cs(search).backgroundColor + " · 테두리 " + cs(search).borderTopWidth + " · r" + cs(search).borderTopLeftRadius + " ≠ 46 · 바탕 없음 · 테두리 1 · r" + N.people.searchRadius); if (!near(r.left, P.searchSide) || !near(r.right, W - P.searchSide)) out.push("검색 알약 좌우 " + r.left + "~" + r.right); }
     const cards = [...document.querySelectorAll("[data-people-group]")];
     if (cards.map(c => c.getAttribute("data-people-group")).join(" ") !== "staff partner") out.push("묶음 카드가 직원 · 거래처 둘이 아니에요");
     for (const card of cards) {
-      if (cs(card).backgroundColor !== rgb(P.card) || cs(card).borderTopLeftRadius !== P.cardRadius + "px") out.push("묶음 카드 " + cs(card).backgroundColor + " · r" + cs(card).borderTopLeftRadius);
+      if (tone(cs(card).backgroundColor) || parseFloat(cs(card).borderTopLeftRadius) !== 0 || cs(card).borderTopWidth !== "1px") out.push("묶음 구역 " + cs(card).backgroundColor + " · r" + cs(card).borderTopLeftRadius + " · 윗선 " + cs(card).borderTopWidth + " ≠ 바탕 없음 · r0 · 윗선 1(새 모양)");
       const head = card.querySelector("[data-people-fold]");
       if (!head || !near(box(head).height, P.groupRow, 2)) out.push("묶음 머리 높이 " + (head ? box(head).height : "없음") + " ≠ 48");
       for (const row of card.querySelectorAll("[data-person]")) {
@@ -384,12 +389,12 @@ const SCREEN = (kind) => `((M, kind) => {
         if (!face || !near(box(face).width, P.face)) out.push("얼굴 " + (face ? box(face).width : "없음") + " ≠ 40");
       }
     }
-    if (cards.length > 1 && !near(box(cards[1]).top - box(cards[0]).bottom, P.cardGap)) out.push("카드 사이 " + Math.round(box(cards[1]).top - box(cards[0]).bottom) + " ≠ 12");
+    if (cards.length > 1 && !near(box(cards[1]).top - box(cards[0]).bottom, N.people.listGap)) out.push("구역 사이 " + Math.round(box(cards[1]).top - box(cards[0]).bottom) + " ≠ " + N.people.listGap);
     const empty = q("[data-people-empty]");
     if (empty) {
       const button = empty.querySelector("a");
       if (!button || button.getAttribute("href") !== "/plan/talk?ask=staff" || (button.innerText || "").trim() !== "직원 연결") out.push("빈 상태 단추가 [직원 연결] → /plan/talk?ask=staff 가 아니에요");
-      else if (cs(button).backgroundColor !== rgb(P.emptyButtonColor) || !near(box(button).height, P.emptyButton)) out.push("빈 상태 단추 " + cs(button).backgroundColor + " · " + box(button).height + " ≠ 검정 · 43");
+      else if (!isTone(cs(button).backgroundColor, N.accent) || !isTone(cs(button).color, N.white) || !near(box(button).height, P.emptyButton)) out.push("빈 상태 단추 " + cs(button).backgroundColor + " · " + box(button).height + " ≠ 짙은 파랑 · 흰 글 · 43");
     }
   } else {
     const F = M.files, S = M.createSheet;
@@ -399,8 +404,8 @@ const SCREEN = (kind) => `((M, kind) => {
     else {
       const tabs = [...seg.querySelectorAll("button")], on = tabs.find(b => b.getAttribute("aria-selected") === "true");
       if (tabs.map(b => b.innerText.trim()).join(" ") !== "파일 미디어") out.push("나눔 단추가 파일 · 미디어 둘이 아니에요");
-      if (!near(box(seg).height, F.segment) || cs(seg).backgroundColor !== rgb(F.segmentBackground)) out.push("나눔 단추 " + box(seg).height + " · " + cs(seg).backgroundColor + " ≠ 42 · #F3F3F3");
-      if (!on || !near(box(on).height, F.segmentOnHeight) || cs(on).backgroundColor !== rgb(F.segmentOn)) out.push("고른 칸 " + (on ? box(on).height + " · " + cs(on).backgroundColor : "없음") + " ≠ 34 · 흰");
+      if (!near(box(seg).height, N.tabs.height) || tone(cs(seg).backgroundColor) || cs(seg).borderBottomWidth !== "1px") out.push("밑줄 탭 " + box(seg).height + " · " + cs(seg).backgroundColor + " · 아랫선 " + cs(seg).borderBottomWidth + " ≠ " + N.tabs.height + " · 바탕 없음 · 아랫선 1");
+      if (!on || !near(box(on).height, N.tabs.height) || tone(cs(on).backgroundColor) || !/inset/.test(cs(on).boxShadow) || tabs.some(b => b !== on && cs(b).boxShadow !== "none")) out.push("고른 칸 " + (on ? box(on).height + " · " + cs(on).backgroundColor + " · " + cs(on).boxShadow : "없음") + " ≠ " + N.tabs.height + " · 바탕 없음 · 파란 밑줄은 고른 칸에만");
     }
     const empty = q("[data-files-empty]");
     if (empty) {
@@ -440,7 +445,7 @@ const SCREEN = (kind) => `((M, kind) => {
     } else if (sheet) out.push("누르지 않았는데 만들기 시트가 열려 있어요");
   }
   return out;
-})(${JSON.stringify(MEASURED)}, ${JSON.stringify(kind)})`;
+})(${JSON.stringify(MEASURED)}, ${JSON.stringify(kind)}, ${JSON.stringify(NEWLOOK)})`;
 async function screenRule(page, width, name, kind) {
   const found = await page.evaluate(SCREEN(kind)).catch(error => [`검사 실패 ${String(error).slice(0, 100)}`]);
   for (const line of found) violations.push(`${width}px · ${name} · 실측: ${line}`);
@@ -636,17 +641,28 @@ const C = {
   hair: "rgb(229, 229, 229)", soft: "rgb(250, 250, 250)", group: "rgb(148, 148, 148)", usageTitle: "rgb(17, 17, 17)", usagePct: "rgb(153, 153, 153)", usageNote: "rgb(183, 183, 183)",
   meter: "rgb(238, 238, 238)", cardLine: "rgb(242, 242, 242)", blue: "rgb(71, 151, 239)", sliderSide: "rgb(153, 153, 153)", levelLine: "rgb(125, 125, 125)", levelNote: "rgb(172, 172, 172)",
   levelLink: "rgb(123, 123, 123)", switchOn: "rgb(86, 147, 240)", ring: "rgb(225, 225, 225)", icon: "rgb(76, 76, 76)",
+  // 네 탭 새 모양(lib/look/tabs-look.json seen) — 짙은 파랑 글 · 연한 파란 기운 · 바탕 없음
+  accent: seenRgb(NEWLOOK.accent), tint: seenRgb(NEWLOOK.tint), clear: NEWLOOK.clear,
 };
+const NE = NEWLOOK.explore, NM = NEWLOOK.my;
 const MEASURED_EXPLORE = [
   ["큰 제목", "[data-explore-screen] h1", { fontSize: "22px", fontWeight: "700", color: C.ink }],
-  ["고른 칩", "[data-explore-chip][aria-pressed=true]", { h: 32, pill: true, fontSize: "15px", backgroundColor: C.ink, color: C.white, paddingLeft: "10px", paddingRight: "12px", columnGap: "6px" }],
-  ["안 고른 칩", "[data-explore-chip][aria-pressed=false]", { h: 32, pill: true, backgroundColor: C.chip, color: C.ink }],
-  ["이모지 칸", "[data-explore-icon]", { w: 40, h: 40 }],
-  ["일감 제목", "[data-explore-task][data-state=ready] [data-explore-title]", { fontSize: "18px", fontWeight: "700", lineHeight: "21px", color: C.ink }],
+  ["고른 칩", "[data-explore-chip][aria-pressed=true]", { h: 32, pill: true, fontSize: "15px", backgroundColor: C.tint, color: C.accent, paddingLeft: "10px", paddingRight: "12px", columnGap: "6px" }],
+  ["안 고른 칩", "[data-explore-chip][aria-pressed=false]", { h: 32, pill: true, backgroundColor: C.clear, color: C.ink }],
+  // 새 모양(2026-12-16 사장님이 고른 바나나3 시안 '안 A') — 첫 일감은 두 칸짜리 대표 카드(그림 오른쪽 · 설명 한 줄), 나머지는 2열 카드에 그림 · 제목 · 작은 표만
+  ["대표 카드", "[data-explore-task]:first-child", { backgroundColor: C.tint, borderTopLeftRadius: NE.card }],
+  ["대표 카드 그림 칸", "[data-explore-task]:first-child [data-explore-icon]", { w: NE.leadIcon, h: NE.leadIcon }],
+  ["대표 카드 제목", "[data-explore-task]:first-child [data-explore-title]", { fontSize: NE.leadTitle, fontWeight: "700", lineHeight: NE.leadLine, color: C.ink }],
+  ["대표 카드 설명(한 줄)", "[data-explore-task]:first-child [data-explore-line]", { whiteSpace: "nowrap", textOverflow: "ellipsis" }],
+  ["일감 카드", "[data-explore-task] ~ [data-explore-task]", { borderTopLeftRadius: NE.card, borderTopWidth: "1px", borderLeftWidth: "1px", borderTopColor: C.hair, paddingLeft: NE.cardPad }],
+  ["이모지 칸", "[data-explore-task] ~ [data-explore-task] [data-explore-icon]", { w: NE.icon, h: NE.icon, backgroundColor: C.tint }],
+  ["일감 제목", "[data-explore-task] ~ [data-explore-task][data-state=ready] [data-explore-title]", { fontSize: NE.title, fontWeight: "700", lineHeight: "21px", color: C.ink }],
+  ["일감 카드 설명(감춤 — 시트에 있다)", "[data-explore-task] ~ [data-explore-task] [data-explore-line]", { display: "none" }],
   ["일감 설명", "[data-explore-line]", { fontSize: "14px", color: C.sub }],
   // 예전 '도구 줄'(14 · #B2B2B2 따로 한 줄)은 2026-12-11 사장님 결정('종류는 제목 옆 작은 표')으로 제목 옆 표 — 자리 · 한 줄은 scripts/ui-rules.d/tab-text-plain.mjs ③ 이 잰다
   // 줄 끝은 [시작] 알약(실측 50×29) 대신 › (우리 모양 lib/look/own-look.json explore.rowEnd — 소스 쪽 scripts/own-look.test.ts)
-  ["줄 끝 ›", "[data-explore-chevron]", { w: 20, h: 20, color: C.faint }],
+  // 카드라 줄 끝 › 는 감춘다(카드 전체가 그대로 눌린다 — 누름은 아래 '상세 시트' 검사가 본다)
+  ["줄 끝 ›(감춤)", "[data-explore-chevron]", { display: "none" }],
   ["줄 · 구분선", "[data-explore-task] + [data-explore-task]", { paddingTop: "16px", paddingBottom: "16px", borderTopWidth: "1px", borderTopColor: C.hair }],
 ];
 const GAPS_EXPLORE = [
@@ -655,9 +671,9 @@ const GAPS_EXPLORE = [
   // 제목 아래 보기 전환(우리 모양 explore.viewSwitch) — 제목 → 첫 줄 간격 16(실측 제목 → 칩)은 전환 줄이 받고, 칩은 전환 아래 12
   ["제목 → 보기 전환", "[data-explore-screen] h1", "bottom", "[data-explore-view]", "top", 16],
   ["보기 전환 → 칩", "[data-explore-view]", "bottom", "[data-explore-chip]", "top", 12],
-  ["칩 → 첫 줄 위", "[data-explore-chip]", "bottom", "[data-explore-task]", "top", 9],
-  ["이모지 칸 → 글", "[data-explore-icon]", "right", "[data-explore-title]", "left", 15],
-  ["제목 → 설명", "[data-explore-title]", "bottom", "[data-explore-line]", "top", 7],
+  ["칩 → 첫 줄 위", "[data-explore-chip]", "bottom", "[data-explore-task]", "top", NE.chipsToList],
+  ["이모지 칸 → 제목(아래)", "[data-explore-task] ~ [data-explore-task] [data-explore-icon]", "bottom", "[data-explore-task] ~ [data-explore-task] [data-explore-title]", "top", NE.iconToTitle],
+  ["대표 카드 제목 → 설명", "[data-explore-title]", "bottom", "[data-explore-line]", "top", NE.titleToLine],
 ];
 const MEASURED_SHEET = [
   ["시트", "dialog[data-explore-sheet]", { borderTopLeftRadius: "32px", borderTopRightRadius: "32px", backgroundColor: C.white }],
@@ -674,47 +690,48 @@ const GAPS_SHEET = [
   ["시트 좌우 16", "dialog[data-explore-sheet]", "left", "[data-explore-sheet-start]", "left", 16],
 ];
 const MEASURED_MY = [
-  ["회색 바탕", "[data-side-screen]", { backgroundColor: C.page }],
+  ["흰 바탕(새 모양)", "[data-side-screen]", { backgroundColor: C.white }],
   ["큰 제목", "[data-my-screen] h1", { fontSize: "22px", fontWeight: "700", color: C.ink }],
-  ["사용량 카드", "[data-my-section=usage]", { borderTopLeftRadius: "20px", backgroundColor: C.white, paddingTop: "16px", paddingLeft: "16px" }],
+  ["사용량 카드", "[data-my-section=usage]", { borderTopLeftRadius: NM.flat, backgroundColor: C.clear, paddingTop: NM.usagePad, paddingLeft: NM.flat, borderTopWidth: "1px", borderTopColor: C.hair }],
   ["사용량 제목", "[data-my-section=usage] h2", { fontSize: "17px", color: C.usageTitle }],
-  ["사용량 %", "[data-my-usage-pct]", { fontSize: "13px", color: C.usagePct, optional: true }],
+  ["사용량 %", "[data-my-usage-pct]", { fontSize: "13px", color: C.accent, optional: true }],
   ["사용량 안내", "[data-my-usage-note]", { fontSize: "13px", lineHeight: "17px", color: C.usageNote }],
-  ["사용량 막대", "[data-my-meter]", { h: 8, pill: true, backgroundColor: C.meter, optional: true }],
-  ["사용량 막대 채움", "[data-my-meter] i", { backgroundColor: C.ink, optional: true }],
+  ["사용량 막대", "[data-my-meter]", { h: NM.meter, pill: true, backgroundColor: C.meter, optional: true }],
+  ["사용량 막대 채움", "[data-my-meter] i", { backgroundColor: C.blue, optional: true }],
   ["연결 카드 개수", "[data-my-connections] b + span", { fontSize: "17px", color: C.sub }],
-  ["묶음 라벨", "[data-my-group-label]", { fontSize: "14px", color: C.group, paddingLeft: "16px" }],
-  ["안내 카드", "[data-my-note]", { borderTopLeftRadius: "20px", paddingLeft: "20px", paddingTop: "14px" }],
+  ["묶음 라벨", "[data-my-group-label]", { fontSize: NM.label, fontWeight: "700", color: C.group, paddingLeft: NM.flat }],
+  ["안내 카드", "[data-my-note]", { borderTopLeftRadius: NM.flat, paddingLeft: NM.flat, paddingTop: NM.notePad }],
   ["안내 카드 방패", "[data-my-note] svg", { color: C.blue }],
   ["안내 카드 제목", "[data-my-note-text] b", { fontSize: "16px", fontWeight: "700", lineHeight: "20px" }],
   ["안내 카드 설명", "[data-my-note-text] span", { fontSize: "14px", lineHeight: "16px", color: C.sub }],
-  ["줄 카드", "[data-my-section=app] [data-my-group-rows]", { borderTopLeftRadius: "20px", backgroundColor: C.white }],
-  ["줄", "[data-my-row=autonomy]", { h: 53, paddingLeft: "18px", paddingRight: "16px", columnGap: "13px" }],
+  ["줄 묶음", "[data-my-section=app] [data-my-group-rows]", { borderTopLeftRadius: NM.flat, backgroundColor: C.clear }],
+  ["줄", "[data-my-row=autonomy]", { h: NM.row, paddingLeft: NM.flat, paddingRight: NM.flat, columnGap: "13px" }],
   ["줄 글", "[data-my-row=autonomy] [data-my-row-label]", { fontSize: "17px", fontWeight: "400", color: C.ink }],
   ["줄 아이콘", "[data-my-row=autonomy] svg", { w: 20, h: 20, color: C.ink }],
   ["줄 ›", "[data-my-row=autonomy] [data-my-chev]", { w: 20, color: C.faint }],
-  ["줄 구분선", "[data-my-section=app] [data-my-group-rows] > :nth-child(2)", { pseudo: "::before", left: "50px", right: "20px", height: "1px", backgroundColor: C.hair }],
-  ["계정 카드", "[data-my-section=account]", { minH: 63, borderTopLeftRadius: "20px", paddingLeft: "20px" }],
+  ["줄 구분선", "[data-my-section=app] [data-my-group-rows] > :nth-child(2)", { pseudo: "::before", left: NM.flat, right: NM.flat, height: "1px", backgroundColor: C.hair }],
+  ["계정 줄", "[data-my-section=account]", { minH: NM.account, borderTopLeftRadius: NM.flat, paddingLeft: NM.flat }],
+  ["계정 얼굴 원", "[data-my-section=account] svg", { borderTopLeftRadius: "50%", backgroundColor: C.tint, color: C.accent }],
 ];
 const GAPS_MY = [
   ["좌우 16(왼)", "@view", "left", "[data-my-section=usage]", "left", 16],
   // 계정 카드가 맨 위(우리 모양 own-look my.layout) — 큰 제목 → 계정 카드 20 · 계정 카드 → 사용량 카드 12(카드 사이 실측)
   ["좌우 16(오른)", "[data-my-section=usage]", "right", "@view", "right", 16],
   ["큰 제목 → 계정 카드", "[data-my-screen] h1", "bottom", "[data-my-section=account]", "top", 20],
-  ["계정 카드 → 사용량 카드", "[data-my-section=account]", "bottom", "[data-my-section=usage]", "top", 12],
+  ["계정 카드 → 사용량 카드", "[data-my-section=account]", "bottom", "[data-my-section=usage]", "top", 0],
   ["사용량 제목 → 안내", "[data-my-section=usage] h2", "bottom", "[data-my-usage-note]", "top", 5],
   ["안내 → 막대", "[data-my-usage-note]", "bottom", "[data-my-meter]", "top", 10, true],
-  ["사용량 막대 좌우 16", "[data-my-section=usage]", "left", "[data-my-meter]", "left", 16, true],
-  ["사용량 → 연결 카드", "[data-my-section=usage]", "bottom", "[data-my-section=links]", "top", 12],
+  ["사용량 막대 왼끝 = 구역 왼끝", "[data-my-section=usage]", "left", "[data-my-meter]", "left", 0, true],
+  ["사용량 → 연결 카드", "[data-my-section=usage]", "bottom", "[data-my-section=links]", "top", 0],
   ["연결 제목 → 개수", "[data-my-connections] b", "right", "[data-my-connections] b + span", "left", 10],
-  ["연결 카드 → 묶음 라벨", "[data-my-section=links]", "bottom", "[data-my-section=privacy] [data-my-group-label]", "top", 24],
+  ["연결 카드 → 묶음 라벨", "[data-my-section=links]", "bottom", "[data-my-section=privacy] [data-my-group-label]", "top", NM.band],
   ["묶음 라벨 → 카드", "[data-my-section=privacy] [data-my-group-label]", "bottom", "[data-my-note]", "top", 8],
-  ["안내 카드 → 줄 카드", "[data-my-note]", "bottom", "[data-my-section=privacy] [data-my-group-rows]", "top", 8],
+  ["안내 카드 → 줄 카드", "[data-my-note]", "bottom", "[data-my-section=privacy] [data-my-group-rows]", "top", 0],
   // 라벨 글은 왼 32 = 상자 왼 16 + 안쪽 16(위 표의 paddingLeft)
   ["묶음 라벨 상자 왼 16", "@view", "left", "[data-my-section=app] [data-my-group-label]", "left", 16],
-  ["줄 아이콘 왼 18", "[data-my-row=autonomy]", "left", "[data-my-row=autonomy] svg", "left", 18],
+  ["줄 아이콘 왼끝 = 줄 왼끝", "[data-my-row=autonomy]", "left", "[data-my-row=autonomy] svg", "left", 0],
   ["줄 아이콘 → 글", "[data-my-row=autonomy] svg", "right", "[data-my-row=autonomy] [data-my-row-label]", "left", 13],
-  ["줄 › 오른 16", "[data-my-row=autonomy] [data-my-chev]", "right", "[data-my-row=autonomy]", "right", 16],
+  ["줄 › 오른끝 = 줄 오른끝", "[data-my-row=autonomy] [data-my-chev]", "right", "[data-my-row=autonomy]", "right", 0],
 ];
 const MEASURED_SUB = [
   ["← 단추", "[data-my-back]", { w: 44, h: 44, borderTopLeftRadius: "50%", borderTopColor: C.ring, backgroundColor: C.white, color: C.icon }],
@@ -775,7 +792,9 @@ async function measure(page, at, screen, props, gaps) {
         if (key === "minH") { if (box.height < value - 1) out.push(name + " 높이 " + Math.round(box.height) + " < " + value); continue; }
         if (key === "pill") { if (px(cs.borderTopLeftRadius) < box.height / 2 - 0.5 && cs.borderTopLeftRadius !== "50%") out.push(name + " 끝이 완전히 둥글지 않아요(" + cs.borderTopLeftRadius + ")"); continue; }
         const got = cs[key];
-        const same = /px$/.test(value) && /px$/.test(got) ? Math.abs(px(got) - px(value)) <= 0.5 : got === value;
+        const tone = v => { const m = /^color\\(srgb ([\\d.]+) ([\\d.]+) ([\\d.]+)\\)$/.exec(v); if (m) return [m[1], m[2], m[3]].map(x => Math.round(x * 255)); const r = /^rgb\\((\\d+), (\\d+), (\\d+)\\)$/.exec(v); return r ? [+r[1], +r[2], +r[3]] : null; };
+        const a = /Color$|^color$/.test(key) ? tone(got) : null, b = a ? tone(value) : null;
+        const same = a && b ? a.every((x, i) => Math.abs(x - b[i]) <= 2) : /px$/.test(value) && /px$/.test(got) ? Math.abs(px(got) - px(value)) <= 0.5 : got === value;
         if (!same) out.push(name + " " + key + " " + got + " ≠ " + value);
       }
     }
@@ -1497,7 +1516,7 @@ try {
         await measured(page, at, "둘러보기", "side", "/plan/explore");
         await measure(page, at, "둘러보기", MEASURED_EXPLORE, GAPS_EXPLORE);
         await page.evaluate(() => document.querySelector("[data-explore-chip=all]")?.click()); await sleep(300);
-        await measure(page, at, "둘러보기(전체)", [["묶음 라벨", "[data-explore-group]", { fontSize: "14px", color: C.faint }]], []);
+        await measure(page, at, "둘러보기(전체)", [["묶음 라벨", "[data-explore-group]", { fontSize: NE.group, fontWeight: "700", color: C.ink }]], []);
         const cards = await page.evaluate(`[...document.querySelectorAll("[data-explore-task]")].map(card => ({ id: card.getAttribute("data-explore-task"), state: card.getAttribute("data-state"), links: [...card.querySelectorAll("a")].map(a => a.getAttribute("href")), buttons: card.querySelectorAll("button").length, text: card.innerText }))`);
         if (cards.length < 24) violations.push(`${at}px · 둘러보기(전체) · 일감이 ${cards.length}개뿐이에요(24개 이상이어야 해요)`);
         for (const card of cards) {

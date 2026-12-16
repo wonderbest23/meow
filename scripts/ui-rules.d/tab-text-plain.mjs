@@ -40,7 +40,10 @@ function exploreRows() {
     let last = null;
     const walk = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) { if (tag.contains(node) || !cleanIn(node.data)) continue; const range = document.createRange(); range.selectNodeContents(node); const rects = [...range.getClientRects()].filter((r) => r.width > 0); if (rects.length) last = rects.at(-1); }
-    if (!last || Math.abs((last.top + last.bottom) / 2 - (b.top + b.bottom) / 2) > lineH / 2 || last.right > b.left + 1) out.push(`${id}: 표 '${cleanIn(tag.textContent)}'가 제목 글 바로 뒤 같은 줄이 아니에요`);
+    // 새 모양(2026-12-16 사장님이 고른 '안 A: 2열 카드형') — 좁은 카드에서는 표가 제목 바로 아래 왼쪽 줄 맞춤(제목 글을 두 줄로 밀지 않는다). 그 밖에는 예전처럼 제목 바로 뒤 같은 줄
+    const beside = !!last && Math.abs((last.top + last.bottom) / 2 - (b.top + b.bottom) / 2) <= lineH / 2 && last.right <= b.left + 1;
+    const below = !!last && b.top >= last.bottom - 1 && b.top - last.bottom <= lineH && Math.abs(b.left - title.getBoundingClientRect().left) <= 1;
+    if (!beside && !below) out.push(`${id}: 표 '${cleanIn(tag.textContent)}'가 제목 글 바로 뒤 같은 줄도, 제목 바로 아래 왼쪽도 아니에요`);
     if (b.height > lineH + 1) out.push(`${id}: 표가 두 줄이에요`);
     const box = row.getBoundingClientRect();
     if (b.right > box.right + 0.5) out.push(`${id}: 표가 줄 밖이에요`);

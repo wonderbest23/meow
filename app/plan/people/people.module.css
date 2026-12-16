@@ -66,3 +66,5 @@
 /* 새 모양의 글자 · 단추 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로 */
 .screen { --tab-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --tab-fill: color-mix(in srgb, var(--ui-blue) 68%, black); }
 :global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-blue); }
+/* 친구 추가 하위 화면(/plan/people/add)은 예전 흰 카드 그대로 — 새 모양(선으로 나눈 구역)은 사람 탭 화면만 */
+.screen[data-friend-add] .card { background: var(--ui-card); border-radius: 21px; padding: 0 8px; border-top: 0; }

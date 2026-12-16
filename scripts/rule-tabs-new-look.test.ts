@@ -67,7 +67,7 @@ rule("T3 모음함 — 밑줄 탭 · 2열 타일 · 파란 만들기", () => {
 rule("T4 찾아보기 — 밑줄 탭 · 테두리 칩 · 2열 제목 카드와 대표 카드", () => {
   const css = read("app/plan/explore/explore.module.css");
   assert.equal(decl(css, ".views button[aria-selected=true]")["box-shadow"], UNDER);
-  const chip = decl(css, ".chip[aria-pressed=true]");
+  const chip = decl(css, ".screen:not([data-explore-board]) .chip[aria-pressed=true]");
   assert.equal(chip.background, TINT); assert.equal(chip.color, L.accent);
   // 일감 = 2열 카드에 제목만, 첫 일감은 대표 카드(사장님이 바나나3 시안에서 고른 '안 A' · "아래 설명이 너무 많으면 안 돼 — 제목만 보이게 하든지 한 줄에 다 보이게")
   assert.equal(decl(css, ".list")["grid-template-columns"], L.explore.columns);
