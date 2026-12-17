@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { EXPLORE_STARTUP_HASH, EXPLORE_VIEWS, exploreCleanHash, exploreViewHash, exploreViewOf, exploreViews } from "../lib/explore/tasks";
 import { BIZINFO_KEY_ENV, KSTARTUP_KEY_ENV, STARTUP_INFO_ENGINE_ENV, STARTUP_INFO_SWITCH, startupInfoAvailable, startupInfoMode } from "../lib/startup-info/config";
 import {
-  STARTUP_SOURCE_LIST_URL, STARTUP_SUMMARY_MAX, STARTUP_GROUPS, STARTUP_SOON_DAYS, STARTUP_SOON_MAX, benefitOf, dDay, filterNotices, groupOf, kstToday, mergeNotices, noticeFacets, noticeGroups, parseBizinfo, parseDay, parseKStartup, parsePeriod, plainText, safeNoticeUrl, soonNotices,
+  STARTUP_SOURCE_LIST_URL, STARTUP_SUMMARY_MAX, STARTUP_GROUPS, STARTUP_SOON_DAYS, STARTUP_SOON_MAX, dDay, filterNotices, groupOf, kstToday, mergeNotices, noticeFacets, noticeGroups, parseBizinfo, parseDay, parseKStartup, parsePeriod, plainText, safeNoticeUrl, soonNotices,
   type StartupNotice,
 } from "../lib/startup-info/domain";
 import { FAKE_STARTUP_NOTICES, fakeStartupNotices } from "../lib/startup-info/fake";
@@ -23,7 +23,7 @@ import { showcaseInvestWord } from "../lib/reward-words";
  *     합성 미리보기는 가짜 공고(바깥 호출 없음) · 가짜 엔진 값은 운영에서 무시
  *   E 열쇠 · 원 응답 · 오류 원문은 응답 · 기록에 없다
  *   F 캐시 — 6시간 안에는 다시 부르지 않고, 새로 받기에 실패하면 지난 성공본을 그대로 쓴다
- *   H 새 모양(2026-12-17) — 혜택 한 줄은 금액을 확실히 찾았을 때만(benefitOf · 지어내지 않는다) · 분야 큰 묶음(groupOf) · 임박 묶음(D-7 이내 · 최대 3건 · 목록과 중복 없음)
+ *   H 새 모양(2026-12-17) — 금액 줄은 그리지 않는다(틀린 금액을 낼 수 있어 뺐다) · 분야 큰 묶음(groupOf) · 임박 묶음(D-7 이내 · 최대 3건 · 목록과 중복 없음)
  *     화면 소스 고정: 필터는 한 줄(고르는 단추 셋) · 그림자 없음 · 고정 색 없음 · 이모지 없음
  *   G 화면 — 탭이 셋일 때 주소 규칙 · 꺼졌을 때는 예전과 같은 판정 · 외부 HTML 을 그대로 그리지 않음 · 자격을 단정하는 글 없음 · 색은 토큰만
  */
@@ -122,7 +122,7 @@ const bRow = (over: Record<string, unknown> = {}) => ({
   assert.equal(STARTUP_SOURCE_LIST_URL.bizinfo, "https://www.bizinfo.go.kr/");
   // 접수가 아직 시작되지 않은 공고는 "지금 접수 중" 목록에 넣지 않는다
   {
-    const base = { id: "f1", source: "bizinfo" as const, title: "아직 안 열린 공고", org: "", region: "전국", field: "", target: "", stages: [], summary: "", benefit: null, url: STARTUP_SOURCE_LIST_URL.bizinfo };
+    const base = { id: "f1", source: "bizinfo" as const, title: "아직 안 열린 공고", org: "", region: "전국", field: "", target: "", stages: [], summary: "", url: STARTUP_SOURCE_LIST_URL.bizinfo };
     const today = "2026-12-17";
     assert.equal(mergeNotices([[{ ...base, startDate: "2026-12-18", endDate: "2026-12-31" }]], today).length, 0, "시작 전 공고는 뺀다");
     assert.equal(mergeNotices([[{ ...base, startDate: "2026-12-17", endDate: "2026-12-31" }]], today).length, 1, "오늘 시작은 넣는다");
@@ -135,7 +135,7 @@ const bRow = (over: Record<string, unknown> = {}) => ({
 
 // ── C 합치기 · D-day ──
 {
-  const n = (over: Partial<StartupNotice>): StartupNotice => ({ id: "x", source: "kstartup", title: "공고", org: "", region: "", field: "", target: "", stages: [], startDate: null, endDate: null, summary: "", benefit: null, url: STARTUP_SOURCE_LIST_URL.kstartup, ...over });
+  const n = (over: Partial<StartupNotice>): StartupNotice => ({ id: "x", source: "kstartup", title: "공고", org: "", region: "", field: "", target: "", stages: [], startDate: null, endDate: null, summary: "", url: STARTUP_SOURCE_LIST_URL.kstartup, ...over });
   const merged = mergeNotices([
     [n({ id: "k1", title: "2027년 예비창업패키지 모집 공고", endDate: "2026-12-31" }), n({ id: "k2", title: "지난 공고", endDate: "2026-12-16" }), n({ id: "k3", title: "오늘 마감 공고", endDate: "2026-12-17" }), n({ id: "k4", title: "늘 받는 공고", endDate: null })],
     [n({ id: "b1", source: "bizinfo", title: "[서울] 2027년  예비창업패키지 모집공고", endDate: "2026-12-31" }), n({ id: "b2", source: "bizinfo", title: "내일 마감 공고", endDate: "2026-12-18" }), n({ id: "b3", source: "bizinfo", title: "가나다 공고", endDate: null }), n({ id: "k1", source: "bizinfo", title: "번호가 겹친 다른 공고", endDate: "2027-03-01" })],
@@ -302,48 +302,14 @@ const serviceChecks = (async () => {
     const body = startupInfoBody(first);
     assert.equal(body.status, 200);
     assert.deepEqual(Object.keys(body.body).sort(), ["available", "fetchedAt", "notices", "sample", "sources"]);
-    assert.deepEqual(Object.keys((body.body as { notices: StartupNotice[] }).notices[0]).sort(), ["benefit", "endDate", "field", "id", "org", "region", "source", "stages", "startDate", "summary", "target", "title", "url"], "공고는 정해 둔 칸만(원 응답을 싣지 않는다)");
+    assert.deepEqual(Object.keys((body.body as { notices: StartupNotice[] }).notices[0]).sort(), ["endDate", "field", "id", "org", "region", "source", "stages", "startDate", "summary", "target", "title", "url"], "공고는 정해 둔 칸만(원 응답을 싣지 않는다)");
   } finally { Object.assign(console, original); }
 })();
 
 // ── H 새 모양 — 혜택 한 줄 · 분야 묶음 · 임박 묶음 · 화면 소스 고정 ──
 {
-  // 혜택 — 잡는 예("최대 …" 로 고쳐 적는다)
-  const hits: Array<[string, string]> = [
-    ["사업화 자금 최대 1억 원을 지원합니다.", "최대 1억 원"],
-    ["시제품 제작비 최대 5,000만원 지원", "최대 5,000만 원"],
-    ["기업당 3천만 원 이내로 지원해요", "최대 3천만 원"],
-    ["R&D 자금 최대 2억원 지원", "최대 2억 원"],
-    ["전시회 참가 비용을 1,500만 원까지 지원", "최대 1,500만 원"],
-    ["팀당 최대 1억 5천만 원을 지원", "최대 1억 5천만 원"],
-    ["기업당 5억원 이내 지원", "최대 5억 원"],
-    ["매출 10억 원 이하 기업에 최대 1억 원 지원", "최대 1억 원"],
-    ["최대  500만원 지원", "최대 500만 원"],
-  ];
-  for (const [text, want] of hits) assert.equal(benefitOf(text), want, `혜택을 잡는다: ${text}`);
-  // 안 잡는 예 — 확실하지 않으면 null(지어내지 않는다)
-  const misses: unknown[] = [
-    "매출 10억 원 이하 기업이 대상입니다", "자본금 5천만 원 이내 법인", "연 매출액 최대 30억 원 미만 기업", "만 39세 이하 청년 창업자", "최대 5000 지원", "최대 100만 지원",
-    "사업화 자금과 멘토링을 지원합니다", "총 예산 100억 원 규모의 사업", "기업당 1억 원 이상 수출 실적", "자부담 최대 1,000만 원", "최대 3년, 최대 20명", "최대 0만 원", "", null, undefined, 42, { a: 1 },
-    "참가비 30만원", "지원 금액은 원문에서 확인해 주세요",
-  ];
-  for (const text of misses) assert.equal(benefitOf(text), null, `혜택을 지어내지 않는다: ${String(text)}`);
-  // 검토에서 나온 반례 — 사업 전체 규모 · 범위 · 조건 · 융자/보증 · 상금은 "받는 돈"으로 적지 않는다
-  const strict = ["총 사업비 최대 100억 원 규모로 운영", "총 5억 원 이내 지원", "최대 5,000만원~1억원", "5,000만원~1억원 이내", "연 매출액이 최근 3개년 평균 100억 원 이내 기업", "기존 대출 3억 원 이내 기업 제외", "대출 한도 최대 1억 원", "융자 최대 1억 원", "최대 3억원 융자", "보증 한도 최대 3억 원", "1억원 한도 보증", "융자 한도 5억원 이내", "상금 최대 500만 원", "시상금 1천만원 이내", "누적 투자 유치 최대 10억 원 이내 기업"];
-  for (const text of strict) assert.equal(benefitOf(text), null, `틀린 금액을 적지 않는다: ${text}`);
-  // 두 번째 검토의 반례 — 막을 낱말을 늘리는 것으로는 끝이 없어, "지원 · 지급 · 보조"라는 말이 같은 마디에 있을 때만 적는다
-  const strict2 = ["R&D 자금 최대 2억원", "기업당 5억원 이내", "월 최대 100만 원 지원", "월 300만원 이내 지원", "최대 1,000만원의 과태료", "위반 시 최대 5천만원 벌금", "지원금 최대 1억원 환수", "정책자금 최대 5억원 지원", "최대 3억원 저금리 정책자금 지원", "이자 최대 500만원 지원", "이차보전 최대 3천만원 지원", "최대 1억원 지원(자부담 30% 포함)", "사업비 최대 1억원 지원 (정부지원 70%, 자부담 30%)", "최대 1억 원 상당의 클라우드 크레딧 지원", "최대 500만원 상당 바우처 지급", "1차 3천만원, 2차 최대 7천만원 지원", "세액공제 최대 1억원 지원", "예비 창업자 최대 1억원 지원 / 기창업자 최대 2억원 지원", "팀당 최대 1억 5천만 원 지원(평균 7천만 원)"];
-  for (const text of strict2) assert.equal(benefitOf(text), null, `틀린 금액을 적지 않는다: ${text}`);
-  assert.equal(benefitOf("총 사업비 100억 원 규모, 기업당 최대 1억 원 지원"), "최대 1억 원", "쉼표 뒤의 다른 마디는 따로 본다");
-  assert.equal(benefitOf("기업당 최대 1억 원 지원. 문의는 최대 1억 원 지원 사업 담당자에게"), "최대 1억 원", "같은 금액이 두 번 나오면 그대로 적는다");
-  assert.equal(benefitOf("총 사업비 최대 100억 원, 과제당 5천만 원 이내 지원"), "최대 5천만 원", "규모 마디는 건너뛰고 받는 돈 마디를 잡는다");
-  assert.equal(benefitOf("사업화 자금을 최대 5,000만 원까지 지원하고 멘토링을 붙여 줍니다."), "최대 5,000만 원", "숫자 안의 쉼표는 마디를 나누지 않는다");
-  // 파서가 본문에서 찾아 싣는다(없으면 null) — 요약이 잘려도 본문 앞쪽에서 찾는다
-  assert.equal(parseKStartup({ data: [kRow({ pbanc_ctnt: "예비 창업자에게 <b>최대&nbsp;1억 원</b>의 사업화 자금을 지원합니다." })] })![0].benefit, "최대 1억 원");
-  assert.equal(parseKStartup({ data: [kRow()] })![0].benefit, null, "금액이 없으면 null");
-  assert.equal(parseBizinfo({ jsonArray: [bRow({ bsnsSumryCn: "<p>기업당 2천만원 이내 지원</p>" })] })![0].benefit, "최대 2천만 원");
-  assert.equal(parseBizinfo({ jsonArray: [bRow()] })![0].benefit, null);
-  assert.equal(parseKStartup({ data: [kRow({ pbanc_ctnt: `${"가나다라마바사 ".repeat(40)}최대 3억 원 지원` })] })![0].benefit, "최대 3억 원", "요약 길이 너머 본문에서도 찾는다");
+  // 금액 줄은 그리지 않는다 — 공고 글에서 금액을 뽑는 규칙은 세 번의 검토에서 모두 틀린 금액을 냈다(융자 · 이미 받은 기업 제외 · 현물 · 주관기관 몫). 틀린 금액을 보여 주느니 원문으로 보낸다.
+  assert.ok(!/benefit/i.test(read("lib/startup-info/domain.ts")) && !/benefit/i.test(read("app/plan/explore/StartupInfoSection.tsx")), "혜택 금액 줄이 없다");
 
   // 분야 큰 묶음 — 정해 둔 여섯 · 모르는 글은 기타
   assert.deepEqual([...STARTUP_GROUPS], ["funding", "space", "learn", "tech", "market", "etc"]);
@@ -356,7 +322,7 @@ const serviceChecks = (async () => {
     ["인력", "etc"], ["창업", "etc"], ["행사 · 네트워크", "etc"], ["경영", "etc"], ["", "etc"], ["알 수 없는 분야", "etc"],
   ];
   for (const [field, want] of groups) assert.equal(groupOf(field), want, `분야 묶음: '${field}'`);
-  const n = (over: Partial<StartupNotice>): StartupNotice => ({ id: "x", source: "kstartup", title: "공고", org: "", region: "", field: "", target: "", stages: [], startDate: null, endDate: null, summary: "", benefit: null, url: STARTUP_SOURCE_LIST_URL.kstartup, ...over });
+  const n = (over: Partial<StartupNotice>): StartupNotice => ({ id: "x", source: "kstartup", title: "공고", org: "", region: "", field: "", target: "", stages: [], startDate: null, endDate: null, summary: "", url: STARTUP_SOURCE_LIST_URL.kstartup, ...over });
   const mixed = [n({ id: "1", field: "글로벌" }), n({ id: "2", field: "사업화" }), n({ id: "3", field: "인력" }), n({ id: "4", field: "금융" })];
   assert.deepEqual(noticeGroups(mixed), ["funding", "market", "etc"], "받은 공고에 실제 있는 묶음만 · 정해 둔 순서");
   assert.deepEqual(noticeGroups([]), []);
@@ -378,8 +344,6 @@ const serviceChecks = (async () => {
 
   // 가짜 공고 — 금액이 있는 것 · 없는 것, D-7 이내 2~3건
   const fake = fakeStartupNotices(NOW);
-  assert.ok(fake.some((item) => item.benefit) && fake.some((item) => item.benefit === null), "가짜 공고에 혜택이 있는 것 · 없는 것이 섞여 있다");
-  for (const item of fake) assert.equal(item.benefit, benefitOf(item.summary), `${item.id}: 혜택은 요약에서 찾은 것 그대로(따로 지어 적지 않는다)`);
   const fakeSoon = fake.filter((item) => { const d = dDay(item.endDate, kstToday(NOW)); return d !== null && d <= STARTUP_SOON_DAYS; });
   assert.ok(fakeSoon.length >= 2 && fakeSoon.length <= 3, `가짜 공고의 D-7 이내는 2~3건(${fakeSoon.length})`);
   assert.ok(noticeGroups(fake).length >= 4, "가짜 공고의 분야 묶음 넷 이상(타일 줄 확인)");
@@ -393,9 +357,8 @@ const serviceChecks = (async () => {
   assert.ok(!/styles\.chips\b|chipsLabel|data-startup-chip/.test(section), "칩 세 줄은 없다");
   assert.match(css, /\.filters \{[^}]*overflow-x: auto/); assert.ok(!/\.filters \{[^}]*flex-wrap: wrap/.test(css), "필터 줄은 줄바꿈하지 않고 옆으로 민다");
   assert.match(css, /\.tiles \{[^}]*overflow-x: auto/, "타일 줄도 옆으로 민다");
-  for (const mark of ["data-startup-reset", "data-startup-tile", "data-startup-soon", "data-startup-card", "data-startup-benefit", "data-startup-count", "data-startup-sample", "data-startup-more"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
+  for (const mark of ["data-startup-reset", "data-startup-tile", "data-startup-soon", "data-startup-card", "data-startup-count", "data-startup-sample", "data-startup-more"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
   assert.match(section, /soonNotices\(/, "임박 묶음은 규칙 함수로 고른다"); assert.match(section, /soon\.length \?/, "임박 공고가 없으면 묶음을 그리지 않는다");
-  assert.match(section, /notice\.benefit \?/, "혜택 줄은 있을 때만");
   assert.match(section, /aria-pressed=\{/, "타일은 눌린 상태를 알린다");
   assert.ok(!/box-shadow/.test(css), "그림자 없음(가는 테만)");
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|:\s*(?:white|black|red|blue|gray|grey|silver)\s*[;}!]/.test(css), "고정 색 없음(이름 색 · hex · rgb)");

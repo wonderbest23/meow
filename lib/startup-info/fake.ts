@@ -1,9 +1,8 @@
-import { STARTUP_SOURCE_LIST_URL, benefitOf, kstToday, mergeNotices, type StartupNotice, type StartupSource } from "./domain";
+import { STARTUP_SOURCE_LIST_URL, kstToday, mergeNotices, type StartupNotice, type StartupSource } from "./domain";
 
 /*
  * 가짜 공고 — 합성 미리보기 · 개발에서 화면을 0원으로 보는 용도(바깥을 부르지 않는다). 운영에서는 쓰이지 않는다(lib/startup-info/config.ts).
  * 실제 기관 · 실제 공고가 아니다: 제목 앞에 '[예시]', 기관 이름에 '예시'를 붙이고, 원문 주소는 출처 사이트의 공고 목록으로만 보낸다.
- * 혜택 한 줄은 따로 적지 않는다 — 실제 공고처럼 요약 글에서 찾는다(benefitOf). 금액이 있는 것 · 없는 것이 섞여 있다.
  * 마감은 오늘에서 며칠 뒤(days)로 적어 언제 열어도 임박 · 여유 · 마감일 없음이 섞여 보인다.
  */
 type Fake = { no: number; source: StartupSource; title: string; org: string; region: string; field: string; target: string; stages: string[]; days: number | null; summary: string };
@@ -29,6 +28,6 @@ export function fakeStartupNotices(now: Date): StartupNotice[] {
   const day = (offset: number) => new Date(base + offset * DAY_MS).toISOString().slice(0, 10);
   return mergeNotices([FAKE_STARTUP_NOTICES.map((item) => ({
     id: `${item.source}:example-${item.no}`, source: item.source, title: `[예시] ${item.title}`, org: item.org, region: item.region, field: item.field, target: item.target, stages: [...item.stages],
-    startDate: day(-14), endDate: item.days === null ? null : day(item.days), summary: item.summary, benefit: benefitOf(item.summary), url: STARTUP_SOURCE_LIST_URL[item.source],
+    startDate: day(-14), endDate: item.days === null ? null : day(item.days), summary: item.summary, url: STARTUP_SOURCE_LIST_URL[item.source],
   }))], today);
 }

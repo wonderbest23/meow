@@ -16,8 +16,6 @@ export type StartupNotice = {
   /** 창업 단계(공고에 적힌 창업 기간을 묶은 것) — 여러 단계를 함께 받는 공고가 많아 목록이다 */
   stages: string[];
   startDate: string | null; endDate: string | null; summary: string;
-  /** 혜택 한 줄("최대 1억 원") — 공고 본문에서 금액을 확실히 찾았을 때만(benefitOf). 없으면 null(지어내지 않는다) */
-  benefit: string | null;
   url: string;
 };
 
@@ -29,7 +27,6 @@ export const STARTUP_SOURCE_LIST_URL: Record<StartupSource, string> = {
 };
 export const STARTUP_SUMMARY_MAX = 160;
 /** 혜택(금액)을 찾아볼 본문 길이 — 요약(160자)보다 길게 본다 */
-const BENEFIT_SCAN_MAX = 2000;
 const TITLE_MAX = 120, ORG_MAX = 40, LABEL_MAX = 24, TARGET_MAX = 60;
 const BIZINFO_ORIGIN = "https://www.bizinfo.go.kr";
 
@@ -53,54 +50,6 @@ export function plainText(value: unknown, max: number): string {
   const text = decodeEntities(raw.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<\/?(?:p|br|div|li|ul|ol|tr|td|th|table|h[1-6]|hr|section|article)\b[^>]*>/gi, " ").replace(/<[^>]*>/g, ""))
     .replace(/[<>]/g, "").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202f\ufeff]/g, " ").replace(/\s+/g, " ").trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
-}
-
-/*
- * 혜택 한 줄 — 글에서 "얼마까지 준다"는 금액을 찾아 "최대 1억 원" 모양으로 고쳐 적는다. 확실할 때만(아니면 null — 지어내지 않는다).
- *   잡는 것    만 · 억 단위 금액 + 원, 그리고 상한이라는 표시가 있을 때만: 앞에 "최대" 또는 뒤에 "이내 · 까지 · 한도"
- *              "최대 1억 원" · "최대 5,000만원" · "3천만 원 이내" · "1,500만 원까지" · "최대 1억 5천만 원"
- *   안 잡는 것  단위가 없는 숫자("최대 5000") · 원이 없는 것("최대 100만") · 상한 표시가 없는 금액("총 100억 원 규모")
- *              같은 마디에 규모 · 조건 · 융자/보증 · 상금 낱말이 있는 금액("총 5억 원 이내" · "매출 10억 원 이하" · "융자 최대 1억 원"), 범위("5,000만원~1억원")
- */
-const WON_NUM = "(?:\\d{1,3}(?:,\\d{3})+|\\d{1,4})(?:\\.\\d)?";
-const WON_AMOUNT = new RegExp(`(최대\\s*)?(?:(${WON_NUM})\\s*억(?:\\s*(${WON_NUM})\\s*(천|백)?\\s*만)?|(${WON_NUM})\\s*(천|백)?\\s*만)\\s*원(\\s*(?:이내|까지|한도))?`, "g");
-/* 이 낱말이 같은 마디에 있으면 "받는 돈"이 아닐 수 있다 — 사업 전체 규모 · 자격 조건 · 빌리는 돈(융자 · 보증) · 상금. 틀린 금액을 적느니 비운다. */
-const WON_BLOCK = /총|규모|매출|자본|자산|자부담|부담금|참가비|보증|임대료|수수료|소득|연봉|실적|대출|융자|잔액|제외|평균|상금|투자|출자|과태료|벌금|환수|상환|정책\s*자금|금리|이자|이차보전|세액|공제|감면|크레딧|바우처|상당|포인트|월|매달|연간|년간|\d\s*차|회당|비율|%/;
-/* 막을 낱말을 아무리 늘려도 빠지는 것이 생긴다 — 그래서 "준다"는 말이 같은 마디에 있을 때만 적는다 */
-const WON_GIVE = /지원|지급|보조/;
-const WON_COMPARE_AFTER = /^\s*(?:이하|미만|이상|초과)/;
-const WON_RANGE = /[~∼～\-–—]/;
-/** 금액이 든 마디 — 문장 부호(. , ; · 줄바꿈 괄호)까지. 숫자 사이의 쉼표 · 점은 마디를 나누지 않는다 */
-function clauseBounds(text: string, start: number, end: number): [number, number] {
-  const cut = (at: number) => /[;·\n()]/.test(text[at]) || (/[.,]/.test(text[at]) && !(/\d/.test(text[at - 1] ?? "") && /\d/.test(text[at + 1] ?? "")));
-  let from = start, to = end;
-  while (from > 0 && !cut(from - 1)) from--;
-  while (to < text.length && !cut(to)) to++;
-  return [from, to];
-}
-export function benefitOf(value: unknown): string | null {
-  if (typeof value !== "string" || !value) return null;
-  const matches = [...value.matchAll(WON_AMOUNT)];
-  const found = new Set<string>();
-  for (const [index, match] of matches.entries()) {
-    const start = match.index, end = start + match[0].length;
-    // 이 금액에 딸린 글 — 같은 마디 안에서, 앞 금액이 끝난 곳부터 다음 금액이 시작하기 전까지
-    const [from, to] = clauseBounds(value, start, end);
-    const prev = matches[index - 1], next = matches[index + 1];
-    const own = value.slice(Math.max(from, prev ? prev.index + prev[0].length : 0), Math.min(to, next ? next.index : value.length));
-    if (!match[1] && !match[7]) continue; // 상한이라는 표시가 없다
-    if (start > 0 && /[\d,.]/.test(value[start - 1]) && !match[1]) continue; // 더 긴 숫자의 꼬리
-    if (WON_RANGE.test(value.slice(end).trimStart()[0] ?? "") || WON_RANGE.test(value.slice(0, start).trimEnd().slice(-1))) continue; // "5,000만원~1억원" 같은 범위
-    // 금액 마디 바로 뒤에 붙은 괄호 설명("(자부담 30% 포함)")도 이 금액에 딸린 글이다
-    const paren = value.slice(to).match(/^\s*\(([^)]*)\)/)?.[1] ?? "";
-    if (WON_COMPARE_AFTER.test(value.slice(end)) || WON_BLOCK.test(own) || WON_BLOCK.test(paren) || !WON_GIVE.test(own)) continue;
-    const [eok, man, manUnit, soloMan, soloUnit] = [match[2], match[3], match[4], match[5], match[6]];
-    if ([eok, man, soloMan].every((part) => !part || Number(part.replaceAll(",", "")) === 0)) continue;
-    const parts = eok ? [`${eok}억`, man && Number(man.replaceAll(",", "")) > 0 ? `${man}${manUnit ?? ""}만` : ""] : [`${soloMan}${soloUnit ?? ""}만`];
-    found.add(`최대 ${parts.filter(Boolean).join(" ")} 원`);
-  }
-  // 서로 다른 상한이 둘 이상이면 어느 것이 내 것인지 알 수 없다 — 비운다
-  return found.size === 1 ? [...found][0] : null;
 }
 
 /** 날짜 글 → "yyyy-MM-dd"(달력에 없는 날 · 모르는 모양은 null). 받는 모양: 20261231(글 · 숫자) · 2026-12-31 · 2026.12.31 · 뒤에 시각이 붙은 것 */
@@ -211,7 +160,7 @@ export function parseKStartup(body: unknown): StartupNotice[] | null {
       id: `kstartup:${idPart(raw.pbanc_sn) || titleId(title)}`, source: "kstartup", title,
       org: plainText(raw.pbanc_ntrp_nm, ORG_MAX) || plainText(raw.sprv_inst, ORG_MAX),
       region: regionOf(raw.supt_regin), field: plainText(raw.supt_biz_clsfc, LABEL_MAX), target: clip(list(raw.aply_trgt), TARGET_MAX), stages: stagesOf(raw.biz_enyy),
-      startDate: parseDay(raw.pbanc_rcpt_bgng_dt), endDate: parseDay(raw.pbanc_rcpt_end_dt), summary: plainText(raw.pbanc_ctnt, STARTUP_SUMMARY_MAX), benefit: benefitOf(plainText(raw.pbanc_ctnt, BENEFIT_SCAN_MAX)), url,
+      startDate: parseDay(raw.pbanc_rcpt_bgng_dt), endDate: parseDay(raw.pbanc_rcpt_end_dt), summary: plainText(raw.pbanc_ctnt, STARTUP_SUMMARY_MAX), url,
     });
   }
   return out;
@@ -233,7 +182,7 @@ export function parseBizinfo(body: unknown): StartupNotice[] | null {
       org: plainText(raw.jrsdInsttNm, ORG_MAX) || plainText(raw.excInsttNm, ORG_MAX),
       // 지역 칸이 따로 없다 — 해시태그에 든 시 · 도 이름
       region: regionOf(raw.hashTags), field: plainText(raw.pldirSportRealmLclasCodeNm, LABEL_MAX), target: clip(list(raw.trgetNm), TARGET_MAX), stages: [],
-      startDate: period.start, endDate: period.end, summary: plainText(raw.bsnsSumryCn, STARTUP_SUMMARY_MAX), benefit: benefitOf(plainText(raw.bsnsSumryCn, BENEFIT_SCAN_MAX)), url: safeNoticeUrl(raw.pblancUrl, "bizinfo"),
+      startDate: period.start, endDate: period.end, summary: plainText(raw.bsnsSumryCn, STARTUP_SUMMARY_MAX), url: safeNoticeUrl(raw.pblancUrl, "bizinfo"),
     });
   }
   return out;

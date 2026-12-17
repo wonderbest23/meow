@@ -10,9 +10,9 @@ import styles from "./startup-info.module.css";
 /*
  * 찾아보기의 세 번째 보기 '창업 정보' — 정부 창업 지원사업 공고(서버가 켜짐이라고 할 때만 탭 줄에 있다 — Explore.tsx).
  *   공고는 우리 서버 길(/api/explore/startup-info) 하나에서만 받는다 — 화면이 공공 API 를 직접 부르지 않는다(열쇠는 서버에만).
- *   바깥 글(제목 · 기관 · 요약 · 혜택)은 서버가 평문으로 고친 것을 글로만 그린다(HTML 로 그리지 않는다). 원문 링크는 https 일 때만, 새 창.
- *   자격은 우리가 판정하지 않는다 — 맨 아래에 출처와 '원문에서 꼭 확인'을 밝힌다. 혜택 한 줄은 본문에서 금액을 확실히 찾았을 때만(lib/startup-info/domain.ts benefitOf).
- * 모양(2026-12-17 다시 디자인 — 시안 A 마감 임박 강조 + B 분야 타일 · 혜택 카드)
+ *   바깥 글(제목 · 기관 · 요약)은 서버가 평문으로 고친 것을 글로만 그린다(HTML 로 그리지 않는다). 원문 링크는 https 일 때만, 새 창.
+ *   자격은 우리가 판정하지 않는다 — 맨 아래에 출처와 '원문에서 꼭 확인'을 밝힌다. 금액은 따로 뽑아 적지 않는다(틀릴 수 있다).
+ * 모양(2026-12-17 다시 디자인 — 시안 A 마감 임박 강조 + B 분야 타일 · 카드)
  *   필터 한 줄   고르는 단추 셋(지역 · 분야 · 단계 — 네이티브 select 를 알약 모양으로 입힘) + 초기화. 옆으로 민다
  *   분야 타일    받은 공고에 실제 있는 큰 묶음만(아이콘 + 이름). 누르면 그 묶음으로 거르고 다시 누르면 풀린다 — 분야 단추와 같은 값
  *   곧 마감돼요  D-7 이내 가장 급한 1~3건을 파란 기운 큰 카드로(없으면 묶음을 그리지 않는다) · 그 아래 '접수 중인 공고' 카드(겹치지 않는다)
@@ -49,7 +49,6 @@ function NoticeCard({ notice, today, hero, t }: { notice: StartupNotice; today: 
       {notice.field ? <span className={styles.field}>{notice.field}</span> : null}
     </p>
     <strong className={styles.title} data-startup-title="">{notice.title}</strong>
-    {typeof notice.benefit === "string" && notice.benefit ? <p className={styles.benefit} data-startup-benefit="">{notice.benefit}</p> : null}
     {facts ? <p className={styles.facts}>{facts}</p> : null}
     {notice.summary ? <p className={styles.summary} data-startup-summary="">{notice.summary}</p> : null}
     <p className={styles.foot}>
