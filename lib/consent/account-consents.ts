@@ -1,4 +1,5 @@
-import { AI_TRANSFER_POLICY_HREF } from "../platform-legal/domain";
+import { AI_TRANSFER_POLICY_HREF, HOMEPAGE_PHOTO_POLICY_HREF, HOMEPAGE_PHOTO_TRANSFER } from "../platform-legal/domain";
+import { photoConsentAgreed, type PhotoConsent } from "./photo-consent";
 import { AI_CONSENT_SIGNUP_LABEL } from "./ai-consent-text";
 
 /*
@@ -8,6 +9,8 @@ import { AI_CONSENT_SIGNUP_LABEL } from "./ai-consent-text";
  *   ai-transfer       AI 국외 이전 — 계정 기록 app_metadata.ai_transfer_consent(바꾸는 길은 /api/consent/ai 그대로). 끄면 AI 길이 서버 문에서 막힌다
  *   stage-alerts      진행 단계 안내 문자 — 표 account_alert_contacts(바꾸는 길은 /api/account/alerts 그대로). 끄면 발송 목록(listEnabledAlertContacts)에서 빠진다
  *   marketing         광고성 정보 수신 — 계정 기록 app_metadata.marketing_consent(새 칸 · 새 표 없음). 끄면 광고 알림 꾸러미가 만들어지지 않는다(adConsentFor)
+ *   homepage-photos   홈페이지 AI 사진 구글 전송 — 계정 기록 app_metadata.homepage_photo_consent(바꾸는 길은 /api/consent/homepage-photos). 끄면 사진 만들기가 서버에서 막힌다(403).
+ *                     기능이 꺼져 있고 기록도 없는 계정에는 줄을 만들지 않는다(서버가 정한다). 기록이 없으면 동의 안 함. 2026-12-17
  * '전문 보기'는 이미 있는 문서로 잇기만 한다(약관 · 처리방침 본문은 여기서 바꾸지 않는다). 광고 수신은 따로 된 문서가 없어 줄 설명 한 줄만 둔다.
  * 규칙 시험: scripts/account-consents.test.ts(끄면 그 동작이 멈춤) · 화면 scripts/ui-rules.d/account-consents.mjs(375px)
  */
@@ -17,10 +20,13 @@ export const ACCOUNT_CONSENT_KINDS = [
   { id: "ai-transfer", label: AI_CONSENT_SIGNUP_LABEL, required: false, doc: AI_TRANSFER_POLICY_HREF, change: "/api/consent/ai", stops: "AI 에 보내는 모든 길(대화 · 계획서 · 대행)" },
   { id: "stage-alerts", label: "진행 단계 안내 문자 수신 동의", required: false, doc: "/plan/settings/preferences#pref-stage-alerts", change: "/api/account/alerts", stops: "진행 단계 안내 문자" },
   { id: "marketing", label: "광고성 정보 수신 동의", required: false, doc: null, change: "/api/account/consents", stops: "광고 알림" },
+  { id: "homepage-photos", label: "홈페이지 AI 사진 구글 전송 동의", required: false, doc: HOMEPAGE_PHOTO_POLICY_HREF, change: "/api/consent/homepage-photos", stops: "홈페이지 AI 사진 만들기" },
 ] as const;
 export type AccountConsentKind = (typeof ACCOUNT_CONSENT_KINDS)[number]["id"];
 /** 광고 수신 줄 설명(따로 된 문서가 없어 이 한 줄이 전부) — 받는 것 · 방법 · 끄는 곳 */
 export const MARKETING_CONSENT_LINE = "새 기능 · 혜택 소식을 앱 알림으로 보내요. 여기서 언제든 끌 수 있어요.";
+/** 홈페이지 AI 사진 줄 설명 — 받는 곳 · 나라 · 쓰는 곳은 처리방침과 같은 자료에서. 자세한 항목 · 보관은 '전문 보기' */
+export const HOMEPAGE_PHOTO_CONSENT_LINE = `${HOMEPAGE_PHOTO_TRANSFER.purpose}에 쓸 장면 설명 글을 ${HOMEPAGE_PHOTO_TRANSFER.to}(${HOMEPAGE_PHOTO_TRANSFER.country})로 보내요. 여기서 언제든 끌 수 있어요.`;
 export const SENDER_NAME = "오늘창업";
 
 /** 한 줄 — agreed: 지금 동의 상태 · at: 그 상태로 바뀐 때(모르면 null) · registered: 진행 단계 안내처럼 번호를 먼저 등록해야 켤 수 있는 종류에서 등록 여부 */
@@ -68,6 +74,8 @@ export function consentRows(input: {
   ai: { agreed: boolean; agreedAt: string | null };
   alerts: { agreedAt: string; disabledAt: string | null } | null;
   marketing: MarketingConsent;
+  /** 홈페이지 AI 사진 구글 전송 동의 기록 — 넘기지 않으면(undefined) 줄을 만들지 않는다. null 은 '기록 없음 = 동의 안 함' */
+  homepagePhotos?: PhotoConsent;
 }): ConsentRow[] {
   const rows: ConsentRow[] = [];
   for (const kind of ACCOUNT_CONSENT_KINDS) {
@@ -79,6 +87,10 @@ export function consentRows(input: {
     } else if (kind.id === "stage-alerts") {
       const on = Boolean(input.alerts && input.alerts.disabledAt === null);
       rows.push({ id: kind.id, agreed: on, at: input.alerts ? isoOrNull(on ? input.alerts.agreedAt : input.alerts.disabledAt) : null, registered: Boolean(input.alerts) });
+    } else if (kind.id === "homepage-photos") {
+      if (input.homepagePhotos === undefined) continue;
+      // 옛 문구에 한 동의는 동의로 보이지 않는다(서버 문도 그렇게 본다)
+      rows.push({ id: kind.id, agreed: photoConsentAgreed(input.homepagePhotos), at: input.homepagePhotos?.changedAt ?? null });
     } else {
       rows.push({ id: kind.id, agreed: input.marketing?.agreed === true, at: input.marketing?.changedAt ?? null });
     }

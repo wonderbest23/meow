@@ -14,6 +14,8 @@ import { landingImageHostAllowed, removeLandingImages, storeLandingImage } from 
 import { reserveDailyUsage } from "../../../../../../lib/daily-usage";
 import { HOMEPAGE_AI_PHOTOS_DAILY_LIMIT } from "../../../../../../lib/payments/domain";
 import { syntheticPreviewEnabled } from "../../../../../../lib/synthetic-preview";
+import { photoConsentGiven } from "../../../../../../lib/consent/photo-consent";
+import { photoConsentStore } from "../../../../../../lib/consent/photo-consent-server";
 
 export const runtime = "nodejs";
 
@@ -23,6 +25,8 @@ export const runtime = "nodejs";
  * 순서는 글 채우기와 같다: rate limit → 신원 → 편집 권한. 그다음 일은 lib/landing/ai-photos-run.ts(runAiPhotos)가 한다 —
  * 하루 자리(계정 HOMEPAGE_AI_PHOTOS_DAILY_LIMIT · 전체 HOMEPAGE_AI_PHOTOS_DAILY_TOTAL), 만들기, 저장소에 올리기, 초안 저장.
  * AI 국외 이전 동의 문지기(lib/consent/ai-routes.ts)가 POST 를 막는다. 규칙 시험: scripts/landing-ai-photos-route.test.ts
+ * 그와 따로, 구글로 보내는 데 대한 동의(lib/consent/photo-consent.ts — 홈페이지에서 AI 사진을 처음 만들 때 화면이 묻는다)가 없으면
+ * 만드는 길이 가장 먼저 403 PHOTO_CONSENT_REQUIRED 로 답한다(하루 자리 · 구글 호출 0). 규칙 시험: scripts/homepage-photo-consent.test.ts
  */
 const bodySchema = z.object({ expectedUpdatedAt: z.string().min(1).max(60), mode: z.enum(["auto", "redo"]) });
 const notOpen = () => NextResponse.json({ error: { code: "NOT_FOUND", message: AI_PHOTOS_MESSAGES.notOpen } }, { status: 404 });
@@ -33,7 +37,9 @@ export async function GET(request: Request) {
   if (limited) return limited;
   if (!homepageAiPhotosAvailable()) return notOpen();
   const user = await getAuthenticatedUser();
-  return NextResponse.json({ available: Boolean(user) }, { headers: { "Cache-Control": "no-store" } });
+  /* consented — 구글 전송 동의를 받은 계정인가(읽기만). 화면은 false 여도 단추를 보이고, 누르면 동의 시트를 먼저 띄운다 */
+  const consented = user ? await photoConsentGiven(photoConsentStore(), user.id) : false;
+  return NextResponse.json({ available: Boolean(user), consented }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request, context: { params: Promise<{ projectId: string }> }) {
@@ -68,6 +74,8 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     { userId, ownerHash: identity.hash, site, plan, expectedUpdatedAt: parsed.data.expectedUpdatedAt, mode: parsed.data.mode },
     {
       engine, model,
+      /* 구글 전송 동의 — 계정 기록에서 읽는다. 없으면 runAiPhotos 가 아무것도 하지 않고 403 */
+      consented: () => photoConsentGiven(photoConsentStore(), userId),
       limits: { account: HOMEPAGE_AI_PHOTOS_DAILY_LIMIT, total: homepageAiPhotosDailyTotal() },
       reserve: (kind, owner, limit) => reserveDailyUsage(kind, owner, limit),
       store: (bytes, mime, ownerId) => storeLandingImage(bytes, mime, ownerId, { synthetic }),

@@ -126,6 +126,8 @@ function harness(options: { engine?: (request: ImageRequest, index: number) => P
   };
   const deps: AiPhotosDeps = {
     engine, model: "gemini-nano-banana-3",
+    /* 구글 전송 동의는 받은 계정으로 — 동의가 없을 때의 규칙은 scripts/homepage-photo-consent.test.ts ② */
+    consented: async () => true,
     limits: { account: options.account ?? HOMEPAGE_AI_PHOTOS_DAILY_LIMIT, total: options.total ?? HOMEPAGE_AI_PHOTOS_DAILY_TOTAL_DEFAULT },
     reserve: (kind: DailyUsageKind, owner: string, limit: number) => reserveDailyUsage(kind, owner, limit, { store: usage, now: Date.parse(T0) }),
     store: (bytes, mime, ownerId) => storeLandingImage(bytes, mime, ownerId, { client: storage, synthetic: false }),
@@ -553,13 +555,15 @@ async function main() {
   /* ───────── ⑤ 화면 ───────── */
   const screen = read("app/plan/homepage/HomepageScreen.tsx");
   await rule("⑤ 스위치 꺼짐 — 글 채우기 답에 photosAvailable 이 true 일 때만 두 번째 요청을 보낸다", () => {
-    assert.equal(wantsAiPhotos({ photosAvailable: true }), true);
-    for (const off of [{}, { photosAvailable: false }, { photosAvailable: "true" }, { photosAvailable: 1 }, null, undefined]) assert.equal(wantsAiPhotos(off as never), false, JSON.stringify(off));
+    /* 2026-12-17: 구글 전송 동의를 받은 계정(photosConsent agreed)일 때만 저절로 잇는다 — photosAvailable 만으로는 보내지 않는다(scripts/homepage-photo-consent.test.ts ⑤) */
+    assert.equal(wantsAiPhotos({ photosAvailable: true, photosConsent: "agreed" }), true);
+    assert.equal(wantsAiPhotos({ photosAvailable: true }), false, "동의 상태가 없으면 저절로 보내지 않는다");
+    for (const off of [{}, { photosAvailable: false }, { photosAvailable: "true" }, { photosAvailable: 1 }, { photosAvailable: false, photosConsent: "agreed" }, { photosAvailable: "true", photosConsent: "agreed" }, null, undefined]) assert.equal(wantsAiPhotos(off as never), false, JSON.stringify(off));
     /* 화면에서 사진 만들기 주소를 부르는 곳은 한 함수뿐이고, 저절로 부르는 곳은 wantsAiPhotos 뒤에만 있다 */
     assert.equal(screen.match(/\/landing\/ai-photos`/g)?.length, 2, "POST 하나 + 쓸 수 있는지 읽기 하나");
     const auto = screen.match(/if \(wantsAiPhotos\(data\)\) await makeAiPhotos\([^\n]*"auto"[^\n]*\);/);
     assert.ok(auto, "글 채우기가 끝난 뒤 wantsAiPhotos 일 때만 auto");
-    assert.equal(screen.match(/makeAiPhotos\(/g)?.length, 2, "부르는 곳은 둘 — 저절로 1 · 다시 만들기 1");
+    assert.equal(screen.match(/makeAiPhotos\(/g)?.length, 2, "부르는 곳은 둘 — 저절로 1 · 사장님이 누른 것 1(다시 만들기 · 동의한 뒤 만들기)");
     /* 쓸 수 있는지 읽기(GET)는 생성 사진이 있는 초안에서만 — 꺼진 운영 기본(생성 사진 0장)에서는 요청이 늘지 않는다 */
     assert.match(screen, /if \(!aiPhotoCount \|\| !projectId \|\| !editable\) return;\s*\n[^\n]*\n?[^\n]*fetch\(`\/api\/projects\/\$\{projectId\}\/landing\/ai-photos`/);
   });

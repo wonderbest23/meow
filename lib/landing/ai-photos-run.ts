@@ -6,11 +6,12 @@ import { recordLlmUsage } from "../llm/usage";
 import { homepageCopyOf } from "./ai-fill";
 import { applyAiPhotos, openPhotoJobs, photoIndustryEn, photoPrompt, planPhotoJobs, planPhotoMood, type PhotoJob, type PhotoResult } from "./ai-photos";
 import type { LandingDraft, LandingSiteRecord } from "./domain";
+import { PHOTO_CONSENT_MESSAGE, PHOTO_CONSENT_REQUIRED_CODE } from "../consent/photo-consent";
 
 /*
  * 홈페이지 사진 · 로고를 그림 AI 로 만드는 길의 순수 부분 — 라우트(app/api/projects/[projectId]/landing/ai-photos)가 신원 · 권한을 확인한 뒤 부른다.
  * AI · 저장소 · 한도 · DB 는 모두 넘겨받는다(deps) — 시험은 가짜를 넘긴다(scripts/landing-ai-photos-route.test.ts ③).
- *   순서   초안 충돌 409 → 지시문 없음 400 → 만들 일 없음 200 {site, made:0} → 하루 자리(계정 → 전체) → 만들기(동시 4 · 전체 75초) →
+ *   순서   구글 전송 동의 없음 403 PHOTO_CONSENT_REQUIRED(가장 먼저 — 하루 자리 · AI · 저장 0. lib/consent/photo-consent.ts) → 초안 충돌 409 → 지시문 없음 400 → 만들 일 없음 200 {site, made:0} → 하루 자리(계정 → 전체) → 만들기(동시 4 · 전체 75초) →
  *          성공한 것만 저장소에 올림 → applyAiPhotos(우리 저장소 주소만) → 초안 저장(충돌이면 올린 파일을 지우고 409)
  *   mode   auto(글 채우기 뒤 저절로) — 이미 만든 적이 있으면 다시 만들지 않는다(자리 0) · redo(사장님이 누름) — 다시 만든다
  *   한도   AI 를 부르기 직전에 markSpent — 그 뒤에는 실패 · 충돌이어도 자리를 돌려주지 않는다(글 채우기와 같은 규칙)
@@ -51,6 +52,8 @@ export type AiPhotosDeps = {
   engine: ImageEngine;
   /** 기록에 남길 모델 이름(lib/landing/ai-photos-config.ts homepageImageModel) */
   model: string;
+  /** 이 계정이 구글로 보내는 데 동의했는가(lib/consent/photo-consent.ts photoConsentGiven) — 참이 아니면(거짓 · 던짐) 아무것도 하지 않고 403 */
+  consented(): Promise<boolean>;
   limits: { /** 계정 하루 상한 */ account: number; /** 모든 손님 하루 합계 */ total: number };
   reserve(kind: DailyUsageKind, owner: string, limit: number): Promise<DailyReserve>;
   store(bytes: Uint8Array, mime: string, ownerId: string): Promise<{ url: string; path: string } | null>;
@@ -76,6 +79,9 @@ type Outcome = { job: PhotoJob; size: "1K" | "2K"; /** AI 를 불렀는가(예�
 
 export async function runAiPhotos(input: AiPhotosInput, deps: AiPhotosDeps): Promise<AiPhotosReply> {
   const { site, plan } = input;
+  /* 구글 전송 동의 — 가장 먼저. 없으면 하루 자리도 쓰지 않고 구글로 아무것도 보내지 않는다. 확인이 실패해도 보내지 않는다 */
+  const consented = await deps.consented().catch(() => false);
+  if (consented !== true) return fail(403, PHOTO_CONSENT_REQUIRED_CODE, PHOTO_CONSENT_MESSAGE);
   if (site.updatedAt !== input.expectedUpdatedAt) return fail(409, "LANDING_DRAFT_CONFLICT", AI_PHOTOS_MESSAGES.conflict);
   const draft = site.draft;
   const photos = homepageCopyOf(draft.pageData)?.photos;

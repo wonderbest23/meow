@@ -343,6 +343,33 @@ export function aiTransferNotice(settings: PlatformLegalSettings): AiTransferNot
   };
 }
 
+/*
+ * 홈페이지 AI 사진 · 로고 만들기의 국외 이전(2026-12-17 사장님 결정) — 위 AI 국외 이전 고지(Anthropic · OpenAI)와 따로 둔다.
+ * 가입 때 · 첫 AI 기능 때 묻지 않고, 손님이 홈페이지 만들기 화면에서 AI 사진을 처음 만들 때 그 화면의 시트로만 동의를 받는다
+ * (components/homepage-photo-consent/PhotoConsentSheet.tsx · 기록 lib/consent/photo-consent.ts). 그래서 AI_TRANSFER_RECIPIENTS · AI_CONSENT_VERSION 은 건드리지 않는다.
+ * 시트 네 줄과 처리방침 5절의 한 줄이 이 자료 하나에서 나온다. 이 글을 바꾸면 lib/consent/photo-consent.ts 의 HOMEPAGE_PHOTO_CONSENT_VERSION 을 올린다.
+ * 코드 근거:
+ *   받는 곳   lib/artifacts/image.ts geminiImageEngine(구글 그림 API) — lib/landing/ai-photos-config.ts homepageImageEngine 이 고른다
+ *   보내는 것 lib/landing/ai-photos.ts photoPrompt — 영어 틀 글 + 업종을 나타내는 영어 말(INDUSTRY_EN 표) + 한국어 장면 설명(대표 · 메뉴 · 카드 · 분위기 · 로고 도형과 색).
+ *             장면 설명은 글 채우기 AI 가 계획서로 쓴 것이고(lib/landing/ai-fill.ts photos), 상호는 빼고 연락처 · 주소 · 숫자열 · 사람 이름이 걸린 줄은 통째로 비운다(sanitizeScene).
+ *             title 은 빈 값. 사진 파일 · 계정 정보는 보내지 않는다
+ *   보관      코드에 구글 쪽 보관 기간을 정하는 값이 없다 — 날수를 적지 않고 구글의 약관 · 정책에 따른다고만 적는다(전문가 · 구글 약관 확인 필요)
+ * 규칙 시험: scripts/homepage-photo-consent.test.ts ⑥
+ */
+export const HOMEPAGE_PHOTO_POLICY_HREF = "/plan/info?doc=privacy";
+export const HOMEPAGE_PHOTO_TRANSFER = {
+  to: "Google LLC",
+  country: "미국",
+  items: "업종을 나타내는 말과, 홈페이지 글을 채울 때 가게 설명을 바탕으로 AI가 쓴 사진 · 로고 장면 설명 글. 가게 이름은 빼고, 연락처 · 주소 · 사람 이름이 든 줄은 걸러 내고 보냅니다.",
+  purpose: "홈페이지 사진 · 로고 만들기",
+  retention: "보낸 글은 사진 · 로고를 만드는 데 쓰이며, Google이 보관하는 기간은 Google의 API 이용 약관과 기본 정책에 따릅니다. 법적 의무가 있으면 더 길어질 수 있습니다.",
+} as const;
+/** 처리방침 5절(국외 이전)의 한 줄 — 시트와 같은 자료에서 */
+export function homepagePhotoTransferPolicyLine(): string {
+  const row = HOMEPAGE_PHOTO_TRANSFER;
+  return `${row.to}(홈페이지 AI 사진 · 로고 만들기) / 국가: ${row.country} / 항목: ${row.items} / 시기·방법: 이용자가 홈페이지 AI 사진 만들기를 쓸 때 암호화된 통신망으로 전송 / 목적: ${row.purpose} / 보유: ${row.retention} 이 이전은 이용자가 홈페이지 AI 사진 만들기를 쓰면서 그 화면에서 따로 동의한 경우에만 이루어집니다. 동의하지 않아도 홈페이지는 그대로 만들 수 있고, 동의는 ‘내 계정’의 동의 목록에서 언제든 철회할 수 있습니다.`;
+}
+
 /** 처리방침에 쓰는 줄 — 카드와 같은 자료에서 */
 export function aiTransferPolicyLines(settings: PlatformLegalSettings): { overview: string; detail: string[] } {
   const notice = aiTransferNotice(settings);
@@ -418,6 +445,7 @@ function businessDocument(settings: PlatformLegalSettings, options: LegalDocumen
 
 /** 개인정보처리방침 변경 이력 (최신이 위). 방침 본문을 바꾸면 여기에 한 줄 추가한다. */
 export const PRIVACY_POLICY_HISTORY = [
+  { date: "2026-12-17", summary: "홈페이지 AI 사진 · 로고 만들기(선택)의 국외 이전 추가 — 받는 곳 Google LLC(미국), 이용자가 이 기능을 쓰면서 따로 동의한 경우에만 이전" },
   { date: "2026-12-09", summary: "사무실 계약 신청·세무사 상담 신청의 처리 항목·보유 기간·제3자 제공 추가" },
   { date: "2026-12-09", summary: "서명 링크(서명할 사람 이름·서명 그림·접속 IP·기기 정보·시각·문서)의 처리 항목·보유 기간 추가" },
   { date: "2026-12-09", summary: "문자·알림톡 보내기(이용자가 연결한 문자 업체에 승인한 받는 번호·글 전달, 알리고는 회사 중계 서버 경유) 추가" },
@@ -515,6 +543,7 @@ function overseasTransferItems(settings: PlatformLegalSettings) {
     "Google LLC(Google Play 결제 확인) / 국가: 미국 / 항목: 안드로이드 앱에서 결제한 상품 번호와 구매 토큰 / 시기·방법: 앱 안 결제 직후 암호화된 통신망으로 결제 내역 조회와 사용 처리 요청 / 목적: 결제 확인과 상품 제공 / 보유: Google Play 결제 기록 보관 기준에 따름",
     "Resend, Inc.(support@resend.com) / 국가: 미국 / 항목: 받는 사람 이메일, 메일 본문(결제·서비스 안내, 홈페이지 문의 알림) / 시기·방법: 메일 발송 시 암호화된 통신망으로 전송 / 목적: 서비스 이메일 발송 / 보유: 발송 기록 확인에 필요한 기간",
     aiTransferPolicyLines(settings).overview,
+    homepagePhotoTransferPolicyLine(),
     "Apple Inc.(아이폰 앱 알림)·Google LLC(안드로이드 앱 알림)·이용자 브라우저 회사의 알림 서버(웹 알림) / 국가: 미국 등 각 사의 처리 지역 / 항목: 알림 주소(기기 토큰·구독 정보), 알림 제목·본문(맡긴 일의 진행·완료·확인 요청 소식), 계정 꼬리표 / 시기·방법: 알림을 보낼 때 암호화된 통신망으로 전송 / 목적: 알림 전달 / 보유: 각 사의 알림 전달 기준에 따름. 알림을 끄면 보내지 않습니다.",
     "국외 이전을 원하지 않으면 회원 탈퇴나 해당 기능 미사용으로 이전을 거부할 수 있습니다. 다만 Supabase·Cloudflare는 서비스 운영에 꼭 필요하므로 거부하면 서비스를 이용할 수 없고, 인공지능 생성을 거부하면 맞춤 문장·이미지 생성이 제한됩니다.",
   ];
