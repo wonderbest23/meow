@@ -384,6 +384,7 @@ suites.push("rule-sub-v2-my", "rule-sub-v2-account", "rule-sub-v2-apps", "rule-s
 suites.push("rule-legal-look");
 suites.push("rule-sample-homepage-photos");
 suites.push("rule-leftover-look", "rule-person-v2");
+suites.push("landing-ai-photos"); // 홈페이지 사진 · 로고 AI(그림 AI) 서버 부품 — 스위치 꺼짐이면 채우기 프롬프트가 한 글자도 같다 · 사장님 사진 보존 · 열쇠 미노출
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

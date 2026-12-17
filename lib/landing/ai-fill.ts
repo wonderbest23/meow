@@ -23,6 +23,19 @@ const clip = (value: unknown, max: number) => {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
 };
 
+/*
+ * 사진 지시문 — 사진을 만드는 AI(lib/landing/ai-photos.ts)에게 줄 글이고 손님에게는 보이지 않는다.
+ * 스위치(HOMEPAGE_AI_PHOTOS_ENABLED)가 켜졌을 때만 모델에게 부탁하고 읽는다. 칸마다 기본값이 있어 일부만 와도 통과한다.
+ */
+export const photoPlanSchema = z.object({
+  hero: z.string().max(120).default(""),
+  menu: z.array(z.string().max(100)).max(3).default([]),
+  cards: z.array(z.string().max(100)).max(4).default([]),
+  mood: z.string().max(80).default(""),
+  logo: z.object({ symbol: z.string().max(80).default(""), color: z.string().max(20).default("") }).default({ symbol: "", color: "" }),
+});
+export type PhotoPlan = z.infer<typeof photoPlanSchema>;
+
 export const homepageCopySchema = z.object({
   tagline: z.string().max(48),
   cardsTitle: z.string().max(28),
@@ -37,6 +50,8 @@ export const homepageCopySchema = z.object({
   menu: z.object({ title: z.string().max(28), intro: z.string().max(90), items: z.array(z.object({ name: z.string().min(1).max(40), price: z.string().max(24) })).max(3) }).default({ title: "", intro: "", items: [] }),
   /* 자주 묻는 질문 — 계획서에 답이 있는 것만(예약 방법·주차·준비물). 병원 디자인이 쓴다 */
   faq: z.array(z.object({ question: z.string().min(1).max(40), answer: z.string().min(1).max(160) })).max(4).default([]),
+  /* 없어도 된다(옛 답 · 스위치 꺼짐) — 있을 때만 저장되는 글(aiFill.copy)에 실린다 */
+  photos: photoPlanSchema.optional(),
 });
 export type HomepageCopy = z.infer<typeof homepageCopySchema>;
 
@@ -69,7 +84,153 @@ export function withoutVisitInfoAsks(copy: HomepageCopy): HomepageCopy {
 }
 
 /** 모델 답을 칸 크기에 맞게 다듬는다 — 조금 넘친 글은 자르고, 빈 카드는 버린다. 못 쓰면 null */
-export function normalizeHomepageCopy(raw: unknown): HomepageCopy | null {
+/** 모델 · 저장된 글의 사진 지시문을 칸 크기에 맞게 — 자리(순서)는 지킨다(빈 줄은 빈 글로 남긴다). 못 읽으면 빈 지시문 */
+export function normalizePhotoPlan(raw: unknown): PhotoPlan {
+  const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const logo = (value.logo && typeof value.logo === "object" ? value.logo : {}) as Record<string, unknown>;
+  const list = (items: unknown, max: number) => (Array.isArray(items) ? items : []).slice(0, max).map((item) => clip(item, 100));
+  return { hero: clip(value.hero, 120), menu: list(value.menu, 3), cards: list(value.cards, 4), mood: clip(value.mood, 80), logo: { symbol: clip(logo.symbol, 80), color: clip(logo.color, 20) } };
+}
+
+/*
+ * 의료 업종 판정(넓게) — 사진 AI 는 의료 업종에서 한 장도 만들지 않는다(의료 광고 규제). 사진 묶음 고르기(photo-library.ts medical)보다 넓다:
+ * 병원 · 의원 · 치과 · 약국 · 한의원 · 한방 · 클리닉, 진료과 이름(성형외과 · 산부인과 · 비뇨기과 · 이비인후과 · 정신건강의학과 …),
+ * 시술 · 검진 · 재활 · 요양 · 통증, 그리고 동물병원 · 수의사(수의료도 광고 규제가 있을 수 있어 보수적으로 막는다).
+ * 막히면 그 홈페이지는 고정 사진을 쓸 뿐이라 헷갈리면 막는 쪽으로 둔다 — '헤어 클리닉' · '속눈썹 시술' · '도자기 성형' · '구두 병원'도 막힌다.
+ * 다만 '과'가 조사인 말은 막지 않는다: 김치과 반찬 · 매장 안과 밖 · 실내과 야외 · 런치과 디너 · 재활용 · 한방에 해결.
+ * 판정 시험: scripts/landing-ai-photos.test.ts 필수1
+ */
+const MEDICAL_PATTERNS: RegExp[] = [
+  /병원|약국|클리닉|메디컬|clinic|medical|hospital|pharmacy|dental/i,
+  /(?<![회시구군도])의원/, // 국회의원 · 시의원은 아니다
+  /한의(?:원|사|학|과)|한약|한방(?!에|으로|이면)/, // '한방에 해결'은 아니다
+  /진료|의료|의학|검진|시술|수술|요양|통증|물리\s?치료|도수\s?치료|재활(?!용)/, // 재활용은 아니다
+  /성형|산부인|비뇨|이비인후|정신건강|정신과|소아|피부과|정형(?!화)/,
+  /신경과(?!민)|수의사|수의과|동물\s?의료/,
+  /* 두 글자 진료과 — 앞 글자가 붙어 다른 낱말 + 조사 '과'가 되는 경우를 뺀다 */
+  /(?<![김위설배조방가수유처장재납갈멸참꽁삼한준염잔경풍통골음눈날뭉까덩망벤펀런코터피캐매마거다고바부넙쥐어인랜])치과/, // 김치과 · 위치과 · 설치과 · 런치과
+  /(?<![편불미치보방연제대해도공동초현법창])안과(?!\s*(?:밖|바깥|겉|외부))/, // 편안과 · 불안과 · 안과 밖
+  /(?<![실안국시기관구교사원장이권체역도군읍인차])내과/, // 실내과 · 안내과 · 국내과
+  /(?<![야해교이그제예국시내실섭대])외과/, // 야외과 · 해외과
+];
+export function isMedicalBusinessText(text: string | null | undefined): boolean {
+  const value = (text ?? "").normalize("NFKC");
+  return value.trim() !== "" && MEDICAL_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+/*
+ * 사진 지시문 거르기(규칙, AI 0회) — 사진 AI(구글)에게 넘어가는 한국어 한 줄을 넘기기 직전에 본다.
+ * 모델 답을 다듬을 때(cleanPhotoPlan)와 일 목록을 만들 때(ai-photos.ts planPhotoJobs · planPhotoMood) 양쪽에서 쓴다 —
+ * 저장돼 있던 옛 photos 나 손으로 고친 값도 같은 규칙에 걸린다.
+ *  - 상호(names)는 그 낱말만 뺀다(띄어 쓴 변형 포함 — 그림에 글자로 찍혀 나온다)
+ *  - 다음에 하나라도 걸리면 줄을 통째로 비운다(그 자리는 사진을 만들지 않고 고정 사진을 쓴다):
+ *    금지어(사람 · 간판 · 상표 · 시술 전후), 전화번호 꼴, 이메일 · 주소(URL) · @, 주소 꼴(…시/군/구 + …동/로/길 · 번지 · 호),
+ *    4자리 이상 숫자열, 대표자 · 담당자 이름(people)
+ *  - '세 개' · '2개' 같은 수량은 통과한다
+ */
+const PHOTO_BANNED = /얼굴|인물|초상|연예인|간판|로고|상표|전후|\bbefore\b|\bafter\b|시술|수술/i;
+/* 로고 도형 설명은 '로고'라는 낱말이 들어가는 것이 자연스럽다 — 나머지 금지어만 건다 */
+const LOGO_BANNED = /얼굴|인물|초상|연예인|간판|상표|전후|\bbefore\b|\bafter\b|시술|수술/i;
+const SCENE_BLOCKED: RegExp[] = [
+  /\d{4,}/, // 4자리 이상 숫자열(전화 · 번지 · 연도 · 사업자번호)
+  /\d{1,3}(?:,\d{3})+/, // 1,000 처럼 쉼표로 끊은 큰 수
+  /\d{2,4}\s*[-.)]\s*\d{3,4}\s*[-.]\s*\d{3,4}|\d{2,3}\s+\d{3,4}\s+\d{3,4}/, // 전화번호 꼴
+  /@|:\/\/|https?:|www\.|[a-z0-9-]+\.(?:com|net|org|kr|co|io|me|shop|store|site|page|app|link|biz|info)(?![a-z])/i, // 이메일 · 주소(URL) · 계정
+  /특별시|광역시|특별자치/,
+  /* …시/군/구 + …동/읍/면/가 — '소도구 운동' 같은 말은 뺀다 */
+  /(?:[가-힣]{2,}(?:시|군|구)|[중동서남북]구)\s+[가-힣0-9]+(?:동|읍|면|가)(?<!운동|활동|행동|감동|진동|냉동|노동|율동|충동|변동|작동)(?![가-힣])/,
+  /(?:[가-힣]{2,}(?:시|군|구)|[중동서남북]구)\s+[가-힣0-9]{2,}(?:로|길)\s*\d/, // …구 …로 12
+  /[가-힣0-9]+(?:로|길)\s*\d+\s*번길|[가-힣0-9]{2,}(?:로|길)\s*\d+\s*-\s*\d+/, // …로 12번길 · …길 3-4
+  /\d+\s*번지|\d{3,}\s*호(?![가-힣])|\d+\s*동\s*\d+\s*호/, // 번지 · 호
+];
+/** 글자 사이 빈칸을 허용한 낱말 찾기 — '골목빵집' 이 '골목 빵집' · '골 목 빵 집' 으로 와도 찾는다 */
+function looseWord(word: string): RegExp | null {
+  const chars = [...word.normalize("NFKC").replace(/\s+/g, "")];
+  if (chars.length < 2) return null;
+  return new RegExp(chars.map((char) => char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*"), "giu");
+}
+export type PhotoGuard = { names?: string[]; people?: string[] };
+export function sanitizeScene(text: string | null | undefined, guard: PhotoGuard & { banned?: RegExp } = {}): string {
+  let value = (typeof text === "string" ? text : "").normalize("NFKC").replace(/\s+/g, " ").trim();
+  if (!value) return "";
+  for (const person of guard.people ?? []) {
+    if (looseWord(person)?.test(value)) return "";
+  }
+  /* 긴 상호부터 뺀다('망원 골목빵집' 이 '골목빵집' 보다 먼저) */
+  const names = [...new Set((guard.names ?? []).map((name) => name.trim()))].sort((a, b) => b.length - a.length);
+  for (const name of names) {
+    const pattern = looseWord(name);
+    if (!pattern || !pattern.test(value)) continue;
+    pattern.lastIndex = 0;
+    /* 상호가 맨 앞에 있었으면 남은 토씨('○○의 따뜻한 아침' → '의 따뜻한 아침')도 뗀다 */
+    value = value.replace(pattern, " ").replace(/\s+/g, " ").trim().replace(/^(?:의|에서|에|은|는|이|가)\s+/, "");
+  }
+  if (!value) return "";
+  if ((guard.banned ?? PHOTO_BANNED).test(value)) return "";
+  return SCENE_BLOCKED.some((pattern) => pattern.test(value)) ? "" : value;
+}
+/** 로고 도형 · 색 칸에 쓰는 거르기('로고' 낱말은 허용) */
+export function sanitizeLogoScene(text: string | null | undefined, guard: PhotoGuard = {}): string {
+  return sanitizeScene(text, { ...guard, banned: LOGO_BANNED });
+}
+
+/*
+ * 계획서 답(coach) · 초안에서 알 수 있는 상호와 대표자 · 담당자 이름 — sanitizeScene 에 넘긴다.
+ * 이름은 '대표자 이름: ○○○' · '담당자 성명은 ○○○' · '제 이름은 ○○○' · '대표: ○○○' 처럼 이름이라고 밝힌 말만 읽는다
+ * ('대표 메뉴' · '담당자 연락처' 같은 말을 이름으로 읽으면 멀쩡한 줄이 비워진다). 성으로 시작하는 2~4글자만.
+ */
+const SURNAMES = "김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반라왕금옥육인맹제모탁국어은편용";
+const NAME_TAIL = "(?=입니다|이에요|예요|이고|이며|이라고|라고|이라|[\\s,.)·/]|$)";
+const PERSON_PATTERNS = [
+  new RegExp(`(?:대표자|담당자|대표|원장|사장|점주|운영자)\\s*(?:명|성명|이름)\\s*(?:은|는|이|가)?\\s*[:：-]?\\s*([가-힣]{2,4}?)${NAME_TAIL}`, "g"),
+  new RegExp(`(?:제|내|저의)\\s*이름은\\s*([가-힣]{2,4}?)${NAME_TAIL}`, "g"),
+  new RegExp(`(?:대표자|담당자|대표|원장)\\s*[:：]\\s*([가-힣]{2,4}?)${NAME_TAIL}`, "g"),
+];
+function personNamesIn(text: string): string[] {
+  const found: string[] = [];
+  for (const pattern of PERSON_PATTERNS) {
+    for (const match of text.matchAll(pattern)) {
+      if (match[1] && SURNAMES.includes(match[1][0])) found.push(match[1]);
+    }
+  }
+  return found;
+}
+type GuardDraft = { businessName?: string; businessRepresentative?: string; pageData?: { businessContent?: { businessName?: string } | null } | null };
+export function photoGuardContext(plan: { title?: string; answers: Record<string, Record<string, unknown>> }, draft?: GuardDraft | null): { names: string[]; people: string[] } {
+  const coach = readCoach(plan.answers);
+  const names = [draft?.pageData?.businessContent?.businessName, draft?.businessName, coach?.business.name, plan.title]
+    .map((name) => (name ?? "").trim()).filter((name) => name.replace(/\s+/g, "").length >= 2);
+  const prose = [coach?.business.description, coach?.business.role, ...(coach?.fields ?? []).map((field) => field.value), ...(coach?.messages ?? []).filter((message) => message.role === "user").map((message) => message.text)]
+    .filter((text): text is string => typeof text === "string").join("\n");
+  const people = [(draft?.businessRepresentative ?? "").trim(), ...personNamesIn(prose)].filter((name) => name.replace(/\s+/g, "").length >= 2);
+  return { names: [...new Set(names)], people: [...new Set(people)] };
+}
+
+/*
+ * 사진 지시문 다듬기(규칙, AI 0회) — 사진 AI 에게 넘기기 전에:
+ *  - 줄마다 sanitizeScene(상호 빼기 · 사람 · 간판 · 연락처 · 주소 · 숫자 · 이름이 걸린 줄은 통째로 비운다). mood · 로고에도 건다
+ *  - menu 는 menu.items 와 같은 개수로(남으면 자르고 모자라면 빈 줄)
+ * photos 가 없는 글(스위치 꺼짐 · 옛 글)은 그대로 돌려준다. guard: 더 뺄 상호 · 대표자 이름(photoGuardContext).
+ */
+export function cleanPhotoPlan(copy: HomepageCopy, businessName: string, guard: PhotoGuard = {}): HomepageCopy {
+  if (!copy.photos) return copy;
+  const full = { names: [businessName, ...(guard.names ?? [])], people: guard.people ?? [] };
+  const tidy = (text: string) => sanitizeScene(text, full);
+  const photos = copy.photos;
+  const count = copy.menu.items.length;
+  return {
+    ...copy,
+    photos: {
+      hero: tidy(photos.hero),
+      menu: Array.from({ length: count }, (_, index) => tidy(photos.menu[index] ?? "")),
+      cards: photos.cards.map((line) => tidy(line)),
+      mood: tidy(photos.mood),
+      logo: { symbol: sanitizeLogoScene(photos.logo.symbol, full), color: sanitizeLogoScene(photos.logo.color, full) },
+    },
+  };
+}
+
+export function normalizeHomepageCopy(raw: unknown, options: { photos?: boolean } = {}): HomepageCopy | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
   const cards = (Array.isArray(value.cards) ? value.cards : [])
@@ -101,6 +262,7 @@ export function normalizeHomepageCopy(raw: unknown): HomepageCopy | null {
     facts,
     menu: { title: clip(menu.title, 28), intro: clip(menu.intro, 90), items },
     faq,
+    ...(options.photos ? { photos: normalizePhotoPlan(value.photos) } : {}),
   });
   return parsed.success ? withoutVisitInfoAsks(parsed.data) : null;
 }
@@ -159,7 +321,23 @@ export function fitHomepageSalesMode(copy: HomepageCopy, mode: { storeOnly: bool
   return next;
 }
 
-export function homepageFillPrompt(plan: PlanLike): { system: string; user: string } {
+/*
+ * 사진 지시문 규칙 — 스위치(HOMEPAGE_AI_PHOTOS_ENABLED)가 켜졌을 때만 프롬프트에 더한다.
+ * 꺼져 있으면 프롬프트는 한 글자도 다르지 않다(scripts/landing-ai-photos.test.ts 가 지문으로 고정).
+ */
+const PHOTO_RULES = [
+  "- photos 는 사진을 만드는 AI 에게 줄 지시문입니다. 손님에게 보이지 않으니 홍보 문구가 아니라, 사진에 찍힐 눈에 보이는 것만 한 줄로 짧게 씁니다(무엇이 · 어디에 · 어떻게 놓였는지).",
+  "- photos.hero 는 대표 상품·재료·도구가 놓인 장면 하나입니다. 가게 건물·간판·매장 전경은 쓰지 않습니다.",
+  "- photos.menu 는 menu.items 와 같은 순서·같은 개수로, 그 메뉴가 그릇·포장에 담긴 모습을 씁니다. 재료는 계획서에 있는 것만 씁니다. menu.items 가 비면 빈 배열.",
+  "- photos.cards 는 cards 의 앞 4장과 같은 순서로, 그 카드 내용을 보여 주는 물건·장면을 씁니다.",
+  "- photos 어디에도 사람 얼굴·사람 이름·상호·글자·숫자·간판·가격표·다른 회사 상표·인증 마크·시술 전후 모습은 쓰지 않습니다. 손이 꼭 필요하면 '손만'이라고 씁니다.",
+  "- photos.mood 는 모든 사진에 공통인 분위기 한 줄(빛·색감·배경 재질)입니다.",
+  "- photos.logo.symbol 은 글자 없는 단순한 도형 하나(예: 둥근 빵 모양), photos.logo.color 는 색 이름 하나(예: 갈색)입니다.",
+  "- 병원·의원·치과·한의원·한방·약국·클리닉·동물병원이거나 진료과(성형외과·피부과·산부인과·비뇨기과·이비인후과·정신건강의학과 등)·시술·검진·재활·요양처럼 의료와 닿은 업종이면 photos 는 모두 빈 값으로 둡니다.",
+];
+const PHOTO_JSON_EXAMPLE = ',"photos":{"hero":"","menu":[""],"cards":[""],"mood":"","logo":{"symbol":"","color":""}}}';
+
+export function homepageFillPrompt(plan: PlanLike, options: { photos?: boolean } = {}): { system: string; user: string } {
   const coach = readCoach(plan.answers);
   const sales = homepageSalesMode(plan);
   const field = (key: string) => coach?.fields.find((item) => item.key === key);
@@ -212,8 +390,9 @@ export function homepageFillPrompt(plan: PlanLike): { system: string; user: stri
     "- cta 는 손님이 할 행동입니다('문의하기', '예약 문의하기'처럼). 아직 정하지 않은 것을 묻는 말('영업시간 문의하기', '주소 문의하기')은 쓰지 않습니다.",
     "- [사업 정보]에 '주문 받는 곳: 온라인 스토어'가 있으면 이용 순서의 주문 단계는 '스토어에서 주문하기 — 스토어에서 골라 결제해요'처럼 스토어 주문으로 쓰고, cta 는 '스토어에서 주문하기'로 씁니다. 홈페이지 문의 버튼으로 주문하라고 쓰지 않습니다. 이 사업은 스토어에서만 주문을 받기 때문에, 이 규칙이 위의 '홈페이지의 문의 버튼으로' 규칙보다 우선합니다.",
     "- [사업 정보]에 '가격 기준: 상품 1개'가 있으면 가격 카드에 '1개 25,000원'처럼 1개 가격으로 쓰고, 가격 기준을 문의하라는 문장은 쓰지 않습니다.",
+    ...(options.photos ? PHOTO_RULES : []),
     "JSON 객체 하나만 출력합니다:",
-    '{"tagline":"","cardsTitle":"","cardsIntro":"","cards":[{"title":"","body":""}],"process":{"title":"","steps":[""]},"closing":"","closingSub":"","cta":"","facts":[{"value":"","label":""}],"menu":{"title":"","intro":"","items":[{"name":"","price":""}]},"faq":[{"question":"","answer":""}]}',
+    `{"tagline":"","cardsTitle":"","cardsIntro":"","cards":[{"title":"","body":""}],"process":{"title":"","steps":[""]},"closing":"","closingSub":"","cta":"","facts":[{"value":"","label":""}],"menu":{"title":"","intro":"","items":[{"name":"","price":""}]},"faq":[{"question":"","answer":""}]${options.photos ? PHOTO_JSON_EXAMPLE : "}"}`,
   ].join("\n");
   const user = ["[사업 정보]", ...facts, "", "[계획서 발췌]", ...excerpts].join("\n");
   return { system, user };
@@ -563,6 +742,8 @@ function storedCopy(raw: unknown): HomepageCopy | null {
     facts: list<{ value: string; label: string }>(value.facts).map((fact) => ({ value: clip(fact?.value, 12), label: clip(fact?.label, 40) })).filter((fact) => fact.value && fact.label).slice(0, 3),
     menu: { title: clip(value.menu?.title, 28), intro: clip(value.menu?.intro, 90), items: list<{ name: string; price: string }>(value.menu?.items).map((item) => ({ name: clip(item?.name, 40), price: clip(item?.price, 24) })).filter((item) => item.name).slice(0, 6) },
     faq: list<{ question: string; answer: string }>(value.faq).map((item) => ({ question: clip(item?.question, 40), answer: clip(item?.answer, 160) })).filter((item) => item.question && item.answer).slice(0, 4),
+    // 사진 지시문 — 저장돼 있을 때만(없던 글에 빈 칸을 만들지 않는다)
+    ...(value.photos && typeof value.photos === "object" ? { photos: normalizePhotoPlan(value.photos) } : {}),
   });
 }
 
@@ -607,6 +788,7 @@ export function homepageCopyOf(data: LandingPageData | null | undefined): Homepa
   if (!stored && !current) return null;
   if (!stored) return current;
   if (!current) return stored;
+  /* 사진 지시문은 화면 글 자리가 없다 — 저장해 둔 것을 그대로 잇는다(디자인을 바꿔도 따라가게) */
   const pick = <T,>(a: T[], b: T[]) => (a.length >= b.length ? a : b.length ? b : a);
   return {
     tagline: current.tagline || stored.tagline,
@@ -620,6 +802,7 @@ export function homepageCopyOf(data: LandingPageData | null | undefined): Homepa
     facts: pick(current.facts, stored.facts),
     menu: { title: current.menu.title || stored.menu.title, intro: current.menu.intro || stored.menu.intro, items: pick(current.menu.items, stored.menu.items) },
     faq: pick(current.faq, stored.faq),
+    ...(stored.photos ? { photos: stored.photos } : {}),
   };
 }
 
@@ -688,3 +871,4 @@ export function carryCopyToDesign(data: LandingPageData, current: BrainwaveData,
   } as unknown as LandingDraft;
   return applyHomepageCopy(stub, copy, { now: data.aiFill?.at }).pageData?.brainwave ?? next;
 }
+

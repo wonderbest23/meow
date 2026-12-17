@@ -60,6 +60,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "STAFF_LEARN_ENABLED", state: "on", what: "업무 가르치기(보여 주며 가르치기 — AI 0번)" },
   // 비밀값이 더 필요
   { env: "PUSH_ENABLED", state: "secret", what: "앱 알림(아이폰 · 안드로이드)", secrets: ["APNS_AUTH_KEY", "APNS_KEY_ID", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT"] },
+  { env: "HOMEPAGE_AI_PHOTOS_ENABLED", state: "secret", what: "홈페이지 사진 · 로고를 그림 AI(구글 Gemini 그림 모델)로 만들기 — 지금은 서버 부품만 있다(lib/landing/ai-photos*.ts). 만드는 길 · 화면 · 약관의 국외 이전 줄이 들어온 뒤에 켠다", secrets: ["GEMINI_API_KEY"] },
   { env: "WEB_PUSH_ENABLED", state: "secret", what: "웹 알림", secrets: ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"] },
   { env: "PUSH_ROOM_FIELDS_ENABLED", state: "secret", what: "알림의 대화방 칸(앱 알림이 켜져야 의미)", secrets: ["APNS_AUTH_KEY", "FCM_SERVICE_ACCOUNT"] },
   { env: "ACCOUNT_SECURITY_ENABLED", state: "secret", what: "계정 보호(전화 확인 · 인증 앱 · 나라)", secrets: ["ACCOUNT_SECURITY_KEY", "ACCOUNT_SMS_PROVIDER", "ACCOUNT_SMS_API_KEY", "ACCOUNT_SMS_SENDER"] },

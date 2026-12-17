@@ -8,7 +8,8 @@ import { getServerSupabase } from "./persistence";
  * 운영은 DB 한 문장(bump_daily_usage — 마이그레이션 20261208100000_daily_usage_counters.sql)으로 잡아 동시에 와도 넘지 않는다.
  * DB 를 읽지 못하면 '모름'(null) — 부르는 쪽이 막는다(열어 두면 손실이 쌓인다). 로컬 데모(DB 없음)는 메모리로 센다.
  */
-export type DailyUsageKind = "landing-ai-fill" | "upload-image";
+/* landing-ai-photos: 홈페이지 사진 · 로고 AI 만들기(손님마다) · landing-ai-photos-all: 그 기능의 하루 전체 합계(모든 손님 — 값이 드는 호출의 안전판). DB 의 kind 칸은 글자라 표를 바꾸지 않아도 된다 */
+export type DailyUsageKind = "landing-ai-fill" | "upload-image" | "landing-ai-photos" | "landing-ai-photos-all";
 
 /** 사진 올리기 하루 상한(한국 날짜, 계정마다) — 장수와 바이트 합 둘 다(app/api/uploads) */
 export const UPLOAD_DAILY_CAPS = {

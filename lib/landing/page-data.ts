@@ -107,6 +107,16 @@ export const landingPageDataSchema = z.object({
     /** 같은 글을 디자인과 상관없는 모양으로(lib/landing/ai-fill.ts HomepageCopy) — 디자인을 바꾸면 새 자리에 다시 옮겨 담는다 */
     copy: z.record(z.string(), z.unknown()).optional(),
   }).optional(),
+  /*
+   * 그림 AI 가 만든 사진 · 로고(마지막 기록, lib/landing/ai-photos.ts). 다시 만들 때 이 값과 같은 자리는
+   * '사장님이 손대지 않은 자리'로 보고 새 사진으로 바꾼다 — 사장님이 올린 사진은 그대로 둔다.
+   */
+  aiPhotos: z.object({
+    at: z.string().max(40),
+    images: z.record(z.string(), z.string().max(2000)).default({}),
+    logo: z.string().max(2000).default(""),
+    model: z.string().max(80).default(""),
+  }).optional(),
   sourceSnapshot: z.object({
     version: z.literal(1),
     planId: z.string().max(60),
