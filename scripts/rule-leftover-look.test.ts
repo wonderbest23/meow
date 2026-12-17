@@ -105,7 +105,7 @@ rule("L6 안내 띠 — 단순 안내 = 파란 기운 · 주의/오류 = 주의 
   for (const selector of H.tintNotes as string[]) { const note = decl(css, selector); assert.equal(bg(note), L.tint, `${selector}: 파란 기운`); noShadow(note, selector); }
   const note = decl(css, ".aiFillNotice"); assert.equal(note.color, "var(--ui-ink)"); assert.equal(note.border, "0", "띠에 테두리 없음");
   const warn = decl(css, H.warn.selector); assert.equal(bg(warn), H.warn.background); assert.equal(warn.color, H.warn.color);
-  // 띠 다섯 — 이름 묻기 · AI 채우기 다시 · AI 예시 사진 안내(단순 안내)는 표시 없음, 저장 막힘(role=alert) · 횟수 모자람은 주의
+  // 띠 여섯 — 이름 묻기 · AI 채우기 다시 · AI 예시 사진 안내 · AI 사진 권하기(단순 안내)는 표시 없음, 저장 막힘(role=alert) · 횟수 모자람은 주의
   const notices = [...screen.matchAll(/<(?:div|p) className=\{styles\.aiFillNotice\}([^>]*)>/g)].map((match) => match[1]);
   assert.equal(notices.length, H.notices.all, "안내 띠 수");
   assert.equal(notices.filter((attrs) => /data-tone="warn"/.test(attrs)).length, H.notices.warn, "주의 띠 수");
@@ -113,6 +113,7 @@ rule("L6 안내 띠 — 단순 안내 = 파란 기운 · 주의/오류 = 주의 
   assert.match(screen, /<p className=\{styles\.aiFillNotice\} role="status" data-tone="warn">\s*<span>\{?[^<]*<\/span>\s*<AppButton variant="primary" size="small" type="button" onClick=\{\(\) => go\(tokenPayHref\)\}>/, "횟수 모자람 띠는 주의 색");
   assert.match(screen, /<div className=\{styles\.aiFillNotice\} role="status" data-name-ask>/, "이름 묻기는 단순 안내(파랑)");
   assert.match(screen, /<p className=\{styles\.aiFillNotice\} role="status" data-ai-photos>/, "AI 예시 사진 안내는 단순 안내(파랑)");
+  assert.match(screen, /<p className=\{styles\.aiFillNotice\} role="status" data-ai-photos-offer>/, "AI 사진 권하기(구글 전송 동의 전)는 단순 안내(파랑)");
   // 킷의 연락처 경고는 주의 색 그대로(덮지 않는다)
   assert.ok(!/hk-contact-warn|hk-expert-done|hk-url-dirty/.test(bare(css)), "킷의 주의 · 완료 표시는 덮지 않는다");
 });

@@ -60,7 +60,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "STAFF_LEARN_ENABLED", state: "on", what: "업무 가르치기(보여 주며 가르치기 — AI 0번)" },
   // 비밀값이 더 필요
   { env: "PUSH_ENABLED", state: "secret", what: "앱 알림(아이폰 · 안드로이드)", secrets: ["APNS_AUTH_KEY", "APNS_KEY_ID", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT"] },
-  { env: "HOMEPAGE_AI_PHOTOS_ENABLED", state: "secret", what: "홈페이지 사진 · 로고를 그림 AI(구글 Gemini 그림 모델)로 만들기 — 글 채우기 뒤에 사진을 만들어 넣는다(만드는 길 app/api/projects/[projectId]/landing/ai-photos · 화면 app/plan/homepage). 꺼져 있으면 손님에게 달라지는 것이 없다", why: "처리방침에 구글을 받는 곳으로 넣은 뒤에 켠다(AI 국외 이전 받는 곳 표 · 동의 문구는 사장님 결정 — lib/platform-legal/domain.ts)", secrets: ["GEMINI_API_KEY"] },
+  { env: "HOMEPAGE_AI_PHOTOS_ENABLED", state: "secret", what: "홈페이지 사진 · 로고를 그림 AI(구글 Gemini 그림 모델)로 만들기 — 글 채우기 뒤에 사진을 만들어 넣는다(만드는 길 app/api/projects/[projectId]/landing/ai-photos · 화면 app/plan/homepage). '1' 은 모두에게 · 'operators' 는 운영자 계정(lib/landing/editor-preview.ts isEditorPreviewAccount)에게만 켠다(운영자가 아닌 계정에게는 꺼진 것과 같다 — 길은 404, 동의도 묻지 않는다) · 그 밖의 값은 꺼짐. 꺼져 있으면 손님에게 달라지는 것이 없다", why: "처리방침에 구글을 받는 곳으로 넣은 뒤에 켠다(AI 국외 이전 받는 곳 표 · 동의 문구는 사장님 결정 — lib/platform-legal/domain.ts)", secrets: ["GEMINI_API_KEY"] },
   { env: "WEB_PUSH_ENABLED", state: "secret", what: "웹 알림", secrets: ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"] },
   { env: "PUSH_ROOM_FIELDS_ENABLED", state: "secret", what: "알림의 대화방 칸(앱 알림이 켜져야 의미)", secrets: ["APNS_AUTH_KEY", "FCM_SERVICE_ACCOUNT"] },
   { env: "ACCOUNT_SECURITY_ENABLED", state: "secret", what: "계정 보호(전화 확인 · 인증 앱 · 나라)", secrets: ["ACCOUNT_SECURITY_KEY", "ACCOUNT_SMS_PROVIDER", "ACCOUNT_SMS_API_KEY", "ACCOUNT_SMS_SENDER"] },
@@ -127,4 +127,6 @@ export const OPERATOR_ONLY: Record<string, KeepWhy> = {
   "lib/plan-builder/access.ts": "결제",
   "lib/project-ai-access.ts": "결제",
   "lib/push/notice-routes.ts": "관리",
+  // HOMEPAGE_AI_PHOTOS_ENABLED="operators" — 구글 그림 API(돈)를 손님 모두에게 켜기 전에 운영자 계정만 실제 결과로 확인한다(2026-12-18 사장님)
+  "lib/landing/ai-photos-config.ts": "미리보기",
 };

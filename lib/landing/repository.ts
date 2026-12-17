@@ -3,6 +3,7 @@ import { getServerSupabase } from "../persistence";
 import { getProject, listOwnedProjectRefs } from "../project-repository";
 import { projectReadTable } from "../plan-builder/quarantine-tables";
 import { landingDraftFingerprint } from "./save-contract";
+import { clearPickPending } from "./page-data";
 import {
   ensureLandingPageData,
   landingDraftSchema,
@@ -371,10 +372,12 @@ export async function saveLandingDraft(
   projectId: string,
   guestTokenHash: string,
   input: LandingDraft,
-  condition?: { expectedUpdatedAt: string | null },
+  condition?: { expectedUpdatedAt: string | null; keepPickPending?: true },
 ): Promise<LandingSiteRecord> {
   await requireProject(projectId, guestTokenHash);
-  const draft = parseLandingDraft(input);
+  const parsed = parseLandingDraft(input);
+  /* 시안 고르기 표시는 만들기 · 글 채우기만 남긴다 — 그 밖의 저장(편집기 · 고르기 · AI 수정 · 사진 · 자동 공개)은 모두 지운다(lib/landing/page-data.ts clearPickPending) */
+  const draft = condition?.keepPickPending ? parsed : clearPickPending(parsed);
   const supabase = getServerSupabase();
   if (!supabase) {
     const slugOwner = demo.slugIndex.get(draft.slug);

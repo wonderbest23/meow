@@ -15,8 +15,8 @@ const kst = (hour: number) => Date.parse(`2026-12-07T${String((hour + 15) % 24).
 async function main() {
   const { ACCOUNT_CONSENT_KINDS, MARKETING_CONSENT_LINE, accountInfoRows, adConsentFor, consentRows, memoryMarketingStore, readMarketingConsent, setMarketingConsent, marketingResultLine } = await import("../lib/consent/account-consents");
 
-  await rule("1) 표 한곳 — 다섯 종류(필수 둘은 바꾸는 길 없음 · 선택 셋은 바꾸는 길과 멈추는 동작) · 화면과 서버가 이 표를 읽는다", () => {
-    assert.deepEqual(ACCOUNT_CONSENT_KINDS.map((kind) => kind.id), ["terms", "privacy", "ai-transfer", "stage-alerts", "marketing"]);
+  await rule("1) 표 한곳 — 여섯 종류(필수 둘은 바꾸는 길 없음 · 선택 넷은 바꾸는 길과 멈추는 동작) · 화면과 서버가 이 표를 읽는다", () => {
+    assert.deepEqual(ACCOUNT_CONSENT_KINDS.map((kind) => kind.id), ["terms", "privacy", "ai-transfer", "stage-alerts", "marketing", "homepage-photos"]); // 2026-12-17 홈페이지 AI 사진 구글 전송 동의 한 줄을 더했다(scripts/homepage-photo-consent.test.ts ⑦)
     for (const kind of ACCOUNT_CONSENT_KINDS) {
       if (kind.required) assert.ok(kind.change === null && kind.stops === null, `${kind.id}: 필수 동의는 끄는 길이 회원 탈퇴뿐이에요`);
       else assert.ok(kind.change && kind.stops, `${kind.id}: 선택 동의는 바꾸는 길과 끄면 멈추는 동작이 있어야 해요`);
@@ -25,6 +25,10 @@ async function main() {
     assert.match(screen, /ACCOUNT_CONSENT_KINDS/, "화면이 표를 읽지 않아요");
     for (const kind of ACCOUNT_CONSENT_KINDS) assert.ok(!screen.includes(`"${kind.label}"`), `화면에 '${kind.label}' 글자를 직접 적었어요 — 표에서 읽어요`);
     assert.match(read("app/api/account/consents/route.ts"), /consentRows\(/, "서버가 표 줄을 만들지 않아요");
+    // 화면 규칙(합성 미리보기 = 가짜 사진 엔진이 있어 사진이 열린 계정)은 사진 동의 줄까지 표 순서대로 보고, 처음엔 '동의 안 함'인지 본다(2026-12-18 #929)
+    const screenRule = read("scripts/ui-rules.d/account-consents.mjs");
+    assert.ok(screenRule.includes(`"ai-transfer,stage-alerts,marketing,homepage-photos"`), "화면 규칙이 사진 동의 줄(합성 미리보기에서 열림)을 표 순서에 넣지 않았어요");
+    assert.match(screenRule, /data-consent-kind=homepage-photos[\s\S]{0,120}data-consent-state/, "화면 규칙이 사진 동의 줄의 처음 상태를 보지 않아요");
   });
 
   await rule("2) 전문 보기 — 이미 있는 문서 · 화면으로만(새 약관 글 없음) · 광고 수신은 줄 설명 한 줄", async () => {

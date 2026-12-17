@@ -110,6 +110,7 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   { file: "lib/plan-builder/access.ts", see: 0, operator: 1, open: [], keep: ["결제 없이 계획서 쓰기"] },
   { file: "lib/project-ai-access.ts", see: 0, operator: 1, open: [], keep: ["결제 없이 AI 채우기"] },
   { file: "lib/push/notice-routes.ts", see: 0, operator: 1, open: [], keep: ["운영자 공지 보내기"] },
+  { file: "lib/landing/ai-photos-config.ts", see: 0, operator: 1, open: [], keep: ["홈페이지 AI 사진 스위치 operators — 구글 그림 API(돈)를 모두에게 켜기 전에 운영자 계정만 실제 결과로 확인(\"1\" 은 모두 · 그 밖은 꺼짐 — 모두에게 열기 스위치와 상관없다)"] },
 ];
 
 /** (나) 가운데 운영자 문이 아니라 스위치 하나로만 도는 것 — 이 스위치와 상관없다(보고용) */

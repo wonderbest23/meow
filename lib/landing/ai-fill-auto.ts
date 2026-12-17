@@ -29,10 +29,20 @@ export function aiFillLanded(before: string, site: FillMark | null | undefined):
 
 /*
  * 사진 · 로고 AI 만들기(lib/landing/ai-photos-run.ts) — 글 채우기가 끝난 뒤 화면이 한 번 이어 부른다.
- * 글 채우기 답의 photosAvailable 이 true(엔진이 있고 로그인 계정)일 때만 — 스위치가 꺼진 운영 기본에서는 두 번째 요청을 보내지 않는다.
+ * 글 채우기 답의 photosAvailable 이 true(엔진이 있고 로그인 계정)이고 photosConsent 가 "agreed"(구글 전송 동의를 받은 계정 —
+ * lib/consent/photo-consent.ts)일 때만 — 스위치가 꺼진 운영 기본에서도, 동의하지 않은 계정에서도 두 번째 요청을 저절로 보내지 않는다.
  */
-export function wantsAiPhotos(fillResponse: { photosAvailable?: unknown } | null | undefined): boolean {
-  return fillResponse?.photosAvailable === true;
+type FillReply = { photosAvailable?: unknown; photosConsent?: unknown } | null | undefined;
+export function wantsAiPhotos(fillResponse: FillReply): boolean {
+  return fillResponse?.photosAvailable === true && fillResponse.photosConsent === "agreed";
+}
+
+/**
+ * 사진 만들기를 한 번 권할까(띠 하나) — 쓸 수 있는데 아직 동의하지 않았을 때만. 거절 · 철회를 적어 둔 계정(declined)에는 저절로 다시 묻지 않는다.
+ * 상태를 모르면(칸 없음) 권한다 — 권하기만 하고 보내지는 않는다(보내기 전에 시트로 동의를 받고, 서버가 한 번 더 확인한다).
+ */
+export function offersAiPhotos(fillResponse: FillReply): boolean {
+  return fillResponse?.photosAvailable === true && fillResponse.photosConsent !== "agreed" && fillResponse.photosConsent !== "declined";
 }
 
 type PhotoMark = { draft: { pageData?: { aiPhotos?: { at?: string } | null } | null } };

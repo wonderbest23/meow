@@ -11,7 +11,9 @@ import { readCoach } from "../../../../../../lib/plan-builder/coach";
 import { resolveLLMConfig } from "../../../../../../lib/llm/config";
 import { completeJson } from "../../../../../../lib/llm/complete";
 import { applyHomepageCopy, cleanPhotoPlan, fitHomepageSalesMode, homepageFillPrompt, homepageKnownPrice, normalizeHomepageCopy, photoGuardContext, withKnownPrice } from "../../../../../../lib/landing/ai-fill";
-import { homepageAiPhotosAvailable } from "../../../../../../lib/landing/ai-photos-config";
+import { homepageAiPhotosFor } from "../../../../../../lib/landing/ai-photos-config";
+import { photoConsentState } from "../../../../../../lib/consent/photo-consent";
+import { photoConsentStore } from "../../../../../../lib/consent/photo-consent-server";
 import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/plan-builder/business-launch";
 import { applyContactMethod, DEFAULT_CONTACT } from "../../../../../../lib/landing/contact-method";
 import { recordAiFill } from "../../../../../../lib/landing/ai-fill-usage";
@@ -66,10 +68,10 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   return withDailySlot(slot, async (markSpent) => {
   try {
     /*
-     * 사진 지시문(photos) — 사진을 만들 엔진이 있을 때만 부탁하고 읽는다(한 곳 판정 homepageAiPhotosAvailable: 스위치 + 열쇠, 합성 미리보기는 가짜 엔진).
+     * 사진 지시문(photos) — 사진을 만들 엔진이 있을 때만 부탁하고 읽는다(한 곳 판정 homepageAiPhotosFor: 스위치 + 열쇠, 합성 미리보기는 가짜 엔진, 스위치가 operators 면 운영자 계정만).
      * 꺼져 있으면(운영 기본) 프롬프트 · 답 길이 · 저장 모양이 예전과 같다
      */
-    const photos = homepageAiPhotosAvailable();
+    const photos = homepageAiPhotosFor(identity);
     const prompt = homepageFillPrompt(plan, { photos });
     markSpent();
     const raw = await withUsageContext({ planId, ownerHash: identity.hash }, () => completeJson(config, { kind: "landing-ai-fill", system: prompt.system, user: prompt.user, maxOutputTokens: photos ? 3600 : 3000, jsonObject: true, timeoutMs: 120_000 }));
@@ -86,10 +88,16 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     /* 사진은 넓은 업종 이름('카페 · 음식점')보다 이 사업의 업종(업종 코드·가이드 이름)과 설명으로 고른다 — 반찬가게가 카페 사진을 받던 문제 */
     const coach = readCoach(plan.answers);
     const draft = applyHomepageCopy(base, copy, { industry: coach?.business.industry ?? "", businessType: specificIndustryLabel(plan), description: coach?.business.description ?? "" });
-    const saved = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: site.updatedAt });
+    /* 글 채우기는 시안 고르기 전 — 고르기 표시를 남긴다(lib/landing/pick-three.ts) */
+    const saved = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: site.updatedAt, keepPickPending: true });
     await recordAiFill(planId, identity.hash);
     /* photosAvailable — 화면이 이어서 사진 만들기(…/landing/ai-photos)를 부를지. 엔진이 있고 로그인한 계정일 때만 true(꺼진 운영 기본은 언제나 false) */
-    return NextResponse.json({ site: saved, expectedUpdatedAt: site.updatedAt, remaining: Math.max(0, limit - slot.used), photosAvailable: photos && Boolean(identity.userId) });
+    /*
+     * photosConsent — 구글 전송 동의 상태(agreed · declined · none, lib/consent/photo-consent.ts). 화면은 agreed 일 때만 저절로 잇고, none 이면 띠로 한 번 권한다.
+     * 사진을 쓸 수 있을 때만 읽는다 — 꺼진 운영 기본에서는 계정 기록을 읽지 않고 언제나 "none"(photosAvailable 이 false 라 화면은 아무것도 하지 않는다)
+     */
+    const photosConsent = photos && identity.userId ? await photoConsentState(photoConsentStore(), identity.userId) : "none";
+    return NextResponse.json({ site: saved, expectedUpdatedAt: site.updatedAt, remaining: Math.max(0, limit - slot.used), photosAvailable: photos && Boolean(identity.userId), photosConsent });
   } catch (error) {
     if (error instanceof Error && error.message === "LANDING_DRAFT_CONFLICT") {
       return NextResponse.json({ error: { code: "LANDING_DRAFT_CONFLICT", message: "채우는 동안 초안이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요." } }, { status: 409 });

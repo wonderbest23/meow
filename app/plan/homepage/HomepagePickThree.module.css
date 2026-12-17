@@ -1,0 +1,201 @@
+/*
+ * 홈페이지 시안 셋 고르기 — 화면을 덮는 한 장(앱 껍데기 위). 375px 먼저, 색은 화면 토큰만(.page 의 --left-fill 남색 · --ui-* · --app-*).
+ * 지금 카드가 폭의 88%, 옆 카드가 가장자리에 살짝 보인다. 넘기기는 scroll-snap. 규칙 시험: scripts/homepage-pick-three.test.ts ⑨
+ */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--app-surface);
+  color: var(--text, var(--app-text));
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  padding: max(4px, env(safe-area-inset-top)) 12px 0 4px;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.counter { color: var(--app-muted); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.titles { padding: 4px 20px 0; }
+.title { margin: 0; font-size: 1.375rem; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; word-break: keep-all; }
+.sub { margin: 6px 0 0; color: var(--app-muted); font-size: .9375rem; line-height: 1.4; word-break: keep-all; }
+.note { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--left-tint, var(--app-soft)); color: var(--app-body); font-size: .8125rem; line-height: 1.4; word-break: keep-all; }
+
+/* 넘기는 줄 — 카드 88%, 양옆 6% 여백에 옆 카드가 보인다 */
+.track {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 0 6%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 0 6%;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.track::-webkit-scrollbar { display: none; }
+.slide {
+  flex: 0 0 88%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  scroll-snap-align: center;
+}
+.card {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-hair, var(--app-line));
+  border-radius: 16px;
+  background: var(--app-raised, var(--app-surface));
+  cursor: pointer;
+  transform: scale(.96);
+  transition: transform .2s ease-out, border-color .2s ease-out;
+}
+.card[data-current] { transform: none; border-color: var(--app-line-strong); }
+.card:focus-visible { outline: 3px solid var(--left-fill); outline-offset: 2px; }
+.name { margin: 8px 0 0; font-size: .9375rem; font-weight: 700; line-height: 1.3; text-align: center; word-break: keep-all; }
+
+/* 카드 안 — 홈페이지 전체가 들어가게 줄인 상자(스크롤 없음). 줄인 페이지는 가로 가운데(left 는 화면이 잰다) */
+.fit { position: absolute; inset: 8px 0; overflow: hidden; }
+.fit .scaled { outline: 1px solid var(--ui-hair, var(--app-line)); background: var(--ui-card, var(--app-surface)); }
+/* '크게 보기' — 누르면 읽을 수 있는 크기로 본다는 표시(카드 전체가 단추) */
+.zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--left-fill);
+  color: var(--left-on-fill, var(--app-surface));
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* 줄인 홈페이지 — 바깥(sizer)이 줄인 높이를 차지하고, 안(scaled)은 390px 로 그려 왼쪽 위 기준으로 줄인다 */
+.sizer { position: relative; overflow: hidden; min-height: 100%; }
+.scaled { position: absolute; top: 0; left: 0; transform-origin: top left; pointer-events: none; }
+
+/* 점 셋 — 보이는 점은 작게, 누르는 자리는 44px */
+.dots { display: flex; justify-content: center; gap: 0; padding: 2px 0 0; }
+.dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--app-line-strong); transition: width .2s ease-out, background-color .2s ease-out; }
+.dot[data-current]::before { width: 20px; border-radius: 4px; background: var(--left-fill); }
+.dot:focus-visible { outline: 2px solid var(--left-fill); outline-offset: -6px; border-radius: 12px; }
+
+/* 아래 고정 — 큰 남색 단추 하나 */
+.foot {
+  display: grid;
+  gap: 4px;
+  padding: 8px 20px max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ui-hair, var(--app-line));
+  background: var(--app-surface);
+}
+.foot .primary { width: 100%; min-height: 52px; border-radius: 12px; background: var(--left-fill); color: var(--left-on-fill, var(--app-surface)); font-size: 1.0625rem; font-weight: 700; }
+.error { margin: 0 0 4px; color: var(--app-danger); font-size: .8125rem; line-height: 1.4; word-break: keep-all; }
+.editLink {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--app-muted);
+  font: inherit;
+  font-size: .9375rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* 기다리는 동안 */
+.loading { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; }
+.loading p { margin: 0; color: var(--app-body); font-size: 1rem; font-weight: 600; word-break: keep-all; }
+.loadingTitle { margin: 0; color: var(--app-body); font-size: 1rem; font-weight: 600; word-break: keep-all; }
+.title:focus, .doneTitle:focus, .loadingTitle:focus, .srOnly:focus { outline: none; }
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* 완성 */
+.doneScroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: max(24px, env(safe-area-inset-top)) 20px 20px; }
+.doneHead { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.check { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin-bottom: 8px; border-radius: 50%; background: var(--app-success-bg); color: var(--app-success); }
+.doneTitle { margin: 0; font-size: 1.375rem; font-weight: 800; line-height: 1.3; word-break: keep-all; }
+.donePreview { width: 78%; max-width: 320px; margin: 20px auto 0; overflow: hidden; border: 1px solid var(--ui-hair, var(--app-line)); border-radius: 16px; background: var(--ui-card, var(--app-surface)); }
+.donePreview .sizer { max-height: 52vh; }
+
+/* 카드를 누르면 — 크게(보기만) */
+.full { position: fixed; inset: 0; z-index: 72; display: flex; flex-direction: column; background: var(--app-surface); }
+.fullBody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.close {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  z-index: 73;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--ui-hair, var(--app-line));
+  border-radius: 12px;
+  background: var(--ui-card, var(--app-surface));
+  color: var(--text, var(--app-text));
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.back:focus-visible, .close:focus-visible, .editLink:focus-visible { outline: 2px solid var(--left-fill); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .track { scroll-behavior: auto; }
+  .card, .dot::before { transition: none; }
+  .card { transform: none; }
+}
+
+/* 어두운 화면 — 토큰이 바꾸지 않는 덩어리만 */
+:global(html[data-app-theme="dark"]) .card[data-current] { border-color: var(--ui-hair, var(--app-line)); }
+:global(html[data-app-theme="dark"]) .dot::before { background: var(--app-line); }
+:global(html[data-app-theme="dark"]) .dot[data-current]::before { background: var(--left-fill); }

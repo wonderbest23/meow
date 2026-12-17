@@ -91,10 +91,27 @@ export const brainwaveDataSchema = z.object({
 });
 export type BrainwaveData = z.infer<typeof brainwaveDataSchema>;
 
+/**
+ * '고르기 전' 표시(pickPending)를 지운다 — 저장소(lib/landing/repository.ts saveLandingDraft)가 모든 저장에서 부른다.
+ * 남기는 것은 만들기(app/api/plan/landing)와 글 채우기(ai-fill) 둘뿐(keepPickPending). 사장님 손이 닿은 초안을 다시 시안 고르기로 덮지 않게(검토 B1).
+ */
+export function clearPickPending<T extends { pageData?: { pickPending?: true } | null }>(draft: T): T {
+  if (!draft.pageData?.pickPending) return draft;
+  const pageData = { ...draft.pageData };
+  delete pageData.pickPending;
+  return { ...draft, pageData };
+}
+
 export const landingPageDataSchema = z.object({
   brainwave: brainwaveDataSchema.optional(),
   /** 분위기(색 조합) — 없으면 디자인 원래 색. lib/landing/themes.ts */
   theme: z.enum(LANDING_THEME_IDS).optional(),
+  /*
+   * 시안 셋 고르기(2026-12-18 사장님) — 계획서로 막 만든 홈페이지에만 pickPending: true 가 붙고, 사장님이 시안을 고르면 지우고 pickedAt(고른 때)을 적는다.
+   * 표시가 없는 옛 초안은 이미 고른 것으로 본다(고르는 화면으로 끌고 가지 않는다). lib/landing/pick-three.ts · 규칙 시험: scripts/homepage-pick-three.test.ts
+   */
+  pickPending: z.literal(true).optional(),
+  pickedAt: z.string().max(40).optional(),
   businessContent: businessContentSchema.optional(),
   /*
    * AI 가 계획서로 채운 글·사진(마지막 한 번). 다시 채울 때 이 값과 같은 자리는

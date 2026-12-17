@@ -1,0 +1,60 @@
+/*
+ * 홈페이지 AI 사진 동의 시트의 안쪽(2026-12-17 사장님: "동의하기 디자인이 왜 이래" → 바나나 시안 A — 사진 예시 중심).
+ * 틀 · 제목 · 이름–값 네 줄 · 단추 줄은 AI 동의 시트 것 그대로(components/ai-consent/ai-consent.module.css). 여기는 새로 생긴 세 덩어리만:
+ *   예시 셋(메뉴 · 가게 · 로고)  →  핵심 한 줄(어디로 무엇을 보내는지 — 접지 않는다)  →  자세히 보기(네 줄 · 처리방침)
+ * 시트는 화면 틀 밖(body 바로 아래)에 붙어 --ui-* 토큰이 없다 — 색을 그대로 적는다(AI 동의 시트와 같은 까닭).
+ * 규칙 시험: scripts/homepage-photo-consent.test.ts ⑤
+ */
+.examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; margin: 18px 0 0; padding: 0; list-style: none; }
+.examples li { display: grid; gap: 6px; min-width: 0; }
+.examples img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; background: #f4f4f4; object-fit: cover; }
+/* 로고 그림은 흰 바탕째 그려진 그림이라 판 색을 따로 주지 않는다(테두리만) */
+.examples .logo { box-sizing: border-box; border: 1px solid #ececec; }
+.examples span { color: #000000; font-size: 14px; line-height: 1.3; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.note { margin: 8px 0 0; color: #7f7f7f; font-size: 13px; line-height: 1.35; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+
+.point { display: grid; gap: 3px; min-width: 0; margin: 16px 0 0; padding: 13px 14px; border-radius: 14px; background: #eef4fb; }
+.point strong { color: #1f3f6b; font-size: 16px; font-weight: 700; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.point span { color: #3f5673; font-size: 14px; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+
+.details { min-width: 0; margin: 12px 0 0; border-top: 1px solid #f2f2f2; border-bottom: 1px solid #f2f2f2; }
+.details summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; color: #000000; font-size: 15px; line-height: 1.3; list-style: none; cursor: pointer; word-break: keep-all; }
+.details summary::-webkit-details-marker { display: none; }
+.details summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px; border-right: 1.5px solid #7f7f7f; border-bottom: 1.5px solid #7f7f7f; transform: rotate(45deg) translateY(-2px); transition: transform .15s ease-out; }
+.details[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+.details summary:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+.inside { display: grid; min-width: 0; padding: 0 0 14px; }
+.inside dl { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .details summary::after { transition: none; } }
+
+/* 어두운 화면 — 틀은 AI 동의 시트가 어둡게 바꾼다(ai-consent.module.css 끝). 여기 새 덩어리도 같은 값으로 맞춘다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.examples span, .details summary) { color: #ffffff; }
+:global(html[data-app-theme="dark"]) .examples img { background: #2e2e2d; }
+:global(html[data-app-theme="dark"]) .examples .logo { border-color: #2e2e2d; }
+:global(html[data-app-theme="dark"]) .note { color: #a6a6a4; }
+:global(html[data-app-theme="dark"]) .point { background: #1d2a3b; }
+:global(html[data-app-theme="dark"]) .point strong { color: #d7e6f8; }
+:global(html[data-app-theme="dark"]) .point span { color: #a9bdd6; }
+:global(html[data-app-theme="dark"]) .details { border-color: #2e2e2d; }
+:global(html[data-app-theme="dark"]) .details summary::after { border-color: #a6a6a4; }
+:global(html[data-app-theme="dark"]) .details summary:focus-visible { outline-color: #ffffff; }
+
+/*
+ * 단추 — 앱의 남색 주 단추(--left-fill = --ui-blue 68% + 검정)와 옅은 보조 단추(2026-12-18 사장님).
+ * 시트는 body 로 옮겨 그려져 화면 토큰이 닿지 않으므로 같은 값을 적는다. 누르는 자리 48px(사이트 전역 단추 규칙의 min-height 44px 보다 height 로 높인다). 규칙 시험: scripts/homepage-pick-three.test.ts ⑥
+ */
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin-top: 26px; }
+.primary {
+  box-sizing: border-box; min-width: 0; min-height: 48px; height: 48px; padding: 0 12px; border: 0; border-radius: 12px;
+  background: color-mix(in srgb, #4797ef 68%, black); color: #ffffff;
+  font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1.2; cursor: pointer; word-break: keep-all;
+}
+.secondary {
+  box-sizing: border-box; min-width: 0; min-height: 48px; height: 48px; padding: 0 12px; border: 1px solid #dfe6ee; border-radius: 12px;
+  background: #f3f6fa; color: #1f3f6b;
+  font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.2; cursor: pointer; word-break: keep-all;
+}
+.primary:disabled, .secondary:disabled { cursor: default; opacity: .6; }
+.primary:focus-visible, .secondary:focus-visible { outline: 2px solid #4797ef; outline-offset: 2px; }
+:global(html[data-app-theme="dark"]) .primary { background: #4797ef; color: #ffffff; }
+:global(html[data-app-theme="dark"]) .secondary { border-color: #3a3a38; background: #2e2e2d; color: #e8eef6; }
