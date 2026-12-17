@@ -8,7 +8,8 @@
 .examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; margin: 18px 0 0; padding: 0; list-style: none; }
 .examples li { display: grid; gap: 6px; min-width: 0; }
 .examples img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; background: #f4f4f4; object-fit: cover; }
-.examples .logo { box-sizing: border-box; border: 1px solid #ececec; background: #ffffff; }
+/* 로고 그림은 흰 바탕째 그려진 그림이라 판 색을 따로 주지 않는다(테두리만) */
+.examples .logo { box-sizing: border-box; border: 1px solid #ececec; }
 .examples span { color: #000000; font-size: 14px; line-height: 1.3; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 .note { margin: 8px 0 0; color: #7f7f7f; font-size: 13px; line-height: 1.35; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 
@@ -25,3 +26,15 @@
 .inside { display: grid; min-width: 0; padding: 0 0 14px; }
 .inside dl { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .details summary::after { transition: none; } }
+
+/* 어두운 화면 — 틀은 AI 동의 시트가 어둡게 바꾼다(ai-consent.module.css 끝). 여기 새 덩어리도 같은 값으로 맞춘다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.examples span, .details summary) { color: #ffffff; }
+:global(html[data-app-theme="dark"]) .examples img { background: #2e2e2d; }
+:global(html[data-app-theme="dark"]) .examples .logo { border-color: #2e2e2d; }
+:global(html[data-app-theme="dark"]) .note { color: #a6a6a4; }
+:global(html[data-app-theme="dark"]) .point { background: #1d2a3b; }
+:global(html[data-app-theme="dark"]) .point strong { color: #d7e6f8; }
+:global(html[data-app-theme="dark"]) .point span { color: #a9bdd6; }
+:global(html[data-app-theme="dark"]) .details { border-color: #2e2e2d; }
+:global(html[data-app-theme="dark"]) .details summary::after { border-color: #a6a6a4; }
+:global(html[data-app-theme="dark"]) .details summary:focus-visible { outline-color: #ffffff; }
