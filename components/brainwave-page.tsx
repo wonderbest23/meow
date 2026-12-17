@@ -235,12 +235,18 @@ export function BrainwaveNodeView({
   if (node.tag === "img") {
     const isPhoto = node.src && !node.src.endsWith(".svg");
     const src = (isPhoto && id && overrides?.images?.[id]) || node.src || "";
+    /*
+     * 바꿔 끼운 사진은 자리를 채우게 자른다 — 킷 사진 자리는 가로·세로 100%로 늘려 그려서,
+     * 비율이 다른 사진(업종 사진·사장님 사진)을 넣으면 찌그러졌다(상품 칸은 세로로 긴 102×182).
+     * 킷 원본 사진은 자리 비율에 맞춰 잘라 둔 것이라 그대로 둔다.
+     */
+    const swapped = isPhoto && src !== node.src;
     return (
       <img
         alt=""
         {...(isPhoto ? responsivePhotoProps(src) : {})}
         src={src}
-        style={nodeStyle(node.st)}
+        style={swapped ? { ...nodeStyle(node.st), objectFit: "cover" } : nodeStyle(node.st)}
         draggable={false}
         data-bw-image={isPhoto && id ? id : undefined}
         onClick={onPick && isPhoto && id ? (e) => { e.stopPropagation(); onPick("image", id, e.currentTarget); } : undefined}

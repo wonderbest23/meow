@@ -382,6 +382,7 @@ suites.push("rule-sub-v2-my", "rule-sub-v2-account", "rule-sub-v2-apps", "rule-s
 suites.push("rule-sub-v2-rest-my", "rule-frame-v2", "rule-rest-v2"); // 하위 화면 8개 새 모양(2차 시안) — 계정 보호 · 알림 · 내 계정 · 계정 설정 · 앱 연결 · 대화 프로필 · 문의 · 손님 문의 — 2026-12-16 사장님 "응"(2차 시안대로 적용)
 suites.push("rule-sub-v2-my", "rule-sub-v2-account", "rule-sub-v2-apps", "rule-sub-v2-help"); // 하위 화면 8개 새 모양(2차 시안) — 계정 보호 · 알림 · 내 계정 · 계정 설정 · 앱 연결 · 대화 프로필 · 문의 · 손님 문의 — 2026-12-16 사장님 "응"(2차 시안대로 적용)
 suites.push("rule-legal-look");
+suites.push("rule-sample-homepage-photos");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
