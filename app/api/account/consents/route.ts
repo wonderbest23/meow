@@ -11,7 +11,7 @@ import { AI_CONSENT_COOKIE } from "../../../../lib/consent/ai-routes";
 import { loadAlertContact, maskAlertPhone } from "../../../../lib/notify/account-alert-contact";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { photoConsentStore } from "../../../../lib/consent/photo-consent-server";
-import { homepageAiPhotosAvailable } from "../../../../lib/landing/ai-photos-config";
+import { homepageAiPhotosFor } from "../../../../lib/landing/ai-photos-config";
 
 export const runtime = "nodejs";
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store, max-age=0" } });
@@ -37,8 +37,8 @@ export async function GET() {
   return json({
     info: accountInfoRows({ userMetadata: user.user_metadata, email: user.email ?? null, alertPhoneMasked: alerts ? maskAlertPhone(alerts.phone) : null }),
     consents: consentRows({ signup, ai: { agreed: ai.agreed, agreedAt: ai.agreedAt }, alerts: alerts ? { agreedAt: alerts.agreedAt, disabledAt: alerts.disabledAt } : null, marketing,
-      /* 홈페이지 AI 사진 구글 전송 동의 — 기록이 있거나 기능이 켜져 있을 때만 줄을 낸다(꺼진 운영 기본 · 기록 없는 계정의 표는 예전 그대로) */
-      homepagePhotos: photo || homepageAiPhotosAvailable() ? photo : undefined }),
+      /* 홈페이지 AI 사진 구글 전송 동의 — 기록이 있거나 이 계정에게 기능이 켜져 있을 때만 줄을 낸다(꺼진 운영 기본 · operators 의 운영자 아닌 계정 · 기록 없는 계정의 표는 예전 그대로) */
+      homepagePhotos: photo || homepageAiPhotosFor(user) ? photo : undefined }),
   });
 }
 

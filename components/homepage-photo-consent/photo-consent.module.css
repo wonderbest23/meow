@@ -38,3 +38,23 @@
 :global(html[data-app-theme="dark"]) .details { border-color: #2e2e2d; }
 :global(html[data-app-theme="dark"]) .details summary::after { border-color: #a6a6a4; }
 :global(html[data-app-theme="dark"]) .details summary:focus-visible { outline-color: #ffffff; }
+
+/*
+ * 단추 — 앱의 남색 주 단추(--left-fill = --ui-blue 68% + 검정)와 옅은 보조 단추(2026-12-18 사장님).
+ * 시트는 body 로 옮겨 그려져 화면 토큰이 닿지 않으므로 같은 값을 적는다. 누르는 자리 48px(사이트 전역 단추 규칙의 min-height 44px 보다 height 로 높인다). 규칙 시험: scripts/homepage-pick-three.test.ts ⑥
+ */
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin-top: 26px; }
+.primary {
+  box-sizing: border-box; min-width: 0; min-height: 48px; height: 48px; padding: 0 12px; border: 0; border-radius: 12px;
+  background: color-mix(in srgb, #4797ef 68%, black); color: #ffffff;
+  font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1.2; cursor: pointer; word-break: keep-all;
+}
+.secondary {
+  box-sizing: border-box; min-width: 0; min-height: 48px; height: 48px; padding: 0 12px; border: 1px solid #dfe6ee; border-radius: 12px;
+  background: #f3f6fa; color: #1f3f6b;
+  font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.2; cursor: pointer; word-break: keep-all;
+}
+.primary:disabled, .secondary:disabled { cursor: default; opacity: .6; }
+.primary:focus-visible, .secondary:focus-visible { outline: 2px solid #4797ef; outline-offset: 2px; }
+:global(html[data-app-theme="dark"]) .primary { background: #4797ef; color: #ffffff; }
+:global(html[data-app-theme="dark"]) .secondary { border-color: #3a3a38; background: #2e2e2d; color: #e8eef6; }

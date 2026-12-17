@@ -308,7 +308,8 @@ async function main() {
   });
 
   await rule("⑤ 화면 — 저절로(auto) 부르는 곳은 wantsAiPhotos 뒤 하나뿐, 사진 만들기 주소를 부르는 함수도 하나뿐", () => {
-    assert.equal(screen.match(/\/landing\/ai-photos`/g)?.length, 2, "POST 하나 + 쓸 수 있는지 읽기 하나");
+    assert.equal(screen.match(/\/landing\/ai-photos`/g)?.length, 3, "POST 하나 + 쓸 수 있는지 읽기 둘(안내 줄 · 시안을 고른 뒤 사진 단계 readPhotoReply — 읽기만)");
+    assert.equal(screen.match(/\/landing\/ai-photos`, \{ method: "POST"/g)?.length, 1, "사진 만들기(POST)는 여전히 한 곳");
     assert.equal(screen.match(/makeAiPhotos\([^\n]*"auto"/g)?.length, 1, "auto 로 부르는 곳은 하나");
     assert.match(screen, /if \(wantsAiPhotos\(data\)\) await makeAiPhotos\([^\n]*"auto"[^\n]*\);/);
     assert.equal(screen.match(/makeAiPhotos\(/g)?.length, 2, "부르는 곳은 둘 — 저절로 1 · 사장님이 누른 것 1");
@@ -370,8 +371,10 @@ async function main() {
     assert.equal(ko["homepage.photoConsent.offer"], "AI로 가게 사진도 만들 수 있어요");
     assert.equal(ko["homepage.photoConsent.offerGo"], "AI 사진 만들기");
     assert.equal(ko["homepage.photoConsent.keep"], "동의하지 않아도 홈페이지는 그대로 만들 수 있어요. 지금 사진이 그대로 남아요.");
-    assert.equal(ko["homepage.photoConsent.agree"], "동의하고 만들기");
-    assert.equal(ko["homepage.photoConsent.decline"], "괜찮아요");
+    /* 2026-12-18 사장님 — 시안을 고른 뒤 묻는 말로 바꿨다(scripts/homepage-pick-three.test.ts ⑥). '직접 할게요'도 거절을 적는다 */
+    assert.equal(ko["homepage.photoConsent.agree"], "그려 주세요");
+    assert.equal(ko["homepage.photoConsent.decline"], "직접 할게요");
+    assert.match(read("components/homepage-photo-consent/PhotoConsentSheet.tsx"), /onClick=\{onDecline\}[^\n]*\{tr\("homepage\.photoConsent\.decline"\)\}/, "'직접 할게요' 단추가 거절 길(onDecline)");
     assert.match(ko["homepage.photoConsent.point"], /구글/, "어디로 보내는지 접지 않고 말한다");
     assert.match(ko["homepage.photoConsent.pointSub"], /동의하기 전에는 아무것도 보내지 않아요/);
     assert.match(ko["homepage.photoConsent.examplesNote"], /예시/, "예시 사진이 내 가게 사진이 아님을 밝힌다");
@@ -443,7 +446,7 @@ async function main() {
     assert.match(table, /kind\.id === "homepage-photos"/);
     assert.match(table, /fetch\(kind\.change/, "표에 적힌 길로 바꾼다");
     const api = read("app/api/account/consents/route.ts");
-    assert.match(api, /homepagePhotos: photo \|\| homepageAiPhotosAvailable\(\) \? photo : undefined/, "기록이 있거나 기능이 켜져 있을 때만 줄을 낸다");
+    assert.match(api, /homepagePhotos: photo \|\| homepageAiPhotosFor\(user\) \? photo : undefined/, "기록이 있거나 이 계정에게 기능이 켜져 있을 때만 줄을 낸다(스위치 operators 면 운영자만 — scripts/homepage-pick-three.test.ts ⑦)");
   });
 
   finished = true;

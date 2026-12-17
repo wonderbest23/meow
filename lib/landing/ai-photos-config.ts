@@ -1,9 +1,12 @@
 import { syntheticPreviewEnabled } from "../synthetic-preview";
+import { isEditorPreviewAccount } from "./editor-preview";
 import { GEMINI_IMAGE_DEFAULT_MODEL, geminiImageEngine, type ImageEngine, type ImageShape } from "../artifacts/image";
 
 /*
  * 홈페이지 사진 · 로고를 그림 AI 로 만들기 — 스위치와 쓸 엔진 고르기(서버 전용 · 값이 드는 기능이라 기본 꺼짐).
- *   HOMEPAGE_AI_PHOTOS_ENABLED="1"  켜짐(그 밖의 값은 모두 꺼짐). 꺼져 있으면 채우기 프롬프트 · 저장 모양이 예전과 한 글자도 다르지 않다
+ *   HOMEPAGE_AI_PHOTOS_ENABLED="1"  모두에게 켜짐 · "operators" 운영자 계정(lib/landing/editor-preview.ts isEditorPreviewAccount)에게만 켜짐 —
+ *                                   운영에서 실제 구글 결과를 손님 모두에게 켜지 않고 확인하려고(2026-12-18 사장님). 그 밖의 값은 모두 꺼짐.
+ *                                   꺼져 있으면(운영자가 아닌 계정에게 operators 도 같다) 채우기 프롬프트 · 저장 모양이 예전과 한 글자도 다르지 않다
  *   GEMINI_API_KEY                  워커 비밀값(값은 코드 · 기록 · 메시지에 남기지 않는다)
  *   HOMEPAGE_IMAGE_MODEL            모델 이름(기본 gemini-nano-banana-3)
  *   HOMEPAGE_IMAGE_ENGINE="fake"    가짜 엔진(개발 · 시험) — AI 를 부르지 않는다. 운영(NODE_ENV production · 합성 미리보기 아님)에서는 무시한다
@@ -21,8 +24,20 @@ export const HOMEPAGE_IMAGE_DEFAULT_MODEL = GEMINI_IMAGE_DEFAULT_MODEL;
 
 type Env = Record<string, string | undefined>;
 
+export const HOMEPAGE_AI_PHOTOS_OPERATORS = "operators";
+export type HomepageAiPhotosAudience = "everyone" | "operators" | "off";
+
+/** 스위치 값으로 누구에게 열지 — "1" 모두 · "operators" 운영자 계정만 · 그 밖은 꺼짐 */
+export function homepageAiPhotosAudience(env: Env = process.env): HomepageAiPhotosAudience {
+  const value = env[HOMEPAGE_AI_PHOTOS_ENV];
+  if (value === "1") return "everyone";
+  if (value?.trim() === HOMEPAGE_AI_PHOTOS_OPERATORS) return "operators";
+  return "off";
+}
+
+/** 스위치가 (누구에게든) 켜져 있는가 — 진짜 엔진을 만들지 정한다. 계정마다 열렸는지는 homepageAiPhotosOpenTo */
 export function homepageAiPhotosEnabled(env: Env = process.env): boolean {
-  return env[HOMEPAGE_AI_PHOTOS_ENV] === "1";
+  return homepageAiPhotosAudience(env) !== "off";
 }
 
 /*
@@ -119,4 +134,19 @@ export function homepageImageEngine(env: Env = process.env, synthetic = false, f
  */
 export function homepageAiPhotosAvailable(env: Env = process.env, synthetic: boolean = syntheticPreviewEnabled(env)): boolean {
   return homepageImageEngine(env, synthetic) !== null;
+}
+
+type Who = { email?: string | null } | null | undefined;
+
+/**
+ * 이 계정에게 열렸는가 — 스위치가 "operators" 일 때만 계정을 본다(운영자 = lib/landing/editor-preview.ts 의 판정 하나, 이메일을 여기 적지 않는다).
+ * 운영자가 아니면(로그인 전 포함) 꺼진 것과 똑같이 다룬다 — 길은 404, 글 채우기는 사진 지시문을 부탁하지 않는다.
+ */
+export function homepageAiPhotosOpenTo(who: Who, env: Env = process.env): boolean {
+  return homepageAiPhotosAudience(env) !== "operators" || isEditorPreviewAccount(who?.email);
+}
+
+/** 이 계정이 지금 쓸 수 있는가 — 엔진이 있고(homepageAiPhotosAvailable) 이 계정에게 열렸다. 글 채우기 · 내 계정 동의 줄이 본다. 규칙 시험: scripts/homepage-pick-three.test.ts ⑦ */
+export function homepageAiPhotosFor(who: Who, env: Env = process.env, synthetic: boolean = syntheticPreviewEnabled(env)): boolean {
+  return homepageAiPhotosAvailable(env, synthetic) && homepageAiPhotosOpenTo(who, env);
 }

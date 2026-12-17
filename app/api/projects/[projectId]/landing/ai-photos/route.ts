@@ -8,13 +8,13 @@ import { getProject } from "../../../../../../lib/project-repository";
 import { checkLandingEditAccess, landingEditErrorResponse } from "../../../../../../lib/landing/plan-entitlement";
 import { getLandingForProject, saveLandingDraft } from "../../../../../../lib/landing/repository";
 import { loadPlanState } from "../../../../../../lib/plan-builder/plan-server-store";
-import { homepageAiPhotosAvailable, homepageAiPhotosDailyTotal, homepageImageEngine, homepageImageModel } from "../../../../../../lib/landing/ai-photos-config";
+import { homepageAiPhotosAvailable, homepageAiPhotosDailyTotal, homepageAiPhotosOpenTo, homepageImageEngine, homepageImageModel } from "../../../../../../lib/landing/ai-photos-config";
 import { AI_PHOTOS_MESSAGES, recordAiPhotoUsage, runAiPhotos } from "../../../../../../lib/landing/ai-photos-run";
 import { landingImageHostAllowed, removeLandingImages, storeLandingImage } from "../../../../../../lib/landing/image-store";
 import { reserveDailyUsage } from "../../../../../../lib/daily-usage";
 import { HOMEPAGE_AI_PHOTOS_DAILY_LIMIT } from "../../../../../../lib/payments/domain";
 import { syntheticPreviewEnabled } from "../../../../../../lib/synthetic-preview";
-import { photoConsentGiven } from "../../../../../../lib/consent/photo-consent";
+import { photoConsentGiven, photoConsentState } from "../../../../../../lib/consent/photo-consent";
 import { photoConsentStore } from "../../../../../../lib/consent/photo-consent-server";
 
 export const runtime = "nodejs";
@@ -27,6 +27,7 @@ export const runtime = "nodejs";
  * AI 국외 이전 동의 문지기(lib/consent/ai-routes.ts)가 POST 를 막는다. 규칙 시험: scripts/landing-ai-photos-route.test.ts
  * 그와 따로, 구글로 보내는 데 대한 동의(lib/consent/photo-consent.ts — 홈페이지에서 AI 사진을 처음 만들 때 화면이 묻는다)가 없으면
  * 만드는 길이 가장 먼저 403 PHOTO_CONSENT_REQUIRED 로 답한다(하루 자리 · 구글 호출 0). 규칙 시험: scripts/homepage-photo-consent.test.ts
+ * 스위치가 "operators"(운영자 계정에게만)이면 운영자가 아닌 계정은 꺼진 것과 똑같이 404 다(로그인 전도). 규칙 시험: scripts/homepage-pick-three.test.ts ⑦
  */
 const bodySchema = z.object({ expectedUpdatedAt: z.string().min(1).max(60), mode: z.enum(["auto", "redo"]) });
 const notOpen = () => NextResponse.json({ error: { code: "NOT_FOUND", message: AI_PHOTOS_MESSAGES.notOpen } }, { status: 404 });
@@ -37,9 +38,12 @@ export async function GET(request: Request) {
   if (limited) return limited;
   if (!homepageAiPhotosAvailable()) return notOpen();
   const user = await getAuthenticatedUser();
+  if (!homepageAiPhotosOpenTo(user)) return notOpen();
   /* consented — 구글 전송 동의를 받은 계정인가(읽기만). 화면은 false 여도 단추를 보이고, 누르면 동의 시트를 먼저 띄운다 */
   const consented = user ? await photoConsentGiven(photoConsentStore(), user.id) : false;
-  return NextResponse.json({ available: Boolean(user), consented }, { headers: { "Cache-Control": "no-store" } });
+  /* consent — 동의 · 거절 · 기록 없음(글 채우기 답의 photosConsent 와 같은 값). 시안을 고른 뒤 다시 들어온 화면이 거절한 계정에 다시 묻지 않게 */
+  const consent = user ? await photoConsentState(photoConsentStore(), user.id) : "none";
+  return NextResponse.json({ available: Boolean(user), consented, consent }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request, context: { params: Promise<{ projectId: string }> }) {
@@ -50,6 +54,7 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   if (!engine) return notOpen();
   const { projectId } = await context.params;
   const identity = await requireGuestIdentity();
+  if (!homepageAiPhotosOpenTo(identity)) return notOpen();
   if (!identity.userId) return NextResponse.json({ error: { code: "LOGIN_REQUIRED", message: AI_PHOTOS_MESSAGES.loginRequired } }, { status: 401 });
   const userId = identity.userId;
   const reason = await checkLandingEditAccess(projectId, identity.hash, identity.userId, identity.email);

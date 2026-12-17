@@ -493,7 +493,7 @@ async function main() {
   const fillRoute = read("app/api/projects/[projectId]/landing/ai-fill/route.ts");
   await rule("④ 라우트 순서 — rate limit → 엔진 없음 404 → 신원 → 손님 401 → 편집 권한 → 본문", () => {
     const post = route.slice(route.indexOf("export async function POST"));
-    const order = ["enforceRateLimit(\"landing-ai-photos\"", "homepageImageEngine(", "if (!engine) return notOpen();", "requireGuestIdentity()", "status: 401", "checkLandingEditAccess(", "bodySchema.safeParse(", "runAiPhotos("].map((mark) => post.indexOf(mark));
+    const order = ["enforceRateLimit(\"landing-ai-photos\"", "homepageImageEngine(", "if (!engine) return notOpen();", "requireGuestIdentity()", "if (!homepageAiPhotosOpenTo(identity)) return notOpen();", "status: 401", "checkLandingEditAccess(", "bodySchema.safeParse(", "runAiPhotos("].map((mark) => post.indexOf(mark));
     assert.ok(order.every((at) => at >= 0), `표시가 모두 있다: ${order.join(",")}`);
     assert.deepEqual([...order].sort((a, b) => a - b), order, "순서");
     assert.match(route, /const notOpen = \(\) => NextResponse\.json\([^\n]*\{ status: 404 \}\);/, "엔진이 없으면 없는 길처럼 404");
@@ -520,7 +520,9 @@ async function main() {
     assert.equal(homepageAiPhotosAvailable({ SYNTHETIC_AUTH: "1", PERSISTENCE_MODE: "demo-memory", APP_ENV: "local" }), true, "합성 미리보기 환경은 스스로 알아본다");
     assert.equal(homepageAiPhotosAvailable({ HOMEPAGE_IMAGE_ENGINE: "fake", NODE_ENV: "production" }, false), false, "운영에서 fake 는 무시");
     /* 글 채우기 라우트가 같은 판정을 쓴다 — 프롬프트에 photos 규칙을 넣는 조건과 photosAvailable 이 한 곳에서 나온다 */
-    assert.match(fillRoute, /const photos = homepageAiPhotosAvailable\(\);/);
+    /* 2026-12-18 — 같은 판정 + 이 계정에게 열렸는지(스위치 operators 면 운영자만 · scripts/homepage-pick-three.test.ts ⑦) */
+    assert.match(fillRoute, /const photos = homepageAiPhotosFor\(identity\);/);
+    assert.match(read("lib/landing/ai-photos-config.ts"), /return homepageAiPhotosAvailable\(env, synthetic\) && homepageAiPhotosOpenTo\(who, env\);/, "엔진 판정은 그대로 한 곳(homepageAiPhotosAvailable)");
     assert.ok(!/homepageAiPhotosEnabled\(/.test(fillRoute), "스위치를 따로 읽지 않는다");
     assert.match(fillRoute, /homepageFillPrompt\(plan, \{ photos \}\)/);
     assert.match(fillRoute, /photosAvailable: photos && Boolean\(identity\.userId\)/, "엔진이 있고 로그인 계정일 때만 true");
@@ -560,7 +562,8 @@ async function main() {
     assert.equal(wantsAiPhotos({ photosAvailable: true }), false, "동의 상태가 없으면 저절로 보내지 않는다");
     for (const off of [{}, { photosAvailable: false }, { photosAvailable: "true" }, { photosAvailable: 1 }, { photosAvailable: false, photosConsent: "agreed" }, { photosAvailable: "true", photosConsent: "agreed" }, null, undefined]) assert.equal(wantsAiPhotos(off as never), false, JSON.stringify(off));
     /* 화면에서 사진 만들기 주소를 부르는 곳은 한 함수뿐이고, 저절로 부르는 곳은 wantsAiPhotos 뒤에만 있다 */
-    assert.equal(screen.match(/\/landing\/ai-photos`/g)?.length, 2, "POST 하나 + 쓸 수 있는지 읽기 하나");
+    assert.equal(screen.match(/\/landing\/ai-photos`/g)?.length, 3, "POST 하나 + 쓸 수 있는지 읽기 둘(안내 줄 · 시안을 고른 뒤 사진 단계 readPhotoReply — 읽기만)");
+    assert.equal(screen.match(/\/landing\/ai-photos`, \{ method: "POST"/g)?.length, 1, "사진 만들기(POST)는 여전히 한 곳");
     const auto = screen.match(/if \(wantsAiPhotos\(data\)\) await makeAiPhotos\([^\n]*"auto"[^\n]*\);/);
     assert.ok(auto, "글 채우기가 끝난 뒤 wantsAiPhotos 일 때만 auto");
     assert.equal(screen.match(/makeAiPhotos\(/g)?.length, 2, "부르는 곳은 둘 — 저절로 1 · 사장님이 누른 것 1(다시 만들기 · 동의한 뒤 만들기)");

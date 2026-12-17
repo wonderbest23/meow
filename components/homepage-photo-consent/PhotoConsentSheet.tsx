@@ -68,9 +68,10 @@ export function PhotoConsentSheet({ open, saving, failed, onAgree, onDecline, on
         {failed && <p className={styles.failed} role="alert">{failed}</p>}
       </div>
       <div className={styles.foot}>
-        <div className={styles.actions}>
-          <button type="button" className={styles.no} onClick={onDecline} disabled={saving} data-photo-consent-decline="">{tr("homepage.photoConsent.decline")}</button>
-          <button type="button" className={styles.yes} onClick={onAgree} disabled={saving} data-photo-consent-agree="">{saving ? tr("homepage.photoConsent.saving") : tr("homepage.photoConsent.agree")}</button>
+        {/* 단추 — 앱의 남색 주 단추 · 옅은 보조 단추(2026-12-18 사장님: 검정 알약 · 빨간 글 대신). '직접 할게요'도 거절을 적는다 */}
+        <div className={own.actions}>
+          <button type="button" className={own.secondary} onClick={onDecline} disabled={saving} data-photo-consent-decline="">{tr("homepage.photoConsent.decline")}</button>
+          <button type="button" className={own.primary} onClick={onAgree} disabled={saving} data-photo-consent-agree="">{saving ? tr("homepage.photoConsent.saving") : tr("homepage.photoConsent.agree")}</button>
         </div>
       </div>
     </dialog>,

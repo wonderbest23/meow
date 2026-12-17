@@ -11,7 +11,7 @@ import { readCoach } from "../../../../../../lib/plan-builder/coach";
 import { resolveLLMConfig } from "../../../../../../lib/llm/config";
 import { completeJson } from "../../../../../../lib/llm/complete";
 import { applyHomepageCopy, cleanPhotoPlan, fitHomepageSalesMode, homepageFillPrompt, homepageKnownPrice, normalizeHomepageCopy, photoGuardContext, withKnownPrice } from "../../../../../../lib/landing/ai-fill";
-import { homepageAiPhotosAvailable } from "../../../../../../lib/landing/ai-photos-config";
+import { homepageAiPhotosFor } from "../../../../../../lib/landing/ai-photos-config";
 import { photoConsentState } from "../../../../../../lib/consent/photo-consent";
 import { photoConsentStore } from "../../../../../../lib/consent/photo-consent-server";
 import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/plan-builder/business-launch";
@@ -68,10 +68,10 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   return withDailySlot(slot, async (markSpent) => {
   try {
     /*
-     * 사진 지시문(photos) — 사진을 만들 엔진이 있을 때만 부탁하고 읽는다(한 곳 판정 homepageAiPhotosAvailable: 스위치 + 열쇠, 합성 미리보기는 가짜 엔진).
+     * 사진 지시문(photos) — 사진을 만들 엔진이 있을 때만 부탁하고 읽는다(한 곳 판정 homepageAiPhotosFor: 스위치 + 열쇠, 합성 미리보기는 가짜 엔진, 스위치가 operators 면 운영자 계정만).
      * 꺼져 있으면(운영 기본) 프롬프트 · 답 길이 · 저장 모양이 예전과 같다
      */
-    const photos = homepageAiPhotosAvailable();
+    const photos = homepageAiPhotosFor(identity);
     const prompt = homepageFillPrompt(plan, { photos });
     markSpent();
     const raw = await withUsageContext({ planId, ownerHash: identity.hash }, () => completeJson(config, { kind: "landing-ai-fill", system: prompt.system, user: prompt.user, maxOutputTokens: photos ? 3600 : 3000, jsonObject: true, timeoutMs: 120_000 }));

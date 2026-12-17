@@ -255,6 +255,8 @@ export function landingDraftFromPlan(source: PlanLandingSource): LandingDraft {
   // 업종에 맞는 처음 분위기(카페는 따뜻한, 병원은 산뜻한…) — 못 알아보면 디자인 원래 색
   const theme = themeForSector(sectorText);
   if (theme && pageData.brainwave) pageData.theme = theme;
+  // 막 만든 홈페이지 — 사장님이 시안 셋 가운데 하나를 고르기 전(lib/landing/pick-three.ts)
+  if (pageData.brainwave) pageData.pickPending = true;
   return { ...draft, pageData };
 }
 

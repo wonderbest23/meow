@@ -1,0 +1,181 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowLeft, Check, X } from "lucide-react";
+import { AppButton } from "../../../components/app-button";
+import { LandingBlocksRenderer } from "../../../components/landing-blocks";
+import { useDialogFocus } from "../../../components/use-dialog-focus";
+import { useT } from "../../../lib/i18n/client";
+import type { LandingDraft } from "../../../lib/landing/domain";
+import { createLandingPageData } from "../../../lib/landing/page-data";
+import { draftForOption, homepagePickNameKeys, type HomepageDraftOption } from "../../../lib/landing/pick-three";
+import { Spinner } from "../PlanLoading";
+import styles from "./HomepagePickThree.module.css";
+
+/*
+ * 홈페이지 시안 셋 고르기(2026-12-18 사장님 — "사용자가 복잡하게 느껴지면 안 돼").
+ *   loading  AI 가 글을 채우는 동안 한 줄
+ *   pick     진짜 홈페이지 시안 셋을 넘겨 보며 하나 고른다(카드를 누르면 크게) → 아래 '이걸로 할게요'
+ *   photos   고른 홈페이지 위에 사진 동의 시트(화면이 띄운다) 또는 사진 그리는 중
+ *   done     완성 — 공개하기(기존 공개) · 고치기(기존 홈페이지 화면)
+ * 카드는 캡처 그림이 아니라 진짜 렌더러(LandingBlocksRenderer)를 휴대폰 폭(390px)으로 그려 줄인 것 — 고른 뒤 모습과 같다.
+ * 규칙 시험: scripts/homepage-pick-three.test.ts
+ */
+export type HomepagePickStage = "loading" | "pick" | "photos" | "done";
+
+/** 휴대폰 폭으로 그린 뒤 상자 폭에 맞게 줄인다 — 렌더러는 자기 폭(clientWidth)으로 휴대폰 배치를 고르는데 transform 은 폭을 바꾸지 않는다 */
+const RENDER_WIDTH = 390;
+function ScaledHomepage({ draft }: { draft: LandingDraft }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const inner = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const outer = box.current, page = inner.current;
+    if (!outer || !page) return;
+    const measure = () => { setScale(outer.clientWidth / RENDER_WIDTH); setHeight(page.offsetHeight); };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(outer); observer.observe(page);
+    return () => observer.disconnect();
+  }, []);
+  const data = draft.pageData ?? createLandingPageData(draft, draft.templateId);
+  return (
+    <div ref={box} className={styles.sizer} style={{ height: scale ? Math.ceil(height * scale) : undefined }}>
+      <div ref={inner} className={styles.scaled} style={{ width: RENDER_WIDTH, transform: `scale(${scale})` }} inert aria-hidden="true">
+        <LandingBlocksRenderer data={data} />
+      </div>
+    </div>
+  );
+}
+
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function HomepagePickThree({ stage, draft, options, fillFailed, saving, drawing = false, error, onChoose, onBack, onPublish, onEdit }: {
+  stage: HomepagePickStage;
+  /** photos: 사진을 그리는 중인가(동의 시트로 묻는 동안은 아니다) */
+  drawing?: boolean;
+  /** pick: AI 글을 채운 초안(셋의 바탕) · photos/done: 고른 홈페이지 */
+  draft: LandingDraft;
+  options: HomepageDraftOption[];
+  fillFailed: boolean;
+  saving: boolean;
+  error: string;
+  onChoose: (option: HomepageDraftOption) => void;
+  onBack: () => void;
+  onPublish: () => void;
+  onEdit: () => void;
+}) {
+  const tr = useT();
+  const [index, setIndex] = useState(0);
+  const [open, setOpen] = useState<number | null>(null);
+  const track = useRef<HTMLDivElement | null>(null);
+  const cards = useRef<Array<HTMLDivElement | null>>([]);
+  const dialogRef = useDialogFocus<HTMLDivElement>(open !== null, { onEscape: () => setOpen(null) });
+
+  /* 셋의 모습 — 같은 글 · 같은 사진에 디자인과 색만 다르다 */
+  const drafts = useMemo(() => options.map((option) => draftForOption(draft, option)), [draft, options]);
+  const names = options.map((option) => { const keys = homepagePickNameKeys(option); return tr("homepage.pick.name", { mood: tr(keys.mood), design: tr(keys.design) }); });
+
+  /* 지금 카드 — 넘긴 자리에서 가운데에 가장 가까운 카드 */
+  const onScroll = useCallback(() => {
+    const el = track.current;
+    if (!el) return;
+    const center = el.scrollLeft + el.clientWidth / 2;
+    let best = 0, gap = Infinity;
+    cards.current.forEach((card, i) => { if (!card) return; const d = Math.abs(card.offsetLeft + card.offsetWidth / 2 - center); if (d < gap) { gap = d; best = i; } });
+    setIndex(best);
+  }, []);
+  const goTo = (i: number, focus = false) => {
+    const card = cards.current[i];
+    const el = track.current;
+    if (!card || !el) return;
+    el.scrollTo({ left: card.offsetLeft - (el.clientWidth - card.offsetWidth) / 2, behavior: reducedMotion() ? "auto" : "smooth" });
+    setIndex(i);
+    if (focus) card.focus({ preventScroll: true });
+  };
+  const onCardKey = (event: KeyboardEvent<HTMLDivElement>, i: number) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen(i); }
+    else if (event.key === "ArrowRight" && i < options.length - 1) { event.preventDefault(); goTo(i + 1, true); }
+    else if (event.key === "ArrowLeft" && i > 0) { event.preventDefault(); goTo(i - 1, true); }
+  };
+  useEffect(() => { if (stage !== "pick") setOpen(null); }, [stage]);
+
+  if (stage === "loading") {
+    return (
+      <div className={styles.overlay} data-pick-stage="loading">
+        <div className={styles.loading} role="status" aria-live="polite"><Spinner /><p>{tr("homepage.pick.loading")}</p></div>
+      </div>
+    );
+  }
+
+  if (stage === "photos" || stage === "done") {
+    const done = stage === "done";
+    return (
+      <div className={styles.overlay} data-pick-stage={stage}>
+        <div className={styles.doneScroll}>
+          {done
+            ? <div className={styles.doneHead}>
+                <span className={styles.check} aria-hidden="true"><Check size={26} strokeWidth={3} /></span>
+                <h1 className={styles.doneTitle}>{tr("homepage.pick.done.title")}</h1>
+                <p className={styles.sub}>{tr("homepage.pick.done.sub")}</p>
+              </div>
+            : <div className={styles.doneHead} role="status" aria-live="polite">{drawing && <><Spinner /><p className={styles.sub}>{tr("homepage.pick.drawing")}</p></>}</div>}
+          <div className={styles.donePreview}><ScaledHomepage draft={draft} /></div>
+        </div>
+        {done && (
+          <div className={styles.foot}>
+            <AppButton type="button" variant="primary" size="large" className={styles.primary} onClick={onPublish}>{tr("homepage.pick.done.publish")}</AppButton>
+            <button type="button" className={styles.editLink} onClick={onEdit}>{tr("homepage.pick.done.edit")}</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.overlay} data-pick-stage="pick">
+      <header className={styles.head}>
+        <button type="button" className={styles.back} aria-label={tr("homepage.pick.back")} onClick={onBack}><ArrowLeft size={22} aria-hidden="true" /></button>
+        <span className={styles.counter} aria-live="polite" aria-atomic="true">{tr("homepage.pick.counter", { n: index + 1, total: options.length })}</span>
+      </header>
+      <div className={styles.titles}>
+        <h1 className={styles.title}>{tr("homepage.pick.title")}</h1>
+        <p className={styles.sub}>{tr("homepage.pick.sub")}</p>
+        {fillFailed && <p className={styles.note} role="status">{tr("homepage.pick.fillFailed")}</p>}
+      </div>
+      <div ref={track} className={styles.track} onScroll={onScroll} role="group" aria-roledescription={tr("homepage.pick.carousel")} aria-label={tr("homepage.pick.title")}>
+        {drafts.map((item, i) => { const name = names[i]; return (
+          <div key={`${options[i].page}/${options[i].theme ?? "base"}`} className={styles.slide}>
+            <div ref={(node) => { cards.current[i] = node; }} className={styles.card} data-current={i === index || undefined}
+              role="button" tabIndex={0} aria-label={tr("homepage.pick.open", { name })}
+              onClick={() => setOpen(i)} onKeyDown={(event) => onCardKey(event, i)} onFocus={() => { if (i !== index) goTo(i); }}>
+              <ScaledHomepage draft={item} />
+            </div>
+            <p className={styles.name} aria-hidden="true">{name}</p>
+          </div>
+        ); })}
+      </div>
+      <div className={styles.dots}>
+        {options.map((option, i) => (
+          <button key={`${option.page}/${option.theme ?? "base"}`} type="button" className={styles.dot} data-current={i === index || undefined}
+            aria-label={tr("homepage.pick.dot", { n: i + 1 })} aria-current={i === index ? "true" : undefined} onClick={() => goTo(i)} />
+        ))}
+      </div>
+      <div className={styles.foot}>
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        <AppButton type="button" variant="primary" size="large" className={styles.primary} disabled={saving} onClick={() => onChoose(options[index])}>
+          {saving ? <><Spinner /><span>{tr("homepage.pick.choosing")}</span></> : tr("homepage.pick.choose")}
+        </AppButton>
+      </div>
+      {open !== null && drafts[open] && (
+        <div ref={dialogRef} className={styles.full} role="dialog" aria-modal="true" aria-label={names[open]}>
+          <button type="button" className={styles.close} onClick={() => setOpen(null)}><X size={18} aria-hidden="true" /><span>{tr("homepage.pick.close")}</span></button>
+          <div className={styles.fullBody}>
+            <div inert aria-hidden="true"><LandingBlocksRenderer data={drafts[open].pageData ?? createLandingPageData(drafts[open], drafts[open].templateId)} /></div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
