@@ -65,7 +65,9 @@ export function plainText(value: unknown, max: number): string {
 const WON_NUM = "(?:\\d{1,3}(?:,\\d{3})+|\\d{1,4})(?:\\.\\d)?";
 const WON_AMOUNT = new RegExp(`(최대\\s*)?(?:(${WON_NUM})\\s*억(?:\\s*(${WON_NUM})\\s*(천|백)?\\s*만)?|(${WON_NUM})\\s*(천|백)?\\s*만)\\s*원(\\s*(?:이내|까지|한도))?`, "g");
 /* 이 낱말이 같은 마디에 있으면 "받는 돈"이 아닐 수 있다 — 사업 전체 규모 · 자격 조건 · 빌리는 돈(융자 · 보증) · 상금. 틀린 금액을 적느니 비운다. */
-const WON_BLOCK = /총|규모|매출|자본|자산|자부담|부담금|참가비|보증|임대료|수수료|소득|연봉|실적|대출|융자|잔액|제외|평균|상금|투자|출자/;
+const WON_BLOCK = /총|규모|매출|자본|자산|자부담|부담금|참가비|보증|임대료|수수료|소득|연봉|실적|대출|융자|잔액|제외|평균|상금|투자|출자|과태료|벌금|환수|상환|정책\s*자금|금리|이자|이차보전|세액|공제|감면|크레딧|바우처|상당|포인트|월|매달|연간|년간|\d\s*차|회당|비율|%/;
+/* 막을 낱말을 아무리 늘려도 빠지는 것이 생긴다 — 그래서 "준다"는 말이 같은 마디에 있을 때만 적는다 */
+const WON_GIVE = /지원|지급|보조/;
 const WON_COMPARE_AFTER = /^\s*(?:이하|미만|이상|초과)/;
 const WON_RANGE = /[~∼～\-–—]/;
 /** 금액이 든 마디 — 문장 부호(. , ; · 줄바꿈 괄호)까지. 숫자 사이의 쉼표 · 점은 마디를 나누지 않는다 */
@@ -79,6 +81,7 @@ function clauseBounds(text: string, start: number, end: number): [number, number
 export function benefitOf(value: unknown): string | null {
   if (typeof value !== "string" || !value) return null;
   const matches = [...value.matchAll(WON_AMOUNT)];
+  const found = new Set<string>();
   for (const [index, match] of matches.entries()) {
     const start = match.index, end = start + match[0].length;
     // 이 금액에 딸린 글 — 같은 마디 안에서, 앞 금액이 끝난 곳부터 다음 금액이 시작하기 전까지
@@ -88,13 +91,16 @@ export function benefitOf(value: unknown): string | null {
     if (!match[1] && !match[7]) continue; // 상한이라는 표시가 없다
     if (start > 0 && /[\d,.]/.test(value[start - 1]) && !match[1]) continue; // 더 긴 숫자의 꼬리
     if (WON_RANGE.test(value.slice(end).trimStart()[0] ?? "") || WON_RANGE.test(value.slice(0, start).trimEnd().slice(-1))) continue; // "5,000만원~1억원" 같은 범위
-    if (WON_COMPARE_AFTER.test(value.slice(end)) || WON_BLOCK.test(own)) continue;
+    // 금액 마디 바로 뒤에 붙은 괄호 설명("(자부담 30% 포함)")도 이 금액에 딸린 글이다
+    const paren = value.slice(to).match(/^\s*\(([^)]*)\)/)?.[1] ?? "";
+    if (WON_COMPARE_AFTER.test(value.slice(end)) || WON_BLOCK.test(own) || WON_BLOCK.test(paren) || !WON_GIVE.test(own)) continue;
     const [eok, man, manUnit, soloMan, soloUnit] = [match[2], match[3], match[4], match[5], match[6]];
     if ([eok, man, soloMan].every((part) => !part || Number(part.replaceAll(",", "")) === 0)) continue;
     const parts = eok ? [`${eok}억`, man && Number(man.replaceAll(",", "")) > 0 ? `${man}${manUnit ?? ""}만` : ""] : [`${soloMan}${soloUnit ?? ""}만`];
-    return `최대 ${parts.filter(Boolean).join(" ")} 원`;
+    found.add(`최대 ${parts.filter(Boolean).join(" ")} 원`);
   }
-  return null;
+  // 서로 다른 상한이 둘 이상이면 어느 것이 내 것인지 알 수 없다 — 비운다
+  return found.size === 1 ? [...found][0] : null;
 }
 
 /** 날짜 글 → "yyyy-MM-dd"(달력에 없는 날 · 모르는 모양은 null). 받는 모양: 20261231(글 · 숫자) · 2026-12-31 · 2026.12.31 · 뒤에 시각이 붙은 것 */
