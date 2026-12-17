@@ -60,23 +60,35 @@ export function plainText(value: unknown, max: number): string {
  *   잡는 것    만 · 억 단위 금액 + 원, 그리고 상한이라는 표시가 있을 때만: 앞에 "최대" 또는 뒤에 "이내 · 까지 · 한도"
  *              "최대 1억 원" · "최대 5,000만원" · "3천만 원 이내" · "1,500만 원까지" · "최대 1억 5천만 원"
  *   안 잡는 것  단위가 없는 숫자("최대 5000") · 원이 없는 것("최대 100만") · 상한 표시가 없는 금액("총 100억 원 규모")
- *              조건 문맥 — 뒤에 "이하 · 미만 · 이상 · 초과"가 붙거나 바로 앞에 매출 · 자본금 · 자부담 같은 낱말이 있는 금액("매출 10억 원 이하" · "자본금 5천만 원 이내")
+ *              같은 마디에 규모 · 조건 · 융자/보증 · 상금 낱말이 있는 금액("총 5억 원 이내" · "매출 10억 원 이하" · "융자 최대 1억 원"), 범위("5,000만원~1억원")
  */
 const WON_NUM = "(?:\\d{1,3}(?:,\\d{3})+|\\d{1,4})(?:\\.\\d)?";
 const WON_AMOUNT = new RegExp(`(최대\\s*)?(?:(${WON_NUM})\\s*억(?:\\s*(${WON_NUM})\\s*(천|백)?\\s*만)?|(${WON_NUM})\\s*(천|백)?\\s*만)\\s*원(\\s*(?:이내|까지|한도))?`, "g");
-const WON_CONDITION_BEFORE = /(?:매출|자본금|자산|자부담|부담금|참가비|보증금|임대료|수수료|소득|연봉|실적)[^.,;·]*$/;
-const WON_CONDITION_AFTER = /^\s*(?:이하|미만|이상|초과)/;
-const WON_CONTEXT = 12;
+/* 이 낱말이 같은 마디에 있으면 "받는 돈"이 아닐 수 있다 — 사업 전체 규모 · 자격 조건 · 빌리는 돈(융자 · 보증) · 상금. 틀린 금액을 적느니 비운다. */
+const WON_BLOCK = /총|규모|매출|자본|자산|자부담|부담금|참가비|보증|임대료|수수료|소득|연봉|실적|대출|융자|잔액|제외|평균|상금|투자|출자/;
+const WON_COMPARE_AFTER = /^\s*(?:이하|미만|이상|초과)/;
+const WON_RANGE = /[~∼～\-–—]/;
+/** 금액이 든 마디 — 문장 부호(. , ; · 줄바꿈 괄호)까지. 숫자 사이의 쉼표 · 점은 마디를 나누지 않는다 */
+function clauseBounds(text: string, start: number, end: number): [number, number] {
+  const cut = (at: number) => /[;·\n()]/.test(text[at]) || (/[.,]/.test(text[at]) && !(/\d/.test(text[at - 1] ?? "") && /\d/.test(text[at + 1] ?? "")));
+  let from = start, to = end;
+  while (from > 0 && !cut(from - 1)) from--;
+  while (to < text.length && !cut(to)) to++;
+  return [from, to];
+}
 export function benefitOf(value: unknown): string | null {
   if (typeof value !== "string" || !value) return null;
-  let prevEnd = 0;
-  for (const match of value.matchAll(WON_AMOUNT)) {
+  const matches = [...value.matchAll(WON_AMOUNT)];
+  for (const [index, match] of matches.entries()) {
     const start = match.index, end = start + match[0].length;
-    const before = value.slice(Math.max(prevEnd, start - WON_CONTEXT), start);
-    prevEnd = end;
+    // 이 금액에 딸린 글 — 같은 마디 안에서, 앞 금액이 끝난 곳부터 다음 금액이 시작하기 전까지
+    const [from, to] = clauseBounds(value, start, end);
+    const prev = matches[index - 1], next = matches[index + 1];
+    const own = value.slice(Math.max(from, prev ? prev.index + prev[0].length : 0), Math.min(to, next ? next.index : value.length));
     if (!match[1] && !match[7]) continue; // 상한이라는 표시가 없다
     if (start > 0 && /[\d,.]/.test(value[start - 1]) && !match[1]) continue; // 더 긴 숫자의 꼬리
-    if (WON_CONDITION_AFTER.test(value.slice(end)) || WON_CONDITION_BEFORE.test(before)) continue;
+    if (WON_RANGE.test(value.slice(end).trimStart()[0] ?? "") || WON_RANGE.test(value.slice(0, start).trimEnd().slice(-1))) continue; // "5,000만원~1억원" 같은 범위
+    if (WON_COMPARE_AFTER.test(value.slice(end)) || WON_BLOCK.test(own)) continue;
     const [eok, man, manUnit, soloMan, soloUnit] = [match[2], match[3], match[4], match[5], match[6]];
     if ([eok, man, soloMan].every((part) => !part || Number(part.replaceAll(",", "")) === 0)) continue;
     const parts = eok ? [`${eok}억`, man && Number(man.replaceAll(",", "")) > 0 ? `${man}${manUnit ?? ""}만` : ""] : [`${soloMan}${soloUnit ?? ""}만`];
