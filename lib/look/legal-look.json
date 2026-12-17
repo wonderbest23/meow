@@ -1,0 +1,26 @@
+{
+  "_": "공개 문서 · 안내 화면 값 — 약관 문서(/terms · /privacy · /refund · /ai-notice · /business-info · /account-deletion)와 계좌이체 안내(/payment/transfer). 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 연한 파란 기운 안내 띠 · 가는 선 · 그림자 없는 납작한 파란 단추. 이 화면들은 앱 틀 밖(공개 웹)이라 --ui-* 토큰을 화면 범위에서 다시 정한다 — 값은 components/workspace-theme.module.css 의 밝은 화면 값과 같아야 한다. 어두운 화면 표식(html[data-app-theme])은 이 화면들에 붙지 않는다. 화면 CSS 가 이 값인지는 scripts/rule-legal-look.test.ts 가 본다. 머리줄 구조 · 큰 제목 크기 · 문구는 그대로다.",
+  "scope": ".platform-legal-page, .manual-payment-page",
+  "tokens": ["--ui-ink", "--ui-on-ink", "--ui-card", "--ui-hair", "--ui-blue"],
+  "accent": "var(--legal-accent)",
+  "accentValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
+  "tint": "var(--legal-tint)",
+  "tintValue": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "muted": "var(--legal-muted)",
+  "mutedValue": "#636363",
+  "page": "var(--ui-card)",
+  "ink": "var(--ui-ink)",
+  "onFill": "var(--ui-on-ink)",
+  "hair": "1px solid var(--ui-hair)",
+  "radius": "12px",
+  "weight": "700",
+  "tap": 44,
+  "legal": {
+    "activeBar": "3px solid var(--legal-accent)",
+    "activePillLine": "var(--legal-accent)"
+  },
+  "old": {
+    "_": "예전 색 체계(크림 · 연보라 · 보라 기운 글 · 옛 사이트 파랑) — 대상 규칙에 다시 들어오면 안 된다",
+    "colors": ["#f6f5ff", "#f9f9ff", "#fffbee", "#e5d7ab", "#786a41", "#dfdef1", "#efeefb", "#eef6ff", "#cccae3", "#b0b8c1", "#3272db", "#585667", "#5f5c7f", "#0d0a2c", "--action-blue"]
+  }
+}
