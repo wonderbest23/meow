@@ -25,6 +25,10 @@ async function main() {
     assert.match(screen, /ACCOUNT_CONSENT_KINDS/, "화면이 표를 읽지 않아요");
     for (const kind of ACCOUNT_CONSENT_KINDS) assert.ok(!screen.includes(`"${kind.label}"`), `화면에 '${kind.label}' 글자를 직접 적었어요 — 표에서 읽어요`);
     assert.match(read("app/api/account/consents/route.ts"), /consentRows\(/, "서버가 표 줄을 만들지 않아요");
+    // 화면 규칙(합성 미리보기 = 가짜 사진 엔진이 있어 사진이 열린 계정)은 사진 동의 줄까지 표 순서대로 보고, 처음엔 '동의 안 함'인지 본다(2026-12-18 #929)
+    const screenRule = read("scripts/ui-rules.d/account-consents.mjs");
+    assert.ok(screenRule.includes(`"ai-transfer,stage-alerts,marketing,homepage-photos"`), "화면 규칙이 사진 동의 줄(합성 미리보기에서 열림)을 표 순서에 넣지 않았어요");
+    assert.match(screenRule, /data-consent-kind=homepage-photos[\s\S]{0,120}data-consent-state/, "화면 규칙이 사진 동의 줄의 처음 상태를 보지 않아요");
   });
 
   await rule("2) 전문 보기 — 이미 있는 문서 · 화면으로만(새 약관 글 없음) · 광고 수신은 줄 설명 한 줄", async () => {

@@ -39,16 +39,19 @@ export default async function accountConsents({ page, BASE, width, check, violat
         stage: document.querySelector("[data-consent-kind=stage-alerts] [data-consent-action]")?.getAttribute("data-consent-action") ?? null,
         stageHref: document.querySelector("[data-consent-kind=stage-alerts] [data-consent-action]")?.getAttribute("href") ?? null,
         marketing: document.querySelector("[data-consent-kind=marketing]")?.getAttribute("data-consent-state") ?? null,
+        photos: document.querySelector("[data-consent-kind=homepage-photos]")?.getAttribute("data-consent-state") ?? null,
         scrollX: document.scrollingElement.scrollWidth > vw + 1,
       };
     }).catch(() => null);
     if (!look) { violations.push(`${where} · 검사 못 함: 화면을 읽지 못했어요`); return; }
     if (!look.section) violations.push(`${where} · 동의 칸(#me-consents)이 없어요 — 광고 알림의 수신거부 길이 닿을 곳`);
-    if (look.kinds.join(",") !== "ai-transfer,stage-alerts,marketing") violations.push(`${where} · 줄이 표 순서가 아니거나 없는 기록으로 줄을 만들었어요(${look.kinds.join(",")})`);
+    // 합성 미리보기는 가짜 사진 엔진이 있어 홈페이지 AI 사진이 열린 계정이다 → 사진 동의 줄(표 마지막)도 보인다(lib/landing/ai-photos-config.ts homepageAiPhotosFor)
+    if (look.kinds.join(",") !== "ai-transfer,stage-alerts,marketing,homepage-photos") violations.push(`${where} · 줄이 표 순서가 아니거나 없는 기록으로 줄을 만들었어요(${look.kinds.join(",")})`);
     if (look.info.length) violations.push(`${where} · 값이 없는 합성 계정에 계정 정보 줄이 있어요(${look.info.join(",")})`);
     if (!look.ai || look.aiDoc !== "/ai-notice#ai-transfer") violations.push(`${where} · AI 국외 이전 줄(이미 있는 줄 + 전문 보기)이 아니에요(${look.aiDoc})`);
     if (look.stage !== "register" || look.stageHref !== "/plan/settings/preferences#pref-stage-alerts") violations.push(`${where} · 번호가 없는 진행 단계 안내 줄이 등록 화면으로 가지 않아요(${look.stage} ${look.stageHref})`);
     if (look.marketing !== "not") violations.push(`${where} · 처음 광고 수신이 '동의하지 않음'이 아니에요(${look.marketing})`);
+    if (look.photos !== "not") violations.push(`${where} · 처음 홈페이지 AI 사진 동의가 '동의하지 않음'이 아니에요(${look.photos})`);
     if (look.wide || look.scrollX) violations.push(`${where} · 줄이 화면 밖으로 넘쳐요`);
     if (look.small) violations.push(look.small < 0 ? `${where} · AI 국외 이전 줄 단추를 찾지 못했어요` : `${where} · 단추 ${look.small}개가 AI 국외 이전 줄 단추보다 낮아요`);
     await check(page, "내 계정 › 동의", width);
