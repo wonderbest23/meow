@@ -387,6 +387,7 @@ suites.push("rule-leftover-look", "rule-person-v2");
 suites.push("landing-ai-photos"); // 홈페이지 사진 · 로고 AI(그림 AI) 서버 부품 — 스위치 꺼짐이면 채우기 프롬프트가 한 글자도 같다 · 사장님 사진 보존 · 열쇠 미노출
 suites.push("landing-ai-photos-route"); // 홈페이지 사진 · 로고 AI 만드는 길 — 저장 함수 · 라우트 순수 부분(한도 · 부분 실패 · 충돌 정리 · 허용 호스트 · 기록) · 스위치 꺼짐이면 화면이 두 번째 요청을 보내지 않는다 · 공개 페이지 안내 줄 · 올리기 라우트 불변
 suites.push("rule-ai-photos-stock-slots");
+suites.push("homepage-photo-consent"); // 홈페이지 AI 사진 — 구글로 보내기 전 따로 받는 동의(가입 때가 아니라 처음 만들 때) · 동의 없으면 403 이고 하루 자리 · 구글 호출 0 · 거절 · 버전 다름 · 읽기 실패도 닫힘 · 화면은 동의 없이 저절로 부르지 않음 · 기존 AI 동의 버전 그대로 — 2026-12-17 사장님 결정
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

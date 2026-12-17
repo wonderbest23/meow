@@ -12,6 +12,8 @@ import { resolveLLMConfig } from "../../../../../../lib/llm/config";
 import { completeJson } from "../../../../../../lib/llm/complete";
 import { applyHomepageCopy, cleanPhotoPlan, fitHomepageSalesMode, homepageFillPrompt, homepageKnownPrice, normalizeHomepageCopy, photoGuardContext, withKnownPrice } from "../../../../../../lib/landing/ai-fill";
 import { homepageAiPhotosAvailable } from "../../../../../../lib/landing/ai-photos-config";
+import { photoConsentState } from "../../../../../../lib/consent/photo-consent";
+import { photoConsentStore } from "../../../../../../lib/consent/photo-consent-server";
 import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/plan-builder/business-launch";
 import { applyContactMethod, DEFAULT_CONTACT } from "../../../../../../lib/landing/contact-method";
 import { recordAiFill } from "../../../../../../lib/landing/ai-fill-usage";
@@ -89,7 +91,12 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     const saved = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: site.updatedAt });
     await recordAiFill(planId, identity.hash);
     /* photosAvailable — 화면이 이어서 사진 만들기(…/landing/ai-photos)를 부를지. 엔진이 있고 로그인한 계정일 때만 true(꺼진 운영 기본은 언제나 false) */
-    return NextResponse.json({ site: saved, expectedUpdatedAt: site.updatedAt, remaining: Math.max(0, limit - slot.used), photosAvailable: photos && Boolean(identity.userId) });
+    /*
+     * photosConsent — 구글 전송 동의 상태(agreed · declined · none, lib/consent/photo-consent.ts). 화면은 agreed 일 때만 저절로 잇고, none 이면 띠로 한 번 권한다.
+     * 사진을 쓸 수 있을 때만 읽는다 — 꺼진 운영 기본에서는 계정 기록을 읽지 않고 언제나 "none"(photosAvailable 이 false 라 화면은 아무것도 하지 않는다)
+     */
+    const photosConsent = photos && identity.userId ? await photoConsentState(photoConsentStore(), identity.userId) : "none";
+    return NextResponse.json({ site: saved, expectedUpdatedAt: site.updatedAt, remaining: Math.max(0, limit - slot.used), photosAvailable: photos && Boolean(identity.userId), photosConsent });
   } catch (error) {
     if (error instanceof Error && error.message === "LANDING_DRAFT_CONFLICT") {
       return NextResponse.json({ error: { code: "LANDING_DRAFT_CONFLICT", message: "채우는 동안 초안이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요." } }, { status: 409 });

@@ -15,8 +15,8 @@ const kst = (hour: number) => Date.parse(`2026-12-07T${String((hour + 15) % 24).
 async function main() {
   const { ACCOUNT_CONSENT_KINDS, MARKETING_CONSENT_LINE, accountInfoRows, adConsentFor, consentRows, memoryMarketingStore, readMarketingConsent, setMarketingConsent, marketingResultLine } = await import("../lib/consent/account-consents");
 
-  await rule("1) 표 한곳 — 다섯 종류(필수 둘은 바꾸는 길 없음 · 선택 셋은 바꾸는 길과 멈추는 동작) · 화면과 서버가 이 표를 읽는다", () => {
-    assert.deepEqual(ACCOUNT_CONSENT_KINDS.map((kind) => kind.id), ["terms", "privacy", "ai-transfer", "stage-alerts", "marketing"]);
+  await rule("1) 표 한곳 — 여섯 종류(필수 둘은 바꾸는 길 없음 · 선택 넷은 바꾸는 길과 멈추는 동작) · 화면과 서버가 이 표를 읽는다", () => {
+    assert.deepEqual(ACCOUNT_CONSENT_KINDS.map((kind) => kind.id), ["terms", "privacy", "ai-transfer", "stage-alerts", "marketing", "homepage-photos"]); // 2026-12-17 홈페이지 AI 사진 구글 전송 동의 한 줄을 더했다(scripts/homepage-photo-consent.test.ts ⑦)
     for (const kind of ACCOUNT_CONSENT_KINDS) {
       if (kind.required) assert.ok(kind.change === null && kind.stops === null, `${kind.id}: 필수 동의는 끄는 길이 회원 탈퇴뿐이에요`);
       else assert.ok(kind.change && kind.stops, `${kind.id}: 선택 동의는 바꾸는 길과 끄면 멈추는 동작이 있어야 해요`);

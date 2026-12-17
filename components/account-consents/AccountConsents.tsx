@@ -1,7 +1,7 @@
 "use client";
 
 import { cloneElement, isValidElement, useEffect, useState, type ReactElement } from "react";
-import { ACCOUNT_CONSENT_KINDS, MARKETING_CONSENT_LINE, consentDay, marketingResultLine, type ConsentRow } from "../../lib/consent/account-consents";
+import { ACCOUNT_CONSENT_KINDS, HOMEPAGE_PHOTO_CONSENT_LINE, MARKETING_CONSENT_LINE, consentDay, marketingResultLine, type ConsentRow } from "../../lib/consent/account-consents";
 import rowStyles from "../ai-consent/ai-consent-row.module.css";
 import styles from "./account-consents.module.css";
 import { loadAccountProfile } from "./use-account-profile";
@@ -13,8 +13,9 @@ import { useT } from "../../lib/i18n/client";
  *   AI 국외 이전             이미 있는 줄(AiConsentRow) 그대로 — 켤 때는 안내 카드가 먼저 뜬다(동의 전에는 AI 에 아무것도 보내지 않는다). 여기서는 동의 길을 직접 부르지 않는다
  *   진행 단계 안내 문자        번호를 등록한 계정이면 켜고 끄기(/api/account/alerts), 아니면 등록하는 화면으로
  *   광고성 정보 수신           켜고 끄기(/api/account/consents) — 바꾼 뒤 보내는 곳 · 날짜 · 결과 한 줄
+ *   홈페이지 AI 사진 구글 전송  켜고 끄기(표에 적힌 길 /api/consent/homepage-photos) — 받는 곳 · 나라 한 줄과 전문 보기. 서버가 줄을 줄 때만 그린다(기능 꺼짐 · 기록 없음이면 없다)
  */
-type Busy = "stage-alerts" | "marketing" | null;
+type Busy = "stage-alerts" | "marketing" | "homepage-photos" | null;
 
 export function AccountConsents({ ai }: { ai: ReactElement<{ docHref?: string }> }) {
   const tr = useT();
@@ -45,6 +46,14 @@ export function AccountConsents({ ai }: { ai: ReactElement<{ docHref?: string }>
     else note("marketing", body?.error?.message ?? tr("consents.failed"));
     setBusy(null);
   };
+  const setPhotos = async (kind: { change: string }, agreed: boolean) => {
+    setBusy("homepage-photos");
+    const response = await fetch(kind.change, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agreed }) }).catch(() => null);
+    const body = await response?.json().catch(() => null) as { consent?: ConsentRow; error?: { message?: string } } | null;
+    if (response?.ok && body?.consent) { replace(body.consent); note("homepage-photos", body.consent.agreed ? tr("consents.photo.on") : tr("consents.photo.off")); }
+    else note("homepage-photos", body?.error?.message ?? tr("consents.failed"));
+    setBusy(null);
+  };
   const setStage = async (enabled: boolean) => {
     setBusy("stage-alerts");
     const response = await fetch("/api/account/alerts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "toggle", enabled }) }).catch(() => null);
@@ -69,12 +78,13 @@ export function AccountConsents({ ai }: { ai: ReactElement<{ docHref?: string }>
       const action = kind.required ? null
         : kind.id === "stage-alerts" && !row.registered ? <a className={rowStyles.button} href={kind.doc} data-consent-action="register">{tr("consents.register")}</a>
         : <button type="button" className={rowStyles.button} disabled={busy === kind.id} data-consent-action={row.agreed ? "withdraw" : "agree"}
-            onClick={() => void (kind.id === "marketing" ? setMarketing(!row.agreed) : setStage(!row.agreed))}>{row.agreed ? tr("consents.withdraw") : tr("consents.agree")}</button>;
+            onClick={() => void (kind.id === "marketing" ? setMarketing(!row.agreed) : kind.id === "homepage-photos" ? setPhotos(kind, !row.agreed) : setStage(!row.agreed))}>{row.agreed ? tr("consents.withdraw") : tr("consents.agree")}</button>;
       return <div key={kind.id} className={rowStyles.row} data-consent-kind={kind.id} data-consent-state={row.agreed ? "agreed" : "not"}>
         <span className={rowStyles.text}>
           <b>{kind.label}</b>
           <span>{kind.required ? tr("consents.required", { state }) : state}</span>
           {kind.id === "marketing" && <span className={rowStyles.note}>{MARKETING_CONSENT_LINE}</span>}
+          {kind.id === "homepage-photos" && <span className={rowStyles.note}>{HOMEPAGE_PHOTO_CONSENT_LINE}</span>}
           {notes[kind.id] && <span className={rowStyles.note} role="status">{notes[kind.id]}</span>}
           {kind.doc && !(kind.id === "stage-alerts" && !row.registered) && <a className={rowStyles.doc} href={kind.doc}>{tr("consents.doc")}</a>}
         </span>
