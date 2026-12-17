@@ -15,7 +15,10 @@ export type StartupNotice = {
   id: string; source: StartupSource; title: string; org: string; region: string; field: string; target: string;
   /** 창업 단계(공고에 적힌 창업 기간을 묶은 것) — 여러 단계를 함께 받는 공고가 많아 목록이다 */
   stages: string[];
-  startDate: string | null; endDate: string | null; summary: string; url: string;
+  startDate: string | null; endDate: string | null; summary: string;
+  /** 혜택 한 줄("최대 1억 원") — 공고 본문에서 금액을 확실히 찾았을 때만(benefitOf). 없으면 null(지어내지 않는다) */
+  benefit: string | null;
+  url: string;
 };
 
 export const STARTUP_SOURCES: readonly StartupSource[] = ["kstartup", "bizinfo"];
@@ -25,6 +28,8 @@ export const STARTUP_SOURCE_LIST_URL: Record<StartupSource, string> = {
   bizinfo: "https://www.bizinfo.go.kr/",
 };
 export const STARTUP_SUMMARY_MAX = 160;
+/** 혜택(금액)을 찾아볼 본문 길이 — 요약(160자)보다 길게 본다 */
+const BENEFIT_SCAN_MAX = 2000;
 const TITLE_MAX = 120, ORG_MAX = 40, LABEL_MAX = 24, TARGET_MAX = 60;
 const BIZINFO_ORIGIN = "https://www.bizinfo.go.kr";
 
@@ -48,6 +53,36 @@ export function plainText(value: unknown, max: number): string {
   const text = decodeEntities(raw.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<\/?(?:p|br|div|li|ul|ol|tr|td|th|table|h[1-6]|hr|section|article)\b[^>]*>/gi, " ").replace(/<[^>]*>/g, ""))
     .replace(/[<>]/g, "").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202f\ufeff]/g, " ").replace(/\s+/g, " ").trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/*
+ * 혜택 한 줄 — 글에서 "얼마까지 준다"는 금액을 찾아 "최대 1억 원" 모양으로 고쳐 적는다. 확실할 때만(아니면 null — 지어내지 않는다).
+ *   잡는 것    만 · 억 단위 금액 + 원, 그리고 상한이라는 표시가 있을 때만: 앞에 "최대" 또는 뒤에 "이내 · 까지 · 한도"
+ *              "최대 1억 원" · "최대 5,000만원" · "3천만 원 이내" · "1,500만 원까지" · "최대 1억 5천만 원"
+ *   안 잡는 것  단위가 없는 숫자("최대 5000") · 원이 없는 것("최대 100만") · 상한 표시가 없는 금액("총 100억 원 규모")
+ *              조건 문맥 — 뒤에 "이하 · 미만 · 이상 · 초과"가 붙거나 바로 앞에 매출 · 자본금 · 자부담 같은 낱말이 있는 금액("매출 10억 원 이하" · "자본금 5천만 원 이내")
+ */
+const WON_NUM = "(?:\\d{1,3}(?:,\\d{3})+|\\d{1,4})(?:\\.\\d)?";
+const WON_AMOUNT = new RegExp(`(최대\\s*)?(?:(${WON_NUM})\\s*억(?:\\s*(${WON_NUM})\\s*(천|백)?\\s*만)?|(${WON_NUM})\\s*(천|백)?\\s*만)\\s*원(\\s*(?:이내|까지|한도))?`, "g");
+const WON_CONDITION_BEFORE = /(?:매출|자본금|자산|자부담|부담금|참가비|보증금|임대료|수수료|소득|연봉|실적)[^.,;·]*$/;
+const WON_CONDITION_AFTER = /^\s*(?:이하|미만|이상|초과)/;
+const WON_CONTEXT = 12;
+export function benefitOf(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  let prevEnd = 0;
+  for (const match of value.matchAll(WON_AMOUNT)) {
+    const start = match.index, end = start + match[0].length;
+    const before = value.slice(Math.max(prevEnd, start - WON_CONTEXT), start);
+    prevEnd = end;
+    if (!match[1] && !match[7]) continue; // 상한이라는 표시가 없다
+    if (start > 0 && /[\d,.]/.test(value[start - 1]) && !match[1]) continue; // 더 긴 숫자의 꼬리
+    if (WON_CONDITION_AFTER.test(value.slice(end)) || WON_CONDITION_BEFORE.test(before)) continue;
+    const [eok, man, manUnit, soloMan, soloUnit] = [match[2], match[3], match[4], match[5], match[6]];
+    if ([eok, man, soloMan].every((part) => !part || Number(part.replaceAll(",", "")) === 0)) continue;
+    const parts = eok ? [`${eok}억`, man && Number(man.replaceAll(",", "")) > 0 ? `${man}${manUnit ?? ""}만` : ""] : [`${soloMan}${soloUnit ?? ""}만`];
+    return `최대 ${parts.filter(Boolean).join(" ")} 원`;
+  }
+  return null;
 }
 
 /** 날짜 글 → "yyyy-MM-dd"(달력에 없는 날 · 모르는 모양은 null). 받는 모양: 20261231(글 · 숫자) · 2026-12-31 · 2026.12.31 · 뒤에 시각이 붙은 것 */
@@ -158,7 +193,7 @@ export function parseKStartup(body: unknown): StartupNotice[] | null {
       id: `kstartup:${idPart(raw.pbanc_sn) || titleId(title)}`, source: "kstartup", title,
       org: plainText(raw.pbanc_ntrp_nm, ORG_MAX) || plainText(raw.sprv_inst, ORG_MAX),
       region: regionOf(raw.supt_regin), field: plainText(raw.supt_biz_clsfc, LABEL_MAX), target: clip(list(raw.aply_trgt), TARGET_MAX), stages: stagesOf(raw.biz_enyy),
-      startDate: parseDay(raw.pbanc_rcpt_bgng_dt), endDate: parseDay(raw.pbanc_rcpt_end_dt), summary: plainText(raw.pbanc_ctnt, STARTUP_SUMMARY_MAX), url,
+      startDate: parseDay(raw.pbanc_rcpt_bgng_dt), endDate: parseDay(raw.pbanc_rcpt_end_dt), summary: plainText(raw.pbanc_ctnt, STARTUP_SUMMARY_MAX), benefit: benefitOf(plainText(raw.pbanc_ctnt, BENEFIT_SCAN_MAX)), url,
     });
   }
   return out;
@@ -180,7 +215,7 @@ export function parseBizinfo(body: unknown): StartupNotice[] | null {
       org: plainText(raw.jrsdInsttNm, ORG_MAX) || plainText(raw.excInsttNm, ORG_MAX),
       // 지역 칸이 따로 없다 — 해시태그에 든 시 · 도 이름
       region: regionOf(raw.hashTags), field: plainText(raw.pldirSportRealmLclasCodeNm, LABEL_MAX), target: clip(list(raw.trgetNm), TARGET_MAX), stages: [],
-      startDate: period.start, endDate: period.end, summary: plainText(raw.bsnsSumryCn, STARTUP_SUMMARY_MAX), url: safeNoticeUrl(raw.pblancUrl, "bizinfo"),
+      startDate: period.start, endDate: period.end, summary: plainText(raw.bsnsSumryCn, STARTUP_SUMMARY_MAX), benefit: benefitOf(plainText(raw.bsnsSumryCn, BENEFIT_SCAN_MAX)), url: safeNoticeUrl(raw.pblancUrl, "bizinfo"),
     });
   }
   return out;
@@ -222,7 +257,42 @@ export function mergeNotices(lists: readonly (readonly StartupNotice[])[], today
 }
 
 export type StartupFacets = { regions: string[]; fields: string[]; stages: string[] };
-export type StartupPick = { region?: string; field?: string; stage?: string };
+export type StartupPick = { region?: string; field?: string; group?: StartupGroup; stage?: string };
+
+/*
+ * 분야 큰 묶음 — 출처마다 다른 분야 이름(사업화 · 금융 · 시설ㆍ공간ㆍ보육 · 기술개발(R&D) …)을 화면의 바로가기 여섯으로 묶는다.
+ *   funding 자금 · space 공간 · learn 교육/멘토링 · tech 기술/R&D · market 판로/글로벌 · etc 그 밖(분야가 비었거나 모르는 글 포함)
+ * 이름은 화면이 문구 표로 붙인다(explore.startup.group.*). 기술을 자금보다 먼저 본다("기술개발 사업화" 는 기술).
+ */
+export const STARTUP_GROUPS = ["funding", "space", "learn", "tech", "market", "etc"] as const;
+export type StartupGroup = (typeof STARTUP_GROUPS)[number];
+const GROUP_RULES: ReadonlyArray<[StartupGroup, RegExp]> = [
+  ["tech", /기술|R&D|연구|개발/i],
+  ["space", /시설|공간|보육|입주/],
+  ["learn", /멘토|컨설팅|교육|상담/],
+  ["market", /판로|글로벌|수출|해외|내수|마케팅/],
+  ["funding", /자금|금융|융자|사업화|보증|바우처/],
+];
+export function groupOf(field: unknown): StartupGroup {
+  const text = scalar(field).replace(/\s+/g, "");
+  return GROUP_RULES.find(([, rule]) => rule.test(text))?.[0] ?? "etc";
+}
+/** 바로가기 타일에 올릴 묶음 — 받은 공고에 실제 있는 것만 · 정해 둔 순서 */
+export function noticeGroups(notices: readonly StartupNotice[]): StartupGroup[] {
+  const have = new Set(notices.map((notice) => groupOf(notice.field)));
+  return STARTUP_GROUPS.filter((group) => have.has(group));
+}
+
+/** 임박 묶음("곧 마감돼요") — 오늘부터 D-7 까지 가운데 가장 급한 3건. 나머지(rest)는 받은 순서 그대로, 임박 묶음과 겹치지 않는다 */
+export const STARTUP_SOON_DAYS = 7;
+export const STARTUP_SOON_MAX = 3;
+export function soonNotices(notices: readonly StartupNotice[], today: string): { soon: StartupNotice[]; rest: StartupNotice[] } {
+  const soon = notices.map((notice, index) => ({ notice, index, days: dDay(notice.endDate, today) }))
+    .filter((item): item is { notice: StartupNotice; index: number; days: number } => item.days !== null && item.days >= 0 && item.days <= STARTUP_SOON_DAYS)
+    .sort((a, b) => a.days - b.days || a.index - b.index).slice(0, STARTUP_SOON_MAX).map((item) => item.notice);
+  const picked = new Set(soon);
+  return { soon, rest: notices.filter((notice) => !picked.has(notice)) };
+}
 /** 고르기 칩에 올릴 값 — 받은 공고에 실제 있는 값만(지역 · 단계는 정해 둔 순서, 분야는 많은 순) */
 export function noticeFacets(notices: readonly StartupNotice[]): StartupFacets {
   const regions = new Set(notices.map((notice) => notice.region)), stages = new Set(notices.flatMap((notice) => notice.stages));
@@ -238,5 +308,6 @@ export function noticeFacets(notices: readonly StartupNotice[]): StartupFacets {
 export function filterNotices(notices: readonly StartupNotice[], pick: StartupPick): StartupNotice[] {
   return notices.filter((notice) => (!pick.region || notice.region === pick.region || notice.region === "전국")
     && (!pick.field || notice.field === pick.field)
+    && (!pick.group || groupOf(notice.field) === pick.group)
     && (!pick.stage || notice.stages.includes(pick.stage)));
 }
