@@ -385,7 +385,9 @@ async function main() {
     assert.equal(HOMEPAGE_PHOTO_TRANSFER.purpose, "홈페이지 사진 · 로고 만들기");
     assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /장면 설명/);
     assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /업종/);
-    assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /가게 이름/, "가게 이름은 보내지 않는다고 밝힌다(lib/landing/ai-photos.ts — 상호는 넣지 않는다)");
+    assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /가게 이름/, "가게 이름을 걸러 낸다는 것을 밝힌다");
+    assert.doesNotMatch(HOMEPAGE_PHOTO_TRANSFER.items, /가게 이름은 빼고|걸러 내고 보냅니다\.$/, "걸러 내기는 글자 맞추기라 완전하지 않다 — 다 걸러 낸다고 단정하지 않는다(lib/landing/ai-fill.ts sanitizeScene)");
+    assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /남을 수 있/, "걸러 내지 못한 것이 남을 수 있다고 밝힌다");
     assert.ok(HOMEPAGE_PHOTO_TRANSFER.retention.trim().length > 10);
     assert.ok(!/\d/.test(HOMEPAGE_PHOTO_TRANSFER.retention), "근거 없는 날수를 적지 않는다");
     assert.match(HOMEPAGE_PHOTO_TRANSFER.retention, /Google/);
