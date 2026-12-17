@@ -14,9 +14,8 @@ import { HomepageKitPanel, homepageMissingInfo, withBusinessName } from "../../.
 import { BUSINESS_TEMPLATE_PROFILES } from "../../../lib/landing/brainwave/business-content";
 import { LandingBlocksRenderer } from "../../../components/landing-blocks";
 import { createLandingPageData } from "../../../lib/landing/page-data";
-import { landingDraftFromPlan } from "../../../lib/landing/from-plan";
+import { sampleHomepageDraft } from "../../../lib/landing/sample-homepage";
 import { aiFillLanded, aiFillMark, needsAutoAiFill } from "../../../lib/landing/ai-fill-auto";
-import { KO_SAMPLE, koTextsFor } from "../../../lib/landing/brainwave/ko";
 import { landingSlugAfterRename, landingSlugIssue, type LandingDraft, type LandingSiteRecord } from "../../../lib/landing/domain";
 import { hydrateFromServer, activePlan, lastHydrationFailed, loadState, isSamplePlan, planOwnerEpoch, renameBusiness, sampleDocs, setActivePlan, subscribePlanOwnerChange } from "../../../lib/plan-builder/plan-store";
 import { LANDING_LOGIN_REQUIRED, LANDING_LOGIN_MESSAGE, LandingSaveError, persistLandingDraft } from "../../../lib/landing/save-client";
@@ -292,50 +291,11 @@ export function HomepageScreen() {
         /*
          * 예시에는 사업 정보가 없다. 업종을 안 넘기면 기본 템플릿(일반 서비스)이
          * 잡혀 커피집에 낯선 사진과 색이 붙는다 — 예시의 업종을 함께 넘긴다.
+         * 상호 다듬기 · 킷 페이지 고르기 · 한글 문구 · 업종 사진은 lib/landing/sample-homepage.ts 가 맡는다
+         * (로그인한 사람의 사업 정보는 섞지 않는다 — 까닭은 그 파일에).
          */
         const doc = sampleDocs().find((item) => item.id === plan.id);
-        /*
-         * 플랜 이름은 목록에서 구분하려고 "샘플 · 새벽커피 (창업 초기)"처럼
-         * 붙여 뒀는데, 그게 홈페이지 상호명 자리에 그대로 들어가
-         * "샘플 · 새벽커피 (창업 초기)에 문의해 보세요"가 손님 화면에 섰다.
-         * 가게 이름만 남긴다.
-         */
-        const shopName = plan.title.replace(/^샘플\s*·\s*/, "").replace(/\s*\([^)]*\)\s*$/, "").trim();
-        const draft = landingDraftFromPlan({
-          planTitle: shopName || plan.title,
-          /*
-           * 예시는 남의 가게 이야기다. 여기에 로그인한 사람의 사업 정보를 섞으면
-           * 안 된다.
-           *
-           * 실제로 그렇게 나갔다 — 사업 정보에 "한빛싱크"를 적어 둔 계정에서는
-           * 무인꽃집 예시가 "한빛싱크"라는 제목으로, "한빛싱크 가격 안내" 밑에
-           * 중형 꽃다발 25,000원을 파는 화면으로 보였다. 결제 전에 물건을 보러 온
-           * 사람에게 보여주는 화면이 이러면 안 된다.
-           *
-           * 예시 자신의 업종만 쓰고, 상호·지역은 비워 예시의 계획서 답변에서
-           * 채우게 한다.
-           */
-          business: { ...state.business, name: "", region: "", industry: doc?.industry ?? "" },
-          answers: plan.answers,
-        });
-        /*
-         * 예시마다 업종에 맞는 킷 페이지를 고른다 — 업종 추정만 믿으면 커피집도
-         * 꽃집도 똑같이 '매장'으로 잡혀 같은 페이지가 나온다.
-         *   새벽커피(카페) → 03 Coworking(공간·매장)
-         *   퇴근필라(필라테스) → 03 Coworking(동네 가게) + 필라테스 문구(KO_SAMPLE) — 커피 문구가 붙어 나왔다(점검 2026-10-22)
-         *   무인꽃집(소매) → 06 ECommerce(온라인 상점)
-         */
-        const samplePage: Record<string, string> = {
-          sample_pilates: "0-2226",
-          sample_coffee: "0-2226",
-          sample_flower_psst: "0-1102",
-          sample_flower_fm: "0-1102",
-        };
-        const page = samplePage[plan.id];
-        /* 예시는 한글로 — 가게 이름을 넣은 문구 세트(디자인은 그대로, 글만) */
-        setDraft(page && draft.pageData?.brainwave
-          ? { ...draft, pageData: { ...draft.pageData, brainwave: { page, texts: KO_SAMPLE[plan.id]?.page === page ? KO_SAMPLE[plan.id].texts(shopName || plan.title) : koTextsFor(page, shopName || plan.title), images: {}, links: {}, sizes: {}, hidden: [], order: [] } } }
-          : draft);
+        setDraft(sampleHomepageDraft({ planId: plan.id, planTitle: plan.title, industry: doc?.industry ?? "", answers: plan.answers }));
         setEditable(false);
         setSample(true);
         setPhase("ready");
