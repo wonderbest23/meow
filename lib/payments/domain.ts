@@ -17,6 +17,13 @@ export const PACKAGE_AMOUNT = 9_900;
 export const CUSTOM_HOMEPAGE_FROM_AMOUNT = 490_000;
 /** 홈페이지 AI 채우기 — 손님(계정) 한 사람당 하루 몇 번까지(모든 사업 합쳐서, 한국 시간 자정에 다시 센다). 홈페이지 수정 · 공개 자체는 무료 */
 export const HOMEPAGE_AI_FILL_DAILY_LIMIT = 3;
+/*
+ * 홈페이지 사진 · 로고 AI 만들기(그림 AI — HOMEPAGE_AI_PHOTOS_ENABLED, 기본 꺼짐) — 손님(계정) 한 사람당 하루 몇 번까지(모든 사업 합쳐서, 한국 시간 자정에 다시 센다).
+ * 원가(구글 Gemini 그림 모델 gemini-nano-banana-3 공개 요금, 장당): 1K 0.0336달러 · 2K 0.0504달러 — 달러 값의 정본은 lib/llm/cost.ts IMAGE_USD_PER_IMAGE.
+ * 한 번에 가장 많이 만드는 디자인(대표 2K 1장 + 카드 1K 4장 + 로고 1K 1장)이 0.2184달러 — 1달러 1,400원 기준 약 306원, 하루 상한 2번이면 손님 한 사람 약 612원.
+ * 글 채우기(HOMEPAGE_AI_FILL_DAILY_LIMIT)와는 따로 센다(lib/daily-usage.ts 'landing-ai-photos' · 전체 합계 'landing-ai-photos-all').
+ */
+export const HOMEPAGE_AI_PHOTOS_DAILY_LIMIT = 2;
 /** 예전 묶음 상품 이름 — 2026-12-05 판매 종료. 예전 주문을 알아볼 때(권한 · 환불 · 결제 내역)만 쓴다. 바꾸면 예전 주문을 못 알아본다 */
 export const BUNDLE_PRODUCT_NAME = "사업계획서 + 홈페이지";
 /*

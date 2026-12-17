@@ -1,0 +1,219 @@
+import type { ImageRequest } from "../artifacts/image";
+import { isPlaceholderPhoto, type LandingDraft } from "./domain";
+import { landingPageDataSchema } from "./page-data";
+import { businessPhotoSet, PHOTO_SLOTS } from "./photo-library";
+import { isMedicalBusinessText, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
+import { readCoach } from "../plan-builder/coach";
+import { specificIndustryLabel } from "../plan-builder/business-launch";
+
+/*
+ * 홈페이지 사진 · 로고를 그림 AI 로 만들기 — 순수 함수만(AI · DB · 저장소를 부르지 않는다. 부르는 길은 다음 걸음).
+ *   planPhotoJobs   디자인마다 만들 일 목록(사진 자리 id 는 PHOTO_SLOTS) — 병원 디자인 · 의료 업종은 0장
+ *   planPhotoMood   모든 사진에 공통인 분위기 한 줄(같은 규칙으로 거른다)
+ *   photoPrompt     일 하나 → 그림 엔진에 넘길 부탁(영어 틀 + 한국어 장면). 상호는 넣지 않는다
+ *   applyAiPhotos   만든 사진을 초안에 넣는다 — 비었거나 견본이거나 지난 AI 사진인 자리만. 사장님이 올린 사진은 절대 바꾸지 않는다
+ * 지시문(PhotoPlan)은 채우기 AI 가 쓰고(lib/landing/ai-fill.ts photos) cleanPhotoPlan 이 다듬는다.
+ * 구글로 나가는 한국어 줄은 모두 sanitizeScene(ai-fill.ts)을 거친다 — 저장할 때(cleanPhotoPlan)와 일을 만들 때(planPhotoJobs · planPhotoMood) 양쪽.
+ * 규칙 시험: scripts/landing-ai-photos.test.ts
+ */
+export const AI_PHOTO_LOGO_ID = "logo";
+export type PhotoJobKind = "hero" | "menu" | "card" | "logo";
+/** id: 사진 자리(노드 id) 또는 AI_PHOTO_LOGO_ID · scene: 한국어 장면(로고는 도형 설명) · color: 로고 색 이름 */
+export type PhotoJob = { id: string; kind: PhotoJobKind; scene: string; color?: string };
+
+type PlanLike = { title?: string; answers: Record<string, Record<string, unknown>> };
+
+/* 디자인마다 카드 사진을 몇 장 만들고 어느 지시문을 쓰는가 — 자리 id 는 PHOTO_SLOTS[page].cards 의 앞쪽부터 */
+const CARD_PLAN: Record<string, { count: number; menuFirst: boolean }> = {
+  // 동네 가게 · 동네 가게 2: 카드 사진 자리가 메뉴 카드다 — 메뉴 지시문, 메뉴가 없으면 카드 지시문
+  "0-2226": { count: 3, menuFirst: true },
+  "1-2226": { count: 3, menuFirst: true },
+  // 상담 서비스: 카드 넷
+  "0-290": { count: 4, menuFirst: false },
+  // 흐름형: 카드 셋
+  "0-1102": { count: 3, menuFirst: false },
+  // 갤러리형: 카드 자리가 '작업 사례'다 — 지어낸 사례가 되므로 만들지 않는다(대표 사진 · 로고만)
+  "0-421": { count: 0, menuFirst: false },
+  // 병원(0-2385)은 표에 없다 — 한 장도 만들지 않는다
+};
+
+/** 사진 고르기(applyHomepageCopy)와 같은 글로 업종 사진 모음을 찾는다 — 영어 업종 말이 쓴다 */
+function photoSetKey(draft: LandingDraft, plan: PlanLike): string {
+  const coach = readCoach(plan.answers);
+  const content = draft.pageData?.businessContent;
+  const detail = `${specificIndustryLabel(plan)} ${content?.businessName ?? draft.businessName ?? ""} ${(coach?.business.description ?? "").slice(0, 200)} ${content?.offer ?? ""}`;
+  return businessPhotoSet(detail, coach?.business.industry ?? "")?.key ?? "";
+}
+
+/**
+ * 의료 업종인가 — 업종 · 상호 · 사업 설명(전체) · 대표 상품 글 어디에든 의료 말이 있으면 참(넓은 판정: ai-fill.ts isMedicalBusinessText).
+ * 사진 묶음 고르기(photoSetKey)와 따로 본다: 그쪽은 '동물병원'을 반려동물로, '산부인과'를 못 알아보는 좁은 판정이다.
+ */
+export function isMedicalPhotoBusiness(draft: LandingDraft, plan: PlanLike): boolean {
+  const coach = readCoach(plan.answers);
+  const content = draft.pageData?.businessContent;
+  return [
+    specificIndustryLabel(plan), coach?.business.industry,
+    content?.businessName, draft.businessName, coach?.business.name, plan.title,
+    coach?.business.description, content?.description,
+    content?.offer, ...(coach?.fields ?? []).filter((field) => field.key === "offer" || field.key === "business").map((field) => field.value),
+  ].some((text) => typeof text === "string" && isMedicalBusinessText(text));
+}
+
+export function planPhotoJobs(draft: LandingDraft, plan: PlanLike, photos: PhotoPlan | null | undefined): PhotoJob[] {
+  const page = draft.pageData?.brainwave?.page ?? "";
+  const slots = PHOTO_SLOTS[page];
+  const cardPlan = CARD_PLAN[page];
+  if (!photos || !slots || !cardPlan) return [];
+  if (isMedicalPhotoBusiness(draft, plan)) return [];
+  /*
+   * 지시문은 여기서 한 번 더 거른다(cleanPhotoPlan 을 거치지 않은 옛 photos · 손으로 고친 값이 와도) —
+   * 상호는 빼고, 연락처 · 주소 · 숫자열 · 이름 · 금지어가 걸린 줄은 일을 만들지 않는다(그 자리는 고정 사진).
+   */
+  const guard = photoGuardContext(plan, draft);
+  const scene = (text: string | undefined) => sanitizeScene(text, guard);
+  const jobs: PhotoJob[] = [];
+  const hero = scene(photos.hero);
+  if (hero) jobs.push({ id: slots.hero, kind: "hero", scene: hero });
+  const useMenu = cardPlan.menuFirst && photos.menu.some((line) => scene(line));
+  const lines = useMenu ? photos.menu : photos.cards;
+  slots.cards.slice(0, cardPlan.count).forEach((id, index) => {
+    const text = scene(lines[index]);
+    if (text) jobs.push({ id, kind: useMenu ? "menu" : "card", scene: text });
+  });
+  const symbol = sanitizeLogoScene(photos.logo?.symbol, guard);
+  if (symbol) jobs.push({ id: AI_PHOTO_LOGO_ID, kind: "logo", scene: symbol, color: sanitizeLogoScene(photos.logo?.color, guard) });
+  return jobs;
+}
+
+/** photoPrompt 에 넘길 공통 분위기 — 지시문과 같은 규칙으로 거른다(걸리면 빈 값 · 의료 업종도 빈 값) */
+export function planPhotoMood(draft: LandingDraft, plan: PlanLike, photos: PhotoPlan | null | undefined): string {
+  if (!photos || isMedicalPhotoBusiness(draft, plan)) return "";
+  return sanitizeScene(photos.mood, photoGuardContext(plan, draft));
+}
+
+/* 업종 사진 모음 이름(photo-library.ts) → 그림 AI 에게 줄 영어 업종 말 */
+const INDUSTRY_EN: Record<string, string> = {
+  bakery: "a small neighborhood bakery", cafe: "a small neighborhood cafe", food: "a small neighborhood food shop",
+  flower: "a small neighborhood flower shop", pet: "a small neighborhood pet care shop", beauty: "a small neighborhood beauty salon",
+  fitness: "a small neighborhood exercise studio", education: "a small neighborhood study classroom", interior: "a small local interior finishing business",
+  repair: "a small local repair service", cleaning: "a small local cleaning service", auto: "a small local car care garage",
+  photo: "a small local photo studio", stay: "a small local guesthouse", office: "a small local professional office",
+};
+export function photoIndustryEn(draft: LandingDraft, plan: PlanLike): string {
+  return INDUSTRY_EN[photoSetKey(draft, plan)] ?? "a small neighborhood business";
+}
+
+/** 한 장의 크기 상한(바이트) — 2K 대표 사진은 넉넉하게. 엔진 기본(보관함 그림 상한)보다 크다 */
+export const AI_PHOTO_MAX_BYTES = { hero: 6_000_000, square: 3_000_000 } as const;
+
+const NO_PEOPLE_NO_TEXT = "No people, no faces, no portraits. No text, no letters, no numbers, no signs, no labels, no logos, no price tags, no watermarks anywhere in the image.";
+const PLAIN_LOOK = "Realistic everyday photograph with natural light, the modest real look of a small neighborhood shop in Korea, not styled for advertising, slightly imperfect and lived-in.";
+
+export function photoPrompt(job: PhotoJob, context: { industryEn: string; mood: string }): ImageRequest {
+  if (job.kind === "logo") {
+    const color = job.color?.trim();
+    return {
+      title: "",
+      prompt: [
+        `A minimal flat logo symbol for ${context.industryEn}: one simple geometric shape, centered, generous empty margin.`,
+        `Shape (described in Korean): ${job.scene}`,
+        `Single flat color${color ? ` (color name in Korean: ${color})` : ""} on a pure white background, no gradients, no shadows, no photo texture, no frame.`,
+        "Symbol only: no letters, no characters, no numbers, no words in any language, no watermarks.",
+      ].join("\n"),
+      shape: "square", size: "1K", format: "png", maxBytes: AI_PHOTO_MAX_BYTES.square,
+    };
+  }
+  /* 부르는 쪽이 planPhotoMood 를 거치지 않고 넘겨도 연락처 · 주소 · 숫자열 · 금지어가 든 분위기는 싣지 않는다 */
+  const mood = sanitizeScene(context.mood);
+  const framing = job.kind === "hero"
+    ? "Wide landscape photograph for the top of a homepage, one clear scene with some calm empty space."
+    : job.kind === "menu"
+      ? "Square close-up photograph of a single item as it is served or packed, seen from slightly above."
+      : "Square photograph of a single clear subject, simple composition.";
+  return {
+    title: "",
+    prompt: [
+      `${framing} Subject area: ${context.industryEn}.`,
+      `Scene (described in Korean): ${job.scene}`,
+      ...(mood ? [`Shared mood for the whole set (in Korean): ${mood}`] : []),
+      PLAIN_LOOK,
+      NO_PEOPLE_NO_TEXT,
+      "If a hand is needed, show hands only, never a face or body.",
+    ].join("\n"),
+    shape: job.kind === "hero" ? "landscape" : "square",
+    size: job.kind === "hero" ? "2K" : "1K",
+    format: "jpeg",
+    maxBytes: job.kind === "hero" ? AI_PHOTO_MAX_BYTES.hero : AI_PHOTO_MAX_BYTES.square,
+  };
+}
+
+/** 만든 결과 하나 — url 은 우리 저장소에 올린 뒤의 https 주소(저장은 부르는 쪽) */
+export type PhotoResult = { id: string; ok: boolean; url?: string };
+
+const usableUrl = (url: string | undefined): url is string => typeof url === "string" && /^https:\/\/\S+$/.test(url) && url.length <= 2000;
+
+/**
+ * 만든 사진을 초안에 넣는다 — 성공한 것만. 바꿔도 되는 자리: 비었거나, 견본 사진이거나, 지난 AI 채우기(aiFill.images) ·
+ * 지난 AI 사진(aiPhotos.images)이 넣은 값 그대로일 때. 그 밖의 사진은 사장님이 올린 것이라 그대로 둔다.
+ * 로고는 logoImageUrl 이 비었거나 지난 AI 로고와 같을 때만. 하나도 넣지 못했으면 받은 초안을 그대로 돌려준다(기록도 남기지 않는다).
+ */
+export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], options: { now?: string; model?: string; allowHost?: (url: string) => boolean } = {}): LandingDraft {
+  /*
+   * allowHost — 받은 주소가 우리 저장소(허용 호스트)의 것인지 부르는 쪽이 판정해 넘긴다. 넘기지 않으면 https 꼴만 본다.
+   * 다음 PR 메모: 사진을 만들어 올리는 길(라우트)이 생기면 반드시 넘긴다 — 올린 저장소의 공개 주소 호스트와 같은지 보는 판정
+   * (업로드한 사진 주소를 받는 곳과 같은 허용 목록). 여기서는 저장소 설정을 읽지 않는다(순수 함수).
+   */
+  const allowedHost = (url: string) => {
+    if (!options.allowHost) return true;
+    try { return options.allowHost(url) === true; } catch { return false; }
+  };
+  const usable = (url: string | undefined): url is string => usableUrl(url) && allowedHost(url);
+  const data = draft.pageData;
+  const bw = data?.brainwave;
+  const slots = bw ? PHOTO_SLOTS[bw.page] : undefined;
+  if (!data || !bw || !slots) return draft;
+  const last = data.aiPhotos;
+  const allowed = new Set([slots.hero, ...slots.cards]);
+  const replaceable = (id: string) => {
+    const current = bw.images[id] ?? "";
+    return !current || isPlaceholderPhoto(current) || current === data.aiFill?.images[id] || current === last?.images[id];
+  };
+  const written: Record<string, string> = {};
+  let logo: string | undefined;
+  for (const result of results) {
+    if (!result.ok || !usable(result.url)) continue;
+    if (result.id === AI_PHOTO_LOGO_ID) {
+      if (!draft.logoImageUrl || draft.logoImageUrl === last?.logo) logo = result.url;
+      continue;
+    }
+    if (allowed.has(result.id) && replaceable(result.id)) written[result.id] = result.url;
+  }
+  if (!Object.keys(written).length && logo === undefined) return draft;
+  /*
+   * 초안의 대표 사진(heroImageUrl) — applyHomepageCopy 는 비어 있을 때만 넣는다. 여기서는 거기에 더해, 방금 바꾼 첫 화면 자리의
+   * 옛 사진(견본 · 지난 AI 사진)과 같은 값이거나 견본 · 지난 AI 대표 사진일 때도 새 사진으로 맞춘다 — 사장님이 따로 정한 사진이면 그대로.
+   */
+  const oldHero = bw.images[slots.hero] ?? "";
+  const newHero = written[slots.hero];
+  const heroFollows = newHero !== undefined && (!draft.heroImageUrl || isPlaceholderPhoto(draft.heroImageUrl) || (oldHero !== "" && draft.heroImageUrl === oldHero) || draft.heroImageUrl === last?.images[slots.hero]);
+  const opened = new Set(Object.keys(written));
+  const pageData = landingPageDataSchema.parse({
+    ...data,
+    // 사진을 넣은 자리는 연다(사진 없이 만든 페이지는 사진 자리가 숨김으로 저장돼 있다 — applyHomepageCopy 와 같은 규칙)
+    brainwave: { ...bw, images: { ...bw.images, ...written }, hidden: bw.hidden.filter((id) => !opened.has(id)) },
+    aiPhotos: {
+      at: options.now ?? new Date().toISOString(),
+      images: { ...(last?.images ?? {}), ...written },
+      logo: logo ?? last?.logo ?? "",
+      model: options.model ?? last?.model ?? "",
+    },
+  });
+  return {
+    ...draft,
+    ...(heroFollows ? { heroImageUrl: newHero } : {}),
+    ...(logo !== undefined ? { logoImageUrl: logo } : {}),
+    pageData,
+  };
+}
+

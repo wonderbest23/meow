@@ -10,7 +10,8 @@ import { loadPlanState } from "../../../../../../lib/plan-builder/plan-server-st
 import { readCoach } from "../../../../../../lib/plan-builder/coach";
 import { resolveLLMConfig } from "../../../../../../lib/llm/config";
 import { completeJson } from "../../../../../../lib/llm/complete";
-import { applyHomepageCopy, fitHomepageSalesMode, homepageFillPrompt, homepageKnownPrice, normalizeHomepageCopy, withKnownPrice } from "../../../../../../lib/landing/ai-fill";
+import { applyHomepageCopy, cleanPhotoPlan, fitHomepageSalesMode, homepageFillPrompt, homepageKnownPrice, normalizeHomepageCopy, photoGuardContext, withKnownPrice } from "../../../../../../lib/landing/ai-fill";
+import { homepageAiPhotosEnabled } from "../../../../../../lib/landing/ai-photos-config";
 import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/plan-builder/business-launch";
 import { applyContactMethod, DEFAULT_CONTACT } from "../../../../../../lib/landing/contact-method";
 import { recordAiFill } from "../../../../../../lib/landing/ai-fill-usage";
@@ -64,10 +65,13 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   /* AI 를 부른 뒤에는 저장 충돌 · 오류가 나도 자리를 돌려주지 않는다(돌려주면 충돌을 일부러 내서 상한 없이 쓸 수 있다) */
   return withDailySlot(slot, async (markSpent) => {
   try {
-    const prompt = homepageFillPrompt(plan);
+    /* 사진 지시문(photos) — 스위치가 켜졌을 때만 부탁하고 읽는다. 꺼져 있으면(운영 기본) 프롬프트 · 답 길이 · 저장 모양이 예전과 같다 */
+    const photos = homepageAiPhotosEnabled();
+    const prompt = homepageFillPrompt(plan, { photos });
     markSpent();
-    const raw = await withUsageContext({ planId, ownerHash: identity.hash }, () => completeJson(config, { kind: "landing-ai-fill", system: prompt.system, user: prompt.user, maxOutputTokens: 3000, jsonObject: true, timeoutMs: 120_000 }));
-    const normalized = normalizeHomepageCopy(raw);
+    const raw = await withUsageContext({ planId, ownerHash: identity.hash }, () => completeJson(config, { kind: "landing-ai-fill", system: prompt.system, user: prompt.user, maxOutputTokens: photos ? 3600 : 3000, jsonObject: true, timeoutMs: 120_000 }));
+    const normalizedCopy = normalizeHomepageCopy(raw, { photos });
+    const normalized = normalizedCopy ? cleanPhotoPlan(normalizedCopy, readCoach(plan.answers)?.business.name || plan.title, photoGuardContext(plan, site.draft)) : null;
     /* 사장님이 정한 가격이 하나뿐이면 메뉴의 '문의' 자리에 넣는다(상품이 여럿이면 'N원부터') */
     /* 스토어에서만 파는 사업은 주문을 스토어로, 1개 단위 상품은 '1개 ○원'으로(규칙) */
     const sales = homepageSalesMode(plan);

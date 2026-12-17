@@ -30,7 +30,7 @@ const ENV = { NODE_ENV: "production", AUTH_PROJECT_SECRET: "test-secret-for-cons
 Object.assign(process.env, { AUTH_PROJECT_SECRET: ENV.AUTH_PROJECT_SECRET });
 
 /* ---------- a) 가져오기 그래프 — AI 에 닿는 길 찾기 ---------- */
-const SINK = /api\.anthropic\.com|api\.openai\.com|PLAN_SECTIONS_WORKFLOW|function startAgentRun|function answerAgentRun/;
+const SINK = /api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|PLAN_SECTIONS_WORKFLOW|function startAgentRun|function answerAgentRun/;
 const importsOf = new Map<string, string[]>();
 function resolveImport(from: string, spec: string): string | null {
   const base = spec.startsWith("@/") ? path.join(root, spec.slice(2)) : spec.startsWith(".") ? path.resolve(path.dirname(from), spec) : null;

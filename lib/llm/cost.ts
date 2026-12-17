@@ -38,6 +38,25 @@ export const webSearchCostUsd = (requests: number) => Math.max(0, Math.floor(Num
 /** 검색 번 수를 적은 줄인가(토큰 줄이 아니다) */
 export const isWebSearchRow = (row: Pick<UsageRow, "model">) => row.model === WEB_SEARCH_USAGE_MODEL;
 
+/*
+ * 그림 만들기(구글 Gemini 그림 모델) 요금 — 토큰이 아니라 '장'으로 값이 매겨진다(공개 요금 · 2026-12). 값은 이 한 곳에서만.
+ * 웹 검색과 같은 꼴로 llm_usage 한 줄에 남긴다: kind = 호출 종류(landing-ai-photos), model = '<모델>:<크기>'(imageUsageModel), output_tokens 칸 = 장수(토큰이 아니다).
+ * 검색 줄과 달리 이 줄이 곧 그 호출이다 — 합계에서 호출 수 · 실패 수는 세고, 장수를 토큰으로 더하지는 않는다. 표에 없는 모델 · 크기는 값을 지어내지 않는다(요금 미확인).
+ * 규칙 시험: scripts/landing-ai-photos.test.ts
+ */
+export const IMAGE_USD_PER_IMAGE: Record<string, number> = {
+  "gemini-nano-banana-3:1K": 0.0336,
+  "gemini-nano-banana-3:2K": 0.0504,
+};
+export const imageUsageModel = (model: string, size: "1K" | "2K") => `${model}:${size}`;
+/** 그림 n 장의 값(달러) — 표에 없는 이름이면 null */
+export function imageCostUsd(usageModel: string, images: number): number | null {
+  if (!Object.hasOwn(IMAGE_USD_PER_IMAGE, usageModel)) return null;
+  return Math.max(0, Math.floor(Number(images) || 0)) * IMAGE_USD_PER_IMAGE[usageModel];
+}
+/** 장수를 적은 줄인가(토큰 줄이 아니다) */
+export const isImageRow = (row: Pick<UsageRow, "model">) => typeof row.model === "string" && Object.hasOwn(IMAGE_USD_PER_IMAGE, row.model);
+
 export function priceFor(model: string | null | undefined): { label: string; price: ModelPrice } | null {
   const id = (model ?? "").trim().toLowerCase();
   if (!id) return null;
@@ -75,6 +94,7 @@ export function isBillingDuplicate(row: UsageRow): boolean {
 /** 한 줄의 비용(달러). 요금표에 없는 모델이면 null */
 export function rowCostUsd(row: UsageRow): number | null {
   if (isWebSearchRow(row)) return webSearchCostUsd(Number(row.output_tokens) || 0);
+  if (isImageRow(row)) return imageCostUsd(row.model!, Number(row.output_tokens) || 0);
   const found = priceFor(row.model);
   if (!found) return null;
   const input = Math.max(0, Number(row.input_tokens) || 0);
@@ -93,6 +113,8 @@ function add(bucket: Bucket, row: UsageRow, usd: number | null) {
   if (isWebSearchRow(row)) { bucket.usd += usd ?? 0; return; }
   bucket.calls += 1;
   if (row.ok === false) bucket.failed += 1;
+  // 그림 줄 — 호출 · 실패 · 값은 세고, 장수(output_tokens 칸)를 토큰으로 더하지 않는다
+  if (isImageRow(row)) { bucket.usd += usd ?? 0; return; }
   bucket.inputTokens += Math.max(0, Number(row.input_tokens) || 0);
   bucket.outputTokens += Math.max(0, Number(row.output_tokens) || 0);
   bucket.cacheReadTokens += Math.max(0, Number(row.cache_read_tokens) || 0);
@@ -155,6 +177,6 @@ export const USAGE_KIND_LABELS: Record<string, string> = {
   "plan-analyze": "사업 분석", "plan-questions": "추가 질문 만들기", "operating-analysis": "운영 개선 분석",
   "document-refresh": "문서 고치기", "document-refresh-review": "문서 고치기 검토", "document-assist": "문서 도움",
   "proposal-rewrite": "제안서 다시 쓰기", "proposal-rewrite-review": "제안서 검토", "refinement-review": "다듬기 검토",
-  "landing-ai-fill": "홈페이지 AI 채우기", "landing-ai-edit": "홈페이지 AI 수정",
+  "landing-ai-fill": "홈페이지 AI 채우기", "landing-ai-edit": "홈페이지 AI 수정", "landing-ai-photos": "홈페이지 AI 사진 · 로고",
   "suggest": "입력 도우미", "support-assistant": "고객센터 AI", "talk": "자율 채팅", "talk-web-search": "자율 채팅 웹 검색", "talk-next-say": "자율 채팅 다음 말 채우기", "etc": "기타",
 };

@@ -12,7 +12,8 @@ import type { ImageMime } from "./types";
  * 규칙 시험: scripts/artifacts.test.ts
  */
 export type ImageShape = "square" | "portrait" | "landscape";
-export type ImageRequest = { prompt: string; title: string; shape: ImageShape };
+/** size · format · maxBytes 는 고를 수 있는 엔진(geminiImageEngine)만 읽는다 — 다른 엔진은 예전처럼 prompt · title · shape 만 본다 */
+export type ImageRequest = { prompt: string; title: string; shape: ImageShape; size?: "1K" | "2K"; format?: "jpeg" | "png"; maxBytes?: number };
 export type ImageResult = { ok: true; mime: ImageMime; bytes: Uint8Array } | { ok: false; message: string };
 export type ImageEngine = { name: string; generate(request: ImageRequest): Promise<ImageResult> };
 
@@ -81,6 +82,64 @@ export function openaiImageEngine(input: { key: string; model?: string; fetch?: 
         const bytes = Uint8Array.from(atob(b64), (char) => char.charCodeAt(0));
         const mime = rasterMime(bytes);
         if (!mime || bytes.length > ARTIFACT_LIMITS.image) return { ok: false, message: "받은 그림 형식 · 크기가 맞지 않아요." };
+        return { ok: true, mime, bytes };
+      } catch {
+        return { ok: false, message: "그림을 만들지 못했어요." };
+      }
+    },
+  };
+}
+
+/*
+ * 구글 Gemini 그림 모델(Interactions API) — 홈페이지 사진 · 로고가 쓴다(lib/landing/ai-photos-config.ts 가 고른다 · imageEngineFrom 은 이 엔진을 고르지 않는다).
+ *   POST /v1beta/interactions · 헤더 x-goog-api-key · Content-Type · Api-Revision(문서 aistudio.google.com/docs/image-generation, 2026-12-17 확인)
+ *   답: steps[] 중 type "model_output" 의 content[] 에서 type "image" 칸의 data(base64). 그 칸이 없으면 문서의 짧은 길 output_image.data
+ * 값이 드는 호출이라 다시 시도하지 않는다(한 장 = 한 번). 받은 바이트는 머리로 png · jpeg · webp 인지 다시 보고(SVG · HTML 은 버린다) 크기 상한을 건다.
+ * 실패는 모두 { ok: false, message } — 업체 답 글 · 오류 글을 메시지 · 기록에 옮기지 않는다(열쇠가 섞여 나올 수 있다). 기록은 남기지 않는다.
+ * 규칙 시험: scripts/landing-ai-photos.test.ts(가짜 fetch 만)
+ */
+export const GEMINI_IMAGE_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
+export const GEMINI_IMAGE_API_REVISION = "2026-05-20";
+export const GEMINI_IMAGE_DEFAULT_MODEL = "gemini-nano-banana-3";
+const GEMINI_ASPECT: Record<ImageShape, string> = { square: "1:1", portrait: "4:5", landscape: "16:9" };
+type GeminiBlock = { type?: unknown; data?: unknown };
+type GeminiReply = { steps?: Array<{ type?: unknown; content?: GeminiBlock[] }>; output_image?: { data?: unknown } };
+function geminiImageData(body: GeminiReply): string | null {
+  for (const step of Array.isArray(body?.steps) ? body.steps : []) {
+    if (step?.type !== "model_output" || !Array.isArray(step.content)) continue;
+    for (const block of step.content) if (block?.type === "image" && typeof block.data === "string" && block.data) return block.data;
+  }
+  const short = body?.output_image?.data;
+  return typeof short === "string" && short ? short : null;
+}
+
+export function geminiImageEngine(input: { key: string; model?: string; fetch?: typeof fetch; timeoutMs?: number }): ImageEngine {
+  const call = input.fetch ?? fetch;
+  return {
+    name: "gemini",
+    async generate({ prompt, title, shape, size, format, maxBytes }) {
+      const text = [title, prompt].filter(Boolean).join("\n").slice(0, 4000);
+      const limit = maxBytes && maxBytes > 0 ? maxBytes : ARTIFACT_LIMITS.image;
+      try {
+        const response = await call(GEMINI_IMAGE_URL, {
+          method: "POST",
+          headers: { "x-goog-api-key": input.key, "Content-Type": "application/json", "Api-Revision": GEMINI_IMAGE_API_REVISION },
+          body: JSON.stringify({
+            model: input.model || GEMINI_IMAGE_DEFAULT_MODEL,
+            input: [{ type: "text", text }],
+            response_format: { type: "image", mime_type: format === "png" ? "image/png" : "image/jpeg", aspect_ratio: GEMINI_ASPECT[shape] ?? GEMINI_ASPECT.square, image_size: size === "2K" ? "2K" : "1K" },
+            generation_config: { thinking_level: "minimal" },
+          }),
+          signal: AbortSignal.timeout(input.timeoutMs ?? 90_000),
+        });
+        if (!response.ok) return { ok: false, message: `그림 업체가 답하지 않았어요(${response.status}).` };
+        const b64 = geminiImageData(await response.json() as GeminiReply);
+        if (!b64) return { ok: false, message: "그림을 받지 못했어요." };
+        /* 풀기 전에 길이로 먼저 거른다(base64 4글자 = 3바이트) */
+        if (b64.length * 0.75 > limit + 3) return { ok: false, message: "받은 그림 형식 · 크기가 맞지 않아요." };
+        const bytes = Uint8Array.from(atob(b64), (char) => char.charCodeAt(0));
+        const mime = rasterMime(bytes);
+        if (!mime || bytes.length > limit) return { ok: false, message: "받은 그림 형식 · 크기가 맞지 않아요." };
         return { ok: true, mime, bytes };
       } catch {
         return { ok: false, message: "그림을 만들지 못했어요." };
