@@ -26,7 +26,7 @@ function rule(name: string, body: () => void) {
 export function scopeFiles(root = ROOT): string[] {
   const out: string[] = [];
   const walk = (dir: string) => { for (const name of readdirSync(dir)) { const path = join(dir, name); if (statSync(path).isDirectory()) walk(path); else if (name.endsWith(".module.css")) out.push(path); } };
-  walk(join(root, "app/plan")); walk(join(root, "app/account")); walk(join(root, "components/ai-consent")); walk(join(root, "components/account-consents"));
+  walk(join(root, "app/plan")); walk(join(root, "app/account")); walk(join(root, "components/ai-consent")); walk(join(root, "components/account-consents")); walk(join(root, "components/homepage-photo-consent"));
   for (const name of readdirSync(join(root, "components"))) if (/^(talk|agent|account|login|consent)-.*\.module\.css$/.test(name)) out.push(join(root, "components", name));
   return out.sort();
 }
