@@ -518,6 +518,17 @@ export const ko = {
   "apply.admin.move.contacted": "연락함 표시",
   "apply.admin.move.handed": "넘김 표시",
   "apply.admin.move.done": "끝 표시",
+  // 홈페이지 사진 · 로고 AI 만들기(HOMEPAGE_AI_PHOTOS_ENABLED, 기본 꺼짐) — 편집 화면 안내 · 공개 확인 · 손님이 보는 공개 페이지 바닥글
+  "homepage.aiPhotos.running": "사진을 만들고 있어요",
+  "homepage.aiPhotos.notice": "AI가 만든 예시 사진이 {n}장 있어요. 실제와 다르면 내 사진으로 바꿔 주세요.",
+  "homepage.aiPhotos.redo": "사진 다시 만들기",
+  "homepage.aiPhotos.redoDone": "사진을 다시 만들었어요.",
+  "homepage.aiPhotos.redoFailed": "사진을 다시 만들지 못했어요. 지금 사진은 그대로예요.",
+  "homepage.aiPhotos.publishTitle": "예시 사진이 남아 있어요",
+  "homepage.aiPhotos.publishConfirm": "AI가 만든 예시 사진이 {n}장 있어요. 실제 메뉴와 다르면 손님이 오해할 수 있어요.",
+  "homepage.aiPhotos.publishGo": "그래도 공개",
+  "homepage.aiPhotos.publishBack": "사진 바꾸기",
+  "landing.aiPhotos.publicNote": "일부 이미지는 이해를 돕기 위한 예시예요.",
 } as const;
 
 export type MessageKey = keyof typeof ko;

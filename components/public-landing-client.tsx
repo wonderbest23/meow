@@ -15,6 +15,8 @@ import { BRAINWAVE_CTA_EVENT, scrollToContact } from "../lib/landing/brainwave/b
 import { Spinner } from "../app/plan/PlanLoading";
 import { koreanText } from "../lib/client/user-error";
 import { HiddenHomepage, HomepageReport, useHiddenHomepage } from "./public-landing-report";
+import { usedAiPhotoCount } from "../lib/landing/ai-photo-notice";
+import { useT } from "../lib/i18n/client";
 
 function getVisitorId() {
   const key = "venture-landing-visitor";
@@ -38,6 +40,7 @@ export function PublicLandingClient({
   /** 서버가 요청 머리말로 짐작한 배치(휴대폰이면 처음부터 휴대폰 배치) — lib/landing/layout-hint.ts */
   layoutHint?: BrainwaveLayoutHint | null;
 }) {
+  const tr = useT();
   const formRef = useRef<HTMLDivElement>(null);
   const viewed = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -268,6 +271,8 @@ export function PublicLandingClient({
         <p>{config.legalNotice}</p>
         {config.leadCaptureEnabled && <small>개인정보 문의 {config.privacyContact}</small>}
         <small>호스팅 제공자 {config.hostingProvider} · © {new Date().getFullYear()} {config.businessName}</small>
+        {/* 그림 AI 가 만든 사진이 실제로 쓰일 때만 — 손님이 실제 메뉴 · 공간 사진으로 오해하지 않게 한 줄(없으면 아무것도 그리지 않는다) */}
+        {usedAiPhotoCount(config) > 0 ? <small data-ai-photo-note>{tr("landing.aiPhotos.publicNote")}</small> : null}
         {/* CC BY 4.0 — 킷 배치를 쓴 페이지는 출처를 적는다 */}
         <HomepageReport slug={slug} onHidden={hideHere} />
         {kit || brainwave ? <small className="public-kit-credit"><a href={landingKitCredit.url} target="_blank" rel="noreferrer">{landingKitCredit.text}</a></small> : null}

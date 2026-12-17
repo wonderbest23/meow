@@ -385,6 +385,8 @@ suites.push("rule-legal-look");
 suites.push("rule-sample-homepage-photos");
 suites.push("rule-leftover-look", "rule-person-v2");
 suites.push("landing-ai-photos"); // 홈페이지 사진 · 로고 AI(그림 AI) 서버 부품 — 스위치 꺼짐이면 채우기 프롬프트가 한 글자도 같다 · 사장님 사진 보존 · 열쇠 미노출
+suites.push("landing-ai-photos-route"); // 홈페이지 사진 · 로고 AI 만드는 길 — 저장 함수 · 라우트 순수 부분(한도 · 부분 실패 · 충돌 정리 · 허용 호스트 · 기록) · 스위치 꺼짐이면 화면이 두 번째 요청을 보내지 않는다 · 공개 페이지 안내 줄 · 올리기 라우트 불변
+suites.push("rule-ai-photos-stock-slots");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

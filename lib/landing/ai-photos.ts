@@ -1,16 +1,18 @@
 import type { ImageRequest } from "../artifacts/image";
-import { isPlaceholderPhoto, type LandingDraft } from "./domain";
+import { isPlaceholderPhoto, isSectorHeroImage, type LandingDraft } from "./domain";
 import { landingPageDataSchema } from "./page-data";
-import { businessPhotoSet, PHOTO_SLOTS } from "./photo-library";
+import { businessPhotoSet, photoSetContaining, PHOTO_SLOTS } from "./photo-library";
+import { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl } from "./ai-photo-notice";
 import { isMedicalBusinessText, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
 import { readCoach } from "../plan-builder/coach";
 import { specificIndustryLabel } from "../plan-builder/business-launch";
 
 /*
- * 홈페이지 사진 · 로고를 그림 AI 로 만들기 — 순수 함수만(AI · DB · 저장소를 부르지 않는다. 부르는 길은 다음 걸음).
+ * 홈페이지 사진 · 로고를 그림 AI 로 만들기 — 순수 함수만(AI · DB · 저장소를 부르지 않는다. 부르는 길은 lib/landing/ai-photos-run.ts).
  *   planPhotoJobs   디자인마다 만들 일 목록(사진 자리 id 는 PHOTO_SLOTS) — 병원 디자인 · 의료 업종은 0장
  *   planPhotoMood   모든 사진에 공통인 분위기 한 줄(같은 규칙으로 거른다)
  *   photoPrompt     일 하나 → 그림 엔진에 넘길 부탁(영어 틀 + 한국어 장면). 상호는 넣지 않는다
+ *   openPhotoJobs   그 가운데 지금 넣을 수 있는 일만(사장님 사진 자리는 만들지 않는다)
  *   applyAiPhotos   만든 사진을 초안에 넣는다 — 비었거나 견본이거나 지난 AI 사진인 자리만. 사장님이 올린 사진은 절대 바꾸지 않는다
  * 지시문(PhotoPlan)은 채우기 AI 가 쓰고(lib/landing/ai-fill.ts photos) cleanPhotoPlan 이 다듬는다.
  * 구글로 나가는 한국어 줄은 모두 sanitizeScene(ai-fill.ts)을 거친다 — 저장할 때(cleanPhotoPlan)와 일을 만들 때(planPhotoJobs · planPhotoMood) 양쪽.
@@ -153,38 +155,56 @@ export type PhotoResult = { id: string; ok: boolean; url?: string };
 
 const usableUrl = (url: string | undefined): url is string => typeof url === "string" && /^https:\/\/\S+$/.test(url) && url.length <= 2000;
 
+/* 합성 미리보기 전용 주소(작은 PNG data URL)의 한도 · 판정 — 가벼운 모듈(ai-photo-notice.ts)에 두고 여기서 다시 내보낸다(저장 쪽 image-store.ts 가 이 파일을 가져오지 않게) */
+export { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl };
+
+/* 바꿔도 되는 자리인가 — 비었거나, 견본 사진이거나, 지난 AI 채우기 · 지난 AI 사진이 넣은 값 그대로일 때(applyAiPhotos · openPhotoJobs 가 같이 쓴다) */
+const isStockPhoto = (url: string) => Boolean(photoSetContaining([url])) || isSectorHeroImage(url);
+function slotOpen(draft: LandingDraft, id: string): boolean {
+  const data = draft.pageData;
+  const current = data?.brainwave?.images[id] ?? "";
+  // 처음 만들 때 깔리는 업종 고정 사진(사진 모음)도 사장님 사진이 아니다 — 이것을 빼면 로고 말고는 만들 자리가 없다.
+  return !current || isPlaceholderPhoto(current) || isStockPhoto(current) || current === data?.aiFill?.images[id] || current === data?.aiPhotos?.images[id];
+}
+const logoOpen = (draft: LandingDraft) => !draft.logoImageUrl || draft.logoImageUrl === draft.pageData?.aiPhotos?.logo;
+
+/**
+ * 만들 일 가운데 지금 넣을 수 있는 것만 — 사장님이 올린 사진 자리 · 사장님 로고의 일은 뺀다(만들어도 applyAiPhotos 가 넣지 않으니 값만 나간다).
+ * 만드는 길(lib/landing/ai-photos-run.ts)이 AI 를 부르기 전에 거른다.
+ */
+export function openPhotoJobs(draft: LandingDraft, jobs: PhotoJob[]): PhotoJob[] {
+  return jobs.filter((job) => job.id === AI_PHOTO_LOGO_ID ? logoOpen(draft) : slotOpen(draft, job.id));
+}
+
 /**
  * 만든 사진을 초안에 넣는다 — 성공한 것만. 바꿔도 되는 자리: 비었거나, 견본 사진이거나, 지난 AI 채우기(aiFill.images) ·
  * 지난 AI 사진(aiPhotos.images)이 넣은 값 그대로일 때. 그 밖의 사진은 사장님이 올린 것이라 그대로 둔다.
  * 로고는 logoImageUrl 이 비었거나 지난 AI 로고와 같을 때만. 하나도 넣지 못했으면 받은 초안을 그대로 돌려준다(기록도 남기지 않는다).
  */
-export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], options: { now?: string; model?: string; allowHost?: (url: string) => boolean } = {}): LandingDraft {
+export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], options: { now?: string; model?: string; allowHost?: (url: string) => boolean; /** 합성 미리보기 전용 — 작은 PNG data URL 도 받는다(위 AI_PHOTO_PREVIEW_DATA_URL_MAX). 운영 길은 넘기지 않는다 */ allowDataUrl?: boolean } = {}): LandingDraft {
   /*
    * allowHost — 받은 주소가 우리 저장소(허용 호스트)의 것인지 부르는 쪽이 판정해 넘긴다. 넘기지 않으면 https 꼴만 본다.
-   * 다음 PR 메모: 사진을 만들어 올리는 길(라우트)이 생기면 반드시 넘긴다 — 올린 저장소의 공개 주소 호스트와 같은지 보는 판정
-   * (업로드한 사진 주소를 받는 곳과 같은 허용 목록). 여기서는 저장소 설정을 읽지 않는다(순수 함수).
+   * 만드는 길(app/api/projects/[projectId]/landing/ai-photos)은 반드시 넘긴다 — 올린 저장소의 공개 주소인지(lib/landing/image-store.ts landingImageHostAllowed).
+   * 여기서는 저장소 설정을 읽지 않는다(순수 함수). data URL 은 allowHost 와 따로, allowDataUrl 을 켠 호출(합성 미리보기)에서만 받는다.
    */
   const allowedHost = (url: string) => {
     if (!options.allowHost) return true;
     try { return options.allowHost(url) === true; } catch { return false; }
   };
-  const usable = (url: string | undefined): url is string => usableUrl(url) && allowedHost(url);
+  const usable = (url: string | undefined): url is string => (usableUrl(url) && allowedHost(url)) || (options.allowDataUrl === true && isPreviewDataUrl(url));
   const data = draft.pageData;
   const bw = data?.brainwave;
   const slots = bw ? PHOTO_SLOTS[bw.page] : undefined;
   if (!data || !bw || !slots) return draft;
   const last = data.aiPhotos;
   const allowed = new Set([slots.hero, ...slots.cards]);
-  const replaceable = (id: string) => {
-    const current = bw.images[id] ?? "";
-    return !current || isPlaceholderPhoto(current) || current === data.aiFill?.images[id] || current === last?.images[id];
-  };
+  const replaceable = (id: string) => slotOpen(draft, id);
   const written: Record<string, string> = {};
   let logo: string | undefined;
   for (const result of results) {
     if (!result.ok || !usable(result.url)) continue;
     if (result.id === AI_PHOTO_LOGO_ID) {
-      if (!draft.logoImageUrl || draft.logoImageUrl === last?.logo) logo = result.url;
+      if (logoOpen(draft)) logo = result.url;
       continue;
     }
     if (allowed.has(result.id) && replaceable(result.id)) written[result.id] = result.url;

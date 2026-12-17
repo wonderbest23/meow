@@ -205,6 +205,14 @@ globalThis.fetch = async (input, init) => {
     facts: [{ value: "22,000원", label: "1개 가격" }, { value: "3종", label: "고를 수 있는 구성" }],
     menu: { title: "상품 안내", intro: "지금 준비된 상품이에요(합성).", items: [{ name: "기본 구성", price: "22,000원" }, { name: "선물 포장 구성", price: "문의" }] },
     faq: [{ question: "주문은 어디서 하나요?", answer: "스토어에서 주문하실 수 있어요(합성)." }, { question: "선물 포장도 되나요?", answer: "문의 주시면 안내해 드려요(합성)." }],
+    // 사진 지시문 — 합성 미리보기는 가짜 그림 엔진이 있어(lib/landing/ai-photos-config.ts) 글 채우기 뒤에 사진 만들기 흐름이 0원으로 돈다. 프롬프트가 photos 를 부탁했을 때만 싣는다(운영 꺼짐과 같은 모양을 볼 때는 빠진다)
+    ...(/photos\.hero/.test(system) ? { photos: {
+      hero: "나무 탁자 위에 놓인 선물 상자와 리본",
+      menu: ["흰 천 위에 놓인 작은 상자", "리본으로 묶은 포장 상자"],
+      cards: ["선반에 가지런히 놓인 상자들", "포장지와 가위가 놓인 작업대", "상자를 건네는 손만", "창가에 놓인 종이 가방"],
+      mood: "밝은 낮 햇살이 드는 깔끔한 분위기",
+      logo: { symbol: "둥근 상자 모양 도형", color: "초록색" },
+    } } : {}),
   }) : null;
   const text = homepageCopy ?? workIntakeJson(system, body) ?? (schema ? JSON.stringify(gen(schema)) : wantsJson ? "{}" : markdown(userText(body.messages?.[0]?.content)));
   console.log(`[fake-anthropic] ${schema ? "json" : wantsJson ? "json-noschema" : "text"} ${text.length}b`);

@@ -135,7 +135,8 @@ async function main() {
   const uploads = read("app/api/uploads/route.ts");
   assert.match(uploads, /const slot = await reserveUploadSlot\(user\.id, paidAccount, file\.size\);/);
   assert.match(uploads, /if \(!slot\.ok\) return NextResponse\.json\(\{ error: "daily_limit"[^\n]*\{ status: 429 \}\);/, "상한을 넘으면 429");
-  assert.ok(uploads.indexOf("reserveUploadSlot(") < uploads.indexOf(".upload(name, file"), "올리기 전에 자리를 잡는다");
+  /* 올리기는 저장 함수(lib/landing/image-store.ts putLandingImage)로 옮겼다 — 자리를 먼저 잡는 순서는 그대로 */
+  assert.ok(uploads.indexOf("putLandingImage(supabase, name, file") > 0 && uploads.indexOf("reserveUploadSlot(") < uploads.indexOf("putLandingImage(supabase, name, file"), "올리기 전에 자리를 잡는다");
   assert.ok(!/enforceRateLimit\("upload-image-day/.test(uploads), "하루 상한은 서버마다 따로 세는 메모리 카운터로 세지 않는다");
   assert.equal(uploads.match(/await slot\.release\(\);/g)?.length, 2, "올리기 · 주소 만들기 실패 때 돌려준다");
 }
