@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { TalkSideLogin } from "../../../components/talk-side-screen";
 import { AGENT_RECIPES } from "../../../lib/agent/recipes";
 import { EXPLORE_TASKS } from "../../../lib/explore/tasks";
+import { startupInfoAvailable } from "../../../lib/startup-info/config";
 import { talkPageGate } from "../../../lib/talk/server";
 import Explore from "./Explore";
 import { EXPLORE_TITLE } from "./ExploreHead";
@@ -27,5 +28,6 @@ export default async function ExplorePage() {
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={EXPLORE_TITLE} next="/plan/explore" />; notFound(); }
   // 참고 앱 판(칩 9 · 일감 22) — 운영자 + EXPLORE_REFERENCE_BOARD 일 때만. 아니면 지금 일감 표
   if (gate.sees && exploreReferenceBoard()) return <ReferenceExplore />;
-  return <Explore selfSteps={SELF_STEPS} />;
+  // 세 번째 보기 '창업 정보' — 켜짐 판정(스위치 + 열쇠 · 설정만 읽는다, 기다림 없음)을 서버가 넘긴다. 꺼져 있으면 탭이 없다
+  return <Explore selfSteps={SELF_STEPS} startupInfo={startupInfoAvailable()} />;
 }

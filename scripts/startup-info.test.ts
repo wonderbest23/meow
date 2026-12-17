@@ -1,0 +1,362 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { EXPLORE_STARTUP_HASH, EXPLORE_VIEWS, exploreCleanHash, exploreViewHash, exploreViewOf, exploreViews } from "../lib/explore/tasks";
+import { BIZINFO_KEY_ENV, KSTARTUP_KEY_ENV, STARTUP_INFO_ENGINE_ENV, STARTUP_INFO_SWITCH, startupInfoAvailable, startupInfoMode } from "../lib/startup-info/config";
+import {
+  STARTUP_SOURCE_LIST_URL, STARTUP_SUMMARY_MAX, dDay, filterNotices, kstToday, mergeNotices, noticeFacets, parseBizinfo, parseDay, parseKStartup, parsePeriod, plainText, safeNoticeUrl,
+  type StartupNotice,
+} from "../lib/startup-info/domain";
+import { FAKE_STARTUP_NOTICES, fakeStartupNotices } from "../lib/startup-info/fake";
+import { BIZINFO_URL, KSTARTUP_URL, STARTUP_INFO_TTL_MS, createStartupInfoService, startupInfoBody } from "../lib/startup-info/service";
+import { FEATURE_SWITCHES } from "../ops/feature-switches";
+import { ko } from "../lib/i18n/messages/ko";
+import { showcaseInvestWord } from "../lib/reward-words";
+
+/*
+ * 찾아보기의 세 번째 보기 '창업 정보' — 정부 창업 지원사업 공고 목록(K-Startup · 기업마당 공개 API).
+ * 이 시험이 지키는 규칙(실제 바깥 호출 0 — 주입한 가짜 fetch 만)
+ *   A 파서는 믿지 않고 읽는다 — 응답 모양 두 가지(배열 · {item}) · 이상한 날짜 · HTML · 빠진 칸 · 모르는 모양(null → 실패로 친다)
+ *   B 원문 주소는 https + 공공 사이트 허용 목록일 때만 — 아니면 출처 사이트의 목록 주소
+ *   C 합치기 — 제목 기준 중복 제거 · 마감 지난 것 빼기 · 마감 임박순(마감일 없는 것은 뒤) · D-day 는 한국 날짜
+ *   D 스위치 — 꺼져 있으면 available false · 탭은 둘 그대로 · 주소 #startup 도 맡길 일. 열쇠는 둘 중 하나만 있어도 켜지고 있는 출처만 부른다
+ *     합성 미리보기는 가짜 공고(바깥 호출 없음) · 가짜 엔진 값은 운영에서 무시
+ *   E 열쇠 · 원 응답 · 오류 원문은 응답 · 기록에 없다
+ *   F 캐시 — 6시간 안에는 다시 부르지 않고, 새로 받기에 실패하면 지난 성공본을 그대로 쓴다
+ *   G 화면 — 탭이 셋일 때 주소 규칙 · 꺼졌을 때는 예전과 같은 판정 · 외부 HTML 을 그대로 그리지 않음 · 자격을 단정하는 글 없음 · 색은 토큰만
+ */
+const ROOT = new URL("..", import.meta.url).pathname;
+const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+const TODAY = "2026-12-17";
+const NOW = new Date("2026-12-17T03:00:00.000Z"); // 한국 2026-12-17 12:00
+const KEY_A = "KSTARTUP-SECRET-KEY+/=="; const KEY_B = "BIZINFO-SECRET-KEY";
+
+const kRow = (over: Record<string, unknown> = {}) => ({
+  pbanc_sn: 170001, biz_pbanc_nm: "2027년 예비창업패키지 모집 공고", pbanc_ntrp_nm: "예시진흥원", sprv_inst: "예시부",
+  pbanc_rcpt_bgng_dt: "20261201", pbanc_rcpt_end_dt: "20261231", supt_regin: "서울특별시", supt_biz_clsfc: "사업화", aply_trgt: "일반인,대학생",
+  biz_enyy: "예비창업자,1년미만,5년미만", pbanc_ctnt: "예비 창업자에게 <b>사업화 자금</b>을&nbsp;지원합니다.", detl_pg_url: "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=170001",
+  rcrt_prgs_yn: "Y", ...over,
+});
+const bRow = (over: Record<string, unknown> = {}) => ({
+  pblancId: "PBLN_000000000090001", pblancNm: "경기 청년 창업 공간 입주기업 모집", pblancUrl: "/web/lay1/bbs/S1T122C128/AS/74/view.do?pblancId=PBLN_000000000090001",
+  jrsdInsttNm: "예시도", excInsttNm: "예시재단", reqstBeginEndDe: "20261210 ~ 20270115", bsnsSumryCn: "<p>입주 공간과 <a href=\"javascript:alert(1)\">멘토링</a>을 드립니다.</p><script>alert(1)</script>",
+  pldirSportRealmLclasCodeNm: "창업", trgetNm: "중소기업", hashTags: "창업,경기,입주,2027", ...over,
+});
+
+// ── A 파서 ──
+{
+  // K-Startup — data 가 배열 · {item:[…]} 둘 다
+  for (const body of [{ currentCount: 1, matchCount: 1, page: 1, perPage: 100, totalCount: 1, data: [kRow()] }, { data: { item: [kRow()] } }, { data: { item: kRow() } }]) {
+    const list = parseKStartup(body);
+    assert.ok(list && list.length === 1, "K-Startup 응답 모양 세 가지를 모두 읽는다");
+    const n = list![0];
+    assert.equal(n.id, "kstartup:170001"); assert.equal(n.source, "kstartup");
+    assert.equal(n.title, "2027년 예비창업패키지 모집 공고"); assert.equal(n.org, "예시진흥원");
+    assert.equal(n.startDate, "2026-12-01"); assert.equal(n.endDate, "2026-12-31");
+    assert.equal(n.region, "서울"); assert.equal(n.field, "사업화"); assert.equal(n.target, "일반인, 대학생");
+    assert.deepEqual(n.stages, ["예비 창업", "창업 3년 이내", "창업 7년 이내"]);
+    assert.equal(n.summary, "예비 창업자에게 사업화 자금을 지원합니다.", "내용은 태그 · 엔티티를 뺀 평문");
+    assert.equal(n.url, "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=170001");
+  }
+  // 모르는 모양은 null(빈 목록이 아니다 — 실패로 쳐서 지난 성공본을 지키게)
+  for (const bad of [null, undefined, "", "<html>오류</html>", 42, [], {}, { data: "x" }, { resultCode: "30", resultMsg: "SERVICE KEY IS NOT REGISTERED" }]) assert.equal(parseKStartup(bad), null, `K-Startup 모르는 모양: ${JSON.stringify(bad)}`);
+  assert.deepEqual(parseKStartup({ data: [] }), [], "빈 목록은 빈 목록");
+  // 이상한 줄 — 제목 없는 줄 · 줄이 아닌 값은 버리고, 날짜가 이상하면 null, 모집 끝(N)은 뺀다
+  const odd = parseKStartup({ data: [null, 3, "x", kRow({ biz_pbanc_nm: "   " }), kRow({ pbanc_sn: 2, biz_pbanc_nm: "모집 끝난 공고", rcrt_prgs_yn: "N" }),
+    kRow({ pbanc_sn: 3, biz_pbanc_nm: "날짜가 이상한 공고", pbanc_rcpt_bgng_dt: "2026-13-45", pbanc_rcpt_end_dt: 20261240, pbanc_ntrp_nm: null, sprv_inst: "예시부", supt_regin: undefined, supt_biz_clsfc: { a: 1 }, aply_trgt: ["x"], biz_enyy: 7, pbanc_ctnt: null, detl_pg_url: null, biz_aply_url: "javascript:alert(1)", biz_gdnc_url: "https://www.k-startup.go.kr/x" }),
+    kRow({ pbanc_sn: undefined, biz_pbanc_nm: "번호 없는 공고" })] })!;
+  assert.deepEqual(odd.map((n) => n.title), ["날짜가 이상한 공고", "번호 없는 공고"]);
+  assert.deepEqual([odd[0].startDate, odd[0].endDate, odd[0].org, odd[0].region, odd[0].field, odd[0].target, odd[0].summary], [null, null, "예시부", "", "", "", ""]);
+  assert.deepEqual(odd[0].stages, []);
+  assert.equal(odd[0].url, "https://www.k-startup.go.kr/x", "detl_pg_url 이 없으면 다른 링크 칸 가운데 허용되는 것");
+  assert.match(odd[1].id, /^kstartup:t[0-9a-z]+$/, "번호가 없으면 제목으로 만든 번호");
+  // 긴 내용은 잘라 낸다
+  const long = parseKStartup({ data: [kRow({ pbanc_ctnt: "가나다라마바사 ".repeat(100) })] })![0];
+  assert.ok(long.summary.length <= STARTUP_SUMMARY_MAX && long.summary.endsWith("…"), `요약은 ${STARTUP_SUMMARY_MAX}자까지`);
+  assert.ok(parseKStartup({ data: [kRow({ biz_pbanc_nm: "가".repeat(500) })] })![0].title.length <= 120, "제목도 길이를 자른다");
+
+  // 기업마당 — jsonArray 가 {item:[…]} · 배열 · {item:{…}}
+  for (const body of [{ jsonArray: { item: [bRow()] } }, { jsonArray: [bRow()] }, { jsonArray: { item: bRow() } }]) {
+    const list = parseBizinfo(body);
+    assert.ok(list && list.length === 1, "기업마당 응답 모양 세 가지를 모두 읽는다");
+    const n = list![0];
+    assert.equal(n.id, "bizinfo:PBLN_000000000090001"); assert.equal(n.source, "bizinfo");
+    assert.equal(n.org, "예시도"); assert.equal(n.region, "경기"); assert.equal(n.field, "창업"); assert.equal(n.target, "중소기업");
+    assert.equal(n.startDate, "2026-12-10"); assert.equal(n.endDate, "2027-01-15");
+    assert.equal(n.summary, "입주 공간과 멘토링을 드립니다.", "태그 · 스크립트 안 글은 버린다");
+    assert.equal(n.url, "https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C128/AS/74/view.do?pblancId=PBLN_000000000090001", "상대 주소에는 기업마당 주소를 붙인다");
+    assert.deepEqual(n.stages, []);
+  }
+  for (const bad of [null, "", {}, { jsonArray: "x" }, { reqErr: "인증키가 유효하지 않습니다" }, []]) assert.equal(parseBizinfo(bad), null, `기업마당 모르는 모양: ${JSON.stringify(bad)}`);
+  assert.deepEqual(parseBizinfo({ jsonArray: [] }), []);
+  // 기간이 글일 때 — 마감일 없음
+  const open = parseBizinfo({ jsonArray: [bRow({ reqstBeginEndDe: "예산 소진시까지", hashTags: "금융,전국" }), bRow({ pblancId: "B2", pblancNm: "지역 모르는 공고", reqstBeginEndDe: null, hashTags: 3, pblancUrl: "//evil.example.com/x" })] })!;
+  assert.deepEqual([open[0].startDate, open[0].endDate, open[0].region], [null, null, "전국"]);
+  assert.deepEqual([open[1].endDate, open[1].region, open[1].url], [null, "", STARTUP_SOURCE_LIST_URL.bizinfo]);
+
+  // 날짜 · 기간
+  assert.equal(parseDay("20261231"), "2026-12-31"); assert.equal(parseDay(20261231), "2026-12-31", "숫자로 와도 읽는다"); assert.equal(parseDay("2026-12-31"), "2026-12-31"); assert.equal(parseDay("2026.12.31"), "2026-12-31"); assert.equal(parseDay("2026-12-31 18:00:00"), "2026-12-31");
+  for (const bad of ["20261301", "20260230", "2026123", "00000000", "", "상시", null, undefined, 20261301, {}, "99999999", NaN]) assert.equal(parseDay(bad), null, `이상한 날짜 ${String(bad)}`);
+  assert.deepEqual(parsePeriod("20220727 ~ 20220930"), { start: "2022-07-27", end: "2022-09-30" });
+  assert.deepEqual(parsePeriod("2026-12-01~2026-12-31"), { start: "2026-12-01", end: "2026-12-31" });
+  assert.deepEqual(parsePeriod("예산 소진시까지"), { start: null, end: null });
+  assert.deepEqual(parsePeriod("20261201 ~ 예산 소진시까지"), { start: "2026-12-01", end: null });
+  assert.deepEqual(parsePeriod(undefined), { start: null, end: null });
+  // 평문
+  assert.equal(plainText("<p>a&amp;b &lt;script&gt; &#44; &nbsp;c</p><style>p{}</style><br/>d", 100), "a&b script , c d", "엔티티를 풀고 남은 꺾쇠도 지운다");
+  assert.ok(!/[<>]/.test(plainText("<img src=x onerror=alert(1)>글<<b>b>", 100)), "꺾쇠가 남지 않는다");
+  assert.equal(plainText({ a: 1 }, 100), ""); assert.equal(plainText(12, 100), "12");
+}
+
+// ── B 원문 주소 ──
+{
+  const ok = ["https://www.k-startup.go.kr/a?b=1", "https://k-startup.go.kr/a", "https://www.bizinfo.go.kr/x", "https://www.mss.go.kr/site/smba/ex/bbs/View.do?cbIdx=310", "https://www.kised.or.kr/menu.es?mid=a1", "http://www.k-startup.go.kr/a", "www.k-startup.go.kr/a"];
+  for (const url of ok) assert.match(safeNoticeUrl(url, "kstartup"), /^https:\/\/[a-z0-9.-]+\.(go|or)\.kr\//, `${url}: 그대로(https 로) 내보낸다`);
+  assert.equal(safeNoticeUrl("http://www.k-startup.go.kr/a", "kstartup"), "https://www.k-startup.go.kr/a", "http 는 https 로 바꿔 내보낸다");
+  const bad = ["javascript:alert(1)", "data:text/html,x", "https://evil.example.com/go.kr", "https://go.kr.evil.com/x", "https://www.k-startup.go.kr.evil.com/", "https://evilgo.kr/x", "https://user:pw@www.k-startup.go.kr/", "https://www.k-startup.go.kr:8443/x", "ftp://www.k-startup.go.kr/x", "//evil.example.com/x", "https://k-startup.go.kr@evil.com/", "", "   ", null, undefined, 3, "https://naver.com", "https://example.co.kr/x", "https://\u0000.go.kr/"];
+  for (const url of bad) assert.equal(safeNoticeUrl(url, "kstartup"), STARTUP_SOURCE_LIST_URL.kstartup, `${String(url)}: 출처 목록 주소로 바꾼다`);
+  assert.equal(safeNoticeUrl("/web/x.do?a=1", "bizinfo"), "https://www.bizinfo.go.kr/web/x.do?a=1");
+  assert.equal(safeNoticeUrl("/web/x.do", "kstartup"), STARTUP_SOURCE_LIST_URL.kstartup, "상대 주소는 기업마당만 붙인다");
+  for (const url of Object.values(STARTUP_SOURCE_LIST_URL)) assert.match(url, /^https:\/\/www\.(k-startup|bizinfo)\.go\.kr\//);
+}
+
+// ── C 합치기 · D-day ──
+{
+  const n = (over: Partial<StartupNotice>): StartupNotice => ({ id: "x", source: "kstartup", title: "공고", org: "", region: "", field: "", target: "", stages: [], startDate: null, endDate: null, summary: "", url: STARTUP_SOURCE_LIST_URL.kstartup, ...over });
+  const merged = mergeNotices([
+    [n({ id: "k1", title: "2027년 예비창업패키지 모집 공고", endDate: "2026-12-31" }), n({ id: "k2", title: "지난 공고", endDate: "2026-12-16" }), n({ id: "k3", title: "오늘 마감 공고", endDate: "2026-12-17" }), n({ id: "k4", title: "늘 받는 공고", endDate: null })],
+    [n({ id: "b1", source: "bizinfo", title: "[서울] 2027년  예비창업패키지 모집공고", endDate: "2026-12-31" }), n({ id: "b2", source: "bizinfo", title: "내일 마감 공고", endDate: "2026-12-18" }), n({ id: "b3", source: "bizinfo", title: "가나다 공고", endDate: null }), n({ id: "k1", source: "bizinfo", title: "번호가 겹친 다른 공고", endDate: "2027-03-01" })],
+  ], TODAY);
+  assert.deepEqual(merged.map((item) => item.title), ["오늘 마감 공고", "내일 마감 공고", "2027년 예비창업패키지 모집 공고", "번호가 겹친 다른 공고", "가나다 공고", "늘 받는 공고"], "마감 임박순 · 마감일 없는 것은 뒤 · 지난 것은 빠짐 · 같은 제목은 하나(앞 출처)");
+  assert.equal(merged.find((item) => item.title.startsWith("2027년"))!.source, "kstartup", "겹치면 앞 출처(K-Startup) 것을 남긴다");
+  assert.equal(new Set(merged.map((item) => item.id)).size, merged.length, "번호는 겹치지 않는다(화면 key)");
+  // 한국 날짜 — UTC 로는 전날인 시각
+  assert.equal(kstToday(new Date("2026-12-16T15:00:00.000Z")), "2026-12-17"); assert.equal(kstToday(new Date("2026-12-16T14:59:59.000Z")), "2026-12-16");
+  assert.equal(dDay("2026-12-17", TODAY), 0); assert.equal(dDay("2026-12-24", TODAY), 7); assert.equal(dDay("2027-01-01", TODAY), 15); assert.equal(dDay("2026-12-16", TODAY), -1); assert.equal(dDay(null, TODAY), null); assert.equal(dDay("이상", TODAY), null);
+  // 고르기 — 받은 데이터에 실제 있는 값만
+  const list = [n({ id: "1", region: "서울", field: "사업화", stages: ["예비 창업"] }), n({ id: "2", region: "경기", field: "", stages: [] }), n({ id: "3", region: "전국", field: "사업화", stages: ["예비 창업", "창업 3년 이내"] })];
+  assert.deepEqual(noticeFacets(list), { regions: ["전국", "서울", "경기"], fields: ["사업화"], stages: ["예비 창업", "창업 3년 이내"] });
+  assert.deepEqual(filterNotices(list, { region: "서울" }).map((item) => item.id), ["1", "3"], "지역을 고르면 그 지역 + 전국");
+  assert.deepEqual(filterNotices(list, { region: "전국" }).map((item) => item.id), ["3"]);
+  assert.deepEqual(filterNotices(list, { stage: "창업 3년 이내" }).map((item) => item.id), ["3"]);
+  assert.deepEqual(filterNotices(list, { field: "사업화", region: "경기" }).map((item) => item.id), ["3"]);
+  assert.equal(filterNotices(list, {}).length, 3);
+}
+
+// ── D 스위치 ──
+{
+  const prod = { NODE_ENV: "production" };
+  assert.deepEqual(startupInfoMode({ ...prod }, false), { kind: "off" }, "운영 기본 = 꺼짐");
+  assert.deepEqual(startupInfoMode({ ...prod, [KSTARTUP_KEY_ENV]: KEY_A, [BIZINFO_KEY_ENV]: KEY_B }, false), { kind: "off" }, "열쇠만 있고 스위치가 없으면 꺼짐");
+  assert.deepEqual(startupInfoMode({ ...prod, [STARTUP_INFO_SWITCH]: "1" }, false), { kind: "off" }, "스위치만 있고 열쇠가 없으면 꺼짐");
+  for (const value of ["true", "0", "on", " 1x", ""]) assert.equal(startupInfoAvailable({ ...prod, [STARTUP_INFO_SWITCH]: value, [KSTARTUP_KEY_ENV]: KEY_A }, false), false, `스위치 값 '${value}' 는 꺼짐("1" 만 켜짐)`);
+  assert.deepEqual(startupInfoMode({ ...prod, [STARTUP_INFO_SWITCH]: "1", [KSTARTUP_KEY_ENV]: ` ${KEY_A} ` }, false), { kind: "live", keys: { kstartup: KEY_A } }, "열쇠 하나만 있어도 켜짐 — 있는 출처만");
+  assert.deepEqual(startupInfoMode({ ...prod, [STARTUP_INFO_SWITCH]: "1", [BIZINFO_KEY_ENV]: KEY_B, [KSTARTUP_KEY_ENV]: "  " }, false), { kind: "live", keys: { bizinfo: KEY_B } });
+  assert.deepEqual(startupInfoMode({ ...prod, [STARTUP_INFO_SWITCH]: "1", [BIZINFO_KEY_ENV]: KEY_B, [KSTARTUP_KEY_ENV]: KEY_A }, false), { kind: "live", keys: { kstartup: KEY_A, bizinfo: KEY_B } });
+  // 합성 미리보기 = 가짜(열쇠가 있어도) · 가짜 엔진 값은 운영에서 무시
+  assert.deepEqual(startupInfoMode({ ...prod, [STARTUP_INFO_SWITCH]: "1", [KSTARTUP_KEY_ENV]: KEY_A }, true), { kind: "fake" });
+  assert.deepEqual(startupInfoMode({ NODE_ENV: "production", SYNTHETIC_AUTH: "1", PERSISTENCE_MODE: "demo-memory", APP_ENV: "prelaunch" }), { kind: "fake" }, "합성 미리보기는 env 로 스스로 알아본다");
+  assert.deepEqual(startupInfoMode({ ...prod, [STARTUP_INFO_ENGINE_ENV]: "fake" }, false), { kind: "off" }, "운영에서는 가짜 엔진 값을 듣지 않는다");
+  assert.deepEqual(startupInfoMode({ ...prod, [STARTUP_INFO_ENGINE_ENV]: "fake", [STARTUP_INFO_SWITCH]: "1", [KSTARTUP_KEY_ENV]: KEY_A }, false), { kind: "live", keys: { kstartup: KEY_A } });
+  assert.deepEqual(startupInfoMode({ NODE_ENV: "development", [STARTUP_INFO_ENGINE_ENV]: "fake" }, false), { kind: "fake" }, "개발에서는 가짜 엔진");
+  // 탭 목록 — 꺼져 있으면 둘 그대로
+  assert.deepEqual(EXPLORE_VIEWS.map((view) => view.id), ["tasks", "showcase"], "기본 탭 표는 둘 그대로");
+  assert.equal(exploreViews(false), EXPLORE_VIEWS, "꺼져 있으면 예전 표 그 자체");
+  assert.deepEqual(exploreViews(true).map((view) => [view.id, view.label]), [["tasks", "맡길 일"], ["showcase", "사업 구경"], ["startup", "창업 정보"]]);
+  // 스위치 표
+  const row = FEATURE_SWITCHES.find((item) => item.env === STARTUP_INFO_SWITCH);
+  assert.ok(row && row.state === "secret", "스위치 표에 secret 으로");
+  assert.ok(row!.secrets!.some((name) => name.startsWith(KSTARTUP_KEY_ENV)) && row!.secrets!.some((name) => name.startsWith(BIZINFO_KEY_ENV)), "필요한 비밀값 이름 둘");
+  assert.ok(row!.why && row!.why.trim().length > 0, "까닭 한 줄");
+  assert.ok(!new RegExp(STARTUP_INFO_SWITCH).test(read("wrangler.jsonc")), "운영 설정에는 켜 두지 않는다");
+}
+
+// ── 가짜 공고 ──
+{
+  assert.ok(FAKE_STARTUP_NOTICES.length >= 8 && FAKE_STARTUP_NOTICES.length <= 14, "가짜 공고 10건쯤");
+  const list = fakeStartupNotices(NOW);
+  for (const item of list) {
+    assert.match(item.title, /^\[예시\] /, `${item.id}: 제목에 '예시'`);
+    assert.match(item.org, /예시/, `${item.id}: 기관 이름에 '예시'(실제 기관이 아니다)`);
+    assert.ok(Object.values(STARTUP_SOURCE_LIST_URL).includes(item.url), `${item.id}: 주소는 출처 목록 주소`);
+    assert.ok(item.summary.length > 0 && item.summary.length <= STARTUP_SUMMARY_MAX);
+    assert.equal(showcaseInvestWord(`${item.title} ${item.summary} ${item.field} ${item.target}`), null, `${item.id}: 금지 낱말 없음`);
+  }
+  const days = list.map((item) => dDay(item.endDate, kstToday(NOW)));
+  assert.ok(days.some((d) => d !== null && d <= 3) && days.some((d) => d !== null && d >= 20) && days.some((d) => d === null), "마감 임박 · 여유 · 없음이 섞여 있다");
+  assert.ok(days.every((d) => d === null || d >= 0), "지난 공고는 없다");
+  assert.deepEqual(list, mergeNotices([list], kstToday(NOW)), "이미 정렬 · 중복 없음");
+  assert.ok(new Set(list.map((item) => item.source)).size === 2 && noticeFacets(list).regions.length >= 3 && noticeFacets(list).stages.length >= 2);
+}
+
+// ── E · F 받아 오기 · 열쇠 · 캐시 ──
+const serviceChecks = (async () => {
+  type Call = { url: string; init?: RequestInit };
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const leak = (value: unknown) => { const text = typeof value === "string" ? value : JSON.stringify(value); assert.ok(!text.includes(KEY_A) && !text.includes(encodeURIComponent(KEY_A)) && !text.includes(KEY_B) && !/serviceKey|crtfcKey/.test(text), `열쇠가 샜다: ${text.slice(0, 120)}`); };
+  const logs: string[] = [];
+  const original = { warn: console.warn, error: console.error, log: console.log };
+  console.warn = console.error = (...args: unknown[]) => { logs.push(args.map(String).join(" ")); };
+  try {
+    // 1) 두 출처 모두 · 쪽 넘기기 · 주소 모양
+    let clock = NOW.getTime();
+    const calls: Call[] = [];
+    const page1 = Array.from({ length: 100 }, (_, i) => kRow({ pbanc_sn: 1000 + i, biz_pbanc_nm: `창업 지원 공고 ${i}` }));
+    const page2 = [kRow({ pbanc_sn: 2000, biz_pbanc_nm: "둘째 쪽 공고" })];
+    const fetchOk = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input); calls.push({ url, init });
+      if (url.startsWith(KSTARTUP_URL)) { const page = new URL(url).searchParams.get("page"); return json({ totalCount: 101, matchCount: 101, page: Number(page), perPage: 100, data: page === "1" ? page1 : page2 }); }
+      if (url.startsWith(BIZINFO_URL)) return json({ jsonArray: { item: [bRow()] } });
+      throw new Error(`모르는 주소 ${url}`);
+    }) as typeof fetch;
+    const service = createStartupInfoService({ mode: { kind: "live", keys: { kstartup: KEY_A, bizinfo: KEY_B } }, fetch: fetchOk, now: () => clock });
+    const first = await service.load();
+    assert.ok(first.ok && first.notices.length === 102, "두 쪽 + 기업마당 한 건");
+    assert.deepEqual(first.ok && first.sources, ["kstartup", "bizinfo"]);
+    assert.equal(first.ok && first.fetchedAt, NOW.toISOString());
+    const kCalls = calls.filter((call) => call.url.startsWith(KSTARTUP_URL)), bCalls = calls.filter((call) => call.url.startsWith(BIZINFO_URL));
+    assert.equal(kCalls.length, 2, "K-Startup 은 전체 수만큼만 쪽을 넘긴다"); assert.equal(bCalls.length, 1, "기업마당은 덜 찬 쪽에서 멈춘다");
+    const k = new URL(kCalls[0].url);
+    assert.equal(k.searchParams.get("serviceKey"), KEY_A); assert.equal(k.searchParams.get("returnType"), "json"); assert.equal(k.searchParams.get("cond[rcrt_prgs_yn::EQ]"), "Y"); assert.equal(k.searchParams.get("perPage"), "100");
+    const b = new URL(bCalls[0].url);
+    assert.equal(b.searchParams.get("crtfcKey"), KEY_B); assert.equal(b.searchParams.get("dataType"), "json"); assert.equal(b.searchParams.get("searchLclasId"), "06");
+    for (const call of calls) { assert.ok(call.init?.signal instanceof AbortSignal, "부를 때마다 시간 제한"); assert.equal(call.init?.method ?? "GET", "GET"); assert.match(call.url, /^https:\/\/(apis\.data\.go\.kr|www\.bizinfo\.go\.kr)\//); }
+    leak(first); leak(startupInfoBody(first));
+    // 2) 캐시 — 6시간 안에는 다시 부르지 않는다
+    assert.equal(STARTUP_INFO_TTL_MS, 6 * 60 * 60 * 1000);
+    clock += STARTUP_INFO_TTL_MS - 1;
+    const again = await service.load();
+    assert.equal(calls.length, 3, "TTL 안에는 바깥을 다시 부르지 않는다"); assert.equal(again.ok && again.fetchedAt, NOW.toISOString());
+    // 같은 때 여러 번 불러도 한 번만 받는다
+    clock += 2;
+    const [p, q] = await Promise.all([service.load(), service.load()]);
+    assert.equal(calls.length, 6, "TTL 이 지나면 한 번만 새로 받는다"); assert.deepEqual(p, q);
+
+    // 3) 실패하면 지난 성공본 — 오류 원문 · 주소 · 열쇠는 어디에도 없다
+    let mode: "ok" | "throw" | "500" | "html" | "badshape" = "ok"; let t = NOW.getTime(); let count = 0;
+    const flaky = (async (input: RequestInfo | URL) => {
+      count++; const url = String(input);
+      if (mode === "throw") throw new Error(`fetch failed: ${url}`);
+      if (mode === "500") return new Response(`Internal error at ${url}`, { status: 500 });
+      if (mode === "html") return new Response("<html>점검 중</html>", { status: 200 });
+      if (mode === "badshape") return json({ resultCode: "30", resultMsg: `SERVICE KEY IS NOT REGISTERED ${KEY_A}` });
+      return url.startsWith(KSTARTUP_URL) ? json({ totalCount: 1, data: [kRow()] }) : json({ jsonArray: [bRow()] });
+    }) as typeof fetch;
+    const s2 = createStartupInfoService({ mode: { kind: "live", keys: { kstartup: KEY_A, bizinfo: KEY_B } }, fetch: flaky, now: () => t });
+    const good = await s2.load();
+    assert.ok(good.ok && good.notices.length === 2);
+    for (const next of ["throw", "500", "html", "badshape"] as const) {
+      mode = next; t += STARTUP_INFO_TTL_MS + 1; const before = count;
+      const kept = await s2.load();
+      assert.ok(count > before, `${next}: 새로 받으려 했다`);
+      assert.ok(kept.ok && kept.notices.length === 2 && kept.fetchedAt === NOW.toISOString(), `${next}: 실패하면 지난 성공본 그대로(받은 때도 그때)`);
+      leak(kept);
+      const tries = count; t += 1000; await s2.load();
+      assert.equal(count, tries, `${next}: 실패 직후에는 잠깐 쉬었다가 다시 받는다(한도 지키기)`);
+    }
+    // 한 출처만 실패 — 성공한 쪽은 새것, 실패한 쪽은 지난 것
+    mode = "ok"; t += STARTUP_INFO_TTL_MS + 1;
+    const half = (async (input: RequestInfo | URL) => (String(input).startsWith(KSTARTUP_URL) ? json({ totalCount: 1, data: [kRow({ biz_pbanc_nm: "새로 받은 공고" })] }) : new Response("x", { status: 503 }))) as typeof fetch;
+    const s3 = createStartupInfoService({ mode: { kind: "live", keys: { kstartup: KEY_A, bizinfo: KEY_B } }, fetch: half, now: () => t });
+    const partial = await s3.load();
+    assert.ok(partial.ok && partial.notices.length === 1, "한 출처만 돼도 그 출처 것은 보여 준다"); assert.deepEqual(partial.ok && partial.sources, ["kstartup"]);
+    // 처음부터 실패 — 지난 성공본이 없으면 실패(빈 목록으로 속이지 않는다)
+    const dead = createStartupInfoService({ mode: { kind: "live", keys: { kstartup: KEY_A } }, fetch: (async (input: RequestInfo | URL) => { throw new Error(`boom ${String(input)}`); }) as typeof fetch, now: () => t });
+    const none = await dead.load();
+    assert.deepEqual(none, { ok: false }, "실패는 까닭 없이 ok:false 만");
+    leak(none); leak(startupInfoBody(none));
+    assert.deepEqual(startupInfoBody(none), { status: 503, body: { available: true, error: "unavailable" } });
+    for (const line of logs) leak(line);
+    assert.ok(logs.length > 0 && logs.every((line) => !/https?:\/\//.test(line)), "기록에는 주소가 없다(출처 이름 · 까닭 낱말만)");
+
+    // 4) 있는 출처만 부른다 · 쪽 넘기기 상한
+    const only: string[] = [];
+    const endless = (async (input: RequestInfo | URL) => { const url = String(input); only.push(url); const page = Number(new URL(url).searchParams.get("page") ?? new URL(url).searchParams.get("pageIndex")); return url.startsWith(KSTARTUP_URL) ? json({ totalCount: 999999, data: Array.from({ length: 100 }, (_, i) => kRow({ pbanc_sn: page * 1000 + i, biz_pbanc_nm: `공고 ${page}-${i}` })) }) : json({ jsonArray: Array.from({ length: 100 }, (_, i) => bRow({ pblancId: `B${page}-${i}`, pblancNm: `기업 공고 ${page}-${i}` })) }); }) as typeof fetch;
+    const kOnly = await createStartupInfoService({ mode: { kind: "live", keys: { kstartup: KEY_A } }, fetch: endless, now: () => t }).load();
+    assert.ok(only.length > 0 && only.length <= 5 && only.every((url) => url.startsWith(KSTARTUP_URL)), `열쇠가 있는 출처만 · 쪽은 5쪽까지(${only.length})`);
+    assert.deepEqual(kOnly.ok && kOnly.sources, ["kstartup"]);
+    only.length = 0;
+    await createStartupInfoService({ mode: { kind: "live", keys: { bizinfo: KEY_B } }, fetch: endless, now: () => t }).load();
+    assert.ok(only.length > 0 && only.length <= 5 && only.every((url) => url.startsWith(BIZINFO_URL)));
+
+    // 5) 가짜 · 꺼짐 — 바깥을 부르지 않는다
+    const never = (async () => { throw new Error("부르면 안 된다"); }) as typeof fetch;
+    const fake = await createStartupInfoService({ mode: { kind: "fake" }, fetch: never, now: () => t }).load();
+    assert.ok(fake.ok && fake.notices.length === fakeStartupNotices(new Date(t)).length && fake.sample === true);
+    assert.deepEqual(await createStartupInfoService({ mode: { kind: "off" }, fetch: never, now: () => t }).load(), { ok: false });
+    // 응답 몸
+    assert.deepEqual(startupInfoBody(null), { status: 200, body: { available: false } }, "꺼져 있으면 available:false 하나");
+    const body = startupInfoBody(first);
+    assert.equal(body.status, 200);
+    assert.deepEqual(Object.keys(body.body).sort(), ["available", "fetchedAt", "notices", "sample", "sources"]);
+    assert.deepEqual(Object.keys((body.body as { notices: StartupNotice[] }).notices[0]).sort(), ["endDate", "field", "id", "org", "region", "source", "stages", "startDate", "summary", "target", "title", "url"], "공고는 정해 둔 칸만(원 응답을 싣지 않는다)");
+  } finally { Object.assign(console, original); }
+})();
+
+// ── G 화면 ──
+{
+  // 주소 규칙 — 탭이 셋일 때
+  assert.equal(EXPLORE_STARTUP_HASH, "#startup");
+  for (const hash of ["#startup", "#startup#startup", "#startup/x"]) assert.equal(exploreViewOf(hash, true), "startup", `${hash}: 창업 정보`);
+  for (const hash of ["", "#", "#startups", "#start", "#tasks"]) assert.equal(exploreViewOf(hash, true), "tasks", `${hash}: 맡길 일`);
+  for (const hash of ["#showcase", "#showcase/mine", "#showcase#showcase"]) assert.equal(exploreViewOf(hash, true), "showcase", `${hash}: 사업 구경(셋일 때도 그대로)`);
+  assert.equal(exploreCleanHash("#startup#startup", true), "#startup", "겹친 주소는 하나로");
+  assert.equal(exploreCleanHash("#startup", true), "#startup");
+  assert.equal(exploreCleanHash("#showcase/mine#showcase", true), "#showcase/mine");
+  assert.deepEqual([exploreViewHash("tasks"), exploreViewHash("showcase"), exploreViewHash("startup")], ["", "#showcase", "#startup"]);
+  // 꺼졌을 때 — 예전과 같은 판정(#startup 은 맡길 일 · 주소를 건드리지 않는다)
+  for (const hash of ["#startup", "#startup#startup"]) { assert.equal(exploreViewOf(hash), "tasks"); assert.equal(exploreViewOf(hash, false), "tasks"); assert.equal(exploreCleanHash(hash), hash); }
+  for (const hash of ["", "#", "#showcase", "#showcase/mine", "#showcase#showcase", "#showcases", "#tasks"]) { assert.equal(exploreViewOf(hash, true) === "startup", false); assert.equal(exploreViewOf(hash), exploreViewOf(hash, true)); assert.equal(exploreCleanHash(hash), exploreCleanHash(hash, true)); }
+
+  const page = strip(read("app/plan/explore/page.tsx")), explore = strip(read("app/plan/explore/Explore.tsx"));
+  assert.match(page, /<Explore selfSteps=\{SELF_STEPS\} startupInfo=\{startupInfoAvailable\(\)\} \/>/, "탭을 넣을지는 서버가 정해 넘긴다");
+  assert.ok(!/await startupInfo|startupInfoSnapshot|createStartupInfoService/.test(page), "화면의 서버 쪽은 공고를 기다리지 않는다(켜짐 판정뿐 — 탭 전환이 느려지지 않게)");
+  assert.match(explore, /exploreViews\(startupInfo\)\.map\(/, "탭 줄은 서버 판정대로");
+  assert.match(explore, /startupInfo = false/, "기본은 꺼짐");
+  assert.match(explore, /view === "showcase" \? <ShowcaseSection \/> : view === "startup" \? <StartupInfoSection \/> : </, "보기 셋 — 사업 구경 · 창업 정보 · 맡길 일");
+  assert.match(explore, /exploreViewOf\(hash, startupInfo\)/); assert.match(explore, /exploreCleanHash\(hash, startupInfo\)/);
+  assert.ok(!/fetch\(|\/api\//.test(explore), "찾아보기 틀은 서버를 부르지 않는다(창업 정보 구역만 부른다)");
+
+  const section = strip(read("app/plan/explore/StartupInfoSection.tsx"));
+  assert.match(section, /^\s*"use client";/);
+  assert.match(section, /fetch\("\/api\/explore\/startup-info"/, "공고는 우리 서버 길에서만 받는다");
+  assert.ok(!/apis\.data\.go\.kr|bizinfoApi|serviceKey|crtfcKey/.test(section), "화면은 공공 API 를 직접 부르지 않는다");
+  assert.ok(!/dangerouslySetInnerHTML|innerHTML|srcDoc|<iframe/i.test(section), "외부 글을 HTML 로 그리지 않는다(평문만)");
+  for (const mark of ["data-startup-loading", "data-startup-empty", "data-startup-failed", "data-startup-retry", "data-startup-notice", "data-startup-dday", "data-startup-source", "data-startup-filter"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
+  const links = section.match(/<a\b[^>]*>/g) ?? [];
+  assert.ok(links.length >= 1, "원문 보기 링크가 있다");
+  for (const tag of links) { assert.match(tag, /target="_blank"/); assert.match(tag, /rel="noopener noreferrer"/); assert.match(tag, /href=\{safeHref\(/, "링크는 화면에서도 https 인지 한 번 더 본다"); }
+  for (const tag of section.match(/<button\b[^>]*>/g) ?? []) assert.match(tag, /onClick=/, `누를 데가 없는 단추 — ${tag.slice(0, 60)}`);
+  assert.ok(!/[ㄱ-힣]/.test(section), "화면 글은 문구 표(lib/i18n) 열쇠로 — 한국어를 직접 적지 않는다");
+  // 문구 — 다섯 언어 · 자격 단정 금지 · 출처 한 줄
+  const keys = (Object.keys(ko) as (keyof typeof ko)[]).filter((key) => key.startsWith("explore.startup."));
+  assert.ok(keys.length >= 10, `문구 열쇠(${keys.length}개)`);
+  for (const key of section.match(/t\("explore\.startup\.[a-zA-Z.]+"/g) ?? []) assert.ok(key.slice(3, -1) in ko, `${key}: 문구 표에 있다`);
+  for (const key of keys) {
+    assert.ok(!/받을 수 있어요|받으실 수 있|대상이에요|자격이 돼|선정돼|해당돼요|지원 가능/.test(ko[key]), `${key}: 자격을 우리가 단정하지 않는다 — ${ko[key]}`);
+    assert.equal(showcaseInvestWord(ko[key]), null, `${key}: 금지 낱말 없음`);
+  }
+  assert.match(ko["explore.startup.source"], /K-Startup\(창업진흥원\)/); assert.match(ko["explore.startup.source"], /기업마당\(중소벤처기업부\)/); assert.match(ko["explore.startup.source"], /원문에서 꼭 확인/);
+  for (const lang of ["en", "ja", "zh", "vi"]) for (const key of keys) assert.ok(read(`lib/i18n/messages/${lang}.ts`).includes(`"${key}":`), `${lang}: ${key}`);
+  // 모양 — 색은 토큰만 · 넘침 방지
+  const css = read("app/plan/explore/startup-info.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(css), "색은 토큰(--ui-* · --app-*)만");
+  assert.match(css, /var\(--ui-/); assert.match(css, /overflow-wrap: anywhere/); assert.match(css, /min-width: 0/);
+  assert.ok(!/\bwidth: \d{3,}px/.test(css), "고정 너비로 375 화면을 넘기지 않는다");
+
+  // 서버 길
+  const route = strip(read("app/api/explore/startup-info/route.ts"));
+  assert.match(route, /export async function GET\(/); assert.ok(!/export async function (POST|PUT|PATCH|DELETE)/.test(route), "읽기 길 하나");
+  assert.match(route, /talkGate\(/, "찾아보기 화면과 같은 문(로그인)");
+  assert.match(route, /enforceRateLimit\(/);
+  assert.match(route, /no-store/);
+  assert.ok(!/console\.|process\.env\[|DATA_GO_KR|BIZINFO_API_KEY/.test(route), "길은 열쇠 · 기록을 직접 다루지 않는다");
+  const service = strip(read("lib/startup-info/service.ts"));
+  for (const call of service.match(/console\.\w+\([^\n]*\)/g) ?? []) assert.ok(!/url|error|err\b|message|key|body|\$\{(?!source|why)/i.test(call.replace(/"[^"]*"|`[^`$]*`/g, "")), `기록에 주소 · 오류 원문 · 열쇠를 넣지 않는다 — ${call}`);
+  // 건드리지 않은 것
+  assert.ok(existsSync(join(ROOT, "lib/grants")), "기존 정적 카탈로그(lib/grants)는 그대로 있다");
+  assert.ok(!/startup-info|StartupInfo/.test(read("app/plan/explore/ShowcaseSection.tsx")), "사업 구경 구역은 그대로(서버를 부르지 않는다)");
+}
+
+serviceChecks.then(() => console.log(`startup-info: ok (가짜 공고 ${FAKE_STARTUP_NOTICES.length}건)`)).catch((error) => { console.error(error); process.exit(1); });
