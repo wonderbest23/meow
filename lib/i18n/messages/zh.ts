@@ -586,6 +586,7 @@ export const zh: Catalog = {
   "homepage.pick.saveFailed": "现在没能保存。请稍后再点一次。",
   "homepage.pick.loading": "正在制作主页方案",
   "homepage.pick.fillFailed": "没能写好文字，先用默认文字显示。选好后可以再填写一次。",
+  "homepage.pick.zoom": "放大查看",
   "homepage.pick.close": "关闭",
   "homepage.pick.back": "返回",
   "homepage.pick.name": "{mood}{design}",

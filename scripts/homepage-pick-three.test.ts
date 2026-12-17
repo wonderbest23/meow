@@ -395,6 +395,27 @@ async function main() {
     }
   });
 
+  await rule("⑨ 카드는 홈페이지 전체(위에서 아래까지)를 한눈에 — 페이지 높이를 재서 카드 높이 · 폭에 맞게 줄인다 · 카드 안 스크롤 없음 · '크게 보기' 표시", () => {
+    /* 2026-12-18 사장님: "너무 작아 — 홈페이지 전체 배치가 보여야 한다". 첫 화면만 보이던 카드를 전체가 보이게 */
+    const picker = read("app/plan/homepage/HomepagePickThree.tsx");
+    assert.match(picker, /Math\.min\(boxHeight \/ pageHeight, boxWidth \/ RENDER_WIDTH\)/, "scale = min(카드 높이 / 페이지 높이, 카드 폭 / 그린 폭)");
+    assert.match(picker, /new ResizeObserver\(measure\)/, "크기가 바뀌거나 사진이 늦게 들어와 페이지 높이가 바뀌면 다시 잰다");
+    assert.match(picker, /observer\.observe\(page\)/, "안쪽 페이지도 지켜본다");
+    assert.match(picker, /<ScaledHomepage draft=\{item\} fit \/>/, "고르는 카드는 전체 맞춤");
+    assert.match(picker, /tr\("homepage\.pick\.zoom"\)/, "'크게 보기' 표시");
+    assert.match(picker, /onClick=\{\(\) => setOpen\(i\)\}/, "누르면 크게(읽을 수 있는) 미리보기는 그대로");
+    const css = code(read("app/plan/homepage/HomepagePickThree.module.css"));
+    const card = css.match(/\n\.card \{([^}]*)\}/)?.[1] ?? "";
+    assert.ok(card && !/overflow(?:-[xy])?: (?:auto|scroll)/.test(card), "카드 안 스크롤 없음");
+    assert.match(card, /overflow: hidden/);
+    const fit = css.match(/\n\.fit \{([^}]*)\}/)?.[1] ?? "";
+    assert.ok(fit && !/overflow(?:-[xy])?: (?:auto|scroll)/.test(fit), "맞춤 상자도 스크롤 없음");
+    assert.ok(!/\.(?:card|fit|sizer)[^{]*\{[^}]*overflow(?:-[xy])?: (?:auto|scroll)/.test(css), "카드 쪽 어디에도 안쪽 스크롤 없음");
+    assert.match(css, /\n\.zoom \{/, "'크게 보기' 칩");
+    assert.equal(ko["homepage.pick.zoom"], "크게 보기");
+    for (const locale of ["en", "ja", "zh", "vi"] as const) assert.ok((CATALOGS[locale] as Record<string, string>)["homepage.pick.zoom"]?.trim(), `${locale} homepage.pick.zoom`);
+  });
+
   await rule("⑨ 완성 화면 — 초록 확인 · 공개하기(기존 공개) · 고치기(기존 화면) · 지금 손님이 볼 수 있다고 하지 않는다", () => {
     const picker = read("app/plan/homepage/HomepagePickThree.tsx");
     assert.match(picker, /tr\("homepage\.pick\.done\.title"\)/); assert.match(picker, /tr\("homepage\.pick\.done\.sub"\)/);

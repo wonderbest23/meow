@@ -48,7 +48,7 @@
   min-height: 0;
   display: flex;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: 12px;
   padding: 0 6%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -68,21 +68,41 @@
   scroll-snap-align: center;
 }
 .card {
+  position: relative;
   flex: 1;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border: 1px solid var(--ui-hair, var(--app-line));
   border-radius: 16px;
-  background: var(--ui-card, var(--app-surface));
+  background: var(--app-raised, var(--app-surface));
   cursor: pointer;
   transform: scale(.96);
   transition: transform .2s ease-out, border-color .2s ease-out;
 }
 .card[data-current] { transform: none; border-color: var(--app-line-strong); }
 .card:focus-visible { outline: 3px solid var(--left-fill); outline-offset: 2px; }
-.name { margin: 10px 0 0; font-size: .9375rem; font-weight: 700; line-height: 1.3; text-align: center; word-break: keep-all; }
+.name { margin: 8px 0 0; font-size: .9375rem; font-weight: 700; line-height: 1.3; text-align: center; word-break: keep-all; }
+
+/* 카드 안 — 홈페이지 전체가 들어가게 줄인 상자(스크롤 없음). 줄인 페이지는 가로 가운데(left 는 화면이 잰다) */
+.fit { position: absolute; inset: 8px 0; overflow: hidden; }
+.fit .scaled { outline: 1px solid var(--ui-hair, var(--app-line)); background: var(--ui-card, var(--app-surface)); }
+/* '크게 보기' — 누르면 읽을 수 있는 크기로 본다는 표시(카드 전체가 단추) */
+.zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--left-fill);
+  color: var(--left-on-fill, var(--app-surface));
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
 
 /* 줄인 홈페이지 — 바깥(sizer)이 줄인 높이를 차지하고, 안(scaled)은 390px 로 그려 왼쪽 위 기준으로 줄인다 */
 .sizer { position: relative; overflow: hidden; min-height: 100%; }

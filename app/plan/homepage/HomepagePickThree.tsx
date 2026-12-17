@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowLeft, Check, X } from "lucide-react";
+import { ArrowLeft, Check, Maximize2, X } from "lucide-react";
 import { AppButton } from "../../../components/app-button";
 import { LandingBlocksRenderer } from "../../../components/landing-blocks";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
@@ -23,26 +23,40 @@ import styles from "./HomepagePickThree.module.css";
  */
 export type HomepagePickStage = "loading" | "pick" | "photos" | "done";
 
-/** 휴대폰 폭으로 그린 뒤 상자 폭에 맞게 줄인다 — 렌더러는 자기 폭(clientWidth)으로 휴대폰 배치를 고르는데 transform 은 폭을 바꾸지 않는다 */
+/*
+ * 휴대폰 폭으로 그린 뒤 줄인다 — 렌더러는 자기 폭(clientWidth)으로 휴대폰 배치를 고르는데 transform 은 폭을 바꾸지 않는다.
+ *   fit    고르는 카드 — 홈페이지 전체(위에서 아래까지)가 카드 안에 들어가게: scale = min(카드 높이 / 페이지 높이, 카드 폭 / 그린 폭), 가로 가운데.
+ *          카드 안 스크롤 없음. 글은 아주 작다 — 배치를 한눈에 보는 것이 목적이고, 읽는 것은 카드를 눌러 크게 본다(2026-12-18 사장님 "전체 배치가 보여야").
+ *   (없음) 완성 화면 — 폭에 맞춰 줄이고 위쪽부터 보인다.
+ * 페이지 높이는 사진이 늦게 들어오면 바뀐다 — 안쪽 페이지도 ResizeObserver 로 지켜보고 다시 잰다.
+ */
 const RENDER_WIDTH = 390;
-function ScaledHomepage({ draft }: { draft: LandingDraft }) {
+function ScaledHomepage({ draft, fit = false }: { draft: LandingDraft; fit?: boolean }) {
   const box = useRef<HTMLDivElement | null>(null);
   const inner = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0);
   const [height, setHeight] = useState(0);
+  const [left, setLeft] = useState(0);
   useLayoutEffect(() => {
     const outer = box.current, page = inner.current;
     if (!outer || !page) return;
-    const measure = () => { setScale(outer.clientWidth / RENDER_WIDTH); setHeight(page.offsetHeight); };
+    const measure = () => {
+      const boxWidth = outer.clientWidth, boxHeight = outer.clientHeight, pageHeight = page.offsetHeight;
+      if (!fit) { setScale(boxWidth / RENDER_WIDTH); setHeight(pageHeight); return; }
+      if (!boxWidth || !boxHeight || !pageHeight) return;
+      const next = Math.min(boxHeight / pageHeight, boxWidth / RENDER_WIDTH);
+      setScale(next); setHeight(pageHeight); setLeft(Math.max(0, (boxWidth - RENDER_WIDTH * next) / 2));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(outer); observer.observe(page);
     return () => observer.disconnect();
-  }, []);
+  }, [fit]);
   const data = draft.pageData ?? createLandingPageData(draft, draft.templateId);
   return (
-    <div ref={box} className={styles.sizer} style={{ height: scale ? Math.ceil(height * scale) : undefined }}>
-      <div ref={inner} className={styles.scaled} style={{ width: RENDER_WIDTH, transform: `scale(${scale})` }} inert aria-hidden="true">
+    <div ref={box} className={fit ? styles.fit : styles.sizer} style={fit ? undefined : { height: scale ? Math.ceil(height * scale) : undefined }}
+      data-scale={scale ? scale.toFixed(3) : undefined} data-page-height={height || undefined}>
+      <div ref={inner} className={styles.scaled} style={{ width: RENDER_WIDTH, left, transform: `scale(${scale})`, visibility: scale ? undefined : "hidden" }} inert aria-hidden="true">
         <LandingBlocksRenderer data={data} />
       </div>
     </div>
@@ -150,7 +164,8 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
             <div ref={(node) => { cards.current[i] = node; }} className={styles.card} data-current={i === index || undefined}
               role="button" tabIndex={0} aria-label={tr("homepage.pick.open", { name })}
               onClick={() => setOpen(i)} onKeyDown={(event) => onCardKey(event, i)} onFocus={() => { if (i !== index) goTo(i); }}>
-              <ScaledHomepage draft={item} />
+              <ScaledHomepage draft={item} fit />
+              <span className={styles.zoom} aria-hidden="true"><Maximize2 size={13} aria-hidden="true" />{tr("homepage.pick.zoom")}</span>
             </div>
             <p className={styles.name} aria-hidden="true">{name}</p>
           </div>

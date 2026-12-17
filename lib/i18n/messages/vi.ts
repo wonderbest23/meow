@@ -586,6 +586,7 @@ export const vi: Catalog = {
   "homepage.pick.saveFailed": "Chưa lưu được lúc này. Vui lòng bấm lại sau ít phút.",
   "homepage.pick.loading": "Đang tạo các bản mẫu trang chủ",
   "homepage.pick.fillFailed": "Chưa viết được nội dung nên đang hiển thị nội dung mặc định. Bạn có thể điền lại sau khi chọn.",
+  "homepage.pick.zoom": "Xem lớn",
   "homepage.pick.close": "Đóng",
   "homepage.pick.back": "Quay lại",
   "homepage.pick.name": "{design} {mood}",

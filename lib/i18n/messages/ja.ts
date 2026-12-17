@@ -586,6 +586,7 @@ export const ja: Catalog = {
   "homepage.pick.saveFailed": "今は保存できませんでした。少ししてからもう一度押してください。",
   "homepage.pick.loading": "ホームページの案を作っています",
   "homepage.pick.fillFailed": "文章を作れなかったため、基本の文章で表示しています。選んだ後にもう一度作れます。",
+  "homepage.pick.zoom": "大きく見る",
   "homepage.pick.close": "閉じる",
   "homepage.pick.back": "戻る",
   "homepage.pick.name": "{mood}{design}",
