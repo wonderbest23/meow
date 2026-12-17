@@ -55,17 +55,27 @@ export const EXPLORE_CHIPS: ReadonlyArray<{ id: "featured" | "all" | ExploreCate
 
 /** 화면 맨 위 보기 전환 — 맡길 일(일감 목록) · 사업 구경('이런 사업은 어때요'). 사업 구경은 주소 #showcase 로도 바로 열린다 */
 export const EXPLORE_VIEWS = [{ id: "tasks", label: "맡길 일" }, { id: "showcase", label: "사업 구경" }] as const;
-export type ExploreView = (typeof EXPLORE_VIEWS)[number]["id"];
+/** 세 번째 보기 '창업 정보'(정부 창업 지원사업 공고 — lib/startup-info) — 서버가 켜짐(STARTUP_INFO_ENABLED + 열쇠)이라고 할 때만 탭 줄에 들어간다. 주소 #startup */
+export const EXPLORE_STARTUP_VIEW = { id: "startup", label: "창업 정보" } as const;
+export type ExploreView = (typeof EXPLORE_VIEWS)[number]["id"] | typeof EXPLORE_STARTUP_VIEW.id;
+const EXPLORE_VIEWS_WITH_STARTUP = [...EXPLORE_VIEWS, EXPLORE_STARTUP_VIEW] as const;
+/** 탭 줄에 올릴 보기 — 창업 정보가 꺼져 있으면 예전 표(둘) 그대로 */
+export const exploreViews = (startupInfo: boolean): ReadonlyArray<{ id: ExploreView; label: string }> => (startupInfo ? EXPLORE_VIEWS_WITH_STARTUP : EXPLORE_VIEWS);
 export const EXPLORE_VIEW_HASH = "#showcase";
+export const EXPLORE_STARTUP_HASH = "#startup";
 /** 사업 구경 안의 '내 참여 · 저장' 칸으로 바로 — 예시 참여 결과 시트의 [내 참여 보기]가 이 주소 */
 export const EXPLORE_MINE_HASH = "#showcase/mine";
-/** 주소 끝(#…) → 보기. #showcase 로 시작하면 사업 구경(#showcase/mine 포함) */
-export const exploreViewOf = (hash: string): ExploreView => (/^#showcase(?:$|[/#])/.test(hash) ? "showcase" : "tasks");
+/** 주소 끝(#…) → 보기. #showcase 로 시작하면 사업 구경(#showcase/mine 포함) · 창업 정보가 켜져 있을 때만 #startup 이 창업 정보(꺼져 있으면 예전처럼 맡길 일) */
+export const exploreViewOf = (hash: string, startupInfo = false): ExploreView => (/^#showcase(?:$|[/#])/.test(hash) ? "showcase" : startupInfo && /^#startup(?:$|[/#])/.test(hash) ? "startup" : "tasks");
 /** 앱 안 이동이 #showcase 를 겹쳐 붙인 주소(#showcase#showcase — 2026-12-08 눌러 보기에서 잼)를 한 번만 남긴다. 그 밖의 주소는 그대로 */
-export function exploreCleanHash(hash: string): string {
-  if (exploreViewOf(hash) !== "showcase") return hash;
+export function exploreCleanHash(hash: string, startupInfo = false): string {
+  const view = exploreViewOf(hash, startupInfo);
+  if (view === "startup") return EXPLORE_STARTUP_HASH;
+  if (view !== "showcase") return hash;
   return hash.startsWith(EXPLORE_MINE_HASH) ? EXPLORE_MINE_HASH : EXPLORE_VIEW_HASH;
 }
+/** 보기를 골랐을 때 주소 끝 — 맡길 일은 해시 없음 */
+export const exploreViewHash = (view: ExploreView): string => (view === "showcase" ? EXPLORE_VIEW_HASH : view === "startup" ? EXPLORE_STARTUP_HASH : "");
 export const EXPLORE_VIEW_LABEL = "찾아보기 보기";
 export const EXPLORE_CHIPS_LABEL = "사업 단계";
 export const EXPLORE_EMPTY = "이 단계에는 아직 일감이 없어요.";
