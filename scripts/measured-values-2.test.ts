@@ -52,17 +52,21 @@ async function main() {
     assert.match(theme, new RegExp(`--ui-value: ${low(V.valueRow.valueColor)};`), "토큰 --ui-value");
   });
 
-  await rule("X-17 동의 하위 화면 — 흰 카드 스위치 줄(제목 17 #000 · 설명 14 #7F7F7F · 왼 20 · 위아래 14 · 스위치 52)", () => {
+  // 2026-12-17 남은 화면 맞추기(사장님) — 하위 화면은 2차 시안 대표 카드로 바꿨다. 설명 · 안쪽 값은 표의 switchRow(대입 — 우리 값)에서 그대로 읽고, 칸만 새 부품(.v2Hero · .v2Line · .v2Text)이다.
+  //   제목은 실측 줄 제목 17(switchRow.title — 다른 화면이 같이 읽는 잰 값이라 그대로 둔다)이 아니라 대표 카드 제목(lib/look/sub-v2-my.json alerts.hero)이다. 나머지 모양은 scripts/rule-sub-v2-rest-my.test.ts
+  await rule("X-17 동의 하위 화면 — 대표 카드 스위치 줄(설명 · 안쪽 값은 표 switchRow · 제목은 대표 카드 값 · 스위치 52)", () => {
     assert.ok(exists("app/plan/my/ai-consent/page.tsx"), "하위 화면이 없어요");
     const page = read("app/plan/my/ai-consent/page.tsx"), part = read("components/ai-consent/AiConsentSetting.tsx");
     assert.match(page, /<SubScreen id="aiConsent"/); assert.match(page, /<AiConsentSwitch \/>/);
     assert.match(part, /role="switch"/, "스위치(체크 상자 role=switch)");
     assert.match(part, /method: "DELETE"/, "끄면 철회(서버 기록 지움)");
     assert.match(part, /bridge\.ask\(\)/, "켜면 같은 동의 시트를 연다");
-    const row = decl(myCss, ".switchRow"), title = decl(myCss, ".switchTitle"), text = decl(myCss, ".switchText"), R = V.switchRow;
+    assert.match(part, /<label className=\{styles\.v2Hero\} data-ai-consent-switch="">/, "스위치 줄 = 대표 카드"); assert.match(part, /className=\{styles\.v2HeroTitle\}>AI 국외 이전 동의</); assert.match(part, /className=\{styles\.v2Line\} id="ai-consent-switch-line"/);
+    const row = decl(myCss, ".v2Hero"), title = decl(myCss, ".v2HeroTitle"), text = decl(myCss, ".v2Line"), R = V.switchRow;
     assert.equal(row.padding, `${R.padY}px ${R.padX}px`, "줄 안쪽");
-    assert.equal(title["font-size"], px(R.title)); assert.equal(title.color, "var(--ui-ink)"); assert.equal(title["font-weight"], "400");
-    assert.equal(text["font-size"], px(R.text)); assert.equal(text.color, "var(--ui-sub)"); assert.equal(text["margin-top"], px(R.textGap));
+    const hero = JSON.parse(read("lib/look/sub-v2-my.json")).alerts.hero;
+    assert.equal(title["font-size"], hero.title); assert.equal(title.color, "var(--ui-ink)"); assert.equal(title["font-weight"], hero.titleWeight);
+    assert.equal(text["font-size"], px(R.text)); assert.equal(text.color, "var(--ui-sub)"); assert.equal(decl(myCss, ".v2Text").gap, px(R.textGap));
     assert.match(theme, new RegExp(`--ui-ink: ${low(R.titleColor)};`)); assert.match(theme, new RegExp(`--ui-sub: ${low(R.textColor)};`));
   });
 

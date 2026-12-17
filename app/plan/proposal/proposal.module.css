@@ -1,19 +1,21 @@
-.page { min-height: 100dvh; background: var(--app-raised); color: var(--app-text); letter-spacing: 0; }
+/*
+ * 남은 화면 맞추기(사장님 2026-12-17 · 값 lib/look/rest-v2.json · 규칙 시험 scripts/rule-rest-v2.test.ts) — 흰 바탕 · 안내 띠는 분홍(경고 색) 대신 2차 시안의 파란 기운 줄(app/plan/my/my.module.css .v2Notice 와 같은 색 체계).
+ * 머리줄(← 제목 · 저장 · 버전 · PPT)은 틀(BusinessAppChrome)이 그린다 — 이 파일은 머리줄 글자를 다시 쓰지 않는다(예전 자체 머리줄 .header · .heading 규칙은 쓰는 곳이 없어 걷었다).
+ */
+.page { --rest-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-fill: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-on-fill: var(--ui-card); }
+:global(html[data-app-theme="dark"]) .page { --rest-accent: var(--ui-blue); --rest-fill: var(--ui-blue); --rest-on-fill: var(--ui-on-ink); }
+.page { min-height: 100dvh; background: var(--ui-card); color: var(--app-text); letter-spacing: 0; }
 .page button, .page a { font: inherit; letter-spacing: 0; }
 .page button { cursor: pointer; }
 .page button:disabled { cursor: default; opacity: .45; }
 .page button:focus-visible, .page a:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 3px; }
-.header { min-height: 76px; display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--app-surface); border-bottom: 1px solid var(--app-line); position: sticky; top: 0; z-index: 10; }
-.header > a, .header > button, .toolbar button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex-shrink: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; text-decoration: none; }
-.header > a:hover, .header > button:hover, .toolbar button:hover { background: var(--app-soft); }
-.heading { min-width: 0; flex: 1; }
-.heading h1 { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
-.heading > span { color: var(--app-muted); font-size: .75rem; }
+.toolbar button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex-shrink: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; text-decoration: none; }
+.toolbar button:hover { background: var(--app-soft); }
 .status { display: flex; align-items: center; gap: 5px; font-size: .75rem; color: var(--app-muted); white-space: nowrap; }
 .page .primary { width: auto; }
-.notice { padding: 12px 24px; background: var(--app-warning-bg); border-bottom: 1px solid color-mix(in srgb, var(--app-warning) 20%, var(--app-warning-bg)); font-size: .8125rem; line-height: 1.6; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.notice { padding: 12px 24px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); font-size: .8125rem; line-height: 1.6; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .notice > span { flex: 1 1 300px; }
-.notice a { border: 0; background: transparent; color: var(--app-warning); font-weight: 650; display: inline-flex; gap: 6px; align-items: center; }
+.notice a { border: 0; background: transparent; color: var(--rest-accent); font-weight: 650; display: inline-flex; gap: 6px; align-items: center; }
 .layout { display: grid; grid-template-columns: 190px minmax(0, 1fr) 290px; min-height: calc(100dvh - 76px); }
 .slides { background: var(--app-bg); border-right: 1px solid var(--app-line); padding: 16px 10px; display: flex; flex-direction: column; gap: 5px; }
 .slides button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px 10px; min-height: 48px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--app-muted); }
@@ -158,12 +160,8 @@
   .reviewContent h4 { font-size: 1.0625rem; }
   .updateActions > button { flex: 1; }
 }
-@media (max-width: 1100px) { .layout { grid-template-columns: 150px minmax(0,1fr) 250px; } .stage { padding: 18px; } .header { padding: 12px 18px; } }
+@media (max-width: 1100px) { .layout { grid-template-columns: 150px minmax(0,1fr) 250px; } .stage { padding: 18px; } }
 @media (max-width: 820px) {
-  .header { padding: 10px 14px; gap: 6px; min-height: 66px; }
-  .heading h1 { font-size: .9375rem; } .heading > span { font-size: .625rem; }
-  .header > button { width: 34px; height: 36px; } .header > a { width: 30px; }
-  .header .primary span { display: none; }
   .status { font-size: .625rem; } .status svg { display: none; }
   .layout { grid-template-columns: minmax(0,1fr); }
   .slides { flex-direction: row; overflow-x: auto; padding: 8px 14px; gap: 6px; border-right: 0; border-bottom: 1px solid var(--app-line); }
@@ -174,7 +172,7 @@
   .inspector h2 { font-size: .9375rem; } .notice { padding: 12px 16px; }
 }
 
-/* 앱 머리줄 안의 저장·버전·PPT 단추 — 예전 자체 머리줄(.header)과 같은 모양 */
+/* 앱 머리줄 안의 저장·버전·PPT 단추 */
 .headerTools { display: flex; align-items: center; gap: 6px; }
 .headerTools > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; height: 40px; padding: 0 8px; flex-shrink: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .headerTools > button:hover:not(:disabled) { background: var(--app-soft); }

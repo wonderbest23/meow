@@ -15,10 +15,10 @@
     "section": "10 §12-3-b(흰 카드 스위치 줄: 제목 ≈17 #000 + 설명 ≈14 #7F7F7F) · 내 설정 안내 카드(원본 캡처: 왼 20 · 위아래 14 · 제목 → 설명 3 · 설명 줄 16) · 알림 알약(스위치 오른 20)",
     "title": 17,
     "titleColor": "#000000",
-    "text": 14,
+    "text": 13,
     "textColor": "#7F7F7F",
-    "padX": 20,
-    "padY": 14,
+    "padX": 16,
+    "padY": 18,
     "textGap": 3
   },
   "consentSheet": {
@@ -44,8 +44,16 @@
     "button": 44,
     "buttonGap": 8,
     "buttonText": 17,
-    "no": { "background": "#F4F4F4", "color": "#DB1A1D", "weight": 400 },
-    "yes": { "background": "#000000", "color": "#FFFFFF", "weight": 700 },
+    "no": {
+      "background": "#F4F4F4",
+      "color": "#DB1A1D",
+      "weight": 400
+    },
+    "yes": {
+      "background": "#000000",
+      "color": "#FFFFFF",
+      "weight": 700
+    },
     "single": 48,
     "step": 20,
     "stepBackground": "#F2F2F2",

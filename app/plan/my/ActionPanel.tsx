@@ -7,7 +7,8 @@ import panel from "./action-panel.module.css";
 
 /*
  * 서버가 보낸 화면(묶음 → 줄)을 그리기만 하는 부품 — 참고 앱처럼 단추는 '동작 이름 + 값'을 보내고 서버가 바뀐 화면을 돌려준다(lib/system-actions/core.ts).
- * 모양은 내 설정의 실측 부품 그대로: 묶음 이름(14 #8A8A8A) + 흰 카드 r20 + 줄 53 · 구분선(명세 10 의 2-7) · 스위치 52×32 켜짐 #5693F0 · 꺼짐 #DCDCDC(12-3 앱 잠금).
+ * 모양은 2차 시안(사장님 2026-12-17 남은 화면 맞추기 · 값 lib/look/sub-v2-rest-my.json · 규칙 시험 scripts/rule-sub-v2-rest-my.test.ts): 알림 화면과 같은 묶음 이름(13 굵게) + 선으로 나눈 줄(64 · 제목 16 · 값 13 회색) · 파란 글 알약 단추 · 스위치 52×32 는 그대로.
+ *   예전 모양은 내 설정 실측 부품(묶음 이름 14 회색 + 흰 카드 r20 + 줄 53).
  * 값을 받는 단추는 그 줄 아래에 칸을 펼친다(입력 16px 이상 — 아이폰 확대 방지). 결과는 아래 한 줄(role=status), 실패는 빨간 글.
  * 이 파일은 여러 묶음 PR 에 같은 내용으로 들어간다.
  */
@@ -77,13 +78,13 @@ export function ActionPanel({ endpoint, initial, id, onEffect }: { endpoint: str
     })}
   </div> : null;
 
-  return <div className={panel.panel} data-action-panel={id} aria-busy={busy || undefined}>
-    {screen.map((section) => <section key={section.id} className={styles.group} data-action-section={section.id}>
-      <h2 className={styles.groupLabel}>{section.title}</h2>
-      <div className={`${styles.card} ${styles.rows}`}>
+  return <div className={`${panel.panel} ${styles.v2}`} data-action-panel={id} aria-busy={busy || undefined}>
+    {screen.map((section) => <section key={section.id} className={styles.v2Group} data-action-section={section.id}>
+      <h2 className={styles.v2GroupLabel}>{section.title}</h2>
+      <div className={styles.v2List}>
         {section.rows.length ? section.rows.map((row) => <div key={row.id} className={panel.row} data-action-row={row.id}>
           <div className={panel.rowHead}>
-            <span className={panel.text}><span className={styles.rowLabel}>{row.label}</span>{row.value ? <span className={panel.value}>{row.value}</span> : null}</span>
+            <span className={panel.text}><span className={styles.v2Title}>{row.label}</span>{row.value ? <span className={panel.value}>{row.value}</span> : null}</span>
             {row.toggle ? <input type="checkbox" role="switch" className={styles.switch} aria-label={row.label} checked={row.toggle.on} disabled={busy} onChange={(event) => void send(row.toggle!.action, { ...row.toggle!.params, [row.toggle!.key]: event.target.checked })} /> : null}
           </div>
           {row.note ? <p className={panel.note}>{row.note}</p> : null}

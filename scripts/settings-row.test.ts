@@ -109,9 +109,11 @@ assert.match(prefs, /`\$\{homepageHref\(plan\.id\)\}#hk-leads`/, "문의 알림 
 assert.doesNotMatch(uncomment(chrome), /<MobileTabBar\b|TABBAR_PATHS/, "예전 설정 틀이 옛 2칸 아래 막대를 그린다");
 // 6-1) 내 설정 › 문의 · 문제 알리기 / 로그아웃 · 회원 탈퇴 — 다른 내 설정 하위 화면과 같은 틀(SubScreen: ← 원 + 가운데 제목 한 번, 떠 있는 옛 아래 단추 없음, 화면 전체 스크롤)
 //   2026-12-07 손님 375px 누르기: 옛 틀(AppFrame)이라 떠 있는 아래 단추 둘 · 제목 두 번 · ‹ 단추였고, 탈퇴 칸의 [탈퇴하기]/[취소]가 아래 띠에 가려 스크롤되지 않았다
-//   바탕: 문의 · 문제 알리기는 2차 시안(사장님 2026-12-16)에서 흰 바탕 — 값은 lib/look/sub-v2-help.json support.tone(규칙 시험 scripts/rule-sub-v2-help.test.ts). 보안은 회색 그대로
+//   바탕: 문의 · 문제 알리기는 2차 시안(사장님 2026-12-16)에서 흰 바탕 — 값은 lib/look/sub-v2-help.json support.tone(규칙 시험 scripts/rule-sub-v2-help.test.ts).
+//   로그아웃 · 회원 탈퇴도 흰 바탕(사장님 2026-12-17 남은 화면 맞추기) — 값은 lib/look/frame-v2.json sub.tone(규칙 시험 scripts/rule-frame-v2.test.ts)
 const supportTone: string = JSON.parse(read("lib/look/sub-v2-help.json")).support.tone;
-for (const [path, file, tone] of [["/account/support", "app/account/support/SupportCenter.tsx", supportTone], ["/plan/settings/security", "app/plan/settings/security/Security.tsx", "gray"]] as const) {
+const securityTone: string = JSON.parse(read("lib/look/frame-v2.json")).sub.tone;
+for (const [path, file, tone] of [["/account/support", "app/account/support/SupportCenter.tsx", supportTone], ["/plan/settings/security", "app/plan/settings/security/Security.tsx", securityTone]] as const) {
   const screen = uncomment(read(file));
   assert.match(screen, new RegExp(`<SubScreen id="[a-z-]+" title=\\{[A-Z_]+\\} tone="${tone}">`), `${path}: 내 설정 하위 화면 틀(SubScreen)을 쓰지 않는다`);
   assert.doesNotMatch(screen, /AppFrame|SettingsHeader|BusinessAppChrome/, `${path}: 옛 틀 · 두 번째 제목이 남았다`);

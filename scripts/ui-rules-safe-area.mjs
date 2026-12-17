@@ -12,8 +12,8 @@ const SCREENS = [
   ["찾아보기", "/plan/explore", "rgb(255, 255, 255)"],
   ["사람", "/plan/people", "rgb(255, 255, 255)"], // 새 모양(2026-12-16 lib/look/tabs-look.json) — 흰 바탕
   ["모음함", "/plan/files", "rgb(255, 255, 255)"],
-  ["내 설정", "/plan/my", "rgb(255, 255, 255)"], // 새 모양 — 흰 바탕(하위 화면은 회색 그대로)
-  ["얼마나 맡기실래요", "/plan/my/autonomy", "rgb(247, 247, 247)"],
+  ["내 설정", "/plan/my", "rgb(255, 255, 255)"], // 새 모양 — 흰 바탕
+  ["얼마나 맡기실래요", "/plan/my/autonomy", "rgb(255, 255, 255)"], // 2차 시안(사장님 2026-12-17 남은 화면 맞추기 · lib/look/sub-v2-rest-my.json) — 하위 화면도 흰 바탕
 ];
 
 export async function safeAreaRule({ page, BASE, width, violations, sleep }) {

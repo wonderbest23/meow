@@ -88,7 +88,7 @@ export default function LearnScreen() {
     { label: t("learn.row.ai.label"), value: t("learn.row.ai.value") },
   ];
 
-  return <SubScreen id="staff-learn" title={t("learn.title")} tone="gray" back={{ href: "/plan/people", label: t("learn.back") }}>
+  return <SubScreen id="staff-learn" title={t("learn.title")} tone="white" back={{ href: "/plan/people", label: t("learn.back") }}>
     <div className={styles.screen} data-staff-learn="" aria-busy={busy}>
       <p className={styles.status} role="status" data-staff-learn-status={phase.kind}>{status}</p>
       <section className={styles.layer} data-staff-learn-start="">

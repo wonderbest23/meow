@@ -29,7 +29,7 @@
 /* 아래 두 줄은 뒤 규칙보다 앞서게 같은 이름을 겹쳐 쓴다(앞 주석의 앱 코드 · 대입 값) */
 .count, .emptyText.emptyText, .sheetNote.sheetNote { color: rgb(0 0 0 / .5); }
 .picks.picks button { height: 32px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: #f4f4f4; font-size: 15px; font-weight: 500; }
-.picks.picks button[aria-pressed="true"] { background: #000000; color: #ffffff; }
+.picks.picks button[aria-pressed="true"] { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--rest-accent); box-shadow: inset 0 0 0 1px var(--ui-blue); }
 .emptyTitle { margin: 0; color: #000000; font-size: 18px; font-weight: 700; line-height: 22px; grid-column: 1; grid-row: 1; }
 .emptyText { margin: 6px 0 0; color: #999999; font-size: 14px; line-height: 18px; word-break: keep-all;; grid-column: 1; grid-row: 2; }
 .emptyButton { display: inline-flex; align-items: center; justify-content: center; min-height: 43px; margin-top: 12px; padding: 0 20px; border-radius: 12px; background: var(--tab-fill); color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; grid-column: 1; grid-row: 3; }
@@ -40,8 +40,9 @@
 .form .field::placeholder { color: #929292; }
 .picks { display: flex; gap: 8px; }
 .picks button { flex: 1; min-height: 44px; border: 0; border-radius: 22px; background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 600; cursor: pointer; }
-.picks button[aria-pressed="true"] { background: #000000; color: #ffffff; }
-.submit { min-height: 48px; border: 0; border-radius: 24px; background: #000000; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer; }
+.submit { min-height: 48px; border: 0; border-radius: 12px; background: var(--rest-fill); color: var(--rest-on-fill); font-size: 16px; font-weight: 700; cursor: pointer; }
+.submit:disabled { opacity: .5; cursor: default; }
+.submit:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 
 /*
  * 어두운 테마 — 위 실측 밝은 값은 그대로 두고 어두운 값만 덮는다(--ui-* 는 토큰표 각 색의 어두운 값 · components/workspace-theme.module.css).
@@ -54,8 +55,7 @@
 :global(html[data-app-theme="dark"]) .search input { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.count, .emptyText.emptyText, .sheetNote.sheetNote) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .picks.picks button { background: var(--ui-chip); color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) .picks.picks button[aria-pressed="true"] { background: var(--ui-ink); color: var(--ui-on-ink); }
-:global(html[data-app-theme="dark"]) :is(.submit) { background: var(--ui-ink); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) .picks.picks button[aria-pressed="true"] { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--rest-accent); box-shadow: inset 0 0 0 1px var(--ui-blue); }
 /* 새 모양(2026-12-16) — 묶음은 카드가 아니라 선으로 나눈 구역 · 검색칸은 테두리 네모 · 직원 연결은 파란 띠 안내(왼쪽 글 + 오른쪽 그림) · 얼굴 원은 파란 기운.
    사장님: "기능은 살리되 다른 플랫폼처럼 보여야 해". 규칙 시험: scripts/rule-tabs-new-look.test.ts. 어두운 화면도 같은 파란 기운(위 어두운 줄보다 뒤에 둔다) */
 :global(html[data-app-theme="dark"]) :is(.card) { background: transparent; }
@@ -66,10 +66,16 @@
 /* 새 모양의 글자 · 단추 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로 */
 .screen { --tab-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --tab-fill: color-mix(in srgb, var(--ui-blue) 68%, black); }
 :global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-blue); }
-/* 친구 추가 하위 화면(/plan/people/add)은 예전 흰 카드 그대로 — 새 모양(선으로 나눈 구역)은 사람 탭 화면만 */
-.screen[data-friend-add] .card { background: var(--ui-card); border-radius: 21px; padding: 0 8px; border-top: 0; }
+/* 친구 요청 하위 화면(/plan/people/add) — 흰 바탕 위에 바로 놓는다(회색 바탕 위 흰 카드가 아니다 · 판 · 위 선 없음 — 사장님 2026-12-17 남은 화면 맞추기) */
+.screen[data-friend-add] .card { background: transparent; border-radius: 0; border-top: 0; padding: 0 8px; }
 /* 앱에서 본 흠(2026-12-16): 그림 없는 안내 띠(업무 가르치기 · 업무 지도)는 한 칸 — 글이 그림 칸으로 밀려 좁게 눌렸다 · 띠끼리 붙지 않게 사이 12 · 친구 구역도 다른 구역과 같은 왼끝 */
 .empty:not(:has(.emptyArt)) { grid-template-columns: minmax(0, 1fr); }
 .empty + .empty { margin-top: 12px; }
 .list > .empty { margin-top: 12px; }
 .screen[data-people] .card[data-friends] > :not(dialog) { padding-inline: 0; }
+/*
+ * 남은 화면 맞추기(사장님 2026-12-17 · 값 lib/look/rest-v2.json · 규칙 시험 scripts/rule-rest-v2.test.ts) — 사람 추가 시트 · 친구 요청 칸의 검정을 파랑으로:
+ *   [추가] · [친구 요청 보내기] = 납작한 파란 단추 48 r12 · 고른 묶음 = 파란 기운 + 파란 글 + 파란 테. 시트는 화면(.screen) 밖에 그려져 칸(.form)과 단추(.submit — 칸 밖에서도 쓰인다)가 파랑 값을 든다.
+ */
+.form, .submit { --rest-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-fill: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-on-fill: var(--ui-card); }
+:global(html[data-app-theme="dark"]) :is(.form, .submit) { --rest-accent: var(--ui-blue); --rest-fill: var(--ui-blue); --rest-on-fill: var(--ui-on-ink); }

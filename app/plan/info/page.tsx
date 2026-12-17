@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 
 /*
  * 약관·정책(예전 이름 '이용 안내') — 내 설정 하위 화면 틀(app/plan/my/SubScreen: ← 는 내 설정 · 가운데 제목 · 아래 탭 줄 없음).
+ * 흰 바탕 · 테두리 카드 · 파란 기운 알약(사장님 2026-12-17 남은 화면 맞추기 — 값 lib/look/frame-v2.json · 모양 PlanInfo.module.css). 문서 · 탭 · 글은 그대로다.
  * 2026-12-07 점검 C-27: 예전 틀(AppFrame)이라 내 설정에서 들어와도 아래에 옛 2칸 막대가 뜨고 ← 가 /plan 으로 갔다(규칙 시험 scripts/site-check-doors.test.ts).
  * 예전에는 레일의 이 항목이 /business-info로 나가서 자체 헤더와 '홈으로'가 있는
  * 바깥 페이지가 떴고, 작업하던 흐름에서 튕겨 나가는 느낌이었다.
@@ -60,7 +61,7 @@ export default async function PlanInfoPage({
 
   /* 문서 전환 알약(다섯 개) → 요약 · 시행일 → 행 카드(조항마다 한 행). 화면 제목은 틀(SubScreen) 하나 */
   return (
-    <SubScreen id="policy" title={POLICY_SCREEN_TITLE} tone="gray"><div className={styles.page}>
+    <SubScreen id="policy" title={POLICY_SCREEN_TITLE} tone="white"><div className={styles.page}>
       <nav className={styles.tabs} aria-label="약관·정책 문서">
         {DOCS.map((doc) => (
           <Link
@@ -79,8 +80,8 @@ export default async function PlanInfoPage({
       </div>
 
       {!readiness.ready ? (
-        <SettingsNote title={readiness.siteOpen ? "사이트는 정상 공개 중입니다." : "신고용 공개 정보를 준비하고 있습니다."}
-          description="통신판매업 신고번호 또는 면제 근거와 실제 운영 정보를 확인하기 전에는 유료 결제만 제한됩니다." />
+        <div className={styles.notice}><SettingsNote title={readiness.siteOpen ? "사이트는 정상 공개 중입니다." : "신고용 공개 정보를 준비하고 있습니다."}
+          description="통신판매업 신고번호 또는 면제 근거와 실제 운영 정보를 확인하기 전에는 유료 결제만 제한됩니다." /></div>
       ) : null}
 
       <SettingsSection id="info-doc" title={document.title}>

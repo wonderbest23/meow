@@ -48,7 +48,7 @@ export default function WorkMapScreen({ google, preview }: { google: boolean; pr
 
   const showConnect = !map || connect;
   const busy = phase.kind === "scanning";
-  return <SubScreen id="work-map" title={WORK_MAP_TEXT.title} tone="gray" back={{ href: "/plan/people", label: WORK_MAP_TEXT.back }}>
+  return <SubScreen id="work-map" title={WORK_MAP_TEXT.title} tone="white" back={{ href: "/plan/people", label: WORK_MAP_TEXT.back }}>
     <div className={styles.screen} data-work-map="" aria-busy={busy}>
       <p className={styles.status} role="status" data-work-map-status={phase.kind}>
         {phase.kind === "scanning" ? WORK_MAP_TEXT.scanning : phase.kind === "error" ? workMapError(phase.code) : phase.kind === "cleared" ? WORK_MAP_TEXT.cleared : ""}

@@ -742,27 +742,31 @@ const GAPS_SUB = first => [
   ["← 끝 → 첫 카드", "[data-my-back]", "bottom", first, "top", 21],
   ["좌우 16", "@view", "left", first, "left", 16],
 ];
+// 내 설정 › 얼마나 맡기실래요 = 2차 시안(사장님 2026-12-17 남은 화면 맞추기 — 우리가 정한 값 lib/look/sub-v2-rest-my.json seen. 예전 값은 참고 앱 '권한 설정' 실측 2-7-2: 회색 바탕 · 흰 카드 r33 · 요약 #FAFAFA r19 · 17/16. 소스 쪽 scripts/rule-sub-v2-rest-my.test.ts)
+//   흰 바탕 · 테두리 대표 카드 · 파란 기운 요약 · 아래 안내 회색 + 파란 링크. 막대 한 벌(판 40 · 손잡이 31 · 칸 점 5 · 채움 파랑)은 실측 그대로
+const RESTV2 = JSON.parse(readFileSync(new URL("../lib/look/sub-v2-rest-my.json", import.meta.url), "utf8")).seen, RL = RESTV2.level;
+const RESTBASE = JSON.parse(readFileSync(new URL("../lib/look/sub-v2-my.json", import.meta.url), "utf8")).seen;
 const MEASURED_AUTONOMY = [
-  ["회색 바탕", "[data-my-sub=autonomy]", { backgroundColor: C.page }],
-  ["단계 카드", "[data-my-autonomy-card]", { borderTopLeftRadius: "33px", backgroundColor: C.white, paddingTop: "24px", paddingBottom: "12px" }],
+  ["흰 바탕", "[data-my-sub=autonomy]", { backgroundColor: seenRgb(RESTV2.page) }],
+  ["단계 카드", "[data-my-autonomy-card]", { borderTopLeftRadius: RL.cardRadius, borderTopWidth: RL.cardBorder, backgroundColor: C.white, paddingTop: RL.cardPadTop, paddingBottom: RL.cardPadBottom }],
   ["슬라이더 판", "[data-my-autonomy-track]", { h: 40, pill: true, backgroundColor: C.cardLine }],
   ["슬라이더 채움", "[data-my-autonomy-fill]", { backgroundColor: C.blue }],
   ["손잡이", "[data-my-autonomy-thumb]", { w: 31, h: 31, backgroundColor: C.white }],
   ["칸 점", "[data-my-autonomy-dot]", { w: 5, h: 5 }],
   ["고른 칸 이름", "[data-autonomy-option][data-on]", { fontSize: "13px", fontWeight: "700", color: C.ink }],
   ["다른 칸 이름", "[data-autonomy-option]:not([data-on])", { fontSize: "13px", color: C.sliderSide }],
-  ["요약 카드", "[data-my-autonomy-summary]", { borderTopLeftRadius: "19px", backgroundColor: C.soft, paddingTop: "17px", paddingBottom: "18px", paddingLeft: "16px" }],
-  ["요약 제목", "[data-my-autonomy-summary] b", { fontSize: "17px", fontWeight: "700", color: C.ink }],
-  ["요약 설명", "[data-my-autonomy-summary] p", { fontSize: "16px", lineHeight: "19px", color: C.levelLine }],
-  ["아래 안내", "[data-my-autonomy-note]", { fontSize: "14px", color: C.levelNote }],
-  ["말로 조정 링크", "[data-my-autonomy-talk]", { color: C.levelLink, textDecorationLine: "underline" }],
+  ["요약 카드", "[data-my-autonomy-summary]", { borderTopLeftRadius: RL.summaryRadius, backgroundColor: seenRgb(RESTBASE.tint), paddingTop: RL.summaryPadTop, paddingBottom: RL.summaryPadBottom, paddingLeft: RL.summaryPadLeft }],
+  ["요약 제목", "[data-my-autonomy-summary] b", { fontSize: RL.summaryTitle, fontWeight: RL.summaryTitleWeight, color: C.ink }],
+  ["요약 설명", "[data-my-autonomy-summary] p", { fontSize: RL.summaryLine, lineHeight: RL.summaryLineHeight, color: seenRgb(RESTV2.sub) }],
+  ["아래 안내", "[data-my-autonomy-note]", { fontSize: RL.note, color: seenRgb(RESTV2.sub) }],
+  ["말로 조정 링크", "[data-my-autonomy-talk]", { color: seenRgb(RESTBASE.accent), fontWeight: RL.linkWeight, textDecorationLine: "underline" }],
 ];
 const GAPS_AUTONOMY = [
   ["슬라이더 → 칸 이름", "[data-my-autonomy-track]", "bottom", "[data-autonomy-option]", "top", 8],
   ["칸 이름 → 요약 카드", "[data-autonomy-option]", "bottom", "[data-my-autonomy-summary]", "top", 20],
-  ["카드 → 슬라이더 좌우 24", "[data-my-autonomy-card]", "left", "[data-my-autonomy-track]", "left", 24],
-  ["요약 제목 → 설명", "[data-my-autonomy-summary] b", "bottom", "[data-my-autonomy-summary] p", "top", 10],
-  ["단계 카드 → 아래 안내", "[data-my-autonomy-card]", "bottom", "[data-my-autonomy-note]", "top", 16],
+  ["카드 → 슬라이더 좌우(테두리 + 안쪽 + 막대 여백)", "[data-my-autonomy-card]", "left", "[data-my-autonomy-track]", "left", RL.sliderSide],
+  ["요약 제목 → 설명", "[data-my-autonomy-summary] b", "bottom", "[data-my-autonomy-summary] p", "top", RL.summaryGap],
+  ["단계 카드 → 아래 안내", "[data-my-autonomy-card]", "bottom", "[data-my-autonomy-note]", "top", RL.noteTop],
 ];
 // 내 설정 › 알림 = 2차 시안(사장님 2026-12-16 — 우리가 정한 값 lib/look/sub-v2-my.json seen. 참고 앱 실측 알약 68 · r34 · 아래 가운데 설명은 이 화면에서 쓰지 않는다. 소스 쪽 scripts/rule-sub-v2-my.test.ts)
 //   '알림 받기' = 파란 기운 대표 카드 · 나머지 = 묶음 이름 + 선으로 나눈 줄(바탕 없음 · 제목 아래 왼쪽 설명 · 파란 선 아이콘). 스위치(52×32 · 켜짐 색)는 실측 그대로

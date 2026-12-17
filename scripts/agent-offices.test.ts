@@ -169,8 +169,9 @@ assert.equal(screen.split("data-office-open").length - 1, 1, "카드의 단추�
 for (const text of [...screen.matchAll(/>([^<>{}\n]*[가-힣][^<>{}\n]*)</g), ...screen.matchAll(/["'`]([^"'`\n]*[가-힣][^"'`\n]*)["'`]/g)].map((match) => match[1])) {
   assert.doesNotMatch(text, /레시피|금고|vault|recipe|설명서|추천|최고|1위|습니다|합니다/i, `손님이 읽는 글 — ${text}`);
 }
-assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, "색은 --app-* 토큰만");
-for (const [, name] of css.matchAll(/var\(--([a-z-]+)/g)) assert.match(name, /^app-/);
+// 색은 토큰만 — 앱 공통(--app-*) · 새 화면 토큰(--ui-*) · 틀이 주는 강조색(--frame-*). 새 모양 값은 lib/look/frame-v2.json(사장님 2026-12-17 남은 화면 맞추기), scripts/rule-frame-v2.test.ts 가 본다
+assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, "색은 토큰만");
+for (const [, name] of css.matchAll(/var\(--([a-z-]+)/g)) assert.match(name, /^(?:app|ui|frame)-/, `--app-* · --ui-* · --frame-* 토큰이 아니다: --${name}`);
 assert.doesNotMatch(css, /outline:\s*(?:none|0)\b/); assert.match(css, /word-break:keep-all; overflow-wrap:anywhere;/);
 for (const [, size] of css.matchAll(/font-size:\s*([^;}]+)/g)) assert.ok(parseFloat(size) >= 0.8125, `글자가 13px 밑이다: ${size}`);
 

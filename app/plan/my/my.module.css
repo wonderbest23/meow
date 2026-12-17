@@ -242,7 +242,7 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 /*
  * ── 2차 시안(2026-12-16) — 알림 하위 화면(/plan/my/alerts). 사장님이 고른 2차 시안, 값은 우리가 정한 값(lib/look/sub-v2-my.json — 참고 앱 실측 아님).
  * '알림 받기'는 큰 대표 카드(.v2Hero), 나머지는 묶음 이름(.v2GroupLabel) + 선으로 나눈 줄(.v2List > .v2Row: 앞 선 아이콘 · 제목과 설명 · 오른쪽 스위치 또는 꺾쇠).
- * 파랑은 --ui-blue 하나 — 흰 바탕 글 · 아이콘은 짙게(--sub-accent), 어두운 화면에서는 --ui-blue 그대로. 위의 알약(.pill …)은 앱 잠금 · 개인정보 안내가 그대로 쓴다.
+ * 파랑은 --ui-blue 하나 — 흰 바탕 글 · 아이콘은 짙게(--sub-accent), 어두운 화면에서는 --ui-blue 그대로. 위의 알약(.pill …)은 앱 잠금 · 개인정보 안내가 쓰다가 2026-12-17(남은 화면 맞추기)에 이 덩어리의 부품으로 옮겼다(값은 남겨 둔다).
  * 하위 화면 틀(.sub …)과 스위치(.switch)는 그대로. 규칙 시험: scripts/rule-sub-v2-my.test.ts
  */
 .v2 { --sub-accent: color-mix(in srgb, var(--ui-blue) 68%, black); min-width: 0; }
@@ -269,3 +269,36 @@ a.v2Row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset
 .v2Notice:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .v2Value { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--sub-accent); font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .v2Value .v2Chev { color: var(--sub-accent); }
+
+/*
+ * ── 남은 화면 맞추기(2026-12-17) — AI 국외 이전 동의 · 앱 잠금 · 얼마나 맡기실래요 · 위젯 · 개인정보 안내 · 개인정보 › 앱 잠금. 사장님이 정한 우리 값(lib/look/sub-v2-rest-my.json — 참고 앱 실측 아님).
+ * 위 알림 덩어리(.v2 · .v2Hero · .v2List · .v2Row …)를 그대로 쓰고, 이 화면들에 새로 생긴 것만 덧붙인다: 테두리 대표 카드(.v2Card) · 저장 안내 한 줄(.v2Note) · 파란 단추(.v2Button)
+ *   · 단계 요약(.v2Summary) · 안내 줄(.v2Facts) · 위젯 미리 보기 카드(.v2Widget). 막대 한 벌(.slider · .track …)은 첫 대화와 같이 쓰니 건드리지 않는다.
+ * 규칙 시험: scripts/rule-sub-v2-rest-my.test.ts
+ */
+.v2Card { box-sizing: border-box; min-width: 0; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); color: var(--ui-ink); }
+.v2Note { margin: 12px 2px 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
+.v2Note:empty { display: none; }
+.v2Note[data-failed] { color: var(--app-danger); }
+.v2Button { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 0; padding: 0 20px; border: 0; border-radius: 999px; background: var(--sub-accent); color: var(--ui-card); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v2Button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+:global(html[data-app-theme="dark"]) .v2 .v2Button { background: var(--ui-blue); color: var(--ui-on-ink); }
+/* 얼마나 맡기실래요 — 막대 카드(테두리 1 + 안쪽 15 = 막대까지 24 그대로) · 파란 기운 요약 · 아래 안내와 파란 링크 */
+.v2LevelCard { padding: 24px 15px 15px; }
+.v2Summary { margin-top: 20px; padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+.v2Summary b { display: block; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 21px; }
+.v2Summary p { margin: 6px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.v2LevelNote { margin: 16px 2px 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
+.v2Link { display: inline-flex; align-items: center; min-height: 44px; color: var(--sub-accent); font-size: 14px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.v2Link:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 8px; }
+/* 개인정보 · 보안 안내 — 선으로 나눈 안내 줄(제목 + 설명) */
+.v2Facts { margin: 0; }
+.v2Facts > div { display: grid; align-content: center; gap: 3px; box-sizing: border-box; min-width: 0; min-height: 64px; padding: 12px 2px; }
+.v2Facts dt { color: var(--ui-ink); font-size: 16px; font-weight: 600; line-height: 21px; overflow-wrap: anywhere; }
+.v2Facts dd { margin: 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
+/* 위젯 — 미리 보기 카드(가운데) · 파란 단추 · 붙이는 순서 */
+.v2Widget { display: grid; justify-items: center; gap: 14px; padding-block: 24px 20px; text-align: center; }
+.v2Widget .widgetPreview { margin: 0; }
+.v2Widget > p { margin: 0; }
+.v2Widget :is(.widgetFace, .widgetChat, .widgetCall) { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--sub-accent); }
+.v2Steps { justify-self: stretch; margin: 0; padding-left: 22px; color: var(--ui-ink); font-size: 15px; line-height: 1.7; text-align: left; word-break: keep-all; }

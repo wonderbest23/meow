@@ -1,0 +1,111 @@
+{
+  "_": "내 설정 하위 화면 2차 시안 — 남은 화면(AI 국외 이전 동의 · 앱 잠금 · 얼마나 맡기실래요 · 위젯 · 연결 권한 · 공유 · 개인정보 안내 · 로그인된 기기 · 2단계 인증 · 운영자 화면 일곱). 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 바탕 · 파랑 · 연한 파란 기운 · 가는 선 · 묶음 이름 · 줄 값은 알림 · 계정 보호의 값 표(lib/look/sub-v2-my.json)를 그대로 읽고, 여기에는 이 화면들에 새로 생긴 값만 적는다. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-rest-my.test.ts 가 본다. 하위 화면 틀(← 단추 · 제목 · 좌우 16 · 단추 아래 21)은 그대로다.",
+  "base": "lib/look/sub-v2-my.json",
+  "tone": "white",
+  "screens": [
+    { "path": "app/plan/my/ai-consent", "id": "aiConsent" },
+    { "path": "app/plan/my/app-lock", "id": "appLock" },
+    { "path": "app/plan/my/autonomy", "id": "autonomy" },
+    { "path": "app/plan/my/widget", "id": "widget" },
+    { "path": "app/plan/my/privacy", "id": "privacy" },
+    { "path": "app/plan/my/lock", "id": "lock" },
+    { "path": "app/plan/my/connection-settings", "id": "connection-settings" },
+    { "path": "app/plan/my/connection-settings/[id]", "id": "connection-settings" },
+    { "path": "app/plan/my/protection/devices", "id": "login-devices" },
+    { "path": "app/plan/my/protection/two-factor", "id": "two-factor" },
+    { "path": "app/plan/my/account-security", "id": "account-security" },
+    { "path": "app/plan/my/activity", "id": "activity" },
+    { "path": "app/plan/my/app-prefs", "id": "app-prefs" },
+    { "path": "app/plan/my/character", "id": "character" },
+    { "path": "app/plan/my/social", "id": "social" },
+    { "path": "app/plan/my/vault-info", "id": "vault-info" }
+  ],
+  "card": {
+    "radius": "20px",
+    "border": "1px solid var(--ui-hair)",
+    "background": "var(--ui-card)",
+    "padding": "18px 16px"
+  },
+  "note": {
+    "size": "13px",
+    "color": "var(--ui-sub)",
+    "failed": "var(--app-danger)"
+  },
+  "button": {
+    "minHeight": "48px",
+    "radius": "999px",
+    "weight": "700",
+    "background": "var(--sub-accent)",
+    "color": "var(--ui-card)",
+    "darkBackground": "var(--ui-blue)",
+    "darkColor": "var(--ui-on-ink)"
+  },
+  "level": {
+    "cardPadding": "24px 15px 15px",
+    "summaryRadius": "16px",
+    "summaryTitle": "16px",
+    "summaryTitleWeight": "700",
+    "summaryLine": "14px",
+    "summaryLineHeight": "20px",
+    "summaryGap": "6px",
+    "summaryPadding": "14px 16px",
+    "note": "13px",
+    "noteTop": "16px",
+    "linkMinHeight": "44px",
+    "linkWeight": "600"
+  },
+  "facts": {
+    "title": "16px",
+    "titleWeight": "600",
+    "line": "13px",
+    "padding": "12px 2px"
+  },
+  "detail": {
+    "group": { "margin": "28px 0 4px", "label": "13px", "labelWeight": "700" },
+    "item": { "minHeight": "64px", "padding": "10px 2px", "title": "16px", "line": "13px", "value": "14px", "valueWeight": "600" },
+    "tile": { "size": "40px" },
+    "head": { "minHeight": "88px", "radius": "20px", "badge": "44px", "title": "18px", "titleWeight": "700" },
+    "count": { "radius": "12px", "value": "18px", "valueWeight": "700" },
+    "danger": { "minHeight": "52px", "radius": "16px", "color": "var(--app-danger)" },
+    "cut": { "minHeight": "44px", "minWidth": "44px" },
+    "more": { "minHeight": "44px", "radius": "999px" },
+    "step": { "title": "22px", "titleWeight": "700", "line": "14px" },
+    "qr": { "radius": "20px" },
+    "cta": { "minHeight": "56px", "radius": "999px", "weight": "700", "background": "var(--sub-fill)" }
+  },
+  "panel": {
+    "rowPadding": "0 2px",
+    "rowMinHeight": "64px",
+    "value": "13px",
+    "button": { "minHeight": "44px", "radius": "999px", "border": "1px solid var(--ui-hair)", "color": "var(--sub-accent)", "weight": "600" },
+    "submit": { "background": "var(--sub-accent)", "color": "var(--ui-card)", "weight": "700" },
+    "input": { "minHeight": "44px", "size": "16px" }
+  },
+  "seen": {
+    "_": "브라우저 화면 규칙(scripts/ui-rules.mjs · scripts/ui-rules-measured-values-2.mjs · scripts/ui-rules-safe-area.mjs)이 재는 계산된 값 — 색은 rgb 세 수",
+    "page": [255, 255, 255],
+    "sub": [127, 127, 127],
+    "level": {
+      "cardRadius": "20px",
+      "cardBorder": "1px",
+      "cardPadTop": "24px",
+      "cardPadBottom": "15px",
+      "sliderSide": 24,
+      "summaryRadius": "16px",
+      "summaryPadTop": "14px",
+      "summaryPadBottom": "14px",
+      "summaryPadLeft": "16px",
+      "summaryTitle": "16px",
+      "summaryTitleWeight": "700",
+      "summaryLine": "14px",
+      "summaryLineHeight": "20px",
+      "summaryGap": 6,
+      "note": "13px",
+      "noteTop": 16,
+      "linkWeight": "600"
+    },
+    "detail": {
+      "row": 64
+    }
+  }
+}

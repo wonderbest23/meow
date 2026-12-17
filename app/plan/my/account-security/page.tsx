@@ -18,7 +18,7 @@ export default async function AccountSecurityPage() {
   if (!gate.sees || !accountSecurityEnabled()) notFound();
   const ctx = await accountSecurityContext(gate.identity);
   const initial = accountSecurityScreen(await ctx.store.read(ctx.owner), await ctx.sessions.list(ctx.userId), ctx.sessionId, ctx.now);
-  return <SubScreen id="account-security" title="계정 보호" tone="gray">
+  return <SubScreen id="account-security" title="계정 보호" tone="white">
     <ActionPanel id="account-security" endpoint="/api/account-security" initial={initial} />
   </SubScreen>;
 }

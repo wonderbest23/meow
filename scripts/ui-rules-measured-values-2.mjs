@@ -2,7 +2,7 @@
  * 화면 규칙 — 실측 값 맞추기 2: 내 설정 · AI 국외 이전 동의(14 문서 3장 X-09 · X-17 · Y-42, 표 lib/talk/measured-values-2.json). 소스 쪽은 scripts/measured-values-2.test.ts.
  * 운영자 계정(syn-1)으로 열고 계산된 값(getComputedStyle · 상자)으로 잰다. 375 · 412px. 실제 AI 를 부르지 않는다(동의 기록만 바꿨다가 처음 상태로 되돌린다).
  *   X-17  내 설정 'AI 국외 이전 동의' 줄 = 다른 줄과 같은 줄(높이 같음 · 단추 없음) + 오른쪽 회색 값 15 #7D7D7D + › → /plan/my/ai-consent
- *         하위 화면 = 흰 카드 스위치 줄(제목 17 #000 · 설명 14 #7F7F7F · 왼 20 · 위 14 · 스위치 52)
+ *         하위 화면 = 2차 시안 대표 카드 스위치 줄(사장님 2026-12-17 남은 화면 맞추기 — 표 switchRow 의 설명 13 #7F7F7F · 안쪽 좌우 16 · 위 18 은 대입 값 · 제목은 대표 카드 값 lib/look/sub-v2-my.json seen.alerts(18 굵게) · 스위치 52)
  *   Y-42  꺼진 스위치 #DCDCDC · 켜진 스위치 #5693F0
  *   X-09  동의 시트 — 위 r32 · 아래 붙음 · 그림자 없음 · 막 30% · 손잡이 28×6(위 7) · 좌우 16 · 제목 21 굵게 · 설명 14 #7F7F7F · 이름 15 #7F7F7F / 값 16 #000
  *         단추 줄 반반 · 사이 8 · 44 — 왼 [동의하지 않음] #F4F4F4 / #DB1A1D · 오른 [동의하고 시작] #000 / #FFF 굵게
@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const V = JSON.parse(readFileSync(new URL("../lib/talk/measured-values-2.json", import.meta.url), "utf8"));
+const HERO = JSON.parse(readFileSync(new URL("../lib/look/sub-v2-my.json", import.meta.url), "utf8")).seen.alerts;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const near = (a, b, d = 0.6) => typeof a === "number" && Math.abs(a - b) <= d;
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255})`; };
@@ -48,7 +49,7 @@ async function switchScreen(page, base, at, where, violations) {
     const input = label.querySelector("input"), title = label.querySelector("span > span:first-child"), text = label.querySelector("span > span:last-child");
     return {
       checked: input?.checked ?? null, track: input ? cs(input).backgroundColor : null, width: input ? box(input).width : null,
-      padTop: parseFloat(cs(label).paddingTop), padLeft: parseFloat(cs(label).paddingLeft), right: input ? box(label).right - box(input).right : null,
+      padTop: parseFloat(cs(label).paddingTop), padLeft: parseFloat(cs(label).paddingLeft), right: input ? box(label).right - box(input).right - parseFloat(cs(label).borderRightWidth) : null,
       title: title ? { size: cs(title).fontSize, color: cs(title).color, weight: cs(title).fontWeight } : null,
       text: text ? { size: cs(text).fontSize, color: cs(text).color } : null,
       scroll: document.documentElement.scrollWidth,
@@ -57,8 +58,8 @@ async function switchScreen(page, base, at, where, violations) {
   const R = V.switchRow;
   if (!found) { violations.push(`${where} · X-17 동의 하위 화면에 스위치 줄이 없어요`); return null; }
   if (!near(found.width, V.switch.width) || flat(found.track) !== rgb(found.checked ? V.switch.on : V.switch.off)) violations.push(`${where} · Y-42 스위치(${found.checked ? "켜짐" : "꺼짐"}) ${found.track} · 폭 ${found.width} ≠ ${found.checked ? V.switch.on : V.switch.off} · 52`);
-  if (!near(found.padTop, R.padY) || !near(found.padLeft, R.padX) || !near(found.right ?? -1, R.padX)) violations.push(`${where} · X-17 스위치 줄 안쪽 위 ${found.padTop} · 왼 ${found.padLeft} · 스위치 오른 ${found.right} ≠ 14 · 20 · 20`);
-  if (!found.title || found.title.size !== `${R.title}px` || flat(found.title.color) !== rgb(R.titleColor) || found.title.weight !== "400") violations.push(`${where} · X-17 스위치 줄 제목 ${JSON.stringify(found.title)} ≠ ${R.title} · ${R.titleColor}`);
+  if (!near(found.padTop, R.padY) || !near(found.padLeft, R.padX) || !near(found.right ?? -1, R.padX)) violations.push(`${where} · X-17 스위치 줄 안쪽 위 ${found.padTop} · 왼 ${found.padLeft} · 스위치 오른 ${found.right} ≠ ${R.padY} · ${R.padX} · ${R.padX}`);
+  if (!found.title || found.title.size !== HERO.heroTitle || flat(found.title.color) !== rgb(R.titleColor) || found.title.weight !== HERO.heroTitleWeight) violations.push(`${where} · X-17 스위치 줄 제목 ${JSON.stringify(found.title)} ≠ ${HERO.heroTitle} ${HERO.heroTitleWeight} · ${R.titleColor}`);
   if (!found.text || found.text.size !== `${R.text}px` || flat(found.text.color) !== rgb(R.textColor)) violations.push(`${where} · X-17 스위치 줄 설명 ${JSON.stringify(found.text)} ≠ ${R.text} · ${R.textColor}`);
   if (found.scroll > at) violations.push(`${where} · 동의 하위 화면 가로 넘침(문서 폭 ${found.scroll}px)`);
   return found.checked;
