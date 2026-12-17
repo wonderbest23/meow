@@ -1,0 +1,117 @@
+{
+  "_": "남은 화면 맞추기 2 값 — 홈페이지 편집 화면(/plan/homepage 의 편집 도구 · 틀) · 볼 수 없는 공개 홈페이지 안내(/launch/주소 · 사장님 도메인) · PC 에서 약관 문서 · 계좌이체 안내의 바깥 바탕. 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 가는 선 · 그림자 없는 납작한 파란 단추 · 단순 안내 띠는 파란 기운(lib/look/rest-v2.json · frame-v2.json · legal-look.json 과 같은 색 체계). 미리보기 안에 그려지는 손님 홈페이지 자체(사장님 사업의 색 · 사진 · 그 안의 단추)는 대상이 아니다. 화면 CSS 가 이 값인지는 scripts/rule-leftover-look.test.ts 가 본다.",
+  "white": "var(--ui-card)",
+  "soft": "var(--ui-soft)",
+  "tint": "var(--left-tint)",
+  "tintValue": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "accent": "var(--left-accent)",
+  "accentValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
+  "accentDark": "var(--ui-blue)",
+  "fill": "var(--left-fill)",
+  "fillValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
+  "fillDark": "var(--ui-blue)",
+  "fillHover": "var(--left-fill-hover)",
+  "fillHoverValue": "color-mix(in srgb, var(--ui-blue) 58%, black)",
+  "fillHoverDark": "color-mix(in srgb, var(--ui-blue) 88%, black)",
+  "onFill": "var(--left-on-fill)",
+  "onFillValue": "var(--ui-card)",
+  "onFillDark": "var(--ui-on-ink)",
+  "hair": "1px solid var(--ui-hair)",
+  "hairColor": "var(--ui-hair)",
+  "ring": "inset 0 0 0 1px var(--ui-blue)",
+  "button": {
+    "radius": "12px",
+    "shadow": "none",
+    "weight": "700"
+  },
+  "homepage": {
+    "_": "app/plan/homepage/page.module.css · PublishedMenu.module.css · homepage-kit-dark.css",
+    "whitePanels": [
+      ".frameScroll",
+      ".payBar",
+      ".missing",
+      ".proScroll > .nextRow",
+      ".proPreview[data-view=\"mobile\"]",
+      ".page[data-studio-pro] :global(.hk-studio-settings)",
+      ".page.page :global(.hk-preview-body.hk-preview-phone)"
+    ],
+    "hairCards": [
+      ".payBar",
+      ".missing",
+      ".preview",
+      ".fsFloat",
+      ".fullscreenClose",
+      ".pill",
+      ".proPhone",
+      ".page.page :global(.hk-fold)",
+      ".page.page :global(.hk-card)",
+      ".page.page :global(.hk-preview)"
+    ],
+    "flatButtons": [
+      ".builderOpen",
+      ".nextCare",
+      ".page.page :global(.hk-actions .hk-primary:not([data-done]))",
+      ".page.page :global(.hk-mock-actions .hk-mock-edit)"
+    ],
+    "flatDots": [
+      ".page.page :global(.hk-step-no)",
+      ".page.page :global(.hk-leads li:not([data-handled]) i)"
+    ],
+    "picked": [
+      ".page.page :global(.hk-view-switch button.on)",
+      ".page.page :global(.hk-contact-methods label.on)"
+    ],
+    "tintNotes": [
+      ".aiFillNotice",
+      ".page.page :global(.hk-switch-note)",
+      ".page.page :global(.hk-inquiries-link)"
+    ],
+    "warn": {
+      "_": "주의 · 오류 띠(저장이 막힘 · AI 수정 횟수 모자람)는 파랑으로 바꾸지 않는다 — 의미 구분",
+      "selector": ".aiFillNotice[data-tone=\"warn\"]",
+      "background": "var(--app-warning-bg)",
+      "color": "var(--app-warning)"
+    },
+    "menu": ".menu",
+    "notices": {
+      "_": "안내 띠 수(app/plan/homepage/HomepageScreen.tsx) — 전체 · 그 가운데 주의 띠",
+      "all": 4,
+      "warn": 2
+    }
+  },
+  "missing": {
+    "_": "볼 수 없는 공개 홈페이지 안내 — /launch 와 사장님 도메인이 같은 컴포넌트 하나를 쓴다",
+    "shared": "../../customer-site/not-found",
+    "exit": "https://oneulstart.com/",
+    "keys": [
+      "site.missing.title",
+      "site.missing.line",
+      "site.missing.home"
+    ]
+  },
+  "shell": {
+    "_": "PC 휴대폰 틀의 바깥 바탕(lib/client/phone-frame.ts) — 늘 밝은 화면인 공개 문서는 기기가 어두운 모드여도 앱 화면(기본 라이트)과 같은 밝은 바깥 바탕",
+    "paper": "var(--paper,#f6f5ff)",
+    "light": [
+      "/terms",
+      "/privacy",
+      "/refund",
+      "/business-info",
+      "/ai-notice",
+      "/account-deletion",
+      "/payment/transfer",
+      "/payment/transfer?orderId=o1"
+    ],
+    "untouched": [
+      "/",
+      "/plan",
+      "/plan/settings",
+      "/plan/info",
+      "/account",
+      "/account/second-factor",
+      "/terms-old",
+      "/payment",
+      "/pricing"
+    ]
+  }
+}

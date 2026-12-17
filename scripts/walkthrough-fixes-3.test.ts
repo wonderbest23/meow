@@ -75,7 +75,14 @@ ok(() => {
   assert.match(page, /<div className="manual-payment-actions">\{orderId && <Link[^>]*>로그인하기<ChevronRight \/><\/Link>\}<Link href="\/">홈으로<ChevronRight \/><\/Link><\/div>/);
 });
 // 6 볼 수 없는 공개 홈페이지에도 갈 곳 하나
-ok(() => { assert.match(read("app/launch/[slug]/not-found.tsx"), /<div className=\{`\$\{styles\.actions\} \$\{styles\.single\}`\}><a className=\{styles\.secondary\} href=\{HOMEPAGE_MISSING_EXIT\}>오늘창업 홈으로<ChevronRight/); });
+// (2026-12-17 남은 화면 맞추기) /launch 안내는 사장님 도메인 안내(app/customer-site/not-found.tsx)와 같은 컴포넌트 하나를 쓴다 — 갈 곳 하나는 그 컴포넌트에서 본다
+ok(() => {
+  assert.match(read("app/launch/[slug]/not-found.tsx"), /^export \{ default \} from "\.\.\/\.\.\/customer-site\/not-found";$/m);
+  const shared = read("app/customer-site/not-found.tsx");
+  assert.match(shared, /<div className=\{styles\.actions\}><AppButton variant="primary" as="a" href=\{HOMEPAGE_MISSING_EXIT\}>\{t\("ko", "site\.missing\.home"\)\}<ChevronRight/);
+  assert.match(shared, /const HOMEPAGE_MISSING_EXIT = "https:\/\/oneulstart\.com\/";/);
+  assert.equal((shared.match(/href=/g) ?? []).length, 1);
+});
 // 7 '사업계획서 만들기'는 휴대폰에서만 줄 너비
 ok(() => {
   const css = read("app/plan/chat/intake.module.css");

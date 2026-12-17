@@ -35,6 +35,13 @@ export const PHONE_FRAME_HOSTS = "^(www\\.)?oneulstart\\.com$|^localhost$|^127\\
 /** 휴대폰 · 우리 앱 — 가로로 돌려 폭이 넓어져도 틀을 그리지 않는다 */
 export const PHONE_FRAME_MOBILE_UA = "Mobi|iPhone|iPod|OneulstartApp";
 
+/**
+ * 늘 밝은 화면 — 약관 문서(.platform-legal-page) · 계좌이체 안내(.manual-payment-page) · 계정 삭제 안내. 이 화면들은 테마 표식(html[data-app-theme])을 붙이지 않고 늘 흰 화면이다.
+ * 표식이 없으면 틀 바깥 바탕이 기기의 어두운 모드를 따라가(거의 검정) 앱 화면(기본 라이트 — 연보라 바깥 바탕)과 달랐다(사장님 2026-12-17 남은 화면 맞추기).
+ * 이 주소에서는 바깥 틀에 '밝은 화면'이라고 알린다 — 앱 화면과 같은 바깥 바탕. 첫 화면 등 다른 공개 화면은 그대로다. 규칙 시험: scripts/rule-leftover-look.test.ts L10 · scripts/phone-frame.test.ts
+ */
+export const PHONE_FRAME_LIGHT = "^/(terms|privacy|refund|business-info|ai-notice|account-deletion|payment/transfer)(/|$)";
+
 const SHELL_CSS = [
   "html[data-phone-shell],html[data-phone-shell] body{height:100%;margin:0;overflow:hidden;background:var(--paper,#f6f5ff)}",
   "#phone-shell{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper,#f6f5ff)}",
@@ -61,6 +68,7 @@ export const PHONE_FRAME_BOOT_SCRIPT = `(function(w,d){try{
 var NAME=${JSON.stringify(PHONE_FRAME_NAME)},MIN=${PHONE_FRAME_MIN_WIDTH},loc=w.location,root=d.documentElement;
 var skip=new RegExp(${JSON.stringify(PHONE_FRAME_SKIP)}).test(loc.pathname)||(loc.pathname==="/"&&w.sessionStorage&&w.sessionStorage.getItem(${JSON.stringify(PHONE_FRAME_WIDE_HOME)})==="1");
 var here=function(){return loc.pathname+loc.search+loc.hash};
+var light=new RegExp(${JSON.stringify(PHONE_FRAME_LIGHT)});
 w.__oneulPhoneFrame="off";
 var inner=false;
 try{inner=w.name===NAME&&w.parent!==w&&w.parent===w.top&&w.parent.document.documentElement.getAttribute("data-phone-shell")==="1"}catch(e){}
@@ -74,7 +82,7 @@ if(inner){
     var tl=top.location,u=here();
     if(tl.pathname+tl.search+tl.hash!==u)top.history.replaceState(top.history.state,"",u);
     if(d.title&&top.document.title!==d.title)top.document.title=d.title;
-    var theme=root.getAttribute("data-app-theme"),outer=top.document.documentElement;
+    var theme=light.test(loc.pathname)?"light":root.getAttribute("data-app-theme"),outer=top.document.documentElement;
     if(theme){if(outer.getAttribute("data-app-theme")!==theme)outer.setAttribute("data-app-theme",theme)}else if(outer.hasAttribute("data-app-theme"))outer.removeAttribute("data-app-theme");
   }catch(e){}};
   ["pushState","replaceState"].forEach(function(k){var orig=w.history[k];w.history[k]=function(){var r=orig.apply(this,arguments);sync();return r}});
@@ -95,6 +103,7 @@ var wide=function(){return (w.innerWidth||root.clientWidth||(w.screen&&w.screen.
 if(!wide()){var timer;w.addEventListener("resize",function(){clearTimeout(timer);timer=setTimeout(function(){if(wide())loc.reload()},300)});return}
 w.__oneulPhoneFrame="shell";
 root.setAttribute("data-phone-shell","1");
+if(light.test(loc.pathname))root.setAttribute("data-app-theme","light");
 d.write('<plaintext id="phone-shell-rest" hidden style="display:none">');
 if(!d.body)root.appendChild(d.createElement("body"));
 var style=d.createElement("style");style.textContent=${JSON.stringify(SHELL_CSS)};(d.head||root).appendChild(style);

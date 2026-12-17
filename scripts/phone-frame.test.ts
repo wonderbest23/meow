@@ -198,6 +198,33 @@ assert.equal(boot(fakeWindow({ url: "https://my-shop.co.kr/", width: 1440 })).mo
   assert.equal(shell.root.attrs["data-app-theme"], "dark", "다크 모드를 바깥 틀에 알린다");
 }
 {
+  // 늘 밝은 화면(약관 문서 · 계좌이체 안내 · 계정 삭제 안내 — 테마 표식을 붙이지 않는다)은 바깥 틀에 '밝은 화면'이라고 알린다.
+  // 알리지 않으면 바깥 바탕이 기기의 어두운 모드를 따라가 앱 화면(기본 라이트)과 달랐다(사장님 2026-12-17 남은 화면 맞추기 — 값 lib/look/leftover-look.json).
+  const LOOK = JSON.parse(read("lib/look/leftover-look.json")) as { shell: { light: string[]; untouched: string[] } };
+  for (const path of LOOK.shell.light) {
+    const top = fakeWindow({ url: `https://oneulstart.com${path}`, width: 1440 });
+    assert.equal(boot(top).mode, "shell", `${path}: 틀을 그린다`);
+    assert.equal(top.root.attrs["data-app-theme"], "light", `${path}: 틀 문서가 뜨자마자 밝은 바깥 바탕`);
+    const shell = fakeWindow({ url: `https://oneulstart.com${path}`, width: 1440, shellMarked: true });
+    const inner = fakeWindow({ url: `https://oneulstart.com${path}`, width: 428, name: PHONE_FRAME_NAME, parent: shell });
+    inner.root.attrs["data-app-theme"] = "dark"; // 앱 화면에서 넘어와 표식이 남아 있어도 이 화면은 흰 화면이다
+    boot(inner);
+    assert.equal(shell.root.attrs["data-app-theme"], "light", `${path}: 안쪽 화면이 바깥 틀에 밝은 화면이라고 알린다`);
+    // 다른 화면으로 넘어가면 그 화면의 값으로 돌아간다(표식이 없는 첫 화면이면 표식을 걷는다)
+    delete inner.root.attrs["data-app-theme"];
+    (inner.win.history as { pushState: (s: unknown, t: string, u: string) => void }).pushState(null, "", "/");
+    assert.ok(!("data-app-theme" in shell.root.attrs), `${path} → /: 첫 화면은 예전 그대로(표식 없음)`);
+  }
+  for (const path of LOOK.shell.untouched) {
+    const top = fakeWindow({ url: `https://oneulstart.com${path}`, width: 1440 });
+    boot(top);
+    assert.ok(!("data-app-theme" in top.root.attrs), `${path}: 틀 문서는 테마를 정하지 않는다(예전 그대로)`);
+    const shell = fakeWindow({ url: `https://oneulstart.com${path}`, width: 1440, shellMarked: true });
+    boot(fakeWindow({ url: `https://oneulstart.com${path}`, width: 428, name: PHONE_FRAME_NAME, parent: shell }));
+    assert.ok(!("data-app-theme" in shell.root.attrs), `${path}: 표식이 없는 화면은 바깥 틀도 그대로`);
+  }
+}
+{
   // 새로 불러온 안쪽 문서(전체 이동)는 뜨자마자 바깥 주소를 맞춘다
   const shell = fakeWindow({ url: "https://oneulstart.com/", width: 1440, shellMarked: true });
   boot(fakeWindow({ url: "https://oneulstart.com/plan/pay/result?orderId=o1", width: 428, name: PHONE_FRAME_NAME, parent: shell }));

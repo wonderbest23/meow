@@ -191,10 +191,11 @@ rule("R6 손님 홈페이지 없음(/customer-site) — 흰 바탕 · [오늘창
   assert.match(view, /<AppButton variant="primary" as="a" href=\{HOMEPAGE_MISSING_EXIT\}>\{t\("ko", "site\.missing\.home"\)\}<ChevronRight size=\{18\} aria-hidden="true" \/><\/AppButton>/);
   assert.match(view, /const HOMEPAGE_MISSING_EXIT = "https:\/\/oneulstart\.com\/";/);
   assert.match(view, /<h1 id="launch-not-found-title" className=\{styles\.title\}>\{t\("ko", "site\.missing\.title"\)\}<\/h1>/);
-  // 글은 /launch 의 같은 안내와 같은 글(글자 그대로)
+  // 글은 /launch 의 같은 안내와 같은 글 — (2026-12-17 남은 화면 맞추기 2) /launch 가 이 컴포넌트를 그대로 내보내 글 · 모양 · 주소가 하나다
   const launch = text("app/launch/[slug]/not-found.tsx");
+  assert.match(launch, /^export \{ default \} from "\.\.\/\.\.\/customer-site\/not-found";$/m, "/launch 안내와 같은 컴포넌트");
   for (const key of ["site.missing.title", "site.missing.line", "site.missing.home"] as const) {
-    assert.ok(launch.includes(ko[key]), `${key}: /launch 안내와 같은 글`);
+    assert.ok(view.includes(`t("ko", "${key}")`) && ko[key]?.trim(), `${key}: /launch 안내와 같은 글`);
     for (const [name, catalog] of [["en", en], ["ja", ja], ["zh", zh], ["vi", vi]] as const) assert.ok(catalog[key]?.trim(), `${name}: ${key}`);
   }
   assert.match(text("app/customer-site/page.tsx"), /if \(!published\) notFound\(\);/);

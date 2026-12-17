@@ -1,10 +1,12 @@
 /* 머리줄 '공개됨' — 끝난 상태라 보조 단추(공통 버튼 secondary)로 두고, 누르면 메뉴가 열린다 */
+/* 메뉴 판은 새 모양(2026-12-17 남은 화면 맞추기 · lib/look/leftover-look.json): 흰 판 · 가는 선 · 그림자 없음. 규칙 시험 scripts/rule-leftover-look.test.ts L1 · L3 */
 
-.menu { position:fixed; z-index:1000; display:grid; gap:2px; width:max-content; min-width:200px; max-width:calc(100vw - 32px); padding:6px; border:1px solid var(--app-line); border-radius:12px; background:var(--app-surface); box-shadow:0 12px 32px rgba(16,24,40,.14); animation:menuRise .14s ease-out; }
+/* 메뉴는 화면 밖(document.body)에 그려진다 — 색 토큰(--ui-* · --app-*)은 PublishedMenu.tsx 가 theme.tokens 로 입힌다(scripts/portal-tokens.test.ts) */
+.menu { position:fixed; z-index:1000; display:grid; gap:2px; width:max-content; min-width:200px; max-width:calc(100vw - 32px); padding:6px; border:1px solid var(--ui-hair); border-radius:12px; background:var(--ui-card); animation:menuRise .14s ease-out; }
 .menu button { display:flex; align-items:center; gap:10px; width:100%; min-height:36px; padding:0 12px; border:0; border-radius:8px; background:transparent; color:var(--app-body); font:inherit; font-size:.875rem; font-weight:600; text-align:left; white-space:nowrap; cursor:pointer; }
 .menu button svg { flex:none; color:var(--app-muted); }
-.menu button:is(:hover, :focus-visible) { background:var(--app-raised); outline:none; }
-.menu .danger { margin-top:4px; border-top:1px solid var(--app-line); border-radius:0 0 8px 8px; color:var(--app-danger); }
+.menu button:is(:hover, :focus-visible) { background:var(--ui-soft); outline:none; }
+.menu .danger { margin-top:4px; border-top:1px solid var(--ui-hair); border-radius:0 0 8px 8px; color:var(--app-danger); }
 .menu .danger svg { color:currentColor; }
 
 /* 휴대폰은 누르는 자리 44px */

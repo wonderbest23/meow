@@ -1,54 +1,57 @@
 /*
- * 공개 범위 단계 화면 · '자세히' 시트 — 참고 앱 실측(명세 10 §12-4 · 원본 캡처 12-4-d · e 를 픽셀로 잰 값, 1dp = 1px).
- * 화면 틀(회색 #F7F7F7 · ← 원 · 가운데 제목 · 단추 아래 21)은 내 설정 하위 화면 부품(app/plan/my/my.module.css .sub).
- *   카드  흰 r27 · 좌우 16(화면 안쪽) · 안쪽 위 18 · 좌우 20 · 아래 15 · 제목 17 #000 · 설명 14 #7F7F7F(줄 17 · 제목 아래 5)
- *   단계 줄 69(캡처의 줄 간격 69.3 — 명세 글의 59 는 글자 묶음 높이) · 설명 아래 11 · 라디오 20(안 고름 테두리 1 #B2B2B2 / 고름 검정 + 흰 ✓)
- *         라디오 → 점 18 · 점 10(이름 줄 위에서 6) → 이름 10 · 이름 17 #000 · 한 줄 14 #7F7F7F(이름 아래 5) · 오른쪽 '자세히' 13 #7F7F7F
+ * 공개 범위 단계 화면 · '자세히' 시트 — 크기 · 간격은 참고 앱 실측(명세 10 §12-4 · 원본 캡처 12-4-d · e 를 픽셀로 잰 값, 1dp = 1px).
+ * 화면 틀(← 원 · 가운데 제목 · 단추 아래 21)은 내 설정 하위 화면 부품(app/plan/my/my.module.css .sub).
+ *   카드  r27 · 좌우 16(화면 안쪽) · 안쪽 위 18 · 좌우 20 · 아래 15 · 제목 17 · 설명 14(줄 17 · 제목 아래 5)
+ *   단계 줄 69(캡처의 줄 간격 69.3 — 명세 글의 59 는 글자 묶음 높이) · 설명 아래 11 · 라디오 20
+ *         라디오 → 점 18 · 점 10(이름 줄 위에서 6) → 이름 10 · 이름 17 · 한 줄 14(이름 아래 5) · 오른쪽 '자세히' 13
  *   시트  공용 아래 시트(components/talk-sheet.module.css — 막 · 위 모서리 32 · 손잡이) 안:
- *         ‹ · 점 12 + 단계 이름 19 굵게 · › (단추 44 · 좌우 20, 손잡이 아래 16 · 양 끝 단계에서 흐림) · 설명 16 #545454(줄 23 · 왼쪽 27 · 위 22)
- *         예시 라벨 14 #707070(왼쪽 41 · 설명 아래 46) · 예시 상자 #FAFAFA r24 좌우 20 안쪽 14(라벨 아래 10)
- *         말풍선 16 #000(줄 21 · 안쪽 8 12 · 알약) — 상대 #EBEBEB 왼쪽 / 내 AI #E6EEF9 오른쪽 · 얼굴 22(말풍선과 6, 아래 맞춤) · 말풍선 사이 8
- *         검정 단추 63 · 좌우 20 · 흰 굵은 글 17 · 예시 상자 아래 44
+ *         ‹ · 점 12 + 단계 이름 19 굵게 · › (단추 44 · 좌우 20, 손잡이 아래 16 · 양 끝 단계에서 흐림) · 설명 16(줄 23 · 왼쪽 27 · 위 22)
+ *         예시 라벨 14(왼쪽 41 · 설명 아래 46) · 예시 상자 r24 좌우 20 안쪽 14(라벨 아래 10)
+ *         말풍선 16(줄 21 · 안쪽 8 12 · 알약) — 상대 왼쪽 / 내 AI 오른쪽 · 얼굴 22(말풍선과 6, 아래 맞춤) · 말풍선 사이 8
+ *         단추 63 · 좌우 20 · 굵은 글 17 · 예시 상자 아래 44
+ * 색 · 단추 모양은 사람 탭의 새 모양(사장님 2026-12-17 남은 화면 맞추기 — 우리 값 lib/look/rest-v2.json person, 참고 앱 값이 아니다):
+ *   흰 바탕 위 가는 선 카드(회색 바탕 위 흰 카드 아님) · 고른 단계 = 파란 기운 + 파란 테 + 파란 이름 + 파란 라디오 · [이 단계로 고르기] = 그림자 없는 납작한 파란 단추(모서리 12)
+ *   · 예시 상자 = 가는 선 테두리 · 내 AI 말풍선 = 파란 기운. 색은 모두 토큰(--ui-*)이라 어두운 화면은 파랑 값 셋만 덮는다. 규칙 시험: scripts/rule-person-v2.test.ts
+ *   단계 줄은 좌우로 8 넓혀(바깥 -8 · 안쪽 8 — 안의 것 자리는 그대로) 고른 줄의 파란 기운이 글에 붙지 않게 한다. '자세히' 는 누르는 자리 44.
  * 실측 없는 값: 말풍선 최대 너비(75%) · 시트 손잡이 위치(공용 시트 값 9 — 캡처 7).
  */
-.card { margin: 0; padding: 18px 20px 15px; border-radius: 27px; background: #ffffff; }
-.title { margin: 0; color: #000000; font-size: 17px; font-weight: 400; line-height: 22px; }
-.desc { margin: 5px 0 0; color: #7f7f7f; font-size: 14px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+.screen { --rest-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-fill: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-on-fill: var(--ui-card); }
+.card { margin: 0; padding: 18px 20px 15px; border: 1px solid var(--ui-hair); border-radius: 27px; background: var(--ui-card); }
+.title { margin: 0; color: var(--ui-ink); font-size: 17px; font-weight: 400; line-height: 22px; }
+.desc { margin: 5px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 .rows { display: grid; margin-top: 11px; }
-.row { display: flex; align-items: center; min-height: 69px; color: #000000; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.row:focus-visible { outline: 2px solid #000000; outline-offset: 2px; border-radius: 12px; }
-.radio { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid #b2b2b2; border-radius: 50%; background: #ffffff; color: #ffffff; }
-.row[aria-checked=true] .radio { border-color: #000000; background: #000000; }
+.row { display: flex; align-items: center; min-height: 69px; margin: 0 -8px; padding: 0 8px; border-radius: 12px; color: var(--ui-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.row[aria-checked=true] { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); box-shadow: inset 0 0 0 1px var(--ui-blue); }
+.row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.radio { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--ui-faint); border-radius: 50%; background: var(--ui-card); color: var(--rest-on-fill); }
+.row[aria-checked=true] .radio { border-color: var(--rest-fill); background: var(--rest-fill); }
 .radio svg { width: 13px; height: 13px; }
 .body { display: flex; flex: 1; align-items: flex-start; gap: 10px; min-width: 0; margin-left: 18px; }
 .dotsCell { display: flex; flex: none; margin-top: 6px; }
 .text { display: grid; min-width: 0; }
-.name { color: #000000; font-size: 17px; line-height: 22px; }
-.sub { margin-top: 5px; color: #7f7f7f; font-size: 14px; line-height: 17px; word-break: keep-all; }
-.more { flex: none; margin: 0 0 0 8px; padding: 12px 0 12px 8px; border: 0; background: none; color: #7f7f7f; font-family: inherit; font-size: 13px; line-height: 16px; cursor: pointer; }
+.name { color: var(--ui-ink); font-size: 17px; line-height: 22px; }
+.row[aria-checked=true] .name { color: var(--rest-accent); }
+.sub { margin-top: 5px; color: var(--ui-sub); font-size: 14px; line-height: 17px; word-break: keep-all; }
+.more { flex: none; min-width: 44px; min-height: 44px; margin: 0 0 0 8px; padding: 12px 0 12px 8px; border: 0; background: none; color: var(--ui-sub); font-family: inherit; font-size: 13px; line-height: 16px; text-align: right; cursor: pointer; }
+.more:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 12px; }
 .sheetHead { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin: 16px 4px 0; }
-.step { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #000000; cursor: pointer; }
-.step:disabled { color: #d0d0d0; cursor: default; }
+.step { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--ui-ink); cursor: pointer; }
+.step:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 12px; }
+.step:disabled { color: var(--ui-faint); cursor: default; }
 .step svg { width: 20px; height: 20px; }
-.sheetTitle { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; margin: 0; color: #000000; font-size: 19px; font-weight: 700; line-height: 24px; white-space: nowrap; }
-.sheetDesc { margin: 22px 0 0; padding: 0 11px; color: #545454; font-size: 16px; line-height: 23px; word-break: keep-all; overflow-wrap: anywhere; }
-.exampleLabel { margin: 46px 0 0; padding: 0 25px; color: #707070; font-size: 14px; line-height: 18px; }
-.examples { display: grid; gap: 8px; margin: 0 4px; margin-top: 10px; padding: 14px; border-radius: 24px; background: #fafafa; }
+.sheetTitle { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; margin: 0; color: var(--ui-ink); font-size: 19px; font-weight: 700; line-height: 24px; white-space: nowrap; }
+.sheetDesc { margin: 22px 0 0; padding: 0 11px; color: var(--ui-icon); font-size: 16px; line-height: 23px; word-break: keep-all; overflow-wrap: anywhere; }
+.exampleLabel { margin: 46px 0 0; padding: 0 25px; color: var(--ui-sub); font-size: 14px; line-height: 18px; }
+.examples { display: grid; gap: 8px; box-sizing: border-box; margin: 0 4px; margin-top: 10px; padding: 14px; border: 1px solid var(--ui-hair); border-radius: 24px; background: var(--ui-card); }
 .say { display: flex; align-items: flex-end; gap: 6px; }
 .say[data-side=mine] { justify-content: flex-end; }
-.bubble { max-width: 75%; margin: 0; padding: 8px 12px; border-radius: 18.5px; color: #000000; font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
-.bubble[data-side=them] { background: #ebebeb; }
-.bubble[data-side=mine] { background: #e6eef9; }
-.mini { display: grid; flex: none; place-items: center; overflow: hidden; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; background: #f4f4f4; color: #4c4c4c; font-size: 10px; font-weight: 700; }
+.bubble { max-width: 75%; margin: 0; padding: 8px 12px; border-radius: 18.5px; color: var(--ui-ink); font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
+.bubble[data-side=them] { background: var(--ui-chip); }
+.bubble[data-side=mine] { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+.mini { display: grid; flex: none; place-items: center; overflow: hidden; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; background: var(--ui-chip); color: var(--ui-icon); font-size: 10px; font-weight: 700; }
 .mini img { width: 22px; height: 22px; object-fit: cover; }
-.pick { display: block; box-sizing: border-box; width: calc(100% - 8px); height: 63px; margin: 44px 4px 0; padding: 0 16px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font-family: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
-.pick:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+.pick { display: block; box-sizing: border-box; width: calc(100% - 8px); height: 63px; margin: 44px 4px 0; padding: 0 16px; border: 0; border-radius: 12px; background: var(--rest-fill); color: var(--rest-on-fill); font-family: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.pick:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 
-/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
-:global(html[data-app-theme="dark"]) :is(.title, .row, .name, .step, .sheetTitle, .bubble) { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) :is(.desc, .sub, .more, .sheetDesc, .exampleLabel) { color: var(--ui-sub); }
-:global(html[data-app-theme="dark"]) :is(.card, .radio) { background: var(--ui-card); }
-:global(html[data-app-theme="dark"]) :is(.examples, .mini, .bubble[data-side=them]) { background: var(--ui-chip); }
-:global(html[data-app-theme="dark"]) :is(.bubble[data-side=mine]) { background: rgb(116 157 247 / .24); }
-:global(html[data-app-theme="dark"]) :is(.mini) { color: var(--ui-icon); }
-:global(html[data-app-theme="dark"]) .row[aria-checked=true] .radio, :global(html[data-app-theme="dark"]) :is(.pick) { border-color: var(--ui-ink); background: var(--ui-ink); color: var(--ui-on-ink); }
+/* 어두운 화면 — 색은 모두 토큰이라 파랑 값 셋만 덮는다(파란 채움 위 글은 짙게 — 대비) */
+:global(html[data-app-theme="dark"]) .screen { --rest-accent: var(--ui-blue); --rest-fill: var(--ui-blue); --rest-on-fill: var(--ui-on-ink); }
