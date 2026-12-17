@@ -15,7 +15,9 @@ import { BUSINESS_TEMPLATE_PROFILES } from "../../../lib/landing/brainwave/busin
 import { LandingBlocksRenderer } from "../../../components/landing-blocks";
 import { createLandingPageData } from "../../../lib/landing/page-data";
 import { sampleHomepageDraft } from "../../../lib/landing/sample-homepage";
-import { aiFillLanded, aiFillMark, needsAutoAiFill } from "../../../lib/landing/ai-fill-auto";
+import { aiFillLanded, aiFillMark, aiPhotosLanded, aiPhotosMark, needsAutoAiFill, wantsAiPhotos } from "../../../lib/landing/ai-fill-auto";
+import { showAiPhotoRedo, usedAiPhotoCount } from "../../../lib/landing/ai-photo-notice";
+import { useT } from "../../../lib/i18n/client";
 import { landingSlugAfterRename, landingSlugIssue, type LandingDraft, type LandingSiteRecord } from "../../../lib/landing/domain";
 import { hydrateFromServer, activePlan, lastHydrationFailed, loadState, isSamplePlan, planOwnerEpoch, renameBusiness, sampleDocs, setActivePlan, subscribePlanOwnerChange } from "../../../lib/plan-builder/plan-store";
 import { LANDING_LOGIN_REQUIRED, LANDING_LOGIN_MESSAGE, LandingSaveError, persistLandingDraft } from "../../../lib/landing/save-client";
@@ -142,6 +144,56 @@ export function HomepageScreen() {
   const [aiFilling, setAiFilling] = useState(false);
   /* 처음 저절로 채우기(AI)가 실패했을 때 — 조용히 넘어가면 사장님은 계획서 답이 그대로 들어간 줄 몰랐다. 한 줄로 알리고 다시 채우기를 둔다(저절로 다시 돌리지 않는다) */
   const [aiFillFailed, setAiFillFailed] = useState(false);
+  /*
+   * 사진 · 로고 AI 만들기(HOMEPAGE_AI_PHOTOS_ENABLED — 운영 기본 꺼짐). 꺼져 있으면 서버가 photosAvailable 을 true 로 주지 않아 아래 상태가 처음 값 그대로이고,
+   * 이 화면은 사진 만들기 주소를 한 번도 부르지 않는다(안내 줄 · 단추도 그리지 않는다). 규칙 시험: scripts/landing-ai-photos-route.test.ts ⑤
+   */
+  const tr = useT();
+  const [aiPhotosAvailable, setAiPhotosAvailable] = useState(false);
+  /* 오늘 남은 횟수 — 서버가 알려 주기 전에는 모른다(null) */
+  const [aiPhotosRemaining, setAiPhotosRemaining] = useState<number | null>(null);
+  const [aiPhotosRunning, setAiPhotosRunning] = useState(false);
+  /* 공개 확인을 이미 받은 생성 사진 묶음(기록 시각 + 장수) — 같은 사진으로 공개할 때마다 되묻지 않는다 */
+  const aiPhotosAcked = useRef("");
+  /*
+   * 사진 만들기 한 번 — 부르는 쪽(runAiFill · redoAiPhotos)이 잡아 둔 잠금(requestRef) 안에서 돈다. 만들어 넣었으면 true.
+   * 실패는 조용히 넘어간다(고정 사진이 그대로 남는다). 답이 끊기면 서버가 저장을 마쳤는지 aiPhotos.at 으로 잠깐 확인한다(aiFillLanded 와 같은 방식).
+   */
+  const makeAiPhotos = useCallback(async (targetProjectId: string, expectedUpdatedAt: string, mode: "auto" | "redo", controller: AbortController, current: () => boolean): Promise<boolean> => {
+    const before = aiPhotosMark(siteRef.current);
+    const landed = (made: LandingSiteRecord) => { siteRef.current = made; setSite(made); setDraft(made.draft); setAction("saved"); };
+    setAiPhotosAvailable(true);
+    setAiPhotosRunning(true);
+    setMessage(tr("homepage.aiPhotos.running"));
+    try {
+      try {
+        const res = await fetch(`/api/projects/${targetProjectId}/landing/ai-photos`, { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt, mode }) });
+        const data = (await res.json().catch(() => ({}))) as { site?: LandingSiteRecord; made?: number; remaining?: number; error?: { code?: string } };
+        if (!current()) return false;
+        if (typeof data.remaining === "number") setAiPhotosRemaining(data.remaining);
+        if (res.ok && data.site) {
+          if (!data.made) return false;
+          landed(data.site);
+          return true;
+        }
+        if (res.status === 404) setAiPhotosAvailable(false);
+        if (data.error?.code === "AI_PHOTOS_LIMIT") setAiPhotosRemaining(0);
+        // 서버가 이유를 알려 준 실패(한도 · 충돌)는 거기서 끝. 이유가 없으면 중간 연결이 끊긴 것
+        if (data.error) return false;
+      } catch {
+        if (controller.signal.aborted || !current()) return false;
+      }
+      for (let i = 0; i < 12 && current() && !controller.signal.aborted; i++) {
+        const res = await fetch(`/api/projects/${targetProjectId}/landing`, { cache: "no-store", signal: controller.signal }).catch(() => null);
+        const data = res?.ok ? (await res.json().catch(() => ({}))) as { site?: LandingSiteRecord } : {};
+        if (aiPhotosLanded(before, data.site)) { if (current()) landed(data.site!); return current(); }
+        await new Promise(resolve => setTimeout(resolve, 5000));
+      }
+      return false;
+    } finally {
+      if (current()) setAiPhotosRunning(false);
+    }
+  }, [tr]); // eslint-disable-line react-hooks/exhaustive-deps -- setMessage 는 상태 넣기만 한다(runAiFill 과 같다)
   /* 무료 주소 끝부분 오류 — 맨 위가 아니라 그 칸 바로 아래에 보인다. slugFocus 가 바뀌면 그 칸을 펼쳐 데려간다 */
   const [slugError, setSlugError] = useState("");
   const [slugFocus, setSlugFocus] = useState(0);
@@ -161,9 +213,10 @@ export function HomepageScreen() {
     /* 처음 한 번 저절로 채울 때는 위쪽 안내 문구를 띄우지 않는다 — 미리보기 위 로딩 표시로 충분하다(대표 요청 2026-10-15: AI 문구가 어색하다) */
     if (!auto) setMessage("AI가 계획서로 홈페이지를 다시 채우고 있어요. 30초쯤 걸려요.");
     const before = aiFillMark(siteRef.current);
+    const doneNote = auto ? "" : "홈페이지를 채웠어요.";
     const done = (filled: LandingSiteRecord) => {
       siteRef.current = filled; setSite(filled); setDraft(filled.draft); setAction("saved");
-      setMessage(auto ? "" : "홈페이지를 채웠어요.");
+      setMessage(doneNote);
     };
     /* 답을 못 받았으면 서버가 저장을 마쳤는지 잠깐(최대 1분) 확인한다 */
     const recover = async () => {
@@ -177,9 +230,15 @@ export function HomepageScreen() {
     };
     try {
       const res = await fetch(`/api/projects/${targetProjectId}/landing/ai-fill`, { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt }) });
-      const data = (await res.json().catch(() => ({}))) as { site?: LandingSiteRecord; error?: { message?: string } };
+      const data = (await res.json().catch(() => ({}))) as { site?: LandingSiteRecord; photosAvailable?: boolean; error?: { message?: string } };
       if (!current()) return;
-      if (res.ok && data.site) { done(data.site); return; }
+      if (res.ok && data.site) {
+        done(data.site);
+        /* 글을 채운 뒤 사진 만들기를 한 번 잇는다 — 서버가 쓸 수 있다고 했을 때만(스위치 꺼짐이면 보내지 않는다). 같은 잠금 안에서 돌고, 실패해도 글은 그대로다 */
+        if (wantsAiPhotos(data)) await makeAiPhotos(targetProjectId, data.site.updatedAt, "auto", controller, current);
+        if (current()) setMessage(doneNote);
+        return;
+      }
       // 서버가 이유를 알려 준 실패(한도·AI 실패·충돌)는 그대로 보여 준다. 이유가 없으면 중간 연결이 끊긴 것
       const filled = data.error ? null : await recover();
       if (!current()) return;
@@ -198,7 +257,33 @@ export function HomepageScreen() {
       if (requestRef.current === controller) requestRef.current = null;
       if (current()) setAiFilling(false);
     }
-  }, []);
+  }, [makeAiPhotos]);
+  /* 사진 다시 만들기(사장님이 누름) — 글 채우기와 같은 잠금을 쓴다. 끝나면 한 줄로 알린다 */
+  const redoAiPhotos = useCallback(async (targetProjectId: string, expectedUpdatedAt: string) => {
+    if (requestRef.current) return;
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const epoch = planOwnerEpoch();
+    const current = () => mounted.current && epoch === planOwnerEpoch();
+    setAiFilling(true);
+    try {
+      const made = await makeAiPhotos(targetProjectId, expectedUpdatedAt, "redo", controller, current);
+      if (current()) setMessage(tr(made ? "homepage.aiPhotos.redoDone" : "homepage.aiPhotos.redoFailed"), !made);
+    } finally {
+      if (requestRef.current === controller) requestRef.current = null;
+      if (current()) setAiFilling(false);
+    }
+  }, [makeAiPhotos, tr]); // eslint-disable-line react-hooks/exhaustive-deps -- setMessage 는 상태 넣기만 한다
+  /* 생성 사진이 지금 쓰이는 수 — 안내 줄 · 공개 확인이 본다. 생성 사진이 있는 초안일 때만 쓸 수 있는지(엔진 · 로그인)를 한 번 읽는다 */
+  const aiPhotoCount = useMemo(() => usedAiPhotoCount(draft), [draft]);
+  useEffect(() => {
+    if (!aiPhotoCount || !projectId || !editable) return;
+    let alive = true;
+    void fetch(`/api/projects/${projectId}/landing/ai-photos`, { cache: "no-store" })
+      .then(async (res) => { const data = res.ok ? (await res.json().catch(() => ({}))) as { available?: boolean } : {}; if (alive && (res.ok || res.status === 404)) setAiPhotosAvailable(data.available === true); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [aiPhotoCount, projectId, editable]);
   /*
    * 편집기에 저장 안 한 수정이 있는지 — 킷 편집기는 자동 저장하며 스스로 알린다(onDirtyChange). 열려 있다는 것만으로는 묻지 않는다
    * (손님 여정 2026-11-30 2회차 장면 47). 스스로 알리지 않는 옛 블록 편집기는 열려 있는 동안 저장 전으로 본다.
@@ -469,6 +554,13 @@ export function HomepageScreen() {
       if (fold instanceof HTMLDetailsElement) { fold.open = true; fold.scrollIntoView({ behavior: "smooth", block: "start" }); }
       return { ok: false, message: "", cancelled: true };
     }
+    /* 그림 AI 가 만든 예시 사진이 남아 있으면 공개 전에 한 번 묻는다 — 같은 사진 묶음으로는 되묻지 않는다 */
+    const aiPhotos = usedAiPhotoCount(draft);
+    const aiPhotosKey = `${draft.pageData?.aiPhotos?.at ?? ""}:${aiPhotos}`;
+    if (aiPhotos > 0 && aiPhotosAcked.current !== aiPhotosKey) {
+      if (!await askConfirm({ message: tr("homepage.aiPhotos.publishConfirm", { n: aiPhotos }), title: tr("homepage.aiPhotos.publishTitle"), confirmLabel: tr("homepage.aiPhotos.publishGo"), cancelLabel: tr("homepage.aiPhotos.publishBack") })) return { ok: false, message: "", cancelled: true };
+      aiPhotosAcked.current = aiPhotosKey;
+    }
     if (requestRef.current) return { ok: false, message: "지금은 공개할 수 없어요. 잠시 후 다시 시도해 주세요." };
     const controller = new AbortController();
     requestRef.current = controller;
@@ -510,7 +602,7 @@ export function HomepageScreen() {
       if (requestRef.current === controller) requestRef.current = null;
       if (current()) setAction("idle");
     }
-  }, [projectId, draft, editable]);
+  }, [projectId, draft, editable, tr]);
 
   /*
    * 공개 멈추기 — 손님 주소로 더는 열리지 않게. 초안·주소는 남아 '다시 공개'하면 같은 주소로 열린다.
@@ -1205,6 +1297,21 @@ export function HomepageScreen() {
         </p>
       )}
 
+      {/* 그림 AI 가 만든 예시 사진이 쓰이는 동안 — 사장님용 한 줄과 다시 만들기(남은 횟수가 없으면 단추 숨김). 스위치 꺼짐 · 엔진 없음이면 그리지 않는다 */}
+      {phase === "ready" && draft && editable && aiPhotosAvailable && aiPhotoCount > 0 && !aiFilling && projectId && site && !sample && (
+        <p className={styles.aiFillNotice} role="status" data-ai-photos>
+          <span>{tr("homepage.aiPhotos.notice", { n: aiPhotoCount })}</span>
+          {showAiPhotoRedo({ available: aiPhotosAvailable, remaining: aiPhotosRemaining }) && <AppButton variant="secondary" size="small" type="button" disabled={busy} onClick={() => void (async () => {
+            /* 저장 안 한 수정이 있으면 먼저 저장하고 만든다(서버는 저장된 초안으로 만든다) */
+            if (landingDraftFingerprint(draft) !== landingDraftFingerprint(site.draft)) {
+              try { await saveDraft(draft); } catch { return; }
+            }
+            const latest = siteRef.current;
+            if (latest) void redoAiPhotos(projectId, latest.updatedAt);
+          })()}>{tr("homepage.aiPhotos.redo")}</AppButton>}
+        </p>
+      )}
+
       {/* 킷 페이지 — 편집은 미리보기를 눌러 열고, 밖에는 사업자 정보·도메인·문의만 */}
       {phase === "ready" && draft && editable && draft.pageData?.brainwave && (
         <HomepageKitPanel
@@ -1234,6 +1341,7 @@ export function HomepageScreen() {
           pick={pick}
           aiFill={projectId && site && !sample ? {
             running: aiFilling,
+            note: aiPhotosRunning ? tr("homepage.aiPhotos.running") : undefined,
             /* 디자인을 바꾼 뒤 '이 디자인에 맞게 AI로 다시 채우기' — 바꾼 디자인은 아직 저장 전이라 먼저 저장하고 채운다 */
             run: () => void (async () => {
               if (draft && landingDraftFingerprint(draft) !== landingDraftFingerprint(site.draft)) {

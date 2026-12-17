@@ -164,7 +164,8 @@ export function HomepageKitPanel({
   onSiteUpdated: (site: LandingSiteRecord) => void;
   onSourceApplied?: (site: LandingSiteRecord, expectedUpdatedAt: string) => void;
   /** 계획서로 채우기(AI) — 카드·이용 순서·마무리 문구와 업종 사진 */
-  aiFill?: { running: boolean; run: () => void };
+  /** note — 도는 동안 읽기 프로그램에 알릴 한 줄(없으면 글 채우기 안내). 사진 만들기 때 화면이 넘긴다 */
+  aiFill?: { running: boolean; run: () => void; note?: string };
   /** 앱 머리줄(← 홈페이지 · 저장 · 공개) 안에 놓일 때 — 이 패널의 뒤로가기·제목·저장/공개 줄을 빼고 주소 상태만 남긴다 */
   inChrome?: boolean;
   /** 작업실 안 — 미리보기 모양(휴대폰/컴퓨터)을 작업실 머리줄이 정한다. 주면 패널 안의 모양 단추는 숨긴다 */
@@ -609,7 +610,7 @@ export function HomepageKitPanel({
           {/* 대화로 고칠 곳 — 제안 카드가 떠 있는 동안 그 글 위에 '바꿀 곳' 표시(컴퓨터 모양에서만 이름표, 휴대폰 틀은 테두리만) */}
           {pickBox ? <span className="hk-target" aria-hidden="true" style={{ left: pickBox.left, top: pickBox.top, width: pickBox.width, height: pickBox.height }}><span className="hk-target-label"><Target size={12} /> 바꿀 곳</span></span> : null}
           {aiFill?.running ? <div className="hk-preview-loading">
-            <PlanLoading note={`AI가 계획서를 읽고 홈페이지를 채우고 있어요. 보통 30초쯤 걸려요 · ${fillSeconds}초`} />
+            <PlanLoading note={aiFill.note ?? `AI가 계획서를 읽고 홈페이지를 채우고 있어요. 보통 30초쯤 걸려요 · ${fillSeconds}초`} />
           </div> : null}
         </div>
       </div>

@@ -26,3 +26,24 @@ export function aiFillLanded(before: string, site: FillMark | null | undefined):
   const after = aiFillMark(site);
   return Boolean(after) && after !== before;
 }
+
+/*
+ * 사진 · 로고 AI 만들기(lib/landing/ai-photos-run.ts) — 글 채우기가 끝난 뒤 화면이 한 번 이어 부른다.
+ * 글 채우기 답의 photosAvailable 이 true(엔진이 있고 로그인 계정)일 때만 — 스위치가 꺼진 운영 기본에서는 두 번째 요청을 보내지 않는다.
+ */
+export function wantsAiPhotos(fillResponse: { photosAvailable?: unknown } | null | undefined): boolean {
+  return fillResponse?.photosAvailable === true;
+}
+
+type PhotoMark = { draft: { pageData?: { aiPhotos?: { at?: string } | null } | null } };
+
+/** 사진 만들기 기록 시각(없으면 "") */
+export function aiPhotosMark(site: PhotoMark | null | undefined): string {
+  return site?.draft.pageData?.aiPhotos?.at ?? "";
+}
+
+/** 사진 만들기 답을 못 받았을 때 — 요청 전과 기록 시각이 달라졌으면 서버가 저장을 마친 것으로 본다(aiFillLanded 와 같은 방식) */
+export function aiPhotosLanded(before: string, site: PhotoMark | null | undefined): boolean {
+  const after = aiPhotosMark(site);
+  return Boolean(after) && after !== before;
+}

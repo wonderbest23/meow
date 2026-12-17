@@ -6,6 +6,7 @@ import { hashIdentityToken, userProjectToken } from "../../../lib/identity-token
 import { containsUploadReference, issueUploadCleanupToken, readUploadCleanupToken } from "../../../lib/landing/upload-cleanup";
 import { isEditorPreviewAccount } from "../../../lib/landing/editor-preview";
 import { reserveUploadSlot } from "../../../lib/daily-usage";
+import { LANDING_IMAGE_BUCKET, putLandingImage } from "../../../lib/landing/image-store";
 
 
 export const runtime = "nodejs";
@@ -21,7 +22,6 @@ export const runtime = "nodejs";
  * 사람이 우리 스토리지에 파일을 쓰는 통로다.
  */
 
-const BUCKET = "landing-images";
 const MAX_BYTES = 5 * 1024 * 1024;
 /* 스키마(landingImage)가 허용하는 세 가지와 같아야 한다 */
 const ALLOWED: Record<string, string> = {
@@ -87,28 +87,23 @@ export async function POST(req: Request) {
    */
   const name = `${user.id}/${crypto.randomUUID()}.${ext}`;
 
-  const { error } = await supabase.storage.from(BUCKET).upload(name, file, {
-    contentType: file.type,
-    upsert: false,
-  });
-  if (error) {
+  /* 올리기 · 공개 주소 만들기는 저장 함수 한 곳에서(lib/landing/image-store.ts) — 주소를 못 만들면 올린 파일을 지운다 */
+  const put = await putLandingImage(supabase, name, file, file.type);
+  if (!put.ok && put.reason === "upload_failed") {
     await slot.release();
-    console.error("[upload] 실패:", error.message);
+    console.error("[upload] 실패:", put.message);
     return NextResponse.json(
       { error: "upload_failed", message: "사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요." },
       { status: 502 },
     );
   }
-
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(name);
-  if (!data?.publicUrl) {
-    await supabase.storage.from(BUCKET).remove([name]);
+  if (!put.ok) {
     await slot.release();
     return NextResponse.json({ error: "url_failed", message: "사진 주소를 만들지 못했어요." }, { status: 502 });
   }
   const secret = process.env.AUTH_PROJECT_SECRET?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   const cleanupToken = form?.get("editorDraft") === "true" && secret ? issueUploadCleanupToken(name, user.id, secret) : undefined;
-  return NextResponse.json({ url: data.publicUrl, ...(cleanupToken ? { cleanupToken } : {}) });
+  return NextResponse.json({ url: put.url, ...(cleanupToken ? { cleanupToken } : {}) });
 }
 
 export async function DELETE(req: Request) {
@@ -122,7 +117,7 @@ export async function DELETE(req: Request) {
   if (!path) return NextResponse.json({ error: "invalid_cleanup_receipt" }, { status: 400 });
   const db = getServerSupabase();
   if (!db) return NextResponse.json({ error: "storage_unavailable" }, { status: 503 });
-  const { data: { publicUrl } } = db.storage.from(BUCKET).getPublicUrl(path);
+  const { data: { publicUrl } } = db.storage.from(LANDING_IMAGE_BUCKET).getPublicUrl(path);
   const owner = hashIdentityToken(userProjectToken(user.id));
   const plans = await db.from("plan_states").select("data").eq("owner_hash", owner).maybeSingle();
   if (plans.error) return NextResponse.json({ error: "reference_check_failed" }, { status: 503 });
@@ -146,7 +141,7 @@ export async function DELETE(req: Request) {
     }
     if ((projects.data?.length ?? 0) < 100) break;
   }
-  const removed = await db.storage.from(BUCKET).remove([path]);
+  const removed = await db.storage.from(LANDING_IMAGE_BUCKET).remove([path]);
   if (removed.error) return NextResponse.json({ error: "cleanup_failed" }, { status: 502 });
   return NextResponse.json({ removed: true });
 }

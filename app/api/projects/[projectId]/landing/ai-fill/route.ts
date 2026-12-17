@@ -11,7 +11,7 @@ import { readCoach } from "../../../../../../lib/plan-builder/coach";
 import { resolveLLMConfig } from "../../../../../../lib/llm/config";
 import { completeJson } from "../../../../../../lib/llm/complete";
 import { applyHomepageCopy, cleanPhotoPlan, fitHomepageSalesMode, homepageFillPrompt, homepageKnownPrice, normalizeHomepageCopy, photoGuardContext, withKnownPrice } from "../../../../../../lib/landing/ai-fill";
-import { homepageAiPhotosEnabled } from "../../../../../../lib/landing/ai-photos-config";
+import { homepageAiPhotosAvailable } from "../../../../../../lib/landing/ai-photos-config";
 import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/plan-builder/business-launch";
 import { applyContactMethod, DEFAULT_CONTACT } from "../../../../../../lib/landing/contact-method";
 import { recordAiFill } from "../../../../../../lib/landing/ai-fill-usage";
@@ -65,8 +65,11 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   /* AI 를 부른 뒤에는 저장 충돌 · 오류가 나도 자리를 돌려주지 않는다(돌려주면 충돌을 일부러 내서 상한 없이 쓸 수 있다) */
   return withDailySlot(slot, async (markSpent) => {
   try {
-    /* 사진 지시문(photos) — 스위치가 켜졌을 때만 부탁하고 읽는다. 꺼져 있으면(운영 기본) 프롬프트 · 답 길이 · 저장 모양이 예전과 같다 */
-    const photos = homepageAiPhotosEnabled();
+    /*
+     * 사진 지시문(photos) — 사진을 만들 엔진이 있을 때만 부탁하고 읽는다(한 곳 판정 homepageAiPhotosAvailable: 스위치 + 열쇠, 합성 미리보기는 가짜 엔진).
+     * 꺼져 있으면(운영 기본) 프롬프트 · 답 길이 · 저장 모양이 예전과 같다
+     */
+    const photos = homepageAiPhotosAvailable();
     const prompt = homepageFillPrompt(plan, { photos });
     markSpent();
     const raw = await withUsageContext({ planId, ownerHash: identity.hash }, () => completeJson(config, { kind: "landing-ai-fill", system: prompt.system, user: prompt.user, maxOutputTokens: photos ? 3600 : 3000, jsonObject: true, timeoutMs: 120_000 }));
@@ -85,7 +88,8 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     const draft = applyHomepageCopy(base, copy, { industry: coach?.business.industry ?? "", businessType: specificIndustryLabel(plan), description: coach?.business.description ?? "" });
     const saved = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: site.updatedAt });
     await recordAiFill(planId, identity.hash);
-    return NextResponse.json({ site: saved, expectedUpdatedAt: site.updatedAt, remaining: Math.max(0, limit - slot.used) });
+    /* photosAvailable — 화면이 이어서 사진 만들기(…/landing/ai-photos)를 부를지. 엔진이 있고 로그인한 계정일 때만 true(꺼진 운영 기본은 언제나 false) */
+    return NextResponse.json({ site: saved, expectedUpdatedAt: site.updatedAt, remaining: Math.max(0, limit - slot.used), photosAvailable: photos && Boolean(identity.userId) });
   } catch (error) {
     if (error instanceof Error && error.message === "LANDING_DRAFT_CONFLICT") {
       return NextResponse.json({ error: { code: "LANDING_DRAFT_CONFLICT", message: "채우는 동안 초안이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요." } }, { status: 409 });

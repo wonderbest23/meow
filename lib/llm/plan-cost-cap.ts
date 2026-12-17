@@ -20,7 +20,7 @@ export const PLAN_FREE_AI_CAP_MESSAGE = "이 사업에서 쓸 수 있는 AI 대�
 /* 결제로 값을 받는 작업 — 상한 계산에서 뺀다 */
 const PAID_KINDS = new Set([
   "generate", "plan-outline", "business-plan-review", "business-plan-patch", "business-plan-repair", "business-plan-quality-patch",
-  "landing-ai-fill", "landing-ai-edit",
+  "landing-ai-fill", "landing-ai-edit", "landing-ai-photos",
 ]);
 
 /** 결제로 값을 받지 않는 AI 호출 비용의 합(원) */

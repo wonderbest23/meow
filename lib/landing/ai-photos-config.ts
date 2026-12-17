@@ -9,7 +9,9 @@ import { GEMINI_IMAGE_DEFAULT_MODEL, geminiImageEngine, type ImageEngine, type I
  *   HOMEPAGE_IMAGE_ENGINE="fake"    가짜 엔진(개발 · 시험) — AI 를 부르지 않는다. 운영(NODE_ENV production · 합성 미리보기 아님)에서는 무시한다
  * homepageImageEngine: 합성 미리보기이거나 (운영이 아닌 곳의) fake → 가짜 · 켜짐 + 열쇠 → gemini · 그 밖에는 null(부르는 쪽이 '지금은 쓸 수 없어요').
  * 가짜 엔진은 프롬프트로 색을 정한 작은 진짜 PNG 를 돌려준다(무작위 없음) — 보관함의 가짜 엔진(SVG)과 달리 사진 자리에 그대로 저장할 수 있는 형식이다.
- * 스위치 표: ops/feature-switches.ts · 규칙 시험: scripts/landing-ai-photos.test.ts
+ * homepageAiPhotosAvailable: '쓸 엔진이 있다'와 같은 말 — 글 채우기가 사진 지시문을 부탁할지 · 화면이 사진 만들기를 이을지 · 만드는 길을 열지의 한 곳 판정.
+ *   HOMEPAGE_AI_PHOTOS_DAILY_TOTAL  모든 손님 하루 합계 상한(기본 150)
+ * 스위치 표: ops/feature-switches.ts · 규칙 시험: scripts/landing-ai-photos.test.ts · scripts/landing-ai-photos-route.test.ts
  */
 export const HOMEPAGE_AI_PHOTOS_ENV = "HOMEPAGE_AI_PHOTOS_ENABLED";
 export const HOMEPAGE_IMAGE_KEY_ENV = "GEMINI_API_KEY";
@@ -21,6 +23,18 @@ type Env = Record<string, string | undefined>;
 
 export function homepageAiPhotosEnabled(env: Env = process.env): boolean {
   return env[HOMEPAGE_AI_PHOTOS_ENV] === "1";
+}
+
+/*
+ * 하루 전체 합계(모든 손님) — 값이 드는 호출의 안전판(lib/daily-usage.ts 'landing-ai-photos-all'). 계정마다의 상한은 lib/payments/domain.ts HOMEPAGE_AI_PHOTOS_DAILY_LIMIT.
+ * HOMEPAGE_AI_PHOTOS_DAILY_TOTAL 로 바꾼다(0 = 모두 막기). 숫자가 아니거나 너무 크면 기본값.
+ */
+export const HOMEPAGE_AI_PHOTOS_DAILY_TOTAL_ENV = "HOMEPAGE_AI_PHOTOS_DAILY_TOTAL";
+export const HOMEPAGE_AI_PHOTOS_DAILY_TOTAL_DEFAULT = 150;
+export function homepageAiPhotosDailyTotal(env: Env = process.env): number {
+  const raw = env[HOMEPAGE_AI_PHOTOS_DAILY_TOTAL_ENV]?.trim() ?? "";
+  if (!/^\d{1,6}$/.test(raw)) return HOMEPAGE_AI_PHOTOS_DAILY_TOTAL_DEFAULT;
+  return Number(raw);
 }
 
 /** 사용량 기록 · 페이지 기록에 남길 모델 이름 */
@@ -96,4 +110,13 @@ export function homepageImageEngine(env: Env = process.env, synthetic = false, f
   const key = env[HOMEPAGE_IMAGE_KEY_ENV]?.trim();
   if (homepageAiPhotosEnabled(env) && key) return geminiImageEngine({ key, model: homepageImageModel(env), fetch: fetchImpl });
   return null;
+}
+
+/**
+ * 사진 만들기를 쓸 수 있는가 — '쓸 엔진이 있다'와 같은 말(한 곳 판정). 글 채우기가 사진 지시문(photos)을 부탁할지, 화면에 사진 만들기를 이을지,
+ * 만드는 길을 열지가 모두 이것을 본다. 운영 기본(스위치 꺼짐)은 false — 채우기 프롬프트가 예전과 한 글자도 다르지 않다.
+ * 합성 미리보기는 스위치 없이도 가짜 엔진이 있어 true(흐름을 0원으로 본다). synthetic 을 넘기지 않으면 env 로 스스로 알아본다.
+ */
+export function homepageAiPhotosAvailable(env: Env = process.env, synthetic: boolean = syntheticPreviewEnabled(env)): boolean {
+  return homepageImageEngine(env, synthetic) !== null;
 }
