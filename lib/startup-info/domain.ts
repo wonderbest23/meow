@@ -6,7 +6,7 @@
  * 규칙
  *   모르는 모양은 null(빈 목록 [] 과 다르다) — 부르는 쪽이 실패로 쳐서 지난 성공본을 지킨다
  *   바깥 글은 평문으로만(태그 · 스크립트 · 엔티티 · 꺾쇠를 지운다) · 길이를 자른다
- *   원문 주소는 https + 공공 사이트(*.go.kr · *.or.kr)일 때만 내보낸다 — 아니면 출처 사이트의 공고 목록 주소
+ *   원문 주소는 https + 공공 사이트(*.go.kr · 이름으로 연 공공기관 .or.kr)일 때만 내보낸다 — 아니면 출처 사이트의 공고 목록 주소
  *   자격은 판정하지 않는다 — 대상 · 창업 기간은 공고에 적힌 글을 옮길 뿐
  * 기존 정적 카탈로그(lib/grants)와는 다른 기능이다. 규칙 시험: scripts/startup-info.test.ts
  */
@@ -22,7 +22,7 @@ export const STARTUP_SOURCES: readonly StartupSource[] = ["kstartup", "bizinfo"]
 /** 원문 주소를 믿을 수 없을 때 대신 여는 곳 — 출처 사이트의 공고 목록 */
 export const STARTUP_SOURCE_LIST_URL: Record<StartupSource, string> = {
   kstartup: "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do",
-  bizinfo: "https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C128/AS/74/list.do",
+  bizinfo: "https://www.bizinfo.go.kr/",
 };
 export const STARTUP_SUMMARY_MAX = 160;
 const TITLE_MAX = 120, ORG_MAX = 40, LABEL_MAX = 24, TARGET_MAX = 60;
@@ -70,7 +70,10 @@ export function parsePeriod(value: unknown): { start: string | null; end: string
 }
 
 /** 공공 사이트인가 — k-startup.go.kr · bizinfo.go.kr 을 포함해 *.go.kr · *.or.kr */
-const PUBLIC_HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:go|or)\.kr$/;
+const PUBLIC_HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+go\.kr$/;
+/* .or.kr 은 누구나 등록할 수 있어 통째로 믿지 않는다 — 창업 지원 공공기관만 이름으로 연다 */
+const PUBLIC_OR_HOSTS = ["kised.or.kr", "semas.or.kr", "kosmes.or.kr", "kibo.or.kr", "kodit.or.kr", "creativekorea.or.kr"];
+const isPublicHost = (host: string) => PUBLIC_HOST.test(host) || PUBLIC_OR_HOSTS.some((known) => host === known || host.endsWith(`.${known}`));
 /** 원문 주소 — https + 공공 사이트 + 기본 포트 + 계정 정보 없음일 때만. http · 앞이 빠진 주소는 https 로 바꿔 보고, 그 밖에는 출처의 공고 목록 주소 */
 export function safeNoticeUrl(value: unknown, source: StartupSource): string {
   const fallback = STARTUP_SOURCE_LIST_URL[source];
@@ -83,7 +86,7 @@ export function safeNoticeUrl(value: unknown, source: StartupSource): string {
   else if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) text = `https://${text}`;
   let url: URL;
   try { url = new URL(text); } catch { return fallback; }
-  if (url.protocol !== "https:" || url.username || url.password || url.port || !PUBLIC_HOST.test(url.hostname)) return fallback;
+  if (url.protocol !== "https:" || url.username || url.password || url.port || !isPublicHost(url.hostname)) return fallback;
   return url.href;
 }
 
@@ -203,6 +206,7 @@ export function mergeNotices(lists: readonly (readonly StartupNotice[])[], today
   const out: StartupNotice[] = [];
   for (const notice of lists.flat()) {
     if (notice.endDate !== null && notice.endDate < today) continue;
+    if (notice.startDate !== null && notice.startDate > today) continue; // 아직 접수 전
     const key = titleKey(notice.title);
     if (titles.has(key)) continue;
     titles.add(key);

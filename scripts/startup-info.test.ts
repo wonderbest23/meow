@@ -114,8 +114,18 @@ const bRow = (over: Record<string, unknown> = {}) => ({
   const ok = ["https://www.k-startup.go.kr/a?b=1", "https://k-startup.go.kr/a", "https://www.bizinfo.go.kr/x", "https://www.mss.go.kr/site/smba/ex/bbs/View.do?cbIdx=310", "https://www.kised.or.kr/menu.es?mid=a1", "http://www.k-startup.go.kr/a", "www.k-startup.go.kr/a"];
   for (const url of ok) assert.match(safeNoticeUrl(url, "kstartup"), /^https:\/\/[a-z0-9.-]+\.(go|or)\.kr\//, `${url}: 그대로(https 로) 내보낸다`);
   assert.equal(safeNoticeUrl("http://www.k-startup.go.kr/a", "kstartup"), "https://www.k-startup.go.kr/a", "http 는 https 로 바꿔 내보낸다");
-  const bad = ["javascript:alert(1)", "data:text/html,x", "https://evil.example.com/go.kr", "https://go.kr.evil.com/x", "https://www.k-startup.go.kr.evil.com/", "https://evilgo.kr/x", "https://user:pw@www.k-startup.go.kr/", "https://www.k-startup.go.kr:8443/x", "ftp://www.k-startup.go.kr/x", "//evil.example.com/x", "https://k-startup.go.kr@evil.com/", "", "   ", null, undefined, 3, "https://naver.com", "https://example.co.kr/x", "https://\u0000.go.kr/"];
+  const bad = ["javascript:alert(1)", "data:text/html,x", "https://evil.example.com/go.kr", "https://go.kr.evil.com/x", "https://www.k-startup.go.kr.evil.com/", "https://evilgo.kr/x", "https://user:pw@www.k-startup.go.kr/", "https://www.k-startup.go.kr:8443/x", "ftp://www.k-startup.go.kr/x", "//evil.example.com/x", "https://k-startup.go.kr@evil.com/", "", "   ", null, undefined, 3, "https://naver.com", "https://example.co.kr/x", "https://\u0000.go.kr/", "https://evil.or.kr/a", "https://kised.or.kr.evil.or.kr/a", "https://notkised.or.kr/a"];
   for (const url of bad) assert.equal(safeNoticeUrl(url, "kstartup"), STARTUP_SOURCE_LIST_URL.kstartup, `${String(url)}: 출처 목록 주소로 바꾼다`);
+  // 대체 목록 주소는 실제로 열리는 곳 — 기업마당은 옛 게시판 주소가 다른 화면으로 넘어가서 첫 화면을 쓴다
+  assert.equal(STARTUP_SOURCE_LIST_URL.bizinfo, "https://www.bizinfo.go.kr/");
+  // 접수가 아직 시작되지 않은 공고는 "지금 접수 중" 목록에 넣지 않는다
+  {
+    const base = { id: "f1", source: "bizinfo" as const, title: "아직 안 열린 공고", org: "", region: "전국", field: "", target: "", stages: [], summary: "", url: STARTUP_SOURCE_LIST_URL.bizinfo };
+    const today = "2026-12-17";
+    assert.equal(mergeNotices([[{ ...base, startDate: "2026-12-18", endDate: "2026-12-31" }]], today).length, 0, "시작 전 공고는 뺀다");
+    assert.equal(mergeNotices([[{ ...base, startDate: "2026-12-17", endDate: "2026-12-31" }]], today).length, 1, "오늘 시작은 넣는다");
+    assert.equal(mergeNotices([[{ ...base, startDate: null, endDate: null }]], today).length, 1, "날짜를 모르면 넣는다");
+  }
   assert.equal(safeNoticeUrl("/web/x.do?a=1", "bizinfo"), "https://www.bizinfo.go.kr/web/x.do?a=1");
   assert.equal(safeNoticeUrl("/web/x.do", "kstartup"), STARTUP_SOURCE_LIST_URL.kstartup, "상대 주소는 기업마당만 붙인다");
   for (const url of Object.values(STARTUP_SOURCE_LIST_URL)) assert.match(url, /^https:\/\/www\.(k-startup|bizinfo)\.go\.kr\//);
