@@ -196,6 +196,12 @@ const SECTOR_HERO_IMAGES: Array<{ test: RegExp; url: string }> = [
   { test: /(꽃|플라워|공방|소품|잡화|편집숍|소매|매장)/, url: "" },
 ];
 
+/** 업종 대표 고정 사진인가 — 사장님이 올린 사진과 가르는 데 쓴다(lib/landing/ai-photos.ts). 주소의 ? 앞만 본다. */
+export function isSectorHeroImage(url: string): boolean {
+  const bare = url.split("?")[0];
+  return Boolean(bare) && SECTOR_HERO_IMAGES.some((entry) => entry.url !== "" && entry.url.split("?")[0] === bare);
+}
+
 /*
  * 사업 홈페이지에 싣지 않는 사진 — 킷 견본(/brainwave/…)과 템플릿 기본 사진.
  *

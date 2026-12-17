@@ -1,5 +1,5 @@
 import type { ImageRequest } from "../artifacts/image";
-import { isPlaceholderPhoto, type LandingDraft } from "./domain";
+import { isPlaceholderPhoto, isSectorHeroImage, type LandingDraft } from "./domain";
 import { landingPageDataSchema } from "./page-data";
 import { businessPhotoSet, photoSetContaining, PHOTO_SLOTS } from "./photo-library";
 import { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl } from "./ai-photo-notice";
@@ -159,7 +159,7 @@ const usableUrl = (url: string | undefined): url is string => typeof url === "st
 export { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl };
 
 /* 바꿔도 되는 자리인가 — 비었거나, 견본 사진이거나, 지난 AI 채우기 · 지난 AI 사진이 넣은 값 그대로일 때(applyAiPhotos · openPhotoJobs 가 같이 쓴다) */
-const isStockPhoto = (url: string) => Boolean(photoSetContaining([url]));
+const isStockPhoto = (url: string) => Boolean(photoSetContaining([url])) || isSectorHeroImage(url);
 function slotOpen(draft: LandingDraft, id: string): boolean {
   const data = draft.pageData;
   const current = data?.brainwave?.images[id] ?? "";

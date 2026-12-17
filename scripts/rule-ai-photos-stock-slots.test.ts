@@ -31,4 +31,14 @@ const OWNER = "https://cdn.example.com/owner.jpg";
 const owned = draftWith({ ...applyPhotoSet({}, page, stock!), [slots.cards[0]]: OWNER });
 assert.equal(openPhotoJobs(owned, jobs).some((job) => job.id === slots.cards[0]), false, "사장님 사진 자리는 만들지 않는다");
 assert.equal(applyAiPhotos(owned, [{ id: slots.cards[0], ok: true, url: made }]).pageData!.brainwave!.images[slots.cards[0]], OWNER);
-console.log("ok");
+
+
+// ③ 사진 모음이 없고 업종 대표 사진 한 장(SECTOR_HERO_IMAGES)만 깔리는 업종 — 그 대표 자리도 열려 있다
+const sector = landingDraftFromPlan({ planTitle: "체험 공방 시험", business: { industry: "체험" }, answers: {} });
+const sectorPage = sector.pageData!.brainwave!.page;
+const sectorHero = PHOTO_SLOTS[sectorPage].hero;
+const before = sector.pageData!.brainwave!.images[sectorHero] ?? sector.heroImageUrl;
+assert.ok(before, "업종 대표 사진이 깔린다");
+const sectorApplied = applyAiPhotos(sector, [{ id: sectorHero, ok: true, url: made }]);
+assert.equal(sectorApplied.pageData!.brainwave!.images[sectorHero], made, "업종 대표 고정 사진 자리에도 AI 사진이 들어간다");
+console.log("ok3");
