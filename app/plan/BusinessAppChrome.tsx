@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronLeft, LayoutGrid, Menu, MessageCircle, PanelLeft, SquarePen, UserRound, X } from "lucide-react";
+import { ArrowLeft, LayoutGrid, Menu, MessageCircle, PanelLeft, SquarePen, UserRound, X } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import drawer from "./AppDrawer.module.css";
 import styles from "./chat/page.module.css";
@@ -119,11 +119,22 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
     if (!active || active === document.body) toggle.current?.focus({ preventScroll: true });
   }, [open]);
   const menuButton = (className: string, size = 24) => <button ref={toggle} type="button" className={className} aria-label={open ? "메뉴 닫기" : "메뉴 열기"} aria-expanded={open} aria-controls={open ? "app-drawer" : undefined} onClick={() => setOpen(!open)}><Menu size={size} /></button>;
-  /* 휴대폰 새 머리를 쓸 수 있는 화면 — 머리줄에 단추 줄·부제가 없을 때 */
-  const simpleNarrow = !actions && !subtitle;
-  const avatarButton = <button type="button" className={chrome.avatar} data-guest={account?.authenticated ? undefined : ""} aria-haspopup="dialog" aria-expanded={profile} aria-label={`프로필 메뉴 열기${unanswered ? ` · 답할 문의 ${unanswered}건` : ""}`} onClick={() => setProfile(true)}>
+  /*
+   * 새 모양(사장님 2026-12-17 남은 화면 맞추기 — 값 lib/look/frame-v2.json · 규칙 시험 scripts/rule-frame-v2.test.ts): 보통 화면의 판은 흰 바탕,
+   * 머리줄은 내 설정 하위 화면(app/plan/my/SubScreen)과 같은 ← 원 단추 + 가운데 굵은 제목, 틀 안의 주 단추는 납작한 파랑. 첫 화면(home) · 작업실(topBar · hero · bare)은 그대로.
+   */
+  const framed = !home && !topBar && !hero && !bare;
+  /* 휴대폰 가운데 제목 머리를 쓰는 화면 — 머리줄에 단추 줄이 없을 때(부제는 제목 아래 작은 한 줄로) */
+  const simpleNarrow = !actions;
+  const profileLabel = `프로필 메뉴 열기${unanswered ? ` · 답할 문의 ${unanswered}건` : ""}`;
+  const avatarButton = <button type="button" className={chrome.avatar} data-guest={account?.authenticated ? undefined : ""} aria-haspopup="dialog" aria-expanded={profile} aria-label={profileLabel} onClick={() => setProfile(true)}>
     {account === null ? null : account.authenticated ? accountInitial(account) : <UserRound aria-hidden="true" />}{unanswered ? <em aria-hidden="true" /> : null}
   </button>;
+  /* 머리줄 오른쪽 — 검은 글자 동그라미 대신 ← 단추와 같은 모양의 사람 원 단추. 누르면 전과 같이 프로필 시트(그 안에 '내 사업 메뉴') */
+  const profileButton = <button type="button" className={chrome.headProfile} aria-haspopup="dialog" aria-expanded={profile} aria-label={profileLabel} onClick={() => setProfile(true)}>
+    <UserRound size={22} strokeWidth={1.8} aria-hidden="true" />{unanswered ? <em aria-hidden="true" /> : null}
+  </button>;
+  const heading = titleHeading ? <h1 className={chrome.settingsTitle}>{title}</h1> : <strong className={chrome.settingsTitle}>{title}</strong>;
   if (pane) return <>
     {actions && <div className={studio.paneToolbar}>{actions}</div>}
     {children}
@@ -162,7 +173,7 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
       {/* 서랍에서 장을 고르면 서랍을 닫고 그 장을 보여 준다 */}
       <RailMenu active={active} documentToc={documentToc && { ...documentToc, onSelect: index => { setOpen(false); documentToc.onSelect(index); } }} />
     </aside>}
-    <div className={`${styles.appSurface} ${chrome.surface} ${home || hero ? chrome.hero : ""}`} data-app-surface="" data-solo={showRail || rail ? undefined : ""} data-bare={bare || undefined} data-settings={settings ? "" : undefined} inert={open || profile}>
+    <div className={`${styles.appSurface} ${chrome.surface} ${home || hero ? chrome.hero : ""}`} data-app-surface="" data-frame={framed ? "v2" : undefined} data-solo={showRail || rail ? undefined : ""} data-bare={bare || undefined} data-settings={settings ? "" : undefined} inert={open || profile}>
       {/* 휴대폰 첫 화면 머리 56px — 오른쪽에 아바타(프로필 시트) 하나 */}
       {home && <header className={chrome.homeBar}>
         {/* 왼쪽 계정 알약(내 사업 메뉴)은 뺐다(2026-11-15 사장님) — 아래 막대의 '내 사업'과 겹쳤다. 서랍은 프로필 시트의 '내 사업 메뉴'로 연다 */}
@@ -171,22 +182,22 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
       {/* 첫 화면은 위 머리(homeBar)만 — PC 는 머리줄 없이 판 전체가 첫 화면이다 */}
       {/* 설정 화면 휴대폰 머리 56px(시안 MSettings · MPref) — 44 원 단추(✕ 또는 ‹) · 제목 18/600 · 오른쪽 빈칸. PC 는 그리지 않는다(제목은 판 안) */}
       {settings ? <header className={chrome.settingsBar}>
-        <Link className={chrome.circle} href={backHref} aria-label={settings === "close" ? "설정 닫기" : "이전 화면으로"}>{settings === "close" ? <X size={20} strokeWidth={2} aria-hidden="true" /> : <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />}</Link>
+        <Link className={chrome.circle} href={backHref} aria-label={settings === "close" ? "설정 닫기" : "이전 화면으로"}>{settings === "close" ? <X size={20} strokeWidth={2} aria-hidden="true" /> : <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />}</Link>
         <strong className={chrome.settingsTitle}>{title}</strong>
         <span className={chrome.circleSpace} aria-hidden="true" />
       </header> : home ? null : <>{topBar ? topBar({ button: menuButton, open: () => setOpen(true), isOpen: open }) : <>
-        {/* 휴대폰 — 설정 화면과 같은 머리(44 원 ‹ · 가운데 제목 · 아바타). 예전 흰 머리줄(‹ 왼쪽 제목)이 손님 문의 등에 남아 예전 디자인처럼 보였다(2026-11-08 사장님). 단추 줄·부제가 있는 화면은 예전 머리 그대로 */}
+        {/* 휴대폰 — 내 설정 하위 화면과 같은 머리(44 원 ← · 가운데 제목 · 사람 원 단추). 부제가 있으면 제목 아래 작은 한 줄. 단추 줄이 있는 화면만 한 줄 머리(← 제목 단추들) */}
         {simpleNarrow && <header className={`${chrome.settingsBar} ${drawer.narrowOnly}`}>
           {onBack
-            ? <button type="button" className={chrome.circle} onClick={onBack} aria-label="이전 화면으로"><ChevronLeft size={20} strokeWidth={2} aria-hidden="true" /></button>
-            : <Link className={chrome.circle} href={backHref} aria-label="이전 화면으로"><ChevronLeft size={20} strokeWidth={2} aria-hidden="true" /></Link>}
-          {titleHeading ? <h1 className={chrome.settingsTitle}>{title}</h1> : <strong className={chrome.settingsTitle}>{title}</strong>}
-          {avatarButton}
+            ? <button type="button" className={chrome.circle} onClick={onBack} aria-label="이전 화면으로"><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></button>
+            : <Link className={chrome.circle} href={backHref} aria-label="이전 화면으로"><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>}
+          {subtitle ? <div className={chrome.headText}>{heading}<span className={chrome.headSub}>{subtitle}</span></div> : heading}
+          {profileButton}
         </header>}
         <header className={`${styles.header} ${simpleNarrow ? drawer.wideOnly : ""}`}>
         {onBack
-          ? <button type="button" className={`${styles.back} ${!showRail ? styles.backVisible : ""}`} onClick={onBack} aria-label="이전 화면으로" title="이전 화면으로"><ChevronLeft size={24} /></button>
-          : <Link className={`${styles.back} ${!showRail ? styles.backVisible : ""}`} href={backHref} aria-label="이전 화면으로" title="이전 화면으로"><ChevronLeft size={24} /></Link>}
+          ? <button type="button" className={`${styles.back} ${!showRail ? styles.backVisible : ""}`} onClick={onBack} aria-label="이전 화면으로" title="이전 화면으로"><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></button>
+          : <Link className={`${styles.back} ${!showRail ? styles.backVisible : ""}`} href={backHref} aria-label="이전 화면으로" title="이전 화면으로"><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>}
         {/* 부제는 화면이 따로 줄 때만(예: 질문 3/12) — 늘 붙던 '오늘창업'·'오늘창업 AI 파트너'는 왼쪽 로고와 겹쳐 뺐다 */}
         {/* 긴 사업명은 말줄임으로 잘린다 — 마우스를 올리면 전체 이름(title) */}
         <div className={styles.headerTitle}>{titleHeading ? <h1><strong title={title}>{title}</strong></h1> : <strong title={title}>{title}</strong>}{subtitle && <span>{subtitle}</span>}</div>
@@ -197,7 +208,7 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
           {menuButton(styles.menuToggle)}
         </div>}
         <div className={`${styles.headerMenu} ${drawer.narrowOnly}`}>
-          {avatarButton}
+          {profileButton}
         </div>
       </header></>}</>}
       {sync === "offline" && <div className={styles.syncNotice} role="status">변경한 내용을 서버에 저장하지 못했어요.<button onClick={()=>void pushToServer()}>다시 저장</button></div>}

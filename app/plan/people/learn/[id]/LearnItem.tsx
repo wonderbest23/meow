@@ -57,7 +57,7 @@ export default function LearnItemScreen({ id }: { id: string }) {
 
   const busy = phase.kind === "busy";
   const status = phase.kind === "confirmed" ? t("learn.confirmed") : phase.kind === "error" || missing ? t("learn.failed") : "";
-  return <SubScreen id="staff-learn-item" title={item?.name ?? t("learn.title")} tone="gray" back={{ href: LEARN_HREF, label: t("learn.backToList") }}>
+  return <SubScreen id="staff-learn-item" title={item?.name ?? t("learn.title")} tone="white" back={{ href: LEARN_HREF, label: t("learn.backToList") }}>
     <div className={styles.screen} data-staff-learn-item-screen="" aria-busy={!item && !missing}>
       <p className={styles.status} role="status" data-staff-learn-status={phase.kind}>{status}</p>
       {item && <>

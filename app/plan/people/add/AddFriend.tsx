@@ -61,7 +61,7 @@ export default function AddFriend({ invite }: { invite: string }) {
   };
 
   const state = seen?.state ?? null;
-  return <TalkSideScreen title={FRIENDS_TEXT.addTitle} current="people" tone="gray" side={16}>
+  return <TalkSideScreen title={FRIENDS_TEXT.addTitle} current="people" tone="white" side={16}>
     <div className={styles.screen} data-friend-add="" aria-busy={!seen && !error}>
       <div className={styles.top}><h1 className={styles.title} data-page-title="">{FRIENDS_TEXT.addTitle}</h1></div>
       <section className={`${styles.card} ${f.addCard}`}>

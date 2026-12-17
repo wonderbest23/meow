@@ -121,8 +121,9 @@ assert.match(board, /준비 중/, "준비 중인 일은 표시한다");
 
 // 6) 모양
 const css = read(`${DIR}/agent.module.css`).replace(/\/\*[\s\S]*?\*\//g, "");
-assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, "색을 하드코딩했다 — --app-* 토큰만(다크 테마에서 깨진다)");
-for (const [, name] of css.matchAll(/var\(--([a-z-]+)/g)) assert.match(name, /^app-/, `--app-* 토큰이 아니다: --${name}`);
+// 색은 토큰만 — 앱 공통(--app-*)에 더해, 새 모양(사장님 2026-12-17 남은 화면 맞추기 · lib/look/frame-v2.json)이 쓰는 새 화면 토큰(--ui-*)과 틀이 주는 강조색(--frame-*). 값은 scripts/rule-frame-v2.test.ts 가 본다
+assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, "색을 하드코딩했다 — 토큰만(다크 테마에서 깨진다)");
+for (const [, name] of css.matchAll(/var\(--([a-z-]+)/g)) assert.match(name, /^(?:app|ui|frame)-/, `--app-* · --ui-* · --frame-* 토큰이 아니다: --${name}`);
 assert.doesNotMatch(css, /outline:\s*(?:none|0)\b/, "포커스 표시를 지웠다");
 assert.match(css, /\.bar \{[^}]*env\(safe-area-inset-bottom\)/, "아래 고정 막대는 휴대폰 안전 영역을 비운다");
 assert.match(css, /word-break:keep-all; overflow-wrap:anywhere;/, "글은 낱말 단위로, 긴 주소는 꺾는다(375px 넘침)");

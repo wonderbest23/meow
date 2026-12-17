@@ -147,7 +147,8 @@ rule("S4 그대로 — 하위 화면 틀 · 다른 화면의 알약 · 스위치
   for (const selector of [".sub", ".subBody", ".subBack", ".pill", ".pillNote", ".switch", ".switch::before"]) assert.ok(Object.keys(decl(css, selector)).length, selector);
   const detail = read("app/plan/my/settings-detail.module.css"), detailPart = block(detail, "settings-detail").replace(/\/\*[\s\S]*?\*\//g, "");
   for (const [, selector] of detailPart.matchAll(/(?:^|\})\s*([^{}]+?)\s*\{/g)) assert.ok(/\.prot/.test(selector), `2차 시안 규칙은 .prot… 만 건드린다: ${selector}`);
-  for (const path of ["app/plan/my/lock/AppLockSwitch.tsx", "app/plan/my/privacy/page.tsx"]) assert.match(text(path), /styles\.pill\b/, `${path} 는 건드리지 않는다`);
+  // 앱 잠금 · 개인정보 안내도 2026-12-17(남은 화면 맞추기)에 같은 2차 시안으로 옮겼다 — 알약 줄 대신 이 덩어리의 .v2 부품을 쓴다(값 · 배선은 scripts/rule-sub-v2-rest-my.test.ts)
+  for (const path of ["app/plan/my/lock/AppLockSwitch.tsx", "app/plan/my/privacy/page.tsx"]) { assert.ok(!/styles\.pill\b/.test(text(path)), `${path}: 알약 줄을 쓰지 않는다`); assert.match(text(path), /styles\.v2Row\b|styles\.v2Hero\b/, `${path}: 2차 시안 줄 · 대표 카드`); }
 });
 
 if (failed) { console.log(`\nrule-sub-v2-my: ${failed}개 실패`); process.exit(1); }

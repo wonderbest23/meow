@@ -27,7 +27,7 @@ export function EntryCode() {
     <p className={styles.line}>{ENTRY_MESSAGES.invite}</p>
     <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void send(); }}>
       <input className={styles.input} value={code} onChange={(event) => setCode(event.target.value)} placeholder="초대 코드" autoComplete="off" autoCapitalize="characters" maxLength={32} aria-label="초대 코드" />
-      <AppButton type="submit" variant="primary" loading={busy} disabled={!code.trim()}>들어가기</AppButton>
+      <AppButton type="submit" variant="primary" size="large" loading={busy} disabled={!code.trim()}>들어가기</AppButton>
     </form>
     {why && <p className={styles.why} role="alert">{why}</p>}
   </main>;

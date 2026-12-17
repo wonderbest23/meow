@@ -9,7 +9,8 @@ import { useBackLayer } from "../../../lib/client/back-stack";
 /*
  * 금고 사용 기록(R16 — 명세 03 188 · 267줄): 최근 7일 요약(읽음 · 보냄 · 지움/바꿈 횟수 + 서비스 줄) → 오늘 · 어제 · 날짜별 묶음(한 줄 '네이버 읽기 6회' + 맥락 메모 + 시각)
  * → 줄을 누르면 원본 시트(실제 요청 주소와 초 단위 시각). 50 사건씩 다음 쪽([더 보기]).
- * 자료는 GET /api/agent/access-log(#614). 대입: 요약 카드 = 명세 23 C-11 사용량 카드 틀(radiusUsageCard 20 · surfaceCard), 줄 = phone_region_row 52,
+ * 모양은 2차 시안(사장님 2026-12-17 남은 화면 맞추기 · 값 lib/look/sub-v2-rest-my.json): 흰 바탕 · 테두리 요약 카드(파란 기운 숫자 칸 셋) · 날짜 묶음 이름 + 선으로 나눈 줄 · 테두리 알약 [더 보기]. 원본 시트는 그대로.
+ * 자료는 GET /api/agent/access-log(#614). 예전 모양 대입: 요약 카드 = 명세 23 C-11 사용량 카드 틀(radiusUsageCard 20 · surfaceCard), 줄 = phone_region_row 52,
  *   날짜 이름 = typeDateLabel 14 medium, 시트 = sheet-present + card_header_bar(명세 23 A-7 · B).
  */
 export function VaultActivity() {
@@ -43,27 +44,27 @@ export function VaultActivity() {
   if (state === "none") return <p className={styles.empty} role="status" data-vault-activity="none">아직 기록이 없어요.</p>;
   if (state === "failed" || !view) return <p className={styles.empty} role="alert">지금은 기록을 읽지 못했어요. 잠시 후 다시 열어 주세요.</p>;
   const { summary } = view;
-  return <div data-vault-activity="">
-    <section className={`${styles.card} ${styles.summary}`} aria-labelledby="vault-week">
-      <h2 id="vault-week">최근 7일</h2>
-      <dl className={styles.counts}>
+  return <div className={styles.protPage} data-vault-activity="">
+    <section className={styles.protCard} aria-labelledby="vault-week">
+      <h2 id="vault-week" className={styles.protCardTitle}>최근 7일</h2>
+      <dl className={styles.protCounts}>
         <div><dt>읽음</dt><dd>{summary.reads}</dd></div>
         <div><dt>보냄</dt><dd>{summary.sends}</dd></div>
         <div><dt>지움 · 바꿈</dt><dd>{summary.changes}</dd></div>
       </dl>
-      <p className={styles.providers}>{summary.providersText || "이번 주에 쓴 서비스가 없어요"}</p>
+      <p className={styles.protSub}>{summary.providersText || "이번 주에 쓴 서비스가 없어요"}</p>
     </section>
     {view.days.length === 0 ? <p className={styles.empty}>아직 기록이 없어요.</p> : view.days.map((day) => <section key={day.day} aria-label={dayLabel(day.day, day.offset)}>
-      <h2 className={styles.groupLabel} style={{ marginTop: 24 }}>{dayLabel(day.day, day.offset)}</h2>
-      <div className={`${styles.card} ${styles.rows}`}>
-        {day.groups.map((group) => <button key={`${group.at}-${group.provider}-${group.action}`} type="button" className={styles.row} onClick={() => setOpen(group)} data-vault-row={group.kind}>
-          <span className={styles.two}><b>{groupLine(group)}</b>{group.context || group.field ? <span>{[group.context, group.field].filter(Boolean).join(" · ")}</span> : null}</span>
-          <span className={styles.time}>{group.time}</span>
+      <h2 className={styles.protGroup}>{dayLabel(day.day, day.offset)}</h2>
+      <div className={styles.protList}>
+        {day.groups.map((group) => <button key={`${group.at}-${group.provider}-${group.action}`} type="button" className={styles.protItem} onClick={() => setOpen(group)} data-vault-row={group.kind}>
+          <span className={styles.protText}><b className={styles.protName}>{groupLine(group)}</b>{group.context || group.field ? <span className={styles.protSub}>{[group.context, group.field].filter(Boolean).join(" · ")}</span> : null}</span>
+          <span className={styles.protTime}>{group.time}</span>
         </button>)}
       </div>
     </section>)}
-    {view.hasMore ? <button type="button" className={styles.more} onClick={() => void next()} disabled={more}>{more ? "불러오는 중…" : "더 보기"}</button> : null}
-    <p className={styles.note}>{view.note}</p>
+    {view.hasMore ? <button type="button" className={styles.protMore} onClick={() => void next()} disabled={more}>{more ? "불러오는 중…" : "더 보기"}</button> : null}
+    <p className={styles.protNote}>{view.note}</p>
     {open ? <>
       <div className={styles.scrim} onClick={close} aria-hidden="true" />
       <div className={styles.sheet} role="dialog" aria-modal="true" aria-label={groupLine(open)} data-vault-raw="">

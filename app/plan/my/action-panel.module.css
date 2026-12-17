@@ -1,25 +1,30 @@
-/* 서버가 보낸 화면 그리기(ActionPanel.tsx) — 값은 내 설정 실측 부품(줄 53 · 안쪽 18/16 · 글 17/22 · 회색 14 · 알약 단추 r999)을 대입 */
+/*
+ * 서버가 보낸 화면 그리기(ActionPanel.tsx) — 2차 시안(사장님 2026-12-17 남은 화면 맞추기 · 값 lib/look/sub-v2-rest-my.json — 우리가 정한 값, 참고 앱 실측 아님).
+ * 묶음 이름 · 선 · 줄 제목은 알림 화면의 .v2 부품(my.module.css)을 쓰고, 여기는 줄 안쪽(64 · 좌우 2 · 값 13 회색)과 단추(테두리 알약 44 · 파란 글 / 보내기는 파란 바탕)만 정한다.
+ * 예전 값은 내 설정 실측 부품 대입(줄 53 · 안쪽 18/16 · 글 17/22 · 회색 14). 규칙 시험: scripts/rule-sub-v2-rest-my.test.ts
+ */
 .panel { display: grid; min-width: 0; }
 .panel > section:first-child { margin-top: 0; }
-.row { display: grid; min-width: 0; padding: 0 16px 0 18px; }
-.rowHead { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 53px; }
-.text { display: grid; flex: 1; gap: 2px; min-width: 0; padding-block: 8px; }
-.value { color: var(--ui-sub); font-size: 14px; line-height: 18px; overflow-wrap: anywhere; word-break: keep-all; }
-.note { margin: -4px 0 10px; color: var(--ui-faint); font-size: 13px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
-.empty { margin: 0; padding: 16px 18px; color: var(--ui-sub); font-size: 14px; line-height: 20px; text-align: center; }
+.row { display: grid; min-width: 0; padding: 0 2px; }
+.rowHead { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 64px; }
+.text { display: grid; flex: 1; gap: 3px; min-width: 0; padding-block: 10px; }
+.value { color: var(--ui-sub); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; word-break: keep-all; }
+.note { margin: -4px 0 10px; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
+.empty { margin: 0; padding: 20px 2px; color: var(--ui-sub); font-size: 14px; line-height: 20px; text-align: center; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; padding-bottom: 12px; }
-section > .buttons { padding: 10px 0 0; }
+section > .buttons { padding: 12px 0 0; }
 .buttonWrap { display: contents; }
-.button, .submit { box-sizing: border-box; min-height: 44px; padding: 0 16px; border: 1px solid var(--ui-ring); border-radius: 999px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.button, .submit { box-sizing: border-box; min-height: 44px; padding: 0 16px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--sub-accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .button[data-danger] { color: var(--app-danger); }
 .button:disabled, .submit:disabled { opacity: .5; cursor: default; }
 .button:focus-visible, .submit:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-.submit { border-color: transparent; background: var(--ui-ink); color: var(--ui-card); }
+.submit { border-color: transparent; background: var(--sub-accent); color: var(--ui-card); font-weight: 700; }
+:global(html[data-app-theme="dark"]) .panel .submit { background: var(--ui-blue); color: var(--ui-on-ink); }
 .form { display: grid; flex-basis: 100%; gap: 10px; min-width: 0; padding: 4px 0 6px; }
 .field { display: grid; gap: 4px; min-width: 0; }
-.field span { color: var(--ui-sub); font-size: 13px; line-height: 17px; }
-.field input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--ui-ring); border-radius: 12px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 16px; }
-.status { margin: 14px 16px 0; color: var(--ui-sub); font-size: 13px; line-height: 1.5; text-align: center; }
+.field span { color: var(--ui-sub); font-size: 13px; line-height: 18px; }
+.field input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--ui-hair); border-radius: 12px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 16px; }
+.status { margin: 14px 2px 0; color: var(--ui-sub); font-size: 13px; line-height: 1.5; text-align: center; }
 .status p { margin: 0; }
 .status[data-failed] { color: var(--app-danger); }
-.show { margin: 8px 0 0; padding: 12px; border-radius: 12px; background: var(--ui-soft); color: var(--ui-ink); font-size: 14px; line-height: 1.5; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.show { margin: 8px 0 0; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--ui-ink); font-size: 14px; line-height: 1.5; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }

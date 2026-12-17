@@ -1,28 +1,36 @@
-/* 실행판 · 준비 화면 — 휴대폰 한 줄이 기준. 색은 --app-* 토큰만, 버튼 · 입력칸 모양은 공통 부품(app-button · app-field)이 정하고 여기서는 자리만 */
+/*
+ * 실행판 · 준비 화면 — 휴대폰 한 줄이 기준. 색은 토큰만(--app-* · --ui-* · 틀이 주는 --frame-*), 버튼 · 입력칸 모양은 공통 부품(app-button · app-field)이 정한다.
+ * 새 모양(사장님 2026-12-17 남은 화면 맞추기 — 우리가 정한 값 lib/look/frame-v2.json · 규칙 시험 scripts/rule-frame-v2.test.ts):
+ *   흰 바탕 · 줄은 가는 테두리 r16 · 64 이상 · 묶음 이름 13 굵게 · 분류 칩은 알약(고른 칩 = 파란 기운) · 앱 · 서비스 연결은 세 칸 타일(새 앱 연결 화면 /plan/my/apps 과 같은 값).
+ *   --frame-accent · --frame-tint 는 틀(app/plan/AppChrome.module.css .surface[data-frame])이 준다. 채팅 답의 핵심 값 세 줄(.summary)은 틀 밖에서도 쓰여 그대로 둔다.
+ */
 .scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
-.content { box-sizing:border-box; width:100%; max-width:720px; margin:0 auto; padding:20px 16px 48px; color:var(--app-text); }
+/* 작업실 칸 안(틀의 판 없이 그려질 때)에서도 강조색이 비지 않게 같은 값을 여기에도 둔다 */
+.content { --frame-accent:color-mix(in srgb, var(--ui-blue) 68%, black); --frame-tint:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+:global(html[data-app-theme="dark"]) .content { --frame-accent:var(--ui-blue); }
+.content { box-sizing:border-box; width:100%; max-width:720px; margin:0 auto; padding:20px 16px 48px; color:var(--ui-ink); }
 .content :is(h2,h3,p,span,b,small,dt,dd,li) { word-break:keep-all; overflow-wrap:anywhere; }
 .lead { margin:0 0 20px; color:var(--app-body); font-size:.9375rem; line-height:1.6; }
 .srOnly { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; border:0; }
 
 /* 실행판 — 단계마다 일 목록 */
 .stage { margin:0 0 24px; }
-.stage h2 { margin:0 0 8px; color:var(--app-muted); font-size:.8125rem; font-weight:600; line-height:1.5; }
-.rows { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.stage h2 { margin:0 0 8px; color:var(--ui-ink); font-size:.8125rem; font-weight:700; line-height:1.4; }
+.rows { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
 .rows > li { min-width:0; }
-.row { box-sizing:border-box; display:flex; align-items:center; gap:12px; width:100%; min-width:0; min-height:44px; padding:14px 14px 14px 16px; border:1px solid var(--app-line); border-radius:12px; background:var(--app-surface); color:var(--app-text); text-decoration:none; cursor:pointer; list-style:none; }
+.row { box-sizing:border-box; display:flex; align-items:center; gap:12px; width:100%; min-width:0; min-height:64px; padding:10px 14px 10px 16px; border:1px solid var(--ui-hair); border-radius:16px; background:var(--ui-card); color:var(--ui-ink); text-decoration:none; cursor:pointer; list-style:none; -webkit-tap-highlight-color:transparent; }
 .row::-webkit-details-marker { display:none; }
-.row:hover { background:var(--app-raised); }
+.row:hover { background:var(--ui-soft); }
 .row:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
 .rowText { flex:1; min-width:0; display:grid; gap:2px; }
-.rowText b { font-size:1rem; font-weight:600; line-height:1.5; }
+.rowText b { font-size:1rem; font-weight:500; line-height:1.4; }
 .rowText span { color:var(--app-body); font-size:.875rem; line-height:1.55; }
 .rowText small { color:var(--app-muted); font-size:.8125rem; line-height:1.5; }
-.rowSide { flex:none; display:flex; align-items:center; gap:4px; color:var(--app-muted); }
-.progress { color:var(--app-text); font-size:.8125rem; font-weight:600; white-space:nowrap; }
+.rowSide { flex:none; display:flex; align-items:center; gap:4px; color:var(--ui-faint); }
+.progress { color:var(--frame-accent); font-size:.8125rem; font-weight:600; white-space:nowrap; }
 .soon[open] > .row { border-bottom-left-radius:0; border-bottom-right-radius:0; }
 .soon[open] .fold { transform:rotate(180deg); }
-.outline { display:grid; gap:10px; margin:0; padding:14px 16px; border:1px solid var(--app-line); border-radius:12px; background:var(--app-raised); }
+.outline { display:grid; gap:10px; margin:0; padding:14px 16px; border:1px solid var(--ui-hair); border-radius:16px; background:var(--ui-soft); }
 .soon .outline { border-top:0; border-top-left-radius:0; border-top-right-radius:0; }
 .outline div { display:grid; gap:2px; min-width:0; }
 .outline dt { color:var(--app-muted); font-size:.8125rem; line-height:1.5; }
@@ -34,8 +42,8 @@
 .block { margin:0 0 28px; }
 .block h2 { margin:0 0 10px; font-size:1.0625rem; font-weight:700; line-height:1.5; }
 .block .lead { margin:0 0 4px; }
-.fields { display:grid; gap:0; margin:8px 0 12px; padding:0; list-style:none; border-top:1px solid var(--app-line); }
-.field { display:grid; gap:8px; min-width:0; padding:16px 0; border-bottom:1px solid var(--app-line); }
+.fields { display:grid; gap:0; margin:8px 0 12px; padding:0; list-style:none; border-top:1px solid var(--ui-hair); }
+.field { display:grid; gap:8px; min-width:0; padding:16px 0; border-bottom:1px solid var(--ui-hair); }
 .fieldHead { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; }
 .fieldHead h3 { margin:0; color:var(--app-muted); font-size:.875rem; font-weight:600; line-height:1.5; }
 .valueRow { display:flex; align-items:center; gap:4px; min-width:0; }
@@ -54,7 +62,7 @@
 .summary dd > span:first-child { min-width:0; word-break:keep-all; overflow-wrap:anywhere; }
 .choices { display:flex; flex-wrap:wrap; gap:8px; }
 .note { margin:0; color:var(--app-muted); font-size:.8125rem; line-height:1.6; }
-.bar { flex:none; display:grid; justify-items:center; gap:6px; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--app-line); background:var(--app-surface); }
+.bar { flex:none; display:grid; justify-items:center; gap:6px; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--ui-hair); background:var(--ui-card); }
 .open { width:100%; max-width:688px; }
 .bar small { color:var(--app-muted); font-size:.8125rem; line-height:1.5; text-align:center; }
 
@@ -65,11 +73,38 @@
   .fold { transition:transform .15s ease; }
 }
 
-/* 앱 · 서비스 연결 — 분류 칩 한 줄(넘치면 다음 줄로) + 서비스 줄 */
-.chips { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 16px; }
-.rowStatic { cursor:default; }
-.rowStatic:hover { background:var(--app-surface); }
-.rowCard { margin-top:8px; }
+/* 분류 칩 한 줄(넘치면 다음 줄로) — 공통 단추를 알약으로. 고른 칩은 검정 · 짙은 채움이 아니라 파란 기운 바탕에 짙은 파란 글 */
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px; }
+.chips.chips > :global([data-variant][data-size]) { border-color:var(--ui-hair); border-radius:999px; background:var(--ui-card); box-shadow:none; color:var(--ui-ink); font-weight:500; }
+.chips.chips > :global([data-variant][data-size][aria-pressed=true]) { border-color:transparent; background:var(--frame-tint); color:var(--frame-accent); font-weight:700; }
+.chips.chips > :global([data-variant][data-size][aria-pressed=true]):hover:not(:disabled) { background:var(--frame-tint); color:var(--frame-accent); }
+.rowCard { margin-top:0; }
 .connectedLine { margin:0; color:var(--app-body); font-size:.9375rem; line-height:1.6; }
-.outline > button { justify-self:start; }
-.entry { margin:0 0 16px; }
+.entry { margin:0 0 16px; background:var(--frame-tint); }
+.entry:hover { background:var(--frame-tint); }
+
+/*
+ * 앱 · 서비스 연결 — 세 칸 타일(앱 칸 40 r10 + 이름 + 상태). 칸을 누르면 그 칸이 한 줄 전체로 펴져 설명 · 까닭 · 연결한 날 · [연결 끊기]가 보인다.
+ * [연결] 단추 · 진행 카드 · 오류 줄은 칸 아래에 — 진행 카드 · 오류가 있으면 그 칸도 한 줄 전체.
+ */
+.grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin:0; padding:0; list-style:none; }
+/* 한 줄의 칸은 같은 높이 — 칸 상자가 남는 높이를 채우고, [연결] 단추 · 진행 카드는 그 아래 */
+.grid > li { display:grid; grid-template-rows:1fr; grid-auto-rows:auto; gap:8px; min-width:0; }
+.grid > li:has(> details[open]) { grid-column:1 / -1; }
+.grid > li:has(> .rowCard) { grid-column:1 / -1; }
+.grid > li:has(> .note) { grid-column:1 / -1; }
+.cellBox { min-width:0; border:1px solid var(--ui-hair); border-radius:16px; background:var(--ui-card); }
+.cell { display:flex; flex-direction:column; align-items:center; gap:8px; box-sizing:border-box; min-width:0; min-height:104px; padding:16px 6px 12px; border-radius:16px; color:var(--ui-ink); text-align:center; cursor:pointer; list-style:none; -webkit-tap-highlight-color:transparent; }
+.cell::-webkit-details-marker { display:none; }
+.cell:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
+.tile { flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:10px; background:var(--frame-tint); color:var(--frame-accent); font-size:1rem; font-weight:700; line-height:1; }
+.cellName { max-width:100%; color:var(--ui-ink); font-size:.875rem; font-weight:400; line-height:1.3; }
+.cellState { display:flex; flex-wrap:wrap; justify-content:center; max-width:100%; min-width:0; }
+.cellState:empty { display:none; }
+.cellBox[open] > .cell { flex-direction:row; gap:12px; min-height:64px; padding:10px 14px 10px 16px; text-align:left; }
+.cellBox[open] .cellName { flex:1; min-width:0; font-size:1rem; font-weight:500; }
+.cellBody { display:grid; gap:10px; min-width:0; padding:0 16px 14px; }
+.cellBody > button { justify-self:start; }
+.cellStart { width:100%; }
+/* 아주 좁은 화면 — 상태 글('쓸 때마다 인증')이 칸을 넘지 않게 두 칸으로 */
+@media (max-width:359px) { .grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }

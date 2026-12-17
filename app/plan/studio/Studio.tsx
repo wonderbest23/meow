@@ -418,7 +418,7 @@ export default function Studio() {
   /* 대화 없이 만든 사업 — 서버에 대화 기록(coach)이 없다. 대화 칸은 '찾지 못했어요' 대신 읽기 전용 안내(오른쪽 칸은 그대로 열린다) */
   const noChat = !!plan && !isSamplePlan(planId) && !pending && !readCoach(plan.answers);
   /*
-   * 한 칸 대화(대표 승인 2026-11-14) — 계획서를 쓰기 전에는 첫 화면과 같은 그라데이션 위에 대화 한 줄만 보인다(위 막대 도구 · 오른쪽 칸 없음).
+   * 한 칸 대화(대표 승인 2026-11-14) — 계획서를 쓰기 전에는 흰 바탕 위에 대화 한 줄만 보인다(예전의 번짐 판은 2026-12-17 에 걷었다)(위 막대 도구 · 오른쪽 칸 없음).
    * 작성이 시작되거나(작업 번호 · 대화 칸의 작성 알림 · 진행 중) 장이 하나라도 있으면 끝나고 지금의 작업실이 열린다 — 장이 채워지는 걸 보게.
    * 이미 열린 오른쪽 칸을 주소로 직접 연 경우(개업 준비 링크 등)는 그 칸을 보여 준다. 휴대폰은 원래 한 칸이라 바탕 · 진행 선 · 알약만 맞춘다.
    */
@@ -949,7 +949,7 @@ export default function Studio() {
 
   return <StudioNavContext.Provider value={nav}>
     <main className={`${frame.page} ${styles.page}`} data-wide={wide || undefined} data-focus={focus || undefined} onClickCapture={onClickCapture}>
-      <BusinessAppChrome title={businessTitle} subtitle={missing ? undefined : statusText} showRail={false} bare={wide && !focus} hero rail={wide && focus ? focusRail : undefined} backHref="/plan" active={fresh ? "new" : "plans"} topBar={menu => (wide ? pcBar(menu) : mobileHead)}>
+      <BusinessAppChrome title={businessTitle} subtitle={missing ? undefined : statusText} showRail={false} bare={wide && !focus} rail={wide && focus ? focusRail : undefined} backHref="/plan" active={fresh ? "new" : "plans"} topBar={menu => (wide ? pcBar(menu) : mobileHead)}>
         {/* 로그인이 풀렸을 때(휴대폰) — 머리 아래 한 줄에 다시 로그인하기 */}
         {!wide && relogin && <div className={styles.reloginRow}>{relogin}</div>}
         {/* 주소의 사업을 찾지 못했으면 칸마다 따로 알리지 않고(왼쪽·오른쪽 두 번 보였다) 작업실에서 한 번만 */}

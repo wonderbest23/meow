@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { ChevronLeft, Shield } from "lucide-react";
 import { SixCodeInput } from "../../../components/six-code-input";
-import styles from "../../plan/my/settings-detail.module.css";
+import { AppButton } from "../../../components/app-button";
+import styles from "./second-factor.module.css";
 
 /*
- * 로그인 2단계 코드 — 참고 앱 2단계 인증 화면(평문 화면 정의 onboarding_second_factor, 명세 23 C-5) 그대로:
- *   위 머리 가운데 방패 18 + '2단계 인증' 18 medium · 왼쪽 뒤로 44 원(surfaceFlatButton) · 제목 22 medium 자간 −0.24 가운데 '인증 앱의 6자리 코드를\n입력해주세요'
- *   · 6칸 코드(위 52) · 오류 14 accentDanger(위 12) · [인증] 캡슐 onboardingCta 328×62 18 medium(위 40) · 아래 글 단추 15 textTertiary.
+ * 로그인 2단계 코드 — 얼개는 참고 앱 2단계 인증 화면(평문 화면 정의 onboarding_second_factor, 명세 23 C-5): 위 머리(방패 + '2단계 인증' · 왼쪽 뒤로 원) · 가운데 제목 두 줄
+ *   · 6칸 코드 · 오류 한 줄 · [인증] · 아래 글 링크. 모양은 우리 값(사장님 2026-12-17 남은 화면 맞추기 · lib/look/rest-v2.json): 흰 바탕 · 머리 제목 = 하위 화면 머리줄 값(19 굵게)
+ *   · 제목 22 굵게 · [인증] = 공통 단추 주 종류(납작한 파란 단추). 규칙 시험: scripts/rule-rest-v2.test.ts
  * 코드가 맞으면 서버가 로그인 쿠키를 넣고(POST /api/account/factor-proof) 하던 곳(next)으로 간다.
  */
 export function SecondFactor({ next }: { next: string }) {
@@ -24,17 +25,17 @@ export function SecondFactor({ next }: { next: string }) {
     setBusy(false); setCode("");
     setError(data?.error?.message ?? "지금은 확인하지 못했어요. 잠시 후 다시 해 주세요.");
   };
-  return <main style={{ minHeight: "100dvh", background: "#fff", padding: "6px 16px 32px", boxSizing: "border-box" }} data-second-factor="">
-    <header style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 4, height: 44 }}>
-      <Link href="/account" aria-label="로그인으로 돌아가기" style={{ position: "absolute", left: 0, top: 0, width: 44, height: 44, borderRadius: "50%", background: "#f7f7f7", display: "grid", placeItems: "center", color: "#000" }}><ChevronLeft size={24} aria-hidden="true" /></Link>
-      <Shield size={18} aria-hidden="true" /><span style={{ fontSize: 18, fontWeight: 500 }}>2단계 인증</span>
+  return <main className={styles.page} data-second-factor="">
+    <header className={styles.head}>
+      <Link href="/account" aria-label="로그인으로 돌아가기" className={styles.back}><ChevronLeft size={24} aria-hidden="true" /></Link>
+      <Shield size={18} aria-hidden="true" /><span className={styles.headTitle}>2단계 인증</span>
     </header>
-    <div style={{ paddingTop: 76 - 52 }}>
-      <h1 className={styles.stepTitle}>{"인증 앱의 6자리 코드를\n입력해주세요"}</h1>
+    <div className={styles.body}>
+      <h1 className={styles.title}>{"인증 앱의 6자리 코드를\n입력해주세요"}</h1>
       <SixCodeInput value={code} onChange={setCode} disabled={busy} />
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
-      <button type="button" className={styles.cta} onClick={() => void submit()} disabled={busy || code.length !== 6}>인증</button>
-      <Link href="/account/support" className={styles.textButton} style={{ textAlign: "center", textDecoration: "none", lineHeight: "39px" }}>인증 앱을 잃었어요</Link>
+      <AppButton variant="primary" size="large" className={styles.cta} onClick={() => void submit()} disabled={busy || code.length !== 6}>인증</AppButton>
+      <Link href="/account/support" className={styles.textLink}>인증 앱을 잃었어요</Link>
     </div>
   </main>;
 }

@@ -1,21 +1,24 @@
-/* 내 문의 — 메신저처럼 목록 | 대화 */
+/* 내 문의 — 메신저처럼 목록 | 대화. 흰 목록 · 알약 거름 칩(고른 칩 = 파란 기운) · 가는 선(사장님 2026-12-17 남은 화면 맞추기 — 값 lib/look/frame-v2.json · 규칙 시험 scripts/rule-frame-v2.test.ts. --frame-* 는 틀이 준다) */
 /* 단계별 대화 세트의 안내 띠(guide=first-lead) — 목록 위 한 줄 */
 .guideBanner { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 14px 10px 16px; border-bottom: 1px solid color-mix(in srgb, var(--app-soft) 90%, var(--app-primary)); background: var(--app-soft); color: color-mix(in srgb, var(--app-text) 60%, var(--app-primary)); font-size: .875rem; font-weight: 600; line-height: 1.5; word-break: keep-all; }
 .guideBanner button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: color-mix(in srgb, var(--app-text) 60%, var(--app-primary)); cursor: pointer; }
 .guideBanner button:hover { background: var(--app-selected); }
-.wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); background: var(--app-surface); }
-.list { min-height: 0; overflow-y: auto; border-right: 1px solid var(--app-line); background: var(--app-bg); }
-.listHead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px 10px; background: var(--app-bg); border-bottom: 1px solid var(--app-hover); }
+/* 작업실 칸 안(틀의 판 없이 그려질 때)에서도 강조색이 비지 않게 같은 값을 여기에도 둔다 */
+.wrap { --frame-accent:color-mix(in srgb, var(--ui-blue) 68%, black); --frame-tint:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+:global(html[data-app-theme="dark"]) .wrap { --frame-accent:var(--ui-blue); }
+.wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); background: var(--ui-card); }
+.list { min-height: 0; overflow-y: auto; border-right: 1px solid var(--ui-hair); background: var(--ui-card); }
+.listHead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px 10px; background: var(--ui-card); border-bottom: 1px solid var(--ui-hair); }
 .filters { display: flex; gap: 6px; }
-.filters button { height: 38px; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-surface); color: var(--app-body); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
-.filters button[aria-selected="true"] { border-color: var(--app-inverse); background: var(--app-inverse); color: var(--app-on-inverse); }
-.refresh { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-surface); color: var(--app-body); cursor: pointer; }
+.filters button { height: 38px; padding: 0 14px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--app-body); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
+.filters button[aria-selected="true"] { border-color: transparent; background: var(--frame-tint); color: var(--frame-accent); font-weight: 700; }
+.refresh { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--ui-hair); border-radius: 50%; background: var(--ui-card); color: var(--ui-icon); cursor: pointer; }
 .notice { margin: 10px 14px; padding: 10px 12px; border-radius: 10px; background: var(--app-danger-bg); color: var(--app-danger); font-size: .8125rem; }
 .rows { margin: 0; padding: 6px; list-style: none; }
 .rows button { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 12px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--app-text); text-align: left; font: inherit; cursor: pointer; }
 .rows button:hover { background: var(--app-raised); }
-.rows button[aria-current="true"] { background: var(--app-soft); }
-.rows i, .threadHead i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--app-selected); color: color-mix(in srgb, var(--app-text) 60%, var(--app-primary)); font-style: normal; font-weight: 700; }
+.rows button[aria-current="true"] { background: var(--frame-tint); }
+.rows i, .threadHead i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--frame-tint); color: var(--frame-accent); font-style: normal; font-weight: 700; }
 .rowMain { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .rowTop { min-width: 0; display: flex; justify-content: space-between; gap: 8px; }
 .rowTop strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; }
@@ -28,7 +31,7 @@
 .placeholder { height: 100%; }
 /* 문의가 하나도 없으면 — 목록·내용 두 칸을 접고 빈 화면 안내를 칸 가운데(세로·가로)에(대표 규칙 2026-10-24) */
 .wrap[data-empty] { grid-template-columns: minmax(0, 1fr); }
-.wrap[data-empty] .list { display: grid; align-content: center; border-right: 0; background: var(--app-surface); }
+.wrap[data-empty] .list { display: grid; align-content: center; border-right: 0; background: var(--ui-card); }
 .wrap[data-empty] .detail { display: none; }
 /*
  * 2차 시안(2026-12-16) — 공개한 홈페이지가 없을 때의 세 걸음 안내. 우리가 정한 값(lib/look/sub-v2-help.json · 규칙 시험 scripts/rule-sub-v2-help.test.ts) — 참고 앱을 잰 값이 아니다.
@@ -52,7 +55,7 @@
 .stepAction > * { white-space: nowrap; }
 .detail { min-height: 0; overflow-y: auto; }
 .thread { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; max-width: 720px; margin: 0 auto; padding: 0 24px 32px; }
-.threadHead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 14px 0; background: var(--app-surface); border-bottom: 1px solid var(--app-hover); }
+.threadHead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 14px 0; background: var(--ui-card); border-bottom: 1px solid var(--ui-hair); }
 .threadHead div { flex: 1; min-width: 0; display: grid; }
 .threadHead strong { font-size: 1rem; overflow-wrap: anywhere; }
 .threadHead a { overflow-wrap: anywhere; color: color-mix(in srgb, var(--app-bg) 10%, var(--app-primary)); font-size: .8125rem; text-decoration: none; }
@@ -63,8 +66,8 @@
 .messages { display: grid; gap: 8px; }
 .day { justify-self: center; margin: 0; padding: 4px 10px; border-radius: 10px; background: var(--app-raised); color: var(--app-muted); font-size: .75rem; }
 .bubble { justify-self: start; max-width: min(520px, 90%); padding: 12px 14px; border-radius: 4px 16px 16px 16px; background: var(--app-raised); color: var(--app-text); font-size: .9375rem; line-height: 1.6; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
-.info { display: grid; gap: 0; margin: 0; border: 1px solid var(--app-line); border-radius: 12px; overflow: hidden; }
-.info div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 11px 14px; border-top: 1px solid var(--app-hover); font-size: .875rem; }
+.info { display: grid; gap: 0; margin: 0; border: 1px solid var(--ui-hair); border-radius: 16px; overflow: hidden; }
+.info div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 11px 14px; border-top: 1px solid var(--ui-hair); font-size: .875rem; }
 .info div:first-child { border-top: 0; }
 .info dt { color: color-mix(in srgb, var(--app-bg) 20%, var(--app-body)); }
 .info dd { margin: 0; color: var(--app-text); overflow-wrap: anywhere; }
