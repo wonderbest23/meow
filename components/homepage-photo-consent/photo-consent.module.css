@@ -1,0 +1,27 @@
+/*
+ * 홈페이지 AI 사진 동의 시트의 안쪽(2026-12-17 사장님: "동의하기 디자인이 왜 이래" → 바나나 시안 A — 사진 예시 중심).
+ * 틀 · 제목 · 이름–값 네 줄 · 단추 줄은 AI 동의 시트 것 그대로(components/ai-consent/ai-consent.module.css). 여기는 새로 생긴 세 덩어리만:
+ *   예시 셋(메뉴 · 가게 · 로고)  →  핵심 한 줄(어디로 무엇을 보내는지 — 접지 않는다)  →  자세히 보기(네 줄 · 처리방침)
+ * 시트는 화면 틀 밖(body 바로 아래)에 붙어 --ui-* 토큰이 없다 — 색을 그대로 적는다(AI 동의 시트와 같은 까닭).
+ * 규칙 시험: scripts/homepage-photo-consent.test.ts ⑤
+ */
+.examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; margin: 18px 0 0; padding: 0; list-style: none; }
+.examples li { display: grid; gap: 6px; min-width: 0; }
+.examples img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; background: #f4f4f4; object-fit: cover; }
+.examples .logo { box-sizing: border-box; border: 1px solid #ececec; background: #ffffff; }
+.examples span { color: #000000; font-size: 14px; line-height: 1.3; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.note { margin: 8px 0 0; color: #7f7f7f; font-size: 13px; line-height: 1.35; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+
+.point { display: grid; gap: 3px; min-width: 0; margin: 16px 0 0; padding: 13px 14px; border-radius: 14px; background: #eef4fb; }
+.point strong { color: #1f3f6b; font-size: 16px; font-weight: 700; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.point span { color: #3f5673; font-size: 14px; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+
+.details { min-width: 0; margin: 12px 0 0; border-top: 1px solid #f2f2f2; border-bottom: 1px solid #f2f2f2; }
+.details summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; color: #000000; font-size: 15px; line-height: 1.3; list-style: none; cursor: pointer; word-break: keep-all; }
+.details summary::-webkit-details-marker { display: none; }
+.details summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px; border-right: 1.5px solid #7f7f7f; border-bottom: 1.5px solid #7f7f7f; transform: rotate(45deg) translateY(-2px); transition: transform .15s ease-out; }
+.details[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+.details summary:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+.inside { display: grid; min-width: 0; padding: 0 0 14px; }
+.inside dl { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .details summary::after { transition: none; } }
