@@ -347,9 +347,21 @@ async function main() {
     assert.match(sheet, /showModal\(\)/);
     assert.match(sheet, /HOMEPAGE_PHOTO_TRANSFER/);
     for (const field of ["to", "country", "items", "purpose", "retention"]) assert.match(sheet, new RegExp(`HOMEPAGE_PHOTO_TRANSFER\\.${field}\\b`), field);
-    for (const key of ["title", "lead", "keep", "policy", "agree", "decline", "saving", "row.to", "row.items", "row.purpose", "row.retention"]) assert.match(sheet, new RegExp(`tr\\("homepage\\.photoConsent\\.${key.replace(".", "\\.")}"\\)`), key);
+    for (const key of ["title", "lead", "keep", "policy", "agree", "decline", "saving", "row.to", "row.items", "row.purpose", "row.retention", "example.menu", "example.shop", "example.logo", "examplesNote", "point", "pointSub", "detail"]) assert.match(sheet, new RegExp(`tr\\("homepage\\.photoConsent\\.${key.replace(".", "\\.")}"[),]`), key);
     assert.match(sheet, /href=\{HOMEPAGE_PHOTO_POLICY_HREF\}/);
     assert.match(sheet, /role="alert"/, "저장 실패 글");
+    /* 2026-12-17 사장님: 약관처럼 글만 길다 → 사진 예시 셋을 먼저, 핵심 한 줄, 네 줄은 '자세히 보기' 안(시안 A) */
+    const examples = sheet.match(/<ul [^>]*data-photo-consent-examples[\s\S]*?<\/ul>/)?.[0] ?? "";
+    assert.ok(examples, "사진 예시 묶음");
+    assert.ok(sheet.indexOf("data-photo-consent-examples") < sheet.indexOf("data-photo-consent-point"), "예시가 먼저, 그다음 핵심 한 줄");
+    for (const name of ["menu", "shop", "logo"]) assert.ok(existsSync(fileURLToPath(new URL(`../public/home/ai-photo-example-${name}.webp`, import.meta.url))), `예시 그림 ${name}`);
+    assert.match(sheet, /HOMEPAGE_PHOTO_TRANSFER\.country/, "핵심 한 줄 옆에서도 받는 나라가 자료에서 온다");
+    const details = sheet.match(/<details [^>]*data-photo-consent-details[\s\S]*?<\/details>/)?.[0] ?? "";
+    assert.ok(details, "네 줄은 자세히 보기 안");
+    assert.match(details, /<summary/);
+    assert.match(details, /data-photo-consent-rows/, "네 줄(법 문구 자료)은 접힌 안에 그대로");
+    assert.match(details, /href=\{HOMEPAGE_PHOTO_POLICY_HREF\}/, "처리방침 링크도 그 안");
+    assert.ok(sheet.indexOf("data-photo-consent-point") < sheet.indexOf("data-photo-consent-details"), "받는 곳 · 보내는 것 한 줄은 접히지 않고 보인다");
     assert.ok(!/[가-힯]/.test(sheet.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")), "화면 글은 문구 표에서(한국어를 직접 적지 않는다)");
   });
 
@@ -360,6 +372,9 @@ async function main() {
     assert.equal(ko["homepage.photoConsent.keep"], "동의하지 않아도 홈페이지는 그대로 만들 수 있어요. 지금 사진이 그대로 남아요.");
     assert.equal(ko["homepage.photoConsent.agree"], "동의하고 만들기");
     assert.equal(ko["homepage.photoConsent.decline"], "괜찮아요");
+    assert.match(ko["homepage.photoConsent.point"], /구글/, "어디로 보내는지 접지 않고 말한다");
+    assert.match(ko["homepage.photoConsent.pointSub"], /동의하기 전에는 아무것도 보내지 않아요/);
+    assert.match(ko["homepage.photoConsent.examplesNote"], /예시/, "예시 사진이 내 가게 사진이 아님을 밝힌다");
     const keys = Object.keys(ko).filter((key) => key.startsWith("homepage.photoConsent.") || key.startsWith("consents.photo."));
     assert.ok(keys.length >= 14, `문구 ${keys.length}개`);
     for (const locale of ["en", "ja", "zh", "vi"] as const) {
