@@ -72,5 +72,34 @@
     "fillDark": "var(--ui-blue)",
     "weight": "700",
     "onFillDark": "var(--ui-on-ink)"
+  },
+  "person": {
+    "_": "사람 프로필 · 고치는 시트 · 말해도 되는 범위 단계 화면(app/plan/people/[id]). 크기 · 간격은 참고 앱에서 잰 값 그대로(lib/measured/registry.json doc10/12-4 · 12-16 · cards/person.vars), 색 · 단추 모양만 이 표의 우리 값. 화면 CSS 가 이 값인지는 scripts/rule-person-v2.test.ts 가 본다.",
+    "tone": "white",
+    "ink": "var(--ui-ink)",
+    "sub": "var(--ui-sub)",
+    "value": "var(--ui-value)",
+    "faint": "var(--ui-faint)",
+    "body": "var(--ui-icon)",
+    "danger": "var(--ui-danger)",
+    "focus": "2px solid var(--app-focus-ring)",
+    "weight": "700",
+    "pressed": "var(--ui-soft)",
+    "field": "var(--ui-page)",
+    "chip": "var(--ui-chip)",
+    "bubble": "var(--ui-chip)",
+    "dotOn": "var(--ui-ink)",
+    "dotOff": "var(--ui-faint)",
+    "face": {
+      "border": "1px solid var(--ui-card-line)",
+      "color": "var(--ui-icon)"
+    },
+    "menu": {
+      "shadow": "var(--ui-lift)",
+      "color": "var(--ui-icon)"
+    },
+    "radio": "1px solid var(--ui-faint)",
+    "rowRadius": "12px",
+    "reach": 7
   }
 }

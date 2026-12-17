@@ -12,7 +12,8 @@ import { useBackLayer } from "../../../../lib/client/back-stack";
  * 구현(실측) — 명세 10 §12-16: 이름 바꾸기 시트(제목 18 · 칸 #F7F7F7 48 r16 · 키보드 바로 · 오른쪽 아래 '취소' 글 + '저장' 검정 알약 70×48),
  *   당부 = 큰 여러 줄 상자(#EFEFEF r20 283 · 자리글 18 #A7A7A7), 연락처 그룹 = 머리 줄 제목 17 + 오른쪽 '완료' 파랑 #4797EF.
  *   그룹 칩은 구현(앱 코드) 23 C-11(우리 묶음은 고정 둘). 관계 · 차단 확인은 구현(대입) — 이름 바꾸기 시트 틀(차단 알약만 위험 색 #F96E6E).
- *   값은 lib/talk/cards-rest-values.json person.
+ *   크기 값은 lib/talk/cards-rest-values.json person. 색 · 단추 모양은 사람 탭의 새 모양(사장님 2026-12-17 남은 화면 맞추기 — 위 색 값 대신 토큰 · [저장] 은 납작한 파란 단추 ·
+ *   고른 묶음은 파란 기운 · '완료' 는 화면의 파란 글, profile.module.css · scripts/rule-person-v2.test.ts).
  * 시트 안에서 초점이 돈다 · Esc · 막을 누르면 닫힌다. 저장은 이 기기(lib/people/store.ts updatePerson).
  */
 export type PersonEditWhat = "name" | "relation" | "group" | "note" | "block";

@@ -1177,7 +1177,7 @@ export function HomepageScreen() {
 
       {/* 저장이 막혔을 때 다음 할 일 — 로그인이 풀렸으면 다시 로그인, 다른 화면에서 먼저 저장됐으면 최신 내용 불러오기/계속 고치기 */}
       {phase === "ready" && draft && editable && saveTrouble && !builderOpen && (
-        <div className={styles.aiFillNotice} role="alert">
+        <div className={styles.aiFillNotice} role="alert" data-tone="warn">
           <span>{saveTrouble === "login" ? LANDING_LOGIN_MESSAGE : "다른 화면에서 먼저 저장된 내용이 있어요. 최신 내용을 불러오거나, 지금 고친 내용으로 계속 고칠 수 있어요."}</span>
           {saveTrouble === "login"
             ? <AppButton variant="primary" size="small" className={styles.troubleLink} href={blockedHref("login")}>다시 로그인하기</AppButton>
@@ -1187,7 +1187,7 @@ export function HomepageScreen() {
 
       {/* 대화로 고치려다 AI 수정 토큰이 모자랐을 때 — 충전하러 가는 단추(대화 칸의 안내가 이 단추를 가리킨다) */}
       {phase === "ready" && draft && editable && tokenShortage && tokenPayHref && (
-        <p className={styles.aiFillNotice} role="status">
+        <p className={styles.aiFillNotice} role="status" data-tone="warn">
           <span>AI 수정 횟수를 다 써서 대화로 홈페이지를 고치지 못했어요. 충전한 뒤 대화에서 다시 말씀해 주세요.</span>
           <AppButton variant="primary" size="small" type="button" onClick={() => go(tokenPayHref)}>AI 수정 충전하기</AppButton>
           <AppButton variant="text" size="small" type="button" onClick={() => setTokenShortage(false)}>닫기</AppButton>

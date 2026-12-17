@@ -156,7 +156,9 @@ async function main() {
     assert.match(edit, /data-person-edit-cancel="">취소<\/button>/, "이름 바꾸기 시트 = 취소 글 + 저장 알약(실측 12-16-d)");
     assert.match(edit, /className=\{styles\.editDone\} data-person-edit-save="">완료<\/button>/, "연락처 그룹 시트 머리 줄 '완료'(실측 12-16-a)");
     const P = (values.person as { vars: Record<string, string> }).vars;
-    assert.deepEqual([P["--rc-p-input-bg"], P["--rc-p-input-h"], P["--rc-p-input-radius"], P["--rc-p-save-w"], P["--rc-p-save-h"], P["--rc-p-note-bg"], P["--rc-p-note-h"], P["--rc-p-done-color"]], ["#f7f7f7", "48px", "16px", "70px", "48px", "#efefef", "283px", "#4797ef"], "실측 12-16 값");
+    assert.deepEqual([P["--rc-p-input-bg"], P["--rc-p-input-h"], P["--rc-p-input-radius"], P["--rc-p-save-w"], P["--rc-p-save-h"], P["--rc-p-note-h"]], ["#f7f7f7", "48px", "16px", "70px", "48px", "283px"], "실측 12-16 값");
+    // 당부 상자 바탕 · '완료' 글 · [저장] · 칩 색은 이제 잰 값이 아니다 — 사람 탭 새 모양(사장님 2026-12-17 남은 화면 맞추기, scripts/rule-person-v2.test.ts 가 본다)
+    assert.equal(P["--rc-p-note-bg"], P["--rc-p-input-bg"], "당부 상자 = 글 칸과 같은 바탕"); assert.equal(P["--rc-p-done-color"], P["--rc-p-save-bg"], "'완료' 글 = [저장] 채움과 같은 파랑");
     assert.match(edit, /restVars\("person"\)/, "고치는 칸 · 칩 값은 JSON 한 곳(앱 코드 23 C-11)");
     assert.match(edit, /what === "block" \? \{ blocked: true \}/, "차단은 확인 시트를 거친다(confirm_destructive)");
     assert.match(edit, /`\$\{styles\.editSave\} \$\{styles\.editDanger\}`/, "차단 확인 = 이름 바꾸기 시트 틀 + 위험 색(가장 비슷한 화면 — 실측 12-16)");
