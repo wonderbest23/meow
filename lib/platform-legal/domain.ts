@@ -351,7 +351,7 @@ export function aiTransferNotice(settings: PlatformLegalSettings): AiTransferNot
  * 코드 근거:
  *   받는 곳   lib/artifacts/image.ts geminiImageEngine(구글 그림 API) — lib/landing/ai-photos-config.ts homepageImageEngine 이 고른다
  *   보내는 것 lib/landing/ai-photos.ts photoPrompt — 영어 틀 글 + 업종을 나타내는 영어 말(INDUSTRY_EN 표) + 한국어 장면 설명(대표 · 메뉴 · 카드 · 분위기 · 로고 도형과 색).
- *             장면 설명은 글 채우기 AI 가 계획서로 쓴 것이고(lib/landing/ai-fill.ts photos), 상호는 빼고 연락처 · 주소 · 숫자열 · 사람 이름이 걸린 줄은 통째로 비운다(sanitizeScene).
+ *             장면 설명은 글 채우기 AI 가 계획서로 쓴 것이고(lib/landing/ai-fill.ts photos), 알고 있는 상호 · 대표자 이름, 연락처 · 주소 · 숫자열 모양에 걸린 줄은 비운다(sanitizeScene) — 글자 맞추기라 줄임말 · 다른 표기 · 꼬리표 없는 사람 이름은 남을 수 있다.
  *             title 은 빈 값. 사진 파일 · 계정 정보는 보내지 않는다
  *   보관      코드에 구글 쪽 보관 기간을 정하는 값이 없다 — 날수를 적지 않고 구글의 약관 · 정책에 따른다고만 적는다(전문가 · 구글 약관 확인 필요)
  * 규칙 시험: scripts/homepage-photo-consent.test.ts ⑥
@@ -360,7 +360,7 @@ export const HOMEPAGE_PHOTO_POLICY_HREF = "/plan/info?doc=privacy";
 export const HOMEPAGE_PHOTO_TRANSFER = {
   to: "Google LLC",
   country: "미국",
-  items: "업종을 나타내는 말과, 홈페이지 글을 채울 때 가게 설명을 바탕으로 AI가 쓴 사진 · 로고 장면 설명 글. 가게 이름은 빼고, 연락처 · 주소 · 사람 이름이 든 줄은 걸러 내고 보냅니다.",
+  items: "업종을 나타내는 말과, 홈페이지 글을 채울 때 가게 설명을 바탕으로 AI가 쓴 사진 · 로고 장면 설명 글. 가게 이름 · 연락처 · 주소 · 대표자 이름이 든 부분은 보내기 전에 자동으로 걸러 내지만, 자동으로 걸러 내는 것이라 일부가 남을 수 있습니다.",
   purpose: "홈페이지 사진 · 로고 만들기",
   retention: "보낸 글은 사진 · 로고를 만드는 데 쓰이며, Google이 보관하는 기간은 Google의 API 이용 약관과 기본 정책에 따릅니다. 법적 의무가 있으면 더 길어질 수 있습니다.",
 } as const;
