@@ -7,7 +7,7 @@ import { HOMEPAGE_AI_PHOTOS_OPERATORS, homepageAiPhotosAudience, homepageAiPhoto
 import { BUSINESS_DESIGNED_PAGES } from "../lib/landing/brainwave/business-content";
 import { landingDraftSchema, type LandingDraft, type LandingSiteRecord } from "../lib/landing/domain";
 import { landingDraftFromPlan, resolvePlanLandingContent, type PlanLandingSource } from "../lib/landing/from-plan";
-import { landingPageDataSchema } from "../lib/landing/page-data";
+import { clearPickPending, landingPageDataSchema } from "../lib/landing/page-data";
 import { photoSetContaining } from "../lib/landing/photo-library";
 import {
   HOMEPAGE_PICK_MEDICAL, chooseHomepageDraft, draftForOption, homepageDraftOptions, homepageDraftOptionsFrom, homepagePickNameKeys,
@@ -70,7 +70,7 @@ const RAW_COPY = {
 function filledDraft(index = 0): LandingDraft {
   const base = landingDraftFromPlan(sourceOf(BUSINESSES[index]));
   const copy = cleanPhotoPlan(normalizeHomepageCopy(RAW_COPY, { photos: false })!, BUSINESSES[index].name);
-  return landingDraftSchema.parse(applyHomepageCopy(base, copy, { now: "2026-12-18T00:00:00.000Z", industry: BUSINESSES[index].industry }));
+  return landingDraftSchema.parse(applyHomepageCopy(base, copy, { now: T0, industry: BUSINESSES[index].industry }));
 }
 function siteOf(draft: LandingDraft, patch: Partial<LandingSiteRecord> = {}): LandingSiteRecord {
   return { id: "site-1", projectId: "project-1", slug: draft.slug, status: "draft", draft, publishedVersion: null, versions: [], customDomain: null, createdAt: T0, updatedAt: T0, metrics: { pageViews: 0, ctaClicks: 0, leads: 0, conversionRate: 0 }, ...patch };
@@ -222,13 +222,59 @@ async function main() {
     /* 예시 홈페이지는 서버를 거치지 않고 위에서 먼저 돌아간다 — 고르는 단계를 켜는 줄보다 앞 */
     assert.ok(screen.indexOf("if (isSamplePlan(plan.id)) {") < screen.indexOf("const pick = Boolean(data.editable)"), "예시 홈페이지는 고르는 단계가 없다");
     assert.match(screen, /<HomepagePickThree\b/);
-    assert.match(screen, /pickStage !== null && phase === "ready" && draft && editable && !sample/, "그리는 조건");
+    assert.match(screen, /const pickOpen = pickStage !== null && phase === "ready" && !!draft && editable && !sample;/, "그리는 조건");
+    assert.match(screen, /\{pickOpen && draft && pickStage && \(/);
     /* 글 채우기(AI)가 끝난 뒤에 고르는 화면 — 실패해도 셋은 보인다(템플릿 글 + 다시 채우기 안내) */
     assert.match(screen, /filling\.finally\(\(\) => \{[^\n]*setPickStage\(\(stage\) => \(stage === "loading" \? "pick" : stage\)\)/);
     const picker = read("app/plan/homepage/HomepagePickThree.tsx");
     assert.match(picker, /tr\("homepage\.pick\.loading"\)/);
     assert.match(picker, /tr\("homepage\.pick\.fillFailed"\)/, "글 채우기가 실패하면 한 줄");
     assert.equal(ko["homepage.pick.loading"], "홈페이지 시안을 만들고 있어요");
+  });
+
+  /* ───────── ④-2 손댄 초안은 다시 고르게 하지 않는다(검토 B1) ───────── */
+  await rule("④ 손댄 초안 — 채운 뒤(또는 만든 뒤) 저장한 적이 있으면 표시가 남아 있어도 고르는 화면을 보이지 않는다", () => {
+    const filled = filledDraft(0);
+    const at = filled.pageData!.aiFill!.at;
+    assert.equal(needsHomepagePick(siteOf(filled, { updatedAt: at })), true, "채운 그대로");
+    assert.equal(needsHomepagePick(siteOf(filled, { updatedAt: "2026-12-18T01:05:00.000Z" })), false, "채운 뒤 5분 뒤에 저장(사장님이 고침) — 다시 열어도 고르는 화면 없음");
+    const fresh = landingDraftFromPlan(sourceOf(BUSINESSES[0]));
+    assert.equal(needsHomepagePick(siteOf(fresh)), true, "만든 그대로(채우기 전)");
+    assert.equal(needsHomepagePick(siteOf(fresh, { updatedAt: "2026-12-18T01:00:30.000Z" })), false, "채우기 전에 고쳐 저장");
+  });
+
+  await rule("④ 어떤 저장이든 '고르기 전' 표시를 지운다 — 저장소 한 곳(saveLandingDraft). 남기는 것은 만들기 · 글 채우기 둘뿐", async () => {
+    const data = filledDraft(0).pageData!;
+    assert.equal(data.pickPending, true);
+    assert.equal(clearPickPending(filledDraft(0)).pageData!.pickPending, undefined);
+    assert.deepEqual({ ...clearPickPending(filledDraft(0)).pageData, pickPending: true }, data, "다른 것은 그대로");
+    /* 실제 저장소(메모리) — 표시를 남기라는 말이 없으면 지운다 */
+    const { createProject } = await import("../lib/project-repository");
+    const { saveLandingDraft } = await import("../lib/landing/repository");
+    const project = await createProject({ opportunity: { title: "pick-three" }, founderProfile: {}, paymentStatus: "paid", packagePrice: 0 }, "owner-pick");
+    const created = await saveLandingDraft(project.id, "owner-pick", filledDraft(0), { expectedUpdatedAt: null, keepPickPending: true });
+    assert.equal(created.draft.pageData?.pickPending, true, "만들기는 남긴다");
+    const edited = filledDraft(0);
+    edited.pageData!.brainwave!.texts = { ...edited.pageData!.brainwave!.texts, hand: "사장님이 고친 글" };
+    const saved = await saveLandingDraft(project.id, "owner-pick", edited, { expectedUpdatedAt: created.updatedAt });
+    assert.equal(saved.draft.pageData?.pickPending, undefined, "편집기 · 고르기 · AI 수정 · 사진 · 자동 공개 — 어떤 저장이든 지운다");
+    assert.equal(needsHomepagePick(saved), false, "그 뒤로는 고르는 화면이 다시 뜨지 않는다");
+    const noCondition = await saveLandingDraft(project.id, "owner-pick", filledDraft(0));
+    assert.equal(noCondition.draft.pageData?.pickPending, undefined, "조건 없는 저장(자동 공개 · 초안 꾸러미)도 지운다");
+    /* 표시를 남기는 곳은 둘뿐 */
+    const repo = read("lib/landing/repository.ts");
+    assert.match(repo, /condition\?\.keepPickPending \? parsed : clearPickPending\(parsed\)/);
+    const keepers = ["app/api/plan/landing/route.ts", "app/api/projects/[projectId]/landing/ai-fill/route.ts"];
+    for (const file of keepers) assert.match(read(file), /keepPickPending: true/, file);
+    for (const file of ["app/api/projects/[projectId]/landing/route.ts", "app/api/projects/[projectId]/landing/ai-photos/route.ts", "lib/landing/auto-publish.ts", "lib/draft-package/runner.ts"]) assert.doesNotMatch(read(file), /keepPickPending/, `${file}: 표시를 남기지 않는다`);
+  });
+
+  await rule("④ 충돌 · 로그인으로 고르는 화면을 나가면 고르는 상태를 모두 비운다", () => {
+    const screen = read("app/plan/homepage/HomepageScreen.tsx");
+    const choose = screen.slice(screen.indexOf("const choosePick = "), screen.indexOf("const choosePick = ") + 1800);
+    assert.match(choose, /LANDING_DRAFT_CONFLICT"\)\) \{ leavePick\(\); \}/);
+    const leave = screen.slice(screen.indexOf("const leavePick = "), screen.indexOf("const leavePick = ") + 400);
+    assert.match(leave, /pickingRef\.current = false;/); assert.match(leave, /photoReply\.current = null;/); assert.match(leave, /setPickStage\(null\);/);
   });
 
   /* ───────── ⑤ 사진 단계 ───────── */
@@ -431,6 +477,18 @@ async function main() {
   await rule("⑨ 새 CSS 는 어두운 화면 규칙 범위 안(app/plan 아래)", () => {
     const dark = read("scripts/rule-dark-theme-colors.test.ts");
     assert.match(dark, /walk\(join\(root, "app\/plan"\)\)/);
+  });
+
+  await rule("⑨ 덮는 화면은 창(dialog) — 이름은 제목 · 처음 초점은 제목 · 아래 편집 화면은 inert(Tab · 낭독기가 닿지 않는다)", () => {
+    const picker = read("app/plan/homepage/HomepagePickThree.tsx");
+    assert.equal(picker.match(/role="dialog" aria-modal="true" aria-labelledby=\{headingId\}/g)?.length, 1, "덮는 화면 하나(기다림 · 고르기 · 사진 · 완성이 같은 창)");
+    assert.match(picker, /useDialogFocus<HTMLDivElement>\(true, \{ initialFocus: \(\) => document\.getElementById\(headingId\) \}\)/);
+    assert.equal(picker.match(/id=\{headingId\} tabIndex=\{-1\}/g)?.length, 4, "단계마다 제목 — 기다림 · 고르기 · 사진 · 완성");
+    assert.match(picker, /useEffect\(\(\) => \{ document\.getElementById\(headingId\)\?\.focus\(\{ preventScroll: true \}\); \}, \[stage, headingId\]\)/, "단계가 바뀌면 새 제목으로 초점");
+    const screen = read("app/plan/homepage/HomepageScreen.tsx");
+    assert.match(screen, /const pickOpen = pickStage !== null && phase === "ready" && !!draft && editable && !sample;/);
+    assert.match(screen, /<div className=\{studioPro \? styles\.proCard : styles\.frameScroll\} inert=\{pickOpen\}/, "아래 편집 화면을 닫는다");
+    assert.match(read("lib/landing/pick-three.ts"), /sourceSnapshot/, "디자인을 바꾸면 sourceSnapshot 의 칸 이름은 옛 디자인 것이라는 메모");
   });
 
   await rule("⑩ 신뢰성 시험 목록에 올라 있다", () => {

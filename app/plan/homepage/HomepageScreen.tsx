@@ -822,6 +822,13 @@ export function HomepageScreen() {
     if (step === "ask") { setPhotoSheet({ saving: false, failed: "" }); return "photos"; }
     return "done";
   };
+  /* 고르는 흐름을 그만둔다(충돌 · 로그인) — 미뤄 둔 사진 단계도 버린다. 서버의 표시는 다음 저장이 지운다(saveLandingDraft · clearPickPending) */
+  const leavePick = () => {
+    pickingRef.current = false;
+    photoReply.current = null;
+    setPickError("");
+    setPickStage(null);
+  };
   /* 고르기 — 디자인 · 색 · 고른 때를 기존 저장 길(saveDraft → persistLandingDraft · expectedUpdatedAt)로 저장하고 다음 단계로 */
   const choosePick = async (option: HomepageDraftOption) => {
     if (!draft || pickSaving) return;
@@ -834,7 +841,7 @@ export function HomepageScreen() {
     } catch (error) {
       if (!mounted.current) return;
       /* 로그인이 풀렸거나 다른 곳에서 먼저 저장됐으면 예전 화면의 안내(다시 로그인 · 최신으로 바꾸기)로 — 그 밖에는 여기서 다시 누른다 */
-      if (error instanceof LandingSaveError && (error.code === LANDING_LOGIN_REQUIRED || error.code === "LANDING_DRAFT_CONFLICT")) { pickingRef.current = false; setPickStage(null); }
+      if (error instanceof LandingSaveError && (error.code === LANDING_LOGIN_REQUIRED || error.code === "LANDING_DRAFT_CONFLICT")) { leavePick(); }
       else setPickError(tr("homepage.pick.saveFailed"));
     } finally {
       if (mounted.current) setPickSaving(false);
@@ -1213,22 +1220,25 @@ export function HomepageScreen() {
   const screenNext = screenPlan ? journeyNext(screenPlan, "published") : screenPlanId ? { href: launchHref(screenPlanId), title: `${journeyLabel("launch")}하기`, note: "업종 신고·사업자등록·결제·첫 홍보를 차례로 준비해요" } : null;
 
   const Root = embedded ? "div" : "main";
+  /* 시안 고르기 · 완성 화면이 덮고 있는가 */
+  const pickOpen = pickStage !== null && phase === "ready" && !!draft && editable && !sample;
   return (
     /* 작업실 안이면 main 대신 칸 본문(div) — 저장·공개 단추는 작업실 머리줄(넓은 화면)·칸 맨 위 줄(좁은 화면)에. 머리줄이 없는 작업실이면 예전처럼 칸 위 도구 줄(actions) */
     /* 작업실 PC 새 배치(studioPro)면 바깥 스크롤 틀 대신 흰 카드 — 맨 위 공개 주소 줄(strip) + 그 아래만 굴러가는 본문 */
     <Root className={`${frame.page} ${styles.page}`} data-embedded={embedded ? "" : undefined} data-studio-pro={studioPro ? "" : undefined} onClickCapture={paneLinkCapture(nav, screenPlanId)}><BusinessAppChrome title="홈페이지" backHref={back} actions={studioHeader ? undefined : headerActions}>
-    <div className={studioPro ? styles.proCard : styles.frameScroll}>{strip}{floatingTools}<div className={studioPro ? styles.proScroll : styles.frameInner} id={studioPro ? PRO_SCROLL_ID : undefined}>
+      {/* 시안 셋 고르기 → (사진) → 완성 — 막 만든 내 홈페이지에서만. 고치기를 누르면 아래 예전 화면 그대로 */}
+    {pickOpen && draft && pickStage && (
+      <HomepagePickThree stage={pickStage} draft={draft} options={pickOptions} fillFailed={aiFillFailed} saving={pickSaving} drawing={aiPhotosRunning} error={pickError}
+        onChoose={(option) => void choosePick(option)} onBack={() => go(back)}
+        onPublish={() => { setPickStage(null); void publish(); }} onEdit={() => setPickStage(null)} />
+    )}
+    {/* 고르는 화면이 덮고 있는 동안 아래 편집 화면은 닿지 않게(Tab · 낭독기 · 누르기) */}
+    <div className={studioPro ? styles.proCard : styles.frameScroll} inert={pickOpen}>{strip}{floatingTools}<div className={studioPro ? styles.proScroll : styles.frameInner} id={studioPro ? PRO_SCROLL_ID : undefined}>
       {/* 작업실 좁은 화면 — 머리줄 대신 칸 맨 위에 저장·공개(넓은 화면에서는 머리줄 단추가 같은 일을 한다) */}
       {/* lovable 구조 2단계 — 아래 100px 막대(공개하기 · … 안의 저장)가 있는 작업실 휴대폰은 같은 단추를 칸 위에 두지 않는다. 막대에 없는 미리보기 크기 · 공개됨 메뉴(주소 복사 · 공개 멈추기)는 그대로 */}
       {studioHeader && nav?.toolbarTools ? <div className={`${styles.studioNarrowBar} ${paneHeader.narrowOnly}`}>{previewSwitch}{publishedMenu(styles.headerPrimary)}</div>
         : studioHeader && headerActions && <div className={`${styles.studioNarrowBar} ${paneHeader.narrowOnly}`}>{previewSwitch}{headerActions}</div>}
       {/* 휴대폰의 '대화로 고치기'는 미리보기 위 '홈페이지 고치기' 옆 작은 글 단추로 옮겼다(모바일 점검 r37: 고치는 길이 셋이었다) — chatEdit 참고 */}
-      {/* 시안 셋 고르기 → (사진) → 완성 — 막 만든 내 홈페이지에서만. 고치기를 누르면 아래 예전 화면 그대로 */}
-      {pickStage !== null && phase === "ready" && draft && editable && !sample && (
-        <HomepagePickThree stage={pickStage} draft={draft} options={pickOptions} fillFailed={aiFillFailed} saving={pickSaving} drawing={aiPhotosRunning} error={pickError}
-          onChoose={(option) => void choosePick(option)} onBack={() => go(back)}
-          onPublish={() => { setPickStage(null); void publish(); }} onEdit={() => setPickStage(null)} />
-      )}
       {/* 전체 화면 — 방문자가 보는 그대로 */}
       {fullscreen && draft && (
         <div ref={fullscreenRef} className={styles.fullscreen} role="dialog" aria-modal="true" aria-label="홈페이지 전체 화면">

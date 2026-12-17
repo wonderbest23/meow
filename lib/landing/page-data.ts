@@ -91,6 +91,17 @@ export const brainwaveDataSchema = z.object({
 });
 export type BrainwaveData = z.infer<typeof brainwaveDataSchema>;
 
+/**
+ * '고르기 전' 표시(pickPending)를 지운다 — 저장소(lib/landing/repository.ts saveLandingDraft)가 모든 저장에서 부른다.
+ * 남기는 것은 만들기(app/api/plan/landing)와 글 채우기(ai-fill) 둘뿐(keepPickPending). 사장님 손이 닿은 초안을 다시 시안 고르기로 덮지 않게(검토 B1).
+ */
+export function clearPickPending<T extends { pageData?: { pickPending?: true } | null }>(draft: T): T {
+  if (!draft.pageData?.pickPending) return draft;
+  const pageData = { ...draft.pageData };
+  delete pageData.pickPending;
+  return { ...draft, pageData };
+}
+
 export const landingPageDataSchema = z.object({
   brainwave: brainwaveDataSchema.optional(),
   /** 분위기(색 조합) — 없으면 디자인 원래 색. lib/landing/themes.ts */

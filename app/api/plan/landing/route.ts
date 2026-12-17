@@ -106,7 +106,7 @@ export async function POST(request: Request) {
 
   const draft = seedLandingSourceSnapshot(landingDraftFromPlan(source), plan.id, plan.updatedAt);
   try {
-    const site = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: null });
+    const site = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: null, keepPickPending: true });
     return NextResponse.json({ site, projectId, ...entitlement, created: true }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message === "LANDING_DRAFT_CONFLICT") {
@@ -122,7 +122,7 @@ export async function POST(request: Request) {
         site = await saveLandingDraft(projectId, identity.hash, {
           ...draft,
           slug: `${draft.slug}-${suffix}`.slice(0, 60),
-        }, { expectedUpdatedAt: null });
+        }, { expectedUpdatedAt: null, keepPickPending: true });
       } catch (retryError) {
         if (!(retryError instanceof Error) || retryError.message !== "LANDING_DRAFT_CONFLICT") throw retryError;
         site = await getLandingForProject(projectId, identity.hash);

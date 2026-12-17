@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, Check, Maximize2, X } from "lucide-react";
 import { AppButton } from "../../../components/app-button";
 import { LandingBlocksRenderer } from "../../../components/landing-blocks";
@@ -115,26 +115,33 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
   };
   useEffect(() => { if (stage !== "pick") setOpen(null); }, [stage]);
 
-  if (stage === "loading") {
-    return (
-      <div className={styles.overlay} data-pick-stage="loading">
-        <div className={styles.loading} role="status" aria-live="polite"><Spinner /><p>{tr("homepage.pick.loading")}</p></div>
-      </div>
-    );
-  }
+  /*
+   * 덮는 화면 하나가 창(dialog) — 이름은 지금 단계의 제목, 처음 초점도 제목. Tab 은 이 안에서만 돈다(아래 편집 화면은 화면이 inert 로 닫는다).
+   * 단계가 바뀌면 새 제목으로 초점을 옮겨 낭독기가 새 단계를 읽는다.
+   */
+  const headingId = useId();
+  const overlayRef = useDialogFocus<HTMLDivElement>(true, { initialFocus: () => document.getElementById(headingId) });
+  useEffect(() => { document.getElementById(headingId)?.focus({ preventScroll: true }); }, [stage, headingId]);
 
-  if (stage === "photos" || stage === "done") {
-    const done = stage === "done";
-    return (
-      <div className={styles.overlay} data-pick-stage={stage}>
+  const done = stage === "done";
+  return (
+    <div ref={overlayRef} className={styles.overlay} data-pick-stage={stage} role="dialog" aria-modal="true" aria-labelledby={headingId}>
+      {stage === "loading" && (
+        <div className={styles.loading} role="status" aria-live="polite"><Spinner /><h1 id={headingId} tabIndex={-1} className={styles.loadingTitle}>{tr("homepage.pick.loading")}</h1></div>
+      )}
+
+      {(stage === "photos" || done) && <>
         <div className={styles.doneScroll}>
           {done
             ? <div className={styles.doneHead}>
                 <span className={styles.check} aria-hidden="true"><Check size={26} strokeWidth={3} /></span>
-                <h1 className={styles.doneTitle}>{tr("homepage.pick.done.title")}</h1>
+                <h1 id={headingId} tabIndex={-1} className={styles.doneTitle}>{tr("homepage.pick.done.title")}</h1>
                 <p className={styles.sub}>{tr("homepage.pick.done.sub")}</p>
               </div>
-            : <div className={styles.doneHead} role="status" aria-live="polite">{drawing && <><Spinner /><p className={styles.sub}>{tr("homepage.pick.drawing")}</p></>}</div>}
+            : <div className={styles.doneHead} role="status" aria-live="polite">
+                <h1 id={headingId} tabIndex={-1} className={styles.srOnly}>{tr("homepage.pick.title")}</h1>
+                {drawing && <><Spinner /><p className={styles.sub}>{tr("homepage.pick.drawing")}</p></>}
+              </div>}
           <div className={styles.donePreview}><ScaledHomepage draft={draft} /></div>
         </div>
         {done && (
@@ -143,18 +150,15 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
             <button type="button" className={styles.editLink} onClick={onEdit}>{tr("homepage.pick.done.edit")}</button>
           </div>
         )}
-      </div>
-    );
-  }
+      </>}
 
-  return (
-    <div className={styles.overlay} data-pick-stage="pick">
+      {stage === "pick" && <>
       <header className={styles.head}>
         <button type="button" className={styles.back} aria-label={tr("homepage.pick.back")} onClick={onBack}><ArrowLeft size={22} aria-hidden="true" /></button>
         <span className={styles.counter} aria-live="polite" aria-atomic="true">{tr("homepage.pick.counter", { n: index + 1, total: options.length })}</span>
       </header>
       <div className={styles.titles}>
-        <h1 className={styles.title}>{tr("homepage.pick.title")}</h1>
+        <h1 id={headingId} tabIndex={-1} className={styles.title}>{tr("homepage.pick.title")}</h1>
         <p className={styles.sub}>{tr("homepage.pick.sub")}</p>
         {fillFailed && <p className={styles.note} role="status">{tr("homepage.pick.fillFailed")}</p>}
       </div>
@@ -191,6 +195,7 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
           </div>
         </div>
       )}
+      </>}
     </div>
   );
 }

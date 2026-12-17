@@ -88,7 +88,8 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     /* 사진은 넓은 업종 이름('카페 · 음식점')보다 이 사업의 업종(업종 코드·가이드 이름)과 설명으로 고른다 — 반찬가게가 카페 사진을 받던 문제 */
     const coach = readCoach(plan.answers);
     const draft = applyHomepageCopy(base, copy, { industry: coach?.business.industry ?? "", businessType: specificIndustryLabel(plan), description: coach?.business.description ?? "" });
-    const saved = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: site.updatedAt });
+    /* 글 채우기는 시안 고르기 전 — 고르기 표시를 남긴다(lib/landing/pick-three.ts) */
+    const saved = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: site.updatedAt, keepPickPending: true });
     await recordAiFill(planId, identity.hash);
     /* photosAvailable — 화면이 이어서 사진 만들기(…/landing/ai-photos)를 부를지. 엔진이 있고 로그인한 계정일 때만 true(꺼진 운영 기본은 언제나 false) */
     /*

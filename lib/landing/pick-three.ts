@@ -117,6 +117,7 @@ export function draftForOption(draft: LandingDraft, option: HomepageDraftOption)
   if (option.page !== bw.page) {
     const businessContent = contentOf(draft);
     const base: LandingDraft = { ...draft, pageData: { ...data, businessContent } };
+    /* sourceSnapshot 의 칸 이름(노드 id)은 옛 디자인 것이다 — 디자인 바꾸기(components/homepage-kit-panel.tsx pickTemplate)와 같다 */
     next = switchHomepageDesign(base, option.page, () => createBusinessTemplate(businessContent, option.page));
     const nextBw = next.pageData?.brainwave;
     if (nextBw) next = { ...next, pageData: { ...next.pageData!, brainwave: { ...nextBw, images: carryPhotos(bw, nextBw) } } };
@@ -141,7 +142,21 @@ export function chooseHomepageDraft(draft: LandingDraft, option: HomepageDraftOp
 export function needsHomepagePick(site: LandingSiteRecord | null | undefined): boolean {
   const data = site?.draft.pageData;
   if (!site || !data?.brainwave || data.pickPending !== true || data.pickedAt) return false;
-  return site.status === "draft" && site.publishedVersion === null && site.versions.length === 0;
+  if (site.status !== "draft" || site.publishedVersion !== null || site.versions.length > 0) return false;
+  return untouchedSinceMade(site);
+}
+
+/*
+ * 손대지 않은 그대로인가 — 마지막 저장이 만든 때(채우기 전) 또는 글 채우기 때와 같다(몇 초 안).
+ * 저장소가 모든 저장에서 표시를 지우지만(clearPickPending), 그 앞에 남은 초안까지 막는 두 번째 울타리(검토 B1):
+ * 사장님이 고친 초안을 시안으로 바꾸면 손으로 고친 글 · 숨긴 칸 · 다른 사진이 사라진다.
+ */
+const UNTOUCHED_MS = 5000;
+function untouchedSinceMade(site: LandingSiteRecord): boolean {
+  const updated = Date.parse(site.updatedAt);
+  const stamp = site.draft.pageData?.aiFill?.at ?? site.createdAt;
+  const made = Date.parse(stamp);
+  return Number.isFinite(updated) && Number.isFinite(made) && updated - made < UNTOUCHED_MS;
 }
 
 /** 고른 뒤 사진 단계 — 동의를 받은 계정만 저절로 만든다(make) · 아직이면 묻는다(ask) · 꺼짐 · 거절은 건너뛴다(skip) */
