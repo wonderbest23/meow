@@ -26,7 +26,6 @@ export const STARTUP_SOURCE_LIST_URL: Record<StartupSource, string> = {
   bizinfo: "https://www.bizinfo.go.kr/",
 };
 export const STARTUP_SUMMARY_MAX = 160;
-/** 혜택(금액)을 찾아볼 본문 길이 — 요약(160자)보다 길게 본다 */
 const TITLE_MAX = 120, ORG_MAX = 40, LABEL_MAX = 24, TARGET_MAX = 60;
 const BIZINFO_ORIGIN = "https://www.bizinfo.go.kr";
 
