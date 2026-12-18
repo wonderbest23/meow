@@ -392,8 +392,10 @@ async function main() {
 
   // (10) 등록
   const sw = FEATURE_SWITCHES.find((row) => row.env === "INSTAGRAM_BROWSER_POST_ENABLED");
-  assert.ok(sw && sw.state !== "on", "실제 계정으로 올려 보기 전에는 켜 두지 않는다");
-  assert.doesNotMatch(read("wrangler.jsonc"), /INSTAGRAM_BROWSER_POST_ENABLED/);
+  // 켠 날 2026-12-19 — 표와 운영 설정은 같이 움직인다(한쪽만 켜지거나 꺼지지 않게). 공식 API 길(예비)은 그대로 꺼져 있다
+  assert.ok(sw && sw.state === "on" && /2026-12-19/.test(sw.why ?? ""), "켠 날과 까닭이 표에 있다");
+  assert.match(read("wrangler.jsonc"), /"INSTAGRAM_BROWSER_POST_ENABLED": "1"/);
+  assert.doesNotMatch(read("wrangler.jsonc"), /INSTAGRAM_PUBLISH_ENABLED/);
   const migration = readdirSync(join(ROOT, "supabase/migrations")).find((file) => file.endsWith("_instagram_browser_posts.sql"));
   assert.ok(migration);
   assert.ok(MIGRATION_CHECKS.some((row) => row.file === migration && row.tables?.includes("instagram_browser_posts") && row.onlyWhen?.env === "INSTAGRAM_BROWSER_POST_ENABLED"));
