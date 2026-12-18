@@ -1,3 +1,4 @@
+import { homepageAiDraftsOpenTo } from "../../../../lib/landing/design-look-config";
 import { NextResponse } from "next/server";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "login_required", message: "로그인 후 이용할 수 있어요." }, { status: 401 });
   }
 
-  const entitlement = { editable: editableFor(identity), planPaid: access.paid };
+  const entitlement = { editable: editableFor(identity), planPaid: access.paid, aiDrafts: homepageAiDraftsOpenTo(identity) };
 
   const linkedProjectId = await findProjectIdByPlan(plan.id, identity.hash);
   const existing = linkedProjectId ? await getLandingForProject(linkedProjectId, identity.hash) : null;

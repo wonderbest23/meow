@@ -13,7 +13,7 @@ import type { ImageMime } from "./types";
  */
 export type ImageShape = "square" | "portrait" | "landscape";
 /** size · format · maxBytes 는 고를 수 있는 엔진(geminiImageEngine)만 읽는다 — 다른 엔진은 예전처럼 prompt · title · shape 만 본다 */
-export type ImageRequest = { prompt: string; title: string; shape: ImageShape; size?: "1K" | "2K"; format?: "jpeg" | "png"; maxBytes?: number };
+export type ImageRequest = { prompt: string; title: string; shape: ImageShape; size?: "1K" | "2K"; format?: "jpeg" | "png"; maxBytes?: number; /** 세로로 긴 홈페이지 시안 그림(lib/landing/design-mockup.ts) — 고를 수 있는 엔진만 읽고, 나머지는 shape 그대로 */ aspect?: "9:16" };
 export type ImageResult = { ok: true; mime: ImageMime; bytes: Uint8Array } | { ok: false; message: string };
 export type ImageEngine = { name: string; generate(request: ImageRequest): Promise<ImageResult> };
 
@@ -117,7 +117,7 @@ export function geminiImageEngine(input: { key: string; model?: string; fetch?: 
   const call = input.fetch ?? fetch;
   return {
     name: "gemini",
-    async generate({ prompt, title, shape, size, format, maxBytes }) {
+    async generate({ prompt, title, shape, size, format, maxBytes, aspect }) {
       const text = [title, prompt].filter(Boolean).join("\n").slice(0, 4000);
       const limit = maxBytes && maxBytes > 0 ? maxBytes : ARTIFACT_LIMITS.image;
       try {
@@ -127,7 +127,7 @@ export function geminiImageEngine(input: { key: string; model?: string; fetch?: 
           body: JSON.stringify({
             model: input.model || GEMINI_IMAGE_DEFAULT_MODEL,
             input: [{ type: "text", text }],
-            response_format: { type: "image", mime_type: format === "png" ? "image/png" : "image/jpeg", aspect_ratio: GEMINI_ASPECT[shape] ?? GEMINI_ASPECT.square, image_size: size === "2K" ? "2K" : "1K" },
+            response_format: { type: "image", mime_type: format === "png" ? "image/png" : "image/jpeg", aspect_ratio: aspect ?? GEMINI_ASPECT[shape] ?? GEMINI_ASPECT.square, image_size: size === "2K" ? "2K" : "1K" },
             generation_config: { thinking_level: "minimal" },
           }),
           signal: AbortSignal.timeout(input.timeoutMs ?? 90_000),

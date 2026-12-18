@@ -10,7 +10,7 @@ import { draftPhone, quickActions, withContactLinks } from "../lib/landing/conta
 import { landingCollectedItems, privacyPolicyWithContact, type LandingDraft } from "../lib/landing/domain";
 import { LandingBlocksRenderer } from "./landing-blocks";
 import { ConsentList } from "./consent-list";
-import { themeStyle } from "../lib/landing/themes";
+import { landingLook } from "../lib/landing/design-look";
 import { BRAINWAVE_CTA_EVENT, scrollToContact } from "../lib/landing/brainwave/button-action";
 import { Spinner } from "../app/plan/PlanLoading";
 import { koreanText } from "../lib/client/user-error";
@@ -165,7 +165,8 @@ export function PublicLandingClient({
   };
 
   /* 분위기(색 조합)는 디자인 부분에만 걸려 있어, 그 밖의 문의 양식·맨 아래는 다른 색(기본 초록)으로 남았다 — 페이지 전체에 같은 분위기 색을 건다 */
-  const style = { "--landing-accent": config.accentColor, ...(config.pageData?.brainwave ? themeStyle(config.pageData.theme) : undefined) } as CSSProperties;
+  const look = config.pageData?.brainwave ? landingLook(config.pageData) : null;
+  const style = { "--landing-accent": config.accentColor, ...look?.style } as CSSProperties;
   const heroStyle = config.heroImageUrl
     ? { backgroundImage: `url(${config.heroImageUrl})` }
     : undefined;
@@ -185,7 +186,7 @@ export function PublicLandingClient({
   const quickIcon = { phone: Phone, kakao: MessageCircle, booking: CalendarCheck, store: ShoppingBag, form: PencilLine } as const;
   if (hiddenHere) return <HiddenHomepage onShow={showHere} />;
   return (
-    <main className={`public-landing tone-${config.backgroundTone} template-${config.templateId}${kit ? ` kit kit-${kit}` : ""}${brainwave ? " brainwave" : ""}${quickAll.length ? " has-quickbar" : ""}`} style={style}>
+    <main className={`public-landing tone-${config.backgroundTone} template-${config.templateId}${kit ? ` kit kit-${kit}` : ""}${brainwave ? " brainwave" : ""}${quickAll.length ? " has-quickbar" : ""}`} style={style} {...look?.attributes}>
       {!brainwave && <nav className="public-landing-nav">
         <span className="public-landing-brand">{config.logoImageUrl ? <img src={config.logoImageUrl} alt={`${config.businessName} 로고`} /> : <i>{initials}</i>}<strong>{config.businessName}</strong></span>
         <button onClick={moveToForm}>{config.ctaLabel}</button>

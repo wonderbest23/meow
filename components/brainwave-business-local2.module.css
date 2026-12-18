@@ -184,3 +184,74 @@
 @media (prefers-reduced-motion: reduce) {
   .card, .item, .question summary svg { transform: none !important; transition: none !important; }
 }
+
+/*
+ * AI 시안 설계도(lib/landing/design-look.ts) — 페이지를 감싼 칸의 [data-look-*] 표시를 읽어 구역 모양을 바꾼다. 표시가 없으면(예전 페이지) 아래는 하나도 걸리지 않는다.
+ * 색은 위의 분위기 변수(--t-*) 그대로, 모서리는 --look-radius · --look-button-radius, 제목 글꼴은 --look-heading-font.
+ */
+:global([data-look-font]) :is(.fact, .card, .item, .rows, .shot, .question, .review, .visit, .closing, .noReviews, .steps li) { border-radius: var(--look-radius, 16px); }
+:global([data-look-font]) :is(.button, .heroButton, .closingButton) { border-radius: var(--look-button-radius, 12px); }
+:global([data-look-font="serif"]) .page :is(h1, h2, h3, .brand) { font-family: var(--look-heading-font); font-weight: 700; }
+
+/* 첫 화면 · 사진 위 글 — 사진이 있을 때만(편집 화면의 빈 사진 자리는 예전 모양) */
+:global([data-look-hero="photo"]) .hero:has(.heroMedia) { position: relative; align-content: end; min-height: 460px; color: #fff; background: #1a1a1a; }
+:global([data-look-hero="photo"]) .hero:has(.heroMedia) .heroMedia { position: absolute; inset: 0; }
+:global([data-look-hero="photo"]) .hero:has(.heroMedia) .heroImage { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; }
+:global([data-look-hero="photo"]) .hero:has(.heroMedia)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .18) 0%, rgba(0, 0, 0, .38) 40%, rgba(0, 0, 0, .78) 100%); pointer-events: none; }
+:global([data-look-hero="photo"]) .hero:has(.heroMedia) .heroCopy { position: relative; z-index: 1; padding-top: 120px; }
+:global([data-look-hero="photo"]) .hero:has(.heroMedia) .heroLead { opacity: .94; }
+:global([data-look-hero="photo"]) .hero:has(.heroMedia) .chips span { color: #fff; border-color: rgba(255, 255, 255, .45); background: rgba(0, 0, 0, .35); }
+:global([data-look-hero="photo"]) .hero:has(.heroMedia) .chips svg { color: #fff; }
+:global([data-look-hero="photo"]) .desktop .hero:has(.heroMedia) { grid-template-columns: minmax(0, 1fr); min-height: 640px; padding-top: 0; padding-bottom: 72px; }
+:global([data-look-hero="photo"]) .desktop .hero:has(.heroMedia) .heroMedia { border-radius: 0; }
+:global([data-look-hero="photo"]) .desktop .hero:has(.heroMedia) .heroCopy { max-width: 760px; }
+
+/* 첫 화면 · 색 바탕 — 강조색 판 위 흰 글씨(대비는 시험이 지킨다), 사진은 아래 둥근 칸 */
+:global([data-look-hero="color"]) .hero { color: #fff; background: var(--accent); }
+:global([data-look-hero="color"]) .heroLead { opacity: .94; }
+:global([data-look-hero="color"]) .heroButton { color: var(--accent); background: #fff; }
+:global([data-look-hero="color"]) .chips span { color: #fff; border-color: rgba(255, 255, 255, .5); background: transparent; }
+:global([data-look-hero="color"]) .chips svg { color: #fff; }
+:global([data-look-hero="color"]) .heroMedia { margin: 0 20px 28px; border-radius: var(--look-radius, 20px); }
+:global([data-look-hero="color"]) .desktop .heroMedia { margin: 0; }
+:global([data-look-hero="color"]) .heroCopy h1 { font-size: 34px; font-weight: 900; }
+:global([data-look-hero="color"]) .desktop .heroCopy h1 { font-size: 58px; }
+
+/* 메뉴 사진 카드 · 한 줄씩 가로(사진 왼쪽) */
+:global([data-look-menu="list"]) .items { grid-template-columns: minmax(0, 1fr); }
+:global([data-look-menu="list"]) .item { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; }
+:global([data-look-menu="list"]) .itemImage, :global([data-look-menu="list"]) .item:last-child:nth-child(odd) .itemImage { height: 100%; aspect-ratio: 1; }
+:global([data-look-menu="list"]) .desktop .items { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 900px; }
+
+/* 메뉴 사진 카드 · 옆으로 넘기기(휴대폰) — 페이지는 넘치지 않고 이 줄만 넘어간다 */
+:global([data-look-menu="scroll"]) .items { display: flex; gap: 12px; margin-left: -20px; margin-right: -20px; padding: 0 20px 6px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+:global([data-look-menu="scroll"]) .item { flex: 0 0 72%; scroll-snap-align: start; }
+:global([data-look-menu="scroll"]) .item:last-child:nth-child(odd) .itemImage { aspect-ratio: 4 / 3; }
+:global([data-look-menu="scroll"]) .desktop .items { display: grid; margin: 0 auto 28px; padding: 0; overflow: visible; }
+
+/* 후기 · 큰 인용 하나씩 */
+:global([data-look-reviews="quote"]) .reviews { max-width: 640px; margin-left: auto; margin-right: auto; }
+:global([data-look-reviews="quote"]) .review { justify-items: center; padding: 32px 24px; border: 0; text-align: center; box-shadow: 0 14px 40px color-mix(in srgb, var(--ink) 8%, transparent); }
+:global([data-look-reviews="quote"]) .review svg { width: 40px; height: 40px; }
+:global([data-look-reviews="quote"]) .review p { font-size: 19px; line-height: 1.6; font-weight: 600; }
+:global([data-look-reviews="quote"]) .desktop .reviews { grid-template-columns: minmax(0, 1fr); }
+
+/* 마무리 · 옅은 바탕(강조색 단추) */
+:global([data-look-closing="soft"]) .closing { color: var(--ink); background: var(--soft); }
+:global([data-look-closing="soft"]) .closingButton { color: #fff; background: var(--accent); }
+
+/* 방향 · 글 중심 — 왼쪽 정렬 제목, 카드는 선 하나로 */
+:global([data-look-dir="text"]) .head { text-align: left; }
+:global([data-look-dir="text"]) .card { border-width: 0 0 1px; background: transparent; padding-left: 2px; padding-right: 2px; }
+:global([data-look-dir="text"]) .card::before { display: none; }
+:global([data-look-dir="text"]) .desktop .head { margin-left: 0; }
+
+/* 방향 · 색 과감 — 숫자 카드도 강조색 판, 제목은 더 굵게 */
+:global([data-look-dir="bold"]) .fact { color: #fff; border: 0; background: var(--accent); }
+:global([data-look-dir="bold"]) .fact strong { color: #fff; }
+:global([data-look-dir="bold"]) .fact p { opacity: .95; }
+:global([data-look-dir="bold"]) .head h2 { font-size: 28px; font-weight: 900; }
+:global([data-look-dir="bold"]) .desktop .head h2 { font-size: 42px; }
+
+/* 방향 · 사진 중심 — 사진 모음의 첫 장을 한 줄 가득 */
+:global([data-look-dir="photo"]) .shots .shot:first-child { flex-basis: 100%; aspect-ratio: 16 / 9; }

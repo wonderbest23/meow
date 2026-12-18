@@ -24,6 +24,9 @@ export const HOMEPAGE_AI_FILL_DAILY_LIMIT = 3;
  * 글 채우기(HOMEPAGE_AI_FILL_DAILY_LIMIT)와는 따로 센다(lib/daily-usage.ts 'landing-ai-photos' · 전체 합계 'landing-ai-photos-all').
  */
 export const HOMEPAGE_AI_PHOTOS_DAILY_LIMIT = 2;
+/** 홈페이지 AI 시안 그림 하루 상한(계정마다 · 한 번 = 그림 셋) · 모든 손님 하루 합계 — lib/landing/design-mockup.ts */
+export const HOMEPAGE_AI_DRAFTS_DAILY_LIMIT = 3;
+export const HOMEPAGE_AI_DRAFTS_DAILY_TOTAL = 60;
 /** 예전 묶음 상품 이름 — 2026-12-05 판매 종료. 예전 주문을 알아볼 때(권한 · 환불 · 결제 내역)만 쓴다. 바꾸면 예전 주문을 못 알아본다 */
 export const BUNDLE_PRODUCT_NAME = "사업계획서 + 홈페이지";
 /*

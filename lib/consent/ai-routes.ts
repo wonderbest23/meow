@@ -80,6 +80,7 @@ export const AI_CONSENT_ROUTES: readonly AiRoute[] = [
   { path: "/api/projects/[projectId]/landing/ai-edit", methods: ["POST"], what: "홈페이지 AI 고치기" },
   { path: "/api/projects/[projectId]/landing/ai-fill", methods: ["POST"], what: "홈페이지 AI 채우기" },
   { path: "/api/projects/[projectId]/landing/ai-photos", methods: ["POST"], what: "홈페이지 사진 · 로고 AI 만들기(그림 AI — HOMEPAGE_AI_PHOTOS_ENABLED, 기본 꺼짐)" },
+  { path: "/api/projects/[projectId]/landing/ai-drafts", methods: ["POST"], what: "홈페이지 AI 시안 셋(설계도 + 그림 AI 시안 그림 — HOMEPAGE_AI_DRAFTS, 기본 꺼짐)" },
   { path: "/api/projects/[projectId]/market/research", methods: ["POST"], what: "시장 조사" },
   { path: "/api/projects/[projectId]/refinements/review", methods: ["POST"], what: "다듬기 검토" },
   { path: "/api/projects/[projectId]/stages/[stageIndex]/generate", methods: ["POST"], what: "단계 작성" },

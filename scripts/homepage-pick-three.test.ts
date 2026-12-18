@@ -225,9 +225,11 @@ async function main() {
     assert.match(screen, /const pickOpen = pickStage !== null && phase === "ready" && !!draft && editable && !sample;/, "그리는 조건");
     assert.match(screen, /\{pickOpen && draft && pickStage && \(/);
     /* 글 채우기(AI)가 끝난 뒤에 고르는 화면 — 실패해도 셋은 보인다(템플릿 글 + 다시 채우기 안내) */
-    assert.match(screen, /filling\.finally\(\(\) => \{[^\n]*setPickStage\(\(stage\) => \(stage === "loading" \? "pick" : stage\)\)/);
+    /* 2026-12-18 AI 시안 — 글을 채운 뒤 시안 셋을 한 번 그리고(drawPickDrafts · 스위치가 닫혀 있으면 404 로 끝) 그다음 고르는 화면 */
+    assert.match(screen, /const toPick = \(\) => \{[^\n]*setPickStage\(\(stage\) => \(stage === "loading" \? "pick" : stage\)\)/);
+    assert.match(screen, /filling\.then\(\(\) => drawPickDrafts\(data\.projectId\)\)\.finally\(toPick\)/);
     const picker = read("app/plan/homepage/HomepagePickThree.tsx");
-    assert.match(picker, /tr\("homepage\.pick\.loading"\)/);
+    assert.match(picker, /tr\(drafting \? "homepage\.pick\.drafting" : "homepage\.pick\.loading"\)/);
     assert.match(picker, /tr\("homepage\.pick\.fillFailed"\)/, "글 채우기가 실패하면 한 줄");
     assert.equal(ko["homepage.pick.loading"], "홈페이지 시안을 만들고 있어요");
   });
@@ -261,10 +263,10 @@ async function main() {
     assert.equal(needsHomepagePick(saved), false, "그 뒤로는 고르는 화면이 다시 뜨지 않는다");
     const noCondition = await saveLandingDraft(project.id, "owner-pick", filledDraft(0));
     assert.equal(noCondition.draft.pageData?.pickPending, undefined, "조건 없는 저장(자동 공개 · 초안 꾸러미)도 지운다");
-    /* 표시를 남기는 곳은 둘뿐 */
+    /* 표시를 남기는 곳은 셋뿐 */
     const repo = read("lib/landing/repository.ts");
     assert.match(repo, /condition\?\.keepPickPending \? parsed : clearPickPending\(parsed\)/);
-    const keepers = ["app/api/plan/landing/route.ts", "app/api/projects/[projectId]/landing/ai-fill/route.ts"];
+    const keepers = ["app/api/plan/landing/route.ts", "app/api/projects/[projectId]/landing/ai-fill/route.ts", "app/api/projects/[projectId]/landing/ai-drafts/route.ts"];
     for (const file of keepers) assert.match(read(file), /keepPickPending: true/, file);
     for (const file of ["app/api/projects/[projectId]/landing/route.ts", "app/api/projects/[projectId]/landing/ai-photos/route.ts", "lib/landing/auto-publish.ts", "lib/draft-package/runner.ts"]) assert.doesNotMatch(read(file), /keepPickPending/, `${file}: 표시를 남기지 않는다`);
   });
@@ -410,7 +412,7 @@ async function main() {
   await rule("⑧ 화면 글은 문구 표에서만 — 새 화면 파일에 한국어를 직접 적지 않는다", () => {
     const picker = read("app/plan/homepage/HomepagePickThree.tsx");
     assert.ok(!/[가-힯]/.test(code(picker)), "HomepagePickThree.tsx 에 한국어 글");
-    for (const item of NEW_KEYS.filter((name) => !/\.(mood|design)\./.test(name))) assert.ok(picker.includes(`"${item}"`) || read("app/plan/homepage/HomepageScreen.tsx").includes(`"${item}"`), `${item}: 쓰지 않는 열쇠`);
+    for (const item of NEW_KEYS.filter((name) => !/\.(mood|design|look)\./.test(name))) assert.ok(picker.includes(`"${item}"`) || read("app/plan/homepage/HomepageScreen.tsx").includes(`"${item}"`), `${item}: 쓰지 않는 열쇠`);
     assert.ok(!/[가-힯]/.test(code(read("lib/landing/pick-three.ts"))), "시안 이름도 문구 표 열쇠로(lib 에 한국어 이름을 짓지 않는다)");
   });
 

@@ -51,7 +51,7 @@ import "./homepage-kit-dark.css";
 import { AppButton } from "../../../components/app-button";
 import { PhotoConsentSheet } from "../../../components/homepage-photo-consent/PhotoConsentSheet";
 import { PHOTO_CONSENT_REQUIRED_CODE } from "../../../lib/consent/photo-consent";
-import { chooseHomepageDraft, homepageDraftOptionsFrom, needsHomepagePick, photoStepAfterPick, type HomepageDraftOption } from "../../../lib/landing/pick-three";
+import { chooseHomepageDraft, homepageDraftOptionsFrom, homepageLookOptions, needsHomepagePick, photoStepAfterPick, type HomepageDraftOption } from "../../../lib/landing/pick-three";
 import { HomepagePickThree, type HomepagePickStage } from "./HomepagePickThree";
 
 /* 운영에서는 홈페이지 AI 수정 주소가 아직 닫혀 있다(lib/launch-scope) — 닫혀 있으면 대화로 고치기 권유·단추를 보이지 않는다 */
@@ -67,6 +67,8 @@ const subscribeWide = (onChange: () => void) => {
 const readWide = () => window.matchMedia(WIDE_QUERY).matches;
 const serverWide = () => false;
 /* 새 배치에서 카드 본문(미리보기 + 설정)을 굴리는 상자 */
+/* AI 시안 그리기 답을 기다리는 시간 — 서버는 그림당 80초 안에서 끊는다. 이 안에 답이 없으면 끊고 예전 시안 셋으로(검토) */
+const AI_DRAFTS_WAIT_MS = 110000;
 const PRO_SCROLL_ID = "hp-studio-scroll";
 /* 가운데 알약의 짧은 주소 — 'jakeun-gyumoro-sijak-b788' → 'jakeun…-b788'(앞 낱말 · 끝 꼬리). 짧으면 그대로 */
 function shortSlug(slug: string): string {
@@ -175,6 +177,8 @@ export function HomepageScreen() {
   const [pickStage, setPickStage] = useState<HomepagePickStage | null>(null);
   const [pickSaving, setPickSaving] = useState(false);
   const [pickError, setPickError] = useState("");
+  /* AI 시안 셋을 그리는 중(글 채우기 뒤 · 고르기 전) — 로딩 한 줄이 '시안 3개를 그리고 있어요'로 바뀐다 */
+  const [pickDrafting, setPickDrafting] = useState(false);
   const pickingRef = useRef(false);
   const photoReply = useRef<{ photosAvailable?: boolean; photosConsent?: string } | null>(null);
   /*
@@ -218,6 +222,27 @@ export function HomepageScreen() {
       if (current()) setAiPhotosRunning(false);
     }
   }, [tr]); // eslint-disable-line react-hooks/exhaustive-deps -- setMessage 는 상태 넣기만 한다(runAiFill 과 같다)
+  /*
+   * AI 시안 셋 그리기(lib/landing/design-mockup.ts — 고르기 전 한 번). 이미 그린 초안이면 부르지 않는다. 실패 · 404(스위치 닫힘)는 조용히 넘어가
+   * 예전 시안 셋을 보인다. 그림을 그리는 동안(1분 안팎) 로딩 한 줄만 바뀐다.
+   */
+  const aiDraftsRef = useRef(false);
+  const drawPickDrafts = useCallback(async (targetProjectId: string) => {
+    const latest = siteRef.current;
+    if (!latest || latest.draft.pageData?.lookDrafts?.items.length || !latest.draft.pageData?.brainwave) return;
+    /* 스위치가 닫힌 계정은 부르지도 않는다(동의 카드가 괜히 뜨지 않게) · 글 채우기가 안 된 초안엔 그리지 않는다(빈 틀 글로 그림 셋을 쓰지 않게) — 검토 */
+    if (!aiDraftsRef.current || !latest.draft.pageData?.aiFill) return;
+    const epoch = planOwnerEpoch();
+    const current = () => mounted.current && epoch === planOwnerEpoch();
+    setPickDrafting(true);
+    try {
+      const res = await fetchWithTimeout(`/api/projects/${targetProjectId}/landing/ai-drafts`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt: latest.updatedAt }) }, AI_DRAFTS_WAIT_MS).catch(() => null);
+      const data = res?.ok ? (await res.json().catch(() => ({}))) as { site?: LandingSiteRecord } : {};
+      if (current() && data.site && siteRef.current?.updatedAt === latest.updatedAt) { siteRef.current = data.site; setSite(data.site); setDraft(data.site.draft); }
+    } finally {
+      if (current()) setPickDrafting(false);
+    }
+  }, []);
   /* 무료 주소 끝부분 오류 — 맨 위가 아니라 그 칸 바로 아래에 보인다. slugFocus 가 바뀌면 그 칸을 펼쳐 데려간다 */
   const [slugError, setSlugError] = useState("");
   const [slugFocus, setSlugFocus] = useState(0);
@@ -435,7 +460,7 @@ export function HomepageScreen() {
       if (!alive || epoch !== planOwnerEpoch()) return;
 
       if (res.ok) {
-        const data = (await res.json()) as { site: LandingSiteRecord; projectId: string; editable?: boolean; created?: boolean };
+        const data = (await res.json()) as { site: LandingSiteRecord; projectId: string; editable?: boolean; created?: boolean; aiDrafts?: boolean };
         if (!alive || epoch !== planOwnerEpoch()) return;
         setSite(data.site);
         setProjectId(data.projectId);
@@ -455,13 +480,16 @@ export function HomepageScreen() {
         setPhase("ready");
         // 방금 만든(또는 만든 뒤 채우지도 고치지도 않은) 홈페이지는 계획서로 한 번 채운다(카드·이용 순서·마무리 문구·업종 사진)
         /* 막 만든 내 홈페이지 — 시안 셋을 고르게 한다(글 채우기 답이 온 뒤에. 실패해도 셋은 기본 글로 보인다) */
+        aiDraftsRef.current = data.aiDrafts === true;
         const pick = Boolean(data.editable) && needsHomepagePick(data.site);
         pickingRef.current = pick;
         if (pick) setPickStage("loading");
+        /* 글을 채운 뒤 AI 시안 셋(설계도 · 시안 그림)을 한 번 그린다 — 스위치가 이 계정에 닫혀 있으면 404 로 끝나고 예전 시안 셋 그대로 */
+        const toPick = () => { if (alive && epoch === planOwnerEpoch()) setPickStage((stage) => (stage === "loading" ? "pick" : stage)); };
         if ((data.created && data.site.draft.pageData?.brainwave) || needsAutoAiFill(data.site)) {
           const filling = runAiFill(data.projectId, data.site.updatedAt, true);
-          if (pick) void filling.finally(() => { if (alive && epoch === planOwnerEpoch()) setPickStage((stage) => (stage === "loading" ? "pick" : stage)); });
-        } else if (pick) void readPhotoReply(data.projectId).finally(() => { if (alive && epoch === planOwnerEpoch()) setPickStage((stage) => (stage === "loading" ? "pick" : stage)); });
+          if (pick) void filling.then(() => drawPickDrafts(data.projectId)).finally(toPick);
+        } else if (pick) void Promise.all([readPhotoReply(data.projectId), drawPickDrafts(data.projectId)]).finally(toPick);
         return;
       }
 
@@ -850,7 +878,13 @@ export function HomepageScreen() {
   /* 셋 — 막 만든 초안의 디자인 · 색(= 오늘 주던 것)이 첫째 */
   const pickPage = draft?.pageData?.brainwave?.page;
   const pickTheme = draft?.pageData?.theme;
-  const pickOptions = useMemo(() => (pickPage ? homepageDraftOptionsFrom({ page: pickPage, theme: pickTheme }) : []), [pickPage, pickTheme]);
+  /* AI 시안 셋을 그려 두었으면 그 셋(매번 다른 설계도 · 시안 그림), 아니면 예전 셋 */
+  const lookDrafts = draft?.pageData?.lookDrafts;
+  const pickOptions = useMemo(() => {
+    const looks = homepageLookOptions(draft);
+    if (looks.length) return looks;
+    return pickPage ? homepageDraftOptionsFrom({ page: pickPage, theme: pickTheme }) : [];
+  }, [pickPage, pickTheme, lookDrafts]); // eslint-disable-line react-hooks/exhaustive-deps -- 셋은 설계도 기록 · 디자인 · 색으로만 바뀐다(글을 고칠 때마다 다시 만들지 않는다)
   const answerPhotoConsent = async (agreed: boolean) => {
     if (!photoSheet || photoSheet.saving) return;
     const epoch = planOwnerEpoch();
@@ -1228,7 +1262,7 @@ export function HomepageScreen() {
     <Root className={`${frame.page} ${styles.page}`} data-embedded={embedded ? "" : undefined} data-studio-pro={studioPro ? "" : undefined} onClickCapture={paneLinkCapture(nav, screenPlanId)}><BusinessAppChrome title="홈페이지" backHref={back} actions={studioHeader ? undefined : headerActions}>
       {/* 시안 셋 고르기 → (사진) → 완성 — 막 만든 내 홈페이지에서만. 고치기를 누르면 아래 예전 화면 그대로 */}
     {pickOpen && draft && pickStage && (
-      <HomepagePickThree stage={pickStage} draft={draft} options={pickOptions} fillFailed={aiFillFailed} saving={pickSaving} drawing={aiPhotosRunning} error={pickError}
+      <HomepagePickThree stage={pickStage} draft={draft} options={pickOptions} fillFailed={aiFillFailed} saving={pickSaving} drawing={aiPhotosRunning} drafting={pickDrafting} error={pickError}
         onChoose={(option) => void choosePick(option)} onBack={() => go(back)}
         onPublish={() => { setPickStage(null); void publish(); }} onEdit={() => setPickStage(null)} />
     )}

@@ -3,7 +3,7 @@
 import { PublicAppendixPreview, type PublicAppendix } from "./public-appendix-preview";
 import { TOKEN_PACK_AMOUNT } from "../lib/payments/domain";
 import { phoneDigits } from "../lib/landing/contact-method";
-import { themeStyle } from "../lib/landing/themes";
+import { landingLook } from "../lib/landing/design-look";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Image as ImageIcon, LayoutTemplate, List, LoaderCircle, Monitor, Pencil, Plus, Redo2, RotateCcw, Rows3, Save, Smartphone, Sparkles, Trash2, Type, Undo2, Upload, X } from "lucide-react";
 import type { LandingPageData } from "../lib/landing/page-data";
@@ -1296,7 +1296,7 @@ export function BrainwaveEditor({
       }}>
         {/* 분위기(색 조합)도 편집 화면에 그대로 */}
         {/* data-lead-form — 공개 화면은 문의 양식이 바로 아래 붙으면 마무리 띠의 문의 단추를 숨긴다(globals.css). 편집 화면은 그 단추에 '공개 화면에는 안 보여요'를 단다 */}
-        <div className={`bw-editor-canvas view-${view} ${previewMode ? "previewing" : ""}`} data-lead-form={appendix?.leadCaptureEnabled ? "" : undefined} data-sheet-open={btn || menu ? "" : undefined} style={{ maxWidth: VIEW_W[view], ...themeStyle(data.theme) }}>
+        <div className={`bw-editor-canvas view-${view} ${previewMode ? "previewing" : ""}`} data-lead-form={appendix?.leadCaptureEnabled ? "" : undefined} data-sheet-open={btn || menu ? "" : undefined} style={{ maxWidth: VIEW_W[view], ...landingLook(data).style }} {...landingLook(data).attributes}>
           <BrainwavePage
             pageId={page}
             overrides={{ ...over, contentMode }}

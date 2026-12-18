@@ -19,6 +19,8 @@ import styles from "./HomepagePickThree.module.css";
  *   photos   고른 홈페이지 위에 사진 동의 시트(화면이 띄운다) 또는 사진 그리는 중
  *   done     완성 — 공개하기(기존 공개) · 고치기(기존 홈페이지 화면)
  * 카드는 캡처 그림이 아니라 진짜 렌더러(LandingBlocksRenderer)를 휴대폰 폭(390px)으로 그려 줄인 것 — 고른 뒤 모습과 같다.
+ * AI 시안(option.look — lib/landing/design-look.ts)에 그림 AI 가 그린 시안 그림(option.image)이 있으면 카드 · 크게 보기는 그 그림이다(홈페이지 한 장이 9:16 에 다 들어간다).
+ * 그림이 없는 시안은 설계도를 입힌 실제 페이지를 줄여 보인다.
  * 규칙 시험: scripts/homepage-pick-three.test.ts
  */
 export type HomepagePickStage = "loading" | "pick" | "photos" | "done";
@@ -63,10 +65,15 @@ function ScaledHomepage({ draft, fit = false }: { draft: LandingDraft; fit?: boo
   );
 }
 
+/** 카드 열쇠 — AI 시안은 설계도 id(셋 모두 같은 디자인이다), 예전 시안은 디자인/색 */
+const optionKey = (option: HomepageDraftOption) => option.look?.id ?? `${option.page}/${option.theme ?? "base"}`;
+
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function HomepagePickThree({ stage, draft, options, fillFailed, saving, drawing = false, error, onChoose, onBack, onPublish, onEdit }: {
+export function HomepagePickThree({ stage, draft, options, fillFailed, saving, drawing = false, drafting = false, error, onChoose, onBack, onPublish, onEdit }: {
   stage: HomepagePickStage;
+  /** loading: AI 시안 셋을 그리는 중인가(글 채우기 뒤) */
+  drafting?: boolean;
   /** photos: 사진을 그리는 중인가(동의 시트로 묻는 동안은 아니다) */
   drawing?: boolean;
   /** pick: AI 글을 채운 초안(셋의 바탕) · photos/done: 고른 홈페이지 */
@@ -127,7 +134,7 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
   return (
     <div ref={overlayRef} className={styles.overlay} data-pick-stage={stage} role="dialog" aria-modal="true" aria-labelledby={headingId}>
       {stage === "loading" && (
-        <div className={styles.loading} role="status" aria-live="polite"><Spinner /><h1 id={headingId} tabIndex={-1} className={styles.loadingTitle}>{tr("homepage.pick.loading")}</h1></div>
+        <div className={styles.loading} role="status" aria-live="polite"><Spinner /><h1 id={headingId} tabIndex={-1} className={styles.loadingTitle}>{tr(drafting ? "homepage.pick.drafting" : "homepage.pick.loading")}</h1></div>
       )}
 
       {(stage === "photos" || done) && <>
@@ -161,14 +168,15 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
         <h1 id={headingId} tabIndex={-1} className={styles.title}>{tr("homepage.pick.title")}</h1>
         <p className={styles.sub}>{tr("homepage.pick.sub")}</p>
         {fillFailed && <p className={styles.note} role="status">{tr("homepage.pick.fillFailed")}</p>}
+        {options.some((option) => option.image) && <p className={styles.mockupNote}>{tr("homepage.pick.mockupNote")}</p>}
       </div>
       <div ref={track} className={styles.track} onScroll={onScroll} role="group" aria-roledescription={tr("homepage.pick.carousel")} aria-label={tr("homepage.pick.title")}>
         {drafts.map((item, i) => { const name = names[i]; return (
-          <div key={`${options[i].page}/${options[i].theme ?? "base"}`} className={styles.slide}>
+          <div key={optionKey(options[i])} className={styles.slide}>
             <div ref={(node) => { cards.current[i] = node; }} className={styles.card} data-current={i === index || undefined}
               role="button" tabIndex={0} aria-label={tr("homepage.pick.open", { name })}
               onClick={() => setOpen(i)} onKeyDown={(event) => onCardKey(event, i)} onFocus={() => { if (i !== index) goTo(i); }}>
-              <ScaledHomepage draft={item} fit />
+              {options[i].image ? <img className={styles.mockup} src={options[i].image} alt="" data-pick-mockup="" /> : <ScaledHomepage draft={item} fit />}
               <span className={styles.zoom} aria-hidden="true"><Maximize2 size={13} aria-hidden="true" />{tr("homepage.pick.zoom")}</span>
             </div>
             <p className={styles.name} aria-hidden="true">{name}</p>
@@ -177,7 +185,7 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
       </div>
       <div className={styles.dots}>
         {options.map((option, i) => (
-          <button key={`${option.page}/${option.theme ?? "base"}`} type="button" className={styles.dot} data-current={i === index || undefined}
+          <button key={optionKey(option)} type="button" className={styles.dot} data-current={i === index || undefined}
             aria-label={tr("homepage.pick.dot", { n: i + 1 })} aria-current={i === index ? "true" : undefined} onClick={() => goTo(i)} />
         ))}
       </div>
@@ -191,7 +199,9 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
         <div ref={dialogRef} className={styles.full} role="dialog" aria-modal="true" aria-label={names[open]}>
           <button type="button" className={styles.close} onClick={() => setOpen(null)}><X size={18} aria-hidden="true" /><span>{tr("homepage.pick.close")}</span></button>
           <div className={styles.fullBody}>
-            <div inert aria-hidden="true"><LandingBlocksRenderer data={drafts[open].pageData ?? createLandingPageData(drafts[open], drafts[open].templateId)} /></div>
+            {options[open]?.image
+              ? <img className={styles.mockupFull} src={options[open].image} alt="" />
+              : <div inert aria-hidden="true"><LandingBlocksRenderer data={drafts[open].pageData ?? createLandingPageData(drafts[open], drafts[open].templateId)} /></div>}
           </div>
         </div>
       )}
