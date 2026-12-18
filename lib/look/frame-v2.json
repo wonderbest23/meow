@@ -44,17 +44,6 @@
   "chip": {
     "radius": "999px"
   },
-  "tiles": {
-    "columns": "repeat(3, minmax(0, 1fr))",
-    "gap": "10px",
-    "cellRadius": "16px",
-    "cellMin": "104px",
-    "cellPad": "16px 6px 12px",
-    "tile": "40px",
-    "tileRadius": "10px",
-    "name": ".875rem",
-    "open": "1 / -1"
-  },
   "sub": {
     "tone": "white",
     "phone": "900px"

@@ -210,6 +210,8 @@ export const en: Catalog = {
   "learn.title": "Teach a task",
   "learn.back": "Back to People",
   "learn.backToList": "Back to Teach a task",
+  "apps.back.my": "Back to Settings",
+  "apps.back.board": "Back to the task board",
   "learn.entry.line": "Show a task once in the server browser and we'll write down the steps.",
   "learn.start.title": "Show it once",
   "learn.name.label": "Task name",

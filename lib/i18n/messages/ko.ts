@@ -217,6 +217,8 @@ export const ko = {
   "learn.title": "업무 가르치기",
   "learn.back": "사람으로 돌아가기",
   "learn.backToList": "업무 가르치기로 돌아가기",
+  "apps.back.my": "내 설정으로 돌아가기",
+  "apps.back.board": "실행판으로 돌아가기",
   "learn.entry.line": "하던 일을 서버 브라우저에서 한 번 보여 주면 걸음을 적어 둬요.",
   "learn.start.title": "한 번 보여 주기",
   "learn.name.label": "업무 이름",

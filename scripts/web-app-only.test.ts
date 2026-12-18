@@ -49,7 +49,7 @@ rule("1) 기본 꺼짐 — 환경값이 없으면 막는 표의 주소도 막지
 
 rule("2) 켜져 있으면 막는 표의 주소는 웹 브라우저에서 첫 화면으로", () => {
   for (const row of WEB_APP_ONLY_BLOCKED) assert.equal(blocks(sample(row.path)), true, row.path);
-  for (const path of ["/plan/agent/abc", "/plan/agent/connections", "/plan/my/alerts", "/plan/studio/", "/plan/chat?tab=x"]) assert.equal(blocks(path.split("?")[0]), true, path);
+  for (const path of ["/plan/agent/abc", "/plan/agent/connections", "/plan/my/apps", "/plan/my/alerts", "/plan/studio/", "/plan/chat?tab=x"]) assert.equal(blocks(path.split("?")[0]), true, path);
 });
 
 rule("2) 열어 두는 길은 켜져 있어도 막히지 않는다(하위 주소 포함)", () => {

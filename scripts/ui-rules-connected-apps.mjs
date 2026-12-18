@@ -140,6 +140,13 @@ export async function connectedAppsRule({ page, BASE, width, check, violations, 
   await check(page, "앱 · 서비스 연결", width);
   await rule("앱 · 서비스 연결", LIST(MEASURED, SEEN));
   if (await page.evaluate(`document.querySelector("[data-apps-back]")?.getAttribute("href")`) !== "/plan/my") violations.push(`${at} · ← 가 내 설정으로 가지 않아요`);
+  // 화면은 하나 — 옛 실행판 연결 목록 주소(이미 보낸 금고 옮기기 알림 · 북마크)는 값을 모두 들고 이 화면으로, ← 는 그 사업의 실행판(소스 쪽 scripts/rule-apps-one-screen.test.ts)
+  await page.goto(`${BASE}/plan/agent/connections?planId=plan-x1&vault=transfer&id=tr-x1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await page.waitForSelector("[data-my-apps] [data-apps-row]", { timeout: 20000 }).catch(() => {});
+  const moved = await page.evaluate(`({ path: location.pathname, query: Object.fromEntries(new URLSearchParams(location.search)), back: document.querySelector("[data-apps-back]")?.getAttribute("href") ?? null })`).catch(() => null);
+  if (!moved || moved.path !== "/plan/my/apps" || moved.query.planId !== "plan-x1" || moved.query.vault !== "transfer" || moved.query.id !== "tr-x1") violations.push(`${at} · 옛 주소가 값을 그대로 들고 이 화면으로 오지 않았어요(${JSON.stringify(moved)})`);
+  else if (moved.back !== "/plan/agent?planId=plan-x1") violations.push(`${at} · 실행판에서 왔는데 ← 가 그 실행판이 아니에요(${moved.back})`);
+  await open();
   // + → 검색 칸
   await page.evaluate(`document.querySelector("[data-apps-plus]").click()`); await sleep(150);
   if (!(await page.evaluate(`document.activeElement === document.querySelector("[data-apps-search] input")`))) violations.push(`${at} · 머리줄 + 를 눌러도 검색 칸에 들어가지 않아요`);

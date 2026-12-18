@@ -232,7 +232,7 @@ async function main() {
     const apns = transferRequestApns(id, { account: "tag", topic: "com.oneulstart.app" });
     assert.equal(apns.body.kind, "transfer_request", "아이폰 알림 종류 transfer_request");
     assert.equal(transferRequestFcm(id, { account: "tag" }).data.type, "transfer_request", "안드로이드 알림 종류 transfer_request");
-    assert.match(transferLink(id), /^https:\/\/oneulstart\.com\/plan\/agent\/connections\?vault=transfer&id=/, "누르면 연결 화면(우리 사이트 주소 — 앱 링크 규칙 통과)");
+    assert.match(transferLink(id), /^https:\/\/oneulstart\.com\/plan\/my\/apps\?vault=transfer&id=/, "누르면 연결 화면(나 탭 › 앱 · 서비스 연결 — 우리 사이트 주소 · 앱 링크 규칙 통과)");
     assert.equal(TRANSFER_PUSH_TEXT.body, "지금 직접 설정하고 있는 내 휴대폰일 때만 승인해 주세요.", "알림 문구");
 
     const migration = "20261207150000_vault_transfers.sql";
@@ -272,7 +272,8 @@ async function main() {
     assert.match(sheet, /<TalkSheet name="phone-vault"/, "시트는 기존 아래 시트 부품");
     assert.match(sheet, /대입: 23 문서 C-11/, "시트 값의 근거 줄");
     assert.match(read("components/phone-vault.module.css"), /대입: 23 문서 A-8/, "옮기기 카드 값의 근거 줄");
-    assert.match(read("app/plan/agent/AgentConnections.tsx"), /<PhoneVaultLine transferId=/, "연결 화면 맨 위 줄");
+    assert.match(read("app/plan/my/apps/AppsScreen.tsx"), /<PhoneVaultLine transferId=\{transferId\} \/>/, "연결 화면(나 탭 › 앱 · 서비스 연결) 보관 상자 아래 줄");
+    assert.match(read("app/plan/my/apps/page.tsx"), /transferId=\{vaultTransferId\(params\)\}/, "알림 주소의 옮기기 번호를 줄에 넘긴다");
   }
   console.log("phone-vault-transfer: ok");
 }

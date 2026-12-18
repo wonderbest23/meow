@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 
 /*
  * 남은 화면 맞추기(사장님 2026-12-17) — 옛 틀(BusinessAppChrome · AppFrame)을 쓰는 화면을 새 화면(내 설정 하위 화면 · 2차 시안)과 같은 모양으로.
@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
  *   F1 틀 머리줄    흰 바탕 · 회색 띠 없음 · ← 원 단추(가는 테두리) + 가운데 굵은 제목 · 검은 글자 동그라미 대신 같은 모양의 사람 원 단추(프로필 메뉴는 그대로 연다)
  *   F2 단추 · 빈 상태  틀 안의 주 단추는 그림자 없는 납작한 파랑 · 빈 상태 아이콘은 파란 기운(공통 단추 · 공통 빈 화면 부품은 그대로 — 대화 화면 카드가 달라지지 않게)
  *   F3 실행판       줄 = 가는 테두리 · 둥근 16 · 64 이상, 묶음 이름 13 굵게, 분류 칩은 알약(고른 칩 = 파란 기운)
- *   F4 연결 타일    앱 · 서비스 연결(실행판)은 세 칸 타일(앱 칸 + 이름 + 상태) — 누르면 그 칸이 한 줄로 펴져 설명 · 연결 끊기. 연결 · 끊기 · 분류 · 금고 줄은 그대로
+ *   F4 연결 화면    앱 · 서비스 연결은 나 탭 화면 하나(세 칸 타일 · 연결 상세에서 연결 · 끊기). 실행판 줄은 그 화면으로 · 분류 · 금고 줄 · 돌아가기는 그대로(2026-12-18 두 화면 → 하나)
  *   F5 설정         화면 · 알림 설정 · 로그아웃 · 회원 탈퇴 · 약관은 흰 바탕, 회색 띠 대신 테두리 카드 + 묶음 이름
  *   F6 약관         문서 알약(고른 것 = 파란 기운) · 테두리 카드 · 안내 띠는 파란 기운
  *   F7 손님 문의    거름 칩은 알약(검정 채움 없음) · 흰 목록
@@ -158,41 +158,29 @@ rule("F3 실행판 — 테두리 줄(둥근 16 · 64 이상) · 묶음 이름 13
   assert.match(read("app/plan/agent/AgentTask.tsx"), /href=\{recipe\.site\.url\} target="_blank" rel="noopener noreferrer" data-agent-open=""/);
 });
 
-rule("F4 연결 타일 — 세 칸 타일(앱 칸 + 이름 + 상태), 누르면 한 줄로 펴진다 · 연결 · 끊기 · 분류는 그대로", () => {
-  const css = read("app/plan/agent/agent.module.css"), view = read("app/plan/agent/AgentConnections.tsx"), T = L.tiles;
-  const apps = JSON.parse(read("lib/look/sub-v2-apps.json"));
-  // 새 앱 연결 화면(/plan/my/apps)의 타일 값과 같다
-  assert.equal(T.columns, apps.columns); assert.equal(T.gap, apps.vars["--v2-grid-gap"]); assert.equal(T.cellRadius, apps.vars["--v2-cell-radius"]); assert.equal(T.cellMin, apps.vars["--v2-cell-min"]); assert.equal(T.cellPad, apps.vars["--v2-cell-pad"]);
-  const grid = decl(css, ".grid");
-  assert.equal(grid["grid-template-columns"], T.columns); assert.equal(grid.gap, T.gap);
-  const box = decl(css, ".cellBox");
-  assert.equal(box.border, L.hair); assert.equal(box["border-radius"], T.cellRadius);
-  const cell = decl(css, ".cell");
-  assert.equal(cell["min-height"], T.cellMin); assert.equal(cell.padding, T.cellPad); assert.ok(parseFloat(cell["min-height"]) >= L.tap);
-  assert.match(decl(css, ".cell:focus-visible").outline, /var\(--app-focus-ring\)/);
-  const tile = decl(css, ".tile");
-  assert.equal(tile.width, T.tile); assert.equal(tile.height, T.tile); assert.equal(tile["border-radius"], T.tileRadius); assert.equal(tile.background, "var(--frame-tint)"); assert.equal(tile.color, L.accent);
-  assert.equal(decl(css, ".cellName")["font-size"], T.name);
-  for (const selector of [".grid > li:has(> details[open])", ".grid > li:has(> .rowCard)", ".grid > li:has(> .note)"]) assert.equal(decl(css, selector)["grid-column"], T.open, `${selector}: 펼친 칸 · 진행 카드 · 오류는 한 줄 전체`);
-  assert.equal(decl(css, ".cellBox[open] > .cell")["flex-direction"], "row", "펼치면 줄 모양");
-
-  assert.match(view, /<ul className=\{styles\.grid\} data-agent-connections>/);
-  assert.match(view, /<span className=\{styles\.tile\} aria-hidden="true">\{appInitial\(row\.name\)\}<\/span><b className=\{styles\.cellName\}>\{row\.name\}<\/b>/);
-  assert.match(view, /<details className=\{styles\.cellBox\}>/); assert.match(view, /<summary className=\{styles\.cell\}>/);
-  // 설명 · 까닭 · 연결한 날 — 펼친 칸 안에 그대로
-  assert.match(view, /<p className=\{styles\.connectedLine\}>\{row\.summary\}<\/p>/); assert.match(view, /row\.status !== "soon" && row\.reason && <p className=\{styles\.note\}>\{row\.reason\}<\/p>/);
-  assert.match(view, /\{connectedLine\(row\)\}\. \{CONNECTION_KEEP_DAYS\}일 동안 쓰지 않으면 저절로 끊겨요\./);
-  // 연결 · 끊기 · 분류 · 금고 줄 · 대화로 돌아가기
-  assert.match(view, /onClick=\{\(\) => void run\.start\(\{ connectionId: row\.id, name: row\.name \}\)\} data-connection-start="">연결<\/AppButton>/);
-  assert.match(view, /loading=\{cutting === row\.id\} onClick=\{\(\) => void disconnect\(row\)\} data-connection-cut="">연결 끊기<\/AppButton>/);
-  assert.match(view, /aria-pressed=\{category === chip\.id\} onClick=\{\(\) => setCategory\(chip\.id\)\} data-connection-chip=\{chip\.id\}/);
-  assert.match(view, /<li key=\{row\.id\} data-connection=\{row\.id\} data-state=\{state\}>/);
-  for (const state of ['"connected"', '"blocked"', '"ready"', '"each-time"', '"soon"']) assert.ok(view.includes(state), `상태 ${state}`);
-  for (const word of [">연결됨<", ">연결 불가<", ">쓸 때마다 인증<", ">준비 중<"]) assert.ok(view.includes(word), word);
-  assert.match(view, /\{active && <div className=\{styles\.rowCard\}>\{run\.card\}<\/div>\}/); assert.match(view, /<PhoneVaultLine transferId=\{transferId\} \/>\s*<VaultAccessLine \/>/);
-  assert.match(view, /talkReturnOf\(params\)/); assert.ok(!/redirect\(/.test(view), "화면을 없애거나 다른 곳으로 보내지 않는다");
-  assert.ok(!/styles\.rowStatic|styles\.rows\b/.test(view), "옛 카드 줄을 쓰지 않는다");
-  assert.ok(!/<(?:button|input)\b/.test(view), "맨 버튼 없이 공통 단추");
+rule("F4 연결 화면은 하나 — 실행판 줄은 나 탭 › 앱 · 서비스 연결로, 그 화면이 세 칸 타일 · 연결 · 끊기 · 분류 · 금고 줄 · 돌아가기를 가진다", () => {
+  // 옛 실행판 목록(app/plan/agent/AgentConnections.tsx)과 그 칸 CSS 는 없다 — 같은 일을 두 화면이 따로 그리지 않는다(scripts/rule-apps-one-screen.test.ts)
+  assert.ok(!existsSync(new URL("../app/plan/agent/AgentConnections.tsx", import.meta.url)), "옛 연결 목록 부품이 없다");
+  const css = bare(read("app/plan/agent/agent.module.css"));
+  for (const gone of [".grid", ".cellBox", ".cellName", ".cellBody", ".rowCard", ".connectedLine"]) assert.ok(!css.includes(`${gone} `) && !css.includes(`${gone}{`), `실행판 CSS 에 옛 연결 칸 ${gone} 가 남았다`);
+  // 실행판 줄 → 새 화면 + 사업 번호(← 가 그 사업의 실행판)
+  assert.match(read("lib/agent/links.ts"), /agentConnectionsHref\(planId\?: string \| null\) \{ return planId \? `\$\{APPS_HREF\}\?planId=\$\{encodeURIComponent\(planId\)\}` : APPS_HREF; \}/);
+  const screen = read("app/plan/my/apps/AppsScreen.tsx"), detail = read("app/plan/my/apps/[id]/AppDetail.tsx"), apps = JSON.parse(read("lib/look/sub-v2-apps.json"));
+  // 세 칸 타일(앱 칸 + 이름) — 값은 새 화면 값 파일 한 곳(lib/look/sub-v2-apps.json · scripts/rule-sub-v2-apps.test.ts A4)
+  assert.equal(decl(read("app/plan/my/apps/apps.module.css"), ".grid")["grid-template-columns"], apps.columns);
+  assert.match(screen, /<div className=\{styles\.grid\} data-apps-grid="">\{group\.rows\.map\(\(item\) => <AppCell key=\{item\.key\} item=\{item\} \/>\)\}<\/div>/);
+  // 상태 다섯(연결됨 · 연결 가능 · 쓸 때마다 인증 · 연결 불가 · 준비 중)은 서비스 표에서
+  const states = read("lib/connect/apps.ts");
+  for (const state of ['"connected"', '"blocked"', '"ready"', '"each-time"', '"soon"']) assert.ok(states.includes(state), `상태 ${state}`);
+  // 설명 · 까닭 · 연결한 날 · 마지막으로 쓴 날 — 연결 상세에
+  assert.match(detail, /<dd data-apps-detail-do="">\{appDoLine\(item, back\?\.asked\)\}<\/dd>/); assert.match(detail, /item\.reason \? <div><dt>\{STATE_LINE\[item\.state\]\}<\/dt><dd>\{item\.reason\}<\/dd><\/div>/);
+  assert.match(detail, /\{CONNECTION_KEEP_DAYS\}일 동안 쓰지 않으면 저절로 끊겨요/);
+  // 연결 · 끊기(확인 창) · 분류 · 금고 줄 · 대화로 돌아가기
+  assert.match(detail, /onClick=\{\(\) => void run\.start\(\{ connectionId: item\.key, name: item\.name \}\)\}[^>]*data-apps-connect="">/);
+  assert.match(detail, /onClick=\{\(\) => setAsking\(true\)\} data-apps-cut=""/); assert.match(detail, /onClick=\{\(\) => void cut\(\)\}[^>]*data-apps-cut-yes="">/);
+  assert.match(screen, /onClick=\{\(\) => \{ setQuery\(""\); setView\(pill\.id\); \}\} data-apps-pill=\{pill\.id\}/);
+  assert.match(screen, /<PhoneVaultLine transferId=\{transferId\} \/>\s*<VaultAccessLine \/>/);
+  assert.match(screen, /<Link href=\{back\.href\}[^>]*data-apps-back=""/); assert.match(detail, /useTalkReturn\(back\)/);
 });
 
 rule("F5 설정 — 흰 바탕 · 회색 띠 대신 테두리 카드 + 묶음 이름 · 로그아웃 · 탈퇴는 테두리 목록", () => {
