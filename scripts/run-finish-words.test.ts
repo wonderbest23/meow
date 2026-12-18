@@ -190,7 +190,9 @@ async function main() {
     const pages: Record<string, FakePage> = { [ITEM]: { text: "검색", elements: [{ label: "검색", kind: "input" }, { label: `'${TYPED}' 검색 결과 더 보기`, kind: "link" }, { label: `${FULL_VAULT.address} 배송지로`, kind: "button" }, { label: "주문 010-1234-5678 확인", kind: "link" }, { label: "card 4111 1111 1111 1111", kind: "other" }] } };
     const at = (index: number) => ({ x: 30, y: 20 + index * 60 + 10 });
     const { run } = await runSteps(pages, [{ kind: "click", ...at(0) }, { kind: "type", text: TYPED }, { kind: "click", ...at(1) }, { kind: "click", ...at(2) }, { kind: "click", ...at(3) }, { kind: "click", ...at(4) }]);
-    const log = JSON.stringify(run.state.steps);
+    // 걸음 이름(text)만 본다 — 걸음의 시각(at) 숫자에 우연히 "4111" 이 들어가면 떨어지던 흔들림(2026-12-18 배포 1회 실패)
+    const log = JSON.stringify(run.state.steps.map((step) => step.text));
+    assert.ok(run.state.steps.length > 0 && run.state.steps.every((step) => typeof step.text === "string"), "걸음 이름을 실제로 읽었다");
     for (const word of [TYPED, "DEVMARK", "마포구", "010-1234", "4111"]) assert.ok(!log.includes(word), `걸음 이름에 샜다: ${word}`);
     assert.ok(log.includes("'검색' 칸을 채웠어요"), "칸 이름은 그대로");
     for (const el of pages[ITEM].elements!.slice(1)) assert.equal(clickStep({ label: el.label, kind: el.kind ?? "button", rect: { x: 0, y: 0, w: 1, h: 1 } }, [TYPED, ...Object.values(FULL_VAULT).filter((v): v is string => typeof v === "string")]), NO_NAME_CLICK, el.label);
