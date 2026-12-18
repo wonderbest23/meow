@@ -392,6 +392,7 @@ suites.push("startup-info"); // 찾아보기 세 번째 보기 '창업 정보'(�
 suites.push("homepage-photo-consent"); // 홈페이지 AI 사진 — 구글로 보내기 전 따로 받는 동의(가입 때가 아니라 처음 만들 때) · 동의 없으면 403 이고 하루 자리 · 구글 호출 0 · 거절 · 버전 다름 · 읽기 실패도 닫힘 · 화면은 동의 없이 저절로 부르지 않음 · 기존 AI 동의 버전 그대로 — 2026-12-17 사장님 결정
 suites.push("homepage-pick-three"); // 홈페이지 시안 셋 고르기 — 처음 만든 홈페이지는 진짜 시안 셋을 보여 주고 한 번 눌러 고른다(첫째 = 오늘 디자인 · 병원은 병원 디자인만 · 같은 AI 글 · 같은 사진) · 기존 저장 길 · 막 만든 초안에만 · 동의 없이 사진 만들기 없음 · 스위치 operators 는 운영자만 — 2026-12-18 사장님 결정
 suites.push("homepage-ai-looks"); // 홈페이지 AI 시안 — 매번 다른 설계도 셋(사진 중심 · 글 중심 · 색 과감) · 그림 AI 시안 그림(동의 · 엔진 · 한도가 있을 때만, 전화번호 없음) · 고르면 동네 가게 2 위에 같은 설계도 · 스위치 HOMEPAGE_AI_DRAFTS 기본 꺼짐 — 2026-12-18 사장님 "매번 시안이 달라야 해"
+suites.push("homepage-mockup-trim"); // 시안 그림 [크게 보기]는 그림 AI 가 남긴 양옆 여백을 잘라 홈페이지가 화면 폭을 채움 · 확실하지 않으면 자르지 않음(lib/landing/mockup-trim.ts) — 2026-12-18 사장님 "시안 크게 보기 작게 나오는 것도 고쳐"
 suites.push("homepage-ai-operator-limit"); // 운영자 계정은 홈페이지 AI(글 채우기 · 시안 · 사진) 계정 하루 한도에 안 막힘 · 손님은 가격표 값 그대로 · 전체 합계 안전판은 운영자도 막음 · 세 길 모두 한 곳 판정(lib/landing/homepage-ai-limits.ts) — 2026-12-18 사장님 "운영진 계정인데..?"
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
