@@ -4,7 +4,7 @@
  * 사진 위 제목 글자는 첫 장에만 올린다(조사한 계정들의 표지 방식).
  */
 import { imageCropRect } from "../landing/image-crop";
-import { applyAdjust, autoAdjust, photoRatio, PHOTO_WIDTH, TITLE_PLACES, type ChannelPhoto, type PhotoAdjust, type PhotoRatioId, type TitlePlace } from "./posts";
+import { applyAdjust, autoAdjust, photoRatio, PHOTO_WIDTH, TITLE_PLACES, type ChannelPhoto, type PhotoAdjust, type PhotoRatioId, type TitlePlace, fitTitle } from "./posts";
 
 export type PhotoSource = { image: CanvasImageSource; width: number; height: number; close: () => void };
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -42,16 +42,6 @@ export async function keepPhoto(file: Blob): Promise<Blob | null> {
   } finally { source.close(); }
 }
 
-function wrapTitle(context: CanvasRenderingContext2D, text: string, max: number): string[] {
-  const lines: string[] = []; let line = "";
-  for (const char of text) {
-    if (context.measureText(line + char).width > max && line) { lines.push(line.trim()); line = char; } else line += char;
-    if (lines.length === 2) break;
-  }
-  if (lines.length < 2 && line.trim()) lines.push(line.trim());
-  return lines;
-}
-
 export type DrawOptions = { ratio: PhotoRatioId; width: number; title?: string; place?: TitlePlace; adjust?: PhotoAdjust };
 /** 사진 한 장을 자르고 · 색을 고치고 · (있으면) 제목 글자를 올려 그린다 */
 export function drawPhoto(canvas: HTMLCanvasElement, source: PhotoSource, photo: ChannelPhoto, options: DrawOptions): boolean {
@@ -68,10 +58,13 @@ export function drawPhoto(canvas: HTMLCanvasElement, source: PhotoSource, photo:
   context.putImageData(frame, 0, 0);
   const title = options.title?.trim();
   if (title) {
-    const size = Math.round(width * 0.085), at = TITLE_PLACES.find((place) => place.id === options.place)?.at ?? TITLE_PLACES[0].at;
-    context.font = `700 ${size}px "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif`;
+    const at = TITLE_PLACES.find((place) => place.id === options.place)?.at ?? TITLE_PLACES[0].at;
+    const font = (size: number) => `700 ${size}px "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif`;
+    // 어떤 제목도 잘리지 않게 — 두 줄에 안 들어가면 글자를 줄인다(lib/channel/posts.ts fitTitle)
+    const { size, lines } = fitTitle((text, px) => { context.font = font(px); return context.measureText(text).width; }, title, width * 0.86, Math.round(width * 0.085));
+    context.font = font(size);
     context.textAlign = "center"; context.textBaseline = "middle";
-    const lines = wrapTitle(context, title, width * 0.86), top = height * at - ((lines.length - 1) * size * 1.25) / 2;
+    const top = height * at - ((lines.length - 1) * size * 1.25) / 2;
     context.shadowColor = "rgb(0 0 0 / .55)"; context.shadowBlur = size * 0.35; context.shadowOffsetY = size * 0.04;
     context.fillStyle = "white";
     lines.forEach((line, index) => context.fillText(line, width / 2, top + index * size * 1.25));

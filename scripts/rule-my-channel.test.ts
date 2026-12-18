@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { adjustLine, applyAdjust, autoAdjust, CAPTION_MAX, CHANNEL_HREF, CHANNEL_KEY, cleanTags, composeCaption, FOOTER_MAX, newPost, nextSlot, NO_ADJUST, PHOTO_FILTERS, PHOTO_RATIOS, PHOTO_WIDTH, photoSize, POST_KINDS, postHref, readPosts, removePost, savePost, TAG_MAX, WEEK_SLOTS } from "../lib/channel/posts";
+import { adjustLine, applyAdjust, autoAdjust, CAPTION_MAX, CHANNEL_HREF, CHANNEL_KEY, cleanTags, composeCaption, FOOTER_MAX, newPost, nextSlot, NO_ADJUST, PHOTO_FILTERS, PHOTO_RATIOS, PHOTO_WIDTH, photoSize, POST_KINDS, postHref, postIdFrom, cutText, TITLE_MAX, fitTitle, TITLE_LINES, readPosts, removePost, savePost, TAG_MAX, WEEK_SLOTS } from "../lib/channel/posts";
 import { CATALOGS, t } from "../lib/i18n";
 import { closedMyScreen } from "../lib/prefs/off-screens";
 import { MY_MENU_GROUPS } from "../lib/prefs/settings-menu";
@@ -75,7 +75,7 @@ assert.deepEqual(photoSize("portrait"), { width: 1080, height: 1350 }, "기본�
   }
   // 화면 글은 번역 표(channel.*)에 있다 — 다섯 언어 모두 같은 규칙
   for (const [locale, table] of Object.entries(CATALOGS)) for (const [key, value] of Object.entries(table)) {
-    if (key.startsWith("channel.")) assert.ok(!/올렸어요|예약됐어요|예약됨|알아서 올|자동으로 올|대신 올려|\b(posted|scheduled|published)\b/i.test(value), `${locale} ${key}: 올렸다 · 예약됐다고 말하지 않는다 — ${value}`);
+    if (key.startsWith("channel.")) assert.ok(!/올렸어요|예약됐어요|예약됨|알아서 올|자동으로 올|대신 올려|\b(posted|scheduled|published)\b|投稿しました|予約しました|已发布|已發布|已预约|đã đăng|đã lên lịch/i.test(value), `${locale} ${key}: 올렸다 · 예약됐다고 말하지 않는다 — ${value}`);
   }
   const screen = read("app/plan/my/channel/Channel.tsx");
   for (const key of ["channel.notYet", "channel.savePhotos", "channel.copyText"]) assert.ok(screen.includes(`"${key}"`), `화면이 ${key} 를 보인다`);
@@ -104,6 +104,32 @@ assert.deepEqual(photoSize("portrait"), { width: 1080, height: 1350 }, "기본�
   for (const date of days) assert.ok(WEEK_SLOTS.some((slot) => slot.day === date.getDay() && slot.hour === date.getHours()) && date.getTime() > now, "주 3개 자리 · 지금보다 뒤");
   assert.ok(nextSlot(new Date(2026, 11, 18, 20, 0).getTime(), []) > new Date(2026, 11, 18, 20, 0).getTime(), "지난 시간 자리는 잡지 않는다");
   assert.equal(POST_KINDS.length, new Set(POST_KINDS.map((kind) => kind.id)).size);
+}
+
+// (8) 어떤 제목도 사진에서 잘리지 않는다 — 넣은 글자가 모두 그려진다(빈칸만 줄바꿈으로 바뀐다) · 줄은 폭 안 · 되도록 두 줄
+{
+  const wide = (text: string, size: number) => [...text].length * size; // 가장 넓은 경우: 글자 하나가 1em
+  const max = 1080 * 0.86, base = Math.round(1080 * 0.085), squash = (text: string) => text.replace(/\s+/g, "");
+  const titles = ["딸기 밀피유", "가".repeat(TITLE_MAX), "이번 주 금요일까지만 딸기 밀피유 한정 판매해요", "Strawberry mille-feuille this week", "🍓".repeat(TITLE_MAX / 2), "a ".repeat(15), "  앞뒤 빈칸  ", "한글English섞인제목ABCDEFGHIJKLMNOPQR"];
+  for (let length = 1; length <= TITLE_MAX; length++) titles.push("가나다 라마".repeat(6).slice(0, length));
+  for (const title of titles) {
+    const clean = cutText(title, TITLE_MAX), fit = fitTitle(wide, clean, max, base);
+    assert.equal(squash(fit.lines.join("")), squash(clean), `제목이 잘렸다: ${title}`);
+    for (const line of fit.lines) assert.ok(wide(line, fit.size) <= max, `줄이 사진 밖으로 나간다: ${line}`);
+    assert.ok(fit.lines.length <= TITLE_LINES, `${TITLE_MAX}자 안의 제목은 두 줄 안에 들어간다: ${title} → ${fit.lines.length}줄`);
+    assert.ok(fit.size <= base && fit.size >= base * 0.5 - 1, "글자 크기는 기본의 절반까지만 줄인다");
+  }
+  assert.equal(fitTitle(wide, "딸기 밀피유", max, base).size, base, "짧은 제목은 줄이지 않는다");
+  assert.deepEqual(fitTitle(wide, "딸기 밀피유 새로 나왔어요", max, base).lines, ["딸기 밀피유 새로", "나왔어요"], "낱말 가운데서 끊지 않는다");
+  // 폭이 아주 좁아도 버리지 않는다(줄을 더 쓴다)
+  assert.equal(squash(fitTitle(wide, "가".repeat(TITLE_MAX), base, base).lines.join("")), "가".repeat(TITLE_MAX));
+  // 반쪽 글자를 남기지 않는다 · 잘못 적힌 주소는 던지지 않는다
+  assert.equal(cutText("가🍓", 2), "가"); assert.equal(cutText("가🍓", 3), "가🍓");
+  const long = composeCaption({ title: "", body: "🍓".repeat(CAPTION_MAX), footer: "", tags: [] });
+  assert.ok(long.length <= CAPTION_MAX && !/[\ud800-\udbff]$/.test(long), "긴 글 끝에 반쪽 글자 없음");
+  assert.equal(postIdFrom("%zz"), ""); assert.equal(postIdFrom("abc"), "abc");
+  assert.doesNotMatch(read("lib/channel/render.ts"), /lines\.length === 2\) break/, "그리는 쪽이 줄을 버리지 않는다");
+  assert.match(read("lib/channel/render.ts"), /fitTitle\(/, "그리는 쪽은 fitTitle 을 쓴다");
 }
 
 // (7) 들어가는 길

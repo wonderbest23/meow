@@ -113,14 +113,55 @@ export function cleanTags(text: string): string[] {
 }
 
 export type CaptionParts = { title: string; body: string; footer: string; tags: string[] };
+/** 글자 수로 자르되 이모지 같은 두 칸 글자의 반쪽을 남기지 않는다 */
+export function cutText(text: string, max: number): string {
+  const cut = text.slice(0, Math.max(0, max)), last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
+/** 주소에 적힌 글 번호 — 잘못 적힌 주소(%zz)는 빈 값(화면이 '찾을 수 없어요'를 보인다) */
+export function postIdFrom(raw: string): string { try { return decodeURIComponent(raw).slice(0, 64); } catch { return ""; } }
+
+/*
+ * 사진 위 제목 맞추기 — 어떤 제목도 잘리지 않는다.
+ *   낱말(빈칸) 단위로 먼저 나누고, 두 줄에 안 들어가면 글자 크기를 한 단계씩 줄인다. 그래도 안 되면 글자 단위로 나눈다.
+ *   끝까지 안 들어가면 줄을 더 쓴다(버리지 않는다). measure(글, 크기) = 그 크기로 그렸을 때의 폭 — 캔버스가 넣어 준다(시험은 가짜 자로 잰다).
+ */
+export const TITLE_SCALES = [1, 0.9, 0.8, 0.7, 0.6, 0.5] as const;
+export const TITLE_LINES = 2;
+export type TitleFit = { size: number; lines: string[] };
+function wrapTitle(measure: (text: string) => number, text: string, max: number, byWord: boolean): string[] {
+  const lines: string[] = []; let line = "";
+  const put = (piece: string, gap: string) => {
+    if (!line) { line = piece; return; }
+    if (measure(line + gap + piece) <= max) line += gap + piece; else { lines.push(line); line = piece; }
+  };
+  for (const word of text.trim().split(/\s+/).filter(Boolean)) {
+    if (byWord && measure(word) <= max) { put(word, " "); continue; }
+    let first = true;
+    for (const char of word) { put(char, first && line ? " " : ""); first = false; }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+export function fitTitle(measure: (text: string, size: number) => number, title: string, max: number, base: number): TitleFit {
+  let last: TitleFit = { size: base, lines: [] };
+  for (const byWord of [true, false]) for (const scale of TITLE_SCALES) {
+    const size = Math.max(1, Math.round(base * scale));
+    last = { size, lines: wrapTitle((text) => measure(text, size), title, max, byWord) };
+    if (last.lines.length <= TITLE_LINES) return last;
+  }
+  return last;
+}
+
 /** 글 한 편 — <제목> → 본문 → 늘 붙는 안내 → 해시태그. 빈 칸은 건너뛰고, 2,200자를 넘으면 본문부터 줄인다(안내 · 해시태그는 지킨다) */
 export function composeCaption(parts: CaptionParts): string {
-  const title = stripBidiControls(parts.title).trim().slice(0, TITLE_MAX), footer = stripBidiControls(parts.footer).trim().slice(0, FOOTER_MAX);
+  const title = cutText(stripBidiControls(parts.title).trim(), TITLE_MAX), footer = cutText(stripBidiControls(parts.footer).trim(), FOOTER_MAX);
   const tags = cleanTags(parts.tags.join(" ")).map((tag) => `#${tag}`).join(" ");
   const tail = [footer, tags].filter(Boolean).join("\n\n"), head = title ? `<${title}>` : "";
   const room = Math.max(0, CAPTION_MAX - head.length - tail.length - 4);
-  const body = stripBidiControls(parts.body).trim().slice(0, room).trim();
-  return [[head, body].filter(Boolean).join("\n"), tail].filter(Boolean).join("\n\n").slice(0, CAPTION_MAX);
+  const body = cutText(stripBidiControls(parts.body).trim(), room).trim();
+  return cutText([[head, body].filter(Boolean).join("\n"), tail].filter(Boolean).join("\n\n"), CAPTION_MAX);
 }
 
 /** 올릴 날 — 주 3개(월 · 수 · 금) 자리 가운데, 이미 잡힌 날을 빼고 가장 가까운 다음 자리. 시간은 저녁 6시 · 낮 12시 · 저녁 7시 */
