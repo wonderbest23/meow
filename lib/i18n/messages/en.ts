@@ -587,6 +587,7 @@ export const en: Catalog = {
   "homepage.pick.loading": "Making your homepage drafts",
   "homepage.pick.fillFailed": "We couldn't write the text, so these show the default text. You can fill it again after picking.",
   "homepage.pick.zoom": "View large",
+  "homepage.pick.done.open": "View the finished homepage large",
   "homepage.pick.close": "Close",
   "homepage.pick.back": "Back",
   "homepage.pick.name": "{mood} {design}",

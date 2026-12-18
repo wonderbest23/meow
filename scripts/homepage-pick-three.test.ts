@@ -476,6 +476,14 @@ async function main() {
     assert.match(css, /\.check \{[^}]*var\(--app-success/, "초록 확인 — 화면 토큰");
   });
 
+  await rule("⑨ 완성 화면 미리보기는 눌러서 크게 — 이름 있는 단추 · 고른 홈페이지를 진짜 렌더러로 끝까지 내려 본다 · 닫기(2026-12-18 사장님 '스크롤도 안 되고 확대도 안 되고')", () => {
+    const picker = read("app/plan/homepage/HomepagePickThree.tsx");
+    assert.match(picker, /className=\{styles\.donePreview\}[^>]*role="button"[^>]*aria-label=\{tr\("homepage\.pick\.done\.open"\)\}[^>]*onClick=\{\(\) => setOpen\(DONE_FULL\)\}/, "미리보기 = 크게 보기 단추");
+    assert.match(picker, /open === DONE_FULL \? draft/, "크게 보기는 고른 홈페이지");
+    assert.match(picker, /<LandingBlocksRenderer data=\{fullDraft\.pageData/, "진짜 렌더러 — 끝까지 내려 본다");
+    for (const locale of ["ko", "en", "ja", "zh", "vi"]) assert.match(read(`lib/i18n/messages/${locale}.ts`), /"homepage\.pick\.done\.open":/, `${locale} 문구`);
+  });
+
   await rule("⑨ 새 CSS 는 어두운 화면 규칙 범위 안(app/plan 아래)", () => {
     const dark = read("scripts/rule-dark-theme-colors.test.ts");
     assert.match(dark, /walk\(join\(root, "app\/plan"\)\)/);

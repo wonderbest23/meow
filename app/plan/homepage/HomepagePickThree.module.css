@@ -163,6 +163,8 @@
 .doneTitle { margin: 0; font-size: 1.375rem; font-weight: 800; line-height: 1.3; word-break: keep-all; }
 .donePreview { width: 78%; max-width: 320px; margin: 20px auto 0; overflow: hidden; border: 1px solid var(--ui-hair, var(--app-line)); border-radius: 16px; background: var(--ui-card, var(--app-surface)); }
 .donePreview .sizer { max-height: 52vh; }
+.donePreview[role="button"] { position: relative; cursor: zoom-in; }
+.donePreview[role="button"]:focus-visible { outline: 2px solid var(--app-accent, currentColor); outline-offset: 3px; }
 
 /* 카드를 누르면 — 크게(보기만) */
 .full { position: fixed; inset: 0; z-index: 72; display: flex; flex-direction: column; background: var(--app-surface); }
