@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mockupContentBounds, mockupTrimStyle } from "../lib/landing/mockup-trim";
+import { MOCKUP_TRIM_PAD as PAD, mockupContentBounds, mockupTrimStyle } from "../lib/landing/mockup-trim";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 type Rgb = [number, number, number];
@@ -45,13 +45,27 @@ function main() {
   ] as Array<[string, Rgb, Rgb, number]>) {
     const bounds = mockupContentBounds(picture(W, H, bg, { from: 80, to: 160, paper }, noise), W, H);
     assert.ok(bounds, `${label}: 여백을 찾는다`);
-    near(bounds.left, 80 / W, 2 / W, `${label} 왼쪽`);
-    near(bounds.right, 160 / W, 2 / W, `${label} 오른쪽`);
+    near(bounds.left, 80 / W - PAD, 2 / W, `${label} 왼쪽`);
+    near(bounds.right, 160 / W + PAD, 2 / W, `${label} 오른쪽`);
   }
   // 한쪽으로 치우친 홈페이지도
   {
     const bounds = mockupContentBounds(picture(W, H, [232, 238, 248], { from: 20, to: 110, paper: [255, 255, 255] }, 3), W, H);
-    assert.ok(bounds); near(bounds.left, 20 / W, 2 / W, "치우침 왼쪽"); near(bounds.right, 110 / W, 2 / W, "치우침 오른쪽");
+    assert.ok(bounds); near(bounds.left, 20 / W - PAD, 2 / W, "치우침 왼쪽"); near(bounds.right, 110 / W + PAD, 2 / W, "치우침 오른쪽");
+  }
+  // 여백과 같은 색 바탕 · 본문보다 바깥에 있는 작은 로고(키가 작아 열 판정에 안 걸림)도 잘리지 않는다 — 구간 바깥 여유
+  {
+    const white: Rgb = [255, 255, 255];
+    const data = picture(W, H, white, { from: 100, to: 140, paper: white });
+    for (let y = 0; y < 8; y += 1) for (let x = 97; x < 100; x += 1) { const i = (y * W + x) * 4; data[i] = 20; data[i + 1] = 20; data[i + 2] = 20; }
+    const bounds = mockupContentBounds(data, W, H);
+    assert.ok(bounds && bounds.left <= 97 / W, "본문 바로 바깥의 작은 로고가 구간 안에 든다");
+    assert.ok(PAD >= 0.01 && PAD <= 0.05, "여유는 작게(홈페이지가 다시 작아지지 않게)");
+  }
+  // 끝에 닿아도 0~1 을 넘지 않는다
+  {
+    const bounds = mockupContentBounds(picture(W, H, [232, 238, 248], { from: 2, to: 120, paper: [255, 255, 255] }), W, H);
+    assert.ok(bounds && bounds.left >= 0 && bounds.right <= 1, "구간은 그림 안");
   }
 
   // b) 자를 것이 없으면 그대로

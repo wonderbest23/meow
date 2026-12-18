@@ -16,6 +16,8 @@ const FLAT_SHARE = 0.01;
 /** 자른 폭이 이보다 넓으면 여백이 거의 없는 것 · 이보다 좁으면 잘못 찾은 것 */
 const MAX_SHARE = 0.9;
 const MIN_SHARE = 0.15;
+/** 찾은 구간 바깥으로 두는 여유(그림 폭의 비율) — 여백과 같은 색 바탕의 끝에 있는 작은 로고 · 아이콘이 잘리지 않게(독립 대조 2026-12-18) */
+export const MOCKUP_TRIM_PAD = 0.02;
 
 type Rgb = [number, number, number];
 
@@ -48,7 +50,7 @@ export function mockupContentBounds(data: Uint8ClampedArray, width: number, heig
   if (first < 0) return null;
   const share = (last + 1 - first) / width;
   if (share > MAX_SHARE || share < MIN_SHARE) return null;
-  return { left: first / width, right: (last + 1) / width };
+  return { left: Math.max(0, first / width - MOCKUP_TRIM_PAD), right: Math.min(1, (last + 1) / width + MOCKUP_TRIM_PAD) };
 }
 
 /** 틀(폭 100% · 넘치는 부분 가림) 안의 그림 꾸밈 — 홈페이지 구간이 틀 폭을 채운다. 비율이라 화면 폭과 상관없다 */
