@@ -70,6 +70,9 @@ const optionKey = (option: HomepageDraftOption) => option.look?.id ?? `${option.
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** 완성 화면 미리보기를 크게 볼 때 open 값(카드 번호와 겹치지 않게) */
+const DONE_FULL = -1;
+
 export function HomepagePickThree({ stage, draft, options, fillFailed, saving, drawing = false, drafting = false, error, onChoose, onBack, onPublish, onEdit }: {
   stage: HomepagePickStage;
   /** loading: AI 시안 셋을 그리는 중인가(글 채우기 뒤) */
@@ -120,7 +123,7 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
     else if (event.key === "ArrowRight" && i < options.length - 1) { event.preventDefault(); goTo(i + 1, true); }
     else if (event.key === "ArrowLeft" && i > 0) { event.preventDefault(); goTo(i - 1, true); }
   };
-  useEffect(() => { if (stage !== "pick") setOpen(null); }, [stage]);
+  useEffect(() => { setOpen(null); }, [stage]);
 
   /*
    * 덮는 화면 하나가 창(dialog) — 이름은 지금 단계의 제목, 처음 초점도 제목. Tab 은 이 안에서만 돈다(아래 편집 화면은 화면이 inert 로 닫는다).
@@ -131,6 +134,9 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
   useEffect(() => { document.getElementById(headingId)?.focus({ preventScroll: true }); }, [stage, headingId]);
 
   const done = stage === "done";
+  /* 크게 보기 — 고르는 화면의 카드(번호) 또는 완성 화면의 미리보기(DONE_FULL, 고른 홈페이지) */
+  const fullDraft = open === DONE_FULL ? draft : open !== null ? drafts[open] : undefined;
+  const fullImage = open !== null && open !== DONE_FULL ? options[open]?.image : undefined;
   return (
     <div ref={overlayRef} className={styles.overlay} data-pick-stage={stage} role="dialog" aria-modal="true" aria-labelledby={headingId}>
       {stage === "loading" && (
@@ -149,7 +155,13 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
                 <h1 id={headingId} tabIndex={-1} className={styles.srOnly}>{tr("homepage.pick.title")}</h1>
                 {drawing && <><Spinner /><p className={styles.sub}>{tr("homepage.pick.drawing")}</p></>}
               </div>}
-          <div className={styles.donePreview}><ScaledHomepage draft={draft} /></div>
+          {done
+            ? <div className={styles.donePreview} role="button" tabIndex={0} aria-label={tr("homepage.pick.done.open")} onClick={() => setOpen(DONE_FULL)}
+                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen(DONE_FULL); } }}>
+                <ScaledHomepage draft={draft} />
+                <span className={styles.zoom} aria-hidden="true"><Maximize2 size={13} aria-hidden="true" />{tr("homepage.pick.zoom")}</span>
+              </div>
+            : <div className={styles.donePreview}><ScaledHomepage draft={draft} /></div>}
         </div>
         {done && (
           <div className={styles.foot}>
@@ -195,17 +207,18 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
           {saving ? <><Spinner /><span>{tr("homepage.pick.choosing")}</span></> : tr("homepage.pick.choose")}
         </AppButton>
       </div>
-      {open !== null && drafts[open] && (
-        <div ref={dialogRef} className={styles.full} role="dialog" aria-modal="true" aria-label={names[open]}>
+      </>}
+
+      {fullDraft && (
+        <div ref={dialogRef} className={styles.full} role="dialog" aria-modal="true" aria-label={open === DONE_FULL ? tr("homepage.pick.done.open") : names[open!]}>
           <button type="button" className={styles.close} onClick={() => setOpen(null)}><X size={18} aria-hidden="true" /><span>{tr("homepage.pick.close")}</span></button>
           <div className={styles.fullBody}>
-            {options[open]?.image
-              ? <img className={styles.mockupFull} src={options[open].image} alt="" />
-              : <div inert aria-hidden="true"><LandingBlocksRenderer data={drafts[open].pageData ?? createLandingPageData(drafts[open], drafts[open].templateId)} /></div>}
+            {fullImage
+              ? <img className={styles.mockupFull} src={fullImage} alt="" />
+              : <div inert aria-hidden="true"><LandingBlocksRenderer data={fullDraft.pageData ?? createLandingPageData(fullDraft, fullDraft.templateId)} /></div>}
           </div>
         </div>
       )}
-      </>}
     </div>
   );
 }
