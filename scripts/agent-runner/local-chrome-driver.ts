@@ -177,6 +177,32 @@ export class LocalChromeDriver implements BrowserDriver {
     await this.settle();
     return done;
   }
+  /** 그 자리를 눌러 뜨는 파일 고르기 창에 파일을 넣는다 — 창이 뜨지 않으면 false(누르기는 이미 했다 · 화면은 다음 차례에 다시 읽는다) */
+  async attach(x: number, y: number, paths: readonly string[]) {
+    const waiting = this.page.waitForFileChooser({ timeout: 4000 }).catch(() => null);
+    await this.page.mouse.click(x, y);
+    const chooser = await waiting;
+    if (!chooser) { await this.settle(); return false; }
+    // 한 장만 받는 칸에는 첫 장만 — 여러 장을 넣으면 브라우저가 거절한다
+    await chooser.accept(chooser.isMultiple() ? [...paths] : paths.slice(0, 1));
+    await this.settle();
+    return true;
+  }
+  /** 지금 입력 자리가 글 칸 · 글 쓰는 상자일 때만 글을 넣는다 — 가려지는 칸(비밀번호) · 단추 · 빈 자리에는 넣지 않는다 */
+  async putText(text: string) {
+    const ok = await this.page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return false;
+      if (el instanceof HTMLTextAreaElement) return !el.disabled && !el.readOnly;
+      if (el instanceof HTMLInputElement) return ["text", "search", ""].includes(el.type) && !el.disabled && !el.readOnly;
+      return el.isContentEditable;
+    }).catch(() => false);
+    if (!ok) return false;
+    // 줄바꿈은 Enter, 나머지는 글자 그대로(그림 글자 포함) — 사람이 친 것과 같은 알림이 사이트에 간다
+    await this.page.keyboard.type(text.replace(/\r\n?/g, "\n"));
+    await this.settle();
+    return true;
+  }
   async url() { return this.page.url(); }
   async title() { return this.page.title().catch(() => ""); }
 

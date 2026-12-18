@@ -7,7 +7,8 @@ import type { MessageKey } from "../i18n";
 
 export type IgState = "scheduled" | "sending" | "published" | "failed";
 export type IgPostView = { id: string; state: IgState; at: number; line: string; photos: number; link: string | null; error: string | null };
-export type IgView = { ready: boolean; account: { username: string | null; reconnect: boolean } | null; posts: IgPostView[] };
+/** via: 어느 길인가 — browser = 손님이 앱 연결에서 로그인만 해 두면 서버 브라우저가 올린다(주 길) · api = 공식 API 연결(꺼 둔 예비) */
+export type IgView = { via: "browser" | "api"; ready: boolean; account: { username: string | null; reconnect: boolean } | null; posts: IgPostView[] };
 
 export const IG_STATE_KEYS: Record<IgState, MessageKey> = {
   scheduled: "channel.ig.state.scheduled",
@@ -20,10 +21,13 @@ export const IG_ERROR_KEYS: Record<string, MessageKey> = {
   IG_NOT_READY: "channel.ig.err.notReady", IG_STATE: "channel.ig.err.state", IG_DENIED: "channel.ig.err.denied", IG_SCOPE: "channel.ig.err.scope", IG_TOKEN: "channel.ig.err.token",
   IG_RECONNECT: "channel.ig.err.reconnect", IG_NOT_CONNECTED: "channel.ig.err.reconnect", IG_LIMIT: "channel.ig.err.limit", IG_DAILY: "channel.ig.err.limit", IG_PENDING_FULL: "channel.ig.err.pending",
   IG_MEDIA: "channel.ig.err.media", IG_PHOTO_TYPE: "channel.ig.err.media", IG_PHOTO_RATIO: "channel.ig.err.media", IG_PHOTO_BIG: "channel.ig.err.big", IG_PHOTO_COUNT: "channel.ig.err.count",
+  IG_UNSURE: "channel.ig.err.unsure",
   IG_CAPTION_LONG: "channel.ig.err.caption", IG_WHEN_PAST: "channel.ig.err.past", IG_WHEN_FAR: "channel.ig.err.far", IG_WHEN: "channel.ig.err.past", IG_MISSED: "channel.ig.err.missed", IG_SENDING: "channel.ig.err.sending",
 };
 export const igErrorKey = (code: string | null | undefined): MessageKey => (code && IG_ERROR_KEYS[code]) || "channel.ig.err.failed";
 export const INSTAGRAM_CONNECT_HREF = "/api/instagram/connect";
+/** 브라우저 제어 길의 연결 — 앱 연결 화면(로그인 카드가 거기 있다) */
+export const INSTAGRAM_APPS_HREF = "/plan/my/apps";
 
 const state = (value: unknown): value is IgState => value === "scheduled" || value === "sending" || value === "published" || value === "failed";
 function postOf(raw: unknown): IgPostView | null {
@@ -42,7 +46,7 @@ export async function readInstagram(get: Get = fetch): Promise<IgView | null> {
     if (!res.ok) return null;
     const body = await res.json() as Record<string, unknown>;
     const account = body.account && typeof body.account === "object" ? body.account as Record<string, unknown> : null;
-    return { ready: body.ready === true, account: account ? { username: typeof account.username === "string" ? account.username : null, reconnect: account.reconnect === true } : null, posts: (Array.isArray(body.posts) ? body.posts : []).map(postOf).filter((post): post is IgPostView => Boolean(post)) };
+    return { via: body.via === "browser" ? "browser" : "api", ready: body.ready === true, account: account ? { username: typeof account.username === "string" ? account.username : null, reconnect: account.reconnect === true } : null, posts: (Array.isArray(body.posts) ? body.posts : []).map(postOf).filter((post): post is IgPostView => Boolean(post)) };
   } catch { return null; }
 }
 /** 올리기 · 예약 — when 이 null 이면 바로. 돌려받는 것은 서버가 본 그 글의 상태(또는 실패 이름) */

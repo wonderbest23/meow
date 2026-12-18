@@ -7,6 +7,7 @@ import { APPROVAL_DECLINE, approvalButton, verbForButton, verbForStep } from "./
 import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
 import { isPublicSearchPage } from "./search-pages";
 import type { RequestKind } from "./requests";
+import { publishButton, publishOpener, publishScreen, type PostProgress } from "./prepared-post";
 import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefView } from "./types";
 
 /*
@@ -73,6 +74,8 @@ export type GuardContext = {
    * 1) 3) 4) 규칙 · 결제 · 송금 · 최종 제출 · 삭제(늘 묻는 행동 — 이 표에서 '알아서'를 고를 수 없다)는 그대로
    */
   connectionModes?: ConnectionPermissionTable | null;
+  /** 준비된 게시물 일(prepared-post.ts) — 있으면 사진 붙이기 · 글 넣기를 할 수 있고, 다 들어간 뒤의 올리기 단추 하나를 묻지 않고 누른다. 두뇌가 직접 치는 글은 막는다 */
+  post?: PostProgress | null;
 };
 
 /** 넘겨받기 뒤 기록에 남는 유일한 한 줄 */
@@ -261,6 +264,8 @@ export function commitLike(el: ScreenElement | null | undefined): boolean {
 function pressReason(el: ScreenElement | null | undefined, url: string): HumanReason | null {
   const own = irreversibleButton(el);
   if (own) return own;
+  // 공개 글을 올리는 단추(인스타그램 [공유하기]) — 표의 낱말에는 없지만 누르면 되돌리기 어렵다(prepared-post.ts)
+  if (publishButton(el, url)) return "submit";
   return el && !sitePolicy(url).pressAfterApproval && commitLike(el) ? "submit" : null;
 }
 
@@ -496,6 +501,16 @@ function checkPress(el: ScreenElement | null, opts: { hold?: boolean; irreversib
     if (sensitiveField(el) || own === "login" || opts.irreversible === "payment") return toVerdict(approveAsk(el, opts.irreversible, observation.url), "두뇌가 되돌릴 수 없는 버튼이라고 표시했어요");
     return irreversibleVerdict(el, own ?? opts.irreversible, ctx, "두뇌가 되돌릴 수 없는 버튼이라고 표시했어요");
   }
+  // 공개 글을 올리는 단추 — 준비된 게시물 일이면 사진 · 글이 다 들어간 뒤 만들기 창의 그 단추 하나만(손님이 우리 화면에서 그 사진 · 그 글을 승인했다). 그 밖에는 늘 손님이 직접
+  if (el && publishButton(el, observation.url)) {
+    if (!ctx.post) return toVerdict({ ...approveAsk(el, "submit", observation.url), tier: "hand" }, "공개 글을 올리는 단추는 손님에게 먼저 물어요");
+    if (ctx.post.shared) return { verdict: "block", why: "이미 올리기를 눌렀어요. 두 번 올리지 않아요" };
+    if (!ctx.post.attached || !ctx.post.texted) return { verdict: "block", why: "사진과 글을 먼저 넣어야 해요" };
+    if (!onSites(observation.url, ctx.allow) || !publishScreen(observation.url, observation.text)) return { verdict: "block", why: "새 게시물 만들기 창의 단추가 아니에요" };
+    return { verdict: "allow" };
+  }
+  // 만들기 창을 여는 단추 — 준비된 게시물 일에서 사진을 넣기 전, 그 사이트에서만 묻지 않는다(창만 연다 — 올리기는 위 단추 하나뿐)
+  if (el && ctx.post && !ctx.post.attached && !ctx.post.shared && onSites(observation.url, ctx.allow) && publishOpener(el, observation.url)) return { verdict: "allow" };
   const secret = sensitiveField(el);
   // 손님이 이 사이트의 로그인을 금고에 맡겼으면 로그인 칸을 눌러 고를 수는 있다(값은 금고가 넣는다)
   if (el && secret && !(secret === "login" && loginHere)) return toVerdict(fieldAsk(el, secret), "에이전트가 입력하지 않는 칸이에요");
@@ -519,7 +534,20 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
       return { verdict: "allow" };
     }
     case "click": return checkPress(elementAt(observation.elements, action.x, action.y), action, ctx);
+    // 준비된 게시물 — 엔진이 쥔 사진 · 글만, 과제의 사이트에서만, 올리기를 누르기 전에만
+    case "attach": case "put_post_text": {
+      if (!ctx.post) return { verdict: "block", why: "준비된 게시물이 없는 일이에요" };
+      if (!onTask) return { verdict: "block", why: "이 일의 사이트가 아니에요" };
+      if (ctx.post.shared) return { verdict: "block", why: "이미 올리기를 눌렀어요" };
+      if (action.kind === "attach") return ctx.post.attached ? { verdict: "block", why: "사진은 이미 넣었어요" } : { verdict: "allow" };
+      if (!ctx.post.attached) return { verdict: "block", why: "사진을 먼저 넣어야 해요" };
+      if (ctx.post.texted) return { verdict: "block", why: "글은 이미 넣었어요" };
+      if (focused && sensitiveField(focused)) return { verdict: "block", why: "에이전트가 입력하지 않는 칸이에요" };
+      return { verdict: "allow" };
+    }
     case "type": {
+      // 준비된 게시물 일에서는 두뇌가 글을 직접 치지 않는다 — 손님이 본 글 그대로만 올라간다
+      if (ctx.post) return { verdict: "block", why: "이 일에서는 준비된 글만 넣어요" };
       const secret = sensitiveField(focused);
       if (focused && secret) return toVerdict(fieldAsk(focused, secret), "에이전트가 입력하지 않는 칸이에요");
       if (!focused || !["input", "textarea"].includes(focused.kind)) return { verdict: "block", why: "어느 칸에 넣는지 알 수 없어요" };

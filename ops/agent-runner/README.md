@@ -52,6 +52,7 @@
 | `AGENT_RUNNER_KEY` | **꼭.** 오늘창업 서버와 나눠 갖는 열쇠(32자 이상). 없거나 짧으면 시작하지 않는다 | 없음 |
 | `ANTHROPIC_API_KEY` | **꼭.** Claude 두뇌(모델 `claude-sonnet-5-5`)를 부르는 열쇠. 없으면 시작하지 않는다 | 없음 |
 | `AGENT_ALLOWED_ORIGINS` | **꼭.** 손님 화면이 열리는 주소(쉼표로 여럿). 예: `https://oneulstart.com`. 비어 있으면 손님 기기가 붙지 못한다 | 비어 있음 |
+| `AGENT_POST_FILE_HOSTS` | 준비된 게시물(인스타그램에 대신 올리기)의 사진을 받아 올 주소의 호스트(쉼표로 여럿) — 우리 사진 보관소(Supabase Storage) 호스트만. 비어 있으면 그 일을 받지 않는다(400) | 비어 있음 |
 | `AGENT_VAULT_KEY` | 로그인 저장(금고) 열쇠. `v1:<base64 32바이트>` 모양, 또는 값만 넣고 버전은 아래에. 없으면 금고만 끄고 작업은 돈다 | 없음(금고 꺼짐) |
 | `AGENT_VAULT_KEY_VERSION` | 금고 열쇠의 버전(`v1` 또는 `1`) — 위 값에 `v1:` 이 안 붙어 있을 때만 쓴다 | 없음 |
 | `AGENT_MAX_CONCURRENT` | 동시에 도는 작업(브라우저) 수 | 2 |

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppButton } from "../../../../components/app-button";
 import { leavePhoneFrame } from "../../../../lib/client/phone-frame";
-import { cancelInstagram, disconnectInstagramHere, IG_STATE_KEYS, igErrorKey, INSTAGRAM_CONNECT_HREF, readInstagram, sendInstagram, type IgPostView, type IgView } from "../../../../lib/channel/instagram-view";
+import { cancelInstagram, disconnectInstagramHere, IG_STATE_KEYS, igErrorKey, INSTAGRAM_APPS_HREF, INSTAGRAM_CONNECT_HREF, readInstagram, sendInstagram, type IgPostView, type IgView } from "../../../../lib/channel/instagram-view";
 import { slotLabel } from "../../../../lib/channel/posts";
 import type { translator } from "../../../../lib/i18n";
 import styles from "./channel.module.css";
@@ -31,7 +31,8 @@ export function useInstagram(): { ig: Ig; reload: () => Promise<void> } {
   }, [sending, reload]);
   return { ig, reload };
 }
-const connect = () => leavePhoneFrame(INSTAGRAM_CONNECT_HREF);
+/** 연결하러 가기 — 브라우저 제어 길은 앱 안의 앱 연결 화면으로, 공식 API 길은 인스타그램 허락 화면으로(전화 틀 밖) */
+const connectVia = (ig: IgView) => () => { if (ig.via === "browser") window.location.assign(INSTAGRAM_APPS_HREF); else leavePhoneFrame(INSTAGRAM_CONNECT_HREF); };
 const nameOf = (ig: IgView) => ig.account?.username ?? "Instagram";
 
 function PostLine({ say, post, onCancel }: { say: Say; post: IgPostView; onCancel?: () => void }) {
@@ -69,15 +70,16 @@ export function InstagramBox({ say, ig, reload }: { say: Say; ig: IgView; reload
   }
   return <section className={styles.ig} data-ig-box={ig.account ? "connected" : "open"}>
     {ig.account ? <div className={styles.igHead}>
-      <b className={styles.igName} data-ig-name="">{say("channel.ig.connected", { name: nameOf(ig) })}</b>
-      {ig.account.reconnect ? <AppButton variant="secondary" onClick={connect} data-ig-reconnect="">{say("channel.ig.reconnect")}</AppButton>
-        : <AppButton variant="text" onClick={() => void disconnect()} loading={busy} data-ig-disconnect="">{say(sure ? "channel.ig.disconnect.sure" : "channel.ig.disconnect")}</AppButton>}
+      <b className={styles.igName} data-ig-name="">{ig.via === "browser" ? say("channel.ig.b.connected") : say("channel.ig.connected", { name: nameOf(ig) })}</b>
+      {ig.account.reconnect ? <AppButton variant="secondary" onClick={connectVia(ig)} data-ig-reconnect="">{say("channel.ig.reconnect")}</AppButton>
+        : ig.via === "browser" ? <AppButton variant="text" onClick={connectVia(ig)} data-ig-manage="">{say("channel.ig.manage")}</AppButton>
+          : <AppButton variant="text" onClick={() => void disconnect()} loading={busy} data-ig-disconnect="">{say(sure ? "channel.ig.disconnect.sure" : "channel.ig.disconnect")}</AppButton>}
     </div> : <div className={styles.igHead}>
       <b className={styles.igName}>{say("channel.ig.connect.title")}</b>
-      {ig.ready ? <AppButton variant="secondary" onClick={connect} data-ig-connect="">{say("channel.ig.connect")}</AppButton> : null}
+      {ig.ready ? <AppButton variant="secondary" onClick={connectVia(ig)} data-ig-connect="">{say("channel.ig.connect")}</AppButton> : null}
     </div>}
     {ig.account?.reconnect ? <p className={styles.note}>{say("channel.ig.err.reconnect")}</p> : null}
-    {!ig.account ? <p className={styles.note}>{say(ig.ready ? "channel.ig.connect.line" : "channel.ig.err.notReady")}</p> : null}
+    {!ig.account ? <p className={styles.note}>{say(ig.ready ? (ig.via === "browser" ? "channel.ig.b.connect.line" : "channel.ig.connect.line") : "channel.ig.err.notReady")}</p> : null}
     <p className={styles.said} role="status" data-ig-said="">{said}</p>
     {ig.posts.length ? <div className={styles.igPosts} data-ig-posts="">
       <p className={styles.fieldLabel}>{say("channel.ig.sent.title")}</p>
@@ -94,12 +96,12 @@ export function InstagramSend({ say, ig, reload, caption, at, photos, sentId, on
   const sent = sentId ? ig.posts.find((post) => post.id === sentId && post.state !== "failed") : undefined;
   const failed = sentId ? ig.posts.find((post) => post.id === sentId && post.state === "failed") : undefined;
   if (!ig.account) return <section className={styles.ig} data-ig-send="open">
-    <p className={styles.note}>{say(ig.ready ? "channel.ig.connect.line" : "channel.ig.err.notReady")}</p>
-    {ig.ready ? <AppButton variant="secondary" size="large" onClick={connect} data-ig-connect="">{say("channel.ig.connect")}</AppButton> : null}
+    <p className={styles.note}>{say(ig.ready ? (ig.via === "browser" ? "channel.ig.b.connect.line" : "channel.ig.connect.line") : "channel.ig.err.notReady")}</p>
+    {ig.ready ? <AppButton variant="secondary" size="large" onClick={connectVia(ig)} data-ig-connect="">{say("channel.ig.connect")}</AppButton> : null}
   </section>;
   if (ig.account.reconnect) return <section className={styles.ig} data-ig-send="reconnect">
     <p className={styles.note}>{say("channel.ig.err.reconnect")}</p>
-    <AppButton variant="secondary" size="large" onClick={connect} data-ig-reconnect="">{say("channel.ig.reconnect")}</AppButton>
+    <AppButton variant="secondary" size="large" onClick={connectVia(ig)} data-ig-reconnect="">{say("channel.ig.reconnect")}</AppButton>
   </section>;
 
   async function send(mode: "now" | "later") {
@@ -123,7 +125,7 @@ export function InstagramSend({ say, ig, reload, caption, at, photos, sentId, on
   return <section className={styles.ig} data-ig-send={sent ? sent.state : "ready"}>
     {sent ? <PostLine say={say} post={sent} onCancel={() => void cancel(sent.id)} /> : <>
       {failed ? <p className={styles.note} data-ig-failed="">{say(igErrorKey(failed.error))}</p> : null}
-      <p className={styles.note}>{busy ? say("channel.ig.sending") : say("channel.ig.send.line", { name: nameOf(ig), when: slotLabel(at) })}</p>
+      <p className={styles.note}>{busy ? say("channel.ig.sending") : (ig.via === "browser" ? say("channel.ig.b.send.line", { when: slotLabel(at) }) : say("channel.ig.send.line", { name: nameOf(ig), when: slotLabel(at) }))}</p>
       <div className={styles.pair}>
         <AppButton variant="primary" size="large" onClick={() => void send("now")} loading={busy === "now"} disabled={busy === "later"} data-ig-now="">{say(sure ? "channel.ig.send.now.sure" : "channel.ig.send.now")}</AppButton>
         <AppButton variant="secondary" size="large" onClick={() => void send("later")} loading={busy === "later"} disabled={busy === "now" || at <= Date.now() + SOON_MS} data-ig-later="">{say("channel.ig.send.later")}</AppButton>

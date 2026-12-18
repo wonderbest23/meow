@@ -80,6 +80,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "AGENT_VAULT_LOG_ENABLED", state: "worker", what: "금고 사용 기록", why: "작업 서버도 같이 켜야 하고(켠 쪽만 기록) 로그인 흐름 작업과 겹침" },
   { env: "PHONE_VAULT_ENABLED", state: "worker", what: "휴대폰 금고 열쇠", why: "앱 쪽 부품 · 로그인 흐름 작업과 겹침" },
   { env: "AGENT_QUEUE_ENABLED", state: "worker", what: "작업 서버 바쁠 때 줄 서기", why: "작업 서버가 세우기 상태(establishment)를 돌려주는 판이어야 함" },
+  { env: "INSTAGRAM_BROWSER_POST_ENABLED", state: "worker", what: "인스타그램에 대신 올리기 · 예약 — 브라우저 제어 길(내 채널 · 손님은 로그인만)", why: "작업 서버 새 판(사진 붙이기 · 글 넣기) + 작업 서버 설정 AGENT_POST_FILE_HOSTS(우리 사진 보관소 주소) + DB 표 instagram_browser_posts + 실제 계정으로 한 번 올려 본 뒤 켠다" },
   { env: "AGENT_REQUEST_CARD_ENABLED", state: "worker", what: "승인 카드 자료 넓히기", why: "작업 서버와 짝 · 로그인 카드 작업과 겹침" },
   // 손님 기능이 아님
   { env: "ACCOUNT_PROTECTION_ENABLED", state: "keep", what: "2단계 인증(설정 + 운영자 강제)", why: "켜면 운영자 계정에 2단계 인증이 강제된다 — 보안 강제라 사장님이 따로" },

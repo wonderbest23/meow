@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
-import { mkdir, readdir, rm, rmdir } from "node:fs/promises";
+import { mkdir, readdir, rm, rmdir, writeFile } from "node:fs/promises";
+import { POST_LIMITS } from "../../../lib/agent/run/prepared-post";
 import { createServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -224,8 +225,17 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
       const workspace = await runWorkspace(workRoot, runId);
       // 막은 문서 요청은 기록 한 줄(호스트 + 경로 + 까닭 — 쿼리 · 값 없이) + 일의 상태 글로(core → runner.pageBlocked)
       const blocked = (where: { host: string; path: string; why: string }) => { log(`document blocked run=${runId} host=${where.host} path=${where.path} why=${where.why}`); onBlocked?.(where.why); };
-      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, onGone, onBlocked: blocked, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
+      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, onGone, onBlocked: blocked, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose, filesDir: workspace.dir };
     },
+    // 준비된 게시물의 사진 — 주소 모양(우리 보관소 · https · .jpg)은 core 의 cleanPost 가 이미 봤다. 여기서는 다른 곳으로 넘기지 않기 · 크기 상한 · JPEG 머리 두 바이트만
+    ...(config.postHosts?.length ? { fetchPostFile: async (url: string, into: string) => {
+      const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20_000) });
+      if (!res.ok || Number(res.headers.get("content-length") ?? 0) > POST_LIMITS.fileBytesMax) return false;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.length < 4 || bytes.length > POST_LIMITS.fileBytesMax || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
+      await writeFile(into, bytes, { mode: 0o600 });
+      return true;
+    } } : {}),
     // 작업 설명서는 참고 메모 — 자유 과제에는 없다(두뇌는 목표와 시작 주소로 돈다)
     createBrain: ({ recipe, allow, start, screen, meter, onTrace }) => call
       ? createClaudeBrain({ call, meter, allow, start, screen, ...(onTrace ? { onTrace } : {}) })

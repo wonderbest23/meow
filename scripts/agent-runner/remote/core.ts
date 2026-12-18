@@ -32,6 +32,7 @@ import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAcces
 import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { cleanPermissionTable } from "../../../lib/agent/connection-settings";
+import { POST_LIMITS, POST_VIEWPORT, publishSite } from "../../../lib/agent/run/prepared-post";
 
 /*
  * 작업 서버(server 모드)의 규칙 — 누가 무엇을 부를 수 있는지, 얼마나 돌 수 있는지. 네트워크 · 브라우저 · 파일을 직접 쓰지 않는다
@@ -109,6 +110,8 @@ export type RemoteConfig = {
   verify: boolean;
   /** 우리 자신의 주소(이 서버의 이름 등) — 에이전트가 열지 않는다. 오늘창업 사이트(allowedOrigins)는 저절로 들어간다 */
   selfHosts?: readonly string[];
+  /** 준비된 게시물의 사진을 받아 올 수 있는 우리 보관소 주소(환경값 AGENT_POST_FILE_HOSTS) — 비어 있으면 그런 일은 받지 않는다 */
+  postHosts?: readonly string[];
   port: number; host: string;
 };
 
@@ -168,6 +171,7 @@ export function readConfig(env: Env): { ok: true; config: RemoteConfig; warnings
     runnerKey: key,
     allowedOrigins: (env.AGENT_ALLOWED_ORIGINS ?? "").split(",").map((item) => item.trim().replace(/\/+$/, "")).filter(Boolean),
     selfHosts: (env.AGENT_SELF_HOSTS ?? "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => /^[a-z0-9.-]+$/.test(item)),
+    postHosts: (env.AGENT_POST_FILE_HOSTS ?? "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(item)),
     maxConcurrent: Math.floor(num("AGENT_MAX_CONCURRENT", 2, 1, 4)),
     handoffTimeoutMs: num("AGENT_HANDOFF_TIMEOUT_MINUTES", 30, 0.01, 120) * 60_000,
     runMaxMs: num("AGENT_RUN_MAX_MINUTES", 25, 0.01, 60) * 60_000,
@@ -230,7 +234,9 @@ export type CoreDeps = {
   createRtc?: RtcFactory;
   /** 결제 지킴이(lib/agent/run/payment-guard.ts) — AGENT_PAYMENT_GUARD=1 일 때만 true. 꺼져 있으면 결제 버튼은 예전처럼 승인 카드 → 화면 넘김만 */
   paymentGuard?: boolean;
-  createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void; /** 브라우저가 스스로 죽었다(닫지 않았는데 끊김) — 작업을 멈추고 기기에 4410 browser_gone */ onGone: () => void; /** 서버 크롬이 문서 이동 하나를 막았다 — 까닭 한 줄(일의 상태 글로) */ onBlocked?: (why: string) => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void> }>;
+  createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void; /** 브라우저가 스스로 죽었다(닫지 않았는데 끊김) — 작업을 멈추고 기기에 4410 browser_gone */ onGone: () => void; /** 서버 크롬이 문서 이동 하나를 막았다 — 까닭 한 줄(일의 상태 글로) */ onBlocked?: (why: string) => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void>; /** 그 일의 임시 폴더(끝나면 지워진다) — 준비된 게시물의 사진을 여기에 받는다 */ filesDir?: string }>;
+  /** 준비된 게시물의 사진 한 장을 그 일의 임시 폴더로 받아 온다 — 받았으면 true. 없으면 그런 일은 받지 않는다(main.ts: 우리 보관소 · JPEG · 크기 상한) */
+  fetchPostFile?: (url: string, into: string) => Promise<boolean>;
   /** recipe 는 참고 메모 — 자유 과제에는 없다. allow 는 과제의 사이트 */
   /** onTrace: AI 호출마다의 기록 — core 가 받아 도구 이름과 숫자만 호출 줄(CallLog)로 남긴다 */
   createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter; onTrace?: (item: ClaudeTrace) => void }) => Brain;
@@ -344,6 +350,24 @@ export function cleanVault(raw: unknown): AgentVault | null {
   const out: Record<string, string> = {};
   for (const key of VAULT_KEYS) { const value = raw[key]; if (typeof value === "string" && value.length > 0 && value.length <= 300) out[key] = value; }
   return out as AgentVault;
+}
+
+/** 준비된 게시물 — 사진 주소(우리 보관소의 공개 주소 · https · JPEG) 1~10장과 글. 모양이 하나라도 다르면 받지 않는다 */
+export function cleanPost(raw: unknown, hosts: readonly string[]): { photos: string[]; caption: string } | null {
+  if (!isObject(raw) || !Array.isArray(raw.photos) || typeof raw.caption !== "string") return null;
+  if (!hosts.length || raw.photos.length < 1 || raw.photos.length > POST_LIMITS.photosMax || raw.caption.length > POST_LIMITS.captionMax) return null;
+  const photos: string[] = [];
+  for (const item of raw.photos) {
+    // 받은 글 그대로가 주소여야 한다 — '..' · 인코딩 · 대문자 호스트처럼 읽는 쪽이 바꿔 읽는 꼴은 받지 않는다(아래에서 href 와 견준다)
+    if (typeof item !== "string" || item.length > 500 || item.includes("..") || item.includes("%") || item.includes("\\")) return null;
+    let url: URL;
+    try { url = new URL(item); } catch { return null; }
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash || !hosts.includes(url.hostname.toLowerCase())) return null;
+    if (!/^\/storage\/v1\/object\/public\/[a-z0-9-]+\/[A-Za-z0-9_\-./]+\.jpe?g$/.test(url.pathname) || url.pathname.includes("..")) return null;
+    if (url.href !== item) return null;
+    photos.push(url.href);
+  }
+  return { photos, caption: raw.caption };
 }
 
 export function cleanViewport(raw: unknown): Viewport {
@@ -548,11 +572,11 @@ export class RunnerCore {
     const saveOff = raw.allowSave === false || raw.kind === "learn";
     if (saveOff && raw.kind === "connect") return bad;
     const verify = this.deps.config.verify && this.deps.verifyTarget ? this.deps.verifyTarget : null;
-    const viewport = cleanViewport(raw.viewport);
+    let viewport = cleanViewport(raw.viewport);
     // 주소 규칙에 더할 것 — 검증 전용 스위치의 가짜 사이트(내 컴퓨터) · 우리 자신의 주소(오늘창업 사이트 · 이 서버)
     const gate: UrlGate = { local: verify ? [...verify.allow] : [], self: [...(this.deps.config.selfHosts ?? []), ...this.deps.config.allowedOrigins.map((origin) => origin.replace(/^https?:\/\//, "").replace(/:\d+$/, "")).filter((host) => host.includes(".") && !/^[\d.]+$/.test(host))] };
     /** recipe: 참고 메모(자유 과제에는 없다) · task: 과제 · allow: 과제의 사이트에 더할 것 */
-    let plan: { recipe?: AgentRecipe; task?: AgentTask; allow: string[]; start?: string; planId: string; vault: AgentVault; connect?: { connection: AgentConnection; site: string; cookieSite: string }; learn?: { start: string } };
+    let plan: { recipe?: AgentRecipe; task?: AgentTask; allow: string[]; start?: string; planId: string; vault: AgentVault; post?: { photos: string[]; caption: string }; connect?: { connection: AgentConnection; site: string; cookieSite: string }; learn?: { start: string } };
 
     if (raw.kind === "learn") {
       // 보여 주며 가르치기 — 시작 화면을 열고 곧바로 사람에게(AI 0번). 기기 안 브라우저 · 금고는 쓰지 않는다. 검증 전용 스위치에서는 가짜 사이트에서 시작한다
@@ -592,6 +616,14 @@ export class RunnerCore {
       // 검증 전용 스위치에서는 어떤 일이든 가짜 사이트에서 시작한다(작업 설명서 일과 같다) — 설명서 없는 일은 가짜 가게(/free)
       const start = verify ? (recipe ? verify.start : `${verify.start}free`) : startUrl || recipe?.site?.url || "";
       plan = { ...(recipe ? { recipe } : {}), task: { goal, ...(start ? { start } : {}) }, allow: verify ? [...verify.allow] : recipe ? targetOf(recipe)!.allow : [], ...(start ? { start } : {}), planId, vault };
+      // 준비된 게시물(lib/agent/run/prepared-post.ts) — 사진 주소는 우리 보관소 것만, 올리는 곳은 표의 사이트만. 그 사이트 하나에 묶인다(다른 곳으로 가지 않는다)
+      if (raw.post !== undefined) {
+        const post = cleanPost(raw.post, this.deps.config.postHosts ?? []);
+        const site = publishSite(startUrl);
+        if (!post || !site || !this.deps.fetchPostFile || raw.where !== undefined) return { status: 400, body: { error: "post_unavailable" } };
+        plan = { ...plan, allow: verify ? [...verify.allow] : [site.site], post };
+        viewport = { ...POST_VIEWPORT };
+      }
     } else {
       const { planId, recipeId } = raw;
       if (typeof planId !== "string" || !PLAN_ID.test(planId) || typeof recipeId !== "string") return bad;
@@ -636,6 +668,17 @@ export class RunnerCore {
       const made = deviceDriver ? { driver: deviceDriver as RemoteDriver, dispose: async () => {} } : await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.castFrame(live, frame), onGone: () => this.browserGone(live), onBlocked: (why) => { live.run?.pageBlocked(why); } });
       live.driver = made.driver;
       this.castWhenSeen(live); // 아직 붙은 기기가 없다 — 화면 중계를 멈춰 둔다
+      // 준비된 게시물의 사진을 그 일의 임시 폴더로 — 한 장이라도 못 받으면 시작하지 않는다(반쪽 게시물을 올리지 않는다)
+      let postFiles: string[] | null = null;
+      if (plan.post) {
+        postFiles = [];
+        for (const [index, url] of plan.post.photos.entries()) {
+          const into = `${made.filesDir ?? ""}/post-${index + 1}.jpg`;
+          if (!made.filesDir || !(await this.deps.fetchPostFile!(url, into).catch(() => false))) { postFiles = null; break; }
+          postFiles.push(into);
+        }
+        if (!postFiles) { await made.dispose().catch(() => {}); this.slots.delete(id); meter.end(); this.wakeDrain(); return { status: 502, body: { error: "post_files" } }; }
+      }
       const { connect, learn } = plan;
       // 기기 안 브라우저 · 저장 금지 실행(손님)은 금고를 붙이지 않는다 — 저장 제안 · 저장 · 금고형 로그인 카드가 모두 금고에 달려 있다(lib/agent/run/runner.ts)
       const sealed = device || saveOff ? undefined : this.deps.sealedFor?.(owner, id);
@@ -647,6 +690,7 @@ export class RunnerCore {
       live.run = new AgentRun({
         id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}), ...(phoneNext ? { phoneNext: true } : {}),
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
+        ...(postFiles ? { pin: true, post: { files: postFiles, caption: plan.post!.caption } } : {}),
         ...(connect ? { pin: true } : { autonomy, ...(connectionModes ? { connectionModes } : {}), ...(this.deps.paymentGuard ? { payment: true } : {}) }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기 · 보여 주며 가르치기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
         brain: learn ? createLearnBrain(learn.start) : connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter, onTrace: (item) => live.calls.add(item) }),

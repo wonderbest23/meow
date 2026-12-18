@@ -25,6 +25,7 @@ import { FAIL_KINDS, failLine, hostLookupKind, resolvedKind, type FailKind } fro
 import { groundNumbers, NumberBook, UNCHECKED_NOTE, valuesGrounded } from "./number-guard";
 import { routeFor, routeOrDefault } from "../site-routes";
 import { clickStep, scrollStep, selectStep, typeStep } from "./step-names";
+import { publishButton, publishDone, type PostProgress } from "./prepared-post";
 import { cleanFinishWords, FINISH_FALLBACK } from "./finish-words";
 import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunActivity, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
 
@@ -80,6 +81,9 @@ export type RunLimits = {
 };
 export const DEFAULT_LIMITS: RunLimits = { maxSteps: 60, maxActiveMs: 5 * 60_000, maxRepeat: 3, maxBlocked: 3 };
 
+/** 사진 붙이기 · 글 넣기가 그 자리에서 되지 않았다 — 실패가 아니라 두뇌가 다른 자리를 고르게 알린다 */
+class PostMiss extends Error {}
+
 export type RunOptions = {
   id: string;
   /** 과제 — 없으면 작업 설명서(recipe)에서 만든다(목표 = 그 일의 이름) */
@@ -124,6 +128,11 @@ export type RunOptions = {
   limits?: Partial<RunLimits>;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * 준비된 게시물(prepared-post.ts) — 손님이 우리 화면에서 본 사진 파일(작업 서버의 그 일 임시 폴더)과 글. 엔진만 쥔다: 두뇌 · 기록 · 상태에는 넣지 않는다.
+   * 있으면 사진 붙이기 · 글 넣기 걸음이 열리고, 다 들어간 뒤의 올리기 단추 하나를 묻지 않고 누른다
+   */
+  post?: { files: readonly string[]; caption: string };
   /** 걸음 사이 쉬는 시간 — 손님이 화면을 따라 볼 수 있게(시험은 0) */
   stepDelayMs?: number;
   /** [인증 완료]를 누른 뒤 사이트가 넘어갈 틈(시험은 0) */
@@ -173,6 +182,8 @@ export class AgentRun {
   private activeMs = 0;
   private segmentStart = 0;
   private actions = 0;
+  /** 준비된 게시물이 어디까지 갔는가 — 없으면 그런 일이 아니다. 글이 빈 게시물은 글 넣기가 이미 끝난 것으로 친다 */
+  private post: PostProgress | null = null;
   private blocked = 0;
   private lastSignature = "";
   private repeats = 0;
@@ -243,6 +254,7 @@ export class AgentRun {
     this.now = opts.now ?? Date.now;
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.hint = opts.recipe ?? null;
+    if (opts.post) this.post = { attached: false, texted: opts.post.caption.length === 0, shared: false, confirmed: false };
     const goal = (opts.task?.goal ?? opts.goal ?? this.hint?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
     this.task = { ...opts.task, goal, ...(opts.task?.start ?? this.hint?.site?.url ? { start: opts.task?.start ?? this.hint!.site!.url } : {}) };
     this.title = opts.task?.title ?? this.hint?.title ?? taskTitle(goal);
@@ -258,6 +270,7 @@ export class AgentRun {
 
   /** 요청 장부 → 상태. handoff 는 대기 중인 카드에서 만든다(요청 장부를 모르는 예전 화면이 읽는다) */
   private sync() {
+    if (this.post) this.data.post = { ...this.post };
     const pending = this.book.pending;
     this.data.request = pending ? { ...pending } : null;
     this.data.requests = this.book.list();
@@ -711,6 +724,8 @@ export class AgentRun {
     const typed = this.cardTyped !== null;
     const elements = keys || hidden || typed ? read.elements.map((el) => keys?.has(elementKey(el)) || hidden?.has(el) || (typed && (el.kind === "input" || el.kind === "textarea")) ? { ...el, value: "" } : el) : read.elements;
     const observation: Observation = { url, title, text: read.text, elements, focused: read.focused };
+    // 올리기를 누른 뒤 — 올라갔다는 글을 화면에서 봤을 때만 '올렸어요'가 된다(prepared-post.ts)
+    if (this.post?.shared && !this.post.confirmed && publishDone(url, read.text)) this.post.confirmed = true;
     // 읽은 화면의 숫자 열쇠를 모은다(가린 칸 값은 이미 비었다) — 맺음 글 · 결과의 숫자는 이 일에서 읽은 화면에 있던 수만 나간다
     this.numbers.add(title); this.numbers.add(read.text);
     for (const el of elements) { this.numbers.add(el.label); this.numbers.add(el.value); }
@@ -775,8 +790,11 @@ export class AgentRun {
         if (did === "acted") { if (this.opts.stepDelayMs) await this.sleep(this.opts.stepDelayMs); continue; }
         if (!this.running()) break;
 
+        // 준비된 게시물 — 올라갔다는 글을 봤으면 두뇌에게 더 묻지 않고 끝낸다(AI 0번 · 같은 글을 두 번 올리지 않는다)
+        if (this.post?.confirmed) { this.data.result = { summary: "게시물을 올렸어요" }; await this.finish("done", null); break; }
+
         this.doing(thinking());
-        const action = await this.opts.brain.next({ goal: this.task.goal, task: this.task, ...(this.hint ? { recipe: this.hint } : {}), vault: this.opts.vault, sealed: this.sealedRefs, observation, history: this.history.slice(-40) });
+        const action = await this.opts.brain.next({ goal: this.task.goal, task: this.task, ...(this.hint ? { recipe: this.hint } : {}), vault: this.opts.vault, sealed: this.sealedRefs, observation, ...(this.post ? { post: { photos: this.opts.post!.files.length, attached: this.post.attached, texted: this.post.texted, shared: this.post.shared } } : {}), history: this.history.slice(-40) });
         if (!this.running()) break;
         this.actions++;
 
@@ -865,10 +883,14 @@ export class AgentRun {
         catch (error) {
           // 이 브라우저에서 못 쓰는 키 — 일을 죽이지 않고 두뇌에게 알린다(같은 화면에서 같은 키만 되풀이하면 위의 되풀이 검사가 멈춘다)
           if (error instanceof KeyUnavailableError && this.running()) { this.history.push({ by: "agent", action, outcome: "unavailable", reason: keyUnavailableReason(error) }); continue; }
+          // 사진 붙이기 · 글 넣기가 그 자리에서 안 됐다(파일 고르기 창이 안 떴다 · 입력 자리가 글 칸이 아니다) — 일을 죽이지 않고 두뇌에게 알린다(되풀이는 위 검사가 멈춘다)
+          if (error instanceof PostMiss && this.running()) { this.history.push({ by: "agent", action, outcome: "unavailable", reason: error.message }); continue; }
           // 휴대폰 안 브라우저가 떠났다(앱 닫힘 · 통로 끊김) — 화면 오류로 뭉개지 않고 까닭 한 줄로(scripts/server-first-device-life.test.ts 3)
           await this.finish("failed", error instanceof DeviceGoneError ? failLine("device_gone") : failLine("screen_error")); break;
         }
         if (!this.running()) break;
+        // 준비된 게시물의 올리기 단추를 눌렀다 — 다시는 누르지 않는다(guard.ts). 올라갔는지는 다음 화면에서 본다(observe)
+        if (this.post && !this.post.shared && publishButton(pressTarget(action, observation), observation.url)) this.post.shared = true;
         this.history.push({ by: "agent", action, outcome: "ok" });
         // 두뇌의 걸음이 실행됐다 — 그 뒤로는 새 호스트를 더하지 않는다(기다리기는 아무 데도 가지 않아 빼고 — 넘어가는 중의 느린 화면을 기다릴 수 있게)
         if (action.kind !== "wait") this.hop = null;
@@ -891,7 +913,7 @@ export class AgentRun {
     const table = this.hint && this.hint.fields.length > 0;
     const allowedTexts = table ? prepareFields(this.hint!, vault).filter((field) => field.state === "filled").map((field) => field.value) : Object.values(vault).filter((value): value is string => typeof value === "string" && value.trim().length > 0);
     const privateTexts = [vault.bizName, vault.brandName, vault.address, vault.mallName, vault.mallUrl].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
-    return { observation, allow: this.sites, gate: this.gate, pin: this.opts.pin, allowedTexts, privateTexts, typing: table ? "facts" as const : "free" as const, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url, declined: this.declined, autonomy: this.autonomy, connectionModes: this.opts.connectionModes ?? null };
+    return { observation, allow: this.sites, gate: this.gate, pin: this.opts.pin, allowedTexts, privateTexts, typing: table ? "facts" as const : "free" as const, post: this.post, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url, declined: this.declined, autonomy: this.autonomy, connectionModes: this.opts.connectionModes ?? null };
   }
 
   /** 손님에게 넘긴다 — 승인 요청 카드 하나를 연다. approve 면 어느 버튼이었는지 적어 둔다(승인하면 그 버튼 하나만 누른다) */
@@ -1347,6 +1369,20 @@ export class AgentRun {
       case "key": await driver.key(action.key); break;
       case "scroll": await driver.scroll(action.dy); break;
       case "select": if (!await driver.select(action.x, action.y, action.option)) throw new Error("select"); break;
+      case "attach": {
+        if (!this.post || !this.opts.post) throw new PostMiss("there is no prepared post in this job");
+        if (!driver.attach) throw new PostMiss("this browser cannot attach files");
+        if (!await driver.attach(action.x, action.y, this.opts.post.files)) throw new PostMiss("no file picker opened there - use the button that opens the photo picker (for example 'Select from computer')");
+        this.post.attached = true;
+        break;
+      }
+      case "put_post_text": {
+        if (!this.post || !this.opts.post) throw new PostMiss("there is no prepared post in this job");
+        if (!driver.putText) throw new PostMiss("this browser cannot put the prepared text");
+        if (!await driver.putText(this.opts.post.caption)) throw new PostMiss("the keyboard focus is not in a text box - click the caption box first");
+        this.post.texted = true;
+        break;
+      }
       case "wait": await this.sleep(Math.min(Math.max(action.ms, 0), 5000)); break;
       case "use_secret": {
         const ref = this.sealedRefs.find((item) => item.id === action.ref)!;
@@ -1399,6 +1435,8 @@ function describe(action: AgentAction, observation: Observation, sealed: SealedR
     case "type": return typeStep(focused, hidden);
     case "key": return "키를 눌렀어요";
     case "select": return selectStep(action.option, hidden);
+    case "attach": return "준비한 사진을 넣었어요";
+    case "put_post_text": return "준비한 글을 넣었어요";
     case "scroll": return scrollStep(action.dy);
     case "wait": return "화면이 뜨기를 기다렸어요";
     case "use_secret": { const ref = sealed.find((item) => item.id === action.ref); return action.part === "session" ? `저장해 둔 ${ref?.label ?? "로그인"}을(를) 불러왔어요` : action.part === "totp" ? "2단계 인증 코드를 넣었어요" : `저장해 둔 ${action.part === "username" ? "아이디" : "비밀번호"}를 넣었어요`; }

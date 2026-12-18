@@ -220,6 +220,8 @@ function publicState(json: Record<string, unknown>, runId: string, env?: Record<
     result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}), ...(cleanCompare(state.result.compare) ? { compare: cleanCompare(state.result.compare) } : {}) } : null,
     ended: state.ended ? String(state.ended) : null, startedAt: Number(state.startedAt ?? 0), endedAt: state.endedAt == null ? null : Number(state.endedAt),
     ...cleanBlocked(state.blocked), ...cleanDetours(state.detours),
+    // 준비된 게시물이 어디까지 갔는가 — 참 · 거짓 넷만(lib/agent/run/prepared-post.ts)
+    ...(state.post && typeof state.post === "object" ? { post: { attached: state.post.attached === true, texted: state.post.texted === true, shared: state.post.shared === true, confirmed: state.post.confirmed === true } } : {}),
   };
 }
 
@@ -278,7 +280,11 @@ export async function countAgentDailyStart(identity: AgentIdentity, deps: Pick<A
   return deps.countDailyStart(identity!.userId, startLimit(identity!, deps));
 }
 
-export async function startAgentRun(identity: AgentIdentity | null, body: unknown, deps: AgentDeps): Promise<AgentResult<{ runId: string; live: LiveTicket }>> {
+/**
+ * post: 준비된 게시물(lib/agent/run/prepared-post.ts) — 손님이 우리 화면에서 사진 · 글을 보고 올리기를 누른 일. 손님이 보낸 몸통(body)에서는 읽지 않는다:
+ * 서버 코드(lib/instagram/browser.ts)만 이 칸을 넘긴다. 사진 주소는 우리 보관소 것이고, 작업 서버가 다시 본다(scripts/agent-runner/remote/core.ts cleanPost)
+ */
+export async function startAgentRun(identity: AgentIdentity | null, body: unknown, deps: AgentDeps, extra: { post?: { photos: readonly string[]; caption: string } } = {}): Promise<AgentResult<{ runId: string; live: LiveTicket }>> {
   const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
   // 연결하기(로그인 상태 저장) · 기기 안 브라우저는 운영자 문(./access.ts scope "operator") — AGENT_OPEN_TO_ALL 로는 열리지 않고 모두에게 열기(OPEN_ALL_TO_SIGNED_IN)로 열린다
   const pass = await gate(identity, deps, input.kind === "connect" || input.where !== undefined ? "operator" : "remote");
@@ -330,6 +336,11 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
     if (!(await deps.countDailyStart(identity!.userId, startLimit(identity!, deps)))) return DAILY();
     send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps), ...(await runnerPermissions(identity!, deps)) };
+  }
+  // 준비된 게시물 — 자유 과제(목표 + 시작 주소)에만, 서버 브라우저에서만
+  if (extra.post) {
+    if (input.goal === undefined || input.kind !== undefined || device) return fail(400, "AGENT_BAD_POST", "이 일에는 게시물을 실을 수 없어요.");
+    send = { ...send, post: { photos: [...extra.post.photos], caption: extra.post.caption } };
   }
   if (device) send = { ...send, where: "device" };
   /*

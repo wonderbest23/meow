@@ -165,6 +165,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     const instagramPosts = checked(await supabase.from("instagram_posts").delete().eq("owner_hash", ownerHash).select("image_paths"), "instagram_posts");
     await removeLandingImages(((instagramPosts.data ?? []) as { image_paths?: unknown }[]).flatMap((row) => (Array.isArray(row.image_paths) ? row.image_paths.filter((path): path is string => typeof path === "string") : [])));
     await optionalDelete("instagram_accounts", "owner_hash", ownerHash);
+    // 브라우저 제어 길의 올릴 글 — 줄과 남아 있던 사진
+    const browserPosts = checked(await supabase.from("instagram_browser_posts").delete().eq("owner_hash", ownerHash).select("image_paths"), "instagram_browser_posts");
+    await removeLandingImages(((browserPosts.data ?? []) as { image_paths?: unknown }[]).flatMap((row) => (Array.isArray(row.image_paths) ? row.image_paths.filter((path): path is string => typeof path === "string") : [])));
     // 4-8) 이용 한도 칸(전화 분 · 대화 횟수 — key 가 계정 번호인 칸) — 예전엔 탈퇴 뒤에도 하루 칸이 남았다(lib/retention/rules.ts counters)
     result.deleted.usageCounters = await optionalDelete("rate_limits", "key", userId);
 

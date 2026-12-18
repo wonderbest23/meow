@@ -27,6 +27,10 @@ export type AgentAction =
   | { kind: "key"; key: string; note?: string }
   /** 고르는 칸(드롭다운)에서 선택지 하나를 고른다 — 선택지 목록은 화면 그림에 나오지 않는 브라우저가 많아(맥 크롬) 누르기 · 키로는 못 고른다 */
   | { kind: "select"; x: number; y: number; option: string; note?: string }
+  /** 준비된 게시물의 사진 붙이기 — 그 자리를 눌러 뜨는 파일 고르기 창에 엔진이 쥔 사진을 넣는다(두뇌는 파일을 고르지 못한다 · prepared-post.ts) */
+  | { kind: "attach"; x: number; y: number; note?: string }
+  /** 준비된 게시물의 글 넣기 — 지금 입력 자리에 엔진이 쥔 글을 넣는다(두뇌는 글을 보지도 바꾸지도 못한다) */
+  | { kind: "put_post_text"; note?: string }
   | { kind: "scroll"; dy: number; note?: string }
   | { kind: "wait"; ms: number; note?: string }
   /** 봉인된 금고의 값을 쓴다 — 두뇌는 손잡이(ref)만 말하고 값은 보지 못한다. 금고가 드라이버에 바로 넣는다 */
@@ -103,6 +107,10 @@ export interface BrowserDriver {
   scroll(dy: number): Promise<void>;
   /** 좌표에 있는 고르는 칸에서 글자가 같은 선택지를 고른다 — 골랐으면 true */
   select(x: number, y: number, option: string): Promise<boolean>;
+  /** (있으면) 그 자리를 눌러 뜨는 파일 고르기 창에 이 파일들을 넣는다 — 창이 뜨지 않으면 false */
+  attach?(x: number, y: number, paths: readonly string[]): Promise<boolean>;
+  /** (있으면) 지금 입력 자리(글 칸 · 글 쓰는 상자)에 글을 넣는다 — 입력 자리가 글 칸이 아니거나 가려지는 칸이면 false */
+  putText?(text: string): Promise<boolean>;
   url(): Promise<string>;
   title(): Promise<string>;
   /** 화면 글자와 요소 읽기 — 비밀번호 같은 민감한 칸의 값은 읽지 않는다 */
@@ -155,7 +163,8 @@ export type HistoryItem =
 export type AgentTask = { goal: string; title?: string; start?: string; sites?: readonly string[] };
 
 /** sealed: 금고 항목의 겉모습(값 없음) — 두뇌는 '이 손잡이를 써 달라'고만 할 수 있다. recipe: 참고 메모(없을 수 있다) */
-export type BrainInput = { goal: string; task?: AgentTask; recipe?: AgentRecipe; vault: AgentVault; sealed: SealedRefView[]; observation: Observation; history: HistoryItem[] };
+/** post: 준비된 게시물 일일 때만 — 사진 수와 어디까지 했는지(파일 · 글은 없다) */
+export type BrainInput = { goal: string; task?: AgentTask; recipe?: AgentRecipe; vault: AgentVault; sealed: SealedRefView[]; observation: Observation; history: HistoryItem[]; post?: { photos: number; attached: boolean; texted: boolean; shared: boolean } };
 
 /**
  * 엔진이 쓰는 금고 창구 — 손님 한 명에게 묶여 있다(구현: lib/agent/vault-sealed).
@@ -211,6 +220,8 @@ export type RunState = {
   blocked?: { site: string; kind: "blocked" | "install" | "app_login"; signal: string } | null;
   /** 일부 페이지만 막혀 열리는 다른 페이지로 대신 본 사이트 — 결과를 전할 때 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과) */
   detours?: Array<{ site: string }>;
+  /** 준비된 게시물 일일 때만 — 어디까지 했는지. confirmed: 올라갔다는 글을 화면에서 봤다(이때만 '올렸어요') */
+  post?: { attached: boolean; texted: boolean; shared: boolean; confirmed: boolean };
   startedAt: number;
   endedAt: number | null;
 };

@@ -399,6 +399,7 @@ const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
 suites.push("instagram-publish"); // 인스타그램에 대신 올리기 — 꺼지면 없음 · 내가 시작한 연결만 · 열쇠는 봉인 · 한 번만 올라감 · 올라간 뒤에만 올렸다고 말함 · 사진을 남기지 않음
+suites.push("rule-prepared-post"); // 준비된 게시물(브라우저 제어로 올리기) — 올리기 단추는 손님 승인 뒤 한 번만 · 사진 · 글은 엔진만 쥠 · 올라간 것을 본 뒤에만 올렸다고 말함 · 한 번만 띄움 · 사진 남기지 않음
 suites.push("rule-my-channel"); // 내 채널(가게 인스타그램 글 만들기) — 글 한도 · 사진 비율 · 보이는 것=저장되는 것 · 하지 않는 일을 했다고 말하지 않는다 · 이 기기에만 저장 (2026-12-18 사장님 "동네 가게 계정도 찾아서 분석하고 앱에 넣어")
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
