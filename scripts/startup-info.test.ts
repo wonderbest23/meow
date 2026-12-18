@@ -8,7 +8,7 @@ import {
   type StartupNotice,
 } from "../lib/startup-info/domain";
 import { FAKE_STARTUP_NOTICES, fakeStartupNotices } from "../lib/startup-info/fake";
-import { BIZINFO_URL, KSTARTUP_URL, STARTUP_INFO_TTL_MS, createStartupInfoService, startupInfoBody } from "../lib/startup-info/service";
+import { BIZINFO_CATEGORIES, BIZINFO_MAX_PAGES, BIZINFO_URL, KSTARTUP_URL, STARTUP_INFO_TTL_MS, createStartupInfoService, startupInfoBody } from "../lib/startup-info/service";
 import { FEATURE_SWITCHES } from "../ops/feature-switches";
 import { ko } from "../lib/i18n/messages/ko";
 import { showcaseInvestWord } from "../lib/reward-words";
@@ -61,6 +61,10 @@ const bRow = (over: Record<string, unknown> = {}) => ({
     assert.equal(n.summary, "예비 창업자에게 사업화 자금을 지원합니다.", "내용은 태그 · 엔티티를 뺀 평문");
     assert.equal(n.url, "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=170001");
   }
+  // K-Startup 지역 칸에 시 · 도가 둘 이상이면 하나로 정하지 않는다(빈칸) — 조건 가르기가 지역 칸을 '다르다'의 근거로 쓰기 때문(2026-12-18 독립 대조)
+  const kRegion = (supt_regin: string) => parseKStartup({ data: [kRow({ supt_regin })] })![0].region;
+  assert.equal(kRegion("서울,경기"), ""); assert.equal(kRegion("경기/서울/인천"), ""); assert.equal(kRegion("충청북도, 충청남도"), "");
+  assert.equal(kRegion("경기"), "경기"); assert.equal(kRegion("경상남도"), "경남"); assert.equal(kRegion("전국"), "전국"); assert.equal(kRegion("서울,전국"), "전국");
   // 모르는 모양은 null(빈 목록이 아니다 — 실패로 쳐서 지난 성공본을 지키게)
   for (const bad of [null, undefined, "", "<html>오류</html>", 42, [], {}, { data: "x" }, { resultCode: "30", resultMsg: "SERVICE KEY IS NOT REGISTERED" }]) assert.equal(parseKStartup(bad), null, `K-Startup 모르는 모양: ${JSON.stringify(bad)}`);
   assert.deepEqual(parseKStartup({ data: [] }), [], "빈 목록은 빈 목록");
@@ -134,7 +138,7 @@ const bRow = (over: Record<string, unknown> = {}) => ({
   assert.equal(STARTUP_SOURCE_LIST_URL.bizinfo, "https://www.bizinfo.go.kr/");
   // 접수가 아직 시작되지 않은 공고는 "지금 접수 중" 목록에 넣지 않는다
   {
-    const base = { id: "f1", source: "bizinfo" as const, title: "아직 안 열린 공고", org: "", region: "전국", field: "", target: "", stages: [], summary: "", url: STARTUP_SOURCE_LIST_URL.bizinfo };
+    const base = { id: "f1", source: "bizinfo" as const, title: "아직 안 열린 공고", org: "", region: "전국", field: "", target: "", stages: [], stageYears: [], summary: "", url: STARTUP_SOURCE_LIST_URL.bizinfo };
     const today = "2026-12-17";
     assert.equal(mergeNotices([[{ ...base, startDate: "2026-12-18", endDate: "2026-12-31" }]], today).length, 0, "시작 전 공고는 뺀다");
     assert.equal(mergeNotices([[{ ...base, startDate: "2026-12-17", endDate: "2026-12-31" }]], today).length, 1, "오늘 시작은 넣는다");
@@ -147,7 +151,7 @@ const bRow = (over: Record<string, unknown> = {}) => ({
 
 // ── C 합치기 · D-day ──
 {
-  const n = (over: Partial<StartupNotice>): StartupNotice => ({ id: "x", source: "kstartup", title: "공고", org: "", region: "", field: "", target: "", stages: [], startDate: null, endDate: null, summary: "", url: STARTUP_SOURCE_LIST_URL.kstartup, ...over });
+  const n = (over: Partial<StartupNotice>): StartupNotice => ({ id: "x", source: "kstartup", title: "공고", org: "", region: "", field: "", target: "", stages: [], stageYears: [], startDate: null, endDate: null, summary: "", url: STARTUP_SOURCE_LIST_URL.kstartup, ...over });
   const merged = mergeNotices([
     [n({ id: "k1", title: "2027년 예비창업패키지 모집 공고", endDate: "2026-12-31" }), n({ id: "k2", title: "지난 공고", endDate: "2026-12-16" }), n({ id: "k3", title: "오늘 마감 공고", endDate: "2026-12-17" }), n({ id: "k4", title: "늘 받는 공고", endDate: null })],
     [n({ id: "b1", source: "bizinfo", title: "[서울] 2027년  예비창업패키지 모집공고", endDate: "2026-12-31" }), n({ id: "b2", source: "bizinfo", title: "내일 마감 공고", endDate: "2026-12-18" }), n({ id: "b3", source: "bizinfo", title: "가나다 공고", endDate: null }), n({ id: "k1", source: "bizinfo", title: "번호가 겹친 다른 공고", endDate: "2027-03-01" })],
@@ -240,22 +244,23 @@ const serviceChecks = (async () => {
     assert.deepEqual(first.ok && first.sources, ["kstartup", "bizinfo"]);
     assert.equal(first.ok && first.fetchedAt, NOW.toISOString());
     const kCalls = calls.filter((call) => call.url.startsWith(KSTARTUP_URL)), bCalls = calls.filter((call) => call.url.startsWith(BIZINFO_URL));
-    assert.equal(kCalls.length, 2, "K-Startup 은 전체 수만큼만 쪽을 넘긴다"); assert.equal(bCalls.length, 1, "기업마당은 덜 찬 쪽에서 멈춘다");
+    assert.equal(kCalls.length, 2, "K-Startup 은 전체 수만큼만 쪽을 넘긴다"); assert.equal(bCalls.length, BIZINFO_CATEGORIES.length, "기업마당은 분야마다 덜 찬 쪽에서 멈춘다");
     const k = new URL(kCalls[0].url);
     assert.equal(k.searchParams.get("serviceKey"), KEY_A); assert.equal(k.searchParams.get("returnType"), "json"); assert.equal(k.searchParams.get("cond[rcrt_prgs_yn::EQ]"), "Y"); assert.equal(k.searchParams.get("perPage"), "100");
     const b = new URL(bCalls[0].url);
-    assert.equal(b.searchParams.get("crtfcKey"), KEY_B); assert.equal(b.searchParams.get("dataType"), "json"); assert.equal(b.searchParams.get("searchLclasId"), "06");
+    assert.equal(b.searchParams.get("crtfcKey"), KEY_B); assert.equal(b.searchParams.get("dataType"), "json"); assert.deepEqual(bCalls.map((call) => new URL(call.url).searchParams.get("searchLclasId")).sort(), [...BIZINFO_CATEGORIES], "기업마당은 분야 여덟을 하나씩(창업 06 만이 아니다 — rule-startup-match)");
     for (const call of calls) { assert.ok(call.init?.signal instanceof AbortSignal, "부를 때마다 시간 제한"); assert.equal(call.init?.method ?? "GET", "GET"); assert.match(call.url, /^https:\/\/(apis\.data\.go\.kr|www\.bizinfo\.go\.kr)\//); }
     leak(first); leak(startupInfoBody(first));
     // 2) 캐시 — 6시간 안에는 다시 부르지 않는다
     assert.equal(STARTUP_INFO_TTL_MS, 6 * 60 * 60 * 1000);
     clock += STARTUP_INFO_TTL_MS - 1;
     const again = await service.load();
-    assert.equal(calls.length, 3, "TTL 안에는 바깥을 다시 부르지 않는다"); assert.equal(again.ok && again.fetchedAt, NOW.toISOString());
+    const firstCalls = 2 + BIZINFO_CATEGORIES.length;
+    assert.equal(calls.length, firstCalls, "TTL 안에는 바깥을 다시 부르지 않는다"); assert.equal(again.ok && again.fetchedAt, NOW.toISOString());
     // 같은 때 여러 번 불러도 한 번만 받는다
     clock += 2;
     const [p, q] = await Promise.all([service.load(), service.load()]);
-    assert.equal(calls.length, 6, "TTL 이 지나면 한 번만 새로 받는다"); assert.deepEqual(p, q);
+    assert.equal(calls.length, firstCalls * 2, "TTL 이 지나면 한 번만 새로 받는다"); assert.deepEqual(p, q);
 
     // 3) 실패하면 지난 성공본 — 오류 원문 · 주소 · 열쇠는 어디에도 없다
     let mode: "ok" | "throw" | "500" | "html" | "badshape" = "ok"; let t = NOW.getTime(); let count = 0;
@@ -302,7 +307,7 @@ const serviceChecks = (async () => {
     assert.deepEqual(kOnly.ok && kOnly.sources, ["kstartup"]);
     only.length = 0;
     await createStartupInfoService({ mode: { kind: "live", keys: { bizinfo: KEY_B } }, fetch: endless, now: () => t }).load();
-    assert.ok(only.length > 0 && only.length <= 5 && only.every((url) => url.startsWith(BIZINFO_URL)));
+    assert.ok(only.length > 0 && only.length <= BIZINFO_CATEGORIES.length * BIZINFO_MAX_PAGES && only.every((url) => url.startsWith(BIZINFO_URL)), `기업마당은 분야마다 ${BIZINFO_MAX_PAGES}쪽까지(${only.length})`);
 
     // 5) 가짜 · 꺼짐 — 바깥을 부르지 않는다
     const never = (async () => { throw new Error("부르면 안 된다"); }) as typeof fetch;
@@ -314,7 +319,7 @@ const serviceChecks = (async () => {
     const body = startupInfoBody(first);
     assert.equal(body.status, 200);
     assert.deepEqual(Object.keys(body.body).sort(), ["available", "fetchedAt", "notices", "sample", "sources"]);
-    assert.deepEqual(Object.keys((body.body as { notices: StartupNotice[] }).notices[0]).sort(), ["endDate", "field", "id", "org", "region", "source", "stages", "startDate", "summary", "target", "title", "url"], "공고는 정해 둔 칸만(원 응답을 싣지 않는다)");
+    assert.deepEqual(Object.keys((body.body as { notices: StartupNotice[] }).notices[0]).sort(), ["endDate", "field", "id", "org", "region", "source", "stageYears", "stages", "startDate", "summary", "target", "title", "url"], "공고는 정해 둔 칸만(원 응답을 싣지 않는다)");
   } finally { Object.assign(console, original); }
 })();
 
@@ -324,18 +329,18 @@ const serviceChecks = (async () => {
   assert.ok(!/benefit/i.test(read("lib/startup-info/domain.ts")) && !/benefit/i.test(read("app/plan/explore/StartupInfoSection.tsx")), "혜택 금액 줄이 없다");
 
   // 분야 큰 묶음 — 정해 둔 여섯 · 모르는 글은 기타
-  assert.deepEqual([...STARTUP_GROUPS], ["funding", "space", "learn", "tech", "market", "etc"]);
+  assert.deepEqual([...STARTUP_GROUPS], ["funding", "space", "learn", "tech", "market", "people", "manage", "etc"], "기업마당 분야 전부를 받으면서 인력 · 경영이 따로 묶음(rule-startup-match)");
   const groups: Array<[string, string]> = [
     ["사업화", "funding"], ["금융", "funding"], ["융자", "funding"], ["정책자금", "funding"],
     ["시설 · 공간 · 보육", "space"], ["시설ㆍ공간ㆍ보육", "space"],
     ["멘토링 · 컨설팅 · 교육", "learn"], ["멘토링ㆍ컨설팅ㆍ교육", "learn"],
     ["기술개발(R&D)", "tech"], ["기술", "tech"], ["R&D", "tech"],
     ["글로벌", "market"], ["수출", "market"], ["판로ㆍ해외진출", "market"], ["내수", "market"],
-    ["인력", "etc"], ["창업", "etc"], ["행사 · 네트워크", "etc"], ["경영", "etc"], ["", "etc"], ["알 수 없는 분야", "etc"],
+    ["인력", "people"], ["경영", "manage"], ["창업", "etc"], ["행사 · 네트워크", "etc"], ["기타", "etc"], ["", "etc"], ["알 수 없는 분야", "etc"],
   ];
   for (const [field, want] of groups) assert.equal(groupOf(field), want, `분야 묶음: '${field}'`);
-  const n = (over: Partial<StartupNotice>): StartupNotice => ({ id: "x", source: "kstartup", title: "공고", org: "", region: "", field: "", target: "", stages: [], startDate: null, endDate: null, summary: "", url: STARTUP_SOURCE_LIST_URL.kstartup, ...over });
-  const mixed = [n({ id: "1", field: "글로벌" }), n({ id: "2", field: "사업화" }), n({ id: "3", field: "인력" }), n({ id: "4", field: "금융" })];
+  const n = (over: Partial<StartupNotice>): StartupNotice => ({ id: "x", source: "kstartup", title: "공고", org: "", region: "", field: "", target: "", stages: [], stageYears: [], startDate: null, endDate: null, summary: "", url: STARTUP_SOURCE_LIST_URL.kstartup, ...over });
+  const mixed = [n({ id: "1", field: "글로벌" }), n({ id: "2", field: "사업화" }), n({ id: "3", field: "행사 · 네트워크" }), n({ id: "4", field: "금융" })];
   assert.deepEqual(noticeGroups(mixed), ["funding", "market", "etc"], "받은 공고에 실제 있는 묶음만 · 정해 둔 순서");
   assert.deepEqual(noticeGroups([]), []);
   assert.deepEqual(filterNotices(mixed, { group: "funding" }).map((item) => item.id), ["2", "4"], "묶음으로 거른다");
