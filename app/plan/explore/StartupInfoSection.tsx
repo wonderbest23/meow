@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, Banknote, Briefcase, Building2, ChevronDown, FlaskConical, Globe, GraduationCap, LayoutGrid, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
 import { useT } from "../../../lib/i18n/client";
-import { STARTUP_GROUPS, dDay, filterNotices, kstToday, noticeFacets, noticeGroups, soonNotices, type StartupGroup, type StartupNotice, type StartupPick } from "../../../lib/startup-info/domain";
-import { STARTUP_PROFILE_STORAGE_KEY, orderByMatch, parseStartupProfile, profileIsEmpty, type MatchReason, type MatchResult, type MatchTrait, type StartupProfile } from "../../../lib/startup-info/match";
+import { keyParts } from "../../../lib/startup-info/highlight";
+import { STARTUP_GROUPS, dDay, filterNotices, groupOf, kstToday, noticeFacets, noticeGroups, soonNotices, type StartupGroup, type StartupNotice, type StartupPick } from "../../../lib/startup-info/domain";
+import { MATCH_VERDICTS, STARTUP_PROFILE_STORAGE_KEY, matchView, orderByMatch, parseStartupProfile, profileIsEmpty, type MatchReason, type MatchResult, type MatchTrait, type MatchVerdict, type StartupProfile } from "../../../lib/startup-info/match";
 import StartupMatchProfile from "./StartupMatchProfile";
 import explore from "./explore.module.css";
 import styles from "./startup-info.module.css";
@@ -20,7 +21,12 @@ import styles from "./startup-info.module.css";
  *   곧 마감돼요  D-7 이내 가장 급한 1~3건을 파란 기운 큰 카드로(없으면 묶음을 그리지 않는다) · 그 아래 '접수 중인 공고' 카드(겹치지 않는다)
  * 내 조건(2026-12-18) — 손님이 직접 넣은 조건(lib/startup-info/match.ts)을 이 기기(localStorage)에만 둔다. 서버로 보내지 않는다(공고 목록 길은 몸 · 쿼리 없이 그대로).
  *   조건이 비었으면 아무것도 바뀌지 않는다(목록 · 순서 · 카드 그대로, '내 조건 넣기' 단추 하나만).
- *   조건이 있으면 맞아요 → 조건 확인 필요 순서(각자 마감순) · 조건이 다른 공고는 접어 두고 단추로 편다 · 카드마다 작은 표 + 몇 낱말 이유 · '원문에서 꼭 확인' 한 줄.
+ *   조건이 있으면 맞아요 → 조건 확인 필요 순서(각자 마감순) · 카드마다 작은 표 + 몇 낱말 이유 · '원문에서 꼭 확인' 한 줄.
+ * 한 번 눌러 고르기(2026-12-18 사장님 "버튼 하나로 클릭 한 번으로 체크 선별")
+ *   조건은 고르는 순간 바로 저장 · 다시 가른다(저장 단추 없음, 칸은 열린 채). 목록 위 단추 셋 [맞아요 N] [확인 필요 N] [조건 다름 N] —
+ *   누르면 그 판정만, 다시 누르면 기본(맞아요 → 확인 필요). 0건 단추는 보이되 눌리지 않는다(lib/startup-info/match.ts matchView).
+ * 카드 — 맨 앞 분야 표(타일과 같은 아이콘 + 묶음 이름) · '대상' 한 줄(대상 글 전체 형광펜) · 요약의 금액 · 혜택 수는 노란 형광펜(lib/startup-info/highlight.ts keyParts).
+ *   규칙 시험: scripts/rule-startup-highlight.test.ts
  * 글은 문구 표(lib/i18n — explore.startup.*). 규칙 시험: scripts/startup-info.test.ts
  */
 type Phase = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; notices: StartupNotice[]; sample: boolean };
@@ -71,16 +77,19 @@ function NoticeCard({ notice, today, hero, match, t }: { notice: StartupNotice; 
   const days = dDay(notice.endDate, today);
   const facts = [notice.org, notice.region, ...notice.stages].filter(Boolean).join(" · ");
   const tone = days === null ? "plain" : days <= WARN_DAYS ? "warn" : "blue";
+  const group = groupOf(notice.field);
+  const Icon = GROUP_ICON[group];
   return <li className={styles.card} data-hero={hero ? "" : undefined} data-startup-card="" data-startup-notice={notice.id} data-source={notice.source}>
     <p className={styles.top}>
+      <span className={styles.category} data-startup-group={group}><Icon aria-hidden="true" />{t(`explore.startup.group.${group}`)}{group === "etc" && notice.field ? <span className={styles.categoryField}>{notice.field}</span> : null}</span>
       <span className={styles.badge} data-tone={tone} data-startup-dday={days ?? "none"}>{days === null ? t("explore.startup.noEnd") : days <= 0 ? t("explore.startup.today") : t("explore.startup.dday", { n: days })}</span>
       {match ? <span className={styles.verdict} data-verdict={match.verdict} data-startup-verdict={match.verdict}>{t(`explore.startup.match.verdict.${match.verdict}`)}</span> : null}
-      {notice.field ? <span className={styles.field}>{notice.field}</span> : null}
     </p>
     <strong className={styles.title} data-startup-title="">{notice.title}</strong>
     {match ? <p className={styles.why} data-startup-why="">{match.reasons.slice(0, 3).map((reason) => reasonText(reason, t)).join(" · ")}</p> : null}
     {facts ? <p className={styles.facts}>{facts}</p> : null}
-    {notice.summary ? <p className={styles.summary} data-startup-summary="">{notice.summary}</p> : null}
+    {notice.target ? <p className={styles.target} data-startup-target=""><span className={styles.targetLabel}>{t("explore.startup.target")}</span> <mark className={styles.mark} data-startup-key="">{notice.target}</mark></p> : null}
+    {notice.summary ? <p className={styles.summary} data-startup-summary="">{keyParts(notice.summary).map((part, index) => (part.key ? <mark key={index} className={styles.mark} data-startup-key="">{part.text}</mark> : part.text))}</p> : null}
     <p className={styles.foot}>
       <span className={styles.until}>{notice.endDate ? t("explore.startup.until", { date: dots(notice.endDate) }) : null}</span>
       <a className={styles.link} target="_blank" rel="noopener noreferrer" href={safeHref(notice.url)} aria-label={t("explore.startup.openLabel", { title: notice.title })} data-startup-link="">{t("explore.startup.open")}<ArrowRight aria-hidden="true" /></a>
@@ -96,14 +105,16 @@ export default function StartupInfoSection() {
   const [shown, setShown] = useState(PAGE);
   const [profile, setProfile] = useState<StartupProfile>({});
   const [editing, setEditing] = useState(false);
-  const [outShown, setOutShown] = useState(0);
+  const [only, setOnly] = useState<MatchVerdict | null>(null);
 
   useEffect(() => {
     try { const raw = window.localStorage.getItem(STARTUP_PROFILE_STORAGE_KEY); if (raw) setProfile(parseStartupProfile(JSON.parse(raw))); } catch { /* 못 읽으면 빈 조건 */ }
   }, []);
-  const saveProfile = useCallback((next: StartupProfile) => {
+  /* 고르는 순간 바로 — 저장하고 다시 가른다. 칸은 닫지 않는다(손님이 이어서 고른다) */
+  const applyProfile = useCallback((next: StartupProfile) => {
     const clean = parseStartupProfile(next);
-    setProfile(clean); setEditing(false); setShown(PAGE); setOutShown(0);
+    setProfile(clean); setShown(PAGE);
+    if (profileIsEmpty(clean)) setOnly(null);
     try {
       if (profileIsEmpty(clean)) window.localStorage.removeItem(STARTUP_PROFILE_STORAGE_KEY);
       else window.localStorage.setItem(STARTUP_PROFILE_STORAGE_KEY, JSON.stringify(clean));
@@ -131,7 +142,8 @@ export default function StartupInfoSection() {
   const groups = useMemo(() => noticeGroups(notices ?? []), [notices]);
   const list = useMemo(() => filterNotices(notices ?? [], pick), [notices, pick]);
   const matched = useMemo(() => (profileIsEmpty(profile) ? null : orderByMatch(list, profile)), [list, profile]);
-  const visible = useMemo(() => (matched ? [...matched.fit, ...matched.check] : list), [matched, list]);
+  const view = useMemo(() => (matched ? matchView(matched, only) : null), [matched, only]);
+  const visible = view ? view.notices : list;
   const { soon, rest } = useMemo(() => soonNotices(visible, today), [visible, today]);
   const groupName = (group: StartupGroup) => t(`explore.startup.group.${group}`);
   const options: Record<FilterId, ReadonlyArray<{ value: string; text: string }>> = {
@@ -144,6 +156,7 @@ export default function StartupInfoSection() {
     setShown(PAGE);
   };
   const reset = () => { setPick({}); setShown(PAGE); };
+  const pickVerdict = (verdict: MatchVerdict) => { setOnly(view?.active === verdict ? null : verdict); setShown(PAGE); };
   const picked = Boolean(pick.region || pick.group || pick.stage);
 
   return <section className={styles.section} data-startup-section="" aria-labelledby="startup-info-title">
@@ -189,7 +202,7 @@ export default function StartupInfoSection() {
       </div> : null}
 
       <div className={styles.match} data-startup-match={matched ? "on" : "off"}>
-        {editing ? <StartupMatchProfile profile={profile} onSave={saveProfile} onClear={() => saveProfile({})} onClose={() => setEditing(false)} t={t} />
+        {editing ? <StartupMatchProfile profile={profile} onChange={applyProfile} onClose={() => setEditing(false)} t={t} />
           : matched ? <>
             <p className={styles.matchHead}>
               <strong>{t("explore.startup.match.title")}</strong>
@@ -201,8 +214,14 @@ export default function StartupInfoSection() {
             : <button type="button" className={styles.matchOpen} onClick={() => setEditing(true)} data-startup-match-open=""><SlidersHorizontal aria-hidden="true" />{t("explore.startup.match.open")}</button>}
       </div>
 
+      {matched && view ? <div className={styles.verdicts} role="group" aria-label={t("explore.startup.match.chips")} data-startup-verdicts="" data-startup-count={visible.length}>
+        {MATCH_VERDICTS.map((verdict) => <button key={verdict} type="button" className={styles.verdictChip} data-verdict={verdict} aria-pressed={view.active === verdict} disabled={matched[verdict].length === 0} onClick={() => pickVerdict(verdict)} data-startup-verdict-chip={verdict}>
+          {t(`explore.startup.match.chip.${verdict}`)}<span className={styles.verdictCount}>{matched[verdict].length}</span>
+        </button>)}
+      </div> : null}
+
       {visible.length ? <>
-        <p className={styles.count} data-startup-count={visible.length}>{matched ? t("explore.startup.match.summary", { fit: matched.fit.length, check: matched.check.length }) : t("explore.startup.count", { n: visible.length })}</p>
+        {matched ? null : <p className={styles.count} data-startup-count={visible.length}>{t("explore.startup.count", { n: visible.length })}</p>}
         {soon.length ? <>
           <h3 className={styles.sub} id="startup-info-soon">{t("explore.startup.soonTitle")}</h3>
           <ul className={styles.list} aria-labelledby="startup-info-soon" data-startup-soon="">{soon.map((notice) => <NoticeCard key={notice.id} notice={notice} today={today} hero match={matched?.results.get(notice.id)} t={t} />)}</ul>
@@ -216,11 +235,6 @@ export default function StartupInfoSection() {
         <p>{t(picked ? "explore.startup.emptyFiltered" : matched && list.length ? "explore.startup.match.emptyFit" : "explore.startup.empty")}</p>
       </div>}
 
-      {matched && matched.out.length ? <>
-        <button type="button" className={styles.outToggle} onClick={() => setOutShown(outShown ? 0 : PAGE)} aria-expanded={outShown > 0} data-startup-out-toggle="">{outShown ? t("explore.startup.match.hideOut") : t("explore.startup.match.showOut", { n: matched.out.length })}<ChevronDown aria-hidden="true" /></button>
-        {outShown ? <ul className={styles.list} data-startup-out-list="">{matched.out.slice(0, outShown).map((notice) => <NoticeCard key={notice.id} notice={notice} today={today} hero={false} match={matched.results.get(notice.id)} t={t} />)}</ul> : null}
-        {outShown && matched.out.length > outShown ? <button type="button" className={`${explore.chip} ${styles.more}`} onClick={() => setOutShown(outShown + PAGE)} data-startup-out-more="">{t("explore.startup.more")}</button> : null}
-      </> : null}
       <p className={styles.source} data-startup-source="">{t("explore.startup.source")}</p>
     </> : null}
   </section>;
