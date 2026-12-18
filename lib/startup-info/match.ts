@@ -57,7 +57,8 @@ export function profileIsEmpty(profile: StartupProfile): boolean {
 /** 이유 하나 — 화면이 문구 표(explore.startup.match.why.*)로 몇 낱말로 그린다 */
 export type MatchReasonCode = "region" | "stage" | "trait" | "small" | "corp" | "age" | "industry" | "none";
 export type MatchReason = { tone: "ok" | "check" | "out"; code: MatchReasonCode; value?: string };
-export type MatchVerdict = "fit" | "check" | "out";
+export const MATCH_VERDICTS = ["fit", "check", "out"] as const;
+export type MatchVerdict = (typeof MATCH_VERDICTS)[number];
 export type MatchResult = { verdict: MatchVerdict; reasons: MatchReason[] };
 
 /* 글 조건 — 대상 · 제목 글에서 찾는 낱말(글이라 check 쪽만 만든다) */
@@ -136,4 +137,11 @@ export function orderByMatch(notices: readonly StartupNotice[], profile: Startup
     (result.verdict === "fit" ? fit : result.verdict === "check" ? check : out).push(notice);
   }
   return { fit, check, out, results };
+}
+
+/** 판정 단추 셋(맞아요 · 확인 필요 · 조건 다름)이 보여 줄 목록 — 아무것도 안 눌렀으면 맞아요 → 확인 필요(조건 다름은 빠진다),
+ *  누른 판정이 있으면 그것만. 누른 판정이 0건이 되면(조건을 바꿔서) 누르지 않은 것으로 돌아간다. */
+export function matchView(ordered: { fit: StartupNotice[]; check: StartupNotice[]; out: StartupNotice[] }, only: MatchVerdict | null): { active: MatchVerdict | null; notices: StartupNotice[] } {
+  if (only && ordered[only].length) return { active: only, notices: ordered[only] };
+  return { active: null, notices: [...ordered.fit, ...ordered.check] };
 }

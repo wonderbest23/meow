@@ -106,7 +106,14 @@ const bRow = (over: Record<string, unknown> = {}) => ({
   assert.equal(where({ jrsdInsttNm: "강원특별자치도" }), "강원");
   assert.equal(where({ jrsdInsttNm: "경상남도", pblancNm: "[경남] 하동군 청년창업농 지원사업" }), "경남");
   assert.equal(where({ pblancNm: "[충북] 창업 공간 입주 모집" }), "충북", "제목 맨 앞 [ ]");
-  assert.equal(where({ pblancNm: "[서울ㆍ경기] 입주 모집", jrsdInsttNm: "부산광역시" }), "서울", "제목 [ ] 가 소관 기관보다 먼저");
+  assert.equal(where({ pblancNm: "[서울] 입주 모집", jrsdInsttNm: "부산광역시" }), "서울", "제목 [ ] 가 소관 기관보다 먼저");
+  // 시 · 도가 여럿이면 첫 이름 하나로 정하지 않는다(2026-12-18 운영: 전국 대상 중앙 부처 공고 233건이 '서울'로 읽힘 — 해시태그에 시 · 도가 모두 달려 있었다)
+  const ALL = "서울,부산,대구,인천,광주,대전,울산,세종,경기,강원,충북,충남,전북,전남,경북,경남,제주";
+  assert.equal(where({ hashTags: `2026,${ALL},판매`, jrsdInsttNm: "중소벤처기업부" }), "전국", "시 · 도가 거의 다 달린 해시태그는 전국");
+  assert.equal(where({ hashTags: "서울,부산,대구,인천,전남광주,대전,울산,세종,경기,강원,충북,충남,전북,경북,경남,제주,2026" }), "전국", "합쳐진 이름(전남광주)이 섞여도 전국");
+  assert.equal(where({ hashTags: "창업,서울,경기,인천", jrsdInsttNm: "부산광역시", pblancNm: "[충북] 공고" }), "", "몇 곳만 달렸으면 하나로 정하지 않고, 뒤 차례(제목 · 기관)로도 넘어가지 않는다");
+  assert.equal(where({ pblancNm: "[서울ㆍ경기] 입주 모집", jrsdInsttNm: "부산광역시" }), "", "제목 [ ] 에 시 · 도가 둘이면 정하지 않는다");
+  assert.equal(where({ hashTags: "창업,전국,서울" }), "전국");
   assert.equal(where({ hashTags: "창업,대전,2027", pblancNm: "[충북] 공고", jrsdInsttNm: "부산광역시" }), "대전", "해시태그가 가장 먼저");
   assert.equal(where({ hashtags: "창업,울산", hashTags: undefined }), "울산", "칸 이름이 소문자로 와도 읽는다");
   assert.equal(where({ pblancNm: "KDB NextONE 부산 6기 모집 공고" }), "", "제목 가운데 낱말로는 정하지 않는다");
