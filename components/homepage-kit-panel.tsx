@@ -26,6 +26,7 @@ import { AddressSearchButton } from "./address-search";
 import { nativePlatform } from "../lib/native-app";
 import { showCopyText } from "./confirm-dialog";
 import { FieldError, FieldGroup, FieldHelp, FieldLabel, TextField } from "./app-field";
+import { activeLook } from "../lib/landing/design-look";
 
 /*
  * 킷 페이지 홈페이지 화면.
@@ -84,6 +85,13 @@ function leadPolicyItems(policy: string, phone: boolean, email: boolean): string
 
 /** 홈페이지 글에 바로 들어가는 사업 정보 칸 — 고치면 applyBusinessContent 로 곧바로 반영한다 */
 const BUSINESS_CONTENT_KEYS: Array<keyof LandingDraft> = ["businessName", "offerTitle", "offerDescription", "priceLabel", "ctaLabel", "heroImageUrl"];
+/* 분위기를 고르면 AI 시안의 설계도 색 · 모양은 뗀다(구역 순서는 남는다 — 편집기의 순서 그대로) */
+function withTheme<T extends { theme?: unknown; look?: unknown }>(data: T, theme: string | undefined): T {
+  const next = { ...data, theme };
+  delete next.look;
+  return next;
+}
+
 export function contentSourceOf(draft: LandingDraft) {
   return { businessName: draft.businessName, ...(draft.pageData?.businessContent?.headline ? { headline: draft.pageData.businessContent.headline } : {}), offer: draft.offerTitle, description: draft.offerDescription, customer: draft.pageData?.businessContent?.customer ?? "", price: draft.priceLabel, cta: draft.ctaLabel, image: draft.heroImageUrl };
 }
@@ -398,9 +406,9 @@ export function HomepageKitPanel({
         </button>
         <span className="hk-themes">
           {[{ id: undefined, label: "기본", note: "디자인 원래 색", tokens: null }, ...LANDING_THEMES].map((theme) => {
-            const on = (draft.pageData?.theme ?? undefined) === theme.id;
+            const on = !activeLook(draft.pageData) && (draft.pageData?.theme ?? undefined) === theme.id;
             return <button key={theme.id ?? "base"} type="button" role="radio" aria-checked={on} className={on ? "on" : ""} disabled={busy} title={theme.note}
-              onClick={() => onChange({ ...draft, pageData: { ...draft.pageData!, theme: theme.id } })}>
+              onClick={() => onChange({ ...draft, pageData: withTheme(draft.pageData!, theme.id) })}>
               <i aria-hidden style={theme.tokens ? { background: theme.tokens.accent } : undefined} />
               {theme.label}
             </button>;

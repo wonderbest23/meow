@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronRight } from "lucide-react";
-import { themeStyle } from "../lib/landing/themes";
+import { landingLook } from "../lib/landing/design-look";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { Config, Slot } from "@puckeditor/core";
 import type { LandingPageData } from "../lib/landing/page-data";
@@ -1000,9 +1000,9 @@ export function LandingBlocksRenderer({ data, preloaded }: { data: LandingPageDa
   /* Brainwave.io 킷 페이지 — 노드 그대로, 글·사진만 바꿔 끼운 채 그린다 */
   if (data.brainwave) {
     const page = <BrainwavePage pageId={data.brainwave.page} overrides={data.brainwave} preloaded={preloaded} />;
-    // 분위기(색 조합) — 디자인이 읽는 색 변수를 감싸서 내려준다
-    const style = themeStyle(data.theme);
-    return style ? <div className="landing-theme" style={style}>{page}</div> : page;
+    // 분위기(색 조합) 또는 AI 시안 설계도 — 디자인이 읽는 색 변수 · 모양 표시를 감싸서 내려준다(lib/landing/design-look.ts)
+    const { style, attributes } = landingLook(data);
+    return style ? <div className="landing-theme" style={style} {...attributes}>{page}</div> : page;
   }
   /* 편집기에서 고른 강조색은 root 에 있다 — 공개 화면에도 같은 색이 걸려야 한다 */
   return (

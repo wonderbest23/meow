@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { designLookSchema } from "./design-look";
 import { LANDING_THEME_IDS } from "./themes";
 import { kitForTemplate, type LandingKitId } from "./kits";
 import { BRAINWAVE_DEFAULT_FOR_TEMPLATE } from "./brainwave/catalog";
@@ -93,7 +94,7 @@ export type BrainwaveData = z.infer<typeof brainwaveDataSchema>;
 
 /**
  * '고르기 전' 표시(pickPending)를 지운다 — 저장소(lib/landing/repository.ts saveLandingDraft)가 모든 저장에서 부른다.
- * 남기는 것은 만들기(app/api/plan/landing)와 글 채우기(ai-fill) 둘뿐(keepPickPending). 사장님 손이 닿은 초안을 다시 시안 고르기로 덮지 않게(검토 B1).
+ * 남기는 것은 만들기(app/api/plan/landing), 글 채우기(ai-fill), AI 시안 그리기(ai-drafts) 셋뿐(keepPickPending). 사장님 손이 닿은 초안을 다시 시안 고르기로 덮지 않게(검토 B1).
  */
 export function clearPickPending<T extends { pageData?: { pickPending?: true } | null }>(draft: T): T {
   if (!draft.pageData?.pickPending) return draft;
@@ -112,6 +113,16 @@ export const landingPageDataSchema = z.object({
    */
   pickPending: z.literal(true).optional(),
   pickedAt: z.string().max(40).optional(),
+  /*
+   * AI 시안(2026-12-18 사장님 "매번 다른 시안 · 바나나가 그리고 우리가 맞춘다") — lib/landing/design-look.ts · design-mockup.ts.
+   *   lookDrafts  고르기 전에 만든 설계도 셋과 시안 그림(그림이 없으면 빈 글 — 화면이 실제 페이지를 줄여 보인다)
+   *   look        고른 설계도 — 동네 가게 2(1-2226) 위에 색 · 글꼴 · 모서리 · 구역 모양을 입힌다(디자인을 바꾸면 쉰다)
+   */
+  look: designLookSchema.optional(),
+  lookDrafts: z.object({
+    at: z.string().max(40),
+    items: z.array(z.object({ look: designLookSchema, image: z.string().max(2000).default("") })).max(3),
+  }).optional(),
   businessContent: businessContentSchema.optional(),
   /*
    * AI 가 계획서로 채운 글·사진(마지막 한 번). 다시 채울 때 이 값과 같은 자리는

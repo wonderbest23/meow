@@ -7,6 +7,7 @@ import type { MessageKey } from "../i18n/messages/ko";
 import { PHOTO_SLOTS, applyPhotoSet, photoSetContaining } from "./photo-library";
 import type { BrainwaveData } from "./page-data";
 import { themeForSector, type LandingThemeId } from "./themes";
+import { LOOK_PAGE, type DesignLook } from "./design-look";
 
 /*
  * 홈페이지 시안 셋 고르기(2026-12-18 사장님 결정 — "사용자가 복잡하게 느껴지면 안 돼").
@@ -24,7 +25,15 @@ import { themeForSector, type LandingThemeId } from "./themes";
 
 export const HOMEPAGE_PICK_MEDICAL = "0-2385";
 export type HomepagePickTheme = LandingThemeId | undefined;
-export type HomepageDraftOption = { page: string; theme: HomepagePickTheme };
+/** look — AI 시안(설계도 · 시안 그림 주소). 있으면 디자인은 동네 가게 2(LOOK_PAGE), 색 · 모양은 설계도(lib/landing/design-look.ts) */
+export type HomepageDraftOption = { page: string; theme: HomepagePickTheme; look?: DesignLook; image?: string };
+
+/** AI 시안 셋 — 초안에 그려 둔 설계도(pageData.lookDrafts)가 셋이면 그것, 아니면 빈 목록(화면은 예전 시안 셋을 쓴다) */
+export function homepageLookOptions(draft: LandingDraft | null | undefined): HomepageDraftOption[] {
+  const items = draft?.pageData?.lookDrafts?.items ?? [];
+  if (items.length !== 3 || !draft?.pageData?.brainwave) return [];
+  return items.map(({ look, image }) => ({ page: LOOK_PAGE, theme: undefined, look, ...(image ? { image } : {}) }));
+}
 
 /** 디자인마다 다음으로 어울리는 디자인 둘 — 병원 디자인은 병원만, 갤러리형은 대신 넣지 않는다 */
 const NEXT_PAGES: Record<string, [string, string]> = {
@@ -66,6 +75,7 @@ export function homepageDraftOptions(sectorText: string, templateId: string): Ho
 const DESIGN_NAME: Record<string, string> = { "0-2226": "local", "1-2226": "local2", "0-1102": "shop", "0-290": "consult", "0-421": "gallery", [HOMEPAGE_PICK_MEDICAL]: "clinic" };
 /** 시안 이름 — 문구 표 열쇠 둘(분위기 · 디자인). 화면은 homepage.pick.name 으로 잇는다 */
 export function homepagePickNameKeys(option: HomepageDraftOption): { mood: MessageKey; design: MessageKey } {
+  if (option.look) return { mood: `homepage.pick.look.${option.look.direction}` as MessageKey, design: "homepage.pick.look.design" as MessageKey };
   return { mood: `homepage.pick.mood.${option.theme ?? "base"}` as MessageKey, design: `homepage.pick.design.${DESIGN_NAME[option.page] ?? "consult"}` as MessageKey };
 }
 
@@ -124,6 +134,11 @@ export function draftForOption(draft: LandingDraft, option: HomepageDraftOption)
   }
   const pageData = { ...next.pageData! };
   if (option.theme) pageData.theme = option.theme; else delete pageData.theme;
+  /* AI 시안 — 설계도를 걸고, 구역 순서도 설계도대로(편집기의 '순서 바꾸기'와 같은 칸). 예전 시안이면 설계도를 뗀다 */
+  if (option.look && pageData.brainwave) {
+    pageData.look = option.look;
+    pageData.brainwave = { ...pageData.brainwave, order: [...option.look.order] };
+  } else delete pageData.look;
   return { ...next, pageData };
 }
 
@@ -132,6 +147,8 @@ export function chooseHomepageDraft(draft: LandingDraft, option: HomepageDraftOp
   const chosen = draftForOption(draft, option);
   const pageData = { ...chosen.pageData!, pickedAt: now };
   delete pageData.pickPending;
+  /* 시안 그림 주소는 고르는 화면에서만 쓴다 — 공개 페이지 자료에 딸려 가지 않게 뗀다(검토) */
+  delete pageData.lookDrafts;
   return { ...chosen, pageData };
 }
 
@@ -154,7 +171,8 @@ export function needsHomepagePick(site: LandingSiteRecord | null | undefined): b
 const UNTOUCHED_MS = 5000;
 function untouchedSinceMade(site: LandingSiteRecord): boolean {
   const updated = Date.parse(site.updatedAt);
-  const stamp = site.draft.pageData?.aiFill?.at ?? site.createdAt;
+  /* AI 시안 셋을 그려 적은 저장(lookDrafts.at)도 사장님 손이 아니다 — 글 채우기 뒤 그림을 그리느라 몇십 초 늦게 저장된다 */
+  const stamp = site.draft.pageData?.lookDrafts?.at ?? site.draft.pageData?.aiFill?.at ?? site.createdAt;
   const made = Date.parse(stamp);
   return Number.isFinite(updated) && Number.isFinite(made) && updated - made < UNTOUCHED_MS;
 }
