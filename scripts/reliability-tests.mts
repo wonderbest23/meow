@@ -399,6 +399,7 @@ suites.push("homepage-ai-operator-limit"); // 운영자 계정은 홈페이지 A
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
+suites.push("rule-my-channel"); // 내 채널(가게 인스타그램 글 만들기) — 글 한도 · 사진 비율 · 보이는 것=저장되는 것 · 하지 않는 일을 했다고 말하지 않는다 · 이 기기에만 저장 (2026-12-18 사장님 "동네 가게 계정도 찾아서 분석하고 앱에 넣어")
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";

@@ -41,7 +41,7 @@ export function switchedOffScreen(pathname: string, env: Env = process.env): boo
  */
 export const MY_SCREEN_ROUTES: readonly string[] = [
   "/plan/my", "/plan/my/account-security", "/plan/my/activity", "/plan/my/ai-consent", "/plan/my/alerts", "/plan/my/app-lock", "/plan/my/app-prefs",
-  "/plan/my/apps", "/plan/my/apps/[id]", "/plan/my/autonomy", "/plan/my/character", "/plan/my/connection-settings", "/plan/my/connection-settings/[id]",
+  "/plan/my/apps", "/plan/my/apps/[id]", "/plan/my/autonomy", "/plan/my/channel", "/plan/my/channel/[id]", "/plan/my/channel/[id]/text", "/plan/my/character", "/plan/my/connection-settings", "/plan/my/connection-settings/[id]",
   "/plan/my/lock", "/plan/my/privacy", "/plan/my/protection", "/plan/my/protection/devices", "/plan/my/protection/two-factor", "/plan/my/social",
   "/plan/my/vault-info", "/plan/my/widget",
 ];
