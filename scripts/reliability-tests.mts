@@ -389,6 +389,7 @@ suites.push("landing-ai-photos-route"); // 홈페이지 사진 · 로고 AI 만�
 suites.push("rule-ai-photos-stock-slots");
 suites.push("rule-apps-one-screen"); // 앱 · 서비스 연결 화면은 하나(/plan/my/apps) — 옛 주소는 값을 그대로 들고 보내기만 · 옛 주소를 적는 곳 없음 · 금고 두 줄은 보관 상자 아래 기본 보기에서만 · ← 대화 → 실행판 → 내 설정 · 금고 옮기기 알림은 새 화면
 suites.push("startup-info"); // 찾아보기 세 번째 보기 '창업 정보'(정부 창업 지원사업 공고) — 파서 방어 · 원문 주소 허용 목록 · 마감 정렬 · 스위치 꺼짐이면 탭 둘 그대로 · 열쇠 미노출 · 6시간 캐시와 지난 성공본
+suites.push("rule-startup-match"); // 창업 정보 '내 조건에 맞는 공고' — 판정 표(out 은 지역 · 창업 기간 칸이 어긋날 때만, 글 조건은 늘 조건 확인 필요, fit 은 칸 확인 하나 이상 · 모름 없음) · 빈 조건이면 목록 그대로 · 조건은 이 기기(localStorage)에만 · 기업마당 여덟 분야 · 바깥 호출 상한 · 공고 수 · 응답 크기 상한 — 2026-12-18 사장님 "더 많은 지원사업 · 내 조건에 맞는 공고"
 suites.push("homepage-photo-consent"); // 홈페이지 AI 사진 — 구글로 보내기 전 따로 받는 동의(가입 때가 아니라 처음 만들 때) · 동의 없으면 403 이고 하루 자리 · 구글 호출 0 · 거절 · 버전 다름 · 읽기 실패도 닫힘 · 화면은 동의 없이 저절로 부르지 않음 · 기존 AI 동의 버전 그대로 — 2026-12-17 사장님 결정
 suites.push("homepage-pick-three"); // 홈페이지 시안 셋 고르기 — 처음 만든 홈페이지는 진짜 시안 셋을 보여 주고 한 번 눌러 고른다(첫째 = 오늘 디자인 · 병원은 병원 디자인만 · 같은 AI 글 · 같은 사진) · 기존 저장 길 · 막 만든 초안에만 · 동의 없이 사진 만들기 없음 · 스위치 operators 는 운영자만 — 2026-12-18 사장님 결정
 suites.push("homepage-ai-looks"); // 홈페이지 AI 시안 — 매번 다른 설계도 셋(사진 중심 · 글 중심 · 색 과감) · 그림 AI 시안 그림(동의 · 엔진 · 한도가 있을 때만, 전화번호 없음) · 고르면 동네 가게 2 위에 같은 설계도 · 스위치 HOMEPAGE_AI_DRAFTS 기본 꺼짐 — 2026-12-18 사장님 "매번 시안이 달라야 해"
@@ -397,6 +398,7 @@ suites.push("homepage-ai-operator-limit"); // 운영자 계정은 홈페이지 A
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
+suites.push("rule-my-channel"); // 내 채널(가게 인스타그램 글 만들기) — 글 한도 · 사진 비율 · 보이는 것=저장되는 것 · 하지 않는 일을 했다고 말하지 않는다 · 이 기기에만 저장 (2026-12-18 사장님 "동네 가게 계정도 찾아서 분석하고 앱에 넣어")
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";

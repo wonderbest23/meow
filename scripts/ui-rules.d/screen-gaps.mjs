@@ -10,7 +10,7 @@ import { mv, px } from "../../lib/measured/index.mjs";
 
 const TABS = [["/plan/explore", "찾아보기"], ["/plan/people", "사람"], ["/plan/files", "모음함"], ["/plan/my", "내 설정"]];
 const SUBS = ["/plan/my/account-security", "/plan/my/activity", "/plan/my/ai-consent", "/plan/my/alerts", "/plan/my/app-lock", "/plan/my/app-prefs", "/plan/my/autonomy", "/plan/my/character", "/plan/my/connection-settings", "/plan/my/connection-settings/naver",
-  "/plan/my/lock", "/plan/my/privacy", "/plan/my/protection", "/plan/my/protection/devices", "/plan/my/protection/two-factor", "/plan/my/social", "/plan/my/vault-info", "/plan/my/widget", "/plan/settings/preferences", "/plan/settings/security", "/plan/me", "/plan/info",
+  "/plan/my/lock", "/plan/my/privacy", "/plan/my/protection", "/plan/my/protection/devices", "/plan/my/protection/two-factor", "/plan/my/social", "/plan/my/vault-info", "/plan/my/widget", "/plan/my/channel", "/plan/my/channel/naver", "/plan/my/channel/naver/text", "/plan/settings/preferences", "/plan/settings/security", "/plan/me", "/plan/info",
   // 화면 부품 안에서 SubScreen 을 쓰는 화면 — [id] 자리는 naver 로 적는다(없는 자료면 404 라 건너뛴다)
   "/account/support", "/plan/people/learn", "/plan/people/learn/naver", "/plan/people/work-map", "/plan/explore/showcase/naver"];
 // 값은 실측 표(lib/measured/registry.json)에서 읽는다 — ← 단추 위(12) · 단추 아래(21)는 표에 줄이 없는 SubScreen 틀 값(app/plan/my/my.module.css .sub · .subBody)

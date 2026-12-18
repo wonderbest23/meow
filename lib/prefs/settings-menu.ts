@@ -15,6 +15,8 @@
  *   action   이 자리에서 바로 하는 일(하위 화면 없음) — 정해진 부품만(MENU_ACTIONS). 기록 지우기 2줄(app/plan/my/EraseRow.tsx — 줄을 누르면 확인 창이 한 번 묻는다)
  * 규칙 시험: scripts/settings-menu.test.ts(순서 · 묶음 · 주소 · 칸 · 준비 중 문구) · scripts/ui-rules.mjs(375 · 412px 에서 줄마다 눌러 보고 실측 치수를 잰다)
  */
+import { CHANNEL_HREF, CHANNEL_TITLE } from "../channel/posts";
+
 /** 줄 자리에서 바로 바꾸는 설정 부품 — 화면(My.tsx)이 이름으로 부품을 고른다 */
 export const MENU_CONTROLS = ["ai-consent"] as const;
 export type MenuControl = (typeof MENU_CONTROLS)[number];
@@ -22,7 +24,7 @@ export type MenuControl = (typeof MENU_CONTROLS)[number];
 export const MENU_ACTIONS = ["erase-talk", "erase-offers"] as const;
 export type MenuAction = (typeof MENU_ACTIONS)[number];
 /** 줄 아이콘 — 화면이 이름으로 선 아이콘을 고른다(app/plan/my/MenuIcon.tsx) */
-export const MENU_ICONS = ["card", "sliders", "consent", "lock", "trash", "bell", "palette", "help", "doc", "shield", "user", "plug", "widget"] as const;
+export const MENU_ICONS = ["card", "sliders", "consent", "lock", "trash", "bell", "palette", "help", "doc", "shield", "user", "plug", "widget", "megaphone"] as const;
 export type MenuIcon = (typeof MENU_ICONS)[number];
 export type MenuRow =
   | { id: string; label: string; icon: MenuIcon; href: string; app?: true }
@@ -80,6 +82,8 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
     { id: "theme", label: "화면 테마", icon: "palette", href: "/plan/settings/preferences#pref-display" },
     // 참고 앱 자리: 앱 사용 › 화면 · 디자인 다음 '위젯'(실측 2-7) — 홈 화면 위젯 미리 보기 + [홈 화면에 추가]. 앱에서만
     { id: "widget", label: MY_SUB_SCREENS.widget.title, icon: "widget", href: MY_SUB_SCREENS.widget.href, app: true },
+    // 우리에게만 있는 줄 — 가게 인스타그램 글 만들기(사진 고치기 · 글 · 올릴 날). 이 기기에만 저장(lib/channel/posts.ts · 규칙 시험 scripts/rule-my-channel.test.ts)
+    { id: "channel", label: CHANNEL_TITLE, icon: "megaphone", href: CHANNEL_HREF },
   ] },
   { id: "support", title: "도움받기", rows: [
     { id: "support", label: "문의 · 문제 알리기", icon: "help", href: "/account/support" },

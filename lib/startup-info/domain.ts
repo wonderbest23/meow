@@ -15,6 +15,8 @@ export type StartupNotice = {
   id: string; source: StartupSource; title: string; org: string; region: string; field: string; target: string;
   /** 창업 단계(공고에 적힌 창업 기간을 묶은 것) — 여러 단계를 함께 받는 공고가 많아 목록이다 */
   stages: string[];
+  /** 창업 기간 글의 연수 그대로("<1" = 1년미만 · "<=3" = 3년 이내 · 이하) — 단계 묶음은 5년미만을 7년 묶음에 넣어 잃는 것이 있어 조건 가르기(match.ts)는 이것을 본다. 기업마당은 늘 [] */
+  stageYears: string[];
   startDate: string | null; endDate: string | null; summary: string;
   url: string;
 };
@@ -25,7 +27,10 @@ export const STARTUP_SOURCE_LIST_URL: Record<StartupSource, string> = {
   kstartup: "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do",
   bizinfo: "https://www.bizinfo.go.kr/",
 };
-export const STARTUP_SUMMARY_MAX = 160;
+/** 요약 — 카드는 두 줄(375 화면에서 40자 남짓)만 보여 준다. 공고가 수백 건이 되어 응답을 가볍게(규칙 시험: rule-startup-match 4) */
+export const STARTUP_SUMMARY_MAX = 80;
+/** 한 번에 내보내는 공고 수 상한 — 합친 목록(마감 가까운 순, 마감일 없는 것은 뒤)의 앞에서 자른다. 넘친 공고는 출처 사이트에 그대로 있다 */
+export const STARTUP_NOTICE_MAX = 500;
 const TITLE_MAX = 120, ORG_MAX = 40, LABEL_MAX = 24, TARGET_MAX = 60;
 const BIZINFO_ORIGIN = "https://www.bizinfo.go.kr";
 
@@ -106,6 +111,16 @@ export function regionOf(value: unknown): string {
   return best;
 }
 
+/** 지역 칸(K-Startup supt_regin)용 — 시 · 도가 하나일 때만 그 지역. 둘 이상이면 하나로 정하지 않는다(빈칸): 조건 가르기(match.ts)가 이 칸을 '다르다'의 근거로 쓴다 */
+export function singleRegionOf(value: unknown): string {
+  const text = scalar(value);
+  if (!text) return "";
+  if (text.includes("전국")) return "전국";
+  const found = new Set<string>();
+  for (const [name, short] of [...REGION_ALIASES, ...STARTUP_REGIONS.map((region) => [region, region] as [string, string])]) if (text.includes(name)) found.add(short);
+  return found.size === 1 ? [...found][0] : "";
+}
+
 /** 창업 단계 — 공고의 창업 기간 글(예비창업자 · 1년미만 · … · 10년미만)을 네 묶음으로 */
 export const STARTUP_STAGES = ["예비 창업", "창업 3년 이내", "창업 7년 이내", "창업 10년 이내"] as const;
 export function stagesOf(value: unknown): string[] {
@@ -118,6 +133,14 @@ export function stagesOf(value: unknown): string[] {
     hit.add(years <= 3 ? STARTUP_STAGES[1] : years <= 7 ? STARTUP_STAGES[2] : STARTUP_STAGES[3]);
   }
   return STARTUP_STAGES.filter((stage) => hit.has(stage));
+}
+
+/** 창업 기간 글 → 연수 목록("예비창업자,1년미만,5년미만" → ["<1", "<5"]) — 예비는 stages 가 맡는다. 숫자 · 모르는 글은 [] */
+export function stageYearsOf(value: unknown): string[] {
+  const text = typeof value === "string" ? value.replace(/\s+/g, "") : "";
+  const out = new Set<string>();
+  for (const match of text.matchAll(/(\d{1,2})년(미만|이내|이하)/g)) out.add(`${match[2] === "미만" ? "<" : "<="}${Number(match[1])}`);
+  return [...out].sort((a, b) => Number(a.replace(/[<=]/g, "")) - Number(b.replace(/[<=]/g, "")) || a.length - b.length);
 }
 
 /** 제목 견주기용 — 앞머리 묶음([서울] · (재공고))과 빈칸 · 기호를 뺀 글 */
@@ -158,7 +181,7 @@ export function parseKStartup(body: unknown): StartupNotice[] | null {
     out.push({
       id: `kstartup:${idPart(raw.pbanc_sn) || titleId(title)}`, source: "kstartup", title,
       org: plainText(raw.pbanc_ntrp_nm, ORG_MAX) || plainText(raw.sprv_inst, ORG_MAX),
-      region: regionOf(raw.supt_regin), field: plainText(raw.supt_biz_clsfc, LABEL_MAX), target: clip(list(raw.aply_trgt), TARGET_MAX), stages: stagesOf(raw.biz_enyy),
+      region: singleRegionOf(raw.supt_regin), field: plainText(raw.supt_biz_clsfc, LABEL_MAX), target: clip(list(raw.aply_trgt), TARGET_MAX), stages: stagesOf(raw.biz_enyy), stageYears: stageYearsOf(raw.biz_enyy),
       startDate: parseDay(raw.pbanc_rcpt_bgng_dt), endDate: parseDay(raw.pbanc_rcpt_end_dt), summary: plainText(raw.pbanc_ctnt, STARTUP_SUMMARY_MAX), url,
     });
   }
@@ -179,8 +202,8 @@ export function parseBizinfo(body: unknown): StartupNotice[] | null {
     out.push({
       id: `bizinfo:${idPart(raw.pblancId) || titleId(title)}`, source: "bizinfo", title,
       org: plainText(raw.jrsdInsttNm, ORG_MAX) || plainText(raw.excInsttNm, ORG_MAX),
-      // 지역 칸이 따로 없다 — 해시태그에 든 시 · 도 이름
-      region: regionOf(raw.hashTags), field: plainText(raw.pldirSportRealmLclasCodeNm, LABEL_MAX), target: clip(list(raw.trgetNm), TARGET_MAX), stages: [],
+      // 지역 칸이 따로 없다 — 해시태그에 든 시 · 도 이름 → 제목 맨 앞 [ ] → 소관 지자체 이름. 어디에도 없으면 빈칸(짐작으로 정하지 않는다)
+      region: regionOf(raw.hashTags) || regionOf(raw.hashtags) || regionOf(/^\s*\[([^\]]+)\]/.exec(title)?.[1]) || regionOf(raw.jrsdInsttNm), field: plainText(raw.pldirSportRealmLclasCodeNm, LABEL_MAX), target: clip(list(raw.trgetNm), TARGET_MAX), stages: [], stageYears: [],
       startDate: period.start, endDate: period.end, summary: plainText(raw.bsnsSumryCn, STARTUP_SUMMARY_MAX), url: safeNoticeUrl(raw.pblancUrl, "bizinfo"),
     });
   }
@@ -227,16 +250,19 @@ export type StartupPick = { region?: string; field?: string; group?: StartupGrou
 
 /*
  * 분야 큰 묶음 — 출처마다 다른 분야 이름(사업화 · 금융 · 시설ㆍ공간ㆍ보육 · 기술개발(R&D) …)을 화면의 바로가기 여섯으로 묶는다.
- *   funding 자금 · space 공간 · learn 교육/멘토링 · tech 기술/R&D · market 판로/글로벌 · etc 그 밖(분야가 비었거나 모르는 글 포함)
+ *   funding 자금 · space 공간 · learn 교육/멘토링 · tech 기술/R&D · market 판로/글로벌 · people 인력 · manage 경영 · etc 그 밖(창업 · 기타 · 행사, 분야가 비었거나 모르는 글 포함)
+ *   기업마당 대분류(금융 · 기술 · 인력 · 수출 · 내수 · 창업 · 경영 · 기타)를 모두 받으면서 인력 · 경영이 묶음이 됐다(2026-12-18).
  * 이름은 화면이 문구 표로 붙인다(explore.startup.group.*). 기술을 자금보다 먼저 본다("기술개발 사업화" 는 기술).
  */
-export const STARTUP_GROUPS = ["funding", "space", "learn", "tech", "market", "etc"] as const;
+export const STARTUP_GROUPS = ["funding", "space", "learn", "tech", "market", "people", "manage", "etc"] as const;
 export type StartupGroup = (typeof STARTUP_GROUPS)[number];
 const GROUP_RULES: ReadonlyArray<[StartupGroup, RegExp]> = [
   ["tech", /기술|R&D|연구|개발/i],
   ["space", /시설|공간|보육|입주/],
   ["learn", /멘토|컨설팅|교육|상담/],
   ["market", /판로|글로벌|수출|해외|내수|마케팅/],
+  ["people", /인력|채용|고용|일자리/],
+  ["manage", /경영/],
   ["funding", /자금|금융|융자|사업화|보증|바우처/],
 ];
 export function groupOf(field: unknown): StartupGroup {
