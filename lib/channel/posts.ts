@@ -196,6 +196,8 @@ export const TITLE_PLACES: ReadonlyArray<{ id: TitlePlace; label: string; at: nu
 export type ChannelPost = {
   id: string; kind: PostKindId; title: string; body: string; tags: string[]; at: number; made: number;
   ratio: PhotoRatioId; place: TitlePlace; onPhoto: boolean; photos: ChannelPhoto[]; thumb?: string;
+  /** 인스타그램에 보낸 글의 번호(서버가 준 것) — 같은 글을 두 번 보내지 않게 화면이 그 글의 상태를 보여 준다 */
+  sentId?: string;
 };
 export type ChannelStorage = Pick<Storage, "getItem" | "setItem">;
 
@@ -211,6 +213,7 @@ function cleanPost(value: unknown): ChannelPost | null {
     tags: cleanTags(Array.isArray(row.tags) ? row.tags.filter((tag) => typeof tag === "string").join(" ") : ""),
     ratio: typeof row.ratio === "string" && ratioIds.has(row.ratio) ? row.ratio as PhotoRatioId : "portrait", place: typeof row.place === "string" && placeIds.has(row.place) ? row.place as TitlePlace : "top",
     onPhoto: row.onPhoto !== false, photos, ...(typeof row.thumb === "string" && row.thumb.startsWith("data:image/") && row.thumb.length < 60_000 ? { thumb: row.thumb } : {}),
+    ...(typeof row.sentId === "string" && /^[0-9a-f-]{36}$/.test(row.sentId) ? { sentId: row.sentId } : {}),
   };
 }
 
