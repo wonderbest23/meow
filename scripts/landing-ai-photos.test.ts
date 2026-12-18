@@ -75,6 +75,30 @@ const RAW_COPY = {
 };
 
 async function main() {
+  /* 운영에서 그림이 실패하면 이유를 기록으로 남긴다(2026-12-18 운영 시험: 운영에서만 실패 — 이유가 남지 않아 알 수 없었다) */
+  await rule("①-기록 실패 이유 — 업체가 거절하면 상태 · 구글 오류 글을 한 줄 남기고 열쇠는 남기지 않는다", async () => {
+    const lines: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => { lines.push(args.map(String).join(" ")); };
+    try {
+      const refused = fakeFetch(() => new Response(JSON.stringify({ error: { code: 400, message: "User location is not supported for the API use.", status: "FAILED_PRECONDITION" } }), { status: 400 }));
+      const failed = await geminiImageEngine({ key: KEY, fetch: refused.fetch }).generate(REQUEST);
+      assert.equal(failed.ok, false);
+      const thrown = fakeFetch(() => { throw new TypeError("network down"); });
+      assert.equal((await geminiImageEngine({ key: KEY, fetch: thrown.fetch }).generate(REQUEST)).ok, false);
+      const fine = fakeFetch(() => json(imageBody(b64(JPEG))));
+      assert.ok((await geminiImageEngine({ key: KEY, fetch: fine.fetch }).generate(REQUEST)).ok);
+    } finally {
+      console.warn = warn;
+    }
+    assert.equal(lines.length, 2, "실패 두 번에 한 줄씩 · 성공은 남기지 않는다");
+    assert.match(lines[0], /gemini-image/);
+    assert.match(lines[0], /400/);
+    assert.match(lines[0], /User location is not supported/);
+    assert.match(lines[1], /TypeError/);
+    assert.ok(lines.every((line) => !line.includes(KEY) && line.length <= 600), "열쇠를 남기지 않고 길이를 줄인다");
+  });
+
   /* ───────── ① 엔진 요청 · 답 ───────── */
   await rule("① 요청 모양 — 주소 · 헤더 셋 · 본문(모델 · 글 · 그림 형식 · 비율 · 크기 · 생각 최소)", async () => {
     const { fetch: f, calls } = fakeFetch(() => json(imageBody(b64(JPEG))));
@@ -158,7 +182,7 @@ async function main() {
       }
     } finally { Object.assign(console, original); }
     assert.ok(!logged.join("\n").includes(KEY), "기록에 열쇠가 없다");
-    assert.equal(logged.length, 0, "엔진은 기록을 남기지 않는다");
+    assert.ok(logged.every((line) => line.startsWith("gemini-image failed:")), "엔진이 남기는 기록은 실패 이유 한 줄뿐(①-기록)");
   });
 
   await rule("② 받은 바이트는 머리로 다시 본다 — png · webp 도 받고, 형식은 실제 바이트를 따른다. 부르는 쪽 상한이 기본보다 크면 그만큼 받는다", async () => {
