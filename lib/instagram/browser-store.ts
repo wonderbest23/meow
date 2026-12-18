@@ -8,8 +8,10 @@ export type IgBrowserPost = {
   id: string; ownerHash: string; userId: string; caption: string; imagePaths: string[]; imageUrls: string[];
   publishAt: string; claimedUntil: string | null; status: IgBrowserStatus; attempts: number; runId: string | null; errorCode: string | null;
   createdAt: string; publishedAt: string | null;
+  /** 서버 브라우저 시작을 요청한 때 — 요청 전에 적는다(요청이 늦게 닿았어도 다시 띄우지 않게) */
+  startedAt: string | null;
 };
-export type IgBrowserPatch = Partial<Pick<IgBrowserPost, "claimedUntil" | "status" | "attempts" | "runId" | "errorCode" | "publishedAt" | "imagePaths">>;
+export type IgBrowserPatch = Partial<Pick<IgBrowserPost, "claimedUntil" | "status" | "attempts" | "runId" | "errorCode" | "publishedAt" | "imagePaths" | "startedAt">>;
 
 export interface IgBrowserStore {
   insert(post: IgBrowserPost): Promise<void>;
@@ -67,9 +69,9 @@ const text = (value: unknown) => (typeof value === "string" ? value : null);
 const toPost = (row: Row): IgBrowserPost => ({
   id: String(row.id), ownerHash: String(row.owner_hash), userId: String(row.user_id), caption: String(row.caption ?? ""), imagePaths: list(row.image_paths), imageUrls: list(row.image_urls),
   publishAt: String(row.publish_at), claimedUntil: text(row.claimed_until), status: row.status as IgBrowserStatus, attempts: Number(row.attempts) || 0, runId: text(row.run_id), errorCode: text(row.error_code),
-  createdAt: String(row.created_at), publishedAt: text(row.published_at),
+  createdAt: String(row.created_at), publishedAt: text(row.published_at), startedAt: text(row.started_at),
 });
-const COLUMNS: Record<keyof IgBrowserPatch, string> = { claimedUntil: "claimed_until", status: "status", attempts: "attempts", runId: "run_id", errorCode: "error_code", publishedAt: "published_at", imagePaths: "image_paths" };
+const COLUMNS: Record<keyof IgBrowserPatch, string> = { claimedUntil: "claimed_until", status: "status", attempts: "attempts", runId: "run_id", errorCode: "error_code", publishedAt: "published_at", imagePaths: "image_paths", startedAt: "started_at" };
 
 export class SupabaseIgBrowserStore implements IgBrowserStore {
   constructor(private db: IgBrowserDb) {}

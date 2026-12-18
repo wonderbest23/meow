@@ -221,7 +221,7 @@ function publicState(json: Record<string, unknown>, runId: string, env?: Record<
     ended: state.ended ? String(state.ended) : null, startedAt: Number(state.startedAt ?? 0), endedAt: state.endedAt == null ? null : Number(state.endedAt),
     ...cleanBlocked(state.blocked), ...cleanDetours(state.detours),
     // 준비된 게시물이 어디까지 갔는가 — 참 · 거짓 넷만(lib/agent/run/prepared-post.ts)
-    ...(state.post && typeof state.post === "object" ? { post: { attached: state.post.attached === true, texted: state.post.texted === true, shared: state.post.shared === true, confirmed: state.post.confirmed === true } } : {}),
+    ...(state.post && typeof state.post === "object" ? { post: { attached: state.post.attached === true, texted: state.post.texted === true, shared: state.post.shared === true, confirmed: state.post.confirmed === true, maybe: state.post.maybe === true } } : {}),
   };
 }
 
@@ -383,6 +383,8 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   if (res?.status === 400) return unstarted(res.json.error === "bad_start" ? fail(400, "AGENT_BAD_START", "그 주소는 열 수 없어요. https 로 시작하는 공개 사이트만 열어요.") : fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요."));
   // 이 손님의 작업이 이미 돌고 있다 — 새로 만들지 않고 그 작업에 다시 붙는다(입장권은 이 손님 · 그 작업 것)
   const active = res?.status === 409 && res.json.reason === "owner_active";
+  // 준비된 게시물은 손님의 다른 일에 붙지 않는다 — 그 일은 이 사진 · 이 글을 모른다. 시작하지 않았다고 답하고 다음 차례에 다시(lib/instagram/browser.ts)
+  if (active && extra.post) return unstarted(fail(409, "AGENT_OTHER_RUNNING", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요."));
   const runId = res?.status === 200 || res?.status === 201 || active ? res.json.runId : null;
   if (typeof runId !== "string" || !RUN_ID.test(runId)) return unstarted(RUNNER_DOWN());
   // 손님 실행인데 작업 서버가 저장 금지를 알아들었다고 답하지 않았다(allowSave 를 모르는 예전 작업 서버) — 저장이 열린 채 넘기지 않고 멈춘다

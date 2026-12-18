@@ -146,6 +146,16 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
     const activeWorld = world({ startStatus: 409, startBody: { reason: "owner_active", runId: "run-active-1" } });
     const active = await startAgentRun(OPERATOR, START, activeWorld.deps);
     assert.equal(active.status, 200, "돌고 있는 작업에 다시 붙는다");
+    // 준비된 게시물은 손님의 다른 일에 붙지 않는다(그 일은 이 사진 · 이 글을 모른다) — 시작하지 않았다고 답한다. 몸통의 post 는 읽지 않는다
+    const GOAL = { goal: "인스타그램에 준비된 게시물 올리기", startUrl: "https://www.instagram.com/" }, POST = { photos: ["https://files.example/storage/v1/object/public/landing-images/u/a.jpg"], caption: "글" };
+    const otherWorld = world({ startStatus: 409, startBody: { reason: "owner_active", runId: "run-active-1" } });
+    const refused = await startAgentRun(OPERATOR, GOAL, otherWorld.deps, { post: POST });
+    assert.equal(refused.status, 409); assert.equal(code(refused), "AGENT_OTHER_RUNNING");
+    assert.deepEqual((otherWorld.calls.at(-1)?.body as { post?: unknown }).post, POST, "서버 코드가 넘긴 준비된 게시물만 작업 서버로 간다");
+    const plainWorld = world();
+    await startAgentRun(OPERATOR, { ...GOAL, post: POST }, plainWorld.deps);
+    assert.equal("post" in (plainWorld.calls.at(-1)?.body as object), false, "손님 몸통의 post 는 작업 서버로 가지 않는다");
+    assert.equal((await startAgentRun(OPERATOR, START, world().deps, { post: POST })).status, 400, "준비된 게시물은 자유 과제에만");
     const attached = active.body as { runId: string; live: { url: string; token: string } };
     assert.equal(attached.runId, "run-active-1"); assert.equal(attached.live.url, "wss://runner.example/runs/run-active-1/live");
     assert.deepEqual(await verifyLiveToken(KEY, attached.live.token, { runId: "run-active-1" }).then((claims) => claims?.owner), await ownerAlias(KEY, OPERATOR.userId));

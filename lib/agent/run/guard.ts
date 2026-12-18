@@ -269,6 +269,8 @@ function pressReason(el: ScreenElement | null | undefined, url: string): HumanRe
   return el && !sitePolicy(url).pressAfterApproval && commitLike(el) ? "submit" : null;
 }
 
+/** 준비된 게시물 일에서 두뇌가 누를 수 있는 키 — 옮겨 다니기만(글자 · 빈칸 · 지우기 · 줄바꿈 · 붙여넣기 같은 조합은 없다) */
+const POST_KEYS = /^(tab|escape|esc|arrowup|arrowdown|arrowleft|arrowright|up|down|left|right|pageup|pagedown)$/i;
 /** 누르는 키 — 포커스된 단추 · 링크에서 누르면 그 요소를 누른 것과 같다 */
 const PRESS_KEY = /^(enter|return|numpadenter|space| )$/i;
 const focusedOf = (observation: Observation): ScreenElement | null => observation.focused === null || observation.focused === undefined ? null : observation.elements?.[observation.focused] ?? null;
@@ -539,6 +541,8 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
       if (!ctx.post) return { verdict: "block", why: "준비된 게시물이 없는 일이에요" };
       if (!onTask) return { verdict: "block", why: "이 일의 사이트가 아니에요" };
       if (ctx.post.shared) return { verdict: "block", why: "이미 올리기를 눌렀어요" };
+      // 만들기 창에서만 — 프로필 사진 바꾸기 같은 다른 파일 창 · 메시지 · 댓글 칸에는 손님의 사진 · 글을 넣지 않는다
+      if (!publishScreen(observation.url, observation.text)) return { verdict: "block", why: "새 게시물 만들기 창이 아니에요" };
       if (action.kind === "attach") return ctx.post.attached ? { verdict: "block", why: "사진은 이미 넣었어요" } : { verdict: "allow" };
       if (!ctx.post.attached) return { verdict: "block", why: "사진을 먼저 넣어야 해요" };
       if (ctx.post.texted) return { verdict: "block", why: "글은 이미 넣었어요" };
@@ -595,6 +599,8 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
       // 포커스된 단추 · 링크에서 Enter · Space = 그 요소를 누르기 — 클릭과 같은 판정
       const target = pressTarget(action, observation);
       if (target) return checkPress(target, {}, ctx);
+      // 준비된 게시물 일에서는 글자를 만들거나 지우는 키가 없다 — 손님이 본 글 그대로만 올라간다. 옮겨 다니는 키만(포커스된 단추의 Enter · Space 는 위에서 누르기로 판정)
+      if (ctx.post && !POST_KEYS.test(action.key)) return { verdict: "block", why: "이 일에서는 준비된 글만 넣어요" };
       // 포커스를 모른다 — 화면에 되돌리기 어려운 단추가 하나라도 있으면 그 단추에 포커스가 있을 수 있다: 손님 몫 카드(가장 엄한 까닭으로)
       if (PRESS_KEY.test(action.key) && !focused) {
         const reasons = (observation.elements ?? []).map((el) => pressReason(el, observation.url));

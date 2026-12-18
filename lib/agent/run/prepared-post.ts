@@ -8,7 +8,8 @@ import type { ScreenElement } from "./types";
  * 그래서 손님의 그 한 번이 '이 사진 · 이 글을 올린다'는 승인이고, 엔진은 사진과 글이 다 들어간 뒤의 올리기 단추 하나만 누른다.
  * 사이트마다 다른 것(올리기 단추 글 · 만들기 창 글 · 올라갔다는 글)은 이 표 한 곳에 — 규칙 시험 scripts/rule-prepared-post.test.ts
  */
-export type PostProgress = { attached: boolean; texted: boolean; shared: boolean; confirmed: boolean };
+/** maybe: 사진 · 글이 다 들어간 뒤 만들기 창에서 무엇인가를 눌렀다 — 이름 없는 그림 단추였거나 누르다 오류가 났어도 올라갔을 수 있다(그 뒤로는 '올리지 못했어요'가 아니라 '확인하지 못했어요') */
+export type PostProgress = { attached: boolean; texted: boolean; shared: boolean; confirmed: boolean; maybe?: boolean };
 
 export const PUBLISH_SITES: ReadonlyArray<{ site: string; name: string; start: string; /** 만들기 창을 여는 단추(아직 아무것도 올리지 않는다) */ open: RegExp; button: RegExp; screen: RegExp; done: RegExp }> = [
   // 2026-12-18 실측(크롬 · 로그인한 계정): [게시물] → '새 게시물 만들기' 창 → 파일 칸(여러 장) → 다음 → 다음 → 문구 → [공유하기]

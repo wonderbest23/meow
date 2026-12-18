@@ -13,6 +13,7 @@ create table if not exists public.instagram_browser_posts (
   claimed_until timestamptz,
   status text not null default 'scheduled',         -- scheduled | running | published | failed
   attempts integer not null default 0,
+  started_at timestamptz,                           -- 서버 브라우저 시작을 요청한 때(요청 전에 적는다 — 답이 늦어도 다시 띄우지 않는다)
   run_id text,                                      -- 올리는 서버 브라우저 일
   error_code text,
   created_at timestamptz not null default now(),

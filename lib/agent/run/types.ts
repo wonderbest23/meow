@@ -221,7 +221,7 @@ export type RunState = {
   /** 일부 페이지만 막혀 열리는 다른 페이지로 대신 본 사이트 — 결과를 전할 때 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과) */
   detours?: Array<{ site: string }>;
   /** 준비된 게시물 일일 때만 — 어디까지 했는지. confirmed: 올라갔다는 글을 화면에서 봤다(이때만 '올렸어요') */
-  post?: { attached: boolean; texted: boolean; shared: boolean; confirmed: boolean };
+  post?: { attached: boolean; texted: boolean; shared: boolean; confirmed: boolean; maybe?: boolean };
   startedAt: number;
   endedAt: number | null;
 };

@@ -27,6 +27,7 @@ import { FEATURE_SWITCHES } from "../ops/feature-switches";
  *   (7) 한 번만 띄운다: 같은 글을 두 실행기가 집어도 서버 브라우저는 한 번. 바빠서 못 띄우면 다음 차례에 다시(상한까지)
  *   (8) 올라간 뒤에만 올렸다고 말한다: published 는 confirmed 뿐 · 눌렀는데 못 봤으면 IG_UNSURE(다시 올리지 않는다) · 로그인이 풀렸으면 IG_RECONNECT · 늦은 예약은 IG_MISSED
  *   (9) 남기지 않는다: 올린 뒤 · 실패 뒤 · 취소 뒤 공개 보관소에 사진이 없다
+ *   (11) 독립 대조 지적(2026-12-19): 시작 요청의 답이 늦어도 다시 띄우지 않는다 · 다른 일을 멈추지 않는다 · 글자를 만들거나 지우는 키가 없다 · 사진 · 글은 만들기 창에서만 · 이름 없는 단추로 올라가도 '확인하지 못함' 쪽
  *   (10) 등록: 스위치 표 · 마이그레이션 표 · AI 동의 표 · 탈퇴 길 · 5분 실행 · 화면 글 다섯 언어 · 손님 몸통에서 post 를 읽지 않는다
  */
 const ROOT = new URL("../", import.meta.url).pathname;
@@ -40,7 +41,7 @@ const press = (target: ScreenElement): AgentAction => ({ kind: "click", x: targe
 const CREATE = "새 게시물 만들기 문구 입력...";
 
 /** 가짜 인스타그램 화면 — 홈 → 만들기 창 → 자르기 → 편집 → 문구 → 공유됨. 파일 · 글이 실제로 들어왔는지 적어 둔다 */
-function fakeInstagram(opts: { neverConfirms?: boolean } = {}) {
+function fakeInstagram(opts: { neverConfirms?: boolean; icon?: boolean; throws?: boolean } = {}) {
   type Screen = "home" | "pick" | "crop" | "edit" | "caption" | "shared" | "stuck";
   let screen = "home" as Screen, focus = false;
   const got = { files: [] as string[], text: "", shares: 0, typed: [] as string[] };
@@ -49,7 +50,8 @@ function fakeInstagram(opts: { neverConfirms?: boolean } = {}) {
     pick: () => ({ text: "새 게시물 만들기 사진과 동영상을 여기에 끌어다 놓으세요", elements: [PICK], focused: null }),
     crop: () => ({ text: "자르기", elements: [NEXT], focused: null }),
     edit: () => ({ text: "편집", elements: [NEXT], focused: null }),
-    caption: () => ({ text: CREATE, elements: [SHARE], focused: null }),
+    // icon: 올리기 단추에 이름이 없다(그림 단추)
+    caption: () => ({ text: CREATE, elements: [opts.icon ? { ...SHARE, label: "" } : SHARE], focused: null }),
     shared: () => ({ text: "게시물이 공유되었습니다.", elements: [], focused: null }),
     stuck: () => ({ text: "문제가 발생했습니다. 다시 시도해보세요.", elements: [], focused: null }),
   };
@@ -61,7 +63,7 @@ function fakeInstagram(opts: { neverConfirms?: boolean } = {}) {
       if (screen === "home" && target === NEW) screen = "pick";
       else if (screen === "crop" && target === NEXT) screen = "edit";
       else if (screen === "edit" && target === NEXT) screen = "caption";
-      else if (screen === "caption" && target === SHARE) { got.shares++; screen = opts.neverConfirms ? "stuck" : "shared"; }
+      else if (screen === "caption" && target && target.rect.x === SHARE.rect.x) { got.shares++; screen = opts.neverConfirms ? "stuck" : "shared"; if (opts.throws) throw new Error("click lost"); }
       else if (screen === "caption" && !target) focus = true;
     },
     async type(text) { got.typed.push(text); }, async key() {}, async scroll() {}, async select() { return false; },
@@ -80,7 +82,7 @@ function scriptedBrain(seen: BrainInput[], extra: { doubleShare?: boolean } = {}
     const has = (label: string) => input.observation.elements?.find((item) => item.label === label);
     if (has("컴퓨터에서 선택")) return { kind: "attach", x: 640, y: 500 };
     if (has("다음")) return press(NEXT);
-    if (has("공유하기") && input.observation.text?.includes("새 게시물 만들기")) {
+    if (input.observation.text?.includes("문구 입력")) {
       if (!input.post?.texted) { if (!clickedBox) { clickedBox = true; return { kind: "click", x: 640, y: 300 }; } return { kind: "put_post_text" }; }
       return press(SHARE);
     }
@@ -101,7 +103,7 @@ function jpeg(width: number, height: number): Uint8Array {
 const ME: IgWho = { userId: "11111111-1111-4111-8111-111111111111", email: "me@example.com", ownerHash: "owner-1-owner-1-owner-1" };
 function world(env: Record<string, string | undefined> = { INSTAGRAM_BROWSER_POST_ENABLED: "1" }) {
   const store = new MemoryIgBrowserStore(), kept = new Map<string, number>(), clock = { at: Date.parse("2026-12-18T03:00:00.000Z") };
-  const runs = new Map<string, IgRunView>(), knobs = { connected: true, busy: 0, consent: true, storeCalls: 0, starts: [] as string[], stops: [] as string[], captions: [] as string[] };
+  const runs = new Map<string, IgRunView>(), knobs = { connected: true, busy: 0, lost: false, consent: true, storeCalls: 0, starts: [] as string[], stops: [] as string[], captions: [] as string[] };
   const deps: BrowserDeps = {
     env, now: () => new Date(clock.at), store: () => { knobs.storeCalls++; return store; },
     images: () => ({ async put(userId, bytes) { const path = `${userId}/ig-${kept.size}-${Math.random().toString(36).slice(2)}.jpg`; kept.set(path, bytes.length); return { url: `https://files.example/storage/v1/object/public/landing-images/${path}`, path }; }, async remove(paths) { for (const path of paths) kept.delete(path); } }),
@@ -109,7 +111,9 @@ function world(env: Record<string, string | undefined> = { INSTAGRAM_BROWSER_POS
     connection: async () => ({ connected: knobs.connected, canConnect: true }),
     whoFor: async (post) => (knobs.consent ? { ...ME, userId: post.userId, ownerHash: post.ownerHash } : null),
     async start(_who, post) {
-      if (knobs.busy > 0) { knobs.busy--; return { ok: false, retry: true }; }
+      if (knobs.busy > 0) { knobs.busy--; return { ok: false, started: "no", retry: true }; }
+      // 작업 서버는 시작했는데 답이 늦어 못 받았다
+      if (knobs.lost) { knobs.starts.push(post.id); return { ok: false, started: "unknown", retry: false }; }
       const runId = `run-${knobs.starts.length + 1}`; knobs.starts.push(post.id); knobs.captions.push(post.caption);
       runs.set(runId, { status: "running", login: false, post: { shared: false, confirmed: false } });
       return { ok: true, runId };
@@ -166,7 +170,7 @@ async function main() {
     const state = await runPost(site, seen);
     if (state.status !== "done") console.error(JSON.stringify({ status: state.status, request: state.request, handoff: state.handoff, steps: state.steps?.slice(-6), post: state.post, at: site.at() }, null, 1));
     assert.equal(state.status, "done");
-    assert.deepEqual(state.post, { attached: true, texted: true, shared: true, confirmed: true });
+    assert.deepEqual({ ...state.post, maybe: undefined }, { attached: true, texted: true, shared: true, confirmed: true, maybe: undefined });
     assert.deepEqual(site.got.files, FILES, "준비한 파일 그대로");
     assert.equal(site.got.text, CAPTION, "준비한 글 그대로");
     assert.equal(site.got.shares, 1);
@@ -299,6 +303,57 @@ async function main() {
     assert.equal((await cancelBrowserPost({ ...ME, ownerHash: "owner-2-owner-2-owner-2" }, p7.id, w7.deps)).status, 404);
     assert.equal((await cancelBrowserPost(ME, p7.id, w7.deps)).status, 200);
     assert.equal(w7.kept.size, 0); assert.equal(await w7.store.post(ME.ownerHash, p7.id), null);
+  }
+  // (11) 시작 요청의 답이 늦었다(작업 서버는 시작했다) — 같은 글로 다시 띄우지 않고, 끝내 못 찾으면 '확인하지 못했어요'
+  {
+    const w = world(); w.knobs.lost = true;
+    const post = postOf(await w.send(null));
+    assert.equal(post.state, "sending"); assert.equal(w.knobs.starts.length, 1);
+    for (let i = 0; i < 6; i++) { w.clock.at += INSTAGRAM_LIMITS.leaseMs + 1000; await sweepBrowserPosts(w.deps); }
+    assert.equal(w.knobs.starts.length, 1, "답을 못 받은 시작은 다시 하지 않는다");
+    assert.equal((await w.store.post(ME.ownerHash, post.id))!.status, "running");
+    w.clock.at += 45 * 60_000; await sweepBrowserPosts(w.deps);
+    const row = (await w.store.post(ME.ownerHash, post.id))!;
+    assert.equal(row.errorCode, "IG_UNSURE"); assert.equal(w.knobs.starts.length, 1); assert.equal(w.kept.size, 0);
+    // 시작은 됐는데 일 번호를 적다가 저장소가 실패했다 — 그래도 다시 띄우지 않는다
+    const w2 = world(), update = w2.store.update.bind(w2.store);
+    w2.store.update = async (id, patch) => { if (patch.runId) throw new Error("db down"); return update(id, patch); };
+    await w2.send(null).catch(() => null);
+    w2.store.update = update;
+    for (let i = 0; i < 4; i++) { w2.clock.at += INSTAGRAM_LIMITS.leaseMs + 1000; await sweepBrowserPosts(w2.deps); }
+    assert.equal(w2.knobs.starts.length, 1);
+    // 시작 전에 저장소가 실패했다 — 아무것도 띄우지 않았고 다음 차례가 한다
+    const w3 = world(), update3 = w3.store.update.bind(w3.store);
+    w3.store.update = async () => { throw new Error("db down"); };
+    await w3.send(null).catch(() => null);
+    assert.equal(w3.knobs.starts.length, 0);
+    w3.store.update = update3; w3.clock.at += INSTAGRAM_LIMITS.leaseMs + 1000; await sweepBrowserPosts(w3.deps);
+    assert.equal(w3.knobs.starts.length, 1);
+    // 읽은 일이 이 글을 올리던 일이 아니면(post 없음) 멈추지 않는다
+    const w4 = world(); const p4 = postOf(await w4.send(null));
+    w4.runs.set("run-1", { status: "needs_human", login: false, post: null });
+    await sweepBrowserPosts(w4.deps);
+    assert.deepEqual(w4.knobs.stops, []); assert.equal((await w4.store.post(ME.ownerHash, p4.id))!.errorCode, "IG_FAILED");
+    // 늦게 시작한 예약은 시작한 때부터 센다 — 상태를 한 번 못 읽었다고 바로 닫지 않는다
+    const w5 = world(); const p5 = postOf(await w5.send(w5.clock.at + 3_600_000));
+    w5.clock.at += 3_600_000 + 5 * 3_600_000; await sweepBrowserPosts(w5.deps);
+    assert.equal(w5.knobs.starts.length, 1); w5.runs.delete("run-1");
+    w5.clock.at += 5 * 60_000; await sweepBrowserPosts(w5.deps);
+    assert.equal((await w5.store.post(ME.ownerHash, p5.id))!.status, "running");
+  }
+  // (11) 글자를 만들거나 지우는 키는 없다 — 옮겨 다니는 키만
+  for (const key of ["a", "#", "1", " ", "Space", "Backspace", "Delete", "Enter", "ctrl+v", "ctrl+a", "cmd+v", "shift+a"]) assert.equal(at(ready, { kind: "key", key }, obs(CREATE, [SHARE])), "block", `준비된 게시물 일에서 '${key}' 키는 없다`);
+  for (const key of ["Tab", "Escape", "ArrowDown"]) assert.equal(at(ready, { kind: "key", key }, obs(CREATE, [SHARE])), "allow", key);
+  assert.equal(checkAction({ kind: "key", key: "a" }, ctx(obs("찾기", []), null)).verdict, "allow", "보통 일의 키는 그대로");
+  // (11) 사진 · 글은 만들기 창에서만 — 프로필 사진 창 · 메시지 칸에는 넣지 않는다
+  assert.equal(at({ ...ready, attached: false, texted: false }, { kind: "attach", x: 640, y: 500 }, obs("프로필 사진 바꾸기", [PICK])), "block");
+  assert.equal(at({ ...ready, texted: false }, { kind: "put_post_text" }, obs("메시지 보내기", [])), "block");
+  // (11) 이름 없는 그림 단추로 올라가도, 누르다 오류가 나도 '올리지 못했어요'가 아니다
+  {
+    const icon = fakeInstagram({ icon: true }), state = await runPost(icon, []);
+    assert.equal(icon.got.shares, 1); assert.equal(state.post?.maybe, true); assert.equal(state.post?.confirmed, true); assert.equal(state.status, "done");
+    const thrown = fakeInstagram({ throws: true, neverConfirms: true }), failed = await runPost(thrown, [], { maxSteps: 12 });
+    assert.equal(thrown.got.shares, 1); assert.equal(failed.post?.shared, true, "누르기 전에 적는다"); assert.notEqual(failed.status, "done");
   }
   // 화면 글 — '올렸어요'는 published 에만
   for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) {

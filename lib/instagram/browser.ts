@@ -21,6 +21,8 @@ export const INSTAGRAM_BROWSER_START = "https://www.instagram.com/";
 export const INSTAGRAM_BROWSER_CONNECT_HREF = "/plan/my/apps";
 /** 서버 브라우저가 끝났는지 읽지 못한 채 이만큼 지나면 '확인하지 못함'으로 닫는다(엔진 상한 25분 + 손님 기다림 30분보다 길게) */
 const SETTLE_MAX_MS = 90 * 60 * 1000;
+/** 시작 요청의 답을 못 받은 줄(일 번호 없음)은 엔진 상한(25분)을 넘기면 닫는다 */
+const UNANSWERED_MAX_MS = 40 * 60 * 1000;
 
 export type IgWho = { userId: string; email: string | null; ownerHash: string };
 export type IgRunView = { status: "running" | "needs_human" | "done" | "failed" | "stopped"; login: boolean; post: { shared: boolean; confirmed: boolean } | null };
@@ -35,7 +37,8 @@ export type BrowserDeps = {
   /** 예약 실행(손님이 없는 차례)에서 그 줄의 주인 — 계정이 없어졌거나 AI 국외 이전 동의가 지금 판이 아니면 null */
   whoFor(post: IgBrowserPost): Promise<IgWho | null>;
   /** 서버 브라우저 시작 — retry: 지금 바빠서 못 했다(자리 없음 · 그 손님의 다른 일이 도는 중) */
-  start(who: IgWho, post: IgBrowserPost): Promise<{ ok: true; runId: string } | { ok: false; retry: boolean }>;
+  /** started "no" = 시작하지 않았다고 분명히 답했다 · "unknown" = 답을 못 받았다(시작했을 수 있다 — 다시 띄우지 않는다) */
+  start(who: IgWho, post: IgBrowserPost): Promise<{ ok: true; runId: string } | { ok: false; started: "no" | "unknown"; retry: boolean }>;
   read(who: IgWho, runId: string): Promise<IgRunView | null>;
   stop(who: IgWho, runId: string): Promise<void>;
   log?(line: string): void;
@@ -77,14 +80,23 @@ async function close(deps: BrowserDeps, store: IgBrowserStore, post: IgBrowserPo
   await store.update(post.id, { status: patch.status, errorCode: patch.errorCode ?? null, claimedUntil: null, imagePaths: [], ...(patch.status === "published" ? { publishedAt: deps.now().toISOString() } : {}) });
 }
 
-/** 집어 둔 줄 하나로 서버 브라우저를 띄운다 — 바빠서 못 띄웠으면 집은 표시가 끝난 뒤 다음 차례가 다시(횟수 상한까지) */
+/**
+ * 집어 둔 줄 하나로 서버 브라우저를 띄운다.
+ * 요청을 보내기 '전에' 줄을 running 으로 바꾼다 — 답이 늦거나 끊겨도(작업 서버는 이미 시작했을 수 있다) 같은 글로 다시 띄우지 않는다(두 번 올라가지 않게).
+ * 작업 서버가 '시작하지 않았다'고 분명히 답했을 때만 scheduled 로 돌려 다음 차례에 다시(횟수 상한까지).
+ */
 async function startPost(deps: BrowserDeps, store: IgBrowserStore, post: IgBrowserPost, who: IgWho | null) {
   if (!who) { await close(deps, store, post, { status: "failed", errorCode: "IG_FAILED" }); return; }
   const link = await deps.connection(who).catch(() => null);
   if (link && !link.connected) { await close(deps, store, post, { status: "failed", errorCode: "IG_RECONNECT" }); return; }
-  const started = await deps.start(who, post).catch(() => ({ ok: false as const, retry: true }));
-  if (started.ok) { await store.update(post.id, { status: "running", runId: started.runId, claimedUntil: null, attempts: post.attempts + 1 }); return; }
-  if (started.retry && post.attempts + 1 < INSTAGRAM_LIMITS.attemptsMax) { await store.update(post.id, { attempts: post.attempts + 1 }); return; }
+  const now = deps.now(), attempts = post.attempts + 1;
+  // 이 쓰기가 실패하면 아무것도 시작하지 않았다 — 줄은 scheduled 그대로라 다음 차례가 다시 한다
+  await store.update(post.id, { status: "running", runId: null, startedAt: now.toISOString(), claimedUntil: null, attempts });
+  const started = await deps.start(who, post).catch(() => ({ ok: false as const, started: "unknown" as const, retry: false }));
+  if (started.ok) { await store.update(post.id, { runId: started.runId }); return; }
+  // 닿았는지 모른다(답이 늦음 · 끊김) — running 으로 둔다. 올리는 일을 찾지 못한 채 시간이 지나면 '확인하지 못했어요'(settlePost)
+  if (started.started === "unknown") { deps.log?.(`[instagram-browser] start unanswered post=${post.id}`); return; }
+  if (started.retry && attempts < INSTAGRAM_LIMITS.attemptsMax) { await store.update(post.id, { status: "scheduled", startedAt: null, claimedUntil: new Date(now.getTime() + INSTAGRAM_LIMITS.leaseMs).toISOString() }); return; }
   await close(deps, store, post, { status: "failed", errorCode: started.retry ? "IG_BUSY" : "IG_FAILED" });
 }
 
@@ -93,15 +105,16 @@ async function settlePost(deps: BrowserDeps, store: IgBrowserStore, post: IgBrow
   const who = await deps.whoFor(post).catch(() => null);
   const run = who && post.runId ? await deps.read(who, post.runId).catch(() => null) : null;
   if (!run) {
-    // 끝났는지 읽지 못한다(작업 서버가 다시 떴다 · 요약이 지워졌다) — 오래 지나면 '확인하지 못함'. 올라갔을 수도 있어 다시 올리지 않는다
-    if (deps.now().getTime() - Date.parse(post.publishAt) > SETTLE_MAX_MS) await close(deps, store, post, { status: "failed", errorCode: "IG_UNSURE" });
+    // 끝났는지 읽지 못한다(시작 요청의 답을 못 받았다 · 작업 서버가 다시 떴다 · 요약이 지워졌다) — 시작을 요청한 때부터 세어 오래 지나면 '확인하지 못함'. 올라갔을 수도 있어 다시 올리지 않는다
+    const since = Date.parse(post.startedAt ?? post.publishAt);
+    if (deps.now().getTime() - since > (post.runId ? SETTLE_MAX_MS : UNANSWERED_MAX_MS)) await close(deps, store, post, { status: "failed", errorCode: "IG_UNSURE" });
     return;
   }
   if (run.status === "running") return;
   const shared = run.post?.shared === true;
   if (run.status === "done" && run.post?.confirmed) { await close(deps, store, post, { status: "published" }); return; }
-  // 손님이 필요한 화면(로그인 · 인증) — 내 채널에는 그 카드를 둘 자리가 없다: 일을 멈추고 까닭을 남긴다
-  if (run.status === "needs_human") await deps.stop(who!, post.runId!).catch(() => {});
+  // 손님이 필요한 화면(로그인 · 인증) — 내 채널에는 그 카드를 둘 자리가 없다: 이 글을 올리던 일(다른 일이 아니다 — run.post 가 있다)을 멈추고 까닭을 남긴다
+  if (run.status === "needs_human" && run.post) await deps.stop(who!, post.runId!).catch(() => {});
   await close(deps, store, post, { status: "failed", errorCode: shared ? "IG_UNSURE" : run.status === "needs_human" && run.login ? "IG_RECONNECT" : "IG_FAILED" });
 }
 
@@ -138,7 +151,7 @@ export async function createBrowserPost(who: IgWho | null, input: { caption: str
     id: crypto.randomUUID(), ownerHash: me.ownerHash, userId: me.userId, caption, imagePaths: paths, imageUrls: urls, publishAt: new Date(at).toISOString(),
     // 바로 올리기는 만들 때부터 집어 둔다 — 5분 예약 실행이 같은 줄을 동시에 집지 않는다
     claimedUntil: inline ? new Date(now.getTime() + INSTAGRAM_LIMITS.leaseMs).toISOString() : null,
-    status: "scheduled", attempts: 0, runId: null, errorCode: null, createdAt: now.toISOString(), publishedAt: null,
+    status: "scheduled", attempts: 0, runId: null, errorCode: null, createdAt: now.toISOString(), publishedAt: null, startedAt: null,
   };
   try { await store.insert(post); } catch { await images.remove(paths); return err(503, "IG_STORE"); }
   if (inline) await startPost(deps, store, post, me);

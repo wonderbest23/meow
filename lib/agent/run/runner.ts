@@ -25,7 +25,7 @@ import { FAIL_KINDS, failLine, hostLookupKind, resolvedKind, type FailKind } fro
 import { groundNumbers, NumberBook, UNCHECKED_NOTE, valuesGrounded } from "./number-guard";
 import { routeFor, routeOrDefault } from "../site-routes";
 import { clickStep, scrollStep, selectStep, typeStep } from "./step-names";
-import { publishButton, publishDone, type PostProgress } from "./prepared-post";
+import { publishButton, publishDone, publishScreen, type PostProgress } from "./prepared-post";
 import { cleanFinishWords, FINISH_FALLBACK } from "./finish-words";
 import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunActivity, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
 
@@ -725,7 +725,7 @@ export class AgentRun {
     const elements = keys || hidden || typed ? read.elements.map((el) => keys?.has(elementKey(el)) || hidden?.has(el) || (typed && (el.kind === "input" || el.kind === "textarea")) ? { ...el, value: "" } : el) : read.elements;
     const observation: Observation = { url, title, text: read.text, elements, focused: read.focused };
     // 올리기를 누른 뒤 — 올라갔다는 글을 화면에서 봤을 때만 '올렸어요'가 된다(prepared-post.ts)
-    if (this.post?.shared && !this.post.confirmed && publishDone(url, read.text)) this.post.confirmed = true;
+    if ((this.post?.shared || this.post?.maybe) && !this.post.confirmed && publishDone(url, read.text)) this.post.confirmed = true;
     // 읽은 화면의 숫자 열쇠를 모은다(가린 칸 값은 이미 비었다) — 맺음 글 · 결과의 숫자는 이 일에서 읽은 화면에 있던 수만 나간다
     this.numbers.add(title); this.numbers.add(read.text);
     for (const el of elements) { this.numbers.add(el.label); this.numbers.add(el.value); }
@@ -879,6 +879,11 @@ export class AgentRun {
         this.lastSignature = signature;
         if (this.repeats > this.limits.maxRepeat) { await this.finish("failed", failLine("repeat_loop")); break; }
 
+        // 준비된 게시물 — 누르기 '전에' 적는다(누르다 오류가 나도 올라갔을 수 있다). 올리기 단추면 다시는 누르지 않고(guard.ts), 사진 · 글이 다 들어간 뒤 만들기 창의 다른 누르기도 '올라갔을 수 있음'
+        if (this.post && this.post.attached && this.post.texted && (action.kind === "click" || action.kind === "key") && publishScreen(observation.url, observation.text)) {
+          if (publishButton(pressTarget(action, observation), observation.url)) this.post.shared = true;
+          else if (action.kind === "click" || pressTarget(action, observation)) this.post.maybe = true;
+        }
         try { await this.execute(action, observation); }
         catch (error) {
           // 이 브라우저에서 못 쓰는 키 — 일을 죽이지 않고 두뇌에게 알린다(같은 화면에서 같은 키만 되풀이하면 위의 되풀이 검사가 멈춘다)
@@ -889,8 +894,6 @@ export class AgentRun {
           await this.finish("failed", error instanceof DeviceGoneError ? failLine("device_gone") : failLine("screen_error")); break;
         }
         if (!this.running()) break;
-        // 준비된 게시물의 올리기 단추를 눌렀다 — 다시는 누르지 않는다(guard.ts). 올라갔는지는 다음 화면에서 본다(observe)
-        if (this.post && !this.post.shared && publishButton(pressTarget(action, observation), observation.url)) this.post.shared = true;
         this.history.push({ by: "agent", action, outcome: "ok" });
         // 두뇌의 걸음이 실행됐다 — 그 뒤로는 새 호스트를 더하지 않는다(기다리기는 아무 데도 가지 않아 빼고 — 넘어가는 중의 느린 화면을 기다릴 수 있게)
         if (action.kind !== "wait") this.hop = null;

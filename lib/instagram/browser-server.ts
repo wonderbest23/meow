@@ -46,14 +46,16 @@ export const browserDeps: BrowserDeps = {
   async start(who, post) {
     const result = await startAgentRun(agentOf(who), { goal: INSTAGRAM_BROWSER_GOAL, startUrl: INSTAGRAM_BROWSER_START }, agentDeps, { post: { photos: post.imageUrls, caption: post.caption } });
     if ("runId" in result.body) return { ok: true, runId: result.body.runId };
-    // 자리가 없거나(429 바쁨) 그 손님의 다른 일이 돌거나(409) 작업 서버가 잠깐 안 닿으면(502 · 503) 다음 차례에 다시
-    return { ok: false, retry: result.status === 409 || result.status === 502 || result.status === 503 || (result.status === 429 && result.body.error.code !== "AGENT_DAILY_LIMIT") };
+    // 502 = 작업 서버의 답을 못 받았다(늦음 · 끊김) — 시작했을 수 있다. 그 밖은 사이트나 작업 서버가 시작하지 않았다고 분명히 답한 것
+    if (result.status === 502) return { ok: false, started: "unknown", retry: false };
+    // 자리가 없거나(429 바쁨) 그 손님의 다른 일이 돌거나(409) 작업 서버가 새 판으로 바뀌는 중(503)이면 다음 차례에 다시
+    return { ok: false, started: "no", retry: result.status === 409 || result.status === 503 || (result.status === 429 && result.body.error.code !== "AGENT_DAILY_LIMIT") };
   },
   async read(who, runId) {
     const read = await readAgentRun(agentOf(who), runId, agentDeps);
     if (!("run" in read.body)) return null;
     const run = read.body.run;
-    return { status: run.status, login: run.request?.reason === "login" || run.handoff?.reason === "login", post: run.post ? { shared: run.post.shared, confirmed: run.post.confirmed } : null };
+    return { status: run.status, login: run.request?.reason === "login" || run.handoff?.reason === "login", post: run.post ? { shared: run.post.shared || run.post.maybe === true, confirmed: run.post.confirmed } : null };
   },
   async stop(who, runId) { await stopAgentRun(agentOf(who), runId, agentDeps); },
   log: (line) => console.warn(line),
