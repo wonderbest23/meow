@@ -10,7 +10,7 @@
  *   내 조건    '내 조건 넣기' 알약 하나 → 펴면 두 칸 줄 입력(칸 높이 44 · 글자 16) + 해당 사항 알약 + 지우기 · 닫기(고르는 순간 바로 — 저장 단추 없음). 카드에는 판정 표(맞아요 파란 기운 · 확인 필요 중립 · 다름 흐린 주의 색) + 이유 한 줄 13
  *   판정 단추  [맞아요 N] [확인 필요 N] [조건 다름 N] 알약(누르는 자리 44 · 줄바꿈) — 누르면 진한 칠(--ui-ink) · 0건은 흐리게, 눌리지 않음
  *   분야 표    카드 맨 앞 — 가는 테 알약 + 타일과 같은 아이콘(--tab-accent) + 묶음 이름 13/700
- *   형광펜     요약의 금액 · 혜택 수와 '대상' 글은 노란 형광펜(--app-marker 바탕 · --app-on-marker 글 — 계획서 금액 형광펜과 같은 색, 두 테마 모두 같은 노랑)
+ *   형광펜     제목 아래 핵심 칩(금액 · 혜택 종류 · 누가)과 요약의 금액 · 혜택 수 · 혜택 낱말은 노란 형광펜(--app-marker 바탕 · --app-on-marker 글 — 계획서 금액 형광펜과 같은 색, 두 테마 모두 같은 노랑)
  * 규칙 시험: scripts/startup-info.test.ts · scripts/rule-startup-match.test.ts
  */
 .section { --startup-tint: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); --startup-tint-line: color-mix(in srgb, var(--ui-blue) 30%, var(--ui-card)); display: grid; min-width: 0; margin-top: 20px; }
@@ -66,9 +66,9 @@
 .title { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }
 .card[data-hero] .title { font-size: 18px; line-height: 24px; }
 .facts { margin: 0; color: var(--ui-sub); font-size: 13px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
-/* '대상' 한 줄 — 대상 글 전체를 형광펜으로(두 줄까지) */
-.target { display: -webkit-box; overflow: hidden; margin: 0; color: var(--ui-ink); font-size: 14px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.targetLabel { color: var(--ui-sub); font-weight: 600; }
+/* 핵심 줄 — 제목 바로 아래 칩 셋까지(금액 · 혜택 종류 · 누가). 노란 형광펜은 이 칩과 요약 속 핵심에만 · 320 에서 줄바꿈 */
+.keyRow { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; }
+.keyChip { display: inline-flex; align-items: center; box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 26px; padding: 2px 8px; border-radius: 6px; background: var(--app-marker); color: var(--app-on-marker); font-size: 14px; font-weight: 700; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
 /* 노란 형광펜 — 계획서 금액 형광펜(globals --app-marker)과 같은 색 */
 .mark { padding: 0 2px; border-radius: 3px; background: var(--app-marker); color: var(--app-on-marker); font-weight: 600; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .summary { display: -webkit-box; overflow: hidden; margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -115,6 +115,12 @@ input.control { padding-right: 12px; }
 .control::placeholder { color: var(--ui-faint); }
 .control:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
 .traits { display: grid; gap: 6px; min-width: 0; }
+/* '더 자세히' — 나이 · 업종 · 사업자 형태 · 소상공인 칸을 펴고 접는다 */
+.profileMore { justify-self: start; display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 44px; margin: -6px 0 -6px -4px; padding: 0 4px; border: 0; background: transparent; color: var(--tab-accent, var(--ui-ink)); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.profileMore svg { flex: none; width: 16px; height: 16px; transition: transform .15s ease; }
+.profileMore[aria-expanded=true] svg { transform: rotate(180deg); }
+.profileMore:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) { .profileMore svg { transition: none; } }
 .traitRow { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .trait { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; margin: 0; padding: 0 14px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 500; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .trait[aria-pressed=true] { border-color: var(--ui-blue); background: var(--startup-tint); color: var(--tab-accent, var(--ui-ink)); font-weight: 600; }

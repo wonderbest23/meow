@@ -100,7 +100,8 @@ const verdict = (n: StartupNotice, p: StartupProfile) => matchNotice(n, p)?.verd
   // 둘 다 — 하나라도 어긋나면 out · 하나라도 모르면 check · 모두 맞아야 fit
   const both: StartupProfile = { region: "서울", stage: "y1" };
   assert.equal(verdict(notice({ region: "부산", stages: pre, stageYears: [] }), both), "out");
-  assert.equal(verdict(notice({ region: "서울", stages: [], stageYears: [] }), both), "check");
+  // 공고에 창업 기간이 없으면 중립(2026-12-19 바뀜 — 예전에는 check: 기업마당 397건이 모두 '창업 단계 확인'이 되어 가르지 못했다 · rule-startup-useful 1)
+  assert.equal(verdict(notice({ region: "서울", stages: [], stageYears: [] }), both), "fit");
   assert.equal(verdict(notice({ region: "전국", stages: ["창업 3년 이내"], stageYears: ["<1", "<2", "<3"] }), both), "fit");
   assert.equal(verdict(notice({ region: "", stages: ["창업 3년 이내"], stageYears: ["<1", "<2", "<3"] }), both), "check");
 
@@ -250,8 +251,8 @@ const serviceChecks = (async () => {
   let seed = 7;
   const words = ["지원", "사업", "기업", "모집", "창업", "기술", "개발", "수출", "판로", "교육", "멘토링", "공간", "입주", "자금", "융자", "보증", "청년", "지역", "혁신", "성장", "도약", "제품", "서비스", "시장", "참여", "선정", "평가", "신청", "접수", "운영"];
   const prose = (n: number) => Array.from({ length: n }, () => { seed = (seed * 1103515245 + 12345) % 2147483648; return words[seed % words.length]; }).join(" ");
-  const kRows = Array.from({ length: STARTUP_NOTICE_MAX / 2 }, (_, i) => ({ pbanc_sn: 175000 + i, biz_pbanc_nm: `2027년 지역 기반 창업 도약 지원사업 참여 기업 모집 공고 ${i}`, pbanc_ntrp_nm: "창업진흥원", supt_regin: "전국", supt_biz_clsfc: "사업화", aply_trgt: "일반기업,대학생,일반인", biz_enyy: "예비창업자,1년미만,2년미만,3년미만,5년미만,7년미만", pbanc_rcpt_bgng_dt: "20261201", pbanc_rcpt_end_dt: "20270115", pbanc_ctnt: prose(120), detl_pg_url: `https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=${175000 + i}`, rcrt_prgs_yn: "Y" }));
-  const bRows = Array.from({ length: STARTUP_NOTICE_MAX / 2 }, (_, i) => ({ pblancId: `PBLN_0000000001${String(i).padStart(5, "0")}`, pblancNm: `[경기] 2027년 중소기업 수출 바우처 지원사업 참여기업 모집 공고 ${i}`, pblancUrl: `/web/lay1/bbs/S1T122C128/AS/74/view.do?pblancId=PBLN_0000000001${String(i).padStart(5, "0")}`, jrsdInsttNm: "경기도", excInsttNm: "경기도경제과학진흥원", reqstBeginEndDe: "20261201 ~ 20270120", bsnsSumryCn: prose(120), pldirSportRealmLclasCodeNm: "수출", trgetNm: "중소기업", hashTags: "수출,경기" }));
+  const kRows = Array.from({ length: STARTUP_NOTICE_MAX / 2 }, (_, i) => ({ pbanc_sn: 175000 + i, biz_pbanc_nm: `2027년 지역 기반 창업 도약 지원사업 참여 기업 모집 공고 ${i}`, pbanc_ntrp_nm: "창업진흥원", supt_regin: "전국", supt_biz_clsfc: "사업화", aply_trgt: "일반기업,대학생,일반인", biz_enyy: "예비창업자,1년미만,2년미만,3년미만,5년미만,7년미만", pbanc_rcpt_bgng_dt: "20261201", pbanc_rcpt_end_dt: "20270115", pbanc_ctnt: `${prose(120)} 기업당 최대 1억 5천만 원`, detl_pg_url: `https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=${175000 + i}`, rcrt_prgs_yn: "Y" }));
+  const bRows = Array.from({ length: STARTUP_NOTICE_MAX / 2 }, (_, i) => ({ pblancId: `PBLN_0000000001${String(i).padStart(5, "0")}`, pblancNm: `[경기] 2027년 중소기업 수출 바우처 지원사업 참여기업 모집 공고 ${i}`, pblancUrl: `/web/lay1/bbs/S1T122C128/AS/74/view.do?pblancId=PBLN_0000000001${String(i).padStart(5, "0")}`, jrsdInsttNm: "경기도", excInsttNm: "경기도경제과학진흥원", reqstBeginEndDe: "20261201 ~ 20270120", bsnsSumryCn: `${prose(120)} 기업당 최대 1억 5천만 원`, pldirSportRealmLclasCodeNm: "수출", trgetNm: "중소기업", hashTags: "수출,경기" }));
   const merged = mergeNotices([parseKStartup({ data: kRows })!, parseBizinfo({ jsonArray: bRows })!], TODAY);
   assert.equal(merged.length, STARTUP_NOTICE_MAX);
   for (const n of merged) assert.ok(n.summary.length <= STARTUP_SUMMARY_MAX);
