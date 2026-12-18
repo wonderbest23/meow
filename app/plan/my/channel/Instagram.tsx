@@ -95,14 +95,15 @@ export function InstagramSend({ say, ig, reload, caption, at, photos, sentId, on
   const [busy, setBusy] = useState<"" | "now" | "later">(""), [sure, setSure] = useState(false), [said, setSaid] = useState("");
   // 내가 보낸 그 글 — 목록(최근 20줄)에 없으면 서버에 그 번호 하나를 묻는다. 있는지 모르는 동안(읽는 중 · 못 읽음)에는 다시 보내기 단추를 내지 않는다(두 번 올라가지 않게)
   const listed = sentId ? ig.posts.find((post) => post.id === sentId) : undefined;
-  const [asked, setAsked] = useState<{ id: string; post: IgPostView | null | undefined } | null>(null);
+  const [asked, setAsked] = useState<{ id: string; ig: IgView; post: IgPostView | null | undefined } | null>(null);
   useEffect(() => {
     if (!sentId || listed) return;
     let live = true;
-    void readInstagramPost(sentId).then((post) => { if (live) setAsked({ id: sentId, post }); });
+    void readInstagramPost(sentId).then((post) => { if (live) setAsked({ id: sentId, ig, post }); });
     return () => { live = false; };
   }, [sentId, listed, ig]);
-  const one = sentId && asked?.id === sentId ? asked.post : undefined;
+  // 목록을 다시 읽으면(ig 가 새것) 앞서 받은 답은 버린다 — 다시 묻는 동안은 모르는 것이다
+  const one = sentId && asked?.id === sentId && asked.ig === ig ? asked.post : undefined;
   const { sent, failed, unknown } = igSendView(sentId, listed, one), found = sent ?? failed;
   if (!ig.account) return <section className={styles.ig} data-ig-send="open">
     <p className={styles.note}>{say(ig.ready ? (ig.via === "browser" ? "channel.ig.b.connect.line" : "channel.ig.connect.line") : "channel.ig.err.notReady")}</p>

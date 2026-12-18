@@ -155,6 +155,12 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
     // 사진을 못 받았다는 답(502 post_files)은 '시작하지 않았다'가 분명하다 — 답을 못 받은 502 와 다른 이름
     const noFiles = await startAgentRun(OPERATOR, GOAL, world({ startStatus: 502, startBody: { error: "post_files" } }).deps, { post: POST });
     assert.equal(noFiles.status, 503); assert.equal(code(noFiles), "AGENT_POST_FILES");
+    // 작업 서버가 준비된 게시물을 알아들었다는 표시(post:true)가 없으면 멈추고 시작 안 함 — 예전 판이 자유 과제로 돌리지 않게
+    const oldRunner = world();
+    const old = await startAgentRun(OPERATOR, GOAL, oldRunner.deps, { post: POST });
+    assert.equal(old.status, 503);
+    assert.ok(oldRunner.calls.some((call) => /\/runs\/run-1\/stop$/.test(call.url)), "시작된 일을 멈춘다");
+    assert.equal((await startAgentRun(OPERATOR, GOAL, world({ startStatus: 200, startBody: { runId: "run-new-1", post: true } }).deps, { post: POST })).status, 200);
     const plainWorld = world();
     await startAgentRun(OPERATOR, { ...GOAL, post: POST }, plainWorld.deps);
     assert.equal("post" in (plainWorld.calls.at(-1)?.body as object), false, "손님 몸통의 post 는 작업 서버로 가지 않는다");

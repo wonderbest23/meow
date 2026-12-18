@@ -880,8 +880,9 @@ export class AgentRun {
         if (this.repeats > this.limits.maxRepeat) { await this.finish("failed", failLine("repeat_loop")); break; }
 
         // 준비된 게시물 — 누르기 '전에' 적는다(누르다 오류가 나도 올라갔을 수 있다). 올리기 단추면 다시는 누르지 않고(guard.ts), 사진 · 글이 다 들어간 뒤 만들기 창의 다른 누르기도 '올라갔을 수 있음'
-        if (this.post && this.post.attached && this.post.texted && (action.kind === "click" || action.kind === "key") && publishScreen(observation.url, observation.text)) {
-          if (publishButton(pressTarget(action, observation), observation.url)) this.post.shared = true;
+        if (this.post && this.post.attached && this.post.texted && (action.kind === "click" || action.kind === "key")) {
+          // 올리기 단추 판정은 만들기 창에서만 — 그 밖의 누르기는 화면 글 판정과 상관없이 '올라갔을 수 있음'(창 제목 글이 바뀌어도 실패로 닫지 않는다)
+          if (publishScreen(observation.url, observation.text) && publishButton(pressTarget(action, observation), observation.url)) this.post.shared = true;
           else if (action.kind === "click" || pressTarget(action, observation)) this.post.maybe = true;
         }
         try { await this.execute(action, observation); }

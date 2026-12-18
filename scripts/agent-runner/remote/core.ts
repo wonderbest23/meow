@@ -735,7 +735,8 @@ export class RunnerCore {
       live.wallTimer = this.schedule(() => { void live.run.stop(failLine("too_long")); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
       this.deps.log(`run start run=${id} ${learn ? "learn=demo" : `${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}`}${connect || learn ? "" : ` autonomy=${autonomy}`}${device ? " where=device" : ""}`);
       void live.run.start();
-      return { status: 200, body: { runId: id, ...(saveOff ? { saveOff: true } : {}) } };
+      // post:true — 준비된 게시물을 알아듣고 그 길로 시작했다는 표시(웹 서버가 이 표시 없이는 멈춘다 — 예전 판이 자유 과제로 돌리지 않게)
+      return { status: 200, body: { runId: id, ...(saveOff ? { saveOff: true } : {}), ...(postFiles ? { post: true } : {}) } };
     } catch {
       this.slots.delete(id); this.live.delete(id); meter.end();
       this.wakeDrain();

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ephemeralKeyRing } from "../lib/agent/vault-sealed/crypto";
 import { INSTAGRAM, INSTAGRAM_LIMITS, INSTAGRAM_PENDING_COOKIE, INSTAGRAM_SCOPES } from "../lib/instagram/config";
 import { FAKE_INSTAGRAM_CLIENT, FAKE_INSTAGRAM_ENDS, fakeInstagram } from "../lib/instagram/fake";
-import { cancelInstagramPost, createInstagramPost, disconnectInstagram, finishInstagramConnect, instagramState, jpegSize, photoProblem, postView, removeOwnerInstagram, startInstagramConnect, sweepInstagram, type IgIdentity, type InstagramDeps } from "../lib/instagram/service";
+import { cancelInstagramPost, createInstagramPost, readInstagramPostOne, disconnectInstagram, finishInstagramConnect, instagramState, jpegSize, photoProblem, postView, removeOwnerInstagram, startInstagramConnect, sweepInstagram, type IgIdentity, type InstagramDeps } from "../lib/instagram/service";
 import { MemoryInstagramStore, type IgPost } from "../lib/instagram/store";
 import { IG_STATE_KEYS } from "../lib/channel/instagram-view";
 import { CATALOGS, t } from "../lib/i18n";
@@ -163,6 +163,24 @@ for (const env of [{}, { INSTAGRAM_PUBLISH_ENABLED: "0" }, { INSTAGRAM_PUBLISH_E
   assert.equal(code(await createInstagramPost(OTHER, { caption: "", when: null, photos: [jpeg(1080, 1350)] }, w.deps)), "IG_NOT_CONNECTED");
   assert.equal(w.kept.size, 0, "거절한 글의 사진은 보관소에 가지 않는다");
   assert.equal(w.fake.published.length, 0);
+}
+
+// (5-1) 글 번호 — 화면이 정한 같은 번호는 한 번만 받는다(답을 못 받은 화면이 다시 보내도 글은 하나) · 글 하나 읽기는 내 것만
+{
+  const ID = "11111111-2222-4333-8444-555555555555";
+  const w = await world(); await w.connect();
+  const input = () => ({ id: ID, caption: "글", when: null, photos: [jpeg(1080, 1350)] });
+  const first = await createInstagramPost(ME, input(), w.deps);
+  assert.equal(first.status, 200); assert.equal((first.body as { post: { id: string } }).post.id, ID);
+  const again = await createInstagramPost(ME, input(), w.deps);
+  assert.equal(again.status, 200); assert.equal((again.body as { post: { id: string } }).post.id, ID);
+  assert.equal(w.fake.published.length, 1, "같은 번호는 한 번만 올라간다");
+  assert.equal((await createInstagramPost(ME, { ...input(), id: "../x" }, w.deps)).status, 400);
+  assert.equal((await readInstagramPostOne(ME, ID, w.deps)).status, 200);
+  assert.equal((await readInstagramPostOne(OTHER, ID, w.deps)).status, 404);
+  assert.equal((await readInstagramPostOne(ME, "22222222-2222-4333-8444-555555555555", w.deps)).status, 404);
+  const route = readFileSync(join(process.cwd(), "app/api/instagram/posts/[id]/route.ts"), "utf8");
+  assert.match(route, /readBrowserPost\(.*\) : await readInstagramPostOne\(/, "글 하나 읽기는 두 길 모두");
 }
 
 // (5) 한 번만 올라간다 · (6) 올라간 뒤에만 · (8) 남기지 않는다

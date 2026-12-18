@@ -173,11 +173,24 @@ export function photoProblem(bytes: Uint8Array): "IG_PHOTO_TYPE" | "IG_PHOTO_BIG
 }
 
 /** 올리기 · 예약 — when 이 없거나 곧이면 바로(화면이 기다리는 동안 끝까지 해 본다), 나중이면 그때 예약 실행이 올린다 */
-export async function createInstagramPost(identity: IgIdentity | null, input: { caption: string; when: number | null; photos: Uint8Array[] }, deps: InstagramDeps): Promise<IgResult<{ post: IgPostView }>> {
+/** 글 하나 읽기 — 화면이 '내가 보낸 그 글'이 서버에 있는지 확인한다. 없으면 404 NOT_FOUND */
+export async function readInstagramPostOne(identity: IgIdentity | null, id: unknown, deps: InstagramDeps): Promise<IgResult<{ post: IgPostView }>> {
+  const gate = instagramGate(identity, deps);
+  if (!gate.ok) return gate.result;
+  if (typeof id !== "string" || !POST_ID.test(id)) return err(404, "NOT_FOUND");
+  const post = await gate.store.post(gate.identity.ownerHash, id);
+  return post ? { status: 200, body: { post: postView(post, deps.now()) } } : err(404, "NOT_FOUND");
+}
+
+/** id: 화면이 보내기 전에 정한 글 번호 — 같은 번호는 한 번만 받는다(답을 못 받은 화면이 다시 보내도 글은 하나) */
+export async function createInstagramPost(identity: IgIdentity | null, input: { id?: string | null; caption: string; when: number | null; photos: Uint8Array[] }, deps: InstagramDeps): Promise<IgResult<{ post: IgPostView }>> {
   const gate = instagramGate(identity, deps);
   if (!gate.ok) return gate.result;
   const { store, identity: who } = gate, now = deps.now(), images = deps.images(), ring = await deps.keyRing().catch(() => null);
   if (!images || !ring) return err(503, "IG_NOT_READY");
+  if (input.id != null && !POST_ID.test(input.id)) return err(400, "IG_ID");
+  const before = input.id ? await store.post(who.ownerHash, input.id) : null;
+  if (before) return { status: 200, body: { post: postView(before, now) } };
   const account = await store.account(who.ownerHash);
   if (!account) return err(409, "IG_NOT_CONNECTED");
   if (account.needsReconnect || Date.parse(account.tokenExpiresAt) <= now.getTime()) return err(409, "IG_RECONNECT");
@@ -204,14 +217,19 @@ export async function createInstagramPost(identity: IgIdentity | null, input: { 
   }
   const inline = at <= now.getTime();
   const post: IgPost = {
-    id: uuid(), ownerHash: who.ownerHash, accountId: account.id, caption, imagePaths: paths, imageUrls: urls, publishAt: new Date(at).toISOString(),
+    id: input.id ?? uuid(), ownerHash: who.ownerHash, accountId: account.id, caption, imagePaths: paths, imageUrls: urls, publishAt: new Date(at).toISOString(),
     // 바로 올리기는 만들 때부터 집어 둔다 — 5분 예약 실행이 같은 줄을 동시에 집지 않는다
     claimedUntil: inline ? new Date(now.getTime() + INSTAGRAM_LIMITS.leaseMs).toISOString() : null,
     status: "scheduled", attempts: 0, containerId: null, childIds: [], mediaId: null, permalink: null, errorCode: null, createdAt: now.toISOString(), publishedAt: null,
   };
-  try { await store.insertPost(post); } catch { await images.remove(paths); return err(503, "IG_STORE"); }
+  try { await store.insertPost(post); } catch {
+    await images.remove(paths);
+    // 같은 번호가 그 사이에 들어왔다 — 먼저 들어온 줄로 답한다(다시 올리지 않는다)
+    const first = await store.post(who.ownerHash, post.id).catch(() => null);
+    return first ? { status: 200, body: { post: postView(first, deps.now()) } } : err(503, "IG_STORE");
+  }
   if (inline) await publishPost(deps, store, ring, post, INSTAGRAM_LIMITS.inlineChecks);
-  return { status: 200, body: { post: postView(await store.post(who.ownerHash, post.id) ?? post, deps.now()) } };
+  return { status: 200, body: { post: postView(await store.post(who.ownerHash, post.id).catch(() => null) ?? post, deps.now()) } };
 }
 
 /** 예약 취소 — 아직 올리지 않은 글만. 올리는 중(집힌 줄)은 취소하지 않는다(반쯤 올라간 글을 지웠다고 말하지 않는다) */

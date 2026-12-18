@@ -61,7 +61,7 @@ export class MemoryInstagramStore implements InstagramStore {
   async accountsToRefresh(expiresBefore: Date, refreshedBefore: Date, limit: number) {
     return [...this.accounts.values()].filter((row) => !row.needsReconnect && Date.parse(row.tokenExpiresAt) < expiresBefore.getTime() && Date.parse(row.refreshedAt) < refreshedBefore.getTime()).slice(0, limit).map(clone);
   }
-  async insertPost(post: IgPost) { this.rows.set(post.id, clone(post)); }
+  async insertPost(post: IgPost) { if (this.rows.has(post.id)) throw new Error("duplicate"); this.rows.set(post.id, clone(post)); }
   async posts(ownerHash: string, limit: number) { return [...this.rows.values()].filter((row) => row.ownerHash === ownerHash).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit).map(clone); }
   async post(ownerHash: string, id: string) { const found = this.rows.get(id); return found && found.ownerHash === ownerHash ? clone(found) : null; }
   async duePosts(now: Date, limit: number) {
