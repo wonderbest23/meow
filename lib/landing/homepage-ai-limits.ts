@@ -8,7 +8,8 @@ import { isEditorPreviewAccount } from "./editor-preview";
  * 가격표 값이 0 이하(닫힘)면 운영자도 닫힌다. 모두에게 열기 스위치와는 무관하다(돈이 드는 한도는 운영자만).
  * 규칙 시험: scripts/homepage-ai-operator-limit.test.ts
  */
-export const HOMEPAGE_AI_OPERATOR_DAILY_LIMIT = 100;
+/* 하루 전체 합계(시안 60 · 사진 150)보다 한참 작게 — 운영자 시험이 손님 몫을 다 쓰지 않게(독립 대조 2026-12-18) */
+export const HOMEPAGE_AI_OPERATOR_DAILY_LIMIT = 20;
 
 export function homepageAiAccountLimit(base: number, who: { email?: string | null } | null | undefined): number {
   if (base <= 0) return base;

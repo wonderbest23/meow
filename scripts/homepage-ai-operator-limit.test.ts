@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { memoryDailyUsageStore, reserveDailyUsage, type DailyUsageKind } from "../lib/daily-usage";
 import { HOMEPAGE_AI_DRAFTS_DAILY_LIMIT, HOMEPAGE_AI_DRAFTS_DAILY_TOTAL, HOMEPAGE_AI_FILL_DAILY_LIMIT, HOMEPAGE_AI_PHOTOS_DAILY_LIMIT } from "../lib/payments/domain";
 import { homepageAiAccountLimit, HOMEPAGE_AI_OPERATOR_DAILY_LIMIT } from "../lib/landing/homepage-ai-limits";
+import { HOMEPAGE_AI_PHOTOS_DAILY_TOTAL_DEFAULT } from "../lib/landing/ai-photos-config";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const ENV = { HOMEPAGE_EDITOR_PREVIEW_EMAILS: "operator@example.test" };
@@ -33,7 +34,9 @@ async function main() {
       assert.ok(HOMEPAGE_AI_OPERATOR_DAILY_LIMIT > base * 5, `${kind}: 운영자 값은 손님 값보다 넉넉하다`);
       assert.equal(homepageAiAccountLimit(0, operator), 0, `${kind}: 가격표 값이 0(닫힘)이면 운영자도 0`);
     }
-    assert.ok(Number.isInteger(HOMEPAGE_AI_OPERATOR_DAILY_LIMIT) && HOMEPAGE_AI_OPERATOR_DAILY_LIMIT < 1000, "운영자 값도 끝이 있는 숫자(무한이 아님)");
+    assert.ok(Number.isInteger(HOMEPAGE_AI_OPERATOR_DAILY_LIMIT), "운영자 값도 끝이 있는 숫자(무한이 아님)");
+    assert.ok(HOMEPAGE_AI_OPERATOR_DAILY_LIMIT * 2 <= HOMEPAGE_AI_DRAFTS_DAILY_TOTAL, "운영자 값은 시안 하루 전체 합계의 절반 이하 — 운영자 시험이 손님 몫을 다 쓰지 않는다");
+    assert.ok(HOMEPAGE_AI_OPERATOR_DAILY_LIMIT * 2 <= HOMEPAGE_AI_PHOTOS_DAILY_TOTAL_DEFAULT, "운영자 값은 사진 하루 전체 합계의 절반 이하");
 
     // b) 손님은 그대로 막히고 운영자는 넘어도 통과
     for (const { kind, base } of KINDS) {
