@@ -132,7 +132,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/character", why: "AI 캐릭터 꾸미기 · 놀이 — AI 를 부르지 않는다" },
   { path: "/api/agent/runs/[id]", why: "대행 상태 읽기(GET)" },
   { path: "/api/agent/runs/[id]/stop", why: "대행 멈추기 — AI 없음" },
-  { path: "/api/instagram/posts/[id]", why: "인스타그램 예약 취소(저장소 · 사진 보관소만) — AI 없음" },
+  { path: "/api/instagram/posts/[id]", why: "인스타그램 글 하나 읽기 · 예약 취소(저장소 · 사진 보관소만) — AI 없음" },
   { path: "/api/agent/runs/[id]/token", why: "화면 보기 열쇠 — AI 없음" },
   { path: "/api/agent/runs/[id]/event", why: "작업 서버 → 사이트 상태 알림(서버끼리, x-agent-key) — 손님 브라우저 요청이 아니라 동의 쿠키가 없고 AI 를 부르지 않는다. 막으면 작업 알림 메일이 끊긴다. 철회한 계정의 작업은 철회할 때 멈춘다" },
   { path: "/api/consent/ai", why: "동의 · 철회 자체 — AI 를 부르지 않는다(철회 때 대행 작업을 멈추려고 같은 파일의 stopAgentRun 을 가져올 뿐)" },

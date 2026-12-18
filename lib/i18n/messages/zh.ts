@@ -113,6 +113,7 @@ export const zh: Catalog = {
   "channel.ig.err.missed": "没能在定好的时间发布,已停止。请重新发送。",
   "channel.ig.err.sending": "正在发布中,无法取消。",
   "channel.ig.err.failed": "未能发布,请稍后再试。",
+  "channel.ig.checking": "正在确认是否已发送，请稍后再打开。",
   "channel.ig.b.connected": "已连接 Instagram",
   "channel.ig.b.connect.line": "只需登录一次 Instagram，就可以在这里直接发布或定好日期。",
   "channel.ig.b.send.line": "将发布到已连接的 Instagram 账号 · 发布日 {when}",

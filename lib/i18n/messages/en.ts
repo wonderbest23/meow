@@ -113,6 +113,7 @@ export const en: Catalog = {
   "channel.ig.err.missed": "It couldn't go up at the set time, so it stopped. Please send it again.",
   "channel.ig.err.sending": "It's going up right now and can't be canceled.",
   "channel.ig.err.failed": "Couldn't post. Please try again shortly.",
+  "channel.ig.checking": "Checking whether it went through. Please open this again shortly.",
   "channel.ig.b.connected": "Instagram connected",
   "channel.ig.b.connect.line": "Just log in to Instagram once, then post right here or pick a date.",
   "channel.ig.b.send.line": "Goes to your connected Instagram account · date {when}",

@@ -120,11 +120,27 @@ async function settlePost(deps: BrowserDeps, store: IgBrowserStore, post: IgBrow
   await close(deps, store, post, { status: "failed", errorCode: shared ? "IG_UNSURE" : run.status === "needs_human" && run.login ? "IG_RECONNECT" : "IG_FAILED" });
 }
 
-export async function createBrowserPost(who: IgWho | null, input: { caption: string; when: number | null; photos: Uint8Array[] }, deps: BrowserDeps): Promise<IgResult<{ post: IgPostView }>> {
+/** 글 하나 읽기 — 화면이 '내가 보낸 그 글'이 서버에 있는지 확인한다(목록 20줄 밖으로 밀린 글 · 답을 못 받은 보내기). 없으면 404 */
+export async function readBrowserPost(who: IgWho | null, id: unknown, deps: BrowserDeps): Promise<IgResult<{ post: IgPostView }>> {
+  const gate = browserGate(who, deps);
+  if (!gate.ok) return gate.result;
+  if (typeof id !== "string" || !POST_ID.test(id)) return err(404, "NOT_FOUND");
+  const post = await gate.store.post(gate.who.ownerHash, id);
+  return post ? { status: 200, body: { post: browserPostView(post, deps.now()) } } : err(404, "NOT_FOUND");
+}
+
+/**
+ * id: 화면이 보내기 전에 정한 글 번호 — 같은 번호는 한 번만 받는다. 답을 못 받은 화면이 다시 보내도(앱이 뒤로 감 · 망 끊김 · 늦게 닿은 요청) 줄은 하나고 서버 브라우저도 한 번이다.
+ */
+export async function createBrowserPost(who: IgWho | null, input: { id?: string | null; caption: string; when: number | null; photos: Uint8Array[] }, deps: BrowserDeps): Promise<IgResult<{ post: IgPostView }>> {
   const gate = browserGate(who, deps);
   if (!gate.ok) return gate.result;
   const { store, who: me } = gate, now = deps.now(), images = deps.images();
   if (!images) return err(503, "IG_NOT_READY");
+  if (input.id != null && !POST_ID.test(input.id)) return err(400, "IG_ID");
+  // 이미 받은 번호 — 새로 만들지 않고 그 글의 상태로 답한다
+  const before = input.id ? await store.post(me.ownerHash, input.id) : null;
+  if (before) return { status: 200, body: { post: browserPostView(before, now) } };
   const link = await deps.connection(me).catch(() => null);
   if (!link) return err(503, "IG_NOT_READY");
   if (!link.connected) return err(409, "IG_NOT_CONNECTED");
@@ -150,15 +166,20 @@ export async function createBrowserPost(who: IgWho | null, input: { caption: str
   }
   const inline = at <= now.getTime();
   const post: IgBrowserPost = {
-    id: crypto.randomUUID(), ownerHash: me.ownerHash, userId: me.userId, caption, imagePaths: paths, imageUrls: urls, publishAt: new Date(at).toISOString(),
+    id: input.id ?? crypto.randomUUID(), ownerHash: me.ownerHash, userId: me.userId, caption, imagePaths: paths, imageUrls: urls, publishAt: new Date(at).toISOString(),
     // 바로 올리기는 만들 때부터 집어 둔다 — 5분 예약 실행이 같은 줄을 동시에 집지 않는다
     claimedUntil: inline ? new Date(now.getTime() + INSTAGRAM_LIMITS.leaseMs).toISOString() : null,
     status: "scheduled", attempts: 0, runId: null, errorCode: null, createdAt: now.toISOString(), publishedAt: null, startedAt: null,
   };
-  try { await store.insert(post); } catch { await images.remove(paths); return err(503, "IG_STORE"); }
+  try { await store.insert(post); } catch {
+    await images.remove(paths);
+    // 같은 번호가 그 사이에 들어왔다(두 번 눌림 · 다시 보냄) — 먼저 들어온 줄로 답한다. 남의 번호였거나 저장소가 안 되면 실패
+    const first = await store.post(me.ownerHash, post.id).catch(() => null);
+    return first ? { status: 200, body: { post: browserPostView(first, deps.now()) } } : err(503, "IG_STORE");
+  }
   // 줄을 만든 뒤의 오류는 손님에게 실패로 답하지 않는다 — 서버 브라우저가 이미 돌고 있을 수 있다(실패로 보이면 다시 눌러 두 번 올라간다). 줄의 상태 그대로 답한다
   if (inline) await startPost(deps, store, post, me).catch(() => deps.log?.(`[instagram-browser] start step failed post=${post.id}`));
-  return { status: 200, body: { post: browserPostView(await store.post(me.ownerHash, post.id) ?? post, deps.now()) } };
+  return { status: 200, body: { post: browserPostView(await store.post(me.ownerHash, post.id).catch(() => null) ?? { ...post, status: inline ? "running" : "scheduled" }, deps.now()) } };
 }
 
 /** 예약 취소 — 아직 시작하지 않은 글만. 사진도 지운다 */

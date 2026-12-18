@@ -117,6 +117,7 @@ export const ko = {
   "channel.ig.err.missed": "정한 때에 올리지 못해 멈췄어요. 다시 보내 주세요.",
   "channel.ig.err.sending": "지금 올리는 중이라 취소할 수 없어요.",
   "channel.ig.err.failed": "올리지 못했어요. 잠시 뒤 다시 해 주세요.",
+  "channel.ig.checking": "보냈는지 확인하는 중이에요. 잠시 뒤 다시 열어 주세요.",
   "channel.ig.b.connected": "인스타그램 연결됨",
   "channel.ig.b.connect.line": "인스타그램에 로그인만 해 두면 여기서 바로 올리거나 날짜를 정해 둘 수 있어요.",
   "channel.ig.b.send.line": "연결한 인스타그램 계정에 올라가요 · 올릴 날 {when}",

@@ -7,10 +7,10 @@ import { POST_LIMITS, PUBLISH_SITES, publishButton, publishDone, type PostProgre
 import { customTools, postTools, POST_RULES } from "../lib/agent/run/claude-brain";
 import type { AgentAction, Brain, BrainInput, BrowserDriver, Observation, ScreenElement, ScreenRead } from "../lib/agent/run/types";
 import { cleanPost } from "./agent-runner/remote/core";
-import { browserPostView, browserState, cancelBrowserPost, createBrowserPost, sweepBrowserPosts, type BrowserDeps, type IgRunView, type IgWho } from "../lib/instagram/browser";
+import { browserPostView, browserState, cancelBrowserPost, createBrowserPost, readBrowserPost, sweepBrowserPosts, type BrowserDeps, type IgRunView, type IgWho } from "../lib/instagram/browser";
 import { MemoryIgBrowserStore } from "../lib/instagram/browser-store";
 import { INSTAGRAM_LIMITS } from "../lib/instagram/config";
-import { IG_ERROR_KEYS, IG_STATE_KEYS } from "../lib/channel/instagram-view";
+import { IG_ERROR_KEYS, IG_STATE_KEYS, igSendView, readInstagramPost, sendInstagram } from "../lib/channel/instagram-view";
 import { AI_CONSENT_ROUTES } from "../lib/consent/ai-routes";
 import { CATALOGS, t } from "../lib/i18n";
 import { MIGRATION_CHECKS } from "../lib/schema-readiness";
@@ -321,7 +321,9 @@ async function main() {
     for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) assert.notEqual(t(locale, "channel.ig.state.unsure"), t(locale, "channel.ig.state.failed"));
     assert.equal(browserPostView({ ...row, errorCode: "IG_FAILED" }, w.deps.now()).state, "failed");
     const screen = read("app/plan/my/channel/Instagram.tsx");
-    assert.match(screen, /const sent = sentId \? ig\.posts\.find\(\(post\) => post\.id === sentId && post\.state !== "failed"\)/, "보낸 글이 failed 가 아니면(unsure 포함) 단추 대신 그 글의 상태");
+    assert.match(screen, /igSendView\(sentId, listed, one\)/, "화면은 표 한 곳으로 정한다");
+    assert.equal(igSendView(view.id, view, undefined).buttons, false, "확인하지 못한 글에는 다시 보내기 단추가 없다");
+    assert.equal(igSendView(view.id, { ...view, state: "failed" }, undefined).buttons, true);
     // 줄을 만든 뒤의 오류는 실패로 답하지 않는다(다시 눌러 두 번 올라가지 않게)
     const wErr = world(), updateErr = wErr.store.update.bind(wErr.store);
     wErr.store.update = async (id, patch) => { if (patch.runId) throw new Error("db down"); return updateErr(id, patch); };
@@ -407,6 +409,60 @@ async function main() {
   assert.doesNotMatch(read("app/api/agent/runs/route.ts"), /post:/);
   // 화면은 서버가 준 상태만 글로 바꾼다
   assert.match(read("app/plan/my/channel/Instagram.tsx"), /ig\.via === "browser"/);
+  /* (12) 글 번호 — 화면이 보내기 전에 정하고, 서버는 같은 번호를 한 번만 받는다. 답을 못 받은 화면은 실패라고 하지 않고 단추도 내지 않는다 */
+  {
+    const ID = "11111111-2222-4333-8444-555555555555";
+    const w = world();
+    const input = () => ({ id: ID, caption: "튤립 들어왔어요", when: null, photos: [jpeg(1080, 1350)] });
+    const a = postOf(await createBrowserPost(ME, input(), w.deps));
+    assert.equal(a.id, ID); assert.equal(w.knobs.starts.length, 1);
+    // 같은 번호로 다시 보냄(답을 못 받은 화면 · 두 번 눌림) — 줄 하나, 서버 브라우저 한 번
+    const b = postOf(await createBrowserPost(ME, input(), w.deps));
+    assert.equal(b.id, ID); assert.equal(w.knobs.starts.length, 1); assert.equal((await w.store.posts(ME.ownerHash, 20)).length, 1);
+    // 동시에 둘 — 그래도 하나
+    const w2 = world();
+    const both = await Promise.all([createBrowserPost(ME, input(), w2.deps), createBrowserPost(ME, input(), w2.deps)]);
+    for (const one of both) assert.equal(postOf(one).id, ID);
+    assert.equal(w2.knobs.starts.length, 1); assert.equal((await w2.store.posts(ME.ownerHash, 20)).length, 1);
+    // 번호 모양이 아니면 받지 않는다 · 남의 번호로는 남의 글이 보이지 않는다
+    assert.equal((await createBrowserPost(ME, { ...input(), id: "../x" }, w.deps)).status, 400);
+    const OTHER: IgWho = { ...ME, ownerHash: "owner-other" };
+    assert.equal((await readBrowserPost(OTHER, ID, w.deps)).status, 404);
+    assert.equal((await readBrowserPost(ME, ID, w.deps)).status, 200);
+    assert.equal((await readBrowserPost(ME, "22222222-2222-4333-8444-555555555555", w.deps)).status, 404);
+    // 줄을 만들고 시작한 뒤 다시 읽기가 안 돼도 실패로 답하지 않는다
+    const w3 = world(), post3 = w3.store.post.bind(w3.store); let reads = 0;
+    w3.store.post = async (owner, id) => { reads += 1; if (reads > 1) throw new Error("db down"); return post3(owner, id); };
+    assert.equal(postOf(await createBrowserPost(ME, input(), w3.deps)).state, "sending");
+
+    // 화면 쪽: 서버가 까닭을 적어 거절한 답만 '받지 않았다' — 그 밖(5xx · 끊김 · 글이 아닌 답)은 모른다
+    const answer = (status: number, body: unknown) => (async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status })) as unknown as typeof fetch;
+    const draft = { id: ID, caption: "글", when: null, photos: [] as Blob[] };
+    assert.deepEqual(await sendInstagram(draft, answer(400, { error: { code: "IG_PHOTO_COUNT" } })), { ok: false, code: "IG_PHOTO_COUNT", unknown: false });
+    for (const lost of [answer(500, { error: { code: "INTERNAL" } }), answer(502, "<html>bad gateway</html>"), answer(524, ""), answer(200, {}), (async () => { throw new Error("offline"); }) as unknown as typeof fetch]) {
+      const done = await sendInstagram(draft, lost);
+      assert.equal(done.ok, false); assert.equal(!done.ok && done.unknown, true);
+    }
+    let sentForm: FormData | undefined;
+    await sendInstagram(draft, (async (_url: unknown, init?: RequestInit) => { sentForm = init?.body as FormData; return new Response(JSON.stringify({ post: a }), { status: 200 }); }) as unknown as typeof fetch);
+    assert.equal(sentForm?.get("id"), ID, "보내는 몸통에 글 번호가 있다");
+    assert.equal(await readInstagramPost(ID, answer(404, { error: { code: "NOT_FOUND" } })), null);
+    assert.equal(await readInstagramPost(ID, answer(404, "<html>not found</html>")), undefined, "서버의 답이 아닌 404 는 '없다'가 아니다");
+    assert.equal(await readInstagramPost(ID, answer(500, {})), undefined);
+    assert.equal((await readInstagramPost(ID, answer(200, { post: a })))?.id, ID);
+    // 화면 표: 있는지 모르는 동안에는 단추 없음 · 서버가 없다고 한 때만 단추
+    assert.deepEqual([igSendView(ID, undefined, undefined).buttons, igSendView(ID, undefined, undefined).unknown], [false, true]);
+    assert.equal(igSendView(ID, undefined, null).buttons, true);
+    assert.equal(igSendView(ID, undefined, a).buttons, false, "목록 20줄 밖의 글도 번호로 찾으면 단추 없음");
+    assert.equal(igSendView(undefined, undefined, undefined).buttons, true);
+    for (const state of ["scheduled", "sending", "published", "unsure"] as const) assert.equal(igSendView(ID, { ...a, state }, undefined).buttons, false, state);
+    const screen = read("app/plan/my/channel/Instagram.tsx");
+    assert.match(screen, /onSent\(id\);\s*\n\s*const done = await sendInstagram\(\{ id,/, "번호를 이 기기에 적은 뒤에 보낸다");
+    assert.match(screen, /if \(!done\.ok && !done\.unknown\) \{ onSent\(undefined\)/, "번호를 지우는 것은 서버가 거절한 때만");
+    assert.match(read("app/api/instagram/posts/route.ts"), /form\.get\("id"\)/);
+    // 작업 서버가 새 판으로 바뀌는 중(시작 안 함이 분명) — '확인하지 못함'이 아니라 다시 해 봄
+    assert.match(read("lib/instagram/browser-server.ts"), /AGENT_RUNNER_RESTARTING"\) return \{ ok: false, started: "no", retry: true \}/);
+  }
   console.log("rule-prepared-post: ok");
 }
 main().catch((error) => { console.error(error); process.exit(1); });

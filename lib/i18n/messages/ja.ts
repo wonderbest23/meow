@@ -113,6 +113,7 @@ export const ja: Catalog = {
   "channel.ig.err.missed": "決めた時刻に投稿できず、止まりました。もう一度送ってください。",
   "channel.ig.err.sending": "いま投稿中のため取り消せません。",
   "channel.ig.err.failed": "投稿できませんでした。しばらくしてからもう一度お試しください。",
+  "channel.ig.checking": "送れたか確認しています。少ししてからもう一度開いてください。",
   "channel.ig.b.connected": "Instagram 連携済み",
   "channel.ig.b.connect.line": "Instagram に一度ログインしておけば、ここからすぐ投稿したり日付を決めたりできます。",
   "channel.ig.b.send.line": "連携した Instagram アカウントに投稿されます · 投稿日 {when}",

@@ -27,6 +27,17 @@ export const IG_ERROR_KEYS: Record<string, MessageKey> = {
   IG_CAPTION_LONG: "channel.ig.err.caption", IG_WHEN_PAST: "channel.ig.err.past", IG_WHEN_FAR: "channel.ig.err.far", IG_WHEN: "channel.ig.err.past", IG_MISSED: "channel.ig.err.missed", IG_SENDING: "channel.ig.err.sending",
 };
 export const igErrorKey = (code: string | null | undefined): MessageKey => (code && IG_ERROR_KEYS[code]) || "channel.ig.err.failed";
+/**
+ * 글과 올릴 날 화면이 무엇을 보일지 — 한 곳에서 정한다(규칙 시험 scripts/rule-prepared-post.test.ts 12).
+ * sentId: 이 기기가 보내기 전에 적어 둔 글 번호 · listed: 목록에서 찾은 그 글 · one: 서버에 그 번호 하나를 물은 답(글 · null = 서버가 없다고 답함 · undefined = 아직 모름)
+ * buttons(올리기 · 예약 단추)는 그 글이 서버에 없다고 확인됐거나 '올리지 못했어요'(failed)로 끝난 때만 — 보내는 중 · 올림 · 확인하지 못함 · 있는지 모름에는 내지 않는다(두 번 올라가지 않게)
+ */
+export function igSendView(sentId: string | undefined, listed: IgPostView | undefined, one: IgPostView | null | undefined): { sent: IgPostView | undefined; failed: IgPostView | undefined; unknown: boolean; buttons: boolean } {
+  const found = sentId ? listed ?? (one || undefined) : undefined;
+  const sent = found && found.state !== "failed" ? found : undefined, failed = found && found.state === "failed" ? found : undefined;
+  const unknown = Boolean(sentId) && !found && one !== null;
+  return { sent, failed, unknown, buttons: !sent && !unknown };
+}
 export const INSTAGRAM_CONNECT_HREF = "/api/instagram/connect";
 /** 브라우저 제어 길의 연결 — 앱 연결 화면(로그인 카드가 거기 있다) */
 export const INSTAGRAM_APPS_HREF = "/plan/my/apps";
@@ -51,18 +62,34 @@ export async function readInstagram(get: Get = fetch): Promise<IgView | null> {
     return { via: body.via === "browser" ? "browser" : "api", ready: body.ready === true, account: account ? { username: typeof account.username === "string" ? account.username : null, reconnect: account.reconnect === true } : null, posts: (Array.isArray(body.posts) ? body.posts : []).map(postOf).filter((post): post is IgPostView => Boolean(post)) };
   } catch { return null; }
 }
-/** 올리기 · 예약 — when 이 null 이면 바로. 돌려받는 것은 서버가 본 그 글의 상태(또는 실패 이름) */
-export async function sendInstagram(input: { caption: string; when: number | null; photos: Blob[] }, get: Get = fetch): Promise<{ ok: true; post: IgPostView } | { ok: false; code: string }> {
+/**
+ * 올리기 · 예약 — when 이 null 이면 바로. id: 화면이 보내기 전에 정한 글 번호(서버는 같은 번호를 한 번만 받는다).
+ * 돌려받는 것: 서버가 본 그 글의 상태 · 서버가 받지 않았다는 답(code) · unknown(답을 못 받았다 — 서버가 받았을 수 있다: 화면은 실패라고 하지 않고 다시 보내기 단추도 내지 않는다)
+ */
+export async function sendInstagram(input: { id: string; caption: string; when: number | null; photos: Blob[] }, get: Get = fetch): Promise<{ ok: true; post: IgPostView } | { ok: false; code: string; unknown: boolean }> {
   try {
     const form = new FormData();
+    form.set("id", input.id);
     form.set("caption", input.caption);
     if (input.when !== null) form.set("when", String(input.when));
     input.photos.forEach((photo, order) => form.append("photo", photo, `${order + 1}.jpg`));
     const res = await get("/api/instagram/posts", { method: "POST", body: form });
-    const body = await res.json().catch(() => null) as { post?: unknown } | null;
+    const body = await res.json().catch(() => null) as { post?: unknown; error?: unknown } | null;
     const post = res.ok ? postOf(body?.post) : null;
-    return post ? { ok: true, post } : { ok: false, code: res.status === 429 && codeOf(body) === "IG_FAILED" ? "IG_DAILY" : codeOf(body) };
-  } catch { return { ok: false, code: "IG_FAILED" }; }
+    if (post) return { ok: true, post };
+    // 서버가 까닭을 적어 거절한 답(4xx + 실패 이름)만 '받지 않았다'가 분명하다. 그 밖(5xx · 글이 아닌 답 · 모양이 다른 답)은 모른다
+    const refused = res.status >= 400 && res.status < 500 && Boolean(body && typeof body === "object" && body.error);
+    return { ok: false, code: res.status === 429 && codeOf(body) === "IG_FAILED" ? "IG_DAILY" : codeOf(body), unknown: !refused };
+  } catch { return { ok: false, code: "IG_FAILED", unknown: true }; }
+}
+/** 내가 보낸 그 글 하나 — 있으면 그 상태, 서버가 없다고 답하면 null, 읽지 못하면 undefined(모른다) */
+export async function readInstagramPost(id: string, get: Get = fetch): Promise<IgPostView | null | undefined> {
+  try {
+    const res = await get(`/api/instagram/posts/${encodeURIComponent(id)}`, { headers: { Accept: "application/json" }, cache: "no-store" });
+    const body = await res.json().catch(() => null) as { post?: unknown } | null;
+    if (res.ok) return postOf(body?.post) ?? undefined;
+    return res.status === 404 && codeOf(body) === "NOT_FOUND" ? null : undefined;
+  } catch { return undefined; }
 }
 export async function cancelInstagram(id: string, get: Get = fetch): Promise<{ ok: true } | { ok: false; code: string }> {
   try { const res = await get(`/api/instagram/posts/${encodeURIComponent(id)}`, { method: "DELETE" }); return res.ok ? { ok: true } : { ok: false, code: codeOf(await res.json().catch(() => null)) }; }

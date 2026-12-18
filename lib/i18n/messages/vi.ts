@@ -113,6 +113,7 @@ export const vi: Catalog = {
   "channel.ig.err.missed": "Không đăng được vào giờ đã chọn nên đã dừng. Hãy gửi lại.",
   "channel.ig.err.sending": "Đang đăng nên không thể hủy.",
   "channel.ig.err.failed": "Không đăng được. Hãy thử lại sau ít phút.",
+  "channel.ig.checking": "Đang kiểm tra xem đã gửi chưa. Vui lòng mở lại sau ít phút.",
   "channel.ig.b.connected": "Đã kết nối Instagram",
   "channel.ig.b.connect.line": "Chỉ cần đăng nhập Instagram một lần là có thể đăng ngay tại đây hoặc hẹn ngày.",
   "channel.ig.b.send.line": "Sẽ đăng lên tài khoản Instagram đã kết nối · ngày đăng {when}",

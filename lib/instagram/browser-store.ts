@@ -35,7 +35,7 @@ const free = (row: IgBrowserPost, now: Date) => !row.claimedUntil || Date.parse(
 
 export class MemoryIgBrowserStore implements IgBrowserStore {
   rows = new Map<string, IgBrowserPost>();
-  async insert(post: IgBrowserPost) { this.rows.set(post.id, clone(post)); }
+  async insert(post: IgBrowserPost) { if (this.rows.has(post.id)) throw new Error("duplicate"); this.rows.set(post.id, clone(post)); }
   async posts(ownerHash: string, limit: number) { return [...this.rows.values()].filter((row) => row.ownerHash === ownerHash).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit).map(clone); }
   async post(ownerHash: string, id: string) { const found = this.rows.get(id); return found && found.ownerHash === ownerHash ? clone(found) : null; }
   async due(now: Date, limit: number) { return [...this.rows.values()].filter((row) => row.status === "scheduled" && Date.parse(row.publishAt) <= now.getTime() && free(row, now)).sort((a, b) => a.publishAt.localeCompare(b.publishAt)).slice(0, limit).map(clone); }

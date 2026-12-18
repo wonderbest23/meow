@@ -41,8 +41,8 @@ export async function POST(request: Request) {
   if (files.some((file) => file.size > INSTAGRAM_LIMITS.photoBytesMax) || files.reduce((sum, file) => sum + file.size, 0) > INSTAGRAM_LIMITS.bodyBytesMax) return bad(413, "IG_PHOTO_BIG");
   const photos: Uint8Array[] = [];
   for (const file of files) photos.push(new Uint8Array(await file.arrayBuffer()));
-  const caption = form.get("caption"), when = form.get("when");
-  const post = { caption: typeof caption === "string" ? caption : "", when: typeof when === "string" && when.trim() ? Number(when) : null, photos };
+  const caption = form.get("caption"), when = form.get("when"), id = form.get("id");
+  const post = { id: typeof id === "string" && id ? id : null, caption: typeof caption === "string" ? caption : "", when: typeof when === "string" && when.trim() ? Number(when) : null, photos };
   const result = browser ? await createBrowserPost(identity, post, browserDeps) : await createInstagramPost(identity, post, instagramDeps);
   return NextResponse.json(result.body, { status: result.status, headers: NO_STORE });
 }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppButton } from "../../../../components/app-button";
 import { leavePhoneFrame } from "../../../../lib/client/phone-frame";
-import { cancelInstagram, disconnectInstagramHere, IG_STATE_KEYS, igErrorKey, INSTAGRAM_APPS_HREF, INSTAGRAM_CONNECT_HREF, readInstagram, sendInstagram, type IgPostView, type IgView } from "../../../../lib/channel/instagram-view";
+import { cancelInstagram, disconnectInstagramHere, IG_STATE_KEYS, igErrorKey, igSendView, INSTAGRAM_APPS_HREF, INSTAGRAM_CONNECT_HREF, readInstagram, readInstagramPost, sendInstagram, type IgPostView, type IgView } from "../../../../lib/channel/instagram-view";
 import { slotLabel } from "../../../../lib/channel/posts";
 import type { translator } from "../../../../lib/i18n";
 import styles from "./channel.module.css";
@@ -93,8 +93,17 @@ export function InstagramSend({ say, ig, reload, caption, at, photos, sentId, on
   say: Say; ig: IgView; reload: () => Promise<void>; caption: string; at: number; photos: () => Promise<Blob[]>; sentId: string | undefined; onSent: (id: string | undefined) => void;
 }) {
   const [busy, setBusy] = useState<"" | "now" | "later">(""), [sure, setSure] = useState(false), [said, setSaid] = useState("");
-  const sent = sentId ? ig.posts.find((post) => post.id === sentId && post.state !== "failed") : undefined;
-  const failed = sentId ? ig.posts.find((post) => post.id === sentId && post.state === "failed") : undefined;
+  // 내가 보낸 그 글 — 목록(최근 20줄)에 없으면 서버에 그 번호 하나를 묻는다. 있는지 모르는 동안(읽는 중 · 못 읽음)에는 다시 보내기 단추를 내지 않는다(두 번 올라가지 않게)
+  const listed = sentId ? ig.posts.find((post) => post.id === sentId) : undefined;
+  const [asked, setAsked] = useState<{ id: string; post: IgPostView | null | undefined } | null>(null);
+  useEffect(() => {
+    if (!sentId || listed) return;
+    let live = true;
+    void readInstagramPost(sentId).then((post) => { if (live) setAsked({ id: sentId, post }); });
+    return () => { live = false; };
+  }, [sentId, listed, ig]);
+  const one = sentId && asked?.id === sentId ? asked.post : undefined;
+  const { sent, failed, unknown } = igSendView(sentId, listed, one), found = sent ?? failed;
   if (!ig.account) return <section className={styles.ig} data-ig-send="open">
     <p className={styles.note}>{say(ig.ready ? (ig.via === "browser" ? "channel.ig.b.connect.line" : "channel.ig.connect.line") : "channel.ig.err.notReady")}</p>
     {ig.ready ? <AppButton variant="secondary" size="large" onClick={connectVia(ig)} data-ig-connect="">{say("channel.ig.connect")}</AppButton> : null}
@@ -110,10 +119,15 @@ export function InstagramSend({ say, ig, reload, caption, at, photos, sentId, on
     try {
       const files = await photos();
       if (!files.length) { setSaid(say("channel.save.none")); return; }
-      const done = await sendInstagram({ caption, when: mode === "later" ? at : null, photos: files });
-      if (done.ok) onSent(done.post.id); else setSaid(say(igErrorKey(done.code)));
+      // 글 번호를 먼저 정해 이 기기에 적어 둔다 — 답을 못 받아도 같은 번호로만 다시 묻고, 서버는 그 번호를 한 번만 받는다. 서버에 없다고 확인된 번호는 그대로 다시 쓴다(늦게 닿은 앞 요청과 겹쳐도 하나)
+      const id = sentId && !found ? sentId : crypto.randomUUID();
+      onSent(id);
+      const done = await sendInstagram({ id, caption, when: mode === "later" ? at : null, photos: files });
+      if (done.ok && done.post.id !== id) onSent(done.post.id);
+      if (!done.ok && !done.unknown) { onSent(undefined); setSaid(say(igErrorKey(done.code))); }
+      else if (!done.ok) setSaid(say("channel.ig.checking"));
       await reload();
-    } catch { setSaid(say("channel.ig.err.failed")); }
+    } catch { setSaid(say("channel.ig.checking")); }
     finally { setBusy(""); }
   }
   async function cancel(id: string) {
@@ -123,7 +137,7 @@ export function InstagramSend({ say, ig, reload, caption, at, photos, sentId, on
     setSaid(done.ok ? say("channel.ig.canceled") : say(igErrorKey(done.code)));
   }
   return <section className={styles.ig} data-ig-send={sent ? sent.state : "ready"}>
-    {sent ? <PostLine say={say} post={sent} onCancel={() => void cancel(sent.id)} /> : <>
+    {sent ? <PostLine say={say} post={sent} onCancel={() => void cancel(sent.id)} /> : unknown && !busy ? <p className={styles.note} data-ig-checking="">{say("channel.ig.checking")}</p> : <>
       {failed ? <p className={styles.note} data-ig-failed="">{say(igErrorKey(failed.error))}</p> : null}
       <p className={styles.note}>{busy ? say("channel.ig.sending") : (ig.via === "browser" ? say("channel.ig.b.send.line", { when: slotLabel(at) }) : say("channel.ig.send.line", { name: nameOf(ig), when: slotLabel(at) }))}</p>
       <div className={styles.pair}>
