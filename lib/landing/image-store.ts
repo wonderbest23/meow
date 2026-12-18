@@ -84,6 +84,21 @@ export async function removeLandingImages(paths: string[], deps: StoreDeps = {})
   }
 }
 
+/**
+ * 이 주인이 AI 로 만든 그림 파일의 경로 — 우리 버킷 공개 주소이고 그 주인 폴더의 ai- 파일일 때만(storeLandingImage 가 쓰는 꼴 "주인/ai-….확장자").
+ * 그 밖(남의 폴더 · 손으로 올린 사진 · 남의 주소 · 주인 없음)은 null — 초안에 남의 주소를 넣어 남의 파일을 지우게 할 수 없다.
+ */
+export function landingImagePathOf(url: string, ownerId: string | null | undefined, deps: StoreDeps = {}): string | null {
+  try {
+    if (!ownerId || !OWNER_ID.test(ownerId) || !landingImageHostAllowed(url, deps)) return null;
+    const probe = clientOf(deps)!.storage.from(LANDING_IMAGE_BUCKET).getPublicUrl("x").data?.publicUrl ?? "";
+    const path = url.slice(probe.length - 1);
+    return path.startsWith(`${ownerId}/ai-`) && !path.slice(ownerId.length + 1).includes("/") ? path : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 주소가 우리 버킷의 공개 주소인가 — 버킷 공개 주소로 시작하고 그 아래 경로가 평범한 파일 이름일 때만. 저장소가 없으면 아무 주소도 아니다 */
 export function landingImageHostAllowed(url: string, deps: StoreDeps = {}): boolean {
   try {

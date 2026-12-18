@@ -178,6 +178,11 @@ function untouchedSinceMade(site: LandingSiteRecord): boolean {
 }
 
 /** 고른 뒤 사진 단계 — 동의를 받은 계정만 저절로 만든다(make) · 아직이면 묻는다(ask) · 꺼짐 · 거절은 건너뛴다(skip) */
+/** AI 시안을 그리기 전 — 그림 엔진을 쓸 수 있는데 아직 동의하지 않았으면 먼저 묻는다(ask). 그 밖(동의 · 거절 · 엔진 없음)은 바로 그린다(서버가 동의 없으면 그림 없이 설계도만) */
+export function draftsStepBeforePick(reply: Parameters<typeof wantsAiPhotos>[0]): "ask" | "draw" {
+  return offersAiPhotos(reply) ? "ask" : "draw";
+}
+
 export function photoStepAfterPick(reply: Parameters<typeof wantsAiPhotos>[0]): "make" | "ask" | "skip" {
   if (wantsAiPhotos(reply)) return "make";
   if (offersAiPhotos(reply)) return "ask";

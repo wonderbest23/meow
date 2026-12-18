@@ -7,11 +7,12 @@ import type { ImageEngine, ImageRequest } from "../lib/artifacts/image";
 import { fakePngImageEngine } from "../lib/landing/ai-photos-config";
 import { HOMEPAGE_AI_DRAFTS_ENV, homepageAiDraftsOpenTo } from "../lib/landing/design-look-config";
 import { LOOK_DIRECTIONS, LOOK_PAGE, LOOK_PALETTES, LOOK_SECTIONS, activeLook, landingLook, lookAttributes, makeDesignLook, makeDesignLooks, type DesignLook } from "../lib/landing/design-look";
-import { AI_DRAFTS_PROMPT_MAX, mockupContent, mockupPrompt, runAiDrafts, type AiDraftsDeps } from "../lib/landing/design-mockup";
+import { AI_DRAFTS_PROMPT_MAX, droppedMockupPaths, mockupContent, mockupPrompt, runAiDrafts, type AiDraftsDeps } from "../lib/landing/design-mockup";
 import { landingDraftSchema, type LandingDraft, type LandingSiteRecord } from "../lib/landing/domain";
 import { landingDraftFromPlan, type PlanLandingSource } from "../lib/landing/from-plan";
 import { landingPageDataSchema } from "../lib/landing/page-data";
-import { chooseHomepageDraft, draftForOption, homepageLookOptions, homepagePickNameKeys, needsHomepagePick } from "../lib/landing/pick-three";
+import { landingImagePathOf } from "../lib/landing/image-store";
+import { chooseHomepageDraft, draftForOption, draftsStepBeforePick, homepageLookOptions, homepagePickNameKeys, needsHomepagePick } from "../lib/landing/pick-three";
 import { AI_CONSENT_ROUTES, aiConsentRoute } from "../lib/consent/ai-routes";
 import { CATALOGS } from "../lib/i18n";
 
@@ -274,6 +275,62 @@ async function main() {
     const chosen = chooseHomepageDraft(drawn, homepageLookOptions(drawn)[0], "2026-12-18T00:01:00.000Z");
     assert.equal(chosen.pageData?.lookDrafts, undefined);
     assert.equal(chosen.pageData?.look?.id, looks[0].id);
+  });
+
+  await rule("⑩ 동의는 그리기 전에 — 쓸 수 있는데 아직이면 시트로 묻고, 답한 뒤에 그린다(거절이면 그림 없이 설계도만)", () => {
+    assert.equal(draftsStepBeforePick({ photosAvailable: true, photosConsent: "none" }), "ask");
+    assert.equal(draftsStepBeforePick({ photosAvailable: true }), "ask");
+    assert.equal(draftsStepBeforePick({ photosAvailable: true, photosConsent: "agreed" }), "draw");
+    assert.equal(draftsStepBeforePick({ photosAvailable: true, photosConsent: "declined" }), "draw", "거절한 계정에는 다시 묻지 않는다(서버가 그림 없이 설계도만)");
+    assert.equal(draftsStepBeforePick({ photosAvailable: false }), "draw", "그림 엔진이 없으면 묻지 않는다");
+    assert.equal(draftsStepBeforePick(null), "draw");
+    const screen = read("app/plan/homepage/HomepageScreen.tsx");
+    assert.match(screen, /draftsStepBeforePick\(photoReply\.current\) === "ask"/);
+    assert.match(screen, /setPhotoSheet\(\{ saving: false, failed: "", when: "drafts" \}\)/, "그리기 전 시트는 따로 표시한다");
+    assert.match(screen, /if \(photoSheet\.when === "drafts"\) \{/, "그리기 전 시트의 답은 사진 만들기로 바로 잇지 않고 그리기로 돌아간다");
+    assert.match(screen, /photoReply\.current = \{ \.\.\.photoReply\.current, photosConsent: agreed \? "agreed" : "declined" \}/, "고른 뒤 다시 묻지 않는다");
+    assert.match(screen, /void readPhotoReply\(data\.projectId\)\.then\(\(\) => drawPickDrafts\(data\.projectId\)\)\.finally\(toPick\)/, "동의 상태를 읽은 뒤에 그린다");
+  });
+
+  await rule("⑪ 시안 그림 지우기 — 고르면(초안에서 빠지면) · 홈페이지를 지우면 저장소에서 지운다 · 우리 저장소 주소만", () => {
+    const looks = makeDesignLooks(seeded(4));
+    const base = filledDraft();
+    const pathOf = (url: string) => url.startsWith("https://s.example/b/") ? url.slice("https://s.example/b/".length) : null;
+    const before = { ...base, pageData: { ...base.pageData!, lookDrafts: { at: "2026-12-18T00:00:00.000Z", items: [
+      { look: looks[0], image: "https://s.example/b/u/ai-1.jpg" }, { look: looks[1], image: "https://evil.example/x.jpg" }, { look: looks[2], image: "" }] } } } as LandingDraft;
+    assert.deepEqual(droppedMockupPaths(before, chooseHomepageDraft(before, homepageLookOptions(before)[0], "2026-12-18T00:01:00.000Z"), pathOf), ["u/ai-1.jpg"], "고르면 지운다 · 남의 주소 · 빈 칸은 건드리지 않는다");
+    assert.deepEqual(droppedMockupPaths(before, before, pathOf), [], "그대로면 지우지 않는다");
+    assert.deepEqual(droppedMockupPaths(before, null, pathOf), ["u/ai-1.jpg"], "홈페이지를 지우면 지운다");
+    assert.deepEqual(droppedMockupPaths(base, null, pathOf), []);
+    const put = read("app/api/projects/[projectId]/landing/route.ts");
+    assert.ok(put.indexOf("getLandingForProject(projectId, identity.hash)") < put.indexOf("saveLandingDraft(projectId"), "저장 전에 예전 초안을 읽는다");
+    assert.match(put, /Date\.now\(\) - pickedAt < 60_000/, "시안을 막 고른 저장에서만 더 읽는다");
+    assert.match(put, /removeLandingImages\(droppedMockupPaths\(previous\?\.draft, site\.draft, \(url\) => landingImagePathOf\(url, identity\.userId\)\)\)/, "저장이 된 뒤에 · 내 폴더 것만 지운다");
+    const del = read("app/api/projects/[projectId]/route.ts");
+    assert.match(del, /removeLandingImages\(droppedMockupPaths\(landing\?\.draft, null, \(url\) => landingImagePathOf\(url, identity\.userId\)\)\)/);
+    assert.ok(del.indexOf("deleteProject(projectId") < del.indexOf("removeLandingImages("), "프로젝트를 지운 뒤에 지운다");
+    assert.match(read("lib/account-delete.ts"), /await removeOwnAiImages\(supabase, userId\)/, "탈퇴하면 내 폴더의 AI 그림도 지운다");
+    /* 내 폴더의 AI 그림만 — 남의 폴더 · 손으로 올린 사진 · 남의 주소 · 주인 없음은 null */
+    const BASE = "https://proj.supabase.co/storage/v1/object/public/landing-images/";
+    const client = { storage: { from: () => ({ getPublicUrl: (name: string) => ({ data: { publicUrl: BASE + name } }) }) } } as unknown as Parameters<typeof landingImagePathOf>[2] extends infer D ? D extends { client?: infer C } ? C : never : never;
+    const own = (url: string, owner: string | null) => landingImagePathOf(url, owner, { client });
+    assert.equal(own(`${BASE}user1/ai-abc.jpg`, "user1"), "user1/ai-abc.jpg");
+    assert.equal(own(`${BASE}user2/ai-abc.jpg`, "user1"), null, "남의 폴더");
+    assert.equal(own(`${BASE}user1/photo.jpg`, "user1"), null, "손으로 올린 사진");
+    assert.equal(own(`${BASE}user1/x/ai-abc.jpg`, "user1"), null);
+    assert.equal(own("https://evil.example/landing-images/user1/ai-abc.jpg", "user1"), null);
+    assert.equal(own(`${BASE}user1/ai-abc.jpg`, null), null);
+    assert.equal(landingImagePathOf(`${BASE}user1/ai-abc.jpg`, "user1", { client: null }), null, "저장소가 없으면 아무것도");
+  });
+
+  await rule("⑫ 지시문 — 글 속 전화번호 꼴은 지우고 보낸다(주소 · 영업시간 칸에 섞여도)", () => {
+    const content = mockupContent(filledDraft(), "bakery");
+    const withPhone = { ...content, texts: { ...content.texts, "1:112": "서울 마포구 연남로 1 (문의 010-1234-5678)", "1:114": "매일 9시~21시 · 02 345 6789 · 대표 1588-1234 · +82 10-2222-3333", "1:13": "한 팩 22,000원 · 2026.12.18 문 열어요" } };
+    const prompt = mockupPrompt(makeDesignLook("photo", seeded(5)), withPhone);
+    assert.doesNotMatch(prompt, /010-1234-5678|345 6789|1588-1234|2222-3333|\+82/);
+    assert.match(prompt, /22,000원/, "가격은 그대로");
+    assert.match(prompt, /2026\.12\.18/, "날짜는 그대로");
+    assert.match(prompt, /연남로/);
   });
 
   await rule("⑨ 신뢰성 시험 목록에 올라 있다", () => {

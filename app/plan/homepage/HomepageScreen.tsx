@@ -51,7 +51,7 @@ import "./homepage-kit-dark.css";
 import { AppButton } from "../../../components/app-button";
 import { PhotoConsentSheet } from "../../../components/homepage-photo-consent/PhotoConsentSheet";
 import { PHOTO_CONSENT_REQUIRED_CODE } from "../../../lib/consent/photo-consent";
-import { chooseHomepageDraft, homepageDraftOptionsFrom, homepageLookOptions, needsHomepagePick, photoStepAfterPick, type HomepageDraftOption } from "../../../lib/landing/pick-three";
+import { chooseHomepageDraft, draftsStepBeforePick, homepageDraftOptionsFrom, homepageLookOptions, needsHomepagePick, photoStepAfterPick, type HomepageDraftOption } from "../../../lib/landing/pick-three";
 import { HomepagePickThree, type HomepagePickStage } from "./HomepagePickThree";
 
 /* 운영에서는 홈페이지 AI 수정 주소가 아직 닫혀 있다(lib/launch-scope) — 닫혀 있으면 대화로 고치기 권유·단추를 보이지 않는다 */
@@ -168,7 +168,10 @@ export function HomepageScreen() {
    * 스위치가 꺼진 운영 기본에서는 둘 다 처음 값 그대로다(띠 · 시트 · 새 요청 없음).
    */
   const [photoOffer, setPhotoOffer] = useState(false);
-  const [photoSheet, setPhotoSheet] = useState<null | { saving: boolean; failed: string }>(null);
+  const [photoSheet, setPhotoSheet] = useState<null | { saving: boolean; failed: string; when?: "drafts" }>(null);
+  /* AI 시안을 그리기 전에 연 시트의 답을 기다리는 곳(동의했으면 true) — 시트가 닫히면 한 번 부르고 비운다 */
+  const draftsConsentWait = useRef<((agreed: boolean) => void) | null>(null);
+  const settleDraftsConsent = (agreed: boolean) => { const done = draftsConsentWait.current; draftsConsentWait.current = null; done?.(agreed); };
   /*
    * 시안 셋 고르기(2026-12-18 사장님 — lib/landing/pick-three.ts · ./HomepagePickThree.tsx). 막 만든 내 홈페이지에서만 켠다.
    *   pickStage    loading(글 채우는 중) → pick → photos(동의 시트 · 사진 그리는 중) → done → null(예전 화면 그대로)
@@ -232,6 +235,11 @@ export function HomepageScreen() {
     if (!latest || latest.draft.pageData?.lookDrafts?.items.length || !latest.draft.pageData?.brainwave) return;
     /* 스위치가 닫힌 계정은 부르지도 않는다(동의 카드가 괜히 뜨지 않게) · 글 채우기가 안 된 초안엔 그리지 않는다(빈 틀 글로 그림 셋을 쓰지 않게) — 검토 */
     if (!aiDraftsRef.current || !latest.draft.pageData?.aiFill) return;
+    /* 그림 엔진을 쓸 수 있는데 아직 동의하지 않았으면 그리기 전에 같은 시트로 묻는다(2026-12-18 사장님 — 시안 · 사진 동의 하나). 답한 뒤에 그린다 — 거절 · 닫기면 서버가 그림 없이 설계도만 */
+    if (draftsStepBeforePick(photoReply.current) === "ask") {
+      await new Promise<boolean>((resolve) => { draftsConsentWait.current = resolve; setPhotoSheet({ saving: false, failed: "", when: "drafts" }); });
+      if (!mounted.current || siteRef.current?.updatedAt !== latest.updatedAt) return;
+    }
     const epoch = planOwnerEpoch();
     const current = () => mounted.current && epoch === planOwnerEpoch();
     setPickDrafting(true);
@@ -489,7 +497,7 @@ export function HomepageScreen() {
         if ((data.created && data.site.draft.pageData?.brainwave) || needsAutoAiFill(data.site)) {
           const filling = runAiFill(data.projectId, data.site.updatedAt, true);
           if (pick) void filling.then(() => drawPickDrafts(data.projectId)).finally(toPick);
-        } else if (pick) void Promise.all([readPhotoReply(data.projectId), drawPickDrafts(data.projectId)]).finally(toPick);
+        } else if (pick) void readPhotoReply(data.projectId).then(() => drawPickDrafts(data.projectId)).finally(toPick);
         return;
       }
 
@@ -890,7 +898,16 @@ export function HomepageScreen() {
     const epoch = planOwnerEpoch();
     setPhotoSheet({ saving: true, failed: "" });
     const response = await fetch("/api/consent/homepage-photos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agreed }) }).catch(() => null);
-    if (!mounted.current || epoch !== planOwnerEpoch()) return;
+    if (!mounted.current || epoch !== planOwnerEpoch()) { settleDraftsConsent(false); return; }
+    /* 시안을 그리기 전에 연 시트 — 답을 적고 그리기로 돌아간다(사진은 고른 뒤 afterPick 이 이 답으로 정한다 · 다시 묻지 않는다) */
+    if (photoSheet.when === "drafts") {
+      if (agreed && !response?.ok) { setPhotoSheet({ saving: false, failed: tr("homepage.photoConsent.saveFailed"), when: "drafts" }); return; }
+      if (response?.ok) photoReply.current = { ...photoReply.current, photosConsent: agreed ? "agreed" : "declined" };
+      setPhotoOffer(false);
+      setPhotoSheet(null);
+      settleDraftsConsent(agreed);
+      return;
+    }
     /* 괜찮아요 — 띠를 내리고 지금 사진 그대로 둔다. 다시 저절로 묻지 않는다(내 계정 › 동의에서 언제든 켤 수 있다) */
     if (!agreed) { setPhotoOffer(false); setPhotoSheet(null); finishPhotos(); return; }
     if (!response?.ok) { setPhotoSheet({ saving: false, failed: tr("homepage.photoConsent.saveFailed") }); return; }
@@ -1475,7 +1492,7 @@ export function HomepageScreen() {
         </p>
       )}
       <PhotoConsentSheet open={photoSheet !== null && phase === "ready" && editable && !sample} saving={photoSheet?.saving === true} failed={photoSheet?.failed ?? ""}
-        onAgree={() => void answerPhotoConsent(true)} onDecline={() => void answerPhotoConsent(false)} onClose={() => { setPhotoSheet(null); finishPhotos(); }} />
+        onAgree={() => void answerPhotoConsent(true)} onDecline={() => void answerPhotoConsent(false)} onClose={() => { setPhotoSheet(null); finishPhotos(); settleDraftsConsent(false); }} />
 
       {/* 킷 페이지 — 편집은 미리보기를 눌러 열고, 밖에는 사업자 정보·도메인·문의만 */}
       {phase === "ready" && draft && editable && draft.pageData?.brainwave && (

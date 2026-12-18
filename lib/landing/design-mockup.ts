@@ -23,6 +23,17 @@ export const AI_DRAFTS_BUDGET_MS = 80_000;
 export const AI_DRAFTS_TOTAL_OWNER = "all";
 export const AI_DRAFTS_PROMPT_MAX = 3900;
 
+/**
+ * 지울 시안 그림 — 예전 초안의 시안 그림 중 새 초안(없으면 홈페이지를 지운 것)에 없는 것의 저장 경로.
+ * 고르면 초안에서 시안 기록이 빠지므로(chooseHomepageDraft) 셋 다 지운다. pathOf 가 null 인 주소(남의 것 · 미리보기 그림)는 건드리지 않는다.
+ * 처리방침의 약속: 시안 그림은 고르거나 홈페이지를 지우면 지운다(lib/platform-legal/domain.ts HOMEPAGE_PHOTO_TRANSFER.retention).
+ */
+export function droppedMockupPaths(before: LandingDraft | null | undefined, after: LandingDraft | null | undefined, pathOf: (url: string) => string | null): string[] {
+  const kept = new Set((after?.pageData?.lookDrafts?.items ?? []).map((item) => item.image).filter(Boolean));
+  const paths = (before?.pageData?.lookDrafts?.items ?? []).map((item) => item.image).filter((url) => url && !kept.has(url)).map((url) => pathOf(url)).filter((path): path is string => !!path);
+  return [...new Set(paths)];
+}
+
 type Texts = Record<string, string>;
 export type MockupContent = { texts: Texts; industry: string };
 
@@ -35,7 +46,9 @@ export function mockupContent(draft: LandingDraft, industry: string): MockupCont
   return { texts, industry: industry.trim().slice(0, 80) };
 }
 
-const clean = (value: string | undefined, max = 70) => (value ?? "").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim().slice(0, max);
+/* 글 속 전화번호 꼴(주소 · 영업시간 칸에 섞인 것)은 지우고 보낸다(검토) */
+const PHONE_LIKE = /(?:\+82\s*)?\(?\d{2,4}\)?\s*[-.)]?\s*\d{3,4}\s*[-.]\s*\d{4}|\d{3,4}\s*-\s*\d{4}|\d{2,3}\s+\d{3,4}\s+\d{4}|\d{9,11}/g;
+const clean = (value: string | undefined, max = 70) => (value ?? "").replace(PHONE_LIKE, "").replace(/\(\s*(?:문의|전화|Tel\.?)?\s*\)/gi, "").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim().slice(0, max);
 const q = (value: string) => `"${value}"`;
 const pairs = (texts: Texts, first: number, count: number, max = 40) =>
   Array.from({ length: count }, (_, index) => [clean(texts[`1:${first + index * 2}`], max), clean(texts[`1:${first + index * 2 + 1}`], max)] as const).filter(([a]) => a);

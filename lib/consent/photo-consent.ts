@@ -9,7 +9,8 @@
  * 규칙 시험: scripts/homepage-photo-consent.test.ts
  */
 export const PHOTO_CONSENT_REQUIRED_CODE = "PHOTO_CONSENT_REQUIRED";
-export const HOMEPAGE_PHOTO_CONSENT_VERSION = "2026-12-17";
+/* 2026-12-18 — AI 시안 그리기를 더한 문구(사장님). 그 전에 동의한 계정에도 다시 묻는다 */
+export const HOMEPAGE_PHOTO_CONSENT_VERSION = "2026-12-18";
 export const PHOTO_CONSENT_MESSAGE = "AI 사진을 만들려면 구글로 보내는 데 먼저 동의해 주세요. 동의하기 전에는 아무것도 보내지 않아요.";
 /** 동의 길(app/api/consent/homepage-photos)의 답 글 */
 export const PHOTO_CONSENT_ROUTE_MESSAGES = {
