@@ -20,7 +20,7 @@ export const ACCOUNT_CONSENT_KINDS = [
   { id: "ai-transfer", label: AI_CONSENT_SIGNUP_LABEL, required: false, doc: AI_TRANSFER_POLICY_HREF, change: "/api/consent/ai", stops: "AI 에 보내는 모든 길(대화 · 계획서 · 대행)" },
   { id: "stage-alerts", label: "진행 단계 안내 문자 수신 동의", required: false, doc: "/plan/settings/preferences#pref-stage-alerts", change: "/api/account/alerts", stops: "진행 단계 안내 문자" },
   { id: "marketing", label: "광고성 정보 수신 동의", required: false, doc: null, change: "/api/account/consents", stops: "광고 알림" },
-  { id: "homepage-photos", label: "홈페이지 AI 사진 구글 전송 동의", required: false, doc: HOMEPAGE_PHOTO_POLICY_HREF, change: "/api/consent/homepage-photos", stops: "홈페이지 AI 사진 만들기" },
+  { id: "homepage-photos", label: "홈페이지 AI 시안 · 사진 구글 전송 동의", required: false, doc: HOMEPAGE_PHOTO_POLICY_HREF, change: "/api/consent/homepage-photos", stops: "홈페이지 AI 시안 · 사진 만들기" },
 ] as const;
 export type AccountConsentKind = (typeof ACCOUNT_CONSENT_KINDS)[number]["id"];
 /** 광고 수신 줄 설명(따로 된 문서가 없어 이 한 줄이 전부) — 받는 것 · 방법 · 끄는 곳 */

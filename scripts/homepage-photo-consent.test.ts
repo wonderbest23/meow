@@ -370,7 +370,12 @@ async function main() {
     const ko = CATALOGS.ko as Record<string, string>;
     assert.equal(ko["homepage.photoConsent.offer"], "AI로 가게 사진도 만들 수 있어요");
     assert.equal(ko["homepage.photoConsent.offerGo"], "AI 사진 만들기");
-    assert.equal(ko["homepage.photoConsent.keep"], "동의하지 않아도 홈페이지는 그대로 만들 수 있어요. 지금 사진이 그대로 남아요.");
+    assert.equal(ko["homepage.photoConsent.keep"], "동의하지 않아도 홈페이지는 그대로 만들 수 있어요. 시안은 그림 없이 실제 화면으로 보여 드리고, 지금 사진은 그대로 남아요.");
+    /* 2026-12-18 사장님 — AI 시안 그리기와 동의를 하나로 묶었다(보내는 것에 홈페이지 글 · 전화번호는 빼고) */
+    assert.equal(ko["homepage.photoConsent.title"], "AI가 우리 가게 홈페이지 시안과 사진을 그려 드려요");
+    assert.equal(ko["homepage.photoConsent.lead"], "가게에 맞는 홈페이지 시안 3개와 사진 · 로고를 새로 만들어요.");
+    assert.equal(ko["homepage.photoConsent.point"], "홈페이지 글(가게 이름 · 메뉴와 가격 · 소개 글 · 후기 · 주소 · 영업시간)과 사진 설명 글을 구글({to})에 보내요");
+    assert.equal(ko["homepage.photoConsent.pointSub"], "동의하기 전에는 아무것도 보내지 않아요. 전화번호는 보내지 않아요.");
     /* 2026-12-18 사장님 — 시안을 고른 뒤 묻는 말로 바꿨다(scripts/homepage-pick-three.test.ts ⑥). '직접 할게요'도 거절을 적는다 */
     assert.equal(ko["homepage.photoConsent.agree"], "그려 주세요");
     assert.equal(ko["homepage.photoConsent.decline"], "직접 할게요");
@@ -400,8 +405,11 @@ async function main() {
   await rule("⑥ 보내는 곳 자료 — 받는 곳 Google LLC · 미국 · 쓰는 곳, 보내는 것은 코드 사실 그대로, 보관은 날수를 지어내지 않는다", () => {
     assert.equal(HOMEPAGE_PHOTO_TRANSFER.to, "Google LLC");
     assert.equal(HOMEPAGE_PHOTO_TRANSFER.country, "미국");
-    assert.equal(HOMEPAGE_PHOTO_TRANSFER.purpose, "홈페이지 사진 · 로고 만들기");
+    assert.equal(HOMEPAGE_PHOTO_TRANSFER.purpose, "홈페이지 시안 그리기 · 사진 · 로고 만들기");
     assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /장면 설명/);
+    assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /① 홈페이지 시안을 그릴 때: 홈페이지에 들어갈 글\(가게 이름, 메뉴 이름과 가격, 소개 · 안내 글, 후기, 주소, 영업시간, 자주 묻는 질문\)/, "시안에 보내는 글을 밝힌다");
+    assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /전화번호 칸은 빼고 보내며, 글 속에 섞인 번호도 자동으로 지우지만 자동으로 지우는 것이라 일부가 남을 수 있습니다/, "자동 지우기는 완전하지 않다고 밝힌다");
+    assert.match(HOMEPAGE_PHOTO_TRANSFER.retention, /시안 그림은 .*지웁니다/, "시안 그림 보관 기준");
     assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /업종/);
     assert.match(HOMEPAGE_PHOTO_TRANSFER.items, /가게 이름/, "가게 이름을 걸러 낸다는 것을 밝힌다");
     assert.doesNotMatch(HOMEPAGE_PHOTO_TRANSFER.items, /가게 이름은 빼고|걸러 내고 보냅니다\.$/, "걸러 내기는 글자 맞추기라 완전하지 않다 — 다 걸러 낸다고 단정하지 않는다(lib/landing/ai-fill.ts sanitizeScene)");
@@ -415,15 +423,18 @@ async function main() {
   await rule("⑥ 처리방침 — 국외 이전 절에 한 줄(쓸 때만 · 따로 동의한 경우에만) · 변경 이력 2026-12-17", () => {
     const doc = createLegalDocument("privacy", defaultPlatformLegalSettings);
     const overseas = doc.sections.find((section) => section.title.includes("국외 이전"));
-    const line = overseas?.items?.find((item) => item.startsWith("Google LLC(홈페이지 AI 사진"));
+    const line = overseas?.items?.find((item) => item.startsWith("Google LLC(홈페이지 AI 시안 · 사진"));
     assert.ok(line, "처리방침 국외 이전 절에 줄이 없다");
     assert.match(line!, /국가: 미국/);
     assert.ok(line!.includes(HOMEPAGE_PHOTO_TRANSFER.items) && line!.includes(HOMEPAGE_PHOTO_TRANSFER.retention), "시트와 같은 자료");
     assert.match(line!, /따로 동의한 경우에만/);
-    assert.match(line!, /홈페이지 AI 사진 만들기를 쓸 때/);
+    assert.match(line!, /홈페이지 AI 시안 · 사진 만들기를 쓸 때/);
     assert.match(line!, /철회/);
-    assert.equal(PRIVACY_POLICY_HISTORY[0].date, "2026-12-17");
-    assert.match(PRIVACY_POLICY_HISTORY[0].summary, /Google LLC/);
+    assert.equal(PRIVACY_POLICY_HISTORY[0].date, "2026-12-18");
+    assert.match(PRIVACY_POLICY_HISTORY[0].summary, /시안/);
+    assert.equal(PRIVACY_POLICY_HISTORY[1].date, "2026-12-17");
+    assert.match(PRIVACY_POLICY_HISTORY[1].summary, /Google LLC/);
+    assert.equal(HOMEPAGE_PHOTO_CONSENT_VERSION, "2026-12-18", "문구가 바뀌었으니 버전을 올린다(동의한 계정에 다시 묻는다)");
     assert.match(HOMEPAGE_PHOTO_POLICY_HREF, /^\/plan\/info\?doc=privacy$/);
   });
 
@@ -431,11 +442,11 @@ async function main() {
   await rule("⑦ 내 계정 › 동의 — 종류 homepage-photos(선택 · 바꾸는 길 · 멈추는 동작) · 기록이 없으면 동의 안 함 · 줄을 낼지는 서버가 정한다", () => {
     const kind = ACCOUNT_CONSENT_KINDS.find((item) => item.id === "homepage-photos");
     assert.ok(kind, "표에 없다");
-    assert.equal(kind!.label, "홈페이지 AI 사진 구글 전송 동의");
+    assert.equal(kind!.label, "홈페이지 AI 시안 · 사진 구글 전송 동의");
     assert.equal(kind!.required, false);
     assert.equal(kind!.doc, HOMEPAGE_PHOTO_POLICY_HREF);
     assert.equal(kind!.change, "/api/consent/homepage-photos");
-    assert.equal(kind!.stops, "홈페이지 AI 사진 만들기");
+    assert.equal(kind!.stops, "홈페이지 AI 시안 · 사진 만들기");
     const base = { signup: null, ai: { agreed: false, agreedAt: null }, alerts: null, marketing: null };
     assert.ok(!consentRows(base).some((row) => row.id === "homepage-photos"), "넘기지 않으면 줄이 없다(기능이 꺼져 있고 기록도 없는 계정)");
     assert.deepEqual(consentRows({ ...base, homepagePhotos: null }).find((row) => row.id === "homepage-photos"), { id: "homepage-photos", agreed: false, at: null }, "기록 없음 = 동의 안 함");

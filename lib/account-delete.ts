@@ -1,4 +1,5 @@
 import { createServerAuthClient } from "./account-auth";
+import { LANDING_IMAGE_BUCKET } from "./landing/image-store";
 import { removeSocialRows } from "./social/store";
 import { SupabaseHandoffStore } from "./handoff/store-supabase";
 import { SupabasePlayStore } from "./play/server";
@@ -72,6 +73,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await disconnectProjectDomains((owned.data ?? []).map((row) => (row as { id: string }).id)).catch((error) => console.error("[account-delete] domain disconnect failed", error));
     const projects = checked(await supabase.from("projects").delete({ count: "exact" }).eq("owner_id", userId), "projects");
     result.deleted.projects = projects.count ?? 0;
+    // 2-1) 홈페이지 AI 시안 · 사진 그림 파일(저장소 내 폴더의 ai- 파일) — 처리방침의 약속. 실패해도 탈퇴는 그대로 잇는다
+    await removeOwnAiImages(supabase, userId).catch((error) => console.error("[account-delete] ai images remove failed", error));
 
     // 3) 1:1 상담 — 메시지는 대화 삭제 시 함께 정리된다(FK cascade). 아니면 먼저 지운다.
     const convos = checked(await supabase.from("support_conversations").select("id").eq("guest_token_hash", ownerHash), "support_conversations");
@@ -203,4 +206,12 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
   }
 
   return result;
+}
+
+/** 내 폴더의 AI 그림 파일(ai-…)을 모두 지운다 — 탈퇴할 때만(lib/landing/image-store.ts 가 "주인/ai-…" 로 올린다) */
+async function removeOwnAiImages(supabase: { storage: { from(bucket: string): { list(path: string, options: { limit: number }): Promise<{ data: { name: string }[] | null }>; remove(paths: string[]): Promise<unknown> } } }, userId: string): Promise<void> {
+  const bucket = supabase.storage.from(LANDING_IMAGE_BUCKET);
+  const { data } = await bucket.list(userId, { limit: 1000 });
+  const paths = (data ?? []).map((file) => file.name).filter((name) => name.startsWith("ai-")).map((name) => `${userId}/${name}`);
+  if (paths.length) await bucket.remove(paths);
 }

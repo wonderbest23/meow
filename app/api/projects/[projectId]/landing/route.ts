@@ -9,6 +9,8 @@ import {
 import { getProject } from "../../../../../lib/project-repository";
 import { checkLandingEditAccess, landingEditErrorResponse } from "../../../../../lib/landing/plan-entitlement";
 import { LANDING_CONFLICT_MESSAGE } from "../../../../../lib/landing/save-contract";
+import { droppedMockupPaths } from "../../../../../lib/landing/design-mockup";
+import { landingImagePathOf, removeLandingImages } from "../../../../../lib/landing/image-store";
 import { publicErrorCode, publicErrorMessage } from "../../../../../lib/api-errors";
 
 const saveRequestSchema = z.object({ draft: landingDraftSchema, expectedUpdatedAt: z.string().datetime({ offset: true }).nullable() });
@@ -78,7 +80,12 @@ export async function PUT(
       return NextResponse.json({ error: { code: "LANDING_VERSION_REQUIRED", message: "저장 기준 정보가 없어요. 새로고침한 뒤 다시 고쳐 주세요." } }, { status: 428 });
     }
     const { draft, expectedUpdatedAt } = saveRequestSchema.parse(body);
+    /* 시안 그림 기록이 있던 초안이면 저장 전에 읽어 둔다 — 저장이 된 뒤 빠진 시안 그림을 저장소에서 지운다(고르면 셋 다) */
+    /* 시안을 막 고른 저장(고른 때가 1분 안)에서만 예전 초안을 읽는다 — 그 밖의 저장은 더 읽지 않는다 */
+    const pickedAt = Date.parse(draft.pageData?.pickedAt ?? "");
+    const previous = draft.pageData?.look && !draft.pageData.lookDrafts && Date.now() - pickedAt < 60_000 ? await getLandingForProject(projectId, identity.hash).catch(() => null) : null;
     const site = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt });
+    if (previous?.draft.pageData?.lookDrafts) await removeLandingImages(droppedMockupPaths(previous?.draft, site.draft, (url) => landingImagePathOf(url, identity.userId)));
     return NextResponse.json({ site });
   } catch (error) {
     const message = error instanceof Error ? error.message : "홈페이지를 저장하지 못했어요.";
