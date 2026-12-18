@@ -111,7 +111,7 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   { file: "lib/project-ai-access.ts", see: 0, operator: 1, open: [], keep: ["결제 없이 AI 채우기"] },
   { file: "lib/push/notice-routes.ts", see: 0, operator: 1, open: [], keep: ["운영자 공지 보내기"] },
   { file: "lib/landing/ai-photos-config.ts", see: 0, operator: 1, open: [], keep: ["홈페이지 AI 사진 스위치 operators — 구글 그림 API(돈)를 모두에게 켜기 전에 운영자 계정만 실제 결과로 확인(\"1\" 은 모두 · 그 밖은 꺼짐 — 모두에게 열기 스위치와 상관없다)"] },
-  { file: "lib/landing/design-look-config.ts", see: 0, operator: 1, open: [], keep: ["홈페이지 AI 시안 스위치(HOMEPAGE_AI_DRAFTS) operators — 구글 그림 API(돈)와 홈페이지 글의 구글 전송을 손님에게 열기 전에 운영자 계정만 실제 결과로 확인(\"1\" 은 합성 미리보기에서만 · 그 밖은 꺼짐 — 모두에게 열기 스위치와 상관없다)"] },
+  { file: "lib/landing/design-look-config.ts", see: 0, operator: 1, open: [], keep: ["홈페이지 AI 시안 스위치(HOMEPAGE_AI_DRAFTS) operators — 구글 그림 API(돈)와 홈페이지 글의 구글 전송을 손님에게 열기 전에 운영자 계정만 실제 결과로 확인(\"1\" 은 로그인한 모두 — 2026-12-18 사장님 \"같이 열어\", 사진 스위치와 함께 · 그 밖은 꺼짐)"] },
 ];
 
 /** (나) 가운데 운영자 문이 아니라 스위치 하나로만 도는 것 — 이 스위치와 상관없다(보고용) */
