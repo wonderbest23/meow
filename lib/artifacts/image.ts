@@ -132,7 +132,12 @@ export function geminiImageEngine(input: { key: string; model?: string; fetch?: 
           }),
           signal: AbortSignal.timeout(input.timeoutMs ?? 90_000),
         });
-        if (!response.ok) return { ok: false, message: `그림 업체가 답하지 않았어요(${response.status}).` };
+        if (!response.ok) {
+          /* 구글 오류의 상태 · 글만 남긴다(본문 전체는 남기지 않는다 — 가게 글이 섞일 수 있어서) */
+          const body = await response.json().catch(() => null) as { error?: { status?: unknown; message?: unknown } } | null;
+          logImageFailure(`${response.status} ${String(body?.error?.status ?? "")} ${String(body?.error?.message ?? "").slice(0, 200)}`, input.key);
+          return { ok: false, message: `그림 업체가 답하지 않았어요(${response.status}).` };
+        }
         const b64 = geminiImageData(await response.json() as GeminiReply);
         if (!b64) return { ok: false, message: "그림을 받지 못했어요." };
         /* 풀기 전에 길이로 먼저 거른다(base64 4글자 = 3바이트) */
@@ -141,11 +146,18 @@ export function geminiImageEngine(input: { key: string; model?: string; fetch?: 
         const mime = rasterMime(bytes);
         if (!mime || bytes.length > limit) return { ok: false, message: "받은 그림 형식 · 크기가 맞지 않아요." };
         return { ok: true, mime, bytes };
-      } catch {
+      } catch (error) {
+        logImageFailure(error instanceof Error ? `${error.name} ${error.message}` : "unknown", input.key);
         return { ok: false, message: "그림을 만들지 못했어요." };
       }
     },
   };
+}
+
+/* 그림 실패 이유 한 줄 — 운영 기록(wrangler tail)에서 구글이 왜 거절했는지 보려고(2026-12-18 운영 시험). 열쇠는 지우고 길이는 줄인다. 규칙 시험: scripts/landing-ai-photos.test.ts ①-기록 */
+function logImageFailure(reason: string, key: string): void {
+  const safe = key.length >= 8 ? reason.split(key).join("[key]") : reason;
+  console.warn("gemini-image failed:", safe.slice(0, 500));
 }
 
 /*
