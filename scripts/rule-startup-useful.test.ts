@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 import { STARTUP_NOTICE_MAX, STARTUP_SOURCE_LIST_URL, mergeNotices, parseBizinfo, parseKStartup, type StartupNotice } from "../lib/startup-info/domain";
 import { keyParts, summaryParts } from "../lib/startup-info/highlight";
 import { BENEFIT_KINDS, WHO_KINDS, applicantOf, noticeKeyChips, stageRange, whoOf } from "../lib/startup-info/keypoint";
-import { matchNotice, matchView, orderByMatch, type MatchResult, type StartupProfile } from "../lib/startup-info/match";
+import { matchNotice, localOrgRegion, matchView, orderByMatch, type MatchResult, type StartupProfile } from "../lib/startup-info/match";
 import { fakeStartupNotices } from "../lib/startup-info/fake";
 import { startupInfoBody } from "../lib/startup-info/service";
 import { ko } from "../lib/i18n/messages/ko";
@@ -108,7 +108,8 @@ console.log(`rule-startup-useful: 합성 ${rows.length}건 · {부산 · y1 · �
     for (const reason of result.reasons.filter((item) => item.tone !== "ok")) {
       const where = `${notice.title} [${notice.target}] × ${JSON.stringify(profile)} → ${reason.code}`;
       if (reason.code === "stage") assert.ok(notice.stages.length > 0 || notice.stageYears.length > 0, `창업 기간이 없는 공고에 창업 기간 이유: ${where}`);
-      if (reason.code === "region") assert.ok(notice.region !== "전국" && notice.region !== profile.region, where);
+      // '전국'으로 적힌 공고의 지역 이유는 하나뿐 — 주관이 다른 지역 지자체일 때(7장)
+      if (reason.code === "region") assert.ok(notice.region !== profile.region && (notice.region !== "전국" || localOrgRegion(notice.org) !== null), where);
       if (["who", "business", "institution"].includes(reason.code)) assert.ok(notice.target.length > 0, where);
       if (reason.code === "trait" || reason.code === "small" || reason.code === "corp" || reason.code === "industry" || reason.code === "age") {
         if (kind === "union") assert.ok(!/대학생|1인 창조기업|법인|청소년/.test(notice.target) || new RegExp(String(reason.value ?? "@@")).test(notice.title) || reason.code === "trait" && /청년|여성|장애인|중장년|재창업/.test(notice.title), `신청자 종류 목록의 낱말을 조건으로 읽음: ${where}`);
@@ -287,6 +288,35 @@ console.log(`rule-startup-useful: 합성 ${rows.length}건 · {부산 · y1 · �
     assert.equal(result.verdict, "check", `예비 창업자 × ${target}`);
     assert.ok(result.reasons.some((reason) => reason.code === "business"), target);
   }
+}
+
+// ── 7. 출처가 '전국'이라 적어도 주관이 다른 지역 지자체면 '맞아요'가 아니다 ──────────────
+// 운영 실측(2026-12-19): '전국' 308건 가운데 32건의 주관이 시 · 도(서울특별시 양천구청 · 울산광역시 …) — 부산 손님에게 '맞아요'로 나갔다
+{
+  const local = (org: string, region = "전국"): StartupNotice => ({ id: "x", source: "bizinfo", title: "2027년 공유오피스 입주기업 모집 공고", org, region, field: "space", target: "", stages: [], stageYears: [], startDate: "", endDate: "", summary: "", url: "https://example.com" } as StartupNotice);
+  const busan: StartupProfile = { region: "부산", stage: "y1" };
+  for (const [org, region] of [["서울특별시 양천구청", "서울"], ["울산광역시", "울산"], ["경기도경제과학진흥원", "경기"], ["충청북도", "충북"], ["전북특별자치도", "전북"], ["세종특별자치시", "세종"], ["강원특별자치도", "강원"], ["제주특별자치도", "제주"]] as const) {
+    assert.equal(localOrgRegion(org), region, org);
+    const result = matchNotice(local(org), busan)!;
+    assert.equal(result.verdict, "check", `다른 지역 지자체 공고가 맞아요: ${org}`);
+    assert.ok(result.reasons.some((reason) => reason.code === "region" && reason.tone === "check"), org);
+    assert.equal(matchNotice(local(org), { region })!.verdict, "fit", `그 지역 손님에게는 맞아요: ${org}`);
+  }
+  // 시 · 도를 알 수 없는 기초 지자체 — 어느 지역 손님에게든 확인
+  for (const org of ["의정부시", "동작구청", "서울 강동구청", "해남군청"]) {
+    assert.equal(localOrgRegion(org), "", org);
+    assert.equal(matchNotice(local(org), busan)!.verdict, "check", org);
+  }
+  // 같은 지역 · 나라 기관 · 민간은 그대로
+  assert.equal(matchNotice(local("부산광역시"), busan)!.verdict, "fit");
+  for (const org of ["중소벤처기업부", "창업진흥원장", "국세청", "산업통상부", "소상공인시장진흥공단", "인탑스 주식회사", "한국토지주택공사 경기남부지역본부", "서울경제진흥원", "방위사업청", "농촌진흥청", "지식재산처", "", "한전KDN"]) {
+    assert.equal(localOrgRegion(org), null, org);
+    assert.equal(matchNotice(local(org), busan)!.verdict, "fit", org);
+  }
+  // 지역 칸이 이미 있는 공고는 건드리지 않는다
+  assert.equal(matchNotice(local("서울특별시", "부산"), busan)!.verdict, "fit");
+  // 지역 조건이 없는 손님에게는 지역 이유가 없다
+  assert.ok(!matchNotice(local("서울특별시"), { stage: "y1" })!.reasons.some((reason) => reason.code === "region"));
 }
 
 console.log("rule-startup-useful: ok");
