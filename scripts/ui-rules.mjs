@@ -1063,12 +1063,17 @@ try {
       await sleep(300);
       await check(page, "실행판", width);
     } else violations.push(`${width}px · 실행판 · 검사 못 함: 일 목록이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
-    // 앱 · 서비스 연결 — 목록(이름 · 설명 · 오른쪽 상태)과 분류 칩. 까닭 글이 긴 줄(정부 분류)까지 본다
+    // 앱 · 서비스 연결 — 실행판의 연결 줄 주소(lib/agent/links.ts agentConnectionsHref)는 나 탭 › 앱 · 서비스 연결 한 화면. 세 칸 타일과 분류 알약(정부)까지 본다.
+    // 옛 주소(/plan/agent/connections)로 와도 같은 화면 · 같은 값(planId)이고 ← 는 그 사업의 실행판(규칙 시험 scripts/rule-apps-one-screen.test.ts)
     await page.goto(`${BASE}/plan/agent/connections${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-    await page.waitForSelector("[data-connection]", { timeout: 20000 }).catch(() => {});
-    if (await page.$("[data-connection]")) {
+    await page.waitForSelector("[data-my-apps] [data-apps-row]", { timeout: 20000 }).catch(() => {});
+    if (await page.$("[data-my-apps] [data-apps-row]")) {
+      const landed = new URL(page.url());
+      if (landed.pathname !== "/plan/my/apps" || (planId && landed.searchParams.get("planId") !== planId)) violations.push(`${width}px · 앱 · 서비스 연결 · 옛 주소가 값을 들고 새 화면으로 가지 않았어요(${page.url().replace(BASE, "")})`);
+      const backTo = await page.evaluate(() => document.querySelector("[data-apps-back]")?.getAttribute("href") ?? "");
+      if (planId && backTo !== `/plan/agent${agentQuery}`) violations.push(`${width}px · 앱 · 서비스 연결 · ← 가 그 사업의 실행판이 아니에요(${backTo})`);
       await check(page, "앱 · 서비스 연결", width);
-      await page.evaluate(() => document.querySelector("[data-connection-chip=gov]")?.click()); await sleep(300);
+      await page.evaluate(() => document.querySelector("[data-apps-pill=gov]")?.click()); await sleep(300);
       await check(page, "앱 · 서비스 연결(정부)", width);
     } else violations.push(`${width}px · 앱 · 서비스 연결 · 검사 못 함: 목록이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
     await page.goto(`${BASE}/plan/agent/biz-registration${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});

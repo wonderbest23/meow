@@ -4,6 +4,7 @@ import type { FcmMessage } from "../../push/fcm";
 import { unb64 } from "./proof";
 import type { PhoneVaultDeps, PhoneVaultIdentity, PhoneVaultReply } from "./service";
 import { agentAccess } from "../remote/access";
+import { APPS_HREF } from "../apps-href";
 
 /*
  * 새 기기로 휴대폰 금고 열쇠 옮기기 — 서버 길(2026-12-06). 시험: scripts/phone-vault-transfer.test.ts · 암호: transfer-crypto.ts(기준 구현)
@@ -167,7 +168,7 @@ export async function phoneVaultTransfer(identity: PhoneVaultIdentity, raw: unkn
 
 /* 옛 기기에 가는 알림 — 종류 transfer_request. 누르면 연결 화면이 열리고 그 화면이 승인 창을 띄운다(앱이 그린 확인 창 + Face ID · 지문) */
 export const TRANSFER_PUSH_TEXT = { title: "새 휴대폰이 금고 열쇠를 찾고 있어요", body: "지금 직접 설정하고 있는 내 휴대폰일 때만 승인해 주세요." } as const;
-export const transferLink = (id: string) => `https://oneulstart.com/plan/agent/connections?vault=transfer&id=${id}`;
+export const transferLink = (id: string) => `https://oneulstart.com${APPS_HREF}?vault=transfer&id=${id}`;
 export function transferRequestApns(id: string, input: { account: string; topic: string }): ApnsMessage {
   return { pushType: "alert", priority: 10, topic: input.topic, collapseId: `transfer-${id}`.slice(0, 64), body: { aps: { alert: { title: TRANSFER_PUSH_TEXT.title, body: TRANSFER_PUSH_TEXT.body }, sound: "default", "interruption-level": "time-sensitive", "thread-id": "vault-transfer" }, account: input.account, deeplink: transferLink(id), kind: "transfer_request" } };
 }

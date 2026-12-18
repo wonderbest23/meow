@@ -122,7 +122,7 @@ rule("A6 찾는 중 — 예전 줄 모양", () => {
 
 rule("A7 머리줄 · 연결 상세는 그대로", () => {
   const src = read(SCREEN), css = read(CSS);
-  assert.match(src, /<header className=\{styles\.head\}>\s*<Link href="\/plan\/my" className=\{styles\.circle\} aria-label="내 설정으로 돌아가기" data-apps-back=""><ArrowLeft className=\{styles\.headIcon\} strokeWidth=\{2\} aria-hidden="true" \/><\/Link>\s*<h1 className=\{styles\.title\} data-apps-title="">\{APPS_TITLE\}<\/h1>/);
+  assert.match(src, /<header className=\{styles\.head\}>\s*<Link href=\{back\.href\} className=\{styles\.circle\} aria-label=\{back\.label\} data-apps-back="" data-apps-back-to=\{back\.to\}><ArrowLeft className=\{styles\.headIcon\} strokeWidth=\{2\} aria-hidden="true" \/><\/Link>\s*<h1 className=\{styles\.title\} data-apps-title="">\{APPS_TITLE\}<\/h1>/);
   const title = decl(css, ".title"), circle = decl(css, ".circle");
   assert.equal(title["font-size"], "var(--apps-head-titleSize)"); assert.equal(title["font-weight"], "var(--apps-head-titleWeight)"); assert.equal(title["text-align"], "center");
   assert.equal(circle.width, "var(--apps-head-circle)"); assert.equal(circle.border, "1px solid var(--apps-head-ring)");

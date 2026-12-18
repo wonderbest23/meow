@@ -35,8 +35,9 @@ assert.match(line, /<TalkSheet name="vault-access"/);
 assert.match(line, /VAULT_DAYS\.map/, "기간 칩 = 휴대폰 금고 시트와 같은 값");
 assert.match(line, /askConfirm\(\{[\s\S]*ACCESS_TEXT\.offConfirm/, "끄기는 확인 창");
 assert.match(line, /data-vault-access-line=\{status\.state\}/);
-const screen = read("app/plan/agent/AgentConnections.tsx");
-assert.ok(screen.indexOf("<PhoneVaultLine") >= 0 && screen.indexOf("<VaultAccessLine") > screen.indexOf("<PhoneVaultLine"), "연결 화면 맨 위, 휴대폰 금고 줄 다음");
+const screen = read("app/plan/my/apps/AppsScreen.tsx");
+assert.ok(screen.indexOf("<PhoneVaultLine") >= 0 && screen.indexOf("<VaultAccessLine") > screen.indexOf("<PhoneVaultLine"), "연결 화면(나 탭 › 앱 · 서비스 연결) 보관 상자 아래, 휴대폰 금고 줄 다음");
+assert.ok(screen.indexOf("data-apps-secure") < screen.indexOf("<PhoneVaultLine") && screen.indexOf("<VaultAccessLine") < screen.indexOf("data-apps-pills"), "보관 상자와 분류 알약 사이");
 
 // (d)
 assert.match(line, /fetch\(API, \{ cache: "no-store" \}\)/);
