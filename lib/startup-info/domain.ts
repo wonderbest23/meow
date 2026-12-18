@@ -179,8 +179,8 @@ export function parseBizinfo(body: unknown): StartupNotice[] | null {
     out.push({
       id: `bizinfo:${idPart(raw.pblancId) || titleId(title)}`, source: "bizinfo", title,
       org: plainText(raw.jrsdInsttNm, ORG_MAX) || plainText(raw.excInsttNm, ORG_MAX),
-      // 지역 칸이 따로 없다 — 해시태그에 든 시 · 도 이름
-      region: regionOf(raw.hashTags), field: plainText(raw.pldirSportRealmLclasCodeNm, LABEL_MAX), target: clip(list(raw.trgetNm), TARGET_MAX), stages: [],
+      // 지역 칸이 따로 없다 — 해시태그에 든 시 · 도 이름 → 제목 맨 앞 [ ] → 소관 지자체 이름. 어디에도 없으면 빈칸(짐작으로 정하지 않는다)
+      region: regionOf(raw.hashTags) || regionOf(raw.hashtags) || regionOf(/^\s*\[([^\]]+)\]/.exec(title)?.[1]) || regionOf(raw.jrsdInsttNm), field: plainText(raw.pldirSportRealmLclasCodeNm, LABEL_MAX), target: clip(list(raw.trgetNm), TARGET_MAX), stages: [],
       startDate: period.start, endDate: period.end, summary: plainText(raw.bsnsSumryCn, STARTUP_SUMMARY_MAX), url: safeNoticeUrl(raw.pblancUrl, "bizinfo"),
     });
   }

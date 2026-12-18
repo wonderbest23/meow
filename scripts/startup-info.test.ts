@@ -96,6 +96,18 @@ const bRow = (over: Record<string, unknown> = {}) => ({
   const open = parseBizinfo({ jsonArray: [bRow({ reqstBeginEndDe: "예산 소진시까지", hashTags: "금융,전국" }), bRow({ pblancId: "B2", pblancNm: "지역 모르는 공고", reqstBeginEndDe: null, hashTags: 3, pblancUrl: "//evil.example.com/x" })] })!;
   assert.deepEqual([open[0].startDate, open[0].endDate, open[0].region], [null, null, "전국"]);
   assert.deepEqual([open[1].endDate, open[1].region, open[1].url], [null, "", STARTUP_SOURCE_LIST_URL.bizinfo]);
+  // 지역 — 해시태그에 시 · 도가 없으면 제목 맨 앞 [ ] → 소관 지자체 이름 순으로 찾는다(2026-12-18 운영: 전북 · 경남 공고의 지역이 빈칸). 어디에도 없으면 빈칸 그대로(짐작으로 '전국'을 붙이지 않는다)
+  const where = (over: Record<string, unknown>) => parseBizinfo({ jsonArray: [bRow({ hashTags: "창업,2027", jrsdInsttNm: "금융위원회", ...over })] })![0].region;
+  assert.equal(where({ jrsdInsttNm: "전북특별자치도" }), "전북", "소관 지자체 이름");
+  assert.equal(where({ jrsdInsttNm: "강원특별자치도" }), "강원");
+  assert.equal(where({ jrsdInsttNm: "경상남도", pblancNm: "[경남] 하동군 청년창업농 지원사업" }), "경남");
+  assert.equal(where({ pblancNm: "[충북] 창업 공간 입주 모집" }), "충북", "제목 맨 앞 [ ]");
+  assert.equal(where({ pblancNm: "[서울ㆍ경기] 입주 모집", jrsdInsttNm: "부산광역시" }), "서울", "제목 [ ] 가 소관 기관보다 먼저");
+  assert.equal(where({ hashTags: "창업,대전,2027", pblancNm: "[충북] 공고", jrsdInsttNm: "부산광역시" }), "대전", "해시태그가 가장 먼저");
+  assert.equal(where({ hashtags: "창업,울산", hashTags: undefined }), "울산", "칸 이름이 소문자로 와도 읽는다");
+  assert.equal(where({ pblancNm: "KDB NextONE 부산 6기 모집 공고" }), "", "제목 가운데 낱말로는 정하지 않는다");
+  assert.equal(where({ pblancNm: "[모집] 서울대 창업 강좌" }), "", "[ ] 안에 시 · 도가 없으면 넘어간다");
+  assert.equal(where({}), "", "중앙 부처 공고는 빈칸");
 
   // 날짜 · 기간
   assert.equal(parseDay("20261231"), "2026-12-31"); assert.equal(parseDay(20261231), "2026-12-31", "숫자로 와도 읽는다"); assert.equal(parseDay("2026-12-31"), "2026-12-31"); assert.equal(parseDay("2026.12.31"), "2026-12-31"); assert.equal(parseDay("2026-12-31 18:00:00"), "2026-12-31");
