@@ -11,8 +11,10 @@ import styles from "./startup-info.module.css";
 
 /*
  * 창업 정보 '내 조건' 넣기 — 손님이 직접 고르는 칸(모두 고르지 않아도 된다). 저장 · 지우기는 부르는 쪽(StartupInfoSection)이 이 기기(localStorage)에만 한다.
+ * 고르는 순간 바로(2026-12-18 사장님 "클릭 한 번으로") — 칸 · 알약 · 맞는 나이를 넣을 때마다 commit 이 부르는 쪽에 넘긴다(저장 단추 없음 · 칸은 닫지 않는다).
+ *   나이는 쓰는 중(예: 34 를 치다 3)이면 나이만 빼고 넘긴다 — 다른 칸 고르기는 늘 바로 적용.
  * 이 화면은 아무것도 보내지 않는다 — 서버 · 바깥 서비스로 가는 길이 없다(규칙 시험: scripts/rule-startup-match.test.ts 2).
- * 모양: 두 칸 줄(사업 상태 · 지역 / 나이 · 업종 / 사업자 형태 · 소상공인) + 해당 사항 알약 + [저장] [지우기] [닫기] + '이 기기에만' 한 줄. 375 에서 넘치지 않게 minmax(0, 1fr).
+ * 모양: 두 칸 줄(사업 상태 · 지역 / 나이 · 업종 / 사업자 형태 · 소상공인) + 해당 사항 알약 + [지우기] [닫기] + '이 기기에만' 한 줄. 375 에서 넘치지 않게 minmax(0, 1fr).
  */
 type T = ReturnType<typeof useT>;
 type SelectId = "stage" | "region" | "industry" | "entity" | "small";
@@ -23,8 +25,14 @@ const toDraft = (profile: StartupProfile): Draft => ({
 });
 const fromDraft = (draft: Draft): StartupProfile => parseStartupProfile({ ...draft, age: draft.age.trim() ? Number(draft.age) : undefined });
 
-export default function StartupMatchProfile({ profile, onSave, onClear, onClose, t }: { profile: StartupProfile; onSave: (profile: StartupProfile) => void; onClear: () => void; onClose: () => void; t: T }) {
+export default function StartupMatchProfile({ profile, onChange, onClose, t }: { profile: StartupProfile; onChange: (profile: StartupProfile) => void; onClose: () => void; t: T }) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(profile));
+  const commit = (next: Draft) => {
+    setDraft(next);
+    const age = next.age.trim();
+    const ageOk = !age || (Number(age) >= MATCH_AGE_MIN && Number(age) <= MATCH_AGE_MAX);
+    onChange(fromDraft(ageOk ? next : { ...next, age: "" }));
+  };
   const options: Record<SelectId, ReadonlyArray<{ value: string; text: string }>> = {
     stage: MATCH_STAGES.map((id) => ({ value: id, text: t(`explore.startup.match.stage.${id}`) })),
     region: MATCH_REGIONS.map((region) => ({ value: region, text: region })),
@@ -37,7 +45,7 @@ export default function StartupMatchProfile({ profile, onSave, onClear, onClose,
     return <label key={id} className={styles.profileField} data-startup-profile-field={id}>
       <span className={styles.profileLabel}>{t(`explore.startup.match.field.${id}`)}</span>
       <span className={styles.controlWrap}>
-        <select className={styles.control} value={now ? draft[id] : ""} onChange={(event) => setDraft({ ...draft, [id]: event.target.value })}>
+        <select className={styles.control} value={now ? draft[id] : ""} onChange={(event) => commit({ ...draft, [id]: event.target.value })}>
           <option value="">{t("explore.startup.match.any")}</option>
           {options[id].map((option) => <option key={option.value} value={option.value}>{option.text}</option>)}
         </select>
@@ -45,7 +53,7 @@ export default function StartupMatchProfile({ profile, onSave, onClear, onClose,
       </span>
     </label>;
   };
-  const toggle = (trait: MatchTrait) => setDraft({ ...draft, traits: draft.traits.includes(trait) ? draft.traits.filter((item) => item !== trait) : [...draft.traits, trait] });
+  const toggle = (trait: MatchTrait) => commit({ ...draft, traits: draft.traits.includes(trait) ? draft.traits.filter((item) => item !== trait) : [...draft.traits, trait] });
 
   return <div className={styles.profile} data-startup-profile="">
     <div className={styles.profileGrid}>
@@ -53,7 +61,7 @@ export default function StartupMatchProfile({ profile, onSave, onClear, onClose,
       {select("region")}
       <label className={styles.profileField} data-startup-profile-field="age">
         <span className={styles.profileLabel}>{t("explore.startup.match.field.age")}</span>
-        <input className={styles.control} type="number" inputMode="numeric" min={MATCH_AGE_MIN} max={MATCH_AGE_MAX} placeholder={t("explore.startup.match.agePlaceholder")} value={draft.age} onChange={(event) => setDraft({ ...draft, age: event.target.value.replace(/\D/g, "").slice(0, 3) })} />
+        <input className={styles.control} type="number" inputMode="numeric" min={MATCH_AGE_MIN} max={MATCH_AGE_MAX} placeholder={t("explore.startup.match.agePlaceholder")} value={draft.age} onChange={(event) => commit({ ...draft, age: event.target.value.replace(/\D/g, "").slice(0, 3) })} />
       </label>
       {select("industry")}
       {select("entity")}
@@ -67,9 +75,8 @@ export default function StartupMatchProfile({ profile, onSave, onClear, onClose,
     </div>
     <p className={styles.profileNote}>{t("explore.startup.match.local")}</p>
     <div className={styles.profileActions}>
-      <button type="button" className={styles.profileAction} data-primary="" onClick={() => onSave(fromDraft(draft))} data-startup-profile-save="">{t("explore.startup.match.save")}</button>
-      <button type="button" className={styles.profileAction} onClick={() => { setDraft(toDraft({})); onClear(); }} data-startup-profile-clear="">{t("explore.startup.match.clear")}</button>
-      <button type="button" className={styles.profileAction} onClick={onClose} data-startup-profile-close="">{t("explore.startup.match.close")}</button>
+      <button type="button" className={styles.profileAction} onClick={() => commit(toDraft({}))} data-startup-profile-clear="">{t("explore.startup.match.clear")}</button>
+      <button type="button" className={styles.profileAction} data-primary="" onClick={onClose} data-startup-profile-close="">{t("explore.startup.match.close")}</button>
     </div>
   </div>;
 }

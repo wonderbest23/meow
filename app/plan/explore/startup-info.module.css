@@ -7,7 +7,10 @@
  *   D-day 배지  D-3 이내 주의 색(--ui-danger-text) · 그 밖 파란 기운 · 마감일 없음은 중립(--ui-chip)
  * 색은 토큰(--ui-* · --app-* · 화면의 --tab-accent)과 그 섞음(color-mix)만. 그림자는 쓰지 않는다.
  * 375px 에서 옆으로 넘치지 않게 — 필터 줄 · 타일 줄만 옆으로 밀고 글은 줄바꿈(min-width: 0 · overflow-wrap: anywhere).
- *   내 조건    '내 조건 넣기' 알약 하나 → 펴면 두 칸 줄 입력(칸 높이 44 · 글자 16) + 해당 사항 알약 + 저장 · 지우기 · 닫기. 카드에는 판정 표(맞아요 파란 기운 · 확인 필요 중립 · 다름 흐린 주의 색) + 이유 한 줄 13
+ *   내 조건    '내 조건 넣기' 알약 하나 → 펴면 두 칸 줄 입력(칸 높이 44 · 글자 16) + 해당 사항 알약 + 지우기 · 닫기(고르는 순간 바로 — 저장 단추 없음). 카드에는 판정 표(맞아요 파란 기운 · 확인 필요 중립 · 다름 흐린 주의 색) + 이유 한 줄 13
+ *   판정 단추  [맞아요 N] [확인 필요 N] [조건 다름 N] 알약(누르는 자리 44 · 줄바꿈) — 누르면 진한 칠(--ui-ink) · 0건은 흐리게, 눌리지 않음
+ *   분야 표    카드 맨 앞 — 가는 테 알약 + 타일과 같은 아이콘(--tab-accent) + 묶음 이름 13/700
+ *   형광펜     요약의 금액 · 혜택 수와 '대상' 글은 노란 형광펜(--app-marker 바탕 · --app-on-marker 글 — 계획서 금액 형광펜과 같은 색, 두 테마 모두 같은 노랑)
  * 규칙 시험: scripts/startup-info.test.ts · scripts/rule-startup-match.test.ts
  */
 .section { --startup-tint: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); --startup-tint-line: color-mix(in srgb, var(--ui-blue) 30%, var(--ui-card)); display: grid; min-width: 0; margin-top: 20px; }
@@ -51,15 +54,23 @@
 .card { display: grid; gap: 6px; min-width: 0; padding: 14px 16px 6px; border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-card); color: var(--ui-ink); }
 .card > * { min-width: 0; }
 .card[data-hero] { gap: 8px; padding-top: 16px; border-color: var(--startup-tint-line); background: var(--startup-tint); }
-.top { display: flex; align-items: center; gap: 8px; margin: 0; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; margin: 0; }
+.category { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; min-width: 0; max-width: 100%; height: 24px; padding: 0 9px 0 7px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--ui-ink); font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.category svg { flex: none; width: 14px; height: 14px; color: var(--tab-accent, var(--ui-ink)); stroke-width: 2; }
+.categoryField { min-width: 0; overflow: hidden; color: var(--ui-sub); font-weight: 500; text-overflow: ellipsis; }
+.categoryField::before { content: "·"; margin: 0 4px; }
 .badge { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-card)); color: var(--tab-accent, var(--ui-ink)); font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
 .badge[data-tone=warn] { background: color-mix(in srgb, var(--ui-danger-text) 12%, var(--ui-card)); color: var(--ui-danger-text); }
 .badge[data-tone=plain] { background: var(--ui-chip); color: var(--ui-sub); font-weight: 600; }
 .card[data-hero] .badge[data-tone=blue] { background: var(--ui-card); }
-.field { min-width: 0; margin-left: auto; overflow: hidden; color: var(--ui-faint); font-size: 13px; line-height: 1.3; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .title { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }
 .card[data-hero] .title { font-size: 18px; line-height: 24px; }
 .facts { margin: 0; color: var(--ui-sub); font-size: 13px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+/* '대상' 한 줄 — 대상 글 전체를 형광펜으로(두 줄까지) */
+.target { display: -webkit-box; overflow: hidden; margin: 0; color: var(--ui-ink); font-size: 14px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.targetLabel { color: var(--ui-sub); font-weight: 600; }
+/* 노란 형광펜 — 계획서 금액 형광펜(globals --app-marker)과 같은 색 */
+.mark { padding: 0 2px; border-radius: 3px; background: var(--app-marker); color: var(--app-on-marker); font-weight: 600; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .summary { display: -webkit-box; overflow: hidden; margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 /* 아래 줄 — 왼쪽 마감 날짜 · 오른쪽 원문 보기(누르는 자리 44) */
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
@@ -111,13 +122,21 @@ input.control { padding-right: 12px; }
 .profileActions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .profileAction { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; margin: 0; padding: 0 18px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .profileAction[data-primary] { border-color: transparent; background: var(--ui-ink); color: var(--ui-on-ink); }
-.matchOpen:focus-visible, .matchEdit:focus-visible, .trait:focus-visible, .profileAction:focus-visible, .outToggle:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.matchOpen:focus-visible, .matchEdit:focus-visible, .trait:focus-visible, .profileAction:focus-visible, .verdictChip:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 
 .verdict { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--ui-chip); color: var(--ui-sub); font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
 .verdict[data-verdict=fit] { background: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-card)); color: var(--tab-accent, var(--ui-ink)); }
 .verdict[data-verdict=out] { background: color-mix(in srgb, var(--ui-danger-text) 8%, var(--ui-card)); color: var(--ui-danger-text); font-weight: 600; }
 .card[data-hero] .verdict[data-verdict=fit] { background: var(--ui-card); }
 .why { margin: 0; color: var(--ui-sub); font-size: 13px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
-.outToggle { justify-self: center; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: 12px 0 0; padding: 0 8px; border: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.outToggle svg { flex: none; width: 16px; height: 16px; }
-.outToggle[aria-expanded=true] svg { transform: rotate(180deg); }
+
+/* 판정 단추 셋 — 한 번 눌러 그 판정만 · 다시 누르면 기본 */
+.verdicts { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 16px 0 0; }
+.verdictChip { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; min-height: 44px; margin: 0; padding: 0 8px 0 14px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.verdictCount { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; background: var(--ui-chip); color: var(--ui-sub); font-size: 13px; font-weight: 700; line-height: 1; }
+.verdictChip[data-verdict=fit] .verdictCount { background: color-mix(in srgb, var(--ui-blue) 14%, var(--ui-card)); color: var(--tab-accent, var(--ui-ink)); }
+.verdictChip[data-verdict=out] .verdictCount { background: color-mix(in srgb, var(--ui-danger-text) 10%, var(--ui-card)); color: var(--ui-danger-text); }
+.verdictChip[aria-pressed=true] { border-color: var(--ui-ink); background: var(--ui-ink); color: var(--ui-on-ink); }
+.verdictChip[aria-pressed=true] .verdictCount { background: color-mix(in srgb, var(--ui-on-ink) 22%, var(--ui-ink)); color: var(--ui-on-ink); }
+.verdictChip:disabled { border-style: dashed; color: var(--ui-faint); cursor: default; }
+.verdictChip:disabled .verdictCount { background: transparent; color: var(--ui-faint); }

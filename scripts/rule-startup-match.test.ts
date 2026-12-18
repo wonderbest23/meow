@@ -272,8 +272,8 @@ const serviceChecks = (async () => {
   const css = read("app/plan/explore/startup-info.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.match(section, /orderByMatch\(/, "가르기는 규칙 함수로");
   assert.match(section, /profileIsEmpty\(/, "빈 조건이면 가르지 않는다");
-  for (const mark of ["data-startup-match", "data-startup-verdict", "data-startup-why", "data-startup-out-toggle", "data-startup-match-open"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
-  for (const mark of ["data-startup-profile", "data-startup-profile-save", "data-startup-profile-clear"]) assert.ok(form.includes(mark), `조건 입력에 ${mark}`);
+  for (const mark of ["data-startup-match", "data-startup-verdict", "data-startup-why", "data-startup-verdict-chip", "data-startup-match-open"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
+  for (const mark of ["data-startup-profile", "data-startup-profile-clear", "data-startup-profile-close"]) assert.ok(form.includes(mark), `조건 입력에 ${mark}`);
   assert.ok(!/[ㄱ-힣]/.test(form), "조건 입력 화면 글도 문구 표로");
   for (const tag of form.match(/<button\b[^>]*>/g) ?? []) assert.match(tag, /onClick=/, `누를 데가 없는 단추 — ${tag.slice(0, 60)}`);
   for (const tag of section.match(/<button\b[^>]*>/g) ?? []) assert.match(tag, /onClick=/);
@@ -300,7 +300,7 @@ const serviceChecks = (async () => {
   assert.equal(ko["explore.startup.match.verdict.fit"], "맞아요"); assert.equal(ko["explore.startup.match.verdict.check"], "조건 확인 필요");
   // 모양 — 토큰 색만 · 고정 너비 없음 · 누르는 자리 44
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|box-shadow/.test(css));
-  for (const name of ["matchOpen", "profileAction", "trait", "outToggle"]) assert.match(css, new RegExp(`\\.${name} \\{[^}]*min-height: 44px`), `.${name} 누르는 자리 44`);
+  for (const name of ["matchOpen", "profileAction", "trait", "verdictChip"]) assert.match(css, new RegExp(`\\.${name} \\{[^}]*min-height: 44px`), `.${name} 누르는 자리 44`);
   assert.match(css, /\.profileGrid \{[^}]*minmax\(0, 1fr\)/, "두 칸 줄은 넘치지 않게(minmax 0)");
   assert.match(css, /\.control \{[^}]*font-size: 16px/, "입력 글자 16(아이폰이 화면을 키우지 않게)");
 }
