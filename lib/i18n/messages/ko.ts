@@ -597,6 +597,7 @@ export const ko = {
   "homepage.pick.loading": "홈페이지 시안을 만들고 있어요",
   "homepage.pick.fillFailed": "글을 채우지 못해 기본 글로 보여 드려요. 고른 뒤에 다시 채울 수 있어요.",
   "homepage.pick.zoom": "크게 보기",
+  "homepage.pick.done.open": "완성된 홈페이지 크게 보기",
   "homepage.pick.close": "닫기",
   "homepage.pick.back": "뒤로",
   "homepage.pick.name": "{mood} {design}",
