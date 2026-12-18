@@ -95,6 +95,7 @@ export const zh: Catalog = {
   "channel.ig.state.sending": "发布中",
   "channel.ig.state.published": "已发布",
   "channel.ig.state.failed": "未能发布",
+  "channel.ig.state.unsure": "需要确认",
   "channel.ig.err.notReady": "Instagram 连接还在准备中。",
   "channel.ig.err.state": "连接中途断开了,请再点一次。",
   "channel.ig.err.denied": "Instagram 没有允许,所以没有连接。",

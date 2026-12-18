@@ -95,6 +95,7 @@ export const vi: Catalog = {
   "channel.ig.state.sending": "Đang đăng",
   "channel.ig.state.published": "Đã đăng",
   "channel.ig.state.failed": "Không đăng được",
+  "channel.ig.state.unsure": "Cần kiểm tra",
   "channel.ig.err.notReady": "Kết nối Instagram chưa sẵn sàng.",
   "channel.ig.err.state": "Kết nối bị gián đoạn. Hãy nhấn lại.",
   "channel.ig.err.denied": "Instagram không cho phép nên chưa kết nối.",

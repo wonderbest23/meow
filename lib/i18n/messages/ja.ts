@@ -95,6 +95,7 @@ export const ja: Catalog = {
   "channel.ig.state.sending": "投稿中",
   "channel.ig.state.published": "投稿しました",
   "channel.ig.state.failed": "投稿できませんでした",
+  "channel.ig.state.unsure": "要確認",
   "channel.ig.err.notReady": "Instagram 連携はまだ準備中です。",
   "channel.ig.err.state": "連携が途中で切れました。もう一度押してください。",
   "channel.ig.err.denied": "Instagram で許可されなかったため、連携していません。",

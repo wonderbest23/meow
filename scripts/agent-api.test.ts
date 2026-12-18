@@ -152,6 +152,9 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
     const refused = await startAgentRun(OPERATOR, GOAL, otherWorld.deps, { post: POST });
     assert.equal(refused.status, 409); assert.equal(code(refused), "AGENT_OTHER_RUNNING");
     assert.deepEqual((otherWorld.calls.at(-1)?.body as { post?: unknown }).post, POST, "서버 코드가 넘긴 준비된 게시물만 작업 서버로 간다");
+    // 사진을 못 받았다는 답(502 post_files)은 '시작하지 않았다'가 분명하다 — 답을 못 받은 502 와 다른 이름
+    const noFiles = await startAgentRun(OPERATOR, GOAL, world({ startStatus: 502, startBody: { error: "post_files" } }).deps, { post: POST });
+    assert.equal(noFiles.status, 503); assert.equal(code(noFiles), "AGENT_POST_FILES");
     const plainWorld = world();
     await startAgentRun(OPERATOR, { ...GOAL, post: POST }, plainWorld.deps);
     assert.equal("post" in (plainWorld.calls.at(-1)?.body as object), false, "손님 몸통의 post 는 작업 서버로 가지 않는다");

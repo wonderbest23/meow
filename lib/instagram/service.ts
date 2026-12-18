@@ -38,7 +38,7 @@ export type InstagramDeps = {
   log?(line: string): void;
 };
 export type IgResult<T> = { status: number; body: T | { error: { code: string } } };
-export type IgPostView = { id: string; state: "scheduled" | "sending" | "published" | "failed"; at: number; line: string; photos: number; link: string | null; error: string | null };
+export type IgPostView = { id: string; state: "scheduled" | "sending" | "published" | "failed" | "unsure"; at: number; line: string; photos: number; link: string | null; error: string | null };
 export type IgStateView = { ready: boolean; account: { username: string | null; reconnect: boolean } | null; posts: IgPostView[] };
 
 const err = (status: number, code: string) => ({ status, body: { error: { code } } });

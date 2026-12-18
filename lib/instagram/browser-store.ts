@@ -21,6 +21,8 @@ export interface IgBrowserStore {
   due(now: Date, limit: number): Promise<IgBrowserPost[]>;
   running(limit: number): Promise<IgBrowserPost[]>;
   claim(seen: IgBrowserPost, claimedUntil: string): Promise<IgBrowserPost | null>;
+  /** 집은 그 줄(scheduled · claimed_until 이 내가 쓴 값)일 때만 running 으로 — 서버 브라우저 시작 요청 바로 앞. 바꿨으면 true */
+  begin(seen: IgBrowserPost, startedAt: string, attempts: number): Promise<boolean>;
   update(id: string, patch: IgBrowserPatch): Promise<void>;
   /** 아직 시작하지 않은(scheduled · 집히지 않은) 글만 지운다 — 지운 줄 */
   removeScheduled(ownerHash: string, id: string, now: Date): Promise<IgBrowserPost | null>;
@@ -43,6 +45,12 @@ export class MemoryIgBrowserStore implements IgBrowserStore {
     if (!found || found.status !== "scheduled" || found.claimedUntil !== seen.claimedUntil) return null;
     found.claimedUntil = claimedUntil;
     return clone(found);
+  }
+  async begin(seen: IgBrowserPost, startedAt: string, attempts: number) {
+    const found = this.rows.get(seen.id);
+    if (!found || found.status !== "scheduled" || found.claimedUntil !== seen.claimedUntil) return false;
+    this.rows.set(seen.id, { ...found, status: "running", runId: null, startedAt, claimedUntil: null, attempts });
+    return true;
   }
   async update(id: string, patch: IgBrowserPatch) { const found = this.rows.get(id); if (found) this.rows.set(id, { ...found, ...clone(patch) }); }
   async removeScheduled(ownerHash: string, id: string, now: Date) {
@@ -98,6 +106,10 @@ export class SupabaseIgBrowserStore implements IgBrowserStore {
     const base = this.table.update({ claimed_until: claimedUntil }).eq("id", seen.id).eq("status", "scheduled");
     const [row] = await this.rows((seen.claimedUntil === null ? base.is("claimed_until", null) : base.eq("claimed_until", seen.claimedUntil)).select("*"), "claim");
     return row ? toPost(row) : null;
+  }
+  async begin(seen: IgBrowserPost, startedAt: string, attempts: number) {
+    const base = this.table.update({ status: "running", run_id: null, started_at: startedAt, claimed_until: null, attempts }).eq("id", seen.id).eq("status", "scheduled");
+    return (await this.rows((seen.claimedUntil === null ? base.is("claimed_until", null) : base.eq("claimed_until", seen.claimedUntil)).select("id"), "begin")).length > 0;
   }
   async update(id: string, patch: IgBrowserPatch) {
     const row = Object.fromEntries(Object.entries(patch).map(([key, value]) => [COLUMNS[key as keyof IgBrowserPatch], value]));

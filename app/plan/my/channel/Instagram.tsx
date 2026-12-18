@@ -38,7 +38,7 @@ const nameOf = (ig: IgView) => ig.account?.username ?? "Instagram";
 function PostLine({ say, post, onCancel }: { say: Say; post: IgPostView; onCancel?: () => void }) {
   return <div className={styles.igPost} data-ig-post={post.state}>
     <span className={styles.rowTop}><span className={styles.kind} data-ig-state="">{say(IG_STATE_KEYS[post.state])}</span><b className={styles.rowTitle}>{post.line || say("channel.ig.untitled")}</b></span>
-    <span className={styles.rowLine}>{post.state === "failed" ? say(igErrorKey(post.error)) : say("channel.ig.row", { when: slotLabel(post.at), count: post.photos })}</span>
+    <span className={styles.rowLine}>{post.state === "failed" || post.state === "unsure" ? say(igErrorKey(post.error)) : say("channel.ig.row", { when: slotLabel(post.at), count: post.photos })}</span>
     {post.link ? <a className={styles.igLink} href={post.link} target="_blank" rel="noreferrer">{say("channel.ig.view")}</a> : null}
     {post.state === "scheduled" && onCancel ? <AppButton variant="text" onClick={onCancel} data-ig-cancel="">{say("channel.ig.cancel")}</AppButton> : null}
   </div>;

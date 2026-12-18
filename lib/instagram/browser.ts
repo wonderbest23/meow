@@ -51,7 +51,8 @@ const POST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** 화면에 보이는 글 한 줄 — 때가 안 된 scheduled 는 '예약', 때가 된 scheduled · running 은 '올리는 중'. published 는 화면에서 올라간 것을 본 줄뿐 */
 export function browserPostView(post: IgBrowserPost, now: Date): IgPostView {
   const at = Date.parse(post.status === "published" && post.publishedAt ? post.publishedAt : post.publishAt);
-  const state = post.status === "running" ? "sending" : post.status === "scheduled" ? (Date.parse(post.publishAt) > now.getTime() ? "scheduled" : "sending") : post.status;
+  // 확인하지 못한 줄은 '올리지 못했어요'가 아니다 — 올라갔을 수 있다. 화면은 이 상태에서 다시 보내기 단추를 내지 않는다
+  const state = post.status === "running" ? "sending" : post.status === "scheduled" ? (Date.parse(post.publishAt) > now.getTime() ? "scheduled" : "sending") : post.status === "failed" && post.errorCode === "IG_UNSURE" ? "unsure" : post.status;
   return { id: post.id, state, at, line: [...post.caption.split("\n")[0]].slice(0, 40).join(""), photos: post.imageUrls.length, link: null, error: post.status === "failed" ? post.errorCode ?? "IG_FAILED" : null };
 }
 
@@ -91,7 +92,8 @@ async function startPost(deps: BrowserDeps, store: IgBrowserStore, post: IgBrows
   if (link && !link.connected) { await close(deps, store, post, { status: "failed", errorCode: "IG_RECONNECT" }); return; }
   const now = deps.now(), attempts = post.attempts + 1;
   // 이 쓰기가 실패하면 아무것도 시작하지 않았다 — 줄은 scheduled 그대로라 다음 차례가 다시 한다
-  await store.update(post.id, { status: "running", runId: null, startedAt: now.toISOString(), claimedUntil: null, attempts });
+  // 조건 쓰기 — 내가 집은 그 줄일 때만(집은 표시가 끝나 다른 실행기가 다시 집었으면 물러난다)
+  if (!(await store.begin(post, now.toISOString(), attempts))) return;
   const started = await deps.start(who, post).catch(() => ({ ok: false as const, started: "unknown" as const, retry: false }));
   if (started.ok) { await store.update(post.id, { runId: started.runId }); return; }
   // 닿았는지 모른다(답이 늦음 · 끊김) — running 으로 둔다. 올리는 일을 찾지 못한 채 시간이 지나면 '확인하지 못했어요'(settlePost)
@@ -154,7 +156,8 @@ export async function createBrowserPost(who: IgWho | null, input: { caption: str
     status: "scheduled", attempts: 0, runId: null, errorCode: null, createdAt: now.toISOString(), publishedAt: null, startedAt: null,
   };
   try { await store.insert(post); } catch { await images.remove(paths); return err(503, "IG_STORE"); }
-  if (inline) await startPost(deps, store, post, me);
+  // 줄을 만든 뒤의 오류는 손님에게 실패로 답하지 않는다 — 서버 브라우저가 이미 돌고 있을 수 있다(실패로 보이면 다시 눌러 두 번 올라간다). 줄의 상태 그대로 답한다
+  if (inline) await startPost(deps, store, post, me).catch(() => deps.log?.(`[instagram-browser] start step failed post=${post.id}`));
   return { status: 200, body: { post: browserPostView(await store.post(me.ownerHash, post.id) ?? post, deps.now()) } };
 }
 

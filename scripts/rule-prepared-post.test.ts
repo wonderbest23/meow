@@ -315,6 +315,25 @@ async function main() {
     w.clock.at += 45 * 60_000; await sweepBrowserPosts(w.deps);
     const row = (await w.store.post(ME.ownerHash, post.id))!;
     assert.equal(row.errorCode, "IG_UNSURE"); assert.equal(w.knobs.starts.length, 1); assert.equal(w.kept.size, 0);
+    // 확인하지 못한 줄은 '올리지 못했어요'가 아니다 — 화면 상태가 따로 있고, 그 글에는 다시 보내기 단추가 나오지 않는다
+    const view = browserPostView(row, w.deps.now());
+    assert.equal(view.state, "unsure"); assert.equal(IG_STATE_KEYS[view.state], "channel.ig.state.unsure");
+    for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) assert.notEqual(t(locale, "channel.ig.state.unsure"), t(locale, "channel.ig.state.failed"));
+    assert.equal(browserPostView({ ...row, errorCode: "IG_FAILED" }, w.deps.now()).state, "failed");
+    const screen = read("app/plan/my/channel/Instagram.tsx");
+    assert.match(screen, /const sent = sentId \? ig\.posts\.find\(\(post\) => post\.id === sentId && post\.state !== "failed"\)/, "보낸 글이 failed 가 아니면(unsure 포함) 단추 대신 그 글의 상태");
+    // 줄을 만든 뒤의 오류는 실패로 답하지 않는다(다시 눌러 두 번 올라가지 않게)
+    const wErr = world(), updateErr = wErr.store.update.bind(wErr.store);
+    wErr.store.update = async (id, patch) => { if (patch.runId) throw new Error("db down"); return updateErr(id, patch); };
+    assert.equal(postOf(await wErr.send(null)).state, "sending");
+    // 집은 표시가 끝나 다른 실행기가 다시 집은 줄 — 먼저 집었던 쪽은 물러난다(조건 쓰기)
+    const wRace = world(); const pRace = postOf(await wRace.send(wRace.clock.at + 3_600_000)); wRace.clock.at += 3_600_000 + 60_000;
+    const seenRace = (await wRace.store.post(ME.ownerHash, pRace.id))!;
+    const first = (await wRace.store.claim(seenRace, new Date(wRace.clock.at + 1000).toISOString()))!;
+    const second = (await wRace.store.claim(first, new Date(wRace.clock.at + 9000).toISOString()))!;
+    assert.equal(await wRace.store.begin(first, new Date(wRace.clock.at).toISOString(), 1), false);
+    assert.equal(await wRace.store.begin(second, new Date(wRace.clock.at).toISOString(), 1), true);
+    assert.equal(await wRace.store.begin(second, new Date(wRace.clock.at).toISOString(), 2), false, "한 번만");
     // 시작은 됐는데 일 번호를 적다가 저장소가 실패했다 — 그래도 다시 띄우지 않는다
     const w2 = world(), update = w2.store.update.bind(w2.store);
     w2.store.update = async (id, patch) => { if (patch.runId) throw new Error("db down"); return update(id, patch); };
@@ -323,11 +342,11 @@ async function main() {
     for (let i = 0; i < 4; i++) { w2.clock.at += INSTAGRAM_LIMITS.leaseMs + 1000; await sweepBrowserPosts(w2.deps); }
     assert.equal(w2.knobs.starts.length, 1);
     // 시작 전에 저장소가 실패했다 — 아무것도 띄우지 않았고 다음 차례가 한다
-    const w3 = world(), update3 = w3.store.update.bind(w3.store);
-    w3.store.update = async () => { throw new Error("db down"); };
-    await w3.send(null).catch(() => null);
+    const w3 = world(), begin3 = w3.store.begin.bind(w3.store);
+    w3.store.begin = async () => { throw new Error("db down"); };
+    assert.equal(postOf(await w3.send(null)).state, "sending");
     assert.equal(w3.knobs.starts.length, 0);
-    w3.store.update = update3; w3.clock.at += INSTAGRAM_LIMITS.leaseMs + 1000; await sweepBrowserPosts(w3.deps);
+    w3.store.begin = begin3; w3.clock.at += INSTAGRAM_LIMITS.leaseMs + 1000; await sweepBrowserPosts(w3.deps);
     assert.equal(w3.knobs.starts.length, 1);
     // 읽은 일이 이 글을 올리던 일이 아니면(post 없음) 멈추지 않는다
     const w4 = world(); const p4 = postOf(await w4.send(null));
@@ -348,6 +367,10 @@ async function main() {
   // (11) 사진 · 글은 만들기 창에서만 — 프로필 사진 창 · 메시지 칸에는 넣지 않는다
   assert.equal(at({ ...ready, attached: false, texted: false }, { kind: "attach", x: 640, y: 500 }, obs("프로필 사진 바꾸기", [PICK])), "block");
   assert.equal(at({ ...ready, texted: false }, { kind: "put_post_text" }, obs("메시지 보내기", [])), "block");
+  // 한 줄 칸(위치 찾기)에 포커스가 있으면 글을 넣지 않는다 — 문구 칸에만
+  const place = el("위치 추가", 640, 300, "input");
+  assert.equal(checkAction({ kind: "put_post_text" }, { ...ctx(obs(CREATE, [place, SHARE]), { ...ready, texted: false }), observation: { ...obs(CREATE, [place, SHARE]), focused: 0 } }).verdict, "block");
+  assert.match(read("scripts/agent-runner/local-chrome-driver.ts"), /!\(el instanceof HTMLInputElement\) && el\.isContentEditable/);
   // (11) 이름 없는 그림 단추로 올라가도, 누르다 오류가 나도 '올리지 못했어요'가 아니다
   {
     const icon = fakeInstagram({ icon: true }), state = await runPost(icon, []);

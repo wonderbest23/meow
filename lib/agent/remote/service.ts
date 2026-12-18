@@ -382,6 +382,8 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   // 작업 서버가 받지 않은 시작(열 수 없는 주소 · 자유 과제를 아직 모르는 예전 작업 서버)
   if (res?.status === 400) return unstarted(res.json.error === "bad_start" ? fail(400, "AGENT_BAD_START", "그 주소는 열 수 없어요. https 로 시작하는 공개 사이트만 열어요.") : fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요."));
   // 이 손님의 작업이 이미 돌고 있다 — 새로 만들지 않고 그 작업에 다시 붙는다(입장권은 이 손님 · 그 작업 것)
+  // 준비된 게시물의 사진을 작업 서버가 받지 못했다 — 시작하지 않은 것이 분명하다(답을 못 받은 502 와 가른다)
+  if (res?.status === 502 && res.json.error === "post_files") return unstarted(fail(503, "AGENT_POST_FILES", "사진을 준비하지 못했어요. 잠시 뒤 다시 해 주세요."));
   const active = res?.status === 409 && res.json.reason === "owner_active";
   // 준비된 게시물은 손님의 다른 일에 붙지 않는다 — 그 일은 이 사진 · 이 글을 모른다. 시작하지 않았다고 답하고 다음 차례에 다시(lib/instagram/browser.ts)
   if (active && extra.post) return unstarted(fail(409, "AGENT_OTHER_RUNNING", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요."));

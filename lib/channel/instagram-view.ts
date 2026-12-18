@@ -5,7 +5,8 @@
  */
 import type { MessageKey } from "../i18n";
 
-export type IgState = "scheduled" | "sending" | "published" | "failed";
+/** unsure: 올리기를 눌렀을 수 있는데 올라간 것을 보지 못했다 — 올렸다고도 못 올렸다고도 하지 않고, 다시 보내기 단추를 내지 않는다(두 번 올라가지 않게) */
+export type IgState = "scheduled" | "sending" | "published" | "failed" | "unsure";
 export type IgPostView = { id: string; state: IgState; at: number; line: string; photos: number; link: string | null; error: string | null };
 /** via: 어느 길인가 — browser = 손님이 앱 연결에서 로그인만 해 두면 서버 브라우저가 올린다(주 길) · api = 공식 API 연결(꺼 둔 예비) */
 export type IgView = { via: "browser" | "api"; ready: boolean; account: { username: string | null; reconnect: boolean } | null; posts: IgPostView[] };
@@ -15,6 +16,7 @@ export const IG_STATE_KEYS: Record<IgState, MessageKey> = {
   sending: "channel.ig.state.sending",
   published: "channel.ig.state.published",
   failed: "channel.ig.state.failed",
+  unsure: "channel.ig.state.unsure",
 };
 /** 실패 이름 → 화면 글 열쇠. 표에 없는 이름은 '올리지 못했어요' 한 줄 */
 export const IG_ERROR_KEYS: Record<string, MessageKey> = {
@@ -29,7 +31,7 @@ export const INSTAGRAM_CONNECT_HREF = "/api/instagram/connect";
 /** 브라우저 제어 길의 연결 — 앱 연결 화면(로그인 카드가 거기 있다) */
 export const INSTAGRAM_APPS_HREF = "/plan/my/apps";
 
-const state = (value: unknown): value is IgState => value === "scheduled" || value === "sending" || value === "published" || value === "failed";
+const state = (value: unknown): value is IgState => value === "scheduled" || value === "sending" || value === "published" || value === "failed" || value === "unsure";
 function postOf(raw: unknown): IgPostView | null {
   const row = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
   if (!row || typeof row.id !== "string" || !state(row.state)) return null;

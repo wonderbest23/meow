@@ -547,6 +547,8 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
       if (!ctx.post.attached) return { verdict: "block", why: "사진을 먼저 넣어야 해요" };
       if (ctx.post.texted) return { verdict: "block", why: "글은 이미 넣었어요" };
       if (focused && sensitiveField(focused)) return { verdict: "block", why: "에이전트가 입력하지 않는 칸이에요" };
+      // 한 줄 칸 · 고르는 칸(위치 찾기 · 대체 텍스트)은 문구 칸이 아니다 — 거기에 넣고 '글을 넣었다'고 하지 않는다
+      if (focused && (focused.kind === "input" || focused.kind === "select")) return { verdict: "block", why: "문구 칸이 아니에요. 문구 칸을 먼저 눌러 주세요" };
       return { verdict: "allow" };
     }
     case "type": {

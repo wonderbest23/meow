@@ -194,8 +194,8 @@ export class LocalChromeDriver implements BrowserDriver {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body) return false;
       if (el instanceof HTMLTextAreaElement) return !el.disabled && !el.readOnly;
-      if (el instanceof HTMLInputElement) return ["text", "search", ""].includes(el.type) && !el.disabled && !el.readOnly;
-      return el.isContentEditable;
+      // 한 줄 칸(위치 찾기 · 대체 텍스트)은 문구 칸이 아니다 — 긴 글 칸에만 넣는다
+      return !(el instanceof HTMLInputElement) && el.isContentEditable;
     }).catch(() => false);
     if (!ok) return false;
     // 줄바꿈은 Enter, 나머지는 글자 그대로(그림 글자 포함) — 사람이 친 것과 같은 알림이 사이트에 간다

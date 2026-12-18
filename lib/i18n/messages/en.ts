@@ -95,6 +95,7 @@ export const en: Catalog = {
   "channel.ig.state.sending": "Posting",
   "channel.ig.state.published": "Posted",
   "channel.ig.state.failed": "Couldn't post",
+  "channel.ig.state.unsure": "Needs a check",
   "channel.ig.err.notReady": "The Instagram connection isn't ready yet.",
   "channel.ig.err.state": "The connection was interrupted. Please tap again.",
   "channel.ig.err.denied": "Instagram didn't allow it, so nothing was connected.",

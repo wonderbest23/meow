@@ -235,12 +235,12 @@ for (const env of [{}, { INSTAGRAM_PUBLISH_ENABLED: "0" }, { INSTAGRAM_PUBLISH_E
   assert.equal(postView(base, new Date("2026-12-21T00:00:00Z")).link, null, "올라가지 않은 글에는 보기 주소가 없다");
   assert.equal(postView(base, new Date("2026-12-21T00:00:00Z")).error, null, "다시 해 보는 중의 실패 이름은 보이지 않는다");
   assert.equal(postView({ ...base, status: "failed", errorCode: "IG_LIMIT" }, new Date()).error, "IG_LIMIT");
-  assert.deepEqual(Object.keys(IG_STATE_KEYS).sort(), ["failed", "published", "scheduled", "sending"]);
+  assert.deepEqual(Object.keys(IG_STATE_KEYS).sort(), ["failed", "published", "scheduled", "sending", "unsure"]);
   for (const [locale, table] of Object.entries(CATALOGS)) {
     const said = (key: string) => (table as Record<string, string>)[key] ?? "";
     const done = /올렸어요|\bposted\b|投稿しました|已发布|đã đăng/i, booked = /예약|scheduled|予約|预约|lên lịch/i;
     assert.match(said(IG_STATE_KEYS.published), done, `${locale}: 올라간 줄의 글`);
-    for (const state of ["scheduled", "sending", "failed"] as const) assert.ok(!done.test(said(IG_STATE_KEYS[state])), `${locale}: ${state} 줄은 올렸다고 말하지 않는다`);
+    for (const state of ["scheduled", "sending", "failed", "unsure"] as const) assert.ok(!done.test(said(IG_STATE_KEYS[state])), `${locale}: ${state} 줄은 올렸다고 말하지 않는다`);
     assert.match(said(IG_STATE_KEYS.scheduled), booked, `${locale}: 예약 줄의 글`);
     // 올렸다 · 예약됐다는 글은 channel.ig.state.* 밖의 내 채널 글에 없다(단추 이름 '지금 올리기 · 예약하기'는 할 일이지 한 일이 아니다)
     for (const [key, value] of Object.entries(table)) if (key.startsWith("channel.") && !key.startsWith("channel.ig.state.")) assert.ok(!/올렸어요|예약됐어요|예약됨|\b(posted|published)\b|投稿しました|予約しました|已发布|已預約|已预约|đã đăng|đã lên lịch/i.test(value), `${locale} ${key}: 한 일처럼 말하지 않는다`);

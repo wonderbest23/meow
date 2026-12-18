@@ -99,6 +99,7 @@ export const ko = {
   "channel.ig.state.sending": "올리는 중",
   "channel.ig.state.published": "올렸어요",
   "channel.ig.state.failed": "올리지 못했어요",
+  "channel.ig.state.unsure": "확인 필요",
   "channel.ig.err.notReady": "인스타그램 연결이 아직 준비 중이에요.",
   "channel.ig.err.state": "연결이 중간에 끊겼어요. 다시 눌러 주세요.",
   "channel.ig.err.denied": "인스타그램에서 허락하지 않아 연결하지 않았어요.",
