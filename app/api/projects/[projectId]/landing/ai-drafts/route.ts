@@ -14,6 +14,7 @@ import { AI_DRAFTS_MESSAGES, recordAiDraftsUsage, runAiDrafts } from "../../../.
 import { landingImageHostAllowed, removeLandingImages, storeLandingImage } from "../../../../../../lib/landing/image-store";
 import { reserveDailyUsage } from "../../../../../../lib/daily-usage";
 import { HOMEPAGE_AI_DRAFTS_DAILY_LIMIT, HOMEPAGE_AI_DRAFTS_DAILY_TOTAL } from "../../../../../../lib/payments/domain";
+import { homepageAiAccountLimit } from "../../../../../../lib/landing/homepage-ai-limits";
 import { syntheticPreviewEnabled } from "../../../../../../lib/synthetic-preview";
 import { photoConsentGiven } from "../../../../../../lib/consent/photo-consent";
 import { photoConsentStore } from "../../../../../../lib/consent/photo-consent-server";
@@ -59,7 +60,7 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     {
       engine, model,
       consented: () => photoConsentGiven(photoConsentStore(), userId),
-      limits: { account: HOMEPAGE_AI_DRAFTS_DAILY_LIMIT, total: HOMEPAGE_AI_DRAFTS_DAILY_TOTAL },
+      limits: { account: homepageAiAccountLimit(HOMEPAGE_AI_DRAFTS_DAILY_LIMIT, identity), total: HOMEPAGE_AI_DRAFTS_DAILY_TOTAL },
       reserve: (kind, owner, limit) => reserveDailyUsage(kind, owner, limit),
       store: (bytes, mime, ownerId) => storeLandingImage(bytes, mime, ownerId, { synthetic }),
       remove: (paths) => removeLandingImages(paths),

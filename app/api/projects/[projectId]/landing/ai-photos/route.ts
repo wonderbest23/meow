@@ -13,6 +13,7 @@ import { AI_PHOTOS_MESSAGES, recordAiPhotoUsage, runAiPhotos } from "../../../..
 import { landingImageHostAllowed, removeLandingImages, storeLandingImage } from "../../../../../../lib/landing/image-store";
 import { reserveDailyUsage } from "../../../../../../lib/daily-usage";
 import { HOMEPAGE_AI_PHOTOS_DAILY_LIMIT } from "../../../../../../lib/payments/domain";
+import { homepageAiAccountLimit } from "../../../../../../lib/landing/homepage-ai-limits";
 import { syntheticPreviewEnabled } from "../../../../../../lib/synthetic-preview";
 import { photoConsentGiven, photoConsentState } from "../../../../../../lib/consent/photo-consent";
 import { photoConsentStore } from "../../../../../../lib/consent/photo-consent-server";
@@ -81,7 +82,7 @@ export async function POST(request: Request, context: { params: Promise<{ projec
       engine, model,
       /* 구글 전송 동의 — 계정 기록에서 읽는다. 없으면 runAiPhotos 가 아무것도 하지 않고 403 */
       consented: () => photoConsentGiven(photoConsentStore(), userId),
-      limits: { account: HOMEPAGE_AI_PHOTOS_DAILY_LIMIT, total: homepageAiPhotosDailyTotal() },
+      limits: { account: homepageAiAccountLimit(HOMEPAGE_AI_PHOTOS_DAILY_LIMIT, identity), total: homepageAiPhotosDailyTotal() },
       reserve: (kind, owner, limit) => reserveDailyUsage(kind, owner, limit),
       store: (bytes, mime, ownerId) => storeLandingImage(bytes, mime, ownerId, { synthetic }),
       remove: (paths) => removeLandingImages(paths),

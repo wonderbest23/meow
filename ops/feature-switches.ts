@@ -130,4 +130,5 @@ export const OPERATOR_ONLY: Record<string, KeepWhy> = {
   // HOMEPAGE_AI_PHOTOS_ENABLED="operators" — 구글 그림 API(돈)를 손님 모두에게 켜기 전에 운영자 계정만 실제 결과로 확인한다(2026-12-18 사장님)
   "lib/landing/ai-photos-config.ts": "미리보기",
   "lib/landing/design-look-config.ts": "미리보기",
+  "lib/landing/homepage-ai-limits.ts": "한도",
 };
