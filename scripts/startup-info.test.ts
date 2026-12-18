@@ -332,8 +332,12 @@ const serviceChecks = (async () => {
 
 // ── H 새 모양 — 혜택 한 줄 · 분야 묶음 · 임박 묶음 · 화면 소스 고정 ──
 {
-  // 금액 줄은 그리지 않는다 — 공고 글에서 금액을 뽑는 규칙은 세 번의 검토에서 모두 틀린 금액을 냈다(융자 · 이미 받은 기업 제외 · 현물 · 주관기관 몫). 틀린 금액을 보여 주느니 원문으로 보낸다.
-  assert.ok(!/benefit/i.test(read("lib/startup-info/domain.ts")) && !/benefit/i.test(read("app/plan/explore/StartupInfoSection.tsx")), "혜택 금액 줄이 없다");
+
+  // 금액은 따로 그리지 않는다 — 공고 글에서 금액을 뽑는 규칙은 2026-12 세 번, 2026-12-19 다섯 번의 독립 대조에서 모두 틀린 금액을 냈다
+  // (융자 · 이미 받은 기업 제외 · 현물 · 주관기관 몫 · 총 예산 · 재원 한도 · 자격 조건 · 내는 돈). 틀린 금액을 보여 주느니 원문으로 보낸다. 요약 글 안의 금액 칠하기(원문 그대로)는 그대로.
+  for (const file of ["lib/startup-info/domain.ts", "lib/startup-info/keypoint.ts", "lib/startup-info/fake.ts", "app/plan/explore/StartupInfoSection.tsx"]) {
+    assert.ok(!/amount|firstMoney/i.test(read(file)), `금액 칸 · 금액 칩이 없다: ${file}`);
+  }
 
   // 분야 큰 묶음 — 정해 둔 여섯 · 모르는 글은 기타
   assert.deepEqual([...STARTUP_GROUPS], ["funding", "space", "learn", "tech", "market", "people", "manage", "etc"], "기업마당 분야 전부를 받으면서 인력 · 경영이 따로 묶음(rule-startup-match)");

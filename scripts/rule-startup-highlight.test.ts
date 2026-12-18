@@ -12,7 +12,8 @@ import { ko } from "../lib/i18n/messages/ko";
  *       나눠도 글자를 잃지 않는다(이으면 원래 글) · 칠할 것이 없으면 아무것도 칠하지 않는다 · 연도(2026년 · 26년도) · 날짜 · 차수(제3회)는 칠하지 않는다
  *   2 조건은 고르는 순간 바로 — 조건 칸에 [저장] 단추가 없다 · 고를 때마다 부르는 쪽에 넘기고, 부르는 쪽은 저장하고 다시 가른다(칸을 닫지 않는다)
  *   3 판정 단추 셋 — [맞아요 N] [확인 필요 N] [조건 다름 N] · 눌린 상태를 알린다 · 0건이면 눌리지 않는다 · 누르면 그 판정만, 다시 누르면 기본(맞아요 → 확인 필요)
- *   4 카드 — 맨 앞에 분야 표(아이콘 + 묶음 이름) · '대상' 한 줄(대상 글 전체 칠함, 대상이 있을 때만) · 요약의 핵심은 <mark>
+ *   4 카드 — 맨 앞에 분야 표(아이콘 + 묶음 이름) · 요약의 핵심은 <mark>
+ *     ('대상' 한 줄 — 대상 글 전체 칠함 — 은 2026-12-19 사장님 요청으로 제목 아래 핵심 칩 셋(금액 · 혜택 종류 · 누가)으로 바뀌었다: rule-startup-useful 3)
  */
 const ROOT = new URL("..", import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -104,24 +105,24 @@ const keys = (text: string) => keyParts(text).filter((part) => part.key).map((pa
   assert.match(css, /\.verdictChip \{[^}]*min-height: 44px/, "누르는 자리 44");
   assert.match(css, /\.verdictChip\[aria-pressed=true\]/); assert.match(css, /\.verdictChip:disabled/);
 
-  // 카드 — 분야 표 · 대상 한 줄 · 형광펜
+  // 카드 — 분야 표 · 핵심 칩 · 형광펜
   assert.match(section, /const group = groupOf\(notice\.field\)/);
   assert.match(section, /GROUP_ICON\[group\]/, "분야 표 아이콘은 타일과 같은 것");
   assert.match(section, /data-startup-group=\{group\}/);
   assert.match(section, /t\(`explore\.startup\.group\.\$\{group\}`\)/);
   const top = section.match(/<p className=\{styles\.top\}>\s*<span className=\{styles\.category\}/);
   assert.ok(top, "분야 표가 카드 맨 위 줄의 첫 자리");
-  assert.match(section, /notice\.target \? <p className=\{styles\.target\} data-startup-target="">/, "대상이 있을 때만 '대상' 한 줄");
-  assert.match(section, /t\("explore\.startup\.target"\)/);
-  assert.match(section, /<mark className=\{styles\.mark\}[^>]*>\{notice\.target\}<\/mark>/, "대상 글 전체를 칠한다");
-  assert.match(section, /keyParts\(notice\.summary\)/, "요약은 핵심만 칠한다");
+  // 바뀜(2026-12-19): '대상' 한 줄(대상 목록 통째 칠하기)은 없앴다 — 형광펜은 제목 아래 핵심 칩(chips)에만 · 요약은 수 + 혜택 낱말(summaryParts)
+  assert.match(section, /chips\.length \? <p className=\{styles\.keyRow\} data-startup-keyrow=""/, "핵심 칩이 있을 때만 핵심 줄");
+  assert.match(section, /<mark key=\{chip\.kind\} className=\{styles\.keyChip\}/, "핵심 칩은 형광펜");
+  assert.match(section, /summaryParts\(notice\.summary\)/, "요약은 핵심만 칠한다");
   assert.match(css, /\.mark \{[^}]*background: var\(--app-marker\)[^}]*color: var\(--app-on-marker\)/, "형광펜 색은 토큰(--app-marker · --app-on-marker)");
   assert.match(css, /\.top \{[^}]*flex-wrap: wrap/, "맨 위 줄은 줄바꿈(320 에서 넘치지 않게)");
-  assert.match(css, /\.category \{/); assert.match(css, /\.target \{[^}]*overflow-wrap: anywhere/);
+  assert.match(css, /\.category \{/); assert.match(css, /\.keyChip \{[^}]*overflow-wrap: anywhere/);
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|box-shadow/.test(css), "토큰 색만 · 그림자 없음");
 
   // 문구 — 다섯 언어
-  const want = ["explore.startup.target", "explore.startup.match.chips", "explore.startup.match.chip.fit", "explore.startup.match.chip.check", "explore.startup.match.chip.out"];
+  const want = ["explore.startup.key", "explore.startup.match.chips", "explore.startup.match.chip.fit", "explore.startup.match.chip.check", "explore.startup.match.chip.out"];
   for (const key of want) {
     assert.ok(key in ko, `문구 표에 ${key}`);
     for (const lang of ["en", "ja", "zh", "vi"]) assert.ok(read(`lib/i18n/messages/${lang}.ts`).includes(`"${key}":`), `${lang}: ${key}`);
@@ -129,7 +130,7 @@ const keys = (text: string) => keyParts(text).filter((part) => part.key).map((pa
   assert.equal(ko["explore.startup.match.chip.fit" as keyof typeof ko], "맞아요");
   assert.equal(ko["explore.startup.match.chip.check" as keyof typeof ko], "확인 필요");
   assert.equal(ko["explore.startup.match.chip.out" as keyof typeof ko], "조건 다름");
-  assert.equal(ko["explore.startup.target" as keyof typeof ko], "대상");
+  assert.equal(ko["explore.startup.key" as keyof typeof ko], "핵심");
 }
 
 /* 나이를 쓰는 중이어도 다른 칸 고르기는 바로 적용된다 — 맞지 않는 나이만 빼고 넘긴다(독립 대조 2026-12-18: 나이 '3' 뒤 지역을 골라도 목록이 그대로) */
