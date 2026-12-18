@@ -409,6 +409,19 @@ async function main() {
   assert.doesNotMatch(read("app/api/agent/runs/route.ts"), /post:/);
   // 화면은 서버가 준 상태만 글로 바꾼다
   assert.match(read("app/plan/my/channel/Instagram.tsx"), /ig\.via === "browser"/);
+  /* (11-2) 손님이 필요한 화면에서 멈추지 못했으면 줄을 닫지 않는다 — 그 일이 이어 올릴 수 있다. 다음 차례에 멈춘 뒤 닫는다 */
+  {
+    const w = world(); const p = postOf(await w.send(null));
+    w.runs.set("run-1", { status: "needs_human", login: true, post: { shared: false, confirmed: false } });
+    const stop = w.deps.stop; w.deps.stop = async () => { throw new Error("runner down"); };
+    w.clock.at += 5 * 60_000; await sweepBrowserPosts(w.deps);
+    assert.equal((await w.store.post(ME.ownerHash, p.id))!.status, "running");
+    w.deps.stop = stop; w.clock.at += 5 * 60_000; await sweepBrowserPosts(w.deps);
+    const closed = (await w.store.post(ME.ownerHash, p.id))!;
+    assert.equal(closed.status, "failed"); assert.equal(closed.errorCode, "IG_RECONNECT");
+    // 사진을 넣은 뒤의 누르기는 글을 넣기 전이라도 '올라갔을 수 있음'
+    assert.match(read("lib/agent/run/runner.ts"), /if \(this\.post && this\.post\.attached && \(action\.kind === "click" \|\| action\.kind === "key"\)\) \{/);
+  }
   /* (12) 글 번호 — 화면이 보내기 전에 정하고, 서버는 같은 번호를 한 번만 받는다. 답을 못 받은 화면은 실패라고 하지 않고 단추도 내지 않는다 */
   {
     const ID = "11111111-2222-4333-8444-555555555555";

@@ -51,7 +51,7 @@ const POST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** 화면에 보이는 글 한 줄 — 때가 안 된 scheduled 는 '예약', 때가 된 scheduled 는 '올리는 중'. published 는 Meta 가 올라갔다고 답한 줄뿐 */
 export function postView(post: IgPost, now: Date): IgPostView {
   const at = Date.parse(post.status === "published" && post.publishedAt ? post.publishedAt : post.publishAt);
-  const state = post.status === "scheduled" ? (Date.parse(post.publishAt) > now.getTime() ? "scheduled" : "sending") : post.status;
+  const state = post.status === "scheduled" ? (Date.parse(post.publishAt) > now.getTime() ? "scheduled" : "sending") : post.status === "failed" && post.errorCode === "IG_UNSURE" ? "unsure" : post.status;
   return { id: post.id, state, at, line: [...post.caption.split("\n")[0]].slice(0, 40).join(""), photos: post.imageUrls.length || post.imagePaths.length, link: post.status === "published" ? post.permalink : null, error: post.status === "failed" ? post.errorCode ?? "IG_FAILED" : null };
 }
 
@@ -260,13 +260,16 @@ export async function publishPost(deps: InstagramDeps, store: InstagramStore, ri
     await images?.remove(post.imagePaths);
     return status;
   };
+  // 올리기를 Meta 에 요청한 적이 있는 줄(이번 차례 asked · 앞 차례가 적어 둔 IG_ASKED)은 답을 놓쳤어도 올라갔을 수 있다 — 실패로 닫지 않고 '확인하지 못함'으로 닫는다(다시 보내기 단추가 나오지 않는다)
+  let asked = post.errorCode === "IG_ASKED";
+  const fail = (code: string, patch: Partial<IgPost> = {}) => finish("failed", { errorCode: asked ? "IG_UNSURE" : code, ...patch });
   try {
     const account = await store.accountById(post.accountId);
-    if (!account || account.ownerHash !== post.ownerHash) return await finish("failed", { errorCode: "IG_RECONNECT" });
-    if (account.needsReconnect || Date.parse(account.tokenExpiresAt) <= deps.now().getTime()) return await finish("failed", { errorCode: "IG_RECONNECT" });
+    if (!account || account.ownerHash !== post.ownerHash) return await fail("IG_RECONNECT");
+    if (account.needsReconnect || Date.parse(account.tokenExpiresAt) <= deps.now().getTime()) return await fail("IG_RECONNECT");
     let accessToken: string;
     try { accessToken = String((JSON.parse(await open(ring, tokenBinding(account), account.envelope)) as { accessToken?: unknown }).accessToken ?? ""); if (!accessToken) throw new Error("empty"); }
-    catch { return await finish("failed", { errorCode: "IG_RECONNECT" }); }
+    catch { return await fail("IG_RECONNECT"); }
     const to = { accessToken, igUserId: account.igUserId, ends: ends(deps) };
 
     let containerId = post.containerId, childIds = post.childIds;
@@ -297,6 +300,8 @@ export async function publishPost(deps: InstagramDeps, store: InstagramStore, ri
       if (check + 1 >= checks) { await store.updatePost(post.id, { claimedUntil: null }); return "waiting"; }
       await sleep(INSTAGRAM_LIMITS.checkGapMs);
     }
+    await store.updatePost(post.id, { errorCode: "IG_ASKED" });
+    asked = true;
     const mediaId = await publishContainer(deps.fetch, to, containerId);
     const permalink = await mediaPermalink(deps.fetch, to, mediaId);
     return await finish("published", { mediaId, permalink, publishedAt: deps.now().toISOString(), errorCode: null });
@@ -304,10 +309,10 @@ export async function publishPost(deps: InstagramDeps, store: InstagramStore, ri
     const code = error instanceof InstagramError ? error.code : "IG_FAILED";
     if (code === "IG_RECONNECT") await store.updateAccount(post.accountId, { needsReconnect: true }).catch(() => undefined);
     if (instagramRetryable(code) && post.attempts + 1 < INSTAGRAM_LIMITS.attemptsMax) {
-      await store.updatePost(post.id, { attempts: post.attempts + 1, claimedUntil: null, errorCode: code }).catch(() => undefined);
+      await store.updatePost(post.id, { attempts: post.attempts + 1, claimedUntil: null, errorCode: asked ? "IG_ASKED" : code }).catch(() => undefined);
       return "retry";
     }
-    try { return await finish("failed", { errorCode: code, attempts: post.attempts + 1 }); } catch { return "failed"; }
+    try { return await fail(code, { attempts: post.attempts + 1 }); } catch { return "failed"; }
   }
 }
 

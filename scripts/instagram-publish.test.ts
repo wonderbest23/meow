@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { igSendView } from "../lib/channel/instagram-view";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ephemeralKeyRing } from "../lib/agent/vault-sealed/crypto";
@@ -230,6 +231,27 @@ for (const env of [{}, { INSTAGRAM_PUBLISH_ENABLED: "0" }, { INSTAGRAM_PUBLISH_E
   assert.equal(w.fake.published.length, 1, "두 번 올라가지 않는다");
   assert.equal(only(await w.store.posts(ME.ownerHash, 5)).status, "published");
   assert.equal(w.kept.size, 0);
+}
+{
+  // 올리기를 요청한 뒤(답을 놓침) 끝내 확인하지 못한 줄 — '올리지 못했어요'가 아니라 '확인하지 못함'(다시 보내기 단추가 나오지 않는다)
+  const w = await world(); await w.connect();
+  w.fake.knobs.dropPublishAnswer = true;
+  const sent = await createInstagramPost(ME, { caption: "확인하지 못한 글", when: null, photos: [jpeg(1080, 1080)] }, w.deps);
+  assert.equal((sent.body as { post: ReturnType<typeof postView> }).post.state, "sending");
+  // 다음 차례에는 Meta 가 연결이 끊겼다고 답한다(다시 해 볼 수 없는 오류) — 올라갔는지 알 길이 없다
+  w.fake.knobs.graphError = { status: 400, code: 190 };
+  w.clock.at += 5 * 60 * 1000;
+  await sweepInstagram(w.deps);
+  const row = only(await w.store.posts(ME.ownerHash, 5));
+  assert.equal(row.status, "failed"); assert.equal(row.errorCode, "IG_UNSURE");
+  const view = postView(row, new Date(w.clock.at));
+  assert.equal(view.state, "unsure"); assert.equal(igSendView(view.id, view, undefined).buttons, false);
+  assert.equal(w.fake.published.length, 1);
+  // 요청하기 전의 실패는 그대로 실패(다시 보낼 수 있다)
+  const w2 = await world(); await w2.connect();
+  w2.fake.knobs.statuses = ["ERROR"];
+  const bad = await createInstagramPost(ME, { caption: "사진이 안 되는 글", when: null, photos: [jpeg(1080, 1080)] }, w2.deps);
+  assert.equal((bad.body as { post: ReturnType<typeof postView> }).post.state, "failed");
 }
 {
   // 준비가 늦다 — 기다렸다가 같은 그릇으로 잇는다(그릇을 새로 만들지 않는다)

@@ -116,7 +116,8 @@ async function settlePost(deps: BrowserDeps, store: IgBrowserStore, post: IgBrow
   const shared = run.post?.shared === true;
   if (run.status === "done" && run.post?.confirmed) { await close(deps, store, post, { status: "published" }); return; }
   // 손님이 필요한 화면(로그인 · 인증) — 내 채널에는 그 카드를 둘 자리가 없다: 이 글을 올리던 일(다른 일이 아니다 — run.post 가 있다)을 멈추고 까닭을 남긴다
-  if (run.status === "needs_human" && run.post) await deps.stop(who!, post.runId!).catch(() => {});
+  // 멈추지 못했으면 줄을 닫지 않는다 — 손님이 카드에 답해 그 일이 이어 올릴 수 있다(다음 차례에 다시 멈춘다)
+  if (run.status === "needs_human" && run.post) { try { await deps.stop(who!, post.runId!); } catch { return; } }
   await close(deps, store, post, { status: "failed", errorCode: shared ? "IG_UNSURE" : run.status === "needs_human" && run.login ? "IG_RECONNECT" : "IG_FAILED" });
 }
 

@@ -161,6 +161,13 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
     assert.equal(old.status, 503);
     assert.ok(oldRunner.calls.some((call) => /\/runs\/run-1\/stop$/.test(call.url)), "시작된 일을 멈춘다");
     assert.equal((await startAgentRun(OPERATOR, GOAL, world({ startStatus: 200, startBody: { runId: "run-new-1", post: true } }).deps, { post: POST })).status, 200);
+    // 대기열 스위치가 켜져 있어도 준비된 게시물은 작업 서버를 한 번만 부른다(다시 부른 답 409 를 '시작 안 함'으로 읽으면 두 번 올라간다) — 보통 일은 다시 부른다
+    const startsOf = (w: ReturnType<typeof world>) => w.calls.filter((call) => call.method === "POST" && /\/runs$/.test(call.url)).length;
+    const queueEnv = { ...ENV, AGENT_QUEUE_ENABLED: "1" }, restarting = { startStatus: 503, startBody: { error: "shutting_down" } };
+    const qPlain = world({ env: queueEnv, ...restarting }); await startAgentRun(OPERATOR, GOAL, qPlain.deps);
+    assert.ok(startsOf(qPlain) > 1, "보통 일은 다시 부른다");
+    const qPost = world({ env: queueEnv, ...restarting }); await startAgentRun(OPERATOR, GOAL, qPost.deps, { post: POST });
+    assert.equal(startsOf(qPost), 1);
     const plainWorld = world();
     await startAgentRun(OPERATOR, { ...GOAL, post: POST }, plainWorld.deps);
     assert.equal("post" in (plainWorld.calls.at(-1)?.body as object), false, "손님 몸통의 post 는 작업 서버로 가지 않는다");

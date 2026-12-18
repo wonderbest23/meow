@@ -360,7 +360,8 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   // 대기열 스위치(AGENT_QUEUE_ENABLED — lib/agent/remote/session-ready.ts): 작업 서버가 다시 켜지는 중이면 1·2·4·8초(×0.8~1.2)로 다시 부르고, 바쁘면 거절 대신 줄을 세운다
   const queue = agentQueueEnabled(deps.env);
   const call = () => callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
-  let answer = queue ? await withStartingRetry(call, { sleep: deps.sleep ?? realSleep }) : await call();
+  // 준비된 게시물은 다시 부르지 않는다 — 답이 늦은 첫 요청이 이미 시작했을 수 있다(다시 부른 답 409 를 '시작 안 함'으로 읽으면 같은 글이 두 번 올라간다). 한 번 부르고, 답이 없으면 모르는 것(502)이다
+  let answer = queue && !extra.post ? await withStartingRetry(call, { sleep: deps.sleep ?? realSleep }) : await call();
   // 여기부터 손님에게 작업 번호를 주지 못하고 끝나는 길은 모두 센 시작을 돌려준다(시작하지 않은 일은 하루 횟수에 세지 않는다 — scripts/agent-open-switch.test.ts)
   const unstarted = async <T,>(result: AgentResult<T>): Promise<AgentResult<T>> => { try { await deps.refundDailyStart?.(identity!.userId); } catch { /* 돌려주지 못해도 답은 그대로 */ } return result; };
   /*
@@ -391,7 +392,11 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   if (typeof runId !== "string" || !RUN_ID.test(runId)) return unstarted(RUNNER_DOWN());
   // 손님 실행인데 작업 서버가 저장 금지를 알아들었다고 답하지 않았다(allowSave 를 모르는 예전 작업 서버) — 저장이 열린 채 넘기지 않고 멈춘다
   // 준비된 게시물을 보냈는데 작업 서버가 알아들었다는 표시(post:true)가 없다 — 예전 판이 글 · 사진 없이 자유 과제로 돌리는 것이다. 멈추고 시작 안 함으로 답한다
-  if (extra.post && res?.json.post !== true) { await callRunner(pass.config, deps, `/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }).catch(() => null); return unstarted(NOT_READY()); }
+  if (extra.post && res?.json.post !== true) {
+    const stopped = await callRunner(pass.config, deps, `/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }).catch(() => null);
+    // 멈추지 못했으면 그 일이 돌고 있을 수 있다 — '시작 안 함'이 아니라 모르는 것(502)으로 답한다
+    return unstarted(stopped?.status === 200 ? NOT_READY() : RUNNER_DOWN());
+  }
   if (!canSave && res?.json.saveOff !== true) { await callRunner(pass.config, deps, `/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }).catch(() => null); return unstarted(NOT_READY()); }
   await deps.onRunStarted?.(identity!, runId).catch(() => undefined);
   return { status: 200, body: { runId, live: await liveTicket(pass.config, runId, pass.owner) } };
