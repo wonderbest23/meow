@@ -225,7 +225,7 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.equal(w.runs.get(runId)!.stopped, true);
 
   // 5) 화면 — 열쇠 · 작업 서버 주소를 모른다. 부르는 서버는 /api/agent/* 뿐
-  const clientFiles = ["../components/agent-connect.tsx", "../app/plan/agent/AgentConnections.tsx", "../components/agent-remote.tsx", "../components/agent-run-card.tsx", "../lib/agent/remote/live.ts", "../lib/agent/remote/storage.ts", "../app/plan/chat/intake-ui/AgentTurn.tsx", "../app/plan/agent/AgentTask.tsx", "../app/plan/agent/AgentSummary.tsx", "../app/plan/agent/use-agent-plan.ts", "../lib/agent/guide.ts", "../lib/agent/vault.ts"];
+  const clientFiles = ["../components/agent-connect.tsx", "../app/plan/my/apps/AppsScreen.tsx", "../app/plan/my/apps/[id]/AppDetail.tsx", "../components/agent-remote.tsx", "../components/agent-run-card.tsx", "../lib/agent/remote/live.ts", "../lib/agent/remote/storage.ts", "../app/plan/chat/intake-ui/AgentTurn.tsx", "../app/plan/agent/AgentTask.tsx", "../app/plan/agent/AgentSummary.tsx", "../app/plan/agent/use-agent-plan.ts", "../lib/agent/guide.ts", "../lib/agent/vault.ts"];
   for (const path of clientFiles) {
     const source = uncomment(read(path));
     assert.doesNotMatch(source, /AGENT_RUNNER|x-agent-key|AGENT_KEY_HEADER|signLiveToken|ownerAlias|remote\/(?:token|config|service|server)"/, `${path}: 손님 기기 코드가 열쇠 쪽 코드를 가져다 쓴다`);

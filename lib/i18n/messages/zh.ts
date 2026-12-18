@@ -210,6 +210,8 @@ export const zh: Catalog = {
   "learn.title": "教一项工作",
   "learn.back": "返回联系人",
   "learn.backToList": "返回教一项工作",
+  "apps.back.my": "返回设置",
+  "apps.back.board": "返回执行面板",
   "learn.entry.line": "在服务器浏览器里演示一次，我们会记下步骤。",
   "learn.start.title": "演示一次",
   "learn.name.label": "工作名称",

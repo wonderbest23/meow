@@ -13,7 +13,8 @@ import MEASURED from "./apps-measured.json";
  * 값(크기 · 색 · 간격)은 lib/connect/apps-measured.json 한 곳 — 화면은 appsLookVars() 의 CSS 변수만 쓴다. AI 는 연결 · 권한을 바꾸지 못한다(연결 · 끊기는 이 화면에서만).
  * 규칙 시험: scripts/connect-apps.test.ts · scripts/ui-rules-connected-apps.mjs(화면 규칙 ⑯)
  */
-export const APPS_HREF = "/plan/my/apps";
+import { APPS_HREF } from "../agent/apps-href";
+export { APPS_HREF };
 export const APPS_TITLE = "앱 · 서비스 연결";
 export const APPS_SEARCH_PARAM = "search";
 export const appHref = (key: string) => `${APPS_HREF}/${encodeURIComponent(key)}`;

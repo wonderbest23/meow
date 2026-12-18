@@ -210,6 +210,8 @@ export const vi: Catalog = {
   "learn.title": "Dạy một công việc",
   "learn.back": "Quay lại Mọi người",
   "learn.backToList": "Quay lại Dạy một công việc",
+  "apps.back.my": "Quay lại Cài đặt",
+  "apps.back.board": "Quay lại bảng công việc",
   "learn.entry.line": "Làm mẫu một lần trong trình duyệt máy chủ, chúng tôi sẽ ghi lại các bước.",
   "learn.start.title": "Làm mẫu một lần",
   "learn.name.label": "Tên công việc",

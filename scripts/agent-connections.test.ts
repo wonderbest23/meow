@@ -107,7 +107,7 @@ for (const [said, id] of ASK) {
   assert.equal(detectConnectIntent(said)?.id, id, said);
   const reply = agentChatReply(said, "plan-1");
   assert.ok(reply, `${said}: 채팅이 가로챈다`);
-  assert.equal(reply.action?.href, "/plan/agent/connections?planId=plan-1", "연결 화면에서 뒤로 가면 그 사업의 실행판");
+  assert.equal(reply.action?.href, "/plan/my/apps?planId=plan-1", "연결 화면(나 탭 › 앱 · 서비스 연결 한 화면)에서 뒤로 가면 그 사업의 실행판");
   const item = findConnection(id)!;
   if (connectionStartable(item)) { assert.deepEqual(reply.connect, { connectionId: id, name: item.name }, said); assert.match(reply.text, /한 번만 직접 로그인/); }
   else { assert.equal(reply.connect, null, `${said}: 시작할 수 없는 서비스에는 [연결하기]가 없다`); assert.ok(reply.text.includes(item.reason!), said); }
