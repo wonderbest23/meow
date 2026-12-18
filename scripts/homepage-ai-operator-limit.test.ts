@@ -1,0 +1,76 @@
+/*
+ * 규칙 시험 — 운영자 계정은 홈페이지 AI(글 채우기 · 시안 그림 · 사진)의 '계정마다 하루 한도'에 막히지 않는다
+ * (2026-12-18 사장님: 운영 확인 중 운영자 계정이 하루 3번에 막혀 옛 시안이 나옴 — "운영진 계정인데..?").
+ *  a) 한 곳 판정(lib/landing/homepage-ai-limits.ts homepageAiAccountLimit): 손님 · 이메일 없는 계정은 가격표 값 그대로, 운영자 계정만 운영자 값
+ *  b) 손님은 가격표 값에서 그대로 막히고, 운영자는 그 값을 넘어도 통과한다
+ *  c) 하루 전체 합계(모든 손님 — 값이 드는 호출의 안전판)는 운영자도 막는다 — 계정 한도만 푼다
+ *  d) 세 길(ai-fill · ai-drafts · ai-photos)이 모두 그 한 곳을 지나 계정 한도를 정한다(가격표 값을 그대로 넘기지 않는다)
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { memoryDailyUsageStore, reserveDailyUsage, type DailyUsageKind } from "../lib/daily-usage";
+import { HOMEPAGE_AI_DRAFTS_DAILY_LIMIT, HOMEPAGE_AI_DRAFTS_DAILY_TOTAL, HOMEPAGE_AI_FILL_DAILY_LIMIT, HOMEPAGE_AI_PHOTOS_DAILY_LIMIT } from "../lib/payments/domain";
+import { homepageAiAccountLimit, HOMEPAGE_AI_OPERATOR_DAILY_LIMIT } from "../lib/landing/homepage-ai-limits";
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const ENV = { HOMEPAGE_EDITOR_PREVIEW_EMAILS: "operator@example.test" };
+const operator = { email: "Operator@example.test" };
+const customers = [{ email: "customer@example.test" }, { email: null }, {}, null, undefined];
+const KINDS: Array<{ kind: DailyUsageKind; base: number }> = [
+  { kind: "landing-ai-fill", base: HOMEPAGE_AI_FILL_DAILY_LIMIT },
+  { kind: "landing-ai-drafts", base: HOMEPAGE_AI_DRAFTS_DAILY_LIMIT },
+  { kind: "landing-ai-photos", base: HOMEPAGE_AI_PHOTOS_DAILY_LIMIT },
+];
+
+async function main() {
+  const saved = process.env.HOMEPAGE_EDITOR_PREVIEW_EMAILS;
+  process.env.HOMEPAGE_EDITOR_PREVIEW_EMAILS = ENV.HOMEPAGE_EDITOR_PREVIEW_EMAILS;
+  try {
+    // a) 한 곳 판정
+    for (const { kind, base } of KINDS) {
+      for (const who of customers) assert.equal(homepageAiAccountLimit(base, who), base, `${kind}: 손님 · 이메일 없는 계정은 가격표 값 그대로`);
+      assert.equal(homepageAiAccountLimit(base, operator), HOMEPAGE_AI_OPERATOR_DAILY_LIMIT, `${kind}: 운영자 계정은 운영자 값`);
+      assert.ok(HOMEPAGE_AI_OPERATOR_DAILY_LIMIT > base * 5, `${kind}: 운영자 값은 손님 값보다 넉넉하다`);
+      assert.equal(homepageAiAccountLimit(0, operator), 0, `${kind}: 가격표 값이 0(닫힘)이면 운영자도 0`);
+    }
+    assert.ok(Number.isInteger(HOMEPAGE_AI_OPERATOR_DAILY_LIMIT) && HOMEPAGE_AI_OPERATOR_DAILY_LIMIT < 1000, "운영자 값도 끝이 있는 숫자(무한이 아님)");
+
+    // b) 손님은 그대로 막히고 운영자는 넘어도 통과
+    for (const { kind, base } of KINDS) {
+      const store = memoryDailyUsageStore();
+      const tries = base + 3;
+      let customerOk = 0; let operatorOk = 0;
+      for (let i = 0; i < tries; i += 1) {
+        if ((await reserveDailyUsage(kind, "customer-hash", homepageAiAccountLimit(base, customers[0]), { store })).ok) customerOk += 1;
+        if ((await reserveDailyUsage(kind, "operator-hash", homepageAiAccountLimit(base, operator), { store })).ok) operatorOk += 1;
+      }
+      assert.equal(customerOk, base, `${kind}: 손님은 하루 ${base}번에서 막힌다`);
+      assert.equal(operatorOk, tries, `${kind}: 운영자는 손님 한도를 넘어도 통과한다`);
+    }
+
+    // c) 전체 합계 안전판은 운영자도 막는다
+    {
+      const store = memoryDailyUsageStore();
+      for (let i = 0; i < HOMEPAGE_AI_DRAFTS_DAILY_TOTAL; i += 1) assert.ok((await reserveDailyUsage("landing-ai-drafts-all", "all", HOMEPAGE_AI_DRAFTS_DAILY_TOTAL, { store })).ok);
+      assert.equal((await reserveDailyUsage("landing-ai-drafts-all", "all", HOMEPAGE_AI_DRAFTS_DAILY_TOTAL, { store })).ok, false, "전체 합계가 차면 더 못 잡는다");
+      const limits = read("lib/landing/homepage-ai-limits.ts");
+      assert.ok(!/TOTAL/.test(limits.replace(/\/\*[\s\S]*?\*\//g, "")), "한 곳 판정은 전체 합계 값을 건드리지 않는다");
+    }
+
+    // d) 세 길이 모두 한 곳을 지난다
+    const fill = read("app/api/projects/[projectId]/landing/ai-fill/route.ts");
+    const drafts = read("app/api/projects/[projectId]/landing/ai-drafts/route.ts");
+    const photos = read("app/api/projects/[projectId]/landing/ai-photos/route.ts");
+    assert.ok(fill.includes("const limit = homepageAiAccountLimit(HOMEPAGE_AI_FILL_DAILY_LIMIT, identity);"), "글 채우기: 계정 한도는 한 곳 판정으로");
+    assert.ok(drafts.includes("account: homepageAiAccountLimit(HOMEPAGE_AI_DRAFTS_DAILY_LIMIT, identity)"), "시안: 계정 한도는 한 곳 판정으로");
+    assert.ok(photos.includes("account: homepageAiAccountLimit(HOMEPAGE_AI_PHOTOS_DAILY_LIMIT, identity)"), "사진: 계정 한도는 한 곳 판정으로");
+    for (const [name, source] of [["ai-fill", fill], ["ai-drafts", drafts], ["ai-photos", photos]] as const) {
+      const raw = source.replace(/homepageAiAccountLimit\(HOMEPAGE_AI_(FILL|DRAFTS|PHOTOS)_DAILY_LIMIT, identity\)/g, "").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((line) => !line.startsWith("import "));
+      assert.ok(!raw.some((line) => /HOMEPAGE_AI_(FILL|DRAFTS|PHOTOS)_DAILY_LIMIT/.test(line)), `${name}: 가격표 값을 한 곳 판정 없이 쓰지 않는다`);
+    }
+    console.log("homepage-ai-operator-limit: 운영자 계정은 홈페이지 AI 계정 한도에 안 막힘 · 손님은 그대로 · 전체 합계는 운영자도 막음 — 통과");
+  } finally {
+    if (saved === undefined) delete process.env.HOMEPAGE_EDITOR_PREVIEW_EMAILS; else process.env.HOMEPAGE_EDITOR_PREVIEW_EMAILS = saved;
+  }
+}
+main().catch((error) => { console.error(error); process.exit(1); });

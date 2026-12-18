@@ -19,6 +19,7 @@ import { applyContactMethod, DEFAULT_CONTACT } from "../../../../../../lib/landi
 import { recordAiFill } from "../../../../../../lib/landing/ai-fill-usage";
 import { reserveDailyUsage, withDailySlot } from "../../../../../../lib/daily-usage";
 import { HOMEPAGE_AI_FILL_DAILY_LIMIT } from "../../../../../../lib/payments/domain";
+import { homepageAiAccountLimit } from "../../../../../../lib/landing/homepage-ai-limits";
 
 export const runtime = "nodejs";
 
@@ -56,7 +57,7 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   const plan = (await loadPlanState(identity.hash)).plans.find((item) => item.id === planId);
   if (!plan) return NextResponse.json({ error: { code: "PLAN_NOT_FOUND", message: "계획서를 찾을 수 없어요." } }, { status: 404 });
 
-  const limit = HOMEPAGE_AI_FILL_DAILY_LIMIT;
+  const limit = homepageAiAccountLimit(HOMEPAGE_AI_FILL_DAILY_LIMIT, identity);
   const config = resolveLLMConfig(identity.hash, "anthropic");
   if (!config) return NextResponse.json({ error: { code: "AI_UNAVAILABLE", message: "지금은 AI 채우기를 쓸 수 없어요." } }, { status: 503 });
   const slot = await reserveDailyUsage("landing-ai-fill", identity.hash, limit);
