@@ -111,14 +111,32 @@ export function regionOf(value: unknown): string {
   return best;
 }
 
-/** 지역 칸(K-Startup supt_regin)용 — 시 · 도가 하나일 때만 그 지역. 둘 이상이면 하나로 정하지 않는다(빈칸): 조건 가르기(match.ts)가 이 칸을 '다르다'의 근거로 쓴다 */
-export function singleRegionOf(value: unknown): string {
-  const text = scalar(value);
-  if (!text) return "";
-  if (text.includes("전국")) return "전국";
+/** 글에 든 시 · 도 이름들(짧은 이름 · 겹치지 않게) */
+function regionsIn(text: string): string[] {
   const found = new Set<string>();
-  for (const [name, short] of [...REGION_ALIASES, ...STARTUP_REGIONS.map((region) => [region, region] as [string, string])]) if (text.includes(name)) found.add(short);
-  return found.size === 1 ? [...found][0] : "";
+  for (const [name, short] of [...REGION_ALIASES, ...STARTUP_REGIONS.filter((region) => region !== "전국").map((region) => [region, region] as [string, string])]) if (text.includes(name)) found.add(short);
+  return [...found];
+}
+/** 시 · 도가 이만큼 넘게 함께 적혀 있으면 전국 대상으로 본다(17곳 가운데 — 합쳐진 이름 · 빠진 한두 곳을 받는다) */
+const NATIONWIDE_MIN = 15;
+/**
+ * 지역 하나로 정하기 — 시 · 도가 하나일 때만 그 지역. 거의 다 적혀 있으면 전국, 몇 곳이면 정하지 않는다(빈칸): 첫 이름 하나로 정하면 다른 지역 손님에게 공고가 가려진다.
+ * 돌려주는 값: 지역 이름 · "전국" · ""(여럿이라 못 정함) · null(이 글에는 시 · 도가 없다 — 부르는 쪽이 다음 글을 본다)
+ */
+function decideRegion(value: unknown): string | null {
+  const text = scalar(value);
+  if (!text) return null;
+  if (text.includes("전국")) return "전국";
+  const found = regionsIn(text);
+  if (!found.length) return null;
+  return found.length === 1 ? found[0] : found.length >= NATIONWIDE_MIN ? "전국" : "";
+}
+/** 지역 칸(K-Startup supt_regin)용 — 조건 가르기(match.ts)가 이 칸을 '다르다'의 근거로 쓴다 */
+export function singleRegionOf(value: unknown): string { return decideRegion(value) ?? ""; }
+/** 기업마당 지역 — 지역 칸이 따로 없다. 해시태그 → 제목 맨 앞 [ ] → 소관 지자체 이름 순으로, 시 · 도가 처음 나온 글에서 정한다. 어디에도 없으면 빈칸(짐작으로 정하지 않는다) */
+export function bizinfoRegionOf(raw: Record<string, unknown>, title: string): string {
+  for (const text of [raw.hashTags, raw.hashtags, /^\s*\[([^\]]+)\]/.exec(title)?.[1], raw.jrsdInsttNm]) { const hit = decideRegion(text); if (hit !== null) return hit; }
+  return "";
 }
 
 /** 창업 단계 — 공고의 창업 기간 글(예비창업자 · 1년미만 · … · 10년미만)을 네 묶음으로 */
@@ -202,8 +220,7 @@ export function parseBizinfo(body: unknown): StartupNotice[] | null {
     out.push({
       id: `bizinfo:${idPart(raw.pblancId) || titleId(title)}`, source: "bizinfo", title,
       org: plainText(raw.jrsdInsttNm, ORG_MAX) || plainText(raw.excInsttNm, ORG_MAX),
-      // 지역 칸이 따로 없다 — 해시태그에 든 시 · 도 이름 → 제목 맨 앞 [ ] → 소관 지자체 이름. 어디에도 없으면 빈칸(짐작으로 정하지 않는다)
-      region: regionOf(raw.hashTags) || regionOf(raw.hashtags) || regionOf(/^\s*\[([^\]]+)\]/.exec(title)?.[1]) || regionOf(raw.jrsdInsttNm), field: plainText(raw.pldirSportRealmLclasCodeNm, LABEL_MAX), target: clip(list(raw.trgetNm), TARGET_MAX), stages: [], stageYears: [],
+      region: bizinfoRegionOf(raw, title), field: plainText(raw.pldirSportRealmLclasCodeNm, LABEL_MAX), target: clip(list(raw.trgetNm), TARGET_MAX), stages: [], stageYears: [],
       startDate: period.start, endDate: period.end, summary: plainText(raw.bsnsSumryCn, STARTUP_SUMMARY_MAX), url: safeNoticeUrl(raw.pblancUrl, "bizinfo"),
     });
   }
