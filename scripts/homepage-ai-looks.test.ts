@@ -217,13 +217,15 @@ async function main() {
     assert.equal(run.calls.removed.length, 3);
   });
 
-  await rule("⑥ 스위치 — 기본 꺼짐 · operators 는 운영자만 · \"1\" 은 합성 미리보기에서만 · 길은 AI 동의 문지기 표에", () => {
+  await rule("⑥ 스위치 — 기본 꺼짐 · operators 는 운영자만 · \"1\" 은 모두(2026-12-18 사장님 '같이 열어' — 사진 스위치 \"1\" 과 같은 뜻) · 길은 AI 동의 문지기 표에", () => {
     const operator = { email: "rena35200@gmail.com" }, guest = { email: "guest@example.com" };
     assert.equal(homepageAiDraftsOpenTo(operator, {}), false);
     assert.equal(homepageAiDraftsOpenTo(operator, { [HOMEPAGE_AI_DRAFTS_ENV]: "operators" }), true);
     assert.equal(homepageAiDraftsOpenTo(guest, { [HOMEPAGE_AI_DRAFTS_ENV]: "operators" }), false);
     assert.equal(homepageAiDraftsOpenTo(null, { [HOMEPAGE_AI_DRAFTS_ENV]: "operators" }), false);
-    assert.equal(homepageAiDraftsOpenTo(guest, { [HOMEPAGE_AI_DRAFTS_ENV]: "1", NODE_ENV: "production" }), false, "운영에서 '1'은 듣지 않는다");
+    assert.equal(homepageAiDraftsOpenTo(guest, { [HOMEPAGE_AI_DRAFTS_ENV]: "1", NODE_ENV: "production" }), true, "운영에서도 '1'은 모두");
+    assert.equal(homepageAiDraftsOpenTo(null, { [HOMEPAGE_AI_DRAFTS_ENV]: "1", NODE_ENV: "production" }), false, "로그인 전에는 닫힘");
+    assert.equal(homepageAiDraftsOpenTo(guest, { [HOMEPAGE_AI_DRAFTS_ENV]: "yes", NODE_ENV: "production" }), false, "그 밖의 값은 꺼짐");
     assert.equal(homepageAiDraftsOpenTo(guest, { [HOMEPAGE_AI_DRAFTS_ENV]: "1", SYNTHETIC_AUTH: "1", PERSISTENCE_MODE: "demo-memory", APP_ENV: "prelaunch" }), true);
     assert.ok(AI_CONSENT_ROUTES.some((item) => item.path === "/api/projects/[projectId]/landing/ai-drafts"));
     assert.ok(aiConsentRoute("/api/projects/abc/landing/ai-drafts", "POST"));
