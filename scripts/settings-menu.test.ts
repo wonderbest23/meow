@@ -45,7 +45,7 @@ const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((gro
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.title), own("my.groupTitles"), "묶음 이름 — 우리 모양 표");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.rows.map((row) => row.id)), [
     ["payments", "autonomy", "app-lock", "ai-consent", "security", "erase-talk", "erase-offers", "erase"],
-    ["alerts", "theme", "widget"],
+    ["alerts", "theme", "widget", "channel"],
     ["support", "policy"],
   ], "묶음마다 줄 순서 — 참고 앱 순서(결제 수단 → 권한 → 계정 보호 · 알림 → 화면 · 도움말 → 약관)에 우리에게만 있는 줄을 가장 가까운 자리에");
   // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 개인정보 · 보안 묶음 맨 위, 기존 내 계정 화면의 결제 내역 칸으로 간다(2026-12-04 지시: 결제 내역처럼 우리에게만 있는 줄은 알맞은 묶음에)
