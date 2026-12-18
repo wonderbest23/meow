@@ -205,4 +205,6 @@
 /* AI 시안 그림(9:16 한 장에 홈페이지 전체) — 카드 안에 다 보이게(잘라 내지 않는다) · 크게 보기는 폭 가득 */
 .mockupNote { margin: 6px 0 0; color: var(--app-muted); font-size: .8125rem; line-height: 1.45; word-break: keep-all; }
 .mockup { position: absolute; inset: 8px 0; width: 100%; height: calc(100% - 16px); object-fit: contain; }
-.mockupFull { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
+/* 크게 보기의 시안 그림 틀 — 양옆 여백을 자른 그림이 틀 폭을 채운다(넘치는 여백은 가린다 · lib/landing/mockup-trim.ts) */
+.mockupFull { display: block; width: 100%; max-width: 560px; margin: 0 auto; overflow: hidden; }
+.mockupFullImage { display: block; width: 100%; height: auto; }

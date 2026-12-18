@@ -8,6 +8,7 @@ import { useDialogFocus } from "../../../components/use-dialog-focus";
 import { useT } from "../../../lib/i18n/client";
 import type { LandingDraft } from "../../../lib/landing/domain";
 import { createLandingPageData } from "../../../lib/landing/page-data";
+import { mockupContentBounds, mockupTrimStyle, type MockupBounds } from "../../../lib/landing/mockup-trim";
 import { draftForOption, homepagePickNameKeys, type HomepageDraftOption } from "../../../lib/landing/pick-three";
 import { Spinner } from "../PlanLoading";
 import styles from "./HomepagePickThree.module.css";
@@ -214,11 +215,48 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
           <button type="button" className={styles.close} onClick={() => setOpen(null)}><X size={18} aria-hidden="true" /><span>{tr("homepage.pick.close")}</span></button>
           <div className={styles.fullBody}>
             {fullImage
-              ? <img className={styles.mockupFull} src={fullImage} alt="" />
+              ? <TrimmedMockup src={fullImage} />
               : <div inert aria-hidden="true"><LandingBlocksRenderer data={fullDraft.pageData ?? createLandingPageData(fullDraft, fullDraft.templateId)} /></div>}
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 그림을 읽을 때 줄이는 폭 — 여백 찾기에는 이만하면 충분하고 빠르다 */
+const TRIM_READ_WIDTH = 240;
+
+/*
+ * 크게 보기의 시안 그림 — 그림 AI 가 남긴 양옆 여백을 잘라 홈페이지가 화면 폭을 채운다(lib/landing/mockup-trim.ts).
+ * 그림을 한 번 더 읽어(저장소가 다른 사이트의 읽기를 허용한다) 작은 캔버스에서 여백을 찾는다. 못 읽거나 확실하지 않으면 예전 그대로(폭 100%).
+ */
+function TrimmedMockup({ src }: { src: string }) {
+  const [bounds, setBounds] = useState<MockupBounds | null>(null);
+  useEffect(() => {
+    let live = true;
+    setBounds(null);
+    const probe = new Image();
+    if (!src.startsWith("data:")) probe.crossOrigin = "anonymous";
+    probe.onload = () => {
+      if (!live || !probe.naturalWidth || !probe.naturalHeight) return;
+      try {
+        const width = Math.min(TRIM_READ_WIDTH, probe.naturalWidth);
+        const height = Math.max(1, Math.round((probe.naturalHeight * width) / probe.naturalWidth));
+        const canvas = document.createElement("canvas");
+        canvas.width = width; canvas.height = height;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) return;
+        context.drawImage(probe, 0, 0, width, height);
+        setBounds(mockupContentBounds(context.getImageData(0, 0, width, height).data, width, height));
+      } catch { /* 읽지 못하면(다른 사이트 그림 · 캔버스 없음) 자르지 않는다 */ }
+    };
+    probe.src = src;
+    return () => { live = false; probe.onload = null; };
+  }, [src]);
+  return (
+    <div className={styles.mockupFull} data-mockup-trimmed={bounds ? "" : undefined}>
+      <img className={styles.mockupFullImage} src={src} alt="" style={mockupTrimStyle(bounds) ?? undefined} />
     </div>
   );
 }
