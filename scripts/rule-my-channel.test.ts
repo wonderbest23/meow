@@ -12,6 +12,7 @@ import { MY_MENU_GROUPS } from "../lib/prefs/settings-menu";
  *   (2) 사진은 인스타그램 피드가 받는 비율(세로 4:5 ~ 가로 1.91:1) · 너비 1080 으로만 내보낸다
  *   (3) 보이는 것과 저장되는 것이 같다: 고치기 값이 0 이면 한 점도 안 바뀌고, 필터는 같은 계산의 값 묶음일 뿐이다
  *   (4) 하지 않는 일을 했다고 말하지 않는다: 대신 올리는 연결이 없는 동안 화면에 '올렸어요 · 예약됐어요 · 알아서 올려요'가 없고, 직접 올리는 길(사진 저장 · 글 복사)이 있다
+ *       (올렸다 · 예약됐다는 글은 서버가 준 상태의 표 channel.ig.state.* 에만 있다 — 그 표의 규칙은 scripts/instagram-publish.test.ts 6)
  *   (5) 저장은 이 기기에만: 망가진 줄은 버리고 읽고, 화면 · 규칙 파일이 서버 · AI 를 부르지 않는다
  *   (6) 올릴 날은 주 3개 자리(월 · 수 · 금)에서 겹치지 않게 잡힌다
  *   (7) 들어가는 길이 있다: 내 설정 표의 줄 → 화면 파일 + 들어가는 동안의 머리(loading)
@@ -75,7 +76,7 @@ assert.deepEqual(photoSize("portrait"), { width: 1080, height: 1350 }, "기본�
   }
   // 화면 글은 번역 표(channel.*)에 있다 — 다섯 언어 모두 같은 규칙
   for (const [locale, table] of Object.entries(CATALOGS)) for (const [key, value] of Object.entries(table)) {
-    if (key.startsWith("channel.")) assert.ok(!/올렸어요|예약됐어요|예약됨|알아서 올|자동으로 올|대신 올려|\b(posted|scheduled|published)\b|投稿しました|予約しました|已发布|已發布|已预约|đã đăng|đã lên lịch/i.test(value), `${locale} ${key}: 올렸다 · 예약됐다고 말하지 않는다 — ${value}`);
+    if (key.startsWith("channel.") && !key.startsWith("channel.ig.state.")) assert.ok(!/올렸어요|예약됐어요|예약됨|알아서 올|자동으로 올|대신 올려|\b(posted|scheduled|published)\b|投稿しました|予約しました|已发布|已發布|已预约|đã đăng|đã lên lịch/i.test(value), `${locale} ${key}: 올렸다 · 예약됐다고 말하지 않는다 — ${value}`);
   }
   const screen = read("app/plan/my/channel/Channel.tsx");
   for (const key of ["channel.notYet", "channel.savePhotos", "channel.copyText"]) assert.ok(screen.includes(`"${key}"`), `화면이 ${key} 를 보인다`);

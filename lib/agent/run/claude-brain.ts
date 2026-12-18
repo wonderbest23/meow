@@ -279,6 +279,25 @@ type ToolDef = Anthropic.Tool;
 const str = (description: string) => ({ type: "string" as const, description });
 
 /** 화면 조작 말고 이 일에 필요한 도구 — 엔진의 AgentAction 과 하나씩 맞는다 */
+/** 준비된 게시물 일에만 켜는 도구 — 파일 · 글은 엔진이 쥐고 있어 입력에 값이 없다(lib/agent/run/prepared-post.ts) */
+export function postTools(): ToolDef[] {
+  return [
+    { name: "attach_post_photos", description: "Attach the customer's prepared photos. Give the centre coordinates of the button that opens the site's photo picker (for example 'Select from computer'); the engine presses it and puts the prepared files into the picker. You do not choose files.", strict: true, input_schema: { type: "object", properties: { x: { type: "integer" }, y: { type: "integer" } }, required: ["x", "y"], additionalProperties: false } },
+    { name: "put_post_text", description: "Put the customer's prepared caption into the text box that has keyboard focus. Click the caption box first. You never see or change the text.", strict: true, input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } },
+  ];
+}
+
+/** 준비된 게시물 일의 지시문 한 덩어리 — 그 일에만 붙는다 */
+export const POST_RULES = [
+  "",
+  "## Prepared post",
+  "The customer already checked the photos and the caption in our app and asked us to publish exactly that. The engine holds them; you only steer the site.",
+  "Order: open the site's new-post flow, attach the photos with attach_post_photos, go through the crop and edit steps with the site's Next button without changing anything, click the caption box, call put_post_text, then press the site's final publish button once.",
+  "Never type text yourself in this job, never add tags, locations or music, never change crop, filters or settings, and never publish anything else.",
+  "After you press the publish button, wait until the site says the post was shared. Do not press it again.",
+  "If the site asks to log in, hand over with ask_human (reason login).",
+].join("\n");
+
 export function customTools(): ToolDef[] {
   return [
     { name: "open_url", description: "Open an address in the browser. Public https sites only.", strict: true, input_schema: { type: "object", properties: { url: str("Full address including https://") }, required: ["url"], additionalProperties: false } },
@@ -404,6 +423,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
   const { call, meter } = options;
   const messages: Anthropic.MessageParam[] = [];
   let system: string | null = null;
+  let tools: Anthropic.MessageCreateParamsNonStreaming["tools"] | null = null;
   let pending: Pending | null = null;
   /** key 의 repeat 처럼 한 번의 답이 여러 걸음일 때 남은 걸음 */
   let queue: AgentAction[] = [];
@@ -451,7 +471,9 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
     // 그림 종류는 머리에서 읽는다 — 서버 브라우저는 PNG, 기기 안 브라우저는 JPEG(image-size.ts)
     const size = shot ? imageInfo(shot) : null;
     const scale = size && options.screen ? { x: size.width / options.screen.width, y: size.height / options.screen.height } : { x: 1, y: 1 };
-    const blocks: Block[] = [{ type: "text", text: describeScreen(input.observation, input.sealed, scale) }];
+    const yes = (value: boolean) => (value ? "done" : "not yet");
+    const post = input.post ? `\nPrepared post: ${input.post.photos} photo(s) - photos attached: ${yes(input.post.attached)}, caption put: ${yes(input.post.texted)}, publish pressed: ${yes(input.post.shared)}` : "";
+    const blocks: Block[] = [{ type: "text", text: describeScreen(input.observation, input.sealed, scale) + post }];
     if (shot && size) blocks.push({ type: "image", source: { type: "base64", media_type: size.mediaType, data: toBase64(shot) } });
     else blocks.push({ type: "text", text: NO_SHOT_LINE });
     // 호출 기록에 이 그림이 갔는지 — 엔진이 가렸으면(undefined) withheld, 기기가 한 색 그림이라 보내지 않았으면 blank, 드라이버가 빈 그림이면 empty, 머리를 못 읽으면 unreadable
@@ -501,6 +523,9 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
       // 주소는 지금 화면 주소를 기준으로 읽는다(상대 · 스킴 없음 · 공개 http → https) — 막는 일은 엔진의 주소 규칙(net-guard.ts checkUrl)
       case "open_url": return { actions: [{ kind: "navigate", url: brainUrl(text(data.url), input.observation.url) }] };
       case "select_option": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "select", ...at, option: text(data.option) }] } : { answer: "select_option needs x and y.", error: true, code: "bad_input" }; }
+      // 준비된 게시물 — 값은 엔진이 넣는다. 그런 일이 아니면 도구가 없고, 불러도 엔진 규칙(guard.ts)이 막는다
+      case "attach_post_photos": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "attach", ...at }] } : { answer: "attach_post_photos needs x and y.", error: true, code: "bad_input" }; }
+      case "put_post_text": return { actions: [{ kind: "put_post_text" }] };
       case "stop_before": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "click", ...at, hold: true }] } : { answer: "stop_before needs x and y.", error: true, code: "bad_input" }; }
       case "ask_human": { const reason = HUMAN_REASONS.find((item) => item.reason === data.reason)?.reason ?? "confirm"; return { actions: [{ kind: "ask_human", reason, message: one(text(data.message), 200) }] }; }
       case "ask_choice": { const options = Array.isArray(data.options) ? data.options.filter((item): item is string => typeof item === "string").map((item) => one(item, 40)) : []; return { actions: [{ kind: "ask_choice", question: one(text(data.question), 200), options }] }; }
@@ -523,7 +548,9 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
         if (last?.by === "agent" && last.outcome === "ok") return queue.shift()!;
         queue = [];
       }
-      system ??= buildSystemPrompt({ goal: input.goal, recipe: input.recipe, vault: input.vault, allow: options.allow, sites: input.task?.sites, start: options.start ?? input.task?.start });
+      system ??= buildSystemPrompt({ goal: input.goal, recipe: input.recipe, vault: input.vault, allow: options.allow, sites: input.task?.sites, start: options.start ?? input.task?.start }) + (input.post ? POST_RULES : "");
+      // 도구 목록은 그 일 내내 같다(캐시) — 준비된 게시물 일인지는 첫 차례에 정해진다
+      tools ??= [COMPUTER_TOOLSET, ...customTools(), ...(input.post ? postTools() : [])];
 
       // 이번 차례에 Claude 에게 보낼 것: 직전 걸음의 결과 + 지금 화면
       if (pending) {
@@ -546,7 +573,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
           // 지시문 끝에 캐시 표시 — 도구 정의와 지시문이 한 덩어리로 캐시된다. 맨 위 cache_control 은 대화의 마지막 블록까지를 걸음마다 캐시한다
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           cache_control: { type: "ephemeral" },
-          tools: [COMPUTER_TOOLSET, ...customTools()],
+          tools: tools!,
           // 한 번에 한 걸음 — 걸음마다 안전 검사와 화면 확인을 거친다
           tool_choice: { type: "auto", disable_parallel_tool_use: true },
           output_config: { effort: options.effort ?? "medium" },

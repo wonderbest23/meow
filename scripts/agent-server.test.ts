@@ -101,7 +101,10 @@ async function main() {
     for (const env of [{ AGENT_RUNNER_KEY: "short-MARK-key", ANTHROPIC_API_KEY: CLAUDE_KEY }, { AGENT_RUNNER_KEY: KEY }, { ...BASE_ENV, AGENT_BRAIN: "scripted" }]) assert.ok(!/MARK/.test(refuse(env).join()), "까닭에 값이 없다");
     const ok = readConfig(BASE_ENV);
     assert.ok(ok.ok);
-    assert.deepEqual({ ...ok.config, runnerKey: "" }, { runnerKey: "", allowedOrigins: [ORIGIN, "https://app.oneulstart.com"], maxConcurrent: 2, handoffTimeoutMs: 30 * 60_000, runMaxMs: 25 * 60_000, runMaxSteps: 45, runUsd: 1, dailyUsd: 5, dailyRuns: 10, ownerDailyUsd: 2, ownerDailyRuns: 5, summaryTtlMs: 24 * 3_600_000, drainMaxMs: 25 * 60_000, brain: "claude", verify: false, selfHosts: [], port: 18311, host: "127.0.0.1" }, "기본 상한");
+    assert.deepEqual({ ...ok.config, runnerKey: "" }, { runnerKey: "", allowedOrigins: [ORIGIN, "https://app.oneulstart.com"], maxConcurrent: 2, handoffTimeoutMs: 30 * 60_000, runMaxMs: 25 * 60_000, runMaxSteps: 45, runUsd: 1, dailyUsd: 5, dailyRuns: 10, ownerDailyUsd: 2, ownerDailyRuns: 5, summaryTtlMs: 24 * 3_600_000, drainMaxMs: 25 * 60_000, brain: "claude", verify: false, selfHosts: [], postHosts: [], port: 18311, host: "127.0.0.1" }, "기본 상한");
+    // 준비된 게시물의 사진을 받아 올 호스트 — 따로 적어 준 것만(기본은 비어 있어 그 일을 받지 않는다)
+    const withPost = readConfig({ ...BASE_ENV, AGENT_POST_FILE_HOSTS: " Files.Example.co , cdn.example.com " });
+    assert.ok(withPost.ok); assert.deepEqual(withPost.config.postHosts, ["files.example.co", "cdn.example.com"]);
     assert.ok(ok.warnings.some((text) => /AGENT_VAULT_KEY/.test(text)), "금고 열쇠가 없으면 금고만 끈다고 알린다(시작은 한다)");
     const verify = readConfig({ AGENT_RUNNER_KEY: KEY, AGENT_BRAIN: "scripted", [VERIFY_ENV]: "1" });
     assert.ok(verify.ok && verify.config.brain === "scripted" && verify.config.verify && verify.warnings.some((text) => /검증 전용/.test(text)), "검증 스위치는 켜지면 경고한다");

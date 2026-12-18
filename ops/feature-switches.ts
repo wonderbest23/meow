@@ -71,6 +71,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "TALK_VOICE_CALL_ENABLED", state: "secret", what: "음성 대화 화면(음성 스위치와 짝)", secrets: ["음성 업체 열쇠"] },
   // 바깥 계약 · 심사
   { env: "TALK_PHONE_ENABLED", state: "contract", what: "AI 전화 걸기", why: "02 번호 SIP 회선 계약 · 통화 녹취 고지 먼저" },
+  { env: "INSTAGRAM_PUBLISH_ENABLED", state: "contract", what: "인스타그램에 대신 올리기(내 채널 — 연결 · 바로 올리기 · 예약)", why: "Meta 개발자 앱(Instagram 앱 ID · 시크릿) + 손님 계정은 Meta 앱 심사 + 처리방침의 국외 이전(Meta) 줄 먼저", secrets: ["INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET"] },
   { env: "STAFF_MAP_ENABLED", state: "contract", what: "일 지도(구글 드라이브 · 메일 읽기)", why: "구글 OAuth 클라이언트 비밀값 + 제한 범위 앱 확인 · 보안 평가" },
   { env: "TALK_BUILTIN_TOOLS_ENABLED", state: "contract", what: "날씨 · 길찾기 · X 검색 · 주차장 도구", why: "업체 가입 · 열쇠가 아직 없음(켜도 도구가 비어 있다)" },
   // 작업 서버 짝 · 다른 작업자가 고치는 로그인 흐름
@@ -79,6 +80,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "AGENT_VAULT_LOG_ENABLED", state: "worker", what: "금고 사용 기록", why: "작업 서버도 같이 켜야 하고(켠 쪽만 기록) 로그인 흐름 작업과 겹침" },
   { env: "PHONE_VAULT_ENABLED", state: "worker", what: "휴대폰 금고 열쇠", why: "앱 쪽 부품 · 로그인 흐름 작업과 겹침" },
   { env: "AGENT_QUEUE_ENABLED", state: "worker", what: "작업 서버 바쁠 때 줄 서기", why: "작업 서버가 세우기 상태(establishment)를 돌려주는 판이어야 함" },
+  { env: "INSTAGRAM_BROWSER_POST_ENABLED", state: "worker", what: "인스타그램에 대신 올리기 · 예약 — 브라우저 제어 길(내 채널 · 손님은 로그인만)", why: "작업 서버 새 판(사진 붙이기 · 글 넣기) + 작업 서버 설정 AGENT_POST_FILE_HOSTS(우리 사진 보관소 주소) + DB 표 instagram_browser_posts + 실제 계정으로 한 번 올려 본 뒤 켠다" },
   { env: "AGENT_REQUEST_CARD_ENABLED", state: "worker", what: "승인 카드 자료 넓히기", why: "작업 서버와 짝 · 로그인 카드 작업과 겹침" },
   // 손님 기능이 아님
   { env: "ACCOUNT_PROTECTION_ENABLED", state: "keep", what: "2단계 인증(설정 + 운영자 강제)", why: "켜면 운영자 계정에 2단계 인증이 강제된다 — 보안 강제라 사장님이 따로" },

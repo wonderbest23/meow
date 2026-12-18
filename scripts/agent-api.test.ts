@@ -146,6 +146,32 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
     const activeWorld = world({ startStatus: 409, startBody: { reason: "owner_active", runId: "run-active-1" } });
     const active = await startAgentRun(OPERATOR, START, activeWorld.deps);
     assert.equal(active.status, 200, "돌고 있는 작업에 다시 붙는다");
+    // 준비된 게시물은 손님의 다른 일에 붙지 않는다(그 일은 이 사진 · 이 글을 모른다) — 시작하지 않았다고 답한다. 몸통의 post 는 읽지 않는다
+    const GOAL = { goal: "인스타그램에 준비된 게시물 올리기", startUrl: "https://www.instagram.com/" }, POST = { photos: ["https://files.example/storage/v1/object/public/landing-images/u/a.jpg"], caption: "글" };
+    const otherWorld = world({ startStatus: 409, startBody: { reason: "owner_active", runId: "run-active-1" } });
+    const refused = await startAgentRun(OPERATOR, GOAL, otherWorld.deps, { post: POST });
+    assert.equal(refused.status, 409); assert.equal(code(refused), "AGENT_OTHER_RUNNING");
+    assert.deepEqual((otherWorld.calls.at(-1)?.body as { post?: unknown }).post, POST, "서버 코드가 넘긴 준비된 게시물만 작업 서버로 간다");
+    // 사진을 못 받았다는 답(502 post_files)은 '시작하지 않았다'가 분명하다 — 답을 못 받은 502 와 다른 이름
+    const noFiles = await startAgentRun(OPERATOR, GOAL, world({ startStatus: 502, startBody: { error: "post_files" } }).deps, { post: POST });
+    assert.equal(noFiles.status, 503); assert.equal(code(noFiles), "AGENT_POST_FILES");
+    // 작업 서버가 준비된 게시물을 알아들었다는 표시(post:true)가 없으면 멈추고 시작 안 함 — 예전 판이 자유 과제로 돌리지 않게
+    const oldRunner = world();
+    const old = await startAgentRun(OPERATOR, GOAL, oldRunner.deps, { post: POST });
+    assert.equal(old.status, 503);
+    assert.ok(oldRunner.calls.some((call) => /\/runs\/run-1\/stop$/.test(call.url)), "시작된 일을 멈춘다");
+    assert.equal((await startAgentRun(OPERATOR, GOAL, world({ startStatus: 200, startBody: { runId: "run-new-1", post: true } }).deps, { post: POST })).status, 200);
+    // 대기열 스위치가 켜져 있어도 준비된 게시물은 작업 서버를 한 번만 부른다(다시 부른 답 409 를 '시작 안 함'으로 읽으면 두 번 올라간다) — 보통 일은 다시 부른다
+    const startsOf = (w: ReturnType<typeof world>) => w.calls.filter((call) => call.method === "POST" && /\/runs$/.test(call.url)).length;
+    const queueEnv = { ...ENV, AGENT_QUEUE_ENABLED: "1" }, restarting = { startStatus: 503, startBody: { error: "shutting_down" } };
+    const qPlain = world({ env: queueEnv, ...restarting }); await startAgentRun(OPERATOR, GOAL, qPlain.deps);
+    assert.ok(startsOf(qPlain) > 1, "보통 일은 다시 부른다");
+    const qPost = world({ env: queueEnv, ...restarting }); await startAgentRun(OPERATOR, GOAL, qPost.deps, { post: POST });
+    assert.equal(startsOf(qPost), 1);
+    const plainWorld = world();
+    await startAgentRun(OPERATOR, { ...GOAL, post: POST }, plainWorld.deps);
+    assert.equal("post" in (plainWorld.calls.at(-1)?.body as object), false, "손님 몸통의 post 는 작업 서버로 가지 않는다");
+    assert.equal((await startAgentRun(OPERATOR, START, world().deps, { post: POST })).status, 400, "준비된 게시물은 자유 과제에만");
     const attached = active.body as { runId: string; live: { url: string; token: string } };
     assert.equal(attached.runId, "run-active-1"); assert.equal(attached.live.url, "wss://runner.example/runs/run-active-1/live");
     assert.deepEqual(await verifyLiveToken(KEY, attached.live.token, { runId: "run-active-1" }).then((claims) => claims?.owner), await ownerAlias(KEY, OPERATOR.userId));

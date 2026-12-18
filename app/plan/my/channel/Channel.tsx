@@ -14,12 +14,14 @@ import { useLocale } from "../../../../lib/i18n/client";
 import { nativePlatform } from "../../../../lib/native-app";
 import { saveFile } from "../../../../lib/save-file";
 import { EmptyState } from "../../BusinessEmptyState";
+import { InstagramBox, InstagramSend, useInstagram, type Ig } from "./Instagram";
 import { PhotoEdit } from "./PhotoEdit";
 import styles from "./channel.module.css";
 
 /*
  * 내 채널 — 올릴 글 목록 → 사진 고치기 → 글과 올릴 날. 글은 이 기기에만 저장한다(lib/channel/posts.ts).
- * 인스타그램에 대신 올리는 연결은 아직 없다. 그래서 끝은 '사진 저장 · 글 복사'이고, 화면은 올렸다고 말하지 않는다(규칙 시험 scripts/rule-my-channel.test.ts).
+ * 인스타그램에 대신 올리는 연결(./Instagram.tsx · 스위치 INSTAGRAM_PUBLISH_ENABLED)이 꺼져 있으면 끝은 '사진 저장 · 글 복사'이고, 준비 중이라고 말한다.
+ * 켜져 있으면 연결 · 지금 올리기 · 날짜 정해 두기가 더해진다 — 글의 상태는 서버가 준 대로만 말한다(규칙 시험 scripts/rule-my-channel.test.ts · scripts/instagram-publish.test.ts).
  * 보이는 글은 번역 표(lib/i18n/messages — channel.*)에서 읽는다.
  */
 const newId = () => (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -30,6 +32,7 @@ export function Channel({ postId, step }: { postId: string; step: "list" | "phot
   const [posts, setPosts] = useState<ChannelPost[] | null>(null);
   const [footer, setFooter] = useState("");
   const latest = useRef<ChannelPost[]>([]);
+  const { ig, reload } = useInstagram();
   useEffect(() => { const read = readPosts(window.localStorage); latest.current = read; setPosts(read); setFooter(readFooter(window.localStorage)); }, []);
 
   const change = useCallback((update: (post: ChannelPost) => ChannelPost) => {
@@ -43,22 +46,22 @@ export function Channel({ postId, step }: { postId: string; step: "list" | "phot
   }, [postId]);
 
   if (posts === null) return <div className={styles.wait} aria-hidden="true" />;
-  if (step === "list") return <List say={say} posts={posts} footer={footer} onFooter={(text) => { setFooter(text); saveFooter(window.localStorage, text); }}
+  if (step === "list") return <List say={say} ig={ig} reload={reload} posts={posts} footer={footer} onFooter={(text) => { setFooter(text); saveFooter(window.localStorage, text); }}
     onNew={(kind) => router.push(postHref(newPost(window.localStorage, kind, Date.now(), newId()).id))} />;
   const post = posts.find((item) => item.id === postId);
   if (!post) return <EmptyState icon={Images} title={say("channel.missing.title")} description={say("channel.missing.line")} actions={<AppButton href={CHANNEL_HREF} variant="primary">{say("channel.missing.back")}</AppButton>} />;
   if (step === "photo") return <PhotoEdit post={post} change={change} />;
-  return <TextStep say={say} post={post} footer={footer} change={change} onGone={() => {
+  return <TextStep say={say} ig={ig} reload={reload} post={post} footer={footer} change={change} onGone={() => {
     const gone = removePost(window.localStorage, post.id);
     for (const photo of gone?.photos ?? []) void deletePhoto(photo.id);
     router.replace(CHANNEL_HREF);
   }} />;
 }
 
-function List({ say, posts, footer, onFooter, onNew }: { say: Say; posts: ChannelPost[]; footer: string; onFooter: (text: string) => void; onNew: (kind: PostKindId) => void }) {
+function List({ say, ig, reload, posts, footer, onFooter, onNew }: { say: Say; ig: Ig; reload: () => Promise<void>; posts: ChannelPost[]; footer: string; onFooter: (text: string) => void; onNew: (kind: PostKindId) => void }) {
   const [picking, setPicking] = useState(false);
   return <div className={styles.list} data-channel-step="list">
-    <p className={styles.note} data-channel-note="">{say("channel.notYet")}</p>
+    {ig ? <InstagramBox say={say} ig={ig} reload={reload} /> : ig === null ? <p className={styles.note} data-channel-note="">{say("channel.notYet")}</p> : null}
     {posts.length === 0 ? <EmptyState icon={Images} title={say("channel.empty.title")} description={say("channel.empty.line")} />
       : <ul className={styles.rows} data-channel-rows="">
         {posts.map((post) => <li key={post.id}>
@@ -90,25 +93,30 @@ function List({ say, posts, footer, onFooter, onNew }: { say: Say; posts: Channe
   </div>;
 }
 
-function TextStep({ say, post, footer, change, onGone }: { say: Say; post: ChannelPost; footer: string; change: (update: (post: ChannelPost) => ChannelPost) => void; onGone: () => void }) {
+function TextStep({ say, ig, reload, post, footer, change, onGone }: { say: Say; ig: Ig; reload: () => Promise<void>; post: ChannelPost; footer: string; change: (update: (post: ChannelPost) => ChannelPost) => void; onGone: () => void }) {
   const [tagText, setTagText] = useState(post.tags.map((tag) => `#${tag}`).join(" "));
   const [said, setSaid] = useState("");
   const [saving, setSaving] = useState(false);
   const [sure, setSure] = useState(false);
   const caption = postCaption(post, footer), kind = POST_KINDS.find((item) => item.id === post.kind);
 
+  /** 올릴 사진 — 화면에 보이는 그대로(자르기 · 필터 · 조정 · 제목 글자)를 JPEG 로 */
+  async function makeFiles(): Promise<File[]> {
+    const files: File[] = [];
+    for (const [order, photo] of post.photos.entries()) {
+      const blob = await getPhoto(photo.id), source = blob ? await openPhoto(blob) : null;
+      if (!source) continue;
+      try {
+        const made = await exportPhoto(source, photo, { ratio: post.ratio, title: post.onPhoto && order === 0 ? post.title : "", place: post.place });
+        if (made) files.push(new File([made], photoFileLabel(order), { type: "image/jpeg" }));
+      } finally { source.close(); }
+    }
+    return files;
+  }
   async function savePhotos() {
     setSaving(true); setSaid("");
     try {
-      const files: File[] = [];
-      for (const [order, photo] of post.photos.entries()) {
-        const blob = await getPhoto(photo.id), source = blob ? await openPhoto(blob) : null;
-        if (!source) continue;
-        try {
-          const made = await exportPhoto(source, photo, { ratio: post.ratio, title: post.onPhoto && order === 0 ? post.title : "", place: post.place });
-          if (made) files.push(new File([made], photoFileLabel(order), { type: "image/jpeg" }));
-        } finally { source.close(); }
-      }
+      const files = await makeFiles();
       if (!files.length) { setSaid(say("channel.save.none")); return; }
       // 앱 안에서는 여러 장을 한 번에 공유 창으로(장마다 창이 뜨지 않게). 안 되면 한 장씩
       if (nativePlatform() && files.length > 1 && typeof navigator.share === "function" && navigator.canShare?.({ files })) {
@@ -146,9 +154,11 @@ function TextStep({ say, post, footer, change, onGone }: { say: Say; post: Chann
       <span className={styles.count}>{caption.length.toLocaleString()} / {CAPTION_MAX.toLocaleString()}</span>
     </section>
 
-    <p className={styles.note}>{say("channel.notYet")}</p>
+    {ig ? <InstagramSend say={say} ig={ig} reload={reload} caption={caption} at={post.at} photos={makeFiles} sentId={post.sentId}
+      onSent={(id) => change((before) => { const { sentId: _gone, ...rest } = before; return id ? { ...rest, sentId: id } : rest; })} />
+      : ig === null ? <p className={styles.note}>{say("channel.notYet")}</p> : null}
     <div className={styles.pair}>
-      <AppButton variant="primary" size="large" onClick={() => void savePhotos()} loading={saving} data-channel-save="">{say("channel.savePhotos")}</AppButton>
+      <AppButton variant={ig?.account && !ig.account.reconnect ? "secondary" : "primary"} size="large" onClick={() => void savePhotos()} loading={saving} data-channel-save="">{say("channel.savePhotos")}</AppButton>
       <AppButton variant="secondary" size="large" onClick={() => void copy()} disabled={!caption} data-channel-copy="">{say("channel.copyText")}</AppButton>
     </div>
     <p className={styles.said} role="status" data-channel-said="">{said}</p>
