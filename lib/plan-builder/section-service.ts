@@ -4,6 +4,8 @@ import { recordServiceFailure, runFailureAlertsNow } from "../ops/failure-alerts
 import { flushWorkNoticesNow } from "../agent/remote/notices";
 import { sweepTalkSchedules } from "../schedule/server";
 import { sweepTalkWaits } from "../wait/server";
+import { sweepInstagram } from "../instagram/service";
+import { instagramDeps } from "../instagram/server";
 import { withWaitSweep } from "../wait/wire";
 import { sweepDueLeadNotifications } from "../landing/lead-notifications";
 import { runWeeklyReportsNow } from "../landing/weekly-report-runner";
@@ -382,9 +384,13 @@ async function runServiceOperation(input: z.infer<typeof serviceRequestSchema>) 
         const talkSchedules = await step("talk_schedules", () => sweepTalkSchedules());
         // 기다렸다 깨어나 잇기 — TALK_WAIT_ENABLED 가 꺼져 있으면 저장소도 만들지 않고 { off: true }, 결과 줄에도 칸이 생기지 않는다(lib/wait/server.ts · wire.ts)
         const waits = await step("talk_waits", () => sweepTalkWaits());
+        // 인스타그램에 대신 올리기 — 때가 된 예약 글을 올리고 연결 열쇠를 새로 고친다. INSTAGRAM_PUBLISH_ENABLED 가 꺼져 있으면 저장소도 부르지 않고 { off: true }(lib/instagram/service.ts)
+        const instagram = await step("instagram_publish", () => sweepInstagram(instagramDeps));
         // 보관 기간이 지난 줄 지우기(lib/retention/rules.ts 표) — 하루 한 번 KST 4시, 스위치 RETENTION_PURGE_ENABLED 가 꺼져 있으면 { off: true }
         const retention = await step("retention_purge", () => runRetentionPurgeNow());
         const result = withWaitSweep({ ok: true, ...leads, weekly, tax, journey, domains, purged, payments, failures, workNotices, talkSchedules, retention }, waits);
+        // 인스타그램 칸은 켜져 있을 때만 결과 줄에 생긴다(꺼져 있으면 결과 줄은 예전 그대로)
+        if (!("off" in instagram && instagram.off === true)) Object.assign(result, { instagram });
         // 실패·마이그레이션 필요 사유가 있으면 전체 결과를 남긴다(예약 실행 로그는 앞 200자만 남겨 뒤쪽 결과가 잘렸다)
         if (/_FAILED|query_failed|migration_required|delete_failed/.test(JSON.stringify(result))) console.warn("[sweep] attention", JSON.stringify(result).slice(0, 2000));
         return Response.json({ result });

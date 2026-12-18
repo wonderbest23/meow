@@ -58,3 +58,11 @@
 .caption { margin: 0; color: var(--ui-ink); font: inherit; font-size: 15px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .count { color: var(--ui-sub); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+/* 인스타그램 칸 — 연결 줄 · 보낸 글 */
+.ig { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-card); }
+.igHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 44px; }
+.igName { min-width: 0; overflow: hidden; color: var(--ui-ink); font-size: 16px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.igPosts { display: grid; gap: 12px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--ui-hair); }
+.igPost { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.igLink { display: inline-flex; align-items: center; min-height: 44px; color: var(--ui-ink); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

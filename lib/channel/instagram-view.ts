@@ -1,0 +1,67 @@
+/*
+ * 내 채널 화면이 인스타그램 상태를 글로 바꾸는 표 · 서버 부르기 — 화면(app/plan/my/channel/Instagram.tsx)만 쓴다.
+ * 화면은 서버가 준 상태(state)를 이 표로만 글로 바꾼다 — '올렸어요'는 서버가 published 라고 한 줄에만 붙는다(규칙 시험 scripts/instagram-publish.test.ts 6).
+ * 부르는 곳은 우리 서버의 /api/instagram/* 뿐이다. 길이 404(스위치 꺼짐)면 null — 화면은 예전 그대로(사진 저장 · 글 복사)다.
+ */
+import type { MessageKey } from "../i18n";
+
+export type IgState = "scheduled" | "sending" | "published" | "failed";
+export type IgPostView = { id: string; state: IgState; at: number; line: string; photos: number; link: string | null; error: string | null };
+export type IgView = { ready: boolean; account: { username: string | null; reconnect: boolean } | null; posts: IgPostView[] };
+
+export const IG_STATE_KEYS: Record<IgState, MessageKey> = {
+  scheduled: "channel.ig.state.scheduled",
+  sending: "channel.ig.state.sending",
+  published: "channel.ig.state.published",
+  failed: "channel.ig.state.failed",
+};
+/** 실패 이름 → 화면 글 열쇠. 표에 없는 이름은 '올리지 못했어요' 한 줄 */
+export const IG_ERROR_KEYS: Record<string, MessageKey> = {
+  IG_NOT_READY: "channel.ig.err.notReady", IG_STATE: "channel.ig.err.state", IG_DENIED: "channel.ig.err.denied", IG_SCOPE: "channel.ig.err.scope", IG_TOKEN: "channel.ig.err.token",
+  IG_RECONNECT: "channel.ig.err.reconnect", IG_NOT_CONNECTED: "channel.ig.err.reconnect", IG_LIMIT: "channel.ig.err.limit", IG_DAILY: "channel.ig.err.limit", IG_PENDING_FULL: "channel.ig.err.pending",
+  IG_MEDIA: "channel.ig.err.media", IG_PHOTO_TYPE: "channel.ig.err.media", IG_PHOTO_RATIO: "channel.ig.err.media", IG_PHOTO_BIG: "channel.ig.err.big", IG_PHOTO_COUNT: "channel.ig.err.count",
+  IG_CAPTION_LONG: "channel.ig.err.caption", IG_WHEN_PAST: "channel.ig.err.past", IG_WHEN_FAR: "channel.ig.err.far", IG_WHEN: "channel.ig.err.past", IG_MISSED: "channel.ig.err.missed", IG_SENDING: "channel.ig.err.sending",
+};
+export const igErrorKey = (code: string | null | undefined): MessageKey => (code && IG_ERROR_KEYS[code]) || "channel.ig.err.failed";
+export const INSTAGRAM_CONNECT_HREF = "/api/instagram/connect";
+
+const state = (value: unknown): value is IgState => value === "scheduled" || value === "sending" || value === "published" || value === "failed";
+function postOf(raw: unknown): IgPostView | null {
+  const row = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
+  if (!row || typeof row.id !== "string" || !state(row.state)) return null;
+  const link = typeof row.link === "string" && /^https:\/\/(www\.)?instagram\.com\//.test(row.link) ? row.link : null;
+  return { id: row.id, state: row.state, at: Number(row.at) || 0, line: typeof row.line === "string" ? row.line : "", photos: Number(row.photos) || 0, link, error: typeof row.error === "string" ? row.error : null };
+}
+const codeOf = (body: unknown) => { const error = body && typeof body === "object" ? (body as { error?: { code?: unknown } }).error : null; return typeof error?.code === "string" ? error.code : "IG_FAILED"; };
+
+type Get = typeof fetch;
+/** 연결 상태 · 보낸 글 — 스위치가 꺼졌거나(404) 읽지 못하면 null */
+export async function readInstagram(get: Get = fetch): Promise<IgView | null> {
+  try {
+    const res = await get("/api/instagram/posts", { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!res.ok) return null;
+    const body = await res.json() as Record<string, unknown>;
+    const account = body.account && typeof body.account === "object" ? body.account as Record<string, unknown> : null;
+    return { ready: body.ready === true, account: account ? { username: typeof account.username === "string" ? account.username : null, reconnect: account.reconnect === true } : null, posts: (Array.isArray(body.posts) ? body.posts : []).map(postOf).filter((post): post is IgPostView => Boolean(post)) };
+  } catch { return null; }
+}
+/** 올리기 · 예약 — when 이 null 이면 바로. 돌려받는 것은 서버가 본 그 글의 상태(또는 실패 이름) */
+export async function sendInstagram(input: { caption: string; when: number | null; photos: Blob[] }, get: Get = fetch): Promise<{ ok: true; post: IgPostView } | { ok: false; code: string }> {
+  try {
+    const form = new FormData();
+    form.set("caption", input.caption);
+    if (input.when !== null) form.set("when", String(input.when));
+    input.photos.forEach((photo, order) => form.append("photo", photo, `${order + 1}.jpg`));
+    const res = await get("/api/instagram/posts", { method: "POST", body: form });
+    const body = await res.json().catch(() => null) as { post?: unknown } | null;
+    const post = res.ok ? postOf(body?.post) : null;
+    return post ? { ok: true, post } : { ok: false, code: res.status === 429 && codeOf(body) === "IG_FAILED" ? "IG_DAILY" : codeOf(body) };
+  } catch { return { ok: false, code: "IG_FAILED" }; }
+}
+export async function cancelInstagram(id: string, get: Get = fetch): Promise<{ ok: true } | { ok: false; code: string }> {
+  try { const res = await get(`/api/instagram/posts/${encodeURIComponent(id)}`, { method: "DELETE" }); return res.ok ? { ok: true } : { ok: false, code: codeOf(await res.json().catch(() => null)) }; }
+  catch { return { ok: false, code: "IG_FAILED" }; }
+}
+export async function disconnectInstagramHere(get: Get = fetch): Promise<boolean> {
+  try { return (await get("/api/instagram/connect", { method: "DELETE" })).ok; } catch { return false; }
+}

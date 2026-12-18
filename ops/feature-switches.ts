@@ -71,6 +71,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "TALK_VOICE_CALL_ENABLED", state: "secret", what: "음성 대화 화면(음성 스위치와 짝)", secrets: ["음성 업체 열쇠"] },
   // 바깥 계약 · 심사
   { env: "TALK_PHONE_ENABLED", state: "contract", what: "AI 전화 걸기", why: "02 번호 SIP 회선 계약 · 통화 녹취 고지 먼저" },
+  { env: "INSTAGRAM_PUBLISH_ENABLED", state: "contract", what: "인스타그램에 대신 올리기(내 채널 — 연결 · 바로 올리기 · 예약)", why: "Meta 개발자 앱(Instagram 앱 ID · 시크릿) + 손님 계정은 Meta 앱 심사 + 처리방침의 국외 이전(Meta) 줄 먼저", secrets: ["INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET"] },
   { env: "STAFF_MAP_ENABLED", state: "contract", what: "일 지도(구글 드라이브 · 메일 읽기)", why: "구글 OAuth 클라이언트 비밀값 + 제한 범위 앱 확인 · 보안 평가" },
   { env: "TALK_BUILTIN_TOOLS_ENABLED", state: "contract", what: "날씨 · 길찾기 · X 검색 · 주차장 도구", why: "업체 가입 · 열쇠가 아직 없음(켜도 도구가 비어 있다)" },
   // 작업 서버 짝 · 다른 작업자가 고치는 로그인 흐름

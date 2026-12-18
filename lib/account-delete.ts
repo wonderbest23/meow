@@ -1,5 +1,5 @@
 import { createServerAuthClient } from "./account-auth";
-import { LANDING_IMAGE_BUCKET } from "./landing/image-store";
+import { LANDING_IMAGE_BUCKET, removeLandingImages } from "./landing/image-store";
 import { removeSocialRows } from "./social/store";
 import { SupabaseHandoffStore } from "./handoff/store-supabase";
 import { SupabasePlayStore } from "./play/server";
@@ -161,6 +161,10 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await removeArtifactRows(supabase, ownerHash);
     // 4-7) 앱 연결(MCP) — 연결마다 토큰 철회를 시도(열쇠가 없거나 실패해도 진행)하고 연결 · 봉인한 열쇠 · 사용 기록 줄을 지운다. 표가 없으면 건너뛰고, 그 밖의 오류는 던진다
     await removeOwnerConnections(ownerHash, new SupabaseConnectStore(supabase), await connectDeps.keyRing(), connectDeps.fetch);
+    // 4-7b) 인스타그램에 대신 올리기 — 연결(봉인한 열쇠) · 올릴 글 줄과 공개 보관소에 남은 사진("계정/ig-…")을 지운다. 표가 없으면(적용 전) 건너뛴다
+    const instagramPosts = checked(await supabase.from("instagram_posts").delete().eq("owner_hash", ownerHash).select("image_paths"), "instagram_posts");
+    await removeLandingImages(((instagramPosts.data ?? []) as { image_paths?: unknown }[]).flatMap((row) => (Array.isArray(row.image_paths) ? row.image_paths.filter((path): path is string => typeof path === "string") : [])));
+    await optionalDelete("instagram_accounts", "owner_hash", ownerHash);
     // 4-8) 이용 한도 칸(전화 분 · 대화 횟수 — key 가 계정 번호인 칸) — 예전엔 탈퇴 뒤에도 하루 칸이 남았다(lib/retention/rules.ts counters)
     result.deleted.usageCounters = await optionalDelete("rate_limits", "key", userId);
 
