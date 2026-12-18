@@ -7,25 +7,39 @@
  *   혜택 · 규모를 말하는 수   N개사 · N개팀 · N개소 · N명 · N팀 · N개월 · N년 · N회 · N곳 (앞의 '최대 · 총 · 약 · 연', 뒤의 '이내 · 이하 · 이상 · 내외 · 미만 · 한도' 같이)
  * 칠하지 않는 것 — 연도('2026년' · '26년도' · "'26년") · 날짜('12월 31일' · '2026.12.31') · 차수('제3회') · 칠할 것이 없는 글(한 조각 그대로)
  * 화면: app/plan/explore/StartupInfoSection.tsx(<mark> · --app-marker). 규칙 시험: scripts/rule-startup-highlight.test.ts
+ * 2026-12-19 — 카드 요약은 혜택 낱말도 칠한다(summaryParts). 글에서 금액을 뽑아 따로 보여 주지는 않는다(틀린 금액을 낸다 — scripts/startup-info.test.ts H). 규칙 시험: scripts/rule-startup-useful.test.ts
  */
+import { BENEFIT_SOURCE } from "./benefits";
+
 export type KeyPart = { text: string; key: boolean };
 
 const BEFORE = "(?:(?:최대|최고|총|약|연간?|월)\\s?)?";
 const AFTER = "(?:\\s?(?:이내|이하|이상|내외|미만|안팎|한도))?";
-/** 금액 — '1억 5천만 원'처럼 큰 단위가 이어지는 것까지 */
-const MONEY = `\\d[\\d,.]*\\s?(?:[조억만천]{1,2}\\s?(?:\\d[\\d,.]*\\s?[조억만천]{0,2}\\s?)*)?원`;
+/** 금액 — '1억 5천만 원'처럼 큰 단위가 이어지는 것까지. 단위(조 · 억 · 만 · 천 · 백)가 붙거나 네 자리 이상인 수만 금액이다('3원칙'의 '3원'은 아니다).
+ *  이어지는 조각마다 단위가 꼭 있어야 한다 — 숫자만 이어지는 글에서 되짚기가 불어나지 않게(긴 숫자열에도 바로 끝난다). */
+const NUM = "\\d[\\d,.]*";
+const UNIT = "[조억만천백]{1,2}";
+const MONEY = `(?:${NUM}\\s?${UNIT}\\s?(?:${NUM}\\s?${UNIT}\\s?){0,3}|\\d{1,3}(?:,\\d{3})+\\s?|\\d{4,}\\s?)원`;
 const PERCENT = "\\d[\\d,.]*\\s?(?:%|퍼센트)";
 /** 수 + 세는 말 — 년은 한두 자리만(연도가 아니다) · '년도'는 연도 */
 const COUNT = "(?:\\d{1,2}\\s?년(?!도)|\\d[\\d,]*\\s?(?:개사|개팀|개소|개월|명|팀|회|곳))";
 /* 앞이 숫자 · 쉼표 · 점 · 따옴표 · '제'면 시작하지 않는다(연도 끝자리 · 날짜 · 차수) */
-const KEY = new RegExp(`(?<![\\d,.'’제])${BEFORE}(?:${MONEY}|${PERCENT}|${COUNT})${AFTER}`, "g");
-
+const NOT_AFTER = "(?<![\\d,.'’제])";
+const KEY = new RegExp(`${NOT_AFTER}${BEFORE}(?:${MONEY}|${PERCENT}|${COUNT})${AFTER}`, "g");
 /** 글 → 칠한 조각 · 안 칠한 조각(이으면 원래 글, 빈 조각 없음) */
 export function keyParts(text: string): KeyPart[] {
+  return partsBy(text, KEY);
+}
+/** 카드 요약 칠하기 — 금액 · 비율 · 수(keyParts) + 혜택 낱말(keypoint.ts 혜택 표에서 만든 글) */
+export function summaryParts(text: string, benefitSource: string = BENEFIT_SOURCE): KeyPart[] {
+  return partsBy(text, new RegExp(`${NOT_AFTER}${BEFORE}(?:${MONEY}|${PERCENT}|${COUNT})${AFTER}|${benefitSource}`, "g"));
+}
+
+function partsBy(text: string, pattern: RegExp): KeyPart[] {
   if (!text) return [];
   const parts: KeyPart[] = [];
   let at = 0;
-  for (const match of text.matchAll(KEY)) {
+  for (const match of text.matchAll(pattern)) {
     const start = match.index, end = start + match[0].length;
     if (end <= start) continue;
     if (start > at) parts.push({ text: text.slice(at, start), key: false });

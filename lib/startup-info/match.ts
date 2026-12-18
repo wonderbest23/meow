@@ -1,5 +1,7 @@
 import { PROPOSAL_SECTORS, type ProposalSector } from "../plan-builder/proposal-blueprint";
 import { STARTUP_REGIONS, type StartupNotice } from "./domain";
+import { applicantOf, recruitsOperator, unionWho, type WhoKind } from "./keypoint";
+export { recruitsOperator };
 
 /*
  * 창업 정보 '내 조건에 맞는 공고' — 손님이 직접 넣은 조건과 공고 하나를 견주는 순수 함수(바깥 호출 · 저장 없음). 화면 · 시험이 같이 쓴다.
@@ -12,7 +14,16 @@ import { STARTUP_REGIONS, type StartupNotice } from "./domain";
  * 창업 기간: K-Startup 업력 글(예비창업자 · 1 · 2 · 3 · 5 · 7 · 10년미만)은 '그 구간만'으로도 '그 연수 미만 모두'로도 읽힐 수 있다.
  *   둘 중 어느 쪽으로 읽어도 맞을 때만 fit(손님 연차 구간이 적힌 구간들 안에 다 든다), 어느 쪽으로 읽어도 안 될 때만 out(손님 연차 시작이 가장 긴 연수 이상), 그 사이는 check.
  * 대표 나이: 공고에 나이 칸이 없다(K-Startup · 기업마당 모두 저장소가 아는 칸 가운데) — 대상 글의 '만 39세 이하' 같은 글로만 보고, 그래서 늘 check 쪽이다.
- * 규칙 시험: scripts/rule-startup-match.test.ts
+ * 공고가 말하지 않은 조건은 확인할 까닭이 아니다(2026-12-19 운영 실측: 500건 가운데 맞아요 6 · 확인 필요 452 — 가르지 못함)
+ *   창업 기간이 빈 공고(기업마당 전부)는 중립 — 이유도 막음도 없다
+ *   대상 칸(keypoint.ts applicantOf)
+ *     K-Startup 신청자 종류의 합 — 손님이 될 수 있는 종류가 하나라도 있으면 중립(사업 상태를 안 넣었으면 될 수 있다고 본다) · 기관(대학 · 연구기관)만이면 out(칸) '기관 대상 공고'
+ *       될 수 있는 종류가 없으면 check — 예비 창업자 × 기업만 '사업자가 있어야', 그 밖은 '누가 대상인지 확인'
+ *     기업마당 이름 하나 — 중소기업 · 창업벤처: 사업자 있는 손님에게 중립, 예비 창업자 × 중소기업 · 소상공인은 check('사업자가 있어야') · 소상공인은 손님이 소상공인이면 ok, 아니면 check
+ *       여성기업 · 장애인기업 · 제조업은 손님이 그 사항 · 업종이면 ok, 아니면 check · 사회적기업 · 마을기업은 check
+ *     글이면 예전대로 조건 낱말(청년 · 여성 · 나이 · 업종 …)을 찾는다. 대상 칸이 종류 목록 · 이름이면 제목만 본다
+ *   기관을 뽑는 공고(제목: 주관 · 운영 · 수행 · 전문 · 위탁 기관 … 모집 · 선정 · 공모 · 용역 · 입찰) — check '기관을 뽑는 공고'(맞아요가 될 수 없다). '참여기업 모집'은 보통 공고
+ * 규칙 시험: scripts/rule-startup-match.test.ts · scripts/rule-startup-useful.test.ts
  */
 export const STARTUP_PROFILE_STORAGE_KEY = "oneul.startup-profile.v1";
 
@@ -55,7 +66,7 @@ export function profileIsEmpty(profile: StartupProfile): boolean {
 }
 
 /** 이유 하나 — 화면이 문구 표(explore.startup.match.why.*)로 몇 낱말로 그린다 */
-export type MatchReasonCode = "region" | "stage" | "trait" | "small" | "corp" | "age" | "industry" | "none";
+export type MatchReasonCode = "region" | "stage" | "trait" | "small" | "corp" | "age" | "industry" | "who" | "business" | "institution" | "operator" | "none";
 export type MatchReason = { tone: "ok" | "check" | "out"; code: MatchReasonCode; value?: string };
 export const MATCH_VERDICTS = ["fit", "check", "out"] as const;
 export type MatchVerdict = (typeof MATCH_VERDICTS)[number];
@@ -74,11 +85,13 @@ const INDUSTRY_WORDS: Partial<Record<ProposalSector, RegExp>> = {
 };
 const OTHER_INDUSTRY_WORDS = /농업|농식품|농산|축산|수산|어업|임업|귀농|바이오|의료기기|제약|에너지|수소|이차전지|반도체/;
 const AGE_MAX_WORD = /만?\s?(\d{2})\s?세\s?(이하|미만)/, AGE_MIN_WORD = /만?\s?(\d{2})\s?세\s?이상/;
+/** 청소년으로 보는 나이 상한(K-Startup 신청자 종류 '청소년') */
+const TEEN_AGE_MAX = 24;
 
 /** 창업 기간 — 공고 연수 글("<1" · "<=3")과 손님 연차 구간 견주기 */
 function stageVerdict(notice: StartupNotice, stage: MatchStage): MatchReason["tone"] {
   const takesPre = notice.stages.includes("예비 창업");
-  if (stage === "pre") return notice.stages.length === 0 ? "check" : takesPre ? "ok" : "out";
+  if (stage === "pre") return takesPre ? "ok" : "out";
   if (notice.stageYears.length === 0) return notice.stages.length > 0 && notice.stages.every((item) => item === "예비 창업") ? "out" : "check";
   const [lo, hi] = STAGE_SPAN[stage];
   const codes = notice.stageYears.map((code) => ({ inclusive: code.startsWith("<="), n: Number(code.replace(/[<=]/g, "")) })).filter((code) => Number.isFinite(code.n));
@@ -103,11 +116,35 @@ export function matchNotice(notice: StartupNotice, profile: StartupProfile): Mat
     // 다른 지역 — 지역 칸이 있는 출처(K-Startup)만 '다르다'. 기업마당은 지역 칸이 없어 해시태그 · 제목 · 소관 기관 글에서 읽은 값이라 확인 쪽(여러 지역 공고가 첫 지역 하나로 읽힐 수 있다)
     else reasons.push({ tone: notice.source === "kstartup" ? "out" : "check", code: "region", value: notice.region });
   }
-  // 칸 — 창업 기간
-  if (profile.stage) reasons.push({ tone: stageVerdict(notice, profile.stage), code: "stage" });
-  // 글 — 대상 · 제목
-  const text = `${notice.title} ${notice.target}`;
-  for (const trait of MATCH_TRAITS) if (TRAIT_WORDS[trait].test(text)) reasons.push({ tone: profile.traits?.includes(trait) ? "ok" : "check", code: "trait", value: trait });
+  // 칸 — 창업 기간(공고에 없으면 중립)
+  if (profile.stage && (notice.stages.length || notice.stageYears.length)) reasons.push({ tone: stageVerdict(notice, profile.stage), code: "stage" });
+  // 대상 칸
+  const applicant = applicantOf(notice.target);
+  const stage = profile.stage, preOrUnknown = !stage || stage === "pre", businessOrUnknown = stage !== "pre";
+  const trait = (value: MatchTrait) => reasons.push({ tone: profile.traits?.includes(value) ? "ok" : "check", code: "trait", value });
+  if (applicant.kind === "union") {
+    const types = applicant.types;
+    const can = (businessOrUnknown && (types.has("biz") || types.has("solo"))) || (preOrUnknown && types.has("person"))
+      || (preOrUnknown && types.has("student") && Boolean(profile.traits?.includes("student")))
+      || (preOrUnknown && types.has("teen") && profile.age !== undefined && profile.age <= TEEN_AGE_MAX);
+    const people = types.has("person") || types.has("student") || types.has("teen");
+    if ([...types].every((type) => type === "inst")) reasons.push({ tone: "out", code: "institution" });
+    else if (!can) reasons.push(stage === "pre" && !people ? { tone: "check", code: "business" } : { tone: "check", code: "who", value: unionWho(types) });
+  } else if (applicant.kind === "label") {
+    const label = applicant.label;
+    // 예비 창업자 × 이미 기업이어야 하는 대상 — 창업벤처만 빼고(예비 창업을 품는 분류)
+    if (stage === "pre" && label !== "venture") reasons.push({ tone: "check", code: "business" });
+    if (label === "small") reasons.push({ tone: profile.small === "yes" ? "ok" : "check", code: "small" });
+    if (label === "women") trait("women");
+    if (label === "disabled") trait("disabled");
+    if (label === "maker") reasons.push({ tone: profile.industry === "manufacturing" ? "ok" : "check", code: "industry" });
+    if (label === "social" || label === "village") reasons.push({ tone: "check", code: "who", value: label satisfies WhoKind });
+  }
+  // 기관을 뽑는 공고
+  if (recruitsOperator(notice.title)) reasons.push({ tone: "check", code: "operator" });
+  // 글 — 제목(대상 칸이 글이면 대상도)
+  const text = applicant.kind === "text" ? `${notice.title} ${notice.target}` : notice.title;
+  for (const value of MATCH_TRAITS) if (TRAIT_WORDS[value].test(text)) trait(value);
   if (SMALL_WORD.test(text)) reasons.push({ tone: profile.small === "yes" ? "ok" : "check", code: "small" });
   if (CORP_WORD.test(text) && !PERSONAL_WORD.test(text)) reasons.push({ tone: profile.entity === "corp" ? "ok" : "check", code: "corp" });
   const ageMax = AGE_MAX_WORD.exec(text), ageMin = AGE_MIN_WORD.exec(text);
@@ -118,11 +155,16 @@ export function matchNotice(notice: StartupNotice, profile: StartupProfile): Mat
   }
   const sectors = (Object.keys(INDUSTRY_WORDS) as ProposalSector[]).filter((sector) => INDUSTRY_WORDS[sector]!.test(text));
   if (sectors.length || OTHER_INDUSTRY_WORDS.test(text)) reasons.push({ tone: profile.industry && sectors.includes(profile.industry) ? "ok" : "check", code: "industry" });
+  // 같은 이유는 하나만(대상 칸과 제목이 같은 조건을 말할 때)
+  const seen = new Set<string>();
+  const unique = reasons.filter((reason) => { const key = `${reason.code}:${reason.value ?? ""}`; if (seen.has(key)) return false; seen.add(key); return true; });
+  reasons.length = 0; reasons.push(...unique);
 
-  const structured = reasons.filter((reason) => reason.code === "region" || reason.code === "stage");
+  const structured = reasons.filter((reason) => reason.code === "region" || reason.code === "stage" || reason.code === "institution");
   if (structured.some((reason) => reason.tone === "out")) return { verdict: "out", reasons: reasons.filter((reason) => reason.tone === "out") };
   if (reasons.some((reason) => reason.tone === "check")) return { verdict: "check", reasons: [...reasons.filter((reason) => reason.tone === "check"), ...reasons.filter((reason) => reason.tone === "ok")] };
   if (structured.some((reason) => reason.tone === "ok")) return { verdict: "fit", reasons };
+  // 칸으로 확인한 것이 없다(손님이 지역 · 사업 상태를 넣지 않았거나 공고에 없다) — 맞다고 하지 않는다
   return { verdict: "check", reasons: [{ tone: "check", code: "none" }, ...reasons] };
 }
 

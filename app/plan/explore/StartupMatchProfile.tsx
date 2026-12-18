@@ -14,7 +14,8 @@ import styles from "./startup-info.module.css";
  * 고르는 순간 바로(2026-12-18 사장님 "클릭 한 번으로") — 칸 · 알약 · 맞는 나이를 넣을 때마다 commit 이 부르는 쪽에 넘긴다(저장 단추 없음 · 칸은 닫지 않는다).
  *   나이는 쓰는 중(예: 34 를 치다 3)이면 나이만 빼고 넘긴다 — 다른 칸 고르기는 늘 바로 적용.
  * 이 화면은 아무것도 보내지 않는다 — 서버 · 바깥 서비스로 가는 길이 없다(규칙 시험: scripts/rule-startup-match.test.ts 2).
- * 모양: 두 칸 줄(사업 상태 · 지역 / 나이 · 업종 / 사업자 형태 · 소상공인) + 해당 사항 알약 + [지우기] [닫기] + '이 기기에만' 한 줄. 375 에서 넘치지 않게 minmax(0, 1fr).
+ * 모양: 두 칸 줄(사업 상태 · 지역) + 해당 사항 알약 + [더 자세히] + [지우기] [닫기] + '이 기기에만' 한 줄. 375 에서 넘치지 않게 minmax(0, 1fr).
+ *   나이 · 업종 · 사업자 형태 · 소상공인 넷은 [더 자세히](aria-expanded) 뒤 — 넷 가운데 값이 있으면 열린 채로 시작(2026-12-19 화면이 칸으로 가득 차지 않게).
  */
 type T = ReturnType<typeof useT>;
 type SelectId = "stage" | "region" | "industry" | "entity" | "small";
@@ -23,10 +24,13 @@ type Draft = { stage: string; region: string; age: string; industry: string; ent
 const toDraft = (profile: StartupProfile): Draft => ({
   stage: profile.stage ?? "", region: profile.region ?? "", age: profile.age === undefined ? "" : String(profile.age), industry: profile.industry ?? "", entity: profile.entity ?? "", small: profile.small ?? "", traits: profile.traits ?? [],
 });
+/** '더 자세히' 뒤에 두는 칸 */
+const MORE_FIELDS = ["age", "industry", "entity", "small"] as const;
 const fromDraft = (draft: Draft): StartupProfile => parseStartupProfile({ ...draft, age: draft.age.trim() ? Number(draft.age) : undefined });
 
 export default function StartupMatchProfile({ profile, onChange, onClose, t }: { profile: StartupProfile; onChange: (profile: StartupProfile) => void; onClose: () => void; t: T }) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(profile));
+  const [more, setMore] = useState(() => MORE_FIELDS.some((id) => profile[id] !== undefined));
   const commit = (next: Draft) => {
     setDraft(next);
     const age = next.age.trim();
@@ -59,13 +63,6 @@ export default function StartupMatchProfile({ profile, onChange, onClose, t }: {
     <div className={styles.profileGrid}>
       {select("stage")}
       {select("region")}
-      <label className={styles.profileField} data-startup-profile-field="age">
-        <span className={styles.profileLabel}>{t("explore.startup.match.field.age")}</span>
-        <input className={styles.control} type="number" inputMode="numeric" min={MATCH_AGE_MIN} max={MATCH_AGE_MAX} placeholder={t("explore.startup.match.agePlaceholder")} value={draft.age} onChange={(event) => commit({ ...draft, age: event.target.value.replace(/\D/g, "").slice(0, 3) })} />
-      </label>
-      {select("industry")}
-      {select("entity")}
-      {select("small")}
     </div>
     <div className={styles.traits} role="group" aria-label={t("explore.startup.match.field.traits")}>
       <span className={styles.profileLabel} aria-hidden="true">{t("explore.startup.match.field.traits")}</span>
@@ -73,6 +70,16 @@ export default function StartupMatchProfile({ profile, onChange, onClose, t }: {
         {MATCH_TRAITS.map((trait) => <button key={trait} type="button" className={styles.trait} aria-pressed={draft.traits.includes(trait)} onClick={() => toggle(trait)} data-startup-trait={trait}>{t(`explore.startup.match.trait.${trait}`)}</button>)}
       </div>
     </div>
+    <button type="button" className={styles.profileMore} aria-expanded={more} onClick={() => setMore(!more)} data-startup-profile-more="">{t("explore.startup.match.more")}<ChevronDown aria-hidden="true" /></button>
+    {more ? <div className={styles.profileGrid} data-startup-profile-extra="">
+      <label className={styles.profileField} data-startup-profile-field="age">
+        <span className={styles.profileLabel}>{t("explore.startup.match.field.age")}</span>
+        <input className={styles.control} type="number" inputMode="numeric" min={MATCH_AGE_MIN} max={MATCH_AGE_MAX} placeholder={t("explore.startup.match.agePlaceholder")} value={draft.age} onChange={(event) => commit({ ...draft, age: event.target.value.replace(/\D/g, "").slice(0, 3) })} />
+      </label>
+      {select("industry")}
+      {select("entity")}
+      {select("small")}
+    </div> : null}
     <p className={styles.profileNote}>{t("explore.startup.match.local")}</p>
     <div className={styles.profileActions}>
       <button type="button" className={styles.profileAction} onClick={() => commit(toDraft({}))} data-startup-profile-clear="">{t("explore.startup.match.clear")}</button>

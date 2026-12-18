@@ -10,6 +10,7 @@
  *   자격은 판정하지 않는다 — 대상 · 창업 기간은 공고에 적힌 글을 옮길 뿐
  * 기존 정적 카탈로그(lib/grants)와는 다른 기능이다. 규칙 시험: scripts/startup-info.test.ts
  */
+
 export type StartupSource = "kstartup" | "bizinfo";
 export type StartupNotice = {
   id: string; source: StartupSource; title: string; org: string; region: string; field: string; target: string;
@@ -175,6 +176,8 @@ function titleId(title: string): string {
 const idPart = (value: unknown): string => scalar(value).trim().replace(/[^0-9A-Za-z_-]/g, "").slice(0, 40);
 const list = (value: unknown) => plainText(value, 200).split(/\s*[,，;]\s*/).filter(Boolean).join(", ");
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+/** 원문 글을 읽는 길이 — 금액은 요약으로 자르기 전 글 전체에서 찾는다 */
+const RAW_TEXT_MAX = 6000;
 
 /** 목록 자리 — 배열이거나 { item: 배열 } 이거나 { item: 한 줄 }. 그 밖에는 null(모르는 모양) */
 function rowsOf(value: unknown): unknown[] | null {
