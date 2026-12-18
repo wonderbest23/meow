@@ -6,12 +6,14 @@ import { tmpdir } from "node:os";
 import puppeteer, { type Page } from "puppeteer-core";
 import { inPhoneFrame } from "../phone-frame-preview/view";
 import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
+import { findConnection } from "../../lib/agent/connections";
 
 /*
  * 앱 · 서비스 연결을 375px 에서 실제로 눌러 보기(이 Mac · 실제 AI 0원 · 실제 사이트 0번) — 운영에 배포되지 않는다.
  * 진짜 작업 서버 코드(scripts/agent-runner/remote — server 모드)를 검증 전용 스위치(대본 두뇌 + 가짜 사이트)로 이 Mac 에 띄우고,
  * 금고는 합성 미리보기의 /api/agent/vault(서버 메모리)에 둔다 — 작업 서버 → 오늘창업 서버 → 저장소의 길이 운영과 같다.
- *   연결 목록 → 분류 칩 → [연결] → 팝업(로그인 안내) → 로그인 없이 [다 했어요](다시 넘김) → 직접 로그인 → ✓ → 새로 열어도 ✓
+ * 화면: 나 탭 › 앱 · 서비스 연결 한 화면(/plan/my/apps — 세 칸 타일 · 분류 알약)과 연결 상세(/plan/my/apps/<서비스>)에서 [연결하기] · [연결 끊기].
+ *   실행판 줄 → 연결 목록 → 분류 알약 → 상세 [연결하기] → 팝업(로그인 안내) → 로그인 없이 [다 했어요](다시 넘김) → 직접 로그인 → ✓ → 새로 열어도 ✓
  *   → 그 일을 시작하면 로그인 없이 제출 앞까지 → 마지막으로 쓴 날 → [연결 끊기] → 다시 시작하면 로그인을 요구 · 채팅의 '네이버 연결해 줘' · 운영자가 아닌 계정 · PC
  *   SHOTS=<저장소 밖 폴더> node --import tsx scripts/agent-remote-preview/connect-shots.ts
  *   포트: PORT_BASE(기본 60271)부터 세 개 — 화면 · 작업 서버 · 가짜 사이트. .env.local 이 없고 node_modules 가 진짜 폴더인 작업 폴더(복제본)에서 돌린다.
@@ -59,11 +61,11 @@ async function main() {
       const problems = await page.evaluate((width) => {
         const out: string[] = [];
         if (document.scrollingElement!.scrollWidth > width + 1) out.push(`옆으로 넘침 ${document.scrollingElement!.scrollWidth}px`);
-        for (const el of document.querySelectorAll("[data-connection], [data-connection] *, [data-connection-chip], [data-agent-connections-entry], [data-agent-connect], [data-agent-connect] *, [data-agent-run-card], dialog[open], dialog[open] button, dialog[open] [data-live-room] > *")) {
+        for (const el of document.querySelectorAll("[data-apps-row], [data-apps-row] *, [data-apps-pill], [data-apps-detail] *, [data-agent-connections-entry], [data-agent-connect], [data-agent-connect] *, [data-agent-run-card], dialog[open], dialog[open] button, dialog[open] [data-live-room] > *")) {
           const box = el.getBoundingClientRect();
           if (box.width && (box.right > width + 0.5 || box.left < -0.5)) out.push(`화면 밖으로: ${(el.textContent ?? "").trim().slice(0, 14)}`);
         }
-        for (const el of document.querySelectorAll("[data-connection] button, [data-connection-chip], [data-agent-connect] button")) { const box = el.getBoundingClientRect(); if (box.height && box.height < 32) out.push(`단추 높이 ${box.height}px: ${el.textContent}`); }
+        for (const el of document.querySelectorAll("[data-apps-pill], [data-apps-connect], [data-apps-cut], [data-agent-connect] button")) { const box = el.getBoundingClientRect(); if (box.height && box.height < 32) out.push(`단추 높이 ${box.height}px: ${el.textContent}`); }
         const dialog = document.querySelector("dialog[open]");
         if (dialog) {
           const box = dialog.getBoundingClientRect();
@@ -87,8 +89,19 @@ async function main() {
     const waitPopup = (page: Page, want: boolean) => until(want ? "팝업이 뜬다" : "팝업이 닫힌다", async () => (await popupOpen(page)) === want, 30_000);
     const guide = (page: Page) => page.$eval("dialog[open] [data-agent-run-guide]", (el) => ({ status: el.getAttribute("data-agent-run-guide"), retry: el.querySelector("[role=alert]")?.textContent ?? "", title: [...el.querySelectorAll("p")].filter((p) => p.getAttribute("role") !== "alert")[0]?.textContent ?? "", steps: [...el.querySelectorAll("ol li")].map((li) => li.textContent ?? "") }));
     const waitGuide = (page: Page, test: (g: Awaited<ReturnType<typeof guide>>) => boolean, what: string) => until(what, async () => { const now = await guide(page); return test(now) ? now : null; }, 90_000);
-    const rowsOf = (page: Page) => page.$$eval("[data-connection]", (els) => els.map((el) => ({ id: el.getAttribute("data-connection"), state: el.getAttribute("data-state"), side: (el.querySelector("[class*=rowSide]")?.textContent ?? "").trim(), name: el.querySelector("b")?.textContent ?? "", text: el.textContent ?? "" })));
-    const waitRow = (page: Page, id: string, state: string) => until(`${id} 줄이 ${state}`, async () => (await rowsOf(page)).find((row) => row.id === id)?.state === state, 30_000);
+    /** 지금 보이는 타일(분류 묶음마다 셋까지 · 고른 분류는 전부) */
+    const rowsOf = (page: Page) => page.$$eval("[data-my-apps] [data-apps-row]", (els) => els.map((el) => ({ id: el.getAttribute("data-apps-row"), state: el.getAttribute("data-state") })));
+    /** 목록 전부 — 분류 알약을 하나씩 눌러 모은 뒤 '전체'로 돌아간다 */
+    const allRows = async (page: Page) => {
+      const pills = await page.$$eval("[data-apps-pill]", (els) => els.map((el) => el.getAttribute("data-apps-pill")!).filter((id) => id !== "all"));
+      const seen = new Map<string, { id: string | null; state: string | null }>();
+      for (const pill of pills) { await page.$eval(`[data-apps-pill="${pill}"]`, (el) => (el as HTMLElement).click()); await sleep(200); for (const row of await rowsOf(page)) if (row.id) seen.set(row.id, row); }
+      await page.$eval("[data-apps-pill=all]", (el) => (el as HTMLElement).click()); await sleep(200);
+      return [...seen.values()];
+    };
+    const detailState = (page: Page) => page.$eval("[data-apps-detail]", (el) => el.getAttribute("data-state")).catch(() => null);
+    const waitDetail = (page: Page, id: string, state: string) => until(`${id} 상세가 ${state}`, async () => (await detailState(page)) === state, 30_000);
+    const openDetail = async (page: Page, id: string) => { await page.goto(`${APP}/plan/my/apps/${id}`, { waitUntil: "networkidle2", timeout: 120_000 }); await until(`${id} 상세`, () => page.$(`[data-apps-detail="${id}"]`)); };
     /** 가짜 사이트 로그인 화면의 칸 자리(비율) — 서버 브라우저와 같은 크기로 한 번 열어 잰다 */
     const measure = async (size: { width: number; height: number }) => {
       const helper = await browser.newPage();
@@ -120,7 +133,7 @@ async function main() {
     await say(page, "정부24 연결해 줘");
     await until("정부24 답", () => page.evaluate(() => [...document.querySelectorAll("[data-agent-turn] section > p")].some((p) => /정부24는 자동 브라우저 접속을 막아요/.test(p.textContent ?? ""))));
     const listHref = await until("연결 화면으로 가는 단추", () => page.$eval("[data-agent-turn]:last-of-type a", (el) => el.getAttribute("href")));
-    assert.match(listHref, /^\/plan\/agent\/connections\?planId=/);
+    assert.match(listHref, /^\/plan\/my\/apps\?planId=/, "연결 화면은 나 탭 › 앱 · 서비스 연결 하나");
     assert.equal(await page.$("[data-agent-turn]:last-of-type [data-agent-connect]"), null, "연결할 수 없는 서비스에는 [연결하기]가 없다");
     const planId = new URL(listHref, APP).searchParams.get("planId")!;
     await say(page, "네이버 연결해 줘");
@@ -134,21 +147,27 @@ async function main() {
     await until("실행판의 들어가는 길", () => page.$("[data-agent-connections-entry]"));
     await check(page, "02-board-entry");
     await page.$eval("[data-agent-connections-entry]", (el) => (el as HTMLElement).click());
-    await until("연결 목록", async () => (await rowsOf(page)).length >= 10);
-    let rows = await rowsOf(page);
-    assert.deepEqual(rows.filter((row) => row.state === "ready").map((row) => row.id), ["naver", "coupang-wing", "baemin-ceo", "instagram", "kakao-business", "gabia"], "연결할 수 있는 서비스에 [연결]");
-    assert.ok(rows.filter((row) => row.state === "ready").every((row) => row.side === "연결"));
-    assert.equal(rows.find((row) => row.id === "hometax")!.side, "쓸 때마다 인증"); assert.match(rows.find((row) => row.id === "hometax")!.text, /로그인 상태를 저장하지 않아요/);
-    assert.equal(rows.find((row) => row.id === "gov24")!.side, "연결 불가"); assert.match(rows.find((row) => row.id === "gov24")!.text, /자동 브라우저 접속을 막아요/);
-    assert.equal(rows.find((row) => row.id === "google")!.side, "준비 중");
+    await until("연결 목록", async () => (await rowsOf(page)).length >= 3);
+    assert.equal(new URL(page.url()).pathname, "/plan/my/apps"); assert.equal(await page.$eval("[data-apps-back]", (el) => el.getAttribute("href")), `/plan/agent?planId=${encodeURIComponent(planId)}`, "← 는 그 사업의 실행판");
+    let rows = await allRows(page);
+    assert.ok(rows.length >= 10, "목록 전부");
+    assert.deepEqual(rows.filter((row) => row.state === "ready").map((row) => row.id).sort(), ["baemin-ceo", "coupang-wing", "gabia", "instagram", "kakao-business", "naver"], "연결할 수 있는 서비스");
+    assert.equal(rows.find((row) => row.id === "hometax")!.state, "each-time"); assert.equal(rows.find((row) => row.id === "gov24")!.state, "blocked"); assert.equal(rows.find((row) => row.id === "google")!.state, "soon");
     await check(page, "03-list");
-    await page.$eval("[data-connection-chip=gov]", (el) => (el as HTMLElement).click()); await sleep(300);
-    assert.deepEqual((await rowsOf(page)).map((row) => row.id), ["hometax", "gov24"], "분류 칩으로 거른다");
+    await page.$eval("[data-apps-pill=gov]", (el) => (el as HTMLElement).click()); await sleep(300);
+    const gov = (await rowsOf(page)).map((row) => row.id);
+    assert.ok(gov.includes("hometax") && gov.includes("gov24"), "분류 알약으로 거른다");
+    assert.deepEqual(await page.$$eval("[data-apps-group]", (els) => els.map((el) => el.getAttribute("data-apps-group"))), ["gov"], "고른 분류만");
     await check(page, "04-chip-gov");
-    await page.$eval("[data-connection-chip=all]", (el) => (el as HTMLElement).click()); await sleep(300);
+    for (const id of ["hometax", "gov24"]) {
+      await openDetail(page, id);
+      assert.ok((await page.$eval("[data-apps-detail-facts]", (el) => el.textContent ?? "")).includes(findConnection(id)!.reason!), `${id}: 까닭 한 줄은 상세에`);
+      assert.equal(await page.$("[data-apps-connect]"), null, `${id}: [연결하기]가 없다`);
+    }
 
-    // ③ [연결] → 팝업 → 로그인 없이 [다 했어요] → 다시 넘김 → 직접 로그인 → ✓
-    await page.$eval("[data-connection=naver] [data-connection-start]", (el) => (el as HTMLElement).click());
+    // ③ 상세 [연결하기] → 팝업 → 로그인 없이 [다 했어요] → 다시 넘김 → 직접 로그인 → ✓
+    await openDetail(page, "naver");
+    await page.$eval("[data-apps-connect]", (el) => (el as HTMLElement).click());
     await waitPopup(page, true);
     const first = await waitGuide(page, (g) => g.status === "needs_human", "로그인 안내");
     assert.equal(first.title, "네이버에 직접 로그인해 주세요"); assert.equal(first.steps.length, 3); assert.match(first.steps[2], /\[다 했어요\]/); assert.equal(first.retry, "");
@@ -168,19 +187,20 @@ async function main() {
     await check(page, "07-popup-done");
     await clickButton(page, "확인");
     await waitPopup(page, false);
-    await waitRow(page, "naver", "connected");
-    assert.equal(await page.$("[data-agent-run-card]"), null, "끝난 카드는 치운다 — 줄에 ✓ 만 남는다");
+    await waitDetail(page, "naver", "connected");
+    assert.equal(await page.$("[data-agent-run-card]"), null, "끝난 카드는 치운다 — 상세는 연결됨");
     await check(page, "08-list-connected");
     // 서버에 든 것은 암호문뿐
     const dump = await page.evaluate(async () => (await fetch("/api/agent/connections")).text());
     for (const secret of [TYPED_ID, TYPED_PW, "ciphertext", key]) assert.ok(!dump.includes(secret), `손님 화면 응답에 나오면 안 된다: ${secret.slice(0, 8)}`);
 
-    // ④ 새로 열어도 ✓ → 줄을 누르면 연결한 날 + [연결 끊기]
-    await page.reload({ waitUntil: "networkidle2" });
-    await waitRow(page, "naver", "connected");
-    await page.$eval("[data-connection=naver] summary", (el) => (el as HTMLElement).click()); await sleep(300);
-    const opened = await page.$eval("[data-connection=naver] details", (el) => el.textContent ?? "");
-    assert.match(opened, /\d+월 \d+일에 연결했어요 · 아직 쓰지 않았어요\. 30일 동안 쓰지 않으면 저절로 끊겨요\./); assert.match(opened, /연결 끊기/);
+    // ④ 새로 열어도 ✓ → 목록 타일 ✓ · 상세에 연결한 날 + [연결 끊기]
+    await page.goto(`${APP}/plan/my/apps`, { waitUntil: "networkidle2", timeout: 120_000 });
+    assert.equal((await allRows(page)).find((row) => row.id === "naver")?.state, "connected");
+    await openDetail(page, "naver");
+    await waitDetail(page, "naver", "connected");
+    const opened = await page.$eval("[data-apps-detail-facts]", (el) => el.textContent ?? "");
+    assert.match(opened, /연결한 날\d+월 \d+일/); assert.match(opened, /아직 쓰지 않았어요 · 30일 동안 쓰지 않으면 저절로 끊겨요/); assert.ok(await page.$("[data-apps-cut]"), "[연결 끊기]");
     await check(page, "09-connected-open");
 
     // ⑤ 그 사이트의 일 — 로그인 없이 진행(검증에서는 모든 일이 가짜 사이트로 간다)
@@ -195,13 +215,15 @@ async function main() {
     await stopRuns(page);
 
     // ⑥ 마지막으로 쓴 날 → [연결 끊기] → 다시 [연결]
-    await page.goto(`${APP}/plan/agent/connections?planId=${encodeURIComponent(planId)}`, { waitUntil: "networkidle2", timeout: 120_000 });
-    await waitRow(page, "naver", "connected");
-    await page.$eval("[data-connection=naver] summary", (el) => (el as HTMLElement).click()); await sleep(300);
-    assert.match(await page.$eval("[data-connection=naver] details", (el) => el.textContent ?? ""), /마지막으로 쓴 날 \d+월 \d+일/);
+    await openDetail(page, "naver");
+    await waitDetail(page, "naver", "connected");
+    assert.match(await page.$eval("[data-apps-detail-facts]", (el) => el.textContent ?? ""), /마지막으로 쓴 날\d+월 \d+일/);
     await check(page, "11-last-used");
-    await page.$eval("[data-connection=naver] [data-connection-cut]", (el) => (el as HTMLElement).click());
-    await waitRow(page, "naver", "ready");
+    await page.$eval("[data-apps-cut]", (el) => (el as HTMLElement).click());
+    await until("끊기 확인 창", () => page.$("[data-apps-cut-yes]"));
+    await page.$eval("[data-apps-cut-yes]", (el) => (el as HTMLElement).click());
+    await until("목록으로", async () => new URL(page.url()).pathname === "/plan/my/apps" && (await rowsOf(page)).length > 0, 30_000);
+    assert.equal((await allRows(page)).find((row) => row.id === "naver")?.state, "ready");
     await check(page, "12-disconnected");
 
     // ⑦ 끊은 뒤 그 일을 시작하면 다시 로그인을 요구한다
@@ -214,17 +236,18 @@ async function main() {
     await check(page, "13-task-login-again");
     await stopRuns(page);
 
-    // ⑧ 운영자가 아닌 계정 — 목록은 보이되 [연결] 대신 '준비 중'
-    const guest = await open("syn-2", "/plan/agent/connections");
-    await until("연결 목록", async () => (await rowsOf(guest)).length >= 10);
-    rows = await rowsOf(guest);
-    assert.equal(rows.some((row) => row.state === "ready"), false); assert.equal(rows.find((row) => row.id === "naver")!.side, "준비 중");
+    // ⑧ 운영자가 아닌 계정 — 화면 문(대화와 같은 문)이 열려 있으면 목록은 보이되 [연결하기] 대신 '준비 중', 닫혀 있으면 화면이 없다(404). 어느 쪽이든 시작은 못 한다
+    const guest = await open("syn-2", "/plan/my/apps");
+    if (await guest.$("[data-my-apps]")) {
+      rows = await allRows(guest);
+      assert.equal(rows.some((row) => row.state === "ready"), false); assert.equal(rows.find((row) => row.id === "naver")!.state, "soon");
+    }
     assert.equal(await guest.evaluate(async () => (await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "connect", connectionId: "naver" }) })).status), 403, "주소를 직접 불러도 시작하지 못한다");
     await check(guest, "14-not-operator");
 
     // ⑨ PC
-    const wide = await open("syn-1", "/plan/agent/connections", true);
-    await until("연결 목록", async () => (await rowsOf(wide)).length >= 10);
+    const wide = await open("syn-1", "/plan/my/apps", true);
+    await until("연결 목록", async () => (await rowsOf(wide)).length >= 3);
     await check(wide, "15-pc-list", 1440);
 
     console.log("\n앱 · 서비스 연결 눌러 보기: 통과");

@@ -1,5 +1,6 @@
 import { ACTION_KINDS, type ActionKind } from "../prefs/autonomy";
 import { AGENT_CONNECTIONS, connectionForSite, findConnection, type AgentConnection } from "./connections";
+import { APPS_HREF } from "./apps-href";
 
 /*
  * 연결별 권한 · 공유 — 참고 앱 앱 코드 사실(저장소 밖 명세 03 의 113 · 118 · 119 · 253 · 283 · 284줄).
@@ -177,7 +178,7 @@ export type SettingsTarget = "connection" | "sharing" | "vault" | "people_level"
 export const SETTINGS_TARGETS: Readonly<Record<SettingsTarget, { title: string; line: string; href: string }>> = {
   connection: { title: "연결 권한", line: "연결마다 읽기 · 쓰기와 지우기를 바로 하기 · 먼저 묻기 · 하지 않기 가운데 직접 골라 주세요.", href: "/plan/my/connection-settings" },
   sharing: { title: "연결한 앱 공유", line: "연결한 앱으로 알게 된 내용을 누구에게 말할지는 직접 골라 주세요.", href: "/plan/my/connection-settings" },
-  vault: { title: "맡긴 로그인 · 금고", line: "맡긴 로그인은 직접 보고 지울 수 있어요.", href: "/plan/agent/connections" },
+  vault: { title: "맡긴 로그인 · 금고", line: "맡긴 로그인은 직접 보고 지울 수 있어요.", href: APPS_HREF },
   people_level: { title: "말해도 되는 범위", line: "사람마다 어디까지 말할지는 직접 골라 주세요.", href: "/plan/people" },
   protection: { title: "계정 보호", line: "2단계 인증 · 로그인된 기기는 직접 바꿔 주세요.", href: "/plan/my/protection" },
 };

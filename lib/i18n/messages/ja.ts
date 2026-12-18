@@ -210,6 +210,8 @@ export const ja: Catalog = {
   "learn.title": "業務を教える",
   "learn.back": "人に戻る",
   "learn.backToList": "業務を教えるに戻る",
+  "apps.back.my": "設定に戻る",
+  "apps.back.board": "実行ボードに戻る",
   "learn.entry.line": "サーバーのブラウザで一度やって見せると、手順を書き留めます。",
   "learn.start.title": "一度見せる",
   "learn.name.label": "業務の名前",

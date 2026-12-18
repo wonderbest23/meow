@@ -15,7 +15,8 @@ const SUBS = ["/plan/my/account-security", "/plan/my/activity", "/plan/my/ai-con
   "/account/support", "/plan/people/learn", "/plan/people/learn/naver", "/plan/people/work-map", "/plan/explore/showcase/naver"];
 // 값은 실측 표(lib/measured/registry.json)에서 읽는다 — ← 단추 위(12) · 단추 아래(21)는 표에 줄이 없는 SubScreen 틀 값(app/plan/my/my.module.css .sub · .subBody)
 // 옛 틀(BusinessAppChrome)의 휴대폰 머리줄 — 원 단추 자리 · 제목은 하위 화면과 같다(오른쪽은 프로필 원이라 본문 시작 자리는 화면마다 다르다 — 재지 않는다)
-const OLD = ["/plan/settings", "/plan/settings/devices", "/plan/agent", "/plan/agent/connections", "/plan/agent/offices", "/plan/inquiries", "/plan/homepage"];
+// 앱 · 서비스 연결은 옛 틀이 아니다 — 옛 주소는 나 탭 화면(/plan/my/apps, 아래 따로 잼)으로 보내기만 한다
+const OLD = ["/plan/settings", "/plan/settings/devices", "/plan/agent", "/plan/agent/offices", "/plan/inquiries", "/plan/homepage"];
 const SIDE = mv("talk/pageTitle.left"), BACK = mv("mv5/subScreen.back"), BIG = px("talk/pageTitle.size"), TITLE = px("apps/head.titleSize"), WEIGHT = String(mv("talk/pageTitle.weight")), APPS_WEIGHT = String(mv("apps/head.titleWeight"));
 const BACK_TOP = 12, BELOW = 21;
 

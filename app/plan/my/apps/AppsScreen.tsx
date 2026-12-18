@@ -10,6 +10,9 @@ import { IntegrationsSection } from "./IntegrationsSection";
 import type { IntegrationView } from "../../../../lib/integrations/service";
 import styles from "./apps.module.css";
 import { ScreenBackdrop } from "../../../../components/screen-backdrop";
+import { PhoneVaultLine } from "../../../../components/phone-vault-sheet";
+import { VaultAccessLine } from "../../../../components/vault-access-line";
+import { appsBackOf, type AppsBack } from "../../../../lib/connect/apps-entry";
 
 /*
  * 앱 · 서비스 연결 한 화면(참고 앱 12-12-a 구조) — 값은 lib/connect/apps-measured.json 의 CSS 변수(appsLookVars)와 새 모양 값(lib/look/sub-v2-apps.json → apps.module.css 의 .v2).
@@ -19,11 +22,15 @@ import { ScreenBackdrop } from "../../../../components/screen-backdrop";
  *   '연결됨' 한 줄      연결한 앱 원이 겹쳐 보이고 › → 연결한 것만 보기(대입: 분류를 고른 것과 같은 모양)
  *   '전체 보기 ›'       그 분류 알약을 고른 것과 같다
  *   검색               머리줄 아래 칸. 치는 대로 이름 · 설명에서 찾고(찾는 동안은 줄 모양), 없으면 '○○ 연결 추가' 줄 → 대화 입력창 초안(보내지 않는다)
+ *   금고 두 줄         보안 안내 상자 바로 아래, 기본 보기(찾는 중 아님 · 전체)에서만 — 휴대폰 금고(components/phone-vault-sheet.tsx · 알림의 옮기기 번호 transferId) ·
+ *                      서버 금고 접근(components/vault-access-line.tsx). 스위치가 꺼져 상태를 못 받으면 두 줄 모두 스스로 그리지 않는다
+ *   ←                  대화 카드에서 왔으면 그 대화 → 사업 번호가 있으면 그 사업의 실행판 → 아니면 내 설정(lib/connect/apps-entry.ts)
+ * 옛 실행판 연결 목록 주소는 이 화면으로 보내기만 한다(lib/connect/apps-entry.ts appsRedirectHref). 규칙 시험: scripts/rule-apps-one-screen.test.ts
  */
 type View = AppFilter | "connected";
 const DONE = "연결됨";
 
-export function AppsScreen({ items, focusSearch, integrations = null, openIntegration = null }: { items: ReadonlyArray<AppItem>; focusSearch: boolean; integrations?: { items: IntegrationView[]; send: boolean; signLink?: boolean } | null; openIntegration?: string | null }) {
+export function AppsScreen({ items, focusSearch, integrations = null, openIntegration = null, back = appsBackOf({}), transferId = null }: { items: ReadonlyArray<AppItem>; focusSearch: boolean; integrations?: { items: IntegrationView[]; send: boolean; signLink?: boolean } | null; openIntegration?: string | null; back?: AppsBack; transferId?: string | null }) {
   const router = useRouter();
   const [view, setView] = useState<View>(ALL);
   const [query, setQuery] = useState("");
@@ -47,7 +54,7 @@ export function AppsScreen({ items, focusSearch, integrations = null, openIntegr
   return <main className={`${styles.screen} ${styles.v2}`} style={appsLookVars()} data-my-apps="" data-screen-bg="white">
     <ScreenBackdrop tone="white" />
     <header className={styles.head}>
-      <Link href="/plan/my" className={styles.circle} aria-label="내 설정으로 돌아가기" data-apps-back=""><ArrowLeft className={styles.headIcon} strokeWidth={2} aria-hidden="true" /></Link>
+      <Link href={back.href} className={styles.circle} aria-label={back.label} data-apps-back="" data-apps-back-to={back.to}><ArrowLeft className={styles.headIcon} strokeWidth={2} aria-hidden="true" /></Link>
       <h1 className={styles.title} data-apps-title="">{APPS_TITLE}</h1>
       <button type="button" className={styles.circle} aria-label="연결 추가 — 서비스 찾기" onClick={() => input.current?.focus()} data-apps-plus=""><Plus className={styles.headIcon} strokeWidth={2} aria-hidden="true" /></button>
     </header>
@@ -61,6 +68,11 @@ export function AppsScreen({ items, focusSearch, integrations = null, openIntegr
       <span className={styles.boxTile} aria-hidden="true"><Lock className={styles.boxIcon} strokeWidth={1.75} /></span>
       <span className={styles.boxText}><b data-apps-secure-title="">잠가서 보관 중이에요</b><span data-apps-secure-line="">비밀번호 없이 로그인 상태만 잠가 둬요.</span></span>
     </Link>
+
+    {!searching && view === ALL && <div className={styles.vault} data-apps-vault="">
+      <PhoneVaultLine transferId={transferId} />
+      <VaultAccessLine />
+    </div>}
 
     <div className={styles.pills} role="tablist" aria-label="분류" data-apps-pills="">
       {appPills(items).map((pill) => <button key={pill.id} type="button" role="tab" aria-selected={!searching && view === pill.id} className={styles.pill} onClick={() => { setQuery(""); setView(pill.id); }} data-apps-pill={pill.id}>{pill.label}</button>)}

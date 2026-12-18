@@ -77,11 +77,11 @@ try {
   await page.reload({ waitUntil: "networkidle2" }); await page.waitForSelector("[data-my-autonomy]", { timeout: 30000 });
   expect(await page.evaluate(() => document.querySelector("[data-my-autonomy]")?.getAttribute("data-my-autonomy")) === "max_auto", "새로 연 뒤 단계가 남지 않았어요");
   await page.evaluate(() => document.querySelector("[data-autonomy-option=ask_irreversible] input")?.click()); await sleep(800);
-  // 연결 줄 → 기존 '앱 · 서비스 연결' 화면
+  // 연결 줄 → '앱 · 서비스 연결' 한 화면(나 탭 › 앱 · 서비스 연결)
   await Promise.all([page.waitForNavigation({ waitUntil: "networkidle2", timeout: 60000 }).catch(() => undefined), page.evaluate(() => document.querySelector("[data-my-connections]")?.click())]);
-  await page.waitForSelector("[data-connection]", { timeout: 30000 }).catch(() => undefined);
-  expect(new URL(page.url()).pathname === "/plan/agent/connections", `연결 줄이 기존 연결 화면으로 가지 않았어요(${page.url().replace(BASE, "")})`);
-  await shot(page, "11-연결-줄-누른-뒤-기존-연결-화면-375");
+  await page.waitForSelector("[data-my-apps] [data-apps-row]", { timeout: 30000 }).catch(() => undefined);
+  expect(new URL(page.url()).pathname === "/plan/my/apps", `연결 줄이 앱 · 서비스 연결 화면으로 가지 않았어요(${page.url().replace(BASE, "")})`);
+  await shot(page, "11-연결-줄-누른-뒤-앱-서비스-연결-375");
 
   // 작은 휴대폰(340px)
   const small = await open(340, 680, "syn-1");

@@ -83,8 +83,11 @@ async function main() {
     assert.match(detail, /data-apps-back=""/); assert.match(detail, /onClick=\{\(event\) => \{ if \(toTalk\(\)\) event\.preventDefault\(\); \}\}/, "←");
     assert.match(detail, /useConnectRun\(\(why\) => \{[^}]*why !== "done"[^}]*toTalk\(\)/, "연결 끝남");
     assert.match(detail, /onClosed: \(\) => void toTalk\(\)/, "팝업 닫기");
-    const list = code(read("app/plan/agent/AgentConnections.tsx"));
-    assert.match(list, /talkReturnOf\(params\)/); assert.match(list, /backHref = back\?\.href \?\?/); assert.match(list, /onClosed: \(\) => void toTalk\(\)/);
+    // 연결 목록(나 탭 › 앱 · 서비스 연결 한 화면 — 옛 실행판 목록 주소도 값을 들고 여기로): ← 는 표시가 있으면 그 대화. 목록에는 로그인 팝업이 없다(연결은 상세에서)
+    const list = code(read("app/plan/my/apps/AppsScreen.tsx"));
+    assert.match(list, /<Link href=\{back\.href\}[^>]*data-apps-back=""/); assert.match(code(read("app/plan/my/apps/page.tsx")), /back=\{appsBackOf\(params\)\}/);
+    assert.match(code(read("lib/connect/apps-entry.ts")), /const talk = talkReturnOf\(params\);\s*if \(talk\) return \{ href: talk\.href/, "표시가 있으면 먼저 그 대화");
+    assert.doesNotMatch(list, /useConnectRun|run\.start/, "목록은 로그인 팝업을 열지 않는다 — 닫는 길은 상세 하나");
     const card = code(read("components/agent-run-card.tsx"));
     assert.equal((card.match(/closedAfterBack\((back|false)\)/g) ?? []).length, 3, "닫기 · 뒤로 가기 · 넘겨받기 끝 닫힘 세 길 모두 onClosed 로");
     assert.match(code(read("components/agent-connect.tsx")), /onClosed: options\.onClosed/);
