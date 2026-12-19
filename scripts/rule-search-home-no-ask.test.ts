@@ -41,10 +41,14 @@ rule("② 다 물어보기는 묻고 · 꺼 둔 찾아보기는 막는다", () =
   }
 });
 
-rule("③ 계정 화면은 예전처럼 묻고 · 이상한 주소는 목록 밖", () => {
+rule("③ 계정 화면은 '먼저 묻기'로 정해 둔 연결이면 예전처럼 묻고 · 이상한 주소는 목록 밖", () => {
   for (const url of ACCOUNT) {
     assert.ok(!isPublicSearchPage(url), `목록 밖: ${url}`);
-    if (connectionForSite(url)) assert.equal(checkAction(go(url), ctx()).verdict, "ask", `묻는다: ${url}`);
+    const connection = connectionForSite(url);
+    if (!connection) continue;
+    // 빈칸은 2026-12-19 사장님 결정부터 고른 단계대로 — 연결의 '먼저 묻기'는 손님이 정해 둔 칸에서만 나온다
+    assert.equal(checkAction(go(url), ctx({ connectionModes: { [connection.id]: { look: "ask" } } })).verdict, "ask", `묻는다: ${url}`);
+    assert.equal(checkAction(go(url), ctx({ autonomy: "ask_all" })).verdict, "ask", `다 물어보기는 묻는다: ${url}`);
   }
   for (const url of ODD) assert.ok(!isPublicSearchPage(url), `목록 밖: ${url}`);
 });

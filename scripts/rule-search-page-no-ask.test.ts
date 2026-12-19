@@ -22,6 +22,8 @@ function rule(name: string, body: () => void) {
 const blank: Observation = { url: "https://start.example.com/", title: "", text: "", elements: [], focused: null } as Observation;
 const ctx = (extra: Partial<GuardContext> = {}): GuardContext => ({ observation: blank, allow: ["start.example.com"], allowedTexts: [], typing: "free", autonomy: "ask_irreversible", connectionModes: {}, ...extra });
 const go = (url: string): AgentAction => ({ kind: "navigate", url }) as AgentAction;
+/** 손님이 모든 연결의 읽기를 '먼저 묻기'로 정해 둔 표 — 빈칸은 2026-12-19 사장님 결정부터 고른 단계대로라, 연결의 '먼저 묻기'는 정해 둔 칸에서만 나온다 */
+const ASKS = Object.fromEntries(AGENT_CONNECTIONS.map((connection) => [connection.id, { look: "ask" as const }]));
 const SEARCH_URLS = PUBLIC_SEARCH_PAGES.map((page) => `https://${page.host}${page.path}?query=${encodeURIComponent("수원 간판 견적")}`);
 
 rule("1) 허용 목록의 공개 검색 결과 페이지를 여는 걸음은 연결의 '먼저 묻기'에 걸리지 않는다", () => {
@@ -29,10 +31,11 @@ rule("1) 허용 목록의 공개 검색 결과 페이지를 여는 걸음은 연
   for (const url of SEARCH_URLS) for (const autonomy of ["ask_irreversible", "max_auto"]) {
     assert.ok(isPublicSearchPage(url), url);
     assert.equal(checkAction(go(url), ctx({ autonomy })).verdict, "allow", `${url} (${autonomy})`);
+    assert.equal(checkAction(go(url), ctx({ autonomy, connectionModes: ASKS })).verdict, "allow", `${url} (${autonomy} · 먼저 묻기로 정해 둔 연결)`);
   }
 });
 
-rule("2) 그 밖의 모든 연결 사이트는 예전과 똑같이 묻는다", () => {
+rule("2) 그 밖의 모든 연결 사이트는 '먼저 묻기'로 정해 두었으면 예전과 똑같이 묻는다", () => {
   const others = new Set<string>();
   for (const connection of AGENT_CONNECTIONS) {
     others.add(connection.loginUrl);
@@ -43,7 +46,7 @@ rule("2) 그 밖의 모든 연결 사이트는 예전과 똑같이 묻는다", (
   for (const url of others) {
     if (isPublicSearchPage(url) || !connectionForSite(url)) continue;
     for (const autonomy of ["ask_irreversible", "max_auto"]) {
-      const verdict = checkAction(go(url), ctx({ autonomy }));
+      const verdict = checkAction(go(url), ctx({ autonomy, connectionModes: ASKS }));
       // 포트 · 아이디 칸 주소는 주소 규칙(net-guard)에서 먼저 막힌다 — 예전 그대로
       assert.equal(verdict.verdict, url.includes(":8443") || url.includes("user@") ? "block" : "ask", `${url} (${autonomy})`);
       if (verdict.verdict === "ask") {
@@ -69,7 +72,9 @@ rule("3) 손님 단계 '다 물어보기'는 그대로 묻고 · 꺼 둔 찾아�
 rule("4) 검색 결과 페이지 안에서 누르는 걸음은 지금처럼 연결의 칸을 지난다", () => {
   const onSearch: Observation = { url: SEARCH_URLS[0], title: "", text: "", elements: [{ label: "블로그 글 보기", kind: "link", rect: { x: 0, y: 0, w: 100, h: 40 } }], focused: null } as Observation;
   const click = { kind: "click", x: 10, y: 10 } as AgentAction;
-  assert.equal(checkAction(click, ctx({ observation: onSearch, allow: ["naver.com"] })).verdict, "ask", "누르기는 묻는다(예전 그대로)");
+  assert.equal(checkAction(click, ctx({ observation: onSearch, allow: ["naver.com"], connectionModes: ASKS })).verdict, "ask", "먼저 묻기로 정해 둔 연결에서 누르기는 묻는다(예전 그대로)");
+  assert.equal(checkAction(click, ctx({ observation: onSearch, allow: ["naver.com"], autonomy: "ask_all" })).verdict, "ask", "빈칸이면 고른 단계대로 — 다 물어보기는 묻는다");
+  assert.equal(checkAction(click, ctx({ observation: onSearch, allow: ["naver.com"] })).verdict, "allow", "빈칸이면 고른 단계대로 — 기본 단계는 읽는 걸음을 묻지 않는다");
 });
 
 if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exitCode = 1; }

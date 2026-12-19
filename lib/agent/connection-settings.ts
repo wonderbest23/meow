@@ -7,9 +7,9 @@ import { APPS_HREF } from "./apps-href";
  *   권한  save_connection_permission(provider, connection_id, kind, mode) → PUT …/permissions {kind, mode}
  *         = 연결 하나 × 묶음(kind) 하나마다 모드(mode) 하나 — 묶음 둘(읽기 · 쓰기와 지우기) × 모드 셋(바로 하기 auto · 먼저 묻기 ask · 하지 않기 off)이 한 표(CONNECTION_GROUPS · CONNECTION_MODES).
  *         묶음은 행동 종류(ActionKind)를 나눈 것 — 걸음의 행동 종류는 되돌리기 어려운 상태 변경 표(guard.ts IRREVERSIBLE_TABLE · actionKindOf)가 정하고, 이 표가 그 종류를 묶음으로 올린다.
- *         예전 저장값(행동 하나마다 'permission:<행동>')은 그대로 읽는다 — 같은 묶음의 새 값과 겹치면 닫힌 쪽. 묶음을 저장하면 그 묶음의 예전 줄은 지운다. 표에 없으면 '먼저 묻기'(R27).
+ *         예전 저장값(행동 하나마다 'permission:<행동>')은 그대로 읽는다 — 같은 묶음의 새 값과 겹치면 닫힌 쪽. 묶음을 저장하면 그 묶음의 예전 줄은 지운다. 표에 없으면 손님이 고른 단계대로(사장님 결정 2026-12-19 — 예전에는 '먼저 묻기').
  *         엔진(lib/agent/run/guard.ts checkAction)은 걸음마다, 그 걸음의 사이트가 연결 목록의 어느 연결인지 찾아 이 표를 본다.
- *         어느 단계에서도 묻는 행동(결제 · 송금 · 최종 제출 · 삭제 — ACTION_KINDS.auto 가 null)은 쓰기 묶음이 '바로 하기'여도 묻는다(modeFor 가 닫는다).
+ *         어느 단계에서도 묻는 행동(결제 · 송금 · 최종 제출 · 삭제 — ACTION_KINDS.auto 가 null)은 쓰기 묶음이 '바로 하기'여도 묻는다(savedModeFor 가 닫는다).
  *   공유  save_connection_sharing(source, audience) → PUT …/sharing/connections/{source} {audience}
  *         연결한 앱에서 알게 된 내용을 다른 사람에게 말하는가 — '말하지 않음'(기본) / '공개 범위에 따라'(그 사람의 단계 안에서만, '처음 만난 사이'에겐 안 함).
  *         audience 의 실제 값 이름은 앱 코드에 없다 — 우리가 정한 none · by_level(대입: 명세 03 118줄 화면 설명 두 줄).
@@ -26,8 +26,13 @@ export const CONNECTION_MODES: ReadonlyArray<{ id: ConnectionMode; label: string
   { id: "ask", label: "먼저 묻기", line: "하기 전에 먼저 물어요." },
   { id: "off", label: "하지 않기", line: "이 연결에서는 하지 않아요." },
 ];
-/** 표에 없을 때(R27) */
+/**
+ * 저장된 값이 틀렸을 때 닫는 쪽. 빈칸(손님이 정하지 않은 칸)은 여기로 오지 않는다 —
+ * 빈칸은 '어디까지 알아서 할까요'에서 고른 단계대로 한다(사장님 결정 2026-12-19 · savedModeFor 가 null · scripts/rule-connection-unset-follows-stage.test.ts).
+ */
 export const CONNECTION_MODE_DEFAULT: ConnectionMode = "ask";
+/** 화면에서 빈칸에 보이는 이름 */
+export const UNSET_LABEL = "고른 단계대로";
 export const modeLabel = (mode: ConnectionMode) => CONNECTION_MODES.find((item) => item.id === mode)!.label;
 
 /**
@@ -58,7 +63,7 @@ export const CONNECTION_GROUPS: ReadonlyArray<{ id: ConnectionGroup; label: stri
  * 쓰기 묶음을 '바로 하기'로 두어도 늘 먼저 묻는 것 — 어느 단계에서도 묻는 행동(ACTION_KINDS.auto 가 null).
  * 누가 누르나는 되돌리기 어려운 상태 변경 표(run/guard.ts)와 같게: 최종 제출 · 지우기는 먼저 묻고, 결제 · 송금은 손님이 직접(hand)
  */
-export const ALWAYS_ASK_NOTE = "정하지 않은 일은 하기 전에 먼저 물어요. 최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요.";
+export const ALWAYS_ASK_NOTE = "정하지 않은 일은 '어디까지 알아서 할까요'에서 고른 단계대로 해요. 최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요.";
 const GROUP_IDS = new Set<string>(CONNECTION_GROUPS.map((item) => item.id));
 export const isConnectionGroup = (value: unknown): value is ConnectionGroup => typeof value === "string" && GROUP_IDS.has(value);
 export const groupOf = (kind: ConnectionKind): ConnectionGroup => CONNECTION_GROUPS.find((item) => item.kinds.includes(kind))!.id;
@@ -70,7 +75,7 @@ const OPEN_RANK: Record<ConnectionMode, number> = { off: 0, ask: 1, auto: 2 };
 export const closedOf = (modes: ReadonlyArray<ConnectionMode | undefined>): ConnectionMode | undefined => modes.filter((mode): mode is ConnectionMode => Boolean(mode)).sort((a, b) => OPEN_RANK[a] - OPEN_RANK[b])[0];
 /**
  * 엔진이 보는 행동 표 — 묶음 표를 행동 종류마다 펼치고 예전 줄(행동 하나마다)과 겹치면 닫힌 쪽. 작업 서버로는 이 모양 그대로 간다(작업 서버 쪽은 바뀌지 않는다).
- * 늘 묻는 행동의 '바로 하기'는 modeFor 가 '먼저 묻기'로 닫는다.
+ * 늘 묻는 행동의 '바로 하기'는 savedModeFor 가 '먼저 묻기'로 닫는다.
  */
 export function expandGroups(groups: ConnectionGroupTable, legacy: ConnectionPermissionTable = {}): ConnectionPermissionTable {
   const out: Record<string, Partial<Record<ConnectionKind, ConnectionMode>>> = {};
@@ -82,12 +87,12 @@ export function expandGroups(groups: ConnectionGroupTable, legacy: ConnectionPer
   }
   return out;
 }
-/** 화면에 보일 묶음의 모드 — 저장된 묶음 값, 없으면 예전 줄 가운데 닫힌 쪽, 그것도 없으면 '먼저 묻기' */
-export function groupModeFor(groups: ConnectionGroupTable, legacy: ConnectionPermissionTable, connectionId: string, group: ConnectionGroup): ConnectionMode {
+/** 화면에 보일 묶음의 모드 — 저장된 묶음 값, 없으면 예전 줄 가운데 닫힌 쪽, 그것도 없으면 null(빈칸 — 고른 단계대로) */
+export function savedGroupModeFor(groups: ConnectionGroupTable, legacy: ConnectionPermissionTable, connectionId: string, group: ConnectionGroup): ConnectionMode | null {
   const saved = groups[connectionId]?.[group];
   if (saved) return saved;
   const kinds = CONNECTION_GROUPS.find((item) => item.id === group)!.kinds;
-  return closedOf(kinds.map((kind) => legacy[connectionId]?.[kind])) ?? CONNECTION_MODE_DEFAULT;
+  return closedOf(kinds.map((kind) => legacy[connectionId]?.[kind])) ?? null;
 }
 
 /** 이 행동에서 고를 수 있는 모드 — 어느 단계에서도 묻는 행동은 '알아서'가 없다 */
@@ -127,21 +132,21 @@ export function cleanPermissionTable(raw: unknown): ConnectionPermissionTable {
   return out;
 }
 
-/** 표에서 모드 하나 — 없으면 '묻기'. 고를 수 없는 '알아서'가 들어 있어도 '묻기'(닫힌 쪽) */
-export function modeFor(table: ConnectionPermissionTable | null | undefined, connectionId: string, kind: ConnectionKind): ConnectionMode {
+/** 표에서 손님이 정한 모드 하나 — 빈칸이면 null(고른 단계대로). 고를 수 없는 '알아서'가 들어 있으면 '묻기'(닫힌 쪽) */
+export function savedModeFor(table: ConnectionPermissionTable | null | undefined, connectionId: string, kind: ConnectionKind): ConnectionMode | null {
   const mode = table?.[connectionId]?.[kind];
-  if (!mode) return CONNECTION_MODE_DEFAULT;
+  if (!mode) return null;
   return modesFor(kind).includes(mode) ? mode : CONNECTION_MODE_DEFAULT;
 }
 
 /**
- * 엔진이 한 걸음 직전에 묻는 것 — 이 주소가 연결 목록의 연결이고 행동이 권한 줄에 있으면 그 모드, 아니면 null(이 표와 상관없는 걸음 — 단계 표만 본다).
+ * 엔진이 한 걸음 직전에 묻는 것 — 이 주소가 연결 목록의 연결이고 행동이 권한 줄에 있으면 손님이 정한 모드(빈칸이면 mode 가 null — 엔진은 단계 표로 간다), 아니면 null(이 표와 상관없는 걸음 — 단계 표만 본다).
  * 표가 없으면(스위치 꺼짐 · 예전 작업 서버) 엔진은 이 함수를 부르지 않는다.
  */
-export function connectionModeAt(table: ConnectionPermissionTable, url: string, kind: ActionKind): { connection: AgentConnection; kind: ConnectionKind; mode: ConnectionMode } | null {
+export function connectionModeAt(table: ConnectionPermissionTable, url: string, kind: ActionKind): { connection: AgentConnection; kind: ConnectionKind; mode: ConnectionMode | null } | null {
   if (!isConnectionKind(kind)) return null;
   const connection = connectionForSite(url);
-  return connection ? { connection, kind, mode: modeFor(table, connection.id, kind) } : null;
+  return connection ? { connection, kind, mode: savedModeFor(table, connection.id, kind) } : null;
 }
 
 /* ───────── 공유(연결한 앱에서 알게 된 내용을 남에게) ───────── */
