@@ -57,6 +57,7 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
     // 규격을 통째로 못 찾은 곳은 고칠 것도 말하지 않는다
     if (spec.checked === "unknown" || spec.bodyMax === null) assert.equal(fit.state, "unknown", place.id);
     for (const issue of fit.issues) if (issue.code === "tags.off") assert.equal(spec.tags.works, false, `${place.id}: 태그가 안 먹는다는 말은 확인한 곳에서만`);
+    if (fit.state === "count") assert.ok(spec.weighted, `${place.id}: 글자 수를 못 셌다는 말은 X 식 셈에서만`);
     if (fit.state === "text") assert.ok(shape.photos > 0 || shape.tags > 0, `${place.id}: 글만 있는 글은 text 가 아니다`);
     if (fit.state === "fit") {
       assert.notEqual(spec.checked, "unknown", `${place.id}: 규격을 못 찾은 곳은 맞다고 말하지 않는다`);
@@ -135,8 +136,14 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.equal(countText("\u{1D160}".repeat(140), true), 840); assert.equal(countText("\u0958".repeat(280), true), 560); assert.equal(xfit("\u0958".repeat(280)), "fix");
   assert.equal(countText("©®", true), 4);
   assert.equal(xfit("가".repeat(100) + " a.kr"), "fit", "200 + 1 + 4 + 23 = 228");
-  assert.equal(xfit("가".repeat(129) + " a.kr"), "unknown", "주소 때문에 부푼 값이 넘으면 말하지 않는다");
-  assert.equal(xfit("http://" + "a".repeat(300)), "unknown"); assert.equal(xfit('http://a.co"' + "x".repeat(270)), "unknown"); assert.equal(xfit("a".repeat(262) + " http://가나다.com"), "unknown");
+  assert.equal(xfit("가".repeat(129) + " a.kr"), "count", "주소 때문에 부푼 값이 넘으면 넘는다고도 맞다고도 말하지 않는다 — 규격을 모른다고도 말하지 않는다(X 한도는 아는 값)");
+  assert.equal(xfit("http://" + "a".repeat(300)), "count"); assert.equal(xfit('http://a.co"' + "x".repeat(270)), "count"); assert.equal(xfit("a".repeat(262) + " http://가나다.com"), "count");
+  assert.match(read("app/plan/my/channel/Places.tsx"), /fit\.state === "count" \? say\("channel\.fit\.count"\)/);
+  for (const place of POST_PLACES) if (!place.post.weighted) for (const text of ["가 a.kr", "가".repeat(5000) + " a.kr"]) assert.notEqual(fitPost(place.post, { title: "", text, tags: 0, photos: 0, ratio: 1 }).state, "count", place.id);
+  // 넘는지는 많은 쪽 셈, 모자란지는 적은 쪽 셈
+  const np = findPlace("naver-place")!.post!;
+  assert.ok(fitPost(np, { title: "가".repeat(38) + "😀😀", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "title.over"));
+  assert.ok(fitPost(np, { title: "가게소식요", text: "<가게소식요>\n😀", tags: 0, photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "body.short"));
   assert.equal(xfit("가".repeat(141)), "fix", "주소가 없으면 넘는다고 말한다");
   { const long = ("a.".repeat(50000) + "#://").repeat(2), t0 = Date.now(); countText(long, true); countTags(long); fitPost(xs, { title: "", text: long, tags: 0, photos: 0, ratio: 1 }); assert.ok(Date.now() - t0 < 1500, "긴 글에도 멈추지 않는다"); }
   // 그림 글자 태그도 센다
@@ -164,7 +171,7 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
 
 // (6) 화면 글 · 화면은 표만 그린다
 {
-  const keys = [...Object.values(FIT_KEYS), ...Object.values(KIND_KEYS), "channel.tab.label", "channel.tab.post", "channel.tab.inbox", "channel.places.label", "channel.places.note", "channel.fit.ok", "channel.fit.text", "channel.fit.unknown", "channel.place.here", "channel.place.byHand",
+  const keys = [...Object.values(FIT_KEYS), ...Object.values(KIND_KEYS), "channel.tab.label", "channel.tab.post", "channel.tab.inbox", "channel.places.label", "channel.places.note", "channel.fit.ok", "channel.fit.text", "channel.fit.count", "channel.fit.unknown", "channel.place.here", "channel.place.byHand",
     "channel.inbox.filter", "channel.inbox.all", "channel.inbox.empty.title", "channel.inbox.empty.line", "channel.inbox.failed", "channel.inbox.todo", "channel.inbox.done", "channel.inbox.places", "channel.inbox.on", "channel.inbox.soon", "channel.inbox.note"] as const;
   for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) for (const key of keys) assert.ok(t(locale, key).trim().length > 0 && t(locale, key) !== key, `${locale} ${key}`);
   for (const key of ["channel.fit.body.over", "channel.fit.title.need", "channel.fit.photos.over", "channel.fit.tags.over"] as const) for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) assert.match(t(locale, key), /\{n\}/, `${locale} ${key} 에 수가 들어간다`);

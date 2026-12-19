@@ -215,19 +215,21 @@ export type FitIssue =
   | { code: "photos.over"; n: number } | { code: "photos.need"; n: 1 }
   | { code: "ratio.out"; n: 0 } | { code: "tags.over"; n: number } | { code: "tags.off"; n: number };
 /** fit = 그대로 맞음 · fix = 고칠 것이 있음 · text = 글 길이는 맞지만 이 글이 쓰는 사진 · 해시태그 규격은 못 찾음 · unknown = 규격을 못 찾아 맞는지 말하지 않는다 */
-export type Fit = { state: "fit" | "fix" | "text" | "unknown"; issues: FitIssue[] };
+/** count = 규격은 알지만 주소일 수 있는 글 때문에 글자 수를 정확히 세지 못함(넘는다고도 맞다고도 말하지 않는다) */
+export type Fit = { state: "fit" | "fix" | "text" | "count" | "unknown"; issues: FitIssue[] };
 
 export function fitPost(spec: PostSpec, post: PostShape): Fit {
   // 규격을 통째로 못 찾은 곳 · 본문 한도를 못 찾은 곳은 고칠 것도 맞다는 것도 말하지 않는다
   if (spec.checked === "unknown" || spec.bodyMax === null) return { state: "unknown", issues: [] };
   const issues: FitIssue[] = [];
-  const body = countText(post.text, spec.weighted), title = [...post.title.trim()].length;
+  // 넘는지는 많은 쪽 셈(UTF-16)으로, 모자란지는 적은 쪽 셈(글자 낱개)으로 본다
+  const body = countText(post.text, spec.weighted), bodyLow = [...post.text].length, titleHigh = post.title.trim().length, title = [...post.title.trim()].length;
   // weighted 의 셈은 윗값이다 — 주소일 수 있는 자리가 있어 부풀었을 때는 넘는다고도 맞다고도 말하지 않는다
   const blurry = spec.weighted && spec.bodyMax !== null && body > spec.bodyMax && hasLinkish(post.text.normalize("NFC"));
   if (spec.bodyMax !== null && body > spec.bodyMax && !blurry) issues.push({ code: "body.over", n: body - spec.bodyMax });
-  if (body < spec.bodyMin) issues.push({ code: "body.short", n: spec.bodyMin - body });
+  if (bodyLow < spec.bodyMin) issues.push({ code: "body.short", n: spec.bodyMin - bodyLow });
   if (spec.title && title < spec.title.min) issues.push({ code: "title.need", n: spec.title.min - title });
-  if (spec.title && spec.title.max !== null && title > spec.title.max) issues.push({ code: "title.over", n: title - spec.title.max });
+  if (spec.title && spec.title.max !== null && titleHigh > spec.title.max) issues.push({ code: "title.over", n: titleHigh - spec.title.max });
   if (spec.photosMax !== null && post.photos > spec.photosMax) issues.push({ code: "photos.over", n: post.photos - spec.photosMax });
   if (spec.needsPhoto && post.photos < 1) issues.push({ code: "photos.need", n: 1 });
   // 비율은 사진이 있을 때만 본다(끝 값은 받는다 — 4:5 는 0.8)
@@ -235,7 +237,7 @@ export function fitPost(spec: PostSpec, post: PostShape): Fit {
   if (post.tags > 0 && spec.tags.works === false) issues.push({ code: "tags.off", n: post.tags });
   else if (spec.tags.works === true && spec.tags.max !== null && post.tags > spec.tags.max) issues.push({ code: "tags.over", n: post.tags - spec.tags.max });
   if (issues.length) return { state: "fix", issues };
-  if (blurry) return { state: "unknown", issues };
+  if (blurry) return { state: "count", issues };
   // 이 글이 쓰는 것(사진 수 · 비율 · 해시태그) 가운데 못 찾은 규격이 있으면 '그대로 맞아요'가 아니다
   const blind = post.photos > 0 && (spec.photosMax === null || spec.ratioMin === null || spec.ratioMax === null) || post.tags > 0 && spec.tags.works === null;
   return { state: blind ? "text" : "fit", issues };

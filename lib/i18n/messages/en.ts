@@ -47,6 +47,7 @@ export const en: Catalog = {
   "channel.places.note": "Each place has its own text and photo limits. Pick one and we tell you right away if it fits.",
   "channel.fit.ok": "Fits as is",
   "channel.fit.text": "The text length fits. Photo and hashtag rules are not confirmed yet.",
+  "channel.fit.count": "This text has a link or dots, so the length could not be counted exactly. Please check before posting.",
   "channel.fit.unknown": "We have not confirmed the limits of this place yet. Please check once before posting.",
   "channel.fit.body.over": "Text is {n} characters over",
   "channel.fit.body.short": "Text is {n} characters short",

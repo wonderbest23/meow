@@ -51,6 +51,7 @@ export const ko = {
   "channel.places.note": "곳마다 글자 수와 사진 규격이 달라요. 고르면 맞는지 바로 알려 드려요.",
   "channel.fit.ok": "그대로 맞아요",
   "channel.fit.text": "글 길이는 맞아요. 사진 · 해시태그 규격은 아직 확인하지 못했어요.",
+  "channel.fit.count": "주소나 점이 든 글이라 글자 수를 정확히 세지 못했어요. 올리기 전에 한 번 봐 주세요.",
   "channel.fit.unknown": "이 곳의 규격은 아직 확인하지 못했어요. 올리기 전에 한 번 봐 주세요.",
   "channel.fit.body.over": "글이 {n}자 넘어요",
   "channel.fit.body.short": "글이 {n}자 모자라요",
