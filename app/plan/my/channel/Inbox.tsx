@@ -31,14 +31,15 @@ export function Inbox({ say }: { say: Say }) {
       <button type="button" className={styles.chip} aria-pressed={kind === "all"} onClick={() => setKind("all")}>{say("channel.inbox.all")}</button>
       {REPLY_KINDS.map((item) => <button key={item.id} type="button" className={styles.chip} aria-pressed={kind === item.id} onClick={() => setKind(item.id)} data-inbox-kind={item.id}>{say(KIND_KEYS[item.id])}</button>)}
     </div>
-    {error ? <p className={styles.note} role="status">{say("channel.inbox.failed")}</p> : null}
-    {items === null && !error ? <div className={styles.wait} aria-hidden="true" />
+    {/* 못 읽은 것을 '받은 말이 없다'로 바꾸지 않는다 */}
+    {error ? <p className={styles.note} role="status" data-inbox-failed="">{say("channel.inbox.failed")}</p>
+      : items === null ? <div className={styles.wait} aria-hidden="true" />
       : shown.length === 0 ? <EmptyState icon={InboxIcon} title={say("channel.inbox.empty.title")} description={say("channel.inbox.empty.line")} />
         : <ul className={styles.rows} data-inbox-rows="">
           {shown.map((row) => <li key={row.id}>
             <Link href={INQUIRIES_HREF} className={`${styles.row} ${styles.rowPlain}`} data-inbox-row={row.kind}>
               <span className={styles.rowText}>
-                <span className={styles.rowTop}><span className={styles.kind} data-on={row.open}>{say(row.open ? "channel.inbox.todo" : "channel.inbox.done")}</span><b className={styles.rowTitle}>{row.who}</b></span>
+                <span className={styles.rowTop}><span className={styles.kind} data-on={row.open}>{say(row.open ? "channel.inbox.todo" : "channel.inbox.done")}</span><b className={styles.rowTitle}>{row.who.trim() || siteName}</b></span>
                 <span className={styles.rowLine}>{siteName} · {say(KIND_KEYS[row.kind])}{row.line ? ` · ${[...row.line].slice(0, 40).join("")}` : ""}</span>
               </span>
               <ChevronRight className={styles.chev} size={18} aria-hidden="true" />

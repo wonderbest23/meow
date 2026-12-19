@@ -7,12 +7,12 @@ import styles from "./channel.module.css";
 
 /*
  * 올릴 곳 — 글 하나를 여러 곳에 맞춘다. 곳 · 규격 · 맞는지 보는 계산은 모두 lib/channel/places.ts 의 표에서 온다(이 화면은 그리기만 한다).
- * 곳마다 한 줄: 그대로 맞는지 / 무엇을 고쳐야 하는지 / 규격을 못 찾아 말하지 않는지. 지금 앱이 대신 올리는 곳만 '여기서 올려요'라고 말한다(규칙 시험 scripts/rule-channel-places.test.ts).
+ * 곳마다 한 줄: 그대로 맞는지 / 무엇을 고쳐야 하는지 / 규격을 못 찾아 말하지 않는지. 지금 앱이 대신 올리는 곳만, 그 올리기가 이 화면에 열려 있을 때만(live) '여기서 올려요'라고 말한다(규칙 시험 scripts/rule-channel-places.test.ts).
  */
 type Say = ReturnType<typeof translator>;
-export const fitLine = (say: Say, fit: Fit) => (fit.state === "fit" ? say("channel.fit.ok") : fit.state === "unknown" ? say("channel.fit.unknown") : fit.issues.map((issue) => say(FIT_KEYS[issue.code], { n: issue.n })).join(" · "));
+export const fitLine = (say: Say, fit: Fit) => (fit.state === "fit" ? say("channel.fit.ok") : fit.state === "text" ? say("channel.fit.text") : fit.state === "unknown" ? say("channel.fit.unknown") : fit.issues.map((issue) => say(FIT_KEYS[issue.code], { n: issue.n })).join(" · "));
 
-export function PlacePick({ say, post, caption, change }: { say: Say; post: ChannelPost; caption: string; change: (update: (post: ChannelPost) => ChannelPost) => void }) {
+export function PlacePick({ say, post, caption, live, change }: { say: Say; post: ChannelPost; caption: string; live: boolean; change: (update: (post: ChannelPost) => ChannelPost) => void }) {
   const picked = cleanPlaces(post.places);
   const shape = { title: post.title, text: caption, tags: post.tags.length, photos: post.photos.length, ratio: photoRatio(post.ratio).ratio };
   const toggle = (id: string) => change((before) => {
@@ -29,7 +29,7 @@ export function PlacePick({ say, post, caption, change }: { say: Say; post: Chan
       {POST_PLACES.filter((place) => picked.includes(place.id)).map((place) => {
         const fit = fitPost(place.post, shape);
         return <li key={place.id} className={styles.place} data-channel-fit={place.id} data-fit={fit.state}>
-          <span className={styles.placeTop}><b className={styles.placeName}>{place.name}</b><span className={styles.kind} data-on={place.ready.post}>{say(place.ready.post ? "channel.place.here" : "channel.place.byHand")}</span></span>
+          <span className={styles.placeTop}><b className={styles.placeName}>{place.name}</b><span className={styles.kind} data-on={place.ready.post && live}>{say(place.ready.post && live ? "channel.place.here" : "channel.place.byHand")}</span></span>
           <span className={styles.placeLine} data-fit={fit.state}>{fitLine(say, fit)}</span>
         </li>;
       })}

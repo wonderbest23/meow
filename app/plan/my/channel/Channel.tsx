@@ -157,7 +157,7 @@ function TextStep({ say, ig, reload, post, footer, change, onGone }: { say: Say;
       <TextField type="datetime-local" value={slotInputValue(post.at)} onChange={(event) => { const at = new Date(event.target.value).getTime(); if (Number.isFinite(at)) change((before) => ({ ...before, at })); }} data-channel-when="" />
     </label>
 
-    <PlacePick say={say} post={post} caption={caption} change={change} />
+    <PlacePick say={say} post={post} caption={caption} live={!!ig} change={change} />
 
     <section className={styles.preview} aria-label={say("channel.caption.label")}>
       <pre className={styles.caption} data-channel-caption="">{caption || say("channel.caption.empty")}</pre>

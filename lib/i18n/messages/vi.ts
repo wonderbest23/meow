@@ -46,6 +46,7 @@ export const vi: Catalog = {
   "channel.places.label": "Đăng ở đâu",
   "channel.places.note": "Mỗi nơi có giới hạn chữ và ảnh khác nhau. Chọn xong là biết ngay có vừa không.",
   "channel.fit.ok": "Vừa đúng, đăng được",
+  "channel.fit.text": "Độ dài bài viết phù hợp. Quy định về ảnh và hashtag chưa được xác nhận.",
   "channel.fit.unknown": "Chưa xác nhận được quy định của nơi này. Hãy xem lại một lần trước khi đăng.",
   "channel.fit.body.over": "Bài dài quá {n} ký tự",
   "channel.fit.body.short": "Bài thiếu {n} ký tự",

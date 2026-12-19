@@ -2,7 +2,7 @@
  * 내 채널의 '곳' 표 — 가게가 글을 올리는 곳과 손님 말을 받는 곳을 한 표에 적는다. 화면(app/plan/my/channel)은 이 표만 보고 그린다.
  * 곳이 늘어도 화면 · 규칙을 새로 짜지 않는다: 줄 하나를 더하면 [올릴 곳] 고르기 · 맞는지 한 줄 · [응대] 목록의 모양이 따라온다.
  *
- * 조사 2026-12-19(올리는 곳 14 · 받는 곳 31 · 문자 전화). 숫자마다 어디서 확인했는지 checked 로 적는다:
+ * 조사 2026-12-19(올리는 곳 12 · 받는 곳 21). 숫자마다 어디서 확인했는지 checked 로 적는다:
  *   official = 그 곳의 도움말 · 개발 문서에서 읽음 / unofficial = 다른 안내 글에서 읽음(둘 이상이 같음) / unknown = 못 찾음(null — 화면은 '맞아요'라고 말하지 않는다)
  * 못 찾은 값을 지어내지 않는다. 숫자를 고치면 checked 와 날짜도 같이 고친다. 규칙 시험: scripts/rule-channel-places.test.ts
  */
@@ -26,8 +26,8 @@ export type PostSpec = {
   title: { min: number; max: number | null } | null;
   /** 본문 글자 수. weighted = 한글 · 그림 글자를 2로 센다(X) */
   bodyMin: number; bodyMax: number | null; weighted: boolean;
-  /** 해시태그 — works=false 면 태그가 먹지 않는 곳(글에서 뺀다) */
-  tags: { works: boolean; max: number | null };
+  /** 해시태그 — works: true 먹는다 · false 먹지 않는다(글에서 뺀다) · null 못 찾음. max 의 null 은 개수 한도가 따로 없다는 뜻 */
+  tags: { works: boolean | null; max: number | null };
   /** 그 곳 스스로 날짜를 정해 올리는 기능이 있나(우리 예약과는 별개) */
   ownSchedule: boolean | null;
   checked: Checked;
@@ -82,16 +82,17 @@ const none = { post: false, inbox: false } as const;
 export const PLACES: readonly Place[] = [
   {
     id: "instagram", name: "인스타그램", path: "browser", connection: "instagram", ready: { post: true, inbox: false },
-    // 태그: 개발 문서는 30, 2025-12 부터 5개로 줄었다는 보도 — 안전한 쪽(5)
+    // 사진 · 비율 · 글자 수는 개발 문서. 태그 5 만 보도 기준(문서는 30, 2025-12 부터 5개로 줄었다는 보도) — 안전한 쪽
     post: { photosMax: 20, ratioMin: 0.8, ratioMax: 1.91, best: "portrait", needsPhoto: true, title: null, bodyMin: 0, bodyMax: 2200, weighted: false, tags: { works: true, max: 5 }, ownSchedule: true, checked: "official" },
     inbox: [
-      { kind: "dm", replyMax: 1000, windowHours: 24, checked: "unofficial" },
+      // 공식 API 로 보낼 때는 1,000바이트 · 24시간 창이 있다고 전해진다. 앱 화면에서 답할 때의 한도는 못 찾음
+      { kind: "dm", replyMax: null, checked: "unknown" },
       { kind: "comment", replyMax: null, checked: "unknown" },
     ],
   },
   {
     id: "threads", name: "스레드", path: "browser", ready: none,
-    post: { photosMax: 20, ratioMin: 0.1, ratioMax: 10, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 500, weighted: false, tags: { works: true, max: 1 }, ownSchedule: null, checked: "official" },
+    post: { photosMax: 20, ratioMin: 0.1, ratioMax: 10, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 500, weighted: false, tags: { works: true, max: 1 }, ownSchedule: null, checked: "unofficial" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
@@ -102,7 +103,7 @@ export const PLACES: readonly Place[] = [
   {
     id: "naver-place", name: "네이버 플레이스", path: "browser", connection: "naver", ready: none,
     // 소식: 제목 5~40 · 본문 10~1,000 (안내 글 둘이 같음 · 네이버 도움말에서는 못 찾음)
-    post: { photosMax: null, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: { min: 5, max: 40 }, bodyMin: 10, bodyMax: 1000, weighted: false, tags: { works: true, max: null }, ownSchedule: true, checked: "unofficial" },
+    post: { photosMax: null, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: { min: 5, max: 40 }, bodyMin: 10, bodyMax: 1000, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "unofficial" },
     inbox: [
       { kind: "review", replyMax: null, checked: "unknown" },
       { kind: "booking", replyMax: null, checked: "unknown" },
@@ -116,13 +117,13 @@ export const PLACES: readonly Place[] = [
   },
   {
     id: "kakao-channel", name: "카카오톡 채널", path: "browser", connection: "kakao-business", ready: none,
-    post: { photosMax: 40, ratioMin: null, ratioMax: null, best: "square", needsPhoto: true, title: null, bodyMin: 0, bodyMax: 2200, weighted: false, tags: { works: false, max: null }, ownSchedule: true, checked: "official" },
+    post: { photosMax: 40, ratioMin: null, ratioMax: null, best: "square", needsPhoto: true, title: null, bodyMin: 0, bodyMax: 2200, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "official" },
     inbox: [{ kind: "dm", replyMax: null, checked: "official" }],
   },
   { id: "kakao-map", name: "카카오맵", path: "browser", connection: "kakao-business", ready: none, inbox: [{ kind: "review", replyMax: null, checked: "unknown" }, { kind: "booking", replyMax: null, checked: "unknown" }] },
   {
     id: "daangn", name: "당근", path: "browser", connection: "daangn-business", ready: none,
-    post: { photosMax: null, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: false, max: null }, ownSchedule: null, checked: "unknown" },
+    post: { photosMax: null, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: null, max: null }, ownSchedule: null, checked: "unknown" },
     inbox: [{ kind: "dm", replyMax: null, checked: "unknown" }, { kind: "review", replyMax: null, checked: "unknown" }, { kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
@@ -134,7 +135,7 @@ export const PLACES: readonly Place[] = [
   {
     id: "x", name: "X", path: "browser", ready: none,
     post: { photosMax: 4, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 280, weighted: true, tags: { works: true, max: null }, ownSchedule: true, checked: "official" },
-    inbox: [{ kind: "comment", replyMax: 280, checked: "official" }],
+    inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
     id: "tiktok", name: "틱톡(사진)", path: "browser", ready: none,
@@ -143,7 +144,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     id: "youtube", name: "유튜브 게시물", path: "browser", connection: "google", ready: none,
-    post: { photosMax: 10, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: true, max: null }, ownSchedule: true, checked: "official" },
+    post: { photosMax: 10, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "official" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
@@ -152,7 +153,7 @@ export const PLACES: readonly Place[] = [
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   { id: "baemin", name: "배달의민족", path: "browser", connection: "baemin-ceo", ready: none, inbox: [{ kind: "review", replyMax: null, deadlineDays: 30, checked: "official" }] },
-  { id: "coupang-eats", name: "쿠팡이츠", path: "browser", ready: none, inbox: [{ kind: "review", replyMax: null, once: true, checked: "official" }] },
+  { id: "coupang-eats", name: "쿠팡이츠", path: "browser", ready: none, inbox: [{ kind: "review", replyMax: null, checked: "unknown" }] },
   { id: "smartstore", name: "스마트스토어", path: "browser", connection: "naver", ready: none, inbox: [{ kind: "form", replyMax: null, checked: "unknown" }, { kind: "dm", replyMax: 10000, speedShown: true, checked: "official" }] },
   { id: "coupang-wing", name: "쿠팡 판매자센터", path: "browser", connection: "coupang-wing", ready: none, inbox: [{ kind: "form", replyMax: 1000, once: true, checked: "unofficial" }] },
   // 우리 홈페이지로 들어온 문의 — 이미 모으고 있다(app/plan/inquiries)
@@ -168,7 +169,6 @@ export const findPlace = (id: unknown): Place | undefined => (typeof id === "str
 export const POST_PLACES = PLACES.filter((place): place is Place & { post: PostSpec } => !!place.post);
 /** 새 글이 처음 고르는 곳 */
 export const DEFAULT_POST_PLACES: readonly string[] = ["instagram"];
-export const PLACE_PICK_MAX = POST_PLACES.length;
 /** 저장본의 곳 목록을 표에 있는 것만, 표의 차례로 */
 export function cleanPlaces(value: unknown): string[] {
   const picked = new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
@@ -176,12 +176,13 @@ export function cleanPlaces(value: unknown): string[] {
   return clean.length ? clean : [...DEFAULT_POST_PLACES];
 }
 
-/** 글자 수 — weighted 면 한글 · 한자 · 가나 · 그림 글자를 2로 센다(X 의 세는 법) */
+/** 글자 수 — weighted 면 X 의 세는 법: 라틴 글자 · 일반 문장부호(U+0000~10FF · 2000~200D · 2010~201F · 2032~2037)는 1, 그 밖(한글 · 한자 · 가나 · 그림 글자 · 베트남어 일부)은 2. 주소를 23으로 세는 것은 넣지 않았다 */
 export function countText(text: string, weighted: boolean): number {
   let count = 0;
   for (const char of text) {
     const code = char.codePointAt(0) ?? 0;
-    count += weighted && (code >= 0x1100 && code <= 0x11ff || code >= 0x2e80 && code <= 0xd7ff || code >= 0xf900 && code <= 0xfaff || code >= 0xfe30 && code <= 0xfe4f || code >= 0xff00 && code <= 0xffef || code >= 0x1f000) ? 2 : 1;
+    const light = code <= 0x10ff || code >= 0x2000 && code <= 0x200d || code >= 0x2010 && code <= 0x201f || code >= 0x2032 && code <= 0x2037;
+    count += weighted && !light ? 2 : 1;
   }
   return count;
 }
@@ -194,10 +195,12 @@ export type FitIssue =
   | { code: "title.need"; n: number } | { code: "title.over"; n: number }
   | { code: "photos.over"; n: number } | { code: "photos.need"; n: 1 }
   | { code: "ratio.out"; n: 0 } | { code: "tags.over"; n: number } | { code: "tags.off"; n: number };
-/** fit = 그대로 맞음 · fix = 고칠 것이 있음 · unknown = 이 곳의 규격을 못 찾아 맞는지 말하지 않는다 */
-export type Fit = { state: "fit" | "fix" | "unknown"; issues: FitIssue[] };
+/** fit = 그대로 맞음 · fix = 고칠 것이 있음 · text = 글 길이는 맞지만 이 글이 쓰는 사진 · 해시태그 규격은 못 찾음 · unknown = 규격을 못 찾아 맞는지 말하지 않는다 */
+export type Fit = { state: "fit" | "fix" | "text" | "unknown"; issues: FitIssue[] };
 
 export function fitPost(spec: PostSpec, post: PostShape): Fit {
+  // 규격을 통째로 못 찾은 곳 · 본문 한도를 못 찾은 곳은 고칠 것도 맞다는 것도 말하지 않는다
+  if (spec.checked === "unknown" || spec.bodyMax === null) return { state: "unknown", issues: [] };
   const issues: FitIssue[] = [];
   const body = countText(post.text, spec.weighted), title = [...post.title.trim()].length;
   if (spec.bodyMax !== null && body > spec.bodyMax) issues.push({ code: "body.over", n: body - spec.bodyMax });
@@ -208,11 +211,12 @@ export function fitPost(spec: PostSpec, post: PostShape): Fit {
   if (spec.needsPhoto && post.photos < 1) issues.push({ code: "photos.need", n: 1 });
   // 비율은 사진이 있을 때만 본다(끝 값은 받는다 — 4:5 는 0.8)
   if (post.photos > 0 && spec.ratioMin !== null && spec.ratioMax !== null && (post.ratio < spec.ratioMin - 0.001 || post.ratio > spec.ratioMax + 0.001)) issues.push({ code: "ratio.out", n: 0 });
-  if (post.tags > 0 && !spec.tags.works) issues.push({ code: "tags.off", n: post.tags });
-  else if (spec.tags.max !== null && post.tags > spec.tags.max) issues.push({ code: "tags.over", n: post.tags - spec.tags.max });
+  if (post.tags > 0 && spec.tags.works === false) issues.push({ code: "tags.off", n: post.tags });
+  else if (spec.tags.works === true && spec.tags.max !== null && post.tags > spec.tags.max) issues.push({ code: "tags.over", n: post.tags - spec.tags.max });
   if (issues.length) return { state: "fix", issues };
-  // 본문 한도를 못 찾은 곳은 '맞아요'라고 말하지 않는다
-  return { state: spec.checked === "unknown" || spec.bodyMax === null ? "unknown" : "fit", issues };
+  // 이 글이 쓰는 것(사진 수 · 비율 · 해시태그) 가운데 못 찾은 규격이 있으면 '그대로 맞아요'가 아니다
+  const blind = post.photos > 0 && (spec.photosMax === null || spec.ratioMin === null || spec.ratioMax === null) || post.tags > 0 && spec.tags.works === null;
+  return { state: blind ? "text" : "fit", issues };
 }
 
 /** 화면 글 — 까닭 이름 · 답 모양 이름을 번역 표의 열쇠로 */

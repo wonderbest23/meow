@@ -53,24 +53,36 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   for (const place of POST_PLACES) for (const shape of shapes) {
     const fit = fitPost(place.post, shape), spec = place.post;
     assert.equal(fit.state === "fix", fit.issues.length > 0, `${place.id}: 고칠 것이 있을 때만 fix`);
+    // 규격을 통째로 못 찾은 곳은 고칠 것도 말하지 않는다
+    if (spec.checked === "unknown" || spec.bodyMax === null) assert.equal(fit.state, "unknown", place.id);
+    for (const issue of fit.issues) if (issue.code === "tags.off") assert.equal(spec.tags.works, false, `${place.id}: 태그가 안 먹는다는 말은 확인한 곳에서만`);
+    if (fit.state === "text") assert.ok(shape.photos > 0 || shape.tags > 0, `${place.id}: 글만 있는 글은 text 가 아니다`);
     if (fit.state === "fit") {
       assert.notEqual(spec.checked, "unknown", `${place.id}: 규격을 못 찾은 곳은 맞다고 말하지 않는다`);
+      // 이 글이 쓰는 것의 규격을 모두 안다
+      if (shape.photos > 0) assert.ok(spec.photosMax !== null && spec.ratioMin !== null && spec.ratioMax !== null, `${place.id}: 사진 규격을 못 찾았는데 맞다고 했다`);
+      if (shape.tags > 0) assert.equal(spec.tags.works, true, `${place.id}: 태그 규격을 못 찾았는데 맞다고 했다`);
       assert.ok(spec.bodyMax !== null && countText(shape.text, spec.weighted) <= spec.bodyMax, `${place.id}: 맞다는 글은 한도 안`);
-      if (spec.photosMax !== null) assert.ok(shape.photos <= spec.photosMax);
       if (spec.needsPhoto) assert.ok(shape.photos >= 1);
       if (spec.title) assert.ok([...shape.title].length >= spec.title.min && (spec.title.max === null || [...shape.title].length <= spec.title.max));
-      if (shape.tags) assert.ok(spec.tags.works && (spec.tags.max === null || shape.tags <= spec.tags.max));
+      if (shape.photos > 0) assert.ok(shape.photos <= spec.photosMax!);
+      if (shape.tags) assert.ok(spec.tags.max === null || shape.tags <= spec.tags.max);
     }
     for (const issue of fit.issues) assert.ok(issue.n >= 0 && FIT_KEYS[issue.code], `${place.id}: ${issue.code}`);
   }
   // 한글은 X 에서 2로 센다 — 140자가 끝
   const x = findPlace("x")!.post!;
   assert.equal(countText("가".repeat(140), true), 280); assert.equal(countText("abc", true), 3); assert.equal(countText("가🍓", false), 2);
+  assert.equal(countText("ế", true), 2, "U+10FF 위 글자는 2(베트남어)"); assert.equal(countText("é—“", true), 3, "라틴 글자 · 긴 줄표 · 둥근 따옴표는 1씩");
   assert.equal(fitPost(x, { title: "", text: "가".repeat(140), tags: 0, photos: 0, ratio: 1 }).state, "fit");
   assert.deepEqual(fitPost(x, { title: "", text: "가".repeat(141), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "body.over", n: 2 }]);
-  // 네이버 플레이스 소식은 제목이 있어야 한다 · 구글과 카카오는 해시태그가 먹지 않는다
+  // 네이버 플레이스 소식은 제목이 있어야 한다 · 구글 지도는 해시태그가 먹지 않는다 · 못 찾은 곳(카카오 · 네이버)은 먹는다고도 안 먹는다고도 말하지 않는다
   assert.ok(fitPost(findPlace("naver-place")!.post!, { title: "", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "title.need"));
-  for (const id of ["google-business", "kakao-channel"]) assert.ok(fitPost(findPlace(id)!.post!, { title: "", text: "가".repeat(20), tags: 2, photos: 1, ratio: 1 }).issues.some((issue) => issue.code === "tags.off"), id);
+  assert.ok(fitPost(findPlace("google-business")!.post!, { title: "", text: "가".repeat(20), tags: 2, photos: 1, ratio: 1 }).issues.some((issue) => issue.code === "tags.off"));
+  assert.equal(fitPost(findPlace("kakao-channel")!.post!, { title: "", text: "가".repeat(20), tags: 2, photos: 1, ratio: 1 }).state, "text");
+  assert.equal(fitPost(findPlace("naver-place")!.post!, { title: "딸기 밀피유 소식", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).state, "fit", "글만이면 아는 규격으로 맞다");
+  assert.equal(fitPost(findPlace("naver-place")!.post!, { title: "딸기 밀피유 소식", text: "가".repeat(20), tags: 0, photos: 2, ratio: 1 }).state, "text", "사진 규격을 못 찾은 곳에 사진을 넣으면 '그대로 맞아요'가 아니다");
+  assert.equal(fitPost(findPlace("daangn")!.post!, { title: "", text: "가", tags: 3, photos: 1, ratio: 1 }).state, "unknown");
 }
 
 // (3) 우리가 만드는 글은 인스타그램 규격 안
@@ -89,12 +101,14 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.deepEqual(PLACES.filter((place) => place.ready.inbox).map((place) => place.id), ["site"], "지금 모이는 것은 홈페이지 문의뿐");
   for (const place of PLACES) if (place.ready.post) assert.ok(place.post, `${place.id}: 올리는 규격이 있다`);
   const pick = read("app/plan/my/channel/Places.tsx"), inbox = read("app/plan/my/channel/Inbox.tsx");
-  assert.match(pick, /say\(place\.ready\.post \? "channel\.place\.here" : "channel\.place\.byHand"\)/, "'여기서 올려요'는 ready 인 곳에만");
+  assert.match(pick, /say\(place\.ready\.post && live \? "channel\.place\.here" : "channel\.place\.byHand"\)/, "'여기서 올려요'는 ready 인 곳에, 올리기가 열려 있을 때만");
+  assert.match(read("app/plan/my/channel/Channel.tsx"), /<PlacePick [^>]*live=\{!!ig\}/, "올리기가 꺼져 있으면(ig 없음) '여기서 올려요'가 아니다 — 같은 화면의 '준비 중' 줄과 어긋나지 않는다");
+  assert.match(inbox, /\{error \? <p [^>]*data-inbox-failed=""[^>]*>\{say\("channel\.inbox\.failed"\)\}<\/p>\s*: items === null \?/, "못 읽었으면 그 말만 — '받은 말이 없어요'를 같이 보이지 않는다");
   assert.match(inbox, /say\(place\.ready\.inbox \? "channel\.inbox\.on" : "channel\.inbox\.soon"\)/, "'받는 중'은 ready 인 곳에만");
   assert.match(inbox, /useInquiries\(\)/, "응대 목록은 실제 문의 자료에서");
   // 응대 화면은 답을 보내지 않는다 — 보냈다 · 답했다는 말이 없다
   for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) for (const key of Object.keys(CATALOGS[locale]).filter((name) => name.startsWith("channel.inbox.") || name.startsWith("channel.place."))) {
-    assert.doesNotMatch(t("ko", key as never), /보냈어요|답했어요|자동으로 답|대신 답/, key);
+    assert.doesNotMatch(t(locale, key as never), /보냈어요|답했어요|자동으로 답|대신 답/, key);
   }
   assert.doesNotMatch(pick + inbox, /fetch\(|sendInstagram|anthropic/i, "이 두 화면은 서버에 보내지 않고 AI 를 부르지 않는다");
 }
@@ -112,7 +126,7 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
 
 // (6) 화면 글 · 화면은 표만 그린다
 {
-  const keys = [...Object.values(FIT_KEYS), ...Object.values(KIND_KEYS), "channel.tab.label", "channel.tab.post", "channel.tab.inbox", "channel.places.label", "channel.places.note", "channel.fit.ok", "channel.fit.unknown", "channel.place.here", "channel.place.byHand",
+  const keys = [...Object.values(FIT_KEYS), ...Object.values(KIND_KEYS), "channel.tab.label", "channel.tab.post", "channel.tab.inbox", "channel.places.label", "channel.places.note", "channel.fit.ok", "channel.fit.text", "channel.fit.unknown", "channel.place.here", "channel.place.byHand",
     "channel.inbox.filter", "channel.inbox.all", "channel.inbox.empty.title", "channel.inbox.empty.line", "channel.inbox.failed", "channel.inbox.todo", "channel.inbox.done", "channel.inbox.places", "channel.inbox.on", "channel.inbox.soon", "channel.inbox.note"] as const;
   for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) for (const key of keys) assert.ok(t(locale, key).trim().length > 0 && t(locale, key) !== key, `${locale} ${key}`);
   for (const key of ["channel.fit.body.over", "channel.fit.title.need", "channel.fit.photos.over", "channel.fit.tags.over"] as const) for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) assert.match(t(locale, key), /\{n\}/, `${locale} ${key} 에 수가 들어간다`);

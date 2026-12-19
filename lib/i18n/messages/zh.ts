@@ -46,6 +46,7 @@ export const zh: Catalog = {
   "channel.places.label": "发布到哪里",
   "channel.places.note": "每个地方的字数和照片规格不同。选好后会马上告诉你是否合适。",
   "channel.fit.ok": "可以直接发布",
+  "channel.fit.text": "字数合适。图片和话题标签的规格尚未确认。",
   "channel.fit.unknown": "这个地方的规格还没确认。发布前请再看一下。",
   "channel.fit.body.over": "文字多了{n}个字",
   "channel.fit.body.short": "文字少了{n}个字",
