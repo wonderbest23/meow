@@ -106,25 +106,36 @@ export function readAnswer(raw: unknown, places: readonly PostPlace[]): Map<stri
 }
 
 /* ---------- 지어낸 사실 ---------- */
-// 수는 어떤 꼴로 쓰든 값으로 읽어 견준다 — 아라비아 숫자(전각 포함) · 숫자+단위(1만 · 2만5천) · 한자어 수(이십 · 칠천오백) · 고유어 수(열두 · 스물네) · 날과 달(사흘 · 시월) · 요일(금요일 · 화~토 · 주말).
-// 값이 원문에 있으면 꼴이 달라도 통과하고(20개 = 스무 개 · 화~토 = 수요일), 없으면 지어낸 것이다.
-// 읽는 것: ① 숫자는 모두 ② 한자어 수 + 세는 말(표) ③ 겹치지 않는 고유어 수 낱말은 모두, 한 글자 고유어 수는 세는 말(표) 앞에서만 ④ 날 · 달 · 요일 이름 ⑤ 때 + 까지 · 부터 · 만 ⑥ 전화번호 · 주소 · 계정 ⑦ 약속하는 말(표).
-// 일부러 안 읽는 것(흔한 말과 겹쳐 멀쩡한 문장이 빠진다): '이'로 시작하는 한 글자 수(이 분 · 이 일) · '한'(한 번 · 한 잔 — 때와 '한 팀'만 읽는다) · 붙여 쓴 한 글자 수(오일 · 육회 · 사회 · 만일) · 혼자 쓴 하나 · 둘 · 셋 · 넷 · 오늘 · 내일 같은 때 낱말만 있는 것.
-const flat = (text: string) => text.normalize("NFKC").replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, "");   // 보이지 않는 글자로 낱말을 끊어 놓아도 같은 낱말이다
-type Seen = { key: string | null; show: string };   // key = 견줄 값(없으면 글자 그대로 견준다) · show = 글에 적힌 꼴(AI 에게 돌려주는 말)
+// 수는 어떤 꼴로 쓰든 값으로 읽어 견준다 — 아라비아 숫자(전각 포함) · 숫자+단위(1만 · 2만5천) · 한자어 수(이십 · 칠천오백) · 고유어 수(열두 · 스물네) · 날과 달(사흘 · 시월) · 요일(금요일 · 화~토 · 주말) · 때(오늘까지 · 내일 휴무).
+// 값이 원문에 있으면 꼴이 달라도 통과하고(20개 = 스무 개 · 화~토 = 수요일 · 내일 쉽니다 = 내일 휴무), 없으면 지어낸 것이다. 값이 같아도 갈래(돈 · 퍼센트 · 시각 · 날짜 · 사람 수 · 그 밖)가 다르면 다른 사실이다(10시 ≠ 10% · 12월 ≠ 12시 · 20개 ≠ 20명).
+// 읽는 것: ① 숫자는 모두(전화번호 · 주소 · 계정 속의 숫자는 빼고 — 그것은 ⑥에서 통째로) ② 한자어 수 + 세는 말(표) ③ 겹치지 않는 고유어 수 낱말은 모두, 한 글자 고유어 수는 세는 말(표) 앞에서만 ④ 날 · 달 · 요일 이름 ⑤ 때 + 못 박는 말(까지 · 부터 · 만 · 동안 · 휴무 · 오픈) ⑥ 전화번호 · 주소 · 계정 ⑦ 약속하는 말(표).
+// 어느 쪽으로 틀리는가: ②③과 ④의 날 · 달 이름, 이어 쓴 요일(화~토 · 토일 · 금토일)은 뒤에 무엇이 오든 사실로 본다 — 아닌 것은 낱말 표(NOT_COUNT · NOT_NUMBER · NOT_NAMED · NOT_DAY)에 적힌 것뿐이라, 표에 빠진 낱말은 멀쩡한 문장이 한 번 빠질 뿐 지어낸 수가 나가지는 않는다.
+//   (4차 독립 대조: '뒤에 올 수 있는 조사' 표에 '까진 · 엔 · 부턴'이 빠져 '열 시까진 · 오늘까진'이 그대로 나갔다 — 허락하는 표는 빠진 줄만큼 뚫린다)
+//   쉼표 · 줄표로 이은 요일(월, 수, 금)만은 흔한 글과 겹쳐(금, 토마토) 낱말이 거기서 끝나거나 조사(표 PARTICLES)가 올 때만 읽고, ⑤의 때는 못 박는 말이 붙을 때만 읽는다(오늘 만든 빵 · 밤만쥬는 사실이 아니다) — 못 박는 말은 줄인 꼴까지 첫 글자로 적는다(까지 · 까진).
+// 일부러 안 읽는 것(흔한 말과 겹쳐 멀쩡한 문장이 빠진다): '이'로 시작하는 한 글자 수(이 분 · 이 일) · '한'(한 번 · 한 잔 — 때와 '한 팀'만 읽는다) · 붙여 쓴 한 글자 수(오일 · 육회 · 사회 · 만일) · 혼자 쓴 하나 · 둘 · 셋 · 넷 · 혼자 쓴 요일 한 글자(월 · 화) · 오늘 · 내일(못 박는 말 없이) · 앞에 한글이 붙은 수(매일열시) · 같은 갈래 안에서 자리를 바꾼 수(1호 3만 원 ↔ 2호 3만 원 · 토요일 2시 ↔ 평일 2시) · 띄어 쓴 숫자 뒤 '그 밖'의 세는 말(20 가지 — 갈래를 정하지 않는다) · 한자 · 로마 숫자(三萬 · Ⅲ) · 한글로 읽어 쓴 전화번호(공일공).
+// 한글로 쓴 수 · 때는 값이 원문에 없어도 그 글자가 원문에 그대로 있으면 통과한다 — 원문을 붙여 쓴 사장님 글(매일열시오픈)을 띄어 고쳐 쓴 문장이 빠지지 않게.
+const flat = (text: string) => text.normalize("NFKC").replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, "").replace(/[^\S\n]+/g, " ");   // 보이지 않는 글자로 낱말을 끊거나 빈칸을 여러 개 넣어도 같은 낱말이다
+const longFirst = (list: readonly string[]) => [...new Set(list)].sort((a, b) => b.length - a.length).join("|");   // 긴 것부터 — 개월이 개보다, 시간이 시보다 먼저
+// 수의 갈래 — 돈 · 퍼센트 · 시각 · 날짜 · 사람 수 · 그 밖(개 · 잔 · 가지 …). 갈래를 알 수 없는 수(단위 없이 쓴 수 · '분'처럼 시간도 사람도 세는 말)는 어느 갈래와도 맞는다
+type Unit = "" | "money" | "percent" | "clock" | "date" | "people" | "other";
+const UNITS: ReadonlyArray<readonly [Unit, readonly string[]]> = [["money", ["원대", "원", "달러"]], ["percent", ["퍼센트", "프로", "%"]], ["clock", ["시간", "시", "초"]], ["date", ["주년", "주간", "주일", "개월", "년", "월", "일", "주", "달", "박", "해"]], ["people", ["명", "인", "사람"]], ["", ["분"]]];
+const unitOf = (counter: string): Unit => UNITS.find(([, words]) => words.includes(counter))?.[0] ?? "other";
+type Seen = { key: string | null; unit: Unit; show: string };   // key = 견줄 값(없으면 글자 그대로 견준다) · unit = 갈래 · show = 글에 적힌 꼴(AI 에게 돌려주는 말)
 const UNIT: Record<string, number> = { 십: 10, 백: 100, 천: 1000, 만: 10000, 억: 100000000 };
 const unitValue = (unit: string) => [...unit].reduce((value, ch) => value * UNIT[ch], 1);   // 천만 = 1000 × 10000
 const NUM = String.raw`\p{Nd}[\p{Nd},]*(?:\.\p{Nd}+)?`, BIG = String.raw`(?:[십백천]?[만억]|[십백천])`;
 // 숫자 뒤에 바로 붙은 단위까지가 한 값이다: 3천 → 3000 · 2만 5천 → 25000 (3개가 3만 원이 되지 않게)
 const AMOUNT = new RegExp(String.raw`(${NUM})(?:(${BIG})((?:\s?${NUM}${BIG})*))?`, "gu"), AMOUNT_PART = new RegExp(String.raw`(${NUM})(${BIG})`, "gu");
+const CLOCK = /(?<![\p{Nd}:])(\p{Nd}{1,2}):(\p{Nd}{2})(?![\p{Nd}:])/gu;   // 10:00 = 10시 · 9:30 = 9시 30분
 function digitsIn(text: string): Seen[] {
-  return [...flat(text).matchAll(AMOUNT)].map((found) => {
-    const bare = found[1].replace(/,/g, ""), show = found[0].replace(/[\s,]/g, "");
-    if (!found[2]) return { key: bare, show: bare };
+  const plain = flat(text).replace(CLOCK, (_, hour: string, minute: string) => /^0+$/.test(minute.normalize("NFKC")) ? `${hour}시` : `${hour}시 ${minute}분`);
+  return [...plain.matchAll(AMOUNT)].map((found) => {
+    const bare = found[1].replace(/,/g, ""), { unit, word } = digitUnit(plain.slice(found.index + found[0].length));
+    if (!found[2]) return { key: bare, unit, show: `${bare}${word}` };
     let total = Number(bare) * unitValue(found[2]);
     for (const part of found[3].matchAll(AMOUNT_PART)) total += Number(part[1].replace(/,/g, "")) * unitValue(part[2]);
-    const whole = Math.round(total);
-    return { key: Number.isFinite(total) ? String(Math.abs(total - whole) < 1e-6 ? whole : total) : show, show };
+    const whole = Math.round(total), show = `${found[0].replace(/[\s,]/g, "")}${word}`;
+    return { key: Number.isFinite(total) ? String(Math.abs(total - whole) < 1e-6 ? whole : total) : show, unit, show };
   });
 }
 const SINO_DIGIT: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
@@ -141,19 +152,27 @@ export function sinoValue(word: string): number | null {
   }
   return (total + section + digit) || null;
 }
-// 세는 말 뒤에 올 수 있는 말(표) — 조사 · '이다'의 꼴 · 수 뒤에 붙는 말. 낱말이 거기서 끝나거나 이 표의 말로 이어질 때만 수다(만년'필' · 천일'염' · 만개'한' · 네 번'호'는 아니다).
-// 표에 없는 조사가 붙은 수는 그대로 지나간다(3차 독립 대조: '열 분께 · 열 명한테 · 다섯 개요') — 조사는 빠짐없이 적고, 규칙 시험이 세는 말 표 × 이 표를 통째로 돌린다
-export const AFTER_COUNT = [
-  "간", "쯤", "째", "씩", "짜리", "부터", "까지", "에", "의", "은", "는", "이", "가", "을", "를", "도", "만", "께", "한테", "하고", "과", "와", "랑", "나", "로", "으로", "보다", "처럼", "같이", "마다", "조차", "마저", "밖", "뿐",
-  "동안", "전", "후", "뒤", "안", "내", "차", "권", "경", "당", "치", "들", "정도", "가량", "남짓", "미만", "초과", "한정", "입", "예", "인", "면", "였", "여서", "라서", "라고", "라면", "라도", "니까", "지만", "고요", "네요", "든지", "일까", "일지",
+// 조사 · '이다'의 꼴 · 수 뒤에 붙는 말(표) — 줄인 꼴(까진 · 엔 · 부턴 · 한텐 · 론)까지. 수 + 세는 말은 이 표와 상관없이 수다. 이 표는 ① 짧게 쓴 요일 뒤(화~토까진 · 토일엔)를 읽을 때 ② 낱말 표에 '세는 말 + 조사' 꼴이 들어가지 못하게 막을 때(규칙 시험) 쓴다
+export const PARTICLES = [
+  "간", "쯤", "째", "씩", "짜리", "부터", "부턴", "까지", "까진", "에", "엔", "의", "은", "는", "이", "가", "을", "를", "도", "만", "께", "한테", "한텐", "하고", "과", "와", "랑", "나", "로", "론", "으로", "으론", "보다", "보단", "처럼", "같이", "마다", "조차", "마저", "밖", "뿐", "란",
+  "동안", "전", "후", "뒤", "안", "내", "차", "경", "당", "치", "들", "정도", "가량", "남짓", "미만", "초과", "한정", "입", "예", "인", "임", "일", "면", "였", "여서", "라서", "라고", "라면", "라도", "니까", "지만", "고", "네요", "든", "요", "야", "다", "죠", "며",
+  "함께", "이서", "에게", "에서", "께서", "이나", "이라", "이든", "만큼", "이상", "이하", "이내", "안팎", "내외", "전후", "넘게", "가까이", "밖에", "입니다", "이에요", "예요", "인데",
 ] as const;
-// 말이 거기서 끝날 때만 — 뒤에 한글이 이어지면 다른 낱말이다(두 분'야'를 · 세 개'다'리)
-export const AFTER_COUNT_END = ["요", "야", "다", "죠", "고", "며", "일", "임"] as const;
-// 정규식 안에서 앞을 내다보는 조건으로 쓴다 — 긴 세는 말(주일)이 안 맞으면 짧은 것(주 + 일까)으로 다시 읽게
-const NEXT_SRC = String.raw`(?:[^가-힣]|$|${AFTER_COUNT.join("|")}|(?:${AFTER_COUNT_END.join("|")})(?![가-힣]))`;
-const NEXT_OK = new RegExp(`^${NEXT_SRC}`);
-const NEXT_BUY = /^(?:[^가-힣]|$|간|일|년|차|째|동안|쯤|에|의|마다)/;   // '사 주면 · 사 주는'의 사는 '사다'라 더 좁게
-const longFirst = (list: readonly string[]) => [...new Set(list)].sort((a, b) => b.length - a.length).join("|");   // 긴 것부터 — 개월이 개보다, 시간이 시보다 먼저
+// 세는 말로 시작하지만 수를 세는 말이 아닌 낱말(표) — 수 뒤에 이 낱말이 오면 수가 아니다(네 번호 · 구 시가지 · 백 대표님 · 일평생 · 이십일세기). '세는 말 + 조사' 꼴(시도 · 개인 · 대로)은 넣지 않는다 — 그 꼴은 수다(열 시도 · 열 개인 세트)
+export const NOT_COUNT = [
+  "번호", "번화가", "번개", "시장", "시대", "시절", "시선", "시작", "시름", "시가지", "시청", "시골", "시그니처", "시럽", "시식", "시음", "시스템", "분위기", "분식", "분화", "분홍", "개성", "개업", "개봉", "개발", "개선",
+  "명함", "명소", "명물", "명품", "명장", "명단", "대답", "대화", "대신", "대표", "대리", "대문", "대박", "대접", "대기", "대상", "대회", "대학", "일본", "일상", "일정", "일식", "일품", "일반", "일부", "주문", "주변", "주방", "주스", "주소", "주류", "주점", "주무",
+  "원두", "원래", "원료", "원산지", "원조", "원목", "원피스", "원데이", "원장", "회사", "회원", "회식", "회장", "호텔", "호박", "호두", "호떡", "호수", "인기", "인사", "인생", "인테리어", "인스타", "인증", "세기", "세상", "세련", "배달", "배송", "배추",
+  "위생", "위스키", "위원", "박물관", "박사", "도시", "도착", "도심", "도넛", "도자기", "초콜릿", "초코", "초대", "초밥", "초보", "초록", "석쇠", "석류", "평생", "평소", "평범", "평점", "잔디", "잔소리", "잔뜩", "병원", "장소", "장식", "장미", "장점", "장터", "장어",
+  "곳곳", "살구", "살짝", "살림", "달콤", "달걀", "달력", "달음", "끼니", "권리", "알뜰", "줄기", "판매", "쪽지", "쪽파", "해산물", "해물", "해장", "해외", "통화", "통닭", "통밀", "통유리", "팀장", "팀원", "편지", "곡물", "점심", "점포", "점장", "칸막이", "벌꿀", "벌써", "봉사", "캔디",   "프로그램", "프로젝트", "프로필", "프로모션", "프로틴", "센티멘", "밀리터리",
+] as const;
+// 수 + 세는 말처럼 보이지만 한 낱말인 것(표) — 낱말이 이것으로 시작하면 수가 아니다
+export const NOT_NUMBER = ["만년필", "만년설", "백년가약", "백년해로", "백년대계", "백년손님", "천년초", "십년감수", "십년지기", "만원사례", "만개한", "만개했", "만개하", "만개해", "백만장자", "오프로드", "두개골", "두피스케", "두피스파", "두피스크", "두피스킨", "세분화", "세곡동", "세시풍속", "세잔느", "석판화", "석권하", "석권했"] as const;
+// 세는 말 바로 뒤가 두 글자 넘는 조사면 낱말 표보다 그쪽이 먼저다 — 십 일부터(≠ 일부) · 삼 일정도(≠ 일정) · 만 원조차(≠ 원조) · 세 명함께(≠ 명함)
+const LONG_PARTICLE = new RegExp(`^(?:${longFirst(PARTICLES.filter((form) => form.length >= 2))})`);
+const ordinaryAt = (text: string, at: number, counter: number) => NOT_COUNT.some((word) => text.startsWith(word, at)) && !LONG_PARTICLE.test(text.slice(at + counter));
+const wholeAt = (text: string, at: number) => NOT_NUMBER.some((word) => text.startsWith(word, at));
+const BUY = /^(?:면|는|세|시|고|었|니|자|기|려|지|던|실|신|길|어|며|게|든|셔|십|마|곤|더|거)/;   // '사 주면 · 사 주세요 · 사 주고'의 사는 '사다'다 — 그 밖의 '사 주'(사 주간 · 사 주째 · 사 주엔)는 수
 const tooBig = (value: number, counter: string) => counter === "시" && value > 24 || counter === "월" && value > 12;   // 이천'시' · 사천'시'
 // 고유어 수 뒤의 세는 말(표). 다른 낱말과 겹치는 드문 세는 말(모 · 단 · 근 · 포 · 매 · 입 · 말 — 네모 · 세단 · 두근 · 세포 · 열매 · 세입 · 두말)은 넣지 않는다
 export const NATIVE_COUNTERS = [
@@ -166,17 +185,28 @@ export const SINO_COUNTERS = [
   "팀", "테이블", "석", "좌석", "평", "도", "대", "그램", "킬로", "리터", "미터", "센티", "밀리",
 ] as const;
 // SAFE 는 한 글자 수에 붙여 써도 다른 낱말이 되지 않는 것, MONEY 는 단위 수(십 · 백 · 천 · 만 · 억)에 붙여 쓰는 것, 나머지는 한 글자 수라면 띄어 썼을 때만(오일 · 육회 · 사회 · 구분 · 만일 · 일시 · 십대 · 일종)
+// 숫자의 갈래는 뒤에 붙은 세는 말로 정한다(10% · 9시 · 3일 · 4,500원 · 2인 · 20개). 한 칸 띄어 써도 읽는다(10 % · 12 시 · 5천 원 · 20 명) —
+// 띄어 쓴 말이 다른 낱말이거나(3 시그니처 · 2 일본식 — 표 NOT_COUNT) 그 밖의 세는 말이면(20 가지) 갈래를 정하지 않는다
+const AFTER_DIGIT = new RegExp(String.raw`^(?:(${longFirst([...SINO_COUNTERS, ...NATIVE_COUNTERS, ...UNITS.flatMap(([, words]) => words)])})|([가-힣]|[a-zA-Z]+))`);
+function digitUnit(rest: string): { unit: Unit; word: string } {
+  const gap = rest.startsWith(" ") ? 1 : 0, found = AFTER_DIGIT.exec(rest.slice(gap));
+  if (!found) return { unit: "", word: "" };
+  const counter = found[1], ordinary = !counter || ordinaryAt(rest, gap, counter.length), unit = ordinary ? "other" : unitOf(counter);
+  if (gap) return unit === "other" ? { unit: "", word: "" } : { unit, word: counter };
+  return { unit, word: ordinary ? found[2] ?? counter : counter };
+}
 const S_OWN = new Set<string>(SINO_COUNTERS);
 const S_SAFE = new Set(["퍼센트", "프로", "%", "개월", "주년", "주간", "주일", "시간", "인분", "호점", "년", "층", "평", "그램", "킬로", "리터", "미터", "센티", "밀리"]), S_MONEY = new Set(["원", "원대", "개", "명"]);
-const SINO = new RegExp(String.raw`(?<![가-힣\p{Nd}])(수|몇)?((?:[일이삼사오육칠팔구십백천]*[만억]\s)?[일이삼사오육칠팔구십백천만억]+)(여)?(\s?)(${longFirst([...SINO_COUNTERS, ...NATIVE_COUNTERS])})(?=${NEXT_SRC})`, "gu");
+const SINO = new RegExp(String.raw`(?<![가-힣\p{Nd}])(수|몇)?((?:[일이삼사오육칠팔구십백천]*[만억]\s)?[일이삼사오육칠팔구십백천만억]+)(여)?(\s?)(${longFirst([...SINO_COUNTERS, ...NATIVE_COUNTERS])})`, "gu");
 const SINO_RANGE = /^(?:이삼|삼사|사오|오륙|육칠|칠팔|팔구)[십백천만]?$/;
 function sinoIn(text: string): Seen[] {
   const out: Seen[] = [];
   for (const found of text.matchAll(SINO)) {
-    const [whole, vague, raw, , gap, counter] = found, word = raw.replace(/\s/g, ""), show = whole.replace(/\s/g, "");
-    if (word === "사" && counter === "주" && !NEXT_BUY.test(text.slice(found.index + whole.length))) continue;
-    if (vague) { if (/^[십백천만억]+$/.test(word)) out.push({ key: null, show }); continue; }   // 수십 · 수백 · 몇천
-    if (SINO_RANGE.test(word)) { out.push({ key: null, show }); continue; }                     // 이삼 일 · 사오십 명
+    const [whole, vague, raw, , gap, counter] = found, word = raw.replace(/\s/g, ""), show = whole.replace(/\s/g, ""), end = found.index + whole.length;
+    if (ordinaryAt(text, end - counter.length, counter.length) || wholeAt(text, found.index)) continue;          // 구 시가지 · 백 대표님 · 만년필 · 이십일세기
+    if (word === "사" && counter === "주" && BUY.test(text.slice(end))) continue;
+    if (vague) { if (/^[십백천만억]+$/.test(word)) out.push({ key: null, unit: "", show }); continue; }   // 수십 · 수백 · 몇천
+    if (SINO_RANGE.test(word)) { out.push({ key: null, unit: "", show }); continue; }                     // 이삼 일 · 사오십 명
     if (/[백천만억][일이삼사오육칠팔구]$/.test(word)) continue;                                  // 백일 · 천사 · 만일 · 만사 — 수(101 · 1004)로 쓰는 일은 드물고 흔한 낱말이다(백일 잔치 · 천사 같은)
     const value = sinoValue(word);
     if (value === null || tooBig(value, counter)) continue;
@@ -185,7 +215,7 @@ function sinoIn(text: string): Seen[] {
       if (!(word in UNIT) && !S_OWN.has(counter)) continue;                                     // 일~구는 한자어 세는 말 앞에서만(사 가지고 · 오 장)
       if (!gap && !S_SAFE.has(counter) && !(word in UNIT && S_MONEY.has(counter))) continue;
     }
-    out.push({ key: String(value), show });
+    out.push({ key: String(value), unit: unitOf(counter), show });
   }
   return out;
 }
@@ -197,10 +227,11 @@ const N_RANGE = "한두|두세|두어|서너|두서너|네다섯|너덧|너댓|�
 // 한 글자 수(한 · 두 · 세 · 네 · 열 · 석 · 넉)와 쉰은 다른 말과 겹쳐(네 고마워요 · 열 받아요 · 쉰 김치 · 세상) 세는 말 표 앞에서만 읽는다. 스무는 띄어 썼을 때만(스무디), 열두 · 열세 · 열네는 낱말이 거기서 끝날 때만(문을 열세요 · 열네요)
 const N_TEN = "스물|서른|마흔|쉰|예순|일흔|여든|아흔";
 const N_CLEAR = String.raw`(?:${N_TEN})(?:${longFirst(Object.keys(N_UNITS))})|열(?:다섯|여섯|일곱|여덟|아홉|하나)|열(?:한|두|세|석|네|넉|둘|셋|넷)(?![가-힣])|스물|서른|마흔|예순|일흔|여든|아흔|다섯|여섯|일곱|여덟|아홉|스무(?=\s)`;
-// N_APART 는 한 글자 수라면 띄어 썼을 때만(세대 · 세배 · 열대 · 두통 · 두주 · 세종 · 세평 · 네편 · 세점), ONE_OK 는 '한'을 수로 읽는 세는 말 — '한 번 · 한 잔 · 한 분'은 흔한 말이라 때와 '하루 한 팀'만
-const N_APART = new Set(["주", "해", "배", "대", "통", "종", "평", "편", "점"]), ONE_OK = new Set(["시", "시간", "달", "팀", "테이블"]);
+// NATIVE_APART 는 한 글자 수라면 띄어 썼을 때만(세대 · 세배 · 열대 · 두통 · 두주 · 세종 · 세평 · 네편 · 세점), ONE_OK 는 '한'을 수로 읽는 세는 말 — '한 번 · 한 잔 · 한 분'은 흔한 말이라 때와 '하루 한 팀'만
+export const NATIVE_APART = ["주", "해", "배", "대", "통", "종", "평", "편", "점"] as const;
+const N_APART = new Set<string>(NATIVE_APART), ONE_OK = new Set(["시", "시간", "달", "팀", "테이블"]), ONE_TIGHT = new Set(["시간", "달"]);   // 한시간 · 한달은 붙여 써도 수다(한시 · 한팀은 다른 낱말일 수 있다)
 const N_COUNT = longFirst(NATIVE_COUNTERS);
-const NATIVE = new RegExp(String.raw`(?<![가-힣])(?:(?<range>${N_RANGE})\s?(?:${N_COUNT})(?=${NEXT_SRC})|(?<tens>열|${N_TEN})\s?(?<ones>${longFirst(Object.keys(N_ONES))})\s?(?:${N_COUNT})(?=${NEXT_SRC})|(?<clear>${N_CLEAR})(?:\s?(?:${N_COUNT})(?=${NEXT_SRC}))?|(?<one>한|두|세|석|네|넉|열|쉰|스무)(?<gap>\s?)(?<counter>${N_COUNT})(?=${NEXT_SRC})|(?<pair>두|세)\s[가-힣]+)`, "gu");
+const NATIVE = new RegExp(String.raw`(?<![가-힣])(?:(?<range>${N_RANGE})\s?(?:${N_COUNT})|(?<tens>열|${N_TEN})\s?(?<ones>${longFirst(Object.keys(N_ONES))})\s?(?<tcounter>${N_COUNT})|(?<clear>${N_CLEAR})(?:\s?(?<ccounter>${N_COUNT}))?|(?<one>한|두|세|석|네|넉|열|쉰|스무)(?<gap>\s?)(?<counter>${N_COUNT})|(?<pair>두|세)\s[가-힣]+)`, "gu");
 // '두 · 세'는 띄어 쓰면 늘 수다 — 세는 말 표에 없는 말 앞이어도(두 블록 · 세 스쿱 · 두 샷). 짝 있는 몸 말 앞의 '두'만은 '양쪽'이라는 뜻이라 뺀다(두 손 가득 · 두 눈으로)
 const BOTH = /^두\s(?:손|눈|팔|발|귀|볼|뺨|다리|어깨|무릎|주먹)(?:[^가-힣]|$|이|가|을|를|은|는|에|으로|로|도|만|과|와|의)/;
 const nativeValue = (word: string) => { const tens = Object.keys(N_TENS).find((key) => word.startsWith(key)) ?? ""; return (N_TENS[tens] ?? 0) + (N_UNITS[word.slice(tens.length)] ?? 0); };
@@ -208,32 +239,43 @@ function nativeIn(text: string): Seen[] {
   const out: Seen[] = [];
   for (const found of text.matchAll(NATIVE)) {
     const group = found.groups ?? {}, show = found[0].replace(/\s/g, "");
-    if (group.range) { out.push({ key: null, show }); continue; }                               // 두세 개 · 서너 명
-    if (group.tens) { out.push({ key: String(N_TENS[group.tens] + N_ONES[group.ones]), show }); continue; }   // 열두 시 · 스물 네 시간
-    if (group.clear) { out.push({ key: String(nativeValue(group.clear)), show }); continue; }
-    if (group.pair) { if (!BOTH.test(text.slice(found.index))) out.push({ key: String(N_ONES[group.pair]), show }); continue; }
-    if (group.one === "한" && !(group.gap && ONE_OK.has(group.counter))) continue;
+    if (group.range) { out.push({ key: null, unit: "", show }); continue; }                     // 두세 개 · 서너 명
+    if (group.tens) { out.push({ key: String(N_TENS[group.tens] + N_ONES[group.ones]), unit: unitOf(group.tcounter), show }); continue; }   // 열두 시 · 스물 네 시간
+    if (group.clear) { out.push({ key: String(nativeValue(group.clear)), unit: group.ccounter ? unitOf(group.ccounter) : "", show }); continue; }
+    const pair = () => { if (!BOTH.test(text.slice(found.index))) out.push({ key: String(N_ONES[group.pair ?? group.one]), unit: "", show }); };
+    if (group.pair) { pair(); continue; }
+    if (wholeAt(text, found.index)) continue;                                                   // 두개골 · 세분화 · 두피스케일링
+    if (ordinaryAt(text, found.index + found[0].length - group.counter.length, group.counter.length)) {              // 네 번호 · 한 시대 — '두 · 세'는 띄어 썼으면 그래도 수다(세 시장)
+      if ((group.one === "두" || group.one === "세") && group.gap) pair();
+      continue;
+    }
+    if (group.one === "한" && !(ONE_OK.has(group.counter) && (group.gap || ONE_TIGHT.has(group.counter)))) continue;
     if (group.one.length === 1 && !group.gap && N_APART.has(group.counter)) continue;
-    out.push({ key: String(N_TENS[group.one] ?? N_ONES[group.one]), show });
+    out.push({ key: String(N_TENS[group.one] ?? N_ONES[group.one]), unit: unitOf(group.counter), show });
   }
   return out;
 }
-// 날 수 · 달 이름 · 때 · 이름 붙은 날 · 값을 깎는 말 — 값이 있으면 값으로, 없으면 글자 그대로 견준다. '이월'은 '이월 상품'과 겹쳐 뺀다
+// 날 수 · 달 이름 · 때 · 이름 붙은 날 · 값을 깎는 말 — 값이 있으면 값으로, 없으면 글자 그대로 견준다. '이월'은 '이월 상품'과 겹쳐 뺀다. 뒤에 무엇이 오든 읽고(추석엔 · 보름까진), 다른 낱말(NOT_NAMED)만 뺀다
 const NAMED: Record<string, number | null> = { 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 엿새: 6, 열흘: 10, 보름: 15, 일월: 1, 삼월: 3, 사월: 4, 오월: 5, 유월: 6, 칠월: 7, 팔월: 8, 구월: 9, 시월: 10, 정오: null, 자정: null, 반값: null, 절반: null,
   공휴일: null, 연휴: null, 명절: null, 설날: null, 추석: null, 새해: null, 크리스마스: null, 성탄절: null, 어린이날: null, 어버이날: null, 발렌타인: null, 밸런타인: null, 화이트데이: null, 빼빼로데이: null, 방학: null };
+export const NOT_NAMED = ["보름달", "자정작용", "자정 작용", "자정능력", "구월동", "방학동", "방학역", "정오표", "오월동주", "시월애"] as const;
 const NAMED_WORD = new RegExp(String.raw`(?<![가-힣])(${Object.keys(NAMED).join("|")})`, "g");
 const CLOSED = String.raw`\s?(?:정기\s?)?(?:휴무|휴점|휴진|휴관)`, MONTH_OR_DAYS = new RegExp(`^${CLOSED}`);   // '일월 휴무'의 일월은 달이 아니라 일요일 · 월요일
 function namedIn(text: string): Seen[] {
-  return [...text.matchAll(NAMED_WORD)].filter((found) => { const rest = text.slice(found.index + found[0].length); return NEXT_OK.test(rest) && !(found[1] === "일월" && MONTH_OR_DAYS.test(rest)); }).map((found) => ({ key: NAMED[found[1]] === null ? null : String(NAMED[found[1]]), show: found[1] }));
+  return [...text.matchAll(NAMED_WORD)].filter((found) => !NOT_NAMED.some((word) => text.startsWith(word, found.index)) && !(found[1] === "일월" && MONTH_OR_DAYS.test(text.slice(found.index + found[0].length))))
+    .map((found) => ({ key: NAMED[found[1]] === null ? null : String(NAMED[found[1]]), unit: NAMED[found[1]] === null ? "" : "date", show: found[1] }));
 }
 // 요일 — 금요일 · 월·수·금요일 · 화~토 · 금토일 · (일) · 매주 월 · 월 휴무 · 토요 장터. 요일 글자를 값으로 견준다. 범위(화~토 · 월요일부터 금요일까지)는 그 사이 날을 모두 말한 것이고, 주말 = 토 · 일, 평일 = 월~금.
-// 붙여 쓴 두 글자는 이어진 요일만 읽는다(토일 · 월화) — 금일(오늘) · 일일 · 목수 · 화목 · 일화 · 수목은 다른 낱말이다. '휴무' 앞에서는 붙여 쓴 것을 모두 읽되 금일 · 일일은 뺀다
+// 붙여 쓴 두 글자는 이어진 요일만 읽는다(토일 · 월화) — 금일(오늘) · 일일 · 목수 · 화목 · 일화 · 수목은 다른 낱말이다. '휴무' 앞에서는 붙여 쓴 것을 모두 읽되 금일 · 일일은 뺀다.
+// ~ · / 로 이은 것 · 세 글자 넘게 붙여 쓴 것 · 이어진 두 글자는 뒤에 무엇이 오든 요일이다(화~토영업 · 토일엔 · 금토일오픈) — 요일 글자로 시작하는 다른 낱말만 뺀다(표 NOT_DAY). 쉼표 · 줄표로 이은 것은 낱말이 거기서 끝나거나 조사(표 PARTICLES — 줄인 꼴까지)가 올 때만(금, 토마토)
 const DAYS = "월화수목금토일", DAY = `[${DAYS}]`, DAY_SEP = String.raw`\s?[~\-–·,/]\s?`, DAY_BEFORE = String.raw`(?<![가-힣\p{Nd}])`;
-const DAY_NEXT = String.raw`(?=[^가-힣]|$|요일|은|는|이|가|에|엔|만|도|과|와|을|를|마다|부터|까지|의|로|랑|하고)`;
+const DAY_NEXT = String.raw`(?=[^가-힣]|$|요일|${longFirst(PARTICLES)})`;
+const NOT_DAY = ["토일렛", "화수분", "금토끼"] as const;   // 요일 글자로 시작하는 다른 낱말(표)
 const DAY_FORMS = [
-  new RegExp(String.raw`(?<!\p{Nd})((?:${DAY}(?:요일)?${DAY_SEP})*${DAY})요일`, "gu"),                    // 금요일 · 토, 일요일 · 월요일~금요일
-  new RegExp(String.raw`${DAY_BEFORE}(${DAY}(?:${DAY_SEP}${DAY})+)${DAY_NEXT}`, "gu"),                  // 화~토 · 토·일 · 월, 수, 금
-  new RegExp(String.raw`${DAY_BEFORE}(${DAY}{3,7}|월화|화수|목금|금토|토일)${DAY_NEXT}`, "gu"),           // 금토일 · 월수금 · 토일
+  new RegExp(String.raw`(?<!\p{Nd})((?:${DAY}(?:요일|욜)?${DAY_SEP})*${DAY})(?:요일|욜)`, "gu"),                    // 금요일 · 토, 일요일 · 월요일~금요일
+  new RegExp(String.raw`${DAY_BEFORE}(${DAY}(?:${DAY_SEP}${DAY})+)${DAY_NEXT}`, "gu"),                  // 월, 수, 금 · 화 - 토 (쉼표 · 줄표는 흔한 글에도 있어 조사가 올 때만)
+  new RegExp(String.raw`${DAY_BEFORE}(${DAY}(?:\s?[~·/]\s?${DAY})+)`, "gu"),                            // 화~토 · 토·일 · 월/수/금 — 뒤에 무엇이 오든(화~토영업)
+  new RegExp(String.raw`${DAY_BEFORE}(?!${NOT_DAY.join("|")})(${DAY}{3,7}|월화|화수|목금|금토|토일)`, "gu"),   // 금토일 · 월수금 · 토일 — 뒤에 무엇이 오든(토일영업 · 금토일오픈)
   new RegExp(String.raw`\((${DAY})\)`, "gu"),                                                           // 12/25(목)
   new RegExp(String.raw`매주\s?(${DAY}{1,7})${DAY_NEXT}`, "gu"),                                         // 매주 월 · 매주 월화
   new RegExp(String.raw`${DAY_BEFORE}((?!금일|일일)${DAY}{1,7})${CLOSED}`, "gu"),   // 월 휴무 · 일월 정기휴무
@@ -242,17 +284,27 @@ const DAY_FORMS = [
 const DAY_RANGE = new RegExp(String.raw`${DAY_BEFORE}(${DAY})(?:요일)?(?:\s?[~\-–]\s?|부터\s?)(${DAY})${DAY_NEXT}`, "gu");
 const daySpan = (from: string, to: string) => { const out: string[] = []; for (let at = DAYS.indexOf(from); ; at = (at + 1) % 7) { out.push(DAYS[at]); if (DAYS[at] === to) return out; } };
 function daysIn(text: string): Seen[] {
-  const out: Seen[] = [], add = (day: string, show = `${day}요일`) => { out.push({ key: `요일:${day}`, show }); };
-  for (const form of DAY_FORMS) for (const found of text.matchAll(form)) for (const day of found[1].replace(/요일/g, "")) if (DAYS.includes(day)) add(day);
+  const out: Seen[] = [], add = (day: string, show = `${day}요일`) => { out.push({ key: `요일:${day}`, unit: "", show }); };
+  for (const form of DAY_FORMS) for (const found of text.matchAll(form)) for (const day of found[1].replace(/요일|욜/g, "")) if (DAYS.includes(day)) add(day);
   for (const found of text.matchAll(DAY_RANGE)) for (const day of daySpan(found[1], found[2])) add(day);
-  for (const found of text.matchAll(/주말|평일/g)) for (const day of found[0] === "주말" ? "토일" : "월화수목금") add(day, found[0]);
+  for (const found of text.matchAll(/주말|평일|(?<![가-힣])주중/g)) for (const day of found[0] === "주말" ? "토일" : "월화수목금") add(day, found[0]);
   return out;
 }
-// 때를 못 박는 말 — 오늘 · 내일 · 이번 주 … 에 '까지 · 부터 · 만 · 한정 · 마감'이 붙으면 날짜를 말한 것이다(오늘만 · 내일부터 · 이번 주까지). 때 낱말만으로는 사실로 보지 않는다(오늘 구운 빵 · 내일 만나요).
-// 하루 가운데 때(오전 · 저녁 · 밤늦게)는 '까지 · 에만 · 만'이 붙을 때만 — 문 여는 시간을 말한 것이다(밤늦게까지 · 오전에만). '새벽부터 준비했어요'는 시간 안내가 아니다
-const ONLY = String.raw`만(?=[^가-힣]|$|의|은|이에|입)`;
-const WHEN = new RegExp(String.raw`(오늘|내일|모레|이번\s?주|다음\s?주|이번\s?달|다음\s?달|이달|올해|내년|연말|월말)\s?(까지|부터|에만|${ONLY}|한정|마감)|(오전|오후|아침|점심|저녁|밤늦게|밤|새벽|심야|늦게)\s?(까지|에만|${ONLY})`, "g");
-const whenIn = (text: string): Seen[] => [...text.matchAll(WHEN)].map((found) => ({ key: null, show: `${found[1] ?? found[3]}${found[2] ?? found[4]}`.replace(/\s/g, "") }));
+// 때를 못 박는 말 — 오늘 · 내일 · 이번 주 … 에 '까지 · 부터 · 만 · 한정 · 마감 · 안에 · 동안 · 휴무 · 오픈'이 붙으면 날짜를 말한 것이다(오늘만 · 내일부턴 · 이번 주까진 · 오늘은 쉬어요). 때 낱말만으로는 사실로 보지 않는다(오늘 구운 빵 · 내일 만나요 · 오늘은 쉬어 가세요).
+// 줄인 꼴(까진 · 부턴)까지 읽게 첫 글자로 적는다. '만'은 붙여 썼을 때만 조사다(오늘만 ↔ 오늘 만든 빵 · 오늘만큼은).
+// 하루 가운데 때(오전 · 저녁 · 밤늦게)는 '까지 · 에만 · 만'이 붙을 때만 — 문 여는 시간을 말한 것이다(밤늦게까진 · 오전에만). '새벽부터 준비했어요'는 시간 안내가 아니고, 밤 · 아침 · 저녁은 먹을 것 이름이기도 하다(밤만쥬 · 저녁만찬)
+const SHUT = String.raw`(?:은|는|도|엔|에는|에도)?\s?(?:휴무|휴점|휴업|휴진|휴관|쉬어요|쉽니다|쉬겠|쉬는\s?날|쉴게요|(?:문\s?(?:을\s?)?)?(?:닫|열지\s?않|안\s?열)|영업(?:을\s?|\s)?(?:안|하지\s?않))`;
+const ONLY = String.raw`만(?=[^가-힣]|$|의|은|이|을|요|입|에)`;
+const WHEN = new RegExp(String.raw`(?<day>오늘|내일|모레|글피|당일|이번\s?주|다음\s?주|이번\s?달|다음\s?달|이달|내달|올해|내년|연말|월말)(?:\s?하루|\s말)?(?:\s?(?<till>까[지진]|마감|안에|안으로|내로|이내|중으로|끝나)|(?<last>[이가]\s?마지막|로\s?(?:끝|마감|종료))|\s?(?<from>부[터턴])|(?<only>\s?에만|\s?한정(?!식)|\s?뿐|\s?동안|만(?!큼))|\s?(?<all>내내)|에?\s?(?<open>오픈|재오픈|재개|다시\s?열|개업|개점)|(?<shut>${SHUT}))|(?<hour>오전|오후|아침|점심|저녁|밤늦게|밤|새벽|심야|늦게)(?:\s?(?<htill>까[지진])|(?<honly>\s?에만|${ONLY}))`, "g");
+const SAME_DAY: Record<string, string> = { 이달: "이번달", 내달: "다음달" };
+// 때도 값으로 견준다 — '때 + 못 박는 쪽'이 같으면 같은 사실이다(내일 쉽니다 = 내일 휴무 = 내일은 쉬어요 · 오늘까지만 = 오늘 마감)
+function whenIn(text: string): Seen[] {
+  return [...text.matchAll(WHEN)].map((found) => {
+    const group = found.groups ?? {}, raw = (group.day ?? group.hour).replace(/\s/g, ""), word = SAME_DAY[raw] ?? raw;
+    const side = group.till || group.htill || group.last ? "까지" : group.from ? "부터" : group.only || group.honly ? "만" : group.all ? "내내" : group.open ? "엶" : "쉼";
+    return { key: `때:${word}:${side}`, unit: "", show: found[0].replace(/\s/g, "") };
+  });
+}
 const wordsIn = (text: string): Seen[] => { const plain = flat(text); return [...sinoIn(plain), ...nativeIn(plain), ...namedIn(plain), ...daysIn(plain), ...whenIn(plain)]; };
 // 전화번호처럼 숫자 묶음이 이어진 것 — 묶음 하나하나가 원문에 있어도 순서가 다르면 다른 번호다
 const PHONE = /\p{Nd}{2,4}[-.\s]\p{Nd}{3,4}[-.\s]\p{Nd}{4}/gu;
@@ -261,21 +313,27 @@ const phonesIn = (text: string) => (flat(text).match(PHONE) ?? []).map((value) =
 const LINK = /(?:https?:\/\/|www\.)[^\s]+|[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:\/[^\s]*)?|[가-힣a-z0-9][가-힣a-z0-9-]*\.(?:com|net|org|kr|io|me|shop|store|site|app|한국)(?![가-힣a-z0-9])(?:\/[^\s]*)?|@[a-z0-9_.]{2,}/gi;
 const linkKey = (value: string) => value.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[.,!?)\]'"]+$/, "").replace(/\/$/, "");
 const linksIn = (text: string) => (flat(text).match(LINK) ?? []).filter((value) => !/^[\d.,]+$/.test(value)).map(linkKey).filter(Boolean);
-// 약속하는 말 — 값을 깎아 주거나 거저 주거나 서두르게 하는 말은 사장님이 쓴 말일 때만 나간다
-const PROMISE = /무료|공짜|할인|세일(?!러)|특가|증정|사은품|쿠폰|적립|환불|무이자|최저가|연중무휴|보장|덤으로|원\s?플러스\s?원|경품|추첨|캐시백|페이백|선착순|무제한|임박/g;
-const promisesIn = (text: string) => (flat(text).match(PROMISE) ?? []).map((value) => value.replace(/\s/g, ""));
-export type Known = { numbers: Set<string>; phones: Set<string>; links: Set<string>; text: string };
+// 약속하는 말 — 값을 깎아 주거나 거저 주거나 서두르게 하는 말은 사장님이 쓴 말일 때만 나간다. '서비스가 좋아요 · 한정식 · 선물로 좋아요 · 마감이 깔끔해요'는 약속이 아니다.
+// '품절 · 매진'은 넣지 않는다 — 안내하는 말에 흔하다(품절이면 알려 드려요). 서두르게 하는 꼴(품절 임박)은 '임박'으로 걸린다
+const PROMISE = /무료|공짜|할인|세일(?!러|즈)|특가|증정|사은|쿠폰|적립|환불|무이자|최저가|균일가|연중무휴|보장|덤으로|원\s?플러스\s?원|원\s?플\s?원|\p{Nd}\s?\+\s?\p{Nd}|경품|추첨|캐시백|페이백|선착순|무제한|임박|반값|서비스로|서비스\s?(?:드려|드립|나가|증정)|이벤트|프로모션|얼리버드|선물\s?(?:드려|드립|증정)|한정(?!식)|단\s?하루|마지막\s?기회|(?:곧|조기|주문|예약|접수|신청|판매)\s?마감|마감\s?(?:세일|할인|합니|해요|돼요|됩니|됐)|혜택|(?:하나|한\s?개)\s?더\s?(?:드|증)|리필|소진|당분간|종료|(?:품절|매진)\s?시(?=[^가-힣]|$|까[지진]|에|엔)|곧\s?(?:문\s?(?:을\s?)?)?닫|마감\s?(?:이\s?)?(?:다가|코앞)|\b(?:free|sale|discount|coupon|gift|event)\b/giu;
+const promisesIn = (text: string) => (flat(text).replace(LINK, " ").match(PROMISE) ?? []).map((value) => value.replace(/\s/g, "").toLowerCase());   // 주소 속 낱말(…/event)은 약속이 아니다 — 주소는 통째로 따로 견준다
+// 전화번호 · 주소 · 계정 속의 숫자는 수가 아니다 — 통째로 따로 견준다(010-1234-5678 의 1234 로 '1234개 한정'을, cafe24.com 의 24 로 '24시간'을 쓰지 못하게). 단위를 붙여 쓴 수(3.5kg)는 주소가 아니다
+const numbersText = (text: string) => flat(text).replace(PHONE, " ; ").replace(LINK, (value) => /^[\d.,]+[a-z]*$/i.test(value) ? value : " ; ");
+export type Known = { numbers: Set<string>; phones: Set<string>; links: Set<string>; text: string };   // numbers 의 줄 = '값|갈래' 와 '값|*'(갈래와 상관없이 그 값이 원문에 있다)
+const marksOf = (key: string, unit: Unit) => [`${key}|${unit}`, `${key}|*`];
+const knows = (known: Known, key: string, unit: Unit) => unit === "" ? known.numbers.has(`${key}|*`) : known.numbers.has(`${key}|${unit}`) || known.numbers.has(`${key}|`);
 /** 사장님이 준 사실 — 원문 · 늘 붙는 안내 · 해시태그 · 고칠 말 · 지금 글. 글투(style)와 본보기(samples)는 말씨일 뿐 사실이 아니다(예전 글 · 예전 부탁의 값이 새 글에 섞이지 않게) */
 export function knownFacts(ask: AdaptAsk): Known {
   const text = [ask.title, ask.body, ask.footer, ask.tags.join(" "), ask.note ?? "", ...Object.values(ask.current ?? {}).flatMap((row) => [row.title, row.text])].join("\n");
-  const numbers = [...digitsIn(text), ...wordsIn(text)].flatMap((seen) => seen.key === null ? [] : [seen.key]);
+  const numbers = [...digitsIn(numbersText(text)), ...wordsIn(text)].flatMap((seen) => seen.key === null ? [] : marksOf(seen.key, seen.unit));
   return { numbers: new Set(numbers), phones: new Set(phonesIn(text)), links: new Set(linksIn(text)), text: flat(text).toLowerCase().replace(/\s/g, "") };
 }
 /** 원문에 없는 수(어떤 꼴이든) · 전화번호 · 주소 · 계정 · 약속하는 말 — 값 · 날짜 · 연락처 · 링크 · 혜택을 지어냈다는 뜻이다 */
 export function newFacts(text: string, known: Known): string[] {
   return [...new Set([
-    ...digitsIn(text).filter((seen) => !known.numbers.has(seen.key ?? "")).map((seen) => seen.key ?? seen.show),
-    ...wordsIn(text).filter((seen) => !(seen.key !== null && known.numbers.has(seen.key)) && !known.text.includes(seen.show)).map((seen) => seen.show),
+    // 값은 원문에 있는데 갈래가 다르면(10시 → 10%) 단위까지 적어 돌려준다 — '10'만 돌려주면 AI 가 무엇이 틀렸는지 모른다
+    ...digitsIn(numbersText(text)).filter((seen) => !knows(known, seen.key ?? "", seen.unit)).map((seen) => known.numbers.has(`${seen.key}|*`) ? seen.show : seen.key ?? seen.show),
+    ...wordsIn(text).filter((seen) => !(seen.key !== null && knows(known, seen.key, seen.unit)) && !known.text.includes(seen.show)).map((seen) => seen.show),
     ...phonesIn(text).filter((value) => !known.phones.has(value)),
     ...linksIn(text).filter((value) => !known.links.has(value)),
     ...promisesIn(text).filter((value) => !known.text.includes(value)),

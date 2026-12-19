@@ -67,7 +67,7 @@ export function Versions({ say, post, picked, footer, caption, run, change }: { 
         ...(known.style ? { style: known.style } : {}), ...(known.samples.length ? { samples: known.samples } : {}),
         ...(note ? { note, current: Object.fromEntries(places.map((id) => [id, current[id]])) } : {}),
       });
-      if (answer.ok) { for (const id of Object.keys(answer.versions)) got.add(id); done += Object.keys(answer.versions).length; change((before) => ({ ...before, versions: mergeWritten(before.versions, answer.versions, stamp, !!note) })); }
+      if (answer.ok) { for (const id of Object.keys(answer.versions)) got.add(id); done += Object.keys(answer.versions).length; change((before) => ({ ...before, versions: mergeWritten(before.versions, answer.versions, stamp, !!note, sourceMark({ title: before.title, body: before.body, tags: before.tags, footer })) })); }
       else why = answer.why;
       setBusy((now) => now.filter((id) => !places.includes(id)));
     }));

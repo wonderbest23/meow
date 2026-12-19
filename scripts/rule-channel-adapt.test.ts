@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { ADAPT_DAILY, ADAPT_SYSTEM, AFTER_COUNT, AFTER_COUNT_END, NATIVE_COUNTERS, SINO_COUNTERS, adaptAskSchema, adaptOutputSchema, adaptPlaces, adaptUser, dropLast, dropSentences, findProblems, knownFacts, newFacts, placeBrief, readAnswer, settle, textIssues, writeMax, type AdaptAsk } from "../lib/channel/adapt";
+import { ADAPT_DAILY, ADAPT_SYSTEM, NATIVE_APART, NATIVE_COUNTERS, NOT_COUNT, NOT_NUMBER, PARTICLES, SINO_COUNTERS, adaptAskSchema, adaptOutputSchema, adaptPlaces, adaptUser, dropLast, dropSentences, findProblems, knownFacts, newFacts, placeBrief, readAnswer, settle, textIssues, writeMax, type AdaptAsk } from "../lib/channel/adapt";
 import { DEFAULT_POST_PLACES, fitPost, POST_FORMS, POST_PLACES, postForm } from "../lib/channel/places";
 import { CHANNEL_KEY, postCaption, readPosts, savePost, type ChannelPost } from "../lib/channel/posts";
 import { ADAPT_BATCH, addSample, addStyle, autoTargets, cleanVersions, cleanVoice, handVersion, liveVersion, mergeWritten, needsWrite, noteFailed, outgoingText, placeShape, restingVersion, reviveVersion, SAMPLES_MAX, shouldAutoWrite, sourceMark, STYLE_MAX, tagRoom, textRoom, VERSION_TEXT_MAX, versionText, type VersionText, type Versions } from "../lib/channel/versions";
@@ -85,7 +85,7 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   const one = ask(), places = adaptPlaces(one.places), known = knownFacts(one);
   assert.deepEqual(newFacts("한 조각 7,500원, 금요일까지. 영업 11~20시", known), [], "원문의 숫자는 표기가 같으면 통과");
   assert.deepEqual(newFacts("한 조각 7500원", known), [], "쉼표만 다른 숫자");
-  assert.deepEqual(newFacts("30% 할인, 010-1234-5678 로 예약", known), ["30", "010", "1234", "5678", "01012345678", "할인"]);
+  assert.deepEqual(newFacts("30% 할인, 010-1234-5678 로 예약", known), ["30", "01012345678", "할인"]);   // 전화번호는 통째로 한 사실이다(묶음 하나하나를 수로 치면 원문 전화번호의 1234 로 '1234개'를 지어낼 수 있다)
   assert.deepEqual(newFacts("자세한 건 cafe.example.com 과 @sungsu_cafe 에서", known), ["cafe.example.com", "@sungsu_cafe"]);
   assert.deepEqual(newFacts("예약은 oneulstart.com 에서", knownFacts(ask({ footer: "예약은 OneulStart.com" }))), [], "원문에 있는 주소는 통과(대소문자 무시)");
   assert.deepEqual(newFacts("3문장으로", knownFacts(ask({ note: "3문장으로 줄여 줘" }))), [], "고칠 말의 숫자는 사장님이 준 것");
@@ -94,7 +94,7 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   assert.deepEqual(newFacts("지금 ３０％ 드려요", known), ["30"], "전각 숫자");
   assert.deepEqual(newFacts("영업 １１~２０시, 한 조각 ７，５００원", known), [], "원문에 있는 값은 전각으로 써도 통과");
   assert.deepEqual(newFacts("１２월", known), ["12"]);
-  assert.deepEqual(newFacts("٢٠ 개 한정", known), ["٢٠"], "다른 나라 숫자");
+  assert.deepEqual(newFacts("٢٠ 개 한정", known), ["٢٠", "한정"], "다른 나라 숫자 — 그리고 원문에 없는 '한정'");
   for (const made of ["삼만 원에 드려요", "삼십 퍼센트 더 드려요", "오천원 드려요", "두 개 사면 하나 더", "서른 명만 받아요", "세 시에 닫아요"]) assert.equal(newFacts(made, known).length, 1, `한글로 쓴 값: ${made}`);
   assert.deepEqual(newFacts("삼만 원에 드려요. 두 개씩 묶어 팔아요.", knownFacts(ask({ body: "한 상자 삼만원이에요. 두 개씩 묶었어요." }))), [], "원문에 한글로 적힌 값은 통과(띄어쓰기만 다른 것도)");
   const phone = knownFacts(ask({ footer: "예약 010-1234-5678 · @cafe_x · https://cafe.example.com/menu" }));
@@ -130,15 +130,46 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   ];
   for (const fine of PLAIN) assert.deepEqual(newFacts(fine, shopKnown), [], `숫자가 아닌 말: ${fine}`);
   // 3차 독립 대조(2026-12-20): 세는 말 뒤의 조사가 표에 없으면 수가 그대로 나갔다('선착순 열 분께' · '열 명한테' · '다섯 개요' · '세 팀만').
-  // 사례를 하나씩 막지 않는다 — 세는 말 표 × 뒤에 붙는 말 표를 통째로 돌린다(표에 줄을 더하면 시험도 그만큼 는다)
-  const tails = [...AFTER_COUNT.map((word) => `${word} 드려요.`), ...AFTER_COUNT_END.map((word) => `${word}.`), " 한정이에요.", "."];
-  assert.ok(AFTER_COUNT.length >= 50 && SINO_COUNTERS.length >= 30 && NATIVE_COUNTERS.length >= 50, "표가 비지 않았다");
-  for (const word of ["께", "한테", "까지", "부터", "만", "도", "이", "가", "은", "는", "을", "를", "에", "의", "로", "으로", "과", "와", "랑", "하고", "보다", "처럼", "마다", "씩", "쯤", "째"]) assert.ok((AFTER_COUNT as readonly string[]).includes(word), `조사 '${word}'가 표에 있다`);
-  for (const word of ["요", "야", "다", "죠"]) assert.ok((AFTER_COUNT_END as readonly string[]).includes(word), `말끝 '${word}'가 표에 있다`);
-  for (const counter of SINO_COUNTERS) for (const tail of tails) assert.notDeepEqual(newFacts(`십이 ${counter}${tail}`, shopKnown), [], `한자어 수 + 세는 말 + 뒤에 붙는 말: 십이 ${counter}${tail}`);
-  for (const counter of NATIVE_COUNTERS) for (const tail of tails) {
-    assert.notDeepEqual(newFacts(`세 ${counter}${tail}`, shopKnown), [], `고유어 수 + 세는 말 + 뒤에 붙는 말: 세 ${counter}${tail}`);
-    assert.notDeepEqual(newFacts(`이십 ${counter}${tail}`, shopKnown), [], `한자어 수는 고유어 세는 말 앞에서도 수다: 이십 ${counter}${tail}`);
+  // 4차 독립 대조(2026-12-20): 조사 표를 채워도 줄여 쓴 조사(까진 · 엔 · 부턴 · 한텐)가 빠져 '열 시까진 · 열 명까진 · 오늘까진'이 그대로 나갔다 — '뒤에 올 수 있는 말'을 적어 두는 표는 빠진 줄만큼 뚫린다.
+  // 그래서 거꾸로 둔다: 수 + 세는 말이면 뒤에 무엇이 오든 수다. 수가 아닌 것은 낱말 표(NOT_COUNT · NOT_NUMBER)에 적힌 것뿐이다 — 표에 빠진 낱말은 멀쩡한 문장이 한 번 빠질 뿐, 지어낸 수가 나가지는 않는다.
+  // 시험은 조사를 고르지 않는다 — 세는 말 표 × (조사 · 줄인 조사 · 말끝 · 한글 음절 300개 남짓)을 통째로 돌린다
+  assert.ok(PARTICLES.length >= 60 && SINO_COUNTERS.length >= 30 && NATIVE_COUNTERS.length >= 50 && NOT_COUNT.length >= 20 && NOT_NUMBER.length >= 5, "표가 비지 않았다");
+  for (const word of ["께", "한테", "한텐", "까지", "까진", "부터", "부턴", "에", "엔", "로", "론", "으로", "으론", "보다", "보단", "만", "도", "이", "가", "은", "는", "을", "를", "의", "과", "와", "랑", "하고", "처럼", "마다", "씩", "쯤", "째", "뿐", "란", "요", "야", "다", "죠"]) assert.ok((PARTICLES as readonly string[]).includes(word), `조사 '${word}'가 표에 있다`);
+  const anySyllable: string[] = []; for (let code = 0xac00; code <= 0xd7a3; code += 37) anySyllable.push(String.fromCharCode(code));
+  const particleForms = new Set<string>([...PARTICLES, "까지만", "부터는", "에는", "에도", "에서", "에선", "에게", "에겐", "께서", "께선", "밖엔", "만큼", "이나", "이라", "이든", "조차도", "입니다", "이에요", "예요", "였어요", "인데"]);
+  const tails = [...[...particleForms].flatMap((tail) => [`${tail} 드려요.`, `${tail}.`]), ...anySyllable.map((tail) => `${tail} 드려요.`), " 한정이에요.", ".", "!", "", "  드려요."];
+  const counters = [...new Set<string>([...SINO_COUNTERS, ...NATIVE_COUNTERS])];
+  // 세는 말로 시작하지만 다른 낱말(번호 · 시장) — 단, 세는 말 바로 뒤가 두 글자 넘는 조사 꼴이면 수다(십 일부터 ≠ 일부 · 삼 일정도 ≠ 일정 · 만 원조차 ≠ 원조)
+  const longParticles = [...particleForms].filter((form) => form.length >= 2);
+  const ordinary = (counter: string, rest: string) => NOT_COUNT.some((word) => rest.startsWith(word)) && !longParticles.some((form) => rest.startsWith(form, counter.length));
+  const longer = (counter: string, rest: string) => counters.some((other) => other.length > counter.length && rest.startsWith(other));   // 더 긴 세는 말로 읽힌다(주 + 일 = 주일) — 그것도 수다
+  let checked = 0;
+  for (const counter of counters) for (const tail of tails) {
+    const rest = `${counter}${tail}`;
+    if (ordinary(counter, rest) && !longer(counter, rest)) continue;
+    checked++;
+    assert.notDeepEqual(newFacts(`십이 ${rest}`, shopKnown), [], `한자어 수 + 세는 말 + 뒤에 무엇이 오든: 십이 ${rest}`);
+    assert.notDeepEqual(newFacts(`십 ${rest}`, shopKnown), [], `한자어 수 + 세는 말 + 뒤에 무엇이 오든: 십 ${rest}`);
+    if ((NATIVE_COUNTERS as readonly string[]).includes(counter)) {
+      assert.notDeepEqual(newFacts(`세 ${rest}`, shopKnown), [], `고유어 수 + 세는 말 + 뒤에 무엇이 오든: 세 ${rest}`);
+      assert.notDeepEqual(newFacts(`열 ${rest}`, shopKnown), [], `고유어 수 + 세는 말 + 뒤에 무엇이 오든: 열 ${rest}`);
+      assert.notDeepEqual(newFacts(`네 ${rest}`, shopKnown), [], `고유어 수 + 세는 말 + 뒤에 무엇이 오든: 네 ${rest}`);
+    }
+  }
+  assert.ok(checked > counters.length * tails.length * 0.98, `낱말 표가 시험을 비우지 않는다 — 돌린 것 ${checked} / ${counters.length * tails.length}`);
+  // 낱말 표로 수를 지나가게 하지 않는다 — 표의 줄은 '세는 말 + 조사'가 아니라 다른 낱말이어야 한다(개까지 · 명한테 · 시엔을 표에 넣으면 여기서 걸린다)
+  for (const word of NOT_COUNT) {
+    const heads = counters.filter((counter) => word.startsWith(counter) && word.length > counter.length);
+    assert.ok(heads.length, `낱말 표의 '${word}'는 세는 말로 시작하는 낱말이다`);
+    for (const counter of heads) assert.ok(!particleForms.has(word.slice(counter.length)), `낱말 표의 '${word}'는 '${counter}' + 조사 꼴이 아니다 — 그 꼴은 수다(열 시도 · 열 개인 · 열 대로)`);
+    for (const counter of heads) assert.ok(!longParticles.some((form) => word.slice(counter.length).startsWith(form)), `낱말 표의 '${word}'는 '${counter}' + 긴 조사로 시작하지 않는다 — 그 꼴은 수라서 이 줄은 쓰이지 않는다`);
+  }
+  for (const word of NOT_NUMBER) assert.ok(word.length >= 3, `수처럼 보이는 낱말 '${word}'는 세 글자 이상이다 — 짧은 줄은 수를 지나가게 한다`);
+  // 붙여 쓴 한 글자 고유어 수 — 세시엔 · 열시까진 · 네명한텐
+  for (const counter of NATIVE_COUNTERS) for (const tail of ["까진", "엔", "부턴", "한텐", "이나", "뿐이에요", "까지만"]) for (const number of ["열", "세", "네", "두", "스무", "쉰"]) {
+    const text = `${number}${counter}${tail} 받아요.`;
+    if ((NATIVE_APART as readonly string[]).includes(counter) || NOT_NUMBER.some((word) => text.startsWith(word)) || ordinary(counter, `${counter}${tail}`)) continue;   // 주 · 해 · 배 · 대 …는 띄어 썼을 때만(두통 · 세대 · 열대)
+    assert.notDeepEqual(newFacts(text, shopKnown), [], `붙여 쓴 고유어 수: ${text}`);
   }
   // 다른 말과 겹치지 않는 수 낱말(다섯~아홉 · 스물~아흔 · 열두)은 세는 말 표에 없는 말 앞이어도 수다
   const MADE_UP_3 = [
@@ -164,6 +195,56 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
     "수목이 우거진 정원이에요.", "재미있는 일화가 있어요.", "아침 일찍 구워요.", "새벽부터 준비했어요.", "저녁에도 열어요.", "수화 통역도 해요.", "일수 계산은 따로 해요.",
   ];
   for (const fine of PLAIN_3) assert.deepEqual(newFacts(fine, shopKnown), [], `사실이 아닌 말: ${fine}`);
+  // 4차 독립 대조(2026-12-20)에서 그대로 나갔던 꼴 — 줄여 쓴 조사 · 두 칸 띄어쓰기 · 때 + 줄인 조사 · 흔한 덤 말
+  const MADE_UP_4 = [
+    "열 시까진 열어요.", "열 시엔 닫아요.", "열시까진 열어요.", "세시엔 닫아요.", "열 명까진 받아요.", "십이 개까진 드려요.", "열 분한텐 드려요.", "이십 분부턴 줄 서요.", "세  개 드려요.", "열  시에 닫아요.", "십이  개 드려요.",
+    "오늘까진 구워요.", "이번 주까진 구워요.", "이번 달까진 팔아요.", "내일부턴 쉬어요.", "저녁까진 열어요.", "밤늦게까진 열어요.", "오늘 하루만 팔아요.", "이번 주 안에 오세요.", "오늘은 쉬어요.", "내일 휴무예요.", "오늘만요!", "올해까지만 해요.",
+    "추석엔 쉬어요.", "크리스마스엔 열어요.", "설날까진 쉬어요.", "보름까진 팔아요.", "시월엔 다시 와요.", "사흘까진 팔아요.",
+    "화~토까진 열어요.", "토·일엔 쉬어요.", "금토일까진 열어요.", "월~금부턴 일찍 열어요.", "토일뿐이에요.",
+    "서비스로 드려요.", "음료는 서비스 드려요.", "원플원이에요.", "1+1 이에요.", "리뷰 이벤트 해요.", "선물 드려요.", "한정 수량이에요.", "단 하루예요.", "마지막 기회예요.", "곧 마감이에요.", "하나 더 드려요.", "착한반값이에요.", "품절 임박이에요.", "혜택을 드려요.",
+    "#열시오픈", "#세시마감", "이십일세 이상만 와요.", "한시간 기다려요.", "한달 동안 팔아요.", "글피까지 팔아요.", "이달 말까지 팔아요.", "이번 주 내내 구워요.", "재료 소진 시 마감해요.", "당분간 쉬어요.", "행사는 종료예요.",
+    "화~토영업해요.", "#토일영업", "금토일오픈이에요.", "월/수/금 열어요.", "토·일영업해요.", "오늘이 마지막이에요.", "오늘로 끝이에요.", "이번 주로 끝나요.", "내일은 문을 열지 않습니다.", "오늘은 안 열어요.", "오늘 영업하지 않습니다.", "내일 문 닫아요.",
+    "당일만 팔아요.", "십 일부터 팔아요.", "삼 일정도 걸려요.", "만 원조차 안 해요.", "십 초보다 빨라요.", "세 끼니까 든든해요.", "세 명함께 오세요.", "열 명이서 오세요.", "FREE 음료 드려요.", "Sale 중이에요.", "월욜 쉬어요.", "금욜까지 팔아요.", "토욜엔 열어요.", "주중에만 열어요.", "내달까지 팔아요.", "내달부터 올라요.", "품절 시 마감해요.", "매진 시까지 팔아요.", "다음 주에 다시 열어요.", "내일 오픈해요.", "오늘 하루 동안 팔아요.", "곧 문 닫아요.", "마감이 다가와요.", 
+  ];
+  for (const made of MADE_UP_4) assert.notDeepEqual(newFacts(made, shopKnown), [], `지어낸 사실: ${made}`);
+  // 거꾸로 둔 뒤에도 흔한 말은 지나간다 — 낱말 표(NOT_COUNT · NOT_NUMBER)가 하는 일
+  const PLAIN_4 = [
+    "구 시가지에 있어요.", "구 시청 앞이에요.", "구 시장 골목에 있어요.", "백 대표님이 다녀갔어요.", "구 원장님이 직접 봐요.", "오 팀장이 구웠어요.", "네 명함을 주세요.", "한 시대를 풍미한 맛이에요.", "한 시절의 추억이에요.", "한 시름 놓으세요.",
+    "이십일세기 감성이에요.", "오프로드 카페예요.", "일평생 한 길만 걸었어요.", "두피 스케일링도 해요.", "두피스케일링 전문이에요.", "#두피스케일링", "세분화된 메뉴예요.", "세곡동 골목에 있어요.", "백년가약을 맺는 날이에요.", "만년설 빙수예요.",
+    "프로그램 안내는 프로필에 있어요.", "오늘 만든 빵이에요.", "내일 만나요.", "오늘은 쉬어 가세요.", "오늘만큼은 달콤하게.", "밤만쥬도 구워요.", "저녁만찬 코스예요.", "보름달처럼 둥근 빵이에요.", "자정작용이 뛰어난 숯이에요.", "한정식 코스예요.",
+    "서비스가 좋아요.", "서비스 정신으로 일해요.", "금토끼 쿠키예요.", "화수분 같은 맛이에요.", "토일렛 페이퍼도 팔아요.", "오늘 한정식 코스 어때요.", "세일즈 문의는 메일로 주세요.", "한달음에 달려왔어요.", "오늘 하루도 수고하셨어요.", "마감이 깔끔한 가구예요.", "선물로 좋아요.", "#거주중공사 후기예요.", "일부 메뉴는 포장돼요.", "네 명함을 만들어 드려요.", "원조 맛집이에요.", "일정이 바뀌면 알려 드려요.", "wholesale 문의는 메일로 주세요.", "공사 중에도 거주중이셨어요.", "하는 일 - 수제 케이크예요.", "오늘도 열었어요.", "오늘 끝내주는 빵이 나왔어요.",
+  ];
+  for (const fine of PLAIN_4) assert.deepEqual(newFacts(fine, shopKnown), [], `사실이 아닌 말: ${fine}`);
+  // 때를 못 박는 말도 값으로 견준다 — 원문의 '내일 쉽니다'를 '내일 휴무' · '내일은 쉬어요'로 바꿔 써도 같은 사실이고(글자로 견주면 사장님이 한 말이 빠진다), 날이나 못 박는 쪽이 다르면 다른 사실이다
+  const rest = knownFacts(ask({ title: "", body: "내일 쉽니다", footer: "", tags: [] })), till = knownFacts(ask({ title: "", body: "오늘까지만 팔아요.", footer: "", tags: [] }));
+  for (const fine of ["내일 휴무예요.", "내일은 쉽니다.", "내일은 쉬어요.", "내일은 쉬는 날이에요.", "내일은 문을 열지 않습니다.", "내일 영업하지 않아요."]) assert.deepEqual(newFacts(fine, rest), [], `원문에 있는 때(바꿔 쓴 말): ${fine}`);
+  for (const made of ["오늘은 쉬어요.", "모레 휴무예요.", "내일까지 쉬어요.", "내일부터 쉬어요."]) assert.notDeepEqual(newFacts(made, rest), [], `원문과 다른 때: ${made}`);
+  for (const fine of ["오늘까진 팔아요.", "오늘 마감이에요.", "오늘까지예요."]) assert.deepEqual(newFacts(fine, till), [], `원문에 있는 때(바꿔 쓴 말): ${fine}`);
+  for (const made of ["내일까지 팔아요.", "오늘부터 팔아요.", "이번 주까지 팔아요."]) assert.notDeepEqual(newFacts(made, till), [], `원문과 다른 때: ${made}`);
+  // 같은 때의 다른 이름 — 내달 = 다음 달 · 이달 = 이번 달 · 주중 = 평일 · 금욜 = 금요일
+  const next = knownFacts(ask({ title: "", body: "다음 달까지 팔아요. 평일에만 열어요. 금요일은 쉬어요.", footer: "", tags: [] }));
+  for (const fine of ["내달까지 팔아요.", "주중에만 열어요.", "금욜은 쉬어요.", "월요일부터 금요일까지 열어요."]) assert.deepEqual(newFacts(fine, next), [], `같은 때의 다른 이름: ${fine}`);
+  for (const made of ["이달까지 팔아요.", "주말에만 열어요.", "토욜은 쉬어요."]) assert.notDeepEqual(newFacts(made, next), [], `원문과 다른 때: ${made}`);
+  // 값이 같아도 갈래가 다르면 다른 사실이다 — 4차 독립 대조: '10시 오픈 + 5% 할인'에서 '10% 할인'이, '12월 3일'에서 '12시 오픈'이 그대로 나갔다
+  const ten = knownFacts(ask({ title: "", body: "오전 10시에 열어요. 지금 5% 할인해요. 12월 3일까지예요. 한 조각 7,500원, 하루 20개만 구워요.", footer: "", tags: [] }));
+  for (const [made, why] of [["지금 10% 할인해요.", "시 → %"], ["12시에 열어요.", "월 → 시"], ["3시까지 열어요.", "일 → 시"], ["5시에 닫아요.", "% → 시"], ["20% 할인해요.", "개 → %"], ["7,500개 구웠어요.", "원 → 개"], ["20원이에요.", "개 → 원"], ["십 퍼센트 할인해요.", "시 → %(한글)"], ["열두 시에 열어요.", "월 → 시(한글)"], ["오 년 됐어요.", "% → 년(한글)"],
+    ["지금 10 % 할인해요.", "시 → %(띄어 씀)"], ["지금 10 퍼센트 할인해요.", "시 → 퍼센트(띄어 씀)"], ["12 시에 열어요.", "월 → 시(띄어 씀)"], ["20 원이에요.", "개 → 원(띄어 씀)"], ["20명만 받아요.", "개 → 명"], ["20 명만 받아요.", "개 → 명(띄어 씀)"], ["스무 명만 받아요.", "개 → 명(한글)"], ["12:00에 열어요.", "월 → 시(12:00)"], ["3:00까지 열어요.", "일 → 시(3:00)"]] as const)
+    assert.notDeepEqual(newFacts(made, ten), [], `갈래가 다른 수(${why}): ${made}`);
+  for (const fine of ["오전 10시부터 열어요.", "열 시에 열어요.", "5퍼센트 할인해요.", "오 프로 할인해요.", "12월 3일까지예요.", "십이월 삼 일까지예요.", "한 조각 7,500원이에요.", "칠천오백 원이에요.", "하루 20개, 스무 개만 구워요.", "20 가지쯤 돼요.", "12/3 까지예요.", "7500", "스무 분께 드려요.", "10:00 에 열어요.", "10:00~ 열어요.", "오전 10 시에 열어요.", "5 % 할인해요.", "7,500 원이에요.", "12 월 3 일까지예요.", "20 개만 구워요."])
+    assert.deepEqual(newFacts(fine, ten), [], `갈래가 같거나 갈래를 알 수 없는 수: ${fine}`);
+  // 띄어 쓴 숫자 뒤의 말이 다른 낱말이면(표 NOT_COUNT) 갈래를 정하지 않는다 — '3 시그니처 메뉴'의 3은 시각이 아니다
+  for (const fine of ["3 시그니처 메뉴가 있어요.", "20 일본식 디저트예요.", "5 원두를 섞었어요.", "12 주방에서 구워요."]) assert.deepEqual(newFacts(fine, ten), [], `띄어 쓴 수 뒤의 다른 낱말: ${fine}`);
+  // 사람 수는 한 갈래다 — 2인 = 두 명 = 두 사람 = 두 분
+  const pair = knownFacts(ask({ title: "", body: "2인 세트 3만 원", footer: "", tags: [] }));
+  for (const fine of ["두 명이 먹어요.", "2명 세트예요.", "두 사람이 먹기 좋아요.", "두 분이 드시기 좋아요."]) assert.deepEqual(newFacts(fine, pair), [], `사람 수(바꿔 쓴 말): ${fine}`);
+  for (const made of ["2개 세트예요.", "2시에 열어요.", "2인분이에요."]) assert.notDeepEqual(newFacts(made, pair), [], `사람 수가 아닌 것: ${made}`);
+  // 전화번호 · 주소 · 계정 속의 숫자는 수가 아니다 — 통째로 따로 견준다(4차 독립 대조: 010-1234-5678 의 1234 로 '1234개 한정'이 나갔다)
+  const contact = knownFacts(ask({ title: "", body: "010-1234-5678로 예약해 주세요. cafe24.com 에서도 받아요. @cake_2024 3.5kg 케이크예요.", footer: "", tags: [] }));
+  for (const [made, part] of [["1234개만 구워요.", "1234"], ["5678원이에요.", "5678"], ["24시간 열어요.", "24"], ["2024원이에요.", "2024"], ["010개 구웠어요.", "010"]] as const)
+    assert.ok(newFacts(made, contact).some((fact) => fact.includes(part)), `연락처 속 숫자로 지어낸 수: ${made} → ${JSON.stringify(newFacts(made, contact))}`);
+  for (const fine of ["010-1234-5678로 전화 주세요.", "cafe24.com에서 주문해요.", "@cake_2024 로 오세요.", "3.5kg 케이크예요.", "3.5 kg 케이크예요."]) assert.deepEqual(newFacts(fine, contact), [], `원문에 있는 연락처 · 수: ${fine}`);
+  // 단위 없이 쓴 수는 어느 갈래와도 맞는다(사장님이 '4500'이라고만 적었을 때 '4,500원'이 걸리지 않게)
+  assert.deepEqual(newFacts("아메리카노 4,500원이에요. 10시에 열어요.", knownFacts(ask({ title: "", body: "아메리카노 4500. 10 오픈.", footer: "", tags: [] }))), []);
   // 요일은 값으로 견준다 — 범위(화~토)는 그 사이 날까지, 주말 = 토 · 일, 평일 = 월~금
   const week = knownFacts(ask({ title: "", body: "화~토 열어요. 일·월 휴무예요.", footer: "", tags: [] }));
   for (const fine of ["수요일에도 열어요.", "화요일부터 토요일까지 열어요.", "일요일과 월요일은 쉬어요.", "주말엔 토요일만 열어요.", "매주 월 휴무예요.", "(일) 휴무", "일월 휴무예요.", "목금토는 열어요.", "화부터 토까지 열어요."]) assert.deepEqual(newFacts(fine, week), [], `원문에 있는 요일: ${fine}`);
@@ -306,6 +387,10 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   assert.equal(kept.x.text, "직접 고친 글", "직접 고친 글은 다시 맞춰 써도 덮지 않는다");
   assert.deepEqual(kept.instagram, { title: "", text: "새 게시글", tags: ["딸기"], by: "ai", at: 9, from: "new" });
   assert.equal(mergeWritten(before, got, stamp, true).x.text, "새로 쓴 글", "그 곳을 말로 고쳐 달라고 했을 때만 바꾼다");
+  // 4차 독립 대조: 직접 고친 글을 말로 고쳐 달라고 한 뒤 답이 오기 전에 본문을 바꾸면, 옛 본문으로 쓴 답이 직접 고친 글을 덮고 곧 버려졌다 — 지금 본문(live)에서 나온 답만 직접 고친 글을 바꾼다
+  assert.equal(mergeWritten(before, got, stamp, true, "changed").x.text, "직접 고친 글", "말로 고쳐 달라고 한 뒤 본문이 바뀌었으면 직접 고친 글을 그대로 둔다");
+  assert.equal(mergeWritten(before, got, stamp, true, "changed").instagram.text, "새 게시글", "직접 고친 글이 아니면 그대로 받는다(낡은 글은 어차피 나가지 않는다)");
+  assert.equal(mergeWritten(before, got, stamp, true, "new").x.text, "새로 쓴 글", "본문이 그대로면 말로 고친 글로 바꾼다");
   assert.deepEqual(mergeWritten(undefined, { x: got.x }, stamp, false), { x: { ...got.x, by: "ai", at: 9, from: "new" } });
   assert.deepEqual(needsWrite(["instagram", "x", "threads"], before, "old"), ["threads"], "쓴 글이 있고 원문이 그대로면 다시 쓰지 않는다");
   assert.deepEqual(needsWrite(["instagram", "x", "threads"], before, "new"), ["instagram", "threads"], "원문이 바뀌면 'ai' 글만 다시 쓴다 — 직접 고친 글은 그대로");
@@ -367,7 +452,7 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   // 스스로 쓰기는 정해 둔 때에만, 직접 고친 글은 덮지 않는 길로
   assert.match(screen, /const targets = autoTargets\(\{ picked: ids, versions, mark, hasText, first: DEFAULT_POST_PLACES, editing: edit, failed: failed\.current \}\);/);
   assert.match(screen, /if \(working\.current\) \{ waiting\.current = true; return; \}/, "쓰는 중에 본문이 또 바뀌면 끝난 뒤 한 번 더 본다");
-  assert.match(screen, /mergeWritten\(before\.versions, answer\.versions, stamp, !!note\)/);
+  assert.match(screen, /mergeWritten\(before\.versions, answer\.versions, stamp, !!note, sourceMark\(\{ title: before\.title, body: before\.body, tags: before\.tags, footer \}\)\)/, "합칠 때의 본문으로 견준다(부를 때의 본문이 아니라)");
   assert.match(screen, /const made = handVersion\(place, start, draft,/);
   assert.match(screen, /addSample\(readVoice\(window\.localStorage\), place\.post\.form, made\.text\)/, "직접 고친 글은 본보기가 된다");
   assert.match(text, /<PlacePick [^>]*live=\{igCanSendHere\(ig\)\}[^\n]*onDone=\{\(\) => setRun\(/, "올릴 곳을 고르고 닫으면 맞춰 쓰기를 부른다");

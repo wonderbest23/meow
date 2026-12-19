@@ -166,9 +166,10 @@ export function noteFailed(before: { mark: string; ids: readonly string[] }, mar
   return { mark, ids: [...new Set([...kept, ...asked.filter((id) => !got.has(id))])] };
 }
 /** 받은 글을 저장본에 합친다 — force(그 곳을 말로 고쳐 달라고 한 것)가 아니면 사장님이 직접 고친 글은 덮지 않는다 */
-export function mergeWritten(before: Versions | undefined, got: Record<string, VersionText>, stamp: { at: number; from: string }, force: boolean): Versions {
+export function mergeWritten(before: Versions | undefined, got: Record<string, VersionText>, stamp: { at: number; from: string }, force: boolean, live: string = stamp.from): Versions {
   const next: Versions = { ...(before ?? {}) };
-  for (const [id, version] of Object.entries(got)) if (force || next[id]?.by !== "me") next[id] = { ...version, by: "ai", at: stamp.at, from: stamp.from };
+  // 직접 고친 글은 그 곳을 말로 고쳐 달라고 했고(force), 답이 지금 본문(live)에서 나온 것일 때만 바뀐다 — 답을 기다리는 사이 본문이 바뀌었으면 그 답은 곧 버려질 글이라 직접 고친 글을 그대로 둔다(쉬는 글로 남는다)
+  for (const [id, version] of Object.entries(got)) if (next[id]?.by !== "me" || force && stamp.from === live) next[id] = { ...version, by: "ai", at: stamp.at, from: stamp.from };
   return next;
 }
 /** 손으로 고친 글 — 제목 · 본문, 그리고 해시태그(tags 를 주면 그것으로 · 그 곳에 붙일 수까지만, 안 주면 그대로) */
