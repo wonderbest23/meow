@@ -6,7 +6,7 @@ import { AppButton } from "../../../../components/app-button";
 import { TalkSheet } from "../../../../components/talk-sheet";
 import { cleanPlaces, FIT_KEYS, fitPost, POST_PLACES, sumFits, sumKeys, type Fit, type Place } from "../../../../lib/channel/places";
 import { photoRatio, type ChannelPost } from "../../../../lib/channel/posts";
-import { placeShape } from "../../../../lib/channel/versions";
+import { liveVersion, placeShape, sourceMark } from "../../../../lib/channel/versions";
 import type { translator } from "../../../../lib/i18n";
 import styles from "./channel.module.css";
 
@@ -14,7 +14,7 @@ import styles from "./channel.module.css";
  * 올릴 곳 — 글 하나를 여러 곳에 맞춘다. 곳 · 규격 · 맞는지 보는 계산은 모두 lib/channel/places.ts 의 표에서 온다(이 화면은 그리기만 한다).
  * 글 화면에는 고른 곳만 한 줄 + 요약(고칠 곳은 곳마다 한 줄 · 나머지는 수로만 — sumFits · sumKeys)만 보인다. 곳 열두 개를 늘어놓지 않는다.
  * 고르기는 [바꾸기] 아래 시트에서: 누르면 바로 고른다(저장 단계 없음). 시트의 줄마다 그대로 맞는지 / 무엇을 고쳐야 하는지 / 규격을 못 찾아 말하지 않는지.
- * 맞는지는 곳마다 그 곳에 나가는 글로 잰다 — 맞춰 쓴 글이 있으면 그 글, 없으면 쓴 글 그대로(lib/channel/versions.ts placeShape). 시트를 닫으면 onDone 으로 알린다(글 화면이 그때 곳마다 맞춰 쓴다).
+ * 맞는지는 곳마다 그 곳에 나가는 글로 잰다 — 지금 본문에서 맞춰 쓴 글이 있으면 그 글, 없으면 쓴 글 그대로(lib/channel/versions.ts liveVersion · placeShape). 시트를 닫으면 onDone 으로 알린다(글 화면이 그때 곳마다 맞춰 쓴다).
  * 지금 앱이 대신 올리는 곳만, 그 올리기가 이 화면에 열려 있을 때만(live) '여기서 올려요' 묶음에 든다(규칙 시험 scripts/rule-channel-places.test.ts).
  */
 type Say = ReturnType<typeof translator>;
@@ -31,7 +31,8 @@ export function PlacePick({ say, post, caption, footer, live, change, onDone }: 
     // 한 곳은 늘 남는다
     return next.length ? { ...before, places: cleanPlaces(next) } : before;
   });
-  const rows = POST_PLACES.map((place) => ({ place, fit: fitPost(place.post, placeShape(place, base, post.versions?.[place.id], footer)) }));
+  const mark = sourceMark({ title: post.title, body: post.body, tags: post.tags, footer });
+  const rows = POST_PLACES.map((place) => ({ place, fit: fitPost(place.post, placeShape(place, base, liveVersion(post.versions, place.id, mark), footer)) }));
   const mine = rows.filter((row) => picked.includes(row.place.id)), sum = sumFits(mine);
   const rest = sumKeys(sum).map((item) => say(item.key, { n: item.n ?? 0 })).join(" · ");
   // 올리는 법 — 시트에서 곳을 이 말로 묶는다(곳마다 꼬리표를 달지 않는다)

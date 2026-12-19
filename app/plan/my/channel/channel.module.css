@@ -127,14 +127,14 @@
 .vsaid { margin: 6px 0 0; }
 .vlist { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .vcard { display: grid; gap: 6px; min-width: 0; padding: 14px 14px 6px; border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-soft); }
-.vcard[data-stale="true"] { border-style: dashed; }
+.vrest { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin: 0 -8px 0 0; padding-top: 2px; border-top: 1px solid var(--ui-hair); }
 .vhead { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .vcard p { margin: 0; }
 .vby { flex: none; margin-left: auto; color: var(--ui-sub); font-size: 12px; line-height: 18px; }
-.vcard[data-stale="true"] .vby { color: var(--ui-ink); font-weight: 600; }
 .vtitle { margin: 4px 0 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
-.vtext { margin: 0; max-height: 88px; overflow: hidden; color: var(--ui-ink); font: inherit; font-size: 15px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.vtext { margin: 0; max-height: 88px; overflow: hidden; color: var(--ui-ink); font: inherit; font-size: 15px; line-height: 22px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .vtext[data-wide="true"] { max-height: none; }
+.vtag { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
 .vacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 4px; min-width: 0; margin: 0 -8px; }
 .vact { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ui-ink); font: inherit; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .vact:disabled { color: var(--ui-faint); cursor: default; }

@@ -116,6 +116,30 @@ export function addStyle(voice: Voice, note: string): Voice {
   return next.length > STYLE_MAX ? voice : { ...voice, style: next };
 }
 
+/* ---------- 지금 글 · 나가는 글 ---------- */
+/**
+ * 지금 본문에서 나온 글인가 — 본문 · 제목 · 해시태그 · 늘 붙는 안내를 고친 뒤에는 그 전 글이 나가지 않는다(누가 썼든).
+ * 화면은 저장본의 곳별 글을 바로 읽지 않고 이 길로만 읽는다(규칙 시험 scripts/rule-channel-adapt.test.ts 8).
+ */
+export function liveVersion(versions: Versions | undefined, id: string, mark: string): PlaceVersion | undefined {
+  const version = versions?.[id];
+  return version && version.from === mark ? version : undefined;
+}
+/** 쉬는 글 — 본문을 고치기 전에 사장님이 직접 고친 글. 지우지 않고 두었다가 사장님이 되살린다(AI 가 쓴 옛 글은 다시 쓰면 되므로 쉬는 글이 아니다) */
+export function restingVersion(versions: Versions | undefined, id: string, mark: string): PlaceVersion | undefined {
+  const version = versions?.[id];
+  return version && version.by === "me" && version.from !== mark ? version : undefined;
+}
+/** 쉬는 글을 지금 본문의 글로 삼는다 */
+export function reviveVersion(version: PlaceVersion, stamp: { at: number; from: string }): PlaceVersion {
+  return { ...version, at: stamp.at, from: stamp.from };
+}
+/** 그 곳에 나가는 글 — 고른 곳이고 지금 본문에서 나온 글이 있으면 그 글, 아니면 쓴 글 그대로. 카드 · 복사 · 인스타그램에 보내는 글이 모두 이 값이다 */
+export function outgoingText(place: PostPlace | undefined, picked: readonly string[], versions: Versions | undefined, mark: string, footer: string, caption: string): string {
+  const version = place && picked.includes(place.id) ? liveVersion(versions, place.id, mark) : undefined;
+  return place && version ? versionText(place, version, footer) : caption;
+}
+
 /* ---------- 다시 쓸 곳 · 받은 글 합치기 ---------- */
 /** 다시 맞춰 쓸 곳 — 아직 안 쓴 곳과, 원문이 바뀐 뒤 그대로인 'ai' 글. 사장님이 직접 고친 글('me')은 건드리지 않는다 */
 export function needsWrite(picked: readonly string[], versions: Versions, mark: string): string[] {
@@ -128,14 +152,27 @@ export function needsWrite(picked: readonly string[], versions: Versions, mark: 
 export function shouldAutoWrite(need: readonly string[], versions: Versions, hasText: boolean, first: readonly string[]): boolean {
   return hasText && (need.some((id) => !first.includes(id)) || need.some((id) => !!versions[id]));
 }
+/**
+ * 스스로 맞춰 쓸 곳(없으면 빈 줄) — 헛돌지 않게: 고치는 중인 곳(editing)은 건드리지 않고(쓰던 글이 사라지지 않게),
+ * 같은 본문으로 방금 못 쓴 곳(failed)은 본문이 바뀔 때까지 다시 부르지 않는다. 사장님이 단추를 누른 때는 이 길을 거치지 않는다.
+ */
+export function autoTargets(now: { picked: readonly string[]; versions: Versions; mark: string; hasText: boolean; first: readonly string[]; editing: string; failed: { mark: string; ids: readonly string[] } }): string[] {
+  const need = needsWrite(now.picked, now.versions, now.mark).filter((id) => id !== now.editing && !(now.failed.mark === now.mark && now.failed.ids.includes(id)));
+  return shouldAutoWrite(need, now.versions, now.hasText, now.first) ? need : [];
+}
+/** 못 쓴 곳 적기 — 같은 본문에서 못 쓴 곳은 쌓이고(다른 곳을 잘 썼다고 지워지지 않는다), 이번에 쓴 곳은 빠진다. 본문이 바뀌면 새로 적는다 */
+export function noteFailed(before: { mark: string; ids: readonly string[] }, mark: string, asked: readonly string[], got: ReadonlySet<string>): { mark: string; ids: string[] } {
+  const kept = before.mark === mark ? before.ids.filter((id) => !got.has(id)) : [];
+  return { mark, ids: [...new Set([...kept, ...asked.filter((id) => !got.has(id))])] };
+}
 /** 받은 글을 저장본에 합친다 — force(그 곳을 말로 고쳐 달라고 한 것)가 아니면 사장님이 직접 고친 글은 덮지 않는다 */
 export function mergeWritten(before: Versions | undefined, got: Record<string, VersionText>, stamp: { at: number; from: string }, force: boolean): Versions {
   const next: Versions = { ...(before ?? {}) };
   for (const [id, version] of Object.entries(got)) if (force || next[id]?.by !== "me") next[id] = { ...version, by: "ai", at: stamp.at, from: stamp.from };
   return next;
 }
-/** 손으로 고친 글 — 해시태그는 그대로 두고 제목 · 본문만 바꾼다 */
-export function handVersion(place: PostPlace, start: VersionText, edit: { title: string; text: string }, stamp: { at: number; from: string }): PlaceVersion | null {
-  const clean = cleanVersionText(place, { title: edit.title, text: edit.text, tags: start.tags });
+/** 손으로 고친 글 — 제목 · 본문, 그리고 해시태그(tags 를 주면 그것으로 · 그 곳에 붙일 수까지만, 안 주면 그대로) */
+export function handVersion(place: PostPlace, start: VersionText, edit: { title: string; text: string; tags?: readonly string[] }, stamp: { at: number; from: string }): PlaceVersion | null {
+  const clean = cleanVersionText(place, { title: edit.title, text: edit.text, tags: edit.tags ?? start.tags });
   return clean ? { ...clean, by: "me", at: stamp.at, from: stamp.from } : null;
 }

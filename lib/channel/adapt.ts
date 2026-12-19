@@ -28,7 +28,9 @@ export const adaptAskSchema = z.object({
   style: z.string().max(STYLE_MAX).optional(),
   samples: z.array(z.object({ form: oneOf(POST_FORMS.map((form) => form.id)), text: z.string().min(1).max(SAMPLE_MAX) }).strict()).max(SAMPLES_MAX).optional(),
   current: z.record(z.string(), z.object({ title: z.string().max(VERSION_TITLE_MAX), text: z.string().min(1).max(VERSION_TEXT_MAX) }).strict()).optional(),
-}).strict().refine((ask) => !!(ask.body.trim() || ask.title.trim()));
+}).strict().refine((ask) => !!(ask.body.trim() || ask.title.trim()))
+  // 지금 글(current)은 부탁한 곳의 것만 — 부탁과 상관없는 글이 '사장님이 준 사실'에 섞이지 않게
+  .refine((ask) => Object.keys(ask.current ?? {}).every((id) => ask.places.includes(id)));
 export type AdaptAsk = z.infer<typeof adaptAskSchema>;
 
 export const adaptPlaces = (ids: readonly string[]): PostPlace[] => POST_PLACES.filter((place) => ids.includes(place.id));
@@ -104,19 +106,119 @@ export function readAnswer(raw: unknown, places: readonly PostPlace[]): Map<stri
 }
 
 /* ---------- 지어낸 사실 ---------- */
-const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
-const numbersIn = (text: string) => (text.match(NUMBER) ?? []).map((value) => value.replace(/,/g, ""));
-const LINK = /(?:https?:\/\/|www\.)[^\s]+|[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:\/[^\s]*)?|@[a-z0-9_.]{2,}/gi;
-export type Known = { numbers: Set<string>; text: string };
-/** 사장님이 준 사실 — 원문 · 늘 붙는 안내 · 해시태그 · 고칠 말 · 글투 · 지금 글. 본보기(samples)는 사실이 아니다(예전 글의 값이 새 글에 섞이지 않게) */
-export function knownFacts(ask: AdaptAsk): Known {
-  const text = [ask.title, ask.body, ask.footer, ask.tags.join(" "), ask.note ?? "", ask.style ?? "", ...Object.values(ask.current ?? {}).flatMap((row) => [row.title, row.text])].join("\n");
-  return { numbers: new Set(numbersIn(text)), text: text.toLowerCase() };
+// 수는 어떤 꼴로 쓰든 값으로 읽어 견준다 — 아라비아 숫자(전각 포함) · 숫자+단위(1만 · 2만5천) · 한자어 수(이십 · 칠천오백) · 고유어 수(열두 · 스물네) · 날과 달(사흘 · 시월).
+// 값이 원문에 있으면 꼴이 달라도 통과하고(20개 = 스무 개), 없으면 지어낸 것이다. 흔한 말과 겹치는 꼴(오일 · 육회 · 사회 · 만일 · 이 분)은 수로 보지 않는다 — 아래 '붙여 써도 되는 세는 말' 표가 가른다.
+const flat = (text: string) => text.normalize("NFKC");
+type Seen = { key: string | null; show: string };   // key = 견줄 값(없으면 글자 그대로 견준다) · show = 글에 적힌 꼴(AI 에게 돌려주는 말)
+const UNIT: Record<string, number> = { 십: 10, 백: 100, 천: 1000, 만: 10000, 억: 100000000 };
+const unitValue = (unit: string) => [...unit].reduce((value, ch) => value * UNIT[ch], 1);   // 천만 = 1000 × 10000
+const NUM = String.raw`\p{Nd}[\p{Nd},]*(?:\.\p{Nd}+)?`, BIG = String.raw`(?:[십백천]?[만억]|[십백천])`;
+// 숫자 뒤에 바로 붙은 단위까지가 한 값이다: 3천 → 3000 · 2만 5천 → 25000 (3개가 3만 원이 되지 않게)
+const AMOUNT = new RegExp(String.raw`(${NUM})(?:(${BIG})((?:\s?${NUM}${BIG})*))?`, "gu"), AMOUNT_PART = new RegExp(String.raw`(${NUM})(${BIG})`, "gu");
+function digitsIn(text: string): Seen[] {
+  return [...flat(text).matchAll(AMOUNT)].map((found) => {
+    const bare = found[1].replace(/,/g, ""), show = found[0].replace(/[\s,]/g, "");
+    if (!found[2]) return { key: bare, show: bare };
+    let total = Number(bare) * unitValue(found[2]);
+    for (const part of found[3].matchAll(AMOUNT_PART)) total += Number(part[1].replace(/,/g, "")) * unitValue(part[2]);
+    const whole = Math.round(total);
+    return { key: Number.isFinite(total) ? String(Math.abs(total - whole) < 1e-6 ? whole : total) : show, show };
+  });
 }
-/** 원문에 없는 숫자 · 주소 · 계정 — 값 · 날짜 · 전화번호 · 링크를 지어냈다는 뜻이다 */
+const SINO_DIGIT: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+/** 한자어 수를 값으로 — 자리 차례가 틀리면(이사 · 일이 · 십백) 수가 아니다 */
+export function sinoValue(word: string): number | null {
+  let total = 0, section = 0, digit = 0, small = Infinity, big = Infinity;
+  for (const ch of word) {
+    if (ch in SINO_DIGIT) { if (digit) return null; digit = SINO_DIGIT[ch]; continue; }
+    const unit = UNIT[ch];
+    if (!unit) return null;
+    if (unit < 10000) { if (unit >= small) return null; section += (digit || 1) * unit; small = unit; }
+    else { if (unit >= big) return null; total += ((section + digit) || 1) * unit; section = 0; small = Infinity; big = unit; }
+    digit = 0;
+  }
+  return (total + section + digit) || null;
+}
+// 세는 말 뒤 — 낱말이 거기서 끝나거나 조사 · 접미사가 올 때만 수다(만년'필' · 천일'염' · 만개'한' · 사 주'세요'는 아니다)
+const NEXT_OK = /^(?:[^가-힣]|$|간|쯤|째|부터|까지|에|의|은|는|이|가|을|를|도|만|동안|전|후|뒤|안|내|마다|씩|짜리|으로|로|과|와|나|밖|뿐|입|예|인|면|차|권|경|보다|당|정도|미만|치|랑)/;
+const NEXT_WEEK = /^(?:[^가-힣]|$|간|일|년|차|째|동안|쯤|에|의|마다)/;   // '주'는 '사 주면 · 사 주는'과 겹쳐 더 좁게
+const nextOk = (rest: string, counter: string) => (counter === "주" ? NEXT_WEEK : NEXT_OK).test(rest);
+const tooBig = (value: number, counter: string) => counter === "시" && value > 24 || counter === "월" && value > 12;   // 이천'시' · 사천'시'
+// 한자어 수 뒤의 세는 말. SAFE 는 한 글자 수에 붙여 써도 다른 낱말이 되지 않는 것, MONEY 는 단위 수(십 · 백 · 천 · 만 · 억)에 붙여 쓰는 것, 나머지는 한 글자 수라면 띄어 썼을 때만(오일 · 육회 · 사회 · 구분 · 만일 · 일시)
+const S_COUNT = "퍼센트|프로|%|개월|주년|주간|주일|시간|인분|년|층|원|개|명|월|일|시|분|초|주|회|번|호|인|세|배|위|박";
+const S_SAFE = new Set(["퍼센트", "프로", "%", "개월", "주년", "주간", "주일", "시간", "인분", "년", "층"]), S_MONEY = new Set(["원", "개", "명"]);
+const SINO = new RegExp(String.raw`(?<![가-힣\p{Nd}])(수|몇)?((?:[일이삼사오육칠팔구십백천]*[만억]\s)?[일이삼사오육칠팔구십백천만억]+)(여)?(\s?)(${S_COUNT})`, "gu");
+const SINO_RANGE = /^(?:이삼|삼사|사오|오륙|육칠|칠팔|팔구)[십백천만]?$/;
+function sinoIn(text: string): Seen[] {
+  const out: Seen[] = [];
+  for (const found of text.matchAll(SINO)) {
+    const [whole, vague, raw, , gap, counter] = found, word = raw.replace(/\s/g, ""), show = whole.replace(/\s/g, "");
+    if (!nextOk(text.slice(found.index + whole.length), counter)) continue;
+    if (vague) { if (/^[십백천만억]+$/.test(word)) out.push({ key: null, show }); continue; }   // 수십 · 수백 · 몇천
+    if (SINO_RANGE.test(word)) { out.push({ key: null, show }); continue; }                     // 이삼 일 · 사오십 명
+    const value = sinoValue(word);
+    if (value === null || tooBig(value, counter)) continue;
+    if (word.length === 1) {
+      if (word === "이") continue;                                                              // '이 분 · 이 일 · 이번'의 이
+      if (!gap && !S_SAFE.has(counter) && !(word in UNIT && S_MONEY.has(counter))) continue;
+    }
+    out.push({ key: String(value), show });
+  }
+  return out;
+}
+const N_TENS: Record<string, number> = { 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 };
+const N_ONES: Record<string, number> = { 한: 1, 두: 2, 세: 3, 석: 3, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9 };
+const N_RANGE = "한두|두세|두어|서너|두서너|네다섯|너덧|너댓|대여섯|예닐곱|일고여덟|여남은";
+// 고유어 수 뒤의 세는 말. N_APART 는 한 글자 수(두 · 세 · 네 · 열)라면 띄어 썼을 때만(세대 · 세배 · 열대 · 두통 · 두주)
+const N_COUNT = "시간|가지|조각|상자|세트|종류|마리|그릇|접시|군데|사람|차례|박스|개월|개|명|분|잔|병|장|곳|번|시|살|팩|달|끼|권|컵|알|줄|판|쪽|주|해|배|대|통";
+const N_APART = new Set(["주", "해", "배", "대", "통"]), ONE_TIME = new Set(["시", "시간", "달"]);
+const NATIVE = new RegExp(String.raw`(?<![가-힣])(?:(${N_RANGE})|(${Object.keys(N_TENS).join("|")})\s?(${Object.keys(N_ONES).join("|")})|(${[...Object.keys(N_TENS), ...Object.keys(N_ONES)].join("|")}))(\s?)(${N_COUNT})`, "gu");
+function nativeIn(text: string): Seen[] {
+  const out: Seen[] = [];
+  for (const found of text.matchAll(NATIVE)) {
+    const [whole, range, tens, ones, single, gap, counter] = found, show = whole.replace(/\s/g, "");
+    if (!nextOk(text.slice(found.index + whole.length), counter)) continue;
+    if (range) { out.push({ key: null, show }); continue; }                                     // 두세 개 · 서너 명
+    if (single === "한" && !(gap && ONE_TIME.has(counter))) continue;                           // '한 번 · 한 잔 · 한 분'은 흔한 말 — 때를 말할 때만(한 시 · 한 시간 · 한 달)
+    if (single && single.length === 1 && !gap && N_APART.has(counter)) continue;
+    const value = single ? N_TENS[single] ?? N_ONES[single] : N_TENS[tens] + N_ONES[ones];
+    if (!tooBig(value, counter)) out.push({ key: String(value), show });
+  }
+  return out;
+}
+// 날 수 · 달 이름 · 때 · 값을 깎는 말 — 값이 있으면 값으로, 없으면 글자 그대로 견준다. '이월'은 '이월 상품'과 겹쳐 뺀다
+const NAMED: Record<string, number | null> = { 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 엿새: 6, 열흘: 10, 보름: 15, 일월: 1, 삼월: 3, 사월: 4, 오월: 5, 유월: 6, 칠월: 7, 팔월: 8, 구월: 9, 시월: 10, 정오: null, 자정: null, 반값: null, 절반: null };
+const NAMED_WORD = new RegExp(String.raw`(?<![가-힣])(${Object.keys(NAMED).join("|")})`, "g");
+function namedIn(text: string): Seen[] {
+  return [...text.matchAll(NAMED_WORD)].filter((found) => NEXT_OK.test(text.slice(found.index + found[0].length))).map((found) => ({ key: NAMED[found[1]] === null ? null : String(NAMED[found[1]]), show: found[1] }));
+}
+const wordsIn = (text: string): Seen[] => { const plain = flat(text); return [...sinoIn(plain), ...nativeIn(plain), ...namedIn(plain)]; };
+// 전화번호처럼 숫자 묶음이 이어진 것 — 묶음 하나하나가 원문에 있어도 순서가 다르면 다른 번호다
+const PHONE = /\p{Nd}{2,4}[-.\s]\p{Nd}{3,4}[-.\s]\p{Nd}{4}/gu;
+const phonesIn = (text: string) => (flat(text).match(PHONE) ?? []).map((value) => value.replace(/\P{Nd}/gu, ""));
+// 주소 · 계정 — 한글 주소(가게.한국 · 오늘가게.com)도. 원문의 것과 통째로 같아야 한다(@ca 는 @cafe_x 가 아니다)
+const LINK = /(?:https?:\/\/|www\.)[^\s]+|[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:\/[^\s]*)?|[가-힣a-z0-9][가-힣a-z0-9-]*\.(?:com|net|org|kr|io|me|shop|store|site|app|한국)(?![가-힣a-z0-9])(?:\/[^\s]*)?|@[a-z0-9_.]{2,}/gi;
+const linkKey = (value: string) => value.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[.,!?)\]'"]+$/, "").replace(/\/$/, "");
+const linksIn = (text: string) => (flat(text).match(LINK) ?? []).filter((value) => !/^[\d.,]+$/.test(value)).map(linkKey).filter(Boolean);
+// 약속하는 말 — 값을 깎아 주거나 거저 준다는 말은 사장님이 쓴 말일 때만 나간다
+const PROMISE = /무료|공짜|할인|세일|특가|증정|사은품|쿠폰|적립|환불|무이자|최저가|연중무휴|보장/g;
+const promisesIn = (text: string) => flat(text).match(PROMISE) ?? [];
+export type Known = { numbers: Set<string>; phones: Set<string>; links: Set<string>; text: string };
+/** 사장님이 준 사실 — 원문 · 늘 붙는 안내 · 해시태그 · 고칠 말 · 지금 글. 글투(style)와 본보기(samples)는 말씨일 뿐 사실이 아니다(예전 글 · 예전 부탁의 값이 새 글에 섞이지 않게) */
+export function knownFacts(ask: AdaptAsk): Known {
+  const text = [ask.title, ask.body, ask.footer, ask.tags.join(" "), ask.note ?? "", ...Object.values(ask.current ?? {}).flatMap((row) => [row.title, row.text])].join("\n");
+  const numbers = [...digitsIn(text), ...wordsIn(text)].flatMap((seen) => seen.key === null ? [] : [seen.key]);
+  return { numbers: new Set(numbers), phones: new Set(phonesIn(text)), links: new Set(linksIn(text)), text: flat(text).toLowerCase().replace(/\s/g, "") };
+}
+/** 원문에 없는 수(어떤 꼴이든) · 전화번호 · 주소 · 계정 · 약속하는 말 — 값 · 날짜 · 연락처 · 링크 · 혜택을 지어냈다는 뜻이다 */
 export function newFacts(text: string, known: Known): string[] {
-  const links = (text.match(LINK) ?? []).filter((value) => !/^[\d.,]+$/.test(value) && !known.text.includes(value.toLowerCase().replace(/[.,!?)]+$/, "")));
-  return [...new Set([...numbersIn(text).filter((value) => !known.numbers.has(value)), ...links])];
+  return [...new Set([
+    ...digitsIn(text).filter((seen) => !known.numbers.has(seen.key ?? "")).map((seen) => seen.key ?? seen.show),
+    ...wordsIn(text).filter((seen) => !(seen.key !== null && known.numbers.has(seen.key)) && !known.text.includes(seen.show)).map((seen) => seen.show),
+    ...phonesIn(text).filter((value) => !known.phones.has(value)),
+    ...linksIn(text).filter((value) => !known.links.has(value)),
+    ...promisesIn(text).filter((value) => !known.text.includes(value)),
+  ])];
 }
 
 const sentencesOf = (line: string) => line.split(/(?<=[.!?…])\s+/).filter(Boolean);
@@ -160,6 +262,11 @@ export function findProblems(ask: AdaptAsk, places: readonly PostPlace[], answer
   return out;
 }
 
+/** 제목을 그 길이로 줄인다 — 낱말 가운데를 자르지 않는다(7,500원이 7,5 가 되지 않게). 띄어쓰기가 없는 한 낱말이면 그 자리에서 자른다 */
+export function cutTitle(title: string, length: number): string {
+  const cut = title.slice(0, length);
+  return (/\S$/.test(cut) && /^\S/.test(title.slice(length)) ? cut.replace(/\S+$/, "").trim() : "") || cut.trim();
+}
 export type Fixed = "phrase" | "facts" | "tags" | "trim" | "title";
 export type Settled = { versions: Record<string, VersionText>; failed: string[]; fixed: Array<{ place: string; what: Fixed }> };
 /** 코드가 지킨다 — 금지 표현 · 지어낸 사실 · 길이. 고치고도 글이 남지 않은 곳은 failed 로 돌려준다(빈 글을 맞춰 쓴 글이라고 내보내지 않는다) */
@@ -175,12 +282,16 @@ export function settle(ask: AdaptAsk, places: readonly PostPlace[], answer: Read
     version.text = text; version.title = title;
     // 2) 지어낸 사실 — 원문에 없는 숫자 · 주소가 든 문장은 뺀다. 제목 · 해시태그에 들었으면 그것을 버린다
     if (newFacts(version.text, known).length) { version.text = dropSentences(version.text, (sentence) => newFacts(sentence, known).length > 0); note("facts"); }
+    // 문장을 빼고도 남았으면(문장을 넘어 이어진 번호 따위) 이 곳은 못 쓴 것이다 — 남긴 채 내보내지 않는다
+    if (newFacts(version.text, known).length) { out.failed.push(place.id); continue; }
     if (version.title && newFacts(version.title, known).length) { version.title = ""; note("facts"); }
     if (version.tags.some((tag) => newFacts(tag, known).length)) { version.tags = version.tags.filter((tag) => !newFacts(tag, known).length); note("facts"); }
-    // 3) 길이 — 제목은 한도에서 자른다. 해시태그 수가 넘으면 해시태그를 던다. 본문이 넘으면 끝 문장부터 빼되(두 문장까지), 그래도 넘으면 해시태그를 덜고, 마지막에 한 문장만 남긴다
+    // 3) 제목 칸이 있는 곳인데 제목이 비었으면 사장님이 쓴 제목으로 — 길이 검사보다 먼저(채운 제목도 한도 안으로)
+    if (place.post.title && !version.title.trim() && ask.title.trim()) version.title = ask.title.trim();
+    // 4) 길이 — 제목은 한도에서 자른다. 해시태그 수가 넘으면 해시태그를 던다. 본문이 넘으면 끝 문장부터 빼되(두 문장까지), 그래도 넘으면 해시태그를 덜고, 마지막에 한 문장만 남긴다
     for (let turn = 0; turn < 400; turn++) {
       const issues = textIssues(place, version, ask.footer), long = issues.find(isTitleOver);
-      if (long) { version.title = version.title.slice(0, Math.max(0, version.title.length - Math.max(1, long.n))).trim(); note("title"); continue; }
+      if (long) { version.title = cutTitle(version.title, Math.max(0, version.title.length - Math.max(1, long.n))); note("title"); continue; }
       if (issues.some((issue) => issue.code.startsWith("tags.")) && version.tags.length) { version.tags = version.tags.slice(0, -1); note("tags"); continue; }
       if (!issues.some(isOver)) break;
       const count = version.text.split("\n").flatMap(sentencesOf).length;
@@ -189,10 +300,10 @@ export function settle(ask: AdaptAsk, places: readonly PostPlace[], answer: Read
       if (shorter === version.text) break;
       version.text = shorter; note("trim");
     }
-    // 4) 제목 칸이 있는 곳인데 제목이 비었으면 사장님이 쓴 제목으로
-    if (place.post.title && !version.title.trim() && ask.title.trim()) version.title = ask.title.trim();
+    // 5) 마지막으로 한 번 더 — 고치는 사이에 값이 달라졌으면 그 제목은 버리고, 그래도 남으면 못 쓴 것으로 돌린다(지어낸 사실이 든 글은 어떤 길로도 나가지 않는다)
+    if (version.title && newFacts(version.title, known).length) { version.title = ""; note("facts"); }
     const clean = cleanVersionText(place, version);
-    if (clean) out.versions[place.id] = clean; else out.failed.push(place.id);
+    if (clean && !newFacts([clean.title, clean.text, ...clean.tags].join("\n\n"), known).length) out.versions[place.id] = clean; else out.failed.push(place.id);
   }
   return out;
 }

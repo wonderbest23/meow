@@ -10,7 +10,7 @@ import { deletePhoto, getPhoto } from "../../../../lib/channel/photo-db";
 import { cleanPlaces, POST_PLACES } from "../../../../lib/channel/places";
 import { CAPTION_MAX, CHANNEL_HREF, cleanTags, cutText, FOOTER_MAX, kindLabel, newPost, photoFileLabel, POST_KINDS, postCaption, postHref, readFooter, readPosts, removePost, saveFooter, savePost, slotInputValue, slotLabel, TAG_MAX, type ChannelPost, type PostKindId } from "../../../../lib/channel/posts";
 import { exportPhoto, openPhoto } from "../../../../lib/channel/render";
-import { versionText } from "../../../../lib/channel/versions";
+import { outgoingText, sourceMark } from "../../../../lib/channel/versions";
 import { translator } from "../../../../lib/i18n";
 import { useLocale } from "../../../../lib/i18n/client";
 import { nativePlatform } from "../../../../lib/native-app";
@@ -120,8 +120,9 @@ function TextStep({ say, ig, reload, post, footer, change, onGone }: { say: Say;
   // 올리기 단추가 이 화면에 있는가 — 있으면 그것이 주 단추이고, 사진 저장 · 글 복사는 직접 올리는 곳을 위한 둘째 단추다
   const canSend = igCanSendHere(ig);
   const pickedIds = cleanPlaces(post.places), picked = POST_PLACES.filter((place) => pickedIds.includes(place.id)), hand = picked.filter((place) => !(place.ready.post && canSend)).length;
-  /** 그 곳에 나가는 글 — 맞춰 쓴 글이 있으면 그 글, 없으면 쓴 글 그대로 */
-  const outText = (place: (typeof POST_PLACES)[number] | undefined) => { const version = place ? post.versions?.[place.id] : undefined; return place && version ? versionText(place, version, footer) : caption; };
+  /** 그 곳에 나가는 글 — 고른 곳이고 지금 본문에서 나온 글이 있으면 그 글, 아니면 쓴 글 그대로(본문을 고친 뒤의 옛 글은 나가지 않는다) */
+  const mark = sourceMark({ title: post.title, body: post.body, tags: post.tags, footer });
+  const outText = (place: (typeof POST_PLACES)[number] | undefined) => outgoingText(place, pickedIds, post.versions, mark, footer, caption);
   // 인스타그램에 보내는 글 — 카드에 보이는 글과 같다(한도는 한 번 더 지킨다)
   const igCaption = cutText(outText(POST_PLACES.find((place) => place.connection === "instagram")), CAPTION_MAX);
 

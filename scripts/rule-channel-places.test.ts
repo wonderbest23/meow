@@ -128,7 +128,7 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   }
   assert.match(read("app/plan/my/channel/Instagram.tsx"), /data-ig-send=\{sent \? sent\.state : loginFirst \? "login" : "ready"\}/, "올리기 단추가 있는 칸은 login · ready 뿐");
   // 해시태그는 글 전체에서 센다 — 글마다 붙는 안내 글에 적은 것도. 곳마다 그 곳에 나가는 글 전체로 잰다(맞춰 쓴 글이 있으면 그 글 + 늘 붙는 안내 + 붙인 해시태그 — lib/channel/versions.ts placeShape)
-  assert.match(pick, /fitPost\(place\.post, placeShape\(place, base, post\.versions\?\.\[place\.id\], footer\)\)/);
+  assert.match(pick, /fitPost\(place\.post, placeShape\(place, base, liveVersion\(post\.versions, place\.id, mark\), footer\)\)/);
   assert.match(pick, /const base = \{ title: post\.title, caption, photos: post\.photos\.length, ratio: photoRatio\(post\.ratio\)\.ratio \}/);
   {
     const base = { title: "", caption: "새 메뉴 #딸기\n\n영업 11시 #카페", photos: 0, ratio: 1 }, ig = POST_PLACES.find((place) => place.id === "instagram")!;
