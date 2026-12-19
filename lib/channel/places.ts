@@ -180,13 +180,18 @@ export function cleanPlaces(value: unknown): string[] {
 }
 
 /** 글자 수 — weighted 면 X 의 세는 법: 라틴 글자 · 일반 문장부호(U+0000~10FF · 2000~200D · 2010~201F · 2032~2037)는 1, 그 밖(한글 · 한자 · 가나 · 그림 글자 · 베트남어 일부)은 2. 주소(http…)는 길이와 상관없이 23 */
-const LINK = /https?:\/\/\S+/g;
-/** 글에 든 해시태그 수 — 글마다 붙는 안내 글에 적은 것도 센다(곳은 글 전체를 본다) */
-export const countTags = (text: string) => (text.match(/(?:^|[^\p{L}\p{N}_#])#[\p{L}\p{N}_]+/gu) ?? []).length;
+/*
+ * 셈은 모자라게 세지 않는다 — 곳마다 읽는 법이 조금씩 달라, 애매하면 많은 쪽으로 센다('그대로 맞아요'가 틀리는 것보다 '한 번 봐 주세요'가 낫다).
+ * 주소: http 로 시작하지 않는 것(oneulstart.com/…)도 주소로 본다. 주소 글자는 영문 · 숫자 · 기호까지만 — 바로 뒤에 붙은 한글은 주소가 아니다.
+ */
+const LINK = /(?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?::\d+)?(?:[/?#][\x21-\x7e]*)?/gi;
+/** 글에 든 해시태그 수 — 글마다 붙는 안내 글에 적은 것도 센다(곳은 글 전체를 본다). 붙여 쓴 것(#a#b) · 글자 뒤에 붙은 것 · 전각 ＃ 도 센다. 주소 안의 # 은 아니다 */
+export const countTags = (text: string) => (text.replace(LINK, " ").match(/[#＃][\p{L}\p{N}_]/gu) ?? []).length;
 export function countText(text: string, weighted: boolean): number {
   if (!weighted) return [...text].length;
   let count = (text.match(LINK) ?? []).length * 23;
   for (const char of text.replace(LINK, "")) {
+    // (주소는 위에서 23씩 셌다)
     const code = char.codePointAt(0) ?? 0;
     const light = code <= 0x10ff || code >= 0x2000 && code <= 0x200d || code >= 0x2010 && code <= 0x201f || code >= 0x2032 && code <= 0x2037;
     count += light ? 1 : 2;
