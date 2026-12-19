@@ -5,6 +5,7 @@ import { AGENT_CONNECTIONS } from "../lib/agent/connections";
 import { AUTO_REPLY_NEVER, canForward, cleanLineSetup, DEFAULT_LINE_SETUP, LINE_KEEP_DAYS_MAX } from "../lib/channel/lines";
 import { igCanSendHere, igSendStage } from "../lib/channel/instagram-view";
 import { cleanPlaces, countTags, countLow, countText, span, DEFAULT_POST_PLACES, FIT_KEYS, findPlace, fitPost, inboxByKind, inboxSum, KIND_KEYS, PLACES, POST_PLACES, REPLY_KINDS, replyKind, sumFits, sumKeys, type PostShape } from "../lib/channel/places";
+import { placeShape } from "../lib/channel/versions";
 import { CAPTION_MAX, composeCaption, newPost, PHOTO_MAX, PHOTO_RATIOS, readPosts, TAG_MAX, CHANNEL_KEY } from "../lib/channel/posts";
 import { CATALOGS, t } from "../lib/i18n";
 
@@ -126,8 +127,14 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
     assert.equal(igCanSendHere(ig), stage === "login" || stage === "ready", `${via} ${ready} ${JSON.stringify(account)}`);
   }
   assert.match(read("app/plan/my/channel/Instagram.tsx"), /data-ig-send=\{sent \? sent\.state : loginFirst \? "login" : "ready"\}/, "올리기 단추가 있는 칸은 login · ready 뿐");
-  // 해시태그는 글 전체에서 센다 — 글마다 붙는 안내 글에 적은 것도
-  assert.match(pick, /tags: countTags\(caption\)/);
+  // 해시태그는 글 전체에서 센다 — 글마다 붙는 안내 글에 적은 것도. 곳마다 그 곳에 나가는 글 전체로 잰다(맞춰 쓴 글이 있으면 그 글 + 늘 붙는 안내 + 붙인 해시태그 — lib/channel/versions.ts placeShape)
+  assert.match(pick, /fitPost\(place\.post, placeShape\(place, base, post\.versions\?\.\[place\.id\], footer\)\)/);
+  assert.match(pick, /const base = \{ title: post\.title, caption, photos: post\.photos\.length, ratio: photoRatio\(post\.ratio\)\.ratio \}/);
+  {
+    const base = { title: "", caption: "새 메뉴 #딸기\n\n영업 11시 #카페", photos: 0, ratio: 1 }, ig = POST_PLACES.find((place) => place.id === "instagram")!;
+    assert.deepEqual(placeShape(ig, base, undefined, "영업 11시 #카페"), { title: "", text: base.caption, tags: 2, photos: 0, ratio: 1 }, "쓴 글 그대로: 안내 글에 적은 것도 센다");
+    assert.equal(placeShape(ig, base, { title: "", text: "새 메뉴예요", tags: ["딸기", "빵"] }, "영업 11시 #카페").tags, 3, "맞춰 쓴 글: 붙인 해시태그 + 안내 글에 적은 것");
+  }
   // '그대로 맞아요'는 우리가 대신 올리는 곳에만 — 손으로 올리는 곳은 '알려진 규격 안'
   assert.match(pick, /fit\.state === "fit" \? say\(ours \? "channel\.fit\.ok" : "channel\.fit\.okByHand"\)/); assert.match(pick, /fitLine\(say, fit, place\.ready\.post\)/);
   assert.equal(countTags("딸기 #성수동카페 #수제_디저트\n영업 11시 #카페"), 3); assert.equal(countTags("C# 과 ## 와 # 혼자는 아니다"), 0); assert.equal(countTags("#첫줄"), 1);

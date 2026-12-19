@@ -6,10 +6,12 @@
  *   - 사진: 세로 4:5 가 기본, 동네 가게는 정사각도 많다. 한 글에 여러 장
  *   - 주기: 몰아 올리고 멈추는 대신 주 3개(월 · 수 · 금)로 나눈다
  * 지금 이 화면은 인스타그램에 대신 올리지 않는다(연결 전). 사진 저장 · 글 복사까지가 실제로 되는 일이라, 화면은 '올렸다 · 예약됐다'고 말하지 않는다.
- * 저장은 이 기기에만(localStorage — 사진 원본은 lib/channel/photo-db.ts 의 기기 저장소). 서버 · 운영 DB · AI 를 쓰지 않는다.
+ * 저장은 이 기기에만(localStorage — 사진 원본은 lib/channel/photo-db.ts 의 기기 저장소). 이 파일은 서버 · 운영 DB · AI 를 부르지 않는다.
+ *   곳마다 맞춰 쓴 글(versions 칸)은 서버가 AI 로 써 준 것을 받아 여기 저장한 것이다 — 쓰는 길은 lib/channel/adapt.ts · app/api/channel/adapt, 저장 모양은 lib/channel/versions.ts.
  * 규칙 시험: scripts/rule-my-channel.test.ts
  */
 import { stripBidiControls } from "../text/bidi";
+import { cleanVersions, type Versions } from "./versions";
 import { cleanPlaces, DEFAULT_POST_PLACES } from "./places";
 
 export const CHANNEL_HREF = "/plan/my/channel";
@@ -201,6 +203,8 @@ export type ChannelPost = {
   sentId?: string;
   /** 올릴 곳 — lib/channel/places.ts 의 줄 이름. 예전 글(칸 없음)은 인스타그램 */
   places: string[];
+  /** 곳마다 맞춰 쓴 글 — 없는 곳은 쓴 글 그대로 나간다(lib/channel/versions.ts) */
+  versions?: Versions;
 };
 export type ChannelStorage = Pick<Storage, "getItem" | "setItem">;
 
@@ -210,6 +214,7 @@ function cleanPost(value: unknown): ChannelPost | null {
   if (!row || typeof row.id !== "string" || !row.id || typeof row.kind !== "string" || !kindIds.has(row.kind) || typeof row.at !== "number" || !Number.isFinite(row.at)) return null;
   const photos = (Array.isArray(row.photos) ? row.photos : []).filter((photo): photo is ChannelPhoto => !!photo && typeof photo.id === "string" && !!photo.id).slice(0, PHOTO_MAX)
     .map((photo) => ({ id: photo.id, x: clamp(photo.x, 0, 1), y: clamp(photo.y, 0, 1), zoom: clamp(photo.zoom || 1, 1, 4), adjust: cleanAdjust(photo.adjust) }));
+  const versions = cleanVersions(row.versions);
   return {
     id: row.id, kind: row.kind as PostKindId, at: row.at, made: typeof row.made === "number" ? row.made : row.at,
     title: stripBidiControls(typeof row.title === "string" ? row.title : "").slice(0, TITLE_MAX), body: stripBidiControls(typeof row.body === "string" ? row.body : "").slice(0, CAPTION_MAX),
@@ -218,6 +223,7 @@ function cleanPost(value: unknown): ChannelPost | null {
     onPhoto: row.onPhoto !== false, photos, ...(typeof row.thumb === "string" && row.thumb.startsWith("data:image/") && row.thumb.length < 60_000 ? { thumb: row.thumb } : {}),
     ...(typeof row.sentId === "string" && /^[0-9a-f-]{36}$/.test(row.sentId) ? { sentId: row.sentId } : {}),
     places: cleanPlaces(row.places),
+    ...(Object.keys(versions).length ? { versions } : {}),
   };
 }
 

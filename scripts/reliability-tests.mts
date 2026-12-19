@@ -404,6 +404,7 @@ suites.push("instagram-publish"); // 인스타그램에 대신 올리기 — 꺼
 suites.push("rule-prepared-post"); // 준비된 게시물(브라우저 제어로 올리기) — 올리기 단추는 손님 승인 뒤 한 번만 · 사진 · 글은 엔진만 쥠 · 올라간 것을 본 뒤에만 올렸다고 말함 · 한 번만 띄움 · 사진 남기지 않음
 suites.push("rule-my-channel"); // 내 채널(가게 인스타그램 글 만들기) — 글 한도 · 사진 비율 · 보이는 것=저장되는 것 · 하지 않는 일을 했다고 말하지 않는다 · 이 기기에만 저장 (2026-12-18 사장님 "동네 가게 계정도 찾아서 분석하고 앱에 넣어")
 suites.push("rule-channel-places"); // 내 채널의 곳 표 — 올리는 곳 · 받는 곳(문의 · 댓글 · 리뷰 · 예약 · 전화 문자)을 한 표로 · 못 찾은 규격은 맞다고 말하지 않는다 · 하지 않는 일을 한다고 말하지 않는다 (2026-12-19 사장님 "올려야 하는 플랫폼 싹 다 파악해서 대응할 수 있게 레이아웃을 짜")
+suites.push("rule-channel-adapt"); // 내 채널 곳마다 맞춰 쓰기 — 곳 표에서 부탁 글 · 스스로 검사(빠진 곳 · 지어낸 숫자 · 넘친 글) · 코드가 지킴(금지 표현 · 길이 · 해시태그 수) · 직접 고친 글은 덮지 않는다 · 나가는 글 = 카드의 글 (2026-12-19 사장님 "올릴 곳 누르면 각 SNS · 웹사이트에 맞게 자동으로 … 자정작용을 스스로")
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";
