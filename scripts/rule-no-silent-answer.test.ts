@@ -37,6 +37,8 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *      어느 도구가 조회 도구인가: ① 돌고 나서 화면에 아무것도 내지 않은 도구(카드 · 덧줄 · 물음 · 보기 · 도구가 쓴 한 줄 없음 · 조용한 도구 · 글을 모두 쓰는 도구 아님) — 엔진이 스스로 안다
  *      ② 한 줄을 쓰지만 그 줄이 곧 답인 도구(사업자 확인의 '…계속사업자예요')는 도구 표에 informs 를 단다 — 끝내 글이 없으면 그 한 줄이라도 보인다(아 그대로).
  *      저장 알림처럼 한 줄만 쓰는 도구('적어 뒀어요')는 예전 그대로(AI 글이 있으면 다시 부르지 않는다).
+ *      ③ 적어 두는 도구(save_facts)는 조회 도구가 아니다(informs: false — 이 도구 하나만 이름 붙여 뺀다): 말없이 끝나는 길(첫마디 사업 만들기 · 받지 않은 값 · 사업 이름만 다시)에서도
+ *         그 차례의 답은 AI 가 이미 쓴 글이다. 조회 도구로 보면 평소 차례마다 답을 거두고 한 번 더 부른다(독립 대조 1차 FAIL — 실제 도구로 도는 칸을 둔다).
  */
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -266,6 +268,61 @@ async function main() {
     // 글 없이 조회 도구(한 줄이 곧 답)만 → 제안만: 그 한 줄이 답(다시 부르지 않는다 — 예전 그대로)
     const line = await turn([{ calls: [{ name: "check_say", input: {} }] }, { calls: [next()] }]);
     assert.equal(line.calls, 2); assert.equal(line.final, "124-81-00998은 계속사업자예요."); assert.deepEqual(line.logs, []);
+  });
+
+  await rule("타) 실제 도구로 — 적어 두는 도구(save_facts)는 조회 도구가 아니다: 답 글 + save_facts(말없이 끝나는 길 셋) → 제안만이면 다시 부르지 않는다 · 저장된 사업 보기(get_business)는 조회 도구다", async () => {
+    process.env.PERSISTENCE_MODE = "demo-memory"; process.env.INTAKE_ESTIMATE = "1"; process.env.NEXT_PUBLIC_BUSINESS_INTAKE_V2 = "1";
+    const { TALK_TOOLS } = await import("../lib/talk/tools");
+    const { startBusiness } = await import("../lib/talk/business");
+    const { planOptionalTools } = await import("../lib/talk/plan-optional");
+    const { saveIntakeCommand } = await import("../lib/plan-builder/intake-service");
+    const { loadPlanState } = await import("../lib/plan-builder/plan-server-store");
+    const store = {
+      async loadPlan(owner: string, planId: string) { return (await loadPlanState(owner)).plans.find((plan) => plan.id === planId) ?? null; },
+      async save(owner: string, command: never) { const { plan, snapshot } = await saveIntakeCommand(owner, command, { aiAvailable: false, aiAllowed: false }); return { plan, snapshot }; },
+    } as never;
+    assert.equal(TALK_TOOLS.find((tool) => tool.name === "save_facts")?.informs, false, "save_facts 는 조회 도구에서 이름 붙여 뺀다");
+    assert.deepEqual(TALK_TOOLS.filter((tool) => tool.informs === false).map((tool) => tool.name), ["save_facts"], "빼는 것은 이 도구 하나뿐(더하려면 까닭과 이 칸을 같이)");
+    let owners = 0;
+    async function real(message: string, steps: Step[], saved?: string) {
+      const ownerHash = `rule-no-silent-real-${++owners}`;
+      let planId: string | null = null;
+      if (saved) { const started = await startBusiness(store, ownerHash, saved); planId = started.ok ? started.business.planId : null; assert.ok(planId, "사업을 먼저 저장"); }
+      const events: TalkEvent[] = [], logs: string[] = [];
+      let calls = 0;
+      const realTools = planOptionalTools(TALK_TOOLS, { offered: false, declined: false, asked: false, hadBusiness: Boolean(planId) } as never);
+      const model: TalkModel = async (request) => {
+        const given = steps[calls++] ?? { text: "" };
+        const step: Step = request.textOnly === true ? { text: given.text } : given;
+        if (step.text) request.onText(step.text);
+        const made = (step.calls ?? []).map((call) => ({ id: call.id ?? `toolu_${++ids}`, ...call }));
+        return { ok: true, content: [], text: step.text ?? "", calls: made, stopReason: made.length ? "tool_use" : "end_turn", usage: null };
+      };
+      const context = { ownerHash, planId, said: [message], history: [], store, remoteAvailable: false, now: () => new Date("2026-12-19T03:00:00Z"), emit: (event: TalkEvent) => { events.push(event); } } as unknown as TalkToolContext;
+      const original = console.log;
+      console.log = (...args: unknown[]) => { if (args[0] === "[talk]" && typeof args[1] === "string") { try { const row = JSON.parse(args[1]); if (row.event === "no_answer") logs.push(String(row.then)); } catch { /* 다른 줄 */ } return; } original(...args); };
+      try { await runTalkTurn({ message, history: [], state: "[상태]" }, { nextSay: true, model, system: "s", tools: realTools, context, maxSteps: 6 }); } finally { console.log = original; }
+      const reader = talkStreamText();
+      let streamed = "";
+      for (const event of events) streamed = reader.apply(streamed, event);
+      return { calls, logs, streamed, retracts: events.filter((event) => event.type === "retract").length, errors: events.filter((event) => event.type === "error").length };
+    }
+    // 첫마디(사업 만들기 — 말없이 만든다) · 번호 질문 모양이 아닌 답
+    const FLOWER = "꽃집은 입지와 꽃 매입처가 가장 중요해요. 동네 상권부터 같이 살펴봐요.";
+    const opening = await real("동네에 작은 꽃집을 열고 싶어요", [{ text: FLOWER, calls: [{ name: "save_facts", input: { business: "동네에 작은 꽃집을 열고 싶어요" } }] }, { calls: [next()] }, { text: `${FLOWER} 다시`, calls: [next()] }]);
+    assert.equal(opening.calls, 2, "첫마디 답 + 사업 만들기 → 제안만: 다시 부르지 않는다"); assert.deepEqual(opening.logs, []); assert.equal(opening.retracts, 0, "답을 거두지 않는다"); assert.equal(opening.streamed, FLOWER);
+    // 저장된 사업 · 근거 구절이 손님 말에 없어 받지 않은 값(말없이 끝남)
+    const DEPOSIT = "망원동 기준 보증금은 보통 1~3천만 원이에요.";
+    const rejected = await real("예산은 한 3천 정도 생각해요. 가게 보증금이 얼마쯤 해요?", [{ text: DEPOSIT, calls: [{ name: "save_facts", input: { facts: [{ key: "budget", value: "3000만 원", quote: "예산 삼천만 원" }] } }] }, { calls: [next()] }, { text: "다시", calls: [next()] }], "망원동 꽃집");
+    assert.equal(rejected.calls, 2, "답 + 받지 않은 값 → 제안만: 다시 부르지 않는다"); assert.deepEqual(rejected.logs, []); assert.equal(rejected.streamed, DEPOSIT);
+    // 저장된 사업 · 사업 이름만 다시 넘김(말없이 끝남)
+    const MARKET = "양재 꽃시장과 고속터미널 꽃시장이 대표적이에요.";
+    const again = await real("망원동 꽃집 하려고 하는데 꽃 도매시장은 어디가 좋아요?", [{ text: MARKET, calls: [{ name: "save_facts", input: { business: "망원동 꽃집" } }] }, { calls: [next()] }, { text: "다시", calls: [next()] }], "망원동 꽃집");
+    assert.equal(again.calls, 2, "답 + 사업 이름만 다시 → 제안만: 다시 부르지 않는다"); assert.deepEqual(again.logs, []); assert.equal(again.streamed, MARKET);
+    // 저장된 사업 보기 — 결과는 AI 만 안다: '볼게요.' 한 줄만으로 닫지 않는다
+    const SUMMARY = "지금 적어 둔 사업은 망원동 꽃집이에요.";
+    const looked = await real("지금 내 사업 정리 좀 해 줘", [{ text: "지금 정리된 내용을 볼게요.", calls: [{ name: "get_business", input: {} }] }, { calls: [next()] }, { text: SUMMARY, calls: [next()] }], "망원동 꽃집");
+    assert.equal(looked.calls, 3, "조회 뒤 글이 없으면 한 번 더"); assert.deepEqual(looked.logs, ["ask_again"]); assert.equal(looked.streamed, SUMMARY, "약속 글이 남지 않는다"); assert.equal(looked.errors, 0);
   });
 
   await rule("자) 기록 줄에 그 걸음의 블록 종류 · 글 길이만 — 내용은 없다", async () => {

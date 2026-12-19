@@ -451,6 +451,9 @@ const SWITCH_INPUTS = {
 export const TALK_TOOLS: TalkTool[] = [
   {
     name: "save_facts", status: "ready", activity: STATUS_WORDS.command,
+    // 조회 도구가 아니다(적어 두는 도구) — 결과에 손님에게 전할 것이 없다. 말없이 끝나는 길(첫마디 사업 만들기 · 받지 않은 값 · 사업 이름만 다시)이 여럿인데, 그 차례의 답은 AI 가 이미 쓴 글이다:
+    // 조회 도구로 보면 그 답을 거두고 AI 를 한 번 더 부르게 된다(2026-12-19 독립 대조 — scripts/rule-no-silent-answer.test.ts 타 '실제 save_facts'). 엔진의 조회 도구 판정에서 이 도구 하나만 이름 붙여 뺀다
+    informs: false,
     ends: switchAskedResult,
     missed: missedSwitch,
     wrote: switchAsked,
