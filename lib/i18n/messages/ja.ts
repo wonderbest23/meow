@@ -48,6 +48,7 @@ export const ja: Catalog = {
   "channel.fit.ok": "そのまま合っています",
   "channel.fit.text": "文字数は合っています。写真・ハッシュタグの規格はまだ確認できていません。",
   "channel.fit.count": "リンクやドットを含むため、文字数を正確に数えられませんでした。投稿前にご確認ください。",
+  "channel.fit.okByHand": "分かっている規格の範囲内です。投稿するときにそのアプリの画面でもう一度ご確認ください。",
   "channel.fit.unknown": "この投稿先の決まりはまだ確認できていません。投稿前に一度ご確認ください。",
   "channel.fit.body.over": "文章が{n}文字多いです",
   "channel.fit.body.short": "文章が{n}文字足りません",

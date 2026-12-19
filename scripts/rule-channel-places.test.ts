@@ -64,7 +64,7 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
       // 이 글이 쓰는 것의 규격을 모두 안다
       if (shape.photos > 0) assert.ok(spec.photosMax !== null && spec.ratioMin !== null && spec.ratioMax !== null, `${place.id}: 사진 규격을 못 찾았는데 맞다고 했다`);
       if (shape.tags > 0) assert.equal(spec.tags.works, true, `${place.id}: 태그 규격을 못 찾았는데 맞다고 했다`);
-      assert.ok(spec.bodyMax !== null && countText(shape.text, spec.weighted) <= spec.bodyMax, `${place.id}: 맞다는 글은 한도 안`);
+      assert.ok(spec.bodyMax !== null && countText(shape.text, spec.weighted, spec.emojiBytes) <= spec.bodyMax, `${place.id}: 맞다는 글은 한도 안`);
       if (spec.needsPhoto) assert.ok(shape.photos >= 1);
       if (spec.title) assert.ok([...shape.title].length >= spec.title.min && (spec.title.max === null || [...shape.title].length <= spec.title.max));
       if (shape.photos > 0) assert.ok(shape.photos <= spec.photosMax!);
@@ -116,6 +116,8 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.match(read("app/plan/my/channel/Instagram.tsx"), /data-ig-send=\{sent \? sent\.state : loginFirst \? "login" : "ready"\}/, "올리기 단추가 있는 칸은 login · ready 뿐");
   // 해시태그는 글 전체에서 센다 — 글마다 붙는 안내 글에 적은 것도
   assert.match(pick, /tags: countTags\(caption\)/);
+  // '그대로 맞아요'는 우리가 대신 올리는 곳에만 — 손으로 올리는 곳은 '알려진 규격 안'
+  assert.match(pick, /fit\.state === "fit" \? say\(ours \? "channel\.fit\.ok" : "channel\.fit\.okByHand"\)/); assert.match(pick, /fitLine\(say, fit, place\.ready\.post\)/);
   assert.equal(countTags("딸기 #성수동카페 #수제_디저트\n영업 11시 #카페"), 3); assert.equal(countTags("C# 과 ## 와 # 혼자는 아니다"), 0); assert.equal(countTags("#첫줄"), 1);
   // 모자라게 세지 않는다 — 붙여 쓴 것 · 글자 뒤에 붙은 것 · 전각 ＃ 도 센다. 주소 안의 # 은 아니다
   assert.equal(countTags("#성수카페#디저트맛집#딸기"), 3); assert.equal(countTags("카페#디저트"), 1); assert.equal(countTags("＃성수 ＃카페 ＃빵"), 3);
@@ -140,6 +142,12 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.equal(xfit("http://" + "a".repeat(300)), "count"); assert.equal(xfit('http://a.co"' + "x".repeat(270)), "count"); assert.equal(xfit("a".repeat(262) + " http://가나다.com"), "count");
   assert.match(read("app/plan/my/channel/Places.tsx"), /fit\.state === "count" \? say\("channel\.fit\.count"\)/);
   for (const place of POST_PLACES) if (!place.post.weighted) for (const text of ["가 a.kr", "가".repeat(5000) + " a.kr"]) assert.notEqual(fitPost(place.post, { title: "", text, tags: 0, photos: 0, ratio: 1 }).state, "count", place.id);
+  // 스레드는 그림 글자를 UTF-8 바이트로 센다(개발 문서) — 그림 글자가 많은 글을 맞다고 하지 않는다
+  const th = findPlace("threads")!.post!;
+  assert.equal(th.emojiBytes, true); assert.equal(countText("가🍰", false, true), 5); assert.equal(countText("☕️", false, true), 6); assert.equal(countText("가나다 abc", false, true), 7);
+  for (const text of ["🍰", "☕️", "👨‍👩‍👧", "🇰🇷", "1️⃣", "👍🏽", "가🍓나"]) assert.ok(countText(text, false, true) >= new TextEncoder().encode(text).length - 2 * [...text].filter((char) => /[가-힣]/.test(char)).length, text);
+  assert.equal(fitPost(th, { title: "", text: "오늘 새 메뉴가 나왔어요! ".repeat(10) + "🍰☕️🎉".repeat(40), tags: 0, photos: 1, ratio: 0.8 }).state, "fix");
+  assert.equal(fitPost(th, { title: "", text: "가".repeat(500), tags: 0, photos: 1, ratio: 0.8 }).state, "fit", "한글은 1씩");
   // 넘는지는 많은 쪽 셈, 모자란지는 적은 쪽 셈
   const np = findPlace("naver-place")!.post!;
   assert.ok(fitPost(np, { title: "가".repeat(38) + "😀😀", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "title.over"));
@@ -171,7 +179,7 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
 
 // (6) 화면 글 · 화면은 표만 그린다
 {
-  const keys = [...Object.values(FIT_KEYS), ...Object.values(KIND_KEYS), "channel.tab.label", "channel.tab.post", "channel.tab.inbox", "channel.places.label", "channel.places.note", "channel.fit.ok", "channel.fit.text", "channel.fit.count", "channel.fit.unknown", "channel.place.here", "channel.place.byHand",
+  const keys = [...Object.values(FIT_KEYS), ...Object.values(KIND_KEYS), "channel.tab.label", "channel.tab.post", "channel.tab.inbox", "channel.places.label", "channel.places.note", "channel.fit.ok", "channel.fit.okByHand", "channel.fit.text", "channel.fit.count", "channel.fit.unknown", "channel.place.here", "channel.place.byHand",
     "channel.inbox.filter", "channel.inbox.all", "channel.inbox.empty.title", "channel.inbox.empty.line", "channel.inbox.failed", "channel.inbox.todo", "channel.inbox.done", "channel.inbox.places", "channel.inbox.on", "channel.inbox.soon", "channel.inbox.note"] as const;
   for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) for (const key of keys) assert.ok(t(locale, key).trim().length > 0 && t(locale, key) !== key, `${locale} ${key}`);
   for (const key of ["channel.fit.body.over", "channel.fit.title.need", "channel.fit.photos.over", "channel.fit.tags.over"] as const) for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) assert.match(t(locale, key), /\{n\}/, `${locale} ${key} 에 수가 들어간다`);

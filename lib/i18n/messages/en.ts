@@ -48,6 +48,7 @@ export const en: Catalog = {
   "channel.fit.ok": "Fits as is",
   "channel.fit.text": "The text length fits. Photo and hashtag rules are not confirmed yet.",
   "channel.fit.count": "This text has a link or dots, so the length could not be counted exactly. Please check before posting.",
+  "channel.fit.okByHand": "Within the known limits. Please check once more on that app when you post.",
   "channel.fit.unknown": "We have not confirmed the limits of this place yet. Please check once before posting.",
   "channel.fit.body.over": "Text is {n} characters over",
   "channel.fit.body.short": "Text is {n} characters short",

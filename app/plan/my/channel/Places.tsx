@@ -10,7 +10,8 @@ import styles from "./channel.module.css";
  * 곳마다 한 줄: 그대로 맞는지 / 무엇을 고쳐야 하는지 / 규격을 못 찾아 말하지 않는지. 지금 앱이 대신 올리는 곳만, 그 올리기가 이 화면에 열려 있을 때만(live) '여기서 올려요'라고 말한다(규칙 시험 scripts/rule-channel-places.test.ts).
  */
 type Say = ReturnType<typeof translator>;
-export const fitLine = (say: Say, fit: Fit) => (fit.state === "fit" ? say("channel.fit.ok") : fit.state === "text" ? say("channel.fit.text") : fit.state === "count" ? say("channel.fit.count") : fit.state === "unknown" ? say("channel.fit.unknown") : fit.issues.map((issue) => say(FIT_KEYS[issue.code], { n: issue.n })).join(" · "));
+// '그대로 맞아요'는 우리가 대신 올리는 곳(ours — 우리 서버가 같은 한도로 받는다)에만. 손으로 올리는 곳은 그 곳이 세는 법을 다 알 수 없어 '알려진 규격 안'이라고만 말한다
+export const fitLine = (say: Say, fit: Fit, ours: boolean) => (fit.state === "fit" ? say(ours ? "channel.fit.ok" : "channel.fit.okByHand") : fit.state === "text" ? say("channel.fit.text") : fit.state === "count" ? say("channel.fit.count") : fit.state === "unknown" ? say("channel.fit.unknown") : fit.issues.map((issue) => say(FIT_KEYS[issue.code], { n: issue.n })).join(" · "));
 
 export function PlacePick({ say, post, caption, live, change }: { say: Say; post: ChannelPost; caption: string; live: boolean; change: (update: (post: ChannelPost) => ChannelPost) => void }) {
   const picked = cleanPlaces(post.places);
@@ -30,7 +31,7 @@ export function PlacePick({ say, post, caption, live, change }: { say: Say; post
         const fit = fitPost(place.post, shape);
         return <li key={place.id} className={styles.place} data-channel-fit={place.id} data-fit={fit.state}>
           <span className={styles.placeTop}><b className={styles.placeName}>{place.name}</b><span className={styles.kind} data-on={place.ready.post && live}>{say(place.ready.post && live ? "channel.place.here" : "channel.place.byHand")}</span></span>
-          <span className={styles.placeLine} data-fit={fit.state}>{fitLine(say, fit)}</span>
+          <span className={styles.placeLine} data-fit={fit.state}>{fitLine(say, fit, place.ready.post)}</span>
         </li>;
       })}
     </ul>

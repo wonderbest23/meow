@@ -48,6 +48,7 @@ export const vi: Catalog = {
   "channel.fit.ok": "Vừa đúng, đăng được",
   "channel.fit.text": "Độ dài bài viết phù hợp. Quy định về ảnh và hashtag chưa được xác nhận.",
   "channel.fit.count": "Bài viết có liên kết hoặc dấu chấm nên không đếm chính xác được độ dài. Hãy kiểm tra trước khi đăng.",
+  "channel.fit.okByHand": "Nằm trong giới hạn đã biết. Khi đăng, hãy kiểm tra lại một lần trên ứng dụng đó.",
   "channel.fit.unknown": "Chưa xác nhận được quy định của nơi này. Hãy xem lại một lần trước khi đăng.",
   "channel.fit.body.over": "Bài dài quá {n} ký tự",
   "channel.fit.body.short": "Bài thiếu {n} ký tự",

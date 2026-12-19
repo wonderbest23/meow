@@ -26,6 +26,8 @@ export type PostSpec = {
   title: { min: number; max: number | null } | null;
   /** 본문 글자 수. weighted = 한글 · 그림 글자를 2로 센다(X) */
   bodyMin: number; bodyMax: number | null; weighted: boolean;
+  /** 그림 글자를 UTF-8 바이트 수로 센다(스레드 개발 문서: "emojis are counted as the number of UTF-8 bytes") */
+  emojiBytes?: boolean;
   /** 해시태그 — works: true 먹는다 · false 먹지 않는다(글에서 뺀다) · null 못 찾음. max 의 null 은 개수 한도가 따로 없다는 뜻 */
   tags: { works: boolean | null; max: number | null };
   /** 그 곳 스스로 날짜를 정해 올리는 기능이 있나(우리 예약과는 별개) */
@@ -92,7 +94,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     id: "threads", name: "스레드", path: "browser", ready: none,
-    post: { photosMax: 20, ratioMin: 0.1, ratioMax: 10, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 500, weighted: false, tags: { works: true, max: 1 }, ownSchedule: null, checked: "unofficial" },
+    post: { photosMax: 20, ratioMin: 0.1, ratioMax: 10, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 500, weighted: false, emojiBytes: true, tags: { works: true, max: 1 }, ownSchedule: null, checked: "unofficial" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
@@ -195,8 +197,12 @@ export const hasLinkish = (text: string) => text.search(LINKISH) >= 0;
  *   weighted(X)  = 윗값: 합친 꼴(NFC)로 바꾼 뒤 라틴 글자 · 일반 문장부호(U+0000~10FF · 2000~200D · 2010~201F · 2032~2037, © ® 빼고)는 1, 그 밖은 2, 주소일 수 있는 자리마다 23 더.
  *                  X 의 실제 셈은 이보다 크지 않다 — 주소가 든 글은 실제보다 많이 나온다(fitPost 가 그때는 '넘는다'고 말하지 않는다)
  */
-export function countText(text: string, weighted: boolean): number {
-  if (!weighted) return text.length;
+// 그림 글자와 그것을 잇는 글자(이음 · 꾸밈 · 살색 · 깃발 · 단추)
+const EMOJI = /\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u200d\ufe0f\u20e3]|[\u{1F1E6}-\u{1F1FF}]/gu;
+const utf8 = (char: string) => { const code = char.codePointAt(0) ?? 0; return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4; };
+export function countText(text: string, weighted: boolean, emojiBytes = false): number {
+  // emojiBytes: UTF-16 길이에서 그림 글자만 바이트 수로 바꿔 센다(바이트가 늘 더 크다)
+  if (!weighted) return emojiBytes ? (text.match(EMOJI) ?? []).reduce((sum, char) => sum + utf8(char) - char.length, text.length) : text.length;
   const whole = text.normalize("NFC");
   let count = (whole.match(LINKISH) ?? []).length * 23;
   for (const char of whole) {
@@ -223,7 +229,7 @@ export function fitPost(spec: PostSpec, post: PostShape): Fit {
   if (spec.checked === "unknown" || spec.bodyMax === null) return { state: "unknown", issues: [] };
   const issues: FitIssue[] = [];
   // 넘는지는 많은 쪽 셈(UTF-16)으로, 모자란지는 적은 쪽 셈(글자 낱개)으로 본다
-  const body = countText(post.text, spec.weighted), bodyLow = [...post.text].length, titleHigh = post.title.trim().length, title = [...post.title.trim()].length;
+  const body = countText(post.text, spec.weighted, spec.emojiBytes), bodyLow = [...post.text].length, titleHigh = post.title.trim().length, title = [...post.title.trim()].length;
   // weighted 의 셈은 윗값이다 — 주소일 수 있는 자리가 있어 부풀었을 때는 넘는다고도 맞다고도 말하지 않는다
   const blurry = spec.weighted && spec.bodyMax !== null && body > spec.bodyMax && hasLinkish(post.text.normalize("NFC"));
   if (spec.bodyMax !== null && body > spec.bodyMax && !blurry) issues.push({ code: "body.over", n: body - spec.bodyMax });
