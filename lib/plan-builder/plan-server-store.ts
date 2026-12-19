@@ -9,6 +9,7 @@ import { OPERATING_KEY } from "./operating-records";
 import { PROPOSAL_KEY } from "./proposal-editor";
 import { assertPlanAvailable, planStateReadTable, readPlanQuarantine } from "./quarantine.server";
 import { hiddenBefore, visibleAt, visiblePlanState } from "../visibility/hidden-before";
+import { parseStartupProfile, profileIsEmpty, type StartupProfile } from "../startup-info/match";
 
 export interface ServerBusinessProfile {
   name: string;
@@ -61,11 +62,23 @@ export interface ServerPlanState {
    * 지우는 길(deletePlanById)만 더하고, 저장 · 병합은 서버에 있던 값을 그대로 둔다 — 화면이 보낸 값으로 줄지 않는다.
    */
   freeUsedDeletedIds?: string[];
+  /*
+   * 지원사업 찾기 조건(대화 도구 find_support_programs — lib/startup-info/talk.ts) — 손님이 대화에서 말한 조건을 한 번 적어 두고 다음 대화에서 다시 묻지 않는다(2026-12-19 사장님 "한 번 설정하면 알아서").
+   * 새 표 · 새 칸(마이그레이션) 없이 이 jsonb 안의 칸 하나. 읽을 때마다 엄격하게 읽는다(parseStartupProfile — 모르는 값은 버린다) · 없는 옛 줄은 그대로 읽힌다.
+   * 서버만 쓴다(saveSupportProfile) — 화면이 보낸 상태 · 병합 저장은 서버에 있던 값을 그대로 둔다(지운 사업 기록과 같은 방식).
+   * 찾아보기 화면의 조건(이 기기 localStorage — lib/startup-info/match.ts)과는 따로다. 규칙 시험: scripts/rule-support-finder.test.ts
+   */
+  supportProfile?: StartupProfile;
 }
 
 const MAX_DELETED_IDS = 200;
 function deletedIds(input: unknown): string[] {
   return Array.isArray(input) ? input.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 60).slice(-MAX_DELETED_IDS) : [];
+}
+/** 저장된 지원사업 찾기 조건 — 엄격하게 읽고, 빈 조건이면 칸을 두지 않는다 */
+function supportProfileOf(input: unknown): { supportProfile?: StartupProfile } {
+  const profile = parseStartupProfile(input);
+  return profileIsEmpty(profile) ? {} : { supportProfile: profile };
 }
 function withDeleted(state: ServerPlanState, planId: string): string[] {
   return [...(state.deletedPlanIds ?? []).filter(id => id !== planId), planId].slice(-MAX_DELETED_IDS);
@@ -149,7 +162,8 @@ export function normalizeState(input: Partial<ServerPlanState> | null | undefine
     })),
     activePlanId: typeof input?.activePlanId === "string" ? input.activePlanId.slice(0, 60) : null,
     ...(deleted.length ? { deletedPlanIds: deleted } : {}),
-    ...(freeUsed.length ? { freeUsedDeletedIds: freeUsed } : {})
+    ...(freeUsed.length ? { freeUsedDeletedIds: freeUsed } : {}),
+    ...supportProfileOf((input as { supportProfile?: unknown } | null | undefined)?.supportProfile)
   };
 }
 
@@ -269,7 +283,9 @@ function mergeStates(stored: ServerPlanState, incoming: ServerPlanState): Server
           ? stored.activePlanId
           : plans[0]?.id ?? null,
     ...(stored.deletedPlanIds?.length ? { deletedPlanIds: stored.deletedPlanIds } : {}),
-    ...(stored.freeUsedDeletedIds?.length ? { freeUsedDeletedIds: stored.freeUsedDeletedIds } : {})
+    ...(stored.freeUsedDeletedIds?.length ? { freeUsedDeletedIds: stored.freeUsedDeletedIds } : {}),
+    // 지원사업 찾기 조건은 서버에 있던 값 그대로(화면이 보낸 값으로 바뀌거나 지워지지 않는다 — 쓰는 길은 saveSupportProfile 하나)
+    ...(stored.supportProfile ? { supportProfile: stored.supportProfile } : {})
   };
 }
 
@@ -470,6 +486,7 @@ export async function deletePlanById(ownerHash: string, planId: string): Promise
       activePlanId: stored.activePlanId === planId ? plans[0]?.id ?? null : stored.activePlanId,
       deletedPlanIds: withDeleted(stored, planId),
       ...withFreeUsed(stored, planId),
+      ...(stored.supportProfile ? { supportProfile: stored.supportProfile } : {}),
     };
   };
   if (!supabase) {
@@ -496,6 +513,59 @@ export async function deletePlanById(ownerHash: string, planId: string): Promise
       data: next,
       updated_at: new Date(Math.max(Date.now(), Date.parse(row?.updated_at ?? "") + 1 || 0)).toISOString(),
     };
+    if (!row) {
+      const { error } = await supabase.from("plan_states").insert(payload);
+      if (!error) return;
+      if (error.code === "23505") continue;
+      throw new Error("PLAN_SAVE_FAILED");
+    }
+    const { data, error } = await supabase.from("plan_states").update(payload).eq("owner_hash", ownerHash).eq("updated_at", row.updated_at).select("owner_hash");
+    if (error) throw new Error("PLAN_SAVE_FAILED");
+    if (data?.length) return;
+  }
+  throw new Error("PLAN_VERSION_CONFLICT");
+}
+
+/*
+ * 지원사업 찾기 조건 쓰기 — 이 칸 하나만 바꾸고 나머지(사업 · 문서 · 지운 기록)는 원본 그대로 다시 쓴다. 병합 저장(savePlanState)은 이 칸을 서버 값 그대로 두므로 쓰는 길은 여기 하나.
+ * 저장 한 번 = 원본 읽기 → 칸 바꾸기 → 읽은 때(updated_at)가 같을 때만 쓰기(다른 저장이 끼면 다시). 숨긴(격리) 사업 · 사업 정보는 원본 그대로 돌려놓는다(savePlanState 와 같은 방식).
+ * 빈 조건이면 칸을 지운다. 규칙 시험: scripts/rule-support-finder.test.ts
+ */
+export async function saveSupportProfile(ownerHash: string, input: StartupProfile): Promise<void> {
+  const profile = parseStartupProfile(input);
+  const withProfile = (stored: ServerPlanState): ServerPlanState => {
+    const { supportProfile: _old, ...rest } = stored;
+    return { ...rest, ...supportProfileOf(profile) };
+  };
+  const supabase = getServerSupabase();
+  if (!supabase) {
+    if (planAccountLinkingEnabled() && memoryClaims.has(ownerHash)) throw new Error("PLAN_OWNER_CHANGED");
+    memoryStore.set(ownerHash, structuredClone(withProfile(normalizeState(memoryStore.get(ownerHash) ?? EMPTY))));
+    return;
+  }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const [{ data: row, error: readError }, quarantine] = await Promise.all([
+      supabase.from("plan_states").select("data,updated_at").eq("owner_hash", ownerHash).maybeSingle(),
+      readPlanQuarantine(ownerHash),
+    ]);
+    if (readError) throw new Error("PLAN_LOAD_FAILED");
+    const next = withProfile(normalizeState(row?.data as Partial<ServerPlanState> | undefined));
+    if (quarantine.profileBlocked && row?.data) {
+      const original = row.data as ServerPlanState;
+      next.business = original.business;
+      next.plans = next.plans.map(plan => quarantine.blockedPlanIds.includes(plan.id) ? original.plans.find(item => item.id === plan.id)! : plan);
+    }
+    const active = next.plans.find((p) => p.id === next.activePlanId) ?? next.plans[0];
+    const title = next.business.name || active?.title || "새 플랜", planType = active?.planType || "창업 초기 · 사업계획서";
+    if (planAccountLinkingEnabled()) {
+      const { data, error } = await supabase.rpc("commit_plan_state", { p_owner_hash: ownerHash, p_expected_at: row?.updated_at ?? null, p_data: next, p_title: title, p_plan_type: planType });
+      if (error) throw new Error("PLAN_SAVE_FAILED");
+      if (data === "saved") return;
+      if (data === "transferred") throw new Error("PLAN_OWNER_CHANGED");
+      if (data === "conflict") continue;
+      throw new Error("PLAN_SAVE_FAILED");
+    }
+    const payload = { owner_hash: ownerHash, title, plan_type: planType, data: next, updated_at: new Date(Math.max(Date.now(), Date.parse(row?.updated_at ?? "") + 1 || 0)).toISOString() };
     if (!row) {
       const { error } = await supabase.from("plan_states").insert(payload);
       if (!error) return;
