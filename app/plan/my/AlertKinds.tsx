@@ -15,7 +15,9 @@ import styles from "./my.module.css";
 const ICONS: Record<AlertKindId, LucideIcon> = { allow: Bell, friendAsk: UserPlus, friendYes: UserCheck, aiTalk: MessagesSquare, morning: Sun };
 const deviceStorage = () => { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } };
 
-export function AlertKinds() {
+/** shown: 알림 화면(서버)이 기능 스위치로 거른 줄 번호(lib/prefs/alert-kinds.ts shownAlertKinds) — 꺼진 기능의 줄 · 줄이 없는 묶음은 그리지 않는다 */
+export function AlertKinds({ shown }: { shown: readonly AlertKindId[] }) {
+  const kinds = ALERT_KINDS.filter((kind) => shown.includes(kind.id));
   const [values, setValues] = useState<AlertKindPrefs | null>(null);
   const [note, setNote] = useState<"saved" | "failed" | null>(null);
   useEffect(() => { setValues(readAlertKinds(deviceStorage())); }, []);
@@ -41,10 +43,10 @@ export function AlertKinds() {
   };
 
   return <div className={`${styles.v2} ${styles.alertKinds}`} data-my-alert-kinds={values ? "" : "loading"}>
-    {ALERT_KINDS.map((kind) => (kind.group === "main" ? row(kind) : null))}
-    {ALERT_KIND_GROUPS.map((group) => <section key={group} className={styles.v2Group} aria-labelledby={`my-alert-group-${group}`} data-my-alert-group={group}>
+    {kinds.map((kind) => (kind.group === "main" ? row(kind) : null))}
+    {ALERT_KIND_GROUPS.map((group) => !kinds.some((kind) => kind.group === group) ? null : <section key={group} className={styles.v2Group} aria-labelledby={`my-alert-group-${group}`} data-my-alert-group={group}>
       <h2 id={`my-alert-group-${group}`} className={styles.v2GroupLabel}>{t("ko", `alerts.group.${group}`)}</h2>
-      <div className={styles.v2List}>{ALERT_KINDS.map((kind) => (kind.group === group ? row(kind) : null))}</div>
+      <div className={styles.v2List}>{kinds.map((kind) => (kind.group === group ? row(kind) : null))}</div>
     </section>)}
     <p className={styles.alertNote} role="status" data-failed={note === "failed" ? "" : undefined}>
       {note === "saved" ? "저장했어요" : note === "failed" ? "이 기기에 저장하지 못했어요. 잠시 후 다시 눌러 주세요." : ""}

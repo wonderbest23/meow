@@ -91,7 +91,7 @@ for (const path of users) {
   }
 }
 // 대표 화면 — 감사에서 갈라져 있던 다섯 곳
-assert.match(read("app/account/support/SupportCenter.tsx"), /<SettingsRow title="제목" titleFor="support-subject"[\s\S]*?<TextField id="support-subject" data-size="compact" className=\{styles\.field\} value=\{draft\.subject\}/, "고객센터 문의 제목 칸(행 제목이 칸의 label)");
+assert.match(read("app/account/support/SupportCenter.tsx"), /<SettingsRow title="제목" titleFor="support-subject"[\s\S]*?<TextField id="support-subject" data-size="large" className=\{styles\.field\} value=\{draft\.subject\}/, "고객센터 문의 제목 칸(행 제목이 칸의 label)");
 assert.match(read("components/confirm-dialog.tsx"), /<TextField ref=\{field\} className=\{styles\.field\}/, "확인창 입력칸");
 assert.match(read("components/account-auth-form.tsx"), /<TextField ref=\{emailInput\} type="email"/, "로그인 이메일 칸");
 assert.match(read("app/plan/proposal/BusinessConditionsPanel.tsx"), /<FieldLabel key=\{key\}>\{label\}<TextField aria-label=\{label\}/, "제안서 사업 조건 칸");

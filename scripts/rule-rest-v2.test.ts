@@ -61,7 +61,7 @@ rule("R0 값 표 — 우리가 정한 값이라고 적혀 있고 2차 시안 · 
   assert.equal(title["font-size"], L.head.title); assert.equal(title["font-weight"], L.head.weight); assert.equal(title["line-height"], L.head.lineHeight); assert.equal(title["text-align"], "center");
 });
 
-rule("R1 사람 탭 아이디어 — 고른 칩 · [해 보기] · 큰 단추가 파랑 · 카드는 선 테두리 · 고정 색 없음", () => {
+rule("R1 사람 탭 아이디어 — 고른 칩 · [해 보기](조용한 파랑) · 큰 단추가 파랑 · 카드는 선 테두리 · 고정 색 없음", () => {
   const path = "app/plan/people/people-ideas.module.css", css = text(path), P = L.people;
   assert.ok(!FIXED.test(bare(css)), `${path}: 고정 색이 없다`);
   tokens(css, ".wrap, .first", path);
@@ -69,8 +69,11 @@ rule("R1 사람 탭 아이디어 — 고른 칩 · [해 보기] · 큰 단추가
   picked(decl(css, '.chip[aria-pressed="true"]'), "고른 칩");
   assert.equal(decl(css, ".soft").background, "transparent");
   assert.ok(!/\.soft\[aria-pressed/.test(bare(css)), "옅은 칩도 고르면 같은 파란 기운(따로 덮지 않는다)");
-  const open = decl(css, ".open"); flat(open, "[해 보기]");
-  assert.equal(open["min-height"], L.button.small); assert.equal(open["font-size"], P.open.size); assert.equal(open["font-weight"], P.open.weight);
+  // 2026-12-20: [해 보기]는 채운 단추가 아니라 조용한 단추(고른 칩과 같은 파란 기운 + 파란 글, 테 없음) — 값은 같은 표(L.tint · L.accent · P.open)
+  const open = decl(css, ".open");
+  assert.equal(open.background, L.tint, "[해 보기]: 파란 기운"); assert.equal(open.color, L.accent, "[해 보기]: 파란 글"); assert.equal(open["border-radius"], L.button.radius, "[해 보기]: 모서리");
+  assert.ok(!("box-shadow" in open), "[해 보기]: 테 · 그림자 없음(고른 칩과 구별)"); assert.notEqual(open.background, L.fill, "[해 보기]: 채운 단추가 아니다");
+  assert.equal(open["min-height"], P.open.minHeight); assert.ok(parseFloat(P.open.minHeight) >= L.tap, "[해 보기]: 누르는 자리"); assert.equal(open["font-size"], P.open.size); assert.equal(open["font-weight"], P.open.weight);
   const action = decl(css, ".action"); flat(action, "큰 단추");
   assert.equal(action["min-height"], L.button.large); assert.equal(action["font-size"], P.action.size); assert.equal(action["font-weight"], P.action.weight);
   const second = decl(css, ".second");
