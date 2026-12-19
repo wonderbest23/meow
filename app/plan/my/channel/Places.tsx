@@ -1,6 +1,6 @@
 "use client";
 
-import { cleanPlaces, FIT_KEYS, fitPost, POST_PLACES, type Fit } from "../../../../lib/channel/places";
+import { cleanPlaces, countTags, FIT_KEYS, fitPost, POST_PLACES, type Fit } from "../../../../lib/channel/places";
 import { photoRatio, type ChannelPost } from "../../../../lib/channel/posts";
 import type { translator } from "../../../../lib/i18n";
 import styles from "./channel.module.css";
@@ -14,7 +14,7 @@ export const fitLine = (say: Say, fit: Fit) => (fit.state === "fit" ? say("chann
 
 export function PlacePick({ say, post, caption, live, change }: { say: Say; post: ChannelPost; caption: string; live: boolean; change: (update: (post: ChannelPost) => ChannelPost) => void }) {
   const picked = cleanPlaces(post.places);
-  const shape = { title: post.title, text: caption, tags: post.tags.length, photos: post.photos.length, ratio: photoRatio(post.ratio).ratio };
+  const shape = { title: post.title, text: caption, tags: countTags(caption), photos: post.photos.length, ratio: photoRatio(post.ratio).ratio };
   const toggle = (id: string) => change((before) => {
     const now = cleanPlaces(before.places), next = now.includes(id) ? now.filter((item) => item !== id) : [...now, id];
     // 한 곳은 늘 남는다

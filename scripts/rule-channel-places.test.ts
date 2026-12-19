@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT_CONNECTIONS } from "../lib/agent/connections";
 import { AUTO_REPLY_NEVER, canForward, cleanLineSetup, DEFAULT_LINE_SETUP, LINE_KEEP_DAYS_MAX } from "../lib/channel/lines";
-import { cleanPlaces, countText, DEFAULT_POST_PLACES, FIT_KEYS, findPlace, fitPost, inboxByKind, KIND_KEYS, PLACES, POST_PLACES, REPLY_KINDS, replyKind, type PostShape } from "../lib/channel/places";
+import { igCanSendHere, igSendStage } from "../lib/channel/instagram-view";
+import { cleanPlaces, countTags, countText, DEFAULT_POST_PLACES, FIT_KEYS, findPlace, fitPost, inboxByKind, KIND_KEYS, PLACES, POST_PLACES, REPLY_KINDS, replyKind, type PostShape } from "../lib/channel/places";
 import { CAPTION_MAX, composeCaption, newPost, PHOTO_MAX, PHOTO_RATIOS, readPosts, TAG_MAX, CHANNEL_KEY } from "../lib/channel/posts";
 import { CATALOGS, t } from "../lib/i18n";
 
@@ -104,7 +105,20 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   for (const place of PLACES) if (place.ready.post) assert.ok(place.post, `${place.id}: 올리는 규격이 있다`);
   const pick = read("app/plan/my/channel/Places.tsx"), inbox = read("app/plan/my/channel/Inbox.tsx");
   assert.match(pick, /say\(place\.ready\.post && live \? "channel\.place\.here" : "channel\.place\.byHand"\)/, "'여기서 올려요'는 ready 인 곳에, 올리기가 열려 있을 때만");
-  assert.match(read("app/plan/my/channel/Channel.tsx"), /<PlacePick [^>]*live=\{!!ig\?\.ready\}/, "올리기가 꺼져 있거나(ig 없음) 연결이 준비 중이면(ready 아님) '여기서 올려요'가 아니다 — 같은 화면의 '준비 중' 줄과 어긋나지 않는다");
+  // '여기서 올려요'는 올리기 단추가 있는 모양과 같은 값을 본다 — 모든 경우에 둘이 같다
+  assert.match(read("app/plan/my/channel/Channel.tsx"), /<PlacePick [^>]*live=\{igCanSendHere\(ig\)\}/);
+  assert.equal(igCanSendHere(undefined), false, "읽는 중"); assert.equal(igCanSendHere(null), false, "꺼짐");
+  for (const via of ["browser", "api"] as const) for (const ready of [true, false]) for (const account of [null, { username: "a", reconnect: false }, { username: "a", reconnect: true }]) {
+    const ig = { via, ready, account }, stage = igSendStage(ig);
+    assert.equal(igCanSendHere(ig), stage === "login" || stage === "ready", `${via} ${ready} ${JSON.stringify(account)}`);
+  }
+  assert.match(read("app/plan/my/channel/Instagram.tsx"), /data-ig-send=\{sent \? sent\.state : loginFirst \? "login" : "ready"\}/, "올리기 단추가 있는 칸은 login · ready 뿐");
+  // 해시태그는 글 전체에서 센다 — 글마다 붙는 안내 글에 적은 것도
+  assert.match(pick, /tags: countTags\(caption\)/);
+  assert.equal(countTags("딸기 #성수동카페 #수제_디저트\n영업 11시 #카페"), 3); assert.equal(countTags("C# 과 a#b 와 ## 는 아니다 · 1#2"), 0); assert.equal(countTags("#첫줄"), 1);
+  assert.ok(fitPost(findPlace("google-business")!.post!, { title: "", text: "가".repeat(20), tags: countTags("소식 #카페"), photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "tags.off"));
+  // X 는 주소를 23으로 센다
+  assert.equal(countText("https://oneulstart.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true), 23); assert.equal(countText("가 http://a.kr", true), 26); assert.equal(countText("https://a.kr", false), 12);
   assert.match(inbox, /\{error \? <p [^>]*data-inbox-failed=""[^>]*>\{say\("channel\.inbox\.failed"\)\}<\/p>\s*: items === null \?/, "못 읽었으면 그 말만 — '받은 말이 없어요'를 같이 보이지 않는다");
   assert.match(inbox, /say\(place\.ready\.inbox \? "channel\.inbox\.on" : "channel\.inbox\.soon"\)/, "'받는 중'은 ready 인 곳에만");
   assert.match(inbox, /useInquiries\(\)/, "응대 목록은 실제 문의 자료에서");

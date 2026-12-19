@@ -179,13 +179,17 @@ export function cleanPlaces(value: unknown): string[] {
   return clean.length ? clean : [...DEFAULT_POST_PLACES];
 }
 
-/** 글자 수 — weighted 면 X 의 세는 법: 라틴 글자 · 일반 문장부호(U+0000~10FF · 2000~200D · 2010~201F · 2032~2037)는 1, 그 밖(한글 · 한자 · 가나 · 그림 글자 · 베트남어 일부)은 2. 주소를 23으로 세는 것은 넣지 않았다 */
+/** 글자 수 — weighted 면 X 의 세는 법: 라틴 글자 · 일반 문장부호(U+0000~10FF · 2000~200D · 2010~201F · 2032~2037)는 1, 그 밖(한글 · 한자 · 가나 · 그림 글자 · 베트남어 일부)은 2. 주소(http…)는 길이와 상관없이 23 */
+const LINK = /https?:\/\/\S+/g;
+/** 글에 든 해시태그 수 — 글마다 붙는 안내 글에 적은 것도 센다(곳은 글 전체를 본다) */
+export const countTags = (text: string) => (text.match(/(?:^|[^\p{L}\p{N}_#])#[\p{L}\p{N}_]+/gu) ?? []).length;
 export function countText(text: string, weighted: boolean): number {
-  let count = 0;
-  for (const char of text) {
+  if (!weighted) return [...text].length;
+  let count = (text.match(LINK) ?? []).length * 23;
+  for (const char of text.replace(LINK, "")) {
     const code = char.codePointAt(0) ?? 0;
     const light = code <= 0x10ff || code >= 0x2000 && code <= 0x200d || code >= 0x2010 && code <= 0x201f || code >= 0x2032 && code <= 0x2037;
-    count += weighted && !light ? 2 : 1;
+    count += light ? 1 : 2;
   }
   return count;
 }

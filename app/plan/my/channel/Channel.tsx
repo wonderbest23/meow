@@ -17,6 +17,7 @@ import { EmptyState } from "../../BusinessEmptyState";
 import { InstagramBox, InstagramSend, useInstagram, type Ig } from "./Instagram";
 import { Inbox } from "./Inbox";
 import { PhotoEdit } from "./PhotoEdit";
+import { igCanSendHere } from "../../../../lib/channel/instagram-view";
 import { PlacePick } from "./Places";
 import styles from "./channel.module.css";
 
@@ -157,7 +158,7 @@ function TextStep({ say, ig, reload, post, footer, change, onGone }: { say: Say;
       <TextField type="datetime-local" value={slotInputValue(post.at)} onChange={(event) => { const at = new Date(event.target.value).getTime(); if (Number.isFinite(at)) change((before) => ({ ...before, at })); }} data-channel-when="" />
     </label>
 
-    <PlacePick say={say} post={post} caption={caption} live={!!ig?.ready} change={change} />
+    <PlacePick say={say} post={post} caption={caption} live={igCanSendHere(ig)} change={change} />
 
     <section className={styles.preview} aria-label={say("channel.caption.label")}>
       <pre className={styles.caption} data-channel-caption="">{caption || say("channel.caption.empty")}</pre>
