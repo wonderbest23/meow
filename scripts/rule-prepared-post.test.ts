@@ -382,7 +382,14 @@ async function main() {
   }
   // 화면 글 — '올렸어요'는 published 에만
   for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) {
-    for (const key of ["channel.ig.b.connected", "channel.ig.b.connect.line", "channel.ig.b.send.line", "channel.ig.manage", "channel.ig.err.unsure"] as const) assert.ok(t(locale, key).length > 0, `${locale} ${key}`);
+    for (const key of ["channel.ig.b.connected", "channel.ig.b.connect.line", "channel.ig.b.send.line", "channel.ig.b.login.line", "channel.ig.manage", "channel.ig.err.unsure"] as const) assert.ok(t(locale, key).length > 0, `${locale} ${key}`);
+  }
+  // 브라우저 제어 길은 로그인이 먼저가 아니다 — 로그인이 없어도 올리기 단추가 있고, 누른 그때 로그인 화면으로 간다(올리기 요청은 보내지 않는다)
+  {
+    const screen = read("app/plan/my/channel/Instagram.tsx");
+    assert.match(screen, /const loginFirst = ig\.via === "browser" && ig\.ready && \(!ig\.account \|\| ig\.account\.reconnect\);/);
+    assert.match(screen, /if \(!loginFirst && !ig\.account\) return/, "연결하기만 있는 벽은 브라우저 제어 길에 없다");
+    assert.match(screen, /async function send\(mode: "now" \| "later"\) \{\n    if \(loginFirst\) \{ connectVia\(ig\)\(\); return; \}/, "로그인이 없으면 보내지 않고 로그인 화면으로");
   }
   assert.equal(IG_ERROR_KEYS.IG_UNSURE, "channel.ig.err.unsure");
   assert.equal(IG_STATE_KEYS.published, "channel.ig.state.published");
