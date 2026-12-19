@@ -94,8 +94,6 @@
     "TALK_HANDOFF_ENABLED": "1",
     "TALK_ROOM_MUTE_ENABLED": "1",
     "TALK_WAIT_ENABLED": "1",
-    // 2026-12-19 사업자 확인(국세청 상태 조회 대화 도구) — 열쇠 DATA_GO_KR_SERVICE_KEY 는 운영 비밀값에 이미 있음(이름 확인)
-    "BUSINESS_CHECK_ENABLED": "1",
     "AGENT_CONNECTION_SETTINGS_ENABLED": "1",
     "APP_PREFS_ENABLED": "1",
     "CHARACTER_ENABLED": "1",
