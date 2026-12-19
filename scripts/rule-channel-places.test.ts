@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { AGENT_CONNECTIONS } from "../lib/agent/connections";
 import { AUTO_REPLY_NEVER, canForward, cleanLineSetup, DEFAULT_LINE_SETUP, LINE_KEEP_DAYS_MAX } from "../lib/channel/lines";
 import { igCanSendHere, igSendStage } from "../lib/channel/instagram-view";
-import { cleanPlaces, countTags, countLow, countText, span, DEFAULT_POST_PLACES, FIT_KEYS, findPlace, fitPost, inboxByKind, KIND_KEYS, PLACES, POST_PLACES, REPLY_KINDS, replyKind, type PostShape } from "../lib/channel/places";
+import { cleanPlaces, countTags, countLow, countText, span, DEFAULT_POST_PLACES, FIT_KEYS, findPlace, fitPost, inboxByKind, inboxSum, KIND_KEYS, PLACES, POST_PLACES, REPLY_KINDS, replyKind, sumFits, sumKeys, type PostShape } from "../lib/channel/places";
 import { CAPTION_MAX, composeCaption, newPost, PHOTO_MAX, PHOTO_RATIOS, readPosts, TAG_MAX, CHANNEL_KEY } from "../lib/channel/posts";
 import { CATALOGS, t } from "../lib/i18n";
 
@@ -17,6 +17,8 @@ import { CATALOGS, t } from "../lib/i18n";
  *   (5) 예전 글(곳 칸 없음)은 인스타그램으로 읽히고, 표에 없는 곳 이름은 버린다 · 한 곳은 늘 남는다
  *   (6) 화면 글은 다섯 언어 모두 · 화면은 표만 그린다(곳 이름 · 숫자를 화면 파일에 적지 않는다)
  *   (7) 번호로 받는 응대: AI 라고 밝히지 않는 설정은 없다 · 휴대폰 번호 착신전환은 안 된다 · 보관 날수에 끝이 있다 · 예약 확정은 늘 사장님
+ *   (8) 한눈에 보이게 줄여도 감추는 것은 없다(2026-12-19 사장님 "저런 형태로 운영된 페이지가 있으면 안 돼, 너무 어렵잖아"): 곳을 다 늘어놓지 않고 고른 곳만 · 고칠 것은 곳마다 한 줄로 빠짐없이 ·
+ *       나머지는 수로만('그대로 맞아요'는 고른 곳이 모두 우리가 올리는 곳일 때만) · 곳마다의 문장은 고르는 시트 안에 그대로 · 준비 중인 받는 곳은 접어 두되 수는 표에서 · 주 단추는 화면에 하나
  */
 const ROOT = new URL("../", import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -241,4 +243,68 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.equal(new Set(AUTO_REPLY_NEVER.map((item) => item.id)).size, AUTO_REPLY_NEVER.length);
   for (const id of ["sms", "phone"]) { const place = findPlace(id)!; assert.equal(place.path, "line"); assert.equal(place.ready.inbox, false, `${id}: 회선 전에는 받는다고 말하지 않는다`); }
 }
+// (8) 한눈에 보이게 줄여도 감추는 것은 없다
+{
+  const shapes: PostShape[] = [
+    { title: "", text: "", tags: 0, photos: 0, ratio: 1 },
+    { title: "딸기 케이크 예약 받아요", text: "이번 주 금요일까지만 구워요. #성수동카페 #딸기케이크", tags: 2, photos: 1, ratio: 0.8 },
+    { title: "가게소식", text: "가".repeat(3000), tags: 7, photos: 12, ratio: 3 },
+    { title: "🎄🎂", text: "▶ 위치 ☎ 예약 ♥ " + "가".repeat(495) + " a.kr", tags: 0, photos: 1, ratio: 1 },
+    { title: "새 메뉴", text: "가".repeat(270), tags: 1, photos: 0, ratio: 1 },
+  ];
+  for (const shape of shapes) {
+    const all = POST_PLACES.map((place) => ({ place, fit: fitPost(place.post, shape) }));
+    for (let mask = 1; mask < 1 << all.length; mask++) {
+      const rows = all.filter((_, order) => (mask >> order) & 1), sum = sumFits(rows), keys = sumKeys(sum);
+      assert.deepEqual(sum.fix.map((row) => row.place.id), rows.filter((row) => row.fit.state === "fix").map((row) => row.place.id), "고칠 것이 있는 곳은 요약에서 하나도 빠지지 않는다");
+      assert.equal(sum.fix.length + sum.ok + sum.look, rows.length, "세 수의 합은 고른 곳 수");
+      assert.equal(sum.look, rows.filter((row) => row.fit.state === "text" || row.fit.state === "count" || row.fit.state === "unknown").length);
+      const names = keys.map((item) => item.key);
+      assert.equal(names.includes("channel.fit.ok"), rows.every((row) => row.place.ready.post && row.fit.state === "fit"), "'그대로 맞아요'는 고른 곳이 모두 우리가 올리는 곳이고 모두 맞을 때만");
+      assert.equal(names.includes("channel.sum.look"), sum.look > 0, "다 확인하지 못한 곳이 있으면 그 말이 꼭 있다");
+      assert.equal(names.includes("channel.sum.ok"), sum.ok > 0 && !names.includes("channel.fit.ok"));
+      for (const item of keys) if (item.key === "channel.sum.ok") assert.equal(item.n, sum.ok); else if (item.key === "channel.sum.look") assert.equal(item.n, sum.look);
+    }
+  }
+  // 화면: 곳 칩을 다 늘어놓지 않는다 — 고른 곳만 한 줄, 고르기는 아래 시트에서. 시트 안의 곳마다 한 줄은 예전 그대로(fitLine)
+  const pick = read("app/plan/my/channel/Places.tsx"), inbox = read("app/plan/my/channel/Inbox.tsx"), fold = read("app/plan/my/channel/Fold.tsx"), css = read("app/plan/my/channel/channel.module.css");
+  assert.match(pick, /<TalkSheet name="channel-places"/, "곳 고르기는 아래 시트");
+  assert.match(pick, /sumKeys\(sum\)/, "요약 글은 표 한 곳(sumKeys)에서");
+  assert.match(pick, /sum\.fix\.map\(/, "고칠 곳은 곳마다 한 줄");
+  assert.doesNotMatch(pick.split("<TalkSheet")[0], /POST_PLACES\.map\(\(place\) => <button/, "시트 밖에 곳 칩 열두 개를 늘어놓지 않는다");
+  assert.match(pick, /role="checkbox" aria-checked=\{on\}/, "시트의 줄은 누르면 바로 고른다(저장 단계 없음)");
+  // 응대: 준비 중인 곳은 접어 둔다 — 수는 표에서 세고, 펼치면 곳마다 그대로
+  assert.deepEqual(inboxSum("all"), { on: PLACES.filter((place) => place.inbox.length && place.ready.inbox).length, soon: PLACES.filter((place) => place.inbox.length && !place.ready.inbox).length });
+  assert.equal(inboxSum("all").on, 1, "지금 받는 곳은 홈페이지 하나");
+  for (const kind of REPLY_KINDS) { const sum = inboxSum(kind.id); assert.equal(sum.on + sum.soon, PLACES.filter((place) => place.inbox.some((item) => item.kind === kind.id)).length, kind.id); }
+  assert.match(inbox, /<Fold name="inbox-places"[^>]*line=\{say\("channel\.inbox\.places\.sum", inboxSum\(kind\)\)\}[^>]*open=\{open\}/, "받는 곳은 접힌 한 줄 — 수는 inboxSum");
+  assert.match(inbox, /useState\(false\)/, "처음에는 접혀 있다");
+  assert.match(fold, /aria-expanded=\{open\}/); assert.match(fold, /\{open \? children : null\}/, "접힌 동안은 그리지 않는다");
+  assert.match(inbox, /say\(todo \? "channel\.inbox\.count" : "channel\.inbox\.count\.none", \{ n: todo \}\)/, "맨 위 한 줄은 답할 문의 수");
+  assert.match(inbox, /const todo = shown\.filter\(\(row\) => row\.open\)\.length;/, "그 수는 지금 보이는 줄 가운데 답할 차례인 것");
+  // 거르는 칩 · 고른 곳 줄은 한 줄(옆으로 넘긴다) — 접혀 여러 줄이 되지 않는다
+  assert.match(css, /\.chipsLine \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/); assert.match(inbox, /className=\{`\$\{styles\.chips\} \$\{styles\.chipsLine\}`\}/);
+  assert.match(css, /\.pickedLine \{[^}]*overflow-x: auto;/);
+  // 주 단추는 화면에 하나 — 글 화면은 [지금 올리기], 올리기가 없을 때만 [사진 저장]. 사진 화면은 [다음](사진이 없으면 [사진 고르기])
+  const screen = read("app/plan/my/channel/Channel.tsx"), send = read("app/plan/my/channel/Instagram.tsx"), edit = read("app/plan/my/channel/PhotoEdit.tsx");
+  assert.match(screen, /variant=\{canSend \? "secondary" : "primary"\}[^\n]*data-channel-save=""/, "올리기 단추가 있으면 사진 저장은 주 단추가 아니다");
+  assert.match(screen, /const canSend = igCanSendHere\(ig\)/);
+  assert.equal((send.match(/variant="primary"/g) ?? []).length, 1, "인스타그램 칸의 주 단추는 [지금 올리기] 하나");
+  assert.match(send, /variant="primary"[^\n]*data-ig-now=""/);
+  assert.match(send, /<Fold name="later"/, "예약은 접힌 줄 안 — 날짜 칸과 [이 날에 예약]");
+  assert.doesNotMatch(edit, /variant="primary"[^\n]*>\{say\("channel\.auto"\)\}/, "알아서 맞추기는 주 단추가 아니다");
+  assert.match(edit, /\{post\.photos\.length \? <>/, "사진이 없으면 고치는 칸들을 그리지 않는다 — 사진 고르기 하나만");
+  assert.match(edit, /variant="primary"[^\n]*data-channel-pick=""/);
+  // 새 글 · 글 목록이 인스타그램 연결 칸보다 먼저(로그인은 올릴 때 묻는다)
+  assert.ok(screen.indexOf("data-channel-new") < screen.indexOf("<InstagramBox") && screen.indexOf("data-channel-rows") < screen.indexOf("<InstagramBox"), "목록 화면: 글 · 새 글 만들기 → 인스타그램 칸");
+  const fresh = ["channel.places.change", "channel.places.sheet", "channel.places.done", "channel.sum.ok", "channel.sum.look", "channel.hand.line", "channel.caption.show", "channel.ig.later.open", "channel.inbox.count", "channel.inbox.count.none", "channel.inbox.places.sum", "channel.photo.pick"] as const;
+  for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) {
+    for (const key of fresh) assert.ok(t(locale, key).trim().length > 0 && t(locale, key) !== key, `${locale} ${key}`);
+    for (const key of ["channel.places.done", "channel.sum.ok", "channel.sum.look", "channel.hand.line", "channel.inbox.count"] as const) assert.ok(t(locale, key).includes("{n}") && t(locale, key, { n: 3 }).includes("3"), `${locale} ${key}: 수가 글에 들어간다`);
+    assert.ok(t(locale, "channel.inbox.places.sum", { on: 1, soon: 20 }).includes("1") && t(locale, "channel.inbox.places.sum", { on: 1, soon: 20 }).includes("20"), `${locale} channel.inbox.places.sum`);
+    // 요약 글도 하지 않는 일을 했다고 말하지 않는다 · '맞아요'라고 잘라 말하지 않는다
+    for (const key of ["channel.sum.ok", "channel.sum.look", "channel.hand.line"] as const) assert.doesNotMatch(t(locale, key), /올렸어요|보냈어요|그대로 맞아요|Fits as is|そのまま合っています|符合规格|Vừa đúng quy định/, `${locale} ${key}`);
+  }
+}
+
 console.log("rule-channel-places: ok");

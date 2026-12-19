@@ -290,3 +290,26 @@ export const KIND_KEYS: Record<ReplyKind, MessageKey> = {
 export function inboxByKind(): Array<{ kind: ReplyKind; places: Place[] }> {
   return REPLY_KINDS.map((kind) => ({ kind: kind.id, places: PLACES.filter((place) => place.inbox.some((item) => item.kind === kind.id)) })).filter((group) => group.places.length > 0);
 }
+
+/*
+ * 한눈에 — 고른 곳이 많아도 화면은 몇 줄만 쓴다(2026-12-19 사장님 "너무 어렵잖아"). 줄이되 감추지 않는다:
+ *   고칠 것이 있는 곳(fix)은 곳마다 한 줄로 빠짐없이 · 맞는 곳(ok) · 다 확인하지 못한 곳(look = text · count · unknown)은 수로만.
+ *   곳마다의 문장은 고르는 시트 안에 그대로 있다(app/plan/my/channel/Places.tsx).
+ */
+export type FitRow = { place: Place; fit: Fit };
+export type FitSum = { fix: FitRow[]; ok: number; look: number; ours: boolean };
+export function sumFits(rows: readonly FitRow[]): FitSum {
+  const fix = rows.filter((row) => row.fit.state === "fix"), ok = rows.filter((row) => row.fit.state === "fit").length;
+  // ours = 고른 곳이 모두 우리가 대신 올리는 곳이고 모두 맞다 — '그대로 맞아요'라고 말해도 되는 유일한 경우
+  return { fix, ok, look: rows.length - fix.length - ok, ours: rows.length > 0 && rows.every((row) => row.place.ready.post && row.fit.state === "fit") };
+}
+/** 요약 한 줄의 글 — 번역 표의 열쇠와 수. 화면은 이 차례대로 이어 붙이기만 한다 */
+export function sumKeys(sum: FitSum): Array<{ key: MessageKey; n?: number }> {
+  if (sum.ours) return [{ key: "channel.fit.ok" }];
+  return [...(sum.ok > 0 ? [{ key: "channel.sum.ok" as const, n: sum.ok }] : []), ...(sum.look > 0 ? [{ key: "channel.sum.look" as const, n: sum.look }] : [])];
+}
+/** 받는 곳의 수 — 지금 받는 곳(on) · 준비 중인 곳(soon). [응대] 화면의 접힌 한 줄 */
+export function inboxSum(kind: ReplyKind | "all"): { on: number; soon: number } {
+  const places = PLACES.filter((place) => place.inbox.some((item) => kind === "all" || item.kind === kind)), on = places.filter((place) => place.ready.inbox).length;
+  return { on, soon: places.length - on };
+}

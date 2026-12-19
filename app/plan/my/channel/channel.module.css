@@ -27,7 +27,11 @@
 .chip { min-height: 44px; padding: 0 16px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chip[aria-pressed="true"] { border-color: var(--ui-ink); background: var(--ui-ink); color: var(--ui-on-ink); }
 .chip:disabled { opacity: .5; cursor: default; }
-.chip:focus-visible, .tab:focus-visible, .stripItem:focus-visible, .stripAdd:focus-visible, .pick:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.chip:focus-visible, .tab:focus-visible, .stripItem:focus-visible, .stripAdd:focus-visible, .pick:focus-visible, .foldHead:focus-visible, .pickChange:focus-visible, .pickRow:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 8px; }
+/* 한 줄 칩 — 접혀 여러 줄이 되지 않게 옆으로 넘긴다(화면 좌우 여백 16 까지 닿는다) */
+.chipsLine { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; }
+.chipsLine::-webkit-scrollbar, .pickedLine::-webkit-scrollbar { display: none; }
+.chipsLine > .chip { flex: none; }
 
 .field { display: grid; gap: 6px; min-width: 0; }
 .fieldLabel { color: var(--ui-ink); font-size: 13px; font-weight: 700; line-height: 18px; }
@@ -83,3 +87,34 @@
 .placeLine { color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
 .placeLine[data-fit="fix"] { color: var(--ui-ink); font-weight: 600; }
 .rowPlain { min-height: 64px; }
+
+/* 한눈에 — 큰 한 줄 · 접는 줄 · 고른 곳 한 줄 · 아래 시트(2026-12-19 "너무 어렵잖아": 화면마다 한 가지만 크게) */
+.big { margin: 4px 0 -6px; color: var(--ui-ink); font-size: 20px; font-weight: 700; line-height: 28px; word-break: keep-all; }
+.rowWho { min-width: 0; overflow: hidden; color: var(--ui-sub); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.rowMsg { display: -webkit-box; overflow: hidden; color: var(--ui-ink); font-size: 16px; font-weight: 600; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fold { display: grid; gap: 12px; min-width: 0; padding-bottom: 12px; border-top: 1px solid var(--ui-hair); border-bottom: 1px solid var(--ui-hair); }
+.fold[data-open="false"] { padding-bottom: 0; }
+.foldHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; width: 100%; min-height: 52px; padding: 6px 2px; border: 0; background: transparent; color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.foldText { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.foldText b { font-size: 15px; font-weight: 600; line-height: 21px; }
+.foldText span { color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; }
+.foldChev { flex: none; color: var(--ui-faint); transition: transform .15s ease-out; }
+.foldChev[data-open="true"] { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .foldChev { transition: none; } }
+.pickHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 44px; }
+.pickChange { flex: none; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 2px 0 12px; border: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pickedLine { display: flex; gap: 6px; min-width: 0; margin: 0 -16px; padding: 0 16px; overflow-x: auto; list-style: none; scrollbar-width: none; }
+.pickedLine > li { flex: none; font-size: 13px; line-height: 20px; padding: 3px 10px; }
+.sum { display: grid; gap: 4px; min-width: 0; }
+.sum:empty { display: none; }
+.sumFix { margin: 0; color: var(--ui-ink); font-size: 14px; font-weight: 600; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.sumFix b { font-weight: 700; }
+.sheetBody { display: grid; gap: 14px; min-width: 0; }
+.pickRow { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 56px; padding: 8px 2px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pickRow .placeName { font-size: 16px; line-height: 22px; }
+.box { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 24px; height: 24px; border: 1.5px solid var(--ui-faint); border-radius: 8px; color: var(--ui-on-ink); }
+.box[data-on="true"] { border-color: var(--ui-ink); background: var(--ui-ink); }
+/* 시트의 닫는 단추는 늘 아래에 붙어 있다 — 시트의 아래 여백(안전 영역 + 20)까지 제 바탕으로 덮는다 */
+.sheetFoot { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); padding: 12px 0 calc(env(safe-area-inset-bottom) + 20px); margin-bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); background: #ffffff; }
+:global(html[data-app-theme="dark"]) .sheetFoot { background: var(--app-panel); }
+.send { display: grid; gap: 10px; min-width: 0; }
