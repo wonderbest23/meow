@@ -1,4 +1,4 @@
-import { listConnections } from "../agent/connections-service";
+import { connectedIdsOf, listConnections } from "../agent/connections-service";
 import { agentDeps, agentVaultStore } from "../agent/remote/server";
 import type { AgentIdentity } from "../agent/remote/service";
 import { appItems, type AppItem } from "./apps";
@@ -13,11 +13,9 @@ export async function readAppItems(identity: AgentIdentity): Promise<{ items: Ap
 }
 
 /**
- * 내가 연결한 서비스 번호들 — 연결 권한 · 공유 목록(lib/agent/connection-settings-api.ts readConnectionSettingsList)이 이것만 줄로 만든다.
- * 금고를 못 읽으면 빈 묶음(연결을 지어내지 않는다 — 화면은 '연결한 서비스가 없어요' 빈 화면).
+ * 내가 연결한 서비스 번호들 — 연결 권한 · 공유 목록(lib/agent/connection-settings-api.ts readConnectionSettingsList)이 쓴다.
+ * 금고를 읽지 못하면 null(모름) — 목록은 줄을 숨기지 않고 전체를 보인다(안전한 쪽 · scripts/rule-final-ui-pass.test.ts U3).
  */
-export async function connectedConnectionIds(identity: AgentIdentity | null): Promise<ReadonlySet<string>> {
-  if (!identity) return new Set();
-  const list = await listConnections(identity, { ...agentDeps, vault: agentVaultStore() }).catch(() => null);
-  return new Set(list && "items" in list.body ? list.body.items.filter((item) => item.connected).map((item) => item.id) : []);
+export async function connectedConnectionIds(identity: AgentIdentity | null): Promise<ReadonlySet<string> | null> {
+  return connectedIdsOf(identity, { ...agentDeps, vault: agentVaultStore() });
 }

@@ -23,8 +23,8 @@ export const PRIVACY_FACTS: ReadonlyArray<PrivacyFact> = [
     basis: [{ file: "lib/agent/connections.ts", has: /export const CONNECTION_KEEP_DAYS = \d+;/ }, { file: "lib/agent/vault-api.ts", has: /export function vaultRowExpired/ }] },
   { id: "disconnect", title: "끊으면 실제로 지워요", line: "연결을 끊거나 회원 탈퇴를 하면 저장해 둔 로그인 정보를 지워요.",
     basis: [{ file: "lib/agent/connections-service.ts", has: /wipeSiteLogins\(deps\.vault, / }, { file: "lib/agent/site-login-wipe.ts", has: /await store\.remove\(owner, row\.id\)/ }, { file: "lib/account-delete.ts", has: /removeAgentVaultFor\(/ }] },
-  { id: "alias", title: "대신 일할 때 이메일은 안 보내요", line: "대신 일하는 서버는 이메일 · 계정 번호 대신 따로 만든 표시로 손님을 구분해요.",
+  { id: "alias", title: "대신 일하는 서버에 이메일 주소를 넘기지 않아요", line: "대신 일하는 서버는 이메일 주소 · 계정 번호 대신 따로 만든 표시로 손님을 구분해요.",
     basis: [{ file: "lib/agent/remote/token.ts", has: /export async function ownerAlias/ }] },
-  { id: "chat-history", title: "대화 기록은 계정에도 둬요", line: `대화 기록은 이 기기와 계정에 함께 둬서 다른 기기에서도 보여요. 마지막 말로부터 ${RETENTION_DAYS.talkHistory}일이 지난 대화는 지워요.`,
+  { id: "chat-history", title: "대화 기록은 계정에도 둬요", line: `대화 기록은 이 기기와 계정에 함께 둬서 다른 기기에서도 보여요. 계정에 둔 대화는 마지막 말로부터 ${RETENTION_DAYS.talkHistory}일이 지나면 지워요.`,
     basis: [{ file: "wrangler.jsonc", has: /"TALK_HISTORY_ENABLED": "1"/ }, { file: "lib/talk/history.ts", has: /keepDays: 180,/ }, { file: "lib/retention/rules.ts", has: /talkHistory: 180,/ }, { file: "lib/talk/history.ts", has: /this\.store\.prune\(/ }] },
 ];

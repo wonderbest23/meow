@@ -92,6 +92,10 @@ export default function SupportCenter() {
   /** 앱 안이면 결제 안내를 스토어 결제 기준으로(상담 창과 같은 규칙) */
   const [inApp, setInApp] = useState(false);
   useEffect(() => { setInApp(nativePlatform() !== null); }, []);
+  // 문의 종류 칩 줄 — 처음 그릴 때(쓰기 화면이 열릴 때) 고른 칩이 줄 밖이면 그 칩까지 민다(기본 '기타 문의'는 다섯째라 375px 첫 화면 밖이었다 · 규칙 U9)
+  const typesRef = useRef<HTMLDivElement>(null);
+  const draftReady = draft !== null;
+  useEffect(() => { const row = typesRef.current, chip = row?.querySelector<HTMLElement>("label:has(:checked)"); if (!row || !chip) return; const over = chip.getBoundingClientRect().right - row.getBoundingClientRect().right; if (over > 0) row.scrollLeft += over; }, [view, draftReady]);
   const inFlight = useRef(false);
   const recheck = useRef(false);
   const sequence = useRef(0);
@@ -222,7 +226,7 @@ export default function SupportCenter() {
             <SettingsSection id="support-new" title="새 문의">
               <SettingsCard as="form" onSubmit={submit} aria-busy={busy}>
                 <SettingsRow stack title="문의 유형" titleId="support-category-label">
-                  <div className={styles.types} role="radiogroup" aria-labelledby="support-category-label" data-support-types="" data-scroll-x="">
+                  <div className={styles.types} role="radiogroup" aria-labelledby="support-category-label" data-support-types="" data-scroll-x="" ref={typesRef}>
                     {inquiryCategories.map(category => { const Icon = SUPPORT_TYPE_ICON[category.value]; return <label key={category.value} className={styles.typeTile} data-support-type={category.value}>
                       <input type="radio" name="support-category" value={category.value} checked={draft.category === category.value} disabled={busy} onChange={event => edit({ category: inquiryCategory(event.target.value) })} />
                       <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
