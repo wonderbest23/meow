@@ -215,46 +215,54 @@ export function countText(text: string, weighted: boolean, emojiBytes = false): 
 }
 
 /**
- * 적은 쪽 셈 — 어느 곳이 세어도 이보다 작지 않은 값. 글자 · 숫자 · 문장부호 · 빈칸만 센다(기호 · 그림 글자는 곳마다 달라 0으로).
- * X 식 셈은 한글 · 한자를 2로(그 곳 문서), 주소일 수 있는 자리가 있으면 0(주소는 길어도 23이라 아랫값을 낼 수 없다)
+ * 적은 쪽 셈 — 어느 곳이 어떻게 세어도 이보다 작지 않은 값. 글자 · 숫자 · 문장부호 · 빈칸 · 아스키만 1씩 센다.
+ * 기호 · 그림 글자 · 그 이음은 곳마다(글자 하나 · 묶음 하나 · 바이트) 달라 0으로 둔다 — 무엇이 그림 글자인지 여기서 가리지 않는다.
+ * X 식 셈은 글자마다 무게가 그 곳 문서에 있어 그림 글자와 그 이음만 빼고 무게대로, 주소일 수 있는 자리가 있으면 0(주소는 길어도 23이라 아랫값을 낼 수 없다)
  */
-export function countLow(text: string, weighted: boolean, emojiBytes = false): number {
+export function countLow(text: string, weighted: boolean): number {
   const whole = weighted ? text.normalize("NFC") : text;
   if (weighted && hasLinkish(whole)) return 0;
   let count = 0;
-  // X 는 글자마다 무게가 문서에 있어, 그림 글자와 그 이음(묶음 하나가 2라 낱개로는 못 센다)만 빼고 다 센다
   for (const char of whole) {
-    if (weighted) { if (!PICTURE.test(char) && !EMOJI_PART.test(char)) count += countText(char, true); }
-    else if (PICTURE.test(char) || EMOJI_PART.test(char)) count += emojiBytes ? utf8(char) : 0; // 그림 글자를 바이트로 센다고 문서에 있는 곳만
-    else if (PLAIN.test(char)) count += 1;
+    if (PICTURE.test(char) || EMOJI_PART.test(char) || char === "\r") continue; // 줄바꿈 \r\n 은 하나로 세는 곳이 있다
+    if (weighted) count += countText(char, true);
+    else if (PLAIN.test(char) || char < "\u0080") count += 1;
   }
   return count;
+}
+/** 한 글의 길이를 두 값으로 — 곳의 실제 셈은 low 와 high 사이에 있다. 합친 꼴(NFC)과 쓴 그대로를 둘 다 세어 low 는 작은 쪽, high 는 큰 쪽 */
+export type Span = { low: number; high: number };
+export function span(text: string, weighted: boolean, emojiBytes = false): Span {
+  const nfc = text.normalize("NFC");
+  return { low: Math.min(countLow(text, weighted), countLow(nfc, weighted)), high: Math.max(countText(text, weighted, emojiBytes), countText(nfc, weighted, emojiBytes)) };
 }
 
 /** 한 글의 모양 — 곳마다 맞는지 볼 때 쓰는 값만 */
 export type PostShape = { title: string; text: string; tags: number; photos: number; ratio: number };
+/** 글자 수로 재는 까닭 — 이름 끝이 Min 이면 '적어도 n'(두 셈이 달라 정확한 수는 모른다) */
+export type Counted = "body.over" | "body.overMin" | "body.short" | "body.shortMin" | "title.need" | "title.needMin" | "title.over" | "title.overMin";
 /** 안 맞는 까닭 — 화면은 이 이름을 번역 표(channel.fit.*)로 바꾼다. n 은 넘친(모자란) 수 */
 export type FitIssue =
-  | { code: "body.over"; n: number } | { code: "body.overMin"; n: number } | { code: "body.short"; n: number }
-  | { code: "title.need"; n: number } | { code: "title.over"; n: number }
+  | { code: Counted; n: number }
   | { code: "photos.over"; n: number } | { code: "photos.need"; n: 1 }
   | { code: "ratio.out"; n: 0 } | { code: "tags.over"; n: number } | { code: "tags.off"; n: number };
 /** fit = 그대로 맞음 · fix = 고칠 것이 있음 · text = 글 길이는 맞지만 이 글이 쓰는 사진 · 해시태그 규격은 못 찾음 · unknown = 규격을 못 찾아 맞는지 말하지 않는다 */
-/** count = 규격은 알지만 주소일 수 있는 글 때문에 글자 수를 정확히 세지 못함(넘는다고도 맞다고도 말하지 않는다) */
+/** count = 규격은 알지만 곳마다 다르게 세는 글자(기호 · 그림 글자 · 주소) 때문에 글자 수를 정확히 세지 못함(넘는다고도 맞다고도 말하지 않는다) */
 export type Fit = { state: "fit" | "fix" | "text" | "count" | "unknown"; issues: FitIssue[] };
 
 export function fitPost(spec: PostSpec, post: PostShape): Fit {
   // 규격을 통째로 못 찾은 곳 · 본문 한도를 못 찾은 곳은 고칠 것도 맞다는 것도 말하지 않는다
   if (spec.checked === "unknown" || spec.bodyMax === null) return { state: "unknown", issues: [] };
   const issues: FitIssue[] = [];
-  // 넘는지는 많은 쪽 셈(UTF-16)으로, 모자란지는 적은 쪽 셈(글자 낱개)으로 본다
-  const body = countText(post.text, spec.weighted, spec.emojiBytes), bodyLow = [...post.text].length, titleHigh = post.title.trim().length, title = [...post.title.trim()].length;
-  // 많은 쪽 셈(body)도 한도 안이면 맞다 · 적은 쪽 셈(low)도 넘으면 넘는다 · 그 사이면 넘는다고도 맞다고도 말하지 않는다(count)
-  const low = countLow(post.text, spec.weighted, spec.emojiBytes), blurry = spec.bodyMax !== null && body > spec.bodyMax && low <= spec.bodyMax;
-  if (spec.bodyMax !== null && low > spec.bodyMax) issues.push(low === body ? { code: "body.over", n: low - spec.bodyMax } : { code: "body.overMin", n: low - spec.bodyMax });
-  if (bodyLow < spec.bodyMin) issues.push({ code: "body.short", n: spec.bodyMin - bodyLow });
-  if (spec.title && title < spec.title.min) issues.push({ code: "title.need", n: spec.title.min - title });
-  if (spec.title && spec.title.max !== null && titleHigh > spec.title.max) issues.push({ code: "title.over", n: titleHigh - spec.title.max });
+  /*
+   * 글자 수 한도는 모두 같은 법으로 본다 — 적은 쪽 셈도 넘으면 넘는다 · 많은 쪽 셈도 모자라면 모자란다 · 한도가 두 셈 사이면 넘는다고도 맞다고도 말하지 않는다(blur → count).
+   * 두 셈이 같을 때만 'n자', 다르면 '적어도 n자'
+   */
+  const body = span(post.text, spec.weighted, spec.emojiBytes), title = span(post.title.trim(), false), blur = { any: false };
+  const over = (size: Span, max: number | null, exact: Counted, least: Counted) => { if (max === null) return; if (size.low > max) issues.push({ code: size.low === size.high ? exact : least, n: size.low - max }); else if (size.high > max) blur.any = true; };
+  const under = (size: Span, min: number, exact: Counted, least: Counted) => { if (size.high < min) issues.push({ code: size.low === size.high ? exact : least, n: min - size.high }); else if (size.low < min) blur.any = true; };
+  over(body, spec.bodyMax, "body.over", "body.overMin"); under(body, spec.bodyMin, "body.short", "body.shortMin");
+  if (spec.title) { under(title, spec.title.min, "title.need", "title.needMin"); over(title, spec.title.max, "title.over", "title.overMin"); }
   if (spec.photosMax !== null && post.photos > spec.photosMax) issues.push({ code: "photos.over", n: post.photos - spec.photosMax });
   if (spec.needsPhoto && post.photos < 1) issues.push({ code: "photos.need", n: 1 });
   // 비율은 사진이 있을 때만 본다(끝 값은 받는다 — 4:5 는 0.8)
@@ -262,7 +270,7 @@ export function fitPost(spec: PostSpec, post: PostShape): Fit {
   if (post.tags > 0 && spec.tags.works === false) issues.push({ code: "tags.off", n: post.tags });
   else if (spec.tags.works === true && spec.tags.max !== null && post.tags > spec.tags.max) issues.push({ code: "tags.over", n: post.tags - spec.tags.max });
   if (issues.length) return { state: "fix", issues };
-  if (blurry) return { state: "count", issues };
+  if (blur.any) return { state: "count", issues };
   // 이 글이 쓰는 것(사진 수 · 비율 · 해시태그) 가운데 못 찾은 규격이 있으면 '그대로 맞아요'가 아니다
   const blind = post.photos > 0 && (spec.photosMax === null || spec.ratioMin === null || spec.ratioMax === null) || post.tags > 0 && spec.tags.works === null;
   return { state: blind ? "text" : "fit", issues };
@@ -270,7 +278,8 @@ export function fitPost(spec: PostSpec, post: PostShape): Fit {
 
 /** 화면 글 — 까닭 이름 · 답 모양 이름을 번역 표의 열쇠로 */
 export const FIT_KEYS: Record<FitIssue["code"], MessageKey> = {
-  "body.over": "channel.fit.body.over", "body.overMin": "channel.fit.body.overMin", "body.short": "channel.fit.body.short", "title.need": "channel.fit.title.need", "title.over": "channel.fit.title.over",
+  "body.over": "channel.fit.body.over", "body.overMin": "channel.fit.body.overMin", "body.short": "channel.fit.body.short", "body.shortMin": "channel.fit.body.shortMin",
+  "title.need": "channel.fit.title.need", "title.needMin": "channel.fit.title.needMin", "title.over": "channel.fit.title.over", "title.overMin": "channel.fit.title.overMin",
   "photos.over": "channel.fit.photos.over", "photos.need": "channel.fit.photos.need", "ratio.out": "channel.fit.ratio.out", "tags.over": "channel.fit.tags.over", "tags.off": "channel.fit.tags.off",
 };
 export const KIND_KEYS: Record<ReplyKind, MessageKey> = {

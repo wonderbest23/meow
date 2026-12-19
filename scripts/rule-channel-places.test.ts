@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { AGENT_CONNECTIONS } from "../lib/agent/connections";
 import { AUTO_REPLY_NEVER, canForward, cleanLineSetup, DEFAULT_LINE_SETUP, LINE_KEEP_DAYS_MAX } from "../lib/channel/lines";
 import { igCanSendHere, igSendStage } from "../lib/channel/instagram-view";
-import { cleanPlaces, countTags, countLow, countText, DEFAULT_POST_PLACES, FIT_KEYS, findPlace, fitPost, inboxByKind, KIND_KEYS, PLACES, POST_PLACES, REPLY_KINDS, replyKind, type PostShape } from "../lib/channel/places";
+import { cleanPlaces, countTags, countLow, countText, span, DEFAULT_POST_PLACES, FIT_KEYS, findPlace, fitPost, inboxByKind, KIND_KEYS, PLACES, POST_PLACES, REPLY_KINDS, replyKind, type PostShape } from "../lib/channel/places";
 import { CAPTION_MAX, composeCaption, newPost, PHOTO_MAX, PHOTO_RATIOS, readPosts, TAG_MAX, CHANNEL_KEY } from "../lib/channel/posts";
 import { CATALOGS, t } from "../lib/i18n";
 
@@ -57,15 +57,24 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
     // 규격을 통째로 못 찾은 곳은 고칠 것도 말하지 않는다
     if (spec.checked === "unknown" || spec.bodyMax === null) assert.equal(fit.state, "unknown", place.id);
     for (const issue of fit.issues) if (issue.code === "tags.off") assert.equal(spec.tags.works, false, `${place.id}: 태그가 안 먹는다는 말은 확인한 곳에서만`);
-    if (fit.state === "count") assert.ok(spec.bodyMax !== null && countText(shape.text, spec.weighted, spec.emojiBytes) > spec.bodyMax && countLow(shape.text, spec.weighted, spec.emojiBytes) <= spec.bodyMax, `${place.id}: 못 셌다는 말은 두 셈 사이에 한도가 낄 때만`);
-    for (const issue of fit.issues) if (issue.code === "body.over" || issue.code === "body.overMin") assert.ok(spec.bodyMax !== null && countLow(shape.text, spec.weighted, spec.emojiBytes) - spec.bodyMax === issue.n && issue.n > 0, `${place.id}: 넘는다는 말은 적은 쪽 셈으로`);
+    { const size = span(shape.text, spec.weighted, spec.emojiBytes), head = span(shape.title.trim(), false), max = spec.bodyMax ?? Infinity, t = spec.title;
+      const between = (s: { low: number; high: number }, min: number, top: number | null) => s.low < min && s.high >= min || top !== null && s.low <= top && s.high > top;
+      if (fit.state === "count") assert.ok(between(size, spec.bodyMin, spec.bodyMax) || !!t && between(head, t.min, t.max), `${place.id}: 못 셌다는 말은 한도가 두 셈 사이에 낄 때만`);
+      for (const issue of fit.issues) {
+        const least = issue.code.endsWith("Min"), base = issue.code.replace(/Min$/, ""), s = base.startsWith("body.") ? size : head;
+        if (base === "body.over") assert.ok(size.low - max === issue.n && issue.n > 0, `${place.id}: 넘는다는 말은 적은 쪽 셈으로`);
+        if (base === "title.over") assert.ok(t && t.max !== null && head.low - t.max === issue.n && issue.n > 0, `${place.id}: 제목이 넘는다는 말은 적은 쪽 셈으로`);
+        if (base === "body.short") assert.ok(spec.bodyMin - size.high === issue.n && issue.n > 0, `${place.id}: 모자라다는 말은 많은 쪽 셈으로`);
+        if (base === "title.need") assert.ok(t && t.min - head.high === issue.n && issue.n > 0, `${place.id}: 제목이 모자라다는 말은 많은 쪽 셈으로`);
+        if (["body.over", "body.short", "title.over", "title.need"].includes(base)) assert.equal(least, s.low !== s.high, `${place.id} ${issue.code}: 두 셈이 같을 때만 'n자', 다르면 '적어도 n자'`);
+      } }
     if (fit.state === "text") assert.ok(shape.photos > 0 || shape.tags > 0, `${place.id}: 글만 있는 글은 text 가 아니다`);
     if (fit.state === "fit") {
       assert.notEqual(spec.checked, "unknown", `${place.id}: 규격을 못 찾은 곳은 맞다고 말하지 않는다`);
       // 이 글이 쓰는 것의 규격을 모두 안다
       if (shape.photos > 0) assert.ok(spec.photosMax !== null && spec.ratioMin !== null && spec.ratioMax !== null, `${place.id}: 사진 규격을 못 찾았는데 맞다고 했다`);
       if (shape.tags > 0) assert.equal(spec.tags.works, true, `${place.id}: 태그 규격을 못 찾았는데 맞다고 했다`);
-      assert.ok(spec.bodyMax !== null && countText(shape.text, spec.weighted, spec.emojiBytes) <= spec.bodyMax, `${place.id}: 맞다는 글은 한도 안`);
+      assert.ok(spec.bodyMax !== null && span(shape.text, spec.weighted, spec.emojiBytes).high <= spec.bodyMax && span(shape.text, spec.weighted, spec.emojiBytes).low >= spec.bodyMin, `${place.id}: 맞다는 글은 많은 쪽 셈도 한도 안 · 적은 쪽 셈도 최소 위`);
       if (spec.needsPhoto) assert.ok(shape.photos >= 1);
       if (spec.title) assert.ok([...shape.title].length >= spec.title.min && (spec.title.max === null || [...shape.title].length <= spec.title.max));
       if (shape.photos > 0) assert.ok(shape.photos <= spec.photosMax!);
@@ -147,11 +156,11 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   const th = findPlace("threads")!.post!;
   assert.equal(th.emojiBytes, true); assert.equal(countText("가🍰", false, true), 5); assert.equal(countText("☕️", false, true), 6); assert.equal(countText("가나다 abc", false, true), 7);
   for (const text of ["🍰", "☕️", "👨‍👩‍👧", "🇰🇷", "1️⃣", "👍🏽", "가🍓나"]) assert.ok(countText(text, false, true) >= new TextEncoder().encode(text).length - 2 * [...text].filter((char) => /[가-힣]/.test(char)).length, text);
-  assert.equal(fitPost(th, { title: "", text: "오늘 새 메뉴가 나왔어요! ".repeat(10) + "🍰☕️🎉".repeat(40), tags: 0, photos: 1, ratio: 0.8 }).state, "fix");
+  assert.equal(fitPost(th, { title: "", text: "오늘 새 메뉴가 나왔어요! ".repeat(10) + "🍰☕️🎉".repeat(40), tags: 0, photos: 1, ratio: 0.8 }).state, "count", "많은 쪽 셈은 넘는다 — 맞다고 하지 않는다");
   // 그림 글자 목록에 기대지 않는다 — 글자 · 숫자 · 문장부호 · 빈칸이 아닌 것은 전부 바이트(깃발 꼬리표 · 글자 꼴 꾸밈까지)
   { const bytes = (text: string) => new TextEncoder().encode(text).length, england = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
     for (const text of [england, "\u2764\uFE0E", "\u2764\uFE0F", "👨‍👩‍👧", "🇰🇷", "1️⃣", "👍🏽", "©️", "™️", "\u{1F9B0}", "🍰"]) assert.equal(countText(text, false, true), bytes(text), text);
-    assert.equal(fitPost(th, { title: "", text: england.repeat(31), tags: 0, photos: 0, ratio: 1 }).state, "fix");
+    assert.equal(fitPost(th, { title: "", text: england.repeat(31), tags: 0, photos: 0, ratio: 1 }).state, "count", "많은 쪽 셈(868)은 넘고 적은 쪽 셈(0)은 안 넘는다 — 맞다고 하지 않는다");
     for (let code = 0x80; code < 0x30000; code += 7) { const char = String.fromCodePoint(code); if (code >= 0xd800 && code <= 0xdfff) continue; if (/\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}/u.test(char)) assert.equal(countText(char, false, true), bytes(char), `U+${code.toString(16)}`); } }
   assert.equal(fitPost(th, { title: "", text: "가".repeat(500), tags: 0, photos: 1, ratio: 0.8 }).state, "fit", "한글은 1씩");
   // 기호(그림 글자 아님)가 든 보통 글 — 스레드에서 넘는다고 잘못 말하지 않는다. 적은 쪽 셈도 넘을 때만 넘는다
@@ -159,12 +168,24 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.deepEqual(fitPost(th, { title: "", text: "♡" + "가".repeat(503), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "body.overMin", n: 3 }]);
   assert.deepEqual(fitPost(th, { title: "", text: "가".repeat(503), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "body.over", n: 3 }]);
   assert.equal(fitPost(th, { title: "", text: "♡".repeat(100) + "가".repeat(100), tags: 0, photos: 0, ratio: 1 }).state, "fit");
-  for (const text of ["가나다 abc!?", "₩♡→🍰", "a.kr 가", "𝐒𝐀𝐋𝐄 가"]) for (const w of [false, true]) assert.ok(countLow(text, w) <= countText(text, w) && countLow(text, w) <= countText(text, w, true), `적은 쪽 셈은 많은 쪽 셈을 넘지 않는다: ${text}`);
-  assert.equal(countLow("가".repeat(141), true), 282); assert.equal(countLow("가 a.kr", true), 0); assert.equal(countLow("𝐒𝐀𝐋𝐄", false), 4);
+  for (const text of ["가나다 abc!?", "₩♡→🍰", "a.kr 가", "𝐒𝐀𝐋𝐄 가", "<가>+=|~^`$", "▶ 위치 ☎ 예약 ♥ ✔", "1️⃣ 🇰🇷 👍🏽 ♥︎", "e\u0301 \u{1D15E} \uFB2A"]) for (const w of [false, true]) for (const e of [false, true]) { const s = span(text, w, e); assert.ok(s.low <= s.high && s.low <= [...text.normalize("NFC")].length * 2 && (w || s.low <= [...text].length), `적은 쪽 셈은 많은 쪽 셈 · 글자 낱개 수를 넘지 않는다: ${text}`); }
+  assert.equal(countLow("가".repeat(141), true), 282); assert.equal(countLow("가 a.kr", true), 0); assert.equal(countLow("𝐒𝐀𝐋𝐄", false), 4); assert.equal(countLow("<가>+=", false), 5, "아스키 기호는 어디서나 1"); assert.equal(countLow("가\r\n나", false), 3); assert.equal(countLow("\u1100\u1161\u11a8", false) >= 1 && span("\u1100\u1161\u11a8", false).low === 1, true, "풀어 쓴 한글은 합친 꼴로 하나");
+  // 그림 글자 · 기호는 적은 쪽 셈에서 0 — 무엇이 그림 글자인지 가리지 않는다(▶ ☎ ♥ ✔ 는 글자 꼴일 수도 그림 꼴일 수도 있다)
+  for (const text of ["▶☎♥✔©®™‼", "🍰☕️🎉", "\u200d\ufe0f\ufe0e\u20e3", "🇰🇷👍🏽", "₩～→♡★℃"]) assert.equal(countLow(text, false), 0, text);
+  { const text = "▶ 위치 ☎ 예약 ♥ 딸기 ✔ 주차 " + "가".repeat(475), fit = fitPost(th, { title: "", text, tags: 0, photos: 0, ratio: 1 }); assert.equal(fit.state, "count", "기호가 든 495자 — 넘는다고 하지 않는다"); assert.deepEqual(fit.issues, []); }
+  assert.deepEqual(fitPost(th, { title: "", text: "▶ ☎ ♥ " + "가".repeat(531), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "body.overMin", n: 34 }], "적은 쪽 셈(빈칸 3 + 531)으로 '적어도'");
   // 넘는지는 많은 쪽 셈, 모자란지는 적은 쪽 셈
   const np = findPlace("naver-place")!.post!;
-  assert.ok(fitPost(np, { title: "가".repeat(38) + "😀😀", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "title.over"));
-  assert.ok(fitPost(np, { title: "가게소식요", text: "<가게소식요>\n😀", tags: 0, photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "body.short"));
+  // 제목 · 최소 글자도 같은 법 — 한도가 두 셈 사이면 넘는다고도 모자라다고도 말하지 않는다
+  { const fit = fitPost(np, { title: "가".repeat(38) + "😀😀", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }); assert.equal(fit.state, "count"); assert.deepEqual(fit.issues, []); }
+  assert.deepEqual(fitPost(np, { title: "가".repeat(41), text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "title.over", n: 1 }]);
+  assert.deepEqual(fitPost(np, { title: "가".repeat(42) + "😀", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "title.overMin", n: 2 }]);
+  { const fit = fitPost(np, { title: "🎄🎂🍰🎁", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }); assert.equal(fit.state, "count"); assert.deepEqual(fit.issues, []); }
+  assert.deepEqual(fitPost(np, { title: "가나", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "title.need", n: 3 }]);
+  assert.deepEqual(fitPost(np, { title: "가♡", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "title.needMin", n: 3 }]);
+  { const fit = fitPost(np, { title: "가게소식요", text: "<가게소식요>\n😀", tags: 0, photos: 0, ratio: 1 }); assert.equal(fit.state, "count"); assert.deepEqual(fit.issues, []); }
+  assert.deepEqual(fitPost(np, { title: "가게소식요", text: "<가게소식요>\n가", tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "body.short", n: 1 }]);
+  assert.deepEqual(fitPost(np, { title: "가게소식요", text: "<가게소식>\n♡", tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "body.shortMin", n: 2 }]);
   assert.equal(xfit("가".repeat(141)), "fix", "주소가 없으면 넘는다고 말한다");
   { const long = ("a.".repeat(50000) + "#://").repeat(2), t0 = Date.now(); countText(long, true); countTags(long); fitPost(xs, { title: "", text: long, tags: 0, photos: 0, ratio: 1 }); assert.ok(Date.now() - t0 < 1500, "긴 글에도 멈추지 않는다"); }
   // 그림 글자 태그도 센다
@@ -195,7 +216,7 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   const keys = [...Object.values(FIT_KEYS), ...Object.values(KIND_KEYS), "channel.tab.label", "channel.tab.post", "channel.tab.inbox", "channel.places.label", "channel.places.note", "channel.fit.ok", "channel.fit.okByHand", "channel.fit.text", "channel.fit.count", "channel.fit.unknown", "channel.place.here", "channel.place.byHand",
     "channel.inbox.filter", "channel.inbox.all", "channel.inbox.empty.title", "channel.inbox.empty.line", "channel.inbox.failed", "channel.inbox.todo", "channel.inbox.done", "channel.inbox.places", "channel.inbox.on", "channel.inbox.soon", "channel.inbox.note"] as const;
   for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) for (const key of keys) assert.ok(t(locale, key).trim().length > 0 && t(locale, key) !== key, `${locale} ${key}`);
-  for (const key of ["channel.fit.body.over", "channel.fit.body.overMin", "channel.fit.title.need", "channel.fit.photos.over", "channel.fit.tags.over"] as const) for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) assert.match(t(locale, key), /\{n\}/, `${locale} ${key} 에 수가 들어간다`);
+  for (const key of ["channel.fit.body.over", "channel.fit.body.overMin", "channel.fit.body.short", "channel.fit.body.shortMin", "channel.fit.title.need", "channel.fit.title.needMin", "channel.fit.title.over", "channel.fit.title.overMin", "channel.fit.photos.over", "channel.fit.tags.over"] as const) for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) assert.match(t(locale, key), /\{n\}/, `${locale} ${key} 에 수가 들어간다`);
   for (const file of ["app/plan/my/channel/Places.tsx", "app/plan/my/channel/Inbox.tsx"]) {
     const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     for (const place of PLACES) assert.ok(!text.includes(place.name), `${file}: 곳 이름(${place.name})을 화면에 적지 않는다 — 표에서 읽는다`);
