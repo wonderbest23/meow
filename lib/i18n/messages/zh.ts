@@ -117,6 +117,7 @@ export const zh: Catalog = {
   "channel.ig.b.connected": "已连接 Instagram",
   "channel.ig.b.connect.line": "只需登录一次 Instagram，就可以在这里直接发布或定好日期。",
   "channel.ig.b.send.line": "将发布到已连接的 Instagram 账号 · 发布日 {when}",
+  "channel.ig.b.login.line": "点一下只需登录一次 Instagram，之后就能直接发布。",
   "channel.ig.manage": "管理连接 →",
   "channel.ig.err.unsure": "无法确认结果，请到 Instagram 查看。",
   "channel.tab.title": "文字",
