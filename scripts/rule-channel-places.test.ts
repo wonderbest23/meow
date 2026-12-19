@@ -73,7 +73,7 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   }
   // 한글은 X 에서 2로 센다 — 140자가 끝
   const x = findPlace("x")!.post!;
-  assert.equal(countText("가".repeat(140), true), 280); assert.equal(countText("abc", true), 3); assert.equal(countText("가🍓", false), 2);
+  assert.equal(countText("가".repeat(140), true), 280); assert.equal(countText("abc", true), 3); assert.equal(countText("가🍓", false), 3, "그림 글자는 2(화면의 글자 수와 같은 셈)");
   // 가벼운 범위의 끝 값
   for (const [code, n] of [[0x10ff, 1], [0x1100, 2], [0x1fff, 2], [0x2000, 1], [0x200d, 1], [0x200e, 2], [0x2010, 1], [0x201f, 1], [0x2020, 2], [0x2032, 1], [0x2037, 1], [0x2038, 2]] as const) assert.equal(countText(String.fromCodePoint(code), true), n, `U+${code.toString(16)}`);
   assert.equal(countText("ế", true), 2, "U+10FF 위 글자는 2(베트남어)"); assert.equal(countText("é—“", true), 3, "라틴 글자 · 긴 줄표 · 둥근 따옴표는 1씩");
@@ -118,7 +118,11 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.equal(countTags("딸기 #성수동카페 #수제_디저트\n영업 11시 #카페"), 3); assert.equal(countTags("C# 과 ## 와 # 혼자는 아니다"), 0); assert.equal(countTags("#첫줄"), 1);
   // 모자라게 세지 않는다 — 붙여 쓴 것 · 글자 뒤에 붙은 것 · 전각 ＃ 도 센다. 주소 안의 # 은 아니다
   assert.equal(countTags("#성수카페#디저트맛집#딸기"), 3); assert.equal(countTags("카페#디저트"), 1); assert.equal(countTags("＃성수 ＃카페 ＃빵"), 3);
-  assert.equal(countTags("https://a.kr/menu#today oneulstart.com/s#x"), 0);
+  // 글에서 무엇을 빼고 세지 않는다 — 점이 든 태그 · 주소 뒤에 붙은 태그가 사라지지 않는다(주소 끝의 #조각도 태그로 센다)
+  for (const [text, n] of [["#Seoul.Korea", 1], ["#cafe.kr", 1], ["＃cafe.kr", 1], ["oneulstart.com#카페", 1], ["a.kr/x#카페#빵", 2], ["me@cafe.com#tag", 1], ["https://a.kr/menu#today", 1]] as const) assert.equal(countTags(text), n, text);
+  assert.equal(fitPost(findPlace("threads")!.post!, { title: "", text: "가", tags: countTags("새 메뉴 나왔어요 #Seoul.Korea\n\n#커피"), photos: 0, ratio: 1 }).state, "fix");
+  assert.equal(fitPost(findPlace("instagram")!.post!, { title: "", text: "가", tags: countTags("#a #b #c #d #Seoul.Korea\n\n#x"), photos: 1, ratio: 1 }).state, "fix");
+  assert.ok(fitPost(findPlace("google-business")!.post!, { title: "", text: "가".repeat(20), tags: countTags("소식 oneulstart.com#카페"), photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "tags.off"));
   assert.equal(fitPost(findPlace("instagram")!.post!, { title: "", text: "가", tags: countTags("#a #b #c #성수카페#디저트맛집#딸기"), photos: 1, ratio: 1 }).state, "fix", "인스타그램: 붙여 쓴 태그까지 6개");
   assert.equal(fitPost(findPlace("threads")!.post!, { title: "", text: "가", tags: countTags("＃카페 ＃빵"), photos: 0, ratio: 1 }).state, "fix");
   assert.ok(fitPost(findPlace("google-business")!.post!, { title: "", text: "가".repeat(20), tags: countTags("소식 #카페"), photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "tags.off"));
@@ -126,6 +130,11 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.equal(countText("https://oneulstart.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true), 23); assert.equal(countText("가 http://a.kr", true), 26);
   assert.equal(countText("oneulstart.com/s/abc", true), 23, "http 없는 주소도 23"); assert.equal(countText("a.kr", true), 23); assert.equal(countText("https://a.kr에서", true), 27, "주소 뒤에 붙은 한글은 따로 센다");
   assert.equal(fitPost(findPlace("x")!.post!, { title: "", text: "가".repeat(129) + " a.kr", tags: 0, photos: 0, ratio: 1 }).state, "fix", "258 + 1 + 23 = 282"); assert.equal(countText("https://a.kr", false), 12);
+  // http 없는 것은 23 과 제 무게 가운데 큰 쪽 — 주소가 아닌 글을 23으로 줄여 세지 않는다
+  const menu = "1.Americano/2.Latte/3.Mocha/4.GreenTea/5.Smoothie/6.Juice"; assert.equal(countText(menu, true), menu.length);
+  assert.equal(fitPost(findPlace("x")!.post!, { title: "", text: "가".repeat(120) + " " + menu, tags: 0, photos: 0, ratio: 1 }).state, "fix");
+  for (const text of ["Open.Daily/11:00-22:00/Closed-Mon/Tel:02-123-4567", "3.5만원", "v1.2", "오전10.am", "Mr.Kim 과 SALE.EVENT", "가 https://a.kr 나 oneulstart.com/s 다"]) assert.ok(countText(text, true) >= [...text.replace(/https?:\/\/[\x21-\x7e]+/g, "x".repeat(23))].length, `줄여 세지 않는다: ${text}`);
+  { const long = ("a.".repeat(5000) + "#").repeat(2), t0 = Date.now(); countText(long, true); countTags(long); assert.ok(Date.now() - t0 < 1500, "긴 글에도 멈추지 않는다"); }
   assert.match(inbox, /\{error \? <p [^>]*data-inbox-failed=""[^>]*>\{say\("channel\.inbox\.failed"\)\}<\/p>\s*: items === null \?/, "못 읽었으면 그 말만 — '받은 말이 없어요'를 같이 보이지 않는다");
   assert.match(inbox, /say\(place\.ready\.inbox \? "channel\.inbox\.on" : "channel\.inbox\.soon"\)/, "'받는 중'은 ready 인 곳에만");
   assert.match(inbox, /useInquiries\(\)/, "응대 목록은 실제 문의 자료에서");
