@@ -66,7 +66,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "ACCOUNT_SECURITY_ENABLED", state: "secret", what: "계정 보호(전화 확인 · 인증 앱 · 나라)", secrets: ["ACCOUNT_SECURITY_KEY", "ACCOUNT_SMS_PROVIDER", "ACCOUNT_SMS_API_KEY", "ACCOUNT_SMS_SENDER"] },
   { env: "VAULT_INFO_ENABLED", state: "secret", what: "금고의 주소 · 전화 · 카드 이름표", secrets: ["PROFILE_VAULT_KEY"] },
   { env: "TALK_VOICE_ENABLED", state: "secret", what: "음성 대화 · 받아쓰기", secrets: ["음성 업체 세 자리(전송 · 받아쓰기 · 말소리)의 열쇠"] },
-  { env: "BUSINESS_CHECK_ENABLED", state: "secret", what: "사업자 확인(국세청 사업자등록 진위 · 상태 조회 — 대화 도구 check_business_number)", secrets: ["DATA_GO_KR_SERVICE_KEY(공공데이터포털 '국세청 사업자등록정보 진위확인 및 상태조회' 활용 신청 — 자동 승인 · 무료)"] },
+  { env: "BUSINESS_CHECK_ENABLED", state: "on", what: "사업자 확인(국세청 사업자등록 진위 · 상태 조회 — 대화 도구 check_business_number)", secrets: ["DATA_GO_KR_SERVICE_KEY(공공데이터포털 '국세청 사업자등록정보 진위확인 및 상태조회' 활용 신청 — 자동 승인 · 무료)"] },
   { env: "STARTUP_INFO_ENABLED", state: "secret", what: "찾아보기의 세 번째 보기 '창업 정보' — 정부 창업 지원사업 공고 목록(K-Startup · 기업마당 공개 API를 서버가 받아 6시간 메모리에 둔다 — lib/startup-info · 길 app/api/explore/startup-info). 꺼져 있으면 탭이 없고 찾아보기가 예전과 같다", why: "공공 API 열쇠가 들어오고, 실제 응답으로 칸 이름 · 링크를 한 번 확인한 뒤에 켠다(지금은 공식 문서 기준 — 실제 응답 미확인)", secrets: ["DATA_GO_KR_SERVICE_KEY(공공데이터포털 '창업진흥원_K-Startup 조회서비스' 활용 신청 — 사업자 확인과 같은 열쇠 이름)", "BIZINFO_API_KEY(기업마당 bizinfo.go.kr 정책정보 개방 API 인증키) — 둘 중 하나만 있어도 켜지고, 있는 출처만 부른다"] },
   { env: "TALK_VOICE_CALL_ENABLED", state: "secret", what: "음성 대화 화면(음성 스위치와 짝)", secrets: ["음성 업체 열쇠"] },
   // 바깥 계약 · 심사
