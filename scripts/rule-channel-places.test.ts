@@ -147,6 +147,11 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.equal(th.emojiBytes, true); assert.equal(countText("가🍰", false, true), 5); assert.equal(countText("☕️", false, true), 6); assert.equal(countText("가나다 abc", false, true), 7);
   for (const text of ["🍰", "☕️", "👨‍👩‍👧", "🇰🇷", "1️⃣", "👍🏽", "가🍓나"]) assert.ok(countText(text, false, true) >= new TextEncoder().encode(text).length - 2 * [...text].filter((char) => /[가-힣]/.test(char)).length, text);
   assert.equal(fitPost(th, { title: "", text: "오늘 새 메뉴가 나왔어요! ".repeat(10) + "🍰☕️🎉".repeat(40), tags: 0, photos: 1, ratio: 0.8 }).state, "fix");
+  // 그림 글자 목록에 기대지 않는다 — 글자 · 숫자 · 문장부호 · 빈칸이 아닌 것은 전부 바이트(깃발 꼬리표 · 글자 꼴 꾸밈까지)
+  { const bytes = (text: string) => new TextEncoder().encode(text).length, england = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+    for (const text of [england, "\u2764\uFE0E", "\u2764\uFE0F", "👨‍👩‍👧", "🇰🇷", "1️⃣", "👍🏽", "©️", "™️", "\u{1F9B0}", "🍰"]) assert.equal(countText(text, false, true), bytes(text), text);
+    assert.equal(fitPost(th, { title: "", text: england.repeat(31), tags: 0, photos: 0, ratio: 1 }).state, "fix");
+    for (let code = 0x80; code < 0x30000; code += 7) { const char = String.fromCodePoint(code); if (code >= 0xd800 && code <= 0xdfff) continue; if (/\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}/u.test(char)) assert.equal(countText(char, false, true), bytes(char), `U+${code.toString(16)}`); } }
   assert.equal(fitPost(th, { title: "", text: "가".repeat(500), tags: 0, photos: 1, ratio: 0.8 }).state, "fit", "한글은 1씩");
   // 넘는지는 많은 쪽 셈, 모자란지는 적은 쪽 셈
   const np = findPlace("naver-place")!.post!;

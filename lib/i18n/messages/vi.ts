@@ -45,7 +45,7 @@ export const vi: Catalog = {
   "channel.tab.inbox": "Trả lời",
   "channel.places.label": "Đăng ở đâu",
   "channel.places.note": "Mỗi nơi có giới hạn chữ và ảnh khác nhau. Chọn xong là biết ngay có vừa không.",
-  "channel.fit.ok": "Vừa đúng, đăng được",
+  "channel.fit.ok": "Vừa đúng quy định",
   "channel.fit.text": "Độ dài bài viết phù hợp. Quy định về ảnh và hashtag chưa được xác nhận.",
   "channel.fit.count": "Bài viết có liên kết hoặc dấu chấm nên không đếm chính xác được độ dài. Hãy kiểm tra trước khi đăng.",
   "channel.fit.okByHand": "Nằm trong giới hạn đã biết. Khi đăng, hãy kiểm tra lại một lần trên ứng dụng đó.",

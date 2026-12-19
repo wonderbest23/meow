@@ -197,12 +197,13 @@ export const hasLinkish = (text: string) => text.search(LINKISH) >= 0;
  *   weighted(X)  = 윗값: 합친 꼴(NFC)로 바꾼 뒤 라틴 글자 · 일반 문장부호(U+0000~10FF · 2000~200D · 2010~201F · 2032~2037, © ® 빼고)는 1, 그 밖은 2, 주소일 수 있는 자리마다 23 더.
  *                  X 의 실제 셈은 이보다 크지 않다 — 주소가 든 글은 실제보다 많이 나온다(fitPost 가 그때는 '넘는다'고 말하지 않는다)
  */
-// 그림 글자와 그것을 잇는 글자(이음 · 꾸밈 · 살색 · 깃발 · 단추)
-const EMOJI = /\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u200d\ufe0f\u20e3]|[\u{1F1E6}-\u{1F1FF}]/gu;
+// 글자 · 숫자 · 문장부호 · 빈칸. 이 밖의 것(그림 글자 · 그것을 잇는 이음 · 꾸밈 · 살색 · 깃발 꼬리표 …)은 목록을 만들지 않고 전부 바이트로 센다 — 덜 세는 일이 없다
+const PICTURE = /\p{Extended_Pictographic}/u; // 문장부호이면서 그림 글자인 것(〰 〽 ‼ …)도 바이트로
+const PLAIN = /[\p{L}\p{N}\p{P}\p{Zs}\n\r\t]/u;
 const utf8 = (char: string) => { const code = char.codePointAt(0) ?? 0; return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4; };
 export function countText(text: string, weighted: boolean, emojiBytes = false): number {
   // emojiBytes: UTF-16 길이에서 그림 글자만 바이트 수로 바꿔 센다(바이트가 늘 더 크다)
-  if (!weighted) return emojiBytes ? (text.match(EMOJI) ?? []).reduce((sum, char) => sum + utf8(char) - char.length, text.length) : text.length;
+  if (!weighted) { if (!emojiBytes) return text.length; let sum = 0; for (const char of text) sum += PLAIN.test(char) && !PICTURE.test(char) ? char.length : utf8(char); return sum; }
   const whole = text.normalize("NFC");
   let count = (whole.match(LINKISH) ?? []).length * 23;
   for (const char of whole) {

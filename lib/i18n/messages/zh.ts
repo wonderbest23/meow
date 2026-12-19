@@ -45,7 +45,7 @@ export const zh: Catalog = {
   "channel.tab.inbox": "回复",
   "channel.places.label": "发布到哪里",
   "channel.places.note": "每个地方的字数和照片规格不同。选好后会马上告诉你是否合适。",
-  "channel.fit.ok": "可以直接发布",
+  "channel.fit.ok": "符合规格",
   "channel.fit.text": "字数合适。图片和话题标签的规格尚未确认。",
   "channel.fit.count": "文中含有链接或句点，无法准确计算字数。发布前请确认一下。",
   "channel.fit.okByHand": "在已知规格范围内。发布时请在该平台的页面上再确认一次。",
