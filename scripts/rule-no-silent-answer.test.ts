@@ -27,6 +27,8 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *   사 한 번 더 부른 걸음도 글 없이 제안만 부르면, 닫기 전에 한 번은 도구를 못 부르게 하고 글만 쓰게 부른다(요청 textOnly → tool_choice none · lib/talk/server.ts). 그 걸음도 비면 실패 줄.
  *   아 검색(서버 도구)이 돈 차례는 도구가 쓴 한 줄(저장 알림 등)만으로 닫지 않는다 — AI 글 · 카드 · 보기 · 코드가 쓴 물음 · 코드가 쓸 답(owed)이 없으면 '답 없는 차례'로 보고 위 길을 탄다.
  *      끝내 글이 없으면 도구 줄이라도 보인다(실패 줄 아님 — 예전 그대로).
+ *   차 검색한 차례의 답은 검색 뒤에 쓴 글이다 — 검색 앞에 쓴 글('먼저 찾아볼게요.')만 있고 검색 뒤 글이 없으면 답 없는 차례로 본다
+ *      (같은 날 운영 '근처 경쟁 가게의 가격을 조사해 줘' → '연남동 카페 가격을 먼저 찾아볼게요.' 한 줄 + 칩만, 검색 결과 없음).
  *   자 기록 줄에 그 걸음의 블록 종류 · 글 길이만(내용 없음) — 왜 비었는지 운영에서 읽는다.
  */
 
@@ -38,7 +40,7 @@ async function rule(name: string, body: () => void | Promise<void>) {
 }
 
 type Call = ToolTurnResult["calls"][number];
-type Step = { text?: string; calls?: Array<Omit<Call, "id"> & { id?: string }>; search?: boolean; content?: TurnBlock[] };
+type Step = { text?: string; calls?: Array<Omit<Call, "id"> & { id?: string }>; search?: boolean; /** 글을 먼저 쓰고 그 뒤에 검색(운영: '먼저 찾아볼게요.' → 검색) */ searchAfterText?: boolean; content?: TurnBlock[] };
 type Asked = { textOnly: boolean };
 let ids = 0;
 const GOOD = ["온라인 교육도 있어요?", "영업신고 서류도 알려줘", "교육 시간은 얼마나 돼?"];
@@ -84,8 +86,9 @@ async function main() {
       const given = steps.shift() ?? { text: "" };
       // 글만 쓰게 부른 걸음은 도구를 부를 수 없다(운영 tool_choice none) — 가짜 AI 도 그 걸음의 도구 부름 · 검색을 버린다
       const step: Step = request.textOnly === true ? { text: given.text } : given;
-      if (step.search) { request.onServerTool?.("web_search"); request.onServerTool?.("web_search"); }
+      if (step.search && !step.searchAfterText) { request.onServerTool?.("web_search"); request.onServerTool?.("web_search"); }
       if (step.text) request.onText(step.text);
+      if (step.search && step.searchAfterText) { request.onServerTool?.("web_search"); request.onServerTool?.("code_execution"); }
       const made = (step.calls ?? []).map((call) => ({ id: call.id ?? `toolu_${++ids}`, ...call }));
       const content: TurnBlock[] = step.content ?? [...(step.search ? SEARCH_BLOCKS : []), ...(step.text ? [{ type: "text", text: step.text } as TurnBlock] : []), ...made.map((call) => ({ type: "tool_use", id: call.id, name: call.name, input: call.input }) as unknown as TurnBlock)];
       return { ok: true, content, text: step.text ?? "", calls: made, stopReason: made.length ? "tool_use" : "end_turn", usage: null };
@@ -199,6 +202,29 @@ async function main() {
       assert.equal(got.calls, 2, `${name}: 한 번 더 부르지 않는다`); assert.deepEqual(got.logs, [], `${name}: 기록 줄 없음`); assert.deepEqual(got.errors, []);
       assert.ok(got.final.trim() && !got.final.includes("그 지역 가격은"), `${name}: 코드가 쓴 줄 하나뿐`);
     }
+  });
+
+  await rule("차) 운영 그대로 — '먼저 찾아볼게요.'를 쓰고 검색한 뒤 제안만 → 약속 글만으로 닫지 않고 한 번 더 불러 검색한 답이 보인다(약속 글은 거둔다)", async () => {
+    const PROMISE = "연남동 카페 가격을 먼저 찾아볼게요.";
+    const got = await turn([{ text: PROMISE, search: true, searchAfterText: true, calls: [next()] }, { text: ANSWER, calls: [next()] }], { search: true });
+    assert.equal(got.calls, 2, "한 번 더 부른다"); assert.equal(got.final, ANSWER, "확정 답은 검색한 답"); assert.equal(got.streamed, ANSWER, "화면에 약속 글이 남지 않는다");
+    assert.deepEqual(got.errors, []); assert.deepEqual(got.logs.map((row) => row.then), ["ask_again"]);
+    // 두 번 다 약속 글 + 검색 + 제안만 — 글만 쓰게 한 번 더
+    const twice = await turn([{ text: PROMISE, search: true, searchAfterText: true, calls: [next()] }, { text: "다시 찾아볼게요.", search: true, searchAfterText: true, calls: [next()] }, { text: ANSWER }], { search: true });
+    assert.equal(twice.final, ANSWER); assert.deepEqual(twice.asked.map((item) => item.textOnly), [false, false, true]);
+    // 끝내 검색 뒤 글이 없으면 — 말없이 닫지 않고 실패 줄(약속 글만 남기지 않는다)
+    const never = await turn([{ text: PROMISE, search: true, searchAfterText: true, calls: [next()] }, { calls: [next()] }, { text: "" }], { search: true });
+    assert.deepEqual(never.errors, [FAILED]); assert.equal(never.streamed, "");
+  });
+
+  await rule("차) 검색 뒤에 글을 썼으면 예전 그대로 — 앞 약속 글 + 검색 + 답 글 + 제안: 다시 부르지 않는다 · 다음 걸음에 쓴 답도 검색 뒤 글이다", async () => {
+    const same = await turn([{ search: true, text: ANSWER, calls: [next()] }], { search: true });
+    assert.equal(same.calls, 1); assert.deepEqual(same.logs, []);
+    const later = await turn([{ text: "먼저 찾아볼게요.", search: true, searchAfterText: true, calls: [{ name: "look_up", input: {} }] }, { text: ANSWER, calls: [next()] }], { search: true });
+    assert.equal(later.calls, 2); assert.deepEqual(later.logs, [], "다음 걸음의 글은 검색 뒤 글"); assert.match(later.final, /식품위생교육은/);
+    // 검색 없이 쓴 글은 예전 그대로 답
+    const plain = await turn([{ text: "먼저 찾아볼게요.", calls: [next()] }], { search: true });
+    assert.equal(plain.calls, 1); assert.deepEqual(plain.logs, []);
   });
 
   await rule("자) 기록 줄에 그 걸음의 블록 종류 · 글 길이만 — 내용은 없다", async () => {

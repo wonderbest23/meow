@@ -249,9 +249,12 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   // 검색(서버 도구)이 돈 차례는 도구가 쓴 한 줄(저장 알림 '적어 뒀어요' 등)만으로는 답이 아니다 — 검색한 것을 말한 AI 글 · 카드 · 보기 · 코드가 쓴 물음 · 코드가 쓸 답(owed)이 있어야 '보인 것 있음'
   // (2026-12-19 운영 '이어서 해 줘' → 검색 뒤 '적어 뒀어요.'만). 끝내 글이 없으면 그 도구 줄이라도 보인다(speakIfSilent — 예전 그대로)
   // 코드가 쓴 답 줄은 답이다 — 덧붙는 줄(tail: 멈춤 · 못 찾은 답)과 글을 모두 쓰는 도구(narrated — 가격 찾기)가 돈 차례의 줄은 그대로 '보인 것 있음'(다시 부르면 같은 말이 두 번 — 대조 1차)
-  const unseen = () => input.fallback === undefined && !shownText() && !turn.cards && !choiceShown && !turn.question && !turn.owed && !turn.tail.some((line) => line?.trim()) && ((serverRan && !narratedRan) || !turn.say.some((line) => line?.trim()));
+  // 검색한 차례의 답은 검색 뒤에 쓴 글이다 — 검색 앞에 쓴 글('먼저 찾아볼게요.')만 있고 그 뒤 글이 없으면 보인 글이 있어도 답 없는 차례
+  // (2026-12-19 운영 '근처 경쟁 가게의 가격을 조사해 줘' → 약속 한 줄 + 칩만 · saidAfterServer — 서버 도구가 돌면 false, 그 뒤 AI 글이 나가면 true)
+  const unseen = () => input.fallback === undefined && !turn.cards && !choiceShown && !turn.question && !turn.owed && !turn.tail.some((line) => line?.trim())
+    && (shownText() ? serverRan && !narratedRan && !saidAfterServer : (serverRan && !narratedRan) || !turn.say.some((line) => line?.trim()));
   /** AI 를 한 번 더 불렀는가 — 차례마다 보통 걸음으로 한 번(answerAsked), 그래도 글이 없으면 글만 쓰게 한 번(textAsked) */
-  let answerAsked = false, textAsked = false, textOnly = false, serverRan = false, narratedRan = false;
+  let answerAsked = false, textAsked = false, textOnly = false, serverRan = false, narratedRan = false, saidAfterServer = true;
   /** 답 없는 걸음의 모양 — 블록 종류별 수 · 글 길이만(내용 없음). 서버 기록 줄 no_answer 에 싣는다 */
   let lastShape: { blocks?: Record<string, number>; text?: number } = {};
   const shapeOf = (content: TurnBlock[]) => { const blocks: Record<string, number> = {}; let text = 0; for (const block of content) { blocks[block.type] = (blocks[block.type] ?? 0) + 1; if (block.type === "text" && typeof block.text === "string") text += block.text.length; } return { blocks, text }; };
@@ -287,9 +290,9 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (gap && !chunk.trim()) return;
       // AI 글 첫 조각 바로 앞 — 입력 중(thinking + typing), 걸음마다 한 번
       if (!typed) { typed = true; emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true }); }
-      gap = false; spoke = true; wrote = true; firstSaid ||= step; textStep = step; emit({ type: "text", text, seg: step });
+      gap = false; spoke = true; wrote = true; firstSaid ||= step; textStep = step; if (chunk.trim()) saidAfterServer = true; emit({ type: "text", text, seg: step });
     }, ...(deps.serverTools?.length ? { serverTools: deps.serverTools, onServerTool: (name: string) => {
-      toolUsed = true; serverRan = true; toolCalls.push(name);
+      toolUsed = true; serverRan = true; saidAfterServer = false; toolCalls.push(name);
       // 서버 도구(웹 검색)는 같은 걸음 안에서 돈다 — 도구 앞 말("찾아볼게요.")과 뒤 말이 한 글자도 띄지 않고 붙지 않게, 걸음이 바뀔 때와 같은 문단 나눔(2026-12-09 점검: "찾아볼게요.강남역 …")
       if (input.guard) { if (held.trim()) held = `${held.replace(/\s+$/, "")}${TOOL_TEXT_GAP}`; } else if (spoke) gap = true;
       emit({ type: "activity", state: "tool", label: SERVER_TOOL_ACTIVITY[name] ?? TALK_THINKING, tool: name });
@@ -311,7 +314,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (kept) {
         emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true });
         emit({ type: "text", text: `${gap ? "\n\n" : ""}${kept}`, seg: step });
-        gap = false; spoke = true; wrote = true; firstSaid ||= step; textStep = step;
+        gap = false; spoke = true; wrote = true; firstSaid ||= step; textStep = step; saidAfterServer = true;
       }
     }
     if (!answer.ok) {
