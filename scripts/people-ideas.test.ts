@@ -236,7 +236,8 @@ function browser(start: string) {
     const idea = decl(css, ".idea"); assert.equal(idea.background, LOOK.white); assert.equal(idea.border, LOOK.hair); assert.equal(idea["border-radius"], LOOK.people.card.radius); assert.equal(idea.padding, px(P.groupTextLeft));
     assert.equal(decl(css, ".name")["font-size"], px(P.groupText));
     for (const selector of [".line", ".when", ".tag", ".note", ".blockTitle", ".hint"]) assert.equal(decl(css, selector)["font-size"], px(P.emptyText), selector);
-    const open = decl(css, ".open"); assert.equal(open["min-height"], px(P.emptyButton)); assert.equal(open["min-height"], LOOK.button.small); assert.equal(open.background, LOOK.fill); assert.equal(open.color, LOOK.onFill); assert.equal(open["border-radius"], LOOK.button.radius);
+    // 2026-12-20 마지막 다듬기: [해 보기]는 조용한 단추(고른 칩과 같은 파란 기운 + 파란 글) · 높이 44(누르는 자리 — 잰 빈 화면 단추 43보다 1 크다). 값은 우리 표(lib/look/rest-v2.json people.open)
+    const open = decl(css, ".open"); assert.equal(open["min-height"], LOOK.people.open.minHeight); assert.equal(parseFloat(LOOK.people.open.minHeight), LOOK.tap); assert.equal(open.background, LOOK.tint); assert.equal(open.color, LOOK.accent); assert.equal(open["border-radius"], LOOK.button.radius);
     const row = decl(css, ".row"); assert.equal(row["min-height"], px(P.row)); assert.equal(row.background, LOOK.people.row); assert.equal(row["font-size"], px(S.title));
     assert.equal(decl(css, ".rows").gap, px(S.rowGap)); assert.equal(decl(css, ".split").gap, px(S.rowGap));
     assert.equal(decl(css, ".rowValue")["font-size"], px(S.text));

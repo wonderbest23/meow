@@ -65,7 +65,7 @@ rule("H1 대화 프로필 — 한 일 빈 화면: 맡길 수 있는 일 카드 �
   assert.ok(!read("app/plan/talk/talk.module.css").includes(L.mark), "대화 화면 CSS 는 건드리지 않는다");
 });
 
-rule("H2 문의 · 문제 알리기 — 흰 바탕 · 굵은 물음 · 문의 유형은 아이콘 칸(라디오 묶음), 접수 길은 그대로", () => {
+rule("H2 문의 · 문제 알리기 — 흰 바탕 · 굵은 물음 · 문의 유형은 칩 한 줄(라디오 묶음), 접수 길은 그대로", () => {
   const page = read("app/account/support/SupportCenter.tsx"), css = read("app/account/support/support.module.css");
   assert.match(page, new RegExp(`<SubScreen id="support" title=\\{SUPPORT_TITLE\\} tone="${L.support.tone}">`), "흰 바탕");
   assert.match(page, /<h2 className=\{styles\.heading\} data-support-heading="">\{tr\("support\.heading"\)\}<\/h2>\s*<p>궁금한 점을 남기면 이 화면에서 답을 드려요\.<\/p>/, "굵은 물음 + 있던 안내 한 줄");
@@ -80,15 +80,18 @@ rule("H2 문의 · 문제 알리기 — 흰 바탕 · 굵은 물음 · 문의 �
   same(decl(css, ".page")["--help-accent"], L.accentValue, "파란 아이콘");
   same(decl(css, ':global(html[data-app-theme="dark"]) .page')["--help-accent"], L.accentDark, "어두운 화면은 밝은 파랑");
   assert.equal(decl(css, ".heading")["font-size"], L.support.heading); assert.equal(decl(css, ".heading")["font-weight"], "700");
+  // 2026-12-20 마지막 다듬기: 큰 칸(76 · 2열) → 옆으로 밀리는 칩 한 줄(44). 값은 같은 표 L.support 에서 — 같은 세기로 다시 적었다
   const tile = decl(css, ".typeTile");
-  assert.equal(tile["min-height"], L.support.tile); assert.equal(tile["border-radius"], L.support.tileRadius); assert.equal(tile.border, L.hair); same(tile.background, L.tint, "칸 = 파란 기운"); assert.equal(tile.color, L.accent);
-  assert.ok(parseFloat(tile["min-height"]) >= parseFloat(L.tap), "칸은 누르는 자리 44 이상");
+  assert.equal(tile["min-height"], L.support.tile); assert.equal(tile["border-radius"], L.support.tileRadius); assert.equal(tile.background, L.support.chip, "고르지 않은 칩 = 칩 바탕"); assert.equal(tile.flex, "none", "칩은 줄어들지 않는다");
+  assert.ok(parseFloat(tile["min-height"]) >= parseFloat(L.tap), "칩은 누르는 자리 44 이상");
   const radio = decl(css, ".typeTile input[type=radio]");
   assert.equal(radio.opacity, "0"); assert.equal(radio.inset, "0"); assert.ok(!("display" in radio) && !("visibility" in radio), "라디오는 숨기지 않고 투명하게 — 키보드 · 읽기 프로그램이 닿는다");
-  assert.equal(decl(css, ".typeTile:has(:checked)")["border-color"], L.accent, "고른 칸 = 파란 테두리");
+  const checked = decl(css, ".typeTile:has(:checked)");
+  same(checked.background, L.tint, "고른 칩 = 파란 기운"); assert.equal(checked.color, L.accent, "고른 칩 = 파란 글"); same(checked["box-shadow"], `inset 0 0 0 1px ${L.accent}`, "고른 칩 = 파란 테");
   assert.match(decl(css, ".typeTile:has(:focus-visible)").outline, /var\(--app-focus-ring\)/, "키보드 초점 테두리");
-  same(phoneDecl(css, L.support.phone, ".types")["grid-template-columns"], L.support.columns, "휴대폰 2열");
-  same(phoneDecl(css, L.support.phone, ".typeTile:last-child:nth-child(odd)")["grid-column"], L.support.lastOdd, "홀수로 남는 칸은 한 줄 전체");
+  const types = decl(css, ".types");
+  assert.equal(types.display, L.support.row.display); assert.equal(types["flex-wrap"], L.support.row.wrap, "한 줄"); assert.equal(types["overflow-x"], L.support.row.overflow, "옆으로 밀린다");
+  assert.throws(() => phoneDecl(css, L.support.phone, ".types"), /규칙이 없어요/, "휴대폰에서 다시 격자로 바꾸지 않는다");
   assert.ok(css.includes(L.mark));
 });
 

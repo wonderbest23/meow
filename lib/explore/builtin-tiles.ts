@@ -8,7 +8,7 @@ import type { BuiltinRef } from "../talk/builtin/catalog";
  */
 export const BUILTIN_TILE = { size: 56, radius: 16, glyph: 26, ink: "#111111" } as const;
 export const BUILTIN_TILES: ReadonlyArray<{ ref: BuiltinRef; label: string; glyph: string; bg: string }> = [
-  { ref: "browser", label: "브라우저", glyph: "◎", bg: "#DCEBFF" },
+  { ref: "browser", label: "대신 하기", glyph: "◎", bg: "#DCEBFF" },
   { ref: "phone-call", label: "전화", glyph: "☏", bg: "#DDF5E3" },
   { ref: "scheduled-actions", label: "예약", glyph: "◷", bg: "#FFF1CC" },
   { ref: "documents", label: "문서", glyph: "▤", bg: "#ECE4FF" },

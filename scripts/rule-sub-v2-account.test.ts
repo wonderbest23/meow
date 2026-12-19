@@ -62,8 +62,9 @@ rule("A1 내 계정 — 흰 바탕 · 프로필(얼굴 + 이메일 · 복사) ·
   assert.doesNotMatch(page, /Pencil|Camera|사진 바꾸기|프로필 사진/, "없는 기능(프로필 사진 바꾸기)을 그렸어요");
   assert.match(page, /<ProfileLine title="이메일"[^\n]*aria-label="이메일 복사"[^\n]*onClick=\{\(\) => void copyEmail\(/, "이메일 줄 · 복사 단추");
   assert.match(page, /role="status">\{copied\}/, "복사 결과를 알린다");
-  assert.match(page, /<p className=\{styles\.usage\} data-usage=\{account\.usage\}[^\n]*\{usage\.label\}<\/p>/, "이용 상태 띠");
-  assert.match(page, /account\.usage === "unknown" \? "danger"/, "확인 못 함은 위험 색 그대로");
+  // 2026-12-20: 띠는 그 계정에 맞을 때만(app/plan/me/usage-band.ts · scripts/rule-final-ui-pass.test.ts U2) — 같은 띠 · 같은 색 규칙을 band 로 다시 적었다
+  assert.match(page, /\{band && <p className=\{styles\.usage\} data-usage=\{band\}[^\n]*\{usage!\.label\}<\/p>\}/, "이용 상태 띠");
+  assert.match(page, /band === "unknown" \? "danger"/, "확인 못 함은 위험 색 그대로");
   const band = decl(css, ".usage");
   assert.equal(band.background, TINT); assert.equal(band["border-radius"], L.me.bandRadius); assert.equal(band["min-height"], L.tap);
   assert.equal(decl(css, ".usage svg").color, L.accent);
