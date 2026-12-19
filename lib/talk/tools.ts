@@ -171,8 +171,8 @@ export type TalkTool = {
   ends?: boolean | ((result: unknown) => boolean);
   /**
    * 조회 도구 — 이 도구의 결과는 AI 가 글로 전해야 손님이 안다. 결과 뒤에 AI 글이 없으면 답 없는 차례로 보고 한 번 더 부른다(lib/talk/engine.ts unseen · 검색과 같은 길).
-   * 달지 않아도 엔진이 스스로 안다: 돌고 나서 화면에 아무것도 내지 않은 도구(카드 · 덧줄 · 물음 · 보기 · 한 줄 없음)는 조회 도구로 본다.
-   * 한 줄(turn.say)을 쓰지만 그 줄이 곧 답인 도구(사업자 확인)만 true 로 단다 · 결과에 따라 다르면 함수(지원사업 찾기: 조건을 물어야 할 때만). 규칙 시험: scripts/rule-no-silent-answer.test.ts 타
+   * 달아 둔 도구만 그렇게 본다(달지 않은 도구는 예전 그대로) — 손님이 물은 것의 답이 이 도구의 결과에 있는 도구에만 단다(사업자 확인 · 저장된 사업 보기 · 만든 것 목록). 결과에 따라 다르면 함수.
+   * 적어 두는 도구 · 카드를 내는 도구 · 권유를 거절할 수 있는 도구에는 달지 않는다: 그 차례의 답은 AI 가 이미 쓴 글이다. 단 도구는 규칙 시험의 표에도 적는다: scripts/rule-no-silent-answer.test.ts 타
    */
   informs?: boolean | ((result: unknown) => boolean);
   /** 입력(JSON)을 읽지 못했을 때 — 실행하지 않고 이것만 부른 뒤 차례를 끝낸다(결과 차례의 표 카드 — lib/talk/result-cards.ts). 없으면 예전대로 오류 결과만 돌려준다 */
@@ -451,9 +451,6 @@ const SWITCH_INPUTS = {
 export const TALK_TOOLS: TalkTool[] = [
   {
     name: "save_facts", status: "ready", activity: STATUS_WORDS.command,
-    // 조회 도구가 아니다(적어 두는 도구) — 결과에 손님에게 전할 것이 없다. 말없이 끝나는 길(첫마디 사업 만들기 · 받지 않은 값 · 사업 이름만 다시)이 여럿인데, 그 차례의 답은 AI 가 이미 쓴 글이다:
-    // 조회 도구로 보면 그 답을 거두고 AI 를 한 번 더 부르게 된다(2026-12-19 독립 대조 — scripts/rule-no-silent-answer.test.ts 타 '실제 save_facts'). 엔진의 조회 도구 판정에서 이 도구 하나만 이름 붙여 뺀다
-    informs: false,
     ends: switchAskedResult,
     missed: missedSwitch,
     wrote: switchAsked,
@@ -520,6 +517,8 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   {
     name: "get_business", status: "ready", activity: STATUS_WORDS.command,
+    // 조회 도구 — 저장된 사업의 지금 모습은 AI 가 글로 전해야 손님이 안다('정리된 내용을 볼게요.'만 남기고 닫지 않는다)
+    informs: true,
     when: "they are talking about their own business and you need its full current picture (the state block at the top of their message is usually enough)",
     description: "Read what is known about the business now: what the founder said, what the service filled in as a guess, and how far the plan has come.",
     input_schema: { type: "object", properties: {} },
