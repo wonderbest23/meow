@@ -126,15 +126,21 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.equal(fitPost(findPlace("instagram")!.post!, { title: "", text: "가", tags: countTags("#a #b #c #성수카페#디저트맛집#딸기"), photos: 1, ratio: 1 }).state, "fix", "인스타그램: 붙여 쓴 태그까지 6개");
   assert.equal(fitPost(findPlace("threads")!.post!, { title: "", text: "가", tags: countTags("＃카페 ＃빵"), photos: 0, ratio: 1 }).state, "fix");
   assert.ok(fitPost(findPlace("google-business")!.post!, { title: "", text: "가".repeat(20), tags: countTags("소식 #카페"), photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "tags.off"));
-  // X 는 주소를 23으로 센다
-  assert.equal(countText("https://oneulstart.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true), 23); assert.equal(countText("가 http://a.kr", true), 26);
-  assert.equal(countText("oneulstart.com/s/abc", true), 23, "http 없는 주소도 23"); assert.equal(countText("a.kr", true), 23); assert.equal(countText("https://a.kr에서", true), 27, "주소 뒤에 붙은 한글은 따로 센다");
-  assert.equal(fitPost(findPlace("x")!.post!, { title: "", text: "가".repeat(129) + " a.kr", tags: 0, photos: 0, ratio: 1 }).state, "fix", "258 + 1 + 23 = 282"); assert.equal(countText("https://a.kr", false), 12);
-  // http 없는 것은 23 과 제 무게 가운데 큰 쪽 — 주소가 아닌 글을 23으로 줄여 세지 않는다
-  const menu = "1.Americano/2.Latte/3.Mocha/4.GreenTea/5.Smoothie/6.Juice"; assert.equal(countText(menu, true), menu.length);
-  assert.equal(fitPost(findPlace("x")!.post!, { title: "", text: "가".repeat(120) + " " + menu, tags: 0, photos: 0, ratio: 1 }).state, "fix");
-  for (const text of ["Open.Daily/11:00-22:00/Closed-Mon/Tel:02-123-4567", "3.5만원", "v1.2", "오전10.am", "Mr.Kim 과 SALE.EVENT", "가 https://a.kr 나 oneulstart.com/s 다"]) assert.ok(countText(text, true) >= [...text.replace(/https?:\/\/[\x21-\x7e]+/g, "x".repeat(23))].length, `줄여 세지 않는다: ${text}`);
-  { const long = ("a.".repeat(5000) + "#").repeat(2), t0 = Date.now(); countText(long, true); countTags(long); assert.ok(Date.now() - t0 < 1500, "긴 글에도 멈추지 않는다"); }
+  // X 의 셈은 윗값 — 주소일 수 있는 자리마다 23을 더하고 아무것도 줄여 세지 않는다. 윗값이 한도 안이면 맞다, 주소 때문에 부풀어 넘으면 넘는다고도 맞다고도 말하지 않는다
+  const xs = findPlace("x")!.post!, xfit = (text: string) => fitPost(xs, { title: "", text, tags: 0, photos: 0, ratio: 1 }).state;
+  assert.equal(countText("https://a.kr", false), 12); assert.equal(countText("abc", true), 3);
+  for (const text of ["https://a.kr", "oneulstart.com/s/abc", "a.kr", "http://가나다.com", "https://a.kr에서", "xhttp://a.com/b", "http://" + "a".repeat(30)]) assert.ok(countText(text, true) >= 23 + [...text].length, `주소 꼴은 제 글자에 23을 더: ${text}`);
+  for (const text of ["1.Americano/2.Latte/3.Mocha", "3.5만원", "v1.2", "오전10.am", "Mr.Kim 과 SALE.EVENT", "가나다 abc!?"]) assert.ok(countText(text, true) >= [...text].length, `줄여 세지 않는다: ${text}`);
+  // 합친 꼴(NFC)로 센다 — 풀어 쓴 글자가 덜 세지지 않는다
+  assert.equal(countText("\u{1D160}".repeat(140), true), 840); assert.equal(countText("\u0958".repeat(280), true), 560); assert.equal(xfit("\u0958".repeat(280)), "fix");
+  assert.equal(countText("©®", true), 4);
+  assert.equal(xfit("가".repeat(100) + " a.kr"), "fit", "200 + 1 + 4 + 23 = 228");
+  assert.equal(xfit("가".repeat(129) + " a.kr"), "unknown", "주소 때문에 부푼 값이 넘으면 말하지 않는다");
+  assert.equal(xfit("http://" + "a".repeat(300)), "unknown"); assert.equal(xfit('http://a.co"' + "x".repeat(270)), "unknown"); assert.equal(xfit("a".repeat(262) + " http://가나다.com"), "unknown");
+  assert.equal(xfit("가".repeat(141)), "fix", "주소가 없으면 넘는다고 말한다");
+  { const long = ("a.".repeat(50000) + "#://").repeat(2), t0 = Date.now(); countText(long, true); countTags(long); fitPost(xs, { title: "", text: long, tags: 0, photos: 0, ratio: 1 }); assert.ok(Date.now() - t0 < 1500, "긴 글에도 멈추지 않는다"); }
+  // 그림 글자 태그도 센다
+  assert.equal(countTags("오늘 메뉴 #🍕 #🍔 #🍟 #🌭 #🥤 #🍦"), 6); assert.equal(fitPost(findPlace("instagram")!.post!, { title: "", text: "가", tags: countTags("#🍕 #🍔 #🍟 #🌭 #🥤 #🍦"), photos: 1, ratio: 1 }).state, "fix");
   assert.match(inbox, /\{error \? <p [^>]*data-inbox-failed=""[^>]*>\{say\("channel\.inbox\.failed"\)\}<\/p>\s*: items === null \?/, "못 읽었으면 그 말만 — '받은 말이 없어요'를 같이 보이지 않는다");
   assert.match(inbox, /say\(place\.ready\.inbox \? "channel\.inbox\.on" : "channel\.inbox\.soon"\)/, "'받는 중'은 ready 인 곳에만");
   assert.match(inbox, /useInquiries\(\)/, "응대 목록은 실제 문의 자료에서");

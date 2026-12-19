@@ -181,32 +181,29 @@ export function cleanPlaces(value: unknown): string[] {
 
 /*
  * 셈은 모자라게 세지 않는다 — 곳마다 읽는 법이 조금씩 달라, 애매하면 많은 쪽으로 센다('그대로 맞아요'가 틀리는 것보다 '한 번 봐 주세요'가 낫다).
- * 그래서 글에서 무엇을 빼고 세지 않는다: 해시태그는 글 전체의 # 을 그대로 세고(주소 끝의 #조각도 태그로 센다), 주소로 보이는 것은 줄여 세지 않는다.
+ * 그래서 글에서 무엇을 빼고 세지 않는다. 곳의 셈을 흉내 내지 않고 그보다 작아질 수 없는 윗값을 낸다.
  */
-/** 글에 든 해시태그 수 — 글마다 붙는 안내 글에 적은 것도 센다(곳은 글 전체를 본다). 붙여 쓴 것(#a#b) · 글자 뒤에 붙은 것 · 전각 ＃ 도 센다 */
-export const countTags = (text: string) => (text.match(/[#＃][\p{L}\p{N}_]/gu) ?? []).length;
+/** 글에 든 해시태그 수 — 글마다 붙는 안내 글에 적은 것도 센다(곳은 글 전체를 본다). # 뒤에 빈칸 · # 이 아닌 무엇이든 오면 센다(붙여 쓴 것 · 글자 뒤에 붙은 것 · 전각 ＃ · 그림 글자 태그 · 주소 끝의 #조각까지) */
+export const countTags = (text: string) => (text.match(/[#＃](?=[^\s#＃])/gu) ?? []).length;
 
-/** X 의 글자 무게 — 라틴 글자 · 일반 문장부호(U+0000~10FF · 2000~200D · 2010~201F · 2032~2037)는 1, 그 밖(한글 · 한자 · 가나 · 그림 글자 · 베트남어 일부)은 2 */
-function weigh(text: string): number {
-  let count = 0;
-  for (const char of text) {
-    const code = char.codePointAt(0) ?? 0;
-    count += code <= 0x10ff || code >= 0x2000 && code <= 0x200d || code >= 0x2010 && code <= 0x201f || code >= 0x2032 && code <= 0x2037 ? 1 : 2;
-  }
-  return count;
-}
-// http 로 시작하는 주소는 X 가 길이와 상관없이 23으로 센다(주소 글자는 영문 · 숫자 · 기호까지 — 뒤에 붙은 한글은 주소가 아니다)
-const HTTP_LINK = /https?:\/\/[\x21-\x7e]+/gi;
-// http 없이 점으로 이어진 영문(oneulstart.com/…)은 X 가 주소로 볼 수도 아닐 수도 있다 → 23과 제 무게 가운데 큰 쪽
-const MAYBE_LINK = /(?<![a-z0-9.@_-])[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[\x21-\x7e]*)?/gi;
-/** 글자 수 — weighted 가 아니면 UTF-16 길이(그림 글자는 2 — 화면의 글자 수와 같은 셈), weighted 면 X 의 세는 법 */
+/** 주소일 수 있는 자리 — '://' 와 빈칸 없이 글자 사이에 낀 점. X 는 주소 하나를 23으로 세므로, 자리마다 23을 더하면(주소 글자도 그대로 센 위에) 윗값이 된다 */
+const LINKISH = /:\/\/|[^\s.](?=\.[^\s.])/gu;
+export const hasLinkish = (text: string) => text.search(LINKISH) >= 0;
+/**
+ * 글자 수.
+ *   weighted 아님 = UTF-16 길이(그림 글자는 2 — 화면의 글자 수와 같은 셈)
+ *   weighted(X)  = 윗값: 합친 꼴(NFC)로 바꾼 뒤 라틴 글자 · 일반 문장부호(U+0000~10FF · 2000~200D · 2010~201F · 2032~2037, © ® 빼고)는 1, 그 밖은 2, 주소일 수 있는 자리마다 23 더.
+ *                  X 의 실제 셈은 이보다 크지 않다 — 주소가 든 글은 실제보다 많이 나온다(fitPost 가 그때는 '넘는다'고 말하지 않는다)
+ */
 export function countText(text: string, weighted: boolean): number {
   if (!weighted) return text.length;
-  // 주소 자리는 빈칸 하나로 바꿔 두고(앞뒤 글이 붙어 새 주소처럼 보이지 않게) 그 한 칸은 다시 뺀다
-  const links = (text.match(HTTP_LINK) ?? []).length, rest = text.replace(HTTP_LINK, " ");
-  let count = links * 22;
-  for (const maybe of rest.match(MAYBE_LINK) ?? []) count += Math.max(23, weigh(maybe)) - weigh(maybe);
-  return count + weigh(rest);
+  const whole = text.normalize("NFC");
+  let count = (whole.match(LINKISH) ?? []).length * 23;
+  for (const char of whole) {
+    const code = char.codePointAt(0) ?? 0;
+    count += code !== 0xa9 && code !== 0xae && (code <= 0x10ff || code >= 0x2000 && code <= 0x200d || code >= 0x2010 && code <= 0x201f || code >= 0x2032 && code <= 0x2037) ? 1 : 2;
+  }
+  return count;
 }
 
 /** 한 글의 모양 — 곳마다 맞는지 볼 때 쓰는 값만 */
@@ -225,7 +222,9 @@ export function fitPost(spec: PostSpec, post: PostShape): Fit {
   if (spec.checked === "unknown" || spec.bodyMax === null) return { state: "unknown", issues: [] };
   const issues: FitIssue[] = [];
   const body = countText(post.text, spec.weighted), title = [...post.title.trim()].length;
-  if (spec.bodyMax !== null && body > spec.bodyMax) issues.push({ code: "body.over", n: body - spec.bodyMax });
+  // weighted 의 셈은 윗값이다 — 주소일 수 있는 자리가 있어 부풀었을 때는 넘는다고도 맞다고도 말하지 않는다
+  const blurry = spec.weighted && spec.bodyMax !== null && body > spec.bodyMax && hasLinkish(post.text.normalize("NFC"));
+  if (spec.bodyMax !== null && body > spec.bodyMax && !blurry) issues.push({ code: "body.over", n: body - spec.bodyMax });
   if (body < spec.bodyMin) issues.push({ code: "body.short", n: spec.bodyMin - body });
   if (spec.title && title < spec.title.min) issues.push({ code: "title.need", n: spec.title.min - title });
   if (spec.title && spec.title.max !== null && title > spec.title.max) issues.push({ code: "title.over", n: title - spec.title.max });
@@ -236,6 +235,7 @@ export function fitPost(spec: PostSpec, post: PostShape): Fit {
   if (post.tags > 0 && spec.tags.works === false) issues.push({ code: "tags.off", n: post.tags });
   else if (spec.tags.works === true && spec.tags.max !== null && post.tags > spec.tags.max) issues.push({ code: "tags.over", n: post.tags - spec.tags.max });
   if (issues.length) return { state: "fix", issues };
+  if (blurry) return { state: "unknown", issues };
   // 이 글이 쓰는 것(사진 수 · 비율 · 해시태그) 가운데 못 찾은 규격이 있으면 '그대로 맞아요'가 아니다
   const blind = post.photos > 0 && (spec.photosMax === null || spec.ratioMin === null || spec.ratioMax === null) || post.tags > 0 && spec.tags.works === null;
   return { state: blind ? "text" : "fit", issues };
