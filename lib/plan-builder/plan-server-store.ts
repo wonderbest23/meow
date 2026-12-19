@@ -9,7 +9,7 @@ import { OPERATING_KEY } from "./operating-records";
 import { PROPOSAL_KEY } from "./proposal-editor";
 import { assertPlanAvailable, planStateReadTable, readPlanQuarantine } from "./quarantine.server";
 import { hiddenBefore, visibleAt, visiblePlanState } from "../visibility/hidden-before";
-import { parseStartupProfile, profileIsEmpty, type StartupProfile } from "../startup-info/match";
+import { parseStartupProfile, profileIsEmpty, savedConditions, type StartupProfile } from "../startup-info/match";
 
 export interface ServerBusinessProfile {
   name: string;
@@ -65,7 +65,8 @@ export interface ServerPlanState {
   /*
    * 지원사업 찾기 조건(대화 도구 find_support_programs — lib/startup-info/talk.ts) — 손님이 대화에서 말한 조건을 한 번 적어 두고 다음 대화에서 다시 묻지 않는다(2026-12-19 사장님 "한 번 설정하면 알아서").
    * 새 표 · 새 칸(마이그레이션) 없이 이 jsonb 안의 칸 하나. 읽을 때마다 엄격하게 읽는다(parseStartupProfile — 모르는 값은 버린다) · 없는 옛 줄은 그대로 읽힌다.
-   * 서버만 쓴다(saveSupportProfile) — 화면이 보낸 상태 · 병합 저장은 서버에 있던 값을 그대로 둔다(지운 사업 기록과 같은 방식).
+   * 사업 조건만(지역 · 창업 단계 · 업종 · 사업자 형태 · 소상공인) — 나이 · 청년 · 여성 · 장애인 같은 사람 조건은 저장하지 않는다(읽을 때도 쓸 때도 뺀다).
+ * 서버만 쓴다(saveSupportProfile) — 화면이 보낸 상태 · 병합 저장은 서버에 있던 값을 그대로 둔다(지운 사업 기록과 같은 방식).
    * 찾아보기 화면의 조건(이 기기 localStorage — lib/startup-info/match.ts)과는 따로다. 규칙 시험: scripts/rule-support-finder.test.ts
    */
   supportProfile?: StartupProfile;
@@ -75,9 +76,9 @@ const MAX_DELETED_IDS = 200;
 function deletedIds(input: unknown): string[] {
   return Array.isArray(input) ? input.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 60).slice(-MAX_DELETED_IDS) : [];
 }
-/** 저장된 지원사업 찾기 조건 — 엄격하게 읽고, 빈 조건이면 칸을 두지 않는다 */
+/** 저장된 지원사업 찾기 조건 — 엄격하게 읽고, 사업 조건만 남긴다(나이 · 해당 사항 같은 사람 조건은 이 칸에 두지 않는다 — match.ts savedConditions). 빈 조건이면 칸을 두지 않는다 */
 function supportProfileOf(input: unknown): { supportProfile?: StartupProfile } {
-  const profile = parseStartupProfile(input);
+  const profile = savedConditions(parseStartupProfile(input));
   return profileIsEmpty(profile) ? {} : { supportProfile: profile };
 }
 function withDeleted(state: ServerPlanState, planId: string): string[] {

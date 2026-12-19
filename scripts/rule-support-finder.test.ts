@@ -12,10 +12,13 @@ import type { StartupInfoResult } from "../lib/startup-info/service";
  * 규칙: 대화에서 '받을 수 있는 지원사업'을 물으면 공공 공고 자료(K-Startup · 기업마당 — 이미 운영에서 받고 있다)를 손님 조건으로 코드가 가려 답한다.
  *   조건은 한 번 말하면 서버(손님의 사업 저장 줄 — plan_states jsonb 의 칸 하나)에 남아 다음 대화에서 다시 묻지 않는다(2026-12-19 사장님 "한 번 설정하면 사업별로 알아서 · 핀테크 앱처럼 받을 수 있는 것을 찾아 줘").
  * 칸(가짜 AI 대본 · 가짜 공고 · 메모리 저장 — 실제 AI · 실제 바깥 호출 · 운영 DB 0):
- *   1) 조건은 손님에게서만 — 입력은 정해 둔 값(StartupProfile 칸 + 혜택 종류)뿐 · 모르는 값은 버린다 · 손님이 말하지 않은 지역 · 나이는 버린다 · 설명이 '짐작 금지'를 말한다
+ *   1) 조건은 손님에게서만 — 입력은 정해 둔 값(StartupProfile 칸 + 혜택 종류)뿐 · 모르는 값은 버린다 · 손님이 말하지 않은 지역 · 나이 · 해당 사항(청년 · 장애인 …)은 버린다 · 설명이 '짐작 금지'를 말한다
  *      지역은 저장된 사업 정보의 지역 칸이 시 · 도 하나로 읽힐 때만 코드가 채운다
  *   2) 한 번 설정 — 넘긴 조건은 저장된 조건에 합쳐 저장 · 다음 부름에 조건이 없으면 저장된 조건 · 바꾼 조건은 덮는다 · 상태 덩어리에 저장된 조건이 실린다
  *      저장 칸: 옛 줄(칸 없음)도 읽힌다 · 이상한 값은 버린다 · 화면이 보낸 상태 저장 · 사업 지우기가 그 칸을 지우거나 바꾸지 않는다
+ *   2c) 사람 조건(나이 · 청년 · 여성 · 장애인 같은 해당 사항)은 그 차례에만 쓰고 서버에 저장하지 않는다 — 도구도, 저장 길도, 읽는 길도 뺀다. 무엇을 적어 뒀는지 손님 글에 그대로
+ *       (2026-12-19 독립 대조: 장애 여부 같은 민감한 정보가 서버 저장 줄에 남았다 · 해당 사항 하나를 더 말하면 앞서 저장된 것이 사라졌다)
+ *   2d) 손님이 조건을 지워 달라고 하면 지운다 — 이번 말에 지우라는 낱말이 있을 때만(AI 짐작으로 지우지 않는다) · 코드가 한 줄을 쓰고 차례가 끝난다
  *   3) 빈 조건이면 공고를 늘어놓지 않는다 — 가벼운 질문 둘(지역 · 사업 상태)을 하라는 결과 · 카드 · 코드 글 없음
  *   4) 결과는 코드가 — 맞는 공고 먼저 · 마감 가까운 순 · 상한 · 줄마다 제목 · 마감 · 누구 · 공식 주소 · 건수 한 줄. 맞는 공고가 없으면 그렇게 말하고 확인할 공고를 이유와 함께. 조건이 다른 공고는 없다
  *      글을 모두 코드가 쓴다(narrated) — AI 가 도구 앞에 쓴 글은 거두고 차례가 끝난다(AI 를 다시 부르지 않는다)
@@ -55,7 +58,7 @@ async function main() {
   const { FIND_SUPPORT, supportFinderTool, supportProfileState, SUPPORT_SHOW_MAX } = talk;
   const store = await import("../lib/plan-builder/plan-server-store");
 
-  /** 저장소 가짜 — 메모리 한 칸(실제 저장 길 시험은 5칸에서 따로) */
+  /** 저장소 가짜 — 메모리 한 칸(실제 저장 줄의 칸 규칙은 2b · 2c 에서 저장소 모듈로) */
   function memoryProfiles(initial: StartupProfile = {}, businessRegion = "") {
     const box = { profile: initial, saves: 0 };
     return { box, port: { load: async () => ({ profile: box.profile, businessRegion }), save: async (_owner: string, profile: StartupProfile) => { box.profile = profile; box.saves += 1; return true; } } };
@@ -88,7 +91,7 @@ async function main() {
     assert.ok(Array.isArray(schema.properties.traits?.items?.enum), "해당 사항은 정해 둔 값 목록");
     assert.ok(Array.isArray(schema.properties.benefit?.enum), "혜택 종류는 정해 둔 값");
     assert.equal(schema.properties.age?.type, "integer");
-    assert.deepEqual(Object.keys(schema.properties).sort(), ["age", "benefit", "entity", "industry", "region", "small", "stage", "traits"]);
+    assert.deepEqual(Object.keys(schema.properties).sort(), ["age", "benefit", "entity", "forget", "industry", "region", "small", "stage", "traits"]);
     assert.match(tool.description, /never guess/i, "설명이 짐작 금지를 말한다");
     // 모르는 값은 버린다 · 손님이 말하지 않은 지역(부산)과 나이(41)는 버린다
     const { box, port } = memoryProfiles();
@@ -97,14 +100,16 @@ async function main() {
     assert.equal(box.profile.region, undefined, "말하지 않은 지역은 저장하지 않는다");
     assert.equal(box.profile.age, undefined, "말하지 않은 나이는 저장하지 않는다");
     assert.equal(box.profile.industry, undefined, "모르는 업종 값은 버린다");
-    assert.deepEqual(box.profile.traits, ["youth"], "모르는 해당 사항은 버린다");
+    assert.equal(box.profile.traits, undefined, "해당 사항은 저장하지 않는다");
     assert.equal(box.profile.stage, "pre");
     assert.ok(Array.isArray(out.out.not_from_founder) && (out.out.not_from_founder as string[]).includes("region"), "버린 조건을 AI 에게 알린다");
+    assert.ok((out.out.not_from_founder as string[]).includes("traits"), "손님이 말하지 않은 해당 사항(청년)은 버리고 알린다");
+    assert.doesNotMatch(String(out.out.conditions), /청년/, "말하지 않은 해당 사항으로 가리지 않는다");
     // 손님이 말한 지역 · 나이(긴 이름도)는 받는다
     const said = memoryProfiles();
     await call(supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: said.port }), ["충청북도 청주에서 카페를 열려고 해요. 저는 34살이에요"], { region: "충북", age: 34 });
     assert.equal(said.box.profile.region, "충북");
-    assert.equal(said.box.profile.age, 34);
+    assert.equal(said.box.profile.age, undefined, "나이는 그 차례에만 쓰고 저장하지 않는다(2c)");
   });
 
   await rule("1b) 지역은 저장된 사업 정보의 지역 칸이 시 · 도 하나로 읽힐 때만 코드가 채운다(저장하지 않고 이번에만)", async () => {
@@ -122,7 +127,7 @@ async function main() {
     const tool = supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: port });
     const first = await call(tool, ["서울에서 예비 창업 준비 중이에요"], { region: "서울", stage: "pre" });
     assert.deepEqual(box.profile, { stage: "pre", region: "서울" });
-    assert.match(first.tail, /조건은 적어 뒀어요/, "저장했다고 한 번 알린다");
+    assert.match(first.tail, /사업 조건\(서울 · 예비 창업\)은 적어 뒀어요\. 다음에는 다시 묻지 않을게요\./, "무엇을 적어 뒀는지 그대로 한 번 알린다");
     const again = await call(tool, ["지원사업 또 찾아 줘"], {});
     assert.equal(again.out.status, "shown", "조건 없이 불러도 저장된 조건으로");
     assert.equal(box.saves, 1, "바뀐 것이 없으면 다시 저장하지 않는다");
@@ -163,6 +168,43 @@ async function main() {
     assert.match(source, /saveSupportProfile/);
   });
 
+  await rule("2c) 사람 조건(나이 · 해당 사항)은 그 차례에만 — 도구도 저장 길도 읽는 길도 서버에 두지 않는다 · 저장 말은 적어 둔 사업 조건만 말한다", async () => {
+    const { box, port } = memoryProfiles();
+    const tool = supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: port });
+    const first = await call(tool, ["서울에서 예비 창업 준비 중인 청년이고 장애인이에요. 29살이에요"], { region: "서울", stage: "pre", age: 29, traits: ["youth", "disabled"] });
+    assert.deepEqual(box.profile, { stage: "pre", region: "서울" }, "저장된 것은 사업 조건뿐");
+    assert.match(String(first.out.conditions), /청년/, "이번 차례에는 말한 해당 사항으로 가린다"); assert.match(String(first.out.conditions), /장애인/); assert.match(String(first.out.conditions), /29/);
+    assert.match(first.tail, /사업 조건\(서울 · 예비 창업\)은 적어 뒀어요/, "저장 말에 사람 조건이 없다");
+    assert.doesNotMatch(first.tail.split("적어 뒀어요")[0].split("사업 조건(")[1] ?? "", /청년|장애인|29/, "적어 뒀다는 괄호 안에 사람 조건이 없다");
+    // 사람 조건만 새로 말한 차례 — 저장하지 않고 저장 말도 없다
+    const second = await call(tool, ["저 여성 창업자예요"], { traits: ["women"] });
+    assert.equal(box.saves, 1, "사람 조건만으로는 저장하지 않는다"); assert.doesNotMatch(second.tail, /적어 뒀어요/);
+    assert.match(String(second.out.conditions), /여성/); assert.doesNotMatch(String(second.out.conditions), /청년|장애인/, "앞 차례의 사람 조건은 남아 있지 않다(이번에 말한 것만)");
+    // 저장 길 · 읽는 길 — 넘겨도, 옛 줄에 들어 있어도 서버 칸에는 사업 조건만
+    const owner = "rule-support-personal";
+    await store.saveSupportProfile(owner, { region: "서울", age: 29, traits: ["disabled", "women"] });
+    assert.deepEqual((await store.loadPlanState(owner)).supportProfile, { region: "서울" }, "저장 길이 사람 조건을 뺀다");
+    assert.deepEqual(store.normalizeState({ supportProfile: { stage: "pre", age: 41, traits: ["disabled"] } } as never).supportProfile, { stage: "pre" }, "읽는 길도 뺀다");
+    await store.saveSupportProfile(owner, { age: 29, traits: ["youth"] });
+    assert.equal((await store.loadPlanState(owner)).supportProfile, undefined, "사람 조건뿐이면 칸을 두지 않는다");
+    // 상태 덩어리 — 사람 조건은 저장되지 않으니 이번 대화에서 말했으면 다시 넘기라고 AI 에게
+    assert.match(supportProfileState({ region: "서울" }, ""), /never saved/i);
+  });
+
+  await rule("2d) 조건 지우기 — 손님의 이번 말에 지우라는 낱말이 있을 때만 지운다 · 코드가 한 줄 쓰고 차례가 끝난다", async () => {
+    const { box, port } = memoryProfiles({ region: "서울", stage: "pre" });
+    const tool = supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: port });
+    // AI 가 지어낸 지우기 — 손님 말에 그 낱말이 없으면 지우지 않고 평소대로 찾는다
+    const guessed = await call(tool, ["지원사업 찾아 줘"], { forget: true });
+    assert.deepEqual(box.profile, { region: "서울", stage: "pre" }, "지우지 않는다"); assert.equal(guessed.out.status, "shown");
+    const cleared = await call(tool, ["적어 둔 지원사업 조건 지워 줘"], { forget: true });
+    assert.deepEqual(box.profile, {}, "저장된 조건을 지운다"); assert.equal(cleared.out.status, "cleared"); assert.equal(cleared.out.narrated, true);
+    assert.equal(cleared.tail, "적어 둔 지원사업 조건을 지웠어요."); assert.equal(cleared.cards.length, 0);
+    assert.equal(typeof tool.ends === "function" ? tool.ends(cleared.out) : tool.ends, true, "지운 차례는 거기서 끝난다");
+    const again = await call(tool, ["지원사업 찾아 줘"], {});
+    assert.equal(again.out.status, "need_conditions", "지운 뒤에는 다시 가볍게 묻는다");
+  });
+
   await rule("3) 빈 조건이면 공고를 늘어놓지 않는다 — 가벼운 질문 둘(지역 · 사업 상태) · 카드 · 코드 글 없음", async () => {
     const tool = supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles().port });
     const out = await call(tool, ["받을 수 있는 지원사업 찾아 줘"], {});
@@ -191,6 +233,12 @@ async function main() {
     assert.ok(!compare.items.some((item) => /부산공고|지역모름|주관기관/.test(item.name)), "맞는 공고가 있으면 확인 · 다른 공고는 카드에 없다");
     assert.match(out.tail, /맞는 공고 6건 · 확인이 필요한 공고 1건/, out.tail);
     assert.match(out.tail, /원문/, "자격은 원문에서");
+    // 카드에 담을 수 없는 공고(주소가 비교 카드 한도보다 길다)는 건수에도 넣지 않는다 — 글의 '담았어요'와 카드 줄 수가 어긋나지 않는다(독립 대조 4)
+    const long = `https://www.k-startup.go.kr/notice/${"가".repeat(600)}`;
+    const one = await call(supportFinderTool({ available: () => true, snapshot: live([notice("긴주소", { url: long }), notice("보통", { endDate: day(4) })]), profiles: memoryProfiles({ region: "서울", stage: "pre" }).port }), ["지원사업 찾아 줘"], {});
+    assert.equal(compareOf(one.cards).items.length, 1); assert.match(one.tail, /맞는 공고 1건/, one.tail);
+    const onlyLong = await call(supportFinderTool({ available: () => true, snapshot: live([notice("긴주소", { url: long })]), profiles: memoryProfiles({ region: "서울", stage: "pre" }).port }), ["지원사업 찾아 줘"], {});
+    assert.equal(onlyLong.cards.length, 0); assert.doesNotMatch(onlyLong.tail, /담았어요/, "카드가 없으면 담았다고 말하지 않는다");
     // AI 결과에는 제목 · 주소를 싣지 않는다(AI 가 옮겨 쓰지 않게)
     assert.ok(!/https?:|k-startup/.test(JSON.stringify(out.out)), "AI 결과에 주소 없음");
     assert.match(String(out.out.note), /turn ends/i);
