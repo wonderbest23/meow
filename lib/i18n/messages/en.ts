@@ -153,6 +153,7 @@ export const en: Catalog = {
   "channel.ig.b.connected": "Instagram connected",
   "channel.ig.b.connect.line": "Just log in to Instagram once, then post right here or pick a date.",
   "channel.ig.b.send.line": "Goes to your connected Instagram account · date {when}",
+  "channel.ig.b.login.line": "Tap and we ask for your Instagram login once. Then you can post right away.",
   "channel.ig.manage": "Manage connection →",
   "channel.ig.err.unsure": "Couldn't confirm the result. Please check on Instagram.",
   "channel.tab.title": "Text",

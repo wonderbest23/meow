@@ -105,16 +105,19 @@ export function InstagramSend({ say, ig, reload, caption, at, photos, sentId, on
   // 목록을 다시 읽으면(ig 가 새것) 앞서 받은 답은 버린다 — 다시 묻는 동안은 모르는 것이다
   const one = sentId && asked?.id === sentId && asked.ig === ig ? asked.post : undefined;
   const { sent, failed, unknown } = igSendView(sentId, listed, one), found = sent ?? failed;
-  if (!ig.account) return <section className={styles.ig} data-ig-send="open">
+  // 브라우저 제어 길은 로그인이 먼저가 아니다 — 올리기 단추는 늘 있고, 로그인이 없으면 누른 그때 로그인 화면으로 간다(2026-12-19 사장님: "로그인하고 안 하고가 중요해?")
+  const loginFirst = ig.via === "browser" && ig.ready && (!ig.account || ig.account.reconnect);
+  if (!loginFirst && !ig.account) return <section className={styles.ig} data-ig-send="open">
     <p className={styles.note}>{say(ig.ready ? (ig.via === "browser" ? "channel.ig.b.connect.line" : "channel.ig.connect.line") : "channel.ig.err.notReady")}</p>
     {ig.ready ? <AppButton variant="secondary" size="large" onClick={connectVia(ig)} data-ig-connect="">{say("channel.ig.connect")}</AppButton> : null}
   </section>;
-  if (ig.account.reconnect) return <section className={styles.ig} data-ig-send="reconnect">
+  if (!loginFirst && ig.account?.reconnect) return <section className={styles.ig} data-ig-send="reconnect">
     <p className={styles.note}>{say("channel.ig.err.reconnect")}</p>
     <AppButton variant="secondary" size="large" onClick={connectVia(ig)} data-ig-reconnect="">{say("channel.ig.reconnect")}</AppButton>
   </section>;
 
   async function send(mode: "now" | "later") {
+    if (loginFirst) { connectVia(ig)(); return; }
     if (mode === "now" && !sure) { setSure(true); return; }
     setBusy(mode); setSaid(""); setSure(false);
     try {
@@ -137,13 +140,13 @@ export function InstagramSend({ say, ig, reload, caption, at, photos, sentId, on
     await reload();
     setSaid(done.ok ? say("channel.ig.canceled") : say(igErrorKey(done.code)));
   }
-  return <section className={styles.ig} data-ig-send={sent ? sent.state : "ready"}>
+  return <section className={styles.ig} data-ig-send={sent ? sent.state : loginFirst ? "login" : "ready"}>
     {sent ? <PostLine say={say} post={sent} onCancel={() => void cancel(sent.id)} /> : unknown && !busy ? <p className={styles.note} data-ig-checking="">{say("channel.ig.checking")}</p> : <>
       {failed ? <p className={styles.note} data-ig-failed="">{say(igErrorKey(failed.error))}</p> : null}
-      <p className={styles.note}>{busy ? say("channel.ig.sending") : (ig.via === "browser" ? say("channel.ig.b.send.line", { when: slotLabel(at) }) : say("channel.ig.send.line", { name: nameOf(ig), when: slotLabel(at) }))}</p>
+      <p className={styles.note}>{busy ? say("channel.ig.sending") : loginFirst ? say("channel.ig.b.login.line") : (ig.via === "browser" ? say("channel.ig.b.send.line", { when: slotLabel(at) }) : say("channel.ig.send.line", { name: nameOf(ig), when: slotLabel(at) }))}</p>
       <div className={styles.pair}>
         <AppButton variant="primary" size="large" onClick={() => void send("now")} loading={busy === "now"} disabled={busy === "later"} data-ig-now="">{say(sure ? "channel.ig.send.now.sure" : "channel.ig.send.now")}</AppButton>
-        <AppButton variant="secondary" size="large" onClick={() => void send("later")} loading={busy === "later"} disabled={busy === "now" || at <= Date.now() + SOON_MS} data-ig-later="">{say("channel.ig.send.later")}</AppButton>
+        <AppButton variant="secondary" size="large" onClick={() => void send("later")} loading={busy === "later"} disabled={busy === "now" || (!loginFirst && at <= Date.now() + SOON_MS)} data-ig-later="">{say("channel.ig.send.later")}</AppButton>
       </div>
     </>}
     <p className={styles.said} role="status" data-ig-said="">{said}</p>

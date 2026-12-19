@@ -153,6 +153,7 @@ export const ja: Catalog = {
   "channel.ig.b.connected": "Instagram 連携済み",
   "channel.ig.b.connect.line": "Instagram に一度ログインしておけば、ここからすぐ投稿したり日付を決めたりできます。",
   "channel.ig.b.send.line": "連携した Instagram アカウントに投稿されます · 投稿日 {when}",
+  "channel.ig.b.login.line": "押すと Instagram のログインを一度だけお願いします。そのあとすぐ投稿できます。",
   "channel.ig.manage": "連携の管理 →",
   "channel.ig.err.unsure": "結果を確認できませんでした。Instagram でご確認ください。",
   "channel.tab.title": "文字",
