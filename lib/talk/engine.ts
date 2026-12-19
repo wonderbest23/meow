@@ -251,10 +251,12 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   // 코드가 쓴 답 줄은 답이다 — 덧붙는 줄(tail: 멈춤 · 못 찾은 답)과 글을 모두 쓰는 도구(narrated — 가격 찾기)가 돈 차례의 줄은 그대로 '보인 것 있음'(다시 부르면 같은 말이 두 번 — 대조 1차)
   // 검색한 차례의 답은 검색 뒤에 쓴 글이다 — 검색 앞에 쓴 글('먼저 찾아볼게요.')만 있고 그 뒤 글이 없으면 보인 글이 있어도 답 없는 차례
   // (2026-12-19 운영 '근처 경쟁 가게의 가격을 조사해 줘' → 약속 한 줄 + 칩만 · saidAfterServer — 서버 도구가 돌면 false, 그 뒤 AI 글이 나가면 true)
+  // 우리 조회 도구도 같다 — 도구 표에 조회 도구라고 달아 둔 도구(informs)가 돌면 그 결과 앞에 쓴 글('확인해 볼게요.')은 답이 아니다. 달지 않은 도구는 예전 그대로
+  // (2026-12-19 밤 운영 '사업자번호 … 정상 사업자인지 확인해 줘' → 약속 한 줄 + 칩만 · lookedUp — 조회 도구가 돌면 true 이고 saidAfterServer 를 false 로)
   const unseen = () => input.fallback === undefined && !turn.cards && !choiceShown && !turn.question && !turn.owed && !turn.tail.some((line) => line?.trim())
-    && (shownText() ? serverRan && !narratedRan && !saidAfterServer : (serverRan && !narratedRan) || !turn.say.some((line) => line?.trim()));
+    && (shownText() ? (serverRan || lookedUp) && !narratedRan && !saidAfterServer : (serverRan && !narratedRan) || !turn.say.some((line) => line?.trim()));
   /** AI 를 한 번 더 불렀는가 — 차례마다 보통 걸음으로 한 번(answerAsked), 그래도 글이 없으면 글만 쓰게 한 번(textAsked) */
-  let answerAsked = false, textAsked = false, textOnly = false, serverRan = false, narratedRan = false, saidAfterServer = true;
+  let answerAsked = false, textAsked = false, textOnly = false, serverRan = false, narratedRan = false, saidAfterServer = true, lookedUp = false;
   /** 답 없는 걸음의 모양 — 블록 종류별 수 · 글 길이만(내용 없음). 서버 기록 줄 no_answer 에 싣는다 */
   let lastShape: { blocks?: Record<string, number>; text?: number } = {};
   const shapeOf = (content: TurnBlock[]) => { const blocks: Record<string, number> = {}; let text = 0; for (const block of content) { blocks[block.type] = (blocks[block.type] ?? 0) + 1; if (block.type === "text" && typeof block.text === "string") text += block.text.length; } return { blocks, text }; };
@@ -360,8 +362,16 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       toolUsed = true;
       emit({ type: "activity", state: "tool", label: tool.activity, tool: call.name });
       // 차례 끝 — 보기 칩은 늘, 일 시작은 시작했을 때만(도구가 결과를 보고 정한다). 끝난 뒤에는 덧말 걸음이 없다(같은 말 두 번 · 끼어드는 질문 없음)
-      try { const out = await tool.run(context, call.input, call.id); reply(out); if ((out as { silent?: unknown } | null)?.silent === true) quiet += 1; else loud += 1; if ((out as { narrated?: unknown } | null)?.narrated === true) { narrated = true; narratedRan = true; } if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true; }
-      catch { loud += 1; reply({ error: "the tool failed - say you could not do it right now" }, true); }
+      // 조회 도구인가 — 도구 표의 informs 를 단 도구만(엔진이 짐작하지 않는다: '화면에 낸 것이 없으면 조회'로 짐작했더니 적어 두는 도구 · 권유를 거절한 도구에서 이미 쓴 답을 거뒀다 — 2026-12-19 독립 대조 1 · 2차)
+      try {
+        const out = await tool.run(context, call.input, call.id); reply(out);
+        const silent = (out as { silent?: unknown } | null)?.silent === true, told = (out as { narrated?: unknown } | null)?.narrated === true;
+        if (silent) quiet += 1; else loud += 1;
+        if (told) { narrated = true; narratedRan = true; }
+        if (!silent && !told && (typeof tool.informs === "function" ? tool.informs(out) : tool.informs === true)) { lookedUp = true; saidAfterServer = false; }
+        if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true;
+      }
+      catch { loud += 1; reply({ error: "the tool failed - say you could not do it right now" }, true); if (tool.informs) { lookedUp = true; saidAfterServer = false; } }
     }
     if (ended && quiet && !loud && wrote) { emit({ type: "retract", seg: step }); spoke = spokeBefore; }
     // 조용한 도구(같은 일이 돌고 있음 · 말없이 줄 세움)가 차례를 끝냈다 — 같은 걸음의 다른 도구가 아무것도 보이지 않았어도 실패 줄을 내지 않는다(일은 돌고 있거나 줄에 있다 — '다시 보내 주세요'는 틀린 말).

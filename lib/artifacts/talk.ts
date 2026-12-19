@@ -164,6 +164,8 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   },
   {
     name: "list_artifacts", status: "ready", activity: STATUS_WORDS.command,
+    // 조회 도구 — 만든 것 목록은 AI 만 안다('찾아볼게요.'만 남기고 닫지 않는다 · lib/talk/engine.ts unseen)
+    informs: true,
     when: "the founder wants to change or find a document, image or mini app made before and you need its artifact_id",
     description: "List what was made for this founder (newest first, up to 20): id, kind, title, current version and file format.",
     input_schema: { type: "object", properties: {} },
