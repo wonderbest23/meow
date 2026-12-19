@@ -69,6 +69,8 @@ export const talkStore: BusinessStore = {
 export function talkModelCall(config: LLMConfig, context: Pick<TalkToolContext, "ownerHash" | "planId">, signal: AbortSignal): TalkModel {
   return (request) => withUsageContext({ planId: context.planId ?? undefined, ownerHash: context.ownerHash }, () => streamToolTurn(config, {
     system: request.system, tools: request.tools, messages: request.messages, onText: request.onText, serverTools: request.serverTools, onServerTool: request.onServerTool,
+    // 글만 쓰게 부르는 걸음(답 없는 차례의 마지막 다시 부르기 — lib/talk/engine.ts) — 도구 정의는 그대로 두고 도구를 못 부르게만 한다
+    ...(request.textOnly ? { toolChoice: { type: "none" } } : {}),
     maxOutputTokens: talkMaxOutputTokens(), effort: "low", kind: TALK_USAGE_KIND, timeoutMs: 60_000, signal, fallbacks: talkModelTakesFallbacks(config.model),
   }));
 }
