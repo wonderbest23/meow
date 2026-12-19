@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { ADAPT_DAILY, ADAPT_SYSTEM, adaptAskSchema, adaptOutputSchema, adaptPlaces, adaptUser, dropLast, dropSentences, findProblems, knownFacts, newFacts, placeBrief, readAnswer, settle, textIssues, writeMax, type AdaptAsk } from "../lib/channel/adapt";
+import { ADAPT_DAILY, ADAPT_SYSTEM, AFTER_COUNT, AFTER_COUNT_END, NATIVE_COUNTERS, SINO_COUNTERS, adaptAskSchema, adaptOutputSchema, adaptPlaces, adaptUser, dropLast, dropSentences, findProblems, knownFacts, newFacts, placeBrief, readAnswer, settle, textIssues, writeMax, type AdaptAsk } from "../lib/channel/adapt";
 import { DEFAULT_POST_PLACES, fitPost, POST_FORMS, POST_PLACES, postForm } from "../lib/channel/places";
 import { CHANNEL_KEY, postCaption, readPosts, savePost, type ChannelPost } from "../lib/channel/posts";
 import { ADAPT_BATCH, addSample, addStyle, autoTargets, cleanVersions, cleanVoice, handVersion, liveVersion, mergeWritten, needsWrite, noteFailed, outgoingText, placeShape, restingVersion, reviveVersion, SAMPLES_MAX, shouldAutoWrite, sourceMark, STYLE_MAX, tagRoom, textRoom, VERSION_TEXT_MAX, versionText, type VersionText, type Versions } from "../lib/channel/versions";
@@ -13,7 +13,8 @@ import { USAGE_KIND_LABELS } from "../lib/llm/cost";
  *   사람처럼 고퀄리티로 … 이상하다면 자정작용을 스스로 해서 사용자가 커스터마이징으로 쉽게 개선"). 실제 AI 0원 — 손으로 쓴 답으로 코드가 지키는 것만 본다.
  *   (1) 표: 글을 올리는 곳마다 글의 모양이 있다. 부탁 글의 곳 줄(모양 · 길이 · 제목 · 해시태그 수)은 표에서만 온다 — 곳이 늘어도 부탁 글을 새로 쓰지 않는다
  *   (2) 부탁 글: 고른 곳만 싣는다. 사실을 지어내지 않는다 · 글 속 지시를 따르지 않는다는 규칙이 늘 들어 있다. 본보기(직접 고친 글)는 말투로만
- *   (3) 스스로 검사: 빠진 곳 · 원문에 없는 숫자 · 주소 · 넘친 글 · 제목 길이를 잡아 그 곳만 다시 쓰게 한다
+ *   (3) 스스로 검사: 빠진 곳 · 원문에 없는 숫자 · 주소 · 넘친 글 · 제목 길이를 잡아 그 곳만 다시 쓰게 한다.
+ *       수는 꼴이 아니라 값으로 견준다. 세는 말 표 × 뒤에 붙는 말 표를 통째로 돌리고, 부탁 글이 '새로 만들지 않는다'고 적은 사실 종류(값 · 날짜 · 요일 · 시간 …)마다 지어낸 보기가 걸린다
  *   (4) 코드가 지킨다: 어떤 답이 와도 — 지어낸 숫자가 든 문장은 빠지고, 금지 표현은 고쳐지고, 넘치는 글은 덜어 내고, 해시태그는 그 곳에 붙일 수까지만.
  *       덜어 내도 안 맞는 글은 맞다고 하지 않는다(화면의 '맞는지 한 줄'이 같은 계산으로 '넘는다'고 말한다). 빈 글을 맞춰 쓴 글이라고 내보내지 않는다
  *   (5) 저장: 곳별 글은 글과 함께 이 기기에. 망가진 줄은 버리고 읽는다. 나가는 글 = 카드에 보이는 글 = 재는 글(versionText)
@@ -128,6 +129,63 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
     "천천히 구워요.", "세상에서 하나뿐이에요.", "두고두고 드세요.", "네 고마워요.", "열심히 만들었어요.", "한 조각씩 담아요.", "만나서 반가워요.", "오후에 만나요.",
   ];
   for (const fine of PLAIN) assert.deepEqual(newFacts(fine, shopKnown), [], `숫자가 아닌 말: ${fine}`);
+  // 3차 독립 대조(2026-12-20): 세는 말 뒤의 조사가 표에 없으면 수가 그대로 나갔다('선착순 열 분께' · '열 명한테' · '다섯 개요' · '세 팀만').
+  // 사례를 하나씩 막지 않는다 — 세는 말 표 × 뒤에 붙는 말 표를 통째로 돌린다(표에 줄을 더하면 시험도 그만큼 는다)
+  const tails = [...AFTER_COUNT.map((word) => `${word} 드려요.`), ...AFTER_COUNT_END.map((word) => `${word}.`), " 한정이에요.", "."];
+  assert.ok(AFTER_COUNT.length >= 50 && SINO_COUNTERS.length >= 30 && NATIVE_COUNTERS.length >= 50, "표가 비지 않았다");
+  for (const word of ["께", "한테", "까지", "부터", "만", "도", "이", "가", "은", "는", "을", "를", "에", "의", "로", "으로", "과", "와", "랑", "하고", "보다", "처럼", "마다", "씩", "쯤", "째"]) assert.ok((AFTER_COUNT as readonly string[]).includes(word), `조사 '${word}'가 표에 있다`);
+  for (const word of ["요", "야", "다", "죠"]) assert.ok((AFTER_COUNT_END as readonly string[]).includes(word), `말끝 '${word}'가 표에 있다`);
+  for (const counter of SINO_COUNTERS) for (const tail of tails) assert.notDeepEqual(newFacts(`십이 ${counter}${tail}`, shopKnown), [], `한자어 수 + 세는 말 + 뒤에 붙는 말: 십이 ${counter}${tail}`);
+  for (const counter of NATIVE_COUNTERS) for (const tail of tails) {
+    assert.notDeepEqual(newFacts(`세 ${counter}${tail}`, shopKnown), [], `고유어 수 + 세는 말 + 뒤에 붙는 말: 세 ${counter}${tail}`);
+    assert.notDeepEqual(newFacts(`이십 ${counter}${tail}`, shopKnown), [], `한자어 수는 고유어 세는 말 앞에서도 수다: 이십 ${counter}${tail}`);
+  }
+  // 다른 말과 겹치지 않는 수 낱말(다섯~아홉 · 스물~아흔 · 열두)은 세는 말 표에 없는 말 앞이어도 수다
+  const MADE_UP_3 = [
+    "선착순 열 분께 드려요.", "스무 분께 드려요.", "열 명한테만 드려요.", "다섯 개요.", "일곱 시요.", "세 팀만 받아요.", "하루 세 팀 받아요.", "열 팀 받아요.", "백 팀이 다녀갔어요.", "하루 한 팀만 받아요.", "한 테이블만 받아요.",
+    "다섯 꼬치 드려요.", "스무 덩이 구웠어요.", "여섯 테이블뿐이에요.", "일곱 빛깔 마카롱이에요.", "스물네 시즌째예요.", "열두 달 내내 열어요.", "삼십 팀이 다녀갔어요.", "백 잔 팔았어요.", "이십 가지 빵이 있어요.", "삼호점을 열었어요.", "서른하나 맛이에요.", "이만 원대 선물이에요.", "만원대로 준비했어요.",
+    // 요일 · 주말 · 평일 — 원문에 없는 날을 말하면 지어낸 것이다
+    "토요일까지만 구워요.", "이번 주말까지만이에요.", "월요일은 쉬어요.", "평일에만 열어요.", "화~토 열어요.", "매주 월 휴무예요.", "(목) 휴무예요.", "월·수·금요일에 구워요.", "일 휴무예요.", "공휴일에도 열어요.", "연휴에도 열어요.",
+    "토일은 쉬어요.", "금토일만 열어요.", "월화 휴무예요.", "토·일에만 열어요.", "매주 월화 쉬어요.", "토요 장터에서 만나요.", "월~금은 열어요.", "크리스마스까지만 팔아요.", "추석 연휴에도 열어요.", "설날에도 열어요.",
+    // 한 글자 수 '두 · 세'는 띄어 쓰면 표에 없는 말 앞에서도 수다
+    "역에서 두 블록 거리예요.", "세 스쿱 담아 드려요.", "두 샷이 기본이에요.", "두 분야를 함께 배워요.", "두 손님만 받아요.", "다\u200b섯 개 한정이에요.",
+    // 때를 못 박는 말
+    "밤늦게까지 열어요.", "오전에만 열어요.", "저녁까지 구워요.",
+    "오늘까지만 팔아요.", "내일부터 만나요.", "이번 주까지만 구워요.", "오늘만 이 가격이에요.", "이번 달 한정이에요.", "오늘 마감이에요.", "다음 주부터 만나요.",
+    // 거저 주거나 서두르게 하는 말
+    "덤으로 하나 넣어 드려요.", "원 플러스 원이에요.", "선착순으로 드려요.", "추첨해서 드려요.", "마감 임박이에요.", "무제한으로 드세요.",
+  ];
+  for (const made of MADE_UP_3) assert.notDeepEqual(newFacts(made, shopKnown), [], `지어낸 사실: ${made}`);
+  const PLAIN_3 = [
+    "오늘 구운 빵이에요.", "오늘도 열었어요.", "오늘만큼은 쉬어 가세요.", "딸기 스무디도 있어요.", "마음을 활짝 열세요.", "가게 문 열네요.", "네 번호를 남겨 주세요.", "세종시에서 왔어요.", "두근두근 설레요.", "네모난 케이크예요.",
+    "열매가 맺혔어요.", "일대일로 알려 드려요.", "일종의 디저트예요.", "일석이조예요.", "구도심에 있어요.", "일평생 구웠어요.", "사천 짜장도 있어요.", "천만에요.", "하나 사 가지고 가세요.", "백일 잔치 케이크도 해요.", "천사 같은 맛이에요.",
+    "쉰 김치는 쓰지 않아요.", "열 받는 날엔 달콤한 걸로.", "수요가 많아요.", "금 같은 시간이에요.", "수 놓은 손수건이에요.", "할 수 있어요.", "일 마치고 들르세요.", "월 정기 구독도 돼요.", "매주 화분을 들여와요.", "매주 구워요.", "이번 주에 만나요.",
+    "서비스가 좋아요.", "한정식도 해요.", "세일러 카라 원피스예요.", "두 손 가득 담아 가세요.", "두 눈이 번쩍 뜨여요.", "두 팔 벌려 맞이해요.", "그대로 두세요.", "금일 휴무예요.", "목수 아저씨가 만들었어요.", "화목한 분위기예요.",
+    "수목이 우거진 정원이에요.", "재미있는 일화가 있어요.", "아침 일찍 구워요.", "새벽부터 준비했어요.", "저녁에도 열어요.", "수화 통역도 해요.", "일수 계산은 따로 해요.",
+  ];
+  for (const fine of PLAIN_3) assert.deepEqual(newFacts(fine, shopKnown), [], `사실이 아닌 말: ${fine}`);
+  // 요일은 값으로 견준다 — 범위(화~토)는 그 사이 날까지, 주말 = 토 · 일, 평일 = 월~금
+  const week = knownFacts(ask({ title: "", body: "화~토 열어요. 일·월 휴무예요.", footer: "", tags: [] }));
+  for (const fine of ["수요일에도 열어요.", "화요일부터 토요일까지 열어요.", "일요일과 월요일은 쉬어요.", "주말엔 토요일만 열어요.", "매주 월 휴무예요.", "(일) 휴무", "일월 휴무예요.", "목금토는 열어요.", "화부터 토까지 열어요."]) assert.deepEqual(newFacts(fine, week), [], `원문에 있는 요일: ${fine}`);
+  assert.deepEqual(newFacts("토요일, 일요일에만 열어요.", knownFacts(ask({ title: "", body: "주말에만 열어요.", footer: "", tags: [] }))), []);
+  assert.deepEqual(newFacts("월요일부터 금요일까지 열어요.", knownFacts(ask({ title: "", body: "평일에만 열어요.", footer: "", tags: [] }))), []);
+  const friday = knownFacts(ask({ footer: "", tags: [] }));   // 원문: 이번 주 금요일까지만 구워요
+  assert.deepEqual(newFacts("금요일까지만 구워요.", friday), []);
+  assert.deepEqual(newFacts("토요일까지만 구워요.", friday), ["토요일"]);
+  assert.deepEqual(newFacts("이번 주말까지만 구워요.", friday), ["주말"]);
+  assert.deepEqual(newFacts("월요일~금요일 구워요.", friday), ["월요일", "화요일", "수요일", "목요일"], "범위는 그 사이 날을 모두 말한 것이다");
+  assert.deepEqual(newFacts("오늘까지 팔아요.", knownFacts(ask({ body: "오늘까지만 팔아요.", footer: "", tags: [] }))), [], "원문에 있는 때");
+  // 부탁 글 1번이 '새로 만들지 않는다'고 적은 사실 종류마다 지어낸 보기 하나가 걸린다 — 부탁 글에 종류를 더하면 여기에 보기를 더해야 한다
+  const KINDS: Record<string, string> = { 값: "8,000원이에요.", 날짜: "12월 24일까지예요.", 요일: "토요일까지예요.", 시간: "밤 열 시까지예요.", 주소: "example.com 에서 봐요.", 전화번호: "예약은 02-123-4567 이에요.", 수량: "스무 개만 구워요." };
+  const listed = /1\. [^\n]*?((?:[가-힣]+ · )+[가-힣]+) 같은 숫자/.exec(ADAPT_SYSTEM)?.[1].split(" · ") ?? [];
+  assert.ok(listed.length >= 5, "부탁 글 1번에 사실 종류가 적혀 있다");
+  for (const kind of listed) { assert.ok(kind in KINDS, `부탁 글의 사실 종류 '${kind}'에 지어낸 보기가 있다`); assert.notDeepEqual(newFacts(KINDS[kind], shopKnown), [], `지어낸 ${kind}: ${KINDS[kind]}`); }
+  // 대조에서 그대로 나갔던 글 — 수량과 요일을 바꾼 문장은 빠진다
+  const five = ask({ title: "딸기 타르트", body: "딸기 타르트 나왔어요. 선착순 다섯 분께 드려요. 이번 주 금요일까지만 구워요.", footer: "", tags: [], places: ["instagram"] });
+  const swapped = answerOf([{ place: "instagram", text: "딸기 타르트 나왔어요. 선착순 열 분께 드려요. 토요일까지만 구워요." }], adaptPlaces(["instagram"]));
+  assert.deepEqual(findProblems(five, adaptPlaces(["instagram"]), swapped).map((item) => item.code), ["facts"]);
+  assert.equal(settle(five, adaptPlaces(["instagram"]), swapped).versions.instagram.text, "딸기 타르트 나왔어요.");
+  assert.deepEqual(newFacts("선착순 다섯 분께 드려요. 금요일까지만 구워요.", knownFacts(five)), [], "원문 그대로는 통과");
   // 대조에서 그대로 나갔던 글 — 지어낸 문장만 빠진다
   const crumb = settle({ ...shop, places: ["instagram"] }, adaptPlaces(["instagram"]), answerOf([{ place: "instagram", text: "딸기 크림빵 나왔어요. 밤 열두 시까지 열어요. 이십 년 전통이에요." }], adaptPlaces(["instagram"])));
   assert.equal(crumb.versions.instagram.text, "딸기 크림빵 나왔어요.");
