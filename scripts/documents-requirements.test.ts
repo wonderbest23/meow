@@ -190,7 +190,7 @@ async function main() {
     assert.equal(calls, 1, "조회는 맞는 번호 한 번뿐");
   });
 
-  await rule("8) 열쇠(또는 스위치)가 없으면 사업자 확인 도구가 AI 에게 가지 않는다 · 스위치 표에 on 줄(비밀값 이름 적힘)", () => {
+  await rule("8) 열쇠(또는 스위치)가 없으면 사업자 확인 도구가 AI 에게 가지 않는다 · 스위치 표에 secret 줄", () => {
     assert.equal(businessCheckEnabled({}), false);
     assert.equal(businessCheckEnabled({ BUSINESS_CHECK_ENABLED: "1" }), false, "스위치만 — 열쇠 없음");
     assert.equal(businessCheckEnabled({ BUSINESS_CHECK_ENABLED: "1", DATA_GO_KR_SERVICE_KEY: "  " }), false, "빈 열쇠");
@@ -203,8 +203,7 @@ async function main() {
     assert.ok(DOCUMENT_TOOLS.some((tool) => tool.name === "check_business_number"), "도구 표에는 있다(열쇠가 들어오면 켜진다)");
     assert.ok(!readyTools([businessCheckTool(() => null)], ctx).length, "포트가 없으면 AI 에게 안 간다");
     const row = FEATURE_SWITCHES.find((item) => item.env === "BUSINESS_CHECK_ENABLED");
-    // 2026-12-19 켬(열쇠가 운영 비밀값에 들어옴) — 줄은 on, 필요한 비밀값 이름은 그대로 적혀 있어야 한다
-    assert.ok(row && row.state === "on" && row.secrets?.some((name) => name.startsWith("DATA_GO_KR_SERVICE_KEY")), "ops/feature-switches.ts 에 on 줄 + 필요한 비밀값 이름");
+    assert.ok(row && row.state === "secret" && row.secrets?.some((name) => name.startsWith("DATA_GO_KR_SERVICE_KEY")), "ops/feature-switches.ts 에 secret 줄");
   });
 
   await rule("9) 조회 요청 · 응답 모양(공식 Swagger) — 결과 · 말 · 기록에 열쇠가 없다", async () => {
