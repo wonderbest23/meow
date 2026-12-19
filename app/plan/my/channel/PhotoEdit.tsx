@@ -117,7 +117,8 @@ export function PhotoEdit({ post, change }: { post: ChannelPost; change: (update
 
   const ratio = photoRatio(post.ratio);
   return <div className={styles.edit} data-channel-step="photo">
-    <div className={styles.frame} style={{ aspectRatio: String(ratio.ratio) }} data-channel-frame="">
+    {/* 사진이 아직 없으면 사진 비율만큼 자리를 잡지 않는다 — 빈 칸이 첫 화면을 다 차지해 아래 단추가 안 보였다(2026-12-19) */}
+    <div className={styles.frame} style={photo ? { aspectRatio: String(ratio.ratio) } : undefined} data-channel-frame={photo ? "photo" : "empty"}>
       {photo && source ? <canvas ref={canvas} className={styles.canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label={say("channel.photo.canvas")} role="img" />
         : <button type="button" className={styles.pick} onClick={() => picker.current?.click()} disabled={busy || (!!photo && source === undefined)}>
           <Plus size={28} strokeWidth={1.75} aria-hidden="true" />
