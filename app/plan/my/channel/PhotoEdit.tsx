@@ -15,6 +15,7 @@ import styles from "./channel.module.css";
 /*
  * 사진 고치기 — 제목 글자가 먼저다(조사: 공식 계정 글은 거의 다 제목 한 줄로 시작한다. 2026-12-18 사장님 "순서가 글자가 먼저").
  * 사진은 끌어서 자리를 맞추고, 비율 · 필터 · 조정은 그리는 함수 하나(lib/channel/render.ts drawPhoto)로 미리 보기와 저장이 같다.
+ * 사진이 아직 없으면 고치는 칸들(사진 줄 · 비율 · 글자 · 필터 · 조정)을 그리지 않는다 — [사진 고르기] 하나만 보인다. 주 단추는 화면에 하나([다음], 사진이 없으면 [사진 고르기]).
  */
 type Tab = "title" | "filter" | "adjust";
 const TABS: ReadonlyArray<{ id: Tab; label: MessageKey }> = [{ id: "title", label: "channel.tab.title" }, { id: "filter", label: "channel.tab.filter" }, { id: "adjust", label: "channel.tab.adjust" }];
@@ -127,6 +128,7 @@ export function PhotoEdit({ post, change }: { post: ChannelPost; change: (update
     </div>
     <input ref={picker} type="file" accept={PHOTO_TYPES.join(",")} multiple hidden onChange={(event) => void add(event)} data-channel-picker="" />
 
+    {post.photos.length ? <>
     <div className={styles.strip} data-channel-strip="">
       {post.photos.map((item, order) => <button key={item.id} type="button" className={styles.stripItem} aria-pressed={order === at} aria-label={say("channel.photo.nth", { n: order + 1 })} onClick={() => { setIndex(order); setSaid(""); }}>{order + 1}</button>)}
       {post.photos.length < PHOTO_MAX && <button type="button" className={styles.stripAdd} aria-label={say("channel.photo.more")} onClick={() => picker.current?.click()} disabled={busy}><Plus size={20} strokeWidth={2} aria-hidden="true" /></button>}
@@ -137,7 +139,7 @@ export function PhotoEdit({ post, change }: { post: ChannelPost; change: (update
       {PHOTO_RATIOS.map((item) => <button key={item.id} type="button" className={styles.chip} aria-pressed={post.ratio === item.id} onClick={() => change((before) => ({ ...before, ratio: item.id }))}>{item.label}</button>)}
     </div>
 
-    <AppButton variant="primary" size="large" className={styles.wide} onClick={auto} disabled={!photo || !source}>{say("channel.auto")}</AppButton>
+    <AppButton variant="secondary" size="large" className={styles.wide} onClick={auto} disabled={!photo || !source}>{say("channel.auto")}</AppButton>
     <p className={styles.said} role="status" data-channel-said="">{said}</p>
 
     <div className={styles.tabs} role="tablist" aria-label={say("channel.edit")}>
@@ -180,8 +182,12 @@ export function PhotoEdit({ post, change }: { post: ChannelPost; change: (update
 
     {photo && <AppButton variant="text" onClick={remove}>{say("channel.photo.remove")}</AppButton>}
     <div className={styles.foot}>
-      {post.photos.length ? <AppButton variant="primary" size="large" className={styles.wide} href={postHref(post.id, "text")} data-channel-next="">{say("channel.next")}</AppButton>
-        : <AppButton variant="primary" size="large" className={styles.wide} disabled>{say("channel.photo.need")}</AppButton>}
+      <AppButton variant="primary" size="large" className={styles.wide} href={postHref(post.id, "text")} data-channel-next="">{say("channel.next")}</AppButton>
     </div>
+    </> : <>
+      <AppButton variant="primary" size="large" className={styles.wide} onClick={() => picker.current?.click()} loading={busy} data-channel-pick="">{say("channel.photo.pick")}</AppButton>
+      <p className={styles.note} data-channel-need="">{say("channel.photo.need")} · {say("channel.photo.max", { max: PHOTO_MAX })}</p>
+      <p className={styles.said} role="status" data-channel-said="">{said}</p>
+    </>}
   </div>;
 }
