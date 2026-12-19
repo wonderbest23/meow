@@ -98,7 +98,8 @@ export const PLACES: readonly Place[] = [
   {
     id: "facebook", name: "페이스북 페이지", path: "browser", ready: none,
     post: { photosMax: null, ratioMin: null, ratioMax: null, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 63206, weighted: false, tags: { works: true, max: null }, ownSchedule: true, checked: "unofficial" },
-    inbox: [{ kind: "dm", replyMax: null, windowHours: 24, checked: "official" }, { kind: "comment", replyMax: null, checked: "unknown" }],
+    // 24시간 창은 공식 API 로 답할 때의 것 — 앱 화면에서 답할 때는 못 찾음
+    inbox: [{ kind: "dm", replyMax: null, checked: "unknown" }, { kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
     id: "naver-place", name: "네이버 플레이스", path: "browser", connection: "naver", ready: none,
@@ -117,7 +118,8 @@ export const PLACES: readonly Place[] = [
   },
   {
     id: "kakao-channel", name: "카카오톡 채널", path: "browser", connection: "kakao-business", ready: none,
-    post: { photosMax: 40, ratioMin: null, ratioMax: null, best: "square", needsPhoto: true, title: null, bodyMin: 0, bodyMax: 2200, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "official" },
+    // 사진이 꼭 있어야 하는 것은 카드형 소식뿐(글형은 없어도 된다)
+    post: { photosMax: 40, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 2200, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "official" },
     inbox: [{ kind: "dm", replyMax: null, checked: "official" }],
   },
   { id: "kakao-map", name: "카카오맵", path: "browser", connection: "kakao-business", ready: none, inbox: [{ kind: "review", replyMax: null, checked: "unknown" }, { kind: "booking", replyMax: null, checked: "unknown" }] },
@@ -134,6 +136,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     id: "x", name: "X", path: "browser", ready: none,
+    // 280 은 X 도움말 · 사진 4장은 안내 글 기준
     post: { photosMax: 4, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 280, weighted: true, tags: { works: true, max: null }, ownSchedule: true, checked: "official" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },

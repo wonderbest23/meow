@@ -73,6 +73,8 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   // 한글은 X 에서 2로 센다 — 140자가 끝
   const x = findPlace("x")!.post!;
   assert.equal(countText("가".repeat(140), true), 280); assert.equal(countText("abc", true), 3); assert.equal(countText("가🍓", false), 2);
+  // 가벼운 범위의 끝 값
+  for (const [code, n] of [[0x10ff, 1], [0x1100, 2], [0x1fff, 2], [0x2000, 1], [0x200d, 1], [0x200e, 2], [0x2010, 1], [0x201f, 1], [0x2020, 2], [0x2032, 1], [0x2037, 1], [0x2038, 2]] as const) assert.equal(countText(String.fromCodePoint(code), true), n, `U+${code.toString(16)}`);
   assert.equal(countText("ế", true), 2, "U+10FF 위 글자는 2(베트남어)"); assert.equal(countText("é—“", true), 3, "라틴 글자 · 긴 줄표 · 둥근 따옴표는 1씩");
   assert.equal(fitPost(x, { title: "", text: "가".repeat(140), tags: 0, photos: 0, ratio: 1 }).state, "fit");
   assert.deepEqual(fitPost(x, { title: "", text: "가".repeat(141), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "body.over", n: 2 }]);
@@ -102,7 +104,7 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   for (const place of PLACES) if (place.ready.post) assert.ok(place.post, `${place.id}: 올리는 규격이 있다`);
   const pick = read("app/plan/my/channel/Places.tsx"), inbox = read("app/plan/my/channel/Inbox.tsx");
   assert.match(pick, /say\(place\.ready\.post && live \? "channel\.place\.here" : "channel\.place\.byHand"\)/, "'여기서 올려요'는 ready 인 곳에, 올리기가 열려 있을 때만");
-  assert.match(read("app/plan/my/channel/Channel.tsx"), /<PlacePick [^>]*live=\{!!ig\}/, "올리기가 꺼져 있으면(ig 없음) '여기서 올려요'가 아니다 — 같은 화면의 '준비 중' 줄과 어긋나지 않는다");
+  assert.match(read("app/plan/my/channel/Channel.tsx"), /<PlacePick [^>]*live=\{!!ig\?\.ready\}/, "올리기가 꺼져 있거나(ig 없음) 연결이 준비 중이면(ready 아님) '여기서 올려요'가 아니다 — 같은 화면의 '준비 중' 줄과 어긋나지 않는다");
   assert.match(inbox, /\{error \? <p [^>]*data-inbox-failed=""[^>]*>\{say\("channel\.inbox\.failed"\)\}<\/p>\s*: items === null \?/, "못 읽었으면 그 말만 — '받은 말이 없어요'를 같이 보이지 않는다");
   assert.match(inbox, /say\(place\.ready\.inbox \? "channel\.inbox\.on" : "channel\.inbox\.soon"\)/, "'받는 중'은 ready 인 곳에만");
   assert.match(inbox, /useInquiries\(\)/, "응대 목록은 실제 문의 자료에서");
