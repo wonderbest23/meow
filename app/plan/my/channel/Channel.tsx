@@ -15,7 +15,9 @@ import { nativePlatform } from "../../../../lib/native-app";
 import { saveFile } from "../../../../lib/save-file";
 import { EmptyState } from "../../BusinessEmptyState";
 import { InstagramBox, InstagramSend, useInstagram, type Ig } from "./Instagram";
+import { Inbox } from "./Inbox";
 import { PhotoEdit } from "./PhotoEdit";
+import { PlacePick } from "./Places";
 import styles from "./channel.module.css";
 
 /*
@@ -60,7 +62,13 @@ export function Channel({ postId, step }: { postId: string; step: "list" | "phot
 
 function List({ say, ig, reload, posts, footer, onFooter, onNew }: { say: Say; ig: Ig; reload: () => Promise<void>; posts: ChannelPost[]; footer: string; onFooter: (text: string) => void; onNew: (kind: PostKindId) => void }) {
   const [picking, setPicking] = useState(false);
+  const [tab, setTab] = useState<"post" | "inbox">("post");
+  const tabs = <div className={`${styles.tabs} ${styles.tabs2}`} role="tablist" aria-label={say("channel.tab.label")} data-channel-tabs="">
+    {(["post", "inbox"] as const).map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={styles.tab} onClick={() => setTab(id)} data-channel-tab={id}>{say(id === "post" ? "channel.tab.post" : "channel.tab.inbox")}</button>)}
+  </div>;
+  if (tab === "inbox") return <div className={styles.list} data-channel-step="list">{tabs}<Inbox say={say} /></div>;
   return <div className={styles.list} data-channel-step="list">
+    {tabs}
     {ig ? <InstagramBox say={say} ig={ig} reload={reload} /> : ig === null ? <p className={styles.note} data-channel-note="">{say("channel.notYet")}</p> : null}
     {posts.length === 0 ? <EmptyState icon={Images} title={say("channel.empty.title")} description={say("channel.empty.line")} />
       : <ul className={styles.rows} data-channel-rows="">
@@ -148,6 +156,8 @@ function TextStep({ say, ig, reload, post, footer, change, onGone }: { say: Say;
       <span className={styles.fieldLabel}>{say("channel.when")}</span>
       <TextField type="datetime-local" value={slotInputValue(post.at)} onChange={(event) => { const at = new Date(event.target.value).getTime(); if (Number.isFinite(at)) change((before) => ({ ...before, at })); }} data-channel-when="" />
     </label>
+
+    <PlacePick say={say} post={post} caption={caption} change={change} />
 
     <section className={styles.preview} aria-label={say("channel.caption.label")}>
       <pre className={styles.caption} data-channel-caption="">{caption || say("channel.caption.empty")}</pre>

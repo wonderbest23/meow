@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { AGENT_CONNECTIONS } from "../lib/agent/connections";
+import { AUTO_REPLY_NEVER, canForward, cleanLineSetup, DEFAULT_LINE_SETUP, LINE_KEEP_DAYS_MAX } from "../lib/channel/lines";
+import { cleanPlaces, countText, DEFAULT_POST_PLACES, FIT_KEYS, findPlace, fitPost, inboxByKind, KIND_KEYS, PLACES, POST_PLACES, REPLY_KINDS, replyKind, type PostShape } from "../lib/channel/places";
+import { CAPTION_MAX, composeCaption, newPost, PHOTO_MAX, PHOTO_RATIOS, readPosts, TAG_MAX, CHANNEL_KEY } from "../lib/channel/posts";
+import { CATALOGS, t } from "../lib/i18n";
+
+/*
+ * 내 채널의 곳 표(lib/channel/places.ts · lines.ts) — 곳이 몇이든 지켜지는 것.
+ *   (1) 표 한 곳: 이름이 겹치지 않고, 연결 줄은 lib/agent/connections.ts 에 실제로 있고, 받는 것의 종류는 여섯 가지 안
+ *   (2) 못 찾은 값은 빈칸이다: checked 가 unknown 인 규격은 '맞아요'라고 말하지 않는다 · 어떤 글에도 fit 은 넘친 것이 하나도 없을 때만
+ *   (3) 우리가 만드는 글 · 사진은 인스타그램 규격 안(이미 대신 올리는 곳) — 표의 숫자와 글 만드는 쪽의 한도가 어긋나지 않는다
+ *   (4) 하지 않는 일을 한다고 말하지 않는다: ready 가 아닌 곳은 화면에서 '여기서 올려요' · '받는 중'이 아니다 · 지금 ready 인 것은 인스타그램 올리기와 홈페이지 문의뿐
+ *   (5) 예전 글(곳 칸 없음)은 인스타그램으로 읽히고, 표에 없는 곳 이름은 버린다 · 한 곳은 늘 남는다
+ *   (6) 화면 글은 다섯 언어 모두 · 화면은 표만 그린다(곳 이름 · 숫자를 화면 파일에 적지 않는다)
+ *   (7) 번호로 받는 응대: AI 라고 밝히지 않는 설정은 없다 · 휴대폰 번호 착신전환은 안 된다 · 보관 날수에 끝이 있다 · 예약 확정은 늘 사장님
+ */
+const ROOT = new URL("../", import.meta.url).pathname;
+const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+const fake = () => { const map = new Map<string, string>(); return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => { map.set(key, value); } }; };
+
+// (1) 표 한 곳
+{
+  assert.equal(new Set(PLACES.map((place) => place.id)).size, PLACES.length, "곳 이름이 겹치지 않는다");
+  const connections = new Set(AGENT_CONNECTIONS.map((item) => item.id)), kinds = new Set<string>(REPLY_KINDS.map((kind) => kind.id));
+  for (const place of PLACES) {
+    assert.match(place.id, /^[a-z][a-z0-9-]*$/); assert.ok(place.name.trim());
+    if (place.connection) assert.ok(connections.has(place.connection), `${place.id}: 연결 줄 ${place.connection} 이 있다`);
+    assert.ok(place.post || place.inbox.length, `${place.id}: 올리거나 받거나 하나는 한다`);
+    for (const item of place.inbox) assert.ok(kinds.has(item.kind), `${place.id}: ${item.kind}`);
+    if (place.post) {
+      const spec = place.post;
+      assert.ok(PHOTO_RATIOS.some((ratio) => ratio.id === spec.best));
+      if (spec.ratioMin !== null && spec.ratioMax !== null) {
+        const best = PHOTO_RATIOS.find((ratio) => ratio.id === spec.best)!.ratio;
+        assert.ok(best >= spec.ratioMin - 0.001 && best <= spec.ratioMax + 0.001, `${place.id}: 가장 잘 맞는 비율은 받는 범위 안`);
+      }
+      if (spec.title) assert.ok(spec.title.min >= 0 && (spec.title.max === null || spec.title.max >= spec.title.min));
+      if (spec.bodyMax !== null) assert.ok(spec.bodyMax > spec.bodyMin);
+    }
+  }
+  assert.deepEqual(inboxByKind().map((group) => group.kind), REPLY_KINDS.map((kind) => kind.id), "여섯 모양 모두 받는 곳이 있다");
+  for (const id of ["instagram", "naver-place", "kakao-channel", "daangn", "google-business", "site", "sms", "phone"]) assert.ok(findPlace(id), `${id} 줄이 있다`);
+  assert.equal(findPlace("nope"), undefined); assert.equal(findPlace(3), undefined);
+}
+
+// (2) 못 찾은 값은 빈칸 — 맞다고 말하지 않는다
+{
+  const shapes: PostShape[] = [];
+  for (const text of ["", "한 줄.", "가".repeat(300), "가".repeat(1200), "가".repeat(3000)]) for (const title of ["", "딸기 밀피유", "가".repeat(60)]) for (const tags of [0, 1, 5, 9]) for (const photos of [0, 1, 5, 10]) for (const ratio of PHOTO_RATIOS) shapes.push({ title, text, tags, photos, ratio: ratio.ratio });
+  for (const place of POST_PLACES) for (const shape of shapes) {
+    const fit = fitPost(place.post, shape), spec = place.post;
+    assert.equal(fit.state === "fix", fit.issues.length > 0, `${place.id}: 고칠 것이 있을 때만 fix`);
+    if (fit.state === "fit") {
+      assert.notEqual(spec.checked, "unknown", `${place.id}: 규격을 못 찾은 곳은 맞다고 말하지 않는다`);
+      assert.ok(spec.bodyMax !== null && countText(shape.text, spec.weighted) <= spec.bodyMax, `${place.id}: 맞다는 글은 한도 안`);
+      if (spec.photosMax !== null) assert.ok(shape.photos <= spec.photosMax);
+      if (spec.needsPhoto) assert.ok(shape.photos >= 1);
+      if (spec.title) assert.ok([...shape.title].length >= spec.title.min && (spec.title.max === null || [...shape.title].length <= spec.title.max));
+      if (shape.tags) assert.ok(spec.tags.works && (spec.tags.max === null || shape.tags <= spec.tags.max));
+    }
+    for (const issue of fit.issues) assert.ok(issue.n >= 0 && FIT_KEYS[issue.code], `${place.id}: ${issue.code}`);
+  }
+  // 한글은 X 에서 2로 센다 — 140자가 끝
+  const x = findPlace("x")!.post!;
+  assert.equal(countText("가".repeat(140), true), 280); assert.equal(countText("abc", true), 3); assert.equal(countText("가🍓", false), 2);
+  assert.equal(fitPost(x, { title: "", text: "가".repeat(140), tags: 0, photos: 0, ratio: 1 }).state, "fit");
+  assert.deepEqual(fitPost(x, { title: "", text: "가".repeat(141), tags: 0, photos: 0, ratio: 1 }).issues, [{ code: "body.over", n: 2 }]);
+  // 네이버 플레이스 소식은 제목이 있어야 한다 · 구글과 카카오는 해시태그가 먹지 않는다
+  assert.ok(fitPost(findPlace("naver-place")!.post!, { title: "", text: "가".repeat(20), tags: 0, photos: 0, ratio: 1 }).issues.some((issue) => issue.code === "title.need"));
+  for (const id of ["google-business", "kakao-channel"]) assert.ok(fitPost(findPlace(id)!.post!, { title: "", text: "가".repeat(20), tags: 2, photos: 1, ratio: 1 }).issues.some((issue) => issue.code === "tags.off"), id);
+}
+
+// (3) 우리가 만드는 글은 인스타그램 규격 안
+{
+  const ig = findPlace("instagram")!.post!;
+  assert.equal(ig.bodyMax, CAPTION_MAX); assert.equal(ig.tags.max, TAG_MAX); assert.ok(ig.photosMax !== null && PHOTO_MAX <= ig.photosMax);
+  for (const ratio of PHOTO_RATIOS) for (const body of ["", "가".repeat(5000)]) {
+    const text = composeCaption({ title: "딸기 밀피유", body, footer: "영업 11시~20시", tags: ["성수동카페", "수제디저트"] });
+    assert.equal(fitPost(ig, { title: "딸기 밀피유", text, tags: 2, photos: 1, ratio: ratio.ratio }).state, "fit", `인스타그램: ${ratio.id}`);
+  }
+}
+
+// (4) 하지 않는 일을 한다고 말하지 않는다
+{
+  assert.deepEqual(PLACES.filter((place) => place.ready.post).map((place) => place.id), ["instagram"], "지금 대신 올리는 곳은 인스타그램뿐 — 곳을 열 때 이 줄과 그 곳의 시험을 같이 고친다");
+  assert.deepEqual(PLACES.filter((place) => place.ready.inbox).map((place) => place.id), ["site"], "지금 모이는 것은 홈페이지 문의뿐");
+  for (const place of PLACES) if (place.ready.post) assert.ok(place.post, `${place.id}: 올리는 규격이 있다`);
+  const pick = read("app/plan/my/channel/Places.tsx"), inbox = read("app/plan/my/channel/Inbox.tsx");
+  assert.match(pick, /say\(place\.ready\.post \? "channel\.place\.here" : "channel\.place\.byHand"\)/, "'여기서 올려요'는 ready 인 곳에만");
+  assert.match(inbox, /say\(place\.ready\.inbox \? "channel\.inbox\.on" : "channel\.inbox\.soon"\)/, "'받는 중'은 ready 인 곳에만");
+  assert.match(inbox, /useInquiries\(\)/, "응대 목록은 실제 문의 자료에서");
+  // 응대 화면은 답을 보내지 않는다 — 보냈다 · 답했다는 말이 없다
+  for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) for (const key of Object.keys(CATALOGS[locale]).filter((name) => name.startsWith("channel.inbox.") || name.startsWith("channel.place."))) {
+    assert.doesNotMatch(t("ko", key as never), /보냈어요|답했어요|자동으로 답|대신 답/, key);
+  }
+  assert.doesNotMatch(pick + inbox, /fetch\(|sendInstagram|anthropic/i, "이 두 화면은 서버에 보내지 않고 AI 를 부르지 않는다");
+}
+
+// (5) 예전 글 · 표에 없는 곳
+{
+  assert.deepEqual(cleanPlaces(undefined), [...DEFAULT_POST_PLACES]); assert.deepEqual(cleanPlaces([]), [...DEFAULT_POST_PLACES]); assert.deepEqual(cleanPlaces(["nope", 3, null]), [...DEFAULT_POST_PLACES]);
+  assert.deepEqual(cleanPlaces(["x", "instagram", "x", "site", "phone"]), ["instagram", "x"], "표의 차례 · 겹침 없음 · 글을 못 올리는 곳은 뺀다");
+  const store = fake(), made = newPost(store, "new", Date.now(), "abc");
+  assert.deepEqual(made.places, [...DEFAULT_POST_PLACES]);
+  const old = JSON.parse(store.getItem(CHANNEL_KEY)!); delete old[0].places; store.setItem(CHANNEL_KEY, JSON.stringify(old));
+  assert.deepEqual(readPosts(store)[0].places, ["instagram"], "곳 칸이 없는 예전 글은 인스타그램");
+  assert.match(read("app/plan/my/channel/Places.tsx"), /return next\.length \? \{ \.\.\.before, places: cleanPlaces\(next\) \} : before;/, "한 곳은 늘 남는다");
+}
+
+// (6) 화면 글 · 화면은 표만 그린다
+{
+  const keys = [...Object.values(FIT_KEYS), ...Object.values(KIND_KEYS), "channel.tab.label", "channel.tab.post", "channel.tab.inbox", "channel.places.label", "channel.places.note", "channel.fit.ok", "channel.fit.unknown", "channel.place.here", "channel.place.byHand",
+    "channel.inbox.filter", "channel.inbox.all", "channel.inbox.empty.title", "channel.inbox.empty.line", "channel.inbox.failed", "channel.inbox.todo", "channel.inbox.done", "channel.inbox.places", "channel.inbox.on", "channel.inbox.soon", "channel.inbox.note"] as const;
+  for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) for (const key of keys) assert.ok(t(locale, key).trim().length > 0 && t(locale, key) !== key, `${locale} ${key}`);
+  for (const key of ["channel.fit.body.over", "channel.fit.title.need", "channel.fit.photos.over", "channel.fit.tags.over"] as const) for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) assert.match(t(locale, key), /\{n\}/, `${locale} ${key} 에 수가 들어간다`);
+  for (const file of ["app/plan/my/channel/Places.tsx", "app/plan/my/channel/Inbox.tsx"]) {
+    const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    for (const place of PLACES) assert.ok(!text.includes(place.name), `${file}: 곳 이름(${place.name})을 화면에 적지 않는다 — 표에서 읽는다`);
+    assert.doesNotMatch(text, /2200|1000|280|1500/, `${file}: 규격 숫자를 화면에 적지 않는다`);
+  }
+  assert.match(read("scripts/reliability-tests.mts"), /suites\.push\("rule-channel-places"\)/, "PR마다 도는 시험에 들어 있다");
+}
+
+// (7) 번호로 받는 응대
+{
+  assert.equal(replyKind("booking").auto, "owner", "예약 확정은 늘 사장님이 누른다"); assert.equal(replyKind("booking").answer, "buttons");
+  for (const kind of REPLY_KINDS) if (kind.public) assert.notEqual(kind.auto, "facts", `${kind.id}: 모두가 보는 답은 스스로 올리지 않는다(초안까지)`);
+  for (const raw of [undefined, null, {}, { aiNotice: 0 }, { aiNotice: -3, keepDays: 99999, recordNotice: -1 }, { route: "x", when: "y", lineType: "z" }, "글"]) {
+    const setup = cleanLineSetup(raw);
+    assert.ok(setup.aiNotice >= 1, "AI 라고 밝히지 않는 설정은 없다");
+    assert.ok(setup.keepDays >= 1 && setup.keepDays <= LINE_KEEP_DAYS_MAX, "보관 날수에 끝이 있다"); assert.ok(setup.recordNotice >= 0);
+  }
+  assert.equal(canForward(DEFAULT_LINE_SETUP), true); assert.equal(DEFAULT_LINE_SETUP.when, "noanswer", "가게가 받을 수 있으면 가게가 먼저");
+  assert.equal(canForward(cleanLineSetup({ route: "forward", lineType: "mobile" })), false, "휴대폰 번호 착신전환은 안 된다");
+  assert.equal(canForward(cleanLineSetup({ route: "new", lineType: "mobile" })), true);
+  for (const id of ["unknown-fact", "confirm-booking", "ad-in-reply", "hide-ai", "silent-record"]) assert.ok(AUTO_REPLY_NEVER.some((item) => item.id === id), id);
+  assert.equal(new Set(AUTO_REPLY_NEVER.map((item) => item.id)).size, AUTO_REPLY_NEVER.length);
+  for (const id of ["sms", "phone"]) { const place = findPlace(id)!; assert.equal(place.path, "line"); assert.equal(place.ready.inbox, false, `${id}: 회선 전에는 받는다고 말하지 않는다`); }
+}
+console.log("rule-channel-places: ok");
