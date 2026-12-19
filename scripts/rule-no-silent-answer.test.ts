@@ -30,6 +30,13 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *   차 검색한 차례의 답은 검색 뒤에 쓴 글이다 — 검색 앞에 쓴 글('먼저 찾아볼게요.')만 있고 검색 뒤 글이 없으면 답 없는 차례로 본다
  *      (같은 날 운영 '근처 경쟁 가게의 가격을 조사해 줘' → '연남동 카페 가격을 먼저 찾아볼게요.' 한 줄 + 칩만, 검색 결과 없음).
  *   자 기록 줄에 그 걸음의 블록 종류 · 글 길이만(내용 없음) — 왜 비었는지 운영에서 읽는다.
+ *
+ * 2026-12-19 밤 운영(iOS 앱 · 사업자 확인을 켠 직후 #954): '거래처 사업자번호 124-81-00998 이 정상 사업자인지 확인해 줘' →
+ *   '사업자번호를 국세청 기준으로 확인해 볼게요.' + 조회 도구(check_business_number — 서버 검색이 아닌 우리 도구) → 다음 걸음은 글 없이 suggest_next 만 → 약속 한 줄 + 칩만(조회 결과 없음).
+ *   타 조회 도구(결과를 AI 만 아는 도구)가 돈 차례의 답은 그 결과 뒤에 쓴 글이다 — 검색(차)과 같은 길. 결과 앞에 쓴 글만 있으면 답 없는 차례로 보고 한 번 더 부른다.
+ *      어느 도구가 조회 도구인가: ① 돌고 나서 화면에 아무것도 내지 않은 도구(카드 · 덧줄 · 물음 · 보기 · 도구가 쓴 한 줄 없음 · 조용한 도구 · 글을 모두 쓰는 도구 아님) — 엔진이 스스로 안다
+ *      ② 한 줄을 쓰지만 그 줄이 곧 답인 도구(사업자 확인의 '…계속사업자예요')는 도구 표에 informs 를 단다 — 끝내 글이 없으면 그 한 줄이라도 보인다(아 그대로).
+ *      저장 알림처럼 한 줄만 쓰는 도구('적어 뒀어요')는 예전 그대로(AI 글이 있으면 다시 부르지 않는다).
  */
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -72,6 +79,8 @@ async function main() {
     // 글을 모두 쓰는 도구(운영 가격 찾기 — 못 찾은 답 줄을 코드가 쓴다 · narrated)
     { name: "code_answer", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.tail?.push("이 지역에서는 가격을 찾지 못했어요."); return { shown: 0, narrated: true }; } },
     { name: "code_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.say?.push("가격을 공개한 곳을 찾지 못했어요."); return { shown: 0, narrated: true }; } },
+    // 조회 도구 — 결과 한 줄을 쓰지만 그 줄이 곧 답이다(운영 check_business_number · lib/documents/tool.ts): informs
+    { name: "check_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, informs: true, async run(context) { context.turn?.say?.push("124-81-00998은 계속사업자예요."); return { status: "open" }; } },
     { name: "note_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.say?.push("적어 뒀어요."); return { saved: true }; } },
   ];
 
@@ -225,6 +234,38 @@ async function main() {
     // 검색 없이 쓴 글은 예전 그대로 답
     const plain = await turn([{ text: "먼저 찾아볼게요.", calls: [next()] }], { search: true });
     assert.equal(plain.calls, 1); assert.deepEqual(plain.logs, []);
+  });
+
+  await rule("타) 운영 그대로 — '확인해 볼게요.' + 조회 도구(한 줄이 곧 답) → 제안만: 약속 글만으로 닫지 않고 한 번 더 불러 조회한 답이 보인다(약속 글은 거둔다)", async () => {
+    const PROMISE = "사업자번호를 국세청 기준으로 확인해 볼게요.", TOLD = "124-81-00998은 지금 영업 중인 계속사업자예요.";
+    const got = await turn([{ text: PROMISE, calls: [{ name: "check_say", input: {} }] }, { calls: [next()] }, { text: TOLD, calls: [next()] }]);
+    assert.equal(got.calls, 3, "한 번 더 부른다"); assert.equal(got.final, TOLD, "확정 답은 조회한 답"); assert.equal(got.streamed, TOLD, "화면에 약속 글이 남지 않는다");
+    assert.deepEqual(got.errors, []); assert.deepEqual(got.logs.map((row) => row.then), ["ask_again"]);
+    // 끝내 글이 없으면 — 도구가 쓴 한 줄이라도 보인다(실패 줄 아님)
+    const never = await turn([{ text: PROMISE, calls: [{ name: "check_say", input: {} }] }, { calls: [next()] }, { calls: [next()] }, { text: "" }]);
+    assert.equal(never.final, "124-81-00998은 계속사업자예요.", "조회 결과 한 줄"); assert.deepEqual(never.errors, []);
+  });
+
+  await rule("타) 화면에 아무것도 내지 않은 도구도 같다 — 약속 글 + 조회(결과는 AI 만 안다) → 제안만: 한 번 더 불러 답이 보인다 · 끝내 없으면 실패 줄(약속 글만 남지 않는다)", async () => {
+    const PROMISE = "먼저 찾아볼게요.";
+    const got = await turn([{ text: PROMISE, calls: [{ name: "look_up", input: {} }] }, { calls: [next()] }, { text: ANSWER, calls: [next()] }]);
+    assert.equal(got.calls, 3); assert.equal(got.final, ANSWER); assert.equal(got.streamed, ANSWER, "약속 글이 남지 않는다"); assert.deepEqual(got.errors, []);
+    const never = await turn([{ text: PROMISE, calls: [{ name: "look_up", input: {} }] }, { calls: [next()] }, { calls: [next()] }, { text: "" }]);
+    assert.deepEqual(never.errors, [FAILED], "'답하지 못했어요' 실패 줄"); assert.equal(never.streamed, "", "약속 글만 남지 않는다");
+  });
+
+  await rule("타) 예전 그대로 — 조회 뒤에 글을 썼으면 다시 부르지 않는다 · 저장 알림 한 줄만 쓰는 도구는 AI 글이 있으면 다시 부르지 않는다 · 카드를 낸 도구도", async () => {
+    const told = await turn([{ text: "확인해 볼게요.", calls: [{ name: "check_say", input: {} }] }, { text: ANSWER, calls: [next()] }]);
+    assert.equal(told.calls, 2, "조회 뒤 글이 답 — 추가 호출 0"); assert.deepEqual(told.logs, []);
+    const looked = await turn([{ text: "찾아볼게요.", calls: [{ name: "look_up", input: {} }] }, { text: ANSWER, calls: [next()] }]);
+    assert.equal(looked.calls, 2); assert.deepEqual(looked.logs, []);
+    const saved = await turn([{ text: ANSWER, calls: [{ name: "note_say", input: {} }] }, { calls: [next()] }]);
+    assert.equal(saved.calls, 2, "답 글 + 저장 알림 도구 → 제안만: 다시 부르지 않는다"); assert.equal(saved.final, ANSWER); assert.deepEqual(saved.logs, []);
+    const carded = await turn([{ text: "링크를 드릴게요.", calls: [{ name: "show_card", input: {} }] }, { calls: [next()] }]);
+    assert.equal(carded.calls, 2, "카드를 낸 도구 — 보인 것 있음"); assert.deepEqual(carded.logs, []);
+    // 글 없이 조회 도구(한 줄이 곧 답)만 → 제안만: 그 한 줄이 답(다시 부르지 않는다 — 예전 그대로)
+    const line = await turn([{ calls: [{ name: "check_say", input: {} }] }, { calls: [next()] }]);
+    assert.equal(line.calls, 2); assert.equal(line.final, "124-81-00998은 계속사업자예요."); assert.deepEqual(line.logs, []);
   });
 
   await rule("자) 기록 줄에 그 걸음의 블록 종류 · 글 길이만 — 내용은 없다", async () => {

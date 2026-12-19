@@ -169,6 +169,12 @@ export type TalkTool = {
   input_schema: Record<string, unknown>;
   /** 부르면 AI 차례가 끝난다(보기 칩) — 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 함수면 도구 결과를 보고 정한다(일 시작: 시작했을 때만) */
   ends?: boolean | ((result: unknown) => boolean);
+  /**
+   * 조회 도구 — 이 도구의 결과는 AI 가 글로 전해야 손님이 안다. 결과 뒤에 AI 글이 없으면 답 없는 차례로 보고 한 번 더 부른다(lib/talk/engine.ts unseen · 검색과 같은 길).
+   * 달지 않아도 엔진이 스스로 안다: 돌고 나서 화면에 아무것도 내지 않은 도구(카드 · 덧줄 · 물음 · 보기 · 한 줄 없음)는 조회 도구로 본다.
+   * 한 줄(turn.say)을 쓰지만 그 줄이 곧 답인 도구(사업자 확인)만 true 로 단다 · 결과에 따라 다르면 함수(지원사업 찾기: 조건을 물어야 할 때만). 규칙 시험: scripts/rule-no-silent-answer.test.ts 타
+   */
+  informs?: boolean | ((result: unknown) => boolean);
   /** 입력(JSON)을 읽지 못했을 때 — 실행하지 않고 이것만 부른 뒤 차례를 끝낸다(결과 차례의 표 카드 — lib/talk/result-cards.ts). 없으면 예전대로 오류 결과만 돌려준다 */
   unread?: (context: TalkToolContext) => void;
   /**
