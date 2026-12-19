@@ -33,6 +33,7 @@ import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 import type { WaitToolDeps } from "../wait/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
 import { DOCUMENT_TOOLS } from "../documents/tool";
+import { SUPPORT_TOOLS } from "../startup-info/talk-store";
 import { REST_CARD_TOOLS } from "./cards-rest";
 import type { WorkResult } from "./result-cards";
 import { CONNECT_NEED_TOOLS, connectCardShown, WORK_AFTER_CONNECT_CARD } from "./connect-need";
@@ -769,6 +770,8 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   // 서류 표 체크리스트 · 사업자 확인(lib/documents/tool.ts)
   ...DOCUMENT_TOOLS,
+  // 받을 수 있는 지원사업 찾기(공공 공고 자료 × 손님 조건 — 조건은 한 번 말하면 저장, lib/startup-info/talk.ts). 창업 정보 스위치 + 열쇠가 있을 때만 AI 에게 간다
+  ...SUPPORT_TOOLS,
   // 연락하기(전화 · 문자 · 인스타 DM · 메일 가운데 확인된 방법을 한 카드에 — lib/talk/contact-tool.ts). AI 대신 걸기(lib/phone/tool.ts PLACE_CALL_TOOL)는 이 도구가 부른다
   CONTACT_TOOL,
   // 문자 · 알림톡 · 서명 요청 — 승인 카드만 낸다(lib/integrations/tools.ts). context.integrations 가 있을 때만 AI 에게 준다
