@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppButton } from "../../../../components/app-button";
 import { leavePhoneFrame } from "../../../../lib/client/phone-frame";
-import { cancelInstagram, disconnectInstagramHere, IG_STATE_KEYS, igErrorKey, igSendView, INSTAGRAM_APPS_HREF, INSTAGRAM_CONNECT_HREF, readInstagram, readInstagramPost, sendInstagram, type IgPostView, type IgView } from "../../../../lib/channel/instagram-view";
+import { cancelInstagram, disconnectInstagramHere, IG_STATE_KEYS, igErrorKey, igSendStage, igSendView, INSTAGRAM_APPS_HREF, INSTAGRAM_CONNECT_HREF, readInstagram, readInstagramPost, sendInstagram, type IgPostView, type IgView } from "../../../../lib/channel/instagram-view";
 import { slotLabel } from "../../../../lib/channel/posts";
 import type { translator } from "../../../../lib/i18n";
 import styles from "./channel.module.css";
@@ -105,13 +105,13 @@ export function InstagramSend({ say, ig, reload, caption, at, photos, sentId, on
   // 목록을 다시 읽으면(ig 가 새것) 앞서 받은 답은 버린다 — 다시 묻는 동안은 모르는 것이다
   const one = sentId && asked?.id === sentId && asked.ig === ig ? asked.post : undefined;
   const { sent, failed, unknown } = igSendView(sentId, listed, one), found = sent ?? failed;
-  // 브라우저 제어 길은 로그인이 먼저가 아니다 — 올리기 단추는 늘 있고, 로그인이 없으면 누른 그때 로그인 화면으로 간다(2026-12-19 사장님: "로그인하고 안 하고가 중요해?")
-  const loginFirst = ig.via === "browser" && ig.ready && (!ig.account || ig.account.reconnect);
-  if (!loginFirst && !ig.account) return <section className={styles.ig} data-ig-send="open">
+  // 칸의 모양은 igSendStage 한 곳에서 — 브라우저 제어 길은 로그인이 먼저가 아니다(올리기 단추는 늘 있고, 로그인이 없으면 누른 그때 로그인 화면으로)
+  const stage = igSendStage(ig), loginFirst = stage === "login";
+  if (stage === "open") return <section className={styles.ig} data-ig-send="open">
     <p className={styles.note}>{say(ig.ready ? (ig.via === "browser" ? "channel.ig.b.connect.line" : "channel.ig.connect.line") : "channel.ig.err.notReady")}</p>
     {ig.ready ? <AppButton variant="secondary" size="large" onClick={connectVia(ig)} data-ig-connect="">{say("channel.ig.connect")}</AppButton> : null}
   </section>;
-  if (!loginFirst && ig.account?.reconnect) return <section className={styles.ig} data-ig-send="reconnect">
+  if (stage === "reconnect") return <section className={styles.ig} data-ig-send="reconnect">
     <p className={styles.note}>{say("channel.ig.err.reconnect")}</p>
     <AppButton variant="secondary" size="large" onClick={connectVia(ig)} data-ig-reconnect="">{say("channel.ig.reconnect")}</AppButton>
   </section>;

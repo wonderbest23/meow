@@ -98,3 +98,23 @@ export async function cancelInstagram(id: string, get: Get = fetch): Promise<{ o
 export async function disconnectInstagramHere(get: Get = fetch): Promise<boolean> {
   try { return (await get("/api/instagram/connect", { method: "DELETE" })).ok; } catch { return false; }
 }
+
+/**
+ * 올리기 칸이 지금 어떤 모양인가 — 이 한 곳에서 정한다. 올리기 단추가 있는 것은 login · ready 둘뿐이고, [올릴 곳]의 '여기서 올려요'도 같은 값을 본다(둘이 어긋나지 않게).
+ *   login     = 브라우저 제어 길: 단추는 있고, 로그인이 없으면 누른 그때 로그인 화면으로 간다(2026-12-19 사장님: "로그인하고 안 하고가 중요해?")
+ *   open      = 연결하기만 있다(또는 연결이 준비 중)
+ *   reconnect = 다시 연결하기만 있다
+ *   ready     = 연결된 계정으로 올린다
+ */
+export type IgSendStage = "open" | "reconnect" | "login" | "ready";
+export function igSendStage(ig: Pick<IgView, "via" | "ready" | "account">): IgSendStage {
+  if (ig.via === "browser" && ig.ready && (!ig.account || ig.account.reconnect)) return "login";
+  if (!ig.account) return "open";
+  return ig.account.reconnect ? "reconnect" : "ready";
+}
+/** 이 화면에 올리기 단추가 있나 — 읽는 중 · 꺼짐(없음)이면 아니다 */
+export function igCanSendHere(ig: Pick<IgView, "via" | "ready" | "account"> | null | undefined): boolean {
+  if (!ig) return false;
+  const stage = igSendStage(ig);
+  return stage === "login" || stage === "ready";
+}

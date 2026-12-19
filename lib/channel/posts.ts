@@ -10,6 +10,7 @@
  * 규칙 시험: scripts/rule-my-channel.test.ts
  */
 import { stripBidiControls } from "../text/bidi";
+import { cleanPlaces, DEFAULT_POST_PLACES } from "./places";
 
 export const CHANNEL_HREF = "/plan/my/channel";
 export const CHANNEL_TITLE = "내 채널";
@@ -198,6 +199,8 @@ export type ChannelPost = {
   ratio: PhotoRatioId; place: TitlePlace; onPhoto: boolean; photos: ChannelPhoto[]; thumb?: string;
   /** 인스타그램에 보낸 글의 번호(서버가 준 것) — 같은 글을 두 번 보내지 않게 화면이 그 글의 상태를 보여 준다 */
   sentId?: string;
+  /** 올릴 곳 — lib/channel/places.ts 의 줄 이름. 예전 글(칸 없음)은 인스타그램 */
+  places: string[];
 };
 export type ChannelStorage = Pick<Storage, "getItem" | "setItem">;
 
@@ -214,6 +217,7 @@ function cleanPost(value: unknown): ChannelPost | null {
     ratio: typeof row.ratio === "string" && ratioIds.has(row.ratio) ? row.ratio as PhotoRatioId : "portrait", place: typeof row.place === "string" && placeIds.has(row.place) ? row.place as TitlePlace : "top",
     onPhoto: row.onPhoto !== false, photos, ...(typeof row.thumb === "string" && row.thumb.startsWith("data:image/") && row.thumb.length < 60_000 ? { thumb: row.thumb } : {}),
     ...(typeof row.sentId === "string" && /^[0-9a-f-]{36}$/.test(row.sentId) ? { sentId: row.sentId } : {}),
+    places: cleanPlaces(row.places),
   };
 }
 
@@ -230,7 +234,7 @@ function write(storage: ChannelStorage, posts: ChannelPost[]): boolean {
 /** 새 글 — 종류만 정하고, 올릴 날은 다음 빈 자리로 */
 export function newPost(storage: ChannelStorage, kind: PostKindId, now: number, id: string): ChannelPost {
   const posts = readPosts(storage);
-  const post: ChannelPost = { id, kind, title: "", body: "", tags: [], at: nextSlot(now, posts.map((item) => item.at)), made: now, ratio: "portrait", place: "top", onPhoto: true, photos: [] };
+  const post: ChannelPost = { id, kind, title: "", body: "", tags: [], at: nextSlot(now, posts.map((item) => item.at)), made: now, ratio: "portrait", place: "top", onPhoto: true, photos: [], places: [...DEFAULT_POST_PLACES] };
   write(storage, [...posts, post]);
   return post;
 }
