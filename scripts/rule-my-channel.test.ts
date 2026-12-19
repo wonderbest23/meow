@@ -133,6 +133,16 @@ assert.deepEqual(photoSize("portrait"), { width: 1080, height: 1350 }, "기본�
   assert.match(read("lib/channel/render.ts"), /fitTitle\(/, "그리는 쪽은 fitTitle 을 쓴다");
 }
 
+// (9) 사진이 없는 사진 칸은 사진 비율만큼 자리를 잡지 않는다 — 빈 칸이 첫 화면을 다 차지하면 아래 단추가 안 보인다
+{
+  const edit = read("app/plan/my/channel/PhotoEdit.tsx"), css = read("app/plan/my/channel/channel.module.css");
+  assert.doesNotMatch(edit, /className=\{styles\.frame\} style=\{\{ aspectRatio/, "사진 비율 높이는 사진이 있을 때만");
+  assert.match(edit, /style=\{photo \? \{ aspectRatio: String\(ratio\.ratio\) \} : undefined\} data-channel-frame=\{photo \? "photo" : "empty"\}/);
+  const empty = /\.frame\[data-channel-frame="empty"\] \{ height: (\d+)px; \}/.exec(css);
+  // 375x667 휴대폰: 머리 60 + 빈 칸 + 사진 줄 44 + 비율 44 + 알아서 맞추기 48 + 사이 16x3 이 한 화면(667)의 절반 안
+  assert.ok(empty && Number(empty[1]) >= 120 && 60 + Number(empty[1]) + 44 + 44 + 48 + 48 <= 667 / 2 + 100, "빈 사진 칸은 낮다 — 첫 화면에 아래 단추가 보인다");
+}
+
 // (7) 들어가는 길
 {
   const row = MY_MENU_GROUPS.flatMap((group) => group.rows).find((item) => item.id === "channel");
