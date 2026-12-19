@@ -10,7 +10,7 @@ import { cleanPost } from "./agent-runner/remote/core";
 import { browserPostView, browserState, cancelBrowserPost, createBrowserPost, readBrowserPost, sweepBrowserPosts, type BrowserDeps, type IgRunView, type IgWho } from "../lib/instagram/browser";
 import { MemoryIgBrowserStore } from "../lib/instagram/browser-store";
 import { INSTAGRAM_LIMITS } from "../lib/instagram/config";
-import { IG_ERROR_KEYS, IG_STATE_KEYS, igSendView, readInstagramPost, sendInstagram } from "../lib/channel/instagram-view";
+import { IG_ERROR_KEYS, IG_STATE_KEYS, igSendStage, igSendView, readInstagramPost, sendInstagram } from "../lib/channel/instagram-view";
 import { AI_CONSENT_ROUTES } from "../lib/consent/ai-routes";
 import { CATALOGS, t } from "../lib/i18n";
 import { MIGRATION_CHECKS } from "../lib/schema-readiness";
@@ -387,8 +387,14 @@ async function main() {
   // 브라우저 제어 길은 로그인이 먼저가 아니다 — 로그인이 없어도 올리기 단추가 있고, 누른 그때 로그인 화면으로 간다(올리기 요청은 보내지 않는다)
   {
     const screen = read("app/plan/my/channel/Instagram.tsx");
-    assert.match(screen, /const loginFirst = ig\.via === "browser" && ig\.ready && \(!ig\.account \|\| ig\.account\.reconnect\);/);
-    assert.match(screen, /if \(!loginFirst && !ig\.account\) return/, "연결하기만 있는 벽은 브라우저 제어 길에 없다");
+    // 칸의 모양은 igSendStage 한 곳에서 — 화면은 그 값만 본다
+    assert.match(screen, /const stage = igSendStage\(ig\), loginFirst = stage === "login";\n  if \(stage === "open"\) return/);
+    assert.match(screen, /if \(stage === "reconnect"\) return/);
+    const acct = (reconnect: boolean) => ({ username: "shop", reconnect });
+    for (const account of [null, acct(true)]) assert.equal(igSendStage({ via: "browser", ready: true, account }), "login", "연결하기만 있는 벽은 브라우저 제어 길에 없다");
+    assert.equal(igSendStage({ via: "browser", ready: true, account: acct(false) }), "ready");
+    assert.equal(igSendStage({ via: "browser", ready: false, account: null }), "open"); assert.equal(igSendStage({ via: "browser", ready: false, account: acct(true) }), "reconnect");
+    assert.equal(igSendStage({ via: "api", ready: true, account: null }), "open"); assert.equal(igSendStage({ via: "api", ready: true, account: acct(true) }), "reconnect"); assert.equal(igSendStage({ via: "api", ready: true, account: acct(false) }), "ready");
     assert.match(screen, /async function send\(mode: "now" \| "later"\) \{\n    if \(loginFirst\) \{ connectVia\(ig\)\(\); return; \}/, "로그인이 없으면 보내지 않고 로그인 화면으로");
   }
   assert.equal(IG_ERROR_KEYS.IG_UNSURE, "channel.ig.err.unsure");
