@@ -373,7 +373,7 @@ function stepAsk(kind: ActionKind, step: string, action: AgentAction, observatio
   const el = action.kind === "click" || action.kind === "select" ? elementAt(observation.elements, action.x, action.y) : null;
   const pressing = Boolean(pressTarget(action, observation)) && kind === "look";
   const label = action.kind === "navigate" ? siteName(action.url) : short((el ?? focused)?.label ?? "");
-  const what = action.kind === "navigate" ? `${label || "새 사이트"}를` : pressing ? (label ? `'${label}'을(를) 눌러` : "이것을 눌러") : label ? `'${label}' 칸을` : "이 칸을";
+  const what = action.kind === "navigate" ? `${label || "새 사이트"}를` : pressing ? (label ? `'${label}' 버튼을 눌러` : "이것을 눌러") : label ? `'${label}' 칸을` : "이 칸을";
   const message = pressing ? `${what} 볼까요?` : (STEP_MESSAGE[kind] ?? ((text: string) => `${text} 해도 될까요?`))(what);
   const verb = verbForStep(action.kind === "navigate" ? "open" : kind === "fill" ? "fill" : "press");
   return { kind: "approve", reason: "confirm", label, tier: "press", message, verb, autonomy: { kind, step } };
@@ -447,6 +447,9 @@ function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, 
   return { kind: "approve", reason, label, tier, verb: what ? verbForButton(what, reason) : approvalButton(el?.label ?? "", reason, tier), message };
 }
 
+/** 손님이 정한 칸만 남긴다 — 빈칸이면 null(단계 표로) */
+const setMode = <T extends { mode: unknown }>(conn: T | null): (T & { mode: NonNullable<T["mode"]> }) | null => (conn && conn.mode !== null && conn.mode !== undefined ? conn as T & { mode: NonNullable<T["mode"]> } : null);
+
 /** 한 걸음 검사 */
 export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdict {
   const verdict = checkRules(action, ctx);
@@ -457,7 +460,8 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
   //    되돌리기 어려운 버튼을 누르는 걸음은 위 규칙(irreversibleVerdict)이 그 버튼의 행동 칸으로 이미 정했다 — 여기서 '찾아보기' 칸으로 다시 묻지 않는다
   const target = pressTarget(action, ctx.observation);
   const ruled = Boolean(target) && Boolean(pressReason(target, ctx.observation.url));
-  const conn = kind && ctx.connectionModes && !ruled ? connectionModeAt(ctx.connectionModes, action.kind === "navigate" ? action.url : ctx.observation.url, kind) : null;
+  //    손님이 정하지 않은 칸(mode null)은 표가 없는 것과 같다 — 아래 단계 검사로 간다(사장님 결정 2026-12-19)
+  const conn = kind && ctx.connectionModes && !ruled ? setMode(connectionModeAt(ctx.connectionModes, action.kind === "navigate" ? action.url : ctx.observation.url, kind)) : null;
   if (ruled && ctx.connectionModes && connectionModeAt(ctx.connectionModes, ctx.observation.url, "look")) return verdict;
   if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
   if (conn?.mode === "auto") return verdict;
@@ -474,7 +478,7 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
 function irreversibleVerdict(el: ScreenElement | null, reason: HumanReason, ctx: GuardContext, why: string): GuardVerdict {
   const url = ctx.observation.url;
   // 연결별 권한 표 — 이 버튼의 행동이 그 연결에서 꺼져 있으면 묻지도 않고 하지 않는다 · '알아서'(보내기 · 예약 · 저장처럼 고를 수 있는 것)면 엔진이 눌러도 되는 버튼만 누른다
-  const conn = ctx.connectionModes ? connectionModeAt(ctx.connectionModes, url, buttonKind(el, reason)) : null;
+  const conn = ctx.connectionModes ? setMode(connectionModeAt(ctx.connectionModes, url, buttonKind(el, reason))) : null;
   if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
   if (conn) return el && conn.mode === "auto" && pressTier(el, reason, url) === "press" ? { verdict: "allow" } : toVerdict(approveAsk(el, reason, url), why);
   if (el && pressTier(el, reason, url) === "press" && !mustAsk(normalizeAutonomy(ctx.autonomy), buttonKind(el, reason))) return { verdict: "allow" };

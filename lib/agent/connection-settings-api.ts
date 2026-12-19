@@ -1,5 +1,5 @@
 import { AGENT_CONNECTIONS, findConnection } from "./connections";
-import { ALWAYS_ASK_NOTE, CONNECTION_AUDIENCES, CONNECTION_GROUPS, CONNECTION_MODES, SHARING_NOTE, audienceFor, cleanAudience, cleanPermission, connectionSettingsEnabled, groupModeFor, type ConnectionAudience, type ConnectionGroup, type ConnectionGroupTable, type ConnectionMode, type ConnectionPermissionTable } from "./connection-settings";
+import { ALWAYS_ASK_NOTE, CONNECTION_AUDIENCES, CONNECTION_GROUPS, CONNECTION_MODES, SHARING_NOTE, audienceFor, cleanAudience, cleanPermission, connectionSettingsEnabled, savedGroupModeFor, UNSET_LABEL, type ConnectionAudience, type ConnectionGroup, type ConnectionGroupTable, type ConnectionMode, type ConnectionPermissionTable } from "./connection-settings";
 import type { ConnectionPrefsStore } from "./connection-settings-store";
 import type { AgentIdentity, AgentResult } from "./remote/service";
 import { agentAccess } from "./remote/access";
@@ -23,7 +23,7 @@ function gate(identity: AgentIdentity | null, deps: ConnectionSettingsDeps): Age
 
 export type ConnectionSettingsView = {
   connection: { id: string; name: string; summary: string };
-  permissions: Array<{ kind: ConnectionGroup; label: string; line: string; glyph: string; mode: ConnectionMode; modeLabel: string; modes: Array<{ id: ConnectionMode; label: string; line: string }> }>;
+  permissions: Array<{ kind: ConnectionGroup; label: string; line: string; glyph: string; mode: ConnectionMode | null; unset: boolean; modeLabel: string; modes: Array<{ id: ConnectionMode; label: string; line: string }> }>;
   note: string;
   sharing: { audience: ConnectionAudience; options: typeof CONNECTION_AUDIENCES; note: string };
 };
@@ -34,8 +34,8 @@ export function connectionSettingsView(connectionId: string, prefs: GroupPrefs, 
   return {
     connection: { id: connection.id, name: connection.name, summary: connection.summary },
     permissions: CONNECTION_GROUPS.map((item) => {
-      const mode = groupModeFor(prefs.groups, prefs.legacy, connection.id, item.id);
-      return { kind: item.id, label: item.label, line: item.line, glyph: item.glyph, mode, modeLabel: CONNECTION_MODES.find((entry) => entry.id === mode)!.label, modes: [...CONNECTION_MODES] };
+      const mode = savedGroupModeFor(prefs.groups, prefs.legacy, connection.id, item.id);
+      return { kind: item.id, label: item.label, line: item.line, glyph: item.glyph, mode, unset: mode === null, modeLabel: mode ? CONNECTION_MODES.find((entry) => entry.id === mode)!.label : UNSET_LABEL, modes: [...CONNECTION_MODES] };
     }),
     note: ALWAYS_ASK_NOTE,
     sharing: { audience, options: CONNECTION_AUDIENCES, note: SHARING_NOTE },

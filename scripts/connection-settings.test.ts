@@ -26,7 +26,7 @@ const ON = { AGENT_CONNECTION_SETTINGS_ENABLED: "1" };
 
 async function main() {
   const settings = await import("../lib/agent/connection-settings");
-  const { CONNECTION_KINDS, CONNECTION_GROUPS, CONNECTION_MODES, expandGroups, groupOf, modeFor, modesFor, cleanPermission, cleanPermissionTable, connectionModeAt, mayShareFromConnection, audienceFor, AI_FORBIDDEN_SETTING_ACTIONS, settingsLinkCard, cleanSettingsLinkCard, SETTINGS_TARGETS } = settings;
+  const { CONNECTION_KINDS, CONNECTION_GROUPS, CONNECTION_MODES, expandGroups, groupOf, savedModeFor, modesFor, cleanPermission, cleanPermissionTable, connectionModeAt, mayShareFromConnection, audienceFor, AI_FORBIDDEN_SETTING_ACTIONS, settingsLinkCard, cleanSettingsLinkCard, SETTINGS_TARGETS } = settings;
   const { checkAction } = await import("../lib/agent/run/guard");
   const { memoryConnectionPrefsStore } = await import("../lib/agent/connection-settings-store");
   const api = await import("../lib/agent/connection-settings-api");
@@ -34,16 +34,16 @@ async function main() {
   const { cleanTalkCard } = await import("../lib/talk/storage");
 
   await rule("a) 표에 없으면 묻기 · 늘 묻는 행동은 '바로 하기'여도 묻는다 · 묶음 둘 × 모드 셋만 저장", () => {
-    assert.equal(modeFor({}, "naver", "look"), "ask");
-    assert.equal(modeFor({ naver: { look: "auto" } }, "naver", "look"), "auto");
+    assert.equal(savedModeFor({}, "naver", "look"), null, "빈칸은 null — 고른 단계대로(사장님 결정 2026-12-19)");
+    assert.equal(savedModeFor({ naver: { look: "auto" } }, "naver", "look"), "auto");
     const writeAuto = expandGroups({ naver: { write: "auto" } });
     for (const kind of ["pay", "transfer", "submit_final", "delete"] as const) {
       assert.deepEqual(modesFor(kind), ["ask", "off"], kind);
-      assert.equal(modeFor({ naver: { [kind]: "auto" } } as never, "naver", kind), "ask", `${kind} 표에 auto 가 있어도 묻기`);
-      assert.equal(modeFor(writeAuto, "naver", kind), "ask", `쓰기 묶음이 바로 하기여도 ${kind} 는 묻기`);
-      assert.equal(modeFor(expandGroups({ naver: { write: "off" } }), "naver", kind), "off", `쓰기 묶음을 꺼 두면 ${kind} 도 하지 않음`);
+      assert.equal(savedModeFor({ naver: { [kind]: "auto" } } as never, "naver", kind), "ask", `${kind} 표에 auto 가 있어도 묻기`);
+      assert.equal(savedModeFor(writeAuto, "naver", kind), "ask", `쓰기 묶음이 바로 하기여도 ${kind} 는 묻기`);
+      assert.equal(savedModeFor(expandGroups({ naver: { write: "off" } }), "naver", kind), "off", `쓰기 묶음을 꺼 두면 ${kind} 도 하지 않음`);
     }
-    assert.equal(modeFor(writeAuto, "naver", "fill"), "auto"); assert.equal(modeFor(writeAuto, "naver", "look"), "ask", "쓰기 묶음은 읽기에 닿지 않는다");
+    assert.equal(savedModeFor(writeAuto, "naver", "fill"), "auto"); assert.equal(savedModeFor(writeAuto, "naver", "look"), null, "쓰기 묶음은 읽기에 닿지 않는다(읽기는 빈칸 그대로)");
     assert.deepEqual(CONNECTION_GROUPS.map((group) => group.id), ["read", "write"], "묶음은 둘");
     assert.deepEqual(CONNECTION_MODES.map((mode) => mode.id), ["auto", "ask", "off"], "모드는 셋");
     assert.equal(typeof cleanPermission("없는연결", { kind: "read", mode: "ask" }), "string");
@@ -74,10 +74,10 @@ async function main() {
     await store.savePermission("own", "naver", "write", "ask");
     const after = await store.read("own");
     assert.deepEqual(after.legacy.naver, { look: "auto" }, "쓰기 묶음의 예전 줄(보내기 · 칸 채우기)은 지워지고 읽기 줄은 남는다");
-    assert.equal(modeFor(after.permissions, "naver", "send"), "ask"); assert.equal(modeFor(after.permissions, "naver", "look"), "auto");
+    assert.equal(savedModeFor(after.permissions, "naver", "send"), "ask"); assert.equal(savedModeFor(after.permissions, "naver", "look"), "auto");
     assert.deepEqual(after.legacy.instagram, { pay: "off" }, "다른 연결의 예전 줄은 그대로");
     // 겹치면 닫힌 쪽 — 지우지 못한 예전 줄이 남아도 더 열리지 않는다
-    assert.equal(modeFor(prefsFromRows([...oldRows, { connection_id: "naver", setting: "permission:write", value: "auto" }]).permissions, "naver", "send"), "off");
+    assert.equal(savedModeFor(prefsFromRows([...oldRows, { connection_id: "naver", setting: "permission:write", value: "auto" }]).permissions, "naver", "send"), "off");
     assert.ok(!read(MIGRATION).includes("permission:read"), "운영 DB 표 · 제약은 그대로(묶음 이름도 기존 'permission:<글자>' 제약 안)");
     assert.match("permission:write", /^permission:[a-z_]{2,20}$/);
   });
@@ -90,7 +90,9 @@ async function main() {
 
   await rule("b) 엔진이 걸음 직전에 표를 본다 — 끄기 막음 · 묻기 승인 카드 · 알아서 통과 · 연결 밖은 상관없음 · 표 없으면 예전", () => {
     assert.equal(checkAction(click, { ...base(link), autonomy: "max_auto", connectionModes: { naver: { look: "off" } } }).verdict, "block");
-    assert.equal(checkAction(click, { ...base(link), autonomy: "max_auto", connectionModes: { naver: {} } }).verdict, "ask", "표에 없으면 묻기(단계가 최대한 알아서여도)");
+    assert.equal(checkAction(click, { ...base(link), autonomy: "max_auto", connectionModes: { naver: {} } }).verdict, "allow", "표에 없으면 고른 단계대로(사장님 결정 2026-12-19 — 예전에는 묻기)");
+    assert.equal(checkAction(click, { ...base(link), autonomy: "ask_all", connectionModes: { naver: {} } }).verdict, "ask", "표에 없으면 고른 단계대로 — 다 물어보기는 묻는다");
+    assert.equal(checkAction(click, { ...base(link), autonomy: "max_auto", connectionModes: { naver: { look: "ask" } } }).verdict, "ask", "먼저 묻기로 정해 두면 단계가 최대한 알아서여도 묻는다");
     assert.equal(checkAction(click, { ...base(link), autonomy: "ask_all", connectionModes: { naver: { look: "auto" } } }).verdict, "allow", "알아서면 단계가 다 물어보기여도 통과");
     assert.equal(checkAction(click, { ...base(link), autonomy: "ask_irreversible" }).verdict, "allow", "표가 없으면 예전 그대로");
     const other = { ...link, url: "https://example.com/" };
@@ -105,7 +107,10 @@ async function main() {
     assert.equal(checkAction(click, { ...base(pay), autonomy: "max_auto", connectionModes: { naver: { pay: "off" } } }).verdict, "block");
     const send = page([{ label: "보내기", kind: "button", submit: true }]);
     assert.equal(checkAction(click, { ...base(send), autonomy: "ask_all", connectionModes: { naver: { send: "auto" } } }).verdict, "allow");
-    assert.equal(checkAction(click, { ...base(send), autonomy: "max_auto", connectionModes: { naver: {} } }).verdict, "ask");
+    assert.equal(checkAction(click, { ...base(send), autonomy: "max_auto", connectionModes: { naver: {} } }).verdict, checkAction(click, { ...base(send), autonomy: "max_auto" }).verdict, "빈칸이면 표가 없는 것과 같다(사장님 결정 2026-12-19)");
+    assert.equal(checkAction(click, { ...base(send), autonomy: "ask_irreversible", connectionModes: { naver: {} } }).verdict, "ask", "빈칸 · 기본 단계 — 보내기는 묻는다");
+    assert.equal(checkAction(click, { ...base(send), autonomy: "max_auto", connectionModes: { naver: { send: "ask" } } }).verdict, "ask", "먼저 묻기로 정해 두면 묻는다");
+    assert.equal(checkAction(click, { ...base(pay), autonomy: "max_auto", connectionModes: { naver: {} } }).verdict, "ask", "빈칸이어도 결제는 묻는다");
     assert.equal(checkAction(click, { ...base(send), autonomy: "max_auto", connectionModes: { naver: { send: "off" } } }).verdict, "block");
   });
 
@@ -184,7 +189,7 @@ async function main() {
     const first = await api.readConnectionSettings(id, "naver", deps);
     assert.equal(first.status, 200);
     const view = first.body as import("../lib/agent/connection-settings-api").ConnectionSettingsView;
-    assert.ok(view.permissions.every((row) => row.mode === "ask"), "처음엔 모두 묻기");
+    assert.ok(view.permissions.every((row) => row.mode === null && row.unset && row.modeLabel === "고른 단계대로"), "처음엔 모두 빈칸 — 고른 단계대로(사장님 결정 2026-12-19)");
     assert.deepEqual(view.permissions.map((row) => row.kind), ["read", "write"], "줄은 묶음 둘");
     assert.ok(view.permissions.every((row) => row.modes.map((mode) => mode.id).join() === "auto,ask,off"), "묶음마다 모드 셋");
     assert.match(view.note, /최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요/, "늘 묻는 줄 — 누가 누르나는 표 그대로(scripts/press-claims-match-table.test.ts)");
