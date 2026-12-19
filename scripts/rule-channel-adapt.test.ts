@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { ADAPT_DAILY, ADAPT_SYSTEM, NATIVE_APART, NATIVE_COUNTERS, NOT_COUNT, NOT_NUMBER, PARTICLES, SINO_COUNTERS, adaptAskSchema, adaptOutputSchema, adaptPlaces, adaptUser, dropLast, dropSentences, findProblems, knownFacts, newFacts, placeBrief, readAnswer, settle, textIssues, writeMax, type AdaptAsk } from "../lib/channel/adapt";
+import { ADAPT_DAILY, ADAPT_SYSTEM, CLAIMS, GIVE_AUX, NATIVE_APART, NATIVE_COUNTERS, NOT_COUNT, NOT_NUMBER, PARTICLES, SINO_COUNTERS, adaptAskSchema, adaptOutputSchema, adaptPlaces, adaptUser, dropLast, dropSentences, findProblems, knownFacts, newFacts, placeBrief, readAnswer, settle, textIssues, writeMax, type AdaptAsk } from "../lib/channel/adapt";
 import { DEFAULT_POST_PLACES, fitPost, POST_FORMS, POST_PLACES, postForm } from "../lib/channel/places";
 import { CHANNEL_KEY, postCaption, readPosts, savePost, type ChannelPost } from "../lib/channel/posts";
 import { ADAPT_BATCH, addSample, addStyle, autoTargets, cleanVersions, cleanVoice, handVersion, liveVersion, mergeWritten, needsWrite, noteFailed, outgoingText, placeShape, restingVersion, reviveVersion, SAMPLES_MAX, shouldAutoWrite, sourceMark, STYLE_MAX, tagRoom, textRoom, VERSION_TEXT_MAX, versionText, type VersionText, type Versions } from "../lib/channel/versions";
@@ -95,7 +95,8 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   assert.deepEqual(newFacts("영업 １１~２０시, 한 조각 ７，５００원", known), [], "원문에 있는 값은 전각으로 써도 통과");
   assert.deepEqual(newFacts("１２월", known), ["12"]);
   assert.deepEqual(newFacts("٢٠ 개 한정", known), ["٢٠", "한정"], "다른 나라 숫자 — 그리고 원문에 없는 '한정'");
-  for (const made of ["삼만 원에 드려요", "삼십 퍼센트 더 드려요", "오천원 드려요", "두 개 사면 하나 더", "서른 명만 받아요", "세 시에 닫아요"]) assert.equal(newFacts(made, known).length, 1, `한글로 쓴 값: ${made}`);
+  for (const made of ["삼만 원에 드려요", "삼십 퍼센트 더 드려요", "오천원 드려요", "서른 명만 받아요", "세 시에 닫아요"]) assert.equal(newFacts(made, known).length, 1, `한글로 쓴 값: ${made}`);
+  assert.deepEqual(newFacts("두 개 사면 하나 더", known), ["두개", "하나더"], "한글로 쓴 값 — 그리고 하나 더 준다는 말");
   assert.deepEqual(newFacts("삼만 원에 드려요. 두 개씩 묶어 팔아요.", knownFacts(ask({ body: "한 상자 삼만원이에요. 두 개씩 묶었어요." }))), [], "원문에 한글로 적힌 값은 통과(띄어쓰기만 다른 것도)");
   const phone = knownFacts(ask({ footer: "예약 010-1234-5678 · @cafe_x · https://cafe.example.com/menu" }));
   assert.deepEqual(newFacts("예약은 010-1234-5678, 010 1234 5678 로 주세요", phone), []);
@@ -212,9 +213,83 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
     "구 시가지에 있어요.", "구 시청 앞이에요.", "구 시장 골목에 있어요.", "백 대표님이 다녀갔어요.", "구 원장님이 직접 봐요.", "오 팀장이 구웠어요.", "네 명함을 주세요.", "한 시대를 풍미한 맛이에요.", "한 시절의 추억이에요.", "한 시름 놓으세요.",
     "이십일세기 감성이에요.", "오프로드 카페예요.", "일평생 한 길만 걸었어요.", "두피 스케일링도 해요.", "두피스케일링 전문이에요.", "#두피스케일링", "세분화된 메뉴예요.", "세곡동 골목에 있어요.", "백년가약을 맺는 날이에요.", "만년설 빙수예요.",
     "프로그램 안내는 프로필에 있어요.", "오늘 만든 빵이에요.", "내일 만나요.", "오늘은 쉬어 가세요.", "오늘만큼은 달콤하게.", "밤만쥬도 구워요.", "저녁만찬 코스예요.", "보름달처럼 둥근 빵이에요.", "자정작용이 뛰어난 숯이에요.", "한정식 코스예요.",
-    "서비스가 좋아요.", "서비스 정신으로 일해요.", "금토끼 쿠키예요.", "화수분 같은 맛이에요.", "토일렛 페이퍼도 팔아요.", "오늘 한정식 코스 어때요.", "세일즈 문의는 메일로 주세요.", "한달음에 달려왔어요.", "오늘 하루도 수고하셨어요.", "마감이 깔끔한 가구예요.", "선물로 좋아요.", "#거주중공사 후기예요.", "일부 메뉴는 포장돼요.", "네 명함을 만들어 드려요.", "원조 맛집이에요.", "일정이 바뀌면 알려 드려요.", "wholesale 문의는 메일로 주세요.", "공사 중에도 거주중이셨어요.", "하는 일 - 수제 케이크예요.", "오늘도 열었어요.", "오늘 끝내주는 빵이 나왔어요.",
+    "서비스가 좋아요.", "서비스 정신으로 일해요.", "금토끼 쿠키예요.", "화수분 같은 맛이에요.", "토일렛 페이퍼도 팔아요.", "오늘 한정식 코스 어때요.", "세일즈 문의는 메일로 주세요.", "한달음에 달려왔어요.", "오늘 하루도 수고하셨어요.", "마감이 깔끔한 가구예요.", "선물로 좋아요.", "#거주중공사 후기예요.", "일부 메뉴는 매워요.", "네 명함을 만들어 드려요.", "원조 맛집이에요.", "일정이 바뀌면 알려 드려요.", "wholesale 문의는 메일로 주세요.", "공사 중에도 거주중이셨어요.", "하는 일 - 딸기 케이크예요.", "오늘도 열었어요.", "오늘 끝내주는 빵이 나왔어요.",
   ];
   for (const fine of PLAIN_4) assert.deepEqual(newFacts(fine, shopKnown), [], `사실이 아닌 말: ${fine}`);
+  // 거저 주는 말 — 5차 독립 대조: '선물 드려요'는 걸리는데 '선물을 드려요 · 선물도 드려요 · 음료는 서비스예요 · 기념품을 드려요'가 그대로 나갔다(약속 표가 낱말 바로 뒤의 동사만 봤다 — 허락하는 꼴만 적은 표는 빠진 줄만큼 뚫린다).
+  // 뒤집어 읽는다: '드리다'가 나오면 무엇을 준다는 약속이다 — 앞 낱말이 도움 말 꼴(알려 · 만들어 · 포장해 · 말씀 · 감사 … 표 GIVE_AUX)이거나 값(3만 원에 드려요)일 때만 아니다. 무엇이든 × 조사 × 드리다의 꼴을 통째로 돌린다
+  const GIVEN = ["쿠키", "음료", "커피", "선물", "기념품", "스티커", "샘플", "엽서", "달력", "콜라", "사이다", "연어", "코코아", "파스타", "카스테라", "소다", "장어", "라떼", "과자", "차", "피자", "마카롱", "빵", "굿즈", "키링", "물티슈", "부채", "떡", "사탕", "꽃", "에코백", "머그컵", "수건", "화분", "초콜릿", "젤리", "티백", "양말", "우산", "볼펜", "아무거나", "작은 것"];
+  const GIVE_JOSA = ["", " ", "도 ", "까지 ", "은 ", "는 ", "만 ", "를 ", "을 ", "로 ", "도", "를", "을", "이나 ", "랑 같이 ", "도 함께 ", "를 꼭 ", "를 그냥 ", "를 하나씩 "];
+  const GIVE_FORMS = ["드려요.", "드립니다.", "드릴게요.", "드렸어요.", "드리고 있어요.", "드려요!", "드림", "드리겠습니다.", "드려서 인기예요.", "드리니 오세요.", "드릴 예정이에요."];
+  for (const noun of GIVEN) for (const josa of GIVE_JOSA) for (const form of GIVE_FORMS) assert.notDeepEqual(newFacts(`오시면 ${noun}${josa}${form}`, shopKnown), [], `거저 주는 말: ${noun}${josa}${form}`);
+  // 도움 말(해 드리다) · 말로 하는 일(말씀드리다 · 감사드리다)은 주는 말이 아니다 — 표의 모든 줄 × 붙여 쓰기 · 띄어 쓰기
+  assert.ok(GIVE_AUX.length >= 60, "도움 말 앞 낱말 표");
+  for (const lead of [...GIVE_AUX, "안내해", "준비해", "설명해", "알려", "돌려", "구워", "데워", "맞춰", "고쳐", "보여", "바꿔", "가져", "식혀", "비벼", "모셔"]) for (const gap of ["", " "]) for (const form of ["드려요.", "드립니다.", "드릴게요."])
+    assert.deepEqual(newFacts(`궁금한 점은 ${lead}${gap}${form}`, shopKnown), [], `도움 말: ${lead}${gap}${form}`);
+  for (const lead of GIVE_AUX) assert.ok(!GIVEN.includes(lead), `도움 말 표의 '${lead}'는 주는 것의 이름이 아니다`);
+  // 무엇을 주는지는 값으로 견준다 — 원문에 주는 말이 있고 그 이름이 원문에 있을 때만 통과(조사 · 끝말이 달라도)
+  const gift = knownFacts(ask({ title: "", body: "오픈 기념으로 쿠키 드려요. 선착순 다섯 분께요.", footer: "", tags: [] }));
+  for (const fine of ["쿠키를 드립니다.", "쿠키도 드릴게요.", "오신 분께 쿠키를 드려요.", "쿠키 드림"]) assert.deepEqual(newFacts(fine, gift), [], `원문에 있는 주는 말: ${fine}`);
+  for (const made of ["엽서를 드려요.", "쿠키와 음료를 드려요.", "선물을 드려요.", "쿠키는 서비스예요.", "커피 드려요."]) assert.notDeepEqual(newFacts(made, gift), [], `원문에 없는 주는 말: ${made}`);
+  assert.notDeepEqual(newFacts("쿠키를 드려요.", knownFacts(ask({ title: "", body: "쿠키가 새로 나와요. 선물로 좋아요. 서비스가 좋다는 말을 들어요.", footer: "", tags: [] }))), [], "원문에 주는 말이 없으면, 원문에 있는 것이라도 준다고 쓰지 못한다");
+  assert.notDeepEqual(newFacts("음료는 서비스예요.", knownFacts(ask({ title: "", body: "서비스가 좋다는 말을 들어요.", footer: "", tags: [] }))), [], "원문의 '서비스'가 약속이 아니면(서비스가 좋다) 약속으로 쓰지 못한다");
+  assert.notDeepEqual(newFacts("수량 한정이에요.", knownFacts(ask({ title: "", body: "한정식 코스가 나와요.", footer: "", tags: [] }))), [], "원문의 '한정식'은 '한정'이 아니다");
+  const MADE_UP_5 = [
+    "방문하시는 분께 작은 선물을 드려요.", "선물도 드려요.", "음료는 서비스예요.", "기념품을 드려요.", "선물을 드립니다.", "선물을 준비했어요.", "선물을 챙겨 드려요.", "쿠키 덤 드려요.", "음료 서비스해 드려요.", "음료는 서비스!",
+    "딱 하루만 팔아요.", "얼마 남지 않았어요.", "수량이 많지 않으니 서두르세요.", "놓치지 마세요.", "하나씩 가져가세요.", "커피는 제가 쏩니다.", "음료 포함이에요.", "주차 제공해요.", "가격을 내렸어요.", "반 가격이에요.",
+    "열 퍼센트 깎아 드려요.", "덤도 있어요.", "답례품을 준비했어요.", "한 잔 더 드려요.", "그냥 드려요.", "선물로 드려요.", "오시는 분들께 드려요.", "넉넉하게 드려요.", "하나 더 얹어 드려요.", "쿠키를 나눠 드려요.", "사은품이 있어요.",
+    "이번달말까지 판매해요.", "이 달 말까지 판매해요.", "이달말까지예요.", "다음달초부터 팔아요.", "다음 달 중순까지 팔아요.", "봄까지 팔아요.", "올여름부터 나와요.", "이번 겨울 동안 팔아요.", "어제부터 팔아요.", "연초까지 팔아요.", "월초부터 팔아요.", "올해 말까지예요.",
+  ];
+  for (const made of MADE_UP_5) assert.notDeepEqual(newFacts(made, shopKnown), [], `지어낸 사실: ${made}`);
+  // 거드는 말(챙겨 · 넣어 · 나눠 · 얹어)에 딸린 것도 주는 것이다 · 반말로 주는 말 · 서두르게 하는 말 · 원문에 없는 가게 일과 연락 길
+  const MADE_UP_6 = [
+    "쿠키 하나씩 챙겨 드려요.", "쿠키도 넣어 드려요.", "쿠키를 나눠 드릴게요.", "오면 쿠키 줄게요.", "쿠키를 줘요.", "오면 선물 줌", "스티커도 줍니다.", "커피는 서비스야.", "음료는 대접할게요.", "돈 안 받아요.", "선물이 준비되어 있어요.", "기념품이 기다리고 있어요.",
+    "지금이 기회예요.", "금방 동나요.", "금세 품절돼요.", "곧 끝나요.", "늦기 전에 오세요.", "수량이 얼마 없어요.", "재고가 적어요.", "몇 개 안 남았어요.", "놓칠 수 없는 맛이에요.", "한동안 팔아요.", "행사 기간 동안 팔아요.", "가격 인상 없이 팔아요.",
+    "예약도 받아요.", "포장도 돼요.", "배달도 해요.", "주차 가능해요.", "택배로 보내 드려요.", "단체 주문 환영해요.", "반려견과 함께 오세요.", "카톡으로 문의 주세요.", "네이버 예약으로 받아요.", "배민에서도 만나요.", "스마트스토어에서 팔아요.",
+  ];
+  for (const made of MADE_UP_6) assert.notDeepEqual(newFacts(made, shopKnown), [], `지어낸 사실: ${made}`);
+  const PLAIN_6 = [
+    "자주 와 줘요.", "많이 찾아 줘요.", "맛있게 먹어 줘요.", "많이 사랑해 줘요.", "큰 힘을 줍니다.", "행복을 줘요.", "연락 줘요.", "리뷰 남겨 줘요.", "대관령 우유로 만들어요.", "마음을 가득 드려요.", "늘 감사드립니다.", "기쁨을 드릴게요.", "정성껏 구워 드릴게요.", "꼼꼼하게 안내해 드려요.",
+  ];
+  for (const fine of PLAIN_6) assert.deepEqual(newFacts(fine, shopKnown), [], `사실이 아닌 말: ${fine}`);
+  // 사장님만 할 수 있는 말 표(CLAIMS)의 모든 줄 — 본보기마다: 원문에 없으면 걸리고, 원문에 그 말이 있으면 통과하고, 같은 줄의 다른 꼴끼리는 같은 말이고, 다른 줄의 말로는 지나가지 못한다
+  const bare = ask({ title: "", body: "빵을 구워요.", footer: "", tags: [] }), said = (body: string) => knownFacts({ ...bare, body: `빵을 구워요. ${body}` });
+  assert.ok(CLAIMS.length >= 130, "말 표");
+  for (const [key, shape, ...like] of CLAIMS) {
+    assert.ok(like.length > 0, `표의 '${key}' 줄에 본보기가 있다`);
+    assert.ok(!/\((?!\?)/.test(shape.replace(/\\./g, "")), `표의 '${key}' 줄 꼴에 묶음 번호가 생기는 괄호가 없다(줄 번호로 값을 찾는다)`);
+    for (const one of like) {
+      assert.notDeepEqual(newFacts(`오시면 ${one}`, knownFacts(bare)), [], `원문에 없는 말(${key}): ${one}`);
+      assert.deepEqual(newFacts(`오시면 ${one}`, said(one)), [], `원문에 있는 말(${key}): ${one}`);
+      if (key !== "=") for (const other of like) assert.deepEqual(newFacts(`오시면 ${one}`, said(other)), [], `같은 말의 다른 꼴(${key}): ${one} ← ${other}`);
+    }
+  }
+  const firstOf = new Map<string, string>(); for (const [key, , one] of CLAIMS) if (key !== "=" && !firstOf.has(key)) firstOf.set(key, one);
+  const keys = [...firstOf.keys()];
+  keys.forEach((key, at) => { const other = keys[(at + 1) % keys.length]; assert.notDeepEqual(newFacts(`오시면 ${firstOf.get(key)}`, said(firstOf.get(other)!)), [], `다른 줄의 말로는 지나가지 못한다: ${firstOf.get(key)} ← ${firstOf.get(other)}`); });
+  for (const fine of ["세일러 카라예요.", "한정식 코스예요.", "포장마차 분위기예요.", "대관령 우유예요.", "인증샷 남겨 주세요.", "수상한 맛이 아니에요.", "서비스가 좋아요.", "선물로 좋아요.", "무덤덤한 맛이 아니에요.", "마감이 깔끔해요.", "하나 더 사고 싶은 맛이에요."]) assert.deepEqual(newFacts(fine, knownFacts(bare)), [], `표의 말이 아닌 것: ${fine}`);
+  // 가게가 해 주는 일 · 연락 길은 원문에 그 말이 있을 때만(꼴이 달라도)
+  const does = knownFacts(ask({ title: "", body: "예약 받아요. 포장 돼요. 카카오톡으로 물어봐 주세요. 음료는 서비스로 드려요.", footer: "", tags: [] }));
+  for (const fine of ["예약 가능해요.", "포장도 해 드려요.", "카톡으로 문의 주세요.", "음료는 서비스예요.", "음료 서비스해 드려요."]) assert.deepEqual(newFacts(fine, does), [], `원문에 있는 일(바꿔 쓴 말): ${fine}`);
+  for (const made of ["배달도 돼요.", "주차 가능해요.", "네이버 예약으로 받아요.", "쿠키는 서비스예요. 선물도 드려요."]) assert.notDeepEqual(newFacts(made, does), [], `원문에 없는 일: ${made}`);
+  const PLAIN_5 = [
+    "선물로 좋아요.", "선물용으로 인기예요.", "선물 같은 하루예요.", "선물하기 좋은 세트예요.", "서비스가 좋아요.", "서비스 정신으로 일해요.", "두드려 만든 떡이에요.", "드립 커피를 내려요.", "핸드드립으로 내려요.", "드림카 같은 차예요.",
+    "무덤덤한 맛이 아니에요.", "덤덤하게 구웠어요.", "궁금한 점은 알려 드려요.", "정성껏 만들어 드려요.", "말씀드린 대로예요.", "감사드려요.", "건드리지 않아도 돼요.", "엎드려 자도 편해요.", "3만 원에 드려요.".replace("3만 원", "착한 가격"),
+    "이 달콤한 케이크는 인기예요.", "여름만의 맛이에요.", "봄 내음 가득해요.", "겨울에도 따뜻해요.", "돌봄까지 생각했어요.", "가을 감성이에요.", "올해도 구워요.",
+  ];
+  for (const fine of PLAIN_5) assert.deepEqual(newFacts(fine, shopKnown), [], `사실이 아닌 말: ${fine}`);
+  // 같은 때의 다른 꼴 — 이번 달까지 = 이달 말까지 = 이번달말까지. 달의 어느 무렵인지가 다르면 다른 사실이다
+  const month = knownFacts(ask({ title: "", body: "이번 달까지 팔아요. 오전 11시에 열어요.", footer: "", tags: [] }));
+  for (const fine of ["이달 말까지 팔아요.", "이번달말까지 판매해요.", "이 달까지 팔아요."]) assert.deepEqual(newFacts(fine, month), [], `원문에 있는 때(바꿔 쓴 말): ${fine}`);
+  for (const made of ["이달 초까지 팔아요.", "다음 달 말까지 팔아요.", "이달 말부터 팔아요.", "11시 반에 열어요.", "열한 시 반부터예요."]) assert.notDeepEqual(newFacts(made, month), [], `원문과 다른 때: ${made}`);
+  assert.deepEqual(newFacts("11시 반부터 열어요.", knownFacts(ask({ title: "", body: "11시 반에 열어요.", footer: "", tags: [] }))), [], "원문에 있는 '시 반'");
+  // 수처럼 보이는 낱말 표로 수를 지나가게 하지 않는다 — 줄은 '수 + 세는 말 + 다른 글자'여야 하고, 그 다른 글자가 조사면 안 된다(세개만 · 열시엔을 표에 넣으면 여기서 걸린다)
+  const NUMBER_HEADS = ["일", "이", "삼", "사", "오", "육", "칠", "팔", "구", "십", "백", "천", "만", "억", "백만", "천만", "한", "두", "세", "석", "네", "넉", "열", "쉰", "스무"];
+  for (const word of NOT_NUMBER) {
+    const tails = NUMBER_HEADS.flatMap((head) => counters.filter((counter) => word.startsWith(`${head}${counter}`)).map((counter) => word.slice(head.length + counter.length)));
+    assert.ok(tails.length, `수처럼 보이는 낱말 '${word}'는 수 + 세는 말로 시작한다`);
+    for (const tail of tails) assert.ok(tail.length > 0 && !particleForms.has(tail) && ![...particleForms].some((form) => tail.startsWith(form) && form.length >= 2), `수처럼 보이는 낱말 '${word}'의 뒤('${tail}')는 조사가 아니다 — 조사면 수다`);
+  }
   // 때를 못 박는 말도 값으로 견준다 — 원문의 '내일 쉽니다'를 '내일 휴무' · '내일은 쉬어요'로 바꿔 써도 같은 사실이고(글자로 견주면 사장님이 한 말이 빠진다), 날이나 못 박는 쪽이 다르면 다른 사실이다
   const rest = knownFacts(ask({ title: "", body: "내일 쉽니다", footer: "", tags: [] })), till = knownFacts(ask({ title: "", body: "오늘까지만 팔아요.", footer: "", tags: [] }));
   for (const fine of ["내일 휴무예요.", "내일은 쉽니다.", "내일은 쉬어요.", "내일은 쉬는 날이에요.", "내일은 문을 열지 않습니다.", "내일 영업하지 않아요."]) assert.deepEqual(newFacts(fine, rest), [], `원문에 있는 때(바꿔 쓴 말): ${fine}`);
@@ -230,7 +305,7 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   for (const [made, why] of [["지금 10% 할인해요.", "시 → %"], ["12시에 열어요.", "월 → 시"], ["3시까지 열어요.", "일 → 시"], ["5시에 닫아요.", "% → 시"], ["20% 할인해요.", "개 → %"], ["7,500개 구웠어요.", "원 → 개"], ["20원이에요.", "개 → 원"], ["십 퍼센트 할인해요.", "시 → %(한글)"], ["열두 시에 열어요.", "월 → 시(한글)"], ["오 년 됐어요.", "% → 년(한글)"],
     ["지금 10 % 할인해요.", "시 → %(띄어 씀)"], ["지금 10 퍼센트 할인해요.", "시 → 퍼센트(띄어 씀)"], ["12 시에 열어요.", "월 → 시(띄어 씀)"], ["20 원이에요.", "개 → 원(띄어 씀)"], ["20명만 받아요.", "개 → 명"], ["20 명만 받아요.", "개 → 명(띄어 씀)"], ["스무 명만 받아요.", "개 → 명(한글)"], ["12:00에 열어요.", "월 → 시(12:00)"], ["3:00까지 열어요.", "일 → 시(3:00)"]] as const)
     assert.notDeepEqual(newFacts(made, ten), [], `갈래가 다른 수(${why}): ${made}`);
-  for (const fine of ["오전 10시부터 열어요.", "열 시에 열어요.", "5퍼센트 할인해요.", "오 프로 할인해요.", "12월 3일까지예요.", "십이월 삼 일까지예요.", "한 조각 7,500원이에요.", "칠천오백 원이에요.", "하루 20개, 스무 개만 구워요.", "20 가지쯤 돼요.", "12/3 까지예요.", "7500", "스무 분께 드려요.", "10:00 에 열어요.", "10:00~ 열어요.", "오전 10 시에 열어요.", "5 % 할인해요.", "7,500 원이에요.", "12 월 3 일까지예요.", "20 개만 구워요."])
+  for (const fine of ["오전 10시부터 열어요.", "열 시에 열어요.", "5퍼센트 할인해요.", "오 프로 할인해요.", "12월 3일까지예요.", "십이월 삼 일까지예요.", "한 조각 7,500원이에요.", "칠천오백 원이에요.", "하루 20개, 스무 개만 구워요.", "20 가지쯤 돼요.", "12/3 까지예요.", "7500", "스무 분만 모셔요.", "10:00 에 열어요.", "10:00~ 열어요.", "오전 10 시에 열어요.", "5 % 할인해요.", "7,500 원이에요.", "12 월 3 일까지예요.", "20 개만 구워요."])
     assert.deepEqual(newFacts(fine, ten), [], `갈래가 같거나 갈래를 알 수 없는 수: ${fine}`);
   // 띄어 쓴 숫자 뒤의 말이 다른 낱말이면(표 NOT_COUNT) 갈래를 정하지 않는다 — '3 시그니처 메뉴'의 3은 시각이 아니다
   for (const fine of ["3 시그니처 메뉴가 있어요.", "20 일본식 디저트예요.", "5 원두를 섞었어요.", "12 주방에서 구워요."]) assert.deepEqual(newFacts(fine, ten), [], `띄어 쓴 수 뒤의 다른 낱말: ${fine}`);
