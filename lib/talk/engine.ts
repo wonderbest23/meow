@@ -45,7 +45,7 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  *               붙여야 하는데 값이 없거나 모자라면 확정 답을 낸 뒤 채우기 호출 한 번(deps.fill — 가장 싼 모델 · 도구 강제 · 짧은 시간 제한). 그때 next 는 assistant 와 done 사이에 나간다
  *   대화 기록   손님 기기에서 온 글만 쓴다(도구 부름 · 생각 블록은 걸음 사이에만 그대로 돌려주고 손님 말을 넘어 남기지 않는다). 개인 식별 정보 모양은 가려 보낸다
  */
-export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void; /** Anthropic 서버 도구(웹 검색 — lib/talk/web-search-server.ts) */ serverTools?: Array<Record<string, unknown>>; onServerTool?(name: string): void }) => Promise<ToolTurnResult>;
+export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void; /** Anthropic 서버 도구(웹 검색 — lib/talk/web-search-server.ts) */ serverTools?: Array<Record<string, unknown>>; onServerTool?(name: string): void; /** 도구를 못 부르게 하고 글만 쓰게 부른다(답 없는 차례의 마지막 다시 부르기 — 운영은 tool_choice none) */ textOnly?: boolean }) => Promise<ToolTurnResult>;
 /** fallback: AI 가 아무 말도 하지 않고 끝났을 때 대화에 나갈 한 줄(결과 차례 — lib/talk/report.ts). 말했으면 붙이지 않는다 */
 /** AI 먼저 말 앞에 두는 손님 자리 — 앱 화면에서 대화를 연 것(손님이 한 말이 아니다) */
 export const TALK_OPENED_BY_APP = "(앱 화면에서 대화를 열었어요)";
@@ -146,7 +146,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 거르면 비는 글 · 자리표시만 · 걸음 상한). 흘러나간 글을 거두고 '답하지 못했어요' 실패 줄(손님이 다시 보낼 수 있게). 일부러 조용히 닫는 차례(quietClose) · 결과 차례(fallback)는 빼고
     // (2026-12-14 운영 '식품위생교육은 어디서 받아?' 빈 답 — 위 unseen · 표 data/talk/next-say.json noAnswer · scripts/rule-no-silent-answer.test.ts)
     if (reason !== "failed" && reason !== "steps" && !quietClose && input.fallback === undefined && !final.trim() && !turn.cards && !choiceShown) {
-      console.log("[talk]", JSON.stringify({ event: "no_answer", step: steps, then: "failed", asked: answerAsked }));
+      console.log("[talk]", JSON.stringify({ event: "no_answer", step: steps, then: "failed", asked: answerAsked, ...lastShape }));
       retractAll();
       final = "";
       emit({ type: "error", code: "failed", message: talkFailLine("failed") });
@@ -246,9 +246,18 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
    * (표 data/talk/next-say.json noAnswer · scripts/rule-no-silent-answer.test.ts)
    */
   const shownText = () => { const raw = final.trim(); return Boolean(raw) && !isNoReply(raw) && Boolean(customerText(raw, { now: context.now?.(), message: input.message }).trim()); };
-  const unseen = () => input.fallback === undefined && !shownText() && !turn.cards && !choiceShown && !turn.question && !turn.owed && !turn.say.some((line) => line?.trim()) && !turn.tail.some((line) => line?.trim());
-  /** AI 를 한 번 더 불렀는가 — 차례마다 한 번만 */
-  let answerAsked = false;
+  // 검색(서버 도구)이 돈 차례는 도구가 쓴 한 줄(저장 알림 '적어 뒀어요' 등)만으로는 답이 아니다 — 검색한 것을 말한 AI 글 · 카드 · 보기 · 코드가 쓴 물음 · 코드가 쓸 답(owed)이 있어야 '보인 것 있음'
+  // (2026-12-19 운영 '이어서 해 줘' → 검색 뒤 '적어 뒀어요.'만). 끝내 글이 없으면 그 도구 줄이라도 보인다(speakIfSilent — 예전 그대로)
+  // 코드가 쓴 답 줄은 답이다 — 덧붙는 줄(tail: 멈춤 · 못 찾은 답)과 글을 모두 쓰는 도구(narrated — 가격 찾기)가 돈 차례의 줄은 그대로 '보인 것 있음'(다시 부르면 같은 말이 두 번 — 대조 1차)
+  // 검색한 차례의 답은 검색 뒤에 쓴 글이다 — 검색 앞에 쓴 글('먼저 찾아볼게요.')만 있고 그 뒤 글이 없으면 보인 글이 있어도 답 없는 차례
+  // (2026-12-19 운영 '근처 경쟁 가게의 가격을 조사해 줘' → 약속 한 줄 + 칩만 · saidAfterServer — 서버 도구가 돌면 false, 그 뒤 AI 글이 나가면 true)
+  const unseen = () => input.fallback === undefined && !turn.cards && !choiceShown && !turn.question && !turn.owed && !turn.tail.some((line) => line?.trim())
+    && (shownText() ? serverRan && !narratedRan && !saidAfterServer : (serverRan && !narratedRan) || !turn.say.some((line) => line?.trim()));
+  /** AI 를 한 번 더 불렀는가 — 차례마다 보통 걸음으로 한 번(answerAsked), 그래도 글이 없으면 글만 쓰게 한 번(textAsked) */
+  let answerAsked = false, textAsked = false, textOnly = false, serverRan = false, narratedRan = false, saidAfterServer = true;
+  /** 답 없는 걸음의 모양 — 블록 종류별 수 · 글 길이만(내용 없음). 서버 기록 줄 no_answer 에 싣는다 */
+  let lastShape: { blocks?: Record<string, number>; text?: number } = {};
+  const shapeOf = (content: TurnBlock[]) => { const blocks: Record<string, number> = {}; let text = 0; for (const block of content) { blocks[block.type] = (blocks[block.type] ?? 0) + 1; if (block.type === "text" && typeof block.text === "string") text += block.text.length; } return { blocks, text }; };
   const endTurn = async (step: number): Promise<TalkTurnResult> => {
     if (await missedTool()) { fixedAsk = true; await settle(); speakIfSilent(); return close("asked", step); }
     if (await settle()) { fixedAsk = true; speakIfSilent(); return close("asked", step); }
@@ -281,13 +290,13 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (gap && !chunk.trim()) return;
       // AI 글 첫 조각 바로 앞 — 입력 중(thinking + typing), 걸음마다 한 번
       if (!typed) { typed = true; emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true }); }
-      gap = false; spoke = true; wrote = true; firstSaid ||= step; textStep = step; emit({ type: "text", text, seg: step });
+      gap = false; spoke = true; wrote = true; firstSaid ||= step; textStep = step; if (chunk.trim()) saidAfterServer = true; emit({ type: "text", text, seg: step });
     }, ...(deps.serverTools?.length ? { serverTools: deps.serverTools, onServerTool: (name: string) => {
-      toolUsed = true; toolCalls.push(name);
+      toolUsed = true; serverRan = true; saidAfterServer = false; toolCalls.push(name);
       // 서버 도구(웹 검색)는 같은 걸음 안에서 돈다 — 도구 앞 말("찾아볼게요.")과 뒤 말이 한 글자도 띄지 않고 붙지 않게, 걸음이 바뀔 때와 같은 문단 나눔(2026-12-09 점검: "찾아볼게요.강남역 …")
       if (input.guard) { if (held.trim()) held = `${held.replace(/\s+$/, "")}${TOOL_TEXT_GAP}`; } else if (spoke) gap = true;
       emit({ type: "activity", state: "tool", label: SERVER_TOOL_ACTIVITY[name] ?? TALK_THINKING, tool: name });
-    } } : {}) });
+    } } : {}), ...(textOnly ? { textOnly: true } : {}) });
     emit({ type: "activity", state: "thinking", label: TALK_THINKING });
     let answer = await call();
     // 다시 시도(스위치) — 다시 해 볼 만한 실패만, 걸음마다 한 번. 그 걸음에 나간 글은 먼저 거둔다(도구는 실패한 걸음에서 실행되지 않았다)
@@ -305,7 +314,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (kept) {
         emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true });
         emit({ type: "text", text: `${gap ? "\n\n" : ""}${kept}`, seg: step });
-        gap = false; spoke = true; wrote = true; firstSaid ||= step; textStep = step;
+        gap = false; spoke = true; wrote = true; firstSaid ||= step; textStep = step; saidAfterServer = true;
       }
     }
     if (!answer.ok) {
@@ -315,15 +324,18 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     }
     // 서버 도구(웹 검색)가 서버 쪽 걸음 상한에 닿아 멈췄다 — 받은 블록을 그대로 돌려보내 이어 가게 한다(손님 말을 더하지 않는다). 한 걸음으로 센다
     if (!answer.calls.length && answer.stopReason === "pause_turn") { messages.push({ role: "assistant", content: answer.content }); continue; }
+    textOnly = false;
+    lastShape = shapeOf(answer.content);
     if (!answer.calls.length) return endTurn(step);
     // 다음 말 제안 — 실행할 일이 아니라 값만 받는다(활동 줄 · 도구 기록 없음). 이 걸음의 부름이 그것뿐이면 AI 를 다시 부르지 않고 차례를 닫는다(답 없는 차례만 한 번 더 — 아래)
     const nextCalls = answer.calls.filter((call) => call.name === NEXT_SAY_TOOL_NAME);
     if (nextCalls.length) { const last = nextCalls.at(-1)!; nextRaw = last.invalid !== undefined ? null : last.input; nextStep = step; }
     if (nextCalls.length === answer.calls.length) {
       // 답 없는 차례 — 제안만 부르고 끝내려는데 손님에게 보인 것이 하나도 없다. 닫지 않고 그 도구 결과에 '답을 쓰라'를 실어 AI 를 한 번만 더 부른다(걸음 상한 안에서)
-      if (unseen() && !answerAsked && step < deps.maxSteps) {
-        answerAsked = true;
-        console.log("[talk]", JSON.stringify({ event: "no_answer", step, then: "ask_again" }));
+      // 한 번 더 부른 걸음도 글 없이 제안만이면(2026-12-19 운영: 검색 뒤 두 번 다 거르기 코드 + 제안만 → 실패 줄), 닫기 전에 한 번은 도구를 못 부르게 하고 글만 쓰게 부른다
+      if (unseen() && (!answerAsked || !textAsked) && step < deps.maxSteps) {
+        if (answerAsked) { textAsked = true; textOnly = true; } else answerAsked = true;
+        console.log("[talk]", JSON.stringify({ event: "no_answer", step, then: textOnly ? "text_only" : "ask_again", ...lastShape }));
         // 흘러나간 글은 손님에게 보일 것이 없는 글이었다(자리표시 · 거를 글 · 빈칸) — 거두고 다음 걸음의 답 글이 깨끗하게 시작한다
         retractAll(); spoke = false; firstSaid = 0;
         messages.push({ role: "assistant", content: answer.content });
@@ -348,7 +360,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       toolUsed = true;
       emit({ type: "activity", state: "tool", label: tool.activity, tool: call.name });
       // 차례 끝 — 보기 칩은 늘, 일 시작은 시작했을 때만(도구가 결과를 보고 정한다). 끝난 뒤에는 덧말 걸음이 없다(같은 말 두 번 · 끼어드는 질문 없음)
-      try { const out = await tool.run(context, call.input, call.id); reply(out); if ((out as { silent?: unknown } | null)?.silent === true) quiet += 1; else loud += 1; if ((out as { narrated?: unknown } | null)?.narrated === true) narrated = true; if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true; }
+      try { const out = await tool.run(context, call.input, call.id); reply(out); if ((out as { silent?: unknown } | null)?.silent === true) quiet += 1; else loud += 1; if ((out as { narrated?: unknown } | null)?.narrated === true) { narrated = true; narratedRan = true; } if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true; }
       catch { loud += 1; reply({ error: "the tool failed - say you could not do it right now" }, true); }
     }
     if (ended && quiet && !loud && wrote) { emit({ type: "retract", seg: step }); spoke = spokeBefore; }
