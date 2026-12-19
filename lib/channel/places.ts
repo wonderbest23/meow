@@ -199,6 +199,7 @@ export const hasLinkish = (text: string) => text.search(LINKISH) >= 0;
  */
 // 글자 · 숫자 · 문장부호 · 빈칸. 이 밖의 것(그림 글자 · 그것을 잇는 이음 · 꾸밈 · 살색 · 깃발 꼬리표 …)은 목록을 만들지 않고 전부 바이트로 센다 — 덜 세는 일이 없다
 const PICTURE = /\p{Extended_Pictographic}/u; // 문장부호이면서 그림 글자인 것(〰 〽 ‼ …)도 바이트로
+const EMOJI_PART = /[\u200d\ufe0e\ufe0f\u20e3\u{E0020}-\u{E007F}]|\p{Emoji_Modifier}|\p{Regional_Indicator}/u;
 const PLAIN = /[\p{L}\p{N}\p{P}\p{Zs}\n\r\t]/u;
 const utf8 = (char: string) => { const code = char.codePointAt(0) ?? 0; return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4; };
 export function countText(text: string, weighted: boolean, emojiBytes = false): number {
@@ -213,11 +214,28 @@ export function countText(text: string, weighted: boolean, emojiBytes = false): 
   return count;
 }
 
+/**
+ * 적은 쪽 셈 — 어느 곳이 세어도 이보다 작지 않은 값. 글자 · 숫자 · 문장부호 · 빈칸만 센다(기호 · 그림 글자는 곳마다 달라 0으로).
+ * X 식 셈은 한글 · 한자를 2로(그 곳 문서), 주소일 수 있는 자리가 있으면 0(주소는 길어도 23이라 아랫값을 낼 수 없다)
+ */
+export function countLow(text: string, weighted: boolean, emojiBytes = false): number {
+  const whole = weighted ? text.normalize("NFC") : text;
+  if (weighted && hasLinkish(whole)) return 0;
+  let count = 0;
+  // X 는 글자마다 무게가 문서에 있어, 그림 글자와 그 이음(묶음 하나가 2라 낱개로는 못 센다)만 빼고 다 센다
+  for (const char of whole) {
+    if (weighted) { if (!PICTURE.test(char) && !EMOJI_PART.test(char)) count += countText(char, true); }
+    else if (PICTURE.test(char) || EMOJI_PART.test(char)) count += emojiBytes ? utf8(char) : 0; // 그림 글자를 바이트로 센다고 문서에 있는 곳만
+    else if (PLAIN.test(char)) count += 1;
+  }
+  return count;
+}
+
 /** 한 글의 모양 — 곳마다 맞는지 볼 때 쓰는 값만 */
 export type PostShape = { title: string; text: string; tags: number; photos: number; ratio: number };
 /** 안 맞는 까닭 — 화면은 이 이름을 번역 표(channel.fit.*)로 바꾼다. n 은 넘친(모자란) 수 */
 export type FitIssue =
-  | { code: "body.over"; n: number } | { code: "body.short"; n: number }
+  | { code: "body.over"; n: number } | { code: "body.overMin"; n: number } | { code: "body.short"; n: number }
   | { code: "title.need"; n: number } | { code: "title.over"; n: number }
   | { code: "photos.over"; n: number } | { code: "photos.need"; n: 1 }
   | { code: "ratio.out"; n: 0 } | { code: "tags.over"; n: number } | { code: "tags.off"; n: number };
@@ -231,9 +249,9 @@ export function fitPost(spec: PostSpec, post: PostShape): Fit {
   const issues: FitIssue[] = [];
   // 넘는지는 많은 쪽 셈(UTF-16)으로, 모자란지는 적은 쪽 셈(글자 낱개)으로 본다
   const body = countText(post.text, spec.weighted, spec.emojiBytes), bodyLow = [...post.text].length, titleHigh = post.title.trim().length, title = [...post.title.trim()].length;
-  // weighted 의 셈은 윗값이다 — 주소일 수 있는 자리가 있어 부풀었을 때는 넘는다고도 맞다고도 말하지 않는다
-  const blurry = spec.weighted && spec.bodyMax !== null && body > spec.bodyMax && hasLinkish(post.text.normalize("NFC"));
-  if (spec.bodyMax !== null && body > spec.bodyMax && !blurry) issues.push({ code: "body.over", n: body - spec.bodyMax });
+  // 많은 쪽 셈(body)도 한도 안이면 맞다 · 적은 쪽 셈(low)도 넘으면 넘는다 · 그 사이면 넘는다고도 맞다고도 말하지 않는다(count)
+  const low = countLow(post.text, spec.weighted, spec.emojiBytes), blurry = spec.bodyMax !== null && body > spec.bodyMax && low <= spec.bodyMax;
+  if (spec.bodyMax !== null && low > spec.bodyMax) issues.push(low === body ? { code: "body.over", n: low - spec.bodyMax } : { code: "body.overMin", n: low - spec.bodyMax });
   if (bodyLow < spec.bodyMin) issues.push({ code: "body.short", n: spec.bodyMin - bodyLow });
   if (spec.title && title < spec.title.min) issues.push({ code: "title.need", n: spec.title.min - title });
   if (spec.title && spec.title.max !== null && titleHigh > spec.title.max) issues.push({ code: "title.over", n: titleHigh - spec.title.max });
@@ -252,7 +270,7 @@ export function fitPost(spec: PostSpec, post: PostShape): Fit {
 
 /** 화면 글 — 까닭 이름 · 답 모양 이름을 번역 표의 열쇠로 */
 export const FIT_KEYS: Record<FitIssue["code"], MessageKey> = {
-  "body.over": "channel.fit.body.over", "body.short": "channel.fit.body.short", "title.need": "channel.fit.title.need", "title.over": "channel.fit.title.over",
+  "body.over": "channel.fit.body.over", "body.overMin": "channel.fit.body.overMin", "body.short": "channel.fit.body.short", "title.need": "channel.fit.title.need", "title.over": "channel.fit.title.over",
   "photos.over": "channel.fit.photos.over", "photos.need": "channel.fit.photos.need", "ratio.out": "channel.fit.ratio.out", "tags.over": "channel.fit.tags.over", "tags.off": "channel.fit.tags.off",
 };
 export const KIND_KEYS: Record<ReplyKind, MessageKey> = {
