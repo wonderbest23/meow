@@ -8,19 +8,20 @@ import { AppButton } from "../../../../components/app-button";
 import { TextArea, TextField } from "../../../../components/app-field";
 import { deletePhoto, getPhoto } from "../../../../lib/channel/photo-db";
 import { cleanPlaces, POST_PLACES } from "../../../../lib/channel/places";
-import { CAPTION_MAX, CHANNEL_HREF, cleanTags, FOOTER_MAX, kindLabel, newPost, photoFileLabel, POST_KINDS, postCaption, postHref, readFooter, readPosts, removePost, saveFooter, savePost, slotInputValue, slotLabel, TAG_MAX, type ChannelPost, type PostKindId } from "../../../../lib/channel/posts";
+import { CAPTION_MAX, CHANNEL_HREF, cleanTags, cutText, FOOTER_MAX, kindLabel, newPost, photoFileLabel, POST_KINDS, postCaption, postHref, readFooter, readPosts, removePost, saveFooter, savePost, slotInputValue, slotLabel, TAG_MAX, type ChannelPost, type PostKindId } from "../../../../lib/channel/posts";
 import { exportPhoto, openPhoto } from "../../../../lib/channel/render";
+import { outgoingText, sourceMark } from "../../../../lib/channel/versions";
 import { translator } from "../../../../lib/i18n";
 import { useLocale } from "../../../../lib/i18n/client";
 import { nativePlatform } from "../../../../lib/native-app";
 import { saveFile } from "../../../../lib/save-file";
 import { EmptyState } from "../../BusinessEmptyState";
 import { InstagramBox, InstagramSend, useInstagram, type Ig } from "./Instagram";
-import { Fold } from "./Fold";
 import { Inbox } from "./Inbox";
 import { PhotoEdit } from "./PhotoEdit";
 import { igCanSendHere } from "../../../../lib/channel/instagram-view";
 import { PlacePick } from "./Places";
+import { Versions } from "./Versions";
 import styles from "./channel.module.css";
 
 /*
@@ -29,7 +30,8 @@ import styles from "./channel.module.css";
  * 켜져 있으면 연결 · 지금 올리기 · 날짜 정해 두기가 더해진다 — 글의 상태는 서버가 준 대로만 말한다(규칙 시험 scripts/rule-my-channel.test.ts · scripts/instagram-publish.test.ts).
  * 보이는 글은 번역 표(lib/i18n/messages — channel.*)에서 읽는다.
  * 화면마다 한 가지만 크게(2026-12-19 사장님 "너무 어렵잖아"): 목록은 글 · [새 글 만들기]가 먼저(인스타그램 연결 칸은 그 아래 — 로그인은 올릴 때 묻는다),
- * 글 화면은 본문 → 해시태그 → 올릴 곳 한 줄 → [지금 올리기]. 올라갈 글 미리 보기 · 날짜 정해 예약은 접어 둔다. 주 단추는 화면에 하나(규칙 시험 scripts/rule-channel-places.test.ts 8).
+ * 글 화면은 본문 → 해시태그 → 올릴 곳 한 줄 → [지금 올리기]. 올라갈 글(곳마다 카드 하나 — ./Versions.tsx) · 날짜 정해 예약은 접어 둔다.
+ * 올릴 곳을 고르면 곳마다 그 곳의 모양으로 맞춰 쓴 글이 생긴다(2026-12-19 사장님 "각 SNS · 웹사이트에 맞게 자동으로"). 곳에 나가는 글은 맞춰 쓴 글이 있으면 그 글, 없으면 쓴 글 그대로다 — 인스타그램에 보내는 글도 같다. 주 단추는 화면에 하나(규칙 시험 scripts/rule-channel-places.test.ts 8).
  */
 const newId = () => (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 type Say = ReturnType<typeof translator>;
@@ -112,11 +114,17 @@ function TextStep({ say, ig, reload, post, footer, change, onGone }: { say: Say;
   const [said, setSaid] = useState("");
   const [saving, setSaving] = useState(false);
   const [sure, setSure] = useState(false);
-  const [showCaption, setShowCaption] = useState(false);
+  // 곳마다 맞춰 쓰기를 부르는 때 — 올릴 곳을 고르고 닫았을 때 · 본문이나 해시태그를 고치고 나왔을 때 하나씩 오른다(쓸지 말지는 Versions 가 정한다)
+  const [run, setRun] = useState(0);
   const caption = postCaption(post, footer), kind = POST_KINDS.find((item) => item.id === post.kind);
   // 올리기 단추가 이 화면에 있는가 — 있으면 그것이 주 단추이고, 사진 저장 · 글 복사는 직접 올리는 곳을 위한 둘째 단추다
   const canSend = igCanSendHere(ig);
-  const picked = cleanPlaces(post.places), hand = POST_PLACES.filter((place) => picked.includes(place.id) && !(place.ready.post && canSend)).length;
+  const pickedIds = cleanPlaces(post.places), picked = POST_PLACES.filter((place) => pickedIds.includes(place.id)), hand = picked.filter((place) => !(place.ready.post && canSend)).length;
+  /** 그 곳에 나가는 글 — 고른 곳이고 지금 본문에서 나온 글이 있으면 그 글, 아니면 쓴 글 그대로(본문을 고친 뒤의 옛 글은 나가지 않는다) */
+  const mark = sourceMark({ title: post.title, body: post.body, tags: post.tags, footer });
+  const outText = (place: (typeof POST_PLACES)[number] | undefined) => outgoingText(place, pickedIds, post.versions, mark, footer, caption);
+  // 인스타그램에 보내는 글 — 카드에 보이는 글과 같다(한도는 한 번 더 지킨다)
+  const igCaption = cutText(outText(POST_PLACES.find((place) => place.connection === "instagram")), CAPTION_MAX);
 
   /** 올릴 사진 — 화면에 보이는 그대로(자르기 · 필터 · 조정 · 제목 글자)를 JPEG 로 */
   async function makeFiles(): Promise<File[]> {
@@ -148,9 +156,9 @@ function TextStep({ say, ig, reload, post, footer, change, onGone }: { say: Say;
     finally { setSaving(false); }
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(caption); setSaid(say("channel.copy.done")); }
-    // 복사가 안 되면 글을 펼쳐 손으로 길게 눌러 복사할 수 있게 한다
-    catch { setShowCaption(true); setSaid(say("channel.copy.failed")); }
+    // 붙여 넣을 곳을 말해 주는 글은 인스타그램일 때만 인스타그램을 말한다
+    try { await navigator.clipboard.writeText(outText(picked[0])); setSaid(say(picked[0]?.connection === "instagram" ? "channel.copy.done" : "channel.adapt.copied")); }
+    catch { setSaid(say("channel.adapt.copyFailed")); }
   }
 
   const whenField = <label className={styles.field}>
@@ -160,31 +168,28 @@ function TextStep({ say, ig, reload, post, footer, change, onGone }: { say: Say;
   return <div className={styles.text} data-channel-step="text">
     <label className={styles.field}>
       <span className={styles.fieldLabel}>{say("channel.body")}</span>
-      <TextArea rows={4} value={post.body} placeholder={kind?.hint} onChange={(event) => change((before) => ({ ...before, body: event.target.value }))} data-channel-body="" />
+      <TextArea rows={4} value={post.body} placeholder={kind?.hint} onChange={(event) => change((before) => ({ ...before, body: event.target.value }))} onBlur={() => setRun((count) => count + 1)} data-channel-body="" />
     </label>
     <label className={styles.field}>
       <span className={styles.fieldLabel}>{say("channel.tags")}</span>
-      <TextField value={tagText} placeholder={say("channel.tags.hint")} onChange={(event) => { setTagText(event.target.value); const tags = cleanTags(event.target.value); change((before) => ({ ...before, tags })); }} data-channel-tags="" />
+      <TextField value={tagText} placeholder={say("channel.tags.hint")} onChange={(event) => { setTagText(event.target.value); const tags = cleanTags(event.target.value); change((before) => ({ ...before, tags })); }} onBlur={() => setRun((count) => count + 1)} data-channel-tags="" />
       <span className={styles.fieldNote}>{say("channel.tags.note", { max: TAG_MAX })}</span>
     </label>
 
-    <PlacePick say={say} post={post} caption={caption} live={igCanSendHere(ig)} change={change} />
+    <PlacePick say={say} post={post} caption={caption} footer={footer} live={igCanSendHere(ig)} change={change} onDone={() => setRun((count) => count + 1)} />
 
-    <Fold name="caption" label={say("channel.caption.show")} line={`${caption.length.toLocaleString()} / ${CAPTION_MAX.toLocaleString()}`} open={showCaption} onToggle={() => setShowCaption(!showCaption)}>
-      <section className={styles.preview} aria-label={say("channel.caption.label")}>
-        <pre className={styles.caption} data-channel-caption="">{caption || say("channel.caption.empty")}</pre>
-      </section>
-    </Fold>
+    <Versions say={say} post={post} picked={picked} footer={footer} caption={caption} run={run} change={change} />
 
     {/* 올릴 날 — 올리기 단추가 있으면 [날짜 정해 예약] 안에, 없으면 여기에 */}
     {canSend ? null : whenField}
-    {ig ? <InstagramSend say={say} ig={ig} reload={reload} caption={caption} at={post.at} photos={makeFiles} sentId={post.sentId} when={whenField}
+    {ig ? <InstagramSend say={say} ig={ig} reload={reload} caption={igCaption} at={post.at} photos={makeFiles} sentId={post.sentId} when={whenField}
       onSent={(id) => change((before) => { const { sentId: _gone, ...rest } = before; return id ? { ...rest, sentId: id } : rest; })} />
       : ig === null ? <p className={styles.note}>{say("channel.notYet")}</p> : null}
     {hand > 0 ? <p className={styles.note} data-channel-hand="">{say("channel.hand.line", { n: hand })}</p> : null}
-    <div className={styles.pair}>
+    {/* 글 복사 — 한 곳이면 여기서, 여러 곳이면 곳마다 글이 달라 카드마다 있는 [복사]로 */}
+    <div className={picked.length > 1 ? styles.one : styles.pair}>
       <AppButton variant={canSend ? "secondary" : "primary"} size="large" onClick={() => void savePhotos()} loading={saving} data-channel-save="">{say("channel.savePhotos")}</AppButton>
-      <AppButton variant="secondary" size="large" onClick={() => void copy()} disabled={!caption} data-channel-copy="">{say("channel.copyText")}</AppButton>
+      {picked.length > 1 ? null : <AppButton variant="secondary" size="large" onClick={() => void copy()} disabled={!outText(picked[0])} data-channel-copy="">{say("channel.copyText")}</AppButton>}
     </div>
     <p className={styles.said} role="status" data-channel-said="">{said}</p>
     <AppButton variant="text" onClick={() => (sure ? onGone() : setSure(true))} data-channel-remove="">{say(sure ? "channel.remove.sure" : "channel.remove")}</AppButton>

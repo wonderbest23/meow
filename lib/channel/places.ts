@@ -12,8 +12,27 @@ import type { PhotoRatioId } from "./posts";
 export const PLACES_CHECKED_ON = "2026-12-19";
 export type Checked = "official" | "unofficial" | "unknown";
 
+/*
+ * 글의 모양 — 같은 소식도 곳마다 다르게 쓴다(게시글 · 짧은 글 · 긴 글 · 소식). 곳마다 맞춰 쓰기(lib/channel/adapt.ts)가 이 표로 부탁 글을 만들고, 화면은 key 로 이름표를 단다.
+ *   name   = 한국어 이름 — AI 에게 건네는 말(화면 글은 key 의 번역이고, 한국어 번역은 이 이름과 같다)
+ *   best   = 읽기 좋은 본문 길이(곳의 한도가 더 작으면 한도가 이긴다)
+ *   tags   = 붙이기 좋은 해시태그 수(곳의 한도 · 먹는지가 이긴다 — lib/channel/versions.ts tagRoom)
+ *   footer = 늘 붙는 안내를 어떻게 하나: append 는 글 끝에 그대로 붙인다(사실이라 고쳐 쓰지 않는다) · blend 는 자리가 좁아 꼭 필요한 것만 글에 녹인다
+ *   write  = 쓰는 법 — AI 에게 그대로 건네는 말. 곳이 늘어도 줄의 form 만 정하면 된다(부탁 글을 곳마다 새로 쓰지 않는다)
+ */
+export const POST_FORMS = [
+  { id: "feed", name: "게시글", key: "channel.form.feed", best: 500, tags: 5, footer: "append", write: "사진과 함께 보는 게시글. 첫 줄은 사진을 넘기던 손님이 멈춰 읽게 하는 한 문장(무엇이 · 누구에게 좋은지). 그 뒤 두세 문단으로 짧게 풀고 문단 사이는 한 줄 띄운다. 끝에 손님이 할 일 한 가지." },
+  { id: "short", name: "짧은 글", key: "channel.form.short", best: 200, tags: 2, footer: "blend", write: "짧은 글 한 편. 가장 중요한 소식 하나만 두세 문장으로 바로 말한다. 사진 없이 글만 읽어도 뜻이 통해야 한다. 늘 붙는 안내는 꼭 필요한 것(예약 방법 · 시간) 하나만 글에 녹인다." },
+  { id: "article", name: "긴 글", key: "channel.form.article", best: 1200, tags: 10, footer: "append", write: "검색해서 들어온 사람이 읽는 긴 글. 제목은 이 소식을 찾는 사람이 검색할 말로. 도입 두세 문장 → 작은 제목이 달린 문단 두세 개(작은 제목은 한 줄로 따로) → 마무리와 손님이 할 일. 원문에 없는 내용으로 분량을 늘리지 않는다 — 원문이 짧으면 짧게 쓴다." },
+  { id: "notice", name: "소식", key: "channel.form.notice", best: 400, tags: 0, footer: "append", write: "가게를 이미 찾아본 손님에게 알리는 소식. 제목 칸이 있으면 무슨 소식인지 한눈에 보이는 제목. 본문은 무엇이 · 언제 · 어떻게를 차례로 서너 문장. 꾸밈말보다 정보." },
+] as const;
+export type PostForm = (typeof POST_FORMS)[number]["id"];
+export const postForm = (id: PostForm) => POST_FORMS.find((form) => form.id === id)!;
+
 /** 글을 올릴 때의 규격 — null 은 못 찾은 값 */
 export type PostSpec = {
+  /** 글의 모양 — 아래 POST_FORMS 의 줄 이름 */
+  form: PostForm;
   /** 한 글의 사진 수 */
   photosMax: number | null;
   /** 받는 사진 비율(가로/세로)의 범위 */
@@ -85,7 +104,7 @@ export const PLACES: readonly Place[] = [
   {
     id: "instagram", name: "인스타그램", path: "browser", connection: "instagram", ready: { post: true, inbox: false },
     // 사진 · 비율 · 글자 수는 개발 문서. 태그 5 만 보도 기준(문서는 30, 2025-12 부터 5개로 줄었다는 보도) — 안전한 쪽
-    post: { photosMax: 20, ratioMin: 0.8, ratioMax: 1.91, best: "portrait", needsPhoto: true, title: null, bodyMin: 0, bodyMax: 2200, weighted: false, tags: { works: true, max: 5 }, ownSchedule: true, checked: "official" },
+    post: { form: "feed", photosMax: 20, ratioMin: 0.8, ratioMax: 1.91, best: "portrait", needsPhoto: true, title: null, bodyMin: 0, bodyMax: 2200, weighted: false, tags: { works: true, max: 5 }, ownSchedule: true, checked: "official" },
     inbox: [
       // 공식 API 로 보낼 때는 1,000바이트 · 24시간 창이 있다고 전해진다. 앱 화면에서 답할 때의 한도는 못 찾음
       { kind: "dm", replyMax: null, checked: "unknown" },
@@ -94,19 +113,19 @@ export const PLACES: readonly Place[] = [
   },
   {
     id: "threads", name: "스레드", path: "browser", ready: none,
-    post: { photosMax: 20, ratioMin: 0.1, ratioMax: 10, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 500, weighted: false, emojiBytes: true, tags: { works: true, max: 1 }, ownSchedule: null, checked: "unofficial" },
+    post: { form: "short", photosMax: 20, ratioMin: 0.1, ratioMax: 10, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 500, weighted: false, emojiBytes: true, tags: { works: true, max: 1 }, ownSchedule: null, checked: "unofficial" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
     id: "facebook", name: "페이스북 페이지", path: "browser", ready: none,
-    post: { photosMax: null, ratioMin: null, ratioMax: null, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 63206, weighted: false, tags: { works: true, max: null }, ownSchedule: true, checked: "unofficial" },
+    post: { form: "feed", photosMax: null, ratioMin: null, ratioMax: null, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 63206, weighted: false, tags: { works: true, max: null }, ownSchedule: true, checked: "unofficial" },
     // 24시간 창은 공식 API 로 답할 때의 것 — 앱 화면에서 답할 때는 못 찾음
     inbox: [{ kind: "dm", replyMax: null, checked: "unknown" }, { kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
     id: "naver-place", name: "네이버 플레이스", path: "browser", connection: "naver", ready: none,
     // 소식: 제목 5~40 · 본문 10~1,000 (안내 글 둘이 같음 · 네이버 도움말에서는 못 찾음)
-    post: { photosMax: null, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: { min: 5, max: 40 }, bodyMin: 10, bodyMax: 1000, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "unofficial" },
+    post: { form: "notice", photosMax: null, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: { min: 5, max: 40 }, bodyMin: 10, bodyMax: 1000, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "unofficial" },
     inbox: [
       { kind: "review", replyMax: null, checked: "unknown" },
       { kind: "booking", replyMax: null, checked: "unknown" },
@@ -115,46 +134,46 @@ export const PLACES: readonly Place[] = [
   },
   {
     id: "naver-blog", name: "네이버 블로그", path: "browser", connection: "naver", ready: none,
-    post: { photosMax: null, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: { min: 1, max: null }, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: true, max: null }, ownSchedule: true, checked: "unknown" },
+    post: { form: "article", photosMax: null, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: { min: 1, max: null }, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: true, max: null }, ownSchedule: true, checked: "unknown" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
     id: "kakao-channel", name: "카카오톡 채널", path: "browser", connection: "kakao-business", ready: none,
     // 사진이 꼭 있어야 하는 것은 카드형 소식뿐(글형은 없어도 된다)
-    post: { photosMax: 40, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 2200, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "official" },
+    post: { form: "notice", photosMax: 40, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 2200, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "official" },
     inbox: [{ kind: "dm", replyMax: null, checked: "official" }],
   },
   { id: "kakao-map", name: "카카오맵", path: "browser", connection: "kakao-business", ready: none, inbox: [{ kind: "review", replyMax: null, checked: "unknown" }, { kind: "booking", replyMax: null, checked: "unknown" }] },
   {
     id: "daangn", name: "당근", path: "browser", connection: "daangn-business", ready: none,
-    post: { photosMax: null, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: null, max: null }, ownSchedule: null, checked: "unknown" },
+    post: { form: "notice", photosMax: null, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: null, max: null }, ownSchedule: null, checked: "unknown" },
     inbox: [{ kind: "dm", replyMax: null, checked: "unknown" }, { kind: "review", replyMax: null, checked: "unknown" }, { kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
     id: "google-business", name: "구글 지도(비즈니스 프로필)", path: "browser", connection: "google", ready: none,
     // 본문 1,500 은 구글이 적은 숫자가 아니다(예약 도구들이 쓰는 한도). 태그는 먹지 않는다. 답글 4,096 은 바이트(한글 약 1,300자)
-    post: { photosMax: null, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 1500, weighted: false, tags: { works: false, max: null }, ownSchedule: true, checked: "unofficial" },
+    post: { form: "notice", photosMax: null, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 1500, weighted: false, tags: { works: false, max: null }, ownSchedule: true, checked: "unofficial" },
     inbox: [{ kind: "review", replyMax: 1300, checked: "official" }],
   },
   {
     id: "x", name: "X", path: "browser", ready: none,
     // 280 은 X 도움말 · 사진 4장은 안내 글 기준
-    post: { photosMax: 4, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 280, weighted: true, tags: { works: true, max: null }, ownSchedule: true, checked: "official" },
+    post: { form: "short", photosMax: 4, ratioMin: null, ratioMax: null, best: "wide", needsPhoto: false, title: null, bodyMin: 0, bodyMax: 280, weighted: true, tags: { works: true, max: null }, ownSchedule: true, checked: "official" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
     id: "tiktok", name: "틱톡(사진)", path: "browser", ready: none,
-    post: { photosMax: 35, ratioMin: null, ratioMax: null, best: "portrait", needsPhoto: true, title: { min: 0, max: 90 }, bodyMin: 0, bodyMax: 4000, weighted: false, tags: { works: true, max: null }, ownSchedule: true, checked: "official" },
+    post: { form: "feed", photosMax: 35, ratioMin: null, ratioMax: null, best: "portrait", needsPhoto: true, title: { min: 0, max: 90 }, bodyMin: 0, bodyMax: 4000, weighted: false, tags: { works: true, max: null }, ownSchedule: true, checked: "official" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
     id: "youtube", name: "유튜브 게시물", path: "browser", connection: "google", ready: none,
-    post: { photosMax: 10, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "official" },
+    post: { form: "feed", photosMax: 10, ratioMin: null, ratioMax: null, best: "square", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: null, max: null }, ownSchedule: true, checked: "official" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   {
     id: "band", name: "네이버 밴드", path: "browser", ready: none,
-    post: { photosMax: 100, ratioMin: null, ratioMax: null, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: true, max: null }, ownSchedule: null, checked: "unofficial" },
+    post: { form: "notice", photosMax: 100, ratioMin: null, ratioMax: null, best: "portrait", needsPhoto: false, title: null, bodyMin: 0, bodyMax: null, weighted: false, tags: { works: true, max: null }, ownSchedule: null, checked: "unofficial" },
     inbox: [{ kind: "comment", replyMax: null, checked: "unknown" }],
   },
   { id: "baemin", name: "배달의민족", path: "browser", connection: "baemin-ceo", ready: none, inbox: [{ kind: "review", replyMax: null, deadlineDays: 30, checked: "official" }] },

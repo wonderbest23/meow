@@ -78,6 +78,23 @@ globalThis.fetch = async (input, init) => {
   const system = Array.isArray(body.system) ? body.system.map(b => b.text).join("\n") : String(body.system ?? "");
   if (!schema) { const m = system.match(/출력 스키마: (\{[\s\S]*\})\s*$/); if (m) { try { schema = JSON.parse(m[1]); } catch {} } }
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
+  // 곳마다 맞춰 쓰기(lib/channel/adapt.ts) — 원문을 곳의 모양 · 길이에 맞춰 나눈 합성 글. 원문에 없는 사실을 보태지 않는다(스스로 검사 · 코드가 지키는 길 · 곳별 카드 화면을 0원으로 본다)
+  if (system.startsWith("[곳마다 맞춰 쓰기]")) {
+    const ask = (() => { try { return JSON.parse(userText(body.messages?.[0]?.content)); } catch { return {}; } })();
+    const source = String(ask.post?.body || ask.post?.title || ""), cut = text => text.split(/(?<=[.!?…])\s+/).filter(Boolean), short = /짧/.test(ask.note ?? "");
+    const versions = (ask.places ?? []).map(place => {
+      const base = ask.note && ask.current?.[place.id]?.text ? ask.current[place.id].text : source, parts = cut(base);
+      let text = place.form === "짧은 글" || short ? parts.slice(0, short ? 1 : 2).join(" ")
+        : place.form === "긴 글" ? `${parts[0] ?? base}\n\n${ask.post?.title || "소식"} 한눈에\n${parts.slice(1).join(" ") || base}`
+        : place.form === "소식" ? parts.join(" ") : parts.length > 1 ? `${parts[0]}\n\n${parts.slice(1).join(" ")}` : base;
+      while (text.length > place.bodyMax && text.includes(" ")) text = text.slice(0, text.lastIndexOf(" "));
+      return { place: place.id, title: place.titleMax > 0 ? String(ask.post?.title || parts[0] || "").slice(0, Math.min(place.titleMax, 30)).padEnd(place.titleMin, " 소식") : "", text, tags: (ask.post?.tags ?? []).slice(0, place.tagsMax) };
+    });
+    console.log(`[fake-anthropic] channel-adapt ${versions.length}`);
+    const wait = Number(process.env.SYNTHETIC_AI_DELAY_MS) || 0;
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+    return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ versions }) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   // 다음 말 채우기(lib/talk/next-say-fill.ts — 가장 싼 모델 · suggest_next 강제): 글 없이 제안 도구 하나만 부른다
   if (body.stream === true && body.tool_choice?.type === "tool" && body.tool_choice?.name === "suggest_next") {
     const at = (fillSays++ * 3) % FILL_SAYS.length;
