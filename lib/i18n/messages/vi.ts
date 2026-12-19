@@ -117,6 +117,7 @@ export const vi: Catalog = {
   "channel.ig.b.connected": "Đã kết nối Instagram",
   "channel.ig.b.connect.line": "Chỉ cần đăng nhập Instagram một lần là có thể đăng ngay tại đây hoặc hẹn ngày.",
   "channel.ig.b.send.line": "Sẽ đăng lên tài khoản Instagram đã kết nối · ngày đăng {when}",
+  "channel.ig.b.login.line": "Nhấn là chỉ cần đăng nhập Instagram một lần, sau đó đăng được ngay.",
   "channel.ig.manage": "Quản lý kết nối →",
   "channel.ig.err.unsure": "Chưa xác nhận được kết quả. Vui lòng kiểm tra trên Instagram.",
   "channel.tab.title": "Chữ",

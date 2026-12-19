@@ -121,6 +121,7 @@ export const ko = {
   "channel.ig.b.connected": "인스타그램 연결됨",
   "channel.ig.b.connect.line": "인스타그램에 로그인만 해 두면 여기서 바로 올리거나 날짜를 정해 둘 수 있어요.",
   "channel.ig.b.send.line": "연결한 인스타그램 계정에 올라가요 · 올릴 날 {when}",
+  "channel.ig.b.login.line": "누르면 인스타그램 로그인을 한 번만 물어요. 로그인한 뒤 바로 올릴 수 있어요.",
   "channel.ig.manage": "연결 관리 →",
   "channel.ig.err.unsure": "올라갔는지 확인하지 못했어요. 인스타그램에서 확인해 주세요.",
   "channel.tab.title": "글자",
