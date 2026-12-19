@@ -67,6 +67,9 @@ async function main() {
     // 일부러 조용히 닫는 차례 — 같은 일이 이미 돌고 있다(운영 start_work 의 quiet · lib/talk/tools.ts)
     { name: "same_work", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, ends: true, async run() { return { status: "already_running", silent: true }; } },
     // 도구가 쓴 한 줄(말 먼저 — 운영 save_facts 의 '적어 뒀어요' 같은 줄)
+    // 글을 모두 쓰는 도구(운영 가격 찾기 — 못 찾은 답 줄을 코드가 쓴다 · narrated)
+    { name: "code_answer", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.tail?.push("이 지역에서는 가격을 찾지 못했어요."); return { shown: 0, narrated: true }; } },
+    { name: "code_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.say?.push("가격을 공개한 곳을 찾지 못했어요."); return { shown: 0, narrated: true }; } },
     { name: "note_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.say?.push("적어 뒀어요."); return { saved: true }; } },
   ];
 
@@ -188,6 +191,14 @@ async function main() {
     assert.equal(withCard.calls, 2); assert.equal(withCard.cards, 1); assert.deepEqual(withCard.errors, []); assert.deepEqual(withCard.logs, []);
     const withChoices = await turn([{ search: true, calls: [{ name: "offer_choices", input: {} }] }], { search: true });
     assert.equal(withChoices.calls, 1); assert.deepEqual(withChoices.errors, []);
+  });
+
+  await rule("아) 검색이 돈 차례라도 코드가 쓴 답 줄은 답이다 — 덧붙는 줄(tail · 멈춤 · 못 찾은 답) · 글을 모두 쓰는 도구(narrated)의 줄은 한 번 더 부르지 않는다(같은 말 두 번 없음 — 대조 1차)", async () => {
+    for (const name of ["code_answer", "code_say", "note_line"]) {
+      const got = await turn([{ search: true, calls: [{ name, input: {} }] }, { calls: [next()] }, { text: "그 지역 가격은 못 찾았어요." }], { search: true });
+      assert.equal(got.calls, 2, `${name}: 한 번 더 부르지 않는다`); assert.deepEqual(got.logs, [], `${name}: 기록 줄 없음`); assert.deepEqual(got.errors, []);
+      assert.ok(got.final.trim() && !got.final.includes("그 지역 가격은"), `${name}: 코드가 쓴 줄 하나뿐`);
+    }
   });
 
   await rule("자) 기록 줄에 그 걸음의 블록 종류 · 글 길이만 — 내용은 없다", async () => {
