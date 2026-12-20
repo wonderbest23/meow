@@ -38,6 +38,8 @@
 .danger { display: block; width: 100%; min-height: 52px; margin: 0; padding: 0 16px; border: 0; background: transparent; color: #f96e6e; font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
 .danger:disabled { opacity: 0.4; cursor: default; }
 .more { display: block; margin: 16px auto 0; min-height: 44px; padding: 0 20px; border: 0; border-radius: 90px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+/* 연결 권한 · 공유 — 연결한 서비스가 없을 때 빈 화면 자리(남은 높이의 세로 가운데) */
+.emptyPlace { min-height: calc(100dvh - 200px); }
 .empty { margin: 40px 16px; color: var(--ui-sub); font-size: 16px; line-height: 1.5; text-align: center; word-break: keep-all; }
 
 /* 금고 사용 기록 */

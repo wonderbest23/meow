@@ -34,7 +34,8 @@
 .when { margin: 0; color: var(--ui-ink); font-size: 14px; line-height: 18px; word-break: keep-all; }
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; margin-top: 4px; }
 .tag { min-width: 0; color: var(--ui-sub); font-size: 14px; line-height: 18px; word-break: keep-all; }
-.open { flex: none; min-height: 43px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--rest-fill); color: var(--rest-on-fill); font-size: 15px; font-weight: 600; cursor: pointer; }
+/* [해 보기] — 조용한 단추(고른 칩과 같은 파란 기운 + 파란 글 · 2026-12-20 마지막 다듬기: 카드마다 채운 파란 단추라 화면에 큰 단추가 여럿이었다 — 채운 단추는 [직원 연결] 하나) */
+.open { flex: none; min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--rest-accent); font-size: 15px; font-weight: 600; cursor: pointer; }
 .open:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .first { display: grid; gap: 16px; min-width: 0; }
 .note { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 18px; text-align: center; word-break: keep-all; }
