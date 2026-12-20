@@ -1,5 +1,6 @@
 import { CS_REPLY_LIMITS } from "./config";
 import { MODEL_REASONS } from "./copy";
+import { cutChars } from "./text";
 
 /*
  * 답 초안 부탁 글 — 근거(홈페이지 내용)와 손님 글은 울타리 안에 자료로만 넣는다. 울타리 표시(<, >)는 자료 안에서 바꿔 써서 울타리를 닫지 못하게 한다.
@@ -41,7 +42,7 @@ export function fenceText(text: string): string {
 }
 
 export function replyUserText(input: { facts: string; inquiry: string; businessName?: string }): string {
-  const facts = fenceText(input.facts || "(공개된 가게 정보가 거의 없어요)").slice(0, CS_REPLY_LIMITS.factsChars);
-  const inquiry = fenceText(input.inquiry).slice(0, CS_REPLY_LIMITS.messageChars);
+  const facts = cutChars(fenceText(input.facts || "(공개된 가게 정보가 거의 없어요)"), CS_REPLY_LIMITS.factsChars);
+  const inquiry = cutChars(fenceText(input.inquiry), CS_REPLY_LIMITS.messageChars);
   return `<가게_정보>\n${facts}\n</가게_정보>\n\n<손님_문의>\n${inquiry}\n</손님_문의>\n\n위 문의에 보낼 답 초안을 JSON 으로만 써 주세요.`;
 }
