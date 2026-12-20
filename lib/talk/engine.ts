@@ -20,6 +20,7 @@ import { fillNextSay, needsFill, type NextSayFill } from "./next-say-fill";
 import type { TalkCard } from "./protocol";
 import { dropRepeatedSentences } from "./repeat-blocks";
 import { cardSaidWhere } from "./card-said-where";
+import { listTitleSeparator, numberedItemsOnOwnLines } from "./list-items";
 
 /** 도구 앞 말과 뒤 말 사이 — 걸음이 바뀌어도(우리 도구) 같은 걸음 안 서버 도구(웹 검색)여도 같은 빈 줄 하나. 규칙 시험: scripts/rule-tool-text-gap.test.ts */
 export const TOOL_TEXT_GAP = "\n\n";
@@ -118,6 +119,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 손님 글이 되는 한 곳 — 도구 이름 같은 내부 이름이 든 문장은 싣지 않는다(화면 · 서버 기록이 이 확정 답을 쓴다 · lib/talk/customer-words.ts · scripts/rule-no-tool-names.test.ts)
     // 오늘을 넣어 — 찾아본 기사의 어긋난 날수 문장을 뺀다(⑧ · 2026-12-10 점검 7차 22). 손님 말을 넣어 — 첫마디 차례에만 가벼운 질문 답의 고정 말(10차 5 · lib/talk/light-questions.ts)
     // 이 사업의 첫마디 차례(save_facts 가 정한다 — lib/talk/biz-opening.ts) — 저장 · 짐작을 알리는 문장은 어디에 있든 뺀다(2026-12-11 점검 19차 2)
+    // 한 줄에 붙은 번호 항목은 맨 먼저 제 줄로 — 문장 거름들이 항목을 한 덩어리(목록 줄)로 보게(2026-12-20 '3. 한 번에 큰 매출이 생겨요.' 조각 · lib/talk/sentences.ts · scripts/rule-numbered-items-own-line.test.ts 6)
+    if (reason !== "failed") final = numberedItemsOnOwnLines(final);
     if (reason !== "failed" && turn.opening) final = openingText(final);
     // 카드가 어디 있는지 말하는 문장 — 이 차례에 나간 모든 카드(도구 · 차례 끝 보장)와 그 자리(화면과 같은 판정)로 본다. 그 카드가 글 아래인데 '위에 · 이미 띄운 카드'면 빼거나 자리 말만 '아래'로,
     // 그 카드가 없는데 '새로 띄웠어요 · 아래 카드 · 띄울게요'면 뺀다. 다른 거르기(카드를 띄웠다는 되풀이 문장 빼기 · customerText)보다 먼저 — 비면 도구가 쓴 한 줄 · 표의 줄
@@ -125,7 +128,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 이 차례에 없는 카드를 '아래 카드에서 …'라고 한 문장 — 앞 대화(기기가 보낸 기록의 카드 줄)에 그 종류 카드가 있으면 자리 말만 '위'로, 없으면 뺀다(history)
     // 서명 카드 없는 차례의 서명 약속은 아래 signPromiseKept 가 빼고 필요한 한 문장을 붙인다 — 그 문장은 그 규칙에 맡긴다(owned)
     if (reason !== "failed") final = cardSaidWhere(final, { cards: shownCards, say: turn.say, history: input.history, ...(signCard ? {} : { owned: signPromise }) });
-    if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message });
+    if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message, listTitles: false });
     // 내가 누르고 멈추는 것을 말하는 문장은 그 일을 하는 차례에만 — 카드를 냈거나 돌고 있는 일 · 기다리는 승인 요청이 있거나 이번 말이 부탁일 때(2026-12-11 점검 21차 20 · scripts/rule-self-conduct-only-when-asked.test.ts)
     if (reason !== "failed") final = dropUnaskedSelfConduct(final, { acted: turn.cards > 0 || workOnScreen(input.state), message: input.message });
     // 지금 이야기하는 사업이 아닌 저장된 사업에 잇는 문장은 뺀다 — 상태 덩어리의 표시 줄이 있을 때만(2026-12-11 점검 22차 20 · scripts/rule-saved-business-not-current.test.ts)
@@ -139,6 +142,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (reason !== "failed") final = signPromiseKept(final, signCard, Boolean(context.integrations));
     // 차례 끝 보장(도구의 settle)이 준 고치기 — 화면에 없는 계획서 카드를 가리키는 문장 빼기(lib/talk/plan-optional.ts · scripts/rule-plan-card-this-turn.test.ts). 코드가 카드를 낸 뒤의 '앞에서 띄웠다'는 위 cardSaidWhere 한 곳
     if (reason !== "failed") for (const fix of settled) final = fix(final);
+    // 목록 이름 줄 나누기('2. 이름: 부제: 설명' → 이름 줄 · 설명 줄)는 모든 문장 거름 뒤 — 거름이 이름 줄과 설명 줄을 따로 보지 않게(2026-12-20 · lib/talk/list-items.ts)
+    if (reason !== "failed") final = listTitleSeparator(final);
     // 한 차례에 같은 내용은 한 번 — 모든 고치기 뒤 마지막(도구 앞뒤 · 여러 걸음 · 한 말풍선 안 · 코드가 붙인 줄까지). 같은 내용은 나중 자리에 더 자세한 글로, 같은 것의 '할게요' 뒤 '했어요'면 '할게요'를 뺀다.
     // 흐르는 동안 앞 말풍선에 보였던 글도 이 확정 답이 화면 말 · 기록을 바꾼다(2026-12-13 운영 '띄울게요' → '정리했어요' · 위생교육 두 번 — lib/talk/repeat-blocks.ts · scripts/rule-one-turn-no-repeat.test.ts)
     if (reason !== "failed") final = dropRepeatedSentences(final, { cardTitles: shownCards.flatMap((card) => { const title = (card as { title?: unknown }).title; return typeof title === "string" ? [title] : []; }) });

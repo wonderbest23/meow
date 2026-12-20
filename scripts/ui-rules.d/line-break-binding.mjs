@@ -21,9 +21,11 @@
  *   소스 쪽: scripts/rule-line-break-binding.test.ts
  */
 import { readFileSync } from "node:fs";
+import { appValues } from "../ui-rules-app-value.mjs";
 const BREAKS = JSON.parse(readFileSync(new URL("../../data/talk/line-breaks.json", import.meta.url), "utf8"));
 /** 줄 이름 끝 무리 + 작은 표 한 줄 폭(lib/talk/line-breaks.ts TAG_LINE_EM) */
-const TAG_LINE_EM = Number(/export const TAG_LINE_EM = ([\d.]+);/.exec(readFileSync(new URL("../../lib/talk/line-breaks.ts", import.meta.url), "utf8"))?.[1]);
+//   앱이 내보낸 값 그대로(글로 읽지 않는다 — scripts/ui-rules-app-value.mjs · scripts/rule-key-values.test.ts 9). 못 읽으면 NaN → 아래 '검사 못 함'
+export const TAG_LINE_EM = (() => { try { return Number(appValues("lib/talk/line-breaks.ts", ["TAG_LINE_EM"]).TAG_LINE_EM); } catch { return NaN; } })();
 
 export default async function lineBreakBinding({ page, BASE, width, violations }) {
   const bad = (text) => violations.push(`${width}px · 줄바꿈 묶기 · ${text}`);

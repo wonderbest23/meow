@@ -2,6 +2,7 @@ import raw from "../../data/talk/business-line.json";
 import services from "../../data/providers/services.json";
 import { BUSINESS_KINDS } from "../plan-builder/business-kinds";
 import { isIntentLine } from "./light-questions";
+import { editSentences } from "./sentences";
 
 /*
  * 사업과 상관없는 말에 답한 뒤 붙이는 '사업으로 잇는 한 줄' — 문장은 표(data/talk/business-line.json) 한 곳에서 코드가 만든다.
@@ -181,7 +182,6 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const [withHead = "", withTail = ""] = TABLE.withBusiness.split("{business}");
 const SHAPED_BODY = `${escape(withHead)}[가-힣0-9][가-힣0-9 ]{0,${TABLE.businessMax * 2}}?${escape(withTail)}|${escape(TABLE.noBusiness)}`;
 const SHAPED = new RegExp(`(?<=^|[\\s.!?])(?:${SHAPED_BODY})`, "g");
-const splitSentences = (text: string) => text.trim().split(/(?<=[.!?。])\s+/).filter(Boolean);
 /** 권유 문장 — 그 줄과 같은 문단에 덧붙은 '…하시면 … 드릴 수 있어요 / 드릴게요 / 말씀해 주세요' */
 const OFFER = /(?:시면|면)\s[^.!?]*(?:드릴\s?수\s?있어요|드릴게요|드려요|말씀해\s?주세요)[.!]?$/;
 
@@ -206,26 +206,47 @@ export function businessLineTail(text: string, line: string, message = ""): stri
   if (message && businessTurn(message)) return dropSteerLine(text, line);
   if (line) text = text.replace(SHAPED, () => line);
   if (!line || !squash(text).includes(squash(line))) return text;
-  const paragraphs = text.split(/\n[ \t]*\n/).map((paragraph) => {
-    const lines = paragraph.split("\n").map((row) => {
-      if (!squash(row).includes(squash(line))) return row;
-      const lead = row.match(/^\s*/)?.[0] ?? "";
-      // 그 문장을 뺀다 — 그 문장이 든 줄의 다른 권유 문장도(같은 뜻 두 줄 · 만들 것 목록)
-      const kept = splitSentences(row.split(line).join(" ")).filter((sentence) => !OFFER.test(sentence)).join(" ");
-      return kept ? `${lead}${kept}` : null;
-    }).filter((row): row is string => row !== null);
-    return lines.join("\n");
-  }).filter((paragraph) => paragraph.trim());
-  return [...paragraphs, line].join("\n\n");
+  text = unwrapSteer(text, loose(line));
+  // 그 문장이 든 줄의 다른 권유 문장을 먼저 던다(같은 뜻 두 줄 · 만들 것 목록) — 덜기라 목록 항목은 머리 문장이 기준(lib/talk/sentences.ts)
+  const hit = new RegExp(loose(line));
+  const withoutOffers = editSentences(text, (sentences) => {
+    if (!hit.test(sentences.join(" "))) return sentences;
+    return sentences.map((sentence) => (!hit.test(sentence) && OFFER.test(sentence) ? "" : sentence));
+  });
+  // 그 문장은 옮긴다 — 항목의 다른 문장은 남고, 그 문장뿐인 항목만 빠지고 뒤 번호가 이어진다(items: "move")
+  const rest = withoutSteer(withoutOffers, new RegExp(loose(line), "g"));
+  return [rest, line].filter((part) => part.trim()).join("\n\n");
 }
-/** 잇는 줄 빼기 — 그 문장 · 표의 꼴로 쓴 줄을 앞 빈칸째 빼고, 빈 줄 · 빈 문단은 지운다. 다른 글은 그대로 */
+/** 글자 사이 빈칸은 있어도 없어도 — 그 문장 · 표의 꼴을 찾는 꼴 */
+const loose = (sentence: string) => sentence.replace(/\s+/g, "").split("").map((char) => escape(char)).join("\\s*");
+/**
+ * 잇는 줄 빼기 — 문장 안의 그 줄(pattern)을 지우고, 다 지워진 문장은 뺀다. 목록 항목은 그 줄을 덜어도 다른 문장이 남으면 항목이 남고,
+ * 그 줄뿐인 항목만 빠지며 같은 목록의 뒤 번호가 이어진다(lib/talk/sentences.ts editSentences — 그 줄은 내용이 아니라 덧붙은 말이라 items: "move"). 다른 글은 그대로
+ */
+/**
+ * 잇는 줄을 싼 꾸밈표를 벗긴다 — 짝 꾸밈(** · * · __ · _ · ~~) · 괄호 · 따옴표 · 줄 앞 인용표 '>' · 곁의 그림 글자. 그 줄은 덧붙은 말이라 꾸밈도 그 줄의 것이다.
+ * 벗긴 뒤에야 문장 끝(마침표 뒤 빈칸)이 보여 한 줄에 붙은 번호 항목도 제대로 갈린다(2026-12-20 PR #961 3차 깨 보기: '2. ** **' · '- 😊' · '2. ( )' · '1. 2.')
+ */
+const PICTO = "[\\p{Extended_Pictographic}\\uFE0F\\u200D]+";
+function unwrapSteer(text: string, source: string): string {
+  const line = `(${source})`;
+  const wrapped = new RegExp([`(?:\\*{1,3}|_{1,3}|~~)[ \\t]*${line}[ \\t]*(?:\\*{1,3}|_{1,3}|~~)`, `[(（\\[][ \\t]*${line}[ \\t]*[)）\\]]`, `(?:"|'|“|‘|「|『)[ \\t]*${line}[ \\t]*(?:"|'|”|’|」|』)`, `(?<=^|\\n)[ \\t]*>[ \\t]*${line}`, `${PICTO}[ \\t]*${line}`, `${line}[ \\t]*${PICTO}`].join("|"), "gu");
+  for (let before = ""; before !== text;) { before = text; text = text.replace(wrapped, (...match) => (match.slice(1, 7).find((group) => typeof group === "string") as string | undefined) ?? match[0]); }
+  return text;
+}
+function withoutSteer(text: string, pattern: RegExp): string {
+  return editSentences(text, (sentences) => sentences.map((sentence) => {
+    pattern.lastIndex = 0;
+    if (!pattern.test(sentence)) return sentence;
+    pattern.lastIndex = 0;
+    // 글자 · 숫자가 남지 않은 문장은 문장째(꾸밈표는 unwrapSteer 가 먼저 벗긴다 — 남은 꾸밈 조각도 항목에 남지 않게)
+    const left = sentence.replace(pattern, " ").replace(/\s+/g, " ").trim();
+    return /[\p{L}\p{N}]/u.test(left) ? left : "";
+  }), { items: "move" });
+}
+/** 잇는 줄 빼기(사업 질문 차례) — 그 문장 · 표의 꼴로 쓴 줄을 뺀다. 다른 글은 그대로 */
 function dropSteerLine(text: string, line: string): string {
-  const pattern = new RegExp(`[ \\t]*(?:${[...(line ? [escape(line)] : []), SHAPED_BODY].join("|")})`, "g");
+  const source = `(?:${[...(line ? [loose(line)] : []), SHAPED_BODY].join("|")})`, pattern = new RegExp(source, "g");
   if (!pattern.test(text)) return text;
-  pattern.lastIndex = 0;
-  const paragraphs = text.split(/\n[ \t]*\n/).map((paragraph) => paragraph.split("\n").map((row) => {
-    const kept = row.replace(pattern, "");
-    return kept === row ? row : kept.trim() ? kept.replace(/^[ \t]+|[ \t]+$/g, "") : null;
-  }).filter((row): row is string => row !== null).join("\n")).filter((paragraph) => paragraph.trim());
-  return paragraphs.join("\n\n");
+  return withoutSteer(unwrapSteer(text, source), pattern);
 }

@@ -2,11 +2,10 @@ import type { BrainwaveNode } from "../../components/brainwave-page";
 import type { DailyUsageStore } from "../daily-usage";
 import { anthropicConfigFrom } from "../llm/config";
 import { completeJson, type LLMConfig } from "../llm/complete";
-import { loadBrainwavePageServer } from "../landing/brainwave/load";
 import type { LandingDraft, LandingLeadRecord, LandingSiteRecord } from "../landing/domain";
 import { findLandingLeadForSite, getLandingForProject, setLandingLeadHandled } from "../landing/repository";
-import { composeDraft, takeDraftSlots, type CompleteReply } from "./compose";
-import { CS_REPLY_LIMITS, CS_REPLY_MODEL, CS_REPLY_NOTICE_VERSIONS, CS_REPLY_OWNER_CONSENT_VERSION, CS_REPLY_USAGE_KIND, csReplyEnabled } from "./config";
+import { composeDraft, defaultFactsTree, readFactsTree, takeDraftSlots, type CompleteReply } from "./compose";
+import { CS_REPLY_BASIS, CS_REPLY_LIMITS, CS_REPLY_MODEL, CS_REPLY_OWNER_CONSENT_VERSION, CS_REPLY_USAGE_KIND, csReplyEnabled, replyAllowed, type ReplyBasis } from "./config";
 import type { ReplyReason } from "./copy";
 import { publishedConfig } from "./facts";
 import { replyShapeOk } from "./gate";
@@ -35,6 +34,8 @@ export type ReplyDeps = {
   lead?: (siteId: string, leadId: string) => Promise<LandingLeadRecord | null>;
   tree?: (config: LandingDraft) => Promise<BrainwaveNode | null>;
   markHandled?: (projectId: string, ownerHash: string, leadId: string) => Promise<{ handledAt: string | null } | null | "unsupported">;
+  /** 지금 손님 쪽 방식(시험이 바꿔 볼 때만 준다. 없으면 lib/cs-reply/config.ts CS_REPLY_BASIS) */
+  basis?: ReplyBasis;
 };
 
 export type ReplyState =
@@ -65,7 +66,7 @@ export const completeReplyWithAnthropic: CompleteReply = async ({ system, user }
 const defaults = {
   site: getLandingForProject,
   lead: findLandingLeadForSite,
-  tree: async (config: LandingDraft) => { const page = config.pageData?.brainwave?.page; return page ? (await loadBrainwavePageServer(page))?.root ?? null : null; },
+  tree: defaultFactsTree,
   markHandled: (projectId: string, ownerHash: string, leadId: string) => setLandingLeadHandled(projectId, ownerHash, leadId, true),
 };
 
@@ -80,6 +81,7 @@ function resolve(deps: ReplyDeps) {
     lead: deps.lead ?? defaults.lead,
     tree: deps.tree ?? defaults.tree,
     markHandled: deps.markHandled ?? defaults.markHandled,
+    basis: deps.basis ?? CS_REPLY_BASIS,
   };
 }
 
@@ -101,9 +103,10 @@ const attemptsLeft = (row: ReplyRow) => Math.max(0, CS_REPLY_LIMITS.attemptsPerL
 const regenLeft = (row: ReplyRow) => Math.min(Math.max(0, CS_REPLY_LIMITS.regenPerLead - row.regenerations), attemptsLeft(row));
 const leaseLive = (row: ReplyRow, now: number) => Boolean(row.leaseUntil && Date.parse(row.leaseUntil) > now);
 
-export function replyStateOf(row: ReplyRow, now: number): ReplyState {
+export function replyStateOf(row: ReplyRow, now: number, basis: ReplyBasis = CS_REPLY_BASIS): ReplyState {
   if (row.aiChoice === "refused" || row.status === "refused") return { kind: "refused" };
-  if (!CS_REPLY_NOTICE_VERSIONS.includes(row.noticeVersion)) return { kind: "none" };
+  // 손님이 본 안내의 방식 · 고름이 지금 방식에서 AI 로 보내도 되는 것이어야(동의 방식이면 동의 안내에서 '동의'를 고른 기록만) — 아니면 기록이 없는 것과 같다
+  if (!replyAllowed(row, basis)) return { kind: "none" };
   if (row.status === "skipped") return { kind: "skipped", why: row.errorCode === "no_message" ? "no_message" : "sensitive" };
   if (row.status === "drafting" && leaseLive(row, now)) return { kind: "drafting" };
   if (row.draft && (row.status === "ready" || row.status === "drafting" || row.status === "failed"))
@@ -135,7 +138,7 @@ export async function leadReplyState(projectId: string, ownerHash: string, leadI
   const lead = await ownedLead(site, leadId, r);
   if ((await r.store.readSite(site.id))?.enabled !== true) return { kind: "off" };
   const row = await r.store.readReply(lead.id, site.id);
-  return row ? replyStateOf(row, r.now()) : { kind: "none" };
+  return row ? replyStateOf(row, r.now(), r.basis) : { kind: "none" };
 }
 
 export async function draftLeadReply(projectId: string, ownerHash: string, leadId: string, options: { regenerate?: boolean } = {}, deps: ReplyDeps = {}): Promise<ReplyState> {
@@ -147,7 +150,7 @@ export async function draftLeadReply(projectId: string, ownerHash: string, leadI
   const row = await r.store.readReply(lead.id, site.id);
   if (!row) return { kind: "none" };
   const now = r.now();
-  const state = replyStateOf(row, now);
+  const state = replyStateOf(row, now, r.basis);
   const mayWrite = state.kind === "pending" || (regenerate && (state.kind === "ready" || state.kind === "failed") && state.regenLeft > 0);
   if (!mayWrite) return state;
   const config = publishedConfig(site);
@@ -156,7 +159,7 @@ export async function draftLeadReply(projectId: string, ownerHash: string, leadI
   const skip = !message.trim() ? "no_message" : sensitiveKind(message) ? "sensitive" : null;
   if (skip) {
     const saved = await r.store.update(row, { status: "skipped", errorCode: skip, leaseUntil: null }, now);
-    return saved ? replyStateOf(saved, now) : { kind: "skipped", why: skip };
+    return saved ? replyStateOf(saved, now, r.basis) : { kind: "skipped", why: skip };
   }
 
   // 하루 한도 — 톡톡과 같은 자리(lib/cs-reply/compose.ts). 못 잡으면 부르지 않는다
@@ -166,25 +169,37 @@ export async function draftLeadReply(projectId: string, ownerHash: string, leadI
     return state.kind === "pending" ? { kind: "failed", regenLeft: regenLeft(row) } : state;
   }
 
-  // 겹침 막기 — 먼저 잡은 요청만 AI 를 부른다
-  const claimed = await r.store.update(row, { status: "drafting", leaseUntil: new Date(now + CS_REPLY_LIMITS.leaseMs).toISOString(), attempts: row.attempts + 1, regenerations: row.regenerations + (state.kind === "pending" ? 0 : 1) }, now);
+  const giveBack = () => slots.release();
+
+  // 겹침 막기 — 먼저 잡은 요청만 AI 를 부른다. 저장이 던져도 잡은 자리는 돌려준다(돈이 들기 전)
+  const claimed = await r.store.update(row, { status: "drafting", leaseUntil: new Date(now + CS_REPLY_LIMITS.leaseMs).toISOString(), attempts: row.attempts + 1, regenerations: row.regenerations + (state.kind === "pending" ? 0 : 1) }, now)
+    .catch(async (error: unknown) => { await giveBack(); throw error; });
   if (!claimed) {
-    await slots.release();
+    await giveBack();
     const fresh = await r.store.readReply(lead.id, site.id);
-    return fresh ? replyStateOf(fresh, r.now()) : { kind: "drafting" };
+    return fresh ? replyStateOf(fresh, r.now(), r.basis) : { kind: "drafting" };
   }
 
-  const tree = await r.tree(config).catch(() => null);
+  // 근거를 못 만들면(홈페이지 나무를 못 읽음) 쓰지 않는다 — 숨긴 섹션의 글이 섞일 수 있다(닫힌 쪽 · lib/cs-reply/compose.ts readFactsTree).
+  // AI 를 부르지 않았으니 자리 · 횟수는 돌려주고, 다시 쓰기로 다시 할 수 있는 실패로 둔다(옛 초안이 있으면 그대로)
+  const read = await readFactsTree(() => r.tree(config));
+  if (!read.ok) {
+    await giveBack();
+    const saved = await r.store.update(claimed, { status: claimed.draft ? "ready" : "failed", errorCode: "facts_unavailable", leaseUntil: null, attempts: row.attempts, regenerations: row.regenerations }, r.now());
+    console.warn("[cs-reply]", JSON.stringify({ event: "draft_failed", code: "facts_unavailable" }));
+    return saved ? replyStateOf(saved, r.now(), r.basis) : { kind: "failed", regenLeft: regenLeft(row) };
+  }
   // 여기부터는 돈이 든다 — 한도 자리를 돌려주지 않는다
-  const gated = await composeDraft({ config, tree, message, name: lead.name, ownerHash, complete: r.complete });
+  // 이름 · 전화 · 메일 칸 값은 글 속 어디에 다시 적혀 있어도 가린다(칸 자체는 AI 에 보내지 않는다 — 규칙 시험 6h)
+  const gated = await composeDraft({ config, tree: read.tree, message, fields: { name: lead.name, phone: lead.phone, email: lead.email }, ownerHash, complete: r.complete });
   const finished = r.now();
   if (!gated.ok) {
     const saved = await r.store.update(claimed, { status: claimed.draft ? "ready" : "failed", errorCode: gated.code, leaseUntil: null }, finished);
     console.warn("[cs-reply]", JSON.stringify({ event: "draft_failed", code: gated.code }));
-    return saved ? replyStateOf(saved, finished) : { kind: "failed", regenLeft: regenLeft(claimed) };
+    return saved ? replyStateOf(saved, finished, r.basis) : { kind: "failed", regenLeft: regenLeft(claimed) };
   }
   const saved = await r.store.update(claimed, { status: "ready", draft: gated.draft, need: gated.need, reasons: gated.reasons, unknown: gated.unknown, model: CS_REPLY_MODEL, errorCode: null, draftedAt: new Date(finished).toISOString(), leaseUntil: null }, finished);
-  return saved ? replyStateOf(saved, finished) : { kind: "drafting" };
+  return saved ? replyStateOf(saved, finished, r.basis) : { kind: "drafting" };
 }
 
 /** [문자로 보내기] · [메일로 보내기]를 누른 기록 — 보낸 글은 적지 않는다. 문의를 '처리 완료'로 표시한다 */

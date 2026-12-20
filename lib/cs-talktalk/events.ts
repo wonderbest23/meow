@@ -1,5 +1,6 @@
 import { normalizeText } from "../cs-reply/mask";
 import { sensitiveKind } from "../cs-reply/sensitive";
+import { cutChars } from "../cs-reply/text";
 import { TALKTALK_LIMITS, TALKTALK_REFUSE_CODE } from "./config";
 import { REFUSAL_WORDS, TALK_CUSTOMER, TALK_UI, fillTalk } from "./copy";
 
@@ -36,21 +37,8 @@ const objectOf = (value: unknown): Record<string, unknown> => (value && typeof v
 /** 짝 없는 UTF-16 반쪽 글자 — 데이터베이스(jsonb)가 거부한다 */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 
-/**
- * 글자(코드 포인트) 단위로 앞에서 max 글자 — 이모지 같은 짝 글자를 반으로 가르지 않는다.
- * lib/cs-* 에서 손님 글을 글자 수로 자르는 곳은 모두 이 함수 하나(scripts/rule-talktalk.test.ts 32).
- */
-export function cutChars(text: string, max: number): string {
-  if (text.length <= max) return text;
-  let out = "";
-  let count = 0;
-  for (const char of text) {
-    if (count >= max) break;
-    out += char;
-    count++;
-  }
-  return out;
-}
+/** 글자(코드 포인트) 단위 자르기 — lib/cs-* 전체가 lib/cs-reply/text.ts 의 함수 하나를 쓴다(rule-talktalk 32 · rule-inquiry-flow F8) */
+export { cutChars };
 
 /** 받은 글의 정리(자르지 않는다) — 줄바꿈 모양 · 제어 문자 · 반쪽 글자 · 빈 줄 셋 이상 · 앞뒤 빈칸. 판정은 이 글로 한다 */
 export function talkClean(text: string): string {

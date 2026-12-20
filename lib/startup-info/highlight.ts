@@ -9,6 +9,7 @@
  * 화면: app/plan/explore/StartupInfoSection.tsx(<mark> · --app-marker). 규칙 시험: scripts/rule-startup-highlight.test.ts
  * 2026-12-19 — 카드 요약은 혜택 낱말도 칠한다(summaryParts). 글에서 금액을 뽑아 따로 보여 주지는 않는다(틀린 금액을 낸다 — scripts/startup-info.test.ts H). 규칙 시험: scripts/rule-startup-useful.test.ts
  */
+import { NOT_CLAUSE, WON_END } from "../client/amount-highlight";
 import { BENEFIT_SOURCE } from "./benefits";
 
 export type KeyPart = { text: string; key: boolean };
@@ -19,12 +20,14 @@ const AFTER = "(?:\\s?(?:이내|이하|이상|내외|미만|안팎|한도))?";
  *  이어지는 조각마다 단위가 꼭 있어야 한다 — 숫자만 이어지는 글에서 되짚기가 불어나지 않게(긴 숫자열에도 바로 끝난다). */
 const NUM = "\\d[\\d,.]*";
 const UNIT = "[조억만천백]{1,2}";
-const MONEY = `(?:${NUM}\\s?${UNIT}\\s?(?:${NUM}\\s?${UNIT}\\s?){0,3}|\\d{1,3}(?:,\\d{3})+\\s?|\\d{4,}\\s?)원`;
+/* '원' 뒤는 금액 끝 꼴 한 곳(lib/client/amount-highlight.ts WON_END) — '7조 원상복구' · '3억 원칙'의 '원'은 낱말 첫 글자다(규칙 시험: scripts/rule-key-values.test.ts 8) */
+const MONEY = `(?:${NUM}\\s?${UNIT}\\s?(?:${NUM}\\s?${UNIT}\\s?){0,3}|\\d{1,3}(?:,\\d{3})+\\s?|\\d{4,}\\s?)${WON_END}`;
 const PERCENT = "\\d[\\d,.]*\\s?(?:%|퍼센트)";
 /** 수 + 세는 말 — 년은 한두 자리만(연도가 아니다) · '년도'는 연도 */
 const COUNT = "(?:\\d{1,2}\\s?년(?!도)|\\d[\\d,]*\\s?(?:개사|개팀|개소|개월|명|팀|회|곳))";
-/* 앞이 숫자 · 쉼표 · 점 · 따옴표 · '제'면 시작하지 않는다(연도 끝자리 · 날짜 · 차수) */
-const NOT_AFTER = "(?<![\\d,.'’제])";
+/* 앞이 숫자 · 따옴표이거나 숫자 뒤의 쉼표 · 점이면 시작하지 않는다(연도 끝자리 · 날짜 · 숫자 가운데 — '1,000원,2,000원'의 둘째는 금액 · PR #961 대조 3차). 낱말 첫머리 '제'에 붙은 차수 · 조항(제3회 · 제7조)도 아니다 — '제' 꼴은 금액 꼴 한 곳(lib/client/amount-highlight.ts NOT_CLAUSE).
+   '결제 · 공제'처럼 '제'로 끝나는 낱말 뒤의 금액은 칠한다(2026-12-20 PR #961 대조) */
+const NOT_AFTER = `(?<![\\d'’])(?<!\\d[,.])${NOT_CLAUSE}`;
 const KEY = new RegExp(`${NOT_AFTER}${BEFORE}(?:${MONEY}|${PERCENT}|${COUNT})${AFTER}`, "g");
 /** 글 → 칠한 조각 · 안 칠한 조각(이으면 원래 글, 빈 조각 없음) */
 export function keyParts(text: string): KeyPart[] {

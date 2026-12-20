@@ -10,10 +10,13 @@
  *   ⑥ 말풍선([data-talk-bubble])의 금액 · 비율 꼴(lib/client/amount-highlight.ts 와 같은 꼴)은 모두 굵은 자리 안, 굵은 자리 글은 그 꼴 그대로
  */
 import { readFileSync } from "node:fs";
+import { appValues } from "../ui-rules-app-value.mjs";
 
 const TABLE = JSON.parse(readFileSync(new URL("../../data/talk/card-text.json", import.meta.url), "utf8"));
 const LOOK = JSON.parse(readFileSync(new URL("../../lib/look/ours.json", import.meta.url), "utf8")).emphasis.vars;
-const AMOUNT = /const AMOUNT = \/(.+)\/g;/.exec(readFileSync(new URL("../../lib/client/amount-highlight.ts", import.meta.url), "utf8"))?.[1] ?? "";
+let amountError = "";
+/** 금액 꼴 — 앱(lib/client/amount-highlight.ts AMOUNT_SOURCE)이 내보낸 그대로(글로 읽지 않는다 — 2026-12-20 PR #961: 앱 쪽 모양이 바뀌자 글로 읽던 꼴이 비었다 · scripts/rule-key-values.test.ts 9) */
+export const AMOUNT = (() => { try { return appValues("lib/client/amount-highlight.ts", ["AMOUNT_SOURCE"]).AMOUNT_SOURCE; } catch (error) { amountError = String(error?.message ?? error).slice(0, 160); return ""; } })();
 const SCENES = Object.entries(TABLE.kinds).flatMap(([kind, list]) => list.map((scene) => { const [attr, value = ""] = scene.split(":"); return { kind, scene, selector: `[data-${attr}-fixture="${value}"]` }; }));
 const hexRgb = (hex) => { const h = hex.replace("#", ""); return `rgb(${[0, 2, 4].map((at) => parseInt(h.slice(at, at + 2), 16)).join(",")})`; };
 
@@ -84,6 +87,8 @@ function measure([scenes, table, limit, ink, amount, sheet]) {
 
 export default async function keyValues({ page, BASE, width, mobile, violations, sleep }) {
   if (!mobile || typeof page.waitForSelector !== "function") return;
+  // 금액 꼴이 비었거나 빈 글에 맞으면 말풍선 셈이 엉뚱해진다 — 검사 못 함으로 멈춘다
+  if (!AMOUNT || new RegExp(AMOUNT).test("")) { violations.push(`${width}px · 집중 값 굵게 · 검사 못 함: 금액 꼴을 못 읽음 ${amountError}`); return; }
   const ink = hexRgb(LOOK["--key-ink"]);
   const withRoles = Object.entries(TABLE.emphasis).filter(([kind, entry]) => kind in TABLE.kinds && entry.roles).map(([kind]) => kind);
   for (const at of [width, 320]) {

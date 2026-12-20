@@ -24,17 +24,39 @@ export function csReplyEnabled(env: Env = process.env): boolean {
  */
 export const CS_REPLY_MODEL = "claude-sonnet-5-5";
 
-/** 손님에게 보인 안내 문구 판. 문구를 바꾸면 새 판을 앞에 더한다 — 예전 판을 본 문의도 계속 초안을 쓸 수 있다 */
-export const CS_REPLY_NOTICE_VERSION = "2026-12-20";
-export const CS_REPLY_NOTICE_VERSIONS: readonly string[] = [CS_REPLY_NOTICE_VERSION];
-/** 사장님이 켤 때 본 안내 판(재위탁 동의 기록) */
-export const CS_REPLY_OWNER_CONSENT_VERSION = "2026-12-20";
-
 /*
  * 손님 쪽 근거 — 'notice': 처리방침 공개 + 문의 양식의 거부 칸(개인정보 보호법 28조의8 ① 3호 가목 · 계약 체결 전 요청 처리를 위한 위탁).
  * 전문가가 동의가 필요하다고 보면 'consent' 로 바꾼다 — 양식이 '동의(선택)' 칸으로 바뀌고 고르지 않으면 보내지 않는다.
+ * 바꾸면 그 전 '알림' 기록 · 이미 열려 있던 알림 화면의 제출은 AI 로 가지 않는다(판 글자가 방식을 담는다 — 아래 replyAllowed).
  */
-export const CS_REPLY_BASIS: "notice" | "consent" = "notice";
+export type ReplyBasis = "notice" | "consent";
+export const CS_REPLY_BASIS: ReplyBasis = "notice";
+
+/*
+ * 손님에게 보인 안내 문구 판 — 판 글자 하나에 방식(알림 · 동의) 하나. 손님 화면은 받은 판 글자를 그대로 돌려보내고, 서버는 판에서 방식을 읽는다.
+ * 문구를 바꾸면 그 방식의 새 판을 앞에 더한다 — 예전 판을 본 문의도 계속 초안을 쓸 수 있다.
+ */
+export const CS_REPLY_NOTICES: ReadonlyArray<{ version: string; basis: ReplyBasis }> = [
+  { version: "2026-12-20", basis: "notice" },
+  { version: "2026-12-20.consent", basis: "consent" },
+];
+export const noticeVersionFor = (basis: ReplyBasis): string => CS_REPLY_NOTICES.find((item) => item.basis === basis)!.version;
+export const noticeBasisOf = (version: string): ReplyBasis | null => CS_REPLY_NOTICES.find((item) => item.version === version)?.basis ?? null;
+/** 지금 방식의 판(공개 화면이 싣는 것) */
+export const CS_REPLY_NOTICE_VERSION = noticeVersionFor(CS_REPLY_BASIS);
+export const CS_REPLY_NOTICE_VERSIONS: readonly string[] = CS_REPLY_NOTICES.map((item) => item.version);
+/** 사장님이 켤 때 본 안내 판(재위탁 동의 기록) */
+export const CS_REPLY_OWNER_CONSENT_VERSION = "2026-12-20";
+
+/**
+ * 이 문의를 AI 에 보내도 되나 — 손님이 그때 본 안내의 방식(판에서 읽음)과 고른 것, 그리고 지금 방식으로.
+ *   기록이 스스로 맞아야 한다(판의 방식 = 적힌 고름) · 거부는 늘 안 됨 · 지금이 동의 방식이면 동의 안내에서 '동의'를 고른 기록만.
+ */
+export function replyAllowed(row: { noticeVersion: string; aiChoice: string }, basis: ReplyBasis = CS_REPLY_BASIS): boolean {
+  const seen = noticeBasisOf(row.noticeVersion);
+  if (!seen || row.aiChoice !== seen) return false;
+  return basis === "notice" || seen === "consent";
+}
 
 export const CS_REPLY_LIMITS = {
   /** 한 홈페이지가 하루에 쓰는 초안(다시 쓰기 포함) */

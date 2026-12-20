@@ -33,6 +33,9 @@ export const REPLY_UI = {
   sendSms: "문자로 보내기",
   sendMail: "메일로 보내기",
   regenerate: "다시 쓰기",
+  /** 고친 글이 있을 때 [다시 쓰기]를 누르면 — 같은 자리에 한 줄 확인 */
+  regenConfirm: "고친 글이 새 초안으로 바뀌어요.",
+  regenAnyway: "그래도 다시 쓰기",
   failed: "답 초안을 쓰지 못했어요.",
   retryFailed: "새 초안을 쓰지 못했어요. 지금 초안은 그대로예요.",
   limit: "오늘 쓸 수 있는 AI 답 초안을 다 썼어요. 내일 다시 쓸 수 있어요.",
