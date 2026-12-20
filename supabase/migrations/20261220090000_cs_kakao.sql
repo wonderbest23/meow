@@ -121,6 +121,9 @@ do $$ begin
     and coalesce(char_length(task_id), 0) <= 128
   );
 exception when duplicate_object then null; end $$;
+-- 받은 말(in · notice · auto · consent)은 늘 done — 보내는 중 · 갔는지 모름 · 안 감은 보낸 답(out)에만(대조 #966 2차 b12). 두 번 돌려도 같게 지우고 다시
+alter table public.kakao_messages drop constraint if exists kakao_messages_received_done_check;
+alter table public.kakao_messages add constraint kakao_messages_received_done_check check (dir = 'out' or state = 'done');
 
 create index if not exists kakao_threads_site_idx on public.kakao_threads (site_id, updated_at desc);
 create index if not exists kakao_threads_answered_idx on public.kakao_threads (answered_at) where answered_at is not null;

@@ -4,7 +4,7 @@ import { landingSiteNameById } from "../landing/repository";
 import { checkRateLimit } from "../rate-limit";
 import { KAKAO_LIMITS, csKakaoEnabled } from "./config";
 import { KAKAO_CUSTOMER } from "./copy";
-import { decideKakaoEvent, readKakaoEvent, skillResponse, type KakaoEvent, type SkillResponse } from "./events";
+import { decideKakaoEvent, isKakaoReplyRequest, readKakaoEvent, skillResponse, type SkillResponse } from "./events";
 import { kakaoNoticeText } from "./notice";
 import { defaultKakaoStore, type KakaoStore } from "./store";
 
@@ -19,7 +19,7 @@ import { defaultKakaoStore, type KakaoStore } from "./store";
  *   보낸 답 내주기(이벤트 블록 요청) — 그 답이 이때 '보냄'이 되고 대화는 답한 것으로(보내기 시작 뒤 손님 새 말이 없을 때). 이 요청에서 무엇이든 실패하면
  *     200 이 아닌 값(500)으로 답한다 — 200 + 안내 글이면 카카오가 그 글을 사장님 답으로 손님에게 보내고 돈이 나간다.
  *   한계: 안내는 응답 몸에 실은 때 '보냄'으로 친다 — 카카오가 그 응답을 손님에게 실제로 보였는지(5초를 넘겼는지)는 우리가 알 수 없다.
- *     그래서 동의는 그 안내의 단추로 온 값(extra)일 때만 잡는다 — 안내를 못 본 손님은 단추도 없다.
+ *     그래서 동의는 그 안내의 단추로 온 값(extra)일 때만 잡고, 단추를 다는 응답에는 늘 안내 글을 다시 싣는다(events.ts — 안내 없는 단추는 없다).
  */
 type Env = Record<string, string | undefined>;
 export type KakaoInboundDeps = {
@@ -62,43 +62,53 @@ export async function handleKakaoInbound(token: string, secret: string | null, b
   const env = deps.env ?? process.env;
   const hidden: KakaoInboundResult = { status: 404, body: null };
   if (!csKakaoEnabled(env) || !KAKAO_TOKEN_PATTERN.test(token)) return hidden;
-  // 몸 읽기는 저장과 상관없는 순수 코드 — 답 내주기 요청인지 먼저 안다(그 요청의 실패는 200 이 아니게)
-  const event = readKakaoEvent(body);
+  // 답 내주기 요청인지는 손님 글을 보지 않는 값싼 읽기로 먼저 안다(그 요청의 실패는 200 이 아니게). 손님 글 판정은 열쇠 · 헤더 확인 뒤에만
+  const replyRequest = isKakaoReplyRequest(body);
   try {
-    return await inboundAfterOpen(token, secret, event, deps, env);
+    return await inboundAfterOpen(token, secret, body, deps, env);
   } catch (error) {
-    if (event.kind === "reply") return { status: 500, body: null };
+    if (replyRequest) return { status: 500, body: null };
     throw error;
   }
 }
 
-async function inboundAfterOpen(token: string, secret: string | null, event: KakaoEvent, deps: KakaoInboundDeps, env: Env): Promise<KakaoInboundResult> {
+async function inboundAfterOpen(token: string, secret: string | null, body: unknown, deps: KakaoInboundDeps, env: Env): Promise<KakaoInboundResult> {
   const hidden: KakaoInboundResult = { status: 404, body: null };
   const store = deps.store ?? defaultKakaoStore();
   const connection = await store.connectionByToken(await kakaoTokenHash(token));
   if (!connection) return hidden;
   // 헤더 비밀 값 — 모양이 틀려도 해시를 재서 비교한다(틀린 까닭을 시간으로 가르지 않는다)
   if (!sameHash(await kakaoSecretHash(typeof secret === "string" ? secret.trim() : ""), connection.secretHash) || !KAKAO_TOKEN_PATTERN.test((secret ?? "").trim())) return hidden;
+  // 손님 글 판정(주소뿐 · 거절 · 민감)은 열쇠 · 헤더가 맞은 요청에서만 — 모두 글 길이에 비례하는 시간
+  const event = readKakaoEvent(body);
   if (event.kind === "ignore") return { status: 400, body: null };
+  const now = (deps.now ?? Date.now)();
+  const touch = async () => { if (!connection.lastEventAt || now - Date.parse(connection.lastEventAt) > KAKAO_LIMITS.touchEveryMs) await store.updateConnection(connection.id, { lastEventAt: iso(now) }, now).catch(() => null); };
+  // 관리자센터 봇 테스트 — 손님 대화를 만들지 않고 봇 번호도 잡지 않는다(테스트 봇 번호가 운영 봇 자리를 차지하지 않게 — 대조 #966 2차 a9). 연결됨 표시만
+  if (event.kind === "test") { await touch(); return { status: 200, body: skillResponse({ texts: [KAKAO_CUSTOMER.builderTest], buttons: false }) }; }
   // 처음 받은 봇만 — 다른 봇이 같은 주소 · 값을 쓰면 받지 않는다(번호는 끝의 '!'를 뗀 꼴 — events.ts)
   if (!(await store.claimBot(connection.id, event.bot))) return hidden;
-
-  const now = (deps.now ?? Date.now)();
-  if (!connection.lastEventAt || now - Date.parse(connection.lastEventAt) > KAKAO_LIMITS.touchEveryMs) await store.updateConnection(connection.id, { lastEventAt: iso(now) }, now).catch(() => null);
-
-  // 관리자센터 봇 테스트 — 손님 대화를 만들지 않는다
-  if (event.kind === "test") return { status: 200, body: skillResponse({ texts: [KAKAO_CUSTOMER.builderTest], buttons: false }) };
+  await touch();
 
   // 사장님이 보낸 답 다시 내주기 — 이벤트 블록이 우리 스킬을 부름. 같은 손님 대화의 보낸 답 · 내주는 시간 안의 것만(손님 말로 적지 않는다)
   if (event.kind === "reply") {
     const thread = await store.threadByUser(connection.id, event.user);
     const message = thread ? await store.messageById(thread.id, event.replyId) : null;
     if (!thread || !message || message.dir !== "out" || message.state === "failed" || now - Date.parse(message.createdAt) > KAKAO_LIMITS.replyServeMs) return hidden;
-    // 카카오가 그 답을 그리러 왔다 — 보내는 중 · 갔는지 모름이던 줄은 이때 보냄(조건부 — 처음 한 번만 대화를 고친다)
-    if (await store.setMessageState(message.id, thread.id, "done", ["sending", "unknown"])) {
-      const later = (await store.listMessages(thread.id)).some((item) => item.dir === "in" && item.seq > message.seq);
+    // 카카오가 그 답을 그리러 왔다 — 보내는 중 · 갔는지 모름이던 줄은 이때 보냄(조건부 — 처음 한 번만 대화를 고친다).
+    //   순서(대조 #966 2차 a5 · b1): 말 목록 읽기 → 상태 바꾸기 → 대화 고치기. 대화 고치기가 실패하면 상태를 옛 상태로 되돌리고(조건부) 던진다 —
+    //   500 을 준 줄은 보냄이 아니고, 카카오가 다시 부르면 그때 제대로 보냄 · 답함이 된다.
+    if (message.state !== "done") {
       // 보내기를 시작한 뒤 손님 새 말이 있으면 답한 것으로 적지 않는다(톡톡과 같은 기준)
-      await store.patchOwner(thread.id, connection.siteId, later ? { lastOutAt: iso(now) } : { lastOutAt: iso(now), answeredAt: iso(now) }, now);
+      const later = (await store.listMessages(thread.id)).some((item) => item.dir === "in" && item.seq > message.seq);
+      if (await store.setMessageState(message.id, thread.id, "done", ["sending", "unknown"])) {
+        try {
+          await store.patchOwner(thread.id, connection.siteId, later ? { lastOutAt: iso(now) } : { lastOutAt: iso(now), answeredAt: iso(now) }, now);
+        } catch (error) {
+          await store.setMessageState(message.id, thread.id, message.state, ["done"]).catch(() => false);
+          throw error;
+        }
+      }
     }
     return { status: 200, body: skillResponse({ texts: [message.text], buttons: false }) };
   }
@@ -107,8 +117,9 @@ async function inboundAfterOpen(token: string, secret: string | null, event: Kak
   const existing = await store.threadByUser(connection.id, event.user);
   // AI 답 초안이 켜진 홈페이지일 때만 안내를 보낸다(안내가 없으면 동의 단추도 없고, 그 손님 말은 AI 에 가지 않는다)
   const aiOn = csReplyEnabled(env) && (await (deps.replyStore ?? defaultReplyStore()).readSite(connection.siteId).catch(() => null))?.enabled === true;
-  const needsNotice = aiOn && !existing?.noticeAt && (existing?.aiChoice ?? "none") === "none" && event.choice === null;
-  const notice = needsNotice ? kakaoNoticeText((await (deps.siteName ?? landingSiteNameById)(connection.siteId).catch(() => null)) ?? "") : "";
+  // 고르기 전이고 AI 답 초안이 켜진 홈페이지면 안내 글을 늘 만든다 — 단추를 다는 응답에는 안내 글이 함께 간다(events.ts)
+  const choosing = aiOn && (existing?.aiChoice ?? "none") === "none";
+  const notice = choosing ? kakaoNoticeText((await (deps.siteName ?? landingSiteNameById)(connection.siteId).catch(() => null)) ?? "") : "";
   const facts = existing ? { noticeAt: existing.noticeAt, aiChoice: existing.aiChoice, consentAt: existing.consentAt, lastOutAt: existing.lastOutAt } : null;
   const decision = decideKakaoEvent(event, facts, { aiOn, now: iso(now), notice });
   // 빈 발화 · 안내할 것 없음 — 대화를 만들지도 적지도 않는다

@@ -14,7 +14,7 @@ import type { AiChoice, InboundPatch, MessageDir, MessageState } from "./events"
  *   안내 · 동의 · 거절은 조건부 update(claimNotice · claimConsent · claimRefusal)로만 바꾼다 — 거의 동시에 온 일 둘 중 하나만 싣는다.
  *   보낸 답은 보내기 전에 '보내는 중'으로 먼저 적고(send_id = 사장님의 한 누름) 카카오가 접수하면 task_id 를 남긴다. 이벤트 블록이 우리 스킬로 그 답을 그리러 오면 '보냄',
  *   결과를 모르면 '갔는지 모름', 확실히 안 갔으면 지운다(지우기가 실패하면 '안 감' failed — 화면 · 차례 · 보관에서 없는 것과 같다).
- * 홈페이지가 지워지거나 연결을 끊으면 함께 지워진다(외래 키 cascade). 받는 쪽은 초안 칸을 건드리지 않고 rev 도 올리지 않는다.
+ * 홈페이지가 지워지거나 연결을 끊으면 함께 지워진다(외래 키 cascade). 받는 쪽은 초안 칸을 건드리지 않고 rev 도 올리지 않는다 — 거절을 잡을 때만 초안 칸을 비운다.
  * 데이터베이스가 없는 미리보기 · 시험은 같은 모양의 메모리 저장을 쓴다.
  */
 export type KeyState = "none" | "ok" | "invalid";
@@ -84,6 +84,9 @@ const newThread = (id: string, connectionId: string, siteId: string, user: strin
   draftStatus: "none", draft: null, need: "none", reasons: [], unknown: [], model: null, draftUpTo: null, attempts: 0, regenerations: 0, leaseUntil: null, errorCode: null, draftedAt: null,
   sentAt: null, sentEdited: null, rev: 0, createdAt: iso(now), updatedAt: iso(now),
 });
+/** 거절을 잡을 때 비우는 초안 칸 — 거절한 대화에 AI 가 쓴 옛 초안을 남기지 않는다(메모리 · 데이터베이스 같은 값 — 대조 #966 2차 a8). rev 는 그대로(받는 쪽은 rev 를 올리지 않는다) */
+const REFUSED_DRAFT_MEMORY = { draftStatus: "none", draft: null, need: "none", reasons: [], unknown: [], model: null, errorCode: null } as const satisfies DraftPatch;
+const REFUSED_DRAFT_COLUMNS = { draft_status: "none", draft: null, need: "none", reasons: [], unknown: [], model: null, error_code: null } as const;
 const lastActivity = (thread: KakaoThread) => [thread.lastInAt, thread.lastOutAt].filter((value): value is string => Boolean(value)).sort().at(-1) ?? thread.createdAt;
 
 /* ---------- 메모리 저장(미리보기 · 시험) ---------- */
@@ -149,7 +152,7 @@ export function memoryKakaoStore(memory: Memory = emptyKakaoMemory()): KakaoStor
       return setThread(threadId, (current) => (!current.noticeAt || current.aiChoice !== "none" ? null : { ...current, aiChoice: "consented", consentAt: iso(now), choiceAt: iso(now), updatedAt: iso(now) }));
     },
     async claimRefusal(threadId, now) {
-      return setThread(threadId, (current) => (current.aiChoice === "refused" ? null : { ...current, aiChoice: "refused", choiceAt: iso(now), updatedAt: iso(now) }));
+      return setThread(threadId, (current) => (current.aiChoice === "refused" ? null : { ...current, aiChoice: "refused", choiceAt: iso(now), ...REFUSED_DRAFT_MEMORY, updatedAt: iso(now) }));
     },
     async patchOwner(threadId, siteId, patch, now) {
       const current = memory.threads.get(threadId);
@@ -287,7 +290,7 @@ export function databaseKakaoStore(db: SupabaseClient): KakaoStore {
       return changed(db.from("kakao_threads").update({ ai_choice: "consented", consent_at: iso(now), choice_at: iso(now), updated_at: iso(now) }).eq("id", threadId).not("notice_at", "is", null).eq("ai_choice", "none").select("id"));
     },
     async claimRefusal(threadId, now) {
-      return changed(db.from("kakao_threads").update({ ai_choice: "refused", choice_at: iso(now), updated_at: iso(now) }).eq("id", threadId).neq("ai_choice", "refused").select("id"));
+      return changed(db.from("kakao_threads").update({ ai_choice: "refused", choice_at: iso(now), ...REFUSED_DRAFT_COLUMNS, updated_at: iso(now) }).eq("id", threadId).neq("ai_choice", "refused").select("id"));
     },
     async patchOwner(threadId, siteId, patch, now) {
       const { data, error } = await db.from("kakao_threads").update({ ...columns(patch, OWNER), updated_at: iso(now) }).eq("id", threadId).eq("site_id", siteId).select("*");

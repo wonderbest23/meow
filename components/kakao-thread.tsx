@@ -15,7 +15,7 @@ import styles from "./talktalk-thread.module.css";
  *   대화를 열면 말들을 읽고, 이번 차례 초안이 아직이면 한 번 쓴다(손님이 [14세 이상 · AI 동의]를 누른 대화 · 사장님이 연 대화만 AI 에 간다 — AI 국외 이전 동의 문을 지난다).
  *   답 칸은 늘 있다 — 초안이 오면 채워 두고(사장님이 이미 쓴 글은 덮지 않는다), 없으면 사장님이 직접 쓴다.
  *   [카카오로 보내기]를 누를 때만 손님에게 간다(고친 그대로 · 1건 15원). 단추를 잠그는 때: 보내기 키가 없거나 틀림(그 한 줄 + [키 넣으러 가기]) ·
- *   채널 친구가 아닌 손님(카카오가 보내지 않는다 — 다른 길 한 줄: 문자 · 전화 · 1:1 채팅).
+ *   채널 친구가 아닌 손님(카카오가 보내지 않는다 — 다른 길 한 줄: 상담 연결 뒤 1:1 채팅).
  *   누름마다 번호(sendId)를 붙인다 — 끊겨 같은 글로 다시 누르면 같은 번호라 서버가 두 번 보내지 않는다(톡톡 대화 칸과 같은 규칙).
  *   카카오가 접수한 답은 손님 채팅방에 닿을 때까지(이벤트 블록이 우리 스킬로 그 답을 그리러 올 때까지) '보내는 중' — 그동안 잠깐씩 다시 읽는다(2분 안).
  *   같은 글을 다시 눌러 서버가 보내지 않았으면(notSent repeat) '다시 보내지 않았어요' 한 줄.
@@ -29,6 +29,8 @@ type Props = {
   onHandled?: (threadId: string, answeredAt: string | null) => void;
   /** 화면 규칙 장면 — 길을 부르지 않고 이 대화를 그린다 */
   fixture?: KakaoThreadView;
+  /** 화면 규칙 장면 — 처음부터 보이는 한 줄(보낸 뒤 접수 한 줄 등) */
+  fixtureNote?: string;
 };
 
 const clock = (iso: string) => {
@@ -50,12 +52,12 @@ function statusOf(state: KakaoReplyState): string {
   }
 }
 
-export function KakaoThread({ projectId, threadId, keyHref, onHandled, fixture }: Props) {
+export function KakaoThread({ projectId, threadId, keyHref, onHandled, fixture, fixtureNote }: Props) {
   const [view, setView] = useState<KakaoThreadView | null>(fixture ?? null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [text, setText] = useState(fixture?.reply.kind === "ready" ? fixture.reply.draft : "");
   const [busy, setBusy] = useState<"" | "draft" | "send" | "handled">("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(fixtureNote ?? "");
   const started = useRef(false);
   const textNow = useRef(text);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -242,7 +244,7 @@ export function KakaoThread({ projectId, threadId, keyHref, onHandled, fixture }
         {again ? <button type="button" className={reply.again} disabled={Boolean(busy)} onClick={() => void write(true, Boolean(ready))} data-kakao-again=""><RotateCw size={15} aria-hidden />{REPLY_UI.regenerate}</button> : null}
       </div>
       {canSend ? <small className={reply.hint} data-kakao-cost="">{KAKAO_UI.cost}</small> : null}
-      {busy === "draft" ? <p className={reply.line} role="status">{REPLY_UI.writing}</p> : note ? <p className={reply.line} role="status">{note}</p> : ready ? <small className={reply.hint}>{REPLY_UI.editHint}</small> : null}
+      {busy === "draft" ? <p className={reply.line} role="status">{REPLY_UI.writing}</p> : note ? <p className={reply.line} role="status" data-kakao-note="">{note}</p> : ready ? <small className={reply.hint}>{REPLY_UI.editHint}</small> : null}
     </section>
 
     <button type="button" className={styles.handled} disabled={Boolean(busy)} onClick={() => void toggleHandled()} data-kakao-handled="">{view.thread.answeredAt ? KAKAO_UI.markOpen : KAKAO_UI.markDone}</button>

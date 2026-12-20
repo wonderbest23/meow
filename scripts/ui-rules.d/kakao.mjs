@@ -2,12 +2,12 @@
  * 카카오톡 채널 문의 받기(lib/cs-kakao) — 단위 규칙 scripts/rule-kakao-channel.test.ts. 장면: /dev/kakao(lib/cs-kakao/fixture.ts). 휴대폰 폭 375 · 320.
  *   ① 대화 칸 · 연결 칸 · 화면 가로 넘침 없음(아주 긴 주소 · 띄어쓰기 없는 말 · 긴 헤더 값도)
  *   ② 단추 · 링크 글은 잘리지 않고 칸 안 · 누르기 좋은 높이(44px) · 입력 칸도 44px
- *   ③ 말풍선 — 칸 안 · 손님 말은 왼쪽, 보낸 답은 오른쪽 · 글이 옆으로 넘치지 않는다
+ *   ③ 말풍선 — 칸 안 · 손님 말은 왼쪽, 보낸 답은 오른쪽 · 글이 옆으로 넘치지 않는다 · '보내는 중' 줄과 보낸 뒤 접수 한 줄도 칸 안(장면 sending)
  *   ④ 답 글 칸은 칸 안 · 마지막 줄까지 보인다
  *   ⑤ 보내기 키가 없거나 틀리면 [카카오로 보내기]가 잠기고 그 한 줄 + [키 넣으러 가기] · 채널 친구가 아닌 손님이면 잠기고 다른 길 한 줄 · 둘 다 아니면 잠기지 않고 비용 한 줄
  *   ⑥ 연결 칸의 단계에 번호가 보이고 문구 표의 걸음이 모두 그려진다 · 붙여넣을 값 넷(받는 주소 · 헤더 이름 · 헤더 값 · 이벤트 이름)마다 [복사]
  */
-const THREADS = ["ready", "key-missing", "key-invalid", "not-friend", "answered", "failed", "long"];
+const THREADS = ["ready", "key-missing", "key-invalid", "not-friend", "answered", "sending", "failed", "long"];
 const CONNECTS = ["connect-off", "connect-on", "connect-live"];
 
 function measure({ threads, connects }) {
@@ -45,10 +45,11 @@ function measure({ threads, connects }) {
       if (dir === "in" && Math.abs(b.left - box.left) > 1) out.push(`${scene}: 손님 말이 왼쪽에 붙지 않아요(${Math.round(b.left - box.left)}px)`);
       if (dir === "out" && Math.abs(box.right - b.right) > 1) out.push(`${scene}: 보낸 답이 오른쪽에 붙지 않아요(${Math.round(box.right - b.right)}px)`);
     }
-    for (const part of card.querySelectorAll("textarea, [data-reply-reasons] li, [data-reply-unknown] li, [data-kakao-status], [data-kakao-key], [data-kakao-friend], [data-kakao-cost]")) {
+    for (const part of card.querySelectorAll("textarea, [data-reply-reasons] li, [data-reply-unknown] li, [data-kakao-status], [data-kakao-key], [data-kakao-friend], [data-kakao-cost], [data-kakao-note], [data-kakao-state]")) {
       inside(scene, part, box, `'${clean(part.textContent || part.value).slice(0, 12)}' 줄`);
       if (part.tagName !== "TEXTAREA" && part.scrollWidth > part.clientWidth + 1) out.push(`${scene}: '${clean(part.textContent).slice(0, 12)}' 줄이 옆으로 넘쳐요`);
     }
+    if (scene === "sending" && (!card.querySelector('[data-kakao-state="sending"]') || !card.querySelector("[data-kakao-note]"))) out.push(`${scene}: '보내는 중' 줄 · 접수 한 줄이 없어요(장면이 빈 것)`);
     const area = card.querySelector("textarea");
     if (!area) out.push(`${scene}: 답 글 칸이 없어요(답 칸은 늘 있어야 해요)`);
     else {

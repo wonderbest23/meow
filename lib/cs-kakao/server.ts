@@ -285,10 +285,12 @@ export async function sendKakaoReply(projectId: string, ownerHash: string, threa
       return finish(before, started);
     }
     // 번호 없는 두 번 누름 · 다른 누름의 같은 글 — 이미 보냄이거나 아직 기다리는 보내는 중이고 그 뒤 손님 새 말이 없으면 다시 부르지 않는다(시간 창이 아니라 '이미 보냄'이 기준)
-    const repeat = before.some((message, index) => message.dir === "out" && message.text === text
-      && (message.state === "done" || (message.state === "sending" && Date.parse(message.createdAt) + KAKAO_LIMITS.confirmMs >= started))
-      && !before.slice(index + 1).some((later) => later.dir === "in"));
+    const sameText = (message: KakaoMessage, index: number) => message.dir === "out" && message.text === text && !before.slice(index + 1).some((later) => later.dir === "in");
+    const fresh = (message: KakaoMessage) => Date.parse(message.createdAt) + KAKAO_LIMITS.confirmMs >= started;
+    const repeat = before.some((message, index) => sameText(message, index) && (message.state === "done" || (message.state === "sending" && fresh(message))));
     if (repeat) return { ...(await finish(before, started)), notSent: "repeat" };
+    // 2분 안의 '갔는지 모름'인 같은 글 — 아직 손님에게 닿는 중일 수 있다. 다시 부르지 않는다(두 번 나가지 않게 — 대조 #966 2차 b3). 2분이 지나면 다시 보낼 수 있다
+    if (before.some((message, index) => sameText(message, index) && message.state === "unknown" && fresh(message))) throw new Error("SEND_UNKNOWN");
     // 보내기 전에 먼저 적는다 — 이벤트 블록이 우리 스킬을 부를 때 이 줄을 내준다(적지 못하면 보내지 않는다)
     const pending = await r.store.addMessage(thread.id, { dir: "out", text, aiOk: false, state: "sending", sendId: input.sendId ?? null }, started);
     const outcome = await r.send({ key, bot: connection.botId, user: thread.user, replyId: pending.id });

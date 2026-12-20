@@ -11,7 +11,7 @@ import styles from "../../plan/inquiries/page.module.css";
 export default function KakaoFixture() {
   return <main data-kakao-fixture-page="">
     {KAKAO_THREAD_SCENES.map((scene) => <section key={scene.id} className={styles.thread} data-kakao-fixture={scene.id}>
-      <KakaoThread projectId="fixture-project" threadId={scene.view.thread.id} keyHref="#hk-leads" fixture={scene.view} />
+      <KakaoThread projectId="fixture-project" threadId={scene.view.thread.id} keyHref="#hk-leads" fixture={scene.view} fixtureNote={scene.note} />
     </section>)}
     {KAKAO_CONNECT_SCENES.map((scene) => <section key={scene.id} style={{ padding: "0 16px" }} data-kakao-fixture={scene.id}>
       <KakaoConnect projectId={null} fixture={scene.state} />

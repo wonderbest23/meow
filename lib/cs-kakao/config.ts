@@ -85,5 +85,13 @@ export const KAKAO_HEADER_NAME = "x-oneulstart-key";
 
 /** 손님에게 보낸 안내 문구 판 — 안내를 잡을 때 대화에 남긴다(kakao_threads.notice_version · 어느 안내를 보고 골랐는지). 문구를 바꾸면 판을 바꾼다 */
 export const KAKAO_NOTICE_VERSION = "2026-12-20";
+/**
+ * '동의' 바로 앞에 오면 우리 AI 동의가 아닌 다른 동의를 가리키는 이름씨 — 닫힌 표(events.ts consentWithdrawn).
+ * 출처: 2026-12-20 대조(#966 2차 a3) — 손님이 가게에 묻는 보통 말 '보호자 동의 없이 안 되나요' · '촬영 동의 취소하고 싶어요' · '문자 수신 동의 철회 어떻게 하나요'.
+ * 개인정보 · 정보 · 국외 · 이전 · AI 는 우리 안내에 쓰는 말이라 넣지 않는다(그 말 뒤의 '동의'는 우리 동의다).
+ */
+export const KAKAO_OTHER_CONSENT_WORDS: readonly string[] = [
+  "촬영", "수신", "보호자", "부모", "부모님", "법정대리인", "마케팅", "광고", "위치", "수술", "시술", "진료", "녹음", "녹화", "초상권", "사진", "위임", "문자",
+];
 /** 관리자센터 봇 테스트 요청의 표시(userRequest.params.surface) — 손님 대화를 만들지 않는다 */
 export const KAKAO_BUILDER_TEST_SURFACE = "BuilderBotTest";

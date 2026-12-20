@@ -1,5 +1,5 @@
 import { KAKAO_EVENT_NAME, KAKAO_HEADER_NAME } from "./config";
-import { KAKAO_CUSTOMER, kakaoNoticeHead } from "./copy";
+import { KAKAO_CUSTOMER, KAKAO_UI, kakaoNoticeHead } from "./copy";
 import type { KakaoConnectionState, KakaoThreadView } from "./server";
 
 /*
@@ -19,7 +19,8 @@ type Shown = KakaoThreadView["messages"][number];
 const message = (id: string, dir: Shown["dir"], text: string, minutes: number, state: Shown["state"] = "done"): Shown => ({ id, dir, text, at: at(minutes), state });
 const opened = (minutes = 0) => [message("m0", "in", "안녕하세요", minutes), message("m1", "notice", NOTICE, minutes), message("mc", "consent", KAKAO_CUSTOMER.consentSay, minutes + 1)];
 
-export const KAKAO_THREAD_SCENES: ReadonlyArray<{ id: string; view: KakaoThreadView }> = [
+/** note — 처음부터 보이는 한 줄(보낸 뒤 '접수' 한 줄 등) */
+export const KAKAO_THREAD_SCENES: ReadonlyArray<{ id: string; view: KakaoThreadView; note?: string }> = [
   {
     id: "ready",
     view: {
@@ -67,6 +68,17 @@ export const KAKAO_THREAD_SCENES: ReadonlyArray<{ id: string; view: KakaoThreadV
       reply: { kind: "refused" },
       key: "ok",
     },
+  },
+  {
+    // 카카오가 접수하고 손님 채팅방에 닿기를 기다리는 답 — '보내는 중' 줄 + 보낸 뒤 접수 한 줄(대조 #966 2차 b9)
+    id: "sending",
+    view: {
+      thread: thread("fixture-k8"),
+      messages: [...opened(), message("m2", "in", "내일 오후 3시에 찾으러 가도 될까요?", 2), message("m3", "out", "네 가능해요. 3시까지 포장해 둘게요.", 4, "sending")],
+      reply: { kind: "none" },
+      key: "ok",
+    },
+    note: KAKAO_UI.accepted,
   },
   {
     id: "failed",
