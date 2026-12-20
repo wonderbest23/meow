@@ -14,6 +14,9 @@ import { readFileSync } from "node:fs";
  *   ⑤ 안전 문장 글자 그대로 — 옛 표와 같은 줄은 한 글자도 다르지 않고, 누가 누르나 약속은 표에서 만든 문장 그대로
  *   ⑥ 대화 무료 — 지침이 '무료 · 하루 한도'를 말하고 대화 값 · 크레딧 · 요금제를 말하지 않는다. 지침에 값(원)을 적지 않는다(값은 카드 · 화면 한 곳).
  *      손님이 읽는 대화 한도 글 · 상담 근거도 '무료 · 다시 채워져요'이고 결제 · 충전을 권하지 않는다
+ *   ⑦ 값이 보이는 자리 — 표 한 곳(data/talk/paid-offers.json) × 플랫폼(웹 · iOS · Android): 카드 줄의 값 ⇔ 표 · 결제 화면 칸 ⇔ 그 플랫폼에서 파는 상품(2026-12-20 손님 대화 점검)
+ *   ⑧ AI 글(지침 · 도구 설명 · 소스의 도구 결과 메모)의 값 자리 말은 표에서 만든 문장(모든 플랫폼 공통 자리)뿐
+ *   ⑨ 무료인 일(홈페이지)의 도구 글에 결제 · 유료 말이 없다
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -122,7 +125,8 @@ async function main() {
     assert.ok(free.length > 0, "GENERAL_FREE 가 있다");
     assert.equal(ids.filter((id) => id === "free").length, 1);
     assert.equal(count(system, free), 1, "지침에 한 번");
-    for (const must of [/this chat is free, within a daily limit that refills every day/, /Never say this chat costs money, uses up credits or needs a paid plan/, /never ask them to pay, top up or subscribe to keep talking/, /Making the homepage is free too/, /their prices are shown on their own card or screen, so do not quote a price from memory/]) assert.match(free, must);
+    for (const must of [/this chat is free, within a daily limit that refills every day/, /Never say this chat costs money, uses up credits or needs a paid plan/, /never ask them to pay, top up or subscribe to keep talking/, /Making the homepage is free too/, ]) assert.match(free, must);
+    // 값 자리 문장은 ⑦ — 표(data/talk/paid-offers.json)에서 만든 문장(옛 'their own card or screen'은 앱에서 틀렸다 · 2026-12-20)
     const others = TALK_RULES.filter((item) => item.id !== "free").map((item) => item.text).join("\n");
     assert.ok(!CHAT_PRICED.test(others) && !CHAT_PRICED.test(toolText), "다른 줄 · 도구 설명이 대화에 값이 있다고 말하지 않는다");
     assert.ok(!/크레딧|요금제|이용권|충전/.test(system), "지침에 크레딧 · 요금제 · 이용권 · 충전 낱말이 없다");
@@ -139,6 +143,68 @@ async function main() {
     const { supportPlatformFacts } = await import("../lib/support-chat/faq");
     const freeFact = supportPlatformFacts.find((fact) => fact.startsWith("무료 범위:"));
     assert.ok(freeFact && /대화\(하루에 쓸 수 있는 양만 정해져 있고 매일 다시 채워져요\)/.test(freeFact), `상담 근거: ${freeFact}`);
+  });
+
+  await rule("⑦ 값이 보이는 자리 — 표 한 곳(data/talk/paid-offers.json) × 플랫폼(웹 · iOS · Android): 카드 줄의 값 ⇔ 표 · 결제 화면 칸 ⇔ 그 플랫폼에서 파는 상품", async () => {
+    // 2026-12-20 손님 대화 점검: AI 가 앱에서도 '값은 카드에 보여요' — 앱 카드에는 값이 없다(결제 화면에서야). 홈페이지 도구는 '수정 · 공개는 그 화면에서 결제'라 했지만 홈페이지는 무료다
+    const paid = await import("../lib/talk/paid-offers");
+    const { PACKAGE_AMOUNT } = await import("../lib/payments/domain");
+    const { IAP_PRODUCT_IDS } = await import("../lib/payments/iap-products");
+    const won = `${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원`;
+    // (1) 표 × 플랫폼 — 카드 줄에 값이 있다 ⇔ 표가 그 플랫폼 카드에 값이 그려진다고 한다(카드 줄은 표를 읽는 함수 하나)
+    for (const platform of paid.PLATFORMS) {
+      const onCard = paid.paidOffer("plan").shown![platform].includes("card");
+      assert.equal(paid.planOfferLine(platform).includes(won), onCard, `${platform}: 카드 줄 '${paid.planOfferLine(platform)}' ↔ 표 shown.${platform}`);
+    }
+    assert.ok(!paid.planOfferLine(null).includes(won), "기기를 모를 때(서버 그림)는 값 없이");
+    const cards = read("app/plan/talk/TalkCards.tsx");
+    assert.match(cards, /planOfferLine\(nativePlatform\(\) \?\? "web"\)/, "사업계획서 카드 줄은 표를 읽는 함수(planOfferLine)로 — 기기마다");
+    assert.ok(!/전체 \$\{PACKAGE_AMOUNT/.test(cards), "카드 줄의 값을 TalkCards 에서 따로 만들지 않는다");
+    // (2) 표 × 플랫폼 — 결제 화면에 값이 보이는 플랫폼은 그 상품을 그 플랫폼에서 판다(앱 = 인앱 상품). 앱에서 안 파는 상품은 앱 칸이 비었다
+    for (const offer of paid.PAID_OFFERS.filter((item) => item.paid)) {
+      assert.ok(offer.product && offer.shown, `${offer.id}: 돈이 드는 줄은 상품 · 값 자리가 있다`);
+      const inApp = offer.product! in IAP_PRODUCT_IDS;
+      for (const platform of ["ios", "android"] as const) {
+        assert.equal(offer.shown![platform].includes("pay-screen"), inApp, `${offer.id} · ${platform}: 결제 화면 칸 ↔ 앱 상품(IAP_PRODUCT_IDS)`);
+        if (!inApp) assert.deepEqual(offer.shown![platform], [], `${offer.id} · ${platform}: 앱에서 팔지 않는 상품은 앱에 값 자리가 없다`);
+      }
+      assert.ok(offer.shown!.web.includes("pay-screen"), `${offer.id}: 웹은 결제 화면에 값`);
+    }
+    for (const offer of paid.PAID_OFFERS) for (const place of Object.values(offer.shown ?? {}).flat()) assert.ok(place in paid.PRICE_PLACES, `${offer.id}: 표 밖 자리 '${place}'`);
+  });
+
+  await rule("⑧ AI 글의 값 자리 말은 표에서 만든 문장뿐 — 지침 · 도구 설명 · 소스의 글(도구 결과 메모 포함)", async () => {
+    const paid = await import("../lib/talk/paid-offers");
+    // AI 글 전수 — 지침 · 도구 설명 · 소스의 글(도구 결과 메모 포함)에서 '값이 어디에 보인다' · '거기서 결제' 말은 표에서 만든 문장(priceWhere)뿐
+    const WHERE = [/prices?\b[^.]{0,40}\b(?:shown|visible|appears?|listed)\b[^.]{0,40}\b(?:card|screen|page)\b/i, /\b(?:paid|charged)\s+(?:there|inside|in that screen)\b|\(and paid\)/i, /카드에\s*(?:값|가격|비용)/];
+    const made = paid.PAID_OFFERS.filter((offer) => offer.paid).map((offer) => paid.priceWhere(offer.id));
+    const strip = (text: string) => made.reduce((out, sentence) => out.split(sentence).join(""), text);
+    const allTools = [...TALK_TOOLS, ...[false, true].flatMap((hadBusiness) => optional.planOptionalTools(TALK_TOOLS, { offered: false, declined: false, asked: false, hadBusiness }))];
+    const rendered = [system, talkSystemPrompt({ mode: "plan-first" }), ...TALK_RULES.map((item) => item.text), ...allTools.map((tool) => `${tool.when ?? ""}\n${tool.description ?? ""}`)];
+    for (const text of rendered) for (const pattern of WHERE) { const hit = strip(text).match(pattern); assert.ok(!hit, `AI 글의 값 자리 말이 표 문장이 아니에요: '…${hit?.[0]}…'`); }
+    const { readdirSync } = await import("node:fs");
+    for (const dir of ["lib/talk", "lib/providers", "lib/apply"]) for (const name of readdirSync(new URL(`../${dir}`, import.meta.url)).filter((file) => file.endsWith(".ts"))) {
+      const source = read(`${dir}/${name}`).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+      for (const pattern of WHERE) { const hit = source.match(pattern); assert.ok(!hit, `${dir}/${name}: 값 자리를 글로 적었어요(표 문장 priceWhere 를 쓴다): '…${hit?.[0]}…'`); }
+    }
+    // 지침의 값 문장은 표에서 만든 한 문장 그대로
+    assert.ok(free.includes(paid.paidOffersLine()), "GENERAL_FREE 의 값 문장 = 표에서 만든 문장(paidOffersLine)");
+  });
+
+  await rule("⑨ 무료인 일(표 paid:false) × 그 도구 — 설명 · 언제 · 결과 메모에 결제 · 유료 말이 없다", async () => {
+    const paid = await import("../lib/talk/paid-offers");
+    const allTools = [...TALK_TOOLS, ...[false, true].flatMap((hadBusiness) => optional.planOptionalTools(TALK_TOOLS, { offered: false, declined: false, asked: false, hadBusiness }))];
+    // 무료인 일 × 그 도구 — 설명 · 언제 · 결과 메모(소스의 도구 덩어리)에 결제 · 유료 말이 없다
+    const PAID_WORDS = /\bpaid\b|\bcharged?\b|\bcosts? money\b|결제|유료/i;
+    for (const offer of paid.PAID_OFFERS.filter((item) => !item.paid)) for (const name of offer.tools) {
+      const tool = allTools.find((item) => item.name === name);
+      assert.ok(tool, `${offer.id}: 도구 '${name}'이 대화 도구 표에 없어요`);
+      assert.ok(!PAID_WORDS.test(`${tool!.when}\n${tool!.description}`), `${name}: 무료인 일(${offer.id})의 도구 설명에 결제 말 — '${`${tool!.when} ${tool!.description}`.match(PAID_WORDS)?.[0]}'`);
+      const block = ["lib/talk/plan-optional.ts", "lib/talk/tools.ts"].map(read).map((source) => source.match(new RegExp(`name: "${name}"[\\s\\S]*?\\n\\};`))?.[0] ?? "").find(Boolean) ?? "";
+      assert.ok(block, `${name}: 도구 소스 덩어리를 찾지 못했어요`);
+      const said = [...block.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => match[1]!).join("\n");
+      assert.ok(!PAID_WORDS.test(said), `${name}: 무료인 일(${offer.id})의 도구 결과 메모에 결제 말 — '${said.match(PAID_WORDS)?.[0]}'`);
+    }
   });
 
   if (failed) { console.log(`\n${failed}개 규칙이 지켜지지 않아요`); process.exitCode = 1; }

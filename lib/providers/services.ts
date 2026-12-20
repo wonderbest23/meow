@@ -35,7 +35,8 @@ export type RowCount = "places" | "plans" | "guide";
 export type ServiceKind = { label: string; /** 이 종류에만 맞는 주의 줄 — 서비스의 cautions(모든 종류에 맞는 줄) 뒤에 붙는다. 손님이 다른 종류를 물었으면 싣지 않는다(2026-12-11 점검 22차 11 · scripts/rule-price-zero-kind-cautions.test.ts) */ cautions?: string[]; /** 길잡이 문장의 '… 값' 말(주식회사 설립 값 · 등기만 맡기는 값 — 없으면 '{label} 값' · 13차 13) */ value?: string; names: string[]; queries?: string[]; /** 이 종류에 가격 페이지가 없을 때 못 찾은 답의 끝줄(한 문장) — 무엇이 공개돼 있는지 · 이어서 할 일(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts) */ zero?: ZeroNext;
   /** 값이 같은 줄을 고르는 법 한 줄(없으면 서비스의 tieClose) · visited: 손님이 직접 다니는 종류('다니기' 말은 이런 종류에만) — 2026-12-10 점검 12차 B · scripts/rule-pick-always-guides.test.ts 6 */ tieClose?: string; visited?: boolean;
   /** 손님이 종류를 말하지 않았을 때 픽 · 가장 저렴한 문장이 견주는 종류(서비스에 하나까지) · marks: 줄 이름 · 가격 글에서 이 종류를 알아보는 말(names 에 더한다) — 12차 D · 같은 시험 7 */ default?: boolean; marks?: string[];
-  /** 이 종류를 물었을 때 신청서(lib/apply/fields.ts)에 미리 채우는 칸 값(칸 id → 고르는 값) — 13차 10 · 12: 비상주를 비교한 차례의 사무실 신청서 종류 칸. 규칙 시험: scripts/rule-apply-prefill-known.test.ts */ apply?: Record<string, string> };
+  /** 이 종류를 물었을 때 신청서(lib/apply/fields.ts)에 미리 채우는 칸 값(칸 id → 고르는 값) — 13차 10 · 12: 비상주를 비교한 차례의 사무실 신청서 종류 칸. 규칙 시험: scripts/rule-apply-prefill-known.test.ts */ apply?: Record<string, string>;
+  /** 종류 이름 가운데 그 말 하나만으로는 이 서비스라 볼 수 없는 말과 까닭 — 서비스 이름(names)에 넣지 않는다(2026-12-20 · scripts/rule-priced-providers.test.ts 4) */ notAlone?: { names: string[]; why: string } };
 /** 가격을 공개한 곳을 하나도 못 찾았을 때 덧붙이는 확인된 다음 길 한 줄 — 사람이 공식 페이지를 읽고 적은 것만(출처 · 확인 날짜). 없으면 이 칸이 없다 */
 export type NoneNext = { say: string; sources: Array<{ name: string; url: string }>; checked: string };
 /**
@@ -43,7 +44,7 @@ export type NoneNext = { say: string; sources: Array<{ name: string; url: string
  * needs: 그 일이 이 차례에 있어야 쓰는 줄(apply = 신청 카드 · image = 그림 만들기 도구) — 없으면 else 줄. 없던 차례에 없는 기능을 말하지 않는다
  * 모든 서비스 줄에 none(확인된 밖의 길) 이나 zero 가 있다 — 못 찾은 답이 막다른 곳으로 끝나지 않게(2026-12-09 점검 5차 15 · 19). 규칙 시험: scripts/rule-price-zero-next.test.ts
  */
-export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string;
+export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string; /** 이 끝줄이 값을 보여 주겠다고 하는 다른 종류(kinds[].label) — 그 종류 페이지를 지금 읽을 수 없으면(지역 모름) 끝줄은 지역 한 줄로 바뀐다(2026-12-20 · lib/providers/tools.ts zeroNextLine) */ offers?: string;
   /** else 줄 뒤에 붙는 문의 글 쓰기 제안(써 드릴게요 + 넣을 것) — else 줄이 옆 종류를 보여 줄지 묻기만 해서 손님이 지금 할 수 있는 일이 없을 때(2026-12-11 점검 22차 11 · scripts/rule-price-zero-kind-cautions.test.ts) */ ask?: string;
   /** say 의 {what} 자리 — 손님이 종류를 둘 이상 물었으면 그 종류 이름들(표 순서 · '카드 단말기와 키오스크'), 아니면 이 낱말(2026-12-11 점검 20차 16 · scripts/rule-price-kind-order.test.ts) */ what?: string };
 export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; /** 부가세가 따로인지 묻는 주의 줄(cautions 의 글 그대로) */ vatCautions?: string[]; /** 줄이 한 곳이 안내하는 시세라는 주의 줄(cautions 의 글 그대로) — 29차 16 */ guideCautions?: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[];

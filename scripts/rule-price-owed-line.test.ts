@@ -61,14 +61,17 @@ async function main() {
     let cells = 0;
     for (const row of PRICED_SERVICES) {
       const service = row.id === "other" ? "꽃 배달" : row.names[0]!;
-      const said = `${service} 가격 알려 주세요`;
-      for (const way of ["search_now", "searched", "none"] as const) {
+      // 2026-12-20 기대 바꿈: 지역이 있어야 읽는 서비스(세무 · 사무실 — tools.needsRegion)는 지역이 없으면 코드 글이 '없었어요'가 아니라 지역 한 줄(scripts/rule-price-region-now.test.ts 6). 그 서비스는 지역 있는 말 · 없는 말 둘 다 칸으로 — AI 글을 거두는 규칙은 그대로
+      const saids = tools.needsRegion(row) ? [`광주 서구 ${service} 가격 알려 주세요`, `${service} 가격 알려 주세요`] : [`${service} 가격 알려 주세요`];
+      for (const said of saids) for (const way of ["search_now", "searched", "none"] as const) {
         const out = await turn(said, way, [{ text: "찾아볼게요.", calls: [{ id: "c1", name: FIND_PRICED, input: { service } }] }, { text: "검색이 막혀서 확인하지 못했어요. 잠시 뒤에 다시 찾아 드릴까요?" }]);
-        const label = `${row.id} · ${way}`;
+        const label = `${row.id} · ${way} · ${said}`;
+        const askRegion = tools.needsRegion(row) && !said.startsWith("광주");
         assert.equal(out.cards, 0, label);
         for (const text of [out.final, out.streamed]) {
           assert.doesNotMatch(text, /찾아볼게요|막혀|다시 찾아 드릴까요/, `${label}: ${text}`);
-          assert.match(text.split("\n\n")[0] ?? "", /찾아봤지만, 가격을 공개한 곳은 없었어요\.|가격을 공개한 곳은 없었어요\./, `${label}: ${text}`);
+          if (askRegion) assert.equal(text, tools.PRICE_SAY.askRegion, `${label}: ${text}`);
+          else assert.match(text.split("\n\n")[0] ?? "", /찾아봤지만, 가격을 공개한 곳은 없었어요\.|가격을 공개한 곳은 없었어요\./, `${label}: ${text}`);
         }
         cells++;
       }

@@ -4,6 +4,7 @@ import { TALK_LIMITS } from "./config";
 import { historyTurnCut } from "./history-text";
 import type { TalkCard } from "./protocol";
 import { cardPlaces } from "./result-cards";
+import { isListLine, sentencesOf } from "./sentences";
 
 /*
  * 카드가 어디 있는지 말하는 문장은 맞아야 한다 — 모든 카드 한 곳(엔진 확정 답 lib/talk/engine.ts close · 낱말은 data/talk/card-said-where.json).
@@ -43,7 +44,7 @@ type Table = {
   kinds: Record<string, Kind>; history: { heads: Array<[string, string]>; shown: string; acts: Record<string, string> }; lead: { cards: Record<string, string>; card: string; noCard: string };
 };
 const TABLE = raw as unknown as Table;
-const REPEAT = (repeatRaw as unknown as { sentences: { condition: string; list: string } }).sentences;
+const REPEAT = (repeatRaw as unknown as { sentences: { condition: string } }).sentences;
 
 /** 카드 자리 낱말(앞에서 · 위에 · 이미 …) · 보였다는 낱말(띄 · 보여 드 …) — 계획서 카드 규칙(lib/talk/plan-optional.ts)도 이것을 쓴다 */
 export const CARD_EARLIER = new RegExp(TABLE.earlier);
@@ -77,7 +78,7 @@ const NOT_CARD = re(TABLE.notCard, "g"), NAME_BEFORE = re(TABLE.nameBefore), TOP
 const SHOWN_BARE = re(TABLE.shownBare), NOW_ADN = re(TABLE.now.adn), NOW_PRED = re(TABLE.now.pred), PAST = re(TABLE.past), WILL = re(TABLE.will), LATER = re(TABLE.later);
 const MADE_CLAUSE = re(TABLE.madeClause), BELOW_WORD = re(TABLE.belowWord), OLD_WORDS = re(TABLE.oldWords), NEW_WORDS = re(TABLE.newWords);
 const CARD_ALL = re(TABLE.card, "g"), PREDICATE = re(TABLE.predicate, "g"), FILLER = new RegExp(TABLE.filler), TIME = new RegExp(TABLE.time), CARD_NEXT = re("^\\s*{card}");
-const CONDITION = new RegExp(REPEAT.condition), LIST_LINE = new RegExp(REPEAT.list);
+const CONDITION = new RegExp(REPEAT.condition);
 /** 화면 카드가 아닌 '카드'(카드 매출 · 신용카드 …) 자리에 놓는 글자 — 고친 뒤 원래 글로 되돌린다 */
 const HOLE = "\u0000";
 
@@ -246,11 +247,11 @@ export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; 
   const lines = text.split("\n").map((line) => {
     const start = offset;
     offset += line.length + 1;
-    if (!line.trim() || LIST_LINE.test(line) || !cardTalk(line)) return line;
+    if (!line.trim() || isListLine(line) || !cardTalk(line)) return line;
     const lead = line.match(/^\s*/)?.[0] ?? "";
     const body = line.slice(lead.length);
     let cursor = 0, lineChanged = false;
-    const kept = body.split(/(?<=[.!?。])\s+/).flatMap((sentence) => {
+    const kept = sentencesOf(body).flatMap((sentence) => {
       const at = start + lead.length + body.indexOf(sentence, cursor);
       cursor = body.indexOf(sentence, cursor) + sentence.length;
       if (turn.owned?.(sentence)) return [sentence];

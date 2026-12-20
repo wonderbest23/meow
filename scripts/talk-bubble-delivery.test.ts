@@ -11,6 +11,7 @@ import { mv, px } from "../lib/measured/index.mjs";
  *   2) 위로 올려 읽는 동안 새 답이 오면 입력창 위 작은 알약(얼굴 + 답 첫머리) — 누르면 맨 아래로. 알약이 뜨면 ∨ 원 대신
  *   3) 한 말풍선이 400자를 넘으면 문장 끝에서 자른다 — 상한은 실측 표(lib/measured/registry.json)에서, 화면 · 알림 수 · 서버 parts 가 같은 함수
  *   4) 실시간 말 — 앞 번호가 이어지면 바로 붙이고, 비면 빈 곳만 받고(afterSeq), 기록 번호 체계(epoch)가 바뀌면 처음부터
+ *   5) 목록은 한 말풍선에 — 상한을 넘으면 먼저 목록 앞에서 자르고, 목록 혼자 넘을 때만 항목 사이에서, 항목 하나가 넘을 때만 그 항목 안 문장 끝에서(앞 글 길이 × 항목 수 × 항목 길이 × 뒤 글 × 표시 × 사이 줄)
  * 화면 쪽(실제 크롬 · 가짜 AI 375px): scripts/ui-rules.d/bubble-delivery.mjs
  */
 const failures: string[] = [];
@@ -143,6 +144,27 @@ async function main() {
     assert.ok(!new RegExp(`\\b${max}\\b`).test(read("lib/talk/bubbles.ts").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")), "lib/talk/bubbles.ts 에 상한 숫자를 직접 적지 않는다(실측 표 사본 JSON 에서 읽는다)");
     const { bubbleCount } = await import("../lib/push/room-fields");
     assert.equal(bubbleCount(long), pieces.length, "알림의 말풍선 수도 같은 자르기");
+  });
+
+  await rule("5) 목록은 한 말풍선에 — 상한을 넘으면 먼저 목록 앞에서, 목록 혼자 넘을 때만 항목 사이에서, 항목 하나가 넘을 때만 그 항목 안에서 자른다", () => {
+    // 2026-12-20 손님 대화 점검(월 돌아보기): 앞 글 + 번호 목록이 합쳐 400자를 넘자 목록 가운데(1~3번 / 4~5번)가 다른 말풍선으로, 긴 항목은 번호 없는 조각 말풍선으로 갈렸다
+    const max = mv("talk/bubble.maxChars") as number;
+    const sentences = (length: number, seed: string) => { let out = ""; let n = 0; while (out.length < length) out += `${seed} 이야기 ${++n}번째 문장이에요. `; return out.trim(); };
+    const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+    let cases = 0;
+    for (const lead of [0, 100, 250, 380]) for (const count of [2, 3, 4, 5, 6, 7, 8]) for (const size of [30, 90, 450]) for (const after of [false, true]) for (const mark of ["n.", "-"]) for (const gap of ["\n", "\n\n"]) {
+      const items = Array.from({ length: count }, (_, index) => `${mark === "n." ? `${index + 1}.` : "-"} ${sentences(size, `항목${index + 1}`)}`);
+      const list = items.join("\n");
+      const text = `${lead ? `${sentences(lead, "앞 글")}${gap}` : ""}${list}${after ? "\n\n끝으로 한 가지만 더 말씀드릴게요." : ""}`;
+      const pieces = aiBubbles(text);
+      const label = `앞 ${lead} · 항목 ${count}×${size} · ${mark} · 뒤 ${after ? "있음" : "없음"} · 사이 ${JSON.stringify(gap)}`;
+      for (const piece of pieces) assert.ok(piece.length <= max, `${label}: 말풍선 ${piece.length}자 > ${max}`);
+      assert.equal(squash(pieces.join("\n")), squash(text), `${label}: 이으면 원래 글`);
+      if (list.length <= max) assert.ok(pieces.some((piece) => piece.includes(list)), `${label}: 목록(${list.length}자 ≤ ${max})이 두 말풍선으로 갈렸어요 — ${pieces.map((piece) => piece.length).join(" / ")}`);
+      for (const item of items) if (item.length <= max) assert.ok(pieces.some((piece) => piece.includes(item)), `${label}: 항목(${item.length}자 ≤ ${max})이 두 말풍선에 걸쳤어요 — '${item.slice(0, 12)}…'`);
+      cases++;
+    }
+    assert.ok(cases >= 600, `칸 ${cases}개`);
   });
 
   await rule("4) 실시간 말 — 앞 번호가 이어지면 바로 붙이고, 비면 빈 곳만 받고, epoch 이 바뀌면 처음부터", async () => {

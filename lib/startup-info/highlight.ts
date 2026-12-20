@@ -9,6 +9,7 @@
  * 화면: app/plan/explore/StartupInfoSection.tsx(<mark> · --app-marker). 규칙 시험: scripts/rule-startup-highlight.test.ts
  * 2026-12-19 — 카드 요약은 혜택 낱말도 칠한다(summaryParts). 글에서 금액을 뽑아 따로 보여 주지는 않는다(틀린 금액을 낸다 — scripts/startup-info.test.ts H). 규칙 시험: scripts/rule-startup-useful.test.ts
  */
+import { WON_END } from "../client/amount-highlight";
 import { BENEFIT_SOURCE } from "./benefits";
 
 export type KeyPart = { text: string; key: boolean };
@@ -19,7 +20,8 @@ const AFTER = "(?:\\s?(?:이내|이하|이상|내외|미만|안팎|한도))?";
  *  이어지는 조각마다 단위가 꼭 있어야 한다 — 숫자만 이어지는 글에서 되짚기가 불어나지 않게(긴 숫자열에도 바로 끝난다). */
 const NUM = "\\d[\\d,.]*";
 const UNIT = "[조억만천백]{1,2}";
-const MONEY = `(?:${NUM}\\s?${UNIT}\\s?(?:${NUM}\\s?${UNIT}\\s?){0,3}|\\d{1,3}(?:,\\d{3})+\\s?|\\d{4,}\\s?)원`;
+/* '원' 뒤는 금액 끝 꼴 한 곳(lib/client/amount-highlight.ts WON_END) — '7조 원상복구' · '3억 원칙'의 '원'은 낱말 첫 글자다(규칙 시험: scripts/rule-key-values.test.ts 8) */
+const MONEY = `(?:${NUM}\\s?${UNIT}\\s?(?:${NUM}\\s?${UNIT}\\s?){0,3}|\\d{1,3}(?:,\\d{3})+\\s?|\\d{4,}\\s?)${WON_END}`;
 const PERCENT = "\\d[\\d,.]*\\s?(?:%|퍼센트)";
 /** 수 + 세는 말 — 년은 한두 자리만(연도가 아니다) · '년도'는 연도 */
 const COUNT = "(?:\\d{1,2}\\s?년(?!도)|\\d[\\d,]*\\s?(?:개사|개팀|개소|개월|명|팀|회|곳))";

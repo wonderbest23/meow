@@ -51,8 +51,14 @@ async function main() {
     for (const row of PRICED_SERVICES as Row[]) {
       const service = row.id === "other" ? "꽃 배달 대행" : row.names[0] ?? row.label;
       // 신청하겠다는 말(asks)도 칸 — 못 찾은 차례의 신청 카드는 그 말이 있을 때만(2026-12-10 점검 11차 11 · scripts/rule-apply-card-needs-rows.test.ts)
+      // 2026-12-20 기대 바꿈: 지역이 있어야 읽는 서비스(세무 · 사무실 — tools.needsRegion)는 지역을 말한 차례로 이 규칙을 본다. 지역이 어디에도 없으면 끝줄 대신 지역 한 줄(scripts/rule-price-region-now.test.ts 6 — 읽지 않은 페이지에 '없었어요' 금지)
+      const where = tools.needsRegion(row) ? "광주 서구에서 " : "";
+      if (where) {
+        const bare = await zeroTurn(service, `${service} 가격을 비교해 주세요`, { apply: true, image: true });
+        assert.equal(bare, tools.PRICE_SAY.askRegion, `${row.id}: 지역이 없으면 지역 한 줄만 — ${bare}`);
+      }
       for (const apply of [true, false]) for (const image of [true, false]) for (const asks of [true, false]) {
-        const text = await zeroTurn(service, `${service} 가격을 비교해 주세요${asks ? ". 계약 신청까지 하고 싶어요" : ""}`, { apply, image });
+        const text = await zeroTurn(service, `${where}${service} 가격을 비교해 주세요${asks ? ". 계약 신청까지 하고 싶어요" : ""}`, { apply, image });
         const last = text.split("\n\n").at(-1) ?? "";
         const want = tools.zeroNextLine(row, { apply: apply && asks && (row.next === "tax" || row.next === "office"), image });
         assert.ok(want, `${row.id}: 다음 길 글`);

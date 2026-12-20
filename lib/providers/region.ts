@@ -8,7 +8,7 @@ import raw from "../../data/providers/regions.json";
  *   돌려주는 값은 손님이 쓴 글자 그대로(시도 + 시군구, 예: "서울 마포구" · "부산 해운대" · "강남역")
  * 규칙 시험: scripts/rule-priced-providers.test.ts
  */
-const TABLE = raw as { sido: string[]; sigungu: string[] };
+const TABLE = raw as { sido: string[]; sigungu: string[]; areas?: Record<string, string> };
 const HANGUL = /[가-힣]/;
 /** 줄인 이름 뒤에 와야 하는 장소 말 */
 const PLACE_AFTER = /^(?:역|에서|에|쪽|근처|\s+(?:근처|쪽|기준|지역|일대))/;
@@ -42,10 +42,33 @@ function findIn(line: string, names: readonly Name[]): { start: number; text: st
   return null;
 }
 
+/**
+ * 동네 이름(생활권 — 서면 · 판교 · 송도 …, 표 data/providers/regions.json areas 한 곳) — 시군구 이름이 없을 때만 본다.
+ * 그 동네의 시도가 바로 앞에 있거나(부산 서면) 뒤에 장소 말(역 · 에서 · 쪽 · 근처)이 올 때만 — '서면으로 내다' · '서면에 적다' 같은 말은 지역이 아니다(맨 '에'는 받지 않는다).
+ * 2026-12-20: '부산 서면에서 …'를 지역 없음으로 읽어, 지역을 말한 손님에게 지역을 다시 물을 뻔했다(scripts/rule-price-region-now.test.ts 9).
+ */
+const AREAS = Object.entries(TABLE.areas ?? {}).map(([name, where]) => ({ text: name, sido: where.split("|")[0] ?? "" })).sort((a, b) => b.text.length - a.text.length);
+const AREA_AFTER = /^(?:역|에서|쪽|근처|\s+(?:근처|쪽|기준|지역|일대))/;
+function findArea(line: string): { start: number; text: string } | null {
+  for (const area of AREAS) {
+    let from = 0;
+    for (;;) {
+      const at = line.indexOf(area.text, from);
+      if (at < 0) break;
+      from = at + 1;
+      if (at > 0 && HANGUL.test(line[at - 1])) continue;
+      const rest = line.slice(at + area.text.length);
+      const sidoBefore = Boolean(area.sido) && line.slice(0, at).trimEnd().endsWith(area.sido) && (!HANGUL.test(rest[0] ?? "") || /^(?:역|에서|에|쪽|근처)/.test(rest));
+      if (sidoBefore || AREA_AFTER.test(rest)) return { start: at, text: rest.startsWith("역") && !area.text.endsWith("역") ? `${area.text}역` : area.text };
+    }
+  }
+  return null;
+}
+
 /** 한 줄에서 지역 — 없으면 "" */
 export function regionInLine(line: string): string {
   const text = line.replace(/\s+/g, " ");
-  const sigungu = findIn(text, NAMES);
+  const sigungu = findIn(text, NAMES) ?? findArea(text);
   let sido = "";
   for (const name of TABLE.sido) {
     let from = 0;

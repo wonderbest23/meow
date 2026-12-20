@@ -2,6 +2,7 @@ import raw from "../../data/talk/business-line.json";
 import services from "../../data/providers/services.json";
 import { BUSINESS_KINDS } from "../plan-builder/business-kinds";
 import { isIntentLine } from "./light-questions";
+import { isListLine, sentencesOf } from "./sentences";
 
 /*
  * 사업과 상관없는 말에 답한 뒤 붙이는 '사업으로 잇는 한 줄' — 문장은 표(data/talk/business-line.json) 한 곳에서 코드가 만든다.
@@ -181,7 +182,6 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const [withHead = "", withTail = ""] = TABLE.withBusiness.split("{business}");
 const SHAPED_BODY = `${escape(withHead)}[가-힣0-9][가-힣0-9 ]{0,${TABLE.businessMax * 2}}?${escape(withTail)}|${escape(TABLE.noBusiness)}`;
 const SHAPED = new RegExp(`(?<=^|[\\s.!?])(?:${SHAPED_BODY})`, "g");
-const splitSentences = (text: string) => text.trim().split(/(?<=[.!?。])\s+/).filter(Boolean);
 /** 권유 문장 — 그 줄과 같은 문단에 덧붙은 '…하시면 … 드릴 수 있어요 / 드릴게요 / 말씀해 주세요' */
 const OFFER = /(?:시면|면)\s[^.!?]*(?:드릴\s?수\s?있어요|드릴게요|드려요|말씀해\s?주세요)[.!]?$/;
 
@@ -209,9 +209,11 @@ export function businessLineTail(text: string, line: string, message = ""): stri
   const paragraphs = text.split(/\n[ \t]*\n/).map((paragraph) => {
     const lines = paragraph.split("\n").map((row) => {
       if (!squash(row).includes(squash(line))) return row;
+      // 목록 줄은 한 덩어리 — 그 문장이 든 항목은 통째로 뺀다(lib/talk/sentences.ts)
+      if (isListLine(row)) return null;
       const lead = row.match(/^\s*/)?.[0] ?? "";
       // 그 문장을 뺀다 — 그 문장이 든 줄의 다른 권유 문장도(같은 뜻 두 줄 · 만들 것 목록)
-      const kept = splitSentences(row.split(line).join(" ")).filter((sentence) => !OFFER.test(sentence)).join(" ");
+      const kept = sentencesOf(row.split(line).join(" ")).filter((sentence) => !OFFER.test(sentence)).join(" ");
       return kept ? `${lead}${kept}` : null;
     }).filter((row): row is string => row !== null);
     return lines.join("\n");

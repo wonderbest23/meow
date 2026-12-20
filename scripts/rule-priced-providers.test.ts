@@ -63,6 +63,17 @@ async function main() {
   await rule("4) 같은 뜻 말은 모두 자기 줄로 돌아온다", () => {
     for (const row of PRICED_SERVICES) for (const name of row.names) assert.equal(matchService(name).id, row.id, `'${name}' → ${row.id}`);
     for (const row of PRICED_SERVICES) for (const name of row.names) assert.equal(matchService(`근처 ${name} 가격 비교해 주세요`).id, row.id, `문장 속 '${name}'`);
+    // 종류 표의 같은 뜻 말도 그 말 하나로 서비스 줄에 닿는다(2026-12-20 손님 대화 점검: '주소지' · '사업자등록 주소'가 사무실이 아니라 기타로) — 그 말 하나로는 그 서비스라 볼 수 없는 말은 표의 notAlone 에 까닭과 함께
+    for (const row of PRICED_SERVICES) for (const kind of row.kinds ?? []) {
+      const alone = (kind as { notAlone?: { names: string[]; why: string } }).notAlone;
+      if (alone) { assert.ok(alone.why.trim().length >= 8, `${row.id}/${kind.label}: notAlone 까닭`); for (const name of alone.names) assert.ok(kind.names.includes(name), `${row.id}/${kind.label}: notAlone '${name}'은 종류 이름에 있어야`); }
+      for (const name of kind.names.filter((item) => !alone?.names.includes(item))) {
+        assert.equal(matchService(name).id, row.id, `종류 이름 '${name}' → ${row.id}(지금 ${matchService(name).id})`);
+        assert.equal(matchService(`근처 ${name} 가격 비교해 주세요`).id, row.id, `문장 속 종류 이름 '${name}'`);
+      }
+    }
+    // 짧은 말이 긴 말을 삼키지 않는다 — '오피스텔'은 사무실 서비스가 아니다
+    assert.notEqual(matchService("오피스텔 월세 가격").id, "office", "'오피스텔'이 사무실로");
   });
 
   await rule("5) 찾는 말은 PROVIDER_QUERIES_MAX 까지 = 걸음당 검색 상한 · 지역이 들어가고 · 지역이 없으면 빈자리 없이", () => {

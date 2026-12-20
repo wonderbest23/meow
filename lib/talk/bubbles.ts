@@ -1,15 +1,17 @@
 import BUBBLE from "./bubble-measured.json";
+import { LIST_MARK_SOURCE, startsList } from "./sentences";
+/** 줄 첫머리 목록 항목의 시작 자리(목록 꼴은 한 곳 — lib/talk/sentences.ts) */
+const ITEM_START = new RegExp(`(?:^|\\n)(?=[ \\t]*${LIST_MARK_SOURCE}[ \\t]+\\S)`, "g");
 
 /*
  * AI 답 하나를 말풍선 여러 개로 — 빈 줄(문단)이 경계다. 목록(번호 · 점)으로 시작하는 문단은 앞 문단과 같은 말풍선에 남는다(목록 첫 줄에서 갈라지지 않게).
- * 한 말풍선이 상한(실측 표 talk/bubble.maxChars — 사본 lib/talk/bubble-measured.json)을 넘으면 상한 안의 마지막 문장 끝에서 자른다.
+ * 한 말풍선이 상한(실측 표 talk/bubble.maxChars — 사본 lib/talk/bubble-measured.json)을 넘으면 상한 안의 마지막 문장 끝에서 자른다 — 목록은 한 말풍선에 둔다(longCuts).
  * 근거: 참고 앱은 한 답을 여러 말풍선으로 자른다(명세 01 §2-2 '한 메시지 = 여러 말풍선' · 02 §2-1 parts · 21 S1 400자). 우리는 글 안의 빈 줄을 경계로 읽는다(저장 모양은 그대로).
  * 화면(lib/talk/stream-events.ts talkBubbles) · 서버의 확정 답 parts · 알림의 말풍선 수(lib/push/room-fields.ts)가 이 한 곳의 자르기를 쓴다.
  * 규칙 시험: scripts/talk-flow.test.ts (f) · scripts/talk-bubble-delivery.test.ts 3)
  */
 /** 말풍선 하나의 글자 상한(명세 01 ② B-7 · 21 S1) — 넘으면 문장 끝에서 자른다 */
 export const TALK_BUBBLE_MAX: number = BUBBLE.maxChars;
-const LIST = /^\s*(?:\d{1,2}[.)]|[-*•·])\s+/;
 const PARAGRAPH_GAP = /\n[ \t]*\n+/g;
 
 /** 앱 코드 사실: 위치를 0~글 길이로 묶고, 앞 값보다 작으면 앞 값으로 고친다 */
@@ -41,7 +43,7 @@ export function paragraphRanges(text: string): Array<[number, number]> {
   let start = 0;
   const push = (from: number, to: number) => {
     if (!text.slice(from, to).trim()) return;
-    if (ranges.length && LIST.test(text.slice(from, to).replace(/^\s*\n/, ""))) ranges[ranges.length - 1][1] = to;
+    if (ranges.length && startsList(text.slice(from, to).replace(/^\s*\n/, ""))) ranges[ranges.length - 1][1] = to;
     else ranges.push([from, to]);
   };
   for (const gap of text.matchAll(PARAGRAPH_GAP)) { push(start, gap.index!); start = gap.index! + gap[0].length; }
@@ -49,19 +51,30 @@ export function paragraphRanges(text: string): Array<[number, number]> {
   return ranges;
 }
 
-/** 말풍선 하나가 상한을 넘으면 상한 안의 마지막 문장 끝(없으면 줄바꿈 · 빈칸)에서 자른 시작 위치들 */
+/*
+ * 말풍선 하나가 상한을 넘으면 자를 자리 — 목록은 한 말풍선에 둔다(2026-12-20 손님 대화 점검: 앞 글 + 번호 목록이 합쳐 넘자 목록 가운데가 갈리고, 긴 항목은 번호 없는 조각 말풍선이 됐다).
+ *   차례: (가) 목록 전체가 상한 안이면 목록 시작 앞 → (나) 목록이 상한을 넘으면 창 안의 마지막 항목 시작 앞 → (다) 목록 밖 글이거나 항목 하나가 상한을 넘을 때만 문장 끝(없으면 줄바꿈 · 빈칸).
+ *   항목 = 줄 첫머리의 번호 · 점(LIST)부터 다음 항목 시작 앞까지(이름 줄 아래 설명 줄도 그 항목). 규칙 시험: scripts/talk-bubble-delivery.test.ts 5)
+ */
 function longCuts(text: string, from: number, to: number): number[] {
   const cuts: number[] = [];
+  const items = [...text.slice(from, to).matchAll(ITEM_START)].map((match) => from + match.index! + match[0].length);
   let start = from;
   while (text.slice(start, to).trim().length > TALK_BUBBLE_MAX) {
     const lead = text.slice(start).length - text.slice(start).trimStart().length;
-    const window = text.slice(start + lead, start + lead + TALK_BUBBLE_MAX);
-    // 목록 번호의 점("3.")은 문장 끝이 아니다 — 번호만 앞 말풍선에 남고 내용이 다음 말풍선으로 넘어가지 않게. 번호 줄 앞(새 항목이 시작하는 줄바꿈)이 가장 좋은 자리다
-    const items = [...window.matchAll(/\n(?=[ \t]*\d{1,2}[.)]\s)/g)].map((match) => match.index! + match[0].length);
-    const ends = items.filter((index) => index > 1).length ? items : [...window.matchAll(/(?<!(?:^|\n)[ \t]*\d{1,2})[.!?。…](?=\s)|\n/g)].map((match) => match.index! + match[0].length);
-    const spaces = [...window.matchAll(/\s/g)].map((match) => match.index!);
-    const at = (ends.filter((index) => index > 0).at(-1) ?? spaces.filter((index) => index > 0).at(-1) ?? TALK_BUBBLE_MAX);
-    start = start + lead + at;
+    const head = start + lead, inWindow = (index: number) => index > head && index <= head + TALK_BUBBLE_MAX;
+    const listStart = items[0];
+    let cut: number | undefined;
+    if (listStart !== undefined && inWindow(listStart) && text.slice(listStart, to).trim().length <= TALK_BUBBLE_MAX) cut = listStart;
+    else cut = items.filter(inWindow).at(-1);
+    if (cut === undefined) {
+      const window = text.slice(head, head + TALK_BUBBLE_MAX);
+      // 목록 번호의 점("3.")은 문장 끝이 아니다 — 번호만 앞 말풍선에 남고 내용이 다음 말풍선으로 넘어가지 않게
+      const ends = [...window.matchAll(/(?<!(?:^|\n)[ \t]*\d{1,2})[.!?。…](?=\s)|\n/g)].map((match) => match.index! + match[0].length);
+      const spaces = [...window.matchAll(/\s/g)].map((match) => match.index!);
+      cut = head + (ends.filter((index) => index > 0).at(-1) ?? spaces.filter((index) => index > 0).at(-1) ?? TALK_BUBBLE_MAX);
+    }
+    start = cut;
     cuts.push(start);
   }
   return cuts;

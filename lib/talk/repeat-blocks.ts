@@ -1,4 +1,5 @@
 import raw from "../../data/talk/repeat-blocks.json";
+import { isListLine, sentencesOf } from "./sentences";
 
 /*
  * 한 차례 답은 같은 글을 두 번 보이지 않는다 — 한 곳(값은 data/talk/repeat-blocks.json).
@@ -60,13 +61,13 @@ export function dropRepeatedBlocks(text: string): string {
  * 쓰는 곳: 엔진 확정 답의 마지막 고치기(lib/talk/engine.ts close) — 확정 답이 화면 말 · 기록을 바꾸므로 흐르는 동안 앞 말풍선에 보였던 글도 같은 길로 고쳐진다.
  * 규칙 시험: scripts/rule-one-turn-no-repeat.test.ts
  */
-type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; cardWords: string[]; mannerWords: string[]; times: string; will: string; did: string; verbFamilies: Record<string, string[]>; condition: string; list: string };
+type SentenceTable = { minKeyChars: number; particles: string[]; endings: string[]; fillers: string[]; showWords: string[]; cardWords: string[]; mannerWords: string[]; times: string; will: string; did: string; verbFamilies: Record<string, string[]>; condition: string };
 const SENTENCES = (raw as unknown as { sentences: SentenceTable }).sentences;
 const longestFirst = (list: readonly string[]) => [...list].sort((a, b) => b.length - a.length);
 const PARTICLES = longestFirst(SENTENCES.particles), ENDINGS = longestFirst(SENTENCES.endings);
 const FILLERS = new Set(SENTENCES.fillers), SHOW_WORDS = new Set(SENTENCES.showWords);
 const TIMES = new RegExp(SENTENCES.times, "g");
-const WILL = new RegExp(SENTENCES.will), DID = new RegExp(SENTENCES.did), CONDITION = new RegExp(SENTENCES.condition), LIST_LINE = new RegExp(SENTENCES.list);
+const WILL = new RegExp(SENTENCES.will), DID = new RegExp(SENTENCES.did), CONDITION = new RegExp(SENTENCES.condition);
 const PAREN = /[(（][^()（）]*[)）]/g;
 const WORD_BREAK = /[\s,.!?…·:;'"“”‘’「」『』<>~/[\]]+/;
 const plainMarks = (text: string) => text.replace(/[*_`#]/g, "");
@@ -117,9 +118,9 @@ export function dropRepeatedSentences(text: string, options: { cardTitles?: read
   if (!text.trim()) return text;
   type Unit = { text: string; key: string; detail: string; will: Set<string> | null; bareWill: Set<string> | null; counts: Set<string>; card: boolean; family: string; doneFamily: string; dropped: boolean };
   const lines = text.split("\n").map((line) => {
-    if (!line.trim() || LIST_LINE.test(line)) return { lead: "", units: null as Unit[] | null, line };
+    if (!line.trim() || isListLine(line)) return { lead: "", units: null as Unit[] | null, line };
     const lead = line.match(/^\s*/)?.[0] ?? "";
-    return { lead, line, units: line.trim().split(/(?<=[.!?。])\s+/).map((sentence): Unit => {
+    return { lead, line, units: sentencesOf(line).map((sentence): Unit => {
       const words = keyWords(sentence), key = words.join(""), will = WILL.exec(plainMarks(sentence).trim());
       return { text: sentence, key: key.length >= SENTENCES.minKeyChars ? `${/[?？]\s*$/.test(sentence) ? "?" : ""}${key}` : "", detail: detailOf(sentence), will: will && !CONDITION.test(sentence) ? objectOf(sentence, WILL) : null, bareWill: will && !CONDITION.test(sentence) ? bareObjectOf(sentence, WILL) : null, counts: countsOf(sentence), card: saysCard(sentence), family: will ? verbFamily(will[0]) : "", doneFamily: "", dropped: false };
     }) };

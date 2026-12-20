@@ -1,4 +1,5 @@
 import raw from "../../data/talk/document-asks.json";
+import { dropSentences } from "../talk/sentences";
 import type { DocSpec } from "../artifacts/types";
 import { runOwnSignature } from "../sign-link/tool";
 import type { TalkToolContext } from "../talk/tools";
@@ -129,15 +130,6 @@ export async function signAfterDocument(context: TalkToolContext, made: { artifa
   return out?.status === "waiting_for_approval" ? "card" : need(SIGN_NEEDS.name);
 }
 
-/** 글에서 고른 문장을 지운다(줄 · 문단 모양은 그대로) */
-function dropSentences(text: string, drop: (sentence: string) => boolean): string {
-  return text.split(/(\n[ \t]*\n)/).map((block) => block.split("\n").map((line) => {
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const sentences = line.trim().split(/(?<=[.!?。])\s+/);
-    const left = sentences.filter((sentence) => !drop(sentence));
-    return left.length === sentences.length ? line : left.length ? `${lead}${left.join(" ")}` : null;
-  }).filter((line): line is string => line !== null).join("\n")).join("").replace(/\n{3,}/g, "\n\n").trim();
-}
 /** 약속 문장 — '이어서 서명 링크 카드를 띄울게요' 꼴(조건 '알려 주시면 …'이 붙은 다음 차례 약속은 아니다) */
 export const signPromise = (sentence: string) => PROMISE.test(sentence) && !CONDITION.test(sentence);
 /**
@@ -148,13 +140,9 @@ export function signPromiseKept(text: string, signCard: boolean, canSign: boolea
   if (!text) return text;
   // 서명 카드를 낸 차례 — 카드가 제 질문과 단추를 가지므로 글의 '카드에서 … 눌러 주세요' · '… 만들까요?' 문장은 지운다(한 차례에 묻는 것 하나 · 14차 23)
   if (signCard) return dropSentences(text, (sentence) => CARD_ASK.test(sentence));
+  // 글에서 고른 문장을 지운다 — 줄 · 문단 모양은 그대로, 목록 줄은 한 덩어리(lib/talk/sentences.ts)
   let removed = false;
-  const kept = text.split(/(\n[ \t]*\n)/).map((block) => block.split("\n").map((line) => {
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const sentences = line.trim().split(/(?<=[.!?。])\s+/);
-    const left = sentences.filter((sentence) => { const drop = signPromise(sentence); removed ||= drop; return !drop; });
-    return left.length === sentences.length ? line : left.length ? `${lead}${left.join(" ")}` : null;
-  }).filter((line): line is string => line !== null).join("\n")).join("").replace(/\n{3,}/g, "\n\n").trim();
+  const kept = dropSentences(text, (sentence) => { const drop = signPromise(sentence); removed ||= drop; return drop; });
   if (!removed) return text;
   if (SIGN_NEEDS.told.some((mark) => kept.includes(mark))) return kept;
   const line = canSign ? SIGN_NEEDS.name : SIGN_NEEDS.off;

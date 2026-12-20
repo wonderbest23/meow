@@ -9,6 +9,7 @@ import { chatFieldsFor, isApplyKind, OFFICE_UNDECIDED, APPLY_OFFICES, findField,
 import { regionInLine } from "../providers/region";
 import { askedKinds, PRICED_SERVICES, rowKinds } from "../providers/services";
 import { loadBusiness, savedIndustry } from "../talk/business";
+import { readCoach } from "../plan-builder/coach";
 import { businessIsCurrent } from "../talk/business-line";
 import regionTable from "../../data/providers/regions.json";
 
@@ -98,6 +99,27 @@ export async function savedApplyFacts(context: { store?: TalkToolContext["store"
   if (!current || !industry) return {};
   const said = context.said ?? [];
   return [current.business.title, current.business.about].some((name) => name && businessIsCurrent(name, said)) ? { industry } : {};
+}
+
+/**
+ * 저장된 지금 사업의 지역 — 사업 칸의 지역 → 계획서 개요의 도시 → 손님이 말한 첫 사업 문장 · 사업 이름 속 행정구역(regionInLine). 없으면 빈 글.
+ * savedApplyFacts 와 같은 문 — 저장된 사업이 손님이 이 대화에서 이야기하는 사업일 때만(다른 사업의 지역을 가져오지 않는다 · 2026-12-13 운영 점검).
+ * 가격 찾기(lib/providers/tools.ts turnRegion)가 이번 말 · 같은 사업 앞 말에 지역이 없을 때 쓴다(2026-12-20 '소호 오피스 찾아 줘' — 저장된 사업에 지역이 있어도 쓰지 않았다).
+ * 규칙 시험: scripts/rule-price-region-now.test.ts 6
+ */
+export async function savedRegion(context: { store?: TalkToolContext["store"]; ownerHash?: string; planId?: string | null; said?: readonly string[] }): Promise<string> {
+  if (!context.store || !context.planId || !context.ownerHash) return "";
+  const current = await loadBusiness(context.store, context.ownerHash, context.planId).catch(() => null);
+  if (!current) return "";
+  const said = context.said ?? [];
+  if (![current.business.title, current.business.about].some((name) => name && businessIsCurrent(name, said))) return "";
+  const answers = current.plan.answers ?? {};
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  for (const line of [text(readCoach(answers)?.business.region), text(answers["overview/summary"]?.city), current.business.about ?? "", current.business.title]) {
+    const found = line ? regionInLine(line) : "";
+    if (found) return found;
+  }
+  return "";
 }
 
 /**
