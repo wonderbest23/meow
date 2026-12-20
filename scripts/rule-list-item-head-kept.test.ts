@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 
 /*
  * 규칙: 문장을 덜 때 목록 항목은 걸린 문장만 빠진다 — 손님 글의 모든 문장 거름이 쓰는 한 길(lib/talk/sentences.ts editSentences · dropSentences · mapSentences).
- *   ① 머리 문장이 걸려도 그 문장만 빠지고 뒷 문장 · 하위 항목은 남는다(사실을 잃지 않는다) ② 머리 앞의 항목 이름('단체 주문 받기: ')은 남은 첫 문장 앞에 남는다
- *     — 앞이 잘린 조각('3. 한 번에 큰 매출이 생겨요.' — 2026-12-19 월 돌아보기 답, 그 항목 머리는 '이름: 설명' 꼴이었다)이 아니라 '3. 단체 주문 받기: 한 번에 큰 매출이 생겨요.'
- *   ③ 문장이 다 빠진 항목만 빠지고 같은 목록의 뒤 번호가 이어진다 — 그 항목의 하위 항목은 그 자리 · 번호를 잇는다(이름이 있으면 이름 줄이 남고 하위 항목은 그 밑에)
- *   ④ 번호 · 표시만 남은 줄은 없다 ⑤ 걸리는 문장이 없으면 같은 글 ⑥ 고쳐 쓴 문장(사실 한 줄 · 약어 풀이)은 그 자리만 바뀐다 — 항목의 다른 문장은 남고 고친 머리에 이름을 다시 붙이지 않는다
+ *   ① 머리 문장이 걸려도 그 문장만 빠지고 뒷 문장 · 하위 항목은 남는다(사실을 잃지 않는다) ② 머리 앞의 항목 이름('단체 주문 받기: ')은 머리 문장의 일부다 — 거름은 이름째 머리 문장 하나로
+ *     판단한다(main 과 같다). 이름만 따로 남기거나 따로 거르지 않는다 — 2026-12-20 PR #961 독립 대조 8 · 9 · 10차: 이름만 남기면 걸린 말이 이름으로 나갔고(8차), 이름만 거르면
+ *     이름 없는 본문이 뜻을 바꿨고(9차), 이름이 걸릴 때 머리째 빼면 앞 거름이 옮겨 붙인 이름 때문에 뒤 거름이 다른 사실 문장을 뺐다(10차 — 거름 이어 부르기 · 계획서 카드 거름).
+ *     그래서 이름째 빠진 머리 뒤의 조각('3. 한 번에 큰 매출이 생겨요.' — 2026-12-19 월 돌아보기 답)은 main 과 같이 남는다(오픈 뒤 따로 — 보고서 '오픈 뒤' 목록).
+ *   ③ 문장이 다 빠진 항목만 빠지고 같은 목록의 뒤 번호가 이어진다 — 그 항목의 하위 항목은 그 자리 · 번호를 잇는다
+ *   ④ 번호 · 표시만 남은 줄은 없다 ⑤ 걸리는 문장이 없으면 같은 글 ⑥ 고쳐 쓴 문장(사실 한 줄 · 약어 풀이)은 그 자리만 바뀐다 — 항목의 다른 문장은 남고 이름이 두 번 붙지 않는다
  *   2026-12-20 PR #961 독립 대조 1 · 5 · 6 · 7차: 머리가 빠지면 항목째 빼는 규칙은 서류 이름 · 값 · 하위 항목의 사실을 함께 잃었다(main 은 그 문장만 뺐다). 곁말 · 내용을 동사 표로 가르던 6차 길도 표 밖 동사('알아봤어요 · 정리했어요')에서 값을 잃었다.
  *   7차: 머리를 사실 한 줄로 바꾸면 항목을 그 줄만으로 줄여 값을 지웠고, 약어를 풀어 쓴 머리('부가세(VAT): …')에 이름 'VAT: '가 한 번 더 붙었다.
  *   목록 꼴: 번호(1. · 1)) · 글머리표(- · * · • · ·) · 들여쓴 표시 · 한 줄에 붙은 번호('… 1. A. 2. B.').
@@ -289,12 +291,12 @@ async function main() {
   });
 
   /*
-   * 8) 어느 거름이든 항목의 머리 문장이 걸리면 그 문장만 빠진다 — 뒷 문장(서류 이름 · 값)과 하위 항목은 남고, 머리 앞의 항목 이름은 남은 첫 문장 앞에 남는다.
+   * 8) 어느 거름이든 항목의 머리 문장이 걸리면 그 문장만 빠진다 — 뒷 문장(서류 이름 · 값)과 하위 항목은 남는다. 머리 앞의 항목 이름은 머리 문장의 일부라 함께 빠진다(②).
    *    2026-12-20 PR #961 독립 대조 5차: 머리가 '위에 띄운 카드에 정리해 두었어요.' · 'find_offices 도구로 확인했어요.' · '말씀하신 내용은 적어 뒀어요.'인 항목을 통째로 빼서
    *    서류 셋 중 둘 · '강남은 월 30만 원' · '가장 저렴한 값'이 사라졌다. 6차: 곁말 · 내용을 동사 표로 갈랐더니 표 밖 동사('find_offices 로 알아봤어요 · show_card 로 정리했어요')에서 다시 값을 잃었다.
-   *    → 가르지 않는다. 원래 손님 버그('3. 한 번에 큰 매출이 생겨요.')는 머리의 항목 이름이 함께 빠진 것 — 이름을 남겨 '3. 단체 주문 받기: 한 번에 큰 매출이 생겨요.'
+   *    → 가르지 않는다. 이름째 빠진 머리 뒤 조각('3. 한 번에 큰 매출이 생겨요.')은 main 과 같다(② — 이름을 따로 다루는 길은 8~10차 대조에서 거름 판정과 어긋났다)
    */
-  await rule("8) 어느 거름이든 머리가 걸리면 그 문장만 — 거름 × 꼴 4 × 항목 수 × 걸린 항목: 뒷 문장 · 하위 항목은 남고 번호 그대로 · 항목 이름은 남는다", async () => {
+  await rule("8) 어느 거름이든 머리가 걸리면 그 문장만 — 거름 × 꼴 4 × 항목 수 × 걸린 항목: 뒷 문장 · 하위 항목은 남고 번호 그대로 · 머리 앞 이름은 머리와 함께", async () => {
     const cw = await import("../lib/talk/customer-words");
     const li = await import("../lib/talk/list-items");
     const { cardSaidWhere } = await import("../lib/talk/card-said-where");
@@ -340,17 +342,20 @@ async function main() {
       const out = run(nested);
       cells++;
       if (out !== run(want) || out.includes(hit)) wrong.push(`하위 항목 ${kind} · '${marker}' 밑 '${sub}': ${JSON.stringify(out)}`);
-      // 이름이 있는 윗 항목은 이름 줄이 남고 하위 항목은 그 밑에 그대로
+      // 이름이 있는 윗 항목도 같다 — 이름은 머리 문장의 일부라 함께 빠지고 하위 항목이 그 자리 · 번호를 잇는다(②)
       const titled = `정리하면 이래요.\n${outer(1)}사무실 값: ${hit}\n   ${markerOf(sub, 1)}강남은 월 30만 원이에요.\n${outer(2)}계약 전에 꼭 물어보세요.`;
       const keptTitle = run(titled);
       cells++;
-      if (keptTitle !== run(`정리하면 이래요.\n${outer(1)}사무실 값:\n   ${markerOf(sub, 1)}강남은 월 30만 원이에요.\n${outer(2)}계약 전에 꼭 물어보세요.`) || keptTitle.includes(hit)) wrong.push(`이름 있는 윗 항목 ${kind} · '${marker}' 밑 '${sub}': ${JSON.stringify(keptTitle)}`);
+      if (keptTitle !== run(`정리하면 이래요.\n${outer(1)}강남은 월 30만 원이에요.\n${outer(2)}계약 전에 꼭 물어보세요.`) || keptTitle.includes(hit)) wrong.push(`이름 있는 윗 항목 ${kind} · '${marker}' 밑 '${sub}': ${JSON.stringify(keptTitle)}`);
     }
-    // 머리 앞의 항목 이름은 남는다('신메뉴: <걸린 문장> 가을 메뉴 셋이에요.' → '신메뉴: 가을 메뉴 셋이에요.') — 원래 손님 버그 꼴('단체 주문 받기: …')
+    // 머리 앞의 항목 이름은 머리 문장째 판단한다('신메뉴: <걸린 문장> 가을 메뉴 셋이에요.' → '가을 메뉴 셋이에요.' — main 과 같다 · ②). 머리가 안 걸리면 이름은 그대로
     for (const [kind, run, hit] of FILTERS) for (const title of ["신메뉴: ", "이름 1: 부제 1: ", "**서류**: ", "단체 주문 받기: "]) {
       const out = run(`정리하면 이래요.\n1. ${title}${hit} 가을 메뉴 셋이에요.\n2. 값은 월 20만 원이에요.`);
       cells++;
-      if (out !== run(`정리하면 이래요.\n1. ${title}가을 메뉴 셋이에요.\n2. 값은 월 20만 원이에요.`) || out.includes(hit)) wrong.push(`이름 '${title}' · ${kind}: ${JSON.stringify(out)}`);
+      if (out !== run(`정리하면 이래요.\n1. 가을 메뉴 셋이에요.\n2. 값은 월 20만 원이에요.`) || out.includes(hit)) wrong.push(`이름 '${title}' · ${kind}: ${JSON.stringify(out)}`);
+      const second = run(`정리하면 이래요.\n1. ${title}가을 메뉴 셋이에요. ${hit}\n2. 값은 월 20만 원이에요.`);
+      cells++;
+      if (second !== run(`정리하면 이래요.\n1. ${title}가을 메뉴 셋이에요.\n2. 값은 월 20만 원이에요.`) || second.includes(hit)) wrong.push(`이름 '${title}' · 뒷 문장 · ${kind}: ${JSON.stringify(second)}`);
     }
     // 따옴표 · 괄호 안의 쌍점은 항목 이름이 아니다
     for (const head of ["'이름: 홍길동' 칸을 고쳤어요.", "(참고: 내부 메모) 칸을 고쳤어요.", "“메모: 확인” 칸을 고쳤어요."]) {
@@ -373,7 +378,7 @@ async function main() {
       ["1. 위에 이미 띄운 카드에서 눌러 주세요. 영업신고증은 원본이에요.\n2. 이수증은 6시간이에요.", "1. 영업신고증은 원본이에요.\n2. 이수증은 6시간이에요."],
       ["1. find_offices 도구로 확인했어요. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요.", "1. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요."],
       ["정리하면 이래요.\n1. find_offices 로 알아봤어요. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요.", "정리하면 이래요.\n1. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요."],
-      ["손님이 줄어든 건 이렇게 해 볼 수 있어요.\n1. 단골 안부 문자: 수신 동의받은 분께 보내요. 재방문이 늘 거예요.\n2. 평일 낮 음료 할인: 한가한 시간에 손님을 모아요. 하루 몇 잔이라도 늘 거예요.\n3. 단체 주문 받기: show_card로 단체 주문을 정리해요. 한 번에 큰 매출이 생겨요.", "손님이 줄어든 건 이렇게 해 볼 수 있어요.\n1. 단골 안부 문자: 수신 동의받은 분께 보내요. 재방문이 늘 거예요.\n2. 평일 낮 음료 할인: 한가한 시간에 손님을 모아요. 하루 몇 잔이라도 늘 거예요.\n3. 단체 주문 받기: 한 번에 큰 매출이 생겨요."],
+      ["손님이 줄어든 건 이렇게 해 볼 수 있어요.\n1. 단골 안부 문자: 수신 동의받은 분께 보내요. 재방문이 늘 거예요.\n2. 평일 낮 음료 할인: 한가한 시간에 손님을 모아요. 하루 몇 잔이라도 늘 거예요.\n3. 단체 주문 받기: show_card로 단체 주문을 정리해요. 한 번에 큰 매출이 생겨요.", "손님이 줄어든 건 이렇게 해 볼 수 있어요.\n1. 단골 안부 문자: 수신 동의받은 분께 보내요. 재방문이 늘 거예요.\n2. 평일 낮 음료 할인: 한가한 시간에 손님을 모아요. 하루 몇 잔이라도 늘 거예요.\n3. 한 번에 큰 매출이 생겨요."],
     ];
     for (const [input, want] of SEEN) { cells++; const out = pipe(input); if (out !== want) wrong.push(`본 글: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`); }
     assert.ok(cells >= 500, `칸 ${cells}`);
@@ -428,16 +433,8 @@ async function main() {
       const render = (list: string[][]) => (form === "inline" ? `정리하면 이래요. ${list.map((one, k) => `${k + 1}. ${one.join(" ")}`).join(" ")}` : `정리하면 이래요.\n${list.map((one, k) => `${form === "1. " ? `${k + 1}. ` : form}${one.join(" ")}`).join("\n")}`);
       const unit = (sentence: string) => (sentence.includes("VAT") ? rewrite(sentence) : sentence);
       const out = mapSentences(render(items), unit);
-      // 기대: 머리 앞의 이름은 따로 한 덩이(8차) — 이름이 그대로거나 이름 꼴('…:')로 고쳐지면 고친 이름 + 고친 본문, 이름이 빠지면 머리 문장째(9차),
-      //   이름이 문장으로 바뀌면(사실 한 줄) 머리는 그 문장 하나(main 이 머리 문장을 통째로 사실 한 줄로 바꾸던 것과 같다)
-      const headOut = (sentence: string) => {
-        if (!(title && sentence.startsWith(title))) return unit(sentence);
-        const label = unit(title.trimEnd()), body = unit(sentence.slice(title.length));
-        if (!label) return "";
-        if (!/[\p{L}\p{N}]/u.test(label)) return body;
-        if (!/:[*_~]*$/.test(label)) return label;
-        return [label, body].filter(Boolean).join(" ");
-      };
+      // 기대: 머리 앞의 이름은 머리 문장의 일부 — 거름은 이름째 머리 문장 하나를 고친다(main 과 같다 · ②). 고친 머리에 이름을 다시 붙이지 않는다
+      const headOut = (sentence: string) => unit(sentence);
       const want = render(items.map((one) => one.map((sentence, k) => (k === 0 ? headOut(sentence) : unit(sentence))).filter(Boolean)));
       cells++;
       if (out !== want) wrong.push(`${kind} · 이름 '${title}' · ${form} · ${spot ? "뒷 문장" : "머리"}: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
@@ -457,12 +454,12 @@ async function main() {
   });
 
   /*
-   * 11) 항목 이름도 거름이 본다 — 머리 문장 앞의 이름('X: ')은 따로 한 덩이로 거름에 넘긴다: 이름에 걸리는 말(도구 이름 · 내가 안 누르는 일 · 저장된 다른 사업 …)이 있으면
-   *     그 머리 문장째 빠진다(이름이 본문의 주어 · 부정 · 소속이라 이름 없는 본문은 뜻이 바뀐다 — 9차 대조: '대신 누르지 않는 단계: 세금계산서 발행' → '세금계산서 발행'이 도와드리는 일처럼 남았다).
-   *     쌍점 앞 말이 문장처럼 끝나면('…누르지 않아요:' · '…눌러 주세요:' · '확인했어요:') 이름이 아니라 문장이다 — 그 문장째 거름이 본다.
-   *     2026-12-20 PR #961 독립 대조 8차: 머리가 지워지면 쌍점 앞 토막을 이름으로 남겨 'find_offices 로 찾은 곳: 마포는 …' · '위에 이미 띄운 카드에서 눌러 주세요: 영업신고증이에요.'가 손님에게 나갔다(main 은 그 문장째 뺐다).
+   * 11) 항목 이름은 머리 문장의 일부 — 걸리는 말(도구 이름 · 내가 안 누르는 일 · 저장된 다른 사업 · 카드 자리 말)이 이름에 있으면 그 머리 문장째 빠지고, 이름만 남거나
+   *     이름 없는 본문만 남지 않는다. 다른 문장 · 항목의 사실은 남는다. 거름을 이어 불러도 같다(엔진 close 차례).
+   *     2026-12-20 PR #961 독립 대조 8차: 쌍점 앞 토막을 이름으로 남겨 'find_offices 로 찾은 곳: 마포는 …'이 나갔다. 9차: 이름만 거르면 '대신 누르지 않는 단계: 세금계산서 발행' → '세금계산서 발행'.
+   *     10차: 앞 거름이 남긴 이름을 뒤 거름이 머리째 빼며 '강남은 월 30만 원'을 잃었고(거름 이어 부르기), 계획서 카드 거름은 이름만 걸리고 머리 전체는 안 걸려 값 문장을 잃었다.
    */
-  await rule("11) 항목 이름도 거름이 본다 — 걸리는 말이 든 이름 · 문장처럼 끝나는 쌍점 앞 말 × 거름 × 꼴 × 하위 항목: 걸린 말은 남지 않고 다른 문장은 남는다 · 8차 대조자 본 글", async () => {
+  await rule("11) 항목 이름은 머리 문장의 일부 — 걸리는 말이 든 이름 × 거름 × 꼴 × 하위 항목: 걸린 말은 남지 않고 다른 문장은 남는다 · 거름 이어 부르기 · 8 · 9 · 10차 대조자 본 글", async () => {
     const cw = await import("../lib/talk/customer-words");
     const cs = await import("../lib/talk/card-said-where");
     const IDENT = /[a-z]+_[a-z]+/;
@@ -485,17 +482,36 @@ async function main() {
       const out = one.run(text);
       const why: string[] = [];
       if (one.banned.test(out)) why.push("걸린 말이 남음");
-      // 이름이 걸리면 그 머리 문장째 — 이름 없는 본문이 남지 않는다(9차)
+      // 이름이 걸리면 그 머리 문장째 — 이름 없는 본문이 남지 않는다(9차 · ②)
       if (!one.name.startsWith("문장 덜기") && out.includes(HEAD)) why.push("걸린 이름의 본문이 이름 없이 남음");
       for (const fact of ["강남은 월 30만 원이에요.", "마포는 월 25만 원이에요."]) if (!out.includes(fact)) why.push(`사실 잃음 '${fact}'`);
       if (out.split("\n").some((line) => /^\s*(?:\d{1,2}[.)]|[-*•·])\s*$/.test(line))) why.push("표시만 남은 줄");
       if (why.length) wrong.push(`${one.name} · 이름 '${title}' · ${form}: ${why.join(" · ")} — ${JSON.stringify(out)}`);
     }
-    // 걸리지 않는 이름은 머리가 지워져도 남는다(8 · 5차 화면 꼴) — 이름을 거름이 본다고 해서 멀쩡한 이름을 잃지 않는다
+    // 머리가 안 걸리면 이름은 그대로 — 뒷 문장만 걸려도 이름 · 머리는 남는다
     for (const title of ["단체 주문 받기: ", "신메뉴: ", "**서류**: ", "VAT 별도: "]) {
       cells++;
-      const out = cw.dropIdentifierSentences(`이번 달 정리예요.\n3. ${title}show_card로 단체 주문을 정리해요. 한 번에 큰 매출이 생겨요.`);
+      const out = cw.dropIdentifierSentences(`이번 달 정리예요.\n3. ${title}한 번에 큰 매출이 생겨요. show_card로 단체 주문을 정리해요.`);
       if (out !== `이번 달 정리예요.\n3. ${title}한 번에 큰 매출이 생겨요.`) wrong.push(`멀쩡한 이름 '${title}': ${JSON.stringify(out)}`);
+    }
+    // 10차 대조자 본 글 — 거름 이어 부르기(앞 거름이 머리의 걸린 문장을 빼도 이름이 뒷 문장에 옮겨 붙어 뒤 거름에 걸리지 않는다)
+    const CHAIN: Array<[string, () => string, string]> = [
+      ["손님 글(도구 이름 → 안의 이름)", () => cw.customerText("사무실 값이에요.\n1. 확인된 표: 단체 주문은 show_card로 정리돼요. 강남은 월 30만 원이에요.\n2. 서초는 월 28만 원이에요.", { message: "이번 달 장사를 같이 돌아봐 줘" }), "사무실 값이에요.\n1. 강남은 월 30만 원이에요.\n2. 서초는 월 28만 원이에요."],
+      ["카드 자리 → 손님 글", () => cw.customerText(cs.cardSaidWhere("사무실 값이에요.\n- 확인된 표: 위에 이미 띄운 카드에서 눌러 주세요. 강남은 월 30만 원이에요.", { cards: [], say: [] }), { message: "사무실 값 알려 주세요", listTitles: false }), "사무실 값이에요.\n- 강남은 월 30만 원이에요."],
+      ["카드 자리 → 손님 글(한 줄 목록)", () => cw.customerText(cs.cardSaidWhere("사무실 값이에요. 1. find_offices 로 찾은 곳: 위에 이미 띄운 카드에서 눌러 주세요. 강남은 월 30만 원이에요. 2. 서초는 월 28만 원이에요.", { cards: [], say: [] }), { message: "사무실 값 알려 주세요", listTitles: false }), "사무실 값이에요.\n1. 강남은 월 30만 원이에요.\n2. 서초는 월 28만 원이에요."],
+    ];
+    for (const [name, run, want] of CHAIN) { cells++; const out = run(); if (out !== want) wrong.push(`본 글(10차) ${name}: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`); }
+    // 10차 대조자 본 글 — 계획서 카드 거름(make_plan settle): 이름만으로는 카드 말이어도 머리 문장 전체가 카드 말이 아니면 남는다(main 과 같다)
+    {
+      const { TALK_TOOLS } = await import("../lib/talk/tools");
+      const { planOptionalTools } = await import("../lib/talk/plan-optional");
+      const make = planOptionalTools(TALK_TOOLS, { offered: false, declined: false, asked: false, hadBusiness: false }).find((tool) => tool.name === "make_plan")!;
+      const settle = async (reply: string) => { const result = await make.settle!({ history: [], turn: { message: "안녕", say: [] }, planId: undefined, store: {}, ownerHash: "x" } as never, { called: [], reply, cards: [], choices: undefined } as never); return result && "fix" in result && result.fix ? result.fix(reply) : reply; };
+      for (const [input, fact] of [["계획서 카드는 위에 있어요.\n1. 카드 누르기: 신용카드 수수료는 월 3만 원이에요.\n2. 서초: 월 28만 원이에요.", "신용카드 수수료는 월 3만 원이에요."], ["계획서 카드는 위에 있어요.\n- 카드 열어 보기: 명함 카드 값은 월 3만 원이에요.", "명함 카드 값은 월 3만 원이에요."]] as const) {
+        cells++;
+        const out = await settle(input);
+        if (!out.includes(fact)) wrong.push(`본 글(10차) 계획서 카드: '${fact}'를 잃었어요 — ${JSON.stringify(out)}`);
+      }
     }
     // 9차 대조자 본 글 — 이름만 걸려도 그 머리 문장째(main · 8차와 같음). 엔진 close 차례(카드 자리 → 손님 글 → 내가 누르는 말 → 저장된 다른 사업)
     const close = (text: string, message: string, names: string[]) => cw.dropSavedBusinessTie(cw.dropUnaskedSelfConduct(cw.customerText(cs.cardSaidWhere(text, { cards: [], say: [] }), { message, listTitles: false }), { acted: false, message }), { names, message });
@@ -503,7 +519,7 @@ async function main() {
       ["저장된 다른 사업이 이름", "카페 창업 준비는 이래요.\n- 원두 거래처: 소량 주문이 가능한 곳을 찾아요.\n- 중고 명품 가방: 정품 인증이 가장 중요해요.\n- 인테리어: 철거부터 해요.", "카페 창업 준비 같이 해 줘", ["중고 명품 가방"], "카페 창업 준비는 이래요.\n- 원두 거래처: 소량 주문이 가능한 곳을 찾아요.\n- 인테리어: 철거부터 해요."],
       ["안 누르는 일이 이름(하위 없음)", "이렇게 나뉘어요.\n- 대신 누르지 않는 단계: 세금계산서 발행\n- 도와드리는 일: 서류 정리", "세금계산서 발행할 수 있어요?", [], "이렇게 나뉘어요.\n- 도와드리는 일: 서류 정리"],
       ["안 누르는 일이 이름(번호)", "이렇게 나뉘어요.\n1. 제가 직접 누르지 않는 것: 결제 · 서명 · 제출\n2. 제가 정리해 드리는 것: 서류 목록 · 일정", "세금계산서 발행할 수 있어요?", [], "이렇게 나뉘어요.\n1. 제가 정리해 드리는 것: 서류 목록 · 일정"],
-      // 곁말만 덜린 이름(쌍점만 남음)은 이름 없이 본문 — main 은 '1. : 강남은 …'을 남겼다(9차 뒤 탐침)
+      // 앞 말 덜기(referBack)가 이름 자리의 곁말을 덜면 쌍점도 함께 — main 은 '1. : 강남은 …'을 남겼다(9차 뒤 탐침 · data/talk/customer-words.json state.referBack)
       ["곁말뿐인 이름", "정리하면 이래요.\n1. 앞서 말씀드린 대로: 강남은 월 30만 원이에요. 마포는 월 25만 원이에요.\n2. 서초는 월 28만 원이에요.", "사무실 값 알려 주세요", [], "정리하면 이래요.\n1. 강남은 월 30만 원이에요. 마포는 월 25만 원이에요.\n2. 서초는 월 28만 원이에요."],
       ["곁말뿐인 이름(글머리표)", "정리하면 이래요.\n- 아까 말씀드린 것처럼: 강남은 월 30만 원이에요.", "사무실 값 알려 주세요", [], "정리하면 이래요.\n- 강남은 월 30만 원이에요."],
     ];

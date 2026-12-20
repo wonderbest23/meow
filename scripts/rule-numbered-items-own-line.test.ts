@@ -13,7 +13,7 @@ import type { TalkToolContext } from "../lib/talk/tools";
  * 칸(실제 AI 0): 11차 2 글 그대로 · 붙은 자리(문장 끝 . ? ! : ) × 번호 수(2 · 3) · 부정 칸
  *
  * 규칙 2(2026-12-20 월 돌아보기 답 '3. 한 번에 큰 매출이 생겨요.' — 항목 머리('단체 주문 …: …')가 이름째 빠지고 조각이 남았다): 손님 글에서 문장을 덜 때 목록 항목은 걸린 문장만 덜고(머리여도),
- *   머리 앞의 항목 이름은 남은 첫 문장 앞에 남긴다 · 문장이 다 빠진 항목만 덜고 하위 항목이 그 자리를 잇는다 · 번호나 표시만 남기지 않는다 · 번호 줄을 덜면 뒤 번호를 당겨 번호가 비지 않는다 · 문장 나누기와 목록 꼴은 한 곳(lib/talk/sentences.ts).
+ *   머리 앞의 항목 이름은 머리 문장의 일부(머리가 걸리면 함께 빠진다 — main 과 같다 · 2026-12-20 PR #961 독립 대조 8~10차) · 문장이 다 빠진 항목만 덜고 하위 항목이 그 자리를 잇는다 · 번호나 표시만 남기지 않는다 · 번호 줄을 덜면 뒤 번호를 당겨 번호가 비지 않는다 · 문장 나누기와 목록 꼴은 한 곳(lib/talk/sentences.ts).
  *   5) 거름 × 목록 표시(1. · 1) · - · • · 들여쓴 -) × 모양(제 줄 · 이름: 부제: 설명 · 한 줄에 붙은 목록) × 걸리는 문장 자리(항목 첫 · 가운데 · 끝 · 항목 전부 · 목록 앞 글) × 항목 수(2 · 3 · 5)
  *      — 성질로 본다(손으로 적은 기대값 없음): ① 남은 목록 줄 본문 = 들어간 항목 본문에서 걸린 문장만 뺀 것(머리여도 · 안의 사정 거름은 그 문장만 표의 사실 한 줄로) ①' 남은 문장이 있는 항목은 남는다 ② 표시만 남은 줄 없음 ③ 번호는 1부터 빈 데 없이
  *      (기대 바꿈 2026-12-20 PR #961 대조: 옛 ① '걸리면 항목째'는 멀쩡한 서류 이름 · 금액까지 지웠다 — 걸린 문장만으로 좁힘(1 · 5 · 6 · 7차), 표시만 남은 줄 · 빈 번호 검사는 그대로)
@@ -101,13 +101,13 @@ async function main() {
         if (spot === "first") base.unshift(filter.hit); else if (spot === "middle") base.splice(1, 0, filter.hit); else if (spot === "last") base.push(filter.hit); else base.splice(0, base.length, filter.hit);
         // 걸린 칸은 걸린 문장만 빠진(또는 그 문장만 사실 한 줄로 바뀐) 본문 — 머리여도
         const at = base.indexOf(filter.hit);
-        // 빼는 거름은 머리여도 그 문장만 — 뒷 문장이 남으면 그 항목(항목 이름은 남은 첫 문장 앞에). 사실 한 줄로 바꾸는 거름은 머리가 바뀌면 바꾼 문장뿐(이름은 그 앞에)
+        // 빼는 거름은 머리여도 그 문장만 — 뒷 문장이 남으면 그 항목. 머리 앞 이름은 머리 문장의 일부라 함께 빠진다(main 과 같다 · 8~10차 대조)
         if (at === 0 && base.length > 1 && !filter.facts) {
-          kept.push(`${title}${base.slice(1).join(" ")}`);
-          heads.push(`${title}${base[1]}`);
+          kept.push(base.slice(1).join(" "));
+          heads.push(base[1]!);
         } else if (at === 0 && filter.facts) {
-          // 사실 한 줄로 바꾸는 거름은 그 문장만 바꾼다 — 머리여도 뒷 문장은 남는다(7차 대조). 고친 머리는 고친 글 그대로(이름을 다시 붙이지 않는다)
-          for (const fact of filter.facts) { kept.push([fact, ...base.slice(1)].join(" ")); if (title) kept.push(`${title}${[fact, ...base.slice(1)].join(" ")}`); }
+          // 사실 한 줄로 바꾸는 거름은 그 문장만 바꾼다 — 머리여도 뒷 문장은 남는다(7차 대조). 이름째 머리 문장이 사실 한 줄로 바뀐다
+          for (const fact of filter.facts) kept.push([fact, ...base.slice(1)].join(" "));
           heads.push(null);
         } else if (at > 0) {
           kept.push(`${title}${base.filter((one) => one !== filter.hit).join(" ")}`);
@@ -141,7 +141,7 @@ async function main() {
     numbers.forEach((n, k) => assert.equal(n, k + 1, `${label}: 번호가 비었어요(${numbers.join(", ")}) — ${JSON.stringify(out)}`));
   };
 
-  await rule("5) 거름 × 목록 표시 × 모양 × 걸리는 자리 × 항목 수 — 걸린 문장만 빠지고(머리여도 · 이름은 남음) 다 빠진 항목만 빠짐(표시만 · 빈 번호 없음) · 두 번 해도 같다 · 안 걸리면 같은 글", async () => {
+  await rule("5) 거름 × 목록 표시 × 모양 × 걸리는 자리 × 항목 수 — 걸린 문장만 빠지고(머리여도 · 머리 앞 이름은 머리와 함께) 다 빠진 항목만 빠짐(표시만 · 빈 번호 없음) · 두 번 해도 같다 · 안 걸리면 같은 글", async () => {
     let cells = 0;
     for (const filter of FILTERS) {
       const probe = `${filter.lead ?? ""} 앞 글이에요. ${filter.hit}`.trim();
@@ -191,8 +191,8 @@ async function main() {
       const text = `이번 달을 돌아보면 이래요.${inline ? " " : "\n"}${list.join(inline ? " " : "\n")}\n\n궁금한 것이 있으면 말씀해 주세요.`;
       const out = await close(text);
       const label = `${hit.slice(0, 12)} · ${inline ? "한 줄" : "제 줄"} · ${title ? "이름 있음" : "이름 없음"}`;
-      // 머리가 걸리면 그 문장만 빠지고 뒷 문장이 그 항목 — 항목 이름은 남는다(실제 답의 꼴: '3. 단체 주문 받기: …. 한 번에 큰 매출이 생겨요.' → '3. 단체 주문 받기: 한 번에 큰 매출이 생겨요.')
-      const left = `${title}한 번에 큰 매출이 생겨요.`;
+      // 머리가 걸리면 그 문장만 빠지고 뒷 문장이 그 항목 — 머리 앞 이름은 머리와 함께 빠진다(main 과 같다 · 8~10차 대조. 이름째 빠진 조각은 오픈 뒤 따로)
+      const left = "한 번에 큰 매출이 생겨요.";
       listShape(`확정 답 · ${label}`, text, out.text, [...body, left]);
       assert.ok(out.text.split("\n").includes(`3. ${left}`), `확정 답 · ${label}: '3. ${left}' 이어야 — ${JSON.stringify(out.text)}`);
       const bubbles = talkBubbles(out.text, out.parts).join("\n\n");
