@@ -350,6 +350,11 @@ async function main() {
       const out = talk.profileFromInput({ age: 34 }, [line]);
       assert.equal(out.profile.age, undefined, line); assert.ok(out.dropped.includes("age"), line);
     }
+    // 2026-12-20 독립 대조 3차: 금액의 '만' 뒤 숫자 · 사람 수 · 세대 수도 나이가 아니다
+    for (const [line, age] of [["월 5만 20개 팔아요", 20], ["직원 만 40명", 40], ["자본금 3천만 30평 매장", 30], ["34세대 아파트 상가", 34], ["매출 만 20회", 20]] as const) {
+      assert.equal(talk.profileFromInput({ age }, [line]).profile.age, undefined, line);
+    }
+    for (const [line, age] of [["나이 만 34", 34], ["만34세", 34], ["올해 만 41살", 41]] as const) assert.equal(talk.profileFromInput({ age }, [line]).profile.age, age, line);
   });
 
   await rule("6b) 조건 한 마디의 낱말은 혼자 읽혀도 조건이다 — 모든 칸 · 모든 값(목록 화면에만 맞는 '아직 없음' · '그 밖' · '선택 안 함' 없음)", async () => {

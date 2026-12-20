@@ -95,14 +95,18 @@ export function profileFromInput(input: Record<string, unknown>, said: readonly 
   const profile = parseStartupProfile({ stage: input.stage, region: input.region, age, industry: input.industry, entity: input.entity, small: input.small, traits: input.traits });
   const dropped: string[] = [];
   if (profile.region && !said.some((line) => line.includes(profile.region!) || regionOf(line) === profile.region)) { delete profile.region; dropped.push("region"); }
-  // 나이는 나이로 적힌 숫자만 — '34살 · 34세 · 나이 34 · 만 34'(자본금 · 매출 · 날짜 · 사람 수의 숫자를 나이로 읽지 않는다 · 규칙 시험 1c)
-  if (profile.age !== undefined && !said.some((line) => new RegExp(`(?<!\\d)${profile.age}\\s*(?:세|살)|(?:나이|만)\\s*(?:는|은|가|:)?\\s*${profile.age}(?!\\d|\\s*(?:개월|년|주|일))`).test(line))) { delete profile.age; dropped.push("age"); }
+  if (profile.age !== undefined && !said.some((line) => ageSaid(line, profile.age!))) { delete profile.age; dropped.push("age"); }
   if (profile.traits) {
     const kept = profile.traits.filter((trait) => said.some((line) => TRAIT_SAID[trait].test(line)));
     if (kept.length !== profile.traits.length) dropped.push("traits");
     if (kept.length) profile.traits = kept; else delete profile.traits;
   }
   return { profile, dropped };
+}
+/** 손님 말에 이 나이가 나이로 적혔는가 — '34살 · 34세 · 나이(는 · 가) 34 · 만 34'. 금액의 '만'(5만 20개 · 3천만 30평) · 세대 수(34세대) · 단위가 붙은 숫자(개월 · 년 · 명 · 개 · 평 · 원 · 회 …)는 나이가 아니다(규칙 시험 1c) */
+function ageSaid(line: string, age: number): boolean {
+  return new RegExp(`(?<!\\d)${age}\\s*(?:세(?!대)|살)`).test(line)
+    || new RegExp(`(?:나이|(?<![\\d가-힣])만)\\s*(?:는|은|가|:)?\\s*${age}(?!\\d|\\s*(?:개월|년|주|일|명|개|평|원|회|번|만|천|억|%))`).test(line);
 }
 /** 저장된 조건(사업 조건) + 이번 조건 — 이번에 말한 칸이 덮는다. 사람 조건(나이 · 해당 사항)은 이번에 말한 것만(저장된 것이 없다) */
 export const mergeProfile = (saved: StartupProfile, said: StartupProfile): StartupProfile => parseStartupProfile({ ...savedConditions(saved), ...said });
