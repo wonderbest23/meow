@@ -4,7 +4,8 @@
  *   ② 단추 글([문자로 보내기] · [메일로 보내기] · [다시 쓰기] · [켜기])은 잘리지 않고 칸 안 · 누르기 좋은 높이(44px)
  *   ③ 고칠 수 있는 글 칸은 칸 안 · 글이 옆으로 넘치지 않는다 · 까닭 · 확인할 것 줄도 칸 안
  *   ④ 문자 링크(sms:)의 본문 = 글 칸의 글 — 고치면 링크도 바뀐다(고친 글이 그대로 문자 앱으로)
- *   ⑤ 공개 문의 양식의 안내 칸 — 넘침 없음 · 고르는 칸은 20px 네모(양식 입력칸 규칙이 덮지 않음) · 줄 높이 44px · 누르면 바뀐다
+ *   ⑤ 공개 문의 양식의 안내 칸 — 넘침 없음 · 고르는 동그라미는 바로 위 개인정보 동의 줄(공용 ConsentList)의 체크와 크기 · 둥글기 · 테두리 · 바탕이 같다
+ *      (숫자를 적지 않고 그 줄과 견준다 — 양식 입력칸 규칙이 덮어 네모 · 테두리 없음으로 바뀌면 잡힌다) · 줄 높이 44px · 누르면 바뀐다
  */
 const SCENES = ["ready-sms", "ready-mail", "off", "failed", "refused", "sensitive", "writing"];
 
@@ -46,13 +47,22 @@ function measure(scenes) {
     const box = block.getBoundingClientRect();
     if (block.scrollWidth > block.clientWidth + 1) out.push(`안내 칸(${basis})이 옆으로 넘쳐요`);
     if (box.right > document.documentElement.clientWidth + 0.5) out.push(`안내 칸(${basis})이 화면 밖`);
-    // 고르는 칸 = 같은 양식의 동의 줄과 같은 동그란 체크(24px · 테두리가 보임) — 양식 입력칸 규칙이 덮어 네모 · 0px 로 바뀌지 않게
+    // 고르는 칸 = 같은 양식의 개인정보 동의 줄(공용 ConsentList — 둘 다 안 고른 상태)과 같은 동그란 체크. 값은 적지 않고 그 줄의 체크와 견준다
     const check = block.querySelector("[data-ai-reply-choice]");
     const mark = block.querySelector("[data-ai-reply-mark]");
-    const c = mark?.getBoundingClientRect();
-    const look = mark ? getComputedStyle(mark) : null;
-    if (!c || Math.abs(c.width - 24) > 1 || Math.abs(c.height - 24) > 1) out.push(`안내 칸(${basis}) 고르는 동그라미가 ${c ? `${Math.round(c.width)}x${Math.round(c.height)}` : "없음"}(24x24 아님)`);
-    else if (!look || !/50%|12px/.test(look.borderTopLeftRadius) || parseFloat(look.borderTopWidth) < 1 || /rgba\(0, 0, 0, 0\)|transparent/.test(look.borderTopColor)) out.push(`안내 칸(${basis}) 고르는 동그라미가 안 보이거나 둥글지 않아요(${look?.borderTopLeftRadius} · ${look?.borderTopWidth} · ${look?.borderTopColor})`);
+    const privacyMark = block.closest("form")?.querySelector(".public-consent-list label > span[aria-hidden='true']");
+    const c = mark?.getBoundingClientRect(), p = privacyMark?.getBoundingClientRect();
+    const look = mark ? getComputedStyle(mark) : null, privacyLook = privacyMark ? getComputedStyle(privacyMark) : null;
+    if (!c || !look) out.push(`안내 칸(${basis}) 고르는 동그라미가 없어요`);
+    else if (!p || !privacyLook) out.push(`검사 못 함: 안내 칸(${basis}) 위에 견줄 개인정보 동의 줄 체크가 없어요`);
+    else {
+      if (Math.abs(c.width - p.width) > 0.5 || Math.abs(c.height - p.height) > 0.5) out.push(`안내 칸(${basis}) 고르는 동그라미 ${Math.round(c.width)}x${Math.round(c.height)} — 동의 줄 체크 ${Math.round(p.width)}x${Math.round(p.height)}와 달라요`);
+      for (const key of ["borderTopLeftRadius", "borderTopWidth", "borderTopStyle", "borderTopColor", "backgroundColor"]) {
+        if (look[key] !== privacyLook[key]) out.push(`안내 칸(${basis}) 고르는 동그라미 ${key} ${look[key]} — 동의 줄 체크 ${privacyLook[key]}와 달라요`);
+      }
+      // 둘 다 같이 깨진 경우도 잡는다 — 테두리가 보이고 둥글다
+      if (!(parseFloat(look.borderTopWidth) > 0) || /rgba\(0, 0, 0, 0\)|transparent/.test(look.borderTopColor) || parseFloat(look.borderTopLeftRadius) === 0) out.push(`안내 칸(${basis}) 고르는 동그라미가 안 보이거나 둥글지 않아요(${look.borderTopLeftRadius} · ${look.borderTopWidth} · ${look.borderTopColor})`);
+    }
     const row = check?.closest("label")?.getBoundingClientRect();
     if (!row || row.height < 43.5) out.push(`안내 칸(${basis}) 고르는 줄 높이 ${row ? Math.round(row.height) : 0}px(44 아래)`);
   }
