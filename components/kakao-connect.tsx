@@ -27,8 +27,6 @@ export function KakaoConnect({ projectId, fixture }: { projectId: string | null;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState<Field | null>(null);
-  /** 펼쳐 본 비밀 값 */
-  const [revealed, setRevealed] = useState<Field | null>(null);
   const base = projectId ? `/api/projects/${encodeURIComponent(projectId)}/kakao` : null;
 
   useEffect(() => {
@@ -71,18 +69,9 @@ export function KakaoConnect({ projectId, fixture }: { projectId: string | null;
     {note ? <p className={styles.note} role="status">{note}</p> : null}
   </section>;
 
-  const row = (field: Field, label: string, value: string | null, secret = false) => {
-    if (!value) return null;
-    const shown = !secret || revealed === field;
-    return <div key={field}>
-      <p className={styles.note} data-kakao-label={field}>{label}</p>
-      <div className={styles.urlRow}>
-        <input className={styles.url} type={shown ? "text" : "password"} value={value} readOnly aria-label={label} autoComplete="off" onFocus={(event) => event.currentTarget.select()} data-kakao-value={field} data-secret-display={secret ? field : undefined} />
-        {secret ? <button type="button" className={styles.eye} onClick={() => setRevealed((current) => (current === field ? null : field))} aria-label={`${label} ${shown ? KAKAO_CONNECT.hideValue : KAKAO_CONNECT.showValue}`} aria-pressed={shown} data-kakao-show={field}>{shown ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}</button> : null}
-        <button type="button" className={styles.secondary} onClick={() => void copy(field, value)} aria-label={`${label} ${KAKAO_CONNECT.copy}`} data-kakao-copy={field}>{copied === field ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}{copied === field ? KAKAO_CONNECT.copied : KAKAO_CONNECT.copy}</button>
-      </div>
-    </div>;
-  };
+  const row = (field: Field, label: string, value: string | null, secret = false) => value
+    ? <ValueRow key={field} field={field} label={label} value={value} secret={secret} copied={copied === field} onCopy={() => void copy(field, value)} />
+    : null;
   const step = (template: string) => <span>{fillKakao(template, KAKAO_MENU)}</span>;
 
   return <section className={styles.box} data-kakao-connect="on">
@@ -122,4 +111,19 @@ export function KakaoConnect({ projectId, fixture }: { projectId: string | null;
     {note ? <p className={styles.note} role="status">{note}</p> : null}
     <button type="button" className={styles.text} disabled={busy} onClick={() => void disconnect()} data-kakao-disconnect="">{KAKAO_CONNECT.disconnect}</button>
   </section>;
+}
+
+/** 연결 값 한 줄 — 비밀 값(열쇠가 든 주소 · 헤더 값)은 줄마다 가림이 기본이고 [보기](aria-pressed)로만 펼친다(규칙 시험 rule-talktalk 37 · data-secret-display) */
+function ValueRow({ field, label, value, secret, copied, onCopy }: { field: Field; label: string; value: string; secret: boolean; copied: boolean; onCopy: () => void }) {
+  const [shown, setShown] = useState(false);
+  return <div>
+    <p className={styles.note} data-kakao-label={field}>{label}</p>
+    <div className={styles.urlRow}>
+      {secret
+        ? <input className={styles.url} type={shown ? "text" : "password"} value={value} readOnly aria-label={label} autoComplete="off" onFocus={(event) => event.currentTarget.select()} data-kakao-value={field} data-secret-display={field} />
+        : <input className={styles.url} type="text" value={value} readOnly aria-label={label} autoComplete="off" onFocus={(event) => event.currentTarget.select()} data-kakao-value={field} />}
+      {secret ? <button type="button" className={styles.eye} onClick={() => setShown((open) => !open)} aria-label={`${label} ${shown ? KAKAO_CONNECT.hideValue : KAKAO_CONNECT.showValue}`} aria-pressed={shown} data-kakao-show={field}>{shown ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}</button> : null}
+      <button type="button" className={styles.secondary} onClick={onCopy} aria-label={`${label} ${KAKAO_CONNECT.copy}`} data-kakao-copy={field} data-secret-copy={secret ? field : undefined}>{copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}{copied ? KAKAO_CONNECT.copied : KAKAO_CONNECT.copy}</button>
+    </div>
+  </div>;
 }
