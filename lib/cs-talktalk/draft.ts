@@ -61,11 +61,11 @@ export async function draftTalkReply(projectId: string, ownerHash: string, threa
   const slots = await takeDraftSlots(site.id, regenerate && !newRound, now, deps.usage);
   if (!slots.ok) {
     if (slots.reason === "limit") return { kind: "limit" };
-    return state.kind === "pending" ? { kind: "failed", regenLeft: regenLeft(thread) } : state;
+    return state.kind === "pending" ? { kind: "failed", regenLeft: newRound ? CS_REPLY_LIMITS.regenPerLead : regenLeft(thread) } : state;
   }
-  // 겹침 막기 — 먼저 잡은 요청만 AI 를 부른다. 새 차례면 옛 초안은 버린다(옛 말에 대한 답이다)
+  // 겹침 막기 — 먼저 잡은 요청만 AI 를 부른다. 새 차례면 옛 초안은 버리고(옛 말에 대한 답이다) 부른 수 · 다시 쓰기 수를 새로 센다
   const claimed = await r.store.updateDraft(thread, {
-    draftStatus: "drafting", leaseUntil: iso(now + CS_REPLY_LIMITS.leaseMs), attempts: thread.attempts + 1, draftUpTo: round.last.id, errorCode: null,
+    draftStatus: "drafting", leaseUntil: iso(now + CS_REPLY_LIMITS.leaseMs), attempts: newRound ? 1 : thread.attempts + 1, draftUpTo: round.last.id, errorCode: null,
     ...(newRound ? { draft: null, regenerations: 0 } : { regenerations: thread.regenerations + (regenerate ? 1 : 0) }),
   }, now);
   if (!claimed) {

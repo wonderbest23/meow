@@ -23,6 +23,9 @@
 .rowTop { min-width: 0; display: flex; justify-content: space-between; gap: 8px; }
 .rowTop strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; }
 .rowTop small { flex: none; color: var(--app-muted); font-size: .75rem; } /* 고른 줄(#eaf1fd) 위에서도 4.5:1 이상 */
+/* 톡톡 대화 줄 — 이름 옆 작은 '톡톡' 표시(이름이 길면 이름만 줄임) */
+.rowName { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.talkTag { flex: none; padding: 1px 6px; border-radius: 6px; background: var(--app-success-bg); color: var(--app-success); font-size: .75rem; font-style: normal; font-weight: 700; line-height: 1.5; }
 .rowMeta { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rowBiz { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--app-bg) 10%, var(--app-primary)); font-size: .75rem; font-weight: 600; }
 .rowText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--app-bg) 30%, var(--app-text)); font-size: .8125rem; }

@@ -71,7 +71,7 @@ export SIGN_LINK_ENABLED="${SIGN_LINK_ENABLED:-1}"
 export APPLY_REQUEST_ENABLED="${APPLY_REQUEST_ENABLED:-1}"
 # 손님 문의 AI 답 초안(lib/cs-reply) — 미리보기에서만 켠다(운영 기본 꺼짐). 저장은 프로세스 메모리, AI 는 아래 가짜 AI(0원)
 export CS_REPLY_ENABLED="${CS_REPLY_ENABLED:-1}"
-# 네이버 톡톡 문의 받기(lib/cs-talktalk) — 미리보기에서만 켠다(운영 기본 꺼짐). 저장은 프로세스 메모리, 보내기는 아래 가짜 톡톡 주소로만(CS_TALKTALK_SEND_URL)
+# 네이버 톡톡 문의 받기(lib/cs-talktalk) — 미리보기에서만 켠다(운영 기본 꺼짐). 저장은 프로세스 메모리, 보내기는 아래 가짜 AI 파일(fake-anthropic.mjs)이 가로채 바깥에 나가지 않는다
 export CS_TALKTALK_ENABLED="${CS_TALKTALK_ENABLED:-1}"
 # 셸에 남아 있을지 모르는 운영 DB·다른 AI 키를 지운다
 unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY OPENAI_API_KEY

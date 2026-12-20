@@ -11,17 +11,23 @@ import styles from "./page.module.css";
 import { StatusBadge } from "../../../components/status-badge";
 import { HomepageLeadActions } from "../../../components/homepage-lead-actions";
 import { InquiryReply } from "../../../components/inquiry-reply";
+import { TalkThread } from "../../../components/talktalk-thread";
+import { TALK_UI, fillTalk } from "../../../lib/cs-talktalk/copy";
 import { HomepageLeadNotification, useHomepageLeadNotifications } from "../../../components/homepage-lead-notifications";
 import { formatKoreanPhone } from "../../../lib/contact-links";
 import { homepageHref } from "../../../lib/plan-builder/journey";
 import { GUIDE_PARAM, journeyGuide, readJourneyGuide, type JourneyGuideCode } from "../../../lib/plan-builder/journey-guides";
 import { isSamplePlan, loadState } from "../../../lib/plan-builder/plan-store";
-import { AUTH_ERROR, markInquiryHandled, unansweredCount, useInquiries, type Inquiry } from "./use-inquiries";
+import { AUTH_ERROR, markInquiryHandled, markTalkInquiryHandled, unansweredCount, useInquiries, type Inquiry, type TalkInquiry } from "./use-inquiries";
 import { AppButton } from "../../../components/app-button";
 import { useT } from "../../../lib/i18n/client";
 
 /** 공개한 홈페이지가 없을 때의 세 걸음 안내 — 차례는 lib/look/sub-v2-help.json inquiries.steps, 글은 lib/i18n 표(inquiries.step.*) */
 const GUIDE_STEPS = [{ id: "make", Icon: PanelsTopLeft }, { id: "publish", Icon: Share2 }, { id: "receive", Icon: MessagesSquare }] as const;
+
+/** 목록 한 줄 — 홈페이지 문의 또는 네이버 톡톡 대화(lib/cs-talktalk). 받은(움직인) 때 최신순으로 한 목록에 섞는다 */
+type Row = { kind: "lead"; id: string; at: number; open: boolean; item: Inquiry } | { kind: "talk"; id: string; at: number; open: boolean; item: TalkInquiry };
+const timeOf = (iso: string) => { const at = Date.parse(iso); return Number.isNaN(at) ? 0 : at; };
 
 /** 받은 시각을 짧게 — 오늘이면 시:분, 아니면 월.일 */
 function shortTime(iso: string) {
@@ -37,19 +43,24 @@ function shortTime(iso: string) {
  */
 export default function InquiriesPage() {
   const tr = useT();
-  const { items, published, error, refresh } = useInquiries();
+  const { items: leads, talk, talkError, published, error, refresh } = useInquiries();
   const [filter, setFilter] = useState<"all" | "open">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const shown = useMemo(() => (items ?? []).filter(item => filter === "all" || item.lead.handledAt === null), [items, filter]);
-  const selected = shown.find(item => item.lead.id === selectedId) ?? (items ?? []).find(item => item.lead.id === selectedId) ?? null;
+  // 홈페이지 문의 + 톡톡 대화 — 홈페이지 문의를 읽기 전(null)에는 목록도 null(불러오는 중)
+  const items = useMemo<Row[] | null>(() => leads === null ? null : [
+    ...leads.map(item => ({ kind: "lead" as const, id: item.lead.id, at: timeOf(item.lead.createdAt), open: item.lead.handledAt === null, item })),
+    ...talk.map(item => ({ kind: "talk" as const, id: item.id, at: timeOf(item.lastAt), open: item.answeredAt === null, item })),
+  ].sort((a, b) => b.at - a.at), [leads, talk]);
+  const shown = useMemo(() => (items ?? []).filter(row => filter === "all" || row.open), [items, filter]);
+  const selected = (items ?? []).find(row => row.id === selectedId) ?? null;
   // 알림 기록은 홈페이지(사업) 단위 — 같은 사업의 다른 문의를 눌러도 다시 읽지 않게 여기서 한 번 읽는다
-  const notifications = useHomepageLeadNotifications(selected?.projectId ?? null, 0);
+  const notifications = useHomepageLeadNotifications(selected?.kind === "lead" ? selected.item.projectId : null, 0);
   // PC 는 처음에 가장 최근 문의를 열어 둔다(휴대폰은 목록부터)
   useEffect(() => {
     if (selectedId || !items?.length || window.matchMedia("(max-width: 760px)").matches) return;
-    setSelectedId(items[0].lead.id);
+    setSelectedId(items[0].id);
   }, [items, selectedId]);
-  const open = items ? unansweredCount(items) : 0;
+  const open = leads ? unansweredCount(leads, talk) : 0;
   /* 빈 화면의 다음 할 일 — 가장 최근에 손댄 내 사업의 홈페이지·알림 번호 설정으로(감사 2026-10-23: 빈 화면에 갈 곳이 없었다) */
   const [recentPlanId, setRecentPlanId] = useState<string | null>(null);
   useEffect(() => {
@@ -111,26 +122,55 @@ export default function InquiriesPage() {
         </div> : <EmptyState icon={Inbox} heading="p" title={emptyTitle}
           actions={items.length === 0 ? (recentPlanId ? <AppButton variant="primary" href={`${homepageHref(recentPlanId)}#hk-leads`}>알림 번호 설정<ChevronRight size={18} aria-hidden="true" /></AppButton>
             : <AppButton type="button" variant="secondary" onClick={() => refresh(true)}><RefreshCw size={14} aria-hidden /> 새로 확인</AppButton>) : undefined} />) : <ul className={styles.rows}>
-          {shown.map(item => <li key={item.lead.id}>
-            <button type="button" aria-current={item.lead.id === selected?.lead.id ? "true" : undefined} onClick={() => setSelectedId(item.lead.id)}>
-              <i aria-hidden>{item.lead.name.slice(0, 1)}</i>
-              <span className={styles.rowMain}>
-                <span className={styles.rowTop}><strong>{item.lead.name}</strong><small>{shortTime(item.lead.createdAt)}</small></span>
-                {/* 처리한 문의는 '전체'에서도 알아보게 — 예전엔 점이 없을 뿐이라 처리했는지 알 수 없었다(여정 점검 2026-10-22).
-                    표시는 둘째 줄 오른쪽에 — 줄 끝에 두면 '처리 완료' 글자 폭만큼 위 시각이 안쪽으로 밀려 줄마다 어긋났다(감사 2026-10-23) */}
-                <span className={styles.rowMeta}><span className={styles.rowBiz}>{item.businessName}</span>{item.lead.handledAt === null ? <b className={styles.dot} aria-label="답할 문의" /> : <StatusBadge tone="neutral" className={styles.handledBadge}>처리 완료</StatusBadge>}</span>
-                <span className={styles.rowText}>{item.lead.message || "내용 없이 연락처만 남겼어요"}</span>
-              </span>
-            </button>
-          </li>)}
+          {shown.map(row => row.kind === "talk" ? <li key={row.id}><TalkRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li> : <li key={row.id}><LeadRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li>)}
         </ul>}
+        {talkError && items !== null ? <p className={styles.notice} role="alert" data-talk-list-error="">{TALK_UI.listFailed}</p> : null}
       </aside>
       {/* 문의가 하나도 없으면 오른쪽은 비워 둔다 — 왼쪽 빈 화면 안내와 같은 말이었다(군더더기 점검 r37) */}
       <section className={styles.detail} aria-label={items && items.length === 0 ? undefined : "문의 내용"} aria-hidden={items && items.length === 0 ? true : undefined}>
-        {selected ? <InquiryDetail key={selected.lead.id} item={selected} notifications={notifications} /> : items && items.length === 0 ? null : <EmptyState className={styles.placeholder} icon={Inbox} heading="p" title="왼쪽에서 문의를 골라 주세요" />}
+        {selected?.kind === "talk" ? <TalkDetail key={selected.id} item={selected.item} /> : selected ? <InquiryDetail key={selected.id} item={selected.item} notifications={notifications} /> : items && items.length === 0 ? null : <EmptyState className={styles.placeholder} icon={Inbox} heading="p" title="왼쪽에서 문의를 골라 주세요" />}
       </section>
     </div>}
   </BusinessAppChrome></main>;
+}
+
+/** 홈페이지 문의 한 줄 */
+function LeadRow({ item, current, onOpen }: { item: Inquiry; current: boolean; onOpen: () => void }) {
+  return <button type="button" aria-current={current ? "true" : undefined} onClick={onOpen}>
+    <i aria-hidden>{item.lead.name.slice(0, 1)}</i>
+    <span className={styles.rowMain}>
+      <span className={styles.rowTop}><strong>{item.lead.name}</strong><small>{shortTime(item.lead.createdAt)}</small></span>
+      {/* 처리한 문의는 '전체'에서도 알아보게 — 예전엔 점이 없을 뿐이라 처리했는지 알 수 없었다(여정 점검 2026-10-22).
+          표시는 둘째 줄 오른쪽에 — 줄 끝에 두면 '처리 완료' 글자 폭만큼 위 시각이 안쪽으로 밀려 줄마다 어긋났다(감사 2026-10-23) */}
+      <span className={styles.rowMeta}><span className={styles.rowBiz}>{item.businessName}</span>{item.lead.handledAt === null ? <b className={styles.dot} aria-label="답할 문의" /> : <StatusBadge tone="neutral" className={styles.handledBadge}>처리 완료</StatusBadge>}</span>
+      <span className={styles.rowText}>{item.lead.message || "내용 없이 연락처만 남겼어요"}</span>
+    </span>
+  </button>;
+}
+
+/** 네이버 톡톡 대화 한 줄 — 이름 대신 '톡톡 손님 + 짧은 표시', 이름 옆 작은 '톡톡' 표시 */
+function TalkRow({ item, current, onOpen }: { item: TalkInquiry; current: boolean; onOpen: () => void }) {
+  return <button type="button" aria-current={current ? "true" : undefined} onClick={onOpen} data-talk-row="">
+    <i aria-hidden>{TALK_UI.badge.slice(0, 1)}</i>
+    <span className={styles.rowMain}>
+      <span className={styles.rowTop}><span className={styles.rowName}><strong>{TALK_UI.who} {item.label}</strong><em className={styles.talkTag}>{TALK_UI.badge}</em></span><small>{shortTime(item.lastAt)}</small></span>
+      <span className={styles.rowMeta}><span className={styles.rowBiz}>{item.businessName}</span>{item.answeredAt === null ? <b className={styles.dot} aria-label={TALK_UI.open} /> : <StatusBadge tone="neutral" className={styles.handledBadge}>{TALK_UI.done}</StatusBadge>}</span>
+      <span className={styles.rowText}>{item.lastText || TALK_UI.noText}</span>
+    </span>
+  </button>;
+}
+
+/** 네이버 톡톡 대화 상세 — 말 · AI 초안 · [톡톡으로 보내기](components/talktalk-thread.tsx) */
+function TalkDetail({ item }: { item: TalkInquiry }) {
+  return <div className={styles.thread} data-talk-detail="">
+    <header className={styles.threadHead}>
+      <i aria-hidden>{TALK_UI.badge.slice(0, 1)}</i>
+      <div><strong>{TALK_UI.who} {item.label}</strong>{item.planId ? <Link href={homepageHref(item.planId)}>{fillTalk(TALK_UI.site, { name: item.businessName })}</Link> : <span className={styles.rowBiz}>{fillTalk(TALK_UI.site, { name: item.businessName })}</span>}</div>
+      {item.answeredAt ? <em className={styles.done}>{TALK_UI.done}</em> : <em className={styles.open}>{TALK_UI.open}</em>}
+    </header>
+    <TalkThread projectId={item.projectId} threadId={item.id} keyHref={item.planId ? `${homepageHref(item.planId)}#hk-leads` : undefined} onHandled={markTalkInquiryHandled} />
+    <p className={styles.privacy}>{TALK_UI.privacy}</p>
+  </div>;
 }
 
 function InquiryDetail({ item, notifications }: { item: Inquiry; notifications: ReturnType<typeof useHomepageLeadNotifications> }) {

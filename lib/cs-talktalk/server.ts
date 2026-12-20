@@ -176,7 +176,9 @@ function pendingAfterNotice(thread: TalkThread, messages: readonly TalkMessage[]
   messages.forEach((message, index) => { if (message.dir === "notice") notice = index; });
   return pending.some((message) => messages.indexOf(message) > notice);
 }
-export const regenLeft = (thread: TalkThread) => Math.max(0, CS_REPLY_LIMITS.regenPerLead - thread.regenerations);
+/** 이번 차례에 AI 를 더 부를 수 있는 수 — 쓰다 끊긴 것도 센다(lib/cs-reply/config.ts attemptsPerLead). 새 차례는 draft.ts 가 잡을 때 1부터 다시 센다 */
+const attemptsLeft = (thread: TalkThread) => Math.max(0, CS_REPLY_LIMITS.attemptsPerLead - thread.attempts);
+export const regenLeft = (thread: TalkThread) => Math.min(Math.max(0, CS_REPLY_LIMITS.regenPerLead - thread.regenerations), attemptsLeft(thread));
 
 export function talkReplyStateOf(thread: TalkThread, messages: readonly TalkMessage[], now: number, aiOn: boolean): TalkReplyState {
   if (!aiOn) return { kind: "off" };
@@ -191,6 +193,7 @@ export function talkReplyStateOf(thread: TalkThread, messages: readonly TalkMess
   if (current && thread.draft && thread.draftStatus !== "none")
     return { kind: "ready", draft: thread.draft, need: thread.need, reasons: thread.reasons as ReplyReason[], unknown: thread.unknown, regenLeft: regenLeft(thread), retryFailed: thread.draftStatus !== "ready" || Boolean(thread.errorCode) };
   if (current && thread.draftStatus === "failed") return { kind: "failed", regenLeft: regenLeft(thread) };
+  if (current && attemptsLeft(thread) === 0) return { kind: "failed", regenLeft: 0 };
   return { kind: "pending", stale: Boolean(thread.draft) && !current };
 }
 

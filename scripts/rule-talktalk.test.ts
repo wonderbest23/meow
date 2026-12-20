@@ -303,6 +303,8 @@ async function main() {
     const table: Array<[number, unknown, string]> = [
       [200, { success: true, resultCode: "00" }, "ok"], [200, { success: false, resultCode: "01" }, "key_invalid"], [401, {}, "key_invalid"], [403, {}, "key_invalid"],
       [200, { success: false, resultCode: "02" }, "bad_request"], [500, {}, "failed"], [200, { success: true, resultCode: "99" }, "failed"], [200, "not json", "failed"],
+      // 다른 주소로 넘기려는 답은 몸이 '성공'이어도 실패다(따라가지 않는다)
+      [301, { success: true, resultCode: "00" }, "failed"], [302, { success: true, resultCode: "00" }, "failed"], [307, {}, "failed"], [308, {}, "failed"],
     ];
     for (const [status, json, want] of table) {
       const out = await sendModule.sendTalkText({ key: KEY, user: "u_minsu", text: "안녕하세요" }, { fetch: fake(status, json), env: {} });
@@ -311,7 +313,7 @@ async function main() {
     const request = requests[0];
     assert.equal(request.url, talkConfig.TALKTALK_SEND_URL);
     assert.equal(request.init.method, "POST");
-    assert.equal(request.init.redirect, "error", "다른 주소로 넘어가지 않는다");
+    assert.equal(request.init.redirect, "manual", "다른 주소로 넘어가지 않는다(운영 Workers 는 'error'를 받지 않는다 — manual 로 받고 3xx 는 실패)");
     assert.equal((request.init.headers as Record<string, string>).Authorization, KEY, "키는 머리말에만");
     assert.deepEqual(JSON.parse(String(request.init.body)), { event: "send", user: "u_minsu", textContent: { text: "안녕하세요" } });
     assert.ok(!String(request.init.body).includes(KEY), "몸에 키가 없다");
@@ -476,7 +478,7 @@ async function main() {
     assert.match(read("scripts/preview/env.sh"), /export CS_TALKTALK_ENABLED="\$\{CS_TALKTALK_ENABLED:-1\}"/, "미리보기는 켬");
     const { MIGRATION_CHECKS } = await import("../lib/schema-readiness");
     const check = MIGRATION_CHECKS.find((item) => item.file === "20261220060000_cs_talktalk.sql");
-    assert.ok(check && check.onlyWhen?.env === "CS_TALKTALK_ENABLED" && check.tables.length === 3, "DB 점검 표");
+    assert.ok(check && check.onlyWhen?.env === "CS_TALKTALK_ENABLED" && check.tables?.length === 3, "DB 점검 표");
     const sql = read("supabase/migrations/20261220060000_cs_talktalk.sql").toLowerCase();
     for (const table of ["talktalk_connections", "talktalk_threads", "talktalk_messages"]) {
       assert.ok(sql.includes(`alter table public.${table} enable row level security`), `${table} RLS`);

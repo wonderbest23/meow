@@ -28,7 +28,7 @@ export default function OperationsHub({ planId, sample, homepage, onOpen, launch
     return () => { alive = false; };
   }, [planId, sample]);
   const inquiries = useInquiries(!sample);
-  const waiting = inquiries.items ? unansweredCount(inquiries.items.filter(item => item.planId === planId)) : null;
+  const waiting = inquiries.items ? unansweredCount(inquiries.items.filter(item => item.planId === planId), inquiries.talk.filter(item => item.planId === planId)) : null;
   const period = records ? latestPeriod(records.periods) : null;
   const summary = records ? recordSummary(records.periods) : "";
   const tiles: { key: OpsApp | "inquiries"; label: string; note: string; icon: React.ReactNode }[] = [
