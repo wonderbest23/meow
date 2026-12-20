@@ -565,16 +565,44 @@ export function extractJsonObject(text: string): { value: Record<string, unknown
  * 파싱에 실패한 원문의 '모양'만 로그로 남긴다 — 어디서 왜 깨졌는지 보려고(2026-11-18).
  * 한글 등 ASCII 밖 글자는 '·'로 가리고 길게 이어지면 개수만 적는다: 사장님 사업 내용은 남기지 않고 따옴표·괄호·줄바꿈·영문 칸 이름 같은 뼈대만 남는다.
  */
+/**
+ * 깨진 JSON 답의 모양만 남긴다 — 기록에 손님 글이 실리지 않게.
+ * 남는 것: 괄호 · 따옴표 · 쉼표 · 쌍점 · 빈칸, 칸 이름(따옴표 안 영문 낱말 + 쌍점), true · false · null, 깨진 자리(위치 수).
+ * 그 밖의 글자(값 — 한글 · 영문 · 숫자 · 메일 · 주소 · 전화)는 모두 '·'(UTF-16 칸 수를 그대로 두어 깨진 위치를 맞춘다). JSON.parse 오류 글이 인용한 원문 조각도 지운다. 무엇을 넣어도 던지지 않는다.
+ */
 export function jsonFailureShape(text: string) {
-  const mask = (value: string) => value.replace(/[^\x20-\x7e\n\r\t]/g, "·").replace(/·{4,}/g, run => `·{${run.length}}`);
   const trimmed = text.trim();
+  // 글자 칸(UTF-16 — JSON.parse 의 position 과 같은 셈)마다 같은 자리에 가린 글자를 둔다 — 따옴표 안팎을 따라가며. 배열 펼치기 없이 조각을 이어 붙인다(아주 긴 답도 던지지 않게)
+  const pieces: string[] = [];
+  const hide = (from: number, to: number) => { if (to > from) pieces.push("·".repeat(to - from)); };
+  for (let at = 0; at < trimmed.length;) {
+    const char = trimmed[at];
+    if (char === '"') {
+      let end = at + 1;
+      while (end < trimmed.length && trimmed[end] !== '"') end += trimmed[end] === "\\" ? 2 : 1;
+      end = Math.min(end, trimmed.length);
+      const inside = trimmed.slice(at + 1, end), key = inside.length <= 41 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(inside) && /^\s*:/.test(trimmed.slice(end + 1, end + 64));
+      pieces.push('"');
+      if (key) pieces.push(inside); else hide(at + 1, end);
+      if (end < trimmed.length) pieces.push('"');
+      at = end + 1;
+      continue;
+    }
+    const word = /[A-Za-z0-9_]/.test(trimmed[at - 1] ?? "") ? undefined : /^(true|false|null)(?![A-Za-z0-9_])/.exec(trimmed.slice(at, at + 6))?.[1];
+    if (word) { pieces.push(word); at += word.length; continue; }
+    pieces.push(/[{}[\],:\s]/.test(char) ? char : "·");
+    at += 1;
+  }
+  const masked = pieces.join("").slice(0, trimmed.length);
+  const squeeze = (value: string) => value.replace(/[\r\n\t]/g, " ").replace(/·{4,}/g, run => `·{${run.length}}`);
   let error = "", near = "";
   try { JSON.parse(trimmed); } catch (err) {
-    error = err instanceof Error ? err.message.replace(/[^\x20-\x7e]/g, "·").slice(0, 160) : "parse error";
+    // 오류 글이 인용한 원문 조각('…, "원문" is not valid JSON' · 'token 'S'')은 지우고, 짜임(',' or '}')과 위치 수만 남긴다
+    error = err instanceof Error ? err.message.slice(0, 400).replace(/,?\s*(?:\.\.\.)?"[\s\S]*is not valid JSON/, " (text hidden) is not valid JSON").replace(/'[A-Za-z0-9]'|'[^'\s]{2,}'/g, "'·'").replace(/[^\x20-\x7e]/g, "·").slice(0, 160) : "parse error";
     const pos = Number(error.match(/position (\d+)/)?.[1]);
-    if (Number.isFinite(pos)) near = mask(trimmed.slice(Math.max(0, pos - 60), pos)) + "<<HERE>>" + mask(trimmed.slice(pos, pos + 40));
+    if (Number.isFinite(pos)) near = squeeze(masked.slice(Math.max(0, pos - 60), pos)) + "<<HERE>>" + squeeze(masked.slice(pos, pos + 40));
   }
-  return { length: text.length, fenced: /```/.test(text), head: mask(trimmed.slice(0, 100)), tail: mask(trimmed.slice(-100)), error, near };
+  return { length: text.length, fenced: /```/.test(text), head: squeeze(masked.slice(0, 100)), tail: squeeze(masked.slice(-100)), error, near };
 }
 
 /** provider에 맞는 모델을 호출해 JSON 객체를 반환한다. 실패 시 null. */
