@@ -177,6 +177,6 @@ export const USAGE_KIND_LABELS: Record<string, string> = {
   "plan-analyze": "사업 분석", "plan-questions": "추가 질문 만들기", "operating-analysis": "운영 개선 분석",
   "document-refresh": "문서 고치기", "document-refresh-review": "문서 고치기 검토", "document-assist": "문서 도움",
   "proposal-rewrite": "제안서 다시 쓰기", "proposal-rewrite-review": "제안서 검토", "refinement-review": "다듬기 검토",
-  "landing-ai-fill": "홈페이지 AI 채우기", "landing-ai-edit": "홈페이지 AI 수정", "landing-ai-photos": "홈페이지 AI 사진 · 로고",
+  "landing-ai-fill": "홈페이지 AI 채우기", "landing-ai-edit": "홈페이지 AI 수정", "landing-ai-photos": "홈페이지 AI 사진 · 로고", "inquiry-reply": "손님 문의 답 초안",
   "suggest": "입력 도우미", "support-assistant": "고객센터 AI", "talk": "자율 채팅", "talk-web-search": "자율 채팅 웹 검색", "talk-next-say": "자율 채팅 다음 말 채우기", "etc": "기타",
 };

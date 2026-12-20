@@ -1,0 +1,62 @@
+/*
+ * 홈페이지 문의 AI 답 초안 — 설정 한 곳(2026-12-20 사장님 "응 전부 니추천대로할게": 홈페이지 문의 → 네이버 톡톡 → 카카오 채널 → 인스타 순서의 첫째).
+ *
+ * 하는 일: 손님이 홈페이지에 남긴 문의를 사장님이 '손님 문의'에서 열면, 그 홈페이지에 공개된 내용만 근거로 AI 가 답 초안을 써 둔다.
+ *   보내기는 사장님 휴대폰의 문자 · 메일 앱이 한다(사장님이 누른다) — 우리 서버가 손님에게 글을 보내지 않는다.
+ * 하지 않는 일: 사장님이 열지 않은 문의를 미리 AI 에 보내기(예약 · 자동 실행 없음) · 이름 · 연락처 칸을 AI 에 보내기 · 공개 전 초안(편집 중 글)을 근거로 쓰기.
+ *
+ * 스위치 CS_REPLY_ENABLED — 우리 처리방침 · 약관에 재위탁 줄을 넣는 PR(사장님 "병합해") 전까지 운영에서 꺼 둔다. 꺼지면 화면 · 길이 모두 없던 것과 같다.
+ * 규칙 시험: scripts/rule-inquiry-reply.test.ts · 화면 scripts/ui-rules.d/inquiry-reply.mjs
+ */
+type Env = Record<string, string | undefined>;
+
+export function csReplyEnabled(env: Env = process.env): boolean {
+  return env.CS_REPLY_ENABLED === "1";
+}
+
+/*
+ * 모델 — 사장님 이름으로 손님에게 나가는 글이라 말투 · 실수 없음이 값보다 앞선다.
+ *   2026-12-20 실제 문의 19건 블라인드 대조(누가 쓴 글인지 모르는 판정): Sonnet 14승 · Haiku 3승 · 비김 2, 그대로 보내면 곤란한 초안 4개가 모두 Haiku
+ *   ('가게 정보에 없어서' 두 번 · 위생 불만에 '환불은 약속드리기 어려워서' · 완결된 답 끝의 빈 '다시 연락드릴게요'). 값은 초안 하나 약 10~20원(Haiku 약 0.5원).
+ * 다른 회사(OpenAI)로 넘기지 않는다(처리방침의 받는 곳은 Anthropic 하나).
+ */
+export const CS_REPLY_MODEL = "claude-sonnet-5-5";
+
+/** 손님에게 보인 안내 문구 판. 문구를 바꾸면 새 판을 앞에 더한다 — 예전 판을 본 문의도 계속 초안을 쓸 수 있다 */
+export const CS_REPLY_NOTICE_VERSION = "2026-12-20";
+export const CS_REPLY_NOTICE_VERSIONS: readonly string[] = [CS_REPLY_NOTICE_VERSION];
+/** 사장님이 켤 때 본 안내 판(재위탁 동의 기록) */
+export const CS_REPLY_OWNER_CONSENT_VERSION = "2026-12-20";
+
+/*
+ * 손님 쪽 근거 — 'notice': 처리방침 공개 + 문의 양식의 거부 칸(개인정보 보호법 28조의8 ① 3호 가목 · 계약 체결 전 요청 처리를 위한 위탁).
+ * 전문가가 동의가 필요하다고 보면 'consent' 로 바꾼다 — 양식이 '동의(선택)' 칸으로 바뀌고 고르지 않으면 보내지 않는다.
+ */
+export const CS_REPLY_BASIS: "notice" | "consent" = "notice";
+
+export const CS_REPLY_LIMITS = {
+  /** 한 홈페이지가 하루에 쓰는 초안(다시 쓰기 포함) */
+  sitePerDay: 30,
+  /** 모든 홈페이지를 합친 하루 초안 */
+  allPerDay: 1000,
+  /** 한 문의를 다시 쓰는 횟수 */
+  regenPerLead: 3,
+  /** 한 홈페이지가 하루에 다시 쓰는 횟수 */
+  regenSitePerDay: 20,
+  /** 근거(홈페이지 내용) 글자 수 */
+  factsChars: 6000,
+  /** AI 에 보내는 문의 글자 수 */
+  messageChars: 2000,
+  /** 초안 글자 수 */
+  draftChars: 600,
+  /** '확인할 것' 줄 수 · 글자 수 */
+  unknownItems: 3,
+  unknownChars: 40,
+  /** 초안을 쓰는 동안 다른 요청이 같은 문의를 또 쓰지 않게 잡아 두는 시간 */
+  leaseMs: 90_000,
+  timeoutMs: 20_000,
+  maxOutputTokens: 900,
+} as const;
+
+/** AI 사용 기록의 종류 이름(lib/llm/cost.ts USAGE_KIND_LABELS) */
+export const CS_REPLY_USAGE_KIND = "inquiry-reply";

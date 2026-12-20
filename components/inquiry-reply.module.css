@@ -1,0 +1,34 @@
+/* 손님 문의 상세의 AI 답 초안 칸(components/inquiry-reply.tsx) · 편집기의 켜기 줄(components/inquiry-reply-switch.tsx).
+   색은 --app-* · --ui-* 토큰(문의 화면 app/plan/inquiries/page.module.css 와 같은 것). 바깥 여백은 감싸는 쪽(문의 화면 격자 gap)이 정한다 */
+.reply { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid var(--ui-hair, #e5e8eb); border-radius: 14px; background: var(--ui-card, #fff); min-width: 0; }
+.head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--app-soft, #eef4ff); color: var(--app-primary, #3272db); font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.check { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 999px; background: #fff4e5; color: #8a4b00; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.text { width: 100%; box-sizing: border-box; min-width: 0; padding: 12px; border: 1px solid var(--ui-hair, #e5e8eb); border-radius: 10px; background: var(--app-bg, #fff); color: var(--app-text, #191f28); font: inherit; font-size: 1rem; line-height: 1.6; resize: vertical; word-break: keep-all; overflow-wrap: anywhere; }
+.text:focus { outline: 0; border-color: var(--app-primary, #3272db); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary, #3272db) 14%, transparent); }
+.reasons { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.reasons li { padding: 4px 8px; border-radius: 8px; background: #fff4e5; color: #8a4b00; font-size: .8125rem; line-height: 1.4; word-break: keep-all; }
+.unknown { display: grid; gap: 4px; color: var(--app-body, #333d4b); font-size: .8125rem; line-height: 1.5; }
+.unknown strong { font-size: .8125rem; }
+.unknown ul { margin: 0; padding-left: 18px; }
+.unknown li { word-break: keep-all; overflow-wrap: anywhere; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.send, .again { min-height: 44px; padding: 0 14px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: .875rem; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.send { flex: 1 1 160px; border: 0; background: var(--app-primary, #3272db); color: #fff; }
+.again { border: 1px solid var(--ui-hair, #d8dce6); background: var(--ui-card, #fff); color: var(--app-text, #1c1d21); }
+.again:disabled, .send[aria-disabled="true"] { opacity: .6; cursor: default; }
+.hint, .line { margin: 0; color: var(--app-muted, #6b7684); font-size: .8125rem; line-height: 1.5; word-break: keep-all; }
+.off { display: grid; justify-items: start; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--app-raised, #f7f8fa); min-width: 0; }
+.off p { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--app-text, #191f28); font-size: .875rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.off p svg { flex: none; margin-top: 3px; color: var(--app-primary, #3272db); }
+.off small { color: var(--app-muted, #6b7684); font-size: .75rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.writing { display: flex; align-items: center; gap: 6px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--app-raised, #f7f8fa); color: var(--app-muted, #6b7684); font-size: .875rem; }
+.writing svg { color: var(--app-primary, #3272db); }
+/* 편집기 '문의 알림 · 손님 문의'의 켜기 줄 — 한 번 누르면 바로 저장 */
+.switchBox { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid #e6e6ee; border-radius: 10px; background: #fafbff; min-width: 0; }
+.switchRow { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; cursor: pointer; }
+.switchRow input { flex: 0 0 auto; width: 20px; height: 20px; margin: 2px 0 0; accent-color: #3272db; }
+.switchRow span { display: grid; gap: 4px; min-width: 0; }
+.switchRow strong { color: #191f28; font-size: .875rem; }
+.switchRow small { color: #6b7684; font-size: .75rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.switchMsg { margin: 0; color: #1d7a45; font-size: .75rem; }

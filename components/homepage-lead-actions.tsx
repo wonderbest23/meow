@@ -12,17 +12,19 @@ import type { LandingLeadRecord } from "../lib/landing/domain";
  * 문자는 첫 인사를 미리 채워 바로 보낼 수 있게 한다.
  * '처리 완료'는 DB 칸(handled_at)이 있을 때만 보인다 — 마이그레이션 전에는 handledAt 이 undefined 다.
  */
-export function HomepageLeadActions({ projectId, lead, businessName, onHandled }: {
+export function HomepageLeadActions({ projectId, lead, businessName, onHandled, replyDraftShown = false }: {
   projectId: string | null;
   lead: LandingLeadRecord;
   businessName: string;
   onHandled: (leadId: string, handledAt: string | null) => void;
+  /** AI 답 초안 칸(components/inquiry-reply.tsx)이 [문자로 보내기] · [메일로 보내기]를 보이는 동안 — 인사 한 줄 [문자] · [이메일]은 감춘다(같은 일 단추 둘) */
+  replyDraftShown?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const tel = lead.phone ? telHref(lead.phone) : null;
-  const sms = lead.phone ? smsHref(lead.phone, leadReplyText(businessName)) : null;
-  const mail = lead.email ? mailtoHref(lead.email, leadReplySubject(businessName), `${lead.name}님, ${leadReplyText(businessName)}\n\n`) : null;
+  const sms = lead.phone && !replyDraftShown ? smsHref(lead.phone, leadReplyText(businessName)) : null;
+  const mail = lead.email && !replyDraftShown ? mailtoHref(lead.email, leadReplySubject(businessName), `${lead.name}님, ${leadReplyText(businessName)}\n\n`) : null;
   const handled = Boolean(lead.handledAt);
 
   async function toggle() {

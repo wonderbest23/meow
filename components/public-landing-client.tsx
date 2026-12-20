@@ -17,6 +17,8 @@ import { koreanText } from "../lib/client/user-error";
 import { HiddenHomepage, HomepageReport, useHiddenHomepage } from "./public-landing-report";
 import { usedAiPhotoCount } from "../lib/landing/ai-photo-notice";
 import { useT } from "../lib/i18n/client";
+import type { PublicReplyNotice } from "../lib/cs-reply/transfer";
+import { PublicReplyNoticeBlock } from "./public-landing-ai-reply";
 
 function getVisitorId() {
   const key = "venture-landing-visitor";
@@ -32,6 +34,7 @@ export function PublicLandingClient({
   config,
   brainwavePage = null,
   layoutHint = null,
+  aiReply = null,
 }: {
   slug: string;
   config: LandingDraft;
@@ -39,6 +42,8 @@ export function PublicLandingClient({
   brainwavePage?: BrainwavePageData | null;
   /** 서버가 요청 머리말로 짐작한 배치(휴대폰이면 처음부터 휴대폰 배치) — lib/landing/layout-hint.ts */
   layoutHint?: BrainwaveLayoutHint | null;
+  /** 사장님이 손님 문의 AI 답 초안을 켠 홈페이지 — 양식 안내 · 거부 칸 · 처리방침 줄(lib/cs-reply/notice.ts). 꺼져 있으면 null */
+  aiReply?: PublicReplyNotice | null;
 }) {
   const tr = useT();
   const formRef = useRef<HTMLDivElement>(null);
@@ -51,6 +56,9 @@ export function PublicLandingClient({
   const [errorField, setErrorField] = useState<"name" | "email" | "phone" | null>(null);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
   const [marketingAgreed, setMarketingAgreed] = useState(false);
+  /* AI 답 초안 — 안내 근거(notice)면 '쓰지 않기'를 고르기 전까지 보내고, 동의 근거(consent)면 '동의'를 고르기 전까지 보내지 않는다. 문의 글 칸이 없으면 쓸 일이 없다 */
+  const replyNotice = aiReply && config.collectMessage ? aiReply : null;
+  const [aiRefused, setAiRefused] = useState(aiReply?.basis === "consent");
   const [analyticsAgreed, setAnalyticsAgreed] = useState(false);
   const [analyticsDismissed, setAnalyticsDismissed] = useState(false);
   /* 신고하거나 숨긴 홈페이지 — 이 기기에서는 한 줄만(components/public-landing-report.tsx · lib/reports/surfaces.ts 의 homepage) */
@@ -150,6 +158,7 @@ export function PublicLandingClient({
           privacyAgreed,
           marketingAgreed,
           source: "public_landing",
+          ...(replyNotice ? { aiReply: { version: replyNotice.version, refused: aiRefused } } : {}),
         }),
       });
       /* 방문자에게는 서버가 준 한국어 안내만 — 연결 끊김·HTML 오류 페이지의 영어 원문(Failed to fetch 등)은 보이지 않는다 */
@@ -250,7 +259,9 @@ export function PublicLandingClient({
               { key: "privacy", label: "개인정보 수집·이용 동의", note: <>처리 주체: {config.privacyController}<br />수집 항목: {landingCollectedItems(config).join(", ")}<br />목적: {config.privacyPurpose}<br />보유기간: {config.privacyRetentionPeriod}<br />거부 안내: {config.privacyRefusalNotice}</> },
               ...(config.marketingOptInEnabled ? [{ key: "marketing", label: "홍보 정보 수신 동의", required: false, note: "새로운 서비스와 혜택 안내를 받을 수 있어요." }] : []),
             ]} values={{ privacy: privacyAgreed, marketing: marketingAgreed }} onChange={(next) => { setPrivacyAgreed(Boolean(next.privacy)); setMarketingAgreed(Boolean(next.marketing)); }} />
-            <details className="public-privacy-policy"><summary>개인정보처리방침 전문</summary><p>{privacyPolicyWithContact(config.privacyPolicy, config.privacyContact)}</p><small>문의: {config.privacyContact}</small></details>
+            {/* 손님 문의 AI 답 초안 안내 · 거부 칸(켠 홈페이지만) — 자세한 다섯 가지는 아래 처리방침 전문 끝에 붙는다 */}
+            {replyNotice ? <PublicReplyNoticeBlock basis={replyNotice.basis} refused={aiRefused} onChange={setAiRefused} /> : null}
+            <details className="public-privacy-policy"><summary>개인정보처리방침 전문</summary><p>{privacyPolicyWithContact(config.privacyPolicy, config.privacyContact)}{replyNotice ? `\n\n${replyNotice.policyLines.join("\n")}` : null}</p><small>문의: {config.privacyContact}</small></details>
             {error && !errorField && <p className="public-form-error" role="alert">{error}</p>}
             <button type="submit" disabled={submitting}>{submitting ? <Spinner /> : "문의 보내기"}</button>
           </form>

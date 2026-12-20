@@ -37,6 +37,8 @@ suites.push("service-requests");
 suites.push("public-data");
 suites.push("domain-registrar");
 suites.push("lead-retention");
+suites.push("rule-inquiry-reply"); // 손님 문의 AI 답 초안(lib/cs-reply) — 가리기 · 민감 · 근거 · 초안 검사 · 흐름 · 한도 · 겹침 · 손님 쪽 길은 AI 코드 없음
+suites.push("rule-llm-thinking-room"); // 생각을 기본으로 하는 모델(Claude Haiku 5.5 포함)은 답 상한 위에 생각 몫 · effort — Haiku 4.x · Claude 3 만 빼고(lib/llm/complete.ts anthropicTakesEffort)
 suites.push("schema-readiness");
 suites.push("launch-scope");
 suites.push("synthetic-preview");

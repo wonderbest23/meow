@@ -291,6 +291,21 @@ export async function setLandingLeadHandled(
 }
 
 /**
+ * 홈페이지 한 곳의 문의 한 건 — 호출하는 쪽이 그 홈페이지의 주인을 이미 확인했어야 한다(getLandingForProject).
+ * 다른 홈페이지의 문의 번호를 넣어도 찾지 못한다(site_id 로 함께 거른다).
+ */
+export async function findLandingLeadForSite(siteId: string, leadId: string): Promise<LandingLeadRecord | null> {
+  const supabase = getServerSupabase();
+  if (!supabase) {
+    const lead = demo.leads.find((item) => item.id === leadId && item.siteId === siteId);
+    return lead ? clone(lead) : null;
+  }
+  const { data, error } = await supabase.from("landing_leads").select("*").eq("id", leadId).eq("site_id", siteId).maybeSingle();
+  if (error) throw error;
+  return data ? mapLeadRow(data) : null;
+}
+
+/**
  * 홈페이지 id·공개 여부만 — 버전 본문·지표까지 읽는 getLandingForProject 는 운영 기록 한 칸 채우기에 무겁다.
  * 호출하는 쪽이 프로젝트 주인을 이미 확인했어야 한다(findProjectIdByPlan 은 주인 해시로 찾는다).
  */

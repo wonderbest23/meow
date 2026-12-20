@@ -10,6 +10,7 @@ import frame from "../chat/page.module.css";
 import styles from "./page.module.css";
 import { StatusBadge } from "../../../components/status-badge";
 import { HomepageLeadActions } from "../../../components/homepage-lead-actions";
+import { InquiryReply } from "../../../components/inquiry-reply";
 import { HomepageLeadNotification, useHomepageLeadNotifications } from "../../../components/homepage-lead-notifications";
 import { formatKoreanPhone } from "../../../lib/contact-links";
 import { homepageHref } from "../../../lib/plan-builder/journey";
@@ -134,6 +135,8 @@ export default function InquiriesPage() {
 
 function InquiryDetail({ item, notifications }: { item: Inquiry; notifications: ReturnType<typeof useHomepageLeadNotifications> }) {
   const [lead, setLead] = useState(item.lead);
+  const [draftShown, setDraftShown] = useState(false);
+  const handled = (leadId: string, handledAt: string | null) => { setLead(current => ({ ...current, handledAt })); markInquiryHandled(leadId, handledAt); };
   const at = new Date(lead.createdAt).toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" });
   return <div className={styles.thread}>
     <header className={styles.threadHead}>
@@ -145,13 +148,14 @@ function InquiryDetail({ item, notifications }: { item: Inquiry; notifications: 
       <p className={styles.day}>{at}</p>
       <div className={styles.bubble}>{lead.message || "내용 없이 연락처만 남겼어요."}</div>
     </div>
+    <InquiryReply projectId={item.projectId} lead={lead} businessName={item.businessName} onDraftShown={setDraftShown} onHandled={handled} />
     <dl className={styles.info}>
       {lead.phone ? <div><dt>전화</dt><dd>{formatKoreanPhone(lead.phone)}</dd></div> : null}
       {lead.email ? <div><dt>이메일</dt><dd>{lead.email}</dd></div> : null}
       <div><dt>홍보 수신</dt><dd>{lead.marketingAgreed ? "동의함" : "동의 안 함"}</dd></div>
     </dl>
     <div className={styles.actions}>
-      <HomepageLeadActions projectId={item.projectId} lead={lead} businessName={item.businessName} onHandled={(leadId, handledAt) => { setLead(current => ({ ...current, handledAt })); markInquiryHandled(leadId, handledAt); }} />
+      <HomepageLeadActions projectId={item.projectId} lead={lead} businessName={item.businessName} replyDraftShown={draftShown} onHandled={handled} />
       {notifications.items ? <HomepageLeadNotification value={notifications.items.find(entry => entry.leadId === lead.id)} busy={notifications.retrying !== null} onRetry={() => { void notifications.retry(lead.id); }} phoneHref={item.planId ? `${homepageHref(item.planId)}#hk-leads` : undefined} /> : null}
       {notifications.error ? <small className={styles.notifyError} role="alert">{notifications.error}</small> : null}
     </div>

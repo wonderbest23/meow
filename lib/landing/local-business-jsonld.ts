@@ -16,7 +16,7 @@ import { shareImage } from "./share-card";
  * 사이트맵에는 넣지 않는다(보류 — 사장님 동의 문제).
  */
 
-const TEST_VALUE = /(테스트|시험용|샘플|예시|임시|더미|test|sample|example|dummy|asdf|qwer|lorem|ㅁㄴㅇㄹ|ㅇㅇ|xxx|미정|등록\s*전)/i;
+export const TEST_VALUE = /(테스트|시험용|샘플|예시|임시|더미|test|sample|example|dummy|asdf|qwer|lorem|ㅁㄴㅇㄹ|ㅇㅇ|xxx|미정|등록\s*전)/i;
 
 /*
  * 업종 → schema.org 하위 형식. 상호·첫 화면 제목·대표 상품 글에서 먼저 나온 말로 고른다(lib/sector-match.ts).

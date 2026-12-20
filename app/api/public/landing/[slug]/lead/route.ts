@@ -8,9 +8,12 @@ import {
 } from "../../../../../../lib/landing/repository";
 import { enforceRateLimit } from "../../../../../../lib/rate-limit";
 import { processLandingLeadNotification } from "../../../../../../lib/landing/lead-notifications";
+import { recordInquiryNotice } from "../../../../../../lib/cs-reply/notice";
 
 const requestSchema = landingLeadSchema.and(z.object({
   website: z.string().max(0).default(""),
+  /* 손님 문의 AI 답 초안 안내를 본 판과 손님의 선택(lib/cs-reply/notice.ts) — 안내가 없는 화면에서는 오지 않는다 */
+  aiReply: z.object({ version: z.string().trim().min(1).max(40), refused: z.boolean() }).strict().optional(),
 }));
 
 /*
@@ -68,6 +71,8 @@ export async function POST(
     recentLeads.set(key, { at: now, leadId: creating.then(item => item.id) });
     let lead: Awaited<typeof creating>;
     try { lead = await creating; } catch (error) { recentLeads.delete(key); throw error; }
+    // AI 답 초안 안내 기록 — 실패해도 문의 접수는 그대로(기록이 없으면 AI 에 보내지 않는다 · 닫힌 쪽)
+    await recordInquiryNotice(published.site.id, lead.id, body.aiReply).catch(() => console.warn("[cs-reply] notice record skipped"));
     try {
       after(async () => {
         try { await processLandingLeadNotification(lead.id); }

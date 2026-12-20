@@ -12,6 +12,7 @@ import { hasUnpublishedEdits, isLiveUpToDate } from "../lib/landing/save-contrac
 import { LandingBlocksRenderer } from "./landing-blocks";
 import { LandingDomainConnector } from "./landing-domain-connector";
 import { HomepageAlertSettings } from "./homepage-alert-settings";
+import { InquiryReplySwitch } from "./inquiry-reply-switch";
 import { HomepageExpertConsult } from "./homepage-expert-consult";
 import { BRAINWAVE_PAGES } from "../lib/landing/brainwave/catalog";
 import { createBusinessTemplate } from "../lib/landing/brainwave/business-content";
@@ -560,6 +561,7 @@ export function HomepageKitPanel({
       hint={draft.leadCaptureEnabled ? undefined : "문의 양식이 꺼져 있어요"}
     >
       <HomepageAlertSettings projectId={projectId} suggestedPhone={draft.businessPhone} />
+      <InquiryReplySwitch projectId={projectId} />
       {/* 문의 목록은 왼쪽 메뉴 '내 문의'에서 메신저처럼 본다(소유자 요청 2026-10-07). 여기서는 알림 번호만 정한다 */}
       <a className="hk-inquiries-link" href="/plan/inquiries">
         <span><strong>손님 문의에서 보기</strong><small>{leadsError ? "문의 수를 불러오지 못했어요 · 손님 문의에서 다시 확인해 주세요" : leads === null ? "문의를 확인하고 있어요" : leads.length ? `받은 문의 ${leads.length}건${openLeads ? ` · 답할 것 ${openLeads}건` : ""}` : "아직 들어온 문의가 없어요"}</small></span>

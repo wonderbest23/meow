@@ -250,8 +250,17 @@ export function anthropicCompatibleSchema(schema: unknown): unknown {
   return out;
 }
 
+/**
+ * effort(생각 깊이)를 받는 모델인가 — Claude Haiku 4.x 와 Claude 3 계열만 못 받는다(보내면 400).
+ * Claude Haiku 5.5 는 받고, 생각(adaptive)이 기본으로 켜져 있어 그 몫이 max_tokens 를 먹는다 — 생각 몫을 더하지 않으면
+ * 답 JSON 이 끝나기 전에 끊긴다(2026-12-20 실제 AI 표본: 900 상한에서 손님 문의 답 초안 19건 중 2건이 빈 답). 규칙 시험: scripts/rule-llm-thinking-room.test.ts
+ */
+export function anthropicTakesEffort(model: string): boolean {
+  return !/claude-3|haiku-[1-4](?:\D|$)/i.test(model);
+}
+
 function anthropicOutputParams(config: LLMConfig, params: LLMCompleteParams) {
-  const effortCapable = !/haiku/i.test(config.model);
+  const effortCapable = anthropicTakesEffort(config.model);
   const effort = params.effort ?? "medium";
   const outputConfig = {
     ...(effortCapable ? { effort } : {}),
