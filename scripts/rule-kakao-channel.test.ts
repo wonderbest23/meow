@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LandingDraft, LandingSiteRecord } from "../lib/landing/domain";
@@ -695,6 +695,19 @@ async function main() {
     for (const name of stepKeys) assert.ok(connect.includes(`KAKAO_CONNECT.${name})`), `${name} 를 그린다`);
     for (const field of ["url", "headerName", "headerValue", "event"]) assert.ok(connect.includes(`row("${field}"`), `${field} 복사 줄`);
     assert.ok(!/state\.key\b[^=]*\bvalue=/.test(connect) && !connect.includes("keySealed"), "키를 다시 보여 주지 않는다");
+    // 일반 규칙 — 앱의 비밀 값 입력 칸(…-key-input 표식 · name="password")은 모두 가린 칸 + 보기 단추다(톡톡 · 카카오 · 금고 로그인 · 앞으로 붙일 채널)
+    const tsxUnder = (dir: string): string[] => readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? tsxUnder(path.join(dir, entry.name)) : entry.name.endsWith(".tsx") ? [path.join(dir, entry.name)] : []);
+    let secretInputs = 0;
+    for (const file of [...tsxUnder("components"), ...tsxUnder("app")]) {
+      const source = strip(read(file));
+      for (const input of source.match(/<input\b[\s\S]*?\/>/g) ?? []) {
+        if (!/data-[a-z-]+-key-input|name="password"/.test(input)) continue;
+        secretInputs += 1;
+        assert.match(input, /type=\{\s*show[A-Za-z]*\s*\?\s*"text"\s*:\s*"password"\s*\}|type=\{\s*shown\s*\?\s*"text"\s*:\s*"password"\s*\}/, `${file} 의 비밀 값 칸은 가린 칸이어야 해요`);
+        assert.match(source, /aria-pressed=\{\s*show/, `${file} 에 가린 값을 보는 단추(aria-pressed)가 있어야 해요`);
+      }
+    }
+    assert.ok(secretInputs >= 3, "톡톡 · 카카오 키 칸 · 금고 비밀번호 칸을 찾았다");
     const thread = strip(read("components/kakao-thread.tsx"));
     assert.match(thread, /const canSend = keyOk && view\.thread\.friend;/);
     assert.match(thread, /disabled=\{Boolean\(busy\) \|\| !canSend\}/);

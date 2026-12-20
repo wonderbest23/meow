@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, MessageCircle } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, MessageCircle } from "lucide-react";
 import { KAKAO_CONNECT, KAKAO_MENU, fillKakao } from "../lib/cs-kakao/copy";
 import { kakaoCodeOf, kakaoLineOf, kakaoRequest } from "../lib/cs-kakao/failure";
 import type { KakaoConnectionState } from "../lib/cs-kakao/server";
@@ -22,6 +22,7 @@ const STEP_COUNT = Object.keys(KAKAO_CONNECT).filter((name) => /^step\d+$/.test(
 export function KakaoConnect({ projectId, fixture }: { projectId: string | null; fixture?: KakaoConnectionState }) {
   const [state, setState] = useState<KakaoConnectionState | null>(fixture ?? null);
   const [key, setKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState<Field | null>(null);
@@ -98,7 +99,8 @@ export function KakaoConnect({ projectId, fixture }: { projectId: string | null;
       <li>
         {step(KAKAO_CONNECT.step8)}
         <form className={styles.keyRow} onSubmit={(event) => { event.preventDefault(); void run("PUT", { key }, KAKAO_CONNECT.keySaved); }}>
-          <input className={styles.key} value={key} onChange={(event) => setKey(event.target.value)} placeholder={KAKAO_CONNECT.keyPlaceholder} aria-label={KAKAO_CONNECT.keyLabel} autoComplete="off" spellCheck={false} data-kakao-key-input="" />
+          <input className={styles.key} type={showKey ? "text" : "password"} value={key} onChange={(event) => setKey(event.target.value)} placeholder={KAKAO_CONNECT.keyPlaceholder} aria-label={KAKAO_CONNECT.keyLabel} autoComplete="off" spellCheck={false} data-kakao-key-input="" />
+          <button type="button" className={styles.eye} onClick={() => setShowKey((shown) => !shown)} aria-label={showKey ? KAKAO_CONNECT.hideKey : KAKAO_CONNECT.showKey} aria-pressed={showKey} data-kakao-key-show="">{showKey ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}</button>
           <button type="submit" className={styles.secondary} disabled={busy || !key.trim()} data-kakao-key-save="">{KAKAO_CONNECT.saveKey}</button>
         </form>
         {state.key === "ok" ? <p className={styles.ok} data-kakao-key="ok"><Check size={14} aria-hidden />{KAKAO_CONNECT.keySaved}</p> : <p className={styles.warn} data-kakao-key={state.key}>{state.key === "invalid" ? KAKAO_CONNECT.keyInvalid : KAKAO_CONNECT.keyNeeded}</p>}

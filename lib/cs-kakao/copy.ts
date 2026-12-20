@@ -121,6 +121,8 @@ export const KAKAO_CONNECT = {
   copied: "복사했어요.",
   keyLabel: "보내기 키",
   keyPlaceholder: "영문 · 숫자로 된 키",
+  showKey: "키 보기",
+  hideKey: "키 가리기",
   saveKey: "키 저장",
   keySaved: "키를 저장했어요.",
   keyBad: "키 모양이 맞지 않아요. 카카오 디벨로퍼스에서 복사한 그대로 붙여넣어 주세요.",
