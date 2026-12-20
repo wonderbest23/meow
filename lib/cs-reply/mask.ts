@@ -474,6 +474,8 @@ function arithmeticHolds(expression: string): boolean {
 /** 주문 · 예약 · 운송장 · 상품 번호 이름표와 그 값(가리기가 남긴다 — 사람에게 닿는 번호가 아니다) */
 const ORDER_LABEL = String.raw`(?:(?:주문|상품|제품|모델|예약|예매|송장|운송장|접수|품목|등기|배송|티켓|거래|승인)\s?(?:번호|코드|넘버|no\.?)|품번|모델명|바코드|운송장|송장)`;
 /** 영문 앞글자가 붙은 번호(ORD-2026-1222-9 · A-2026-1222-3 · R20261222-5) */
+/** 전화번호 앞에 붙여 쓰는 영문 앞글자(HP010- · T.010 · TEL · CP · M · KT · SKT · LG) */
+const PHONE_PREFIX = /^(?:hp|h|p|t|tel|cp|m|mob|ph|phone|kt|skt|sk|lg|lgu)$/iu;
 const ORDER_PREFIXED = /(?<![A-Za-z\d])[A-Za-z]{1,4}-?\d[\dA-Za-z]*(?:-\d[\dA-Za-z]*)*(?![A-Za-z\d])/gu;
 /** 주문 · 예약 말(어느 꼴이든) */
 const ORDER_WORD = /(?:주문|예약|예매|접수|배송|송장|운송장|결제|구매|택배)/u;
@@ -515,7 +517,8 @@ function claimValues(c: Claims): number {
     // 같은 마디에 주문 · 예약 말(앞뒤 어디든: 주문했어요 · 예약했는데 · 주문건)이 있고 영문 앞글자가 붙은 번호(ORD- · A- · R20261222-5)도 주문 번호다
     count += c.each(ORDER_PREFIXED.source, ORDER_PREFIXED.flags, "keep", (m) => {
       const digits = m[0].replace(/\D/g, "");
-      if (digits.length < 5 || COMPLETE_PHONE.test(digits) || /^01[016789]/.test(digits)) return null;
+      // 전화 앞글자(HP · T · TEL · CP · M · 통신사)가 붙은 휴대폰 · 전화 꼴은 주문 번호가 아니라 번호다(대조 8차 권함 8) — 다른 앞글자(ORD- · R · A-)는 01 로 시작해도 주문 번호(대조 9차 권함 9)
+      if (digits.length < 5 || (PHONE_PREFIX.test(m[0].replace(/[\d-].*$/u, "")) && (COMPLETE_PHONE.test(digits) || /^01[016789]\d{7,8}$/.test(digits)))) return null;
       const clauseStart = Math.max(c.text.lastIndexOf("\n", m.index), ...[".", "!", "?"].map((mark) => c.text.lastIndexOf(mark, m.index - 1)));
       const nextStop = c.text.slice(m.index + m[0].length).search(/[\n.!?]/);
       const clause = c.text.slice(clauseStart + 1, nextStop < 0 ? undefined : m.index + m[0].length + nextStop);
@@ -1310,15 +1313,18 @@ function nameParts(field: string | undefined): { full: string[]; given: string[]
  *   낱말 경계: 앞은 글자가 아니고, 뒤는 글자가 아니거나 조사 · 이다 꼴 · 씨 · 님 · 애칭 '이' · 엄마 · 맘이 붙은 뒤 끝. 낱말 속(custom · kimchi · 하늘색)은 그대로.
  *     한자 · 가나는 낱말 사이를 띄우지 않는 글이라 어디서든 가린다.
  *   라틴 · 키릴 같은 큰 · 작은 글자가 있는 조각은 글자 크기와 상관없이 — 두 글자 이하 조각은 큰 · 작은 글자까지 같을 때만(an · jo 는 영어 낱말이다).
- *   흔한 낱말이기도 한 조각(data/cs-reply/name-common-words.json — 수정 · 정원 · 하나 · May · Will, 두 글자 이하 라틴)은 이름 근거가 있을 때만:
- *     한글은 씨 · 님 · 애칭 '이' + 조사 · 이다 꼴 · 엄마 · 맘 · 자기 소개 · 이름표 뒤 · 끝맺음(드림 · 올림), 라틴은 영어 낱말 · 숫자와 빈칸만 두고 이어지지 않을 때(May 5 · Will you 는 낱말).
+ *   흔한 낱말이기도 한 조각(data/cs-reply/name-common-words.json — 지우 · 수정 · 하나 · May · Will)도 같다 — 낱말 뜻으로 쓴 자리(하나만 주세요 · 수정 가능한가요)도 가린다(대조 9차).
+ *     문맥으로 이름 자리와 낱말 자리를 가르는 판정은 대조마다 한쪽이 새거나 한쪽이 너무 가렸다(7 · 8 · 9차). 칸 값은 손님 스스로 적은 이름이라 개인정보 쪽을 고른다 —
+ *     그 손님의 초안이 조금 덜 정확할 수 있고, 사장님이 읽고 고친다.
+ *     영문 조각도 같다(Will you · rose cake · with May 도 가린다). 달 이름 + 날짜 수(May 5 · 5 May · May 2027)만 날짜로 둔다.
+ *     두 글자 이하 라틴 조각(Jo · An)과 한글 한 글자 조각(박 · 율)은 글을 너무 많이 지우므로 이름 자리에서만 가린다(Jo Malone · An apple · Jo말론).
  *   전화 칸: 숫자만 뽑아 글 속 같은 숫자 줄(가운데 구분 글자 무관, 국가 번호 · 뒤 여덟 자리 포함)을 줄 전체 [번호]로. 메일 칸: 같은 메일은 큰 · 작은 글자와 상관없이 [메일].
  */
 export type MaskFields = { name?: string | null; phone?: string | null; email?: string | null };
-const COMMON_KO = new Set<string>([...nameCommonWords.ko, ...NOT_NAME_WORDS, ...nameLikeNouns.words]);
 /** 이름으로도 흔히 쓰는 낱말 표만(덧말을 떼지 않는 꼴 판단용) */
 const COMMON_NAME_KO = new Set<string>(nameCommonWords.ko);
-const COMMON_EN = new Set<string>(nameCommonWords.en.map((word) => word.toLowerCase()));
+/** 영문 달 이름 — 날짜 수와 붙으면(May 5) 이름 칸 값과 같아도 날짜로 둔다 */
+const MONTH_EN = /^(?:january|february|march|april|may|june|july|august|september|october|november|december)$/iu;
 /** 조각 뒤에 붙어도 이름인 말 — 조사 · 이다 꼴 표(JOSA_ENDINGS · NAME_COPULA_WORDS) + 이고의 줄임 · 부름말 · 가족 말 */
 const PIECE_TAIL_WORDS = [...JOSA_ENDINGS, ...NAME_COPULA_WORDS, "고요", "구요", "고", "구", "아", "야", "네", "맘", "엄마", "아빠", "님께", "씨께", "입니당", "이에여", "예여", "인가요", "이세요", "세요"];
 const PIECE_TAIL = String.raw`(?:${alt(PIECE_TAIL_WORDS)}){1,4}(?![가-힣])`;
@@ -1329,38 +1335,13 @@ const PIECE_TAIL = String.raw`(?:${alt(PIECE_TAIL_WORDS)}){1,4}(?![가-힣])`;
 const PERSON_TAIL_WORDS = ["보다", "밖에", "마저", "조차", "만큼", "처럼", "같이", "한테서", "에게서", "더러", "보고", "뿐", "야말로", "이든", "든", "이나", "이란", "란", "이라니", "라니", "이었", "였", "일 거", "인지", "이름", "명의", "앞으로", "생일", "드림", "올림", "배상",
   "아버지", "어머니", "할머니", "할아버지", "누나", "언니", "오빠", "형", "동생", "이모", "삼촌", "고모", "쌤", "샘", "선생님", "군", "양", "회원", "대리", "원장님", "네", "이네", "꺼", "거", "것", "이꺼", "이거", "예약", "주문", "입금",
   // 대조 8차 권함 6 — 줄인 조사(껀 · 한텐 · 에겐) · 이다 꼴(잖아 · 니까 · 여서 · 래요 · 일 텐데 · 일까) · 사람 말(어머님 · 친구 · 돌잔치 · 결혼식 · 번호 · 말고 · 대신 · 포함)
-  "껀", "한텐", "에겐", "마다", "잖", "니까", "여서", "래요", "래서", "일텐", "일 텐", "일까", "일걸", "일지", "어머님", "아버님", "할머님", "할아버님", "친구", "돌잔치", "결혼식", "번호", "말고", "대신", "포함", "남편", "아내", "와이프", "신랑", "신부", "아들"];
+  "껀", "한텐", "에겐", "마다", "잖", "니까", "여서", "래요", "래서", "일텐", "일 텐", "일까", "일걸", "일지", "어머님", "아버님", "할머님", "할아버님", "친구", "돌잔치", "결혼식", "번호", "말고", "대신", "포함", "남편", "아내", "와이프", "신랑", "신부", "아들", "학생", "고객"];
 /** 이름 곁에만 오는 것 — 낱자(ㅎㅎ · ㅠㅠ — 낱말을 잇지 못한다) · 애칭 '이' + 사람 말(도현이형) · '외 2명' */
 const PIECE_AFTER = String.raw`(?=$|\P{L}|[ㄱ-ㅎㅏ-ㅣ]|${PIECE_TAIL}|이?(?:${alt(PERSON_TAIL_WORDS)})|외[ \t]?[\d두세네여몇${BLOCK}])`;
-/** 흔한 낱말 조각의 한글 이름 근거(뒤) — 씨 · 님 · 애칭 '이' + 조사 · 부름말 · 가족 말 · 이다 꼴 · 띄운 높임말 · 끝맺음 */
-const COMMON_KO_AFTER = new RegExp(String.raw`^(?:(?:씨|님|맘|엄마|아빠)|이(?:${alt([...JOSA_ENDINGS, "네", "야"])})(?![가-힣])|(?:야|아)(?![가-힣])|(?:${alt(NAME_COPULA_WORDS.filter((word) => word.length >= 2 && word !== "께서"))})(?![가-힣])|[ \t]+(?:씨|님)(?:${JOSA_ALT})?(?![가-힣])|[ \t]+(?:엄마|아빠|어머니|입니다|이에요|예요)(?![가-힣])|[ \t]+(?:드림|올림)[ \t.!~]*(?:$|\n))`, "u");
 /** 흔한 낱말 조각의 이름 근거(앞) — 자기 소개 · 센 이름표 */
 const COMMON_BEFORE = new RegExp(String.raw`(?:(?:저는|제\s?이름은|이름은|성함은|이름\s?[:：]|성함\s?[:：])|(?:${NAME_LABEL_ALT})\s?(?:은|는|[:：])?)\s?$|(?:[Ii]'m|[Ii] am|[Mm]y name is|[Tt]his is|[Ii]t'?s|[Ii]t is|[Nn]ame\s?[:：]|[Bb]est,|[Tt]hanks,|[Rr]egards,|[Ss]incerely,|[Cc]heers,)\s?$`, "u");
-/**
- * 흔한 낱말 조각의 이름 자리(뒤, 대조 7차 막음 1) — 이름 칸에 적은 값이라 이름 쪽으로 읽는다: 이름으로 · 명의로 · 앞으로 · (으)로(이름표로 쓰는 꼴 — 다인으로 적혀 · 하나로 예약, 길 이름 '민주로 5길'은 아님) ·
- *   에게 · 한테 · 께 · 이/가/도/는 + (풀이말이 아닌 한 낱말 — 내일 · 같이) + 오가는 말(갑니다 · 올게요 · 찾으러 · 픽업) · 띄운 '찾으'. 낱말로 쓴 자리(지원 가능 · 수정이 가능 · 하늘색 · 수정해)는 여기 들지 않는다.
- */
-const MOVE_WORDS = String.raw`(?:갑니다|가요|갈게요|갈께요|가겠습니다|갈\s?거|갈\s?수|올게요|올께요|와요|옵니다|오겠습니다|올\s?수|찾으러|받으러|가지러|방문|픽업|들를|들릴|연락|도착|등록|참석|수강)`;
-/** 사람에게 붙는 말 — 이름 뒤에 붙여 쓰거나 띄워 쓴다(지우누나 · 지우 쌤 · 지우 생일 · 지우꺼) */
-//   띄워 써도 사람에게만 붙는 말(지우 누나 · 지우 생일 · 지우 결혼식)과, 붙여 쓸 때만 사람 말인 것(지우선생님 · 지우회원 — '수영 선생님 · 수영 회원 모집'은 낱말),
-//   맺음(드림 · 올림 · 배상)은 붙이거나 줄 끝에서만('선물 드림 이벤트'는 낱말, 대조 8차 권함 7)
-const PERSON_AFTER_WORDS = ["생일", "돌잔치", "결혼식", "누나", "언니", "오빠", "형", "동생", "아버지", "어머니", "할머니", "할아버지", "이모", "삼촌", "고모", "쌤", "샘", "꺼"];
-const PERSON_AFTER_TIGHT = ["선생님", "학생", "회원", "고객", "드림", "올림", "배상"];
-/** 이름을 이름표로 쓰는 (으)로 뒤 말(다인으로 예약 · 하나로 적혀 · 지우로 접수) — '하나로 합쳐서 · 정부 지원으로 받을'은 낱말(대조 8차 권함 7) */
-const NAMING_VERB = String.raw`예약|적혀|적어|적었|접수|주문|입금|등록|찾|돼\s?있|되어\s?있|불러|검색|조회|저장|해\s?(?:뒀|놨|두었|놓았)|들어가\s?있|올려`;
-const COMMON_KO_SLOT_AFTER = new RegExp(String.raw`^(?:[ \t]*(?:이름|명의|앞)으?로|[ \t]*명의(?![가-힣])|(?:으로|로)[ \t]*(?:${NAMING_VERB})|(?:으로|로)요[ \t.!~]*(?:$|\n)|(?:에게|한테|께|한텐|에겐)(?:서|는|도|요|만)*(?![가-힣])|[이가도는은][ \t]+(?:\S*[^요다죠네고서면\s\p{P}][ \t]+)?(?:같이[ \t]+)?${MOVE_WORDS}|[ \t]+찾으|(?:을|를)[ \t]+찾|(?:이랑|랑|하고|와|과)[ \t]+(?:같이|함께)|[ \t]?(?:${PERSON_AFTER_WORDS.join("|")})(?:${JOSA_ALT}|이에요|예요|입니다)?(?![가-힣])|(?:${PERSON_AFTER_TIGHT.join("|")})(?:${JOSA_ALT}|이에요|예요|입니다)?(?![가-힣])|[ \t]?(?:드림|올림|배상)[ \t.!~]*(?:$|\n)|이?[ \t]?(?:생일|돌잔치|엄마|아빠|누나|언니|오빠|동생)(?:${JOSA_ALT}|이에요|예요|입니다)?(?![가-힣])|의[ \t]?(?:생일|돌잔치|결혼식)|[ \t]거(?:예요|에요|입니다)|(?:와|과)[ \t]+\S+[ \t]+(?:결혼식|돌잔치)|[ \t]*[♥♡❤]|[ \t]?\/[ \t]?(?:\d|${BLOCK})|[ \t]?(?:이|)네[ \t]?(?:집|가게|엄마|아빠)|(?:이었|였)(?:어요|습니다|는데|고)|[ \t]*[,，(（:：\-/][ \t]*(?:01[016789]|\+82|${BLOCK})|[ \t]+(?:01[016789]|\+82|${BLOCK})|[ \t]+(?:연락처|번호|전화번호|전화|핸드폰|휴대폰)[ \t:：]*(?:01[016789]|\+82|${BLOCK}))`, "u");
-/** 흔한 낱말 조각의 이름 자리(앞) — 축 · ♥ · 레터링 따옴표 · 사람을 찾는 말(받는 사람 · 참석자) */
-const COMMON_KO_SLOT_BEFORE = /(?:축[ \t]|♥[ \t]?|받는[ \t]?사람[ \t:：]*|참석자[ \t:：]*|수령인[은는]?[ \t:：]*|저[ \t]+)$/u;
 /** 이름 칸 조각이 괄호 안에 홀로 있거나(케이크 문의예요 (지우)) 한 줄에 홀로 있으면(끝에 적은 이름) 이름 자리다 */
 const SENTENCE_END_BEFORE = new RegExp(String.raw`(?:[.!?~]|[\d${BLOCK}][ \t]*[,，])[ \t]*$`, "u");
-/** 가린 번호 바로 뒤(빈칸만 두고) 줄 끝에 홀로 선 조각(010-7733-2291 지우, 대조 8차 권함 4) — 차지한 번호 덩어리 뒤만(30 min · 2개 하나는 아니다) */
-function aloneAfterNumber(c: Claims, at: number, end: number): boolean {
-  const gap = /[ \t]+$/u.exec(c.view.slice(Math.max(0, at - 8), at));
-  if (!gap) return false;
-  const lineEnd = c.view.indexOf("\n", end);
-  if (!/^[ \t.!~]*$/u.test(c.view.slice(end, lineEnd === -1 ? c.view.length : lineEnd))) return false;
-  return c.spans.some((span) => span.end === at - gap[0].length && span.kind === "number");
-}
 /** 끝인사 뒤 줄 끝의 조각(감사합니다 지우 · 수고하세요^^ 지우 · 감사합니다ㅎㅎ 지우, 대조 8차 권함 5) */
 const CLOSING_BEFORE = /(?:감사합니다|감사해요|감사드려요|감사드립니다|고맙습니다|고마워요|수고하세요|수고하십시오|부탁드립니다|부탁드려요|부탁해요|좋은\s?하루\s?되세요)[ \t.!~^ㅎㅋㅠㅜ♡♥:)]*$/u;
 function aloneSlot(view: string, at: number, end: number): boolean {
@@ -1432,19 +1413,20 @@ function claimFieldNames(c: Claims, field: string | undefined | null, only?: (pi
     const body = escapeRegExp(piece.text);
     if (piece.script === "cjk") { c.each(body, "gu", "name"); continue; }
     if (piece.script === "cased") {
-      const short = piece.text.length <= 2, common = short || COMMON_EN.has(piece.text.toLowerCase());
+      const short = piece.text.length <= 2, month = MONTH_EN.test(piece.text);
       // 경계는 글자 종류로 본다(대조 8차 막음 1) — 영문 이름 앞뒤에 바로 붙은 한글 · 낱자는 영문 낱말을 잇지 못하니 이름 곁이다(Daniel이름으로 · 저Daniel인데요 · Danielㅎㅎ)
       c.each(String.raw`(?<![^\P{L}\p{Script=Hangul}])${body}(?![^\P{L}\p{Script=Hangul}])`, short ? "gu" : "giu", "name", (m) => {
-        if (!common) return true;
         const at = m.index ?? 0, end = at + m[0].length, view = c.view;
+        // 세 글자 넘는 조각은 이름 칸 값이라 영어 낱말 뜻(Will you · rose cake · with May)이어도 가린다(대조 9차) — 달 이름 + 날짜 수(May 5 · 5 May · May 2027)만 날짜로 둔다
+        if (!short) return !(month && (/^[ \t]*(?:\d{1,2}|(?:19|20)\d{2})(?!\d)/u.test(view.slice(end, end + 6)) || /(?<!\d)\d{1,2}(?:st|nd|rd|th)?[ \t]+$/u.test(view.slice(Math.max(0, at - 6), at))));
         if (COMMON_BEFORE.test(view.slice(Math.max(0, at - 24), at)) || LATIN_AFTER.test(view.slice(end, end + 12))) return true;
         // 영어 이름 자리(대조 7차 막음 1 가) — for · under · by · call · Dear · Ms. · Happy Birthday · love · 줄표 뒤 / 's · will · from 앞 / 줄 · 괄호에 홀로
         //   for May 5 · by June 3 처럼 숫자가 바로 따르면 날짜다
         if ((EN_SLOT_BEFORE.test(view.slice(Math.max(0, at - 16), at)) && !/^[ \t]+\d/u.test(view.slice(end, end + 4))) || EN_SLOT_AFTER.test(view.slice(end, end + 12)) || aloneSlot(view, at, end)) return true;
-        // 영어 낱말 · 숫자와 빈칸만 두고 이어지면 낱말이다(May 5 · Will you · in 30 min · So 2 seats)
+        // 영어 낱말 · 숫자와 빈칸만 두고 이어지면 낱말이다(Jo Malone · An apple · So 2 seats)
         // 바로 앞 · 뒤 낱말이 이미 가린 같은 이름 조각이면 이름의 한 조각이다(Nguyễn Văn An 의 An)
         if (new RegExp(`${BLOCK}[ \t]+$`, "u").test(view.slice(Math.max(0, at - 4), at)) || new RegExp(`^[ \t]+${BLOCK}`, "u").test(view.slice(end, end + 4))) return true;
-        // 한글이 바로 붙었는데 이름 꼬리가 아니면 낱말이다(Summer세일 · Rose골드 · 케이크May)
+        // 두 글자 이하 조각(Jo · An)에 한글이 바로 붙으면 이름 꼬리(조사 · 이다 꼴 · 사람 말 — 위 LATIN_AFTER)가 아닌 한 낱말이다(Jo말론)
         if (/^[가-힣]/u.test(view.slice(end, end + 1)) || /[가-힣]$/u.test(view.slice(Math.max(0, at - 1), at))) return false;
         return !(/[\p{Script=Latin}\d][ \t]+$/u.test(view.slice(Math.max(0, at - 30), at)) || /^[ \t]+[\p{Script=Latin}\d]/u.test(view.slice(end, end + 4)));
       });
@@ -1463,16 +1445,11 @@ function claimFieldNames(c: Claims, field: string | undefined | null, only?: (pi
       });
       continue;
     }
-    // 흔한 낱말 표 밖 조각(지호 · 서진 · 김준)은 끝 · 조사 · 사람 이름 뒤에 붙는 말(PERSON_TAIL_WORDS — 지호이름으로 · 지호생일 · 서진한테서 · 김준드림)로 이어지면 이름이다(대조 7차 막음 1 나)
-    //   표 안 조각(지우 · 하나 · 수정)은 낱말로도 쓰여 이름 자리(근거)가 있을 때만 가린다
-    const common = COMMON_KO.has(piece.text);
-    // 칸에 이름만 적고 글에는 성을 붙여 쓴 꼴(칸 민수 · 글 김민수가)도 같은 사람이다(대조 8차 권함 2) — 성 + 조각 전체를 가린다
-    const surnamed = piece.text.length === 2 && piece.from === "field" ? `(?:[${SURNAME_CHARS}])?` : "";
-    c.each(String.raw`(?<!\p{L})${surnamed}${body}${PIECE_AFTER}`, "gu", "name", (m) => {
-      if (!common) return true;
-      const at = m.index ?? 0, end = at + m[0].length, view = c.view;
-      return COMMON_KO_AFTER.test(view.slice(end, end + 12)) || COMMON_KO_SLOT_AFTER.test(view.slice(end, end + 12)) || COMMON_BEFORE.test(view.slice(Math.max(0, at - 24), at)) || COMMON_KO_SLOT_BEFORE.test(view.slice(Math.max(0, at - 12), at)) || aloneSlot(view, at, end) || aloneAfterNumber(c, at, end);
-    }, on);
+    // 두 글자 넘는 한글 조각은 끝 · 낱자 · 조사 · 이다 꼴 · 사람 이름 뒤에 붙는 말(PERSON_TAIL_WORDS — 지호이름으로 · 지호생일 · 서진한테서 · 김준드림)로 이어지면 이름이다(대조 7차 막음 1 나).
+    //   흔한 낱말이기도 한 조각(지우 · 하나 · 수정)도 같다 — 낱말 뜻으로 쓴 자리도 가린다(대조 9차). 다른 글자로 이어지면 낱말 속이라 둔다(현수막 · 하늘색 · 한별자리)
+    // 칸에 이름만 적고 글에는 성을 붙여 쓴 꼴(칸 민수 · 글 김민수가 · 남궁민수가)도 같은 사람이다(대조 8차 권함 2) — 성 + 조각 전체를 가린다
+    const surnamed = piece.text.length === 2 && piece.from === "field" ? `(?:${alt([...COMPOUND_SURNAMES])}|[${SURNAME_CHARS}])?` : "";
+    c.each(String.raw`(?<!\p{L})${surnamed}${body}${PIECE_AFTER}`, "gu", "name", () => true, on);
   }
 }
 /** 전화 칸 · 메일 칸 — 같은 값이면 줄 전체를 가린다(구분 글자 무관) */
