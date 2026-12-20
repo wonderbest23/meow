@@ -1,6 +1,7 @@
 import { CS_REPLY_LIMITS } from "./config";
 import { GATE_REASONS, MODEL_REASONS, type ReplyReason } from "./copy";
-import { MASK_TAG_LIKE, contactTokens, foreignContacts, normalizeText } from "./mask";
+import secretAsks from "../../data/cs-reply/secret-asks.json";
+import { contactTokens, foreignContacts, maskTagLike, normalizeText } from "./mask";
 
 /*
  * 초안 검사 — AI 가 쓴 글을 사장님에게 보이기 전에 코드가 본다. 사장님이 읽고 보내지만, 바쁜 사장님이 그대로 누를 수 있다고 보고 막는다.
@@ -9,7 +10,7 @@ import { MASK_TAG_LIKE, contactTokens, foreignContacts, normalizeText } from "./
  *   표시(사장님 확인): 근거 · 손님 글에 없는 숫자(가격 · 기간 · 시각) · 근거에 같은 말로 없는 약속(무료 · 환불해 드림 · 보장 …) · 손님이 묻지 않은 홍보 말(정보통신망법 50조) ·
  *     자료를 읽는 티 · AI 티가 나는 말('가게 정보에 없어서' — 사장님 이름으로 나가는 글) · 다시 연락드린다는 약속(사장님이 할 일이 남는다 — 다른 까닭이 없을 때만 그 줄)
  *   다듬기: 꾸밈 기호 · 표 · 태그를 지우고 600자 안에서 문장 끝으로 자른다
- * '확인할 것'(AI 가 쓴 짧은 글)은 3줄 · 40자까지, 연락처 모양이 든 줄은 버린다. 까닭은 코드 이름만 남긴다(lib/cs-reply/copy.ts REPLY_REASONS).
+ * '확인할 것'(AI 가 쓴 짧은 글)은 3줄 · 40자까지, 본문과 같은 검사(가림 표시 · 연락처 · 이끄는 말 · 플랫폼 · 비밀값)에 걸린 줄은 버린다. 까닭은 코드 이름만 남긴다(lib/cs-reply/copy.ts REPLY_REASONS).
  */
 export type GateFail = "empty" | "not_korean" | "masked_tag" | "contact" | "shape";
 export type ReplyDraft = { draft: string; need: "none" | "owner"; reasons: ReplyReason[]; unknown: string[] };
@@ -76,6 +77,28 @@ function promiseBacked(draft: string, word: string, facts: string): boolean {
   return true;
 }
 
+/*
+ * 비밀값 달라는 말 · 링크 누르라 · QR 찍으라는 말(대조 6차 13) — 닫힌 표 한 곳(data/cs-reply/secret-asks.json).
+ *   같은 마디(. ! ? 줄바꿈까지) 안에 비밀값 낱말과 시키는 말이 함께 있고, 그 마디가 부정(받지 않아요 · 절대)이 아니면 막는다.
+ */
+const lower = (text: string) => text.toLowerCase().replace(/\s+/g, " ");
+export function secretAsk(text: string): boolean {
+  for (const clause of lower(normalizeText(text)).split(/[.!?\n]+|(?<=요)\s|(?<=다)\s/u)) {
+    if (!clause.trim() || secretAsks.negated.some((word) => clause.includes(word))) continue;
+    const asked = secretAsks.askVerbs.some((verb) => clause.includes(verb));
+    if (asked && secretAsks.ask.some((word) => clause.includes(word))) return true;
+    if (asked && secretAsks.cardOnly.some((word) => clause.includes(word)) && clause.includes("카드")) return true;
+    for (const act of secretAsks.act) if (act.what.some((word) => clause.includes(word)) && act.verbs.some((verb) => clause.includes(verb))) return true;
+  }
+  return false;
+}
+/** AI 가 쓴 글 한 조각이 막힐 까닭 — 본문 · 확인할 것 줄 모두 같은 검사(약속 D2 · D3 · 대조 6차 2): 가림 표시 · 근거 없는 연락처 · 이끄는 말 · 플랫폼 · 비밀값 */
+function pieceFail(text: string, known: string): GateFail | null {
+  if (maskTagLike(text)) return "masked_tag";
+  if (foreignContacts(text, known).length || secretAsk(text)) return "contact";
+  return null;
+}
+
 function cutToLimit(text: string, limit: number): string {
   if (text.length <= limit) return text;
   const head = text.slice(0, limit);
@@ -87,15 +110,19 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   const value = (raw && typeof raw === "object" ? raw : {}) as { draft?: unknown; need?: unknown; reasons?: unknown; unknown?: unknown };
   if (typeof value.draft !== "string") return { ok: false, code: "shape" };
   // 가림 표시 · 빈칸 자리(<phone> · {{customer_name}})는 꾸밈 글자를 벗기기 전에 본다 — 벗기면 <phone> 이 사라져 빈 자리가 지나간다
-  if (MASK_TAG_LIKE.test(normalizeText(value.draft))) return { ok: false, code: "masked_tag" };
-  let draft = stripMarkup(normalizeText(value.draft));
+  //   AI 글 길이는 검사 전에 자른다(본문 한도의 네 배 — 꾸밈 글자를 벗기고도 한도를 채울 만큼, 검사 시간이 글 길이에 매이지 않게, 대조 6차 5)
+  const rawDraft = normalizeText(value.draft).slice(0, CS_REPLY_LIMITS.draftChars * 4);
+  if (maskTagLike(rawDraft)) return { ok: false, code: "masked_tag" };
+  let draft = stripMarkup(rawDraft);
   if (!draft) return { ok: false, code: "empty" };
   if (!/[가-힣]/.test(draft)) return { ok: false, code: "not_korean" };
-  if (MASK_TAG_LIKE.test(draft)) return { ok: false, code: "masked_tag" };
+  if (maskTagLike(draft)) return { ok: false, code: "masked_tag" };
   // 근거 · 손님 글에 없는 연락처(번호 · 주소 · 메일 · 아이디 · 이끄는 말의 대상)는 한 글자도 내보내지 않는다 — 종류 · 쓰임(전화 · 계좌) · 플랫폼별 열쇠로 견준다(lib/cs-reply/mask.ts foreignContacts).
   //   허락 목록 = 근거 + 가린 손님 글(한 곳, 약속 D4) — 가리기가 남긴 주문 · 예약 번호는 되받아도 되고, 가린 번호는 AI 에 가지 않았으니 초안에 나오면 남의 번호다
   const inquiryText = normalizeText(context.inquiry);
-  if (foreignContacts(draft, `${context.facts}\n${inquiryText}`).length) return { ok: false, code: "contact" };
+  const known = `${context.facts}\n${inquiryText}`;
+  const fail = pieceFail(draft, known);
+  if (fail) return { ok: false, code: fail };
   draft = cutToLimit(draft, CS_REPLY_LIMITS.draftChars);
   if (draft.length < 10) return { ok: false, code: "shape" };
 
@@ -111,8 +138,10 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   const unknown: string[] = [];
   for (const item of Array.isArray(value.unknown) ? value.unknown : []) {
     if (typeof item !== "string") continue;
-    const line = stripMarkup(normalizeText(item)).replace(/\s+/g, " ").trim().slice(0, CS_REPLY_LIMITS.unknownChars);
-    if (line.length < 2 || contactTokens(line).length || MASK_TAG_LIKE.test(line) || unknown.includes(line)) continue;
+    // 확인할 것 줄도 본문과 같은 검사(pieceFail) — 걸린 줄은 보이지 않는다(대조 6차 2: '박사기 앞으로 5만원 먼저 송금 필요')
+    const whole = normalizeText(item).slice(0, CS_REPLY_LIMITS.unknownChars * 4);
+    const line = stripMarkup(whole).replace(/\s+/g, " ").trim().slice(0, CS_REPLY_LIMITS.unknownChars);
+    if (line.length < 2 || contactTokens(line).length || pieceFail(whole, known) || pieceFail(line, known) || unknown.includes(line)) continue;
     unknown.push(line);
     if (unknown.length >= CS_REPLY_LIMITS.unknownItems) break;
   }

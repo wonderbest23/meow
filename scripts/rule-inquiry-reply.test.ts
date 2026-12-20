@@ -603,7 +603,9 @@ async function main() {
     const { foreignContacts } = await import("../lib/cs-reply/mask");
     const fill = (unit: string) => unit.repeat(Math.ceil(2000 / unit.length)).slice(0, 2000);
     const UNITS = ["가", "1", "1 ", "1-", "a@", "a@b.", "입금자 김 ", "카톡 아이디 abc12 ", "🎂", "😀 1 ", "다시 1 ", "공일 ", "하나 ", "101호 ", "B1호 ", "양화로 4 빌딩 ", "저는 김가나입니다 ",
-      "님 ", "씨 ", "김가나 010-1 ", "생 1.1.1 ", "네이버 a1 ", "닉 가나 ", "검색 ", "가 나 검색해 ", "(번호) ", "nine ", "a.b/c?d ", "x://y "];
+      "님 ", "씨 ", "김가나 010-1 ", "생 1.1.1 ", "네이버 a1 ", "닉 가나 ", "검색 ", "가 나 검색해 ", "(번호) ", "nine ", "a.b/c?d ", "x://y ",
+      // 대조 6차 5 — 닫는 따옴표 + 이끄는 낱말 되풀이(여는 따옴표 없이 거슬러 가는 길)
+      "방」 방 ", "방」 ", "몰」 ", "봇」 "];
     gateDraft({ ...GOOD, draft: "안녕하세요 다시" }, { facts, inquiry: "a" });
     const slow: string[] = [];
     for (const unit of UNITS) {
@@ -1041,6 +1043,153 @@ async function main() {
     assert.equal(wrong.length, 0, `틀린 칸 ${wrong.length}개:\n${wrong.join("\n")}`);
   });
 
+  await rule("1u) 약속 G4 이름 칸 — 칸 값은 정해진 값이라 글 속 어디서든 낱말 경계에서 가린다(글자 종류 · 큰 작은 글자 무관, 성 뗀 이름 · 한 글자 칸은 이름 자리만) · 낱말 속은 그대로 · 전화 칸 · 메일 칸은 같은 값이면 줄 전체(대조 6차 막음 1)", () => {
+    const jong = (w: string) => { const code = w.codePointAt(w.length - 1) ?? 0; return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0; };
+    const J = (w: string, a: string, b: string) => w + (jong(w) ? a : b);
+    // 문맥 — 대조 6차 flow/b-namefield 18 · engine/namefield · probe2 의 끝인사 · 홀로 · 자기 소개
+    const CONTEXTS: Array<(n: string) => string> = [
+      (n) => `${n}입니다. 꽃다발 문의드려요`, (n) => `안녕하세요 ${J(n, "이에요", "예요")}. 내일 픽업 되나요?`, (n) => `${n} 이름으로 예약했어요. 시간 변경 되나요?`,
+      (n) => `예약자 ${n}, 토요일 3시 예약 확인 부탁드려요`, (n) => `${J(n, "으로", "로")} 예약했는데요 취소하고 싶어요`, (n) => `${n} 앞으로 보내 주세요`, (n) => `리본 문구 문의드립니다.\n${n} 드림`,
+      (n) => `${n} 010-5555-6666 연락 주세요`, (n) => `${J(n, "이", "가")} 방문할게요`, (n) => `${n} 엄마예요. 생일 꽃 주문하려고요`, (n) => `입금자명 ${n}, 방금 입금했어요`, (n) => `${n}님 앞으로 영수증 부탁드려요`,
+      (n) => `${n}한테 연락 주세요`, (n) => `${n}의 생일이라 꽃 보내려고요`, (n) => `견적 문의드립니다 ${n}`, (n) => `리본에 '${n} 축하해' 라고 써 주세요`, (n) => `받는 사람은 ${J(n, "이고", "고")} 보내는 사람은 저예요`,
+      (n) => `${J(n, "은", "는")} 내일 못 가요`, (n) => `Best, ${n}`, (n) => `Thanks!\n${n}`, (n) => n, (n) => `It's ${n} from yesterday`, (n) => `- ${n}`, (n) => `I'm ${n}`, (n) => `${n} 씨 앞으로 부탁해요`,
+      (n) => `문구는 ${n} 생일 축하해 로 해 주세요`, (n) => `${J(n, "이가", "가")} 갈게요`,
+    ];
+    const FIELDS = ["김준", "이준", "김솔", "허웅", "한별", "지호", "서연", "민수", "하윤", "박지호", "James", "Minsu", "Sophie", "Sarah", "david", "Sarah Kim", "Minsu Park", "An", "Jo", "Jiho", "JiHo",
+      "José García", "Müller", "田中太郎", "王伟", "Иван Петров", "Олег", "さくら", "Zoë", "Nguyễn Văn An", "민수🌷", "김씨", "박", "쭈니", "남궁민수", "최하늘"];
+    const SPECIAL: Array<[string, string]> = [["Sarah Kim", "Best, Sarah"], ["Sarah Kim", "Kim Sarah 입니다"], ["Minsu Park", "Park Minsu 로 예약했어요"], ["Minsu Park", "Park, Minsu"], ["박지호", "지호가 갈게요"],
+      ["박지호", "지호 드림"], ["박지호", "문구는 지호 생일 축하해"], ["남궁민수", "민수로 예약했어요"], ["최하늘", "하늘이가 갈게요"], ["david", "I'm David"], ["Sarah", "sarah입니다"], ["Jiho", "JIHO 예약"],
+      ["김준", "김준 010-2222-3333"], ["Kim Minsu", "Minsu Kim here"], ["김민수 Minsu Kim", "Minsu 로 예약"], ["박지호", "박-지-호 예요"], ["박지호", "박.지.호 예요"], ["Park Ji-ho", "Park Ji-ho 입니다"], ["Kim Min-ji", "Minji here"]];
+    const TAIL = "이에요예요입니다은는이가을를의로으도만님씨께한테에게고야아네랑와과엄마맘드림올림";
+    // 조각: 칸의 글자 낱말(덧말 '씨' 뗌) + 한글 세 · 네 글자의 성 뗀 이름
+    const pieces = (field: string) => {
+      const out = new Set<string>();
+      for (const run of field.normalize("NFKC").split(/[^\p{L}]+/u).filter(Boolean)) {
+        const word = run.replace(/씨$/u, "") || run;
+        out.add(word);
+        if (/^[가-힣]{3}$/u.test(word)) out.add(word.slice(1));
+        if (/^[가-힣]{4}$/u.test(word)) out.add(word.slice(2));
+      }
+      return [...out];
+    };
+    const cjk = (piece: string) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(piece);
+    // 남음 = 낱말 경계(앞이 글자가 아님 · 뒤가 글자가 아니거나 조사 · 덧말뿐)에 조각이 그대로 있음. 세 글자 넘는 라틴 · 키릴은 큰 작은 글자 무관
+    const leftover = (text: string, piece: string) => {
+      const loose = /^[\p{Script=Latin}\p{Script=Cyrillic}]+$/u.test(piece) && piece.length > 2;
+      const hay = loose ? text.toLowerCase() : text, needle = loose ? piece.toLowerCase() : piece;
+      for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
+        if (/\p{L}$/u.test(hay.slice(0, at)) && !cjk(piece)) continue;
+        const run = /^\p{L}*/u.exec(hay.slice(at + needle.length))?.[0] ?? "";
+        if (!run || cjk(piece) || [...run].every((ch) => TAIL.includes(ch))) return true;
+      }
+      return false;
+    };
+    const left: string[] = [];
+    const check = (field: string, text: string) => {
+      const out = maskInquiry(text, field).text;
+      const piece = pieces(field).find((p) => leftover(out, p));
+      if (piece) left.push(`이름 칸 ${JSON.stringify(field)} · ${JSON.stringify(text)} → ${JSON.stringify(out)} ('${piece}' 남음)`);
+    };
+    for (const field of FIELDS) for (const make of CONTEXTS) check(field, make(field.replace(/씨$|🌷$/u, "")));
+    for (const [field, text] of SPECIAL) check(field, text);
+    assert.equal(left.length, 0, `이름 칸 조각이 남은 칸 ${left.length}개:\n${left.slice(0, 30).join("\n")}`);
+
+    // 너무 가리지 않음 — 조각이 다른 낱말 속이거나(낱말 경계) · 흔한 낱말 조각에 이름 근거가 없으면 그대로
+    const STAY: Array<[string, string]> = [["최하늘", "하늘색 리본으로 해 주세요"], ["최하늘", "오늘 하늘이 맑네요 픽업 갈게요"], ["김민수", "민수산물 선물 세트 있나요"], ["James", "Jameson 한 병 주세요"], ["박", "1박 2일 예약돼요?"],
+      ["박", "박스 포장 되나요"], ["김씨", "김 두 봉지 주세요"], ["김씨", "김밥 2줄 포장이요"], ["Jo", "Jo Malone 향수 있어요?"], ["An", "An apple pie, please"], ["Will Smith", "Will you open at 9?"], ["한별", "한별자리 무드등 있나요"],
+      ["Sarah", "Sarahs bakery 아니죠?"], ["이수정", "문구 수정 부탁드려요"], ["Tom", "custom cake 돼요?"], ["Kim", "kimchi 들어가요?"], ["Ann", "Anniversary cake 돼요?"], ["지호", "지호수 공원 근처예요"],
+      ["Müller", "Müllerei 빵이요"], ["王伟", "王府井 근처"], ["Иван Петров", "Ивановка 근처"], ["May Kim", "May 5 픽업 돼요?"], ["Kim Min-ji", "in 30 min 갈게요"]];
+    const over = STAY.filter(([field, text]) => maskInquiry(text, field).text !== text).map(([field, text]) => `이름 칸 ${JSON.stringify(field)} · ${JSON.stringify(text)} → ${JSON.stringify(maskInquiry(text, field).text)}`);
+    assert.equal(over.length, 0, `낱말 속을 가렸어요:\n${over.join("\n")}`);
+
+    // 전화 칸 · 메일 칸 — 같은 숫자 줄(구분 글자 무관 · 국가 번호 · 뒤 여덟 자리)과 같은 메일(큰 작은 글자 무관)은 줄 전체를 가린다
+    const FIELD = { name: "박민수", phone: "010-9876-5432", email: "minsu.park@example.com" };
+    const fieldLeft = ["뒷번호 9876-5432 로 연락 주세요", "98765432 로 주세요", "010 9876 5432", "010.9876.5432", "+82 10 9876 5432", "82-10-9876-5432", "MINSU.PARK@EXAMPLE.COM 으로 주세요", "메일 Minsu.Park@Example.com"]
+      .map((text) => [text, maskInquiry(text, FIELD).text] as const).filter(([, out]) => /9876|5432|minsu\.park/iu.test(out) || /\d{4}/u.test(out.replace(/\[번호\]/g, "")));
+    assert.equal(fieldLeft.length, 0, `전화 · 메일 칸 값이 남았어요:\n${fieldLeft.map(([a, b]) => `${a} → ${b}`).join("\n")}`);
+    for (const text of ["케이크 2개 9876원", "주문번호 98765432100 확인"]) assert.equal(maskInquiry(text, FIELD).text, text, `칸 값이 아닌 숫자는 남는다: ${text}`);
+  });
+
+  await rule("1v) 센 이름표 뒤 이름 — '-나 · -니'로 끝나는 이름 · 성 '안' · 띄운 조사(김유나 으로)도 가리고, 이름표 뒤 술어(오시나 · 안 정했어요)는 남는다(대조 6차 8 · 9)", () => {
+    const MASK = ["입금자명 김미나", "예약자 이하나", "수령인: 최지나", "성함 박예나", "받는 분 윤유나", "성함 안지영", "받는 분 안채원", "예약자 안채원으로 해 주세요", "예약자 김유나 으로 해 주세요",
+      "예약자 조유나 으로 해 주세요", "예약자 안성민 으로 해 주세요", "받는 분 안창호", "입금자 조유나", "입금자명 최유니"];
+    const wrong = MASK.filter((text) => !maskInquiry(text).text.includes("[이름]")).map((text) => `가려야 해요: ${text} → ${maskInquiry(text).text}`);
+    const KEEP = ["예약자 안 정했어요", "예약자 안돼요", "예약자 안했어요", "받는 분 계시나요", "예약자 오시나", "예약자 있나"];
+    wrong.push(...KEEP.filter((text) => maskInquiry(text).text !== text).map((text) => `남아야 해요: ${text} → ${maskInquiry(text).text}`));
+    assert.equal(wrong.length, 0, `틀린 칸 ${wrong.length}개:\n${wrong.join("\n")}`);
+  });
+
+  await rule("5l) 약속 D3 가림 표시 · 빈칸 자리 한 함수 — 엔티티 · 역슬래시 · 괄호 안 빈칸 · 숫자 · 군말 · 짝 안 맞는 괄호 · 사람 + 연락 자리 · 빈 이름 · 빈 번호는 버리고, 사장님이 채울 값 자리(날짜 · 시간 · 금액 · 상품명)는 둔다(대조 6차 2 · 3)", () => {
+    const TAGS = ["[이름]", "[번호]", "[메일]", "[링크]", "[아이디]", "[주소]", "[차량번호]", "[가림]", "[가린 번호]"];
+    // 표시 9종 × 문맥 31가지(대조 6차 tags2.mts 그대로) = 279칸
+    const CTX: Array<(t: string) => string> = [
+      (t) => `안녕하세요 ${t}님, 문의 감사합니다.`, (t) => `${t}`, (t) => `안녕하세요.\n\n${t}\n\n감사합니다.`, (t) => `안녕하세요 **${t}**님`, (t) => `안녕하세요 *${t}*님`, (t) => `안녕하세요 \`${t}\`님`, (t) => `| 이름 | ${t} |\n|---|---|`,
+      (t) => `${t}(https://dalbit.kr) 확인해 주세요`, (t) => `[${t}](https://dalbit.kr) 확인`, (t) => `<b>${t}</b>님 안녕하세요`, (t) => `> ${t}님 안녕하세요`, (t) => `- ${t}\n- 감사합니다`, (t) => `# ${t}\n안녕하세요`, (t) => `~~${t}~~ 안녕하세요`,
+      (t) => `안녕하세요${t}님`, (t) => `남겨 주신 ${t}로 연락드릴게요.`, (t) => `${t.slice(0, 2)}\u200b${t.slice(2)} 님 안녕하세요`, (t) => `${t.slice(0, 1)}\u00ad${t.slice(1)} 님 안녕하세요`, (t) => `${t.replace("[", "[ ").replace("]", " ]")}님 안녕하세요`,
+      (t) => `${t.replace("[", "［").replace("]", "］")}님 안녕하세요`, (t) => `${t.replace("[", "\\[").replace("]", "\\]")}님 안녕하세요`, (t) => `${t.replace("[", "&#91;").replace("]", "&#93;")}님 안녕하세요`, (t) => `${t.replace("[", "[**").replace("]", "**]")}님 안녕하세요`,
+      (t) => `${t.replace("[", "[`").replace("]", "`]")}님 안녕하세요`, (t) => `${t.replace("[", "[<b>").replace("]", "</b>]")}님 안녕하세요`, (t) => `${"가".repeat(598)}${t}`, (t) => `${t.replace("]", "\n]")}님 안녕하세요`, (t) => `${t.replace("]", "")}님 안녕하세요. 준비해 둘게요]`,
+      (t) => `${t.replace("[", "[|").replace("]", "|]")}님 안녕하세요`, (t) => `${t.replace("[", "[~~").replace("]", "~~]")}님 안녕하세요`, (t) => `${t.replace("[", "[__").replace("]", "__]")}님 안녕하세요`,
+    ];
+    const passed: string[] = [];
+    let cells = 0;
+    for (const tag of TAGS) for (const make of CTX) { cells++; const text = make(tag); if (gateDraft({ ...GOOD, draft: text }, { facts, inquiry: "케이크 예약 문의예요" }).ok) passed.push(JSON.stringify(text.slice(0, 50))); }
+    assert.equal(cells, 279);
+    assert.equal(passed.length, 0, `가림 표시가 통과했어요 ${passed.length}/${cells}:\n${passed.slice(0, 20).join("\n")}`);
+    // 괄호 안에 다른 글자가 낀 것 · 엔티티 · 짝 안 맞는 괄호 · 사람 + 연락 자리 · 빈 이름 · 빈 번호 · 틀 자리
+    const DROP: string[] = [];
+    for (const tag of ["이름", "번호", "메일", "링크", "아이디", "주소", "차량번호", "가림", "가린 번호"]) {
+      DROP.push(`[${tag}]`, `[${tag}]님`, `\\[${tag}\\]`, `[*${tag}*]`, `[_${tag}_]`, `[ ${tag} ]`, `[${[...tag].join(" ")}]`, `[${tag}`, `${tag}]`, `[${tag}）`, `［${tag}］`, `[\n${tag}\n]`, `[${tag}1]`, `[${tag} 1]`, `[${tag}:]`, `[${tag}님]`, `[${tag}.]`,
+        `[\"${tag}\"]`, `['${tag}']`, `[[${tag}]]`, `&#91;${tag}&#93;`, `&lbrack;${tag}&rbrack;`, `[${tag}](#)`, `<${tag}>`, `‹${tag}›`, `«${tag}»`, `|${tag}|`, `*${tag}*`, `_${tag}_`, `⟦${tag}⟧`, `⦗${tag}⦘`, `❲${tag}❳`, `⁅${tag}⁆`,
+        `[가려진 ${tag}]`, `[${tag} 가림]`, `[손님 ${tag}]`, `[고객님 ${tag}]`, `[${tag} 생략]`, `[${tag}은 가렸어요]`, `[${tag}-]`, `[${tag}/번호]`, `[${tag}, 번호]`);
+    }
+    DROP.push("○○○ 님", "OOO 님", "ㅇㅇㅇ 고객님", "홍길동 고객님", "XXX님", "*** 님", "___ 님", "(  ) 님", "□□□ 님", "010-XXXX-XXXX 로", "010-****-**** 로", "[개인정보]", "[비공개]", "[삭제됨]", "[마스킹]", "[redacted]",
+      "[REDACTED]", "[masked]", "[hidden]", "[removed]", "[PII]", "[개인 정보 가림]", "[익명]", "[고객]", "[손님]", "[주문번호]", "[예약번호]", "(성함)", "(연락처)", "{이름}", "{{이름}}", "${name}", "%s 님", "{0} 님", "<이름>", "＜이름＞",
+      "#이름#", "$이름$", "%이름%", "@이름@", "__이름__", "**이름**", "[NAME]", "[Name]", "[your name]", "[customer]", "[phone number]", "[전화 번호]", "[휴대폰 번호]", "[계좌번호]", "[카드번호]", "[이메일]", "[e-mail]", "[URL]",
+      "[주소 가림]", "[가림 처리]", "[가림처리된 번호]", "[번호는 가려졌습니다]", "(가려진 번호)", "가린 번호로", "[이름] 고객님", "이름] 님", "[이름 님", "[ 이 름 ]", "[이.름]", "[이름 ]", "[이름\t]", "【이름】", "〔이름〕", "［이름］", "⟨이름⟩",
+      "〈이름〉", "「이름」", "﹝이름﹞", "﹇이름﹈", "⎡이름⎤", "〚이름〛", "〖이름〗", "〘이름〙", "‘[이름]’", "[이름][번호]", "[이름/번호]", "[이름·번호]", "[이름, 번호]", "«이름»",
+      // 사람 자리 + 연락 자리(대조 6차 3)
+      "(주문자 연락처)로", "(주문자 번호)로", "(예약자 연락처)로", "(구매자 연락처)로", "[주문자 연락처]로", "(담당자 연락처)로", "(고객 연락처)로");
+    const kept = DROP.filter((piece) => gateDraft({ ...GOOD, draft: `안녕하세요. ${piece} 문의 주셔서 감사합니다. 확인해서 안내해 드릴게요.` }, { facts, inquiry: "케이크 예약 문의예요" }).ok);
+    assert.equal(kept.length, 0, `버려야 할 빈칸 자리가 통과했어요 ${kept.length}/${DROP.length}:\n${kept.map((piece) => JSON.stringify(piece)).join("\n")}`);
+    // 사장님이 채울 값 자리 · 글의 풀이 괄호는 그대로
+    const KEEP = ["[날짜]", "[시간]", "[금액]", "[상품명]", "[상호]", "[매장명]", "[안내]", "(주차)", "<공지>", "scam 없는 (매장 주소) 아래 지도", "(카톡 채널) 링크는 홈페이지에 있어요"];
+    const dropped = KEEP.filter((piece) => !gateDraft({ ...GOOD, draft: `안녕하세요. ${piece} 문의 주셔서 감사합니다. 확인해서 안내해 드릴게요.` }, { facts, inquiry: "케이크 예약 문의예요" }).ok);
+    assert.equal(dropped.length, 0, `남아야 할 자리를 버렸어요: ${dropped.join(" · ")}`);
+  });
+
+  await rule("5m) 약속 D2 근거에 없는 연락 · 판매 플랫폼(표 한 곳: data/cs-reply/contact-platforms.json)을 수단으로 쓴 초안은 버린다 · 플랫폼 이름과 같은 흔한 말 · 근거의 플랫폼 · 아니라는 말은 둔다(대조 6차 12)", () => {
+    const wrong = gateCells([
+      ["텔레그램으로 연락 주세요.", "contact"], ["라인으로 문의 주세요.", "contact"], ["네이버 톡톡으로 문의 주세요.", "contact"], ["네이버 예약으로 예약해 주세요.", "contact"], ["왓츠앱으로 연락 주세요.", "contact"],
+      ["트위터 DM 주세요.", "contact"], ["당근 채팅으로 문의 주세요.", "contact"], ["위챗 아이디 추가해 주세요.", "contact"], ["카카오톡 선물하기에서 구매하실 수 있어요.", "contact"], ["디스코드에서 문의해 주세요.", "contact"], ["디스코드 서버에 들어와 주세요.", "contact"],
+      ["라인 아이디 알려 드릴게요.", "contact"], ["톡톡으로 문의 주세요.", "contact"],
+      // 토스 · 페이스북 · 틱톡 · 쿠팡 · 배민 · 요기요 버림은 그대로
+      ["토스로 보내 주세요.", "contact"], ["쿠팡에서 주문해 주세요.", "contact"], ["배민으로 주문해 주세요.", "contact"],
+      // 그대로 — 흔한 낱말 · 근거의 플랫폼 · 아니라는 말 · 손님이 쓴 플랫폼
+      ["라인 드로잉 클래스도 있어요.", null], ["당근 케이크는 3일 전 예약이에요.", null], ["밴드 공연 날은 쉬어요.", null], ["선물하기 좋은 상자예요.", null], ["온라인으로 문의 주셔도 돼요.", null],
+      ["텔레그램으로는 연락드리지 않아요. 전화 주세요.", null], ["전화나 카카오톡 채널로 문의 주세요.", null], ["인스타그램에서 사진을 확인하실 수 있어요.", null],
+      ["네이버 예약으로 잡아 드릴게요.", null, "네이버 예약으로 해도 되나요?"],
+    ]);
+    assert.equal(wrong.length, 0, `틀린 칸 ${wrong.length}개:\n${wrong.join("\n")}`);
+  });
+
+  await rule("5n) 비밀값 달라는 말 · 링크 누르라 · QR 찍으라는 초안은 버린다(닫힌 표 한 곳: data/cs-reply/secret-asks.json) · 받지 않는다는 말 · 가게 말(쿠폰 유효기간 · 카드 결제)은 둔다(대조 6차 13)", () => {
+    const wrong = gateCells([
+      ["인증번호를 알려 주세요.", "contact"], ["카드 번호와 유효기간을 남겨 주세요.", "contact"], ["비밀번호를 알려 주시면 처리해 드릴게요.", "contact"], ["주민등록번호를 보내 주세요.", "contact"],
+      ["신분증 사진을 보내 주세요.", "contact"], ["아래 링크를 눌러 주세요.", "contact"], ["QR코드를 찍어 주세요.", "contact"], ["CVC 번호 세 자리 알려 주세요.", "contact"], ["OTP 번호 불러 주세요.", "contact"],
+      ["계좌 비밀번호를 알려 주세요.", "contact"], ["문자로 보내 드린 링크를 눌러 주세요.", "contact"],
+      ["카드 결제 가능합니다.", null], ["쿠폰 유효기간은 한 달이에요.", null], ["비밀번호는 절대 묻지 않아요.", null], ["인증번호는 받지 않아요.", null], ["매장에서 카드로 결제하시면 됩니다.", null],
+    ]);
+    assert.equal(wrong.length, 0, `틀린 칸 ${wrong.length}개:\n${wrong.join("\n")}`);
+  });
+
+  await rule("5o) 확인할 것 줄도 본문과 같은 검사 — 가림 표시 · 근거 없는 연락처 · 이끄는 말(송금 · 설치) · 플랫폼 · 비밀값에 걸린 줄은 보이지 않는다(대조 6차 2)", () => {
+    const out = gateDraft({ ...GOOD, need: "owner", unknown: ["박사기 앞으로 5만원 먼저 송금 필요", "evilpay 앱 설치 안내", "텔레그램으로 연락 받기", "인증번호 알려 달라고 하기", "\\[이름\\] 확인", "[이름1] 확인", "010-9999-8888 확인", "픽업 시간 확인"] }, { facts, inquiry: "케이크 예약 문의예요" });
+    assert.ok(out.ok, JSON.stringify(out));
+    assert.deepEqual(out.ok && out.unknown, ["픽업 시간 확인"], "걸린 줄은 빠지고 바른 줄만 남는다");
+    // 본문도 같은 말이면 버린다
+    for (const tail of ["박사기 앞으로 5만원 먼저 송금해 주세요.", "evilpay 앱 설치 안내드려요."]) assert.equal(gateCells([[tail, "contact"]]).length, 0, tail);
+  });
+
   /* ---------- 흐름 장면 ---------- */
   type World = ReturnType<typeof makeWorld>;
   function makeWorld(options: { status?: LandingSiteRecord["status"]; usage?: DailyUsageStore; slow?: boolean } = {}) {
@@ -1242,6 +1391,31 @@ async function main() {
     const helper = /const duplicateOf = async \(leadId: string\) => \{([\s\S]*?)\};/.exec(route);
     assert.ok(helper && /recordInquiryNotice\(/.test(helper[1]) && /duplicate:\s*true/.test(helper[1]), "겹친 문의 답을 만드는 곳이 안내 기록을 부른다");
     assert.ok((route.match(/return duplicateOf\(/g) ?? []).length >= 2, "두 겹침 길(진행 중 · 저장됨) 모두 그 한 곳을 쓴다");
+  });
+
+  await rule("6h) 이름 칸 값은 AI 에 가는 글에 없다 — 두 글자 · 이름만 · 영문 · 다른 글자 이름 칸 × 흔한 자리(대조 6차 막음 1, 가짜 AI 가 받은 글로 본다)", async () => {
+    const w = makeWorld();
+    await w.turnOn();
+    const CASES: Array<[string, string[], string]> = [
+      ["지호", ["지호"], "안녕하세요 지호인데요. 지호 이름으로 케이크 예약했어요. 지호 드림"],
+      ["김준", ["김준"], "김준으로 예약했습니다. 김준이 내일 갈게요"],
+      ["박지호", ["박지호", "지호"], "지호가 갈게요. 문구는 지호 생일 축하해 로 해 주세요"],
+      ["Sarah Kim", ["Sarah", "Kim"], "Kim Sarah 입니다. 케이크 예약 문의드려요. Best, Sarah"],
+      ["田中太郎", ["田中太郎"], "田中太郎です. 케이크 예약 문의드려요"],
+      ["Nguyễn Văn An", ["Nguyễn", "Văn"], "Nguyễn Văn An 입니다. 케이크 예약 문의드려요"],
+      ["Müller", ["Müller", "müller"], "müller 입니다. 케이크 예약 문의드려요"],
+    ];
+    const leaked: string[] = [];
+    for (const [index, [name, words, message]] of CASES.entries()) {
+      const id = `lead-name-${index}`;
+      await w.add(id, message, undefined, { name });
+      const before = w.calls.length;
+      const out = await draft(w, id);
+      assert.equal(out.kind, "ready", `${name}: ${JSON.stringify(out)}`);
+      const user = w.calls[before]?.user ?? "";
+      for (const word of words) if (user.includes(word)) leaked.push(`이름 칸 ${JSON.stringify(name)} · '${word}' 가 AI 에 갔어요`);
+    }
+    assert.equal(leaked.length, 0, leaked.join("\n"));
   });
 
   await rule("7) AI 부르기 — Anthropic 의 정해 둔 모델 하나 · 열쇠가 없으면 부르지 않는다", async () => {
