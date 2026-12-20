@@ -22,6 +22,9 @@ import type { TalkStore } from "../lib/cs-talktalk/store";
  *   9) 표 — 스위치(owner · 운영 꺼짐) · DB 점검 · 미리보기 켬 · 마이그레이션(RLS · cascade) · 보관 정리(홈페이지 문의와 같은 기간) · 길의 머리말
  *   10~17) 독립 대조 지적(PR #965) — 거절 말 표 × 조사 · 띄어쓰기 · 'ai' 앞 영문자 · 확인 한 번 / 보내기 겹침 · 같은 누름 · 보낸 뒤 기록 실패 · 알림 · 갔는지 모름 /
  *      echo 맞추기(먼저 도착 · 1,000자 · 빈 줄) / standby / 안심번호 표시 줄 / 받는 길 404 · 413 순서와 바이트 / 보관(스위치 무관 · open 이 기한을 밀지 않음 · 말 없는 대화 30일) / 답 글 칸 · 단계 번호
+ *   18~27) 독립 대조 2차 지적 — [AI 빼고] 단추 먼저 · 표로 만든 거절 문법(곱한 칸 · 안내가 쓴 동사 · 대조가 준 말 · 홀로 말 · 사람 찾기) · 거절 아님(물음 · 조건 · 두 번 부정 · 기간) /
+ *      안내 · 확인 한 번(경합) · 거절은 말보다 먼저 · 한계(대조 7: 안내가 실제로 보였는지 모름) / 초안 저장 전 다시 봄 · standby / echo 가 확인한 줄 · '보냈어요'는 보냈을 때만 · 겹침 번호 /
+ *      보낸 뒤일 수 있는 실패는 갔는지 모름 / echo 로 답한 때 · 한 줄에 echo 하나 / 말 단위 보관 · 목록에 뜸 / 안내 4번 줄 말투
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -64,7 +67,7 @@ async function main() {
   const copy = await import("../lib/cs-talktalk/copy");
   const talkConfig = await import("../lib/cs-talktalk/config");
   const retention = await import("../lib/cs-talktalk/retention");
-  const { talkNoticeText } = await import("../lib/cs-talktalk/notice");
+  const { talkNoticeText, talkRetentionDays } = await import("../lib/cs-talktalk/notice");
   const { memoryTalkStore } = await import("../lib/cs-talktalk/store");
   const { memoryReplyStore } = await import("../lib/cs-reply/store");
   const replyConfig = await import("../lib/cs-reply/config");
@@ -144,6 +147,7 @@ async function main() {
       return self;
     };
     const db = {
+      rpc: async (name: string, args: Record<string, unknown>) => { asked.push(`rpc:${name}:${JSON.stringify(args)}`); return { data: 0, error: null }; },
       from: () => ({
         select: () => chain([], []),
         delete: () => ({ in: (_column: string, ids: string[]) => ({ select: async () => { asked.push(`delete:${ids.join(",")}`); return { data: ids.map((id) => ({ id })), error: null }; } }) }),
@@ -196,7 +200,7 @@ async function main() {
     assert.deepEqual(await w.open("u_standby", { standby: true }), { status: 200, body: null });
     // 만 14세 이상 · 처음 — 같은 응답에 안내 한 번
     const first = await w.open("u_minsu");
-    assert.deepEqual(first, { status: 200, body: events.syncReplyBody(NOTICE) }, "안내를 같은 응답 몸에");
+    assert.deepEqual(first, { status: 200, body: events.syncReplyBody(NOTICE, [events.REFUSE_BUTTON]) }, "안내를 같은 응답 몸에 — 아래에 [AI 빼고] 단추");
     assert.ok(NOTICE.includes("달빛 베이커리"), "가게 이름");
     assert.deepEqual(await w.open("u_minsu"), { status: 200, body: null }, "두 번째 open 에는 안내하지 않는다");
     // 손님 말 — 혼자 답하지 않는다 · 안내 뒤 글만 AI 에 갈 수 있다
@@ -212,7 +216,7 @@ async function main() {
     const dark = await makeWorld({ aiOn: false });
     assert.deepEqual(await dark.open("u_a"), { status: 200, body: null });
     await dark.replyStore.writeSite("site-1", true, { version: replyConfig.CS_REPLY_OWNER_CONSENT_VERSION, userId: "user-1" }, NOW);
-    assert.deepEqual(await dark.open("u_a"), { status: 200, body: events.syncReplyBody(NOTICE) });
+    assert.deepEqual(await dark.open("u_a"), { status: 200, body: events.syncReplyBody(NOTICE, [events.REFUSE_BUTTON]) });
     // 'AI 빼고' — 거절 · 확인 한 줄(standby 면 보내지 않음) · 그 뒤 안내 없음
     for (const text of ["AI 빼고 답해 주세요", "ai 없이 부탁해요", "에이아이 말고 사람이요", "A.I. 빼고요", "AI 쓰지 마세요"]) assert.ok(events.isRefusal(text), `거절: ${text}`);
     for (const text of ["AI 추천 메뉴 있나요", "양파 빼고 주세요", "빼고 싶은 재료가 있어요"]) assert.ok(!events.isRefusal(text), `거절 아님: ${text}`);
@@ -330,7 +334,8 @@ async function main() {
     const table: Array<[number, unknown, string]> = [
       // 키가 틀림은 문서 오류 명세의 01 하나뿐 — 401 · 403 이라도 01 이 아니면 '잠시 뒤 다시'(키를 '틀림'으로 바꾸지 않는다 · 대조 16)
       [200, { success: true, resultCode: "00" }, "ok"], [200, { success: false, resultCode: "01" }, "key_invalid"], [401, {}, "failed"], [403, {}, "failed"], [401, { success: false, resultCode: "01" }, "key_invalid"],
-      [200, { success: false, resultCode: "02" }, "bad_request"], [500, {}, "failed"], [200, { success: true, resultCode: "99" }, "failed"], [200, "not json", "failed"],
+      // 보낸 뒤일 수 있는 실패(5xx · 2xx 인데 결과를 읽을 수 없음)는 '갔는지 모름'(대조 2차 4) — 결과 코드가 실패라고 말한 것만 '실패'
+      [200, { success: false, resultCode: "02" }, "bad_request"], [500, {}, "unknown"], [502, {}, "unknown"], [504, {}, "unknown"], [500, { success: false, resultCode: "99" }, "failed"], [200, { success: true, resultCode: "99" }, "failed"], [200, "not json", "unknown"], [200, {}, "unknown"],
       // 다른 주소로 넘기려는 답은 몸이 '성공'이어도 실패다(따라가지 않는다)
       [301, { success: true, resultCode: "00" }, "failed"], [302, { success: true, resultCode: "00" }, "failed"], [307, {}, "failed"], [308, {}, "failed"],
     ];
@@ -349,7 +354,10 @@ async function main() {
       const out = await sendModule.sendTalkText({ key: KEY, user: "u", text: "t" }, { fetch: (async () => { throw new DOMException("late", name); }) as typeof fetch, env: {} });
       assert.deepEqual(out, { ok: false, code: "unknown" }, `${name} 는 갔는지 모름`);
     }
-    assert.deepEqual(await sendModule.sendTalkText({ key: KEY, user: "u", text: "t" }, { fetch: (async () => { throw new TypeError("network"); }) as typeof fetch, env: {} }), { ok: false, code: "failed" });
+    // 요청 중 끊김(시간 넘음이 아닌 오류)도 톡톡이 받았는지 알 수 없다 — '갔는지 모름'(대조 2차 4)
+    assert.deepEqual(await sendModule.sendTalkText({ key: KEY, user: "u", text: "t" }, { fetch: (async () => { throw new TypeError("network"); }) as typeof fetch, env: {} }), { ok: false, code: "unknown" });
+    const html = (async () => new Response("<html>bad gateway</html>", { status: 200, headers: { "Content-Type": "text/html" } })) as typeof fetch;
+    assert.deepEqual(await sendModule.sendTalkText({ key: KEY, user: "u", text: "t" }, { fetch: html, env: {} }), { ok: false, code: "unknown" }, "200 인데 JSON 아님");
     // 보내는 주소 — 합성 미리보기의 이 컴퓨터 주소만 바꿀 수 있다
     assert.equal(talkConfig.talktalkSendUrl({ CS_TALKTALK_SEND_URL: "http://127.0.0.1:9/x" }), talkConfig.TALKTALK_SEND_URL, "미리보기가 아니면 바꾸지 않는다");
     // 사장님 보내기 — 글 · 키 · 결과
@@ -471,7 +479,7 @@ async function main() {
     assert.deepEqual(banned, [], "기술 말");
     assert.ok(!CUSTOMER_BANNED.some((word) => NOTICE.includes(word)), "안내에 기술 말 없음");
     const anthropic = AI_TRANSFER_RECIPIENTS.find((item) => item.id === "anthropic")!;
-    for (const [what, part] of [["받는 곳", anthropic.to], ["나라", anthropic.country], ["연락처", anthropic.contact], ["보관", defaultPlatformLegalSettings.overseasRetention], ["거부 방법", "AI 빼고"], ["보내는 항목", "메시지 글"], ["때 · 방법", "암호화"]] as const)
+    for (const [what, part] of [["받는 곳", anthropic.to], ["나라", anthropic.country], ["연락처", anthropic.contact], ["보관", `최대 ${talkRetentionDays(defaultPlatformLegalSettings.overseasRetention)}일`], ["거부 방법", "AI 빼고"], ["보내는 항목", "메시지 글"], ["때 · 방법", "암호화"]] as const)
       assert.ok(NOTICE.includes(part), `안내에 ${what}`);
     assert.ok(NOTICE.length < 1000, "한 메시지");
     // 조사는 가게 이름 받침에 맞춘다 — '달빛 베이커리은(는)'처럼 두 조사를 같이 적지 않는다(받침 없음 · 받침 있음 · 이름 없음). 확인 화면 자료도 같은 글에서 만든다
@@ -802,6 +810,317 @@ async function main() {
     assert.match(rules, /scrollHeight > area\.clientHeight/, "화면 규칙: 글 칸 마지막 줄이 잘리지 않는다");
     assert.match(rules, /list-item/, "화면 규칙: 연결 칸 단계에 번호");
     assert.match(read("components/talktalk-connect.module.css"), /\.steps li \{[^}]*display: list-item/);
+  });
+
+  /* ---------- 독립 대조 2차(2026-12-20 PR #965 FAIL) — 지적마다 그 지적이 어긴 일반 규칙을 칸으로 ---------- */
+
+  /** 거절이어야 하는 말 — 안내를 받은 손님이 보내면: 확인 한 줄 · 거절로 적힘 · 초안 안 씀 · AI 호출 0 */
+  const expectRefused = async (text: string, misses: string[]) => {
+    const w = await makeWorld();
+    await w.open("u_r");
+    const answer = await w.say("u_r", text);
+    const ok = JSON.stringify(answer) === JSON.stringify({ status: 200, body: events.syncReplyBody(copy.TALK_CUSTOMER.refusedAck) })
+      && (await w.threadOf("u_r"))?.aiChoice === "refused" && (await w.draft("u_r")).kind === "refused" && w.calls.length === 0;
+    if (!ok) misses.push(text);
+  };
+  /** 거절이 아닌 말 — 안내를 받은 손님이 보내도: 자동 답 없음 · 거절로 안 적힘 */
+  const expectNotRefused = async (text: string, misses: string[]) => {
+    const w = await makeWorld();
+    await w.open("u_n");
+    const answer = await w.say("u_n", text);
+    if (answer.body !== null || (await w.threadOf("u_n"))?.aiChoice !== "notice" || events.isRefusal(text, { afterNotice: true })) misses.push(text);
+  };
+
+  await rule("18) 거절 — [AI 빼고] 단추가 먼저(우리 code 로 온 말은 글과 상관없이 거절) · 안내가 단추와 글 두 길을 말한다 · 다른 단추는 글로 판단 (대조 2차 1)", async () => {
+    const w = await makeWorld();
+    const notice = await w.open("u_btn");
+    const body = notice.body as { textContent?: { text?: string; quickReply?: { buttonList?: Array<{ type: string; data: { title: string; code: string } }> } } } | null;
+    const buttons = body?.textContent?.quickReply?.buttonList ?? [];
+    assert.deepEqual(buttons, [{ type: "TEXT", data: { title: copy.TALK_CUSTOMER.refuseButton, code: talkConfig.TALKTALK_REFUSE_CODE } }], "안내 아래 빠른 답 단추(문서: textContent.quickReply.buttonList · TEXT · title · code)");
+    assert.ok(copy.TALK_CUSTOMER.refuseButton.length <= 10, "퀵 버튼 글은 10자까지(문서)");
+    assert.ok(talkConfig.TALKTALK_REFUSE_CODE.length <= 1000, "code 는 1,000자까지(문서)");
+    assert.ok(copy.TALK_CUSTOMER.noticeRefuse.includes(`[${copy.TALK_CUSTOMER.refuseButton}]`), "안내 글이 단추를 말한다");
+    assert.ok(/'[^']+'라고 보내/.test(copy.TALK_CUSTOMER.noticeRefuse), "안내 글이 글로 거절하는 법도 말한다");
+    assert.ok(!/(합니다|습니다)/.test(copy.TALK_CUSTOMER.noticeRefuse), "해요체");
+    // 홈페이지 안내(VISITOR_NOTICE)와 같은 약속 — 자동 가리기 · 민감 판별은 놓칠 수 있어, 민감한 글은 손님이 먼저 고른다 · 가리기는 '일부 남을 수 있어요'
+    assert.match(copy.TALK_CUSTOMER.noticeRefuse, /민감/, "민감한 내용이면 단추를 누르라고 말한다");
+    assert.match(copy.TALK_CUSTOMER.noticeItems, /일부 남을 수 있어요/, "가리기는 일부 남을 수 있다고 말한다");
+    assert.ok(!/주소는 가려요|이름은 가려요|모두 가려요/.test(copy.TALK_CUSTOMER.noticeItems), "가리기가 다 된다고 약속하지 않는다(번호 · 메일만)");
+    // 단추로 온 말 — 글이 무엇이든 거절(손님 화면의 단추 글이 바뀌어 와도)
+    for (const text of [copy.TALK_CUSTOMER.refuseButton, "아무 글", "예약 되나요?"]) {
+      const v = await makeWorld();
+      await v.open("u_b");
+      const pressed = await v.post({ event: "send", user: "u_b", textContent: { text, code: talkConfig.TALKTALK_REFUSE_CODE, inputType: "button" } });
+      assert.deepEqual(pressed, { status: 200, body: events.syncReplyBody(copy.TALK_CUSTOMER.refusedAck) }, `단추 → 확인 한 줄(단추 없음): ${text}`);
+      assert.equal((await v.threadOf("u_b"))?.aiChoice, "refused");
+      assert.deepEqual(await v.draft("u_b"), { kind: "refused" });
+      assert.equal(v.calls.length, 0, "AI 호출 0");
+    }
+    // 다른 단추(다른 code)는 글로 판단한다
+    const other = await makeWorld();
+    await other.open("u_o");
+    await other.post({ event: "send", user: "u_o", textContent: { text: "케이크 예약할게요", code: "SOMETHING_ELSE", inputType: "button" } });
+    assert.equal((await other.threadOf("u_o"))?.aiChoice, "notice", "다른 단추는 거절이 아니다");
+    // 확인 답에는 단추를 달지 않는다 · 안내는 단추 하나만
+    assert.equal(events.syncReplyBody(copy.TALK_CUSTOMER.refusedAck).textContent.quickReply, undefined);
+  });
+
+  await rule("19) 거절 — 글 거절은 표 하나로 만든 문법: AI 말 × 조사 × 술어(표끼리 곱한 칸 전부) · 안내가 쓴 동사('AI에 보내' → '보내지 마세요') · 대조가 준 말 전부 · 사람 찾기 · 홀로 쓴 거절은 안내 뒤만 (대조 2차 1)", async () => {
+    // (가) 표끼리 곱한 칸 — 문법이 표에서만 만들어지는지
+    const AIS = ["AI", "ai", "A.I.", ...copy.REFUSAL_WORDS.ai];
+    const misses: string[] = [];
+    let cells = 0;
+    for (const ai of AIS) for (const particle of ["", ...copy.REFUSAL_WORDS.particles]) for (const predicate of copy.REFUSAL_WORDS.predicates) {
+      cells++;
+      const text = `${ai}${particle} ${predicate}요`;
+      if (!events.isRefusal(text)) misses.push(text);
+    }
+    assert.ok(cells > 5000, `곱한 칸 ${cells}`);
+    assert.deepEqual(misses.slice(0, 12), [], `표끼리 곱한 거절이 안 잡혀요(${misses.length}/${cells})`);
+    // (나) 안내가 실제로 쓴 동사 — 안내 글에서 읽어 '…지 마세요' 꼴을 만든다
+    const used = /AI(에게|한테|에|로)\s*([가-힣]+)/.exec(copy.TALK_CUSTOMER.noticeLead);
+    assert.ok(used, `안내 글에서 AI 뒤 동사를 읽어요: ${copy.TALK_CUSTOMER.noticeLead}`);
+    const verb = used![2];
+    const taughtMisses: string[] = [];
+    for (const particle of [used![1], "에", "에게", "한테", "에는", "한테는"]) for (const ending of ["지 마세요", "지 말아 주세요", "지 마요", "지마세요", "지 말아요"]) for (const [lead, tail] of [["", ""], ["제 메시지는 ", ". 예약 되나요?"], ["", " 내일 케이크 예약돼요?"]] as const) {
+      const text = `${lead}AI${particle} ${verb}${ending}${tail}`;
+      if (!events.isRefusal(text)) taughtMisses.push(text);
+    }
+    assert.deepEqual(taughtMisses.slice(0, 8), [], `안내가 쓴 동사로 한 거절이 안 잡혀요(${taughtMisses.length})`);
+    // (다) 대조가 준 말 전부 + 사람 찾기(브리프) + 지은 변형 — 받는 길을 지나 확인 한 줄 · 거절 · AI 0
+    const GIVEN = [
+      "제 메시지는 AI에 보내지 마세요. 예약 되나요?", "AI에 보내지 마세요", "AI한테 보내지 마세요", "AI에게 넘기지 마세요", "AI 전송 거부",
+      "AI 동의 안 해요", "AI 동의하지 않습니다", "AI 안 쓸래요", "AI 안쓸게요", "ai 뺄게요", "AI 필요 없어요", "AI 안돼요", "AI 안 돼", "AI 사절", "AI 말구",
+      "GPT 빼고", "챗GPT 쓰지 마세요", "봇 말고 사람", "사람이 답해 주세요",
+      "사람이랑 상담할게요", "상담사 연결해 주세요", "직원 연결 부탁해요", "사람이 직접 답해 주세요", "사장님이 직접 답변해 주세요", "자동응답 말고 사람이요",
+      "chatgpt 말고요", "지피티 쓰지 마요", "AI에는 제 글 보내지 말아 주세요", "인공지능한테 넘기지 마세요", "AI 거부할게요", "에이아이 싫어요", "챗봇은 됐어요",
+      // 대조 스크립트(review-tt2/break1 S3)가 넣어 본 말
+      "AI 답변 받기 싫어요", "AI 삭제해주세요", "AI 초안 안 써도 돼요", "AI 전송 안 해주셨으면 해요", "클로드에 보내지 마세요", "AI NO", "no AI", "AI x", "기계 말고 사람이요",
+      "AI 꺼 주세요", "AI 끄고 답해 주세요", "노 AI요", "AI 안 썼으면 좋겠어요",
+    ];
+    const givenMisses: string[] = [];
+    for (const text of GIVEN) await expectRefused(text, givenMisses);
+    assert.deepEqual(givenMisses, [], "대조 · 브리프가 준 거절이 안 잡혀요");
+    // (라) 홀로 쓴 거절 — 안내를 보낸 대화에서만(안내에 대한 대답이다)
+    const ALONE = ["동의하지 않습니다", "동의 안 해요", "거부할게요", "동의하지 않아요", "아니요, 동의 안 함", "저는 거부합니다", "거절할게요", "동의 못 해요"];
+    const aloneMisses: string[] = [];
+    for (const text of ALONE) {
+      await expectRefused(text, aloneMisses);
+      if (events.isRefusal(text)) aloneMisses.push(`안내 없이도 거절로 잡힘: ${text}`);
+      const v = await makeWorld();
+      assert.deepEqual(await v.say("u_x", text), { status: 200, body: null });
+      if ((await v.threadOf("u_x"))?.aiChoice !== "notice") aloneMisses.push(`안내 전 홀로 말이 거절로: ${text}`);
+    }
+    assert.deepEqual(aloneMisses, [], "홀로 쓴 거절");
+    // 대조 T3b — '동의하지 않습니다' 뒤 질문은 AI 에 가지 않는다
+    const t3 = await makeWorld();
+    await t3.open("u_t3"); await t3.say("u_t3", "동의하지 않습니다"); await t3.say("u_t3", "내일 예약 되나요");
+    assert.deepEqual(await t3.draft("u_t3"), { kind: "refused" });
+    assert.equal(t3.calls.length, 0, "AI 호출 0");
+  });
+
+  await rule("20) 거절 아님 — 물음 · 조건 · 두 번 부정 · '없이' 뒤 기간 · '사용 안내' · 다른 것을 빼 달라는 말은 거절이 아니다 · 확인 답은 안내를 보낸 대화에서만 (대조 2차 5)", async () => {
+    const NOT = [
+      // 대조가 준 말
+      "AI 답변 없이 3일째예요 언제 답 주시나요", "인공지능 사용 안내 주세요", "ai는 싫지 않아요", "AI 없이도 되나요?", "AI 사용 안 하면 오래 걸려요?",
+      // 지은 변형
+      "AI 빼지 마세요", "AI 빼도 되나요?", "AI 없이 며칠 걸려요?", "AI 답변 없이 이틀째예요", "AI 답 없이 벌써 일주일이에요", "인공지능 사용 안내 부탁해요", "AI 싫진 않아요",
+      "로봇 청소기 말고 다른 선물 있나요", "AI 안 쓰면 더 걸리나요?", "AI 빼면 오래 걸려요?", "AI 안 쓰나요?", "AI는 거부 안 해요", "AI 쓰는 거 싫지는 않아요",
+      "사람이 답하나요?", "상담사 연결되나요?", "동의 안내 다시 보내 주세요", "AI 동의 안내 봤어요", "봇치 말고 다른 맛 있어요?",
+      "AI 빼면 하루 걸려요?", "AI 빼면 해결돼요?", "AI 없이도 돼요?", "커피 말고 사장님 추천 메뉴요", "AI note 있나요", "AI 끄지 마세요", "AI x2 속도요", "AI 안 쓰면 안 돼요?", "Noah AI 수업 있어요",
+    ];
+    const misses: string[] = [];
+    for (const text of NOT) await expectNotRefused(text, misses);
+    assert.deepEqual(misses, [], "거절이 아닌데 거절로 잡혀요");
+    // 안내를 받지 않은 손님(open 없이)의 거절 — 거절로 적지만 확인 답은 보내지 않는다(대조 5)
+    const w = await makeWorld();
+    assert.deepEqual(await w.say("u_quiet", "AI 빼고 답해 주세요"), { status: 200, body: null }, "안내 전이면 확인 답 없음");
+    assert.equal((await w.threadOf("u_quiet"))?.aiChoice, "refused", "그래도 거절은 적는다");
+  });
+
+  await rule("21) 안내 · 거절 확인은 한 번 — 같은 손님의 open · 거절이 거의 동시에 와도(조건부 update 로 잡은 쪽만) · 거절은 말보다 먼저 적는다 (대조 2차 6 · 9)", async () => {
+    const w = await makeWorld();
+    const [a, b] = await Promise.all([w.open("u1"), w.open("u1")]);
+    assert.equal([a.body, b.body].filter(Boolean).length, 1, "안내 응답은 하나");
+    const thread = (await w.threadOf("u1"))!;
+    assert.equal((await w.store.listMessages(thread.id)).filter((message) => message.dir === "notice").length, 1, "안내 줄은 하나");
+    await w.say("u1", "문의드려요");
+    const [c, d] = await Promise.all([w.say("u1", "AI 빼고"), w.say("u1", "AI 빼고요")]);
+    assert.equal([c.body, d.body].filter(Boolean).length, 1, "확인 응답은 하나");
+    assert.equal((await w.store.listMessages(thread.id)).filter((message) => message.dir === "auto").length, 1, "확인 줄은 하나");
+    // 거절은 말보다 먼저 — 받은 말이 적히는 그 순간 대화 줄은 이미 거절
+    const seen: string[] = [];
+    const v = await makeWorld({ wrap: (store) => ({ ...store, addMessage: async (...args: Parameters<TalkStore["addMessage"]>) => { if (args[1].dir === "in") seen.push(String((await store.threadById(args[0], "site-1"))?.aiChoice)); return store.addMessage(...args); } }) });
+    await v.open("u2"); await v.say("u2", "AI 빼고 답해 주세요");
+    assert.deepEqual(seen, ["refused"], "거절 말을 적을 때 이미 거절");
+    // 한계(대조 7): 안내는 응답 몸에 실은 때 보낸 것으로 친다 — 실제로 손님에게 보였는지는 알 수 없다(주석으로 적어 둔다)
+    assert.match(read("lib/cs-talktalk/inbound.ts"), /한계\(대조 7\)/);
+  });
+
+  await rule("22) 초안 — AI 를 부르는 동안 거절 · 만 14세 미만이 되면 초안을 버린다(DB 에도 없음) · 마지막 손님 말이 standby 면 앞선 말로도 초안 안 씀 (대조 2차 9 · 10)", async () => {
+    for (const [what, during] of [
+      ["거절 글", async (w: Awaited<ReturnType<typeof makeWorld>>) => { await w.say("u_d", "AI 빼고요"); }],
+      ["거절 단추", async (w: Awaited<ReturnType<typeof makeWorld>>) => { await w.post({ event: "send", user: "u_d", textContent: { text: "AI 빼고", code: talkConfig.TALKTALK_REFUSE_CODE, inputType: "button" } }); }],
+      ["만 14세 미만", async (w: Awaited<ReturnType<typeof makeWorld>>) => { await w.open("u_d", {}, true); }],
+    ] as const) {
+      const w = await makeWorld();
+      await w.open("u_d"); await w.say("u_d", "케이크 예약 되나요");
+      let fired = false;
+      w.setAnswer(() => GOOD);
+      const draftDeps = { ...w.draftDeps, complete: async (input: { system: string; user: string }) => { w.calls.push(input); if (!fired) { fired = true; await during(w); } return GOOD; } };
+      const state = await draftModule.draftTalkReply(PROJECT, OWNER, (await w.threadOf("u_d"))!.id, {}, draftDeps);
+      assert.ok(state.kind === "refused" || (state.kind === "skipped" && state.why === "minor"), `${what}: ${JSON.stringify(state)}`);
+      const row = (await w.threadOf("u_d"))!;
+      assert.equal(row.draft, null, `${what}: 초안이 DB 에 남으면 안 돼요`);
+      assert.notEqual(row.draftStatus, "ready", what);
+    }
+    // standby — 안내 → 손님 말 → 상담사가 잡은 말(standby): 앞선 말로도 초안을 쓰지 않는다
+    const s = await makeWorld();
+    await s.open("u_s"); await s.say("u_s", "영업시간이 어떻게 되나요?"); await s.say("u_s", "상담원님 아까 그 건이요", { standby: true });
+    assert.deepEqual((await s.view("u_s")).reply, { kind: "skipped", why: "standby" });
+    assert.deepEqual(await s.draft("u_s"), { kind: "skipped", why: "standby" });
+    assert.equal(s.calls.length, 0, "AI 호출 0");
+  });
+
+  await rule("23) 보내기 — echo 가 '보냄'으로 확인한 줄은 시간 넘음이 덮지 않고 그 요청은 성공 · '보냈어요'는 실제로 보냈을 때만(새 손님 말 뒤 같은 글은 보낸다 · 갔는지 모름인 누름의 다시 시도는 SEND_UNKNOWN) · 겹침 뒤에도 같은 번호 (대조 2차 2 · 3 · 13)", async () => {
+    // (2) echo 가 먼저 와서 '보냄' → 보내기 API 는 시간 넘음
+    const w = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, w.deps);
+    await w.open("u_e"); await w.say("u_e", "내일 예약돼요?");
+    w.hooks.onSend = async (input) => { await w.echo("u_e", input.text); };
+    w.outcomes.push({ ok: false, code: "unknown" });
+    const done = await w.reply("u_e", "네 가능해요", "33333333-3333-4333-8333-333333333333");
+    w.hooks.onSend = undefined;
+    assert.deepEqual(done.messages.filter((message) => message.dir === "out").map((message) => message.state), ["done"], "보냄으로 남는다");
+    assert.ok(done.thread.answeredAt, "그 요청은 성공 — 답한 것으로");
+    await w.reply("u_e", "네 가능해요", "44444444-4444-4444-8444-444444444444");
+    assert.equal(w.sent.length, 1, "방금 보낸 같은 글을 새 누름으로 다시 눌러도 한 번");
+    // (3 가) "네"를 보낸 뒤 30초 안에 손님 새 말 → 다시 "네"(다른 누름)는 새 차례라 보낸다
+    const a = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, a.deps);
+    await a.open("u_a"); await a.say("u_a", "내일 2시 돼요?");
+    await a.reply("u_a", "네", "55555555-5555-4555-8555-555555555555");
+    a.clock.at += 5_000;
+    await a.say("u_a", "그럼 3시도 돼요?");
+    const second = await a.reply("u_a", "네", "66666666-6666-4666-8666-666666666666");
+    assert.equal(a.sent.length, 2, "새 손님 말 뒤의 같은 글은 보낸다");
+    assert.equal(second.messages.filter((message) => message.dir === "out").length, 2);
+    assert.deepEqual(second.reply, { kind: "none" }, "이번 차례도 답했다");
+    // (3 나) 갔는지 모름으로 끝난 누름을 같은 번호로 다시(응답을 못 받은 화면) → SEND_UNKNOWN 그대로 · 보내지 않음
+    const u = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, u.deps);
+    await u.open("u_u"); await u.say("u_u", "문의요");
+    u.outcomes.push({ ok: false, code: "unknown" });
+    const press = "77777777-7777-4777-8777-777777777777";
+    await rejects(() => u.reply("u_u", "늦은 답", press), "SEND_UNKNOWN");
+    await rejects(() => u.reply("u_u", "늦은 답", press), "SEND_UNKNOWN");
+    assert.equal(u.sent.length, 1, "같은 누름은 다시 보내지 않는다");
+    assert.equal((await u.threadOf("u_u"))?.answeredAt, null, "갔는지 모름은 답한 것이 아니다");
+    // 한계: 보내는 중으로 남은 누름(보낸 뒤 기록 실패 · 서버 끊김)은 같은 번호로 다시 눌러도 다시 보내지 않고, 그 줄은 화면에 '갔는지 모름'으로 보인다
+    const stuck = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, stuck.deps);
+    await stuck.open("u_s"); await stuck.say("u_s", "문의요");
+    await stuck.store.addMessage((await stuck.threadOf("u_s"))!.id, { dir: "out", text: "끊긴 답", aiOk: false, state: "sending", sendId: press }, NOW);
+    stuck.clock.at += talkConfig.TALKTALK_LIMITS.sendLeaseMs + 1;
+    const stuckView = await stuck.reply("u_s", "끊긴 답", press);
+    assert.equal(stuck.sent.length, 0, "다시 보내지 않는다");
+    assert.deepEqual(stuckView.messages.filter((message) => message.dir === "out").map((message) => message.state), ["unknown"], "화면에는 갔는지 모름");
+    // (13) 화면 — 겹침(SEND_BUSY)이면 누름 번호를 지킨다
+    const thread = strip(read("components/talktalk-thread.tsx"));
+    assert.match(thread, /if \(code && code !== "SEND_BUSY"\) sendId\.current = null;/, "겹침 뒤에는 같은 번호");
+    assert.match(thread, /if \(mine && mine\.state !== "done"\) \{ setNote\(TALK_UI\.sendUnknown\); return; \}/, "화면은 보낸 줄이 보냄일 때만 '보냈어요'");
+  });
+
+  await rule("24) 보내기 결과 — 보낸 뒤일 수 있는 실패(끊김 · 5xx · 2xx 인데 결과 없음)는 '갔는지 모름'으로 대화에 남는다 · 확실히 안 간 것(4xx · 결과 코드 실패 · 3xx)만 지운다 (대조 2차 4)", async () => {
+    const cases: Array<[string, typeof fetch, "unknown" | "failed"]> = [
+      ["끊김", (async () => { throw new TypeError("socket hang up"); }) as typeof fetch, "unknown"],
+      ["502", (async () => new Response("bad gateway", { status: 502 })) as typeof fetch, "unknown"],
+      ["504", (async () => new Response(JSON.stringify({}), { status: 504 })) as typeof fetch, "unknown"],
+      ["200 JSON 아님", (async () => new Response("<html></html>", { status: 200 })) as typeof fetch, "unknown"],
+      ["400 결과 없음", (async () => new Response("{}", { status: 400 })) as typeof fetch, "failed"],
+      ["결과 99", (async () => new Response(JSON.stringify({ success: false, resultCode: "99" }), { status: 200 })) as typeof fetch, "failed"],
+    ];
+    for (const [what, fake, want] of cases) {
+      const outcome = await sendModule.sendTalkText({ key: KEY, user: "u", text: "t" }, { fetch: fake, env: {} });
+      assert.deepEqual(outcome, { ok: false, code: want }, what);
+      const w = await makeWorld();
+      await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, w.deps);
+      await w.open("u_x"); await w.say("u_x", "문의요");
+      w.outcomes.push(outcome);
+      await rejects(() => w.reply("u_x", "답이에요"), want === "unknown" ? "SEND_UNKNOWN" : "SEND_FAILED");
+      const outs = (await w.view("u_x")).messages.filter((message) => message.dir === "out").map((message) => message.state);
+      assert.deepEqual(outs, want === "unknown" ? ["unknown"] : [], `${what}: 대화에 ${want === "unknown" ? "'갔는지 모름'으로 남는다" : "남지 않는다"}`);
+    }
+  });
+
+  await rule("25) echo — 갔는지 모름이 echo 로 보냄이 되면 답한 때 · 마지막으로 보낸 때도(그 뒤 손님 말이 없을 때만) · 한 줄에 출처 없는 echo 는 하나(그 뒤 같은 글은 파트너센터 답) (대조 2차 11)", async () => {
+    const w = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, w.deps);
+    await w.open("u_e"); await w.say("u_e", "문의요");
+    w.outcomes.push({ ok: false, code: "unknown" });
+    await rejects(() => w.reply("u_e", "늦은 답"), "SEND_UNKNOWN");
+    w.clock.at += 1_000;
+    await w.echo("u_e", "늦은 답");
+    const row = (await w.threadOf("u_e"))!;
+    assert.ok(row.answeredAt && row.lastOutAt, "echo 로 보냄이 되면 답한 것으로");
+    assert.equal((await server.listTalkInbox(OWNER, w.deps)).find((item) => item.id === row.id)?.answeredAt, row.answeredAt, "목록에서 '답할 문의'가 아니다");
+    // 그 뒤 손님 말이 왔으면 답한 것으로 치지 않는다
+    const v = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, v.deps);
+    await v.open("u_v"); await v.say("u_v", "문의요");
+    v.outcomes.push({ ok: false, code: "unknown" });
+    await rejects(() => v.reply("u_v", "늦은 답"), "SEND_UNKNOWN");
+    await v.say("u_v", "답 주셨나요?");
+    await v.echo("u_v", "늦은 답");
+    assert.equal((await v.threadOf("u_v"))?.answeredAt, null, "새 손님 말은 아직 답하지 않았다");
+    assert.deepEqual((await v.view("u_v")).messages.filter((message) => message.dir === "out").map((message) => message.state), ["done"]);
+    // 우리 답의 echo(출처 없음)를 맞춘 뒤 사장님이 파트너센터에서 같은 글을 따로 보냄 → 그 echo 는 파트너센터 답으로 적는다
+    const p = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, p.deps);
+    await p.open("u_p"); await p.say("u_p", "문의요");
+    await p.reply("u_p", "감사합니다");
+    await p.echo("u_p", "감사합니다");
+    await p.say("u_p", "또 문의요");
+    await p.echo("u_p", "감사합니다");
+    const lines = await dirs(p.store, (await p.threadOf("u_p"))!.id);
+    assert.deepEqual(lines.filter((line) => line.startsWith("partner")), ["partner:감사합니다"], `두 번째 같은 글 echo 는 파트너센터 답: ${lines.join(" / ")}`);
+  });
+
+  await rule("26) 보관 — 말마다 홈페이지 문의와 같은 기한(답이 나간 지 92일 · 만든 지 365일 — lead-retention.ts 에서 읽음) · 받는 길은 대화 줄을 먼저 고쳐 말 적기가 실패해도 목록에 뜬다 (대조 2차 8 · 12)", async () => {
+    const { db, asked } = retentionDb();
+    await retention.purgeExpiredTalkThreads(db, NOW);
+    const call = asked.find((line) => line.startsWith(`rpc:${retention.MESSAGE_PURGE}:`));
+    assert.ok(call, `말 단위 정리 함수를 부른다: ${asked.join(" / ")}`);
+    const args = JSON.parse(call!.slice(`rpc:${retention.MESSAGE_PURGE}:`.length)) as Record<string, string>;
+    assert.equal(args.answered_before, new Date(NOW - LEAD_RETENTION_AFTER_HANDLED_DAYS * 86_400_000).toISOString(), "답이 나간 지 92일");
+    assert.equal(args.created_before, new Date(NOW - LEAD_RETENTION_UNHANDLED_DAYS * 86_400_000).toISOString(), "만든 지 365일");
+    assert.ok(!/\b(92|365)\b/.test(strip(read("lib/cs-talktalk/retention.ts"))), "숫자를 직접 적지 않는다(lead-retention.ts 에서 읽는다)");
+    const sql = read("supabase/migrations/20261220060000_cs_talktalk.sql").toLowerCase();
+    const fn = sql.slice(sql.indexOf("create or replace function public.talktalk_purge_old_messages"));
+    for (const part of ["dir in ('out', 'partner') and created_at < answered_before", "m.created_at < created_before or (a.upto is not null and m.seq <= a.upto)", "security definer", "set search_path = ''"])
+      assert.ok(fn.includes(part), `정리 함수: ${part}`);
+    assert.ok(sql.includes("revoke all on function public.talktalk_purge_old_messages(timestamptz, timestamptz, integer) from public, anon, authenticated"), "손님 열쇠로 못 부름");
+    assert.ok(sql.includes("grant execute on function public.talktalk_purge_old_messages(timestamptz, timestamptz, integer) to service_role"));
+    assert.ok(sql.includes("add column if not exists echoed boolean not null default false"), "여러 번 돌려도 안전");
+    const { MIGRATION_CHECKS } = await import("../lib/schema-readiness");
+    const check = MIGRATION_CHECKS.find((item) => item.file === "20261220060000_cs_talktalk.sql")!;
+    assert.ok(check.functions?.includes("talktalk_purge_old_messages") && check.columns?.some(([table, column]) => table === "talktalk_messages" && column === "echoed"), "DB 준비 점검");
+    // (12) 받은 말 적기가 실패해도 대화 줄(받은 때 · 마지막 글)은 먼저 고쳐져 목록에 뜬다
+    const w = await makeWorld({ wrap: (store) => ({ ...store, addMessage: async (...args: Parameters<TalkStore["addMessage"]>) => { if (args[1].dir === "in") throw new Error("CS_TALKTALK_STORE"); return store.addMessage(...args); } }) });
+    await w.open("u_l");
+    await w.say("u_l", "케이크 예약 되나요").catch(() => null);
+    const listed = await server.listTalkInbox(OWNER, w.deps);
+    assert.ok(listed.some((item) => item.lastText === "케이크 예약 되나요"), "목록에 뜬다");
+  });
+
+  await rule("27) 안내 말투 — 4번 줄은 톡톡 손님에게 맞는 짧은 해요체(이미지 생성 얘기 없음 · 합니다체 없음) · 받는 곳 기록 보관 날 수는 처리방침에서 읽는다 (대조 2차 14)", () => {
+    const days = talkRetentionDays();
+    assert.match(days, /^\d+$/, "처리방침에서 '최대 N일'을 읽는다");
+    const line = NOTICE.split("\n").find((item) => item.startsWith("4."))!;
+    assert.ok(line.includes(`최대 ${days}일`), line);
+    assert.ok(!/이미지|합니다|습니다|입니다/.test(line), `4번 줄: ${line}`);
+    assert.ok(line.length <= 90, `짧게(${line.length}자)`);
+    for (const item of NOTICE.split("\n").slice(1)) assert.ok(!/(합니다|습니다)\.?$/.test(item.trim()), `해요체: ${item}`);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

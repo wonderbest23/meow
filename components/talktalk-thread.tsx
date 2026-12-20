@@ -16,7 +16,8 @@ import styles from "./talktalk-thread.module.css";
  *   답 칸은 늘 있다 — 초안이 오면 채워 두고(사장님이 이미 쓴 글은 덮지 않는다), 없으면 사장님이 직접 쓴다.
  *   [톡톡으로 보내기]를 누를 때만 손님에게 간다(고친 그대로). 보내기 키가 없거나 틀리면 단추를 잠그고 그 한 줄 + [키 넣으러 가기].
  *   누름마다 번호(sendId)를 붙인다 — 답이 오지 않은 채 끊겨 같은 글로 다시 누르면 같은 번호라 서버가 두 번 보내지 않는다.
- *   서버가 답을 준 실패(갔는지 모름 · 실패 · 겹침)면 번호를 새로 — 사장님이 확인하고 다시 누르는 것은 새 누름이다.
+ *   서버가 답을 준 실패(갔는지 모름 · 실패)면 번호를 새로 — 사장님이 확인하고 다시 누르는 것은 새 누름이다.
+ *   겹침(SEND_BUSY — 앞 요청이 아직 서버에서 도는 중)은 번호를 지킨다 — 그 앞 요청이 끝난 뒤 다시 눌러도 같은 누름이라 두 번 가지 않는다.
  *   답 글 칸은 글 길이에 맞춰 자란다(칸 너비와 상관없이 마지막 줄까지 보인다).
  * 한국어는 lib/cs-talktalk/copy.ts · lib/cs-reply/copy.ts 에서만 읽는다. 화면 규칙: scripts/ui-rules.d/talktalk.mjs(/dev/talktalk 장면)
  */
@@ -150,13 +151,18 @@ export function TalkThread({ projectId, threadId, keyHref, onHandled, fixture }:
     try {
       const data = await talkRequest<{ view: TalkThreadView }>(base, "PUT", { text, edited: drafted === null || text.trim() !== drafted.trim(), sendId: sendId.current.id });
       setView(data.view);
-      type(""); lastDraft.current = ""; sendId.current = null;
+      sendId.current = null;
+      // '보냈어요'는 보낸 줄이 보냄일 때만 — 갔는지 모르는 줄(보낸 뒤 기록이 끊긴 누름)이면 그 한 줄을 보이고 글은 그대로 둔다
+      const mine = data.view.messages.filter((message) => message.dir === "out").at(-1);
+      if (mine && mine.state !== "done") { setNote(TALK_UI.sendUnknown); return; }
+      type(""); lastDraft.current = "";
       setNote(TALK_UI.sent);
       onHandled?.(threadId, data.view.thread.answeredAt);
     } catch (error) {
       setNote(talkLineOf(error));
-      // 서버가 답을 준 실패면 새 누름으로(번호를 버린다) — 답 없이 끊긴 것만 같은 번호로 다시 보낸다
-      if (talkCodeOf(error)) sendId.current = null;
+      // 서버가 답을 준 실패면 새 누름으로(번호를 버린다) — 답 없이 끊긴 것 · 겹침(앞 요청이 아직 서버에서 도는 중)은 같은 번호로 다시 보낸다
+      const code = talkCodeOf(error);
+      if (code && code !== "SEND_BUSY") sendId.current = null;
       // 키 상태 · 새 말이 바뀌었을 수 있다 — 조용히 다시 읽는다(글 칸은 그대로)
       void talkRequest<{ view: TalkThreadView }>(base, "GET").then((data) => setView(data.view)).catch(() => undefined);
     } finally { setBusy(""); }

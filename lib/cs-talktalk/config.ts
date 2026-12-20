@@ -60,5 +60,11 @@ export const TALKTALK_LIMITS = {
   silentThreadDays: 30,
 } as const;
 
+/**
+ * 안내 아래 [AI 빼고] 빠른 답 단추의 code(문서 README '퀵 버튼' · ButtonData TEXT 의 code — 사용자가 누르면 send 이벤트 textContent.code 로 돌아온다,
+ * 채팅에는 보이지 않는다). 이 값으로 온 말은 글과 상관없이 거절이다(lib/cs-talktalk/events.ts).
+ */
+export const TALKTALK_REFUSE_CODE = "oneulstart.ai-refuse.v1";
+
 /** 손님에게 보낸 안내 문구 판. 문구를 바꾸면 새 판을 앞에 더한다 */
 export const TALKTALK_NOTICE_VERSION = "2026-12-20";

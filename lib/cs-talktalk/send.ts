@@ -6,7 +6,8 @@ import { TALKTALK_LIMITS, talktalkSendUrl } from "./config";
  * (Cloudflare Workers 는 redirect: error 를 받지 않는다 — 운영에서 부를 때마다 실패한다).
  * 결과(문서 오류 명세 '공통 오류 코드표'): 00 성공 · 01 키(Authorization)가 틀렸거나 지났음 · 02 보낸 글 모양이 틀림 · 99 그 밖 실패.
  *   키를 '틀림'으로 바꾸는 것은 01 하나뿐 — 401 · 403 같은 응답 번호만으로는 바꾸지 않는다(문서에 없는 뜻이다).
- * 시간이 넘으면 '갔는지 모름'(unknown) — 다시 보내라고 하지 않는다(손님에게 두 번 갈 수 있다).
+ * '갔는지 모름'(unknown) — 보낸 뒤일 수 있는 실패: 시간 넘음 · 요청 중 끊김 · 5xx · 2xx 인데 결과를 읽을 수 없음. 다시 보내라고 하지 않는다(손님에게 두 번 갈 수 있다).
+ * '실패'(failed · bad_request · key_invalid) — 확실히 안 간 것만: 결과 코드가 실패(01 · 02 · 99 …) · 결과 코드 없는 4xx · 3xx(따라가지 않음).
  * notify: 사장님 답처럼 손님이 대화창을 떠난 뒤 가는 말은 알림을 붙인다(문서 'send 이벤트' — 챗봇이 특정 사건으로 보내는 세 번째 경우,
  *   options.notification). 손님 말에 바로 답하는 안내 · 거절 확인(같은 응답 몸)에는 붙이지 않는다.
  */
@@ -27,15 +28,21 @@ export async function sendTalkText(
       signal: AbortSignal.timeout(TALKTALK_LIMITS.sendTimeoutMs),
       redirect: "manual",
     });
-  } catch (error) {
-    const name = error instanceof Error ? error.name : "";
-    return { ok: false, code: name === "TimeoutError" || name === "AbortError" ? "unknown" : "failed" };
+  } catch {
+    // 시간 넘음 · 요청을 보낸 뒤 끊김 — 톡톡이 받았는지 알 수 없다(연결 전 실패와 가를 수 없으니 모두 '갔는지 모름')
+    return { ok: false, code: "unknown" };
   }
-  // 다른 주소로 넘기려는 답(3xx)은 따라가지 않고 실패로 본다 — 키를 다른 곳에 보내지 않는다
+  // 다른 주소로 넘기려는 답(3xx)은 따라가지 않고 실패로 본다 — 키를 다른 곳에 보내지 않는다(톡톡 보내기 API 는 처리하지 않았다)
   if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) return { ok: false, code: "failed" };
   const data = await response.json().catch(() => null) as { success?: unknown; resultCode?: unknown } | null;
-  if (response.ok && data?.success === true && data.resultCode === "00") return { ok: true };
-  if (data?.resultCode === "01") return { ok: false, code: "key_invalid" };
-  if (data?.resultCode === "02") return { ok: false, code: "bad_request" };
-  return { ok: false, code: "failed" };
+  const resultCode = data && typeof data === "object" && typeof data.resultCode === "string" ? data.resultCode : null;
+  if (response.ok && data?.success === true && resultCode === "00") return { ok: true };
+  // 결과 코드가 실패라고 말한 것 — 확실히 안 갔다
+  if (resultCode === "01") return { ok: false, code: "key_invalid" };
+  if (resultCode === "02") return { ok: false, code: "bad_request" };
+  if (resultCode !== null && resultCode !== "00") return { ok: false, code: "failed" };
+  // 결과 코드 없이 4xx — 톡톡이 요청을 거절했다(처리하지 않았다)
+  if (response.status >= 400 && response.status < 500) return { ok: false, code: "failed" };
+  // 5xx · 2xx 인데 결과를 읽을 수 없음(JSON 아님 · 모양이 다름) — 처리한 뒤 답이 깨졌을 수 있다
+  return { ok: false, code: "unknown" };
 }

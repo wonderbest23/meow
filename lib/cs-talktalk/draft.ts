@@ -14,6 +14,7 @@ import { iso, ownedThread, regenLeft, resolveTalk, roundOf, siteAiOn, talkReplyS
  * 네이버 톡톡 AI 답 초안 — 사장님이 대화를 열 때 · [다시 쓰기]에서만 AI 를 부른다(이 파일만 AI 에 닿는다 — AI 국외 이전 동의 문을 지나는 길).
  * 홈페이지 문의와 같은 엔진 · 같은 하루 한도(lib/cs-reply/compose.ts).
  * 보내는 말: 홈페이지 AI 답 초안이 켜져 있고 · 거절하지 않았고 · 만 14세 이상이고 · 안내를 본 뒤에 온 이번 차례의 말만. 민감한 말이 있으면 보내지 않는다.
+ * 저장 직전에 대화 줄을 다시 읽어 그 사이 거절 · 만 14세 미만이 되었으면 초안을 버린다(받는 길은 거절을 말보다 먼저 적는다 — inbound.ts).
  */
 export type TalkDraftDeps = TalkDeps & {
   usage?: DailyUsageStore;
@@ -77,6 +78,12 @@ export async function draftTalkReply(projectId: string, ownerHash: string, threa
   // 여기부터는 돈이 든다 — 한도 자리를 돌려주지 않는다
   const gated = await composeDraft({ config, tree, message: text, ownerHash, complete });
   const finished = r.now();
+  // AI 를 부르는 동안 손님이 거절했거나(단추 · 글) 만 14세 미만으로 밝혀졌으면 그 초안은 남기지 않는다(대조 9 — DB 에도 두지 않는다)
+  const latest = await r.store.threadById(thread.id, site.id).catch(() => null);
+  if (!latest || latest.aiChoice === "refused" || latest.age === "under14") {
+    await r.store.updateDraft(claimed, { draftStatus: "none", draft: null, leaseUntil: null, errorCode: null }, finished).catch(() => null);
+    return latest ? talkReplyStateOf(latest, messages, finished, aiOn) : { kind: "none" };
+  }
   if (!gated.ok) {
     const saved = await r.store.updateDraft(claimed, { draftStatus: claimed.draft ? "ready" : "failed", errorCode: gated.code, leaseUntil: null }, finished);
     console.warn("[cs-talktalk]", JSON.stringify({ event: "draft_failed", code: gated.code }));

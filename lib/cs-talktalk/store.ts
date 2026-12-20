@@ -9,7 +9,9 @@ import type { Age, AiChoice, InboundPatch, MessageDir, MessageState } from "./ev
  *   talktalk_connections  홈페이지마다 하나: 받는 주소 열쇠(해시 · 다시 보여 줄 봉인 사본) · 보내기 키(봉인) · 키 상태 · 마지막으로 받은 때
  *   talktalk_threads      손님(톡톡 사용자 값)마다 하나: 나이 · 안내 보낸 때 · 거절 · 받은 때 · 답한 때 · 마지막 손님 말이 standby 였나
  *                         + AI 초안 칸(rev 로 겹침 막기) + 보내기 자리(send_lock_until — 한 대화에 보내기는 하나씩, 조건부 update 로 하나만 잡힌다)
- *   talktalk_messages     말 하나하나(받은 말 · 보낸 답 · 상담사 답 · 안내 · 거절 확인). 대화마다 최근 200개만 둔다.
+ *   talktalk_messages     말 하나하나(받은 말 · 보낸 답 · 상담사 답 · 안내 · 거절 확인). 대화마다 최근 200개만 둔다 · 말마다 보관 기한(retention.ts).
+ *                         echoed: 출처 없는 echo 로 맞춘 줄(한 줄에 echo 는 하나).
+ *   안내 보낸 때 · 거절은 조건부 update(claimNotice · claimRefusal)로만 바꾼다 — 거의 동시에 온 일 둘 중 하나만 안내 · 확인을 싣는다.
  *                         보낸 답은 보내기 전에 '보내는 중'으로 먼저 적고(send_id = 사장님의 한 누름) 결과대로 보냄 · 갔는지 모름으로 바꾸거나(실패면) 지운다.
  * 홈페이지가 지워지거나 연결을 끊으면 함께 지워진다(외래 키 cascade). 보관 기간은 lib/landing/lead-retention.ts 가 문의와 같게 지운다.
  * 받는 쪽(inbound)은 초안 칸을 건드리지 않고 rev 도 올리지 않는다 — 초안을 쓰는 중에 손님 말이 와도 초안 저장이 막히지 않는다.
@@ -30,7 +32,8 @@ export type TalkThread = {
   sentAt: string | null; sentEdited: boolean | null;
   rev: number; createdAt: string; updatedAt: string;
 };
-export type TalkMessage = { id: string; threadId: string; seq: number; dir: MessageDir; text: string; aiOk: boolean; state: MessageState; sendId: string | null; createdAt: string };
+/** echoed: 출처 없는 echo 로 맞춘 줄(한 줄에 echo 는 하나 — events.ts) */
+export type TalkMessage = { id: string; threadId: string; seq: number; dir: MessageDir; text: string; aiOk: boolean; state: MessageState; sendId: string | null; echoed: boolean; createdAt: string };
 export type NewMessage = { dir: MessageDir; text: string; aiOk: boolean; state?: MessageState; sendId?: string | null };
 export type DraftPatch = Partial<Pick<TalkThread, "draftStatus" | "draft" | "need" | "reasons" | "unknown" | "model" | "draftUpTo" | "attempts" | "regenerations" | "leaseUntil" | "errorCode" | "draftedAt">>;
 export type ConnectionPatch = Partial<Pick<TalkConnection, "keySealed" | "keyState" | "lastEventAt">>;
@@ -47,12 +50,18 @@ export type TalkStore = {
   threadByUser(connectionId: string, user: string): Promise<TalkThread | null>;
   threadById(threadId: string, siteId: string): Promise<TalkThread | null>;
   patchInbound(threadId: string, patch: InboundPatch, now: number): Promise<void>;
+  /** 안내 보낸 때 잡기 — 아직 안 보냈고 거절하지 않은 대화만(조건부 update, 하나만 잡힌다). 잡으면 true */
+  claimNotice(threadId: string, now: number): Promise<boolean>;
+  /** 거절 잡기 — 아직 거절하지 않은 대화만(조건부 update). 처음 거절로 바꾼 쪽만 true */
+  claimRefusal(threadId: string, now: number): Promise<boolean>;
   patchOwner(threadId: string, siteId: string, patch: OwnerPatch, now: number): Promise<TalkThread | null>;
   /** rev 가 그대로일 때만 바꾼다(아니면 null — 다른 요청이 먼저 바꿨다) */
   updateDraft(row: Pick<TalkThread, "id" | "siteId" | "rev">, patch: DraftPatch, now: number): Promise<TalkThread | null>;
   addMessage(threadId: string, message: NewMessage, now: number): Promise<TalkMessage>;
-  /** 보낸 답의 상태(보냄 · 갔는지 모름) */
-  setMessageState(messageId: string, threadId: string, state: MessageState): Promise<void>;
+  /** 보낸 답의 상태(보냄 · 갔는지 모름) — 지금 상태가 from 중 하나일 때만 바꾼다(조건부 update). 바꿨으면 true */
+  setMessageState(messageId: string, threadId: string, state: MessageState, from: readonly MessageState[]): Promise<boolean>;
+  /** echo 로 확인된 우리 말 — 상태가 from 그대로이고 아직 맞춘 echo 가 없을 때만 보냄으로(consume: 이 echo 를 그 줄의 echo 로 친다). 바꿨으면 true */
+  confirmEcho(messageId: string, threadId: string, from: MessageState, consume: boolean): Promise<boolean>;
   /** 확실히 안 간 답 — 아직 '보내는 중'일 때만 지운다(그 사이 echo 로 보냄이 확인됐으면 둔다) */
   deleteSendingMessage(messageId: string, threadId: string): Promise<void>;
   /** 보내기 자리 잡기 — 비었거나 지난 자리만(조건부 update, 하나만 잡힌다). 잡으면 true */
@@ -118,6 +127,18 @@ export function memoryTalkStore(memory: Memory = emptyTalkMemory()): TalkStore &
       const current = memory.threads.get(threadId);
       if (current) memory.threads.set(threadId, { ...current, ...patch, updatedAt: iso(now) });
     },
+    async claimNotice(threadId, now) {
+      const current = memory.threads.get(threadId);
+      if (!current || current.noticeAt || current.aiChoice === "refused") return false;
+      memory.threads.set(threadId, { ...current, noticeAt: iso(now), updatedAt: iso(now) });
+      return true;
+    },
+    async claimRefusal(threadId, now) {
+      const current = memory.threads.get(threadId);
+      if (!current || current.aiChoice === "refused") return false;
+      memory.threads.set(threadId, { ...current, aiChoice: "refused", updatedAt: iso(now) });
+      return true;
+    },
     async patchOwner(threadId, siteId, patch, now) {
       const current = memory.threads.get(threadId);
       if (!current || current.siteId !== siteId) return null;
@@ -134,14 +155,24 @@ export function memoryTalkStore(memory: Memory = emptyTalkMemory()): TalkStore &
     },
     async addMessage(threadId, message, now) {
       memory.seq += 1;
-      const next: TalkMessage = { id: crypto.randomUUID(), threadId, seq: memory.seq, dir: message.dir, text: message.text, aiOk: message.aiOk, state: message.state ?? "done", sendId: message.sendId ?? null, createdAt: iso(now) };
+      const next: TalkMessage = { id: crypto.randomUUID(), threadId, seq: memory.seq, dir: message.dir, text: message.text, aiOk: message.aiOk, state: message.state ?? "done", sendId: message.sendId ?? null, echoed: false, createdAt: iso(now) };
       const list = [...(memory.messages.get(threadId) ?? []), next].slice(-TALKTALK_LIMITS.messagesPerThread);
       memory.messages.set(threadId, list);
       return copy(next);
     },
-    async setMessageState(messageId, threadId, state) {
+    async setMessageState(messageId, threadId, state, from) {
       const list = memory.messages.get(threadId);
-      if (list) memory.messages.set(threadId, list.map((item) => (item.id === messageId ? { ...item, state } : item)));
+      const found = list?.find((item) => item.id === messageId);
+      if (!list || !found || !from.includes(found.state)) return false;
+      memory.messages.set(threadId, list.map((item) => (item.id === messageId ? { ...item, state } : item)));
+      return true;
+    },
+    async confirmEcho(messageId, threadId, from, consume) {
+      const list = memory.messages.get(threadId);
+      const found = list?.find((item) => item.id === messageId);
+      if (!list || !found || found.state !== from || found.echoed) return false;
+      memory.messages.set(threadId, list.map((item) => (item.id === messageId ? { ...item, state: "done", echoed: consume } : item)));
+      return true;
     },
     async deleteSendingMessage(messageId, threadId) {
       const list = memory.messages.get(threadId);
@@ -192,14 +223,14 @@ function threadOf(data: Record<string, unknown>): TalkThread {
 }
 function messageOf(data: Record<string, unknown>): TalkMessage {
   const state: MessageState = data.state === "sending" || data.state === "unknown" ? data.state : "done";
-  return { id: data.id as string, threadId: data.thread_id as string, seq: Number(data.seq ?? 0), dir: data.dir as MessageDir, text: (data.body as string) ?? "", aiOk: data.ai_ok === true, state, sendId: text(data.send_id), createdAt: data.created_at as string };
+  return { id: data.id as string, threadId: data.thread_id as string, seq: Number(data.seq ?? 0), dir: data.dir as MessageDir, text: (data.body as string) ?? "", aiOk: data.ai_ok === true, state, sendId: text(data.send_id), echoed: data.echoed === true, createdAt: data.created_at as string };
 }
 const columns = <T extends Record<string, unknown>>(patch: T, map: Record<keyof T & string, string>) => {
   const out: Record<string, unknown> = {};
   for (const [key, column] of Object.entries(map)) if (key in patch) out[column] = patch[key as keyof T];
   return out;
 };
-const INBOUND: Record<keyof InboundPatch, string> = { age: "age", noticeAt: "notice_at", aiChoice: "ai_choice", lastInAt: "last_in_at", lastText: "last_text", lastOutAt: "last_out_at", answeredAt: "answered_at", standby: "last_standby" };
+const INBOUND: Record<keyof InboundPatch, string> = { age: "age", lastInAt: "last_in_at", lastText: "last_text", lastOutAt: "last_out_at", answeredAt: "answered_at", standby: "last_standby" };
 const OWNER: Record<keyof OwnerPatch, string> = { answeredAt: "answered_at", lastOutAt: "last_out_at", sentAt: "sent_at", sentEdited: "sent_edited" };
 const DRAFT: Record<keyof DraftPatch, string> = { draftStatus: "draft_status", draft: "draft", need: "need", reasons: "reasons", unknown: "unknown", model: "model", draftUpTo: "draft_up_to", attempts: "attempts", regenerations: "regenerations", leaseUntil: "lease_until", errorCode: "error_code", draftedAt: "drafted_at" };
 const CONNECTION: Record<keyof ConnectionPatch, string> = { keySealed: "key_sealed", keyState: "key_state", lastEventAt: "last_event_at" };
@@ -234,6 +265,16 @@ export function databaseTalkStore(db: SupabaseClient): TalkStore {
       const { error } = await db.from("talktalk_threads").update({ ...columns(patch, INBOUND), updated_at: iso(now) }).eq("id", threadId);
       if (error) fail();
     },
+    async claimNotice(threadId, now) {
+      const { data, error } = await db.from("talktalk_threads").update({ notice_at: iso(now), updated_at: iso(now) }).eq("id", threadId).is("notice_at", null).eq("ai_choice", "notice").select("id");
+      if (error) fail();
+      return Boolean(data?.length);
+    },
+    async claimRefusal(threadId, now) {
+      const { data, error } = await db.from("talktalk_threads").update({ ai_choice: "refused", updated_at: iso(now) }).eq("id", threadId).eq("ai_choice", "notice").select("id");
+      if (error) fail();
+      return Boolean(data?.length);
+    },
     async patchOwner(threadId, siteId, patch, now) {
       const { data, error } = await db.from("talktalk_threads").update({ ...columns(patch, OWNER), updated_at: iso(now) }).eq("id", threadId).eq("site_id", siteId).select("*");
       if (error) fail();
@@ -252,9 +293,15 @@ export function databaseTalkStore(db: SupabaseClient): TalkStore {
       if (typeof cut === "number") await db.from("talktalk_messages").delete().eq("thread_id", threadId).lte("seq", cut);
       return data ? messageOf(data) : fail();
     },
-    async setMessageState(messageId, threadId, state) {
-      const { error } = await db.from("talktalk_messages").update({ state }).eq("id", messageId).eq("thread_id", threadId);
+    async setMessageState(messageId, threadId, state, from) {
+      const { data, error } = await db.from("talktalk_messages").update({ state }).eq("id", messageId).eq("thread_id", threadId).in("state", [...from]).select("id");
       if (error) fail();
+      return Boolean(data?.length);
+    },
+    async confirmEcho(messageId, threadId, from, consume) {
+      const { data, error } = await db.from("talktalk_messages").update({ state: "done", echoed: consume }).eq("id", messageId).eq("thread_id", threadId).eq("state", from).eq("echoed", false).select("id");
+      if (error) fail();
+      return Boolean(data?.length);
     },
     async deleteSendingMessage(messageId, threadId) {
       const { error } = await db.from("talktalk_messages").delete().eq("id", messageId).eq("thread_id", threadId).eq("state", "sending");
