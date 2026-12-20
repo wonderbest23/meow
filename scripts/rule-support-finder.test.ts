@@ -247,6 +247,21 @@ async function main() {
     for (const status of ["shown", "none", "unavailable", "cleared"]) assert.equal(check({ status, narrated: true }), false, status);
   });
 
+  await rule("3c) 손님이 조건을 말하면 바로 다시 찾는다 — 묻는 질문에 답했거나 목록을 본 뒤 조건을 더하거나 바꾸면 되묻지 않는다(도구 설명 · 결과 쪽지가 그 말을 한다)", async () => {
+    // 2026-12-20 운영 앱: '서울이에요' → 공고 카드 → '아직 사업자등록 전이에요'에 AI 가 '등록 전 단계에 맞는 공고만 다시 골라 드릴까요?'라고 되물었다(손님이 한 번 더 눌러야 했다)
+    const tool = supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles({ region: "서울" }).port });
+    const words = `${tool.when} ${tool.description}`;
+    assert.match(words, /answers? (?:your|a) (?:condition )?question|gives or changes a (?:support )?condition/i, "조건을 말하거나 바꾸는 때도 이 도구의 때다");
+    assert.match(words, /right away/i); assert.match(words, /never ask whether/i, "다시 찾을지 묻지 않는다");
+    // 목록을 보인 결과 쪽지도 — 다음 말에 조건이 오면 바로 다시
+    const shown = await call(tool, ["지원사업 찾아 줘"], {});
+    assert.equal(shown.out.status, "shown");
+    assert.match(String(shown.out.note), /call this tool again right away/i); assert.match(String(shown.out.note), /never ask whether/i);
+    // 조건을 물은 결과 쪽지도 같다
+    const asked = await call(supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles().port }), ["지원사업 찾아 줘"], {});
+    assert.match(String(asked.out.note), /call this tool again/i);
+  });
+
   await rule("4) 결과는 코드가 — 맞는 공고 먼저 · 마감 가까운 순 · 상한 · 제목 · 마감 · 누구 · 공식 주소 · 건수 한 줄 · 조건이 다른 공고 없음", async () => {
     const tool = supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles({ region: "서울", stage: "pre" }).port });
     const out = await call(tool, ["받을 수 있는 지원사업 찾아 줘"], {});
