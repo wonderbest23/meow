@@ -1,0 +1,87 @@
+import type { BrainwaveNode } from "../../components/brainwave-page";
+import { composeDraft, takeDraftSlots, type CompleteReply } from "../cs-reply/compose";
+import { CS_REPLY_LIMITS, CS_REPLY_MODEL } from "../cs-reply/config";
+import { publishedConfig } from "../cs-reply/facts";
+import { sensitiveKind } from "../cs-reply/sensitive";
+import { completeReplyWithAnthropic } from "../cs-reply/server";
+import type { DailyUsageStore } from "../daily-usage";
+import { loadBrainwavePageServer } from "../landing/brainwave/load";
+import type { LandingDraft } from "../landing/domain";
+import type { TalkMessage } from "./store";
+import { iso, ownedThread, regenLeft, resolveTalk, roundOf, siteAiOn, talkReplyStateOf, type TalkDeps, type TalkReplyState } from "./server";
+
+/*
+ * 네이버 톡톡 AI 답 초안 — 사장님이 대화를 열 때 · [다시 쓰기]에서만 AI 를 부른다(이 파일만 AI 에 닿는다 — AI 국외 이전 동의 문을 지나는 길).
+ * 홈페이지 문의와 같은 엔진 · 같은 하루 한도(lib/cs-reply/compose.ts).
+ * 보내는 말: 홈페이지 AI 답 초안이 켜져 있고 · 거절하지 않았고 · 만 14세 이상이고 · 안내를 본 뒤에 온 이번 차례의 말만. 민감한 말이 있으면 보내지 않는다.
+ */
+export type TalkDraftDeps = TalkDeps & {
+  usage?: DailyUsageStore;
+  complete?: CompleteReply;
+  tree?: (config: LandingDraft) => Promise<BrainwaveNode | null>;
+};
+
+/** AI 에 보낼 글 — 차례의 말을 뒤에서부터 글자 한도까지(앞이 잘리면 최근 말이 남는다) */
+export function roundText(messages: readonly TalkMessage[]): string {
+  const lines: string[] = [];
+  let size = 0;
+  for (const message of [...messages].reverse()) {
+    if (size + message.text.length + 1 > CS_REPLY_LIMITS.messageChars) break;
+    lines.unshift(message.text);
+    size += message.text.length + 1;
+  }
+  return lines.join("\n");
+}
+
+const defaultTree = async (config: LandingDraft) => { const page = config.pageData?.brainwave?.page; return page ? (await loadBrainwavePageServer(page))?.root ?? null : null; };
+
+/** 초안 쓰기 — 부를 수 없으면 상태만 돌려준다 */
+export async function draftTalkReply(projectId: string, ownerHash: string, threadId: string, options: { regenerate?: boolean } = {}, deps: TalkDraftDeps = {}): Promise<TalkReplyState> {
+  const r = resolveTalk(deps);
+  const complete = deps.complete ?? completeReplyWithAnthropic;
+  const regenerate = options.regenerate === true;
+  const { site, thread } = await ownedThread(projectId, ownerHash, threadId, r);
+  const aiOn = await siteAiOn(site.id, r);
+  const messages = await r.store.listMessages(thread.id);
+  const now = r.now();
+  const state = talkReplyStateOf(thread, messages, now, aiOn);
+  const mayWrite = state.kind === "pending" || (regenerate && (state.kind === "ready" || state.kind === "failed") && state.regenLeft > 0);
+  if (!mayWrite) return state;
+  const config = publishedConfig(site);
+  if (!config) return { kind: "not_published" };
+  const round = roundOf(messages);
+  if (!round.last) return state;
+  const newRound = thread.draftUpTo !== round.last.id;
+  const text = roundText(round.eligible);
+  const skip = !text.trim() ? "no_message" : sensitiveKind(text) ? "sensitive" : null;
+  if (skip) {
+    const saved = await r.store.updateDraft(thread, { draftStatus: "skipped", errorCode: skip, draftUpTo: round.last.id, draft: null, leaseUntil: null }, now);
+    return saved ? talkReplyStateOf(saved, messages, now, aiOn) : { kind: "skipped", why: skip };
+  }
+  const slots = await takeDraftSlots(site.id, regenerate && !newRound, now, deps.usage);
+  if (!slots.ok) {
+    if (slots.reason === "limit") return { kind: "limit" };
+    return state.kind === "pending" ? { kind: "failed", regenLeft: regenLeft(thread) } : state;
+  }
+  // 겹침 막기 — 먼저 잡은 요청만 AI 를 부른다. 새 차례면 옛 초안은 버린다(옛 말에 대한 답이다)
+  const claimed = await r.store.updateDraft(thread, {
+    draftStatus: "drafting", leaseUntil: iso(now + CS_REPLY_LIMITS.leaseMs), attempts: thread.attempts + 1, draftUpTo: round.last.id, errorCode: null,
+    ...(newRound ? { draft: null, regenerations: 0 } : { regenerations: thread.regenerations + (regenerate ? 1 : 0) }),
+  }, now);
+  if (!claimed) {
+    await slots.release();
+    const fresh = await r.store.threadById(thread.id, site.id);
+    return fresh ? talkReplyStateOf(fresh, await r.store.listMessages(thread.id), r.now(), aiOn) : { kind: "drafting" };
+  }
+  const tree = await (deps.tree ?? defaultTree)(config).catch(() => null);
+  // 여기부터는 돈이 든다 — 한도 자리를 돌려주지 않는다
+  const gated = await composeDraft({ config, tree, message: text, ownerHash, complete });
+  const finished = r.now();
+  if (!gated.ok) {
+    const saved = await r.store.updateDraft(claimed, { draftStatus: claimed.draft ? "ready" : "failed", errorCode: gated.code, leaseUntil: null }, finished);
+    console.warn("[cs-talktalk]", JSON.stringify({ event: "draft_failed", code: gated.code }));
+    return saved ? talkReplyStateOf(saved, messages, finished, aiOn) : { kind: "failed", regenLeft: regenLeft(claimed) };
+  }
+  const saved = await r.store.updateDraft(claimed, { draftStatus: "ready", draft: gated.draft, need: gated.need, reasons: gated.reasons, unknown: gated.unknown, model: CS_REPLY_MODEL, errorCode: null, draftedAt: iso(finished), leaseUntil: null }, finished);
+  return saved ? talkReplyStateOf(saved, messages, finished, aiOn) : { kind: "drafting" };
+}

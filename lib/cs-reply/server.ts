@@ -1,17 +1,16 @@
 import type { BrainwaveNode } from "../../components/brainwave-page";
-import { reserveDailyUsage, type DailyUsageStore } from "../daily-usage";
+import type { DailyUsageStore } from "../daily-usage";
 import { anthropicConfigFrom } from "../llm/config";
 import { completeJson, type LLMConfig } from "../llm/complete";
-import { withUsageContext } from "../llm/usage-context";
 import { loadBrainwavePageServer } from "../landing/brainwave/load";
 import type { LandingDraft, LandingLeadRecord, LandingSiteRecord } from "../landing/domain";
 import { findLandingLeadForSite, getLandingForProject, setLandingLeadHandled } from "../landing/repository";
+import { composeDraft, takeDraftSlots, type CompleteReply } from "./compose";
 import { CS_REPLY_LIMITS, CS_REPLY_MODEL, CS_REPLY_NOTICE_VERSIONS, CS_REPLY_OWNER_CONSENT_VERSION, CS_REPLY_USAGE_KIND, csReplyEnabled } from "./config";
 import type { ReplyReason } from "./copy";
-import { buildFacts, publishedConfig } from "./facts";
-import { gateDraft, replyShapeOk } from "./gate";
-import { maskInquiry } from "./mask";
-import { REPLY_JSON_SCHEMA, REPLY_SYSTEM, replyUserText } from "./prompt";
+import { publishedConfig } from "./facts";
+import { replyShapeOk } from "./gate";
+import { REPLY_JSON_SCHEMA } from "./prompt";
 import { sensitiveKind } from "./sensitive";
 import { defaultReplyStore, type ReplyRow, type ReplyStore, type SentVia } from "./store";
 
@@ -20,11 +19,12 @@ import { defaultReplyStore, type ReplyRow, type ReplyStore, type SentVia } from 
  *   AI 를 부르는 때는 하나: 사장님이 문의를 열 때(또는 [다시 쓰기]). 예약 · 자동 실행 없음 — 사장님의 AI 국외 이전 동의 문(middleware)을 늘 지난다.
  *   부르기 전에 모두 본다: 스위치 · 이 사장님의 홈페이지 · 그 홈페이지의 문의 · 켬 · 손님이 본 안내 판 · 거부 · 민감한 내용 · 하루 한도 · 겹침(rev).
  *   보내는 것: 홈페이지에 공개한 내용(lib/cs-reply/facts.ts)과 가린 문의 글(lib/cs-reply/mask.ts)뿐 — 이름 · 전화 · 메일 칸은 보내지 않는다.
- *   받는 곳은 Anthropic 하나(가장 싼 모델, 다른 회사로 넘기지 않음 — allowFallback:false).
+ *   받는 곳은 Anthropic 하나(모델은 config.ts CS_REPLY_MODEL — 블라인드 대조로 고름, 다른 회사로 넘기지 않음 — allowFallback:false).
  *   AI 답은 코드 검사(lib/cs-reply/gate.ts)를 지나야 사장님에게 보인다. 실패 · 한도는 글이 아니라 상태 이름으로 돌려준다.
+ *   하루 한도 · 근거 · 가림 · AI · 검사는 네이버 톡톡(lib/cs-talktalk)과 같은 곳(lib/cs-reply/compose.ts)을 쓴다.
  */
 type Env = Record<string, string | undefined>;
-export type CompleteReply = (input: { system: string; user: string }) => Promise<Record<string, unknown> | null>;
+export type { CompleteReply };
 export type ReplyDeps = {
   env?: Env;
   now?: () => number;
@@ -155,38 +155,24 @@ export async function draftLeadReply(projectId: string, ownerHash: string, leadI
     return saved ? replyStateOf(saved, now) : { kind: "skipped", why: skip };
   }
 
-  // 하루 한도 — 홈페이지마다 · 모두 합쳐 · 다시 쓰기. 하나라도 못 잡으면 잡은 것을 돌려주고 부르지 않는다(셀 수 없으면 닫힌 쪽)
-  const slots: Array<{ release: () => Promise<void> }> = [];
-  const take = async (kind: "cs-reply-draft" | "cs-reply-draft-all" | "cs-reply-regen", owner: string, limit: number) => {
-    const got = await reserveDailyUsage(kind, owner, limit, { now, store: r.usage });
-    if (got.ok) slots.push(got);
-    return got;
-  };
-  const gates = [() => take("cs-reply-draft", site.id, CS_REPLY_LIMITS.sitePerDay), () => take("cs-reply-draft-all", "all", CS_REPLY_LIMITS.allPerDay)];
-  if (regenerate) gates.push(() => take("cs-reply-regen", site.id, CS_REPLY_LIMITS.regenSitePerDay));
-  for (const gate of gates) {
-    const got = await gate();
-    if (!got.ok) {
-      for (const slot of slots) await slot.release();
-      if (got.reason === "limit") return { kind: "limit" };
-      return state.kind === "pending" ? { kind: "failed", regenLeft: regenLeft(row) } : state;
-    }
+  // 하루 한도 — 톡톡과 같은 자리(lib/cs-reply/compose.ts). 못 잡으면 부르지 않는다
+  const slots = await takeDraftSlots(site.id, regenerate, now, r.usage);
+  if (!slots.ok) {
+    if (slots.reason === "limit") return { kind: "limit" };
+    return state.kind === "pending" ? { kind: "failed", regenLeft: regenLeft(row) } : state;
   }
 
   // 겹침 막기 — 먼저 잡은 요청만 AI 를 부른다
   const claimed = await r.store.update(row, { status: "drafting", leaseUntil: new Date(now + CS_REPLY_LIMITS.leaseMs).toISOString(), attempts: row.attempts + 1, regenerations: row.regenerations + (state.kind === "pending" ? 0 : 1) }, now);
   if (!claimed) {
-    for (const slot of slots) await slot.release();
+    await slots.release();
     const fresh = await r.store.readReply(lead.id, site.id);
     return fresh ? replyStateOf(fresh, r.now()) : { kind: "drafting" };
   }
 
   const tree = await r.tree(config).catch(() => null);
-  const facts = buildFacts({ config, tree });
-  const inquiry = maskInquiry(message, lead.name, CS_REPLY_LIMITS.messageChars).text;
   // 여기부터는 돈이 든다 — 한도 자리를 돌려주지 않는다
-  const raw = await withUsageContext({ ownerHash }, () => r.complete({ system: REPLY_SYSTEM, user: replyUserText({ facts, inquiry }) })).catch(() => null);
-  const gated = raw ? gateDraft(raw, { facts, inquiry }) : { ok: false as const, code: "no_answer" };
+  const gated = await composeDraft({ config, tree, message, name: lead.name, ownerHash, complete: r.complete });
   const finished = r.now();
   if (!gated.ok) {
     const saved = await r.store.update(claimed, { status: claimed.draft ? "ready" : "failed", errorCode: gated.code, leaseUntil: null }, finished);

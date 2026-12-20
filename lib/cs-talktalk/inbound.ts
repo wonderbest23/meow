@@ -1,0 +1,67 @@
+import { csReplyEnabled } from "../cs-reply/config";
+import { defaultReplyStore, type ReplyStore } from "../cs-reply/store";
+import { landingSiteNameById } from "../landing/repository";
+import { checkRateLimit } from "../rate-limit";
+import { TALKTALK_LIMITS, csTalktalkEnabled } from "./config";
+import { decideTalkEvent, readTalkEvent, syncReplyBody } from "./events";
+import { talkNoticeText } from "./notice";
+import { defaultTalkStore, type TalkStore } from "./store";
+
+/*
+ * 톡톡이 우리 주소로 보내는 일 받기(app/api/inbound/talktalk/[token]) — 로그인 없는 공개 길이다.
+ *   주소 끝의 열쇠(무작위 32바이트)로 연결을 찾는다. 저장소에는 열쇠의 해시만 있다(열쇠 그대로는 사장님에게 다시 보여 줄 봉인 사본뿐).
+ *   스위치가 꺼졌거나 열쇠가 틀리면 404(있는지도 알리지 않는다). 그 밖에는 늘 200 — 톡톡은 5초 안에 답을 기다린다.
+ *   손님 말 · 상담사 답을 적고, 할 일(events.ts)이 안내 · 거절 확인을 정하면 같은 응답에 싣는다. AI 는 부르지 않는다.
+ * 이 파일은 AI 를 부르는 코드를 가져오지 않는다(scripts/rule-talktalk.test.ts 가 가져오기 그래프로 본다).
+ * 손님 글 · 사용자 값 · 열쇠는 기록(로그)에 남기지 않는다.
+ */
+type Env = Record<string, string | undefined>;
+export type InboundDeps = {
+  env?: Env;
+  now?: () => number;
+  store?: TalkStore;
+  replyStore?: ReplyStore;
+  siteName?: (siteId: string) => Promise<string | null>;
+  /** 연결마다 1분 한도 — 넘으면 false(적지 않고 200) */
+  allow?: (connectionId: string) => Promise<boolean>;
+};
+export type InboundResult = { status: 200 | 404; body: Record<string, unknown> | null };
+
+/** 받는 주소 끝 열쇠 — 32바이트 base64url(43자) */
+export const TALK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+export async function talkTokenHash(token: string): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`oneulstart:talktalk:v1:${token}`)));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+const iso = (now: number) => new Date(now).toISOString();
+const defaultAllow = async (connectionId: string) => (await checkRateLimit("talktalk-in", connectionId, { limit: TALKTALK_LIMITS.eventsPerMinute, windowMs: 60_000 })).ok;
+
+export async function handleTalkInbound(token: string, body: unknown, deps: InboundDeps = {}): Promise<InboundResult> {
+  const env = deps.env ?? process.env;
+  const quiet: InboundResult = { status: 200, body: null };
+  if (!csTalktalkEnabled(env) || !TALK_TOKEN_PATTERN.test(token)) return { status: 404, body: null };
+  const store = deps.store ?? defaultTalkStore();
+  const connection = await store.connectionByToken(await talkTokenHash(token));
+  if (!connection) return { status: 404, body: null };
+  const event = readTalkEvent(body);
+  if (event.kind === "ignore") return quiet;
+  if (!(await (deps.allow ?? defaultAllow)(connection.id).catch(() => false))) return quiet;
+
+  const now = (deps.now ?? Date.now)();
+  if (!connection.lastEventAt || now - Date.parse(connection.lastEventAt) > TALKTALK_LIMITS.touchEveryMs) await store.updateConnection(connection.id, { lastEventAt: iso(now) }, now).catch(() => null);
+  const existing = await store.threadByUser(connection.id, event.user);
+  // AI 답 초안이 켜진 홈페이지일 때만 안내를 보낸다(안내가 없으면 그 손님 말은 AI 에 가지 않는다)
+  const aiOn = csReplyEnabled(env) && (await (deps.replyStore ?? defaultReplyStore()).readSite(connection.siteId).catch(() => null))?.enabled === true;
+  const notice = aiOn && event.kind === "open" ? talkNoticeText((await (deps.siteName ?? landingSiteNameById)(connection.siteId).catch(() => null)) ?? "") : "";
+  const recentOut = event.kind === "echo" && event.source === "unknown" && existing
+    ? (await store.listMessages(existing.id, 20)).filter((message) => message.dir === "out" || message.dir === "notice" || message.dir === "auto").map((message) => ({ text: message.text, at: message.createdAt }))
+    : [];
+  const decision = decideTalkEvent(event, existing ? { noticeAt: existing.noticeAt, age: existing.age, aiChoice: existing.aiChoice } : null, { aiOn, now: iso(now), notice, recentOut });
+  if (!decision.ensureThread) return quiet;
+  const thread = existing ?? await store.ensureThread(connection.id, connection.siteId, event.user, now);
+  for (const message of decision.messages) await store.addMessage(thread.id, message, now);
+  if (decision.thread) await store.patchInbound(thread.id, decision.thread, now);
+  return { status: 200, body: decision.reply ? syncReplyBody(decision.reply) : null };
+}
