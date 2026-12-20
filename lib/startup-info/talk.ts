@@ -230,7 +230,7 @@ export function supportFinderTool(deps: SupportFinderDeps): TalkTool {
     // 조건을 물어야 할 때만 조회 도구(lib/talk/tools.ts informs) — 그 차례의 답은 도구 뒤에 AI 가 쓴 물음이다. 도구 앞 약속 글('찾아볼게요.')만 남고 닫히면 엔진이 거두고 한 번 더 부른다
     //   나머지 갈래는 코드가 글을 다 쓴다(narrated — 엔진이 보지 않는다). 규칙 시험: scripts/rule-support-finder.test.ts 3b · scripts/rule-no-silent-answer.test.ts 타
     informs: (result) => (result as { status?: unknown } | null)?.status === "need_conditions",
-    when: "the founder asks which government support programmes, 지원사업, 지원금, 보조금, 정책자금 or 창업 지원 공고 they can get or apply for now (\"내가 받을 수 있는 지원사업 찾아 줘\") - use this instead of a web search",
+    when: "the founder asks which government support programmes, 지원사업, 지원금, 보조금, 정책자금 or 창업 지원 공고 they can get or apply for now (\"내가 받을 수 있는 지원사업 찾아 줘\") - use this instead of a web search; also when the founder gives or changes a support condition after a search or answers your condition question (\"서울이에요\", \"아직 사업자등록 전이에요\", \"경기로 바꿔 줘\") - call it again right away with that condition and never ask whether to search again",
     description: `Find open government support notices (지원사업 · 지원금 · 정책자금 · 창업 지원 공고, from the public K-Startup and 기업마당 lists) that fit the founder, matched by the service against their conditions. Pass a condition only when the founder's own words in this conversation state it - never guess or infer one (no 시·도 from a city or shop name, no stage from the kind of business, no age or traits from how they sound). Conditions already saved are listed in the state block [지원사업 찾기 조건] and are used automatically: do not ask for them again and do not pass them again; pass a field only when the founder states it now or changes it (the new value replaces the saved one and is kept for next time). If nothing is known yet, the result tells you what to ask. When notices are shown, the service writes the whole answer itself (a card with each notice's title, deadline, who it is for and its official link, plus the counts) and your turn ends: write nothing before or after it, and never retype titles, dates or links. It only reads public notices.`,
     input_schema: { type: "object", properties: { ...ENUMS } },
     async run(context: TalkToolContext, input, callId) {
@@ -270,7 +270,7 @@ export function supportFinderTool(deps: SupportFinderDeps): TalkTool {
       // narrated: 이 차례의 글은 이 도구가 모두 썼다 — 엔진이 AI 가 앞서 쓴 글을 거둔다(lib/talk/engine.ts)
       return {
         status: card ? "shown" : "none", narrated: true, saved, sample: data.sample, conditions: words, fit: pick.fit, check: pick.check, shown: pick.shown.length, shown_text: lines.text, ...notFromFounder,
-        note: "The card and the lines with it are shown to the founder by the service. Your turn ends here - do not repeat titles, deadlines or links.",
+        note: "The card and the lines with it are shown to the founder by the service. Your turn ends here - do not repeat titles, deadlines or links. If the founder later gives or changes a condition (region, stage, industry, kind of help), call this tool again right away with it - never ask whether to search again.",
       };
     },
   };
