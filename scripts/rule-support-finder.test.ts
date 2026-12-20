@@ -217,6 +217,36 @@ async function main() {
     assert.ok(!JSON.stringify(out.out).includes("공고"), "공고 제목을 싣지 않는다");
   });
 
+  await rule("3b) 엔진 — 조건을 물어야 하는 차례(need_conditions)의 답은 도구 뒤에 쓴 물음: '찾아볼게요.' 한 줄만 남기고 닫지 않는다(약속 글은 거두고 한 번 더) · 도구 뒤에 물었으면 다시 부르지 않는다", async () => {
+    // 2026-12-20 #955 를 main(#956 — 조회 도구는 도구 표 informs)에 맞추며 찾은 틈: 이 갈래는 코드가 글을 쓰지 않고(narrated 아님) 차례도 닫지 않는데 조회 표시가 없어 도구 앞 약속 글이 답으로 남았다
+    const ASK = "어느 시·도에서 하시나요? 사업자등록 전인지도 알려 주세요.";
+    // 운영처럼 — 차례 끝은 다음 말 제안(suggest_next)만 부르는 걸음(lib/talk/next-say.ts · 엔진은 그 걸음에서 '답 없는 차례'를 본다)
+    const next = { id: "n1", name: "suggest_next", input: { says: ["서울에서 해요", "아직 사업자등록 전이에요", "3년 됐어요"] } };
+    async function run(script: Array<{ text?: string; calls?: ToolTurnResult["calls"] }>) {
+      const events: TalkEvent[] = [];
+      const tool = supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles().port });
+      const tools = [...TALK_TOOLS.filter((item) => item.name !== FIND_SUPPORT), tool];
+      const context = { ...contextOf(["받을 수 있는 지원사업 찾아 줘"], events), turn: undefined } as TalkToolContext;
+      let calls = 0;
+      const model: TalkModel = async (request) => { const given = script[calls++] ?? {}; if (given.text) request.onText(given.text); return step(request.textOnly === true ? [] : given.calls ?? []); };
+      await runTalkTurn({ message: "받을 수 있는 지원사업 찾아 줘", history: [], state: "[상태]" }, { nextSay: true, model, system: "s", tools, context, maxSteps: 4 });
+      const final = [...events].reverse().find((event): event is Extract<TalkEvent, { type: "assistant" }> => event.type === "assistant")?.text ?? "";
+      return { calls, final, cards: events.filter((event) => event.type === "card").length };
+    }
+    const promised = await run([{ text: "받을 수 있는 지원사업을 찾아볼게요.", calls: [{ id: "c1", name: FIND_SUPPORT, input: {} }] }, { calls: [next] }, { text: ASK, calls: [next] }]);
+    assert.equal(promised.calls, 3, "약속 글 + 조건 없음 → 글 없이 끝나면 한 번 더 부른다");
+    assert.equal(promised.final, ASK, "확정 답은 도구 뒤에 쓴 물음(약속 글이 남지 않는다)");
+    assert.equal(promised.cards, 0, "공고 카드 없음");
+    const asked = await run([{ calls: [{ id: "c1", name: FIND_SUPPORT, input: {} }] }, { text: ASK, calls: [next] }]);
+    assert.equal(asked.calls, 2, "도구 뒤에 물었으면 다시 부르지 않는다"); assert.equal(asked.final, ASK);
+    // 조회 표시는 이 갈래에만 — 코드가 글을 다 쓰는 갈래(보임 · 없음 · 못 받음 · 지움)는 narrated 라 엔진이 보지 않는다(4c)
+    const informs = supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles().port }).informs;
+    assert.equal(typeof informs, "function", "결과에 따라 다르다(함수)");
+    const check = informs as (result: unknown) => boolean;
+    assert.equal(check({ status: "need_conditions" }), true);
+    for (const status of ["shown", "none", "unavailable", "cleared"]) assert.equal(check({ status, narrated: true }), false, status);
+  });
+
   await rule("4) 결과는 코드가 — 맞는 공고 먼저 · 마감 가까운 순 · 상한 · 제목 · 마감 · 누구 · 공식 주소 · 건수 한 줄 · 조건이 다른 공고 없음", async () => {
     const tool = supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles({ region: "서울", stage: "pre" }).port });
     const out = await call(tool, ["받을 수 있는 지원사업 찾아 줘"], {});

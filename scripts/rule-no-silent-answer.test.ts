@@ -292,7 +292,16 @@ async function main() {
       async save(owner: string, command: never) { const { plan, snapshot } = await saveIntakeCommand(owner, command, { aiAvailable: false, aiAllowed: false }); return { plan, snapshot }; },
     } as never;
     // 조회 도구 표 — 운영 도구 가운데 informs 를 단 도구는 이것뿐(더하려면 이 표와 아래 '실제 도구' 칸을 같이 · 적어 두는 도구 · 거절할 수 있는 도구에는 달지 않는다)
-    assert.deepEqual(TALK_TOOLS.filter((tool) => tool.informs !== undefined).map((tool) => tool.name).sort(), ["check_business_number", "get_business", "list_artifacts"]);
+    //   지원사업 찾기(find_support_programs)는 조건을 물어야 하는 갈래만 조회 도구(함수 — 나머지 갈래는 코드가 글을 다 쓴다 · scripts/rule-support-finder.test.ts 3b)
+    assert.deepEqual(TALK_TOOLS.filter((tool) => tool.informs !== undefined).map((tool) => tool.name).sort(), ["check_business_number", "find_support_programs", "get_business", "list_artifacts"]);
+    // 모든 도구는 갈래가 정해져 있다 — 새 도구는 조회 도구인지(informs) 아닌지(아래 표) 정하고 들어온다. 표에 없는 도구가 생기면 이 시험이 멈춘다
+    // (2026-12-20: #956 보다 먼저 만든 지원사업 찾기가 갈래 없이 합쳐질 뻔했다 — 조건을 묻는 차례에 '찾아볼게요.' 한 줄만 남을 수 있었다)
+    //   아닌 도구 = 적어 두는 도구 · 카드 · 보기 · 승인 카드를 내는 도구 · 일을 시작 · 멈추는 도구 · 권유를 거절할 수 있는 도구 · 아직 자리만 있는 도구
+    const NOT_LOOKUP = ["save_facts", "offer_choices", "make_plan", "list_tasks", "start_work", "answer_request", "stop_work", "change_work", "show_card", "forget_identity", "prepare_documents", "bundle_documents", "document_checklist", "contact_counterpart", "send_text", "request_signature", "draft_schedule", "open_settings", "make_document", "make_image", "make_miniapp", "show_request_card", "need_connection", "connect_app", "find_offices"];
+    const undecided = TALK_TOOLS.filter((tool) => tool.informs === undefined && !NOT_LOOKUP.includes(tool.name)).map((tool) => tool.name);
+    assert.deepEqual(undecided, [], `갈래가 정해지지 않은 도구: ${undecided.join(", ")} — 조회 도구면 informs 를, 아니면 이 표에`);
+    assert.deepEqual(NOT_LOOKUP.filter((name) => !TALK_TOOLS.some((tool) => tool.name === name)), [], "표에만 있고 도구 표에 없는 이름이 없다");
+    assert.deepEqual(NOT_LOOKUP.filter((name) => TALK_TOOLS.find((tool) => tool.name === name)?.informs !== undefined), [], "두 갈래에 다 들지 않는다");
     for (const name of ["save_facts", "make_plan", "offer_choices", "suggest_next", "start_work", "show_card"]) assert.equal(TALK_TOOLS.find((tool) => tool.name === name)?.informs, undefined, `${name} 에는 달지 않는다`);
     let owners = 0;
     async function real(message: string, steps: Step[], saved?: string, history: Array<{ role: "user" | "assistant"; text: string }> = [], offer: Record<string, boolean> = {}) {
