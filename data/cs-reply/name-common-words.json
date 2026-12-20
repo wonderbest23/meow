@@ -1,0 +1,17 @@
+{
+  "_source": "사람이 정한 표(2026-12-20, 문의 AI 답 가리기 대조 6차 뒤 약속 G4 · G5). 이름 칸에서 읽은 조각(lib/cs-reply/mask.ts claimFieldNames)은 글 속 낱말 경계에서 모두 가리는데, 이 표의 조각은 흔한 낱말이기도 해서(수정 · 정원 · 하나 / May · Will · Rose) 이름 근거(씨 · 님 · 애칭 '이' · 이다 꼴 · 자기 소개 · 이름표 · 끝맺음 '드림')가 있을 때만 가린다. ko: 이름에 흔히 쓰는 두 글자 이상 한국어 낱말(이름씨 · 움직씨 줄기), en: 이름이기도 한 영어 낱말(두 글자 이하 라틴 조각은 표 없이 같은 규칙). 통계 출처 없음 — 문의에 흔한 말을 사람이 고름. 표가 모자라면 낱말을 더 가릴 뿐이다(안전한 쪽). 시험: scripts/rule-inquiry-reply.test.ts 1u.",
+  "ko": [
+    "하나", "하늘", "수정", "수영", "정원", "보람", "슬기", "사랑", "기쁨", "소망", "은혜", "지혜", "민주", "정의", "나라", "가람", "누리", "다솜", "노을", "이슬", "구름", "바다",
+    "가을", "여름", "겨울", "새봄", "봄날", "한결", "미소", "진주", "보배", "초롱", "단비", "아름", "나래", "소리", "마루", "은하", "우주", "태양", "샛별", "영광", "승리", "성공",
+    "행복", "재능", "지성", "인정", "정숙", "성실", "진실", "명예", "평화", "자유", "희망", "소원", "영원", "선물", "보석", "미래", "다운", "지원", "수지", "영재", "재원", "인재",
+    "자원", "주연", "동원", "지수", "다정", "예지", "지우", "나은", "다인", "지안", "시안", "영민", "미정", "미진", "미숙", "정미", "정자", "보라", "다래", "한빛", "빛나", "가온",
+    "온유", "도담", "라온", "한울", "새롬", "아라", "현명", "용기", "충성", "효심", "준수", "상현", "하현", "보름", "그믐", "새벽", "아침", "저녁", "노래", "구슬", "꽃님", "별님"
+  ],
+  "en": [
+    "will", "may", "june", "april", "august", "rose", "mark", "bill", "art", "grace", "hope", "joy", "faith", "ray", "sky", "sunny", "min", "sun", "star", "max", "sue", "pat",
+    "rob", "jack", "frank", "guy", "dawn", "eve", "iris", "lily", "ivy", "daisy", "amber", "ruby", "pearl", "jade", "summer", "autumn", "winter", "holly", "sandy", "angel",
+    "honey", "happy", "king", "young", "song", "sung", "moon", "bang", "son", "won", "park", "shin", "man", "gong", "chase", "case", "hunter", "taylor", "page", "bob", "dot",
+    "rich", "rocky", "lucky", "cliff", "drew", "gene", "glen", "miles", "neil", "rod", "wade", "dean", "don", "dale", "carol", "crystal", "destiny", "harmony", "heather", "melody",
+    "mercy", "misty", "olive", "robin", "sage", "scarlett", "sterling", "storm", "violet", "willow"
+  ]
+}

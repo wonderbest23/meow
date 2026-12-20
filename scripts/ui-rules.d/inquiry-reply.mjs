@@ -2,7 +2,7 @@
  * 손님 문의 AI 답 초안(lib/cs-reply) — 단위 규칙 scripts/rule-inquiry-reply.test.ts. 장면: /dev/inquiry-reply(lib/cs-reply/fixture.ts). 휴대폰 폭 375 · 320.
  *   ① 화면 · 초안 칸 가로 넘침 없음
  *   ② 단추 글([문자로 보내기] · [메일로 보내기] · [다시 쓰기] · [켜기])은 잘리지 않고 칸 안 · 누르기 좋은 높이(44px)
- *   ③ 고칠 수 있는 글 칸은 칸 안 · 글이 옆으로 넘치지 않는다 · 까닭 · 확인할 것 줄도 칸 안
+ *   ③ 고칠 수 있는 글 칸은 칸 안 · 글이 옆으로 넘치지 않는다 · 마지막 줄까지 보인다(칸 높이 = 글 높이) · 까닭 · 확인할 것 줄도 칸 안
  *   ④ 문자 링크(sms:)의 본문 = 글 칸의 글 — 고치면 링크도 바뀐다(고친 글이 그대로 문자 앱으로)
  *   ⑤ 공개 문의 양식의 안내 칸 — 넘침 없음 · 고르는 동그라미는 바로 위 개인정보 동의 줄(공용 ConsentList)의 체크와 크기 · 둥글기 · 테두리 · 바탕이 같다
  *      (숫자를 적지 않고 그 줄과 견준다 — 양식 입력칸 규칙이 덮어 네모 · 테두리 없음으로 바뀌면 잡힌다) · 줄 높이 44px · 누르면 바뀐다
@@ -34,6 +34,8 @@ function measure(scenes) {
     }
     const area = card.querySelector("textarea");
     if (area && area.scrollWidth > area.clientWidth + 1) out.push(`${scene}: 글 칸이 옆으로 넘쳐요`);
+    // 글 칸 높이 = 글 높이 — 줄 수를 글자 수로 어림하면 좁은 폭에서 마지막 줄이 반쯤 가려진다(2026-12-20 독립 대조 6차, 320px)
+    if (area && area.scrollHeight > area.clientHeight + 1) out.push(`${scene}: 글 칸의 마지막 줄이 가려져요(글 ${area.scrollHeight}px · 칸 ${area.clientHeight}px)`);
     const sms = card.querySelector('[data-reply-send="sms"]');
     if (sms && area) {
       const match = /^sms:\d+\?&body=(.*)$/.exec(sms.getAttribute("href") ?? "");

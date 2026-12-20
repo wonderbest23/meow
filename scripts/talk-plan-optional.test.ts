@@ -260,7 +260,7 @@ async function main() {
     assert.ok(ignored.result.toolCalls.includes("make_homepage"), "무시하고 다른 일을 해도 그대로 한다");
   });
 
-  await rule("f) 결제 화면으로 가는 길은 옵션 카드 하나 — 자율 채팅 소스의 /plan/pay 는 ConfirmPlanCard 안에만", () => {
+  await rule("f) 결제 화면으로 가는 길은 옵션 카드 하나 — 자율 채팅 소스의 /plan/pay 는 ConfirmPlanCard 안에만", async () => {
     const cards = read("app/plan/talk/TalkCards.tsx");
     const hits = [...cards.matchAll(/\/plan\/pay/g)];
     assert.equal(hits.length, 1, "TalkCards 안에 하나");
@@ -269,7 +269,12 @@ async function main() {
     for (const file of ["lib/talk/plan-optional.ts", "lib/talk/tools.ts", "app/plan/talk/Talk.tsx", "lib/talk/resume.ts"]) assert.ok(!/\/plan\/pay/.test(read(file)), `${file} 에는 결제 주소가 없다`);
     // 옵션 카드는 값을 먼저 보인다(앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다 — 기존 대화와 같은 문구)
     const confirm = cards.slice(from, to);
-    assert.match(confirm, /card\.optional/); assert.match(confirm, /\$\{PLAN_OFFER\} · 전체 \$\{PACKAGE_AMOUNT\.toLocaleString\("ko-KR"\)\}원/); assert.match(read("app/plan/talk/TalkCards.tsx"), /const PLAN_OFFER = "원하시면 만들어 드려요 · 첫 항목 먼저 보기";/); assert.match(confirm, /nativePlatform\(\)/);
+    // 2026-12-20 — 줄 만들기는 표(data/talk/paid-offers.json)를 읽는 함수 하나(lib/talk/paid-offers.ts planOfferLine)로 옮겼다(AI 글과 같은 표). 손님이 보는 글자는 그대로 — 웹은 값, 앱은 값 없이
+    assert.match(confirm, /card\.optional/); assert.match(confirm, /planOfferLine\(nativePlatform\(\) \?\? "web"\)/); assert.match(read("app/plan/talk/TalkCards.tsx"), /const PLAN_OFFER = planOfferLine\(null\);/);
+    const { planOfferLine } = await import("../lib/talk/paid-offers");
+    const { PACKAGE_AMOUNT } = await import("../lib/payments/domain");
+    assert.equal(planOfferLine("web"), `원하시면 만들어 드려요 · 첫 항목 먼저 보기 · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원`, "웹 카드 줄 글자 그대로");
+    for (const platform of ["ios", "android", null] as const) assert.equal(planOfferLine(platform), "원하시면 만들어 드려요 · 첫 항목 먼저 보기", `${platform}: 앱 · 첫 그림 카드 줄 글자 그대로(값 없음)`);
   });
 
   await rule("g) 계획서 모델 — 기본 그대로, PLAN_ANTHROPIC_MODEL(요금표에 있는 Claude)만, 계획서 쓰기 길만", () => {

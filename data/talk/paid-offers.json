@@ -1,0 +1,14 @@
+{
+  "about": "돈이 드는 것 · 무료인 것과 값이 손님 눈에 보이는 자리 — 한 곳. 카드 줄(app/plan/talk/TalkCards.tsx 사업계획서 카드) · AI 지침(lib/talk/prompt.ts GENERAL_FREE) · 도구 설명(lib/talk/plan-optional.ts make_plan · make_homepage)이 이 표를 같이 읽는다. 2026-12-20 손님 대화 점검: AI 가 앱에서도 '값은 카드에 보여요'라고 말했다 — 앱 카드에는 값이 없고(스토어가 값을 정함) 값은 [만들기] → [결제] 뒤 결제 화면에서야 보인다. 대화 서버는 요청이 어느 기기에서 왔는지 모르므로 AI 글은 모든 플랫폼에 공통인 자리만 말한다(priceWhere). paid:false 인 일의 도구 글은 결제 · 유료를 말하지 않는다. shown[platform] = 그 플랫폼에서 값이 실제로 그려지는 자리(places 의 이름) · pay-screen 은 그 플랫폼에서 그 상품을 팔 때만(앱 = lib/payments/iap-products.ts IAP_PRODUCT_IDS). 읽는 곳: lib/talk/paid-offers.ts · 규칙 시험: scripts/rule-talk-steers-to-business.test.ts ⑦",
+  "places": {
+    "card": "the card",
+    "pay-screen": "the payment screen",
+    "homepage-screen": "the homepage screen"
+  },
+  "offers": [
+    { "id": "plan", "label": "The business plan", "paid": true, "product": "plan", "tools": ["make_plan"], "cardLine": "원하시면 만들어 드려요 · 첫 항목 먼저 보기", "shown": { "web": ["card", "pay-screen"], "ios": ["pay-screen"], "android": ["pay-screen"] } },
+    { "id": "domain", "label": "Connecting their own web address", "paid": true, "product": "domain", "tools": [], "shown": { "web": ["homepage-screen", "pay-screen"], "ios": [], "android": [] } },
+    { "id": "homepage", "label": "Making the homepage", "paid": false, "tools": ["make_homepage"] },
+    { "id": "chat", "label": "Talking in this chat", "paid": false, "tools": [] }
+  ]
+}

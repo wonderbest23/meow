@@ -1,3 +1,5 @@
+import { LIST_LINE_IN, sentencesOf } from "./sentences";
+
 /*
  * 코드가 AI 답에 덧붙이는 문장의 자리 — 한 곳.
  * 2026-12-11 손님 대화 점검 28차 17: 정책자금 답에 코드가 넣은 '아직 열기 전이라면 …' 문장이 답의 첫마디('울산에서 카페를 준비 중이시군요 …') 앞에 서서
@@ -10,8 +12,8 @@
  * 규칙 시험: scripts/rule-added-sentence-after-opening.test.ts
  */
 export const PARAGRAPH_BREAK = /\n[ \t]*\n/;
-/** 목록 줄 — 줄 첫머리의 'N. ' · 'N) ' · '- ' · '• ' */
-export const LIST_LINE = /^[ \t]*(?:\d{1,2}[.)]|[-•])[ \t]+\S/m;
+/** 목록 줄 — 줄 첫머리의 'N. ' · 'N) ' · '- ' · '• ' (꼴은 한 곳 — lib/talk/sentences.ts) */
+export const LIST_LINE = LIST_LINE_IN;
 
 /** 문단으로 나눈다(빈 문단은 뺀다) */
 export const paragraphsOf = (text: string): string[] => text.split(PARAGRAPH_BREAK).filter((paragraph) => paragraph.trim());
@@ -38,8 +40,6 @@ export function addAfterOpening(text: string, addition: string, anchor?: (paragr
   return [...paragraphs.slice(0, at + 1), extra, ...paragraphs.slice(at + 1)].join("\n\n");
 }
 
-/** 문장으로 나눈다 — 문장 끝(. ? !) 뒤 빈칸, 숫자 뒤 마침표('1. ')는 끝이 아니다 */
-const sentencesOf = (paragraph: string): string[] => paragraph.split(/(?<=[^\d\s][.!?])[ \t]+/).filter((sentence) => sentence.trim());
 
 /** 첫마디 뒤 · 목록 앞에 있는가 — 첫 문단(목록 앞 부분) 또는 첫 문단 바로 다음 문단이고, 그보다 앞에 목록 줄이 없을 때 */
 function early(paragraphs: readonly string[], index: number, sentence: string): boolean {

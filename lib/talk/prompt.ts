@@ -7,6 +7,7 @@ import { REQUEST_FIRST_RULE } from "../plan-builder/intake-extraction";
 import { TALK_TOOLS, type TalkTool } from "./tools";
 import { SOURCE_SENTENCE_RULE, STATE_WORDS_RULE } from "./customer-words";
 import { BUSINESS_LINE_HEAD } from "./business-line";
+import { paidOffersLine } from "./paid-offers";
 
 /*
  * 자율 채팅의 지침 — 표에서 조립한다(사업별 땜질 문장을 넣지 않는다).
@@ -111,13 +112,14 @@ export const GENERAL_LATEST = `Answer the founder's latest message for what it i
  *   자율 채팅인데 사업에서 조금 벗어나면 대화를 (사업 쪽으로) 돌린다.")
  *   steer  벗어난 말은 거절하지 않고 짧게 답한 뒤 자연스러운 한 줄로 손님의 사업(저장된 사업 · 없으면 아이디어 · 계획서 · 홈페이지 · 사업자등록)으로 잇는다.
  *          벗어남이 이어지는 동안 한 번만 · 싫다고 하면 그만 · 인사와 맡긴 일(예약 · 조회 · 대행)은 벗어남이 아니다 · 말로만(도구 · 카드 없음 — 계획서를 말하면 그것이 대화당 한 번인 권유)
- *   free   대화는 무료(하루 한도 — 숫자와 동작은 lib/account-limits.ts 그대로). 값이 있는 것(계획서 · 내 주소 연결)은 그 카드 · 화면이 값을 보인다 — 지침에 값을 적지 않는다
+ *   free   대화는 무료(하루 한도 — 숫자와 동작은 lib/account-limits.ts 그대로). 값이 있는 것(계획서 · 내 주소 연결)과 값이 보이는 자리는 표 한 곳(data/talk/paid-offers.json → paidOffersLine)
+ *          — 모든 플랫폼 공통 자리만 말한다(2026-12-20: 앱 카드에는 값이 없는데 '카드에 보여요'라고 했다) · 지침에 값을 적지 않는다
  *   line   잇는 한 줄은 코드가 표(data/talk/business-line.json)에서 만든 한 문장 — 상태 덩어리에 싣고 지침은 글자 그대로 옮기라고만 한다(2026-12-10 점검 12차 22: AI 가 지은 줄이
  *          묻지 않은 만들 것 목록 · 영문 파일 이름을 권했다 · 8차 22 겹친 조건). 확정 답의 끝 모양은 lib/talk/business-line.ts businessLineTail · 규칙 시험: scripts/rule-off-topic-tail.test.ts
  * 자리는 latest(이번 말 먼저) 바로 뒤 — 둘 다 이번 말에 묶인다. 사업마다 다른 문장 없음 · 안전 문장은 건드리지 않는다. 규칙 시험: scripts/rule-talk-steers-to-business.test.ts
  */
 export const GENERAL_STEER = `Their business is what 오늘창업 is here for. When their latest message drifts away from it - a question or chat that has nothing to do with a business (a recipe, a film, general knowledge, a personal worry) - never refuse it and never say it is outside what you do: first answer it briefly, as well as you can, then add one natural line that ties back to their business. That line is the sentence the state block gives after ${BUSINESS_LINE_HEAD}, copied word for word as its own last paragraph: add nothing to it and write no other line offering help - never offer a specific thing to make (a document, an image, a menu, a flyer) and never list things you could do. It already names their saved business when there is one; never name any other business - not one mentioned earlier in the conversation but not saved. That line is words only: it calls no tool and shows no card. It is never a question about what business they run, and in that turn it takes the place of the suggested next step. Add it at most once in a run of drifting messages, not in every answer: once added, do not add it again until the talk has come back to business and drifted away again. If they say they do not want it or would rather just chat, stop adding it for the rest of the conversation. Not a drift: a greeting, thanks or small talk (reply in kind and nothing more), any question about taxes, registration, reports, permits, funding or loans, prices, staff or running a shop (that is their business - answer it with no such line), and any job they hand you - booking, looking something up, applying or handling a site for them, about the business or not - which you simply do, with no such line. A recommendation or a general question about something with nothing to do with a business (a film to watch, a recipe, a trip, a game) is a drift, not a job, even when you search the web to answer it: answer it briefly and add the line.`;
-export const GENERAL_FREE = "Talking with you in this chat is free, within a daily limit that refills every day. Never say this chat costs money, uses up credits or needs a paid plan, and never ask them to pay, top up or subscribe to keep talking. Making the homepage is free too. The business plan and connecting their own web address are paid: their prices are shown on their own card or screen, so do not quote a price from memory.";
+export const GENERAL_FREE = `Talking with you in this chat is free, within a daily limit that refills every day. Never say this chat costs money, uses up credits or needs a paid plan, and never ask them to pay, top up or subscribe to keep talking. Making the homepage is free too. ${paidOffersLine()}`;
 
 /*
  * 추천은 지금 되는 것 두세 개(2026-12-11 손님 대화 점검 28차 22: "주말에 볼 만한 …를 추천해 주세요"에 실제로 고를 수 있는 것은 하나뿐이고 나머지는

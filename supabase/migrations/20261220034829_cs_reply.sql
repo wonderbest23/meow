@@ -55,6 +55,35 @@ do $$ begin
   );
 exception when duplicate_object then null; end $$;
 
+-- 초안 줄의 홈페이지 번호 = 그 문의의 홈페이지 번호 — 이 표의 트리거가 막는다. 기존 표(landing_leads)에는 색인 · 제약을 더하지 않는다(새 표 안에서 끝낸다).
+create or replace function public.inquiry_replies_same_site()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from public.landing_leads lead where lead.id = new.lead_id and lead.site_id = new.site_id) then
+    raise exception 'inquiry_replies.site_id must match its landing_leads.site_id' using errcode = '23503';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.inquiry_replies_same_site() from public, anon, authenticated;
+drop trigger if exists inquiry_replies_same_site on public.inquiry_replies;
+create trigger inquiry_replies_same_site before insert or update of lead_id, site_id on public.inquiry_replies
+  for each row execute function public.inquiry_replies_same_site();
+-- 손님이 거부한 문의는 초안이 없고 '준비됨'이 아니다
+do $$ begin
+  alter table public.inquiry_replies add constraint inquiry_replies_refused_check check (ai_choice <> 'refused' or (draft is null and status <> 'ready'));
+exception when duplicate_object then null; end $$;
+-- '확인할 것'(unknown)의 크기 — 코드 상한(lib/cs-reply/config.ts unknownItems 3 · unknownChars 40)보다 넉넉히, 끝없이 커지지 않게
+do $$ begin
+  alter table public.inquiry_replies add constraint inquiry_replies_unknown_size_check check (
+    case when jsonb_typeof(unknown) = 'array' then jsonb_array_length(unknown) <= 5 and octet_length(unknown::text) <= 1000 else false end
+  );
+exception when duplicate_object then null; end $$;
+
 create index if not exists inquiry_replies_site_idx on public.inquiry_replies (site_id, created_at desc);
 
 alter table public.cs_reply_sites enable row level security;

@@ -1,4 +1,4 @@
-import { CS_REPLY_BASIS, CS_REPLY_NOTICE_VERSIONS, csReplyEnabled } from "./config";
+import { CS_REPLY_BASIS, csReplyEnabled, noticeBasisOf, type ReplyBasis } from "./config";
 import { defaultReplyStore, type ReplyStore } from "./store";
 import { publicReplyNotice, type PublicReplyNotice } from "./transfer";
 
@@ -8,7 +8,8 @@ import { publicReplyNotice, type PublicReplyNotice } from "./transfer";
  * 이 파일은 AI 를 부르는 코드를 가져오지 않는다(공개 홈페이지 · 문의 접수 길이 읽는다 — scripts/rule-inquiry-reply.test.ts 가 가져오기 그래프로 본다).
  */
 type Env = Record<string, string | undefined>;
-type Deps = { store?: ReplyStore; env?: Env; now?: number };
+/** basis — 지금 방식(시험이 바꿔 볼 때만 준다. 없으면 lib/cs-reply/config.ts CS_REPLY_BASIS) */
+type Deps = { store?: ReplyStore; env?: Env; now?: number; basis?: ReplyBasis };
 
 export async function siteReplyOn(siteId: string, deps: Deps = {}): Promise<boolean> {
   if (!csReplyEnabled(deps.env)) return false;
@@ -18,21 +19,26 @@ export async function siteReplyOn(siteId: string, deps: Deps = {}): Promise<bool
 
 /** 공개 홈페이지 화면이 문의 양식 · 처리방침에 싣는 안내(꺼져 있으면 null) */
 export async function publicReplyNoticeFor(siteId: string, businessName: string, deps: Deps = {}): Promise<PublicReplyNotice | null> {
-  return publicReplyNotice(await siteReplyOn(siteId, deps), businessName);
+  return publicReplyNotice(await siteReplyOn(siteId, deps), businessName, deps.basis ?? CS_REPLY_BASIS);
 }
 
 export type VisitorChoice = { version: string; refused: boolean };
 
-/** 문의 접수 뒤 — 켜진 홈페이지 · 손님이 본 판이 맞을 때만 적는다 */
+/**
+ * 문의 접수 뒤 — 켜진 홈페이지 · 아는 판일 때만 적는다.
+ * 고름은 손님이 실제로 본 안내의 방식으로 적는다(판에서 읽음 — 그 순간의 설정이 아니다): 알림 화면에서 거부하지 않음 = 'notice', 동의 화면에서 동의 = 'consent'.
+ * 지금 방식과 다른 판(방식을 바꾸기 전에 열어 둔 화면)도 그대로 적고, AI 로 보낼지는 초안을 쓰기 전에 지금 방식과 맞춰 본다(lib/cs-reply/config.ts replyAllowed).
+ */
 export async function recordInquiryNotice(siteId: string, leadId: string, choice: VisitorChoice | undefined, deps: Deps = {}): Promise<"recorded" | "skipped"> {
-  if (!choice || !csReplyEnabled(deps.env) || !CS_REPLY_NOTICE_VERSIONS.includes(choice.version)) return "skipped";
+  const seen = choice ? noticeBasisOf(choice.version) : null;
+  if (!choice || !seen || !csReplyEnabled(deps.env)) return "skipped";
   const store = deps.store ?? defaultReplyStore();
   const site = await store.readSite(siteId);
   if (!site?.enabled) return "skipped";
   const now = deps.now ?? Date.now();
   await store.insertReply({
     leadId, siteId, noticeVersion: choice.version,
-    aiChoice: choice.refused ? "refused" : CS_REPLY_BASIS === "consent" ? "consent" : "notice",
+    aiChoice: choice.refused ? "refused" : seen,
     status: choice.refused ? "refused" : "pending",
   }, now);
   // 같은 문의를 곧바로 다시 보내며(겹친 문의 — 문의 접수 길의 duplicateOf) '쓰지 않기'를 고르면 먼저 적힌 기록을 거부로 바꾼다.

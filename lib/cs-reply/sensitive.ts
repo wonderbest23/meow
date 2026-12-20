@@ -70,7 +70,8 @@ function stemForms(stem: string): string[] {
   const head = stem.slice(0, -1), last = stem.slice(-1), s = syllable(last);
   if (!s) return [stem];
   const forms = new Set<string>();
-  const CONSONANT_ENDINGS = "(?:고|는|니|지|게|네|더|던|겠|시|셔|셨|세|심|면|며|나|잖|대|다|자|냐|든|구)";
+  // 습(아팠습니다 · 가렵습니다 — 합쇼체) · 기(아프긴 · 아프기 때문에 — 이름꼴) 포함(대조 6차 5)
+  const CONSONANT_ENDINGS = "(?:고|는|니|지|게|네|더|던|겠|시|셔|셨|세|심|면|며|나|잖|대|다|자|냐|든|구|습|기|긴|길|김)";
   if (s.t === 17 /* ㅂ */) {
     const base = head + makeSyllable(s.l, s.v, 0);
     forms.add(`${stem}${CONSONANT_ENDINGS}`); for (const tail of ["워", "웠", "운", "울", "움", "우"]) forms.add(base + tail);
@@ -83,7 +84,9 @@ function stemForms(stem: string): string[] {
   }
   if (s.t !== 0) { forms.add(stem); return [...forms]; } // 받침 줄기(앓 · 찧)는 줄기 자체가 앞부분
   forms.add(`${stem}${CONSONANT_ENDINGS}`);
-  for (const t of [4, 8, 16]) forms.add(head + makeSyllable(s.l, s.v, t)); // -ㄴ · -ㄹ · -ㅁ
+  for (const t of [4, 8, 16, 17]) forms.add(head + makeSyllable(s.l, s.v, t)); // -ㄴ · -ㄹ · -ㅁ · -ㅂ(아픕니다 · 쑤십니다 · 저립니다 — 합쇼체, 대조 6차 5)
+  // 높임 '-시-' 줄기의 '-세요'(주무세요 · 못 하세요)
+  if (last === "시") forms.add(`${head}세`);
   // -아/-어 · -았/-었
   let v = s.v;
   if (last === "하") { forms.add(`${head}해`); forms.add(`${head}했`); forms.add(`${head}하여`); return [...forms]; }
@@ -103,6 +106,7 @@ const TYPOS: readonly (readonly [string, string])[] = [
   ["당료", "당뇨"], ["우을증", "우울증"], ["우울쯩", "우울증"], ["공항장애", "공황장애"], ["공황장예", "공황장애"], ["임싄", "임신"], ["임씬", "임신"],
   ["앨러지", "알러지"], ["알러쥐", "알러지"], ["알래르기", "알레르기"], ["알르레기", "알레르기"], ["아토삐", "아토피"],
 ];
+const INFORMAL_YO = /(?<=[가-힣](?:아|어|파|퍼|해|와|워|돼|봐|줘|져|셔|세|네|죠|지|까|게|데|래|대|려|요|예|에))(?:용|염|여)(?=$|[\s.!?~,;)ㅠㅜㅎㅋ^]|[ㅎㅋ])/gu;
 const TYPO_RE = TYPOS.map(([typo, fixed]) => [new RegExp(`(?<![가-힣])${escapeRegExp(typo)}`, "gu"), fixed] as const);
 /** 두 글자 낱말을 띄어 쓴 것 — 뒤에 '중 · 있 · 이 …'가 올 때만(두 통 주세요 · 케이크 산 후 · 임 신청서는 안 걸림) */
 const SPACED_SHORT: readonly [SensitiveKind, string][] = [["health", "임신"], ["health", "당뇨"], ["health", "우울"], ["health", "공황"], ["health", "치매"], ["health", "자폐"], ["health", "난임"], ["health", "자살"],
@@ -208,8 +212,10 @@ add("health", ["퇴원", "구급차", "앰뷸런스", "치료받", "치료 받"]
 addPattern("health", String.raw`(?<![가-힣])약\s?(?:때문|기운|부작용|을\s?(?:먹|복용|끊))`);
 addPattern("health", String.raw`(?:요양\s?병원|요양원)에\s?(?:계셔|계시|계신|계세|모셔|모시|입원|들어가)`);
 // 열이 나서 · 열나요(열 개 · 열나게 뛰어왔어요는 아님) · 탈이 났어요 · 컨디션이 안 좋아서 — 물건이 주어면 물건 말(노트북이 열이 나요 · 기계가 탈이 났어요)
-addPattern("health", String.raw`(?<![가-힣])열(?:이|도)?\s?(?:나서|나요|났|나고|나는|나면|난다|나세요|나셔)`, "unlessObject", { device: true });
+addPattern("health", String.raw`(?<![가-힣])열(?:이|도)?\s?(?:나서|나요|났|나고|나는|나면|난다|나세요|나셔|납니|납디|나네|나니)`, "unlessObject", { device: true });
 addPattern("health", String.raw`(?<![가-힣])탈(?:이)?\s?(?:났|나서|나면|날까|나셔|나셨|난)`, "unlessObject", { device: true });
+// 병이 나서 · 병났어요(몸살 난 것 — 병 하나 · 병따개 · 와인 병은 아니다, 대조 6차 7)
+addPattern("health", String.raw`(?<![가-힣])병(?:이)?\s?(?:났|나서|나셔|나셨|나면|날\s?(?:것|거|까)|납니)`, "unlessObject", { device: true });
 addPattern("health", String.raw`(?<![가-힣])(?:컨디션|몸\s?컨디션)(?:이|가|은|는|도)?\s?(?:좀\s?|많이\s?|너무\s?|별로\s?)?(?:안|않)\s?좋`, "unlessObject", { part: true });
 // 격리 중 · 격리돼서(격리 보관함은 아님)
 addPattern("health", String.raw`(?<![가-힣])격리\s?(?:중|돼|되|됐|기간|해제|대상|조치)`, "unlessObject", { subject: true });
@@ -230,7 +236,7 @@ const ORGANS = ["신장", "콩팥", "간", "위", "장", "폐", "심장", "췌�
   "손목", "척추", "골반", "목", "눈", "귀", "다리", "치아", "이빨", "잇몸", "멘탈", "정신", "면역력", "소화", "몸 상태"];
 /** 한 글자 장기는 조사가 붙어야 한다(위 · 간 · 장이 위치 · 간이 영수증 · 시장의 글자인 것을 막는다) */
 const ORGAN_ONE = ORGANS.filter((word) => word.length === 1 && word !== "간"), ORGAN_MANY = ORGANS.filter((word) => word.length > 1);
-const BAD = String.raw`(?:(?:안|않)\s?좋|약하|약해|약한|약했|나빠|나쁘|나쁜|망가)`;
+const BAD = String.raw`(?:(?:안|않)\s?좋|좋지\s?(?:않|못)|약하|약해|약한|약했|나빠|나쁘|나쁜|망가)`;
 // 간은 음식 간과 같은 글자 — 약하(게)는 빼고 안 좋 · 나빠 · 수치만
 addPattern("health", String.raw`(?<![가-힣])간(?:이|은|도)\s?${SOFT}(?:(?:안|않)\s?좋|나빠|나쁘|나쁜|망가|수치)`, "strict", { part: true });
 addPattern("health", String.raw`(?<![가-힣])(?:(?:${alt(ORGAN_ONE)})(?:이|가|은|는|도)|(?:${altLoose(ORGAN_MANY)})(?:이|가|은|는|도|쪽이)?)\s?${SOFT}${BAD}`, "strict", { part: true });
@@ -312,7 +318,7 @@ add("health", ["출혈"], { anchor: "word", tail: String.raw`(?!\s?(?:경쟁|세
 // 고름이 나요(옷고름은 아님)
 addPattern("health", String.raw`(?<![가-힣])고름(?:이|도)?\s?(?:나|났|생|차|잡|짜)`, "unlessObject");
 // 숨이 차요 · 가빠서
-addPattern("health", String.raw`(?<![가-힣])숨(?:이|도)?\s?${SOFT}(?:차|찼|가빠|가쁘|가빴|안\s?쉬어|막혀서|막혔)`, "unlessObject");
+addPattern("health", String.raw`(?<![가-힣])숨(?:이|도)?\s?${SOFT}(?:차|찼|찹|가빠|가쁘|가빴|가쁩|안\s?쉬어|막혀서|막혔|막힙)`, "unlessObject");
 // 어지러워요 — 방 · 집 · 매장이 어지러운 것(어지럽혀진 것)은 아니다
 const UNTIDY = ["방", "집", "짐", "창고", "서랍", "주방", "사무실", "가게", "현장", "책상", "옷장", "거실", "베란다", "정리", "물건", "머릿속", "상황", "시국", "세상"];
 addPattern("health", String.raw`(?<!(?:${alt(UNTIDY)})(?:이|가|은|는|도)?\s?${SOFT})(?<![가-힣])(?:어지러(?:워|운|움|웠)|어지럽(?:고|다|네|습|지|더))(?!\s?(?:인테리어|디자인|무늬|패턴|조명|분위기|배치|색|간판|그림))`, "unlessObject", { subject: true });
@@ -510,9 +516,14 @@ addPattern("health", String.raw`(?:체온|열)(?:이|도)?\s?(?:3[7-9]|40)(?:\.\
 addPattern("health", String.raw`(?<![가-힣])(?:여드름|뾰루지|종기|다래끼)(?:가|이)?\s?(?:나서|났|나요|심|올라)`, "unlessObject");
 addPattern("health", String.raw`컨디션\s?(?:난조|저하|이\s?바닥)`, "unlessObject");
 // 마음 · 잠 · 감각 · 거동 · 돌봄 · 임신 · 출산 · 월경 · 치아 · 그 밖의 갈래
-for (const source of [...LEX.mind.patterns, ...LEX.care.patterns, ...LEX.pregnancy.patterns, ...LEX.dental.patterns]) addPattern("health", source, "unlessObject");
+/**
+ * 사전 틀의 ⟪줄기|줄기⟫ 는 활용 생성기(verbAlt)로 펼친다 — 손으로 적은 틀도 '모든 끝'(높임 -시- · 합쇼체 · -기)을 받는다(대조 6차 6).
+ *   ⟪자|주무시⟫ → 자고 · 잡니다 · 자요 · 잤 · 주무세요 · 주무십니다 …
+ */
+const expandStems = (source: string) => source.replace(/⟪([^⟫]+)⟫/gu, (_whole, stems: string) => `(?:${verbAlt(stems.split("|"))})`);
+for (const source of [...LEX.mind.patterns, ...LEX.care.patterns, ...LEX.pregnancy.patterns, ...LEX.dental.patterns]) addPattern("health", expandStems(source), "unlessObject");
 add("health", LEX.dental.words, { tier: "unlessObject" });
-for (const kind of ["belief", "crime", "sexLife", "politics", "origin"] as const) for (const source of LEX.otherKinds[kind]) addPattern(kind, source);
+for (const kind of ["belief", "crime", "sexLife", "politics", "origin"] as const) for (const source of LEX.otherKinds[kind]) addPattern(kind, expandStems(source));
 // 약 — 약 갈래 낱말에만 먹 · 복용 · 바르 · 맞(어제 · 언제 먹은 것은 약이 아니다)
 addPattern("health", String.raw`(?<![가-힣])(?:${altLoose(LEX.drugs.words)})(?:을|를|도|은|는|만|이랑|하고|좀)?\s?(?:${LEX.drugs.verbs.join("|")})`, "unlessObject");
 // 알레르기 유발 식품(합성어 머리 포함: 땅콩버터 · 새우튀김) + 조사 · 이음 부사만 + 금지 술어
@@ -628,10 +639,14 @@ const ALLERGY_PERSON = new RegExp(String.raw`(?<![가-힣])(?:${alt([
   "저", "제가", "내가", "나", "본인", "아이", "애", "아기", "애기", "아들", "딸", "엄마", "아빠", "어머니", "아버지", "어머님", "아버님", "남편", "아내", "와이프", "신랑", "동생", "언니", "오빠", "누나", "형",
   "친구", "가족", "할머니", "할아버지", "조카", "손주", "손자", "손녀", "첫째", "둘째", "막내", "우리 애", "우리 아이",
 ])})${PARTICLE_TAIL}`, "u");
+/** 문장 창 — 끝 표시가 없는 긴 글에서도 앞뒤 SENTENCE_REACH 자까지만 본다(되풀이 글에서 길이의 제곱으로 늘지 않게, 대조 6차 21) */
+const SENTENCE_REACH = 300;
 function sentenceAt(text: string, index: number): string {
-  const start = Math.max(text.lastIndexOf(".", index - 1), text.lastIndexOf("?", index - 1), text.lastIndexOf("!", index - 1), text.lastIndexOf("\n", index - 1)) + 1;
-  const ends = [".", "?", "!", "\n"].map((mark) => text.indexOf(mark, index)).filter((at) => at >= 0);
-  return text.slice(start, ends.length ? Math.min(...ends) : text.length);
+  const from = Math.max(0, index - SENTENCE_REACH), to = Math.min(text.length, index + SENTENCE_REACH);
+  const head = text.slice(from, index), tail = text.slice(index, to);
+  const start = from + Math.max(head.lastIndexOf("."), head.lastIndexOf("?"), head.lastIndexOf("!"), head.lastIndexOf("\n")) + 1;
+  const ends = [".", "?", "!", "\n"].map((mark) => tail.indexOf(mark)).filter((at) => at >= 0);
+  return text.slice(start, ends.length ? index + Math.min(...ends) : to);
 }
 
 /* ---- 빼는 쪽: 좁은 일반 규칙(낱말 표 data/cs-reply/sensitive-lexicon.json) ---- */
@@ -682,6 +697,8 @@ function nonPersonSubject(text: string, index: number): boolean {
   for (let i = words.length - 1; i >= 0; i--) {
     const word = words[i];
     if (!isSubjectWord(word) || word.endsWith("의")) continue;
+    // 부사 · 때 말(많이 · 오늘은)은 주어가 아니다 — '많이 아픔'의 '많이'(대조 6차 7)
+    if (NOT_OWNER_START.test(word)) continue;
     const stem = word.replace(SUBJECT_STRIP, "");
     if (/[은는]$/u.test(word) && (stem.length < 2 || VERB_END.test(stem))) continue; // 받은 · 아픈 같은 꾸밈말
     if (!stem || !/^[가-힣a-z]+$/u.test(stem)) return false;
@@ -720,13 +737,16 @@ function describesThing(text: string, end: number): boolean {
   return !!stem && !HUMAN_SET.has(stem) && !NOT_OWNER_START.test(stem) && !TIME_SUFFIX.test(stem) && !BODY_SET.has(stem) && /^(?:접시|그릇|컵|의자|책상|가구|인형|장난감|물건|제품|부분|곳|데|상태|옷|바지|신발|가방|소파|침대|그림|액자|거울|유리|도자기|화분|부품|케이스|상품)$/u.test(stem);
 }
 /** 상품 규칙을 끄는 사람 — 같은 마디의 사람 주어(아이가 · 제가) 또는 걸린 말 바로 앞 사람(우리 아이 아토피) */
+const HUMAN_SUBJECT = new RegExp(String.raw`(?<![가-힣])(?:${alt(HUMAN_WORDS.filter((word) => !["저", "제", "내", "나", "분", "사람", "손님"].includes(word)))})(?:가|이|는|은|도|께서|의)(?![가-힣])`, "u");
 function personNear(text: string, at: number, whole: string): boolean {
-  const clauseStart = Math.max(0, ...[...text.slice(0, at).matchAll(CLAUSE_CUT)].map((cut) => (cut.index ?? 0) + cut[0].length));
-  const cutAfter = [...text.slice(at).matchAll(CLAUSE_CUT)][0];
-  const sentence = cutAfter ? text.slice(clauseStart, at + (cutAfter.index ?? 0)) : text.slice(clauseStart);
+  // 마디 창도 앞뒤 SENTENCE_REACH 자까지만
+  const from = Math.max(0, at - SENTENCE_REACH);
+  const clauseStart = Math.max(from, ...[...text.slice(from, at).matchAll(CLAUSE_CUT)].map((cut) => from + (cut.index ?? 0) + cut[0].length));
+  const cutAfter = [...text.slice(at, at + SENTENCE_REACH).matchAll(CLAUSE_CUT)][0];
+  const sentence = cutAfter ? text.slice(clauseStart, at + (cutAfter.index ?? 0)) : text.slice(clauseStart, at + SENTENCE_REACH);
   void whole;
   if (/(?<![가-힣])(?:저는|제가|저도|나는|내가)(?![가-힣])/u.test(sentence)) return true;
-  if (new RegExp(String.raw`(?<![가-힣])(?:${alt(HUMAN_WORDS.filter((word) => !["저", "제", "내", "나", "분", "사람", "손님"].includes(word)))})(?:가|이|는|은|도|께서|의)(?![가-힣])`, "u").test(sentence)) return true;
+  if (HUMAN_SUBJECT.test(sentence)) return true;
   const before = text.slice(0, at).trimEnd().split(" ").pop() ?? "";
   return HUMAN_SET.has(before) && !["분", "사람", "손님"].includes(before);
 }
@@ -737,6 +757,8 @@ const PET_ALLERGEN = new RegExp(String.raw`(?:${alt(PET_WORDS)})\s?(?:털|비듬
 export function sensitiveKind(message: string): SensitiveKind | null {
   let text = composeJamo(normalizeText(message)).normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
   for (const [re, fixed] of TYPO_RE) text = text.replace(re, fixed);
+  // 귀엽게 쓴 끝(아파용 · 아파염 · 힘들어용)은 '요'로 본다 — 상품 말 '-용'(어린이용)과 헷갈리지 않게 움직씨 끝 뒤만(대조 6차 7)
+  text = text.replace(INFORMAL_YO, "요");
   text = text.replace(BLOCK, "▪").replace(MISTAKE, "▪").replace(SYSTEM_OUTAGE, "$1고장").replace(INSTITUTION_JOB, "일터 ").replace(LANDMARK, "장소");
   text = text.replace(EMOTION, (idiom, ...rest) => {
     const at = rest.find((value) => typeof value === "number") as number;

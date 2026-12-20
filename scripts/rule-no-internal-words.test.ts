@@ -76,7 +76,7 @@ async function main() {
   });
 
   await rule("6) 확정 답 · 말풍선이 같은 함수", () => {
-    assert.match(read("lib/talk/engine.ts"), /customerText\(final(?:\)|, \{ now: context\.now\?\.\(\)(?:, message: input\.message)? \}\))/);
+    assert.match(read("lib/talk/engine.ts"), /customerText\(final(?:\)|, \{ now: context\.now\?\.\(\)(?:, message: input\.message)?(?:, listTitles: false)? \}\))/); // 2026-12-20: listTitles: false — 엔진은 목록 이름 줄 나누기를 거름 뒤에(lib/talk/sentences.ts)
     assert.match(read("lib/talk/stream-events.ts"), /customerText\(/);
   });
 

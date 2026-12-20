@@ -78,7 +78,8 @@ export function buildFacts({ config, tree }: FactsInput, limit: number = CS_REPL
   for (const item of config.faq ?? []) if (!defaults.faq.has(`${item.question}|${item.answer}`)) add("자주 묻는 질문", `${item.question} → ${item.answer}`);
   add("환불 · 취소 규정", config.refundPolicy);
   const brainwave = config.pageData?.brainwave;
-  if (brainwave) {
+  // 숨긴 자리가 있는데 홈페이지 나무가 없으면 어느 글이 숨긴 섹션 아래인지 모른다 — 홈페이지 글은 하나도 넣지 않는다(닫힌 쪽 · 2026-12-20 독립 대조 6차)
+  if (brainwave && (tree || !(brainwave.hidden ?? []).length)) {
     const hidden = hiddenNodeIds(tree, brainwave.hidden ?? []);
     const seen = new Set(lines.map((line) => line.slice(line.indexOf(": ") + 2)));
     for (const [id, raw] of Object.entries(brainwave.texts ?? {})) {

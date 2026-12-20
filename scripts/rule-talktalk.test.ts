@@ -1408,9 +1408,10 @@ async function main() {
     await w.say("u_emoji", text);
     const saved = (await w.store.listMessages((await w.threadOf("u_emoji"))!.id)).find((message) => message.dir === "in")!;
     assert.ok(!lone.test(saved.text) && !lone.test((await w.threadOf("u_emoji"))!.lastText ?? ""), "저장된 글 · 마지막 글에 반쪽 글자 없음");
-    // 소스: lib/cs-* 아래(lib/cs-reply 는 #964 가 따로 고친다 — 그 한 곳만 뺀다) 손님 글을 글자 수 한도로 자르는 곳은 cutChars 뿐
-    const dirs = readdirSync(path.join(ROOT, "lib")).filter((name) => name.startsWith("cs-") && name !== "cs-reply");
-    assert.ok(dirs.includes("cs-talktalk"));
+    // 소스: lib/cs-* 아래 손님 글을 글자 수 한도로 자르는 곳은 cutChars(lib/cs-reply/text.ts) 하나뿐 — 홈페이지 문의 · 톡톡 · 카카오가 같은 함수
+    assert.equal(events.cutChars, (await import("../lib/cs-reply/text")).cutChars, "톡톡의 cutChars 는 lib/cs-reply/text 의 그것");
+    const dirs = readdirSync(path.join(ROOT, "lib")).filter((name) => name.startsWith("cs-"));
+    assert.ok(dirs.includes("cs-talktalk") && dirs.includes("cs-reply"));
     for (const dir of dirs) {
       for (const file of readdirSync(path.join(ROOT, "lib", dir)).filter((name) => /\.tsx?$/.test(name))) {
         const body = strip(read(`lib/${dir}/${file}`)).replace(/export function cutChars\([\s\S]*?\n}/, "");
@@ -1513,6 +1514,29 @@ async function main() {
     // 톡톡 연결 칸의 받는 주소는 그 표식을 단 칸이다(그대로 보이는 주소 칸이 남지 않는다)
     const connect = strip(read("components/talktalk-connect.tsx"));
     assert.ok((connect.match(/<input\b[\s\S]*?\/>/g) ?? []).filter((tag) => tag.includes("state.url")).every((tag) => tag.includes("data-secret-display")), "받는 주소 칸은 data-secret-display");
+  });
+
+  await rule("38) 근거(홈페이지 나무)를 못 읽으면 AI 를 부르지 않는다 — 숨긴 섹션 글이 섞이지 않게 닫힌 쪽 · 잡은 자리 · 부른 수 돌려줌 · 나무가 돌아오면 [다시 쓰기]로 쓴다 (홈페이지 문의 대조 6차와 같은 길 · lib/cs-reply/compose.ts readFactsTree)", async () => {
+    const w = await makeWorld();
+    const inner = w.draftDeps.usage;
+    const net = { bump: 0, release: 0 };
+    w.draftDeps.usage = {
+      ...inner,
+      bump: async (...args: Parameters<typeof inner.bump>) => { const used = await inner.bump(...args); if (used !== null && used >= 0) net.bump++; return used; },
+      release: async (...args: Parameters<typeof inner.release>) => { net.release++; return inner.release(...args); },
+    };
+    const tree = w.draftDeps.tree;
+    w.draftDeps.tree = async () => { throw new Error("tree down"); };
+    await w.open("u_tree"); await w.say("u_tree", "케이크 예약 되나요");
+    assert.equal((await w.draft("u_tree")).kind, "failed", "나무를 못 읽음 → 실패");
+    assert.equal(w.calls.length, 0, "AI 0번");
+    assert.ok(net.bump > 0 && net.bump === net.release, `잡은 자리를 모두 돌려줌 — 잡음 ${net.bump} · 돌려줌 ${net.release}`);
+    const row = (await w.threadOf("u_tree"))!;
+    assert.equal(row.errorCode, "facts_unavailable");
+    assert.equal(row.attempts, 0, "부른 수를 쓰지 않음");
+    w.draftDeps.tree = tree;
+    assert.equal((await w.draft("u_tree", true)).kind, "ready", "나무가 돌아오면 다시 쓴다");
+    assert.equal(w.calls.length, 1);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

@@ -1,10 +1,14 @@
 import leadWords from "../../data/cs-reply/lead-words.json";
 import nameChars from "../../data/cs-reply/name-chars.json";
+import nameCommonWords from "../../data/cs-reply/name-common-words.json";
+import contactPlatforms from "../../data/cs-reply/contact-platforms.json";
+import placeholderSlots from "../../data/cs-reply/placeholder-slots.json";
 import nameLabels from "../../data/cs-reply/name-labels.json";
 import nameLikeNouns from "../../data/cs-reply/name-like-nouns.json";
 import surnameTable from "../../data/cs-reply/surnames.json";
 import tldTable from "../../data/net/iana-tlds.json";
 import regionTable from "../../data/providers/regions.json";
+import { cutChars } from "./text";
 
 /*
  * 손님 문의 가리기 · 글 속 연락처 찾기 — 한 뼈대(2026-12-20 독립 대조 2차의 42개 지적을 사례가 아니라 층으로 고침).
@@ -65,6 +69,73 @@ const PERSON_SLOT_EN = String.raw`(?:customer|user|client|recipient|buyer|guest|
 /** 틀 자리({{customer_name}} · {{이름}} · \${name}) — 무엇이 들었든 채워지지 않은 빈칸이다 */
 const TEMPLATE_SLOT = String.raw`\{\{\s*[^{}\n]{1,40}?\s*\}\}|\$\{[^{}\n]{1,40}\}`;
 export const MASK_TAG_LIKE = new RegExp(String.raw`[[［【〔]\s*[가-힣]{0,4}\s*(?:이름|번호|메일|링크|아이디|주소|차량\s?번호|가린\s?번호|가림)\s*[가-힣]{0,3}\s*[\]］】〕]|[\[［【〔(（{<〈《「『]\s*(?:[가-힣]{0,4}(?:${MASK_TAG_WORDS_KO.join("|")})[가-힣]{0,2}|(?:${MASK_TAG_WORDS_EN.join("|")})|${PERSON_SLOT_KO}|${PERSON_SLOT_EN})\s*[\]］】〕)）}>〉》」』]|${TEMPLATE_SLOT}`, "iu");
+/*
+ * 가림 표시 · 빈칸 자리 한 함수(약속 D3 '어떤 괄호든 가림 말이 들어 있으면 버린다' · 대조 6차 2 · 3) — 초안 검사가 본문 · 확인할 것 줄 모두에 쓴다.
+ *   ① 모양 풀기: HTML 엔티티(&#91; · &lbrack;)를 풀고 역슬래시를 지운다(\[이름\]).
+ *   ② 짝이 맞는 괄호(어떤 모양이든)는 안을 빈칸 · 꾸밈 기호 · 숫자를 지우고 본다 — 앞쪽에 가림 말이 있고 뒤 군말이 짧거나(이름1 · 이름: · 이 름) '가렸어요 · 생략' 같은 말 · 다른 가림 말이면(이름/번호) 가림 표시.
+ *      괄호 안이 사람 자리뿐이거나(고객 · your name) 표의 홀로 쓰는 말(개인정보 · 비공개)이어도. 사장님이 채울 값 자리(날짜 · 시간 · 금액 · 상품명)는 그대로.
+ *   ③ 짝이 안 맞는 괄호: 여는 괄호 바로 뒤 가림 말(뒤가 글자가 아니거나 조사 · 님) · 닫는 괄호 바로 앞 가림 말.
+ *   ④ 괄호 없는 빈칸: 빈 이름(○○○ 님 · 홍길동 고객님) · 빈 번호(010-XXXX-XXXX) · 틀 자리(%s · {0} · #이름#).
+ *   표: data/cs-reply/placeholder-slots.json
+ */
+const OPEN_BRACKETS = "[［【〔(（{<〈《「『«‹⟦⦗❲⁅⟨⎡〚〖〘﹝﹇";
+const CLOSE_BRACKETS = "]］】〕)）}>〉》」』»›⟧⦘❳⁆⟩⎤〛〗〙﹞﹈";
+const LOOSE_OPEN = "[［【〔〈《«‹⟦⦗❲⁅⟨⎡〚〖〘﹝﹇";
+const LOOSE_CLOSE = "]］】〕〉》»›⟧⦘❳⁆⟩⎤〛〗〙﹞﹈";
+const bracketClass = (chars: string) => `[${chars.replace(/[\]\\^-]/g, "\\$&")}]`;
+const slotCompact = (value: string) => value.toLowerCase().replace(/[\s\p{P}\p{S}\d]+/gu, "");
+const SLOT_TAG_ALT = alt(placeholderSlots.tagWords);
+const SLOT_KEEP = new Set(placeholderSlots.keep.map(slotCompact));
+const SLOT_STANDALONE = new Set(placeholderSlots.standalone.map(slotCompact));
+const SLOT_TAG_AFTER = new RegExp(String.raw`^(?:은|는|이|가|을|를|의|도)?(?:${alt(placeholderSlots.tagAfter)})`, "u");
+const SLOT_PERSON = new RegExp(String.raw`^(?:${alt(placeholderSlots.person.map(slotCompact))})(?:${alt(placeholderSlots.contact.map(slotCompact))}|명|님|분)?$`, "u");
+const SLOT_EN = new RegExp(String.raw`(?<![a-z])(?:${alt(placeholderSlots.tagWordsEn)})(?![a-z])`, "iu");
+const SLOT_CLOSED = new RegExp(String.raw`${bracketClass(OPEN_BRACKETS)}([^${OPEN_BRACKETS.replace(/[\]\\^-]/g, "\\$&")}${CLOSE_BRACKETS.replace(/[\]\\^-]/g, "\\$&")}\n]{0,30})${bracketClass(CLOSE_BRACKETS)}`, "gu");
+const SLOT_OPEN_AFTER = new RegExp(String.raw`^[\s*_~\x60'"“‘]{0,3}(?:[가-힣]{1,3}[ \t])?(?:${SLOT_TAG_ALT})(?:님|씨|께|은|는|이|가|을|를|의|으로|로|과|와)?(?![가-힣])`, "u");
+const SLOT_CLOSE_BEFORE = new RegExp(String.raw`(?:^|[^가-힣])(?:[가-힣]{1,3}[ \t])?(?:${SLOT_TAG_ALT})[\s*_~\x60'"”’.,:;\-\d]{0,3}$`, "u");
+/** 꾸밈 기호로 감싼 가림 말(*이름* · _번호_ · |주소| · **이름**) · 가렸다고 밝힌 자리(가린 번호로 · 가려진 이름) */
+const SLOT_WRAPPED = new RegExp(String.raw`([*_|~]{1,2})\s?(?:${SLOT_TAG_ALT})\s?\1|(?:가린|가려진|가림\s?처리된|가림\s?처리한|마스킹된|마스킹\s?처리된|비공개\s?처리된)\s?(?:${SLOT_TAG_ALT})`, "u");
+const SLOT_TEMPLATE = new RegExp(String.raw`%s(?![a-z])|\{\d\}|([#$%@])\s?(?:${SLOT_TAG_ALT}|name|phone)\s?\1`, "iu");
+const SLOT_NAME_DUMMY = new RegExp(String.raw`(?<![\p{L}\d])(?:${alt(placeholderSlots.nameDummies)})\s?(?:${alt(placeholderSlots.nameDummyAfter)})|[(（]\s*[)）]\s?(?:${alt(placeholderSlots.nameDummyAfter)})`, "u");
+const SLOT_PHONE_DUMMY = new RegExp(String.raw`\d{2,4}\s?[-.]\s?(?:${alt(placeholderSlots.phoneDummies)})\s?[-.]\s?(?:${alt(placeholderSlots.phoneDummies)}|\d{4})`, "u");
+const ENTITY: Record<string, string> = { lbrack: "[", rbrack: "]", lsqb: "[", rsqb: "]", lt: "<", gt: ">", lpar: "(", rpar: ")", laquo: "«", raquo: "»", lsaquo: "‹", rsaquo: "›", amp: "&", quot: "\"", apos: "'", nbsp: " ", lcub: "{", rcub: "}", lbrace: "{", rbrace: "}" };
+const codePoint = (value: number, whole: string) => (Number.isInteger(value) && value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : whole);
+/** 가림 표시를 숨기는 모양(HTML 엔티티 · 역슬래시)을 푼다 — 판별용(사장님이 보는 글은 그대로) */
+export function unhideMarks(text: string): string {
+  let out = normalizeText(text);
+  for (let pass = 0; pass < 2; pass++) out = out.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,8}));?/giu, (whole, dec?: string, hex?: string, name?: string) => (dec ? codePoint(Number(dec), whole) : hex ? codePoint(parseInt(hex, 16), whole) : ENTITY[(name ?? "").toLowerCase()] ?? whole));
+  return out.replace(/\\/g, "");
+}
+function slotInside(content: string): boolean {
+  const compact = slotCompact(content);
+  if (!compact || SLOT_KEEP.has(compact)) return false;
+  if (SLOT_STANDALONE.has(compact) || SLOT_PERSON.test(compact)) return true;
+  const tag = new RegExp(SLOT_TAG_ALT, "u").exec(compact);
+  // 괄호 안이 가림 말로 시작할 때만(이름1 · 이름: · 이름/번호) — 앞에 다른 말이 있으면 글의 풀이다(scam99(카톡 아이디) · (매장 주소))
+  if (tag && tag.index === 0) {
+    const rest = compact.slice(tag.index + tag[0].length);
+    if (rest.length <= 3 || SLOT_TAG_AFTER.test(rest) || new RegExp(SLOT_TAG_ALT, "u").test(rest)) return true;
+  }
+  return SLOT_EN.test(content) && content.trim().split(/\s+/).length <= 3;
+}
+export function maskTagLike(text: string): boolean {
+  const view = unhideMarks(text);
+  if (MASK_TAG_LIKE.test(view) || SLOT_TEMPLATE.test(view) || SLOT_WRAPPED.test(view) || SLOT_NAME_DUMMY.test(view) || SLOT_PHONE_DUMMY.test(view)) return true;
+  for (const m of view.matchAll(SLOT_CLOSED)) if (slotInside(m[1])) return true;
+  for (let i = 0; i < view.length; i++) {
+    const ch = view[i];
+    if (LOOSE_OPEN.includes(ch)) {
+      const ahead = view.slice(i + 1, i + 31);
+      // 여는 괄호 바로 뒤 가림 말 + 조사 · 님(뒤에 닫는 괄호가 멀리 있어도 — '[이름님 안녕하세요 …]'), 군말 없이 닫히지 않으면 가림 말만으로
+      const open = SLOT_OPEN_AFTER.exec(view.slice(i + 1, i + 16));
+      if (open && (/(?:님|씨|께|은|는|이|가|을|를|의|으로|로|과|와)$/u.test(open[0]) || ![...ahead].some((next) => CLOSE_BRACKETS.includes(next)))) return true;
+    } else if (LOOSE_CLOSE.includes(ch)) {
+      const behind = view.slice(Math.max(0, i - 30), i);
+      if (![...behind].some((prev) => OPEN_BRACKETS.includes(prev)) && SLOT_CLOSE_BEFORE.test(view.slice(Math.max(0, i - 15), i))) return true;
+    }
+  }
+  return false;
+}
 
 /* ---------------- 2층 판별 사본 ---------------- */
 const CJK_DIGITS: Record<string, string> = { "〇": "0", 零: "0", 一: "1", 二: "2", 三: "3", 四: "4", 五: "5", 六: "6", 七: "7", 八: "8", 九: "9" };
@@ -220,6 +291,9 @@ const SOCIAL_HOSTS: ReadonlyArray<[RegExp, string]> = [
   [/^(?:www\.|m\.)?instagram\.com$/, "instagram"], [/^(?:pf|open)\.kakao\.com$/, "kakao"], [/^(?:t\.me|telegram\.me)$/, "telegram"], [/^line\.me$/, "line"],
   [/^(?:www\.|m\.)?facebook\.com$|^fb\.com$/, "facebook"], [/^(?:www\.|m\.)?youtube\.com$/, "youtube"], [/^(?:www\.)?tiktok\.com$/, "tiktok"], [/^(?:m\.)?blog\.naver\.com$/, "naverblog"],
   [/^talk\.naver\.com$/, "navertalk"], [/^(?:x|twitter)\.com$/, "x"], [/^(?:www\.)?threads\.(?:net|com)$/, "instagram"],
+  // 연락 · 판매 플랫폼 표(data/cs-reply/contact-platforms.json)의 주소 — 근거에 이 주소가 있으면 그 플랫폼을 수단으로 써도 된다
+  [/^(?:m\.)?booking\.naver\.com$/, "naverbooking"], [/^gift\.kakao\.com$/, "kakaogift"], [/^(?:wa\.me|(?:www\.|api\.)?whatsapp\.com)$/, "whatsapp"],
+  [/^(?:www\.)?band\.us$/, "band"], [/^(?:discord\.gg|(?:www\.)?discord\.com)$/, "discord"],
 ];
 /** 길(…/_xAbCd)의 큰 · 작은 글자가 다른 곳을 가리키는 주소 — 카카오 채널 주소는 글자 모양까지 같아야 같은 채널이다 */
 const CASE_SENSITIVE_HOSTS = new Set(["kakao"]);
@@ -1184,6 +1258,15 @@ function nameShape(name: string): boolean {
 }
 /** 이름 뒤가 술어 끝이면(오시나요 · 계신가요 · 빨라요) 이름이 아니다 */
 const PREDICATE_END = /(?:나요|가요|까요|세요|어요|아요|워요|라요|네요|래요|게요|데요|대요|지요|죠|냐|니|나)$/u;
+/**
+ * 술어로 끝난 낱말인지(오시나요 · 계시나 · 있니) — 성 + 두 글자로 '-나 · -니'에서 끝난 낱말은 이름이다(김미나 · 이하나 · 최지니, 대조 6차 9).
+ *   다만 '-나 · -니' 바로 앞이 술어 꼴(시 · 으 · 되 · 있 · 었 · 겠 …)이면 술어다
+ */
+const predicateWord = (word: string, tail: string) =>
+  (tail === "요" || tail === "") && PREDICATE_END.test(word)
+  && !(tail === "" && word.length === 3 && /[나니]$/u.test(word) && !/(?:시|으|되|돼|있|없|었|았|겠|했|오|가|계|셨|였|왔|봤|줬)[나니]$/u.test(word));
+/** 이름표 뒤 '안'으로 시작해도 성 '안'의 이름(안지영 · 안채원) — 부정 '안'은 술어 글자가 붙을 때만(안 해요 · 안돼요 · 안했어요) */
+const NEGATIVE_AN = /^안(?:[해했하돼되됨될된할함갈가와올오줘줌]|$)/u;
 /** '○○ 이름으로 · ○○ 명의로'에 와도 사람 이름이 아닌 말 */
 const NOT_OWNER = new Set(["사업자", "대표자", "본인", "법인", "회사", "부모님", "어머니", "아버지", "어머님", "아버님", "남편", "와이프", "가족", "단체", "학교", "학원", "교회", "명의자", "예금주", "입금자", "신청자", "주문자", "예약자", "담당자", "관리자", "운영자", "소유자", "계약자", "세대주", "임차인", "임대인"]);
 /** 직함 · 회사 이름 칸(김대리 · 스타벅스 강남점 · 주식회사 오늘 · ABC학원) — 이름 칸에 같이 적혀도 이름이 아니다 */
@@ -1216,12 +1299,128 @@ function nameParts(field: string | undefined): { full: string[]; given: string[]
   }
   return { full: [...full], given: [...given].filter((name) => !full.has(name)) };
 }
+/*
+ * 이름 칸 조각(대조 6차 막음 1 · 약속 G4) — 이름 칸 값은 정해진 값이다. 글 속 어디서든 그 조각과 같은 낱말이면 가린다(문맥을 묻지 않는다).
+ *   조각: 이름 칸을 글자 낱말(\p{L} 이어진 것 — 이모지 · 기호 · 숫자는 뺀다)로 나누고 글자 종류(한글 · 한자 · 가나 · 그 밖)마다 끊는다.
+ *     덧말(님 · 엄마 · 맘 · 고객 · 직함)과 이름표(예약자 · 주문자) · 회사 낱말(삼성전자 · 강남점 · 주식회사 ○○)은 뺀다.
+ *     한글 세 · 네 글자 이름은 성 표(복성 포함)로 성을 뗀 '이름만' 조각도 만든다. 뗀 성 한 글자는 씨 · 님 · 직함 앞에서만.
+ *   낱말 경계: 앞은 글자가 아니고, 뒤는 글자가 아니거나 조사 · 이다 꼴 · 씨 · 님 · 애칭 '이' · 엄마 · 맘이 붙은 뒤 끝. 낱말 속(custom · kimchi · 하늘색)은 그대로.
+ *     한자 · 가나는 낱말 사이를 띄우지 않는 글이라 어디서든 가린다.
+ *   라틴 · 키릴 같은 큰 · 작은 글자가 있는 조각은 글자 크기와 상관없이 — 두 글자 이하 조각은 큰 · 작은 글자까지 같을 때만(an · jo 는 영어 낱말이다).
+ *   흔한 낱말이기도 한 조각(data/cs-reply/name-common-words.json — 수정 · 정원 · 하나 · May · Will, 두 글자 이하 라틴)은 이름 근거가 있을 때만:
+ *     한글은 씨 · 님 · 애칭 '이' + 조사 · 이다 꼴 · 엄마 · 맘 · 자기 소개 · 이름표 뒤 · 끝맺음(드림 · 올림), 라틴은 영어 낱말 · 숫자와 빈칸만 두고 이어지지 않을 때(May 5 · Will you 는 낱말).
+ *   전화 칸: 숫자만 뽑아 글 속 같은 숫자 줄(가운데 구분 글자 무관, 국가 번호 · 뒤 여덟 자리 포함)을 줄 전체 [번호]로. 메일 칸: 같은 메일은 큰 · 작은 글자와 상관없이 [메일].
+ */
+export type MaskFields = { name?: string | null; phone?: string | null; email?: string | null };
+const COMMON_KO = new Set<string>([...nameCommonWords.ko, ...NOT_NAME_WORDS, ...nameLikeNouns.words]);
+const COMMON_EN = new Set<string>(nameCommonWords.en.map((word) => word.toLowerCase()));
+/** 조각 뒤에 붙어도 이름인 말 — 조사 · 이다 꼴 표(JOSA_ENDINGS · NAME_COPULA_WORDS) + 이고의 줄임 · 부름말 · 가족 말 */
+const PIECE_TAIL_WORDS = [...JOSA_ENDINGS, ...NAME_COPULA_WORDS, "고요", "구요", "고", "구", "아", "야", "네", "맘", "엄마", "아빠", "님께", "씨께", "입니당", "이에여", "예여", "인가요", "이세요", "세요"];
+const PIECE_TAIL = String.raw`(?:${alt(PIECE_TAIL_WORDS)}){1,4}(?![가-힣])`;
+/** 흔한 낱말 조각의 한글 이름 근거(뒤) — 씨 · 님 · 애칭 '이' + 조사 · 부름말 · 가족 말 · 이다 꼴 · 띄운 높임말 · 끝맺음 */
+const COMMON_KO_AFTER = new RegExp(String.raw`^(?:(?:씨|님|맘|엄마|아빠)|이(?:${alt([...JOSA_ENDINGS, "네", "야"])})(?![가-힣])|(?:야|아)(?![가-힣])|(?:${alt(NAME_COPULA_WORDS.filter((word) => word.length >= 2 && word !== "께서"))})(?![가-힣])|[ \t]+(?:씨|님|엄마|아빠|어머니|드림|올림|입니다|이에요|예요)(?![가-힣]))`, "u");
+/** 흔한 낱말 조각의 이름 근거(앞) — 자기 소개 · 센 이름표 */
+const COMMON_BEFORE = new RegExp(String.raw`(?:(?:저는|제\s?이름은|이름은|성함은|이름\s?[:：]|성함\s?[:：])|(?:${NAME_LABEL_ALT})\s?(?:은|는|[:：])?)\s?$|(?:[Ii]'m|[Ii] am|[Mm]y name is|[Tt]his is|[Ii]t'?s|[Ii]t is|[Nn]ame\s?[:：]|[Bb]est,|[Tt]hanks,|[Rr]egards,|[Ss]incerely,|[Cc]heers,)\s?$`, "u");
+/** 라틴 조각 뒤 이름 근거 — here · speaking · 한국어 조사 · 이다 꼴 */
+/** 띄어 쓴 한 글자 조각 뒤의 이름 말 — 박 드림 · 박 엄마예요 · 박 이름으로 · 박 010- · 박 생일 축하해 */
+const SINGLE_NEXT = ["드림", "올림", "엄마", "아빠", "맘", "어머니", "이름", "앞으로", "명의", "입니다", "이에요", "예요", "이고", "고객", "생일", "축하", "010", "011", "016", "017", "019", "+82"];
+const LATIN_AFTER = /^(?:[ \t]+(?:here|speaking)\b|[ \t]?(?:입니다|이에요|예요|이고|씨|님|라고|이라고)|[가-힣])/u;
+const SCRIPT_RUN = /(\p{Script=Hangul}+)|([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+)|([^\P{L}\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+)/gu;
+const FIELD_LABELS = new Set(NAME_LABEL_WORDS.map((word) => word.replace(/\s+/g, "")));
+type FieldPiece = { text: string; script: "ko" | "cjk" | "cased"; from: "field" | "given" | "surname" };
+function fieldPieces(field: string | undefined | null): FieldPiece[] {
+  const runs = normalizeText(field ?? "").replace(/㈜|\(주\)/g, " 주식회사 ").split(/[^\p{L}]+/u).filter(Boolean)
+    .map((run) => { const suffix = [...NAME_SUFFIX_WORDS, ...NAME_TITLES, "맘"].find((word) => run.length > word.length && run.endsWith(word) && /[가-힣]/.test(run)); return suffix ? run.slice(0, -suffix.length) : run; })
+    .filter((run) => !NAME_SUFFIX_WORDS.includes(run) && !NAME_TITLES.includes(run) && !FIELD_LABELS.has(run));
+  const drop = new Set<number>();
+  runs.forEach((run, i) => {
+    if (run === "주식회사") { drop.add(i); if (i + 1 < runs.length) drop.add(i + 1); }
+    else if (ORG_RUN.test(run)) drop.add(i);
+    else if (BRANCH_RUN.test(run) && i > 0) { drop.add(i); drop.add(i - 1); }
+  });
+  const pieces = new Map<string, FieldPiece>();
+  // 줄표 · 따옴표로 이은 라틴 이름(Ji-ho · O'Brien)은 이은 꼴과 붙인 꼴도 조각이다(Minji · Jiho)
+  for (const m of normalizeText(field ?? "").matchAll(/[^\P{L}\p{Script=Hangul}\p{Script=Han}]+(?:[-'’][^\P{L}\p{Script=Hangul}\p{Script=Han}]+)+/gu)) {
+    pieces.set(m[0].toLowerCase(), { text: m[0], script: "cased", from: "field" });
+    const joined = m[0].replace(/[-'’]/g, "");
+    pieces.set(joined.toLowerCase(), { text: joined, script: "cased", from: "field" });
+  }
+  const put = (piece: FieldPiece) => { const key = piece.script === "cased" ? piece.text.toLowerCase() : piece.text; if (!pieces.has(key) || pieces.get(key)?.from !== "field") pieces.set(key, piece); };
+  runs.forEach((run, i) => {
+    if (drop.has(i)) return;
+    for (const m of run.matchAll(SCRIPT_RUN)) {
+      const [text, ko, cjk] = m;
+      if (ko) {
+        put({ text, script: "ko", from: "field" });
+        if (text.length === 3 && SURNAMES.has(text[0])) { put({ text: text.slice(1), script: "ko", from: "given" }); put({ text: text[0], script: "ko", from: "surname" }); }
+        if (text.length === 4) {
+          const compound = COMPOUND_SURNAMES.has(text.slice(0, 2));
+          if (compound || SURNAMES.has(text[0])) put({ text: text.slice(compound ? 2 : 1), script: "ko", from: "given" });
+        }
+      } else if (cjk) { if (text.length >= 2) put({ text, script: "cjk", from: "field" }); }
+      else if (text.length >= 2) put({ text, script: "cased", from: "field" });
+    }
+  });
+  return [...pieces.values()].sort((a, b) => b.text.length - a.text.length);
+}
+function claimFieldNames(c: Claims, field: string | undefined | null) {
+  for (const piece of fieldPieces(field)) {
+    const body = escapeRegExp(piece.text);
+    if (piece.script === "cjk") { c.each(body, "gu", "name"); continue; }
+    if (piece.script === "cased") {
+      const short = piece.text.length <= 2, common = short || COMMON_EN.has(piece.text.toLowerCase());
+      c.each(String.raw`(?<!\p{L})${body}(?=$|\P{L}|${PIECE_TAIL})`, short ? "gu" : "giu", "name", (m) => {
+        if (!common) return true;
+        const at = m.index ?? 0, end = at + m[0].length, view = c.view;
+        if (COMMON_BEFORE.test(view.slice(Math.max(0, at - 24), at)) || LATIN_AFTER.test(view.slice(end, end + 12))) return true;
+        // 영어 낱말 · 숫자와 빈칸만 두고 이어지면 낱말이다(May 5 · Will you · in 30 min · So 2 seats)
+        // 바로 앞 · 뒤 낱말이 이미 가린 같은 이름 조각이면 이름의 한 조각이다(Nguyễn Văn An 의 An)
+        if (new RegExp(`${BLOCK}[ \t]+$`, "u").test(view.slice(Math.max(0, at - 4), at)) || new RegExp(`^[ \t]+${BLOCK}`, "u").test(view.slice(end, end + 4))) return true;
+        return !(/[\p{Script=Latin}\d][ \t]+$/u.test(view.slice(Math.max(0, at - 30), at)) || /^[ \t]+[\p{Script=Latin}\d]/u.test(view.slice(end, end + 4)));
+      });
+      continue;
+    }
+    // 한글
+    if (piece.from === "surname") { c.each(String.raw`(?<![가-힣])${body}(?=[ \t]?(?:씨|님|고객|${alt(NAME_TITLE_WORDS)}))`, "gu", "name"); continue; }
+    // 한 글자 조각(박 · 김씨의 김)은 이름 자리에서만 — 씨 · 님 · 직함 · 조사 앞, 띄운 이름 말(드림 · 엄마 · 이름으로 · 번호) 앞, 줄 끝 · 홀로, 자기 소개 · 끝인사 뒤
+    //   (1박 2일 · 김 두 봉지 · 박 터지게는 그대로)
+    if (piece.text.length === 1) {
+      c.each(String.raw`(?<![\p{L}\d])${body}(?=[ \t]?(?:씨|님|${alt(NAME_TITLE_WORDS)})|${PIECE_TAIL}|[ \t]+(?:${alt(SINGLE_NEXT)}|${BLOCK})|[ \t.!~,]*(?:$|\n)|[ \t]+[\p{Script=Latin}]|[ \t]?[,，/])`, "gu", "name", (m) => {
+        const at = m.index ?? 0, view = c.view, after = view.slice(at + 1, at + 4);
+        // 뒤가 영문 낱말 · 쉼표뿐이면 앞이 이름 자리(이름표 · 자기 소개 · 끝인사)일 때만
+        if (!/^(?:[ \t]+\p{Script=Latin}|[ \t]?[,，/](?![ \t.!~,]*(?:$|\n)))/u.test(after)) return true;
+        return COMMON_BEFORE.test(view.slice(Math.max(0, at - 24), at)) || /(?:[Ii]t'?s|[Bb]est,|[Tt]hanks,?|[Rr]egards,|-)\s?$/u.test(view.slice(Math.max(0, at - 12), at));
+      });
+      continue;
+    }
+    const common = COMMON_KO.has(piece.text);
+    c.each(String.raw`(?<!\p{L})${body}(?=$|\P{L}|${PIECE_TAIL})`, "gu", "name", (m) => {
+      if (!common) return true;
+      const at = m.index ?? 0, end = at + m[0].length, view = c.view;
+      return COMMON_KO_AFTER.test(view.slice(end, end + 12)) || COMMON_BEFORE.test(view.slice(Math.max(0, at - 24), at));
+    });
+  }
+}
+/** 전화 칸 · 메일 칸 — 같은 값이면 줄 전체를 가린다(구분 글자 무관) */
+function claimFieldMail(c: Claims, email: string | undefined | null) {
+  const mail = normalizeText(email ?? "").trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/u.test(mail)) return;
+  c.each(String.raw`(?<![A-Za-z0-9._%+-])${escapeRegExp(mail)}(?![A-Za-z0-9-])`, "giu", "mail");
+}
+function claimFieldPhone(c: Claims, phone: string | undefined | null) {
+  const digits = shadowText(normalizeText(phone ?? ""), true).replace(/\D/g, "");
+  if (digits.length < 7) return;
+  const variants = new Set([digits]);
+  if (digits.startsWith("0")) variants.add(`82${digits.slice(1)}`);
+  if (digits.length >= 10) variants.add(digits.slice(-8));
+  for (const value of [...variants].sort((a, b) => b.length - a.length)) c.each(String.raw`(?<![\d+])${value.startsWith("82") ? String.raw`\+?[ \t]?` : ""}${value.split("").join(String.raw`[^\d\p{L}\n]{0,3}`)}(?!\d)`, "gu", "number");
+}
 function claimNames(c: Claims, field: string | undefined) {
   const { full, given } = nameParts(field);
   for (const name of full.sort((a, b) => b.length - a.length)) {
     if (/^[가-힣]+$/.test(name)) {
       // 세 글자 넘는 이름은 어디서든(붙여 쓰거나 한 자씩 띄워도 — 안녕하세요박민수입니다 · 박 민 수) · 두 글자 이름은 '입니다 · 씨' 같은 뒷말이나 '저는' 같은 앞말이 있을 때만
-      if (name.length >= 3) c.each([...name].join(String.raw`\s?`), "gu", "name");
+      if (name.length >= 3) c.each([...name].join(String.raw`(?:\s?|[\-.,/*_·]{1,2})`), "gu", "name");
       else { c.each(`(?<![가-힣])${name}${NAME_AFTER}`, "gu", "name"); c.each(`${NAME_INTRO}${name}`, "giu", "name"); }
     } else if (/\s/.test(name)) c.each(String.raw`(?<![A-Za-z])${name.split(/\s+/).map(escapeRegExp).join(String.raw`[\s\-.]+`)}(?![A-Za-z])`, "giu", "name");
     else if (/^[A-Za-z]{3,}$/.test(name)) {
@@ -1230,6 +1429,8 @@ function claimNames(c: Claims, field: string | undefined) {
       c.each(String.raw`${NAME_INTRO_EN}${escapeRegExp(name)}(?![A-Za-z])`, "gu", "name");
     }
   }
+  // 이름 칸 조각은 문맥 없이 낱말 경계에서 모두(여러 조각을 이은 꼴 · 한 자씩 띄운 꼴은 위에서 먼저)
+  claimFieldNames(c, field);
   for (const name of given) {
     c.each(`(?<![가-힣])${name}${NAME_AFTER}`, "gu", "name");
     c.each(`${NAME_INTRO}${name}`, "giu", "name");
@@ -1252,7 +1453,7 @@ function splitName(token: string, tails: ReadonlySet<string>, allowTwo = false):
   for (const n of [3, 4, 2]) {
     if (n > token.length || !tails.has(token.slice(n))) continue;
     const name = token.slice(0, n);
-    if (PREDICATE_END.test(token) && (token.slice(n) === "요" || token.slice(n) === "")) continue;
+    if (predicateWord(token, token.slice(n))) continue;
     if (n === 2 ? allowTwo && nameShape(name) && !NOT_NAME_WORD.test(name) && !NAME_LAST_NOT.has(name[1]) && josaFits(name[1], token.slice(2) || "이에요") : personName(name) && (!/^(?:으로|로)/.test(token.slice(n)) || josaFits(name[n - 1], token.slice(n).startsWith("으") ? "으로" : "로"))) return n;
   }
   return 0;
@@ -1343,7 +1544,7 @@ function claimWeakLabeledNames(c: Claims) {
       const name = token.slice(0, n), tail = token.slice(n);
       if (n > token.length || !personName(name) || !NAME_TAIL_RUN.test(tail)) continue;
       const after = view.slice(at + token.length);
-      if ((tail === "요" || tail === "") && PREDICATE_END.test(token)) continue;
+      if (predicateWord(token, tail)) continue;
       void after;
       if (!nameEvidence(c.text, at + token.length, tail)) continue;
       c.claim(at, at + n, "name");
@@ -1381,13 +1582,13 @@ function pickName(word: string, evidence: (rest: string) => boolean, allowTwo: b
   if (!n) return 0;
   const name = word.slice(0, n), tail = word.slice(n);
   // 술어 끝(오시나요의 '오시나' + '요')은 이름이 아니다
-  if ((tail === "요" || tail === "") && PREDICATE_END.test(word)) return 0;
+  if (predicateWord(word, tail)) return 0;
   // 이름 모양 한 곳(nameShape). 센 이름표 + ':' 같은 뚜렷한 근거(loose)면 세 글자 넘는 이름은 성만 맞아도 받는다(표에 없는 글자의 이름)
   if (nameShape(name)) return n;
   return loose && n >= 3 && (SURNAMES.has(name[0]) || COMPOUND_SURNAMES.has(name.slice(0, 2))) && !NOT_NAME_WORD.test(name) ? n : 0;
 }
 function pickNameLength(word: string, evidence: (rest: string) => boolean, allowTwo: boolean): number {
-  if (word.length < 2 || JOSA_RUN.test(word) || NOT_NAME_WORD.test(word) || NOT_NAME.some((item) => word.startsWith(item.trim()))) return 0;
+  if (word.length < 2 || JOSA_RUN.test(word) || NOT_NAME_WORD.test(word) || NEGATIVE_AN.test(word) || NOT_NAME.some((item) => !item.endsWith(" ") && word.startsWith(item))) return 0;
   const valid = (n: number) => n <= word.length && NAME_TAIL_RUN.test(word.slice(n));
   // 두 글자 이름도 성으로 시작해야 한다(약속 G4 — 초코 · 계신 · 있나는 이름이 아니다)
   const two = () => (allowTwo && SURNAMES.has(word[0]) && valid(2) && evidence(word.slice(2)) ? 2 : 0);
@@ -1435,7 +1636,7 @@ function claimLabeledNames(c: Claims) {
       const m = pickNameLength(word, evidenceAt(at + word.length), false);
       const name = word.slice(0, m), tail = word.slice(m);
       const surname = SURNAMES.has(name[0]) || COMPOUND_SURNAMES.has(name.slice(0, 2));
-      if (m >= 3 && surname && !NOT_NAME_WORD.test(name) && !((tail === "요" || tail === "") && PREDICATE_END.test(word)) && nameEvidence(c.text, at + word.length, tail) && !PRODUCT_AFTER.test(c.text.slice(at + word.length))) n = m;
+      if (m >= 3 && surname && !NOT_NAME_WORD.test(name) && !predicateWord(word, tail) && nameEvidence(c.text, at + word.length, tail) && !PRODUCT_AFTER.test(c.text.slice(at + word.length))) n = m;
     }
     if (n) c.claim(at, at + n, "name");
   }
@@ -1507,9 +1708,12 @@ function claimLooseNames(c: Claims) {
 }
 
 /* ---------------- 4층 쓰임 ---------------- */
-function claimAll(text: string, options: { name?: string; strict: boolean }): Claims {
+function claimAll(text: string, options: { name?: string; phone?: string | null; email?: string | null; strict: boolean }): Claims {
   const c = new Claims(text, shadowText(text, options.strict), options.strict);
+  // 손님이 칸에 적은 메일 · 전화는 정해진 값 — 다른 규칙보다 먼저 줄 전체를 차지한다(뒷번호 9876-5432 의 앞 조각만 가려지지 않게)
+  claimFieldMail(c, options.email);
   claimLinks(c);
+  claimFieldPhone(c, options.phone);
   claimPlates(c);
   // 번지 · 도로명은 값보다 먼저 — '을지로3가 12-3'의 12-3 은 날짜가 아니다(뒤에 단위 · 숫자가 오면 주소가 아니라서 값을 빼앗지 않는다)
   claimStreets(c);
@@ -1527,13 +1731,14 @@ function claimAll(text: string, options: { name?: string; strict: boolean }): Cl
 const TAG: Record<Exclude<Kind, "keep">, string> = { mail: "[메일]", link: "[링크]", id: "[아이디]", search: "[아이디]", number: "[번호]", local: "[번호]", address: "[주소]", plate: "[차량번호]", secret: "[가림]", name: "[이름]" };
 export type MaskResult = { text: string; hits: number };
 /** AI 에 보내기 전 문의 글 가리기 — 이름 · 연락처 칸은 아예 보내지 않고(lib/cs-reply/server.ts), 글 속에 손님이 적은 것을 가린다 */
-export function maskInquiry(message: string, name?: string, limit = 2000): MaskResult {
+export function maskInquiry(message: string, field?: string | null | MaskFields, limit = 2000): MaskResult {
   const text = normalizeText(message);
-  const spans = claimAll(text, { name, strict: false }).spans.filter((span) => span.kind !== "keep").sort((a, b) => a.start - b.start);
+  const fields: MaskFields = typeof field === "object" && field !== null ? field : { name: field };
+  const spans = claimAll(text, { name: fields.name ?? undefined, phone: fields.phone, email: fields.email, strict: false }).spans.filter((span) => span.kind !== "keep").sort((a, b) => a.start - b.start);
   let out = "", at = 0;
   for (const span of spans) { out += text.slice(at, span.start) + TAG[span.kind as Exclude<Kind, "keep">]; at = span.end; }
   out += text.slice(at);
-  return { text: out.slice(0, limit).trim(), hits: spans.length };
+  return { text: cutChars(out, limit).trim(), hits: spans.length };
 }
 
 /* ---- 초안 검사가 쓰는 연락처 열쇠 ---- */
@@ -1684,7 +1889,34 @@ export function foreignContacts(draft: string, facts: string): string[] {
   // 이미 연락처 열쇠로 판정한 구간은 비우고 이끄는 말을 본다(한 구간은 한 판정)
   let rest = normalizeText(draft);
   for (const token of draftTokens) rest = rest.split(token.hit).join(JUDGED);
-  return [...foreign, ...leadTargets(rest, allowedWords)];
+  return [...foreign, ...leadTargets(rest, allowedWords), ...platformMeans(rest, allowedWords, compactTerm(facts))];
+}
+
+/*
+ * 근거에 없는 연락 · 판매 플랫폼(약속 D2 · 대조 6차 12) — 표 한 곳(data/cs-reply/contact-platforms.json)의 플랫폼을 초안이 수단으로 쓰면
+ *   (○○으로 연락 · ○○에서 구매 · ○○ 아이디 · ○○ DM) 근거 · 손님 글에 그 플랫폼(이름 · 주소)이 있어야 한다.
+ *   strict 이름은 같은 마디의 연락 · 판매 말과 함께면, loose 이름(라인 · 당근 · 밴드 — 흔한 낱말과 같은 글자)은 메신저 말이 바로 붙거나 '(으)로 연락 · 문의'일 때만.
+ */
+const PLATFORM_ROWS = contactPlatforms.platforms.map((row) => ({ code: row.code, strict: row.strict, loose: row.loose, names: [...row.strict, ...row.loose].map(compactTerm) }));
+const MESSENGER_HEAD = alt(contactPlatforms.messengerHeads);
+const MEANS_VERB = alt(contactPlatforms.meansVerbs);
+const PLATFORM_EDGE = String.raw`(?<![가-힣A-Za-z0-9])`;
+const PLATFORM_SLOT = String.raw`(?:에서는|에서도|에서|으로는|으로도|으로|로는|로도|로|에|을\s?통해|를\s?통해|의)?`;
+const PLATFORM_STRICT = new RegExp(String.raw`${PLATFORM_EDGE}(${labelSource(PLATFORM_ROWS.flatMap((row) => row.strict))})(?![A-Za-z0-9])${PLATFORM_SLOT}(?=\s?(?:${MESSENGER_HEAD})(?![가-힣])|[^.!?\n]{0,20}?(?:${MEANS_VERB}))`, "giu");
+const PLATFORM_LOOSE = new RegExp(String.raw`${PLATFORM_EDGE}(${labelSource(PLATFORM_ROWS.flatMap((row) => row.loose))})(?:\s?(?:${MESSENGER_HEAD})(?![가-힣])|(?:으로|로)\s?(?:${alt(contactPlatforms.loosePlace)}))`, "giu");
+function platformMeans(text: string, allowed: LeadAllowed, factsCompact: string): string[] {
+  const out: string[] = [];
+  for (const pattern of [PLATFORM_STRICT, PLATFORM_LOOSE]) {
+    for (const m of text.matchAll(pattern)) {
+      const name = compactTerm(m[1]);
+      const row = PLATFORM_ROWS.find((item) => item.names.includes(name));
+      if (!row || allowed.has(PLATFORM_KEY(row.code)) || row.names.some((alias) => factsCompact.includes(alias) && !(alias.length <= 2 && row.loose.map(compactTerm).includes(alias)))) continue;
+      // 뒤에서 아니라고 하면(텔레그램으로는 연락드리지 않아요) 수단이 아니다
+      if (/^[^.!?\n]{0,24}?(?:않|안\s?(?:해|하|받)|없|어려|못\s?(?:해|하|드)|불가|안\s?돼|안\s?됩)/u.test(text.slice((m.index ?? 0) + m[0].length))) continue;
+      out.push(m[1]);
+    }
+  }
+  return out;
 }
 
 /*
@@ -1836,6 +2068,9 @@ function platformForeign(word: string, allowed: LeadAllowed): boolean {
 const JUDGED = "§판정§";
 /** 판정 자리표가 든 낱말이면 자리표 뒤에 붙은 꼬리(없으면 "") — 아니면 null */
 const judgedWord = (word: string) => (word.includes(JUDGED) ? word.slice(word.lastIndexOf(JUDGED) + JUDGED.length) : null);
+const LEAD_QUOTE_BACK = 80;
+/** 송금 말 앞의 때 · 정도 말 — 받는 곳 자리가 아니다 */
+const TRANSFER_FILLER = new Set(["먼저", "미리", "바로", "지금", "꼭", "우선", "일단", "선", "곧바로", "즉시", "오늘", "내일", "오늘까지", "내일까지", "전액", "금액", "예약금", "예약금을", "금액을", "돈을", "돈"]);
 function leadTargets(text: string, allowed: LeadAllowed): string[] {
   const foreign: string[] = [];
   const known = (word: string) => { const bare = unquote(word); const [, stem] = stripLeadJosa(word); return judgedWord(word) !== null || leadCommon(word) || allowed.has(compactTerm(bare)) || allowed.has(compactTerm(stem)) || LEAD_NUMBERISH.test(stem) || /^[\d\-./:~,]+$/u.test(stem) || !stem; };
@@ -1852,6 +2087,8 @@ function leadTargets(text: string, allowed: LeadAllowed): string[] {
       const out: string[] = [];
       let quoted = false;
       for (let i = end; i >= 0 && (out.length < limit || quoted); i--) {
+        // 여는 따옴표 없이 닫는 따옴표만 있으면 80자까지만 거슬러 간다(되풀이 글에서 길이의 제곱으로 늘지 않게, 대조 6차 5)
+        if (quoted && starts[end] - starts[i] > LEAD_QUOTE_BACK) break;
         const word = words[i];
         if (!quoted && isQuoteClose(word) && !isQuoteOpen(word)) quoted = true;
         else if (quoted && isQuoteOpen(word)) { out.unshift(word); quoted = false; continue; }
@@ -1880,9 +2117,10 @@ function leadTargets(text: string, allowed: LeadAllowed): string[] {
     for (const hit of redirect) foreign.push(...targetForeign(before(hit), allowed));
     for (const hit of transfer) {
       // 받는 곳 자리(이블뱅크로 · 박사기 앞으로 · 김사기 님께 · 이블페이에) — 앞쪽은 받는 곳 조사로 끝난 낱말까지의 이름 덩어리, 주제 · 목적어(예약금은)에서 멈춘다
-      const window = before(hit, 3, true);
+      // 받는 곳 자리와 송금 말 사이의 금액 · 때 말(5만원 먼저 · 미리)은 건너뛴다(대조 6차 2: '박사기 앞으로 5만원 먼저 송금')
+      const window = before(hit, 5, true);
       let last = window.length - 1;
-      while (last >= 0 && LEAD_NUMBERISH.test(stripLeadJosa(window[last])[1])) last--;
+      while (last >= 0 && (LEAD_NUMBERISH.test(stripLeadJosa(window[last])[1]) || TRANSFER_FILLER.has(unquote(window[last])) || /^\d[\d,.]*\s?(?:천|만|억)?\s?원(?:을|를|만|씩)?$/u.test(unquote(window[last])))) last--;
       // 조사 없이 붙은 이름씨(마포케이크모임 가입 · 회원가입)도 받는 곳 자리다(에가 빠진 꼴)
       const bare = /^(?:가입|접속)/u.test(hit.word) && last >= 0 && stripLeadJosa(unquote(window[last]))[1] === unquote(window[last]);
       if (last >= 0 && (bare || RECIPIENT_END.test(unquote(window[last])) || RECIPIENT_WORD.has(unquote(window[last])))) foreign.push(...targetForeign(window.slice(0, last + 1), allowed));

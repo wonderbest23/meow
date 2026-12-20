@@ -175,7 +175,7 @@ async function main() {
     assert.equal(customerText(ROUND8_FLOWER), ROUND8_FLOWER, "손님 말 없이는 그대로");
     assert.ok(!talkBubbles(ROUND10_FULL, undefined).join("\n").includes(SKIP), "화면 말풍선에도 건너뛰기 한 줄 없음");
     const engine = readFileSync(new URL("../lib/talk/engine.ts", import.meta.url), "utf8");
-    assert.match(engine, /customerText\(final, \{ now: context\.now\?\.\(\), message: input\.message \}\)/, "엔진은 손님 말과 함께 거른다");
+    assert.match(engine, /customerText\(final, \{ now: context\.now\?\.\(\), message: input\.message(?:, listTitles: false)? \}\)/, "엔진은 손님 말과 함께 거른다"); // 2026-12-20: 엔진은 목록 이름 줄 나누기를 모든 문장 거름 뒤에 따로 해(listTitles: false) — 손님 말 · 오늘을 넘기는 것은 그대로
     assert.match(start, /If their message asks something/, "지침 biz-start: 물은 말이면 답 먼저");
     assert.match(start, /answer it first/, "지침 biz-start: 답 먼저");
   });
