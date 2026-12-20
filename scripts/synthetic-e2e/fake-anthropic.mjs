@@ -72,6 +72,11 @@ globalThis.fetch = async (input, init) => {
       : { b_no: no, b_stt: "폐업자", b_stt_cd: "03", tax_type: "부가가치세 간이과세자", tax_type_cd: "02", end_dt: "20240301" });
     return new Response(JSON.stringify({ status_code: "OK", request_cnt: data.length, match_cnt: data.length, data }), { headers: { "content-type": "application/json" } });
   }
+  // 네이버 톡톡 보내기(lib/cs-talktalk/send.ts) — 미리보기에서는 바깥에 나가지 않는다: 키가 ct_bad 로 시작하면 '키가 틀림'(01), 그 밖에는 보냄(00)
+  if (url.startsWith("https://gw.talk.naver.com/")) {
+    const ok = !(new Headers(init?.headers).get("authorization") ?? "").startsWith("ct_bad");
+    return new Response(JSON.stringify(ok ? { success: true, resultCode: "00" } : { success: false, resultCode: "01", resultMessage: "invalid authorization" }), { headers: { "content-type": "application/json" } });
+  }
   if (!url.startsWith("https://api.anthropic.com/")) return real(input, init);
   let body = {}; try { body = JSON.parse(init?.body ?? "{}"); } catch {}
   let schema = body.output_config?.format?.schema;
