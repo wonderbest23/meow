@@ -477,11 +477,12 @@ function arithmeticHolds(expression: string): boolean {
 /** 주문 · 예약 · 운송장 · 상품 번호 이름표와 그 값(가리기가 남긴다 — 사람에게 닿는 번호가 아니다) */
 const ORDER_LABEL = String.raw`(?:(?:주문|상품|제품|모델|예약|예매|송장|운송장|접수|품목|등기|배송|티켓|거래|승인)\s?(?:번호|코드|넘버|no\.?)|품번|모델명|바코드|운송장|송장)`;
 /** 영문 앞글자가 붙은 번호(ORD-2026-1222-9 · A-2026-1222-3 · R20261222-5) */
+/** 전화번호 앞에 붙여 쓰는 영문 앞글자(HP010- · T.010 · TEL · CP · M · KT · SKT · LG) */
+const PHONE_PREFIX = /^(?:hp|h|p|t|tel|cp|m|mob|ph|phone|kt|skt|sk|lg|lgu)$/iu;
 const ORDER_PREFIXED = /(?<![A-Za-z\d])[A-Za-z]{1,4}-?\d[\dA-Za-z]*(?:-\d[\dA-Za-z]*)*(?![A-Za-z\d])/gu;
 /** 주문 · 예약 말(어느 꼴이든) */
 const ORDER_WORD = /(?:주문|예약|예매|접수|배송|송장|운송장|결제|구매|택배)/u;
-/** 이름표 + 주문 · 예약 번호 값 — 값의 무리는 줄표 · 빈칸으로 잇되 줄을 넘지 않는다(줄바꿈 뒤 번호 · 이름은 다른 줄이다 · 대조 11차 1) */
-const ORDER_NUMBER = new RegExp(String.raw`${ORDER_LABEL}\s?(?:은|는|이|가|:|：|-)?\s?(#?[A-Za-z]{0,4}[-#]?\d[A-Za-z\d]*(?:[-\t ]\d{2,}[A-Za-z\d]*)*)(?![A-Za-z\d])`, "giud");
+const ORDER_NUMBER = new RegExp(String.raw`${ORDER_LABEL}\s?(?:은|는|이|가|:|：|-)?\s?(#?[A-Za-z]{0,4}[-#]?\d[A-Za-z\d]*(?:[-\s]\d{2,}[A-Za-z\d]*)*)(?![A-Za-z\d])`, "giud");
 /** '번 · 호'가 붙은 일곱 자리 넘는 수는 값이 아니라 번호다(1588-9999번 · 110123456789번 계좌) */
 const idCounted = (hit: string) => /(?:번|호실|호)$/.test(hit.trim()) && hit.replace(/\D/g, "").length >= 7;
 
@@ -517,29 +518,10 @@ function claimValues(c: Claims): number {
     // 주문 · 예약 · 운송장 · 상품 번호의 모든 모양(약속 G1) — 이름표 + 조사(가 · 이 · 은 · 는) · ':' · 줄표 · '#' · 글자 머리(R-2026… · #A123…) · 줄표 · 빈칸으로 나눈 무리.
     //   전화번호 모양(010… · 다 읽은 번호)은 이름표가 붙어도 번호다(가린다). 초안 검사는 가린 손님 글에 남은 이 번호만 되받게 둔다(약속 D4)
     // 같은 마디에 주문 · 예약 말(앞뒤 어디든: 주문했어요 · 예약했는데 · 주문건)이 있고 영문 앞글자가 붙은 번호(ORD- · A- · R20261222-5)도 주문 번호다
-    // 영문 앞글자가 붙어도 숫자에 전화번호가 들었으면(Kim010-5512-8843 · call010-… · FAX02-… · A-15881234 · Kim821055128843 · Kim010-5512-8843-1) 앞글자까지 통째로 번호다 —
-    //   값 규칙 차례에 번호로 차지해 둔다. 앞글자를 비워 두면 뒤 규칙(아이디 · 이름)이 옆 낱말과 이어 읽어 그 낱말을 놓친다(인스타 dalbit_fan A-15881234 · 대조 11차 2)
-    //   아이디 속(@cake15881234shop · evil_shop18997720)은 아이디 규칙에 둔다. 번호 뒤에 이어 적은 숫자 무리(-1833 1736)는 번호 덩어리 규칙대로 함께 차지한다
-    //   (앞만 차지하면 남은 무리가 홀로 남아 드러난다)
-    count += c.each(ORDER_PREFIXED.source, ORDER_PREFIXED.flags, "number", (m) => {
-      const at = phoneStart(m[0]), end = m.index + m[0].length;
-      if (at < 0 || /[@_.]/u.test(c.view.charAt(m.index - 1)) || /[@_]/u.test(c.view.charAt(end))) return null;
-      // 덩어리가 읽은 글 끝에 닿으면 더 넓혀 다시 읽는다(무리를 중간에서 자르지 않는다 — 대조 11차 고침의 견줌: 끝 조각 107 · 98 이 드러났다)
-      let reach = end + 40, cluster = numberClusters(c.view.slice(m.index + at, reach))[0];
-      //   덩어리 끝 뒤에 이음 글자(빈칸 · 줄표 · 점)만 남고 잘렸을 수도 있으니 끝 16자 안에 닿아도 넓힌다
-      while (cluster && cluster.start === 0 && m.index + at + cluster.end >= reach - 16 && reach < c.view.length) {
-        reach = Math.min(c.view.length, reach + (reach - m.index));
-        cluster = numberClusters(c.view.slice(m.index + at, reach))[0];
-      }
-      return { start: m.index, end: Math.max(end, cluster && cluster.start === 0 ? m.index + at + cluster.end : end) };
-    });
     count += c.each(ORDER_PREFIXED.source, ORDER_PREFIXED.flags, "keep", (m) => {
       const digits = m[0].replace(/\D/g, "");
-      // 은행 앞글자(KB · NH · IBK · SC)나 계좌 이름표 바로 뒤 번호는 계좌다(예약했어요 계좌 KB12345678901234 · 대조 11차 3)
-      if (BANK_NAME.test(m[0].replace(/[\d-].*$/u, "")) || ACCOUNT_LABEL.test(c.text.slice(Math.max(0, m.index - 14), m.index))) return null;
-      // 숫자가 다 읽은 전화번호 꼴(010-5512-8843 · 02-123-4567 · 1588-1234)이면 앞글자(Kim · call · FAX · ORD · HP)와 상관없이 주문 번호가 아니라 번호다 —
-      //   이름표 길(ORDER_NUMBER, 약속 G1 '전화번호 모양은 이름표가 붙어도 번호')과 한 규칙(대조 10차 권함 1 · 2). 짧은 01 숫자(R0191234)는 전화 꼴이 아니라 주문 번호로 둔다(대조 9차 권함 9)
-      if (digits.length < 5 || phoneStart(m[0]) >= 0) return null;
+      // 전화 앞글자(HP · T · TEL · CP · M · 통신사)가 붙은 휴대폰 · 전화 꼴은 주문 번호가 아니라 번호다(대조 8차 권함 8) — 다른 앞글자(ORD- · R · A-)는 01 로 시작해도 주문 번호(대조 9차 권함 9)
+      if (digits.length < 5 || (PHONE_PREFIX.test(m[0].replace(/[\d-].*$/u, "")) && (COMPLETE_PHONE.test(digits) || /^01[016789]\d{7,8}$/.test(digits)))) return null;
       const clauseStart = Math.max(c.text.lastIndexOf("\n", m.index), ...[".", "!", "?"].map((mark) => c.text.lastIndexOf(mark, m.index - 1)));
       const nextStop = c.text.slice(m.index + m[0].length).search(/[\n.!?]/);
       const clause = c.text.slice(clauseStart + 1, nextStop < 0 ? undefined : m.index + m[0].length + nextStop);
@@ -548,14 +530,9 @@ function claimValues(c: Claims): number {
     count += c.each(ORDER_NUMBER.source, ORDER_NUMBER.flags, "keep", (m) => {
       const at = m.indices?.[1];
       if (!at) return null;
-      // 빈칸으로 나눈 무리 가운데 전화번호가 시작하는 무리 앞에서 끊는다(주문번호 A-15881234 010-5512-8843 · 0123 4567 010-5512-8843 — 대조 11차 1).
-      //   첫 무리부터 전화면 통째로 번호다(약속 G1)
-      const phone = phoneStart(m[1]);
-      const cut = phone < 0 ? m[1].length : m[1].lastIndexOf(" ", phone);
-      const value = cut < 0 ? "" : m[1].slice(0, cut).replace(/[ \t-]+$/u, "");
-      const digits = value.replace(/\D/g, "");
-      if (!value || digits.length < 5 || /^01[016789]/.test(digits)) return null;
-      return { start: at[0], end: at[0] + value.length };
+      const digits = m[1].replace(/\D/g, "");
+      if (digits.length < 5 || COMPLETE_PHONE.test(digits) || /^01[016789]/.test(digits)) return null;
+      return { start: at[0], end: at[1] };
     });
     keep(String.raw`${START}20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])${NOT_BEFORE_NUMBER}`);
   }
@@ -1093,27 +1070,6 @@ function readSep(view: string, at: number, newline = false): number {
 }
 /** 다 읽은 전화번호(010-1234-5678 · 02-123-4567 · 031-123-4567 · 070-1234-5678 · 1588-1234) — 그 뒤에 붙은 조각(/2호 · /3개 · , 010-…)은 다른 덩어리다 */
 const COMPLETE_PHONE = /^(?:01[016789]\d{7,8}|02\d{7,8}|0[3-6][1-5]\d{7,8}|070\d{8}|050\d{8,9}|1[568]\d{6})$/;
-/** 숫자열이 다 읽은 전화번호 꼴인가 — 국내 번호(COMPLETE_PHONE) · 휴대폰 · 080 · 나라 번호 82 를 0 으로 바꾼 꼴(821055128843 · 8201055128843) */
-function phoneShaped(digits: string): boolean {
-  if (COMPLETE_PHONE.test(digits) || /^01[016789]\d{7,8}$/.test(digits) || /^080\d{7}$/.test(digits)) return true;
-  if (/^820/.test(digits)) return phoneShaped(digits.slice(2));
-  return /^82[1-9]/.test(digits) && phoneShaped(`0${digits.slice(2)}`);
-}
-/**
- * 값 안에 전화번호가 들었으면 그 첫 숫자 자리(없으면 -1) — 숫자 조각(줄표 · 빈칸 · 글자로 나뉜 숫자)을 어느 조각에서 시작해 이어 붙여도 전화 꼴이면 전화다.
- *   주문 번호 길(영문 앞글자 · 이름표)이 번호를 남기기 전에 본다: Kim010-5512-8843-1 · A-15881234 010-5512-8843 · R-12 010 5512 8843 (대조 11차 1 · 3)
- */
-function phoneStart(value: string): number {
-  const runs = [...value.matchAll(/\d+/gu)];
-  for (let from = 0; from < runs.length; from++) {
-    let digits = "";
-    for (let to = from; to < runs.length && digits.length <= 13; to++) {
-      digits += runs[to][0];
-      if (phoneShaped(digits)) return runs[from].index ?? 0;
-    }
-  }
-  return -1;
-}
 function numberClusters(view: string): Cluster[] {
   const out: Cluster[] = [];
   for (let i = 0; i < view.length;) {
@@ -1438,12 +1394,6 @@ function fieldPieces(field: string | undefined | null): FieldPiece[] {
     pieces.set(m[0].toLowerCase(), { text: m[0], script: "cased", from: "field" });
     const joined = m[0].replace(/[-'’]/g, "");
     pieces.set(joined.toLowerCase(), { text: joined, script: "cased", from: "field" });
-  }
-  // 띄어 쓴 라틴 이름(Kim Jiwoo · Nguyen Van An)은 붙여 쓴 꼴(KimJiwoo · NguyenVan · VanAn · NguyenVanAn)도 조각이다(대조 11차 3)
-  for (const m of normalizeText(field ?? "").matchAll(/[^\P{L}\p{Script=Hangul}\p{Script=Han}]+(?:[ \t]+[^\P{L}\p{Script=Hangul}\p{Script=Han}]+)+/gu)) {
-    const words = m[0].split(/[ \t]+/u);
-    const joined = [words.join(""), ...words.slice(1).map((word, i) => words[i] + word)];
-    for (const text of joined) if (!pieces.has(text.toLowerCase())) pieces.set(text.toLowerCase(), { text, script: "cased", from: "field" });
   }
   const put = (piece: FieldPiece) => { const key = piece.script === "cased" ? piece.text.toLowerCase() : piece.text; if (!pieces.has(key) || pieces.get(key)?.from !== "field") pieces.set(key, piece); };
   runs.forEach((run, i) => {
