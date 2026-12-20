@@ -201,7 +201,8 @@ async function main() {
     assert.equal((shared.body as typeof view).sharing.audience, "by_level");
     assert.equal((await api.saveConnectionSharing(id, "naver", { audience: "everyone" }, deps)).status, 400);
     assert.equal((await store.read("other")).sharing.naver, undefined, "남의 표는 그대로");
-    const list = await api.readConnectionSettingsList(id, deps);
+    // 목록은 연결한 서비스만(2026-12-20 · scripts/rule-final-ui-pass.test.ts U3) — 네이버를 연결한 계정으로 같은 값을 본다
+    const list = await api.readConnectionSettingsList(id, { ...deps, connectedIds: async () => new Set(["naver"]) });
     assert.ok("items" in list.body && list.body.items.find((item) => item.id === "naver")!.changed === 1);
     for (const file of ["app/api/agent/connections/[id]/permissions/route.ts", "app/api/agent/sharing/connections/[source]/route.ts"]) assert.match(read(file), /crossSiteBlocked\(request\)/, `${file} 다른 사이트 요청 막음`);
   });
