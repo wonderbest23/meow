@@ -61,6 +61,14 @@ export function parseStartupProfile(value: unknown): StartupProfile {
   if (Array.isArray(raw.traits)) { const traits = MATCH_TRAITS.filter((trait) => (raw.traits as unknown[]).includes(trait)); if (traits.length) out.traits = traits; }
   return out;
 }
+/*
+ * 서버에 적어 두는 조건은 사업 조건뿐(지역 · 창업 단계 · 업종 · 사업자 형태 · 소상공인) — 사람 조건(나이 · 청년 · 여성 · 장애인 같은 해당 사항)은 그 차례에만 쓰고 저장하지 않는다.
+ * 장애 여부 같은 민감한 정보를 서버에 두지 않게(개인정보 처리방침은 건강 정보를 넣지 말라고 한다 — lib/platform-legal/domain.ts). 저장 길(plan-server-store.ts saveSupportProfile)과 도구(talk.ts)가 같이 쓴다.
+ */
+export function savedConditions(profile: StartupProfile): StartupProfile {
+  const { stage, region, industry, entity, small } = parseStartupProfile(profile);
+  return { ...(stage ? { stage } : {}), ...(region ? { region } : {}), ...(industry ? { industry } : {}), ...(entity ? { entity } : {}), ...(small ? { small } : {}) };
+}
 export function profileIsEmpty(profile: StartupProfile): boolean {
   return !profile.stage && !profile.region && profile.age === undefined && !profile.industry && !profile.entity && !profile.small && !(profile.traits?.length);
 }
