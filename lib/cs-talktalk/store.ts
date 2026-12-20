@@ -32,9 +32,12 @@ export type TalkThread = {
   sentAt: string | null; sentEdited: boolean | null;
   rev: number; createdAt: string; updatedAt: string;
 };
-/** echoed: 출처 없는 echo 로 맞춘 줄(한 줄에 echo 는 하나 — events.ts) */
-export type TalkMessage = { id: string; threadId: string; seq: number; dir: MessageDir; text: string; aiOk: boolean; state: MessageState; sendId: string | null; echoed: boolean; createdAt: string };
-export type NewMessage = { dir: MessageDir; text: string; aiOk: boolean; state?: MessageState; sendId?: string | null };
+/**
+ * echoed: 출처 없는 echo 로 맞춘 줄(한 줄에 echo 는 하나 — events.ts).
+ * sensitive: 받은 글 전체(자르기 전)가 민감했다 — 저장된 글은 1,000자로 잘려 있어 초안은 이 표시로 건너뛴다(대조 4차 1).
+ */
+export type TalkMessage = { id: string; threadId: string; seq: number; dir: MessageDir; text: string; aiOk: boolean; sensitive: boolean; state: MessageState; sendId: string | null; echoed: boolean; createdAt: string };
+export type NewMessage = { dir: MessageDir; text: string; aiOk: boolean; sensitive?: boolean; state?: MessageState; sendId?: string | null };
 export type DraftPatch = Partial<Pick<TalkThread, "draftStatus" | "draft" | "need" | "reasons" | "unknown" | "model" | "draftUpTo" | "attempts" | "regenerations" | "leaseUntil" | "errorCode" | "draftedAt">>;
 export type ConnectionPatch = Partial<Pick<TalkConnection, "keySealed" | "keyState" | "lastEventAt">>;
 /** 사장님이 한 일 — 보낸 답 · 처리 완료(rev 를 보지 않는다) */
@@ -156,7 +159,7 @@ export function memoryTalkStore(memory: Memory = emptyTalkMemory()): TalkStore &
     },
     async addMessage(threadId, message, now) {
       memory.seq += 1;
-      const next: TalkMessage = { id: crypto.randomUUID(), threadId, seq: memory.seq, dir: message.dir, text: message.text, aiOk: message.aiOk, state: message.state ?? "done", sendId: message.sendId ?? null, echoed: false, createdAt: iso(now) };
+      const next: TalkMessage = { id: crypto.randomUUID(), threadId, seq: memory.seq, dir: message.dir, text: message.text, aiOk: message.aiOk, sensitive: message.sensitive === true, state: message.state ?? "done", sendId: message.sendId ?? null, echoed: false, createdAt: iso(now) };
       const list = [...(memory.messages.get(threadId) ?? []), next].slice(-TALKTALK_LIMITS.messagesPerThread);
       memory.messages.set(threadId, list);
       return copy(next);
@@ -226,7 +229,7 @@ function threadOf(data: Record<string, unknown>): TalkThread {
 }
 function messageOf(data: Record<string, unknown>): TalkMessage {
   const state: MessageState = data.state === "sending" || data.state === "unknown" ? data.state : "done";
-  return { id: data.id as string, threadId: data.thread_id as string, seq: Number(data.seq ?? 0), dir: data.dir as MessageDir, text: (data.body as string) ?? "", aiOk: data.ai_ok === true, state, sendId: text(data.send_id), echoed: data.echoed === true, createdAt: data.created_at as string };
+  return { id: data.id as string, threadId: data.thread_id as string, seq: Number(data.seq ?? 0), dir: data.dir as MessageDir, text: (data.body as string) ?? "", aiOk: data.ai_ok === true, sensitive: data.sensitive === true, state, sendId: text(data.send_id), echoed: data.echoed === true, createdAt: data.created_at as string };
 }
 const columns = <T extends Record<string, unknown>>(patch: T, map: Record<keyof T & string, string>) => {
   const out: Record<string, unknown> = {};
@@ -289,7 +292,7 @@ export function databaseTalkStore(db: SupabaseClient): TalkStore {
       return data?.length ? threadOf(data[0]) : null;
     },
     async addMessage(threadId, message, now) {
-      const data = await one(db.from("talktalk_messages").insert({ thread_id: threadId, dir: message.dir, body: message.text, ai_ok: message.aiOk, state: message.state ?? "done", send_id: message.sendId ?? null, created_at: iso(now) }).select("*").single());
+      const data = await one(db.from("talktalk_messages").insert({ thread_id: threadId, dir: message.dir, body: message.text, ai_ok: message.aiOk, sensitive: message.sensitive === true, state: message.state ?? "done", send_id: message.sendId ?? null, created_at: iso(now) }).select("*").single());
       // 대화마다 최근 것만 둔다 — 넘친 옛 말은 지운다(실패해도 받은 말은 적혔다)
       const old = await db.from("talktalk_messages").select("seq").eq("thread_id", threadId).order("seq", { ascending: false }).range(TALKTALK_LIMITS.messagesPerThread, TALKTALK_LIMITS.messagesPerThread);
       const cut = (old.data?.[0] as { seq?: number } | undefined)?.seq;

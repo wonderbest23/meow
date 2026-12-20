@@ -210,6 +210,9 @@ export const TALK_CONNECT = {
   start: "연결 시작",
   step1: "아래 주소를 복사해 {center} > {devTools}의 '{eventUrl}' 칸에 붙여넣어 주세요.",
   copy: "주소 복사",
+  /** 받는 주소 칸은 가려 둔다(주소 끝에 열쇠가 있다 — 어깨 너머 · 화면 녹화) */
+  showUrl: "주소 보기",
+  hideUrl: "주소 가리기",
   copied: "복사했어요.",
   step2: "'{events}'에서 send · open · echo 를 켜 주세요.",
   step3: "'{sendKey}'에서 [{create}]을 눌러 나온 키를 아래에 붙여넣어 주세요.",

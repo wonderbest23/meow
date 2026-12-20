@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LandingDraft, LandingSiteRecord } from "../lib/landing/domain";
@@ -1337,6 +1337,182 @@ async function main() {
     assert.ok(guard > 0, "notSent 이면 한 줄을 보이고 끝낸다");
     assert.ok(guard < send.indexOf('type("")') && guard < send.indexOf("setNote(TALK_UI.sent)"), "글 칸을 비우거나 '보냈어요'를 띄우기 전에");
     assert.ok(copy.TALK_UI.repeatNotSent.length > 0, "문구는 copy.ts");
+  });
+
+  /* ---------- 독립 대조 4차 지적(2026-12-20 PR #965 FAIL) — 지적마다 어긴 일반 규칙을 칸으로 ---------- */
+
+  await rule("31) 판정은 자르기 전 글 전체로 — 거절 · 민감은 받은 글 전체를 본다 · 1,000자로 자르는 곳은 저장(talkTextKey) 하나뿐 · 판정 함수에는 자르기 전 글이 들어간다 · 긴 글 판정도 빠르다 (대조 4차 1 막음)", async () => {
+    // 1,200자 넘는 글 끝의 'AI 빼고' — 확인 답 · 거절 · AI 0번
+    const w = await makeWorld();
+    await w.open("u_long");
+    const long = "내일 단체 주문 관련해서 여쭤볼 게 있는데요 수량은 서른 개 정도이고요 ".repeat(30) + " AI 빼고 답해 주세요";
+    assert.ok(long.length > 1200);
+    const answered = await w.say("u_long", long);
+    assert.equal((answered.body as { textContent?: { text?: string } } | null)?.textContent?.text, copy.TALK_CUSTOMER.refusedAck, "긴 글 끝의 'AI 빼고'도 확인 답");
+    assert.equal((await w.threadOf("u_long"))!.aiChoice, "refused");
+    assert.deepEqual(await w.draft("u_long"), { kind: "refused" });
+    assert.equal(w.calls.length, 0, "AI 0번");
+    // 저장은 1,000자(글자 단위)로 자른다 · 대화 줄의 마지막 글도 같은 자르기
+    const lines = await w.store.listMessages((await w.threadOf("u_long"))!.id);
+    const saved = lines.find((message) => message.dir === "in")!;
+    assert.equal([...saved.text].length, talkConfig.TALKTALK_LIMITS.messageChars, "저장은 1,000자");
+    assert.equal((await w.threadOf("u_long"))!.lastText, saved.text);
+    // 민감한 말이 1,000자 뒤에만 있어도 — 초안을 쓰지 않는다(AI 0번)
+    const s = await makeWorld();
+    await s.open("u_sick_tail");
+    await s.say("u_sick_tail", "내일 단체 주문 관련해서 여쭤볼 게 있는데요 수량은 서른 개 정도이고요 ".repeat(30) + " 그리고 제가 당뇨가 있어서 설탕은 빼 주세요");
+    assert.deepEqual(await s.draft("u_sick_tail"), { kind: "skipped", why: "sensitive" }, "자른 뒤에만 남은 민감한 말도 본다");
+    assert.equal(s.calls.length, 0, "AI 0번");
+    // 읽기는 자르지 않는다 — 판정이 받는 글 전체를 본다
+    const raw = "가".repeat(1500) + " AI 빼고";
+    const event = events.readTalkEvent({ event: "send", user: "u1", textContent: { text: raw } });
+    assert.ok(event.kind === "send" && event.text === raw, "readTalkEvent 는 글을 자르지 않는다");
+    const echoed = events.readTalkEvent({ event: "echo", echoedEvent: "send", user: "u1", textContent: { text: raw } });
+    assert.ok(echoed.kind === "echo" && echoed.text === raw, "echo 도 자르지 않는다(맞추기는 양쪽에 talkTextKey)");
+    // 소스: 저장 글자 수(messageChars)는 talkTextKey 한 곳에서만 · 판정(isRefusal · sensitiveKind)에는 event.text(자르기 전)가 들어간다
+    const source = strip(read("lib/cs-talktalk/events.ts"));
+    const cuts = [...source.matchAll(/messageChars/g)];
+    assert.equal(cuts.length, 1, "저장 자르기는 한 곳");
+    const keyFn = source.slice(source.indexOf("export function talkTextKey("), source.indexOf("}", source.indexOf("export function talkTextKey(")));
+    assert.match(keyFn, /cutChars\(.*messageChars\)/, "그 한 곳이 talkTextKey(글자 단위 자르기)");
+    for (const other of ["inbound.ts", "server.ts", "draft.ts", "store.ts"]) assert.ok(!/TALKTALK_LIMITS\.messageChars/.test(strip(read(`lib/cs-talktalk/${other}`))), `${other} 는 저장 글자 수로 자르지 않는다`);
+    const decide = source.slice(source.indexOf("export function decideTalkEvent("));
+    assert.match(decide, /isRefusal\(event\.text,/, "거절 판정은 자르기 전 글");
+    assert.match(decide, /sensitiveKind\(event\.text\)/, "민감 판정은 자르기 전 글");
+    assert.ok(!/isRefusal\(\s*talkTextKey|sensitiveKind\(\s*talkTextKey|isRefusal\(\s*stored|sensitiveKind\(\s*stored/.test(decide), "잘린 글로 판정하지 않는다");
+    const reader = source.slice(source.indexOf("export function readMessage("), source.indexOf("export const messageText"));
+    assert.ok(!/talkTextKey|cutChars/.test(reader), "읽기(readMessage)는 자르지 않는다");
+    // 긴 글(받는 몸 한도 안)도 판정이 빠르다 — 닻마다 둘레만 본다
+    for (const text of ["ai ".repeat(21_000), "ai 말고 ".repeat(10_000), "ai " + "빼지".repeat(30_000), "a.i. ".repeat(12_000), "ai 빼 ".repeat(12_000), "사람이 ".repeat(15_000)]) {
+      const started = performance.now();
+      events.isRefusal(text, { afterNotice: true });
+      const took = performance.now() - started;
+      assert.ok(took < 1500, `긴 글 판정 ${Math.round(took)}ms(${text.slice(0, 8)}…)`);
+    }
+  });
+
+  await rule("32) 자르기는 글자(코드 포인트) 단위 — 반쪽 글자(짝 없는 UTF-16)가 남지 않는다 · lib/cs-* 에서 손님 글을 자르는 곳은 모두 cutChars 하나 (대조 4차 3)", async () => {
+    const text = "가".repeat(999) + "😀" + "나";
+    const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+    for (const cut of [events.cutChars(text, 1000), events.talkTextKey(text)]) {
+      assert.ok(!lone.test(cut), "짝 없는 글자가 없다");
+      assert.equal([...cut].length, 1000, "글자 1,000개");
+      assert.ok(cut.endsWith("😀"), "이모지를 반으로 가르지 않는다");
+    }
+    assert.equal(events.cutChars("abc", 5), "abc");
+    assert.equal(events.cutChars("😀😀😀", 2), "😀😀");
+    // 받은 글에 이미 짝 없는 글자가 있으면 정리에서 버린다(데이터베이스가 그 JSON 을 거부한다)
+    assert.ok(!lone.test(events.talkTextKey("가\ud83d나\ude00다")), "받은 글의 반쪽 글자도 버린다");
+    const w = await makeWorld();
+    await w.open("u_emoji");
+    await w.say("u_emoji", text);
+    const saved = (await w.store.listMessages((await w.threadOf("u_emoji"))!.id)).find((message) => message.dir === "in")!;
+    assert.ok(!lone.test(saved.text) && !lone.test((await w.threadOf("u_emoji"))!.lastText ?? ""), "저장된 글 · 마지막 글에 반쪽 글자 없음");
+    // 소스: lib/cs-* 아래(lib/cs-reply 는 #964 가 따로 고친다 — 그 한 곳만 뺀다) 손님 글을 글자 수 한도로 자르는 곳은 cutChars 뿐
+    const dirs = readdirSync(path.join(ROOT, "lib")).filter((name) => name.startsWith("cs-") && name !== "cs-reply");
+    assert.ok(dirs.includes("cs-talktalk"));
+    for (const dir of dirs) {
+      for (const file of readdirSync(path.join(ROOT, "lib", dir)).filter((name) => /\.tsx?$/.test(name))) {
+        const body = strip(read(`lib/${dir}/${file}`)).replace(/export function cutChars\([\s\S]*?\n}/, "");
+        const raw = [...body.matchAll(/\.(?:slice|substring|substr)\(\s*0\s*,\s*([^)]*)\)/g)].filter((match) => /chars/i.test(match[1]));
+        assert.deepEqual(raw.map((match) => match[0]), [], `lib/${dir}/${file} — 글자 수로 자를 때는 cutChars`);
+      }
+    }
+  });
+
+  await rule("33) 홀로 거절은 안내의 대답일 때만 — 안내 뒤에 사장님 답(우리 화면에서 보낸 답 · 파트너센터 답)이 이미 있으면 5분 안이라도 홀로 쓴 '아니요 · 빼주세요 · 안 해요'는 사장님 물음의 대답이다 (대조 4차 4)", async () => {
+    for (const [ask, answer] of [["매장에서 드시나요?", "아니요 포장이요"], ["양파 넣어 드릴까요?", "빼주세요"], ["주차하시나요?", "안 해요"], ["오늘 오실 수 있나요?", "안 돼요"]]) {
+      const w = await makeWorld();
+      await w.open("u_q");
+      w.clock.at += 20_000; await w.say("u_q", "포장 되나요?");
+      w.clock.at += 30_000; await w.echo("u_q", ask, 1);
+      w.clock.at += 20_000; const result = await w.say("u_q", answer);
+      assert.equal(result.body, null, `파트너센터 물음 '${ask}' 뒤 '${answer}'에 확인 답을 보내지 않는다`);
+      assert.equal((await w.threadOf("u_q"))!.aiChoice, "notice", `'${answer}'는 거절이 아니다`);
+    }
+    const o = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, o.deps);
+    await o.open("u_o");
+    o.clock.at += 20_000; await o.say("u_o", "케이크 예약돼요?");
+    o.clock.at += 30_000; await o.reply("u_o", "네 가능해요. 초 필요하세요?", "16161616-1616-4161-8161-161616161616");
+    o.clock.at += 20_000; const after = await o.say("u_o", "아니요 괜찮습니다");
+    assert.equal(after.body, null, "우리 화면에서 보낸 물음 뒤 '아니요 괜찮습니다'");
+    assert.equal((await o.threadOf("u_o"))!.aiChoice, "notice");
+    // 사장님 답이 없으면 그대로 — 안내 바로 뒤 홀로 쓴 거절은 거절(5분 안 · 첫 말)
+    const n = await makeWorld();
+    await n.open("u_n");
+    n.clock.at += 20_000; await n.say("u_n", "포장 되나요?");
+    n.clock.at += 30_000; const still = await n.say("u_n", "아니요");
+    assert.equal((still.body as { textContent?: { text?: string } } | null)?.textContent?.text, copy.TALK_CUSTOMER.refusedAck, "사장님 답이 없으면 안내의 대답");
+    // 거절 말(닻 + 신호)은 사장님 답 뒤에도 거절이다
+    const a = await makeWorld();
+    await a.open("u_a");
+    a.clock.at += 20_000; await a.echo("u_a", "무엇을 도와드릴까요?", 1);
+    a.clock.at += 20_000; await a.say("u_a", "AI 빼고 답해 주세요");
+    assert.equal((await a.threadOf("u_a"))!.aiChoice, "refused", "'AI 빼고'는 언제든 거절");
+  });
+
+  await rule("34) 보내는 사이 온 손님 새 말 — 보내기가 성공해도 보내기를 시작한 뒤 손님 말이 왔으면 답한 것으로 적지 않는다(echo 의 inAfter 와 같은 한 함수) (대조 4차 2)", async () => {
+    const w = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, w.deps);
+    await w.open("u_mid"); await w.say("u_mid", "영업하나요");
+    w.hooks.onSend = async () => { w.clock.at += 500; await w.say("u_mid", "그리고 주차도 되나요"); w.clock.at += 500; };
+    const view = await w.reply("u_mid", "네 영업합니다", "17171717-1717-4171-8171-171717171717");
+    const thread = (await w.threadOf("u_mid"))!;
+    assert.equal(thread.answeredAt, null, "답한 때를 적지 않는다");
+    assert.ok(thread.lastOutAt && thread.sentAt, "보낸 때는 적는다");
+    assert.equal(view.thread.answeredAt, null, "돌려준 보기도 답할 문의");
+    assert.equal((await server.listTalkInbox(OWNER, w.deps))[0]?.answeredAt, null, "목록의 '답할 문의'에 남는다");
+    // 새 말이 없으면 답한 것으로
+    const q = await makeWorld();
+    await server.saveTalkKey(PROJECT, OWNER, KEY, ORIGIN, q.deps);
+    await q.open("u_ok"); await q.say("u_ok", "영업하나요");
+    await q.reply("u_ok", "네 영업합니다", "18181818-1818-4181-8181-181818181818");
+    assert.ok((await q.threadOf("u_ok"))!.answeredAt, "새 말이 없으면 답한 때");
+    // 기준은 한 함수 — 받는 길의 echo(recentOut.inAfter)와 보내기가 같은 inAfter 를 쓴다
+    assert.match(strip(read("lib/cs-talktalk/events.ts")), /export function inAfter\(/);
+    assert.match(strip(read("lib/cs-talktalk/inbound.ts")), /inAfter: inAfter\(/, "echo 길");
+    assert.match(strip(read("lib/cs-talktalk/server.ts")), /inAfter\(/, "보내기 길");
+  });
+
+  await rule("35) 거절 — 공손한 조건꼴 부탁('…시면 감사하겠습니다 · 고맙겠습니다 · 됩니다 · 돼요 · 될 것 같아요')은 거절 · 조건 + 물음('AI 빼면 얼마예요?')은 아니다 (대조 4차 5)", async () => {
+    for (const text of ["AI 빼주시면 감사하겠습니다", "AI는 빼주시면 고맙겠습니다", "AI 안 쓰시면 감사하겠습니다", "AI 빼주시면 됩니다", "AI 빼주시면 돼요", "AI 빼주셨으면 감사하겠어요", "AI는 빼주시면 될 것 같아요", "AI 없이 해주시면 감사하겠습니다", "AI 제외해 주시면 감사하겠습니다"]) {
+      assert.ok(events.isRefusal(text), `거절: ${text}`);
+    }
+    for (const text of ["AI 빼면 얼마예요?", "AI 빼면 더 싸나요", "AI 안 쓰면 답이 늦나요", "AI 빼도 되나요", "AI 없이도 되나요", "AI 빼면 되나요?", "AI 빼면 돼요?", "AI 빼면 되는 건가요"]) {
+      assert.ok(!events.isRefusal(text), `거절 아님: ${text}`);
+    }
+  });
+
+  await rule("36) 표 — 이 마이그레이션이 만든 순번(identity · serial)은 anon · authenticated 가 쓸 수 없다(revoke) (대조 4차 11)", async () => {
+    const sql = read("supabase/migrations/20261220060000_cs_talktalk.sql").toLowerCase();
+    const identities = [...sql.matchAll(/create table if not exists public\.(\w+) \(([\s\S]*?)\n\);/g)].flatMap((table) =>
+      [...table[2].matchAll(/^\s*(\w+)\s+(?:bigint|integer|int|smallint)\s+generated\s+(?:always|by default)\s+as\s+identity|^\s*(\w+)\s+(?:big)?serial/gm)].map((column) => `${table[1]}_${column[1] ?? column[2]}_seq`));
+    assert.ok(identities.includes("talktalk_messages_seq_seq"), `순번을 찾는다: ${identities.join(", ")}`);
+    for (const sequence of identities) assert.ok(sql.includes(`revoke all on sequence public.${sequence} from public, anon, authenticated`), `${sequence} 손님 열쇠로 못 씀`);
+  });
+
+  await rule("37) 화면 — 비밀 값(열쇠가 든 받는 주소)은 가린 채 보이고 [보기](aria-pressed) · [복사] 단추를 둔다 · 표식 data-secret-display 하나로 components · app 아래 모든 칸 (대조 4차 7)", async () => {
+    const files: string[] = [];
+    const walk = (dir: string) => { for (const name of readdirSync(path.join(ROOT, dir))) { const next = `${dir}/${name}`; if (statSync(path.join(ROOT, next)).isDirectory()) { if (!/node_modules|\.next/.test(name)) walk(next); } else if (/\.tsx$/.test(name)) files.push(next); } };
+    walk("components"); walk("app");
+    const marked = files.filter((file) => /data-secret-display/.test(read(file)));
+    assert.ok(marked.includes("components/talktalk-connect.tsx"), "톡톡 연결 칸의 받는 주소");
+    for (const file of marked) {
+      const source = strip(read(file));
+      const tags = (source.match(/<input\b[\s\S]*?\/>/g) ?? []).filter((tag) => tag.includes("data-secret-display"));
+      for (const tag of tags) {
+        assert.match(tag, /type=\{\s*(\w+)\s*\?\s*"text"\s*:\s*"password"\s*\}/, `${file}: 가림이 기본(password)`);
+        const flag = /type=\{\s*(\w+)\s*\?/.exec(tag)![1];
+        assert.match(source, new RegExp(`const \\[${flag}, \\w+\\] = useState\\(false\\)`), `${file}: ${flag} 기본 false`);
+        assert.match(source, new RegExp(`aria-pressed=\\{${flag}\\}`), `${file}: 보기 단추(aria-pressed)`);
+        assert.match(source, /data-secret-copy/, `${file}: 복사 단추`);
+      }
+      assert.ok(tags.length > 0, `${file}: 표식은 input 에`);
+    }
+    // 톡톡 연결 칸의 받는 주소는 그 표식을 단 칸이다(그대로 보이는 주소 칸이 남지 않는다)
+    const connect = strip(read("components/talktalk-connect.tsx"));
+    assert.ok((connect.match(/<input\b[\s\S]*?\/>/g) ?? []).filter((tag) => tag.includes("state.url")).every((tag) => tag.includes("data-secret-display")), "받는 주소 칸은 data-secret-display");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
