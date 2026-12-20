@@ -25,6 +25,8 @@ import type { TalkStore } from "../lib/cs-talktalk/store";
  *   18~27) 독립 대조 2차 지적 — [AI 빼고] 단추 먼저 · 표로 만든 거절 문법(곱한 칸 · 안내가 쓴 동사 · 대조가 준 말 · 홀로 말 · 사람 찾기) · 거절 아님(물음 · 조건 · 두 번 부정 · 기간) /
  *      안내 · 확인 한 번(경합) · 거절은 말보다 먼저 · 한계(대조 7: 안내가 실제로 보였는지 모름) / 초안 저장 전 다시 봄 · standby / echo 가 확인한 줄 · '보냈어요'는 보냈을 때만 · 겹침 번호 /
  *      보낸 뒤일 수 있는 실패는 갔는지 모름 / echo 로 답한 때 · 한 줄에 echo 하나 / 말 단위 보관 · 목록에 뜸 / 안내 4번 줄 말투
+ *   39~41) 독립 대조 5차 — 홀로 쓴 거절의 낱말은 통째로(표 낱말 + 풀이말 끝만) · 글 전체가 거절 / 신호 어간의 줄어든 지난 꼴('뺐 · 껐') /
+ *      거절 · 만 14세 미만이 되면 쓴 초안을 비운다(메모리 · DB 저장 둘 다)
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -68,7 +70,7 @@ async function main() {
   const talkConfig = await import("../lib/cs-talktalk/config");
   const retention = await import("../lib/cs-talktalk/retention");
   const { talkNoticeText, talkRetentionDays } = await import("../lib/cs-talktalk/notice");
-  const { memoryTalkStore } = await import("../lib/cs-talktalk/store");
+  const { memoryTalkStore, databaseTalkStore } = await import("../lib/cs-talktalk/store");
   const { memoryReplyStore } = await import("../lib/cs-reply/store");
   const replyConfig = await import("../lib/cs-reply/config");
   const { ephemeralKeyRing } = await import("../lib/agent/vault-sealed/crypto");
@@ -1537,6 +1539,97 @@ async function main() {
     w.draftDeps.tree = tree;
     assert.equal((await w.draft("u_tree", true)).kind, "ready", "나무가 돌아오면 다시 쓴다");
     assert.equal(w.calls.length, 1);
+  });
+
+  await rule("39) 홀로 쓴 거절 — 표 낱말로 '시작하는' 이름씨는 표 낱말이 아니다(돕는 말 · 신호 뒤 나머지는 풀이말 끝만) · 글 전체가 거절이어야 한다(첫 마디 뒤 다른 일을 묻는 말이 이어지면 아니다) (대조 5차 권함 1)", async () => {
+    const A = copy.REFUSAL_WORDS.alone;
+    const ends = new Set<string>(A.endings);
+    // (가) 표 낱말 + 풀이말 끝이 아닌 글자 = 이름씨(주문 · 주차 · 할인 · 마감 · 드라이) — 표의 모든 한글 낱말 × 이름씨 꼬리
+    const TAILS = ["문", "차", "인", "감", "라이", "말엔", "소", "외"];
+    for (const tail of TAILS) assert.ok(!ends.has(tail), `꼬리 '${tail}'는 풀이말 끝 표에 없어야`);
+    const heads = [...new Set([...A.signal, ...A.verb, ...A.aux].filter((word) => /^[가-힣]+$/.test(word)))];
+    const nounMisses: string[] = [];
+    for (const head of heads) for (const tail of TAILS) for (const rest of ["안 돼요", "못 했어요", "안 해요"]) {
+      const text = `${head}${tail} ${rest}`;
+      if (events.isRefusal(text, { afterNotice: true })) nounMisses.push(text);
+    }
+    assert.deepEqual(nounMisses, [], `표 낱말로 시작하는 이름씨가 표 낱말로 통과(${nounMisses.length})`);
+    // 대조가 준 말 — 받는 길을 지나도 거절로 안 적힘 · 확인 답 없음
+    const GIVEN = ["주문 안 돼요", "주문이 안 돼요", "주문 못 했어요", "주차 못 했어요", "주말엔 안 해요 평일만 돼요", "사용 안 했어요 환불 되나요", "주문이 안 됩니다", "사용 못 했어요 쿠폰",
+      "할인 안 돼요 쿠폰이", "마감 안 했죠 지금 가요", "주차 안 돼요", "주문 못 하겠어요 오류 나요", "드라이 안 해요 커트만요", "주말 안 돼요", "해외 결제 안 돼요",
+      "아니요 내일로 할게요 예약", "그만 보내 주세요 광고 문자"];
+    const givenMisses: string[] = [];
+    for (const text of GIVEN) await expectNotRefused(text, givenMisses);
+    assert.deepEqual(givenMisses, [], `거절이 아닌데 거절로(${givenMisses.length})`);
+    // (나) 글 전체가 거절이어야 — 홀로 쓴 거절 뒤에 다른 일이 이어지면 아니다(표의 맺음말만 이어져도 된다)
+    const ALONE = ["아니요", "싫어요", "안 할게요", "동의 안 함", "빼 주세요", "안 써요", "동의하지 않습니다", "거부할게요"];
+    const wholeMisses: string[] = [];
+    for (const text of ALONE) for (const other of ["환불 되나요", "내일로 할게요 예약", "광고 문자", "케이크 픽업 시간이요"]) {
+      if (events.isRefusal(`${text} ${other}`, { afterNotice: true })) wholeMisses.push(`${text} ${other}`);
+    }
+    assert.deepEqual(wholeMisses, [], `다른 일이 이어진 글이 홀로 거절로(${wholeMisses.length})`);
+    // (다) 지켜야 할 홀로 거절 — 그대로 거절(맺음말이 이어져도)
+    const KEEP = ["아니요", "아니요 괜찮아요", "싫어요", "안 할게요", "동의 안 함", "빼 주세요", "안 써요", "아니요 됐어요", "아니요 감사합니다", "빼 주세요 부탁드려요",
+      "아니요, 동의 안 함", "동의안함", "보내지마세요", "그만해줘", "사용하지 마세요", "아니요 동의 안 해요 수고하세요", "아니요 ^^"];
+    const keepMisses: string[] = [];
+    for (const text of KEEP) await expectRefused(text, keepMisses);
+    assert.deepEqual(keepMisses, [], `홀로 거절이 안 잡혀요(${keepMisses.length})`);
+  });
+
+  await rule("40) 거절 — 신호 어간의 줄어든 지난 꼴('빼 → 뺐' · '꺼/끄 → 껐')도 같은 신호다 · 표에서 만든다(낱말을 하나씩 덧붙이지 않는다) (대조 5차 권함 2)", async () => {
+    const S = copy.REFUSAL_WORDS.signals;
+    // 받침 없는 한 글자 어간 → 받침 ㅆ(ㅡ 는 ㅓ) — 시험도 같은 셈으로 표에서 만든다
+    const past = (stem: string) => { const code = stem.charCodeAt(0) - 0xac00; const vowel = Math.floor(code / 28) % 21; return String.fromCharCode(0xac00 + Math.floor(code / 588) * 588 + (vowel === 18 ? 4 : vowel) * 28 + 20); };
+    const stems = [...S.cut, ...S.verb].filter((word) => /^[가-힣]$/.test(word) && (word.charCodeAt(0) - 0xac00) % 28 === 0);
+    assert.ok(stems.length >= 3, `받침 없는 한 글자 어간: ${stems.join(", ")}`);
+    const misses: string[] = [];
+    for (const stem of stems) for (const anchor of ["AI", "AI는", "인공지능은", "자동 답변은", "챗봇"]) for (const tail of ["으면 해요", "으면 좋겠어요", "으면 합니다", "음 해요", "으면 좋겠습니다"]) {
+      const text = `${anchor} ${past(stem)}${tail}`;
+      if (!events.isRefusal(text)) misses.push(text);
+    }
+    assert.deepEqual(misses, [], `지난 꼴 거절이 안 잡혀요(${misses.length})`);
+    const GIVEN = ["AI는 뺐으면 해요", "AI 뺐으면 좋겠어요", "인공지능은 뺐으면 합니다", "자동 답변은 껐으면 합니다", "AI 껐으면 좋겠어요", "AI는 뺐음 해요"];
+    const givenMisses: string[] = [];
+    for (const text of GIVEN) await expectRefused(text, givenMisses);
+    assert.deepEqual(givenMisses, [], "대조가 준 지난 꼴");
+    // 지난 꼴도 물음 · 조건 + 물음이면 아니다
+    for (const text of ["AI 뺐으면 얼마예요?", "AI 껐으면 되나요?", "AI 뺐나요?"]) assert.ok(!events.isRefusal(text), `거절 아님: ${text}`);
+  });
+
+  await rule("41) 거절 · 만 14세 미만이 된 대화는 이미 쓴 AI 초안 글을 비운다 — 메모리 · DB 저장 둘 다(화면 상태만이 아니라 저장된 글) (대조 5차 낮음 7)", async () => {
+    // 메모리 — 초안을 쓴 뒤 [AI 빼고] · 글 거절 · 만 14세 미만 open
+    for (const [label, after] of [
+      ["단추", async (w: Awaited<ReturnType<typeof makeWorld>>) => { await w.post({ event: "send", user: "u_d", textContent: { text: "AI 빼고", code: talkConfig.TALKTALK_REFUSE_CODE } }); }],
+      ["글", async (w: Awaited<ReturnType<typeof makeWorld>>) => { await w.say("u_d", "AI 빼고 답해 주세요"); }],
+      ["만 14세 미만", async (w: Awaited<ReturnType<typeof makeWorld>>) => { await w.open("u_d", {}, true); }],
+    ] as const) {
+      const w = await makeWorld();
+      await w.open("u_d"); await w.say("u_d", "케이크 예약 되나요");
+      assert.equal((await w.draft("u_d")).kind, "ready", `${label}: 초안이 먼저 있다`);
+      assert.ok((await w.threadOf("u_d"))!.draft, `${label}: 저장된 초안`);
+      await after(w);
+      const row = (await w.threadOf("u_d"))!;
+      assert.equal(row.draft, null, `${label}: 저장된 초안 글이 빈다`);
+      assert.deepEqual([row.reasons, row.unknown], [[], []], `${label}: 초안 곁 칸도 빈다`);
+    }
+    // DB — 거절 잡기 · 나이 바꾸기가 같은 update 에 초안 칸 비우기를 싣는다(나이가 ok 면 싣지 않는다)
+    const updates: Array<Record<string, unknown>> = [];
+    const chain = (): Record<string, unknown> => {
+      const self: Record<string, unknown> = {};
+      for (const name of ["eq", "is", "select", "lt", "gt", "in"]) self[name] = () => self;
+      self.then = (resolve: (value: unknown) => unknown) => resolve({ data: [{ id: "t1" }], error: null });
+      return self;
+    };
+    const db = { from: () => ({ update: (payload: Record<string, unknown>) => { updates.push(payload); return chain(); } }) } as unknown as SupabaseClient;
+    const dbStore = databaseTalkStore(db);
+    await dbStore.claimRefusal("t1", NOW);
+    await dbStore.patchInbound("t1", { age: "under14" }, NOW);
+    await dbStore.patchInbound("t1", { age: "ok" }, NOW);
+    for (const [index, label] of [[0, "거절"], [1, "만 14세 미만"]] as const) {
+      assert.equal(updates[index].draft, null, `DB ${label}: draft 칸 비움`);
+      assert.deepEqual([updates[index].reasons, updates[index].unknown], [[], []], `DB ${label}: 곁 칸 비움`);
+    }
+    assert.ok(!("draft" in updates[2]), "DB 나이 ok: 초안 칸은 건드리지 않는다");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

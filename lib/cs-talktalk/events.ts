@@ -113,16 +113,32 @@ const PARTICLE = `(?:${anyOf(W.particles)})`;
 const FILLER = `(?:${anyOf(W.fillers)})`;
 const START = "(?<=^|\\s)";
 const START_FILLED = `(?<=(?:^|\\s)(?:${FILLER}${PARTICLE}?)?)`;
+/**
+ * 신호 어간의 줄어든 지난 꼴 — 받침 없는 한 글자 어간에 받침 ㅆ(ㅡ 는 ㅓ 로): 빼 → 뺐 · 꺼 · 끄 → 껐 (대조 5차 권함 2).
+ * 빼는 말(cut) · 거절 낱말(verb)의 어간에서 만든다 — 표에 활용꼴을 적지 않는다. 지난 꼴은 제 어간과 같은 자리 규칙을 따른다(PAST_STEM).
+ */
+const pastOf = (stem: string): string | null => {
+  if (!/^[가-힣]$/u.test(stem)) return null;
+  const code = stem.charCodeAt(0) - 0xac00;
+  if (code % 28 !== 0) return null;
+  const vowel = Math.floor(code / 28) % 21;
+  return String.fromCharCode(0xac00 + Math.floor(code / 588) * 588 + (vowel === 18 ? 4 : vowel) * 28 + 20);
+};
+const PAST_STEM = new Map([...W.signals.cut, ...W.signals.verb].flatMap((stem) => { const past = pastOf(stem); return past ? [[past, stem] as const] : []; }));
+/** 표 낱말 + 그 지난 꼴(어간이 cut · verb 에 있는 것만) */
+const withPast = (words: readonly string[]) => [...new Set(words.flatMap((word) => [word, ...[...PAST_STEM].filter(([, stem]) => stem === word).map(([past]) => past)]))];
 const signalSource = (word: string): string => {
+  const stem = PAST_STEM.get(word) ?? word;
   if (word === "안") return `${START_FILLED}안(?!${anyOf(W.notAfterAn)})`;
   if (word === "못") return `${START_FILLED}못(?![생난])`;
   if (/^[a-z]+$/.test(word)) return `(?<![a-z])${escapeWord(word)}(?![a-z0-9])`;
-  if (word === "꺼" || word === "끄" || word === "노" || word === "노노") return `${START}${word}`;
+  if (stem === "꺼" || stem === "끄" || word === "노" || word === "노노") return `${START}${word}`;
   return escapeWord(word);
 };
 type SignalKind = keyof typeof W.signals;
 const SIGNAL_KINDS = Object.keys(W.signals) as SignalKind[];
-const SIGNAL = Object.fromEntries(SIGNAL_KINDS.map((kind) => [kind, new RegExp(byLength(W.signals[kind]).map(signalSource).join("|"), "gu")])) as Record<SignalKind, RegExp>;
+const SIGNAL_WORDS = Object.fromEntries(SIGNAL_KINDS.map((kind) => [kind, kind === "cut" || kind === "verb" ? withPast(W.signals[kind]) : [...W.signals[kind]]])) as Record<SignalKind, string[]>;
+const SIGNAL = Object.fromEntries(SIGNAL_KINDS.map((kind) => [kind, new RegExp(byLength(SIGNAL_WORDS[kind]).map(signalSource).join("|"), "gu")])) as Record<SignalKind, RegExp>;
 const AI_ANCHOR = new RegExp(`${anyName(W.ai)}|(?<![a-z])ai(?![a-z])`, "gu");
 const MACHINE_ANCHOR = new RegExp(`(?<![가-힣])(?:${anyOf(W.machine)})`, "gu");
 const ASCII_AI = /(?<![a-z])a\s?\.?\s?i\.?(?![a-z])/g;
@@ -136,7 +152,7 @@ const NOT_TERMINAL = new Set<string>(W.notTerminal);
 const COUNT_AFTER = new RegExp(`^[가-힣]*\\s*(?:[0-9０-９]+\\s*(?:${anyOf(W.countUnits)})|${anyOf(W.notAfterWithout)})`, "u");
 const NOMINAL = new RegExp(`^(?:${anyOf(W.nominalizers)})(?![가-힣])|^(?:${anyOf(W.nominalizers)})(?:${PARTICLE}|이에요|예요|입니다|이요|요|로|으로)`, "u");
 const EVENT = new RegExp(`^(?:${anyOf(W.eventVerbs)})`, "u");
-const VERB_CUT = anyOf([...W.signals.verb, ...W.signals.cut]);
+const VERB_CUT = anyOf([...SIGNAL_WORDS.verb, ...SIGNAL_WORDS.cut]);
 /** 두 번 부정 — '싫지 않' · '빼지 마' · '거부 안 해요' · '거절 못 해요'는 거절을 부정한 말이라 신호에서 지운다 */
 const DOUBLE_NEGATION = [
   new RegExp(`(?:${VERB_CUT})[^\\s]*?(?:지[는도만]?|진)\\s*(?:않|안|마|말|못)[^\\s]*`, "gu"),
@@ -296,28 +312,45 @@ function peopleRefusal(text: string): boolean {
   });
 }
 
-/** ② 안내 바로 뒤 홀로 쓴 거절 — 첫 마디의 낱말이 모두 표(lead · object · helper · signal)에 들고 거절 신호가 있다 */
+/**
+ * ② 안내 바로 뒤 홀로 쓴 거절 — 글 전체가 거절이어야 한다(대조 5차 권함 1).
+ *   첫 마디: 낱말이 모두 표 낱말이고 거절 신호가 하나는 있다 · 그 뒤: 낱말이 모두 표 낱말이거나 맺음말(closing)이다(다른 일을 묻는 말이 이어지면 아니다).
+ *   표 낱말 = 이름씨(lead · object) 통째로(+ 조사) · 또는 풀이말 [object] + signal | verb … + [aux] 의 조각마다 뒤가 풀이말 끝(endings)뿐인 낱말.
+ *   '주문 · 주차 · 할인'처럼 표 낱말로 시작하는 이름씨는 나머지가 풀이말 끝이 아니라 표 낱말이 아니다.
+ */
 const A = W.alone;
-const ALONE_WORD = new RegExp(`^(?:(?:${anyOf([...A.lead, ...A.object])})${PARTICLE}?$|(?:${anyOf(A.object)})?(?:${anyOf([...A.signal, ...A.helper])}))`, "u");
+const ALONE_SIGNALS = withPast(A.signal);
+const ENDS = `(?:${anyOf(A.endings)})*`;
+const VERB_UNIT = `(?:${anyOf(A.verb)})${ENDS}`;
+const AUX_UNIT = `(?:${anyOf(A.aux)})${ENDS}`;
+const ALONE_NOUN = new RegExp(`^(?:${anyOf([...A.lead, ...A.object])})${PARTICLE}?$`, "u");
+const ALONE_PREDICATE = new RegExp(`^(?:${anyOf(A.object)})?(?:(?:${anyOf(ALONE_SIGNALS)})${ENDS}(?:${VERB_UNIT})*(?:${AUX_UNIT})?|(?:${VERB_UNIT})+(?:${AUX_UNIT})?|${AUX_UNIT})$`, "u");
+const ALONE_CLOSING = new RegExp(`^(?:${anyOf(A.closing)})${ENDS}(?:(?:${anyOf([...A.verb, ...A.aux])})${ENDS})*$`, "u");
 const ALONE_EXACT_END = /^(?:no+|x|노+)요?$/u;
-const ALONE_SIGNAL = new RegExp(A.signal.map((word) => {
+const NOT_AN = new RegExp(`^안(?:${anyOf(W.notAfterAn)})`, "u");
+const ALONE_SIGNAL = new RegExp(ALONE_SIGNALS.map((word) => {
   if ((A.word as readonly string[]).includes(word)) return `(?:^|\\s)${escapeWord(word)}+요?(?=$|\\s|[.!~])`;
   if (word === "안") return `(?:^|\\s|${anyOf(A.object)})안(?!${anyOf(W.notAfterAn)})`;
   if ((A.first as readonly string[]).includes(word)) return `(?:^|\\s|${anyOf(A.object)})${escapeWord(word)}`;
   return escapeWord(word);
 }).join("|"), "u");
+const wordCore = (word: string) => stripEnd(word).replace(/^[.!?,~]+/u, "");
+/** 표 낱말인가 — 글자 · 숫자가 없는 낱말(^^ · ...)은 상관없다 */
+function aloneWord(word: string): boolean {
+  const core = wordCore(word);
+  if (!/[가-힣a-z0-9]/u.test(core)) return true;
+  if (DERIVATIVE.test(core) || NOT_AN.test(core)) return false;
+  return ALONE_EXACT_END.test(core) || ALONE_NOUN.test(core) || ALONE_PREDICATE.test(core);
+}
 function aloneRefusal(text: string): boolean {
   if (text.length > TALKTALK_LIMITS.refusalAloneChars) return false;
+  const words = text.split(" ").filter(Boolean);
   const clause: string[] = [];
-  for (const word of text.split(" ").filter(Boolean)) { clause.push(word); if (isTerminal(word)) break; }
+  for (const word of words) { clause.push(word); if (isTerminal(word)) break; }
   if (!clause.length || isQuestion(clause.at(-1)!)) return false;
-  const ok = clause.every((word) => {
-    const core = stripEnd(word).replace(/^[.!?,~]+/u, "");
-    if (!core) return true;
-    if (DERIVATIVE.test(core) || new RegExp(`^안(?:${anyOf(W.notAfterAn)})`, "u").test(core)) return false;
-    return ALONE_EXACT_END.test(core) || ALONE_WORD.test(core);
-  });
-  return ok && ALONE_SIGNAL.test(clause.join(" "));
+  if (!clause.every(aloneWord) || !ALONE_SIGNAL.test(clause.join(" "))) return false;
+  const rest = words.slice(clause.length);
+  return rest.every((word) => !isQuestion(word) && (aloneWord(word) || ALONE_CLOSING.test(wordCore(word))));
 }
 
 /**
