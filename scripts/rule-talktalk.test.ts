@@ -1393,6 +1393,16 @@ async function main() {
     }
   });
 
+  await rule("31b) 되풀이 긴 글은 같은 둘레를 한 번만 판정 — 31 의 긴 글마다 판정한 둘레 수가 글 길이를 따라 늘지 않는다(글을 두 배로 늘려도 같은 수 · 500 안). 시간이 아니라 수를 세어 서버 · Node 판 · 부하와 상관없다(31 의 1500ms 기준은 그대로 · 대조: 시간 배수는 Node 22 에서 흔들렸다)", () => {
+    const judged = (text: string) => { events.refusalWindowStats.judged = 0; events.isRefusal(text, { afterNotice: true }); return events.refusalWindowStats.judged; };
+    const grows: string[] = [];
+    for (const [unit, times, head] of [["ai ", 21_000, ""], ["ai 말고 ", 10_000, ""], ["빼지", 30_000, "ai "], ["a.i. ", 12_000, ""], ["ai 빼 ", 12_000, ""], ["사람이 ", 15_000, ""], ["기계 말고 ", 8_000, ""], ["AI 스피커 말고 ", 5_000, ""]] as const) {
+      const half = judged(head + unit.repeat(times / 2)), full = judged(head + unit.repeat(times));
+      if (full !== half || full > 500) grows.push(`${JSON.stringify(head + unit)}×${times}: 절반 ${half} · 전체 ${full}`);
+    }
+    assert.equal(grows.length, 0, `판정한 둘레 수가 글 길이를 따라 늘어요:\n${grows.join("\n")}`);
+  });
+
   await rule("32) 자르기는 글자(코드 포인트) 단위 — 반쪽 글자(짝 없는 UTF-16)가 남지 않는다 · lib/cs-* 에서 손님 글을 자르는 곳은 모두 cutChars 하나 (대조 4차 3)", async () => {
     const text = "가".repeat(999) + "😀" + "나";
     const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
