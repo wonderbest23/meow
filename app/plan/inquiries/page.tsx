@@ -13,12 +13,14 @@ import { HomepageLeadActions } from "../../../components/homepage-lead-actions";
 import { InquiryReply } from "../../../components/inquiry-reply";
 import { TalkThread } from "../../../components/talktalk-thread";
 import { TALK_UI, fillTalk } from "../../../lib/cs-talktalk/copy";
+import { KakaoThread } from "../../../components/kakao-thread";
+import { KAKAO_UI, fillKakao } from "../../../lib/cs-kakao/copy";
 import { HomepageLeadNotification, useHomepageLeadNotifications } from "../../../components/homepage-lead-notifications";
 import { formatKoreanPhone } from "../../../lib/contact-links";
 import { homepageHref } from "../../../lib/plan-builder/journey";
 import { GUIDE_PARAM, journeyGuide, readJourneyGuide, type JourneyGuideCode } from "../../../lib/plan-builder/journey-guides";
 import { isSamplePlan, loadState } from "../../../lib/plan-builder/plan-store";
-import { AUTH_ERROR, markInquiryHandled, markTalkInquiryHandled, unansweredCount, useInquiries, type Inquiry, type TalkInquiry } from "./use-inquiries";
+import { AUTH_ERROR, markInquiryHandled, markTalkInquiryHandled, unansweredCount, useInquiries, type Inquiry, type KakaoInquiry, type TalkInquiry } from "./use-inquiries";
 import { AppButton } from "../../../components/app-button";
 import { useT } from "../../../lib/i18n/client";
 
@@ -26,7 +28,7 @@ import { useT } from "../../../lib/i18n/client";
 const GUIDE_STEPS = [{ id: "make", Icon: PanelsTopLeft }, { id: "publish", Icon: Share2 }, { id: "receive", Icon: MessagesSquare }] as const;
 
 /** 목록 한 줄 — 홈페이지 문의 또는 네이버 톡톡 대화(lib/cs-talktalk). 받은(움직인) 때 최신순으로 한 목록에 섞는다 */
-type Row = { kind: "lead"; id: string; at: number; open: boolean; item: Inquiry } | { kind: "talk"; id: string; at: number; open: boolean; item: TalkInquiry };
+type Row = { kind: "lead"; id: string; at: number; open: boolean; item: Inquiry } | { kind: "talk"; id: string; at: number; open: boolean; item: TalkInquiry } | { kind: "kakao"; id: string; at: number; open: boolean; item: KakaoInquiry };
 const timeOf = (iso: string) => { const at = Date.parse(iso); return Number.isNaN(at) ? 0 : at; };
 
 /** 받은 시각을 짧게 — 오늘이면 시:분, 아니면 월.일 */
@@ -43,14 +45,15 @@ function shortTime(iso: string) {
  */
 export default function InquiriesPage() {
   const tr = useT();
-  const { items: leads, talk, talkError, published, error, refresh } = useInquiries();
+  const { items: leads, talk, kakao, talkError, kakaoError, published, error, refresh } = useInquiries();
   const [filter, setFilter] = useState<"all" | "open">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // 홈페이지 문의 + 톡톡 대화 — 홈페이지 문의를 읽기 전(null)에는 목록도 null(불러오는 중)
   const items = useMemo<Row[] | null>(() => leads === null ? null : [
     ...leads.map(item => ({ kind: "lead" as const, id: item.lead.id, at: timeOf(item.lead.createdAt), open: item.lead.handledAt === null, item })),
     ...talk.map(item => ({ kind: "talk" as const, id: item.id, at: timeOf(item.lastAt), open: item.answeredAt === null, item })),
-  ].sort((a, b) => b.at - a.at), [leads, talk]);
+    ...kakao.map(item => ({ kind: "kakao" as const, id: item.id, at: timeOf(item.lastAt), open: item.answeredAt === null, item })),
+  ].sort((a, b) => b.at - a.at), [leads, talk, kakao]);
   const shown = useMemo(() => (items ?? []).filter(row => filter === "all" || row.open), [items, filter]);
   const selected = (items ?? []).find(row => row.id === selectedId) ?? null;
   // 알림 기록은 홈페이지(사업) 단위 — 같은 사업의 다른 문의를 눌러도 다시 읽지 않게 여기서 한 번 읽는다
@@ -60,7 +63,7 @@ export default function InquiriesPage() {
     if (selectedId || !items?.length || window.matchMedia("(max-width: 760px)").matches) return;
     setSelectedId(items[0].id);
   }, [items, selectedId]);
-  const open = leads ? unansweredCount(leads, talk) : 0;
+  const open = leads ? unansweredCount(leads, talk, kakao) : 0;
   /* 빈 화면의 다음 할 일 — 가장 최근에 손댄 내 사업의 홈페이지·알림 번호 설정으로(감사 2026-10-23: 빈 화면에 갈 곳이 없었다) */
   const [recentPlanId, setRecentPlanId] = useState<string | null>(null);
   useEffect(() => {
@@ -122,13 +125,14 @@ export default function InquiriesPage() {
         </div> : <EmptyState icon={Inbox} heading="p" title={emptyTitle}
           actions={items.length === 0 ? (recentPlanId ? <AppButton variant="primary" href={`${homepageHref(recentPlanId)}#hk-leads`}>알림 번호 설정<ChevronRight size={18} aria-hidden="true" /></AppButton>
             : <AppButton type="button" variant="secondary" onClick={() => refresh(true)}><RefreshCw size={14} aria-hidden /> 새로 확인</AppButton>) : undefined} />) : <ul className={styles.rows}>
-          {shown.map(row => row.kind === "talk" ? <li key={row.id}><TalkRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li> : <li key={row.id}><LeadRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li>)}
+          {shown.map(row => row.kind === "talk" ? <li key={row.id}><TalkRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li> : row.kind === "kakao" ? <li key={row.id}><KakaoRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li> : <li key={row.id}><LeadRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li>)}
         </ul>}
         {talkError && items !== null ? <p className={styles.notice} role="alert" data-talk-list-error="">{TALK_UI.listFailed}</p> : null}
+        {kakaoError && items !== null ? <p className={styles.notice} role="alert" data-kakao-list-error="">{KAKAO_UI.listFailed}</p> : null}
       </aside>
       {/* 문의가 하나도 없으면 오른쪽은 비워 둔다 — 왼쪽 빈 화면 안내와 같은 말이었다(군더더기 점검 r37) */}
       <section className={styles.detail} aria-label={items && items.length === 0 ? undefined : "문의 내용"} aria-hidden={items && items.length === 0 ? true : undefined}>
-        {selected?.kind === "talk" ? <TalkDetail key={selected.id} item={selected.item} /> : selected ? <InquiryDetail key={selected.id} item={selected.item} notifications={notifications} /> : items && items.length === 0 ? null : <EmptyState className={styles.placeholder} icon={Inbox} heading="p" title="왼쪽에서 문의를 골라 주세요" />}
+        {selected?.kind === "talk" ? <TalkDetail key={selected.id} item={selected.item} /> : selected?.kind === "kakao" ? <KakaoDetail key={selected.id} item={selected.item} /> : selected ? <InquiryDetail key={selected.id} item={selected.item} notifications={notifications} /> : items && items.length === 0 ? null : <EmptyState className={styles.placeholder} icon={Inbox} heading="p" title="왼쪽에서 문의를 골라 주세요" />}
       </section>
     </div>}
   </BusinessAppChrome></main>;
@@ -200,5 +204,30 @@ function InquiryDetail({ item, notifications }: { item: Inquiry; notifications: 
       {notifications.error ? <small className={styles.notifyError} role="alert">{notifications.error}</small> : null}
     </div>
     <p className={styles.privacy}>손님 개인정보예요. 상담이 끝나면 외부로 옮기거나 공유하지 마세요.</p>
+  </div>;
+}
+
+/** 카카오톡 채널 대화 한 줄 — 톡톡 줄과 같은 모양(이름 대신 '카카오 손님 + 짧은 표시' · 이름 옆 작은 '카카오' 표시) */
+function KakaoRow({ item, current, onOpen }: { item: KakaoInquiry; current: boolean; onOpen: () => void }) {
+  return <button type="button" aria-current={current ? "true" : undefined} onClick={onOpen} data-kakao-row="">
+    <i aria-hidden>{KAKAO_UI.badge.slice(0, 1)}</i>
+    <span className={styles.rowMain}>
+      <span className={styles.rowTop}><span className={styles.rowName}><strong>{KAKAO_UI.who} {item.label}</strong><em className={styles.talkTag}>{KAKAO_UI.badge}</em></span><small>{shortTime(item.lastAt)}</small></span>
+      <span className={styles.rowMeta}><span className={styles.rowBiz}>{item.businessName}</span>{item.answeredAt === null ? <b className={styles.dot} aria-label={KAKAO_UI.open} /> : <StatusBadge tone="neutral" className={styles.handledBadge}>{KAKAO_UI.done}</StatusBadge>}</span>
+      <span className={styles.rowText}>{item.lastText || KAKAO_UI.noText}</span>
+    </span>
+  </button>;
+}
+
+/** 카카오톡 채널 대화 상세 — 말 · AI 초안 · [카카오로 보내기](components/kakao-thread.tsx) */
+function KakaoDetail({ item }: { item: KakaoInquiry }) {
+  return <div className={styles.thread} data-kakao-detail="">
+    <header className={styles.threadHead}>
+      <i aria-hidden>{KAKAO_UI.badge.slice(0, 1)}</i>
+      <div><strong>{KAKAO_UI.who} {item.label}</strong>{item.planId ? <Link href={homepageHref(item.planId)}>{fillKakao(KAKAO_UI.site, { name: item.businessName })}</Link> : <span className={styles.rowBiz}>{fillKakao(KAKAO_UI.site, { name: item.businessName })}</span>}</div>
+      {item.answeredAt ? <em className={styles.done}>{KAKAO_UI.done}</em> : <em className={styles.open}>{KAKAO_UI.open}</em>}
+    </header>
+    <KakaoThread projectId={item.projectId} threadId={item.id} keyHref={item.planId ? `${homepageHref(item.planId)}#hk-leads` : undefined} onHandled={markTalkInquiryHandled} />
+    <p className={styles.privacy}>{KAKAO_UI.privacy}</p>
   </div>;
 }

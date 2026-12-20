@@ -14,6 +14,7 @@ import { LandingDomainConnector } from "./landing-domain-connector";
 import { HomepageAlertSettings } from "./homepage-alert-settings";
 import { InquiryReplySwitch } from "./inquiry-reply-switch";
 import { TalkTalkConnect } from "./talktalk-connect";
+import { KakaoConnect } from "./kakao-connect";
 import { HomepageExpertConsult } from "./homepage-expert-consult";
 import { BRAINWAVE_PAGES } from "../lib/landing/brainwave/catalog";
 import { createBusinessTemplate } from "../lib/landing/brainwave/business-content";
@@ -352,10 +353,12 @@ export function HomepageKitPanel({
   const inquiries = useInquiries(Boolean(projectId));
   /* 네이버 톡톡 대화도 이 홈페이지의 문의로 센다(lib/cs-talktalk — 스위치가 꺼지면 빈 목록) */
   const talkLeads = inquiries.talk.filter(item => item.projectId === projectId);
+  /* 카카오톡 채널 대화도 같다(lib/cs-kakao) */
+  const kakaoLeads = inquiries.kakao.filter(item => item.projectId === projectId);
   const siteLeads = inquiries.items ? inquiries.items.filter(item => item.projectId === projectId) : null;
-  const leads = siteLeads ? [...siteLeads, ...talkLeads] : null;
+  const leads = siteLeads ? [...siteLeads, ...talkLeads, ...kakaoLeads] : null;
   const leadsError = inquiries.items ? "" : inquiries.error;
-  const openLeads = siteLeads ? unansweredCount(siteLeads, talkLeads) : 0;
+  const openLeads = siteLeads ? unansweredCount(siteLeads, talkLeads, kakaoLeads) : 0;
 
   /* 공개 전에 비어 있으면 안 되는 것 — 법정 표기 */
   const missing = homepageMissingInfo(draft, { nameCandidates });
@@ -567,6 +570,7 @@ export function HomepageKitPanel({
       <HomepageAlertSettings projectId={projectId} suggestedPhone={draft.businessPhone} />
       <InquiryReplySwitch projectId={projectId} />
       <TalkTalkConnect projectId={projectId} />
+      <KakaoConnect projectId={projectId} />
       {/* 문의 목록은 왼쪽 메뉴 '내 문의'에서 메신저처럼 본다(소유자 요청 2026-10-07). 여기서는 알림 번호만 정한다 */}
       <a className="hk-inquiries-link" href="/plan/inquiries">
         <span><strong>손님 문의에서 보기</strong><small>{leadsError ? "문의 수를 불러오지 못했어요 · 손님 문의에서 다시 확인해 주세요" : leads === null ? "문의를 확인하고 있어요" : leads.length ? `받은 문의 ${leads.length}건${openLeads ? ` · 답할 것 ${openLeads}건` : ""}` : "아직 들어온 문의가 없어요"}</small></span>
