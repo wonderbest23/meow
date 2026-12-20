@@ -20,7 +20,7 @@ import { defaultReplyStore, type ReplyRow, type ReplyStore, type SentVia } from 
  *   AI 를 부르는 때는 하나: 사장님이 문의를 열 때(또는 [다시 쓰기]). 예약 · 자동 실행 없음 — 사장님의 AI 국외 이전 동의 문(middleware)을 늘 지난다.
  *   부르기 전에 모두 본다: 스위치 · 이 사장님의 홈페이지 · 그 홈페이지의 문의 · 켬 · 손님이 본 안내 판 · 거부 · 민감한 내용 · 하루 한도 · 겹침(rev).
  *   보내는 것: 홈페이지에 공개한 내용(lib/cs-reply/facts.ts)과 가린 문의 글(lib/cs-reply/mask.ts)뿐 — 이름 · 전화 · 메일 칸은 보내지 않는다.
- *   받는 곳은 Anthropic 하나(가장 싼 모델, 다른 회사로 넘기지 않음 — allowFallback:false).
+ *   받는 곳은 Anthropic 하나(정해 둔 모델 CS_REPLY_MODEL, 다른 회사로 넘기지 않음 — allowFallback:false).
  *   AI 답은 코드 검사(lib/cs-reply/gate.ts)를 지나야 사장님에게 보인다. 실패 · 한도는 글이 아니라 상태 이름으로 돌려준다.
  */
 type Env = Record<string, string | undefined>;
@@ -96,7 +96,9 @@ async function ownedLead(site: LandingSiteRecord, leadId: string, deps: ReturnTy
   return lead;
 }
 
-const regenLeft = (row: ReplyRow) => Math.max(0, CS_REPLY_LIMITS.regenPerLead - row.regenerations);
+/** 한 문의에 AI 를 부를 수 있는 남은 횟수 — 쓰다 끊긴 것(잠금이 풀려 다시 '대기'가 된 것)도 센다 */
+const attemptsLeft = (row: ReplyRow) => Math.max(0, CS_REPLY_LIMITS.attemptsPerLead - row.attempts);
+const regenLeft = (row: ReplyRow) => Math.min(Math.max(0, CS_REPLY_LIMITS.regenPerLead - row.regenerations), attemptsLeft(row));
 const leaseLive = (row: ReplyRow, now: number) => Boolean(row.leaseUntil && Date.parse(row.leaseUntil) > now);
 
 export function replyStateOf(row: ReplyRow, now: number): ReplyState {
@@ -107,6 +109,8 @@ export function replyStateOf(row: ReplyRow, now: number): ReplyState {
   if (row.draft && (row.status === "ready" || row.status === "drafting" || row.status === "failed"))
     return { kind: "ready", draft: row.draft, need: row.need, reasons: row.reasons as ReplyReason[], unknown: row.unknown, regenLeft: regenLeft(row), retryFailed: row.status !== "ready" || Boolean(row.errorCode), sentVia: row.sentVia };
   if (row.status === "failed") return { kind: "failed", regenLeft: regenLeft(row) };
+  // 쓰다 끊긴 문의가 다시 '대기'로 돌아와도 횟수를 다 썼으면 더 부르지 않는다(2026-12-20 독립 대조: 열 때마다 다시 불렀다)
+  if (attemptsLeft(row) === 0) return { kind: "failed", regenLeft: 0 };
   return { kind: "pending" };
 }
 

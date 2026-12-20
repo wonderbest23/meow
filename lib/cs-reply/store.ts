@@ -21,7 +21,7 @@ export type ReplyRow = {
 };
 export type SiteSwitch = { siteId: string; enabled: boolean; ownerConsentVersion: string | null; consentedUserId: string | null; enabledAt: string | null; updatedAt: string };
 export type NewReply = Pick<ReplyRow, "leadId" | "siteId" | "noticeVersion" | "aiChoice" | "status">;
-export type ReplyPatch = Partial<Pick<ReplyRow, "status" | "draft" | "need" | "reasons" | "unknown" | "model" | "attempts" | "regenerations" | "leaseUntil" | "errorCode" | "draftedAt">>;
+export type ReplyPatch = Partial<Pick<ReplyRow, "aiChoice" | "status" | "draft" | "need" | "reasons" | "unknown" | "model" | "attempts" | "regenerations" | "leaseUntil" | "errorCode" | "draftedAt">>;
 
 export type ReplyStore = {
   readSite(siteId: string): Promise<SiteSwitch | null>;
@@ -97,7 +97,7 @@ function siteOf(data: Record<string, unknown>): SiteSwitch {
 }
 const patchColumns = (patch: ReplyPatch) => {
   const out: Record<string, unknown> = {};
-  const map: Record<keyof ReplyPatch, string> = { status: "status", draft: "draft", need: "need", reasons: "reasons", unknown: "unknown", model: "model", attempts: "attempts", regenerations: "regenerations", leaseUntil: "lease_until", errorCode: "error_code", draftedAt: "drafted_at" };
+  const map: Record<keyof ReplyPatch, string> = { aiChoice: "ai_choice", status: "status", draft: "draft", need: "need", reasons: "reasons", unknown: "unknown", model: "model", attempts: "attempts", regenerations: "regenerations", leaseUntil: "lease_until", errorCode: "error_code", draftedAt: "drafted_at" };
   for (const [key, column] of Object.entries(map) as Array<[keyof ReplyPatch, string]>) if (key in patch) out[column] = patch[key];
   return out;
 };

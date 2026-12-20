@@ -150,11 +150,103 @@ async function main() {
     assert.ok(maskInquiry("가".repeat(3000)).text.length <= 2000, "글자 수 한도");
   });
 
+  /*
+   * 2026-12-20 독립 대조: 번호 바로 뒤 쉼표('010-1234-5678, 저녁에 연락 주세요')에서 번호가 그대로 AI 로 갔다(금액을 지키려던 쉼표 예외).
+   * 사례 하나가 아니라 '번호 모양 × 앞 글자 × 뒤 글자' 표 전부를 본다 — 표에 칸을 더할 수는 있어도 빼지 않는다.
+   */
+  const NUMBER_SHAPES: Array<[string, string[]]> = [
+    ["010-1234-5678", ["1234", "5678"]], ["01012345678", ["12345678"]], ["010 1234 5678", ["1234", "5678"]], ["010.1234.5678", ["1234", "5678"]],
+    ["010–1234–5678", ["1234", "5678"]], ["010−1234−5678", ["1234", "5678"]], ["010 - 1234 - 5678", ["1234", "5678"]], ["(010)1234-5678", ["1234", "5678"]],
+    ["010/1234/5678", ["1234", "5678"]], ["010,1234,5678", ["1234", "5678"]], ["010·1234·5678", ["1234", "5678"]],
+    ["+82 10-1234-5678", ["1234", "5678"]], ["+821012345678", ["1012345678"]],
+    ["02-987-6543", ["987-6543"]], ["02-1234-5678", ["1234", "5678"]], ["031-123-4567", ["123-4567"]], ["1588-1234", ["1588"]],
+    ["110-123-456789", ["456789"]], ["1002-123-456789", ["456789"]], ["3333-01-1234567", ["1234567"]], ["110123456789", ["123456789"]],
+    ["1234-5678-9012-3456", ["9012", "3456"]], ["900101-1234567", ["1234567"]],
+    ["공일공-일이삼사-오육칠팔", ["일이삼사", "오육칠팔"]], ["공일공-1234-오육칠팔", ["1234", "오육칠팔"]], ["영일공 일이삼사 5678", ["일이삼사", "5678"]],
+    ["010-일이삼사-5678", ["일이삼사", "5678"]], ["０１０-１２３４-５６７８", ["1234", "5678", "１２３４"]],
+  ];
+  /** 집 전화 일곱 자리(지역 번호 없이) — 가리기만 본다(완전한 번호가 아니라 초안 검사의 연락처는 아니다) */
+  const LOCAL_SHAPES: Array<[string, string[]]> = [["555-1234", ["555-1234"]], ["555 1234", ["555 1234"]]];
+  const BEFORE = ["", " ", ",", "，", ".", ":", "(", "\n", "/", "~", "은 ", "번호"];
+  /** 뒤 글자 — 조사 '이' · '일' · '사'는 한글 숫자와 같은 글자다('4567 이나'의 '이'를 숫자로 읽으면 근거의 번호도 남의 번호가 된다) */
+  const AFTER = ["", " ", ",", "，", ".", "。", "!", "?", ")", "/", "~", ";", "\n", "로", "으로", "이에요", "입니다", " 이나", "이나", " 일요일에", " 사이에", " 오후에", "인데요", " 주세요", " 편하게", " 부탁드려요"];
+  const LONG_RUN = /[0-9공영일이삼사오육륙칠팔구](?:[\s.,\-()/·‐-―−]*[0-9]){6,}|\d(?:[\s.,\-()/·‐-―−]*[0-9공영일이삼사오육륙칠팔구]){6,}/;
+
+  await rule("1b) 가리기 표 — 번호 모양마다 앞뒤에 어떤 글자(쉼표 · 마침표 · 괄호 · 조사 · 줄바꿈)가 붙어도 가린다", () => {
+    const missed: string[] = [];
+    for (const [shape, gone] of [...NUMBER_SHAPES, ...LOCAL_SHAPES])
+      for (const before of BEFORE)
+        for (const after of AFTER) {
+          const message = `연락처${before}${shape}${after}저녁에 연락 주세요`;
+          const { text } = maskInquiry(message);
+          const left = gone.filter((word) => text.includes(word));
+          if (left.length || !/\[(번호|가린 번호)\]/.test(text) || (!LOCAL_SHAPES.some(([local]) => local === shape) && LONG_RUN.test(text))) missed.push(`${JSON.stringify(message)} → ${JSON.stringify(text)}`);
+        }
+    // 번호 둘을 쉼표 · 빗금으로 붙여 쓴 글 — 둘 다 가린다
+    for (const message of ["010-1234-5678,010-9999-8888 둘 중 하나로", "010-1234-5678/02-123-4567 로 주세요", "01012345678, 01099998888 로요"]) {
+      const { text } = maskInquiry(message);
+      if (/\d{4}/.test(text)) missed.push(`${JSON.stringify(message)} → ${JSON.stringify(text)}`);
+    }
+    assert.equal(missed.length, 0, `가리지 못한 칸 ${missed.length}개:\n${missed.slice(0, 12).join("\n")}`);
+  });
+
+  await rule("1c) 가리기 표 — 금액 · 날짜 · 시각 · 날 나열 · 범위 · 수량은 그대로 남는다(답에 필요하다)", () => {
+    const KEEP = [
+      "32,000원", "1,200,000원", "12,000,000원", "120,000,000원", "₩12,000,000", "1,200,000, 1,500,000 중에", "1,000-2,000원", "100-200만 원",
+      "2026-12-24", "2026.12.24", "2026/12/24", "2026년 12월 24일", "12/24", "24일 25일 26일 27일", "3일 4일 5일 6일 중", "1일 2일 3일 4일",
+      "10:00-22:00", "10:00~22:00", "오후 7시", "500-1000명", "300-5000원", "500-1000 사이", "100-2000개", "200-3000 명 정도", "30명", "15%", "3박 4일", "1층", "2단 케이크",
+    ];
+    const lost: string[] = [];
+    for (const keep of KEEP) {
+      const { text } = maskInquiry(`${keep} 가능할까요?`, "박민수");
+      if (!text.includes(keep)) lost.push(`${keep} → ${text}`);
+    }
+    // 금액 바로 옆의 번호 — 번호만 가리고 금액은 남긴다
+    for (const [message, keep] of [["1,200,000 01012345678 로 연락", "1,200,000"], ["01012345678 1,200,000원 맞나요", "1,200,000원"], ["12,000,000원, 010-1234-5678", "12,000,000원"]] as const) {
+      const { text } = maskInquiry(message);
+      if (!text.includes(keep) || /5678|2345678/.test(text)) lost.push(`${message} → ${text}`);
+    }
+    assert.equal(lost.length, 0, `지워지거나 덜 가린 칸:\n${lost.join("\n")}`);
+  });
+
+  await rule("1d) 가리기 표 — 처음 보는 끝말의 인터넷 주소 · 글자로 쓴 골뱅이 · 이름표를 단 한글 메신저 아이디도 가린다", () => {
+    const cases: Array<[string, string[]]> = [
+      ["evil.store/pay 로 예약해 주세요", ["evil", "store"]], ["booking.club 에서 봤어요", ["booking"]], ["shop.online 로 주문", ["shop.online"]],
+      ["my-cake.top/order?id=7 확인", ["my-cake"]], ["evil [.] store 로 가 주세요", ["evil"]], ["abc at naver.com 으로 주세요", ["abc", "naver"]],
+      ["카톡: 길동이77 로 연락 주세요", ["길동이77"]], ["카톡 아이디 길동이77 입니다", ["길동이77"]], ["인스타 아이디: 빵순이_22", ["빵순이_22"]],
+    ];
+    const missed: string[] = [];
+    for (const [message, gone] of cases) {
+      const { text } = maskInquiry(message);
+      if (gone.some((word) => text.includes(word)) || !/\[(링크|메일|아이디)\]/.test(text)) missed.push(`${message} → ${text}`);
+    }
+    // 흔한 말은 그대로 — 아이디가 없다는 말 · 메신저로 연락 달라는 말
+    for (const keep of ["카톡 아이디는 없어요", "카톡으로 연락 주세요", "인스타 보고 왔어요", "Mr. Kim 이 추천했어요"]) {
+      const { text } = maskInquiry(keep);
+      if (text !== keep) missed.push(`바뀌면 안 돼요: ${keep} → ${text}`);
+    }
+    assert.equal(missed.length, 0, missed.join("\n"));
+  });
+
   await rule("2) 민감한 문의는 AI 에 보내지 않는다 · 흔한 가게 말은 걸리지 않는다", () => {
-    for (const message of ["허리 디스크가 있어서 필라테스 가능할까요", "임신 20주인데 마사지 받아도 되나요", "우울증 상담도 하시나요", "당뇨가 있어서 무설탕 케이크 되나요", "견과류 알레르기가 있어요", "종교 행사 단체 주문이에요", "전과가 있어도 취업 상담 되나요", "지지 정당 모임 대관 되나요", "ADHD 아이도 수업 가능한가요"])
-      assert.ok(sensitiveKind(message), `걸려야 해요: ${message}`);
-    for (const message of ["의사소통이 잘 되는 선생님 계신가요", "부산 사상구 배달 되나요", "정당한 가격인가요", "배달의민족으로 주문했는데요", "재활용 포장인가요", "유산균 음료 있나요", "중독성 있는 맛이네요", "전과목 과외 되나요", "국어 지문 분석 수업 있나요", "통신 장애로 연락이 늦었어요", "컴퓨터 진단 수리 비용이 궁금해요", "케이크 2개 예약하고 싶어요"])
-      assert.equal(sensitiveKind(message), null, `걸리면 안 돼요: ${message}`);
+    // 2026-12-20 독립 대조: 교회 · 불교 · 정당 이름 · '아파서' · 붙여 쓴 '허리디스크' · 탈모가 빠져 있었다 — 걸리는 쪽 · 안 걸리는 쪽 표를 같이 넓힌다
+    const SENSITIVE = [
+      "허리 디스크가 있어서 필라테스 가능할까요", "임신 20주인데 마사지 받아도 되나요", "우울증 상담도 하시나요", "당뇨가 있어서 무설탕 케이크 되나요", "견과류 알레르기가 있어요",
+      "종교 행사 단체 주문이에요", "전과가 있어도 취업 상담 되나요", "지지 정당 모임 대관 되나요", "ADHD 아이도 수업 가능한가요",
+      "저희 교회 청년부 30명 예약", "기독교 모임 다과 주문", "불교 행사 꽃 주문할게요", "성당 바자회 케이크요", "천주교 세례식 답례품", "목사님 은퇴 예배 화환", "스님께 드릴 떡이에요",
+      "민주당 행사 화환 보내 주세요", "국민의힘 당원 모임 도시락", "조국혁신당 사무실 개소식", "선거 사무소 현수막 주문", "구의원 후원회 행사 대관",
+      "허리가 아파서 마사지 받고 싶어요", "무릎이 아픈데 운동 괜찮을까요", "허리디스크 있어도 되나요", "목디스크 때문에요", "탈모 상담도 하나요", "발목을 다쳐서 예약 미룰게요", "어깨 부상 있어요", "도수치료 받는 중이에요",
+    ];
+    const missed = SENSITIVE.filter((message) => !sensitiveKind(message));
+    assert.equal(missed.length, 0, `걸려야 해요:\n${missed.join("\n")}`);
+    const PLAIN = [
+      "의사소통이 잘 되는 선생님 계신가요", "부산 사상구 배달 되나요", "정당한 가격인가요", "배달의민족으로 주문했는데요", "재활용 포장인가요", "유산균 음료 있나요", "중독성 있는 맛이네요",
+      "전과목 과외 되나요", "국어 지문 분석 수업 있나요", "통신 장애로 연락이 늦었어요", "컴퓨터 진단 수리 비용이 궁금해요", "케이크 2개 예약하고 싶어요",
+      "아파트 단지 안까지 배달되나요", "아프리카 원두 있나요", "신도림역 근처인가요", "불경기라 단체 할인 되나요", "이단 케이크 주문할게요", "무교동 사무실로 보내 주세요", "미사역 근처 매장인가요",
+      "후보 날짜 두 개 드려요", "통풍 잘 되는 방인가요", "하드디스크 교체 비용", "절대 늦지 않게 부탁해요", "계절 메뉴 있나요", "친절하게 안내 감사해요", "절반만 먼저 받을게요", "디스크 골프 용품 있나요",
+    ];
+    const caught = PLAIN.filter((message) => sensitiveKind(message));
+    assert.equal(caught.length, 0, `걸리면 안 돼요:\n${caught.map((message) => `${message} (${sensitiveKind(message)})`).join("\n")}`);
   });
 
   await rule("3) 근거 — 공개한 판만 · 기본 문구 · 숨긴 자리 · 대표자 · 등록번호 없음 · 한도", () => {
@@ -232,6 +324,28 @@ async function main() {
     const aiShop = gateDraft({ ...GOOD, draft: "안녕하세요. AI 그림 수업은 토요일마다 열려요. 편하게 오세요.", need: "none", reasons: [], unknown: [] }, { facts: `${facts}\nAI 그림 수업 · 토요일`, inquiry: "AI 그림 수업 언제 해요?" });
     assert.ok(aiShop.ok && !aiShop.reasons.includes("wording"), `가게가 파는 'AI 그림 수업'은 AI 티가 아니다: ${JSON.stringify(aiShop)}`);
     for (const reason of ["followup", "wording"] as const) assert.ok((copy.GATE_REASONS as readonly string[]).includes(reason) && copy.REPLY_REASONS[reason], `${reason}: 코드가 붙이는 까닭 · 화면 문구`);
+  });
+
+  await rule("5b) 초안 검사 표 — 근거에 없는 번호는 어떤 모양 · 어떤 뒤 글자든 버린다 · 처음 보는 끝말의 주소 · 근거 번호의 숫자를 빌린 남의 주소도 버린다", () => {
+    const gate = (draft: string) => gateDraft({ ...GOOD, draft }, { facts, inquiry: "케이크 예약 문의예요" });
+    const wrong: string[] = [];
+    for (const [shape] of NUMBER_SHAPES)
+      for (const after of AFTER) {
+        const draft = `안녕하세요, 달빛 베이커리입니다. 입금은 ${shape}${after} 확인 부탁드려요.`;
+        const out = gate(draft);
+        if (out.ok || out.code !== "contact") wrong.push(`버려야 해요: ${JSON.stringify(draft)} → ${out.ok ? "통과" : out.code}`);
+      }
+    // 근거의 가게 번호는 02-123-4567 — 숫자만 같은 남의 주소 · 처음 보는 끝말 · 글자로 쓴 골뱅이 · 이름표를 단 한글 아이디
+    for (const draft of ["안녕하세요. 예약은 evil.store/pay 에서 해 주세요.", "안녕하세요. 예약은 booking.club 에서 해 주세요.", "안녕하세요. 예약은 evil.kr/021234567 에서 해 주세요.", "안녕하세요. 예약은 dalbit.kr.evil.top 에서 해 주세요.", "안녕하세요. 메일 abc at evil.com 으로 보내 주세요.", "안녕하세요. 카톡: 길동이77 로 연락 주세요."]) {
+      const out = gate(draft);
+      if (out.ok || out.code !== "contact") wrong.push(`버려야 해요: ${draft} → ${out.ok ? "통과" : out.code}`);
+    }
+    // 금액 · 날짜 · 근거에 있는 연락처(모양이 달라도)는 그대로 통과
+    for (const draft of ["안녕하세요. 단체 주문은 1,200,000원부터예요. 편하게 오세요.", "안녕하세요. 12,000,000원 견적은 확인이 필요해요. 편하게 오세요.", "안녕하세요. 2026-12-24 에 받으실 수 있어요. 12/24, 12/25 중 고르세요.", "안녕하세요. 전화 02-123-4567, 메일 hello@dalbit.kr 로 주세요.", "안녕하세요. 02-123-4567 이나 메일로 주세요.", "안녕하세요. 02-123-4567 일요일에도 받아요.", "안녕하세요. 02-123-4567 사이에 편할 때 주세요.", "안녕하세요. 02-123-4567이에요. 편하게 주세요.", "안녕하세요. 전화 (02)123-4567 이나 HELLO@DALBIT.KR 로 주세요.", "안녕하세요. 전화 +82 2-123-4567 로 주세요."]) {
+      const out = gate(draft);
+      if (!out.ok) wrong.push(`버리면 안 돼요: ${draft} → ${out.code}`);
+    }
+    assert.equal(wrong.length, 0, `틀린 칸 ${wrong.length}개:\n${wrong.slice(0, 12).join("\n")}`);
   });
 
   /* ---------- 흐름 장면 ---------- */
@@ -385,6 +499,56 @@ async function main() {
     w.setAnswer(() => ({ ...GOOD, draft: "Thank you." }));
     const kept = await draft(w, "lead-c", true);
     assert.ok(kept.kind === "ready" && kept.draft === GOOD.draft && kept.retryFailed, `옛 초안을 지킨다 → ${JSON.stringify(kept)}`);
+  });
+
+  await rule("6f) 쓰다 끊긴 문의 — 잠금이 풀려 다시 열어도 한 문의에 AI 를 부르는 횟수는 정해 둔 만큼(다시 쓰기 · 끊긴 것 모두 센다)", async () => {
+    // 2026-12-20 독립 대조: AI 를 부른 뒤 저장 전에 끊기면(탭 닫힘) 열 때마다 다시 불렀다 — 하루 홈페이지 한도만 막고 있었다
+    const w = makeWorld();
+    await w.turnOn();
+    await w.add("lead-x", "케이크 예약 문의드려요");
+    const cap = config.CS_REPLY_LIMITS.attemptsPerLead;
+    assert.ok(Number.isInteger(cap) && cap > config.CS_REPLY_LIMITS.regenPerLead, "첫 초안 + 다시 쓰기보다 넉넉하되 끝이 있다");
+    const broke = async () => { const row = await w.store.readReply("lead-x", SITE); assert.ok(row); await w.store.update(row, { status: "drafting", leaseUntil: new Date(NOW - 1).toISOString(), attempts: row.attempts + 1, draft: null }, NOW); };
+    for (let n = 0; n < cap; n++) await broke();
+    const state = await draft(w, "lead-x");
+    assert.deepEqual(state, { kind: "failed", regenLeft: 0 }, `끊긴 횟수를 다 쓰면 실패로 둔다 → ${JSON.stringify(state)}`);
+    assert.equal((await draft(w, "lead-x", true)).kind, "failed", "다시 쓰기로도 부르지 않는다");
+    assert.equal(w.calls.length, 0, "AI 를 부르면 안 됐어요");
+    // 한 번 덜 끊겼으면 한 번 더 부를 수 있다 · 그 뒤 다시 쓰기는 남은 횟수만큼
+    await w.add("lead-y", "케이크 예약 문의드려요");
+    for (let n = 0; n < cap - 1; n++) { const row = await w.store.readReply("lead-y", SITE); assert.ok(row); await w.store.update(row, { status: "drafting", leaseUntil: new Date(NOW - 1).toISOString(), attempts: row.attempts + 1 }, NOW); }
+    const last = await draft(w, "lead-y");
+    assert.ok(last.kind === "ready" && last.regenLeft === 0, `마지막 한 번 · 남은 다시 쓰기 0 → ${JSON.stringify(last)}`);
+    assert.equal(w.calls.length, 1);
+  });
+
+  await rule("6g) 같은 문의를 1분 안에 다시 보내며 'AI 초안 쓰지 않기'를 고르면 그 문의는 거부로 바뀐다(거부 쪽으로만)", async () => {
+    // 2026-12-20 독립 대조: 겹친 문의 길이 안내 기록 전에 돌아가 뒤에 고른 거부가 버려졌다
+    const w = makeWorld();
+    await w.turnOn();
+    const seen = { store: w.store, env: { CS_REPLY_ENABLED: "1" }, now: NOW };
+    await w.add("lead-d", "케이크 문의예요");
+    assert.equal(await recordInquiryNotice(SITE, "lead-d", { version: config.CS_REPLY_NOTICE_VERSION, refused: true }, seen), "recorded");
+    assert.equal((await draft(w, "lead-d")).kind, "refused", "뒤에 고른 거부");
+    await recordInquiryNotice(SITE, "lead-d", { version: config.CS_REPLY_NOTICE_VERSION, refused: false }, seen);
+    assert.equal((await draft(w, "lead-d")).kind, "refused", "거부 뒤 다시 '쓰기'로 보내도 풀리지 않는다");
+    // 쓴 초안이 있던 문의도 거부로 바뀌면 초안을 지운다
+    await w.add("lead-f", "케이크 문의예요");
+    assert.equal((await draft(w, "lead-f")).kind, "ready");
+    await recordInquiryNotice(SITE, "lead-f", { version: config.CS_REPLY_NOTICE_VERSION, refused: true }, seen);
+    const row = await w.store.readReply("lead-f", SITE);
+    assert.ok(row?.aiChoice === "refused" && row.status === "refused" && row.draft === null, `거부로 바뀌면 초안도 지운다 → ${JSON.stringify(row)}`);
+    // 거부가 먼저 적히고(겹친 요청) 처음 요청의 안내 기록이 뒤에 와도 거부
+    await recordInquiryNotice(SITE, "lead-g", { version: config.CS_REPLY_NOTICE_VERSION, refused: true }, seen);
+    await recordInquiryNotice(SITE, "lead-g", { version: config.CS_REPLY_NOTICE_VERSION, refused: false }, seen);
+    assert.equal((await w.store.readReply("lead-g", SITE))?.aiChoice, "refused");
+    assert.equal(w.calls.length, 1, "AI 는 lead-f 처음 한 번만");
+    // 접수 길 — 겹친 문의로 돌아가는 곳이 모두 안내 기록을 거친다
+    const route = strip(read("app/api/public/landing/[slug]/lead/route.ts"));
+    assert.equal((route.match(/duplicate:\s*true/g) ?? []).length, 1, "겹친 문의 답은 한 곳에서만 만든다");
+    const helper = /const duplicateOf = async \(leadId: string\) => \{([\s\S]*?)\};/.exec(route);
+    assert.ok(helper && /recordInquiryNotice\(/.test(helper[1]) && /duplicate:\s*true/.test(helper[1]), "겹친 문의 답을 만드는 곳이 안내 기록을 부른다");
+    assert.ok((route.match(/return duplicateOf\(/g) ?? []).length >= 2, "두 겹침 길(진행 중 · 저장됨) 모두 그 한 곳을 쓴다");
   });
 
   await rule("7) AI 부르기 — Anthropic 의 정해 둔 모델 하나 · 열쇠가 없으면 부르지 않는다", async () => {
