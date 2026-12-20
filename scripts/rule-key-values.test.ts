@@ -16,6 +16,7 @@ import { renderToStaticMarkup } from "react-dom/server";
  *   5) 칸 고르기 — 칸 순서대로 · 표에 있는 이름만 · 남은 자리까지
  *   6) 말풍선 금액 — 금액 · 비율 꼴은 모두 굵은 자리 안 · 다른 글은 굵지 않다 · 글자 · 빈칸 · 줄바꿈 하나 바뀌지 않는다(줄바꿈 묶음 글자만 빼면 원래 글) · 묶음(data-nobreak) 그대로
  *   7) 카드 그림 — 비교 카드 줄의 값(금액만 굵게 · 출처 · 후기 수는 옅게) · 서류 기한 · 승인 카드 돈 칸 · 전화 카드 번호 · 상대 · 예약 때 · 끝난 일 결과 값 · 한 줄 굵은 자리 ≤ 상한
+ *   9) 화면 규칙(scripts/ui-rules.d)이 쓰는 앱 값은 앱이 내보낸 값 그대로 — 앱 코드를 글로 읽지 않는다(2026-12-20 PR #961: 금액 꼴을 new RegExp 로 바꾸자 화면 규칙이 빈 꼴을 읽었다)
  *   8) 금액 꼴 읽기 — 조항 번호(제7조 · 제2항)와 '원'으로 시작하는 낱말(원상복구 · 원칙 · 원래 · 원인)은 금액이 아니다 · 진짜 금액은 뒤에 오는 말(조사 · 짜리 · 대 · 가량 …)과 함께 그대로 · 말풍선 · 카드 값 · 창업 정보 형광펜이 같은 꼴(2026-12-20 손님 대화 점검: '제7조 원상복구'의 '7조 원'이 굵게)
  */
 let failed = 0;
@@ -251,7 +252,41 @@ async function main() {
     }
   });
 
+  /*
+   * 9) 화면 규칙이 쓰는 앱 값은 앱이 쓰는 값 그대로 — scripts/ui-rules.d 는 앱 코드(.ts · .tsx)를 글로 읽어 정규식으로 값을 뽑지 않고, 그 모듈이 내보낸 값을 받는다(scripts/ui-rules-app-value.mjs).
+   *    2026-12-20 PR #961: lib/client/amount-highlight.ts 의 금액 꼴을 글자 그대로 쓴 /…/g 에서 new RegExp(…) 로 바꾸자, key-values.mjs 가 'const AMOUNT = /(.+)/g;' 로 읽던 꼴이 빈 글이 되어
+   *    빈 꼴이 말풍선마다 빈 자리를 금액으로 세고 굵게가 멀쩡한 말풍선 60칸을 위반으로 셌다(화면 규칙 CI). 앱 쪽 모양이 바뀌면 검사가 조용히 엉뚱해지는 길을 막는다.
+   *    ① ui-rules.d 의 어느 규칙도 앱 코드(.ts · .tsx)를 readFileSync 로 읽지 않는다 ② 금액 꼴(key-values.mjs AMOUNT) = 앱 꼴(AMOUNT_SOURCE) · 빈 글에 맞지 않는다 · 말풍선 글에서 앱과 같은 자리를 읽는다
+   *    ③ 줄 폭(line-break-binding.mjs TAG_LINE_EM) = 앱 값
+   */
+  await rule("9) 화면 규칙이 쓰는 앱 값은 앱 값 그대로 — ui-rules.d 는 앱 코드를 글로 읽지 않는다 · 금액 꼴 · 줄 폭이 앱과 같다", async () => {
+    const dir = "scripts/ui-rules.d";
+    const textReads: string[] = [];
+    for (const name of readdirSync(new URL(`../${dir}`, import.meta.url))) {
+      if (!name.endsWith(".mjs")) continue;
+      const source = read(`${dir}/${name}`);
+      for (const match of source.matchAll(/readFileSync\(\s*new URL\(\s*["'`]([^"'`]+\.tsx?)["'`]/g)) textReads.push(`${name}: ${match[1]}`);
+    }
+    assert.deepEqual(textReads, [], `화면 규칙이 앱 코드를 글로 읽어요(내보낸 값을 받을 것 — scripts/ui-rules-app-value.mjs): ${textReads.join(" · ")}`);
+    const app = await import("../lib/client/amount-highlight");
+    const keyValues = (await import("./ui-rules.d/key-values.mjs" as string)) as { AMOUNT?: string };
+    assert.equal(typeof app.AMOUNT_SOURCE, "string", "lib/client/amount-highlight.ts 가 금액 꼴(AMOUNT_SOURCE)을 내보낸다");
+    assert.equal(keyValues.AMOUNT, app.AMOUNT_SOURCE, "화면 규칙의 금액 꼴 = 앱 꼴");
+    assert.ok(keyValues.AMOUNT && !new RegExp(keyValues.AMOUNT).test(""), "화면 규칙의 금액 꼴이 비었거나 빈 글에 맞아요");
+    // 화면 규칙이 실제로 본 말풍선 글(2026-12-20 CI) — 브라우저 안의 셈(새 RegExp(꼴, "g") · 빈칸 뺌)이 앱의 금액 자리와 같다
+    const bubbles = ["가장 저렴한 곳은 월 77,000원인 마바세무회계(이마바 세무사)예요.", "가장 저렴한 값(월 88,000원)인 곳 중 후기가 가장 많은 곳이에요.", "한도는 1억 2천만 원이고, 첫 달은 3천 500원만 내요. 금리는 연 5.72%예요.", "간이과세자는 연 매출 4,800만 원 미만이면 세금계산서를 못 끊어요. 부가세는 3.3%예요.", "계약서 제7조 원상복구 조항을 보세요. 결제 9,900원이에요."];
+    for (const text of bubbles) {
+      const ui: string[] = [...text.matchAll(new RegExp(keyValues.AMOUNT!, "g"))].map((match) => match[0].replace(/\s+/g, ""));
+      const own = app.amountRanges(text).map(([from, to]) => text.slice(from, to).replace(/\s+/g, ""));
+      assert.deepEqual(ui, own, `화면 규칙 셈 ≠ 앱 셈: '${text}'`);
+      assert.ok(own.length > 0, `금액이 하나도 안 읽혀요: '${text}'`);
+    }
+    const lineApp = await import("../lib/talk/line-breaks");
+    const lineRule = (await import("./ui-rules.d/line-break-binding.mjs" as string)) as { TAG_LINE_EM?: number };
+    assert.equal(lineRule.TAG_LINE_EM, lineApp.TAG_LINE_EM, "화면 규칙의 줄 폭(TAG_LINE_EM) = 앱 값");
+  });
+
   if (failed) { console.log(`\nrule-key-values: ${failed}개 실패`); process.exit(1); }
-  console.log("\nrule-key-values: 집중 값 규칙 8개 통과");
+  console.log("\nrule-key-values: 집중 값 규칙 9개 통과");
 }
 void main();

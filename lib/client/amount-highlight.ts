@@ -19,6 +19,8 @@ export const NOT_CLAUSE = "(?!(?<=(?<![가-힣])제\\s?)\\d{1,3}\\s?[조항호�
 export const WON_START = `(?<!\\d)(?<!\\d[,.])${NOT_CLAUSE}`;
 export const WON_END = `원(?!${WON_WORD.join("|")})`;
 const AMOUNT = new RegExp(`${WON_START}(?:-?(?:\\d[\\d,.]*\\s?[조억만천]{1,2}\\s?)*\\d[\\d,.]*\\s?[조억만천]{0,2}\\s?${WON_END}|-?\\d[\\d,.]*\\s?(?:%|퍼센트))`, "g");
+/** 금액 꼴의 글 — 화면 규칙(scripts/ui-rules.d/key-values.mjs)이 말풍선에서 같은 꼴로 세도록 내보낸다(scripts/rule-key-values.test.ts 9) */
+export const AMOUNT_SOURCE = AMOUNT.source;
 
 /** 글 안의 금액 · 비율 자리 [시작, 끝) */
 export function amountRanges(text: string): [number, number][] {
