@@ -7,6 +7,8 @@ import type { ReplyState } from "./server";
  */
 export const REPLY_FIXTURE_TITLE = "문의 답 초안 확인 | 오늘창업";
 export const REPLY_FIXTURE_BUSINESS = "달빛 베이커리";
+/** 손님 양식 장면의 개인정보 동의 줄 — 실제 문의 양식(components/public-landing-client.tsx)과 같은 말 */
+export const REPLY_FIXTURE_PRIVACY = { allLabel: "전체 동의", label: "개인정보 수집·이용 동의" } as const;
 
 const lead = (id: string, over: Partial<LandingLeadRecord> = {}): LandingLeadRecord => ({
   id, siteId: "fixture-site", createdAt: "2026-12-20T03:00:00.000Z", name: "박민수", email: "minsu@example.com", phone: "010-1234-5678",

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ConsentList } from "../../../components/consent-list";
 import { InquiryReply } from "../../../components/inquiry-reply";
 import { PublicReplyNoticeBlock } from "../../../components/public-landing-ai-reply";
-import { REPLY_FIXTURE_BUSINESS, REPLY_SCENES } from "../../../lib/cs-reply/fixture";
+import { REPLY_FIXTURE_BUSINESS, REPLY_FIXTURE_PRIVACY, REPLY_SCENES } from "../../../lib/cs-reply/fixture";
 import styles from "../../plan/inquiries/page.module.css";
 
 /*
@@ -21,7 +21,7 @@ export default function InquiryReplyFixture() {
     </section>)}
     {(["notice", "consent"] as const).map((basis) => <section key={basis} className="public-lead-section" data-reply-fixture={`visitor-${basis}`}>
       <form onSubmit={(event) => event.preventDefault()}>
-        <ConsentList className="public-consent-list" allLabel="전체 동의" items={[{ key: "privacy", label: "개인정보 수집·이용 동의" }]} values={{ privacy: privacy[basis] }} onChange={(next) => setPrivacy((current) => ({ ...current, [basis]: Boolean(next.privacy) }))} />
+        <ConsentList className="public-consent-list" allLabel={REPLY_FIXTURE_PRIVACY.allLabel} items={[{ key: "privacy", label: REPLY_FIXTURE_PRIVACY.label }]} values={{ privacy: privacy[basis] }} onChange={(next) => setPrivacy((current) => ({ ...current, [basis]: Boolean(next.privacy) }))} />
         <PublicReplyNoticeBlock basis={basis} refused={refused[basis]} onChange={(next) => setRefused((current) => ({ ...current, [basis]: next }))} />
       </form>
     </section>)}
