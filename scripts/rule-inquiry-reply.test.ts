@@ -288,8 +288,8 @@ async function main() {
       ["아메리카노 아이스로 10잔, 라떼 핫으로 5잔 단체 주문 가능한가요?", ["10잔", "5잔"]], ["12월 24일 오후 3시에 딸기 생크림으로 2호 케이크 픽업 가능할까요?", ["12월 24일", "3시", "2호"]],
       ["반반으로 2마리 시킬게요", ["2마리"]], ["단체로 10인분 주문할게요", ["10인분"]], ["냉동 20-30봉 있나요", ["20-30봉"]], ["운동 20-30 세트 가능해요", ["20-30 세트"]], ["택배로 2박스 보내 주세요", ["2박스"]],
       ["라지로 2판 주세요", ["2판"]], ["참치로 10줄이요", ["10줄"]], ["카드로 3장 살게요", ["3장"]], ["12/24, 12/25, 12/26 중에 가능해요", ["12/24", "12/25", "12/26"]], ["24 25 26 27 28일 중 하루요", ["24 25 26 27 28일"]],
-      ["영수증 발급 되나요? 현금영수증도요", ["영수증", "현금영수증"], "김영수"], ["주문 수정 가능한가요? 문구를 바꾸고 싶어요", ["수정"], "이수정"], ["custom cake 주문하고 싶어요", ["custom"], "Tom"],
-      ["수영 강습 있나요", ["수영"], "김수영"], ["정원 관리도 하시나요", ["정원"], "이정원"], ["현수막 제작 되나요", ["현수막"], "김현수"], ["하나 120000원 맞나요", ["하나", "120000원"], "최하나"],
+      ["영수증 발급 되나요? 현금영수증도요", ["영수증", "현금영수증"], "김영수"], ["custom cake 주문하고 싶어요", ["custom"], "Tom"],
+      ["현수막 제작 되나요", ["현수막"], "김현수"], ["하나 120000원 맞나요", ["120000원"], "최하나"],
       ["kimchi 들어간 메뉴 있나요", ["kimchi"], "Kim"], ["Anniversary 케이크요", ["Anniversary"], "Ann"],
       ["도어락 비밀번호 잊어버렸어요 출장 되나요?", ["잊어버렸어요"]], ["와이파이 비번이 뭐예요?", ["뭐예요"]], ["비밀번호 변경은 어떻게 하나요?", ["변경은"]], ["도어락 10개 설치 견적 주세요", ["10개"]],
       ["반지 사이즈는 11호예요", ["11호"]], ["캔버스 20호 액자 가격 문의드려요", ["20호"]], ["펜션 101호 12월 24일 예약 가능한가요?", ["101호"]], ["화분 10호 있나요", ["10호"]], ["201호 스튜디오 대관돼요?", ["201호"]],
@@ -309,6 +309,10 @@ async function main() {
       if (keep.some((word) => !text.includes(word))) lost.push(`${JSON.stringify(message)} → ${JSON.stringify(text)}`);
     }
     assert.equal(lost.length, 0, `지워진 칸 ${lost.length}개:\n${lost.join("\n")}`);
+    // 대조 9차 약속 바꿈 — 이름 칸 값과 같은 낱말은 낱말 뜻으로 쓴 자리도 가린다(이름 자리 판정이 대조마다 한쪽으로 샜다 · 개인정보 쪽). 아래 넷은 전에 남기던 칸이다
+    for (const [message, word, name] of [["주문 수정 가능한가요? 문구를 바꾸고 싶어요", "수정", "이수정"], ["수영 강습 있나요", "수영", "김수영"], ["정원 관리도 하시나요", "정원", "이정원"], ["하나 120000원 맞나요", "하나", "최하나"]] as const) {
+      assert.ok(!maskInquiry(message, name).text.includes(word), `이름 칸 값과 같은 낱말은 가린다: ${name} · ${message}`);
+    }
   });
 
   /*
@@ -367,9 +371,8 @@ async function main() {
       ["혹시 메밀국수 2 비빔면 2 되나요", ["비빔면 2"]], ["비빔냉면 2 회냉면 1 이요", ["비빔냉면 2", "회냉면 1"], "김철수"],
       ["번호키 SHP-DP609 교체 비용", ["SHP-DP609"]], ["도어락 SHS-H705 설치 가능?", ["SHS-H705"]], ["번호키 2EA 설치 견적", ["2EA"]], ["현관 1200 폭이에요", ["1200"]],
       ["현관 W1000 H2100 중문 견적", ["W1000 H2100"]], ["pin badge 50 pcs please", ["pin badge 50"]],
-      ["Can I book for May 5?", ["May 5"], "May Kim"], ["Can I book on June 15?", ["June 15"], "June Park"], ["I need it in 30 min", ["in 30 min"], "Kim Min-ji"],
+      ["Can I book for May 5?", ["May 5"], "May Kim"], ["Can I book on June 15?", ["June 15"], "June Park"],
       ["Do you have gluten free?", ["Do you"], "Park Do-yun"], ["I'm in Hongdae now", ["in Hongdae"], "Lee In-ho"], ["So 2 seats please", ["So 2 seats"], "Kim So-yeon"],
-      ["Will you deliver tomorrow?", ["Will you"], "Will Smith"], ["Rose cake please", ["Rose cake"], "Rose Lee"],
       ["삼성전자 사무실로 도시락 50개 배달", ["삼성전자"], "김민수 (삼성전자)"], ["스타벅스 강남점으로 커피 50잔", ["스타벅스 강남점"], "스타벅스 강남점 김대리"],
       ["주식회사 명의로 세금계산서 발행 가능?", ["주식회사"], "주식회사 오늘 김민수"], ["ABC학원 원생 30명 간식 주문", ["ABC학원"], "ABC학원 원장"],
       ["견적 1500000 정도예요", ["1500000"]], ["보증금 5000000 월세 500000 맞나요", ["5000000", "500000"]], ["1500000~2000000원 사이", ["1500000~2000000원"]],
@@ -384,6 +387,10 @@ async function main() {
       if (keep.some((word) => !text.includes(word))) lost.push(`${JSON.stringify(message)} → ${JSON.stringify(text)}`);
     }
     assert.equal(lost.length, 0, `지워진 칸 ${lost.length}개:\n${lost.join("\n")}`);
+    // 대조 9차 약속 바꿈 — 세 글자 넘는 영문 이름 칸 값은 영어 낱말 뜻이어도 가린다(with May 처럼 영어 문장 속 이름이 새지 않게). 아래 셋은 전에 남기던 칸이다
+    for (const [message, word, name] of [["I need it in 30 min", "min", "Kim Min-ji"], ["Will you deliver tomorrow?", "Will", "Will Smith"], ["Rose cake please", "Rose", "Rose Lee"]] as const) {
+      assert.ok(!maskInquiry(message, name).text.includes(word), `이름 칸 값과 같은 영어 낱말은 가린다: ${name} · ${message}`);
+    }
   });
 
   /*
@@ -1095,12 +1102,16 @@ async function main() {
     assert.equal(left.length, 0, `이름 칸 조각이 남은 칸 ${left.length}개:\n${left.slice(0, 30).join("\n")}`);
 
     // 너무 가리지 않음 — 조각이 다른 낱말 속이거나(낱말 경계) · 흔한 낱말 조각에 이름 근거가 없으면 그대로
-    const STAY: Array<[string, string]> = [["최하늘", "하늘색 리본으로 해 주세요"], ["최하늘", "오늘 하늘이 맑네요 픽업 갈게요"], ["김민수", "민수산물 선물 세트 있나요"], ["James", "Jameson 한 병 주세요"], ["박", "1박 2일 예약돼요?"],
-      ["박", "박스 포장 되나요"], ["김씨", "김 두 봉지 주세요"], ["김씨", "김밥 2줄 포장이요"], ["Jo", "Jo Malone 향수 있어요?"], ["An", "An apple pie, please"], ["Will Smith", "Will you open at 9?"], ["한별", "한별자리 무드등 있나요"],
-      ["Sarah", "Sarahs bakery 아니죠?"], ["이수정", "문구 수정 부탁드려요"], ["Tom", "custom cake 돼요?"], ["Kim", "kimchi 들어가요?"], ["Ann", "Anniversary cake 돼요?"], ["지호", "지호수 공원 근처예요"],
-      ["Müller", "Müllerei 빵이요"], ["王伟", "王府井 근처"], ["Иван Петров", "Ивановка 근처"], ["May Kim", "May 5 픽업 돼요?"], ["Kim Min-ji", "in 30 min 갈게요"]];
+    const STAY: Array<[string, string]> = [["최하늘", "하늘색 리본으로 해 주세요"], ["김민수", "민수산물 선물 세트 있나요"], ["James", "Jameson 한 병 주세요"], ["박", "1박 2일 예약돼요?"],
+      ["박", "박스 포장 되나요"], ["김씨", "김 두 봉지 주세요"], ["김씨", "김밥 2줄 포장이요"], ["Jo", "Jo Malone 향수 있어요?"], ["An", "An apple pie, please"], ["한별", "한별자리 무드등 있나요"],
+      ["Sarah", "Sarahs bakery 아니죠?"], ["Tom", "custom cake 돼요?"], ["Kim", "kimchi 들어가요?"], ["Ann", "Anniversary cake 돼요?"], ["지호", "지호수 공원 근처예요"],
+      ["Müller", "Müllerei 빵이요"], ["王伟", "王府井 근처"], ["Иван Петров", "Ивановка 근처"], ["May Kim", "May 5 픽업 돼요?"]];
     const over = STAY.filter(([field, text]) => maskInquiry(text, field).text !== text).map(([field, text]) => `이름 칸 ${JSON.stringify(field)} · ${JSON.stringify(text)} → ${JSON.stringify(maskInquiry(text, field).text)}`);
     assert.equal(over.length, 0, `낱말 속을 가렸어요:\n${over.join("\n")}`);
+    // 대조 9차 약속 바꿈 — 낱말 경계의 이름 칸 값은 낱말 뜻이어도 가린다(전에 남기던 두 칸)
+    for (const [field, text, word] of [["최하늘", "오늘 하늘이 맑네요 픽업 갈게요", "하늘"], ["이수정", "문구 수정 부탁드려요", "수정"], ["Will Smith", "Will you open at 9?", "Will"], ["Kim Min-ji", "in 30 min 갈게요", "min"]] as const) {
+      assert.ok(!maskInquiry(text, field).text.includes(word), `이름 칸 값과 같은 낱말은 가린다: ${field} · ${text}`);
+    }
 
     // 전화 칸 · 메일 칸 — 같은 숫자 줄(구분 글자 무관 · 국가 번호 · 뒤 여덟 자리)과 같은 메일(큰 작은 글자 무관)은 줄 전체를 가린다
     const FIELD = { name: "박민수", phone: "010-9876-5432", email: "minsu.park@example.com" };
@@ -1489,18 +1500,18 @@ async function main() {
       }
     }
     assert.equal(leaked.length, 0, `${leaked.length}칸 새요\n${leaked.slice(0, 20).join("\n")}`);
+    // 낱말 속(하늘색 · 수정해)은 둔다
     const KEPT: Array<[string, string, string]> = [
-      ["김지원", "지원 가능한가요? 케이크 문의예요", "지원"],
-      ["이수정", "문구 수정이 가능해요?", "수정"],
       ["이수정", "다음 주로 수정해 주세요", "수정"],
       ["최하늘", "하늘색 리본으로 해 주세요", "하늘"],
-      ["김하나", "하나만 주세요", "하나"],
-      ["박보람", "보람 있는 하루 보내세요", "보람"],
-      ["김바다", "바다 보이는 자리로 예약할게요", "바다"],
-      ["정민주", "민주로 5길 근처인가요", "민주"],
-      ["최하늘", "오늘 하늘이 맑네요 픽업 갈게요", "하늘"],
     ];
-    for (const [field, message, word] of KEPT) assert.ok(maskInquiry(message, field).text.includes(word), `낱말로 쓴 '${word}' 는 둔다 — ${JSON.stringify(maskInquiry(message, field).text)}`);
+    for (const [field, message, word] of KEPT) assert.ok(maskInquiry(message, field).text.includes(word), `낱말 속 '${word}' 는 둔다 — ${JSON.stringify(maskInquiry(message, field).text)}`);
+    // 대조 9차 약속 바꿈 — 낱말 경계에서는 낱말 뜻으로 쓴 자리도 가린다(이름 자리 판정이 7 · 8 · 9차마다 한쪽으로 샜다). 아래는 전에 남기던 칸이다
+    const FIELD_WORD: Array<[string, string, string]> = [
+      ["김지원", "지원 가능한가요? 케이크 문의예요", "지원"], ["이수정", "문구 수정이 가능해요?", "수정"], ["김하나", "하나만 주세요", "하나"], ["박보람", "보람 있는 하루 보내세요", "보람"],
+      ["김바다", "바다 보이는 자리로 예약할게요", "바다"], ["정민주", "민주로 5길 근처인가요", "민주"], ["최하늘", "오늘 하늘이 맑네요 픽업 갈게요", "하늘"],
+    ];
+    for (const [field, message, word] of FIELD_WORD) assert.ok(!maskInquiry(message, field).text.includes(word), `이름 칸 값과 같은 낱말은 가린다 — ${field} · ${JSON.stringify(maskInquiry(message, field).text)}`);
   });
 
   await rule("6j) 손님 글의 제어 글자 · 짝 없는 반쪽 글자는 AI 에 가는 글에 없다(대조 7차 낮음)", () => {
@@ -1535,12 +1546,28 @@ async function main() {
       if (/9876/.test(maskInquiry(message, "김민수").text)) leaked.push(`번호 · ${message}`);
     }
     assert.equal(leaked.length, 0, `${leaked.length}칸 새요\n${leaked.slice(0, 30).join("\n")}`);
+    // 낱말 속(현수막 · 민수산물 · Jameson · Annual)과 달 이름 + 날짜 수(May 5 · 5 May · June 2027)는 둔다
     const KEPT: Array<[string, string, string]> = [
-      ["김하나", "하나로 합쳐서 포장해 주세요", "하나"], ["김선물", "선물로 보낼 건데 가격표 빼 주세요", "선물"], ["이아침", "아침으로 먹기 좋은 빵 있나요", "아침"], ["김용기", "용기로 포장해 주세요", "용기"],
-      ["김지원", "정부 지원으로 받을 수 있나요", "지원"], ["김수영", "수영 회원 모집하나요", "수영"], ["김노래", "노래 선생님 계신가요", "노래"], ["김선물", "선물 드림 이벤트 하나요", "선물"],
       ["김현수", "현수막 제작 되나요", "현수막"], ["김민수", "민수산물 선물 세트 있나요", "민수산물"], ["James", "Jameson 한 병 주세요", "Jameson"], ["Ann", "Annual 회원권 있나요", "Annual"],
+      ["May Kim", "Can I book for May 5?", "May"], ["May Kim", "Arriving on 5 May", "May"], ["June Park", "Is June 2027 open for booking?", "June"],
     ];
     for (const [field, message, word] of KEPT) assert.ok(maskInquiry(message, field).text.includes(word), `낱말로 쓴 '${word}' 는 둔다 — ${JSON.stringify(maskInquiry(message, field).text)}`);
+    // 대조 9차 약속 바꿈 — 이름 칸 값과 같은 낱말은 낱말 경계에서 늘 가린다. 문맥으로 이름 자리를 가르던 판정이 7 · 8 · 9차마다 한쪽(새거나 너무 가림)으로 뒤집혔다.
+    //   그래서 '이름 자리' 꼴을 하나씩 적지 않는다 — 9차가 찾은 꼴((으)로 + 날짜 · 인원 + 예약 · 생일 활용 · 드림^^ · 번호는 · 표 밖 끝인사 · 성 붙임 · 복성 · 학생 · May외)과 8차 너무 가림 칸이 모두 같은 규칙으로 가려진다
+    const FIELD_WORD: Array<[string, string, string]> = [
+      ["김지우", "지우로 내일 예약했어요", "지우"], ["김지우", "예약은 지우로 했고요 두 명입니다", "지우"], ["지우", "김지우로 5만원 입금했어요", "지우"], ["김지우", "다음 주가 지우 생일이라서요", "지우"],
+      ["김지우", "지우 생일파티 예약하려고요", "지우"], ["김지우", "확인 부탁드려요. 지우 드림^^", "지우"], ["김지우", "지우 번호는 010-4821-7730 이에요", "지우"], ["김지우", "010-4821-7730 / 지우", "지우"],
+      ["김지우", "답변 기다리겠습니다 지우", "지우"], ["지우", "김지우가 예약했어요", "지우"], ["민수", "남궁민수가 갑니다", "민수"], ["서연", "최서연학생 보강 날짜 잡아 주세요", "서연"],
+      ["May Kim", "May외 3명 예약이요", "May"], ["May Kim", "I'm coming with May", "May"], ["May Kim", "May and I will come", "May"], ["Will Smith", "my friend Will told me", "Will"],
+      ["Rose Kim", "Rose ordered yesterday", "Rose"], ["Summer Lee", "Summer세일 언제 해요?", "Summer"], ["김하나", "하나로 합쳐서 포장해 주세요", "하나"], ["김지원", "정부 지원으로 받을 수 있나요", "지원"], ["김수영", "수영 회원 모집하나요", "수영"],
+    ];
+    const kept = FIELD_WORD.filter(([field, message, word]) => maskInquiry(message, field).text.includes(word)).map(([field, message]) => `${field} · ${JSON.stringify(message)} → ${JSON.stringify(maskInquiry(message, field).text)}`);
+    assert.equal(kept.length, 0, `이름 칸 값이 남았어요:\n${kept.join("\n")}`);
+    // 영문 앞글자가 붙은 주문 번호는 남긴다 — 휴대폰 꼴로 읽는 것은 전화 앞글자(HP · T · TEL · CP · M …)가 붙은 것만(대조 9차 권함 9)
+    for (const message of ["주문번호 ORD-0101234567 배송 조회", "예약했어요 R0191234 확인 부탁", "주문했어요 A-15881234", "예약했어요 B0312345678"]) {
+      const number = message.match(/[A-Z]+-?\d+/u)?.[0] ?? "";
+      assert.ok(maskInquiry(message, "김민수").text.includes(number), `주문 번호는 남는다 — ${JSON.stringify(maskInquiry(message, "김민수").text)}`);
+    }
   });
 
   await rule("7) AI 부르기 — Anthropic 의 정해 둔 모델 하나 · 열쇠가 없으면 부르지 않는다", async () => {
