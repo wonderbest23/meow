@@ -4,6 +4,7 @@ import { TALK_LIMITS } from "./config";
 import { historyTurnCut } from "./history-text";
 import type { TalkCard } from "./protocol";
 import { cardPlaces } from "./result-cards";
+import { editSentences } from "./sentences";
 
 /*
  * 카드가 어디 있는지 말하는 문장은 맞아야 한다 — 모든 카드 한 곳(엔진 확정 답 lib/talk/engine.ts close · 낱말은 data/talk/card-said-where.json).
@@ -43,7 +44,7 @@ type Table = {
   kinds: Record<string, Kind>; history: { heads: Array<[string, string]>; shown: string; acts: Record<string, string> }; lead: { cards: Record<string, string>; card: string; noCard: string };
 };
 const TABLE = raw as unknown as Table;
-const REPEAT = (repeatRaw as unknown as { sentences: { condition: string; list: string } }).sentences;
+const REPEAT = (repeatRaw as unknown as { sentences: { condition: string } }).sentences;
 
 /** 카드 자리 낱말(앞에서 · 위에 · 이미 …) · 보였다는 낱말(띄 · 보여 드 …) — 계획서 카드 규칙(lib/talk/plan-optional.ts)도 이것을 쓴다 */
 export const CARD_EARLIER = new RegExp(TABLE.earlier);
@@ -77,7 +78,7 @@ const NOT_CARD = re(TABLE.notCard, "g"), NAME_BEFORE = re(TABLE.nameBefore), TOP
 const SHOWN_BARE = re(TABLE.shownBare), NOW_ADN = re(TABLE.now.adn), NOW_PRED = re(TABLE.now.pred), PAST = re(TABLE.past), WILL = re(TABLE.will), LATER = re(TABLE.later);
 const MADE_CLAUSE = re(TABLE.madeClause), BELOW_WORD = re(TABLE.belowWord), OLD_WORDS = re(TABLE.oldWords), NEW_WORDS = re(TABLE.newWords);
 const CARD_ALL = re(TABLE.card, "g"), PREDICATE = re(TABLE.predicate, "g"), FILLER = new RegExp(TABLE.filler), TIME = new RegExp(TABLE.time), CARD_NEXT = re("^\\s*{card}");
-const CONDITION = new RegExp(REPEAT.condition), LIST_LINE = new RegExp(REPEAT.list);
+const CONDITION = new RegExp(REPEAT.condition);
 /** 화면 카드가 아닌 '카드'(카드 매출 · 신용카드 …) 자리에 놓는 글자 — 고친 뒤 원래 글로 되돌린다 */
 const HOLE = "\u0000";
 
@@ -242,28 +243,26 @@ export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; 
   const turns = (turn.history ?? []).filter((one) => (one.role === "user" || one.role === "assistant") && one.text.trim());
   // 카드 줄을 잃었을 수 있는 차례(글 상한에서 그냥 잘림 — historyTurnCut)가 있어도 같다
   const clipped = turns.length >= TALK_LIMITS.historyTurns || turns.some((one) => historyTurnCut(one.text));
-  let changed = false, offset = 0;
-  const lines = text.split("\n").map((line) => {
-    const start = offset;
-    offset += line.length + 1;
-    if (!line.trim() || LIST_LINE.test(line) || !cardTalk(line)) return line;
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const body = line.slice(lead.length);
-    let cursor = 0, lineChanged = false;
-    const kept = body.split(/(?<=[.!?。])\s+/).flatMap((sentence) => {
-      const at = start + lead.length + body.indexOf(sentence, cursor);
-      cursor = body.indexOf(sentence, cursor) + sentence.length;
-      if (turn.owned?.(sentence)) return [sentence];
+  // 문장 덜기는 한 곳(lib/talk/sentences.ts editSentences) — 목록 항목(줄마다 번호 · 글머리표 · 하위 항목 · 한 줄에 붙은 번호) 안의 문장도 같은 판정, 걸린 문장만 빠진다(머리여도)
+  //   (2026-12-20 PR #961 독립 대조 4차: 목록 줄을 통째로 건너뛰어 '1. 영업신고증이에요. 위에 이미 띄운 카드에서 눌러 주세요.'가 그대로 나갔다 · scripts/rule-card-said-where.test.ts 22)
+  //   판정은 문장의 글 속 자리로 한다(카드가 그 문장 위인지 아래인지) — 거름은 줄을 차례로 한 번씩 받으므로 앞에서부터 찾아 간다
+  let lineFrom = 0;
+  const edited = editSentences(text, (sentences, info) => {
+    const start = text.indexOf(info.line, lineFrom);
+    lineFrom = start + info.line.length;
+    if (!cardTalk(info.line)) return sentences;
+    let cursor = start;
+    return sentences.map((sentence) => {
+      const at = text.indexOf(sentence, cursor);
+      cursor = at + sentence.length;
+      if (turn.owned?.(sentence)) return sentence;
       const verdict = judge(sentence, at, turn.cards, places, earlier, clipped);
-      if ("keep" in verdict) return [sentence];
-      lineChanged = true;
-      return "drop" in verdict ? [] : [verdict.text];
+      if ("keep" in verdict) return sentence;
+      // 목록 항목의 머리여도 그 문장만 빠지고 뒷 문장(서류 이름 · 값)은 남는다(PR #961 대조 5차 · rule-list-item-head-kept 8)
+      return "drop" in verdict ? "" : verdict.text;
     });
-    if (!lineChanged) return line;
-    changed = true;
-    return kept.length ? `${lead}${kept.join(" ")}` : null;
   });
-  if (!changed) return text;
-  const out = lines.filter((line): line is string => line !== null).join("\n").replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, "\n\n").replace(/^\s*\n|\n\s*$/g, "").trim();
+  if (edited === text) return text;
+  const out = edited.replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, "\n\n").replace(/^\s*\n|\n\s*$/g, "").trim();
   return out || emptyLine(turn.cards, turn.say ?? []);
 }

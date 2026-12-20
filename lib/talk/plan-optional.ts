@@ -1,4 +1,5 @@
 import planCardRaw from "../../data/talk/plan-card.json";
+import { dropSentences as dropSentencesIn } from "./sentences";
 import { STATUS_WORDS } from "../agent/status-words";
 import { planLandingReadiness } from "../landing/from-plan";
 import { loadBusiness, type TalkBusiness } from "./business";
@@ -10,6 +11,7 @@ import { businessSwitchStep, NO_BUSINESS, resultCard, type TalkTool, type TalkTo
 import { withBusinessOpening } from "./biz-opening";
 import { CARD_LEAD } from "./card-text";
 import { CARD_EARLIER, CARD_SHOWN, cardLead } from "./card-said-where";
+import { priceWhere } from "./paid-offers";
 
 /*
  * 계획서는 고르는 옵션 — 2026-12-05 사장님: "지금 자율채팅이고 사업기획서 제작은 그냥 별도옵션으로 결제하고 홈페이지개설이나 그런거나, 디자인, 그런것도 참고 앱처럼 하면될것같애 … 지금은 무조건 결제를 유도하는 형태니까".
@@ -115,12 +117,8 @@ export function planRequested(history: History, message: string, business?: Curr
 /** 글에서 고른 문장을 지운다(줄 · 문단 모양은 그대로). drop 은 문장마다, 앞에서 지운 문장이 있었나를 함께 받는다 */
 function dropSentences(text: string, drop: (sentence: string, dropped: boolean) => boolean): string {
   let dropped = false;
-  return text.split(/(\n[ \t]*\n)/).map((block) => block.split("\n").map((line) => {
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const sentences = line.trim().split(/(?<=[.!?。])\s+/);
-    const left = sentences.filter((sentence) => { const out = drop(sentence, dropped); dropped ||= out; return !out; });
-    return left.length === sentences.length ? line : left.length ? `${lead}${left.join(" ")}` : null;
-  }).filter((line): line is string => line !== null).join("\n")).join("").replace(/\n{3,}/g, "\n\n").trim();
+  // 문장 나누기 · 목록 줄(한 덩어리)은 한 곳(lib/talk/sentences.ts)
+  return dropSentencesIn(text, (sentence) => { const out = drop(sentence, dropped); dropped ||= out; return out; });
 }
 /** 카드를 누르라 · 띄웠다는 '카드' 문장(다른 카드 이름 없이) — '카드 매출' 같은 말은 아니다 */
 const cardTalk = (sentence: string) => ANY_CARD.test(sentence) && !OTHER_CARD.test(sentence) && (CARD_ACT.test(sentence) || (EARLIER.test(sentence) && SHOWN.test(sentence)));
@@ -165,7 +163,7 @@ function optionalMakePlan(base: TalkTool, offer: PlanOffer & { hadBusiness: bool
   return {
     ...base,
     when: "they ask for a business plan (in words or by saying yes to your offer), or - at most once - when they talk about their own business, starting one, a loan, investors or a government support program. Not in the turn where a business is first described, unless that message is about a loan, investors or a support program",
-    description: "Show the business plan as an option card with one button (its price is shown on the card). Nothing is written and nothing is charged unless the founder presses it; they can ignore it and keep talking. Do not say the plan is being written. It is refused when they did not ask for it in the turn a business was first described (unless that message is about a loan, investors or a support program), after it was already offered, or after they declined - then simply carry on with the conversation.",
+    description: `Show the business plan as an option card with one button (${priceWhere("plan")}). Nothing is written and nothing is charged unless the founder presses it; they can ignore it and keep talking. Do not say the plan is being written. It is refused when they did not ask for it in the turn a business was first described (unless that message is about a loan, investors or a support program), after it was already offered, or after they declined - then simply carry on with the conversation.`,
     async run(context, input, callId) {
       const out = await showPlanCard(context, input, callId, (business) => {
         // 이 차례에 [새 사업으로]를 골랐으면(글 답 — 도구 안에서 바뀜) 새 사업의 이야기로 다시 센다. 버튼 답은 대화 API 가 이미 새 사업으로 셌다
@@ -213,7 +211,7 @@ function optionalMakePlan(base: TalkTool, offer: PlanOffer & { hadBusiness: bool
 const MAKE_HOMEPAGE: TalkTool = {
   name: "make_homepage", status: "ready", activity: STATUS_WORDS.command,
   when: "the founder wants a homepage (홈페이지 · 웹사이트 · 가게 페이지) or its design (look, colors, first screen) for the business, wants to see theirs, or agrees when you offer one",
-  description: "Open the business's homepage: the one already made, or a new draft built from what is known so far (the service fills the rest with its guesses). Its design - look, colors, photos, first screen - is made and changed in that same screen. Shows one card that opens it; looking at it is free, and editing or publishing are done (and paid) inside that screen. Nothing is published by this. Do not say it is finished or published - say it opens from the card.",
+  description: "Open the business's homepage: the one already made, or a new draft built from what is known so far (the service fills the rest with its guesses). Its design - look, colors, photos, first screen - is made and changed in that same screen. Shows one card that opens it; looking at it, editing it and publishing it are free and are done inside that screen (filling it in with AI has a daily limit). Nothing is published by this. Do not say it is finished or published - say it opens from the card.",
   input_schema: { type: "object", properties: {} },
   async run(context, _input, callId) {
     const now = await loadBusiness(context.store, context.ownerHash, context.planId);
@@ -223,7 +221,7 @@ const MAKE_HOMEPAGE: TalkTool = {
     if (!readiness.ready) return { error: "not enough for a homepage yet", missing: readiness.missing, note: "Ask the founder for the missing thing in one short line, then call this again." };
     if (CARD_LEAD.homepage) context.turn?.say.push(CARD_LEAD.homepage);
     context.emit({ type: "card", card: resultCard("homepage", now.business.planId, "", callId) });
-    return { shown: "homepage card", note: "The draft is built when the founder opens the card (free to look at). Design changes, editing and publishing happen in that screen and are paid there - do not quote prices unless asked. It is not published." };
+    return { shown: "homepage card", note: "The draft is built when the founder opens the card (free to look at). Design changes, editing and publishing happen in that screen and are free (filling it in with AI has a daily limit) - do not quote prices. It is not published." };
   },
 };
 

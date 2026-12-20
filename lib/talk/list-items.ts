@@ -1,3 +1,4 @@
+import { INLINE_ITEM, isListLine, LIST_MARK } from "./sentences";
 /*
  * 번호 목록 줄은 제 줄에 — 손님 글이 되는 한 곳(lib/talk/customer-words.ts customerText)이 모든 답에 쓴다.
  * 2026-12-10 점검 11차 2: "…하시는군요. 1. 어디에서 팔 생각이세요? (…) 2. 가방은 …" — 번호 질문이 되짚기 문장 뒤에 같은 줄로 붙어 한 덩어리 말풍선이 됐고,
@@ -6,13 +7,12 @@
  *   옮기지 않는 것: '제1. ' · 3.5배 · 2026. 12. 10. · '제36조 제1항' · 번호가 하나뿐 · 1로 시작하지 않는 번호. 같은 글을 다시 넣어도 같다.
  * 규칙 시험: scripts/rule-numbered-items-own-line.test.ts
  */
-const ITEM = /(?:(?<=^|\n)[ \t]*|(?<=[^\d\s,.][.!?。:)）])[ \t]+)(\d{1,2})\.(?=[ \t]+\S)/g;
 
 export function numberedItemsOnOwnLines(text: string): string {
   if (!text || !/\d\.[ \t]/.test(text)) return text;
   type Item = { at: number; space: number; n: number; inline: boolean };
   const items: Item[] = [];
-  for (const match of text.matchAll(ITEM)) {
+  for (const match of text.matchAll(INLINE_ITEM)) {
     const at = match.index!, inline = at > 0 && text[at - 1] !== "\n";
     items.push({ at, space: match[0].length - match[1]!.length - 1, n: Number(match[1]), inline });
   }
@@ -40,19 +40,18 @@ export function numberedItemsOnOwnLines(text: string): string {
  *   구분은 그 줄의 마지막 ': '. ': '가 하나뿐인 줄 · 목록이 아닌 줄은 그대로, 두 번 해도 같다(바뀐 이름 줄에는 ': '가 하나만 남는다).
  * 규칙 시험: scripts/rule-list-title-colon.test.ts
  */
-const LIST_HEAD = /^([ \t]*(?:\d{1,2}[.)]|[-•])[ \t]+)(.*)$/;
 /** 이름과 설명을 가르는 것 — 구분 ':' 자리의 줄바꿈(쌍점은 남기지 않는다 · 30차 22) */
 export const LIST_NAME_SEPARATOR = "\n";
 export function listTitleSeparator(text: string): string {
   if (!text || !text.includes(": ")) return text;
   return text.split("\n").map((line) => {
-    const match = LIST_HEAD.exec(line);
+    const match = LIST_MARK.exec(line);
     if (!match) return line;
-    const body = match[2]!;
+    const body = line.slice(match[0].length);
     if (body.split(": ").length < 3) return line;
     const at = body.lastIndexOf(": ");
     const name = body.slice(0, at), rest = body.slice(at + 2).trimStart();
-    if (!name.trim() || !rest.trim() || /^(?:\d{1,2}[.)]|[-•])[ \t]/.test(rest)) return line;
-    return `${match[1]}${name}${LIST_NAME_SEPARATOR}${rest}`;
+    if (!name.trim() || !rest.trim() || isListLine(rest)) return line;
+    return `${match[0]}${name}${LIST_NAME_SEPARATOR}${rest}`;
   }).join("\n");
 }

@@ -16,6 +16,8 @@ import { renderToStaticMarkup } from "react-dom/server";
  *   5) 칸 고르기 — 칸 순서대로 · 표에 있는 이름만 · 남은 자리까지
  *   6) 말풍선 금액 — 금액 · 비율 꼴은 모두 굵은 자리 안 · 다른 글은 굵지 않다 · 글자 · 빈칸 · 줄바꿈 하나 바뀌지 않는다(줄바꿈 묶음 글자만 빼면 원래 글) · 묶음(data-nobreak) 그대로
  *   7) 카드 그림 — 비교 카드 줄의 값(금액만 굵게 · 출처 · 후기 수는 옅게) · 서류 기한 · 승인 카드 돈 칸 · 전화 카드 번호 · 상대 · 예약 때 · 끝난 일 결과 값 · 한 줄 굵은 자리 ≤ 상한
+ *   9) 화면 규칙(scripts/ui-rules.d)이 쓰는 앱 값은 앱이 내보낸 값 그대로 — 앱 코드를 글로 읽지 않는다(2026-12-20 PR #961: 금액 꼴을 new RegExp 로 바꾸자 화면 규칙이 빈 꼴을 읽었다)
+ *   8) 금액 꼴 읽기 — 조항 번호(제7조 · 제2항)와 '원'으로 시작하는 낱말(원상복구 · 원칙 · 원래 · 원인)은 금액이 아니다 · 진짜 금액은 뒤에 오는 말(조사 · 짜리 · 대 · 가량 …)과 함께 그대로 · 말풍선 · 카드 값 · 창업 정보 형광펜이 같은 꼴(2026-12-20 손님 대화 점검: '제7조 원상복구'의 '7조 원'이 굵게)
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -195,7 +197,96 @@ async function main() {
     }
   });
 
+  await rule("8) 금액 꼴 읽기 — 조항 번호(제N조 · 제N항 · 제N호)와 '원'으로 시작하는 낱말은 금액이 아니다 · 진짜 금액은 'N(단위)원' 그대로 · 읽는 모든 곳이 같은 꼴", async () => {
+    const { amountRanges } = await import("../lib/client/amount-highlight");
+    const { keyRanges } = await import("../lib/talk/key-values");
+    const { boundText } = await import("../components/bound-text");
+    const { keyParts } = await import("../lib/startup-info/highlight");
+    // 금액을 읽는 모든 곳(말풍선 굵게 · 카드 값 · 계획서 형광펜 · 창업 정보 형광펜) — 각자 찾은 '원'으로 끝나는 조각
+    const readers: [string, (text: string) => string[]][] = [
+      ["amountRanges", (text) => amountRanges(text).map(([start, end]) => text.slice(start, end))],
+      ["keyRanges", (text) => keyRanges(text).map(([start, end]) => text.slice(start, end))],
+      ["keyRanges(compare)", (text) => keyRanges(text, "compare").map(([start, end]) => text.slice(start, end))],
+      ["boundText(bubble)", (text) => keysOf(renderToStaticMarkup(createElement("p", null, boundText(text, "bubble") as ReactNode))).map((key) => key.text)],
+      // 창업 정보 형광펜은 금액 앞뒤의 '최대 · 이상 · 이하 …'까지 한 조각으로 칠한다(그 파일의 BEFORE · AFTER) — 금액 꼴만 견준다
+      ["startup keyParts", (text) => keyParts(text).filter((part) => part.key).map((part) => part.text.replace(/^(?:(?:최대|최고|총|약|연간?|월)\s?)/, "").replace(/\s?(?:이내|이하|이상|내외|미만|안팎|한도)$/, ""))],
+    ];
+    const wons = (found: string[]) => found.filter((piece) => /원/.test(piece));
+    // (1) 금액이 아닌 것 — 앞(조항 번호 · 조 단위처럼 보이는 수 · 맨 수) × 뒤('원'으로 시작하는 낱말)
+    const heads = ["제7조 ", "제12조 ", "제2항 ", "제3호 ", "7조 ", "3조 ", "3"];
+    const words = ["원상복구", "원칙", "원래", "원인을", "원본", "원문", "원하는", "원했어요", "원리", "원형", "원서", "원고", "원작", "원천", "원룸", "원두", "원료", "원활", "원가", "원만한"];
+    for (const head of heads) for (const word of words) for (const text of [`${head}${word}`, `계약서 ${head}${word} 조항은 꼭 읽어 보세요.`]) {
+      for (const [name, read] of readers) assert.deepEqual(wons(read(text)), [], `${name}: '${text}'의 '원'을 금액으로 읽었어요`);
+    }
+    // (2) 진짜 금액 — 수 × 띄어쓰기 × 뒤에 오는 말
+    const numbers = ["7조", "3만", "1,500", "2억", "5천", "1억 2천만", "4.5만"];
+    const tails = ["", ".", ",", ")", "(부가세 포함)", "이에요", "입니다", "이고", "을", "이", "은", "의", "에", "으로", "짜리", "대", "권", "씩", "가량", "어치", "상당", "부터", "까지", "인데", "정도", "이상", "이하", "미만", " 정도", " 들어요"];
+    for (const number of numbers) for (const space of ["", " "]) for (const tail of tails) {
+      if (number === "1,500" && space === " ") continue; // '1,500 원'은 쓰지 않는 꼴 — 띄어쓰기는 단위 뒤에서만 본다
+      const amount = `${number}${space}원`;
+      for (const text of [`${amount}${tail}`, `보증금은 ${amount}${tail} 남아요`]) {
+        for (const [name, read] of readers) {
+          if (name === "keyRanges(compare)" && text !== `${amount}${tail}`) continue; // 비교 카드 값은 값 줄의 첫 금액만 — 문장 꼴은 말풍선 쪽이 본다
+          assert.deepEqual(wons(read(text)), [amount], `${name}: '${text}' → ${JSON.stringify(read(text))}`);
+        }
+      }
+    }
+    // (3) 섞인 글 — 조항 번호와 진짜 금액이 함께
+    const mixed: [string, string[]][] = [["제3조에 따라 보증금 3만 원을 돌려줘요.", ["3만 원"]], ["제7조 원상복구 비용은 2억 원이에요.", ["2억 원"]], ["제2항 원칙에 따라 월 77,000원(부가세 포함)이에요.", ["77,000원"]],
+      // '제'로 끝나는 낱말 뒤 · 받을 말 표 밖의 뒷말 — 진짜 금액(2026-12-20 PR #961 대조: '결제 9,900원' · '1,000원마다'가 굵게 안 보였다 · 전체 표는 scripts/rule-amount-shape.test.ts)
+      ["결제 9,900원이에요.", ["9,900원"]], ["소득공제 500만 원까지 받아요.", ["500만 원"]], ["1,000원마다 1점이 쌓여요.", ["1,000원"]], ["제7조에 따라 결제 4만 원마다 환불해요.", ["4만 원"]]];
+    for (const [text, want] of mixed) for (const [name, read] of readers) {
+      if (name === "keyRanges(compare)") continue;
+      assert.deepEqual(wons(read(text)), want, `${name}: '${text}'`);
+    }
+    // (4) 금액 꼴은 한 곳 — '조'를 돈 단위로 읽는 꼴은 lib/client/amount-highlight.ts 의 끝 꼴(WON_END)을 함께 쓴다(따로 된 꼴이 '원상복구'를 다시 금액으로 읽지 않게)
+    const owner = "lib/client/amount-highlight.ts";
+    assert.match(read(owner), /export const WON_END\b/, "금액 끝 꼴(WON_END)을 한 곳에서 내보낸다");
+    for (const path of [...walk("lib"), ...walk("components"), ...walk("app")]) {
+      if (path === owner) continue;
+      const source = read(path);
+      // 한 줄에 수 꼴(\d) · '조'를 단위로 든 꼴 · '원'이 함께 있는 곳 = 금액(…조 원) 꼴. 수만 읽는 꼴(조 · 억 · 만 단위 숫자 읽기)은 '원'이 없어 해당 없음
+      const lines = source.split("\n").filter((line) => /\\d/.test(line) && /\[[^\]]*조[^\]]*\]|\(\?:조\||[^가-힣]조\|억/.test(line) && /원/.test(line.replace(/\/\/.*$|\/\*.*?\*\//g, "")));
+      if (!lines.length) continue;
+      assert.match(source, /WON_END/, `${path}: '조'를 돈 단위로 읽는 금액 꼴이 ${owner} 의 WON_END 를 쓰지 않아요 — ${lines[0]!.trim().slice(0, 80)}`);
+    }
+  });
+
+  /*
+   * 9) 화면 규칙이 쓰는 앱 값은 앱이 쓰는 값 그대로 — scripts/ui-rules.d 는 앱 코드(.ts · .tsx)를 글로 읽어 정규식으로 값을 뽑지 않고, 그 모듈이 내보낸 값을 받는다(scripts/ui-rules-app-value.mjs).
+   *    2026-12-20 PR #961: lib/client/amount-highlight.ts 의 금액 꼴을 글자 그대로 쓴 /…/g 에서 new RegExp(…) 로 바꾸자, key-values.mjs 가 'const AMOUNT = /(.+)/g;' 로 읽던 꼴이 빈 글이 되어
+   *    빈 꼴이 말풍선마다 빈 자리를 금액으로 세고 굵게가 멀쩡한 말풍선 60칸을 위반으로 셌다(화면 규칙 CI). 앱 쪽 모양이 바뀌면 검사가 조용히 엉뚱해지는 길을 막는다.
+   *    ① ui-rules.d 의 어느 규칙도 앱 코드(.ts · .tsx)를 readFileSync 로 읽지 않는다 ② 금액 꼴(key-values.mjs AMOUNT) = 앱 꼴(AMOUNT_SOURCE) · 빈 글에 맞지 않는다 · 말풍선 글에서 앱과 같은 자리를 읽는다
+   *    ③ 줄 폭(line-break-binding.mjs TAG_LINE_EM) = 앱 값
+   */
+  await rule("9) 화면 규칙이 쓰는 앱 값은 앱 값 그대로 — ui-rules.d 는 앱 코드를 글로 읽지 않는다 · 금액 꼴 · 줄 폭이 앱과 같다", async () => {
+    const dir = "scripts/ui-rules.d";
+    const textReads: string[] = [];
+    for (const name of readdirSync(new URL(`../${dir}`, import.meta.url))) {
+      if (!name.endsWith(".mjs")) continue;
+      const source = read(`${dir}/${name}`);
+      for (const match of source.matchAll(/readFileSync\(\s*new URL\(\s*["'`]([^"'`]+\.tsx?)["'`]/g)) textReads.push(`${name}: ${match[1]}`);
+    }
+    assert.deepEqual(textReads, [], `화면 규칙이 앱 코드를 글로 읽어요(내보낸 값을 받을 것 — scripts/ui-rules-app-value.mjs): ${textReads.join(" · ")}`);
+    const app = await import("../lib/client/amount-highlight");
+    const keyValues = (await import("./ui-rules.d/key-values.mjs" as string)) as { AMOUNT?: string };
+    assert.equal(typeof app.AMOUNT_SOURCE, "string", "lib/client/amount-highlight.ts 가 금액 꼴(AMOUNT_SOURCE)을 내보낸다");
+    assert.equal(keyValues.AMOUNT, app.AMOUNT_SOURCE, "화면 규칙의 금액 꼴 = 앱 꼴");
+    assert.ok(keyValues.AMOUNT && !new RegExp(keyValues.AMOUNT).test(""), "화면 규칙의 금액 꼴이 비었거나 빈 글에 맞아요");
+    // 화면 규칙이 실제로 본 말풍선 글(2026-12-20 CI) — 브라우저 안의 셈(새 RegExp(꼴, "g") · 빈칸 뺌)이 앱의 금액 자리와 같다
+    const bubbles = ["가장 저렴한 곳은 월 77,000원인 마바세무회계(이마바 세무사)예요.", "가장 저렴한 값(월 88,000원)인 곳 중 후기가 가장 많은 곳이에요.", "한도는 1억 2천만 원이고, 첫 달은 3천 500원만 내요. 금리는 연 5.72%예요.", "간이과세자는 연 매출 4,800만 원 미만이면 세금계산서를 못 끊어요. 부가세는 3.3%예요.", "계약서 제7조 원상복구 조항을 보세요. 결제 9,900원이에요."];
+    for (const text of bubbles) {
+      const ui: string[] = [...text.matchAll(new RegExp(keyValues.AMOUNT!, "g"))].map((match) => match[0].replace(/\s+/g, ""));
+      const own = app.amountRanges(text).map(([from, to]) => text.slice(from, to).replace(/\s+/g, ""));
+      assert.deepEqual(ui, own, `화면 규칙 셈 ≠ 앱 셈: '${text}'`);
+      assert.ok(own.length > 0, `금액이 하나도 안 읽혀요: '${text}'`);
+    }
+    const lineApp = await import("../lib/talk/line-breaks");
+    const lineRule = (await import("./ui-rules.d/line-break-binding.mjs" as string)) as { TAG_LINE_EM?: number };
+    assert.equal(lineRule.TAG_LINE_EM, lineApp.TAG_LINE_EM, "화면 규칙의 줄 폭(TAG_LINE_EM) = 앱 값");
+  });
+
   if (failed) { console.log(`\nrule-key-values: ${failed}개 실패`); process.exit(1); }
-  console.log("\nrule-key-values: 집중 값 규칙 7개 통과");
+  console.log("\nrule-key-values: 집중 값 규칙 9개 통과");
 }
 void main();

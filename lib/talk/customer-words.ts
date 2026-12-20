@@ -4,6 +4,7 @@ import { dropRepeatedBlocks } from "./repeat-blocks";
 import { listTitleSeparator, numberedItemsOnOwnLines } from "./list-items";
 import { hasFinalConsonant } from "../josa";
 import { namesBusiness, namesSavedBusiness } from "./business-line";
+import { dropSentences, editSentences, isListLine, listBody, mapSentences, sentencesOf } from "./sentences";
 
 /*
  * 손님이 읽는 글의 기술 말 거르기 — 낱말은 data/talk/customer-words.json 한 곳.
@@ -29,13 +30,8 @@ export const hasIdentifier = (text: string): boolean => { const plain = text.rep
 /** 내부 이름이 든 문장을 뺀 글 — 줄 · 문단 모양은 그대로, 비게 된 줄은 빠지고 빈 줄은 하나로. 바뀐 것이 없으면 같은 글 */
 export function dropIdentifierSentences(text: string): string {
   if (!hasIdentifier(text)) return text;
-  const lines = text.split("\n").map((line) => {
-    if (!hasIdentifier(line)) return line;
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !hasIdentifier(sentence)).join(" ");
-    return kept ? `${lead}${kept}` : null;
-  }).filter((line): line is string => line !== null);
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+  // 목록 항목은 걸린 문장만 빠지고(머리여도 — 뒷 문장의 값은 남는다) 항목 이름은 남는다 · 다 빠진 항목만 빠지고 뒤 번호를 당긴다(lib/talk/sentences.ts)
+  return dropSentences(text, hasIdentifier);
 }
 
 /*
@@ -66,13 +62,16 @@ const sourceName = (sentence: string) => { const name = sentence.trim().match(SO
 const joinNames = (names: readonly string[]) => (names.length === 2 && !names.some((name) => /[와과]\s/.test(name) || name.includes(",")) ? `${names[0]}${hasFinalConsonant(names[0]!) ? "과" : "와"} ${names[1]}` : names.join(", "));
 export function mergeSourceSentences(text: string): string {
   return text.split(/(\n[ \t]*\n)/).map((block) => {
-    const lines = block.split("\n").map((line) => { const lead = line.match(/^\s*/)?.[0] ?? ""; return { lead, sentences: line.trim() ? line.trim().split(/(?<=[.!?。])\s+/) : [] }; });
-    const spots = lines.flatMap((line, row) => line.sentences.flatMap((sentence, col) => (sourceName(sentence) ? [{ row, col, name: sourceName(sentence)! }] : [])));
+    // 문장은 한 곳에서 나눈다 — 목록 줄은 표시를 뗀 본문의 문장(lib/talk/sentences.ts). 출처 문장은 덜지 않고 옮기므로 항목의 남은 문장은 표시와 함께 남는다(items: "move")
+    const rows = block.split("\n").filter((line) => line.trim()).map((line) => sentencesOf(isListLine(line) ? listBody(line) : line));
+    const spots = rows.flatMap((sentences, row) => sentences.flatMap((sentence, col) => (sourceName(sentence) ? [{ row, col, name: sourceName(sentence)! }] : [])));
     if (spots.length < 2) return block;
     const names = [...new Set(spots.map((spot) => spot.name))], last = spots.at(-1)!;
-    for (const spot of spots) lines[spot.row]!.sentences[spot.col] = spot === last ? `${joinNames(names)} 기준이에요.` : "";
-    return lines.map((line) => ({ ...line, sentences: line.sentences.filter(Boolean) })).filter((line, row) => line.sentences.length || !spots.some((spot) => spot.row === row))
-      .map((line) => (line.sentences.length ? `${line.lead}${line.sentences.join(" ")}` : line.lead)).join("\n");
+    let row = -1;
+    return editSentences(block, (sentences) => {
+      row++;
+      return sentences.map((sentence, col) => { const spot = spots.find((one) => one.row === row && one.col === col); return !spot ? sentence : spot === last ? `${joinNames(names)} 기준이에요.` : ""; });
+    }, { items: "move" });
   }).join("");
 }
 /*
@@ -105,16 +104,12 @@ function readableName(name: string): string {
 }
 export function readableSourceNames(text: string): string {
   if (!/[A-Za-z]/.test(text)) return text;
-  return text.split("\n").map((line) => {
-    if (!/[A-Za-z]/.test(line) || !line.includes("기준")) return line;
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    return `${lead}${line.trim().split(/(?<=[.!?。])\s+/).map((sentence) => {
-      const match = sentence.match(SOURCE_TAIL);
-      if (!match || !/[A-Za-z]/.test(match[1]!)) return sentence;
-      const name = readableName(match[1]!);
-      return name === match[1] ? sentence : `${name} ${match[2]}`;
-    }).join(" ")}`;
-  }).join("\n");
+  return mapSentences(text, (sentence) => {
+    const match = sentence.match(SOURCE_TAIL);
+    if (!match || !/[A-Za-z]/.test(match[1]!)) return sentence;
+    const name = readableName(match[1]!);
+    return name === match[1] ? sentence : `${name} ${match[2]}`;
+  });
 }
 // 카드를 띄웠다고 되풀이하는 문장도 같은 길로 뺀다(표 internal.cardNarration — 2026-12-13 운영 점검 '카드를 띄웠어요…' 넷)
 const CARD_NARRATION = WORDS.internal.cardNarration.map((pattern) => new RegExp(pattern));
@@ -122,6 +117,7 @@ const internalIn = (sentence: string) => WORDS.internal.sentences.some((word) =>
 const earlierIn = (text: string) => EARLIER.some((pattern) => pattern.test(text));
 /** 문장 하나 → 남길 문장(빼면 '') */
 function cleanSentence(sentence: string): string {
+  // 목록 항목의 머리여도 그 문장만 빠진다(lib/talk/sentences.ts keptItem)
   if (internalIn(sentence) || earlierIn(sentence)) return "";
   if (!ASIDE.test(sentence)) return sentence;
   const rest = sentence.replace(ASIDE, "").trim();
@@ -165,11 +161,7 @@ export function dropStaleDayCounts(text: string, now?: Date): string {
   if (released > today) released = Date.UTC(kst.getUTCFullYear() - 1, Number(found[1]) - 1, Number(found[2]));
   const passed = Math.round((today - released) / 86_400_000);
   const stale = (sentence: string) => { const count = sentence.match(DAY_COUNT); return Boolean(count && Number(count[1]) > passed + 1); };
-  return text.split("\n").map((line) => {
-    if (!DAY_COUNT.test(line)) return line;
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    return `${lead}${line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !stale(sentence)).join(" ")}`;
-  }).join("\n");
+  return dropSentences(text, stale);
 }
 
 /*
@@ -189,8 +181,8 @@ export function plainLatin(text: string): string {
   for (const { term, word } of WORDS.latin.glosses) {
     const pattern = new RegExp(`(?<![A-Za-z])${term}(?![A-Za-z])`, "g");
     if (!pattern.test(out)) continue;
-    out = out.split("\n").map((line) => line.split(/(?<=[.!?。])\s+/).map((sentence) => (sentence.includes(word) ? sentence
-      : sentence.replace(pattern, (_match, offset: number) => (insideBracket(sentence, offset) ? word : `${word}(${term})`)))).join(" ")).join("\n");
+    out = mapSentences(out, (sentence) => (sentence.includes(word) ? sentence
+      : sentence.replace(pattern, (_match, offset: number) => (insideBracket(sentence, offset) ? word : `${word}(${term})`))));
   }
   return out;
 }
@@ -253,43 +245,37 @@ export function dropInternalState(text: string): string {
   const said = new Set<string>();
   // 바로 앞 문장을 사실 한 줄로 바꿨나 — 그 뒤 못 한다는 말만 되풀이하는 문장은 뺀다(15차 22 '그래서 지금 상영 중인 영화는 짚어 드리기 어려워요.')
   let replaced = false;
-  out = out.split("\n").map((line) => {
-    if (!line.trim()) return line;
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const kept = line.trim().split(/(?<=[.!?。])\s+/).map((sentence) => {
-      if (RETRY.test(sentence)) return "";
-      if (replaced && STATE_RESTATE.test(sentence)) return "";
-      replaced = false;
-      if (!hasInternalState(sentence)) return sentence;
-      replaced = true;
-      const fact = stateFact(sentence);
-      if (said.has(fact)) return "";
-      said.add(fact);
-      return fact;
-    }).filter(Boolean).join(" ");
-    return kept ? `${lead}${kept}` : null;
-  }).filter((line): line is string => line !== null).join("\n");
+  // 목록 항목 안에서도 그 문장만 사실 한 줄로 바꾼다 — 항목의 다른 문장(값)은 남는다(lib/talk/sentences.ts · 2026-12-20 PR #961 독립 대조 7차: 항목을 바꾼 문장만으로 줄여 '강남은 월 30만 원'을 지웠다)
+  out = editSentences(out, (sentences) => sentences.map((sentence) => {
+    if (RETRY.test(sentence)) return "";
+    if (replaced && STATE_RESTATE.test(sentence)) return "";
+    replaced = false;
+    if (!hasInternalState(sentence)) return sentence;
+    replaced = true;
+    const fact = stateFact(sentence);
+    if (said.has(fact)) return "";
+    said.add(fact);
+    return fact;
+  }));
   return out.replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
 }
 
 /** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥), 줄을 건넌 괄호는 한 줄로(⑦), 오늘과 어긋난 날수 문장은 뺀다(⑧ — now 를 넣었을 때). 괄호 안 영문 식별자는 빼고 약어엔 쉬운 말(⑨), 겹친 조건 · 괄호 전화번호는 고친다(⑩), 가벼운 질문 답의 고정 말은 코드가(lib/talk/light-questions.ts). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
-export function customerText(text: string, options: { now?: Date; /** 이 차례의 손님 말 — 있을 때만 가벼운 질문 답의 고정 말을 맞춘다(엔진 · lib/talk/light-questions.ts) */ message?: string } = {}): string {
+export function customerText(text: string, options: { now?: Date; /** 이 차례의 손님 말 — 있을 때만 가벼운 질문 답의 고정 말을 맞춘다(엔진 · lib/talk/light-questions.ts) */ message?: string; /** 목록 이름 줄 나누기(listTitleSeparator)를 여기서 할지 — 엔진은 모든 문장 거름 뒤에 따로 한다(false) */ listTitles?: boolean } = {}): string {
   // 같은 문단은 한 번만 — 맨 먼저(질문 줄을 세는 가벼운 질문 모양보다 앞 · 2026-12-11 점검 18차 2 — lib/talk/repeat-blocks.ts)
-  // 번호 목록 줄은 제 줄에(2026-12-10 점검 11차 2 — lib/talk/list-items.ts) → 이름이 :를 품은 목록 줄의 구분은 줄표(29차 22) → 그다음 가벼운 질문 모양
-  return shapeLightQuestions(listTitleSeparator(numberedItemsOnOwnLines(cleanCustomerText(dropInternalState(plainPhrasing(plainLatin(plainFileWords(dropRepeatedBlocks(text))))), options))), options.message);
+  // 번호 목록 줄은 제 줄에(2026-12-10 점검 11차 2 — lib/talk/list-items.ts) — 문장 거름보다 먼저: 한 줄에 붙은 항목이 거름 앞에서 제 줄(한 덩어리)이 되게(2026-12-20 · lib/talk/sentences.ts)
+  // → 문장 거름 → 이름이 :를 품은 목록 줄의 구분은 줄바꿈(29차 22 — 거름 뒤: 이름 줄 · 설명 줄로 나뉜 항목이 거름에게 따로 보이지 않게. 엔진은 모든 거름 뒤에 따로 — listTitles: false) → 그다음 가벼운 질문 모양
+  const cleaned = cleanCustomerText(dropInternalState(plainPhrasing(plainLatin(plainFileWords(numberedItemsOnOwnLines(dropRepeatedBlocks(text)))))), options);
+  return shapeLightQuestions(options.listTitles === false ? cleaned : listTitleSeparator(cleaned), options.message);
 }
 function cleanCustomerText(text: string, options: { now?: Date }): string {
   const once = readableSourceNames(mergeSourceSentences(dropIdentifierSentences(dropStaleDayCounts(joinBrackets(text), options.now)).replace(SOURCE_PAREN, (_whole, end: string, said: string) => `${end}. ${said.replace(/\s+/g, " ").trim()}.`)));
   if (!internalIn(once) && !ASIDE.test(once) && !earlierIn(once)) return once;
-  const lines = once.split("\n").map((line) => {
-    if (!line.trim()) return line;
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const sentences = line.trim().split(/(?<=[.!?。])\s+/), cleaned = sentences.map(cleanSentence);
+  return editSentences(once, (sentences) => {
+    const cleaned = sentences.map(cleanSentence);
     // 알리는 여는 말은 바로 뒤 문장이 빠졌을 때만 함께 뺀다(뒤에 진짜 내용이 오면 남는다)
-    const kept = cleaned.filter((sentence, index) => sentence && !(ANNOUNCE.test(sentence) && index + 1 < sentences.length && !cleaned[index + 1])).join(" ");
-    return kept ? `${lead}${kept}` : null;
-  }).filter((line): line is string => line !== null);
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+    return cleaned.map((sentence, index) => (sentence && ANNOUNCE.test(sentence) && index + 1 < sentences.length && !cleaned[index + 1] ? "" : sentence));
+  });
 }
 
 /*
@@ -306,13 +292,7 @@ export const asksForAction = (message: string): boolean => ASK_ACTION.some((patt
 /** 그냥 물은 차례면 내가 누르고 멈추는 것을 말하는 문장을 뺀 글 — 줄 · 문단 모양은 그대로, 비게 된 말풍선은 빠진다. 바뀐 것이 없으면 같은 글 */
 export function dropUnaskedSelfConduct(text: string, turn: { acted: boolean; message: string }): string {
   if (turn.acted || asksForAction(turn.message) || !selfConductIn(text)) return text;
-  const lines = text.split("\n").map((line) => {
-    if (!selfConductIn(line)) return line;
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !selfConductIn(sentence)).join(" ");
-    return kept ? `${lead}${kept}` : null;
-  }).filter((line): line is string => line !== null);
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+  return dropSentences(text, selfConductIn);
 }
 
 /*
@@ -324,13 +304,7 @@ export function dropSavedBusinessTie(text: string, turn: { names: readonly strin
   // 이번 말이 사업을 말한 차례에는 저장된 사업을 이름으로만 찾는다 — 이번 말의 사업 문장은 빼지 않는다(2026-12-11 점검 23차 · lib/talk/business-line.ts namesSavedBusiness)
   const tied = (part: string) => namesSavedBusiness(part, turn.names, turn.message);
   if (!turn.names.length || namesBusiness(turn.message, turn.names) || !tied(text)) return text;
-  const lines = text.split("\n").map((line) => {
-    if (!tied(line)) return line;
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const kept = line.trim().split(/(?<=[.!?。])\s+/).filter((sentence) => !tied(sentence)).join(" ");
-    return kept ? `${lead}${kept}` : null;
-  }).filter((line): line is string => line !== null);
-  const left = lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+  const left = dropSentences(text, tied);
   // 다 빠지면 빈 답 대신 원래 글 — 손님이 아무 답도 못 받는 것보다 낫다
   return left || text;
 }

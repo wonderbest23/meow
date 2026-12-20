@@ -160,7 +160,7 @@
     "line": "이번에는 확인하지 못했어요.",
     "priceLine": "이번에는 가격을 확인하지 못했어요.",
     "retry": "(?:잠시|조금|나중에|이따가?)\\s*(?:뒤에|후에|있다가)?\\s*[^.!?\\n]{0,30}?다시\\s*[^.!?\\n]{0,12}?(?:드릴까요|드릴게요|볼까요|해\\s*볼게요)",
-    "referBack": "(?:앞서|아까|이전에|위에서|앞에서|먼저)\\s*(?:안내|말씀|설명|알려)\\s*(?:해\\s*)?(?:드린|드렸던|드렸듯이|드린\\s*것처럼|한|했던|했듯이)\\s*(?:것처럼|대로|바와\\s*같이|내용대로)?\\s*[,，]?\\s*",
+    "referBack": "(?:앞서|아까|이전에|위에서|앞에서|먼저)\\s*(?:안내|말씀|설명|알려)\\s*(?:해\\s*)?(?:드린|드렸던|드렸듯이|드린\\s*것처럼|한|했던|했듯이)\\s*(?:것처럼|대로|바와\\s*같이|내용대로)?\\s*[,，:]?\\s*",
     "rule": "Never explain the service's own state to the founder: no words about search being blocked or unavailable, search limits, search results or how the lookup went (nothing like \"검색 결과가 … 맞지 않았고\"), tools, systems or errors. When something was not found or could not be checked, say it as a plain fact about the result (\"이번에는 가격을 확인하지 못했어요.\"). Do not refer back to earlier answers (nothing like \"앞서 안내한 대로\" or \"앞서 말씀드린 것처럼\") - state the fact again in full."
   },
   "selfConduct": {

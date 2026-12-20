@@ -2,6 +2,7 @@ import { plainText } from "./bubbles";
 import { TALK_HOME } from "./entry";
 import type { TalkMessage } from "./protocol";
 import { talkJumpHref } from "./search";
+import { listBody } from "./sentences";
 
 /*
  * 다른 화면에 있을 때 오는 결과 알림 — 참고 앱 실측(2026-12-06 화면 065: 둘러보기 탭에 있는데 예약한 일 결과가 오자 머리줄 자리에 알림 · 대화 탭에 숫자 1).
@@ -44,7 +45,7 @@ export const onChatScreen = (path: string) => (path || "").replace(/\/$/, "") ==
 
 /** 알림 한 줄 — 결과 글의 첫 줄(굵게 · 목록 표시를 지운다), 상한까지 */
 export function noticeLine(text: string): string {
-  const first = plainText(text ?? "").replace(/\*\*/g, "").split("\n").map((line) => line.replace(/^\s*(?:[-•·]|\d+[.)])\s+/, "").replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
+  const first = plainText(text ?? "").replace(/\*\*/g, "").split("\n").map((line) => listBody(line).replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
   return first.length > AWAY_NOTICE.lineMax ? `${first.slice(0, AWAY_NOTICE.lineMax - 1)}…` : first;
 }
 

@@ -17,7 +17,7 @@ import { CardTitle } from "../../../components/card-tag";
 import { CARD_STATUS, cardFactLine, documentsDone, documentsTag } from "../../../lib/talk/card-text";
 import { TalkPill } from "../../../components/talk-pill";
 import { nativePlatform } from "../../../lib/native-app";
-import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
+import { planOfferLine } from "../../../lib/talk/paid-offers";
 import { APPROVAL_DECLINE } from "../../../lib/agent/run/approval";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
 import { TalkRestCard } from "../../../components/talk-rest-cards";
@@ -135,7 +135,8 @@ type PlanState = { step: "idle" | "direction" | "starting" | "started" | "pay" |
 /** 오른쪽 실행 단추 글 — 승인 카드처럼 동사 한 단어(짧은 명사구) */
 const PLAN_VERB = { make: "만들기", retry: "다시 만들기", pay: "결제", login: "로그인" } as const;
 const PLAN_QUESTION = "사업계획서를 지금 만들까요?";
-const PLAN_OFFER = "원하시면 만들어 드려요 · 첫 항목 먼저 보기";
+/** 고르는 옵션 카드의 아래 줄 — 값을 쓸지는 표 한 곳(data/talk/paid-offers.json)이 기기마다 정한다(lib/talk/paid-offers.ts planOfferLine). 기기를 모르는 첫 그림은 값 없이 */
+const PLAN_OFFER = planOfferLine(null);
 type IntakeReply = { plan?: { coach?: { revision?: number; design?: unknown }; intake?: { job?: { status?: string; kind?: string } | null }; hasDocuments?: boolean } | null; message?: string; code?: string; started?: boolean; pay?: boolean; login?: boolean };
 const INTAKE = { "content-type": "application/json", "x-business-intake": "2" };
 const requestId = () => crypto.randomUUID();
@@ -144,11 +145,11 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
   const router = useRouter();
   /*
    * 고르는 옵션 카드(card.optional — lib/talk/plan-optional.ts)는 표 아래 한 줄에 값을 먼저 보인다(기존 대화의 '사업계획서 만들기' 아래 줄과 같은 말 — app/plan/chat/BusinessIntake.tsx payNote).
-   * 앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다. 결제 화면은 [만들기]를 고른 뒤에만(아래 go — 기존 길 그대로).
+   * 앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다(값 자리는 표 한 곳 data/talk/paid-offers.json — AI 글도 같은 표). 결제 화면은 [만들기]를 고른 뒤에만(아래 go — 기존 길 그대로).
    */
   const [state, setState] = useState<PlanState>({ step: "idle", line: card.optional ? PLAN_OFFER : "" });
   useEffect(() => {
-    if (card.optional && nativePlatform() === null) setState((now) => (now.step === "idle" ? { ...now, line: `${PLAN_OFFER} · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원` } : now));
+    if (card.optional) setState((now) => (now.step === "idle" ? { ...now, line: planOfferLine(nativePlatform() ?? "web") } : now));
   }, [card.optional]);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
