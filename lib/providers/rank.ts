@@ -6,7 +6,7 @@ import type { RowCount } from "./services";
  * 믿을 수 있는 픽 — 손님에게 보이는 모든 업체 · 선택지 목록의 순서와 '고른 한 줄'을 정하는 한 문(가격 비교 카드 · 맡긴 일의 비교 카드 줄 모두 여기를 지난다).
  * 2026-12-10 사장님: "항상 모든건 저렴한거위주로, 리뷰가많거나 그런순으로 추천해줘야해 믿을수있는픽 같은개념으로 어떤 항목이든 사용자가 헷갈리지않게"
  *   순서   견줄 수 있는 줄(같은 기준의 원 값) → 원 값 낮은 순 → 값이 같으면 후기 많은 순 → 받은 순. 견줄 수 없는 줄(다른 단위 · 다른 종류 · 범위 · 한 사이트의 안내 시세 · 원 값 없음)은 그 뒤.
- *   기준   줄의 종류(표 sources.label) + 기간(월 · 1년 · 건당) — 기간은 표의 단위(sources.unit)에서, 표 단위가 없는 줄(웹 검색 줄)은 가격 글 맨 앞의 기간 말에서, 둘 다 없으면 서비스 단위에서.
+ *   기준   줄의 종류(표 sources.label) + 기간(월 · 1년 · 건당) — 기간은 표의 단위(sources.unit)에서, 표 단위가 없는 줄(웹 검색 줄)은 가격 글 맨 앞의 기간 말(맨 앞 이름표 뒤 포함 — pricePeriod)에서, 둘 다 없으면 서비스 단위에서.
  *          줄이 가장 많은 기준이 '견줄 수 있는 줄'이다(같으면 서비스 단위의 기간, 그다음 먼저 나온 기준).
  *   픽     첫 줄이 (가) 견줄 수 있는 줄이 둘 이상이고 서로 다른 업체가 둘 이상이거나, 견줄 수 있는 줄 가운데 후기 수가 있는 줄이 둘 이상이고
  *          (나) 값이 가장 낮거나, 가장 낮은 값이 같은 줄 가운데 후기가 가장 많을 때만. 아니면 픽 없음(한 사이트의 시세 줄 · 한 곳뿐 · 값도 후기도 같음).
@@ -65,6 +65,19 @@ export function periodOf(text: string): string {
   if (!head) return "";
   return head === "월" || head === "매월" ? "월" : head === "건당" || head === "1회" || head === "1건" ? "건" : "년";
 }
+/**
+ * 가격 글의 기간 — 첫 값 바로 앞의 기간 말('비상주 월 30,000원' · '(1인실) 월 450,000원' · '부가세 별도: 월 …' · '최소 1년 약정 월 45,000원'의 '월'). 없으면 맨 앞 기간 말('1년 이용료 300,000원').
+ *   값 앞 조건 말 속 기간 말('최소 1년 약정' · '보증금 없이 1년 계약' · '12개월 약정 시')은 값의 기간이 아니다.
+ * 2026-12-20 PR #961 독립 대조 2차: 섞인 줄에서 떼어 낸 몫은 따로 적은 몫과 같은 글자여야 해(lib/providers/tools.ts askedKindPrice) 표시 말을 옮기지 않는다 — 기간은 여기서 표시 말 뒤에서도 읽는다.
+ * 3차 깨 보기 둘째: 이름표 뒤 첫 기간 말을 읽어 '최소 1년 약정 월 45,000원'이 연 값으로 '비상주 연 300,000원'과 견주어져 '가장 저렴해요'를 받았다(scripts/rule-price-kind-values.test.ts 8)
+ */
+const FIRST_WON = /\d[\d,]*(?:\.\d+)?\s*(?:억|만|천|백)?(?:\s*\d[\d,]*(?:\.\d+)?\s*(?:만|천|백)?)*\s*원/;
+const PERIOD_BEFORE_VALUE = /(?:^|[\s(:：])(매월|월|1년|연|12개월|건당|1회|1건)\s*$/;
+export const pricePeriod = (price: string): string => {
+  const at = price.search(FIRST_WON);
+  const direct = at >= 0 ? PERIOD_BEFORE_VALUE.exec(price.slice(0, at))?.[1] : undefined;
+  return direct ? periodOf(direct) : periodOf(price);
+};
 /** 범위 · 안내 시세 꼴의 가격 글 — '5만~10만 원' · '최저 … 최고' (견줄 수 없다) */
 const RANGE = /\d\s*(?:원|만|천|억)?\s*[~∼〜]\s*\d|최저[\s\S]*최고/;
 
@@ -120,9 +133,11 @@ export function includedPrice(price: string): string {
   if (vatBasis(price) !== "excluded") return price;
   const head = headPrice(price), number = head.match(WON_TAIL)?.[0], won = parseWon(head);
   if (!number || won === null) return price;
-  const added = `${head.slice(0, head.length - number.length)}${Math.round(won * PICK_TEXT.vat.rate).toLocaleString("en-US")}원`;
   const loose = (word: string) => word.replace(/\s+/g, "").split("").map((char) => char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*");
   const words = new RegExp(`\\s*(?:${PICK_TEXT.vat.excluded.map(loose).join("|")})\\s*`, "gi");
+  // 값 앞의 별도 표시('부가세 별도: 비상주 월 …')도 지운다 — 더한 값 앞에 '별도'가 남으면 '부가세 별도: … 33,000원(부가세 포함 …)'처럼 서로 어긋난다(2026-12-20 PR #961 대조 2차)
+  const before = head.slice(0, head.length - number.length), cleaned = before.replace(words, " ").replace(/[([]\s*[)\]]/g, " ").replace(/^\s*[:：,·/|]\s*/, "").replace(/\s+/g, " ").replace(/^\s+/, "");
+  const added = `${cleaned}${Math.round(won * PICK_TEXT.vat.rate).toLocaleString("en-US")}원`;
   // 별도 표시를 지우고 빈 괄호 · 앞뒤에 남은 이음표를 정리한다
   const rest = price.slice(head.length).replace(words, " ").replace(/\(\s*[,·/]?\s*/g, "(").replace(/\s*[,·/]?\s*\)/g, ")").replace(/\(\s*\)/g, "").replace(/\s+/g, " ").replace(/\s+$/, "");
   // 페이지가 적은 부가세 전 값도 더한 값과 같은 숫자 꼴로('부가세 전 112,500원' — 한 가격 줄은 한 숫자 꼴 · 2026-12-10 점검 17차 19: '약 123,750원(부가세 포함 · 올린 값 11만 2,500원)')
@@ -177,7 +192,7 @@ const reviewsOf = (row: RankRow) => (typeof row.reviews === "number" && Number.i
 /** 줄의 견줄 기준 — 견줄 수 없으면 null */
 export function priceBasis(row: RankRow, serviceUnit = ""): string | null {
   if (row.count === "guide" || parseWon(row.price) === null || RANGE.test(row.price)) return null;
-  const period = periodOf(row.unit ?? "") || (row.unit ? "" : periodOf(row.price)) || periodOf(serviceUnit);
+  const period = periodOf(row.unit ?? "") || (row.unit ? "" : pricePeriod(row.price)) || periodOf(serviceUnit);
   return `${row.kind ?? ""}|${period}`;
 }
 

@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
  * 칸(실제 AI · 네트워크 0): 1) 표의 종류 있는 서비스 × 물은 종류 × 다른 종류 × (이름에 표시 말 · 가격에 표시 말 · 다른 종류 출처 사이트) → 카드 없음 · 끝줄 zero
  *   2) 같은 칸의 제 종류 줄(검색에 나온 아무 사이트)은 카드에 남는다 — 지나치게 빼지 않는다 · 종류를 안 물음 / 둘 다 물음은 그대로
  *   3) 코드가 읽은 줄의 kind 문(kindRows)  4) 9차 11 그대로  5) 표의 약어 모두 — 카드 줄 글에 영문 약어가 남지 않고 쉬운 말
+ *   6) 섞인 줄(물은 종류 값 + 다른 종류 값)은 빠지지 않고 물은 종류의 값 마디만 남는다(2026-12-20 '소호 오피스' 0곳) · 값 뒤 괄호의 다른 종류 표시는 그 값의 종류(줄째 빠짐)  7) 뺀 줄 수는 dropped.kind_mismatch
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -120,6 +121,44 @@ async function main() {
     }
     const one = await turn("세무사 기장", "서울 마포구 세무사 기장료", [{ name: "가나 세무", price: "월 20,000원 (VAT 포함)", url: "https://gana-tax.example.kr/q" }], "서울 마포구");
     assert.equal(one.compare?.items[0]?.sub, "월 20,000원 (부가세 포함)");
+  });
+
+  await rule("6) 섞인 줄은 물은 종류의 값을 버리지 않는다 — 표의 종류 있는 서비스 × 물은 종류 × 다른 종류 × 다른 종류 표시 말 × 섞인 모양 → 카드에 남고 sub 는 물은 종류의 값 마디만", async () => {
+    // 2026-12-20 손님 대화 점검: '소호 오피스 찾아 줘' — 공유오피스 페이지가 흔히 함께 적는 '1인실 월 450,000원부터 · 비상주 월 50,000원' · '월 300,000원 (사업자등록 주소 가능)'이 통째로 빠져 0곳
+    let cells = 0;
+    for (const row of kinded) for (const asked of row.kinds as Kind[]) for (const other of (row.kinds as Kind[]).filter((kind) => kind !== asked)) for (const marker of other.names) {
+      const mine = asked.names[0]!;
+      const shapes = [
+        { why: "가격 글에 두 종류 값", name: "가나 센터", price: `${mine} 월 450,000원부터 · ${marker} 월 50,000원`, want: "450,000원" },
+        // 기대 바꿈(2026-12-20 PR #961 대조): 값 바로 뒤 괄호의 표시 말은 그 값의 종류다 — '월 300,000원 (1인실)'의 값은 1인실 값이라 비상주 카드에 남지 않는다(값마다 종류를 묶음 · scripts/rule-price-kind-values.test.ts)
+        { why: "값 뒤 괄호의 다른 종류 표시 — 그 값은 다른 종류(줄째 빠짐)", name: "가나 센터", price: `월 300,000원 (${marker} 가능)`, want: "" },
+        { why: "이름은 물은 종류 · 가격 글에 다른 종류 마디", name: `가나 ${mine}`, price: `월 280,000원, ${marker} 월 50,000원`, want: "280,000원" },
+      ];
+      for (const shape of shapes) {
+        const { compare } = await turn(mine, `서울 마포구 ${mine} 월 얼마인지 가격 찾아 주세요`, [{ name: shape.name, price: shape.price, url: "https://gana-mixed.example.kr/p" }], "서울 마포구");
+        const label = `${row.id}/${asked.label} ← ${other.label} '${marker}' · ${shape.why}`;
+        if (!shape.want) { assert.equal(compare, null, `${label}: 다른 종류에 묶인 값이 카드에 — ${JSON.stringify(compare?.items)}`); cells++; continue; }
+        assert.equal(compare?.items.length, 1, `${label}: 물은 종류의 값이 든 줄이 빠졌어요`);
+        const sub = compare!.items[0]!.sub;
+        assert.ok(sub.includes(shape.want), `${label}: 물은 종류 값이 없어요 — '${sub}'`);
+        assert.ok(!/(?<![\d,])50,000원/.test(sub) && !sub.replace(/\s+/g, "").includes(marker.replace(/\s+/g, "")), `${label}: 다른 종류의 값 · 표시 말이 남았어요 — '${sub}'`);
+        cells++;
+      }
+    }
+    assert.ok(cells >= 30, `칸 ${cells}개`);
+  });
+
+  await rule("7) 종류 문이 뺀 줄은 까닭과 함께 수로 남는다 — show_price_compare 결과 dropped.kind_mismatch", async () => {
+    const office = PRICED_SERVICES.find((row) => row.id === "office")!;
+    const desk = (office.kinds as Kind[]).find((kind) => kind.label.includes("소호"))!;
+    const pool = searchPool();
+    const rows = [{ name: "가 비상주", price: "비상주 월 30,000원", url: "https://a-only.example.kr/p" }, { name: "나 센터", price: "1인실 월 400,000원 · 비상주 월 50,000원", url: "https://b-mixed.example.kr/p" }, { name: "다 센터", price: "월 350,000원", url: "https://c-mine.example.kr/p" }];
+    for (const row of rows) pool.add({ url: row.url, title: "t", snippet: "s" });
+    const [, show] = tools.pricedProviderTools({ apply: false });
+    const ctx = { ownerHash: "o", planId: null, said: [`서울 마포구 ${desk.names[0]} 가격`], now: () => new Date("2026-12-10T08:00:00Z"), emit: () => {}, searched: pool, turn: { say: [], tail: [], cards: 0, question: "" }, store: {} } as never;
+    const out = await show.run!(ctx, { service: desk.names[0], rows, region: "서울 마포구" }, "call-d") as { shown?: number; dropped?: Record<string, number> };
+    assert.equal(out.shown, 2, `남은 줄 ${out.shown}(섞인 줄 · 제 종류 줄)`);
+    assert.equal(out.dropped?.kind_mismatch, 1, `dropped ${JSON.stringify(out.dropped)}`);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

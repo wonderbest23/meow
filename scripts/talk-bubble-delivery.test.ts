@@ -11,6 +11,7 @@ import { mv, px } from "../lib/measured/index.mjs";
  *   2) 위로 올려 읽는 동안 새 답이 오면 입력창 위 작은 알약(얼굴 + 답 첫머리) — 누르면 맨 아래로. 알약이 뜨면 ∨ 원 대신
  *   3) 한 말풍선이 400자를 넘으면 문장 끝에서 자른다 — 상한은 실측 표(lib/measured/registry.json)에서, 화면 · 알림 수 · 서버 parts 가 같은 함수
  *   4) 실시간 말 — 앞 번호가 이어지면 바로 붙이고, 비면 빈 곳만 받고(afterSeq), 기록 번호 체계(epoch)가 바뀌면 처음부터
+ *   5) 목록은 한 말풍선에 — 상한을 넘으면 먼저 목록 앞에서 자르고, 목록 혼자 넘을 때만 항목 사이에서, 항목 하나가 넘을 때만 그 항목 안 문장 끝에서(앞 글 길이 × 항목 수 × 항목 길이 × 뒤 글 × 표시 × 사이 줄)
  * 화면 쪽(실제 크롬 · 가짜 AI 375px): scripts/ui-rules.d/bubble-delivery.mjs
  */
 const failures: string[] = [];
@@ -143,6 +144,103 @@ async function main() {
     assert.ok(!new RegExp(`\\b${max}\\b`).test(read("lib/talk/bubbles.ts").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")), "lib/talk/bubbles.ts 에 상한 숫자를 직접 적지 않는다(실측 표 사본 JSON 에서 읽는다)");
     const { bubbleCount } = await import("../lib/push/room-fields");
     assert.equal(bubbleCount(long), pieces.length, "알림의 말풍선 수도 같은 자르기");
+  });
+
+  await rule("5) 목록은 한 말풍선에 — 상한을 넘으면 먼저 목록 앞에서, 목록 혼자 넘을 때만 항목 사이에서, 항목 하나가 넘을 때만 그 항목 안에서 자른다", () => {
+    // 2026-12-20 손님 대화 점검(월 돌아보기): 앞 글 + 번호 목록이 합쳐 400자를 넘자 목록 가운데(1~3번 / 4~5번)가 다른 말풍선으로, 긴 항목은 번호 없는 조각 말풍선으로 갈렸다
+    const max = mv("talk/bubble.maxChars") as number;
+    const sentences = (length: number, seed: string) => { let out = ""; let n = 0; while (out.length < length) out += `${seed} 이야기 ${++n}번째 문장이에요. `; return out.trim(); };
+    const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+    let cases = 0;
+    for (const lead of [0, 100, 250, 380]) for (const count of [2, 3, 4, 5, 6, 7, 8]) for (const size of [30, 90, 450]) for (const after of [false, true]) for (const mark of ["n.", "-"]) for (const gap of ["\n", "\n\n"]) {
+      const items = Array.from({ length: count }, (_, index) => `${mark === "n." ? `${index + 1}.` : "-"} ${sentences(size, `항목${index + 1}`)}`);
+      const list = items.join("\n");
+      const text = `${lead ? `${sentences(lead, "앞 글")}${gap}` : ""}${list}${after ? "\n\n끝으로 한 가지만 더 말씀드릴게요." : ""}`;
+      const pieces = aiBubbles(text);
+      const label = `앞 ${lead} · 항목 ${count}×${size} · ${mark} · 뒤 ${after ? "있음" : "없음"} · 사이 ${JSON.stringify(gap)}`;
+      for (const piece of pieces) assert.ok(piece.length <= max, `${label}: 말풍선 ${piece.length}자 > ${max}`);
+      assert.equal(squash(pieces.join("\n")), squash(text), `${label}: 이으면 원래 글`);
+      if (list.length <= max) assert.ok(pieces.some((piece) => piece.includes(list)), `${label}: 목록(${list.length}자 ≤ ${max})이 두 말풍선으로 갈렸어요 — ${pieces.map((piece) => piece.length).join(" / ")}`);
+      for (const item of items) if (item.length <= max) assert.ok(pieces.some((piece) => piece.includes(item)), `${label}: 항목(${item.length}자 ≤ ${max})이 두 말풍선에 걸쳤어요 — '${item.slice(0, 12)}…'`);
+      cases++;
+    }
+    assert.ok(cases >= 600, `칸 ${cases}개`);
+  });
+
+  await rule("6) 흐르는 모든 앞부분에서 이미 보인 말풍선은 최종 답의 같은 자리 말풍선과 글자까지 같다 — 앞 글 + 목록 문단이 상한을 막 넘어도(5번 자르기와 함께)", () => {
+    // 2026-12-20 PR #961 독립 대조 2차: 앞 글 + 번호 목록이 한 문단이면 흐르는 중 400자를 막 넘는 순간 '목록 앞'에서 잘려 첫 말풍선이 앞 글만으로 뜨고,
+    //   목록이 더 길어지자 '창 안 마지막 항목 앞'으로 다시 잘려 첫 말풍선에 항목이 붙어 커졌다(무작위 300편 중 82편). 목록 앞 자리는 문단이 끝나거나 목록이 상한을 넘어야 정해진다
+    const settled = S.settledBubbles!;
+    const max = mv("talk/bubble.maxChars") as number;
+    let seed = 961;
+    const rand = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const words = ["가게", "손님", "서류", "구청", "위생교육", "신고", "매출", "임대료", "보증금", "카드 단말기", "영업신고증", "사업자등록"];
+    const sentence = () => `${Array.from({ length: 3 + rand(8) }, () => words[rand(words.length)]).join(" ")}${["이에요.", "예요.", "해요.", "할 수 있어요.", "준비해 주세요."][rand(5)]}`;
+    const para = (length: number) => { let out = ""; while (out.length < length) out += `${out ? " " : ""}${sentence()}`; return out; };
+    const texts: string[] = [];
+    const fill = (n: number, w: string) => { let s = ""; while (s.length < n) s += (s ? " " : "") + w; return s.slice(0, n).replace(/\s+$/, "."); };
+    for (const introLen of [60, 120, 200, 260, 340]) for (const itemLen of [50, 70, 90, 120]) for (const count of [3, 4, 5, 6, 8]) for (const gap of ["\n\n", "\n"])
+      texts.push(`${fill(introLen, "소개 문장이에요.")}${gap}${Array.from({ length: count }, (_, i) => `${i + 1}. ${fill(itemLen, "항목 설명이에요.")}`).join("\n")}\n\n${fill(40, "마무리예요.")}`);
+    for (let n = 0; n < 300; n++) {
+      const blocks: string[] = [];
+      for (let b = 0, total = 1 + rand(4); b < total; b++) {
+        const kind = rand(3);
+        if (kind === 0) blocks.push(para(20 + rand(420)));
+        else {
+          const mark = ["n.", "-", "n)"][rand(3)], items = Array.from({ length: 2 + rand(7) }, (_, i) => `${mark === "n." ? `${i + 1}. ` : mark === "n)" ? `${i + 1}) ` : "- "}${para(10 + rand(kind === 1 ? 90 : 300))}`);
+          blocks.push(rand(2) ? `${para(20 + rand(380))}\n${items.join("\n")}` : items.join("\n"));
+        }
+      }
+      texts.push(blocks.join(rand(4) ? "\n\n" : "\n"));
+    }
+    let checked = 0;
+    for (const text of texts) {
+      const final = S.talkBubbles(text, S.bubbleParts(text), { keepBold: true });
+      for (const piece of final) assert.ok(piece.length <= max, `최종 말풍선 ${piece.length}자 > ${max}`);
+      let before: string[] = [];
+      for (let end = 1; end <= text.length; end += 1 + rand(6)) {
+        const shown = settled(text.slice(0, end), { keepBold: true });
+        assert.ok(shown.length >= before.length, `보인 말풍선이 사라졌어요(${end}자 · ${JSON.stringify(text.slice(0, 40))}…)`);
+        shown.forEach((bubble, index) => assert.equal(bubble, final[index], `${end}자까지 흐른 때 ${index + 1}번째 말풍선이 최종 답과 달라요 — ${bubble.length}자 '${bubble.slice(-20)}' / 최종 ${final[index]?.length}자 (${JSON.stringify(text.slice(0, 40))}…)`));
+        before = shown;
+      }
+      checked++;
+    }
+    assert.ok(checked >= 500, `편 ${checked}`);
+  });
+
+  await rule("7) 하위 항목은 윗 항목과 한 말풍선에 — 항목 시작은 그 목록의 가장 얕은 줄만, 윗 항목 + 하위 항목이 상한 안이면 갈리지 않는다(흐르는 중에도 같다)", () => {
+    // 2026-12-20 PR #961 독립 대조 3차: 들여쓴 하위 글머리표까지 '항목 시작'으로 세어, 400자를 넘는 번호 + 하위 목록을 하위 항목 한가운데서 갈랐다
+    //   (다음 말풍선이 부모 없는 '- …'로 시작 · 무작위 911편 중 245편). main 은 윗 항목 앞에서만 갈랐다
+    const max = mv("talk/bubble.maxChars") as number, settled = S.settledBubbles!;
+    const fill = (n: number, w: string) => { let s = ""; while (s.length < n) s += (s ? " " : "") + w; return s.slice(0, n).replace(/\s+$/, "") + "요."; };
+    let cases = 0, streamed = 0;
+    for (const lead of [0, 40, 150]) for (const count of [3, 5, 7]) for (const subs of [1, 2, 3]) for (const subLen of [20, 45, 90]) for (const top of ["n.", "-", "n)"]) for (const sub of ["-", "n.", "•"]) for (const indent of ["   ", "  ", "\t", "\u3000"]) {
+      const items = Array.from({ length: count }, (_, i) => {
+        const head = `${top === "n." ? `${i + 1}.` : top === "n)" ? `${i + 1})` : "-"} ${fill(24, `윗항목${i + 1} 설명`)}`;
+        return [head, ...Array.from({ length: subs }, (_, j) => `${indent}${sub === "n." ? `${j + 1}.` : sub} ${fill(subLen, `하위${i + 1}-${j + 1} 이야기`)}`)].join("\n");
+      });
+      const text = `${lead ? `${fill(lead, "앞 글 이야기")}\n` : ""}${items.join("\n")}`;
+      const pieces = S.splitByParts(text, S.bubbleParts(text));
+      const label = `앞 ${lead} · 항목 ${count} · 하위 ${subs}×${subLen} · ${top}/${sub} · 들여쓰기 ${JSON.stringify(indent)}`;
+      for (const piece of pieces) assert.ok(piece.length <= max, `${label}: 말풍선 ${piece.length}자 > ${max}`);
+      for (const item of items) if (item.length <= max) assert.ok(pieces.some((piece) => piece.includes(item)), `${label}: 윗 항목 + 하위 항목(${item.length}자 ≤ ${max})이 두 말풍선에 걸쳤어요 — '${item.split("\n")[0].slice(0, 14)}…' / ${pieces.map((piece) => JSON.stringify(piece.trimStart().slice(0, 12))).join(" · ")}`);
+      for (const piece of pieces.slice(1)) assert.ok(!/^[ \t\u3000]+\S/.test(piece.replace(/^\n+/, "")) || items.some((item) => item.length > max), `${label}: 말풍선이 들여쓴 하위 항목으로 시작해요 — ${JSON.stringify(piece.slice(0, 20))}`);
+      if (cases % 7 === 0) {
+        const final = S.talkBubbles(text, S.bubbleParts(text), { keepBold: true });
+        for (let end = 1; end <= text.length; end += 3) settled(text.slice(0, end), { keepBold: true }).forEach((bubble, index) => assert.equal(bubble, final[index], `${label}: ${end}자까지 흐른 때 ${index + 1}번째 말풍선이 최종과 달라요`));
+        streamed++;
+      }
+      cases++;
+    }
+    // 대조자 재현(번호 5개 · 항목마다 하위 글머리표 · 464자) — 둘째 말풍선이 '4. 4대 보험은'으로 시작
+    const report = ["창업 준비 순서를 정리해 드릴게요.", "1. 사업자등록은 홈택스에서 신청해요. 사업장이 정해진 뒤에 하시면 돼요.", "   - 필요한 서류는 임대차계약서와 신분증이에요.", "   - 처리 기간은 보통 사흘 정도 걸려요.", "2. 영업신고는 구청 위생과에서 해요. 위생교육을 먼저 받아야 해요.", "   - 위생교육은 한국외식업중앙회에서 온라인으로 받을 수 있어요.", "   - 교육 수료증을 신고할 때 함께 내야 해요.", "3. 통신판매업 신고는 온라인으로 판매할 때만 필요해요.", "   - 구매안전서비스 이용확인증이 먼저 있어야 해요.", "   - 관할 구청 민원실에서 신고하고 면허세를 내요.", "4. 4대 보험은 직원을 쓸 때 가입해요.", "   - 국민연금과 건강보험은 사업장 가입자로 신고해요.", "   - 고용보험과 산재보험은 근로복지공단에서 해요.", "5. 세무서 방문은 사업자등록증이 나온 뒤에 하세요.", "   - 간이과세자인지 일반과세자인지 먼저 정해야 해요."].join("\n");
+    const split = S.splitByParts(report, S.bubbleParts(report));
+    assert.ok(split.slice(1).every((piece) => /^\n?\d\. /.test(piece)), `윗 항목 앞에서만 갈린다 — ${split.map((piece) => JSON.stringify(piece.slice(0, 14))).join(" · ")}`);
+    // 윗 항목 하나가 하위 항목 때문에 상한을 넘을 때만 그 안에서 — 그때도 하위 항목 앞에서 먼저 자른다(문장 가운데 아님)
+    const big = `1. ${fill(30, "큰 항목")}\n${Array.from({ length: 9 }, (_, j) => `   - ${fill(60, `하위 ${j + 1} 이야기`)}`).join("\n")}\n2. ${fill(30, "다음 항목")}`;
+    for (const piece of S.splitByParts(big, S.bubbleParts(big))) { assert.ok(piece.length <= max); assert.ok(/^\n?(?:[ \t]*-|\d\.) /.test(piece), `큰 항목 안에서는 하위 항목 앞에서 — ${JSON.stringify(piece.slice(0, 16))}`); }
+    assert.ok(cases >= 2000 && streamed >= 250, `칸 ${cases} · 흐름 ${streamed}`);
   });
 
   await rule("4) 실시간 말 — 앞 번호가 이어지면 바로 붙이고, 비면 빈 곳만 받고, epoch 이 바뀌면 처음부터", async () => {

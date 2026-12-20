@@ -1,4 +1,4 @@
-import { bubbleParts, holdPartial, paragraphRanges, plainText, splitByParts } from "./bubbles";
+import { bubbleParts, holdPartial, plainText, settledCuts, splitByParts } from "./bubbles";
 import type { TalkEvent, TalkMessage } from "./protocol";
 import { customerText } from "./customer-words";
 import { uniqueBlocks } from "./repeat-blocks";
@@ -38,24 +38,17 @@ export function talkBubbles(text: string, parts: readonly number[] | undefined, 
   return uniqueBlocks(pieces.map((piece) => customerText(plainText(piece, options).trim())).filter(Boolean));
 }
 
-/** 목록 표시('12. ' · '- ')인지 정해지는 글자 수 — 빈칸을 뺀 문단 첫 네 글자면 목록인지 아닌지 더는 바뀌지 않는다 */
-const LIST_DECIDED = 4;
 /**
  * 흘러나오는 동안 보일 말풍선 — 다 쓴(더는 바뀌지 않는) 것만. 참고 앱 실측: 최종 답은 글자가 흘러나오지 않고 말풍선 단위로 한꺼번에 뜬다
  * (1초 캡처에서 반쯤 쓴 말풍선 0번 — 저장소 밖 행동 표 03 가). 화면(Talk.tsx) · 새 답 알약(lib/talk/new-answer.ts)이 같은 함수를 쓴다.
- *   닫히지 않은 꼬리표 · 링크 앞까지만 본다(holdPartial). 자르는 위치(bubbleParts)마다 그 뒤가 정해졌을 때만 앞 말풍선이 다 쓴 것이다 —
- *   상한에서 자른 곳은 바로 정해지고, 빈 줄 경계는 다음 문단이 목록(앞 말풍선에 붙는다)이 아닌 것이 정해져야 한다.
+ *   닫히지 않은 꼬리표 · 링크 앞까지만 본다(holdPartial). 자르는 위치마다 더 올 글과 상관없이 정해졌을 때만 앞 말풍선이 다 쓴 것이다(lib/talk/bubbles.ts settledCuts) —
+ *   빈 줄 경계는 다음 문단이 목록(앞 말풍선에 붙는다)이 아닌 것이 정해져야, 상한 자리는 문단이 끝났거나 그 자리가 뒤 글에 달려 있지 않아야(목록 앞 자리는 목록이 자랄 수 있다).
+ *   그래서 한번 보인 말풍선은 최종 답의 같은 자리 말풍선과 글자까지 같다(scripts/talk-bubble-delivery.test.ts 1 · 6).
  *   마지막 말풍선은 확정 답(assistant · parts)이 와야 보인다 — 흐름만으로는 다 썼는지 모른다.
  */
 export function settledBubbles(text: string, options: { keepBold?: boolean } = {}): string[] {
-  const held = holdPartial(text), parts = bubbleParts(held), ranges = paragraphRanges(held);
-  const starts = new Set(ranges.map(([from]) => from)), lastStart = ranges.at(-1)?.[0];
-  let settled = 0;
-  for (const cut of parts) {
-    if (starts.has(cut) && cut === lastStart && held.slice(cut).trimStart().length < LIST_DECIDED) break;
-    settled += 1;
-  }
-  return settled ? talkBubbles(held.slice(0, parts[settled - 1]), parts.slice(0, settled - 1), options) : [];
+  const held = holdPartial(text), parts = settledCuts(held);
+  return parts.length ? talkBubbles(held.slice(0, parts.at(-1)), parts.slice(0, -1), options) : [];
 }
 /** 흐르는 답 가운데 아직 보이는 말풍선 · 카드가 없는 것 — 그동안 '생각하는 중' 덩어리가 '답 쓰는 중'으로 돈다(lib/talk/thinking.ts thinkingPlan) */
 export function talkWriting(messages: readonly TalkMessage[], streaming: string | null): string | null {

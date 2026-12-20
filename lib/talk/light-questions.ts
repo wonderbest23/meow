@@ -1,4 +1,5 @@
 import raw from "../../data/talk/light-questions.json";
+import { dropSentences, sentencesOf } from "./sentences";
 
 /*
  * 가벼운 질문 답의 모양 — 고정 말은 코드가 쓴다(표 data/talk/light-questions.json 한 곳).
@@ -36,11 +37,10 @@ export function isAsking(message: string): boolean {
 /** 손님 말의 마지막 문장이 뜻을 밝힌 말('~려고요' · '~싶어요' · '~준비 중이에요' — 표 intentEnds)로 끝나는가 */
 export function isIntentLine(message: string): boolean {
   const said = message.trim();
-  const last = (said.split(/(?<=[.!?。])\s+/).filter(Boolean).at(-1) ?? said).replace(/[\s.!~…ㅎㅋ^]+$/, "");
+  const last = (sentencesOf(said).at(-1) ?? said).replace(/[\s.!~…ㅎㅋ^]+$/, "");
   return INTENT_ENDS.some((pattern) => pattern.test(last));
 }
 
-const sentencesOf = (line: string) => line.trim().split(/(?<=[.!?。])\s+/).filter(Boolean);
 /** 손님 말의 문장 수 */
 export const sentenceCount = (message: string): number => sentencesOf(message).length;
 /** 글에 가벼운 질문 줄(번호 · 물음표 · 괄호 안 ' · ' 보기)이 하나 이상, 표 maxQuestions 이하로 있는가 — 첫마디 답을 이미 썼는가(lib/talk/engine.ts) */
@@ -50,11 +50,8 @@ export function hasLightQuestions(text: string): boolean {
 }
 /** 첫마디 차례의 글에서 빈 말(표 filler — 저장 · 짐작 · 임시로 정해 둠 · 나중에 바꿀 수 있음을 알리는 문장)을 문장째 뺀다 — 질문 줄이 없는 글에도(lib/talk/biz-opening.ts) */
 export function dropFillerSentences(text: string): string {
-  return text.split("\n").map((line) => {
-    if (!line.trim() || LIGHT_QUESTION.test(line)) return line;
-    const kept = sentencesOf(line).filter((sentence) => !isFiller(sentence));
-    return kept.length ? kept.join(" ") : null;
-  }).filter((line): line is string => line !== null).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  // 질문 줄은 그대로 · 목록 줄은 한 덩어리(들여쓰기 · 표시를 지킨다 — lib/talk/sentences.ts)
+  return dropSentences(text, (sentence, at) => !LIGHT_QUESTION.test(at.line) && isFiller(sentence));
 }
 const isSkip = (sentence: string) => SKIPS.some((pattern) => pattern.test(sentence));
 const isFiller = (sentence: string) => FILLERS.some((pattern) => pattern.test(sentence.trim()));
@@ -75,7 +72,6 @@ export function shapeLightQuestions(text: string, message?: string): string {
   // 질문 앞 글은 되짚기 첫 문장 하나만(2026-12-10 점검 9차 1 · 3: '말씀하신 내용만 가지고 먼저 방향을 잡아 볼게요.' · '어떻게 팔지가 방향을 가장 많이 바꿔요.' — 지침만으로는 둘째 문장이 붙었다)
   const lead = lines.slice(0, first).flatMap((line) => sentencesOf(line)).filter((sentence) => !isSkip(sentence) && !isFiller(sentence)).slice(0, 1).join(" ");
   const questions = lines.slice(first, last + 1).filter((line) => line.trim()).map((line) => line.trim());
-  const rest = lines.slice(last + 1).map((line) => (line.trim() ? sentencesOf(line).filter((sentence) => !isSkip(sentence)).join(" ") || null : "")).filter((line): line is string => line !== null)
-    .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const rest = dropSentences(lines.slice(last + 1).join("\n"), isSkip).replace(/\n{3,}/g, "\n\n").trim();
   return [`${lead ? `${lead} ` : ""}${LIGHT_SKIP}`, questions.join("\n"), rest].filter(Boolean).join("\n\n");
 }
