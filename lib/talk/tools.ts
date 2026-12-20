@@ -170,6 +170,12 @@ export type TalkTool = {
   input_schema: Record<string, unknown>;
   /** 부르면 AI 차례가 끝난다(보기 칩) — 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 함수면 도구 결과를 보고 정한다(일 시작: 시작했을 때만) */
   ends?: boolean | ((result: unknown) => boolean);
+  /**
+   * 조회 도구 — 이 도구의 결과는 AI 가 글로 전해야 손님이 안다. 결과 뒤에 AI 글이 없으면 답 없는 차례로 보고 한 번 더 부른다(lib/talk/engine.ts unseen · 검색과 같은 길).
+   * 달아 둔 도구만 그렇게 본다(달지 않은 도구는 예전 그대로) — 손님이 물은 것의 답이 이 도구의 결과에 있는 도구에만 단다(사업자 확인 · 저장된 사업 보기 · 만든 것 목록). 결과에 따라 다르면 함수.
+   * 적어 두는 도구 · 카드를 내는 도구 · 권유를 거절할 수 있는 도구에는 달지 않는다: 그 차례의 답은 AI 가 이미 쓴 글이다. 단 도구는 규칙 시험의 표에도 적는다: scripts/rule-no-silent-answer.test.ts 타
+   */
+  informs?: boolean | ((result: unknown) => boolean);
   /** 입력(JSON)을 읽지 못했을 때 — 실행하지 않고 이것만 부른 뒤 차례를 끝낸다(결과 차례의 표 카드 — lib/talk/result-cards.ts). 없으면 예전대로 오류 결과만 돌려준다 */
   unread?: (context: TalkToolContext) => void;
   /**
@@ -512,6 +518,8 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   {
     name: "get_business", status: "ready", activity: STATUS_WORDS.command,
+    // 조회 도구 — 저장된 사업의 지금 모습은 AI 가 글로 전해야 손님이 안다('정리된 내용을 볼게요.'만 남기고 닫지 않는다)
+    informs: true,
     when: "they are talking about their own business and you need its full current picture (the state block at the top of their message is usually enough)",
     description: "Read what is known about the business now: what the founder said, what the service filled in as a guess, and how far the plan has come.",
     input_schema: { type: "object", properties: {} },

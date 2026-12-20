@@ -74,6 +74,8 @@ export function businessCheckTool(port: () => BusinessCheckPort | null): TalkToo
   return {
     name: "check_business_number", status: "ready", activity: STATUS_WORDS.command,
     available: () => port() !== null,
+    // 조회 도구 — 결과 한 줄이 곧 답이다. '확인해 볼게요.'만 쓰고 결과를 전하지 않으면 엔진이 한 번 더 부른다(2026-12-19 밤 운영 · scripts/rule-no-silent-answer.test.ts 타)
+    informs: true,
     when: "the founder gives a 사업자등록번호 (10 digits) and wants to know if that business is open, suspended or closed, or its tax type",
     description: "Look up a Korean business registration number at the National Tax Service (status: 계속 · 휴업 · 폐업, and tax type). Pass `number` exactly as the founder wrote it in this conversation. Answer with the one line the result gives - do not guess anything else about the business.",
     input_schema: { type: "object", properties: { number: { type: "string", description: "The 10-digit number the founder wrote (dashes allowed)." } }, required: ["number"] },
