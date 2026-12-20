@@ -51,7 +51,8 @@ export function hasLightQuestions(text: string): boolean {
 /** 첫마디 차례의 글에서 빈 말(표 filler — 저장 · 짐작 · 임시로 정해 둠 · 나중에 바꿀 수 있음을 알리는 문장)을 문장째 뺀다 — 질문 줄이 없는 글에도(lib/talk/biz-opening.ts) */
 export function dropFillerSentences(text: string): string {
   // 질문 줄은 그대로 · 목록 줄은 한 덩어리(들여쓰기 · 표시를 지킨다 — lib/talk/sentences.ts)
-  return dropSentences(text, (sentence, at) => !LIGHT_QUESTION.test(at.line) && isFiller(sentence));
+  // 빈 말은 곁말 — 목록 항목의 머리여도 그 문장만(lib/talk/sentences.ts DROP_ASIDE)
+  return dropSentences(text, (sentence, at) => !LIGHT_QUESTION.test(at.line) && isFiller(sentence), { aside: true });
 }
 const isSkip = (sentence: string) => SKIPS.some((pattern) => pattern.test(sentence));
 const isFiller = (sentence: string) => FILLERS.some((pattern) => pattern.test(sentence.trim()));
@@ -72,6 +73,6 @@ export function shapeLightQuestions(text: string, message?: string): string {
   // 질문 앞 글은 되짚기 첫 문장 하나만(2026-12-10 점검 9차 1 · 3: '말씀하신 내용만 가지고 먼저 방향을 잡아 볼게요.' · '어떻게 팔지가 방향을 가장 많이 바꿔요.' — 지침만으로는 둘째 문장이 붙었다)
   const lead = lines.slice(0, first).flatMap((line) => sentencesOf(line)).filter((sentence) => !isSkip(sentence) && !isFiller(sentence)).slice(0, 1).join(" ");
   const questions = lines.slice(first, last + 1).filter((line) => line.trim()).map((line) => line.trim());
-  const rest = dropSentences(lines.slice(last + 1).join("\n"), isSkip).replace(/\n{3,}/g, "\n\n").trim();
+  const rest = dropSentences(lines.slice(last + 1).join("\n"), isSkip, { aside: true }).replace(/\n{3,}/g, "\n\n").trim();
   return [`${lead ? `${lead} ` : ""}${LIGHT_SKIP}`, questions.join("\n"), rest].filter(Boolean).join("\n\n");
 }

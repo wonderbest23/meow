@@ -4,7 +4,7 @@ import { TALK_LIMITS } from "./config";
 import { historyTurnCut } from "./history-text";
 import type { TalkCard } from "./protocol";
 import { cardPlaces } from "./result-cards";
-import { editSentences } from "./sentences";
+import { DROP_ASIDE, editSentences } from "./sentences";
 
 /*
  * 카드가 어디 있는지 말하는 문장은 맞아야 한다 — 모든 카드 한 곳(엔진 확정 답 lib/talk/engine.ts close · 낱말은 data/talk/card-said-where.json).
@@ -258,7 +258,8 @@ export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; 
       if (turn.owned?.(sentence)) return sentence;
       const verdict = judge(sentence, at, turn.cards, places, earlier, clipped);
       if ("keep" in verdict) return sentence;
-      return "drop" in verdict ? "" : verdict.text;
+      // 카드 자리 말은 곁말 — 목록 항목의 머리여도 그 문장만 빠지고 뒷 문장(서류 이름 · 값)은 남는다(PR #961 대조 5차 · rule-list-item-head-kept 8)
+      return "drop" in verdict ? DROP_ASIDE : verdict.text;
     });
   });
   if (edited === text) return text;

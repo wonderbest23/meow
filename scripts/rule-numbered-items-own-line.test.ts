@@ -72,18 +72,18 @@ async function main() {
   const customerRaw = JSON.parse(readFileSync(new URL("../data/talk/customer-words.json", import.meta.url), "utf8")) as { internal: { sentences: string[] } };
   const NOW = new Date("2026-12-10T03:00:00Z");
   const STATE_HIT = "단체 주문 기록은 검색이 막혀서 확인하지 못했어요.";
-  type Filter = { name: string; run: (text: string) => string; hit: string; /** 걸린 항목을 표의 사실 한 줄로 바꿀 수 있다 */ facts?: string[]; /** 앞 글에 꼭 있어야 하는 문장 */ lead?: string; /** 한 줄에 붙은 목록도 보는 거름(손님 글 한 곳 — 목록을 먼저 제 줄로) */ inline?: boolean };
+  type Filter = { name: string; run: (text: string) => string; hit: string; /** 곁말 거름 — 머리여도 그 문장만 */ aside?: boolean; /** 걸린 항목을 표의 사실 한 줄로 바꿀 수 있다 */ facts?: string[]; /** 앞 글에 꼭 있어야 하는 문장 */ lead?: string; /** 한 줄에 붙은 목록도 보는 거름(손님 글 한 곳 — 목록을 먼저 제 줄로) */ inline?: boolean };
   const FILTERS: Filter[] = [
     { name: "dropIdentifierSentences", run: cw.dropIdentifierSentences, hit: "단체 주문은 show_card로 정리돼요." },
     { name: "dropStaleDayCounts", run: (text) => cw.dropStaleDayCounts(text, NOW), hit: "개봉 30일 만에 관객이 늘었어요.", lead: "12월 8일 개봉한 영화예요." },
     { name: "customerText(내부 자료 이름)", run: (text) => cw.customerText(text), hit: `${customerRaw.internal.sentences[0]} 기준으로 단체 주문이 몰렸어요.`, inline: true },
     { name: "customerText(내부 이름)", run: (text) => cw.customerText(text), hit: "단체 주문은 show_card로 정리돼요.", inline: true },
     { name: "dropInternalState", run: cw.dropInternalState, hit: STATE_HIT, facts: [cw.dropInternalState(STATE_HIT)] },
-    { name: "dropUnaskedSelfConduct", run: (text) => cw.dropUnaskedSelfConduct(text, { acted: false, message: "이번 달 장사를 같이 돌아봐 줘" }), hit: "단체 주문 결제는 제가 대신 누르지 않아요." },
-    { name: "dropSavedBusinessTie", run: (text) => cw.dropSavedBusinessTie(text, { names: ["중고 명품 가방"], message: "이번 달 장사를 같이 돌아봐 줘" }), hit: "중고 명품 가방을 파실 때도 같아요." },
-    { name: "dropFillerSentences", run: dropFillerSentences, hit: "먼저 제가 이해한 내용을 짧게 정리할게요." },
-    { name: "signPromiseKept(서명 카드 차례)", run: (text) => signPromiseKept(text, true, true), hit: "카드에서 서명 요청을 눌러 주세요." },
-    { name: "cardSaidWhere", run: (text) => cardSaidWhere(text, { cards: [], say: [], history: [] } as never), hit: "아래 카드에서 확인해 주세요." },
+    { name: "dropUnaskedSelfConduct", run: (text) => cw.dropUnaskedSelfConduct(text, { acted: false, message: "이번 달 장사를 같이 돌아봐 줘" }), hit: "단체 주문 결제는 제가 대신 누르지 않아요.", aside: true },
+    { name: "dropSavedBusinessTie", run: (text) => cw.dropSavedBusinessTie(text, { names: ["중고 명품 가방"], message: "이번 달 장사를 같이 돌아봐 줘" }), hit: "중고 명품 가방을 파실 때도 같아요.", aside: true },
+    { name: "dropFillerSentences", run: dropFillerSentences, hit: "먼저 제가 이해한 내용을 짧게 정리할게요.", aside: true },
+    { name: "signPromiseKept(서명 카드 차례)", run: (text) => signPromiseKept(text, true, true), hit: "카드에서 서명 요청을 눌러 주세요.", aside: true },
+    { name: "cardSaidWhere", run: (text) => cardSaidWhere(text, { cards: [], say: [], history: [] } as never), hit: "아래 카드에서 확인해 주세요.", aside: true },
   ];
   const MARKERS = ["1. ", "1) ", "- ", "• ", "  - "];
   const SHAPES = ["own", "titled", "inline"] as const;
@@ -101,7 +101,11 @@ async function main() {
         if (spot === "first") base.unshift(filter.hit); else if (spot === "middle") base.splice(1, 0, filter.hit); else if (spot === "last") base.push(filter.hit); else base.splice(0, base.length, filter.hit);
         // 머리가 남는 칸은 걸린 문장만 빠진(또는 사실 한 줄로 바뀐) 본문, 머리가 걸린 칸은 사실 한 줄뿐(안의 사정 거름) 또는 항목째 빠짐
         const at = base.indexOf(filter.hit);
-        if (at > 0) {
+        // 곁말 거름(카드 자리 · 채움 말 · 내가 누르는 일 · 저장된 다른 사업 · 서명 약속)은 머리여도 그 문장만 빠진다 — 뒷 문장이 남으면 그것이 항목(lib/talk/sentences.ts DROP_ASIDE)
+        if (filter.aside && at === 0 && base.length > 1) {
+          kept.push(`${title}${base.slice(1).join(" ")}`);
+          heads.push(`${title}${base[1]}`);
+        } else if (at > 0) {
           kept.push(`${title}${base.filter((one) => one !== filter.hit).join(" ")}`);
           for (const fact of filter.facts ?? []) kept.push(`${title}${base.map((one) => (one === filter.hit ? fact : one)).join(" ")}`);
           heads.push(`${title}${base[0]}`);
@@ -183,10 +187,13 @@ async function main() {
       const text = `이번 달을 돌아보면 이래요.${inline ? " " : "\n"}${list.join(inline ? " " : "\n")}\n\n궁금한 것이 있으면 말씀해 주세요.`;
       const out = await close(text);
       const label = `${hit.slice(0, 12)} · ${inline ? "한 줄" : "제 줄"}`;
-      listShape(`확정 답 · ${label}`, text, out.text, body);
-      assert.doesNotMatch(out.text, /한 번에 큰 매출이 생겨요/, `확정 답 · ${label}: 걸린 항목의 조각 — ${JSON.stringify(out.text)}`);
+      // 내용 문장(내부 이름이 든 내용)이 머리면 항목째 — 앞이 잘린 '3. 한 번에 큰 매출이 생겨요.'가 없다. 곁말(내가 누르는 일)은 머리여도 그 문장만 — 뒷 문장이 그 항목(lib/talk/sentences.ts DROP_ASIDE · PR #961 대조 5차)
+      const aside = hit.includes("제가 대신 누르지");
+      listShape(`확정 답 · ${label}`, text, out.text, aside ? [...body, "한 번에 큰 매출이 생겨요."] : body);
+      if (aside) assert.match(out.text, /^3\. 한 번에 큰 매출이 생겨요\.$/m, `확정 답 · ${label}: 곁말 뒤 문장이 항목으로 남아야 — ${JSON.stringify(out.text)}`);
+      else assert.doesNotMatch(out.text, /한 번에 큰 매출이 생겨요/, `확정 답 · ${label}: 걸린 항목의 조각 — ${JSON.stringify(out.text)}`);
       const bubbles = talkBubbles(out.text, out.parts).join("\n\n");
-      listShape(`말풍선 · ${label}`, text, bubbles, body);
+      listShape(`말풍선 · ${label}`, text, bubbles, aside ? [...body, "한 번에 큰 매출이 생겨요."] : body);
     }
   });
 

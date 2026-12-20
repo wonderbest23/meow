@@ -276,6 +276,114 @@ async function main() {
     assert.equal(dropSentences("정리하면 이래요.\n1. find_offices 도구로 확인했어요.\n   - 강남은 월 30만 원이에요.\n   - 마포는 월 25만 원이에요.\n2. 계약 전에 꼭 물어보세요.", (sentence) => /find_/.test(sentence)), "정리하면 이래요.\n1. 계약 전에 꼭 물어보세요.");
   });
 
+  /*
+   * 8) 곁말(이야기 밖 말 — 카드 자리 · 채움 말 · 내가 누르는 일 · 저장된 다른 사업 · 서명 약속 · 도구를 썼다는 말)은 항목의 머리여도 그 문장만 빠진다 — 항목의 뒷 문장(서류 이름 · 값)과 하위 항목은 남는다.
+   *    내용 문장(내부 이름이 든 내용 · 어긋난 날수)이 머리면 항목째(앞이 잘린 목록 줄 '3. 한 번에 큰 매출이 생겨요.'를 남기지 않는다 — ②③ 그대로).
+   *    2026-12-20 PR #961 독립 대조 5차: 머리가 '위에 띄운 카드에 정리해 두었어요.' · 'find_offices 도구로 확인했어요.' · '말씀하신 내용은 적어 뒀어요.'인 항목을 통째로 빼서
+   *    서류 셋 중 둘 · '강남은 월 30만 원' · '가장 저렴한 값'이 사라졌다(main 은 그 문장만 뺐다). 곁말은 뒤 문장이 기대는 말이 아니다.
+   */
+  await rule("8) 곁말은 머리여도 그 문장만 — 거름 7 × 꼴 4 × 항목 수 × 걸린 항목: 뒷 문장 · 하위 항목은 남고 번호 그대로 · 내용 문장이 머리면 항목째", async () => {
+    const cw = await import("../lib/talk/customer-words");
+    const li = await import("../lib/talk/list-items");
+    const { cardSaidWhere } = await import("../lib/talk/card-said-where");
+    const { signPromise, signPromiseKept } = await import("../lib/integrations/sign-follow");
+    const { dropFillerSentences } = await import("../lib/talk/light-questions");
+    const ask = "이번 달 장사를 같이 돌아봐 줘";
+    const ASIDES: Array<[string, (text: string) => string, string]> = [
+      ["카드 자리", (text) => cardSaidWhere(text, { cards: [], say: [] } as never), "위에 띄운 카드에 정리해 두었어요."],
+      ["카드 자리(눌러 주세요)", (text) => cardSaidWhere(text, { cards: [], say: [] } as never), "위에 이미 띄운 카드에서 눌러 주세요."],
+      ["채움 말", dropFillerSentences, "먼저 제가 이해한 내용을 짧게 정리할게요."],
+      ["내가 누르는 일", (text) => cw.dropUnaskedSelfConduct(text, { acted: false, message: ask }), "단체 주문 결제는 제가 대신 누르지 않아요."],
+      ["저장된 다른 사업", (text) => cw.dropSavedBusinessTie(text, { names: ["중고 명품 가방"], message: ask }), "중고 명품 가방을 파실 때도 같아요."],
+      ["서명 약속(서명 카드 차례)", (text) => signPromiseKept(text, true, true), "카드에서 서명 요청을 눌러 주세요."],
+      ["도구를 썼다는 말", cw.dropIdentifierSentences, "find_offices 도구로 확인했어요."],
+      ["도구를 썼다는 말(사이 말)", cw.dropIdentifierSentences, "find_offices 로 강남 사무실을 찾아봤어요."],
+    ];
+    const CONTENT: Array<[string, (text: string) => string, string]> = [
+      ["내부 이름이 든 내용", cw.dropIdentifierSentences, "단체 주문은 show_card로 정리돼요."],
+      // 내부 이름 뒤 '저장 · 확인'이 있어도 할 일 안내 · 상태 말이면 내용 문장(뒷 문장이 기대는 말) — 머리면 항목째
+      ["내부 이름 안내(하면 돼요)", cw.dropIdentifierSentences, "고객 명단은 save_facts 로 저장하면 돼요."],
+      ["내부 이름 상태", cw.dropIdentifierSentences, "메뉴판은 save_facts 에 저장돼 있어요."],
+      ["내부 이름 안내(할 수 있어요)", cw.dropIdentifierSentences, "신고 서류는 web_search 로 확인할 수 있어요."],
+    ];
+    const FORMS = ["1. ", "1) ", "- ", "inline"] as const;
+    const render = (form: (typeof FORMS)[number], items: string[][]) => {
+      const lead = "정리하면 이래요.";
+      if (form === "inline") return `${lead} ${items.map((item, k) => `${k + 1}. ${item.join(" ")}`).join(" ")}\n\n궁금하면 물어보세요.`;
+      return `${lead}\n${items.map((item, k) => `${markerOf(form, k + 1)}${item.join(" ")}`).join("\n")}\n\n궁금하면 물어보세요.`;
+    };
+    const facts = (k: number) => [`서류는 영업신고증 ${k + 1}호예요.`, `값은 월 ${k + 2}0만 원이에요.`];
+    const wrong: string[] = [];
+    let cells = 0;
+    for (const [, run, hit, kind] of [...ASIDES.map((one) => [...one, true] as const), ...CONTENT.map((one) => [...one, false] as const)]) for (const form of FORMS) for (const count of [2, 3, 5]) for (let at = 0; at < count; at++) {
+      const items = Array.from({ length: count }, (_, k) => facts(k));
+      const text = render(form, items.map((item, k) => (k === at ? [hit, ...item] : item)));
+      const want = render(form, kind ? items : items.filter((_, k) => k !== at));
+      const out = run(text);
+      cells++;
+      if (out !== want) wrong.push(`${kind ? "곁말" : "내용"} '${hit}' · ${form} · ${count}개 · ${at + 1}번: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
+    }
+    // 곁말뿐인 윗 항목의 바로 아래 하위 항목은 그 항목 자리를 잇는다 — 윗 목록의 표시 · 번호로(서류 이름 · 값을 잃지 않는다 · 번호는 이어진다)
+    for (const [, run, hit] of ASIDES) for (const [marker, sub] of [["1. ", "- "], ["1. ", "1. "], ["- ", "- "], ["- ", "1) "]] as const) {
+      const outer = (n: number) => markerOf(marker, n);
+      const nested = `정리하면 이래요.\n${outer(1)}${hit}\n   ${markerOf(sub, 1)}강남은 월 30만 원이에요.\n   ${markerOf(sub, 2)}마포는 월 25만 원이에요.\n${outer(2)}계약 전에 꼭 물어보세요.`;
+      const want = `정리하면 이래요.\n${outer(1)}강남은 월 30만 원이에요.\n${outer(2)}마포는 월 25만 원이에요.\n${outer(3)}계약 전에 꼭 물어보세요.`;
+      const out = run(nested);
+      cells++;
+      if (out !== want) wrong.push(`하위 항목 '${hit}' · '${marker}' 밑 '${sub}': ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
+    }
+    // 곁말 머리 앞의 항목 이름은 남는다('신메뉴: <곁말> 가을 메뉴 셋이에요.' → '신메뉴: 가을 메뉴 셋이에요.')
+    for (const [, run, hit] of ASIDES) for (const title of ["신메뉴: ", "이름 1: 부제 1: ", "**서류**: "]) {
+      const out = run(`정리하면 이래요.\n1. ${title}${hit} 가을 메뉴 셋이에요.\n2. 값은 월 20만 원이에요.`);
+      cells++;
+      if (out !== `정리하면 이래요.\n1. ${title}가을 메뉴 셋이에요.\n2. 값은 월 20만 원이에요.`) wrong.push(`이름 '${title}' · '${hit}': ${JSON.stringify(out)}`);
+    }
+    // 5차 대조자가 본 글 그대로 — 엔진이 확정 답에 거는 차례(rule 5 와 같은 길)
+    const now = new Date("2026-12-10T03:00:00Z"), message = "카페 서류가 궁금해요";
+    const pipe = (text: string) => {
+      let out = li.numberedItemsOnOwnLines(text);
+      out = cardSaidWhere(out, { cards: [], say: [], owned: signPromise } as never);
+      out = cw.customerText(out, { now, message, listTitles: false });
+      out = cw.dropUnaskedSelfConduct(out, { acted: false, message });
+      out = signPromiseKept(out, false, true);
+      return li.listTitleSeparator(out);
+    };
+    const SEEN: Array<[string, string]> = [
+      ["서류는 이래요. 1. 위에 띄운 카드에 정리해 두었어요. 영업신고증이에요. 2. 위에 띄운 카드에 정리해 두었어요. 위생교육 이수증이에요. 3. 사업자등록증이에요.", "서류는 이래요.\n1. 영업신고증이에요.\n2. 위생교육 이수증이에요.\n3. 사업자등록증이에요."],
+      ["1. 위에 이미 띄운 카드에서 눌러 주세요. 영업신고증은 원본이에요.\n2. 이수증은 6시간이에요.", "1. 영업신고증은 원본이에요.\n2. 이수증은 6시간이에요."],
+      ["1. find_offices 도구로 확인했어요. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요.", "1. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요."],
+    ];
+    for (const [input, want] of SEEN) { cells++; const out = pipe(input); if (out !== want) wrong.push(`본 글: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`); }
+    assert.ok(cells >= 300, `칸 ${cells}`);
+    assert.deepEqual(wrong, [], `${wrong.length}/${cells} — ${wrong.slice(0, 3).join(" / ")}`);
+  });
+
+  /*
+   * 9) 부호 앞 빈칸('요 !' · '요 ?' · '요 .')도 문장 끝 — 걸린 문장만 빠지고 앞 문장은 남는다(2026-12-20 PR #961 독립 대조 5차: 문장 나누기를 한 곳으로 모으며 부호 바로 앞이 빈칸이면
+   *    끝으로 보지 않아 '카페는 월 매출이 중요해요 ! save_facts 로 저장했어요.'에서 앞 문장까지 빠졌고, 카드 자리 거름은 답 전체를 비상 한 줄로 바꿨다 — main 은 갈랐다)
+   */
+  await rule("9) 부호 앞 빈칸도 문장 끝 — 걸린 문장만 빠진다(거름 넷 × 부호 셋 × 빈칸 수)", async () => {
+    const cw = await import("../lib/talk/customer-words");
+    const { cardSaidWhere } = await import("../lib/talk/card-said-where");
+    assert.deepEqual(sentencesOf("카페는 월 매출이 중요해요 ! 다음으로 넘어가요."), ["카페는 월 매출이 중요해요 !", "다음으로 넘어가요."]);
+    assert.deepEqual(sentencesOf("어떠세요 ? 그럼 시작해요."), ["어떠세요 ?", "그럼 시작해요."]);
+    const ask = "이번 달 장사를 같이 돌아봐 줘";
+    const RUNS: Array<[string, (text: string) => string, string]> = [
+      ["customerText", (text) => cw.customerText(text), "save_facts 로 저장했어요."],
+      ["customerText(도구)", (text) => cw.customerText(text), "take_action 도구를 불렀어요."],
+      ["cardSaidWhere", (text) => cardSaidWhere(text, { cards: [], say: [] } as never), "위에 띄운 카드에서 눌러 주세요."],
+      ["dropUnaskedSelfConduct", (text) => cw.dropUnaskedSelfConduct(text, { acted: false, message: ask }), "단체 주문 결제는 제가 대신 누르지 않아요."],
+    ];
+    const wrong: string[] = [];
+    for (const [name, run, hit] of RUNS) for (const mark of ["!", "?", "."]) for (const gap of [" ", "  "]) for (const tail of ["", " 다음으로 넘어가요."]) {
+      const front = `카페는 월 매출이 중요해요${gap}${mark}`;
+      const out = run(`${front} ${hit}${tail}`);
+      const want = `${front}${tail}`;
+      if (out !== want) wrong.push(`${name} '${front} ${hit}${tail}' → ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
+    }
+    assert.deepEqual(wrong, [], `${wrong.length} — ${wrong.slice(0, 3).join(" / ")}`);
+  });
+
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
   console.log("\nrule-list-item-head-kept: all rules passed");
 }

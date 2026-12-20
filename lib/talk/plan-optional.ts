@@ -118,7 +118,8 @@ export function planRequested(history: History, message: string, business?: Curr
 function dropSentences(text: string, drop: (sentence: string, dropped: boolean) => boolean): string {
   let dropped = false;
   // 문장 나누기 · 목록 줄(한 덩어리)은 한 곳(lib/talk/sentences.ts)
-  return dropSentencesIn(text, (sentence) => { const out = drop(sentence, dropped); dropped ||= out; return out; });
+  // 계획서 카드를 가리키는 문장은 곁말 — 목록 항목의 머리여도 그 문장만(lib/talk/sentences.ts DROP_ASIDE)
+  return dropSentencesIn(text, (sentence) => { const out = drop(sentence, dropped); dropped ||= out; return out; }, { aside: true });
 }
 /** 카드를 누르라 · 띄웠다는 '카드' 문장(다른 카드 이름 없이) — '카드 매출' 같은 말은 아니다 */
 const cardTalk = (sentence: string) => ANY_CARD.test(sentence) && !OTHER_CARD.test(sentence) && (CARD_ACT.test(sentence) || (EARLIER.test(sentence) && SHOWN.test(sentence)));

@@ -605,7 +605,7 @@ async function main() {
     assert.deepEqual(drift, [], "계획서 표 otherCard 에 빠진 이름");
   });
 
-  await rule("22 목록 항목 안의 카드 자리 문장도 같은 판정 — 꼴(한 줄에 붙은 번호 · 줄마다 번호 · 글머리표 · 하위 항목) × 항목 × 자리(목록 앞 글 · 머리 · 가운데 · 끝) × 카드(없음 · 이 차례 글 아래): 그 문장만 빠지고(머리면 항목째 — 문장 덜기 한 곳의 규칙) 나머지는 그 문장이 없던 답과 같다", async () => {
+  await rule("22 목록 항목 안의 카드 자리 문장도 같은 판정 — 꼴(한 줄에 붙은 번호 · 줄마다 번호 · 글머리표 · 하위 항목) × 항목 × 자리(목록 앞 글 · 머리 · 가운데 · 끝) × 카드(없음 · 이 차례 글 아래): 그 문장만 빠지고(곁말이라 항목의 머리여도 — 서류 이름은 남는다) 나머지는 그 문장이 없던 답과 같다", async () => {
     // 2026-12-20 PR #961 독립 대조 4차: 한 줄에 붙은 번호 항목을 먼저 제 줄로 옮기자(다른 거름이 항목을 한 덩어리로 보게) 카드 자리 거름이 목록 줄을 통째로 건너뛰어
     //   '1. 영업신고증이에요. 위에 이미 띄운 카드에서 눌러 주세요.'가 그대로 나갔다(main 은 그 문장을 뺐다 · 줄마다 번호 · 글머리표 목록은 main 도 건너뛰던 틈)
     const ITEMS = [["영업신고증이 필요해요.", "원본으로 내요."], ["위생교육 이수증이 필요해요.", "6시간 교육이에요."], ["사업자등록증이 필요해요.", "사본도 돼요."]];
@@ -628,8 +628,9 @@ async function main() {
       const cases: Array<[string, string, string]> = [[`목록 앞 글`, build(form, [INTRO, said], ITEMS), build(form, [INTRO], ITEMS)]];
       ITEMS.forEach((_, at) => [0, 1, 2].forEach((spot) => {
         const withSaid = ITEMS.map((item, index) => (index === at ? [...item.slice(0, spot), said, ...item.slice(spot)] : item));
-        // 머리(0)면 항목째 빠진다 · 하위 항목의 머리(nested 1)면 그 하위 항목째 · 그 밖은 그 문장만
-        const expected = spot === 0 ? ITEMS.filter((_, index) => index !== at) : form === "nested" && spot === 1 ? ITEMS.map((item, index) => (index === at ? item.slice(0, 1) : item)) : ITEMS;
+        // 카드 자리 말은 곁말 — 머리(0) · 하위 항목의 머리(nested 1)여도 그 문장만 빠진다(2026-12-20 PR #961 대조 5차: 머리면 항목째 빼서 서류 셋 중 둘이 사라졌다 · lib/talk/sentences.ts DROP_ASIDE)
+        //   하위 항목 꼴에서 곁말이 윗 항목의 머리 전부면(nested 0) 바로 아래 하위 항목이 그 자리를 잇는다 — '1. <곁말>\n   - 영업신고증 … 원본 …' → '1. 영업신고증 … 원본 …'
+        const expected = form === "nested" && spot === 0 ? ITEMS.map((item, index) => (index === at ? [item.join(" ")] : item)) : ITEMS;
         cases.push([`${at + 1}번 항목 ${["머리", "가운데", "끝"][spot]}`, build(form, [INTRO], withSaid), build(form, [INTRO], expected)]);
       }));
       for (const [where, input, expectedInput] of cases) {
