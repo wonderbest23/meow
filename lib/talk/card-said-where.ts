@@ -4,7 +4,7 @@ import { TALK_LIMITS } from "./config";
 import { historyTurnCut } from "./history-text";
 import type { TalkCard } from "./protocol";
 import { cardPlaces } from "./result-cards";
-import { DROP_ASIDE, editSentences } from "./sentences";
+import { editSentences } from "./sentences";
 
 /*
  * 카드가 어디 있는지 말하는 문장은 맞아야 한다 — 모든 카드 한 곳(엔진 확정 답 lib/talk/engine.ts close · 낱말은 data/talk/card-said-where.json).
@@ -243,7 +243,7 @@ export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; 
   const turns = (turn.history ?? []).filter((one) => (one.role === "user" || one.role === "assistant") && one.text.trim());
   // 카드 줄을 잃었을 수 있는 차례(글 상한에서 그냥 잘림 — historyTurnCut)가 있어도 같다
   const clipped = turns.length >= TALK_LIMITS.historyTurns || turns.some((one) => historyTurnCut(one.text));
-  // 문장 덜기는 한 곳(lib/talk/sentences.ts editSentences) — 목록 항목(줄마다 번호 · 글머리표 · 하위 항목 · 한 줄에 붙은 번호) 안의 문장도 같은 판정, 머리가 빠지면 항목째
+  // 문장 덜기는 한 곳(lib/talk/sentences.ts editSentences) — 목록 항목(줄마다 번호 · 글머리표 · 하위 항목 · 한 줄에 붙은 번호) 안의 문장도 같은 판정, 걸린 문장만 빠진다(머리여도)
   //   (2026-12-20 PR #961 독립 대조 4차: 목록 줄을 통째로 건너뛰어 '1. 영업신고증이에요. 위에 이미 띄운 카드에서 눌러 주세요.'가 그대로 나갔다 · scripts/rule-card-said-where.test.ts 22)
   //   판정은 문장의 글 속 자리로 한다(카드가 그 문장 위인지 아래인지) — 거름은 줄을 차례로 한 번씩 받으므로 앞에서부터 찾아 간다
   let lineFrom = 0;
@@ -258,8 +258,8 @@ export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; 
       if (turn.owned?.(sentence)) return sentence;
       const verdict = judge(sentence, at, turn.cards, places, earlier, clipped);
       if ("keep" in verdict) return sentence;
-      // 카드 자리 말은 곁말 — 목록 항목의 머리여도 그 문장만 빠지고 뒷 문장(서류 이름 · 값)은 남는다(PR #961 대조 5차 · rule-list-item-head-kept 8)
-      return "drop" in verdict ? DROP_ASIDE : verdict.text;
+      // 목록 항목의 머리여도 그 문장만 빠지고 뒷 문장(서류 이름 · 값)은 남는다(PR #961 대조 5차 · rule-list-item-head-kept 8)
+      return "drop" in verdict ? "" : verdict.text;
     });
   });
   if (edited === text) return text;

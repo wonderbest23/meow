@@ -628,8 +628,8 @@ async function main() {
       const cases: Array<[string, string, string]> = [[`목록 앞 글`, build(form, [INTRO, said], ITEMS), build(form, [INTRO], ITEMS)]];
       ITEMS.forEach((_, at) => [0, 1, 2].forEach((spot) => {
         const withSaid = ITEMS.map((item, index) => (index === at ? [...item.slice(0, spot), said, ...item.slice(spot)] : item));
-        // 카드 자리 말은 곁말 — 머리(0) · 하위 항목의 머리(nested 1)여도 그 문장만 빠진다(2026-12-20 PR #961 대조 5차: 머리면 항목째 빼서 서류 셋 중 둘이 사라졌다 · lib/talk/sentences.ts DROP_ASIDE)
-        //   하위 항목 꼴에서 곁말이 윗 항목의 머리 전부면(nested 0) 바로 아래 하위 항목이 그 자리를 잇는다 — '1. <곁말>\n   - 영업신고증 … 원본 …' → '1. 영업신고증 … 원본 …'
+        // 머리(0) · 하위 항목의 머리(nested 1)여도 그 문장만 빠진다(2026-12-20 PR #961 대조 5차: 머리면 항목째 빼서 서류 셋 중 둘이 사라졌다 · lib/talk/sentences.ts keptItem)
+        //   하위 항목 꼴에서 그 말이 윗 항목의 문장 전부면(nested 0) 바로 아래 하위 항목이 그 자리를 잇는다 — '1. <곁말>\n   - 영업신고증 … 원본 …' → '1. 영업신고증 … 원본 …'
         const expected = form === "nested" && spot === 0 ? ITEMS.map((item, index) => (index === at ? [item.join(" ")] : item)) : ITEMS;
         cases.push([`${at + 1}번 항목 ${["머리", "가운데", "끝"][spot]}`, build(form, [INTRO], withSaid), build(form, [INTRO], expected)]);
       }));

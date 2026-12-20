@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 
 /*
- * 규칙: 문장을 덜 때 목록 항목은 머리 문장(첫 문장)이 기준이다 — 손님 글의 모든 문장 거름이 쓰는 한 길(lib/talk/sentences.ts editSentences · dropSentences · mapSentences).
- *   ① 항목의 머리 문장이 남으면 항목도 남는다(걸린 뒤 문장만 빠진다) ② 머리가 빠지면 항목째 빠지고 같은 목록의 뒤 번호가 이어진다
- *   ③ 번호 · 표시만 남은 줄도, 머리 없이 뒤 문장만 남은 조각('3. 한 번에 큰 매출이 생겨요.')도 없다 ④ 걸리는 문장이 없으면 같은 글
+ * 규칙: 문장을 덜 때 목록 항목은 걸린 문장만 빠진다 — 손님 글의 모든 문장 거름이 쓰는 한 길(lib/talk/sentences.ts editSentences · dropSentences · mapSentences).
+ *   ① 머리 문장이 걸려도 그 문장만 빠지고 뒷 문장 · 하위 항목은 남는다(사실을 잃지 않는다) ② 머리 앞의 항목 이름('단체 주문 받기: ')은 남은 첫 문장 앞에 남는다
+ *     — 앞이 잘린 조각('3. 한 번에 큰 매출이 생겨요.' — 2026-12-19 월 돌아보기 답, 그 항목 머리는 '이름: 설명' 꼴이었다)이 아니라 '3. 단체 주문 받기: 한 번에 큰 매출이 생겨요.'
+ *   ③ 문장이 다 빠진 항목만 빠지고 같은 목록의 뒤 번호가 이어진다 — 그 항목의 하위 항목은 그 자리 · 번호를 잇는다(이름이 있으면 이름 줄이 남고 하위 항목은 그 밑에)
+ *   ④ 번호 · 표시만 남은 줄은 없다 ⑤ 걸리는 문장이 없으면 같은 글. (사실 한 줄로 바꾸는 길 — items: "replace" — 은 머리가 바뀌면 바꾼 문장만 남는다: 바꾼 사실 한 줄이 그 항목을 다시 말한다)
+ *   2026-12-20 PR #961 독립 대조 1 · 5 · 6차: 머리가 빠지면 항목째 빼는 규칙은 서류 이름 · 값 · 하위 항목의 사실을 함께 잃었다(main 은 그 문장만 뺐다). 곁말 · 내용을 동사 표로 가르던 6차 길도 표 밖 동사('알아봤어요 · 정리했어요')에서 값을 잃었다.
  *   목록 꼴: 번호(1. · 1)) · 글머리표(- · * · • · ·) · 들여쓴 표시 · 한 줄에 붙은 번호('… 1. A. 2. B.').
  * 2026-12-20 PR #961 독립 대조: 거름이 걸린 문장이 든 항목을 통째로 빼서, 머리가 멀쩡한 항목의 서류 이름 · '한도는 7천만 원' · 개봉일까지 사라졌다(옛 코드는 걸린 문장만 뺐다).
  *   같은 대조: 숫자로 끝난 문장('번호는 1588-0001. find_… 로 확인했어요.')을 문장 끝으로 보지 않아 앞 문장이 뒤 문장과 함께 빠졌다 — ⑤ 숫자 뒤 마침표도 문장 끝(홀로 선 번호 · 날짜만 빼고).
@@ -11,7 +14,7 @@ import assert from "node:assert/strict";
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
-  try { await body(); console.log(`PASS ${name}`); } catch (error) { failed++; console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
+  try { await body(); console.log(`PASS ${name}`); } catch (error) { failed++; console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n").slice(0, 25).join("\n     ") : String(error)}`); }
 }
 
 const HIT = "걸리는 문장이 여기 있어요.";
@@ -42,7 +45,7 @@ async function main() {
     { name: "editSentences(replace)", run: (text) => editSentences(text, (sentences) => sentences.map((sentence) => (sentence === HIT ? "사실 한 줄이에요." : sentence)), { items: "replace" }), fact: "사실 한 줄이에요." },
   ];
 
-  await rule("1) 꼴 × 항목 수 × 걸린 항목 × 걸린 자리 × 길 — 머리가 남으면 항목도 남고, 머리가 빠지면 항목째 · 번호는 이어진다 · 조각 없음", () => {
+  await rule("1) 꼴 × 항목 수 × 걸린 항목 × 걸린 자리 × 길 — 걸린 문장만 빠지고(머리여도) 다 빠진 항목만 빠진다 · 번호는 이어진다 · 표시만 남은 줄 없음", () => {
     let cells = 0;
     for (const path of paths) for (const marker of MARKERS) for (const count of [2, 3, 5]) for (const at of [0, Math.floor(count / 2), count - 1]) {
       const clean = Array.from({ length: count }, (_, k) => itemSentences(k, null));
@@ -56,12 +59,13 @@ async function main() {
         const input = render(items);
         const out = path.run(input);
         const label = `${path.name} · ${JSON.stringify(marker)} · ${count}개 · ${at + 1}번째 · ${spot}`;
-        // 기대: 머리가 남는 칸은 걸린 문장만 빠진(또는 사실 한 줄로 바뀐) 항목, 머리가 걸린 칸은 고친 사실 문장뿐(replace) 또는 항목째 빠짐
+        // 기대: 빼는 길은 걸린 문장만 빠진 항목(머리여도 — 다 빠지면 항목째), 사실 한 줄로 바꾸는 길은 머리가 남으면 그 자리만 바뀌고 머리가 바뀌면 바꾼 문장뿐
         const headHit = spot === "head" || spot === "all" || spot === "headAndLast";
         const want = items.flatMap((item, k) => {
           if (k !== at) return [item];
-          if (!headHit) return [path.fact ? item.map((sentence) => (sentence === HIT ? path.fact! : sentence)) : item.filter((sentence) => sentence !== HIT)];
-          return path.fact ? [item.filter((sentence) => sentence === HIT).map(() => path.fact!)] : [];
+          if (!path.fact) { const left = item.filter((sentence) => sentence !== HIT); return left.length ? [left] : []; }
+          if (!headHit) return [item.map((sentence) => (sentence === HIT ? path.fact! : sentence))];
+          return [item.filter((sentence) => sentence === HIT).map(() => path.fact!)];
         });
         assert.equal(out, render(want), `${label} — ${JSON.stringify(out)}`);
         assert.ok(!out.includes(HIT), `${label}: 걸린 문장이 남았어요`);
@@ -76,12 +80,13 @@ async function main() {
   await rule("2) 같은 목록의 번호는 이어진다 — 걸린 항목이 여럿 · 목록이 둘 · 들여쓴 하위 목록", () => {
     const text = "앞 글이에요.\n1. 첫 항목이에요.\n2. 걸리는 문장이 여기 있어요. 뒤 문장이에요.\n3. 셋째 항목이에요.\n  1. 하위 첫째예요.\n  2. 걸리는 문장이 여기 있어요.\n  3. 하위 셋째예요.\n4. 걸리는 문장이 여기 있어요.\n5. 다섯째 항목이에요. 걸리는 문장이 여기 있어요.\n\n다른 목록이에요.\n1. 걸리는 문장이 여기 있어요.\n2. 둘째예요.";
     const out = dropSentences(text, (sentence) => sentence === HIT);
-    assert.equal(out, "앞 글이에요.\n1. 첫 항목이에요.\n2. 셋째 항목이에요.\n  1. 하위 첫째예요.\n  2. 하위 셋째예요.\n3. 다섯째 항목이에요.\n\n다른 목록이에요.\n1. 둘째예요.");
+    assert.equal(out, "앞 글이에요.\n1. 첫 항목이에요.\n2. 뒤 문장이에요.\n3. 셋째 항목이에요.\n  1. 하위 첫째예요.\n  2. 하위 셋째예요.\n4. 다섯째 항목이에요.\n\n다른 목록이에요.\n1. 둘째예요.");
   });
 
-  await rule("3) 한 줄에 붙은 번호 — 머리가 걸린 항목만 빠지고 남은 번호는 1부터 · 목록 앞 글은 문장마다", () => {
+  await rule("3) 한 줄에 붙은 번호 — 걸린 문장만 빠지고(머리여도) 다 빠진 항목만 빠진다 · 남은 번호는 1부터 · 목록 앞 글은 문장마다", () => {
     const text = "서류는 세 가지예요. 걸리는 문장이 여기 있어요. 1. 걸리는 문장이 여기 있어요. 영업신고증은 구청에서 받아요. 2. 위생교육은 온라인으로 들어요. 걸리는 문장이 여기 있어요. 3. 사업자등록은 홈택스에서 해요.";
-    assert.equal(dropSentences(text, (sentence) => sentence === HIT), "서류는 세 가지예요. 1. 위생교육은 온라인으로 들어요. 2. 사업자등록은 홈택스에서 해요.");
+    assert.equal(dropSentences(text, (sentence) => sentence === HIT), "서류는 세 가지예요. 1. 영업신고증은 구청에서 받아요. 2. 위생교육은 온라인으로 들어요. 3. 사업자등록은 홈택스에서 해요.");
+    assert.equal(dropSentences("서류는 이래요. 1. 걸리는 문장이 여기 있어요. 2. 위생교육은 온라인으로 들어요. 3. 사업자등록은 홈택스에서 해요.", (sentence) => sentence === HIT), "서류는 이래요. 1. 위생교육은 온라인으로 들어요. 2. 사업자등록은 홈택스에서 해요.");
   });
 
   await rule("4) 숫자로 끝난 문장도 문장 끝 — 홀로 선 번호 · 날짜 · 소수는 끊지 않는다", async () => {
@@ -217,7 +222,7 @@ async function main() {
    * 2026-12-20 PR #961 3차 깨 보기 셋째: '1. <줄>\n   1. 1층이 좋아요.\n   2. …\n2. 구청 …' → '1. 1층이 좋아요.\n   2. …\n1. 구청 …'(위 단계 '1.'이 둘) ·
    *   '1. find_offices 도구로 확인했어요.\n   - 강남은 …'의 머리를 빼자 '- 강남은 …'이 앞 글 밑으로 갔다
    */
-  await rule("7) 중첩 목록 — 빠진 윗 항목의 하위는 올라서거나(옮기기) 함께 빠진다(머리 거름) · 번호는 자리마다 이어진다 · 하위가 앞 항목 밑에 붙지 않는다", async () => {
+  await rule("7) 중첩 목록 — 빠진 윗 항목의 하위는 그 자리로 올라선다 · 머리만 걸린 윗 항목은 남는다 · 번호는 자리마다 이어진다 · 하위가 앞 항목 밑에 붙지 않는다", async () => {
     const { businessLine, businessLineTail } = await import("../lib/talk/business-line");
     const line = businessLine({ title: "카페" }, []);
     const PARENTS = ["1. ", "1) ", "- "], KIDS = ["1. ", "- ", "1) "], INDENTS = ["   ", "  ", "    "];
@@ -262,49 +267,51 @@ async function main() {
         assert.deepEqual(left.slice(1), want, `${label}: 남은 문장 — ${JSON.stringify(out)}`);
         cells++;
       }
-      // 머리로 거르는 길 — 윗 항목 머리가 빠지면 그 하위도 함께 빠진다
+      // 빼는 길 — 윗 항목 머리만 빠지면 그 항목(뒷 문장 · 하위 항목)은 남는다
       const hitInput = `영화 이야기는 여기까지예요.\n${render(clean.map((node, k) => (k === at ? { ...node, sentences: [HIT, ...node.sentences.slice(1)] } : node)), parent, kid, indent)}`;
       const dropped = dropSentences(hitInput, (sentence) => sentence === HIT);
       checkShape(dropped, `${label} · dropSentences`);
-      assert.equal(dropped, `영화 이야기는 여기까지예요.\n${render(clean.filter((_, k) => k !== at), parent, kid, indent)}`, `${label} · dropSentences`);
+      assert.equal(dropped, `영화 이야기는 여기까지예요.\n${render(clean.map((node, k) => (k === at ? { ...node, sentences: node.sentences.slice(1) } : node)), parent, kid, indent)}`, `${label} · dropSentences`);
+      // 빼는 길 — 윗 항목 문장이 다 빠지면 하위 항목이 그 자리 · 번호를 잇는다(하위 문장을 잃지 않는다)
+      const allInput = `영화 이야기는 여기까지예요.\n${render(clean.map((node, k) => (k === at ? { ...node, sentences: [HIT] } : node)), parent, kid, indent)}`;
+      const emptied = dropSentences(allInput, (sentence) => sentence === HIT);
+      checkShape(emptied, `${label} · dropSentences(다 빠짐)`);
+      assert.deepEqual(emptied.split("\n").flatMap((row) => sentencesOf(row.replace(MARK, ""))).slice(1), clean.flatMap((node, k) => [...(k === at ? [] : node.sentences), ...node.kids.flat()]), `${label} · dropSentences(다 빠짐) 남은 문장 — ${JSON.stringify(emptied)}`);
+      cells++;
       cells++;
     }
     assert.ok(cells >= 1500, `칸 ${cells}`);
     // 깨 보기 그 글 — 옮기기
     const broken = `1. ${line}\n   1. 1층이 좋아요.\n   2. 재료비가 30%예요.\n2. 구청 위생과에 내요.\n   1. 영업신고증을 준비하세요.`;
     assert.equal(businessLineTail(broken, line, "주말에 볼 영화 추천해 주세요"), `1. 1층이 좋아요.\n2. 재료비가 30%예요.\n3. 구청 위생과에 내요.\n   1. 영업신고증을 준비하세요.\n\n${line}`);
-    assert.equal(dropSentences("정리하면 이래요.\n1. find_offices 도구로 확인했어요.\n   - 강남은 월 30만 원이에요.\n   - 마포는 월 25만 원이에요.\n2. 계약 전에 꼭 물어보세요.", (sentence) => /find_/.test(sentence)), "정리하면 이래요.\n1. 계약 전에 꼭 물어보세요.");
+    assert.equal(dropSentences("정리하면 이래요.\n1. find_offices 도구로 확인했어요.\n   - 강남은 월 30만 원이에요.\n   - 마포는 월 25만 원이에요.\n2. 계약 전에 꼭 물어보세요.", (sentence) => /find_/.test(sentence)), "정리하면 이래요.\n1. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요.\n3. 계약 전에 꼭 물어보세요.");
   });
 
   /*
-   * 8) 곁말(이야기 밖 말 — 카드 자리 · 채움 말 · 내가 누르는 일 · 저장된 다른 사업 · 서명 약속 · 도구를 썼다는 말)은 항목의 머리여도 그 문장만 빠진다 — 항목의 뒷 문장(서류 이름 · 값)과 하위 항목은 남는다.
-   *    내용 문장(내부 이름이 든 내용 · 어긋난 날수)이 머리면 항목째(앞이 잘린 목록 줄 '3. 한 번에 큰 매출이 생겨요.'를 남기지 않는다 — ②③ 그대로).
+   * 8) 어느 거름이든 항목의 머리 문장이 걸리면 그 문장만 빠진다 — 뒷 문장(서류 이름 · 값)과 하위 항목은 남고, 머리 앞의 항목 이름은 남은 첫 문장 앞에 남는다.
    *    2026-12-20 PR #961 독립 대조 5차: 머리가 '위에 띄운 카드에 정리해 두었어요.' · 'find_offices 도구로 확인했어요.' · '말씀하신 내용은 적어 뒀어요.'인 항목을 통째로 빼서
-   *    서류 셋 중 둘 · '강남은 월 30만 원' · '가장 저렴한 값'이 사라졌다(main 은 그 문장만 뺐다). 곁말은 뒤 문장이 기대는 말이 아니다.
+   *    서류 셋 중 둘 · '강남은 월 30만 원' · '가장 저렴한 값'이 사라졌다. 6차: 곁말 · 내용을 동사 표로 갈랐더니 표 밖 동사('find_offices 로 알아봤어요 · show_card 로 정리했어요')에서 다시 값을 잃었다.
+   *    → 가르지 않는다. 원래 손님 버그('3. 한 번에 큰 매출이 생겨요.')는 머리의 항목 이름이 함께 빠진 것 — 이름을 남겨 '3. 단체 주문 받기: 한 번에 큰 매출이 생겨요.'
    */
-  await rule("8) 곁말은 머리여도 그 문장만 — 거름 7 × 꼴 4 × 항목 수 × 걸린 항목: 뒷 문장 · 하위 항목은 남고 번호 그대로 · 내용 문장이 머리면 항목째", async () => {
+  await rule("8) 어느 거름이든 머리가 걸리면 그 문장만 — 거름 × 꼴 4 × 항목 수 × 걸린 항목: 뒷 문장 · 하위 항목은 남고 번호 그대로 · 항목 이름은 남는다", async () => {
     const cw = await import("../lib/talk/customer-words");
     const li = await import("../lib/talk/list-items");
     const { cardSaidWhere } = await import("../lib/talk/card-said-where");
     const { signPromise, signPromiseKept } = await import("../lib/integrations/sign-follow");
     const { dropFillerSentences } = await import("../lib/talk/light-questions");
     const ask = "이번 달 장사를 같이 돌아봐 줘";
-    const ASIDES: Array<[string, (text: string) => string, string]> = [
+    const FILTERS: Array<[string, (text: string) => string, string]> = [
       ["카드 자리", (text) => cardSaidWhere(text, { cards: [], say: [] } as never), "위에 띄운 카드에 정리해 두었어요."],
       ["카드 자리(눌러 주세요)", (text) => cardSaidWhere(text, { cards: [], say: [] } as never), "위에 이미 띄운 카드에서 눌러 주세요."],
       ["채움 말", dropFillerSentences, "먼저 제가 이해한 내용을 짧게 정리할게요."],
       ["내가 누르는 일", (text) => cw.dropUnaskedSelfConduct(text, { acted: false, message: ask }), "단체 주문 결제는 제가 대신 누르지 않아요."],
       ["저장된 다른 사업", (text) => cw.dropSavedBusinessTie(text, { names: ["중고 명품 가방"], message: ask }), "중고 명품 가방을 파실 때도 같아요."],
       ["서명 약속(서명 카드 차례)", (text) => signPromiseKept(text, true, true), "카드에서 서명 요청을 눌러 주세요."],
-      ["도구를 썼다는 말", cw.dropIdentifierSentences, "find_offices 도구로 확인했어요."],
-      ["도구를 썼다는 말(사이 말)", cw.dropIdentifierSentences, "find_offices 로 강남 사무실을 찾아봤어요."],
-    ];
-    const CONTENT: Array<[string, (text: string) => string, string]> = [
-      ["내부 이름이 든 내용", cw.dropIdentifierSentences, "단체 주문은 show_card로 정리돼요."],
-      // 내부 이름 뒤 '저장 · 확인'이 있어도 할 일 안내 · 상태 말이면 내용 문장(뒷 문장이 기대는 말) — 머리면 항목째
-      ["내부 이름 안내(하면 돼요)", cw.dropIdentifierSentences, "고객 명단은 save_facts 로 저장하면 돼요."],
-      ["내부 이름 상태", cw.dropIdentifierSentences, "메뉴판은 save_facts 에 저장돼 있어요."],
-      ["내부 이름 안내(할 수 있어요)", cw.dropIdentifierSentences, "신고 서류는 web_search 로 확인할 수 있어요."],
+      ["내부 자료 이름", (text) => cw.customerText(text), "단체 주문은 show_card로 정리돼요."],
+      ["어긋난 날수", (text) => cw.dropStaleDayCounts(`12월 8일 개봉한 영화예요.\n${text}`, new Date("2026-12-10T03:00:00Z")).replace(/^12월 8일 개봉한 영화예요\.\n/, ""), "개봉 30일 만에 관객이 늘었어요."],
+      // 내부 이름 뒤 어떤 말이 와도(표에 없는 동사 — 6차 대조가 찾은 서른셋 가운데 넷 · 할 일 안내 · 상태 말)
+      ...["find_offices 도구로 확인했어요.", "find_offices 로 알아봤어요.", "show_card 로 정리했어요.", "web_search 로 비교했어요.", "find_offices 로 찾아 드렸어요.", "고객 명단은 save_facts 로 저장하면 돼요.", "메뉴판은 save_facts 에 저장돼 있어요.", "신고 서류는 web_search 로 확인할 수 있어요."]
+        .map((hit) => [`내부 이름 '${hit}'`, cw.dropIdentifierSentences, hit] as [string, (text: string) => string, string]),
     ];
     const FORMS = ["1. ", "1) ", "- ", "inline"] as const;
     const render = (form: (typeof FORMS)[number], items: string[][]) => {
@@ -315,30 +322,42 @@ async function main() {
     const facts = (k: number) => [`서류는 영업신고증 ${k + 1}호예요.`, `값은 월 ${k + 2}0만 원이에요.`];
     const wrong: string[] = [];
     let cells = 0;
-    for (const [, run, hit, kind] of [...ASIDES.map((one) => [...one, true] as const), ...CONTENT.map((one) => [...one, false] as const)]) for (const form of FORMS) for (const count of [2, 3, 5]) for (let at = 0; at < count; at++) {
+    for (const [kind, run, hit] of FILTERS) for (const form of FORMS) for (const count of [2, 3, 5]) for (let at = 0; at < count; at++) {
       const items = Array.from({ length: count }, (_, k) => facts(k));
-      const text = render(form, items.map((item, k) => (k === at ? [hit, ...item] : item)));
-      const want = render(form, kind ? items : items.filter((_, k) => k !== at));
-      const out = run(text);
+      // 기대 = 걸린 문장이 처음부터 없던 글을 같은 거름에 넣은 것(손님 글 거름은 한 줄 목록을 제 줄로 · '이름: 부제:'를 두 줄로 맞춘다)
+      const out = run(render(form, items.map((item, k) => (k === at ? [hit, ...item] : item))));
       cells++;
-      if (out !== want) wrong.push(`${kind ? "곁말" : "내용"} '${hit}' · ${form} · ${count}개 · ${at + 1}번: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
+      // 손님 글 전체 거름(customerText) 밖의 거름은 걸린 문장이 없는 글을 그대로 둔다 — 기대가 거름 탓에 함께 망가지지 않게
+      if (!kind.startsWith("내부 자료") && run(render(form, items)) !== render(form, items)) wrong.push(`${kind} · ${form}: 걸린 문장이 없는 글이 바뀌었어요`);
+      if (out !== run(render(form, items)) || out.includes(hit)) wrong.push(`${kind} · ${form} · ${count}개 · ${at + 1}번: ${JSON.stringify(out)}`);
     }
-    // 곁말뿐인 윗 항목의 바로 아래 하위 항목은 그 항목 자리를 잇는다 — 윗 목록의 표시 · 번호로(서류 이름 · 값을 잃지 않는다 · 번호는 이어진다)
-    for (const [, run, hit] of ASIDES) for (const [marker, sub] of [["1. ", "- "], ["1. ", "1. "], ["- ", "- "], ["- ", "1) "]] as const) {
+    // 문장이 다 빠진 윗 항목의 바로 아래 하위 항목은 그 항목 자리를 잇는다 — 윗 목록의 표시 · 번호로(번호는 이어진다)
+    for (const [kind, run, hit] of FILTERS) for (const [marker, sub] of [["1. ", "- "], ["1. ", "1. "], ["- ", "- "], ["- ", "1) "]] as const) {
       const outer = (n: number) => markerOf(marker, n);
       const nested = `정리하면 이래요.\n${outer(1)}${hit}\n   ${markerOf(sub, 1)}강남은 월 30만 원이에요.\n   ${markerOf(sub, 2)}마포는 월 25만 원이에요.\n${outer(2)}계약 전에 꼭 물어보세요.`;
       const want = `정리하면 이래요.\n${outer(1)}강남은 월 30만 원이에요.\n${outer(2)}마포는 월 25만 원이에요.\n${outer(3)}계약 전에 꼭 물어보세요.`;
       const out = run(nested);
       cells++;
-      if (out !== want) wrong.push(`하위 항목 '${hit}' · '${marker}' 밑 '${sub}': ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
+      if (out !== run(want) || out.includes(hit)) wrong.push(`하위 항목 ${kind} · '${marker}' 밑 '${sub}': ${JSON.stringify(out)}`);
+      // 이름이 있는 윗 항목은 이름 줄이 남고 하위 항목은 그 밑에 그대로
+      const titled = `정리하면 이래요.\n${outer(1)}사무실 값: ${hit}\n   ${markerOf(sub, 1)}강남은 월 30만 원이에요.\n${outer(2)}계약 전에 꼭 물어보세요.`;
+      const keptTitle = run(titled);
+      cells++;
+      if (keptTitle !== run(`정리하면 이래요.\n${outer(1)}사무실 값:\n   ${markerOf(sub, 1)}강남은 월 30만 원이에요.\n${outer(2)}계약 전에 꼭 물어보세요.`) || keptTitle.includes(hit)) wrong.push(`이름 있는 윗 항목 ${kind} · '${marker}' 밑 '${sub}': ${JSON.stringify(keptTitle)}`);
     }
-    // 곁말 머리 앞의 항목 이름은 남는다('신메뉴: <곁말> 가을 메뉴 셋이에요.' → '신메뉴: 가을 메뉴 셋이에요.')
-    for (const [, run, hit] of ASIDES) for (const title of ["신메뉴: ", "이름 1: 부제 1: ", "**서류**: "]) {
+    // 머리 앞의 항목 이름은 남는다('신메뉴: <걸린 문장> 가을 메뉴 셋이에요.' → '신메뉴: 가을 메뉴 셋이에요.') — 원래 손님 버그 꼴('단체 주문 받기: …')
+    for (const [kind, run, hit] of FILTERS) for (const title of ["신메뉴: ", "이름 1: 부제 1: ", "**서류**: ", "단체 주문 받기: "]) {
       const out = run(`정리하면 이래요.\n1. ${title}${hit} 가을 메뉴 셋이에요.\n2. 값은 월 20만 원이에요.`);
       cells++;
-      if (out !== `정리하면 이래요.\n1. ${title}가을 메뉴 셋이에요.\n2. 값은 월 20만 원이에요.`) wrong.push(`이름 '${title}' · '${hit}': ${JSON.stringify(out)}`);
+      if (out !== run(`정리하면 이래요.\n1. ${title}가을 메뉴 셋이에요.\n2. 값은 월 20만 원이에요.`) || out.includes(hit)) wrong.push(`이름 '${title}' · ${kind}: ${JSON.stringify(out)}`);
     }
-    // 5차 대조자가 본 글 그대로 — 엔진이 확정 답에 거는 차례(rule 5 와 같은 길)
+    // 따옴표 · 괄호 안의 쌍점은 항목 이름이 아니다
+    for (const head of ["'이름: 홍길동' 칸을 고쳤어요.", "(참고: 내부 메모) 칸을 고쳤어요.", "“메모: 확인” 칸을 고쳤어요."]) {
+      const out = dropSentences(`정리하면 이래요.\n1. ${head} 값은 10원이에요.`, (sentence) => sentence === head);
+      cells++;
+      if (out !== "정리하면 이래요.\n1. 값은 10원이에요.") wrong.push(`따옴표 이름 '${head}': ${JSON.stringify(out)}`);
+    }
+    // 5 · 6차 대조자가 본 글 그대로 — 엔진이 확정 답에 거는 차례(rule 5 와 같은 길)
     const now = new Date("2026-12-10T03:00:00Z"), message = "카페 서류가 궁금해요";
     const pipe = (text: string) => {
       let out = li.numberedItemsOnOwnLines(text);
@@ -352,10 +371,12 @@ async function main() {
       ["서류는 이래요. 1. 위에 띄운 카드에 정리해 두었어요. 영업신고증이에요. 2. 위에 띄운 카드에 정리해 두었어요. 위생교육 이수증이에요. 3. 사업자등록증이에요.", "서류는 이래요.\n1. 영업신고증이에요.\n2. 위생교육 이수증이에요.\n3. 사업자등록증이에요."],
       ["1. 위에 이미 띄운 카드에서 눌러 주세요. 영업신고증은 원본이에요.\n2. 이수증은 6시간이에요.", "1. 영업신고증은 원본이에요.\n2. 이수증은 6시간이에요."],
       ["1. find_offices 도구로 확인했어요. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요.", "1. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요."],
+      ["정리하면 이래요.\n1. find_offices 로 알아봤어요. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요.", "정리하면 이래요.\n1. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요."],
+      ["손님이 줄어든 건 이렇게 해 볼 수 있어요.\n1. 단골 안부 문자: 수신 동의받은 분께 보내요. 재방문이 늘 거예요.\n2. 평일 낮 음료 할인: 한가한 시간에 손님을 모아요. 하루 몇 잔이라도 늘 거예요.\n3. 단체 주문 받기: show_card로 단체 주문을 정리해요. 한 번에 큰 매출이 생겨요.", "손님이 줄어든 건 이렇게 해 볼 수 있어요.\n1. 단골 안부 문자: 수신 동의받은 분께 보내요. 재방문이 늘 거예요.\n2. 평일 낮 음료 할인: 한가한 시간에 손님을 모아요. 하루 몇 잔이라도 늘 거예요.\n3. 단체 주문 받기: 한 번에 큰 매출이 생겨요."],
     ];
     for (const [input, want] of SEEN) { cells++; const out = pipe(input); if (out !== want) wrong.push(`본 글: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`); }
-    assert.ok(cells >= 300, `칸 ${cells}`);
-    assert.deepEqual(wrong, [], `${wrong.length}/${cells} — ${wrong.slice(0, 3).join(" / ")}`);
+    assert.ok(cells >= 500, `칸 ${cells}`);
+    assert.deepEqual(wrong, [], `${wrong.length}/${cells} — ${wrong.join("\n")}`);
   });
 
   /*

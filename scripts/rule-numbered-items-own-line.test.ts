@@ -12,8 +12,8 @@ import type { TalkToolContext } from "../lib/talk/tools";
  * 2026-12-10 점검 11차 2: "…하시는군요. 1. 어디에서 팔 생각이세요? (…) 2. 가방은 …" — 첫 질문이 되짚기 문장 뒤에 붙어 한 덩어리 말풍선이 됐고, 가벼운 질문 모양도 안 잡혔다.
  * 칸(실제 AI 0): 11차 2 글 그대로 · 붙은 자리(문장 끝 . ? ! : ) × 번호 수(2 · 3) · 부정 칸
  *
- * 규칙 2(2026-12-20 월 돌아보기 답 '3. 한 번에 큰 매출이 생겨요.' — 항목 첫 문장이 빠지고 조각이 남았다): 손님 글에서 문장을 덜 때 목록 항목은 머리 문장(첫 문장)이 기준이다.
- *   머리가 빠지면 항목째 덜고(조각을 남기지 않는다), 머리가 남으면 걸린 문장만 덜고 항목은 남는다 · 번호나 표시만 남기지 않는다 · 번호 줄을 덜면 뒤 번호를 당겨 번호가 비지 않는다 · 문장 나누기와 목록 꼴은 한 곳(lib/talk/sentences.ts).
+ * 규칙 2(2026-12-20 월 돌아보기 답 '3. 한 번에 큰 매출이 생겨요.' — 항목 머리('단체 주문 …: …')가 이름째 빠지고 조각이 남았다): 손님 글에서 문장을 덜 때 목록 항목은 걸린 문장만 덜고(머리여도),
+ *   머리 앞의 항목 이름은 남은 첫 문장 앞에 남긴다 · 문장이 다 빠진 항목만 덜고 하위 항목이 그 자리를 잇는다 · 번호나 표시만 남기지 않는다 · 번호 줄을 덜면 뒤 번호를 당겨 번호가 비지 않는다 · 문장 나누기와 목록 꼴은 한 곳(lib/talk/sentences.ts).
  *   5) 거름 × 목록 표시(1. · 1) · - · • · 들여쓴 -) × 모양(제 줄 · 이름: 부제: 설명 · 한 줄에 붙은 목록) × 걸리는 문장 자리(항목 첫 · 가운데 · 끝 · 항목 전부 · 목록 앞 글) × 항목 수(2 · 3 · 5)
  *      — 성질로 본다(손으로 적은 기대값 없음): ① 남은 목록 줄 본문 = 들어간 항목 본문에서 걸린 문장만 뺀 것(머리가 걸리면 항목째 · 안의 사정 거름은 표의 사실 한 줄로) ①' 머리가 남은 항목은 남는다 ② 표시만 남은 줄 없음 ③ 번호는 1부터 빈 데 없이
  *      (기대 바꿈 2026-12-20 PR #961 대조: 옛 ① '걸리면 항목째'는 머리가 멀쩡한 항목의 서류 이름 · 금액까지 지웠다 — 머리 기준으로 좁힘, 조각 · 빈 번호 검사는 그대로)
@@ -72,18 +72,18 @@ async function main() {
   const customerRaw = JSON.parse(readFileSync(new URL("../data/talk/customer-words.json", import.meta.url), "utf8")) as { internal: { sentences: string[] } };
   const NOW = new Date("2026-12-10T03:00:00Z");
   const STATE_HIT = "단체 주문 기록은 검색이 막혀서 확인하지 못했어요.";
-  type Filter = { name: string; run: (text: string) => string; hit: string; /** 곁말 거름 — 머리여도 그 문장만 */ aside?: boolean; /** 걸린 항목을 표의 사실 한 줄로 바꿀 수 있다 */ facts?: string[]; /** 앞 글에 꼭 있어야 하는 문장 */ lead?: string; /** 한 줄에 붙은 목록도 보는 거름(손님 글 한 곳 — 목록을 먼저 제 줄로) */ inline?: boolean };
+  type Filter = { name: string; run: (text: string) => string; hit: string; /** 걸린 항목을 표의 사실 한 줄로 바꿀 수 있다 */ facts?: string[]; /** 앞 글에 꼭 있어야 하는 문장 */ lead?: string; /** 한 줄에 붙은 목록도 보는 거름(손님 글 한 곳 — 목록을 먼저 제 줄로) */ inline?: boolean };
   const FILTERS: Filter[] = [
     { name: "dropIdentifierSentences", run: cw.dropIdentifierSentences, hit: "단체 주문은 show_card로 정리돼요." },
     { name: "dropStaleDayCounts", run: (text) => cw.dropStaleDayCounts(text, NOW), hit: "개봉 30일 만에 관객이 늘었어요.", lead: "12월 8일 개봉한 영화예요." },
     { name: "customerText(내부 자료 이름)", run: (text) => cw.customerText(text), hit: `${customerRaw.internal.sentences[0]} 기준으로 단체 주문이 몰렸어요.`, inline: true },
     { name: "customerText(내부 이름)", run: (text) => cw.customerText(text), hit: "단체 주문은 show_card로 정리돼요.", inline: true },
     { name: "dropInternalState", run: cw.dropInternalState, hit: STATE_HIT, facts: [cw.dropInternalState(STATE_HIT)] },
-    { name: "dropUnaskedSelfConduct", run: (text) => cw.dropUnaskedSelfConduct(text, { acted: false, message: "이번 달 장사를 같이 돌아봐 줘" }), hit: "단체 주문 결제는 제가 대신 누르지 않아요.", aside: true },
-    { name: "dropSavedBusinessTie", run: (text) => cw.dropSavedBusinessTie(text, { names: ["중고 명품 가방"], message: "이번 달 장사를 같이 돌아봐 줘" }), hit: "중고 명품 가방을 파실 때도 같아요.", aside: true },
-    { name: "dropFillerSentences", run: dropFillerSentences, hit: "먼저 제가 이해한 내용을 짧게 정리할게요.", aside: true },
-    { name: "signPromiseKept(서명 카드 차례)", run: (text) => signPromiseKept(text, true, true), hit: "카드에서 서명 요청을 눌러 주세요.", aside: true },
-    { name: "cardSaidWhere", run: (text) => cardSaidWhere(text, { cards: [], say: [], history: [] } as never), hit: "아래 카드에서 확인해 주세요.", aside: true },
+    { name: "dropUnaskedSelfConduct", run: (text) => cw.dropUnaskedSelfConduct(text, { acted: false, message: "이번 달 장사를 같이 돌아봐 줘" }), hit: "단체 주문 결제는 제가 대신 누르지 않아요." },
+    { name: "dropSavedBusinessTie", run: (text) => cw.dropSavedBusinessTie(text, { names: ["중고 명품 가방"], message: "이번 달 장사를 같이 돌아봐 줘" }), hit: "중고 명품 가방을 파실 때도 같아요." },
+    { name: "dropFillerSentences", run: dropFillerSentences, hit: "먼저 제가 이해한 내용을 짧게 정리할게요." },
+    { name: "signPromiseKept(서명 카드 차례)", run: (text) => signPromiseKept(text, true, true), hit: "카드에서 서명 요청을 눌러 주세요." },
+    { name: "cardSaidWhere", run: (text) => cardSaidWhere(text, { cards: [], say: [], history: [] } as never), hit: "아래 카드에서 확인해 주세요." },
   ];
   const MARKERS = ["1. ", "1) ", "- ", "• ", "  - "];
   const SHAPES = ["own", "titled", "inline"] as const;
@@ -101,10 +101,13 @@ async function main() {
         if (spot === "first") base.unshift(filter.hit); else if (spot === "middle") base.splice(1, 0, filter.hit); else if (spot === "last") base.push(filter.hit); else base.splice(0, base.length, filter.hit);
         // 머리가 남는 칸은 걸린 문장만 빠진(또는 사실 한 줄로 바뀐) 본문, 머리가 걸린 칸은 사실 한 줄뿐(안의 사정 거름) 또는 항목째 빠짐
         const at = base.indexOf(filter.hit);
-        // 곁말 거름(카드 자리 · 채움 말 · 내가 누르는 일 · 저장된 다른 사업 · 서명 약속)은 머리여도 그 문장만 빠진다 — 뒷 문장이 남으면 그것이 항목(lib/talk/sentences.ts DROP_ASIDE)
-        if (filter.aside && at === 0 && base.length > 1) {
+        // 빼는 거름은 머리여도 그 문장만 — 뒷 문장이 남으면 그 항목(항목 이름은 남은 첫 문장 앞에). 사실 한 줄로 바꾸는 거름은 머리가 바뀌면 바꾼 문장뿐(이름은 그 앞에)
+        if (at === 0 && base.length > 1 && !filter.facts) {
           kept.push(`${title}${base.slice(1).join(" ")}`);
           heads.push(`${title}${base[1]}`);
+        } else if (at === 0 && filter.facts) {
+          for (const fact of filter.facts) kept.push(`${title}${fact}`);
+          heads.push(null);
         } else if (at > 0) {
           kept.push(`${title}${base.filter((one) => one !== filter.hit).join(" ")}`);
           for (const fact of filter.facts ?? []) kept.push(`${title}${base.map((one) => (one === filter.hit ? fact : one)).join(" ")}`);
@@ -137,7 +140,7 @@ async function main() {
     numbers.forEach((n, k) => assert.equal(n, k + 1, `${label}: 번호가 비었어요(${numbers.join(", ")}) — ${JSON.stringify(out)}`));
   };
 
-  await rule("5) 거름 × 목록 표시 × 모양 × 걸리는 자리 × 항목 수 — 머리가 남으면 항목도 · 머리가 빠지면 항목째(조각 · 표시만 · 빈 번호 없음) · 두 번 해도 같다 · 안 걸리면 같은 글", async () => {
+  await rule("5) 거름 × 목록 표시 × 모양 × 걸리는 자리 × 항목 수 — 걸린 문장만 빠지고(머리여도 · 이름은 남음) 다 빠진 항목만 빠짐(표시만 · 빈 번호 없음) · 두 번 해도 같다 · 안 걸리면 같은 글", async () => {
     let cells = 0;
     for (const filter of FILTERS) {
       const probe = `${filter.lead ?? ""} 앞 글이에요. ${filter.hit}`.trim();
@@ -181,19 +184,18 @@ async function main() {
       return { text: last?.text ?? "", parts: last?.parts };
     };
     const items = ["매출은 지난달보다 12% 늘었어요. 주말 손님이 많았어요.", "재료비가 조금 올랐어요. 납품처를 한 번 견줘 보세요.", "", "다음 달엔 평일 손님을 늘려 봐요."];
-    for (const hit of ["단체 주문은 show_card로 정리돼요.", `${customerRaw.internal.sentences[0]} 기준으로 단체 주문이 몰렸어요.`, "단체 주문 결제는 제가 대신 누르지 않아요."]) for (const inline of [false, true]) {
-      const body = items.map((item, k) => (k === 2 ? `${hit} 한 번에 큰 매출이 생겨요.` : item));
+    for (const hit of ["단체 주문은 show_card로 정리돼요.", `${customerRaw.internal.sentences[0]} 기준으로 단체 주문이 몰렸어요.`, "단체 주문 결제는 제가 대신 누르지 않아요."]) for (const inline of [false, true]) for (const title of ["", "단체 주문 받기: "]) {
+      const body = items.map((item, k) => (k === 2 ? `${title}${hit} 한 번에 큰 매출이 생겨요.` : item));
       const list = body.map((item, k) => `${k + 1}. ${item}`);
       const text = `이번 달을 돌아보면 이래요.${inline ? " " : "\n"}${list.join(inline ? " " : "\n")}\n\n궁금한 것이 있으면 말씀해 주세요.`;
       const out = await close(text);
-      const label = `${hit.slice(0, 12)} · ${inline ? "한 줄" : "제 줄"}`;
-      // 내용 문장(내부 이름이 든 내용)이 머리면 항목째 — 앞이 잘린 '3. 한 번에 큰 매출이 생겨요.'가 없다. 곁말(내가 누르는 일)은 머리여도 그 문장만 — 뒷 문장이 그 항목(lib/talk/sentences.ts DROP_ASIDE · PR #961 대조 5차)
-      const aside = hit.includes("제가 대신 누르지");
-      listShape(`확정 답 · ${label}`, text, out.text, aside ? [...body, "한 번에 큰 매출이 생겨요."] : body);
-      if (aside) assert.match(out.text, /^3\. 한 번에 큰 매출이 생겨요\.$/m, `확정 답 · ${label}: 곁말 뒤 문장이 항목으로 남아야 — ${JSON.stringify(out.text)}`);
-      else assert.doesNotMatch(out.text, /한 번에 큰 매출이 생겨요/, `확정 답 · ${label}: 걸린 항목의 조각 — ${JSON.stringify(out.text)}`);
+      const label = `${hit.slice(0, 12)} · ${inline ? "한 줄" : "제 줄"} · ${title ? "이름 있음" : "이름 없음"}`;
+      // 머리가 걸리면 그 문장만 빠지고 뒷 문장이 그 항목 — 항목 이름은 남는다(실제 답의 꼴: '3. 단체 주문 받기: …. 한 번에 큰 매출이 생겨요.' → '3. 단체 주문 받기: 한 번에 큰 매출이 생겨요.')
+      const left = `${title}한 번에 큰 매출이 생겨요.`;
+      listShape(`확정 답 · ${label}`, text, out.text, [...body, left]);
+      assert.ok(out.text.split("\n").includes(`3. ${left}`), `확정 답 · ${label}: '3. ${left}' 이어야 — ${JSON.stringify(out.text)}`);
       const bubbles = talkBubbles(out.text, out.parts).join("\n\n");
-      listShape(`말풍선 · ${label}`, text, bubbles, aside ? [...body, "한 번에 큰 매출이 생겨요."] : body);
+      listShape(`말풍선 · ${label}`, text, bubbles, [...body, left]);
     }
   });
 

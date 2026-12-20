@@ -42,8 +42,6 @@
     "about": "AI 가 쓴 글이 손님 말풍선 · 기록이 되는 곳(lib/talk/engine.ts 확정 답 · lib/talk/stream-events.ts talkBubbles)에서 이 모양의 낱말이 든 문장은 빼고 싣는다 — 도구 이름(find_priced_providers) 같은 내부 이름이 손님에게 보이지 않게(2026-12-09 손님 대화 점검 5차 11). 주소 · 메일 · @이름 안의 글자는 보지 않는다. 규칙 시험: scripts/rule-no-tool-names.test.ts",
     "snake": "(?<![\\w./:@#-])[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+(?![\\w/-]|\\.\\w)",
     "camel": "(?<![\\w./:@#-])[a-z]{2,}[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)*(?![\\w/-]|\\.\\w)",
-    "narration": "\\s*(?:도구|함수)|\\s*(?:로|으로|를|을|에서|에|가|이)?\\s*(?:[가-힣]+\\s+){0,3}?(?:(?:확인|조회|검색|저장|실행|호출|사용)(?:했|해\\s?봤|해\\s?볼게|할게|하겠|하는\\s중|해\\s?뒀|해\\s?두었)|찾(?:았|아\\s?봤|아\\s?볼게|을게)|불렀|불러\\s?(?:왔|봤|볼게)|가져(?:왔|올게)|썼|써\\s?(?:봤|서\\s)|돌렸|돌려\\s?(?:봤|볼게)|열어\\s?(?:봤|볼게)|열었|살펴\\s?(?:봤|볼게)|봤)",
-    "narration_about": "내부 이름 바로 뒤가 이 꼴(도구 · 함수, 또는 내가 이미 했거나 지금 하는 일 — '확인했어요 · 찾아볼게요 · 불렀어요')이면 그 문장은 도구를 썼다는 곁말(이야기 밖 말) — 목록 항목의 머리여도 그 문장만 뺀다. 내용 문장('단체 주문은 show_card로 정리돼요' · '…로 저장하면 돼요' · '…에 저장돼 있어요' · '…로 확인할 수 있어요')은 아니다(lib/talk/customer-words.ts dropIdentifierSentences · lib/talk/sentences.ts DROP_ASIDE · scripts/rule-list-item-head-kept.test.ts 8)",
     "toolWords": [
       "directions",
       "weather"

@@ -4,7 +4,7 @@ import { dropRepeatedBlocks } from "./repeat-blocks";
 import { listTitleSeparator, numberedItemsOnOwnLines } from "./list-items";
 import { hasFinalConsonant } from "../josa";
 import { namesBusiness, namesSavedBusiness } from "./business-line";
-import { DROP_ASIDE, dropSentences, editSentences, isListLine, listBody, mapSentences, sentencesOf } from "./sentences";
+import { dropSentences, editSentences, isListLine, listBody, mapSentences, sentencesOf } from "./sentences";
 
 /*
  * 손님이 읽는 글의 기술 말 거르기 — 낱말은 data/talk/customer-words.json 한 곳.
@@ -14,7 +14,7 @@ import { DROP_ASIDE, dropSentences, editSentences, isListLine, listBody, mapSent
  *   ② 손님에게 나가는 고정 한 줄: 기술 말이 든 문장은 싣지 않는다(hasBanned)
  * 규칙 시험: scripts/rule-customer-words.test.ts
  */
-type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string; cardNarration: string[] }; source: { rule: string; paren: string; sentence: string; notName: string; latinNouns: string[]; latinAlone: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; results: string[]; clause: string; fact: string; restate: string; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[]; /** 내부 이름 뒤 도구를 썼다는 말 꼴 */ narration: string }; selfConduct: { sentences: string[]; askAction: string[] } };
+type Words = { banned: string[]; dropSteps: string[]; swaps: Array<[string, string]>; internal: { sentences: string[]; asideTopic: string; filler: string; earlierTopic: string[]; announce: string; cardNarration: string[] }; source: { rule: string; paren: string; sentence: string; notName: string; latinNouns: string[]; latinAlone: string }; latin: { token: string; allowed: string[]; glosses: Array<{ term: string; word: string }>; plain: Array<{ term: string; word: string }> }; phrasing: { stacked: string; phone: string; emptyAlt: string }; state: { patterns: string[]; results: string[]; clause: string; fact: string; restate: string; priceWords: string; line: string; priceLine: string; retry: string; referBack: string; rule: string }; identifiers: { snake: string; camel: string; /** 밑줄 없는 한 낱말 도구 이름(시험이 등록된 도구 이름 전부가 걸리는지 센다) */ toolWords: string[] }; selfConduct: { sentences: string[]; askAction: string[] } };
 const WORDS = raw as unknown as Words;
 export const CUSTOMER_BANNED: readonly string[] = WORDS.banned;
 
@@ -27,18 +27,11 @@ const IDENT = [new RegExp(WORDS.identifiers.snake), new RegExp(WORDS.identifiers
 const ADDRESS = /\b(?:https?:\/\/|www\.)\S+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 /** 글에 내부 이름 모양의 낱말이 들었나(주소 · 메일은 빼고 본다) */
 export const hasIdentifier = (text: string): boolean => { const plain = text.replace(ADDRESS, " "); return IDENT.some((pattern) => pattern.test(plain)); };
-/** 내부 이름 뒤가 도구를 썼다는 말인가(표 identifiers.narration — '도구 · 로 확인했어요 · 를 불렀어요 · 로 저장했어요') — 내부 이름마다 본다 */
-const NARRATION = new RegExp(`^(?:${WORDS.identifiers.narration})`);
-function toolNarration(sentence: string): boolean {
-  const plain = sentence.replace(ADDRESS, " ");
-  return IDENT.some((pattern) => [...plain.matchAll(new RegExp(pattern.source, "g"))].some((found) => NARRATION.test(plain.slice(found.index! + found[0].length))));
-}
 /** 내부 이름이 든 문장을 뺀 글 — 줄 · 문단 모양은 그대로, 비게 된 줄은 빠지고 빈 줄은 하나로. 바뀐 것이 없으면 같은 글 */
 export function dropIdentifierSentences(text: string): string {
   if (!hasIdentifier(text)) return text;
-  // 목록 줄은 한 덩어리 — 걸린 항목은 통째로 빼고 뒤 번호를 당긴다(lib/talk/sentences.ts)
-  // 도구를 썼다는 말('find_offices 도구로 확인했어요')은 곁말 — 목록 항목의 머리여도 그 문장만. 내부 이름이 든 내용 문장('단체 주문은 show_card로 정리돼요')은 머리면 항목째(PR #961 대조 5차)
-  return dropSentences(text, hasIdentifier, { aside: toolNarration });
+  // 목록 항목은 걸린 문장만 빠지고(머리여도 — 뒷 문장의 값은 남는다) 항목 이름은 남는다 · 다 빠진 항목만 빠지고 뒤 번호를 당긴다(lib/talk/sentences.ts)
+  return dropSentences(text, hasIdentifier);
 }
 
 /*
@@ -124,12 +117,11 @@ const internalIn = (sentence: string) => WORDS.internal.sentences.some((word) =>
 const earlierIn = (text: string) => EARLIER.some((pattern) => pattern.test(text));
 /** 문장 하나 → 남길 문장(빼면 '') */
 function cleanSentence(sentence: string): string {
-  // 내부 자료 이름이 든 문장은 내용 문장 — 목록 항목의 머리면 항목째. 카드를 띄웠다는 말 · 앞 주제를 끌어오는 말 · 앞 주제를 미루는 여는 말은 곁말 — 머리여도 그 문장만(lib/talk/sentences.ts DROP_ASIDE)
-  if (WORDS.internal.sentences.some((word) => sentence.includes(word))) return "";
-  if (CARD_NARRATION.some((pattern) => pattern.test(sentence)) || earlierIn(sentence)) return DROP_ASIDE;
+  // 목록 항목의 머리여도 그 문장만 빠진다(lib/talk/sentences.ts keptItem)
+  if (internalIn(sentence) || earlierIn(sentence)) return "";
   if (!ASIDE.test(sentence)) return sentence;
   const rest = sentence.replace(ASIDE, "").trim();
-  return !rest || FILLER.test(rest) ? DROP_ASIDE : rest;
+  return !rest || FILLER.test(rest) ? "" : rest;
 }
 /*
  * ⑦ 괄호는 한 줄 안에서 열고 닫는다(2026-12-10 점검 7차 17 · 23 — 저장된 AI 글에 '(' 바로 뒤 줄바꿈: "되세요? (\n만 39세 이하 · 40세 이상)").
@@ -281,9 +273,8 @@ function cleanCustomerText(text: string, options: { now?: Date }): string {
   if (!internalIn(once) && !ASIDE.test(once) && !earlierIn(once)) return once;
   return editSentences(once, (sentences) => {
     const cleaned = sentences.map(cleanSentence);
-    const gone = (sentence: string | undefined) => !sentence || sentence === DROP_ASIDE;
-    // 알리는 여는 말은 바로 뒤 문장이 빠졌을 때만 함께 뺀다(뒤에 진짜 내용이 오면 남는다) — 곁말
-    return cleaned.map((sentence, index) => (!gone(sentence) && ANNOUNCE.test(sentence) && index + 1 < sentences.length && gone(cleaned[index + 1]) ? DROP_ASIDE : sentence));
+    // 알리는 여는 말은 바로 뒤 문장이 빠졌을 때만 함께 뺀다(뒤에 진짜 내용이 오면 남는다)
+    return cleaned.map((sentence, index) => (sentence && ANNOUNCE.test(sentence) && index + 1 < sentences.length && !cleaned[index + 1] ? "" : sentence));
   });
 }
 
@@ -301,8 +292,7 @@ export const asksForAction = (message: string): boolean => ASK_ACTION.some((patt
 /** 그냥 물은 차례면 내가 누르고 멈추는 것을 말하는 문장을 뺀 글 — 줄 · 문단 모양은 그대로, 비게 된 말풍선은 빠진다. 바뀐 것이 없으면 같은 글 */
 export function dropUnaskedSelfConduct(text: string, turn: { acted: boolean; message: string }): string {
   if (turn.acted || asksForAction(turn.message) || !selfConductIn(text)) return text;
-  // 내가 누르는 일을 말하는 문장은 곁말 — 목록 항목의 머리여도 그 문장만
-  return dropSentences(text, selfConductIn, { aside: true });
+  return dropSentences(text, selfConductIn);
 }
 
 /*
@@ -314,8 +304,7 @@ export function dropSavedBusinessTie(text: string, turn: { names: readonly strin
   // 이번 말이 사업을 말한 차례에는 저장된 사업을 이름으로만 찾는다 — 이번 말의 사업 문장은 빼지 않는다(2026-12-11 점검 23차 · lib/talk/business-line.ts namesSavedBusiness)
   const tied = (part: string) => namesSavedBusiness(part, turn.names, turn.message);
   if (!turn.names.length || namesBusiness(turn.message, turn.names) || !tied(text)) return text;
-  // 저장된 다른 사업에 잇는 문장은 곁말 — 목록 항목의 머리여도 그 문장만
-  const left = dropSentences(text, tied, { aside: true });
+  const left = dropSentences(text, tied);
   // 다 빠지면 빈 답 대신 원래 글 — 손님이 아무 답도 못 받는 것보다 낫다
   return left || text;
 }

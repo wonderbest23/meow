@@ -48,40 +48,32 @@ function inlineHeads(sentences: readonly string[]): number[] {
 }
 
 type LineInfo = { /** 목록 줄인가 */ list: boolean; /** 줄 그대로 */ line: string };
-/**
- * 곁말로 뺀다 — edit 가 ""대신 이 값을 돌려주면 그 문장은 이야기 밖 말(카드 자리 · 채움 말 · 내가 누르는 일 · 서명 약속 · 도구를 썼다는 말)이라 뺀다.
- *   목록 항목의 머리여도 그 문장만 빠지고 뒷 문장 · 하위 항목은 남는다(뒷 문장은 곁말에 기대지 않는다 — 2026-12-20 PR #961 독립 대조 5차: 머리가 곁말인 항목을 통째로 빼서 서류 이름 · 값이 사라졌다).
- *   ""(내용 문장 빼기)는 그대로 머리 기준 — 머리가 빠지면 항목째(앞이 잘린 조각 '3. 한 번에 큰 매출이 생겨요.'를 남기지 않는다). 규칙 시험: scripts/rule-list-item-head-kept.test.ts 8
- */
-export const DROP_ASIDE = "\u0000곁말";
 type ItemMode = "drop" | "replace" | "move";
+/** 항목 머리 문장 앞의 이름 — 짧은 말 뒤 ': '(한 번 이상, '10:30' 같은 시각은 아니다). 따옴표 · 괄호 안의 쌍점('이름: 홍길동' 칸)은 이름이 아니다 */
+const ITEM_TITLE = /^((?:[^.!?。:\n'"‘’“”()（）[\]]{1,40}:[ \t]+)+)\S/;
 /**
- * 목록 항목 하나(머리 문장부터 다음 항목 앞까지)의 고친 본문 — null 이면 항목째 뺀다.
- *   drop: 머리 문장(첫 문장)이 빠지면 항목째 뺀다(머리 없는 조각 '3. 한 번에 큰 매출이 생겨요.'를 남기지 않는다). 머리가 남으면 걸린 문장만 빼고 항목은 남는다(멀쩡한 정보를 같이 잃지 않는다).
- *   replace: 머리가 바뀌거나 빠지면 항목을 고친 문장(표의 사실 한 줄 등)만으로 바꾼다(없으면 항목째 뺀다). 머리가 그대로면 drop 과 같다.
- *   move: 덜지 않고 옮기는 거름 — 남은 문장은 그대로 두고, 다 옮겨져 비면 항목째 뺀다.
+ * 목록 항목 하나(머리 문장부터 다음 항목 앞까지)의 고친 본문 — null 이면 항목째 뺀다(남은 문장이 없다).
+ *   drop: 걸린 문장만 뺀다 — 머리 문장이어도. 뒷 문장(서류 이름 · 값)은 머리에 기대지 않는다(2026-12-20 PR #961 독립 대조 1 · 5 · 6차: 머리가 빠지면 항목째 빼던 규칙은
+ *     '강남은 월 30만 원' · 서류 둘을 함께 지웠고, 걸린 문장을 곁말 · 내용으로 가르던 표는 표 밖 말에서 다시 지웠다 — main 은 그 문장만 뺐다).
+ *   replace: 머리 문장이 다른 문장(표의 사실 한 줄 등)으로 바뀌면 항목을 바뀐 문장만으로 — 그 사실이 항목을 다시 말한다. 머리가 그대로거나 빠지기만 하면 drop 과 같다.
+ *   move: 덜지 않고 옮기는 거름 — 남은 문장은 그대로 두고, 다 옮겨지면 항목째 뺀다.
+ *   머리 앞의 항목 이름('단체 주문 받기: ' · '이름: 부제: ')은 머리가 빠지거나 바뀌어도 남은 첫 문장 앞에 남는다 — 앞이 잘린 조각('3. 한 번에 큰 매출이 생겨요.' · 2026-12-19 월 돌아보기 답)을 남기지 않는다.
+ *   규칙 시험: scripts/rule-list-item-head-kept.test.ts 1 · 8
  */
-/** 항목 머리 문장 앞의 이름 — 짧은 말 뒤 ': '(한 번 이상, '10:30' 같은 시각은 아니다) */
-const ITEM_TITLE = /^((?:[^.!?。:\n]{1,40}:[ \t]+)+)\S/;
-function keptItem(sentences: readonly string[], out: readonly string[], mode: ItemMode, aside: readonly boolean[]): string | null {
+function keptItem(sentences: readonly string[], out: readonly string[], mode: ItemMode): string | null {
   const kept = out.filter(Boolean);
   if (mode === "move") return kept.length ? kept.join(" ") : null;
-  // 머리 = 곁말로 빠진 문장을 건너뛴 첫 문장 — 곁말만 있던 항목은 빠진다
-  const head = aside.findIndex((one) => !one);
-  if (head < 0) return null;
-  // 곁말로 빠진 첫 문장 앞의 항목 이름('신메뉴: ' · '이름: 부제: ')은 항목의 것 — 남은 첫 문장 앞에 둔다
-  const title = head > 0 ? ITEM_TITLE.exec(sentences[0]!)?.[1] : undefined;
-  if (title && out[head] && !out[head]!.startsWith(title)) return keptItem([...sentences.slice(0, head), `${title}${sentences[head]}`, ...sentences.slice(head + 1)], [...out.slice(0, head), `${title}${out[head]}`, ...out.slice(head + 1)], mode, aside);
-  if (mode === "replace" && out[head] !== sentences[head]) {
-    const replaced = out.filter((sentence, index) => sentence && sentence !== sentences[index]);
-    return replaced.length ? replaced.join(" ") : null;
-  }
-  return out[head] ? kept.join(" ") : null;
+  const rewritten = mode === "replace" && Boolean(out[0]) && out[0] !== sentences[0];
+  const left = rewritten ? out.filter((sentence, index) => sentence && sentence !== sentences[index]) : kept;
+  if (!left.length) return null;
+  const title = out[0] === sentences[0] ? undefined : ITEM_TITLE.exec(sentences[0]!)?.[1];
+  return title && !left[0]!.startsWith(title) ? `${title}${left.join(" ")}` : left.join(" ");
 }
 /**
  * 문장 고치기 · 덜기 — 한 곳. edit 는 한 줄의 문장들(목록 줄이면 표시를 뗀 본문의 문장들, 한 줄에 붙은 번호 항목이면 번호를 뗀 문장들)을 받아 같은 길이의 배열을 돌려준다: 그대로 · 고친 문장 · ""(뺀다).
  *   보통 줄: 남은 문장을 빈칸으로 잇고 앞 들여쓰기는 그대로, 다 빠지면 줄째 뺀다.
- *   목록 항목(번호 · 글머리표 줄, 한 줄에 붙은 '1. … 2. …'의 항목 하나): 머리 문장이 빠지면 항목째 빼고, 머리가 남으면 걸린 문장만 뺀다(keptItem). 표시 · 번호만 남는 조각은 없다.
+ *   목록 항목(번호 · 글머리표 줄, 한 줄에 붙은 '1. … 2. …'의 항목 하나): 걸린 문장만 빼고(머리여도) 항목 이름은 남긴다 · 문장이 다 빠진 항목만 뺀다(keptItem). 표시 · 번호만 남는 조각은 없다.
+ *   다 빠진 항목의 하위 항목은 그 자리로 올라선다(바로 아래 하위는 그 항목의 표시 · 번호를 잇는다) — 이름('사무실 값: ')이 있던 항목은 이름 줄이 남고 하위 항목은 그 밑에 그대로.
  *   번호 항목을 빼면 같은 목록(같은 들여쓰기 · 같은 부호 · 1씩 이어지던 번호, 한 줄에 붙은 목록은 그 줄)의 남은 번호를 처음 번호부터 다시 잇는다.
  *   바뀐 것이 없으면 같은 글. 바뀌었으면 빈 줄 셋 이상은 둘로, 앞뒤 빈칸은 뺀다.
  *   규칙 시험: scripts/rule-list-item-head-kept.test.ts · scripts/rule-numbered-items-own-line.test.ts 5 · 6 · 7
@@ -89,7 +81,7 @@ function keptItem(sentences: readonly string[], out: readonly string[], mode: It
 export function editSentences(text: string, edit: (sentences: string[], line: LineInfo) => string[], options: { items?: ItemMode } = {}): string {
   if (!text) return text;
   const mode: ItemMode = options.items ?? "drop";
-  type Row = { line: string | null; lead: string; closer: string; number: number | null; run: number; /** 목록 항목 줄 */ item: boolean; /** 항목 표시 그대로('1. ' · '- ') */ marker: string; /** 곁말만 있어 빠진 항목 — 하위 항목은 그 자리로 올라서 이 항목의 표시 · 번호를 잇는다 */ asideOnly?: boolean };
+  type Row = { line: string | null; lead: string; closer: string; number: number | null; run: number; /** 목록 항목 줄 */ item: boolean; /** 항목 표시 그대로('1. ' · '- ') */ marker: string; /** 문장이 다 빠진 항목의 이름 줄('1. 사무실 값:') — 하위 항목이 있으면 남는다 */ titleLine?: string };
   let changed = false, run = 0;
   const open = new Map<string, { run: number; next: number }>();
   const rows: Row[] = text.split("\n").map((line) => {
@@ -111,12 +103,13 @@ export function editSentences(text: string, edit: (sentences: string[], line: Li
     const heads = mark ? [] : inlineHeads(sentences);
     const numbers = heads.map((index) => INLINE_HEAD.exec(sentences[index]!)!);
     const bodies = sentences.map((sentence, index) => { const at = heads.indexOf(index); return at < 0 ? sentence : sentence.slice(numbers[at]![1]!.length); });
-    const edited = edit(bodies, { list: Boolean(mark), line });
-    const aside = edited.map((sentence) => sentence === DROP_ASIDE);
-    const out = edited.map((sentence) => (sentence === DROP_ASIDE ? "" : sentence));
+    const out = edit(bodies, { list: Boolean(mark), line });
     if (out.length === bodies.length && out.every((sentence, index) => sentence === bodies[index])) return row;
     changed = true;
-    if (mark) { const kept = keptItem(bodies, out, mode, aside); return { ...row, line: kept === null ? null : `${mark[0]}${kept}`, asideOnly: kept === null && aside.every(Boolean) }; }
+    if (mark) {
+      const kept = keptItem(bodies, out, mode), title = kept === null && mode !== "move" ? ITEM_TITLE.exec(bodies[0]!)?.[1] : undefined;
+      return { ...row, line: kept === null ? null : `${mark[0]}${kept}`, titleLine: title ? `${mark[0]}${title.trimEnd()}` : undefined };
+    }
     const lead = line.match(/^\s*/)?.[0] ?? "";
     if (!heads.length) { const kept = out.filter(Boolean); return { ...row, line: kept.length ? `${lead}${kept.join(" ")}` : null }; }
     // 목록 앞 글은 문장마다, 항목은 항목마다 — 남은 항목 번호는 1부터 다시
@@ -124,36 +117,36 @@ export function editSentences(text: string, edit: (sentences: string[], line: Li
     let next = 1;
     heads.forEach((from, at) => {
       const to = heads[at + 1] ?? bodies.length;
-      const kept = keptItem(bodies.slice(from, to), out.slice(from, to), mode, aside.slice(from, to));
+      const kept = keptItem(bodies.slice(from, to), out.slice(from, to), mode);
       if (kept !== null) parts.push(`${next++}. ${kept}`);
     });
     return { ...row, line: parts.length ? `${lead}${parts.join(" ")}` : null };
   });
   if (!changed) return text;
-  // 빠진 항목의 하위 항목(바로 뒤 더 들여쓴 줄들 — 빈 줄이나 같은 · 얕은 들여쓰기 줄 앞까지)은 그 항목의 몫 — drop · replace 는 함께 빠지고(머리가 기준),
-  //   move 는 덜지 않는 거름이라 그 자리로 올라선다(들여쓰기를 항목 자리로 · 같은 부호 번호면 윗 목록 번호에 잇는다). 하위 항목이 앞 항목 밑에 붙어 번호가 겹치지 않는다
-  //   (2026-12-20 PR #961 3차 깨 보기: '1. <줄>\n   1. 1층이 좋아요.\n2. …' → '1. 1층이 좋아요.\n1. …')
+  // 빠진 항목의 하위 항목(바로 뒤 더 들여쓴 줄들 — 빈 줄이나 같은 · 얕은 들여쓰기 줄 앞까지)은 내용이다 — 그 자리로 올라선다(들여쓰기를 항목 자리로).
+  //   덜어 낸 거름(drop · replace)은 바로 아래 하위가 빠진 항목의 표시 · 번호를 잇고('1. <빠진 문장>\n   - 강남 …' → '1. 강남 …' — 2026-12-20 PR #961 독립 대조 5차: 하위의 값이 함께 사라졌다),
+  //   옮기는 길(move)은 같은 부호 번호면 윗 목록 번호에 잇는다. 하위 항목이 앞 항목 밑에 붙어 번호가 겹치지 않는다(3차 깨 보기: '1. <줄>\n   1. 1층이 좋아요.\n2. …' → '1. 1층이 좋아요.\n1. …')
+  //   이름이 있던 항목('1. 사무실 값: <빠진 문장>')은 이름 줄이 남고 하위 항목은 그 밑에 그대로 — 이름이 하위 목록의 머리다
   const indentOf = (row: Row) => (row.line ?? "").match(/^[ \t]*/)![0];
   //   깊은 항목부터 본다 — 빠진 하위 항목의 하위는 먼저 그 하위 자리로, 다시 윗 항목 자리로 올라선다
   for (let at = rows.length - 1; at >= 0; at--) {
     const row = rows[at]!;
     if (row.line !== null || !row.item) continue;
     const parent = row.lead;
+    const below = rows.slice(at + 1).find((next) => next.line !== null);
+    if (row.titleLine && below?.line?.trim() && indentOf(below).length > parent.length) { row.line = row.titleLine; continue; }
     let base: string | null = null;
     for (let next = at + 1; next < rows.length; next++) {
       const child = rows[next]!;
       if (child.line === null) { if (child.item && child.lead.length > parent.length) { base ??= child.lead; continue; } break; }
       const indent = indentOf(child);
       if (!child.line.trim() || indent.length <= parent.length) break;
-      // 곁말만 있어 빠진 항목의 하위는 내용이다 — 옮기는 길처럼 그 자리로 올라선다(서류 이름 · 값을 잃지 않는다)
-      if (mode !== "move" && !row.asideOnly) { child.line = null; continue; }
       base ??= indent;
       const cut = Math.min(indent.length, base.length) - parent.length;
       child.line = `${parent}${child.line.slice(parent.length + cut)}`;
       if (child.item) {
         const lead = `${parent}${child.lead.slice(parent.length + cut)}`;
-        // 곁말만 있던 항목의 바로 아래 하위 항목은 그 항목 자리를 잇는다 — 그 항목의 표시 · 번호 묶음으로(서류 이름 · 값이 윗 목록의 항목이 된다: '1. <곁말>\n   - 강남 …' → '1. 강남 …')
-        if (row.asideOnly && lead === parent) {
+        if (mode !== "move" && lead === parent) {
           child.line = child.line.replace(LIST_MARK, (_whole, indent: string) => `${indent}${row.marker}`);
           rows[next] = { ...child, lead, number: row.number, closer: row.closer, run: row.run, marker: row.marker };
           continue;
@@ -177,17 +170,10 @@ export function editSentences(text: string, edit: (sentences: string[], line: Li
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
 }
 
-/**
- * 고른 문장을 뺀다(목록 항목은 머리 문장이 빠질 때만 통째로) — drop 은 문장마다 차례대로 불린다.
- * aside: 뺀 문장이 곁말(이야기 밖 말)인가 — 참이면 머리여도 그 문장만 빠진다(DROP_ASIDE). 거름 전체가 곁말이면 true, 문장마다 다르면 함수
- */
-export const dropSentences = (text: string, drop: (sentence: string, line: LineInfo) => boolean, options: { aside?: boolean | ((sentence: string) => boolean) } = {}): string =>
-  editSentences(text, (sentences, line) => sentences.map((sentence) => {
-    if (!drop(sentence, line)) return sentence;
-    const aside = typeof options.aside === "function" ? options.aside(sentence) : Boolean(options.aside);
-    return aside ? DROP_ASIDE : "";
-  }));
+/** 고른 문장을 뺀다(목록 항목은 문장이 다 빠질 때만 통째로 · 항목 이름은 남는다) — drop 은 문장마다 차례대로 불린다 */
+export const dropSentences = (text: string, drop: (sentence: string, line: LineInfo) => boolean): string =>
+  editSentences(text, (sentences, line) => sentences.map((sentence) => (drop(sentence, line) ? "" : sentence)));
 
-/** 문장마다 고친다(목록 표시는 그대로 두고 본문 문장만) — fn 이 ""을 돌려주면 그 문장을 뺀다(목록 항목의 머리 문장이면 항목째) */
+/** 문장마다 고친다(목록 표시는 그대로 두고 본문 문장만) — fn 이 ""을 돌려주면 그 문장을 뺀다(문장이 다 빠진 항목만 항목째) */
 export const mapSentences = (text: string, fn: (sentence: string, line: LineInfo) => string): string =>
   editSentences(text, (sentences, line) => sentences.map((sentence) => fn(sentence, line)));
