@@ -86,12 +86,16 @@ function cutToLimit(text: string, limit: number): string {
 export function gateDraft(raw: unknown, context: { facts: string; inquiry: string }): GateResult {
   const value = (raw && typeof raw === "object" ? raw : {}) as { draft?: unknown; need?: unknown; reasons?: unknown; unknown?: unknown };
   if (typeof value.draft !== "string") return { ok: false, code: "shape" };
+  // 가림 표시 · 빈칸 자리(<phone> · {{customer_name}})는 꾸밈 글자를 벗기기 전에 본다 — 벗기면 <phone> 이 사라져 빈 자리가 지나간다
+  if (MASK_TAG_LIKE.test(normalizeText(value.draft))) return { ok: false, code: "masked_tag" };
   let draft = stripMarkup(normalizeText(value.draft));
   if (!draft) return { ok: false, code: "empty" };
   if (!/[가-힣]/.test(draft)) return { ok: false, code: "not_korean" };
   if (MASK_TAG_LIKE.test(draft)) return { ok: false, code: "masked_tag" };
-  // 근거에 없는 연락처(번호 · 주소 · 메일 · 아이디)는 한 글자도 내보내지 않는다 — 종류 · 쓰임(전화 · 계좌) · 플랫폼별 열쇠로 견준다(lib/cs-reply/mask.ts foreignContacts)
-  if (foreignContacts(draft, context.facts).length) return { ok: false, code: "contact" };
+  // 근거 · 손님 글에 없는 연락처(번호 · 주소 · 메일 · 아이디 · 이끄는 말의 대상)는 한 글자도 내보내지 않는다 — 종류 · 쓰임(전화 · 계좌) · 플랫폼별 열쇠로 견준다(lib/cs-reply/mask.ts foreignContacts).
+  //   허락 목록 = 근거 + 가린 손님 글(한 곳, 약속 D4) — 가리기가 남긴 주문 · 예약 번호는 되받아도 되고, 가린 번호는 AI 에 가지 않았으니 초안에 나오면 남의 번호다
+  const inquiryText = normalizeText(context.inquiry);
+  if (foreignContacts(draft, `${context.facts}\n${inquiryText}`).length) return { ok: false, code: "contact" };
   draft = cutToLimit(draft, CS_REPLY_LIMITS.draftChars);
   if (draft.length < 10) return { ok: false, code: "shape" };
 
