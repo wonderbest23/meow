@@ -96,7 +96,7 @@ export function profileFromInput(input: Record<string, unknown>, said: readonly 
   const dropped: string[] = [];
   if (profile.region && !said.some((line) => line.includes(profile.region!) || regionOf(line) === profile.region)) { delete profile.region; dropped.push("region"); }
   // 나이는 나이로 적힌 숫자만 — '34살 · 34세 · 나이 34 · 만 34'(자본금 · 매출 · 날짜 · 사람 수의 숫자를 나이로 읽지 않는다 · 규칙 시험 1c)
-  if (profile.age !== undefined && !said.some((line) => new RegExp(`(?<!\\d)${profile.age}\\s*(?:세|살)|(?:나이|만)\\s*(?:는|은|:)?\\s*${profile.age}(?!\\d)`).test(line))) { delete profile.age; dropped.push("age"); }
+  if (profile.age !== undefined && !said.some((line) => new RegExp(`(?<!\\d)${profile.age}\\s*(?:세|살)|(?:나이|만)\\s*(?:는|은|가|:)?\\s*${profile.age}(?!\\d|\\s*(?:개월|년|주|일))`).test(line))) { delete profile.age; dropped.push("age"); }
   if (profile.traits) {
     const kept = profile.traits.filter((trait) => said.some((line) => TRAIT_SAID[trait].test(line)));
     if (kept.length !== profile.traits.length) dropped.push("traits");
@@ -112,7 +112,8 @@ const sameProfile = (a: StartupProfile, b: StartupProfile) => JSON.stringify(par
 export function deadlineText(endDate: string | null, today: string): string {
   const days = dDay(endDate, today);
   if (days === null || !endDate) return t("explore.startup.noEnd");
-  if (days <= 0) return t("explore.startup.today");
+  if (days < 0) return "마감됐어요";
+  if (days === 0) return t("explore.startup.today");
   const [, month, date] = endDate.split("-").map(Number);
   return `${month}월 ${date}일 마감(${days}일 남음)`;
 }
@@ -152,7 +153,8 @@ export type SupportPick = { mode: "fit" | "check" | "none"; fit: number; check: 
 /** 코드가 고르는 목록 — 맞는 공고 먼저(마감 가까운 순 · 상한), 없으면 확인할 공고. 조건이 다른 공고 · 기관을 뽑는 공고는 없다 */
 export function pickSupport(notices: readonly StartupNotice[], profile: StartupProfile, today: string, benefit?: BenefitKind): SupportPick {
   // 카드에 담을 수 없는 공고(주소가 비교 카드 한도보다 길다)는 처음부터 뺀다 — 글의 건수 · '담았어요'와 카드 줄 수가 어긋나지 않게
-  const showable = notices.filter((notice) => notice.url.length <= COMPARE_LIMITS.url);
+  // 마감이 지난 공고도 뺀다 — 공고 목록은 받아 둔 것(받을 때만 지난 공고를 덜어 낸다)이라 자정을 넘기면 어제 마감이 남는다(2026-12-20 독립 대조 2차 · 규칙 시험 4e). 오늘 마감 · 마감일 없음은 둔다
+  const showable = notices.filter((notice) => notice.url.length <= COMPARE_LIMITS.url && (dDay(notice.endDate, today) ?? 0) >= 0);
   const pool = benefit ? showable.filter((notice) => benefitHit(notice, benefit)) : showable;
   const ordered = orderByMatch(pool, profile);
   if (!ordered) return { mode: "none", fit: 0, check: 0, shown: [] };

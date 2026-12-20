@@ -328,9 +328,25 @@ async function main() {
     assert.equal(filled.out.fit, 6); assert.doesNotMatch(filled.tail, /시·도를 알려 주시면/);
   });
 
+  await rule("4e) 마감이 지난 공고는 세지도 보이지도 않는다 — 받아 둔 목록이 자정을 넘겨도(오늘 마감은 그대로) · 마감 한 마디가 지난 날을 '오늘 마감'이라 하지 않는다", async () => {
+    // 2026-12-20 독립 대조 2차: 공고 목록은 6시간 받아 두고 받을 때만 지난 공고를 덜어 낸다 — 23시에 받은 목록을 새벽 1시에 쓰면 어제 마감된 공고가 '오늘 마감'으로 맨 위에 섰다
+    const STALE = [...NOTICES, notice("어제마감", { endDate: day(-1) }), notice("사흘전마감", { endDate: day(-3) })];
+    const out = await call(supportFinderTool({ available: () => true, snapshot: live(STALE), profiles: memoryProfiles({ region: "서울", stage: "pre" }).port }), ["지원사업 찾아 줘"], {});
+    assert.equal(out.out.fit, 6, "지난 공고는 세지 않는다");
+    const names = compareOf(out.cards).items.map((item) => item.name);
+    assert.ok(!names.some((name) => /어제마감|사흘전마감/.test(name)), names.join(", "));
+    const pick = talk.pickSupport(STALE, { region: "서울", stage: "pre" }, day(0));
+    assert.ok(!pick.shown.some(({ notice: shown }) => /마감 창업/.test(shown.title)), "고르는 함수에서 덜어 낸다");
+    // 확인할 공고 쪽(맞는 공고가 없을 때)도 같다
+    const checkOnly = talk.pickSupport([notice("어제확인", { region: "", endDate: day(-1) }), notice("오늘확인", { region: "", endDate: day(0) })], { region: "서울" }, day(0));
+    assert.deepEqual(checkOnly.shown.map(({ notice: shown }) => shown.id), ["오늘확인"]); assert.equal(checkOnly.check, 1);
+    assert.match(talk.deadlineText(day(0), day(0)), /오늘/);
+    assert.doesNotMatch(talk.deadlineText(day(-1), day(0)), /오늘/, "지난 날은 오늘 마감이 아니다");
+  });
+
   await rule("1c) 나이는 손님 말에 나이로 적혔을 때만 — '○세 · ○살 · 나이 ○ · 만 ○' · 매출 · 자본금 · 날짜의 숫자는 나이가 아니다", () => {
-    for (const line of ["저는 34살이에요", "대표 나이는 34", "만 34세예요", "34세 대표입니다", "나이: 34"]) assert.equal(talk.profileFromInput({ age: 34 }, [line]).profile.age, 34, line);
-    for (const line of ["자본금 34만 원이에요", "매출이 34백만 원", "12월 34일", "직원 34명", "34평 가게"]) {
+    for (const line of ["저는 34살이에요", "대표 나이는 34", "만 34세예요", "34세 대표입니다", "나이: 34", "나이가 34예요"]) assert.equal(talk.profileFromInput({ age: 34 }, [line]).profile.age, 34, line);
+    for (const line of ["자본금 34만 원이에요", "매출이 34백만 원", "12월 34일", "직원 34명", "34평 가게", "창업한 지 만 34개월", "만 34년 됐어요"]) {
       const out = talk.profileFromInput({ age: 34 }, [line]);
       assert.equal(out.profile.age, undefined, line); assert.ok(out.dropped.includes("age"), line);
     }
