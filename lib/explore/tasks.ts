@@ -30,7 +30,8 @@ export type ExploreTask = {
 /** 도구 표 — open 은 대화에서 지금 쓸 수 있는가. 브라우저는 범용(설명서 없이 어느 사이트든 · 로그인 카드 · 승인 카드) · 첨부 읽기는 대화의 + 단추(lib/talk/attach.ts) */
 export const EXPLORE_TOOLS: Record<ExploreTool, { label: string; open: boolean }> = {
   doc: { label: "문서", open: true },
-  browser: { label: "브라우저", open: true },
+  // 이름은 가게 사장님이 아는 말(2026-12-20 마지막 다듬기 — '브라우저'는 기술 말). 앱의 다른 곳(대신 하는 일 알림)과 같은 말
+  browser: { label: "대신 하기", open: true },
   attachment: { label: "첨부 읽기", open: true },
   phone: { label: "전화", open: false },
   booking: { label: "예약", open: false },

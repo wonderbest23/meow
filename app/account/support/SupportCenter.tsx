@@ -92,6 +92,10 @@ export default function SupportCenter() {
   /** 앱 안이면 결제 안내를 스토어 결제 기준으로(상담 창과 같은 규칙) */
   const [inApp, setInApp] = useState(false);
   useEffect(() => { setInApp(nativePlatform() !== null); }, []);
+  // 문의 종류 칩 줄 — 처음 그릴 때(쓰기 화면이 열릴 때) 고른 칩이 줄 밖이면 그 칩까지 민다(기본 '기타 문의'는 다섯째라 375px 첫 화면 밖이었다 · 규칙 U9)
+  const typesRef = useRef<HTMLDivElement>(null);
+  const draftReady = draft !== null;
+  useEffect(() => { const row = typesRef.current, chip = row?.querySelector<HTMLElement>("label:has(:checked)"); if (!row || !chip) return; const over = chip.getBoundingClientRect().right - row.getBoundingClientRect().right; if (over > 0) row.scrollLeft += over; }, [view, draftReady]);
   const inFlight = useRef(false);
   const recheck = useRef(false);
   const sequence = useRef(0);
@@ -198,6 +202,8 @@ export default function SupportCenter() {
    * 행 카드는 그대로 공용 부품(components/settings-row). '화면 캡처 붙이기'는 지금 문의 접수(/api/account/support)가 글만 받아 두지 않았다.
    * 2차 시안(2026-12-16 사장님): 흰 바탕 · 머리줄 아래 굵은 물음 한 줄 · 문의 유형은 고르는 목록 대신 아이콘 칸(2열, 실제 라디오 묶음 — 보내는 값은 그대로).
    *   값은 lib/look/sub-v2-help.json, 규칙 시험 scripts/rule-sub-v2-help.test.ts
+   * 2026-12-20 마지막 다듬기(사용성 점검): 문의 종류 큰 칸 다섯이 화면을 차지해 → 옆으로 밀리는 칩 한 줄(같은 라디오 묶음 · 누르면 바로 고름 · 높이 44).
+   *   제목 칸 · [문의 접수]는 작은 칸(32) 대신 48. 규칙 시험 scripts/rule-final-ui-pass.test.ts U1
    */
   return <SubScreen id="support" title={SUPPORT_TITLE} tone="white"><div className={`${styles.page} plan-ui`} data-fill={loggedOut && !loading ? "" : undefined}>
     <div className={styles.lead}>
@@ -220,22 +226,22 @@ export default function SupportCenter() {
             <SettingsSection id="support-new" title="새 문의">
               <SettingsCard as="form" onSubmit={submit} aria-busy={busy}>
                 <SettingsRow stack title="문의 유형" titleId="support-category-label">
-                  <div className={styles.types} role="radiogroup" aria-labelledby="support-category-label" data-support-types="">
+                  <div className={styles.types} role="radiogroup" aria-labelledby="support-category-label" data-support-types="" data-scroll-x="" ref={typesRef}>
                     {inquiryCategories.map(category => { const Icon = SUPPORT_TYPE_ICON[category.value]; return <label key={category.value} className={styles.typeTile} data-support-type={category.value}>
                       <input type="radio" name="support-category" value={category.value} checked={draft.category === category.value} disabled={busy} onChange={event => edit({ category: inquiryCategory(event.target.value) })} />
-                      <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
+                      <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
                       <span>{category.label}</span>
                     </label>; })}
                   </div>
                 </SettingsRow>
                 <SettingsRow title="제목" titleFor="support-subject"
-                  control={<TextField id="support-subject" data-size="compact" className={styles.field} value={draft.subject} maxLength={80} required disabled={busy} onChange={event => edit({ subject: event.target.value })} placeholder="어떤 도움이 필요하신가요?" />} />
+                  control={<TextField id="support-subject" data-size="large" className={styles.field} value={draft.subject} maxLength={80} required disabled={busy} onChange={event => edit({ subject: event.target.value })} placeholder="어떤 도움이 필요하신가요?" />} />
                 <SettingsRow stack title="문의 내용" titleFor="support-message">
                   <TextArea id="support-message" className={styles.message} rows={6} maxLength={1800} required disabled={busy} value={draft.message} onChange={event => edit({ message: event.target.value })} placeholder="불편했던 상황이나 궁금한 점을 남겨 주세요." aria-describedby="support-message-help" />
                   <div className={styles.fieldFooter}>
                     <FieldHelp id="support-message-help">비밀번호·인증번호·결제정보는 적지 마세요.</FieldHelp>
                     <span className={styles.count}>{draft.message.length.toLocaleString()} / 1,800</span>
-                    <AppButton variant="primary" size="compact" className={styles.primary} type="submit" disabled={busy || !draft.subject.trim() || !draft.message.trim()}>{busy ? <Spinner /> : <Send size={16} aria-hidden="true" />}{busy ? "접수 중" : "문의 접수"}</AppButton>
+                    <AppButton variant="primary" size="large" className={styles.primary} type="submit" disabled={busy || !draft.subject.trim() || !draft.message.trim()}>{busy ? <Spinner /> : <Send size={16} aria-hidden="true" />}{busy ? "접수 중" : "문의 접수"}</AppButton>
                   </div>
                 </SettingsRow>
               </SettingsCard>

@@ -77,14 +77,15 @@ rule("4) '알림 받기'를 끄면 나머지는 잠기고(값은 그대로) 보�
   }
 });
 
-rule("5) 화면 — 다섯 줄을 조건 없이 · 표에서 · 누르면 바로 저장 · 안 되면 되돌림", () => {
+rule("5) 화면 — 묶음은 조건 없이 · 줄은 표에서(꺼진 기능 줄 빼고) · 누르면 바로 저장 · 안 되면 되돌림", () => {
   const page = code("app/plan/my/alerts/page.tsx"), view = code("app/plan/my/AlertKinds.tsx");
   assert.match(page, /import \{ AlertKinds \} from "\.\.\/AlertKinds";/);
-  assert.match(page, /\n\s*<AlertKinds \/>\n/, "한 줄로 그린다(앞에 조건 없음)");
+  // 2026-12-20: 줄은 기능 스위치로 서버가 거른 번호만(lib/prefs/alert-kinds.ts shownAlertKinds · scripts/rule-final-ui-pass.test.ts U4) — 묶음 자체는 그대로 조건 없이 한 줄
+  assert.match(page, /\n\s*<AlertKinds shown=\{shown\} \/>\n/, "한 줄로 그린다(앞에 조건 없음)");
   assert.ok(!/(\?|&&)\s*<AlertKinds/.test(page), "기기 알림 · 운영자 조건 밖");
-  assert.ok(page.indexOf("<AlertKinds />") < page.indexOf("<WorkAlerts"), "알림 화면 맨 위 묶음");
+  assert.ok(page.indexOf("<AlertKinds shown={shown} />") > 0 && page.indexOf("<AlertKinds shown={shown} />") < page.indexOf("<WorkAlerts"), "알림 화면 맨 위 묶음");
   assert.ok(!/만들지 않는다/.test(read("app/plan/my/alerts/page.tsx")), "옛 설명(친구 · 안부 줄을 만들지 않는다)을 지웠다");
-  assert.match(view, /ALERT_KINDS\.map/, "줄은 표에서");
+  assert.match(view, /const kinds = ALERT_KINDS\.filter\(\(kind\) => shown\.includes\(kind\.id\)\);/, "줄은 표에서(서버가 거른 번호만)");
   assert.match(view, /readAlertKinds\(deviceStorage\(\)\)/, "이 기기 저장에서 읽는다");
   assert.match(view, /writeAlertKinds\(deviceStorage\(\), next\)/, "누르면 바로 저장");
   assert.match(view, /setValues\(saved \? next : before\)/, "저장이 안 되면 앞 값으로 되돌린다");
