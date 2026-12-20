@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { AppThemeBoot, AppThemeSync } from "../../../components/app-theme";
 import theme from "../../../components/workspace-theme.module.css";
 import { TALK_FIXTURE_TITLE } from "../../../lib/cs-talktalk/fixture";
 import { syntheticPreviewEnabled } from "../../../lib/synthetic-preview";
@@ -15,10 +14,9 @@ export const dynamic = "force-dynamic";
  */
 export default function TalkTalkPreview() {
   if (!syntheticPreviewEnabled()) notFound();
-  // 두 칸 모두 /plan 안 화면(문의 상세 · 홈페이지 편집기)이라 /plan 과 같은 틀에서 그린다(app/plan/layout.tsx) — 단추 모양 · 밝은/어두운 화면이 실제와 같다
+  // 두 칸 모두 /plan 안 화면(문의 상세 · 홈페이지 편집기)이라 /plan 과 같은 틀(plan-ui · 작업 화면 테마)에서 그린다(app/plan/layout.tsx) — 단추 모양이 실제와 같다.
+  // 테마 표식(<html data-app-theme>)은 붙이지 않는다(scripts/rule-legal-look.test.ts L5 — /plan · /account 레이아웃만) — 어두운 화면 캡처는 캡처 쪽이 표식을 붙여 본다
   return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light">
-    <AppThemeBoot />
-    <AppThemeSync />
     <TalkTalkFixture />
   </div>;
 }
