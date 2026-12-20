@@ -81,11 +81,11 @@ const composeJamo = (text: string) => text.replace(/([ㄱ-ㅎ])([ㅏ-ㅣ])/g, (w
 add("health", [
   "진단서", "진단명", "질환", "질병", "병명", "우울증", "우울감", "우울장애", "우울해", "공황", "불안장애", "adhd", "ptsd", "자폐", "치매", "알츠하이머", "파킨슨", "뇌졸중", "중풍", "뇌전증",
   "암 진단", "암 환자", "암환자", "항암", "종양", "유방암", "폐암", "대장암", "위암", "간암", "갑상선암", "췌장암", "백혈병", "당뇨", "혈압", "혈당", "콜레스테롤", "고지혈", "골다공증", "류마티스",
-  "임신", "임산부", "출산", "산후", "유산했", "유산 후", "계류유산", "낙태", "난임", "입덧", "만삭", "임밍아웃", "태교",
+  "임신", "임산부", "산후", "유산했", "유산 후", "계류유산", "낙태", "난임", "입덧", "만삭", "임밍아웃", "태교",
   "장애인", "장애가 있", "장애 등급", "발달장애", "청각장애", "시각장애", "지적장애", "틱장애", "뇌병변", "휠체어", "목발", "보청기",
   "복용", "처방", "약을 먹", "약 먹", "정신과", "정신건강", "심리 치료", "상담 치료", "불면", "조울증", "조현병", "강박증", "다운증후군", "식이장애", "거식", "폭식증",
   "허리 디스크", "목 디스크", "디스크가 있", "척추", "관절", "골절", "재활 치료", "재활 운동", "인대가", "인대를", "인대 파열", "인대 손상", "근육통", "오십견",
-  "아토피", "피부염", "알레르기", "알러지", "천식", "간질", "hiv", "에이즈", "성병", "확진", "감염", "갑상선", "생리통", "생리 중", "폐경", "다이어트약",
+  "아토피", "피부염", "천식", "간질", "hiv", "에이즈", "성병", "확진", "감염", "갑상선", "생리통", "생리 중", "폐경", "다이어트약",
   "알코올 중독", "알콜 중독", "도박 중독", "중독 치료", "탈모", "몸살", "두통", "어지럼", "구토", "변비", "비염", "독감", "코로나 확진", "코로나에 걸", "코로나 걸",
   "정형외과", "산부인과", "비뇨기과", "투병", "지병", "인슐린", "몸이 불편", "깁스",
   // 적대 대조 2차 — 병 이름(틀이 없는 닫힌 표)
@@ -107,7 +107,21 @@ add("health", [
   "celiac", "lactose intolerant", "gluten intolerant", "epilepsy", "asthma", "depression", "depressed", "disability", "hearing aid", "deaf", "dementia", "alzheimer", "alzheimers", "erectile dysfunction", "viagra",
 ]);
 add("health", ["심장", "환자", "투석", "거동", "난청", "태아", "단주", "폭식", "조루"], { anchor: "word" });
-add("health", ["설사", "임부", "이명"], { anchor: "word", tail: "particle" });
+add("health", ["임부", "이명"], { anchor: "word", tail: "particle" });
+// 2026-12-20 독립 대조 3차 — 흔한 탈 말(배탈 · 식중독 · 토했어요 · 응급실 · 편찮으셔서 · 위독 · 수족구 · 자가격리)
+add("health", ["배탈", "식중독", "복통", "장염", "응급실", "편찮", "위독", "수족구", "자가격리", "자가 격리"]);
+// 설사 — '설사 그렇더라도'(가령)는 아니다: 조사 · 하다 · 증세 뒤만
+add("health", ["설사"], { anchor: "word", tail: String.raw`(?=$|[^가-힣]|(?:${PARTICLES})+(?![가-힣])|\s?(?:하|해|했|가\s?(?:나|심)|기운|증|때문))` });
+// 토했어요 · 토해서(검토했어요 · 토요일은 아님)
+add("health", ["토했", "토해", "토하", "토한", "토할"], { anchor: "word" });
+add("health", ["수두"], { anchor: "word", tail: "(?!룩)" });
+// 통풍 — 바람이 통하는 말(통풍 잘 되는 자리)은 아니다: 있 · 와서 · 발작 · 약 …이 올 때
+add("health", ["통풍"], { anchor: "word", tail: String.raw`(?=\s?(?:이\s?|으로\s?|에\s?|도\s?)?(?:있|걸|와서|왔|와요|발작|환자|약|이라|이에요|재발|도져|도졌|심해|심하|고생|때문에\s?(?:못|취소|쉬)))` });
+// 코로나 — 맥주 · 지난 이야기는 아니다: 앓는 말 · 못 가는 말이 올 때
+add("health", ["코로나"], { anchor: "word", tail: String.raw`(?=\s?(?:라서|라|여서|예요|에요|이에요|래요|에\s?걸|걸|확진|양성|증상|격리|중이|앓|옮|검사|(?:으로|로|때문에)\s?(?:못|쉬|취소|입원|미루|미뤄|격리)))` });
+// 알레르기 · 출산 — 물건을 꾸미는 말(알레르기 성분표 · 출산 축하 케이크)은 사람의 건강이 아니다
+add("health", ["알레르기", "알러지"], { tail: String.raw`(?!\s?(?:유발|성분|표시|정보|물질|원료|프리|free))` });
+add("health", ["출산"], { tail: String.raw`(?!\s?(?:축하|기념|답례))` });
 add("health", ["발기"], { anchor: "word", tail: "(?!인)" });
 add("health", ["자살"], { tail: "(?!골)" });
 add("health", ["금단"], { tail: String.raw`(?=\s?(?:증상|현상))` });
@@ -123,8 +137,17 @@ add("health", ["아파"], { tail: String.raw`(?=$|[\s.,!?~]|서|요|도|지|해|
 add("health", ["아프"], { tail: "(?=고|다|면|지|니|게|세|신|셔|시)", tier: "unlessObject" });
 add("health", ["아픈", "아팠"], { tier: "unlessObject" });
 add("health", ["아플"], { tail: String.raw`(?=까|때|것|수|지|텐|거|\s|$)`, tier: "unlessObject" });
-add("health", ["감기"], { anchor: "word", tail: String.raw`(?=\s?(?:에\s?걸|기운|몸살|가\s?심|가\s?들|때문|증상)|\s?걸)`, tier: "unlessObject" });
-add("health", ["병원", "진료"], { anchor: "word", tier: "person" });
+add("health", ["감기"], { anchor: "word", tail: String.raw`(?=\s?(?:에\s?걸|기운|몸살|가\s?심|가\s?들|때문|증상|라서|라|예요|에요|여서|래요|가\s?(?:와|낫|안\s?낫)|에\s?옮|옮|약\s?먹|로\s?(?:고생|못|쉬|앓|누워|아파))|\s?걸)`, tier: "unlessObject" });
+// 병원은 이름이 앞에 붙어 온다(요양병원 · 대학병원 · 동네병원) — 앞 글자를 묻지 않되 동물병원만 뺀다
+add("health", ["병원"], { left: String.raw`(?<!동물\s?)`, tier: "person" });
+add("health", ["진료"], { anchor: "word", tier: "person" });
+addPattern("health", String.raw`(?:요양\s?병원|요양원)에\s?(?:계셔|계시|계신|계세|모셔|모시|입원|들어가)`);
+// 열이 나서 · 열나요(열 개 · 열나게 뛰어왔어요는 아님) · 탈이 났어요 · 컨디션이 안 좋아서 — 물건이 주어면 물건 말(노트북이 열이 나요 · 기계가 탈이 났어요)
+addPattern("health", String.raw`(?<![가-힣])열(?:이|도)?\s?(?:나서|나요|났|나고|나는|나면|난다|나세요|나셔)`, "unlessObject");
+addPattern("health", String.raw`(?<![가-힣])탈(?:이)?\s?(?:났|나서|나면|날까|나셔|나셨|난)`, "unlessObject");
+addPattern("health", String.raw`(?<![가-힣])(?:컨디션|몸\s?컨디션)(?:이|가|은|는|도)?\s?(?:좀\s?|많이\s?|너무\s?|별로\s?)?(?:안|않)\s?좋`, "unlessObject");
+// 격리 중 · 격리돼서(격리 보관함은 아님)
+addPattern("health", String.raw`(?<![가-힣])격리\s?(?:중|돼|되|됐|기간|해제|대상|조치)`);
 
 /* 건강 틀 — 낱말 표 밖의 같은 뜻 */
 /** 몸 부위(사람 말 PERSON 과 따로 둔다 — '손 · 발 · 코'는 흔한 글자라 PERSON 에 넣으면 사람 판정이 너무 넓어진다) */
@@ -145,7 +168,7 @@ const ORGANS = ["신장", "콩팥", "간", "위", "장", "폐", "심장", "췌�
   "손목", "척추", "골반", "목", "눈", "귀", "다리", "치아", "이빨", "잇몸", "멘탈", "정신", "면역력", "소화", "몸 상태"];
 /** 한 글자 장기는 조사가 붙어야 한다(위 · 간 · 장이 위치 · 간이 영수증 · 시장의 글자인 것을 막는다) */
 const ORGAN_ONE = ORGANS.filter((word) => word.length === 1), ORGAN_MANY = ORGANS.filter((word) => word.length > 1);
-const BAD = String.raw`(?:안\s?좋|약하|약해|약한|약했|나빠|나쁘|나쁜|망가)`;
+const BAD = String.raw`(?:(?:안|않)\s?좋|약하|약해|약한|약했|나빠|나쁘|나쁜|망가)`;
 addPattern("health", String.raw`(?<![가-힣])(?:(?:${alt(ORGAN_ONE)})(?:이|가|은|는|도)|(?:${altLoose(ORGAN_MANY)})(?:이|가|은|는|도|쪽이)?)\s?${SOFT}${BAD}`);
 // 몸 부위 · 거동 · 걸음 + 불편 — 다리가 불편해서 · 거동이 불편한(의자가 불편해요 · 자리가 불편했어요는 몸 부위가 아니다)
 addPattern("health", String.raw`${NOT_FURNITURE}(?:${alt([...BODY, "눈", "귀", "거동", "걸음", "보행"])})(?:이|가|을|를|도|은|는|쪽이)?\s?${SOFT}불편`);
@@ -272,19 +295,55 @@ addPattern("origin", String.raw`북한(?:에서|서)\s?(?:왔|온|넘어)|북한
 
 for (const [kind, word] of SPACED_SHORT) push(kind, "strict", String.raw`(?<![가-힣])${[...word].join(" ")}(?=\s(?:중|있|이|했|해|때문|진단|증|약))`);
 
-/** 사람 — 저 · 아이 · 엄마 · 몸 · 허리처럼 사람을 가리키는 말(뒤는 조사나 끝) */
-const PERSON = new RegExp(String.raw`(?<![가-힣])(?:${alt([
-  "저", "제", "제가", "내", "내가", "나", "본인", "아이", "애", "아기", "애기", "아들", "딸", "엄마", "아빠", "어머니", "아버지", "어머님", "아버님", "남편", "아내", "와이프", "신랑", "부모님", "시어머니", "장모님",
+/** 사람 — 저 · 아이 · 엄마 · 몸 · 허리처럼 사람을 가리키는 말(뒤는 조사나 끝). '나'는 '나는 · 나도 …'만(열이 나요 · 나서의 나는 움직씨 끝) */
+const PERSON = new RegExp(String.raw`(?<![가-힣])(?:나(?:는|도|를|랑|한테|에게|의|만)(?![가-힣])|(?:${alt([
+  "저", "제", "제가", "내", "내가", "본인", "아이", "애", "아기", "애기", "아들", "딸", "엄마", "아빠", "어머니", "아버지", "어머님", "아버님", "남편", "아내", "와이프", "신랑", "부모님", "시어머니", "장모님",
   "할머니", "할아버지", "동생", "언니", "오빠", "누나", "형", "친구", "가족", "남자친구", "여자친구", "남친", "여친", "몸", "허리", "무릎", "어깨", "발목", "손목", "척추", "골반", "배", "머리", "피부",
   "치아", "이빨", "잇몸", "다리", "팔", "목", "눈", "손가락", "발가락", "얼굴",
-])})${PARTICLE_TAIL}`, "u");
+])})${PARTICLE_TAIL})`, "u");
 /** 사람이 아닌 것 — 반려동물 · 기기 · 집 설비 · 식물 · 가게 일 */
 const OBJECT = new RegExp(alt([
   "강아지", "고양이", "반려", "애완", "동물", "댕댕이", "멍멍이", "냥이", "중성화", "햄스터", "앵무새",
   "노트북", "컴퓨터", "휴대폰", "핸드폰", "스마트폰", "태블릿", "아이패드", "아이폰", "갤럭시", "모니터", "키보드", "프린터", "배터리", "액정", "전원",
   "차량", "자동차", "엔진", "타이어", "오토바이", "자전거", "보일러", "냉장고", "에어컨", "세탁기", "건조기", "식기세척기", "정수기", "도어락", "배관", "하수구", "변기", "누수",
   "식물", "화분", "나무", "인테리어", "건물", "매장", "시스템", "사이트", "홈페이지", "개업", "개원", "간판", "화환", "리모델링", "시공", "공사", "견적", "납품", "기계", "장비", "부품",
-]), "u");
+]), "gu");
+
+/* ---- 물건이 주어인 건강 말 ---- */
+/**
+ * 2026-12-20 독립 대조 3차: 물건 말이 글 어디에든 있으면 건강 판단을 껐다('매장에서 넘어져서 다쳤어요 · 자동차 사고로 입원 · 휴대폰으로 문의드려요 통증이 심해서요'가 빠짐).
+ * 물건 예외는 그 물건이 같은 마디에서 그 건강 말의 주어(또는 바로 꾸미는 말)일 때만 — '노트북이 열이 나요 · 노트북 전원이 안 켜지는 증상 · 컴퓨터 진단 · 중성화 수술'.
+ *   마디: 문장 끝(. ? ! 줄바꿈)과 이음말(-서 · -고 · -는데 · -니까 · -지만 · -면서 · -해 · -져 · -돼) 뒤 띄어쓰기에서 끊는다(자동차 사고가 심해 | 입원했어요)
+ *   주어: 물건 말이 든 어절이 '이 · 가 · 은 · 는 · 도 · 의'로 끝나거나(에서 · 으로 · 에 · 와 …는 아님), 물건 말만 쓰고 다음 어절이 건강 말이거나 '-이 · -가' 붙은 그 물건의 부분(전원이 · 엔진이)
+ */
+const CLAUSE_CUT = /[.?!\n]|(?<=[가-힣](?:서|고|는데|은데|인데|니까|지만|면서|해|여|져|돼))\s/gu;
+const SUBJECT_END = /(?:이|가|은|는|도|의)$/u;
+const NOT_SUBJECT_END = /(?:에서|에게|한테|으로|로|에|와|과|랑|하고|처럼|보다|까지|부터)(?:는|은|도|의)?$/u;
+const isSubjectWord = (word: string) => SUBJECT_END.test(word) && !NOT_SUBJECT_END.test(word);
+function objectSubject(text: string, index: number): boolean {
+  let start = 0, end = text.length;
+  for (const cut of text.matchAll(CLAUSE_CUT)) {
+    const at = cut.index ?? 0;
+    if (at + cut[0].length <= index) start = at + cut[0].length;
+    else if (at >= index) { end = at; break; }
+  }
+  const clause = text.slice(start, end), at = index - start;
+  for (const object of clause.matchAll(OBJECT)) {
+    const from = object.index ?? 0, to = from + object[0].length;
+    if (from >= at) break;
+    const spaceAt = clause.indexOf(" ", to);
+    const wordEnd = spaceAt < 0 ? clause.length : spaceAt;
+    if (wordEnd >= at) return true; // 건강 말과 한 어절(컴퓨터진단)
+    const suffix = clause.slice(to, wordEnd);
+    if (suffix && isSubjectWord(suffix)) return true; // 노트북이 · 반려견이
+    if (suffix) continue; // 매장에서 · 휴대폰으로 · 건물에
+    const nextEnd = clause.indexOf(" ", wordEnd + 1);
+    const next = clause.slice(wordEnd + 1, nextEnd < 0 ? clause.length : nextEnd);
+    if (wordEnd + 1 >= at || (nextEnd < 0 || nextEnd >= at)) return true; // 바로 꾸밈(중성화 수술 · 컴퓨터 진단)
+    if (isSubjectWord(next)) return true; // 그 물건의 부분이 주어(노트북 전원이 · 보일러 열이)
+  }
+  return false;
+}
 
 /* ---- 반려동물이 주어인 건강 말 ---- */
 /** 반려동물 — 이 말이 건강 말보다 앞(같은 문장)에 있고 그 문장에 사람 말이 없으면 반려동물의 건강이다(사람의 개인정보가 아니다) */
@@ -297,12 +356,14 @@ const HUMAN = new RegExp(String.raw`(?<![가-힣])(?:${alt([
   "저", "제", "제가", "내", "내가", "나", "본인", "아이", "애", "아기", "애기", "아들", "딸", "엄마", "아빠", "어머니", "아버지", "어머님", "아버님", "남편", "아내", "와이프", "신랑", "부모님", "시어머니", "장모님",
   "할머니", "할아버지", "동생", "언니", "오빠", "누나", "형", "친구", "가족", "남자친구", "여자친구", "남친", "여친", "손님", "어르신", "임산부", "임부", "산모", "수유부", "장애인", "환자", "사람",
 ])})${PARTICLE_TAIL}(?!(?:가|는|도|의)?\s?(?:${alt(PET_WORDS)}|키우|기르|데리|데려|반려|애완))`, "u");
-const PET_KINDS = new Set<SensitiveKind>(["health", "body"]);
-function petSubject(text: string, index: number): boolean {
+const PET_KINDS = new Set<SensitiveKind>(["health", "body", "origin"]);
+/** 반려동물이 주어이거나(강아지가 관절이 안 좋아요) 그 말이 바로 반려동물을 꾸미면(혼혈 강아지 · 당뇨 강아지 사료) 반려동물의 일이다 */
+const PET_AFTER = new RegExp(String.raw`^\s?(?:${alt(PET_WORDS)})`, "u");
+function petSubject(text: string, index: number, matchEnd: number): boolean {
   const start = Math.max(text.lastIndexOf(".", index - 1), text.lastIndexOf("?", index - 1), text.lastIndexOf("!", index - 1)) + 1;
   const ends = [".", "?", "!"].map((mark) => text.indexOf(mark, index)).filter((at) => at >= 0);
   const clause = text.slice(start, ends.length ? Math.min(...ends) : text.length);
-  return PET.test(text.slice(start, index)) && !HUMAN.test(clause);
+  return (PET.test(text.slice(start, index)) || PET_AFTER.test(text.slice(matchEnd))) && !HUMAN.test(clause);
 }
 
 /* ---- 장소로 쓴 기관 이름 ---- */
@@ -316,16 +377,17 @@ export function sensitiveKind(message: string): SensitiveKind | null {
   let text = composeJamo(normalizeText(message)).normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
   for (const [re, fixed] of TYPO_RE) text = text.replace(re, fixed);
   text = text.replace(LANDMARK, "장소");
-  const person = PERSON.test(text), object = OBJECT.test(text);
+  const person = PERSON.test(text);
   const joined = joinSpacedRuns(text);
   for (const entry of ENTRIES) {
     for (const source of joined === text ? [text] : [text, joined]) {
       for (const match of source.matchAll(entry.re)) {
         // 반려동물이 주어인 건강 말은 그 자리만 건너뛴다(같은 글의 다른 자리는 계속 본다)
-        if (PET_KINDS.has(entry.kind) && petSubject(source, match.index ?? 0)) continue;
+        const at = match.index ?? 0;
+        if (PET_KINDS.has(entry.kind) && petSubject(source, at, at + match[0].length)) continue;
         if (entry.tier === "strict") return entry.kind;
-        if (entry.tier === "unlessObject" && (!object || person)) return entry.kind;
-        if (entry.tier === "person" && person && !object) return entry.kind;
+        if (entry.tier === "unlessObject" && (person || !objectSubject(source, at))) return entry.kind;
+        if (entry.tier === "person" && person && !objectSubject(source, at)) return entry.kind;
         break;
       }
     }

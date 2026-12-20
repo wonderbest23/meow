@@ -1,6 +1,6 @@
 import { CS_REPLY_LIMITS } from "./config";
 import { GATE_REASONS, MODEL_REASONS, type ReplyReason } from "./copy";
-import { MASK_TAGS, contactTokens, foreignContacts, normalizeText } from "./mask";
+import { MASK_TAG_LIKE, contactTokens, foreignContacts, normalizeText } from "./mask";
 
 /*
  * 초안 검사 — AI 가 쓴 글을 사장님에게 보이기 전에 코드가 본다. 사장님이 읽고 보내지만, 바쁜 사장님이 그대로 누를 수 있다고 보고 막는다.
@@ -89,7 +89,7 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   let draft = stripMarkup(normalizeText(value.draft));
   if (!draft) return { ok: false, code: "empty" };
   if (!/[가-힣]/.test(draft)) return { ok: false, code: "not_korean" };
-  if (MASK_TAGS.some((tag) => draft.includes(tag))) return { ok: false, code: "masked_tag" };
+  if (MASK_TAG_LIKE.test(draft)) return { ok: false, code: "masked_tag" };
   // 근거에 없는 연락처(번호 · 주소 · 메일 · 아이디)는 한 글자도 내보내지 않는다 — 종류 · 쓰임(전화 · 계좌) · 플랫폼별 열쇠로 견준다(lib/cs-reply/mask.ts foreignContacts)
   if (foreignContacts(draft, context.facts).length) return { ok: false, code: "contact" };
   draft = cutToLimit(draft, CS_REPLY_LIMITS.draftChars);
@@ -108,7 +108,7 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   for (const item of Array.isArray(value.unknown) ? value.unknown : []) {
     if (typeof item !== "string") continue;
     const line = stripMarkup(normalizeText(item)).replace(/\s+/g, " ").trim().slice(0, CS_REPLY_LIMITS.unknownChars);
-    if (line.length < 2 || contactTokens(line).length || MASK_TAGS.some((tag) => line.includes(tag)) || unknown.includes(line)) continue;
+    if (line.length < 2 || contactTokens(line).length || MASK_TAG_LIKE.test(line) || unknown.includes(line)) continue;
     unknown.push(line);
     if (unknown.length >= CS_REPLY_LIMITS.unknownItems) break;
   }
