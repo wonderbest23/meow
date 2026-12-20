@@ -137,12 +137,19 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   if (GIVEAWAY_WORDS.some((word) => has(draft, word) && !has(context.facts, word)) || (AI_WORD.test(draft) && !AI_WORD.test(context.facts))) reasons.add("wording");
 
   const unknown: string[] = [];
-  for (const item of Array.isArray(value.unknown) ? value.unknown : []) {
-    if (typeof item !== "string") continue;
+  // AI 가 줄을 아무리 많이 내도 앞 몇 줄만 본다 · 같은 줄은 한 번만(검사 시간이 줄 수에 매이지 않게, 대조 7차 막음 2)
+  //   (배열 줄 수 상한 — 글자 자르기가 아니다. 글자 자르기는 cutChars 하나)
+  const seenItems = new Set<string>();
+  const rawItems: unknown[] = Array.isArray(value.unknown) ? value.unknown : [];
+  for (let index = 0; index < rawItems.length && index < CS_REPLY_LIMITS.unknownItems * 4; index++) {
+    const item = rawItems[index];
+    if (typeof item !== "string" || seenItems.has(item)) continue;
+    seenItems.add(item);
     // 확인할 것 줄도 본문과 같은 검사(pieceFail) — 걸린 줄은 보이지 않는다(대조 6차 2: '박사기 앞으로 5만원 먼저 송금 필요')
     const whole = cutChars(normalizeText(item), CS_REPLY_LIMITS.unknownChars * 4);
     const line = cutChars(stripMarkup(whole).replace(/\s+/g, " ").trim(), CS_REPLY_LIMITS.unknownChars);
-    if (line.length < 2 || contactTokens(line).length || pieceFail(whole, known) || pieceFail(line, known) || unknown.includes(line)) continue;
+    // 근거 · 손님 글에 없는 숫자(금액 · 날짜 · 개수)는 본문에선 사장님 확인 까닭이 되지만, 확인할 것 줄은 사장님이 그대로 믿을 수 있어 싣지 않는다(대조 7차 2: '토스로 3만원 선입금 안내')
+    if (line.length < 2 || contactTokens(line).length || pieceFail(whole, known) || pieceFail(line, known) || unknownNumbers(line, `${context.facts}\n${inquiry}`).length || unknown.includes(line)) continue;
     unknown.push(line);
     if (unknown.length >= CS_REPLY_LIMITS.unknownItems) break;
   }

@@ -15,6 +15,8 @@ import type { Age, AiChoice, InboundPatch, MessageDir, MessageState } from "./ev
  *                         보낸 답은 보내기 전에 '보내는 중'으로 먼저 적고(send_id = 사장님의 한 누름) 결과대로 보냄 · 갔는지 모름으로 바꾸거나(실패면) 지운다.
  * 홈페이지가 지워지거나 연결을 끊으면 함께 지워진다(외래 키 cascade). 보관 기간은 lib/landing/lead-retention.ts 가 문의와 같게 지운다.
  * 받는 쪽(inbound)은 초안 칸을 건드리지 않고 rev 도 올리지 않는다 — 초안을 쓰는 중에 손님 말이 와도 초안 저장이 막히지 않는다.
+ *   다만 거절(claimRefusal) · 만 14세 미만(patchInbound age)이 되면 이미 쓴 초안 글을 같은 update 로 비운다(DRAFT_CLEARED — 대조 5차 낮음 7).
+ *   쓰는 중이던 초안은 draft.ts 가 AI 답 뒤에 대화 줄을 다시 보고 남기지 않는다.
  * 데이터베이스가 없는 미리보기 · 시험은 같은 모양의 메모리 저장을 쓴다.
  */
 export type KeyState = "none" | "ok" | "invalid";
@@ -39,6 +41,8 @@ export type TalkThread = {
 export type TalkMessage = { id: string; threadId: string; seq: number; dir: MessageDir; text: string; aiOk: boolean; sensitive: boolean; state: MessageState; sendId: string | null; echoed: boolean; createdAt: string };
 export type NewMessage = { dir: MessageDir; text: string; aiOk: boolean; sensitive?: boolean; state?: MessageState; sendId?: string | null };
 export type DraftPatch = Partial<Pick<TalkThread, "draftStatus" | "draft" | "need" | "reasons" | "unknown" | "model" | "draftUpTo" | "attempts" | "regenerations" | "leaseUntil" | "errorCode" | "draftedAt">>;
+/** 거절 · 만 14세 미만이 된 대화에서 비우는 초안 칸 — 이미 쓴 AI 초안 글과 그 곁 칸(대조 5차 낮음 7) */
+const DRAFT_CLEARED: DraftPatch = { draftStatus: "none", draft: null, need: "none", reasons: [], unknown: [], model: null, draftedAt: null };
 export type ConnectionPatch = Partial<Pick<TalkConnection, "keySealed" | "keyState" | "lastEventAt">>;
 /** 사장님이 한 일 — 보낸 답 · 처리 완료(rev 를 보지 않는다) */
 export type OwnerPatch = Partial<Pick<TalkThread, "answeredAt" | "lastOutAt" | "sentAt" | "sentEdited">>;
@@ -129,7 +133,7 @@ export function memoryTalkStore(memory: Memory = emptyTalkMemory()): TalkStore &
     async threadById(threadId, siteId) { const found = memory.threads.get(threadId); return found && found.siteId === siteId ? copy(found) : null; },
     async patchInbound(threadId, patch, now) {
       const current = memory.threads.get(threadId);
-      if (current) memory.threads.set(threadId, { ...current, ...patch, updatedAt: iso(now) });
+      if (current) memory.threads.set(threadId, { ...current, ...patch, ...(patch.age === "under14" ? DRAFT_CLEARED : {}), updatedAt: iso(now) });
     },
     async claimNotice(threadId, now) {
       const current = memory.threads.get(threadId);
@@ -140,7 +144,7 @@ export function memoryTalkStore(memory: Memory = emptyTalkMemory()): TalkStore &
     async claimRefusal(threadId, now) {
       const current = memory.threads.get(threadId);
       if (!current || current.aiChoice === "refused") return false;
-      memory.threads.set(threadId, { ...current, aiChoice: "refused", updatedAt: iso(now) });
+      memory.threads.set(threadId, { ...current, ...DRAFT_CLEARED, aiChoice: "refused", updatedAt: iso(now) });
       return true;
     },
     async patchOwner(threadId, siteId, patch, now) {
@@ -268,7 +272,7 @@ export function databaseTalkStore(db: SupabaseClient): TalkStore {
     async threadByUser(connectionId, user) { const data = await one(db.from("talktalk_threads").select("*").eq("connection_id", connectionId).eq("talk_user", user).maybeSingle()); return data ? threadOf(data) : null; },
     async threadById(threadId, siteId) { const data = await one(db.from("talktalk_threads").select("*").eq("id", threadId).eq("site_id", siteId).maybeSingle()); return data ? threadOf(data) : null; },
     async patchInbound(threadId, patch, now) {
-      const { error } = await db.from("talktalk_threads").update({ ...columns(patch, INBOUND), updated_at: iso(now) }).eq("id", threadId);
+      const { error } = await db.from("talktalk_threads").update({ ...columns(patch, INBOUND), ...(patch.age === "under14" ? columns(DRAFT_CLEARED, DRAFT) : {}), updated_at: iso(now) }).eq("id", threadId);
       if (error) fail();
     },
     async claimNotice(threadId, now) {
@@ -277,7 +281,7 @@ export function databaseTalkStore(db: SupabaseClient): TalkStore {
       return Boolean(data?.length);
     },
     async claimRefusal(threadId, now) {
-      const { data, error } = await db.from("talktalk_threads").update({ ai_choice: "refused", updated_at: iso(now) }).eq("id", threadId).eq("ai_choice", "notice").select("id");
+      const { data, error } = await db.from("talktalk_threads").update({ ...columns(DRAFT_CLEARED, DRAFT), ai_choice: "refused", updated_at: iso(now) }).eq("id", threadId).eq("ai_choice", "notice").select("id");
       if (error) fail();
       return Boolean(data?.length);
     },
