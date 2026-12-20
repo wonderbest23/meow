@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Mail, MessageSquare, RotateCw, Sparkles } from "lucide-react";
 import { leadReplySubject, mailtoHref, smsHref } from "../lib/contact-links";
 import { REPLY_REASONS, REPLY_UI } from "../lib/cs-reply/copy";
+import { regenStep, textAfterRegen } from "../lib/cs-reply/draft-text";
 import { ReplyRequestFailed, failureLineOf, replyFailureLine } from "../lib/cs-reply/failure";
 import type { ReplyState } from "../lib/cs-reply/server";
 import type { LandingLeadRecord } from "../lib/landing/domain";
@@ -15,6 +16,8 @@ import styles from "./inquiry-reply.module.css";
  *   초안: [AI 초안] 꼬리표 · 고칠 수 있는 글 · 확인할 까닭(코드 이름의 말) · 확인할 것 · 주 단추 하나([문자로 보내기], 번호가 없으면 [메일로 보내기]) · [다시 쓰기].
  *   보내기 단추는 사장님 휴대폰의 문자 · 메일 앱을 연다(글은 고친 그대로) — 누르면 보낸 방법만 적고 처리 완료로 표시한다.
  *   초안이 보이는 동안 아래 [문자] · [이메일](인사 한 줄 단추)은 감춘다(같은 일 단추 둘 — onDraftShown).
+ *   고친 글이 있으면 [다시 쓰기]는 같은 자리에 한 줄 확인 · [그래도 다시 쓰기] 뒤에만 덮고, 다시 쓰기가 실패하면 글 칸을 건드리지 않는다(lib/cs-reply/draft-text.ts).
+ *   글 칸 높이는 글에 맞춘다(scrollHeight) — 줄 수를 글자 수로 어림하면 좁은 폭에서 마지막 줄이 반쯤 가려진다.
  * 화면 규칙: scripts/ui-rules.d/inquiry-reply.mjs(/dev/inquiry-reply 장면)
  */
 type Shown = ReplyState | { kind: "loading" } | { kind: "hidden" } | { kind: "error" };
@@ -32,7 +35,9 @@ export function InquiryReply({ projectId, lead, businessName, onDraftShown, onHa
   const [text, setText] = useState(fixture?.kind === "ready" ? fixture.draft : "");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const started = useRef(false);
+  const area = useRef<HTMLTextAreaElement>(null);
   const base = projectId ? `/api/projects/${projectId}/landing/replies` : null;
 
   const show = (next: Shown) => {
@@ -57,7 +62,9 @@ export function InquiryReply({ projectId, lead, businessName, onDraftShown, onHa
       if (!reply) { setNote(REPLY_UI.tryLater); return; }
       // 다시 쓰기가 막혀도(한도) 지금 초안은 그대로 둔다
       if (regenerate && state.kind === "ready" && reply.kind === "limit") { setNote(REPLY_UI.limit); return; }
-      show(reply);
+      // 새 초안을 받았을 때만 글 칸을 바꾼다 — 다시 쓰기가 실패해 옛 초안이 돌아오면 고친 글을 그대로 둔다
+      setState(reply);
+      if (reply.kind === "ready") setText((current) => (regenerate ? textAfterRegen(current, reply) : reply.draft));
       if (regenerate && reply.kind === "ready" && reply.retryFailed) setNote(REPLY_UI.retryFailed);
     } catch (error) {
       // 동의 안 함 · 로그인 같은 까닭은 그 한 줄로, 나머지는 실패 칸으로(이미 초안이 있으면 그대로 두고 한 줄만)
@@ -103,6 +110,25 @@ export function InquiryReply({ projectId, lead, businessName, onDraftShown, onHa
   const ready = state.kind === "ready";
   useEffect(() => { onDraftShown?.(ready); }, [ready, onDraftShown]);
 
+  // 글 칸 높이 = 글 높이(테두리 포함). 폭이 바뀌면(돌리기) 다시 잰다
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = area.current;
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [text, ready]);
+
+  function regenerate() {
+    if (regenStep(text, state as ReplyState, confirming) === "ask") { setConfirming(true); setNote(""); return; }
+    setConfirming(false);
+    void write(true);
+  }
+
   async function turnOn() {
     setBusy(true); setNote("");
     try {
@@ -132,27 +158,26 @@ export function InquiryReply({ projectId, lead, businessName, onDraftShown, onHa
     const again = state.kind === "failed" && state.regenLeft > 0;
     return <section className={styles.off} data-inquiry-reply={state.kind}>
       <p>{line}</p>
-      {again ? <button type="button" className={styles.again} disabled={busy} onClick={() => void write(true)}><RotateCw size={15} aria-hidden />{REPLY_UI.regenerate}</button> : null}
+      {again ? <button type="button" className={styles.again} disabled={busy} onClick={regenerate}><RotateCw size={15} aria-hidden />{REPLY_UI.regenerate}</button> : null}
       {note ? <p className={styles.line} role="status">{note}</p> : null}
     </section>;
   }
 
   const sms = lead.phone ? smsHref(lead.phone, text) : null;
   const mail = lead.email ? mailtoHref(lead.email, leadReplySubject(businessName), text) : null;
-  const rows = Math.min(14, Math.max(5, text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 24)), 0)));
   return <section className={styles.reply} data-inquiry-reply="ready" aria-label={REPLY_UI.tag}>
     <div className={styles.head}>
       <span className={styles.tag}><Sparkles size={13} aria-hidden />{REPLY_UI.tag}</span>
       {state.need === "owner" ? <span className={styles.check} data-reply-check="">{REPLY_UI.check}</span> : null}
     </div>
-    <textarea className={styles.text} value={text} rows={rows} onChange={(event) => setText(event.target.value)} aria-label={REPLY_UI.tag} data-reply-text="" />
+    <textarea ref={area} className={styles.text} value={text} rows={5} onChange={(event) => setText(event.target.value)} aria-label={REPLY_UI.tag} data-reply-text="" />
     {state.reasons.length ? <ul className={styles.reasons} data-reply-reasons="">{state.reasons.map((reason) => <li key={reason}>{REPLY_REASONS[reason]}</li>)}</ul> : null}
     {state.unknown.length ? <div className={styles.unknown} data-reply-unknown=""><strong>{REPLY_UI.unknownTitle}</strong><ul>{state.unknown.map((item) => <li key={item}>{item}</li>)}</ul></div> : null}
     <div className={styles.buttons}>
       {sms ? <a className={styles.send} href={sms} onClick={() => sent("sms")} data-reply-send="sms"><MessageSquare size={16} aria-hidden />{REPLY_UI.sendSms}</a> : null}
       {mail ? <a className={sms ? styles.again : styles.send} href={mail} onClick={() => sent("email")} data-reply-send="email"><Mail size={16} aria-hidden />{REPLY_UI.sendMail}</a> : null}
-      {state.regenLeft > 0 ? <button type="button" className={styles.again} disabled={busy} onClick={() => void write(true)} data-reply-again=""><RotateCw size={15} aria-hidden />{REPLY_UI.regenerate}</button> : null}
+      {state.regenLeft > 0 ? <button type="button" className={styles.again} disabled={busy} onClick={regenerate} data-reply-again=""><RotateCw size={15} aria-hidden />{confirming ? REPLY_UI.regenAnyway : REPLY_UI.regenerate}</button> : null}
     </div>
-    {busy ? <p className={styles.line} role="status">{REPLY_UI.writing}</p> : note ? <p className={styles.line} role="status">{note}</p> : <small className={styles.hint}>{REPLY_UI.editHint}</small>}
+    {busy ? <p className={styles.line} role="status">{REPLY_UI.writing}</p> : confirming ? <p className={styles.line} role="status" data-reply-confirm="">{REPLY_UI.regenConfirm}</p> : note ? <p className={styles.line} role="status">{note}</p> : <small className={styles.hint}>{REPLY_UI.editHint}</small>}
   </section>;
 }

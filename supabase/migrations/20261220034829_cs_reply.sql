@@ -55,6 +55,23 @@ do $$ begin
   );
 exception when duplicate_object then null; end $$;
 
+-- 초안 줄의 홈페이지 번호 = 그 문의의 홈페이지 번호 — 겹친 외래키(트리거 없이 표가 막는다). (id, site_id) 짝 열쇠는 id 가 이미 기본 키라 늘 참이다(새 제약이 아니라 짝으로 가리키기 위한 색인).
+create unique index if not exists landing_leads_id_site_id_key on public.landing_leads (id, site_id);
+do $$ begin
+  alter table public.inquiry_replies add constraint inquiry_replies_lead_site_fkey
+    foreign key (lead_id, site_id) references public.landing_leads (id, site_id) on delete cascade;
+exception when duplicate_object then null; end $$;
+-- 손님이 거부한 문의는 초안이 없고 '준비됨'이 아니다
+do $$ begin
+  alter table public.inquiry_replies add constraint inquiry_replies_refused_check check (ai_choice <> 'refused' or (draft is null and status <> 'ready'));
+exception when duplicate_object then null; end $$;
+-- '확인할 것'(unknown)의 크기 — 코드 상한(lib/cs-reply/config.ts unknownItems 3 · unknownChars 40)보다 넉넉히, 끝없이 커지지 않게
+do $$ begin
+  alter table public.inquiry_replies add constraint inquiry_replies_unknown_size_check check (
+    case when jsonb_typeof(unknown) = 'array' then jsonb_array_length(unknown) <= 5 and octet_length(unknown::text) <= 1000 else false end
+  );
+exception when duplicate_object then null; end $$;
+
 create index if not exists inquiry_replies_site_idx on public.inquiry_replies (site_id, created_at desc);
 
 alter table public.cs_reply_sites enable row level security;
