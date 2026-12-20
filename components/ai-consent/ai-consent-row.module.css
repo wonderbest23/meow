@@ -8,7 +8,7 @@
 .text b { color: var(--ui-ink, #000); font-size: 1.0625rem; font-weight: 400; line-height: 1.375rem; }
 .text > span { color: var(--ui-sub, #7f7f7f); font-size: .875rem; line-height: 1.4; word-break: keep-all; }
 .text > .note { color: var(--ui-sub, #7f7f7f); font-size: .8125rem; }
-/* 전문 보기 — 이미 있는 문서로 가는 작은 밑줄 글 */
-.text > .doc { justify-self: start; margin-top: 2px; color: var(--ui-sub, #7f7f7f); font-size: .875rem; line-height: 1.4; text-decoration: underline; text-underline-offset: 2px; }
+/* 전문 보기 — 이미 있는 문서로 가는 작은 밑줄 글. 누르는 자리는 44(2026-12-20 마지막 다듬기 — 52×20 이었다). 위아래 음수 여백으로 보이는 줄 간격은 그대로 */
+.text > .doc { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; margin: -10px 0 -12px; color: var(--ui-sub, #7f7f7f); font-size: .875rem; line-height: 1.4; text-decoration: underline; text-underline-offset: 2px; }
 .button { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 36px; text-decoration: none; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ui-soft, #f2f2f2); color: var(--ui-ink, #000); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .button:disabled { opacity: .6; cursor: default; }

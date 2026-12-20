@@ -25,6 +25,7 @@ import { ME_TITLE } from "./MeHead";
 import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
 import { AccountConsents } from "../../../components/account-consents/AccountConsents";
 import { useAccountProfile } from "../../../components/account-consents/use-account-profile";
+import { usageBand } from "./usage-band";
 
 /*
  * /plan/me — 마이페이지.
@@ -47,10 +48,9 @@ import { useAccountProfile } from "../../../components/account-consents/use-acco
 const BAD_STATUS = new Set(["canceled", "partial_canceled", "aborted", "expired", "failed"]);
 
 /* 이용 상태 — 문서마다 결제하는 사람도 있다(모든 문서 / 결제한 문서 있음 / 없음 / 확인 못 함) */
-const USAGE: Record<"all" | "some" | "free" | "unknown", { label: string; description: string; tone: "success" | "neutral" | "warning" }> = {
+const USAGE: Record<"all" | "some" | "unknown", { label: string; description: string; tone: "success" | "neutral" | "warning" }> = {
   all: { label: "모든 사업계획서 이용 중", description: "결제한 계획서를 열 수 있어요.", tone: "success" },
   some: { label: "결제한 사업계획서 이용 중", description: "결제한 계획서를 열 수 있어요.", tone: "success" },
-  free: { label: "결제한 사업계획서 없음", description: "계획서는 결제 뒤에 열려요.", tone: "neutral" },
   unknown: { label: "확인하지 못했어요", description: "잠시 뒤 새로고침하면 다시 확인해요.", tone: "warning" },
 };
 
@@ -178,7 +178,9 @@ export default function PlanMePage() {
 
   /* 내 사업 — 예시 문서는 빼고, 최근에 손댄 순서로. 예전엔 옛 '사업 정보' 칸만 봐서 사업이 있어도 '없습니다'라고 했다 */
   const myPlans = (state?.plans ?? []).filter((plan) => !isSamplePlan(plan.id)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const usage = USAGE[account.usage];
+  /* 이용 상태 띠는 그 계정에 맞을 때만(결제 완료 계획서 주문 · 확인 실패) — 운영자 · 미리보기의 '모두 열림'만으로는 띠가 없다(./usage-band.ts) */
+  const band = usageBand(account.usage, payments);
+  const usage = band ? USAGE[band] : null;
   const copyEmail = async (email: string) => {
     try { await navigator.clipboard.writeText(email); setCopied("이메일을 복사했어요."); }
     catch { setCopied("복사하지 못했어요. 길게 눌러 직접 복사해 주세요."); }
@@ -187,7 +189,7 @@ export default function PlanMePage() {
   /* 2차 시안 — 줄 목록이 없는 묶음(빈 칸 · 불러오는 중 · 못 불러옴 한 줄)은 요약 카드. 둘 다 그럴 때만 나란히 놓고, 목록이 있으면 폭을 다 쓴다 */
   const plansBrief = !myPlans.length && !plansStale;
   const paymentsBrief = !payments?.length;
-  const UsageIcon = usage.tone === "success" ? CircleCheck : CircleAlert;
+  const UsageIcon = usage?.tone === "success" ? CircleCheck : CircleAlert;
 
   return frame(<div className={styles.page}>
     {/* 프로필 — 얼굴(꾸밈) → 이름 → 이메일(복사) → 전화번호(가진 값만) → 이용 상태 띠 */}
@@ -197,7 +199,7 @@ export default function PlanMePage() {
       <ProfileLine title="이메일" kind="email" value={account.email ?? "-"} action={account.email ? <AppButton type="button" variant="text" size="compact" className={styles.copy} aria-label="이메일 복사" title="이메일 복사" onClick={() => void copyEmail(account.email ?? "")}><Copy size={16} strokeWidth={1.8} aria-hidden="true" /></AppButton> : undefined}
         after={copied ? <p className={styles.profileNotice} role="status">{copied}</p> : undefined} />
       {info.filter((row) => row.id === "phone").map((row) => <ProfileLine key={row.id} kind="phone" title={row.label} value={<span data-account-info={row.id}>{row.value}</span>} />)}
-      <p className={styles.usage} data-usage={account.usage} data-tone={account.usage === "unknown" ? "danger" : usage.tone}><UsageIcon size={20} strokeWidth={2} aria-hidden="true" /><span className={styles.srOnly}>이용 상태 </span>{usage.label}</p>
+      {band && <p className={styles.usage} data-usage={band} data-tone={band === "unknown" ? "danger" : usage!.tone}><UsageIcon size={20} strokeWidth={2} aria-hidden="true" /><span className={styles.srOnly}>이용 상태 </span>{usage!.label}</p>}
     </section>
 
     <div className={styles.pair} data-split={plansBrief && paymentsBrief ? "" : undefined}>

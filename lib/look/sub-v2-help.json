@@ -21,10 +21,11 @@
     "tone": "white",
     "phone": "900px",
     "heading": "1.375rem",
-    "columns": "repeat(2, minmax(0, 1fr))",
-    "tile": "76px",
-    "tileRadius": "14px",
-    "lastOdd": "1 / -1"
+    "_types": "문의 종류는 옆으로 밀리는 칩 한 줄(2026-12-20 마지막 다듬기 — 예전 큰 칸 76 · 2열은 화면을 차지했다). 칩 높이 = 누르는 자리 44 · 고른 칩 = 파란 기운 + 파란 글 + 파란 테",
+    "row": { "display": "flex", "wrap": "nowrap", "overflow": "auto" },
+    "tile": "44px",
+    "tileRadius": "999px",
+    "chip": "var(--ui-chip)"
   },
   "inquiries": {
     "steps": ["make", "publish", "receive"],

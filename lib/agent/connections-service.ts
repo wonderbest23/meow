@@ -30,6 +30,19 @@ async function ownRows(identity: AgentIdentity | null, deps: ConnectionDeps) {
   return { owner, rows: await liveVaultRows(deps.vault, owner, deps.now?.() ?? new Date()) };
 }
 
+/**
+ * 이 계정이 로그인을 저장해 둔(연결한) 서비스 번호 — 연결 권한 · 공유 목록이 쓴다(lib/agent/connection-settings-api.ts).
+ * listConnections 와 달리 금고 읽기 실패를 삼키지 않는다: 읽다 실패하면 null(모름) — 목록은 모를 때 줄을 숨기지 않는다.
+ * 작업 서버 · 금고가 없는 곳(로그인을 저장할 길이 없음)은 빈 묶음 — 연결한 것이 있을 수 없다.
+ */
+export async function connectedIdsOf(identity: AgentIdentity | null, deps: ConnectionDeps): Promise<ReadonlySet<string> | null> {
+  try {
+    const own = await ownRows(identity, deps);
+    if (!own) return new Set();
+    return new Set(own.rows.filter((row) => row.kind === "session").map((row) => connectionForSite(row.site)?.id).filter((id): id is string => Boolean(id)));
+  } catch { return null; }
+}
+
 export async function listConnections(identity: AgentIdentity | null, deps: ConnectionDeps): Promise<AgentResult<{ canConnect: boolean; items: ConnectionRow[] }>> {
   // 연결하기(로그인 상태 저장)는 이번에 손님에게 열지 않는다 — 서버 브라우저 스위치(AGENT_OPEN_TO_ALL)와 상관없이 운영자 문(scope "operator")
   const canConnect = agentRemoteStatus(identity, deps, "operator").remote && Boolean(deps.vault);
