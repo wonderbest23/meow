@@ -40,3 +40,8 @@ export function withEul(word: string): string {
 export function withIGa(word: string): string {
   return `${word}${hasFinalConsonant(word) ? "이" : "가"}`;
 }
+
+/** 은 / 는 */
+export function withEunNeun(word: string): string {
+  return `${word}${hasFinalConsonant(word) ? "은" : "는"}`;
+}

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
  *   참고 앱에서 잰 밝은 값(lib/talk/measured.json)은 그대로 둔다 — 실측 시험이 그 값을 읽는다. 어두운 값만 덮개로 더한다.
  * 범위(이름으로 정함 — 목록을 손으로 고르지 않는다): app/plan · app/account 아래 모든 *.module.css + components/talk-* · agent-*.module.css(대화 안에 그리는 카드 · 시트 부품)
  *   + 로그인 · 회원가입 · 동의 부품(components/account-* · login-* · consent-* · ai-consent/*) — 테마는 로그인 · 동의 화면에도 걸린다(2026-12-07 점검 A-60: 어두운 테마에서 로그인 · 동의만 밝았다)
+ *   + 손님 문의 부품(components/inquiry-* · talktalk-*) — 문의 화면(/plan/inquiries)에 그린다(2026-12-20 독립 대조: AI 답 초안 칸 · 켜기 줄이 고정 흰 판 · 검은 글이었다)
  * 덮개는 같은 요소(선택자의 대상 칸)에 걸려야 덮인 것으로 본다 — 2026-12-07 점검 A-62 · 63: 상자(.attach · .menu)에만 건 어두운 글자색이 안의 단추 고정 검정을 덮지 못했다
  * 위험한 값: 글자색이 검정 쪽(밝기 < 0.2, 불투명 ≥ 0.3) · 바탕색이 흰 쪽(밝기 > 0.6, 불투명 ≥ 0.5)인 고정 값(#hex · rgb() · white · black).
  * 일부러 밝게 두는 칸(슬라이더 · 스위치 손잡이처럼 어두운 테마에서도 흰 것)은 그 규칙 안에 `--keep-light: "까닭";` 을 적는다 — 까닭이 8자 미만이면 실패.
@@ -27,7 +28,7 @@ export function scopeFiles(root = ROOT): string[] {
   const out: string[] = [];
   const walk = (dir: string) => { for (const name of readdirSync(dir)) { const path = join(dir, name); if (statSync(path).isDirectory()) walk(path); else if (name.endsWith(".module.css")) out.push(path); } };
   walk(join(root, "app/plan")); walk(join(root, "app/account")); walk(join(root, "components/ai-consent")); walk(join(root, "components/account-consents")); walk(join(root, "components/homepage-photo-consent"));
-  for (const name of readdirSync(join(root, "components"))) if (/^(talk|agent|account|login|consent)-.*\.module\.css$/.test(name)) out.push(join(root, "components", name));
+  for (const name of readdirSync(join(root, "components"))) if (/^(talk|talktalk|agent|account|login|consent|inquiry)-.*\.module\.css$/.test(name)) out.push(join(root, "components", name));
   return out.sort();
 }
 
