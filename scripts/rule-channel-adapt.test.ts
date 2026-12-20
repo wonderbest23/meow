@@ -616,7 +616,7 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   assert.deepEqual([...check.marks.keys()].sort(), ["instagram", "naver-blog"]);
   assert.deepEqual(check.marks.get("instagram"), [{ field: "text", value: "첫 손님께 피자 무료로 드려요." }, { field: "tag", value: "피자증정" }]);
   assert.deepEqual(check.marks.get("naver-blog"), [{ field: "text", value: "리뷰 쓰시면 포인트 드려요." }, { field: "title", value: "딸기 크림빵 나왔어요 — 내일 오후 3시부터" }]);
-  assert.equal(check.loose.size, 0, "고른 글이 모두 칸을 가리켰다");
+  assert.deepEqual([...check.loose].sort(), ["instagram", "naver-blog"], "부탁하지 않은 곳(x)의 고름이 섞였다 — 어느 글을 가리키는지 모르니 모든 곳을 코드 그물 모든 갈래로(9차 대조 — (9d))");
   // 답의 모양이 틀리면 다시 읽기가 없었던 것과 같다(null — 코드 그물을 모두 돌린다)
   for (const raw of [null, undefined, "글", { found: "x" }, { found: [null] }, { found: [1] }, { found: [{}] }, { found: [{ place: "instagram", sentence: 3 }] }, { versions: [] }]) assert.equal(readCheck(raw, wrote), null, `모양이 틀린 답: ${JSON.stringify(raw)}`);
   assert.deepEqual(readCheck({ found: [] }, wrote), { marks: new Map(), loose: new Set() }, "아무것도 안 골랐다는 답은 다시 읽기가 돈 것이다");
@@ -680,6 +680,50 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   const loose = settle(src, places, mixed, readCheck({ found: [{ place: "instagram", sentence: "드릴게요", what: "" }] }, mixed));
   assert.equal(loose.versions.instagram.text, "딸기 크림빵이 나왔어요.", "고른 글이 칸을 못 가리킨 곳(loose): 코드 그물을 모두 돌린다");
   assert.equal(loose.versions["naver-blog"].text, `딸기 크림빵이 나왔어요. ${soft}`, "loose 는 그 곳만이다");
+}
+
+// (9d) 9차 독립 대조 — 칸을 못 가리킨 고름은 늘 그 곳을 loose 로(앞 고름이 칸을 가리켰어도, 한 고름의 일부만 가리켰어도).
+//      조각이 칸 둘 이상을 덮으면 어느 칸인지 모르니 아무것도 빼지 않고 loose 로. 부탁하지 않은 곳의 고름은 어느 글인지 모르니 모든 곳을 loose 로
+{
+  const src = ask({ title: "딸기 크림빵", body: "딸기 크림빵이 나왔어요. 초코 크림빵이 나왔어요. 고구마 크림빵이 나왔어요. 월요일은 쉬어요. 매일 구워요.", footer: "", tags: [], places: ["instagram", "naver-blog"] });
+  const places = adaptPlaces(src.places);
+  const gift = "오늘 오신 분께 크림빵 한 개를 선물로 드려요.", coupon = "방문하시면 쿠폰도 드려요.";
+  assert.notDeepEqual(newFacts(gift, knownFacts(src)), [], "선물 문장은 코드 그물(모든 갈래)에 걸린다"); assert.notDeepEqual(newFacts(coupon, knownFacts(src)), [], "쿠폰 문장은 코드 그물(모든 갈래)에 걸린다");
+  const wrote = answerOf([
+    { place: "instagram", text: `딸기 크림빵이 나왔어요. ${gift} ${coupon} 매일 구워요.`, tags: [] },
+    { place: "naver-blog", title: "딸기 크림빵 출시 소식", text: "딸기 크림빵 출시 소식이에요. 딸기 크림빵이 나왔어요. 초코 크림빵이 나왔어요. 고구마 크림빵이 나왔어요. 월요일은 쉬어요." },
+  ], places);
+  const check = (found: Array<{ place: string; sentence: string }>) => readCheck({ found: found.map((row) => ({ ...row, what: "" })) }, wrote)!;
+  // 앞 고름이 칸을 가리킨 뒤, 칸을 못 가리킨 여러 문장 고름(다르게 옮겨 적음) — 그 곳은 loose, 코드 그물이 모든 갈래로 돌아 선물 · 쿠폰 문장이 빠진다
+  const after = check([{ place: "instagram", sentence: "매일 구워요." }, { place: "instagram", sentence: "오늘 오신 분께 빵 하나를 선물로 드려요. 방문 시 쿠폰도 드려요." }]);
+  assert.ok(after.loose.has("instagram"), "앞 고름이 칸을 가리켰어도, 칸을 못 가리킨 고름이 있으면 loose");
+  const afterOut = settle(src, places, wrote, after).versions.instagram?.text ?? "";
+  assert.ok(!afterOut.includes("선물") && !afterOut.includes("쿠폰"), `선물 · 쿠폰 문장은 나가지 않는다: ${afterOut}`);
+  // 한 고름의 문장 일부만 칸을 가리켜도 — 나머지가 못 가리켰으면 loose
+  const partly = check([{ place: "instagram", sentence: `${gift} 방문 시 쿠폰도 드려요.` }]);
+  assert.deepEqual(partly.marks.get("instagram"), [{ field: "text", value: gift }]); assert.ok(partly.loose.has("instagram"), "일부만 가리킨 고름 — loose");
+  assert.ok(!(settle(src, places, wrote, partly).versions.instagram?.text ?? "").includes("쿠폰"), "못 가리킨 쿠폰 문장은 코드 그물(모든 갈래)이 뺀다");
+  // 여러 문장 고름이 모두 칸을 가리키면 loose 가 아니다
+  const both = check([{ place: "instagram", sentence: `${gift} ${coupon}` }]);
+  assert.deepEqual(both.marks.get("instagram"), [{ field: "text", value: gift }, { field: "text", value: coupon }]); assert.equal(both.loose.size, 0);
+  // 조각이 칸 둘 이상을 덮으면 아무것도 빼지 않는다(9차: '크림빵이 나왔어요' 하나로 같은 틀의 문장 셋이 빠졌다)
+  for (const piece of ["크림빵이 나왔어요", "딸기 크림빵 출시"]) {
+    const many = check([{ place: "naver-blog", sentence: piece }]);
+    assert.equal(many.marks.get("naver-blog"), undefined, `조각 '${piece}'은 칸 여럿을 덮는다 — 어느 칸인지 모른다`); assert.ok(many.loose.has("naver-blog"));
+    const kept = settle(src, places, wrote, many).versions["naver-blog"];
+    assert.equal(kept.text, wrote.get("naver-blog")!.text, `조각 '${piece}' — 본문 그대로`); assert.equal(kept.title, "딸기 크림빵 출시 소식", `조각 '${piece}' — 제목 그대로`);
+  }
+  const flood = answerOf([{ place: "instagram", text: `${Array.from({ length: 40 }, (_, at) => `메뉴${at}번 크림빵이 나왔어요.`).join(" ")} 월요일은 쉬어요.`, tags: [] }], places);
+  const floodCheck = readCheck({ found: [{ place: "instagram", sentence: "크림빵이 나왔어요", what: "" }] }, flood)!;
+  assert.equal(floodCheck.marks.size, 0, "같은 틀 40문장을 덮는 조각은 아무것도 빼지 않는다");
+  // 같은 글은 칸 여럿이어도 뺀다(같은 문장이 두 번 든 글 — 둘 다 그 문장이다)
+  const twice = answerOf([{ place: "instagram", text: `딸기 크림빵이 나왔어요. ${gift} 매일 구워요. ${gift}`, tags: [] }], places);
+  const twiceOut = settle(src, places, twice, readCheck({ found: [{ place: "instagram", sentence: gift, what: "" }] }, twice)).versions.instagram.text;
+  assert.equal(twiceOut, "딸기 크림빵이 나왔어요. 매일 구워요.");
+  // 부탁하지 않은 곳의 고름 · 빈 고름 — 어느 글인지 모르니 모든 곳을 loose 로(코드 그물을 모든 갈래로)
+  const stray = check([{ place: "x", sentence: gift }]);
+  assert.deepEqual([...stray.loose].sort(), ["instagram", "naver-blog"], "부탁하지 않은 곳의 고름 — 모든 곳 loose"); assert.equal(stray.marks.size, 0);
+  for (const blank of ["", "  ", ".", "…"]) assert.ok(check([{ place: "instagram", sentence: blank }]).loose.has("instagram"), `빈 고름 '${blank}' — loose`);
 }
 
 // (9b) 7차 독립 대조가 찾은 흔한 꼴 — 코드 그물에서 쉽게 고칠 수 있는 것(그 밖은 (9)의 AI 다시 읽기가 맡는다)

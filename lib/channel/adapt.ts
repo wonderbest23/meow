@@ -156,8 +156,9 @@ const covers = (pick: string, unit: string) => { const mine = core(pick), theirs
 const textSentences = (text: string) => text.split("\n").flatMap(sentencesOf);
 /**
  * 다시 읽기의 답을 칸으로 바꾼다. 답의 모양이 틀리면 null(다시 읽기가 없었던 것과 같다 — 코드 그물을 모두 돌린다).
- * 고른 글 하나를 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다: 태그와 같으면 그 태그만, 칸과 같은 글이 있으면 그 칸만,
- * 같은 글이 없으면 절반 넘게 덮는 제목 · 본문 문장만. 태그는 같을 때만(조각으로 태그를 빼지 않는다). 어느 칸도 못 가리키면 그 곳을 loose 로 적는다.
+ * 고른 글이 통째로 칸을 가리키지 않으면 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다: 태그와 같으면 그 태그만, 칸과 같은 글이 있으면 그 칸만,
+ * 같은 글이 없으면 절반 넘게 덮는 제목 · 본문 문장 — 그런 칸이 딱 하나일 때만. 태그는 같을 때만(조각으로 태그를 빼지 않는다).
+ * 칸을 못 가리킨 고름(나눈 문장 하나라도)이 있으면 그 곳을 loose 로 적는다(9차 대조: 앞 고름이 칸을 가리켰다고 뒤 고름을 봐주면, 다르게 옮겨 적은 지어낸 문장이 값 갈래만 도는 길로 나갔다).
  */
 export function readCheck(raw: unknown, answer: ReadonlyMap<string, VersionText>): CheckResult | null {
   const rows = (raw as { found?: unknown } | null)?.found;
@@ -165,20 +166,25 @@ export function readCheck(raw: unknown, answer: ReadonlyMap<string, VersionText>
   const out: CheckResult = { marks: new Map(), loose: new Set() };
   for (const row of rows as Array<{ place: string; sentence: string }>) {
     const version = answer.get(row.place);
-    if (!version) continue;
-    const list = out.marks.get(row.place) ?? [], add = (mark: CheckMark) => { if (!list.some((item) => item.field === mark.field && item.value === mark.value)) list.push(mark); };
-    for (const part of [...row.sentence.split("\n").flatMap(sentencesOf), row.sentence].map((one) => one.trim()).filter(Boolean)) {
-      const bare = part.replace(/^[#＃]/, ""), units: CheckMark[] = [
-        ...version.tags.filter((tag) => core(tag) === core(bare)).map((tag) => ({ field: "tag" as const, value: tag })),
-        ...(version.title ? [{ field: "title" as const, value: version.title }] : []),
-        ...textSentences(version.text).map((sentence) => ({ field: "text" as const, value: sentence })),
-      ];
-      const same = units.filter((unit) => core(unit.value) === core(bare));
-      const hit = same.length ? same : units.filter((unit) => unit.field !== "tag" && covers(part, unit.value));
-      for (const mark of hit) add(mark);
-      // 여러 문장을 한 번에 옮겨 적었으면 통째 글은 어느 칸과도 같지 않다 — 나눈 문장이 칸을 가리켰으면 통째 글은 loose 로 치지 않는다
-      if (!hit.length && part === row.sentence.trim() && !(row.sentence.split("\n").flatMap(sentencesOf).length > 1 && list.length)) out.loose.add(row.place);
-    }
+    // 부탁하지 않은 곳의 고름 — 어느 곳 글을 가리키는지 모른다: 모든 곳을 loose 로(코드 그물을 모든 갈래로)
+    if (!version) { for (const id of answer.keys()) out.loose.add(id); continue; }
+    const units: CheckMark[] = [...(version.title ? [{ field: "title" as const, value: version.title }] : []), ...textSentences(version.text).map((sentence) => ({ field: "text" as const, value: sentence }))];
+    // 고른 글 하나가 가리키는 칸 — 같은 글이면 그 칸(같은 문장이 둘이면 둘 다 — 같은 글이다), 조각이면 그것이 덮는 칸이 딱 하나일 때만(둘 이상이면 어느 칸인지 모른다)
+    const point = (pick: string): CheckMark[] => {
+      const bare = pick.trim().replace(/^[#＃]/, "");
+      if (!core(bare)) return [];
+      const tags = version.tags.filter((tag) => core(tag) === core(bare)).map((tag) => ({ field: "tag" as const, value: tag }));
+      const same = [...tags, ...units.filter((unit) => core(unit.value) === core(bare))];
+      if (same.length) return same;
+      const near = units.filter((unit) => covers(bare, unit.value));
+      return near.length === 1 ? near : [];
+    };
+    // 통째로 칸을 가리키면 그것, 아니면 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다. 칸을 못 가리킨 것이 하나라도 있으면 그 곳은 loose
+    const whole = point(row.sentence), parts = whole.length ? [] : row.sentence.split("\n").flatMap(sentencesOf).map((one) => one.trim()).filter(Boolean);
+    const hits = whole.length ? [whole] : parts.length > 1 ? parts.map(point) : [[]];
+    if (hits.some((hit) => !hit.length)) out.loose.add(row.place);
+    const list = out.marks.get(row.place) ?? [];
+    for (const mark of hits.flat()) if (!list.some((item) => item.field === mark.field && item.value === mark.value)) list.push(mark);
     if (list.length) out.marks.set(row.place, list);
   }
   return out;
@@ -743,7 +749,7 @@ export type Settled = { versions: Record<string, VersionText>; failed: string[];
 /**
  * 걸린 것을 정리한다 — AI 다시 읽기가 고른 칸 · 금지 표현 · 코드 그물에 걸린 문장 · 길이. 고치고도 글이 남지 않은 곳은 failed 로 돌려준다(빈 글을 맞춰 쓴 글이라고 내보내지 않는다).
  * check(다시 읽기의 결과)가 있으면 코드 그물은 값 갈래(수 · 때 · 전화 · 링크)로만 뺀다 — 낱말 갈래(주는 말 · 약속 · 해 주는 일)는 다시 읽기가 맡는다
- *   (8차 대조의 새 묶음: 다시 읽기가 지어낸 문장 108/108 을 잡았고, 코드 그물의 낱말 갈래는 지어낸 것을 더 잡지 못한 채 멀쩡한 문장 72개 중 7개를 뺐다 — '반겨 드려요' · '덤으로 드려요').
+ *   (8차 대조의 새 묶음: 다시 읽기가 지어낸 문장 108/108 을 잡았고, 코드 그물의 낱말 갈래는 지어낸 것을 더 잡지 못한 채 멀쩡한 문장 72개 중 8개를 더 뺐다 — '반겨 드려요' · '덤으로 드려요').
  * check 가 없으면(다시 읽기 실패 · 시간 초과 · 모양이 틀림) · 고른 글이 칸을 못 가리킨 곳(loose)은 코드 그물을 모두 돌린다.
  */
 export function settle(ask: AdaptAsk, places: readonly PostPlace[], answer: ReadonlyMap<string, VersionText>, check: CheckResult | null = null): Settled {
