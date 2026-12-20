@@ -25,15 +25,16 @@ export function replyTransferPolicyLines(businessName: string, basis: "notice" |
   const refusal = basis === "consent"
     ? `문의 양식의 '${VISITOR_NOTICE.optIn}'를 고르지 않으면 보내지 않습니다. 동의하지 않아도 문의 접수와 답변은 똑같습니다.`
     : `문의 양식에서 '${VISITOR_NOTICE.optOut}'를 고르면 보내지 않습니다. 거부해도 문의 접수와 답변은 똑같습니다.`;
+  const sensitiveChoice = basis === "consent" ? "동의하지 마세요." : `'${VISITOR_NOTICE.optOut}'를 골라 주세요.`;
   return [
     "[문의 답변 초안 작성을 위한 처리 위탁과 국외 이전]",
     `${withEunNeun(who)} 문의에 빨리 답하려고 홈페이지 제작 · 운영 서비스 ${defaultPlatformLegalSettings.serviceName}에 문의 접수와 답변 초안 작성을 맡기고, ${withEunNeun(defaultPlatformLegalSettings.serviceName)} 답변 초안 작성을 아래 받는 자에게 다시 맡깁니다.`,
-    "1. 이전 항목: 문의 내용(이름 · 연락처 칸은 보내지 않고, 글 속 전화번호 · 이메일 · 주소 같은 정보는 자동으로 가립니다. 일부가 남을 수 있습니다)과 홈페이지에 공개한 사업 정보",
+    "1. 이전 항목: 문의 내용(이름 · 연락처 칸은 보내지 않고, 글 속 전화번호 · 이메일 · 주소 같은 정보는 자동으로 가립니다. 자동으로 가리는 것이라 글에 적은 이름 같은 정보가 일부 남을 수 있습니다)과 홈페이지에 공개한 사업 정보",
     `2. 이전 국가 · 시기 · 방법: ${ANTHROPIC.country} / 사업자가 접수된 문의를 열 때 / 암호화된 통신망으로 전송`,
     `3. 이전받는 자: ${ANTHROPIC.to} (${ANTHROPIC.contact})`,
     `4. 이용 목적 · 보유 기간: 문의 답변 초안 작성 / ${defaultPlatformLegalSettings.overseasRetention}`,
     `5. 거부 방법과 효과: ${refusal}`,
-    "6. 건강처럼 민감한 내용이 든 문의는 보내지 않고 사업자가 직접 답합니다.",
+    `6. 건강처럼 민감한 내용이 든 문의는 자동으로 골라 보내지 않고 사업자가 직접 답합니다. 자동으로 고르는 것이라 놓칠 수 있으니, 민감한 내용을 적으실 때는 ${sensitiveChoice}`,
   ];
 }
 
