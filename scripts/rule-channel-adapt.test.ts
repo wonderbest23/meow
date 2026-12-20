@@ -18,6 +18,8 @@ import { USAGE_KIND_LABELS } from "../lib/llm/cost";
  *   9차(2026-12-20) — 8차 대조자가 새로 쓴 가게 셋(안경 · 떡집 · 세차, 처음 본 묶음)을 운영과 같은 길(readCheck → settle)로: 고치기 전 코드 그물만 94/108 = 87% · 멀쩡한 문장 9/72 = 12.5% 뺌,
  *     다시 읽기가 돈 길(9차 규칙) 108/108 · 멀쩡한 문장 1/72 = 1.4% 뺌('안경 케이스는 연말까지 … 드립니다' — '연말까지'가 값 갈래 때 말이다). 74번 흉내 묶음: 501/505 (99.2%) · 멀쩡한 16/284 (5.6%), 좋은 답 95문장 중 1 뺌.
  *     다시 읽기가 실패한 길은 예전과 같다(코드 그물 모든 갈래 — 82~87% · 멀쩡한 3~12%). 흉내는 실제 API 호출이 아니다.
+ *   10차(2026-12-20) — 9 · 10차 대조자의 새 가게 셋(꽃집 · 보습학원 · 반려견 미용 / 네일숍 · 정비소 · 도시락집): 다시 읽기가 돈 길 108/108 · 멀쩡한 3/72, 108/108 · 4/72.
+ *     다시 읽기가 실패한 길(코드 그물 모든 갈래) 92/108 · 4/72, 96/108 · 멀쩡한 14/72(19% — 시간 말 '10시부터 20시까지'를 '화~일'과 함께 쓴 꼴 등). 앞 묶음의 값은 10차 규칙에서도 같다.
  *   규칙을 고칠 때마다 새 묶음을 새로 받아(코드를 보지 않은 쪽) 고치기 전에 재고, 그 값을 여기에 덧붙인다.
  *
  * 곳마다 맞춰 쓰기의 규칙(2026-12-19 사장님: "올릴 곳 누르면 각 SNS · 웹사이트에 맞게 자동으로 … 인스타는 게시글이고 블로그는 글일 수도 있고 X 는 텍스트만 …
@@ -36,7 +38,8 @@ import { USAGE_KIND_LABELS } from "../lib/llm/cost";
  *       누가 썼든 지금 본문에서 나온 글만 나가고, 아니면 쓴 글 그대로. 직접 고친 옛 글은 지우지 않고 쉬게 두었다가 사장님이 되살린다.
  *       스스로 다시 쓰기는 헛돌지 않는다 — 고치는 중인 곳은 건드리지 않고, 같은 본문으로 방금 못 쓴 곳은 본문이 바뀔 때까지 다시 부르지 않는다
  *   (9) AI 다시 읽기: 다 쓴 글을 AI 가 원문과 다시 견줘 원문에 없는 사실을 말한 문장을 고르면, 코드가 그 칸(본문 문장 하나 · 제목 · 태그 하나)만 뺀다. 고르기만 하니 글을 더하거나 바꾸지 못하고, 실패해도 글은 코드 그물로 돌려준다
- *       고른 글은 그것이 가리키는 칸만 뺀다 — 같은 글이거나 칸의 절반 넘게(네 글자 이상) 덮는 조각일 때만. 태그는 같을 때만. 짧은 조각은 아무것도 빼지 않고 그 곳은 코드 그물을 모두 돌린다
+ *       고른 글은 그것이 가리키는 칸만 뺀다 — 같은 글이거나, 그 조각을 품은 칸이 하나뿐이고 그 칸의 절반 넘게(네 글자 이상) 덮을 때만. 태그는 같을 때만.
+ *       칸을 정하지 못한 고름(짧은 조각 · 여러 칸에 든 글 · 다른 곳 · 빈 글)이 있는 곳은 아무것도 더 빼지 않고 코드 그물을 모든 갈래로 돌린다(loose)
  *       다시 읽기가 돈 곳의 코드 그물은 값 갈래(수 · 때 · 전화 · 메일 · 주소 · 계정)로만 뺀다. AI 를 부르는 곳마다 다른 회사 AI 로 넘겨 다시 부르지 않는다(allowFallback: false)
  */
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -724,6 +727,40 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   const stray = check([{ place: "x", sentence: gift }]);
   assert.deepEqual([...stray.loose].sort(), ["instagram", "naver-blog"], "부탁하지 않은 곳의 고름 — 모든 곳 loose"); assert.equal(stray.marks.size, 0);
   for (const blank of ["", "  ", ".", "…"]) assert.ok(check([{ place: "instagram", sentence: blank }]).loose.has("instagram"), `빈 고름 '${blank}' — loose`);
+}
+
+// (9e) 10차 독립 대조 — 고른 글이 가리키는 칸은 그 글을 품은 칸이 하나뿐일 때만 정해진다. 다른 칸에도 들어 있으면(절반에 못 미쳐도) 어느 칸인지 모르니 조각은 아무것도 빼지 않고,
+//      같은 글이라도 그 곳은 loose 로. 수 안의 마침표 · 쉼표 · 붙임표는 견줄 때도 지운다고 보지 않는다(3.5배 ≠ 35배). 빠진 줄은 빈 줄로 남지 않는다
+{
+  const src = ask({ title: "", body: "음료는 서비스 드려요. 월요일은 쉬어요. 딸기 크림빵이 나왔어요. 한 개 3.5배 커졌어요.", footer: "", tags: ["서비스맛집"], places: ["instagram"] });
+  const places = adaptPlaces(src.places);
+  const made = "오늘 오시는 모든 분께 쿠키도 서비스 드려요 꼭 챙겨 가세요.";
+  const wrote = answerOf([{ place: "instagram", text: `음료는 서비스 드려요. ${made} 월요일은 쉬어요.`, tags: ["서비스맛집", "서비스"] }], places);
+  const check = (sentence: string, answer = wrote) => readCheck({ found: [{ place: "instagram", sentence, what: "" }] }, answer)!;
+  // 짧은 멀쩡한 문장의 절반 넘게 덮지만, 긴 지어낸 문장에도 든 조각 — 아무것도 빼지 않고 loose(코드 그물 모든 갈래가 지어낸 문장을 뺀다)
+  const piece = check("서비스 드려요");
+  assert.equal(piece.marks.get("instagram"), undefined, "두 칸에 든 조각은 칸을 정하지 못한다"); assert.ok(piece.loose.has("instagram"));
+  const out = settle(src, places, wrote, piece).versions.instagram.text;
+  assert.ok(out.includes("음료는 서비스 드려요."), `원문 문장은 남는다: ${out}`); assert.ok(!out.includes("쿠키"), `지어낸 문장은 코드 그물(모든 갈래)이 뺀다: ${out}`);
+  // 같은 글이 칸이어도, 그 글이 다른 칸에도 들어 있으면 그 칸만 빼고 loose — 태그 '서비스'를 골랐는데 본문에도 '서비스'가 있다
+  const tag = check("서비스");
+  assert.deepEqual(tag.marks.get("instagram"), [{ field: "tag", value: "서비스" }]); assert.ok(tag.loose.has("instagram"), "태그와 같은 낱말이 본문 · 다른 태그에도 있다 — loose");
+  const tagged = settle(src, places, wrote, tag).versions.instagram;
+  assert.deepEqual(tagged.tags, ["서비스맛집"]); assert.ok(tagged.text.includes("음료는 서비스 드려요.") && !tagged.text.includes("쿠키"));
+  // 다른 칸에 들지 않은 같은 글은 loose 가 아니다
+  const exact = check(made); assert.deepEqual(exact.marks.get("instagram"), [{ field: "text", value: made }]); assert.equal(exact.loose.size, 0);
+  // 조각이 품은 칸이 하나이고 그 칸의 절반 넘게 덮으면 그 칸 — 정확히 절반은 아니다
+  const one = check("모든 분께 쿠키도 서비스 드려요 꼭"); assert.deepEqual(one.marks.get("instagram"), [{ field: "text", value: made }]); assert.equal(one.loose.size, 0);
+  const half = answerOf([{ place: "instagram", text: "가나다라마바사아. 월요일은 쉬어요.", tags: [] }], places);
+  assert.ok(check("가나다라", half).loose.has("instagram") && !check("가나다라", half).marks.size, "정확히 절반인 조각은 칸을 가리키지 않는다");
+  assert.deepEqual(check("가나다라마", half).marks.get("instagram"), [{ field: "text", value: "가나다라마바사아." }]);
+  // 수 안의 마침표는 지우지 않는다 — '3.5배'를 고르면 '35배' 문장은 남는다
+  const nums = answerOf([{ place: "instagram", text: "한 개 3.5배 커졌어요. 한 개 35배 커졌어요. 월요일은 쉬어요.", tags: [] }], places);
+  assert.deepEqual(check("한 개 35배 커졌어요.", nums).marks.get("instagram"), [{ field: "text", value: "한 개 35배 커졌어요." }]);
+  assert.equal(settle(src, places, nums, check("한 개 35배 커졌어요.", nums)).versions.instagram.text, "한 개 3.5배 커졌어요. 월요일은 쉬어요.");
+  // 끝 표시 없는 줄 가운데를 빼도 빈 줄이 남지 않는다(원래 빈 줄은 그대로)
+  const lines = answerOf([{ place: "instagram", text: `딸기 크림빵이 나왔어요\n${made}\n월요일은 쉬어요\n\n음료는 서비스 드려요`, tags: [] }], places);
+  assert.equal(settle(src, places, lines, check(made, lines)).versions.instagram.text, "딸기 크림빵이 나왔어요\n월요일은 쉬어요\n\n음료는 서비스 드려요");
 }
 
 // (9b) 7차 독립 대조가 찾은 흔한 꼴 — 코드 그물에서 쉽게 고칠 수 있는 것(그 밖은 (9)의 AI 다시 읽기가 맡는다)

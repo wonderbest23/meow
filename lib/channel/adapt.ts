@@ -108,7 +108,7 @@ export function readAnswer(raw: unknown, places: readonly PostPlace[]): Map<stri
 
 /* ---------- AI 다시 읽기 ---------- */
 // 다 쓴 글을 AI 가 원문과 한 번 더 견준다(2026-12-20 7차 독립 대조: 낱말 표 · 꼴로 잡는 코드 그물은 일곱 번 고쳐도 처음 보는 문장의 열에 한둘을 놓쳤다 — 한국어는 표로 다 읽을 수 없다).
-// AI 는 '원문에 없는 사실을 말한 문장'을 고르기만 하고, 코드가 그 문장을 뺀다. 고른 글이 그 곳의 글에 그대로 있을 때만 받으니, 다시 읽기는 글을 더하거나 바꾸지 못한다 — 빼기만 한다.
+// AI 는 '원문에 없는 사실을 말한 문장'을 고르기만 하고, 코드가 그 문장을 뺀다. 코드는 고른 글을 그 곳의 칸(본문 문장 · 제목 · 태그)으로 바꿔 그 칸만 빼니(readCheck), 다시 읽기는 글을 더하거나 바꾸지 못한다 — 빼기만 한다.
 // 다시 읽기가 실패하면(시간 초과 · 형식 깨짐) 코드 그물만으로 돌려준다. 어느 쪽도 빈틈이 없다고 말하지 않는다 — 마지막 확인은 올리기 전에 사장님이 곳마다 읽는 카드다(글은 저절로 나가지 않는다).
 export const CHECK_SYSTEM = `[맞춰 쓴 글 사실 확인]
 당신은 가게 소식 글의 사실을 확인하는 사람입니다. post 는 사장님이 직접 쓴 원문이고, versions 는 그 원문을 곳마다 다시 쓴 글입니다.
@@ -147,12 +147,12 @@ export type CheckMark = { field: "title" | "text" | "tag"; value: string };
 /** 다시 읽기의 결과 — marks: 곳마다 뺄 칸. loose: 고른 글이 어느 칸도 가리키지 못한 곳(조각 · 바꿔 적은 글) — 그 곳은 코드 그물을 모두 돌린다 */
 export type CheckResult = { marks: Map<string, CheckMark[]>; loose: Set<string> };
 /** 견줄 때는 띄어쓰기 · 문장부호를 보지 않는다 */
-const core = (text: string) => squeeze(text).replace(/[.!?…·,~\-—'"“”‘’()[\]「」『』:;]/g, "");
+const core = (text: string) => squeeze(text).replace(/(?<!\d)[.,\-]|[.,\-](?!\d)/g, "").replace(/[!?…·~—'"“”‘’()[\]「」『』:;]/g, "");   // 수 안의 마침표 · 쉼표 · 붙임표는 남긴다(3.5배 ≠ 35배 · 010.1234 ≠ 010-1234)
 /**
  * 고른 글이 이 칸을 가리키는가 — 같은 글이거나, 이 칸의 절반 넘게(네 글자 이상) 덮는 조각일 때만.
  * 칸 하나보다 짧은 조각은 여러 문장에 걸쳐 들어 있을 수 있어, 그것으로 문장을 빼면 고르지 않은 멀쩡한 문장까지 빠진다.
  */
-const covers = (pick: string, unit: string) => { const mine = core(pick), theirs = core(unit); return theirs.length > 0 && mine.length > 0 && (mine === theirs || (theirs.includes(mine) && mine.length >= Math.max(4, Math.ceil(theirs.length / 2)))); };
+const covers = (pick: string, unit: string) => { const mine = core(pick), theirs = core(unit); return theirs.length > 0 && mine.length > 0 && (mine === theirs || (theirs.includes(mine) && mine.length >= 4 && mine.length * 2 > theirs.length)); };
 const textSentences = (text: string) => text.split("\n").flatMap(sentencesOf);
 /**
  * 다시 읽기의 답을 칸으로 바꾼다. 답의 모양이 틀리면 null(다시 읽기가 없었던 것과 같다 — 코드 그물을 모두 돌린다).
@@ -169,22 +169,25 @@ export function readCheck(raw: unknown, answer: ReadonlyMap<string, VersionText>
     // 부탁하지 않은 곳의 고름 — 어느 곳 글을 가리키는지 모른다: 모든 곳을 loose 로(코드 그물을 모든 갈래로)
     if (!version) { for (const id of answer.keys()) out.loose.add(id); continue; }
     const units: CheckMark[] = [...(version.title ? [{ field: "title" as const, value: version.title }] : []), ...textSentences(version.text).map((sentence) => ({ field: "text" as const, value: sentence }))];
-    // 고른 글 하나가 가리키는 칸 — 같은 글이면 그 칸(같은 문장이 둘이면 둘 다 — 같은 글이다), 조각이면 그것이 덮는 칸이 딱 하나일 때만(둘 이상이면 어느 칸인지 모른다)
-    const point = (pick: string): CheckMark[] => {
-      const bare = pick.trim().replace(/^[#＃]/, "");
-      if (!core(bare)) return [];
-      const tags = version.tags.filter((tag) => core(tag) === core(bare)).map((tag) => ({ field: "tag" as const, value: tag }));
-      const same = [...tags, ...units.filter((unit) => core(unit.value) === core(bare))];
-      if (same.length) return same;
-      const near = units.filter((unit) => covers(bare, unit.value));
-      return near.length === 1 ? near : [];
+    const all: CheckMark[] = [...units, ...version.tags.map((tag) => ({ field: "tag" as const, value: tag }))];
+    // 고른 글 하나가 가리키는 칸 — 그 글을 품은 칸(어느 만큼이든)을 모두 센다.
+    //   같은 글인 칸이 있으면 그 칸(같은 문장이 둘이면 둘 다 — 같은 글이다). 그 글이 다른 칸에도 들어 있으면 doubt(그 곳은 loose).
+    //   조각이면 그것을 품은 칸이 딱 하나이고(태그 아님) 그 칸의 절반 넘게 덮을 때만 — 아니면 아무것도 빼지 않고 doubt
+    //   (10차 대조: 짧은 멀쩡한 문장의 절반 넘게 덮는 조각이 긴 지어낸 문장에도 들어 있었는데, 멀쩡한 쪽만 빠지고 지어낸 쪽은 값 갈래만 도는 길로 나갔다)
+    const point = (pick: string): { hit: CheckMark[]; doubt: boolean } => {
+      const mine = core(pick.trim().replace(/^[#＃]/, ""));
+      if (!mine) return { hit: [], doubt: true };
+      const holding = all.filter((unit) => core(unit.value).includes(mine)), same = holding.filter((unit) => core(unit.value) === mine);
+      if (same.length) return { hit: same, doubt: holding.length > same.length };
+      const only = holding.length === 1 && holding[0].field !== "tag" && covers(pick, holding[0].value) ? holding : [];
+      return { hit: only, doubt: !only.length };
     };
-    // 통째로 칸을 가리키면 그것, 아니면 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다. 칸을 못 가리킨 것이 하나라도 있으면 그 곳은 loose
-    const whole = point(row.sentence), parts = whole.length ? [] : row.sentence.split("\n").flatMap(sentencesOf).map((one) => one.trim()).filter(Boolean);
-    const hits = whole.length ? [whole] : parts.length > 1 ? parts.map(point) : [[]];
-    if (hits.some((hit) => !hit.length)) out.loose.add(row.place);
+    // 통째로 칸을 가리키면 그것, 아니면 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다. doubt 가 하나라도 있으면 그 곳은 loose
+    const whole = point(row.sentence), parts = whole.hit.length ? [] : row.sentence.split("\n").flatMap(sentencesOf).map((one) => one.trim()).filter(Boolean);
+    const hits = whole.hit.length ? [whole] : parts.length > 1 ? parts.map(point) : [{ hit: [], doubt: true }];
+    if (hits.some((one) => one.doubt)) out.loose.add(row.place);
     const list = out.marks.get(row.place) ?? [];
-    for (const mark of hits.flat()) if (!list.some((item) => item.field === mark.field && item.value === mark.value)) list.push(mark);
+    for (const mark of hits.flatMap((one) => one.hit)) if (!list.some((item) => item.field === mark.field && item.value === mark.value)) list.push(mark);
     if (list.length) out.marks.set(row.place, list);
   }
   return out;
@@ -701,7 +704,8 @@ export function newFacts(text: string, known: Known, scope: FactScope = "all"): 
 const sentencesOf = (line: string) => line.split(/(?<=[.!?…])\s+/).filter(Boolean);
 /** 걸린 문장만 뺀다 — 줄바꿈은 지킨다 */
 export function dropSentences(text: string, bad: (sentence: string) => boolean): string {
-  return text.split("\n").map((line) => sentencesOf(line).filter((sentence) => !bad(sentence)).join(" ")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  // 문장이 다 빠진 줄은 줄째 뺀다(빈 줄로 남기지 않는다). 원래 빈 줄은 그대로
+  return text.split("\n").flatMap((line) => { const kept = sentencesOf(line).filter((sentence) => !bad(sentence)).join(" "); return line.trim() && !kept ? [] : [kept]; }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 /** 끝 문장 하나를 뺀다 — 한 문장뿐이면 그대로 */
 export function dropLast(text: string): string {
