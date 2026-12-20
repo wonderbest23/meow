@@ -86,17 +86,30 @@ const ENDINGS = ["", ...POINTED_THEN.endings];
  * 찾는 말로 시작하는가(토씨 없이) — 찾는 말(뒤가 끝 · 토씨 · 끝말 · 다시 찾는 말 — 3차 독립 대조: '수수료율' · '계약서' · '서비스업' · '인가증'이 맞았다) · 짧은 이름 말(뒤가 끝 · 수 · 다시 찾는 말 — '월 얼마'이지 '월말'이 아니다) ·
  * 동사 줄기 + 끝(뒤가 끝 · 다시 찾는 말 — '해 주세요' · '하는 곳'이지 '해지' · '하자' · '할인' · '주택' · '받는 정수기'가 아니다)
  */
-function pointerAt(text: string, depth = 0): boolean {
-  if (depth > 6) return false;
-  const more = (rest: string) => !rest || pointerAt(rest, depth + 1);
-  // 끝말(어미)이 이어진 뒤 — 글 끝 · 다시 찾는 말('해 주세요' · '빌리고 싶어요' · '가능한가요')
-  const verbTail = (rest: string, left = 3): boolean => more(rest) || (left > 0 && POINTED_THEN.endings.some((ending) => rest.startsWith(ending) && verbTail(rest.slice(ending.length), left - 1)));
-  // 찾는 말 뒤 — 글 끝 · 토씨 · 끝말 · 다시 찾는 말이어야 그 낱말이다('수수료는'이지 '수수료율'이 아니다 · '계약하려고'이지 '계약서' · '계약 해지'가 아니다)
-  const wordTail = (rest: string) => verbTail(rest) || POINTED_THEN.josa.some((josa) => rest.startsWith(josa) && more(rest.slice(josa.length)));
-  if (POINTED_THEN.words.some((word) => text.startsWith(word) && wordTail(text.slice(word.length)))) return true;
-  for (const word of POINTED_THEN.short) if (text.startsWith(word)) { const rest = text.slice(word.length); if (/^\d/.test(rest) || more(rest) || POINTED_THEN.josa.some((josa) => rest.startsWith(josa) && more(rest.slice(josa.length)))) return true; }
-  for (const stem of POINTED_THEN.stems) if (text.startsWith(stem)) for (const ending of ENDINGS) if (text.slice(stem.length).startsWith(ending) && verbTail(text.slice(stem.length + ending.length))) return true;
-  return false;
+function pointerAt(text: string): boolean {
+  // 같은 남은 글(모두 text 의 끝 조각이라 길이로 가린다) · 같은 깊이는 한 번만 본다 — 끝말 · 찾는 말이 수십 번 이어지다 끝에서 깨지는 글에서
+  //   모든 쪼개기를 다 시도하지 않는다(2026-12-20 PR #961 독립 대조 4차: 71자 글에 matchService 한 번 0.8~1초 · 규칙 시험 scripts/rule-priced-providers.test.ts 4-3)
+  const seen = new Map<string, boolean>();
+  const once = (key: string, find: () => boolean): boolean => {
+    const known = seen.get(key);
+    if (known !== undefined) return known;
+    seen.set(key, false);
+    const found = find();
+    seen.set(key, found);
+    return found;
+  };
+  const at = (rest: string, depth: number): boolean => depth <= 6 && once(`p${rest.length}:${depth}`, () => {
+    const more = (next: string) => !next || at(next, depth + 1);
+    // 끝말(어미)이 이어진 뒤 — 글 끝 · 다시 찾는 말('해 주세요' · '빌리고 싶어요' · '가능한가요')
+    const verbTail = (next: string, left = 3): boolean => once(`v${next.length}:${left}:${depth}`, () => more(next) || (left > 0 && POINTED_THEN.endings.some((ending) => next.startsWith(ending) && verbTail(next.slice(ending.length), left - 1))));
+    // 찾는 말 뒤 — 글 끝 · 토씨 · 끝말 · 다시 찾는 말이어야 그 낱말이다('수수료는'이지 '수수료율'이 아니다 · '계약하려고'이지 '계약서' · '계약 해지'가 아니다)
+    const wordTail = (next: string) => verbTail(next) || POINTED_THEN.josa.some((josa) => next.startsWith(josa) && more(next.slice(josa.length)));
+    if (POINTED_THEN.words.some((word) => rest.startsWith(word) && wordTail(rest.slice(word.length)))) return true;
+    for (const word of POINTED_THEN.short) if (rest.startsWith(word)) { const next = rest.slice(word.length); if (/^\d/.test(next) || more(next) || POINTED_THEN.josa.some((josa) => next.startsWith(josa) && more(next.slice(josa.length)))) return true; }
+    for (const stem of POINTED_THEN.stems) if (rest.startsWith(stem)) for (const ending of ENDINGS) if (rest.slice(stem.length).startsWith(ending) && verbTail(rest.slice(stem.length + ending.length))) return true;
+    return false;
+  });
+  return at(text, 0);
 }
 /** with 말 뒤 — 글 끝 · 찾는 말 · 토씨 하나 + (글 끝 · 찾는 말) */
 const pointedTail = (tail: string) => !tail || pointerAt(tail) || POINTED_THEN.josa.some((josa) => tail.startsWith(josa) && (tail === josa || pointerAt(tail.slice(josa.length))));

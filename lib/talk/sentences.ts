@@ -11,14 +11,16 @@
 
 /** 목록 표시 꼴(정규식 조각) — 번호(1. · 1)) · 글머리표(- · * · • · ·) */
 export const LIST_MARK_SOURCE = "(?:\\d{1,2}[.)]|[-*•·])";
+/** 목록 줄의 들여쓰기 꼴(정규식 조각) — 빈칸 · 탭만(마크다운이 목록으로 그리는 꼴). 목록 줄을 보는 곳(문장 덜기 · 말풍선 가르기 lib/talk/bubbles.ts)은 모두 이것을 쓴다(2026-12-20 PR #961 대조 4차: 두 곳이 달랐다) */
+export const LIST_INDENT_SOURCE = "[ \\t]";
 /** 목록 줄의 머리 — [1] 들여쓰기 [2] 표시와 뒤 빈칸 [3] 번호(번호 목록일 때) [4] 번호 뒤 부호(. 또는 )) */
-export const LIST_MARK = /^([ \t]*)((?:(\d{1,2})([.)])|[-*•·])[ \t]+)(?=\S)/;
+export const LIST_MARK = new RegExp(`^(${LIST_INDENT_SOURCE}*)((?:(\\d{1,2})([.)])|[-*•·])[ \\t]+)(?=\\S)`);
 /** 줄 첫머리가 목록 표시인가 */
 export const isListLine = (line: string): boolean => LIST_MARK.test(line);
 /** 글이 목록 표시로 시작하는가 — 뒤 글이 아직 오지 않았어도('12. ' — 흘러나오는 중인 말풍선 가르기 · lib/talk/bubbles.ts) */
 export const startsList = (text: string): boolean => new RegExp(`^\\s*${LIST_MARK_SOURCE}\\s+`).test(text);
 /** 글 속 줄 첫머리 목록 표시(여러 줄 글 — 문단 안 목록이 시작하는 자리 찾기) */
-export const LIST_LINE_IN = new RegExp(`^[ \\t]*${LIST_MARK_SOURCE}[ \\t]+\\S`, "m");
+export const LIST_LINE_IN = new RegExp(`^${LIST_INDENT_SOURCE}*${LIST_MARK_SOURCE}[ \\t]+\\S`, "m");
 /** 목록 줄의 표시를 뗀 본문 — 목록 줄이 아니면 줄 그대로(앞뒤 빈칸만 뺀다) */
 export const listBody = (line: string): string => line.replace(LIST_MARK, "").trim();
 

@@ -4,7 +4,7 @@ import { TALK_LIMITS } from "./config";
 import { historyTurnCut } from "./history-text";
 import type { TalkCard } from "./protocol";
 import { cardPlaces } from "./result-cards";
-import { isListLine, sentencesOf } from "./sentences";
+import { editSentences } from "./sentences";
 
 /*
  * 카드가 어디 있는지 말하는 문장은 맞아야 한다 — 모든 카드 한 곳(엔진 확정 답 lib/talk/engine.ts close · 낱말은 data/talk/card-said-where.json).
@@ -243,28 +243,25 @@ export function cardSaidWhere(text: string, turn: { cards: readonly TalkCard[]; 
   const turns = (turn.history ?? []).filter((one) => (one.role === "user" || one.role === "assistant") && one.text.trim());
   // 카드 줄을 잃었을 수 있는 차례(글 상한에서 그냥 잘림 — historyTurnCut)가 있어도 같다
   const clipped = turns.length >= TALK_LIMITS.historyTurns || turns.some((one) => historyTurnCut(one.text));
-  let changed = false, offset = 0;
-  const lines = text.split("\n").map((line) => {
-    const start = offset;
-    offset += line.length + 1;
-    if (!line.trim() || isListLine(line) || !cardTalk(line)) return line;
-    const lead = line.match(/^\s*/)?.[0] ?? "";
-    const body = line.slice(lead.length);
-    let cursor = 0, lineChanged = false;
-    const kept = sentencesOf(body).flatMap((sentence) => {
-      const at = start + lead.length + body.indexOf(sentence, cursor);
-      cursor = body.indexOf(sentence, cursor) + sentence.length;
-      if (turn.owned?.(sentence)) return [sentence];
+  // 문장 덜기는 한 곳(lib/talk/sentences.ts editSentences) — 목록 항목(줄마다 번호 · 글머리표 · 하위 항목 · 한 줄에 붙은 번호) 안의 문장도 같은 판정, 머리가 빠지면 항목째
+  //   (2026-12-20 PR #961 독립 대조 4차: 목록 줄을 통째로 건너뛰어 '1. 영업신고증이에요. 위에 이미 띄운 카드에서 눌러 주세요.'가 그대로 나갔다 · scripts/rule-card-said-where.test.ts 22)
+  //   판정은 문장의 글 속 자리로 한다(카드가 그 문장 위인지 아래인지) — 거름은 줄을 차례로 한 번씩 받으므로 앞에서부터 찾아 간다
+  let lineFrom = 0;
+  const edited = editSentences(text, (sentences, info) => {
+    const start = text.indexOf(info.line, lineFrom);
+    lineFrom = start + info.line.length;
+    if (!cardTalk(info.line)) return sentences;
+    let cursor = start;
+    return sentences.map((sentence) => {
+      const at = text.indexOf(sentence, cursor);
+      cursor = at + sentence.length;
+      if (turn.owned?.(sentence)) return sentence;
       const verdict = judge(sentence, at, turn.cards, places, earlier, clipped);
-      if ("keep" in verdict) return [sentence];
-      lineChanged = true;
-      return "drop" in verdict ? [] : [verdict.text];
+      if ("keep" in verdict) return sentence;
+      return "drop" in verdict ? "" : verdict.text;
     });
-    if (!lineChanged) return line;
-    changed = true;
-    return kept.length ? `${lead}${kept.join(" ")}` : null;
   });
-  if (!changed) return text;
-  const out = lines.filter((line): line is string => line !== null).join("\n").replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, "\n\n").replace(/^\s*\n|\n\s*$/g, "").trim();
+  if (edited === text) return text;
+  const out = edited.replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, "\n\n").replace(/^\s*\n|\n\s*$/g, "").trim();
   return out || emptyLine(turn.cards, turn.say ?? []);
 }

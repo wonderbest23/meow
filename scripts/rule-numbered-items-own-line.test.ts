@@ -72,7 +72,7 @@ async function main() {
   const customerRaw = JSON.parse(readFileSync(new URL("../data/talk/customer-words.json", import.meta.url), "utf8")) as { internal: { sentences: string[] } };
   const NOW = new Date("2026-12-10T03:00:00Z");
   const STATE_HIT = "단체 주문 기록은 검색이 막혀서 확인하지 못했어요.";
-  type Filter = { name: string; run: (text: string) => string; hit: string; /** 목록 줄은 건드리지 않는 거름(카드 자리 말) */ skipsLists?: boolean; /** 걸린 항목을 표의 사실 한 줄로 바꿀 수 있다 */ facts?: string[]; /** 앞 글에 꼭 있어야 하는 문장 */ lead?: string; /** 한 줄에 붙은 목록도 보는 거름(손님 글 한 곳 — 목록을 먼저 제 줄로) */ inline?: boolean };
+  type Filter = { name: string; run: (text: string) => string; hit: string; /** 걸린 항목을 표의 사실 한 줄로 바꿀 수 있다 */ facts?: string[]; /** 앞 글에 꼭 있어야 하는 문장 */ lead?: string; /** 한 줄에 붙은 목록도 보는 거름(손님 글 한 곳 — 목록을 먼저 제 줄로) */ inline?: boolean };
   const FILTERS: Filter[] = [
     { name: "dropIdentifierSentences", run: cw.dropIdentifierSentences, hit: "단체 주문은 show_card로 정리돼요." },
     { name: "dropStaleDayCounts", run: (text) => cw.dropStaleDayCounts(text, NOW), hit: "개봉 30일 만에 관객이 늘었어요.", lead: "12월 8일 개봉한 영화예요." },
@@ -83,7 +83,7 @@ async function main() {
     { name: "dropSavedBusinessTie", run: (text) => cw.dropSavedBusinessTie(text, { names: ["중고 명품 가방"], message: "이번 달 장사를 같이 돌아봐 줘" }), hit: "중고 명품 가방을 파실 때도 같아요." },
     { name: "dropFillerSentences", run: dropFillerSentences, hit: "먼저 제가 이해한 내용을 짧게 정리할게요." },
     { name: "signPromiseKept(서명 카드 차례)", run: (text) => signPromiseKept(text, true, true), hit: "카드에서 서명 요청을 눌러 주세요." },
-    { name: "cardSaidWhere", run: (text) => cardSaidWhere(text, { cards: [], say: [], history: [] } as never), hit: "아래 카드에서 확인해 주세요.", skipsLists: true },
+    { name: "cardSaidWhere", run: (text) => cardSaidWhere(text, { cards: [], say: [], history: [] } as never), hit: "아래 카드에서 확인해 주세요." },
   ];
   const MARKERS = ["1. ", "1) ", "- ", "• ", "  - "];
   const SHAPES = ["own", "titled", "inline"] as const;
@@ -146,14 +146,14 @@ async function main() {
           const { text, items, kept, heads } = build(filter, marker, shape, spot, count);
           const label = `${filter.name} · ${JSON.stringify(marker)} · ${shape} · ${spot} · ${count}개`;
           const out = filter.run(text);
-          // 목록 줄을 건드리지 않는 거름은 들어간 항목 그대로, 나머지는 걸린 항목이 걸린 문장만 빠진 본문(머리가 걸리면 사실 한 줄 또는 항목째)
-          listShape(label, text, out, filter.skipsLists ? items : [...items.filter((_item, k) => !(spot && spot !== "before" && k === Math.min(1, count - 1))), ...kept], filter.facts ?? []);
+          // 모든 거름이 같다(카드 자리 거름도 — 2026-12-20 PR #961 대조 4차: 목록 줄을 건너뛰어 항목 안의 틀린 카드 문장이 나갔다): 걸린 항목은 걸린 문장만 빠진 본문(머리가 걸리면 사실 한 줄 또는 항목째)
+          listShape(label, text, out, [...items.filter((_item, k) => !(spot && spot !== "before" && k === Math.min(1, count - 1))), ...kept], filter.facts ?? []);
           // ①' 머리가 남은 항목은 남는다 — 이름: 부제: 항목은 이름 줄 · 설명 줄로 나뉠 수 있어 머리의 앞부분(이름)으로 찾는다
-          if (!filter.skipsLists) for (const head of heads) if (head) {
+          for (const head of heads) if (head) {
             const name = head.split(": ").length >= 3 ? head.slice(0, head.lastIndexOf(": ")) : head;
             assert.ok(out.split("\n").some((line) => MARK.test(line) && line.replace(MARK, "").startsWith(name)), `${label}: 머리가 남은 항목 '${name}'이 빠졌어요 — ${JSON.stringify(out)}`);
           }
-          if (!filter.skipsLists) assert.ok(!out.includes(filter.hit), `${label}: 걸린 문장이 남았어요 — ${JSON.stringify(out)}`);
+          assert.ok(!out.includes(filter.hit), `${label}: 걸린 문장이 남았어요 — ${JSON.stringify(out)}`);
           assert.equal(filter.run(out), out, `${label}: 두 번 돌리면 달라져요`);
           cells++;
         }

@@ -98,12 +98,13 @@ async function main() {
     const cw = await import("../lib/talk/customer-words");
     const li = await import("../lib/talk/list-items");
     const { cardSaidWhere } = await import("../lib/talk/card-said-where");
-    const { signPromiseKept } = await import("../lib/integrations/sign-follow");
+    const { signPromise, signPromiseKept } = await import("../lib/integrations/sign-follow");
     const { dropRepeatedSentences } = await import("../lib/talk/repeat-blocks");
     const now = new Date("2026-12-10T03:00:00Z"), message = "카페 서류가 궁금해요";
     const pipe = (text: string) => {
       let out = li.numberedItemsOnOwnLines(text);
-      out = cardSaidWhere(out, { cards: [], say: [] } as never);
+      // 엔진과 같다 — 서명 카드 없는 차례의 서명 약속은 뒤의 signPromiseKept 가 맡는다(lib/talk/engine.ts owned)
+      out = cardSaidWhere(out, { cards: [], say: [], owned: signPromise } as never);
       out = cw.customerText(out, { now, message, listTitles: false });
       out = cw.dropUnaskedSelfConduct(out, { acted: false, message });
       out = signPromiseKept(out, false, true);

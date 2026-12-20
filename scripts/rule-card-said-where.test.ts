@@ -605,6 +605,43 @@ async function main() {
     assert.deepEqual(drift, [], "계획서 표 otherCard 에 빠진 이름");
   });
 
+  await rule("22 목록 항목 안의 카드 자리 문장도 같은 판정 — 꼴(한 줄에 붙은 번호 · 줄마다 번호 · 글머리표 · 하위 항목) × 항목 × 자리(목록 앞 글 · 머리 · 가운데 · 끝) × 카드(없음 · 이 차례 글 아래): 그 문장만 빠지고(머리면 항목째 — 문장 덜기 한 곳의 규칙) 나머지는 그 문장이 없던 답과 같다", async () => {
+    // 2026-12-20 PR #961 독립 대조 4차: 한 줄에 붙은 번호 항목을 먼저 제 줄로 옮기자(다른 거름이 항목을 한 덩어리로 보게) 카드 자리 거름이 목록 줄을 통째로 건너뛰어
+    //   '1. 영업신고증이에요. 위에 이미 띄운 카드에서 눌러 주세요.'가 그대로 나갔다(main 은 그 문장을 뺐다 · 줄마다 번호 · 글머리표 목록은 main 도 건너뛰던 틈)
+    const ITEMS = [["영업신고증이 필요해요.", "원본으로 내요."], ["위생교육 이수증이 필요해요.", "6시간 교육이에요."], ["사업자등록증이 필요해요.", "사본도 돼요."]];
+    const INTRO = "서류는 이래요.";
+    const STATES: Array<[string, string, (text: string) => Step[]]> = [
+      ["카드 없음", "위에 이미 띄운 카드에서 눌러 주세요.", (text) => [{ text }]],
+      ["이 차례 서류 카드(글 아래)", "카드는 위에 있어요.", (text) => [{ text, ...checklist() }]],
+    ];
+    type Form = "inline" | "lines" | "bullets" | "nested";
+    const build = (form: Form, intro: string[], items: string[][]): string => {
+      const head = intro.join(" ");
+      if (form === "inline") return [head, ...items.map((item, index) => `${index + 1}. ${item.join(" ")}`)].join(" ");
+      if (form === "bullets") return [head, ...items.map((item) => `- ${item.join(" ")}`)].join("\n");
+      if (form === "lines") return [head, ...items.map((item, index) => `${index + 1}. ${item.join(" ")}`)].join("\n");
+      return [head, ...items.map((item, index) => [`${index + 1}. ${item[0]}`, ...(item.length > 1 ? [`   - ${item.slice(1).join(" ")}`] : [])].join("\n"))].join("\n");
+    };
+    const wrong: string[] = [];
+    let checked = 0;
+    for (const [state, said, steps] of STATES) for (const form of ["inline", "lines", "bullets", "nested"] as Form[]) {
+      const cases: Array<[string, string, string]> = [[`목록 앞 글`, build(form, [INTRO, said], ITEMS), build(form, [INTRO], ITEMS)]];
+      ITEMS.forEach((_, at) => [0, 1, 2].forEach((spot) => {
+        const withSaid = ITEMS.map((item, index) => (index === at ? [...item.slice(0, spot), said, ...item.slice(spot)] : item));
+        // 머리(0)면 항목째 빠진다 · 하위 항목의 머리(nested 1)면 그 하위 항목째 · 그 밖은 그 문장만
+        const expected = spot === 0 ? ITEMS.filter((_, index) => index !== at) : form === "nested" && spot === 1 ? ITEMS.map((item, index) => (index === at ? item.slice(0, 1) : item)) : ITEMS;
+        cases.push([`${at + 1}번 항목 ${["머리", "가운데", "끝"][spot]}`, build(form, [INTRO], withSaid), build(form, [INTRO], expected)]);
+      }));
+      for (const [where, input, expectedInput] of cases) {
+        const got = await turn(steps(input)), want = await turn(steps(expectedInput));
+        checked++;
+        if (got.text.includes(said) || got.text !== want.text) wrong.push(`${state} · ${form} · ${where}: ${JSON.stringify(got.text)} ≠ ${JSON.stringify(want.text)}`);
+      }
+    }
+    assert.ok(checked >= 80, `칸 ${checked}`);
+    assert.deepEqual(wrong, [], `${wrong.length}/${checked} — ${wrong.slice(0, 3).join(" / ")}`);
+  });
+
   console.log(`\n${cells - failures.length}/${cells} cells passed`);
   if (failures.length) { console.log(`FAILED: ${failures.join(" | ")}`); process.exit(1); }
   console.log("rule-card-said-where: all cells passed");

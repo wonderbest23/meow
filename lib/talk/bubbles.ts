@@ -1,7 +1,7 @@
 import BUBBLE from "./bubble-measured.json";
-import { isListLine, LIST_MARK_SOURCE, startsList } from "./sentences";
+import { isListLine, LIST_INDENT_SOURCE, LIST_MARK_SOURCE, startsList } from "./sentences";
 /** 줄 첫머리 목록 항목인 줄(목록 꼴은 한 곳 — lib/talk/sentences.ts) — 들여쓰기는 빈칸 · 탭 · 전각 빈칸 */
-const ITEM_LINE = new RegExp(`^([ \\t\\u3000]*)${LIST_MARK_SOURCE}[ \\t]+\\S`);
+const ITEM_LINE = new RegExp(`^(${LIST_INDENT_SOURCE}*)${LIST_MARK_SOURCE}[ \\t]+\\S`);
 const indentWidth = (lead: string) => lead.replace(/\t/g, "    ").length;
 /**
  * 줄 첫머리 목록 항목의 시작 자리 — top: 그 목록의 가장 얕은 줄(윗 항목)만, sub: 들여쓴 하위 항목만.

@@ -141,6 +141,38 @@ async function main() {
     assert.ok(cells >= 100, `칸 ${cells}`);
   });
 
+  await rule("4-3) 찾는 말 판정은 글 꼴에 상관없이 빠르다 — 끝말 · 찾는 말이 수십 번 이어지고 끝에서 깨지는 글도 한 번에 50ms 안(가격 찾기 · 신청 판정은 손님 말마다 여러 번 돈다)", () => {
+    // 2026-12-20 PR #961 독립 대조 4차: 찾는 말 뒤를 끝말 되풀이로 읽게 하자 '주소지 대여가해나요나요나요…ㅋ'(71자)에서 모든 쪼개기를 다 시도해 matchService 한 번이 0.8~1초(main 0ms) —
+    //   한 손님 말에 isPriceAsk · applyAsked 가 여러 번 돌아 서버가 동기로 몇 초를 쓴다. 같은 남은 글은 한 번만 본다
+    const table = JSON.parse(read("data/providers/services.json")).pointedThen as { words: string[]; stems: string[]; endings: string[]; josa: string[] };
+    const leads = ["주소지 대여", "주소지 임대", "주소 대여", "코워킹", "공유오피스 ", "비상주 사무실 ", "사업자 주소지 렌탈"];
+    const pieces = [...table.endings, ...table.stems.flatMap((stem) => table.endings.slice(0, 6).map((ending) => `${stem}${ending}`)), ...table.words.slice(0, 12), ...table.josa];
+    const fills: string[] = ["가해나요나요나요돼나요나요나요나요나요나요나요나요나요나요나요나요나요나요나요나요나요나요나나는예요나요요나서요냐월알아던려고받"];
+    for (let at = 0; at < pieces.length; at++) {
+      fills.push(pieces[at]!.repeat(30));
+      fills.push(Array.from({ length: 30 }, (_, step) => pieces[(at + step * 7) % pieces.length]).join(""));
+    }
+    let cells = 0, worst = 0, worstText = "";
+    const timed = (text: string) => {
+      for (const read of [() => matchService(text), () => isPriceAsk(text), () => applyAsked(text)]) {
+        const start = performance.now();
+        read();
+        const took = performance.now() - start;
+        if (took > worst) { worst = took; worstText = text; }
+      }
+      cells++;
+    };
+    timed("주소지 대여 가격"); worst = 0;
+    for (const lead of leads) for (const fill of fills) for (const end of ["ㅋ", "", " 알려 주세요"]) {
+      timed(`${lead}${fill}${end}`);
+      timed(`${lead}${fill}${end}${" 가".repeat(1950)}`);
+    }
+    assert.ok(worst < 50, `가장 느린 글 ${worst.toFixed(1)}ms — ${JSON.stringify(worstText.slice(0, 90))}`);
+    assert.ok(cells >= 2000, `칸 ${cells}`);
+    // 끝말이 이어진 진짜 가격 말은 그대로 찾는다
+    for (const said of ["주소 대여 비용이 얼마나 들어요", "코워킹 비용이 얼마나 들어요", "주소지 대여 비용이 얼마나 드나요", "주소지 임대 해 주는 곳 있나요"]) assert.equal(matchService(said).id, "office", said);
+  });
+
   await rule("5) 찾는 말은 PROVIDER_QUERIES_MAX 까지 = 걸음당 검색 상한 · 지역이 들어가고 · 지역이 없으면 빈자리 없이", () => {
     assert.equal(PROVIDER_QUERIES_MAX, TALK_WEB_SEARCH_MAX_USES);
     for (const row of PRICED_SERVICES) {
