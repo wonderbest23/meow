@@ -3,6 +3,7 @@
  * 쉬운 말 · 짧게. 기술 말은 쓰지 않는다(data/talk/customer-words.json) — 다만 사장님이 톡톡 파트너센터에서 찾아 눌러야 하는 메뉴 이름(PARTNER_MENU)은
  * 그 화면에 적힌 그대로 둔다(우리 말이 아니라 네이버 화면의 이름이다 — scripts/rule-talktalk.test.ts 가 이 표만 빼고 본다).
  */
+import { withEunNeun } from "../josa";
 
 /** 톡톡 파트너센터 화면에 적힌 메뉴 이름 그대로(https://github.com/navertalk/chatbot-api) */
 export const PARTNER_MENU = {
@@ -23,8 +24,10 @@ export const REFUSAL_WORDS = ["ai빼", "ai없이", "ai말고", "ai거부", "ai�
 /** 손님에게 톡톡으로 가는 말 */
 export const TALK_CUSTOMER = {
   noticeTitle: "[AI 답 초안 안내]",
-  /** {name}: 가게 이름 */
-  noticeLead: "{name}은(는) 답을 빨리 드리려고 톡톡 메시지 글을 AI에 보내 답 초안을 먼저 써요. 답은 사장님이 확인하고 보내요.",
+  /** {name}: 가게 이름 + 은 · 는(받침에 맞춰 talkNoticeHead 가 붙인다 — '은(는)'처럼 둘 다 적지 않는다) */
+  noticeLead: "{name} 답을 빨리 드리려고 톡톡 메시지 글을 AI에 보내 답 초안을 먼저 써요. 답은 사장님이 확인하고 보내요.",
+  /** 가게 이름이 비었을 때 */
+  noticeNoName: "이 가게",
   noticeItems: "1. 보내는 글: 메시지 글(글 속 전화번호 · 메일 · 주소는 가려요. 일부 남을 수 있어요)",
   /** {to} {country} {contact} */
   noticeTo: "2. 받는 곳 · 나라: {to} · {country} ({contact})",
@@ -131,4 +134,10 @@ export type TalkRouteCode = keyof typeof TALK_ROUTE_MESSAGES;
 /** {이름} 자리 채우기 */
 export function fillTalk(template: string, values: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? values[key] : whole));
+}
+
+/** 안내의 머리 두 줄(제목 · 가게 이름 + 은/는) — 손님에게 가는 안내(notice.ts)와 확인 화면 자료(fixture.ts)가 같은 글을 쓴다 */
+export function talkNoticeHead(businessName: string): string {
+  const name = businessName.trim() || TALK_CUSTOMER.noticeNoName;
+  return [TALK_CUSTOMER.noticeTitle, fillTalk(TALK_CUSTOMER.noticeLead, { name: withEunNeun(name) })].join("\n");
 }

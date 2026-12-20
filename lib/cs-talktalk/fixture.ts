@@ -1,3 +1,4 @@
+import { talkNoticeHead } from "./copy";
 import type { TalkConnectionState, TalkThreadView } from "./server";
 
 /*
@@ -7,7 +8,8 @@ import type { TalkConnectionState, TalkThreadView } from "./server";
 export const TALK_FIXTURE_TITLE = "톡톡 문의 확인 | 오늘창업";
 const AT = "2026-12-20T03:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse(AT) + minutes * 60_000).toISOString();
-const NOTICE = "[AI 답 초안 안내]\n달빛 베이커리은(는) 답을 빨리 드리려고 톡톡 메시지 글을 AI에 보내 답 초안을 먼저 써요.";
+/** 손님에게 가는 안내의 머리 두 줄 — 안내와 같은 글(lib/cs-talktalk/copy.ts talkNoticeHead) */
+const NOTICE = talkNoticeHead("달빛 베이커리");
 const DRAFT = "안녕하세요, 달빛 베이커리입니다. 문의 주셔서 고맙습니다.\n주문 케이크는 3일 전까지 예약해 주시면 원하시는 날짜에 맞춰 준비해 드려요. 2호 크기 가격은 확인해서 바로 안내해 드릴게요.";
 
 const thread = (id: string, over: Partial<TalkThreadView["thread"]> = {}): TalkThreadView["thread"] => ({

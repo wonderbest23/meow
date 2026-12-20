@@ -436,7 +436,7 @@ async function main() {
     assert.equal((await w.draft("u_fail", true)).kind, "ready");
   });
 
-  await rule("7) 말 — 기술 말 없음(파트너센터 메뉴 이름만 그대로) · 안내에 28조의8 ② 다섯 가지 · 길에는 한국어를 직접 쓰지 않는다", () => {
+  await rule("7) 말 — 기술 말 없음(파트너센터 메뉴 이름만 그대로) · 안내에 28조의8 ② 다섯 가지 · 조사는 가게 이름 받침에 맞춤(은(는) 없음) · 길에는 한국어를 직접 쓰지 않는다", () => {
     const menu = Object.values(copy.PARTNER_MENU);
     const lines = [copy.TALK_CUSTOMER, copy.TALK_UI, copy.TALK_CONNECT, copy.TALK_ROUTE_MESSAGES].flatMap((table) => Object.entries(table));
     const banned = lines.flatMap(([name, value]) => { let text = String(value); for (const item of menu) text = text.split(item).join(""); const hit = CUSTOMER_BANNED.filter((word) => text.includes(word)); return hit.length ? [`${name}: ${hit.join(", ")}`] : []; });
@@ -446,6 +446,12 @@ async function main() {
     for (const [what, part] of [["받는 곳", anthropic.to], ["나라", anthropic.country], ["연락처", anthropic.contact], ["보관", defaultPlatformLegalSettings.overseasRetention], ["거부 방법", "AI 빼고"], ["보내는 항목", "메시지 글"], ["때 · 방법", "암호화"]] as const)
       assert.ok(NOTICE.includes(part), `안내에 ${what}`);
     assert.ok(NOTICE.length < 1000, "한 메시지");
+    // 조사는 가게 이름 받침에 맞춘다 — '달빛 베이커리은(는)'처럼 두 조사를 같이 적지 않는다(받침 없음 · 받침 있음 · 이름 없음). 확인 화면 자료도 같은 글에서 만든다
+    for (const [name, lead] of [["달빛 베이커리", "달빛 베이커리는 "], ["오늘 식당", "오늘 식당은 "], ["  ", "이 가게는 "]] as const)
+      assert.ok(talkNoticeText(name).split("\n")[1].startsWith(lead), `안내 첫 줄이 '${lead}'로 시작: ${talkNoticeText(name).split("\n")[1]}`);
+    const DOUBLE_JOSA = /\((?:은|는|이|가|을|를|과|와|으로|로|이에요|예요)\)/;
+    for (const [what, text] of [["안내", NOTICE], ["받침 있는 이름의 안내", talkNoticeText("오늘 식당")], ...Object.entries(copy.TALK_CUSTOMER), ...Object.entries(copy.TALK_UI), ["확인 화면 자료", read("lib/cs-talktalk/fixture.ts")]] as const)
+      assert.ok(!DOUBLE_JOSA.test(String(text)), `${what}에 두 조사 표기 ${String(text).match(DOUBLE_JOSA)?.[0]}`);
     for (const file of ["app/api/inbound/talktalk/[token]/route.ts", "app/api/projects/[projectId]/talktalk/route.ts", "app/api/projects/[projectId]/talktalk/threads/[threadId]/route.ts"])
       assert.ok(!/[가-힣]/.test(strip(read(file))), `${file} 에 한국어를 직접 쓰지 않는다(lib/cs-talktalk/copy.ts)`);
     for (const code of Object.keys(copy.TALK_ROUTE_MESSAGES)) assert.ok(/^[A-Z_]+$/.test(code));
