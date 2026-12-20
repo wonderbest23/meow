@@ -39,6 +39,7 @@ suites.push("domain-registrar");
 suites.push("lead-retention");
 suites.push("rule-inquiry-reply"); // 손님 문의 AI 답 초안(lib/cs-reply) — 가리기 · 민감 · 근거 · 초안 검사 · 흐름 · 한도 · 겹침 · 손님 쪽 길은 AI 코드 없음
 suites.push("rule-talktalk"); // 네이버 톡톡 문의 받기(lib/cs-talktalk) — 꺼짐 · 받는 길(나이 · 안내 · standby · 'AI 빼고' · 상담사 답) · 열쇠 봉인 · 남의 것 · 보내기 결과 · 초안 차례 · 말 · 가져오기 그래프 · 표
+suites.push("rule-inquiry-sensitive"); // 민감한 문의 판별(lib/cs-reply/sensitive.ts) — 적대 대조 2차 15건 · 몸 부위 · 장기 · 병 이름 틀 · 오타 · 띄어 쓴 글자 · 영어 · 반려동물 주어 · 장소로 쓴 기관 이름
 suites.push("rule-llm-thinking-room"); // 생각을 기본으로 하는 모델(Claude Haiku 5.5 포함)은 답 상한 위에 생각 몫 · effort — Haiku 4.x · Claude 3 만 빼고(lib/llm/complete.ts anthropicTakesEffort)
 suites.push("schema-readiness");
 suites.push("launch-scope");

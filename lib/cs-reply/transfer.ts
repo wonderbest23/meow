@@ -1,3 +1,4 @@
+import { withEunNeun } from "../josa";
 import { AI_TRANSFER_RECIPIENTS, defaultPlatformLegalSettings } from "../platform-legal/domain";
 import { CS_REPLY_BASIS, CS_REPLY_NOTICE_VERSION } from "./config";
 import { VISITOR_NOTICE } from "./copy";
@@ -26,7 +27,7 @@ export function replyTransferPolicyLines(businessName: string, basis: "notice" |
     : `문의 양식에서 '${VISITOR_NOTICE.optOut}'를 고르면 보내지 않습니다. 거부해도 문의 접수와 답변은 똑같습니다.`;
   return [
     "[문의 답변 초안 작성을 위한 처리 위탁과 국외 이전]",
-    `${who}은(는) 문의에 빨리 답하려고 홈페이지 제작 · 운영 서비스 ${defaultPlatformLegalSettings.serviceName}에 문의 접수와 답변 초안 작성을 맡기고, ${defaultPlatformLegalSettings.serviceName}은 답변 초안 작성을 아래 받는 자에게 다시 맡깁니다.`,
+    `${withEunNeun(who)} 문의에 빨리 답하려고 홈페이지 제작 · 운영 서비스 ${defaultPlatformLegalSettings.serviceName}에 문의 접수와 답변 초안 작성을 맡기고, ${withEunNeun(defaultPlatformLegalSettings.serviceName)} 답변 초안 작성을 아래 받는 자에게 다시 맡깁니다.`,
     "1. 이전 항목: 문의 내용(이름 · 연락처 칸은 보내지 않고, 글 속 전화번호 · 이메일 · 주소 같은 정보는 자동으로 가립니다. 일부가 남을 수 있습니다)과 홈페이지에 공개한 사업 정보",
     `2. 이전 국가 · 시기 · 방법: ${ANTHROPIC.country} / 사업자가 접수된 문의를 열 때 / 암호화된 통신망으로 전송`,
     `3. 이전받는 자: ${ANTHROPIC.to} (${ANTHROPIC.contact})`,

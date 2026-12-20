@@ -1,6 +1,6 @@
 import { CS_REPLY_LIMITS } from "./config";
 import { GATE_REASONS, MODEL_REASONS, type ReplyReason } from "./copy";
-import { MASK_TAGS, contactKeys, contactTokens, normalizeText } from "./mask";
+import { MASK_TAGS, contactTokens, foreignContacts, normalizeText } from "./mask";
 
 /*
  * 초안 검사 — AI 가 쓴 글을 사장님에게 보이기 전에 코드가 본다. 사장님이 읽고 보내지만, 바쁜 사장님이 그대로 누를 수 있다고 보고 막는다.
@@ -15,9 +15,10 @@ export type GateFail = "empty" | "not_korean" | "masked_tag" | "contact" | "shap
 export type ReplyDraft = { draft: string; need: "none" | "owner"; reasons: ReplyReason[]; unknown: string[] };
 export type GateResult = ({ ok: true } & ReplyDraft) | { ok: false; code: GateFail };
 
+/** 꾸밈 기호 · 태그를 지운다 — 태그는 영문 이름으로 여는 것만(<b> · </span> · <br/>). 꺾쇠 속 메일 · 글(<hello@dalbit.kr> · <공지> · <32,000원>)은 남긴다 */
 export function stripMarkup(text: string): string {
   return text
-    .replace(/<[^<>]{0,200}>/g, " ")
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]{0,200})?\/?>/g, " ")
     .replace(/\[([^\]\n]{1,80})\]\([^)\s]{1,300}\)/g, "$1")
     .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "")
     .replace(/\*\*|__|~~|`+/g, "")
@@ -89,9 +90,8 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   if (!draft) return { ok: false, code: "empty" };
   if (!/[가-힣]/.test(draft)) return { ok: false, code: "not_korean" };
   if (MASK_TAGS.some((tag) => draft.includes(tag))) return { ok: false, code: "masked_tag" };
-  // 근거에 없는 연락처(번호 · 주소 · 메일 · 아이디)는 한 글자도 내보내지 않는다 — 종류별 열쇠로 견준다(주소 속 숫자가 가게 번호와 같아도 주소는 주소)
-  const factKeys = new Set(contactKeys(context.facts));
-  if (contactKeys(draft).some((key) => !factKeys.has(key))) return { ok: false, code: "contact" };
+  // 근거에 없는 연락처(번호 · 주소 · 메일 · 아이디)는 한 글자도 내보내지 않는다 — 종류 · 쓰임(전화 · 계좌) · 플랫폼별 열쇠로 견준다(lib/cs-reply/mask.ts foreignContacts)
+  if (foreignContacts(draft, context.facts).length) return { ok: false, code: "contact" };
   draft = cutToLimit(draft, CS_REPLY_LIMITS.draftChars);
   if (draft.length < 10) return { ok: false, code: "shape" };
 
