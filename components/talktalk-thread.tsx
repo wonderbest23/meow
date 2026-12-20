@@ -152,6 +152,8 @@ export function TalkThread({ projectId, threadId, keyHref, onHandled, fixture }:
       const data = await talkRequest<{ view: TalkThreadView }>(base, "PUT", { text, edited: drafted === null || text.trim() !== drafted.trim(), sendId: sendId.current.id });
       setView(data.view);
       sendId.current = null;
+      // 방금 같은 글을 보내 이번 누름은 보내지 않았다 — '보냈어요'를 띄우지 않고 글 칸을 남긴다
+      if (data.view.notSent === "repeat") { setNote(TALK_UI.repeatNotSent); return; }
       // '보냈어요'는 보낸 줄이 보냄일 때만 — 갔는지 모르는 줄(보낸 뒤 기록이 끊긴 누름)이면 그 한 줄을 보이고 글은 그대로 둔다
       const mine = data.view.messages.filter((message) => message.dir === "out").at(-1);
       if (mine && mine.state !== "done") { setNote(TALK_UI.sendUnknown); return; }

@@ -63,7 +63,8 @@ export type TalkStore = {
   /** echo 로 확인된 우리 말 — 상태가 from 그대로이고 아직 맞춘 echo 가 없을 때만 보냄으로(consume: 이 echo 를 그 줄의 echo 로 친다). 바꿨으면 true */
   confirmEcho(messageId: string, threadId: string, from: MessageState, consume: boolean): Promise<boolean>;
   /** 확실히 안 간 답 — 아직 '보내는 중'일 때만 지운다(그 사이 echo 로 보냄이 확인됐으면 둔다) */
-  deleteSendingMessage(messageId: string, threadId: string): Promise<void>;
+  /** 보내는 중인 줄만 지운다 — 지웠으면 true(그 사이 echo 가 '보냄'으로 바꿨으면 false) */
+  deleteSendingMessage(messageId: string, threadId: string): Promise<boolean>;
   /** 보내기 자리 잡기 — 비었거나 지난 자리만(조건부 update, 하나만 잡힌다). 잡으면 true */
   claimSend(threadId: string, siteId: string, until: string, now: number): Promise<boolean>;
   /** 내가 잡은 자리(until 이 같을 때)만 푼다 */
@@ -175,8 +176,10 @@ export function memoryTalkStore(memory: Memory = emptyTalkMemory()): TalkStore &
       return true;
     },
     async deleteSendingMessage(messageId, threadId) {
-      const list = memory.messages.get(threadId);
-      if (list) memory.messages.set(threadId, list.filter((item) => !(item.id === messageId && item.state === "sending")));
+      const list = memory.messages.get(threadId) ?? [];
+      const kept = list.filter((item) => !(item.id === messageId && item.state === "sending"));
+      memory.messages.set(threadId, kept);
+      return kept.length < list.length;
     },
     async claimSend(threadId, siteId, until, now) {
       // 읽고 바꾸는 사이에 기다림이 없다 — 겹친 요청 중 하나만 잡는다(데이터베이스의 조건부 update 와 같은 뜻)
@@ -304,8 +307,9 @@ export function databaseTalkStore(db: SupabaseClient): TalkStore {
       return Boolean(data?.length);
     },
     async deleteSendingMessage(messageId, threadId) {
-      const { error } = await db.from("talktalk_messages").delete().eq("id", messageId).eq("thread_id", threadId).eq("state", "sending");
+      const { data, error } = await db.from("talktalk_messages").delete().eq("id", messageId).eq("thread_id", threadId).eq("state", "sending").select("id");
       if (error) fail();
+      return Boolean(data?.length);
     },
     async claimSend(threadId, siteId, until, now) {
       // 조건부 update — 자리가 비었거나 지났을 때만 바뀐다. 겹친 요청 중 하나만 줄을 돌려받는다

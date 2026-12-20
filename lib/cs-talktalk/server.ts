@@ -58,6 +58,11 @@ export type TalkThreadView = {
   messages: Array<{ id: string; dir: MessageDir; text: string; at: string; state: MessageState }>;
   reply: TalkReplyState;
   key: KeyState;
+  /**
+   * 이번 누름은 보내지 않았다 — 'repeat': 방금(보내기 자리 시간 안) 같은 글을 보냈고 그 뒤 손님 새 말이 없다(두 번 누름 막기).
+   * 화면은 '보냈어요'를 띄우지 않고 글 칸을 남긴 채 한 줄로 알린다. 같은 누름 번호의 다시 시도(실제로 보낸 누름)에는 없다
+   */
+  notSent?: "repeat";
 };
 
 export const iso = (now: number) => new Date(now).toISOString();
@@ -191,6 +196,8 @@ export function talkReplyStateOf(thread: TalkThread, messages: readonly TalkMess
   if (thread.age === "under14") return { kind: "skipped", why: "minor" };
   const round = roundOf(messages);
   if (!round.pending.length) return { kind: "none" };
+  // 나이를 모르면 AI 에 보내지 않는다 — 만 14세 이상(ok)일 때만(안내도 그때만 간다)
+  if (thread.age !== "ok") return { kind: "skipped", why: "before_notice" };
   // 마지막 손님 말이 상담사가 응대 중인 말(standby)이면 앞선 말로도 초안을 쓰지 않는다 — 상담사가 답하는 중이다(대조 10)
   if (thread.standby) return { kind: "skipped", why: "standby" };
   if (!round.last) return { kind: "skipped", why: pendingAfterNotice(thread, messages, round.pending) ? "no_message" : "before_notice" };
@@ -266,7 +273,7 @@ export async function sendTalkReply(projectId: string, ownerHash: string, thread
     // 갔는지 모름인 같은 글은 막지 않는다 — 사장님이 파트너센터에서 확인하고 새로 누른 것이다
     const repeat = before.some((message, index) => message.dir === "out" && message.state === "done" && message.text === text
       && Date.parse(message.createdAt) + TALKTALK_LIMITS.sendLeaseMs >= started && !before.slice(index + 1).some((later) => later.dir === "in"));
-    if (repeat) return finish(before, started);
+    if (repeat) return { ...(await finish(before, started)), notSent: "repeat" };
     // 보내기 전에 먼저 적는다 — 적지 못하면 보내지 않는다(손님에게 가지 않았으니 다시 해도 된다)
     const pending = await r.store.addMessage(thread.id, { dir: "out", text, aiOk: false, state: "sending", sendId: input.sendId ?? null }, started);
     const outcome = await r.send({ key, user: thread.user, text, notify: true });
@@ -281,10 +288,19 @@ export async function sendTalkReply(projectId: string, ownerHash: string, thread
           throw new Error("SEND_UNKNOWN");
         }
       } else {
-        await r.store.deleteSendingMessage(pending.id, thread.id).catch(() => null);
-        if (outcome.code === "key_invalid") { await r.store.updateConnection(connection.id, { keyState: "invalid" }, now); throw new Error("KEY_INVALID"); }
-        console.warn("[cs-talktalk]", JSON.stringify({ event: "send_failed", code: outcome.code }));
-        throw new Error("SEND_FAILED");
+        // 확실히 안 간 실패 — 보내는 중인 줄을 지운다. 그 사이 echo 가 '보냄'으로 바꿔 지우지 못했으면 손님에게 간 것이라 보낸 것으로 끝낸다
+        const deleted = await r.store.deleteSendingMessage(pending.id, thread.id).catch(() => false);
+        const settled = deleted ? null : (await r.store.listMessages(thread.id).catch(() => [])).find((message) => message.id === pending.id);
+        if (settled?.state !== "done") {
+          // 키가 틀림 — 보낼 때 쓴 키가 지금 키와 같을 때만 '다시 넣기'로 바꾼다(그 사이 사장님이 새 키를 넣었으면 덮지 않는다)
+          if (outcome.code === "key_invalid") {
+            const current = await r.store.connectionBySite(site.id).catch(() => null);
+            if (current && JSON.stringify(current.keySealed) === JSON.stringify(connection.keySealed)) await r.store.updateConnection(connection.id, { keyState: "invalid" }, now);
+            throw new Error("KEY_INVALID");
+          }
+          console.warn("[cs-talktalk]", JSON.stringify({ event: "send_failed", code: outcome.code }));
+          throw new Error("SEND_FAILED");
+        }
       }
     }
     // 보냈다 — 여기부터 기록이 실패해도 던지지 않는다(다시 누르면 손님에게 두 번 간다). 적지 못한 것은 이 응답의 대화로 채운다

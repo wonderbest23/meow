@@ -58,6 +58,10 @@ export const TALKTALK_LIMITS = {
   sendLeaseMs: 30_000,
   /** 손님 말이 하나도 없는 대화(대화창만 열었다 닫음)를 두는 날 */
   silentThreadDays: 30,
+  /** 홀로 쓴 거절('아니요' · '동의 안 합니다')을 보는 글 길이 — 이보다 긴 글은 다른 일을 말하는 글이다 */
+  refusalAloneChars: 25,
+  /** 홀로 쓴 거절을 안내의 대답으로 보는 시간 — 안내 뒤 첫 손님 말이거나 안내에서 이 시간 안 */
+  refusalAloneWindowMs: 5 * 60_000,
 } as const;
 
 /**
@@ -66,5 +70,3 @@ export const TALKTALK_LIMITS = {
  */
 export const TALKTALK_REFUSE_CODE = "oneulstart.ai-refuse.v1";
 
-/** 손님에게 보낸 안내 문구 판. 문구를 바꾸면 새 판을 앞에 더한다 */
-export const TALKTALK_NOTICE_VERSION = "2026-12-20";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, MessageCircle } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, MessageCircle } from "lucide-react";
 import { PARTNER_MENU, TALK_CONNECT, fillTalk } from "../lib/cs-talktalk/copy";
 import { talkCodeOf, talkLineOf, talkRequest } from "../lib/cs-talktalk/failure";
 import type { TalkConnectionState } from "../lib/cs-talktalk/server";
@@ -18,6 +18,7 @@ import styles from "./talktalk-connect.module.css";
 export function TalkTalkConnect({ projectId, fixture }: { projectId: string | null; fixture?: TalkConnectionState }) {
   const [state, setState] = useState<TalkConnectionState | null>(fixture ?? null);
   const [key, setKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState(false);
@@ -79,7 +80,8 @@ export function TalkTalkConnect({ projectId, fixture }: { projectId: string | nu
       <li>
         <span>{fillTalk(TALK_CONNECT.step3, PARTNER_MENU)}</span>
         <form className={styles.keyRow} onSubmit={(event) => { event.preventDefault(); void run("PUT", { key }, TALK_CONNECT.keySaved); }}>
-          <input className={styles.key} value={key} onChange={(event) => setKey(event.target.value)} placeholder={TALK_CONNECT.keyPlaceholder} aria-label={TALK_CONNECT.keyLabel} autoComplete="off" spellCheck={false} data-talk-key-input="" />
+          <input className={styles.key} type={showKey ? "text" : "password"} value={key} onChange={(event) => setKey(event.target.value)} placeholder={TALK_CONNECT.keyPlaceholder} aria-label={TALK_CONNECT.keyLabel} autoComplete="off" spellCheck={false} data-talk-key-input="" />
+          <button type="button" className={styles.eye} onClick={() => setShowKey((shown) => !shown)} aria-label={showKey ? TALK_CONNECT.hideKey : TALK_CONNECT.showKey} aria-pressed={showKey} data-talk-key-show="">{showKey ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}</button>
           <button type="submit" className={styles.secondary} disabled={busy || !key.trim()} data-talk-key-save="">{TALK_CONNECT.saveKey}</button>
         </form>
         {state.key === "ok" ? <p className={styles.ok} data-talk-key="ok"><Check size={14} aria-hidden />{TALK_CONNECT.keySaved}</p> : <p className={styles.warn} data-talk-key={state.key}>{state.key === "invalid" ? TALK_CONNECT.keyInvalid : TALK_CONNECT.keyNeeded}</p>}

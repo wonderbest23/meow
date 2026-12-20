@@ -16,6 +16,8 @@
 .urlRow, .keyRow { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .url, .key { flex: 1 1 180px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-hair, #d8dce6); border-radius: 10px; background: var(--app-surface, #fff); color: var(--app-text, #191f28); font: inherit; font-size: .875rem; }
 .url { color: var(--app-body, #4e5968); text-overflow: ellipsis; }
+.eye { flex: 0 0 44px; width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ui-hair, #d8dce6); border-radius: 10px; background: var(--app-surface, #fff); color: var(--app-muted, #6b7684); cursor: pointer; }
+.eye:focus-visible { outline: 0; border-color: var(--app-primary, #3272db); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary, #3272db) 14%, transparent); }
 .url:focus, .key:focus { outline: 0; border-color: var(--app-primary, #3272db); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary, #3272db) 14%, transparent); }
 .primary, .secondary, .text { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border-radius: 10px; font: inherit; font-size: .875rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .primary { justify-self: start; border: 0; background: var(--app-primary, #3272db); color: var(--app-on-primary, #fff); }

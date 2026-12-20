@@ -76,61 +76,236 @@ export function readTalkEvent(body: unknown): TalkEvent {
 }
 
 /*
- * 'AI 빼고' 같은 거절인지 — 낱말 표는 copy.ts REFUSAL_WORDS(문법은 그 표에서만 만든다 — 사업마다 낱말을 덧붙이지 않는다).
- *   ① AI 말 → (같은 마디 안에서) 조사 · 짧은 말 0~5개 → 거절 술어
- *   ② 안내를 보낸 대화에서만: 첫 마디가 홀로 쓴 거절('동의하지 않습니다')
- *   ③ 사람 말 → 조사 → '직접' → 사람을 찾는 술어('사람이 답해 주세요')
- *   술어 뒤 — 같은 낱말이 물음 · 조건으로 끝나거나('안 쓰나요?' · '안 하면' · '없이도') 두 번 부정이면('싫지 않' · '빼지 마' · '거부 안 해요') 거절이 아니다.
- *   '없이' 바로 뒤 기간 · 숫자('없이 3일째')도 거절이 아니다.
- *   영문 낱말은 앞뒤가 영문자가 아닐 때만(Thai · Chai · Dubai · said 는 아니다) · 한 글자 한국어 말(봇)은 앞이 한글이 아닐 때만(로봇 아님).
- *   마디는 빈칸 · 따옴표로만 이어진다 — 쉼표 · 마침표 · 다른 낱말이 끼면 다른 마디다('AI로 만든 사진 말고'는 거절이 아니다).
+ * 'AI 빼고' 같은 거절인지 — '닻 + 신호'(낱말 표는 copy.ts REFUSAL_WORDS 한 곳 · 읽는 법만 여기).
+ *   ① AI 말(닻) 뒤 같은 마디에 거절 신호 — 신호는 어간만 보고 뒤(어미 · 띄어쓰기 · 합니다체 · 지 않 · 았으면 · 겠)는 무엇이든 받는다.
+ *   ② 안내 바로 뒤 손님 말만: 짧은 글의 첫 마디가 홀로 쓴 거절.
+ *   ③ 사람을 기계와 견주어 찾는 말 · ④ 'AI(기계) 말고 · 대신 사람'.
+ *   거절이 아닌 꼴은 신호마다 그 뒤를 본다(signalHolds) — 표에 활용꼴을 적지 않는다.
  */
+const W = REFUSAL_WORDS;
 const escapeWord = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*");
-/** 이름 낱말(AI 말 · 사람 말) — 영문은 앞뒤가 영문자가 아닐 때만, 한 글자 한국어는 앞이 한글이 아닐 때만 */
+const byLength = (words: readonly string[]) => [...words].sort((a, b) => b.length - a.length);
+const anyOf = (words: readonly string[]) => byLength(words).map(escapeWord).join("|");
+/** 이름 낱말 — 영문은 앞뒤가 영문자가 아닐 때만, 한 글자 한국어는 앞이 한글이 아닐 때만 */
 const nameOf = (word: string) => {
   const body = escapeWord(word);
   if (/^[a-z]+$/.test(word)) return `(?<![a-z])${body}(?![a-z])`;
   if (/^[가-힣]$/.test(word)) return `(?<![가-힣])${body}`;
   return body;
 };
-const byLength = (words: readonly string[]) => [...words].sort((a, b) => b.length - a.length);
-const anyOf = (words: readonly string[]) => byLength(words).map(escapeWord).join("|");
 const anyName = (words: readonly string[]) => byLength(words).map(nameOf).join("|");
-const GAP = "[\\s'\"‘’“”\\[\\]]*";
-const AI_WORD = `(?:(?<![a-z])a\\s?\\.?\\s?i\\.?(?![a-z])|${anyName(REFUSAL_WORDS.ai)})`;
-const PARTICLE = `(?:${anyOf(REFUSAL_WORDS.particles)})`;
-const BETWEEN = `(?:${GAP}(?:(?:${anyOf(REFUSAL_WORDS.fillers)})${PARTICLE}?|${PARTICLE})){0,5}`;
-/** 술어 뒤 — 같은 낱말의 끝이 물음 · 조건이거나 두 번 부정이면 거절이 아니다 */
-const WORD_TAIL = "[^\\s.,!?~]*?";
-const NOT_ASKING = [
-  "(?![^\\s.,!~]*\\?)",
-  `(?!${WORD_TAIL}(?:나요|나|까요|까|니|냐|는지|던가)(?=[\\s.,!?~ㅎㅋㅠㅜ]|$))`,
-  // 조건 '…면' · '…도'는 거절이 아니다 — 다만 바람('…면 해요 · 좋겠어요', '…도 돼요')은 거절이다
-  `(?!${WORD_TAIL}면(?=[\\s.,!?~ㅎㅋㅠㅜ]|$)(?!\\s*(?:해요|해\\s*주|합니다|좋겠|싶)))`,
-  `(?!${WORD_TAIL}도(?=[\\s.,!?~ㅎㅋㅠㅜ]|$)(?!\\s*(?:돼|괜찮|됩)[^\\s?]*(?=[\\s.!~]|$)))`,
-  `(?![^\\s.,!?~]*(?:지[는도만]?|진)\\s*(?:않|안|마|말|못))`,
-  // 바로 다음 낱말이 부정이면 거절을 부정한 것이다('AI는 거부 안 해요')
-  `(?![^\\s.,!?~]*\\s+(?:안\\s*(?:해|하|함|할|합)|하지\\s*않|않))`,
-].join("");
-const PREDICATE = REFUSAL_WORDS.predicates.map((word) => (word === "없이"
-  ? `없이(?!\\s*(?:[0-9０-９]|${anyOf(REFUSAL_WORDS.notAfterWithout)}))`
-  : /^[a-z]+$/.test(word) ? `(?<![a-z])${escapeWord(word)}(?![a-z0-9])` : escapeWord(word))).sort((a, b) => b.length - a.length).join("|");
-const WITH_AI = `${AI_WORD}${BETWEEN}${GAP}(?:${PREDICATE})${NOT_ASKING}`;
-const PEOPLE = `(?<![가-힣])(?:${anyName(REFUSAL_WORDS.people)})${PARTICLE}?${GAP}(?:직접${GAP})?(?:${anyOf(REFUSAL_WORDS.peopleAsk)})${NOT_ASKING}`;
-const INSTEAD = `(?:${anyOf(REFUSAL_WORDS.insteadOf)})${GAP}(?:${anyOf(REFUSAL_WORDS.insteadPeople)})${NOT_ASKING}`;
-const BEFORE = `(?:${anyName(REFUSAL_WORDS.before)})${GAP}${AI_WORD}${NOT_ASKING}`;
-const REFUSAL = new RegExp(`${WITH_AI}|${PEOPLE}|${INSTEAD}|${BEFORE}`, "u");
-/** 안내 뒤 첫 마디 — 홀로 쓴 거절(앞에 '아니요 · 저는'은 와도 된다) */
-const ALONE = new RegExp(`^${GAP}(?:(?:${anyOf(REFUSAL_WORDS.aloneLead)})[\\s,.!~]*)*(?:${anyOf(REFUSAL_WORDS.alone)})${NOT_ASKING}`, "u");
+/** 한 낱말짜리 표 말(영문 · 한 글자) — 낱말 첫머리에서만(앞이 빈칸 · 처음 · 짧은 말 + 조사) */
+const PARTICLE = `(?:${anyOf(W.particles)})`;
+const FILLER = `(?:${anyOf(W.fillers)})`;
+const START = "(?<=^|\\s)";
+const START_FILLED = `(?<=(?:^|\\s)(?:${FILLER}${PARTICLE}?)?)`;
+const signalSource = (word: string): string => {
+  if (word === "안") return `${START_FILLED}안(?!${anyOf(W.notAfterAn)})`;
+  if (word === "못") return `${START_FILLED}못(?![생난])`;
+  if (/^[a-z]+$/.test(word)) return `(?<![a-z])${escapeWord(word)}(?![a-z0-9])`;
+  if (word === "꺼" || word === "끄" || word === "노" || word === "노노") return `${START}${word}`;
+  return escapeWord(word);
+};
+type SignalKind = keyof typeof W.signals;
+const SIGNAL_KINDS = Object.keys(W.signals) as SignalKind[];
+const SIGNAL = Object.fromEntries(SIGNAL_KINDS.map((kind) => [kind, new RegExp(byLength(W.signals[kind]).map(signalSource).join("|"), "gu")])) as Record<SignalKind, RegExp>;
+const AI_ANCHOR = new RegExp(`${anyName(W.ai)}|(?<![a-z])ai(?![a-z])`, "gu");
+const MACHINE_ANCHOR = new RegExp(`(?<![가-힣])(?:${anyOf(W.machine)})`, "gu");
+const ASCII_AI = /(?<![a-z])a\s?\.?\s?i\.?(?![a-z])/g;
+const DERIVATIVE = new RegExp(`^(?:${anyOf(W.derivatives)})`, "u");
+const REQUEST = new RegExp(anyOf(W.requestAsk), "u");
+const QUESTION_END = /(?:나요|나|까요|까|니|냐|는지|던가|[인는은]가요|[인는은]가)$/u;
+const STRIP_END = /[.!?~,ㅎㅋㅠㅜ]+$/u;
+const PERSON = new RegExp(`^(?:${anyOf([...W.people.human, ...W.people.agent, ...W.people.owner])})`, "u");
+const END_TAIL = new RegExp(`^(?:${PARTICLE}?요?|${anyOf(W.endTail)})$`, "u");
+const NOT_TERMINAL = new Set<string>(W.notTerminal);
+const COUNT_AFTER = new RegExp(`^[가-힣]*\\s*(?:[0-9０-９]+\\s*(?:${anyOf(W.countUnits)})|${anyOf(W.notAfterWithout)})`, "u");
+const NOMINAL = new RegExp(`^(?:${anyOf(W.nominalizers)})(?![가-힣])|^(?:${anyOf(W.nominalizers)})(?:${PARTICLE}|이에요|예요|입니다|이요|요|로|으로)`, "u");
+const EVENT = new RegExp(`^(?:${anyOf(W.eventVerbs)})`, "u");
+const VERB_CUT = anyOf([...W.signals.verb, ...W.signals.cut]);
+/** 두 번 부정 — '싫지 않' · '빼지 마' · '거부 안 해요' · '거절 못 해요'는 거절을 부정한 말이라 신호에서 지운다 */
+const DOUBLE_NEGATION = [
+  new RegExp(`(?:${VERB_CUT})[^\\s]*?(?:지[는도만]?|진)\\s*(?:않|안|마|말|못)[^\\s]*`, "gu"),
+  new RegExp(`${START}(?:${VERB_CUT})${PARTICLE}?\\s+(?:안\\s*(?:해|하|함|할|합)|하지\\s*않|않|못\\s*(?:해|하))[^\\s]*`, "gu"),
+];
 
-/** afterNotice: 이 대화에 안내를 보냈나 — 홀로 쓴 거절('동의하지 않습니다')은 안내에 대한 대답일 때만 거절이다 */
+const hasBatchimN = (syllable: string) => { const code = syllable.charCodeAt(0) - 0xac00; return code >= 0 && code < 11172 && code % 28 === 4; };
+const stripEnd = (word: string) => word.replace(STRIP_END, "");
+const isQuestion = (word: string) => word.includes("?") || QUESTION_END.test(stripEnd(word));
+/** 마디를 끝내는 낱말 — 맺음말(…요 · …다 · …까 · …ㄹ게) · 물음 · 마침표 */
+function isTerminal(word: string): boolean {
+  if (/[.!?,]$/.test(word)) return true;
+  const core = stripEnd(word);
+  if (core.length < 2 || NOT_TERMINAL.has(core)) return false;
+  if (/(?:요|다|죠|까|니|냐|래|네|함|음|됨|임)$/u.test(core) || QUESTION_END.test(core)) return true;
+  return core.endsWith("게") && (core.charCodeAt(core.length - 2) - 0xac00) % 28 === 8;
+}
+const endOnly = (text: string) => text.replace(/[.!?~,ㅎㅋㅠㅜ]/gu, " ").split(" ").filter(Boolean).every((word) => END_TAIL.test(word));
+
+function refusalText(text: string): string {
+  const clean = [...normalizeText(text).toLowerCase()].map((char) => W.lookalike[char] ?? char).join("");
+  return clean.replace(ASCII_AI, "ai").replace(/[\r\n\t]+/g, " ").replace(/['"‘’“”[\]「」『』]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** 닻 뒤 마디 — 닻 낱말의 나머지 + 첫 맺음말까지(닻에 붙은 조사 · '요'만으로는 끝나지 않는다). 닻에 붙은 조사는 띄어 낸다 */
+function scopeAfter(rest: string): string {
+  const words = rest.split(" ");
+  const first = new RegExp(`^${PARTICLE}$`, "u").test(words[0]) ? words[0] : words[0].replace(new RegExp(`^(${PARTICLE})(?=[가-힣])`, "u"), "$1 ");
+  const out = [first];
+  const firstCore = stripEnd(first.split(" ").at(-1) ?? "");
+  const onlyParticle = END_TAIL.test(stripEnd(first).replace(/\s/g, "")) || !firstCore;
+  if (!onlyParticle && isTerminal(first)) return first;
+  for (const word of words.slice(1)) {
+    out.push(word);
+    if (isTerminal(word)) break;
+  }
+  return out.join(" ");
+}
+
+/** 글이 묻는 말인가 — 물음 꼴이거나 묻는 낱말(askWords) */
+const ASK = new RegExp(anyOf(W.askWords), "u");
+const sentenceAround = (text: string, at: number) => {
+  const before = text.slice(0, at);
+  const from = Math.max(before.lastIndexOf(". "), before.lastIndexOf("! "), before.lastIndexOf("? ")) + 1;
+  const after = text.slice(at).search(/[.!?](?:\s|$)/);
+  return text.slice(from, after < 0 ? text.length : at + after + 1);
+};
+const asks = (sentence: string) => sentence.includes("?") || ASK.test(sentence) || sentence.split(" ").some((word) => QUESTION_END.test(stripEnd(word)));
+const TOPIC = new RegExp(`^의?\\s*(?:${anyOf(W.topicNouns)})`, "u");
+const BEFORE = new RegExp(`(?:^|\\s)(?:${anyName(W.before)})\\s*$`, "u");
+
+/** 신호 하나가 거절로 서는가 — 신호 뒤(낱말 끝 · 다음 낱말 · 마디 끝)를 본다 */
+function signalHolds(scope: string, index: number, matched: string, kind: SignalKind): boolean {
+  const from = scope.slice(index);
+  if (DERIVATIVE.test(from)) return false;
+  const end = index + matched.length;
+  const tokenStart = scope.lastIndexOf(" ", end - 1) + 1;
+  const tokenEndRaw = scope.indexOf(" ", end);
+  const tokenEnd = tokenEndRaw < 0 ? scope.length : tokenEndRaw;
+  const token = scope.slice(tokenStart, tokenEnd);
+  const afterToken = scope.slice(tokenEnd).trim();
+  const tokenRest = scope.slice(end, tokenEnd);
+  if (kind === "end") return /^요?[.!?~ㅠㅜㅎ]*$/u.test(tokenRest) && endOnly(afterToken);
+  if (kind === "instead") {
+    // 닻과 '말고' 사이에는 짧은 말 · 조사만 — 'AI로 만든 사진 말고'는 AI 를 바꾸는 말이 아니다
+    const between = scope.slice(0, index).split(" ").filter(Boolean);
+    if (!between.every((word) => new RegExp(`^(?:${FILLER})?${PARTICLE}?$`, "u").test(word))) return false;
+    if (/^요?[.!~ㅠㅜㅎ]*$/u.test(tokenRest) && (!afterToken || endOnly(afterToken))) return true;
+    return tokenRest === "" && PERSON.test(afterToken);
+  }
+  // 부탁하는 물음('빼 주실 수 있나요?' · '빼줄래요?')은 물음이라도 거절이다
+  if (REQUEST.test(from)) return true;
+  const standalone = kind === "neg" && (token === "안" || token === "못");
+  const head = standalone ? afterToken.split(" ")[0] ?? "" : token;
+  const afterHead = standalone ? afterToken.split(" ").slice(1).join(" ") : afterToken;
+  const core = stripEnd(head);
+  if (!core) return true;
+  if (isQuestion(head)) return false;
+  // 조건 '…면'(다만 '…면 좋겠어요 · 해요'는 바람) · 양보 '…도'(다만 '…도 돼요'는 바람)
+  if (core.endsWith("면") && !/^(?:해요|해\s*주|합니다|좋겠|싶|해야)/u.test(afterHead)) return false;
+  if (core.endsWith("도") && !/^(?:돼|괜찮|됩)[^\s?]*(?=\s|[.!~]|$)/u.test(afterHead)) return false;
+  // 꾸밈꼴 + 이름씨('안 쓰는 세탁기' · '제외한 상품' · '필요 없는 모델')
+  const stemOnly = core === matched.trim() || core === matched.replace(/\s/g, "");
+  const next = afterHead.split(" ")[0] ?? "";
+  if (!stemOnly && next && (hasBatchimN(core.at(-1) ?? "") || core.endsWith("던")) && !/[면만든]$/u.test(core) && !NOMINAL.test(next)) return false;
+  // '안 · 못' 뒤 지난 일('답 안 왔어요')
+  if ((matched === "안" || matched === "못") && EVENT.test(standalone ? core : scope.slice(end).trim())) return false;
+  // 숫자 · 기간('제외하고 4명' · '없이 3일째')
+  if ((kind === "cut" || matched.startsWith("없이")) && COUNT_AFTER.test(scope.slice(end))) return false;
+  // 마디 끝이 물음이면 묻는 말이다 — 빼는 말('AI 빼고 다른 수업은 뭐가 있어요?')은 안전한 쪽으로 거절
+  if (kind !== "cut") {
+    const last = scope.split(" ").filter(Boolean).at(-1) ?? "";
+    if (isQuestion(last)) return false;
+  }
+  return true;
+}
+
+function anchoredRefusal(text: string): boolean {
+  for (const anchor of text.matchAll(AI_ANCHOR)) {
+    const at = anchor.index ?? 0;
+    const rest = text.slice(at + anchor[0].length);
+    const sentence = sentenceAround(text, at);
+    // 닻이 물건 · 주제 말을 꾸미고 그 글이 그것을 묻는다('AI 스피커 말고 다른 거 있나요')
+    if (TOPIC.test(rest.trimStart()) && asks(sentence)) continue;
+    // 'no AI' · '노 AI요' — AI 뒤가 끝일 때만('노 AI 스피커'는 아니다)
+    if (BEFORE.test(text.slice(0, at)) && endOnly(rest.split(/[.!?]/u)[0] ?? "")) return true;
+    let scope = scopeAfter(rest);
+    for (const pattern of DOUBLE_NEGATION) scope = scope.replace(pattern, "∅");
+    for (const kind of SIGNAL_KINDS) {
+      for (const match of scope.matchAll(SIGNAL[kind])) if (signalHolds(scope, match.index ?? 0, match[0], kind)) return true;
+    }
+  }
+  // ④ 기계 말은 '말고 · 대신 사람'에서만
+  for (const anchor of text.matchAll(MACHINE_ANCHOR)) {
+    const scope = scopeAfter(text.slice((anchor.index ?? 0) + anchor[0].length));
+    for (const match of scope.matchAll(SIGNAL.instead)) {
+      const index = match.index ?? 0;
+      const tokenEnd = scope.indexOf(" ", index);
+      if (tokenEnd > 0 && scope.slice(index + match[0].length, tokenEnd) === "" && PERSON.test(scope.slice(tokenEnd + 1))
+        && scope.slice(0, index).split(" ").filter(Boolean).every((word) => new RegExp(`^(?:${FILLER})?${PARTICLE}?$`, "u").test(word))) return true;
+    }
+  }
+  return false;
+}
+
+/** ③ 사람을 기계와 견주어 찾는 말 */
+const P = W.people;
+const REPLY = `(?:${anyOf(P.reply)})(?:을|를)?\\s*`;
+const WISH = `(?:${anyOf(P.wish)})`;
+const SENTENCE_END = "(?=[\\s~ㅠㅜㅎ]*(?:[.!]|$))";
+const PEOPLE = [
+  new RegExp(`(?<![가-힣])(?:${anyOf(P.human)})(?:이랑|하고|한테|으로|께서|이|과|와|랑|로)\\s*(?:직접\\s*)?${REPLY}${WISH}`, "u"),
+  new RegExp(`직접\\s*${REPLY}${WISH}`, "u"),
+  new RegExp(`(?<![가-힣])(?:${anyOf(P.agent)})님?(?:이랑|하고|한테|으로|을|를|랑|로|와|과)?\\s*(?:${anyOf([...P.connect, ...P.reply])})(?:을|를)?\\s*(?:${WISH}|요?${SENTENCE_END})`, "u"),
+  new RegExp(`(?<![가-힣])(?:${anyOf(P.owner)})(?:분|님)?(?:이랑|하고|한테|으로|을|를|랑|로|와|과)?\\s*(?:${anyOf(P.connect)})(?:을|를)?\\s*${WISH}`, "u"),
+];
+function peopleRefusal(text: string): boolean {
+  return PEOPLE.some((pattern) => {
+    const match = pattern.exec(text);
+    if (!match) return false;
+    const after = text.slice((match.index ?? 0) + match[0].length);
+    const clause = after.split(/(?<=[.!?])\s/u)[0] ?? "";
+    const last = (match[0] + clause).trim().split(" ").at(-1) ?? "";
+    return REQUEST.test(match[0] + clause) || !isQuestion(last);
+  });
+}
+
+/** ② 안내 바로 뒤 홀로 쓴 거절 — 첫 마디의 낱말이 모두 표(lead · object · helper · signal)에 들고 거절 신호가 있다 */
+const A = W.alone;
+const ALONE_WORD = new RegExp(`^(?:(?:${anyOf([...A.lead, ...A.object])})${PARTICLE}?$|(?:${anyOf(A.object)})?(?:${anyOf([...A.signal, ...A.helper])}))`, "u");
+const ALONE_EXACT_END = /^(?:no+|x|노+)요?$/u;
+const ALONE_SIGNAL = new RegExp(A.signal.map((word) => {
+  if ((A.word as readonly string[]).includes(word)) return `(?:^|\\s)${escapeWord(word)}+요?(?=$|\\s|[.!~])`;
+  if (word === "안") return `(?:^|\\s|${anyOf(A.object)})안(?!${anyOf(W.notAfterAn)})`;
+  if ((A.first as readonly string[]).includes(word)) return `(?:^|\\s|${anyOf(A.object)})${escapeWord(word)}`;
+  return escapeWord(word);
+}).join("|"), "u");
+function aloneRefusal(text: string): boolean {
+  if (text.length > TALKTALK_LIMITS.refusalAloneChars) return false;
+  const clause: string[] = [];
+  for (const word of text.split(" ").filter(Boolean)) { clause.push(word); if (isTerminal(word)) break; }
+  if (!clause.length || isQuestion(clause.at(-1)!)) return false;
+  const ok = clause.every((word) => {
+    const core = stripEnd(word).replace(/^[.!?,~]+/u, "");
+    if (!core) return true;
+    if (DERIVATIVE.test(core) || new RegExp(`^안(?:${anyOf(W.notAfterAn)})`, "u").test(core)) return false;
+    return ALONE_EXACT_END.test(core) || ALONE_WORD.test(core);
+  });
+  return ok && ALONE_SIGNAL.test(clause.join(" "));
+}
+
+/**
+ * afterNotice: 이 말이 안내 바로 뒤 손님 말인가(안내 뒤 첫 말 · 몇 분 안 — decideTalkEvent 가 정한다).
+ * 홀로 쓴 거절('아니요' · '동의 안 합니다')은 그때만 거절이다. 안내 전 · 대화 첫 말에는 보지 않는다.
+ */
 export function isRefusal(text: string, options: { afterNotice?: boolean } = {}): boolean {
-  const clean = normalizeText(text).toLowerCase();
-  return REFUSAL.test(clean) || (options.afterNotice === true && ALONE.test(clean));
+  const clean = refusalText(text);
+  if (!clean) return false;
+  return anchoredRefusal(clean) || peopleRefusal(clean) || (options.afterNotice === true && aloneRefusal(clean));
 }
 
 /** standby: 그 대화의 마지막 손님 말(또는 open)이 standby 였나 — 상담사가 응대 중 */
-export type ThreadFacts = { noticeAt: string | null; age: Age; aiChoice: AiChoice; standby: boolean };
+export type ThreadFacts = { noticeAt: string | null; age: Age; aiChoice: AiChoice; standby: boolean; /** 마지막 손님 말 때 — 안내 바로 뒤 말인지 본다 */ lastInAt?: string | null };
 /** 받는 길이 조건 없이 고치는 칸 — 안내 보낸 때 · 거절은 claim(조건부 update)으로만 바꾼다 */
 export type InboundPatch = Partial<{ age: Age; lastInAt: string; lastText: string; lastOutAt: string; answeredAt: string | null; standby: boolean }>;
 export type MessageState = "done" | "sending" | "unknown";
@@ -183,7 +358,10 @@ export function decideTalkEvent(
   if (event.kind === "send") {
     const base: InboundPatch = { lastInAt: now, lastText: event.text, answeredAt: null, standby: event.standby };
     const noticed = Boolean(thread?.noticeAt);
-    if (event.refuseButton || (event.plain && isRefusal(event.text, { afterNotice: noticed }))) {
+    // 안내 바로 뒤 손님 말 — 안내 뒤 첫 말이거나 안내에서 몇 분 안(홀로 쓴 '아니요' · '동의 안 합니다'는 이때만 안내의 대답이다)
+    const noticeAt = thread?.noticeAt ? Date.parse(thread.noticeAt) : NaN;
+    const justAfterNotice = noticed && (!thread?.lastInAt || Date.parse(thread.lastInAt) < noticeAt || Date.parse(now) - noticeAt <= TALKTALK_LIMITS.refusalAloneWindowMs);
+    if (event.refuseButton || (event.plain && isRefusal(event.text, { afterNotice: justAfterNotice }))) {
       // 확인 한 줄은 대화마다 한 번(거절을 처음 잡은 쪽만) · 안내를 보낸 대화에서만 · 상담사가 응대 중(standby)이면 보내지 않는다
       const ack = noticed && !event.standby;
       return {
@@ -192,8 +370,9 @@ export function decideTalkEvent(
         claimed: ack ? { messages: [{ dir: "auto", text: TALK_CUSTOMER.refusedAck, aiOk: false }], reply: { text: TALK_CUSTOMER.refusedAck, refuseButton: false } } : undefined,
       };
     }
-    // 안내를 본 뒤에 손님이 쓴 글만 AI 에 갈 수 있다 — 상담사가 응대 중인 말(standby)은 적기만(나이 · 거절 · 홈페이지 스위치는 초안을 쓸 때 대화 줄에서 다시 본다)
-    return { ensureThread: true, thread: base, messages: [{ dir: "in", text: event.text, aiOk: event.plain && !event.standby && noticed }] };
+    // 안내를 본 뒤에 손님이 쓴 글만 AI 에 갈 수 있다 — 상담사가 응대 중인 말(standby)은 적기만(나이 · 거절 · 홈페이지 스위치는 초안을 쓸 때 대화 줄에서 다시 본다).
+    // 나이는 받은 때의 나이로 — 만 14세 미만일 때(또는 나이를 모를 때) 온 말은 뒤에 나이가 바뀌어도 AI 에 가지 않는다
+    return { ensureThread: true, thread: base, messages: [{ dir: "in", text: event.text, aiOk: event.plain && !event.standby && noticed && thread?.age === "ok" }] };
   }
 
   // echo — 다시 보내지 않는다. 우리가 보낸 말이면 그 줄이 보내졌다는 표시로만

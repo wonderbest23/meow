@@ -89,7 +89,7 @@ export async function handleTalkInbound(token: string, body: unknown, deps: Inbo
   const recentOut = recent.flatMap((message, index) => (message.dir === "out" || message.dir === "notice" || message.dir === "auto"
     ? [{ id: message.id, text: message.text, at: message.createdAt, state: message.state, echoed: message.echoed, inAfter: recent.slice(index + 1).some((later) => later.dir === "in") }]
     : []));
-  const decision = decideTalkEvent(event, existing ? { noticeAt: existing.noticeAt, age: existing.age, aiChoice: existing.aiChoice, standby: existing.standby } : null, { aiOn, now: iso(now), notice, recentOut });
+  const decision = decideTalkEvent(event, existing ? { noticeAt: existing.noticeAt, age: existing.age, aiChoice: existing.aiChoice, standby: existing.standby, lastInAt: existing.lastInAt } : null, { aiOn, now: iso(now), notice, recentOut });
   if (decision.confirm && existing) {
     const { id, from, consume, answered } = decision.confirm;
     // 갔는지 모름이던 답이 보냄이 됐다 — 그 뒤 손님 말이 없으면 대화도 답한 것으로(목록의 '답할 문의'에서 빠진다)
@@ -99,9 +99,18 @@ export async function handleTalkInbound(token: string, body: unknown, deps: Inbo
   const thread = existing ?? await store.ensureThread(connection.id, connection.siteId, event.user, now);
   // 순서: ① 잡기(안내 · 거절 — 조건부라 하나만) ② 대화 줄(받은 때 · 마지막 글 — 말 적기가 실패해도 목록에 뜬다) ③ 말 ④ 잡은 쪽만 안내 · 확인
   const won = decision.claim === "notice" ? await store.claimNotice(thread.id, now) : decision.claim === "refuse" ? await store.claimRefusal(thread.id, now) : false;
-  if (decision.thread) await store.patchInbound(thread.id, decision.thread, now);
-  for (const message of decision.messages) await store.addMessage(thread.id, message, now);
   const claimed = won ? decision.claimed : undefined;
-  for (const message of claimed?.messages ?? []) await store.addMessage(thread.id, message, now);
-  return { status: 200, body: claimed ? syncReplyBody(claimed.reply.text, claimed.reply.refuseButton ? [REFUSE_BUTTON] : []) : null };
+  const reply = claimed ? syncReplyBody(claimed.reply.text, claimed.reply.refuseButton ? [REFUSE_BUTTON] : []) : null;
+  try {
+    if (decision.thread) await store.patchInbound(thread.id, decision.thread, now);
+    for (const message of decision.messages) await store.addMessage(thread.id, message, now);
+    for (const message of claimed?.messages ?? []) await store.addMessage(thread.id, message, now);
+  } catch (error) {
+    // 안내 · 확인을 잡은 뒤 적기가 실패해도 그 몸은 돌려준다 — 몸이 곧 손님에게 가는 안내다(잡아 둔 '안내 보냄'이 거짓이 되지 않게).
+    // 잡지 않은 일은 예전처럼 던진다(받는 길이 200 · 빈 몸으로 답한다)
+    if (!reply) throw error;
+    const code = error instanceof Error && /^[A-Z_]{3,40}$/.test(error.message) ? error.message : "unknown";
+    console.warn("[cs-talktalk]", JSON.stringify({ event: "inbound_write_failed", code }));
+  }
+  return { status: 200, body: reply };
 }

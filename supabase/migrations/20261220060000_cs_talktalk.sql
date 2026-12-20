@@ -17,7 +17,9 @@ create table if not exists public.talktalk_connections (
   key_state text not null default 'none',
   last_event_at timestamptz,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  -- 대화의 홈페이지가 그 연결의 홈페이지와 같게(talktalk_threads 의 겹친 외래 키가 가리킨다)
+  constraint talktalk_connections_site_id_id_key unique (site_id, id)
 );
 
 create table if not exists public.talktalk_threads (
@@ -51,7 +53,9 @@ create table if not exists public.talktalk_threads (
   rev integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (connection_id, talk_user)
+  unique (connection_id, talk_user),
+  -- 대화의 site_id 는 그 연결의 site_id 와 같다(다른 홈페이지의 연결에 붙은 대화가 생기지 않게)
+  constraint talktalk_threads_site_connection_fkey foreign key (site_id, connection_id) references public.talktalk_connections(site_id, id) on delete cascade
 );
 
 create table if not exists public.talktalk_messages (
@@ -73,6 +77,15 @@ alter table public.talktalk_threads add column if not exists send_lock_until tim
 alter table public.talktalk_messages add column if not exists state text not null default 'done';
 alter table public.talktalk_messages add column if not exists send_id uuid;
 alter table public.talktalk_messages add column if not exists echoed boolean not null default false;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'talktalk_connections_site_id_id_key') then
+    alter table public.talktalk_connections add constraint talktalk_connections_site_id_id_key unique (site_id, id);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'talktalk_threads_site_connection_fkey') then
+    alter table public.talktalk_threads add constraint talktalk_threads_site_connection_fkey
+      foreign key (site_id, connection_id) references public.talktalk_connections(site_id, id) on delete cascade;
+  end if;
+end $$;
 
 do $$ begin
   alter table public.talktalk_connections add constraint talktalk_connections_key_state_check check (key_state in ('none', 'ok', 'invalid') and char_length(token_hash) = 64);
@@ -122,7 +135,8 @@ grant all on public.talktalk_threads to service_role;
 grant all on public.talktalk_messages to service_role;
 
 -- 말 단위 보관 정리(lib/cs-talktalk/retention.ts — 홈페이지 문의와 같은 약속):
---   answered_before(92일 전)보다 먼저 나간 답(우리 답 · 상담사 답)과 그 앞의 말 모두 — 답이 나간 지 92일이 지났다
+--   answered_before(92일 전)보다 먼저 나간 답(우리 답 · 상담사 답)과 그 앞의 말 모두 — 답이 나간 지 92일이 지났다.
+--     나간 답은 보냄(done — 보낸 답 · echo 로 확인된 답)만 센다. 보내는 중 · 갔는지 모름인 줄은 답이 아니라 1년 기한을 따른다
 --   created_before(365일 전)보다 먼저 만든 말 모두 — 답이 없었어도 1년
 -- 한 번에 batch 줄까지. 지운 줄 수를 돌려준다. service_role 만 부른다. 다시 돌려도 안전(create or replace).
 create or replace function public.talktalk_purge_old_messages(answered_before timestamptz, created_before timestamptz, batch integer default 1000)
@@ -133,7 +147,7 @@ set search_path = ''
 as $$
   with answered as (
     select thread_id, max(seq) as upto from public.talktalk_messages
-    where dir in ('out', 'partner') and created_at < answered_before
+    where dir in ('out', 'partner') and created_at < answered_before and state = 'done'
     group by thread_id
   ), doomed as (
     select m.id from public.talktalk_messages m
