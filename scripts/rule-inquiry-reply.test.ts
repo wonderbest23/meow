@@ -1415,6 +1415,21 @@ async function main() {
       const user = w.calls[before]?.user ?? "";
       for (const word of words) if (user.includes(word)) leaked.push(`이름 칸 ${JSON.stringify(name)} · '${word}' 가 AI 에 갔어요`);
     }
+    // 전화 · 메일 칸 값도 — 글 속에 칸과 같은 번호 · 메일을 다른 모양으로 다시 적어도 AI 에 가지 않는다
+    const CONTACTS: Array<[Partial<LandingLeadRecord>, string[], string]> = [
+      [{ phone: "010-2468-1357" }, ["2468", "1357", "24681357"], "번호는 010 2468 1357 이고요, 01024681357 로 문자 주세요"],
+      [{ phone: "+82 10-9753-8642" }, ["9753", "8642"], "연락은 010.9753.8642 또는 +82-10-9753-8642 로 주세요"],
+      [{ email: "Hana.Lee@Example.co.kr" }, ["hana.lee", "Hana.Lee"], "메일 hana.lee@example.co.kr 로 견적 보내 주세요"],
+    ];
+    for (const [index, [extra, words, message]] of CONTACTS.entries()) {
+      const id = `lead-contact-${index}`;
+      await w.add(id, message, undefined, extra);
+      const before = w.calls.length;
+      const out = await draft(w, id);
+      assert.equal(out.kind, "ready", `${JSON.stringify(extra)}: ${JSON.stringify(out)}`);
+      const user = w.calls[before]?.user ?? "";
+      for (const word of words) if (user.includes(word)) leaked.push(`칸 ${JSON.stringify(extra)} · '${word}' 가 AI 에 갔어요`);
+    }
     assert.equal(leaked.length, 0, leaked.join("\n"));
   });
 
@@ -1455,7 +1470,8 @@ async function main() {
   await rule("8) 처리방침 줄 — 28조의8 ② 다섯 가지 · 꺼지면 없음", async () => {
     const anthropic = AI_TRANSFER_RECIPIENTS.find((item) => item.id === "anthropic")!;
     const lines = replyTransferPolicyLines("달빛 베이커리").join("\n");
-    for (const part of [anthropic.to, anthropic.country, anthropic.contact, defaultPlatformLegalSettings.overseasRetention, copy.VISITOR_NOTICE.optOut, "달빛 베이커리", "오늘창업", "항목", "이전 국가", "시기", "방법", "이용 목적", "보유 기간", "거부 방법과 효과", "민감"])
+    // 보유 기간은 플랫폼 글(overseasRetention — 이 일과 상관없는 '이미지 생성 등'이 들어 있음)을 통째로 싣지 않고 이 일의 말만 쓴다(대조 6차). 그 줄의 숫자 · 출처는 rule-inquiry-flow F4 가 더 엄하게 본다 — 여기서는 그 한 항목만 뺀다
+    for (const part of [anthropic.to, anthropic.country, anthropic.contact, copy.VISITOR_NOTICE.optOut, "달빛 베이커리", "오늘창업", "항목", "이전 국가", "시기", "방법", "이용 목적", "보유 기간", "거부 방법과 효과", "민감"])
       assert.ok(lines.includes(part), `처리방침 줄에 '${part}' 가 없어요`);
     assert.ok(replyTransferPolicyLines("달빛 베이커리", "consent").join("\n").includes(copy.VISITOR_NOTICE.optIn), "동의 근거로 바꾸면 거부 방법도 바뀐다");
     // 자동 가리기 · 민감 판별은 놓칠 수 있다 — 약속을 부풀리지 않고(이름이 남을 수 있음 · 민감 판별이 놓칠 수 있음), 민감한 글은 손님의 선택(거부 · 동의 안 함)이 먼저라고 손님이 읽는 두 곳(양식 한 줄 · 처리방침)에 모두 적는다

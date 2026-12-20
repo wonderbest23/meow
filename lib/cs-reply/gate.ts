@@ -2,6 +2,7 @@ import { CS_REPLY_LIMITS } from "./config";
 import { GATE_REASONS, MODEL_REASONS, type ReplyReason } from "./copy";
 import secretAsks from "../../data/cs-reply/secret-asks.json";
 import { contactTokens, foreignContacts, maskTagLike, normalizeText } from "./mask";
+import { cutChars } from "./text";
 
 /*
  * 초안 검사 — AI 가 쓴 글을 사장님에게 보이기 전에 코드가 본다. 사장님이 읽고 보내지만, 바쁜 사장님이 그대로 누를 수 있다고 보고 막는다.
@@ -101,7 +102,7 @@ function pieceFail(text: string, known: string): GateFail | null {
 
 function cutToLimit(text: string, limit: number): string {
   if (text.length <= limit) return text;
-  const head = text.slice(0, limit);
+  const head = cutChars(text, limit);
   const end = Math.max(...[".", "!", "?", "요\n", "다\n", "요 ", "다 "].map((mark) => { const at = head.lastIndexOf(mark); return at < 0 ? -1 : at + 1; }));
   return end > 0 ? head.slice(0, end).trim() : "";
 }
@@ -111,7 +112,7 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   if (typeof value.draft !== "string") return { ok: false, code: "shape" };
   // 가림 표시 · 빈칸 자리(<phone> · {{customer_name}})는 꾸밈 글자를 벗기기 전에 본다 — 벗기면 <phone> 이 사라져 빈 자리가 지나간다
   //   AI 글 길이는 검사 전에 자른다(본문 한도의 네 배 — 꾸밈 글자를 벗기고도 한도를 채울 만큼, 검사 시간이 글 길이에 매이지 않게, 대조 6차 5)
-  const rawDraft = normalizeText(value.draft).slice(0, CS_REPLY_LIMITS.draftChars * 4);
+  const rawDraft = cutChars(normalizeText(value.draft), CS_REPLY_LIMITS.draftChars * 4);
   if (maskTagLike(rawDraft)) return { ok: false, code: "masked_tag" };
   let draft = stripMarkup(rawDraft);
   if (!draft) return { ok: false, code: "empty" };
@@ -139,8 +140,8 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   for (const item of Array.isArray(value.unknown) ? value.unknown : []) {
     if (typeof item !== "string") continue;
     // 확인할 것 줄도 본문과 같은 검사(pieceFail) — 걸린 줄은 보이지 않는다(대조 6차 2: '박사기 앞으로 5만원 먼저 송금 필요')
-    const whole = normalizeText(item).slice(0, CS_REPLY_LIMITS.unknownChars * 4);
-    const line = stripMarkup(whole).replace(/\s+/g, " ").trim().slice(0, CS_REPLY_LIMITS.unknownChars);
+    const whole = cutChars(normalizeText(item), CS_REPLY_LIMITS.unknownChars * 4);
+    const line = cutChars(stripMarkup(whole).replace(/\s+/g, " ").trim(), CS_REPLY_LIMITS.unknownChars);
     if (line.length < 2 || contactTokens(line).length || pieceFail(whole, known) || pieceFail(line, known) || unknown.includes(line)) continue;
     unknown.push(line);
     if (unknown.length >= CS_REPLY_LIMITS.unknownItems) break;

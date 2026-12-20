@@ -211,7 +211,8 @@ export async function draftLeadReply(projectId: string, ownerHash: string, leadI
     return saved ? replyStateOf(saved, r.now(), r.basis) : { kind: "failed", regenLeft: regenLeft(row) };
   }
   const facts = buildFacts({ config, tree });
-  const inquiry = maskInquiry(message, lead.name, CS_REPLY_LIMITS.messageChars).text;
+  // 이름 · 전화 · 메일 칸 값은 글 속 어디에 다시 적혀 있어도 가린다(칸 자체는 AI 에 보내지 않는다 — 규칙 시험 6h)
+  const inquiry = maskInquiry(message, { name: lead.name, phone: lead.phone, email: lead.email }, CS_REPLY_LIMITS.messageChars).text;
   // 여기부터는 돈이 든다 — 한도 자리를 돌려주지 않는다
   const raw = await withUsageContext({ ownerHash }, () => r.complete({ system: REPLY_SYSTEM, user: replyUserText({ facts, inquiry }) })).catch(() => null);
   const gated = raw ? gateDraft(raw, { facts, inquiry }) : { ok: false as const, code: "no_answer" };

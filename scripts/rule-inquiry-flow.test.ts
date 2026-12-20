@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import Module from "node:module";
 import path from "node:path";
 import type { LandingDraft, LandingLeadRecord, LandingSiteRecord } from "../lib/landing/domain";
@@ -286,6 +286,25 @@ async function main() {
     assert.ok(!/line\.length \/ \d+/.test(ui), "줄 수를 한 줄 글자 수로 어림해요(좁은 폭에서 마지막 줄이 잘림)");
     assert.match(ui, /scrollHeight/, "글 높이(scrollHeight)로 맞춘다");
     assert.match(read("scripts/ui-rules.d/inquiry-reply.mjs"), /area\.scrollHeight > area\.clientHeight/, "화면 규칙이 가려진 줄을 잰다");
+  });
+
+  await rule("F8) 손님 글 · 근거 · 초안을 글자 수 한도로 자르는 곳은 lib/cs-* 모두 cutChars 하나 — 글자(코드 포인트) 단위, 반쪽 글자 없음", async () => {
+    const { cutChars } = await import("../lib/cs-reply/text");
+    const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+    assert.equal(cutChars("😀😀😀", 2), "😀😀");
+    assert.equal(cutChars("abc", 5), "abc");
+    const { maskInquiry } = await import("../lib/cs-reply/mask");
+    const { replyUserText } = await import("../lib/cs-reply/prompt");
+    const long = "가".repeat(config.CS_REPLY_LIMITS.messageChars - 1) + "😀" + "나";
+    assert.ok(!lone.test(maskInquiry(long, null, config.CS_REPLY_LIMITS.messageChars).text), "가린 글에 반쪽 글자 없음");
+    assert.ok(!lone.test(replyUserText({ facts: "빵".repeat(config.CS_REPLY_LIMITS.factsChars - 1) + "😀", inquiry: long })), "AI 에 가는 글에 반쪽 글자 없음");
+    const dirs = readdirSync(path.join(ROOT, "lib")).filter((name) => name.startsWith("cs-"));
+    assert.ok(dirs.includes("cs-reply"));
+    for (const dir of dirs) for (const file of readdirSync(path.join(ROOT, "lib", dir)).filter((name) => /\.tsx?$/.test(name))) {
+      const body = strip(read(`lib/${dir}/${file}`)).replace(/export function cutChars\([\s\S]*?\n}/, "");
+      const raw = [...body.matchAll(/\.(?:slice|substring|substr)\(\s*0\s*,\s*([^)]*)\)/g)].filter((match) => /chars|limit|max/i.test(match[1]));
+      assert.deepEqual(raw.map((match) => match[0]), [], `lib/${dir}/${file} — 글자 수 한도로 자를 때는 cutChars`);
+    }
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

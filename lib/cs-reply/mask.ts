@@ -8,6 +8,7 @@ import nameLikeNouns from "../../data/cs-reply/name-like-nouns.json";
 import surnameTable from "../../data/cs-reply/surnames.json";
 import tldTable from "../../data/net/iana-tlds.json";
 import regionTable from "../../data/providers/regions.json";
+import { cutChars } from "./text";
 
 /*
  * 손님 문의 가리기 · 글 속 연락처 찾기 — 한 뼈대(2026-12-20 독립 대조 2차의 42개 지적을 사례가 아니라 층으로 고침).
@@ -1737,7 +1738,7 @@ export function maskInquiry(message: string, field?: string | null | MaskFields,
   let out = "", at = 0;
   for (const span of spans) { out += text.slice(at, span.start) + TAG[span.kind as Exclude<Kind, "keep">]; at = span.end; }
   out += text.slice(at);
-  return { text: out.slice(0, limit).trim(), hits: spans.length };
+  return { text: cutChars(out, limit).trim(), hits: spans.length };
 }
 
 /* ---- 초안 검사가 쓰는 연락처 열쇠 ---- */
