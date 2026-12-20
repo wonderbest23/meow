@@ -245,7 +245,7 @@ export function dropInternalState(text: string): string {
   const said = new Set<string>();
   // 바로 앞 문장을 사실 한 줄로 바꿨나 — 그 뒤 못 한다는 말만 되풀이하는 문장은 뺀다(15차 22 '그래서 지금 상영 중인 영화는 짚어 드리기 어려워요.')
   let replaced = false;
-  // 목록 항목에서 걸리면 그 항목을 사실 한 줄로 바꾸고 번호는 지킨다(사실과 항목의 남은 문장이 한 줄에 섞이지 않게 — lib/talk/sentences.ts)
+  // 목록 항목 안에서도 그 문장만 사실 한 줄로 바꾼다 — 항목의 다른 문장(값)은 남는다(lib/talk/sentences.ts · 2026-12-20 PR #961 독립 대조 7차: 항목을 바꾼 문장만으로 줄여 '강남은 월 30만 원'을 지웠다)
   out = editSentences(out, (sentences) => sentences.map((sentence) => {
     if (RETRY.test(sentence)) return "";
     if (replaced && STATE_RESTATE.test(sentence)) return "";
@@ -256,7 +256,7 @@ export function dropInternalState(text: string): string {
     if (said.has(fact)) return "";
     said.add(fact);
     return fact;
-  }), { items: "replace" });
+  }));
   return out.replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
 }
 

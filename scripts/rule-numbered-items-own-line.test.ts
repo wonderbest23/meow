@@ -15,8 +15,8 @@ import type { TalkToolContext } from "../lib/talk/tools";
  * 규칙 2(2026-12-20 월 돌아보기 답 '3. 한 번에 큰 매출이 생겨요.' — 항목 머리('단체 주문 …: …')가 이름째 빠지고 조각이 남았다): 손님 글에서 문장을 덜 때 목록 항목은 걸린 문장만 덜고(머리여도),
  *   머리 앞의 항목 이름은 남은 첫 문장 앞에 남긴다 · 문장이 다 빠진 항목만 덜고 하위 항목이 그 자리를 잇는다 · 번호나 표시만 남기지 않는다 · 번호 줄을 덜면 뒤 번호를 당겨 번호가 비지 않는다 · 문장 나누기와 목록 꼴은 한 곳(lib/talk/sentences.ts).
  *   5) 거름 × 목록 표시(1. · 1) · - · • · 들여쓴 -) × 모양(제 줄 · 이름: 부제: 설명 · 한 줄에 붙은 목록) × 걸리는 문장 자리(항목 첫 · 가운데 · 끝 · 항목 전부 · 목록 앞 글) × 항목 수(2 · 3 · 5)
- *      — 성질로 본다(손으로 적은 기대값 없음): ① 남은 목록 줄 본문 = 들어간 항목 본문에서 걸린 문장만 뺀 것(머리가 걸리면 항목째 · 안의 사정 거름은 표의 사실 한 줄로) ①' 머리가 남은 항목은 남는다 ② 표시만 남은 줄 없음 ③ 번호는 1부터 빈 데 없이
- *      (기대 바꿈 2026-12-20 PR #961 대조: 옛 ① '걸리면 항목째'는 머리가 멀쩡한 항목의 서류 이름 · 금액까지 지웠다 — 머리 기준으로 좁힘, 조각 · 빈 번호 검사는 그대로)
+ *      — 성질로 본다(손으로 적은 기대값 없음): ① 남은 목록 줄 본문 = 들어간 항목 본문에서 걸린 문장만 뺀 것(머리여도 · 안의 사정 거름은 그 문장만 표의 사실 한 줄로) ①' 남은 문장이 있는 항목은 남는다 ② 표시만 남은 줄 없음 ③ 번호는 1부터 빈 데 없이
+ *      (기대 바꿈 2026-12-20 PR #961 대조: 옛 ① '걸리면 항목째'는 멀쩡한 서류 이름 · 금액까지 지웠다 — 걸린 문장만으로 좁힘(1 · 5 · 6 · 7차), 표시만 남은 줄 · 빈 번호 검사는 그대로)
  *        ④ 목록 아닌 줄은 들어간 문장만 ⑤ 두 번 돌려도 같다 ⑥ 걸리는 문장이 없으면 같은 글
  *   6) 끝에서 끝까지 — 가짜 AI 엔진 확정 답과 말풍선(talkBubbles)도 ①~③
  *   7) 빠짐없음 — lib/talk · lib/integrations/sign-follow.ts · lib/facts 에 문장 끝 나누기 · 목록 꼴 정규식은 lib/talk/sentences.ts 한 곳에만
@@ -99,14 +99,15 @@ async function main() {
       const title = shape === "titled" ? `이름 ${k + 1}: 부제 ${k + 1}: ` : "";
       if (spot && spot !== "before" && k === hitAt) {
         if (spot === "first") base.unshift(filter.hit); else if (spot === "middle") base.splice(1, 0, filter.hit); else if (spot === "last") base.push(filter.hit); else base.splice(0, base.length, filter.hit);
-        // 머리가 남는 칸은 걸린 문장만 빠진(또는 사실 한 줄로 바뀐) 본문, 머리가 걸린 칸은 사실 한 줄뿐(안의 사정 거름) 또는 항목째 빠짐
+        // 걸린 칸은 걸린 문장만 빠진(또는 그 문장만 사실 한 줄로 바뀐) 본문 — 머리여도
         const at = base.indexOf(filter.hit);
         // 빼는 거름은 머리여도 그 문장만 — 뒷 문장이 남으면 그 항목(항목 이름은 남은 첫 문장 앞에). 사실 한 줄로 바꾸는 거름은 머리가 바뀌면 바꾼 문장뿐(이름은 그 앞에)
         if (at === 0 && base.length > 1 && !filter.facts) {
           kept.push(`${title}${base.slice(1).join(" ")}`);
           heads.push(`${title}${base[1]}`);
         } else if (at === 0 && filter.facts) {
-          for (const fact of filter.facts) kept.push(`${title}${fact}`);
+          // 사실 한 줄로 바꾸는 거름은 그 문장만 바꾼다 — 머리여도 뒷 문장은 남는다(7차 대조). 고친 머리는 고친 글 그대로(이름을 다시 붙이지 않는다)
+          for (const fact of filter.facts) { kept.push([fact, ...base.slice(1)].join(" ")); if (title) kept.push(`${title}${[fact, ...base.slice(1)].join(" ")}`); }
           heads.push(null);
         } else if (at > 0) {
           kept.push(`${title}${base.filter((one) => one !== filter.hit).join(" ")}`);

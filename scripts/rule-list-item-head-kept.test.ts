@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
  *   ① 머리 문장이 걸려도 그 문장만 빠지고 뒷 문장 · 하위 항목은 남는다(사실을 잃지 않는다) ② 머리 앞의 항목 이름('단체 주문 받기: ')은 남은 첫 문장 앞에 남는다
  *     — 앞이 잘린 조각('3. 한 번에 큰 매출이 생겨요.' — 2026-12-19 월 돌아보기 답, 그 항목 머리는 '이름: 설명' 꼴이었다)이 아니라 '3. 단체 주문 받기: 한 번에 큰 매출이 생겨요.'
  *   ③ 문장이 다 빠진 항목만 빠지고 같은 목록의 뒤 번호가 이어진다 — 그 항목의 하위 항목은 그 자리 · 번호를 잇는다(이름이 있으면 이름 줄이 남고 하위 항목은 그 밑에)
- *   ④ 번호 · 표시만 남은 줄은 없다 ⑤ 걸리는 문장이 없으면 같은 글. (사실 한 줄로 바꾸는 길 — items: "replace" — 은 머리가 바뀌면 바꾼 문장만 남는다: 바꾼 사실 한 줄이 그 항목을 다시 말한다)
- *   2026-12-20 PR #961 독립 대조 1 · 5 · 6차: 머리가 빠지면 항목째 빼는 규칙은 서류 이름 · 값 · 하위 항목의 사실을 함께 잃었다(main 은 그 문장만 뺐다). 곁말 · 내용을 동사 표로 가르던 6차 길도 표 밖 동사('알아봤어요 · 정리했어요')에서 값을 잃었다.
+ *   ④ 번호 · 표시만 남은 줄은 없다 ⑤ 걸리는 문장이 없으면 같은 글 ⑥ 고쳐 쓴 문장(사실 한 줄 · 약어 풀이)은 그 자리만 바뀐다 — 항목의 다른 문장은 남고 고친 머리에 이름을 다시 붙이지 않는다
+ *   2026-12-20 PR #961 독립 대조 1 · 5 · 6 · 7차: 머리가 빠지면 항목째 빼는 규칙은 서류 이름 · 값 · 하위 항목의 사실을 함께 잃었다(main 은 그 문장만 뺐다). 곁말 · 내용을 동사 표로 가르던 6차 길도 표 밖 동사('알아봤어요 · 정리했어요')에서 값을 잃었다.
+ *   7차: 머리를 사실 한 줄로 바꾸면 항목을 그 줄만으로 줄여 값을 지웠고, 약어를 풀어 쓴 머리('부가세(VAT): …')에 이름 'VAT: '가 한 번 더 붙었다.
  *   목록 꼴: 번호(1. · 1)) · 글머리표(- · * · • · ·) · 들여쓴 표시 · 한 줄에 붙은 번호('… 1. A. 2. B.').
  * 2026-12-20 PR #961 독립 대조: 거름이 걸린 문장이 든 항목을 통째로 빼서, 머리가 멀쩡한 항목의 서류 이름 · '한도는 7천만 원' · 개봉일까지 사라졌다(옛 코드는 걸린 문장만 뺐다).
  *   같은 대조: 숫자로 끝난 문장('번호는 1588-0001. find_… 로 확인했어요.')을 문장 끝으로 보지 않아 앞 문장이 뒤 문장과 함께 빠졌다 — ⑤ 숫자 뒤 마침표도 문장 끝(홀로 선 번호 · 날짜만 빼고).
@@ -42,7 +43,8 @@ async function main() {
   const paths: { name: string; run: (text: string) => string; fact?: string }[] = [
     { name: "dropSentences", run: (text) => dropSentences(text, (sentence) => sentence === HIT) },
     { name: "mapSentences", run: (text) => mapSentences(text, (sentence) => (sentence === HIT ? "" : sentence)) },
-    { name: "editSentences(replace)", run: (text) => editSentences(text, (sentences) => sentences.map((sentence) => (sentence === HIT ? "사실 한 줄이에요." : sentence)), { items: "replace" }), fact: "사실 한 줄이에요." },
+    // 문장을 사실 한 줄로 바꾸는 거름 — 그 문장만 바뀌고 항목의 다른 문장은 남는다(머리여도 — 2026-12-20 PR #961 독립 대조 7차: 머리를 바꾸면 뒷 문장의 값을 지웠다. main 은 남겼다)
+    { name: "editSentences(사실 한 줄)", run: (text) => editSentences(text, (sentences) => sentences.map((sentence) => (sentence === HIT ? "사실 한 줄이에요." : sentence))), fact: "사실 한 줄이에요." },
   ];
 
   await rule("1) 꼴 × 항목 수 × 걸린 항목 × 걸린 자리 × 길 — 걸린 문장만 빠지고(머리여도) 다 빠진 항목만 빠진다 · 번호는 이어진다 · 표시만 남은 줄 없음", () => {
@@ -59,13 +61,11 @@ async function main() {
         const input = render(items);
         const out = path.run(input);
         const label = `${path.name} · ${JSON.stringify(marker)} · ${count}개 · ${at + 1}번째 · ${spot}`;
-        // 기대: 빼는 길은 걸린 문장만 빠진 항목(머리여도 — 다 빠지면 항목째), 사실 한 줄로 바꾸는 길은 머리가 남으면 그 자리만 바뀌고 머리가 바뀌면 바꾼 문장뿐
-        const headHit = spot === "head" || spot === "all" || spot === "headAndLast";
+        // 기대: 빼는 길은 걸린 문장만 빠진 항목(머리여도 — 다 빠지면 항목째), 사실 한 줄로 바꾸는 길은 그 자리만 바뀐 항목(머리여도)
         const want = items.flatMap((item, k) => {
           if (k !== at) return [item];
           if (!path.fact) { const left = item.filter((sentence) => sentence !== HIT); return left.length ? [left] : []; }
-          if (!headHit) return [item.map((sentence) => (sentence === HIT ? path.fact! : sentence))];
-          return [item.filter((sentence) => sentence === HIT).map(() => path.fact!)];
+          return [item.map((sentence) => (sentence === HIT ? path.fact! : sentence))];
         });
         assert.equal(out, render(want), `${label} — ${JSON.stringify(out)}`);
         assert.ok(!out.includes(HIT), `${label}: 걸린 문장이 남았어요`);
@@ -130,7 +130,8 @@ async function main() {
       ["F 항목 전부가 묻지 않은 내 행동", "세금계산서 발행 방법이에요.\n\n1. 홈택스에 로그인해요.\n2. 발행 버튼은 직접 눌러야 하는 단계라서, 발행할 때는 제가 대신 누르지 않고 그 앞에서 멈춰요.\n3. 발행 내역을 확인해요.",
         "세금계산서 발행 방법이에요.\n\n1. 홈택스에 로그인해요.\n2. 발행 내역을 확인해요."],
       ["G 머리가 안의 사정", "가게를 찾아봤어요.\n\n1. 검색 결과가 영화관 상영작과 맞지 않았어요. 이번 주말 상영작은 확인하지 못했어요.\n2. 근처 극장은 두 곳이에요.",
-        "가게를 찾아봤어요.\n\n1. 이번에는 확인하지 못했어요.\n2. 근처 극장은 두 곳이에요."],
+        // 기대 바꿈(2026-12-20 PR #961 독립 대조 7차): 머리를 사실 한 줄로 바꿔도 그 문장만 — 뒷 문장은 남는다(main · 목록 아닌 글과 같다)
+        "가게를 찾아봤어요.\n\n1. 이번에는 확인하지 못했어요. 이번 주말 상영작은 확인하지 못했어요.\n2. 근처 극장은 두 곳이에요."],
       ["H 항목 뒤 문장이 지키지 못할 서명 약속", "계약서를 만들었어요.\n\n1. 근로계약서를 만들었어요. 이어서 서명 링크 카드를 띄울게요.\n2. 알바생 이름을 확인했어요.",
         "계약서를 만들었어요.\n\n1. 근로계약서를 만들었어요.\n2. 알바생 이름을 확인했어요.\n\n서명 링크를 만들려면 서명할 분 이름이 필요해요. 알려 주시겠어요?"],
       ["I 목록 뒤 보통 글", "1. 부가세는 연 2회예요.\n2. 소득세는 5월이에요.\n\n정리하면 이래요. find_priced_providers 로 찾은 값이에요. 궁금하면 물어보세요.",
@@ -403,6 +404,43 @@ async function main() {
       if (out !== want) wrong.push(`${name} '${front} ${hit}${tail}' → ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
     }
     assert.deepEqual(wrong, [], `${wrong.length} — ${wrong.slice(0, 3).join(" / ")}`);
+  });
+
+  /*
+   * 10) 고쳐 쓴 문장은 그 자리만 바뀐다 — 항목의 다른 문장(값)은 남고, 고쳐 쓴 머리 앞에 항목 이름을 다시 붙이지 않는다(이름은 머리가 지워졌을 때만 남긴다).
+   *     2026-12-20 PR #961 독립 대조 7차: ① 안의 사정 거름(dropInternalState)이 머리를 사실 한 줄로 바꾸면 '강남은 월 30만 원이에요' · '가장 저렴한 곳은 …'을 지웠다(main 은 남김)
+   *     ② 약어 풀이(plainLatin)가 'VAT: 월 3만 원' 머리를 '부가세(VAT): 월 3만 원'으로 고치자 이름 'VAT: '가 한 번 더 붙었다('- VAT: 부가세(VAT): …').
+   */
+  await rule("10) 고쳐 쓴 문장은 그 자리만 — 고친 길 × 이름 × 꼴 × 걸린 자리: 다른 문장은 남고 이름은 두 번 붙지 않는다 · 7차 대조자 본 글", async () => {
+    const cw = await import("../lib/talk/customer-words");
+    const REWRITES: Array<[string, (sentence: string) => string]> = [
+      ["약어 풀이", (sentence) => sentence.replace("VAT", "부가세(VAT)")],
+      ["사실 한 줄", (sentence) => (sentence.includes("VAT") ? "이번에는 가격을 확인하지 못했어요." : sentence)],
+      ["앞을 덜어 냄", (sentence) => sentence.replace(/^.*VAT[^가-힣]*/, "")],
+    ];
+    const TITLES = ["", "VAT: ", "VAT 별도: ", "**VAT**: ", "세금: 부제: ", "단체 주문 받기: "];
+    const wrong: string[] = [];
+    let cells = 0;
+    for (const [kind, rewrite] of REWRITES) for (const title of TITLES) for (const form of ["1. ", "- ", "inline"] as const) for (const spot of [0, 1]) {
+      const head = title.includes("VAT") ? `${title}월 3만 원이에요.` : `${title}VAT 는 월 3만 원이에요.`;
+      const item = spot === 0 ? [head, "강남은 월 30만 원이에요."] : ["강남은 월 30만 원이에요.", head.replace(title, "")];
+      const items = [item, ["마포는 월 25만 원이에요."]];
+      const render = (list: string[][]) => (form === "inline" ? `정리하면 이래요. ${list.map((one, k) => `${k + 1}. ${one.join(" ")}`).join(" ")}` : `정리하면 이래요.\n${list.map((one, k) => `${form === "1. " ? `${k + 1}. ` : form}${one.join(" ")}`).join("\n")}`);
+      const out = mapSentences(render(items), (sentence) => (sentence.includes("VAT") ? rewrite(sentence) : sentence));
+      const want = render(items.map((one) => one.map((sentence) => (sentence.includes("VAT") ? rewrite(sentence) : sentence)).filter(Boolean)));
+      cells++;
+      if (out !== want) wrong.push(`${kind} · 이름 '${title}' · ${form} · ${spot ? "뒷 문장" : "머리"}: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
+    }
+    // 7차 대조자 본 글 그대로 — main 과 같은 결과
+    const SEEN: Array<[string, (text: string) => string, string, string]> = [
+      ["안의 사정", cw.dropInternalState, "1. 검색이 지금 막혀서 대행 업체 가격은 확인하지 못했어요. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요.", "1. 이번에는 가격을 확인하지 못했어요. 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요."],
+      ["손님 글(안의 사정)", (text) => cw.customerText(text), "3. 검색이 지금 막혀서 대행 업체 가격은 확인하지 못했어요. 가장 저렴한 곳은 월 30,000원 (비상주)인 엑스 센터예요.", "3. 이번에는 가격을 확인하지 못했어요. 가장 저렴한 곳은 월 30,000원 (비상주)인 엑스 센터예요."],
+      ["약어 풀이", cw.plainLatin, "- VAT: 월 3만 원이에요. 부가세는 별도예요.", "- 부가세(VAT): 월 3만 원이에요. 부가세는 별도예요."],
+      ["손님 글(약어 풀이)", (text) => cw.customerText(text), "1. VAT: 월 3만 원이에요. 부가세는 별도예요.\n2. NCB: 신용 점수예요.", "1. 부가세(VAT): 월 3만 원이에요. 부가세는 별도예요.\n2. 신용평점(NCB): 신용 점수예요."],
+    ];
+    for (const [kind, run, input, want] of SEEN) { cells++; const out = run(input); if (out !== want) wrong.push(`본 글 ${kind}: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`); }
+    assert.ok(cells >= 100, `칸 ${cells}`);
+    assert.deepEqual(wrong, [], `${wrong.length}/${cells} — ${wrong.join("\n")}`);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
