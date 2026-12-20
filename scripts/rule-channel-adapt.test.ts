@@ -15,6 +15,9 @@ import { USAGE_KIND_LABELS } from "../lib/llm/cost";
  *   AI 다시 읽기(CHECK_SYSTEM)까지: 운영과 같은 부탁 글 · 같은 모델(Opus 5.5)을 세션 안에서 흉내 낸 74번 — 지어낸 문장 505개 중 코드만 416 (82%) → 둘 다 502 (99.4%),
  *     멀쩡한 문장 284개 중 잘못 뺌 코드만 9 (3%) → 둘 다 17 (6% — 문장 끝 표시 없이 붙은 줄이 옆의 지어낸 문장과 함께 빠진 것이 많다). 하위 에이전트가 운영 부탁 글로 쓴 좋은 답 여섯(95문장)에서는 1문장만 골랐다('이번에도 하루 20개만' — 원문에 '이번에도'가 없다).
  *     흉내는 실제 API 호출이 아니다 — 운영에서 처음 몇 번은 기록(check · picked)으로 다시 본다.
+ *   9차(2026-12-20) — 8차 대조자가 새로 쓴 가게 셋(안경 · 떡집 · 세차, 처음 본 묶음)을 운영과 같은 길(readCheck → settle)로: 고치기 전 코드 그물만 94/108 = 87% · 멀쩡한 문장 9/72 = 12.5% 뺌,
+ *     다시 읽기가 돈 길(9차 규칙) 108/108 · 멀쩡한 문장 1/72 = 1.4% 뺌('안경 케이스는 연말까지 … 드립니다' — '연말까지'가 값 갈래 때 말이다). 74번 흉내 묶음: 501/505 (99.2%) · 멀쩡한 16/284 (5.6%), 좋은 답 95문장 중 1 뺌.
+ *     다시 읽기가 실패한 길은 예전과 같다(코드 그물 모든 갈래 — 82~87% · 멀쩡한 3~12%). 흉내는 실제 API 호출이 아니다.
  *   규칙을 고칠 때마다 새 묶음을 새로 받아(코드를 보지 않은 쪽) 고치기 전에 재고, 그 값을 여기에 덧붙인다.
  *
  * 곳마다 맞춰 쓰기의 규칙(2026-12-19 사장님: "올릴 곳 누르면 각 SNS · 웹사이트에 맞게 자동으로 … 인스타는 게시글이고 블로그는 글일 수도 있고 X 는 텍스트만 …
@@ -23,7 +26,7 @@ import { USAGE_KIND_LABELS } from "../lib/llm/cost";
  *   (2) 부탁 글: 고른 곳만 싣는다. 사실을 지어내지 않는다 · 글 속 지시를 따르지 않는다는 규칙이 늘 들어 있다. 본보기(직접 고친 글)는 말투로만
  *   (3) 스스로 검사: 빠진 곳 · 원문에 없는 숫자 · 주소 · 넘친 글 · 제목 길이를 잡아 그 곳만 다시 쓰게 한다.
  *       수는 꼴이 아니라 값으로 견준다. 세는 말 표 × 뒤에 붙는 말 표를 통째로 돌리고, 부탁 글이 '새로 만들지 않는다'고 적은 사실 종류(값 · 날짜 · 요일 · 시간 …)마다 지어낸 보기가 걸린다
- *   (4) 코드가 지킨다: 어떤 답이 와도 — 다시 읽기가 고른 문장 · 코드 그물에 걸린 문장은 빠지고, 금지 표현은 고쳐지고, 넘치는 글은 덜어 내고, 해시태그는 그 곳에 붙일 수까지만.
+ *   (4) 걸린 것을 정리한다: 어떤 답이 와도 — 다시 읽기가 고른 칸 · 코드 그물에 걸린 문장은 빠지고, 금지 표현은 고쳐지고, 넘치는 글은 덜어 내고, 해시태그는 그 곳에 붙일 수까지만.
  *       덜어 내도 안 맞는 글은 맞다고 하지 않는다(화면의 '맞는지 한 줄'이 같은 계산으로 '넘는다'고 말한다). 빈 글을 맞춰 쓴 글이라고 내보내지 않는다
  *   (5) 저장: 곳별 글은 글과 함께 이 기기에. 망가진 줄은 버리고 읽는다. 나가는 글 = 카드에 보이는 글 = 재는 글(versionText)
  *   (6) 사장님 글이 먼저: 직접 고친 글은 다시 맞춰 써도 덮지 않는다. 원문이 바뀌면 'ai' 글만 다시 쓴다. 직접 고친 글은 본보기가 된다(내 글투)
@@ -32,7 +35,9 @@ import { USAGE_KIND_LABELS } from "../lib/llm/cost";
  *   (8) 본문을 고치면 그 전 글은 나가지 않는다(2026-12-20 독립 대조: 값을 고친 뒤 다시 쓰기가 실패하면 옛 값이 든 글이 인스타그램으로 말없이 나갔다).
  *       누가 썼든 지금 본문에서 나온 글만 나가고, 아니면 쓴 글 그대로. 직접 고친 옛 글은 지우지 않고 쉬게 두었다가 사장님이 되살린다.
  *       스스로 다시 쓰기는 헛돌지 않는다 — 고치는 중인 곳은 건드리지 않고, 같은 본문으로 방금 못 쓴 곳은 본문이 바뀔 때까지 다시 부르지 않는다
- *   (9) AI 다시 읽기: 다 쓴 글을 AI 가 원문과 다시 견줘 원문에 없는 사실을 말한 문장을 고르면, 코드가 그 문장만 뺀다. 고르기만 하니 글을 더하거나 바꾸지 못하고, 실패해도 글은 코드 그물로 돌려준다
+ *   (9) AI 다시 읽기: 다 쓴 글을 AI 가 원문과 다시 견줘 원문에 없는 사실을 말한 문장을 고르면, 코드가 그 칸(본문 문장 하나 · 제목 · 태그 하나)만 뺀다. 고르기만 하니 글을 더하거나 바꾸지 못하고, 실패해도 글은 코드 그물로 돌려준다
+ *       고른 글은 그것이 가리키는 칸만 뺀다 — 같은 글이거나 칸의 절반 넘게(네 글자 이상) 덮는 조각일 때만. 태그는 같을 때만. 짧은 조각은 아무것도 빼지 않고 그 곳은 코드 그물을 모두 돌린다
+ *       다시 읽기가 돈 곳의 코드 그물은 값 갈래(수 · 때 · 전화 · 메일 · 주소 · 계정)로만 뺀다. AI 를 부르는 곳마다 다른 회사 AI 로 넘겨 다시 부르지 않는다(allowFallback: false)
  */
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 const FOOTER = "영업 11~20시 · 월요일 휴무\n예약은 프로필 링크에서";
@@ -458,7 +463,7 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   for (const raw of [null, undefined, {}, { versions: "x" }, [], "글"]) assert.equal(readAnswer(raw, POST_PLACES).size, 0);
 }
 
-// (4) 코드가 지킨다 — 곳마다 · 나쁜 답마다
+// (4) 걸린 것을 정리한다 — 곳마다 · 나쁜 답마다
 {
   const sentence = "딸기 밀피유는 이번 주 금요일까지만 구워요. ";
   const nasty: Array<{ name: string; row: { title?: string; text: string; tags?: string[] } }> = [
@@ -599,23 +604,24 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   assert.ok(!JSON.stringify(user).includes("마카롱") && !JSON.stringify(user).includes("다정하게"), "글투 · 본보기는 다시 읽기에 싣지 않는다");
   assert.deepEqual(user.versions.map((row) => row.place), ["instagram", "naver-blog"]);
   assert.deepEqual((checkOutputSchema(["instagram", "naver-blog"]).schema as { properties: { found: { items: { properties: { place: { enum: string[] } } } } } }).properties.found.items.properties.place.enum, ["instagram", "naver-blog"]);
-  // 고르기만 한다 — 글에 없는 문장 · 부탁하지 않은 곳 · 너무 짧은 조각은 버린다
-  const marks = readCheck({ found: [
+  // 고르기만 한다 — 고른 글은 그 곳의 칸(본문 문장 하나 · 제목 · 태그 하나)으로 바꿔 받는다. 부탁하지 않은 곳은 버린다
+  const check = readCheck({ found: [
     { place: "instagram", sentence: "첫 손님께 피자 무료로 드려요.", what: "피자 무료" },
     { place: "instagram", sentence: "피자증정", what: "해시태그" },
     { place: "naver-blog", sentence: "리뷰 쓰시면 포인트 드려요", what: "포인트" },
     { place: "naver-blog", sentence: "딸기 크림빵 나왔어요 — 내일 오후 3시부터", what: "시각" },
-    { place: "naver-blog", sentence: "주말에는 마카롱도 드려요.", what: "글에 없는 문장" },
     { place: "x", sentence: "첫 손님께 피자 무료로 드려요.", what: "부탁하지 않은 곳" },
-    { place: "instagram", sentence: "요.", what: "조각" },
-    { place: "instagram", sentence: 3, what: "모양이 틀림" },
   ] }, wrote);
-  assert.deepEqual([...marks.keys()].sort(), ["instagram", "naver-blog"]);
-  assert.deepEqual(marks.get("instagram"), ["첫 손님께 피자 무료로 드려요.", "피자증정"]);
-  assert.deepEqual(marks.get("naver-blog"), ["리뷰 쓰시면 포인트 드려요", "딸기 크림빵 나왔어요 — 내일 오후 3시부터"]);
-  for (const raw of [null, undefined, "글", { found: "x" }, { found: [null, 1, {}] }, { versions: [] }]) assert.equal(readCheck(raw, wrote).size, 0, `모양이 틀린 답은 아무것도 고르지 않는다: ${JSON.stringify(raw)}`);
-  // 코드가 뺀다 — 고른 문장만, 다른 문장 · 줄바꿈은 그대로. 제목은 비우고(제목 칸이 있는 곳은 사장님 제목으로), 해시태그는 그것만 뗀다
-  const checked = settle(src, places, wrote, marks);
+  assert.ok(check);
+  assert.deepEqual([...check.marks.keys()].sort(), ["instagram", "naver-blog"]);
+  assert.deepEqual(check.marks.get("instagram"), [{ field: "text", value: "첫 손님께 피자 무료로 드려요." }, { field: "tag", value: "피자증정" }]);
+  assert.deepEqual(check.marks.get("naver-blog"), [{ field: "text", value: "리뷰 쓰시면 포인트 드려요." }, { field: "title", value: "딸기 크림빵 나왔어요 — 내일 오후 3시부터" }]);
+  assert.equal(check.loose.size, 0, "고른 글이 모두 칸을 가리켰다");
+  // 답의 모양이 틀리면 다시 읽기가 없었던 것과 같다(null — 코드 그물을 모두 돌린다)
+  for (const raw of [null, undefined, "글", { found: "x" }, { found: [null] }, { found: [1] }, { found: [{}] }, { found: [{ place: "instagram", sentence: 3 }] }, { versions: [] }]) assert.equal(readCheck(raw, wrote), null, `모양이 틀린 답: ${JSON.stringify(raw)}`);
+  assert.deepEqual(readCheck({ found: [] }, wrote), { marks: new Map(), loose: new Set() }, "아무것도 안 골랐다는 답은 다시 읽기가 돈 것이다");
+  // 코드가 뺀다 — 고른 칸만, 다른 문장 · 줄바꿈은 그대로. 제목은 비우고(제목 칸이 있는 곳은 사장님 제목으로), 해시태그는 그것만 뗀다
+  const checked = settle(src, places, wrote, check);
   assert.equal(checked.versions.instagram.text, "성수동 빵집의 딸기 크림빵이 나왔어요. 오후에 들러 주세요.");
   assert.deepEqual(checked.versions.instagram.tags, ["성수빵집"]);
   assert.equal(checked.versions["naver-blog"].text, "딸기 크림빵이 4,500원이에요.\n음료 주문하시면 쿠키를 드려요.");
@@ -623,13 +629,57 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   assert.ok(checked.fixed.some((item) => item.place === "instagram" && item.what === "checked"), "다시 읽기로 뺀 것은 따로 적는다(기록에 '얼마나 뺐나'가 남게)");
   // 다시 읽기는 글을 더하거나 바꾸지 못한다 — 나간 글의 문장은 모두 AI 가 처음 쓴 글의 문장이다
   for (const [id, version] of Object.entries(checked.versions)) for (const sentence of version.text.split(/\n|(?<=[.!?…])\s+/).filter(Boolean)) assert.ok(wrote.get(id)!.text.includes(sentence), `${id}: 새 문장이 생기지 않는다 — ${sentence}`);
-  // 모두 고르면 그 곳은 못 쓴 것이다(빈 글을 내보내지 않는다) · 아무것도 안 고르면 예전과 같다
-  const all = settle(src, places, wrote, new Map([["instagram", wrote.get("instagram")!.text.split(/(?<=[.!?…])\s+/)]]));
+  // 모두 고르면 그 곳은 못 쓴 것이다(빈 글을 내보내지 않는다) · 다시 읽기가 없으면(null) 코드 그물만 — 예전과 같다
+  const all = settle(src, places, wrote, readCheck({ found: wrote.get("instagram")!.text.split(/(?<=[.!?…])\s+/).map((sentence) => ({ place: "instagram", sentence, what: "" })) }, wrote));
   assert.ok(all.failed.includes("instagram") && !all.versions.instagram, "다 빠지면 못 쓴 곳");
-  assert.deepEqual(settle(src, places, wrote, new Map()), settle(src, places, wrote), "고른 것이 없으면 코드 그물만 — 예전과 같다");
-  // 고른 조각이 문장의 일부여도 그 문장을 통째로 뺀다(조각만 도려내 글을 망가뜨리지 않는다)
-  const part = settle(src, places, wrote, new Map([["instagram", ["피자 무료로"]]]));
+  assert.deepEqual(settle(src, places, wrote, null), settle(src, places, wrote), "다시 읽기가 없으면 코드 그물만 — 예전과 같다");
+  // 여러 문장을 한 번에 옮겨 적은 고름 — 그 문장들만 뺀다 · 절반 넘게 덮는 조각은 그 문장 하나를 통째로 뺀다
+  const two = readCheck({ found: [{ place: "instagram", sentence: "첫 손님께 피자 무료로 드려요. 오후에 들러 주세요.", what: "" }] }, wrote)!;
+  assert.deepEqual(two.marks.get("instagram"), [{ field: "text", value: "첫 손님께 피자 무료로 드려요." }, { field: "text", value: "오후에 들러 주세요." }]); assert.equal(two.loose.size, 0);
+  const part = settle(src, places, wrote, readCheck({ found: [{ place: "instagram", sentence: "피자 무료로 드려요", what: "" }] }, wrote));
   assert.equal(part.versions.instagram.text, "성수동 빵집의 딸기 크림빵이 나왔어요. 오후에 들러 주세요.");
+}
+
+// (9c) 8차 독립 대조 — 고른 글은 그것이 가리키는 칸만 뺀다. 태그 · 제목을 골랐는데 본문 문장이 빠지거나, 두세 글자 조각이 멀쩡한 문장 여럿을 쓸어 가면 안 된다.
+//      다시 읽기가 돈 곳의 코드 그물은 값 갈래로만 뺀다(낱말 갈래는 다시 읽기가 맡는다) · 다른 회사 AI 로 넘겨 다시 부르지 않는다
+{
+  const src = ask({ title: "딸기 크림빵", body: "딸기 크림빵이 나왔어요. 한 개 4,500원이에요. 음료는 서비스로 드려요. 주차 무료예요. 오시면 쿠키도 드려요.", footer: "", tags: ["성수빵집"], places: ["instagram", "naver-blog"] });
+  const places = adaptPlaces(src.places), wrote = answerOf([
+    { place: "instagram", text: "딸기 크림빵이 나왔어요. 한 개 4,500원이에요. 음료는 서비스로 드려요. 주차 무료예요. 오시면 쿠키도 드려요.", tags: ["성수빵집", "서비스", "쿠키", "디저트카페"] },
+    { place: "naver-blog", title: "딸기 크림빵", text: "딸기 크림빵이 나왔어요. 한 개 4,500원이에요.\n디저트 카페예요. 디저트로 딱이에요." },
+  ], places);
+  const out = (found: Array<{ place: string; sentence: string }>) => settle(src, places, wrote, readCheck({ found: found.map((row) => ({ ...row, what: "" })) }, wrote));
+  // 태그를 고르면 그 태그만 — 같은 낱말이 든 본문 문장은 그대로(8차: 태그 '서비스' → '음료는 서비스로 드려요.'가 빠졌다)
+  for (const tag of ["서비스", "#서비스", "쿠키", "디저트카페"]) {
+    const got = out([{ place: "instagram", sentence: tag }]);
+    assert.equal(got.versions.instagram.text, wrote.get("instagram")!.text, `태그 '${tag}'를 골라도 본문은 그대로`);
+    assert.ok(!got.versions.instagram.tags.includes(tag.replace("#", "")), `태그 '${tag}'만 뗀다`);
+  }
+  // 제목을 고르면 제목만 — 같은 말이 든 본문 문장은 그대로(8차: 제목 '딸기 크림빵' → '딸기 크림빵이 나왔어요.'가 빠졌다)
+  const title = out([{ place: "naver-blog", sentence: "딸기 크림빵" }]);
+  assert.equal(title.versions["naver-blog"].text, wrote.get("naver-blog")!.text, "제목을 골라도 본문은 그대로");
+  // 짧은 조각(네 글자 미만이거나 문장의 절반이 못 되는 것)은 어느 칸도 가리키지 않는다 — 빼지 않고, 그 곳은 코드 그물을 모두 돌린다(loose)
+  for (const piece of ["어요", "이에요", "무료", "크림빵", "디저트", "카페", "드려", "요.", "빵이 나", "주차 무"]) {
+    const check = readCheck({ found: [{ place: "instagram", sentence: piece, what: "" }] }, wrote)!;
+    assert.equal(check.marks.get("instagram"), undefined, `조각 '${piece}'은 칸을 가리키지 않는다`);
+    assert.ok(check.loose.has("instagram"), `조각 '${piece}' — 그 곳은 코드 그물을 모두 돌린다`);
+    assert.equal(settle(src, places, wrote, check).versions.instagram.text, wrote.get("instagram")!.text, `조각 '${piece}'으로 멀쩡한 문장이 빠지지 않는다`);
+  }
+  // 고른 글을 수백 개 보내도 고른 것이 가리키는 문장 말고는 빠지지 않는다(8차: 300개로 4,000자 글이 한 글자만 남았다)
+  const flood = out(Array.from({ length: 300 }, (_, at) => ({ place: "naver-blog", sentence: [`문장${at}`, "어요", "디저트", `딸기${at}`][at % 4] })));
+  assert.equal(flood.versions["naver-blog"].text, wrote.get("naver-blog")!.text, "조각을 쏟아부어도 글은 그대로");
+  // 다시 읽기가 돈 곳 — 값 갈래(수 · 때 · 전화 · 링크)는 코드 그물이 그대로 빼고, 낱말 갈래(주는 말 · 약속 · 해 주는 일)는 다시 읽기에 맡긴다
+  const soft = "햇살처럼 따뜻하게 맞이해 드릴게요!", hard = "한 개 3,900원이에요.";
+  assert.notDeepEqual(newFacts(soft, knownFacts(src)), [], "이 낱말 갈래 문장은 코드 그물(모든 갈래)에 걸린다");
+  assert.deepEqual(newFacts(soft, knownFacts(src), "values"), [], "값 갈래로는 걸리지 않는다");
+  const mixed = answerOf([{ place: "instagram", text: `딸기 크림빵이 나왔어요. ${soft} ${hard}`, tags: [] }, { place: "naver-blog", title: "딸기 크림빵", text: `딸기 크림빵이 나왔어요. ${soft} ${hard}` }], places);
+  const ran = settle(src, places, mixed, readCheck({ found: [] }, mixed));
+  assert.equal(ran.versions.instagram.text, `딸기 크림빵이 나왔어요. ${soft}`, "다시 읽기가 돈 곳: 값 갈래만 뺀다");
+  const failed = settle(src, places, mixed, null);
+  assert.equal(failed.versions.instagram.text, "딸기 크림빵이 나왔어요.", "다시 읽기가 없으면: 코드 그물을 모두 돌린다");
+  const loose = settle(src, places, mixed, readCheck({ found: [{ place: "instagram", sentence: "드릴게요", what: "" }] }, mixed));
+  assert.equal(loose.versions.instagram.text, "딸기 크림빵이 나왔어요.", "고른 글이 칸을 못 가리킨 곳(loose): 코드 그물을 모두 돌린다");
+  assert.equal(loose.versions["naver-blog"].text, `딸기 크림빵이 나왔어요. ${soft}`, "loose 는 그 곳만이다");
 }
 
 // (9b) 7차 독립 대조가 찾은 흔한 꼴 — 코드 그물에서 쉽게 고칠 수 있는 것(그 밖은 (9)의 AI 다시 읽기가 맡는다)
@@ -651,11 +701,12 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
 // (7) 길 · 화면
 {
   const route = read("app/api/channel/adapt/route.ts").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-  const order = ["adaptAskSchema.safeParse(", "requireAuthenticatedIdentity()", "limit: ADAPT_DAILY", "resolveLLMConfig(", "completeJson(", "findProblems(", "readCheck(", "settle(ask, places, answer, marks)", "versions: result.versions"].map((mark) => route.indexOf(mark));
+  const order = ["adaptAskSchema.safeParse(", "requireAuthenticatedIdentity()", "limit: ADAPT_DAILY", "resolveLLMConfig(", "completeJson(", "findProblems(", "readCheck(", "settle(ask, places, answer, check)", "versions: result.versions"].map((mark) => route.indexOf(mark));
   assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), `서버 길의 차례: 형식 → 로그인 → 하루 횟수 → AI → 스스로 검사 → AI 다시 읽기 → 코드가 지킴 → 답 (${order.join(",")})`);
   assert.match(route, /kind: "channel-adapt-check", system: CHECK_SYSTEM, user: checkUser\(ask, answer\)/); assert.ok(USAGE_KIND_LABELS["channel-adapt-check"], "다시 읽기도 사용량 표에 이름이 있다");
   assert.equal((route.match(/completeJson\(/g) ?? []).length, 2, "AI 를 부르는 곳은 쓰기 · 다시 읽기 둘 — 요청 하나에 쓰기 최대 3번(형식 한 번 · 걸린 곳 한 번 더) + 다시 읽기 1번");
-  assert.ok(!/check[\s\S]{0,200}return fail\(/i.test(route.slice(route.indexOf("channel-adapt-check"), route.indexOf("settle(ask, places, answer, marks)"))), "다시 읽기가 실패해도 글은 돌려준다(코드 그물만으로)");
+  assert.ok(!/check[\s\S]{0,200}return fail\(/i.test(route.slice(route.indexOf("channel-adapt-check"), route.indexOf("settle(ask, places, answer, check)"))), "다시 읽기가 실패해도 글은 돌려준다(코드 그물만으로)");
+  assert.equal((route.match(/allowFallback: false/g) ?? []).length, (route.match(/completeJson\(/g) ?? []).length, "AI 를 부르는 곳마다 다른 회사 AI 로 넘겨 다시 부르지 않는다(8차: 막히면 반대 공급자로 한 번 더 — 최대 8번, 동의받지 않은 곳으로 글이 갈 수 있었다)");
   assert.match(route, /enforceRateLimit\("channel-adapt", request, \{ key: identity\.hash, limit: ADAPT_DAILY/);
   assert.ok(ADAPT_DAILY > 0 && ADAPT_DAILY <= 60);
   assert.match(route, /kind: "channel-adapt"/); assert.ok(USAGE_KIND_LABELS["channel-adapt"], "사용량 표에 이름이 있다");

@@ -138,35 +138,62 @@ export function checkUser(ask: AdaptAsk, answer: ReadonlyMap<string, VersionText
   });
 }
 
-/** 다시 읽기의 답 — 곳마다 고른 문장. 부탁한 곳의 것만, 그 곳의 제목 · 본문 · 태그 하나에 그대로 있는 것만(띄어쓰기는 보지 않는다), 두 글자 이상인 것만 받는다 */
-export function readCheck(raw: unknown, answer: ReadonlyMap<string, VersionText>): Map<string, string[]> {
-  const rows = (raw as { found?: unknown } | null)?.found, out = new Map<string, string[]>();
-  for (const row of Array.isArray(rows) ? rows as Array<{ place?: unknown; sentence?: unknown }> : []) {
-    const version = typeof row?.place === "string" ? answer.get(row.place) : undefined;
-    if (!version || typeof row.sentence !== "string") continue;
-    const sentence = row.sentence.trim(), core = squeeze(sentence).replace(/[.!?…·,~\-—]/g, "");
-    if (core.length < 2) continue;
-    const inside = [version.title, version.text].some((field) => squeeze(field).includes(squeeze(sentence))) || version.tags.some((tag) => squeeze(tag) === squeeze(sentence).replace(/^[#＃]/, ""));
-    if (!inside) continue;
-    const list = out.get(row.place as string) ?? [];
-    if (!list.includes(sentence)) list.push(sentence);
-    out.set(row.place as string, list);
+/**
+ * 다시 읽기가 고른 것 — 곳마다, 그 곳의 어느 칸(본문 문장 하나 · 제목 · 태그 하나)인지까지.
+ * 8차 독립 대조: 고른 글을 칸 없이 들고 본문 모든 문장에 '들어 있나'로 대니, 태그 '서비스'를 골랐는데 본문의 '음료는 서비스로 드려요.'가 빠지고,
+ * 두세 글자 조각('어요' · '무료' · '크림빵')이 멀쩡한 문장 여럿을 쓸어 갔다. 이제 고른 글 하나는 그것이 가리키는 칸만 뺀다.
+ */
+export type CheckMark = { field: "title" | "text" | "tag"; value: string };
+/** 다시 읽기의 결과 — marks: 곳마다 뺄 칸. loose: 고른 글이 어느 칸도 가리키지 못한 곳(조각 · 바꿔 적은 글) — 그 곳은 코드 그물을 모두 돌린다 */
+export type CheckResult = { marks: Map<string, CheckMark[]>; loose: Set<string> };
+/** 견줄 때는 띄어쓰기 · 문장부호를 보지 않는다 */
+const core = (text: string) => squeeze(text).replace(/[.!?…·,~\-—'"“”‘’()[\]「」『』:;]/g, "");
+/**
+ * 고른 글이 이 칸을 가리키는가 — 같은 글이거나, 이 칸의 절반 넘게(네 글자 이상) 덮는 조각일 때만.
+ * 칸 하나보다 짧은 조각은 여러 문장에 걸쳐 들어 있을 수 있어, 그것으로 문장을 빼면 고르지 않은 멀쩡한 문장까지 빠진다.
+ */
+const covers = (pick: string, unit: string) => { const mine = core(pick), theirs = core(unit); return theirs.length > 0 && mine.length > 0 && (mine === theirs || (theirs.includes(mine) && mine.length >= Math.max(4, Math.ceil(theirs.length / 2)))); };
+const textSentences = (text: string) => text.split("\n").flatMap(sentencesOf);
+/**
+ * 다시 읽기의 답을 칸으로 바꾼다. 답의 모양이 틀리면 null(다시 읽기가 없었던 것과 같다 — 코드 그물을 모두 돌린다).
+ * 고른 글 하나를 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다: 태그와 같으면 그 태그만, 칸과 같은 글이 있으면 그 칸만,
+ * 같은 글이 없으면 절반 넘게 덮는 제목 · 본문 문장만. 태그는 같을 때만(조각으로 태그를 빼지 않는다). 어느 칸도 못 가리키면 그 곳을 loose 로 적는다.
+ */
+export function readCheck(raw: unknown, answer: ReadonlyMap<string, VersionText>): CheckResult | null {
+  const rows = (raw as { found?: unknown } | null)?.found;
+  if (!Array.isArray(rows) || rows.some((row) => !row || typeof row !== "object" || typeof (row as { place?: unknown }).place !== "string" || typeof (row as { sentence?: unknown }).sentence !== "string")) return null;
+  const out: CheckResult = { marks: new Map(), loose: new Set() };
+  for (const row of rows as Array<{ place: string; sentence: string }>) {
+    const version = answer.get(row.place);
+    if (!version) continue;
+    const list = out.marks.get(row.place) ?? [], add = (mark: CheckMark) => { if (!list.some((item) => item.field === mark.field && item.value === mark.value)) list.push(mark); };
+    for (const part of [...row.sentence.split("\n").flatMap(sentencesOf), row.sentence].map((one) => one.trim()).filter(Boolean)) {
+      const bare = part.replace(/^[#＃]/, ""), units: CheckMark[] = [
+        ...version.tags.filter((tag) => core(tag) === core(bare)).map((tag) => ({ field: "tag" as const, value: tag })),
+        ...(version.title ? [{ field: "title" as const, value: version.title }] : []),
+        ...textSentences(version.text).map((sentence) => ({ field: "text" as const, value: sentence })),
+      ];
+      const same = units.filter((unit) => core(unit.value) === core(bare));
+      const hit = same.length ? same : units.filter((unit) => unit.field !== "tag" && covers(part, unit.value));
+      for (const mark of hit) add(mark);
+      // 여러 문장을 한 번에 옮겨 적었으면 통째 글은 어느 칸과도 같지 않다 — 나눈 문장이 칸을 가리켰으면 통째 글은 loose 로 치지 않는다
+      if (!hit.length && part === row.sentence.trim() && !(row.sentence.split("\n").flatMap(sentencesOf).length > 1 && list.length)) out.loose.add(row.place);
+    }
+    if (list.length) out.marks.set(row.place, list);
   }
   return out;
 }
-/** 고른 글이 이 문장에 닿는가 — 문장 안에 고른 글이 있거나, 고른 글이 여러 문장에 걸쳐 이 문장을 품는다 */
-const marked = (sentence: string, marks: readonly string[]) => { const mine = squeeze(sentence); return mine.length > 0 && marks.some((mark) => { const theirs = squeeze(mark); return mine.includes(theirs) || theirs.includes(mine) && mine.replace(/[.!?…·,~\-—]/g, "").length >= 2; }); };
 
 /* ---------- 지어낸 사실 ---------- */
 // 수는 어떤 꼴로 쓰든 값으로 읽어 견준다 — 아라비아 숫자(전각 포함) · 숫자+단위(1만 · 2만5천) · 한자어 수(이십 · 칠천오백) · 고유어 수(열두 · 스물네) · 날과 달(사흘 · 시월) · 요일(금요일 · 화~토 · 주말) · 때(오늘까지 · 내일 휴무).
 // 값이 원문에 있으면 꼴이 달라도 통과하고(20개 = 스무 개 · 화~토 = 수요일 · 내일 쉽니다 = 내일 휴무), 없으면 지어낸 것이다. 값이 같아도 갈래(돈 · 퍼센트 · 시각 · 날짜 · 사람 수 · 그 밖)가 다르면 다른 사실이다(10시 ≠ 10% · 12월 ≠ 12시 · 20개 ≠ 20명).
 // 지키는 일은 세 겹이다. 어느 겹도 빈틈이 없다고 말하지 않는다(7차 독립 대조: '코드가 지킨다'고 적은 갈래에서도 '피자 무료로 드려요 · 내일 오후 3시부터 · 포인트 드려요'가 나갔다 — 한국어는 낱말 표 · 꼴로 다 읽을 수 없다).
-//   ① 코드 그물(이 아래) — 꼴로 읽어 원문과 견준다. 걸린 문장은 늘 빠지지만, 적지 않은 꼴은 지나간다. 읽는 것:
+//   ① 코드 그물(이 아래) — 꼴로 읽어 원문과 견준다. 걸린 문장은 빠지지만, 적지 않은 꼴은 지나간다. ②가 돈 곳에서는 값 갈래(수 · 때 · 전화 · 메일 · 주소 · 계정)로만 빼고 낱말 갈래는 ②에 맡긴다(settle — 9차). 읽는 것:
 //     수(숫자 · 한자어 수 + 세는 말 · 고유어 수 — 한 글자 고유어 수(한 · 두 · 세 · 네 · 열 · 쉰)는 다른 말과 너무 겹쳐 세는 말(표 NATIVE_COUNTERS) 앞에서만) · 날 · 달 · 요일 이름 ·
 //     때 + 못 박는 말(까지 · 부터 · 만 · 동안 · 휴무 · 오픈 — 날 · 주 · 달과 그 무렵 · 해 · 계절 · 지난 날, '몇 시 반', 시각의 오전 · 오후) · 전화번호 · 메일 · 주소 · 계정(통째로) ·
 //     주는 말('드리다 · 주다' — 주는 것의 이름이 원문의 주는 문장에 있어야 한다) · 사장님만 할 수 있는 말(표 CLAIMS) · 해 주는 일 · 된다는 말 · 넣지 않는다는 말 · 쓰는 재료(꼴로 읽어 ○○이 원문에 있는지)
 //     잰 값: scripts/rule-channel-adapt.test.ts 머리말의 '잰 값' — 처음 보는 문장으로 수 · 때는 거의 다, 그 밖은 80~87%, 일부러 고약하게 꾸민 문장은 65%.
-//   ② AI 다시 읽기(CHECK_SYSTEM) — 다 쓴 글을 원문과 다시 견줘 원문에 없는 사실을 말한 문장을 고르고, 코드가 그 문장만 뺀다(빼기만 — 글을 더하거나 바꾸지 못한다). 표가 아니라 뜻으로 읽는다. 실패하면 ①만.
+//   ② AI 다시 읽기(CHECK_SYSTEM) — 다 쓴 글을 원문과 다시 견줘 원문에 없는 사실을 말한 문장을 고르고, 코드가 그 칸(본문 문장 · 제목 · 태그)만 뺀다(빼기만 — 글을 더하거나 바꾸지 못한다). 표가 아니라 뜻으로 읽는다. 실패하면 ①을 모든 갈래로.
 //   ③ 사장님이 곳마다 읽는 카드 — 글은 저절로 나가지 않는다(복사 · 보내기는 사장님이 누른다). 이것이 마지막 확인이다.
 //   '드리다 · 주다'가 아닌 말로 준다는 것(순대 한 접시 선물이에요 · 저희가 낼게요 · 같이 넣어 보내요)은 ①이 표로만 잡는다 — ②가 맡는 쪽이다.
 // 어느 쪽으로 틀리는가: ②③과 ④의 날 · 달 이름, 이어 쓴 요일(화~토 · 토일 · 금토일)은 뒤에 무엇이 오든 사실로 본다 — 아닌 것은 낱말 표(NOT_COUNT · NOT_NUMBER · NOT_NAMED · NOT_DAY)에 적힌 것뿐이라, 표에 빠진 낱말은 멀쩡한 문장이 한 번 빠질 뿐 지어낸 수가 나가지는 않는다.
@@ -641,17 +668,23 @@ export function knownFacts(ask: AdaptAsk): Known {
   const names = given.flat().map((one) => one.thing);   // 이름을 적어 준다고 한 것(크림빵 사시면 쿠키 드려요 → 쿠키)
   return { numbers: new Set(numbers), phones, links: new Set(linksIn(text)), promises, gives: gave || [...promises].some((key) => GIVING.has(key)), text: squeeze(plain), giveText: squeeze(open ? plain : [...names, ...claimed].join("\n")), without: new Set(withoutIn(plain).map((one) => one.thing)), halves: new Set(halfDayIn(text, true)) };
 }
+/** 코드 그물의 범위 — all: 모든 갈래 · values: 값 갈래만(수 · 때 · 전화 · 링크 — 꼴로 값을 읽어 견주는 것). 낱말 갈래(약속 · 주는 말 · 해 주는 일 · 빼는 것)는 AI 다시 읽기가 돈 곳에서는 그쪽이 맡는다(settle) */
+export type FactScope = "all" | "values";
 /** 원문에 없는 수(어떤 꼴이든) · 전화번호 · 주소 · 계정 · 약속하는 말 · 주는 말 · 해 주는 일 — 값 · 날짜 · 연락처 · 링크 · 혜택을 지어냈다는 뜻이다 */
-export function newFacts(text: string, known: Known): string[] {
+export function newFacts(text: string, known: Known, scope: FactScope = "all"): string[] {
   const plain = flat(text), given = (one: Given) => known.gives && (one.thing === "" || known.giveText.includes(one.thing.toLowerCase()) || known.promises.has(one.thing));
   const told = (thing: string) => known.text.includes(thing.toLowerCase()) || promisesIn(thing).some((said) => known.promises.has(said.key));   // 원문에 그 말이 있거나, 같은 말로 읽히는 것이 있다(테이크아웃 = 포장)
-  return [...new Set([
+  const values = [
     // 값은 원문에 있는데 갈래가 다르면(10시 → 10%) 단위까지 적어 돌려준다 — '10'만 돌려주면 AI 가 무엇이 틀렸는지 모른다
     ...digitsIn(numbersText(text)).filter((seen) => !knows(known, seen.key ?? "", seen.unit)).map((seen) => known.numbers.has(`${seen.key}|*`) ? seen.show : seen.key ?? seen.show),
     ...wordsIn(text).filter((seen) => !(seen.key !== null && knows(known, seen.key, seen.unit)) && !known.text.includes(seen.show)).map((seen) => seen.show),
     ...halfDayIn(text, false).filter((half) => !known.halves.has(half)),
     ...phonesIn(text).filter((value) => !known.phones.has(value)),
     ...linksIn(text).filter((value) => !known.links.has(value)),
+  ];
+  if (scope === "values") return [...new Set(values)];
+  return [...new Set([
+    ...values,
     ...promisesIn(text).filter((said) => !known.promises.has(said.key)).map((said) => said.show),
     ...givesIn(plain).filter((one) => one.serve ? !told(one.thing) : !given(one)).map((one) => one.show),
     ...[...offersIn(plain), ...usesIn(plain)].filter((one) => !told(one.thing)).map((one) => one.show),
@@ -707,17 +740,24 @@ export function cutTitle(title: string, length: number): string {
 }
 export type Fixed = "checked" | "phrase" | "facts" | "tags" | "trim" | "title";
 export type Settled = { versions: Record<string, VersionText>; failed: string[]; fixed: Array<{ place: string; what: Fixed }> };
-/** 코드가 지킨다 — AI 다시 읽기가 고른 문장 · 금지 표현 · 지어낸 사실 · 길이. 고치고도 글이 남지 않은 곳은 failed 로 돌려준다(빈 글을 맞춰 쓴 글이라고 내보내지 않는다) */
-export function settle(ask: AdaptAsk, places: readonly PostPlace[], answer: ReadonlyMap<string, VersionText>, marks: ReadonlyMap<string, readonly string[]> = new Map()): Settled {
+/**
+ * 걸린 것을 정리한다 — AI 다시 읽기가 고른 칸 · 금지 표현 · 코드 그물에 걸린 문장 · 길이. 고치고도 글이 남지 않은 곳은 failed 로 돌려준다(빈 글을 맞춰 쓴 글이라고 내보내지 않는다).
+ * check(다시 읽기의 결과)가 있으면 코드 그물은 값 갈래(수 · 때 · 전화 · 링크)로만 뺀다 — 낱말 갈래(주는 말 · 약속 · 해 주는 일)는 다시 읽기가 맡는다
+ *   (8차 대조의 새 묶음: 다시 읽기가 지어낸 문장 108/108 을 잡았고, 코드 그물의 낱말 갈래는 지어낸 것을 더 잡지 못한 채 멀쩡한 문장 72개 중 7개를 뺐다 — '반겨 드려요' · '덤으로 드려요').
+ * check 가 없으면(다시 읽기 실패 · 시간 초과 · 모양이 틀림) · 고른 글이 칸을 못 가리킨 곳(loose)은 코드 그물을 모두 돌린다.
+ */
+export function settle(ask: AdaptAsk, places: readonly PostPlace[], answer: ReadonlyMap<string, VersionText>, check: CheckResult | null = null): Settled {
   const known = knownFacts(ask), out: Settled = { versions: {}, failed: [], fixed: [] };
   for (const place of places) {
     const got = answer.get(place.id);
     if (!got) { out.failed.push(place.id); continue; }
     const version: VersionText = { title: got.title, text: got.text, tags: [...got.tags] }, note = (what: Fixed) => { if (!out.fixed.some((item) => item.place === place.id && item.what === what)) out.fixed.push({ place: place.id, what }); };
-    // 0) AI 다시 읽기가 고른 것 — 그 문장을 통째로 뺀다(조각만 도려내지 않는다). 제목이면 비우고(제목 칸이 있는 곳은 아래 3)에서 사장님 제목으로), 태그면 그 태그만 뗀다
-    const picked = marks.get(place.id) ?? [];
+    const scope: FactScope = check && !check.loose.has(place.id) ? "values" : "all", facts = (text: string) => newFacts(text, known, scope);
+    // 0) AI 다시 읽기가 고른 칸 — 본문 문장이면 그 문장을 통째로(조각만 도려내지 않는다), 제목이면 비우고(제목 칸이 있는 곳은 아래 3)에서 사장님 제목으로), 태그면 그 태그만
+    const picked = check?.marks.get(place.id) ?? [];
     if (picked.length) {
-      const text = dropSentences(version.text, (sentence) => marked(sentence, picked)), title = version.title && marked(version.title, picked) ? "" : version.title, tags = version.tags.filter((tag) => !picked.some((mark) => squeeze(mark).replace(/^[#＃]/, "") === squeeze(tag)));
+      const sentences = new Set(picked.filter((mark) => mark.field === "text").map((mark) => core(mark.value)));
+      const text = dropSentences(version.text, (sentence) => sentences.has(core(sentence))), title = picked.some((mark) => mark.field === "title" && mark.value === version.title) ? "" : version.title, tags = version.tags.filter((tag) => !picked.some((mark) => mark.field === "tag" && mark.value === tag));
       if (text !== version.text || title !== version.title || tags.length !== version.tags.length) note("checked");
       version.text = text; version.title = title; version.tags = tags;
       if (!version.text.trim()) { out.failed.push(place.id); continue; }
@@ -726,12 +766,12 @@ export function settle(ask: AdaptAsk, places: readonly PostPlace[], answer: Read
     const text = cleanKitText(version.text), title = cleanKitText(version.title);
     if (text !== version.text || title !== version.title) note("phrase");
     version.text = text; version.title = title;
-    // 2) 지어낸 사실 — 원문에 없는 숫자 · 주소가 든 문장은 뺀다. 제목 · 해시태그에 들었으면 그것을 버린다
-    if (newFacts(version.text, known).length) { version.text = dropSentences(version.text, (sentence) => newFacts(sentence, known).length > 0); note("facts"); }
+    // 2) 코드 그물 — 원문에 없는 값 · 연락처 · 주는 말 따위가 든 문장은 뺀다(scope: 위). 제목 · 해시태그에 들었으면 그것을 버린다
+    if (facts(version.text).length) { version.text = dropSentences(version.text, (sentence) => facts(sentence).length > 0); note("facts"); }
     // 문장을 빼고도 남았으면(문장을 넘어 이어진 번호 따위) 이 곳은 못 쓴 것이다 — 남긴 채 내보내지 않는다
-    if (newFacts(version.text, known).length) { out.failed.push(place.id); continue; }
-    if (version.title && newFacts(version.title, known).length) { version.title = ""; note("facts"); }
-    if (version.tags.some((tag) => newFacts(tag, known).length)) { version.tags = version.tags.filter((tag) => !newFacts(tag, known).length); note("facts"); }
+    if (facts(version.text).length) { out.failed.push(place.id); continue; }
+    if (version.title && facts(version.title).length) { version.title = ""; note("facts"); }
+    if (version.tags.some((tag) => facts(tag).length)) { version.tags = version.tags.filter((tag) => !facts(tag).length); note("facts"); }
     // 3) 제목 칸이 있는 곳인데 제목이 비었으면 사장님이 쓴 제목으로 — 길이 검사보다 먼저(채운 제목도 한도 안으로)
     if (place.post.title && !version.title.trim() && ask.title.trim()) version.title = ask.title.trim();
     // 4) 길이 — 제목은 한도에서 자른다. 해시태그 수가 넘으면 해시태그를 던다. 본문이 넘으면 끝 문장부터 빼되(두 문장까지), 그래도 넘으면 해시태그를 덜고, 마지막에 한 문장만 남긴다
@@ -746,10 +786,10 @@ export function settle(ask: AdaptAsk, places: readonly PostPlace[], answer: Read
       if (shorter === version.text) break;
       version.text = shorter; note("trim");
     }
-    // 5) 마지막으로 한 번 더 — 고치는 사이에 값이 달라졌으면 그 제목은 버리고, 그래도 남으면 못 쓴 것으로 돌린다(지어낸 사실이 든 글은 어떤 길로도 나가지 않는다)
-    if (version.title && newFacts(version.title, known).length) { version.title = ""; note("facts"); }
+    // 5) 마지막으로 한 번 더 — 고치는 사이에 값이 달라졌으면 그 제목은 버리고, 그래도 걸린 것이 남으면 못 쓴 것으로 돌린다(코드 그물에 걸린 것이 남은 글은 내보내지 않는다 — 그물이 못 읽는 꼴은 남는다)
+    if (version.title && facts(version.title).length) { version.title = ""; note("facts"); }
     const clean = cleanVersionText(place, version);
-    if (clean && !newFacts([clean.title, clean.text, ...clean.tags].join("\n\n"), known).length) out.versions[place.id] = clean; else out.failed.push(place.id);
+    if (clean && !facts([clean.title, clean.text, ...clean.tags].join("\n\n")).length) out.versions[place.id] = clean; else out.failed.push(place.id);
   }
   return out;
 }
