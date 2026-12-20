@@ -62,6 +62,25 @@ async function main() {
     }
     // 깨진 자리는 수로 남는다(무엇이 깨졌는지 알려면)
     assert.match(jsonFailureShape('{"a":1,,}').error, /position \d+|column \d+|Unexpected|Expected/);
+    // 가린 글은 원문과 글자 칸 수가 같다(UTF-16 — JSON.parse 의 position 과 같은 셈) — 이모지 · 서로게이트가 있어도 깨진 자리 표시가 밀리지 않는다
+    for (const text of ['{"a":"오늘 🎉 오픈 🎉🎉",,"note":"x"}', '{"a":"👩‍👩‍👧 \\uD83C 끝",,"b":1}', '{"🎉":"👍",,"c":2}', '{"a":"\ud83c",,"b":1}']) {
+      const near = jsonFailureShape(text).near, pos = Number(near && /position (\d+)/.exec(jsonFailureShape(text).error)?.[1]);
+      const [before = "", after = ""] = near.split("<<HERE>>");
+      assert.ok(Number.isFinite(pos), text);
+      // 깨진 자리 바로 앞뒤 글자가 원문의 그 자리 글자와 같다(짜임 글자는 그대로, 값 글자는 '·')
+      const shown = (char: string) => (/[{}[\],:"\s]/.test(char) ? char : "·");
+      assert.equal(after[0], shown(text[pos]), `깨진 자리 뒤: ${text} → ${near}`);
+      assert.equal(before.at(-1), shown(text[pos - 1]), `깨진 자리 앞: ${text} → ${near}`);
+    }
+    // 무엇을 넣어도 던지지 않는다(기록 길이 AI 호출 · 사용량 기록을 깨면 안 된다) — 따옴표 안 아주 긴 글 · 역슬래시 · 따옴표 반복
+    for (const text of [`{"a":"${"가".repeat(300_000)}`, `{"${"k".repeat(300_000)}": 1`, "\\".repeat(300_000), '"'.repeat(300_000), `{"a":"${"🎉".repeat(150_000)}`]) {
+      const shape = jsonFailureShape(text);
+      assert.equal(shape.length, text.length); assert.ok(shape.head.length < 400 && shape.near.length < 400);
+    }
+    // 오류 글의 짜임(',' or '}')은 그대로 — 무엇이 깨졌는지 알 수 있게. 한 글자 토큰도 영문 · 숫자면 가린다. 낱말 안의 true 는 true 가 아니다
+    assert.match(jsonFailureShape('{"a":1 "b":2}').error, /Expected ',' or '}'/);
+    assert.doesNotMatch(jsonFailureShape("Seoul {}").error, /'S'/);
+    assert.equal(jsonFailureShape("{untrue}").head, "{·{6}}", "낱말 안의 true 는 가린다");
     // 오류 글이 원문을 인용하는 꼴('…, "원문" is not valid JSON')에서도 원문은 남지 않는다
     for (const value of values) assert.deepEqual(leaks(jsonFailureShape(`${value} {"a":1}`), value), []);
 

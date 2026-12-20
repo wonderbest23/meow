@@ -154,6 +154,8 @@ const core = (text: string) => squeeze(text).replace(/(?<!\d)[.,\-]|[.,\-](?!\d)
  */
 const covers = (pick: string, unit: string) => { const mine = core(pick), theirs = core(unit); return theirs.length > 0 && mine.length > 0 && (mine === theirs || (theirs.includes(mine) && mine.length >= 4 && mine.length * 2 > theirs.length)); };
 const textSentences = (text: string) => text.split("\n").flatMap(sentencesOf);
+/** 견줄 꼴 — 앞의 '#'를 떼고 core. 고른 글과 칸 양쪽에 같이 쓴다('#오픈' 제목을 '#오픈'으로 고르면 같은 글) */
+const checkForm = (text: string) => core(text.trim().replace(/^[#＃]/, ""));
 /**
  * 다시 읽기의 답을 칸으로 바꾼다. 답의 모양이 틀리면 null(다시 읽기가 없었던 것과 같다 — 코드 그물을 모두 돌린다).
  * 고른 글이 통째로 칸을 가리키지 않으면 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다 칸을 찾는다. 칸(제목 · 본문 문장 · 태그)은 고른 글을 품은 것을 모두 센다:
@@ -165,36 +167,47 @@ export function readCheck(raw: unknown, answer: ReadonlyMap<string, VersionText>
   const rows = (raw as { found?: unknown } | null)?.found;
   if (!Array.isArray(rows) || rows.some((row) => !row || typeof row !== "object" || typeof (row as { place?: unknown }).place !== "string" || typeof (row as { sentence?: unknown }).sentence !== "string")) return null;
   const out: CheckResult = { marks: new Map(), loose: new Set() };
+  const others = [...answer].map(([id, other]) => [id, checkForm([other.title, other.text, ...other.tags].join(" "))] as const);   // 곳마다 글 전체(한 번만 만든다)
+  // 곳마다 칸(제목 · 본문 문장 · 태그)과 견줄 꼴 — 한 번만 만든다
+  const cells = new Map<string, Array<CheckMark & { form: string }>>();
+  const cellsOf = (id: string, version: VersionText) => {
+    const known = cells.get(id);
+    if (known) return known;
+    const made = [...(version.title ? [{ field: "title" as const, value: version.title }] : []), ...textSentences(version.text).map((sentence) => ({ field: "text" as const, value: sentence })), ...version.tags.map((tag) => ({ field: "tag" as const, value: tag }))]
+      .map((unit) => ({ ...unit, form: checkForm(unit.value) }));
+    cells.set(id, made);
+    return made;
+  };
+  const mark = ({ field, value }: CheckMark): CheckMark => ({ field, value });
   for (const row of rows as Array<{ place: string; sentence: string }>) {
     const version = answer.get(row.place);
     // 부탁하지 않은 곳의 고름 — 어느 곳 글을 가리키는지 모른다: 모든 곳을 loose 로(코드 그물을 모든 갈래로)
     if (!version) { for (const id of answer.keys()) out.loose.add(id); continue; }
-    const units: CheckMark[] = [...(version.title ? [{ field: "title" as const, value: version.title }] : []), ...textSentences(version.text).map((sentence) => ({ field: "text" as const, value: sentence }))];
-    const all: CheckMark[] = [...units, ...version.tags.map((tag) => ({ field: "tag" as const, value: tag }))];
+    const all = cellsOf(row.place, version);
     // 고른 글 하나가 가리키는 칸 — 그 글을 품은 칸(어느 만큼이든)을 모두 센다.
     //   같은 글인 칸이 있으면 그 칸(같은 문장이 둘이면 둘 다 — 같은 글이다). 그 글이 다른 칸에도 들어 있으면 doubt(그 곳은 loose).
     //   조각이면 그것을 품은 칸이 딱 하나이고(태그 아님) 그 칸의 절반 넘게 덮을 때만 — 아니면 아무것도 빼지 않고 doubt
     //   (10차 대조: 짧은 멀쩡한 문장의 절반 넘게 덮는 조각이 긴 지어낸 문장에도 들어 있었는데, 멀쩡한 쪽만 빠지고 지어낸 쪽은 값 갈래만 도는 길로 나갔다)
     const point = (pick: string): { hit: CheckMark[]; doubt: boolean } => {
-      const mine = core(pick.trim().replace(/^[#＃]/, ""));
+      const mine = checkForm(pick);
       if (!mine) return { hit: [], doubt: true };
-      const holding = all.filter((unit) => core(unit.value).includes(mine)), same = holding.filter((unit) => core(unit.value) === mine);
-      if (same.length) return { hit: same, doubt: holding.length > same.length };
+      const holding = all.filter((unit) => unit.form.includes(mine)), same = holding.filter((unit) => unit.form === mine);
+      if (same.length) return { hit: same.map(mark), doubt: holding.length > same.length };
       // 같은 글인 칸(같은 문장이 두 번)은 한 글로 센다 — 품은 글이 하나뿐이고 태그가 아닐 때만, 그 글의 칸 모두
-      const one = new Set(holding.map((unit) => core(unit.value))).size === 1 && !holding.some((unit) => unit.field === "tag") && covers(mine, holding[0].value);
-      return { hit: one ? holding : [], doubt: !one };
+      const one = new Set(holding.map((unit) => unit.form)).size === 1 && !holding.some((unit) => unit.field === "tag") && covers(mine, holding[0].form);
+      return { hit: one ? holding.map(mark) : [], doubt: !one };
     };
     // 그 곳 글 어디에도 없는 고름 — 곳 이름을 잘못 붙였을 수 있다: 그 글을 품은 다른 곳도 loose(11차 대조)
     const elsewhere = (pick: string) => {
-      const mine = core(pick.trim().replace(/^[#＃]/, ""));
-      if (!mine || all.some((unit) => core(unit.value).includes(mine))) return;
-      for (const [id, other] of answer) if (id !== row.place && core([other.title, other.text, ...other.tags].join(" ")).includes(mine)) out.loose.add(id);
+      const mine = checkForm(pick);
+      if (!mine || all.some((unit) => unit.form.includes(mine))) return;
+      for (const [id, whole] of others) if (id !== row.place && whole.includes(mine)) out.loose.add(id);
     };
     // 통째로 칸을 가리키면 그것, 아니면 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다. doubt 가 하나라도 있으면 그 곳은 loose
     const whole = point(row.sentence), parts = whole.hit.length ? [] : row.sentence.split("\n").flatMap(sentencesOf).map((one) => one.trim()).filter(Boolean);
     const hits = whole.hit.length ? [whole] : parts.length > 1 ? parts.map(point) : [{ hit: [], doubt: true }];
     if (hits.some((one) => one.doubt)) out.loose.add(row.place);
-    if (!whole.hit.length) for (const one of [row.sentence, ...parts]) elsewhere(one);
+    if (!whole.hit.length) for (const one of parts.length > 1 ? parts : [row.sentence]) elsewhere(one);   // 여러 문장 고름은 문장마다(통째 글은 한 칸에 없을 수 있다)
     const list = out.marks.get(row.place) ?? [];
     for (const mark of hits.flatMap((one) => one.hit)) if (!list.some((item) => item.field === mark.field && item.value === mark.value)) list.push(mark);
     if (list.length) out.marks.set(row.place, list);

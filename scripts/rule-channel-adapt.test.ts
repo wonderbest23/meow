@@ -784,6 +784,17 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   const both = pick("instagram", "모든 분께 쿠키도 서비스 드려요 꼭 챙겨", twice);
   assert.deepEqual(both.marks.get("instagram"), [{ field: "text", value: made }]); assert.equal(both.loose.size, 0, "같은 글 둘은 한 칸으로 본다");
   assert.equal(settle(src, places, twice, both).versions.instagram.text, "월요일은 쉬어요.");
+  // '#'로 시작하는 제목을 글자 그대로 고르면 그 제목 칸(짧아도) — 견줄 때 양쪽 모두 '#'를 뗀다
+  for (const title of ["#오픈", "#신메뉴", "#1 맛집", "＃오픈"]) {
+    const titled = answerOf([{ place: "naver-blog", title, text: "음료는 서비스 드려요. 월요일은 쉬어요." }], adaptPlaces(["naver-blog"]));
+    const picked = readCheck({ found: [{ place: "naver-blog", sentence: title, what: "" }] }, titled)!;
+    assert.deepEqual(picked.marks.get("naver-blog"), [{ field: "title", value: title }], `제목 '${title}'`); assert.equal(picked.loose.size, 0);
+  }
+  // 여러 문장을 한 번에 옮긴 올바른 고름 — 그 곳 글에 문장마다 있으면, 같은 문장을 가진 다른 곳을 loose 로 만들지 않는다
+  const pair = answerOf([{ place: "instagram", text: "딸기 빵이 나왔어요. 매일 구워요. 월요일은 쉬어요." }, { place: "x", text: "딸기 빵이 나왔어요. 매일 구워요. 오늘도 열어요." }], places);
+  const multi = readCheck({ found: [{ place: "instagram", sentence: "딸기 빵이 나왔어요. 매일 구워요.", what: "" }] }, pair)!;
+  assert.deepEqual([...multi.loose], [], `올바른 여러 문장 고름은 다른 곳을 건드리지 않는다: ${[...multi.loose]}`);
+  assert.equal(multi.marks.get("instagram")?.length, 2);
 }
 
 // (9b) 7차 독립 대조가 찾은 흔한 꼴 — 코드 그물에서 쉽게 고칠 수 있는 것(그 밖은 (9)의 AI 다시 읽기가 맡는다)
