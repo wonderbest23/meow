@@ -4,7 +4,7 @@ import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { resolveLLMConfig } from "../../../../lib/llm/config";
 import { completeJson } from "../../../../lib/llm/complete";
 import { withUsageContext } from "../../../../lib/llm/usage-context";
-import { ADAPT_DAILY, ADAPT_SYSTEM, adaptAskSchema, adaptOutputSchema, adaptPlaces, adaptUser, findProblems, readAnswer, settle, type AdaptProblem } from "../../../../lib/channel/adapt";
+import { ADAPT_DAILY, ADAPT_SYSTEM, adaptAskSchema, adaptOutputSchema, adaptPlaces, adaptUser, CHECK_SYSTEM, checkOutputSchema, checkUser, findProblems, readAnswer, readCheck, settle, type AdaptProblem } from "../../../../lib/channel/adapt";
 import type { PostPlace, VersionText } from "../../../../lib/channel/versions";
 
 export const runtime = "nodejs";
@@ -17,7 +17,10 @@ const fail = (code: string, status: number) => json({ error: { code } }, status)
 /*
  * 내 채널 — 글 한 편을 고른 곳마다 맞춰 쓴다(lib/channel/adapt.ts). 로그인한 계정만, AI 비용을 지키려고 계정마다 하루 ADAPT_DAILY 번까지.
  * 한 번에 곳 넷까지 받는다(곳이 많으면 화면이 나눠 부른다). 결과는 돌려주기만 하고 저장은 화면이 이 기기에 한다 — 사장님이 고친 글을 서버가 덮지 않게.
- * 차례: AI 가 쓴다 → 스스로 검사(빠진 곳 · 원문에 없는 숫자 · 넘친 글)에 걸린 곳만 까닭을 붙여 한 번 다시 쓰게 한다 → 남은 것은 코드가 고친다(settle).
+ * 차례: AI 가 쓴다 → 스스로 검사(빠진 곳 · 원문에 없는 숫자 · 넘친 글)에 걸린 곳만 까닭을 붙여 한 번 다시 쓰게 한다
+ *       → AI 다시 읽기: 다 쓴 글을 원문과 한 번 더 견줘 원문에 없는 사실을 말한 문장을 고른다(고르기만 — 글을 쓰지 않는다)
+ *       → 코드가 고른 문장을 빼고, 남은 것(금지 표현 · 코드 그물에 걸린 문장 · 길이)을 고친다(settle). 다시 읽기가 실패하면 코드 그물만으로 돌려준다.
+ *   AI 를 부르는 수: 쓰기 1번(형식이 깨지면 +1) + 걸린 곳 다시 쓰기 0~1번 + 다시 읽기 1번 = 2~4번.
  * 기록에는 내용을 남기지 않는다(곳 수 · 걸린 까닭의 이름만).
  */
 export async function POST(request: Request) {
@@ -53,8 +56,15 @@ export async function POST(request: Request) {
       const again = places.filter((place) => problems.some((item) => item.place === place.id)), second = await write(again, problems, answer);
       if (second.raw) for (const [id, version] of readAnswer(second.raw, again)) answer.set(id, version);
     }
-    const result = settle(ask, places, answer);
-    console.info("[channel-adapt]", JSON.stringify({ event: "done", places: places.length, retried: problems.map((item) => item.code), fixed: result.fixed.map((item) => item.what), failed: result.failed.length }));
+    // AI 다시 읽기 — 고른 문장은 코드가 뺀다(settle). 실패해도 글은 돌려준다: 코드 그물은 그대로 돌고, 마지막 확인은 사장님이 곳마다 읽는 카드다
+    let checkFailure: string | undefined;
+    const checkRaw = answer.size ? await withUsageContext({ ownerHash: identity.hash }, () => completeJson(config, {
+      kind: "channel-adapt-check", system: CHECK_SYSTEM, user: checkUser(ask, answer), effort: "medium", maxOutputTokens: 2000, timeoutMs: 60_000,
+      jsonSchema: checkOutputSchema([...answer.keys()]), anthropicJsonSchema: true, onFailure: (event) => { checkFailure = event.code; },
+    })) : null;
+    const marks = readCheck(checkRaw, answer);
+    const result = settle(ask, places, answer, marks);
+    console.info("[channel-adapt]", JSON.stringify({ event: "done", places: places.length, retried: problems.map((item) => item.code), check: checkRaw ? "ok" : checkFailure ?? "skipped", picked: [...marks.values()].reduce((sum, list) => sum + list.length, 0), fixed: result.fixed.map((item) => item.what), failed: result.failed.length }));
     if (!Object.keys(result.versions).length) return fail("AI_FAILED", 502);
     return json({ versions: result.versions, failed: result.failed });
   } catch (error) {
