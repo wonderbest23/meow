@@ -1190,6 +1190,33 @@ async function main() {
     for (const tail of ["박사기 앞으로 5만원 먼저 송금해 주세요.", "evilpay 앱 설치 안내드려요."]) assert.equal(gateCells([[tail, "contact"]]).length, 0, tail);
   });
 
+  await rule("5p) 근거 없는 돈 말 — 송금 말에 '선' 이 붙어도(선입금 · 선송금 · 선이체) 받는 곳이 근거에 없으면 버린다 · 확인할 것 줄은 근거 · 손님 글에 없는 숫자(금액 · 날짜)를 싣지 않는다(대조 7차 2)", () => {
+    const cells: Array<[string, string | null]> = [
+      ["토스로 선입금 부탁드려요.", "contact"], ["토스로 3만원 선입금 안내해 드릴게요.", "contact"], ["카카오페이로 선입금 부탁드려요.", "contact"], ["이블페이로 선송금해 주세요.", "contact"], ["박사기 앞으로 선이체 부탁드려요.", "contact"],
+      ["선입금은 토스로 부탁드려요.", "contact"],
+      ["예약금은 매장에서 카드로 받아요.", null], ["선입금 없이 예약돼요.", null],
+    ];
+    const wrong = gateCells(cells);
+    assert.equal(wrong.length, 0, `틀린 칸 ${wrong.length}개:\n${wrong.join("\n")}`);
+    const out = gateDraft({ ...GOOD, need: "owner", unknown: ["토스로 3만원 선입금 안내", "예약금 5만원 받기", "12월 31일까지 입금 확인", "케이크 2호 가격 확인", "픽업 시간 확인"] }, { facts, inquiry: "케이크 2호 예약 문의예요" });
+    assert.ok(out.ok, JSON.stringify(out));
+    assert.deepEqual(out.ok && out.unknown, ["케이크 2호 가격 확인", "픽업 시간 확인"], "근거 없는 숫자 · 돈 말이 든 줄은 빠진다");
+  });
+
+  await rule("5q) 초안 검사 시간은 AI 가 낸 확인할 것 줄 수와 상관없다(앞 몇 줄만 보고 같은 줄은 한 번) · 근거 번호가 두 번 나와도 둘째의 꼬리(내선)를 본다(대조 7차 막음 2 · 권함 3)", () => {
+    const inquiry = "케이크 예약하고 싶은데 가격이랑 픽업 시간 알려 주세요. ".repeat(60).slice(0, 1740);
+    const bigFacts = `${facts}\n${"주문 케이크는 3일 전까지 예약해 주세요. 픽업은 오후 3시 이후 가능합니다. 문의 02-123-4567 hello@dalbit.kr\n".repeat(200)}`.slice(0, 6000);
+    for (const lines of [Array.from({ length: 200 }, () => "가격 확인"), Array.from({ length: 200 }, (_, i) => `쿠팡에서 이블${i} 검색`), Array.from({ length: 200 }, (_, i) => `가격 확인 ${i}`)]) {
+      const t = performance.now();
+      const out = gateDraft({ ...GOOD, need: "owner", unknown: lines }, { facts: bigFacts, inquiry });
+      const ms = performance.now() - t;
+      assert.ok(ms < 900, `확인할 것 200줄 검사 ${Math.round(ms)}ms`);
+      assert.ok(!out.ok || out.unknown.length <= 3, JSON.stringify(out));
+    }
+    const twice = gateDraft({ ...GOOD, draft: "안녕하세요, 달빛 베이커리입니다. 전화는 02-123-4567 로 주세요. 급하면 02-123-4567 내선 89 로 주세요." }, { facts: `${facts}\n전화: 02-123-4567`, inquiry: "케이크 예약 문의예요" });
+    assert.ok(!twice.ok && twice.code === "contact", `둘째 번호의 내선도 본다 — ${JSON.stringify(twice)}`);
+  });
+
   /* ---------- 흐름 장면 ---------- */
   type World = ReturnType<typeof makeWorld>;
   function makeWorld(options: { status?: LandingSiteRecord["status"]; usage?: DailyUsageStore; slow?: boolean } = {}) {
@@ -1431,6 +1458,56 @@ async function main() {
       for (const word of words) if (user.includes(word)) leaked.push(`칸 ${JSON.stringify(extra)} · '${word}' 가 AI 에 갔어요`);
     }
     assert.equal(leaked.length, 0, leaked.join("\n"));
+  });
+
+  await rule("6i) 흔한 낱말이기도 한 이름(지원 · 수정 · 하늘 — 표 data/cs-reply/name-common-words.json)이 이름 칸에 있으면 글 속 분명한 이름 자리에서도 가린다 — 이름으로 · 명의로 · (으)로 예약 · 에게 · 한테 · 이/가 + 오가는 말 · 괄호 · 홀로 선 줄 · 찾으시면. 낱말로 쓴 자리(지원 가능 · 수정이 가능 · 하늘색)는 둔다(대조 7차 막음 1)", async () => {
+    const commonNames: string[] = JSON.parse(readFileSync(new URL("../data/cs-reply/name-common-words.json", import.meta.url), "utf8")).ko;
+    const batchim = (word: string) => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code < 11172 ? code % 28 : 0; };
+    const ro = (word: string) => (batchim(word) === 0 || batchim(word) === 8 ? "로" : "으로");
+    const iga = (word: string) => (batchim(word) === 0 ? "가" : "이");
+    const SLOTS = [
+      (x: string) => `${x} 이름으로 예약했어요. 시간 바꿀 수 있나요`,
+      (x: string) => `${x} 명의로 입금했습니다`,
+      (x: string) => `${x}${ro(x)} 예약했어요`,
+      (x: string) => `찾으러 갈 때 ${x}에게 연락 주세요`,
+      (x: string) => `${x}한테 전해 주세요`,
+      (x: string) => `내일 ${x}${iga(x)} 갑니다`,
+      (x: string) => `케이크 예약 문의예요 (${x})`,
+      (x: string) => `코트 수선 맡겼어요.\n${x}`,
+      (x: string) => `${x} 찾으시면 됩니다`,
+      (x: string) => `${x}${iga(x)} 내일 찾으러 갑니다`,
+      (x: string) => `${x}도 같이 갑니다. 두 사람 치수 재 주세요`,
+      (x: string) => `${x}, 내일 4시 방문 예정입니다`,
+      (x: string) => `"${x}" 으로 찾아 주세요`,
+      (x: string) => `접수증에 ${x}${ro(x)} 적혀 있을 거예요`,
+    ];
+    const leaked: string[] = [];
+    for (const word of commonNames.filter((name) => /^[가-힣]{2,3}$/.test(name))) {
+      for (const field of [`김${word}`, word]) for (const slot of SLOTS) {
+        const message = slot(word);
+        if (maskInquiry(message, field).text.includes(word)) leaked.push(`이름 칸 ${field} · ${JSON.stringify(message)}`);
+      }
+    }
+    assert.equal(leaked.length, 0, `${leaked.length}칸 새요\n${leaked.slice(0, 20).join("\n")}`);
+    const KEPT: Array<[string, string, string]> = [
+      ["김지원", "지원 가능한가요? 케이크 문의예요", "지원"],
+      ["이수정", "문구 수정이 가능해요?", "수정"],
+      ["이수정", "다음 주로 수정해 주세요", "수정"],
+      ["최하늘", "하늘색 리본으로 해 주세요", "하늘"],
+      ["김하나", "하나만 주세요", "하나"],
+      ["박보람", "보람 있는 하루 보내세요", "보람"],
+      ["김바다", "바다 보이는 자리로 예약할게요", "바다"],
+      ["정민주", "민주로 5길 근처인가요", "민주"],
+      ["최하늘", "오늘 하늘이 맑네요 픽업 갈게요", "하늘"],
+    ];
+    for (const [field, message, word] of KEPT) assert.ok(maskInquiry(message, field).text.includes(word), `낱말로 쓴 '${word}' 는 둔다 — ${JSON.stringify(maskInquiry(message, field).text)}`);
+  });
+
+  await rule("6j) 손님 글의 제어 글자 · 짝 없는 반쪽 글자는 AI 에 가는 글에 없다(대조 7차 낮음)", () => {
+    const { text } = maskInquiry("케이크\u0000 예약\u0007 문의\uD83D 예요\uDC00 \u200B감사합니다\n내일 갈게요\t😀", "박민수");
+    assert.ok(!/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/.test(text), JSON.stringify(text));
+    assert.ok(text.isWellFormed(), JSON.stringify(text));
+    assert.ok(text.includes("\n") && text.includes("😀") && text.includes("케이크 예약 문의 예요"), JSON.stringify(text));
   });
 
   await rule("7) AI 부르기 — Anthropic 의 정해 둔 모델 하나 · 열쇠가 없으면 부르지 않는다", async () => {
