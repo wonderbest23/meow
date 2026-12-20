@@ -612,7 +612,9 @@ async function main() {
     const UNITS = ["가", "1", "1 ", "1-", "a@", "a@b.", "입금자 김 ", "카톡 아이디 abc12 ", "🎂", "😀 1 ", "다시 1 ", "공일 ", "하나 ", "101호 ", "B1호 ", "양화로 4 빌딩 ", "저는 김가나입니다 ",
       "님 ", "씨 ", "김가나 010-1 ", "생 1.1.1 ", "네이버 a1 ", "닉 가나 ", "검색 ", "가 나 검색해 ", "(번호) ", "nine ", "a.b/c?d ", "x://y ",
       // 대조 6차 5 — 닫는 따옴표 + 이끄는 낱말 되풀이(여는 따옴표 없이 거슬러 가는 길)
-      "방」 방 ", "방」 ", "몰」 ", "봇」 "];
+      "방」 방 ", "방」 ", "몰」 ", "봇」 ",
+      // 대조 11차 4 — 빈칸 없이 되풀이한 이끄는 말(낱말 하나가 2000자)
+      "깔고", "접속", "가입", "검색", "설치", "다운", "구독", "후원"];
     gateDraft({ ...GOOD, draft: "안녕하세요 다시" }, { facts, inquiry: "a" });
     const slow: string[] = [];
     for (const unit of UNITS) {
@@ -1568,6 +1570,26 @@ async function main() {
       const number = message.match(/[A-Z]+-?\d+/u)?.[0] ?? "";
       assert.ok(maskInquiry(message, "김민수").text.includes(number), `주문 번호는 남는다 — ${JSON.stringify(maskInquiry(message, "김민수").text)}`);
     }
+  });
+
+  await rule("1r2) 되풀이 글 비용 — 2000자 되풀이 글(1r 의 글 모두)의 가리기 · 초안 검사는 같은 길이 보통 문의 글의 10배 안(서버 빠르기와 상관없이 견주는 규칙 — 1r 의 100ms 기준에 여유를 남긴다)", async () => {
+    const { foreignContacts } = await import("../lib/cs-reply/mask");
+    const fill = (unit: string) => unit.repeat(Math.ceil(2000 / unit.length)).slice(0, 2000);
+    const median = (run: () => void) => { const times: number[] = []; for (let i = 0; i < 5; i++) { const t0 = performance.now(); run(); times.push(performance.now() - t0); } return times.sort((a, b) => a - b)[2]; };
+    const plain = fill("안녕하세요 다음 주 토요일에 생일 케이크 2호 하나 주문하고 싶어요. 가격도 알려 주세요. 3시에 찾으러 갈게요. ");
+    maskInquiry(plain, "김가나"); foreignContacts(plain, facts);
+    const baseMask = median(() => maskInquiry(plain, "김가나")), baseCheck = median(() => foreignContacts(plain, facts));
+    const UNITS = ["가", "1", "1 ", "1-", "a@", "a@b.", "입금자 김 ", "카톡 아이디 abc12 ", "🎂", "😀 1 ", "다시 1 ", "공일 ", "하나 ", "101호 ", "B1호 ", "양화로 4 빌딩 ", "저는 김가나입니다 ",
+      "님 ", "씨 ", "김가나 010-1 ", "생 1.1.1 ", "네이버 a1 ", "닉 가나 ", "검색 ", "가 나 검색해 ", "(번호) ", "nine ", "a.b/c?d ", "x://y ", "방」 방 ", "방」 ", "몰」 ", "봇」 ",
+      "깔고", "접속", "가입", "검색", "설치", "다운", "구독", "후원"];
+    const slow: string[] = [];
+    for (const unit of UNITS) {
+      const text = fill(unit);
+      maskInquiry(text, "김가나"); foreignContacts(text, facts);
+      const mask = median(() => maskInquiry(text, "김가나")) / baseMask, check = median(() => foreignContacts(text, facts)) / baseCheck;
+      if (mask > 10 || check > 10) slow.push(`${JSON.stringify(unit)} 가리기 ${mask.toFixed(1)}배 · 초안 검사 ${check.toFixed(1)}배`);
+    }
+    assert.equal(slow.length, 0, `보통 글보다 10배 넘게 느린 되풀이 글 ${slow.length}개(보통 글 가리기 ${baseMask.toFixed(1)}ms · 초안 검사 ${baseCheck.toFixed(1)}ms):\n${slow.join("\n")}`);
   });
 
   await rule("7) AI 부르기 — Anthropic 의 정해 둔 모델 하나 · 열쇠가 없으면 부르지 않는다", async () => {
