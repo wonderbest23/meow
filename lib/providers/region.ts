@@ -26,10 +26,12 @@ export const ordinaryPlaceName = (name: string) => ORDINARY.has(name);
 const JOINED_WORDS = TABLE.ordinary?.joined ?? [];
 /**
  * 이름 뒤의 '역'이 역인가 — main 처럼 '역' 뒤를 무엇이든 받되('강남역이 가까운 · 마포역을 · 강남역인데 · 강남역쯤 · 강남역보다 · 강남역옆 · 강남역점'),
- *   '역'으로 시작하는 낱말(역사 · 역할 · 역량 · 역대 · 역효과 · 역주행 · 역부족 …)이면 역이 아니다. 역 쪽 말('역사거리 · 역대합실 · 역광장 · 역경유')은 역이다.
- *   (rule-price-region-now 10 — 2026-12-20 PR #961 독립 대조 7 · 8차: 받는 토씨를 표로 적어 '강남역이 · 강남역인데 · 강남역쯤 · 마포역보다'를 놓쳤다. 막을 낱말만 적는다)
+ *   '역'으로 시작하는 낱말(역사 · 역할 · 역량 · 역대 · 역효과 · 역주행 · 역부족 …) 뒤가 끊기거나 토씨일 때만 역이 아니다('강남역사 앞' · '강남역할을' · '강남역대 매출').
+ *   역 쪽 말은 막을 낱말과 앞머리가 같아도 역이다('역사무실 · 역사거리 · 역모임 · 역학원 · 역경찰서 · 역대합실 · 역대로 · 역광장 · 역경유').
+ *   시도 이름 뒤의 '역 …'은 main 처럼 시도다('서울역사 박물관' → 서울 — 역이 아니어도 시도 이름은 남는다 · 9차 탐침).
+ *   (rule-price-region-now 10 — 2026-12-20 PR #961 독립 대조 7 · 8 · 9차: 받는 토씨를 표로 적어 '강남역인데 · 강남역쯤'을 놓쳤고, 막을 낱말을 앞머리로만 막아 '강남역사무실 · 강남역모임'을 놓쳤다)
  */
-const STATION = /^역(?!사(?!거리)|할|량|대(?!합실)|효과|주행|발상|부족|차별|마진|성장|수입|수출|직구|지사지|추적|제안|설|습|학|겹|류|작|풍|경(?!유)|술|적|순|모|광(?!장))/;
+const STATION = /^역(?!(?:사|할|량|대(?!로)|효과|주행|발상|부족|차별|마진|성장|수입|수출|직구|지사지|추적|제안|설|습|학|류|풍|경|술|적|순|모)(?:[^가-힣]|$|(?:이|가|을|를|은|는|도|만|과|와|의|에|에서|으로|로|적|상|속|급|이에요|이야|예요|입니다|이라|이죠)(?![가-힣])))/;
 /** 줄인 이름 뒤에 와야 하는 장소 말 — 분명한 것(역 · 쪽 · 근처 …)과 '에서 · 에'(흔한 낱말 이름은 아니다) */
 const PLACE_CLEAR = /^(?:쪽|근처|\s+(?:근처|쪽|기준|지역|일대))/;
 const PLACE_AT = /^(?:에서|에)/;
@@ -186,7 +188,7 @@ export function regionInLine(line: string): string {
       if (at > 0 && JOINED_BEFORE.test(text[at - 1])) continue;
       const rest = text.slice(at + name.length);
       // 시군구 바로 앞의 시도(서울 마포구) · 장소 말이 붙은 시도(대전에서) · 시도 온이름(서울시 · 제주도)
-      if ((sigungu && sigungu.start > at && text.slice(at + name.length, sigungu.start).trim() === "") || placeAfter(rest, name) || /^(?:시|도|특별시|광역시)(?:[^가-힣]|에|에서|$)/.test(rest)) { sido = name; break; }
+      if ((sigungu && sigungu.start > at && text.slice(at + name.length, sigungu.start).trim() === "") || rest.startsWith("역") || placeAfter(rest, name) || /^(?:시|도|특별시|광역시)(?:[^가-힣]|에|에서|$)/.test(rest)) { sido = name; break; }
     }
     if (sido) break;
   }

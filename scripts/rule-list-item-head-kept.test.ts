@@ -428,8 +428,16 @@ async function main() {
       const render = (list: string[][]) => (form === "inline" ? `정리하면 이래요. ${list.map((one, k) => `${k + 1}. ${one.join(" ")}`).join(" ")}` : `정리하면 이래요.\n${list.map((one, k) => `${form === "1. " ? `${k + 1}. ` : form}${one.join(" ")}`).join("\n")}`);
       const unit = (sentence: string) => (sentence.includes("VAT") ? rewrite(sentence) : sentence);
       const out = mapSentences(render(items), unit);
-      // 기대: 머리 앞의 이름은 따로 한 덩이(8차) — 거름은 이름과 본문을 따로 고치고, 남은 것을 잇는다. 이름을 고치면 고친 이름 한 번
-      const headOut = (sentence: string) => (title && sentence.startsWith(title) ? [title.trimEnd(), sentence.slice(title.length)].map(unit).filter(Boolean).join(" ") : unit(sentence));
+      // 기대: 머리 앞의 이름은 따로 한 덩이(8차) — 이름이 그대로거나 이름 꼴('…:')로 고쳐지면 고친 이름 + 고친 본문, 이름이 빠지면 머리 문장째(9차),
+      //   이름이 문장으로 바뀌면(사실 한 줄) 머리는 그 문장 하나(main 이 머리 문장을 통째로 사실 한 줄로 바꾸던 것과 같다)
+      const headOut = (sentence: string) => {
+        if (!(title && sentence.startsWith(title))) return unit(sentence);
+        const label = unit(title.trimEnd()), body = unit(sentence.slice(title.length));
+        if (!label) return "";
+        if (!/[\p{L}\p{N}]/u.test(label)) return body;
+        if (!/:[*_~]*$/.test(label)) return label;
+        return [label, body].filter(Boolean).join(" ");
+      };
       const want = render(items.map((one) => one.map((sentence, k) => (k === 0 ? headOut(sentence) : unit(sentence))).filter(Boolean)));
       cells++;
       if (out !== want) wrong.push(`${kind} · 이름 '${title}' · ${form} · ${spot ? "뒷 문장" : "머리"}: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
@@ -449,7 +457,8 @@ async function main() {
   });
 
   /*
-   * 11) 항목 이름도 거름이 본다 — 머리 문장 앞의 이름('X: ')은 따로 한 덩이로 거름에 넘긴다: 이름에 걸리는 말(도구 이름 …)이 있으면 이름도 빠진다.
+   * 11) 항목 이름도 거름이 본다 — 머리 문장 앞의 이름('X: ')은 따로 한 덩이로 거름에 넘긴다: 이름에 걸리는 말(도구 이름 · 내가 안 누르는 일 · 저장된 다른 사업 …)이 있으면
+   *     그 머리 문장째 빠진다(이름이 본문의 주어 · 부정 · 소속이라 이름 없는 본문은 뜻이 바뀐다 — 9차 대조: '대신 누르지 않는 단계: 세금계산서 발행' → '세금계산서 발행'이 도와드리는 일처럼 남았다).
    *     쌍점 앞 말이 문장처럼 끝나면('…누르지 않아요:' · '…눌러 주세요:' · '확인했어요:') 이름이 아니라 문장이다 — 그 문장째 거름이 본다.
    *     2026-12-20 PR #961 독립 대조 8차: 머리가 지워지면 쌍점 앞 토막을 이름으로 남겨 'find_offices 로 찾은 곳: 마포는 …' · '위에 이미 띄운 카드에서 눌러 주세요: 영업신고증이에요.'가 손님에게 나갔다(main 은 그 문장째 뺐다).
    */
@@ -476,6 +485,8 @@ async function main() {
       const out = one.run(text);
       const why: string[] = [];
       if (one.banned.test(out)) why.push("걸린 말이 남음");
+      // 이름이 걸리면 그 머리 문장째 — 이름 없는 본문이 남지 않는다(9차)
+      if (!one.name.startsWith("문장 덜기") && out.includes(HEAD)) why.push("걸린 이름의 본문이 이름 없이 남음");
       for (const fact of ["강남은 월 30만 원이에요.", "마포는 월 25만 원이에요."]) if (!out.includes(fact)) why.push(`사실 잃음 '${fact}'`);
       if (out.split("\n").some((line) => /^\s*(?:\d{1,2}[.)]|[-*•·])\s*$/.test(line))) why.push("표시만 남은 줄");
       if (why.length) wrong.push(`${one.name} · 이름 '${title}' · ${form}: ${why.join(" · ")} — ${JSON.stringify(out)}`);
@@ -486,6 +497,17 @@ async function main() {
       const out = cw.dropIdentifierSentences(`이번 달 정리예요.\n3. ${title}show_card로 단체 주문을 정리해요. 한 번에 큰 매출이 생겨요.`);
       if (out !== `이번 달 정리예요.\n3. ${title}한 번에 큰 매출이 생겨요.`) wrong.push(`멀쩡한 이름 '${title}': ${JSON.stringify(out)}`);
     }
+    // 9차 대조자 본 글 — 이름만 걸려도 그 머리 문장째(main · 8차와 같음). 엔진 close 차례(카드 자리 → 손님 글 → 내가 누르는 말 → 저장된 다른 사업)
+    const close = (text: string, message: string, names: string[]) => cw.dropSavedBusinessTie(cw.dropUnaskedSelfConduct(cw.customerText(cs.cardSaidWhere(text, { cards: [], say: [] }), { message, listTitles: false }), { acted: false, message }), { names, message });
+    const CLOSE: Array<[string, string, string, string[], string]> = [
+      ["저장된 다른 사업이 이름", "카페 창업 준비는 이래요.\n- 원두 거래처: 소량 주문이 가능한 곳을 찾아요.\n- 중고 명품 가방: 정품 인증이 가장 중요해요.\n- 인테리어: 철거부터 해요.", "카페 창업 준비 같이 해 줘", ["중고 명품 가방"], "카페 창업 준비는 이래요.\n- 원두 거래처: 소량 주문이 가능한 곳을 찾아요.\n- 인테리어: 철거부터 해요."],
+      ["안 누르는 일이 이름(하위 없음)", "이렇게 나뉘어요.\n- 대신 누르지 않는 단계: 세금계산서 발행\n- 도와드리는 일: 서류 정리", "세금계산서 발행할 수 있어요?", [], "이렇게 나뉘어요.\n- 도와드리는 일: 서류 정리"],
+      ["안 누르는 일이 이름(번호)", "이렇게 나뉘어요.\n1. 제가 직접 누르지 않는 것: 결제 · 서명 · 제출\n2. 제가 정리해 드리는 것: 서류 목록 · 일정", "세금계산서 발행할 수 있어요?", [], "이렇게 나뉘어요.\n1. 제가 정리해 드리는 것: 서류 목록 · 일정"],
+      // 곁말만 덜린 이름(쌍점만 남음)은 이름 없이 본문 — main 은 '1. : 강남은 …'을 남겼다(9차 뒤 탐침)
+      ["곁말뿐인 이름", "정리하면 이래요.\n1. 앞서 말씀드린 대로: 강남은 월 30만 원이에요. 마포는 월 25만 원이에요.\n2. 서초는 월 28만 원이에요.", "사무실 값 알려 주세요", [], "정리하면 이래요.\n1. 강남은 월 30만 원이에요. 마포는 월 25만 원이에요.\n2. 서초는 월 28만 원이에요."],
+      ["곁말뿐인 이름(글머리표)", "정리하면 이래요.\n- 아까 말씀드린 것처럼: 강남은 월 30만 원이에요.", "사무실 값 알려 주세요", [], "정리하면 이래요.\n- 강남은 월 30만 원이에요."],
+    ];
+    for (const [name, text, message, names, want] of CLOSE) { cells++; const out = close(text, message, names); if (out !== want) wrong.push(`본 글(9차) ${name}: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`); }
     // 8차 대조자 본 글 그대로
     const SEEN: Array<[string, () => string, RegExp, string[]]> = [
       ["손님 글", () => cw.customerText("사무실 값이에요.\n1. find_offices 로 찾은 곳: 강남은 월 30만 원이에요. 마포는 월 25만 원이에요.\n2. 서초는 월 28만 원이에요."), IDENT, ["마포는 월 25만 원이에요.", "서초는 월 28만 원이에요."]],

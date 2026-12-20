@@ -4,7 +4,7 @@
  *   거름마다 같은 문장 나누기를 따로 복사해 썼고, 그 나누기는 번호 '3.' 뒤에서도 끊어 번호를 한 '문장'으로 떼어 냈다(항목 문장이 다 빠지면 '3.'만 홀로,
  *   글머리표 '- '는 첫 문장에 붙어 함께 사라지고, 항목 한 줄이 빠지면 번호가 비었다). 목록 꼴도 세 곳에 서로 다르게 있었다.
  * 규칙: 문장을 덜거나 고칠 때 목록 항목(번호 · 글머리표 줄, 한 줄에 붙은 번호 항목)도 그 문장만 — 머리 문장이어도 뒷 문장 · 하위 항목의 사실은 남는다(2026-12-20 PR #961 독립 대조 1 · 5 · 6 · 7차).
- *   머리 앞의 항목 이름('단체 주문 받기: ')은 거름이 따로 본다 — 걸리지 않으면 머리가 지워져도 남은 첫 문장 앞에 남고, 걸리는 말(도구 이름)이 있으면 이름도 빠진다(8차).
+ *   머리 앞의 항목 이름('단체 주문 받기: ')은 거름이 따로 본다 — 걸리지 않으면 머리가 지워져도 남은 첫 문장 앞에 남고, 이름이 걸리면 머리 문장째 빠진다(8 · 9차).
  *   쌍점 앞 말이 문장처럼 끝나면('…않아요:') 이름이 아니다. 문장이 다 빠진 항목만 빠지고 같은 목록의 뒤 번호를 당긴다. 조각 · 표시만 남은 줄을 남기지 않는다.
  *   다 빠진 항목의 하위 항목은 그 자리로 올라선다(앞 항목 밑에 붙어 번호가 겹치지 않는다) — 덜어 낸 거름은 바로 아래 하위가 그 항목의 표시 · 번호를 잇고, 옮기는 길(move)은 같은 부호 번호면 윗 목록 번호에 잇는다.
  *   문장 나누기 · 목록 꼴은 이 파일에만 둔다. 규칙 시험: scripts/rule-list-item-head-kept.test.ts · scripts/rule-numbered-items-own-line.test.ts 5 · 6 · 7
@@ -63,8 +63,26 @@ function titleOf(head: string): string | undefined {
   if (!title || head.length <= title.length) return undefined;
   return title.split(/:[ \t]+/).some((part) => part && PREDICATE_END.test(part)) ? undefined : title;
 }
-/** 항목 이름의 고친 덩이 — orig: 이름 그대로(뒤 빈칸까지) · out: 거름을 지난 이름(""이면 이름도 빠졌다) */
+/** 항목 이름의 고친 덩이 — orig: 이름 그대로(뒤 빈칸까지) · out: 거름을 지난 이름 */
 type ItemTitle = { orig: string; out: string };
+/** 거름을 지난 이름이 아직 이름 꼴인가('…:' — 약어 풀이 'VAT:' → '부가세(VAT):') */
+const LABEL_END = /:[*_~]*$/;
+/**
+ * 머리 문장 하나(이름 + 본문)를 거름 판정대로 정한다 — 남길 이름(없으면 undefined)과 머리 본문(""이면 뺀다).
+ *   이름이 걸려 빠지면 머리 문장째 뺀다 — 이름이 본문의 주어 · 부정 · 소속이라 이름 없는 본문은 뜻이 바뀐다(2026-12-20 PR #961 독립 대조 9차:
+ *     '대신 누르지 않는 단계: 세금계산서 발행' → '세금계산서 발행'이 도와드리는 일처럼 · '중고 명품 가방: 정품 인증 …'이 카페 목록에 남았다. main 은 그 문장째 뺐다).
+ *     (거름이 이름만 따로 빼도 머리 문장째 본 판정과 같다 — 거름은 걸리는 말이 든 문장을 뺀다. 카드 자리 말 '위에 띄운 카드: 강남은 …'도 한 문장으로 보면 빠진다 — main 은 목록 줄을 건너뛰어 남겼다)
+ *   이름이 문장으로 바뀌면(사실 한 줄) 머리는 그 문장 하나(main 이 머리 문장을 통째로 사실 한 줄로 바꾸던 것과 같다).
+ *   곁말만 덜려 쌍점만 남으면 이름 없이 본문.
+ *   이름이 그대로거나 이름 꼴로 고쳐지면 그 이름이 남고 본문은 본문 판정대로(본문만 빠지면 이름은 남은 첫 문장 앞에).
+ */
+function settleHead(title: ItemTitle, body: string): { title?: ItemTitle; head: string } {
+  if (!title.out) return { head: "" };
+  // 곁말만 덜려 쌍점만 남은 이름('앞서 말씀드린 대로:' → ':')은 이름 없이 본문 — 거름이 이름을 내용이 아니라 곁말로 봤다(main 은 '1. : 강남은 …'을 남겼다)
+  if (!/[\p{L}\p{N}]/u.test(title.out)) return { head: body };
+  if (!LABEL_END.test(title.out)) return { head: title.out };
+  return { title, head: body };
+}
 /**
  * 목록 항목 하나(머리 문장부터 다음 항목 앞까지)의 고친 본문 — null 이면 항목째 뺀다(남은 문장이 없다).
  *   drop: 고친 문장은 그 자리만 바뀌고 뺀 문장은 그 문장만 빠진다 — 머리 문장이어도. 뒷 문장(서류 이름 · 값)은 머리에 기대지 않는다
@@ -73,7 +91,7 @@ type ItemTitle = { orig: string; out: string };
  *   move: 덜지 않고 옮기는 거름 — 남은 문장은 그대로 두고, 다 옮겨지면 항목째 뺀다.
  *   머리 문장 앞의 항목 이름('단체 주문 받기: ' · '이름: 부제: ')은 덜어 내는 길(drop)에서 따로 한 덩이로 거름에 넘긴다 — 거름이 이름도 따로 본다(title.out).
  *     머리 문장이 지워져도 이름이 남으면 남은 첫 문장 앞에 남는다 — 앞이 잘린 조각('3. 한 번에 큰 매출이 생겨요.' · 2026-12-19 월 돌아보기 답)을 남기지 않는다.
- *     이름에 걸리는 말(도구 이름 'find_offices 로 찾은 곳: ')이 있으면 이름도 빠진다(8차 대조: 지운 머리의 앞 토막을 이름으로 남겨 손님에게 나갔다).
+ *     이름에 걸리는 말(도구 이름 'find_offices 로 찾은 곳: ' · 저장된 다른 사업 · 내가 안 누르는 일)이 있으면 머리 문장째 빠진다(settleHead — 8 · 9차 대조).
  *     이름을 고쳐 쓰면(약어 풀이 'VAT:' → '부가세(VAT):') 고친 이름 그대로 — 두 번 붙지 않는다(7차 대조).
  *   규칙 시험: scripts/rule-list-item-head-kept.test.ts 1 · 8 · 10 · 11
  */
@@ -125,7 +143,9 @@ export function editSentences(text: string, edit: (sentences: string[], line: Li
     if (unitOut.length === units.length && unitOut.every((unit, index) => unit === units[index])) return row;
     changed = true;
     const out = bodies.map((_body, index) => unitOut[unitAt[index]!] ?? "");
-    const titleAt = (index: number): ItemTitle | undefined => { const title = titles.get(index); return title === undefined ? undefined : { orig: title, out: unitOut[unitAt[index]! - 1] ?? "" }; };
+    const kept = new Map<number, ItemTitle | undefined>();
+    for (const [index, title] of titles) { const settled = settleHead({ orig: title, out: unitOut[unitAt[index]! - 1] ?? "" }, out[index]!); out[index] = settled.head; kept.set(index, settled.title); }
+    const titleAt = (index: number): ItemTitle | undefined => kept.get(index);
     if (mark) {
       const title = titleAt(0), kept = keptItem(out, title);
       return { ...row, line: kept === null ? null : `${mark[0]}${kept}`, titleLine: kept === null && title?.out ? `${mark[0]}${title.out}` : undefined };
