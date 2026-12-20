@@ -156,9 +156,10 @@ const covers = (pick: string, unit: string) => { const mine = core(pick), theirs
 const textSentences = (text: string) => text.split("\n").flatMap(sentencesOf);
 /**
  * 다시 읽기의 답을 칸으로 바꾼다. 답의 모양이 틀리면 null(다시 읽기가 없었던 것과 같다 — 코드 그물을 모두 돌린다).
- * 고른 글이 통째로 칸을 가리키지 않으면 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다: 태그와 같으면 그 태그만, 칸과 같은 글이 있으면 그 칸만,
- * 같은 글이 없으면 절반 넘게 덮는 제목 · 본문 문장 — 그런 칸이 딱 하나일 때만. 태그는 같을 때만(조각으로 태그를 빼지 않는다).
- * 칸을 못 가리킨 고름(나눈 문장 하나라도)이 있으면 그 곳을 loose 로 적는다(9차 대조: 앞 고름이 칸을 가리켰다고 뒤 고름을 봐주면, 다르게 옮겨 적은 지어낸 문장이 값 갈래만 도는 길로 나갔다).
+ * 고른 글이 통째로 칸을 가리키지 않으면 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다 칸을 찾는다. 칸(제목 · 본문 문장 · 태그)은 고른 글을 품은 것을 모두 센다:
+ * 같은 글인 칸이 있으면 그 칸(같은 글이 둘이면 둘 다) — 그 글이 다른 칸에도 들어 있으면 그 곳은 loose. 같은 글이 없으면, 고른 글을 품은 글이 하나뿐이고(태그 아님) 그 글의 절반 넘게 덮을 때만 그 칸.
+ * 칸을 못 정한 고름(나눈 문장 하나라도)이 있으면 그 곳을 loose 로 적는다(9차 대조: 앞 고름이 칸을 가리켰다고 뒤 고름을 봐주면, 다르게 옮겨 적은 지어낸 문장이 값 갈래만 도는 길로 나갔다).
+ * 고른 글이 그 곳 글 어디에도 없고 다른 곳 글에 있으면 그 다른 곳도 loose, 부탁하지 않은 곳의 고름이면 모든 곳이 loose.
  */
 export function readCheck(raw: unknown, answer: ReadonlyMap<string, VersionText>): CheckResult | null {
   const rows = (raw as { found?: unknown } | null)?.found;
@@ -179,13 +180,21 @@ export function readCheck(raw: unknown, answer: ReadonlyMap<string, VersionText>
       if (!mine) return { hit: [], doubt: true };
       const holding = all.filter((unit) => core(unit.value).includes(mine)), same = holding.filter((unit) => core(unit.value) === mine);
       if (same.length) return { hit: same, doubt: holding.length > same.length };
-      const only = holding.length === 1 && holding[0].field !== "tag" && covers(pick, holding[0].value) ? holding : [];
-      return { hit: only, doubt: !only.length };
+      // 같은 글인 칸(같은 문장이 두 번)은 한 글로 센다 — 품은 글이 하나뿐이고 태그가 아닐 때만, 그 글의 칸 모두
+      const one = new Set(holding.map((unit) => core(unit.value))).size === 1 && !holding.some((unit) => unit.field === "tag") && covers(mine, holding[0].value);
+      return { hit: one ? holding : [], doubt: !one };
+    };
+    // 그 곳 글 어디에도 없는 고름 — 곳 이름을 잘못 붙였을 수 있다: 그 글을 품은 다른 곳도 loose(11차 대조)
+    const elsewhere = (pick: string) => {
+      const mine = core(pick.trim().replace(/^[#＃]/, ""));
+      if (!mine || all.some((unit) => core(unit.value).includes(mine))) return;
+      for (const [id, other] of answer) if (id !== row.place && core([other.title, other.text, ...other.tags].join(" ")).includes(mine)) out.loose.add(id);
     };
     // 통째로 칸을 가리키면 그것, 아니면 문장으로 나눠(여러 문장을 한 번에 옮겨 적은 것) 문장마다. doubt 가 하나라도 있으면 그 곳은 loose
     const whole = point(row.sentence), parts = whole.hit.length ? [] : row.sentence.split("\n").flatMap(sentencesOf).map((one) => one.trim()).filter(Boolean);
     const hits = whole.hit.length ? [whole] : parts.length > 1 ? parts.map(point) : [{ hit: [], doubt: true }];
     if (hits.some((one) => one.doubt)) out.loose.add(row.place);
+    if (!whole.hit.length) for (const one of [row.sentence, ...parts]) elsewhere(one);
     const list = out.marks.get(row.place) ?? [];
     for (const mark of hits.flatMap((one) => one.hit)) if (!list.some((item) => item.field === mark.field && item.value === mark.value)) list.push(mark);
     if (list.length) out.marks.set(row.place, list);
@@ -702,7 +711,7 @@ export function newFacts(text: string, known: Known, scope: FactScope = "all"): 
 }
 
 const sentencesOf = (line: string) => line.split(/(?<=[.!?…])\s+/).filter(Boolean);
-/** 걸린 문장만 뺀다 — 줄바꿈은 지킨다 */
+/** 걸린 문장만 뺀다 — 남은 줄의 줄바꿈은 지키고, 문장이 다 빠진 줄은 줄째 뺀다 */
 export function dropSentences(text: string, bad: (sentence: string) => boolean): string {
   // 문장이 다 빠진 줄은 줄째 뺀다(빈 줄로 남기지 않는다). 원래 빈 줄은 그대로
   return text.split("\n").flatMap((line) => { const kept = sentencesOf(line).filter((sentence) => !bad(sentence)).join(" "); return line.trim() && !kept ? [] : [kept]; }).join("\n").replace(/\n{3,}/g, "\n\n").trim();

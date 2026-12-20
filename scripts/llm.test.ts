@@ -40,6 +40,30 @@ async function main() {
     const shape = jsonFailureShape('{"startingPlan":{"scope":"매장 없이 온라인으로 시작해요 "정품" 확인');
     assert.equal(/[가-힣]/.test(JSON.stringify(shape)), false, "로그에 한글 내용이 남지 않는다");
     assert.ok(shape.head.includes('"startingPlan"') && shape.error.length > 0, "칸 이름과 깨진 이유는 남는다");
+    // 값은 한글만이 아니라 숫자 · 영문 · 메일 · 주소 · 전화도 남지 않는다(11차 독립 대조: 다시 읽기 답이 깨지면 '010-1234-5678 · Seongsu-ro 12'가 기록에 남았다).
+    // 칸 이름(따옴표 안 영문 낱말 + 쌍점)과 괄호 · 따옴표 · 쉼표 모양, 깨진 자리(위치 수)만 남는다. JSON.parse 오류 글이 원문 조각을 인용해도 그 조각은 남지 않는다
+    const values = ["010-1234-5678", "Seongsu-ro 12", "owner@example.com", "https://example.com/menu?id=77", "Kim Minsu", "Latte 4500", "02)555-0199", "@cafe_daily"];
+    const leaks = (shape: ReturnType<typeof jsonFailureShape>, value: string) => {
+      const said = [shape.head, shape.tail, shape.near, shape.error.replace(/position \d+|line \d+|column \d+/g, "")].join(" ").replace(/"(found|place|sentence|what)"/g, "");
+      return value.split(/[^A-Za-z0-9@]+/).filter((word) => word.length >= 2).filter((word) => new RegExp(`(^|[^A-Za-z0-9])${word}($|[^A-Za-z0-9])`).test(said));
+    };
+    for (const value of values) for (const broken of [
+      `{"found":[{"place":"instagram","sentence":"문의는 ${value} 로 주세요.","what":"연락"}`,
+      `{"found":[{"place":"instagram","sentence":"${value}"}, {"place": x}]}`,
+      `{"found":[{"place":"instagram","sentence":"${value} "quoted" 끝"}]}`,
+      `{"found": [${value}]}`,
+      `${value} {"found":[]}`,
+      `{"found":[{"place":"instagram","sentence":"가나다라 ${"마".repeat(80)} ${value}`,
+    ]) {
+      const shape = jsonFailureShape(broken);
+      assert.deepEqual(leaks(shape, value), [], `기록에 값이 남지 않는다: ${value} — ${JSON.stringify(shape)}`);
+      assert.equal(/[가-힣]/.test(JSON.stringify(shape)), false);
+      assert.ok(shape.head.includes('"found"') || !broken.includes('"found"') || broken.indexOf('"found"') > 100, `칸 이름은 남는다: ${shape.head}`);
+    }
+    // 깨진 자리는 수로 남는다(무엇이 깨졌는지 알려면)
+    assert.match(jsonFailureShape('{"a":1,,}').error, /position \d+|column \d+|Unexpected|Expected/);
+    // 오류 글이 원문을 인용하는 꼴('…, "원문" is not valid JSON')에서도 원문은 남지 않는다
+    for (const value of values) assert.deepEqual(leaks(jsonFailureShape(`${value} {"a":1}`), value), []);
 
     // OpenAI: Responses API로 호출하고 output_text를 파싱한다.
     mock(200, { output_text: JSON.stringify({ ok: true }) });
