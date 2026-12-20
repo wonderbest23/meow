@@ -763,6 +763,40 @@ const BANNED = /최고|1등|1위|무조건|100\s*%|효과\s*보장/;
   assert.equal(settle(src, places, lines, check(made, lines)).versions.instagram.text, "딸기 크림빵이 나왔어요\n월요일은 쉬어요\n\n음료는 서비스 드려요");
 }
 
+// (9f) 11차 독립 대조의 남은 틈 — 고른 글이 그 곳 글 어디에도 없고 다른 곳 글에 있으면(곳 이름을 잘못 붙임) 그 다른 곳도 loose.
+//      '#'를 붙인 조각도 조각으로 읽는다. 같은 글이 두 칸(같은 문장 두 번)이면 조각은 그 같은 글 둘을 가리킨다(서로 다른 글이 아니다)
+{
+  const src = ask({ title: "", body: "음료는 서비스 드려요. 월요일은 쉬어요.", footer: "", tags: [], places: ["instagram", "x"] });
+  const places = adaptPlaces(src.places);
+  const made = "오늘 오시는 모든 분께 쿠키도 서비스 드려요 꼭 챙겨 가세요.";
+  const wrote = answerOf([{ place: "instagram", text: `음료는 서비스 드려요. ${made} 월요일은 쉬어요.` }, { place: "x", text: "음료는 서비스 드려요. 월요일은 쉬어요." }], places);
+  const pick = (place: string, sentence: string, answer = wrote) => readCheck({ found: [{ place, sentence, what: "" }] }, answer)!;
+  const wrong = pick("x", made);
+  assert.ok(wrong.loose.has("x") && wrong.loose.has("instagram"), `곳 이름을 잘못 붙인 고름 — 그 글이 있는 곳도 loose: ${[...wrong.loose]}`);
+  assert.ok(!settle(src, places, wrote, wrong).versions.instagram.text.includes("쿠키"), "그 곳의 지어낸 문장은 코드 그물(모든 갈래)이 뺀다");
+  const nowhere = pick("x", "어디에도 없는 문장이에요.");
+  assert.deepEqual([...nowhere.loose], ["x"], "어느 곳 글에도 없는 고름은 그 곳만 loose(다른 곳을 건드릴 까닭이 없다)");
+  // '#' 붙은 조각
+  const hashed = pick("instagram", "#모든 분께 쿠키도 서비스 드려요 꼭 챙겨");
+  assert.deepEqual(hashed.marks.get("instagram"), [{ field: "text", value: made }]); assert.equal(hashed.loose.size, 0, "'#' 붙은 조각도 칸을 가리킨다");
+  // 같은 문장이 두 번 — 조각은 그 둘을 가리킨다
+  const twice = answerOf([{ place: "instagram", text: `${made} 월요일은 쉬어요. ${made}` }], places);
+  const both = pick("instagram", "모든 분께 쿠키도 서비스 드려요 꼭 챙겨", twice);
+  assert.deepEqual(both.marks.get("instagram"), [{ field: "text", value: made }]); assert.equal(both.loose.size, 0, "같은 글 둘은 한 칸으로 본다");
+  assert.equal(settle(src, places, twice, both).versions.instagram.text, "월요일은 쉬어요.");
+  // '#'로 시작하는 제목을 글자 그대로 고르면 그 제목 칸(짧아도) — 견줄 때 양쪽 모두 '#'를 뗀다
+  for (const title of ["#오픈", "#신메뉴", "#1 맛집", "＃오픈"]) {
+    const titled = answerOf([{ place: "naver-blog", title, text: "음료는 서비스 드려요. 월요일은 쉬어요." }], adaptPlaces(["naver-blog"]));
+    const picked = readCheck({ found: [{ place: "naver-blog", sentence: title, what: "" }] }, titled)!;
+    assert.deepEqual(picked.marks.get("naver-blog"), [{ field: "title", value: title }], `제목 '${title}'`); assert.equal(picked.loose.size, 0);
+  }
+  // 여러 문장을 한 번에 옮긴 올바른 고름 — 그 곳 글에 문장마다 있으면, 같은 문장을 가진 다른 곳을 loose 로 만들지 않는다
+  const pair = answerOf([{ place: "instagram", text: "딸기 빵이 나왔어요. 매일 구워요. 월요일은 쉬어요." }, { place: "x", text: "딸기 빵이 나왔어요. 매일 구워요. 오늘도 열어요." }], places);
+  const multi = readCheck({ found: [{ place: "instagram", sentence: "딸기 빵이 나왔어요. 매일 구워요.", what: "" }] }, pair)!;
+  assert.deepEqual([...multi.loose], [], `올바른 여러 문장 고름은 다른 곳을 건드리지 않는다: ${[...multi.loose]}`);
+  assert.equal(multi.marks.get("instagram")?.length, 2);
+}
+
 // (9b) 7차 독립 대조가 찾은 흔한 꼴 — 코드 그물에서 쉽게 고칠 수 있는 것(그 밖은 (9)의 AI 다시 읽기가 맡는다)
 {
   const cafe = knownFacts(ask({ body: "파스타 15,000원, 피자 18,000원이에요. 주차 무료예요. 음료 주문하시면 쿠키 드려요.", footer: "", tags: [] }));
