@@ -209,6 +209,40 @@ async function main() {
     assert.ok(checked >= 500, `편 ${checked}`);
   });
 
+  await rule("7) 하위 항목은 윗 항목과 한 말풍선에 — 항목 시작은 그 목록의 가장 얕은 줄만, 윗 항목 + 하위 항목이 상한 안이면 갈리지 않는다(흐르는 중에도 같다)", () => {
+    // 2026-12-20 PR #961 독립 대조 3차: 들여쓴 하위 글머리표까지 '항목 시작'으로 세어, 400자를 넘는 번호 + 하위 목록을 하위 항목 한가운데서 갈랐다
+    //   (다음 말풍선이 부모 없는 '- …'로 시작 · 무작위 911편 중 245편). main 은 윗 항목 앞에서만 갈랐다
+    const max = mv("talk/bubble.maxChars") as number, settled = S.settledBubbles!;
+    const fill = (n: number, w: string) => { let s = ""; while (s.length < n) s += (s ? " " : "") + w; return s.slice(0, n).replace(/\s+$/, "") + "요."; };
+    let cases = 0, streamed = 0;
+    for (const lead of [0, 40, 150]) for (const count of [3, 5, 7]) for (const subs of [1, 2, 3]) for (const subLen of [20, 45, 90]) for (const top of ["n.", "-", "n)"]) for (const sub of ["-", "n.", "•"]) for (const indent of ["   ", "  ", "\t", "\u3000"]) {
+      const items = Array.from({ length: count }, (_, i) => {
+        const head = `${top === "n." ? `${i + 1}.` : top === "n)" ? `${i + 1})` : "-"} ${fill(24, `윗항목${i + 1} 설명`)}`;
+        return [head, ...Array.from({ length: subs }, (_, j) => `${indent}${sub === "n." ? `${j + 1}.` : sub} ${fill(subLen, `하위${i + 1}-${j + 1} 이야기`)}`)].join("\n");
+      });
+      const text = `${lead ? `${fill(lead, "앞 글 이야기")}\n` : ""}${items.join("\n")}`;
+      const pieces = S.splitByParts(text, S.bubbleParts(text));
+      const label = `앞 ${lead} · 항목 ${count} · 하위 ${subs}×${subLen} · ${top}/${sub} · 들여쓰기 ${JSON.stringify(indent)}`;
+      for (const piece of pieces) assert.ok(piece.length <= max, `${label}: 말풍선 ${piece.length}자 > ${max}`);
+      for (const item of items) if (item.length <= max) assert.ok(pieces.some((piece) => piece.includes(item)), `${label}: 윗 항목 + 하위 항목(${item.length}자 ≤ ${max})이 두 말풍선에 걸쳤어요 — '${item.split("\n")[0].slice(0, 14)}…' / ${pieces.map((piece) => JSON.stringify(piece.trimStart().slice(0, 12))).join(" · ")}`);
+      for (const piece of pieces.slice(1)) assert.ok(!/^[ \t\u3000]+\S/.test(piece.replace(/^\n+/, "")) || items.some((item) => item.length > max), `${label}: 말풍선이 들여쓴 하위 항목으로 시작해요 — ${JSON.stringify(piece.slice(0, 20))}`);
+      if (cases % 7 === 0) {
+        const final = S.talkBubbles(text, S.bubbleParts(text), { keepBold: true });
+        for (let end = 1; end <= text.length; end += 3) settled(text.slice(0, end), { keepBold: true }).forEach((bubble, index) => assert.equal(bubble, final[index], `${label}: ${end}자까지 흐른 때 ${index + 1}번째 말풍선이 최종과 달라요`));
+        streamed++;
+      }
+      cases++;
+    }
+    // 대조자 재현(번호 5개 · 항목마다 하위 글머리표 · 464자) — 둘째 말풍선이 '4. 4대 보험은'으로 시작
+    const report = ["창업 준비 순서를 정리해 드릴게요.", "1. 사업자등록은 홈택스에서 신청해요. 사업장이 정해진 뒤에 하시면 돼요.", "   - 필요한 서류는 임대차계약서와 신분증이에요.", "   - 처리 기간은 보통 사흘 정도 걸려요.", "2. 영업신고는 구청 위생과에서 해요. 위생교육을 먼저 받아야 해요.", "   - 위생교육은 한국외식업중앙회에서 온라인으로 받을 수 있어요.", "   - 교육 수료증을 신고할 때 함께 내야 해요.", "3. 통신판매업 신고는 온라인으로 판매할 때만 필요해요.", "   - 구매안전서비스 이용확인증이 먼저 있어야 해요.", "   - 관할 구청 민원실에서 신고하고 면허세를 내요.", "4. 4대 보험은 직원을 쓸 때 가입해요.", "   - 국민연금과 건강보험은 사업장 가입자로 신고해요.", "   - 고용보험과 산재보험은 근로복지공단에서 해요.", "5. 세무서 방문은 사업자등록증이 나온 뒤에 하세요.", "   - 간이과세자인지 일반과세자인지 먼저 정해야 해요."].join("\n");
+    const split = S.splitByParts(report, S.bubbleParts(report));
+    assert.ok(split.slice(1).every((piece) => /^\n?\d\. /.test(piece)), `윗 항목 앞에서만 갈린다 — ${split.map((piece) => JSON.stringify(piece.slice(0, 14))).join(" · ")}`);
+    // 윗 항목 하나가 하위 항목 때문에 상한을 넘을 때만 그 안에서 — 그때도 하위 항목 앞에서 먼저 자른다(문장 가운데 아님)
+    const big = `1. ${fill(30, "큰 항목")}\n${Array.from({ length: 9 }, (_, j) => `   - ${fill(60, `하위 ${j + 1} 이야기`)}`).join("\n")}\n2. ${fill(30, "다음 항목")}`;
+    for (const piece of S.splitByParts(big, S.bubbleParts(big))) { assert.ok(piece.length <= max); assert.ok(/^\n?(?:[ \t]*-|\d\.) /.test(piece), `큰 항목 안에서는 하위 항목 앞에서 — ${JSON.stringify(piece.slice(0, 16))}`); }
+    assert.ok(cases >= 2000 && streamed >= 250, `칸 ${cases} · 흐름 ${streamed}`);
+  });
+
   await rule("4) 실시간 말 — 앞 번호가 이어지면 바로 붙이고, 비면 빈 곳만 받고, epoch 이 바뀌면 처음부터", async () => {
     assert.equal(placeLive(5, { seq: 6, prevSeq: 5 }), "append"); assert.equal(placeLive(5, { seq: 9, prevSeq: 7 }), "fetch"); assert.equal(placeLive(9, { seq: 9, prevSeq: 8 }), "have");
     assert.equal(epochChanged(1, 2), true); assert.equal(epochChanged(undefined, 2), false, "처음 보는 epoch 은 바뀜이 아니다");

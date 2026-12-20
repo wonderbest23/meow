@@ -15,7 +15,8 @@ export const AMOUNT_HIGHLIGHT = "plan-amount";
  */
 const WON_WORD = ["상(?!당)", "칙", "래", "인(?![데가지]|\\s|$)", "하", "했", "본", "문", "격", "장", "료", "리", "형", "서", "고", "작", "천", "룸", "두", "활", "가(?!량)", "만(?=[하한히])"];
 export const NOT_CLAUSE = "(?!(?<=(?<![가-힣])제\\s?)\\d{1,3}\\s?[조항호회])";
-export const WON_START = `(?<![\\d,.])${NOT_CLAUSE}`;
+/** 숫자 가운데(1,000 · 7.5 · 12조의 2)에서는 금액을 시작하지 않는다 — 쉼표 · 마침표가 숫자 뒤에 있을 때만 숫자 가운데다('1,000원,2,000원'의 둘째는 금액 · PR #961 대조 3차) */
+export const WON_START = `(?<!\\d)(?<!\\d[,.])${NOT_CLAUSE}`;
 export const WON_END = `원(?!${WON_WORD.join("|")})`;
 const AMOUNT = new RegExp(`${WON_START}(?:-?(?:\\d[\\d,.]*\\s?[조억만천]{1,2}\\s?)*\\d[\\d,.]*\\s?[조억만천]{0,2}\\s?${WON_END}|-?\\d[\\d,.]*\\s?(?:%|퍼센트))`, "g");
 

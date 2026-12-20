@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { askedKinds, FALLBACK_SERVICE_ID, isPriceAsk, matchService, pointedName, PRICED_SERVICES, PROVIDER_QUERIES_MAX, serviceLabel, serviceQueries } from "../lib/providers/services";
+import { askedKinds, FALLBACK_SERVICE_ID, isPriceAsk, matchService, PRICED_SERVICES, PROVIDER_QUERIES_MAX, serviceLabel, serviceQueries } from "../lib/providers/services";
 import { detectRegion, regionInLine } from "../lib/providers/region";
 import { cleanCompare } from "../lib/talk/compare";
 import { isApplyKind } from "../lib/apply/fields";
@@ -95,10 +95,12 @@ async function main() {
       "{n} 렌탈 정수기 가격 알아봐 주세요", "{n} 사기 신고", "{n} 행사 대관 비용 알아봐 주세요", "{n} 프린터 렌탈 가격 비교해 주세요", "{n} 가구 구매", "{n} 대여 사기 신고", "{n} 가격 하락 소식",
       // 3차 깨 보기 셋째: 찾는 말의 한 글자 말(해 · 하 · 할 · 주 · 수 …)이 뒤 낱말 첫 글자(해지 · 하자 · 할인 · 주택 · 수익)와 맞았다
       "{n} 임대 해지 통보 비용 알아봐 주세요", "{n} 가격 할인 쿠폰 찾아 주세요", "{n} 임대 하자 보수 비용 알아봐", "{n} 임대 주택 세금 비교해 주세요", "{n} 임대 수익 세금 얼마예요", "{n} 렌탈 해지 위약금 얼마예요",
-      "{n} 가격 하락했어요 세금 얼마예요", "{n} 렌탈 받는 정수기 가격", "{n} 임대 한도 얼마예요", "{n} 렌탈 연락처 찾아 주세요", "{n} 가격 월말 정산 알려 주세요", "{n} 대여 주차 요금 알려 주세요", "{n} 임대 수수료율 신고"];
+      "{n} 가격 하락했어요 세금 얼마예요", "{n} 렌탈 받는 정수기 가격", "{n} 임대 한도 얼마예요", "{n} 렌탈 연락처 찾아 주세요", "{n} 가격 월말 정산 알려 주세요", "{n} 대여 주차 요금 알려 주세요", "{n} 임대 수수료율 신고",
+      // 3차 독립 대조: 찾는 말(words)을 앞머리로만 맞춰 뒤에 다른 글자가 붙은 낱말(수수료율 · 계약서 · 계약 해지 · 서비스업 · 인가증 · 후기 쓰기)도 서비스를 가리켰다
+      "{n} 임대 계약서 양식", "{n} 임대 계약 해지 비용", "{n} 대여 서비스업 등록", "{n} 대여 인가증", "{n} 대여 후기 쓰고 싶어요", "{n} 임대 수수료율 신고 신청하고 싶어요", "{n} 임대 인가 신청하고 싶어요", "{n} 임대 서비스 해지 신청하고 싶어요", "{n} 대여 서비스업 등록 상담 신청하고 싶어요"];
+    /** 다른 일 문장이 아니라 '그 곳의 값'일 수도 있는 틀 — 이름에 따라 서비스를 가리킬 수 있어 칸에서 뺀다(시험 쪽 표 · 코드 판정으로 건너뛰지 않는다 — 3차 독립 대조 (f)) */
+    const EITHER = new Set(["독서실 {n} 가격", "고시원 {n} 월세", "책상 대여 {n}", "스터디카페 {n} 이용권"]);
     const squashed = (text: string) => text.toLowerCase().replace(/[\s.,!?~·"'“”‘’()/-]/g, "");
-    /** 이름 + 토씨 + with 말 + (토씨) + 찾는 말 · 끝 — 서비스를 가리키는 문장(이 칸이 아니다 · 아래 고정 문장 표가 이 판정의 오탐을 따로 본다) */
-    const pointed = (said: string, name: string, alone: { with?: string[]; except?: string[] }) => pointedName(squashed(said), squashed(name), alone);
     let cells = 0;
     type Group = { names: string[]; why: string; with?: string[]; except?: string[] };
     for (const row of PRICED_SERVICES) for (const kind of [...(row.kinds ?? []), { label: "", names: [], notAlone: (row as { notAlone?: Group[] }).notAlone }]) {
@@ -108,8 +110,8 @@ async function main() {
         assert.notEqual(matchService(name).id, row.id, `'${name}' 하나로 ${row.id}`);
         for (const template of OTHER_WORK) {
           const said = template.replace("{n}", name);
-          // 서비스를 가리키는 말이 든 문장은 이 칸이 아니다(같은 말이 든 다른 일 문장은 아래에서 따로)
-          if (pointed(said, name, alone) || row.names.some((strong) => squashed(said).includes(squashed(strong)))) continue;
+          // 서비스 이름(names)이 든 문장 · 이름에 따라 값일 수도 있는 틀만 이 칸이 아니다 — 코드의 판정(pointedName)으로는 건너뛰지 않는다
+          if (EITHER.has(template) || row.names.some((strong) => squashed(said).includes(squashed(strong)))) continue;
           assert.notEqual(matchService(said).id, row.id, `다른 일 '${said}' → ${row.id}`);
           if (said.includes("신청")) assert.equal(applyAsked(said), null, `다른 일 '${said}' → 신청 카드 ${applyAsked(said)}`);
           // 그 이름이 가격 찾기 여부를 바꾸지 않는다(이름 대신 '그것'을 넣은 문장과 같다)
@@ -125,13 +127,17 @@ async function main() {
     for (const said of ["법인 본점 주소지 이전 등기 비용", "주소지 이전 세무 신고", "배송 주소지 변경", "주민등록 주소지", "1인실 고시원", "책상 대여", "사업자등록 주소 변경 신청하고 싶어요", "사업자등록 주소 정정", "사업자등록 주소 이전 비용", "사업장 주소지 임대차계약 확정일자", "주소지 임대차 신고", "주소지 변경 렌탈 정수기",
       "본점 주소지 임대인 동의서 양식", "주소지 가격 변동 신고", "주소 대여 사기 신고", "공용 오피스 프린터 렌탈", "렌탈 오피스 가구 구매", "코워킹 행사 대관 비용", "주소지 임대료 인상 통지", "주민등록 주소지 얼마나 걸려요",
       "본점 주소지 임대 해지 통보 비용 알아봐 주세요", "배송 주소지 가격 할인 쿠폰 찾아 주세요", "주소지 임대 하자 보수 비용 알아봐", "주소지 임대 주택 세금 비교해 주세요", "주소지 임대 수익 세금 얼마예요",
-      "주소지 렌탈 해지 위약금 얼마예요", "주소지 가격 하락했어요 세금 얼마예요", "주민등록 주소지 렌탈 받는 정수기 가격", "주소지 임대 한도 얼마예요", "코워킹 연락처 찾아 주세요"]) assert.notEqual(matchService(said).id, "office", `'${said}' → 사무실`);
-    for (const said of ["사업자등록 주소 변경 신청하고 싶어요", "사업자등록 주소 정정 신청하고 싶어요", "주소지 임대차 확정일자 신청하고 싶어요", "본점 주소지 임대인 동의서 신청하고 싶어요", "주소지 임대인 동의서 받으려고 신청할게요", "사업자등록 주소 임대인 동의서 신청할게요"]) assert.equal(applyAsked(said), null, `'${said}' → 신청 카드`);
+      "주소지 렌탈 해지 위약금 얼마예요", "주소지 가격 하락했어요 세금 얼마예요", "주민등록 주소지 렌탈 받는 정수기 가격", "주소지 임대 한도 얼마예요", "코워킹 연락처 찾아 주세요",
+      "주소지 임대 수수료율 신고", "주소지 임대 계약서 양식", "주소지 임대 계약 해지 비용", "주소지 대여 서비스업 등록", "주소지 대여 인가증", "주소지 대여 후기 쓰고 싶어요", "코워킹 임대 수수료율 신고", "렌탈 오피스 임대 수수료율 신고"]) assert.notEqual(matchService(said).id, "office", `'${said}' → 사무실`);
+    for (const said of ["사업자등록 주소 변경 신청하고 싶어요", "사업자등록 주소 정정 신청하고 싶어요", "주소지 임대차 확정일자 신청하고 싶어요", "본점 주소지 임대인 동의서 신청하고 싶어요", "주소지 임대인 동의서 받으려고 신청할게요", "사업자등록 주소 임대인 동의서 신청할게요",
+      "주소지 임대 수수료율 신고 신청하고 싶어요", "주소지 임대 인가 신청하고 싶어요", "주소지 임대 서비스 해지 신청하고 싶어요", "주소지 대여 서비스업 등록 상담 신청하고 싶어요"]) assert.equal(applyAsked(said), null, `'${said}' → 신청 카드`);
     for (const said of ["사업자등록 주소 이전 비용 알아봐 주세요", "주민등록 주소지 얼마나 걸리는지 알아봐 주세요", "주소지 임대료 얼마인지 찾아 주세요", "사업장 주소지 렌탈 정수기 가격 알아봐 주세요", "코워킹 행사 대관 비용 알아봐 주세요",
       "본점 주소지 임대 해지 통보 비용 알아봐 주세요", "배송 주소지 가격 할인 쿠폰 찾아 주세요", "주소지 임대 하자 보수 비용 알아봐"]) assert.equal(isPriceAsk(said), false, `'${said}' → 가격 찾기`);
     for (const said of ["주소지 대여 가격", "사업자 주소지 빌리는 곳", "주소지 임대 월 얼마예요", "비상주 주소지 가격", "사업자등록 주소 빌려 주는 곳", "사업자등록 주소 대여 가격", "사업자등록 주소 가격 알려 주세요",
       "코워킹 찾아 주세요", "강남 코워킹 스페이스 추천해 주세요", "공용 오피스 가격 비교해 주세요", "렌탈 오피스 월 얼마예요", "주소 대여 업체 찾아 주세요", "주소 대여 가격 알려 주세요", "서비스드 오피스 알아봐 주세요",
-      "주소지 대여 해 주는 곳", "주소지 임대 하는 곳 알려 주세요", "주소지 대여 받을 수 있는 데", "주소지 렌탈 되나요", "주소지 임대 월 3만 원이면 돼요", "주소지 대여 할 수 있는 곳 있나요"]) assert.equal(matchService(said).id, "office", `'${said}'`);
+      "주소지 대여 해 주는 곳", "주소지 임대 하는 곳 알려 주세요", "주소지 대여 받을 수 있는 데", "주소지 렌탈 되나요", "주소지 임대 월 3만 원이면 돼요", "주소지 대여 할 수 있는 곳 있나요",
+      // 찾는 말 뒤는 끝 · 토씨 · 끝말(어미) · 다시 찾는 말이어야 한다 — 그 꼴의 가격 말은 그대로 서비스
+      "주소지 임대 수수료는 얼마예요", "주소지 대여 가능한가요", "주소지 빌리고 싶어요", "주소지 임대 비용이 궁금해요", "주소지 대여 저렴한 곳", "주소지 대여 업체 추천해 주세요", "주소지 임대 가격이 얼마인가요", "주소지 대여 후기 좀 알려 줘", "주소지 임대 계약하려고요", "주소지 대여 서비스 찾고 있어요"]) assert.equal(matchService(said).id, "office", `'${said}'`);
     assert.ok(cells >= 100, `칸 ${cells}`);
   });
 

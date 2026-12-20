@@ -62,6 +62,20 @@ async function main() {
     }
   });
 
+  await rule("3) 붙여 쓴 금액 여럿(쉼표 · 마침표 · 빗금 · 물결로만 이음) × 읽는 길 — 하나하나 금액으로 읽는다 · 숫자 가운데서는 시작하지 않는다", () => {
+    // 2026-12-20 PR #961 독립 대조 3차: 숫자 가운데서 시작하지 않게 둔 앞 조건이 쉼표 · 마침표 바로 뒤 모든 금액을 막아 '1,000원,2,000원,3,000원'의 둘째부터 굵게 안 보였다(main 은 셋 다)
+    let cells = 0;
+    for (const first of AMOUNTS) for (const second of AMOUNTS) for (const join of [",", ".", "/", "~", ", ", "·"]) {
+      const text = `${first}${join}${second}`;
+      for (const [name, read] of readers) assert.deepEqual(read(text), [first, second], `${name}: '${text}' → ${JSON.stringify(read(text))}`);
+      cells++;
+    }
+    for (const text of ["1,000원,2,000원,3,000원", "월 3만 원,5만 원,7만 원"]) assert.equal(amountRanges(text).length, 3, text);
+    // 숫자 가운데(1,000 · 7.5)에서 새 금액을 시작하지 않는다 — 한 금액은 한 조각
+    for (const text of ["1,000원", "12,500,000원", "7.5조 원", "3.5%", "제12조 5천억 원"]) for (const [name, read] of readers) assert.ok(read(text).length <= 1 && !read(text).some((piece) => /^[\d]/.test(piece) && text.includes(`${text[text.indexOf(piece) - 1] ?? ""}${piece}`) && /[\d,.]/.test(text[text.indexOf(piece) - 1] ?? "") && /\d/.test(text[text.indexOf(piece) - 2] ?? "")), `${name}: '${text}' → ${JSON.stringify(read(text))}`);
+    assert.ok(cells >= 200, `칸 ${cells}`);
+  });
+
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
   console.log("\nrule-amount-shape: all rules passed");
 }

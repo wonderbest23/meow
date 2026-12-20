@@ -25,9 +25,9 @@ const MONEY = `(?:${NUM}\\s?${UNIT}\\s?(?:${NUM}\\s?${UNIT}\\s?){0,3}|\\d{1,3}(?
 const PERCENT = "\\d[\\d,.]*\\s?(?:%|퍼센트)";
 /** 수 + 세는 말 — 년은 한두 자리만(연도가 아니다) · '년도'는 연도 */
 const COUNT = "(?:\\d{1,2}\\s?년(?!도)|\\d[\\d,]*\\s?(?:개사|개팀|개소|개월|명|팀|회|곳))";
-/* 앞이 숫자 · 쉼표 · 점 · 따옴표면 시작하지 않는다(연도 끝자리 · 날짜). 낱말 첫머리 '제'에 붙은 차수 · 조항(제3회 · 제7조)도 아니다 — '제' 꼴은 금액 꼴 한 곳(lib/client/amount-highlight.ts NOT_CLAUSE).
+/* 앞이 숫자 · 따옴표이거나 숫자 뒤의 쉼표 · 점이면 시작하지 않는다(연도 끝자리 · 날짜 · 숫자 가운데 — '1,000원,2,000원'의 둘째는 금액 · PR #961 대조 3차). 낱말 첫머리 '제'에 붙은 차수 · 조항(제3회 · 제7조)도 아니다 — '제' 꼴은 금액 꼴 한 곳(lib/client/amount-highlight.ts NOT_CLAUSE).
    '결제 · 공제'처럼 '제'로 끝나는 낱말 뒤의 금액은 칠한다(2026-12-20 PR #961 대조) */
-const NOT_AFTER = `(?<![\\d,.'’])${NOT_CLAUSE}`;
+const NOT_AFTER = `(?<![\\d'’])(?<!\\d[,.])${NOT_CLAUSE}`;
 const KEY = new RegExp(`${NOT_AFTER}${BEFORE}(?:${MONEY}|${PERCENT}|${COUNT})${AFTER}`, "g");
 /** 글 → 칠한 조각 · 안 칠한 조각(이으면 원래 글, 빈 조각 없음) */
 export function keyParts(text: string): KeyPart[] {

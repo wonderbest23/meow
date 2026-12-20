@@ -83,15 +83,19 @@ const POINTED_THEN = (raw as unknown as { pointedThen: { words: string[]; short:
 const NAME_JOSA = ["", ...POINTED_THEN.josa, "로", "으로", "용"];
 const ENDINGS = ["", ...POINTED_THEN.endings];
 /**
- * 찾는 말로 시작하는가(토씨 없이) — 찾는 말(뒤는 무엇이든) · 짧은 이름 말(뒤가 끝 · 수 · 다시 찾는 말 — '월 얼마'이지 '월말'이 아니다) ·
+ * 찾는 말로 시작하는가(토씨 없이) — 찾는 말(뒤가 끝 · 토씨 · 끝말 · 다시 찾는 말 — 3차 독립 대조: '수수료율' · '계약서' · '서비스업' · '인가증'이 맞았다) · 짧은 이름 말(뒤가 끝 · 수 · 다시 찾는 말 — '월 얼마'이지 '월말'이 아니다) ·
  * 동사 줄기 + 끝(뒤가 끝 · 다시 찾는 말 — '해 주세요' · '하는 곳'이지 '해지' · '하자' · '할인' · '주택' · '받는 정수기'가 아니다)
  */
 function pointerAt(text: string, depth = 0): boolean {
-  if (depth > 4) return false;
-  if (POINTED_THEN.words.some((word) => text.startsWith(word))) return true;
+  if (depth > 6) return false;
   const more = (rest: string) => !rest || pointerAt(rest, depth + 1);
+  // 끝말(어미)이 이어진 뒤 — 글 끝 · 다시 찾는 말('해 주세요' · '빌리고 싶어요' · '가능한가요')
+  const verbTail = (rest: string, left = 3): boolean => more(rest) || (left > 0 && POINTED_THEN.endings.some((ending) => rest.startsWith(ending) && verbTail(rest.slice(ending.length), left - 1)));
+  // 찾는 말 뒤 — 글 끝 · 토씨 · 끝말 · 다시 찾는 말이어야 그 낱말이다('수수료는'이지 '수수료율'이 아니다 · '계약하려고'이지 '계약서' · '계약 해지'가 아니다)
+  const wordTail = (rest: string) => verbTail(rest) || POINTED_THEN.josa.some((josa) => rest.startsWith(josa) && more(rest.slice(josa.length)));
+  if (POINTED_THEN.words.some((word) => text.startsWith(word) && wordTail(text.slice(word.length)))) return true;
   for (const word of POINTED_THEN.short) if (text.startsWith(word)) { const rest = text.slice(word.length); if (/^\d/.test(rest) || more(rest) || POINTED_THEN.josa.some((josa) => rest.startsWith(josa) && more(rest.slice(josa.length)))) return true; }
-  for (const stem of POINTED_THEN.stems) if (text.startsWith(stem)) for (const ending of ENDINGS) if (text.slice(stem.length).startsWith(ending) && more(text.slice(stem.length + ending.length))) return true;
+  for (const stem of POINTED_THEN.stems) if (text.startsWith(stem)) for (const ending of ENDINGS) if (text.slice(stem.length).startsWith(ending) && verbTail(text.slice(stem.length + ending.length))) return true;
   return false;
 }
 /** with 말 뒤 — 글 끝 · 찾는 말 · 토씨 하나 + (글 끝 · 찾는 말) */
