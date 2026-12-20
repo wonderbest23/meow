@@ -1,4 +1,5 @@
 import { normalizeText } from "../cs-reply/mask";
+import { sensitiveKind } from "../cs-reply/sensitive";
 import { TALKTALK_LIMITS, TALKTALK_REFUSE_CODE } from "./config";
 import { REFUSAL_WORDS, TALK_CUSTOMER, TALK_UI, fillTalk } from "./copy";
 
@@ -10,6 +11,7 @@ import { REFUSAL_WORDS, TALK_CUSTOMER, TALK_UI, fillTalk } from "./copy";
  *         상담사가 대화를 잡고 있으면 보내지 않는다 — standby 는 손님 말의 속성이라(문서 handover) 그 대화의 마지막 손님 말이 standby 였으면 안내하지 않는다.
  *         바뀐 것이 없으면 대화 줄을 고치지 않는다(다시 열어도 보관 기한이 밀리지 않는다).
  *   send  손님 말. 안내를 보낸 뒤 · standby 가 아닌 말만 AI 에 갈 수 있다(aiOk). 'AI 빼고'면 그 대화는 다시 AI 에 가지 않고,
+ *         판정(거절 · 민감 · 단추 · 사진 · standby)은 받은 글 전체로 한다 — 1,000자로 자르는 것은 적어 두는 글(talkTextKey)뿐이다(대조 4차 1).
  *         확인 한 줄을 대화마다 한 번만 보낸다(standby 면 안 보냄). 그 밖에는 혼자 답하지 않는다 — 답은 사장님이 한다.
  *   echo  파트너센터 상담사 · 챗봇이 보낸 말이 되돌아옴. 절대 다시 보내지 않는다(끝없이 오간다 — 문서 주의).
  *         10분 안에 우리가 보낸 말(보내는 중 · 갔는지 모름 포함)과 같으면 그 줄이 보내졌다는 표시로만 쓴다(confirm) — 같은지는 양쪽에 같은 정리(talkTextKey)를 한 뒤.
@@ -31,12 +33,36 @@ const USER = /^[A-Za-z0-9_-]{1,128}$/;
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const objectOf = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
 
+/** 짝 없는 UTF-16 반쪽 글자 — 데이터베이스(jsonb)가 거부한다 */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
 /**
- * 적어 두는 글의 정리 — 받은 말(readMessage)과 echo 비교(우리가 보낸 말)가 같은 정리를 지난다.
- * 줄바꿈 모양 · 제어 문자 · 빈 줄 셋 이상 · 앞뒤 빈칸 · 1,000자 자르기.
+ * 글자(코드 포인트) 단위로 앞에서 max 글자 — 이모지 같은 짝 글자를 반으로 가르지 않는다.
+ * lib/cs-* 에서 손님 글을 글자 수로 자르는 곳은 모두 이 함수 하나(scripts/rule-talktalk.test.ts 32).
+ */
+export function cutChars(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let out = "";
+  let count = 0;
+  for (const char of text) {
+    if (count >= max) break;
+    out += char;
+    count++;
+  }
+  return out;
+}
+
+/** 받은 글의 정리(자르지 않는다) — 줄바꿈 모양 · 제어 문자 · 반쪽 글자 · 빈 줄 셋 이상 · 앞뒤 빈칸. 판정은 이 글로 한다 */
+export function talkClean(text: string): string {
+  return normalizeText(text).replace(/\r\n?/g, "\n").replace(CONTROL, "").replace(LONE_SURROGATE, "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
+ * 적어 두는 글 — 정리 + 1,000자(글자 단위). 자르는 곳은 이 한 곳이다: 저장하는 말 · 대화 줄의 마지막 글 · AI 재료(저장된 글)가 모두 이 글이고,
+ * echo 비교도 양쪽에 이 정리를 지난 뒤 견준다.
  */
 export function talkTextKey(text: string): string {
-  return normalizeText(text).replace(/\r\n?/g, "\n").replace(CONTROL, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, TALKTALK_LIMITS.messageChars);
+  return cutChars(talkClean(text), TALKTALK_LIMITS.messageChars);
 }
 
 /** 안심번호 상담 요청('050719003814,2026-12-30') — 사장님이 걸 수 있게 번호 · 기한을 보여 주는 표시 줄 */
@@ -45,13 +71,13 @@ function vphoneLine(value: unknown): string {
   return match ? fillTalk(TALK_UI.vphone, { number: match[1], until: match[2] }) : TALK_UI.vphoneOnly;
 }
 
-/** 적어 둘 글 — 손님이 쓴 글이 아닌 메시지(사진 · 스티커 · 카드 · 안심번호 요청)는 짧은 표시로(plain false — AI 에 가지 않는다) */
+/** 받은 글(자르지 않음 — 판정용) — 손님이 쓴 글이 아닌 메시지(사진 · 스티커 · 카드 · 안심번호 요청)는 짧은 표시로(plain false — AI 에 가지 않는다) */
 export function readMessage(raw: Record<string, unknown>): { text: string; plain: boolean } {
   const text = objectOf(raw.textContent);
   if (text.inputType === "sticker") return { text: TALK_UI.sticker, plain: false };
   if (text.inputType === "vphone") return { text: vphoneLine(text.text), plain: false };
   if (typeof text.text === "string") {
-    const clean = talkTextKey(text.text);
+    const clean = talkClean(text.text);
     if (clean) return { text: clean, plain: true };
   }
   if (raw.imageContent && typeof raw.imageContent === "object") return { text: TALK_UI.photo, plain: false };
@@ -174,6 +200,9 @@ const asks = (sentence: string) => sentence.includes("?") || ASK.test(sentence) 
 const TOPIC = new RegExp(`^의?\\s*(?:${anyOf(W.topicNouns)})`, "u");
 const BEFORE = new RegExp(`(?:^|\\s)(?:${anyName(W.before)})\\s*$`, "u");
 
+/** 조건 '…면' 뒤에 오면 부탁이 되는 말 — 바람(좋겠 · 싶 · 해 주)은 머리만, 고마움(감사 · 고맙) · 괜찮음(돼요 · 됩니다 · 될 것 같아요)은 그 말로 마디가 끝날 때 */
+const CONDITION_WISH = /^(?:해요|해\s*주|합니다|좋겠|싶|해야)/u;
+const CONDITION_THANKS = /^(?:(?:감사|고맙|되|돼|됩)[^\s]*|될\s*(?:것|거)\s*같[^\s]*)$/u;
 /** 신호 하나가 거절로 서는가 — 신호 뒤(낱말 끝 · 다음 낱말 · 마디 끝)를 본다 */
 function signalHolds(scope: string, index: number, matched: string, kind: SignalKind): boolean {
   const from = scope.slice(index);
@@ -201,8 +230,9 @@ function signalHolds(scope: string, index: number, matched: string, kind: Signal
   const core = stripEnd(head);
   if (!core) return true;
   if (isQuestion(head)) return false;
-  // 조건 '…면'(다만 '…면 좋겠어요 · 해요'는 바람) · 양보 '…도'(다만 '…도 돼요'는 바람)
-  if (core.endsWith("면") && !/^(?:해요|해\s*주|합니다|좋겠|싶|해야)/u.test(afterHead)) return false;
+  // 조건 '…면'은 거절이 아니다 — 다만 뒤가 바람 · 고마움 · 괜찮음('…면 좋겠어요 · 감사하겠습니다 · 됩니다 · 될 것 같아요')이고 묻지 않으면 공손한 부탁이다(대조 4차 5).
+  // 양보 '…도'(다만 '…도 돼요'는 바람)
+  if (core.endsWith("면") && !CONDITION_WISH.test(afterHead) && !(CONDITION_THANKS.test(afterHead) && !isQuestion(afterHead.split(" ").at(-1) ?? ""))) return false;
   if (core.endsWith("도") && !/^(?:돼|괜찮|됩)[^\s?]*(?=\s|[.!~]|$)/u.test(afterHead)) return false;
   // 꾸밈꼴 + 이름씨('안 쓰는 세탁기' · '제외한 상품' · '필요 없는 모델')
   const stemOnly = core === matched.trim() || core === matched.replace(/\s/g, "");
@@ -220,15 +250,22 @@ function signalHolds(scope: string, index: number, matched: string, kind: Signal
   return true;
 }
 
+/** 닻 하나가 보는 둘레(앞뒤 글자 수) — 긴 글에서도 닻마다 둘레만 읽어 판정이 글 길이에 비례한다(받는 몸 64KB 안 · 대조 4차 1) */
+const ANCHOR_REACH = 240;
+const around = (text: string, at: number, length: number) => {
+  const from = Math.max(0, at - ANCHOR_REACH);
+  return { local: text.slice(from, at + length + ANCHOR_REACH), at: at - from };
+};
+
 function anchoredRefusal(text: string): boolean {
   for (const anchor of text.matchAll(AI_ANCHOR)) {
-    const at = anchor.index ?? 0;
-    const rest = text.slice(at + anchor[0].length);
-    const sentence = sentenceAround(text, at);
+    const { local, at } = around(text, anchor.index ?? 0, anchor[0].length);
+    const rest = local.slice(at + anchor[0].length);
+    const sentence = sentenceAround(local, at);
     // 닻이 물건 · 주제 말을 꾸미고 그 글이 그것을 묻는다('AI 스피커 말고 다른 거 있나요')
     if (TOPIC.test(rest.trimStart()) && asks(sentence)) continue;
     // 'no AI' · '노 AI요' — AI 뒤가 끝일 때만('노 AI 스피커'는 아니다)
-    if (BEFORE.test(text.slice(0, at)) && endOnly(rest.split(/[.!?]/u)[0] ?? "")) return true;
+    if (BEFORE.test(local.slice(0, at)) && endOnly(rest.split(/[.!?]/u)[0] ?? "")) return true;
     let scope = scopeAfter(rest);
     for (const pattern of DOUBLE_NEGATION) scope = scope.replace(pattern, "∅");
     for (const kind of SIGNAL_KINDS) {
@@ -237,7 +274,8 @@ function anchoredRefusal(text: string): boolean {
   }
   // ④ 기계 말은 '말고 · 대신 사람'에서만
   for (const anchor of text.matchAll(MACHINE_ANCHOR)) {
-    const scope = scopeAfter(text.slice((anchor.index ?? 0) + anchor[0].length));
+    const { local, at } = around(text, anchor.index ?? 0, anchor[0].length);
+    const scope = scopeAfter(local.slice(at + anchor[0].length));
     for (const match of scope.matchAll(SIGNAL.instead)) {
       const index = match.index ?? 0;
       const tokenEnd = scope.indexOf(" ", index);
@@ -305,7 +343,11 @@ export function isRefusal(text: string, options: { afterNotice?: boolean } = {})
 }
 
 /** standby: 그 대화의 마지막 손님 말(또는 open)이 standby 였나 — 상담사가 응대 중 */
-export type ThreadFacts = { noticeAt: string | null; age: Age; aiChoice: AiChoice; standby: boolean; /** 마지막 손님 말 때 — 안내 바로 뒤 말인지 본다 */ lastInAt?: string | null };
+export type ThreadFacts = {
+  noticeAt: string | null; age: Age; aiChoice: AiChoice; standby: boolean;
+  /** 마지막 손님 말 때 — 안내 바로 뒤 말인지 본다 */ lastInAt?: string | null;
+  /** 사장님이 마지막으로 답한 때(우리 화면에서 보낸 답 · 파트너센터 답) — 안내 뒤에 있으면 그 뒤 손님 말은 안내의 대답이 아니다 */ lastOutAt?: string | null;
+};
 /** 받는 길이 조건 없이 고치는 칸 — 안내 보낸 때 · 거절은 claim(조건부 update)으로만 바꾼다 */
 export type InboundPatch = Partial<{ age: Age; lastInAt: string; lastText: string; lastOutAt: string; answeredAt: string | null; standby: boolean }>;
 export type MessageState = "done" | "sending" | "unknown";
@@ -314,7 +356,17 @@ export type MessageState = "done" | "sending" | "unknown";
  * inAfter: 그 뒤에 손님 말이 왔나(갔는지 모름이던 답이 echo 로 보냄이 돼도 그 뒤 손님 말까지 답한 것으로 치지 않는다).
  */
 export type RecentOut = { id: string; text: string; at: string; state: MessageState; echoed: boolean; inAfter: boolean };
-type NewLine = { dir: MessageDir; text: string; aiOk: boolean };
+/** sensitive: 받은 글 전체가 민감한가(자르기 전 판정 — 잘린 뒤에만 있던 말도 초안을 막는다) */
+type NewLine = { dir: MessageDir; text: string; aiOk: boolean; sensitive?: boolean };
+
+/**
+ * 이 말 뒤에 손님 말이 왔나 — '답한 것으로 치는가'의 기준 하나.
+ * echo 로 보냄이 된 답(받는 길 recentOut)과 보내기 API 가 성공한 답(server.sendTalkReply)이 같은 함수로 본다(대조 4차 2).
+ */
+export function inAfter(messages: ReadonlyArray<{ id: string; dir: MessageDir }>, id: string): boolean {
+  const index = messages.findIndex((message) => message.id === id);
+  return index >= 0 && messages.slice(index + 1).some((message) => message.dir === "in");
+}
 export type Decision = {
   /** 대화 줄을 만들지(없으면) — 무시하는 일은 만들지 않는다 */
   ensureThread: boolean;
@@ -356,23 +408,28 @@ export function decideTalkEvent(
   }
 
   if (event.kind === "send") {
-    const base: InboundPatch = { lastInAt: now, lastText: event.text, answeredAt: null, standby: event.standby };
+    // 판정은 event.text(받은 글 전체)로 · 적어 두는 글만 자른다(talkTextKey 한 곳)
+    const stored = talkTextKey(event.text);
+    const base: InboundPatch = { lastInAt: now, lastText: stored, answeredAt: null, standby: event.standby };
     const noticed = Boolean(thread?.noticeAt);
-    // 안내 바로 뒤 손님 말 — 안내 뒤 첫 말이거나 안내에서 몇 분 안(홀로 쓴 '아니요' · '동의 안 합니다'는 이때만 안내의 대답이다)
+    // 안내 바로 뒤 손님 말 — 안내 뒤 첫 말이거나 안내에서 몇 분 안(홀로 쓴 '아니요' · '동의 안 합니다'는 이때만 안내의 대답이다).
+    // 안내 뒤에 사장님 답이 이미 있으면 아니다 — 그 뒤 홀로 쓴 '아니요 · 빼주세요'는 사장님 물음의 대답이다(대조 4차 4)
     const noticeAt = thread?.noticeAt ? Date.parse(thread.noticeAt) : NaN;
-    const justAfterNotice = noticed && (!thread?.lastInAt || Date.parse(thread.lastInAt) < noticeAt || Date.parse(now) - noticeAt <= TALKTALK_LIMITS.refusalAloneWindowMs);
+    const ownerSince = Boolean(thread?.lastOutAt) && Date.parse(thread!.lastOutAt!) >= noticeAt;
+    const justAfterNotice = noticed && !ownerSince && (!thread?.lastInAt || Date.parse(thread.lastInAt) < noticeAt || Date.parse(now) - noticeAt <= TALKTALK_LIMITS.refusalAloneWindowMs);
     if (event.refuseButton || (event.plain && isRefusal(event.text, { afterNotice: justAfterNotice }))) {
       // 확인 한 줄은 대화마다 한 번(거절을 처음 잡은 쪽만) · 안내를 보낸 대화에서만 · 상담사가 응대 중(standby)이면 보내지 않는다
       const ack = noticed && !event.standby;
       return {
         ensureThread: true, claim: "refuse", thread: base,
-        messages: [{ dir: "in", text: event.text, aiOk: false }],
+        messages: [{ dir: "in", text: stored, aiOk: false }],
         claimed: ack ? { messages: [{ dir: "auto", text: TALK_CUSTOMER.refusedAck, aiOk: false }], reply: { text: TALK_CUSTOMER.refusedAck, refuseButton: false } } : undefined,
       };
     }
     // 안내를 본 뒤에 손님이 쓴 글만 AI 에 갈 수 있다 — 상담사가 응대 중인 말(standby)은 적기만(나이 · 거절 · 홈페이지 스위치는 초안을 쓸 때 대화 줄에서 다시 본다).
     // 나이는 받은 때의 나이로 — 만 14세 미만일 때(또는 나이를 모를 때) 온 말은 뒤에 나이가 바뀌어도 AI 에 가지 않는다
-    return { ensureThread: true, thread: base, messages: [{ dir: "in", text: event.text, aiOk: event.plain && !event.standby && noticed && thread?.age === "ok" }] };
+    const aiOk = event.plain && !event.standby && noticed && thread?.age === "ok";
+    return { ensureThread: true, thread: base, messages: [{ dir: "in", text: stored, aiOk, sensitive: aiOk && sensitiveKind(event.text) !== null }] };
   }
 
   // echo — 다시 보내지 않는다. 우리가 보낸 말이면 그 줄이 보내졌다는 표시로만
@@ -386,7 +443,7 @@ export function decideTalkEvent(
     return { ...nothing, confirm: { id: ours.id, from: ours.state, consume, answered: ours.state === "unknown" && !ours.inAfter } };
   }
   if (event.source === "bot") return nothing;
-  return { ensureThread: true, thread: { lastOutAt: now, answeredAt: now }, messages: [{ dir: "partner", text: event.text, aiOk: false }] };
+  return { ensureThread: true, thread: { lastOutAt: now, answeredAt: now }, messages: [{ dir: "partner", text: key, aiOk: false }] };
 }
 
 type QuickButton = { type: "TEXT"; data: { title: string; code: string } };

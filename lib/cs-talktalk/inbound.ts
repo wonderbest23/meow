@@ -3,7 +3,7 @@ import { defaultReplyStore, type ReplyStore } from "../cs-reply/store";
 import { landingSiteNameById } from "../landing/repository";
 import { checkRateLimit } from "../rate-limit";
 import { TALKTALK_LIMITS, csTalktalkEnabled } from "./config";
-import { REFUSE_BUTTON, decideTalkEvent, readTalkEvent, syncReplyBody } from "./events";
+import { REFUSE_BUTTON, decideTalkEvent, inAfter, readTalkEvent, syncReplyBody } from "./events";
 import { talkNoticeText } from "./notice";
 import { defaultTalkStore, type TalkStore } from "./store";
 
@@ -86,10 +86,10 @@ export async function handleTalkInbound(token: string, body: unknown, deps: Inbo
   const aiOn = csReplyEnabled(env) && (await (deps.replyStore ?? defaultReplyStore()).readSite(connection.siteId).catch(() => null))?.enabled === true;
   const notice = aiOn && event.kind === "open" ? talkNoticeText((await (deps.siteName ?? landingSiteNameById)(connection.siteId).catch(() => null)) ?? "") : "";
   const recent = event.kind === "echo" && event.source !== "partner" && existing ? await store.listMessages(existing.id, 20) : [];
-  const recentOut = recent.flatMap((message, index) => (message.dir === "out" || message.dir === "notice" || message.dir === "auto"
-    ? [{ id: message.id, text: message.text, at: message.createdAt, state: message.state, echoed: message.echoed, inAfter: recent.slice(index + 1).some((later) => later.dir === "in") }]
+  const recentOut = recent.flatMap((message) => (message.dir === "out" || message.dir === "notice" || message.dir === "auto"
+    ? [{ id: message.id, text: message.text, at: message.createdAt, state: message.state, echoed: message.echoed, inAfter: inAfter(recent, message.id) }]
     : []));
-  const decision = decideTalkEvent(event, existing ? { noticeAt: existing.noticeAt, age: existing.age, aiChoice: existing.aiChoice, standby: existing.standby, lastInAt: existing.lastInAt } : null, { aiOn, now: iso(now), notice, recentOut });
+  const decision = decideTalkEvent(event, existing ? { noticeAt: existing.noticeAt, age: existing.age, aiChoice: existing.aiChoice, standby: existing.standby, lastInAt: existing.lastInAt, lastOutAt: existing.lastOutAt } : null, { aiOn, now: iso(now), notice, recentOut });
   if (decision.confirm && existing) {
     const { id, from, consume, answered } = decision.confirm;
     // 갔는지 모름이던 답이 보냄이 됐다 — 그 뒤 손님 말이 없으면 대화도 답한 것으로(목록의 '답할 문의'에서 빠진다)

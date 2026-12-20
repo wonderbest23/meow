@@ -11,7 +11,7 @@ import styles from "./talktalk-connect.module.css";
 /*
  * 홈페이지 편집기 '문의 알림 · 손님 문의'의 네이버 톡톡 연결 칸(lib/cs-talktalk). 스위치가 꺼지면 길이 404 라 아무것도 그리지 않는다.
  *   연결 전: 한 줄 + [연결 시작](로그인한 계정만 — 받는 주소를 만든다)
- *   연결 뒤: ① 받는 주소 + [주소 복사] → 파트너센터의 'Event 받을 URL' 칸에 ② 받을 일 켜기 ③ 보내기 키 넣기 ④ 다른 챗봇 끄기 · 상태 한 줄 · [연결 끊기]
+ *   연결 뒤: ① 받는 주소(열쇠가 들어 있어 가린 채 · [보기]) + [주소 복사] → 파트너센터의 'Event 받을 URL' 칸에 ② 받을 일 켜기 ③ 보내기 키 넣기 ④ 다른 챗봇 끄기 · 상태 한 줄 · [연결 끊기]
  *   보내기 키는 봉인해서만 두고 다시 보여 주지 않는다(넣은 칸은 저장하면 비운다). AI 를 부르지 않는다.
  * 메뉴 이름(PARTNER_MENU)은 파트너센터 화면에 적힌 그대로다. 한국어는 lib/cs-talktalk/copy.ts 에서만 읽는다.
  */
@@ -19,6 +19,8 @@ export function TalkTalkConnect({ projectId, fixture }: { projectId: string | nu
   const [state, setState] = useState<TalkConnectionState | null>(fixture ?? null);
   const [key, setKey] = useState("");
   const [showKey, setShowKey] = useState(false);
+  /** 받는 주소에는 열쇠가 들어 있다 — 가린 채 보이고 [보기]를 눌렀을 때만(표식 data-secret-display · 규칙 시험 37) */
+  const [showUrl, setShowUrl] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState(false);
@@ -72,8 +74,9 @@ export function TalkTalkConnect({ projectId, fixture }: { projectId: string | nu
       <li>
         <span>{fillTalk(TALK_CONNECT.step1, PARTNER_MENU)}</span>
         {state.url ? <div className={styles.urlRow}>
-          <input className={styles.url} value={state.url} readOnly aria-label={PARTNER_MENU.eventUrl} onFocus={(event) => event.currentTarget.select()} data-talk-url="" />
-          <button type="button" className={styles.secondary} onClick={() => void copy(state.url!)} data-talk-copy="">{copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}{copied ? TALK_CONNECT.copied : TALK_CONNECT.copy}</button>
+          <input className={styles.url} type={showUrl ? "text" : "password"} value={state.url} readOnly aria-label={PARTNER_MENU.eventUrl} autoComplete="off" spellCheck={false} onFocus={(event) => event.currentTarget.select()} data-talk-url="" data-secret-display="" />
+          <button type="button" className={styles.eye} onClick={() => setShowUrl((shown) => !shown)} aria-label={showUrl ? TALK_CONNECT.hideUrl : TALK_CONNECT.showUrl} aria-pressed={showUrl} data-talk-url-show="">{showUrl ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}</button>
+          <button type="button" className={styles.secondary} onClick={() => void copy(state.url!)} data-talk-copy="" data-secret-copy="">{copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}{copied ? TALK_CONNECT.copied : TALK_CONNECT.copy}</button>
         </div> : <p className={styles.note} role="status">{TALK_CONNECT.unavailable}</p>}
       </li>
       <li><span>{fillTalk(TALK_CONNECT.step2, PARTNER_MENU)}</span></li>

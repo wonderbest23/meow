@@ -54,7 +54,8 @@ export async function draftTalkReply(projectId: string, ownerHash: string, threa
   if (!round.last) return state;
   const newRound = thread.draftUpTo !== round.last.id;
   const text = roundText(round.eligible);
-  const skip = !text.trim() ? "no_message" : sensitiveKind(text) ? "sensitive" : null;
+  // 민감 — 받을 때 글 전체로 본 표시(잘린 뒤에만 있던 말) 또는 보낼 글 그대로
+  const skip = !text.trim() ? "no_message" : round.eligible.some((message) => message.sensitive) || sensitiveKind(text) ? "sensitive" : null;
   if (skip) {
     const saved = await r.store.updateDraft(thread, { draftStatus: "skipped", errorCode: skip, draftUpTo: round.last.id, draft: null, leaseUntil: null }, now);
     return saved ? talkReplyStateOf(saved, messages, now, aiOn) : { kind: "skipped", why: skip };

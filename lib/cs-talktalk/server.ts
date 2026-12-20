@@ -6,7 +6,7 @@ import { defaultReplyStore, type ReplyStore } from "../cs-reply/store";
 import type { LandingSiteRecord } from "../landing/domain";
 import { getLandingForProject, listOwnerSiteRefs, type OwnerSiteRef } from "../landing/repository";
 import { TALKTALK_LIMITS, csTalktalkEnabled } from "./config";
-import type { Age, MessageDir, MessageState } from "./events";
+import { inAfter, type Age, type MessageDir, type MessageState } from "./events";
 import { talkTokenHash } from "./inbound";
 import { sendTalkText, type SendOutcome } from "./send";
 import { defaultTalkStore, type KeyState, type TalkConnection, type TalkMessage, type TalkStore, type TalkThread } from "./store";
@@ -305,10 +305,11 @@ export async function sendTalkReply(projectId: string, ownerHash: string, thread
     }
     // 보냈다 — 여기부터 기록이 실패해도 던지지 않는다(다시 누르면 손님에게 두 번 간다). 적지 못한 것은 이 응답의 대화로 채운다
     await r.store.setMessageState(pending.id, thread.id, "done", ["sending", "unknown"]).catch(() => null);
-    const owner = { answeredAt: iso(now), lastOutAt: iso(now), sentAt: iso(now), sentEdited: input.edited };
-    const updated = await r.store.patchOwner(thread.id, site.id, owner, now).catch(() => null) ?? { ...thread, ...owner };
     const listed = await r.store.listMessages(thread.id).catch(() => null) ?? [...before, pending];
     const messages = listed.map((message) => (message.id === pending.id ? { ...message, state: "done" as const } : message));
+    // 보내기를 시작한 뒤 손님 새 말이 왔으면 답한 것으로 적지 않는다 — echo 길과 같은 기준(inAfter · 대조 4차 2)
+    const owner = { ...(inAfter(messages, pending.id) ? {} : { answeredAt: iso(now) }), lastOutAt: iso(now), sentAt: iso(now), sentEdited: input.edited };
+    const updated = await r.store.patchOwner(thread.id, site.id, owner, now).catch(() => null) ?? { ...thread, ...owner };
     const aiOn = await siteAiOn(site.id, r).catch(() => false);
     return viewOf(site, connection, updated, messages, talkReplyStateOf(updated, messages, now, aiOn), now);
   } finally {

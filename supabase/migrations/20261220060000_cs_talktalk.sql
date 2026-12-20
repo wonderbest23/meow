@@ -65,6 +65,8 @@ create table if not exists public.talktalk_messages (
   dir text not null,
   body text not null,
   ai_ok boolean not null default false,
+  -- 받은 글 전체(자르기 전)가 민감했다 — body 는 1,000자로 잘려 있어 초안은 이 칸으로 건너뛴다
+  sensitive boolean not null default false,
   state text not null default 'done',
   send_id uuid,
   echoed boolean not null default false,
@@ -77,6 +79,7 @@ alter table public.talktalk_threads add column if not exists send_lock_until tim
 alter table public.talktalk_messages add column if not exists state text not null default 'done';
 alter table public.talktalk_messages add column if not exists send_id uuid;
 alter table public.talktalk_messages add column if not exists echoed boolean not null default false;
+alter table public.talktalk_messages add column if not exists sensitive boolean not null default false;
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'talktalk_connections_site_id_id_key') then
     alter table public.talktalk_connections add constraint talktalk_connections_site_id_id_key unique (site_id, id);
@@ -133,6 +136,9 @@ revoke all on public.talktalk_messages from public, anon, authenticated;
 grant all on public.talktalk_connections to service_role;
 grant all on public.talktalk_threads to service_role;
 grant all on public.talktalk_messages to service_role;
+-- 이 파일이 만든 순번(talktalk_messages.seq identity)도 손님 열쇠(anon · authenticated)로는 쓸 수 없다(대조 4차 11)
+revoke all on sequence public.talktalk_messages_seq_seq from public, anon, authenticated;
+grant all on sequence public.talktalk_messages_seq_seq to service_role;
 
 -- 말 단위 보관 정리(lib/cs-talktalk/retention.ts — 홈페이지 문의와 같은 약속):
 --   answered_before(92일 전)보다 먼저 나간 답(우리 답 · 상담사 답)과 그 앞의 말 모두 — 답이 나간 지 92일이 지났다.
