@@ -159,6 +159,11 @@ const DOUBLE_NEGATION = [
   new RegExp(`${START}(?:${VERB_CUT})${PARTICLE}?\\s+(?:안\\s*(?:해|하|함|할|합)|하지\\s*않|않|못\\s*(?:해|하))[^\\s]*`, "gu"),
 ];
 
+/** 조사 한 낱말 · 닻에 붙은 조사 · 짧은 말(+ 조사) 한 낱말 — 판정마다 다시 만들지 않게 한 번만(닻이 많은 긴 글에서 닻마다 정규식을 새로 만들면 느렸다) */
+const PARTICLE_ONLY = new RegExp(`^${PARTICLE}$`, "u");
+const PARTICLE_GLUED = new RegExp(`^(${PARTICLE})(?=[가-힣])`, "u");
+const FILLER_WORD = new RegExp(`^(?:${FILLER})?${PARTICLE}?$`, "u");
+
 const hasBatchimN = (syllable: string) => { const code = syllable.charCodeAt(0) - 0xac00; return code >= 0 && code < 11172 && code % 28 === 4; };
 const stripEnd = (word: string) => word.replace(STRIP_END, "");
 const isQuestion = (word: string) => word.includes("?") || QUESTION_END.test(stripEnd(word));
@@ -170,7 +175,19 @@ function isTerminal(word: string): boolean {
   if (/(?:요|다|죠|까|니|냐|래|네|함|음|됨|임)$/u.test(core) || QUESTION_END.test(core)) return true;
   return core.endsWith("게") && (core.charCodeAt(core.length - 2) - 0xac00) % 28 === 8;
 }
-const endOnly = (text: string) => text.replace(/[.!?~,ㅎㅋㅠㅜ]/gu, " ").split(" ").filter(Boolean).every((word) => END_TAIL.test(word));
+/** text 의 낱말(빈칸 · 마침표 · ㅎㅋㅠㅜ 로 나눈 조각)이 모두 맺음 꼬리인가 — 처음 어긋난 낱말에서 멈춘다(긴 마디에서 글 전체를 바꿔 나누지 않게) */
+const END_WORD = /[^ .!?~,ㅎㅋㅠㅜ]+/gu;
+const endOnly = (text: string) => { for (const word of text.matchAll(END_WORD)) if (!END_TAIL.test(word[0])) return false; return true; };
+/** text 를 빈칸으로 나눈 낱말(빈 낱말 빼고)이 모두 짧은 말(+ 조사)인가 — 처음 어긋난 낱말에서 멈춘다(마디 앞쪽 낱말 배열을 신호마다 새로 만들지 않게) */
+function fillersOnly(text: string): boolean {
+  for (let at = 0; at < text.length;) {
+    const space = text.indexOf(" ", at);
+    const end = space < 0 ? text.length : space;
+    if (end > at && !FILLER_WORD.test(text.slice(at, end))) return false;
+    at = end + 1;
+  }
+  return true;
+}
 
 function refusalText(text: string): string {
   const clean = [...normalizeText(text).toLowerCase()].map((char) => W.lookalike[char] ?? char).join("");
@@ -180,7 +197,7 @@ function refusalText(text: string): string {
 /** 닻 뒤 마디 — 닻 낱말의 나머지 + 첫 맺음말까지(닻에 붙은 조사 · '요'만으로는 끝나지 않는다). 닻에 붙은 조사는 띄어 낸다 */
 function scopeAfter(rest: string): string {
   const words = rest.split(" ");
-  const first = new RegExp(`^${PARTICLE}$`, "u").test(words[0]) ? words[0] : words[0].replace(new RegExp(`^(${PARTICLE})(?=[가-힣])`, "u"), "$1 ");
+  const first = PARTICLE_ONLY.test(words[0]) ? words[0] : words[0].replace(PARTICLE_GLUED, "$1 ");
   const out = [first];
   const firstCore = stripEnd(first.split(" ").at(-1) ?? "");
   const onlyParticle = END_TAIL.test(stripEnd(first).replace(/\s/g, "")) || !firstCore;
@@ -221,8 +238,7 @@ function signalHolds(scope: string, index: number, matched: string, kind: Signal
   if (kind === "end") return /^요?[.!?~ㅠㅜㅎ]*$/u.test(tokenRest) && endOnly(afterToken);
   if (kind === "instead") {
     // 닻과 '말고' 사이에는 짧은 말 · 조사만 — 'AI로 만든 사진 말고'는 AI 를 바꾸는 말이 아니다
-    const between = scope.slice(0, index).split(" ").filter(Boolean);
-    if (!between.every((word) => new RegExp(`^(?:${FILLER})?${PARTICLE}?$`, "u").test(word))) return false;
+    if (!fillersOnly(scope.slice(0, index))) return false;
     if (/^요?[.!~ㅠㅜㅎ]*$/u.test(tokenRest) && (!afterToken || endOnly(afterToken))) return true;
     return tokenRest === "" && PERSON.test(afterToken);
   }
@@ -262,8 +278,12 @@ const around = (text: string, at: number, length: number) => {
 };
 
 function anchoredRefusal(text: string): boolean {
+  // 닻 판정은 둘레 글(local) · 닻 자리(at) · 닻 길이만 본다 — 같은 둘레는 한 번만 판정한다(같은 말을 되풀이한 긴 글에서 닻마다 같은 둘레를 다시 읽으면 느렸다)
+  const seen = new Set<string>();
+  const firstTime = (local: string, at: number, length: number, kind: string) => { const key = `${kind}\u0000${at}\u0000${length}\u0000${local}`; if (seen.has(key)) return false; seen.add(key); return true; };
   for (const anchor of text.matchAll(AI_ANCHOR)) {
     const { local, at } = around(text, anchor.index ?? 0, anchor[0].length);
+    if (!firstTime(local, at, anchor[0].length, "ai")) continue;
     const rest = local.slice(at + anchor[0].length);
     const sentence = sentenceAround(local, at);
     // 닻이 물건 · 주제 말을 꾸미고 그 글이 그것을 묻는다('AI 스피커 말고 다른 거 있나요')
@@ -279,12 +299,13 @@ function anchoredRefusal(text: string): boolean {
   // ④ 기계 말은 '말고 · 대신 사람'에서만
   for (const anchor of text.matchAll(MACHINE_ANCHOR)) {
     const { local, at } = around(text, anchor.index ?? 0, anchor[0].length);
+    if (!firstTime(local, at, anchor[0].length, "machine")) continue;
     const scope = scopeAfter(local.slice(at + anchor[0].length));
     for (const match of scope.matchAll(SIGNAL.instead)) {
       const index = match.index ?? 0;
       const tokenEnd = scope.indexOf(" ", index);
       if (tokenEnd > 0 && scope.slice(index + match[0].length, tokenEnd) === "" && PERSON.test(scope.slice(tokenEnd + 1))
-        && scope.slice(0, index).split(" ").filter(Boolean).every((word) => new RegExp(`^(?:${FILLER})?${PARTICLE}?$`, "u").test(word))) return true;
+        && fillersOnly(scope.slice(0, index))) return true;
     }
   }
   return false;
