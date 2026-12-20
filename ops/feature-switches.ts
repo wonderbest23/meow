@@ -82,6 +82,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "AGENT_QUEUE_ENABLED", state: "worker", what: "작업 서버 바쁠 때 줄 서기", why: "작업 서버가 세우기 상태(establishment)를 돌려주는 판이어야 함" },
   { env: "CS_REPLY_ENABLED", state: "owner", what: "손님 문의 AI 답 초안(문의를 열면 홈페이지 내용으로 답 초안 · 보내기는 사장님 휴대폰 문자 · 메일 — lib/cs-reply)", why: "오늘창업 처리방침 · 약관에 AI 답 초안의 재위탁 · 국외 이전 줄을 넣는 PR(사장님 \"병합해\")과 함께 켠다 — 손님 홈페이지 처리방침 줄과 문의 양식 안내는 이 PR 에 이미 있다" },
   { env: "CS_TALKTALK_ENABLED", state: "owner", what: "네이버 톡톡 문의 받기(톡톡 손님 말을 손님 문의에 모으고 여기서 답 · AI 답 초안은 CS_REPLY_ENABLED 와 홈페이지별 켬을 따름 — lib/cs-talktalk)", why: "CS_REPLY_ENABLED 와 같은 처리방침 · 약관 PR(사장님 \"병합해\")과 운영 DB 표(20261220060000_cs_talktalk.sql)를 갖춘 뒤 켠다 — 톡톡 손님에게 가는 AI 안내 글이 그 처리방침 줄을 가리킨다" },
+  { env: "CS_KAKAO_ENABLED", state: "owner", what: "카카오톡 채널 문의 받기(채널 챗봇 스킬로 손님 말을 손님 문의에 모으고 여기서 답 — 보내기는 카카오 Event API 1건 15원 · AI 답 초안은 손님이 [14세 이상 · AI 동의]를 누른 대화만 — lib/cs-kakao)", why: "CS_REPLY_ENABLED 와 같은 처리방침 · 약관 PR(사장님 \"병합해\")과 운영 DB 표(20261220090000_cs_kakao.sql)를 갖춘 뒤 켠다 — 카카오 손님에게 가는 AI 안내 글이 그 처리방침 줄을 가리킨다" },
   { env: "INSTAGRAM_BROWSER_POST_ENABLED", state: "on", what: "인스타그램에 대신 올리기 · 예약 — 브라우저 제어 길(내 채널 · 손님은 로그인만)", why: "2026-12-19 켬 — 작업 서버 새 판 · 작업 서버 설정 AGENT_POST_FILE_HOSTS · DB 표 instagram_browser_posts 를 갖춘 뒤. 실제 계정으로 올려 보는 시험은 운영에서만 할 수 있어 켜고 바로 한다(사장님 2026-12-19: \"병합하고 실제 계정으로 올려봐\") — 시험이 안 되면 이 줄과 wrangler.jsonc 의 값을 같이 되돌린다" },
   { env: "AGENT_REQUEST_CARD_ENABLED", state: "worker", what: "승인 카드 자료 넓히기", why: "작업 서버와 짝 · 로그인 카드 작업과 겹침" },
   // 손님 기능이 아님

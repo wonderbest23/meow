@@ -14,6 +14,7 @@ import { runWeeklyReportsNow } from "../landing/weekly-report-runner";
 import { pollAutoRegistrations } from "../landing/domain-registrar";
 import { purgeExpiredLeadsNow } from "../landing/lead-retention";
 import { purgeExpiredTalkThreadsNow } from "../cs-talktalk/retention";
+import { purgeExpiredKakaoThreadsNow } from "../cs-kakao/retention";
 import { runRetentionPurgeNow } from "../retention/purge";
 import { sweepConfirmingOrders } from "../payments/stuck-confirming";
 import { runTaxRemindersNow } from "../operations/tax-reminders";
@@ -379,6 +380,8 @@ async function runServiceOperation(input: z.infer<typeof serviceRequestSchema>) 
         const purged = await step("lead_purge", purgeExpiredLeadsNow);
         // 보관 기간이 지난 네이버 톡톡 문의 지우기(홈페이지 문의와 같은 기간) — 스위치(CS_TALKTALK_ENABLED)와 상관없이 돈다: 꺼도 이미 모은 것은 기한대로 지운다. 표가 아직 없으면 { deleted: 0, reason: "no_table" }(lib/cs-talktalk/retention.ts)
         const talkPurged = await step("talk_purge", purgeExpiredTalkThreadsNow);
+        // 카카오톡 채널 문의도 같은 기간 — 스위치(CS_KAKAO_ENABLED)와 상관없이(lib/cs-kakao/retention.ts)
+        const kakaoPurged = await step("kakao_purge", purgeExpiredKakaoThreadsNow);
         // 손님 작업 실패 알림 — 크레딧 소진 · 키 오류는 바로, 그 밖은 매시 정각에 묶어서(lib/ops/failure-alerts)
         const failures = await step("failure_alerts", runFailureAlertsNow);
         // 실패 알림 결과는 따로 한 줄 — 예약 실행 결과 로그는 앞 200자만 남아 이 값이 잘려, 알림을 보냈는지(0통 · N통 · 건너뜀) 운영 로그로 볼 수 없었다(2026-12-01)
@@ -401,6 +404,7 @@ async function runServiceOperation(input: z.infer<typeof serviceRequestSchema>) 
         if (!("off" in instagramBrowser && instagramBrowser.off === true)) Object.assign(result, { instagramBrowser });
         // 톡톡 칸은 지운 것이 있거나 실패했을 때만 결과 줄에 생긴다(지운 것 없음 · 표가 아직 없음이면 결과 줄은 예전 그대로)
         if ("error" in talkPurged || talkPurged.deleted > 0 || (talkPurged.reason !== undefined && talkPurged.reason !== "no_table")) Object.assign(result, { talkPurged });
+        if ("error" in kakaoPurged || kakaoPurged.deleted > 0 || (kakaoPurged.reason !== undefined && kakaoPurged.reason !== "no_table")) Object.assign(result, { kakaoPurged });
         // 실패·마이그레이션 필요 사유가 있으면 전체 결과를 남긴다(예약 실행 로그는 앞 200자만 남겨 뒤쪽 결과가 잘렸다)
         if (/_FAILED|query_failed|migration_required|delete_failed/.test(JSON.stringify(result))) console.warn("[sweep] attention", JSON.stringify(result).slice(0, 2000));
         return Response.json({ result });

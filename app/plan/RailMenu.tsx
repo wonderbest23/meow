@@ -66,7 +66,7 @@ export default function RailMenu({ active, children, documentToc }: { active?: R
   const [plansOpen, setPlansOpen] = useState(true);
   useEffect(() => { try { if (localStorage.getItem("oneulstart:rail-plans-shown") === "0") setPlansOpen(false); } catch { /* 펼친 채로 */ } }, []);
   const togglePlans = () => setPlansOpen(open => { try { localStorage.setItem("oneulstart:rail-plans-shown", open ? "0" : "1"); } catch { /* 이번 화면에서만 */ } return !open; });
-  const openInquiries = inquiries.items ? unansweredCount(inquiries.items, inquiries.talk) : 0;
+  const openInquiries = inquiries.items ? unansweredCount(inquiries.items, inquiries.talk, inquiries.kakao) : 0;
   /* 손님 문의 닫힘 — 사업이 없거나 공개한 홈페이지가 없고 답할 문의도 없을 때. 세지 못한 동안(null)은 막지 않는다 */
   const inquiriesClosed = (planCount === 0 || inquiries.published === 0) && !openInquiries;
   /* 프로필 메뉴 — 위 계정 단추에서 열면 그 아래, 아래 아바타에서 열면 그 위에 */

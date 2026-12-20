@@ -77,6 +77,11 @@ globalThis.fetch = async (input, init) => {
     const ok = !(new Headers(init?.headers).get("authorization") ?? "").startsWith("ct_bad");
     return new Response(JSON.stringify(ok ? { success: true, resultCode: "00" } : { success: false, resultCode: "01", resultMessage: "invalid authorization" }), { headers: { "content-type": "application/json" } });
   }
+  // 카카오 Event API(lib/cs-kakao/send.ts) — 미리보기에서는 바깥에 나가지 않는다: 키가 bad 로 시작하면 FAIL(Invalid appKey), 그 밖에는 SUCCESS
+  if (url.startsWith("https://bot-api.kakao.com/")) {
+    const ok = !(new Headers(init?.headers).get("authorization") ?? "").startsWith("KakaoAK bad");
+    return new Response(JSON.stringify(ok ? { taskId: crypto.randomUUID(), status: "SUCCESS", message: "", timestamp: Date.now() } : { taskId: crypto.randomUUID(), status: "FAIL", message: "Invalid appKey", timestamp: Date.now() }), { headers: { "content-type": "application/json" } });
+  }
   if (!url.startsWith("https://api.anthropic.com/")) return real(input, init);
   let body = {}; try { body = JSON.parse(init?.body ?? "{}"); } catch {}
   let schema = body.output_config?.format?.schema;

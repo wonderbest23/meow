@@ -90,7 +90,7 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
   /* 대화 입구(lib/talk/entry.ts) — 접은 왼쪽 줄의 첫 칸. 왼쪽 메뉴 · 서랍(RailMenu) · 프로필 시트(ProfileMenu)는 각자 같은 값을 읽는다 */
   const talk = useTalkEntry(account);
   const inquiries = useInquiries(account?.authenticated === true);
-  const unanswered = inquiries.items ? unansweredCount(inquiries.items, inquiries.talk) : 0;
+  const unanswered = inquiries.items ? unansweredCount(inquiries.items, inquiries.talk, inquiries.kakao) : 0;
   useEffect(() => { setProfile(false); }, [pathname]);
   const [sync, setSync] = useState<PlanSyncStatus>("idle");
   useEffect(() => { setSync(planSyncStatus());return subscribePlanSync(() => setSync(planSyncStatus())); }, []);
