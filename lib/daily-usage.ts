@@ -10,7 +10,8 @@ import { getServerSupabase } from "./persistence";
  */
 /* landing-ai-photos: 홈페이지 사진 · 로고 AI 만들기(손님마다) · landing-ai-photos-all: 그 기능의 하루 전체 합계(모든 손님 — 값이 드는 호출의 안전판). DB 의 kind 칸은 글자라 표를 바꾸지 않아도 된다 */
 /* landing-ai-drafts: 홈페이지 AI 시안 그림(한 번 = 그림 셋, lib/landing/design-mockup.ts) · landing-ai-drafts-all: 그 하루 전체 합계 */
-export type DailyUsageKind = "landing-ai-fill" | "upload-image" | "landing-ai-photos" | "landing-ai-photos-all" | "landing-ai-drafts" | "landing-ai-drafts-all";
+/* cs-reply-draft: 홈페이지 문의 AI 답 초안(owner = 홈페이지 id) · cs-reply-draft-all: 그 하루 전체 합계(owner "all") · cs-reply-regen: 다시 쓰기(홈페이지마다) — lib/cs-reply/server.ts */
+export type DailyUsageKind = "landing-ai-fill" | "upload-image" | "landing-ai-photos" | "landing-ai-photos-all" | "landing-ai-drafts" | "landing-ai-drafts-all" | "cs-reply-draft" | "cs-reply-draft-all" | "cs-reply-regen";
 
 /** 사진 올리기 하루 상한(한국 날짜, 계정마다) — 장수와 바이트 합 둘 다(app/api/uploads) */
 export const UPLOAD_DAILY_CAPS = {

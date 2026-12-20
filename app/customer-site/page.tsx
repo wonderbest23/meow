@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PublicLandingClient } from "../../components/public-landing-client";
 import { loadBrainwavePageServer } from "../../lib/landing/brainwave/load";
 import { getPublishedLandingByCustomDomain } from "../../lib/landing/repository";
+import { publicReplyNoticeFor } from "../../lib/cs-reply/notice";
 import { landingLayoutHintFromHeaders } from "../../lib/landing/layout-hint";
 import { jsonLdText, landingLocalBusinessJsonLd } from "../../lib/landing/local-business-jsonld";
 import { landingShareMetadata, SHARE_FALLBACK_ORIGIN } from "../../lib/landing/share-card";
@@ -34,6 +35,6 @@ export default async function CustomerSitePage() {
   const business = landingLocalBusinessJsonLd(published.config, `https://${hostname}/`);
   return <>
     {business ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(business) }} /> : null}
-    <PublicLandingClient slug={published.config.slug} config={published.config} brainwavePage={bw} layoutHint={landingLayoutHintFromHeaders(await headers())} />
+    <PublicLandingClient slug={published.config.slug} config={published.config} brainwavePage={bw} layoutHint={landingLayoutHintFromHeaders(await headers())} aiReply={await publicReplyNoticeFor(published.site.id, published.config.businessName)} />
   </>;
 }

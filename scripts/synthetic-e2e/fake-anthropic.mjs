@@ -171,6 +171,19 @@ globalThis.fetch = async (input, init) => {
     await readDelay();
     return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(fake) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
   }
+  // 손님 문의 답 초안(lib/cs-reply/prompt.ts — 가장 싼 모델 · 틀 inquiry_reply): 가게 이름 한 줄 + 묻는 말에 맞춘 확인 까닭 · 확인할 것. 숫자 · 연락처 · 홍보 말은 넣지 않는다(코드 검사를 지나는 답)
+  if (system.startsWith("[문의 답 초안]")) {
+    const said = userText(body.messages?.[0]?.content);
+    const facts = (said.split("<가게_정보>")[1] ?? "").split("</가게_정보>")[0], ask = (said.split("<손님_문의>")[1] ?? "").split("</손님_문의>")[0];
+    const shop = facts.match(/가게 이름: ([^\n]+)/)?.[1]?.trim() ?? "";
+    const reasons = [/얼마|가격|비용/.test(ask) && !/가격: /.test(facts) ? "price" : "", /예약/.test(ask) ? "booking" : "", /환불|취소/.test(ask) ? "refund" : ""].filter(Boolean);
+    const fake = {
+      draft: `안녕하세요, ${shop ? `${shop}입니다` : "문의 주셔서 고맙습니다"}. 남겨 주신 문의 잘 받았어요. ${reasons.includes("booking") ? "원하시는 날짜와 시간을 알려 주시면 확인해서 바로 안내해 드릴게요." : "확인해서 자세히 안내해 드릴게요."}(미리보기 가짜 AI)`,
+      need: reasons.length ? "owner" : "none", reasons, unknown: reasons.includes("booking") ? ["원하시는 날짜와 시간"] : [],
+    };
+    await readDelay();
+    return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(fake) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   // 기억 정리(lib/talk/memory-archive.ts — 대화 한 덩어리 → 기억 하나): 대화 글의 손님 말만으로 제목 · 문단 셋(한 일 · 다음 · 열린 일)을 만든다. 없는 사실을 보태지 않는다
   if (system.startsWith("[기억 정리]")) {
     const transcript = (userText(body.messages?.[0]?.content).split("<transcript>")[1] ?? "").split("</transcript>")[0].trim().split("\n").filter(Boolean);

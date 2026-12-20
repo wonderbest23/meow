@@ -8,9 +8,12 @@ import {
 } from "../../../../../../lib/landing/repository";
 import { enforceRateLimit } from "../../../../../../lib/rate-limit";
 import { processLandingLeadNotification } from "../../../../../../lib/landing/lead-notifications";
+import { recordInquiryNotice } from "../../../../../../lib/cs-reply/notice";
 
 const requestSchema = landingLeadSchema.and(z.object({
   website: z.string().max(0).default(""),
+  /* 손님 문의 AI 답 초안 안내를 본 판과 손님의 선택(lib/cs-reply/notice.ts) — 안내가 없는 화면에서는 오지 않는다 */
+  aiReply: z.object({ version: z.string().trim().min(1).max(40), refused: z.boolean() }).strict().optional(),
 }));
 
 /*
@@ -49,13 +52,19 @@ export async function POST(
     const now = Date.now();
     for (const [key, entry] of recentLeads) if (now - entry.at > DUPLICATE_WINDOW_MS) recentLeads.delete(key);
     const key = leadKey(published.site.id, body);
+    // 겹친 문의 — 같은 번호를 돌려주고 이번에 고른 AI 답 초안 안내 선택도 적는다.
+    // 다시 보내며 'AI 초안 쓰지 않기'를 고르면 그 문의는 거부로 바뀐다(거부 쪽으로만 — lib/cs-reply/notice.ts). 실패해도 접수 답은 그대로
+    const duplicateOf = async (leadId: string) => {
+      await recordInquiryNotice(published.site.id, leadId, body.aiReply).catch(() => console.warn("[cs-reply] notice record skipped"));
+      return NextResponse.json({ ok: true, leadId, duplicate: true }, { status: 200 });
+    };
     const inFlight = recentLeads.get(key);
     if (inFlight) {
       const leadId = await inFlight.leadId.catch(() => null);
-      if (leadId) return NextResponse.json({ ok: true, leadId, duplicate: true }, { status: 200 });
+      if (leadId) return duplicateOf(leadId);
     }
     const existing = await findRecentDuplicateLead(published.site.id, body, DUPLICATE_WINDOW_MS).catch(() => null);
-    if (existing) return NextResponse.json({ ok: true, leadId: existing, duplicate: true }, { status: 200 });
+    if (existing) return duplicateOf(existing);
     const creating = createLandingLead(published.site.id, {
       name: body.name,
       email: body.email,
@@ -68,6 +77,8 @@ export async function POST(
     recentLeads.set(key, { at: now, leadId: creating.then(item => item.id) });
     let lead: Awaited<typeof creating>;
     try { lead = await creating; } catch (error) { recentLeads.delete(key); throw error; }
+    // AI 답 초안 안내 기록 — 실패해도 문의 접수는 그대로(기록이 없으면 AI 에 보내지 않는다 · 닫힌 쪽)
+    await recordInquiryNotice(published.site.id, lead.id, body.aiReply).catch(() => console.warn("[cs-reply] notice record skipped"));
     try {
       after(async () => {
         try { await processLandingLeadNotification(lead.id); }

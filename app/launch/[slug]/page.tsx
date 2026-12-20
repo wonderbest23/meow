@@ -7,6 +7,7 @@ import { getPublishedLandingBySlug } from "../../../lib/landing/repository";
 import { landingLayoutHintFromHeaders } from "../../../lib/landing/layout-hint";
 import { jsonLdText, landingLocalBusinessJsonLd } from "../../../lib/landing/local-business-jsonld";
 import { landingCanonicalUrl, landingShareMetadata, shareOrigin } from "../../../lib/landing/share-card";
+import { publicReplyNoticeFor } from "../../../lib/cs-reply/notice";
 
 export async function generateMetadata(
   context: { params: Promise<{ slug: string }> },
@@ -33,6 +34,6 @@ export default async function PublicLandingPage(
   const business = landingLocalBusinessJsonLd(published.config, landingCanonicalUrl(origin, `/launch/${encodeURIComponent(slug)}`));
   return <>
     {business ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(business) }} /> : null}
-    <PublicLandingClient slug={slug} config={published.config} brainwavePage={bw} layoutHint={landingLayoutHintFromHeaders(requestHeaders)} />
+    <PublicLandingClient slug={slug} config={published.config} brainwavePage={bw} layoutHint={landingLayoutHintFromHeaders(requestHeaders)} aiReply={await publicReplyNoticeFor(published.site.id, published.config.businessName)} />
   </>;
 }

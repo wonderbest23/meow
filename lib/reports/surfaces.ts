@@ -58,7 +58,8 @@ export const USER_CONTENT_SURFACES: ReadonlyArray<UserContentSurface> = [
   {
     id: "inquiries", what: "손님 문의(내 홈페이지 방문자가 남긴 글)", source: "visitor",
     // 내 채널의 응대 칸은 같은 문의를 한 줄씩 보여 주고 이 화면으로 보낸다(읽기만 · 답을 보내지 않는다)
-    files: ["app/plan/inquiries/page.tsx", "app/plan/my/channel/Inbox.tsx"],
+    // 문의 답 초안 확인 화면(/dev/inquiry-reply)은 합성 미리보기 전용(운영 404) — 같은 문의 칸을 가짜 문의로 그린다
+    files: ["app/plan/inquiries/page.tsx", "app/plan/my/channel/Inbox.tsx", "app/dev/inquiry-reply/InquiryReplyFixture.tsx"],
     why: "계정이 아닌 방문자가 사장님 한 사람에게 보낸 문의 — 다른 계정에 보이지 않고 막을 계정이 없다. 스팸은 '처리 완료'로 치운다",
     guard: "inquiries-visitor-only",
   },
