@@ -290,6 +290,12 @@ function mergeStates(stored: ServerPlanState, incoming: ServerPlanState): Server
   };
 }
 
+/** 손님 줄 → 계정 줄 합치기 — 화면 저장과 같은 합치기에, 계정에 지원사업 찾기 조건이 없으면 손님 줄의 조건(둘 다 서버 줄이다 — 화면이 보낸 값이 아니다)을 옮긴다(규칙 시험 rule-support-finder 2e) */
+function claimMerge(account: ServerPlanState, guest: ServerPlanState): ServerPlanState {
+  const merged = mergeStates(account, guest);
+  return !merged.supportProfile && guest.supportProfile ? { ...merged, supportProfile: guest.supportProfile } : merged;
+}
+
 /** 옮기기 실패 — 이름(PLAN_CLAIM_*)은 그대로 두고, 진짜 DB 오류를 cause 로 달아 운영 로그(account-auth claimFailureReason)가 읽게 한다 */
 function claimError(name: "PLAN_CLAIM_FAILED" | "PLAN_CLAIM_BUSY", cause: unknown) {
   return Object.assign(new Error(name), { cause });
@@ -307,7 +313,7 @@ export async function claimGuestPlanState(guestHash: string, accountHash: string
     if ([...globalThis.__oneulArtifactUpdateStore?.values() ?? []].some(job => job.ownerHash === guestHash && ["queued", "running", "ready"].includes(job.status))) throw new Error("PLAN_CLAIM_BUSY");
     if (guest.plans.some(plan => ["__coach_job", "__deck_job"].some(key => ["queued", "running"].includes(String(plan.answers[key]?.status))) || ["queued", "running"].includes(String((plan.answers.__business_intake?.state as { job?: { status?: string } } | undefined)?.job?.status)))) throw new Error("PLAN_CLAIM_BUSY");
     const account = memoryStore.get(accountHash) ?? EMPTY;
-    if (memoryStore.has(guestHash)) memoryStore.set(accountHash, structuredClone(mergeStates(account, guest)));
+    if (memoryStore.has(guestHash)) memoryStore.set(accountHash, structuredClone(claimMerge(account, guest)));
     memoryStore.delete(guestHash);
     memoryClaims.set(guestHash, accountHash);
     for (const [key, job] of globalThis.__oneulArtifactUpdateStore ?? []) if (job.ownerHash === guestHash) {
@@ -320,7 +326,7 @@ export async function claimGuestPlanState(guestHash: string, accountHash: string
     const guestResult = await supabase.from("plan_states").select("data,updated_at").eq("owner_hash", guestHash).maybeSingle();
     const accountResult = await supabase.from("plan_states").select("data,updated_at").eq("owner_hash", accountHash).maybeSingle();
     if (guestResult.error || accountResult.error) throw claimError("PLAN_CLAIM_FAILED", guestResult.error ?? accountResult.error);
-    const merged = mergeStates(normalizeState(accountResult.data?.data), normalizeState(guestResult.data?.data));
+    const merged = claimMerge(normalizeState(accountResult.data?.data), normalizeState(guestResult.data?.data));
     const active = merged.plans.find(plan => plan.id === merged.activePlanId) ?? merged.plans[0];
     const { data, error } = await supabase.rpc("claim_plan_state", {
       p_guest_hash: guestHash, p_account_hash: accountHash,

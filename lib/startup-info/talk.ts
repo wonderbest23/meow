@@ -6,7 +6,7 @@ import { BENEFIT_KINDS, type BenefitKind } from "./benefits";
 import { dDay, kstToday, regionOf, type StartupNotice } from "./domain";
 import { stageRange, whoOf, type StageRange, type WhoKind } from "./keypoint";
 import {
-  MATCH_ENTITIES, MATCH_INDUSTRIES, MATCH_REGIONS, MATCH_STAGES, MATCH_TRAITS, MATCH_AGE_MAX, MATCH_AGE_MIN, orderByMatch, parseStartupProfile, profileIsEmpty, savedConditions,
+  MATCH_ENTITIES, MATCH_INDUSTRIES, MATCH_REGIONS, MATCH_STAGES, MATCH_TRAITS, MATCH_AGE_MAX, MATCH_AGE_MIN, localOrgRegion, orderByMatch, parseStartupProfile, profileIsEmpty, savedConditions,
   type MatchReason, type MatchResult, type MatchTrait, type StartupProfile,
 } from "./match";
 import type { StartupInfoResult } from "./service";
@@ -40,6 +40,7 @@ export const SUPPORT_SAY = {
   clearFailed: "조건을 지금은 지우지 못했어요. 잠시 뒤에 다시 말씀해 주세요.",
   none: "맞는 공고도, 확인이 필요한 공고도 지금은 없어요.",
   confirm: "자격은 공고 원문에서 꼭 확인해 주세요.",
+  askRegion: "사업할 시·도를 알려 주시면 그 지역 공고까지 맞는지 가려 드릴게요.",
 } as const;
 /** 저장했다는 한 줄 — 무엇을 적어 뒀는지 그대로(사람 조건은 적어 두지 않으므로 이름에 없다) */
 export const savedSay = (words: string) => `사업 조건(${words})은 적어 뒀어요. 다음에는 다시 묻지 않을게요.`;
@@ -58,8 +59,9 @@ export type SupportProfileStore = {
 export type SupportFinderDeps = { available: () => boolean; snapshot: () => Promise<StartupInfoResult | null>; profiles: SupportProfileStore };
 
 const t = translator("ko");
-/* 문구 표의 이름 가운데 영문이 든 것만 우리말로(손님 글에 영문 낱말 없음) */
-const INDUSTRY_WORD: Partial<Record<string, string>> = { software: "정보통신 · 소프트웨어" };
+/* 문구 표의 이름 가운데 대화 글에 그대로 못 쓰는 것만 — 영문이 든 것(손님 글에 영문 낱말 없음) · 고르는 목록에서만 읽히는 것('아직 없음' · '그 밖' — 조건 한 마디에서는 혼자 읽혀야 한다 · 규칙 시험 6b) */
+const INDUSTRY_WORD: Partial<Record<string, string>> = { software: "정보통신 · 소프트웨어", general: "그 밖의 업종" };
+const ENTITY_WORD: Partial<Record<string, string>> = { none: "사업자등록 전" };
 const BENEFIT_WORD: Partial<Record<BenefitKind, string>> = { rnd: "기술 개발" };
 const SMALL_WORD = { yes: "소상공인", no: "소상공인 아님" } as const;
 const benefitLabel = (id: BenefitKind) => BENEFIT_WORD[id] ?? t(`explore.startup.benefit.${id}` as never);
@@ -68,7 +70,7 @@ const benefitLabel = (id: BenefitKind) => BENEFIT_WORD[id] ?? t(`explore.startup
 export function profileWords(profile: StartupProfile): string {
   return [
     profile.region ?? "", profile.stage ? t(`explore.startup.match.stage.${profile.stage}` as never) : "", profile.age !== undefined ? t("explore.startup.match.age", { n: profile.age }) : "",
-    profile.industry ? INDUSTRY_WORD[profile.industry] ?? t(`explore.startup.match.industry.${profile.industry}` as never) : "", profile.entity ? t(`explore.startup.match.entity.${profile.entity}` as never) : "",
+    profile.industry ? INDUSTRY_WORD[profile.industry] ?? t(`explore.startup.match.industry.${profile.industry}` as never) : "", profile.entity ? ENTITY_WORD[profile.entity] ?? t(`explore.startup.match.entity.${profile.entity}` as never) : "",
     profile.small ? SMALL_WORD[profile.small] : "", ...(profile.traits ?? []).map((trait) => t(`explore.startup.match.trait.${trait}` as never)),
   ].filter(Boolean).join(" · ");
 }
@@ -93,7 +95,8 @@ export function profileFromInput(input: Record<string, unknown>, said: readonly 
   const profile = parseStartupProfile({ stage: input.stage, region: input.region, age, industry: input.industry, entity: input.entity, small: input.small, traits: input.traits });
   const dropped: string[] = [];
   if (profile.region && !said.some((line) => line.includes(profile.region!) || regionOf(line) === profile.region)) { delete profile.region; dropped.push("region"); }
-  if (profile.age !== undefined && !said.some((line) => new RegExp(`(?<!\\d)${profile.age}(?!\\d)`).test(line))) { delete profile.age; dropped.push("age"); }
+  // 나이는 나이로 적힌 숫자만 — '34살 · 34세 · 나이 34 · 만 34'(자본금 · 매출 · 날짜 · 사람 수의 숫자를 나이로 읽지 않는다 · 규칙 시험 1c)
+  if (profile.age !== undefined && !said.some((line) => new RegExp(`(?<!\\d)${profile.age}\\s*(?:세|살)|(?:나이|만)\\s*(?:는|은|:)?\\s*${profile.age}(?!\\d)`).test(line))) { delete profile.age; dropped.push("age"); }
   if (profile.traits) {
     const kept = profile.traits.filter((trait) => said.some((line) => TRAIT_SAID[trait].test(line)));
     if (kept.length !== profile.traits.length) dropped.push("traits");
@@ -123,7 +126,8 @@ export function reasonText(reason: MatchReason, notice: StartupNotice): string {
   const two = reason.tone === "ok" ? "Ok" : "Check";
   const range = stageRange(notice);
   switch (reason.code) {
-    case "region": return t(`explore.startup.match.why.region${reason.tone === "ok" ? "Ok" : reason.tone === "out" ? "Out" : "Check"}` as never, { region: reason.value ?? "" });
+    // 확인 쪽이라도 어느 지역 공고인지 알면 그 이름을(지역을 모르는 손님 · 지자체가 주관하는 전국 공고 — 규칙 시험 4d)
+    case "region": return t(`explore.startup.match.why.region${reason.tone === "ok" ? "Ok" : reason.tone === "out" || reason.value ? "Out" : "Check"}` as never, { region: reason.value ?? "" });
     case "stage": return reason.tone === "out" && range ? t("explore.startup.match.why.stageOut", { range: rangeText(range) }) : t(`explore.startup.match.why.stage${two}` as never);
     case "trait": return t(`explore.startup.match.why.trait${two}` as never, { trait: t(`explore.startup.match.trait.${reason.value as MatchTrait}` as never) });
     case "small": case "corp": case "age": case "industry": return t(`explore.startup.match.why.${reason.code}${two}` as never);
@@ -152,14 +156,30 @@ export function pickSupport(notices: readonly StartupNotice[], profile: StartupP
   const pool = benefit ? showable.filter((notice) => benefitHit(notice, benefit)) : showable;
   const ordered = orderByMatch(pool, profile);
   if (!ordered) return { mode: "none", fit: 0, check: 0, shown: [] };
-  const fit = [...ordered.fit].sort(byDeadline(today));
-  const check = ordered.check.filter((notice) => !ordered.results.get(notice.id)!.reasons.some((reason) => reason.code === "operator")).sort(byDeadline(today));
+  // 지역을 모르면(손님이 말하지 않았고 사업 정보로도 못 읽었다) 지역 공고는 '맞는 공고'가 아니다 — 확인할 공고로, 그 공고의 지역을 이유로(2026-12-20 독립 대조 · 규칙 시험 4d)
+  //   맞는 공고로 남는 것은 지자체가 주관하지 않는 전국 공고뿐(지역 칸이 빈 공고는 어느 지역인지 모르니 확인)
+  const results = new Map(ordered.results);
+  const fitAll: StartupNotice[] = [], moved: StartupNotice[] = [];
+  for (const notice of ordered.fit) {
+    const where = profile.region ? null : regionalOf(notice);
+    if (where === null) { fitAll.push(notice); continue; }
+    moved.push(notice);
+    const result = results.get(notice.id)!;
+    results.set(notice.id, { ...result, verdict: "check", reasons: [{ tone: "check", code: "region", ...(where ? { value: where } : {}) }, ...result.reasons] });
+  }
+  const fit = fitAll.sort(byDeadline(today));
+  const check = [...ordered.check, ...moved].filter((notice) => !results.get(notice.id)!.reasons.some((reason) => reason.code === "operator")).sort(byDeadline(today));
   const list = fit.length ? fit.slice(0, SUPPORT_SHOW_MAX) : check.slice(0, SUPPORT_CHECK_SHOW);
-  return { mode: fit.length ? "fit" : check.length ? "check" : "none", fit: fit.length, check: check.length, shown: list.map((notice) => ({ notice, result: ordered.results.get(notice.id)! })) };
+  return { mode: fit.length ? "fit" : check.length ? "check" : "none", fit: fit.length, check: check.length, shown: list.map((notice) => ({ notice, result: results.get(notice.id)! })) };
+}
+/** 손님 지역을 모를 때 — 이 공고는 어느 지역 공고인가. 전국(지자체 주관이 아님)이면 null, 아니면 그 지역 이름(모르면 "") */
+function regionalOf(notice: StartupNotice): string | null {
+  if (notice.region === "전국") return localOrgRegion(notice.org);
+  return notice.region;
 }
 
 /** 이 차례의 글 — 첫 줄(카드가 놓일 말풍선 머리) · 나머지. 예시면 맨 앞에 예시 문장 */
-function supportLines(pick: SupportPick, words: string, input: { sample: boolean; saved: string; benefit?: BenefitKind }): { intro: string; text: string } {
+function supportLines(pick: SupportPick, words: string, input: { sample: boolean; saved: string; benefit?: BenefitKind; regionless?: boolean }): { intro: string; text: string } {
   const what = input.benefit ? `${benefitLabel(input.benefit)} 공고` : "지원사업 공고";
   const intro = `${input.sample ? `${t("explore.startup.sample")} ` : ""}${words} 조건으로 지금 열려 있는 ${what}를 가려 봤어요.`;
   const counts = `맞는 공고 ${pick.fit}건 · 확인이 필요한 공고 ${pick.check}건이에요.`;
@@ -168,7 +188,7 @@ function supportLines(pick: SupportPick, words: string, input: { sample: boolean
     : pick.mode === "check"
       ? `${counts} 조건에 딱 맞는 공고는 지금 없어서, 확인이 필요한 공고 가운데 마감이 가까운 ${pick.shown.length}건을 확인할 점과 함께 담았어요. ${SUPPORT_SAY.confirm}`
       : SUPPORT_SAY.none;
-  return { intro, text: [intro, input.saved ? savedSay(input.saved) : "", body].filter(Boolean).join(" ") };
+  return { intro, text: [intro, input.saved ? savedSay(input.saved) : "", body, input.regionless ? SUPPORT_SAY.askRegion : ""].filter(Boolean).join(" ") };
 }
 
 function supportCard(pick: SupportPick, words: string, today: string, id: string, after: string, sample: boolean) {
@@ -237,7 +257,7 @@ export function supportFinderTool(deps: SupportFinderDeps): TalkTool {
       }
       const today = kstToday(context.now()), words = profileWords(profile);
       const pick = pickSupport(data.notices, profile, today, benefit);
-      const lines = supportLines(pick, words, { sample: data.sample, saved: saved ? profileWords(keep) : "", ...(benefit ? { benefit } : {}) });
+      const lines = supportLines(pick, words, { sample: data.sample, saved: saved ? profileWords(keep) : "", regionless: !profile.region, ...(benefit ? { benefit } : {}) });
       const card = pick.shown.length ? supportCard(pick, words, today, `${callId}-sup`.slice(-120), lines.intro, data.sample) : null;
       if (card) context.emit({ type: "card", card });
       context.turn?.tail?.push(lines.text);

@@ -305,6 +305,72 @@ async function main() {
     assert.ok(events.some((event) => event.type === "card" && event.card.kind === "compare"));
   });
 
+  await rule("4d) 지역을 모르면 다른 지역 공고를 '맞는 공고'로 세지 않는다 — 전국 공고만 맞는 공고 · 지역 공고는 확인할 공고(줄에 그 지역 이름) · 지역을 알려 달라는 한 줄", async () => {
+    // 2026-12-20 독립 대조: 사업 상태만 말한 손님에게 서울 공고 여섯을 '내 조건에 맞는 지원사업'으로 보였다(카드 줄에 지역도 없었다)
+    const WITH_NATIONAL = [...NOTICES, notice("전국공고", { region: "전국", org: "중소벤처기업부", endDate: day(4) }), notice("시청공고", { region: "전국", org: "부산광역시", endDate: day(6) })];
+    const both = await call(supportFinderTool({ available: () => true, snapshot: live(WITH_NATIONAL), profiles: memoryProfiles({ stage: "pre" }).port }), ["지원사업 찾아 줘"], {});
+    assert.equal(both.out.fit, 1, "맞는 공고는 지자체가 아닌 전국 공고 하나");
+    assert.deepEqual(compareOf(both.cards).items.map((item) => item.name), ["전국공고 창업 지원 공고"]);
+    assert.match(both.tail, /맞는 공고 1건/); assert.match(both.tail, /시·도를 알려 주시면/, "지역을 알려 달라는 한 줄");
+    // 전국 공고가 없으면 — 확인할 공고로, 줄마다 그 공고의 지역
+    const only = await call(supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles({ stage: "pre" }).port }), ["지원사업 찾아 줘"], {});
+    assert.equal(only.out.fit, 0, "지역을 모르면 서울 공고는 맞는 공고가 아니다");
+    const compare = compareOf(only.cards);
+    assert.match(compare.title, /확인이 필요한/);
+    assert.ok(compare.items.length > 0);
+    for (const item of compare.items) assert.match(item.sub ?? "", /(서울|부산) 공고예요|지역 확인이 필요해요/, `${item.name}: ${item.sub}`);
+    assert.ok(compare.items.some((item) => /서울 공고예요/.test(item.sub ?? "")), "지역을 아는 공고는 그 이름을 줄에");
+    // 지역을 알면 예전 그대로(4 · 4c) — 지역 한 줄도 없다
+    const known = await call(supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles({ region: "서울", stage: "pre" }).port }), ["지원사업 찾아 줘"], {});
+    assert.equal(known.out.fit, 6); assert.doesNotMatch(known.tail, /시·도를 알려 주시면/);
+    // 사업 정보의 지역 칸으로 지역을 채운 차례도 '아는' 차례다
+    const filled = await call(supportFinderTool({ available: () => true, snapshot: live(NOTICES), profiles: memoryProfiles({ stage: "pre" }, "서울시 마포구").port }), ["지원사업 찾아 줘"], {});
+    assert.equal(filled.out.fit, 6); assert.doesNotMatch(filled.tail, /시·도를 알려 주시면/);
+  });
+
+  await rule("1c) 나이는 손님 말에 나이로 적혔을 때만 — '○세 · ○살 · 나이 ○ · 만 ○' · 매출 · 자본금 · 날짜의 숫자는 나이가 아니다", () => {
+    for (const line of ["저는 34살이에요", "대표 나이는 34", "만 34세예요", "34세 대표입니다", "나이: 34"]) assert.equal(talk.profileFromInput({ age: 34 }, [line]).profile.age, 34, line);
+    for (const line of ["자본금 34만 원이에요", "매출이 34백만 원", "12월 34일", "직원 34명", "34평 가게"]) {
+      const out = talk.profileFromInput({ age: 34 }, [line]);
+      assert.equal(out.profile.age, undefined, line); assert.ok(out.dropped.includes("age"), line);
+    }
+  });
+
+  await rule("6b) 조건 한 마디의 낱말은 혼자 읽혀도 조건이다 — 모든 칸 · 모든 값(목록 화면에만 맞는 '아직 없음' · '그 밖' · '선택 안 함' 없음)", async () => {
+    const { MATCH_STAGES, MATCH_INDUSTRIES, MATCH_ENTITIES, MATCH_TRAITS, MATCH_REGIONS } = await import("../lib/startup-info/match");
+    const words: string[] = [
+      ...MATCH_STAGES.map((stage) => talk.profileWords({ stage })), ...MATCH_INDUSTRIES.map((industry) => talk.profileWords({ industry })),
+      ...MATCH_ENTITIES.map((entity) => talk.profileWords({ entity })), ...MATCH_TRAITS.map((trait) => talk.profileWords({ traits: [trait] })),
+      ...MATCH_REGIONS.map((region) => talk.profileWords({ region })), talk.profileWords({ small: "yes" }), talk.profileWords({ small: "no" }), talk.profileWords({ age: 34 }),
+    ];
+    for (const word of words) {
+      assert.ok(word.trim(), "빈 낱말 없음");
+      assert.ok(!/^(아직 없음|그 밖|선택 안 함|없음|기타)$/.test(word), `혼자 읽히지 않는 낱말: ${word}`);
+      assert.ok(!LATIN.test(word), word);
+    }
+    assert.equal(new Set(words).size, words.length, "값마다 다른 낱말");
+    // 저장했다는 말에서도 — 손님이 '아직 없음 조건'을 읽지 않는다
+    assert.doesNotMatch(talk.savedSay(talk.profileWords({ stage: "pre", entity: "none", industry: "general" })), /아직 없음|그 밖[^의]/);
+  });
+
+  await rule("2e) 손님으로 적어 둔 조건은 로그인해 계정으로 옮길 때 따라간다(계정에 조건이 없을 때) · 계정에 조건이 있으면 계정 것", async () => {
+    const at = "2026-12-19T00:00:00.000Z";
+    const plan = (id: string) => ({ id, title: id, planType: "x", createdAt: at, updatedAt: at, sections: {}, answers: {} });
+    await store.savePlanState("rule-support-guest-a", store.normalizeState({ plans: [plan("g1")], activePlanId: "g1" }));
+    await store.saveSupportProfile("rule-support-guest-a", { region: "부산", stage: "pre" });
+    assert.equal(await store.claimGuestPlanState("rule-support-guest-a", "rule-support-account-a"), "claimed");
+    assert.deepEqual((await store.loadPlanState("rule-support-account-a")).supportProfile, { stage: "pre", region: "부산" }, "계정에 조건이 없으면 손님 때 조건이 따라간다");
+    await store.savePlanState("rule-support-account-b", store.normalizeState({ plans: [plan("a1")], activePlanId: "a1" }));
+    await store.saveSupportProfile("rule-support-account-b", { region: "서울", stage: "y1" });
+    await store.savePlanState("rule-support-guest-b", store.normalizeState({ plans: [plan("g2")], activePlanId: "g2" }));
+    await store.saveSupportProfile("rule-support-guest-b", { region: "부산", stage: "pre" });
+    assert.equal(await store.claimGuestPlanState("rule-support-guest-b", "rule-support-account-b"), "claimed");
+    assert.deepEqual((await store.loadPlanState("rule-support-account-b")).supportProfile, { stage: "y1", region: "서울" }, "계정 조건이 있으면 계정 것");
+    // 화면이 보낸 상태로는 여전히 바뀌지 않는다(2b) — 옮기기만 손님 줄의 서버 값을 읽는다
+    await store.savePlanState("rule-support-account-b", store.normalizeState({ supportProfile: { region: "제주" }, plans: [] } as never));
+    assert.deepEqual((await store.loadPlanState("rule-support-account-b")).supportProfile, { stage: "y1", region: "서울" });
+  });
+
   await rule("5) 정직한 실패 — 꺼지면 도구가 AI 에게 가지 않는다 · 못 받으면 쉬운 한 줄(주소 · 열쇠 · 오류 글 없음)", async () => {
     const off = supportFinderTool({ available: () => false, snapshot: live(NOTICES), profiles: memoryProfiles().port });
     const context = contextOf([], []);
