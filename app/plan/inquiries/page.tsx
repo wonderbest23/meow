@@ -45,7 +45,7 @@ function shortTime(iso: string) {
  */
 export default function InquiriesPage() {
   const tr = useT();
-  const { items: leads, talk, kakao, talkError, published, error, refresh } = useInquiries();
+  const { items: leads, talk, kakao, talkError, kakaoError, published, error, refresh } = useInquiries();
   const [filter, setFilter] = useState<"all" | "open">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // 홈페이지 문의 + 톡톡 대화 — 홈페이지 문의를 읽기 전(null)에는 목록도 null(불러오는 중)
@@ -128,6 +128,7 @@ export default function InquiriesPage() {
           {shown.map(row => row.kind === "talk" ? <li key={row.id}><TalkRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li> : row.kind === "kakao" ? <li key={row.id}><KakaoRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li> : <li key={row.id}><LeadRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li>)}
         </ul>}
         {talkError && items !== null ? <p className={styles.notice} role="alert" data-talk-list-error="">{TALK_UI.listFailed}</p> : null}
+        {kakaoError && items !== null ? <p className={styles.notice} role="alert" data-kakao-list-error="">{KAKAO_UI.listFailed}</p> : null}
       </aside>
       {/* 문의가 하나도 없으면 오른쪽은 비워 둔다 — 왼쪽 빈 화면 안내와 같은 말이었다(군더더기 점검 r37) */}
       <section className={styles.detail} aria-label={items && items.length === 0 ? undefined : "문의 내용"} aria-hidden={items && items.length === 0 ? true : undefined}>

@@ -15,7 +15,7 @@ import type { KakaoMessage } from "./store";
  * 홈페이지 문의 · 톡톡과 같은 엔진 · 같은 하루 한도(lib/cs-reply/compose.ts).
  * 보내는 말: 홈페이지 AI 답 초안이 켜져 있고 · 손님이 안내의 [14세 이상 · AI 동의]를 눌렀고(aiChoice consented) · 그 뒤에 온 이번 차례의 글만(aiOk).
  *   민감한 말이 있으면 보내지 않는다.
- * 저장 직전에 대화 줄을 다시 읽어 그 사이 거절했으면(단추 · 글) 초안을 버린다 — DB 에도 두지 않는다.
+ * AI 를 부르기 바로 앞 · 저장 직전에 대화 줄을 다시 읽어 그 사이 거절했으면(단추 · 글) 부르지 않거나 초안을 버린다 — DB 에도 두지 않는다.
  */
 export type KakaoDraftDeps = KakaoDeps & {
   usage?: DailyUsageStore;
@@ -74,6 +74,13 @@ export async function draftKakaoReply(projectId: string, ownerHash: string, thre
     await slots.release();
     const fresh = await r.store.threadById(thread.id, site.id);
     return fresh ? kakaoReplyStateOf(fresh, await r.store.listMessages(thread.id), r.now(), aiOn) : { kind: "drafting" };
+  }
+  // AI 를 부르기 바로 앞에서 대화 줄을 한 번 더 읽는다 — 읽은 뒤 · 잡기 사이에 온 거절(거절은 rev 를 올리지 않는다)이면 부르지 않는다(톡톡과 같다)
+  const before = await r.store.threadById(thread.id, site.id).catch(() => null);
+  if (!before || before.aiChoice !== "consented") {
+    await slots.release();
+    await r.store.updateDraft(claimed, { draftStatus: "none", draft: null, leaseUntil: null, errorCode: null }, now).catch(() => null);
+    return before ? kakaoReplyStateOf(before, await r.store.listMessages(thread.id).catch(() => messages), r.now(), aiOn) : { kind: "none" };
   }
   const tree = await (deps.tree ?? defaultTree)(config).catch(() => null);
   // 여기부터는 돈이 든다 — 한도 자리를 돌려주지 않는다

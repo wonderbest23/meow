@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RotateCw, Send, Sparkles } from "lucide-react";
 import { REPLY_REASONS, REPLY_UI } from "../lib/cs-reply/copy";
+import { KAKAO_LIMITS } from "../lib/cs-kakao/config";
 import { KAKAO_CONNECT, KAKAO_UI } from "../lib/cs-kakao/copy";
 import { kakaoCodeOf, kakaoLineOf, kakaoRequest } from "../lib/cs-kakao/failure";
 import type { KakaoReplyState, KakaoThreadView } from "../lib/cs-kakao/server";
@@ -16,6 +17,8 @@ import styles from "./talktalk-thread.module.css";
  *   [카카오로 보내기]를 누를 때만 손님에게 간다(고친 그대로 · 1건 15원). 단추를 잠그는 때: 보내기 키가 없거나 틀림(그 한 줄 + [키 넣으러 가기]) ·
  *   채널 친구가 아닌 손님(카카오가 보내지 않는다 — 다른 길 한 줄: 문자 · 전화 · 1:1 채팅).
  *   누름마다 번호(sendId)를 붙인다 — 끊겨 같은 글로 다시 누르면 같은 번호라 서버가 두 번 보내지 않는다(톡톡 대화 칸과 같은 규칙).
+ *   카카오가 접수한 답은 손님 채팅방에 닿을 때까지(이벤트 블록이 우리 스킬로 그 답을 그리러 올 때까지) '보내는 중' — 그동안 잠깐씩 다시 읽는다(2분 안).
+ *   같은 글을 다시 눌러 서버가 보내지 않았으면(notSent repeat) '다시 보내지 않았어요' 한 줄.
  * 한국어는 lib/cs-kakao/copy.ts · lib/cs-reply/copy.ts 에서만 읽는다. 모양은 톡톡 대화 칸과 같은 CSS. 화면 규칙: scripts/ui-rules.d/kakao.mjs(/dev/kakao 장면)
  */
 type Props = {
@@ -139,6 +142,26 @@ export function KakaoThread({ projectId, threadId, keyHref, onHandled, fixture }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind]);
 
+  // 접수된 답이 손님 채팅방에 닿기를 기다리는 동안 잠깐씩 다시 읽는다(닿으면 '보냄' · 처리 완료 — 2분 넘으면 '갔는지 모름'으로 보인다)
+  const waiting = view?.messages.some((message) => message.dir === "out" && message.state === "sending") ?? false;
+  useEffect(() => {
+    if (fixture || !waiting) return;
+    let tries = 0;
+    const limit = Math.ceil(KAKAO_LIMITS.confirmMs / 4000) + 1;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (tries > limit) { clearInterval(timer); return; }
+      void kakaoRequest<{ view: KakaoThreadView }>(base, "GET").then((data) => {
+        setView((current) => (current ? { ...data.view, reply: current.reply } : data.view));
+        if (data.view.messages.some((message) => message.dir === "out" && message.state === "sending")) return;
+        clearInterval(timer);
+        onHandled?.(threadId, data.view.thread.answeredAt);
+      }).catch(() => undefined);
+    }, 4000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
+
   async function send() {
     if (!view || busy || fixture) return;
     if (!text.trim()) { setNote(KAKAO_UI.empty); return; }
@@ -149,11 +172,13 @@ export function KakaoThread({ projectId, threadId, keyHref, onHandled, fixture }
       const data = await kakaoRequest<{ view: KakaoThreadView }>(base, "PUT", { text, edited: drafted === null || text.trim() !== drafted.trim(), sendId: sendId.current.id });
       setView(data.view);
       sendId.current = null;
-      // '보냈어요'는 보낸 줄이 보냄일 때만 — 갔는지 모르는 줄(보낸 뒤 기록이 끊긴 누름)이면 그 한 줄을 보이고 글은 그대로 둔다
+      // 같은 글이 이미 보냄 · 보내는 중 — 서버가 보내지 않았다(글 칸은 그대로)
+      if (data.view.notSent === "repeat") { setNote(KAKAO_UI.repeatNotSent); return; }
+      // '보냈어요'는 보낸 줄이 보냄일 때만 — 접수(보내는 중)면 그 한 줄, 갔는지 모르는 줄이면 그 한 줄을 보이고 글은 그대로 둔다
       const mine = data.view.messages.filter((message) => message.dir === "out").at(-1);
-      if (mine && mine.state !== "done") { setNote(KAKAO_UI.sendUnknown); return; }
+      if (mine && mine.state === "unknown") { setNote(KAKAO_UI.sendUnknown); return; }
       type(""); lastDraft.current = "";
-      setNote(KAKAO_UI.sent);
+      setNote(mine?.state === "sending" ? KAKAO_UI.accepted : KAKAO_UI.sent);
       onHandled?.(threadId, data.view.thread.answeredAt);
     } catch (error) {
       setNote(kakaoLineOf(error));
@@ -211,7 +236,7 @@ export function KakaoThread({ projectId, threadId, keyHref, onHandled, fixture }
       {ready?.reasons.length ? <ul className={reply.reasons} data-reply-reasons="">{ready.reasons.map((reason) => <li key={reason}>{REPLY_REASONS[reason]}</li>)}</ul> : null}
       {ready?.unknown.length ? <div className={reply.unknown} data-reply-unknown=""><strong>{REPLY_UI.unknownTitle}</strong><ul>{ready.unknown.map((item) => <li key={item}>{item}</li>)}</ul></div> : null}
       {keyOk ? null : <p className={styles.keyLine} data-kakao-key={view.key}><span>{view.key === "invalid" ? KAKAO_UI.keyInvalid : KAKAO_UI.keyMissing}</span>{keyHref ? <a href={keyHref}>{KAKAO_UI.keyFix}</a> : null}</p>}
-      {view.thread.friend ? null : <p className={styles.keyLine} data-kakao-friend="no"><span>{KAKAO_UI.notFriend}</span></p>}
+      {view.thread.friend ? null : <p className={styles.keyLine} data-kakao-friend="no"><span>{KAKAO_UI.notFriendNext} {KAKAO_UI.notFriend}</span></p>}
       <div className={reply.buttons}>
         <button type="button" className={reply.send} disabled={Boolean(busy) || !canSend} onClick={() => void send()} data-kakao-send=""><Send size={16} aria-hidden />{busy === "send" ? KAKAO_UI.sending : KAKAO_UI.send}</button>
         {again ? <button type="button" className={reply.again} disabled={Boolean(busy)} onClick={() => void write(true, Boolean(ready))} data-kakao-again=""><RotateCw size={15} aria-hidden />{REPLY_UI.regenerate}</button> : null}

@@ -1,18 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Envelope } from "../agent/vault-sealed/crypto";
 import { getServerSupabase } from "../persistence";
-import { KAKAO_LIMITS } from "./config";
+import { KAKAO_LIMITS, KAKAO_NOTICE_VERSION } from "./config";
 import type { AiChoice, InboundPatch, MessageDir, MessageState } from "./events";
 
 /*
  * 카카오톡 채널 문의 저장 — 표 셋(supabase/migrations/*_cs_kakao.sql). 모두 RLS 켬 · service_role 만.
  *   kakao_connections  홈페이지마다 하나: 받는 주소 열쇠(해시 · 다시 보여 줄 봉인 사본) · 헤더 비밀 값(해시 · 봉인 사본) · 보내기 키(REST API 키 — 봉인) ·
  *                      키 상태 · 처음 받은 봇 번호(그 뒤 다른 봇의 요청은 받지 않는다) · 마지막으로 받은 때
- *   kakao_threads      손님(botUserKey)마다 하나: 채널 친구인가 · 안내 보낸 때 · 고르기(none · consented · refused) · 받은 때 · 답한 때
+ *   kakao_threads      손님(botUserKey)마다 하나: 채널 친구인가 · 안내 보낸 때와 그 안내 판(KAKAO_NOTICE_VERSION) · 고르기(none · consented · refused)와 고른 때 · 받은 때 · 답한 때
  *                      + AI 초안 칸(rev 로 겹침 막기) + 보내기 자리(send_lock_until — 한 대화에 보내기는 하나씩)
  *   kakao_messages     말 하나하나(받은 말 · 보낸 답 · 안내 · 동의 · 거절 확인). 대화마다 최근 200개만 둔다 · 말마다 보관 기한(retention.ts).
  *   안내 · 동의 · 거절은 조건부 update(claimNotice · claimConsent · claimRefusal)로만 바꾼다 — 거의 동시에 온 일 둘 중 하나만 싣는다.
- *   보낸 답은 보내기 전에 '보내는 중'으로 먼저 적고(send_id = 사장님의 한 누름) 결과대로 보냄 · 갔는지 모름으로 바꾸거나(확실히 안 갔으면) 지운다.
+ *   보낸 답은 보내기 전에 '보내는 중'으로 먼저 적고(send_id = 사장님의 한 누름) 카카오가 접수하면 task_id 를 남긴다. 이벤트 블록이 우리 스킬로 그 답을 그리러 오면 '보냄',
+ *   결과를 모르면 '갔는지 모름', 확실히 안 갔으면 지운다(지우기가 실패하면 '안 감' failed — 화면 · 차례 · 보관에서 없는 것과 같다).
  * 홈페이지가 지워지거나 연결을 끊으면 함께 지워진다(외래 키 cascade). 받는 쪽은 초안 칸을 건드리지 않고 rev 도 올리지 않는다.
  * 데이터베이스가 없는 미리보기 · 시험은 같은 모양의 메모리 저장을 쓴다.
  */
@@ -24,14 +25,14 @@ export type KakaoConnection = {
 export type DraftStatus = "none" | "drafting" | "ready" | "failed" | "skipped";
 export type KakaoThread = {
   id: string; connectionId: string; siteId: string; user: string;
-  friend: boolean; noticeAt: string | null; aiChoice: AiChoice; consentAt: string | null; sendLockUntil: string | null;
+  friend: boolean; noticeAt: string | null; noticeVersion: string | null; aiChoice: AiChoice; consentAt: string | null; choiceAt: string | null; sendLockUntil: string | null;
   lastInAt: string | null; lastOutAt: string | null; answeredAt: string | null; lastText: string | null;
   draftStatus: DraftStatus; draft: string | null; need: "none" | "owner"; reasons: string[]; unknown: string[]; model: string | null;
   draftUpTo: string | null; attempts: number; regenerations: number; leaseUntil: string | null; errorCode: string | null; draftedAt: string | null;
   sentAt: string | null; sentEdited: boolean | null;
   rev: number; createdAt: string; updatedAt: string;
 };
-export type KakaoMessage = { id: string; threadId: string; seq: number; dir: MessageDir; text: string; aiOk: boolean; state: MessageState; sendId: string | null; createdAt: string };
+export type KakaoMessage = { id: string; threadId: string; seq: number; dir: MessageDir; text: string; aiOk: boolean; state: MessageState; sendId: string | null; taskId: string | null; createdAt: string };
 export type NewMessage = { dir: MessageDir; text: string; aiOk: boolean; state?: MessageState; sendId?: string | null };
 export type DraftPatch = Partial<Pick<KakaoThread, "draftStatus" | "draft" | "need" | "reasons" | "unknown" | "model" | "draftUpTo" | "attempts" | "regenerations" | "leaseUntil" | "errorCode" | "draftedAt">>;
 export type ConnectionPatch = Partial<Pick<KakaoConnection, "keySealed" | "keyState" | "lastEventAt">>;
@@ -64,6 +65,8 @@ export type KakaoStore = {
   messageById(threadId: string, messageId: string): Promise<KakaoMessage | null>;
   /** 지금 상태가 from 중 하나일 때만 바꾼다(조건부). 바꿨으면 true */
   setMessageState(messageId: string, threadId: string, state: MessageState, from: readonly MessageState[]): Promise<boolean>;
+  /** 카카오가 접수한 요청 번호(Event API taskId — 발송 결과 조회용) */
+  setMessageTask(messageId: string, threadId: string, taskId: string): Promise<void>;
   /** 확실히 안 간 답 — 아직 '보내는 중'일 때만 지운다 */
   deleteSendingMessage(messageId: string, threadId: string): Promise<void>;
   /** 보내기 자리 잡기 — 비었거나 지난 자리만(조건부, 하나만). 잡으면 true */
@@ -77,7 +80,7 @@ export type KakaoStore = {
 
 const iso = (now: number) => new Date(now).toISOString();
 const newThread = (id: string, connectionId: string, siteId: string, user: string, now: number): KakaoThread => ({
-  id, connectionId, siteId, user, friend: false, noticeAt: null, aiChoice: "none", consentAt: null, sendLockUntil: null, lastInAt: null, lastOutAt: null, answeredAt: null, lastText: null,
+  id, connectionId, siteId, user, friend: false, noticeAt: null, noticeVersion: null, aiChoice: "none", consentAt: null, choiceAt: null, sendLockUntil: null, lastInAt: null, lastOutAt: null, answeredAt: null, lastText: null,
   draftStatus: "none", draft: null, need: "none", reasons: [], unknown: [], model: null, draftUpTo: null, attempts: 0, regenerations: 0, leaseUntil: null, errorCode: null, draftedAt: null,
   sentAt: null, sentEdited: null, rev: 0, createdAt: iso(now), updatedAt: iso(now),
 });
@@ -140,13 +143,13 @@ export function memoryKakaoStore(memory: Memory = emptyKakaoMemory()): KakaoStor
     async threadById(threadId, siteId) { const found = memory.threads.get(threadId); return found && found.siteId === siteId ? copy(found) : null; },
     async patchInbound(threadId, patch, now) { setThread(threadId, (current) => ({ ...current, ...patch, updatedAt: iso(now) })); },
     async claimNotice(threadId, now) {
-      return setThread(threadId, (current) => (current.noticeAt || current.aiChoice !== "none" ? null : { ...current, noticeAt: iso(now), updatedAt: iso(now) }));
+      return setThread(threadId, (current) => (current.noticeAt || current.aiChoice !== "none" ? null : { ...current, noticeAt: iso(now), noticeVersion: KAKAO_NOTICE_VERSION, updatedAt: iso(now) }));
     },
     async claimConsent(threadId, now) {
-      return setThread(threadId, (current) => (!current.noticeAt || current.aiChoice !== "none" ? null : { ...current, aiChoice: "consented", consentAt: iso(now), updatedAt: iso(now) }));
+      return setThread(threadId, (current) => (!current.noticeAt || current.aiChoice !== "none" ? null : { ...current, aiChoice: "consented", consentAt: iso(now), choiceAt: iso(now), updatedAt: iso(now) }));
     },
     async claimRefusal(threadId, now) {
-      return setThread(threadId, (current) => (current.aiChoice === "refused" ? null : { ...current, aiChoice: "refused", updatedAt: iso(now) }));
+      return setThread(threadId, (current) => (current.aiChoice === "refused" ? null : { ...current, aiChoice: "refused", choiceAt: iso(now), updatedAt: iso(now) }));
     },
     async patchOwner(threadId, siteId, patch, now) {
       const current = memory.threads.get(threadId);
@@ -164,7 +167,7 @@ export function memoryKakaoStore(memory: Memory = emptyKakaoMemory()): KakaoStor
     },
     async addMessage(threadId, message, now) {
       memory.seq += 1;
-      const next: KakaoMessage = { id: crypto.randomUUID(), threadId, seq: memory.seq, dir: message.dir, text: message.text, aiOk: message.aiOk, state: message.state ?? "done", sendId: message.sendId ?? null, createdAt: iso(now) };
+      const next: KakaoMessage = { id: crypto.randomUUID(), threadId, seq: memory.seq, dir: message.dir, text: message.text, aiOk: message.aiOk, state: message.state ?? "done", sendId: message.sendId ?? null, taskId: null, createdAt: iso(now) };
       memory.messages.set(threadId, [...(memory.messages.get(threadId) ?? []), next].slice(-KAKAO_LIMITS.messagesPerThread));
       return copy(next);
     },
@@ -175,6 +178,10 @@ export function memoryKakaoStore(memory: Memory = emptyKakaoMemory()): KakaoStor
       if (!list || !found || !from.includes(found.state)) return false;
       memory.messages.set(threadId, list.map((item) => (item.id === messageId ? { ...item, state } : item)));
       return true;
+    },
+    async setMessageTask(messageId, threadId, taskId) {
+      const list = memory.messages.get(threadId);
+      if (list) memory.messages.set(threadId, list.map((item) => (item.id === messageId ? { ...item, taskId } : item)));
     },
     async deleteSendingMessage(messageId, threadId) {
       const list = memory.messages.get(threadId);
@@ -215,7 +222,7 @@ function threadOf(data: Record<string, unknown>): KakaoThread {
   const choice: AiChoice = data.ai_choice === "consented" || data.ai_choice === "refused" ? data.ai_choice : "none";
   return {
     id: data.id as string, connectionId: data.connection_id as string, siteId: data.site_id as string, user: data.kakao_user as string,
-    friend: data.friend === true, noticeAt: text(data.notice_at), aiChoice: choice, consentAt: text(data.consent_at), sendLockUntil: text(data.send_lock_until),
+    friend: data.friend === true, noticeAt: text(data.notice_at), noticeVersion: text(data.notice_version), aiChoice: choice, consentAt: text(data.consent_at), choiceAt: text(data.choice_at), sendLockUntil: text(data.send_lock_until),
     lastInAt: text(data.last_in_at), lastOutAt: text(data.last_out_at), answeredAt: text(data.answered_at), lastText: text(data.last_text),
     draftStatus: status, draft: text(data.draft), need: data.need === "owner" ? "owner" : "none", reasons: list(data.reasons), unknown: list(data.unknown), model: text(data.model),
     draftUpTo: text(data.draft_up_to), attempts: Number(data.attempts ?? 0), regenerations: Number(data.regenerations ?? 0), leaseUntil: text(data.lease_until),
@@ -224,8 +231,8 @@ function threadOf(data: Record<string, unknown>): KakaoThread {
   };
 }
 function messageOf(data: Record<string, unknown>): KakaoMessage {
-  const state: MessageState = data.state === "sending" || data.state === "unknown" ? data.state : "done";
-  return { id: data.id as string, threadId: data.thread_id as string, seq: Number(data.seq ?? 0), dir: data.dir as MessageDir, text: (data.body as string) ?? "", aiOk: data.ai_ok === true, state, sendId: text(data.send_id), createdAt: data.created_at as string };
+  const state: MessageState = data.state === "sending" || data.state === "unknown" || data.state === "failed" ? data.state : "done";
+  return { id: data.id as string, threadId: data.thread_id as string, seq: Number(data.seq ?? 0), dir: data.dir as MessageDir, text: (data.body as string) ?? "", aiOk: data.ai_ok === true, state, sendId: text(data.send_id), taskId: text(data.task_id), createdAt: data.created_at as string };
 }
 const columns = <T extends Record<string, unknown>>(patch: T, map: Record<keyof T & string, string>) => {
   const out: Record<string, unknown> = {};
@@ -274,13 +281,13 @@ export function databaseKakaoStore(db: SupabaseClient): KakaoStore {
       if (error) fail();
     },
     async claimNotice(threadId, now) {
-      return changed(db.from("kakao_threads").update({ notice_at: iso(now), updated_at: iso(now) }).eq("id", threadId).is("notice_at", null).eq("ai_choice", "none").select("id"));
+      return changed(db.from("kakao_threads").update({ notice_at: iso(now), notice_version: KAKAO_NOTICE_VERSION, updated_at: iso(now) }).eq("id", threadId).is("notice_at", null).eq("ai_choice", "none").select("id"));
     },
     async claimConsent(threadId, now) {
-      return changed(db.from("kakao_threads").update({ ai_choice: "consented", consent_at: iso(now), updated_at: iso(now) }).eq("id", threadId).not("notice_at", "is", null).eq("ai_choice", "none").select("id"));
+      return changed(db.from("kakao_threads").update({ ai_choice: "consented", consent_at: iso(now), choice_at: iso(now), updated_at: iso(now) }).eq("id", threadId).not("notice_at", "is", null).eq("ai_choice", "none").select("id"));
     },
     async claimRefusal(threadId, now) {
-      return changed(db.from("kakao_threads").update({ ai_choice: "refused", updated_at: iso(now) }).eq("id", threadId).neq("ai_choice", "refused").select("id"));
+      return changed(db.from("kakao_threads").update({ ai_choice: "refused", choice_at: iso(now), updated_at: iso(now) }).eq("id", threadId).neq("ai_choice", "refused").select("id"));
     },
     async patchOwner(threadId, siteId, patch, now) {
       const { data, error } = await db.from("kakao_threads").update({ ...columns(patch, OWNER), updated_at: iso(now) }).eq("id", threadId).eq("site_id", siteId).select("*");
@@ -303,6 +310,10 @@ export function databaseKakaoStore(db: SupabaseClient): KakaoStore {
     async messageById(threadId, messageId) { const data = await one(db.from("kakao_messages").select("*").eq("id", messageId).eq("thread_id", threadId).maybeSingle()); return data ? messageOf(data) : null; },
     async setMessageState(messageId, threadId, state, from) {
       return changed(db.from("kakao_messages").update({ state }).eq("id", messageId).eq("thread_id", threadId).in("state", [...from]).select("id"));
+    },
+    async setMessageTask(messageId, threadId, taskId) {
+      const { error } = await db.from("kakao_messages").update({ task_id: taskId }).eq("id", messageId).eq("thread_id", threadId);
+      if (error) fail();
     },
     async deleteSendingMessage(messageId, threadId) {
       const { error } = await db.from("kakao_messages").delete().eq("id", messageId).eq("thread_id", threadId).eq("state", "sending");

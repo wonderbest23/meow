@@ -53,8 +53,13 @@ export const KAKAO_LIMITS = {
   messagesPerThread: 200,
   /** Event API 기다림 */
   sendTimeoutMs: 8_000,
-  /** 한 대화의 보내기 자리(겹친 보내기 막기) — Event API 기다림보다 길게. 이보다 오래 '보내는 중'으로 남은 답은 화면에 '갔는지 모름' */
+  /** 한 대화의 보내기 자리(겹친 보내기 막기) — Event API 기다림보다 길게 */
   sendLeaseMs: 30_000,
+  /**
+   * 카카오가 접수(SUCCESS)한 답을 이벤트 블록이 우리 스킬로 그리러 오기를 기다리는 시간 — 이보다 오래 '보내는 중'으로 남은 답은 화면에 '갔는지 모름'.
+   * 이 시간 안의 '보내는 중'인 같은 글은 다시 누르면 카카오를 다시 부르지 않는다(돈이 두 번 나가지 않게 — 자리 기한보다 길게 잡는다).
+   */
+  confirmMs: 2 * 60_000,
   /** 이벤트 블록이 우리 스킬을 다시 부를 때 보낸 답을 내주는 시간(이보다 오래된 답은 내주지 않는다) */
   replyServeMs: 30 * 60_000,
   /** 연결의 '마지막으로 받은 때'를 고쳐 쓰는 간격 */
@@ -78,5 +83,7 @@ export const KAKAO_EVENT_NAME = "oneulstart_reply";
 /** 스킬 '헤더값 입력'의 이름 — 값은 가게마다 다른 비밀(카카오는 서명을 붙이지 않는다 — 주소 열쇠와 둘 다 본다) */
 export const KAKAO_HEADER_NAME = "x-oneulstart-key";
 
-/** 손님에게 보낸 안내 문구 판. 문구를 바꾸면 새 판을 앞에 더한다 */
+/** 손님에게 보낸 안내 문구 판 — 안내를 잡을 때 대화에 남긴다(kakao_threads.notice_version · 어느 안내를 보고 골랐는지). 문구를 바꾸면 판을 바꾼다 */
 export const KAKAO_NOTICE_VERSION = "2026-12-20";
+/** 관리자센터 봇 테스트 요청의 표시(userRequest.params.surface) — 손님 대화를 만들지 않는다 */
+export const KAKAO_BUILDER_TEST_SURFACE = "BuilderBotTest";

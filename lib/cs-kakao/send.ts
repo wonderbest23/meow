@@ -7,13 +7,15 @@ import { KAKAO_EVENT_NAME, KAKAO_LIMITS, KAKAO_REPLY_PARAM, kakaoEventOrigin } f
  *   받는 사람은 botUserKey 하나(문서: 요청당 100명까지 · 채널 친구에게만 · 1건 15원 — 성공 건만).
  * 키는 Authorization 머리말로만 보내고 기록(로그) · 오류 글에 넣지 않는다. 다른 주소로 넘어가지 않는다 — redirect: manual 로 받고 3xx 는 실패.
  * 결과(문서 '이벤트 블록 호출 API' 응답 status · FAIL 안내 문구표):
- *   SUCCESS → 요청을 받았음(실제로 손님에게 갔는지는 이벤트 블록이 우리 스킬을 부를 때 · 발송 결과 조회 API 로 안다).
+ *   SUCCESS → 요청을 받았음(taskId 를 돌려준다). 실제로 손님에게 갔는지는 이벤트 블록이 우리 스킬을 부를 때 · 발송 결과 조회 API 로 안다 — 그래서 '보냄'이 아니라 '보내는 중'.
+ *   HTTP 401 · 403 → 몸과 상관없이 키 틀림(카카오 표준 오류 몸 {msg, code} 에는 status 가 없다).
  *   FAIL → 확실히 안 감. 안내 문구로 가른다: appKey(키) · 월렛(잔액 · 연결) · 봇 · 채널 · 이벤트 이름(설정) · 그 밖.
  *   ERROR · 5xx · 시간 넘음 · 끊김 · 2xx 인데 결과를 읽을 수 없음 → 갔는지 모름. 다시 보내라고 하지 않는다(손님에게 두 번 갈 수 있다).
  *   결과 없는 4xx · 3xx → 실패.
  */
 type Env = Record<string, string | undefined>;
-export type KakaoSendOutcome = { ok: true } | { ok: false; code: "key_invalid" | "wallet" | "setup" | "failed" | "unknown" };
+export type KakaoSendOutcome = { ok: true; taskId?: string } | { ok: false; code: "key_invalid" | "wallet" | "setup" | "failed" | "unknown" };
+const TASK = /^[A-Za-z0-9_-]{1,128}$/;
 
 const KEY_FAIL = /appkey|app key/i;
 const WALLET_FAIL = /funds|wallet/i;
@@ -37,10 +39,11 @@ export async function sendKakaoEvent(
     return { ok: false, code: "unknown" };
   }
   if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) return { ok: false, code: "failed" };
-  const data = await response.json().catch(() => null) as { status?: unknown; message?: unknown } | null;
+  if (response.status === 401 || response.status === 403) return { ok: false, code: "key_invalid" };
+  const data = await response.json().catch(() => null) as { status?: unknown; message?: unknown; taskId?: unknown } | null;
   const status = data && typeof data === "object" && typeof data.status === "string" ? data.status : null;
   const message = data && typeof data.message === "string" ? data.message : "";
-  if (response.ok && status === "SUCCESS") return { ok: true };
+  if (response.ok && status === "SUCCESS") return typeof data?.taskId === "string" && TASK.test(data.taskId) ? { ok: true, taskId: data.taskId } : { ok: true };
   if (status === "FAIL") {
     if (KEY_FAIL.test(message)) return { ok: false, code: "key_invalid" };
     if (WALLET_FAIL.test(message)) return { ok: false, code: "wallet" };

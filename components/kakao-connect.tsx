@@ -11,7 +11,8 @@ import styles from "./talktalk-connect.module.css";
 /*
  * 홈페이지 편집기 '문의 알림 · 손님 문의'의 카카오톡 채널 연결 칸(lib/cs-kakao). 스위치가 꺼지면 길이 404 라 아무것도 그리지 않는다.
  *   연결 전: 한 줄 + [연결 시작](로그인한 계정만 — 받는 주소 · 헤더 값을 만든다)
- *   연결 뒤: 번호 붙은 걸음 아홉(카카오 쪽 준비) — 붙여넣을 값(받는 주소 · 헤더 이름 · 헤더 값 · 이벤트 이름)마다 [복사] · 보내기 키 넣기 · 상태 한 줄 · [연결 끊기]
+ *   연결 뒤: 번호 붙은 걸음 아홉(카카오 쪽 준비) — 붙여넣을 값(받는 주소 · 헤더 이름 · 헤더 값 · 이벤트 이름)마다 보이는 이름표 · [복사] · 보내기 키 넣기 · 상태 한 줄 · [연결 끊기]
+ *   비밀 값(헤더 값 · 열쇠가 든 받는 주소)은 가린 채 보이고 [보기](aria-pressed)로 잠깐 펼친다(data-secret-display).
  *   보내기 키(REST API 키)는 봉인해서만 두고 다시 보여 주지 않는다(넣은 칸은 저장하면 비운다). AI 를 부르지 않는다.
  * 메뉴 이름(KAKAO_MENU)은 카카오 화면에 적힌 그대로다. 한국어는 lib/cs-kakao/copy.ts 에서만 읽는다. 모양은 톡톡 연결 칸과 같은 CSS 를 쓴다.
  */
@@ -26,6 +27,8 @@ export function KakaoConnect({ projectId, fixture }: { projectId: string | null;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState<Field | null>(null);
+  /** 펼쳐 본 비밀 값 */
+  const [revealed, setRevealed] = useState<Field | null>(null);
   const base = projectId ? `/api/projects/${encodeURIComponent(projectId)}/kakao` : null;
 
   useEffect(() => {
@@ -68,10 +71,18 @@ export function KakaoConnect({ projectId, fixture }: { projectId: string | null;
     {note ? <p className={styles.note} role="status">{note}</p> : null}
   </section>;
 
-  const row = (field: Field, label: string, value: string | null) => value ? <div className={styles.urlRow} key={field}>
-    <input className={styles.url} value={value} readOnly aria-label={label} onFocus={(event) => event.currentTarget.select()} data-kakao-value={field} />
-    <button type="button" className={styles.secondary} onClick={() => void copy(field, value)} aria-label={`${label} ${KAKAO_CONNECT.copy}`} data-kakao-copy={field}>{copied === field ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}{copied === field ? KAKAO_CONNECT.copied : KAKAO_CONNECT.copy}</button>
-  </div> : null;
+  const row = (field: Field, label: string, value: string | null, secret = false) => {
+    if (!value) return null;
+    const shown = !secret || revealed === field;
+    return <div key={field}>
+      <p className={styles.note} data-kakao-label={field}>{label}</p>
+      <div className={styles.urlRow}>
+        <input className={styles.url} type={shown ? "text" : "password"} value={value} readOnly aria-label={label} autoComplete="off" onFocus={(event) => event.currentTarget.select()} data-kakao-value={field} data-secret-display={secret ? field : undefined} />
+        {secret ? <button type="button" className={styles.eye} onClick={() => setRevealed((current) => (current === field ? null : field))} aria-label={`${label} ${shown ? KAKAO_CONNECT.hideValue : KAKAO_CONNECT.showValue}`} aria-pressed={shown} data-kakao-show={field}>{shown ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}</button> : null}
+        <button type="button" className={styles.secondary} onClick={() => void copy(field, value)} aria-label={`${label} ${KAKAO_CONNECT.copy}`} data-kakao-copy={field}>{copied === field ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}{copied === field ? KAKAO_CONNECT.copied : KAKAO_CONNECT.copy}</button>
+      </div>
+    </div>;
+  };
   const step = (template: string) => <span>{fillKakao(template, KAKAO_MENU)}</span>;
 
   return <section className={styles.box} data-kakao-connect="on">
@@ -85,9 +96,9 @@ export function KakaoConnect({ projectId, fixture }: { projectId: string | null;
       <li>
         {step(KAKAO_CONNECT.step4)}
         {state.url && state.header ? <>
-          {row("url", KAKAO_CONNECT.urlLabel, state.url)}
+          {row("url", KAKAO_CONNECT.urlLabel, state.url, true)}
           {row("headerName", KAKAO_CONNECT.headerNameLabel, state.header.name)}
-          {row("headerValue", KAKAO_CONNECT.headerValueLabel, state.header.value)}
+          {row("headerValue", KAKAO_CONNECT.headerValueLabel, state.header.value, true)}
         </> : <p className={styles.note} role="status">{KAKAO_CONNECT.unavailable}</p>}
       </li>
       <li>{step(KAKAO_CONNECT.step5)}</li>

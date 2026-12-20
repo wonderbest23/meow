@@ -16,8 +16,8 @@ export type Inquiry = { lead: LandingLeadRecord; planId: string; planTitle: stri
 export type TalkInquiry = TalkInboxItem & { planTitle: string };
 /** 카카오톡 채널 대화(lib/cs-kakao — 스위치가 꺼지면 늘 빈 목록) — 같은 목록에 '카카오' 표시로 섞인다. 처리 완료 기록 · 못 읽음 줄은 톡톡과 같은 칸을 쓴다(대화 번호는 서로 겹치지 않는다) */
 export type KakaoInquiry = KakaoInboxItem & { planTitle: string };
-/** talkError: 톡톡 대화를 읽지 못함(홈페이지 문의는 읽음) — '톡톡 문의 없음'으로 바꾸지 않고 한 줄로 알린다 */
-type Loaded = { items: Inquiry[]; talk: TalkInquiry[]; kakao: KakaoInquiry[]; talkError: boolean; published: number | null; at: number };
+/** talkError · kakaoError: 톡톡 · 카카오 대화를 읽지 못함(홈페이지 문의는 읽음) — '문의 없음'으로 바꾸지 않고 채널마다 제 문구 한 줄로 알린다 */
+type Loaded = { items: Inquiry[]; talk: TalkInquiry[]; kakao: KakaoInquiry[]; talkError: boolean; kakaoError: boolean; published: number | null; at: number };
 
 let cache: Loaded | null = null;
 let pending: Promise<Loaded> | null = null;
@@ -62,7 +62,7 @@ async function fetchAll(): Promise<Loaded> {
   if (!response.ok || !Array.isArray(data?.items)) throw new Error("INQUIRIES_LOAD_FAILED");
   const talk = Array.isArray(data.talk) ? applyTalkOverrides(data.talk, startedAt) : [];
   const kakao = Array.isArray(data.kakao) ? applyTalkOverrides(data.kakao, startedAt) : [];
-  return { items: applyOverrides(data.items, startedAt), talk, kakao, talkError: data.talk === null || data.kakao === null, published: typeof data.published === "number" ? data.published : null, at: Date.now() };
+  return { items: applyOverrides(data.items, startedAt), talk, kakao, talkError: data.talk === null, kakaoError: data.kakao === null, published: typeof data.published === "number" ? data.published : null, at: Date.now() };
 }
 
 function announce() {
@@ -97,11 +97,11 @@ export function unansweredCount(items: Inquiry[] | LandingLeadRecord[], talk: re
 /** enabled=false 면 부르지 않는다(로그인 전 왼쪽 메뉴) */
 export function useInquiries(enabled = true) {
   // 첫 화면은 서버와 같게 비워 두고, 올라온 뒤에 기억한 목록을 채운다(서버 화면과 어긋나지 않게)
-  const [state, setState] = useState<{ items: Inquiry[] | null; talk: TalkInquiry[]; kakao: KakaoInquiry[]; talkError: boolean; published: number | null; error: string }>({ items: null, talk: [], kakao: [], talkError: false, published: null, error: "" });
+  const [state, setState] = useState<{ items: Inquiry[] | null; talk: TalkInquiry[]; kakao: KakaoInquiry[]; talkError: boolean; kakaoError: boolean; published: number | null; error: string }>({ items: null, talk: [], kakao: [], talkError: false, kakaoError: false, published: null, error: "" });
   const refresh = useCallback((force = false) => {
     if (!enabled) return;
     loadInquiries(force)
-      .then(value => setState({ items: value.items, talk: value.talk, kakao: value.kakao, talkError: value.talkError, published: value.published, error: "" }))
+      .then(value => setState({ items: value.items, talk: value.talk, kakao: value.kakao, talkError: value.talkError, kakaoError: value.kakaoError, published: value.published, error: "" }))
       .catch((error: unknown) => {
         const name = error instanceof Error ? error.name : "";
         const message = error instanceof Error && error.message === "INQUIRIES_AUTH_REQUIRED" ? AUTH_ERROR : name === "TimeoutError" || name === "AbortError" ? SLOW_ERROR : LOAD_ERROR;
@@ -110,9 +110,9 @@ export function useInquiries(enabled = true) {
   }, [enabled]);
   useEffect(() => {
     if (!enabled) return;
-    if (cache) setState({ items: cache.items, talk: cache.talk, kakao: cache.kakao, talkError: cache.talkError, published: cache.published, error: "" });
+    if (cache) setState({ items: cache.items, talk: cache.talk, kakao: cache.kakao, talkError: cache.talkError, kakaoError: cache.kakaoError, published: cache.published, error: "" });
     refresh();
-    const changed = () => { if (cache) setState({ items: cache.items, talk: cache.talk, kakao: cache.kakao, talkError: cache.talkError, published: cache.published, error: "" }); };
+    const changed = () => { if (cache) setState({ items: cache.items, talk: cache.talk, kakao: cache.kakao, talkError: cache.talkError, kakaoError: cache.kakaoError, published: cache.published, error: "" }); };
     window.addEventListener(INQUIRIES_EVENT, changed);
     return () => window.removeEventListener(INQUIRIES_EVENT, changed);
   }, [enabled, refresh]);

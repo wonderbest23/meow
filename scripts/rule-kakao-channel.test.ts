@@ -235,7 +235,10 @@ async function main() {
     assert.equal(quick.length, 2);
     assert.deepEqual(quick.map((item) => item.extra[config.KAKAO_EXTRA_KEY]), [config.KAKAO_CONSENT_CODE, config.KAKAO_REFUSE_CODE]);
     for (const item of quick) { assert.ok(item.label.length <= 14, `단추 글 14자: ${item.label}`); assert.equal(item.action, "message"); assert.ok(item.messageText); }
-    assert.equal(shapes.slice(1).filter((body) => body?.template.quickReplies).length, 0, "단추는 안내에만");
+    // 단추는 고르기 전에만 — 안내 응답 · 고르기 전 자동 답(칸 24)에는 있고, 고른 뒤(동의 · 거절)에는 없다
+    assert.equal(shapes[1]?.template.quickReplies?.length, 2, "고르기 전 자동 답에도 단추 둘");
+    assert.ok(!texts(shapes[1]).includes(NOTICE), "긴 안내 글은 다시 보내지 않는다");
+    assert.equal(shapes.slice(2).filter((body) => body?.template.quickReplies).length, 0, "고른 뒤에는 단추 없음");
     // 상담 연결(operator) 단추를 우리가 만들지 않는다 — 손님은 채팅방의 상담 연결을 쓴다
     assert.ok(!JSON.stringify(shapes).includes("operator"));
     // 저장이 실패해도 길은 스킬 응답 모양으로 '받지 못했어요'(받았다고 하지 않는다)
@@ -322,24 +325,41 @@ async function main() {
     assert.ok(source.indexOf("claimRefusal(thread.id") < source.indexOf("for (const message of decision.messages)"), "거절 잡기 → 말 적기");
   });
 
-  await rule("5-1) 홀로 쓴 거절('아니요' · '동의 안 합니다')은 고르기 전 · 안내 바로 뒤(톡톡과 같은 창)만 — 동의한 대화에서 사장님 물음에 답한 '아니요'는 거절이 아니다", async () => {
+  await rule("5-1) 홀로 쓴 거절('아니요' · '동의 안 합니다')은 고르기 전 안내 바로 뒤(톡톡과 같은 창) · 동의 뒤 사장님 답이 아직 없을 때 거절 — 사장님 답이 나간 뒤의 '아니요'는 그 물음에 한 답 · '동의'를 가리킨 거절은 언제든", async () => {
     const w = await makeWorld();
     // 고르기 전 안내 바로 뒤 — 홀로 쓴 거절도 거절
     await w.say("u_a1", "안녕하세요");
     const alone = await w.say("u_a1", "동의 안 합니다");
     assert.deepEqual(texts(alone.body), [copy.KAKAO_CUSTOMER.refusedAck]);
     assert.equal((await w.threadOf("u_a1"))!.aiChoice, "refused");
-    // 동의한 대화 — 사장님 물음('포장해 드릴까요?')에 답한 '아니요'는 거절이 아니다(동의는 단추로 받았다)
-    await consented(w, "u_a2");
-    for (const text of ["아니요", "동의 안 합니다", "아니요 괜찮아요"]) {
-      const answer = await w.say("u_a2", text);
-      assert.deepEqual(texts(answer.body), [copy.KAKAO_CUSTOMER.received], `동의 뒤 '${text}'는 접수 한 줄`);
-      assert.equal((await w.threadOf("u_a2"))!.aiChoice, "consented", `동의 뒤 '${text}'는 거절이 아니다`);
+    // 동의한 대화 · 사장님 답이 아직 없음 — 그 말이 답할 물음은 안내뿐이라 홀로 쓴 거절도 거절(문장마다 따로 된 대화)
+    for (const [index, text] of ["아니요", "동의 안 합니다", "아니요 괜찮아요"].entries()) {
+      const user = `u_a2_${index}`;
+      await consented(w, user);
+      const answer = await w.say(user, text);
+      assert.deepEqual(texts(answer.body), [copy.KAKAO_CUSTOMER.refusedAck], `동의 뒤 사장님 답 전 '${text}'는 거절 확인`);
+      assert.equal((await w.threadOf(user))!.aiChoice, "refused", `동의 뒤 사장님 답 전 '${text}'는 거절`);
+      assert.ok((await dirs(w.store, (await w.threadOf(user))!.id)).every((item) => !item.includes("+ai")), `'${text}'는 AI 재료가 아니다`);
     }
+    // 동의한 대화 · 사장님 답('매장에서 드시나요?')이 손님에게 간 뒤 — 그 물음에 답한 '아니요'는 거절이 아니다. '동의'를 가리킨 거절은 그래도 거절
+    await w.saveKey();
+    for (const [index, [text, choice]] of ([["아니요", "consented"], ["아니요 괜찮아요", "consented"], ["동의 안 합니다", "refused"]] as const).entries()) {
+      const user = `u_a4_${index}`;
+      await consented(w, user);
+      await w.say(user, "포장 되나요?");
+      w.clock.at += 1000;
+      await w.reply(user, "매장에서 드시나요?");
+      await w.say(user, "", { params: { [config.KAKAO_REPLY_PARAM]: w.sent.at(-1)!.replyId } });
+      const answer = await w.say(user, text);
+      assert.equal((await w.threadOf(user))!.aiChoice, choice, `사장님 답 뒤 '${text}' → ${choice}`);
+      assert.deepEqual(texts(answer.body), [choice === "refused" ? copy.KAKAO_CUSTOMER.refusedAck : copy.KAKAO_CUSTOMER.received]);
+    }
+    const u_a2 = "u_a2_anchored";
+    await consented(w, u_a2);
     // 동의 뒤에도 AI 를 가리킨 거절은 언제든 거절(닻 + 신호)
-    const anchored = await w.say("u_a2", "AI 답은 빼 주세요");
+    const anchored = await w.say(u_a2, "AI 답은 빼 주세요");
     assert.deepEqual(texts(anchored.body), [copy.KAKAO_CUSTOMER.refusedAck]);
-    assert.equal((await w.threadOf("u_a2"))!.aiChoice, "refused");
+    assert.equal((await w.threadOf(u_a2))!.aiChoice, "refused");
     // 고르기 전이라도 안내 뒤 창(톡톡 TALKTALK_LIMITS.refusalAloneWindowMs)이 지난 홀로 말은 거절로 치지 않는다 — 고르지 않은 대화는 어차피 AI 에 가지 않는다
     await w.say("u_a3", "안녕하세요");
     w.clock.at = NOW + talkConfig.TALKTALK_LIMITS.refusalAloneWindowMs + 60_000;
@@ -395,14 +415,18 @@ async function main() {
     assert.equal(w.sent.length, 1);
     assert.equal(w.sent[0].pendingState, "sending", "부르기 전에 '보내는 중'으로 적어 둔다");
     assert.deepEqual({ key: w.sent[0].key, bot: w.sent[0].bot, user: w.sent[0].user }, { key: KEY, bot: BOT, user: "u_p" });
+    // 카카오의 SUCCESS 는 요청 접수 — 우리 스킬이 그 답을 내주기 전에는 '보내는 중'(칸 21)
     const out = done.messages.filter((m) => m.dir === "out");
-    assert.equal(out.length, 1); assert.equal(out[0].state, "done");
-    assert.ok(done.thread.answeredAt, "답한 때");
+    assert.equal(out.length, 1); assert.equal(out[0].state, "sending");
+    assert.equal(done.thread.answeredAt, null, "내주기 전에는 답한 때가 없다");
     // 이벤트 블록이 우리 스킬을 부른다 — 저장해 둔 글 그대로(손님 말로 적지 않는다)
     const replyId = w.sent[0].replyId;
     const served = await w.say("u_p", "", { params: { [config.KAKAO_REPLY_PARAM]: replyId } });
     assert.deepEqual(texts(served.body), ["가게 앞 두 대 돼요"]);
     assert.equal(served.body?.template.quickReplies, undefined);
+    const shown = await w.view("u_p");
+    assert.equal(shown.messages.filter((m) => m.dir === "out")[0].state, "done");
+    assert.ok(shown.thread.answeredAt, "답한 때");
     assert.equal((await dirs(w.store, (await w.threadOf("u_p"))!.id)).filter((item) => item === "in").length, 1, "내준 요청은 손님 말이 아니다");
     // 다른 손님 · 모르는 번호 · 30분 지난 답은 내주지 않는다
     assert.equal((await w.say("u_other", "", { params: { [config.KAKAO_REPLY_PARAM]: replyId } })).status, 404, "다른 손님");
@@ -449,7 +473,7 @@ async function main() {
     const seen: Array<{ url: string; init: RequestInit }> = [];
     const answer = (status: number, body: unknown) => async (url: string | URL | Request, init?: RequestInit) => { seen.push({ url: String(url), init: init ?? {} }); return new Response(body === null ? "" : JSON.stringify(body), { status, headers: { "content-type": "application/json" } }); };
     const input = { key: KEY, bot: BOT, user: "u_p", replyId: "11111111-1111-4111-8111-111111111111" };
-    assert.deepEqual(await sendModule.sendKakaoEvent(input, { fetch: answer(200, { taskId: "t", status: "SUCCESS", message: "", timestamp: 1 }) as typeof fetch }), { ok: true });
+    assert.deepEqual(await sendModule.sendKakaoEvent(input, { fetch: answer(200, { taskId: "t", status: "SUCCESS", message: "", timestamp: 1 }) as typeof fetch }), { ok: true, taskId: "t" });
     const call = seen[0];
     assert.equal(call.url, `https://bot-api.kakao.com/v2/bots/${BOT}/talk`);
     assert.equal(new Headers(call.init.headers).get("authorization"), `KakaoAK ${KEY}`);
@@ -717,6 +741,335 @@ async function main() {
     // 확인 화면 장면 — 친구 아님 · 키 없음 · 틀린 키가 있다
     const ui = read("scripts/ui-rules.d/kakao.mjs");
     for (const scene of ["not-friend", "key-missing", "key-invalid"]) assert.ok(ui.includes(`"${scene}"`), `장면 ${scene}`);
+  });
+
+  const replyParam = (replyId: string) => ({ params: { [config.KAKAO_REPLY_PARAM]: replyId } });
+  const outOf = (view: { messages: Array<{ dir: string; state: string }> }) => view.messages.filter((message) => message.dir === "out");
+
+  await rule("16) 동의 철회 — '동의'를 가리킨 거절(안 · 않 · 철회 · 취소 · 잘못 눌)은 동의한 대화에서 언제든 거절 · 동의 뒤 사장님 답이 아직 없으면 홀로 거절도 · 사장님 답 뒤의 '아니요'는 답 · 동의 확인에 빼는 법", async () => {
+    // 대조자 p6-mistap · p1-consent A — 단추를 누른 뒤 사장님 답이 아직 없는 대화
+    const SAID = [
+      "아니요 동의 안 해요",
+      "동의 철회합니다", "동의 철회할게요", "동의 취소할게요", "동의 취소해 주세요", "아까 동의한 거 취소해 주세요", "동의 안 할래요", "동의 안 합니다", "동의하지 않습니다",
+      "AI 동의 취소", "AI 동의 철회합니다", "AI 동의 취소해 주세요", "AI 동의 안 할래요", "AI 답 초안 동의 철회합니다", "AI 그만 써 주세요", "AI 빼고", "AI 빼고 답해 주세요.", "AI 빼 주세요",
+      "에이아이 빼 주세요", "인공지능 쓰지 마세요", "챗봇 말고 사람이요", "제 글 AI에 보내지 마세요", "AI에 제 글 넘기지 말아 주세요", "AI 초안 싫어요", "ai 안써도 돼요", "동의 잘못 눌렀어요", "잘못 눌렀어요 취소요",
+    ];
+    for (const text of SAID) {
+      const w = await makeWorld();
+      await consented(w, "u");
+      w.clock.at = NOW + 3000;
+      const said = await w.say("u", text);
+      const thread = (await w.threadOf("u"))!;
+      assert.equal(thread.aiChoice, "refused", `동의 뒤 '${text}'는 거절`);
+      assert.deepEqual(texts(said.body), [copy.KAKAO_CUSTOMER.refusedAck], `'${text}' → 거절 확인 한 줄`);
+      assert.ok((await dirs(w.store, thread.id)).every((item) => !item.includes("+ai")), `'${text}'는 AI 재료가 아니다`);
+      const state = await w.draft("u");
+      assert.deepEqual(state, { kind: "refused" }); assert.equal(w.calls.length, 0, `'${text}' 뒤 AI 0번`);
+    }
+    // 대조자 p1-consent B — 철회한 글이 AI 호출에 실리지 않는다
+    const b = await makeWorld();
+    await consented(b, "u_b"); await b.say("u_b", "동의 철회합니다. 제 글 쓰지 말아 주세요.");
+    assert.deepEqual(await b.draft("u_b"), { kind: "refused" });
+    assert.equal(b.calls.length, 0);
+    // 사장님 답이 손님에게 간 뒤(우리 스킬이 내줌) — '아니요'는 그 물음에 한 답, '동의'를 가리킨 거절은 그래도 거절, '동의'를 가리키되 거절이 아닌 말은 그대로
+    const o = await makeWorld();
+    await o.saveKey();
+    for (const [text, choice] of [["아니요", "consented"], ["아니요 괜찮아요", "consented"], ["싫어요", "consented"], ["동의 철회합니다", "refused"], ["AI 동의 취소해 주세요", "refused"], ["동의 잘못 눌렀어요", "refused"], ["부모님 동의 받았어요", "consented"], ["네 동의해요", "consented"], ["동의합니다. 안녕히 계세요", "consented"]] as const) {
+      const user = `u_o_${choice}_${text.length}_${text.charCodeAt(0)}`;
+      await consented(o, user);
+      await o.say(user, "포장 되나요?");
+      o.clock.at += 1000;
+      await o.reply(user, "매장에서 드시나요?");
+      await o.say(user, "", replyParam(o.sent.at(-1)!.replyId));
+      await o.say(user, text);
+      assert.equal((await o.threadOf(user))!.aiChoice, choice, `사장님 답 뒤 '${text}' → ${choice}`);
+    }
+    // 보냈지만 아직 손님에게 닿지 않은 답(우리 스킬이 내주기 전) — 그 물음은 손님이 못 봤으니 '아니요'는 거절
+    await consented(o, "u_o_sending"); await o.reply("u_o_sending", "매장에서 드시나요?");
+    await o.say("u_o_sending", "아니요");
+    assert.equal((await o.threadOf("u_o_sending"))!.aiChoice, "refused", "닿지 않은 답 뒤 '아니요'는 거절");
+    // 고르기 전 '안내 뒤 5분' 창 — 안내 뒤 사장님 답이 손님에게 갔으면 홀로 거절을 보지 않는다(그 물음에 한 답)
+    await o.say("u_o_none", "포장 되나요?");
+    o.clock.at += 1000;
+    await o.reply("u_o_none", "매장에서 드시나요?");
+    await o.say("u_o_none", "", replyParam(o.sent.at(-1)!.replyId));
+    await o.say("u_o_none", "아니요");
+    assert.equal((await o.threadOf("u_o_none"))!.aiChoice, "none", "안내 뒤 사장님 답이 간 뒤의 '아니요'는 거절이 아니다");
+    // 동의 확인 글이 빼는 법을 알려 준다
+    assert.ok(copy.KAKAO_CUSTOMER.consentAck.includes("언제든 'AI 빼고'라고 보내 주시면 AI 없이 답해 드려요"), "동의 확인에 빼는 법");
+    // 문법 규칙 하나 — 문장 표가 아니다
+    const source = strip(read("lib/cs-kakao/events.ts"));
+    assert.ok(!SAID.some((text) => text.length > 4 && source.includes(text)), "철회 문장을 사례로 더하지 않는다");
+    assert.match(source, /export function consentWithdrawn\(/);
+  });
+
+  await rule("17) 자르기 전 글 전체로 판정 — 거절 · 사진 · 주소뿐인 말 · 민감은 받은 글 전체로, 1,000자 자르기는 저장 · AI 재료에만", async () => {
+    const filler = "케이크 주문 관련해서 여쭤볼게요. ";
+    const long = `${filler.repeat(Math.ceil(1200 / filler.length)).slice(0, 1200)} AI 빼고 답해 주세요`;
+    assert.ok(long.length > 1200);
+    const w = await makeWorld();
+    // 고르기 전(안내 뒤)
+    await w.say("u_n", "안녕하세요");
+    const none = await w.say("u_n", long);
+    assert.equal((await w.threadOf("u_n"))!.aiChoice, "refused", "고르기 전 긴 글 끝의 'AI 빼고'");
+    assert.deepEqual(texts(none.body), [copy.KAKAO_CUSTOMER.refusedAck]);
+    // 동의한 대화
+    await consented(w, "u_c");
+    const after = await w.say("u_c", long);
+    const thread = (await w.threadOf("u_c"))!;
+    assert.equal(thread.aiChoice, "refused", "동의 뒤 긴 글 끝의 'AI 빼고'");
+    assert.deepEqual(texts(after.body), [copy.KAKAO_CUSTOMER.refusedAck]);
+    const stored = (await w.store.listMessages(thread.id)).filter((message) => message.dir === "in").at(-1)!;
+    assert.ok(stored.text.length <= config.KAKAO_LIMITS.messageChars && !stored.aiOk, "저장은 1,000자 · AI 재료 아님");
+    // 민감한 말이 1,000자 뒤에만 있어도 AI 에 가지 않는다
+    await consented(w, "u_s");
+    await w.say("u_s", `${filler.repeat(Math.ceil(1100 / filler.length))} 제가 당뇨가 있어서 무설탕으로 부탁드려요`);
+    assert.deepEqual((await dirs(w.store, (await w.threadOf("u_s"))!.id)).at(-1), "in", "민감 — 자르기 전 글로 판정");
+    assert.deepEqual(await w.draft("u_s"), { kind: "skipped", why: "sensitive" });
+    assert.equal(w.calls.length, 0);
+    // 순수 함수 — 판정용 글은 자르지 않는다
+    const read1 = events.readUtterance(long);
+    assert.ok(read1.text.length <= config.KAKAO_LIMITS.messageChars && read1.full.length > config.KAKAO_LIMITS.messageChars);
+  });
+
+  await rule("18) 봇 번호 — 끝의 '!'를 뗀 꼴로 견주고 저장(개발 채널 'botid!' = 운영 'botid') · 정규식 = 표 길이 · 관리자센터 봇 테스트는 대화를 만들지 않고 연결 한 줄", async () => {
+    const w = await makeWorld();
+    const test = w.skill("tester", "테스트", { bot: `${BOT}!` }) as ReturnType<typeof w.skill> & { userRequest: { params: Record<string, unknown> } };
+    test.userRequest.params = { surface: "BuilderBotTest" };
+    const tested = await w.post(test);
+    assert.equal(tested.status, 200);
+    assert.deepEqual(texts(tested.body), [copy.KAKAO_CUSTOMER.builderTest]);
+    assert.equal(copy.KAKAO_CUSTOMER.builderTest, "오늘창업과 연결됐어요.");
+    assert.equal(w.store.memory.threads.size, 0, "봇 테스트 뒤 대화 0개");
+    assert.equal((await w.store.connectionBySite("site-1"))?.botId, BOT, "끝의 '!'를 뗀 꼴로 저장");
+    assert.equal((await w.say("u_real", "안녕하세요")).status, 200, "'!' 요청이 먼저 와도 운영 손님 말이 들어온다");
+    assert.equal((await w.say("u_dev", "개발 채널", { bot: `${BOT}!` })).status, 200, "개발 채널 요청도 같은 봇");
+    assert.equal((await w.say("u_x", "다른 봇", { bot: "aaaaaaaaaaaaaaaaaaaaaaaa!" })).status, 404, "다른 봇은 여전히 404");
+    // 길이 — 정규식이 받는 번호는 표 제약(64자)에 든다
+    const at64 = events.readKakaoEvent(w.skill("u", "a", { bot: `${"a".repeat(64)}!` }));
+    assert.ok(at64.kind === "say" && at64.bot === "a".repeat(64));
+    assert.equal(events.readKakaoEvent(w.skill("u", "a", { bot: "a".repeat(65) })).kind, "ignore");
+    assert.match(read("supabase/migrations/20261220090000_cs_kakao.sql"), /coalesce\(char_length\(bot_id\), 0\) <= 64/);
+    // 보내기는 뗀 번호로(운영 봇)
+    await w.saveKey();
+    await w.reply("u_dev", "네");
+    assert.equal(w.sent.at(-1)!.bot, BOT);
+  });
+
+  await rule("19) 빈 발화 — 글도 사진도 없는 요청은 손님 말 줄을 만들지 않는다 · 안내 전이면 안내 + 단추만 · 연결 안내는 폴백 블록만", async () => {
+    const w = await makeWorld();
+    for (const [index, utter] of (["", undefined, "\n  "] as const).entries()) {
+      const user = `u_w${index}`;
+      const first = await w.post(w.skill(user, utter as unknown as string));
+      assert.deepEqual(texts(first.body), [NOTICE], "안내만(받지 않은 말을 받았다고 하지 않는다)");
+      assert.equal(first.body?.template.quickReplies?.length, 2, "단추 둘");
+      const thread = (await w.threadOf(user))!;
+      assert.deepEqual(await dirs(w.store, thread.id), ["notice"], "in 줄 0");
+      assert.equal(thread.lastInAt, null);
+      const again = await w.post(w.skill(user, utter as unknown as string));
+      assert.ok(!texts(again.body).includes(NOTICE) && again.body?.template.quickReplies?.length === 2, "두 번째 빈 요청은 안내 없이 단추");
+      assert.deepEqual(await dirs(w.store, thread.id), ["notice"]);
+    }
+    assert.deepEqual(await server.listKakaoInbox(OWNER, w.deps), [], "답할 문의 0");
+    // AI 꺼진 홈페이지 — 대화도 만들지 않는다
+    const quiet = await makeWorld({ aiOn: false });
+    const said = await quiet.post(quiet.skill("u_q", ""));
+    assert.equal(said.status, 200);
+    assert.ok(!texts(said.body).some((text) => text.includes(copy.KAKAO_CUSTOMER.received)), "받았다고 하지 않는다");
+    assert.equal(quiet.store.memory.threads.size, 0);
+    // 연결 안내 — 폴백 블록만(웰컴 블록에 스킬을 걸지 않는다)
+    assert.ok(!copy.KAKAO_CONNECT.step5.includes("{welcome}") && !("welcome" in copy.KAKAO_MENU));
+  });
+
+  await rule("20) 주소뿐인 말은 글이 아니다 — 호스트와 상관없이 주소(들)만 · List(…)로 싼 주소는 AI 재료가 아니다(사진 · 파일과 같게)", async () => {
+    for (const text of [
+      "https://talk.kakaocdn.net/dna/abc/def/img.jpg",
+      "http://dn-m.talk.kakao.com/talkm/bl3AbCdEfG/xYz123/i_abc123.jpg",
+      "http://secure.kakaocdn.net/dna/abc/K6b/xyz/i_1.jpg?credential=zf3biCPbmWRjbqf40YGePFCRKe7HkxKF&expires=1700000000&signature=abc%3D",
+      "List(http://secure.kakaocdn.net/dna/a/b/c/i_1.jpg?credential=x&expires=1&signature=y)",
+      "https://kage.kakao.com/dn/abc/file.pdf",
+      "https://talk.kakaocdn.net/dna/abc/def/img.jpg https://talk.kakaocdn.net/dna/abc/def/img2.jpg",
+      "https://evil.example/?x=kakaocdn.net/a",
+    ]) {
+      const read1 = events.readUtterance(text);
+      assert.ok(!read1.plain && read1.text === copy.KAKAO_UI.photo, `주소뿐인 말: ${text.slice(0, 40)}`);
+    }
+    assert.ok(events.readUtterance("https://evil.example/kakaocdn.net/ 제 주문 사진이에요").plain, "글이 있으면 글");
+    const w = await makeWorld();
+    await consented(w, "u");
+    await w.say("u", "List(http://secure.kakaocdn.net/dna/a/b/c/i_1.jpg?credential=x&expires=1&signature=y)");
+    assert.equal((await dirs(w.store, (await w.threadOf("u"))!.id)).at(-1), "in", "AI 재료가 아니다");
+    assert.deepEqual(await w.draft("u"), { kind: "skipped", why: "no_message" });
+  });
+
+  await rule("21) 보내기 상태 — SUCCESS 는 '보내는 중'(taskId) · 우리 스킬이 답을 내줄 때 '보냄' + 답함(그 뒤 손님 새 말 없을 때) · 2분 넘게 그대로면 '갔는지 모름' · 이미 보낸 같은 글은 다시 안 부름(notSent) · 401 · 403 은 키 틀림 · 키 틀림은 보낸 키일 때만 · 안 간 줄은 남지 않음 · 답 내주기 저장 실패는 200 아님", async () => {
+    // S3 — 접수만 받고 카카오가 답을 그리러 오지 않음
+    {
+      const w = await makeWorld(); await w.saveKey(); await w.say("u", "주차돼요?");
+      w.outcomes.push({ ok: true, taskId: "task-1" } as Outcome);
+      const view = await w.reply("u", "네 돼요");
+      assert.equal(outOf(view).at(-1)?.state, "sending", "SUCCESS 는 보내는 중");
+      assert.equal(view.thread.answeredAt, null);
+      const row = (await w.store.listMessages((await w.threadOf("u"))!.id)).find((message) => message.dir === "out")!;
+      assert.equal(row.taskId, "task-1", "taskId 를 남긴다");
+      w.clock.at += config.KAKAO_LIMITS.confirmMs + 1000;
+      const later = await w.view("u");
+      assert.equal(outOf(later).at(-1)?.state, "unknown", "2분 넘게 그대로면 갔는지 모름");
+      assert.equal(later.thread.answeredAt, null);
+      assert.equal(config.KAKAO_LIMITS.confirmMs, 2 * 60_000);
+    }
+    // 우리 스킬이 답을 내줌 → 보냄 + 답함 · 그 사이 손님 새 말이 있으면 답함은 아님
+    {
+      const w = await makeWorld(); await w.saveKey(); await w.say("u", "주차돼요?"); await w.say("u2", "영업해요?");
+      await w.reply("u", "네 돼요");
+      assert.equal((await w.say("u", "", replyParam(w.sent.at(-1)!.replyId))).status, 200);
+      const t = (await w.threadOf("u"))!;
+      assert.ok(t.answeredAt && t.lastOutAt, "내줄 때 답한 것으로");
+      assert.equal(outOf(await w.view("u")).at(-1)?.state, "done");
+      assert.ok((await server.listKakaoInbox(OWNER, w.deps)).find((item) => item.id === t.id)?.answeredAt);
+      await w.reply("u2", "네 해요");
+      await w.say("u2", "몇 시까지요?");
+      await w.say("u2", "", replyParam(w.sent.at(-1)!.replyId));
+      const t2 = (await w.threadOf("u2"))!;
+      assert.equal(outOf(await w.view("u2")).at(-1)?.state, "done");
+      assert.equal(t2.answeredAt, null, "보내기 시작 뒤 손님 새 말이 있으면 답한 것으로 적지 않는다");
+    }
+    // S4 — 갔는지 모름 뒤 카카오가 답을 그리러 옴 → 보냄 + 답함 · 31초 뒤 같은 글은 다시 안 부름
+    {
+      const w = await makeWorld(); await w.saveKey(); await w.say("u", "주차돼요?");
+      w.outcomes.push({ ok: false, code: "unknown" });
+      await rejects(() => w.reply("u", "네 돼요", "11111111-1111-4111-8111-111111111111"), "SEND_UNKNOWN");
+      w.clock.at += 2000;
+      assert.equal((await w.say("u", "", replyParam(w.sent[0].replyId))).status, 200);
+      const t = (await w.threadOf("u"))!;
+      assert.ok(t.answeredAt && t.lastOutAt, "보냄이 되면 대화도 답한 것으로");
+      w.clock.at += 31_000;
+      const again = await w.reply("u", "네 돼요", "22222222-2222-4222-8222-222222222222");
+      assert.equal(w.sent.length, 1, "이미 보낸 같은 글은 다시 부르지 않는다");
+      assert.equal(again.notSent, "repeat");
+    }
+    // S2 — 같은 글 두 번 누름(다른 누름 번호) · 보내는 중(자리 기한 안)도 · 손님 새 말 뒤에는 보낸다
+    {
+      const w = await makeWorld(); await w.saveKey(); await w.say("u", "주차돼요?");
+      const first = await w.reply("u", "네 돼요", "11111111-1111-4111-8111-111111111111");
+      assert.equal(first.notSent, undefined);
+      w.clock.at += 5000;
+      const second = await w.reply("u", "네 돼요", "22222222-2222-4222-8222-222222222222");
+      assert.equal(w.sent.length, 1); assert.equal(second.notSent, "repeat", "보내는 중인 같은 글");
+      await w.say("u", "", replyParam(w.sent[0].replyId));
+      w.clock.at += 10 * 60_000;
+      assert.equal((await w.reply("u", "네 돼요", "33333333-3333-4333-8333-333333333333")).notSent, "repeat", "보낸 같은 글은 30초 뒤에도");
+      assert.equal(w.sent.length, 1);
+      await w.say("u", "하나 더 물어요");
+      await w.reply("u", "네 돼요", "44444444-4444-4444-8444-444444444444");
+      assert.equal(w.sent.length, 2, "손님 새 말 뒤에는 같은 글도 보낸다");
+      assert.match(strip(read("components/kakao-thread.tsx")), /notSent === "repeat"[\s\S]{0,80}KAKAO_UI\.repeatNotSent/);
+    }
+    // S1 — 옛 키로 보내는 사이 새 키를 넣음 → 새 키는 틀림이 아니다
+    {
+      const w = await makeWorld(); await w.saveKey(); await w.say("u", "주차돼요?");
+      const KEY2 = "ffffffffffffffffffffffffffffffff";
+      w.outcomes.push({ ok: false, code: "key_invalid" });
+      w.hooks.onSend = async () => { await server.saveKakaoKey(PROJECT, OWNER, KEY2, ORIGIN, w.deps); };
+      await rejects(() => w.reply("u", "네 돼요"), "KEY_INVALID");
+      w.hooks.onSend = undefined;
+      assert.equal((await w.store.connectionBySite("site-1"))!.keyState, "ok", "새 키는 그대로");
+      await w.reply("u", "네 돼요 다시");
+      assert.equal(w.sent.length, 2); assert.equal(w.sent[1].key, KEY2);
+    }
+    // S6 — 확실히 안 간 답의 줄 지우기가 실패해도 그 줄은 대화에 남지 않고, 그 차례는 답한 것이 아니다
+    {
+      const w = await makeWorld({ wrap: (store) => ({ ...store, deleteSendingMessage: async () => { throw new Error("CS_KAKAO_STORE"); } }) });
+      await w.saveKey(); await consented(w, "u"); await w.say("u", "주차돼요?");
+      w.outcomes.push({ ok: false, code: "wallet" });
+      await rejects(() => w.reply("u", "네 돼요"), "WALLET");
+      w.clock.at += config.KAKAO_LIMITS.confirmMs + 1000;
+      const view = await w.view("u");
+      assert.equal(outOf(view).length, 0, "안 간 답은 남지 않는다");
+      assert.equal(view.reply.kind, "pending", "그 차례는 아직 답할 차례");
+    }
+    // 답 내주기(이벤트 블록 요청)에서 저장이 실패하면 200 이 아니다 — 엉뚱한 글이 사장님 답으로 나가지 않는다
+    {
+      const w = await makeWorld(); await w.saveKey(); await w.say("u", "주차돼요?");
+      await w.reply("u", "네 돼요");
+      const id = w.sent[0].replyId;
+      for (const broken of [{ messageById: async () => { throw new Error("CS_KAKAO_STORE"); } }, { connectionByToken: async () => { throw new Error("CS_KAKAO_STORE"); } }, { threadByUser: async () => { throw new Error("CS_KAKAO_STORE"); } }]) {
+        const result = await inbound.handleKakaoInbound(w.token, w.secret, w.skill("u", "", replyParam(id)), { ...w.inboundDeps, store: { ...w.store, ...broken } as KakaoStore });
+        assert.notEqual(result.status, 200, "답 내주기 실패는 200 이 아니다");
+        assert.equal(result.body, null);
+      }
+    }
+    // 401 · 403 은 몸과 상관없이 키 틀림
+    const input = { key: KEY, bot: BOT, user: "u_p", replyId: "11111111-1111-4111-8111-111111111111" };
+    for (const [status, body] of [[401, { msg: "unauthorized", code: -401 }], [403, { msg: "forbidden", code: -403 }], [403, { status: "FAIL", message: "x" }], [401, null]] as const)
+      assert.deepEqual(await sendModule.sendKakaoEvent(input, { fetch: (async () => new Response(body === null ? "" : JSON.stringify(body), { status })) as typeof fetch }), { ok: false, code: "key_invalid" }, `${status}`);
+  });
+
+  await rule("22) 초안 — AI 를 부르기 바로 앞에서 대화 줄을 다시 읽어, 그 사이 온 거절이면 AI 를 부르지 않는다", async () => {
+    let fired = false;
+    let refuse: (() => Promise<unknown>) | null = null;
+    const w = await makeWorld({ wrap: (store) => ({ ...store, updateDraft: async (row, patch, now) => { if (!fired && patch.draftStatus === "drafting" && refuse) { fired = true; await refuse(); } return store.updateDraft(row, patch, now); } }) });
+    refuse = () => w.refuse("u");
+    await consented(w, "u"); await w.say("u", "주차돼요?");
+    const state = await w.draft("u");
+    assert.ok(fired);
+    assert.equal(w.calls.length, 0, "읽은 뒤 · 부르기 전 거절 → AI 0번");
+    assert.equal(state.kind, "refused");
+    assert.equal((await w.threadOf("u"))!.draft, null);
+  });
+
+  await rule("23) 표 — 대화의 (site_id, connection_id) 겹친 외래키 · 순번 권한 거둠 · 지우기 함수는 보낸(done) 줄만 답 · 고른 때와 안내 판을 대화에 남김 · 보낸 줄 상태(failed) · taskId", async () => {
+    const sql = read("supabase/migrations/20261220090000_cs_kakao.sql").toLowerCase();
+    assert.match(sql, /constraint kakao_threads_site_connection_fkey foreign key \(site_id, connection_id\) references public\.kakao_connections\(site_id, id\) on delete cascade/);
+    assert.match(sql, /add constraint kakao_connections_site_id_id_key unique \(site_id, id\)/);
+    assert.match(sql, /revoke all on sequence public\.kakao_messages_seq_seq from public, anon, authenticated/);
+    assert.match(sql, /where dir = 'out' and state = 'done' and created_at < answered_before/);
+    for (const column of ["notice_version text", "choice_at timestamptz", "task_id text"]) assert.ok(sql.includes(column), column);
+    assert.match(sql, /state in \('done', 'sending', 'unknown', 'failed'\)/);
+    // 이미 돌린 데이터베이스(미리보기)에도 — 칸은 add column if not exists, 바뀐 제약은 지우고 다시
+    for (const column of ["notice_version", "choice_at", "task_id"]) assert.match(sql, new RegExp(`add column if not exists ${column}`));
+    assert.match(sql, /drop constraint if exists kakao_messages_values_check/);
+    // 안내 판 · 고른 때 — 쓰는 곳이 있다(안 쓰는 상수가 아니다)
+    const w = await makeWorld();
+    await w.say("u", "안녕하세요");
+    assert.equal((await w.threadOf("u"))!.noticeVersion, config.KAKAO_NOTICE_VERSION, "안내 판");
+    w.clock.at = NOW + 5000;
+    await w.consent("u");
+    assert.equal((await w.threadOf("u"))!.choiceAt, new Date(NOW + 5000).toISOString(), "동의한 때");
+    await w.refuse("u");
+    assert.ok((await w.threadOf("u"))!.choiceAt, "거절한 때");
+    const store = strip(read("lib/cs-kakao/store.ts"));
+    for (const column of ["notice_version", "choice_at", "task_id"]) assert.ok(store.includes(column), `저장이 ${column} 를 쓴다`);
+    assert.match(store, /KAKAO_NOTICE_VERSION/);
+  });
+
+  await rule("24) 단추 다시 — 고르기 전(안내 뒤) 손님이 단추 대신 글을 보내도 자동 답마다 두 단추(긴 안내 글은 다시 안 보냄)", async () => {
+    const w = await makeWorld();
+    const first = await w.say("u", "케이크 주문돼요?");
+    assert.equal(first.body?.template.quickReplies?.length, 2);
+    for (const text of ["2호요", "가격은요?"]) {
+      const said = await w.say("u", text);
+      assert.deepEqual(texts(said.body), [copy.KAKAO_CUSTOMER.received], "안내 글은 다시 안 보낸다");
+      assert.equal(said.body?.template.quickReplies?.length, 2, `'${text}' 답에도 단추`);
+    }
+    await w.consent("u");
+    assert.equal((await w.say("u", "주차돼요?")).body?.template.quickReplies, undefined, "고른 뒤에는 없다");
+  });
+
+  await rule("25) 화면 · 말 — 친구 아님에 사장님 할 일 한 줄 · 카카오 목록 실패는 카카오 문구 · 연결 4번 값 셋에 보이는 이름표 · 헤더 값 · 열쇠 든 주소는 가린 채 [보기] · [복사]", () => {
+    assert.equal(copy.KAKAO_UI.notFriendNext, "손님이 채널을 추가하고 다시 말을 보내면 여기서 보낼 수 있어요.");
+    const thread = strip(read("components/kakao-thread.tsx"));
+    assert.match(thread, /data-kakao-friend="no"[\s\S]{0,200}KAKAO_UI\.notFriendNext/);
+    const page = strip(read("app/plan/inquiries/page.tsx"));
+    assert.match(page, /kakaoError[\s\S]{0,120}KAKAO_UI\.listFailed/, "카카오 목록 실패는 카카오 문구");
+    assert.match(strip(read("app/plan/inquiries/use-inquiries.ts")), /kakaoError: data\.kakao === null/);
+    assert.ok(!/talkError: data\.talk === null \|\| data\.kakao === null/.test(read("app/plan/inquiries/use-inquiries.ts")), "톡톡 실패 줄에 카카오를 섞지 않는다");
+    const connect = strip(read("components/kakao-connect.tsx"));
+    assert.match(connect, /data-kakao-label=\{field\}/, "값마다 보이는 이름표");
+    for (const field of ["url", "headerValue"]) assert.match(connect, new RegExp(`row\\("${field}",[^)]*true\\)`), `${field} 는 가린 값`);
+    assert.match(connect, /data-secret-display=/);
+    assert.match(connect, /aria-pressed=\{shown\}/);
+    assert.match(connect, /type=\{shown \? "text" : "password"\}/);
   });
 
   console.log(failed ? `\n${failed}개 규칙 실패` : "\n카카오톡 채널 규칙 모두 통과");

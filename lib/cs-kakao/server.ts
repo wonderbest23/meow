@@ -6,6 +6,7 @@ import { defaultReplyStore, type ReplyStore } from "../cs-reply/store";
 import type { LandingSiteRecord } from "../landing/domain";
 import { getLandingForProject, listOwnerSiteRefs, type OwnerSiteRef } from "../landing/repository";
 import { KAKAO_EVENT_NAME, KAKAO_HEADER_NAME, KAKAO_LIMITS, csKakaoEnabled } from "./config";
+import { KAKAO_CUSTOMER, KAKAO_UI } from "./copy";
 import type { AiChoice, MessageDir, MessageState } from "./events";
 import { kakaoSecretHash, kakaoTokenHash } from "./inbound";
 import { sendKakaoEvent, type KakaoSendOutcome } from "./send";
@@ -18,8 +19,11 @@ import { defaultKakaoStore, type KakaoConnection, type KakaoMessage, type KakaoS
  *     화면 · 응답에는 받는 주소 · 헤더 이름과 값 · 이벤트 이름만(사장님이 챗봇 관리자센터에 붙여넣을 것) — 보내기 키는 다시 보여 주지 않는다.
  *   보내기: 사장님이 [카카오로 보내기]를 눌렀을 때만 Event API 로(lib/cs-kakao/send.ts). 채널 친구가 아닌 손님에게는 부르지 않는다(NOT_FRIEND — 카카오가 보내지 않는다).
  *     한 대화에 보내기는 하나씩(보내기 자리 — 겹친 요청은 SEND_BUSY) · 같은 누름(sendId)의 다시 시도는 다시 보내지 않는다.
- *     보내기 전에 '보내는 중'으로 먼저 적는다 — 이벤트 블록이 우리 스킬을 부르면 그 줄을 그대로 내주고(inbound.ts) '보냄'으로 바꾼다.
- *     보낸 뒤의 기록이 실패해도 던지지 않는다 — '보냈어요'(다시 누르면 손님에게 두 번 간다).
+ *     보내기 전에 '보내는 중'으로 먼저 적는다. 카카오의 SUCCESS 는 요청 접수일 뿐이라(문서) 그 뒤에도 '보내는 중'으로 두고 taskId 를 남긴다.
+ *     이벤트 블록이 우리 스킬을 불러 그 줄을 내줄 때(inbound.ts) '보냄'이 되고 대화도 답한 것으로 적힌다. 2분 넘게 그대로면 화면에 '갔는지 모름'.
+ *     이미 '보냄'이거나 아직 기다리는 '보내는 중'인 같은 글은 그 뒤 손님 새 말이 없으면 다시 부르지 않는다(notSent: "repeat").
+ *     키 틀림(FAIL appKey · HTTP 401 · 403)은 보낼 때 쓴 키가 지금 저장된 키와 같을 때만 표시한다(그 사이 사장님이 새 키를 넣었으면 덮지 않는다).
+ *     보낸 뒤의 기록이 실패해도 던지지 않는다(다시 누르면 손님에게 두 번 간다).
  *   한 '차례' = 사장님이 마지막으로 답한 뒤 손님이 보낸 말들. 새 말이 오면 새 차례로 다시 쓴다(옛 초안은 버린다).
  * 남의 홈페이지 · 대화는 404 와 같다. 손님 글 · 키 · 비밀 값은 기록(로그)에 남기지 않는다.
  */
@@ -58,6 +62,11 @@ export type KakaoThreadView = {
   messages: Array<{ id: string; dir: MessageDir; text: string; at: string; state: MessageState }>;
   reply: KakaoReplyState;
   key: KeyState;
+  /**
+   * 이번 누름은 보내지 않았다 — 'repeat': 같은 글이 이미 보냄이거나 아직 기다리는 보내는 중이고 그 뒤 손님 새 말이 없다(두 번 누름 막기 · 15원 두 번 막기).
+   * 화면은 '보냈어요'를 띄우지 않고 한 줄로 알린다(톡톡과 같다)
+   */
+  notSent?: "repeat";
 };
 
 export const iso = (now: number) => new Date(now).toISOString();
@@ -173,16 +182,23 @@ export async function listKakaoInbox(ownerHash: string, deps: KakaoDeps = {}): P
 /** 한 차례 — 사장님이 마지막으로 보낸 답 뒤에 손님이 보낸 말 · 그중 AI 에 갈 수 있는 말(동의 뒤에 온 글). 말의 순서로 자른다 */
 export function roundOf(messages: readonly KakaoMessage[]) {
   let start = 0;
-  messages.forEach((message, index) => { if (message.dir === "out") start = index + 1; });
+  // 안 간 답(failed)은 답이 아니다
+  messages.forEach((message, index) => { if (message.dir === "out" && message.state !== "failed") start = index + 1; });
   const pending = messages.slice(start).filter((message) => message.dir === "in");
   const eligible = pending.filter((message) => message.aiOk);
   return { pending, eligible, last: eligible.at(-1) ?? null };
 }
-/** 이번 차례에 동의 뒤에 온 손님 말이 있는가 — 있는데 AI 에 갈 글이 없으면 사진 · 파일처럼 글이 아닌 메시지만 온 것이다 */
-function pendingAfterConsent(messages: readonly KakaoMessage[], pending: readonly KakaoMessage[]): boolean {
+/**
+ * 이번 차례에 동의 뒤에 온 손님 말 — 있는데 AI 에 갈 글이 없으면 글이 아닌 메시지(사진 · 파일 · 주소뿐 · 빈 말)이거나,
+ * 받을 때 자르기 전 글 전체로 민감하다고 본 글이다(events.ts — 그 글은 이 표시가 아닌 손님 글 그대로 적혀 있다)
+ */
+const NOT_TEXT: readonly string[] = [KAKAO_UI.noText, KAKAO_UI.photo, KAKAO_CUSTOMER.consentSay];
+function afterConsentWhy(messages: readonly KakaoMessage[], pending: readonly KakaoMessage[]): "before_consent" | "no_message" | "sensitive" {
   let consent = -1;
   messages.forEach((message, index) => { if (message.dir === "consent") consent = index; });
-  return pending.some((message) => messages.indexOf(message) > consent);
+  const after = pending.filter((message) => messages.indexOf(message) > consent);
+  if (!after.length) return "before_consent";
+  return after.some((message) => !NOT_TEXT.includes(message.text)) ? "sensitive" : "no_message";
 }
 const attemptsLeft = (thread: KakaoThread) => Math.max(0, CS_REPLY_LIMITS.attemptsPerLead - thread.attempts);
 export const regenLeft = (thread: KakaoThread) => Math.min(Math.max(0, CS_REPLY_LIMITS.regenPerLead - thread.regenerations), attemptsLeft(thread));
@@ -193,7 +209,7 @@ export function kakaoReplyStateOf(thread: KakaoThread, messages: readonly KakaoM
   const round = roundOf(messages);
   if (!round.pending.length) return { kind: "none" };
   if (thread.aiChoice !== "consented") return { kind: "skipped", why: "no_consent" };
-  if (!round.last) return { kind: "skipped", why: pendingAfterConsent(messages, round.pending) ? "no_message" : "before_consent" };
+  if (!round.last) return { kind: "skipped", why: afterConsentWhy(messages, round.pending) };
   const current = thread.draftUpTo === round.last.id;
   if (current && thread.draftStatus === "skipped") return { kind: "skipped", why: thread.errorCode === "sensitive" ? "sensitive" : "no_message" };
   if (current && thread.draftStatus === "drafting" && thread.leaseUntil && Date.parse(thread.leaseUntil) > now) return { kind: "drafting" };
@@ -212,13 +228,14 @@ export async function ownedThread(projectId: string, ownerHash: string, threadId
   if (!thread || thread.connectionId !== connection.id) throw new Error("THREAD_NOT_FOUND");
   return { site, connection, thread };
 }
-/** 보내는 중으로 적힌 채 보내기 자리 시간이 지난 답 — 갔는지 모름으로 보인다 */
+/** 보내는 중으로 적힌 채 2분(카카오가 그리러 오기를 기다리는 시간)이 지난 답 — 갔는지 모름으로 보인다 */
 const shownState = (message: KakaoMessage, now: number): MessageState =>
-  message.state === "sending" && Date.parse(message.createdAt) + KAKAO_LIMITS.sendLeaseMs < now ? "unknown" : message.state;
+  message.state === "sending" && Date.parse(message.createdAt) + KAKAO_LIMITS.confirmMs < now ? "unknown" : message.state;
 function viewOf(site: LandingSiteRecord, connection: KakaoConnection, thread: KakaoThread, messages: readonly KakaoMessage[], reply: KakaoReplyState, now: number): KakaoThreadView {
   return {
     thread: { ...itemOf(thread, { projectId: site.projectId, planId: null, businessName: site.draft.businessName }), choice: thread.aiChoice, friend: thread.friend },
-    messages: messages.map((message) => ({ id: message.id, dir: message.dir, text: message.text, at: message.createdAt, state: shownState(message, now) })),
+    // 안 간 답(지우지 못한 줄)은 보이지 않는다
+    messages: messages.filter((message) => message.state !== "failed").map((message) => ({ id: message.id, dir: message.dir, text: message.text, at: message.createdAt, state: shownState(message, now) })),
     reply,
     key: connection.keyState,
   };
@@ -264,19 +281,21 @@ export async function sendKakaoReply(projectId: string, ownerHash: string, threa
     const same = input.sendId === undefined ? undefined : before.find((message) => message.sendId === input.sendId);
     if (same) {
       if (same.state === "unknown") throw new Error("SEND_UNKNOWN");
+      if (same.state === "failed") throw new Error("SEND_FAILED");
       return finish(before, started);
     }
-    // 번호 없는 두 번 누름 — 방금 나간 같은 글이고 그 뒤 손님 새 말이 없을 때만 막는다
-    const repeat = before.some((message, index) => message.dir === "out" && message.state === "done" && message.text === text
-      && Date.parse(message.createdAt) + KAKAO_LIMITS.sendLeaseMs >= started && !before.slice(index + 1).some((later) => later.dir === "in"));
-    if (repeat) return finish(before, started);
+    // 번호 없는 두 번 누름 · 다른 누름의 같은 글 — 이미 보냄이거나 아직 기다리는 보내는 중이고 그 뒤 손님 새 말이 없으면 다시 부르지 않는다(시간 창이 아니라 '이미 보냄'이 기준)
+    const repeat = before.some((message, index) => message.dir === "out" && message.text === text
+      && (message.state === "done" || (message.state === "sending" && Date.parse(message.createdAt) + KAKAO_LIMITS.confirmMs >= started))
+      && !before.slice(index + 1).some((later) => later.dir === "in"));
+    if (repeat) return { ...(await finish(before, started)), notSent: "repeat" };
     // 보내기 전에 먼저 적는다 — 이벤트 블록이 우리 스킬을 부를 때 이 줄을 내준다(적지 못하면 보내지 않는다)
     const pending = await r.store.addMessage(thread.id, { dir: "out", text, aiOk: false, state: "sending", sendId: input.sendId ?? null }, started);
     const outcome = await r.send({ key, bot: connection.botId, user: thread.user, replyId: pending.id });
     const now = r.now();
     if (!outcome.ok) {
       if (outcome.code === "unknown") {
-        // 갔는지 모름 — 아직 '보내는 중'일 때만 그렇게 바꾼다. 그 사이 카카오가 그 답을 그리러 왔으면(보냄) 보낸 것으로 끝낸다
+        // 갔는지 모름 — 아직 '보내는 중'일 때만 그렇게 바꾼다. 그 사이 카카오가 그 답을 그리러 왔으면(보냄 — 대화도 그때 답한 것으로 적혔다) 보낸 것으로 끝낸다
         const marked = await r.store.setMessageState(pending.id, thread.id, "unknown", ["sending"]).catch(() => true);
         const settled = marked ? null : await r.store.messageById(thread.id, pending.id).catch(() => null);
         if (settled?.state !== "done") {
@@ -284,18 +303,24 @@ export async function sendKakaoReply(projectId: string, ownerHash: string, threa
           throw new Error("SEND_UNKNOWN");
         }
       } else {
-        await r.store.deleteSendingMessage(pending.id, thread.id).catch(() => null);
-        if (outcome.code === "key_invalid") await r.store.updateConnection(connection.id, { keyState: "invalid" }, now);
+        // 확실히 안 감 — 보내는 중인 줄을 지운다. 지우지 못하면 '안 감'(failed)으로 — 화면 · 차례 · 보관에서 없는 것과 같다
+        const deleted = await r.store.deleteSendingMessage(pending.id, thread.id).then(() => true).catch(() => false);
+        if (!deleted) await r.store.setMessageState(pending.id, thread.id, "failed", ["sending"]).catch(() => false);
+        // 키 틀림 — 보낼 때 쓴 키가 지금 저장된 키와 같을 때만 '다시 넣기'로(그 사이 새 키를 넣었으면 덮지 않는다)
+        if (outcome.code === "key_invalid") {
+          const current = await r.store.connectionBySite(site.id).catch(() => null);
+          if (current && JSON.stringify(current.keySealed) === JSON.stringify(connection.keySealed)) await r.store.updateConnection(connection.id, { keyState: "invalid" }, now).catch(() => null);
+        }
         console.warn("[cs-kakao]", JSON.stringify({ event: "send_failed", code: outcome.code }));
         throw new Error(FAIL_CODE[outcome.code]);
       }
+    } else {
+      // 카카오가 접수했다 — '보내는 중' 그대로(우리 스킬이 그 답을 내줄 때 보냄 · 답함). 여기부터 기록이 실패해도 던지지 않는다(다시 누르면 손님에게 두 번 간다)
+      if (outcome.taskId) await r.store.setMessageTask(pending.id, thread.id, outcome.taskId).catch(() => null);
+      await r.store.patchOwner(thread.id, site.id, { sentAt: iso(now), sentEdited: input.edited }, now).catch(() => null);
     }
-    // 보냈다 — 여기부터 기록이 실패해도 던지지 않는다(다시 누르면 손님에게 두 번 간다)
-    await r.store.setMessageState(pending.id, thread.id, "done", ["sending", "unknown"]).catch(() => null);
-    const owner = { answeredAt: iso(now), lastOutAt: iso(now), sentAt: iso(now), sentEdited: input.edited };
-    const updated = await r.store.patchOwner(thread.id, site.id, owner, now).catch(() => null) ?? { ...thread, ...owner };
-    const listed = await r.store.listMessages(thread.id).catch(() => null) ?? [...before, pending];
-    const messages = listed.map((message) => (message.id === pending.id ? { ...message, state: "done" as const } : message));
+    const updated = await r.store.threadById(thread.id, site.id).catch(() => null) ?? thread;
+    const messages = await r.store.listMessages(thread.id).catch(() => null) ?? [...before, pending];
     const aiOn = await siteAiOn(site.id, r).catch(() => false);
     return viewOf(site, connection, updated, messages, kakaoReplyStateOf(updated, messages, now, aiOn), now);
   } finally {

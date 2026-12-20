@@ -20,7 +20,6 @@ export const KAKAO_MENU = {
   skillUrl: "URL",
   header: "헤더값 입력",
   fallback: "폴백 블록",
-  welcome: "웰컴 블록",
   skillData: "스킬데이터 사용",
   eventSetting: "이벤트 설정",
   wallet: "월렛",
@@ -49,8 +48,12 @@ export const KAKAO_CUSTOMER = {
   busy: "지금 메시지를 받지 못했어요. 잠시 후 다시 보내 주세요.",
   /** 채널 친구가 아닌 손님 — 사장님 답(Event API)은 채널을 추가한 손님에게만 간다 */
   addChannel: "카카오톡으로 답을 받으시려면 이 채널을 추가해 주세요.",
-  consentAck: "고마워요. 궁금한 점을 보내 주시면 사장님이 확인하고 답해 드릴게요.",
+  consentAck: "고마워요. 궁금한 점을 보내 주시면 사장님이 확인하고 답해 드릴게요. 언제든 'AI 빼고'라고 보내 주시면 AI 없이 답해 드려요.",
   refusedAck: "알겠어요. AI 없이 사장님이 직접 답해 드릴게요.",
+  /** 글도 사진도 없는 요청(손님이 채팅방에 들어오기만 함 등) — 받은 말이 없으니 '받았어요'라고 하지 않는다 */
+  ask: "궁금한 점을 보내 주시면 사장님이 확인하고 답해 드릴게요.",
+  /** 챗봇 관리자센터의 봇 테스트 요청 — 손님 대화를 만들지 않고 이 한 줄 */
+  builderTest: "오늘창업과 연결됐어요.",
 } as const;
 
 /** 사장님 화면 — 손님 문의 목록 · 카카오 대화 */
@@ -72,6 +75,9 @@ export const KAKAO_UI = {
   send: "카카오로 보내기",
   sending: "보내는 중이에요",
   sent: "카카오로 보냈어요.",
+  /** 카카오가 접수했고 손님 채팅방에 닿기를 기다림(이벤트 블록이 우리 스킬을 부르면 '보냄') */
+  accepted: "카카오에 보냈어요. 손님 채팅방에 닿으면 표시가 사라져요.",
+  repeatNotSent: "방금 같은 글을 보냈어요. 다시 보내지 않았어요.",
   cost: "보내기 한 번에 15원(부가세 별도)이 가게 월렛에서 나가요.",
   noConsent: "손님이 AI 초안에 동의하지 않아 AI 초안을 쓰지 않았어요. 직접 답해 주세요.",
   beforeConsent: "동의 전에 온 메시지예요. 직접 답해 주세요.",
@@ -80,6 +86,8 @@ export const KAKAO_UI = {
   stale: "새 메시지가 왔어요. 초안을 다시 쓸게요.",
   keyInvalid: "보내기 키가 맞지 않아요. 홈페이지 편집의 '카카오톡 채널'에서 키를 다시 넣어 주세요.",
   keyMissing: "보내기 키를 아직 넣지 않았어요. 홈페이지 편집의 '카카오톡 채널'에서 넣어 주세요.",
+  /** 친구 아님 화면의 사장님 할 일 한 줄 */
+  notFriendNext: "손님이 채널을 추가하고 다시 말을 보내면 여기서 보낼 수 있어요.",
   notFriend: "채널을 추가하지 않은 손님이라 카카오로 보낼 수 없어요. 손님이 남긴 연락처로 문자 · 전화를 하거나, 손님이 상담 연결을 누르면 채널 관리자센터 1:1 채팅에서 답해 주세요.",
   wallet: "카카오 월렛 잔액이 없거나 봇에 연결되지 않았어요. 챗봇 관리자센터에서 월렛을 충전 · 연결해 주세요.",
   setup: "카카오 쪽 설정이 맞지 않아요. 홈페이지 편집의 '카카오톡 채널' 단계를 다시 확인해 주세요.",
@@ -108,7 +116,7 @@ export const KAKAO_CONNECT = {
   step2: "{developers}에서 앱을 만들어 같은 사업자로 {bizApp}으로 바꾸고, '{kakaoLogin}'을 켠 뒤 추가 기능 '{channelLink}'으로 채널을 이어 주세요.",
   step3: "{chatbot}에서 봇을 만들고 한 번 {deploy}한 뒤 운영 채널을 연결해 주세요.",
   step4: "'{skill}'을 하나 만들어 아래 주소를 '{skillUrl}' 칸에, 아래 이름과 값을 '{header}'에 넣어 주세요.",
-  step5: "{fallback} · {welcome}의 봇 응답을 '{skillData}'으로 바꾸고 그 스킬을 골라 주세요.",
+  step5: "{fallback}의 봇 응답을 '{skillData}'으로 바꾸고 그 스킬을 골라 주세요.",
   step6: "블록을 하나 더 만들어 '{eventSetting}'에 아래 이벤트 이름을 넣고, 봇 응답을 같은 스킬의 '{skillData}'으로 한 뒤 {deploy}해 주세요.",
   step7: "{wallet}을 만들어 충전(1,000원부터)하고 봇에 연결해 주세요. 답 한 번에 15원(부가세 별도)이에요.",
   step8: "{developers} 앱의 '{appKeys}'에서 '{restKey}'를 복사해 아래에 붙여넣어 주세요.",
@@ -119,6 +127,8 @@ export const KAKAO_CONNECT = {
   eventLabel: "이벤트 이름",
   copy: "복사",
   copied: "복사했어요.",
+  showValue: "값 보기",
+  hideValue: "값 가리기",
   keyLabel: "보내기 키",
   keyPlaceholder: "영문 · 숫자로 된 키",
   showKey: "키 보기",
