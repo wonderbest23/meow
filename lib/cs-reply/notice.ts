@@ -29,10 +29,20 @@ export async function recordInquiryNotice(siteId: string, leadId: string, choice
   const store = deps.store ?? defaultReplyStore();
   const site = await store.readSite(siteId);
   if (!site?.enabled) return "skipped";
+  const now = deps.now ?? Date.now();
   await store.insertReply({
     leadId, siteId, noticeVersion: choice.version,
     aiChoice: choice.refused ? "refused" : CS_REPLY_BASIS === "consent" ? "consent" : "notice",
     status: choice.refused ? "refused" : "pending",
-  }, deps.now ?? Date.now());
+  }, now);
+  // 같은 문의를 곧바로 다시 보내며(겹친 문의 — 문의 접수 길의 duplicateOf) '쓰지 않기'를 고르면 먼저 적힌 기록을 거부로 바꾼다.
+  // 거부 쪽으로만 바꾼다(거부 뒤 '쓰기'는 풀지 않는다) · 쓴 초안도 지운다 · 쓰는 중인 초안은 rev 가 바뀌어 저장되지 않는다(lib/cs-reply/server.ts)
+  if (choice.refused) {
+    for (let tries = 0; tries < 3; tries++) {
+      const row = await store.readReply(leadId, siteId);
+      if (!row || (row.aiChoice === "refused" && row.status === "refused" && row.draft === null)) break;
+      if (await store.update(row, { aiChoice: "refused", status: "refused", draft: null, need: "none", reasons: [], unknown: [], leaseUntil: null }, now)) break;
+    }
+  }
   return "recorded";
 }

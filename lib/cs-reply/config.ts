@@ -17,7 +17,9 @@ export function csReplyEnabled(env: Env = process.env): boolean {
 /*
  * 모델 — 사장님 이름으로 손님에게 나가는 글이라 말투 · 실수 없음이 값보다 앞선다.
  *   2026-12-20 실제 문의 19건 블라인드 대조(누가 쓴 글인지 모르는 판정): Sonnet 14승 · Haiku 3승 · 비김 2, 그대로 보내면 곤란한 초안 4개가 모두 Haiku
- *   ('가게 정보에 없어서' 두 번 · 위생 불만에 '환불은 약속드리기 어려워서' · 완결된 답 끝의 빈 '다시 연락드릴게요'). 값은 초안 하나 약 10~20원(Haiku 약 0.5원).
+ *   ('가게 정보에 없어서' 두 번 · 위생 불만에 '환불은 약속드리기 어려워서' · 완결된 답 끝의 빈 '다시 연락드릴게요'). 값은 보통 초안 하나 약 10~20원(Haiku 약 0.5원).
+ *   최악의 값: 출력 상한 900 + 생각 여유 4,096 토큰(lib/llm/complete.ts THINKING_HEADROOM.medium)과 근거 6,000자를 다 쓰면 한 번에 약 100원 —
+ *   하루 전체 상한 1,000건이라 최악 하루 약 10만 원. 한 문의에 부르는 횟수는 attemptsPerLead 로 막는다.
  * 다른 회사(OpenAI)로 넘기지 않는다(처리방침의 받는 곳은 Anthropic 하나).
  */
 export const CS_REPLY_MODEL = "claude-sonnet-5-5";
@@ -41,6 +43,8 @@ export const CS_REPLY_LIMITS = {
   allPerDay: 1000,
   /** 한 문의를 다시 쓰는 횟수 */
   regenPerLead: 3,
+  /** 한 문의에 AI 를 부르는 모든 횟수 — 첫 초안 1 + 다시 쓰기 3 + 쓰다 끊긴 것(탭 닫힘 · 저장 실패) 여유 2. 다 쓰면 '실패'로 두고 더 부르지 않는다 */
+  attemptsPerLead: 6,
   /** 한 홈페이지가 하루에 다시 쓰는 횟수 */
   regenSitePerDay: 20,
   /** 근거(홈페이지 내용) 글자 수 */

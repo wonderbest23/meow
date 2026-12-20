@@ -52,13 +52,19 @@ export async function POST(
     const now = Date.now();
     for (const [key, entry] of recentLeads) if (now - entry.at > DUPLICATE_WINDOW_MS) recentLeads.delete(key);
     const key = leadKey(published.site.id, body);
+    // 겹친 문의 — 같은 번호를 돌려주고 이번에 고른 AI 답 초안 안내 선택도 적는다.
+    // 다시 보내며 'AI 초안 쓰지 않기'를 고르면 그 문의는 거부로 바뀐다(거부 쪽으로만 — lib/cs-reply/notice.ts). 실패해도 접수 답은 그대로
+    const duplicateOf = async (leadId: string) => {
+      await recordInquiryNotice(published.site.id, leadId, body.aiReply).catch(() => console.warn("[cs-reply] notice record skipped"));
+      return NextResponse.json({ ok: true, leadId, duplicate: true }, { status: 200 });
+    };
     const inFlight = recentLeads.get(key);
     if (inFlight) {
       const leadId = await inFlight.leadId.catch(() => null);
-      if (leadId) return NextResponse.json({ ok: true, leadId, duplicate: true }, { status: 200 });
+      if (leadId) return duplicateOf(leadId);
     }
     const existing = await findRecentDuplicateLead(published.site.id, body, DUPLICATE_WINDOW_MS).catch(() => null);
-    if (existing) return NextResponse.json({ ok: true, leadId: existing, duplicate: true }, { status: 200 });
+    if (existing) return duplicateOf(existing);
     const creating = createLandingLead(published.site.id, {
       name: body.name,
       email: body.email,

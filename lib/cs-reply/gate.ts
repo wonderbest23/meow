@@ -1,6 +1,6 @@
 import { CS_REPLY_LIMITS } from "./config";
 import { GATE_REASONS, MODEL_REASONS, type ReplyReason } from "./copy";
-import { MASK_TAGS, contactKey, contactTokens, normalizeText } from "./mask";
+import { MASK_TAGS, contactKeys, contactTokens, normalizeText } from "./mask";
 
 /*
  * 초안 검사 — AI 가 쓴 글을 사장님에게 보이기 전에 코드가 본다. 사장님이 읽고 보내지만, 바쁜 사장님이 그대로 누를 수 있다고 보고 막는다.
@@ -89,8 +89,9 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   if (!draft) return { ok: false, code: "empty" };
   if (!/[가-힣]/.test(draft)) return { ok: false, code: "not_korean" };
   if (MASK_TAGS.some((tag) => draft.includes(tag))) return { ok: false, code: "masked_tag" };
-  const factKeys = new Set(contactTokens(context.facts).map(contactKey));
-  if (contactTokens(draft).some((token) => !factKeys.has(contactKey(token)))) return { ok: false, code: "contact" };
+  // 근거에 없는 연락처(번호 · 주소 · 메일 · 아이디)는 한 글자도 내보내지 않는다 — 종류별 열쇠로 견준다(주소 속 숫자가 가게 번호와 같아도 주소는 주소)
+  const factKeys = new Set(contactKeys(context.facts));
+  if (contactKeys(draft).some((key) => !factKeys.has(key))) return { ok: false, code: "contact" };
   draft = cutToLimit(draft, CS_REPLY_LIMITS.draftChars);
   if (draft.length < 10) return { ok: false, code: "shape" };
 
@@ -119,7 +120,7 @@ export function gateDraft(raw: unknown, context: { facts: string; inquiry: strin
   return { ok: true, draft, need, reasons: ordered, unknown };
 }
 
-/** completeJson 의 모양 검사 — 모양이 틀리면 한 번 더 받는다 */
+/** completeJson 의 모양 검사 — 모양이 틀리면 실패로 본다(다시 부르지 않는다 — allowFallback:false) */
 export function replyShapeOk(value: unknown): boolean {
   const item = value as { draft?: unknown; need?: unknown; reasons?: unknown; unknown?: unknown } | null;
   return Boolean(item && typeof item.draft === "string" && (item.need === "none" || item.need === "owner") && Array.isArray(item.reasons) && Array.isArray(item.unknown));
