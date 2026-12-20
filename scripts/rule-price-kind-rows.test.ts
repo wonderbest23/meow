@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
  * 칸(실제 AI · 네트워크 0): 1) 표의 종류 있는 서비스 × 물은 종류 × 다른 종류 × (이름에 표시 말 · 가격에 표시 말 · 다른 종류 출처 사이트) → 카드 없음 · 끝줄 zero
  *   2) 같은 칸의 제 종류 줄(검색에 나온 아무 사이트)은 카드에 남는다 — 지나치게 빼지 않는다 · 종류를 안 물음 / 둘 다 물음은 그대로
  *   3) 코드가 읽은 줄의 kind 문(kindRows)  4) 9차 11 그대로  5) 표의 약어 모두 — 카드 줄 글에 영문 약어가 남지 않고 쉬운 말
- *   6) 섞인 줄(물은 종류 값 + 다른 종류 값 · 괄호 표시)은 빠지지 않고 물은 종류의 값 마디만 남는다(2026-12-20 '소호 오피스' 0곳)  7) 뺀 줄 수는 dropped.kind_mismatch
+ *   6) 섞인 줄(물은 종류 값 + 다른 종류 값)은 빠지지 않고 물은 종류의 값 마디만 남는다(2026-12-20 '소호 오피스' 0곳) · 값 뒤 괄호의 다른 종류 표시는 그 값의 종류(줄째 빠짐)  7) 뺀 줄 수는 dropped.kind_mismatch
  */
 let failed = 0;
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -130,12 +130,14 @@ async function main() {
       const mine = asked.names[0]!;
       const shapes = [
         { why: "가격 글에 두 종류 값", name: "가나 센터", price: `${mine} 월 450,000원부터 · ${marker} 월 50,000원`, want: "450,000원" },
-        { why: "물은 종류 값 뒤 괄호", name: "가나 센터", price: `월 300,000원 (${marker} 가능)`, want: "300,000원" },
+        // 기대 바꿈(2026-12-20 PR #961 대조): 값 바로 뒤 괄호의 표시 말은 그 값의 종류다 — '월 300,000원 (1인실)'의 값은 1인실 값이라 비상주 카드에 남지 않는다(값마다 종류를 묶음 · scripts/rule-price-kind-values.test.ts)
+        { why: "값 뒤 괄호의 다른 종류 표시 — 그 값은 다른 종류(줄째 빠짐)", name: "가나 센터", price: `월 300,000원 (${marker} 가능)`, want: "" },
         { why: "이름은 물은 종류 · 가격 글에 다른 종류 마디", name: `가나 ${mine}`, price: `월 280,000원, ${marker} 월 50,000원`, want: "280,000원" },
       ];
       for (const shape of shapes) {
         const { compare } = await turn(mine, `서울 마포구 ${mine} 월 얼마인지 가격 찾아 주세요`, [{ name: shape.name, price: shape.price, url: "https://gana-mixed.example.kr/p" }], "서울 마포구");
         const label = `${row.id}/${asked.label} ← ${other.label} '${marker}' · ${shape.why}`;
+        if (!shape.want) { assert.equal(compare, null, `${label}: 다른 종류에 묶인 값이 카드에 — ${JSON.stringify(compare?.items)}`); cells++; continue; }
         assert.equal(compare?.items.length, 1, `${label}: 물은 종류의 값이 든 줄이 빠졌어요`);
         const sub = compare!.items[0]!.sub;
         assert.ok(sub.includes(shape.want), `${label}: 물은 종류 값이 없어요 — '${sub}'`);

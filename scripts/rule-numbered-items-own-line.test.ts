@@ -12,10 +12,11 @@ import type { TalkToolContext } from "../lib/talk/tools";
  * 2026-12-10 점검 11차 2: "…하시는군요. 1. 어디에서 팔 생각이세요? (…) 2. 가방은 …" — 첫 질문이 되짚기 문장 뒤에 붙어 한 덩어리 말풍선이 됐고, 가벼운 질문 모양도 안 잡혔다.
  * 칸(실제 AI 0): 11차 2 글 그대로 · 붙은 자리(문장 끝 . ? ! : ) × 번호 수(2 · 3) · 부정 칸
  *
- * 규칙 2(2026-12-20 월 돌아보기 답 '3. 한 번에 큰 매출이 생겨요.' — 항목 첫 문장이 빠지고 조각이 남았다): 손님 글에서 문장을 덜 때 목록 줄(번호 · 글머리표)은 한 덩어리다.
- *   그 줄은 통째로 덜거나 그대로 두고 조각을 남기지 않는다 · 번호나 표시만 남기지 않는다 · 번호 줄을 덜면 뒤 번호를 당겨 번호가 비지 않는다 · 문장 나누기와 목록 꼴은 한 곳(lib/talk/sentences.ts).
+ * 규칙 2(2026-12-20 월 돌아보기 답 '3. 한 번에 큰 매출이 생겨요.' — 항목 첫 문장이 빠지고 조각이 남았다): 손님 글에서 문장을 덜 때 목록 항목은 머리 문장(첫 문장)이 기준이다.
+ *   머리가 빠지면 항목째 덜고(조각을 남기지 않는다), 머리가 남으면 걸린 문장만 덜고 항목은 남는다 · 번호나 표시만 남기지 않는다 · 번호 줄을 덜면 뒤 번호를 당겨 번호가 비지 않는다 · 문장 나누기와 목록 꼴은 한 곳(lib/talk/sentences.ts).
  *   5) 거름 × 목록 표시(1. · 1) · - · • · 들여쓴 -) × 모양(제 줄 · 이름: 부제: 설명 · 한 줄에 붙은 목록) × 걸리는 문장 자리(항목 첫 · 가운데 · 끝 · 항목 전부 · 목록 앞 글) × 항목 수(2 · 3 · 5)
- *      — 성질로 본다(손으로 적은 기대값 없음): ① 남은 목록 줄 본문 = 들어간 항목 본문(안의 사정 거름만 표의 사실 한 줄) ② 표시만 남은 줄 없음 ③ 번호는 1부터 빈 데 없이
+ *      — 성질로 본다(손으로 적은 기대값 없음): ① 남은 목록 줄 본문 = 들어간 항목 본문에서 걸린 문장만 뺀 것(머리가 걸리면 항목째 · 안의 사정 거름은 표의 사실 한 줄로) ①' 머리가 남은 항목은 남는다 ② 표시만 남은 줄 없음 ③ 번호는 1부터 빈 데 없이
+ *      (기대 바꿈 2026-12-20 PR #961 대조: 옛 ① '걸리면 항목째'는 머리가 멀쩡한 항목의 서류 이름 · 금액까지 지웠다 — 머리 기준으로 좁힘, 조각 · 빈 번호 검사는 그대로)
  *        ④ 목록 아닌 줄은 들어간 문장만 ⑤ 두 번 돌려도 같다 ⑥ 걸리는 문장이 없으면 같은 글
  *   6) 끝에서 끝까지 — 가짜 AI 엔진 확정 답과 말풍선(talkBubbles)도 ①~③
  *   7) 빠짐없음 — lib/talk · lib/integrations/sign-follow.ts · lib/facts 에 문장 끝 나누기 · 목록 꼴 정규식은 lib/talk/sentences.ts 한 곳에만
@@ -92,17 +93,26 @@ async function main() {
   /** 목록 글 하나 — items: 항목 본문(들어간 그대로) */
   const build = (filter: Filter, marker: string, shape: (typeof SHAPES)[number], spot: (typeof SPOTS)[number] | null, count: number) => {
     const hitAt = Math.min(1, count - 1);
+    const kept: string[] = [], heads: (string | null)[] = [];
     const items = Array.from({ length: count }, (_, k) => {
       const base = [`항목 ${k + 1} 가게 일을 정리해요.`, `손님이 ${k + 2}명 늘었어요.`, `매출이 올라요.`];
+      const title = shape === "titled" ? `이름 ${k + 1}: 부제 ${k + 1}: ` : "";
       if (spot && spot !== "before" && k === hitAt) {
         if (spot === "first") base.unshift(filter.hit); else if (spot === "middle") base.splice(1, 0, filter.hit); else if (spot === "last") base.push(filter.hit); else base.splice(0, base.length, filter.hit);
-      }
-      return shape === "titled" ? `이름 ${k + 1}: 부제 ${k + 1}: ${base.join(" ")}` : base.join(" ");
+        // 머리가 남는 칸은 걸린 문장만 빠진(또는 사실 한 줄로 바뀐) 본문, 머리가 걸린 칸은 사실 한 줄뿐(안의 사정 거름) 또는 항목째 빠짐
+        const at = base.indexOf(filter.hit);
+        if (at > 0) {
+          kept.push(`${title}${base.filter((one) => one !== filter.hit).join(" ")}`);
+          for (const fact of filter.facts ?? []) kept.push(`${title}${base.map((one) => (one === filter.hit ? fact : one)).join(" ")}`);
+          heads.push(`${title}${base[0]}`);
+        } else heads.push(null);
+      } else heads.push(`${title}${base[0]}`);
+      return `${title}${base.join(" ")}`;
     });
     const lead = [filter.lead ?? "", "이번 달을 돌아보면 이래요.", spot === "before" ? filter.hit : ""].filter(Boolean).join(" ");
     const lines = items.map((item, k) => `${markerOf(marker, k + 1)}${item}`);
     const text = shape === "inline" ? `${lead} ${lines.join(" ")}\n\n다음 달도 같이 봐요.` : `${lead}\n${lines.join("\n")}\n\n다음 달도 같이 봐요.`;
-    return { text, items };
+    return { text, items, kept, heads };
   };
   const sentencesIn = (text: string) => text.split("\n").flatMap((line) => line.replace(MARK, "").trim().split(/(?<=[^\d\s][.!?])\s+/)).map((one) => one.trim()).filter(Boolean);
   /** ①~④ — 성질만 본다 */
@@ -123,7 +133,7 @@ async function main() {
     numbers.forEach((n, k) => assert.equal(n, k + 1, `${label}: 번호가 비었어요(${numbers.join(", ")}) — ${JSON.stringify(out)}`));
   };
 
-  await rule("5) 거름 × 목록 표시 × 모양 × 걸리는 자리 × 항목 수 — 목록 줄은 통째로(조각 · 표시만 · 빈 번호 없음) · 두 번 해도 같다 · 안 걸리면 같은 글", async () => {
+  await rule("5) 거름 × 목록 표시 × 모양 × 걸리는 자리 × 항목 수 — 머리가 남으면 항목도 · 머리가 빠지면 항목째(조각 · 표시만 · 빈 번호 없음) · 두 번 해도 같다 · 안 걸리면 같은 글", async () => {
     let cells = 0;
     for (const filter of FILTERS) {
       const probe = `${filter.lead ?? ""} 앞 글이에요. ${filter.hit}`.trim();
@@ -133,10 +143,16 @@ async function main() {
         const clean = build(filter, marker, shape, null, count);
         if (shape === "own") assert.equal(filter.run(clean.text), clean.text, `${filter.name} · ${JSON.stringify(marker)} · 걸리는 문장 없음: 같은 글이어야 해요`);
         for (const spot of SPOTS) {
-          const { text, items } = build(filter, marker, shape, spot, count);
+          const { text, items, kept, heads } = build(filter, marker, shape, spot, count);
           const label = `${filter.name} · ${JSON.stringify(marker)} · ${shape} · ${spot} · ${count}개`;
           const out = filter.run(text);
-          listShape(label, text, out, items, filter.facts ?? []);
+          // 목록 줄을 건드리지 않는 거름은 들어간 항목 그대로, 나머지는 걸린 항목이 걸린 문장만 빠진 본문(머리가 걸리면 사실 한 줄 또는 항목째)
+          listShape(label, text, out, filter.skipsLists ? items : [...items.filter((_item, k) => !(spot && spot !== "before" && k === Math.min(1, count - 1))), ...kept], filter.facts ?? []);
+          // ①' 머리가 남은 항목은 남는다 — 이름: 부제: 항목은 이름 줄 · 설명 줄로 나뉠 수 있어 머리의 앞부분(이름)으로 찾는다
+          if (!filter.skipsLists) for (const head of heads) if (head) {
+            const name = head.split(": ").length >= 3 ? head.slice(0, head.lastIndexOf(": ")) : head;
+            assert.ok(out.split("\n").some((line) => MARK.test(line) && line.replace(MARK, "").startsWith(name)), `${label}: 머리가 남은 항목 '${name}'이 빠졌어요 — ${JSON.stringify(out)}`);
+          }
           if (!filter.skipsLists) assert.ok(!out.includes(filter.hit), `${label}: 걸린 문장이 남았어요 — ${JSON.stringify(out)}`);
           assert.equal(filter.run(out), out, `${label}: 두 번 돌리면 달라져요`);
           cells++;

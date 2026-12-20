@@ -189,6 +189,8 @@ async function main() {
     }
     // 지침의 값 문장은 표에서 만든 한 문장 그대로
     assert.ok(free.includes(paid.paidOffersLine()), "GENERAL_FREE 의 값 문장 = 표에서 만든 문장(paidOffersLine)");
+    // 안전 약속 문장은 글자 그대로 — 표 문장(paidOffersLine)과 함께 바뀌어도 지침에서 빠지지 않게(2026-12-20 PR #961 대조)
+    assert.match(free, /(?:^|\s)Never quote a price from memory\.(?:\s|$)/, "GENERAL_FREE 에 'Never quote a price from memory.'가 그대로 있다");
   });
 
   await rule("⑨ 무료인 일(표 paid:false) × 그 도구 — 설명 · 언제 · 결과 메모에 결제 · 유료 말이 없다", async () => {

@@ -3,8 +3,9 @@
  * 2026-12-20 월 돌아보기 답: 셋째 항목 '단체 주문은 …로 정리돼요. 한 번에 큰 매출이 생겨요.'에서 거름이 첫 문장을 빼자 '3. 한 번에 큰 매출이 생겨요.'라는 조각이 남았다.
  *   거름마다 같은 문장 나누기를 따로 복사해 썼고, 그 나누기는 번호 '3.' 뒤에서도 끊어 번호를 한 '문장'으로 떼어 냈다(항목 문장이 다 빠지면 '3.'만 홀로,
  *   글머리표 '- '는 첫 문장에 붙어 함께 사라지고, 항목 한 줄이 빠지면 번호가 비었다). 목록 꼴도 세 곳에 서로 다르게 있었다.
- * 규칙: 문장을 덜 때 목록 줄(번호 · 글머리표)은 한 덩어리 — 통째로 덜거나 그대로 두고 조각 · 표시만 남은 줄을 남기지 않는다. 번호 줄을 덜면 같은 목록의 뒤 번호를 당긴다.
- *   문장 나누기 · 목록 꼴은 이 파일에만 둔다. 규칙 시험: scripts/rule-numbered-items-own-line.test.ts 5 · 6 · 7
+ * 규칙: 문장을 덜 때 목록 항목(번호 · 글머리표 줄, 한 줄에 붙은 번호 항목)은 머리 문장이 기준 — 머리가 빠지면 항목째 덜고, 머리가 남으면 걸린 문장만 던다(2026-12-20 PR #961 대조:
+ *   항목째 덜면 멀쩡한 서류 이름 · '한도는 7천만 원'까지 사라졌다). 조각 · 표시만 남은 줄을 남기지 않는다. 번호 항목을 덜면 같은 목록의 뒤 번호를 당긴다.
+ *   문장 나누기 · 목록 꼴은 이 파일에만 둔다. 규칙 시험: scripts/rule-list-item-head-kept.test.ts · scripts/rule-numbered-items-own-line.test.ts 5 · 6 · 7
  */
 
 /** 목록 표시 꼴(정규식 조각) — 번호(1. · 1)) · 글머리표(- · * · • · ·) */
@@ -26,23 +27,51 @@ export const listBody = (line: string): string => line.replace(LIST_MARK, "").tr
  */
 export const INLINE_ITEM = /(?:(?<=^|\n)[ \t]*|(?<=[^\d\s,.][.!?。:)）])[ \t]+)(\d{1,2})\.(?=[ \t]+\S)/g;
 
-/** 문장 끝 — . ! ? 。 뒤 빈칸. 숫자 뒤 마침표(목록 번호 '3.' · 소수 · 날짜 '2026. 12.')는 끝이 아니다 */
-const SENTENCE_BREAK = /(?<=[^\d\s][.!?。])\s+/;
+/**
+ * 문장 끝 — . ! ? 。 뒤 빈칸. 숫자 뒤 마침표는 끝이 아닐 때가 있다: 홀로 선 한두 자리 번호('3. ' — 한 줄에 붙은 목록 번호 · 날짜 끝 '20. ')와 뒤에 수가 오는 날짜('2026. 12.').
+ *   그 밖의 숫자 뒤 마침표('번호는 1588-0001. 다음 …' · '자본금은 5000. 위치는 …')는 문장 끝이다(2026-12-20 PR #961 대조 — 끊지 않으면 앞 문장이 뒤 문장의 거름에 같이 빠졌다).
+ */
+const SENTENCE_BREAK = /(?:(?<=[^\d\s][.!?。])|(?<=\d[.!?。])(?<!(?:^|\s)\d{1,2}\.)(?=\s+[^\s\d]))\s+/;
 /** 글을 문장으로 — 앞뒤 빈칸을 뺀 문장들(빈 것은 뺀다) */
 export const sentencesOf = (text: string): string[] => text.trim().split(SENTENCE_BREAK).map((sentence) => sentence.trim()).filter(Boolean);
 
+/** 한 줄에 붙은 번호 항목의 머리 문장('1. 영업신고증은 …') — [1] 번호 [2] 번호와 뒤 빈칸 */
+const INLINE_HEAD = /^((\d{1,2})\.[ \t]+)(?=\S)/;
+/** 한 줄의 문장들 중 한 줄에 붙은 번호 항목의 머리 자리 — 1부터 1씩 이어지는 번호가 둘 이상일 때만(lib/talk/list-items.ts numberedItemsOnOwnLines 와 같은 기준) */
+function inlineHeads(sentences: readonly string[]): number[] {
+  const heads: number[] = [];
+  sentences.forEach((sentence, index) => { const head = INLINE_HEAD.exec(sentence); if (head && Number(head[2]) === heads.length + 1) heads.push(index); });
+  return heads.length >= 2 ? heads : [];
+}
+
 type LineInfo = { /** 목록 줄인가 */ list: boolean; /** 줄 그대로 */ line: string };
+type ItemMode = "drop" | "replace" | "move";
 /**
- * 문장 고치기 · 덜기 — 한 곳. edit 는 한 줄의 문장들(목록 줄이면 표시를 뗀 본문의 문장들)을 받아 같은 길이의 배열을 돌려준다: 그대로 · 고친 문장 · ""(뺀다).
- *   보통 줄: 남은 문장을 빈칸으로 잇고 앞 들여쓰기는 그대로, 다 빠지면 줄째 뺀다.
- *   목록 줄(항목 하나가 한 덩어리): 한 문장이라도 빠지면 줄째 뺀다(조각 · 표시만 남기지 않는다). 빠진 것 없이 고치기만 했으면 표시는 그대로 두고 본문만 고친다.
- *     items: "replace" — 걸린 항목을 고친 문장(표의 사실 한 줄 등)만으로 바꾸고 표시 · 번호는 지킨다(고친 문장이 없으면 줄째 뺀다).
- *     items: "move" — 문장을 덜지 않고 다른 자리로 옮기는 거름(같은 말풍선의 출처 문장 합치기)만: 항목의 남은 문장은 표시와 함께 두고, 다 옮겨져 비면 줄째 뺀다.
- *   번호 줄을 빼면 같은 목록(같은 들여쓰기 · 같은 부호 · 1씩 이어지던 번호)의 남은 줄 번호를 처음 번호부터 다시 잇는다.
- *   바뀐 것이 없으면 같은 글. 바뀌었으면 빈 줄 셋 이상은 둘로, 앞뒤 빈칸은 뺀다.
+ * 목록 항목 하나(머리 문장부터 다음 항목 앞까지)의 고친 본문 — null 이면 항목째 뺀다.
+ *   drop: 머리 문장(첫 문장)이 빠지면 항목째 뺀다(머리 없는 조각 '3. 한 번에 큰 매출이 생겨요.'를 남기지 않는다). 머리가 남으면 걸린 문장만 빼고 항목은 남는다(멀쩡한 정보를 같이 잃지 않는다).
+ *   replace: 머리가 바뀌거나 빠지면 항목을 고친 문장(표의 사실 한 줄 등)만으로 바꾼다(없으면 항목째 뺀다). 머리가 그대로면 drop 과 같다.
+ *   move: 덜지 않고 옮기는 거름 — 남은 문장은 그대로 두고, 다 옮겨져 비면 항목째 뺀다.
  */
-export function editSentences(text: string, edit: (sentences: string[], line: LineInfo) => string[], options: { items?: "drop" | "replace" | "move" } = {}): string {
+function keptItem(sentences: readonly string[], out: readonly string[], mode: ItemMode): string | null {
+  const kept = out.filter(Boolean);
+  if (mode === "move") return kept.length ? kept.join(" ") : null;
+  if (mode === "replace" && out[0] !== sentences[0]) {
+    const replaced = out.filter((sentence, index) => sentence && sentence !== sentences[index]);
+    return replaced.length ? replaced.join(" ") : null;
+  }
+  return out[0] ? kept.join(" ") : null;
+}
+/**
+ * 문장 고치기 · 덜기 — 한 곳. edit 는 한 줄의 문장들(목록 줄이면 표시를 뗀 본문의 문장들, 한 줄에 붙은 번호 항목이면 번호를 뗀 문장들)을 받아 같은 길이의 배열을 돌려준다: 그대로 · 고친 문장 · ""(뺀다).
+ *   보통 줄: 남은 문장을 빈칸으로 잇고 앞 들여쓰기는 그대로, 다 빠지면 줄째 뺀다.
+ *   목록 항목(번호 · 글머리표 줄, 한 줄에 붙은 '1. … 2. …'의 항목 하나): 머리 문장이 빠지면 항목째 빼고, 머리가 남으면 걸린 문장만 뺀다(keptItem). 표시 · 번호만 남는 조각은 없다.
+ *   번호 항목을 빼면 같은 목록(같은 들여쓰기 · 같은 부호 · 1씩 이어지던 번호, 한 줄에 붙은 목록은 그 줄)의 남은 번호를 처음 번호부터 다시 잇는다.
+ *   바뀐 것이 없으면 같은 글. 바뀌었으면 빈 줄 셋 이상은 둘로, 앞뒤 빈칸은 뺀다.
+ *   규칙 시험: scripts/rule-list-item-head-kept.test.ts · scripts/rule-numbered-items-own-line.test.ts 5 · 6 · 7
+ */
+export function editSentences(text: string, edit: (sentences: string[], line: LineInfo) => string[], options: { items?: ItemMode } = {}): string {
   if (!text) return text;
+  const mode: ItemMode = options.items ?? "drop";
   type Row = { line: string | null; lead: string; closer: string; number: number | null; run: number };
   let changed = false, run = 0;
   const open = new Map<string, { run: number; next: number }>();
@@ -59,20 +88,25 @@ export function editSentences(text: string, edit: (sentences: string[], line: Li
     if (!line.trim()) return row;
     const body = mark ? line.slice(mark[0].length) : line.trim();
     const sentences = sentencesOf(body);
-    const out = edit(sentences, { list: Boolean(mark), line });
-    if (out.length === sentences.length && out.every((sentence, index) => sentence === sentences[index])) return row;
+    // 한 줄에 붙은 번호 항목 — 번호를 뗀 문장을 넘기고(목록 줄과 같은 본문) 항목마다 따로 본다
+    const heads = mark ? [] : inlineHeads(sentences);
+    const numbers = heads.map((index) => INLINE_HEAD.exec(sentences[index]!)!);
+    const bodies = sentences.map((sentence, index) => { const at = heads.indexOf(index); return at < 0 ? sentence : sentence.slice(numbers[at]![1]!.length); });
+    const out = edit(bodies, { list: Boolean(mark), line });
+    if (out.length === bodies.length && out.every((sentence, index) => sentence === bodies[index])) return row;
     changed = true;
-    if (!mark) {
-      const kept = out.filter(Boolean);
-      return { ...row, line: kept.length ? `${line.match(/^\s*/)?.[0] ?? ""}${kept.join(" ")}` : null };
-    }
-    const dropped = out.some((sentence) => !sentence);
-    if (options.items === "move") { const kept = out.filter(Boolean); return { ...row, line: kept.length ? `${mark[0]}${kept.join(" ")}` : null }; }
-    if (options.items === "replace") {
-      const replaced = out.filter((sentence, index) => sentence && sentence !== sentences[index]);
-      if (dropped || replaced.length) return { ...row, line: replaced.length ? `${mark[0]}${replaced.join(" ")}` : null };
-    }
-    return { ...row, line: dropped ? null : `${mark[0]}${out.join(" ")}` };
+    if (mark) { const kept = keptItem(bodies, out, mode); return { ...row, line: kept === null ? null : `${mark[0]}${kept}` }; }
+    const lead = line.match(/^\s*/)?.[0] ?? "";
+    if (!heads.length) { const kept = out.filter(Boolean); return { ...row, line: kept.length ? `${lead}${kept.join(" ")}` : null }; }
+    // 목록 앞 글은 문장마다, 항목은 항목마다 — 남은 항목 번호는 1부터 다시
+    const parts = out.slice(0, heads[0]).filter(Boolean);
+    let next = 1;
+    heads.forEach((from, at) => {
+      const to = heads[at + 1] ?? bodies.length;
+      const kept = keptItem(bodies.slice(from, to), out.slice(from, to), mode);
+      if (kept !== null) parts.push(`${next++}. ${kept}`);
+    });
+    return { ...row, line: parts.length ? `${lead}${parts.join(" ")}` : null };
   });
   if (!changed) return text;
   // 빠진 번호 줄이 있는 묶음은 남은 줄 번호를 처음 번호부터 다시 잇는다
@@ -89,10 +123,10 @@ export function editSentences(text: string, edit: (sentences: string[], line: Li
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
 }
 
-/** 고른 문장을 뺀다(목록 줄은 통째로) — drop 은 문장마다 차례대로 불린다 */
+/** 고른 문장을 뺀다(목록 항목은 머리 문장이 빠질 때만 통째로) — drop 은 문장마다 차례대로 불린다 */
 export const dropSentences = (text: string, drop: (sentence: string, line: LineInfo) => boolean): string =>
   editSentences(text, (sentences, line) => sentences.map((sentence) => (drop(sentence, line) ? "" : sentence)));
 
-/** 문장마다 고친다(목록 표시는 그대로 두고 본문 문장만) — fn 이 ""을 돌려주면 그 문장을 뺀다(목록 줄이면 줄째) */
+/** 문장마다 고친다(목록 표시는 그대로 두고 본문 문장만) — fn 이 ""을 돌려주면 그 문장을 뺀다(목록 항목의 머리 문장이면 항목째) */
 export const mapSentences = (text: string, fn: (sentence: string, line: LineInfo) => string): string =>
   editSentences(text, (sentences, line) => sentences.map((sentence) => fn(sentence, line)));

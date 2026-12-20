@@ -11,7 +11,7 @@ import { clipClause, compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { searchPool, type SearchPool } from "./pool";
 import { placeOf } from "./place";
-import { askedArea, brandRows, goingRateLine, nameInArea, oneVatBasis, orderText, parseWon, pickSentence, rankRows, shownBasisPrice, stemPlace, verifiedReviews, type Ranked } from "./rank";
+import { askedArea, brandRows, goingRateLine, nameInArea, oneVatBasis, orderText, parseWon, periodOf, pickSentence, rankRows, shownBasisPrice, stemPlace, verifiedReviews, type Ranked } from "./rank";
 import { applyAsked } from "../apply/asked";
 import { detectRegion } from "./region";
 import { businessSaid } from "../talk/business-switch";
@@ -117,8 +117,12 @@ export const PRICE_SAY = {
   line: (unit: string, count: number, places: number = count, guide = false, order = "") => `${unit} · ${guide ? `${placeWord(places)}의 안내 시세 ${kindWord(count)}` : places === count ? placeWord(count) : `${placeWord(places)} · ${count}가지`}${order ? ` · ${order}` : ""}`,
 } as const;
 
-/** 지역이 있어야 읽을 수 있는 서비스 — 동네 서비스(regional)이고 등록된 가격 페이지가 있으며 전국 줄 페이지가 없다(lib/providers/seed.ts 가 지역 없이는 읽지 않는 조건과 같다) */
-export const needsRegion = (row: Pick<PricedService, "regional" | "sources">) => Boolean(row.regional) && row.sources.length > 0 && !row.sources.some((source) => source.area === "전국");
+/**
+ * 지역에 매인 서비스(종류) — 동네 업체를 찾는 일(regional)이고 전국 줄 페이지가 없다. 지역을 모르면 등록된 가격 페이지를 읽을 수 없고(lib/providers/seed.ts),
+ * 페이지가 없는 종류(1인 소호 자리 · 간판)도 웹에서 찾을 동네가 없다 — 어느 쪽이든 '없었어요'라고 단정하지 않고 지역을 묻는다.
+ * 2026-12-20 PR #961 대조: 등록 페이지가 있는 종류만 지역을 물어 '소호 오피스 찾아 줘'(지역 없음)가 여전히 '…없었어요. 어느 동네에서 찾을까요?'였다. 전국 줄 페이지 · 온라인 서비스(regional 아님)는 그대로.
+ */
+export const needsRegion = (row: Pick<PricedService, "regional" | "sources">) => Boolean(row.regional) && !row.sources.some((source) => source.area === "전국");
 const flat = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
 const saidIn = (value: string, said: readonly string[]) => { const needle = squash(value); return needle.length > 0 && said.some((line) => squash(line).includes(needle)); };
@@ -264,7 +268,7 @@ export function priceTail(row: PricedService, accepted: readonly PriceRow[], sea
   const count = ranked.rows.length, kinds = opts.kinds ?? [];
   if (count === 0) {
     // 못 찾은 차례 — 가격 주의 줄은 없다(보인 값이 없다 · 서비스 주의만) · 찾아본 곳은 물은 종류의 등록 페이지 이름만 · 끝줄은 물은 종류의 다음 길(2026-12-10 점검 7차 11 · scripts/rule-price-zero-clean.test.ts)
-    // 지역을 몰라 물은 종류의 등록 페이지를 읽지 못했으면 '없었어요'라고 단정하지 않고 지역을 묻는다(2026-12-20 · scripts/rule-price-region-now.test.ts 6)
+    // 지역에 매인 종류인데 지역을 몰랐으면(등록 페이지를 읽지 못했거나 찾을 동네가 없다) '없었어요'라고 단정하지 않고 지역을 묻는 한 줄만(2026-12-20 · scripts/rule-price-region-now.test.ts 6)
     const noRegion = Boolean(opts.noRegion) && !opts.region && row.regional;
     if (noRegion && needsRegion(scopedService(row, kinds))) return PRICE_SAY.askRegion;
     const looked = lookedNames(scopedService(row, kinds), searched);
@@ -319,35 +323,68 @@ export function nearLine(asked: string, names: readonly string[]): string {
 /*
  * 물은 종류의 줄만 — 종류가 있는 서비스(표 kinds)에서 손님이 종류 일부만 물었으면 다른 종류의 값은 카드에 들지 않는다. AI 가 넘긴 줄과 코드가 읽은 줄이 같은 문(showPriceRows)을 지난다.
  *   코드가 읽은 줄(kind 있음): 물은 종류가 아니면 뺀다. 표가 다른 종류의 출처로만 등록한 사이트의 줄도 뺀다.
- *   그 밖의 줄은 마디 단위로 — 이름에 다른 종류의 표시 말(표 kinds[].names — 업체 이름 첫 낱말은 빼고 본다: '포스커넥트'의 '포스')만 있고 물은 종류 표시가 없으면 줄째 뺀다.
- *   가격 글은 마디(' · ' · ', ' · ' / ' · 괄호 안 마디)로 나눠 다른 종류 표시 말이 든 마디만 덜고, 숫자가 든 마디가 남으면 그 마디들로 줄을 남긴다(남은 글자는 원래 글 그대로).
- *   종류를 안 물었거나 모두 물었으면 그대로. 뺀 줄 수(wrong)는 show 결과 dropped.kind_mismatch 로 남는다.
+ *   그 밖의 줄: 이름에 다른 종류의 표시 말(표 kinds[].names — 업체 이름 첫 낱말은 빼고 본다: '포스커넥트'의 '포스')만 있고 물은 종류 표시가 없으면 줄째 뺀다.
+ *   가격 글에 다른 종류 표시 말이 있으면 값 마디로 읽는다(askedKindPrice): 값(…원)마다 그 값에 붙은 표시 말(앞 · 뒤 · 바로 뒤 괄호)을 그 값의 종류로 묶고,
+ *   물은 종류로만 묶인 값 마디만 남긴다. 다른 종류가 묶인 값, 종류 없는 값(보증금처럼 값 이름만 있는 값 포함 — 이름이 물은 종류만 말하면 그 종류로 본다)은 남기지 않는다.
+ *   물은 종류의 값이 하나도 없으면 줄째 뺀다. 남은 글자는 원래 글 그대로(표시 말이 기간 말 앞에 선 마디만 표시 말을 뒤 괄호로 — periodFirst). 종류를 안 물었거나 모두 물었으면 그대로. 뺀 줄 수(wrong)는 show 결과 dropped.kind_mismatch 로 남는다.
  * 2026-12-10 점검 9차 11: '1인 소호 · 공유오피스 자리' 카드에 '코워크시티(전국 동일가, 개인 비상주)' · '월 20,000원 (VAT 포함)' — 종류는 코드가 읽는 페이지(scopedService)만 걸렀고 검색 → AI 줄에는 문이 없었다.
- * 2026-12-20 손님 대화 점검('소호 오피스 찾아 줘' 0곳): 그 문이 줄 하나에 다른 종류 표시 말이 섞이기만 해도 줄을 통째로 버렸다 — '1인실 월 450,000원부터 · 비상주 월 50,000원' · '월 300,000원 (사업자등록 주소 가능)'.
- * 규칙 시험: scripts/rule-price-kind-rows.test.ts
+ * 2026-12-20 손님 대화 점검('소호 오피스 찾아 줘' 0곳): 그 문이 줄 하나에 다른 종류 표시 말이 섞이기만 해도 줄을 통째로 버렸다 — '1인실 월 450,000원부터 · 비상주 월 50,000원'.
+ * 2026-12-20 PR #961 대조: 표시 말 마디만 덜면 '월 300,000원 (1인실) · 월 30,000원 (비상주)'에서 괄호만 빠져 1인실 값이 이름표 없이 비상주 카드에 남고 순서 · '가장 저렴한 곳'까지 틀렸다 — 값마다 종류를 묶는다.
+ * 규칙 시험: scripts/rule-price-kind-rows.test.ts · scripts/rule-price-kind-values.test.ts
  */
-const CLAUSE_SPLIT = /(\s*·\s*|,\s+|\s+\/\s+)/;
-/** 마디 나누기 — 마디 사이 이음표(원래 글자)를 지키며 hit 마디를 던다. 첫 마디가 빠지면 다음 마디 앞 이음표도 빠진다 */
-function keepClauses(text: string, hit: (part: string) => boolean): string {
-  const bits = text.split(CLAUSE_SPLIT), out: string[] = [];
+/** 가격 글의 값 하나(…원) — 괄호 밖에서만 찾는다 */
+const KIND_VALUE = /\d[\d,.]*(?:\s?[억만천]{1,2}\s?\d[\d,.]*)*\s?[억만천]{0,2}\s?원/g;
+/** 값 마디 사이 이음표(괄호 밖) */
+const KIND_SPLIT = /(\s*[·;]\s*|,\s+|\s+\/\s+)/;
+const escapeMark = (mark: string) => [...mark.replace(/\s+/g, "")].map((char) => char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*");
+/**
+ * 가격 글에서 물은 종류로 묶인 값 마디만 — 없으면 "".
+ *   marksOf(글) → 그 글의 종류 표시(asked · other). spans(글) → 표시 말 자리. presume: 표시 없는 값을 물은 종류로 볼지(줄 이름이 물은 종류만 말할 때). lead: 글 맨 앞 표시 말(괄호째).
+ *   한 마디(이음표 사이)에 값이 여럿이면 첫 값 앞에 표시 말이 있으면 '표시 값' 차례(값 사이 글은 첫 표시 말부터 뒤 값의 것), 없으면 '값 표시' 차례(마지막 표시 말까지 앞 값의 것).
+ *   값 바로 뒤 괄호는 늘 그 값의 것. 값이 없는 마디(부가세 별도 따위)는 다른 종류 표시가 없고 남은 값이 있을 때만 남는다.
+ */
+function askedKindPrice(price: string, marksOf: (text: string) => { asked: boolean; other: boolean }, spans: (text: string) => [number, number][], presume: boolean, lead: RegExp): string {
+  // 표시 말이 기간 말 앞에 선 마디('1인실 월 450,000원부터' · '(1인실) 월 450,000원')는 표시 말을 뒤 괄호로 — 값의 기간은 가격 글 맨 앞에서 읽는다(lib/providers/rank.ts periodOf: 다른 줄과 같은 기준으로 견주게)
+  const periodFirst = (unit: string): string => {
+    const head = lead.exec(unit), rest = head ? unit.slice(head[0].length).trim() : "";
+    return head && periodOf(rest) ? `${rest} (${head[0].replace(/[()]/g, " ").replace(/\s+/g, " ").trim()})` : unit;
+  };
+  const groups: string[] = [];
+  const masked = price.replace(/\([^()]*\)/g, (whole) => { groups.push(whole); return `\u0000${groups.length - 1}\u0000`; });
+  const unmask = (text: string) => text.replace(/\u0000(\d+)\u0000/g, (_, index: string) => groups[Number(index)]!);
+  const bits = masked.split(KIND_SPLIT);
+  const out: string[] = [];
+  let anyValue = false;
   for (let at = 0; at < bits.length; at += 2) {
     const part = bits[at]!;
-    if (!part.trim() || hit(part)) continue;
+    if (!part.trim()) continue;
+    const values = [...part.matchAll(KIND_VALUE)].map((match) => [match.index!, match.index! + match[0].length] as [number, number]);
+    let kept = "";
+    if (!values.length) {
+      if (!marksOf(unmask(part)).other) kept = part.trim();
+    } else {
+      // 값마다 마디 자리 — 값 사이 글을 앞 값 · 뒤 값으로 가른다
+      const frontFirst = spans(unmask(part.slice(0, values[0]![0]))).length > 0;
+      const cuts = [0];
+      for (let index = 0; index + 1 < values.length; index++) {
+        let from = values[index]![1];
+        const bracket = /^\s*\u0000\d+\u0000/.exec(part.slice(from));
+        if (bracket) from += bracket[0].length;
+        const to = values[index + 1]![0], chunk = part.slice(from, to);
+        // 표시 말 자리는 괄호를 푼 글이 아니라 가린 글에서(괄호 밖 표시만 가른다)
+        const found = spans(chunk.replace(/\u0000\d+\u0000/g, (token) => " ".repeat(token.length)));
+        cuts.push(!found.length ? from : frontFirst ? from + found[0]![0] : from + found.at(-1)![1]);
+      }
+      cuts.push(part.length);
+      const units = values.map((_, index) => part.slice(cuts[index]!, cuts[index + 1]!).trim());
+      const mine = units.filter((unit) => { const marks = marksOf(unmask(unit)); return !marks.other && (marks.asked || presume); }).map((unit) => periodFirst(unmask(unit)));
+      if (mine.length) { kept = mine.join(" "); anyValue = true; }
+    }
+    if (!kept) continue;
     if (out.length) out.push(bits[at - 1]!);
-    out.push(part);
+    out.push(kept);
   }
-  return out.join("").trim();
-}
-/** 가격 글에서 다른 종류의 마디를 던다 — 괄호 안 마디 먼저(다 빠지면 괄호째), 그다음 괄호 밖 마디. 남은 글자는 원래 글 그대로 */
-function ownKindPrice(price: string, hit: (part: string) => boolean): string {
-  const groups: string[] = [];
-  const masked = price.replace(/\s*\(([^()]*)\)/g, (whole, inner: string) => {
-    const kept = keepClauses(inner, hit);
-    if (!kept) return "";
-    groups.push(whole.replace(inner, kept));
-    return `\u0000${groups.length - 1}\u0000`;
-  });
-  return keepClauses(masked, hit).replace(/\u0000(\d+)\u0000/g, (_, index: string) => groups[Number(index)]!).trim();
+  return anyValue ? unmask(out.join("")).trim() : "";
 }
 export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly string[], rows: readonly T[]): { kept: T[]; wrong: number } {
   const others = (row.kinds ?? []).filter((kind) => !kinds.includes(kind.label));
@@ -358,6 +395,10 @@ export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly
   const plain = (text: string) => squashed(brands.reduce((all, brand) => all.split(brand).join(" "), text));
   const marked = (list: typeof others) => (text: string) => { const said = plain(text); return list.some((kind) => kindMarks(kind).some((name) => { const needle = squashed(name); return needle && said.includes(needle); })); };
   const other = marked(others), asked = marked(mine);
+  // 표시 말 자리 — 업체 이름 첫 낱말은 같은 길이의 빈칸으로 가린다(자리는 그대로)
+  const markSource = [...others, ...mine].flatMap((kind) => kindMarks(kind)).filter((name) => name.trim()).sort((a, b) => b.length - a.length).map(escapeMark).join("|");
+  const markPattern = new RegExp(markSource, "gi"), leadMark = new RegExp(`^(?:\\(\\s*(?:${markSource})\\s*\\)\\s*|(?:${markSource})\\s+)+`, "i");
+  const spans = (text: string): [number, number][] => [...brands.reduce((all, brand) => all.split(brand).join(" ".repeat(brand.length)), text).matchAll(markPattern)].map((match) => [match.index!, match.index! + match[0].length]);
   const sourceHost = (source: { url: string }) => hostOf(source.url.replace(/\{[^}]*\}/g, "x"));
   const otherOnly = new Set(row.sources.filter((source) => source.label && !kinds.includes(source.label)).map(sourceHost).filter((host) => host && !row.sources.some((source) => sourceHost(source) === host && (!source.label || kinds.includes(source.label)))));
   const kept: T[] = [];
@@ -367,8 +408,8 @@ export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly
     // 이름이 다른 종류만 말하면 그 업체 줄은 다른 종류의 것(9차 11 '코워크시티(…, 개인 비상주)')
     if (other(item.name) && !asked(item.name)) continue;
     if (!other(item.price)) { kept.push(item); continue; }
-    const price = ownKindPrice(item.price, other);
-    if (/\d/.test(price) && !other(price)) kept.push({ ...item, price });
+    const price = askedKindPrice(item.price, (text) => ({ asked: asked(text), other: other(text) }), spans, asked(item.name) && !other(item.name), leadMark);
+    if (price && !other(price)) kept.push({ ...item, price });
   }
   return { kept, wrong: rows.length - kept.length };
 }

@@ -11,8 +11,9 @@ import assert from "node:assert/strict";
  *   3) 이번 말에 지역이 있고 줄이 전국이면 — 제목 · 첫 줄에 지역 없음, 전국 줄이라는 한 줄에만 이번 말의 지역('인천 연수구에서도 맡길 수 있는, 지역과 상관없는 곳' — 17차 13)
  *   4) 동네 서비스 + 이번 말에 지역 없음 + 앞 말에 지역 — 그 지역으로 찾고 '지역을 따로 말하지 않으셔서 …' 한 줄
  *   5) 동네 서비스 + 이번 말의 지역 — 예전 그대로(제목 · 첫 줄에 그 지역, 가져왔다는 줄 없음)
- *   6) 표에 가격 페이지가 있는 동네 서비스 × 물은 종류 × 지역 출처(이번 말 · 같은 사업 앞 말 · 저장된 지금 사업 · 다른 사업 · 없음) × 가짜 페이지(그 지역 줄 있음 · 없음) —
- *      지역을 알면 읽고 카드, 저장된 지역이면 그렇다고 말함, 다른 사업 지역은 안 씀, 끝내 없으면 '없었어요' 대신 지역 한 줄 · '없었어요'는 읽었거나 자료 없는 칸에서만(2026-12-20)
+ *   6) 지역에 매인 서비스(동네 서비스 · 전국 줄 페이지 없음 — 표에서 자동) × 물은 종류 × 지역 출처(이번 말 · 같은 사업 앞 말 · 저장된 지금 사업 · 다른 사업 · 없음) × 가짜 페이지(그 지역 줄 있음 · 없음) —
+ *      지역을 알면 읽고 카드, 저장된 지역이면 그렇다고 말함, 다른 사업 지역은 안 씀, 끝내 없으면 등록 페이지가 있든 없든 첫 줄에 '없었어요 · 없어요 · 못 찾'이 없고 지역 한 줄 · '없었어요'는 읽었거나 지역을 안 칸에서만(2026-12-20)
+ *      (기대 바꿈 2026-12-20 PR #961 대조: 옛 6 은 물은 종류에 등록 페이지가 없는 칸(1인 소호 자리)을 '없었어요' 허용으로 빼 두어 '소호 오피스 찾아 줘'의 '없었어요'를 통과시켰다 — 그 예외를 없앰)
  *   7) 다른 종류를 보여 주겠다는 끝줄(zero.offers)은 같은 지역 조건에서 다음 차례에 카드를 낸다 · 지역을 모르면 약속 대신 지역 한 줄  8) 웹 줄이 있으면 지역을 몰라도 카드
  */
 let failed = 0;
@@ -151,7 +152,7 @@ async function main() {
     return { text: tail.join("\n\n"), card, seed: found.seed, readTable: fake.asked.some((url) => tableHosts.includes(tools.hostOf(url)) && !url.endsWith("/robots.txt")) };
   };
   const NONE = /가격을 공개한 곳은 없었어요|가격을 공개한 곳이 없었어요/;
-  // 지역이 있어야 읽는 서비스 — 동네 서비스 · 등록 페이지 있음 · 전국 줄 페이지 없음(표에서 자동: 지금 세무 · 사무실). 전국 줄 페이지가 있는 서비스(법인 설립)는 지역 없이도 읽는다
+  // 지역에 매인 서비스 — 동네 서비스 · 전국 줄 페이지 없음(표에서 자동: 지금 세무 · 사무실 · 간판 · 정책자금 · 그 밖). 전국 줄 페이지가 있는 서비스(법인 설립)는 지역 없이도 읽는다
   const regional = PRICED_SERVICES.filter((row) => tools.needsRegion(row));
   /** 서비스마다 물은 종류 상태 — 종류 없음(종류 이름이 아닌 서비스 말) · 종류마다 */
   const asks = (row: (typeof PRICED_SERVICES)[number]) => {
@@ -162,7 +163,8 @@ async function main() {
   const askRegion = servicesTable.askRegion ?? "";
 
   await rule("6) 지역 — 이번 말 → 같은 사업 앞 말 → 저장된 지금 사업(그렇다고 말함) · 다른 사업의 지역은 쓰지 않는다 · 끝내 없으면 '없었어요' 대신 지역 한 줄(표)", async () => {
-    assert.ok(regional.length >= 2, "표의 지역이 있어야 읽는 서비스 — 사무실 · 세무");
+    assert.ok(regional.length >= 2, "표의 지역에 매인 서비스 — 사무실 · 세무 …");
+    assert.ok(regional.some((row) => asks(row).some(({ kinds }) => !scopedService(row, kinds).sources.length)), "등록 페이지가 없는 지역 종류(1인 소호 자리 등)도 칸에 든다");
     assert.ok(savedPlan, "저장된 사업");
     assert.ok(askRegion.length > 8, "data/providers/services.json askRegion(지역을 묻는 한 줄)");
     for (const row of regional) for (const { word, kinds } of asks(row)) for (const region of ["now", "earlier", "saved", "other", "nowhere"] as const) for (const here of [true, false]) {
@@ -177,14 +179,14 @@ async function main() {
         assert.ok(!out.text.includes(askRegion), `${label}: 지역을 아는데 물었어요`);
       } else {
         assert.doesNotMatch(out.text, /마포/, `${label}: 다른 사업 · 없는 지역을 썼어요 — ${out.text}`);
-        if (scoped.sources.length) {
-          assert.doesNotMatch(out.text, NONE, `${label}: 페이지를 읽지 않고 '없었어요' — ${out.text}`);
-          assert.ok(out.text.includes(askRegion), `${label}: 지역을 묻는 한 줄이 없어요 — ${out.text}`);
-          assert.equal(out.seed, "no_region", `${label}: 기록 메모(seed)가 지역 없음으로 갈리지 않았어요`);
-        }
+        // 등록 페이지가 있든 없든 — 첫 줄에 못 찾았다는 말 없이 지역을 묻는 한 줄
+        assert.doesNotMatch(out.text.split("\n\n")[0] ?? "", /없었어요|없어요|못 찾/, `${label}: 지역을 모르는데 못 찾았다고 했어요 — ${out.text}`);
+        assert.doesNotMatch(out.text, NONE, `${label}: 지역을 모르는데 '없었어요' — ${out.text}`);
+        assert.ok(out.text.includes(askRegion), `${label}: 지역을 묻는 한 줄이 없어요 — ${out.text}`);
+        if (scoped.sources.length) assert.equal(out.seed, "no_region", `${label}: 기록 메모(seed)가 지역 없음으로 갈리지 않았어요`);
       }
-      // 일반 판정 — '없었어요'는 표 페이지를 실제로 읽었거나 물은 종류에 표 페이지가 없을 때(자료 없음 칸 — 웹 검색만 한 차례)만
-      if (NONE.test(out.text)) assert.ok(out.readTable || !scoped.sources.length, `${label}: 읽지 않은 페이지에 '없었어요' — ${out.text}`);
+      // 일반 판정 — '없었어요'는 표 페이지를 실제로 읽었거나, 지역을 알고 물은 종류에 표 페이지가 없을 때(웹 검색만 한 차례)만
+      if (NONE.test(out.text)) assert.ok(out.readTable || (known && !scoped.sources.length), `${label}: 읽지 않은 페이지에 '없었어요' — ${out.text}`);
     }
   });
 
