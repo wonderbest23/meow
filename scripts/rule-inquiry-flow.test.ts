@@ -19,7 +19,7 @@ import type { ReplyBasis } from "../lib/cs-reply/config";
  *   F3) 사장님이 고친 글은 사장님이 모르게 바뀌지 않는다 — 고친 뒤 [다시 쓰기]는 한 줄 확인 · [그래도 다시 쓰기] 뒤에만 덮고, 다시 쓰기가 실패하면 글 칸을 건드리지 않는다
  *   F4) 처리방침 보유 기간 줄은 이 일(문의 답 초안)의 말 — 다른 기능 말('이미지 생성' 등) 없음 · 숫자는 플랫폼 처리방침과 같은 출처 · 28조의8 ② 다섯 항목 그대로
  *   F5) 하루 수 자리를 먼저 잡은 뒤 저장이 실패(던짐)하면 자리를 돌려준다
- *   F6) 표가 스스로 막는다 — 문의와 다른 홈페이지 번호 · 거부인데 초안 · 준비됨 · 확인할 것 크기(겹친 외래키 · CHECK)
+ *   F6) 표가 스스로 막는다 — 문의와 다른 홈페이지 번호(새 표의 트리거 · 기존 표는 그대로) · 거부인데 초안 · 준비됨 · 확인할 것 크기(CHECK)
  *   F7) 초안 글 칸은 글 높이에 맞춘다(줄 수 어림 없음 — 좁은 폭에서 마지막 줄이 반쯤 가려지지 않게). 화면 잼은 scripts/ui-rules.d/inquiry-reply.mjs
  */
 let failed = 0;
@@ -269,10 +269,11 @@ async function main() {
 
   await rule("F6) 표 — 문의와 같은 홈페이지 번호만 · 거부면 초안 없음 · 확인할 것 크기 상한", () => {
     const sql = strip(read("supabase/migrations/20261220034829_cs_reply.sql")).replace(/--.*$/gm, "").toLowerCase().replace(/\s+/g, " ");
-    // 겹친 외래키: (lead_id, site_id) → landing_leads(id, site_id) — 트리거 없이 표가 막는다
-    assert.match(sql, /unique index if not exists \w+ on public\.landing_leads \(id, site_id\)/, "landing_leads (id, site_id) 짝 열쇠");
-    assert.match(sql, /foreign key \(lead_id, site_id\) references public\.landing_leads ?\(id, site_id\) on delete cascade/, "문의의 홈페이지와 같은 번호만(겹친 외래키)");
-    assert.ok(!/create (or replace )?trigger/.test(sql), "트리거 없이");
+    // 문의와 같은 홈페이지 번호만 — 새 표의 트리거(넣기 · 번호 바꾸기 때마다)가 막는다. 기존 표(landing_leads)는 건드리지 않는다(사장님 OK 없이 운영에 넣을 수 있는 새 표 안에서 끝낸다)
+    assert.match(sql, /create trigger inquiry_replies_same_site before insert or update of lead_id, site_id on public\.inquiry_replies for each row execute function public\.inquiry_replies_same_site\(\)/, "넣기 · 번호 바꾸기마다 확인");
+    assert.match(sql, /function public\.inquiry_replies_same_site\(\)[\s\S]*?security definer set search_path = ''[\s\S]*?public\.landing_leads lead where lead\.id = new\.lead_id and lead\.site_id = new\.site_id/, "문의의 홈페이지 번호와 맞춰 본다(search_path 고정)");
+    assert.match(sql, /revoke all on function public\.inquiry_replies_same_site\(\) from public, anon, authenticated/, "손님 열쇠로 못 부름");
+    assert.ok(!/(?:alter table|create (?:unique )?index[^;]*? on) public\.landing_leads\b/.test(sql), "기존 표(landing_leads)를 바꾸지 않는다");
     assert.match(sql, /check \( ?ai_choice <> 'refused' or \(draft is null and status <> 'ready'\) ?\)/, "거부면 초안 없음 · 준비됨 아님");
     assert.match(sql, /jsonb_array_length\(unknown\) <= (\d+)/, "확인할 것 줄 수 상한");
     const items = Number(/jsonb_array_length\(unknown\) <= (\d+)/.exec(sql)![1]);
