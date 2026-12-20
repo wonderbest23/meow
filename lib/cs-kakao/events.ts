@@ -1,6 +1,7 @@
 import { isRefusal, talkTextKey } from "../cs-talktalk/events";
 import { TALKTALK_LIMITS } from "../cs-talktalk/config";
 import { sensitiveKind } from "../cs-reply/sensitive";
+import { cutChars } from "../cs-reply/text";
 import { KAKAO_BUILDER_TEST_SURFACE, KAKAO_CONSENT_CODE, KAKAO_EXTRA_KEY, KAKAO_REFUSE_CODE, KAKAO_REPLY_PARAM } from "./config";
 import { KAKAO_CUSTOMER, KAKAO_UI } from "./copy";
 
@@ -190,9 +191,11 @@ export const KAKAO_QUICK_REPLIES: readonly QuickReply[] = [
   { label: KAKAO_CUSTOMER.refuseButton, action: "message", messageText: KAKAO_CUSTOMER.refuseSay, extra: { [KAKAO_EXTRA_KEY]: KAKAO_REFUSE_CODE } },
 ];
 
+/** simpleText 글자 수 상한(문서) — 글자 단위로 자른다(반쪽 이모지 없음 · lib/cs-reply/text.ts cutChars) */
+const KAKAO_SIMPLE_TEXT_CHARS = 1000;
 export type SkillResponse = { version: "2.0"; template: { outputs: Array<{ simpleText: { text: string } }>; quickReplies?: QuickReply[] } };
 /** 스킬 응답 2.0(문서: version 필수 · 말풍선 1~3개 · simpleText 1,000자) */
 export function skillResponse(reply: SkillReply): SkillResponse {
-  const outputs = reply.texts.slice(0, 3).map((text) => ({ simpleText: { text: text.slice(0, 1000) } }));
+  const outputs = reply.texts.slice(0, 3).map((text) => ({ simpleText: { text: cutChars(text, KAKAO_SIMPLE_TEXT_CHARS) } }));
   return { version: "2.0", template: reply.buttons ? { outputs, quickReplies: [...KAKAO_QUICK_REPLIES] } : { outputs } };
 }

@@ -1,11 +1,10 @@
 import type { BrainwaveNode } from "../../components/brainwave-page";
-import { composeDraft, takeDraftSlots, type CompleteReply } from "../cs-reply/compose";
+import { composeDraft, defaultFactsTree, readFactsTree, takeDraftSlots, type CompleteReply } from "../cs-reply/compose";
 import { CS_REPLY_LIMITS, CS_REPLY_MODEL } from "../cs-reply/config";
 import { publishedConfig } from "../cs-reply/facts";
 import { sensitiveKind } from "../cs-reply/sensitive";
 import { completeReplyWithAnthropic } from "../cs-reply/server";
 import type { DailyUsageStore } from "../daily-usage";
-import { loadBrainwavePageServer } from "../landing/brainwave/load";
 import type { LandingDraft } from "../landing/domain";
 import { iso, kakaoReplyStateOf, ownedThread, regenLeft, resolveKakao, roundOf, siteAiOn, type KakaoDeps, type KakaoReplyState } from "./server";
 import type { KakaoMessage } from "./store";
@@ -35,7 +34,6 @@ export function kakaoRoundText(messages: readonly KakaoMessage[]): string {
   return lines.join("\n");
 }
 
-const defaultTree = async (config: LandingDraft) => { const page = config.pageData?.brainwave?.page; return page ? (await loadBrainwavePageServer(page))?.root ?? null : null; };
 
 /** 초안 쓰기 — 부를 수 없으면 상태만 돌려준다 */
 export async function draftKakaoReply(projectId: string, ownerHash: string, threadId: string, options: { regenerate?: boolean } = {}, deps: KakaoDraftDeps = {}): Promise<KakaoReplyState> {
@@ -69,7 +67,7 @@ export async function draftKakaoReply(projectId: string, ownerHash: string, thre
   const claimed = await r.store.updateDraft(thread, {
     draftStatus: "drafting", leaseUntil: iso(now + CS_REPLY_LIMITS.leaseMs), attempts: newRound ? 1 : thread.attempts + 1, draftUpTo: round.last.id, errorCode: null,
     ...(newRound ? { draft: null, regenerations: 0 } : { regenerations: thread.regenerations + (regenerate ? 1 : 0) }),
-  }, now);
+  }, now).catch(async (error: unknown) => { await slots.release(); throw error; });
   if (!claimed) {
     await slots.release();
     const fresh = await r.store.threadById(thread.id, site.id);
@@ -82,9 +80,16 @@ export async function draftKakaoReply(projectId: string, ownerHash: string, thre
     await r.store.updateDraft(claimed, { draftStatus: "none", draft: null, leaseUntil: null, errorCode: null }, now).catch(() => null);
     return before ? kakaoReplyStateOf(before, await r.store.listMessages(thread.id).catch(() => messages), r.now(), aiOn) : { kind: "none" };
   }
-  const tree = await (deps.tree ?? defaultTree)(config).catch(() => null);
+  // 근거를 못 만들면(홈페이지 나무를 못 읽음) 쓰지 않는다 — 숨긴 섹션의 글이 섞일 수 있다(닫힌 쪽 · 홈페이지 문의 · 톡톡과 같은 길). AI 를 부르지 않았으니 자리 · 횟수는 돌려준다(다시 쓰기로 다시)
+  const read = await readFactsTree(() => (deps.tree ?? defaultFactsTree)(config));
+  if (!read.ok) {
+    await slots.release();
+    const saved = await r.store.updateDraft(claimed, { draftStatus: claimed.draft ? "ready" : "failed", errorCode: "facts_unavailable", leaseUntil: null, attempts: newRound ? 0 : thread.attempts, regenerations: newRound ? 0 : thread.regenerations }, r.now());
+    console.warn("[cs-kakao]", JSON.stringify({ event: "draft_failed", code: "facts_unavailable" }));
+    return saved ? kakaoReplyStateOf(saved, messages, r.now(), aiOn) : { kind: "failed", regenLeft: regenLeft(thread) };
+  }
   // 여기부터는 돈이 든다 — 한도 자리를 돌려주지 않는다
-  const gated = await composeDraft({ config, tree, message: text, ownerHash, complete });
+  const gated = await composeDraft({ config, tree: read.tree, message: text, ownerHash, complete });
   const finished = r.now();
   // AI 를 부르는 동안 손님이 거절했으면(단추 · 글) 그 초안은 남기지 않는다
   const latest = await r.store.threadById(thread.id, site.id).catch(() => null);

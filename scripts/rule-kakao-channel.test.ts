@@ -1073,6 +1073,38 @@ async function main() {
   });
 
   console.log(failed ? `\n${failed}개 규칙 실패` : "\n카카오톡 채널 규칙 모두 통과");
+  await rule("26) 근거(홈페이지 나무)를 못 읽으면 AI 를 부르지 않는다 — 숨긴 섹션 글이 섞이지 않게 닫힌 쪽 · 잡은 자리 · 부른 수 돌려줌 · 나무가 돌아오면 [다시 쓰기]로 쓴다 (홈페이지 문의 · 톡톡과 같은 길 · lib/cs-reply/compose.ts readFactsTree)", async () => {
+    const w = await makeWorld();
+    const inner = w.draftDeps.usage;
+    const net = { bump: 0, release: 0 };
+    w.draftDeps.usage = {
+      ...inner,
+      bump: async (...args: Parameters<typeof inner.bump>) => { const used = await inner.bump(...args); if (used !== null && used >= 0) net.bump++; return used; },
+      release: async (...args: Parameters<typeof inner.release>) => { net.release++; return inner.release(...args); },
+    };
+    const tree = w.draftDeps.tree;
+    w.draftDeps.tree = async () => { throw new Error("tree down"); };
+    await w.say("u_tree", "안녕하세요");
+    await w.consent("u_tree");
+    await w.say("u_tree", "2호 케이크 가격 알려 주세요");
+    assert.equal((await w.draft("u_tree")).kind, "failed", "나무를 못 읽음 → 실패");
+    assert.equal(w.calls.length, 0, "AI 0번");
+    assert.ok(net.bump > 0 && net.bump === net.release, `잡은 자리를 모두 돌려줌 — 잡음 ${net.bump} · 돌려줌 ${net.release}`);
+    const row = (await w.threadOf("u_tree"))!;
+    assert.equal(row.errorCode, "facts_unavailable");
+    assert.equal(row.attempts, 0, "부른 수를 쓰지 않음");
+    w.draftDeps.tree = tree;
+    assert.equal((await w.draft("u_tree", true)).kind, "ready", "나무가 돌아오면 다시 쓴다");
+    assert.equal(w.calls.length, 1);
+  });
+
+  await rule("27) 손님에게 가는 스킬 응답 글도 글자 단위로 자른다 — 반쪽 이모지 없음(lib/cs-reply/text.ts cutChars)", async () => {
+    const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+    const text = "가".repeat(999) + "😀" + "나";
+    const out = events.skillResponse({ texts: [text], buttons: false }).template.outputs[0].simpleText.text;
+    assert.ok(!lone.test(out) && [...out].length === 1000 && out.endsWith("😀"), "이모지를 반으로 가르지 않는다");
+  });
+
   if (failed) process.exitCode = 1;
 }
 
