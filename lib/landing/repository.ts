@@ -193,6 +193,39 @@ function mapLeadRow(lead: Record<string, unknown>): LandingLeadRecord {
 }
 
 export type OwnerInquiry = { lead: LandingLeadRecord; projectId: string; planId: string | null; projectTitle: string; businessName: string };
+export type OwnerSiteRef = { siteId: string; projectId: string; planId: string | null; projectTitle: string; businessName: string };
+
+/** 이 주인의 홈페이지들(홈페이지 id → 프로젝트 · 계획 · 이름) — 네이버 톡톡 문의를 '손님 문의'에 같이 모을 때(lib/cs-talktalk) */
+export async function listOwnerSiteRefs(guestTokenHash: string): Promise<OwnerSiteRef[]> {
+  const projects = await listOwnedProjectRefs(guestTokenHash);
+  if (!projects.length) return [];
+  const byProject = new Map(projects.map(project => [project.id, project]));
+  const supabase = getServerSupabase();
+  if (!supabase) {
+    return projects.flatMap(project => {
+      const site = demo.sites.get(demo.projectIndex.get(project.id) ?? "");
+      return site ? [{ siteId: site.id, projectId: project.id, planId: project.planId, projectTitle: project.title, businessName: site.draft.businessName || project.title }] : [];
+    });
+  }
+  const sites = await supabase.from("landing_sites").select("id, project_id, business_name:draft->>businessName").in("project_id", [...byProject.keys()]);
+  if (sites.error) throw sites.error;
+  return ((sites.data ?? []) as Array<{ id: string; project_id: string; business_name: string | null }>).map(site => {
+    const project = byProject.get(site.project_id)!;
+    return { siteId: site.id, projectId: site.project_id, planId: project.planId, projectTitle: project.title, businessName: site.business_name || project.title };
+  });
+}
+
+/** 홈페이지 이름만(주인 확인 없음 — 부르는 쪽이 받는 주소 열쇠 등으로 이미 확인했어야 한다). 없으면 null */
+export async function landingSiteNameById(siteId: string): Promise<string | null> {
+  const supabase = getServerSupabase();
+  if (!supabase) {
+    const site = demo.sites.get(siteId);
+    return site ? site.draft.businessName || "" : null;
+  }
+  const { data, error } = await supabase.from("landing_sites").select("id, business_name:draft->>businessName").eq("id", siteId).maybeSingle();
+  if (error) throw error;
+  return data ? ((data as { business_name: string | null }).business_name ?? "") : null;
+}
 
 /**
  * 내 문의 — 이 주인의 모든 홈페이지 문의를 한 번에(최신순, 최대 300건).

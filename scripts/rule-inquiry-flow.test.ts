@@ -302,9 +302,22 @@ async function main() {
     assert.ok(dirs.includes("cs-reply"));
     for (const dir of dirs) for (const file of readdirSync(path.join(ROOT, "lib", dir)).filter((name) => /\.tsx?$/.test(name))) {
       const body = strip(read(`lib/${dir}/${file}`)).replace(/export function cutChars\([\s\S]*?\n}/, "");
-      const raw = [...body.matchAll(/\.(?:slice|substring|substr)\(\s*0\s*,\s*([^)]*)\)/g)].filter((match) => /chars|limit|max/i.test(match[1]));
+      const raw = [...body.matchAll(/\.(?:slice|substring|substr)\(\s*0\s*,\s*([^)]*)\)/g)].filter((match) => /chars/i.test(match[1])); // 글자 수 한도 이름(…Chars)만 — 목록 수 한도(limit)는 글이 아니다. 한도를 인자로 받는 maskInquiry 는 위에서 결과로 본다
       assert.deepEqual(raw.map((match) => match[0]), [], `lib/${dir}/${file} — 글자 수 한도로 자를 때는 cutChars`);
     }
+  });
+
+  await rule("F9) 초안을 쓰는 곳(composeDraft 를 부르는 lib/cs-* 모두)은 근거 나무를 readFactsTree 로 읽는다 — 못 읽으면 '없음'으로 넘기지 않는다(.catch(() => null) 없음)", () => {
+    const callers: string[] = [];
+    for (const dir of readdirSync(path.join(ROOT, "lib")).filter((name) => name.startsWith("cs-"))) for (const file of readdirSync(path.join(ROOT, "lib", dir)).filter((name) => /\.tsx?$/.test(name))) {
+      const body = strip(read(`lib/${dir}/${file}`));
+      if (!/(?<!function )\bcomposeDraft\(\{/.test(body)) continue;
+      callers.push(`lib/${dir}/${file}`);
+      assert.match(body, /readFactsTree\(/, `lib/${dir}/${file}: 나무는 readFactsTree 로 읽는다`);
+      assert.ok(!/tree\)?\(config\)\.catch\(\(\) => null\)/.test(body) && !/Tree\)\(config\)\.catch\(\(\) => null\)/.test(body), `lib/${dir}/${file}: 나무 읽기 실패를 '없음'으로 바꾸지 않는다`);
+      assert.match(body, /facts_unavailable/, `lib/${dir}/${file}: 못 읽으면 facts_unavailable 실패로 둔다`);
+    }
+    assert.ok(callers.length >= 1, `초안을 쓰는 곳을 찾는다: ${callers.join(", ")}`);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
