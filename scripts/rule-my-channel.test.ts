@@ -14,6 +14,7 @@ import { MY_MENU_GROUPS } from "../lib/prefs/settings-menu";
  *   (4) 하지 않는 일을 했다고 말하지 않는다: 대신 올리는 연결이 없는 동안 화면에 '올렸어요 · 예약됐어요 · 알아서 올려요'가 없고, 직접 올리는 길(사진 저장 · 글 복사)이 있다
  *       (올렸다 · 예약됐다는 글은 서버가 준 상태의 표 channel.ig.state.* 에만 있다 — 그 표의 규칙은 scripts/instagram-publish.test.ts 6)
  *   (5) 저장은 이 기기에만: 망가진 줄은 버리고 읽고, 화면 · 규칙 파일이 서버 · AI 를 부르지 않는다
+ *       (2026-12-19 곳마다 맞춰 쓰기가 생겼다 — 글을 AI 에게 보내는 길은 lib/channel/adapt-client.ts 한 곳뿐이고, 내 채널의 다른 파일은 여전히 부르지 않는다: scripts/rule-channel-adapt.test.ts 7)
  *   (6) 올릴 날은 주 3개 자리(월 · 수 · 금)에서 겹치지 않게 잡힌다
  *   (7) 들어가는 길이 있다: 내 설정 표의 줄 → 화면 파일 + 들어가는 동안의 머리(loading)
  */

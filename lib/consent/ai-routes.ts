@@ -73,6 +73,7 @@ export const AI_CONSENT_ROUTES: readonly AiRoute[] = [
   { path: "/api/agent/runs", methods: ["POST"], what: "서버 브라우저 대행 시작" },
   { path: "/api/agent/runs/[id]/answer", methods: ["POST"], what: "대행 중 승인 요청에 답하기" },
   { path: "/api/instagram/posts", methods: ["POST"], what: "인스타그램에 대신 올리기 · 예약(브라우저 제어 길 — 서버 브라우저 대행 시작)" },
+  { path: "/api/channel/adapt", methods: ["POST"], what: "내 채널 글을 곳마다 맞춰 쓰기" },
   { path: "/api/projects/[projectId]/business-plan", methods: ["POST"], what: "사업계획서" },
   { path: "/api/projects/[projectId]/documents/assist", methods: ["POST"], what: "문서 도우미" },
   { path: "/api/projects/[projectId]/draft-package", methods: ["POST"], what: "초안 묶음" },

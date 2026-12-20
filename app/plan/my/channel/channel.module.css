@@ -118,3 +118,26 @@
 .sheetFoot { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); padding: 12px 0 calc(env(safe-area-inset-bottom) + 20px); margin-bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); background: #ffffff; }
 :global(html[data-app-theme="dark"]) .sheetFoot { background: var(--app-panel); }
 .send { display: grid; gap: 10px; min-width: 0; }
+
+/* 곳마다 올라갈 글 — 고른 곳마다 카드 하나(곳 · 모양 · 맞는지 한 줄 · 나가는 글 그대로). 긴 글은 접어 보이고 [더 보기]로 편다 */
+.one { display: grid; min-width: 0; }
+/* 접는 칸 안의 접는 칸(내 글투)은 아래 줄을 겹쳐 긋지 않는다 · 곳별 글 아래의 상태 한 줄은 줄에 붙지 않게 */
+.fold .fold { padding-bottom: 0; border-bottom: 0; }
+.fold .fold[data-open="true"] { padding-bottom: 4px; }
+.vsaid { margin: 6px 0 0; }
+.vlist { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.vcard { display: grid; gap: 6px; min-width: 0; padding: 14px 14px 6px; border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-soft); }
+.vrest { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin: 0 -8px 0 0; padding-top: 2px; border-top: 1px solid var(--ui-hair); }
+.vhead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vcard p { margin: 0; }
+.vby { flex: none; margin-left: auto; color: var(--ui-sub); font-size: 12px; line-height: 18px; }
+.vtitle { margin: 4px 0 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.vtext { margin: 0; max-height: 88px; overflow: hidden; color: var(--ui-ink); font: inherit; font-size: 15px; line-height: 22px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.vtext[data-wide="true"] { max-height: none; }
+.vtag { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.vacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 4px; min-width: 0; margin: 0 -8px; }
+.vact { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ui-ink); font: inherit; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.vact:disabled { color: var(--ui-faint); cursor: default; }
+.vact:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
+.vedit { display: grid; gap: 12px; min-width: 0; padding: 4px 0 8px; }
+.vkeep { display: grid; gap: 6px; justify-items: start; min-width: 0; }
