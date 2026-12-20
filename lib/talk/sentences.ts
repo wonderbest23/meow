@@ -4,7 +4,8 @@
  *   거름마다 같은 문장 나누기를 따로 복사해 썼고, 그 나누기는 번호 '3.' 뒤에서도 끊어 번호를 한 '문장'으로 떼어 냈다(항목 문장이 다 빠지면 '3.'만 홀로,
  *   글머리표 '- '는 첫 문장에 붙어 함께 사라지고, 항목 한 줄이 빠지면 번호가 비었다). 목록 꼴도 세 곳에 서로 다르게 있었다.
  * 규칙: 문장을 덜거나 고칠 때 목록 항목(번호 · 글머리표 줄, 한 줄에 붙은 번호 항목)도 그 문장만 — 머리 문장이어도 뒷 문장 · 하위 항목의 사실은 남는다(2026-12-20 PR #961 독립 대조 1 · 5 · 6 · 7차).
- *   머리가 지워지면 머리 앞의 항목 이름('단체 주문 받기: ')은 남은 첫 문장 앞에 남는다. 문장이 다 빠진 항목만 빠지고 같은 목록의 뒤 번호를 당긴다. 조각 · 표시만 남은 줄을 남기지 않는다.
+ *   머리 앞의 항목 이름('단체 주문 받기: ')은 거름이 따로 본다 — 걸리지 않으면 머리가 지워져도 남은 첫 문장 앞에 남고, 걸리는 말(도구 이름)이 있으면 이름도 빠진다(8차).
+ *   쌍점 앞 말이 문장처럼 끝나면('…않아요:') 이름이 아니다. 문장이 다 빠진 항목만 빠지고 같은 목록의 뒤 번호를 당긴다. 조각 · 표시만 남은 줄을 남기지 않는다.
  *   다 빠진 항목의 하위 항목은 그 자리로 올라선다(앞 항목 밑에 붙어 번호가 겹치지 않는다) — 덜어 낸 거름은 바로 아래 하위가 그 항목의 표시 · 번호를 잇고, 옮기는 길(move)은 같은 부호 번호면 윗 목록 번호에 잇는다.
  *   문장 나누기 · 목록 꼴은 이 파일에만 둔다. 규칙 시험: scripts/rule-list-item-head-kept.test.ts · scripts/rule-numbered-items-own-line.test.ts 5 · 6 · 7
  */
@@ -51,21 +52,35 @@ type LineInfo = { /** 목록 줄인가 */ list: boolean; /** 줄 그대로 */ li
 type ItemMode = "drop" | "move";
 /** 항목 머리 문장 앞의 이름 — 짧은 말 뒤 ': '(한 번 이상, '10:30' 같은 시각은 아니다). 따옴표 · 괄호 안의 쌍점('이름: 홍길동' 칸)은 이름이 아니다 */
 const ITEM_TITLE = /^((?:[^.!?。:\n'"‘’“”()（）[\]]{1,40}:[ \t]+)+)\S/;
+/** 문장처럼 끝나는 말('…누르지 않아요' · '…눌러 주세요' · '확인했어요' · '이렇게 했다') — 쌍점 앞이 이렇게 끝나면 이름이 아니라 문장이다 */
+const PREDICATE_END = /(?:요|다|죠|까|니다)[*_~\s]*$/;
+/**
+ * 항목 머리 문장 앞의 이름(뒤 빈칸까지) — 없으면 undefined. 이름 뒤에 본문이 있어야 하고, 쌍점 앞 말이 문장처럼 끝나면 이름이 아니다
+ *   (2026-12-20 PR #961 독립 대조 8차: '단체 주문 결제는 제가 대신 누르지 않아요: …' · '위에 이미 띄운 카드에서 눌러 주세요: …'의 앞 토막을 이름으로 남겼다 — 그 문장째 거름이 본다).
+ */
+function titleOf(head: string): string | undefined {
+  const title = ITEM_TITLE.exec(head)?.[1];
+  if (!title || head.length <= title.length) return undefined;
+  return title.split(/:[ \t]+/).some((part) => part && PREDICATE_END.test(part)) ? undefined : title;
+}
+/** 항목 이름의 고친 덩이 — orig: 이름 그대로(뒤 빈칸까지) · out: 거름을 지난 이름(""이면 이름도 빠졌다) */
+type ItemTitle = { orig: string; out: string };
 /**
  * 목록 항목 하나(머리 문장부터 다음 항목 앞까지)의 고친 본문 — null 이면 항목째 뺀다(남은 문장이 없다).
  *   drop: 고친 문장은 그 자리만 바뀌고 뺀 문장은 그 문장만 빠진다 — 머리 문장이어도. 뒷 문장(서류 이름 · 값)은 머리에 기대지 않는다
  *     (2026-12-20 PR #961 독립 대조 1 · 5 · 6 · 7차: 머리가 빠지거나 사실 한 줄로 바뀌면 항목째 · 바꾼 문장만 남기던 규칙은 '강남은 월 30만 원' · '가장 저렴한 곳' · 서류 둘을 함께 지웠고,
  *     걸린 문장을 곁말 · 내용으로 가르던 표는 표 밖 말에서 다시 지웠다 — main 은 그 문장만 빼거나 바꿨다).
  *   move: 덜지 않고 옮기는 거름 — 남은 문장은 그대로 두고, 다 옮겨지면 항목째 뺀다.
- *   머리 문장이 지워지면 그 앞의 항목 이름('단체 주문 받기: ' · '이름: 부제: ')은 남은 첫 문장 앞에 남는다 — 앞이 잘린 조각('3. 한 번에 큰 매출이 생겨요.' · 2026-12-19 월 돌아보기 답)을 남기지 않는다.
- *     고쳐 쓴 머리(약어 풀이 'VAT: …' → '부가세(VAT): …' · 사실 한 줄)는 고친 글 그대로 — 이름을 다시 붙이지 않는다(7차 대조: 'VAT: 부가세(VAT): …').
- *   규칙 시험: scripts/rule-list-item-head-kept.test.ts 1 · 8 · 10
+ *   머리 문장 앞의 항목 이름('단체 주문 받기: ' · '이름: 부제: ')은 덜어 내는 길(drop)에서 따로 한 덩이로 거름에 넘긴다 — 거름이 이름도 따로 본다(title.out).
+ *     머리 문장이 지워져도 이름이 남으면 남은 첫 문장 앞에 남는다 — 앞이 잘린 조각('3. 한 번에 큰 매출이 생겨요.' · 2026-12-19 월 돌아보기 답)을 남기지 않는다.
+ *     이름에 걸리는 말(도구 이름 'find_offices 로 찾은 곳: ')이 있으면 이름도 빠진다(8차 대조: 지운 머리의 앞 토막을 이름으로 남겨 손님에게 나갔다).
+ *     이름을 고쳐 쓰면(약어 풀이 'VAT:' → '부가세(VAT):') 고친 이름 그대로 — 두 번 붙지 않는다(7차 대조).
+ *   규칙 시험: scripts/rule-list-item-head-kept.test.ts 1 · 8 · 10 · 11
  */
-function keptItem(sentences: readonly string[], out: readonly string[], mode: ItemMode): string | null {
+function keptItem(out: readonly string[], title?: ItemTitle): string | null {
   const kept = out.filter(Boolean);
   if (!kept.length) return null;
-  const title = mode === "drop" && out[0] === "" ? ITEM_TITLE.exec(sentences[0]!)?.[1] : undefined;
-  return title && !kept[0]!.startsWith(title) ? `${title}${kept.join(" ")}` : kept.join(" ");
+  return title?.out ? `${title.out}${title.orig.slice(title.orig.trimEnd().length)}${kept.join(" ")}` : kept.join(" ");
 }
 /**
  * 문장 고치기 · 덜기 — 한 곳. edit 는 한 줄의 문장들(목록 줄이면 표시를 뗀 본문의 문장들, 한 줄에 붙은 번호 항목이면 번호를 뗀 문장들)을 받아 같은 길이의 배열을 돌려준다: 그대로 · 고친 문장 · ""(뺀다).
@@ -101,12 +116,19 @@ export function editSentences(text: string, edit: (sentences: string[], line: Li
     const heads = mark ? [] : inlineHeads(sentences);
     const numbers = heads.map((index) => INLINE_HEAD.exec(sentences[index]!)!);
     const bodies = sentences.map((sentence, index) => { const at = heads.indexOf(index); return at < 0 ? sentence : sentence.slice(numbers[at]![1]!.length); });
-    const out = edit(bodies, { list: Boolean(mark), line });
-    if (out.length === bodies.length && out.every((sentence, index) => sentence === bodies[index])) return row;
+    // 덜어 내는 길은 항목 머리 앞의 이름을 따로 한 덩이로 넘긴다 — 거름이 이름도 본다(2026-12-20 PR #961 독립 대조 8차). 옮기는 길(move)은 문장 자리를 세므로 그대로
+    const titles = new Map<number, string>();
+    if (mode === "drop") for (const index of mark ? [0] : heads) { const title = bodies[index] === undefined ? undefined : titleOf(bodies[index]!); if (title) titles.set(index, title); }
+    const units: string[] = [], unitAt: number[] = [];
+    bodies.forEach((body, index) => { const title = titles.get(index); if (title) units.push(title.trimEnd()); unitAt.push(units.length); units.push(title ? body.slice(title.length) : body); });
+    const unitOut = edit(units, { list: Boolean(mark), line });
+    if (unitOut.length === units.length && unitOut.every((unit, index) => unit === units[index])) return row;
     changed = true;
+    const out = bodies.map((_body, index) => unitOut[unitAt[index]!] ?? "");
+    const titleAt = (index: number): ItemTitle | undefined => { const title = titles.get(index); return title === undefined ? undefined : { orig: title, out: unitOut[unitAt[index]! - 1] ?? "" }; };
     if (mark) {
-      const kept = keptItem(bodies, out, mode), title = kept === null && mode !== "move" ? ITEM_TITLE.exec(bodies[0]!)?.[1] : undefined;
-      return { ...row, line: kept === null ? null : `${mark[0]}${kept}`, titleLine: title ? `${mark[0]}${title.trimEnd()}` : undefined };
+      const title = titleAt(0), kept = keptItem(out, title);
+      return { ...row, line: kept === null ? null : `${mark[0]}${kept}`, titleLine: kept === null && title?.out ? `${mark[0]}${title.out}` : undefined };
     }
     const lead = line.match(/^\s*/)?.[0] ?? "";
     if (!heads.length) { const kept = out.filter(Boolean); return { ...row, line: kept.length ? `${lead}${kept.join(" ")}` : null }; }
@@ -115,7 +137,7 @@ export function editSentences(text: string, edit: (sentences: string[], line: Li
     let next = 1;
     heads.forEach((from, at) => {
       const to = heads[at + 1] ?? bodies.length;
-      const kept = keptItem(bodies.slice(from, to), out.slice(from, to), mode);
+      const kept = keptItem(out.slice(from, to), titleAt(from));
       if (kept !== null) parts.push(`${next++}. ${kept}`);
     });
     return { ...row, line: parts.length ? `${lead}${parts.join(" ")}` : null };

@@ -407,7 +407,7 @@ async function main() {
   });
 
   /*
-   * 10) 고쳐 쓴 문장은 그 자리만 바뀐다 — 항목의 다른 문장(값)은 남고, 고쳐 쓴 머리 앞에 항목 이름을 다시 붙이지 않는다(이름은 머리가 지워졌을 때만 남긴다).
+   * 10) 고쳐 쓴 문장은 그 자리만 바뀐다 — 항목의 다른 문장(값)은 남고, 항목 이름은 따로 한 덩이라(8차) 거름이 이름을 고치면 고친 이름 한 번 · 안 고치면 그대로 한 번(두 번 붙지 않는다).
    *     2026-12-20 PR #961 독립 대조 7차: ① 안의 사정 거름(dropInternalState)이 머리를 사실 한 줄로 바꾸면 '강남은 월 30만 원이에요' · '가장 저렴한 곳은 …'을 지웠다(main 은 남김)
    *     ② 약어 풀이(plainLatin)가 'VAT: 월 3만 원' 머리를 '부가세(VAT): 월 3만 원'으로 고치자 이름 'VAT: '가 한 번 더 붙었다('- VAT: 부가세(VAT): …').
    */
@@ -426,10 +426,15 @@ async function main() {
       const item = spot === 0 ? [head, "강남은 월 30만 원이에요."] : ["강남은 월 30만 원이에요.", head.replace(title, "")];
       const items = [item, ["마포는 월 25만 원이에요."]];
       const render = (list: string[][]) => (form === "inline" ? `정리하면 이래요. ${list.map((one, k) => `${k + 1}. ${one.join(" ")}`).join(" ")}` : `정리하면 이래요.\n${list.map((one, k) => `${form === "1. " ? `${k + 1}. ` : form}${one.join(" ")}`).join("\n")}`);
-      const out = mapSentences(render(items), (sentence) => (sentence.includes("VAT") ? rewrite(sentence) : sentence));
-      const want = render(items.map((one) => one.map((sentence) => (sentence.includes("VAT") ? rewrite(sentence) : sentence)).filter(Boolean)));
+      const unit = (sentence: string) => (sentence.includes("VAT") ? rewrite(sentence) : sentence);
+      const out = mapSentences(render(items), unit);
+      // 기대: 머리 앞의 이름은 따로 한 덩이(8차) — 거름은 이름과 본문을 따로 고치고, 남은 것을 잇는다. 이름을 고치면 고친 이름 한 번
+      const headOut = (sentence: string) => (title && sentence.startsWith(title) ? [title.trimEnd(), sentence.slice(title.length)].map(unit).filter(Boolean).join(" ") : unit(sentence));
+      const want = render(items.map((one) => one.map((sentence, k) => (k === 0 ? headOut(sentence) : unit(sentence))).filter(Boolean)));
       cells++;
       if (out !== want) wrong.push(`${kind} · 이름 '${title}' · ${form} · ${spot ? "뒷 문장" : "머리"}: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`);
+      // 이름은 두 번 붙지 않는다(7차 대조 'VAT: 부가세(VAT): …') — 들어간 글보다 많이 나오지 않는다
+      if (title && out.split(title.trimEnd()).length > render(items).split(title.trimEnd()).length) wrong.push(`이름 겹침 · ${kind} · '${title}' · ${form}: ${JSON.stringify(out)}`);
     }
     // 7차 대조자 본 글 그대로 — main 과 같은 결과
     const SEEN: Array<[string, (text: string) => string, string, string]> = [
@@ -440,6 +445,60 @@ async function main() {
     ];
     for (const [kind, run, input, want] of SEEN) { cells++; const out = run(input); if (out !== want) wrong.push(`본 글 ${kind}: ${JSON.stringify(out)} ≠ ${JSON.stringify(want)}`); }
     assert.ok(cells >= 100, `칸 ${cells}`);
+    assert.deepEqual(wrong, [], `${wrong.length}/${cells} — ${wrong.join("\n")}`);
+  });
+
+  /*
+   * 11) 항목 이름도 거름이 본다 — 머리 문장 앞의 이름('X: ')은 따로 한 덩이로 거름에 넘긴다: 이름에 걸리는 말(도구 이름 …)이 있으면 이름도 빠진다.
+   *     쌍점 앞 말이 문장처럼 끝나면('…누르지 않아요:' · '…눌러 주세요:' · '확인했어요:') 이름이 아니라 문장이다 — 그 문장째 거름이 본다.
+   *     2026-12-20 PR #961 독립 대조 8차: 머리가 지워지면 쌍점 앞 토막을 이름으로 남겨 'find_offices 로 찾은 곳: 마포는 …' · '위에 이미 띄운 카드에서 눌러 주세요: 영업신고증이에요.'가 손님에게 나갔다(main 은 그 문장째 뺐다).
+   */
+  await rule("11) 항목 이름도 거름이 본다 — 걸리는 말이 든 이름 · 문장처럼 끝나는 쌍점 앞 말 × 거름 × 꼴 × 하위 항목: 걸린 말은 남지 않고 다른 문장은 남는다 · 8차 대조자 본 글", async () => {
+    const cw = await import("../lib/talk/customer-words");
+    const cs = await import("../lib/talk/card-said-where");
+    const IDENT = /[a-z]+_[a-z]+/;
+    const CASES: Array<{ name: string; run: (text: string) => string; titles: string[]; banned: RegExp }> = [
+      { name: "도구 이름", run: cw.dropIdentifierSentences, titles: ["find_offices 로 찾은 곳: ", "save_facts: ", "**show_card** 결과: ", "결과: find_offices: "], banned: IDENT },
+      { name: "손님 글(도구 이름)", run: (text) => cw.customerText(text), titles: ["find_offices 로 찾은 곳: ", "save_facts: ", "**show_card** 결과: "], banned: IDENT },
+      { name: "내가 누르는 말", run: (text) => cw.dropUnaskedSelfConduct(text, { acted: false, message: "사무실 값 알려 주세요" }), titles: ["단체 주문 결제는 제가 대신 누르지 않아요: "], banned: /대신 누르지/ },
+      { name: "카드 자리 말", run: (text) => cs.cardSaidWhere(text, { cards: [], say: [] }), titles: ["위에 이미 띄운 카드에서 눌러 주세요: "], banned: /카드에서 눌러/ },
+      { name: "문장 덜기(머리에 걸린 말)", run: (text) => dropSentences(text, (sentence) => sentence.includes(HIT)), titles: ["확인했어요: ", "제가 정리했어요: ", "이렇게 했다: "], banned: /확인했어요|정리했어요|했다:/ },
+    ];
+    const HEAD = "서류 목록이에요.";
+    const wrong: string[] = [];
+    let cells = 0;
+    for (const one of CASES) for (const title of one.titles) for (const form of ["1. ", "- ", "inline", "kids"] as const) {
+      const head = one.name.startsWith("문장 덜기") ? `${title}${HIT}` : `${title}${HEAD}`;
+      const text = form === "inline" ? `정리하면 이래요. 1. ${head} 강남은 월 30만 원이에요. 2. 마포는 월 25만 원이에요.`
+        : form === "kids" ? `정리하면 이래요.\n1. ${head}\n   - 강남은 월 30만 원이에요.\n2. 마포는 월 25만 원이에요.`
+        : `정리하면 이래요.\n${form === "1. " ? "1. " : form}${head} 강남은 월 30만 원이에요.\n${form === "1. " ? "2. " : form}마포는 월 25만 원이에요.`;
+      cells++;
+      const out = one.run(text);
+      const why: string[] = [];
+      if (one.banned.test(out)) why.push("걸린 말이 남음");
+      for (const fact of ["강남은 월 30만 원이에요.", "마포는 월 25만 원이에요."]) if (!out.includes(fact)) why.push(`사실 잃음 '${fact}'`);
+      if (out.split("\n").some((line) => /^\s*(?:\d{1,2}[.)]|[-*•·])\s*$/.test(line))) why.push("표시만 남은 줄");
+      if (why.length) wrong.push(`${one.name} · 이름 '${title}' · ${form}: ${why.join(" · ")} — ${JSON.stringify(out)}`);
+    }
+    // 걸리지 않는 이름은 머리가 지워져도 남는다(8 · 5차 화면 꼴) — 이름을 거름이 본다고 해서 멀쩡한 이름을 잃지 않는다
+    for (const title of ["단체 주문 받기: ", "신메뉴: ", "**서류**: ", "VAT 별도: "]) {
+      cells++;
+      const out = cw.dropIdentifierSentences(`이번 달 정리예요.\n3. ${title}show_card로 단체 주문을 정리해요. 한 번에 큰 매출이 생겨요.`);
+      if (out !== `이번 달 정리예요.\n3. ${title}한 번에 큰 매출이 생겨요.`) wrong.push(`멀쩡한 이름 '${title}': ${JSON.stringify(out)}`);
+    }
+    // 8차 대조자 본 글 그대로
+    const SEEN: Array<[string, () => string, RegExp, string[]]> = [
+      ["손님 글", () => cw.customerText("사무실 값이에요.\n1. find_offices 로 찾은 곳: 강남은 월 30만 원이에요. 마포는 월 25만 원이에요.\n2. 서초는 월 28만 원이에요."), IDENT, ["마포는 월 25만 원이에요.", "서초는 월 28만 원이에요."]],
+      ["도구 이름", () => cw.dropIdentifierSentences("정리했어요.\n- save_facts: 고객 명단을 저장했어요. 단골은 열 명이에요."), IDENT, ["단골은 열 명이에요."]],
+      ["내가 누르는 말", () => cw.dropUnaskedSelfConduct("1. 단체 주문 결제는 제가 대신 누르지 않아요: 직접 눌러 주세요. 강남은 월 30만 원이에요.", { acted: false, message: "사무실 값 알려 주세요" }), /대신 누르지/, ["강남은 월 30만 원이에요."]],
+      ["카드 자리 말", () => cs.cardSaidWhere("1. 위에 이미 띄운 카드에서 눌러 주세요: 서류 목록이에요. 영업신고증이에요.", { cards: [], say: [] }), /카드에서 눌러/, ["영업신고증이에요."]],
+    ];
+    for (const [name, run, banned, facts] of SEEN) {
+      cells++;
+      const out = run();
+      if (banned.test(out) || facts.some((fact) => !out.includes(fact))) wrong.push(`본 글 ${name}: ${JSON.stringify(out)}`);
+    }
+    assert.ok(cells >= 50, `칸 ${cells}`);
     assert.deepEqual(wrong, [], `${wrong.length}/${cells} — ${wrong.join("\n")}`);
   });
 
