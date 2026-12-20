@@ -277,10 +277,26 @@ const around = (text: string, at: number, length: number) => {
   return { local: text.slice(from, at + length + ANCHOR_REACH), at: at - from };
 };
 
+/** 판정한 둘레 수(규칙 시험 31b 가 본다 — 되풀이 글에서 이 수가 글 길이를 따라 늘지 않아야 한다) */
+export const refusalWindowStats = { judged: 0 };
+
 function anchoredRefusal(text: string): boolean {
-  // 닻 판정은 둘레 글(local) · 닻 자리(at) · 닻 길이만 본다 — 같은 둘레는 한 번만 판정한다(같은 말을 되풀이한 긴 글에서 닻마다 같은 둘레를 다시 읽으면 느렸다)
-  const seen = new Set<string>();
-  const firstTime = (local: string, at: number, length: number, kind: string) => { const key = `${kind}\u0000${at}\u0000${length}\u0000${local}`; if (seen.has(key)) return false; seen.add(key); return true; };
+  // 닻 판정은 둘레 글(local) · 닻 자리(at) · 닻 길이만 본다 — 같은 둘레는 한 번만 판정한다(같은 말을 되풀이한 긴 글에서 닻마다 같은 둘레를 다시 읽으면 느렸다).
+  //   둘레 글을 열쇠로 그 둘레에서 본 (자리 · 길이)를 적는다 — 긴 열쇠 글을 새로 잇지 않는다(대조: 이어 붙인 열쇠가 Node 22 에서 느렸다)
+  //   바로 앞 몇 닻의 둘레는 글끼리 먼저 견준다 — 되풀이 글에서는 거의 늘 여기서 걸려 열쇠 글을 셈(해시)하지 않는다
+  const seen = { ai: new Map<string, number[]>(), machine: new Map<string, number[]>() };
+  const recent: Array<{ local: string; code: number; kind: keyof typeof seen }> = [];
+  const firstTime = (local: string, at: number, length: number, kind: keyof typeof seen) => {
+    const code = at * 1024 + length;
+    if (recent.some((one) => one.code === code && one.kind === kind && one.local === local)) return false;
+    recent.push({ local, code, kind });
+    if (recent.length > 8) recent.shift();
+    const codes = seen[kind].get(local);
+    if (codes?.includes(code)) return false;
+    if (codes) codes.push(code); else seen[kind].set(local, [code]);
+    refusalWindowStats.judged++;
+    return true;
+  };
   for (const anchor of text.matchAll(AI_ANCHOR)) {
     const { local, at } = around(text, anchor.index ?? 0, anchor[0].length);
     if (!firstTime(local, at, anchor[0].length, "ai")) continue;

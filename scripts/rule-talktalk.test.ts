@@ -1393,20 +1393,14 @@ async function main() {
     }
   });
 
-  await rule("31b) 되풀이 긴 글 판정 비용 — 31 의 긴 글(같은 말 되풀이)마다 판정이 보통 손님 글 2000개(20가지 × 100번) 판정 시간의 2배 안 · 같은 둘레는 한 번만 판정(서버 빠르기와 상관없이 견주는 규칙 — 31 의 1500ms 기준에 여유를 남긴다)", () => {
-    const SHORT = ["AI 빼고 답해 주세요", "ai 없이 부탁해요", "에이아이 말고 사람이요", "AI 추천 메뉴 있나요", "양파 빼고 주세요", "빼고 싶은 재료가 있어요", "내일 3시에 케이크 찾으러 가도 되나요?", "주차 되나요", "AI 스피커 말고 다른 거 있나요", "아니요",
-      "동의 안 합니다", "상담원 연결해 주세요", "사장님이 직접 답해 주시면 좋겠어요", "AI로 만든 사진 말고 실제 사진 있나요?", "GPT 빼고", "답변은 사람이 해 주세요", "가격이 얼마인가요", "AI 동의 안 합니다", "예약 취소하고 싶어요", "기계 말고 사람이요"];
-    const median = (run: () => void, times: number) => { const took: number[] = []; for (let i = 0; i < times; i++) { const t0 = performance.now(); run(); took.push(performance.now() - t0); } return took.sort((a, b) => a - b)[Math.floor(times / 2)]; };
-    const plain = () => { for (let round = 0; round < 100; round++) for (const text of SHORT) events.isRefusal(text, { afterNotice: true }); };
-    plain();
-    const base = median(plain, 5);
-    const slow: string[] = [];
-    for (const text of ["ai ".repeat(21_000), "ai 말고 ".repeat(10_000), "ai " + "빼지".repeat(30_000), "a.i. ".repeat(12_000), "ai 빼 ".repeat(12_000), "사람이 ".repeat(15_000)]) {
-      events.isRefusal(text.slice(0, 600), { afterNotice: true });
-      const took = median(() => events.isRefusal(text, { afterNotice: true }), 3);
-      if (took > base * 2) slow.push(`${JSON.stringify(text.slice(0, 8))}… ${took.toFixed(1)}ms(보통 글 2000개 ${base.toFixed(1)}ms의 ${(took / base).toFixed(1)}배)`);
+  await rule("31b) 되풀이 긴 글은 같은 둘레를 한 번만 판정 — 31 의 긴 글마다 판정한 둘레 수가 글 길이를 따라 늘지 않는다(글을 두 배로 늘려도 같은 수 · 500 안). 시간이 아니라 수를 세어 서버 · Node 판 · 부하와 상관없다(31 의 1500ms 기준은 그대로 · 대조: 시간 배수는 Node 22 에서 흔들렸다)", () => {
+    const judged = (text: string) => { events.refusalWindowStats.judged = 0; events.isRefusal(text, { afterNotice: true }); return events.refusalWindowStats.judged; };
+    const grows: string[] = [];
+    for (const [unit, times, head] of [["ai ", 21_000, ""], ["ai 말고 ", 10_000, ""], ["빼지", 30_000, "ai "], ["a.i. ", 12_000, ""], ["ai 빼 ", 12_000, ""], ["사람이 ", 15_000, ""], ["기계 말고 ", 8_000, ""], ["AI 스피커 말고 ", 5_000, ""]] as const) {
+      const half = judged(head + unit.repeat(times / 2)), full = judged(head + unit.repeat(times));
+      if (full !== half || full > 500) grows.push(`${JSON.stringify(head + unit)}×${times}: 절반 ${half} · 전체 ${full}`);
     }
-    assert.equal(slow.length, 0, `되풀이 긴 글 판정이 느려요:\n${slow.join("\n")}`);
+    assert.equal(grows.length, 0, `판정한 둘레 수가 글 길이를 따라 늘어요:\n${grows.join("\n")}`);
   });
 
   await rule("32) 자르기는 글자(코드 포인트) 단위 — 반쪽 글자(짝 없는 UTF-16)가 남지 않는다 · lib/cs-* 에서 손님 글을 자르는 곳은 모두 cutChars 하나 (대조 4차 3)", async () => {
