@@ -480,7 +480,8 @@ const ORDER_LABEL = String.raw`(?:(?:주문|상품|제품|모델|예약|예매|�
 const ORDER_PREFIXED = /(?<![A-Za-z\d])[A-Za-z]{1,4}-?\d[\dA-Za-z]*(?:-\d[\dA-Za-z]*)*(?![A-Za-z\d])/gu;
 /** 주문 · 예약 말(어느 꼴이든) */
 const ORDER_WORD = /(?:주문|예약|예매|접수|배송|송장|운송장|결제|구매|택배)/u;
-const ORDER_NUMBER = new RegExp(String.raw`${ORDER_LABEL}\s?(?:은|는|이|가|:|：|-)?\s?(#?[A-Za-z]{0,4}[-#]?\d[A-Za-z\d]*(?:[-\s]\d{2,}[A-Za-z\d]*)*)(?![A-Za-z\d])`, "giud");
+/** 이름표 + 주문 · 예약 번호 값 — 값의 무리는 줄표 · 빈칸으로 잇되 줄을 넘지 않는다(줄바꿈 뒤 번호 · 이름은 다른 줄이다 · 대조 11차 1) */
+const ORDER_NUMBER = new RegExp(String.raw`${ORDER_LABEL}\s?(?:은|는|이|가|:|：|-)?\s?(#?[A-Za-z]{0,4}[-#]?\d[A-Za-z\d]*(?:[-\t ]\d{2,}[A-Za-z\d]*)*)(?![A-Za-z\d])`, "giud");
 /** '번 · 호'가 붙은 일곱 자리 넘는 수는 값이 아니라 번호다(1588-9999번 · 110123456789번 계좌) */
 const idCounted = (hit: string) => /(?:번|호실|호)$/.test(hit.trim()) && hit.replace(/\D/g, "").length >= 7;
 
@@ -516,11 +517,29 @@ function claimValues(c: Claims): number {
     // 주문 · 예약 · 운송장 · 상품 번호의 모든 모양(약속 G1) — 이름표 + 조사(가 · 이 · 은 · 는) · ':' · 줄표 · '#' · 글자 머리(R-2026… · #A123…) · 줄표 · 빈칸으로 나눈 무리.
     //   전화번호 모양(010… · 다 읽은 번호)은 이름표가 붙어도 번호다(가린다). 초안 검사는 가린 손님 글에 남은 이 번호만 되받게 둔다(약속 D4)
     // 같은 마디에 주문 · 예약 말(앞뒤 어디든: 주문했어요 · 예약했는데 · 주문건)이 있고 영문 앞글자가 붙은 번호(ORD- · A- · R20261222-5)도 주문 번호다
+    // 영문 앞글자가 붙어도 숫자에 전화번호가 들었으면(Kim010-5512-8843 · call010-… · FAX02-… · A-15881234 · Kim821055128843 · Kim010-5512-8843-1) 앞글자까지 통째로 번호다 —
+    //   값 규칙 차례에 번호로 차지해 둔다. 앞글자를 비워 두면 뒤 규칙(아이디 · 이름)이 옆 낱말과 이어 읽어 그 낱말을 놓친다(인스타 dalbit_fan A-15881234 · 대조 11차 2)
+    //   아이디 속(@cake15881234shop · evil_shop18997720)은 아이디 규칙에 둔다. 번호 뒤에 이어 적은 숫자 무리(-1833 1736)는 번호 덩어리 규칙대로 함께 차지한다
+    //   (앞만 차지하면 남은 무리가 홀로 남아 드러난다)
+    count += c.each(ORDER_PREFIXED.source, ORDER_PREFIXED.flags, "number", (m) => {
+      const at = phoneStart(m[0]), end = m.index + m[0].length;
+      if (at < 0 || /[@_.]/u.test(c.view.charAt(m.index - 1)) || /[@_]/u.test(c.view.charAt(end))) return null;
+      // 덩어리가 읽은 글 끝에 닿으면 더 넓혀 다시 읽는다(무리를 중간에서 자르지 않는다 — 대조 11차 고침의 견줌: 끝 조각 107 · 98 이 드러났다)
+      let reach = end + 40, cluster = numberClusters(c.view.slice(m.index + at, reach))[0];
+      //   덩어리 끝 뒤에 이음 글자(빈칸 · 줄표 · 점)만 남고 잘렸을 수도 있으니 끝 16자 안에 닿아도 넓힌다
+      while (cluster && cluster.start === 0 && m.index + at + cluster.end >= reach - 16 && reach < c.view.length) {
+        reach = Math.min(c.view.length, reach + (reach - m.index));
+        cluster = numberClusters(c.view.slice(m.index + at, reach))[0];
+      }
+      return { start: m.index, end: Math.max(end, cluster && cluster.start === 0 ? m.index + at + cluster.end : end) };
+    });
     count += c.each(ORDER_PREFIXED.source, ORDER_PREFIXED.flags, "keep", (m) => {
       const digits = m[0].replace(/\D/g, "");
+      // 은행 앞글자(KB · NH · IBK · SC)나 계좌 이름표 바로 뒤 번호는 계좌다(예약했어요 계좌 KB12345678901234 · 대조 11차 3)
+      if (BANK_NAME.test(m[0].replace(/[\d-].*$/u, "")) || ACCOUNT_LABEL.test(c.text.slice(Math.max(0, m.index - 14), m.index))) return null;
       // 숫자가 다 읽은 전화번호 꼴(010-5512-8843 · 02-123-4567 · 1588-1234)이면 앞글자(Kim · call · FAX · ORD · HP)와 상관없이 주문 번호가 아니라 번호다 —
       //   이름표 길(ORDER_NUMBER, 약속 G1 '전화번호 모양은 이름표가 붙어도 번호')과 한 규칙(대조 10차 권함 1 · 2). 짧은 01 숫자(R0191234)는 전화 꼴이 아니라 주문 번호로 둔다(대조 9차 권함 9)
-      if (digits.length < 5 || COMPLETE_PHONE.test(digits) || /^01[016789]\d{7,8}$/.test(digits)) return null;
+      if (digits.length < 5 || phoneStart(m[0]) >= 0) return null;
       const clauseStart = Math.max(c.text.lastIndexOf("\n", m.index), ...[".", "!", "?"].map((mark) => c.text.lastIndexOf(mark, m.index - 1)));
       const nextStop = c.text.slice(m.index + m[0].length).search(/[\n.!?]/);
       const clause = c.text.slice(clauseStart + 1, nextStop < 0 ? undefined : m.index + m[0].length + nextStop);
@@ -529,9 +548,14 @@ function claimValues(c: Claims): number {
     count += c.each(ORDER_NUMBER.source, ORDER_NUMBER.flags, "keep", (m) => {
       const at = m.indices?.[1];
       if (!at) return null;
-      const digits = m[1].replace(/\D/g, "");
-      if (digits.length < 5 || COMPLETE_PHONE.test(digits) || /^01[016789]/.test(digits)) return null;
-      return { start: at[0], end: at[1] };
+      // 빈칸으로 나눈 무리 가운데 전화번호가 시작하는 무리 앞에서 끊는다(주문번호 A-15881234 010-5512-8843 · 0123 4567 010-5512-8843 — 대조 11차 1).
+      //   첫 무리부터 전화면 통째로 번호다(약속 G1)
+      const phone = phoneStart(m[1]);
+      const cut = phone < 0 ? m[1].length : m[1].lastIndexOf(" ", phone);
+      const value = cut < 0 ? "" : m[1].slice(0, cut).replace(/[ \t-]+$/u, "");
+      const digits = value.replace(/\D/g, "");
+      if (!value || digits.length < 5 || /^01[016789]/.test(digits)) return null;
+      return { start: at[0], end: at[0] + value.length };
     });
     keep(String.raw`${START}20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])${NOT_BEFORE_NUMBER}`);
   }
@@ -1069,15 +1093,38 @@ function readSep(view: string, at: number, newline = false): number {
 }
 /** 다 읽은 전화번호(010-1234-5678 · 02-123-4567 · 031-123-4567 · 070-1234-5678 · 1588-1234) — 그 뒤에 붙은 조각(/2호 · /3개 · , 010-…)은 다른 덩어리다 */
 const COMPLETE_PHONE = /^(?:01[016789]\d{7,8}|02\d{7,8}|0[3-6][1-5]\d{7,8}|070\d{8}|050\d{8,9}|1[568]\d{6})$/;
+/** 숫자열이 다 읽은 전화번호 꼴인가 — 국내 번호(COMPLETE_PHONE) · 휴대폰 · 080 · 나라 번호 82 를 0 으로 바꾼 꼴(821055128843 · 8201055128843) */
+function phoneShaped(digits: string): boolean {
+  if (COMPLETE_PHONE.test(digits) || /^01[016789]\d{7,8}$/.test(digits) || /^080\d{7}$/.test(digits)) return true;
+  if (/^820/.test(digits)) return phoneShaped(digits.slice(2));
+  return /^82[1-9]/.test(digits) && phoneShaped(`0${digits.slice(2)}`);
+}
+/**
+ * 값 안에 전화번호가 들었으면 그 첫 숫자 자리(없으면 -1) — 숫자 조각(줄표 · 빈칸 · 글자로 나뉜 숫자)을 어느 조각에서 시작해 이어 붙여도 전화 꼴이면 전화다.
+ *   주문 번호 길(영문 앞글자 · 이름표)이 번호를 남기기 전에 본다: Kim010-5512-8843-1 · A-15881234 010-5512-8843 · R-12 010 5512 8843 (대조 11차 1 · 3)
+ */
+function phoneStart(value: string): number {
+  const runs = [...value.matchAll(/\d+/gu)];
+  for (let from = 0; from < runs.length; from++) {
+    let digits = "";
+    for (let to = from; to < runs.length && digits.length <= 13; to++) {
+      digits += runs[to][0];
+      if (phoneShaped(digits)) return runs[from].index ?? 0;
+    }
+  }
+  return -1;
+}
 function numberClusters(view: string): Cluster[] {
   const out: Cluster[] = [];
   for (let i = 0; i < view.length;) {
     const first = readGroup(view, i);
     if (!first) { i++; continue; }
     const cluster: Cluster = { start: first.start, end: first.end, groups: [first], seps: [] };
+    // 덩어리의 숫자 수 · 이은 숫자 · 모두 한 자리인지는 이어 센다 — 무리마다 처음부터 다시 세면 긴 되풀이 덩어리(1-1-1-…)에서 길이의 제곱으로 늘었다(대조 11차 5).
+    //   다 읽은 전화번호는 열두 자리까지라 그보다 길면 이은 숫자를 더 들고 있지 않는다
+    let total = first.digits.length, joined = first.digits, allSingle = first.digits.length === 1;
     for (;;) {
-      const total = cluster.groups.reduce((sum, group) => sum + group.digits.length, 0);
-      const complete = COMPLETE_PHONE.test(cluster.groups.map((group) => group.digits).join(""));
+      const complete = total <= 12 && COMPLETE_PHONE.test(joined);
       const sepEnd = readSep(view, cluster.end, /^0\d/.test(cluster.groups[0].digits) && total < 10);
       if (sepEnd === cluster.end) break;
       let next = readGroup(view, sepEnd, 2);
@@ -1092,7 +1139,7 @@ function numberClusters(view: string): Cluster[] {
       const sep = view.slice(cluster.end, sepEnd);
       // 다 읽은 전화번호 뒤 — 줄표 · 점 하나로 바로 붙은 숫자 꼬리(02-123-4567-9 · 1566-1234-567890)는 같은 덩어리(더 긴 번호), 한 자씩 띄운 번호(0 1 0 1 2 …)는 끝까지 읽는다.
       //   빈칸 · 빗금 · 쉼표 뒤 조각(/2호 · , 010-…)은 다른 덩어리다
-      if (complete && !/^[-.]$/.test(sep) && !(cluster.groups.every((group) => group.digits.length === 1) && next.digits.length === 1 && /^[ \t]+$/.test(sep))) break;
+      if (complete && !/^[-.]$/.test(sep) && !(allSingle && next.digits.length === 1 && /^[ \t]+$/.test(sep))) break;
       // 다섯 자리 넘는 금액 조각(35000)은 금액이 아닌 조각과 이어 번호를 만들지 않는다
       const bigAmount = (digits: string) => digits.length >= 5 && AMOUNT_PIECE.test(digits);
       if (bigAmount(cluster.groups[cluster.groups.length - 1].digits) !== bigAmount(next.digits)) break;
@@ -1101,6 +1148,9 @@ function numberClusters(view: string): Cluster[] {
       // 짧은 수(날짜 12/24) 뒤 '/ ,'로 붙은 0 으로 시작하는 번호 머리(010 · 02)는 새 번호의 시작이다(12/24/010-1234-5678)
       if (/[/,]/.test(sep) && /^0\d{1,2}$/.test(next.digits) && total < 8 && !/^0/.test(cluster.groups[0].digits)) break;
       cluster.groups.push(next); cluster.seps.push(sep); cluster.end = next.end;
+      total += next.digits.length;
+      if (total <= 12) joined += next.digits;
+      allSingle &&= next.digits.length === 1;
     }
     const plus = /\+\s?$/.exec(view.slice(Math.max(0, cluster.start - 2), cluster.start));
     if (plus) cluster.start -= plus[0].length;
@@ -1388,6 +1438,12 @@ function fieldPieces(field: string | undefined | null): FieldPiece[] {
     pieces.set(m[0].toLowerCase(), { text: m[0], script: "cased", from: "field" });
     const joined = m[0].replace(/[-'’]/g, "");
     pieces.set(joined.toLowerCase(), { text: joined, script: "cased", from: "field" });
+  }
+  // 띄어 쓴 라틴 이름(Kim Jiwoo · Nguyen Van An)은 붙여 쓴 꼴(KimJiwoo · NguyenVan · VanAn · NguyenVanAn)도 조각이다(대조 11차 3)
+  for (const m of normalizeText(field ?? "").matchAll(/[^\P{L}\p{Script=Hangul}\p{Script=Han}]+(?:[ \t]+[^\P{L}\p{Script=Hangul}\p{Script=Han}]+)+/gu)) {
+    const words = m[0].split(/[ \t]+/u);
+    const joined = [words.join(""), ...words.slice(1).map((word, i) => words[i] + word)];
+    for (const text of joined) if (!pieces.has(text.toLowerCase())) pieces.set(text.toLowerCase(), { text, script: "cased", from: "field" });
   }
   const put = (piece: FieldPiece) => { const key = piece.script === "cased" ? piece.text.toLowerCase() : piece.text; if (!pieces.has(key) || pieces.get(key)?.from !== "field") pieces.set(key, piece); };
   runs.forEach((run, i) => {
@@ -1803,7 +1859,9 @@ const ACCOUNT_LABEL = /(?:은행|계좌|뱅크|예금주|입금|송금|이체|ba
 /** 은행 이름만으로 계좌라고 보는 말(번호 바로 앞) — 도시 이름이기도 한 은행(부산 · 제주 · 대구 · 광주 · 경남 · 전북)은 '은행 · 계좌'가 같이 있어야(부산 051-… 은 가게 전화) */
 const BANK_NAME = /(?:국민|신한|우리|하나|농협|기업|산업|카카오뱅크|카뱅|토스뱅크|케이뱅크|새마을금고|새마을|우체국|SC제일|씨티|수협|신협|IBK|NH|KB)[:：]?$/i;
 /** 검색어 비교 모양 — 빈칸 · 따옴표 · 점을 뺀 작은 글자 */
-const compactTerm = (value: string) => normalizeText(value).replace(/[\s'"“”‘’「」『』.·\-_]+/g, "").toLowerCase();
+/** 완성형 한글만 든 말은 정리 · 줄임이 그대로다(정리 · NFKC · 소문자 모두 바꾸지 않는다) — 긴 낱말을 여러 번 견줄 때 정리를 건너뛴다(대조 11차 4) */
+const HANGUL_ONLY = /^[가-힣]*$/u;
+const compactTerm = (value: string) => (HANGUL_ONLY.test(value) ? value : normalizeText(value).replace(/[\s'"“”‘’「」『』.·\-_]+/g, "").toLowerCase());
 /** 길의 큰 · 작은 글자를 가리지 않는 곳(인스타그램 · X · 페이스북 · 틱톡 · 유튜브 아이디) — 다른 곳(카카오 채널 _xAbCd · 보통 주소)의 길은 글자 모양까지 같아야 같은 곳 */
 const CASE_FREE_PATHS = new Set(["instagram", "x", "facebook", "tiktok", "youtube"]);
 /** 나라 번호(+82 · 82- · 0082)를 0 으로 */
@@ -2006,6 +2064,12 @@ function platformMeans(text: string, allowed: LeadAllowed, factsCompact: string)
 const LEAD_COMMON = new Set([...leadWords.nouns, ...leadWords.adverbs].map((word) => word.toLowerCase()));
 const LEAD_PLATFORMS = new Set(leadWords.platforms.map((word) => word.toLowerCase()));
 /**
+ * 흔한 말 · 플랫폼 표에 든 말인가 — 표의 가장 긴 말보다 두 배 넘게 긴 말은 소문자로 바꿔도 표에 있을 수 없다(소문자는 글자 수를 반 아래로 줄이지 않는다).
+ *   긴 낱말(되풀이 글 '깔고깔고…')을 낱말마다 통째로 소문자로 바꾸지 않는다(같은 결과, 대조 11차 4)
+ */
+const LEAD_WORD_MAX = Math.max(...[...LEAD_COMMON, ...LEAD_PLATFORMS].map((word) => word.length));
+const inLeadTable = (table: Set<string>, form: string) => form.length <= 2 * LEAD_WORD_MAX && table.has(form.toLowerCase());
+/**
  * 이끄는 말 꼴 표 한 곳(약속 D2) — 어간으로 본다.
  *   redirect: 다른 연락 길로 보내는 말(검색 · 친구 추가 · 팔로우 · 구독 · 설치 · 다운 · 깔 · 들어가 · 후원) — 늘 본다
  *   transfer: 보내는 곳이 대상인 말(송금 · 입금 · 이체 · 가입 · 접속) — 받는 곳 자리(로 · 으로 · 에 · 에게 · 께 · 앞으로)의 낱말만 모은다
@@ -2049,9 +2113,13 @@ const LEAD_VERBISH = /(?:드린|드릴|주신|하신|보내신|알려\s?드린|�
 const LEAD_STOP = new Set(["후", "뒤", "전", "때", "시", "다음", "중", "동안", "이후", "이전", "직후", "전후", "및", "또는", "혹은", "그리고"]);
 /** 근거에서 이끄는 말의 대상이 될 수 없는 설명 줄(소개 · 상품 · 질문 · 가격 · 시간 · 규정 · 홈페이지 글) */
 const DESCRIPTIVE_FACT = /^(?:한 줄 소개|설명|영업시간|전화|가격|대표 상품 · 서비스|상품 · 서비스 설명|특징|자주 묻는 질문|환불 · 취소 규정|홈페이지 글)\s?:/u;
-const unquote = (word: string) => word.replace(/^['"“‘「『(@#]+|['"”’」』),.]+$/gu, "");
-const stripLeadJosa = (word: string) => { const once = unquote(unquote(word).replace(LEAD_JOSA, "")); return [once, unquote(once.replace(LEAD_JOSA, ""))] as const; };
-const leadCommon = (word: string) => { const [once, twice] = stripLeadJosa(word); return [word, once, twice].some((form) => LEAD_COMMON.has(form.toLowerCase()) || LEAD_PLATFORMS.has(form.toLowerCase())); };
+const QUOTE_HEAD = new Set("'\"“‘「『(@#"), QUOTE_TAIL = new Set("'\"”’」』),.");
+/** 앞뒤 따옴표 · 괄호를 뗀다 — 첫 글자 · 끝 글자가 떼는 글자가 아니면 그대로(긴 낱말을 통째로 훑지 않는다, 대조 11차 4) */
+const unquote = (word: string) => (QUOTE_HEAD.has(word[0]) || QUOTE_TAIL.has(word[word.length - 1]) ? word.replace(/^['"“‘「『(@#]+|['"”’」』),.]+$/gu, "") : word);
+/** 끝 조사 떼기 — 조사 표의 말은 세 글자까지라 끝 열두 글자만 본다(같은 결과, 긴 낱말을 통째로 훑지 않는다) */
+const dropLeadJosa = (word: string) => (word.length <= 12 ? word.replace(LEAD_JOSA, "") : word.slice(0, -12) + word.slice(-12).replace(LEAD_JOSA, ""));
+const stripLeadJosa = (word: string) => { const once = unquote(dropLeadJosa(unquote(word))); return [once, unquote(dropLeadJosa(once))] as const; };
+const leadCommon = (word: string) => { const [once, twice] = stripLeadJosa(word); return [word, once, twice].some((form) => inLeadTable(LEAD_COMMON, form) || inLeadTable(LEAD_PLATFORMS, form)); };
 
 /** 허락 목록의 이어진 낱말(넷까지) — 빈칸을 지운 모양으로 */
 type LeadAllowed = Set<string>;
@@ -2084,7 +2152,7 @@ function wholeForeign(words: string[], allowed: LeadAllowed): string[] {
   const stems = words.map((word) => (allowed.has(compactTerm(unquote(word))) ? unquote(word) : stripLeadJosa(word)[1])).filter((stem) => stem && !stem.includes(JUDGED));
   if (words.some((word) => /^[A-Za-z0-9_.\-]+/u.test(judgedWord(word) ?? ""))) return [words.map((word) => judgedWord(word) ?? "").join("")];
   if (stems.every((stem) => leadCommon(stem) || /^[\d,.]+$/.test(stem))) return [];
-  const edge = (stem: string) => leadWords.adverbs.includes(stem) || LEAD_PLATFORMS.has(stem.toLowerCase());
+  const edge = (stem: string) => leadWords.adverbs.includes(stem) || inLeadTable(LEAD_PLATFORMS, stem);
   while (stems.length && edge(stems[0])) stems.shift();
   while (stems.length && edge(stems[stems.length - 1])) stems.pop();
   const joined = stems.join(" ");
@@ -2128,8 +2196,8 @@ function searchTermForeign(term: string, allowed: LeadAllowed): boolean {
 const GENERIC_PLATFORM = new Set(["앱", "어플", "사이트", "웹사이트", "스토어", "쇼핑몰", "드라이브", "지도", "포털", "검색창", "블로그", "채널", "계정"]);
 const PLATFORM_KEY = (code: string) => `\u0000platform:${code}`;
 function platformForeign(word: string, allowed: LeadAllowed): boolean {
-  const stem = stripLeadJosa(unquote(word))[1].toLowerCase(), once = stripLeadJosa(unquote(word))[0].toLowerCase();
-  const name = LEAD_PLATFORMS.has(stem) ? stem : LEAD_PLATFORMS.has(once) ? once : "";
+  const [once, stem] = stripLeadJosa(unquote(word));
+  const name = inLeadTable(LEAD_PLATFORMS, stem) ? stem.toLowerCase() : inLeadTable(LEAD_PLATFORMS, once) ? once.toLowerCase() : "";
   if (!name || GENERIC_PLATFORM.has(name) || SEARCH_ENGINES.some((engine) => engine.replace(/\s+/g, "").toLowerCase() === name)) return false;
   if (allowed.has(compactTerm(name))) return false;
   const code = LABEL_PLATFORM.get(name);
@@ -2148,7 +2216,7 @@ function leadTargets(text: string, allowed: LeadAllowed): string[] {
   const judged = new Map<string, string[]>();
   const targetOnce = (chunk: string[]) => { const key = chunk.join("\u0000"); let got = judged.get(key); if (!got) { got = targetForeign(chunk, allowed); judged.set(key, got); } return got; };
   const known = (word: string) => { const bare = unquote(word); const [, stem] = stripLeadJosa(word); return judgedWord(word) !== null || leadCommon(word) || allowed.has(compactTerm(bare)) || allowed.has(compactTerm(stem)) || LEAD_NUMBERISH.test(stem) || /^[\d\-./:~,]+$/u.test(stem) || !stem; };
-  const platformish = (word: string) => { const [once, stem] = stripLeadJosa(word); return LEAD_PLATFORMS.has(stem.toLowerCase()) || LEAD_PLATFORMS.has(once.toLowerCase()) || CHANNEL_CONTEXT.test(word) || PLATFORM_HEAD.test(unquote(word)); };
+  const platformish = (word: string) => { const [once, stem] = stripLeadJosa(word); return inLeadTable(LEAD_PLATFORMS, stem) || inLeadTable(LEAD_PLATFORMS, once) || CHANNEL_CONTEXT.test(word) || PLATFORM_HEAD.test(unquote(word)); };
   for (const clause of text.split(/[!?\n]|[.](?=\s|$)|,\s/u)) {
     // 낱말과 자리 — 이끄는 말이 낱말 가운데서 시작하면(회원가입하시면) 앞 조각을 따로 낱말로 둔다
     const words: string[] = [], starts: number[] = [];
