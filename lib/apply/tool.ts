@@ -6,7 +6,7 @@ import { applyCard } from "./card";
 import { APPLY_SAY } from "./copy";
 import { cleanPrefill } from "./domain";
 import { chatFieldsFor, isApplyKind, OFFICE_UNDECIDED, APPLY_OFFICES, findField, type ApplyKind } from "./fields";
-import { regionInLine } from "../providers/region";
+import { ordinaryPlaceName, regionInLine } from "../providers/region";
 import { askedKinds, PRICED_SERVICES, rowKinds } from "../providers/services";
 import { loadBusiness, savedIndustry } from "../talk/business";
 import { readCoach } from "../plan-builder/coach";
@@ -22,6 +22,8 @@ const areaRegion = (said: readonly string[]) => {
   for (let i = said.length - 1; i >= 0; i--) {
     const line = typeof said[i] === "string" ? said[i] : "";
     for (const [name, where] of AREAS) {
+      // 흔한 낱말이기도 한 동네 이름(서면 — '서면에 적어 주세요')은 regionInLine 이 분명한 꼴(부산 서면 · 서면역 · 서면 쪽)만 읽는다(scripts/rule-price-region-now.test.ts 10)
+      if (ordinaryPlaceName(name)) continue;
       const at = line.indexOf(name);
       if (at < 0 || (at > 0 && /[가-힣]/.test(line[at - 1])) || !/^(?:에서|에|쪽|근처|역|\s|[,.!?]|$)/.test(line.slice(at + name.length))) continue;
       return where.replace("|", " ");
@@ -107,7 +109,18 @@ export async function savedApplyFacts(context: { store?: TalkToolContext["store"
  * 가격 찾기(lib/providers/tools.ts turnRegion)가 이번 말 · 같은 사업 앞 말에 지역이 없을 때 쓴다(2026-12-20 '소호 오피스 찾아 줘' — 저장된 사업에 지역이 있어도 쓰지 않았다).
  * 규칙 시험: scripts/rule-price-region-now.test.ts 6
  */
-export async function savedRegion(context: { store?: TalkToolContext["store"]; ownerHash?: string; planId?: string | null; said?: readonly string[] }): Promise<string> {
+type SavedContext = { store?: TalkToolContext["store"]; ownerHash?: string; planId?: string | null; said?: readonly string[] };
+/** 한 차례(같은 도구 문맥 · 같은 사업 · 같은 손님 말)에 저장된 사업은 한 번만 읽는다 — 가격 찾기의 두 도구(찾기 · 보여 주기)가 같은 차례에 둘 다 부른다(2026-12-20 PR #961 대조 2차) */
+const savedRegionOnce = new WeakMap<object, { key: string; value: Promise<string> }>();
+export function savedRegion(context: SavedContext): Promise<string> {
+  const key = `${context.ownerHash ?? ""}|${context.planId ?? ""}|${(context.said ?? []).length}`;
+  const hit = savedRegionOnce.get(context);
+  if (hit && hit.key === key) return hit.value;
+  const value = readSavedRegion(context);
+  savedRegionOnce.set(context, { key, value });
+  return value;
+}
+async function readSavedRegion(context: SavedContext): Promise<string> {
   if (!context.store || !context.planId || !context.ownerHash) return "";
   const current = await loadBusiness(context.store, context.ownerHash, context.planId).catch(() => null);
   if (!current) return "";

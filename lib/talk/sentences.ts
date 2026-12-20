@@ -5,6 +5,7 @@
  *   글머리표 '- '는 첫 문장에 붙어 함께 사라지고, 항목 한 줄이 빠지면 번호가 비었다). 목록 꼴도 세 곳에 서로 다르게 있었다.
  * 규칙: 문장을 덜 때 목록 항목(번호 · 글머리표 줄, 한 줄에 붙은 번호 항목)은 머리 문장이 기준 — 머리가 빠지면 항목째 덜고, 머리가 남으면 걸린 문장만 던다(2026-12-20 PR #961 대조:
  *   항목째 덜면 멀쩡한 서류 이름 · '한도는 7천만 원'까지 사라졌다). 조각 · 표시만 남은 줄을 남기지 않는다. 번호 항목을 덜면 같은 목록의 뒤 번호를 당긴다.
+ *   하위 항목은 윗 항목의 몫 — 윗 항목이 빠지면 머리로 거르는 길(drop · replace)은 함께 빼고, 옮기는 길(move)은 그 자리로 올린다(앞 항목 밑에 붙어 번호가 겹치지 않는다).
  *   문장 나누기 · 목록 꼴은 이 파일에만 둔다. 규칙 시험: scripts/rule-list-item-head-kept.test.ts · scripts/rule-numbered-items-own-line.test.ts 5 · 6 · 7
  */
 
@@ -72,13 +73,15 @@ function keptItem(sentences: readonly string[], out: readonly string[], mode: It
 export function editSentences(text: string, edit: (sentences: string[], line: LineInfo) => string[], options: { items?: ItemMode } = {}): string {
   if (!text) return text;
   const mode: ItemMode = options.items ?? "drop";
-  type Row = { line: string | null; lead: string; closer: string; number: number | null; run: number };
+  type Row = { line: string | null; lead: string; closer: string; number: number | null; run: number; /** 목록 항목 줄 */ item: boolean };
   let changed = false, run = 0;
   const open = new Map<string, { run: number; next: number }>();
   const rows: Row[] = text.split("\n").map((line) => {
-    const mark = LIST_MARK.exec(line);
+    // 줄 맨 앞 '1. '로 시작하는 한 줄에 붙은 번호 목록('1. A. 2. B.')은 목록 줄 하나가 아니라 한 줄 목록 — 항목마다 본다(2026-12-20 PR #961 3차 깨 보기: '1. … 2. <줄> 3. …'에서 '2.'만 남았다)
+    const listed = LIST_MARK.exec(line);
+    const mark = listed && /^\s*1\.[ \t]/.test(line) && inlineHeads(sentencesOf(line.trim())).length >= 2 ? null : listed;
     // 번호 목록 묶음 — 같은 들여쓰기 · 같은 부호에서 번호가 1씩 이어지면 한 묶음
-    let row: Row = { line, lead: mark?.[1] ?? "", closer: mark?.[4] ?? "", number: mark?.[3] ? Number(mark[3]) : null, run: -1 };
+    let row: Row = { line, lead: mark?.[1] ?? "", closer: mark?.[4] ?? "", number: mark?.[3] ? Number(mark[3]) : null, run: -1, item: Boolean(mark) };
     if (row.number !== null) {
       const key = `${row.lead}${row.closer}`, at = open.get(key);
       const id = at && at.next === row.number ? at.run : ++run;
@@ -109,6 +112,32 @@ export function editSentences(text: string, edit: (sentences: string[], line: Li
     return { ...row, line: parts.length ? `${lead}${parts.join(" ")}` : null };
   });
   if (!changed) return text;
+  // 빠진 항목의 하위 항목(바로 뒤 더 들여쓴 줄들 — 빈 줄이나 같은 · 얕은 들여쓰기 줄 앞까지)은 그 항목의 몫 — drop · replace 는 함께 빠지고(머리가 기준),
+  //   move 는 덜지 않는 거름이라 그 자리로 올라선다(들여쓰기를 항목 자리로 · 같은 부호 번호면 윗 목록 번호에 잇는다). 하위 항목이 앞 항목 밑에 붙어 번호가 겹치지 않는다
+  //   (2026-12-20 PR #961 3차 깨 보기: '1. <줄>\n   1. 1층이 좋아요.\n2. …' → '1. 1층이 좋아요.\n1. …')
+  const indentOf = (row: Row) => (row.line ?? "").match(/^[ \t]*/)![0];
+  //   깊은 항목부터 본다 — 빠진 하위 항목의 하위는 먼저 그 하위 자리로, 다시 윗 항목 자리로 올라선다
+  for (let at = rows.length - 1; at >= 0; at--) {
+    const row = rows[at]!;
+    if (row.line !== null || !row.item) continue;
+    const parent = row.lead;
+    let base: string | null = null;
+    for (let next = at + 1; next < rows.length; next++) {
+      const child = rows[next]!;
+      if (child.line === null) { if (child.item && child.lead.length > parent.length) { base ??= child.lead; continue; } break; }
+      const indent = indentOf(child);
+      if (!child.line.trim() || indent.length <= parent.length) break;
+      if (mode !== "move") { child.line = null; continue; }
+      base ??= indent;
+      const cut = Math.min(indent.length, base.length) - parent.length;
+      child.line = `${parent}${child.line.slice(parent.length + cut)}`;
+      if (child.item) {
+        const lead = `${parent}${child.lead.slice(parent.length + cut)}`;
+        // 올라선 번호 항목이 윗 목록과 같은 자리 · 같은 부호면 윗 목록 묶음에 든다
+        rows[next] = { ...child, lead, run: child.number !== null && row.number !== null && lead === parent && child.closer === row.closer ? row.run : child.run };
+      }
+    }
+  }
   // 빠진 번호 줄이 있는 묶음은 남은 줄 번호를 처음 번호부터 다시 잇는다
   const starts = new Map<number, number>(), counts = new Map<number, number>();
   for (const row of rows) if (row.run >= 0 && !starts.has(row.run)) starts.set(row.run, row.number!);

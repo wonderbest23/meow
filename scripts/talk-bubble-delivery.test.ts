@@ -167,6 +167,48 @@ async function main() {
     assert.ok(cases >= 600, `칸 ${cases}개`);
   });
 
+  await rule("6) 흐르는 모든 앞부분에서 이미 보인 말풍선은 최종 답의 같은 자리 말풍선과 글자까지 같다 — 앞 글 + 목록 문단이 상한을 막 넘어도(5번 자르기와 함께)", () => {
+    // 2026-12-20 PR #961 독립 대조 2차: 앞 글 + 번호 목록이 한 문단이면 흐르는 중 400자를 막 넘는 순간 '목록 앞'에서 잘려 첫 말풍선이 앞 글만으로 뜨고,
+    //   목록이 더 길어지자 '창 안 마지막 항목 앞'으로 다시 잘려 첫 말풍선에 항목이 붙어 커졌다(무작위 300편 중 82편). 목록 앞 자리는 문단이 끝나거나 목록이 상한을 넘어야 정해진다
+    const settled = S.settledBubbles!;
+    const max = mv("talk/bubble.maxChars") as number;
+    let seed = 961;
+    const rand = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const words = ["가게", "손님", "서류", "구청", "위생교육", "신고", "매출", "임대료", "보증금", "카드 단말기", "영업신고증", "사업자등록"];
+    const sentence = () => `${Array.from({ length: 3 + rand(8) }, () => words[rand(words.length)]).join(" ")}${["이에요.", "예요.", "해요.", "할 수 있어요.", "준비해 주세요."][rand(5)]}`;
+    const para = (length: number) => { let out = ""; while (out.length < length) out += `${out ? " " : ""}${sentence()}`; return out; };
+    const texts: string[] = [];
+    const fill = (n: number, w: string) => { let s = ""; while (s.length < n) s += (s ? " " : "") + w; return s.slice(0, n).replace(/\s+$/, "."); };
+    for (const introLen of [60, 120, 200, 260, 340]) for (const itemLen of [50, 70, 90, 120]) for (const count of [3, 4, 5, 6, 8]) for (const gap of ["\n\n", "\n"])
+      texts.push(`${fill(introLen, "소개 문장이에요.")}${gap}${Array.from({ length: count }, (_, i) => `${i + 1}. ${fill(itemLen, "항목 설명이에요.")}`).join("\n")}\n\n${fill(40, "마무리예요.")}`);
+    for (let n = 0; n < 300; n++) {
+      const blocks: string[] = [];
+      for (let b = 0, total = 1 + rand(4); b < total; b++) {
+        const kind = rand(3);
+        if (kind === 0) blocks.push(para(20 + rand(420)));
+        else {
+          const mark = ["n.", "-", "n)"][rand(3)], items = Array.from({ length: 2 + rand(7) }, (_, i) => `${mark === "n." ? `${i + 1}. ` : mark === "n)" ? `${i + 1}) ` : "- "}${para(10 + rand(kind === 1 ? 90 : 300))}`);
+          blocks.push(rand(2) ? `${para(20 + rand(380))}\n${items.join("\n")}` : items.join("\n"));
+        }
+      }
+      texts.push(blocks.join(rand(4) ? "\n\n" : "\n"));
+    }
+    let checked = 0;
+    for (const text of texts) {
+      const final = S.talkBubbles(text, S.bubbleParts(text), { keepBold: true });
+      for (const piece of final) assert.ok(piece.length <= max, `최종 말풍선 ${piece.length}자 > ${max}`);
+      let before: string[] = [];
+      for (let end = 1; end <= text.length; end += 1 + rand(6)) {
+        const shown = settled(text.slice(0, end), { keepBold: true });
+        assert.ok(shown.length >= before.length, `보인 말풍선이 사라졌어요(${end}자 · ${JSON.stringify(text.slice(0, 40))}…)`);
+        shown.forEach((bubble, index) => assert.equal(bubble, final[index], `${end}자까지 흐른 때 ${index + 1}번째 말풍선이 최종 답과 달라요 — ${bubble.length}자 '${bubble.slice(-20)}' / 최종 ${final[index]?.length}자 (${JSON.stringify(text.slice(0, 40))}…)`));
+        before = shown;
+      }
+      checked++;
+    }
+    assert.ok(checked >= 500, `편 ${checked}`);
+  });
+
   await rule("4) 실시간 말 — 앞 번호가 이어지면 바로 붙이고, 비면 빈 곳만 받고, epoch 이 바뀌면 처음부터", async () => {
     assert.equal(placeLive(5, { seq: 6, prevSeq: 5 }), "append"); assert.equal(placeLive(5, { seq: 9, prevSeq: 7 }), "fetch"); assert.equal(placeLive(9, { seq: 9, prevSeq: 8 }), "have");
     assert.equal(epochChanged(1, 2), true); assert.equal(epochChanged(undefined, 2), false, "처음 보는 epoch 은 바뀜이 아니다");

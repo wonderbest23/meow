@@ -1,5 +1,5 @@
 import BUBBLE from "./bubble-measured.json";
-import { LIST_MARK_SOURCE, startsList } from "./sentences";
+import { isListLine, LIST_MARK_SOURCE, startsList } from "./sentences";
 /** 줄 첫머리 목록 항목의 시작 자리(목록 꼴은 한 곳 — lib/talk/sentences.ts) */
 const ITEM_START = new RegExp(`(?:^|\\n)(?=[ \\t]*${LIST_MARK_SOURCE}[ \\t]+\\S)`, "g");
 
@@ -55,17 +55,21 @@ export function paragraphRanges(text: string): Array<[number, number]> {
  * 말풍선 하나가 상한을 넘으면 자를 자리 — 목록은 한 말풍선에 둔다(2026-12-20 손님 대화 점검: 앞 글 + 번호 목록이 합쳐 넘자 목록 가운데가 갈리고, 긴 항목은 번호 없는 조각 말풍선이 됐다).
  *   차례: (가) 목록 전체가 상한 안이면 목록 시작 앞 → (나) 목록이 상한을 넘으면 창 안의 마지막 항목 시작 앞 → (다) 목록 밖 글이거나 항목 하나가 상한을 넘을 때만 문장 끝(없으면 줄바꿈 · 빈칸).
  *   항목 = 줄 첫머리의 번호 · 점(LIST)부터 다음 항목 시작 앞까지(이름 줄 아래 설명 줄도 그 항목). 규칙 시험: scripts/talk-bubble-delivery.test.ts 5)
+ * 흐르는 동안(settledCuts) — 자른 자리마다 더 올 글과 상관없이 정해졌는지도 함께 낸다:
+ *   (가)는 목록이 상한 안인지에 달려 문단이 끝나야 정해진다(needsEnd — 목록이 자라 상한을 넘으면 (나)로 바뀐다). (나) · (다)는 창(상한만큼의 글)이 다 왔고
+ *   창 안에서 시작한 마지막 줄이 항목인지 정해졌으면 정해진다(reach · 2026-12-20 PR #961 대조 2차 — 흐르는 중 첫 말풍선이 앞 글만으로 떴다가 항목이 붙어 커졌다 · 같은 시험 6)
  */
-function longCuts(text: string, from: number, to: number): number[] {
-  const cuts: number[] = [];
+type Cut = { at: number; needsEnd: boolean; reach: number };
+function longCuts(text: string, from: number, to: number): Cut[] {
+  const cuts: Cut[] = [];
   const items = [...text.slice(from, to).matchAll(ITEM_START)].map((match) => from + match.index! + match[0].length);
   let start = from;
   while (text.slice(start, to).trim().length > TALK_BUBBLE_MAX) {
     const lead = text.slice(start).length - text.slice(start).trimStart().length;
     const head = start + lead, inWindow = (index: number) => index > head && index <= head + TALK_BUBBLE_MAX;
     const listStart = items[0];
-    let cut: number | undefined;
-    if (listStart !== undefined && inWindow(listStart) && text.slice(listStart, to).trim().length <= TALK_BUBBLE_MAX) cut = listStart;
+    let cut: number | undefined, needsEnd = false;
+    if (listStart !== undefined && inWindow(listStart) && text.slice(listStart, to).trim().length <= TALK_BUBBLE_MAX) { cut = listStart; needsEnd = true; }
     else cut = items.filter(inWindow).at(-1);
     if (cut === undefined) {
       const window = text.slice(head, head + TALK_BUBBLE_MAX);
@@ -75,19 +79,46 @@ function longCuts(text: string, from: number, to: number): number[] {
       cut = head + (ends.filter((index) => index > 0).at(-1) ?? spaces.filter((index) => index > 0).at(-1) ?? TALK_BUBBLE_MAX);
     }
     start = cut;
-    cuts.push(start);
+    cuts.push({ at: start, needsEnd, reach: head + TALK_BUBBLE_MAX });
   }
   return cuts;
 }
 
 /** 확정 답의 parts — 빈 줄 경계 + 상한 넘는 말풍선은 문장 끝에서 */
 export function bubbleParts(text: string): number[] {
-  const parts: number[] = [];
+  return cutsOf(text).map((cut) => cut.at);
+}
+function cutsOf(text: string): Array<Cut & { range: number; boundary: boolean }> {
+  const out: Array<Cut & { range: number; boundary: boolean }> = [];
   paragraphRanges(text).forEach(([from, to], index) => {
-    if (index) parts.push(from);
-    parts.push(...longCuts(text, from, to));
+    if (index) out.push({ at: from, needsEnd: false, reach: from, range: index, boundary: true });
+    for (const cut of longCuts(text, from, to)) out.push({ ...cut, range: index, boundary: false });
   });
-  return parts;
+  return out;
+}
+
+/** 목록 표시('12. ' · '- ')인지 정해지는 글자 수 — 빈칸을 뺀 문단 첫 네 글자면 목록인지 아닌지 더는 바뀌지 않는다 */
+const LIST_DECIDED = 4;
+/**
+ * 흐르는 중인 글의 자른 자리 가운데 더 올 글과 상관없이 정해진 것(앞에서부터 이어진 것만) — 흐르는 동안 보일 말풍선(lib/talk/stream-events.ts settledBubbles)이 쓴다.
+ *   빈 줄 경계: 그 문단이 목록(앞 말풍선에 붙는다)이 아닌 것이 정해져야(뒤 문단이 있거나 첫 네 글자가 왔다).
+ *   상한 자리: 그 문단이 끝났으면(뒤 문단이 정해졌으면) 정해진다. 아니면 (가) 목록 앞 자리는 아직(목록이 자랄 수 있다), 그 밖은 창이 다 오고 창 안에서 시작한 끝 줄이 항목인지 정해졌을 때
+ */
+export function settledCuts(text: string): number[] {
+  const ranges = paragraphRanges(text), cuts = cutsOf(text);
+  const lastLineAt = text.lastIndexOf("\n") + 1, lastLine = text.slice(lastLineAt);
+  // 글 끝 줄이 항목인지 아직 모른다 — 목록 표시('12.')는 세 글자까지라 빈칸 뺀 네 글자가 오면 정해진다(문단 첫머리와 같은 셈)
+  const lineOpen = !isListLine(lastLine) && lastLine.trim().length < LIST_DECIDED;
+  // 문단 index 가 정해졌는가 — 뒤 문단이 있고 그 문단의 시작이 목록인지 정해졌다
+  const startDecided = (index: number) => index < ranges.length - 1 || text.slice(ranges[index]![0]).trimStart().length >= LIST_DECIDED;
+  const closed = (index: number) => index < ranges.length - 1 && startDecided(index + 1);
+  const out: number[] = [];
+  for (const cut of cuts) {
+    const ok = cut.boundary ? startDecided(cut.range) : closed(cut.range) || (!cut.needsEnd && text.length > cut.reach && !(lineOpen && lastLineAt <= cut.reach));
+    if (!ok) break;
+    out.push(cut.at);
+  }
+  return out;
 }
 
 /** 말풍선 글(서식 표시는 그대로) — 화면 · 알림 수가 같은 자르기 */

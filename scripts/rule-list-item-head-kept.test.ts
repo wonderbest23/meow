@@ -15,7 +15,9 @@ async function rule(name: string, body: () => Promise<void> | void) {
 }
 
 const HIT = "걸리는 문장이 여기 있어요.";
-const MARKERS = ["1. ", "1) ", "- ", "* ", "• ", "· ", "  - ", "  1. ", "inline"] as const;
+// "inline-start": 한 줄에 붙은 번호가 줄 맨 앞에서 시작('1. A. 2. B.' — 줄 앞이 번호 목록 표시처럼 보인다 · 2026-12-20 PR #961 3차 깨 보기: '2. <줄> 3.'에서 '2.'만 남았다)
+const MARKERS = ["1. ", "1) ", "- ", "* ", "• ", "· ", "  - ", "  1. ", "inline", "inline-start"] as const;
+const inlineMark = (marker: string) => marker === "inline" || marker === "inline-start";
 const SPOTS = ["head", "middle", "last", "all", "headAndLast"] as const;
 const markerOf = (marker: string, n: number) => (/\d/.test(marker) ? marker.replace("1", String(n)) : marker);
 const MARK = /^([ \t]*)(?:(\d{1,2})[.)]|[-*•·])[ \t]+(?=\S)/;
@@ -45,8 +47,8 @@ async function main() {
     for (const path of paths) for (const marker of MARKERS) for (const count of [2, 3, 5]) for (const at of [0, Math.floor(count / 2), count - 1]) {
       const clean = Array.from({ length: count }, (_, k) => itemSentences(k, null));
       const render = (items: string[][]) => {
-        const lines = items.map((item, k) => `${marker === "inline" ? `${k + 1}. ` : markerOf(marker, k + 1)}${item.join(" ")}`);
-        return marker === "inline" ? `서류는 이래요. ${lines.join(" ")}\n\n더 궁금하면 물어보세요.` : `서류는 이래요.\n${lines.join("\n")}\n\n더 궁금하면 물어보세요.`;
+        const lines = items.map((item, k) => `${inlineMark(marker) ? `${k + 1}. ` : markerOf(marker, k + 1)}${item.join(" ")}`);
+        return marker === "inline" ? `서류는 이래요. ${lines.join(" ")}\n\n더 궁금하면 물어보세요.` : marker === "inline-start" ? `서류는 이래요.\n${lines.join(" ")}\n\n더 궁금하면 물어보세요.` : `서류는 이래요.\n${lines.join("\n")}\n\n더 궁금하면 물어보세요.`;
       };
       assert.equal(path.run(render(clean)), render(clean), `${path.name} · ${JSON.stringify(marker)}: 걸리는 문장이 없으면 같은 글이어야 해요`);
       for (const spot of SPOTS) {
@@ -136,6 +138,141 @@ async function main() {
         "1. 연 3.5% 금리예요.\n2. 한도는 7천만 원이에요.\n3. 기간은 5년이에요."],
     ];
     for (const [name, input, want] of CASES) assert.equal(pipe(input), want, name);
+  });
+
+  /*
+   * 6) 사업으로 잇는 한 줄(lib/talk/business-line.ts businessLineTail)도 같은 목록 규칙 — 그 줄은 내용이 아니라 덧붙은 말이라, 항목에서 그 줄만 빠지고(끝 문단으로 옮기거나 · 사업 질문 차례면 뺀다)
+   *    항목의 다른 문장은 남는다. 그 줄만 있던 항목은 항목째 빠지고 같은 목록의 뒤 번호가 이어진다. 번호 · 표시만 남은 줄은 없다.
+   *    2026-12-20 PR #961 독립 대조 2차: 그 줄이 든 항목을 통째로 빼서('1. 영업신고증을 준비하세요. <줄>' → 항목째) 멀쩡한 앞 문장이 사라지고 목록이 '2.'로 시작했다 ·
+   *    사업 질문 차례(dropSteerLine)는 '2. <줄>'에서 '2.'만 남겼다.
+   *    칸: 꼴 9 × 항목 수(2 · 3 · 5) × 걸린 항목(첫 · 가운데 · 끝) × 줄 자리(머리 · 가운데 · 꼬리 · 홀로) × 길(옮기기 · 사업 질문 차례 빼기) + 중첩 목록
+   */
+  await rule("6) 사업으로 잇는 한 줄 — 항목에서 그 줄만 빠지고 항목은 남는다 · 그 줄뿐인 항목만 빠지고 번호는 이어진다 · 조각 없음(옮기기 · 빼기 두 길)", async () => {
+    const { businessLine, businessLineTail } = await import("../lib/talk/business-line");
+    const line = businessLine({ title: "카페" }, []);
+    const LINE_SPOTS = ["head", "middle", "tail", "alone"] as const;
+    const steerPaths = [
+      { name: "옮기기", message: "주말에 볼 영화 추천해 주세요", tail: `\n\n${line}` },
+      { name: "사업 질문 차례 빼기", message: "부가세 신고는 언제 해요?", tail: "" },
+    ];
+    const withLine = (k: number, spot: (typeof LINE_SPOTS)[number]): string[] => {
+      const base = itemSentences(k, null);
+      if (spot === "head") return [line, ...base];
+      if (spot === "middle") return [base[0]!, line, ...base.slice(1)];
+      if (spot === "tail") return [...base, line];
+      return [line];
+    };
+    let cells = 0;
+    for (const path of steerPaths) for (const marker of MARKERS) for (const count of [2, 3, 5]) for (const at of [0, Math.floor(count / 2), count - 1]) for (const spot of LINE_SPOTS) {
+      const render = (items: string[][]) => {
+        const lines = items.map((item, k) => `${inlineMark(marker) ? `${k + 1}. ` : markerOf(marker, k + 1)}${item.join(" ")}`);
+        return marker === "inline" ? `영화 이야기는 여기까지예요. ${lines.join(" ")}\n\n더 궁금하면 물어보세요.` : marker === "inline-start" ? `영화 이야기는 여기까지예요.\n${lines.join(" ")}\n\n더 궁금하면 물어보세요.` : `영화 이야기는 여기까지예요.\n${lines.join("\n")}\n\n더 궁금하면 물어보세요.`;
+      };
+      const clean = Array.from({ length: count }, (_, k) => itemSentences(k, null));
+      const items = clean.map((item, k) => (k === at ? withLine(k, spot) : item));
+      const out = businessLineTail(render(items), line, path.message);
+      const want = `${render(spot === "alone" ? clean.filter((_, k) => k !== at) : clean)}${path.tail}`;
+      const label = `${path.name} · ${JSON.stringify(marker)} · ${count}개 · ${at + 1}번째 · ${spot}`;
+      assert.equal(out, want, `${label} — ${JSON.stringify(out)}`);
+      for (const row of out.split("\n")) assert.doesNotMatch(row, /^[ \t]*(?:\d{1,2}[.)]|[-*•·])[ \t]*$/, `${label}: 표시만 남은 줄`);
+      cells++;
+    }
+    // 중첩 목록 — 하위 항목의 그 줄 · 그 줄뿐인 하위 항목
+    const nested = `영화는 재밌어요.\n1. 첫째예요.\n  1. 하위 첫째예요. ${line}\n  2. ${line}\n  3. 하위 셋째예요.\n2. ${line}\n3. 셋째예요.`;
+    assert.equal(businessLineTail(nested, line, "영화 추천해 줘"), `영화는 재밌어요.\n1. 첫째예요.\n  1. 하위 첫째예요.\n  2. 하위 셋째예요.\n2. 셋째예요.\n\n${line}`);
+    assert.equal(businessLineTail(nested, line, "부가세 신고는 언제 해요?"), "영화는 재밌어요.\n1. 첫째예요.\n  1. 하위 첫째예요.\n  2. 하위 셋째예요.\n2. 셋째예요.");
+    assert.ok(cells >= 600, `칸 ${cells}`);
+    /*
+     * 꾸밈표에 싸인 그 줄('**<줄>**' · '<줄> 😊' · '(<줄>)' · '> <줄>') — 줄이 빠지면 꾸밈표도 함께 빠진다. 번호 · 꾸밈표만 남은 항목 · 문단은 없다(그 줄뿐인 항목은 항목째 빠지고 번호가 이어진다)
+     * 2026-12-20 PR #961 3차 깨 보기: '2. **<줄>**' → '2. ** **' · '- <줄> 😊' → '- 😊' · '2. (<줄>) 3.' → '2. ( )' (무작위 3000편 중 114편)
+     */
+    const WRAPS = ["**{l}**", "*{l}*", "{l} 😊", "😊 {l}", "({l})", "_{l}_", "{l} 🙂🙂", "\"{l}\"", "“{l}”", "「{l}」"];
+    let wrapped = 0;
+    for (const path of steerPaths) for (const wrap of WRAPS) for (const marker of MARKERS) for (const count of [2, 3]) for (const at of [0, count - 1]) for (const spot of LINE_SPOTS) {
+      const render = (items: string[][]) => {
+        const lines = items.map((item, k) => `${inlineMark(marker) ? `${k + 1}. ` : markerOf(marker, k + 1)}${item.join(" ")}`);
+        return marker === "inline" ? `영화 이야기는 여기까지예요. ${lines.join(" ")}\n\n더 궁금하면 물어보세요.` : marker === "inline-start" ? `영화 이야기는 여기까지예요.\n${lines.join(" ")}\n\n더 궁금하면 물어보세요.` : `영화 이야기는 여기까지예요.\n${lines.join("\n")}\n\n더 궁금하면 물어보세요.`;
+      };
+      const clean = Array.from({ length: count }, (_, k) => itemSentences(k, null));
+      const items = clean.map((item, k) => (k === at ? withLine(k, spot).map((sentence) => (sentence === line ? wrap.replace("{l}", line) : sentence)) : item));
+      const out = businessLineTail(render(items), line, path.message);
+      const want = `${render(spot === "alone" ? clean.filter((_, k) => k !== at) : clean)}${path.tail}`;
+      assert.equal(out, want, `꾸밈표 ${JSON.stringify(wrap)} · ${path.name} · ${JSON.stringify(marker)} · ${count}개 · ${at + 1}번째 · ${spot} — ${JSON.stringify(out)}`);
+      wrapped++;
+    }
+    assert.ok(wrapped >= 500, `꾸밈표 칸 ${wrapped}`);
+    // 문단 하나가 꾸밈표 + 그 줄뿐이면 문단째 빠진다
+    for (const wrap of ["**{l}**", "> {l}", "({l})", "{l} 😊", "\"{l}\""]) {
+      const input = `영화는 재밌어요.\n\n${wrap.replace("{l}", line)}`;
+      assert.equal(businessLineTail(input, line, "영화 추천해 줘"), `영화는 재밌어요.\n\n${line}`, `${JSON.stringify(input)} 옮기기`);
+      assert.equal(businessLineTail(input, line, "부가세 신고는 언제 해요?"), "영화는 재밌어요.", `${JSON.stringify(input)} 빼기`);
+    }
+  });
+
+  /*
+   * 7) 중첩 목록 — 하위 항목은 윗 항목의 몫. 윗 항목이 빠지면 하위 항목이 앞 항목 밑에 붙지 않는다(같은 자리 번호가 겹치거나 글 앞으로 들여쓰기를 잃고 올라서지 않는다).
+   *    덜지 않고 옮기는 길(사업으로 잇는 한 줄 — 옮기기 · 사업 질문 차례 빼기)은 하위 항목이 그 자리로 올라서고(글 손실 없음), 머리로 거르는 길(dropSentences)은 함께 빠진다(머리가 기준).
+   *    어느 길이든: 같은 자리 · 같은 부호 번호는 1부터 이어진다 · 들여쓴 줄 위에는 늘 그 윗 항목 줄이 있다 · 표시만 남은 줄 없음 · 첫 줄은 들여쓰지 않는다.
+   * 2026-12-20 PR #961 3차 깨 보기 셋째: '1. <줄>\n   1. 1층이 좋아요.\n   2. …\n2. 구청 …' → '1. 1층이 좋아요.\n   2. …\n1. 구청 …'(위 단계 '1.'이 둘) ·
+   *   '1. find_offices 도구로 확인했어요.\n   - 강남은 …'의 머리를 빼자 '- 강남은 …'이 앞 글 밑으로 갔다
+   */
+  await rule("7) 중첩 목록 — 빠진 윗 항목의 하위는 올라서거나(옮기기) 함께 빠진다(머리 거름) · 번호는 자리마다 이어진다 · 하위가 앞 항목 밑에 붙지 않는다", async () => {
+    const { businessLine, businessLineTail } = await import("../lib/talk/business-line");
+    const line = businessLine({ title: "카페" }, []);
+    const PARENTS = ["1. ", "1) ", "- "], KIDS = ["1. ", "- ", "1) "], INDENTS = ["   ", "  ", "    "];
+    type Node = { sentences: string[]; kids: string[][] };
+    const render = (nodes: Node[], parent: string, kid: string, indent: string) => nodes.map((node, k) => [`${markerOf(parent, k + 1)}${node.sentences.join(" ")}`, ...node.kids.map((sentences, j) => `${indent}${markerOf(kid, j + 1)}${sentences.join(" ")}`)].join("\n")).join("\n");
+    /** 번호는 자리(들여쓰기)마다 · 같은 부호끼리 1부터 이어진다 — 더 얕은 줄이 끼면 그 자리의 새 묶음 */
+    const checkShape = (out: string, label: string) => {
+      const rows = out.split("\n");
+      assert.ok(!/^[ \t]/.test(rows[0] ?? ""), `${label}: 첫 줄이 들여쓰였어요 — ${JSON.stringify(out)}`);
+      const counters = new Map<string, number>();
+      rows.forEach((row, at) => {
+        assert.doesNotMatch(row, /^[ \t]*(?:\d{1,2}[.)]|[-*•·])[ \t]*$/, `${label}: 표시만 남은 줄`);
+        if (!row.trim()) { counters.clear(); return; }
+        const indent = row.match(/^[ \t]*/)![0].length;
+        for (const key of [...counters.keys()]) if (Number(key.split("|")[0]) > indent) counters.delete(key);
+        // 들여쓴 줄 위로 더 얕은 첫 줄은 목록 항목이다(하위가 앞 글 밑에 붙지 않는다)
+        if (indent > 0) {
+          const above = rows.slice(0, at).reverse().find((before) => before.trim() && before.match(/^[ \t]*/)![0].length < indent);
+          assert.ok(above && MARK.test(above), `${label}: 하위 줄 '${row.trim()}' 위가 목록 항목이 아니에요 — ${JSON.stringify(out)}`);
+        }
+        const numbered = /^[ \t]*(\d{1,2})([.)])[ \t]/.exec(row);
+        if (!numbered) return;
+        const key = `${indent}|${numbered[2]}`, want = (counters.get(key) ?? 0) + 1;
+        assert.equal(Number(numbered[1]), want, `${label}: '${row.trim()}' 번호가 ${want} 이어야 해요 — ${JSON.stringify(out)}`);
+        counters.set(key, want);
+      });
+    };
+    let cells = 0;
+    for (const parent of PARENTS) for (const kid of KIDS) for (const indent of INDENTS) for (const count of [2, 3]) for (const at of [0, count - 1]) for (const kidCount of [1, 2, 3]) for (const spot of ["parentAlone", "kidAlone", "kidTail", "parentHead"] as const) {
+      const clean: Node[] = Array.from({ length: count }, (_, k) => ({ sentences: itemSentences(k, null).slice(0, 2), kids: k === at || k === 0 ? Array.from({ length: kidCount }, (_, j) => [`하위 ${k + 1}-${j + 1}은 ${j + 3}천만 원이에요.`]) : [] }));
+      const withLine: Node[] = clean.map((node, k) => k !== at ? node : spot === "parentAlone" ? { ...node, sentences: [line] } : spot === "parentHead" ? { ...node, sentences: [line, ...node.sentences] } : spot === "kidAlone" ? { ...node, kids: [...node.kids.slice(0, 1), [line], ...node.kids.slice(1)] } : { ...node, kids: node.kids.map((sentences, j) => (j === 0 ? [...sentences, line] : sentences)) });
+      const input = `영화 이야기는 여기까지예요.\n${render(withLine, parent, kid, indent)}`;
+      const label = `${JSON.stringify(parent)} · 하위 ${JSON.stringify(kid)} · 들여쓰기 ${indent.length} · ${count}개 · ${at + 1}번째 · 하위 ${kidCount} · ${spot}`;
+      for (const message of ["주말에 볼 영화 추천해 주세요", "부가세 신고는 언제 해요?"]) {
+        const out = businessLineTail(input, line, message);
+        const body = message.includes("영화") ? out.replace(new RegExp(`\\n\\n${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "") : out;
+        assert.ok(!body.includes(line), `${label}: 그 줄이 본문에 남았어요 — ${JSON.stringify(out)}`);
+        checkShape(body, `${label} · ${message}`);
+        // 옮기는 길은 글을 잃지 않는다 — 그 줄 밖의 문장은 모두 같은 차례로 남는다
+        const want = withLine.flatMap((node) => [...node.sentences, ...node.kids.flat()]).filter((sentence) => sentence !== line);
+        const left = body.split("\n").flatMap((row) => sentencesOf(row.replace(MARK, "")));
+        assert.deepEqual(left.slice(1), want, `${label}: 남은 문장 — ${JSON.stringify(out)}`);
+        cells++;
+      }
+      // 머리로 거르는 길 — 윗 항목 머리가 빠지면 그 하위도 함께 빠진다
+      const hitInput = `영화 이야기는 여기까지예요.\n${render(clean.map((node, k) => (k === at ? { ...node, sentences: [HIT, ...node.sentences.slice(1)] } : node)), parent, kid, indent)}`;
+      const dropped = dropSentences(hitInput, (sentence) => sentence === HIT);
+      checkShape(dropped, `${label} · dropSentences`);
+      assert.equal(dropped, `영화 이야기는 여기까지예요.\n${render(clean.filter((_, k) => k !== at), parent, kid, indent)}`, `${label} · dropSentences`);
+      cells++;
+    }
+    assert.ok(cells >= 1500, `칸 ${cells}`);
+    // 깨 보기 그 글 — 옮기기
+    const broken = `1. ${line}\n   1. 1층이 좋아요.\n   2. 재료비가 30%예요.\n2. 구청 위생과에 내요.\n   1. 영업신고증을 준비하세요.`;
+    assert.equal(businessLineTail(broken, line, "주말에 볼 영화 추천해 주세요"), `1. 1층이 좋아요.\n2. 재료비가 30%예요.\n3. 구청 위생과에 내요.\n   1. 영업신고증을 준비하세요.\n\n${line}`);
+    assert.equal(dropSentences("정리하면 이래요.\n1. find_offices 도구로 확인했어요.\n   - 강남은 월 30만 원이에요.\n   - 마포는 월 25만 원이에요.\n2. 계약 전에 꼭 물어보세요.", (sentence) => /find_/.test(sentence)), "정리하면 이래요.\n1. 계약 전에 꼭 물어보세요.");
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

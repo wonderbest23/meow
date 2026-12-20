@@ -36,7 +36,13 @@ export type ServiceKind = { label: string; /** 이 종류에만 맞는 주의 �
   /** 값이 같은 줄을 고르는 법 한 줄(없으면 서비스의 tieClose) · visited: 손님이 직접 다니는 종류('다니기' 말은 이런 종류에만) — 2026-12-10 점검 12차 B · scripts/rule-pick-always-guides.test.ts 6 */ tieClose?: string; visited?: boolean;
   /** 손님이 종류를 말하지 않았을 때 픽 · 가장 저렴한 문장이 견주는 종류(서비스에 하나까지) · marks: 줄 이름 · 가격 글에서 이 종류를 알아보는 말(names 에 더한다) — 12차 D · 같은 시험 7 */ default?: boolean; marks?: string[];
   /** 이 종류를 물었을 때 신청서(lib/apply/fields.ts)에 미리 채우는 칸 값(칸 id → 고르는 값) — 13차 10 · 12: 비상주를 비교한 차례의 사무실 신청서 종류 칸. 규칙 시험: scripts/rule-apply-prefill-known.test.ts */ apply?: Record<string, string>;
-  /** 종류 이름 가운데 그 말 하나만으로는 이 서비스라 볼 수 없는 말과 까닭 — 서비스 이름(names)에 넣지 않는다(2026-12-20 · scripts/rule-priced-providers.test.ts 4) */ notAlone?: { names: string[]; why: string } };
+  /**
+   * 종류 이름 가운데 그 말 하나만으로는 이 서비스라 볼 수 없는 말과 까닭(묶음마다) — 서비스 이름(names)에 넣지 않는다(2026-12-20 · scripts/rule-priced-providers.test.ts 4 · 4-2).
+   * with: 그 말 바로 뒤(토씨만 사이)에 서면 이 서비스를 가리키는 말('주소지 대여' · '사업자등록 주소 가격') — 없으면 그 말로는 서비스를 고르지 않는다(종류 표시로만 쓴다).
+   *   문장 어딘가에 있기만 해서는 안 되고('주소지 변경 렌탈 정수기'), with 말 뒤는 찾는 말(표 pointedThen) · 글 끝이어야 한다('임대인' · '임대료' · '얼마나' · '가격 변동'은 아니다).
+   *   except: with 말로 시작하는 다른 낱말('임대차')
+   */
+  notAlone?: Array<{ names: string[]; why: string; with?: string[]; except?: string[] }> };
 /** 가격을 공개한 곳을 하나도 못 찾았을 때 덧붙이는 확인된 다음 길 한 줄 — 사람이 공식 페이지를 읽고 적은 것만(출처 · 확인 날짜). 없으면 이 칸이 없다 */
 export type NoneNext = { say: string; sources: Array<{ name: string; url: string }>; checked: string };
 /**
@@ -49,6 +55,11 @@ export type ZeroNext = { say: string; needs?: "apply" | "image"; else?: string; 
   /** say 의 {what} 자리 — 손님이 종류를 둘 이상 물었으면 그 종류 이름들(표 순서 · '카드 단말기와 키오스크'), 아니면 이 낱말(2026-12-11 점검 20차 16 · scripts/rule-price-kind-order.test.ts) */ what?: string };
 export type PricedService = { id: string; label: string; names: string[]; regional: boolean; queries: string[]; unit: string; cautions: string[]; /** 부가세가 따로인지 묻는 주의 줄(cautions 의 글 그대로) */ vatCautions?: string[]; /** 줄이 한 곳이 안내하는 시세라는 주의 줄(cautions 의 글 그대로) — 29차 16 */ guideCautions?: string[]; next: ServiceNext; emoji: string; sources: PriceSource[]; none?: NoneNext; zero?: ZeroNext; kinds?: ServiceKind[];
   /** 값이 같은 줄을 고르는 법 한 줄(종류가 덮을 수 있다) · visited: 손님이 직접 다니는 서비스 — 12차 B */ tieClose?: string; visited?: boolean;
+  /**
+   * 이 서비스를 뜻하지만 어느 종류인지는 말하지 않는 이름(코워킹 · 렌탈 오피스 — 여러 종류를 함께 파는 곳)과 까닭 — 종류의 notAlone 과 같은 꼴(with 말이 바로 뒤에 설 때만 서비스를 고른다).
+   * 종류 표시 말이 아니라서 줄을 종류로 거르지 않는다(lib/providers/tools.ts kindRows — 이 말이 든 업체 이름은 어느 종류 줄도 될 수 있다 · 2026-12-20 PR #961 3차 깨 보기 셋째)
+   */
+  notAlone?: Array<{ names: string[]; why: string; with?: string[]; except?: string[] }>;
   /**
    * 같은 페이지 · 같은 카드에 함께 오르는 상품 종류(법인 설립의 주식회사 · 유한회사 · 등기만 · 설립 + 주소). kinds 와 달리 읽는 곳을 나누지 않고 카드에서 줄을 거르지 않는다 —
    * 픽 · 가장 저렴한 문장만 한 상품(물은 상품 · 없으면 default) 줄끼리 견주고 그 상품을 말한다(2026-12-10 점검 12차 D · scripts/rule-pick-always-guides.test.ts 7)
@@ -66,15 +77,57 @@ const flat = (value: unknown, max: number) => (typeof value === "string" ? value
 
 export const fallbackService = (): PricedService => PRICED_SERVICES.find((row) => row.id === FALLBACK_SERVICE_ID)!;
 
+/** with 말 뒤에 와야 하는 말(찾는 말 · 짧은 이름 말 · 동사 줄기 + 끝)과 사이에 둘 수 있는 토씨 — 표 한 곳(data/providers/services.json pointedThen) */
+const POINTED_THEN = (raw as unknown as { pointedThen: { words: string[]; short: string[]; stems: string[]; endings: string[]; josa: string[]; verbs: string[] } }).pointedThen;
+/** 이름 바로 뒤에 붙어도 되는 토씨 — notAlone 이름과 with 말 사이 */
+const NAME_JOSA = ["", ...POINTED_THEN.josa, "로", "으로", "용"];
+const ENDINGS = ["", ...POINTED_THEN.endings];
+/**
+ * 찾는 말로 시작하는가(토씨 없이) — 찾는 말(뒤는 무엇이든) · 짧은 이름 말(뒤가 끝 · 수 · 다시 찾는 말 — '월 얼마'이지 '월말'이 아니다) ·
+ * 동사 줄기 + 끝(뒤가 끝 · 다시 찾는 말 — '해 주세요' · '하는 곳'이지 '해지' · '하자' · '할인' · '주택' · '받는 정수기'가 아니다)
+ */
+function pointerAt(text: string, depth = 0): boolean {
+  if (depth > 4) return false;
+  if (POINTED_THEN.words.some((word) => text.startsWith(word))) return true;
+  const more = (rest: string) => !rest || pointerAt(rest, depth + 1);
+  for (const word of POINTED_THEN.short) if (text.startsWith(word)) { const rest = text.slice(word.length); if (/^\d/.test(rest) || more(rest) || POINTED_THEN.josa.some((josa) => rest.startsWith(josa) && more(rest.slice(josa.length)))) return true; }
+  for (const stem of POINTED_THEN.stems) if (text.startsWith(stem)) for (const ending of ENDINGS) if (text.slice(stem.length).startsWith(ending) && more(text.slice(stem.length + ending.length))) return true;
+  return false;
+}
+/** with 말 뒤 — 글 끝 · 찾는 말 · 토씨 하나 + (글 끝 · 찾는 말) */
+const pointedTail = (tail: string) => !tail || pointerAt(tail) || POINTED_THEN.josa.some((josa) => tail.startsWith(josa) && (tail === josa || pointerAt(tail.slice(josa.length))));
+/**
+ * 붙여 쓴 글(said)에서 notAlone 이름 바로 뒤(토씨만 사이)에 with 말이 서고, 그 뒤가 찾는 말 · 글 끝인지 — except 낱말의 앞머리인 with 말은 세지 않는다.
+ * 2026-12-20 PR #961 3차 깨 보기 둘째: with 말을 앞머리로만 맞춰 '주소지 임대인 동의서' · '주소지 임대료' · '주민등록 주소지 얼마나 걸려요' · '주소지 가격 변동 신고'가 사무실로 갔다
+ */
+export function pointedName(said: string, name: string, alone: { with?: string[]; except?: string[] }): boolean {
+  if (!name) return false;
+  for (let at = said.indexOf(name); at >= 0; at = said.indexOf(name, at + 1)) {
+    const rest = said.slice(at + name.length);
+    for (const josa of NAME_JOSA) {
+      if (!rest.startsWith(josa)) continue;
+      const after = rest.slice(josa.length);
+      if ((alone.with ?? []).some((word) => after.startsWith(squash(word)) && !(alone.except ?? []).some((bad) => after.startsWith(squash(bad))) && (POINTED_THEN.verbs.includes(word) || pointedTail(after.slice(squash(word).length))))) return true;
+    }
+  }
+  return false;
+}
 /** 창업자의 서비스 말 → 표의 줄. 가장 길게 맞는 같은 뜻 말의 줄, 없으면 other */
 export function matchService(words: unknown): PricedService {
   const said = squash(flat(words, 80));
-  let best: { row: PricedService; length: number } | null = null;
-  if (said) for (const row of PRICED_SERVICES) for (const name of row.names) {
+  const best: { row: PricedService | null; length: number } = { row: null, length: 0 };
+  const consider = (row: PricedService, name: string) => {
     const needle = squash(name);
-    if (needle && said.includes(needle) && (!best || needle.length > best.length)) best = { row, length: needle.length };
+    if (needle && said.includes(needle) && (!best.row || needle.length > best.length)) Object.assign(best, { row, length: needle.length });
+  };
+  if (said) for (const row of PRICED_SERVICES) {
+    for (const name of row.names) consider(row, name);
+    // 그 말 하나로는 이 서비스라 볼 수 없는 종류 이름 — 서비스를 가리키는 말(with)이 그 이름 바로 뒤에 설 때만(2026-12-20 PR #961 대조 2차: '주민등록 주소지' · '배송 주소지 변경'이 사무실로 ·
+    //   3차 깨 보기: '사업자등록 주소 변경' · '주소지 임대차' · '주소지 변경 렌탈 정수기')
+    //   3차 깨 보기 둘째: 이 PR 이 서비스 이름에 더한 코워킹 · 공용 오피스 · 주소 대여도 찾는 말과 함께일 때만('코워킹 행사 대관 비용' · '주소 대여 사기 신고'는 기타)
+    for (const alone of [...(row.notAlone ?? []), ...(row.kinds ?? []).flatMap((kind) => kind.notAlone ?? [])]) for (const name of alone.names) if (pointedName(said, squash(name), alone)) consider(row, name);
   }
-  return best?.row ?? fallbackService();
+  return best.row ?? fallbackService();
 }
 
 /** 카드 · 줄에 쓰는 서비스 이름 — other 줄은 창업자가 쓴 말 */

@@ -11,7 +11,7 @@ import { clipClause, compareCard, COMPARE_LIMITS } from "../talk/compare";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { searchPool, type SearchPool } from "./pool";
 import { placeOf } from "./place";
-import { askedArea, brandRows, goingRateLine, nameInArea, oneVatBasis, orderText, parseWon, periodOf, pickSentence, rankRows, shownBasisPrice, stemPlace, verifiedReviews, type Ranked } from "./rank";
+import { askedArea, brandRows, goingRateLine, nameInArea, oneVatBasis, orderText, parseWon, pickSentence, rankRows, shownBasisPrice, stemPlace, vatBasis, verifiedReviews, type Ranked } from "./rank";
 import { applyAsked } from "../apply/asked";
 import { detectRegion } from "./region";
 import { businessSaid } from "../talk/business-switch";
@@ -189,7 +189,8 @@ export { parseWon };
 
 export type PriceRow = { name: string; price: string; url: string; /** 종류(표 sources.label) */ kind?: string; /** 곳으로 세는 법(표 sources.rows) — 없으면 사이트 하나 = 한 곳 */ count?: RowCount;
   /** 표의 단위(sources.unit — 코드가 읽은 줄만) */ unit?: string; /** 출처 페이지가 올린 후기 수(읽는 법이 읽은 수 · 웹 검색 줄은 그 결과 글에 적힌 수만) */ reviews?: number;
-  /** 출처 페이지가 적은 부가세 기준(표 sources.vat — shownRanking 이 붙인다) */ vat?: "included" | "excluded" };
+  /** 출처 페이지가 적은 부가세 기준(표 sources.vat — shownRanking 이 붙인다) */ vat?: "included" | "excluded";
+  /** 자르기 전 가격 글(AI 가 넘긴 줄이 카드 상한보다 길 때만 — 섞인 줄에서 물은 종류 몫을 떼어 낼 때 쓴다 · kindRows) */ whole?: string };
 /** 출처 표의 부가세 기준 — 줄 주소의 사이트가 그 서비스 표에 vat 를 적은 출처이고, 같은 사이트의 출처가 모두 같은 기준일 때만 */
 function sourceVat(row: Partial<Pick<PricedService, "sources">>, url: string): "included" | "excluded" | undefined {
   const host = hostOf(url);
@@ -219,6 +220,8 @@ export function placeTally(rows: readonly PriceRow[]): { rows: number; places: n
   return { rows: rows.length, places: Math.min(keys.size, rows.length) || rows.length, guide: rows.length > 0 && rows.every((row) => row.count === "guide") };
 }
 export type PriceCheck = { accepted: PriceRow[]; dropped: { not_searched: number; no_price: number; incomplete: number } };
+/** AI 가 넘긴 줄의 원래 차례 — 섞인 줄에서 몫을 떼어 낸 뒤 그 차례에서 다시 세운다(kindRows · 떼어 낸 줄이 따로 적은 줄과 같은 자리에 서게) */
+const INPUT_ORDER = new WeakMap<object, number>();
 /** AI 가 넘긴 줄 거르기 — 이름 · 가격 글이 있고, 가격에 숫자가 있고, 주소가 이번 차례 검색에 나온 줄만(주소는 검색에 나온 그대로로 바꾼다). 같은 업체 · 주소는 한 번.
  * 후기 수는 그 주소의 검색 결과 글(제목 · 요약)에 '후기 N'으로 적힌 수일 때만 남긴다(lib/providers/rank.ts verifiedReviews). 순서는 한 문(rankRows) */
 export function checkPriceRows(rows: unknown, pool: SearchPool): PriceCheck {
@@ -226,14 +229,17 @@ export function checkPriceRows(rows: unknown, pool: SearchPool): PriceCheck {
   for (const item of (Array.isArray(rows) ? rows : []).slice(0, ROWS_MAX)) {
     const row = (item ?? {}) as Record<string, unknown>;
     // 가격 글은 마디 끝에서만 줄인다(2026-12-10 점검 6차 19 — lib/talk/compare.ts clipClause)
-    const name = flat(row.name, COMPARE_LIMITS.name), price = clipClause(flat(row.price, 400), COMPARE_LIMITS.sub);
+    // 자르기 전 글은 따로 둔다 — 섞인 줄은 자르기 전 글에서 물은 종류 몫을 떼어 낸 뒤 자른다(잘린 꼬리에 물은 종류 몫이 있을 수 있다 · kindRows · 2026-12-20 PR #961 대조 2차)
+    const name = flat(row.name, COMPARE_LIMITS.name), whole = flat(row.price, 400), price = clipClause(whole, COMPARE_LIMITS.sub);
     if (!name || !price) { out.dropped.incomplete += 1; continue; }
     const hit = pool.find(row.url);
     if (!hit) { out.dropped.not_searched += 1; continue; }
     if (!/\d/.test(price)) { out.dropped.no_price += 1; continue; }
     if (out.accepted.some((seen) => seen.name === name && seen.url === hit.url)) continue;
     const reviews = verifiedReviews(row.reviews, `${hit.title} ${hit.snippet}`);
-    out.accepted.push({ name, price, url: hit.url, ...(reviews !== undefined ? { reviews } : {}) });
+    const accepted: PriceRow = { name, price, url: hit.url, ...(reviews !== undefined ? { reviews } : {}), ...(whole !== price ? { whole } : {}) };
+    INPUT_ORDER.set(accepted, out.accepted.length);
+    out.accepted.push(accepted);
   }
   out.accepted = rankRows(out.accepted).rows;
   return out;
@@ -325,8 +331,8 @@ export function nearLine(asked: string, names: readonly string[]): string {
  *   코드가 읽은 줄(kind 있음): 물은 종류가 아니면 뺀다. 표가 다른 종류의 출처로만 등록한 사이트의 줄도 뺀다.
  *   그 밖의 줄: 이름에 다른 종류의 표시 말(표 kinds[].names — 업체 이름 첫 낱말은 빼고 본다: '포스커넥트'의 '포스')만 있고 물은 종류 표시가 없으면 줄째 뺀다.
  *   가격 글에 다른 종류 표시 말이 있으면 값 마디로 읽는다(askedKindPrice): 값(…원)마다 그 값에 붙은 표시 말(앞 · 뒤 · 바로 뒤 괄호)을 그 값의 종류로 묶고,
- *   물은 종류로만 묶인 값 마디만 남긴다. 다른 종류가 묶인 값, 종류 없는 값(보증금처럼 값 이름만 있는 값 포함 — 이름이 물은 종류만 말하면 그 종류로 본다)은 남기지 않는다.
- *   물은 종류의 값이 하나도 없으면 줄째 뺀다. 남은 글자는 원래 글 그대로(표시 말이 기간 말 앞에 선 마디만 표시 말을 뒤 괄호로 — periodFirst). 종류를 안 물었거나 모두 물었으면 그대로. 뺀 줄 수(wrong)는 show 결과 dropped.kind_mismatch 로 남는다.
+ *   물은 종류로만 묶인 값 마디만 남긴다. 다른 종류가 묶인 값, 종류 없는 값(보증금처럼 값 이름만 있는 값 포함 — 줄 이름이 물은 종류만 말하고 가격 글에 물은 종류 표시가 없으며 다른 종류 곁이 아닐 때만 그 종류로 본다)은 남기지 않는다.
+ *   물은 종류의 값이 하나도 없으면 줄째 뺀다. 남은 글자는 원래 글 그대로 — 그 몫만 따로 적은 줄과 같은 글자(표시 말도 제자리 · 기간은 lib/providers/rank.ts priceBasis 가 표시 말 뒤에서도 읽는다). 종류를 안 물었거나 모두 물었으면 그대로. 뺀 줄 수(wrong)는 show 결과 dropped.kind_mismatch 로 남는다.
  * 2026-12-10 점검 9차 11: '1인 소호 · 공유오피스 자리' 카드에 '코워크시티(전국 동일가, 개인 비상주)' · '월 20,000원 (VAT 포함)' — 종류는 코드가 읽는 페이지(scopedService)만 걸렀고 검색 → AI 줄에는 문이 없었다.
  * 2026-12-20 손님 대화 점검('소호 오피스 찾아 줘' 0곳): 그 문이 줄 하나에 다른 종류 표시 말이 섞이기만 해도 줄을 통째로 버렸다 — '1인실 월 450,000원부터 · 비상주 월 50,000원'.
  * 2026-12-20 PR #961 대조: 표시 말 마디만 덜면 '월 300,000원 (1인실) · 월 30,000원 (비상주)'에서 괄호만 빠져 1인실 값이 이름표 없이 비상주 카드에 남고 순서 · '가장 저렴한 곳'까지 틀렸다 — 값마다 종류를 묶는다.
@@ -334,57 +340,188 @@ export function nearLine(asked: string, names: readonly string[]): string {
  */
 /** 가격 글의 값 하나(…원) — 괄호 밖에서만 찾는다 */
 const KIND_VALUE = /\d[\d,.]*(?:\s?[억만천]{1,2}\s?\d[\d,.]*)*\s?[억만천]{0,2}\s?원/g;
-/** 값 마디 사이 이음표(괄호 밖) */
-const KIND_SPLIT = /(\s*[·;]\s*|,\s+|\s+\/\s+)/;
+/** 값 마디 사이 이음표(괄호 밖) — '·' · ';' · ', ' · ' / ' · ' | ' */
+const KIND_SPLIT = /(\s*[·;]\s*|,\s+|\s+[/|]\s+)/;
+/** 한 마디 안 두 종류 몫 사이의 이음 말('및' · 'ㅣ' · '-' · '+' · '&' · '—' …) — 가른 몫의 앞뒤에 남지 않게 떼어 낸다(2026-12-20 PR #961 3차 깨 보기: '비상주 월 30,000원 ㅣ') */
+const KIND_JOIN_END = /(?:\s+(?:및|그리고|ㅣ|[-–—+&|/·,;])|\s*[,·;]|(?<=원)(?:과|와|이고|이며|하고))\s*$/;
+const KIND_JOIN_START = /^\s*(?:(?:및|그리고|ㅣ|[-–—+&|/·,;])\s+|[,·;]\s*)/;
+/** 끝 몫이 다른 종류일 때 그 마지막 값 뒤에 와도 되는 말 — 값에 붙는 말('부터' · '/월')뿐. 그 밖의 말('(모두 12개월 약정 시)' · '— 모두 연 계약 기준')은 줄 전체에 걸렸을 수 있다 */
+const KIND_VALUE_TAIL = /^\s*(?:부터|이상|이하|까지)?\s*(?:\/\s*(?:월|년|연|회|건|명|일))?\s*$/;
+/** 부가세 말만 든 덧말('(모두 부가세 별도)' · '+VAT') — 덩이마다 basis 기준의 부가세 말이고, 부가세 말 · 묶음 말을 지우면 글자가 남지 않는다 */
+const vatOnlyNote = (note: string, basis: string) => {
+  const chunks = note.split(/[()]+|[,·;]/).map((chunk) => chunk.trim()).filter(Boolean);
+  return chunks.length > 0 && chunks.every((chunk) => vatBasis(chunk) === basis && !/[가-힣A-Za-z]/.test(chunk.replace(/부가가치세|부가세|vat|미포함|별도|포함|제외|모두|전체|공통|금액|가격|기준/gi, "")));
+};
+/** 값에 붙는 말 — 다른 종류 몫에 이 말들 · 표시 말 · 값 밖의 말이 있으면 그 말이 줄 전체에 걸렸는지 모른다(⑦) */
+const KIND_PRICE_WORDS = new Set(["월", "연", "년", "매월", "매년", "1회", "회", "회당", "1건", "건", "건당", "정가", "할인가", "할인", "최저", "최고", "기본", "부터", "이상", "이하", "까지", "및", "그리고", "ㅣ", "원"]);
+const KIND_WORD_SPLIT = /->|[\s~∼〜→\-–—/()[\]:：·,|+&;]+/;
+/** 줄 전체에 걸린 앞말 — '부가세 별도: …'(숫자 · 괄호 없는 짧은 말 + 쌍점). 종류 표시가 있으면 앞말이 아니라 그 종류의 이름표다 */
+const KIND_COMMON_HEAD = /^[^:：\d\u0000]{1,30}?[:：]\s*/;
 const escapeMark = (mark: string) => [...mark.replace(/\s+/g, "")].map((char) => char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*");
+type KindSide = "asked" | "other" | "none";
+/** 덧말 견주기 — 빈칸 · 괄호를 뺀 소문자 */
+const loose = (text: string) => text.toLowerCase().replace(/[\s()[\]]+/g, "");
+/** 한 몫 안 두 값 사이가 이음 말인가('및' · '그리고' · 'ㅣ' · 줄바꿈 · 쉼표 · ' - ' · '+' · '&' · '/') — 범위 '~' · '→ 할인가' · '최고 월'은 한 값의 꼴 */
+const KIND_VALUE_JOIN = /및|그리고|ㅣ|\n|[,;·+&|/]|\s[-–—]\s/;
 /**
- * 가격 글에서 물은 종류로 묶인 값 마디만 — 없으면 "".
- *   marksOf(글) → 그 글의 종류 표시(asked · other). spans(글) → 표시 말 자리. presume: 표시 없는 값을 물은 종류로 볼지(줄 이름이 물은 종류만 말할 때). lead: 글 맨 앞 표시 말(괄호째).
- *   한 마디(이음표 사이)에 값이 여럿이면 첫 값 앞에 표시 말이 있으면 '표시 값' 차례(값 사이 글은 첫 표시 말부터 뒤 값의 것), 없으면 '값 표시' 차례(마지막 표시 말까지 앞 값의 것).
- *   값 바로 뒤 괄호는 늘 그 값의 것. 값이 없는 마디(부가세 별도 따위)는 다른 종류 표시가 없고 남은 값이 있을 때만 남는다.
+ * 가격 글에서 물은 종류의 몫만 — 떼어 낸 몫은 그 몫만 따로 적은 글과 글자까지 같다(범위 '~' 윗값 · '→ 할인가' · '최저 … 최고' · 부가세 말 · 줄 앞 공통 말 '부가세 별도:'이 그대로 남는다).
+ * 확실히 떼어 낼 수 없으면 ""(줄째 뺀다 — 값을 잘라 보이는 것보다 빼는 게 맞다).
+ *   marksOf(글) → 그 글의 종류 표시(asked · other). spans(글) → 표시 말 자리. presume: 표시 없는 값을 물은 종류로 볼지(줄 이름이 물은 종류만 말할 때).
+ *   ① 줄 앞 공통 말('부가세 별도:')은 떼어 두었다가 몫 앞에 그대로 붙인다.
+ *   ② 이음표(괄호 밖 '·' ',' '/' '|' ';')로 마디를 나눈다. 마디 안 표시 말이 한 종류뿐이면 마디째 그 종류(값이 몇 개든 — 범위 · 할인가 · 최저/최고는 한 몫).
+ *   ③ 한 마디에 두 종류 표시가 있으면 표시 말 자리로 가른다 — 첫 표시 말이 첫 값 앞이면 표시 말마다 그 앞에서('표시 값 표시 값'), 아니면 표시 말마다 그 뒤에서('값 표시 값 표시').
+ *      가른 조각마다 값이 있어야 하고, 첫 조각 앞말 · 끝 조각 뒷말이 다른 종류 조각에 붙으면(줄 전체 말일 수 있다) 줄째 뺀다. 조각 사이 이음 말('및' · 'ㅣ' · '-' …)은 어느 몫에도 남기지 않는다.
+ *   ④ 표시 없는 조각: 값이 있으면 — 글에 물은 종류 표시가 따로 있거나 바로 앞 조각이 다른 종류면 줄째 뺀다(보증금 · 관리비처럼 어느 종류 몫인지 모른다),
+ *      그 밖에는 presume 일 때만 물은 종류(이름이 물은 종류를 말하고 가격 글엔 그 표시가 없다 — '월 280,000원, 1인실 월 50,000원') — 값 이름이 붙은 값('가입비 10,000원' · '관리비 월 5,000원')은 아니다(줄째 뺀다).
+ *      값이 없으면(부가세 별도 · 상담 후) 바로 앞 조각의 것 —
+ *      앞 조각이 물은 종류면 함께 남고, 맨 앞이면 줄 앞말로 남고, 앞 조각이 다른 종류면 줄째 뺀다(그 말이 줄 전체에 걸렸는지 모른다).
+ *   ⑤ 끝 조각이 다른 종류이고 그 마지막 값 뒤에 값에 붙는 말('부터' · '/월') 밖의 말이 있으면('(모두 12개월 약정 시)' · '— 모두 연 계약 기준') 줄 전체에 걸렸을 수 있어 줄째 뺀다.
+ *      부가세 말뿐이면 물은 몫이 같은 부가세 기준을 제 글에 말할 때만 남긴다(값 뜻이 같다).
+ *   ⑥ 표시 말이 두 종류인 한 자리('1인실 · 비상주 가능' · 괄호 안 두 종류)는 줄째 뺀다.
+ *   ⑦ 다른 종류 몫에는 그 표시 말과 값 말(값 · 월 · 연 · ~ · 부터 · 할인가 · 최저 …)만 — 그 밖의 말(줄 앞 'VAT 별도 ' · '12개월 약정 시 ' · '(모두 부가세 별도)' · '보증금')이 있으면
+ *      그 말이 줄 전체에 걸렸는지 모른다(부가세 말뿐이고 물은 몫이 같은 부가세 기준을 말하면 남긴다). 값 뒤에 표시 말이 서는 물은 몫이 다른 종류 몫 뒤에 오면 그 몫 앞의
+ *      값 · 말('보증금 1,000,000원 및')은 앞 종류의 꼬리일 수 있어 줄째 뺀다(부가세 말만은 그 몫의 것). 괄호 안 값('1인실 (월 450,000원)')도 값이다.
+ *   ⑧ 이음표 없이 표시 말 자리로 가른 물은 몫(③)에는 표시 말 · 값 말만 — 덧말('및 보증금 …' · '- 12개월 약정 시' · '- 무인')은 어느 몫의 것인지 모른다(부가세 말을 몫마다 저마다 단 꼴만 남긴다) ·
+ *      몫 안 두 값 사이가 이음 말('및' · ' - ' · '+' · 쉼표)이어도 줄째 뺀다(3차 깨 보기 셋째).
+ *      2026-12-20 PR #961 3차 깨 보기 둘째: 'VAT 별도 월 450,000원 (1인실) · 월 30,000원 (비상주)' → '월 30,000원 (비상주)'(부가세 환산 · 픽이 바뀜) ·
+ *      '비상주 월 30,000원 · 1인실 (월 450,000원) (모두 부가세 별도)' → '비상주 월 30,000원' · '월 450,000원 (1인실), 보증금 1,000,000원 및 월 30,000원 (비상주)' → 보증금이 비상주 카드에
  */
-function askedKindPrice(price: string, marksOf: (text: string) => { asked: boolean; other: boolean }, spans: (text: string) => [number, number][], presume: boolean, lead: RegExp): string {
-  // 표시 말이 기간 말 앞에 선 마디('1인실 월 450,000원부터' · '(1인실) 월 450,000원')는 표시 말을 뒤 괄호로 — 값의 기간은 가격 글 맨 앞에서 읽는다(lib/providers/rank.ts periodOf: 다른 줄과 같은 기준으로 견주게)
-  const periodFirst = (unit: string): string => {
-    const head = lead.exec(unit), rest = head ? unit.slice(head[0].length).trim() : "";
-    return head && periodOf(rest) ? `${rest} (${head[0].replace(/[()]/g, " ").replace(/\s+/g, " ").trim()})` : unit;
-  };
+function askedKindPrice(price: string, marksOf: (text: string) => { asked: boolean; other: boolean }, spans: (text: string) => [number, number][], presume: boolean): string {
   const groups: string[] = [];
   const masked = price.replace(/\([^()]*\)/g, (whole) => { groups.push(whole); return `\u0000${groups.length - 1}\u0000`; });
   const unmask = (text: string) => text.replace(/\u0000(\d+)\u0000/g, (_, index: string) => groups[Number(index)]!);
-  const bits = masked.split(KIND_SPLIT);
-  const out: string[] = [];
-  let anyValue = false;
+  const sideOf = (text: string): KindSide | "both" => { const marks = marksOf(unmask(text)); return marks.asked && marks.other ? "both" : marks.asked ? "asked" : marks.other ? "other" : "none"; };
+  // ① 줄 앞 공통 말
+  const common = KIND_COMMON_HEAD.exec(masked);
+  const head = common && sideOf(common[0]) === "none" ? common[0] : "";
+  const bits = masked.slice(head.length).split(KIND_SPLIT);
+  type Piece = { text: string; side: KindSide; value: boolean; joiner: string; /** 마지막 값(과 그 뒤 표시 말) 뒤의 말 */ after: string; /** 값 뒤에 표시 말이 서는 몫 — 그 표시 말 앞의 글 */ before?: string; /** 첫 값 · 첫 표시 말 앞의 글 */ lead: string };
+  /** 몫 글에서 표시 말 · 값 · 값 말을 뺀 나머지 말(⑦) */
+  const extraWords = (text: string) => {
+    const blank = text.replace(/\u0000\d+\u0000/g, (token) => " ".repeat(token.length));
+    let rest = text;
+    for (const [from, to] of spans(blank)) rest = `${rest.slice(0, from)}${" ".repeat(to - from)}${rest.slice(to)}`;
+    rest = rest.replace(/\u0000\d+\u0000/g, (token) => (sideOf(token) === "none" ? unmask(token) : " ".repeat(token.length)));
+    return rest.replace(new RegExp(KIND_VALUE.source, "g"), " ").split(KIND_WORD_SPLIT).filter((word) => word && !KIND_PRICE_WORDS.has(word)).join(" ");
+  };
+  /** 마지막 값 · 그 뒤 표시 말 뒤의 글 */
+  const afterLast = (text: string, ends: number[], marks: Array<{ to: number }>) => { const end = Math.max(ends.at(-1) ?? 0, ...marks.filter((mark) => mark.to > (ends.at(-1) ?? 0)).map((mark) => mark.to)); return ends.length ? text.slice(end) : ""; };
+  const pieces: Piece[] = [];
   for (let at = 0; at < bits.length; at += 2) {
-    const part = bits[at]!;
+    const part = bits[at]!, joiner = at ? bits[at - 1]! : "";
     if (!part.trim()) continue;
-    const values = [...part.matchAll(KIND_VALUE)].map((match) => [match.index!, match.index! + match[0].length] as [number, number]);
-    let kept = "";
-    if (!values.length) {
-      if (!marksOf(unmask(part)).other) kept = part.trim();
-    } else {
-      // 값마다 마디 자리 — 값 사이 글을 앞 값 · 뒤 값으로 가른다
-      const frontFirst = spans(unmask(part.slice(0, values[0]![0]))).length > 0;
-      const cuts = [0];
-      for (let index = 0; index + 1 < values.length; index++) {
-        let from = values[index]![1];
-        const bracket = /^\s*\u0000\d+\u0000/.exec(part.slice(from));
-        if (bracket) from += bracket[0].length;
-        const to = values[index + 1]![0], chunk = part.slice(from, to);
-        // 표시 말 자리는 괄호를 푼 글이 아니라 가린 글에서(괄호 밖 표시만 가른다)
-        const found = spans(chunk.replace(/\u0000\d+\u0000/g, (token) => " ".repeat(token.length)));
-        cuts.push(!found.length ? from : frontFirst ? from + found[0]![0] : from + found.at(-1)![1]);
-      }
-      cuts.push(part.length);
-      const units = values.map((_, index) => part.slice(cuts[index]!, cuts[index + 1]!).trim());
-      const mine = units.filter((unit) => { const marks = marksOf(unmask(unit)); return !marks.other && (marks.asked || presume); }).map((unit) => periodFirst(unmask(unit)));
-      if (mine.length) { kept = mine.join(" "); anyValue = true; }
+    // 값 — 괄호 밖 값과 값이 든 괄호 덩어리(표시 말이 없는 괄호 · '1인실 (월 450,000원)')
+    const found = [...part.matchAll(KIND_VALUE)].map((match) => [match.index!, match.index! + match[0].length] as const);
+    for (const token of part.matchAll(/\u0000\d+\u0000/g)) if (sideOf(token[0]) === "none" && new RegExp(KIND_VALUE.source).test(unmask(token[0]))) found.push([token.index!, token.index! + token[0].length]);
+    found.sort((a, b) => a[0] - b[0]);
+    const values = found.map(([from]) => from), ends = found.map(([, to]) => to);
+    // 표시 말 자리 — 괄호 밖 표시 말, 그리고 표시 말이 든 괄호 덩어리(괄호째)
+    const blank = part.replace(/\u0000\d+\u0000/g, (token) => " ".repeat(token.length));
+    const marks: Array<{ from: number; to: number; side: KindSide | "both" }> = spans(blank).map(([from, to]) => ({ from, to, side: sideOf(part.slice(from, to)) }));
+    for (const token of part.matchAll(/\u0000\d+\u0000/g)) { const side = sideOf(token[0]); if (side !== "none") marks.push({ from: token.index!, to: token.index! + token[0].length, side }); }
+    marks.sort((a, b) => a.from - b.from);
+    // 값 없이 붙은 표시 말은 한 자리 — 종류가 다르면 어느 종류인지 모른다
+    const labels: typeof marks = [];
+    for (const mark of marks) {
+      const last = labels.at(-1);
+      if (last && !values.some((value) => value >= last.to && value < mark.from)) {
+        if (last.side !== mark.side) return "";
+        last.to = Math.max(last.to, mark.to);
+      } else labels.push({ ...mark });
     }
-    if (!kept) continue;
-    if (out.length) out.push(bits[at - 1]!);
-    out.push(kept);
+    if (labels.some((label) => label.side === "both")) return "";
+    const sides = new Set(labels.map((label) => label.side as KindSide));
+    if (sides.size <= 1) {
+      // 한 종류(또는 표시 없음) 마디 — 마디째. 값이 표시 말 앞뒤 양쪽에 있으면 앞 값이 어느 종류인지 모른다
+      if (labels.length && values.some((value) => value < labels[0]!.from) && values.some((value) => value >= labels.at(-1)!.to)) return "";
+      // 표시 말이 값 앞에 서는 마디의 표시 말 앞말은 몫이 아니다(줄 전체 말일 수 있다) — 다른 종류 마디에 붙었으면 줄째 뺀다
+      if (labels[0]?.side === "other" && labels[0].from < (values[0] ?? Infinity) && part.slice(0, labels[0].from).trim()) return "";
+      const behind = labels.length > 0 && values.length > 0 && labels.at(-1)!.from > values[0]!;
+      pieces.push({ text: part.trim(), side: labels[0]?.side as KindSide ?? "none", value: values.length > 0, joiner, after: afterLast(part, ends, labels), before: behind ? part.slice(0, labels.at(-1)!.from) : undefined, lead: part.slice(0, Math.min(values[0] ?? part.length, labels[0]?.from ?? part.length)) });
+      continue;
+    }
+    // ③ 두 종류 — 표시 말 자리로 가른다
+    const front = labels[0]!.from < (values[0] ?? Infinity), split = pieces.length;
+    const cuts = [0, ...(front ? labels.slice(1).map((label) => label.from) : labels.slice(0, -1).map((label) => label.to)), part.length];
+    for (let index = 0; index + 1 < cuts.length; index++) {
+      const from = cuts[index]!, to = cuts[index + 1]!, label = labels[index]!;
+      if (!values.some((value) => value >= from && value < to)) return "";
+      // 첫 조각의 표시 말 앞말 · 끝 조각의 표시 말 뒷말(값 없는 말)이 다른 종류 조각에 붙으면 줄 전체 말인지 모른다. 끝 조각 표시 말 뒤의 값은 어느 종류인지 모른다
+      if (front && index === 0 && part.slice(0, label.from).trim() && label.side !== "asked") return "";
+      if (!front && index === labels.length - 1) {
+        const after = part.slice(label.to);
+        if (values.some((value) => value >= label.to)) return "";
+        if (after.trim() && label.side !== "asked") return "";
+      }
+      // 조각 사이 이음 말은 어느 몫에도 남지 않는다 — 앞 조각 끝('… 30,000원 및') · 뒤 조각 앞('및 월 30,000원 (비상주)')
+      let text = part.slice(from, to);
+      if (index + 1 < cuts.length - 1) text = text.replace(KIND_JOIN_END, "");
+      if (index) text = text.replace(KIND_JOIN_START, "");
+      const inner = values.filter((value) => value >= from && value < to), last = ends[values.indexOf(inner.at(-1)!)]!;
+      pieces.push({ text: text.trim(), side: label.side as KindSide, value: true, joiner: index ? " " : joiner, after: part.slice(Math.max(last, label.to), to), before: front ? undefined : part.slice(from, label.from).replace(KIND_JOIN_START, ""), lead: index ? "" : part.slice(0, Math.min(values.find((value) => value >= from) ?? to, label.from)) });
+    }
+    // ⑧ 이음표 없이 가른 몫의 경계는 표시 말 자리뿐이라, 물은 몫에 표시 말 · 값 말 밖의 말('및 보증금 1,000,000원' · '- 12개월 약정 시' · '- 무인')이 붙으면
+    //    그 말이 물은 몫의 것인지 다음 몫의 것인지 모른다 — 줄째 뺀다. 부가세 말뿐이고 다른 몫마다 같은 말을 저마다 달았으면 그 몫의 말이다('… 부가세 별도 1인실 … 부가세 별도').
+    //    몫 안 값과 값 사이도 한 값의 꼴(범위 · 할인가 · 최저/최고)이어야 한다 — 이음 말('및' · '-' · '+' · 쉼표)이면 두 값이 한 몫인지 모른다.
+    //    2026-12-20 PR #961 3차 깨 보기 셋째: '비상주 월 30,000원 및 보증금 1,000,000원 1인실 …' → '비상주 월 30,000원 및 보증금 1,000,000원'(252칸 모두 · main 은 줄째 뺐다)
+    const parts = pieces.slice(split), others = parts.filter((piece) => piece.side !== "asked").map((piece) => loose(extraWords(piece.text)));
+    for (const piece of parts.filter((item) => item.side === "asked")) {
+      const extra = extraWords(piece.text);
+      if (extra && !(vatOnlyNote(unmask(extra), vatBasis(unmask(extra))) && others.length > 0 && others.every((words) => words === loose(extra)))) return "";
+      const inner = [...piece.text.matchAll(KIND_VALUE)];
+      for (let at = 1; at < inner.length; at++) if (KIND_VALUE_JOIN.test(piece.text.slice(inner[at - 1]!.index! + inner[at - 1]![0].length, inner[at]!.index!))) return "";
+    }
   }
-  return anyValue ? unmask(out.join("")).trim() : "";
+  // ④ 표시 없는 조각
+  const kept: string[] = [];
+  const askedMarked = pieces.some((piece) => piece.side === "asked");
+  let previous: KindSide | "" = "", lead = false;
+  for (const [index, piece] of pieces.entries()) {
+    let side = piece.side;
+    if (side === "none") {
+      // 값이 있는 표시 없는 조각 — 물은 종류 표시가 따로 있거나 다른 종류 곁이면 어느 종류 몫인지 모른다(2026-12-20 PR #961 3차 깨 보기: '1인실 월 450,000원, 보증금 1,000,000원 · 비상주 월 30,000원')
+      if (piece.value && (!presume || askedMarked || previous === "other")) return "";
+      // 값 이름이 붙은 표시 없는 값('가입비 10,000원' · '관리비 월 5,000원' · '설치비 …')은 줄 이름이 물은 종류를 말해도 그 종류 값인지 모른다 — 값 말 · 부가세 말뿐인 값만 그 종류로 본다
+      //   (2026-12-20 PR #961 3차 깨 보기 셋째: '가나 비상주 센터' · '가입비 10,000원 · 1인실 월 450,000원' → 가입비가 비상주 값으로 '가장 저렴해요' · 168칸 중 84칸 · main 은 줄째 뺐다)
+      if (piece.value) { const extra = extraWords(piece.text); if (extra && !vatOnlyNote(unmask(extra), vatBasis(unmask(extra)))) return ""; }
+      if (piece.value) side = "asked";
+      else if (previous === "other") return "";
+      else { lead = index === 0; side = previous || "asked"; }
+    }
+    // 맨 앞 앞말 조각 바로 뒤의 몫은 그 앞말과 원래 이음표로 잇는다('VAT 별도 · 1인실 …' → 'VAT 별도 · 비상주 …')
+    if (side === "asked") kept.push(`${kept.length ? (lead && kept.length === 1 && index > 1 ? pieces[1]!.joiner : piece.joiner) : ""}${piece.text}`);
+    previous = side;
+  }
+  if (!pieces.length || !kept.length || !pieces.some((piece) => piece.value && (piece.side === "asked" || (piece.side === "none" && presume)))) return "";
+  const out = unmask(`${head}${kept.join("")}`).trim();
+  // ⑤ 줄 끝 덧말 — 끝 조각이 다른 종류이고 그 마지막 값 뒤에 값에 붙는 말 밖의 말이 있으면('… 1인실 월 450,000원 (모두 12개월 약정 시)') 줄 전체에 걸렸을 수 있다.
+  //    부가세 말뿐이면 물은 몫이 같은 부가세 기준을 제 글에 말할 때만 남긴다(2026-12-20 PR #961 3차 깨 보기: 약정 · 할인 · 계약 기준 조건이 빠진 값이 픽을 받았다)
+  // ⑦ 다른 종류 몫엔 표시 말과 값 말만 · 값 뒤에 표시 말이 서는 물은 몫이 다른 종류 몫 뒤면 그 앞에 값 · 말이 없다(부가세 말만은 그 몫의 것)
+  const ownBasis = vatBasis(unmask(kept.join(""))), own = ownBasis !== "unknown" ? ownBasis : vatBasis(unmask(head));
+  /** 다른 종류 몫의 부가세 말이 그 몫의 것인 때 — 물은 몫도 같은 말을 제 글에 가졌다(두 몫이 저마다 단 말 · 값 뜻도 글자도 같다) */
+  const ownWords = loose(extraWords(kept.join("")));
+  const parallel = (extra: string) => own !== "unknown" && vatOnlyNote(extra, own) && ownWords.includes(loose(extra));
+  for (const [index, piece] of pieces.entries()) {
+    if (piece.side === "other") {
+      // 줄 맨 앞 몫의 첫 값 · 표시 말 앞 말('VAT 별도 월 450,000원 (1인실)')은 줄 전체 말일 수 있다
+      if (index === 0 && extraWords(piece.lead)) return "";
+      const extra = extraWords(piece.text);
+      if (extra && !parallel(extra)) return "";
+    }
+    if (piece.side === "asked" && piece.before !== undefined && pieces.slice(0, index).some((item) => item.side === "other")) {
+      const lead = piece.before, inner = [...lead.matchAll(KIND_VALUE)];
+      // 몫 안의 값 · 말은 값 말 · 부가세 말뿐(앞 종류의 꼬리 '보증금 …'이 아니다) · 값과 값 사이는 한 값의 꼴(범위 · 할인가 · 최저/최고)이지 이음 말('및' · 줄바꿈 · 쉼표)이 아니다
+      const extra = extraWords(lead);
+      if (extra && !vatOnlyNote(unmask(extra), vatBasis(unmask(extra)))) return "";
+      for (let at = 1; at < inner.length; at++) if (/및|그리고|\n|[,;·]/.test(lead.slice(inner[at - 1]!.index! + inner[at - 1]![0].length, inner[at]!.index!))) return "";
+    }
+  }
+  const last = pieces.at(-1)!;
+  if (last.side === "other" && last.value) {
+    const after = unmask(last.after);
+    if (!KIND_VALUE_TAIL.test(after) && !parallel(extraWords(last.after))) return "";
+  }
+  return out;
 }
 export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly string[], rows: readonly T[]): { kept: T[]; wrong: number } {
   const others = (row.kinds ?? []).filter((kind) => !kinds.includes(kind.label));
@@ -397,20 +534,30 @@ export function kindRows<T extends PriceRow>(row: PricedService, kinds: readonly
   const other = marked(others), asked = marked(mine);
   // 표시 말 자리 — 업체 이름 첫 낱말은 같은 길이의 빈칸으로 가린다(자리는 그대로)
   const markSource = [...others, ...mine].flatMap((kind) => kindMarks(kind)).filter((name) => name.trim()).sort((a, b) => b.length - a.length).map(escapeMark).join("|");
-  const markPattern = new RegExp(markSource, "gi"), leadMark = new RegExp(`^(?:\\(\\s*(?:${markSource})\\s*\\)\\s*|(?:${markSource})\\s+)+`, "i");
+  const markPattern = new RegExp(markSource, "gi");
   const spans = (text: string): [number, number][] => [...brands.reduce((all, brand) => all.split(brand).join(" ".repeat(brand.length)), text).matchAll(markPattern)].map((match) => [match.index!, match.index! + match[0].length]);
   const sourceHost = (source: { url: string }) => hostOf(source.url.replace(/\{[^}]*\}/g, "x"));
   const otherOnly = new Set(row.sources.filter((source) => source.label && !kinds.includes(source.label)).map(sourceHost).filter((host) => host && !row.sources.some((source) => sourceHost(source) === host && (!source.label || kinds.includes(source.label)))));
   const kept: T[] = [];
+  let changed = false;
   for (const item of rows) {
     if (item.kind) { if (kinds.includes(item.kind)) kept.push(item); continue; }
     if (otherOnly.has(hostOf(item.url))) continue;
     // 이름이 다른 종류만 말하면 그 업체 줄은 다른 종류의 것(9차 11 '코워크시티(…, 개인 비상주)')
     if (other(item.name) && !asked(item.name)) continue;
-    if (!other(item.price)) { kept.push(item); continue; }
-    const price = askedKindPrice(item.price, (text) => ({ asked: asked(text), other: other(text) }), spans, asked(item.name) && !other(item.name), leadMark);
-    if (price && !other(price)) kept.push({ ...item, price });
+    const text = item.whole ?? item.price;
+    if (!other(text)) { kept.push(item); continue; }
+    const price = askedKindPrice(text, (part) => ({ asked: asked(part), other: other(part) }), spans, asked(item.name) && !other(item.name));
+    // 떼어 낸 몫을 카드 상한에서 자른다 — 그 몫만 따로 적은 줄이 받는 자르기와 같다(checkPriceRows)
+    if (price && !other(price)) {
+      const { whole: _whole, ...rest } = item, cut = { ...rest, price: clipClause(price, COMPARE_LIMITS.sub) } as T;
+      if (INPUT_ORDER.has(item)) INPUT_ORDER.set(cut, INPUT_ORDER.get(item)!);
+      changed ||= cut.price !== item.price;
+      kept.push(cut);
+    }
   }
+  // 값이 바뀐 줄이 있으면 받은 차례에서 다시 세운다 — 섞인 글로 세운 자리에 남으면 떼어 낸 몫으로 견줄 수 없는 줄(기간이 다름)이 따로 적은 줄과 다른 자리에 선다(checkPriceRows 와 같은 한 문)
+  if (changed && kept.every((item) => INPUT_ORDER.has(item))) return { kept: rankRows([...kept].sort((a, b) => INPUT_ORDER.get(a)! - INPUT_ORDER.get(b)!)).rows, wrong: rows.length - kept.length };
   return { kept, wrong: rows.length - kept.length };
 }
 
