@@ -1510,6 +1510,39 @@ async function main() {
     assert.ok(text.includes("\n") && text.includes("😀") && text.includes("케이크 예약 문의 예요"), JSON.stringify(text));
   });
 
+  await rule("6k) 이름 칸 조각의 경계는 글자 종류로 본다 — 영문(라틴 · 키릴) 이름 앞뒤에 붙은 한글 · 낱자는 낱말 속이 아니라 이름 곁이다(Daniel이름으로 · sophie생일 · Daniel한테서 · Danielㅎㅎ · 저Daniel인데요). 한글 조각은 성이 붙은 꼴(칸 민수 · 글 김민수) · 번호 곁(지우, 010- · 지우(010-) · 010- 지우) · 끝인사 뒤 · 줄표로 싼 줄 · 낱자(수아ㅎㅎ)와 사람 말 꼬리(수아어머님 · 수아친구 · 수아외 2명 · 수아니까요)도 이름이다. 영문이 붙은 휴대폰 번호(HP010-…)는 주문 번호가 아니다. 낱말로 쓴 자리(하나로 합쳐서 · 정부 지원으로 · 수영 회원 모집 · 선물 드림 이벤트)는 둔다(대조 8차 막음 1 · 권함 2~8)", () => {
+    const LATIN_TAILS = ["이름으로 토요일 2시 예약했는데 시간 변경 가능할까요?", "생일이라 케이크 주문하려고요", "꺼랑 같은 걸로요", "한테서 받은 쿠폰이에요", "보다 먼저 왔어요", "앞으로 예약돼 있어요", "명의로 입금했어요", "누나인데요", "쌤 수업 문의요", "드림", "회원인데요", "예약 건 확인 부탁해요", "밖에 없어요", "처럼 해 주세요", "ㅎㅎ 감사해요", "외 2명 예약이요"];
+    const leaked: string[] = [];
+    for (const [field, word] of [["Daniel", "Daniel"], ["Sophie Kim", "sophie"], ["Sophie Kim", "Sophie"], ["Олег", "Олег"]] as const) {
+      for (const tail of LATIN_TAILS) {
+        const message = `${word}${tail}`;
+        if (maskInquiry(message, field).text.toLowerCase().includes(word.toLowerCase())) leaked.push(`${field} · ${message}`);
+      }
+      const before = `저${word}인데요 예약 문의해요`;
+      if (maskInquiry(before, field).text.toLowerCase().includes(word.toLowerCase())) leaked.push(`${field} · ${before}`);
+    }
+    const KO: Array<[string, string, string]> = [
+      ["민수", "픽업은 김민수가 갑니다", "민수"], ["민수", "연락은 김민수한테 주세요", "민수"], ["민수", "환불 규정 알려 주세요\n김민수", "민수"], ["민수", "답 기다릴게요. 김민수 드림", "민수"],
+      ["김지우", "연락처 남깁니다 지우, 010-7733-2291", "지우"], ["김지우", "지우(010-7733-2291) 로 연락 주세요", "지우"], ["김지우", "010-7733-2291 지우", "지우"], ["김지우", "지우 - 010-7733-2291", "지우"],
+      ["김지우", "지우 : 010-7733-2291", "지우"], ["김지우", "지우 연락처 010-7733-2291", "지우"], ["김지우", "잘 부탁드립니다\n-지우-", "지우"], ["김지우", "감사합니다 지우", "지우"],
+      ["김지우", "수고하세요^^ 지우", "지우"], ["김지우", "감사합니다ㅎㅎ 지우", "지우"], ["김지우", "지우 명의 통장에서 보냈습니다", "지우"], ["김지우", "연락은 지우한테만 해 주세요", "지우"],
+      ["김지우", "준호와 지우 결혼식 답례 떡 문의요", "지우"], ["꽃님", "꽃님 씨로 예약했습니다", "꽃님"], ["김하나", "예약자 하나 4명 7시", "하나"], ["김하나", "010-7733-2291, 하나", "하나"], ["김하나", "하나\n3명 예약 부탁드려요", "하나"],
+      ["오수아", "수아껀 따로 포장해 주세요", "수아"], ["오수아", "수아한텐 비밀이에요", "수아"], ["오수아", "수아니까요", "수아"], ["오수아", "수아마다 하나씩 주세요", "수아"], ["오수아", "수아어머님이신가요", "수아"],
+      ["오수아", "수아친구 것도 주문해요", "수아"], ["오수아", "수아외 2명 예약이요", "수아"], ["오수아", "수아ㅎㅎ 또 올게요", "수아"], ["오수아", "수아ㅠㅠ 못 갔어요", "수아"], ["오수아", "수아돌잔치 답례품이요", "수아"],
+    ];
+    for (const [field, message, word] of KO) if (maskInquiry(message, field).text.includes(word)) leaked.push(`${field} · ${JSON.stringify(message)} → ${JSON.stringify(maskInquiry(message, field).text)}`);
+    for (const message of ["예약 확인 부탁 HP010-9876-5432", "주문했어요 hp01098765432", "예약했는데 남편 번호 T010-9876-5432 로 연락 주세요"]) {
+      if (/9876/.test(maskInquiry(message, "김민수").text)) leaked.push(`번호 · ${message}`);
+    }
+    assert.equal(leaked.length, 0, `${leaked.length}칸 새요\n${leaked.slice(0, 30).join("\n")}`);
+    const KEPT: Array<[string, string, string]> = [
+      ["김하나", "하나로 합쳐서 포장해 주세요", "하나"], ["김선물", "선물로 보낼 건데 가격표 빼 주세요", "선물"], ["이아침", "아침으로 먹기 좋은 빵 있나요", "아침"], ["김용기", "용기로 포장해 주세요", "용기"],
+      ["김지원", "정부 지원으로 받을 수 있나요", "지원"], ["김수영", "수영 회원 모집하나요", "수영"], ["김노래", "노래 선생님 계신가요", "노래"], ["김선물", "선물 드림 이벤트 하나요", "선물"],
+      ["김현수", "현수막 제작 되나요", "현수막"], ["김민수", "민수산물 선물 세트 있나요", "민수산물"], ["James", "Jameson 한 병 주세요", "Jameson"], ["Ann", "Annual 회원권 있나요", "Annual"],
+    ];
+    for (const [field, message, word] of KEPT) assert.ok(maskInquiry(message, field).text.includes(word), `낱말로 쓴 '${word}' 는 둔다 — ${JSON.stringify(maskInquiry(message, field).text)}`);
+  });
+
   await rule("7) AI 부르기 — Anthropic 의 정해 둔 모델 하나 · 열쇠가 없으면 부르지 않는다", async () => {
     // 모델은 블라인드 대조로 고른다(lib/cs-reply/config.ts 머리말) — 여기서는 Anthropic 모델이고 값을 아는지(비용 기록)만 본다
     const { MODEL_PRICES } = await import("../lib/llm/cost");
