@@ -15,7 +15,8 @@ const DRAFT = "안녕하세요, 달빛 베이커리입니다. 문의 주셔서 �
 const thread = (id: string, over: Partial<TalkThreadView["thread"]> = {}): TalkThreadView["thread"] => ({
   id, projectId: "fixture-project", planId: "", businessName: "달빛 베이커리", label: "A1B2", lastText: "", lastAt: AT, answeredAt: null, age: "ok", refused: false, ...over,
 });
-const message = (id: string, dir: TalkThreadView["messages"][number]["dir"], text: string, minutes: number) => ({ id, dir, text, at: at(minutes) });
+type Shown = TalkThreadView["messages"][number];
+const message = (id: string, dir: Shown["dir"], text: string, minutes: number, state: Shown["state"] = "done"): Shown => ({ id, dir, text, at: at(minutes), state });
 
 export const TALK_THREAD_SCENES: ReadonlyArray<{ id: string; view: TalkThreadView }> = [
   {
@@ -49,6 +50,8 @@ export const TALK_THREAD_SCENES: ReadonlyArray<{ id: string; view: TalkThreadVie
         message("m2", "auto", "알겠어요. AI 없이 사장님이 직접 답해 드릴게요.", 0),
         message("m3", "partner", "네 가능해요. 오전 10시부터 문 열어요.", 20),
         message("m4", "out", "내일 뵐게요. 고맙습니다!", 30),
+        // 갔는지 모름(보내기 API 시간 넘음) — 보낸 답 아래 한 줄
+        message("m5", "out", "혹시 초도 필요하시면 말씀해 주세요.", 31, "unknown"),
       ],
       reply: { kind: "refused" },
       key: "ok",

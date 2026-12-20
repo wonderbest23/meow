@@ -10,7 +10,8 @@ import { defaultTalkStore, type TalkStore } from "./store";
 /*
  * 톡톡이 우리 주소로 보내는 일 받기(app/api/inbound/talktalk/[token]) — 로그인 없는 공개 길이다.
  *   주소 끝의 열쇠(무작위 32바이트)로 연결을 찾는다. 저장소에는 열쇠의 해시만 있다(열쇠 그대로는 사장님에게 다시 보여 줄 봉인 사본뿐).
- *   스위치가 꺼졌거나 열쇠가 틀리면 404(있는지도 알리지 않는다). 그 밖에는 늘 200 — 톡톡은 5초 안에 답을 기다린다.
+ *   스위치가 꺼졌거나 열쇠가 틀리면 404(있는지도 알리지 않는다 — 길은 몸을 읽기 전에 talkInboundOpen 으로 먼저 본다). 그 밖에는 늘 200 — 톡톡은 5초 안에 답을 기다린다.
+ *   우리가 보낸 말의 echo 는 적지 않고, 보내는 중 · 갔는지 모름이던 그 줄을 보냄으로 바꾼다.
  *   손님 말 · 상담사 답을 적고, 할 일(events.ts)이 안내 · 거절 확인을 정하면 같은 응답에 싣는다. AI 는 부르지 않는다.
  * 이 파일은 AI 를 부르는 코드를 가져오지 않는다(scripts/rule-talktalk.test.ts 가 가져오기 그래프로 본다).
  * 손님 글 · 사용자 값 · 열쇠는 기록(로그)에 남기지 않는다.
@@ -35,6 +36,32 @@ export async function talkTokenHash(token: string): Promise<string> {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** 받는 길이 몸을 읽기 전에 — 스위치가 꺼졌거나 열쇠 모양이 틀리면 무엇을 보내도 404 */
+export function talkInboundOpen(token: string, env: Env = process.env): boolean {
+  return csTalktalkEnabled(env) && TALK_TOKEN_PATTERN.test(token);
+}
+
+/** 몸을 바이트로 재며 읽기 — 한도를 넘으면 더 읽지 않고 null(길이 머리말이 없어도) */
+export async function readCappedText(request: Request, limit: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) { await reader.cancel().catch(() => undefined); return null; }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } catch {
+    return "";
+  }
+}
+
 const iso = (now: number) => new Date(now).toISOString();
 const defaultAllow = async (connectionId: string) => (await checkRateLimit("talktalk-in", connectionId, { limit: TALKTALK_LIMITS.eventsPerMinute, windowMs: 60_000 })).ok;
 
@@ -55,10 +82,11 @@ export async function handleTalkInbound(token: string, body: unknown, deps: Inbo
   // AI 답 초안이 켜진 홈페이지일 때만 안내를 보낸다(안내가 없으면 그 손님 말은 AI 에 가지 않는다)
   const aiOn = csReplyEnabled(env) && (await (deps.replyStore ?? defaultReplyStore()).readSite(connection.siteId).catch(() => null))?.enabled === true;
   const notice = aiOn && event.kind === "open" ? talkNoticeText((await (deps.siteName ?? landingSiteNameById)(connection.siteId).catch(() => null)) ?? "") : "";
-  const recentOut = event.kind === "echo" && event.source === "unknown" && existing
-    ? (await store.listMessages(existing.id, 20)).filter((message) => message.dir === "out" || message.dir === "notice" || message.dir === "auto").map((message) => ({ text: message.text, at: message.createdAt }))
+  const recentOut = event.kind === "echo" && event.source !== "partner" && existing
+    ? (await store.listMessages(existing.id, 20)).filter((message) => message.dir === "out" || message.dir === "notice" || message.dir === "auto").map((message) => ({ id: message.id, text: message.text, at: message.createdAt, state: message.state }))
     : [];
-  const decision = decideTalkEvent(event, existing ? { noticeAt: existing.noticeAt, age: existing.age, aiChoice: existing.aiChoice } : null, { aiOn, now: iso(now), notice, recentOut });
+  const decision = decideTalkEvent(event, existing ? { noticeAt: existing.noticeAt, age: existing.age, aiChoice: existing.aiChoice, standby: existing.standby } : null, { aiOn, now: iso(now), notice, recentOut });
+  if (decision.confirm && existing) await store.setMessageState(decision.confirm, existing.id, "done");
   if (!decision.ensureThread) return quiet;
   const thread = existing ?? await store.ensureThread(connection.id, connection.siteId, event.user, now);
   for (const message of decision.messages) await store.addMessage(thread.id, message, now);

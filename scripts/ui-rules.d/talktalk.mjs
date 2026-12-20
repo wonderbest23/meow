@@ -3,7 +3,8 @@
  *   ① 대화 칸 · 연결 칸 · 화면 가로 넘침 없음(아주 긴 주소 · 띄어쓰기 없는 말도)
  *   ② 단추 · 링크 글은 잘리지 않고 칸 안 · 누르기 좋은 높이(44px)
  *   ③ 말풍선 — 칸 안 · 손님 말은 왼쪽, 보낸 답(우리 · 파트너센터)은 오른쪽 · 글이 옆으로 넘치지 않는다
- *   ④ 글 칸 · 주소 칸 · 키 칸은 칸 안
+ *   ④ 글 칸 · 주소 칸 · 키 칸은 칸 안 · 답 글 칸은 마지막 줄까지 보인다(칸 아래에서 잘리지 않는다 — 어두운 320 에서 잘렸다)
+ *   ⑥ 연결 칸의 단계에 번호(1. 2. 3. 4.)가 보인다
  *   ⑤ 보내기 키가 없거나 틀리면 [톡톡으로 보내기]가 잠기고 그 한 줄 + [키 넣으러 가기]가 보인다 · 키가 맞으면 잠기지 않는다
  */
 const THREADS = ["ready", "key-missing", "key-invalid", "answered", "failed", "long"];
@@ -50,7 +51,10 @@ function measure({ threads, connects }) {
     }
     const area = card.querySelector("textarea");
     if (!area) out.push(`${scene}: 답 글 칸이 없어요(답 칸은 늘 있어야 해요)`);
-    else if (area.scrollWidth > area.clientWidth + 1) out.push(`${scene}: 글 칸이 옆으로 넘쳐요`);
+    else {
+      if (area.scrollWidth > area.clientWidth + 1) out.push(`${scene}: 글 칸이 옆으로 넘쳐요`);
+      if (area.scrollHeight > area.clientHeight + 1) out.push(`${scene}: 글 칸 마지막 줄이 칸 아래에서 잘려요(${area.scrollHeight - area.clientHeight}px)`);
+    }
     const send = card.querySelector("[data-talk-send]");
     const keyLine = card.querySelector("[data-talk-key]");
     if (!send) out.push(`${scene}: [톡톡으로 보내기]가 없어요`);
@@ -73,6 +77,12 @@ function measure({ threads, connects }) {
     for (const part of card.querySelectorAll("input, li, p")) {
       inside(scene, part, box, `'${clean(part.textContent || part.value).slice(0, 12)}'`);
       if (part.tagName !== "INPUT" && part.scrollWidth > part.clientWidth + 1) out.push(`${scene}: '${clean(part.textContent).slice(0, 12)}' 줄이 옆으로 넘쳐요`);
+    }
+    const steps = card.querySelectorAll("ol > li");
+    if (card.getAttribute("data-talk-connect") === "on" && steps.length < 4) out.push(`${scene}: 단계가 ${steps.length}개(4 아래)`);
+    for (const step of steps) {
+      const look = getComputedStyle(step);
+      if (look.display !== "list-item" || look.listStyleType === "none") out.push(`${scene}: 단계 번호가 안 보여요('${clean(step.textContent).slice(0, 12)}')`);
     }
     for (const field of card.querySelectorAll("input")) {
       const f = field.getBoundingClientRect();

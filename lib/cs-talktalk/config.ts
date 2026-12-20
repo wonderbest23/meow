@@ -6,7 +6,7 @@
  *   AI 는 사장님 홈페이지의 AI 답 초안이 켜져 있을 때만 쓴다(같은 동의 · 같은 하루 한도).
  * 하지 않는 일: 손님 말에 AI 가 혼자 답하기(자동 답 없음 — 안내 한 번과 거절 확인 한 줄뿐) · 상담사가 잡은 대화(standby)에 끼기 · echo 에 다시 보내기.
  *
- * 스위치 CS_TALKTALK_ENABLED — 처리방침 · 약관 줄과 함께 켜는 PR(사장님 "병합해") 전까지 운영에서 꺼 둔다. 꺼지면 받는 길 · 화면 모두 없던 것과 같다(404).
+ * 스위치 CS_TALKTALK_ENABLED — 처리방침 · 약관 줄과 함께 켜는 PR(사장님 "병합해") 전까지 운영에서 꺼 둔다. 꺼지면 받는 길 · 화면 모두 없던 것과 같다(404). 보관 정리만은 스위치와 상관없이 기한대로 돈다(retention.ts).
  * 공식 문서: https://github.com/navertalk/chatbot-api (이벤트 · 보내기 API) · handover_v1.md(standby · echo 의 sourceId)
  * 규칙 시험: scripts/rule-talktalk.test.ts · 화면 scripts/ui-rules.d/talktalk.mjs
  */
@@ -51,6 +51,13 @@ export const TALKTALK_LIMITS = {
   echoMatchMs: 10 * 60_000,
   /** 연결의 '마지막으로 받은 때'를 고쳐 쓰는 간격 */
   touchEveryMs: 60_000,
+  /**
+   * 한 대화의 보내기 자리(겹친 보내기 막기)를 잡아 두는 시간 — 보내기 API 기다림보다 길게.
+   * 이보다 오래 '보내는 중'으로 남은 답(보낸 뒤 서버가 끊김)은 화면에 '갔는지 모름'으로 보인다.
+   */
+  sendLeaseMs: 30_000,
+  /** 손님 말이 하나도 없는 대화(대화창만 열었다 닫음)를 두는 날 */
+  silentThreadDays: 30,
 } as const;
 
 /** 손님에게 보낸 안내 문구 판. 문구를 바꾸면 새 판을 앞에 더한다 */

@@ -1,26 +1,38 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LEAD_RETENTION_AFTER_HANDLED_DAYS, LEAD_RETENTION_UNHANDLED_DAYS } from "../landing/lead-retention";
 import { getServerSupabase } from "../persistence";
-import { csTalktalkEnabled } from "./config";
+import { TALKTALK_LIMITS } from "./config";
 
 /*
  * 네이버 톡톡 문의 보관 기간 — 홈페이지 문의(lib/landing/lead-retention.ts)와 같은 약속.
- * 답한 대화는 답한 때부터 3개월(손님이 새 말을 보내면 답한 때가 비워져 다시 '답할 문의'가 된다), 답하지 않은 대화는 마지막 움직임에서 1년 뒤 지운다.
- * 말(talktalk_messages)은 외래키 cascade 로 함께 지워진다. 5분 예약 실행에서 부르며 한 번에 조금씩만 지운다. 스위치가 꺼져 있으면 표를 읽지 않는다.
+ *   답한 대화는 답한 때부터 3개월(손님이 새 말을 보내면 답한 때가 비워져 다시 '답할 문의'가 된다).
+ *   답하지 않은 대화는 마지막 움직임(손님 말 · 보낸 답)에서 1년 — updated_at 으로 재지 않는다(손님이 대화창을 다시 열기만 해도 기한이 밀리면 안 된다).
+ *   손님 말이 하나도 없는 대화(대화창만 열었다 닫음)는 만든 때부터 30일(TALKTALK_LIMITS.silentThreadDays).
+ * 스위치(CS_TALKTALK_ENABLED)와 상관없이 돈다 — 스위치를 꺼도 이미 모은 것은 기한대로 지워진다. 표가 아직 없으면(마이그레이션 전) 조용히 넘어간다.
+ * 말(talktalk_messages)은 외래키 cascade 로 함께 지워진다. 5분 예약 실행에서 부르며 한 번에 조금씩만 지운다.
  */
 const BATCH = 200;
-type Env = Record<string, string | undefined>;
+const TABLE = "talktalk_threads";
+/** 표가 없다는 답(Postgres 42P01 · PostgREST 스키마 캐시에 없음) */
+const NO_TABLE = new Set(["42P01", "PGRST205"]);
 
-export async function purgeExpiredTalkThreads(db: SupabaseClient | null, now = Date.now(), env: Env = process.env): Promise<{ off: true } | { deleted: number; reason?: string }> {
-  if (!csTalktalkEnabled(env)) return { off: true };
+export async function purgeExpiredTalkThreads(db: SupabaseClient | null, now = Date.now()): Promise<{ deleted: number; reason?: string }> {
   if (!db) return { deleted: 0, reason: "no_database" };
-  const iso = (days: number) => new Date(now - days * 86_400_000).toISOString();
-  const answered = await db.from("talktalk_threads").select("id").lt("answered_at", iso(LEAD_RETENTION_AFTER_HANDLED_DAYS)).limit(BATCH);
-  const stale = await db.from("talktalk_threads").select("id").lt("updated_at", iso(LEAD_RETENTION_UNHANDLED_DAYS)).limit(BATCH);
-  if (answered.error && stale.error) return { deleted: 0, reason: `query_failed:${stale.error.code ?? "unknown"}` };
-  const ids = [...new Set([...(answered.error ? [] : answered.data ?? []), ...(stale.error ? [] : stale.data ?? [])].map((row) => String((row as { id: string }).id)))];
+  const before = (days: number) => new Date(now - days * 86_400_000).toISOString();
+  const year = before(LEAD_RETENTION_UNHANDLED_DAYS);
+  const found = [
+    await db.from(TABLE).select("id").lt("answered_at", before(LEAD_RETENTION_AFTER_HANDLED_DAYS)).limit(BATCH),
+    await db.from(TABLE).select("id").lt("last_in_at", year).or(`last_out_at.is.null,last_out_at.lt."${year}"`).limit(BATCH),
+    await db.from(TABLE).select("id").is("last_in_at", null).lt("created_at", before(TALKTALK_LIMITS.silentThreadDays)).limit(BATCH),
+  ];
+  const ok = found.filter((result) => !result.error);
+  if (!ok.length) {
+    const code = String(found[0].error?.code ?? "unknown");
+    return { deleted: 0, reason: NO_TABLE.has(code) ? "no_table" : `query_failed:${code}` };
+  }
+  const ids = [...new Set(ok.flatMap((result) => result.data ?? []).map((row) => String((row as { id: string }).id)))];
   if (!ids.length) return { deleted: 0 };
-  const removed = await db.from("talktalk_threads").delete().in("id", ids).select("id");
+  const removed = await db.from(TABLE).delete().in("id", ids).select("id");
   if (removed.error) return { deleted: 0, reason: `delete_failed:${removed.error.code ?? "unknown"}` };
   return { deleted: removed.data?.length ?? 0 };
 }

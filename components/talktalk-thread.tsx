@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RotateCw, Send, Sparkles } from "lucide-react";
 import { REPLY_REASONS, REPLY_UI } from "../lib/cs-reply/copy";
 import { TALK_CONNECT, TALK_UI } from "../lib/cs-talktalk/copy";
-import { talkLineOf, talkRequest } from "../lib/cs-talktalk/failure";
+import { talkCodeOf, talkLineOf, talkRequest } from "../lib/cs-talktalk/failure";
 import type { TalkReplyState, TalkThreadView } from "../lib/cs-talktalk/server";
 import reply from "./inquiry-reply.module.css";
 import styles from "./talktalk-thread.module.css";
@@ -15,6 +15,9 @@ import styles from "./talktalk-thread.module.css";
  *   쓰는 중이면 잠깐씩 다시 읽는다(최대 1분).
  *   답 칸은 늘 있다 — 초안이 오면 채워 두고(사장님이 이미 쓴 글은 덮지 않는다), 없으면 사장님이 직접 쓴다.
  *   [톡톡으로 보내기]를 누를 때만 손님에게 간다(고친 그대로). 보내기 키가 없거나 틀리면 단추를 잠그고 그 한 줄 + [키 넣으러 가기].
+ *   누름마다 번호(sendId)를 붙인다 — 답이 오지 않은 채 끊겨 같은 글로 다시 누르면 같은 번호라 서버가 두 번 보내지 않는다.
+ *   서버가 답을 준 실패(갔는지 모름 · 실패 · 겹침)면 번호를 새로 — 사장님이 확인하고 다시 누르는 것은 새 누름이다.
+ *   답 글 칸은 글 길이에 맞춰 자란다(칸 너비와 상관없이 마지막 줄까지 보인다).
  * 한국어는 lib/cs-talktalk/copy.ts · lib/cs-reply/copy.ts 에서만 읽는다. 화면 규칙: scripts/ui-rules.d/talktalk.mjs(/dev/talktalk 장면)
  */
 type Props = {
@@ -36,7 +39,7 @@ function statusOf(state: TalkReplyState): string {
   switch (state.kind) {
     case "off": return TALK_CONNECT.aiOff;
     case "refused": return REPLY_UI.refused;
-    case "skipped": return { minor: TALK_UI.minor, before_notice: TALK_UI.beforeNotice, sensitive: TALK_UI.sensitive, no_message: TALK_UI.noMessage }[state.why];
+    case "skipped": return { minor: TALK_UI.minor, before_notice: TALK_UI.beforeNotice, sensitive: TALK_UI.sensitive, no_message: TALK_UI.noMessage, standby: TALK_UI.standby }[state.why];
     case "pending": return state.stale ? TALK_UI.stale : REPLY_UI.writing;
     case "drafting": return REPLY_UI.writing;
     case "failed": return REPLY_UI.failed;
@@ -54,10 +57,24 @@ export function TalkThread({ projectId, threadId, keyHref, onHandled, fixture }:
   const [note, setNote] = useState("");
   const started = useRef(false);
   const textNow = useRef(text);
+  const area = useRef<HTMLTextAreaElement>(null);
+  /** 이 글의 누름 번호 — 글이 바뀌면 새 누름 */
+  const sendId = useRef<{ text: string; id: string } | null>(null);
   const lastDraft = useRef(fixture?.reply.kind === "ready" ? fixture.reply.draft : "");
   const base = `/api/projects/${encodeURIComponent(projectId)}/talktalk/threads/${encodeURIComponent(threadId)}`;
 
   const type = (next: string) => { textNow.current = next; setText(next); };
+
+  // 답 글 칸 높이 = 글 높이(줄 수를 글자 수로 어림하지 않는다 — 칸 너비 · 글꼴과 상관없이 마지막 줄까지 보인다)
+  useLayoutEffect(() => {
+    const field = area.current;
+    if (!field) return;
+    const fit = () => { field.style.height = "auto"; field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`; };
+    fit();
+    window.addEventListener("resize", fit);
+    void document.fonts?.ready.then(fit).catch(() => undefined);
+    return () => window.removeEventListener("resize", fit);
+  }, [text, view]);
   /** 초안을 글 칸에 — 사장님이 직접 쓰던 글은 덮지 않는다(다시 쓰기를 누른 때만 덮는다) */
   const fill = (next: TalkReplyState, force: boolean) => {
     if (next.kind !== "ready") return;
@@ -129,14 +146,17 @@ export function TalkThread({ projectId, threadId, keyHref, onHandled, fixture }:
     if (!text.trim()) { setNote(TALK_UI.empty); return; }
     setBusy("send"); setNote("");
     const drafted = view.reply.kind === "ready" ? view.reply.draft : null;
+    if (!sendId.current || sendId.current.text !== text) sendId.current = { text, id: crypto.randomUUID() };
     try {
-      const data = await talkRequest<{ view: TalkThreadView }>(base, "PUT", { text, edited: drafted === null || text.trim() !== drafted.trim() });
+      const data = await talkRequest<{ view: TalkThreadView }>(base, "PUT", { text, edited: drafted === null || text.trim() !== drafted.trim(), sendId: sendId.current.id });
       setView(data.view);
-      type(""); lastDraft.current = "";
+      type(""); lastDraft.current = ""; sendId.current = null;
       setNote(TALK_UI.sent);
       onHandled?.(threadId, data.view.thread.answeredAt);
     } catch (error) {
       setNote(talkLineOf(error));
+      // 서버가 답을 준 실패면 새 누름으로(번호를 버린다) — 답 없이 끊긴 것만 같은 번호로 다시 보낸다
+      if (talkCodeOf(error)) sendId.current = null;
       // 키 상태 · 새 말이 바뀌었을 수 있다 — 조용히 다시 읽는다(글 칸은 그대로)
       void talkRequest<{ view: TalkThreadView }>(base, "GET").then((data) => setView(data.view)).catch(() => undefined);
     } finally { setBusy(""); }
@@ -163,7 +183,6 @@ export function TalkThread({ projectId, threadId, keyHref, onHandled, fixture }:
   const status = statusOf(state);
   const again = (state.kind === "ready" || state.kind === "failed") && state.regenLeft > 0;
   const keyOk = view.key === "ok";
-  const rows = Math.min(12, Math.max(4, text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 24)), 0)));
 
   return <div className={styles.wrap} data-talk-thread="">
     <ol className={styles.messages} data-talk-messages="">
@@ -172,6 +191,7 @@ export function TalkThread({ projectId, threadId, keyHref, onHandled, fixture }:
         : <li key={message.id} className={message.dir === "in" ? styles.in : styles.out} data-talk-dir={message.dir}>
           {message.dir === "in" ? null : <small className={styles.who}>{message.dir === "partner" ? TALK_UI.partnerSaid : TALK_UI.youSaid}</small>}
           <p>{message.text}</p>
+          {message.dir === "out" && message.state !== "done" ? <small className={styles.mark} data-talk-state={message.state}>{message.state === "unknown" ? TALK_UI.unknownMark : TALK_UI.sending}</small> : null}
           <time dateTime={message.at}>{clock(message.at)}</time>
         </li>)}
     </ol>
@@ -182,7 +202,7 @@ export function TalkThread({ projectId, threadId, keyHref, onHandled, fixture }:
         {ready?.need === "owner" ? <span className={reply.check} data-reply-check="">{REPLY_UI.check}</span> : null}
       </div>
       {status ? <p className={styles.status} data-talk-status="">{state.kind === "pending" || state.kind === "drafting" ? <Sparkles size={14} aria-hidden /> : null}{status}</p> : null}
-      <textarea className={reply.text} value={text} rows={rows} placeholder={TALK_UI.replyPlaceholder} onChange={(event) => type(event.target.value)} aria-label={TALK_UI.replyLabel} data-talk-text="" />
+      <textarea ref={area} className={`${reply.text} ${styles.grow}`} value={text} rows={4} placeholder={TALK_UI.replyPlaceholder} onChange={(event) => type(event.target.value)} aria-label={TALK_UI.replyLabel} data-talk-text="" />
       {ready?.reasons.length ? <ul className={reply.reasons} data-reply-reasons="">{ready.reasons.map((reason) => <li key={reason}>{REPLY_REASONS[reason]}</li>)}</ul> : null}
       {ready?.unknown.length ? <div className={reply.unknown} data-reply-unknown=""><strong>{REPLY_UI.unknownTitle}</strong><ul>{ready.unknown.map((item) => <li key={item}>{item}</li>)}</ul></div> : null}
       {keyOk ? null : <p className={styles.keyLine} data-talk-key={view.key}><span>{view.key === "invalid" ? TALK_UI.keyInvalid : TALK_UI.keyMissing}</span>{keyHref ? <a href={keyHref}>{TALK_UI.keyFix}</a> : null}</p>}

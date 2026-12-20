@@ -1,10 +1,13 @@
 -- 네이버 톡톡 문의 받기(lib/cs-talktalk) — 2026-12-20. 스위치 CS_TALKTALK_ENABLED 가 꺼져 있으면 읽지도 쓰지도 않는다. 반복 실행 안전.
 --   talktalk_connections  홈페이지마다 하나: 받는 주소 열쇠의 해시 · 다시 보여 줄 봉인 사본 · 보내기 키(봉인) · 키 상태 · 마지막으로 받은 때.
 --                         열쇠 · 키는 그대로 적지 않는다(봉인 — lib/agent/vault-sealed/crypto.ts, CONNECT_VAULT_KEY).
---   talktalk_threads      손님(톡톡 사용자 값 — 네이버가 준 가명)마다 하나: 나이(만 14세 미만 여부) · AI 안내를 보낸 때 · 거절 · 받은 때 · 답한 때 + AI 초안 칸.
+--   talktalk_threads      손님(톡톡 사용자 값 — 네이버가 준 가명)마다 하나: 나이(만 14세 미만 여부) · AI 안내를 보낸 때 · 거절 · 받은 때 · 답한 때
+--                         · 마지막 손님 말이 상담사 응대 중(standby)이었나 + AI 초안 칸 + 보내기 자리(send_lock_until — 한 대화에 보내기는 하나씩).
 --   talktalk_messages     말 하나하나(받은 말 · 보낸 답 · 파트너센터 상담사 답 · 안내 · 거절 확인). 대화마다 최근 200개만 둔다(lib/cs-talktalk/store.ts).
+--                         보낸 답은 상태(보냄 · 보내는 중 · 갔는지 모름)와 사장님의 한 누름 번호(send_id — 같은 누름은 다시 보내지 않는다)를 둔다.
 -- 홈페이지가 지워지거나(탈퇴 · 프로젝트 삭제) 연결을 끊으면 함께 지워진다(on delete cascade).
--- 보관 기간: 답한 뒤 3개월 · 답하지 않은 대화는 마지막 움직임에서 1년(홈페이지 문의와 같다 — lib/cs-talktalk/retention.ts).
+-- 보관 기간: 답한 뒤 3개월 · 답하지 않은 대화는 마지막 손님 말 · 보낸 답에서 1년(홈페이지 문의와 같다) · 손님 말이 없는 대화는 30일 —
+-- 스위치와 상관없이 지운다(lib/cs-talktalk/retention.ts).
 create table if not exists public.talktalk_connections (
   id uuid primary key default gen_random_uuid(),
   site_id uuid not null unique references public.landing_sites(id) on delete cascade,
@@ -25,6 +28,8 @@ create table if not exists public.talktalk_threads (
   age text not null default 'unknown',
   notice_at timestamptz,
   ai_choice text not null default 'notice',
+  last_standby boolean not null default false,
+  send_lock_until timestamptz,
   last_in_at timestamptz,
   last_out_at timestamptz,
   answered_at timestamptz,
@@ -56,8 +61,16 @@ create table if not exists public.talktalk_messages (
   dir text not null,
   body text not null,
   ai_ok boolean not null default false,
+  state text not null default 'done',
+  send_id uuid,
   created_at timestamptz not null default now()
 );
+
+-- 이 파일을 먼저 돌린 데이터베이스(미리보기)에도 같은 칸 — 여러 번 돌려도 안전
+alter table public.talktalk_threads add column if not exists last_standby boolean not null default false;
+alter table public.talktalk_threads add column if not exists send_lock_until timestamptz;
+alter table public.talktalk_messages add column if not exists state text not null default 'done';
+alter table public.talktalk_messages add column if not exists send_id uuid;
 
 do $$ begin
   alter table public.talktalk_connections add constraint talktalk_connections_key_state_check check (key_state in ('none', 'ok', 'invalid') and char_length(token_hash) = 64);
@@ -81,10 +94,18 @@ do $$ begin
     dir in ('in', 'out', 'partner', 'notice', 'auto') and char_length(body) <= 4000
   );
 exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.talktalk_messages add constraint talktalk_messages_state_check check (state in ('done', 'sending', 'unknown'));
+exception when duplicate_object then null; end $$;
 
 create index if not exists talktalk_threads_site_idx on public.talktalk_threads (site_id, updated_at desc);
 create index if not exists talktalk_threads_answered_idx on public.talktalk_threads (answered_at) where answered_at is not null;
 create index if not exists talktalk_messages_thread_idx on public.talktalk_messages (thread_id, seq desc);
+-- 보관 정리(lib/cs-talktalk/retention.ts) — 마지막 손님 말 · 손님 말 없는 대화의 만든 때
+create index if not exists talktalk_threads_last_in_idx on public.talktalk_threads (last_in_at);
+create index if not exists talktalk_threads_silent_idx on public.talktalk_threads (created_at) where last_in_at is null;
+-- 같은 누름은 한 줄만(보내기 자리와 함께 두 번 보내기를 막는다)
+create unique index if not exists talktalk_messages_send_idx on public.talktalk_messages (thread_id, send_id) where send_id is not null;
 
 alter table public.talktalk_connections enable row level security;
 alter table public.talktalk_threads enable row level security;

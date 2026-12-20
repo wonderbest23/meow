@@ -6,7 +6,7 @@ import { defaultReplyStore, type ReplyStore } from "../cs-reply/store";
 import type { LandingSiteRecord } from "../landing/domain";
 import { getLandingForProject, listOwnerSiteRefs, type OwnerSiteRef } from "../landing/repository";
 import { TALKTALK_LIMITS, csTalktalkEnabled } from "./config";
-import type { Age, MessageDir } from "./events";
+import type { Age, MessageDir, MessageState } from "./events";
 import { talkTokenHash } from "./inbound";
 import { sendTalkText, type SendOutcome } from "./send";
 import { defaultTalkStore, type KeyState, type TalkConnection, type TalkMessage, type TalkStore, type TalkThread } from "./store";
@@ -15,7 +15,10 @@ import { defaultTalkStore, type KeyState, type TalkConnection, type TalkMessage,
  * 네이버 톡톡 — 사장님 쪽 흐름(길 app/api/projects/[projectId]/talktalk/** · 목록 app/api/plan/inquiries). 이 파일은 AI 를 부르지 않는다.
  *   AI 초안 쓰기는 lib/cs-talktalk/draft.ts 한 곳(AI 국외 이전 동의 문을 지나는 길에서만 가져온다 — scripts/ai-transfer-consent.test.ts).
  *   연결: 로그인한 계정만. 받는 주소 열쇠를 새로 만들어 해시와 봉인 사본(CONNECT_VAULT_KEY)만 저장한다. 보내기 키도 봉인해서만 둔다.
- *   보내기: 사장님이 [톡톡으로 보내기]를 눌렀을 때만 톡톡 보내기 API 로(lib/cs-talktalk/send.ts). 보낸 글은 대화에 적는다.
+ *   보내기: 사장님이 [톡톡으로 보내기]를 눌렀을 때만 톡톡 보내기 API 로(lib/cs-talktalk/send.ts — 손님이 떠난 뒤 가는 말이라 알림을 붙인다).
+ *     한 대화에 보내기는 하나씩(보내기 자리 — 겹친 요청은 SEND_BUSY) · 같은 누름(sendId)의 다시 시도는 다시 보내지 않는다.
+ *     보내기 전에 '보내는 중'으로 먼저 적고(echo 가 API 답보다 먼저 와도 같은 줄로 맞춘다), 결과대로 보냄 · 갔는지 모름으로 바꾸거나 지운다(확실히 안 감).
+ *     보낸 뒤의 기록이 실패해도 던지지 않는다 — '보냈어요'(다시 누르면 손님에게 두 번 간다).
  *   한 '차례' = 사장님이 마지막으로 답한 뒤 손님이 보낸 말들. 새 말이 오면 새 차례로 다시 쓴다(옛 초안은 버린다).
  * 남의 홈페이지 · 대화는 404 와 같다(있는지도 알리지 않는다). 손님 글 · 키는 기록(로그)에 남기지 않는다.
  */
@@ -28,7 +31,7 @@ export type TalkDeps = {
   site?: (projectId: string, ownerHash: string) => Promise<LandingSiteRecord | null>;
   sites?: (ownerHash: string) => Promise<OwnerSiteRef[]>;
   ring?: () => Promise<KeyRing | null>;
-  send?: (input: { key: string; user: string; text: string }) => Promise<SendOutcome>;
+  send?: (input: { key: string; user: string; text: string; notify?: boolean }) => Promise<SendOutcome>;
 };
 
 export type TalkConnectionState =
@@ -39,7 +42,7 @@ export type TalkReplyState =
   | { kind: "off" }
   | { kind: "none" }
   | { kind: "refused" }
-  | { kind: "skipped"; why: "minor" | "before_notice" | "sensitive" | "no_message" }
+  | { kind: "skipped"; why: "minor" | "before_notice" | "sensitive" | "no_message" | "standby" }
   | { kind: "pending"; stale: boolean }
   | { kind: "drafting" }
   | { kind: "ready"; draft: string; need: "none" | "owner"; reasons: ReplyReason[]; unknown: string[]; regenLeft: number; retryFailed: boolean }
@@ -50,7 +53,8 @@ export type TalkReplyState =
 export type TalkInboxItem = { id: string; projectId: string; planId: string; businessName: string; label: string; lastText: string; lastAt: string; answeredAt: string | null };
 export type TalkThreadView = {
   thread: TalkInboxItem & { age: Age; refused: boolean };
-  messages: Array<{ id: string; dir: MessageDir; text: string; at: string }>;
+  /** state: 보낸 답만 — 보내는 중 · 갔는지 모름(보내는 중이 오래 남은 것 포함) · 보냄 */
+  messages: Array<{ id: string; dir: MessageDir; text: string; at: string; state: MessageState }>;
   reply: TalkReplyState;
   key: KeyState;
 };
@@ -70,7 +74,7 @@ export function resolveTalk(deps: TalkDeps) {
     site: deps.site ?? getLandingForProject,
     sites: deps.sites ?? listOwnerSiteRefs,
     ring: deps.ring ?? (() => connectKeyRingFromEnv(deps.env)),
-    send: deps.send ?? ((input: { key: string; user: string; text: string }) => sendTalkText(input, { env: deps.env })),
+    send: deps.send ?? ((input: { key: string; user: string; text: string; notify?: boolean }) => sendTalkText(input, { env: deps.env })),
   };
 }
 type Resolved = ReturnType<typeof resolveTalk>;
@@ -186,7 +190,7 @@ export function talkReplyStateOf(thread: TalkThread, messages: readonly TalkMess
   if (thread.age === "under14") return { kind: "skipped", why: "minor" };
   const round = roundOf(messages);
   if (!round.pending.length) return { kind: "none" };
-  if (!round.last) return { kind: "skipped", why: pendingAfterNotice(thread, messages, round.pending) ? "no_message" : "before_notice" };
+  if (!round.last) return { kind: "skipped", why: thread.standby ? "standby" : pendingAfterNotice(thread, messages, round.pending) ? "no_message" : "before_notice" };
   const current = thread.draftUpTo === round.last.id;
   if (current && thread.draftStatus === "skipped") return { kind: "skipped", why: thread.errorCode === "sensitive" ? "sensitive" : "no_message" };
   if (current && thread.draftStatus === "drafting" && thread.leaseUntil && Date.parse(thread.leaseUntil) > now) return { kind: "drafting" };
@@ -205,10 +209,13 @@ export async function ownedThread(projectId: string, ownerHash: string, threadId
   if (!thread || thread.connectionId !== connection.id) throw new Error("THREAD_NOT_FOUND");
   return { site, connection, thread };
 }
-function viewOf(site: LandingSiteRecord, connection: TalkConnection, thread: TalkThread, messages: readonly TalkMessage[], reply: TalkReplyState): TalkThreadView {
+/** 보내는 중으로 적힌 채 보내기 자리 시간이 지난 답 — 보낸 뒤 서버가 끊긴 것이라 '갔는지 모름'으로 보인다 */
+const shownState = (message: TalkMessage, now: number): MessageState =>
+  message.state === "sending" && Date.parse(message.createdAt) + TALKTALK_LIMITS.sendLeaseMs < now ? "unknown" : message.state;
+function viewOf(site: LandingSiteRecord, connection: TalkConnection, thread: TalkThread, messages: readonly TalkMessage[], reply: TalkReplyState, now: number): TalkThreadView {
   return {
     thread: { ...itemOf(thread, { projectId: site.projectId, planId: null, businessName: site.draft.businessName }), age: thread.age, refused: thread.aiChoice === "refused" },
-    messages: messages.map((message) => ({ id: message.id, dir: message.dir, text: message.text, at: message.createdAt })),
+    messages: messages.map((message) => ({ id: message.id, dir: message.dir, text: message.text, at: message.createdAt, state: shownState(message, now) })),
     reply,
     key: connection.keyState,
   };
@@ -218,11 +225,15 @@ export async function talkThreadView(projectId: string, ownerHash: string, threa
   const r = resolveTalk(deps);
   const { site, connection, thread } = await ownedThread(projectId, ownerHash, threadId, r);
   const messages = await r.store.listMessages(thread.id);
-  return viewOf(site, connection, thread, messages, talkReplyStateOf(thread, messages, r.now(), await siteAiOn(site.id, r)));
+  const now = r.now();
+  return viewOf(site, connection, thread, messages, talkReplyStateOf(thread, messages, now, await siteAiOn(site.id, r)), now);
 }
 
-/** [톡톡으로 보내기] — 사장님이 누른 글 그대로 보낸다. 실패는 상태 이름으로 던진다 */
-export async function sendTalkReply(projectId: string, ownerHash: string, threadId: string, input: { text: string; edited: boolean }, deps: TalkDeps = {}): Promise<TalkThreadView> {
+/**
+ * [톡톡으로 보내기] — 사장님이 누른 글 그대로 보낸다. 실패는 상태 이름으로 던진다.
+ * sendId: 사장님의 한 누름(화면이 만든다). 같은 누름의 다시 시도(끊긴 요청)는 보내지 않고 대화를 돌려준다.
+ */
+export async function sendTalkReply(projectId: string, ownerHash: string, threadId: string, input: { text: string; edited: boolean; sendId?: string }, deps: TalkDeps = {}): Promise<TalkThreadView> {
   const r = resolveTalk(deps);
   const { site, connection, thread } = await ownedThread(projectId, ownerHash, threadId, r);
   const text = input.text.replace(/\r\n?/g, "\n").trim();
@@ -234,17 +245,46 @@ export async function sendTalkReply(projectId: string, ownerHash: string, thread
   if (!ring) throw new Error("VAULT_UNAVAILABLE");
   const key = await open(ring, binding(site.id, "send-key"), connection.keySealed).catch(() => null);
   if (!key) throw new Error("KEY_MISSING");
-  const outcome = await r.send({ key, user: thread.user, text });
-  const now = r.now();
-  if (!outcome.ok) {
-    if (outcome.code === "key_invalid") { await r.store.updateConnection(connection.id, { keyState: "invalid" }, now); throw new Error("KEY_INVALID"); }
-    console.warn("[cs-talktalk]", JSON.stringify({ event: "send_failed", code: outcome.code }));
-    throw new Error(outcome.code === "unknown" ? "SEND_UNKNOWN" : "SEND_FAILED");
+  const started = r.now();
+  // 한 대화에 보내기는 하나씩 — 두 탭 · 두 기기 · 다시 시도가 겹치면 먼저 잡은 요청만 보낸다
+  const until = iso(started + TALKTALK_LIMITS.sendLeaseMs);
+  if (!(await r.store.claimSend(thread.id, site.id, until, started))) throw new Error("SEND_BUSY");
+  try {
+    const before = await r.store.listMessages(thread.id);
+    // 이미 보냈거나(갔는지 모름 포함) 보내는 중인 누름 · 방금(보내기 자리 시간 안) 나간 같은 글(번호 없는 두 번 누름) — 다시 보내지 않는다.
+    // 갔는지 모름인 같은 글은 막지 않는다 — 사장님이 파트너센터에서 확인하고 새로 누른 것이다
+    const repeat = (message: TalkMessage) => (input.sendId !== undefined && message.sendId === input.sendId)
+      || (message.dir === "out" && message.state !== "unknown" && message.text === text && Date.parse(message.createdAt) + TALKTALK_LIMITS.sendLeaseMs >= started);
+    if (before.some(repeat)) {
+      return viewOf(site, connection, thread, before, talkReplyStateOf(thread, before, started, await siteAiOn(site.id, r)), started);
+    }
+    // 보내기 전에 먼저 적는다 — 적지 못하면 보내지 않는다(손님에게 가지 않았으니 다시 해도 된다)
+    const pending = await r.store.addMessage(thread.id, { dir: "out", text, aiOk: false, state: "sending", sendId: input.sendId ?? null }, started);
+    const outcome = await r.send({ key, user: thread.user, text, notify: true });
+    const now = r.now();
+    if (!outcome.ok) {
+      if (outcome.code === "unknown") {
+        // 갔는지 모름 — 대화에 그렇게 남긴다(echo 가 오면 보냄으로 바뀐다)
+        await r.store.setMessageState(pending.id, thread.id, "unknown").catch(() => null);
+        console.warn("[cs-talktalk]", JSON.stringify({ event: "send_failed", code: outcome.code }));
+        throw new Error("SEND_UNKNOWN");
+      }
+      await r.store.deleteSendingMessage(pending.id, thread.id).catch(() => null);
+      if (outcome.code === "key_invalid") { await r.store.updateConnection(connection.id, { keyState: "invalid" }, now); throw new Error("KEY_INVALID"); }
+      console.warn("[cs-talktalk]", JSON.stringify({ event: "send_failed", code: outcome.code }));
+      throw new Error("SEND_FAILED");
+    }
+    // 보냈다 — 여기부터 기록이 실패해도 던지지 않는다(다시 누르면 손님에게 두 번 간다). 적지 못한 것은 이 응답의 대화로 채운다
+    await r.store.setMessageState(pending.id, thread.id, "done").catch(() => null);
+    const owner = { answeredAt: iso(now), lastOutAt: iso(now), sentAt: iso(now), sentEdited: input.edited };
+    const updated = await r.store.patchOwner(thread.id, site.id, owner, now).catch(() => null) ?? { ...thread, ...owner };
+    const listed = await r.store.listMessages(thread.id).catch(() => null) ?? [...before, pending];
+    const messages = listed.map((message) => (message.id === pending.id ? { ...message, state: "done" as const } : message));
+    const aiOn = await siteAiOn(site.id, r).catch(() => false);
+    return viewOf(site, connection, updated, messages, talkReplyStateOf(updated, messages, now, aiOn), now);
+  } finally {
+    await r.store.releaseSend(thread.id, until).catch(() => null);
   }
-  await r.store.addMessage(thread.id, { dir: "out", text, aiOk: false }, now);
-  const updated = await r.store.patchOwner(thread.id, site.id, { answeredAt: iso(now), lastOutAt: iso(now), sentAt: iso(now), sentEdited: input.edited }, now) ?? thread;
-  const messages = await r.store.listMessages(thread.id);
-  return viewOf(site, connection, updated, messages, talkReplyStateOf(updated, messages, now, await siteAiOn(site.id, r)));
 }
 
 /** 처리 완료 표시 · 되돌리기 */

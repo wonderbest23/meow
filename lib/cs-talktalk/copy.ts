@@ -16,10 +16,27 @@ export const PARTNER_MENU = {
 } as const;
 
 /**
- * 손님(톡톡 사용자)이 'AI 빼고'라고 보내면 그 대화는 AI 에 보내지 않는다 — 띄어쓰기 · 문장부호 · 대소문자를 지운 뒤 이 말이 들어 있는지 본다.
- * 들어만 있어도 거절로 본다('AI 빼고 답해 주세요'). 잘못 걸려도 AI 에 덜 보내는 쪽이라 손님에게 해가 없다.
+ * 손님(톡톡 사용자)이 AI 를 빼 달라는 말 — 낱말 표만 여기, 읽는 법은 lib/cs-talktalk/events.ts isRefusal.
+ *   'AI 를 가리키는 말' 뒤 같은 마디 안에서 조사 · 짧은 말(particles · fillers)을 건너 거절 술어(predicates)가 오면 거절이다
+ *   ('AI는 빼고' · 'AI를 빼주세요' · 'AI로 답하지 마세요' · 'AI 답변 거부합니다'). 술어 바로 뒤가 물음표로 끝나면 물음이다('AI 안 쓰나요?').
+ *   영문 'ai' 는 앞뒤가 영문자가 아닐 때만 AI 다(Thai · Chai · Dubai 는 아니다 — events.ts). 낱말 속 빈칸은 띄어 써도 붙여 써도 된다.
+ * 안내가 손님에게 알려 준 거절 말(TALK_CUSTOMER.noticeRefuse 의 '…')은 규칙 시험이 그 글에서 읽어 반드시 잡히는지 본다(scripts/rule-talktalk.test.ts 10).
  */
-export const REFUSAL_WORDS = ["ai빼", "ai없이", "ai말고", "ai거부", "ai싫", "ai쓰지마", "ai쓰지말", "ai안쓰", "ai사용하지마", "ai사용하지말", "에이아이빼", "에이아이없이", "에이아이말고"] as const;
+export const REFUSAL_WORDS = {
+  /** AI 를 가리키는 한국어 말(영문 ai · a.i 는 events.ts 가 따로 본다) */
+  ai: ["에이아이", "인공지능", "챗봇"],
+  /** AI 말 바로 뒤에 붙는 조사 */
+  particles: ["으로는", "로는", "으로", "은", "는", "을", "를", "이", "가", "로", "도", "만", "의"],
+  /** AI 말과 거절 술어 사이에 와도 되는 짧은 말 */
+  fillers: ["좀", "답변", "답장", "답", "응대", "상담", "사용", "초안", "그냥", "제발", "꼭", "절대"],
+  /** 거절 술어 — 빈칸은 띄어 써도 붙여 써도 된다 */
+  predicates: [
+    "빼", "뺴", "말고", "말아", "없이", "제외", "거부", "거절", "싫", "노노",
+    "쓰지 마", "쓰지 말", "사용하지 마", "사용하지 말", "하지 마", "하지 말", "사용 안", "사용 말",
+    "안 쓰", "안 써", "안 씀", "안 사용", "안 했으면", "안 하셨으면", "안 해 주", "안 해주",
+    "원하지 않", "원치 않", "원하지 안", "원치 안",
+  ],
+} as const;
 
 /** 손님에게 톡톡으로 가는 말 */
 export const TALK_CUSTOMER = {
@@ -73,6 +90,13 @@ export const TALK_UI = {
   listFailed: "톡톡 문의를 불러오지 못했어요. 새로고침해 주세요.",
   loading: "대화를 불러오고 있어요",
   refusedSent: "손님이 'AI 빼고'를 보내 확인 답을 보냈어요",
+  standby: "파트너센터에서 상담 중인 대화라 AI 초안을 쓰지 않았어요. 직접 답해 주세요.",
+  /** 손님이 [안심번호로 상담요청하기]를 누름 — {number} {until} */
+  vphone: "안심번호로 전화 상담을 요청했어요: {number} ({until}까지)",
+  vphoneOnly: "(안심번호 전화 상담 요청)",
+  sendBusy: "다른 화면에서 이 대화에 답을 보내는 중이에요. 잠시 뒤 대화를 다시 열어 확인해 주세요.",
+  /** 보낸 답 아래 — 갔는지 모름(시간 넘음 · 보낸 뒤 끊김) */
+  unknownMark: "갔는지 확인하지 못했어요. 톡톡 파트너센터 대화창에서 확인해 주세요.",
   /** {name}: 가게 이름 */
   site: "{name} 홈페이지",
   keyFix: "키 넣으러 가기",
@@ -125,6 +149,7 @@ export const TALK_ROUTE_MESSAGES = {
   KEY_INVALID: TALK_UI.keyInvalid,
   SEND_FAILED: TALK_UI.sendFailed,
   SEND_UNKNOWN: TALK_UI.sendUnknown,
+  SEND_BUSY: TALK_UI.sendBusy,
   TEXT_EMPTY: TALK_UI.empty,
   TEXT_TOO_LONG: TALK_UI.tooLong,
   TALKTALK_FAILED: TALK_CONNECT.failed,

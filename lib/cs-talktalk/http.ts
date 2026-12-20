@@ -21,6 +21,7 @@ const STATUS: Partial<Record<TalkRouteCode, number>> = {
   TEXT_EMPTY: 400,
   TEXT_TOO_LONG: 400,
   SEND_UNKNOWN: 502,
+  SEND_BUSY: 409,
   SEND_FAILED: 502,
 };
 

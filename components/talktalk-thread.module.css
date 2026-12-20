@@ -20,3 +20,7 @@
 .keyLine a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 700; }
 .handled { justify-self: start; min-height: 44px; padding: 0 14px; border: 1px solid var(--ui-hair, #d8dce6); border-radius: 10px; background: var(--ui-card, #fff); color: var(--app-text, #1c1d21); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .notice { margin: 0; color: var(--app-danger, #c0392b); font-size: .875rem; line-height: 1.5; word-break: keep-all; }
+/* 답 글 칸 — 높이는 글 높이에 맞춰 화면이 정한다(talktalk-thread.tsx). 손잡이로 줄이면 글이 가려지니 끈다 */
+.grow { overflow: hidden; resize: none; }
+/* 보낸 답 아래 — 보내는 중 · 갔는지 모름 */
+.mark { max-width: 100%; color: var(--app-warning, #8a4b00); font-size: .75rem; line-height: 1.5; text-align: right; word-break: keep-all; overflow-wrap: anywhere; }
