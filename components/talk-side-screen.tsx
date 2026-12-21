@@ -45,12 +45,22 @@ export function TalkSideTitle({ look, row, spaced, children }: { look: "ink" | "
 
 /**
  * 로그인 전 안내 — 대화 · 옆 화면이 같이 쓰는 한 부품. 참고 앱 빈 상태 실측(10 §12-2-a): 가운데 제목 17 #4D4D4D + 검정 알약 45 × 158 · 흰 글 17.
- * 참고 앱의 그림 · 설명 줄은 두지 않는다(그림은 가져오지 않고, 우리 안내는 한 줄). 값: lib/talk/measured-values-4.json · 시험 scripts/measured-values-4.test.ts
+ * 참고 앱의 그림은 두지 않는다. 설명 줄(about) · 예시 질문(examples)은 앱의 로그인 전 첫 화면만 쓴다(2026-12-21 플레이 거부 뒤) — 옆 화면 안내는 한 줄 + 단추. 값: lib/talk/measured-values-4.json · 시험 scripts/measured-values-4.test.ts
  */
-export function TalkLoginGate({ line, next, label = "로그인하기" }: { line: string; next: string; /** 단추 글(기본 '로그인하기' — 앱의 로그인 전 첫 화면은 '시작하기') */ label?: string }) {
+export function TalkLoginGate({ line, next, label = "로그인하기", about, examples }: {
+  line: string; next: string;
+  /** 단추 글(기본 '로그인하기' — 앱의 로그인 전 첫 화면은 '시작하기') */ label?: string;
+  /** 제목 아래 한 줄 — 앱의 로그인 전 첫 화면만(무엇을 하는 앱인지 · 2026-12-21 플레이 거부 뒤). 옆 화면 로그인 안내에는 없다 */ about?: string;
+  /** 단추 아래 예시 질문(글 — 눌리는 것이 아니다) — 앱의 로그인 전 첫 화면만 */ examples?: { head: string; lines: readonly string[] };
+}) {
   return <div className={styles.gate} data-talk-login-gate="">
     <h1>{line}</h1>
+    {about ? <p className={styles.gateAbout} data-talk-login-about="">{about}</p> : null}
     <Link className={styles.gateButton} href={`/account?next=${encodeURIComponent(next)}`}>{label}</Link>
+    {examples ? <div className={styles.gateExamples} data-talk-login-examples="">
+      <p className={styles.gateExamplesHead}>{examples.head}</p>
+      <ul>{examples.lines.map((example) => <li key={example}>“{example}”</li>)}</ul>
+    </div> : null}
   </div>;
 }
 

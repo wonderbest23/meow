@@ -4,15 +4,15 @@ import { AUTH_ACCESS_COOKIE, AUTH_REFRESH_COOKIE } from "../lib/identity-tokens"
 import { APP_HOME_SESSION_COOKIES, signedInByCookies } from "../lib/talk/app-home";
 import { APP_FIRST_PATHS, appSignedOutHome, TALK_ENTRY_CLOSED, TALK_HOME, talkEntryOf, talkHomeRedirect, type TalkEntry } from "../lib/talk/entry";
 import { talkGate, type TalkIdentity } from "../lib/talk/gate";
-import { INTRO_TEXTS, TALK_GREETING, TALK_START_LABEL } from "../lib/talk/intro";
+import { INTRO_TEXTS, TALK_ABOUT, TALK_EXAMPLES, TALK_EXAMPLES_HEAD, TALK_GREETING, TALK_START_LABEL } from "../lib/talk/intro";
 
 /*
  * 앱의 로그인 전 첫 화면 — 2026-12-06 사장님이 시뮬레이터 앱을 열고 "웹이랑 다른 과거형 디자인"이라고 지적했다.
  * 앱(OneulstartApp)은 운영 주소를 그대로 여는데, 로그인 전 / 는 옛 Home("생각이 사업이 되는 순간"), /plan 은 옛 PlanList("오늘은 어떤 사업을 시작해볼까요?")를 그렸다.
- * 규칙(lib/rules/reference-rules.json identity-app-signed-out-talk-home): 앱 안 · 로그인 전 첫 화면(/ · /plan)은 새 대화 틀의 로그인 안내(인사 한 줄 + 단추 하나)다.
+ * 규칙(lib/rules/reference-rules.json identity-app-signed-out-talk-home): 앱 안 · 로그인 전 첫 화면(/ · /plan)은 새 대화 틀의 로그인 안내(인사 · 무엇을 하는 앱인지 한 줄 · 단추 · 예시 질문 셋)다.
  *   1) 규칙 한 함수(appSignedOutHome) — 앱 안 · 로그인 전 · 대화 켜짐 · 첫 화면 주소일 때만 /plan/talk. 웹 · 로그인 · 대화 꺼짐 · 다른 주소는 그대로
  *   2) 미들웨어가 그리기 전에 같은 함수로 307(/ · /plan) — 쿠키만 본다(로그인 확인 · 갱신을 하지 않는다). 낡은 쿠키는 화면이 같은 함수로
- *   3) 로그인 전 대화 화면 = 인사 한 줄(첫 대화의 첫 말과 같은 말) + 단추 하나, 사업 전용 문구 없음
+ *   3) 로그인 전 대화 화면 = 인사 한 줄(첫 대화의 첫 말과 같은 말) + 무엇을 하는 앱인지 한 줄 + 단추 하나 + 예시 질문 셋(글) — 2026-12-21 플레이 거부 뒤(아래 3)
  *   4) 로그인한 뒤 — 대화를 쓸 수 있는 계정은 누구나(운영자 · 손님에게 열면 손님) /plan → /plan/talk, 못 쓰는 계정이 /plan/talk 에 오면 /plan
  *   5) 고리 없음 — 앱 · 웹 × 로그인 × 계정 × 스위치 모든 경우에 / 에서 시작해 몇 걸음 안에 멈추고, 멈춘 화면이 맞다
  * 화면에서 실제로 여는 확인: scripts/ui-rules.d/app-first-screen.mjs(375px · 사용자 에이전트에 OneulstartApp · 큰 글씨)
@@ -76,18 +76,37 @@ async function main() {
     assert.match(client, /const \[stay, setStay\] = useState\(false\);[\s\S]*return stay \? <PlanList \/> : <PlanLoading fullPage \/>;/, "어디로 갈지 알기 전에는 옛 사업 첫 화면을 그리지 않는다(불러오는 모양만 — 빈 화면도 아니다)");
   });
 
-  await rule("3) 로그인 전 대화 화면 = 인사 한 줄 + 단추 하나 · 사업 전용 문구 없음", () => {
+  /*
+   * 3) 2026-12-21 바꿈 — 구글 플레이가 첫 정식 출시를 거부했다(메타데이터 정책: '스크린샷이 비었거나 앱 기능을 못 보여 준다').
+   *    증거로 붙은 그림은 심사원이 안드로이드에서 연 이 화면(인사 한 줄 + [시작하기]뿐)이었다. 스토어 사진의 답 · 비교 카드와 처음 여는 앱이 달라 보였다.
+   *    사장님 "고쳐서 다시 내" → 규칙: 앱의 로그인 전 첫 화면은 무엇을 하는 앱인지 한 줄(TALK_ABOUT)과 예시 질문 셋(TALK_EXAMPLES)을 보여 준다.
+   *    예시 질문은 눌리는 단추가 아니라 글이다(누르면 아무 일도 없는 단추 모양은 두지 않는다). 옆 화면들의 로그인 안내(SIDE_LOGIN_LINE)는 그대로 한 줄 + 단추.
+   */
+  await rule("3) 로그인 전 대화 화면 = 인사 한 줄 + 무엇을 하는 앱인지 한 줄 + 단추 하나 + 예시 질문 셋(글)", () => {
     assert.equal(TALK_GREETING, "안녕하세요, 오늘창업이에요");
     assert.ok(INTRO_TEXTS[0].startsWith(`${TALK_GREETING}.`), "첫 대화의 첫 말과 같은 인사");
     assert.equal(TALK_START_LABEL, "시작하기");
     assert.ok(!/사업|계획서|창업에/.test(TALK_GREETING.replace("오늘창업", "")), "인사에 사업 전용 말이 없다");
+    assert.ok(TALK_ABOUT.length >= 15 && TALK_ABOUT.length <= 50, `무엇을 하는 앱인지 한 줄(15~50자): ${TALK_ABOUT}`);
+    assert.ok(/물어보|맡기/.test(TALK_ABOUT) && /비교|신청/.test(TALK_ABOUT), "한 줄에 '묻는다'와 앱이 해 주는 일(비교 · 신청)이 함께 있다");
+    assert.ok(!/[.!]$/.test(TALK_ABOUT), "한 줄 끝에 마침표를 찍지 않는다(제목 · 단추와 같은 결)");
+    assert.equal(TALK_EXAMPLES.length, 3, "예시 질문 셋");
+    assert.equal(new Set(TALK_EXAMPLES).size, 3, "예시 질문이 서로 다르다");
+    for (const line of TALK_EXAMPLES) assert.ok(line.length >= 8 && line.length <= 24, `예시 질문은 한 줄 길이(8~24자 — 375px 에서 한 줄): ${line}`);
+    assert.ok(TALK_EXAMPLES_HEAD.length > 0 && TALK_EXAMPLES_HEAD.length <= 12, "예시 머리 한 마디");
+    const screenRule = read("scripts/ui-rules.d/app-first-screen.mjs");
+    assert.ok(screenRule.includes(`const ABOUT = ${JSON.stringify(TALK_ABOUT)};`), "화면 시험(.mjs)의 한 줄이 lib/talk/intro.ts 와 같다");
+    assert.ok(screenRule.includes(`const EXAMPLES = ${JSON.stringify([...TALK_EXAMPLES]).replace(/","/g, "\", \"")};`), "화면 시험(.mjs)의 예시 질문이 lib/talk/intro.ts 와 같다");
     const login = uncomment(read("app/plan/talk/TalkLogin.tsx"));
-    assert.match(login, /<TalkFrame title="대화" state="login">\s*<TalkLoginGate line=\{TALK_GREETING\} label=\{TALK_START_LABEL\} next="\/plan\/talk" \/>\s*<\/TalkFrame>/, "새 대화 틀 + 로그인 안내 부품 하나(제목 한 줄 + 단추 하나)");
+    assert.match(login, /<TalkFrame title="대화" state="login">\s*<TalkLoginGate line=\{TALK_GREETING\} about=\{TALK_ABOUT\} label=\{TALK_START_LABEL\} examples=\{\{ head: TALK_EXAMPLES_HEAD, lines: TALK_EXAMPLES \}\} next="\/plan\/talk" \/>\s*<\/TalkFrame>/, "새 대화 틀 + 로그인 안내 부품 하나(인사 · 한 줄 · 단추 · 예시)");
     const gate = uncomment(read("components/talk-side-screen.tsx"));
     const part = gate.slice(gate.indexOf("export function TalkLoginGate("), gate.indexOf("export function TalkSideLogin"));
     assert.equal((part.match(/<h1>/g) ?? []).length, 1, "제목 한 줄");
-    assert.equal((part.match(/<Link /g) ?? []).length, 1, "단추 하나");
-    assert.ok(!/<p[ >]/.test(part), "설명 줄 없음");
+    assert.equal((part.match(/<Link /g) ?? []).length, 1, "단추 하나(예시 질문은 링크 · 단추가 아니다)");
+    assert.ok(!/<button|onClick|<a /.test(part), "예시 질문은 눌리는 것이 아니다");
+    assert.match(part, /\{about \? <p [^>]*data-talk-login-about="">\{about\}<\/p> : null\}/, "한 줄은 about 이 있을 때만(옆 화면 로그인 안내에는 없다)");
+    const side = uncomment(gate.slice(gate.indexOf("export function TalkSideLogin")));
+    assert.ok(!/about=|examples=/.test(side), "옆 화면 로그인 안내는 그대로 한 줄 + 단추");
     for (const line of OLD_BUSINESS_LINES) assert.ok(!login.includes(line) && !part.includes(line), `옛 사업 첫 화면 문구 '${line}' 가 없다`);
   });
 
@@ -161,7 +180,7 @@ async function main() {
   });
 
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }
-  console.log("\napp-first-screen: 앱 로그인 전 첫 화면 = 새 대화의 로그인 안내 · 서버가 그리기 전에 · 인사 한 줄 + 단추 하나 · 로그인 뒤 대화 · 고리 없음 — 통과");
+  console.log("\napp-first-screen: 앱 로그인 전 첫 화면 = 새 대화의 로그인 안내 · 서버가 그리기 전에 · 인사 · 한 줄 · 단추 · 예시 질문 셋 · 로그인 뒤 대화 · 고리 없음 — 통과");
 }
 
 void main().catch((error) => { console.error(error); process.exit(1); });
