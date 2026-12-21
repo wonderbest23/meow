@@ -15,6 +15,15 @@ export const INTRO_IDS = ["intro-hello", "intro-can"] as const;
 export const TALK_GREETING = "안녕하세요, 오늘창업이에요";
 /** 로그인 전 대화 화면의 단추 하나 — 처음 온 손님에게는 '로그인'보다 '시작'(누르면 로그인 · 가입 화면) */
 export const TALK_START_LABEL = "시작하기";
+/*
+ * 로그인 전 앱 첫 화면의 한 줄 · 예시 질문 셋 — 2026-12-21 구글 플레이가 첫 정식 출시를 거부했다(메타데이터 정책: '스크린샷이 비었거나 앱 기능을 못 보여 준다').
+ * 증거로 붙은 그림은 심사원이 안드로이드에서 연 이 화면(인사 + [시작하기]뿐)이었다 — 처음 여는 앱만 보고는 무엇을 하는 앱인지 알 수 없었다. 사장님 "고쳐서 다시 내".
+ * 예시 질문은 스토어 사진과 같은 질문이고(손님 대화 점검에서 답 · 비교 카드가 나온 것), 눌리는 단추가 아니라 글이다.
+ * 규칙 시험: scripts/app-first-screen.test.ts 3 · 화면에서 여는 확인 scripts/ui-rules.d/app-first-screen.mjs
+ */
+export const TALK_ABOUT = "창업과 가게 일을 물어보면 알아보고, 비교하고, 신청까지 도와드려요";
+export const TALK_EXAMPLES_HEAD = "이렇게 물어보세요";
+export const TALK_EXAMPLES = ["카페 열려면 어떤 신고부터 해야 해요?", "마포구 세무사 기장료 싼 곳 비교해 줘", "마포구 비상주 사무실 찾아 줘"] as const;
 export const INTRO_TEXTS = [
   `${TALK_GREETING}. 오늘 할 일, 뭐부터 덜어 드릴까요? 말씀만 하시면 대신 해 드려요.`,
   `이런 일을 맡기시면 돼요.\n• 사이트에서 할 일은 제 컴퓨터로 대신 해요. 본인 인증만 직접 해 주세요.\n• 찾아보기, 비교하기, 서류 챙기기도 맡겨 주세요.\n• ${pressPromiseKo()}`,
