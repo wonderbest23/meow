@@ -8,6 +8,8 @@ import { isSamplePlan } from "./sample-id";
 import { filterQuarantinedCache, parseQuarantineNotice, quarantineChangesCache, readQuarantineNotice } from "./quarantine-cache";
 import { fetchWithTimeout } from "../client/user-error";
 import { backupBeforeHiding, deviceHiddenBefore, rememberHiddenBefore, visiblePlanState } from "../visibility/hidden-before";
+import { wipeAccountGroup, wipeAccountKeys } from "../client/device-keys";
+import { talkValueStays } from "../talk/device-owner";
 
 export { isSamplePlan };
 
@@ -344,7 +346,11 @@ function writeAuthFlag(value: boolean) {
   }
 }
 
-/** 로그아웃 시 로컬 캐시 제거 — 다음 사용자에게 이전 계정의 플랜이 보이면 안 된다 */
+/**
+ * 로그아웃 시 로컬 캐시 제거 — 다음 사용자에게 이전 계정의 플랜이 보이면 안 된다.
+ * 무엇을 지우는지는 기기 저장소 열쇠 표(lib/client/device-keys.json)의 '계정 것'이 정한다 — 사업 저장본 묶음 · 주인/계정 표식 · 문서 초안 · 대화 사본 · 쓰던 대화 입력 …
+ * 지우는 열쇠 이름을 여기에 다시 적지 않는다(2026-12-23: 여기 목록에 없던 대화 사본이 로그아웃 뒤에 남아 다음 계정에 보였다 — scripts/rule-device-keys.test.ts)
+ */
 export function clearLocalState() {
   invalidateMountedOwner();
   cancelPendingSync();
@@ -352,26 +358,24 @@ export function clearLocalState() {
   ownerVerified = false;
   verifiedOwnerKey = null;
   verifiedAccountKey = null;
-  try {
-    localStorage.removeItem(KEY);
-    localStorage.removeItem(OWNER_KEY);
-    localStorage.removeItem(ACCOUNT_KEY);
-    writeAuthFlag(false);
-    for (let index = localStorage.length - 1; index >= 0; index--) {
-      const key = localStorage.key(index);
-      if (key?.startsWith("oneul-document-draft:") || key?.startsWith(`${KEY}:`)) localStorage.removeItem(key);
-    }
-  } catch {}
-  clearConversationDrafts();
+  accountConfirmed = null;
+  wipeAccountKeys("logout");
+  writeAuthFlag(false);
 }
 
+/** 쓰던 대화 입력 — 표의 한 묶음(conversation-draft) */
 function clearConversationDrafts() {
-  try {
-    for (let index = sessionStorage.length - 1; index >= 0; index--) {
-      const key = sessionStorage.key(index);
-      if (key?.startsWith("coach-input:")) sessionStorage.removeItem(key);
-    }
-  } catch { /* Storage may be unavailable. */ }
+  wipeAccountGroup("conversation-draft");
+}
+
+/**
+ * 계정 경계 — 서버가 확인해 준 계정이 이 기기 계정 표식과 달라진 순간(다른 계정으로 바뀜 · 로그인 풀림 · 표식 없는 기기의 첫 로그인).
+ * 앞 계정이 이 기기에 남긴 것을 표(lib/client/device-keys.json wipe: boundary)대로 지운다. 표식을 새 계정으로 고쳐 적기 전에 부른다.
+ *   값마다 주인이 적히는 것(대화 사본 — 표의 stamped)은 주인이 지금 계정인 값만 남긴다 — 대화 화면이 서버 확인보다 먼저 열려 지금 계정 것을 이미 적었을 수 있다(lib/talk/device-owner.ts)
+ *   표식 없는 기기의 첫 로그인(previous 가 null)에는 주인이 적히는 것만 본다 — 주인 모를 옛 대화 사본은 지우고, 비회원이 쓰던 것 · 새 계정이 방금 적은 것은 그대로 잇는다(의도한 동작)
+ */
+function wipeAtAccountBoundary(previous: string | null, next: string | null) {
+  wipeAccountKeys("boundary", { firstLogin: previous === null, keep: (_store, _key, value) => talkValueStays(value, next) });
 }
 
 /** 사업 정보 저장 (플랜은 유지) */
@@ -789,6 +793,11 @@ let verifiedOwnerKey: string | null = null;
 /** 마지막으로 확인한 로그인 계정 — 다른 탭이 다른 계정으로 바꿨으면 이 탭은 올리지 않는다 */
 let verifiedAccountKey: string | null = null;
 let hydrationRequest = 0;
+/** 서버가 이 화면(문서)에서 확인해 준 지금 계정(비회원이면 key null) — 아직 확인이 없으면 null. confirmedAccount(아래)가 읽는다 */
+let accountConfirmed: { key: string | null } | null = null;
+/** 지금 오가는 서버 확인(hydrateFromServer)의 수 · 그것이 끝나기를 기다리는 쪽 */
+let hydrating = 0;
+const hydrateWaiters: Array<() => void> = [];
 const syncListeners = new Set<() => void>();
 
 function cancelPendingSync() {
@@ -944,6 +953,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     cancelPendingSync();
     ownerVerified = false;
     verifiedOwnerKey = null;
+    accountConfirmed = null;
     hydrationRequest++;
     clearConversationDrafts();
     if (typeof window.location?.reload === "function") window.location.reload();
@@ -1028,6 +1038,7 @@ export function lastHydrationFailed(): boolean {
 export async function hydrateFromServer(autoPush = true): Promise<PlanState> {
   if (typeof window === "undefined") return loadState();
   const request = ++hydrationRequest;
+  hydrating++;
   try {
     // 서버가 답을 주지 않으면 20초 뒤 끊는다 — 실패로 보고 기기 저장본을 보여 준다(화면이 '불러오고 있어요'에 멈추지 않게)
     const res = await fetchWithTimeout("/api/plan/state", { cache: "no-store" });
@@ -1085,8 +1096,11 @@ export async function hydrateFromServer(autoPush = true): Promise<PlanState> {
       } else if (payload.authenticated === true) {
         writeAuthFlag(true);
       }
+      // 계정 경계 — 앞 계정이 이 기기에 남긴 것(대화 사본 등)을 표식을 고쳐 적기 전에 지운다. 같은 계정이 계속 쓰면 아무것도 지우지 않는다
+      if (cacheAccount !== nextAccount) wipeAtAccountBoundary(cacheAccount, nextAccount);
       writeCachedAccountKey(nextAccount);
       verifiedAccountKey = nextAccount;
+      accountConfirmed = { key: nextAccount };
       // 기준 시각 — 서버가 숨긴 사업을 이 기기 저장본에서도 뺀다(값이 없다는 답이면 기준을 지운다 = 되돌림)
       rememberHiddenBefore(payload.hiddenBefore);
       const server = migrate(payload);
@@ -1123,8 +1137,31 @@ export async function hydrateFromServer(autoPush = true): Promise<PlanState> {
   } catch {
     if (request === hydrationRequest) { ownerVerified = false; hydrationFailed = true; }
     // 서버 실패 → 로컬 캐시 사용
+  } finally {
+    hydrating--;
+    for (const done of hydrateWaiters.splice(0)) done();
   }
   return loadState();
+}
+
+/*
+ * 서버가 이 화면(문서)에서 확인해 준 지금 계정 — 이 기기에 남은 '계정 것'(대화 사본)을 여는 쪽이 묻는다(lib/talk/storage.ts openTalkDevice).
+ * 기기 표식을 읽어 주는 것이 아니다: /api/plan/state 가 이번에 답한 값이고, 그 답을 받을 때 앞 계정이 남긴 것은 이미 지웠다(위 hydrateFromServer 의 계정 경계).
+ * 아직 확인이 없으면 오가는 확인을 기다리고, 없으면 한 번만 묻는다(읽기만 — 올리지 않는다). 서버가 답하지 못했거나 비회원이면 null — 부르는 쪽은 기기 사본을 열지 않는다.
+ * 규칙 시험: scripts/rule-device-talk-owner.test.ts 1-마
+ */
+export async function confirmedAccount(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  // 같은 화면의 다른 부품이 곧 시작할 확인이 있으면 그것을 쓴다(한 번 양보 — 확인을 두 번 묻거나 올리기를 맡은 남의 확인을 밀어내지 않게)
+  if (!accountConfirmed && !hydrating) await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+  let asked = false;
+  // 내가 물은 것이 뒤에 시작한 남의 확인에 밀렸으면 그 확인을 기다린다. 물었는데 답이 없으면(서버 실패) 다시 묻지 않는다
+  for (let turn = 0; turn < 4 && !accountConfirmed; turn++) {
+    if (hydrating) await new Promise<void>((resolve) => { hydrateWaiters.push(resolve); });
+    else if (!asked) { asked = true; await hydrateFromServer(false).catch(() => undefined); }
+    else break;
+  }
+  return accountConfirmed?.key ?? null;
 }
 
 /** Finish pending anonymous saves before the login cookie changes identity. */

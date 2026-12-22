@@ -79,7 +79,9 @@ async function main() {
     assert.deepEqual(filesMatching(/["'`]oneul-plan-demo-v1/), ["lib/plan-builder/plan-store.ts"]);
     assert.deepEqual(filesMatching(/talkKey\(/), ["lib/talk/storage.ts"]);
     assert.match(read("lib/plan-builder/plan-store.ts"), /function safeCachedState[\s\S]{0,400}visiblePlanState\(allowed, deviceHiddenBefore\(\)/, "기기 사업 저장본 거르기");
-    assert.match(read("lib/talk/storage.ts"), /export function readTalk[\s\S]{0,200}shownTalk\(/, "기기 대화 저장본 거르기");
+    // 기기 대화 저장본은 주인 확인을 거친 한 길(openTalkDevice — scripts/rule-device-talk-owner.test.ts)로만 읽고 쓴다. 그 길의 읽기 · 쓰기가 모두 거른다
+    assert.match(read("lib/talk/storage.ts"), /const read = \(planId: string \| null\): TalkMessage\[\] => \{[\s\S]{0,400}shownTalk\(cleanTalkMessages\(copy\.messages\)\)/, "기기 대화 저장본 거르기(읽기)");
+    assert.match(read("lib/talk/storage.ts"), /storage\.setItem\(key, sealTalkCopy\(account, shownTalk\(cleanTalkMessages\(messages\)\)\)\)/, "기기 대화 저장본 거르기(쓰기)");
     assert.match(read("lib/talk/history-sync.ts"), /const device = shownTalk\(\[\.\.\.allDevice\], cut\)/, "합치기 · 올리기 전에 거른다");
   });
 
@@ -211,12 +213,17 @@ async function main() {
     const talk = await import("../lib/talk/storage");
     const sync = await import("../lib/talk/history-sync");
     const device = [{ id: "d-old", role: "user" as const, text: "옛 말", at: Date.parse(OLD) }, { id: "d-new", role: "user" as const, text: "새 말", at: Date.parse(NEW) }];
-    local.setItem(talk.talkKey(null), JSON.stringify(device));
-    assert.deepEqual(talk.readTalk(null).map((message) => message.id), ["d-new"], "기기 대화 저장본 읽기");
+    // 기기 사본은 주인(계정 구분값)과 함께 적히고, 그 계정으로 열어야 읽힌다(lib/talk/device-owner.ts)
+    const who = "account-hidden-before-test", mine = talk.openTalkDevice(who)!;
+    local.setItem(talk.talkKey(null), JSON.stringify({ v: 1, owner: who, messages: device }));
+    assert.deepEqual(mine.read(null).map((message) => message.id), ["d-new"], "기기 대화 저장본 읽기");
     const merged = sync.mergeTalk([], device);
     assert.deepEqual([merged.merged.map((message) => message.id), merged.upload.map((message) => message.id)], [["d-new"], ["d-new"]], "합치기 · 올리기에 옛 말 없음");
-    talk.writeTalk(null, merged.merged);
-    assert.deepEqual(JSON.parse(local.getItem(`${talk.talkKey(null)}:hidden-backup`)!).map((message: { id: string }) => message.id), ["d-old", "d-new"], "덮기 전 대화 사본이 백업 열쇠에");
+    mine.write(null, merged.merged);
+    const kept = JSON.parse(local.getItem(`${talk.talkKey(null)}:hidden-backup`)!) as { owner: string; messages: Array<{ id: string }> };
+    assert.deepEqual(kept.messages.map((message) => message.id), ["d-old", "d-new"], "덮기 전 대화 사본이 백업 열쇠에");
+    assert.equal(kept.owner, who, "보관본에도 주인이 그대로 적혀 있다");
+    assert.deepEqual((JSON.parse(local.getItem(talk.talkKey(null))!) as { messages: Array<{ id: string }> }).messages.map((message) => message.id), ["d-new"], "덮은 사본에는 숨긴 말이 없다");
     // 되돌림 — 서버가 기준 없이 답하면 기기도 기준을 지운다
     gate.rememberHiddenBefore(undefined);
     assert.equal(gate.deviceHiddenBefore(), null);

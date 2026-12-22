@@ -245,7 +245,8 @@ async function main() {
     // 기록에 넣으면 다른 기기에서 받은 지난 대화 뒤에 붙거나(맨 처음이 아니게) 서버에 손님 대화처럼 올라간다
     assert.match(talk, /const view = ready \? \[\.\.\.introMessages\(introAt\), \.\.\.messages\] : messages;/, "첫 대화는 그릴 때만 맨 앞에 붙인다");
     assert.ok(!/(update|setMessages)\([^;]*introMessages/.test(talk) && !/all\.current = [^;]*introMessages/.test(talk), "첫 대화 고정 글을 대화 기록(all · messages)에 넣지 않는다");
-    assert.match(talk, /writeTalk\(planId, messages\)/, "이 기기에는 기록(messages)만 적는다");
+    // 기기 사본은 지금 계정으로 연 손잡이(device — lib/talk/storage.ts openTalkDevice)로만 적는다(scripts/rule-device-talk-owner.test.ts)
+    assert.match(talk, /device\.current\?\.write\(planId, messages\)/, "이 기기에는 기록(messages)만 적는다");
     assert.match(talk, /messages\.flatMap|view\.flatMap/);
     assert.match(talk, /view\.flatMap\(\(message, index\)/, "말풍선은 첫 대화 + 기록 순서로 그린다");
     assert.match(talk, /<AutonomyChoice /, "할 수 있는 일 다음에 자율 단계 선택지");

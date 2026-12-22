@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { agentDeps, crossSiteBlocked } from "../../../../lib/agent/remote/server";
 import { readBoundedJson } from "../../../../lib/http/bounded-json";
 import { cleanTalkMessages } from "../../../../lib/talk/storage";
+import { talkUploadRefused } from "../../../../lib/talk/device-owner";
+import { planOwnerKey } from "../../../../lib/plan-builder/account-linking";
 import { talkGate } from "../../../../lib/talk/gate";
 import { talkHistoryServer } from "../../../../lib/talk/history-server";
 import { rewindTalkMemory } from "../../../../lib/talk/memory";
@@ -56,8 +58,11 @@ export async function POST(request: Request) {
   if ("refused" in checked) return checked.refused;
   const history = talkHistoryServer();
   if (!history) return OFF();
-  const body = await readBoundedJson(request, 900_000).catch(() => null) as { planId?: unknown; messages?: unknown; read?: unknown; rewind?: unknown } | null;
+  const body = await readBoundedJson(request, 900_000).catch(() => null) as { planId?: unknown; messages?: unknown; read?: unknown; rewind?: unknown; owner?: unknown } | null;
   if (!body || typeof body !== "object") return NextResponse.json({ error: { code: "TALK_BAD_REQUEST", message: "보낸 기록을 읽지 못했어요." } }, { status: 400, headers: NO_STORE });
+  // 화면이 실어 온 주인(그 화면이 열릴 때 서버가 확인해 준 계정 — /api/plan/state 의 accountKey 와 같은 값)이 지금 로그인한 계정과 다르면 받지 않는다.
+  // 로그인이 다른 계정으로 바뀐 줄 모르는 옛 화면이 앞 계정의 대화 · 읽은 위치 · 되돌리기를 지금 계정의 기록에 올리지 않게(lib/talk/device-owner.ts). 주인을 안 실은 올리기는 그대로 받는다
+  if (talkUploadRefused(body.owner, planOwnerKey(checked.ownerHash))) return NextResponse.json({ error: { code: "TALK_OWNER_CHANGED", message: "로그인 계정이 바뀌었어요. 화면을 새로 고쳐 주세요." } }, { status: 409, headers: NO_STORE });
   const planId = planOf(body.planId);
   const saved = Array.isArray(body.messages) ? await history.upload(checked.ownerHash, planId, cleanTalkMessages(body.messages)) : 0;
   // 되돌리기 — 그 뒤 차례에서 나온 기억도 함께 지운다(참고 앱 실측 3-8 · lib/talk/memory.ts R-MEM-4). 기억이 꺼져 있으면 대화만

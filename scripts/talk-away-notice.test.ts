@@ -183,7 +183,9 @@ async function main() {
     assert.ok(noticeLine("가".repeat(AWAY_NOTICE.lineMax * 2)).endsWith("…"));
     const view = read("app/plan/talk/TalkAwayNotice.tsx");
     assert.match(view, /watchRun\(\{\s*read: \(\) => readRunOnce\(card\.runId\)/, "대화 화면의 지킴이와 같은 길(lib/agent/remote/run-watch.ts)");
-    assert.doesNotMatch(view, /writeTalk|setMessages/, "기기 대화 기록은 읽기만 — 결과 차례는 대화 화면이 그대로");
+    // 기기 사본은 지금 계정으로 연 손잡이(lib/talk/storage.ts openTalkDevice)의 읽기(read · lastPlan)만 쓴다 — 적기 · 지우기 · 마지막 사업 고쳐 적기는 대화 화면의 몫
+    assert.doesNotMatch(view, /writeTalk|setMessages|\.write\(|\.forget\(|\.rememberPlan\(/, "기기 대화 기록은 읽기만 — 결과 차례는 대화 화면이 그대로");
+    assert.match(view, /mine\.read\(null\)/, "사업 전 대화의 일 카드를 지금 계정의 사본에서 읽는다");
   });
 
   await rule("h) 화면 값 — 알림 · 얼굴 원 · 글 · 손잡이 · 숫자가 실측 표와 같다", () => {

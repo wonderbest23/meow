@@ -98,6 +98,13 @@ const query = (planId: string | null, afterSeq?: number) => { const params = new
 /** 서버 기록이 꺼져 있다고 들었으면 이 화면에서는 더 묻지 않는다 */
 let off = false;
 export const serverTalkOff = () => off;
+/*
+ * 이 화면이 올리는 대화의 주인 — 서버가 확인해 준 지금 계정(대화 화면이 열 때 정한다 · lib/talk/device-owner.ts).
+ * 정해지지 않았으면 올리지도 지우지도 않는다. 올릴 때는 주인을 함께 보내, 그사이 로그인이 다른 계정으로 바뀌었으면 서버가 받지 않는다
+ * (이 기기에 남긴 계정의 것이 다른 계정의 서버 기록으로 올라가지 않게 — scripts/rule-device-talk-owner.test.ts).
+ */
+let owner: string | null = null;
+export function talkUploadsAs(account: string | null) { owner = account; }
 
 /** afterSeq: 그 번호 뒤만(실시간 빈 곳 받기 — 대화 번호가 켜졌을 때만 서버가 따른다) */
 export async function fetchServerTalk(planId: string | null, afterSeq?: number): Promise<ServerTalk> {
@@ -115,11 +122,11 @@ export async function fetchServerTalk(planId: string | null, afterSeq?: number):
 
 /** 올리기 · 읽음 · 되돌리기 — 실패해도 화면은 그대로(기기 기록이 남는다) */
 export function pushServerTalk(planId: string | null, body: { messages?: TalkMessage[]; read?: number; rewind?: string }) {
-  if (off || (!body.messages?.length && !body.read && !body.rewind)) return;
-  void fetch("/api/talk/history", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(planId ? { planId } : {}), ...body }) }).catch(() => undefined);
+  if (off || !owner || (!body.messages?.length && !body.read && !body.rewind)) return;
+  void fetch("/api/talk/history", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(planId ? { planId } : {}), ...body, owner }) }).catch(() => undefined);
 }
 /** 새 대화(?new=1) — 서버의 '사업 전' 대화도 비운다 */
 export function clearServerNewTalk() {
-  if (off) return;
+  if (off || !owner) return;
   void fetch("/api/talk/history", { method: "DELETE" }).catch(() => undefined);
 }
