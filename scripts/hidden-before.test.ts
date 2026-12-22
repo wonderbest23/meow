@@ -229,6 +229,42 @@ async function main() {
     assert.equal(gate.deviceHiddenBefore(), null);
   });
 
+  await rule("R5 기기 — 주인 표시 없이 남은 옛 대화 사본(기기 계정 표식 = 지금 계정)도 같다: 숨길 말이 있으면 덮기 전에 그 사본 그대로 보관본에 남긴다 · 이어받지 못하는 옛 사본은 보관본이 되지 않는다", async () => {
+    // (위 칸은 주인이 적힌 사본만 심는다 — 주인을 적기 전 화면이 남긴 사본은 말 목록만 있고, 여는 때의 기기 계정 표식이 지금 계정일 때만 이어받는다: lib/talk/device-owner.ts)
+    const talk = await import("../lib/talk/storage");
+    const MARK = (JSON.parse(read("lib/client/device-keys.json")) as { accountMark: string }).accountMark;
+    const who = "account-hidden-before-old-copy", key = talk.talkKey("plan-old-copy"), backup = `${key}:hidden-backup`;
+    const said = (id: string, at: string) => ({ id, role: "user" as const, text: id, at: Date.parse(at) });
+    const raw = JSON.stringify([said("o-old", OLD), said("o-new", NEW)]);
+    const copy = () => JSON.parse(localStorage.getItem(key)!) as { owner?: string; messages: Array<{ id: string }> };
+    gate.rememberHiddenBefore(cut.toISOString());
+    try {
+      localStorage.setItem(MARK, who); localStorage.setItem(key, raw);
+      const mine = talk.openTalkDevice(who)!;
+      assert.deepEqual(mine.read("plan-old-copy").map((message) => message.id), ["o-new"], "쓰던 계정의 옛 사본은 이어받되 기준 전 말은 보이지 않는다");
+      assert.equal(localStorage.getItem(backup), null, "읽기만 해서는 보관본을 만들지 않는다");
+      mine.write("plan-old-copy", mine.read("plan-old-copy"));
+      assert.equal(localStorage.getItem(backup), raw, "덮기 전 옛 사본이 숨긴 말까지 그대로 보관본에 남는다");
+      assert.deepEqual([copy().owner, copy().messages.map((message) => message.id)], [who, ["o-new"]], "덮은 사본에는 주인이 적히고 숨긴 말이 없다");
+      // 보관본은 한 번만 — 그 뒤에 적어도 처음 남긴 것을 덮지 않는다
+      mine.write("plan-old-copy", [...mine.read("plan-old-copy"), said("o-next", NEW)]);
+      assert.equal(localStorage.getItem(backup), raw, "뒤에 적을 때 보관본을 덮었다");
+      assert.deepEqual(talk.openTalkDevice(who)!.read("plan-old-copy").map((message) => message.id), ["o-new", "o-next"]);
+      // 견줌 — 기기 계정 표식이 다른 계정 · 없음이면 옛 사본은 이어받지 않는다: 읽히지 않고, 적을 때 지금 계정의 보관본으로 남지도 않는다
+      for (const mark of ["account-someone-else", null]) {
+        localStorage.removeItem(backup); localStorage.setItem(key, raw);
+        if (mark) localStorage.setItem(MARK, mark); else localStorage.removeItem(MARK);
+        const other = talk.openTalkDevice(who)!;
+        other.write("plan-old-copy", [said("mine-new", NEW)]);
+        assert.equal(localStorage.getItem(backup), null, `기기 표식 ${mark ?? "없음"}: 이어받지 못하는 옛 사본이 지금 계정의 보관본이 됐다`);
+        assert.deepEqual(copy().messages.map((message) => message.id), ["mine-new"], `기기 표식 ${mark ?? "없음"}: 이어받지 못하는 옛 사본의 말이 남았다`);
+      }
+    } finally {
+      for (const name of [MARK, key, backup]) localStorage.removeItem(name);
+      gate.rememberHiddenBefore(undefined);
+    }
+  });
+
   await rule("R6 결제 그대로 — 결제 · 환불 · 주문 내역 길은 숨김 관문을 지나지 않는다", () => {
     for (const path of ["app/api/auth/payments/route.ts", "lib/payments/plan-orders.ts", "app/api/plan/refund/route.ts"]) {
       const text = read(path);

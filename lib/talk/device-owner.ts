@@ -50,3 +50,11 @@ export const talkValueStays = (raw: string | null, account: string | null) => Bo
 
 /** 서버 — 올리기가 실어 온 주인이 지금 로그인한 계정과 다르면 받지 않는다(계정이 바뀐 줄 모르는 옛 화면). 주인을 안 실은 올리기는 그대로 받는다(계정은 늘 로그인에서 정한다) */
 export const talkUploadRefused = (sent: unknown, account: string) => typeof sent === "string" && sent !== account;
+
+/*
+ * 화면의 주인을 싣는 약속 — 대화 화면이 화면에 있던 대화 내용을 서버로 싣거나 계정의 대화 기록을 지우는 요청은 그 화면의 주인(서버가 화면을 그릴 때 확인한 계정)을 함께 싣는다.
+ *   화면   주인을 싣는 한 길 lib/talk/history-sync.ts talkWrite 가 이 머리줄에 싣는다(주소에는 싣지 않는다)
+ *   서버   거절하는 한 곳 lib/talk/owner-refusal.ts talkOwnerRefusal — 지금 로그인한 계정과 다르면 409 와 이 코드로 답한다. 주인을 안 실은 요청은 그대로 받는다(옛 화면 코드 · 배포 중 옛 묶음)
+ */
+export const TALK_OWNER_HEADER = "x-talk-owner";
+export const TALK_OWNER_CHANGED_CODE = "TALK_OWNER_CHANGED";

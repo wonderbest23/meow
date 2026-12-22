@@ -1,6 +1,7 @@
 import type { TalkCard, TalkMessage } from "./protocol";
 import { cleanTalkMessages, shownTalk, TALK_KEEP } from "./storage";
 import { workPlaceAt } from "./thinking";
+import { TALK_OWNER_CHANGED_CODE, TALK_OWNER_HEADER } from "./device-owner";
 import { deviceHiddenBefore, rememberHiddenBefore } from "../visibility/hidden-before";
 
 /*
@@ -106,6 +107,28 @@ export const serverTalkOff = () => off;
 let owner: string | null = null;
 export function talkUploadsAs(account: string | null) { owner = account; }
 
+/*
+ * 주인을 싣는 한 길 — 화면에 있던 대화 내용을 서버로 싣거나(POST /api/talk 의 history) 계정의 대화 기록을 바꾸는(/api/talk/history 올리기 · 지우기) 요청은 모두 이 함수로 보낸다.
+ *   싣는 값   그 화면의 주인(서버가 화면을 그릴 때 확인한 계정) — 대화 화면은 위 talkUploadsAs 가 정한 값 한 곳, 다른 화면(내 설정의 지우기)은 자기가 받은 값을 as 로 넘긴다.
+ *             머리줄에 싣는다(주소에는 싣지 않는다). 주인이 정해지지 않았으면 싣지 않는다 — 서버는 지금처럼 받는다
+ *   서버      그 주인이 지금 로그인한 계정과 다르면 받지 않는다(409 TALK_OWNER_CHANGED — lib/talk/owner-refusal.ts)
+ *   그 답에는 서버 확인을 다시 받아, 정말 계정이 바뀌었으면 기존 계정 바뀜 처리로 화면이 스스로 지금 계정 화면이 된다
+ *             (lib/plan-builder/plan-store.ts recheckScreenOwner — 한 화면에서 새로 고침은 많아야 한 번 · 같은 계정이면 그대로 둔다)
+ * 답은 그대로 돌려준다(부른 쪽이 상태 · 몸통을 읽는다). 이 파일은 서버 코드도 읽으므로(talkAnswerId) 화면 저장소 모듈은 그때 가서 부른다.
+ * 빠뜨린 자리는 규칙 시험이 소스에서 찾는다: scripts/rule-device-talk-owner.test.ts 규칙 6 · scripts/talk-write-scan.ts
+ */
+export async function talkWrite(url: string, init: RequestInit, as: string | null = owner): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (as) headers.set(TALK_OWNER_HEADER, as);
+  const res = await fetch(url, { ...init, headers });
+  if (as && res.status === 409) {
+    void res.clone().json()
+      .then((body: { error?: { code?: unknown } } | null) => (body?.error?.code === TALK_OWNER_CHANGED_CODE ? import("../plan-builder/plan-store").then((store) => store.recheckScreenOwner(as)) : false))
+      .catch(() => false);
+  }
+  return res;
+}
+
 /** afterSeq: 그 번호 뒤만(실시간 빈 곳 받기 — 대화 번호가 켜졌을 때만 서버가 따른다) */
 export async function fetchServerTalk(planId: string | null, afterSeq?: number): Promise<ServerTalk> {
   if (off) return { enabled: false };
@@ -123,10 +146,10 @@ export async function fetchServerTalk(planId: string | null, afterSeq?: number):
 /** 올리기 · 읽음 · 되돌리기 — 실패해도 화면은 그대로(기기 기록이 남는다) */
 export function pushServerTalk(planId: string | null, body: { messages?: TalkMessage[]; read?: number; rewind?: string }) {
   if (off || !owner || (!body.messages?.length && !body.read && !body.rewind)) return;
-  void fetch("/api/talk/history", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(planId ? { planId } : {}), ...body, owner }) }).catch(() => undefined);
+  void talkWrite("/api/talk/history", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(planId ? { planId } : {}), ...body, owner }) }).catch(() => undefined);
 }
-/** 새 대화(?new=1) — 서버의 '사업 전' 대화도 비운다 */
+/** 새 대화(?new=1) — 서버의 '사업 전' 대화도 비운다. 주인을 싣는다: 로그인이 다른 계정으로 바뀐 줄 모르는 옛 화면이 지금 계정의 대화를 비우지 않게 */
 export function clearServerNewTalk() {
   if (off || !owner) return;
-  void fetch("/api/talk/history", { method: "DELETE" }).catch(() => undefined);
+  void talkWrite("/api/talk/history", { method: "DELETE" }).catch(() => undefined);
 }

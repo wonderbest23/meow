@@ -31,7 +31,8 @@ import { keptAsks, newAsks, withQueued } from "../../../lib/talk/work-line-keep"
 import { openTalkDevice, talkHistory, type TalkDevice } from "../../../lib/talk/storage";
 import { boldOnce } from "../../../lib/talk/reply-style";
 import { boundText } from "../../../components/bound-text";
-import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId, talkUploadsAs } from "../../../lib/talk/history-sync";
+import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId, talkUploadsAs, talkWrite } from "../../../lib/talk/history-sync";
+import { oneShotDone, oneShotLeft } from "../../../lib/client/one-shot-open";
 import { recoverTalkTurn, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
 import { epochChanged, keepAcrossEpoch, knownEpoch, rememberEpoch } from "../../../lib/talk/seq-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
@@ -246,7 +247,8 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
     const fresh = params.get("new") === "1";
     // 대화 찾기 결과의 사업 전 대화(?thread=new)는 마지막 사업 대화로 가지 않는다(lib/talk/search.ts talkJumpHref)
     const wanted = params.get("planId") ?? (fresh || opensNewThread(params) || homeSay ? null : lastPlan());
-    if (fresh) { mine?.forget(null); clearServerNewTalk(); }
+    // 새 대화 지시(?new=1)는 여기서 한 번 한다 — 했다고 적어 둔다: 화면이 스스로 새로 불러올 때(계정이 바뀜 등) 그 지시를 되풀이하지 않게(lib/client/one-shot-open.ts)
+    if (fresh) { mine?.forget(null); clearServerNewTalk(); oneShotDone("newTalk"); }
     if (!wanted) { all.current = mine?.read(null) ?? []; setMessages(all.current); setReady(true); if (!fresh) void syncServer(null, all.current); return; }
     plan.current = wanted; setPlanId(wanted);
     if (params.get("planId") !== wanted) window.history.replaceState(null, "", `/plan/talk?planId=${encodeURIComponent(wanted)}`);
@@ -272,6 +274,8 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // 이 화면이 떠나면 '새 대화 지시를 했다'는 표시를 지운다 — 다음에 열리는 화면은 그 지시를 처음부터 한다
+  useEffect(() => () => oneShotLeft("newTalk"), []);
 
   /*
    * 이 기기의 사업 저장본(다른 /plan 화면이 쓰는 것)을 지금 계정 것으로 맞춰 둔다 — 읽기만 하고 올리지 않는다.
@@ -358,7 +362,7 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
       if (got) { patch(reply.id, () => got.answer); if (got.queued.length) patch(said.id, (message) => got.queued.reduce(withQueued, message)); } else fail(TALK_MESSAGES.failed);
     };
     try {
-      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.again ? { again: said.again } : {}), ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(deviceBrowserPlugin() !== null ? { deviceBrowser: true } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
+      const res = await talkWrite("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.again ? { again: said.again } : {}), ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(deviceBrowserPlugin() !== null ? { deviceBrowser: true } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string; link?: { href?: unknown; label?: unknown } } } | null;
         // 실패 표 한 곳(lib/talk/fail-table.ts) — 코드로 손님 한 줄 + 다음 행동. 표에 없는 코드는 기본 줄, 응답 없음 · 5xx 는 저절로 다시

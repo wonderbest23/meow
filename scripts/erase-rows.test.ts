@@ -30,7 +30,7 @@ async function main() {
     assert.ok(isAction(menu) && (MENU_ACTIONS as readonly string[]).includes(menu.action) && menu.action === row.id && menu.label === row.label, `${row.id}: 메뉴 표와 지우기 표가 다르다`);
   }
   const my = read("app/plan/my/My.tsx");
-  assert.match(my, /isAction\(row\) \? <EraseRow key=\{row\.id\} kind=\{row\.action === "erase-talk" \? "talk" : "offers"\} \/>/, "내 설정 화면이 지우기 줄을 그린다");
+  assert.match(my, /isAction\(row\) \? <EraseRow key=\{row\.id\} kind=\{row\.action === "erase-talk" \? "talk" : "offers"\} account=\{account\} \/>/, "내 설정 화면이 지우기 줄을 그린다(그 화면의 주인을 넘겨서 — scripts/rule-device-talk-owner.test.ts 규칙 6)");
 
   // 3) 지우기 전에 한 번 묻는다 — 줄을 누르면 창만 열고, DELETE 는 창의 [지우기]에서만
   const ui = read("app/plan/my/EraseRow.tsx");
