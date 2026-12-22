@@ -38,6 +38,12 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *      한 줄을 쓰는 조회 도구(사업자 확인의 '…계속사업자예요')는 끝내 AI 글이 없으면 그 한 줄이라도 보인다(아 그대로).
  *      달지 않은 도구는 예전 그대로다 — 적어 두는 도구(save_facts) · 권유를 거절하는 도구(make_plan) · 보기를 거절하는 도구(offer_choices)가 말없이 끝나도 그 차례의 답은 AI 가 이미 쓴 글이다.
  *      ('화면에 낸 것이 없으면 조회 도구'로 엔진이 짐작하게 했더니 이 평소 차례들에서 답을 거두고 한 번 더 불렀다 — 독립 대조 1 · 2차 FAIL. 그래서 실제 도구로 도는 칸을 둔다.)
+ *
+ * 2026-12-22 실제 AI 확인(지금 운영과 같은 지침): 저장된 반찬가게 손님 '모아 둔 돈이 2천만 원뿐인데 이걸로 가게를 열어도 될까요' → '적어 뒀어요.' 한 줄 + 칩만(검색 없음 · 걸음 2 / 상한 3).
+ *   위 '아'는 검색이 돈 차례에서만 저장 줄을 답으로 치지 않았고, 검색이 없는 차례는 '예전 그대로'(저장 줄 = 답)로 이 시험이 잠가 두었다 — 그 칸을 바꾼다(만든 쪽이 정한 범위였고 사장님 말이 아니다).
+ *   파 도구가 쓴 한 줄 가운데 알림 줄(저장 알림 — 쓴 도구가 표시한다 · lib/talk/notice-line.ts)만 있는 차례는 검색이 있든 없든 답한 차례가 아니다 — 위 길로 한 번 더(도구 부름 없이 끝난 걸음도).
+ *      끝내 글이 없으면 알림 줄이라도 보인다(아 그대로). 알림이 아닌 도구 줄(카드의 한 줄 · 코드가 쓴 답 줄 · 조회 도구의 결과 줄)은 예전 그대로 답이다(다).
+ *      자세한 칸(실제 저장 도구 · 보낸 메시지 모양)은 scripts/rule-save-notice-not-answer.test.ts
  */
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -66,6 +72,7 @@ async function main() {
   const { NEXT_SAY, NEXT_SAY_TOOL, NO_ANSWER_NOTE } = await import("../lib/talk/next-say");
   const { talkFailLine } = await import("../lib/talk/fail-table");
   const { talkStreamText } = await import("../lib/talk/stream-events");
+  const { sayNotice } = await import("../lib/talk/notice-line");
   const FAILED = talkFailLine("failed");
 
   const card: TalkCard = { kind: "link", id: "c-link", title: "식품안전나라", line: "foodsafetykorea.go.kr", url: "https://www.foodsafetykorea.go.kr" } as TalkCard;
@@ -85,7 +92,10 @@ async function main() {
     { name: "code_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.say?.push("가격을 공개한 곳을 찾지 못했어요."); return { shown: 0, narrated: true }; } },
     // 조회 도구 — 결과 한 줄을 쓰지만 그 줄이 곧 답이다(운영 check_business_number · lib/documents/tool.ts): informs
     { name: "check_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, informs: true, async run(context) { context.turn?.say?.push("124-81-00998은 계속사업자예요."); return { status: "open" }; } },
-    { name: "note_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.say?.push("적어 뒀어요."); return { saved: true }; } },
+    // 저장 알림 줄 — 운영 save_facts 와 같은 손으로 쓴다(알림 표시 · lib/talk/notice-line.ts)
+    { name: "note_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { sayNotice(context.turn, "적어 뒀어요."); return { saved: true }; } },
+    // 알림이 아닌 도구 줄 — 코드가 쓴 답 줄(운영 '… 아직 준비하고 있어요.' 같은 줄): 조회 도구도 아니고 글을 모두 쓰는 도구도 아니다
+    { name: "answer_say", status: "ready", activity: "생각하는 중" as never, when: "", description: "", input_schema: { type: "object" }, async run(context) { context.turn?.say?.push("세무사 신청: 아직 준비하고 있어요."); return { status: "being_prepared" }; } },
   ];
 
   /** 한 차례 — AI 부른 수 · 받은 요청 · 나간 사건 · 확정 답 · 서버 기록 줄 */
@@ -192,9 +202,29 @@ async function main() {
     assert.equal(twice.final, ANSWER); assert.deepEqual(twice.asked.map((item) => item.textOnly), [false, false, false, true]);
   });
 
-  await rule("아) 검색이 돌지 않은 차례의 도구 줄은 예전 그대로 답이다 — 한 번 더 부르지 않는다", async () => {
-    const got = await turn([{ calls: [{ name: "note_say", input: {} }] }, { calls: [next()] }], { search: true });
-    assert.equal(got.calls, 2); assert.equal(got.final, "적어 뒀어요."); assert.deepEqual(got.errors, []); assert.deepEqual(got.logs, []);
+  await rule("파) 검색이 돌지 않은 차례도 저장 알림 줄만으로 닫지 않는다 — 한 번 더 불러 답이 보인다(2026-12-22 · 예전에는 '저장 줄 = 답'으로 잠가 둔 칸) · 끝내 글이 없으면 알림 줄", async () => {
+    for (const search of [true, false]) {
+      const got = await turn([{ calls: [{ name: "note_say", input: {} }] }, { calls: [next()] }, { text: ANSWER, calls: [next()] }], { search });
+      assert.equal(got.calls, 3, "저장 알림 줄뿐이면 한 번 더"); assert.equal(got.final, ANSWER, "확정 답은 손님 말의 답(알림 줄이 앞에 붙지 않는다)"); assert.equal(got.streamed, ANSWER);
+      assert.deepEqual(got.errors, []); assert.deepEqual(got.logs.map((row) => row.then), ["ask_again"]);
+      // 도구 부름 없이 끝난 걸음도 같다
+      const bare = await turn([{ calls: [{ name: "note_say", input: {} }] }, {}, { text: ANSWER, calls: [next()] }], { search });
+      assert.equal(bare.calls, 3, "빈 응답으로 끝내려 해도 한 번 더"); assert.equal(bare.final, ANSWER); assert.deepEqual(bare.errors, []); assert.deepEqual(bare.logs.map((row) => row.then), ["ask_again"]);
+      // 정해진 횟수만 — 보통 한 번 + 글만 한 번, 그래도 없으면 알림 줄(실패 줄 아님)
+      const never = await turn([{ calls: [{ name: "note_say", input: {} }] }, { calls: [next()] }, { calls: [next()] }, { text: "" }, { text: ANSWER }], { search });
+      assert.equal(never.calls, 4, "네 번에서 멈춘다"); assert.deepEqual(never.asked.map((item) => item.textOnly), [false, false, false, true]);
+      assert.equal(never.final, "적어 뒀어요."); assert.deepEqual(never.errors, []);
+    }
+  });
+
+  await rule("파) 알림이 아닌 도구 줄(코드가 쓴 답 줄)은 예전 그대로 답이다 — 한 번 더 부르지 않는다(같은 말 두 번 없음)", async () => {
+    for (const tail of [[next()], []]) {
+      const got = await turn([{ calls: [{ name: "answer_say", input: {} }] }, { calls: tail }, { text: ANSWER }]);
+      assert.equal(got.calls, 2, `제안 ${tail.length}: 다시 부르지 않는다`); assert.equal(got.final, "세무사 신청: 아직 준비하고 있어요."); assert.deepEqual(got.errors, []); assert.deepEqual(got.logs, []);
+    }
+    // 알림 줄 + 답 줄 — 답 줄이 하나라도 있으면 답한 차례
+    const both = await turn([{ calls: [{ name: "note_say", input: {} }, { name: "answer_say", input: {} }] }, { calls: [next()] }, { text: ANSWER }]);
+    assert.equal(both.calls, 2); assert.equal(both.final, "적어 뒀어요. 세무사 신청: 아직 준비하고 있어요."); assert.deepEqual(both.logs, []);
   });
 
   await rule("아) 검색 + 도구 줄인데 끝내 글이 없으면 — 도구 줄이라도 보인다(실패 줄 아님)", async () => {
@@ -423,9 +453,14 @@ async function main() {
 
   await rule("다) 도구가 쓴 한 줄이 있는데 AI 가 자리표시만 — 자리표시를 거두고 도구 줄을 말한다(실패 줄 아님)", async () => {
     for (const tail of [[next()], []]) {
+      // 알림 줄(저장 알림) — 정해진 횟수만 더 부른 뒤(파) 끝내 글이 없으면 그 줄
       const got = await turn([{ calls: [{ name: "note_say", input: {} }] }, { text: "(답장 없음)", calls: tail }]);
       assert.equal(got.final, "적어 뒀어요.", `제안 ${tail.length}: 확정 답은 도구 줄`); assert.equal(got.streamed, "적어 뒀어요.", "화면 글에 자리표시가 없다");
-      assert.deepEqual(got.errors, []);
+      assert.deepEqual(got.errors, []); assert.equal(got.calls, 4, "보통 한 번 + 글만 한 번 더 부르고 멈춘다");
+      // 알림이 아닌 도구 줄 — 다시 부르지 않고 그 줄(예전 그대로)
+      const line = await turn([{ calls: [{ name: "answer_say", input: {} }] }, { text: "(답장 없음)", calls: tail }]);
+      assert.equal(line.final, "세무사 신청: 아직 준비하고 있어요."); assert.equal(line.streamed, "세무사 신청: 아직 준비하고 있어요.", "화면 글에 자리표시가 없다");
+      assert.deepEqual(line.errors, []); assert.equal(line.calls, 2);
     }
   });
 

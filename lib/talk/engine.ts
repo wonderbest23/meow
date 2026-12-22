@@ -9,6 +9,7 @@ import { clipHistoryText } from "./history-text";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
+import { hasNotice, toolAnswered } from "./notice-line";
 import { customerText, dropSavedBusinessTie, dropUnaskedSelfConduct } from "./customer-words";
 import { businessLineIn, businessLineTail, otherBusiness, savedAsideIn } from "./business-line";
 import { preOpeningIn, preOpeningTail } from "../facts/policy-funds";
@@ -181,8 +182,9 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     return { reason, steps, toolCalls };
   };
   /*
-   * 말 먼저 — 차례가 끝났는데 손님에게 보인 말이 없으면(AI 가 도구만 불렀다) 도구가 한 일에서 한 줄을 조립해 보인다. AI 를 한 번 더 부르지 않는다.
+   * 말 먼저 — 차례가 끝났는데 손님에게 보인 말이 없으면(AI 가 도구만 불렀다) 도구가 한 일에서 한 줄을 조립해 보인다. 여기서는 AI 를 더 부르지 않는다.
    * 보기 칩을 냈으면 그 질문 문장을 덧붙인다(말 없이 칩만 나오지 않게).
+   * 도구 줄이 알림 줄(저장 알림 — lib/talk/notice-line.ts)뿐인 차례는 여기 오기 전에 엔진이 AI 를 정해진 횟수만 더 불러 답을 받는다(아래 '답 없는 차례'). 그래도 글이 없을 때만 그 알림 줄이 여기서 보인다.
    */
   const speakIfSilent = () => {
     /*
@@ -253,18 +255,29 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   const shownText = () => { const raw = final.trim(); return Boolean(raw) && !isNoReply(raw) && Boolean(customerText(raw, { now: context.now?.(), message: input.message }).trim()); };
   // 검색(서버 도구)이 돈 차례는 도구가 쓴 한 줄(저장 알림 '적어 뒀어요' 등)만으로는 답이 아니다 — 검색한 것을 말한 AI 글 · 카드 · 보기 · 코드가 쓴 물음 · 코드가 쓸 답(owed)이 있어야 '보인 것 있음'
   // (2026-12-19 운영 '이어서 해 줘' → 검색 뒤 '적어 뒀어요.'만). 끝내 글이 없으면 그 도구 줄이라도 보인다(speakIfSilent — 예전 그대로)
+  // 검색이 없는 차례도 알림 줄(저장 알림 — lib/talk/notice-line.ts)만으로는 답이 아니다 — 도구가 쓴 줄 가운데 알림이 아닌 줄(카드의 한 줄 · 코드가 쓴 답 줄)이 있어야 '보인 것 있음'
+  // (2026-12-22 실제 AI 확인 '모아 둔 돈이 2천만 원뿐인데 이걸로 가게를 열어도 될까요' → '적어 뒀어요.' + 칩만 · scripts/rule-save-notice-not-answer.test.ts). 줄의 글자는 읽지 않는다 — 알림인지는 쓴 도구가 정한다
   // 코드가 쓴 답 줄은 답이다 — 덧붙는 줄(tail: 멈춤 · 못 찾은 답)과 글을 모두 쓰는 도구(narrated — 가격 찾기)가 돈 차례의 줄은 그대로 '보인 것 있음'(다시 부르면 같은 말이 두 번 — 대조 1차)
   // 검색한 차례의 답은 검색 뒤에 쓴 글이다 — 검색 앞에 쓴 글('먼저 찾아볼게요.')만 있고 그 뒤 글이 없으면 보인 글이 있어도 답 없는 차례
   // (2026-12-19 운영 '근처 경쟁 가게의 가격을 조사해 줘' → 약속 한 줄 + 칩만 · saidAfterServer — 서버 도구가 돌면 false, 그 뒤 AI 글이 나가면 true)
   // 우리 조회 도구도 같다 — 도구 표에 조회 도구라고 달아 둔 도구(informs)가 돌면 그 결과 앞에 쓴 글('확인해 볼게요.')은 답이 아니다. 달지 않은 도구는 예전 그대로
   // (2026-12-19 밤 운영 '사업자번호 … 정상 사업자인지 확인해 줘' → 약속 한 줄 + 칩만 · lookedUp — 조회 도구가 돌면 true 이고 saidAfterServer 를 false 로)
   const unseen = () => input.fallback === undefined && !turn.cards && !choiceShown && !turn.question && !turn.owed && !turn.tail.some((line) => line?.trim())
-    && (shownText() ? (serverRan || lookedUp) && !narratedRan && !saidAfterServer : (serverRan && !narratedRan) || !turn.say.some((line) => line?.trim()));
+    && (shownText() ? (serverRan || lookedUp) && !narratedRan && !saidAfterServer : (serverRan && !narratedRan) || !toolAnswered(turn));
   /** AI 를 한 번 더 불렀는가 — 차례마다 보통 걸음으로 한 번(answerAsked), 그래도 글이 없으면 글만 쓰게 한 번(textAsked) */
   let answerAsked = false, textAsked = false, textOnly = false, serverRan = false, narratedRan = false, saidAfterServer = true, lookedUp = false;
   /** 답 없는 걸음의 모양 — 블록 종류별 수 · 글 길이만(내용 없음). 서버 기록 줄 no_answer 에 싣는다 */
   let lastShape: { blocks?: Record<string, number>; text?: number } = {};
   const shapeOf = (content: TurnBlock[]) => { const blocks: Record<string, number> = {}; let text = 0; for (const block of content) { blocks[block.type] = (blocks[block.type] ?? 0) + 1; if (block.type === "text" && typeof block.text === "string") text += block.text.length; } return { blocks, text }; };
+  /** 받은 응답을 돌려보내지 않고 '답을 쓰라'(표 noAnswerNote)를 싣는다 — 마지막이 손님 자리(도구 결과)면 그 끝에 글 블록 하나(같은 줄은 한 번만), AI 자리(멈췄다 이어 가던 걸음)면 새 손님 자리로 */
+  const askForAnswer = () => {
+    const note: TurnBlock = { type: "text", text: NO_ANSWER_NOTE };
+    const last = messages.at(-1);
+    if (last?.role !== "user") { messages.push({ role: "user", content: [note] }); return; }
+    const blocks: TurnBlock[] = typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content;
+    if (blocks.some((block) => block.type === "text" && block.text === NO_ANSWER_NOTE)) return;
+    messages[messages.length - 1] = { role: "user", content: [...blocks, note] };
+  };
   const endTurn = async (step: number): Promise<TalkTurnResult> => {
     if (await missedTool()) { fixedAsk = true; await settle(); speakIfSilent(); return close("asked", step); }
     if (await settle()) { fixedAsk = true; speakIfSilent(); return close("asked", step); }
@@ -333,7 +346,19 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (!answer.calls.length && answer.stopReason === "pause_turn") { messages.push({ role: "assistant", content: answer.content }); continue; }
     textOnly = false;
     lastShape = shapeOf(answer.content);
-    if (!answer.calls.length) return endTurn(step);
+    if (!answer.calls.length) {
+      // 알림 줄뿐인 차례 — 도구 부름 없이 끝내려는데 손님에게 보인 것이 도구의 알림 줄(저장 알림)뿐이다. 닫지 않고 AI 를 한 번 더 부른다(아래 사다리와 같은 횟수 · 걸음 상한 안에서).
+      // 결과를 실을 도구 부름이 없으니 받은 응답(빈 응답 · 자리표시 · 생각 블록뿐 — 돌려보내면 요청이 거절된다)은 돌려보내지 않고, 바로 앞 손님 자리(도구 결과) 끝에 '답을 쓰라' 한 줄을 붙인다.
+      // 알림 줄도 없이 빈 답으로 끝난 차례는 예전 그대로 닫힌다(close 의 끝 그물이 실패 줄로)
+      if (hasNotice(turn) && !toolAnswered(turn) && !shownText() && unseen() && (!answerAsked || !textAsked) && step < deps.maxSteps) {
+        if (answerAsked) { textAsked = true; textOnly = true; } else answerAsked = true;
+        console.log("[talk]", JSON.stringify({ event: "no_answer", step, then: textOnly ? "text_only" : "ask_again", ...lastShape }));
+        retractAll(); spoke = false; firstSaid = 0;
+        askForAnswer();
+        continue;
+      }
+      return endTurn(step);
+    }
     // 다음 말 제안 — 실행할 일이 아니라 값만 받는다(활동 줄 · 도구 기록 없음). 이 걸음의 부름이 그것뿐이면 AI 를 다시 부르지 않고 차례를 닫는다(답 없는 차례만 한 번 더 — 아래)
     const nextCalls = answer.calls.filter((call) => call.name === NEXT_SAY_TOOL_NAME);
     if (nextCalls.length) { const last = nextCalls.at(-1)!; nextRaw = last.invalid !== undefined ? null : last.input; nextStep = step; }

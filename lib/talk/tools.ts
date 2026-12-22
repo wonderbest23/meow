@@ -25,6 +25,7 @@ import { ARTIFACT_TOOLS, type TalkArtifacts } from "../artifacts/talk";
 import { archiveBundle } from "../artifacts/archive";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 import { stopWorkTool, type StopOutcome } from "./stop";
+import { sayNotice } from "./notice-line";
 import { changeWorkTool } from "./change-work";
 import type { TalkPhone } from "../phone/tool";
 import { CONTACT_TOOL } from "./contact-tool";
@@ -97,7 +98,7 @@ export type TalkToolContext = {
    * 이번 차례의 기록(엔진이 만든다) — AI 가 말 없이 도구만 불렀을 때 화면에 보일 한 줄을 도구 결과에서 조립한다.
    * say: 도구가 한 일의 한 줄(저장했어요 · 카드의 한 줄 …) · question: 보기 칩에 딸린 질문 문장 · cards: 이번 차례에 낸 카드 수
    */
-  turn?: { say: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[]; /** 손님이 이번 말에 말하지 않은 예전 값을 쓴 이름(lib/talk/reply-style.ts) */ reused?: string[]; message?: string; /** 이 차례에 막 시작한 일 번호 — 한 말에 일 여러 개면 둘째부터 그 뒤에 줄 선다(lib/talk/work-line.ts) */ startedThisTurn?: string; /** 이 차례에 줄 세운 수(QUEUED_PER_TURN 까지) */ queued?: number;
+  turn?: { say: string[]; /** say 가운데 도구가 한 일을 알리기만 하는 줄(저장 알림) — 이 줄만 있는 차례는 답한 차례가 아니다(lib/talk/notice-line.ts) */ notices?: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[]; /** 손님이 이번 말에 말하지 않은 예전 값을 쓴 이름(lib/talk/reply-style.ts) */ reused?: string[]; message?: string; /** 이 차례에 막 시작한 일 번호 — 한 말에 일 여러 개면 둘째부터 그 뒤에 줄 선다(lib/talk/work-line.ts) */ startedThisTurn?: string; /** 이 차례에 줄 세운 수(QUEUED_PER_TURN 까지) */ queued?: number;
     /** 이 차례에 카드로 보인 문서 번호 — 서명 카드는 서명할 문서 카드와 같은 차례에(lib/sign-link/tool.ts · 2026-12-10 점검 14차 23) */ docs?: string[];
     /** 이 사업의 첫마디 차례(save_facts 가 정한다 — lib/talk/biz-opening.ts): 저장 · 짐작 말 없음 · 질문 모양 글이 나갔으면 엔진이 닫는다 */ opening?: boolean;
     /** 코드가 써야 할 답(가격 찾기가 카드도 못 찾은 줄도 내지 않고 끝난 차례 — 엔진이 차례 끝에 AI 글을 거두고 이 글을 낸다 · 2026-12-10 점검 13차 18 · scripts/rule-price-owed-line.test.ts) */ owed?: () => string };
@@ -492,7 +493,8 @@ export const TALK_TOOLS: TalkTool[] = [
         if (!started.ok) return { error: started.message, rejected };
         context.planId = started.business.planId;
         context.emit({ type: "plan", planId: started.business.planId, title: started.business.title });
-        context.turn?.say.push("말씀하신 내용은 적어 뒀어요. 나머지는 제가 먼저 정해 둘게요.");
+        // 저장 알림 줄 — 답이 아니라 알림(lib/talk/notice-line.ts): 이 줄만으로는 차례가 닫히지 않는다
+        sayNotice(context.turn, "말씀하신 내용은 적어 뒀어요. 나머지는 제가 먼저 정해 둘게요.");
       }
       const unknown = (Array.isArray(input.unknown) ? input.unknown : []).map((key) => text(key, 100)).filter(Boolean).slice(0, 12);
       // 물음에 답한 차례(새 사업 · 원래 사업) — 저장할 사실이 없으면 바뀐(또는 그대로인) 지금 사업과 메모만
@@ -512,7 +514,7 @@ export const TALK_TOOLS: TalkTool[] = [
       const outcome = await saveFacts(context.store, context.ownerHash, context.planId, facts, name || undefined, unknown);
       if (!outcome.ok) return { error: outcome.message, rejected };
       if (name) context.emit({ type: "plan", planId: outcome.business.planId, title: outcome.business.title });
-      context.turn?.say.push(outcome.saved.length ? "적어 뒀어요." : unknown.length ? "그 부분은 제가 정해 둘게요." : "");
+      sayNotice(context.turn, outcome.saved.length ? "적어 뒀어요." : unknown.length ? "그 부분은 제가 정해 둘게요." : "");
       return { saved: outcome.saved.map((row) => `${row.label}: ${row.value}`), ...(unknown.length ? { left_to_service: unknown } : {}), rejected: [...rejected, ...outcome.skipped.map((item) => ({ what: item.key, why: item.why }))], business: compact(outcome.business), ...(switched ?? {}) };
     },
   },
