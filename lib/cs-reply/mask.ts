@@ -1189,15 +1189,15 @@ function phoneStartsAt(view: string, first: NumberGroup, service = false): boole
  *   가리기에서는 계좌의 앞자리가 남는다(대조 3차). 그래서 다른 값이라는 근거가 있을 때만 뗀다:
  *   - 초안 검사(strict)는 떼지 않는다 — 덩어리를 통째로 근거와 견준다(main 과 같다)
  *   - 주문 이름표 바로 뒤의 첫 번호는 주문 번호다(주문번호 1234 5678 010 5512 8843 · 예약번호 IBK-2026-0012 010 5512 8843) — 이름표가 가장 센 근거다
- *   - 그 밖에는 사이에 쉼표가 끼었을 때만 뗀다(1203, 010 5512 8843). 빈칸 · 줄표 · 점 · 빗금은 어떻게 섞어 적든 한 번호를 잇는 사이다 — 은행 이름이 번호와 떨어져 있거나 없는 계좌
+ *   - 그 밖에는 사이에 쉼표가 끼었을 때만 뗀다(1203, 010 5512 8843 — 계좌 말 · 은행 이름 바로 뒤의 351, 0106-1296-24 는 한 계좌라 떼지 않는다). 빈칸 · 줄표 · 점 · 빗금은 어떻게 섞어 적든 한 번호를 잇는 사이다 — 은행 이름이 번호와 떨어져 있거나 없는 계좌
  *     (농협 김민수 352 - 0234 - 5678 - 93)를 객실 번호 · 수량 뒤의 전화번호와 가를 수 없어, 근거를 늘려 떼는 대신 통째로 가린다(대조 4차)
  */
-function headApart(text: string, strict: boolean, start: number, gap: string): boolean {
+function headApart(text: string, strict: boolean, start: number, end: number, gap: string): boolean {
   if (strict) return false;
   const before = text.slice(Math.max(0, start - 24), start);
   // 줄표 · 점으로만 붙은 사이는 앞 숫자가 영문에 붙은 아이디일 때만 묻는다(kim88-010-…) — 은행 글자(KB301-1588-1234)는 아이디가 아니다
   if (!/[\s,/]/.test(gap)) return !BANK_CODE_BEFORE.test(before);
-  return ORDER_LABEL_BEFORE.test(before) || gap.includes(",");
+  return ORDER_LABEL_BEFORE.test(before) || (gap.includes(",") && !BANK_CODE_BEFORE.test(before) && !accountSpot(text, start, end));
 }
 /** 덩어리 앞 숫자가 영문 · 밑줄에 붙었는가(kim88-010-… · abc1-1588-…) — 그 숫자는 아이디 · 주문 번호의 끝이다 */
 const gluedBefore = (view: string, start: number) => /[A-Za-z_][-.#]?$/.test(view.slice(Math.max(0, start - 2), start));
@@ -1254,7 +1254,7 @@ function numberClusters(view: string, text = view, strict = false): Cluster[] {
       if (!/^0/.test(cluster.groups[0].digits) && /[\s,/]/.test(gap)
         && phoneStartsAt(view, next)
         // 앞 덩어리가 이미 다 적은 전화번호인지는 열세 자리(82 포함) 안일 때만 읽는다 — 긴 사슬을 무리마다 처음부터 다시 읽지 않는다(대조 5차)
-        && (gap.includes("\n") || (total <= 13 && COMPLETE_PHONE.test(domesticPhone(cluster.groups.map((group) => group.digits)))) || headApart(text, strict, cluster.start, gap))) break;
+        && (gap.includes("\n") || (total <= 13 && COMPLETE_PHONE.test(domesticPhone(cluster.groups.map((group) => group.digits)))) || headApart(text, strict, cluster.start, next.end, gap))) break;
       // 줄 첫머리의 대표번호(정원 120\n1588-1234)는 앞줄 끝 수에 붙지 않는다. 앞줄 끝 덩어리나 다음 줄 첫 사슬이 그것만으로 값(831\n500-1000 사이)이거나,
       //   다음 줄 첫 사슬이 그것만으로 번호(123-4567\n123-4568 — 두 줄에 적은 번호 둘)여도 잇지 않는다
       //   네 자리 줄 카드 쪽은 여기서 따지지 않는다 — 네 줄이 다 차야 카드 꼴이고, 그때 값인지는 덩어리 판정(classify)이 본다
@@ -1436,7 +1436,7 @@ function contactOf(cluster: Cluster, text: string, view: string, strict: boolean
   if (!kind && cluster.groups.length > 1) return null;
   // 덩어리 앞 숫자가 영문 · 밑줄에 붙었는가(kim88-010-… · abc1-1588-…) — 그 숫자는 아이디 · 주문 번호의 끝이다
   const glued = gluedBefore(view, cluster.start);
-  const from = phoneStart(cluster, glued, (sep) => headApart(text, strict, cluster.start, sep));
+  const from = phoneStart(cluster, glued, (sep) => headApart(text, strict, cluster.start, cluster.end, sep));
   if (from === 0) return { ...cluster, lead: 0 };
   if (from > 0) {
     // 전화번호 앞 토막이 그것만으로 카드 · 주민번호 꼴이면(901225-1234567-010-…) 덩어리 전체가 번호 자리다
@@ -1473,9 +1473,20 @@ function contactClusters(c: Claims): ReadonlyArray<Cluster & { lead: number }> {
 }
 /** 지금 글의 번호 덩어리 — 글이 그대로면 다시 읽지 않는다 */
 function clustersOf(c: Claims): ReadonlyArray<Cluster> { return c.memo("clusters", () => numberClusters(c.view, c.text, c.strict)); }
+/** 번호 바로 뒤에 빈칸 · 줄표 · 점으로 이어진 서너 자리 한 토막 — 그 뒤로 숫자가 더 이어지면(2026-12-24 · 110-123⏎456789) 다른 값 · 다른 번호의 머리라 아니다 */
+const LOOSE_TAIL = /^[\p{Zs}\t\n]{0,2}[-.]?[\p{Zs}\t\n]{0,2}(?<!\d)\d{3,4}(?![\p{Zs}\t\n]?[-./:]?[\p{Zs}\t\n]?\d)/u;
 function claimContacts(c: Claims) {
-  for (const cluster of contactClusters(c)) {
+  const contacts = contactClusters(c);
+  for (const [at, cluster] of contacts.entries()) {
     const extra = { groups: cluster.groups, seps: cluster.seps };
+    // 글자에 붙은 숫자에서 시작한 번호(yuna0610 010 5512 | 8843 · hong1588 5512 | 8843)는 아이디 끝 숫자가 번호에 섞여 끝이 어디인지 확실하지 않다 — 뒤따르는 서너 자리 토막까지 같이 가린다(대조 6차). 아이디 글자는 이미 차지돼 있어 가리기 전 글(shadow)로 본다
+    //   계좌 자리(은행 이름 · 계좌 말 바로 뒤)에서 전화번호 꼴로 읽힌 번호(기업은행 025-696126-98 | 195)도 끝이 확실하지 않아 같다
+    if (!c.strict && (/[\p{L}_][-.#]?$/u.test(c.shadow.slice(Math.max(0, cluster.start - 2), cluster.start)) || accountSpot(c.shadow, cluster.start, cluster.end))) {
+      const rest = LOOSE_TAIL.exec(c.view.slice(cluster.end, cluster.end + 24));
+      // 뒤 토막이 제 번호의 머리면(Kim010-5512-8843-1 010⏎1234⏎5678) 그 번호가 스스로 가려진다
+      const own = rest !== null && (contacts[at + 1]?.start ?? Infinity) < cluster.end + rest[0].length;
+      if (rest && !own && !COUNTER_AFTER.test(c.view.slice(cluster.end + rest[0].length, cluster.end + rest[0].length + 16)) && c.claim(cluster.start - cluster.lead, cluster.end + rest[0].length, "number", extra)) continue;
+    }
     // 가리기에서는 계좌의 은행 글자 · 영문 앞글자도 번호와 같이 가린다(KB1234… → [번호]). 초안 검사는 숫자 자리만 번호다
     if (!c.strict && cluster.lead > 0 && c.claim(cluster.start - cluster.lead, cluster.end, "number", extra)) continue;
     c.claim(cluster.start, cluster.end, "number", extra);
