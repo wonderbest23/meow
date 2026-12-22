@@ -251,6 +251,7 @@ suites.push("login-card-social-buttons"); // 로그인 화면의 소셜 단추�
 suites.push("db-client-write-lockdown"); // 손님 역할의 DB 쓰기 정책 0 · projects 쓰기 권한 거둠 · 앱은 운영 키로만
 suites.push("no-secrets"); // 민감값 검사는 시각 숫자에 낀 우연 일치로 떨어지지 않는다(scripts/lib/no-secrets.ts)
 suites.push("retention-purge");
+suites.push("rule-morning-brief"); // 아침 챙김 — 꺼져 있으면 저장소 0번 · 0개면 말 없음 · 하루 한 번(동시에 돌아도) · 줄마다 저장된 줄 · 많아야 5줄 급한 순서 · 알림 끈 계정은 건너뜀 · 손님 글 규칙 · AI 를 부르지 않는다
 suites.push("erase-rows");
 suites.push("talk-seq");
 suites.push("reference-rules-guards"); // 참고 앱 규칙 표(lib/rules/reference-rules.json) — ✅ 줄은 행동 시험이 지키고, ⚠ · ❌ 수는 기준표보다 늘 수 없다(2026-12-05 사장님: 뼈대를 우리도)

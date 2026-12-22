@@ -27,11 +27,13 @@ export const ACTIVITY_TEXT: Record<ActivityKind, { title: string; line: string; 
 /**
  * 까닭 표 — 같은 저장 종류에 글만 다른 알림(운영 표 talk_activity 의 종류 제약을 바꾸지 않는다). 저장 종류는 뜻이 가장 가까운 칸, 끌 수 없는 칸에 둔다.
  *   vault_grant_*  금고 허락이 끝나(기간 지남 · 끔) 맡긴 로그인을 쓰는 예약을 멈췄다(규칙 memory-schedule-stop-on-grant-expiry · 시험 scripts/schedule-vault-grant.test.ts)
+ *   morning_brief  아침 챙김 — 오늘 챙길 일을 대화에 남겼다({name} 자리 = '오늘 챙길 일 N가지'). 알림 설정을 끈 계정에는 만들지 않는다(lib/brief/sweep.ts · 시험 scripts/rule-morning-brief.test.ts)
  */
-export type ActivityReason = "vault_grant_expired" | "vault_grant_off";
+export type ActivityReason = "vault_grant_expired" | "vault_grant_off" | "morning_brief";
 export const ACTIVITY_REASON_TEXT: Record<ActivityReason, { kind: ActivityKind; title: string; line: string }> = {
   vault_grant_expired: { kind: "schedule_expired", title: "금고 허락 기간이 끝나 예약을 멈췄어요", line: "{name} — 맡긴 로그인을 쓰는 예약이에요. 오늘창업을 열면 허락이 다시 이어지고, 예약은 다시 켜기로 켤 수 있어요." },
   vault_grant_off: { kind: "schedule_expired", title: "금고 허락을 꺼서 예약을 멈췄어요", line: "{name} — 맡긴 로그인을 쓰는 예약이에요. 허락을 다시 켠 뒤 예약을 다시 켜 주세요." },
+  morning_brief: { kind: "schedule_waiting", title: "오늘 챙길 일이 있어요", line: "{name} — 대화에 정리해 두었어요." },
 };
 export const ACTIVITY_HREF = WORK_SCREEN_PATH;
 const NAME_MAX = 40;

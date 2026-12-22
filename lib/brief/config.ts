@@ -1,0 +1,21 @@
+/*
+ * 아침 챙김 설정 — 환경값 이름과 기본값을 한 곳에. 값은 코드 · 로그 · 응답에 쓰지 않는다.
+ *   TALK_MORNING_BRIEF_ENABLED  "1" 일 때만 아침 챙김이 돈다. 없으면 5분 실행 길도 아무것도 하지 않는다(계정 목록 · DB 를 읽지도 않는다)
+ * 사장님 2026-12-22: "매일 아침 채팅안쳐도 알아서 사업 다 뒤져서 오늘뭐해야하는지 니가놓친게 있는지없는지 찾아주는 것도 필요해".
+ * 규칙 시험: scripts/rule-morning-brief.test.ts
+ */
+type Env = Record<string, string | undefined>;
+
+export const TALK_MORNING_BRIEF_ENABLED_ENV = "TALK_MORNING_BRIEF_ENABLED";
+export const morningBriefEnabled = (env: Env = process.env) => env[TALK_MORNING_BRIEF_ENABLED_ENV]?.trim() === "1";
+
+/*
+ *   hourKst        보내는 시각 — 한국 시간 8시대(08:00~08:59)에 도는 5분 실행만 일한다
+ *   slotMinutes    5분 실행 한 번이 한 쪽 — 8시대의 열두 번이 계정 목록을 한 쪽씩 나눠 맡는다(한 계정은 하루에 한 번만 만난다)
+ *   perSweep       한 쪽의 계정 수(5분 실행 한 번이 읽는 양을 묶는다 — 하루에 perSweep × 12 계정까지)
+ *   maxLines       말 하나의 줄 수 상한
+ *   taxDays        세금 마감을 며칠 앞부터 말하나
+ *   lookbackMs     '지난 아침 뒤'로 보는 길이 — 못 끝낸 예약은 이 안에 끝난 것만
+ *   runsPerSchedule 예약 하나에서 읽는 최근 실행 수 · inquiryLimit 읽는 문의 수
+ */
+export const BRIEF = { hourKst: 8, slotMinutes: 5, perSweep: 20, maxLines: 5, taxDays: 7, lookbackMs: 24 * 60 * 60_000, runsPerSchedule: 3, inquiryLimit: 300 } as const;
