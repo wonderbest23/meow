@@ -36,7 +36,7 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  *   도구        표에 없는 도구 · 자리만 있는 도구 · 읽지 못한 입력은 실행하지 않고 오류 결과로 답한다. 거절 · 잘림으로 끝난 걸음의 도구도 실행하지 않는다
  *   차례 끝     보기 칩(ends)을 부르면 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 일 시작(start_work)은 시작됐을 때 차례가 끝난다 — 뒤에 덧말 · 설정 질문 걸음이 없다(scripts/talk-flow.test.ts)
  *   활동 한 줄   AI 를 부르기 전에 activity(thinking), 도구를 실행하기 직전에 activity(tool, 그 도구 표 줄의 쉬운 한국어)가 먼저 나간다. done 뒤에는 나가지 않는다
- *   말 먼저     차례가 끝났는데 보인 말이 없으면 도구가 한 일에서 한 줄을 조립해 보인다(AI 를 더 부르지 않는다). 보기 칩은 카드와 겹치지 않고, 같은 보기를 잇달아 내지 않는다
+ *   말 먼저     차례가 끝났는데 보인 말이 없으면 도구가 한 일에서 한 줄을 조립해 보인다(여기서는 AI 를 더 부르지 않는다 — 그 줄이 저장 알림 줄뿐이면 닫기 전에 정해진 횟수만 더 불러 답을 받는다 · lib/talk/notice-line.ts). 보기 칩은 카드와 겹치지 않고, 같은 보기를 잇달아 내지 않는다
  *   차례 끝 보장 손님이 원한 차례에 그 카드가 없으면 도구의 settle 이 코드로 낸다 · 답이 화면에 없는 카드를 가리키면 그 문장을 뺀다(계획서 카드 — scripts/rule-plan-card-this-turn.test.ts)
  *   카드 자리   이 차례에 낸 카드가 글 아래인데 '위에 · 이미 띄운 카드' · 낸 카드가 없는데 '새로 띄웠어요'면 확정 답에서 고친다(모든 카드 — lib/talk/card-said-where.ts · scripts/rule-card-said-where.test.ts)
  *   흐름 사건   AI 글 첫 조각 앞 typing · 도구를 쓴 뒤 toolUsed · 글 조각 seg(걸음 번호) · 끝에 확정 답(assistant + parts) · 글이 나오다 끊기면 system 끊김.
