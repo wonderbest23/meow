@@ -24,11 +24,12 @@ export function subscribePlanOwnerChange(listener: () => void) {
   ownerListeners.add(listener);
   return () => { ownerListeners.delete(listener); };
 }
-function invalidateMountedOwner() {
+function invalidateMountedOwner(next: string | null = null) {
   ownerEpoch++;
   // 이 신호에 화면이 스스로 새로 불러온다(화면 틀 PlanShell · 아래의 새로 불러오기) — 이 화면이 이미 한 '한 번 하는 지시'(새 대화 ?new=1)는 알리기 전에 주소에서 뺀다.
   // 안 빼면 새로 불러온 화면이 그 지시를 지금 계정에게 다시 한다: 앞 계정이 연 새 대화가 지금 계정의 사업 전 대화를 비운다(lib/client/one-shot-open.ts)
-  dropDoneOneShots();
+  // next — 새로 불러온 뒤의 계정을 서버가 확인해 준 때(계정 경계)만 넘어온다: 그 계정이 스스로 한 지시는 남긴다(새로 불러온 화면도 그 계정의 것). 모르면 뺀다
+  dropDoneOneShots(undefined, next);
   for (const listener of ownerListeners) listener();
 }
 
@@ -364,9 +365,10 @@ function writeAuthFlag(value: boolean) {
  * 로그아웃 시 로컬 캐시 제거 — 다음 사용자에게 이전 계정의 플랜이 보이면 안 된다.
  * 무엇을 지우는지는 기기 저장소 열쇠 표(lib/client/device-keys.json)의 '계정 것'이 정한다 — 사업 저장본 묶음 · 주인/계정 표식 · 문서 초안 · 대화 사본 · 쓰던 대화 입력 …
  * 지우는 열쇠 이름을 여기에 다시 적지 않는다(2026-12-23: 여기 목록에 없던 대화 사본이 로그아웃 뒤에 남아 다음 계정에 보였다 — scripts/rule-device-keys.test.ts)
+ * next — 이 비움 뒤 화면이 누구의 것으로 새로 불러와지는지 서버가 확인해 준 때(계정 경계 한 곳)만 그 계정. 로그아웃 · 로그인 풀림은 넘기지 않는다(invalidateMountedOwner)
  */
-export function clearLocalState() {
-  invalidateMountedOwner();
+export function clearLocalState(next: string | null = null) {
+  invalidateMountedOwner(next);
   cancelPendingSync();
   hydrationRequest++;
   ownerVerified = false;
@@ -1089,7 +1091,7 @@ export async function hydrateFromServer(autoPush = true): Promise<PlanState> {
       const cacheAccount = cachedAccountKey();
       let unknownAccountCache = false;
       if (nextAccount && typeof payload.ownerKey !== "string") {
-        if (cacheAccount && cacheAccount !== nextAccount) clearLocalState();
+        if (cacheAccount && cacheAccount !== nextAccount) clearLocalState(nextAccount);
         // 표식이 생기기 전에 로그인해 쓰던 저장본 — 누구 것인지 모르니 서버에 있는 사업만 이어 쓴다
         else if (!cacheAccount && readAuthFlag()) unknownAccountCache = true;
       }

@@ -247,8 +247,8 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
     const fresh = params.get("new") === "1";
     // 대화 찾기 결과의 사업 전 대화(?thread=new)는 마지막 사업 대화로 가지 않는다(lib/talk/search.ts talkJumpHref)
     const wanted = params.get("planId") ?? (fresh || opensNewThread(params) || homeSay ? null : lastPlan());
-    // 새 대화 지시(?new=1)는 여기서 한 번 한다 — 했다고 적어 둔다: 화면이 스스로 새로 불러올 때(계정이 바뀜 등) 그 지시를 되풀이하지 않게(lib/client/one-shot-open.ts)
-    if (fresh) { mine?.forget(null); clearServerNewTalk(); oneShotDone("newTalk"); }
+    // 새 대화 지시(?new=1)는 여기서 한 번 한다 — 누구의 화면이 했는지 적어 둔다: 화면이 스스로 새로 불러올 때(계정이 바뀜 등) 그 지시를 다른 계정에게 되풀이하지 않게(lib/client/one-shot-open.ts)
+    if (fresh) { mine?.forget(null); clearServerNewTalk(); oneShotDone("newTalk", account); }
     if (!wanted) { all.current = mine?.read(null) ?? []; setMessages(all.current); setReady(true); if (!fresh) void syncServer(null, all.current); return; }
     plan.current = wanted; setPlanId(wanted);
     if (params.get("planId") !== wanted) window.history.replaceState(null, "", `/plan/talk?planId=${encodeURIComponent(wanted)}`);

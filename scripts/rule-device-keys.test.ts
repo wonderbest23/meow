@@ -192,7 +192,7 @@ async function main() {
 
   await rule("마) 지우기는 표를 읽는다 — 로그아웃 · 계정 바뀜이 지우는 목록을 코드에 한 번 더 적지 않는다", () => {
     const planStore = read("lib/plan-builder/plan-store.ts");
-    const body = planStore.match(/export function clearLocalState\(\) \{\n([\s\S]*?)\n\}\n/)?.[1] ?? "";
+    const body = planStore.match(/export function clearLocalState\(next: string \| null = null\) \{\n([\s\S]*?)\n\}\n/)?.[1] ?? "";
     assert.match(body, /wipeAccountKeys\("logout"\)/, "clearLocalState 가 표를 읽어 지우지 않는다");
     assert.doesNotMatch(body, /removeItem\(|startsWith\(/, "clearLocalState 에 지우는 열쇠를 따로 적었다");
     assert.match(planStore, /wipeAccountKeys\("boundary"/, "계정이 바뀌는 자리가 표를 읽어 지우지 않는다");

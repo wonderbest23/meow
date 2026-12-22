@@ -7,6 +7,9 @@
  *   ④ 창 1 은 스스로 지금 계정(B) 화면이 된다 — 새로 불러오기는 한 번뿐이고, A 의 말이 화면에 남지 않는다
  *   ⑤ 그 새로 불러오기가 앞 계정이 받은 지시를 되풀이하지 않는다 — 창 1 의 주소에는 A 가 연 새 대화(?new=1 — 그 계정의 사업 전 대화를 비운다)가 실려 있다.
  *      B 가 전에 해 둔 사업 전 대화는 서버에 그대로 남고, 새로 불러온 창 1 에 보인다(lib/client/one-shot-open.ts)
+ *   ⑥ 거꾸로 — 기기 계정 표식만 앞 계정 것인 새 로그인: 창 2 에서 계정 C 로 로그인만 한 뒤 창 1 로 C 의 새 대화(?new=1)를 연다.
+ *      그 지시는 C 가 스스로 연 것이라, 화면이 스스로 새로 불러와도(계정 연결이 꺼진 설정의 계정 경계) 주소가 그대로이고(동의 단계 뒤 돌아갈 주소 — scripts/ui-rules.mjs consentStep)
+ *      C 가 전에 해 둔 사업 전 대화는 비워진다(새 대화). 새로 불러오기는 꼭 한 번이다 — 안 불러왔으면 이 장면은 본 것이 없다(검사 못 함)
  * 휴대폰 폭에서만(동작 규칙). 단위 쪽: scripts/rule-device-talk-owner.test.ts 규칙 6(서버 길을 직접 부름 · 보내는 자리를 소스에서 찾음 · 새로 고침은 많아야 한 번)
  */
 import { DEVICE_ACCOUNT_KEY } from "../ui-rules-account.mjs";
@@ -128,6 +131,37 @@ export default async function talkStaleScreen({ page, BASE, width, violations, s
     const mark = await page.evaluate((key) => localStorage.getItem(key), DEVICE_ACCOUNT_KEY).catch(() => null);
     if (docs >= 1 && mark !== keyB) fail("새로 불러온 창 1 의 기기 계정 표식이 지금 계정이 아니에요");
     if (docs >= 1 && !(await until("B 의 말이 창 1 에", () => onScreen(kept), 15000).catch(() => false))) fail("새로 불러온 창 1 에 계정 B 가 전에 해 둔 사업 전 대화가 보이지 않아요");
+
+    // ⑥ 기기 표식만 앞 계정 것인 새 로그인 — 지금 계정이 스스로 연 새 대화 지시는 화면이 스스로 새로 불러와도 그 계정의 것이라 그대로다
+    counting = false;
+    const C = `syn-stale-c-${stamp}`, old = `옛말${stamp}`;
+    await other.goto(loginUrl(C, QUIET_PATH), { waitUntil: "networkidle2", timeout: 120000 });
+    const keyC = await accountKey(other);
+    if (!keyC || keyC === keyA || keyC === keyB) { fail("검사 못 함: 세 번째 계정으로 로그인되지 않았어요"); return; }
+    if (!(await agree(other))) { fail("검사 못 함: C 의 AI 동의 기록이 안 됐어요"); return; }
+    const seededC = await other.evaluate((text, id) => fetch("/api/talk/history", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: [{ id, role: "user", text, at: Date.now() - 60000 }] }) }).then((response) => response.ok).catch(() => false), `전에 해 둔 말 ${old}`, `old-${stamp}`);
+    const beforeC = await serverSide(other);
+    if (!seededC || !beforeC || beforeC.account !== keyC || !beforeC.text.includes(old)) { fail("검사 못 함: C 의 사업 전 대화에 한 줄을 남기지 못했어요"); return; }
+    const markBefore = await other.evaluate((key) => localStorage.getItem(key), DEVICE_ACCOUNT_KEY).catch(() => null);
+    if (!markBefore || markBefore === keyC) { fail("검사 못 함: 기기 계정 표식이 앞 계정 것으로 남은 장면이 안 만들어졌어요"); return; }
+    docs = 0; counting = true;
+    await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await settled().catch(() => null);
+    await sleep(1500);
+    counting = false;
+    const landed = await page.evaluate((key) => ({ at: location.pathname + location.search, path: location.pathname, fresh: new URL(location.href).searchParams.get("new"), mark: localStorage.getItem(key) }), DEVICE_ACCOUNT_KEY).catch(() => null);
+    if (!landed) fail("검사 못 함: C 의 새 대화 화면을 읽지 못했어요");
+    else {
+      if (landed.path !== "/plan/talk" || landed.fresh !== "1") fail(`새로 로그인한 계정이 스스로 연 새 대화 주소(/plan/talk?new=1)가 화면이 스스로 새로 불러오면서 바뀌었어요(${landed.at})`);
+      if (landed.mark !== keyC) fail("새 대화 화면이 자리 잡은 뒤에도 기기 계정 표식이 지금 계정이 아니에요");
+    }
+    // 이 장면이 보려는 것은 '스스로 새로 불러와도' 주소가 그대로인지다 — 새로 불러오지 않았으면 주소가 그대로인 것은 아무것도 말해 주지 않는다(꼭 한 번)
+    if (docs < 2) fail("검사 못 함: 새로 로그인한 계정의 새 대화 화면이 스스로 새로 불러오지 않았어요(기기 계정 표식이 앞 계정 것인 장면 — 계정 연결이 꺼진 설정의 계정 경계)");
+    else if (docs > 2) fail(`새로 로그인한 계정의 새 대화 화면이 새로 불러오기를 되풀이했어요(${docs - 1}번)`);
+    if (await onScreen(old)) fail("새 대화를 열었는데 그 계정이 전에 해 둔 사업 전 대화가 화면에 남아 있어요");
+    const afterC = await serverSide(other);
+    if (!afterC || afterC.account !== keyC) fail("검사 못 함: 새 대화를 연 뒤 C 의 서버 것을 읽지 못했어요");
+    else if (afterC.text.includes(old)) fail("새 대화를 열었는데 그 계정이 전에 해 둔 사업 전 대화가 서버에 그대로 남아 있어요");
   } finally {
     counting = false;
     top.off("console", onConsole);

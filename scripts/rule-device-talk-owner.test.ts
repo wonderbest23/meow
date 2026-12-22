@@ -650,9 +650,9 @@ async function main() {
     });
   }
 
-  /* ───────── 규칙 7 — 스스로 새로 불러올 때 이미 한 지시를 되풀이하지 않는다 ───────── */
+  /* ───────── 규칙 7 — 한 번 하는 지시는 그 지시를 한 계정에게만: 스스로 새로 불러올 때 이미 한 지시를 되풀이하지 않는다(새로 불러온 화면이 같은 계정의 것이라고 서버가 확인해 준 때만 그대로) ───────── */
   type OneShotRow = { path: string; param: string; value: string; stay: { param: string; value: string }; unless: string };
-  type OneShots = { ONE_SHOT_OPENS: Record<string, OneShotRow>; oneShotDone(name: string): void; oneShotLeft(name: string): void; withoutDoneOneShots(href: string, did?: ReadonlySet<string>): string | null };
+  type OneShots = { ONE_SHOT_OPENS: Record<string, OneShotRow>; oneShotDone(name: string, account?: string | null): void; oneShotLeft(name: string): void; withoutDoneOneShots(href: string, did?: ReadonlySet<string>): string | null; oneShotsToDrop?(next?: string | null, did?: ReadonlyMap<string, string | null>): Set<string> };
   const shots = await import("../lib/client/one-shot-open").catch(() => null) as unknown as OneShots | null;
   const NO_SHOTS = "한 번 하는 지시 표(lib/client/one-shot-open.ts)가 없다";
 
@@ -706,7 +706,7 @@ async function main() {
       const was = `screen-7-${cell}`, now = `login-7-${cell}`;
       shots.oneShotLeft("newTalk"); delete place.href;
       await reset(was); sync.talkUploadsAs(was);
-      if (did !== "아직") shots.oneShotDone("newTalk");
+      if (did !== "아직") shots.oneShotDone("newTalk", was);
       if (did === "떠났다") shots.oneShotLeft("newTalk");
       place.href = href; steps.length = 0; fetched.length = 0; server = account(now); signedIn = now;
       assert.equal((await write("/api/talk", turnInit())).status, 409);
@@ -732,16 +732,67 @@ async function main() {
       assert.deepEqual((await scene("https://oneulstart.com/plan/talk?new=1", "떠났다")).steps.filter((step) => step.startsWith("address")), [], "그 지시를 한 화면이 떠난 뒤인데 뺐다");
       // ④ 다른 화면의 주소는 바꾸지 않는다
       assert.deepEqual((await scene("https://oneulstart.com/plan/studio?new=1", "했다")).steps.filter((step) => step.startsWith("address")), [], "다른 화면의 주소를 바꿨다");
-      // ⑤ 로그아웃 · 다른 계정으로 들어옴(clearLocalState)도 같은 문을 지난다 — 열린 화면에 알리기 전에 뺀다
-      shots.oneShotDone("newTalk"); place.href = "https://oneulstart.com/plan/talk?new=1"; steps.length = 0;
+      // ⑤ 로그아웃(clearLocalState — 이 뒤의 화면이 누구 것인지 모른다)도 같은 문을 지난다 — 열린 화면에 알리기 전에 뺀다
+      shots.oneShotDone("newTalk", "screen-7-logout"); place.href = "https://oneulstart.com/plan/talk?new=1"; steps.length = 0;
       store.clearLocalState();
-      assert.deepEqual(steps.slice(0, 2), [`address /plan/talk?thread=new ${MOVED}`, "notice"], "기기 저장본을 비울 때(계정 바뀜 · 로그아웃) 열린 화면에 알리기 전에 지시를 빼지 않는다");
+      assert.deepEqual(steps.slice(0, 2), [`address /plan/talk?thread=new ${MOVED}`, "notice"], "기기 저장본을 비울 때(로그아웃) 열린 화면에 알리기 전에 지시를 빼지 않는다");
     } finally { off(); place.reload = counted; delete place.href; delete win.history; shots.oneShotLeft("newTalk"); signedIn = null; sync.talkUploadsAs(null); }
+  });
+
+  await rule("7-마) 한 번 하는 지시는 그 지시를 한 계정에게만 — 기기 표식만 앞 계정 것이던 새 로그인(이 화면은 지금 계정의 것)이 스스로 새로 불러올 때는 주소 그대로 · 지시를 한 계정이 다르거나 어느 쪽이든 모르면 뺀다", async () => {
+    assert.ok(shots, NO_SHOTS);
+    const toDrop = shots.oneShotsToDrop;
+    assert.ok(toDrop, "새로 불러올 때 뺄 지시를 정하는 함수(lib/client/one-shot-open.ts oneShotsToDrop)가 없다 — 지시를 한 계정과 새로 불러온 뒤의 계정을 견주지 않는다");
+    // 표 — [지시를 한 계정(그 화면의 계정), 새로 불러온 뒤의 계정(서버가 확인해 준 값), 빼는가]
+    const table: Array<[by: string | null, next: string | null, drop: boolean, why: string]> = [
+      [A, A, false, "같은 계정 — 새로 불러온 화면도 그 계정의 것이라 되풀이해도 그 계정의 지시다"],
+      [A, B, true, "다른 계정 — 앞 계정이 받은 지시를 지금 계정에게 하지 않는다"],
+      [A, null, true, "새로 불러온 뒤의 계정을 모른다(로그아웃 · 다른 탭의 소식 · 서버의 거절)"],
+      [null, A, true, "그 지시를 한 화면의 계정을 모른다"],
+      [null, null, true, "둘 다 모른다"],
+      ["", "", true, "빈 값은 계정이 아니다"],
+    ];
+    for (const [by, next, drop, why] of table) assert.deepEqual([...toDrop(next, new Map([["newTalk", by]]))], drop ? ["newTalk"] : [], why);
+    assert.deepEqual([...toDrop(A, new Map())], [], "하지 않은 지시를 뺀다");
+
+    // 장면 — 저장소의 계정 경계(계정 연결이 꺼진 설정): 기기 표식이 서버가 확인한 계정과 다르면 기기 저장본을 비우고 열린 화면에 알린다(화면 틀이 그 신호에 새로 불러온다)
+    const place = window.location as unknown as { href?: string }, win = window as unknown as { history?: unknown };
+    const steps: string[] = [];
+    win.history = { state: null, replaceState: (_data: unknown, _unused: string, url?: string) => { steps.push(`address ${url}`); if (url) place.href = new URL(url, place.href).href; } };
+    const off = store.subscribePlanOwnerChange(() => { steps.push("notice"); });
+    const HREF = "https://oneulstart.com/plan/talk?new=1";
+    /** 기기 표식은 mark · 화면은 by 의 것이고 새 대화 지시를 했다 · 서버는 now 라고 확인해 준다 → 일어난 일의 차례와 주소 */
+    const boundary = async (mark: string, by: string | null, now: string) => {
+      shots.oneShotLeft("newTalk"); delete place.href;
+      await reset(mark);
+      shots.oneShotDone("newTalk", by);
+      place.href = HREF; steps.length = 0; server = account(now);
+      await store.hydrateFromServer(false); await settle();
+      return { steps: steps.slice(), href: place.href };
+    };
+    try {
+      // ① 새 로그인 — 기기 표식은 앞 계정, 화면은 지금 계정이 방금 연 것이고 그 계정이 새 대화를 열었다 → 알리되(새로 불러온다) 주소는 그대로: 새로 불러온 화면이 그 계정의 새 대화를 다시 연다
+      const fresh = await boundary("mark-7ma-before", "login-7ma", "login-7ma");
+      assert.deepEqual(fresh.steps, ["notice"], `지금 계정이 스스로 연 새 대화 지시를 주소에서 뺐다 — 동의 단계 뒤 돌아갈 주소(/plan/talk?new=1)가 바뀐다: ${JSON.stringify(fresh.steps)}`);
+      assert.equal(fresh.href, HREF);
+      // ② 옛 화면 — 화면은 앞 계정의 것이고(그 계정이 새 대화를 열었다) 서버는 지금 계정을 확인해 준다 → 뺀다
+      const stale = await boundary("screen-7ma", "screen-7ma", "login-7ma-2");
+      assert.deepEqual(stale.steps, ["address /plan/talk?thread=new", "notice"], `앞 계정의 화면이 한 지시를 지금 계정에게 되풀이한다: ${JSON.stringify(stale.steps)}`);
+      // ③ 그 지시를 한 화면의 계정을 모른다 → 뺀다
+      const unknown = await boundary("mark-7ma-before-3", null, "login-7ma-3");
+      assert.deepEqual(unknown.steps, ["address /plan/talk?thread=new", "notice"], `누가 한 지시인지 모르는데 남겼다: ${JSON.stringify(unknown.steps)}`);
+    } finally { off(); delete place.href; delete win.history; shots.oneShotLeft("newTalk"); }
   });
 
   await rule("7-라) 소스 — 스스로 새로 불러오는 길은 모두 한 신호(invalidateMountedOwner)를 지나고 거기서 뺀다 · 지시를 하는 화면이 했다고 적고 떠나면 지운다 · 주소로 대화를 비우는 자리는 그 하나", () => {
     const plan = read("lib/plan-builder/plan-store.ts"), talk = read("app/plan/talk/Talk.tsx"), shell = read("app/plan/PlanShell.tsx");
-    assert.match(plan, /function invalidateMountedOwner\(\) \{\n  ownerEpoch\+\+;\n(?:  \/\/[^\n]*\n)*  dropDoneOneShots\(\);\n  for \(const listener of ownerListeners\) listener\(\);\n\}/, "열린 화면에 알리기 전에 이미 한 지시를 주소에서 빼지 않는다(lib/plan-builder/plan-store.ts invalidateMountedOwner)");
+    assert.match(plan, /function invalidateMountedOwner\(next: string \| null = null\) \{\n  ownerEpoch\+\+;\n(?:  \/\/[^\n]*\n)*  dropDoneOneShots\(undefined, next\);\n  for \(const listener of ownerListeners\) listener\(\);\n\}/, "열린 화면에 알리기 전에 이미 한 지시를 주소에서 빼지 않는다(lib/plan-builder/plan-store.ts invalidateMountedOwner)");
+    // 새로 불러온 뒤의 계정을 넘기는 자리는 하나 — 서버가 계정을 확인해 준 계정 경계(나머지 길은 넘기지 않는다 = 이미 한 지시를 뺀다)
+    const passed = (text: string, call: string) => [...text.matchAll(new RegExp(`\\b${call}\\(([^)\\n]*)\\)`, "g"))].map((found) => found[1].trim()).filter((arg) => arg !== "" && !arg.includes(":"));
+    assert.deepEqual(passed(plan, "invalidateMountedOwner"), ["next"], "새로 불러온 뒤의 계정을 넘기는 자리가 달라졌다 — 서버가 확인해 준 계정만 넘긴다(모르면 넘기지 않는다)");
+    assert.deepEqual(passed(plan, "clearLocalState"), ["nextAccount"], "기기 저장본을 비우면서 계정을 넘기는 자리가 계정 경계 하나가 아니다");
+    assert.match(plan, /if \(cacheAccount && cacheAccount !== nextAccount\) clearLocalState\(nextAccount\);/, "계정 경계가 서버가 확인해 준 계정을 넘기지 않는다");
+    assert.deepEqual(files.filter((file) => file !== "lib/plan-builder/plan-store.ts").flatMap((file) => passed(read(file), "clearLocalState").map(() => file)), [], "저장소 밖(로그아웃 단추 등)에서 clearLocalState 에 값을 넘긴다 — 그 뒤의 화면이 누구 것인지 아는 곳은 계정 경계뿐이다");
     // 저장소가 스스로 새로 불러오는 자리 — 모두 그 신호 뒤다(그 신호 없이 새로 불러오면 지시가 되풀이된다)
     const reloads = [...plan.matchAll(/window\.location\.reload\(\)/g)].map((found) => found.index ?? 0);
     assert.ok(reloads.length >= 1, "저장소의 새로 불러오기를 찾지 못했다(시험이 낡았다)");
@@ -753,7 +804,7 @@ async function main() {
     assert.equal(shell.split("window.location.reload()").length, 2, "화면 틀(PlanShell)이 새로 불러오는 자리가 하나가 아니다");
     assert.match(shell, /subscribePlanOwnerChange\(\(\) => \{\n    setOwnerChanged\(true\);\n    window\.location\.reload\(\);/, "화면 틀이 그 신호(subscribePlanOwnerChange)에 새로 불러오지 않는다");
     // 지시를 하는 화면 — 한 자리에서 하고, 했다고 적고, 떠나면 지운다
-    assert.match(talk, /if \(fresh\) \{ mine\?\.forget\(null\); clearServerNewTalk\(\); oneShotDone\("newTalk"\); \}/, "대화 화면이 새 대화 지시를 한 뒤 했다고 적지 않는다");
+    assert.match(talk, /if \(fresh\) \{ mine\?\.forget\(null\); clearServerNewTalk\(\); oneShotDone\("newTalk", account\); \}/, "대화 화면이 새 대화 지시를 한 뒤 누구의 화면이 했는지(서버가 확인해 준 그 화면의 계정) 적지 않는다");
     assert.match(talk, /useEffect\(\(\) => \(\) => oneShotLeft\("newTalk"\), \[\]\);/, "대화 화면이 떠날 때 적어 둔 것을 지우지 않는다");
     const clears = files.filter((file) => file !== "lib/talk/history-sync.ts").flatMap((file) => read(file).split("clearServerNewTalk(").slice(1).map(() => file));
     assert.deepEqual(clears, ["app/plan/talk/Talk.tsx"], "주소의 지시로 서버 대화를 비우는 자리가 늘었다 — 한 번 하는 지시 표(lib/client/one-shot-open.ts)에 올리고 했다고 적는다");
