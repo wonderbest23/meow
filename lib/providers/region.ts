@@ -13,9 +13,11 @@ import emdRaw from "../korea-emd.json";
  *     (같은 말에 세무사 · 사무실이 있어도: '계약은 서면에서 하고 사무실 알아봐 주세요' — 2026-12-20 PR #961 3차 깨 보기)
  *   읽은 지역은 있는 이름뿐 — 짧은 답의 뒤붙이('강남도요' · '마포시요')는 붙인 말이 있는 이름(법정동 · 시도 온이름)일 때만, 시도를 붙였으면 그 시도 안의 이름일 때만('부산 강남이요'는 아니다)
  *   '역'은 '역'으로 시작하는 낱말이 아니면 역이다('마곡역사' · '서면역할' · '강남역량'은 아니다 — STATION). 숫자 바로 뒤의 이름('1분당')도 아니다
- * 규칙 시험: scripts/rule-priced-providers.test.ts 6 · scripts/rule-price-region-now.test.ts 9 · 10 · 11 · 12
+ *   시도 + '전체'('서울 전체' · '경기 전체요')는 그 시도다 — 지역 고르기 카드의 시도 줄이 보내는 글이고 가격 글의 '○○ 전체'와 같은 말(2026-12-22 · lib/providers/region-card.ts). 시도 이름일 때만('기장 전체'는 장부 이야기)
+ *   지역을 가리지 않겠다는 말(전국 · 어디든 · 지역 상관없이 — 표 anywhere)은 지역이 아니다. anywhereSaid 가 따로 읽는다(묻지 않고 지역 없이 찾는 차례 — lib/providers/tools.ts regionWaived)
+ * 규칙 시험: scripts/rule-priced-providers.test.ts 6 · scripts/rule-price-region-now.test.ts 9 · 10 · 11 · 12 · scripts/rule-region-pick.test.ts 2 · 5
  */
-const TABLE = raw as { sido: string[]; sigungu: string[]; areas?: Record<string, string>; ordinary?: { names: string[]; joined?: string[] } };
+const TABLE = raw as { sido: string[]; sigungu: string[]; areas?: Record<string, string>; ordinary?: { names: string[]; joined?: string[] }; anywhere?: { words: string[] } };
 const HANGUL = /[가-힣]/;
 /** 이름 바로 앞에 오면 이름이 아닌 글자(낱말 가운데 · 숫자 뒤 — '고양이' · '1분당') */
 const JOINED_BEFORE = /[가-힣0-9]/;
@@ -148,6 +150,9 @@ function sidoOfWord(word: string): string {
 function shortAnswer(line: string): string {
   const body = line.trim().replace(/[\s.!?~…]+$/, "");
   if (!body || body.length > SHORT_MAX || !/^[가-힣\s]+$/.test(body) || JOINED_WORDS.some((word) => body.startsWith(word))) return "";
+  // 시도 + '전체'('서울 전체' · '경기 전체요') — 시도 이름일 때만. 손님이 쓴 시도 글자 그대로 돌려준다
+  const whole = /^([가-힣]+) ?전체(?:요|로|로요|에서|에서요)?$/.exec(body);
+  if (whole && sidoOfWord(whole[1]!)) return whole[1]!;
   for (const [tails, clear] of [[SHORT_CLEAR, true], [SHORT_WEAK, false]] as const) for (const tail of tails) {
     if (!body.endsWith(tail)) continue;
     const core = body.slice(0, body.length - tail.length).trim();
@@ -170,6 +175,13 @@ function shortAnswer(line: string): string {
     return [sido, word].filter(Boolean).join(" ");
   }
   return "";
+}
+
+/** 지역을 가리지 않겠다는 말(전국 · 어디든 · 지역 상관없이 — 표 anywhere)이 그 줄에 있는가. 띄어쓰기는 보지 않는다 */
+const ANYWHERE = (TABLE.anywhere?.words ?? []).map((word) => word.replace(/\s+/g, "")).filter(Boolean);
+export function anywhereSaid(line: string): boolean {
+  const text = typeof line === "string" ? line.replace(/\s+/g, "") : "";
+  return Boolean(text) && ANYWHERE.some((word) => text.includes(word));
 }
 
 /** 한 줄에서 지역 — 없으면 "" */

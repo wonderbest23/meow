@@ -43,6 +43,7 @@ import { browserCardEnded, browserTalkCard } from "../../../lib/talk/browser-car
 import { turnCards } from "../../../lib/talk/result-cards";
 import { workSite } from "../../../lib/talk/result-link";
 import { restStates } from "../../../lib/talk/cards-rest";
+import { liveRegionCard } from "../../../lib/providers/region-card";
 import { usePayOpened } from "./pay-opened";
 import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
@@ -759,7 +760,9 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   const when = new Map(shownAt.flatMap((message, index) => { const line = whenLine(message.at, index ? shownAt[index - 1].at : null, Date.now()); return line ? [[message.id, line] as const] : []; }));
   /* 일 · 값 요약 · 서류 카드 가운데 마지막 하나만 살아 있다(서버 작업 하나에 화면 하나). 알림 링크(?run=)로 연 작업은 지난 것이어도 붙는다 */
   const lastWork = messages.flatMap((message) => message.cards ?? []).filter((card) => card.kind === "work" || card.kind === "task" || card.kind === "documents").at(-1)?.id;
-  const isLive = (card: TalkCard) => (card.kind !== "work" && card.kind !== "task" && card.kind !== "documents") || card.id === lastWork || (card.kind === "work" && !!openRun && card.runId === openRun);
+  // 지역 고르기 카드는 뒤에 손님 말이 없는 마지막 한 장만 살아 있다(lib/providers/region-card.ts)
+  const regionLive = liveRegionCard(messages);
+  const isLive = (card: TalkCard) => card.kind === "region" ? card.id === regionLive : (card.kind !== "work" && card.kind !== "task" && card.kind !== "documents") || card.id === lastWork || (card.kind === "work" && !!openRun && card.runId === openRun);
   /*
    * 시간 순서 — 일 카드에서 손님에게 새 일이 생겼으면(at: 승인 요청 · 끝) 그 카드는 그때까지 나온 말 아래에 놓는다.
    * 카드를 낸 말보다 뒤에 손님이 한 말(예: "본인 정보를 맡겼어요")이 있고 요청이 그 뒤에 왔다면, 요청 카드는 그 말 아래다.

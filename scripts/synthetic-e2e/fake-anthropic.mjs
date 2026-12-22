@@ -317,6 +317,11 @@ function talkScript(body, system, plainOnly = false) {
     const uses = blocksOf(body.messages.at(-2)).filter(block => block?.type === "tool_use");
     const read = result => { try { return JSON.parse(typeof result.content === "string" ? result.content : result.content?.[0]?.text ?? "{}"); } catch { return {}; } };
     const done = results.map(result => ({ name: uses.find(use => use.id === result.tool_use_id)?.name ?? "", input: uses.find(use => use.id === result.tool_use_id)?.input ?? {}, out: read(result) }));
+    // 가격을 공개한 업체 찾기(lib/providers/tools.ts): 찾기 도구가 스스로 답을 냈으면(shown — 비교 카드, 또는 지역 물음 + 지역 고르기 카드) 엔진이 차례를 닫는다.
+    // 검색을 시키면(search_now 등) 이 가짜는 찾은 줄 없이 보여 주기를 부른다(그 도구가 이 차례에 있을 때만 — 검색 길이 없는 차례에는 없다) — 못 찾은 답 글은 코드가 쓴다(지어낸 업체 · 가격을 화면에 내지 않는다)
+    const priced = done.find(item => item.name === "find_priced_providers");
+    if (priced) return priced.out.status === "shown" || !(body.tools ?? []).some(tool => tool?.name === "show_price_compare") ? { text: "", calls: [] } : { text: "", calls: [{ name: "show_price_compare", input: { service: String(priced.input.service ?? ""), rows: [] } }] };
+    if (done.some(item => item.name === "show_price_compare")) return { text: "", calls: [] };
     // 연결 카드를 내지 않은 need_connection(연결 표에서 미리 연결할 수 없는 서비스 · 이미 연결됨 — lib/talk/connect-need.ts) → 그 일을 바로 시작한다(로그인은 대화 안 로그인 카드)
     const needed = done.find(item => item.name === "need_connection" && /^(not_connectable|already_connected)$/.test(String(item.out.status ?? "")));
     if (needed) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: "사이트를 열어 볼게요. 로그인이 필요하면 대화에서 여쭤볼게요.", ...workName(squash(said)) } }] };
@@ -393,6 +398,17 @@ function talkScript(body, system, plainOnly = false) {
     return { text: `여기에서 열어 볼 수 있어요${mark}.`, calls: [] };
   }
   const hasBusiness = !state.includes("아직 만든 사업이 없어요") && !state.startsWith("[지금 상태"), keys = keysFrom(state), packed = squash(said);
+  // 가격을 공개한 업체 찾기 — '○○ 찾아 줘 · 비교해 줘 · 얼마' 꼴의 서비스 말이면 찾기 도구를 곧바로(글 없이 · 서비스는 손님 말 그대로 — 무엇인지는 도구가 표에서 가린다).
+  // 지역을 물은 바로 다음 차례(지역 고르기 카드가 보낸 말 '서울 마포구' · 직접 친 짧은 답)는 앞 손님 말의 서비스로 다시 찾는다(lib/providers/region-card.ts · 묻는 줄은 data/providers/services.json askRegion 과 같은 글 — scripts/rule-region-pick.test.ts 8)
+  if ((body.tools ?? []).some(tool => tool?.name === "find_priced_providers")) {
+    const PRICED_ASK = /(세무사|기장|사무실|오피스|간판|로고|상표|단말기|법인설립|정책자금).*(찾아|비교|얼마|가격|싼곳)/;
+    const serviceOf = text => String(text).replace(/\s*(?:가격|값|비용)?\s*(?:싼\s*곳)?\s*(?:좀\s*)?(?:찾아|비교|알려|보여|추천|얼마).*$/, "").trim();
+    if (PRICED_ASK.test(packed)) return { text: "", calls: [{ name: "find_priced_providers", input: { service: serviceOf(said) || said } }] };
+    const saidBefore = (body.messages ?? []).filter(message => message.role === "user").map(message => String(blocksOf(message).filter(block => block?.type === "text" && !isState(block.text)).at(-1)?.text ?? "").trim());
+    const aiBefore = blocksOf([...(body.messages ?? [])].reverse().find(message => message.role === "assistant")).map(block => block?.text ?? "").join("\n");
+    const earlier = saidBefore.slice(0, -1).reverse().find(text => PRICED_ASK.test(squash(text)));
+    if (earlier && aiBefore.includes("어느 동네에서 찾을까요?") && said.length <= 20) return { text: "", calls: [{ name: "find_priced_providers", input: { service: serviceOf(earlier) || earlier } }] };
+  }
   // 범용 비서(옵션 모드 기본): 사업 상태가 붙지 않은 차례에는 손님이 자기 사업을 말할 때만 사업을 만든다(지침 business 줄) — 날씨 · 번역 · 예약 같은 말에는 save_facts 를 부르지 않는다
   // 사업을 '말하는' 문장만 — 일을 맡기는 부탁('가게 포스터 그림 만들어 줘')은 사업 설명이 아니다(홈페이지 부탁은 아래 wantHome 이 사업과 함께 받는다)
   const asksWork = /해줘|해주세요|만들어줘|만들어주세요|찾아줘|알려줘|보여줘|열어줘|그려줘/.test(packed);

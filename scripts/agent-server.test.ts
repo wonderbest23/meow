@@ -12,6 +12,7 @@ import { MemorySealedStore } from "../lib/agent/vault-sealed/store";
 import { SealedVault } from "../lib/agent/vault-sealed/vault";
 import { FakeSite, FULL_VAULT, listBrain, TEST_RECIPE, testSite } from "./agent-run-fake";
 import { CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, cleanVault, HANDOFF_TIMEOUT_REASON, kstDay, memorySummaries, readConfig, RESTART_REASON, RunnerCore, targetOf, VERIFY_ENV, type CoreDeps, type Env, type LiveSink, type PublicRun } from "./agent-runner/remote/core";
+import { flipChar, flipTail } from "./test-tamper";
 
 /*
  * 작업 서버(server 모드) 규칙 — 네트워크 · 브라우저 없이 scripts/agent-runner/remote/core.ts 를 가짜 브라우저로 돌린다.
@@ -147,11 +148,17 @@ async function main() {
     assert.ok(pass.ok && pass.runId === id && pass.exp === Math.floor(h.clock.at / 1000) + 300);
     assert.ok((await live(good, `${ORIGIN}/`)).ok, "Origin 끝의 / 는 같은 것");
     assert.ok((await live(good, "https://app.oneulstart.com")).ok);
+    // 한 글자 바꾸기(scripts/test-tamper.ts) — 반드시 실제 바이트가 바뀌게: 서명의 첫 바이트 · 가운데 · 마지막 바이트, 그리고 내용의 한 글자.
+    //   끝 두 글자를 AA 로 덮던 옛 방식은 원래 값이 같을 때(약 1,000번에 한 번) 바뀐 것이 없어 통과해 버렸다
+    const dot = good.indexOf(".");
+    const changed = [flipChar(good, dot + 1), flipChar(good, dot + 20), flipTail(good), flipChar(good, 10)];
+    assert.ok(dot > 0 && changed.every((token) => token !== good && token.length === good.length));
+    const tampered = await Promise.all(changed.map((token) => live(token)));
     const cases: Array<[string, Awaited<ReturnType<typeof live>>, number]> = [
       ["Origin 없음", await live(good, null), 403], ["다른 Origin", await live(good, "https://evil.example"), 403], ["http Origin", await live(good, "http://oneulstart.com"), 403], ["닮은 Origin", await live(good, "https://oneulstart.com.evil.example"), 403],
       ["입장권 없음", await live(null), 401], ["빈 입장권", await live(""), 401], ["열쇠를 입장권 자리에", await live(KEY), 401],
       ["만료", await live(await h.token(id, OWNER_A, -1)), 401], ["다른 손님", await live(await h.token(id, OWNER_B)), 401], ["다른 작업의 입장권", await live(await h.token("run-11111111111111111111", OWNER_A)), 401],
-      ["다른 열쇠로 만든 입장권", await live(await h.token(id, OWNER_A, 300, "z".repeat(40))), 401], ["한 글자 바뀜", await live(`${good.slice(0, -2)}AA`), 401],
+      ["다른 열쇠로 만든 입장권", await live(await h.token(id, OWNER_A, 300, "z".repeat(40))), 401], ...tampered.map((result, at): [string, Awaited<ReturnType<typeof live>>, number] => [`한 글자 바뀜 ${at}`, result, 401]),
       ["없는 작업", await live(await h.token("run-22222222222222222222", OWNER_A), ORIGIN, "/runs/run-22222222222222222222/live"), 404], ["길이 다름", await live(good, ORIGIN, `/runs/${id}`), 401], ["길이 다름 2", await live(good, ORIGIN, `/runs/${id}/live/x`), 401],
     ];
     for (const [name, result, status] of cases) assert.deepEqual(result, { ok: false, status }, name);
