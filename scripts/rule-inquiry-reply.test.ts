@@ -1691,6 +1691,9 @@ async function main() {
       ["카톡 아이디 jiwoo_kim010\n5512\n8843", ["jiwoo", "5512", "8843"]], ["인스타 jiwoo_kim010\n5512\n8843", ["jiwoo", "8843"]], ["카톡 아이디 kim010\n5512\n8843 입니다", ["kim0", "8843"]],
       // 줄표로만 이어진 숫자는 통째로 한 번호다 — 안쪽에서 전화번호 꼴이 시작해도 앞 토막을 남기지 않는다(대조 1차: 계좌 앞 세 자리)
       ["입금 계좌는 301-1588-1234 입니다", ["301", "1588"]], ["계좌 351-1588-1234-83 으로요", ["351", "1588"]], ["입금은 110-010-2222-3333 으로 했어요", ["110", "2222"]],
+      // 번호를 품은 아이디 낱말은 번호 앞 머리로 아이디인지 본다 — 번호가 붙어 낱말이 길어졌다고(이름표 옆 창을 넘는다고) 아이디 머리가 남지 않는다(대조 2차: dalbit_blue899-1588-1440)
+      ["인스타 dalbit_blue899-1588-1440 예약했는데", ["dalbit", "1440"]], ["인스타 dalbit_fan-010-5512-8843 예약했어요", ["dalbit", "8843"]], ["인스타 dalbit_fan82-10-5512-8843 예약했어요", ["dalbit", "5512"]],
+      ["인스타 dalbit_bakery_official_fan-010-5512-8843 예약했어요", ["dalbit", "official", "8843"]], ["인스타 dalbit_blue89-010-5512-8843 예약했는데", ["dalbit", "8843"]],
     ]));
     assert.equal(missed.length, 0, `틀린 칸 ${missed.length}개:\n${missed.join("\n")}`);
     // 초안 검사(같은 덩어리 규칙) — 줄 끝 수와 다음 줄 범위는 번호가 아니고, 줄을 넘겨 쓴 근거에 없는 계좌 · 영문 앞글자를 붙인 번호는 걸린다
@@ -1718,7 +1721,7 @@ async function main() {
       "님 ", "씨 ", "김가나 010-1 ", "생 1.1.1 ", "네이버 a1 ", "닉 가나 ", "검색 ", "가 나 검색해 ", "(번호) ", "nine ", "a.b/c?d ", "x://y ", "방」 방 ", "방」 ", "몰」 ", "봇」 ",
       "깔고", "접속", "가입", "검색", "설치", "다운", "구독", "후원",
       // 줄마다 짧은 수 · 줄 끝 번호 조각 — 줄을 넘어 잇는 판정이 줄마다 무겁게 돌지 않는다(대조 1차: 속도)
-      "123\n", "1234\n", "12345\n", "120\n", "123\r\n", "110-123\n", "1588\n"];
+      "123\n", "1234\n", "12345\n", "120\n", "123\r\n", "110-123\n", "1588\n", "x1", "1\n", "9\n9\n", "+82 ", "a1 b2 "];
     const slow: string[] = [];
     for (const unit of UNITS) {
       const text = fill(unit);
@@ -1727,6 +1730,22 @@ async function main() {
       if (mask > 10 || check > 10) slow.push(`${JSON.stringify(unit)} 가리기 ${mask.toFixed(1)}배 · 초안 검사 ${check.toFixed(1)}배`);
     }
     assert.equal(slow.length, 0, `보통 글보다 10배 넘게 느린 되풀이 글 ${slow.length}개(보통 글 가리기 ${baseMask.toFixed(1)}ms · 초안 검사 ${baseCheck.toFixed(1)}ms):\n${slow.join("\n")}`);
+  });
+
+  await rule("1r3) 짧은 수 무리 비용 — 번호가 될 수 없는 짧은 수만 가득한 되풀이 글(x1 · 1⏎ · 9⏎9⏎)의 가리기는 같은 길이 보통 문의 글보다 오래 걸리지 않는다(여덟 자리가 안 되는 무리에는 번호 판정을 돌리지 않는다 · 대조 2차: 속도)", () => {
+    const fill = (unit: string) => unit.repeat(Math.ceil(2000 / unit.length)).slice(0, 2000);
+    const plain = fill("안녕하세요 다음 주 토요일에 생일 케이크 2호 하나 주문하고 싶어요. 가격도 알려 주세요. 3시에 찾으러 갈게요. ");
+    const time = (text: string) => { const t0 = performance.now(); maskInquiry(text, "김가나"); return performance.now() - t0; };
+    const slow: string[] = [];
+    for (const unit of ["x1", "1\n", "9\n9\n"]) {
+      const text = fill(unit);
+      for (let i = 0; i < 5; i++) { time(plain); time(text); }
+      // 두 글을 번갈아 재고 가장 빠른 값끼리 견준다 — 서버가 잠깐 느려져도 흔들리지 않는다
+      let base = Infinity, mine = Infinity;
+      for (let i = 0; i < 25; i++) { base = Math.min(base, time(plain)); mine = Math.min(mine, time(text)); }
+      if (mine > base * 1.15) slow.push(`${JSON.stringify(unit)} ${mine.toFixed(2)}ms · 보통 글 ${base.toFixed(2)}ms (${(mine / base).toFixed(2)}배)`);
+    }
+    assert.equal(slow.length, 0, `짧은 수만 가득한 글이 보통 글보다 오래 걸린다:\n${slow.join("\n")}`);
   });
 
   await rule("7) AI 부르기 — Anthropic 의 정해 둔 모델 하나 · 열쇠가 없으면 부르지 않는다", async () => {
