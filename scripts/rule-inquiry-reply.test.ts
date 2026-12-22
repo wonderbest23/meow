@@ -1769,6 +1769,22 @@ async function main() {
     assert.equal(slow.length, 0, `짧은 수만 가득한 글이 보통 글보다 오래 걸린다:\n${slow.join("\n")}`);
   });
 
+  await rule("1r4) 길이에 비례 — 짧은 수가 줄줄이 이어지는 되풀이 글(1 2 3 · 1/ · 12/24 · 1234 5678)은 길이가 네 배면 시간도 네 배쯤이다. 가리기 · 초안 검사 모두 무리마다 덩어리를 처음부터 다시 읽지 않는다(대조 5차: 길이의 제곱)", async () => {
+    const { foreignContacts } = await import("../lib/cs-reply/mask");
+    const LONG = 16000, SHORT = LONG / 4;
+    const jobs: Array<[string, (text: string) => unknown]> = [["가리기", (text) => maskInquiry(text, "김가나", LONG)], ["초안 검사", (text) => foreignContacts(text, "전화: 02-123-4567")]];
+    const slow: string[] = [];
+    for (const [what, run] of jobs) for (const unit of ["1 2 3 ", "1/", "1,", "1 ", "12/24 ", "1234 5678 ", "1-1-", "301 1588 ", "1,010 "]) {
+      const fill = (length: number) => unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
+      const best = (text: string) => { let min = Infinity; for (let i = 0; i < 6; i++) { const t0 = performance.now(); run(text); min = Math.min(min, performance.now() - t0); } return min; };
+      best(fill(SHORT));
+      const short = best(fill(SHORT)), long = best(fill(LONG));
+      // 비례하면 네 배, 제곱이면 열여섯 배 — 그 사이(여덟 배)에서 가른다. 잰 값이 아주 작으면 흔들림이라 보지 않는다
+      if (long > 10 && long > short * 8) slow.push(`${what} ${JSON.stringify(unit)} ${short.toFixed(1)} → ${long.toFixed(1)}ms (${(long / short).toFixed(1)}배)`);
+    }
+    assert.equal(slow.length, 0, `길이보다 가파르게 느려진다:\n${slow.join("\n")}`);
+  });
+
   await rule("7) AI 부르기 — Anthropic 의 정해 둔 모델 하나 · 열쇠가 없으면 부르지 않는다", async () => {
     // 모델은 블라인드 대조로 고른다(lib/cs-reply/config.ts 머리말) — 여기서는 Anthropic 모델이고 값을 아는지(비용 기록)만 본다
     const { MODEL_PRICES } = await import("../lib/llm/cost");
