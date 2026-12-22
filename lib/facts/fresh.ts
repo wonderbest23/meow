@@ -1,6 +1,6 @@
 import { robotsAllows } from "../providers/seed";
 import { PLACE_ZONES_ID, kstDay, watchItems, type WatchItem } from "./benefits";
-import { aheadUrl, urlsFor, verdict, type Verdict } from "./watch";
+import { aheadUrl, dailyHides, dailyKind, urlsFor, verdict, type Verdict } from "./watch";
 
 /*
  * 공식 글 다시 읽기 — 실행. 혜택 표(data/facts/benefits.json · place-zones.json)의 줄마다 적어 둔 주소를 다시 읽어 판정한다(판정 규칙: lib/facts/watch.ts).
@@ -29,10 +29,10 @@ export const officialReader = (agent: string = FACTS_AGENT, fetcher: (url: strin
   } catch { return null; }
 };
 
-export type Checked = { item: WatchItem; urls: string[]; verdict: Verdict; /** 앞으로 시행될 판에서 없어지는 구절(지금 글에는 있다) — 곧 바뀐다는 알림 */ ahead: string[]; /** robots.txt 가 막아 열지 않은 주소 */ blocked: string[] };
+export type Checked = { item: WatchItem; urls: string[]; verdict: Verdict; /** 앞으로 시행될 판에서 없어지는 구절(지금 글에는 있다) — 곧 바뀐다는 알림 */ ahead: string[]; /** 앞으로 시행될 판에 먼저 나온 기다리던 구절(지금 글에는 없다 — 공포는 됐고 시행 전) */ early: string[]; /** robots.txt 가 막아 열지 않은 주소 */ blocked: string[] };
 /**
  * 표의 모든 다시 읽기 줄을 한 번씩 견준다.
- *   ahead     그날 시행되는 판도 함께 읽어(법령정보센터 조문 주소만) 곧 없어질 구절을 찾는다
+ *   ahead     그날 시행되는 판도 함께 읽어(법령정보센터 조문 주소만) 곧 없어질 구절과, 먼저 나온 기다리던 구절을 찾는다
  *   deadline  이때를 넘기면 남은 주소는 읽지 않는다(못 읽음 — 판정을 바꾸지 않는다)
  */
 export async function checkFacts(today: string, read: ReadPage, opts: { ahead?: string; deadline?: number; clock?: () => number } = {}): Promise<Checked[]> {
@@ -60,8 +60,10 @@ export async function checkFacts(today: string, read: ReadPage, opts: { ahead?: 
   return plan.map(({ item, urls, later }) => {
     const now = verdict(urls.map((url) => pages.get(url) ?? null), item.watch);
     const future = later && now.state !== "unread" ? verdict(later.map((url) => pages.get(url) ?? null), item.watch) : null;
-    const ahead = future && future.state !== "unread" ? future.missing.filter((phrase) => !now.missing.includes(phrase)) : [];
-    return { item, urls, verdict: now, ahead, blocked: urls.filter((url) => !allowed(url)) };
+    const read = future && future.state !== "unread" ? future : null;
+    const ahead = read ? read.missing.filter((phrase) => !now.missing.includes(phrase)) : [];
+    const early = read ? read.arrived.filter((phrase) => !now.arrived.includes(phrase)) : [];
+    return { item, urls, verdict: now, ahead, early, blocked: urls.filter((url) => !allowed(url)) };
   });
 }
 
@@ -69,9 +71,11 @@ export async function checkFacts(today: string, read: ReadPage, opts: { ahead?: 
 export function heldFrom(checked: readonly Checked[], before: ReadonlySet<string> = new Set()): Set<string> {
   const held = new Set<string>(), unread = new Set<string>();
   for (const { item, verdict: result } of checked) {
-    if (item.waiting) continue;
-    if (result.state === "changed") held.add(item.id);
-    else if (result.state === "unread") unread.add(item.id);
+    // 기다리는 글 · 바탕 글의 판은 줄을 숨기지 않는다(날마다 확인이 빨강으로 알린다 — lib/facts/watch.ts dailyKind)
+    if (item.waiting || item.recheck) continue;
+    const kind = dailyKind(item, result);
+    if (dailyHides(kind)) held.add(item.id);
+    else if (kind === "unread") unread.add(item.id);
   }
   for (const id of before) if (!held.has(id) && unread.has(id)) held.add(id);
   return held;

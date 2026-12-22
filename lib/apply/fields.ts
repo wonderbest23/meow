@@ -95,7 +95,7 @@ export const APPLY_FIELDS: readonly ApplyField[] = [
 export const APPLY_CONSENTS = ["privacy", "provide"] as const;
 export type ApplyConsent = (typeof APPLY_CONSENTS)[number];
 /** 동의 글 버전 — 동의 글(i18n apply.consent.*)을 바꾸면 올린다. 신청 줄에 함께 남긴다 */
-export const APPLY_CONSENT_VERSION = "2026-12-09";
+export const APPLY_CONSENT_VERSION = "2026-12-22";
 
 export const fieldsFor = (kind: ApplyKind) => APPLY_FIELDS.filter((field) => field.kinds.includes(kind));
 export const requiredFor = (kind: ApplyKind) => fieldsFor(kind).filter((field) => field.required.includes(kind)).map((field) => field.id);

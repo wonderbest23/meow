@@ -20,6 +20,20 @@ import { readFileSync } from "node:fs";
  *  11) 다시 읽기 실행 — 표의 모든 줄을 읽어 바뀐 줄만 숨긴다. 못 읽은 줄 · 기다리는 글 · robots.txt 가 막은 주소는 숨기지 않는다
  *  12) 운영 서버 — 미리보기 · 시험에서는 바깥을 읽지 않고, 판정은 6시간 믿으며, 나눠 쓰는 판정이 있으면 다시 읽지 않는다. 하나도 못 읽으면 판정을 바꾸지 않는다
  *  13) 이어 붙임 — 대화 길 · 가격 길 · 지역 카드가 모두 같은 '오늘 · 숨긴 줄'을 쓴다(코드 자리)
+ *  14) 조건을 일부만 말하지 않는다 — 줄마다 '빼면 더 약속하게 되는 조건'(core)이 표에 있고, 가격 답에 붙는 글은 그 조건을 하나도 빼지 않는다. 자리가 좁은 글(지역 카드 한 줄 · 시트 설명)은 다 말하거나, 하나도 말하지 않고 조건부라고만 말한다
+ *      (2026-12-22 다른 모델 대조: 창업 감면 줄이 '새로 여는 사업' 조건을 빼서, 닫았다 다시 여는 사람 · 법인으로 바꾸는 사람 · 사업을 넘겨받는 사람에게 받을 수 없는 감면을 약속했다)
+ *      (2026-12-22 2차 대조: 최저한세를 빼서 50% · 75% 감면을 실제보다 크게 약속했다 — 조세특례제한법 제132조는 100%가 아닌 감면에 최저한세를 건다)
+ *        값에 걸린 조건(when: below100)은 100%가 아닌 비율이 나오는 글마다 말하고, 100%뿐인 글에는 붙이지 않는다. 자리가 좁은 글은 깎이는 몫을 단정하지 않는 말(narrow — '까지' · '감면율')로 쓴다
+ *        조건 낱말이 있어도 그 문장이 조건을 뒤집으면('34세가 넘어도') 빠진 것으로 본다 · 배경 자료는 그 줄의 덩어리 안에서만 찾는다(다른 줄의 낱말로 통과하지 않는다)
+ *  15) 값은 공식 구절에 묶인다 — 판마다 모든 비율 값(0 빼고)이 그 판에서 지켜보는 구절의 '100분의 N'으로 있다(값만 잘못 고치면 시험이 먼저 떨어진다)
+ *  16) 구역 표는 지켜보는 구절에 묶인다 — 경기는 구절에 이름이 나온 시 = 표의 시, 인천은 모든 구 · 군이 구역 하나로 적혀 있다, 인구감소지역 이름도 구절에 있다
+ *  17) 날마다 확인의 빨강 — 사람이 표를 고쳐야 끝나는 일(바뀜 · 못 읽음 · 기다리던 글이 나옴 · 바탕 글의 판이 바뀜)은 모두 빨강. 판정은 한 곳(lib/facts/watch.ts dailyKind)
+ *  18) 다음 판 예고는 같은 비율 글을 되풀이하지 않는다 — 시도 전체처럼 글로는 같은 범위인 곳은 '달라질 수 있다'고만 말한다
+ *  19) 판 번호로 고정된 주소는 혼자 두지 않는다 — '지금 시행 중인 판'을 알려 주는 주소를 함께 지켜보고, 구역 표는 바탕 시행령의 판을 지켜본다
+ *      날짜로 고정한 주소(efYd)는 지금 주소(urls)에 섞지 않는다 — 구절은 어느 한 글에만 있어도 통과하므로, 고정한 글에 구절이 남아 있으면 지금 글이 바뀌어도 '바뀜'이 뜨지 않는다.
+ *      시행 전인 글은 previewUrls + from(시행일) 짝으로만 읽고, 시행일부터는 지금 주소만 읽는다(2026-12-22 2차 대조: 카드 매출 세액공제 줄)
+ *  20) 기다리는 글이 먼저 공포되면 그날 안다 — 시행 전이라 지금 글에는 없어도, 앞으로 시행될 판에 기다리던 구절이 나오면 날마다 확인이 빨강(줄은 숨기지 않는다)
+ *  21) 아직 정해지지 않은 판 — 그 판이 시행되는 동안에는 값이 한 가지인 곳에서도 손님 글이 '확정 전'이라고 말하고(lineNote), 배경 자료에도 무엇이 정해지지 않았는지가 있다
  * 실제 AI 0 · 네트워크 0.
  */
 let failed = 0;
@@ -39,7 +53,7 @@ async function main() {
   const { searchPool } = await import("../lib/providers/pool");
   const { placeOf, placeLabel } = await import("../lib/providers/place");
   const tree = (await import("../data/providers/region-tree.json")).default as { tree: Record<string, string[]> };
-  const zones = (await import("../data/facts/place-zones.json")).default as unknown as { metro: string[]; crowded: Record<string, "*" | string[]>; mixed: Record<string, Record<string, { part: string; is: "crowded" | "metro" }>>; decline: Record<string, string[]>; sources: Array<{ url: string }>; watch: Array<{ urls: string[]; must: string[] }>; checked: string };
+  const zones = (await import("../data/facts/place-zones.json")).default as unknown as { metro: string[]; crowded: Record<string, "*" | string[]>; mixed: Record<string, Record<string, { part: string; is: "crowded" | "metro" }>>; decline: Record<string, string[]>; sources: Array<{ url: string }>; watch: Array<{ urls: string[]; must: string[] }>; recheck?: Array<{ urls: string[]; must: string[] }>; checked: string };
   const samples = (await import("../lib/talk/card-fixture-samples.json")).default as unknown as { kinds: Array<{ key: string; card: Record<string, unknown> }> };
 
   const rows = B.BENEFITS;
@@ -219,8 +233,13 @@ async function main() {
               assert.deepEqual([...new Set(percents(sentence))].sort((a, b) => a - b), wantSides.sort((a, b) => a - b), `${pick.said}: 예고의 값이 달라지는 쪽의 다음 판 값(${wantSides.join(" · ")})이 아니다 — ${sentence}`);
               if (moved.length === 1) assert.ok(sentence.length < 90 + moved[0]!.label.length, `${pick.said}: 예고 문장이 길다(${sentence.length}자) — ${sentence}`);
             } else {
-              const wantNext = B.ratesFor(next!, zone, place.sido).main;
-              assert.ok(percents(sentence).includes(Math.min(...wantNext)) && percents(sentence).includes(Math.max(...wantNext)) && percents(sentence).every((rate) => wantNext.includes(rate)), `${pick.said}: 예고의 값이 다음 판 값(${wantNext.join(" · ")})이 아니다 — ${sentence}`);
+              const wantNext = B.ratesFor(next!, zone, place.sido).main, wantNow = B.ratesFor(version, zone, place.sido).main;
+              // 시도 전체 — 속 값은 달라지는데 글로는 지금과 같은 범위면, 같은 범위를 되풀이하지 않고 '달라질 수 있다'고만 말한다(비율 없음 · 까닭은 붙인다 — 규칙 18)
+              const sameRange = zone === "span" && Math.min(...wantNext) === Math.min(...wantNow) && Math.max(...wantNext) === Math.max(...wantNow);
+              if (sameRange) {
+                assert.deepEqual(percents(sentence), [], `${pick.said}: 지금과 같은 범위를 예고에서 되풀이한다 — ${sentence}`);
+                assert.ok(row.nextSpan && sentence === row.nextSpan.replace("{from}", B.koreanDate(next!.from)).replace("{note}", next!.pendingShort ? `(${next!.pendingShort})` : ""), `${pick.said}: 같은 범위일 때의 예고 문장이 표의 글(nextSpan)이 아니다 — ${sentence}`);
+              } else assert.ok(percents(sentence).includes(Math.min(...wantNext)) && percents(sentence).includes(Math.max(...wantNext)) && percents(sentence).every((rate) => wantNext.includes(rate)), `${pick.said}: 예고의 값이 다음 판 값(${wantNext.join(" · ")})이 아니다 — ${sentence}`);
             }
           }
           if (next) assert.ok(!B.benefitLine({ service, place: pick.said, today: next.from }).includes(`${B.koreanDate(next.from)}부터`), `${row.id} ${pick.said}: 바뀐 날 뒤에도 '그날부터'라고 말한다`);
@@ -530,7 +549,7 @@ async function main() {
     }
     const today = "2026-12-22";
     // 한 줄의 구절 하나가 공식 글에서 없어지면 그 줄만 숨는다(구역 표도 한 줄)
-    for (const item of B.watchItems(today).filter((entry) => !entry.waiting)) {
+    for (const item of B.watchItems(today).filter((entry) => !entry.waiting && !entry.recheck)) {
       const pages = officialPages(today), url = W.urlsFor(item.watch, today, item.from)[0]!, gone = item.watch.must[0]!;
       for (const key of W.urlsFor(item.watch, today, item.from)) pages.set(key, (pages.get(key) ?? "").split(gone).join("바뀐 글"));
       const held = F.heldFrom(await F.checkFacts(today, fakeReader(pages).read));
@@ -540,7 +559,7 @@ async function main() {
       for (const id of held) assert.ok(sharing.has(id), `${item.label}의 글만 바뀌었는데 ${id}가 숨었다`);
     }
     // 못 읽은 글 — 숨기지 않고, 앞서 숨긴 줄은 그대로 숨겨 둔다
-    const one = B.watchItems(today).find((entry) => !entry.waiting && entry.id !== B.PLACE_ZONES_ID)!;
+    const one = B.watchItems(today).find((entry) => !entry.waiting && !entry.recheck && entry.id !== B.PLACE_ZONES_ID)!;
     const down = officialPages(today);
     for (const key of W.urlsFor(one.watch, today, one.from)) down.set(key, null as never);
     const unread = await F.checkFacts(today, fakeReader(down as never).read);
@@ -557,9 +576,23 @@ async function main() {
       const checked = await F.checkFacts(today, fakeReader(pages).read);
       assert.equal(checked.find((entry) => sameItem(entry.item, item))!.verdict.state, "notice", `${item.label}: 기다리던 구절이 나왔는데 알림이 아니다`);
       assert.equal(F.heldFrom(checked).size, 0, `${item.label}: 기다리던 글이 나왔다고 줄을 숨겼다`);
+      const hit = checked.find((entry) => sameItem(entry.item, item))!;
+      assert.equal(W.dailyKind(hit.item, hit.verdict), "arrived", `${item.label}: 기다리던 구절이 나왔는데 날마다 확인이 '나옴'이 아니다`);
+    }
+    // 바탕 글의 판(구역 표의 시행령) — 판이 바뀌어도 줄은 숨기지 않고(별표 본문은 그대로일 수 있다), 날마다 확인이 '다시 읽기'(빨강)로 알린다
+    const rechecks = B.watchItems(today).filter((entry) => entry.recheck);
+    assert.ok(rechecks.length > 0, "구역 표가 바탕 시행령의 판을 지켜보지 않는다");
+    for (const item of rechecks) {
+      const pages = officialPages(today);
+      for (const key of W.urlsFor(item.watch, today, item.from)) pages.set(key, (pages.get(key) ?? "").split(item.watch.must[0]!).join("새 판"));
+      const checked = await F.checkFacts(today, fakeReader(pages).read);
+      const hit = checked.find((entry) => sameItem(entry.item, item))!;
+      assert.equal(hit.verdict.state, "changed", `${item.label}: 판 머리가 없어졌는데 판정이 그대로다`);
+      assert.equal(W.dailyKind(hit.item, hit.verdict), "stale", `${item.label}: 판이 바뀌었는데 '다시 읽기'가 아니다`);
+      assert.equal(F.heldFrom(checked).size, 0, `${item.label}: 바탕 글의 판이 바뀌었다고 줄을 숨겼다`);
     }
     // robots.txt — 막힌 주소는 열지 않는다(읽은 주소 목록에 없다) · 그 줄은 '못 읽음'이지 '바뀜'이 아니다
-    const target = B.watchItems(today).find((entry) => !entry.waiting && entry.id !== B.PLACE_ZONES_ID)!;
+    const target = B.watchItems(today).find((entry) => !entry.waiting && !entry.recheck && entry.id !== B.PLACE_ZONES_ID)!;
     const origin = new URL(target.watch.urls[0]!).origin;
     const blocked = fakeReader(officialPages(today), { [origin]: "User-agent: *\nDisallow: /" });
     const result = await F.checkFacts(today, blocked.read);
@@ -678,6 +711,269 @@ async function main() {
     assert.ok(!/contents:\s*write|pull-requests:\s*write|secrets\./.test(flow), "읽기만 하는 흐름이어야 한다(쓰기 권한 · 비밀값 없음)");
     const health = read("app/api/health/facts/route.ts");
     assert.match(health, /if \(!factsLive\(\)\) return/, "상태 확인 길이 미리보기 · 시험에서도 바깥을 읽는다");
+  });
+
+  await rule("14 조건을 일부만 말하지 않는다 — 가격 답에 붙는 글은 '빼면 더 약속하게 되는 조건'(core)을 하나도 빼지 않고, 자리가 좁은 글은 다 말하거나 조건부라고만 말한다 · 100%가 아닌 감면에는 최저한세를 말한다", () => {
+    const CONDITIONAL = "조건이 맞";
+    // 조건을 뒤집는 말 — 조건 낱말이 있어도 그 문장이 조건을 없애면('34세가 넘어도 돼요') 빠진 것과 같다
+    const REVERSED = /(넘어도|넘더라도|초과해도|아니어도|아니라도|아니더라도|없어도|없더라도|상관없|관계없|무관)/;
+    const sentences = (text: string) => text.split(/(?<=[.!?])\s+/);
+    const tells = (text: string, words: readonly string[]) => sentences(text).some((sentence) => words.some((word) => sentence.includes(word)) && !REVERSED.test(sentence));
+    assert.equal(tells("대표가 만 34세 이하일 때예요. 다른 말.", ["34세"]), true);
+    assert.equal(tells("대표가 34세가 넘어도 돼요. 새로 여는 사업이에요.", ["34세"]), false, "뒤집힌 문장을 조건을 말한 것으로 센다");
+    /** 100%가 아닌 비율(0 빼고)이 글에 나오는가 — 값에 걸린 조건(최저한세)은 이런 글에만 붙는다 */
+    const partial = (text: string) => percents(text).some((rate) => rate > 0 && rate < 100);
+    let seen = 0, floors = 0;
+    for (const row of rows) {
+      assert.ok(row.core?.length, `${row.id}: core(빼면 더 약속하게 되는 조건)가 표에 없다`);
+      for (const item of row.core!) assert.ok(item.why && item.say?.length && [...item.say, ...(item.bg ?? []), ...(item.narrow ?? [])].every((word) => word.trim().length > 1), `${row.id}: core 줄에 까닭(why) · 낱말(say)이 없다`);
+      const always = row.core!.filter((item) => !item.when), valued = row.core!.filter((item) => item.when);
+      for (const item of valued) {
+        assert.equal(item.when, "below100", `${row.id}: 모르는 when '${item.when}'`);
+        assert.ok(row.versions?.length, `${row.id}: 값에 걸린 조건은 비율이 있는 줄에만`);
+        // 그 문장은 표의 한 칸(below100)에서 나오고, 줄 틀에는 적지 않는다(비율이 100%뿐인 곳에는 붙지 않아야 하므로 코드가 붙인다) · 좁은 글에서 쓸 말(narrow)도 표에 있다
+        assert.ok(row.below100 && tells(row.below100, item.say), `${row.id}: 값에 걸린 조건 '${item.why}'을 말하는 문장(below100)이 표에 없다`);
+        assert.ok(!item.say.some((word) => row.line.includes(word)), `${row.id}: 값에 걸린 조건을 줄 틀에 적었다 — 100%뿐인 곳에도 붙는다`);
+        assert.ok(item.narrow?.length, `${row.id}: 값에 걸린 조건 '${item.why}' — 자리가 좁은 글에서 쓸 말(narrow)이 표에 없다`);
+      }
+      const named = (text: string) => row.core!.filter((item) => item.say.some((word) => text.includes(word)));
+      // 가격 답에 붙는 글 — 줄 틀과, 실제로 만들어진 단락(붙는 서비스 × 판 × 고를 수 있는 모든 지역): 조건을 하나도 빼지 않는다
+      for (const item of always) { assert.ok(tells(row.line, item.say), `${row.id} line: 조건 '${item.why}'(${item.say.join(" / ")})가 빠졌거나 뒤집혔다 — 「${row.line.slice(0, 70)}…」`); seen++; }
+      for (const service of row.services ?? []) for (const today of liveDays(row)) for (const pick of picks) {
+        const made = B.benefitFor({ service, place: pick.said, today });
+        if (made?.id !== row.id) continue;
+        const where = `${service} · ${pick.said} · ${today}`, text = made.text;
+        for (const item of always) { assert.ok(tells(text, item.say), `${row.id} ${where}: 조건 '${item.why}'(${item.say.join(" / ")})가 빠졌거나 뒤집혔다 — 「${text.slice(0, 70)}…」`); seen++; }
+        for (const item of valued) {
+          if (partial(text)) { assert.ok(tells(text, item.say), `${row.id} ${where}: 100%가 아닌 감면을 말하면서 '${item.why}'(${item.say.join(" / ")})를 뺐다 — 「${text.slice(0, 90)}…」`); floors++; }
+          else assert.ok(!item.say.some((word) => text.includes(word)), `${row.id} ${where}: 100%뿐인 글에 '${item.say[0]}' 문장이 붙었다`);
+          seen++;
+        }
+      }
+      // AI 에게 주는 배경 자료 — 그 줄을 자세히 싣는 덩어리 안에(다른 줄 · 지침의 낱말로 통과하지 않는다) 조건이 하나도 빠지지 않는다(AI 는 받은 조건만 전할 수 있다). 낱말이 손님 글과 다르면 표의 bg 구절로 견준다
+      for (const today of liveDays(row)) for (const place of ["", " 서울 마포구", " 경기 김포시", " 부산 해운대구"]) {
+        const state = B.benefitState(`${row.match[0]!.join(" ")}${place}`, [], today);
+        const block = state.split("\n").find((line) => line.startsWith(`- 혜택: ${row.name} /`));
+        assert.ok(block, `${row.id} ${today}: 물은 말과 맞는데 배경 자료에 자세히 실리지 않는다`);
+        for (const item of row.core!) {
+          assert.ok([...item.say, ...(item.bg ?? [])].some((word) => block!.includes(word)), `${row.id} 배경 자료(${today}${place}): 조건 '${item.why}'가 그 줄의 덩어리에 없다`);
+          seen++;
+        }
+      }
+      // 넓게 물었을 때의 한 줄(자세히 싣지 않는 줄) — 비율을 늘어놓는 글이면 값에 걸린 조건도 함께 간다
+      for (const topic of row.topics ?? []) for (const today of liveDays(row)) {
+        const words = B.BENEFIT_TOPICS[topic]?.match[0];
+        if (!words || !valued.length) continue;
+        const short = B.benefitState(words.join(" "), [], today).split("\n").find((line) => line.startsWith(`- 혜택(한 줄): ${row.name} —`));
+        if (!short || !partial(short)) continue;
+        for (const item of valued) { assert.ok([...item.say, ...(item.bg ?? [])].some((word) => short.includes(word)), `${row.id} 한 줄(${today}): 100%가 아닌 비율을 말하면서 '${item.why}'를 뺐다`); floors++; }
+      }
+      // 자리가 좁은 글(지역 카드 한 줄 · 시트 설명) — 조건을 다 말하거나, 하나도 말하지 않고 조건부라고만 말한다(일부만 말하면 그것이 전부로 읽힌다).
+      //   값에 걸린 조건이 있는 줄은 깎이는 몫을 단정하지 않는 말(narrow)로 쓴다 — '50% 줄어요'가 아니라 '50%까지 줄일 수 있어요' · '감면율'
+      for (const [where, text] of row.sheet ? ([["sheet.summary", row.sheet.summary], ["sheet.legend", row.sheet.legend]] as const) : []) {
+        const said = named(text);
+        assert.ok(said.length === row.core!.length || (said.length === 0 && text.includes(CONDITIONAL)), `${row.id} ${where}: 조건을 일부만 말하거나(${said.map((item) => item.say[0]).join(" · ") || "없음"}) 조건부라는 말이 없다 — ${text}`);
+        for (const item of valued) assert.ok(item.say.some((word) => text.includes(word)) || item.narrow!.some((word) => text.includes(word)), `${row.id} ${where}: 깎이는 몫을 단정한다('${item.why}') — ${item.narrow!.join(" · ")} 같은 말로 — ${text}`);
+        seen++;
+      }
+    }
+    assert.ok(seen > rows.length, "한 글도 보지 못했다");
+    assert.ok(floors > 0, "값에 걸린 조건(최저한세)을 한 번도 보지 못했다(규칙이 헛돈다)");
+    // 지역 카드에 실리는 설명 · 한 줄은 표의 그 글에서 나온다(화면이 줄이거나 바꾸지 않는다)
+    for (const version of zoned[0]!.versions!) {
+      const made = B.regionBenefit(office, card.REGION_SIDOS, version.from), source = zoned.find((row) => row.id === made?.id)?.sheet;
+      assert.ok(made && source, "지역 카드에 혜택이 실리지 않는다");
+      assert.equal(made!.legend, source!.legend, "지역 카드의 설명이 표의 글과 다르다");
+      const [head, tail] = source!.summary.split("{groups}");
+      assert.ok(made!.summary.includes(CONDITIONAL) && made!.summary.startsWith(head!) && made!.summary.endsWith(tail!), `지역 카드 한 줄이 표의 글에서 나오지 않았다 — ${made!.summary}`);
+    }
+  });
+
+  await rule("15 값은 공식 구절에 묶인다 — 판마다 모든 비율 값(0 빼고)이 그 판에서 지켜보는 구절의 '100분의 N'으로 있다", () => {
+    let seen = 0;
+    for (const row of zoned) for (const version of row.versions!) {
+      const named = new Set((version.watch ?? []).flatMap((watch) => watch.must).flatMap((phrase) => [...phrase.matchAll(/100분의 (\d+)/g)].map((hit) => Number(hit[1]))));
+      for (const base of BASES) for (const key of ["main", "rest"] as const) for (const rate of version.values[base][key]) {
+        if (!rate) continue;
+        assert.ok(named.has(rate), `${row.id} ${version.id} ${base}.${key}: ${rate}% 가 그 판에서 지켜보는 구절에 없다(값을 고쳤으면 그 숫자가 든 조문 구절을 must 에 적는다)`);
+        seen++;
+      }
+    }
+    assert.ok(seen > zoned.length, "한 값도 보지 못했다");
+  });
+
+  await rule("16 구역 표는 지켜보는 구절에 묶인다 — 경기는 구절에 이름이 나온 시 = 표의 시, 인천은 모든 구 · 군이 구역 하나로 적혀 있다, 인구감소지역 이름도 구절에 있다", () => {
+    // 구절을 낱말로 — '남양주시' 안의 '양주시'처럼 다른 이름에 든 글자를 이름으로 세지 않는다
+    const words = new Set(zones.watch.flatMap((watch) => watch.must).flatMap((phrase) => phrase.split(/[^가-힣]+/)).filter(Boolean));
+    const decline = new Set(Object.values(zones.decline).flat());
+    const named = tree.tree["경기"]!.filter((unit) => words.has(unit) && !decline.has(unit)).sort();
+    const listed = [...(zones.crowded["경기"] as string[]), ...Object.keys(zones.mixed["경기"] ?? {})].sort();
+    assert.deepEqual(listed, named, "경기: 구절에 이름이 나온 시와 표(과밀억제권역 · 동마다 갈리는 곳)가 다르다");
+    // 인천은 조문이 '뺀 곳'으로 적는다 — 표에서 빠진 구 · 군은 말없이 75% 구역이 되므로, 모든 구 · 군이 어느 한 칸에 적혀 있어야 한다
+    const placed = [...(zones.crowded["인천"] as string[]), ...Object.keys(zones.mixed["인천"] ?? {}), ...(zones.decline["인천"] ?? [])].sort();
+    assert.deepEqual(placed, [...tree.tree["인천"]!].sort(), "인천: 구역이 적히지 않은 구 · 군이 있다");
+    assert.equal(zones.crowded["서울"], "*", "서울은 전체가 과밀억제권역이다");
+    for (const unit of decline) assert.ok(words.has(unit), `${unit}: 인구감소지역 구절에 없다`);
+    // 동마다 갈리는 곳 — 어느 동 · 어느 지구가 갈리는지 적은 글(part)의 이름이 모두 구절에 있다(인천의 구 이름은 조문이 '뺀 곳'으로 적어 구절에 없다 — 위에서 모든 구 · 군이 적혀 있는지를 본다)
+    const official = zones.watch.flatMap((watch) => watch.must).join(" ");
+    for (const [sido, units] of Object.entries(zones.mixed)) for (const [unit, split] of Object.entries(units)) {
+      const names = split.part.split(/[^가-힣]+/).filter((word) => word.length > 1);
+      assert.ok(names.length, `${sido} ${unit}: 갈리는 곳의 이름이 없다`);
+      for (const name of names) assert.ok(official.includes(name), `${sido} ${unit}의 '${name}': 지켜보는 구절에 없다`);
+    }
+  });
+
+  await rule("17 날마다 확인의 빨강 — 사람이 표를 고쳐야 끝나는 일(바뀜 · 못 읽음 · 기다리던 글이 나옴 · 바탕 글의 판이 바뀜)은 모두 빨강이고, 같음 · 알림만 초록", () => {
+    const v = (state: "ok" | "changed" | "notice" | "unread", arrived: string[] = [], missing: string[] = []) => ({ state, arrived, missing });
+    const table: Array<[{ waiting?: boolean; recheck?: boolean }, ReturnType<typeof v>, string]> = [
+      [{}, v("ok"), "same"], [{}, v("changed", [], ["x"]), "changed"], [{}, v("unread"), "unread"], [{}, v("notice", ["y"]), "notice"],
+      [{ waiting: true }, v("ok"), "same"], [{ waiting: true }, v("notice", ["y"]), "arrived"], [{ waiting: true }, v("changed", [], ["x"]), "arrived"], [{ waiting: true }, v("changed", ["y"], ["x"]), "arrived"], [{ waiting: true }, v("unread"), "unread"],
+      [{ recheck: true }, v("ok"), "same"], [{ recheck: true }, v("changed", [], ["x"]), "stale"], [{ recheck: true }, v("unread"), "unread"],
+    ];
+    for (const [item, result, want] of table) assert.equal(W.dailyKind(item, result), want, `${JSON.stringify(item)} · ${result.state}`);
+    // 앞으로 시행될 판에 먼저 나온 기다리던 구절 — 기다리는 글만 '나옴'(다른 줄은 기다리는 구절이 없다)
+    assert.equal(W.dailyKind({ waiting: true }, v("ok"), ["y"]), "arrived", "먼저 공포된 글을 '나옴'으로 보지 않는다");
+    assert.equal(W.dailyKind({ waiting: true }, v("unread"), ["y"]), "unread");
+    assert.equal(W.dailyKind({}, v("ok"), ["y"]), "same");
+    assert.equal(W.dailyKind({ recheck: true }, v("ok"), ["y"]), "same");
+    for (const kind of ["changed", "unread", "arrived", "stale"] as const) assert.equal(W.dailyFails(kind), true, `${kind}: 빨강이 아니다`);
+    for (const kind of ["same", "notice"] as const) assert.equal(W.dailyFails(kind), false, `${kind}: 빨강이다`);
+    for (const kind of ["same", "unread", "arrived", "stale", "notice"] as const) assert.equal(W.dailyHides(kind), false, `${kind}: 줄을 숨긴다`);
+    assert.equal(W.dailyHides("changed"), true, "구절이 없어진 줄을 숨기지 않는다");
+    // 날마다 확인 스크립트와 운영 서버가 이 판정을 쓴다(따로 정하지 않는다)
+    const script = read("scripts/facts-watch.mts"), fresh = read("lib/facts/fresh.ts");
+    assert.match(script, /const kind = dailyKind\(item, verdict, early\);/, "날마다 확인이 판정 한 곳을 쓰지 않는다");
+    assert.match(script, /process\.exit\(\(Object\.keys\(counts\) as DailyKind\[\]\)\.some\(\(kind\) => counts\[kind\] > 0 && dailyFails\(kind\)\) \? 1 : 0\);/, "끝값을 판정 한 곳에서 정하지 않는다");
+    assert.ok(!/verdict\.state ===/.test(script.slice(script.indexOf("const lines"))), "스크립트가 줄 판정을 따로 정한다");
+    assert.match(fresh, /if \(dailyHides\(kind\)\) held\.add\(item\.id\);/, "운영 서버가 숨길 줄을 따로 정한다");
+    // 기다리는 글이 있는 줄은 손님에게 '아직 정해지지 않았다'고 말하는 판이 있다(짝이 맞아야 한다)
+    for (const row of rows) if (row.waiting?.length) assert.ok(row.versions?.some((version) => version.pendingShort), `${row.id}: 기다리는 글은 있는데 '아직 정해지지 않음'을 말하는 판이 없다`);
+  });
+
+  await rule("18 다음 판 예고는 같은 비율 글을 되풀이하지 않는다 — 글로는 같은 범위인 곳은 '달라질 수 있다'고만 말한다", () => {
+    let told = 0;
+    for (const row of zoned) for (const [at, version] of row.versions!.entries()) {
+      const next = row.versions![at + 1];
+      if (!next) continue;
+      const head = `${B.koreanDate(next.from)}부터`;
+      for (const service of row.services ?? []) for (const pick of picks) {
+        const text = B.benefitLine({ service, place: pick.said, today: version.from });
+        const after = text.indexOf(head);
+        if (after < 0) continue;
+        told++;
+        const first = firstSentence(text), tail = firstSentence(text.slice(after));
+        const before = percents(first), later = percents(tail);
+        if (later.length) assert.notDeepEqual(later, before, `${pick.said}: 예고가 지금과 같은 비율(${before.join(" · ")}%)을 되풀이한다 — ${tail}`);
+        else assert.ok(next.pendingShort && tail.includes(next.pendingShort), `${pick.said}: 비율 없는 예고에 까닭이 없다 — ${tail}`);
+      }
+    }
+    assert.ok(told > 0, "예고가 붙은 곳을 하나도 보지 못했다");
+  });
+
+  await rule("19 판 번호로 고정된 주소는 혼자 두지 않는다 — '지금 시행 중인 판'을 알려 주는 주소를 함께 지켜보고, 구역 표는 바탕 시행령의 판을 지켜본다", () => {
+    const PINNED = /[?&](?:admRulSeq|lsiSeq|bylSeq)=\d+/; // 법령정보센터의 판 번호 — 새 판이 나와도 이 주소의 글은 그대로다
+    const CURRENT = /^https:\/\/www\.law\.go\.kr\/(?:행정규칙|법령|자치법규)\//; // 이름으로 여는 주소 — 늘 지금 시행 중인 판
+    const HEAD = /\[시행 \d{4}\. \d{1,2}\. \d{1,2}\.\]/;
+    let pinned = 0;
+    for (const row of rows) {
+      const watches = [...(row.watch ?? []), ...(row.versions ?? []).flatMap((version) => version.watch ?? [])];
+      for (const watch of watches) for (const url of watch.urls) {
+        if (!PINNED.test(url)) continue;
+        pinned++;
+        assert.ok(watches.some((other) => other.urls.some((link) => CURRENT.test(link)) && other.must.some((phrase) => HEAD.test(phrase))), `${row.id}: 판 번호로 고정된 주소(…${url.slice(-28)})만 지켜본다 — 새 판이 나와도 모른다`);
+      }
+    }
+    assert.ok(pinned > 0, "고정된 주소를 하나도 보지 못했다(규칙이 헛돈다)");
+    // 판을 앞날로 맞춘 미리보기 주소(efYd)는 판 번호가 아니다 — 그 판이 시행되면 현행 주소를 읽는다
+    assert.ok(!PINNED.test("https://www.law.go.kr/LSW/lsLinkProc.do?lsClsCd=L&lsNm=x&joNo=000600&mode=11&efYd=20270101"));
+    // 날짜로 고정한 주소(efYd)는 지금 주소(urls)에 섞지 않는다 — 구절은 어느 한 글에만 있어도 통과하므로, 고정한 글에 구절이 남아 있으면 지금 글이 바뀌어도 '바뀜'이 영영 뜨지 않는다.
+    //   시행 전인 글 = previewUrls + from(시행일) 짝 · 지난 판의 글 = 그 판의 날짜(from~through) 안으로 고정한 주소만(그 판의 글이라 더는 달라지지 않는다)
+    const DATED = /[?&]efYd=(\d{4})(\d{2})(\d{2})(?:&|$)/;
+    const dateOf = (url: string) => { const hit = DATED.exec(url); return hit ? `${hit[1]}-${hit[2]}-${hit[3]}` : ""; };
+    let dated = 0;
+    for (const row of rows) {
+      for (const watch of [...(row.watch ?? []), ...(row.waiting ?? [])]) {
+        for (const url of watch.urls) assert.equal(dateOf(url), "", `${row.id}: 날짜로 고정한 주소가 지금 주소(urls)에 있다 — previewUrls + from 으로(…${url.slice(-36)})`);
+        if (!watch.previewUrls?.length) { assert.ok(!watch.from, `${row.id}: 시행일(from)만 있고 미리보기 주소가 없다`); continue; }
+        dated++;
+        assert.ok(watch.from && /^\d{4}-\d{2}-\d{2}$/.test(watch.from), `${row.id}: 미리보기 주소에 시행일(from)이 없다`);
+        assert.ok(watch.urls.length > 0, `${row.id}: 시행일부터 읽을 지금 주소가 없다`);
+        for (const url of watch.previewUrls) assert.equal(dateOf(url), watch.from, `${row.id}: 미리보기 주소의 날짜가 시행일과 다르다`);
+        // 읽는 주소 — 시행 전에는 미리보기만, 시행일부터는 지금 주소만(둘을 함께 읽지 않는다)
+        const item = B.watchItems(day(watch.from!, -1)).find((entry) => entry.watch === watch);
+        assert.ok(item, `${row.id}: 다시 읽는 줄에 없다`);
+        assert.deepEqual(W.urlsFor(item!.watch, day(watch.from!, -1), item!.from), watch.previewUrls, `${row.id}: 시행 전날 미리보기 주소만 읽지 않는다`);
+        assert.deepEqual(W.urlsFor(item!.watch, watch.from!, item!.from), watch.urls, `${row.id}: 시행일에 지금 주소만 읽지 않는다`);
+      }
+      for (const version of row.versions ?? []) for (const watch of version.watch ?? []) {
+        assert.ok(!watch.from, `${row.id} ${version.id}: 판에 달린 다시 읽기의 시행일은 판의 from 이다(따로 적지 않는다)`);
+        const pins = watch.urls.map(dateOf).filter(Boolean);
+        assert.ok(pins.length === 0 || pins.length === watch.urls.length, `${row.id} ${version.id}: 고정한 주소와 지금 주소를 한 묶음에 섞었다`);
+        for (const pin of pins) { dated++; assert.ok(version.from <= pin && pin <= version.through, `${row.id} ${version.id}: 판의 날짜 밖으로 고정한 주소(${pin})`); }
+        for (const url of watch.previewUrls ?? []) { dated++; assert.equal(dateOf(url), version.from, `${row.id} ${version.id}: 미리보기 주소의 날짜가 판의 시행일과 다르다`); }
+      }
+    }
+    assert.ok(dated > 1, "날짜가 붙은 주소를 보지 못했다(규칙이 헛돈다)");
+    // 구역 표 — 본문(별표)은 주소 하나로 글이 읽히지 않아 그대로 옮긴 글을 지켜본다. 그래서 바탕 시행령의 판을 함께 본다
+    assert.ok(zones.recheck?.length, "구역 표가 바탕 시행령의 판을 지켜보지 않는다");
+    for (const watch of zones.recheck!) {
+      assert.ok(watch.urls.length > 0 && watch.urls.every((url) => host(url) === "www.law.go.kr"), "바탕 글의 판은 법령정보센터에서 읽는다");
+      assert.ok(watch.must.some((phrase) => HEAD.test(phrase)), "바탕 글의 판(시행 날짜 머리)이 구절에 없다");
+    }
+    assert.ok(zones.sources.some((source) => /lsBylInfoPLinkR\.do/.test(source.url)), "구역 표의 출처에 별표 본문이 없다");
+  });
+
+  await rule("20 기다리는 글이 먼저 공포되면 그날 안다 — 시행 전이라 지금 글에는 없어도, 앞으로 시행될 판에 기다리던 구절이 나오면 날마다 확인이 빨강(줄은 숨기지 않는다)", async () => {
+    const today = "2026-12-22", ahead = "20281222";
+    const waiting = B.watchItems(today).filter((entry) => entry.waiting);
+    assert.ok(waiting.length > 0, "기다리는 글이 하나도 없다");
+    /** 앞날 판의 글 = 지금 글 그대로(바뀐 것 없음) */
+    const withFuture = () => {
+      const pages = officialPages(today) as Map<string, string | null>;
+      for (const [url, text] of [...pages]) { const future = W.aheadUrl(url, ahead); if (future) pages.set(future, text); }
+      return pages;
+    };
+    for (const entry of await F.checkFacts(today, fakeReader(withFuture()).read, { ahead })) {
+      assert.deepEqual(entry.early, [], `${entry.item.label}: 앞날 판이 그대로인데 먼저 나온 구절이 있다`);
+      assert.deepEqual(entry.ahead, [], `${entry.item.label}: 앞날 판이 그대로인데 없어지는 구절이 있다`);
+    }
+    for (const item of waiting) {
+      assert.ok(item.watch.absent?.length, `${item.label}: 기다리는 구절이 없다`);
+      const later = W.urlsFor(item.watch, today, item.from).map((url) => W.aheadUrl(url, ahead));
+      assert.ok(later.every(Boolean), `${item.label}: 앞날 판을 읽을 수 없는 주소다(법령정보센터 조문 주소가 아니다)`);
+      // 지금 글 = 표 그대로 · 앞날 판 = 거기에 기다리던 구절이 더해짐(공포는 됐고 아직 시행 전)
+      const pages = withFuture();
+      for (const url of later) pages.set(url!, `${pages.get(url!) ?? ""}<p>${item.watch.absent!.join(" ")}</p>`);
+      const checked = await F.checkFacts(today, fakeReader(pages).read, { ahead });
+      const hit = checked.find((entry) => sameItem(entry.item, item))!;
+      assert.equal(hit.verdict.state, "ok", `${item.label}: 지금 글에는 아직 없다`);
+      assert.deepEqual(hit.early, item.watch.absent, `${item.label}: 앞날 판에 기다리던 구절이 나왔는데 모른다`);
+      const kind = W.dailyKind(hit.item, hit.verdict, hit.early);
+      assert.equal(kind, "arrived", `${item.label}: 먼저 공포된 글이 '나옴'이 아니다`);
+      assert.equal(W.dailyFails(kind), true, "먼저 공포된 글이 빨강이 아니다");
+      assert.equal(F.heldFrom(checked).size, 0, `${item.label}: 먼저 공포됐다고 줄을 숨겼다`);
+      for (const other of checked) if (!other.item.waiting) assert.deepEqual(other.early, [], `${other.item.label}: 기다리는 글이 아닌데 먼저 나온 구절이 있다`);
+    }
+    // 운영 서버(앞날 판을 읽지 않는다)는 그대로 — 먼저 나온 구절을 세지 않는다
+    for (const entry of await F.checkFacts(today, fakeReader(officialPages(today)).read)) assert.deepEqual(entry.early, []);
+  });
+
+  await rule("21 아직 정해지지 않은 판 — 그 판이 시행되는 동안에는 값이 한 가지인 곳에서도 손님 글이 '확정 전'이라고 말하고, 배경 자료에도 무엇이 정해지지 않았는지가 있다", () => {
+    let seen = 0;
+    for (const row of zoned) for (const version of row.versions!) {
+      if (!version.pendingShort) { assert.ok(!version.lineNote && !version.pending, `${row.id} ${version.id}: 다 정해진 판인데 '확정 전' 말이 있다`); continue; }
+      assert.ok(version.lineNote && version.pending, `${row.id} ${version.id}: 아직 정해지지 않은 판인데 손님 글에 붙일 말(lineNote) · 배경 자료의 말(pending)이 없다`);
+      assert.ok(!version.lineNote!.includes(version.pendingShort) && !row.line.includes(version.lineNote!), `${row.id} ${version.id}: lineNote 는 줄 틀 · 짧은 말과 다른 문장이어야 한다`);
+      for (const service of row.services ?? []) for (const pick of picks) {
+        const on = B.benefitFor({ service, place: pick.said, today: version.from }), before = B.benefitFor({ service, place: pick.said, today: day(version.from, -1) });
+        if (on?.id === row.id) { assert.ok(on.text.includes(version.lineNote!), `${row.id} ${pick.said} ${version.from}: 아직 정해지지 않은 판인데 '확정 전' 말이 없다 — 「${on.text.slice(0, 80)}…」`); seen++; }
+        if (before?.id === row.id) assert.ok(!before.text.includes(version.lineNote!), `${row.id} ${pick.said}: 앞 판의 날에 다음 판의 '확정 전' 말이 붙는다`);
+      }
+      // 배경 자료 — 그 줄의 덩어리에 긴 말(pending)이 그대로 있다
+      const block = B.benefitState(row.match[0]!.join(" "), [], version.from).split("\n").find((line) => line.startsWith(`- 혜택: ${row.name} /`));
+      assert.ok(block?.includes(version.pending!), `${row.id} ${version.id}: 배경 자료에 무엇이 정해지지 않았는지가 없다`);
+    }
+    assert.ok(seen > 0, "아직 정해지지 않은 판의 글을 한 번도 보지 못했다(규칙이 헛돈다)");
   });
 
   console.log(failed ? `\n${failed}개 규칙이 깨졌어요` : "\n모든 규칙 통과");

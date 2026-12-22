@@ -1,5 +1,5 @@
 {
-  "about": "사업장 주소가 수도권의 어느 구역인가 — 세금 감면 · 등기세가 주소에 따라 달라지는 법의 구역 표 한 곳. 공식 글을 직접 읽고 적었다(checked 날짜 · sources 는 실제로 읽은 주소). 이름은 지역 나무(data/providers/region-tree.json)의 이름 그대로 — 나무가 2026-07 인천 행정구역 개편(제물포구 · 영종구 · 검단구) 전 이름을 쓰므로 여기도 그 이름으로 적었다(옛 중구 = 영종 포함, 옛 서구 = 검단 포함). crowded: 수도권과밀억제권역(수도권정비계획법 시행령 별표 1) — \"*\" 는 시도 전체 · mixed: 한 시 · 구 안에서 동네에 따라 과밀억제권역 안팎이 갈리는 곳 — part 는 따로 구는 곳의 이름(손님에게 그대로 보인다), is 는 그 곳의 구역(crowded = 그 곳만 과밀억제권역 · metro = 그 곳만 과밀억제권역 밖). 나머지는 반대 구역 · decline: 수도권의 인구감소지역(행정안전부 지정 92개소 가운데 수도권 5곳). 수도권(metro)인데 어디에도 없는 시 · 군 · 구는 '수도권(과밀억제권역 · 인구감소지역 밖)'이다. 읽는 곳: lib/facts/benefits.ts zoneOf · 규칙 시험: scripts/rule-benefit-attach.test.ts 2 · 날마다 다시 읽기: scripts/facts-watch.mts",
+  "about": "사업장 주소가 수도권의 어느 구역인가 — 세금 감면 · 등기세가 주소에 따라 달라지는 법의 구역 표 한 곳. 공식 글을 직접 읽고 적었다(checked 날짜 · sources 는 실제로 읽은 주소). 이름은 지역 나무(data/providers/region-tree.json)의 이름 그대로 — 나무가 2026-07 인천 행정구역 개편(제물포구 · 영종구 · 검단구) 전 이름을 쓰므로 여기도 그 이름으로 적었다(옛 중구 = 영종 포함, 옛 서구 = 검단 포함). crowded: 수도권과밀억제권역(수도권정비계획법 시행령 별표 1) — \"*\" 는 시도 전체 · mixed: 한 시 · 구 안에서 동네에 따라 과밀억제권역 안팎이 갈리는 곳 — part 는 따로 구는 곳의 이름(손님에게 그대로 보인다), is 는 그 곳의 구역(crowded = 그 곳만 과밀억제권역 · metro = 그 곳만 과밀억제권역 밖). 나머지는 반대 구역 · decline: 수도권의 인구감소지역(행정안전부 지정 92개소 가운데 수도권 5곳). 수도권(metro)인데 어디에도 없는 시 · 군 · 구는 '수도권(과밀억제권역 · 인구감소지역 밖)'이다. 별표 1 본문은 2026-12-22 법령정보센터 문서 보기로 직접 읽어 견줬다(<개정 2017. 6. 20.> — 인천은 옛 구 이름 그대로다). 별표는 주소 하나로 글이 읽히지 않아, 날마다 확인은 별표를 그대로 옮긴 생활법령 글(watch — 구절이 없어지면 숨김)과 시행령의 판(recheck — 시행령이 바뀌면 숨기지는 않고 빨강: 별표 1 을 다시 읽어 견주고 구절을 고친다)을 본다. 읽는 곳: lib/facts/benefits.ts zoneOf · 규칙 시험: scripts/rule-benefit-attach.test.ts 2 · 날마다 다시 읽기: scripts/facts-watch.mts",
   "id": "place-zones",
   "checked": "2026-12-22",
   "metro": [
@@ -82,6 +82,10 @@
   "law": "수도권정비계획법 시행령 별표 1 · 지방자치분권 및 균형성장에 관한 특별법 제2조(인구감소지역)",
   "sources": [
     {
+      "name": "국가법령정보센터 수도권정비계획법 시행령 별표 1",
+      "url": "https://www.law.go.kr/LSW/lsBylInfoPLinkR.do?lsNm=수도권정비계획법%20시행령&bylNo=0001&bylBrNo=00&bylCls=BE&bylEfYd=&bylEfYdYn=Y"
+    },
+    {
       "name": "법제처 찾기쉬운 생활법령정보(과밀억제권역 범위)",
       "url": "https://www.easylaw.go.kr/CSA/template/hwp/csm/629/5-2-2-10/parsed/content.view.html"
     },
@@ -92,6 +96,17 @@
     {
       "name": "인천경제자유구역청 개발개요",
       "url": "https://www.ifez.go.kr/investment/content/view.do?sn=35"
+    }
+  ],
+  "recheck": [
+    {
+      "urls": [
+        "https://www.law.go.kr/LSW/lsLinkProc.do?lsClsCd=L&lsNm=수도권정비계획법%20시행령&joNo=000900&mode=11"
+      ],
+      "must": [
+        "수도권정비계획법 시행령 [시행 2026. 12. 3.] [대통령령 제36878호, 2026. 12. 1., 타법개정]",
+        "과밀억제권역, 성장관리권역 및 자연보전권역의 범위는 별표 1과 같다"
+      ]
     }
   ],
   "watch": [

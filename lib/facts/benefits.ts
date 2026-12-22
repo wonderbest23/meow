@@ -1,7 +1,7 @@
 import raw from "../../data/facts/benefits.json";
 import { placeLabel, placeOf, type Place } from "../providers/place";
 import type { Watch } from "./watch";
-import { BASE_ZONES, PLACE_ZONES_ID, ZONE_WATCH, basesOf, otherOf, percent, uniq, zoneName, zoneOf, zoneSplit, zoneTag, type BaseZone, type RegionBenefit, type Zone } from "./zones";
+import { BASE_ZONES, PLACE_ZONES_ID, ZONE_RECHECK, ZONE_WATCH, basesOf, otherOf, percent, uniq, zoneName, zoneOf, zoneSplit, zoneTag, type BaseZone, type RegionBenefit, type Zone } from "./zones";
 
 export { PLACE_ZONES_ID, zoneName, zoneOf, zoneSplit, zoneTag } from "./zones";
 export type { BaseZone, RegionBenefit, Zone } from "./zones";
@@ -13,7 +13,7 @@ export type { BaseZone, RegionBenefit, Zone } from "./zones";
  *   붙는 곳 셋(틀 하나):
  *     ① 가격 답 끝(서비스마다 한 단락 — benefitFor · lib/providers/tools.ts showPriceRows)                         자동으로 붙임
  *     ② 지역 고르기 카드의 한 줄 · 창의 줄 꼬리표(사업장 주소를 고르는 서비스 — regionBenefit · components/talk-region-card.tsx)  보고 고름
- *     ③ 대화 배경 자료(물은 말과 맞는 줄 — benefitState · app/api/talk/route.ts)                                   물으면 그 숫자 그대로 답함
+ *     ③ 대화 배경 자료(물은 말과 맞는 줄 — benefitState · app/api/talk/route.ts)                                   AI 가 이 자료로 답을 쓴다(숫자 · 조건을 그대로 쓰라는 지침 — 지키는지는 실제 AI 시험으로만 본다)
  *        넓게 물으면('세금 아끼는 방법' — 표의 topics) 그 묶음의 줄을 모두 한 줄씩 싣는다(자세한 것은 그 줄을 물을 때) — 맞는 줄을 수 제한으로 말없이 버리지 않는다
  *   값은 사람이 공식 글을 직접 읽고 적은 것만. 코드는 고르고(서비스 · 물은 말) 판정한다(주소 → 구역 · 오늘 → 판) — 새 숫자를 짓지 않는다('지침 = 자료 표' · lib/facts/tax-basics.ts 와 같은 틀).
  *   지역 — 주소가 수도권의 어느 구역인지는 구역 표로 코드가 판정한다(lib/facts/zones.ts). 한 시 · 구 안에서 동네마다 갈리는 곳은 '어디 안은 얼마, 그 밖은 얼마'로,
@@ -26,7 +26,7 @@ export type { BaseZone, RegionBenefit, Zone } from "./zones";
  */
 /** main: 조건을 채웠을 때의 비율(%) · rest: 못 채웠을 때 — 값이 여럿이면 아직 한 값으로 정해지지 않은 것(시행령 대기) */
 export type Rates = { main: number[]; rest: number[] };
-export type BenefitVersion = { id: string; /** 이 판이 적용되는 창업일 */ from: string; through: string; values: Record<BaseZone, Rates>; /** 값이 여럿인 까닭 — 줄에 붙는 짧은 말 · 배경 자료의 긴 말 */ pendingShort?: string; pending?: string; detail: string[]; watch?: Watch[] };
+export type BenefitVersion = { id: string; /** 이 판이 적용되는 창업일 */ from: string; through: string; values: Record<BaseZone, Rates>; /** 값이 여럿인 까닭 — 줄에 붙는 짧은 말 · 배경 자료의 긴 말 */ pendingShort?: string; pending?: string; /** 아직 정해지지 않은 판이 시행되는 동안 줄 끝에 붙는 문장 — 값이 한 가지인 곳에서도 '확정 전'을 말한다(규칙 시험 21) */ lineNote?: string; detail: string[]; watch?: Watch[] };
 export type BenefitSource = { name: string; url: string };
 export type BenefitRow = {
   id: string; name: string;
@@ -34,7 +34,9 @@ export type BenefitRow = {
   /** 물은 말과 맞추는 낱말 묶음 — 한 묶음의 낱말이 모두 손님 말에 있으면 맞다(띄어쓰기 무시) */ match: string[][];
   /** 넓은 물음의 묶음(표의 topics 이름) — 그 묶음의 말로 물으면 이 줄이 한 줄로 실린다 */ topics?: string[];
   /** 손님에게 보이는 한 줄. 지역 줄은 {place} · {main} · {note} 자리를 코드가 채운다 */ line: string;
-  /** 다음 판에서 값이 달라질 때 덧붙는 문장({from} · {main} · {note}) */ nextChanged?: string; /** 시도 전체일 때 비율 앞에 붙는 말 */ spanNote?: string;
+  /** 다음 판에서 값이 달라질 때 덧붙는 문장({from} · {main} · {note}) */ nextChanged?: string; /** 속 값은 달라지는데 글로는 같은 범위일 때(시도 전체) 덧붙는 문장({from} · {note}) — 같은 범위를 두 번 말하지 않는다 */ nextSpan?: string; /** 시도 전체일 때 비율 앞에 붙는 말 */ spanNote?: string;
+  /** 빼면 더 약속하게 되는 조건 — 가격 답에 붙는 글(line)에는 조건마다 say 의 낱말 하나가 꼭 있고, 자리가 좁은 글(sheet)은 다 말하거나 '조건이 맞으면'이라고만 말한다(규칙 시험 14) */ core?: Array<{ why: string; say: string[]; /** AI 에게 주는 배경 자료에서 같은 조건을 말하는 구절(손님 글과 낱말이 다를 때) */ bg?: string[]; /** 값에 걸린 조건 — below100: 100%가 아닌 비율이 나오는 글에만 붙는다(문장은 below100 칸) */ when?: "below100"; /** 자리가 좁은 글에서 깎이는 몫을 단정하지 않는 말('까지' · '감면율') */ narrow?: string[] }>;
+  /** 100%가 아닌 비율이 글에 나올 때 줄 끝에 붙는 문장(최저한세 — 조세특례제한법 제132조). 100%뿐인 글에는 붙지 않는다 */ below100?: string;
   /** 비율이 걸린 조건(배경 자료) · 그 지역의 값 한 줄(배경 자료) */ condition?: string; stateLine?: string;
   /** 지역 고르기 — 창 맨 위 한 줄 · 카드의 한 줄({groups}) · 가장 많은 값의 시도 묶음을 부르는 말 */ sheet?: { legend: string; summary: string; others: string };
   /** 줄 뒤에 붙는 주의 — kinds 가 있으면 손님이 그 종류를 물었거나 종류를 말하지 않았을 때만 */ cautions?: Array<{ text: string; kinds?: string[] }>;
@@ -87,6 +89,8 @@ function ratesText(row: BenefitRow, version: BenefitVersion, place: Place, key: 
   const rates = ratesFor(version, zone, place.sido)[key];
   return zone === "span" ? `${row.spanNote ?? ""} ${key === "main" ? percent(rates, "tag") : say(rates)}`.trim() : say(rates);
 }
+/** 100%가 아닌 비율(0 빼고)이 있는가 — 이런 값이 글에 나오면 최저한세 문장이 함께 간다 */
+const below100 = (rates: readonly number[]) => rates.some((rate) => rate > 0 && rate < 100);
 /** 아직 한 값으로 정해지지 않은 곳이면 그 까닭 한마디(괄호) */
 const openNote = (version: BenefitVersion, bases: readonly BaseZone[]) => (version.pendingShort && bases.some((base) => version.values[base].main.length > 1) ? `(${version.pendingShort})` : "");
 
@@ -95,16 +99,24 @@ function zoneLine(row: BenefitRow, place: Place, today: string): string {
   const version = versionOn(row, today), zone = zoneOf(place);
   if (!version || !zone) return "";
   const bases = basesOf(zone, place.sido);
-  const first = row.line.replace("{place}", placeLabel(place)).replace("{main}", ratesText(row, version, place, "main")).replace("{note}", openNote(version, bases));
+  const said = row.line.replace("{place}", placeLabel(place)).replace("{main}", ratesText(row, version, place, "main")).replace("{note}", openNote(version, bases));
+  const first = version.lineNote ? `${said} ${version.lineNote}` : said;
+  const shown = bases.flatMap((base) => version.values[base].main);
+  // 값에 걸린 문장(최저한세) — 이 글에 나온 비율 가운데 100%가 아닌 것이 있을 때만, 맨 끝에
+  const close = (text: string, rates: readonly number[]) => (row.below100 && below100(rates) ? `${text} ${row.below100}` : text);
   const next = versionAfter(row, today);
   // 다음 판에서도 값이 같으면 덧붙이지 않는다(같은 값을 두 번 말하지 않는다 — 두 판의 사실은 배경 자료가 싣는다)
   const moves = (base: BaseZone) => Boolean(next) && version.values[base].main.join() !== next!.values[base].main.join();
-  if (!next || !row.nextChanged || !bases.some(moves)) return first;
+  if (!next || !row.nextChanged || !bases.some(moves)) return close(first, shown);
   // 동네마다 갈리는 곳 — 달라지는 쪽만 말한다(긴 동 이름 목록을 두 번 읽히지 않는다)
   const split = zone === "mixed" ? zoneSplit(place) : null;
   const sides = split ? [{ base: split.is, label: `${split.part} 안은` }, { base: otherOf(split.is), label: "그 밖은" }].filter((side) => moves(side.base)) : [];
   const main = split && sides.length === 1 ? `${sides[0]!.label} ${percent(next.values[sides[0]!.base].main, "line")}` : ratesText(row, next, place, "main");
-  return `${first} ${row.nextChanged.replace("{from}", koreanDate(next.from)).replace("{main}", main).replace("{note}", openNote(next, split && sides.length === 1 ? [sides[0]!.base] : bases))}`;
+  const note = openNote(next, split && sides.length === 1 ? [sides[0]!.base] : bases);
+  // 속 값은 달라지는데 글로는 지금과 같은 범위(시도 전체 '시 · 군 · 구에 따라 50~100%')면 같은 범위를 되풀이하지 않고 '달라질 수 있다'고만 말한다
+  if (row.nextSpan && main === ratesText(row, version, place, "main")) return close(`${first} ${row.nextSpan.replace("{from}", koreanDate(next.from)).replace("{note}", note)}`, shown);
+  const later = split && sides.length === 1 ? next.values[sides[0]!.base].main : bases.flatMap((base) => next.values[base].main);
+  return close(`${first} ${row.nextChanged.replace("{from}", koreanDate(next.from)).replace("{main}", main).replace("{note}", note)}`, [...shown, ...later]);
 }
 
 /* ───────── ① 가격 답 끝 ───────── */
@@ -225,22 +237,23 @@ export function benefitState(text: unknown, said: readonly string[], today: stri
     const one = !zoned(row) ? row.line
       : !version || !zonesOn ? "창업한 곳과 조건에 따라 달라진다"
       : place && zone ? zoneLine(row, place, today)
-      : `창업한 곳에 따라 다르다. ${row.condition ? `조건(${row.condition})을 채울 때 — ` : ""}${mains(version)}${later}`;
+      : `창업한 곳에 따라 다르다. ${row.condition ? `조건(${row.condition})을 채울 때 — ` : ""}${mains(version)}${later}${row.below100 && below100([version, ...(later && next ? [next] : [])].flatMap((each) => BASE_ZONES.flatMap((base) => each.values[base].main))) ? ` ${row.below100}` : ""}`;
     return `- 혜택(한 줄): ${row.name} — ${one} / 출처: ${row.sources[0]?.name ?? ""} / 확인: ${row.checked}`;
   });
   return [BENEFIT_HEAD, BENEFIT_RULE, ...(here ? [here] : []), ...lines, ...shorts].join("\n");
 }
 
 /* ───────── 다시 읽기 목록 ───────── */
-export type WatchItem = { id: string; label: string; watch: Watch; /** 이 판이 시행되는 날(그 전에는 미리보기 주소로 읽는다) */ from?: string; /** 기다리는 글(나오면 알림만) */ waiting?: boolean };
+export type WatchItem = { id: string; label: string; watch: Watch; /** 이 판이 시행되는 날(그 전에는 미리보기 주소로 읽는다) */ from?: string; /** 기다리는 글 — 줄을 숨기지 않는다(나오면 날마다 확인이 빨강) */ waiting?: boolean; /** 바탕 글의 판 — 줄을 숨기지 않는다(바뀌면 날마다 확인이 빨강 · 본문을 다시 읽어 견준다) */ recheck?: boolean };
 /** 오늘 견줄 것 — 구역 표 + 줄마다(끝난 줄은 뺀다 · 판은 모두 — 지난 판은 그 날짜로 고정한 주소를 읽는다) */
 export function watchItems(today: string): WatchItem[] {
   const items: WatchItem[] = ZONE_WATCH.map((watch) => ({ id: PLACE_ZONES_ID, label: "수도권 구역 표", watch }));
+  for (const watch of ZONE_RECHECK) items.push({ id: PLACE_ZONES_ID, label: "수도권 구역 표 — 바탕 시행령의 판", watch, recheck: true });
   for (const row of BENEFITS) {
     if (row.versions?.length ? today > row.versions.at(-1)!.through : Boolean(row.through && today > row.through)) continue;
-    for (const watch of row.watch ?? []) items.push({ id: row.id, label: row.name, watch });
+    for (const watch of row.watch ?? []) items.push({ id: row.id, label: row.name, watch, from: watch.from });
     for (const version of row.versions ?? []) for (const watch of version.watch ?? []) items.push({ id: row.id, label: `${row.name} — ${version.id}년 창업 판`, watch, from: version.from });
-    for (const watch of row.waiting ?? []) items.push({ id: row.id, label: `${row.name} — 기다리는 글`, watch, waiting: true });
+    for (const watch of row.waiting ?? []) items.push({ id: row.id, label: `${row.name} — 기다리는 글`, watch, from: watch.from, waiting: true });
   }
   return items;
 }

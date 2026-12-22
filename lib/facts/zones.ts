@@ -14,12 +14,14 @@ export type Zone = "crowded" | "metro" | "decline" | "outside" | "mixed" | "span
 export type BaseZone = "crowded" | "metro" | "decline" | "outside";
 export const BASE_ZONES: readonly BaseZone[] = ["crowded", "metro", "decline", "outside"];
 export type Split = { /** 따로 구는 곳의 이름 */ part: string; /** 그 곳의 구역 — 나머지는 반대 */ is: "crowded" | "metro" };
-type ZoneTable = { id: string; checked: string; metro: string[]; crowded: Record<string, "*" | string[]>; mixed: Record<string, Record<string, Split>>; decline: Record<string, string[]>; names: Record<Zone, string>; sources: Array<{ name: string; url: string }>; watch: Watch[] };
+type ZoneTable = { id: string; checked: string; metro: string[]; crowded: Record<string, "*" | string[]>; mixed: Record<string, Record<string, Split>>; decline: Record<string, string[]>; names: Record<Zone, string>; sources: Array<{ name: string; url: string }>; watch: Watch[]; recheck?: Watch[] };
 
 const ZONES = zonesRaw as unknown as ZoneTable;
 /** 구역 표의 이름 — 이 표가 숨겨지면(held) 지역으로 판정하는 줄은 모두 보이지 않는다 */
 export const PLACE_ZONES_ID = ZONES.id;
 export const ZONE_WATCH: readonly Watch[] = ZONES.watch;
+/** 바탕 글(시행령)의 판 — 바뀌면 숨기지는 않고 날마다 확인이 빨강이 된다(별표 1 을 다시 읽어 견준다) */
+export const ZONE_RECHECK: readonly Watch[] = ZONES.recheck ?? [];
 export const ZONE_SOURCES: ReadonlyArray<{ name: string; url: string }> = ZONES.sources;
 
 /** 주소 → 구역. 지역을 모르면 null */

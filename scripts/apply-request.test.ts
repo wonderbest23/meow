@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CATALOGS } from "../lib/i18n";
 import { ko } from "../lib/i18n/messages/ko";
-import { APPLY_DAILY_DEFAULT, applyDaily, applyRequestEnabled } from "../lib/apply/config";
+import { APPLY_CONTACT_DAYS, APPLY_DAILY_DEFAULT, applyDaily, applyRequestEnabled } from "../lib/apply/config";
 import { APPLY_BANNED_WORDS, APPLY_FAILURE_LINES, APPLY_SAY, APPLY_SMS_TEXT, APPLY_TITLE, applyMail } from "../lib/apply/copy";
 import { applyHistory, cleanApplyCard } from "../lib/apply/card";
 import { APPLY_NEXT, APPLY_STATES, checkApply, cleanPhone, isCardId, privateValue } from "../lib/apply/domain";
@@ -54,7 +54,8 @@ const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, 
  * 동의 글 잠금 — 동의 글(다섯 언어의 apply.consent.* · apply.to.*)의 지문을 동의 글 버전(APPLY_CONSENT_VERSION)마다 적어 둔다.
  * 동의 글을 한 글자라도 바꾸면 버전을 올리고 여기에 새 줄을 더한다(옛 줄은 그대로 — 그 버전으로 동의한 신청 줄이 남아 있다). 화면만 고치는 PR 은 이 표를 건드리지 않는다.
  */
-const CONSENT_TEXT_LOCK: Record<string, string> = { "2026-12-09": "ab87b2586ac6e497bd91fdf4db6cc0b5b8494216416cc1ca7b3a7138df42ec52" };
+// 2026-12-22 — 접힌 동의 줄에 적는 동의마다의 짧은 이름(apply.consent.short.*)을 더했다(사장님: 한 번에 모두 동의 · 동의가 너무 많은 자리를 차지한다). 동의 줄 · 자세한 글은 그대로
+const CONSENT_TEXT_LOCK: Record<string, string> = { "2026-12-09": "ab87b2586ac6e497bd91fdf4db6cc0b5b8494216416cc1ca7b3a7138df42ec52", "2026-12-22": "d7579c0bb880f948e3e9d51e818403adebd2ee7e412e67759ac04a8004a3ee66" };
 const consentTextPrint = () => createHash("sha256").update(Object.entries(CATALOGS).flatMap(([locale, catalog]) => Object.entries(catalog as Record<string, string>).filter(([key]) => /^apply\.(consent|to)\./.test(key)).map(([key, value]) => `${locale}\t${key}\t${value}`)).sort().join("\n")).digest("hex");
 
 function world(options: { daily?: number; clock?: { now: Date } } = {}) {
@@ -168,7 +169,7 @@ async function main() {
     assert.deepEqual([...APPLY_CONSENTS], ["privacy", "provide"]);
     // 동의 글 · 버전 — 글을 바꾸면 버전을 올리고 잠금 표에 새 줄(이 PR 처럼 화면만 고칠 때는 지문이 그대로다)
     assert.equal(CONSENT_TEXT_LOCK[APPLY_CONSENT_VERSION], consentTextPrint(), `동의 글(apply.consent.* · apply.to.*)이 버전 ${APPLY_CONSENT_VERSION} 의 글과 달라요 — 글을 바꿨으면 버전을 올리고 잠금 표에 더한다`);
-    assert.equal(APPLY_CONSENT_VERSION, "2026-12-09");
+    assert.equal(APPLY_CONSENT_VERSION, "2026-12-22");
     /*
      * 화면 — 체크 상자는 둘:
      *   ㉠ 표(APPLY_CONSENTS)를 돌며 동의마다 하나 — 제 값(agree[name])만 바꾼다(따로 체크 · 따로 해제)
@@ -179,13 +180,34 @@ async function main() {
     assert.equal((sheet.match(/type="checkbox"/g) ?? []).length, 2, "체크 상자는 동의마다 하나(표를 돌며) + '모두 동의' 하나");
     assert.match(sheet, /APPLY_CONSENTS\.map\(\(name\) => [\s\S]{0,300}?<input type="checkbox" checked=\{agree\[name\]\} onChange=\{\(event\) => \{ setAgree\(\(current\) => \(\{ \.\.\.current, \[name\]: event\.target\.checked \}\)\);[^}]*\}\} data-apply-consent=\{name\} \/>/, "동의마다 체크 상자 — 제 값만 바꾼다");
     assert.match(sheet, /const all = APPLY_CONSENTS\.every\(\(name\) => agree\[name\]\);/, "'모두 동의' 모양 = 표의 동의가 모두 체크됨");
-    assert.match(sheet, /<input type="checkbox" checked=\{all\} onChange=\{\(event\) => agreeAll\(event\.target\.checked\)\} data-apply-consent-all="" \/>/, "'모두 동의' 체크 상자");
+    assert.match(sheet, /<input ref=\{agreeBox\} type="checkbox" checked=\{all\} onChange=\{\(event\) => agreeAll\(event\.target\.checked\)\} aria-invalid=\{noAgree \? true : undefined\} aria-describedby=\{noAgree \? agreeBad : undefined\} data-apply-consent-all="" \/>/, "'모두 동의' 체크 상자");
     assert.match(sheet, /const agreeAll = \(on: boolean\) => \{ setAgree\(Object\.fromEntries\(APPLY_CONSENTS\.map\(\(name\) => \[name, on\]\)\) as Record<ApplyConsent, boolean>\);/, "'모두 동의'는 표의 동의를 모두 같은 값으로");
     assert.equal((sheet.match(/setAgree\(/g) ?? []).length, 2, "동의 값을 바꾸는 곳은 둘뿐(동의마다 · 모두)");
     assert.equal((sheet.match(/useState<Record<ApplyConsent, boolean>>/g) ?? []).length, 1, "동의 상태는 하나(동의마다의 값) — '모두'의 상태는 따로 없다");
     assert.match(sheet, /consents: agree \}\)/, "서버로는 동의마다의 값 그대로");
-    // 동의마다 자세한 글([보기]로 펼침)은 그 동의 줄에 — 글은 그대로(개인정보 · 사무실 제공 · 세무사 제공)
-    assert.match(sheet, /data-apply-consent-detail=\{name\}>\{tr\(name === "privacy" \? "apply\.consent\.privacyDetail" : card\.apply === "tax" \? "apply\.consent\.provideTax" : "apply\.consent\.provideOffice"\)\}/);
+    /*
+     * 접힌 채로는 한 줄(2026-12-22 사장님: 한 번에 모두 동의하게 해야 하는데 동의가 너무 많은 자리를 차지한다 — 화면에서 재는 것은 scripts/ui-rules.d/apply-sheet-simple.mjs ④ ⑤ ⑩):
+     *   [모두 동의] 줄에 '무엇에 동의하는지'가 옅은 한 줄로 — 표의 동의마다 짧은 이름(동의 글 잠금 안의 apply.consent.short.*)
+     *   [보기]는 하나 — 그 안에 동의마다의 체크 줄과 자세한 글. 짧은 이름 표는 동의 · 신청 갈래마다 다 있어야 타입이 맞는다
+     */
+    assert.equal((sheet.match(/data-apply-consent-view/g) ?? []).length, 1, "[보기]는 하나(동의 묶음에)");
+    // [보기]는 이 시트의 다른 펼침 줄([바꾸기] · [더 적어 두기])과 같은 꼴 — <details> · <summary>, 그림은 상태 하나를 따른다. 손으로 지은 <button> 이 아니다(scripts/talk-card-parts.test.ts 6)
+    assert.match(sheet, /<details className=\{own\.fold\} open=\{view\}>\s*<summary className=\{own\.view\} aria-expanded=\{view\} onClick=\{flip\(setView\)\} data-apply-consent-view="">/, "[보기]는 펼침 상태를 알리는 펼침 줄");
+    assert.match(sheet, /<div className=\{own\.each\}>\s*\{APPLY_CONSENTS\.map\(\(name\) => /, "동의마다의 체크 줄은 [보기] 안에");
+    assert.match(sheet, /const CONSENT_SHORT: Record<ApplyConsent, Record<ApplyKind, MessageKey>> = \{/, "짧은 이름 표 — 동의 × 신청 갈래");
+    assert.match(sheet, /const consentNames = APPLY_CONSENTS\.map\(\(name\) => tr\(CONSENT_SHORT\[name\]\[card\.apply\]\)\)\.join\(tr\("apply\.consent\.short\.join"\)\);/, "접힌 줄의 한 줄 = 표의 동의마다 짧은 이름");
+    assert.match(sheet, /<span className=\{own\.allText\}><span className=\{own\.name\}><strong>\{tr\("apply\.sheet\.agreeAll"\)\}<\/strong>[^\n]*<\/span><span className=\{own\.allNames\} data-apply-consent-names="">\{consentNames\}<\/span><\/span>/, "[모두 동의] 줄에 무엇에 동의하는지가 함께 있다");
+    const shortKeys = [...new Set([...sheet.matchAll(/"(apply\.consent\.short\.[A-Za-z]+)"/g)].map((hit) => hit[1]!))];
+    assert.ok(shortKeys.length >= APPLY_CONSENTS.length + 1, "짧은 이름 열쇠가 동의 수보다 적다");
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      const table = catalog as Record<string, string>;
+      for (const key of shortKeys) assert.ok(table[key], `${locale}: ${key}`);
+      assert.deepEqual(Object.keys(table).filter((key) => key.startsWith("apply.consent.short.")).sort(), [...shortKeys].sort(), `${locale}: 안 쓰는 짧은 이름 열쇠가 있거나 빠졌다`);
+    }
+    // 서버 쪽 동의 안내 한 줄(대화 길 — lib/apply/copy.ts)은 '몇 개'를 세지 않는다(접힌 화면에 보이는 체크는 [모두 동의] 하나). 시트에는 그 한 줄이 없다 — 동의 줄의 꼬리표가 말한다(규칙 14)
+    assert.ok(!/두 개|both/.test(read("lib/apply/copy.ts")), "동의 안내가 체크 수를 센다");
+    // 동의마다 자세한 글은 그 동의 줄 아래에([보기]를 펴면 함께 보인다) — 글은 그대로(개인정보 · 사무실 제공 · 세무사 제공)
+    assert.match(sheet, /data-apply-consent-detail=\{name\}>\{sentences\(tr\(name === "privacy" \? "apply\.consent\.privacyDetail" : card\.apply === "tax" \? "apply\.consent\.provideTax" : "apply\.consent\.provideOffice"\)\)\.map\(/);
     assert.match(sheet, /name === "provide" \? tr\("apply\.consent\.provide", \{ to: tr\(`apply\.to\.\$\{card\.apply\}`\) \}\) : tr\(`apply\.consent\.\$\{name\}`\)/, "동의 줄의 글도 그대로");
   });
 
@@ -498,19 +520,107 @@ async function main() {
     // ㉣ 접힌 묶음 안 칸에 잘못이 있으면 그 묶음을 저절로 펼친다(화면 검증 · 서버 답 둘 다 같은 길)
     assert.match(sheet, /if \(groups\.known\.some\(\(field\) => bad\[field\.id\]\)\) setEdit\(true\);/);
     assert.match(sheet, /if \(groups\.more\.some\(\(field\) => bad\[field\.id\]\)\) setMore\(true\);/);
-    assert.match(sheet, /setErrors\(checked\.fields\); setWhy\(tr\("apply\.err\.fields"\)\); reveal\(checked\.fields\);/, "화면 검증에서 걸린 칸을 펼친다");
-    assert.match(sheet, /if \(reply\.error\?\.fields\) \{ setErrors\(reply\.error\.fields\); reveal\(reply\.error\.fields\); \}/, "서버 답에서 걸린 칸을 펼친다");
+    assert.match(sheet, /if \(checked\.code === "fields"\) \{ setErrors\(checked\.fields\); reveal\(checked\.fields\); \}/, "화면 검증에서 걸린 칸을 펼친다");
+    assert.match(sheet, /const code = reply\.error\?\.code, wrong = reply\.error\?\.fields;\s*if \(wrong\) \{ setErrors\(wrong\); reveal\(wrong\); \}/, "서버 답에서 걸린 칸을 펼친다");
     // 커서는 표 순서로 첫 잘못 칸에 — 펼쳐 그린 뒤, 시트 가운데로 옮겨서(아래에 붙은 단추에 가리지 않게 · 화면 규칙 scripts/ui-rules.d/apply-sheet-simple.mjs ⑦ 이 실제 화면에서 잰다)
     assert.match(sheet, /cursor\.current = fields\.find\(\(field\) => bad\[field\.id\]\)\?\.id \?\? "";/, "커서 = 표 순서로 첫 잘못 칸");
     assert.match(sheet, /field\?\.focus\(\);\s*field\?\.scrollIntoView\(\{ block: "center" \}\);/, "커서를 둔 칸을 시트 가운데로");
-    // 새 글 · 고친 글은 다섯 언어 모두 · 안 쓰게 된 열쇠는 없다 · 사무실 안내는 연락 약속 한 줄 뒤에 이어 붙는 한 문장
+    // 새 글 · 고친 글은 다섯 언어 모두 · 안 쓰게 된 열쇠는 없다
     for (const [locale, catalog] of Object.entries(CATALOGS)) {
       const table = catalog as Record<string, string>;
-      for (const key of ["apply.sheet.change", "apply.sheet.more", "apply.sheet.agreeAll", "apply.sheet.view", "apply.office.note", "apply.done.line"]) assert.ok(table[key], `${locale}: ${key}`);
+      for (const key of ["apply.sheet.change", "apply.sheet.more", "apply.sheet.agreeAll", "apply.sheet.view", "apply.sheet.back", "apply.sheet.confirm", "apply.office.first", "apply.office.note", "apply.tax.first", "apply.done.line"]) assert.ok(table[key], `${locale}: ${key}`);
       for (const key of ["apply.sheet.check", "apply.sheet.mine"]) assert.equal(table[key], undefined, `${locale}: 안 쓰는 열쇠 ${key}`);
     }
     for (const key of Object.keys(ko).filter((name) => name.startsWith("apply.sheet."))) assert.ok(sheet.includes(`"${key}"`), `${key}: 시트가 쓴다`);
-    assert.ok(sheet.includes('tr("apply.done.line")') && sheet.includes('tr("apply.office.note")'));
+    assert.ok(sheet.includes('tr("apply.done.line")'), "끝난 화면의 연락 약속 줄");
+    /*
+     * 안내 글은 폼(입력 화면)에 두지 않는다 — [신청하기]를 누른 뒤의 확인 걸음에 있다
+     * (2026-12-22 사장님: 저런 문구는 신청하기를 누르면 확인 단추에 있어야지 · 쓸데없이 텍스트가 많다. 화면에서 재는 것은 scripts/ui-rules.d/apply-sheet-simple.mjs ⑪ · ⑫)
+     *   폼: 동의 줄 다음이 바로 [신청하기]. [신청하기]는 값만 본다 — 서버로 가지 않는다
+     *   확인 걸음: 안내 문단(갈래마다 표 CONFIRM_NOTES · 한 문단에 한 문장) + [뒤로] · [확인]. 서버로 가는 것은 [확인]뿐
+     *   갈래마다 첫 문단 apply.<갈래>.first — 누가 먼저 받아(보고) 언제 연락하는지. 다섯 언어 모두 서비스 이름과 연락 약속 날수(APPLY_CONTACT_DAYS). 끝난 화면의 줄(apply.done.line)도 같은 날수
+     */
+    const kinds = [...new Set(APPLY_FIELDS.flatMap((field) => field.kinds))];
+    const BRAND: Record<string, string> = { ko: "오늘창업" };
+    const notesBody = /const CONFIRM_NOTES: Record<ApplyKind, readonly MessageKey\[\]> = \{([\s\S]*?)\n\};/.exec(sheet)?.[1] ?? "";
+    const notes = Object.fromEntries([...notesBody.matchAll(/(\w+): \[([^\]]*)\]/g)].map(([, kind, keys]) => [kind!, [...keys!.matchAll(/"([^"]+)"/g)].map((hit) => hit[1]!)])) as Record<string, string[]>;
+    assert.deepEqual(Object.keys(notes).sort(), [...kinds].sort(), "확인 걸음의 안내 표(CONFIRM_NOTES) = 신청 갈래 전부");
+    for (const kind of kinds) {
+      assert.equal(notes[kind]![0], `apply.${kind}.first`, `${kind}: 첫 문단 = 누가 먼저 · 언제 연락하는지`);
+      for (const key of notes[kind]!) {
+        for (const [locale, catalog] of Object.entries(CATALOGS)) assert.ok((catalog as Record<string, string>)[key], `${locale}: ${key}`);
+        const text = ko[key as keyof typeof ko] as string;
+        assert.equal((text.match(/[.!?]/g) ?? []).length, 1, `${key}: 한 문단에 한 문장 — "${text}"`);
+        assert.ok(/[.]$/.test(text), `${key}: 문장으로 끝난다`);
+      }
+    }
+    assert.ok(["apply.tax.guard", "apply.tax.free"].every((key) => notes.tax!.includes(key)), "세무사 안내 두 줄(고르기 전에는 넘기지 않음 · 받는 돈 없음)은 확인 걸음에 그대로");
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      const table = catalog as Record<string, string>;
+      for (const kind of kinds) {
+        const text = table[`apply.${kind}.first`] ?? "";
+        assert.ok(text.includes(BRAND[locale] ?? "Oneul Start"), `${locale} apply.${kind}.first: 신청을 먼저 받는 곳(서비스 이름)이 없다 — "${text}"`);
+        assert.ok(text.includes(String(APPLY_CONTACT_DAYS)), `${locale} apply.${kind}.first: 연락 약속 날수(${APPLY_CONTACT_DAYS})가 없다`);
+      }
+      assert.ok((table["apply.done.line"] ?? "").includes(String(APPLY_CONTACT_DAYS)), `${locale} apply.done.line: 연락 약속 날수(${APPLY_CONTACT_DAYS})가 없다`);
+    }
+    // 안내 묶음은 시트에 한 번, 확인 걸음 안에만 — 폼(own.sheet) 쪽에는 없다
+    const confirmAt = sheet.indexOf('data-apply-step="confirm"'), formAt = sheet.indexOf('<div className={own.sheet} data-apply-step="form">'), noteAt = sheet.indexOf("data-apply-note");
+    assert.ok(confirmAt > 0 && formAt > confirmAt, "시트는 두 걸음 — 확인 · 폼");
+    assert.equal((sheet.match(/data-apply-note/g) ?? []).length, 1, "안내 묶음은 한 번");
+    assert.ok(noteAt > confirmAt && noteAt < formAt, "안내 묶음은 확인 걸음 안에(폼에는 없다)");
+    assert.match(sheet.slice(confirmAt, formAt), /\{CONFIRM_NOTES\[card\.apply\]\.map\(\(key\) => <p key=\{key\}>\{tr\(key\)\}<\/p>\)\}/, "확인 걸음의 문단 = 표 그대로");
+    // [신청하기]는 값만 본다 · 서버로 가는 것은 확인 걸음의 [확인]뿐
+    assert.match(sheet.slice(formAt), /<TalkPill onClick=\{review\} data-apply-submit="">\{tr\("apply\.submit"\)\}<\/TalkPill>/, "[신청하기] = 값 보기(review)");
+    assert.match(sheet.slice(confirmAt, formAt), /<TalkPill tone="soft" size="half" disabled=\{busy\} onClick=\{\(\) => setConfirm\(false\)\} data-apply-back="">\{tr\("apply\.sheet\.back"\)\}<\/TalkPill>/, "[뒤로] = 폼으로");
+    assert.match(sheet.slice(confirmAt, formAt), /<TalkPill size="half" loading=\{busy\} onClick=\{\(\) => void send\(\)\} data-apply-confirm="">/, "[확인] = 내기(send)");
+    const reviewAt = sheet.indexOf("const review = () => {"), sendAt = sheet.indexOf("const send = async () => {"), postAt = sheet.indexOf('fetch("/api/apply", { method: "POST"');
+    assert.ok(reviewAt > 0 && sendAt > reviewAt, "값 보기(review) · 내기(send)가 따로 있다");
+    assert.equal((sheet.match(/fetch\("\/api\/apply", \{ method: "POST"/g) ?? []).length, 1, "서버로 내는 곳은 하나");
+    assert.ok(postAt > sendAt, "서버로 내는 것은 send 안에서만(review 는 가지 않는다)");
+    assert.equal((sheet.match(/setConfirm\(true\)/g) ?? []).length, 1, "확인 걸음으로 가는 길은 하나(값이 맞을 때)");
+    assert.ok(sheet.indexOf("setConfirm(true)") > reviewAt && sheet.indexOf("setConfirm(true)") < sendAt, "확인 걸음은 review 가 연다");
+    // 펼친 동의의 자세한 글은 문장마다 줄을 나눠 그린다 — 글은 그대로(잠금 표), 줄만
+    assert.match(sheet, /const sentences = \(text: string\) => text\.replace\(/, "문장마다 줄을 나누는 길");
+  });
+
+  await rule("14) 잘못 표시는 꼬리표 — 칸 이름 옆 낱말 하나(문장 아님 · 칸 아래 글 없음) · 빠진 동의도 같은 꼬리표로 한 번에 · 단추 위 한 줄은 서버가 못 받았을 때만", async () => {
+    // 2026-12-22 사장님: "꼭 넣어주세요가 아니라 필수 이렇게 뜨는 게 맞지 않나? AI 말투고 밑에 꼭 입력해주세요가 두 번이나 뜨는 게 UI/UX 가 난잡해. 동의 아래에는 왜 또 경고가 뜨는 거야"
+    const sheet = read("app/plan/talk/TalkApply.tsx");
+    const kinds = [...(read("lib/apply/domain.ts").match(/export type ApplyFieldError = ([^;]+);/)?.[1] ?? "").matchAll(/"([a-z]+)"/g)].map((hit) => hit[1]!);
+    assert.ok(kinds.length >= 5 && kinds.includes("required"), "칸 잘못 종류를 읽지 못했다");
+    // 꼬리표 = 낱말. 글자 수 위(한국어 위는 화면 규칙 apply-sheet-simple 의 TAG_MAX 와 같다) · 문장 끝 · 부탁 꼴 금지
+    const LIMIT: Record<string, number> = { ko: 24, ja: 24, zh: 16, en: 44, vi: 48 };
+    const SENTENCE: Record<string, RegExp> = { ko: /(세요|어요|아요|해요|예요|이에요|니다)$|[.!]$/, ja: /(ください|です|ます|ません)$|[。!]$/, zh: /^请|[。!]$/, en: /^please\b|[.!]$/i, vi: /^vui lòng|[.!]$/i };
+    assert.deepEqual(Object.keys(CATALOGS).sort(), Object.keys(LIMIT).sort(), "언어 수가 달라졌다 — 꼬리표 기준을 그 언어에도");
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      const table = catalog as Record<string, string>;
+      for (const kind of kinds) {
+        const text = table[`apply.err.${kind}`];
+        assert.ok(text, `${locale}: apply.err.${kind}`);
+        assert.ok([...text].length <= LIMIT[locale]!, `${locale}: 잘못 꼬리표 '${text}'가 길다(${LIMIT[locale]}자 안)`);
+        assert.ok(!SENTENCE[locale]!.test(text), `${locale}: 잘못 꼬리표 '${text}'가 문장이다 — 낱말로`);
+      }
+      // 칸 · 동의 표시가 이미 말한 것을 단추 위에서 또 말하던 두 줄은 없다
+      for (const gone of ["apply.err.fields", "apply.err.consent"]) assert.ok(!(gone in table), `${locale}: ${gone} 가 남아 있다`);
+      for (const kept of ["apply.err.failed", "apply.err.daily"]) assert.ok(table[kept], `${locale}: ${kept}`);
+    }
+    assert.equal((CATALOGS.ko as Record<string, string>)["apply.err.required"], "필수");
+    assert.equal(new RegExp(`const TAG_MAX = ${LIMIT.ko};`).test(read("scripts/ui-rules.d/apply-sheet-simple.mjs")), true, "화면 규칙의 꼬리표 글자 수 위가 다르다");
+    // 칸 — 이름 옆 꼬리표 하나. 칸 아래 오류 줄(앱 공통 FieldError)은 쓰지 않는다. 칸은 꼬리표를 설명으로 잇는다(화면 낭독)
+    assert.ok(!/\bFieldError\b/.test(sheet), "신청서 시트가 칸 아래 오류 줄을 쓴다");
+    assert.match(sheet, /<div className=\{own\.name\}><FieldLabel htmlFor=\{id\}>\{tr\(`apply\.f\.\$\{field\.id\}` as MessageKey\)\}<\/FieldLabel>\{error \? <span id=\{`\$\{id\}-error`\} className=\{own\.bad\} data-apply-bad=\{field\.id\}>\{tr\(`apply\.err\.\$\{error\}` as MessageKey\)\}<\/span> : null\}<\/div>/, "칸 이름 옆 꼬리표");
+    assert.match(sheet, /"aria-invalid": error \? true : undefined, "aria-describedby": error \? `\$\{id\}-error` : undefined/, "칸은 꼬리표를 설명으로 잇는다");
+    // 동의 — 같은 꼬리표(필수). 빠진 것은 칸 잘못과 함께 한 번에 표시하고, 동의만 빠졌으면 커서를 [모두 동의]에 둔다
+    assert.match(sheet, /\{noAgree \? <span id=\{agreeBad\} className=\{own\.bad\} data-apply-bad="consent">\{tr\("apply\.err\.required"\)\}<\/span> : null\}/, "동의 줄의 꼬리표 = 필수");
+    assert.match(sheet, /aria-invalid=\{noAgree \? true : undefined\} aria-describedby=\{noAgree \? agreeBad : undefined\} data-apply-consent-all=""/, "[모두 동의] 체크는 꼬리표를 설명으로 잇는다");
+    assert.match(sheet, /const noAgree = lack && !all;/, "동의 꼬리표는 동의가 빠진 동안만");
+    assert.match(sheet, /const valid = \(\) => \{\s*const checked = checkApply\(card\.apply, values, agree, new Date\(\)\);\s*if \(checked\.ok\) return checked\.values;\s*setLack\(!all\);\s*if \(checked\.code === "fields"\) \{ setErrors\(checked\.fields\); reveal\(checked\.fields\); \}\s*else if \(checked\.code === "consent"\) agreeBox\.current\?\.focus\(\);\s*return null;\s*\};/, "빠진 것은 한 번에 표시 — 값이 틀려서는 단추 위 한 줄을 세우지 않는다");
+    // 단추 위 한 줄 — 폼에 표시할 자리가 없는 까닭(하루 한도 · 서버가 못 받음)뿐. 세우는 곳은 서버 답을 읽는 한 곳
+    const whys = [...sheet.matchAll(/setWhy\(([^;]*)\);/g)].map((hit) => hit[1]!).filter((arg) => arg !== '""');
+    assert.equal(whys.length, 1, `단추 위 한 줄을 세우는 곳이 ${whys.length}곳이다(서버 답을 읽는 한 곳)`);
+    assert.ok(whys[0]!.includes('tr("apply.err.daily")') && whys[0]!.includes('tr("apply.err.failed")') && !/apply\.err\.(fields|consent)/.test(sheet), "단추 위 한 줄은 하루 한도 · 실패뿐");
+    assert.ok(sheet.indexOf("setWhy(code ===") > sheet.indexOf("const send = async () => {"), "단추 위 한 줄은 서버 답 뒤에만");
   });
 
   if (failures.length) { console.error(`\n${failures.length} rule(s) failed`); process.exit(1); }
