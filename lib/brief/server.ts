@@ -58,7 +58,7 @@ export function briefDeps(now: () => Date = () => new Date()): BriefDeps {
         const out: BriefSite[] = [];
         for (const ref of await listOwnerSiteRefs(ownerHash)) {
           const site = await getLandingForProject(ref.projectId, ownerHash).catch(() => null);
-          if (site) out.push({ id: site.id, name: ref.businessName, status: site.status });
+          if (site) out.push({ id: site.id, name: ref.businessName, status: site.status, updatedAt: site.updatedAt });
         }
         return out;
       },

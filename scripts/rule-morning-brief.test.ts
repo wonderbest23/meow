@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { BRIEF, TALK_MORNING_BRIEF_ENABLED_ENV, morningBriefEnabled } from "../lib/brief/config";
+import { BRIEF, BRIEF_DUE, TALK_MORNING_BRIEF_ENABLED_ENV, morningBriefEnabled } from "../lib/brief/config";
 import { BRIEF_ORDER, briefMessageId, buildBriefItems, composeBrief, type BriefInquiry, type BriefItem, type BriefRun, type BriefSite } from "../lib/brief/items";
 import { briefShows, sweepMorningBrief, type BriefAccount, type BriefDeps } from "../lib/brief/sweep";
 import { TAX_FACTS, deadlineText, nextDeadline } from "../lib/facts/tax-basics";
+import { withIGa } from "../lib/josa";
 import { inQuietHours } from "../lib/notify-work/rules";
 import { ACTIVITY_REASON_TEXT, ACTIVITY_TEXT, memoryActivityStore, memoryNoticeSettings } from "../lib/schedule/notices";
 import { customerText, hasBanned, hasIdentifier, hasInternalState } from "../lib/talk/customer-words";
@@ -24,6 +25,11 @@ import { NEXT_SAY, cleanNextSays } from "../lib/talk/next-say";
  *   (아) 손님 글 규칙 — 금지 말 · 영문 식별자 · 안쪽 상태 말이 없고, 다음 말 칩은 칩 거르기를 그대로 지난다
  *   (자) 저장한 사업이 없는 계정은 건너뛴다
  *   (차) 세금 줄은 확인된 세금 사실 표의 마감만, 7일 안일 때만 — 날짜는 표의 계산과 같다
+ *   (파) 같은 줄을 매일 되풀이하지 않는다 — 말은 '보낼 까닭'이 있는 날에만 남기고, 남길 때는 살아 있는 줄을 모두 담는다.
+ *        까닭은 날짜로만 정한다(lib/brief/config.ts BRIEF_DUE 한 곳): 확인 기다림 = 늘 · 못 끝낸 예약 = 지난 하루 · 세금 = 7 · 3 · 1 · 0일 전 ·
+ *        문의 = 새로 온 날 · 3일 · 7일째 · 초안 홈페이지 = 고친 뒤 1 · 3 · 7일째(고친 시각을 모르면 까닭이 아니다).
+ *        자료가 그대로인 30일 동안 초안 홈페이지만 · 처리 전 문의 하나만 있는 계정은 3번 이하, 까닭 없는 날에는 적기 · 알림 · 메일 0번
+ *   (하) 세금 줄은 표의 칸(deadlines 의 brief — 누구에게 해당하는지)이 있는 마감만 — 일부에게만 해당하는 마감은 어느 날에도 줄이 되지 않고, 줄은 그 조건 말로 시작한다(단정하지 않는다)
  *   (카) AI 를 부르지 않는다 — lib/brief 는 AI 호출 모듈을 들이지 않는다. 알림 글은 까닭 표 한 곳
  *   (타) 5분 실행에 한 걸음으로 붙고, 꺼져 있으면 결과 줄에 칸이 생기지 않는다
  * 메모리 저장 · 가짜 시계만 쓴다(실제 AI · DB · 네트워크 없음).
@@ -90,9 +96,10 @@ async function world(seed: Record<string, Seed>, start: Date, options: { claim?:
     async push(row, account) { pushed.push(`${account.ownerHash}:${row.title}`); },
   };
   const messages = async (ownerHash: string, plan = 1) => (await history.read(ownerHash, `plan-${ownerHash}-${plan}`))?.messages ?? [];
-  return { deps, calls, activity, pushed, messages, advance: (ms: number) => { nowMs += ms; } };
+  return { deps, calls, activity, pushed, messages, advance: (ms: number) => { nowMs += ms; }, setNow: (at: Date) => { nowMs = at.getTime(); } };
 }
 
+const site = (id: string, name: string, at: Date, daysAgo: number | null, status = "draft"): BriefSite => ({ id, name, status, ...(daysAgo === null ? {} : { updatedAt: new Date(at.getTime() - daysAgo * 24 * HOUR).toISOString() }) });
 const sourceReads = (calls: string[]) => calls.filter((call) => /^(runs|inquiries|sites|record):/.test(call));
 const numbered = (text: string) => text.split("\n").filter((line) => /^\d+\. /.test(line));
 
@@ -116,13 +123,13 @@ async function main() {
       assert.deepEqual(await sweepMorningBrief(made.deps), { due: false }, time);
       assert.deepEqual(made.calls, [], `${time} — 부른 저장소 없음`);
     }
-    const last = await world({ a: { inquiries: [lead("lead-1", TAX_MORNING, 2)] } }, kst("2027-05-26T08:55"));
+    const last = await world({ a: { inquiries: [lead("lead-1", TAX_MORNING, 0.5)] } }, kst("2027-05-26T08:55"));
     const result = await sweepMorningBrief(last.deps);
     assert.ok("due" in result && result.due === true && result.sent === 1, "8시 55분 실행까지는 보낸다");
   });
 
   await rule("(다) 챙길 일이 0개면 대화에 아무것도 남기지 않고 알림도 없다", async () => {
-    const made = await world({ a: { runs: [run("run-done", "매출 정리", "done", PLAIN_MORNING, ended(PLAIN_MORNING, 2))], inquiries: [lead("lead-1", PLAIN_MORNING, 1, "2026-12-21T03:00:00.000Z")], sites: [{ id: "site-1", name: "달빛 공방", status: "published" }] } }, PLAIN_MORNING);
+    const made = await world({ a: { runs: [run("run-done", "매출 정리", "done", PLAIN_MORNING, ended(PLAIN_MORNING, 2))], inquiries: [lead("lead-1", PLAIN_MORNING, 1, "2026-12-21T03:00:00.000Z")], sites: [site("site-1", "달빛 공방", PLAIN_MORNING, 1.5, "published")] } }, PLAIN_MORNING);
     const result = await sweepMorningBrief(made.deps);
     assert.ok("due" in result && result.due === true);
     assert.equal(result.sent, 0); assert.equal(result.empty, 1);
@@ -134,7 +141,7 @@ async function main() {
 
   await rule("(라) 하루에 한 번 — 동시에 두 번 · 5분 뒤 다시 돌아도 말 한 줄 · 알림 한 줄", async () => {
     for (const claim of ["real", "always"] as const) {
-      const made = await world({ a: { inquiries: [lead("lead-1", PLAIN_MORNING, 2)] }, b: { sites: [{ id: "site-b", name: "모퉁이 빵집", status: "draft" }] } }, PLAIN_MORNING, { claim });
+      const made = await world({ a: { inquiries: [lead("lead-1", PLAIN_MORNING, 0.5)] }, b: { sites: [site("site-b", "모퉁이 빵집", PLAIN_MORNING, 1.5)] } }, PLAIN_MORNING, { claim });
       const both = await Promise.all([sweepMorningBrief(made.deps), sweepMorningBrief(made.deps)]);
       assert.equal(both.reduce((sum, item) => sum + ("due" in item && item.due ? item.sent : 0), 0), 2, `${claim}: 두 계정에 한 번씩만 보냈다`);
       made.advance(5 * 60_000);
@@ -147,8 +154,8 @@ async function main() {
       }
       assert.equal(made.pushed.length, 2, `${claim}: 밀어 보내기도 계정마다 한 번`);
     }
-    // 다음 날 아침에는 다시 한 번
-    const made = await world({ a: { inquiries: [lead("lead-1", PLAIN_MORNING, 2)] } }, PLAIN_MORNING);
+    // 다음 날 아침에도 보낼 까닭이 있으면(확인을 기다리는 예약) 다시 한 번
+    const made = await world({ a: { runs: [run("run-wait", "인스타 글 올리기", "waiting_human", PLAIN_MORNING)] } }, PLAIN_MORNING);
     await sweepMorningBrief(made.deps);
     made.advance(24 * HOUR);
     await sweepMorningBrief(made.deps);
@@ -164,7 +171,7 @@ async function main() {
       run("run-fail-2", "주간 매출 정리", "expired", TAX_MORNING, ended(TAX_MORNING, 9)),
     ],
     inquiries: [lead("lead-1", TAX_MORNING, 3), lead("lead-2", TAX_MORNING, 1), lead("lead-3", TAX_MORNING, 4, "2027-05-23T01:00:00.000Z")],
-    sites: [{ id: "site-1", name: "달빛 공방", status: "draft" }, { id: "site-2", name: "달빛 공방 2호점", status: "draft" }, { id: "site-3", name: "문 닫은 곳", status: "unpublished" }],
+    sites: [site("site-1", "달빛 공방", TAX_MORNING, 2.5), site("site-2", "달빛 공방 2호점", TAX_MORNING, null), site("site-3", "문 닫은 곳", TAX_MORNING, 1.5, "unpublished")],
   };
   const stored = (seed: Seed): Record<BriefItem["source"]["table"], Set<string>> => ({
     playbook_runs: new Set((seed.runs ?? []).map((item) => item.id)),
@@ -232,7 +239,7 @@ async function main() {
   });
 
   await rule("(사) 알림 설정을 끈 계정은 건너뛴다 — 자료도 읽지 않는다", async () => {
-    const made = await world({ off: { ...FULL, off: true }, on: { inquiries: [lead("lead-9", TAX_MORNING, 1)] } }, TAX_MORNING);
+    const made = await world({ off: { ...FULL, off: true }, on: { inquiries: [lead("lead-9", TAX_MORNING, 0.5)] } }, TAX_MORNING);
     const result = await sweepMorningBrief(made.deps);
     assert.ok("due" in result && result.due === true && result.sent === 1 && result.skipped === 1);
     assert.equal((await made.messages("off")).length, 0);
@@ -268,7 +275,7 @@ async function main() {
   });
 
   await rule("(자) 저장한 사업이 없는 계정은 건너뛴다", async () => {
-    const made = await world({ none: { ...FULL, businesses: 0 }, two: { inquiries: [lead("lead-2", TAX_MORNING, 1)], businesses: 2 } }, TAX_MORNING);
+    const made = await world({ none: { ...FULL, businesses: 0 }, two: { inquiries: [lead("lead-2", TAX_MORNING, 0.5)], businesses: 2 } }, TAX_MORNING);
     const result = await sweepMorningBrief(made.deps);
     assert.ok("due" in result && result.due === true && result.sent === 1 && result.skipped === 1);
     assert.deepEqual(sourceReads(made.calls).filter((call) => call.endsWith(":none")), []);
@@ -279,6 +286,7 @@ async function main() {
   });
 
   await rule("(차) 세금 줄은 확인된 세금 사실 표의 마감만, 7일 안일 때만 — 날짜는 표의 계산과 같다", () => {
+    assert.equal(BRIEF.taxDays, Math.max(...BRIEF_DUE.taxDaysLeft), "세금 줄이 살아 있는 기간 = 날짜 표의 가장 이른 날");
     assert.equal(BRIEF.taxDays, 7);
     const row = TAX_FACTS.find((item) => item.deadlines?.length);
     assert.ok(row, "표에 마감이 있는 줄이 있다");
@@ -308,7 +316,7 @@ async function main() {
     const text = ACTIVITY_REASON_TEXT.morning_brief;
     assert.ok(text, "까닭 표에 아침 챙김 줄");
     assert.equal(ACTIVITY_TEXT[text.kind].owned, false, "저장 종류는 표 제약 안의 칸");
-    const made = await world({ a: { inquiries: [lead("lead-1", PLAIN_MORNING, 2)] } }, PLAIN_MORNING);
+    const made = await world({ a: { inquiries: [lead("lead-1", PLAIN_MORNING, 0.5)] } }, PLAIN_MORNING);
     await sweepMorningBrief(made.deps);
     const [row] = await made.activity.list("a", 10);
     assert.equal(row.title, text.title);
@@ -319,13 +327,113 @@ async function main() {
     assert.deepEqual(made.pushed, [`a:${text.title}`]);
   });
 
+  await rule("(파) 같은 줄을 매일 되풀이하지 않는다 — 자료가 그대로인 30일 · 까닭 없는 날에는 적기 · 알림 · 메일 0번 · 까닭 있는 날에는 살아 있는 줄을 모두", async () => {
+    assert.deepEqual(BRIEF_DUE, { taxDaysLeft: [7, 3, 1, 0], inquiryDays: [3, 7], siteDays: [1, 3, 7] }, "날짜 표는 한 곳");
+    /** 자료를 하나도 바꾸지 않고 days 일 동안 아침마다(8시대의 서로 다른 분에) 한 번씩 돌린다 → 계정마다 말이 남은 날 */
+    const everyMorning = async (seed: Record<string, Seed>, start: Date, days = 30) => {
+      const made = await world(seed, start);
+      const owners = Object.keys(seed);
+      const sentOn: Record<string, number[]> = Object.fromEntries(owners.map((owner) => [owner, []]));
+      for (let day = 0; day < days; day++) {
+        made.setNow(new Date(start.getTime() + day * 24 * HOUR + ((day * 17) % 55) * 60_000));
+        const callsBefore = made.calls.length;
+        const before: Record<string, number> = {};
+        for (const owner of owners) before[owner] = (await made.activity.list(owner, 1000)).length;
+        const result = await sweepMorningBrief(made.deps);
+        assert.ok("due" in result && result.due === true, `${day}일: 8시대 실행`);
+        const today = made.calls.slice(callsBefore);
+        for (const owner of owners) {
+          const added = (await made.activity.list(owner, 1000)).length - before[owner];
+          assert.ok(added === 0 || added === 1, `${owner} ${day}일: 알림 ${added}줄`);
+          if (added) sentOn[owner].push(day);
+          else assert.ok(!today.includes(`record:${owner}`), `${owner} ${day}일: 까닭 없는 날에는 적기를 부르지 않는다`);
+        }
+      }
+      const mail = await made.activity.pendingMail(new Date(start.getTime() + 400 * 24 * HOUR), 1000);
+      for (const owner of owners) {
+        const count = sentOn[owner].length;
+        assert.equal((await made.messages(owner)).length, count, `${owner}: 말 수 = 보낸 날 수`);
+        assert.equal(made.calls.filter((call) => call === `record:${owner}`).length, count, `${owner}: 적기 수 = 보낸 날 수`);
+        assert.equal(mail.filter((row) => row.ownerHash === owner).length, count, `${owner}: 메일 수 = 보낸 날 수`);
+        assert.equal(made.pushed.filter((line) => line.startsWith(`${owner}:`)).length, count, `${owner}: 밀어 보내기 수 = 보낸 날 수`);
+      }
+      return { made, sentOn };
+    };
+    const START = kst("2026-09-01T08:00"); // 세금 마감이 먼 때
+    const { made, sentOn } = await everyMorning({
+      siteOnly: { sites: [site("site-1", "달빛 공방", START, 0.25)] },
+      siteUnknown: { sites: [site("site-u", "모퉁이 빵집", START, null)] },
+      leadOnly: { inquiries: [lead("lead-1", START, 0.1)] },
+      waiting: { runs: [run("run-w", "인스타 글 올리기", "waiting_human", START)] },
+      both: { inquiries: [lead("lead-b", START, 0.1)], sites: [site("site-b", "별빛 서점", START, 2.5)] },
+      nothing: {},
+    }, START);
+    assert.ok(sentOn.siteOnly.length <= 3, `초안 홈페이지만: ${sentOn.siteOnly.length}번`);
+    assert.deepEqual(sentOn.siteOnly, [1, 3, 7], "초안 홈페이지 — 고친 뒤 1 · 3 · 7일째");
+    assert.deepEqual(sentOn.siteUnknown, [], "고친 시각을 모르는 초안 홈페이지는 까닭이 되지 않는다");
+    assert.ok(sentOn.leadOnly.length <= 3, `처리 전 문의 하나만: ${sentOn.leadOnly.length}번`);
+    assert.deepEqual(sentOn.leadOnly, [0, 3, 7], "처리 전 문의 — 온 날 · 3일 · 7일째");
+    assert.equal(sentOn.waiting.length, 30, "확인을 기다리는 예약은 날마다 까닭이 된다");
+    assert.deepEqual(sentOn.nothing, []);
+    // 까닭이 있는 날의 말에는 까닭이 아닌 살아 있는 줄도 실린다 — 0일: 문의가 까닭 · 홈페이지는 따라 실림, 1일: 홈페이지(고친 뒤 3일째)가 까닭 · 문의는 따라 실림
+    assert.deepEqual(sentOn.both, [0, 1, 3, 5, 7]);
+    for (const message of (await made.messages("both")).slice(0, 2)) {
+      assert.equal(message.text.split("\n")[0], "오늘 챙길 일 2가지");
+      assert.ok(/홈페이지 문의가 1건/.test(message.text) && /‘별빛 서점’ 홈페이지/.test(message.text), message.text);
+    }
+    // 까닭 없는 날의 결과 — 챙길 일 없음(empty)과 따로 센다(quiet)
+    const quietDay = await world({ a: { sites: [site("site-q", "달빛 공방", START, 2.5)] } }, START);
+    const quiet = await sweepMorningBrief(quietDay.deps);
+    assert.ok("due" in quiet && quiet.due === true && quiet.quiet === 1 && quiet.sent === 0 && quiet.empty === 0, JSON.stringify(quiet));
+    assert.ok(!quietDay.calls.includes("record:a") && (await quietDay.activity.list("a", 10)).length === 0);
+    // 줄에 '오늘 보낼 까닭인가'가 붙어 있다
+    const items = buildBriefItems({ runs: [], inquiries: [lead("lead-b", START, 0.1)], sites: [site("site-b", "별빛 서점", START, 2.5)], facts: [] }, START);
+    assert.deepEqual(items.map((item) => [item.kind, item.due]), [["inquiry", true], ["site", false]]);
+    // 문의 — 8시 뒤에 온 문의는 그날이 아니라 다음 날 아침의 '새 문의'(한 번만 센다) · 새 문의가 하나라도 있으면 까닭
+    const afterEight = { runs: [], inquiries: [{ id: "lead-late", createdAt: kst("2026-09-01T08:20").toISOString(), handledAt: null }], sites: [], facts: [] };
+    assert.deepEqual([kst("2026-09-01T08:40"), kst("2026-09-02T08:05"), kst("2026-09-03T08:50")].map((at) => buildBriefItems(afterEight, at)[0].due), [false, true, false]);
+    assert.equal(buildBriefItems({ runs: [], inquiries: [lead("lead-old", START, 5.5), lead("lead-new", START, 0.5)], sites: [], facts: [] }, START)[0].due, true, "오래된 문의 사이에 새 문의");
+    assert.equal(buildBriefItems({ runs: [], inquiries: [lead("lead-old", START, 5.5), lead("lead-mid", START, 1.5)], sites: [], facts: [] }, START)[0].due, false, "새 문의도 없고 3 · 7일째도 아니다");
+    // 세금 — 사업만 저장한 계정: 마감 7 · 3 · 1 · 0일 전 아침에만(2027-05-31 마감 → 5/24 · 5/28 · 5/30 · 5/31)
+    const tax = await everyMorning({ plain: {} }, kst("2027-05-20T08:00"), 17);
+    assert.deepEqual(tax.sentOn.plain, [4, 8, 10, 11]);
+  });
+
+  await rule("(하) 세금 줄은 표의 칸(brief)이 있는 마감만 · 일부에게만 해당하는 마감은 어느 날에도 줄이 되지 않는다 · 줄은 조건 말로 시작한다", () => {
+    const deadlines = TAX_FACTS.flatMap((row) => row.deadlines ?? []);
+    const general = deadlines.filter((item) => item.brief), limited = deadlines.filter((item) => !item.brief);
+    assert.ok(general.length >= 1, "싣는 마감이 표에 있다");
+    assert.ok(limited.some((item) => item.label.includes("성실신고확인")), "성실신고확인 대상 마감에는 칸이 없다(일부에게만 해당)");
+    for (const item of general) assert.ok(/면$/.test(item.brief!) && item.brief === item.brief!.trim(), `${item.label}: 조건 말 '${item.brief}'`);
+    const rows = { runs: [], inquiries: [], sites: [], facts: TAX_FACTS };
+    const yearStart = kst("2027-01-01T08:00").getTime();
+    let seen = 0;
+    for (let day = 0; day < 366; day++) {
+      for (const item of buildBriefItems(rows, new Date(yearStart + day * 24 * HOUR)).filter((one) => one.kind === "tax")) {
+        seen += 1;
+        assert.ok(general.some((one) => item.line.startsWith(`${one.brief}, ${withIGa(one.label)} `)), `조건 말로 시작한다: ${item.line}`);
+        for (const one of limited) assert.ok(!item.line.includes(one.label), `일부에게만 해당하는 마감은 싣지 않는다: ${item.line}`);
+        assert.ok(!/까지예요/.test(item.line), `단정하지 않는다: ${item.line}`);
+      }
+    }
+    assert.equal(seen, 8 * general.length, "마감마다 7일 전부터 마감 날까지 여드레");
+    const first = general[0];
+    assert.equal(buildBriefItems(rows, TAX_MORNING).find((item) => item.kind === "tax")!.line, `${first.brief}, ${withIGa(first.label)} ${deadlineText(nextDeadline(first, TAX_MORNING).date)}이에요. 5일 남았어요.`);
+    // 칸이 없는 마감만 남기면 한 해 어느 날에도 줄이 없다
+    const onlyLimited = TAX_FACTS.filter((row) => row.deadlines?.length).map((row) => ({ ...row, deadlines: row.deadlines!.filter((item) => !item.brief) }));
+    for (let day = 0; day < 366; day++) assert.deepEqual(buildBriefItems({ ...rows, facts: onlyLimited }, new Date(yearStart + day * 24 * HOUR)), []);
+    // 보낼 까닭은 7 · 3 · 1 · 0일 전에만(그 사이 날에는 살아 있는 줄일 뿐)
+    const dueOn = (time: string) => buildBriefItems(rows, kst(time)).filter((item) => item.kind === "tax").map((item) => item.due);
+    assert.deepEqual(["24", "25", "26", "27", "28", "29", "30", "31"].map((date) => dueOn(`2027-05-${date}T08:00`)), [[true], [false], [false], [false], [true], [false], [true], [true]]);
+  });
+
   await rule("(타) 5분 실행에 한 걸음으로 붙고, 꺼져 있으면 결과 줄에 칸이 생기지 않는다", () => {
     const source = read("lib/plan-builder/section-service.ts");
     assert.equal((source.match(/step\("morning_brief"/g) ?? []).length, 1, "걸음 하나");
     assert.ok(/briefShows\(brief\)\) Object\.assign\(result, \{ morningBrief: brief \}\)/.test(source), "결과 줄 칸은 보일 때만");
     assert.equal(briefShows({ off: true }), false, "꺼짐 — 칸 없음");
     assert.equal(briefShows({ due: false }), false, "때가 아님 — 칸 없음");
-    assert.equal(briefShows({ due: true, page: 0, accounts: 0, sent: 0, empty: 0, skipped: 0, failed: 0 }), true);
+    assert.equal(briefShows({ due: true, page: 0, accounts: 0, sent: 0, empty: 0, quiet: 0, skipped: 0, failed: 0 }), true);
     assert.equal(briefShows({ error: "MORNING_BRIEF_FAILED" }), true, "실패는 보인다");
   });
 

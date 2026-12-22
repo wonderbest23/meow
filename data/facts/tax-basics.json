@@ -1,5 +1,5 @@
 {
-  "about": "창업자가 가장 많이 묻는 세금 · 신고 사실 표 — 한 곳. 줄마다 공식 안내 페이지를 사람이 직접 읽고 적었다(checked 날짜 · url 은 실제로 읽은 주소). 확인하지 못한 사실은 줄을 만들지 않는다. 조문 번호는 law 칸에 읽은 것만. 읽는 곳: lib/facts/tax-basics.ts · 규칙 시험: scripts/rule-tax-facts.test.ts. repeats: 그 신고가 돌아오는 주기(해마다 · 반기마다 · 분기마다 · 매달, 되풀이하는 신고가 아니면 null) — 알림 일정 제안 문장은 코드가 이 칸으로 만든다(lib/facts/tax-basics.ts reminderOffer · 2026-12-10 점검 7차 21 '매달' · 규칙 시험 scripts/rule-tax-fact-repeats.test.ts)",
+  "about": "창업자가 가장 많이 묻는 세금 · 신고 사실 표 — 한 곳. 줄마다 공식 안내 페이지를 사람이 직접 읽고 적었다(checked 날짜 · url 은 실제로 읽은 주소). 확인하지 못한 사실은 줄을 만들지 않는다. 조문 번호는 law 칸에 읽은 것만. 읽는 곳: lib/facts/tax-basics.ts · 규칙 시험: scripts/rule-tax-facts.test.ts. repeats: 그 신고가 돌아오는 주기(해마다 · 반기마다 · 분기마다 · 매달, 되풀이하는 신고가 아니면 null) — 알림 일정 제안 문장은 코드가 이 칸으로 만든다(lib/facts/tax-basics.ts reminderOffer · 2026-12-10 점검 7차 21 '매달' · 규칙 시험 scripts/rule-tax-fact-repeats.test.ts). deadlines 의 brief: 아침 챙김(lib/brief)에 싣는 마감에만 두는 칸 — 값은 그 줄 앞에 붙는 조건 말(누구에게 해당하는지). 칸이 없는 마감(일부에게만 해당 — 성실신고확인 대상)은 아침 챙김에 싣지 않는다(규칙 시험 scripts/rule-morning-brief.test.ts)",
   "rows": [
     {
       "id": "simple-tax-invoice",
@@ -42,7 +42,7 @@
       "match": [["종합소득세", "신고"], ["종합소득세", "언제"], ["종합소득세", "기간"], ["종합소득세", "납부"], ["종소세"], ["성실신고"]],
       "answer": "전년도 소득을 다음 해 5월 1일~5월 31일에 신고 · 납부해요. 성실신고확인서를 내는 사업자는 5월 1일~6월 30일이에요. 마감일이 토요일 · 일요일 · 공휴일이면 그다음 날까지예요. {next}",
       "law": "국세기본법 제5조",
-      "deadlines": [{ "label": "종합소득세 신고 · 납부 마감", "month": 5, "day": 31 }, { "label": "성실신고확인 대상", "month": 6, "day": 30 }],
+      "deadlines": [{ "label": "종합소득세 신고 · 납부 마감", "month": 5, "day": 31, "brief": "사업 소득이 있으면" }, { "label": "성실신고확인 대상", "month": 6, "day": 30 }],
       "sources": [
         { "name": "국세청 종합소득세 신고납부기한", "url": "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?mi=2225&cntntsId=7665" },
         { "name": "국가법령정보센터 국세기본법 제5조", "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=289999&efYd=20261002&chrClsCd=010202&ancYnChk=0" }

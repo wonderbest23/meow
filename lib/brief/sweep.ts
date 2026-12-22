@@ -2,7 +2,7 @@ import { inQuietHours } from "../notify-work/rules";
 import type { ActivityRow, ActivityStore, NoticeSettingsStore } from "../schedule/notices";
 import type { FactRow } from "../facts/tax-basics";
 import { BRIEF, morningBriefEnabled } from "./config";
-import { briefMessageId, buildBriefItems, composeBrief, type BriefInquiry, type BriefRun, type BriefSite } from "./items";
+import { briefDue, briefMessageId, buildBriefItems, composeBrief, type BriefInquiry, type BriefRun, type BriefSite } from "./items";
 
 /*
  * 아침 챙김 한 번 — 5분 실행이 부른다(lib/plan-builder/section-service.ts 의 morning_brief 걸음). 저장소는 밖에서 받는다(시험은 메모리 · 가짜 시계).
@@ -12,6 +12,8 @@ import { briefMessageId, buildBriefItems, composeBrief, type BriefInquiry, type 
  *   하루 한 번    ① 맡기(claim — 계정 · 한국 날짜, 한 번만 참) ② 말 번호가 날짜(brief-YYYY-MM-DD)라 대화 기록의 유일 색인이 두 번째 줄을 받지 않는다(record 가 '새로 적힘'일 때만 알린다).
  *                맡기가 고장 나도 ②가 막는다. 맡은 뒤 실패하면 그날은 다시 하지 않는다(두 번 보내느니 한 번 빠진다)
  *   0개          챙길 일이 없으면 아무것도 남기지 않는다(말 · 알림 없음)
+ *   까닭 없는 날   살아 있는 줄이 있어도 '오늘 보낼 까닭'(lib/brief/config.ts BRIEF_DUE)인 줄이 하나도 없으면 아무것도 남기지 않는다(quiet) — 같은 줄을 매일 되풀이하지 않는다.
+ *                까닭이 있는 날에는 살아 있는 줄을 모두(급한 순서 · 5줄) 담는다
  *   알림         앱 안 알림 줄(까닭 표의 morning_brief) + 메일(그 줄의 메일 칸 — 조용한 시간 규칙은 저장소가 정한다) + 밀어 보내기(있을 때)
  * 자료 하나를 못 읽으면 그 종류의 줄만 빠진다 — 틀린 줄을 만들지 않는다.
  * 규칙 시험: scripts/rule-morning-brief.test.ts
@@ -42,7 +44,7 @@ export type BriefDeps = {
   push?(row: ActivityRow, account: BriefAccount, planId: string): Promise<unknown>;
   log?(line: string): void;
 };
-export type BriefSweepResult = { off: true } | { due: false } | { due: true; page: number; accounts: number; sent: number; empty: number; skipped: number; failed: number };
+export type BriefSweepResult = { off: true } | { due: false } | { due: true; page: number; accounts: number; sent: number; /** 챙길 일이 없음 */ empty: number; /** 챙길 일은 있지만 오늘 보낼 까닭이 없음 */ quiet: number; skipped: number; failed: number };
 
 const KST = 9 * 60 * 60_000;
 /** 한국 날짜 · 시 · 분 */
@@ -56,7 +58,7 @@ export function briefShows(result: BriefSweepResult | { error: string }): boolea
   return !("due" in result && result.due === false);
 }
 
-async function briefOne(account: BriefAccount, day: string, now: Date, deps: BriefDeps): Promise<"sent" | "empty" | "skipped"> {
+async function briefOne(account: BriefAccount, day: string, now: Date, deps: BriefDeps): Promise<"sent" | "empty" | "quiet" | "skipped"> {
   const owner = account.ownerHash;
   if (!(await deps.settings.read(owner)).systemOwnedActions) return "skipped";
   const businesses = await deps.businesses(owner);
@@ -64,8 +66,10 @@ async function briefOne(account: BriefAccount, day: string, now: Date, deps: Bri
   if (!(await deps.claim(owner, day))) return "skipped";
   const safe = <T>(what: string, read: Promise<T[]>) => read.catch(() => { deps.log?.(`[morning-brief] ${what} read failed`); return [] as T[]; });
   const [runs, inquiries, sites] = await Promise.all([safe("runs", deps.sources.runs(owner)), safe("inquiries", deps.sources.inquiries(owner)), safe("sites", deps.sources.sites(owner))]);
-  const brief = composeBrief(buildBriefItems({ runs, inquiries, sites, facts: deps.sources.facts() }, now));
+  const items = buildBriefItems({ runs, inquiries, sites, facts: deps.sources.facts() }, now);
+  const brief = composeBrief(items);
   if (!brief) return "empty";
+  if (!briefDue(items)) return "quiet";
   const planId = (businesses.find((item) => item.active) ?? businesses[0]).planId;
   if (!(await deps.record(owner, planId, { id: briefMessageId(day), text: brief.text, next: brief.next, at: now.getTime() }))) return "skipped";
   const route = await deps.route(account).catch(() => null);
@@ -81,7 +85,7 @@ export async function sweepMorningBrief(deps: BriefDeps): Promise<BriefSweepResu
   if (clock.hour !== BRIEF.hourKst || inQuietHours(now.getTime())) return { due: false };
   const page = Math.floor(clock.minute / BRIEF.slotMinutes);
   const accounts = await deps.accounts(page, BRIEF.perSweep);
-  const result = { due: true as const, page, accounts: accounts.length, sent: 0, empty: 0, skipped: 0, failed: 0 };
+  const result = { due: true as const, page, accounts: accounts.length, sent: 0, empty: 0, quiet: 0, skipped: 0, failed: 0 };
   for (const account of accounts) {
     try { result[await briefOne(account, clock.day, now, deps)] += 1; }
     catch { result.failed += 1; deps.log?.("[morning-brief] account failed"); }
