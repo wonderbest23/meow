@@ -871,7 +871,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
       </div>
 
       {/* 보내기 실패 · 거절 — 입력창 바로 위 가로 꽉 찬 회색 띠(글 끝에 링크: 하루 한도 [사용량 보기] · 동의 안 함 [동의하기]) */}
-      {shownBand && <p className={styles.band} role="status" data-talk-band><CircleAlert aria-hidden="true" /><span>{shownBand}{shownLink && <Link href={shownLink.href} data-talk-band-link="">{shownLink.label}</Link>}</span></p>}
+      {shownBand && <p className={styles.band} role="status" data-talk-band><CircleAlert aria-hidden="true" /><span>{shownBand}{shownLink && <>{" "}<Link href={shownLink.href} data-talk-band-link="">{shownLink.label}</Link></>}</span></p>}
 
       {/* 입력창 — 어떤 상태에서도 열려 있다(막거나 숨기지 않는다). 답을 기다리는 동안 보낸 말은 줄을 선다 */}
       <div className={styles.dock}>
