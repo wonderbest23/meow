@@ -413,6 +413,8 @@ suites.push("rule-my-channel"); // 내 채널(가게 인스타그램 글 만들�
 suites.push("rule-channel-places"); // 내 채널의 곳 표 — 올리는 곳 · 받는 곳(문의 · 댓글 · 리뷰 · 예약 · 전화 문자)을 한 표로 · 못 찾은 규격은 맞다고 말하지 않는다 · 하지 않는 일을 한다고 말하지 않는다 (2026-12-19 사장님 "올려야 하는 플랫폼 싹 다 파악해서 대응할 수 있게 레이아웃을 짜")
 suites.push("rule-channel-adapt"); // 내 채널 곳마다 맞춰 쓰기 — 곳 표에서 부탁 글 · 스스로 검사(빠진 곳 · 지어낸 숫자 · 넘친 글) · 코드가 지킴(금지 표현 · 길이 · 해시태그 수) · 직접 고친 글은 덮지 않는다 · 나가는 글 = 카드의 글 (2026-12-19 사장님 "올릴 곳 누르면 각 SNS · 웹사이트에 맞게 자동으로 … 자정작용을 스스로")
 suites.push("rule-final-ui-pass"); // 마지막 화면 다듬기(2026-12-20) — 문의 크기 · 이용 띠는 맞을 때만 · 연결한 서비스만 · 꺼진 기능 알림 줄 없음 · 대화 기록 안내 = 운영 설정 · 자주 묻는 질문은 지금 앱
+suites.push("rule-region-pick"); // 지역 고르기(2026-12-22 사장님 "소호오피스를 찾을 때 지역을 고르게 해 줘야 하는 거 아니야?") — 동네에서 찾는 일은 찾기 전에 물음 한 줄 + 지역 카드 · 카드가 보내는 모든 글은 그 지역으로 읽힌다 · 한 번만 묻는다 · 물음과 카드는 늘 함께
+suites.push("rule-benefit-attach"); // 혜택 붙이기(2026-12-22 사장님 "사업자를 어디에 내야에 따라 정부정책 … 디테일하게 … 최신화된 정보를 매번 업데이트해서" · "모든 사업에 … 세금감면, 정책이나 도움이 되는 게 있으면 다 자동으로 붙여주거나 알려주거나 선택할 수 있게") — 확인된 표 한 곳(data/facts/benefits.json)의 줄만 · 주소 → 구역 · 오늘 → 판은 코드가 판정 · 가격 답 끝 한 단락 · 지역 카드 꼬리표 · 대화 배경 자료 · 공식 글이 바뀐 줄은 어디에도 안 보임 · 다시 읽기는 못 읽은 것과 바뀐 것을 가른다(가짜 읽기 — 네트워크 0)
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";

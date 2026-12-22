@@ -13,6 +13,7 @@ import type { TalkCompare } from "./compare";
 import type { SettingsLinkCard } from "../agent/connection-settings";
 import type { TalkOutboundCard } from "../integrations/card";
 import type { TalkApplyCard } from "../apply/card";
+import type { TalkRegionCard } from "../providers/region-card";
 import type { TalkAttachment, TalkFileMeta } from "./attach";
 import type { TalkFrom } from "./from";
 import type { TalkReaction } from "./reactions";
@@ -63,6 +64,8 @@ export type TalkCard =
   | TalkOutboundCard
   /** 신청 카드 — 사무실 계약 신청 · 세무사 상담 신청(lib/apply · APPLY_REQUEST_ENABLED). 상태는 서버(/api/apply)가 정본 */
   | TalkApplyCard
+  /** 지역 고르기 카드 — 동네에서 찾는 일인데 지역을 모를 때 묻는 한 줄 아래(lib/providers/region-card.ts). 누르면 그 지역이 손님 말로 간다 */
+  | TalkRegionCard
   /** 예약 확인 카드 — AI 가 쓴 초안(draft_schedule). 손님이 [예약하기]를 눌러야 확정된다(lib/schedule/tool.ts · 실측 선택지 카드 모양) */
   | { kind: "schedule"; id: string; scheduleId: string; title: string; line: string; question: string; options: { id: string; label: string }[] }
   /** 결과물 카드 — 문서 · 그림 · 미니앱을 만들었거나 고쳤다(lib/artifacts/talk.ts). 생김새는 참고 앱 실측 대기 */

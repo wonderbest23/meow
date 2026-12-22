@@ -81,11 +81,13 @@ function bare(token: string): string {
  */
 export function placeOf(text: string, hint?: Place | null): Place | null {
   const tokens = text.replace(/[(),·/\[\]]/g, " ").split(/\s+/).map(bare).filter(Boolean);
-  let sidos: string[] = [];
-  for (const token of tokens) { const found = sidoOf(token); if (found.length) { sidos = found; break; } }
+  let sidos: string[] = [], sidoAt = -1;
+  for (let i = 0; i < tokens.length; i++) { const found = sidoOf(tokens[i]); if (found.length) { sidos = found; sidoAt = i; break; } }
   let units: Place[] = [];
   for (let i = 0; i < tokens.length && !units.length; i++) {
-    if (sidoOf(tokens[i]).length) continue;
+    if (i === sidoAt) continue;
+    // 시도를 준 낱말 뒤의, 시도 이름처럼 생긴 시 · 군 · 구(경기 '광주시' · 제주 '제주시')는 그 시도 안의 시군구인지 먼저 본다 — 예전에는 시도로만 보고 건너뛰어 '경기 광주시'가 경기 전체가 됐다(2026-12-22 · scripts/rule-region-pick.test.ts 2)
+    if (sidoOf(tokens[i]).length) { if (/[시군구]$/.test(tokens[i])) units = unitsFor(tokens[i], sidos); continue; }
     // 두 낱말 시군구(창원시 의창구 · 성남시 분당구)
     const pair = i + 1 < tokens.length ? unitsFor(tokens[i + 1], sidos).filter((place) => place.unit === `${tokens[i]} ${tokens[i + 1]}`) : [];
     units = pair.length ? pair : /[시군구]$/.test(tokens[i]) || !dongFor(tokens[i]).length ? unitsFor(tokens[i], sidos) : [];

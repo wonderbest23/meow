@@ -67,7 +67,8 @@ async function main() {
         const out = await turn(said, way, [{ text: "찾아볼게요.", calls: [{ id: "c1", name: FIND_PRICED, input: { service } }] }, { text: "검색이 막혀서 확인하지 못했어요. 잠시 뒤에 다시 찾아 드릴까요?" }]);
         const label = `${row.id} · ${way} · ${said}`;
         const askRegion = tools.needsRegion(row) && !said.startsWith("광주");
-        assert.equal(out.cards, 0, label);
+        // 기대 바꿈(2026-12-22 사장님 '지역을 고르게 해 줘야 하는 거 아니야?'): 지역을 묻는 차례에는 지역 고르기 카드 한 장이 물음과 함께 나간다(scripts/rule-region-pick.test.ts 6). 그 밖의 칸은 그대로 카드 0장
+        assert.equal(out.cards, askRegion ? 1 : 0, label);
         for (const text of [out.final, out.streamed]) {
           assert.doesNotMatch(text, /찾아볼게요|막혀|다시 찾아 드릴까요/, `${label}: ${text}`);
           if (askRegion) assert.equal(text, tools.PRICE_SAY.askRegion, `${label}: ${text}`);

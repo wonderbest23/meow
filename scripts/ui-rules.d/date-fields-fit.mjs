@@ -18,6 +18,9 @@ export default async function dateFieldsFit({ page, BASE, width, check, violatio
     const handle = await page.$(open);
     await handle.click();
     await sleep(600);
+    // 시작일 칸은 접힌 '더 적어 두기' 안에 있다(2026-12-22 신청서 시트 한 화면 — scripts/ui-rules.d/apply-sheet-simple.mjs). 펼친 뒤에 잰다 — 재는 것은 그대로다
+    const more = await page.$('[data-apply-more][aria-expanded="false"]');
+    if (more) { await more.click(); await sleep(300); }
     const got = await page.evaluate((types) => {
       const sheet = document.querySelector("[data-apply-group]")?.closest("dialog, [role=dialog]") ?? document.querySelector("[data-apply-group]")?.parentElement;
       if (!sheet) return null;
