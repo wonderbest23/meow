@@ -73,7 +73,7 @@ async function briefOne(account: BriefAccount, day: string, now: Date, deps: Bri
   const planId = (businesses.find((item) => item.active) ?? businesses[0]).planId;
   if (!(await deps.record(owner, planId, { id: briefMessageId(day), text: brief.text, next: brief.next, at: now.getTime() }))) return "skipped";
   const route = await deps.route(account).catch(() => null);
-  const row = await deps.activity.add({ ownerHash: owner, kind: "schedule_waiting", runId: null, route, name: brief.title, mail: Boolean(route), now: now.getTime(), reason: "morning_brief" }).catch(() => null);
+  const row = await deps.activity.add({ ownerHash: owner, kind: "schedule_waiting", runId: null, route, name: brief.title, mail: Boolean(route), now: now.getTime(), reason: "morning_brief", planId }).catch(() => null);
   if (row && deps.push) await deps.push(row, account, planId).catch(() => null);
   return "sent";
 }

@@ -13,7 +13,7 @@ import { SOURCE_SENTENCE_RULE } from "../talk/customer-words";
  */
 export type FactSource = { name: string; url: string };
 /** 해마다 돌아오는 마감 — 답 글의 {next} 자리를 코드가 오늘 날짜로 채운다(지난 예시 날짜를 답에 박아 두지 않는다 · 2026-12-09 점검 4차 21) */
-/** brief: 아침 챙김(lib/brief/items.ts)에 싣는 마감에만 — 그 줄 앞에 붙는 조건 말(누구에게 해당하는지). 없으면 싣지 않는다(일부에게만 해당하는 마감) */
+/** brief: 아침 챙김(lib/brief/items.ts)에 싣는 마감에만 — 그 줄 앞에 붙는 조건 말(누구에게 해당하는지). 없으면 혼자서는 줄이 되지 않고(일부에게만 해당하는 마감), 같은 표 줄의 칸 있는 마감 뒤에 예외 문장으로 붙는다 */
 export type FactDeadline = { label: string; month: number; day: number; brief?: string };
 /** 그 신고가 돌아오는 주기 — 알림 일정 제안 문장은 코드가 이 칸으로 만든다(2026-12-10 점검 7차 21: 해마다 한 번인 종합소득세에 '매달 신고 준비'). 되풀이하는 신고가 아니면 null */
 export type FactRepeats = { every: "해마다" | "반기마다" | "분기마다" | "매달"; duty: string; note?: string };

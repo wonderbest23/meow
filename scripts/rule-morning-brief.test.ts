@@ -5,12 +5,16 @@ import { BRIEF, BRIEF_DUE, TALK_MORNING_BRIEF_ENABLED_ENV, morningBriefEnabled }
 import { BRIEF_ORDER, briefMessageId, buildBriefItems, composeBrief, type BriefInquiry, type BriefItem, type BriefRun, type BriefSite } from "../lib/brief/items";
 import { briefShows, sweepMorningBrief, type BriefAccount, type BriefDeps } from "../lib/brief/sweep";
 import { TAX_FACTS, deadlineText, nextDeadline } from "../lib/facts/tax-basics";
-import { withIGa } from "../lib/josa";
+import { withEunNeun, withIGa } from "../lib/josa";
+import { SITE_ORIGIN } from "../lib/notify-work/content";
 import { inQuietHours } from "../lib/notify-work/rules";
-import { ACTIVITY_REASON_TEXT, ACTIVITY_TEXT, memoryActivityStore, memoryNoticeSettings } from "../lib/schedule/notices";
+import { pushPath } from "../lib/push/web-push";
+import { ACTIVITY_HREF, ACTIVITY_REASON_TEXT, ACTIVITY_TEXT, buildActivityMail, memoryActivityStore, memoryNoticeSettings } from "../lib/schedule/notices";
 import { customerText, hasBanned, hasIdentifier, hasInternalState } from "../lib/talk/customer-words";
 import { MemoryTalkHistoryStore, TalkHistory } from "../lib/talk/history";
 import { NEXT_SAY, cleanNextSays } from "../lib/talk/next-say";
+import { profileDoneItems } from "../lib/talk/profile-view";
+import { TALK_PATH, talkHref } from "../lib/talk/talk-links";
 
 /*
  * 규칙 — 아침 챙김(lib/brief): 손님이 채팅을 치지 않아도 아침 8시(한국 시간)에 '오늘 챙길 일'을 대화에 한 번 남긴다.
@@ -29,7 +33,9 @@ import { NEXT_SAY, cleanNextSays } from "../lib/talk/next-say";
  *        까닭은 날짜로만 정한다(lib/brief/config.ts BRIEF_DUE 한 곳): 확인 기다림 = 늘 · 못 끝낸 예약 = 지난 하루 · 세금 = 7 · 3 · 1 · 0일 전 ·
  *        문의 = 새로 온 날 · 3일 · 7일째 · 초안 홈페이지 = 고친 뒤 1 · 3 · 7일째(고친 시각을 모르면 까닭이 아니다).
  *        자료가 그대로인 30일 동안 초안 홈페이지만 · 처리 전 문의 하나만 있는 계정은 3번 이하, 까닭 없는 날에는 적기 · 알림 · 메일 0번
- *   (하) 세금 줄은 표의 칸(deadlines 의 brief — 누구에게 해당하는지)이 있는 마감만 — 일부에게만 해당하는 마감은 어느 날에도 줄이 되지 않고, 줄은 그 조건 말로 시작한다(단정하지 않는다)
+ *   (하) 세금 줄은 표의 칸(deadlines 의 brief — 누구에게 해당하는지)이 있는 마감만 — 일부에게만 해당하는 마감은 혼자서는 어느 날에도 줄도 까닭도 되지 않고, 줄은 그 조건 말로 시작한다.
+ *        그 표 줄(row)의 나머지 마감은 지우지 않는다 — 같은 줄 뒤에 예외 문장으로 모두 붙인다(이름 + 표 계산과 같은 날짜). 조건에 드는 사람 가운데 마감이 다른 사람에게 거짓이 되지 않게
+ *   (거) 알림 글이 말하는 곳 = 눌렀을 때 가는 곳 — 아침 챙김 알림은 그 말이 적힌 대화(그 사업)로 간다(앱 안 알림 줄 · 밀어 보내기 · 메일이 같은 주소)
  *   (카) AI 를 부르지 않는다 — lib/brief 는 AI 호출 모듈을 들이지 않는다. 알림 글은 까닭 표 한 곳
  *   (타) 5분 실행에 한 걸음으로 붙고, 꺼져 있으면 결과 줄에 칸이 생기지 않는다
  * 메모리 저장 · 가짜 시계만 쓴다(실제 AI · DB · 네트워크 없음).
@@ -48,7 +54,7 @@ const TAX_MORNING = kst("2027-05-26T08:00");
 /** 세금 마감이 7일 안에 없는 아침 */
 const PLAIN_MORNING = kst("2026-12-22T08:00");
 
-type Seed = { runs?: BriefRun[]; inquiries?: BriefInquiry[]; sites?: BriefSite[]; businesses?: number; off?: boolean };
+type Seed = { runs?: BriefRun[]; inquiries?: BriefInquiry[]; sites?: BriefSite[]; businesses?: number; /** 지금 쓰는 사업(1부터, 기본 1) */ active?: number; off?: boolean };
 const run = (id: string, name: string, status: string, at: Date, patch: Partial<BriefRun> = {}): BriefRun => ({ id, scheduleId: `schedule-${id}`, name, status, startedAt: new Date(at.getTime() - 3 * HOUR).toISOString(), endedAt: null, waitingUntil: null, ...patch });
 const ended = (at: Date, hoursAgo: number) => ({ endedAt: new Date(at.getTime() - hoursAgo * HOUR).toISOString() });
 const lead = (id: string, at: Date, daysAgo: number, handledAt: string | null = null): BriefInquiry => ({ id, createdAt: new Date(at.getTime() - daysAgo * 24 * HOUR).toISOString(), handledAt });
@@ -64,6 +70,7 @@ async function world(seed: Record<string, Seed>, start: Date, options: { claim?:
   for (const [ownerHash, item] of Object.entries(seed)) if (item.off) await settings.write(ownerHash, { systemOwnedActions: false });
   const claimed = new Set<string>();
   const pushed: string[] = [];
+  const pushedHref: string[] = [];
   const accounts: BriefAccount[] = Object.keys(seed).map((ownerHash) => ({ ownerHash, userId: `user-${ownerHash}` }));
   const deps: BriefDeps = {
     env: options.env ?? { [TALK_MORNING_BRIEF_ENABLED_ENV]: "1" },
@@ -79,7 +86,7 @@ async function world(seed: Record<string, Seed>, start: Date, options: { claim?:
       return true;
     },
     settings: { async read(ownerHash) { calls.push(`settings:${ownerHash}`); return settings.read(ownerHash); } },
-    async businesses(ownerHash) { calls.push(`businesses:${ownerHash}`); return Array.from({ length: seed[ownerHash].businesses ?? 1 }, (_, index) => ({ planId: `plan-${ownerHash}-${index + 1}`, active: index === 0 })); },
+    async businesses(ownerHash) { calls.push(`businesses:${ownerHash}`); return Array.from({ length: seed[ownerHash].businesses ?? 1 }, (_, index) => ({ planId: `plan-${ownerHash}-${index + 1}`, active: index + 1 === (seed[ownerHash].active ?? 1) })); },
     sources: {
       async runs(ownerHash) { calls.push(`runs:${ownerHash}`); return seed[ownerHash].runs ?? []; },
       async inquiries(ownerHash) { calls.push(`inquiries:${ownerHash}`); return seed[ownerHash].inquiries ?? []; },
@@ -93,10 +100,10 @@ async function world(seed: Record<string, Seed>, start: Date, options: { claim?:
     },
     activity,
     async route(account) { return `route-${account.ownerHash}`; },
-    async push(row, account) { pushed.push(`${account.ownerHash}:${row.title}`); },
+    async push(row, account) { pushed.push(`${account.ownerHash}:${row.title}`); pushedHref.push(row.href); },
   };
   const messages = async (ownerHash: string, plan = 1) => (await history.read(ownerHash, `plan-${ownerHash}-${plan}`))?.messages ?? [];
-  return { deps, calls, activity, pushed, messages, advance: (ms: number) => { nowMs += ms; }, setNow: (at: Date) => { nowMs = at.getTime(); } };
+  return { deps, calls, activity, pushed, pushedHref, messages, advance: (ms: number) => { nowMs += ms; }, setNow: (at: Date) => { nowMs = at.getTime(); } };
 }
 
 const site = (id: string, name: string, at: Date, daysAgo: number | null, status = "draft"): BriefSite => ({ id, name, status, ...(daysAgo === null ? {} : { updatedAt: new Date(at.getTime() - daysAgo * 24 * HOUR).toISOString() }) });
@@ -399,32 +406,84 @@ async function main() {
     assert.deepEqual(tax.sentOn.plain, [4, 8, 10, 11]);
   });
 
-  await rule("(하) 세금 줄은 표의 칸(brief)이 있는 마감만 · 일부에게만 해당하는 마감은 어느 날에도 줄이 되지 않는다 · 줄은 조건 말로 시작한다", () => {
+  await rule("(하) 세금 줄은 표의 칸(brief)이 있는 마감만 · 조건 말로 시작 · 같은 표 줄의 나머지 마감은 예외 문장으로 모두 붙는다 · 예외 마감 혼자서는 줄도 까닭도 아니다", () => {
     const deadlines = TAX_FACTS.flatMap((row) => row.deadlines ?? []);
     const general = deadlines.filter((item) => item.brief), limited = deadlines.filter((item) => !item.brief);
     assert.ok(general.length >= 1, "싣는 마감이 표에 있다");
     assert.ok(limited.some((item) => item.label.includes("성실신고확인")), "성실신고확인 대상 마감에는 칸이 없다(일부에게만 해당)");
     for (const item of general) assert.ok(/면$/.test(item.brief!) && item.brief === item.brief!.trim(), `${item.label}: 조건 말 '${item.brief}'`);
-    const rows = { runs: [], inquiries: [], sites: [], facts: TAX_FACTS };
+    const DAYS = 24 * HOUR, KST_MS = 9 * HOUR;
+    const leftOf = (date: Date, at: Date) => { const local = new Date(at.getTime() + KST_MS); return Math.round((date.getTime() - Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate())) / DAYS); };
+    /** 표에서 그대로 만든 줄 — 본 마감(조건 말 · 이름 · 날짜) → 남은 날 수 → 같은 표 줄의 나머지 마감(이름 · 날짜) */
+    const expected = (facts: typeof TAX_FACTS, at: Date) => facts.flatMap((row) => (row.deadlines ?? []).filter((one) => one.brief).flatMap((one) => {
+      const next = nextDeadline(one, at), left = leftOf(next.date, at);
+      if (left < 0 || left > BRIEF.taxDays) return [];
+      const others = row.deadlines!.filter((other) => other !== one && !other.brief).map((other) => ` ${withEunNeun(other.label)} ${deadlineText(nextDeadline(other, at).date)}까지예요.`).join("");
+      return [`${one.brief}, ${withIGa(one.label)} ${deadlineText(next.date)}이에요. ${left === 0 ? "오늘이 마지막 날이에요." : `${left}일 남았어요.`}${others}`];
+    }));
+    const taxLines = (facts: typeof TAX_FACTS, at: Date) => buildBriefItems({ runs: [], inquiries: [], sites: [], facts }, at).filter((item) => item.kind === "tax").map((item) => item.line);
     const yearStart = kst("2027-01-01T08:00").getTime();
     let seen = 0;
     for (let day = 0; day < 366; day++) {
-      for (const item of buildBriefItems(rows, new Date(yearStart + day * 24 * HOUR)).filter((one) => one.kind === "tax")) {
-        seen += 1;
-        assert.ok(general.some((one) => item.line.startsWith(`${one.brief}, ${withIGa(one.label)} `)), `조건 말로 시작한다: ${item.line}`);
-        for (const one of limited) assert.ok(!item.line.includes(one.label), `일부에게만 해당하는 마감은 싣지 않는다: ${item.line}`);
-        assert.ok(!/까지예요/.test(item.line), `단정하지 않는다: ${item.line}`);
-      }
+      const at = new Date(yearStart + day * DAYS);
+      const lines = taxLines(TAX_FACTS, at);
+      assert.deepEqual(lines, expected(TAX_FACTS, at), `${day}일째`);
+      seen += lines.length;
+      for (const line of lines) assert.ok(/^[^,]+면, .+이에요\. (\d+일 남았어요|오늘이 마지막 날이에요)\.( .+까지예요\.)*$/.test(line), `꼴: ${line}`);
     }
-    assert.equal(seen, 8 * general.length, "마감마다 7일 전부터 마감 날까지 여드레");
-    const first = general[0];
-    assert.equal(buildBriefItems(rows, TAX_MORNING).find((item) => item.kind === "tax")!.line, `${first.brief}, ${withIGa(first.label)} ${deadlineText(nextDeadline(first, TAX_MORNING).date)}이에요. 5일 남았어요.`);
-    // 칸이 없는 마감만 남기면 한 해 어느 날에도 줄이 없다
-    const onlyLimited = TAX_FACTS.filter((row) => row.deadlines?.length).map((row) => ({ ...row, deadlines: row.deadlines!.filter((item) => !item.brief) }));
-    for (let day = 0; day < 366; day++) assert.deepEqual(buildBriefItems({ ...rows, facts: onlyLimited }, new Date(yearStart + day * 24 * HOUR)), []);
-    // 보낼 까닭은 7 · 3 · 1 · 0일 전에만(그 사이 날에는 살아 있는 줄일 뿐)
-    const dueOn = (time: string) => buildBriefItems(rows, kst(time)).filter((item) => item.kind === "tax").map((item) => item.due);
+    assert.equal(seen, 8 * general.length, "마감마다 7일 전부터 마감 날까지 여드레 — 예외 마감 때(6월 말)에는 따로 줄이 없다");
+    // 같은 표 줄의 나머지 마감이 모두 들어 있다(이름 + 표 계산과 같은 날짜)
+    const [line] = taxLines(TAX_FACTS, TAX_MORNING);
+    const row = TAX_FACTS.find((item) => item.deadlines?.some((one) => one.brief))!;
+    const rest = row.deadlines!.filter((one) => !one.brief);
+    assert.ok(rest.length >= 1, "표 줄에 예외 마감이 있다");
+    for (const other of rest) assert.ok(line.includes(`${withEunNeun(other.label)} ${deadlineText(nextDeadline(other, TAX_MORNING).date)}까지예요.`), `${other.label} 이 빠졌다: ${line}`);
+    assert.ok(line.indexOf("5일 남았어요.") < line.indexOf(rest[0].label), "남은 날 수는 본 마감 바로 뒤, 예외는 그다음 문장");
+    // 낱말 맞추기가 아니라 표에서 온다 — 예외 마감을 하나 더 넣은 가짜 표 줄로도 성립한다
+    const fake = [{ ...row, id: "fake-row", deadlines: [{ label: "가짜 신고 마감", month: 9, day: 15, brief: "가짜 조건이면" }, { label: "가짜 예외 하나", month: 10, day: 15 }, { label: "가짜 예외 둘", month: 11, day: 16 }] }];
+    const fakeAt = kst("2027-09-10T08:00");
+    const [fakeLine] = taxLines(fake, fakeAt);
+    assert.deepEqual([fakeLine], expected(fake, fakeAt));
+    for (const other of fake[0].deadlines.slice(1)) assert.ok(fakeLine.includes(other.label) && fakeLine.includes(deadlineText(nextDeadline(other, fakeAt).date)), `${other.label}: ${fakeLine}`);
+    assert.ok(fakeLine.startsWith("가짜 조건이면, 가짜 신고 마감이 "), fakeLine);
+    for (const time of ["2027-10-12T08:00", "2027-10-15T08:00", "2027-11-14T08:00", "2027-11-16T08:00"]) assert.deepEqual(taxLines(fake, kst(time)), [], `${time}: 예외 마감 혼자서는 줄이 아니다`);
+    // 칸이 없는 마감만 남기면 한 해 어느 날에도 줄이 없다(까닭도 없다)
+    const onlyLimited = TAX_FACTS.filter((item) => item.deadlines?.length).map((item) => ({ ...item, deadlines: item.deadlines!.filter((one) => !one.brief) }));
+    for (let day = 0; day < 366; day++) assert.deepEqual(buildBriefItems({ runs: [], inquiries: [], sites: [], facts: onlyLimited }, new Date(yearStart + day * DAYS)), []);
+    // 보낼 까닭은 본 마감 7 · 3 · 1 · 0일 전에만(그 사이 날에는 살아 있는 줄일 뿐)
+    const dueOn = (time: string) => buildBriefItems({ runs: [], inquiries: [], sites: [], facts: TAX_FACTS }, kst(time)).filter((item) => item.kind === "tax").map((item) => item.due);
     assert.deepEqual(["24", "25", "26", "27", "28", "29", "30", "31"].map((date) => dueOn(`2027-05-${date}T08:00`)), [[true], [false], [false], [false], [true], [false], [true], [true]]);
+    assert.deepEqual(["23", "27", "29", "30"].map((date) => dueOn(`2027-06-${date}T08:00`)), [[], [], [], []], "예외 마감(6/30) 앞에서는 까닭이 없다");
+  });
+
+  await rule("(거) 알림 글이 말하는 곳 = 눌렀을 때 가는 곳 — 아침 챙김 알림은 그 말이 적힌 대화로(앱 안 알림 줄 · 밀어 보내기 · 메일)", async () => {
+    assert.equal(ACTIVITY_HREF, TALK_PATH, "알림의 기본 가는 곳은 대화 화면");
+    assert.ok(ACTIVITY_REASON_TEXT.morning_brief.line.includes("대화"), "글이 대화를 가리킨다");
+    // 사업이 둘이고 지금 쓰는 사업이 둘째 — 말은 둘째 사업의 대화에 남고, 알림도 그 대화로 간다
+    const made = await world({ a: { inquiries: [lead("lead-1", PLAIN_MORNING, 0.5)], businesses: 2, active: 2 } }, PLAIN_MORNING);
+    await sweepMorningBrief(made.deps);
+    assert.equal((await made.messages("a", 2)).length, 1, "말은 지금 쓰는 사업의 대화에");
+    assert.equal((await made.messages("a", 1)).length, 0);
+    const [row] = await made.activity.list("a", 10);
+    assert.equal(row.href, talkHref("plan-a-2"), "앱 안 알림 줄의 주소 = 그 사업의 대화 주소");
+    const url = new URL(row.href, SITE_ORIGIN);
+    assert.equal(url.pathname, TALK_PATH);
+    assert.equal(url.searchParams.get("planId"), "plan-a-2");
+    // 앱 안 알림 줄(프로필 '한 일' 카드)은 그 줄의 주소 그대로
+    assert.equal(profileDoneItems([row])[0].href, row.href);
+    // 가는 곳을 정하는 곳은 한 곳 — 메모리 · DB 저장소가 같은 함수로 주소를 적는다
+    const noticeSource = read("lib/schedule/notices.ts");
+    assert.equal((noticeSource.match(/href: activityHref\(input\.planId\)/g) ?? []).length, 2, "두 저장소 모두 activityHref");
+    assert.ok(!/href: ACTIVITY_HREF/.test(noticeSource), "저장소가 주소를 따로 적지 않는다");
+    // 밀어 보내기는 그 줄의 주소 그대로 — 주소 다듬기를 지나도 사업이 남는다
+    assert.deepEqual(made.pushedHref, [row.href]);
+    assert.equal(pushPath(row.href), row.href);
+    assert.ok(/deeplink: row\.href/.test(read("lib/push/server.ts")), "밀어 보내기는 알림 줄의 주소를 쓴다");
+    // 메일의 [확인하기]도 같은 대화
+    assert.ok(buildActivityMail(row, "from@example.com", "to@example.com").text.includes(`확인하기: ${SITE_ORIGIN}${row.href}`));
+    // 다른 알림(예약 결과 등)은 그대로 — 사업을 주지 않으면 대화 화면
+    const other = await memoryActivityStore().add({ ownerHash: "x", kind: "schedule_done", runId: "run-1", route: null, name: "매출 정리", mail: false, now: PLAIN_MORNING.getTime() });
+    assert.equal(other!.href, ACTIVITY_HREF);
   });
 
   await rule("(타) 5분 실행에 한 걸음으로 붙고, 꺼져 있으면 결과 줄에 칸이 생기지 않는다", () => {

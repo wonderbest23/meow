@@ -1,5 +1,5 @@
 import { deadlineText, nextDeadline, type FactRow } from "../facts/tax-basics";
-import { withIGa } from "../josa";
+import { withEunNeun, withIGa } from "../josa";
 import { NEXT_SAY } from "../talk/next-say";
 import { BRIEF, BRIEF_DUE } from "./config";
 
@@ -7,7 +7,7 @@ import { BRIEF, BRIEF_DUE } from "./config";
  * 아침 챙김의 줄 — 저장된 줄(rows)에서 코드가 완성된 문장을 만든다. AI 를 부르지 않는다(글은 서버가 완성한다 — lib/schedule/notices.ts 와 같은 원칙).
  * 줄마다 근거(source — 어느 표의 어느 줄)를 들고 다닌다. 근거가 없는 줄은 만들지 않는다: 모르면(칸이 없음 · 아직 도는 중) 말하지 않는다.
  *   waiting  예약한 일이 손님 확인(승인 · 직접 하실 일)을 기다린다 — playbook_runs 의 waiting_approval · waiting_human
- *   tax      세금 마감이 7일 안 — 확인된 세금 사실 표(data/facts/tax-basics.json)의 마감 가운데 brief 칸이 있는 것만(일부에게만 해당하는 마감은 싣지 않는다).
+ *   tax      세금 마감이 7일 안 — 확인된 세금 사실 표(data/facts/tax-basics.json)의 마감 가운데 brief 칸이 있는 것만(일부에게만 해당하는 마감은 혼자서는 줄도 까닭도 아니고, 같은 표 줄의 줄 뒤에 예외 문장으로 붙는다).
  *            줄은 그 칸의 조건 말로 시작한다 — 이 손님에게 해당하는지 모르므로 단정하지 않는다. 표에 없는 세금 사실은 쓰지 않는다
  *   inquiry  '처리 완료'를 누르지 않은 홈페이지 문의 — landing_leads.handled_at 이 null
  *   failed   지난 하루 사이 끝까지 못 간 예약 — playbook_runs 의 failed · expired(같은 예약이 그 뒤에 잘 끝났으면 말하지 않는다)
@@ -84,13 +84,15 @@ function taxItems(facts: readonly FactRow[], now: Date): BriefItem[] {
   const today = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate());
   const out: BriefItem[] = [];
   for (const row of facts) for (const deadline of row.deadlines ?? []) {
-    // 누구에게 해당하는지 적힌 마감만 싣는다(칸이 없으면 일부에게만 해당하는 마감)
+    // 누구에게 해당하는지 적힌 마감만 줄이 된다(칸이 없으면 일부에게만 해당하는 마감 — 아래에서 예외 문장으로 붙는다)
     const when = deadline.brief?.trim();
     if (!when) continue;
     const next = nextDeadline(deadline, now);
     const left = Math.round((next.date.getTime() - today) / DAY);
     if (left < 0 || left > BRIEF.taxDays) continue;
-    out.push({ kind: "tax", line: `${when}, ${withIGa(next.label)} ${deadlineText(next.date)}이에요. ${left === 0 ? "오늘이 마지막 날이에요." : `${left}일 남았어요.`}`, say: row.repeats?.duty ? `${row.repeats.duty} 도와줘` : BRIEF_SAY.tax, source: { table: "tax_facts", ids: [row.id] }, weight: left, due: among(BRIEF_DUE.taxDaysLeft, left) });
+    // 그 표 줄의 나머지 마감(칸이 없는 것)은 지우지 않는다 — 조건에 드는 사람 가운데 마감이 다른 사람에게 거짓이 되지 않게, 남은 날 수 뒤에 예외 문장으로(날짜는 답 글과 같은 계산)
+    const others = (row.deadlines ?? []).filter((other) => other !== deadline && !other.brief?.trim()).map((other) => ` ${withEunNeun(other.label)} ${deadlineText(nextDeadline(other, now).date)}까지예요.`).join("");
+    out.push({ kind: "tax", line: `${when}, ${withIGa(next.label)} ${deadlineText(next.date)}이에요. ${left === 0 ? "오늘이 마지막 날이에요." : `${left}일 남았어요.`}${others}`, say: row.repeats?.duty ? `${row.repeats.duty} 도와줘` : BRIEF_SAY.tax, source: { table: "tax_facts", ids: [row.id] }, weight: left, due: among(BRIEF_DUE.taxDaysLeft, left) });
   }
   return out;
 }

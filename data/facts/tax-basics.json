@@ -1,5 +1,5 @@
 {
-  "about": "창업자가 가장 많이 묻는 세금 · 신고 사실 표 — 한 곳. 줄마다 공식 안내 페이지를 사람이 직접 읽고 적었다(checked 날짜 · url 은 실제로 읽은 주소). 확인하지 못한 사실은 줄을 만들지 않는다. 조문 번호는 law 칸에 읽은 것만. 읽는 곳: lib/facts/tax-basics.ts · 규칙 시험: scripts/rule-tax-facts.test.ts. repeats: 그 신고가 돌아오는 주기(해마다 · 반기마다 · 분기마다 · 매달, 되풀이하는 신고가 아니면 null) — 알림 일정 제안 문장은 코드가 이 칸으로 만든다(lib/facts/tax-basics.ts reminderOffer · 2026-12-10 점검 7차 21 '매달' · 규칙 시험 scripts/rule-tax-fact-repeats.test.ts). deadlines 의 brief: 아침 챙김(lib/brief)에 싣는 마감에만 두는 칸 — 값은 그 줄 앞에 붙는 조건 말(누구에게 해당하는지). 칸이 없는 마감(일부에게만 해당 — 성실신고확인 대상)은 아침 챙김에 싣지 않는다(규칙 시험 scripts/rule-morning-brief.test.ts)",
+  "about": "창업자가 가장 많이 묻는 세금 · 신고 사실 표 — 한 곳. 줄마다 공식 안내 페이지를 사람이 직접 읽고 적었다(checked 날짜 · url 은 실제로 읽은 주소). 확인하지 못한 사실은 줄을 만들지 않는다. 조문 번호는 law 칸에 읽은 것만. 읽는 곳: lib/facts/tax-basics.ts · 규칙 시험: scripts/rule-tax-facts.test.ts. repeats: 그 신고가 돌아오는 주기(해마다 · 반기마다 · 분기마다 · 매달, 되풀이하는 신고가 아니면 null) — 알림 일정 제안 문장은 코드가 이 칸으로 만든다(lib/facts/tax-basics.ts reminderOffer · 2026-12-10 점검 7차 21 '매달' · 규칙 시험 scripts/rule-tax-fact-repeats.test.ts). deadlines 의 brief: 아침 챙김(lib/brief)에 싣는 마감에만 두는 칸 — 값은 그 줄 앞에 붙는 조건 말(누구에게 해당하는지). 칸이 없는 마감(일부에게만 해당 — 성실신고확인 대상)은 혼자서는 줄이 되지 않고, 같은 줄의 칸 있는 마감이 실릴 때 그 뒤에 예외 문장으로 붙는다(규칙 시험 scripts/rule-morning-brief.test.ts)",
   "rows": [
     {
       "id": "simple-tax-invoice",

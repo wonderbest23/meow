@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LeadEmailPayload } from "../landing/lead-email";
 import { SITE_ORIGIN, WORK_SCREEN_PATH } from "../notify-work/content";
 import { inQuietHours, nextQuietEnd } from "../notify-work/rules";
+import { talkHref } from "../talk/talk-links";
 
 /*
  * 예약한 일의 알림 — 앱 안 알림 목록(표 talk_activity — 참고 앱 activity 의 unread · seen) + 메일(기존 발송기 lib/landing/lead-email.ts).
@@ -36,6 +37,17 @@ export const ACTIVITY_REASON_TEXT: Record<ActivityReason, { kind: ActivityKind; 
   morning_brief: { kind: "schedule_waiting", title: "오늘 챙길 일이 있어요", line: "{name} — 대화에 정리해 두었어요." },
 };
 export const ACTIVITY_HREF = WORK_SCREEN_PATH;
+/** 알림 줄에 적는 주소 길이 상한 — 표 검사(talk_activity href)와 같다 */
+const ACTIVITY_HREF_MAX = 200;
+/**
+ * 알림이 가는 곳은 여기 한 곳 — 앱 안 알림 줄 · 밀어 보내기 · 메일이 모두 이 주소를 쓴다.
+ * 글이 '대화에 적어 두었다'고 말하는 알림은 그 말이 적힌 사업(planId)을 주면 그 사업의 대화로 간다. 주지 않으면 대화 화면(마지막에 쓰던 대화).
+ * 규칙 시험: scripts/rule-morning-brief.test.ts (거)
+ */
+export function activityHref(planId?: string | null): string {
+  const href = planId ? talkHref(planId) : ACTIVITY_HREF;
+  return href.length <= ACTIVITY_HREF_MAX ? href : ACTIVITY_HREF;
+}
 const NAME_MAX = 40;
 export function activityText(kind: ActivityKind, name: string, reason?: ActivityReason): { title: string; line: string } {
   const short = [...name.trim()].slice(0, NAME_MAX).join("") || "예약한 일";
@@ -44,7 +56,7 @@ export function activityText(kind: ActivityKind, name: string, reason?: Activity
 }
 
 export type ActivityRow = { id: string; ownerHash: string; kind: ActivityKind; title: string; line: string; href: string; runId: string | null; route: string | null; mailState: "none" | "pending" | "sent" | "skipped"; mailAfter: string | null; seenAt: string | null; createdAt: string };
-export type ActivityInput = Pick<ActivityRow, "ownerHash" | "kind" | "runId" | "route"> & { name: string; mail: boolean; now: number; /** 글만 다른 알림(까닭 표) — kind 는 그 줄의 저장 종류여야 한다 */ reason?: ActivityReason };
+export type ActivityInput = Pick<ActivityRow, "ownerHash" | "kind" | "runId" | "route"> & { name: string; mail: boolean; now: number; /** 글만 다른 알림(까닭 표) — kind 는 그 줄의 저장 종류여야 한다 */ reason?: ActivityReason; /** 알림 글이 가리키는 대화의 사업 — 주면 그 사업의 대화로 간다(activityHref) */ planId?: string | null };
 /** 화면에 가는 칸(봉인 · 메일 상태는 가지 않는다) */
 export type PublicActivity = Pick<ActivityRow, "id" | "kind" | "title" | "line" | "href" | "createdAt"> & { seen: boolean };
 export const publicActivity = (row: ActivityRow): PublicActivity => ({ id: row.id, kind: row.kind, title: row.title, line: row.line, href: row.href, createdAt: row.createdAt, seen: Boolean(row.seenAt) });
@@ -83,7 +95,7 @@ export function memoryActivityStore(): ActivityStore & { rows: ActivityRow[] } {
     async add(input) {
       if (input.runId && rows.some((row) => row.runId === input.runId && row.kind === input.kind)) return null;
       const text = activityText(input.kind, input.name, input.reason);
-      const row: ActivityRow = { id: `act-${++counter}`, ownerHash: input.ownerHash, kind: input.kind, ...text, href: ACTIVITY_HREF, runId: input.runId, route: input.route, mailState: input.mail ? "pending" : "none", mailAfter: input.mail ? mailAfter(input.now) : null, seenAt: null, createdAt: new Date(input.now).toISOString() };
+      const row: ActivityRow = { id: `act-${++counter}`, ownerHash: input.ownerHash, kind: input.kind, ...text, href: activityHref(input.planId), runId: input.runId, route: input.route, mailState: input.mail ? "pending" : "none", mailAfter: input.mail ? mailAfter(input.now) : null, seenAt: null, createdAt: new Date(input.now).toISOString() };
       rows.push(row);
       return clone(row);
     },
@@ -115,7 +127,7 @@ function supabaseActivityStore(db: SupabaseClient): ActivityStore {
   return {
     async add(input) {
       const text = activityText(input.kind, input.name, input.reason);
-      const saved = await db.from("talk_activity").insert({ owner_hash: input.ownerHash, kind: input.kind, title: text.title, line: text.line, href: ACTIVITY_HREF, run_id: input.runId, route: input.route, mail_state: input.mail ? "pending" : "none", mail_after: input.mail ? mailAfter(input.now) : null, created_at: new Date(input.now).toISOString() }).select("*").single();
+      const saved = await db.from("talk_activity").insert({ owner_hash: input.ownerHash, kind: input.kind, title: text.title, line: text.line, href: activityHref(input.planId), run_id: input.runId, route: input.route, mail_state: input.mail ? "pending" : "none", mail_after: input.mail ? mailAfter(input.now) : null, created_at: new Date(input.now).toISOString() }).select("*").single();
       if (saved.error?.code === UNIQUE) return null;
       check(saved.error, "add");
       return toActivity(saved.data as Row);
