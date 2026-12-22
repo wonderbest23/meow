@@ -88,7 +88,8 @@ export async function POST(request: Request) {
   const body = await readBoundedJson(request, TALK_BODY_BYTES).catch(() => null);
   const who = await talkIdentity();
   // 이 화면의 주인(화면이 실어 온 값 — 서버가 그 화면을 그릴 때 확인한 계정)이 지금 로그인한 계정과 다르면 받지 않는다: 화면에 있던 앞 계정의 말(history)을 지금 계정의 대화로 쓰지 않게.
-  // 몸통의 내용을 쓰는 모든 일(입장 · 하루 말 수 세기 · AI · 사업 만들기 · 기록)보다 앞이다. 주인을 안 실은 요청은 그대로 받는다(lib/talk/owner-refusal.ts)
+  // 몸통의 내용을 쓰는 모든 일(입장 · 하루 말 수 세기 · AI · 사업 만들기 · 기록)보다 앞이다. 이보다 앞선 것은 내용을 쓰지 않는 문뿐이다(미들웨어의 AI 동의 문 — 지금 계정의 동의 기록이 없으면 거기서 끝난다 · 다른 사이트 요청 막기 · 1분 요청 수 세기 — 받지 않은 요청도 한 번으로 센다 · 몸통 읽기 · 로그인 확인).
+  // 주인을 안 실은 요청은 그대로 받는다(lib/talk/owner-refusal.ts)
   const stale = who ? talkOwnerRefusal(request, who.ownerHash, body) : null;
   if (stale) return stale;
   // 입장 제한(ENTRY_GATE_ENABLED · 운영자는 통과 — lib/entry/gate.ts): 초대 코드 · 혼잡. 하루 말 수를 세기 전에 본다

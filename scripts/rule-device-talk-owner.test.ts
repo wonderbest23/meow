@@ -517,8 +517,8 @@ async function main() {
   await rule("6-마) 화면 — 대화 내용을 싣는 쓰기 · 대화 기록의 모든 쓰기는 주인을 싣는 한 길(talkWrite)로 간다. 보내는 자리는 시험이 소스에서 스스로 찾는다(새 자리가 생겨도 잡는다)", () => {
     const { sends, mentions } = scanScreenSends(ROOT);
     const where = (site: SendSite) => `${site.file}:${site.line} ${site.via} ${site.method} ${site.url ?? site.expr}`;
-    /** 갚을 자리 — /api/talk/history 로 가는 모든 쓰기 + /api/talk… 로 가는 쓰기 가운데 history · messages 를 싣는 자리 */
-    const owes = (site: SendSite) => site.url !== null && isWrite(site) && (isTalkHistoryUrl(site.url) || (isTalkUrl(site.url) && site.carries));
+    /** 갚을 자리 — /api/talk/history 로 가는 모든 쓰기 + 대화 한 차례(/api/talk 그 자체)로 가는 모든 쓰기(몸통을 변수로 넘겨 무엇을 싣는지 못 읽어도 잡는다) + 그 밖의 /api/talk… 쓰기 가운데 history · messages 를 싣는 자리 */
+    const owes = (site: SendSite) => site.url !== null && isWrite(site) && (isTalkHistoryUrl(site.url) || isTalkTurnUrl(site.url) || (isTalkUrl(site.url) && site.carries));
     const owed = sends.filter(owes);
     // 찾기가 살아 있다 — 알려진 세 자리(말 보내기 · 기록 올리기 · 사업 전 대화 비우기)를 찾는다. 찾기가 고장 나 빈 목록으로 초록이 되지 않게
     const found = (file: string, method: string, test: (url: string) => boolean) => owed.some((site) => site.file === file && site.method === method && test(site.url!));
@@ -539,8 +539,13 @@ async function main() {
       `void fetch("/api/talk/history", init);`,
       `void talkWrite("/api/talk/history", { method: "DELETE" });`,
       `void talkWrite(row.url, { method: "DELETE" }, account);`,
+      `const body = JSON.stringify({ message, history: past });`,
+      `void fetch("/api/talk", { method: "POST", body });`,
+      `void fetch("/api/talk", init);`,
+      `void fetch("/api/talk?planId=p", { cache: "no-store" });`,
     ].join("\n"));
-    assert.deepEqual(probe.sends.filter(owes).map((site) => [site.line, site.via, site.method]), [[3, "fetch", "DELETE"], [5, "fetch", "POST"], [6, "fetch", "POST"], [8, "sendBeacon", "POST"], [9, "fetch", "?"], [10, "talkWrite", "DELETE"]], "보내는 자리 찾기가 달라졌다");
+    // 13 · 14 줄 — 몸통을 변수로 넘기면 무엇을 싣는지 소스에서 읽을 수 없다. 대화 한 차례(/api/talk)는 늘 화면의 지난 말을 싣는 길이라, 읽지 못해도 갚을 자리다. 15 줄(읽기)은 아니다
+    assert.deepEqual(probe.sends.filter(owes).map((site) => [site.line, site.via, site.method]), [[3, "fetch", "DELETE"], [5, "fetch", "POST"], [6, "fetch", "POST"], [8, "sendBeacon", "POST"], [9, "fetch", "?"], [10, "talkWrite", "DELETE"], [13, "fetch", "POST"], [14, "fetch", "?"]], "보내는 자리 찾기가 달라졌다");
     assert.deepEqual(probe.sends.filter((site) => site.url === null).map((site) => [site.line, site.expr, site.as]), [[11, "row.url", "account"]], "주소가 식인 자리 · 따로 넘긴 주인을 읽지 못한다");
 
     // 주소를 표 · 상수에 적어 두고 다른 곳이 읽어 보내면 위 찾기는 주소를 알 수 없다 — 적어 둔 곳을 모두 세고(새로 생기면 빨강) 그 표를 읽어 보내는 자리를 따로 본다
