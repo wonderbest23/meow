@@ -628,6 +628,8 @@ function windowAround(view: string, start: number, end: number, size = 24): { le
   return { left: [leftStart, start], right: [end, rightEnd] };
 }
 const LATIN_TOKEN = /(?<![A-Za-z0-9._-])[A-Za-z0-9][A-Za-z0-9._-]{1,29}(?![A-Za-z0-9_-])/g;
+/** 번호 바로 앞까지 이어진 영문 낱말 머리(서른 자까지) — 번호가 붙어 서른 자를 넘긴 낱말(dalbit_bakery_official_fan-010-5512-8843)은 LATIN_TOKEN 이 읽지 못한다 */
+const LATIN_HEAD_BEFORE = /(?<![A-Za-z0-9._-])[A-Za-z][A-Za-z0-9._-]{1,29}$/;
 /** 이름표 뒤 한글 아이디(카톡: 길동이77 · 카톡 아이디 길동이77 · 카톡은 길동이77) — 숫자 · 영문이 들거나 ':'가 있어야 한다 */
 const KO_ID_BINDING = new RegExp(String.raw`^\s?(?:(?:아이디|아디|id)\s?(?:는|은|이|가)?\s?([:=])?|(?:는|은|이|가)?\s?([:=])?)\s?['"“”‘’「『(\[]?\s?@?([가-힣A-Za-z0-9._-]{2,20})`, "i");
 const ID_TRAIL = new RegExp(String.raw`(?<=[A-Za-z0-9_])(?:${JOSA_ALT})$`, "u");
@@ -744,11 +746,24 @@ function claimIds(c: Claims) {
   c.each(String.raw`(?<![A-Za-z0-9_])wxid_[A-Za-z0-9_-]{3,30}`, "gi", "id", (m) => ({ start: m.index, end: m.index + m[0].length, extra: { platform: "wechat" } }));
   // 영문 낱말 — 이름표 오른쪽 묶음 · 괄호 속 이름표(scam99(카톡 아이디)) · 같은 문장 24자 안 · 이름표 없이 '검색 · 추가'
   const now = c.view;
-  for (const m of now.matchAll(LATIN_TOKEN)) {
-    const token = m[0].replace(/[._-]+$/, "");
-    const start = m.index ?? 0, end = start + token.length;
+  const words: Array<{ start: number; raw: string }> = [];
+  for (const m of now.matchAll(LATIN_TOKEN)) words.push({ start: m.index ?? 0, raw: m[0] });
+  // 번호가 붙어 서른 자를 넘긴 낱말은 위에서 읽히지 않는다 — 번호 앞 머리가 서른 자 안이면 번호 끝까지를 한 낱말로 읽는다(아이디인지는 아래에서 같은 규칙으로 본다)
+  for (const cluster of contacts) {
+    const head = LATIN_HEAD_BEFORE.exec(now.slice(Math.max(0, cluster.start - 31), cluster.start));
+    if (!head) continue;
+    const start = cluster.start - head[0].length;
+    if (words.some((word) => word.start <= start && start < word.start + word.raw.length)) continue;
+    words.push({ start, raw: now.slice(start, cluster.start) + (/^[A-Za-z0-9._-]+/.exec(now.slice(cluster.start, cluster.end))?.[0] ?? "") });
+  }
+  words.sort((a, b) => a.start - b.start);
+  for (const word of words) {
+    const token = word.raw.replace(/[._-]+$/, "");
+    const start = word.start, end = start + token.length;
     // 번호 덩어리 한가운데서 시작한 낱말은 아이디가 아니라 번호의 조각이다
     if (contacts.some((cluster) => cluster.start <= start && cluster.end > end)) continue;
+    // 낱말 안에서 시작하는 번호(dalbit_blue899-1588-1440 · jiwoo_kim010 5512 8843)
+    const inner = contacts.find((cluster) => cluster.start > start && cluster.start < end);
     if (token.length < 3 || !/[A-Za-z]/.test(token) || NOT_ID.has(token.toLowerCase()) || LABEL_PLATFORM.has(token.toLowerCase()) || !c.free(start, end)) continue;
     // 영어 문장 속 낱말(the 2pm class · Dalbit Bakery) — 한 칸 옆이 이름표 · 묶는 말이 아닌 영어 낱말이면 아이디가 아니다
     const prevWord = /([A-Za-z][A-Za-z']*) $/.exec(now.slice(Math.max(0, start - 20), start))?.[1];
@@ -776,9 +791,12 @@ function claimIds(c: Claims) {
       if (inside) platform = inside.platform;
     }
     if (!platform) {
+      // 번호를 품은 낱말(dalbit_blue899-1588-1440)은 이름표 옆 창에서 시작하면 된다 — 번호가 붙어 길어졌다고 아이디가 아니게 되지 않는다.
+      //   글자로 시작하는 낱말만이다 — 숫자로 시작하는 머리(21758x02-… 의 21758x)는 수에 붙은 단위 · 곱하기 꼬리라 낱말이 통째로 창에 들어야 한다
+      const headed = inner !== undefined && /^[A-Za-z]/.test(token);
       const near = labels.find((label) => {
         const { left: [from], right: [, to] } = windowAround(now, label.start, label.end);
-        return start >= from && end <= to;
+        return start >= from && (headed ? start : end) <= to;
       });
       const lower = token === token.toLowerCase();
       // 뒤에 흔한 이름씨가 붙은 모델명(gram15 수리 · xmas2 디자인)은 메신저 이름표 근처여도 아이디가 아니다
@@ -1132,6 +1150,12 @@ function readSep(view: string, at: number, newline = false): number {
 }
 /** 다 읽은 전화번호(010-1234-5678 · 02-123-4567 · 031-123-4567 · 070-1234-5678 · 080-123-4567 · 1588-1234) — 그 뒤에 붙은 조각(/2호 · /3개 · , 010-…)은 다른 덩어리다 */
 const COMPLETE_PHONE = /^(?:01[016789]\d{7,8}|02\d{7,8}|0[3-6][1-5]\d{7,8}|070\d{8}|080\d{7,8}|050\d{8,9}|1[568]\d{6})$/;
+/** 국내 번호의 머리 — COMPLETE_PHONE 갈래마다의 앞 두세 자리(01X · 02 · 0NN · 050 · 070 · 080 · 15 · 16 · 18) */
+const PHONE_HEAD = /^(?:01[016789]|02|0[3-6][1-5]|0[578]0|1[568])/;
+/** 더 읽으면 다 읽힌 전화번호가 될 수 있는가 — 세 자리를 읽고도 번호 머리가 아니면 더 읽지 않는다(82 0 82 0 … 같은 글에서 무리마다 열세 자리씩 읽어 보지 않는다). 나라 번호를 붙여 쓴 꼴(8210…)은 끝까지 읽어야 안다 */
+function phonePossible(domestic: string): boolean { return domestic.length < 3 || PHONE_HEAD.test(domestic) || /^(?:00)?82/.test(domestic); }
+/** 번호 자리(전화 · 계좌 · 카드)가 될 수 있는 가장 짧은 숫자 수 — COMPLETE_PHONE 에서 가장 짧은 대표번호(15xx · 16xx · 18xx + 네 자리). 계좌 · 카드는 이보다 길다 */
+const SHORTEST_CONTACT = 8;
 /** 나라 번호(82 · 0082)를 뗀 국내 번호 꼴 — 무리가 나뉘어 있으면(82-10-5512-8843) 어느 번호든, 붙여 썼으면(821055128843) 휴대폰만(82 로 시작하는 주문 번호와 가른다) */
 function domesticPhone(digits: string[]): string {
   const joined = digits.join("");
@@ -1144,7 +1168,12 @@ function phoneStartsAt(view: string, first: NumberGroup, service = false): boole
   if (!/^(?:0|82$|0082$)/.test(first.digits) && !(service && /^1[568]\d\d(?:\d{4})?$/.test(first.digits))) return false;
   const digits = [first.digits];
   for (let end = first.end, total = first.digits.length; total <= 13;) {
-    if (COMPLETE_PHONE.test(domesticPhone(digits))) return true;
+    // 세 자리가 차야 번호 머리인지 알 수 있고, 여덟 자리가 차기 전에는 다 읽힌 번호일 수 없다
+    if (total >= 3) {
+      const domestic = domesticPhone(digits);
+      if (!phonePossible(domestic)) return false;
+      if (total >= SHORTEST_CONTACT && COMPLETE_PHONE.test(domestic)) return true;
+    }
     const sepEnd = readSep(view, end, /^0\d/.test(first.digits) && total < 10);
     const next = sepEnd === end ? null : readGroup(view, sepEnd, 2);
     if (!next) return false;
@@ -1307,10 +1336,18 @@ function phoneStart({ groups, seps }: Cluster, glued = false): number {
   const service = (lead: string) => /^1[568]/.test(lead);
   /** from 번째 무리에서 시작해 다 읽히는 전화번호의 끝 무리(없으면 -1) — 전화번호는 열세 자리(82 포함)를 넘지 않는다 */
   const completeFrom = (from: number): number => {
+    // 전화번호는 0 · 1(15 · 16 · 18) · 8(82)로만 시작한다
+    if (!"018".includes(digits[from][0])) return -1;
+    const part: string[] = [];
     for (let j = from, length = 0; j < digits.length; j++) {
       length += digits[j].length;
       if (length > 13) break;
-      if (COMPLETE_PHONE.test(domesticPhone(digits.slice(from, j + 1)))) return j;
+      part.push(digits[j]);
+      // 세 자리가 차야 번호 머리인지 알 수 있고, 여덟 자리가 차기 전에는 다 읽힌 번호일 수 없다
+      if (length < 3) continue;
+      const domestic = domesticPhone(part);
+      if (!phonePossible(domestic)) break;
+      if (length >= SHORTEST_CONTACT && COMPLETE_PHONE.test(domestic)) return j;
     }
     return -1;
   };
@@ -1362,6 +1399,10 @@ function accountLead(cluster: Cluster, text: string): number {
  *   전화번호가 덩어리 안쪽에서 시작하면(kim88-010-5512-8843 · blue89 1588-1440) 그 무리부터가 번호 자리다(앞 숫자는 아이디 · 주문 번호의 토막이라 다른 규칙이 본다)
  */
 function contactOf(cluster: Cluster, text: string, view: string): (Cluster & { lead: number }) | null {
+  // 가장 짧은 번호(대표번호 1588-1234)가 여덟 자리다 — 그보다 짧은 덩어리는 전화 · 계좌 · 카드가 될 수 없으니 판정을 돌리지 않는다(숫자 하나짜리 무리가 가득한 글이 느려지지 않는다)
+  let digits = 0;
+  for (const group of cluster.groups) digits += group.digits.length;
+  if (digits < SHORTEST_CONTACT) return null;
   const kind = classify(cluster, text, view);
   // 값으로 읽힌 덩어리(범위 1500-2000 · 날 나열 · 금액 나열)는 값이다 — 한 무리짜리는 단위가 붙어 값처럼 보여도(15883118x2) 전화번호 꼴이면 번호다
   if (!kind && cluster.groups.length > 1) return null;
