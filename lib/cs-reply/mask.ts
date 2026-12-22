@@ -313,6 +313,15 @@ class Claims {
   readonly spans: Span[] = [];
   constructor(readonly text: string, readonly shadow: string, readonly strict: boolean) { this.work = shadow.split(""); this.current = shadow; }
   get view(): string { return this.current; }
+  private memos = new Map<string, { view: string; value: unknown }>();
+  /** 글(view)이 그대로인 동안 같은 계산을 다시 하지 않는다 — 번호 덩어리 읽기는 여러 규칙이 쓰고, 그 사이 차지한 자리가 없으면 결과가 같다. 돌려받은 값은 고치지 않는다 */
+  memo<T>(key: string, make: () => T): T {
+    const hit = this.memos.get(key);
+    if (hit && hit.view === this.current) return hit.value as T;
+    const value = make();
+    this.memos.set(key, { view: this.current, value });
+    return value;
+  }
   free(start: number, end: number): boolean { for (let i = start; i < end; i++) if (this.work[i] === BLOCK) return false; return true; }
   claim(start: number, end: number, kind: Kind, extra: Partial<Span> = {}): boolean {
     if (start < 0 || end <= start || end > this.work.length || !this.free(start, end)) return false;
@@ -554,7 +563,7 @@ function claimValues(c: Claims): number {
  *   ② 주문 말 길(주문했어요 A-20261220-3) — 아이디 규칙과 '숫자 먼저' 뒤에 본다(아이디 한가운데를 잘라 가지 않는다 · 번호 꼴은 이미 가려져 있다)
  * 초안 검사(strict)는 주문 번호를 남기지 않는다 — 가린 손님 글에 남은 번호만 되받게 둔다(약속 D4)
  */
-function claimOrderLabels(c: Claims, contacts: Cluster[]) {
+function claimOrderLabels(c: Claims, contacts: ReadonlyArray<Cluster>) {
   const view = c.view;
   c.each(ORDER_NUMBER.source, ORDER_NUMBER.flags, "keep", (m) => {
     const at = m.indices?.[1];
@@ -681,6 +690,16 @@ const NOT_CHANNEL_END = /(?:하게|히|롭게|스럽게|적으로|해|하|해서
 
 /** 모델명 뒤 흔한 이름씨(흔한 낱말 표 data/cs-reply/lead-words.json + 수리 · 디자인 같은 일 말) */
 const MODEL_NOUN_AFTER = new RegExp(String.raw`^[ \t]?(?:${alt([...leadWords.nouns.filter((word) => /^[가-힣]{2,}$/.test(word)), "수리", "디자인", "모델", "사이즈", "견적", "버전", "스타일", "색상", "컬러", "도안", "시안", "케이스", "부품", "교체", "세트"])})`, "u");
+/**
+ * 아이디 규칙은 번호 덩어리를 자르지 않는다(숫자 먼저) — 전화 · 계좌 꼴이 아이디 낱말 안에서 시작해 낱말 끝을 넘어 이어지면(jiwoo_kim010 5512 8843 · kim010\n5512\n8843)
+ *   아이디는 번호 앞까지다. 돌려주는 값은 아이디의 끝 자리이고, 번호 앞에 아이디로 볼 글자가 없으면 -1
+ */
+function idEndBefore(view: string, contacts: ReadonlyArray<Cluster>, start: number, end: number): number {
+  const cut = contacts.find((cluster) => cluster.start > start && cluster.start < end && cluster.end > end);
+  if (!cut) return end;
+  const head = view.slice(start, cut.start).replace(/[._\-\s]+$/u, "");
+  return head.length >= 2 && /[A-Za-z가-힣]/u.test(head) ? start + head.length : -1;
+}
 function claimIds(c: Claims) {
   if (c.strict) {
     c.each(SEARCH_TERM.source, SEARCH_TERM.flags, "search", (m) => {
@@ -712,23 +731,24 @@ function claimIds(c: Claims) {
     }
     return best?.platform ?? "?";
   };
+  // 아이디 규칙들이 같이 쓰는 번호 덩어리(전화 · 계좌 · 카드 꼴) — 아이디는 번호를 자르지 않는다
+  const contacts = contactClusters(c);
   // @아이디(@ 뒤 한 칸까지 · 한글 아이디 포함) — 영문이 들었거나 한글로 시작해야 한다(@1500원 은 단가)
   c.each(String.raw`(?<![A-Za-z0-9._%+\-@])@\s?([A-Za-z0-9가-힣._]{2,30})`, "gu", "id", (m) => {
     const body = m[1].replace(/[._]+$/, "");
     if (body.length < 2 || (!/[A-Za-z]/.test(body) && !/^[가-힣]/.test(body))) return null;
-    const start = m.index, end = start + m[0].length - (m[1].length - body.length);
-    return { start, end, extra: { platform: platformNear(start, end) } };
+    const start = m.index, end = idEndBefore(c.view, contacts, start, start + m[0].length - (m[1].length - body.length));
+    return end > start + 1 ? { start, end, extra: { platform: platformNear(start, end) } } : null;
   });
   // 위챗 아이디(wxid_…)는 이름표가 없어도
   c.each(String.raw`(?<![A-Za-z0-9_])wxid_[A-Za-z0-9_-]{3,30}`, "gi", "id", (m) => ({ start: m.index, end: m.index + m[0].length, extra: { platform: "wechat" } }));
   // 영문 낱말 — 이름표 오른쪽 묶음 · 괄호 속 이름표(scam99(카톡 아이디)) · 같은 문장 24자 안 · 이름표 없이 '검색 · 추가'
   const now = c.view;
-  // 아이디 규칙은 번호 덩어리를 자르지 않는다(숫자 먼저) — 낱말 끝을 넘어 이어지는 전화 · 계좌 꼴(Kim010\n5512\n8843 의 Kim010)은 아이디가 아니라 번호의 머리다
-  const contacts = contactClusters(c);
   for (const m of now.matchAll(LATIN_TOKEN)) {
     const token = m[0].replace(/[._-]+$/, "");
     const start = m.index ?? 0, end = start + token.length;
-    if (contacts.some((cluster) => cluster.start < end && cluster.end > end)) continue;
+    // 번호 덩어리 한가운데서 시작한 낱말은 아이디가 아니라 번호의 조각이다
+    if (contacts.some((cluster) => cluster.start <= start && cluster.end > end)) continue;
     if (token.length < 3 || !/[A-Za-z]/.test(token) || NOT_ID.has(token.toLowerCase()) || LABEL_PLATFORM.has(token.toLowerCase()) || !c.free(start, end)) continue;
     // 영어 문장 속 낱말(the 2pm class · Dalbit Bakery) — 한 칸 옆이 이름표 · 묶는 말이 아닌 영어 낱말이면 아이디가 아니다
     const prevWord = /([A-Za-z][A-Za-z']*) $/.exec(now.slice(Math.max(0, start - 20), start))?.[1];
@@ -768,7 +788,8 @@ function claimIds(c: Claims) {
       if (near && !modelName && ((shaped && (ends || particle || verb)) || FOLLOW_STRONG_VERB.test(after) || (shaped && lower && token.length >= 4))) platform = near.platform;
     }
     if (!platform && shaped && /^\s?(?:을|를|으로|로)?\s?(?:검색|추가|친추|친구\s?추가)/.test(after)) platform = "?";
-    if (platform) c.claim(start, end, "id", { platform: platform === "?" ? platformNear(start, end) : platform });
+    const stop = platform ? idEndBefore(now, contacts, start, end) : -1;
+    if (platform && stop > start) c.claim(start, stop, "id", { platform: platform === "?" ? platformNear(start, end) : platform });
   }
   for (const label of labels) {
     const now = c.view;
@@ -780,10 +801,11 @@ function claimIds(c: Claims) {
     if (value.length < 2 || !/[가-힣A-Za-z]/.test(value) || NOT_KO_ID.test(value) || NOT_ID.has(value.toLowerCase())) continue;
     if (!(bound && /[가-힣]/.test(value) && (ko[1] || ko[2] || /[A-Za-z0-9_]/.test(value))) && !(/[가-힣]/.test(value) && /[A-Za-z0-9_]/.test(value))) continue;
     const start = label.end + ko[0].length - ko[3].length;
-    c.claim(start, start + value.length, "id", { platform: label.platform });
+    const stop = idEndBefore(now, contacts, start, start + value.length);
+    if (stop > start) c.claim(start, stop, "id", { platform: label.platform });
   }
   if (c.strict) claimChannelNames(c, labels, platformNear);
-  else { claimMailNear(c); claimNicknames(c, labels); }
+  else { claimMailNear(c); claimNicknames(c, labels, contacts); }
 }
 
 /** 메일 회사 말 · 메일 이름표(약속 G2) — 같은 마디 12자 안의 아이디 모양 낱말(네이버 minsu88 · 지메일은 hong1234 · 메일: hong1234 (네이버))은 메일 앞말이다 */
@@ -817,8 +839,10 @@ const NICK_AFTER = new RegExp(String.raw`^(?:[ \t]*(?:$|\n|[\p{P}\p{S}])|[ \t]+(
 /** 아이디 자리의 술어(몰라요 · 까먹었어요 · 잠겼어요 · 넣어주세요 · 빨라요) — 아이디가 아니다 */
 const NICK_PREDICATE = /(?:어요|아요|워요|라요|래요|세요|해요|돼요|나요|가요|까요|네요|죠|어|아|다|니다|습니다|ㅂ니다|겠어요|봐요|줘요)$/u;
 const NOT_NICKNAME = /^(?:없|모르|모름|뭐|어디|어떻|채널|아이디|계정|추가|검색|연락|문의|친구|처음|괜찮|안|비공개|공개|같|동일|아직|따로|나중|저|제|내|본인|이름|각인|변경|삭제|탈퇴|만들|있|잊|기억|확인|알려|보내|남겨|적어|바뀌|바꿨|바꿀|오픈|개설|운영|팔로우|디엠|메시지|보고|보시|봤|통해|하나|두|여러|새|예전|옛|원래|지금|요즘|잘|자주|매일|가게|매장|공식|사진|게시|글|댓글|좋아요|후기|리뷰|프로필|링크|주소|번호|전화|문자|톡|이거|그거|저거|여기|거기|위|아래|다음|이번|오늘|내일)/;
-function claimNicknames(c: Claims, labels: ReadonlyArray<{ start: number; end: number; word: string; platform: string }>) {
+function claimNicknames(c: Claims, labels: ReadonlyArray<{ start: number; end: number; word: string; platform: string }>, contacts: ReadonlyArray<Cluster>) {
   const view = c.view;
+  // 별명 낱말 안에서 번호가 시작해 낱말 끝을 넘어 이어지면 별명은 번호 앞까지다(아이디 kim010\n5512\n8843)
+  const claimNick = (start: number, end: number, platform: string) => { const stop = idEndBefore(view, contacts, start, end); if (stop > start) c.claim(start, stop, "id", { platform }); };
   labels.forEach((label, i) => {
     const next = labels[i + 1];
     if (next && next.start - label.end <= 2) return;
@@ -832,7 +856,7 @@ function claimNicknames(c: Claims, labels: ReadonlyArray<{ start: number; end: n
     if (!word || word.length < 2 || /^\d/.test(word) || !c.free(start, start + word.length)) return;
     if (/[가-힣]$/.test(word) && NICK_PREDICATE.test(word)) return;
     // 띄어 쓴 '이다' 꼴이 뒤따르면 낱말 통째로(수진이 에요)
-    if (/^[ \t]+[가-힣]/.test(view.slice(start + word.length)) && NICK_AFTER.test(view.slice(start + word.length)) && !NOT_NICKNAME.test(word)) { c.claim(start, start + word.length, "id", { platform: label.platform }); return; }
+    if (/^[ \t]+[가-힣]/.test(view.slice(start + word.length)) && NICK_AFTER.test(view.slice(start + word.length)) && !NOT_NICKNAME.test(word)) { claimNick(start, start + word.length, label.platform); return; }
     // 낱말을 이름(앞)과 말끝(뒤)으로 — 가장 긴 이름부터, 말끝이 조사 · '이다' 꼴이거나 없을 때
     for (let n = 2; n <= word.length; n++) {
       const stem = word.slice(0, n), tail = word.slice(n);
@@ -841,7 +865,7 @@ function claimNicknames(c: Claims, labels: ReadonlyArray<{ start: number; end: n
       if (!NICK_AFTER.test(view.slice(start + word.length)) && tail === "") break;
       if (tail && !/^(?:[ \t]*(?:$|\n|[\p{P}\p{S}])|[ \t]+)/u.test(view.slice(start + word.length))) break;
       if (tail && /^[ \t]+[가-힣]/.test(view.slice(start + word.length)) && !NICK_AFTER.test(view.slice(start + word.length))) break;
-      c.claim(start, start + n, "id", { platform: label.platform });
+      claimNick(start, start + n, label.platform);
       break;
     }
   });
@@ -1149,6 +1173,8 @@ function numberClusters(view: string): Cluster[] {
     // 덩어리의 숫자 수 · 이은 숫자 · 모두 한 자리인지는 이어 센다 — 무리마다 처음부터 다시 세면 긴 되풀이 덩어리(1-1-1-…)에서 길이의 제곱으로 늘었다(대조 11차 5).
     //   다 읽은 전화번호는 열두 자리까지라 그보다 길면 이은 숫자를 더 들고 있지 않는다
     let total = first.digits.length, joined = first.digits, allSingle = first.digits.length === 1, completeAt = -1;
+    // 지금까지가 '한 줄에 한 무리'뿐인가 · 무리가 모두 네 자리인가 — 줄을 넘어 이을지 볼 때 쓴다
+    let plainLines = true, allFour = first.digits.length === 4;
     for (;;) {
       const complete = total <= 12 && COMPLETE_PHONE.test(joined);
       // 다 읽은 전화번호 · 거기에 두 자리까지 꼬리가 붙은 번호(010-5512-8843-1)는 끝난 번호다 — 세 자리 넘게 붙으면 더 긴 번호(1566-1234-567890)
@@ -1164,12 +1190,22 @@ function numberClusters(view: string): Cluster[] {
       if (!next) break;
       const overLine = !zeroLed && view.slice(cluster.end, sepEnd).includes("\n");
       if (overLine && !(next.digits.length >= 3 && /^[ \t]*\n[ \t]*$/.test(view.slice(cluster.end, sepEnd)))) break;
+      // 줄을 넘어 잇는 것은 둘뿐이다 — 줄표로 이어 쓰던 번호가 줄에서 끊긴 것(110-123⏎456789 · 110⏎123-456789: 어느 한쪽이 여러 무리 사슬)과
+      //   한 줄에 네 자리씩 적은 카드(1234⏎5678⏎9012⏎3456). 줄마다 하나씩 적은 수(객실 1203⏎1204⏎1205 · 치수 230⏎240⏎250)는 잇지 않는다
+      let cardLine = false;
+      if (overLine) {
+        const nextMulti = /^[-.]\d/.test(view.slice(next.end, next.end + 2));
+        const wrapped = nextMulti || (cluster.groups.length > 1 && !plainLines);
+        cardLine = !wrapped && plainLines && allFour && next.digits.length === 4;
+        if (!wrapped && !cardLine) break;
+      }
       // 빈칸 · 줄바꿈 · 쉼표 · 빗금 뒤에서 새로 시작해 다 읽히는 전화번호는 제 덩어리다(821055128843 010\n1234\n5678 · 주문번호 1234 5678 010 5512 8843) —
       //   지금 덩어리가 0 으로 시작한 번호를 읽는 중이면 그 번호의 무리다(010 0123 4567)
       if (!/^0/.test(cluster.groups[0].digits) && /[\s,/]/.test(view.slice(cluster.end, sepEnd)) && phoneStartsAt(view, next)) break;
       // 줄 첫머리의 대표번호(정원 120\n1588-1234)는 앞줄 끝 수에 붙지 않는다. 앞줄 끝 덩어리나 다음 줄 첫 사슬이 그것만으로 값(831\n500-1000 사이)이거나,
       //   다음 줄 첫 사슬이 그것만으로 번호(123-4567\n123-4568 — 두 줄에 적은 번호 둘)여도 잇지 않는다
-      if (overLine) {
+      //   네 자리 줄 카드 쪽은 여기서 따지지 않는다 — 네 줄이 다 차야 카드 꼴이고, 그때 값인지는 덩어리 판정(classify)이 본다
+      if (overLine && !cardLine) {
         const chain = lineChain(view, next);
         if (phoneStartsAt(view, next, true) || valueShaped(cluster, view) || valueShaped(chain, view) || classify(chain, view, view) !== null) break;
       }
@@ -1192,7 +1228,8 @@ function numberClusters(view: string): Cluster[] {
       // 짧은 수(날짜 12/24) 뒤 '/ ,'로 붙은 0 으로 시작하는 번호 머리(010 · 02)는 새 번호의 시작이다(12/24/010-1234-5678)
       if (/[/,]/.test(sep) && /^0\d{1,2}$/.test(next.digits) && total < 8 && !/^0/.test(cluster.groups[0].digits)) break;
       cluster.groups.push(next); cluster.seps.push(sep); cluster.end = next.end;
-      if (overLine) cluster.lineJoined = true;
+      if (overLine) cluster.lineJoined = true; else plainLines = false;
+      allFour &&= next.digits.length === 4;
       total += next.digits.length;
       if (total <= 12) joined += next.digits;
       allSingle &&= next.digits.length === 1;
@@ -1237,6 +1274,8 @@ function classify(cluster: Cluster, text: string, view: string): "number" | "loc
   const total = lengths.reduce((sum, n) => sum + n, 0);
   // 줄바꿈을 넘어 이은 덩어리는 열 자리를 넘어야 번호다(계좌 · 카드 · 전화) — 줄 끝과 다음 줄 첫머리의 수 둘(1203\n1204 두 방)은 번호가 아니다
   if (cluster.lineJoined && total < 10) return null;
+  //   한 줄에 한 무리씩만 이은 덩어리(1203\n1204\n1205)는 네 자리 네 줄 카드 꼴일 때만 번호다
+  if (cluster.lineJoined && cluster.seps.every((sep) => sep.includes("\n")) && !cardShaped(cluster)) return null;
   if (valueShaped(cluster, text)) return null;
   // 한 자씩 띄어 쓴 숫자(0 1 0 9 8 7 6 · 영어 · 한글로 읽은 한 자씩)는 한 덩어리로 — 한글로 읽은 번호와 같은 길이 규칙
   if (cluster.groups.length >= 7 && lengths.every((n) => n === 1)) return total >= 8 ? "number" : "local";
@@ -1263,7 +1302,7 @@ function classify(cluster: Cluster, text: string, view: string): "number" | "loc
  *   · 01X 로 시작하는 열 자리 넘는 덩어리(0105512884312 — 번호에 꼬리를 붙여 쓴 것)
  *   · 사슬 안쪽에서 0 · 82 로 시작해 다 읽히는 번호(kim88-010-5512-8843), 앞 숫자가 세 자리 이하일 때의 대표번호(blue89-1588-1440 — ORD-2026-1612-0001 의 1612-0001 은 주문 번호의 토막)
  */
-function phoneStart({ groups, seps }: Cluster): number {
+function phoneStart({ groups, seps }: Cluster, glued = false): number {
   const digits = groups.map((group) => group.digits);
   const service = (lead: string) => /^1[568]/.test(lead);
   /** from 번째 무리에서 시작해 다 읽히는 전화번호의 끝 무리(없으면 -1) — 전화번호는 열세 자리(82 포함)를 넘지 않는다 */
@@ -1284,7 +1323,10 @@ function phoneStart({ groups, seps }: Cluster): number {
   if (/^01[016789]\d{7}/.test(head)) return 0;
   for (let i = 1; i < digits.length; i++) {
     before += digits[i - 1].length;
-    if ((/^0/.test(digits[i]) || /^(?:00)?82$/.test(digits[i]) || (before <= 3 && service(digits[i]))) && phoneFrom(i)) return i;
+    if (!((/^0/.test(digits[i]) || /^(?:00)?82$/.test(digits[i]) || (before <= 3 && service(digits[i]))) && phoneFrom(i))) continue;
+    // 앞 토막이 다른 낱말일 때만 거기서부터가 번호다 — 빈칸 · 쉼표 · 빗금 뒤에서 번호가 시작하거나(blue89 1588-1440 · R-2026-0012 1588 1234), 앞 숫자가 영문에 붙은 아이디 · 주문 번호의 끝(kim88-010-…)일 때.
+    //   줄표로만 이어진 숫자(301-1588-1234 · 110-010-2222-3333)는 통째로 한 번호다 — 앞 토막을 떼면 가게 번호와 같아 보여 근거에 없는 계좌를 놓치고, 가리기에서는 앞 세 자리가 남는다
+    return glued || /[\s,/]/.test(seps[i - 1] ?? "") ? i : 0;
   }
   return -1;
 }
@@ -1323,7 +1365,8 @@ function contactOf(cluster: Cluster, text: string, view: string): (Cluster & { l
   const kind = classify(cluster, text, view);
   // 값으로 읽힌 덩어리(범위 1500-2000 · 날 나열 · 금액 나열)는 값이다 — 한 무리짜리는 단위가 붙어 값처럼 보여도(15883118x2) 전화번호 꼴이면 번호다
   if (!kind && cluster.groups.length > 1) return null;
-  const from = phoneStart(cluster);
+  // 덩어리 앞 숫자가 영문 · 밑줄에 붙었는가(kim88-010-… · abc1-1588-…) — 그 숫자는 아이디 · 주문 번호의 끝이다
+  const from = phoneStart(cluster, /[A-Za-z_][-.#]?$/.test(view.slice(Math.max(0, cluster.start - 2), cluster.start)));
   if (from === 0) return { ...cluster, lead: 0 };
   if (from > 0) {
     // 전화번호 앞 토막이 그것만으로 카드 · 주민번호 꼴이면(901225-1234567-010-…) 덩어리 전체가 번호 자리다
@@ -1350,12 +1393,16 @@ function spacedChains(cluster: Cluster): Cluster[] {
   }
   return out;
 }
-function contactClusters(c: Claims) {
-  const view = c.view;
-  const out: Array<Cluster & { lead: number }> = [];
-  for (const cluster of numberClusters(view)) { const contact = contactOf(cluster, c.text, view); if (contact) out.push(contact); }
-  return out;
+function contactClusters(c: Claims): ReadonlyArray<Cluster & { lead: number }> {
+  return c.memo("contacts", () => {
+    const view = c.view;
+    const out: Array<Cluster & { lead: number }> = [];
+    for (const cluster of clustersOf(c)) { const contact = contactOf(cluster, c.text, view); if (contact) out.push(contact); }
+    return out;
+  });
 }
+/** 지금 글의 번호 덩어리 — 글이 그대로면 다시 읽지 않는다 */
+function clustersOf(c: Claims): ReadonlyArray<Cluster> { return c.memo("clusters", () => numberClusters(c.view)); }
 function claimContacts(c: Claims) {
   for (const cluster of contactClusters(c)) {
     const extra = { groups: cluster.groups, seps: cluster.seps };
@@ -1384,7 +1431,7 @@ function claimNumbers(c: Claims) {
     return { start: m.index, end, extra: { groups: [{ start: m.index, end, digits: m[0].replace(/\D/g, "") }], seps: [] } };
   });
   const view = c.view;
-  for (const cluster of numberClusters(view)) {
+  for (const cluster of clustersOf(c)) {
     const kind = classify(cluster, c.text, view);
     // 다 읽은 번호 뒤에 떨어진 조각이 통째로 값이면(02-123-4567 (08:00~20:00) 의 시각) 번호가 아니다 — 따로 떼어 값 규칙으로 다시 본다
     if (kind && !(cluster.groups.length > 1 && valueOnly(c.text, cluster.start, cluster.end))) c.claim(cluster.start, cluster.end, kind, { groups: cluster.groups, seps: cluster.seps });
