@@ -90,6 +90,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "ENTRY_GATE_ENABLED", state: "keep", what: "입장 제한(초대 코드)", why: "켜면 오히려 막는다" },
   { env: "ERASE_ROWS_ENABLED", state: "keep", what: "지우기 선택지", why: "되돌릴 수 없는 지우기" },
   { env: "RETENTION_PURGE_ENABLED", state: "keep", what: "오래된 기록 청소", why: "되돌릴 수 없는 지우기 · 처리방침 보유 기간과 같이 바꿈" },
+  { env: "TALK_MORNING_BRIEF_ENABLED", state: "owner", what: "아침 챙김(매일 아침 8시 — 확인을 기다리는 예약 · 세금 마감 · 처리 전 문의 · 못 끝낸 예약 · 공개 전 홈페이지를 대화에 한 번 남기고 알림 · AI 를 부르지 않는다 — lib/brief)", why: "새 기능 — 켜면 로그인한 모든 계정에 아침마다 알림 · 메일이 간다. 사장님 계정으로 먼저 받아 보고 켤지 정한다(2026-12-22)" },
   { env: "PLAN_QUARANTINE_ENABLED", state: "keep", what: "옛 사업 격리", why: "운영 DB 에 표가 없음 · 손님 기능 아님" },
   { env: "OPERATING_AI_ENABLED", state: "keep", what: "옛 계획서 운영 분석 AI", why: "계획서(유료) 쪽 돈 드는 AI · 스테이징 안전 검사 대상" },
   { env: "PROPOSAL_AI_ENABLED", state: "keep", what: "옛 PPT 제안서 AI", why: "제안서 화면 자체가 닫혀 있음(lib/launch-scope.ts) · 돈 드는 AI" },

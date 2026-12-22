@@ -3,6 +3,8 @@ import { withUsageContext } from "../llm/usage-context";
 import { recordServiceFailure, runFailureAlertsNow } from "../ops/failure-alerts";
 import { flushWorkNoticesNow } from "../agent/remote/notices";
 import { sweepTalkSchedules } from "../schedule/server";
+import { sweepMorningBriefNow } from "../brief/server";
+import { briefShows } from "../brief/sweep";
 import { sweepTalkWaits } from "../wait/server";
 import { sweepInstagram } from "../instagram/service";
 import { instagramDeps } from "../instagram/server";
@@ -388,6 +390,8 @@ async function runServiceOperation(input: z.infer<typeof serviceRequestSchema>) 
         console.info("[failure-alerts]", JSON.stringify(failures));
         // 서버 작업 알림 중 미뤄 둔 것('직접 하실 일' 메일 3분 기다림 · 밤 · 다시 보내기) — lib/agent/remote/notices.ts
         const workNotices = await step("work_notices", flushWorkNoticesNow);
+        // 아침 챙김 — 한국 시간 8시대에 계정마다 하루 한 번 '오늘 챙길 일'을 대화에 남긴다(AI 를 부르지 않는다). TALK_MORNING_BRIEF_ENABLED 가 꺼져 있으면 저장소도 부르지 않고 { off: true }(lib/brief/server.ts). 메일은 바로 아래 예약 작업 걸음이 보낸다
+        const brief = await step("morning_brief", () => sweepMorningBriefNow());
         // 예약 작업(자율 채팅) — TALK_SCHEDULE_ENABLED 가 꺼져 있으면 저장소도 부르지 않고 { off: true } (lib/schedule/server.ts)
         const talkSchedules = await step("talk_schedules", () => sweepTalkSchedules());
         // 기다렸다 깨어나 잇기 — TALK_WAIT_ENABLED 가 꺼져 있으면 저장소도 만들지 않고 { off: true }, 결과 줄에도 칸이 생기지 않는다(lib/wait/server.ts · wire.ts)
@@ -402,6 +406,8 @@ async function runServiceOperation(input: z.infer<typeof serviceRequestSchema>) 
         // 인스타그램 칸은 켜져 있을 때만 결과 줄에 생긴다(꺼져 있으면 결과 줄은 예전 그대로)
         if (!("off" in instagram && instagram.off === true)) Object.assign(result, { instagram });
         if (!("off" in instagramBrowser && instagramBrowser.off === true)) Object.assign(result, { instagramBrowser });
+        // 아침 챙김 칸은 일했거나 실패했을 때만 결과 줄에 생긴다(꺼짐 · 8시대가 아님이면 결과 줄은 예전 그대로)
+        if (briefShows(brief)) Object.assign(result, { morningBrief: brief });
         // 톡톡 칸은 지운 것이 있거나 실패했을 때만 결과 줄에 생긴다(지운 것 없음 · 표가 아직 없음이면 결과 줄은 예전 그대로)
         if ("error" in talkPurged || talkPurged.deleted > 0 || (talkPurged.reason !== undefined && talkPurged.reason !== "no_table")) Object.assign(result, { talkPurged });
         if ("error" in kakaoPurged || kakaoPurged.deleted > 0 || (kakaoPurged.reason !== undefined && kakaoPurged.reason !== "no_table")) Object.assign(result, { kakaoPurged });
