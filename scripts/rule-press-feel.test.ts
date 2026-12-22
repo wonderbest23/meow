@@ -499,11 +499,15 @@ void (async () => {
   } catch (error) { failed++; console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
   const kept = "12) 띠의 링크로 나갔다 돌아오면 입력칸에 쓰던 글이 그대로 — 한 번만 · 같은 대화에만 · 저절로 보내지 않는다";
   try {
-    const found = await import("../lib/talk/draft-keep").catch(() => null) as { keepTalkDraft?: unknown; takeTalkDraft?: unknown; TALK_DRAFT_KEEP?: { ms?: unknown } } | null;
+    const found = await import("../lib/talk/draft-keep").catch(() => null) as { keepTalkDraft?: unknown; takeTalkDraft?: unknown; TALK_DRAFT_KEEP?: { ms?: unknown; key?: unknown } } | null;
     ok(found && typeof found.keepTalkDraft === "function" && typeof found.takeTalkDraft === "function", "lib/talk/draft-keep.ts 에 keepTalkDraft · takeTalkDraft 가 없어요 — 동의하러 다녀오면 '전송 안 됨' 말풍선만 남고 입력칸이 비어요");
     const keep = found.keepTalkDraft as (storage: unknown, planId: string | null, text: string, now: number) => boolean, take = found.takeTalkDraft as (storage: unknown, planId: string | null, now: number) => string | null;
     const life = Number(found.TALK_DRAFT_KEEP?.ms);
     ok(Number.isFinite(life) && life >= 5 * 60_000 && life <= 60 * 60_000, `맡겨 두는 시간(${life})이 5분 ~ 1시간이 아니에요 — 동의 글을 읽고 돌아올 만큼, 하지만 오래 남지 않게`);
+    // 맡겨 둔 글도 쓰다 만 대화 입력이다 — 그 묶음(coach-input:) 안에 둔다. 로그아웃 · 계정 바뀜은 묶음 하나로 지우고(lib/plan-builder/plan-store.ts), 지우는 쪽이 기능마다 열쇠를 따로 알지 않는다
+    const slot = String(found.TALK_DRAFT_KEEP?.key ?? "");
+    ok(slot.startsWith("coach-input:") && slot.length > "coach-input:".length, `맡겨 두는 열쇠(${slot})가 쓰다 만 대화 입력 묶음(coach-input:) 밖이에요 — 로그아웃 · 계정 바뀜이 묶음으로 지우는 자리에서 빠져요`);
+    ok(!/TALK_DRAFT_KEEP/.test(read("lib/plan-builder/plan-store.ts")), "지우는 쪽(plan-store)이 맡겨 두는 열쇠를 따로 알고 있어요 — 묶음 하나로 지워요(열쇠가 늘 때마다 지우는 줄을 더하지 않게)");
     const box = () => { const map = new Map<string, string>(); return { map, getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key) }; };
     const NOW = 1_800_000_000_000, SAID = "명함도 만들어 줘";
     // 같은 대화로 돌아오면 그 글 — 한 번만(꺼내면 지운다). null = 사업 전 대화
