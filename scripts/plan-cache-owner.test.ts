@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { PlanState } from "../lib/plan-builder/plan-store";
+import { TALK_DRAFT_KEEP } from "../lib/talk/draft-keep";
 
 const KEY = "oneul-plan-demo-v1";
 const OWNER = "oneul-plan-cache-owner";
@@ -146,7 +147,10 @@ async function main() {
     await assert.rejects(api.prepareAccountSignIn(), /서버에 저장하지 못했어요/);
     assert.equal(api.planSyncStatus(), "offline");
     failNetwork = false;
+    // 로그아웃(clearLocalState) — 대화 화면이 잠깐 맡겨 둔 입력 글(lib/talk/draft-keep.ts)도 이 기기에서 지운다
+    session.setItem(TALK_DRAFT_KEEP.key, JSON.stringify({ plan: null, text: "unsent talk draft", at: 0 }));
     api.clearLocalState();
+    assert.equal(session.getItem(TALK_DRAFT_KEEP.key), null, "sign-out clears the talk draft kept in this tab");
 
     server = { ...state("account-e-plan"), ownerKey: "account-e", authenticated: true };
     await api.hydrateFromServer(false);

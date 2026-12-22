@@ -113,7 +113,7 @@
 .latest::before { content: ""; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 36px; height: 36px; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); transform: translate(-50%, -50%); }
 .latest svg { position: relative; width: 20px; height: 20px; }
 /* 대화 찾기에서 누른 말 — 잠깐(TALK_SEARCH.highlightMs) 말풍선 둘레를 강조(use-talk-extras.ts useTalkJump). 색은 찾기 결과의 맞은 글자 색 대입(talk-search/jump.highlightColor) */
-.mine[data-talk-jumped] .me, .turn[data-talk-jumped] .ai { outline: 2px solid #4797ef; outline-offset: 2px; transition: outline-color .3s ease-out; }
+.mine[data-talk-jumped] .me, .turn[data-talk-jumped] .ai { outline: 2px solid #4797ef; outline-offset: 2px; transition: outline-color .3s ease-out, scale var(--press-out) var(--press-ease); }
 
 /* 보내기 실패 · 거절 띠 — 입력창 바로 위, 가로 꽉.
    한 줄이면 아이콘 + 글 덩어리가 가운데(실측 3-9 그대로 · 높이 37). 글이 길어 줄이 넘치면 왼쪽에서 시작하고 아이콘은 첫 줄 높이에 둔다 —

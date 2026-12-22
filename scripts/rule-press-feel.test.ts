@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { mv } from "../lib/measured/index.mjs";
 import { TALK_FAIL_KINDS, TALK_FAIL_TABLE, talkFailBandLink } from "../lib/talk/fail-table";
 import { MY_SUB_SCREENS } from "../lib/prefs/settings-menu";
@@ -7,6 +8,7 @@ import { TALK_SEARCH } from "../lib/talk/search";
 // @ts-expect-error 화면 규칙 스크립트(.mjs)라 타입 선언이 없다(ui-rules-folder.test.ts 와 같다)
 import { lineRows as lineRowsRaw } from "./ui-rules-lines.mjs";
 import type { TalkMessage } from "../lib/talk/protocol";
+import { cssRules, declOf, makeSources, mayBePressed, pressSet, readSources, splitTop, transitionMoves, type CssRule, type Sources } from "./lib/press-hosts";
 
 /*
  * 규칙: 누르는 느낌 · 간격 · 정렬(2026-12-22 사장님 — "버튼류 눌러지는 애니메이션효과 … 사용감이랑 직결되는 문제", 캡처 둘: 두 줄 안내 띠가 가운데 맞춤으로 흐트러짐 ·
@@ -15,9 +17,11 @@ import type { TalkMessage } from "../lib/talk/protocol";
  *   화면 쪽(계산된 간격 · 정렬 · 누른 동안의 크기)은 scripts/ui-rules.d/press-feel-spacing.mjs 가 진짜 대화 화면에서 잰다.
  * 칸(실제 AI · 네트워크 0):
  *   1) 누름 값 한 곳 — 전역 변수(--press-scale · --press-in · --press-out · --press-ease)가 표의 press-dim 값이고, 전역 누름 규칙은 그 변수만 쓴다 · 두 번 눌러 확대 없음
- *   2) 대화 화면 · 공통 부품의 :active 는 크기를 scale 속성 + 변수로만 줄인다 — 날 숫자 없음 · transform: scale 없음(전역 규칙과 겹쳐 두 번 줄지 않게)
- *   3) 누르면 줄어드는 것은 뚝 바뀌지 않는다 — 그 요소의 transition 에 scale 이 있다 · 보기 칩은 색도 같은 시간으로
- *   4) 움직임 줄이기 — 줄어듦이 꺼지고(변수 1) transition 도 함께 줄인다 · 작은 로딩 회전 예외는 그대로
+ *   2) 앱의 모든 CSS(app · components — 옛 화면도 같은 규칙)의 :active 는 크기를 scale 속성 + 변수로만 줄인다 — 날 숫자 없음 · transform: scale 없음(전역 규칙과 겹쳐 두 번 줄지 않게).
+ *      예외는 이름 붙인 하나(끄는 동안 '커지는' 슬라이더 알)뿐 — 그 하나가 맞는지 · 나머지가 그대로 걸리는지도 여기서 본다
+ *   3) 누르면 줄어드는 것은 뚝 바뀌지 않는다 — 그 요소의 transition 에 scale 이 있다 · 부품이 제 줄로 줄일 때는 누르는 시간(--press-in)도 그 줄에 · 보기 칩은 색도 같은 시간으로
+ *   4) 움직임 줄이기 — 줄어듦이 꺼지고(변수 1) transition 도 함께 줄인다 · 작은 로딩 회전 예외는 그대로 ·
+ *      표에서 온 부품 누름 변수(부품 뿌리의 style 로 들어와 전역 블록이 못 바꾼다)로 줄어드는 줄은 같은 파일의 움직임 줄이기 블록에서 되돌린다
  *   5) 스위치 — 알 · 바탕이 표의 toggle-spring 값
  *   6) 아이콘 + 글 띠 — 글은 가운데 맞춤이 아니다(줄이 넘치면 왼쪽에서 시작) · 아이콘은 첫 줄 높이 · 한 줄 띠의 잰 값(높이 · 안쪽)은 그대로
  *  6b) 띠 안 링크 · 줄 묶기(2026-12-22 PR 검사: 검사 기계 글꼴 · 320 에서 [동의하기]가 셋째 줄 첫머리로 넘어가 6 밀림 · 한 줄 띠를 두 줄로 셈) —
@@ -29,6 +33,12 @@ import type { TalkMessage } from "../lib/talk/protocol";
  *  10) 말풍선 위 꼬리표(찾아보기 · 직원 연결 아이디어에서 고른 일 — 2026-12-22 사장님 "이런것도 간격이 이게맞아..?": 두 줄이 말풍선과 따로 놀았다) —
  *      한 줄 글(칸으로 쪼개지 않는다) · 글 끝은 말풍선 글 끝(옆 안쪽 여백을 변수 하나로 같이 읽는다) · 제 말풍선에 붙고 위 말과는 그 두 배 넘게(꼬리표 달린 말은 새 무리) ·
  *      넘치면 줄 끝(이름)에서 말줄임 · 가운뎃점은 꾸밈이고 글에는 쉼표(낭독)
+ *  11) 전역 누름에 걸리는 것은 뚝 줄지 않는다(2026-12-22 다른 모델 대조: 공통 단추의 제 transition 이 전역 누름의 transition 을 덮었다) —
+ *      누르는 것에 닿을 수 있는 규칙이 transition 을 적으면 scale 도 함께 적는다. 누르는 것인지는 쓰는 쪽(TSX)까지 읽어 가리고, 모르면 누르는 것으로 본다(scripts/lib/press-hosts.ts)
+ * 11b) 그 가리개의 자기 시험 — 누르는 태그 · 부품에 넘김 · 변수에 담음 · 통째로 넘김 · role · 펼침 · 못 찾음은 '누르는 것', 누르지 않는 태그에만 붙은 것 · 꾸밈 요소 · 아이콘만 '아님'
+ *  12) 띠의 링크([동의하기])로 나갔다 돌아오면 입력칸에 쓰던 글이 그대로 — 이 탭에 한 번만 맡긴다 · 같은 대화에만 · 저절로 보내지 않는다(lib/talk/draft-keep.ts)
+ *  13) 늦게 온 동의 확인이 더 새 띠를 덮지 않는다 — 띠를 바꿀 때마다 차례 번호가 올라가고, 기다린 사이 번호가 바뀌었으면 옛 띠를 띄우지 않는다
+ *  14) 누르는 것 안의 누르는 것 — 안쪽 것만 줄어든다(:active 는 조상에도 걸린다 — 입력칸 묶음(label) 안의 단추를 누르면 묶음 · 단추가 함께 줄어 두 번 줄었다: 로그인 화면 [비밀번호 보기] 0.92배)
  */
 type Box = { left: number; right: number; top: number; bottom: number };
 const lineRows = lineRowsRaw as (rects: Box[]) => Box[];
@@ -55,13 +65,25 @@ function rules(css: string): Rule[] {
 }
 const decl = (body: string, prop: string) => new RegExp(`(?:^|[;\\s])${prop}\\s*:\\s*([^;]+)`).exec(body)?.[1]?.trim() ?? "";
 const one = (css: string, selector: string) => rules(css).filter((item) => item.selectors.includes(selector)).map((item) => item.body).join(";");
+/** 값 끝의 !important 는 뗀다 — 'none !important' 도 none 이다(누름 되돌리기 줄 html[data-press-reset]) */
+const plain = (value: string) => value.replace(/\s*!important\s*$/, "").trim();
 const num = (value: string) => Number.parseFloat(value.replace(/^\./, "0."));
 function walk(dir: string): string[] {
   return readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(`${dir}/${entry.name}`) : entry.name.endsWith(".css") ? [`${dir}/${entry.name}`] : []);
 }
-/** 누름 규칙을 거는 두 폴더 — 대화 화면 · 공통 부품 */
-const FILES = [...walk("app/plan/talk"), ...walk("components")];
+/** 누름 규칙을 거는 곳 — 앱의 모든 CSS(옛 화면도 같은 규칙). 2026-12-22 다른 모델 대조: 대화 화면 · 공통 부품만 보던 탓에 다른 화면(로그인 · 동의 단계 · 옛 작업실)의 겹친 누름이 남았다 */
+const FILES = [...walk("app"), ...walk("components")];
+/** 화면 갈래마다 하나씩 — 이 파일들이 목록에 없으면 훑는 범위가 다시 좁아진 것이다 */
+const MUST_SCAN = ["app/globals.css", "app/account/Account.module.css", "app/admin/AdminWorkspace.module.css", "app/plan/PlanShell.module.css", "app/plan/chat/intake.module.css", "app/plan/my/my.module.css", "app/plan/talk/talk.module.css", "components/app-button.module.css", "components/intro-site/intro-site.module.css"];
 const GLOBALS = read("app/globals.css"), TALK = read("app/plan/talk/talk.module.css");
+/** 목록이 길 때 — 앞의 몇 개와 개수만(PRESS_FEEL_ALL=1 이면 전부) */
+const listed = (bad: string[], few = 6) => process.env.PRESS_FEEL_ALL ? `${bad.length}곳 — ${bad.join(" / ")}` : `${bad.length}곳 — ${bad.slice(0, few).join(" / ")}${bad.length > few ? ` … 외 ${bad.length - few}곳(전부 보기: PRESS_FEEL_ALL=1)` : ""}`;
+const reducedMotion = (item: CssRule) => item.media.some((at) => /prefers-reduced-motion:\s*reduce/.test(at));
+
+/* 쓰는 쪽(TS · TSX)까지 읽어 '그 클래스가 누르는 것에 붙는가'를 가린다(scripts/lib/press-hosts.ts) — 2 의 예외 확인 · 11 이 쓴다 */
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const PRESS_SET = pressSet(GLOBALS);
+const SOURCES = readSources(ROOT, { code: ["app", "components", "lib"], css: ["app", "components"], roles: PRESS_SET.roles });
 
 /* 표의 값 — 참고 앱 코드의 누름 · 스위치 움직임 */
 const PRESS = { scale: Number(mv("tokens/motion.press-dim.scalars.scale")), in: Number(mv("tokens/motion.press-dim.curves.enter.duration")), out: Number(mv("tokens/motion.press-dim.curves.main.duration")), ease: `${mv("tokens/motion.press-dim.curves.main.type")}-${String(mv("tokens/motion.press-dim.curves.main.kind")).replace("_", "-")}` };
@@ -88,16 +110,50 @@ rule("1) 누름 값 한 곳 — 전역 변수는 표의 press-dim 값 · 전역 
   for (const [name, id] of Object.entries(MEASURED_SCALE_VARS)) ok(Number(mv(id)) === PRESS.scale, `${name}(${mv(id)})이 누름 크기(${PRESS.scale})와 달라요 — 같은 누름이 두 크기가 돼요`);
 });
 
-rule("2) 대화 화면 · 공통 부품의 :active — 크기는 scale 속성 + 변수로만(날 숫자 · transform: scale 없음)", () => {
-  ok(FILES.length > 40, `CSS 파일을 못 찾았어요(${FILES.length})`);
-  const bad: string[] = [];
-  for (const file of FILES) for (const item of rules(read(file))) {
+/**
+ * 하나뿐인 예외 — 눌러서 '줄어드는' 것이 아닌 :active 크기. 내 설정 자율 슬라이더의 알: 막대를 끄는 동안 알이 커진다(1 보다 큼).
+ * 알(span) · 막대(div) · range 입력은 전역 누름이 고르는 것이 아니라 겹쳐 줄지 않는다. 2 가 본다: 이 줄이 꼭 하나 있고 · 1 보다 크고 · 알 · 막대 · 입력이 누르는 것이 아니고 · 다른 줄 · 다른 파일은 그대로 걸린다
+ */
+const GROWS_WHILE_DRAGGED = { file: "app/plan/my/my.module.css", selector: ".slider:has(.range:active:not(:disabled)) .thumb" } as const;
+/** transform 이 scale(숫자) 하나뿐일 때 그 숫자 — 아니면 NaN */
+const onlyScale = (body: string) => Number(/^scale\(\s*(\d*\.?\d+)\s*\)$/.exec(decl(body, "transform"))?.[1] ?? Number.NaN);
+const grows = (file: string, item: Rule) => file === GROWS_WHILE_DRAGGED.file && item.selectors.length === 1 && item.selectors[0] === GROWS_WHILE_DRAGGED.selector && onlyScale(item.body) > 1 && !decl(item.body, "scale");
+/** 그 CSS 의 :active 줄 가운데 크기를 변수 없이 줄이는 것(겹쳐 두 번 줄어드는 것) · 본 :active 줄 수 */
+function shrinkProblems(file: string, css: string): { bad: string[]; seen: number } {
+  const bad: string[] = []; let seen = 0;
+  for (const item of rules(css)) {
     if (!item.selectors.some((s) => s.includes(":active"))) continue;
+    seen++;
+    if (grows(file, item)) continue;
     if (/transform\s*:[^;]*scale\(/.test(item.body)) bad.push(`${file} '${item.selectors.join(", ")}' — transform: scale 은 전역 누름(scale 속성)과 겹쳐 두 번 줄어요`);
-    const scale = decl(item.body, "scale");
+    const scale = plain(decl(item.body, "scale"));
     if (scale && !SCALE_OK.has(scale)) bad.push(`${file} '${item.selectors.join(", ")}' — scale: ${scale}(변수 var(--press-scale) 로)`);
   }
-  ok(!bad.length, bad.slice(0, 4).join(" / "));
+  return { bad, seen };
+}
+
+rule("2) 앱의 모든 CSS 의 :active — 크기는 scale 속성 + 변수로만(날 숫자 · transform: scale 없음) · 예외는 커지는 슬라이더 알 하나", () => {
+  ok(FILES.length >= 150, `CSS 파일을 다 훑지 않아요(${FILES.length}개)`);
+  for (const file of MUST_SCAN) ok(FILES.includes(file), `${file} 을 훑지 않아요 — 누름 규칙은 앱의 모든 CSS 에 걸어요`);
+  const found = FILES.map((file) => shrinkProblems(file, read(file)));
+  const bad = found.flatMap((item) => item.bad), seen = found.reduce((sum, item) => sum + item.seen, 0);
+  ok(!bad.length, listed(bad));
+  // 앱 전체의 :active 줄은 60개 남짓(2026-12-22) — 옛 범위(대화 화면 · 공통 부품)만 보면 25개다
+  ok(seen >= 55, `:active 줄을 ${seen}개밖에 못 봤어요 — 훑는 범위가 줄었어요`);
+  // 예외 하나 — 정말 그 한 줄이고, 커지는 것이고, 전역 누름이 고르는 요소가 아니다
+  const exempt = FILES.flatMap((file) => rules(read(file)).filter((item) => grows(file, item)));
+  ok(exempt.length === 1, `커지는 슬라이더 알 예외는 꼭 한 줄이어야 해요(${exempt.length}줄) — 없어졌으면 예외도 지워요`);
+  for (const part of [GROWS_WHILE_DRAGGED.selector, ".slider", ".range", ".thumb"]) { const why = mayBePressed(SOURCES, PRESS_SET, GROWS_WHILE_DRAGGED.file, part); ok(!why, `슬라이더 알 예외: '${part}' 가 전역 누름에 걸릴 수 있어요(${why}) — 그러면 겹쳐 줄어드니 예외가 아니에요`); }
+  // 나머지는 그대로 걸린다 — 같은 선택자라도 줄어들면 · 같은 파일의 다른 줄 · 다른 파일의 같은 선택자 · 날 숫자 · 다른 transform 과 섞인 scale
+  const caught = (file: string, css: string) => shrinkProblems(file, css).bad.length;
+  ok(caught(GROWS_WHILE_DRAGGED.file, `${GROWS_WHILE_DRAGGED.selector} { transform: scale(.98); }`) === 1, "예외 줄이 줄어드는 값이어도 통과시켜요");
+  // 예외 줄에 날 숫자 scale 이 붙으면 예외가 아니다 — transform: scale 과 날 숫자, 둘 다 걸린다
+  const both = shrinkProblems(GROWS_WHILE_DRAGGED.file, `${GROWS_WHILE_DRAGGED.selector} { transform: scale(1.12); scale: .97; }`).bad;
+  ok(both.some((line) => line.includes("transform: scale")) && both.some((line) => line.includes("scale: .97")), `예외 줄에 날 숫자 scale 이 있어도 통과시켜요(${both.join(" | ") || "걸린 것 없음"})`);
+  ok(caught(GROWS_WHILE_DRAGGED.file, ".other:active { transform: scale(1.12); }") === 1, "예외 파일의 다른 줄까지 통과시켜요");
+  ok(caught("components/other.module.css", `${GROWS_WHILE_DRAGGED.selector} { transform: scale(1.12); }`) === 1, "다른 파일의 같은 선택자까지 통과시켜요");
+  ok(caught("app/x.module.css", ".a:active:not(:disabled) { scale: .97; }") === 1 && caught("app/x.module.css", ".a:active { transform: translateX(-50%) scale(.98); }") === 1 && caught("app/x.module.css", "@media (hover: hover) { .a:active { transform: scale(.99); } }") === 1, "날 숫자 · 다른 transform 과 섞인 scale · @media 안의 줄을 놓쳐요");
+  ok(caught("app/x.module.css", ".a:active { scale: var(--press-scale); transform: translateX(-50%); } .b:active { scale: none; }") === 0, "변수로 줄이는 줄을 잘못 걸어요");
 });
 
 rule("3) 줄어드는 것은 뚝 바뀌지 않는다 — 그 요소의 transition 에 scale · 보기 칩은 색도 같은 시간", () => {
@@ -106,7 +162,7 @@ rule("3) 줄어드는 것은 뚝 바뀌지 않는다 — 그 요소의 transitio
   for (const file of FILES) {
     const all = rules(read(file));
     for (const item of all) {
-      const scale = decl(item.body, "scale");
+      const scale = plain(decl(item.body, "scale"));
       if (!scale || scale === "none") continue;
       for (const selector of item.selectors.filter((s) => s.includes(":active"))) {
         seen++;
@@ -114,11 +170,13 @@ rule("3) 줄어드는 것은 뚝 바뀌지 않는다 — 그 요소의 transitio
         // 그 요소의 transition 선언 가운데 하나라도(움직임 줄이기의 'transition: none' 은 따로 둔 예외 줄이다)
         const transitions = all.filter((other) => other.selectors.includes(base)).map((other) => decl(other.body, "transition")).filter(Boolean);
         if (!transitions.some((value) => /(?:^|,\s*)scale\s+var\(--(?:press-out|rc-cmp-press-time)\)/.test(value))) bad.push(`${file} '${base}' — transition 에 scale 이 없어요('${transitions.join(" | ") || "없음"}')`);
+        // 누르는 시간도 표의 값 — 부품이 제 줄로 줄일 때는 그 줄에 함께 적는다(부품의 transition 이 전역 누름 줄의 시간을 덮을 수 있다)
+        if (scale === "var(--press-scale)" && decl(item.body, "transition-duration") !== "var(--press-in)") bad.push(`${file} '${selector}' — 누르는 시간이 없어요(transition-duration: var(--press-in))`);
       }
     }
   }
-  ok(seen >= 6, `누름 줄을 못 찾았어요(${seen})`);
-  ok(!bad.length, bad.slice(0, 4).join(" / "));
+  ok(!bad.length, listed(bad));
+  ok(seen >= 20, `누름 줄을 ${seen}개밖에 못 찾았어요 — 훑는 범위가 줄었어요`);
   const chip = decl(one(TALK, ".chip"), "transition");
   for (const prop of ["scale", "background-color", "color"]) ok(new RegExp(`(?:^|,\\s*)${prop} var\\(--press-out\\) var\\(--press-ease\\)`).test(chip), `보기 칩 transition 에 ${prop} 이 없어요('${chip}')`);
   ok(decl(one(TALK, ".chip:active"), "transition-duration") === "var(--press-in)", "보기 칩을 누르는 시간이 변수가 아니에요");
@@ -135,6 +193,33 @@ rule("4) 움직임 줄이기 — 줄어듦이 꺼지고 transition 도 함께 �
   ok(/!important/.test(decl(star.body, "animation-duration")), "animation 줄이기가 사라졌어요");
   ok(blocks.some((block) => rules(block).some((item) => item.selectors.includes(":root") && num(decl(item.body, "--press-scale")) === 1)), "움직임 줄이기에서 --press-scale 이 1 이 아니에요(변수를 쓰는 부품이 그대로 줄어요)");
   ok(blocks.some((block) => /\.spin\.spin, \.admin-support-loading svg \{ animation: spin 2\.4s linear infinite !important; \}/.test(block)), "작은 로딩 회전 예외가 사라졌어요");
+  // 누름 변수는 전역 한 곳에서만 정한다(기본 · 움직임 줄이기) — 다른 곳에서 다시 정하면 움직임 줄이기의 1 이 닿지 않는다
+  const holders = FILES.flatMap((file) => cssRules(read(file)).filter((item) => /(?:^|[;\s])--press-scale\s*:/.test(item.body)).map((item) => `${file} ${item.selectors.join(", ")}${reducedMotion(item) ? " (줄이기)" : ""}`));
+  const reducedHolders = holders.filter((line) => line.endsWith("(줄이기)")), baseHolders = holders.filter((line) => !line.endsWith("(줄이기)"));
+  ok(baseHolders.length === 1 && reducedHolders.length === 1 && holders.every((line) => line.startsWith("app/globals.css :root")), `--press-scale 은 app/globals.css :root 의 기본 한 곳 · 움직임 줄이기 한 곳에서만 정해요(${holders.join(" | ")})`);
+  // 표에서 온 부품 누름 변수(비교 카드 줄 · 잠긴 화면 단추 — 부품 뿌리의 style 로 들어와 전역 블록이 못 바꾼다)로 줄어드는 :active 줄은,
+  // 같은 파일의 움직임 줄이기 블록에서 같은 선택자를 scale: none 으로 되돌린다(2026-12-22 다른 모델 대조: 움직임 줄이기에서도 이 둘은 그대로 줄었다)
+  const own: string[] = [], kept: string[] = [];
+  for (const file of FILES) {
+    const all = cssRules(read(file));
+    all.forEach((item, index) => {
+      const scale = declOf(item.body, "scale");
+      if (reducedMotion(item) || !/^var\(--/.test(scale) || scale === "var(--press-scale)") return;
+      for (const selector of item.selectors.filter((part) => part.includes(":active"))) {
+        own.push(`${file} ${selector}`);
+        if (!all.some((other, at) => at > index && reducedMotion(other) && other.selectors.includes(selector) && declOf(other.body, "scale") === "none")) kept.push(`${file} '${selector}' — scale: ${scale}`);
+      }
+    });
+  }
+  ok(own.length > Object.keys(MEASURED_SCALE_VARS).length, `부품 누름 변수를 쓰는 줄을 ${own.length}개밖에 못 찾았어요(비교 카드 줄 · [모두 보기] · 잠긴 화면 단추)`);
+  for (const name of Object.keys(MEASURED_SCALE_VARS)) ok(FILES.some((file) => cssRules(read(file)).some((item) => declOf(item.body, "scale") === `var(${name})`)), `${name} 을 쓰는 누름 줄이 없어요 — 안 쓰면 MEASURED_SCALE_VARS 에서도 지워요`);
+  ok(!kept.length, `움직임 줄이기에서도 그대로 줄어요(같은 파일의 @media (prefers-reduced-motion: reduce) 에서 같은 선택자를 scale: none 으로) — ${listed(kept)}`);
+  // 화면 규칙이 움직임 줄이기를 켜고 진짜로 눌러 본다(비교 카드 줄 · [모두 보기] 포함 — 1배)
+  ok(/emulateMediaFeatures\(\[\{ name: "prefers-reduced-motion", value: "reduce" \}\]\);[\s\S]{0,400}?a\[data-talk-compare-item\][\s\S]{0,200}?\{ still: true \}/.test(read("scripts/ui-rules.d/press-feel-spacing.mjs")), "화면 규칙(press-feel-spacing ⑤)이 움직임 줄이기에서 눌러 보지 않아요");
+  // 잠긴 화면 단추도 — 보통 때 한 번(표의 크기) · 움직임 줄이기에서 한 번(1배)
+  const screen = read("scripts/ui-rules.d/press-feel-spacing.mjs");
+  ok(screen.includes('await pressScene("잠긴 화면", [["[data-app-unlock]", 1]], 1);'), "화면 규칙(press-feel-spacing ⑤)이 잠긴 화면 단추를 눌러 보지 않아요");
+  ok(/emulateMediaFeatures\(\[\{ name: "prefers-reduced-motion", value: "reduce" \}\]\);[\s\S]{0,120}?await pressScene\("잠긴 화면\(움직임 줄이기\)", \[\["\[data-app-unlock\]", 1\]\], 1, \{ still: true \}\);/.test(screen), "화면 규칙(press-feel-spacing ⑤)이 움직임 줄이기에서 잠긴 화면 단추를 눌러 보지 않아요");
 });
 
 rule("5) 스위치 — 알 · 바탕이 표의 toggle-spring 값", () => {
@@ -285,6 +370,120 @@ rule("10) 말풍선 위 꼬리표 — 한 줄 · 글 끝은 말풍선과 같은 
   ok(decl(from, "position") === "relative", "가린 쉼표가 꼬리표 밖에 놓일 수 있어요(.from 이 position: relative 여야 해요)");
 });
 
+/**
+ * 전역 누름의 transition 을 덮는 줄 — 누르는 것에 닿을 수 있는 선택자가 transition(· transition-property · all)을 적으면서 scale 을 함께 적지 않은 곳.
+ * 움직임 줄이기 블록 안은 보지 않는다(거기서는 줄어들지 않는다 — 4). pressed = 누르는 것으로 본 선택자 수 · plain = 누르지 않는 것으로 가려 낸 수 · moved = scale 을 함께 적은 줄 수
+ */
+function snapProblems(files: { path: string; text: string }[], sources: Sources, press: { tags: Set<string>; roles: Set<string> }): { bad: string[]; pressed: number; plain: number; moved: number } {
+  const bad: string[] = []; let pressed = 0, plain = 0, moved = 0;
+  for (const file of files) for (const item of cssRules(file.text)) {
+    if (reducedMotion(item)) continue;
+    const kills = (["transition", "transition-property"] as const).map((prop) => [prop, declOf(item.body, prop)] as const).filter(([, value]) => value && !transitionMoves(value).scale);
+    // all: unset · initial · revert 는 transition 까지 처음 값(0초)으로 돌린다
+    const reset = declOf(item.body, "all");
+    if (!kills.length && !reset) { if (declOf(item.body, "transition")) moved++; continue; }
+    for (const selector of item.selectors) {
+      const why = mayBePressed(sources, press, file.path, selector);
+      if (!why) { plain++; continue; }
+      pressed++;
+      for (const [prop, value] of kills) bad.push(`${file.path}:${item.line} '${selector}' — ${prop}: ${value} 에 scale 이 없어요(${why})`);
+      if (reset) bad.push(`${file.path}:${item.line} '${selector}' — all: ${reset} 는 누름 transition 도 지워요(${why})`);
+    }
+  }
+  return { bad, pressed, plain, moved };
+}
+
+rule("11) 전역 누름에 걸리는 것은 뚝 줄지 않는다 — 누르는 것에 닿는 줄이 transition 을 적으면 scale 도 함께(모르면 누르는 것으로 본다)", () => {
+  ok(PRESS_SET.tags.has("button") && PRESS_SET.tags.has("a") && PRESS_SET.roles.has("button"), `전역 누름 선택자를 읽지 못했어요('${PRESS_SET.selector}')`);
+  const found = snapProblems(FILES.map((path) => ({ path, text: read(path) })), SOURCES, PRESS_SET);
+  ok(!found.bad.length, `누르면 뚝 줄어요 — 그 줄의 transition 끝에 'scale var(--press-out) var(--press-ease)' 를 함께 적어요. ${listed(found.bad)}`);
+  // 검사가 실제로 돌았다 — 가려 낸 것(누르지 않는 것)도 · scale 을 함께 적은 줄도 넉넉히 있다
+  ok(found.plain >= 80, `누르지 않는 것으로 가려 낸 줄이 ${found.plain}개뿐이에요 — 가리개가 돌지 않았어요`);
+  ok(found.moved >= 80, `transition 에 scale 을 함께 적은 줄이 ${found.moved}개뿐이에요 — 훑는 범위가 줄었어요`);
+  // 소스가 못 보는 것(펼침으로 받은 role · style 속성)은 화면 규칙 ⑦ 이 진짜 요소의 계산된 transition 으로 잰다 — 전역 누름이 고르는 것은 globals.css 에서 읽고, 지나가는 화면마다 잰다
+  const screen = read("scripts/ui-rules.d/press-feel-spacing.mjs");
+  ok(/const PRESS_SELECTOR = [^\n]*app\/globals\.css/.test(screen) && (screen.match(/snapSeen \+= await noSnap\(/g) ?? []).length >= 5 && /if \(snapSeen < \d+\) fail\(/.test(screen), "화면 규칙(press-feel-spacing ⑦)이 진짜 요소의 transition 을 재지 않아요");
+  ok((screen.match(/pressedElsewhere \+= await press(?:Scene|Kinds)\(/g) ?? []).length >= 3 && /if \(pressedElsewhere < \d+\) fail\(/.test(screen), "화면 규칙(press-feel-spacing ⑤)이 대화 화면 밖의 누름 크기를 재지 않아요");
+  // 공통 단추 · 첫 화면 닫는 단추(대조에서 나온 두 사례)는 이름으로도 본다
+  for (const [file, selector] of [["components/app-button.module.css", ".button[data-variant]"], ["components/home-brand-closing.module.css", ".actions button"]] as const) {
+    const value = declOf(cssRules(read(file)).filter((item) => !reducedMotion(item) && item.selectors.includes(selector)).map((item) => item.body).join(";"), "transition");
+    ok(/(?:^|,\s*)scale var\(--press-out\) var\(--press-ease\)/.test(value), `${file} '${selector}' — transition 에 누름(scale var(--press-out) var(--press-ease))이 없어요('${value}')`);
+  }
+  // 공통 단추의 선택자는 전역 누름 줄과 세기가 같다(어느 쪽 시간이 이길지 CSS 순서에 달린다) — 누르는 시간을 제 줄에 적어 순서를 타지 않게 한다
+  const pressed = cssRules(read("components/app-button.module.css")).filter((item) => !reducedMotion(item) && item.selectors.includes(".button[data-variant]:active:not(:disabled)")).map((item) => item.body).join(";");
+  ok(declOf(pressed, "transition-duration") === "var(--press-in)", `components/app-button.module.css '.button[data-variant]:active:not(:disabled)' — 누르는 시간(transition-duration: var(--press-in))이 없어요`);
+});
+
+rule("11b) 가리개 자기 시험 — 누르는 것 · 모르는 것은 걸리고, 누르지 않는 것으로 보이는 것만 빠진다", () => {
+  const press = { tags: new Set(["a", "button", "summary", "label"]), roles: new Set(["button"]) };
+  const css = (path: string, text: string) => ({ path, text });
+  const code = [
+    { path: "app/x/One.tsx", text: `import s from "./one.module.css";\nimport { ChevronDown } from "lucide-react";\nimport Link from "next/link";\nexport function One({ rest, kind }: { rest: object; kind: string }) {\n  const held = s.held;\n  return <div className={s.box}><button className={\`\${s.btn} \${s.both}\`}>가</button><span className={s.both}>나</span><Link href="/" className={s.link}>다</Link><ChevronDown className={s.icon} /><div role="button" className={s.roleBtn} /><div role={kind} className={s.roleAny} /><div role="status" className={s.roleStatus} /><p {...rest} className={s.spread} /><i className={held} /><ul className="g-list"><li className="g-item" /></ul><a className="g-link" /></div>;\n}\nexport const outside = "g-word";\n` },
+    { path: "app/x/Two.tsx", text: `import t from "./two.module.css";\nimport { Card } from "./Card";\nexport const Two = () => { const pick = (t: number) => t + 1; return <Card look={t} n={pick(1)} />; };\n` },
+    { path: "app/x/Three.tsx", text: `import frame from "./three.module.css";\nexport function Three() { const run = () => { const frame = requestAnimationFrame(() => undefined); cancelAnimationFrame(frame); }; return <section className={frame.pane} onClick={run} />; }\n` },
+  ];
+  const sources = makeSources(code, [css("app/x/one.module.css", ""), css("app/x/two.module.css", ""), css("app/x/three.module.css", ""), css("app/x/four.module.css", ".base { color: red; } .more { composes: base; }")], press.roles);
+  const may = (file: string, selector: string) => mayBePressed(sources, press, file, selector);
+  const ONE = "app/x/one.module.css";
+  // 누르는 것 · 모르는 것 — 걸린다
+  for (const [file, selector, what] of [
+    [ONE, ".btn", "누르는 태그(<button>)에 붙은 클래스"], [ONE, ".link", "우리 부품(<Link>)에 넘긴 클래스"], [ONE, ".held", "변수에 담아 쓴 클래스"], [ONE, ".roleBtn", 'role="button" 을 단 태그'],
+    [ONE, ".roleAny", "role 이 계산되는 태그"], [ONE, ".spread", "{...펼침}이 있는 태그"], [ONE, ".never", "쓰는 곳을 못 찾은 클래스"], [ONE, ".box > button", "누르는 태그를 적은 선택자"],
+    [ONE, ".box > div", "누르는 role 을 달아 쓰기도 하는 태그만 적은 선택자"], [ONE, ".box :is(.box, .btn)", ":is() 갈래 가운데 하나가 누르는 것"], [ONE, ".box > *", "클래스도 태그도 없는 선택자"], [ONE, ".box [data-x]", "속성만 적은 선택자"],
+    [ONE, ".btn:hover", "누르는 것의 상태 줄"], [ONE, '.box [role="button"]', "누르는 role 을 적은 선택자"], [ONE, ":global(.g-link)", "전역 클래스가 누르는 태그에 붙음"], [ONE, ":global(.g-word)", "전역 클래스 낱말이 className 밖의 글에 있음"],
+    ["app/x/two.module.css", ".any", "모듈을 통째로 넘김"], ["app/x/nobody.module.css", ".x", "불러오는 파일이 없는 CSS"], ["app/x/four.module.css", ".base", "다른 클래스가 composes 로 끌어 쓰는 클래스"], ["app/x/global.css", ".g-link", "전역 CSS 의 클래스가 누르는 태그에 붙음"],
+  ] as const) ok(may(file, selector), `${what}('${selector}')를 누르지 않는 것으로 봤어요`);
+  // 누르지 않는 것으로 보이는 것 — 빠진다
+  for (const [file, selector, what] of [
+    [ONE, ".box", "누르지 않는 태그(<div>)에만 붙은 클래스"], [ONE, ".icon", "아이콘 묶음 부품(<svg>)에 넘긴 클래스"], [ONE, ".roleStatus", "누르는 role 이 아닌 role 을 단 태그"], [ONE, ".btn::before", "꾸밈 요소"],
+    [ONE, ".btn > span", "누르지 않는 태그를 적은 선택자"], [ONE, ".btn.box", "누르지 않는 태그에만 붙는 클래스와 겹쳐 적은 선택자"], [ONE, ".box :is(.box, .icon)", ":is() 갈래가 모두 누르지 않는 것"], [ONE, ":global(.g-item)", "전역 클래스가 누르지 않는 태그에만 붙음"],
+    ["app/x/three.module.css", ".pane", "같은 이름의 지역 변수가 있어도 className 의 쓰임만 센다"], ["app/x/global.css", ".g-list > li", "전역 CSS 의 누르지 않는 태그"],
+  ] as const) ok(!may(file, selector), `${what}('${selector}')를 누르는 것으로 봤어요(${may(file, selector)})`);
+  // 한 클래스가 누르는 태그 · 누르지 않는 태그 두 곳에 붙으면 누르는 것
+  ok(may(ONE, ".both"), "누르는 태그에도 붙는 클래스(.both)를 누르지 않는 것으로 봤어요");
+  // 검사 함수 — 누르는 것의 transition 에 scale 이 없으면 걸고, 함께 적었거나 · 누르지 않는 것이거나 · 움직임 줄이기 블록 안이면 걸지 않는다
+  const snaps = (text: string) => snapProblems([css(ONE, text)], sources, press).bad.length;
+  ok(snaps(".btn { transition: background .2s; }") === 1 && snaps(".btn { transition: none; }") === 1 && snaps(".btn { transition-property: opacity; }") === 1 && snaps(".btn { all: unset; }") === 1 && snaps("@media (hover: hover) { .btn:hover { transition: color .2s, transform .2s; } }") === 1, "누르는 것의 transition 을 덮는 줄을 놓쳐요");
+  ok(snaps(".btn { transition: background .2s, scale var(--press-out) var(--press-ease); }") === 0 && snaps(".btn { transition: .2s ease; }") === 0 && snaps(".btn { transition: all .2s; }") === 0 && snaps(".btn { transition-duration: .1s; }") === 0, "scale 을 함께 적은(또는 전부 움직이는) 줄을 잘못 걸어요");
+  ok(snaps(".box { transition: opacity .2s; } .btn::after { transition: transform .2s; } .icon { transition: transform .2s; }") === 0, "누르지 않는 것 · 꾸밈 요소의 transition 을 잘못 걸어요");
+  ok(snaps("@media (prefers-reduced-motion: reduce) { .btn { transition: none; } }") === 0, "움직임 줄이기 블록 안의 줄을 걸어요(거기서는 줄어들지 않는다)");
+  // transition 값 읽기 — 속성 이름을 안 적은 항목은 전부(all)
+  ok(transitionMoves("opacity .2s, scale var(--press-out) var(--press-ease)").scale && transitionMoves(".2s").scale && transitionMoves("all .2s ease-in").scale && !transitionMoves("transform .2s cubic-bezier(.2, .8, .2, 1), opacity .2s").scale && transitionMoves("none").none, "transition 값을 잘못 읽어요");
+});
+
+rule("13) 늦게 온 동의 확인이 더 새 띠를 덮지 않는다 — 띠를 바꿀 때마다 차례 번호가 오르고, 기다린 사이 바뀌었으면 옛 띠를 띄우지 않는다", () => {
+  const talk = read("app/plan/talk/Talk.tsx");
+  // 띠를 바꾸는 길은 하나(setBand) — 부를 때마다 차례 번호가 오른다. 번호 없이 바로 바꾸는 길(putBand)은 그 안 한 곳뿐
+  ok(/const setBand = useCallback\(\(line: string\) => \{ bandSeq\.current \+= 1; putBand\(line\); \}, \[\]\);/.test(talk), "띠를 바꿀 때 차례 번호(bandSeq)를 올리지 않아요");
+  ok((talk.match(/\bputBand\(/g) ?? []).length === 1 && /const \[band, putBand\] = useState\(""\);/.test(talk), "차례 번호를 올리지 않고 띠를 바로 바꾸는 곳이 있어요(putBand 는 setBand 안 한 곳에서만)");
+  // 다시 열 때 — 동의 상태를 기다리기 전에 번호를 적어 두고, 답이 왔을 때 번호가 그대로일 때만 옛 띠를 띄운다(그 사이 손님이 새 말을 보냈거나 새 까닭이 떴으면 버린다)
+  const reopen = /const back = reopenSend\(all\.current\);[\s\S]{0,900}?\}, \[ready\]\);/.exec(talk)?.[0] ?? "";
+  ok(reopen, "다시 열 때의 못 보낸 말 처리(reopenSend)를 찾지 못했어요");
+  const mark = reopen.indexOf("const seq = bandSeq.current;"), wait = reopen.indexOf("agreedNow(");
+  ok(mark >= 0 && wait > mark, "동의 상태를 기다리기 전에 띠 차례 번호를 적어 두지 않아요");
+  ok(/\.then\(\(agreed\) => \{ if \(bandSeq\.current !== seq\) return; if \(!agreed\) setBand\(back\.band\); \}\)/.test(reopen), "늦게 온 동의 확인이 그 사이 바뀐 띠를 덮어써요(번호가 바뀌었으면 버려야 해요)");
+});
+
+rule("14) 누르는 것 안의 누르는 것 — 안쪽 것만 줄어든다(바깥 · 안이 겹쳐 두 번 줄지 않는다)", () => {
+  const touch = /@media \(hover: none\) and \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(bare(GLOBALS))?.[1] ?? "";
+  ok(touch && PRESS_SET.selector, "전역 누름 규칙(터치 화면)을 읽지 못했어요");
+  // :has() 는 겹쳐 쓸 수 없다(겹치면 줄 전체가 버려진다) — 안쪽 목록은 :has 가 든 것만 뺀 나머지 전부(전역 누름에 새 종류를 더하면 여기도 함께 늘어난다)
+  const all = splitTop(PRESS_SET.selector), inner = all.filter((item) => !item.includes(":has("));
+  ok(inner.includes("button") && inner.includes("a[href]") && inner.length >= all.length - 1, `안쪽 목록을 만들지 못했어요('${inner.join(", ")}')`);
+  const base = `:where(${all.join(", ")})`, want = `${base}:active:has(:where(${inner.join(", ")}):active:not(:disabled))`;
+  // 터치 블록의 줄은 셋 — 기본 줄 · 누른 줄 · '안쪽 것만' 줄(그 밖의 줄이 끼어들면 여기서 걸린다)
+  const found = rules(touch).filter((item) => !item.selectors.every((selector) => selector === base || selector === `${base}:active:not(:disabled)`));
+  ok(found.length === 1 && found[0]!.selectors.length === 1 && found[0]!.selectors[0] === want, `전역 누름에 '안쪽 것만 줄어든다' 줄이 없거나 달라요 — ${want} { scale: none; } ('${found.map((item) => item.selectors.join(", ")).join(" | ") || "없음"}')`);
+  const body = found[0]!.body.split(";").map((part) => part.trim()).filter(Boolean);
+  ok(body.length === 1 && body[0] === "scale: none", `그 줄은 scale: none 하나만 적어요('${body.join("; ")}')`);
+  // 누른 줄(scale: var(--press-scale))보다 뒤에 온다 — 세기가 같아져도 이 줄이 이긴다
+  const order = rules(touch).map((item) => item.selectors.join(", "));
+  ok(order.indexOf(want) > order.findIndex((selector) => selector.endsWith(":active:not(:disabled)")), "'안쪽 것만' 줄이 누른 줄보다 앞에 있어요");
+  // 화면 규칙이 진짜 화면에 그런 묶음을 놓고 눌러 본다 — 안쪽 단추만 표의 크기로 · 묶음의 빈 곳을 누르면 묶음이 줄어든다(바깥 누름은 살아 있다)
+  const screen = read("scripts/ui-rules.d/press-feel-spacing.mjs");
+  ok(/pressScene\("누르는 것 안의 누르는 것\(안쪽 단추\)", \[\["\[data-press-nest\] > button", 1\]\], 1\)/.test(screen) && /pressScene\("누르는 것 안의 누르는 것\(바깥 묶음\)", \[\["label\[data-press-nest\]", 1\]\], 1\)/.test(screen), "화면 규칙(press-feel-spacing ⑧)이 누르는 것 안의 누르는 것을 눌러 보지 않아요");
+});
+
 void (async () => {
   const name = "9) 다시 열 때 동의 상태 — 들어올 때 읽는 상태를 기다려 쓴다 · 동의했을 때만 띠를 숨긴다 · 붙잡기가 없거나 못 읽으면 띠를 띄운다";
   try {
@@ -298,6 +497,68 @@ void (async () => {
     ok(await agreedNow({ enter: async () => { await Promise.resolve(); known = true; }, agreed: () => known }) === true, "들어올 때 읽기를 기다리지 않고 옛 값을 썼어요");
     console.log(`PASS ${name}`);
   } catch (error) { failed++; console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
+  const kept = "12) 띠의 링크로 나갔다 돌아오면 입력칸에 쓰던 글이 그대로 — 한 번만 · 같은 대화에만 · 저절로 보내지 않는다";
+  try {
+    const found = await import("../lib/talk/draft-keep").catch(() => null) as { keepTalkDraft?: unknown; takeTalkDraft?: unknown; TALK_DRAFT_KEEP?: { ms?: unknown } } | null;
+    ok(found && typeof found.keepTalkDraft === "function" && typeof found.takeTalkDraft === "function", "lib/talk/draft-keep.ts 에 keepTalkDraft · takeTalkDraft 가 없어요 — 동의하러 다녀오면 '전송 안 됨' 말풍선만 남고 입력칸이 비어요");
+    const keep = found.keepTalkDraft as (storage: unknown, planId: string | null, text: string, now: number) => boolean, take = found.takeTalkDraft as (storage: unknown, planId: string | null, now: number) => string | null;
+    const life = Number(found.TALK_DRAFT_KEEP?.ms);
+    ok(Number.isFinite(life) && life >= 5 * 60_000 && life <= 60 * 60_000, `맡겨 두는 시간(${life})이 5분 ~ 1시간이 아니에요 — 동의 글을 읽고 돌아올 만큼, 하지만 오래 남지 않게`);
+    const box = () => { const map = new Map<string, string>(); return { map, getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key) }; };
+    const NOW = 1_800_000_000_000, SAID = "명함도 만들어 줘";
+    // 같은 대화로 돌아오면 그 글 — 한 번만(꺼내면 지운다). null = 사업 전 대화
+    let tab = box();
+    // 저장소에 남은 칸 수 — 함수로 읽는다(타입 검사가 앞 줄에서 본 값으로 좁혀 두지 않게)
+    const held = () => tab.map.size;
+    ok(keep(tab, null, SAID, NOW) === true && held() === 1 && take(tab, null, NOW + 60_000) === SAID, "맡긴 글이 같은 대화(사업 전 대화)에 돌아오지 않아요");
+    ok(take(tab, null, NOW + 61_000) === null && held() === 0, "맡긴 글을 두 번 돌려줘요(새로 고침 · 뒤로 가기로 다시 들어가요)");
+    tab = box();
+    ok(keep(tab, "plan-1", SAID, NOW) === true && take(tab, "plan-1", NOW + 1000) === SAID && held() === 0, "맡긴 글이 같은 사업 대화에 돌아오지 않아요");
+    // 다른 대화에는 주지 않고 버린다(사업 대화 ↔ 사업 전 대화 · 다른 사업)
+    for (const [from, to] of [["plan-1", null], [null, "plan-1"], ["plan-1", "plan-2"]] as const) {
+      tab = box(); keep(tab, from, SAID, NOW);
+      ok(take(tab, to, NOW + 1000) === null && held() === 0 && take(tab, from, NOW + 2000) === null, `다른 대화(${from} → ${to})에 글을 돌려주거나, 버리지 않고 남겨 둬요`);
+    }
+    // 오래된 글 · 시계가 어긋난 글은 버린다
+    tab = box(); keep(tab, null, SAID, NOW);
+    ok(take(tab, null, NOW + life) === SAID, "맡겨 두는 시간 안인데 돌려주지 않아요");
+    tab = box(); keep(tab, null, SAID, NOW);
+    ok(take(tab, null, NOW + life + 1) === null && held() === 0, "오래된 글을 돌려줘요");
+    tab = box(); keep(tab, null, SAID, NOW);
+    ok(take(tab, null, NOW - 1) === null && held() === 0, "미래에 맡긴 글(시계가 어긋남)을 돌려줘요");
+    // 빈 글은 맡기지 않고, 앞서 맡긴 것도 지운다(손님이 입력칸을 비우고 떠났다)
+    tab = box(); keep(tab, null, SAID, NOW);
+    ok(keep(tab, null, "  \n ", NOW + 1) === false && held() === 0 && take(tab, null, NOW + 2) === null, "빈 글을 맡기거나 앞서 맡긴 글을 남겨 둬요");
+    // 나중에 맡긴 것이 앞의 것을 덮는다(하나만 맡는다)
+    tab = box(); keep(tab, "plan-1", "앞의 글", NOW); keep(tab, null, SAID, NOW + 5);
+    ok(held() === 1 && take(tab, null, NOW + 10) === SAID, "맡긴 글이 둘이 되거나 나중 글이 아니에요");
+    // 저장소가 없거나 막혔거나 망가진 값이어도 터지지 않는다
+    ok(keep(null, null, SAID, NOW) === false && take(null, null, NOW) === null && take(undefined, null, NOW) === null, "저장소가 없을 때 터지거나 글을 지어내요");
+    const broken = { getItem: () => { throw new Error("막힘"); }, setItem: () => { throw new Error("막힘"); }, removeItem: () => { throw new Error("막힘"); } };
+    ok(keep(broken, null, SAID, NOW) === false && take(broken, null, NOW) === null, "저장소가 막혔을 때 터져요");
+    for (const value of ["", "x", "[]", "null", "3", JSON.stringify({ plan: null, text: 3, at: NOW }), JSON.stringify({ plan: null, text: SAID }), JSON.stringify({ plan: 1, text: SAID, at: NOW }), JSON.stringify({ text: SAID, at: NOW }), JSON.stringify({ plan: null, text: "   ", at: NOW }), JSON.stringify({ plan: null, text: SAID, at: "어제" })]) {
+      tab = box(); keep(tab, null, SAID, NOW);
+      const key = [...tab.map.keys()][0]!; tab.map.set(key, value);
+      ok(take(tab, null, NOW + 1) === null && held() === 0, `망가진 값(${value.slice(0, 28)})을 글로 돌려주거나 남겨 둬요`);
+    }
+    // 긴 글은 보낼 수 있는 길이까지만
+    const { TALK_LIMITS } = await import("../lib/talk/config");
+    tab = box(); keep(tab, null, "가".repeat(TALK_LIMITS.message + 50), NOW);
+    ok(take(tab, null, NOW + 1)?.length === TALK_LIMITS.message, "보낼 수 있는 길이를 넘는 글을 돌려줘요");
+    // 화면 — 띠의 링크를 누를 때 입력칸의 글을 맡기고, 대화가 열리면 꺼내 빈 입력칸에만 돌려준다. 보내지 않는다(보내기는 손님이 누른다)
+    const talk = read("app/plan/talk/Talk.tsx");
+    ok(/<Link href=\{shownLink\.href\} data-talk-band-link="" onClick=\{\(\) => \{ keepTalkDraft\(tabStorage\(\), plan\.current, draft, Date\.now\(\)\); \}\}>/.test(talk), "띠의 링크를 누를 때 입력칸의 글을 맡기지 않아요");
+    const reopen = /useEffect\(\(\) => \{\s*if \(!ready\) return;[\s\S]{0,1200}?\}, \[ready\]\);/.exec(talk)?.[0] ?? "";
+    const GIVE_BACK = /const keptDraft = takeTalkDraft\(tabStorage\(\), plan\.current, Date\.now\(\)\);\s*if \(keptDraft\) setDraft\(\(current\) => \(current\.trim\(\) \? current : keptDraft\)\);/;
+    ok(GIVE_BACK.test(reopen), "대화가 열릴 때(ready) 맡겨 둔 글을 빈 입력칸에 돌려주지 않아요(쓰던 글이 있으면 덮지 않는다)");
+    // 그 한 문장을 빼면 꺼내는 곳 · 꺼낸 글을 쓰는 곳이 남지 않는다 — 맡겨 둔 글은 입력칸에 돌려주는 데만 쓴다
+    const elsewhere = talk.replace(GIVE_BACK, "");
+    ok(elsewhere !== talk && !/takeTalkDraft\(|\bkeptDraft\b/.test(elsewhere), "맡겨 둔 글(keptDraft)을 입력칸에 돌려주는 것 말고 다른 데(보내기 · 줄 세우기)에 써요 — 보내기는 손님이 눌러요");
+    // 화면 규칙이 진짜 화면에서 다녀온다 — 띠의 링크를 누르고 · 돌아와 입력칸의 글 · 저절로 보내지 않음 · 한 번만
+    const screen = read("scripts/ui-rules.d/press-feel-spacing.mjs");
+    ok(/querySelector\("\[data-talk-band-link\]"\)\?\.click\(\)/.test(screen) && /if \(after\.draft !== DRAFT\) fail\(/.test(screen) && /after\.mine !== SAYS\.length \|\| after\.unsent !== SAYS\.length \|\| after\.answering/.test(screen) && /if \(again\.draft\) fail\(/.test(screen), "화면 규칙(press-feel-spacing ③)이 띠의 링크로 다녀오는 장면을 재지 않아요");
+    console.log(`PASS ${kept}`);
+  } catch (error) { failed++; console.log(`FAIL ${kept}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
   if (failed) { console.log(`\n${failed}개 실패`); process.exit(1); }
   console.log("\nrule-press-feel: 모두 통과");
 })();

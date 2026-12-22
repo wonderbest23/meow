@@ -3,17 +3,25 @@
  *   ① 아이콘 + 글 띠 — 글이 두 줄 넘게 되면 모든 줄이 같은 왼쪽에서 시작하고(가운데 맞춤 아님) 아이콘은 첫 줄 높이 · 화면 밖으로 넘치지 않는다(320 · 375 · 430)
  *      띠 안 링크([동의하기])가 줄 맨 앞으로 넘어가도 같은 왼쪽 — 띠 글을 잠깐 바꿔 그 장면을 만들어 잰다(글꼴마다 줄바꿈 자리가 달라 저절로는 안 생길 수 있다). 줄 묶기는 scripts/ui-rules-lines.mjs
  *   ② 상태 줄('전송 안 됨')은 늘 제 말풍선에 더 가깝다 — 말풍선 → 상태 줄(실측 8) < 상태 줄 → 다음 말풍선(쪽 바뀜 12) · 사이에 상태 줄이 낀 말풍선은 모서리를 잇지 않는다
- *   ③ 동의 안 함으로 거절된 띠에는 [동의하기] 링크(내 설정의 AI 동의 화면) · 누르는 자리는 글보다 넓다 · 동의한 뒤 다시 열면 '동의하지 않아' 띠가 없다
+ *   ③ 동의 안 함으로 거절된 띠에는 [동의하기] 링크(내 설정의 AI 동의 화면) · 누르는 자리는 글보다 넓다 · 동의한 뒤 다시 열면 '동의하지 않아' 띠가 없다 ·
+ *      그 링크를 진짜로 눌러 동의하러 다녀오면 입력칸에 쓰던 글이 그대로 있다(못 보낸 말은 그대로 · 저절로 보내지 않는다 · 한 번 더 열면 비어 있다 — lib/talk/draft-keep.ts)
  *   ④ 한 줄 띠는 그대로 — 높이 실측 37 · 아이콘 + 글 덩어리가 가운데(같은 띠의 글만 잠깐 짧게 바꿔 잰다 — 지금 띠 글은 휴대폰 폭에서 모두 두 줄을 넘는다)
  *      같은 규칙을 주요 화면 전체에서도 — 아이콘 옆(같은 줄)에 놓인 글이 두 줄을 넘으면 가운데 맞춤이 아니다(탭 화면들 · 카드 미리보기 · 알림 틀 · 가장 좁은 320 에서)
  *   ⑤ 누르는 것은 표의 크기로 한 번만 줄어든다 — 누르고 있는 동안 보이는 크기 = 표의 누름 값(전역 누름과 부품 누름이 겹쳐 두 번 줄지 않는다) · transition 에 scale 이 있다.
- *      대화 화면(대화 안 단추 · 입력창 단추 · 탭 줄 · 띠 링크)과 카드 미리보기(/dev/talk-cards — 알약 단추 · 비교 카드 줄 · [모두 보기] · 승인 카드 단추)에서
+ *      대화 화면(대화 안 단추 · 입력창 단추 · 탭 줄 · 띠 링크)과 카드 미리보기(/dev/talk-cards — 알약 단추 · 비교 카드 줄 · [모두 보기] · 승인 카드 단추)에서.
+ *      다른 화면도 같은 값으로 — AI 동의 단계 · 내 설정의 AI 동의 화면 · 탭 화면들 · 알림 틀에서 종류마다 하나씩 눌러 잰다(2026-12-22 다른 모델 대조: 로그인 · 동의 단계의 단추가 두 번 줄었다).
+ *      움직임 줄이기에서는 눌러도 줄지 않는다(1배) — 부품이 제 변수로 줄이는 비교 카드 줄 · [모두 보기] · 잠긴 화면 단추(/dev/talk-cards?lock=1)도
+ *   ⑦ 전역 누름에 걸리는 것은 뚝 줄지 않는다 — 지나가는 화면마다 전역 누름이 고르는 모든 요소의 계산된 transition 에 scale(또는 all)이 0초보다 길게 있다
+ *      (부품이 제 transition 을 적으며 scale 을 빼면 전역 누름의 transition 이 통째로 덮인다 — 2026-12-22 다른 모델 대조: 공통 단추). 소스 쪽은 scripts/rule-press-feel.test.ts 11
+ *   ⑧ 누르는 것 안의 누르는 것은 안쪽 것만 줄어든다 — :active 는 조상에도 걸려, 입력칸 묶음(label) 안의 단추를 누르면 묶음 · 단추가 함께 줄었다(로그인 화면 [비밀번호 보기] 0.92배).
+ *      화면에 그런 묶음을 잠깐 놓고(전역 CSS 만 걸린다) 안쪽 단추를 눌러 잰다 · 묶음의 빈 곳(입력칸)을 누르면 묶음이 줄어든다(바깥 누름은 살아 있다). 소스 쪽은 같은 시험 14
  *   ⑥ 말풍선 위 꼬리표(찾아보기에서 고른 일 — '찾아보기 · 소호오피스 비교' · 2026-12-22 사장님 "이런것도 간격이 이게맞아..?": 두 줄이 말풍선과 따로 놀았다) —
  *      한 줄 · 꼬리표 글 끝 = 말풍선 글 끝 · 제 말풍선에 붙고 위 말과는 그 두 배 넘게(내 말 바로 뒤여도 — 꼬리표 달린 말은 새 무리) · 긴 이름은 이름만 말줄임(출처 말은 다 보이고
  *      화면 밖으로 넘치지 않는다) · 글은 '출처 말, 이름'(낭독기가 붙여 읽지 않게 — 가운뎃점은 꾸밈). 찾아보기에서 [이 일 맡기기]로 진짜 보낸 말에서 잰다(320 · 375 · 430)
  * 소스 쪽(값이 표에서 오는가 · 날 숫자 없음 · 실패 표의 링크)은 scripts/rule-press-feel.test.ts. PRESS_FEEL_SHOTS=폴더 를 주면 장면 캡처를 남긴다(보고용 — 저장소에 올리지 않는다).
  * 대화는 미리보기 운영자 계정(syn-1)에게만 열려 있어 그 계정으로. 끝나면 동의를 되돌려 놓는다.
  */
+import { readFileSync } from "node:fs";
 import { mv } from "../../lib/measured/index.mjs";
 import { lineRows } from "../ui-rules-lines.mjs";
 
@@ -29,6 +37,12 @@ const SHORT = "보내지 못했어요.";
 const LINE_WORD = "가";
 const BAND_WIDTHS = [320, 375, 430];
 const CONSENT_SCREEN = "/plan/my/ai-consent";
+// 로그인 직후의 AI 동의 단계(공통 단추가 계정 화면 틀 안에 놓인다 — 두 규칙이 겹치던 자리)
+const CONSENT_STEP = "/account/ai-consent";
+// 보내지 않고 입력칸에 남겨 둘 글 — 띠의 링크로 나갔다 돌아와도 그대로 있어야 한다
+const DRAFT = "보내려다 만 말이에요";
+// 전역 누름이 고르는 것 — app/globals.css 의 터치 화면 블록에서 그대로 읽는다(여기에 따로 적지 않는다 · 못 읽으면 ⑦ 이 '검사 못 함')
+const PRESS_SELECTOR = /@media \(hover: none\) and \(pointer: coarse\) \{\s*(:where\([^{]*?\)) \{/.exec(readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""))?.[1] ?? "";
 
 export default async function pressFeelSpacing({ page, BASE, width, check, violations, sleep }) {
   if (typeof page.waitForSelector !== "function" || width >= 800) return;
@@ -44,9 +58,11 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
 
   /**
    * 누른 동안 보이는 크기를 잰다 — 고른 것마다 화면 가운데로 옮기고, 누른 채(마우스 내림) 폭을 재고, 밖으로 옮겨 뗀다(눌림 · 이동은 일어나지 않는다).
-   * 보이는 크기 = 누른 동안의 폭 ÷ 누르기 전 폭 = 표의 누름 값이어야 한다(전역 누름과 부품 누름이 겹치면 더 작아진다). picks = [고르는 말, 몇 개까지][] · least = 적어도 이만큼은 재야 한다
+   * 보이는 크기 = 누른 동안의 폭 ÷ 누르기 전 폭 = 표의 누름 값이어야 한다(전역 누름과 부품 누름이 겹치면 더 작아진다). picks = [고르는 말, 몇 개까지][] · least = 적어도 이만큼은 재야 한다.
+   * still = 움직임 줄이기 장면(눌러도 그대로 1배 · transition 은 보지 않는다). 잰 개수를 돌려준다
    */
-  const pressScene = async (scene, picks, least) => {
+  const pressScene = async (scene, picks, least, { still = false } = {}) => {
+    const want = still ? 1 : PRESS;
     const targets = await page.evaluate((list) => {
       const usable = (el) => { const b = el.getBoundingClientRect(); return b.width > 8 && b.height > 8 && !el.disabled && getComputedStyle(el).pointerEvents !== "none" && getComputedStyle(el).visibility !== "hidden"; };
       const found = list.flatMap(([selector, max]) => [...document.querySelectorAll(selector)].filter(usable).slice(0, max));
@@ -73,12 +89,62 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
       if (!pressed || !pressed.active) { fail(`${scene}: 검사 못 함 — '${target.name}' 을 누른 상태로 만들지 못했어요`); continue; }
       const shown = pressed.wide / at.wide;
       done.push(`${target.name} ${shown.toFixed(3)}`);
-      if (Math.abs(shown - PRESS) > 0.006) fail(`${scene}: '${target.name}' 을 누르면 ${shown.toFixed(3)}배가 돼요 — 표의 누름 값은 ${PRESS}(두 규칙이 겹쳤거나 줄어들지 않아요)`);
-      if (!/(?:^|,\s*)(?:scale|all)(?:,|$)/.test(pressed.props)) fail(`${scene}: '${target.name}' 의 누름이 뚝 바뀌어요 — transition 에 scale 이 없어요(${pressed.props})`);
+      if (Math.abs(shown - want) > 0.006) fail(still ? `${scene}: '${target.name}' 을 누르면 ${shown.toFixed(3)}배가 돼요 — 움직임 줄이기에서는 줄지 않아야 해요(1배)` : `${scene}: '${target.name}' 을 누르면 ${shown.toFixed(3)}배가 돼요 — 표의 누름 값은 ${PRESS}(두 규칙이 겹쳤거나 줄어들지 않아요)`);
+      if (!still && !/(?:^|,\s*)(?:scale|all)(?:,|$)/.test(pressed.props)) fail(`${scene}: '${target.name}' 의 누름이 뚝 바뀌어요 — transition 에 scale 이 없어요(${pressed.props})`);
     }
     await page.evaluate(() => document.querySelectorAll("[data-press-probe]").forEach((el) => el.removeAttribute("data-press-probe")));
     if (done.length < least) fail(`${scene}: 검사 못 함 — 눌러 잰 것이 ${done.length}개뿐이에요(찾은 것 ${targets.length}개 · 적어도 ${least}개)`);
     if (shots) console.log(`누름(${scene}) ${done.length}/${targets.length}: ${done.join(" · ")}`);
+    return done.length;
+  };
+
+  /**
+   * ⑦ 전역 누름에 걸리는 것은 뚝 줄지 않는다 — 지금 화면에서 전역 누름이 고르는 모든 요소(보이고 · 누를 수 있고 · 크기를 바꿀 상자가 있는 것)의
+   * 계산된 transition 에 scale(또는 all)이 0초보다 길게 있어야 한다. 본 개수를 돌려준다(못 봤으면 0)
+   */
+  const noSnap = async (scene) => {
+    if (!PRESS_SELECTOR) return 0;
+    const seen = await page.evaluate((selector) => {
+      if (!matchMedia("(hover: none) and (pointer: coarse)").matches) return null;
+      const seconds = (value) => (value.endsWith("ms") ? Number.parseFloat(value) / 1000 : Number.parseFloat(value));
+      const bad = []; let count = 0;
+      for (const el of document.querySelectorAll(selector)) {
+        const style = getComputedStyle(el), b = el.getBoundingClientRect();
+        // 글 속 링크(display: inline)는 크기가 바뀌지 않는다(변형이 걸리지 않는 상자)
+        if (b.width < 8 || b.height < 8 || el.matches(":disabled") || style.visibility === "hidden" || style.pointerEvents === "none" || style.display === "inline" || style.display === "contents") continue;
+        count++;
+        const props = style.transitionProperty.split(",").map((item) => item.trim()), times = style.transitionDuration.split(",").map((item) => seconds(item.trim()));
+        const at = props.findLastIndex((prop) => prop === "scale" || prop === "all");
+        if (at >= 0 && times[at % times.length] > 0) continue;
+        bad.push(`<${el.tagName.toLowerCase()}${el.classList[0] ? ` .${el.classList[0].slice(0, 40)}` : ""}> '${(el.getAttribute("aria-label") || el.innerText || "").trim().replace(/\s+/g, " ").slice(0, 14)}' (transition: ${style.transitionProperty} ${style.transitionDuration})`);
+      }
+      return { count, bad };
+    }, PRESS_SELECTOR).catch(() => null);
+    if (!seen) return 0;
+    if (seen.bad.length) fail(`${scene}: 누르면 뚝 줄어드는 것이 ${seen.bad.length}개 있어요(transition 에 scale 이 없어요) — ${seen.bad.slice(0, 3).join(" / ")}`);
+    if (shots) console.log(`뚝 줄지 않음(${scene}): ${seen.count}개 가운데 ${seen.bad.length}개 어김`);
+    return seen.count;
+  };
+
+  /**
+   * ⑤ 다른 화면 — 지금 화면에서 전역 누름이 고르는 것 가운데 종류(태그 + 첫 클래스)마다 하나씩, 많아야 max 개를 눌러 잰다(아래 탭 줄은 대화 화면에서 잰다). 잰 개수를 돌려준다
+   */
+  const pressKinds = async (scene, max, least = 0, opts = {}) => {
+    if (!PRESS_SELECTOR) return 0;
+    await page.evaluate((selector, limit) => {
+      const kinds = new Set();
+      for (const el of document.querySelectorAll(selector)) {
+        if (kinds.size >= limit) break;
+        const style = getComputedStyle(el), b = el.getBoundingClientRect();
+        if (b.width < 8 || b.height < 8 || el.matches(":disabled") || style.visibility === "hidden" || style.pointerEvents === "none" || style.display === "inline" || style.display === "contents" || el.closest("[data-talk-tabs]")) continue;
+        const kind = `${el.tagName} ${el.classList[0] ?? ""}`;
+        if (kinds.has(kind)) continue;
+        kinds.add(kind); el.setAttribute("data-press-kind", "");
+      }
+    }, PRESS_SELECTOR, max).catch(() => {});
+    const count = await pressScene(scene, [["[data-press-kind]", max]], least, opts);
+    await page.evaluate(() => document.querySelectorAll("[data-press-kind]").forEach((el) => el.removeAttribute("data-press-kind"))).catch(() => {});
+    return count;
   };
 
   /** 아이콘 옆(가로로 나란한 flex · grid 줄)에 놓인 글 가운데 두 줄을 넘는데 가운데 맞춤인 것 — 줄마다 따로 가운데로 가 아이콘과 어긋난다 */
@@ -291,7 +357,19 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
   await until("대화 화면이나 동의 단계", async () => path() === "/plan/talk" || path() === "/account/ai-consent", 60000).catch(() => null);
   await sleep(500);
   if (!(await consent("DELETE"))) { fail("검사 못 함: 동의 철회가 되지 않았어요"); return; }
+  if (!PRESS_SELECTOR) fail("검사 못 함: app/globals.css 에서 전역 누름이 고르는 것을 읽지 못했어요");
+  // ⑦ 이 본 요소 수 · ⑤ 가 대화 화면 · 카드 미리보기 밖에서 눌러 잰 수 — 끝에서 '정말 쟀는가'를 본다
+  let snapSeen = 0, pressedElsewhere = 0;
   try {
+    // ⑤ ⑦ AI 동의 단계(로그인 직후 한 화면 — 공통 단추가 계정 화면 틀 안에 놓인다). 동의하지 않은 지금만 열린다. 누르기만 하고 떼는 곳은 밖이라 동의 · 거절은 일어나지 않는다
+    await page.setViewport({ width, height, isMobile: true, hasTouch: true });
+    await page.goto(`${BASE}${CONSENT_STEP}`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    if (await until("AI 동의 단계", () => page.$("[data-ai-consent-step=ask] [data-ai-consent-step-agree]"), 30000).catch(() => null)) {
+      await sleep(600);
+      snapSeen += await noSnap("AI 동의 단계");
+      pressedElsewhere += await pressScene("AI 동의 단계", [["[data-ai-consent-step] button", 2]], 2);
+      await shot("consent-step");
+    } else fail("AI 동의 단계: 검사 못 함 — 동의하지 않은 계정인데 단계 화면이 열리지 않았어요");
     await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
     await until("대화 화면이나 동의 단계", async () => (await page.$("[data-talk-composer] textarea")) || (await page.$("[data-ai-consent-step=ask]")), 60000);
     if (await page.$("[data-ai-consent-step=ask]")) {
@@ -377,6 +455,20 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
     await sleep(400);
     await pressScene("대화 화면", [["[data-talk-thread] button", 2], ["[data-talk-composer] button:not([type=submit])", 1], ["[data-talk-tabs] a[href]", 2], ["[data-talk-band-link]", 1]], 4);
     if (path() !== "/plan/talk") fail(`누른 채 재다가 화면이 바뀌었어요(${path()})`);
+    snapSeen += await noSnap("대화 화면");
+
+    // ③ 이어서 — 입력칸에 글을 쓰다 말고(보내지 않는다) 띠의 [동의하기]를 진짜로 눌러 동의 화면으로 나간다. 돌아와서 보는 것은 아래(다시 연 화면)에서
+    const box = await page.$("[data-talk-composer] textarea");
+    if (box) { await box.click(); await page.evaluate(() => document.querySelector("[data-talk-composer] textarea")?.select()); await page.keyboard.press("Backspace"); await box.type(DRAFT, { delay: 1 }); }
+    const typed = await page.evaluate(() => document.querySelector("[data-talk-composer] textarea")?.value ?? "");
+    if (typed !== DRAFT) fail(`검사 못 함: 입력칸에 글을 쓰지 못했어요('${typed.slice(0, 20)}')`);
+    await page.evaluate(() => document.querySelector("[data-talk-band-link]")?.click());
+    if (await until("내 설정의 AI 동의 화면", async () => path() === CONSENT_SCREEN && (await page.$("[data-my-sub=aiConsent] [data-ai-consent-switch]")), 30000).catch(() => null)) {
+      await sleep(800);
+      // ⑤ ⑦ 내 설정의 AI 동의 화면 — 돌아가기 · 스위치 줄
+      snapSeen += await noSnap("내 설정 › AI 동의");
+      pressedElsewhere += await pressKinds("내 설정 › AI 동의", 3);
+    } else fail(`띠의 [동의하기]를 눌러도 내 설정의 AI 동의 화면이 열리지 않아요(${path()})`);
   } finally {
     // 다음 규칙을 위해 다시 동의해 둔다
     await consent("POST");
@@ -386,11 +478,24 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
   await page.goto(`${BASE}/plan/talk?${TALK_SEARCH.threadParam}=${TALK_SEARCH.threadNew}`, { waitUntil: "domcontentloaded", timeout: 120000 });
   await until("입력칸", () => page.$("[data-talk-composer] textarea"), 60000).catch(() => null);
   await sleep(2500);
-  const after = await page.evaluate(() => ({ band: document.querySelector("[data-talk-band]")?.innerText.trim() ?? "", unsent: [...document.querySelectorAll("[data-talk-receipt]")].filter((el) => el.innerText.trim() === "전송 안 됨").length, here: location.pathname }));
+  const reopened = () => page.evaluate(() => ({ band: document.querySelector("[data-talk-band]")?.innerText.trim() ?? "", unsent: [...document.querySelectorAll("[data-talk-receipt]")].filter((el) => el.innerText.trim() === "전송 안 됨").length, here: location.pathname, draft: document.querySelector("[data-talk-composer] textarea")?.value ?? null, mine: document.querySelectorAll("[data-talk-thread] [data-talk-message=user]").length, answering: Boolean(document.querySelector("[data-talk-thinking][data-state=live]")) }));
+  const after = await reopened();
   if (after.here !== "/plan/talk") { fail(`검사 못 함: 동의한 뒤 대화 화면이 열리지 않았어요(${after.here})`); return; }
   const tabPaths = await page.evaluate(() => [...document.querySelectorAll("[data-talk-tabs] a[href]")].map((a) => a.getAttribute("href")).filter((href) => href?.startsWith("/")));
   if (after.unsent < SAYS.length) fail(`검사 못 함: 다시 연 화면에 못 보낸 말이 ${after.unsent}개뿐이에요(같은 대화가 아니에요)`);
   if (/동의/.test(after.band)) fail(`동의한 뒤 다시 열었는데 '동의하지 않아' 띠가 그대로예요('${after.band.slice(0, 24)}…')`);
+  // 띠의 [동의하기]로 다녀온 손님 — 입력칸에 쓰던 글이 그대로 있다(보내기만 누르면 된다). 저절로 보내지는 않는다(내 말 · 못 보낸 말의 수가 그대로 · 답을 기다리는 중이 아니다)
+  await shot("roundtrip-back-draft");
+  if (shots) console.log(`동의하러 다녀온 뒤: 입력칸 '${after.draft}' · 내 말 ${after.mine} · 못 보낸 말 ${after.unsent} · 띠 '${after.band.slice(0, 20)}'`);
+  if (after.draft !== DRAFT) fail(`띠의 [동의하기]로 동의하러 다녀오면 입력칸에 쓰던 글이 사라져요('${String(after.draft).slice(0, 20)}') — '전송 안 됨' 말풍선만 남고 보낼 길이 없어요`);
+  if (after.mine !== SAYS.length || after.unsent !== SAYS.length || after.answering) fail(`동의하고 돌아오자 말이 저절로 보내졌어요(내 말 ${after.mine}개 · 못 보낸 말 ${after.unsent}개 — 보내기는 손님이 눌러요)`);
+  // 맡겨 둔 글은 한 번만 — 같은 화면을 한 번 더 열면 입력칸이 비어 있다(새로 고침 · 뒤로 가기마다 옛 글이 다시 들어가지 않는다)
+  await page.goto(`${BASE}/plan/talk?${TALK_SEARCH.threadParam}=${TALK_SEARCH.threadNew}`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  await until("입력칸", () => page.$("[data-talk-composer] textarea"), 60000).catch(() => null);
+  await sleep(1500);
+  const again = await reopened();
+  if (again.draft) fail(`대화를 다시 열 때마다 옛 글이 입력칸에 들어가요('${again.draft.slice(0, 20)}') — 맡겨 둔 글은 한 번만 돌려줘요`);
+  if (again.unsent < SAYS.length) fail(`검사 못 함: 한 번 더 연 화면에 못 보낸 말이 ${again.unsent}개뿐이에요(같은 대화가 아니에요)`);
 
   // ⑥ 말풍선 위 꼬리표 — 터지면 '검사 못 함'으로 남기고 다음 장면은 그대로 돈다
   await tagScene().catch((error) => fail(`꼬리표: 검사 못 함 — ${String(error?.message ?? error).slice(0, 120)}`));
@@ -401,6 +506,41 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
   await until("카드 미리보기", () => page.$("[data-talk-cards-preview] [data-talk-pill]"), 60000).catch(() => null);
   await sleep(1200);
   await pressScene("카드 미리보기", [["[data-talk-pill]", 3], ["a[data-talk-compare-item]", 2], ["[data-talk-compare-all-open]", 1], ["[data-agent-approval] button", 2]], 5);
+  snapSeen += await noSnap("카드 미리보기");
+  // ⑧ 누르는 것 안의 누르는 것 — 입력칸 묶음(label > input + button)을 잠깐 놓고 눌러 본다. 안쪽 단추는 표의 크기로 한 번만(묶음까지 줄면 그만큼 더 작아진다) · 묶음의 빈 곳을 누르면 묶음이 줄어든다
+  await page.evaluate(() => {
+    const label = document.createElement("label"), input = document.createElement("input"), button = document.createElement("button");
+    label.setAttribute("data-press-nest", "");
+    // 비계의 크기는 잰 값이 아니다 — 화면 비율 · 글자 크기 단위로만 적는다(묶음의 한가운데는 입력칸, 단추는 그 옆)
+    label.style.cssText = "position:fixed;left:6vw;top:30vh;z-index:2147483647;display:flex;align-items:center;gap:1em;box-sizing:border-box;width:80vw;height:5em;padding:1em;font-size:1rem;background:white;border:1px solid black";
+    input.type = "text"; input.setAttribute("aria-label", "묶음의 입력칸"); input.style.cssText = "width:40vw;height:3em;margin:0";
+    button.type = "button"; button.textContent = "안쪽 단추"; button.style.cssText = "width:26vw;height:3em;margin:0";
+    label.append(input, button); document.body.append(label);
+  });
+  await sleep(200);
+  await pressScene("누르는 것 안의 누르는 것(안쪽 단추)", [["[data-press-nest] > button", 1]], 1);
+  await pressScene("누르는 것 안의 누르는 것(바깥 묶음)", [["label[data-press-nest]", 1]], 1);
+  await page.evaluate(() => { document.querySelector("[data-press-nest]")?.remove(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
+  // ⑤ 움직임 줄이기 — 눌러도 줄지 않는다(1배). 부품이 제 변수로 줄이는 비교 카드 줄 · [모두 보기]도(전역 변수를 1 로 바꾸는 것만으로는 닿지 않던 곳)
+  if (typeof page.emulateMediaFeatures === "function") {
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    await sleep(300);
+    await pressScene("카드 미리보기(움직임 줄이기)", [["[data-talk-pill]", 1], ["a[data-talk-compare-item]", 1], ["[data-talk-compare-all-open]", 1], ["[data-agent-approval] button", 1]], 3, { still: true });
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+    await sleep(200);
+  } else fail("검사 못 함: 움직임 줄이기를 흉내 낼 수 없어요");
+  // ⑤ 이어서 — 잠긴 앱 화면(/dev/talk-cards?lock=1 · 화면 전체를 덮는다)의 단추도 제 변수로 줄인다: 보통 때는 표의 크기로 한 번만 · 움직임 줄이기에서는 그대로(1배)
+  await page.goto(`${BASE}/dev/talk-cards?lock=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  await until("잠긴 화면", () => page.$("[data-rest-fixture='app-lock'] [data-app-unlock]"), 60000).catch(() => null);
+  await sleep(800);
+  await pressScene("잠긴 화면", [["[data-app-unlock]", 1]], 1);
+  if (typeof page.emulateMediaFeatures === "function") {
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    await sleep(300);
+    await pressScene("잠긴 화면(움직임 줄이기)", [["[data-app-unlock]", 1]], 1, { still: true });
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+    await sleep(200);
+  }
 
   // ① 이어서 — 주요 화면 전체에서: 아이콘 옆 글이 두 줄을 넘으면 가운데 맞춤이 아니다(가장 좁은 폭에서 — 줄이 가장 많이 넘친다)
   if (tabPaths.length < 4) fail(`검사 못 함: 탭 화면 주소를 ${tabPaths.length}개밖에 찾지 못했어요`);
@@ -409,6 +549,11 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
     await page.goto(`${BASE}${at}`, { waitUntil: "domcontentloaded", timeout: 120000 }).catch(() => {});
     await sleep(1500);
     for (const found of await centeredIconRows().catch(() => [])) fail(`${at}(${BAND_WIDTHS[0]}px): 아이콘 옆 글이 두 줄을 넘는데 가운데 맞춤이에요 — ${found}`);
+    // ⑤ ⑦ 이어서 — 그 화면의 누르는 것도 뚝 줄지 않고, 종류마다 하나씩 눌러 보면 표의 크기로 한 번만 줄어든다
+    snapSeen += await noSnap(`${at}(${BAND_WIDTHS[0]}px)`);
+    pressedElsewhere += await pressKinds(`${at}(${BAND_WIDTHS[0]}px)`, 2);
   }
   await page.setViewport({ width, height, isMobile: true, hasTouch: true });
+  if (snapSeen < 30) fail(`검사 못 함: 전역 누름이 고르는 요소를 ${snapSeen}개밖에 보지 못했어요(뚝 줄지 않는지 잴 것이 없어요)`);
+  if (pressedElsewhere < 8) fail(`검사 못 함: 대화 화면 · 카드 미리보기 밖에서 눌러 잰 것이 ${pressedElsewhere}개뿐이에요`);
 }

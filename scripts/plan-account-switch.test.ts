@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type { PlanState } from "../lib/plan-builder/plan-store";
+import { TALK_DRAFT_KEEP } from "../lib/talk/draft-keep";
 
 /*
  * 계정 연결 기능(ownerKey)이 꺼진 운영 그대로 — 로그아웃 없이 다른 계정으로 로그인해도
@@ -72,6 +73,8 @@ async function main() {
 
     // 로그아웃 없이 B 로 로그인: A 의 사업을 보이지도, 올리지도 않는다
     session.setItem("coach-input:a-plan", "A 가 쓰던 대화");
+    // 대화 화면이 잠깐 맡겨 둔 입력 글(띠의 [동의하기]로 다녀올 때 — lib/talk/draft-keep.ts)도 앞 계정의 쓰다 만 글이다
+    session.setItem(TALK_DRAFT_KEEP.key, JSON.stringify({ plan: null, text: "A 가 보내려다 만 말", at: 0 }));
     const notificationsBefore = ownerNotifications;
     const writesBefore = writes.length;
     server = { ...state("b-plan"), authenticated: true, accountKey: "account-b" };
@@ -79,6 +82,7 @@ async function main() {
     assert.deepEqual(ownIds(), ["b-plan"], "A 계정 저장본은 B 계정 화면에 보이지 않는다");
     assert.equal(local.getItem(ACCOUNT), "account-b");
     assert.equal(session.getItem("coach-input:a-plan"), null, "A 의 쓰다 만 대화도 지운다");
+    assert.equal(session.getItem(TALK_DRAFT_KEEP.key), null, "A 가 대화 화면에 맡겨 둔 입력 글도 지운다(B 의 입력칸에 들어가지 않게)");
     assert.ok(ownerNotifications > notificationsBefore, "열린 화면은 새 계정으로 다시 불러온다");
     assert.ok(await api.pushToServer());
     assert.ok(writes.slice(writesBefore).every(write => write.plans.every(plan => plan.id === "b-plan")), "A 의 사업이 B 서버에 올라가지 않는다");

@@ -84,10 +84,10 @@
  * 시작 선택지 — 단추라는 걸 알아보게 하나씩 살짝 커지며 떠오르고, 한 번 가볍게 부풀었다 돌아온다(대표 요청 2026-10-14).
  * 누를 때는 조금 작아진다. 계속 움직이면 거슬려서 처음 한 번만. 부풀기는 끝나면 손을 떼야(fill 없음) 누를 때 작아지는 효과가 먹는다.
  */
-.entryChoices button { animation: entry-choice-in .42s cubic-bezier(.2, .8, .2, 1) both, entry-choice-nudge .5s ease-in-out 1.1s; transition: scale .12s ease, border-color .15s ease, background .15s ease; }
+.entryChoices button { animation: entry-choice-in .42s cubic-bezier(.2, .8, .2, 1) both, entry-choice-nudge .5s ease-in-out 1.1s; transition: scale var(--press-out) var(--press-ease), border-color .15s ease, background .15s ease; }
 .entryChoices button:nth-child(2) { animation-delay: .08s, 1.25s; }
 .entryChoices button:nth-child(3) { animation-delay: .16s, 1.4s; }
-.entryChoices button:active:not(:disabled) { scale: .97; }
+.entryChoices button:active:not(:disabled) { scale: var(--press-scale); transition-duration: var(--press-in); }
 @keyframes entry-choice-in { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes entry-choice-nudge { 0%, 100% { scale: 1; } 50% { scale: 1.025; } }
 @media (prefers-reduced-motion: reduce) { .entryChoices button { animation: none; } }
@@ -451,7 +451,7 @@
 
 .periodPicker { display: grid; gap: 12px; margin-bottom: 6px; }
 .presetChips { display: flex; flex-wrap: wrap; gap: 8px; }
-.presetChip { min-height: 44px; padding: 10px 16px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-bg); color: var(--app-text); font-size: .875rem; font-weight: 500; cursor: pointer; transition: background .16s, border-color .16s; }
+.presetChip { min-height: 44px; padding: 10px 16px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-bg); color: var(--app-text); font-size: .875rem; font-weight: 500; cursor: pointer; transition: background .16s, border-color .16s, scale var(--press-out) var(--press-ease); }
 .presetChip:hover:not(:disabled) { background: var(--app-soft); border-color: var(--app-line-strong); }
 .presetChip[data-selected="true"] { border-color: color-mix(in srgb, var(--app-bg) 45%, var(--app-primary)); background: var(--app-soft); color: var(--app-primary-text); }
 .presetChip:disabled { opacity: .55; cursor: not-allowed; }
@@ -468,7 +468,7 @@
 .stepLegend > span { font-weight: 400; font-variant-numeric: tabular-nums; }
 .stepLegend > .textButton { margin-left: auto; }
 .chipRow { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.chip { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; max-width: 100%; min-height: 44px; padding: 9px 15px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-bg); color: var(--app-text); font-size: .875rem; font-weight: 500; line-height: 1.45; text-align: left; cursor: pointer; transition: background .16s, border-color .16s; }
+.chip { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; max-width: 100%; min-height: 44px; padding: 9px 15px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-bg); color: var(--app-text); font-size: .875rem; font-weight: 500; line-height: 1.45; text-align: left; cursor: pointer; transition: background .16s, border-color .16s, scale var(--press-out) var(--press-ease); }
 .chip:hover:not(:disabled) { background: var(--app-soft); border-color: var(--app-line-strong); }
 .chip[data-selected="true"], .chip[aria-pressed="true"] { border-color: color-mix(in srgb, var(--app-bg) 45%, var(--app-primary)); background: var(--app-soft); color: var(--app-primary-text); }
 .chip:disabled { opacity: .5; cursor: not-allowed; }
@@ -503,7 +503,7 @@
 .ksicCandidates { display: grid; gap: 10px; margin-bottom: 16px; }
 .ksicLead { margin: 0; font-size: .8125rem; color: var(--intake-muted); }
 .ksicChips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.ksicChip { display: grid; gap: 3px; min-width: 0; min-height: 56px; padding: 10px 13px; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-bg); text-align: left; cursor: pointer; transition: background .16s, border-color .16s; }
+.ksicChip { display: grid; gap: 3px; min-width: 0; min-height: 56px; padding: 10px 13px; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-bg); text-align: left; cursor: pointer; transition: background .16s, border-color .16s, scale var(--press-out) var(--press-ease); }
 .ksicChip:hover:not(:disabled) { background: var(--app-soft); border-color: var(--app-line-strong); }
 .ksicHint { color: var(--app-muted); font-size: .75rem; font-weight: 500; white-space: nowrap; }
 .ksicChip:disabled { opacity: .55; cursor: not-allowed; }
@@ -602,9 +602,9 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .identityNames { display: grid; gap: 10px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--app-line); }
 .identityNames h3 { margin: 0; font-size: .9375rem; }
 .identityChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-.identityChoices button { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--intake-line); background: var(--intake-surface, var(--app-surface)); color: var(--intake-ink); cursor: pointer; transition: border-color .15s ease, transform .1s ease; }
+.identityChoices button { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--intake-line); background: var(--intake-surface, var(--app-surface)); color: var(--intake-ink); cursor: pointer; transition: border-color .15s ease, transform .1s ease, scale var(--press-out) var(--press-ease); }
 .identityChoices button:hover:not(:disabled) { border-color: var(--intake-blue); }
-.identityChoices button:active:not(:disabled) { transform: scale(.98); }
+.identityChoices button:active:not(:disabled) { scale: var(--press-scale); transition-duration: var(--press-in); }
 .identityChoices button[aria-pressed="true"] { border-color: var(--intake-blue); background: color-mix(in srgb, var(--intake-blue) 8%, var(--intake-surface, var(--app-surface))); cursor: default; opacity: 1; }
 .identityChoices strong { display: inline-flex; align-items: center; gap: 4px; font-size: 1.0625rem; font-weight: 800; }
 .identityChoices small { font-size: .78125rem; line-height: 1.45; color: var(--intake-muted); }
@@ -1263,7 +1263,7 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-studio-pro] .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .presetChip, .sendPartial, .option) {
   position: relative; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: auto; min-width: 0; min-height: 32px; height: auto;
   margin-top: 0; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--app-fill); box-shadow: none; color: var(--app-text);
-  font-size: .875rem; font-weight: 400; line-height: 1.43; text-align: left; transition: background-color .15s ease, color .15s ease, transform .15s ease;
+  font-size: .875rem; font-weight: 400; line-height: 1.43; text-align: left; transition: background-color .15s ease, color .15s ease, transform .15s ease, scale var(--press-out) var(--press-ease);
 }
 .page .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .option) :is(strong, small) { font-size: inherit; font-weight: inherit; line-height: inherit; color: inherit; }
 .page .chatQuestion :is(.ksicChip, .unknownChoice, .option) small { opacity: .75; }
@@ -1273,7 +1273,7 @@ button.workLogRow { min-height: 32px; }
 .page[data-coach] .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .option):is([aria-pressed="true"], [data-selected="true"]),
 .page[data-coach] .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .option):is([aria-pressed="true"], [data-selected="true"]):hover:not(:disabled),
 .page .chatQuestion .chip.chipStrong { background: var(--app-primary-fill); border-color: transparent; color: var(--app-on-primary); }
-.page .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .presetChip, .sendPartial, .option):active:not(:disabled) { transform: scale(.97); }
+.page .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .presetChip, .sendPartial, .option):active:not(:disabled) { scale: var(--press-scale); transition-duration: var(--press-in); }
 .page .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .presetChip, .sendPartial, .option):focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 @media (pointer: coarse) { .page .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .presetChip, .sendPartial, .option)::before { content: ""; position: absolute; inset: -6px 0; } }
 .page .chatQuestion .chipRow { gap: 6px; }
@@ -1386,7 +1386,7 @@ button.workLogRow { min-height: 32px; }
 @keyframes focusDrawerOut { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .focusDrawer, .focusDrawer[data-leaving] { animation: none; } }
 /* 넓은 화면은 서랍이 대화를 덮지 않게 대화 줄을 서랍 폭만큼 비킨다 */
-.page[data-embedded][data-studio-pro][data-focus] .inputPane { transition: margin-right .28s cubic-bezier(.2,.8,.2,1); }
+.page[data-embedded][data-studio-pro][data-focus] .inputPane { transition: margin-right .28s cubic-bezier(.2,.8,.2,1), scale var(--press-out) var(--press-ease); }
 .page[data-embedded][data-studio-pro][data-drawer] .inputPane { margin-right: 380px; }
 @media (prefers-reduced-motion: reduce) { .page[data-embedded][data-studio-pro][data-focus] .inputPane { transition: none; } }
 /* 접히는 상자의 제목 줄 — 제목 · (접혔을 때) 한 줄 요약 · 펼치기/접기. 아래 알약 단추 규칙(.understood button)을 걷어 낸다 */

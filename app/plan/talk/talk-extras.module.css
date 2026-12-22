@@ -26,7 +26,7 @@
 .shot { position: relative; display: block; width: 185px; height: 150px; padding: 0; border: 1px solid rgb(0 0 0 / .1); border-radius: 20px; background: #f4f4f4; overflow: hidden; cursor: zoom-in; box-sizing: border-box; }
 .shot img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
 .stack { position: relative; width: 203px; height: 220px; touch-action: pan-y; }
-.stack .shot { position: absolute; inset: 0; width: 203px; height: 220px; border: .5px solid rgb(0 0 0 / .1); box-shadow: 0 1px 12px rgb(0 0 0 / .12); transition: transform .25s ease; }
+.stack .shot { position: absolute; inset: 0; width: 203px; height: 220px; border: .5px solid rgb(0 0 0 / .1); box-shadow: 0 1px 12px rgb(0 0 0 / .12); transition: transform .25s ease, scale var(--press-out) var(--press-ease); }
 .stackCount { position: absolute; left: 8px; top: 8px; z-index: 5; padding: 1px 6px; border-radius: 99px; background: rgb(0 0 0 / .55); color: #ffffff; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .shotMissing { display: grid; place-items: center; width: 100%; height: 100%; padding: 6px; color: #7a7a7a; font-size: 12px; line-height: 15px; text-align: center; word-break: keep-all; }
 /* 동영상 표시 — 대입: 가운데 재생 원 40(첨부 타일 40 · 실측 3-11) 검정 55% + 오른쪽 아래 길이 */

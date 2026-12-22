@@ -2,8 +2,8 @@
 :global(body):has(.page) :global(.support-chat-widget:not(.open)) { display:none; }
 .help { border:0; background:transparent; padding:8px; color:var(--app-muted); font-size:.8125rem!important; }
 .page button,.page a { -webkit-tap-highlight-color:transparent; }
-.page button { cursor:pointer; font:inherit; transition:background .16s,transform .16s; }
-.page button:active:not(:disabled) { transform:scale(.98); }
+.page button { cursor:pointer; font:inherit; transition:background .16s,transform .16s,scale var(--press-out) var(--press-ease); }
+.page button:active:not(:disabled) { scale:var(--press-scale); transition-duration:var(--press-in); }
 .page button:disabled { opacity:.45; cursor:default; }
 .page button:focus-visible,.page a:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:3px; }
 .layout { display:flex; flex:1; min-height:0; min-width:0; }

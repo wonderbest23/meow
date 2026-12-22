@@ -6,7 +6,7 @@
 .ring .send svg { display: block !important; width: 18px; height: 18px; color: currentColor; }
 .spinner { animation: sending 1s linear infinite; }
 .ring:disabled { cursor: progress; }
-.ring:hover { transform: translateY(-3px); box-shadow: 0 10px 34px #3182f640; }.ring:active { scale: var(--press-scale); }.ring:focus-visible { outline: 3px solid #3182f6; outline-offset: 5px; }
+.ring:hover { transform: translateY(-3px); box-shadow: 0 10px 34px #3182f640; }.ring:active { scale: var(--press-scale); transition-duration: var(--press-in); }.ring:focus-visible { outline: 3px solid #3182f6; outline-offset: 5px; }
 @keyframes ringOrbit { from { transform: translate(-50%,-50%) rotate(0); } to { transform: translate(-50%,-50%) rotate(360deg); } }
 @keyframes sending { to { transform: rotate(360deg); } }
 @media(max-width:600px) { .ring .inner { min-height: 56px; padding: 6px; font-size: 14px; }.ring .send { height: 40px; padding: 0 14px; font-size: 13px; } }

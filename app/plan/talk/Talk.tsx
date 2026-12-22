@@ -13,6 +13,7 @@ import { applyLive } from "../../../lib/talk/live-apply";
 import { TALK_LIMITS } from "../../../lib/talk/config";
 import { takeTalkOpen, type TalkStart } from "../../../lib/talk/explore-start";
 import { tabStorage, takeHomeStart } from "../../../lib/talk/home-start";
+import { keepTalkDraft, takeTalkDraft } from "../../../lib/talk/draft-keep";
 import { TALK_FROM_LINE, type TalkFrom } from "../../../lib/talk/from";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
 import { talkFailBandLink, talkFailChips, talkFailLine, talkFailure, type TalkFailKind } from "../../../lib/talk/fail-table";
@@ -143,7 +144,10 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   const [seen, setSeen] = useState<string | null>(null);
   /** 연결이 끊겨 못 보낸 말이 있다(띠) · 서버가 거절한 까닭(띠) */
   const [cut, setCut] = useState(false);
-  const [band, setBand] = useState("");
+  const [band, putBand] = useState("");
+  /* 띠를 바꾸는 길은 하나 — 바꿀 때마다 차례 번호가 오른다. 늦게 온 확인(다시 열 때의 동의 상태)은 그 사이 번호가 바뀌었으면 옛 띠를 띄우지 않는다(규칙 scripts/rule-press-feel.test.ts 13) */
+  const bandSeq = useRef(0);
+  const setBand = useCallback((line: string) => { bandSeq.current += 1; putBand(line); }, []);
   // 띠 안 단추 — 하루 한도를 다 썼을 때 [사용량 보기](서버가 실어 준 것만 · 그 글이 띠에 있을 때만, lib/talk/daily-limit.ts)
   const [bandLink, setBandLink] = useState<{ for: string; href: string; label: string } | null>(null);
   /** 활동 소식이 올 때마다 하나씩 — 같은 글이 다시 와도 15초 시계를 새로 잰다 */
@@ -498,10 +502,14 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   /* 다시 열었을 때 맨 끝에 못 보낸 말이 남아 있으면(답이 없는 채로) — 연결 때문에 못 보낸 말만 다시 보내고, 거절된 말은 그 까닭 띠를 다시 띄운다(lib/talk/send-fail.ts) */
   useEffect(() => {
     if (!ready) return;
+    // 띠의 링크([동의하기])로 나가며 맡겨 둔 입력칸의 글 — 같은 대화로 돌아왔을 때 빈 입력칸에 한 번만 돌려준다. 보내지는 않는다(보내기는 손님이 누른다 · lib/talk/draft-keep.ts)
+    const keptDraft = takeTalkDraft(tabStorage(), plan.current, Date.now());
+    if (keptDraft) setDraft((current) => (current.trim() ? current : keptDraft));
     const back = reopenSend(all.current);
     back.resend.forEach((id) => pending.current.add(id));
     // 동의 안 함 띠는 그 사이 동의했으면 다시 띄우지 않는다(띠의 [동의하기]로 동의하고 돌아온 손님). 이 화면에 들어올 때 읽는 동의 상태를 같이 쓴다 — 못 읽으면 띄운다(lib/talk/send-fail.ts agreedNow)
-    if (back.band && consentBand(back.band)) void agreedNow(window.fetch as { enter?: unknown; agreed?: unknown }).then((agreed) => { if (!agreed) setBand(back.band); });
+    const seq = bandSeq.current;
+    if (back.band && consentBand(back.band)) void agreedNow(window.fetch as { enter?: unknown; agreed?: unknown }).then((agreed) => { if (bandSeq.current !== seq) return; if (!agreed) setBand(back.band); });
     else if (back.band) setBand(back.band);
     if (pending.current.size) { setCut(true); retry(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -871,7 +879,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
       </div>
 
       {/* 보내기 실패 · 거절 — 입력창 바로 위 가로 꽉 찬 회색 띠(글 끝에 링크: 하루 한도 [사용량 보기] · 동의 안 함 [동의하기]) */}
-      {shownBand && <p className={styles.band} role="status" data-talk-band><CircleAlert aria-hidden="true" /><span>{shownBand}{shownLink && <>{" "}<Link href={shownLink.href} data-talk-band-link="">{shownLink.label}</Link></>}</span></p>}
+      {shownBand && <p className={styles.band} role="status" data-talk-band><CircleAlert aria-hidden="true" /><span>{shownBand}{shownLink && <>{" "}<Link href={shownLink.href} data-talk-band-link="" onClick={() => { keepTalkDraft(tabStorage(), plan.current, draft, Date.now()); }}>{shownLink.label}</Link></>}</span></p>}
 
       {/* 입력창 — 어떤 상태에서도 열려 있다(막거나 숨기지 않는다). 답을 기다리는 동안 보낸 말은 줄을 선다 */}
       <div className={styles.dock}>

@@ -8,6 +8,7 @@ import { isSamplePlan } from "./sample-id";
 import { filterQuarantinedCache, parseQuarantineNotice, quarantineChangesCache, readQuarantineNotice } from "./quarantine-cache";
 import { fetchWithTimeout } from "../client/user-error";
 import { backupBeforeHiding, deviceHiddenBefore, rememberHiddenBefore, visiblePlanState } from "../visibility/hidden-before";
+import { TALK_DRAFT_KEEP } from "../talk/draft-keep";
 
 export { isSamplePlan };
 
@@ -371,6 +372,8 @@ function clearConversationDrafts() {
       const key = sessionStorage.key(index);
       if (key?.startsWith("coach-input:")) sessionStorage.removeItem(key);
     }
+    // 대화 화면이 잠깐 맡겨 둔 입력 글(lib/talk/draft-keep.ts)도 쓰다 만 글이다 — 로그아웃 · 계정이 바뀐 뒤 다음 사람의 입력칸에 들어가지 않게
+    sessionStorage.removeItem(TALK_DRAFT_KEEP.key);
   } catch { /* Storage may be unavailable. */ }
 }
 
