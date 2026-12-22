@@ -8,7 +8,8 @@ import { ko } from "../lib/i18n/messages/ko";
 import { APPLY_CONTACT_DAYS, APPLY_DAILY_DEFAULT, applyDaily, applyRequestEnabled } from "../lib/apply/config";
 import { APPLY_BANNED_WORDS, APPLY_FAILURE_LINES, APPLY_SAY, APPLY_SMS_TEXT, APPLY_TITLE, applyMail } from "../lib/apply/copy";
 import { applyHistory, cleanApplyCard } from "../lib/apply/card";
-import { APPLY_NEXT, APPLY_STATES, checkApply, cleanPhone, isCardId, privateValue } from "../lib/apply/domain";
+import { APPLY_NEXT, APPLY_STATES, checkApply, cleanPhone, isCardId, privateValue, type ApplyFieldError } from "../lib/apply/domain";
+import { refusalShown } from "../lib/apply/refusal";
 import { APPLY_BASIS_TOTAL, APPLY_CONSENT_VERSION, APPLY_CONSENTS, APPLY_FIELDS, APPLY_KINDS, APPLY_OFFICES, chatFieldsFor, fieldsFor, findField, OFFICE_UNDECIDED, requiredFor, sheetGroups, summaryLines, type ApplyField, type ApplyKind } from "../lib/apply/fields";
 import { adminMemoApply, adminMoveApply, mineApply, submitApply, type ApplyDeps } from "../lib/apply/service";
 import { memoryApplyStore } from "../lib/apply/store";
@@ -33,6 +34,8 @@ import { FEATURE_SWITCHES } from "../ops/feature-switches";
  *  12) 공유 파일: 탈퇴 때 지움 · 스위치 표 on(처리방침 줄과 함께) · 새 표는 마이그레이션 파일만(RLS · 서비스 열쇠 · 유일 제약)
  *  13) 신청서 시트는 세 묶음(2026-12-22 사장님: 신청서가 복잡하고 어려워 보인다 — 칸 12개 · 2.3 화면): 대화에서 채운 칸 = 요약 상자 하나([바꾸기]) · 필수 칸 = 늘 보이는 입력칸 ·
  *      나머지 = 접힌 '더 적어 두기 · 선택'. 묶음은 표(sheetGroups)에서, 화면은 그 셋을 그대로 그린다. 눌러서 재는 쪽은 화면 규칙 scripts/ui-rules.d/apply-sheet-simple.mjs
+ *  14) 잘못 표시는 꼬리표(칸 이름 · [모두 동의] 옆 낱말 하나) — 칸 아래 글 · 단추 위 한 줄로 같은 말을 또 하지 않는다 · 화면 낭독도 한 번만 읽는다
+ *  15) 서버가 거절하면 폼에 보이는 까닭이 늘 하나 이상(꼬리표 아니면 단추 위 한 줄 — 표 lib/apply/refusal.ts) · 글 없는 꼬리표는 붙이지 않는다 · 그 한 줄은 시트를 닫을 때 지운다(다시 열 때 지우지 않는다)
  */
 const ROOT = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -521,7 +524,8 @@ async function main() {
     assert.match(sheet, /if \(groups\.known\.some\(\(field\) => bad\[field\.id\]\)\) setEdit\(true\);/);
     assert.match(sheet, /if \(groups\.more\.some\(\(field\) => bad\[field\.id\]\)\) setMore\(true\);/);
     assert.match(sheet, /if \(checked\.code === "fields"\) \{ setErrors\(checked\.fields\); reveal\(checked\.fields\); \}/, "화면 검증에서 걸린 칸을 펼친다");
-    assert.match(sheet, /const code = reply\.error\?\.code, wrong = reply\.error\?\.fields;\s*if \(wrong\) \{ setErrors\(wrong\); reveal\(wrong\); \}/, "서버 답에서 걸린 칸을 펼친다");
+    // 서버 답에서 걸린 칸도 같은 길로 펼친다 — 서버 답은 표(lib/apply/refusal.ts)가 읽어 이 시트의 칸만 골라 준다(이 시트의 칸은 하나도 빠뜨리지 않는다 · 규칙 15)
+    assert.match(sheet, /const shown = refusalShown\(\{ code: reply\.error\?\.code, wrong: reply\.error\?\.fields, sheetFields: fields\.map\(\(field\) => field\.id\), allAgreed: all \}\);\s*if \(Object\.keys\(shown\.marked\)\.length\) \{ setErrors\(shown\.marked\); reveal\(shown\.marked\); \}/, "서버 답에서 걸린 칸을 펼친다");
     // 커서는 표 순서로 첫 잘못 칸에 — 펼쳐 그린 뒤, 시트 가운데로 옮겨서(아래에 붙은 단추에 가리지 않게 · 화면 규칙 scripts/ui-rules.d/apply-sheet-simple.mjs ⑦ 이 실제 화면에서 잰다)
     assert.match(sheet, /cursor\.current = fields\.find\(\(field\) => bad\[field\.id\]\)\?\.id \?\? "";/, "커서 = 표 순서로 첫 잘못 칸");
     assert.match(sheet, /field\?\.focus\(\);\s*field\?\.scrollIntoView\(\{ block: "center" \}\);/, "커서를 둔 칸을 시트 가운데로");
@@ -612,7 +616,16 @@ async function main() {
     assert.match(sheet, /<div className=\{own\.name\}><FieldLabel htmlFor=\{id\}>\{tr\(`apply\.f\.\$\{field\.id\}` as MessageKey\)\}<\/FieldLabel>\{error \? <span id=\{`\$\{id\}-error`\} className=\{own\.bad\} data-apply-bad=\{field\.id\}>\{tr\(`apply\.err\.\$\{error\}` as MessageKey\)\}<\/span> : null\}<\/div>/, "칸 이름 옆 꼬리표");
     assert.match(sheet, /"aria-invalid": error \? true : undefined, "aria-describedby": error \? `\$\{id\}-error` : undefined/, "칸은 꼬리표를 설명으로 잇는다");
     // 동의 — 같은 꼬리표(필수). 빠진 것은 칸 잘못과 함께 한 번에 표시하고, 동의만 빠졌으면 커서를 [모두 동의]에 둔다
-    assert.match(sheet, /\{noAgree \? <span id=\{agreeBad\} className=\{own\.bad\} data-apply-bad="consent">\{tr\("apply\.err\.required"\)\}<\/span> : null\}/, "동의 줄의 꼬리표 = 필수");
+    assert.match(sheet, /\{noAgree \? <span id=\{agreeBad\} className=\{own\.bad\} aria-hidden="true" data-apply-bad="consent">\{tr\("apply\.err\.required"\)\}<\/span> : null\}/, "동의 줄의 꼬리표 = 필수(체크의 이름에서는 숨긴다)");
+    // 화면 낭독이 '필수'를 두 번 읽지 않는다(2026-12-22 다른 모델 대조) — 동의 꼬리표는 [모두 동의] <label> 안에 있어 체크의 이름에도 들어간다. 이름에서는 숨기고(aria-hidden) 설명(aria-describedby)으로만 잇는다.
+    //   칸의 꼬리표는 <label>(FieldLabel) 밖 — 이름 뒤에 놓여 설명으로 한 번만 읽힌다(숨기지 않는다)
+    const allAt = sheet.indexOf("<label className={own.all}"), allEnd = sheet.indexOf("</label>", allAt), consentTagAt = sheet.indexOf('data-apply-bad="consent"');
+    assert.ok(allAt > 0 && consentTagAt > allAt && consentTagAt < allEnd, "동의 꼬리표는 [모두 동의] <label> 안에 있다");
+    assert.match(read("components/app-field.tsx"), /export function FieldLabel\([^)]*\) \{\s*return <label /, "칸 이름표(FieldLabel)는 <label>");
+    assert.match(sheet, /<\/FieldLabel>\{error \? <span id=\{`\$\{id\}-error`\} className=\{own\.bad\} data-apply-bad=\{field\.id\}>/, "칸의 꼬리표는 <label> 밖(이름 뒤) · 숨기지 않는다");
+    const cell = sheet.slice(sheet.indexOf("const input = (field: ApplyField) => {"), sheet.indexOf("const done = Boolean(mine);"));
+    assert.ok(cell.includes("data-apply-bad={field.id}") && !/<label\b/.test(cell) && (cell.match(/<FieldLabel\b/g) ?? []).length === 1 && (cell.match(/<\/FieldLabel>/g) ?? []).length === 1 && cell.indexOf("</FieldLabel>") < cell.indexOf("data-apply-bad={field.id}"), "칸 하나에 이름표는 하나뿐이고, 꼬리표는 그 이름표가 닫힌 뒤에 있다(다른 <label>이 감싸지 않는다)");
+    assert.equal((sheet.match(/aria-hidden="true" data-apply-bad=/g) ?? []).length, 1, "이름에서 숨기는 꼬리표는 동의 줄 하나뿐(칸의 꼬리표는 숨기지 않는다)");
     assert.match(sheet, /aria-invalid=\{noAgree \? true : undefined\} aria-describedby=\{noAgree \? agreeBad : undefined\} data-apply-consent-all=""/, "[모두 동의] 체크는 꼬리표를 설명으로 잇는다");
     assert.match(sheet, /const noAgree = lack && !all;/, "동의 꼬리표는 동의가 빠진 동안만");
     assert.match(sheet, /const valid = \(\) => \{\s*const checked = checkApply\(card\.apply, values, agree, new Date\(\)\);\s*if \(checked\.ok\) return checked\.values;\s*setLack\(!all\);\s*if \(checked\.code === "fields"\) \{ setErrors\(checked\.fields\); reveal\(checked\.fields\); \}\s*else if \(checked\.code === "consent"\) agreeBox\.current\?\.focus\(\);\s*return null;\s*\};/, "빠진 것은 한 번에 표시 — 값이 틀려서는 단추 위 한 줄을 세우지 않는다");
@@ -620,7 +633,82 @@ async function main() {
     const whys = [...sheet.matchAll(/setWhy\(([^;]*)\);/g)].map((hit) => hit[1]!).filter((arg) => arg !== '""');
     assert.equal(whys.length, 1, `단추 위 한 줄을 세우는 곳이 ${whys.length}곳이다(서버 답을 읽는 한 곳)`);
     assert.ok(whys[0]!.includes('tr("apply.err.daily")') && whys[0]!.includes('tr("apply.err.failed")') && !/apply\.err\.(fields|consent)/.test(sheet), "단추 위 한 줄은 하루 한도 · 실패뿐");
-    assert.ok(sheet.indexOf("setWhy(code ===") > sheet.indexOf("const send = async () => {"), "단추 위 한 줄은 서버 답 뒤에만");
+    // 그 글은 표(lib/apply/refusal.ts)가 정한 종류에서만 고른다 — 다른 글을 세울 길이 없다(종류가 없으면 빈 줄)
+    assert.equal(whys[0], 'shown.line === "daily" ? tr("apply.err.daily") : shown.line === "failed" ? tr("apply.err.failed") : ""', "단추 위 한 줄의 글은 표가 정한 종류(하루 한도 · 받지 못함)에서만");
+    const sendAt = sheet.indexOf("const send = async () => {"), postAt = sheet.indexOf('fetch("/api/apply", { method: "POST"');
+    assert.ok(sendAt > 0 && postAt > sendAt && sheet.indexOf("setWhy(shown.line") > postAt, "단추 위 한 줄은 서버 답 뒤에만(내기 안에서, 서버로 보낸 다음)");
+  });
+
+  await rule("15) 서버가 거절하면 폼에 보이는 까닭이 늘 하나 이상 · 같은 까닭을 두 번 말하지 않는다 — 꼬리표를 붙일 자리가 없으면 단추 위 한 줄 · 그 한 줄은 시트를 닫을 때 지운다(다시 열 때 지우지 않는다)", () => {
+    // 2026-12-22 다른 모델 대조가 짚은 틈 둘 — ① 서버가 이 시트에 없는 칸을 잘못이라고 답하면(앱과 서버의 칸 표가 배포 사이에 어긋난 때) 꼬리표도 단추 위 한 줄도 없이 폼으로 돌아왔다
+    //   ② [확인]을 누르고 답이 오기 전에 시트를 닫으면, 다시 열 때 실패 까닭이 지워졌다. 화면에서 눌러 재는 쪽은 scripts/ui-rules.d/apply-sheet-simple.mjs ⑭ · ⑮
+    //   같은 틈의 쌍둥이 — 서버가 이 시트의 칸에 앱이 모르는 잘못 종류를 답하면(앱과 서버의 종류 표가 어긋난 때) 그 꼬리표에는 글이 없다(빈 꼬리표 = 보이는 까닭이 아니다)
+    type Line = "daily" | "failed" | null;
+    const OUT = "__not_in_this_sheet__";
+    // 앱이 꼬리표 글을 가진 잘못 종류(규칙 14 가 종류마다 글을 본다) · 앱이 모르는 종류(지어낸 값)
+    const KINDS = [...(read("lib/apply/domain.ts").match(/export type ApplyFieldError = ([^;]+);/)?.[1] ?? "").matchAll(/"([a-z]+)"/g)].map((hit) => hit[1] as ApplyFieldError);
+    const NEW_KIND = "brand_new" as ApplyFieldError;
+    assert.ok(KINDS.length >= 5 && KINDS.includes("required") && !KINDS.includes(NEW_KIND), "칸 잘못 종류를 읽지 못했다");
+    for (const kind of KINDS) assert.ok((ko as Record<string, string>)[`apply.err.${kind}`], `apply.err.${kind}: 꼬리표 글이 없다`);
+    assert.equal((ko as Record<string, string>)[`apply.err.${NEW_KIND}`], undefined, "지어낸 종류에 꼬리표 글이 있다");
+    for (const kind of APPLY_KINDS) {
+      const sheetFields = fieldsFor(kind).map((field) => field.id);
+      const first = sheetFields[0]!, last = sheetFields.at(-1)!;
+      assert.ok(sheetFields.length >= 2 && !sheetFields.includes(OUT), `${kind}: 칸 표를 읽지 못했다`);
+      // 서버 답 → 꼬리표가 붙는 칸 · 단추 위 한 줄[동의를 다 했을 때, 동의가 빠져 있을 때]
+      const ROWS: { name: string; code?: string; wrong?: Record<string, ApplyFieldError>; marked: string[]; line: [Line, Line] }[] = [
+        { name: "칸 — 이 시트의 칸", code: "fields", wrong: { [first]: "required" }, marked: [first], line: [null, null] },
+        { name: "칸 — 접힌 묶음의 칸", code: "fields", wrong: { [last]: "length" }, marked: [last], line: [null, null] },
+        { name: "칸 — 이 시트에 없는 칸뿐(앱 · 서버 칸 표가 어긋난 때)", code: "fields", wrong: { [OUT]: "required" }, marked: [], line: ["failed", "failed"] },
+        { name: "칸 — 있는 칸 + 없는 칸", code: "fields", wrong: { [OUT]: "option", [first]: "phone" }, marked: [first], line: [null, null] },
+        { name: "칸 — 이 시트의 칸인데 앱이 모르는 잘못 종류(앱 · 서버 종류 표가 어긋난 때)", code: "fields", wrong: { [first]: NEW_KIND }, marked: [], line: ["failed", "failed"] },
+        { name: "칸 — 아는 종류 + 모르는 종류", code: "fields", wrong: { [first]: NEW_KIND, [last]: "length" }, marked: [last], line: [null, null] },
+        { name: "칸 — 빈 표", code: "fields", wrong: {}, marked: [], line: ["failed", "failed"] },
+        { name: "칸 — 표 없음", code: "fields", marked: [], line: ["failed", "failed"] },
+        { name: "동의", code: "consent", marked: [], line: ["failed", null] },
+        { name: "하루 한도", code: "daily_limit", marked: [], line: ["daily", "daily"] },
+        { name: "받지 못함", code: "failed", marked: [], line: ["failed", "failed"] },
+        { name: "모르는 코드", code: "something_new", marked: [], line: ["failed", "failed"] },
+        { name: "코드 없음(네트워크 · 깨진 답)", marked: [], line: ["failed", "failed"] },
+      ];
+      // 타입에 있는 종류는 하나도 빠짐없이 꼬리표가 된다(표가 타입보다 좁지 않다)
+      for (const kind of KINDS) assert.deepEqual(refusalShown({ code: "fields", wrong: { [last]: kind }, sheetFields, allAgreed: true }), { marked: { [last]: kind }, lack: false, line: null }, `${kind}: ${kind} 종류의 칸 잘못이 꼬리표가 되지 않는다`);
+      for (const row of ROWS) for (const [at, allAgreed] of [true, false].entries()) {
+        const shown = refusalShown({ code: row.code, wrong: row.wrong, sheetFields, allAgreed });
+        const label = `${kind} · ${row.name} · 동의 ${allAgreed ? "다 함" : "빠짐"}`;
+        assert.deepEqual(Object.keys(shown.marked), row.marked, `${label}: 꼬리표가 붙는 칸`);
+        assert.equal(shown.line, row.line[at], `${label}: 단추 위 한 줄`);
+        assert.equal(shown.lack, row.code === "consent", `${label}: 동의 꼬리표는 서버가 동의라고 답했을 때만`);
+      }
+      // 어떤 답이 와도(코드 × 칸 표 × 동의) — 보이는 까닭 ≥ 1 · 이 시트에 없는 칸은 표시하지 않고 있는 칸은 빠뜨리지 않는다 · 꼬리표가 말한 까닭을 단추 위에서 또 말하지 않는다
+      const CODES = ["fields", "consent", "daily_limit", "failed", "something_new", "", undefined];
+      const WRONGS: (Record<string, ApplyFieldError> | undefined)[] = [undefined, {}, { [first]: "required" }, { [last]: "length" }, { [OUT]: "required" }, { [OUT]: "option", [first]: "phone", [last]: "date" }, { [first]: NEW_KIND }, { [first]: NEW_KIND, [last]: "private", [OUT]: NEW_KIND }];
+      for (const code of CODES) for (const wrong of WRONGS) for (const allAgreed of [true, false]) {
+        const shown = refusalShown({ code, wrong, sheetFields, allAgreed });
+        const label = `${kind} · 코드 ${code ?? "없음"} · 칸 표 ${JSON.stringify(wrong ?? null)} · 동의 ${allAgreed ? "다 함" : "빠짐"}`;
+        const fieldTags = Object.keys(shown.marked).length, consentTag = shown.lack && !allAgreed ? 1 : 0;
+        assert.ok(fieldTags + consentTag + (shown.line ? 1 : 0) >= 1, `${label}: 폼에 보이는 까닭이 없다(꼬리표 0 · 단추 위 한 줄 없음)`);
+        // 꼬리표 = 이 시트의 칸 가운데, 서버가 앱이 아는 종류로 잘못이라고 한 칸 그대로(없는 칸 · 글 없는 종류는 표시하지 않고, 나머지는 하나도 빠뜨리지 않는다)
+        assert.deepEqual(shown.marked, Object.fromEntries(sheetFields.filter((id) => wrong?.[id] && KINDS.includes(wrong[id]!)).map((id) => [id, wrong![id]])), `${label}: 꼬리표는 이 시트의 칸 가운데 서버가 (앱이 아는 종류로) 잘못이라고 한 칸 그대로`);
+        for (const kind of Object.values(shown.marked)) assert.ok((ko as Record<string, string>)[`apply.err.${kind}`], `${label}: 글 없는 꼬리표(${kind})를 붙인다`);
+        if ((code === "fields" && fieldTags) || (code === "consent" && consentTag)) assert.equal(shown.line, null, `${label}: 꼬리표가 말한 까닭을 단추 위에서 또 말한다`);
+        if (code === "daily_limit") assert.equal(shown.line, "daily", `${label}: 하루 한도는 늘 그 한 줄`);
+      }
+    }
+    // 화면이 그 표를 쓴다 — 서버 답을 읽는 곳은 send 한 곳, 단추 위 한 줄을 세우는 곳도 그 한 곳(글은 표가 정한 두 가지뿐)
+    const sheet = code("app/plan/talk/TalkApply.tsx");
+    const sendAt = sheet.indexOf("const send = async () => {"), postAt = sheet.indexOf('fetch("/api/apply", { method: "POST"'), inputAt = sheet.indexOf("const input = (field: ApplyField) => {");
+    assert.ok(sendAt > 0 && postAt > sendAt && inputAt > postAt, "내기(send)를 찾지 못했다");
+    const after = sheet.slice(postAt, inputAt);
+    assert.equal((sheet.match(/refusalShown\(/g) ?? []).length, 1, "서버의 거절을 읽는 곳은 한 곳");
+    assert.match(after, /const shown = refusalShown\(\{ code: reply\.error\?\.code, wrong: reply\.error\?\.fields, sheetFields: fields\.map\(\(field\) => field\.id\), allAgreed: all \}\);/, "send 가 서버 답을 표(refusalShown)에 넘긴다 — 이 시트의 칸 · 지금 동의와 함께");
+    assert.match(after, /if \(Object\.keys\(shown\.marked\)\.length\) \{ setErrors\(shown\.marked\); reveal\(shown\.marked\); \}\s*if \(shown\.lack\) setLack\(true\);\s*setWhy\(shown\.line === "daily" \? tr\("apply\.err\.daily"\) : shown\.line === "failed" \? tr\("apply\.err\.failed"\) : ""\);/, "표가 준 대로 — 칸 꼬리표 · 동의 꼬리표 · 단추 위 한 줄");
+    const whys = [...sheet.matchAll(/setWhy\(([^;]*)\);/g)].filter((hit) => hit[1] !== '""');
+    assert.equal(whys.length, 1, `단추 위 한 줄을 세우는 곳이 ${whys.length}곳이다(서버 답을 읽는 한 곳)`);
+    assert.ok(whys[0]!.index! > postAt && whys[0]!.index! < inputAt, "단추 위 한 줄은 서버 답을 읽은 뒤에만 선다");
+    // 그 한 줄은 손님이 시트를 닫을 때 지운다. [신청서 열기]는 지우지 않는다 — 답이 오기 전에 닫았어도, 다시 열면 그 까닭이 보인다
+    assert.match(sheet, /onClick=\{\(\) => \{ setConfirm\(false\); setOpen\(true\); \}\} data-apply-open=""/, "[신청서 열기]가 까닭 한 줄을 지운다 — 닫힌 동안 온 실패 까닭이 사라진다");
+    assert.match(sheet, /<TalkSheet [^>]*onClose=\{\(\) => \{ setOpen\(false\); setConfirm\(false\); setWhy\(""\); \}\}>/, "까닭 한 줄은 시트를 닫을 때 지운다(한 번 본 줄이 다시 열 때 또 뜨지 않는다)");
   });
 
   if (failures.length) { console.error(`\n${failures.length} rule(s) failed`); process.exit(1); }

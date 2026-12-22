@@ -8,7 +8,7 @@
  *   ⑤ 대화 화면(새 합성 계정 · 사업 없음): 동네에서 찾는 일을 지역 없이 부탁하면 답은 묻는 한 줄(서비스 표 askRegion) + 그 말풍선 바로 아래(우리 모양 표의 말풍선 ↔ 카드 간격) 지역 카드 한 장.
  *      고르면 그 글이 손님 말풍선이 되고 카드는 걷히며, 다음 답은 다시 묻지 않는다(지역 카드 0장) · 다시 열어도(새로 고침) 걷힌 카드는 돌아오지 않는다
  *   ⑥ 혜택이 실린 카드 장면(region-pick-benefit — 사업장 주소를 고르는 일 · 2026-12-22 사장님 "사업자를 어디에 내야에 따라 … 디테일하게 우리가 알려줘야"):
- *      칩 아래 옅은 한 줄(견본의 summary 그대로 · 카드 안 · 3줄 이하 · 칩 글보다 작게) · 시트 맨 위 설명 한 줄(견본의 legend) · 줄마다 이름(왼쪽)과 꼬리표(오른쪽 · 'N%' 또는 'N~M%' · 굵지 않게)
+ *      칩 아래 옅은 한 줄(견본의 summary 그대로 · 카드 안 · 3줄 이하 · 칩 글보다 작게) · 시트 맨 위 설명 한 줄(견본의 legend · 375 에서 두 줄까지 — 설명이 줄 목록을 밀어내지 않게 · 320 은 세 줄까지) · 줄마다 이름(왼쪽)과 꼬리표(오른쪽 · 'N%' 또는 'N~M%' · 굵지 않게)
  *      이름과 꼬리표는 한 줄에서 겹치지 않고(사이 8 이상), 꼬리표 값은 견본의 값 · 구역 표와 맞는다. 줄을 누르면 꼬리표 글 없이 그 지역 글만 보낸다. 혜택이 없는 카드에는 아무것도 붙지 않는다
  * REGION_PICK_SHOTS=폴더 를 주면 장면마다 캡처를 남긴다(사장님 보고용 — 저장소에 올리지 않는다)
  */
@@ -172,11 +172,14 @@ export default async function regionPick({ page, BASE, width, mobile, violations
           const b = button.getBoundingClientRect(), n = name?.getBoundingClientRect(), t = tag?.getBoundingClientRect();
           return { said: button.getAttribute("data-region-pick"), name: name?.textContent ?? "", tag: tag?.textContent ?? "", h: b.height, gap: n && t ? t.left - n.right : -1, inside: Boolean(n && t && n.left >= b.left - 0.5 && t.right <= b.right + 0.5), level: Boolean(n && t && Math.abs((n.top + n.bottom) / 2 - (t.top + t.bottom) / 2) <= 2 && n.height < 30 && t.height < 30), tagWeight: tag ? Number(getComputedStyle(tag).fontWeight) : 0, tagSize: tag ? parseFloat(getComputedStyle(tag).fontSize) : 0, nameSize: name ? parseFloat(getComputedStyle(name).fontSize) : 0 };
         });
-        return { legend: legend?.textContent ?? "", legendIn: Boolean(lr && lr.left >= box.left - 0.5 && lr.right <= box.right + 0.5), legendAbove: Boolean(lr && first && lr.bottom <= first.top + 0.5), legendSize: legend ? parseFloat(getComputedStyle(legend).fontSize) : 0, rows, others: el.querySelectorAll("button").length - picks.length, right: box.right, view: document.documentElement.clientWidth };
+        return { legend: legend?.textContent ?? "", legendIn: Boolean(lr && lr.left >= box.left - 0.5 && lr.right <= box.right + 0.5), legendAbove: Boolean(lr && first && lr.bottom <= first.top + 0.5), legendSize: legend ? parseFloat(getComputedStyle(legend).fontSize) : 0, legendLines: legend && lr ? Math.round(lr.height / parseFloat(getComputedStyle(legend).lineHeight)) : 0, rows, others: el.querySelectorAll("button").length - picks.length, right: box.right, view: document.documentElement.clientWidth };
       });
       if (sheet.legend !== BENEFIT.legend) bad(`'${sido}' 시트의 설명 한 줄이 견본과 달라요 — '${sheet.legend}'`);
       if (!sheet.legendIn || !sheet.legendAbove) bad(`'${sido}' 시트의 설명 한 줄이 줄 위에 있지 않거나 넘쳐요`);
       if (sheet.legendSize < 12) bad(`'${sido}' 시트의 설명 글 크기 ${sheet.legendSize} < 12`);
+      // 설명이 줄 목록을 밀어내지 않게 — 재는 폭(375)에서 두 줄까지, 320 은 글 줄이 늘어 세 줄까지
+      const legendMax = at === width ? 2 : 3;
+      if (sheet.legendLines < 1 || sheet.legendLines > legendMax) bad(`'${sido}' 시트의 설명이 ${sheet.legendLines}줄이에요(${legendMax}줄까지)`);
       const want = [{ name: `${sido} 전체`, said: `${sido} 전체` }, ...TREE[sido].map((unit) => ({ name: unit, said: `${sido} ${unit}` }))];
       if (JSON.stringify(sheet.rows.map((row) => ({ name: row.name, said: row.said }))) !== JSON.stringify(want)) bad(`'${sido}' 시트(혜택)의 줄 이름 · 보내는 글이 표와 달라요(줄 ${sheet.rows.length} / 표 ${want.length})`);
       for (const row of sheet.rows) {

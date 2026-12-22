@@ -8,6 +8,7 @@ import approval from "../../../components/agent-approval-card.module.css";
 import type { TalkApplyCard } from "../../../lib/apply/card";
 import { checkApply, type ApplyFieldError, type ApplyMine } from "../../../lib/apply/domain";
 import { APPLY_CONSENTS, FIELD_INPUT, fieldsFor, optionName, sheetGroups, SUMMARY_JOIN, summaryLines, type ApplyConsent, type ApplyField, type ApplyKind } from "../../../lib/apply/fields";
+import { refusalShown } from "../../../lib/apply/refusal";
 import { useT } from "../../../lib/i18n/client";
 import type { MessageKey } from "../../../lib/i18n";
 import { KeyValue } from "../../../components/talk-key-value";
@@ -38,13 +39,16 @@ const CONFIRM_NOTES: Record<ApplyKind, readonly MessageKey[]> = {
  *   카드     제목 · 대화에서 채운 칸(이름 — 값) · [신청서 열기](단추는 대화 카드 단추 부품 TalkPill — scripts/talk-card-parts.test.ts 6)
  *   시트     접힌 채로 한 화면(2026-12-22 사장님: 신청서가 복잡하고 과정이 어려워 보인다 — 그전에는 칸 12개 · 2.3 화면). 위에서 아래로:
  *              요약 상자(대화에서 채운 값 두 줄 — [바꾸기]를 누르면 그 칸들이 상자 아래 입력칸으로) → 꼭 받는 칸(이름 · 휴대폰) → 접힌 '더 적어 두기 · 선택'(나머지 칸)
- *              → 동의('모두 동의' + 동의마다 따로 체크 · [보기]를 누르면 그 줄 아래 자세한 글) → 안내 줄 → 아래에 붙은 [신청하기]
+ *              → 동의 한 줄([모두 동의] + [보기] — 동의마다 따로 체크하는 줄과 자세한 글은 [보기] 안) → 아래에 붙은 [신청하기](값만 본다 · 잘못은 칸 이름 · [모두 동의] 옆 꼬리표로)
+ *            확인 걸음([신청하기] 뒤) — 안내 문단 + [뒤로] · [확인]. 안내 글은 폼에 두지 않고 여기에만 있다. 서버로 가는 것은 [확인]뿐
+ *            서버가 거절하면 폼으로 돌아와 까닭을 보인다 — 무엇을 보일지는 표(lib/apply/refusal.ts): 꼬리표 아니면 단추 위 한 줄, 늘 하나 이상.
+ *            그 한 줄은 손님이 시트를 닫을 때 지운다(다시 열 때 지우지 않는다 — 답이 오기 전에 닫았어도 다시 열면 보인다)
  *            세 묶음과 칸 · 순서 · 필수 · 선택지는 표(lib/apply/fields.ts — sheetGroups)에서만 받는다. 여기에 칸 이름을 적지 않는다
  *            펼침 줄은 단추가 아니라 <details> / <summary> — 접힌 묶음의 칸은 그리지 않고, 그 안 칸에 잘못이 있으면 저절로 펼쳐 커서를 둔다
  *            누르면 같은 검증(lib/apply/domain.ts checkApply)을 먼저 화면에서 — 서버(/api/apply)가 다시 검증한다
  *   신청 뒤  '신청을 받았어요 · 영업일 2일 안에 연락드려요' + 진행 상태. 상태는 카드에 적지 않고 열 때마다 서버에 묻는다(같은 카드 두 번 = 한 건)
  * AI 를 부르지 않는다. 이름 · 휴대폰 값은 이 화면과 서버 신청 줄에만 있다(대화 기록 · AI 에게는 없다).
- * 규칙 시험: scripts/apply-request.test.ts(2 · 3 · 13) · 화면 규칙: scripts/ui-rules.d/apply-sheet-simple.mjs
+ * 규칙 시험: scripts/apply-request.test.ts(2 · 3 · 13 · 14 · 15) · 화면 규칙: scripts/ui-rules.d/apply-sheet-simple.mjs
  */
 type Reply = { ok?: boolean; request?: ApplyMine | null; error?: { code?: string; fields?: Record<string, ApplyFieldError> } };
 const EMOJI = { office: "🏢", tax: "🧾" } as const;
@@ -62,6 +66,8 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
   // 시트의 두 걸음 — 폼(입력) → 확인(안내 + [뒤로] · [확인]). [신청하기]는 값만 보고, 서버로 가는 것은 확인 걸음의 [확인]뿐
   const [confirm, setConfirm] = useState(false);
   const [errors, setErrors] = useState<Record<string, ApplyFieldError>>({});
+  // 단추 위 한 줄 — 서버가 거절한 까닭 가운데 꼬리표로 말하지 못하는 것만. 손님이 다시 누르거나(신청하기 · 확인) 동의를 바꾸거나 시트를 닫을 때 지운다.
+  //   시트를 여는 단추는 지우지 않는다 — 답이 오기 전에 닫았어도 다시 열면 그 까닭이 보인다(규칙 시험 scripts/apply-request.test.ts 15 · 화면 규칙 apply-sheet-simple ⑮)
   const [why, setWhy] = useState("");
   // 동의가 빠진 채 [신청하기]를 눌렀다 — 동의 줄의 꼬리표는 동의가 빠진 동안만 보인다(noAgree)
   const [lack, setLack] = useState(false);
@@ -115,6 +121,7 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
 
   // 잘못 표시는 꼬리표다 — 잘못 칸의 이름 옆(· 빠진 동의는 [모두 동의] 옆)에 낱말 하나. 칸 아래 글 · 단추 위 한 줄로 같은 말을 또 하지 않는다
   //   (2026-12-22 사장님: "꼭 넣어주세요가 아니라 필수 … 두 번이나 뜨는 게 난잡 … 동의 아래에는 왜 또 경고") — 규칙 시험 scripts/apply-request.test.ts 14 · 화면 규칙 apply-sheet-simple ⑥ ⑬
+  //   동의 꼬리표는 [모두 동의] 이름표 안에 있어 체크의 이름에도 들어간다 — 이름에서는 숨기고 설명으로만 잇는다(화면 낭독이 '필수'를 두 번 읽지 않게 · 칸의 꼬리표는 이름표 밖이라 숨기지 않는다)
   // 잘못 칸이 접힌 묶음 안에 있으면 그 묶음을 펼치고, 표 순서로 첫 잘못 칸에 커서를 둔다 — 어느 칸인지 바로 보이게
   const reveal = (bad: Record<string, ApplyFieldError>) => {
     if (groups.known.some((field) => bad[field.id])) setEdit(true);
@@ -148,10 +155,11 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
     if (reply.ok && reply.request) { setMine(reply.request); setOpen(false); setConfirm(false); return; }
     pressed.current = false;
     setConfirm(false);
-    const code = reply.error?.code, wrong = reply.error?.fields;
-    if (wrong) { setErrors(wrong); reveal(wrong); }
-    if (code === "consent") setLack(true);
-    setWhy(code === "daily_limit" ? tr("apply.err.daily") : (code === "fields" && wrong) || (code === "consent" && !all) ? "" : tr("apply.err.failed"));
+    // 서버가 거절했다 — 무엇을 보일지는 표(lib/apply/refusal.ts)가 정한다: 이 시트의 칸 · 빠진 동의는 꼬리표로, 꼬리표를 붙일 자리가 없는 까닭만 단추 위 한 줄로(보이는 까닭은 늘 하나 이상 · 같은 말을 두 번 하지 않는다)
+    const shown = refusalShown({ code: reply.error?.code, wrong: reply.error?.fields, sheetFields: fields.map((field) => field.id), allAgreed: all });
+    if (Object.keys(shown.marked).length) { setErrors(shown.marked); reveal(shown.marked); }
+    if (shown.lack) setLack(true);
+    setWhy(shown.line === "daily" ? tr("apply.err.daily") : shown.line === "failed" ? tr("apply.err.failed") : "");
   };
 
   const input = (field: ApplyField) => {
@@ -185,10 +193,10 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
         {rows.length ? <div className={approval.body}><dl className={approval.pairs}>
           {rows.map((field) => <div key={field.id}><dt>{tr(`apply.f.${field.id}` as MessageKey)}</dt><dd><KeyValue kind="apply" role="pair" on={keys.has(field.id)}>{shown(field, card.prefill[field.id] ?? "")}</KeyValue></dd></div>)}
         </dl></div> : <p className={own.note}>{tr("apply.card.empty")}</p>}
-        <TalkPill className={own.gap} loading={mine === undefined} onClick={() => { setWhy(""); setConfirm(false); setOpen(true); }} data-apply-open="">{mine === undefined ? tr("apply.loading") : tr("apply.card.open")}</TalkPill>
+        <TalkPill className={own.gap} loading={mine === undefined} onClick={() => { setConfirm(false); setOpen(true); }} data-apply-open="">{mine === undefined ? tr("apply.loading") : tr("apply.card.open")}</TalkPill>
       </>}
     </div>
-    <TalkSheet name="apply" title={tr(`apply.title.${card.apply}`)} open={open} onClose={() => { setOpen(false); setConfirm(false); }}>
+    <TalkSheet name="apply" title={tr(`apply.title.${card.apply}`)} open={open} onClose={() => { setOpen(false); setConfirm(false); setWhy(""); }}>
       {confirm ? <div className={own.confirm} data-apply-step="confirm">
         {/* 확인 걸음 — [신청하기]를 누른 뒤에만 보인다. 안내 글은 여기에만 있다(폼에는 두지 않는다). 문단마다 한 문장 · 서버로 가는 것은 [확인]뿐 */}
         <div ref={notes} className={own.notes} tabIndex={-1} data-apply-note="">
@@ -226,7 +234,7 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
           <label className={own.all} data-apply-lack={noAgree ? "" : undefined}>
             <input ref={agreeBox} type="checkbox" checked={all} onChange={(event) => agreeAll(event.target.checked)} aria-invalid={noAgree ? true : undefined} aria-describedby={noAgree ? agreeBad : undefined} data-apply-consent-all="" />
             <span className={own.check} aria-hidden="true"><Check /></span>
-            <span className={own.allText}><span className={own.name}><strong>{tr("apply.sheet.agreeAll")}</strong>{noAgree ? <span id={agreeBad} className={own.bad} data-apply-bad="consent">{tr("apply.err.required")}</span> : null}</span><span className={own.allNames} data-apply-consent-names="">{consentNames}</span></span>
+            <span className={own.allText}><span className={own.name}><strong>{tr("apply.sheet.agreeAll")}</strong>{noAgree ? <span id={agreeBad} className={own.bad} aria-hidden="true" data-apply-bad="consent">{tr("apply.err.required")}</span> : null}</span><span className={own.allNames} data-apply-consent-names="">{consentNames}</span></span>
           </label>
           {/* [보기] — 이 시트의 다른 펼침 줄과 같은 꼴(<details> · <summary>, 그림은 상태 하나를 따른다). 줄 오른쪽 끝에 놓이고, 펼친 내용은 [모두 동의] 줄 아래에 가로 꽉.
               동의마다의 체크는 접혀 있어도 그려 둔다(보이지 않을 뿐이다) */}

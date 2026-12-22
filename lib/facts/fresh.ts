@@ -29,10 +29,10 @@ export const officialReader = (agent: string = FACTS_AGENT, fetcher: (url: strin
   } catch { return null; }
 };
 
-export type Checked = { item: WatchItem; urls: string[]; verdict: Verdict; /** 앞으로 시행될 판에서 없어지는 구절(지금 글에는 있다) — 곧 바뀐다는 알림 */ ahead: string[]; /** 앞으로 시행될 판에 먼저 나온 기다리던 구절(지금 글에는 없다 — 공포는 됐고 시행 전) */ early: string[]; /** robots.txt 가 막아 열지 않은 주소 */ blocked: string[] };
+export type Checked = { item: WatchItem; urls: string[]; verdict: Verdict; /** 앞으로 시행될 판에서 없어지는 구절(지금 글에는 있다) — 곧 바뀐다는 알림 */ ahead: string[]; /** 앞으로 시행될 판에 먼저 나온 기다리던 구절(지금 글에는 없다 — 공포는 됐고 시행 전) */ early: string[]; /** 앞으로 시행될 판에 먼저 보인 새 개정 표시(지금 글에는 없다 — 조문이 개정 공포됨) */ amendedAhead: string[]; /** robots.txt 가 막아 열지 않은 주소 */ blocked: string[] };
 /**
  * 표의 모든 다시 읽기 줄을 한 번씩 견준다.
- *   ahead     그날 시행되는 판도 함께 읽어(법령정보센터 조문 주소만) 곧 없어질 구절과, 먼저 나온 기다리던 구절을 찾는다
+ *   ahead     그날 시행되는 판도 함께 읽어(법령정보센터 조문 주소만) 곧 없어질 구절과, 먼저 나온 기다리던 구절 · 새 개정 표시를 찾는다
  *   deadline  이때를 넘기면 남은 주소는 읽지 않는다(못 읽음 — 판정을 바꾸지 않는다)
  */
 export async function checkFacts(today: string, read: ReadPage, opts: { ahead?: string; deadline?: number; clock?: () => number } = {}): Promise<Checked[]> {
@@ -63,7 +63,8 @@ export async function checkFacts(today: string, read: ReadPage, opts: { ahead?: 
     const read = future && future.state !== "unread" ? future : null;
     const ahead = read ? read.missing.filter((phrase) => !now.missing.includes(phrase)) : [];
     const early = read ? read.arrived.filter((phrase) => !now.arrived.includes(phrase)) : [];
-    return { item, urls, verdict: now, ahead, early, blocked: urls.filter((url) => !allowed(url)) };
+    const amendedAhead = read ? read.amended.filter((day) => !now.amended.includes(day)) : [];
+    return { item, urls, verdict: now, ahead, early, amendedAhead, blocked: urls.filter((url) => !allowed(url)) };
   });
 }
 

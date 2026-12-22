@@ -24,6 +24,15 @@
  *      [뒤로] · [확인] 하나씩(누르는 크기 이상) · 스크롤 없음(375). [뒤로]를 누르면 넣은 값 · 동의가 그대로인 폼으로 돌아온다. 서버로 가는 것은 [확인]뿐
  *   ⑬ 꼴이 틀린 칸(휴대폰)은 그 칸 이름 옆 꼬리표로 — 필수와 다른 글 · 칸 아래 글 없음. 칸은 다 채우고 동의만 빠진 채 [신청하기] → 꼬리표는 동의 줄에 하나 · 커서는 [모두 동의] ·
  *      단추 위 한 줄 없음 · 서버로 가지 않는다 · 동의를 누르면 꼬리표가 사라진다. 서버가 칸을 잘못이라고 답했을 때도 단추 위에 또 말하지 않는다
+ *   ⑭ 서버가 거절하면 폼에 보이는 까닭이 늘 하나 이상이다(꼬리표 아니면 단추 위 한 줄 · 표 lib/apply/refusal.ts — 단위 규칙 scripts/apply-request.test.ts 15).
+ *      꼬리표를 붙일 자리가 없는 거절(이 시트에 없는 칸을 잘못이라고 답함 — 앱과 서버의 칸 표가 배포 사이에 어긋난 때 · 이 시트의 칸에 앱이 모르는 잘못 종류를 답함 — 꼬리표에 넣을 글이 없다 ·
+ *      동의를 다 했는데 동의가 빠졌다고 답함 · 하루 한도 · 받지 못함)은 단추 위 한 줄로 — 폼으로 돌아와 있고, 붙을 자리 없는 꼬리표 · 글 없는 꼬리표는 뜨지 않는다.
+ *      보이는 까닭 = 글이 있는 꼬리표 · 단추 위 한 줄(빈 꼬리표는 세지 않는다). 새로 연 시트에서 잰다(앞 장면의 꼬리표가 남아 있으면 셀 수 없다)
+ *      (2026-12-22 다른 모델 대조: 이 시트에 없는 칸을 잘못이라고 답하면 꼬리표도 한 줄도 없이 폼으로 튕겨 나왔다)
+ *   ⑮ 실패 까닭은 손님이 보기 전에는 사라지지 않는다 — [확인]을 누르고 답이 오기 전에 시트를 닫아도(Esc · 막), 다시 열면 단추 위에 그 한 줄이 보인다. 닫아 둔 시트가 저절로 다시 열리지는 않는다
+ *      (2026-12-22 다른 모델 대조: [신청서 열기]가 그 한 줄을 지워, 닫힌 동안 온 실패는 까닭 없이 사라졌다). 이 규칙이 답을 붙잡아 두었다가 시트를 닫은 뒤에 보낸다
+ *      그 줄을 본 손님이 시트를 닫으면 지운다 — 닫았다 다시 열었을 때 한 번 본 까닭이 또 뜨지 않는다
+ *      ⑭ · ⑮ 는 눌러 보는 규칙이라 폭 하나(375)에서만 돈다
  *   서버 길(/api/apply)은 모두 가로챈다: 상태(GET)는 '아직 안 냄', 내기(POST)는 받은 글만 적어 두고 이 규칙이 답한다(시험 DB 를 건드리지 않는다 · 넣는 이름 · 번호는 지어낸 값).
  */
 import { readFileSync } from "node:fs";
@@ -42,6 +51,17 @@ const SAMPLE = { text: "김오늘", tel: "010-0000-0000", mail: "a@example.com" 
 const TAG_MAX = 24;
 const TAG_SENTENCE = /(세요|어요|아요|해요|예요|이에요|니다)$|[.!]$/;
 const WRONG_PHONE = "12";
+/** 어느 갈래의 칸 표에도 없는 지어낸 칸 이름 — 서버가 이 칸을 잘못이라고 답하면 꼬리표를 붙일 곳이 없다 */
+const OUTSIDE = "__not_in_this_sheet__";
+/** 앱이 모르는 지어낸 잘못 종류 — 서버가 이 종류로 답하면 꼬리표에 넣을 글이 없다(apply.err.<종류> 없음 · 단위 규칙 scripts/apply-request.test.ts 15 가 글이 없는 것을 본다) */
+const NEW_KIND = "brand_new";
+/** 꼬리표를 붙일 자리가 없는 거절(필수 칸과 동의를 다 채운 시트에서) — 서버(이 규칙)가 이렇게 답하면 단추 위 한 줄이 떠야 한다(⑭) */
+const REFUSALS = [
+  { name: "서버가 이 시트에 없는 칸을 잘못이라고 답함", reply: { ok: false, error: { code: "fields", fields: { [OUTSIDE]: "required" } } } },
+  { name: "동의를 다 했는데 서버가 동의가 빠졌다고 답함", reply: { ok: false, error: { code: "consent" } } },
+  { name: "서버가 하루 한도라고 답함", reply: { ok: false, error: { code: "daily_limit" } } },
+  { name: "서버가 받지 못했다고 답함", reply: { ok: false, error: { code: "failed" } } },
+];
 let app;
 /** 칸 표 · 동의 표 — 앱(lib/apply/fields.ts)이 내보낸 그대로(앱 코드를 글로 읽지 않는다 — scripts/ui-rules-app-value.mjs) */
 export const appTable = () => (app ??= appValues("lib/apply/fields.ts", ["APPLY_FIELDS", "APPLY_CONSENTS"]));
@@ -124,11 +144,14 @@ export default async function applySheetSimple({ page, BASE, width, mobile, chec
   const names = table.APPLY_CONSENTS;
   const posts = [];
   let reply = null;
+  // 답을 붙잡아 둔다(⑮) — 풀릴 때까지 내기(POST)에 답하지 않는다. 답의 글은 신청이 온 그때의 것
+  let hold = null;
   const onRequest = (request) => {
     if (!/\/api\/apply(\?|$)/.test(request.url())) return void request.continue().catch(() => {});
     if (request.method() === "GET") return void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ request: null }) }).catch(() => {});
     posts.push(request.postData() ?? "");
-    return void request.respond({ status: 400, contentType: "application/json", body: JSON.stringify(reply ?? { ok: false, error: { code: "failed" } }) }).catch(() => {});
+    const body = JSON.stringify(reply ?? { ok: false, error: { code: "failed" } });
+    return void Promise.resolve(hold).then(() => request.respond({ status: 400, contentType: "application/json", body })).catch(() => {});
   };
   await page.setRequestInterception(true);
   page.on("request", onRequest);
@@ -142,6 +165,13 @@ export default async function applySheetSimple({ page, BASE, width, mobile, chec
         const overflow = (now, when) => {
           if (now.over > 1 || now.sheetOver > 1) bad(`${when} — 가로 넘침(화면 ${now.over}px · 시트 ${now.sheetOver}px)`);
           if (now.wide.length) bad(`${when} — 시트 밖으로 나간 것: ${now.wide.slice(0, 4).join(" · ")}`);
+        };
+        // ⑭ 서버가 거절한 뒤 — 폼으로 돌아와 있고, 보이는 까닭(꼬리표 · 단추 위 한 줄)이 하나 이상
+        const reason = (seen, when) => {
+          if (!seen) return void bad(`${when} — 서버가 거절했는데 시트가 닫혔어요`);
+          if (seen.step !== "form") bad(`${when} — 서버가 거절했는데 폼으로 돌아오지 않았어요(걸음: ${seen.step || "표시 없음"})`);
+          const told = seen.tags.filter((tag) => tag.text).length;
+          if (told + (seen.why ? 1 : 0) < 1) bad(`${when} — 서버가 거절했는데 폼에 보이는 까닭이 없어요(글이 있는 꼬리표 0 · 단추 위 한 줄 없음)`);
         };
         posts.length = 0; reply = null;
         await page.goto(`${BASE}/dev/talk-cards`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
@@ -366,6 +396,7 @@ export default async function applySheetSimple({ page, BASE, width, mobile, chec
           if (!same(Object.keys(agreed).sort(), [...names].sort()) || names.some((name) => agreed[name] !== true)) bad(`서버로 간 동의가 동의마다의 값이 아니에요(${JSON.stringify(agreed)})`);
           if (must.some((field) => !sent?.values?.[field.id])) bad("서버로 간 신청에 필수 칸 값이 없어요");
         }
+        if (posts.length === pressed && pressed > 0 && (now || !target)) reason(now, target ? "서버가 접힌 칸을 잘못이라고 답함" : "서버가 받지 못했다고 답함");
         if (target) {
           if (!now) bad("서버가 칸을 잘못이라고 답했는데 시트가 닫혔어요");
           else {
@@ -390,10 +421,79 @@ export default async function applySheetSimple({ page, BASE, width, mobile, chec
               await sleep(700);
               now = await state();
               if (posts.length !== pressed) bad(`다시 [신청하기] → [확인] — 서버로 간 신청 ${posts.length}건 ≠ [확인]을 누른 ${pressed}번`);
+              else reason(now, "서버가 같은 칸을 다시 잘못이라고 답함");
               if (now?.focus !== target.id) bad(`다시 [신청하기] — 서버가 잘못이라고 답한 칸(${target.id})에 커서가 없어요(지금: ${now?.focus ?? "칸 밖"})`);
               else if (now.focusHidden) bad(`단추 띠 밑에 놓여 있던 칸(${target.id})에 커서를 뒀는데 그대로 가려 있어요`);
             }
           }
+        }
+        // ⑭ · ⑮ — 새로 연 시트에서(앞 장면이 남긴 꼬리표가 없어야 '보이는 까닭'을 셀 수 있다). 눌러 보는 규칙이라 폭 하나에서만
+        if (at === width) {
+          if (table.APPLY_FIELDS.some((field) => field.id === OUTSIDE)) { bad(`검사 못 함: 지어낸 칸 이름 '${OUTSIDE}'가 칸 표에 있어요`); continue; }
+          await page.goto(`${BASE}/dev/talk-cards`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+          const again = Boolean(await page.waitForSelector(open, { timeout: 20000 }).catch(() => null)) && (await press(page, open, sleep)) && Boolean(await page.waitForSelector(`${SHEET} [data-apply-submit]`, { timeout: 8000 }).catch(() => null));
+          if (!again) { bad("검사 못 함: 시트를 새로 열지 못했어요(⑭ · ⑮)"); continue; }
+          await sleep(700);
+          for (const field of must) await page.type(`${SHEET} [data-apply-field="${field.id}"]`, SAMPLE[field.type]);
+          await press(page, ALL, sleep);
+          // ⑭ 꼬리표를 붙일 자리가 없는 거절 — 단추 위 한 줄로(보이는 까닭 ≥ 1 · 붙을 자리 없는 꼬리표는 없다)
+          const refusals = [...REFUSALS, { name: `서버가 이 시트의 칸(${must[0].id})에 앱이 모르는 잘못 종류를 답함`, reply: { ok: false, error: { code: "fields", fields: { [must[0].id]: NEW_KIND } } } }];
+          for (const refusal of refusals) {
+            reply = refusal.reply;
+            if (!(await send(true))) { bad(`${refusal.name} — [신청하기]를 눌러도 확인 걸음이 보이지 않아요`); break; }
+            await sleep(500);
+            now = await state();
+            if (posts.length !== pressed) { bad(`${refusal.name} — 서버로 간 신청 ${posts.length}건 ≠ [확인]을 누른 ${pressed}번`); break; }
+            reason(now, refusal.name);
+            if (now && !now.why) bad(`${refusal.name} — 꼬리표를 붙일 자리가 없는 까닭인데 단추 위 한 줄이 없어요`);
+            if (now?.tags.length) bad(`${refusal.name} — 붙을 자리가 없거나 글이 없는 꼬리표가 떴어요(${now.tags.map((tag) => `${tag.of} '${tag.text}'`).join(", ")})`);
+            if (now?.under) bad(`${refusal.name} — 칸 아래에 잘못 글이 떠요`);
+          }
+          // ⑮ 답이 오기 전에 시트를 닫아도 실패 까닭은 사라지지 않는다 — 다시 열면 단추 위에 그 한 줄
+          reply = { ok: false, error: { code: "daily_limit" } };
+          let release = () => {};
+          try {
+            hold = new Promise((resolve) => { release = resolve; });
+            if (!(await send(true))) bad("답을 붙잡아 둔 채 [신청하기] — 확인 걸음이 보이지 않아요");
+            else {
+              for (let tries = 0; tries < 20 && posts.length !== pressed; tries += 1) await sleep(100);
+              await sleep(200);
+              const waiting = await state();
+              if (posts.length !== pressed) bad(`검사 못 함: 답을 붙잡아 둔 [확인]이 서버로 가지 않았어요(${posts.length}건 ≠ ${pressed}번)`);
+              else if (waiting?.step !== "confirm") bad(`검사 못 함: 답을 붙잡아 두지 못했어요 — 답이 오기 전인데 확인 걸음이 아니에요(걸음: ${waiting?.step || "시트 없음"})`);
+              else {
+                // 손님이 닫는 두 길 — Esc(안드로이드 뒤로 단추와 같은 길), 그래도 열려 있으면 시트 밖(막)을 누른다
+                await page.keyboard.press("Escape").catch(() => {});
+                await sleep(300);
+                if (await state()) { await page.mouse.click(Math.round(at / 2), 12).catch(() => {}); await sleep(300); }
+                if (await state()) bad("검사 못 함: 답을 기다리는 동안 시트를 닫지 못했어요(Esc · 막)");
+                else {
+                  release();
+                  await sleep(700);
+                  if (await state()) bad("닫아 둔 시트가 답이 오자 저절로 다시 열렸어요");
+                  else if (!(await press(page, open, sleep)) || !(await page.waitForSelector(`${SHEET} [data-apply-submit]`, { timeout: 8000 }).catch(() => null))) bad("답이 온 뒤 [신청서 열기]를 눌러도 폼이 열리지 않아요");
+                  else {
+                    await sleep(700);
+                    now = await state();
+                    if (!now || now.step !== "form") bad(`답이 온 뒤 다시 연 시트가 폼이 아니에요(걸음: ${now?.step || "시트 없음"})`);
+                    else if (!now.why) bad("답이 오기 전에 시트를 닫았더니, 다시 열었을 때 실패 까닭(단추 위 한 줄)이 없어요");
+                    else {
+                      // 그 줄을 본 손님이 시트를 닫으면 지운다 — 다시 열었을 때 한 번 본 까닭이 또 뜨지 않는다
+                      await page.keyboard.press("Escape").catch(() => {});
+                      await sleep(300);
+                      if (await state()) bad("검사 못 함: 까닭을 본 뒤 시트를 닫지 못했어요(Esc)");
+                      else if (!(await press(page, open, sleep)) || !(await page.waitForSelector(`${SHEET} [data-apply-submit]`, { timeout: 8000 }).catch(() => null))) bad("까닭을 본 뒤 닫고 [신청서 열기]를 눌러도 폼이 열리지 않아요");
+                      else {
+                        await sleep(700);
+                        now = await state();
+                        if (now?.why) bad(`한 번 본 실패 까닭이 시트를 닫았다 다시 열어도 남아 있어요('${now.why}')`);
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          } finally { release(); hold = null; }
         }
         await page.keyboard.press("Escape").catch(() => {});
       }

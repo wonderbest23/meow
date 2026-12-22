@@ -13,14 +13,19 @@ import type { Watch } from "./watch";
 export type Zone = "crowded" | "metro" | "decline" | "outside" | "mixed" | "span";
 export type BaseZone = "crowded" | "metro" | "decline" | "outside";
 export const BASE_ZONES: readonly BaseZone[] = ["crowded", "metro", "decline", "outside"];
-export type Split = { /** 따로 구는 곳의 이름 */ part: string; /** 그 곳의 구역 — 나머지는 반대 */ is: "crowded" | "metro" };
+/**
+ * 동네마다 갈리는 시 · 구의 가름. part 는 손님에게 그대로 보이는 글이라 지금의 이름으로만 쓴다 — 무엇으로 가르는지는 표에 함께 있다(규칙 시험 22 가 글과 칸을 맞춘다):
+ *   area   지구 이름으로 가르는 곳(경계가 동 이름과 달라 이름으로 단정하지 않는다)
+ *   units  동 이름으로 가르는 곳 — 조문이 적은 이름(law)을 지금의 이름으로 옮긴 것: 안(in) · 걸침(split: 이름 → 손님 글의 덧말) · 밖(out) · 지금 없는 이름이 간 곳(gone) · 까닭과 근거(why)
+ */
+export type Split = { /** 따로 구는 곳의 이름 */ part: string; /** 그 곳의 구역 — 나머지는 반대 */ is: "crowded" | "metro"; area?: string[]; units?: { law: string[]; in: string[]; split?: Record<string, string>; out?: string[]; gone?: Record<string, string[]>; why?: string } };
 type ZoneTable = { id: string; checked: string; metro: string[]; crowded: Record<string, "*" | string[]>; mixed: Record<string, Record<string, Split>>; decline: Record<string, string[]>; names: Record<Zone, string>; sources: Array<{ name: string; url: string }>; watch: Watch[]; recheck?: Watch[] };
 
 const ZONES = zonesRaw as unknown as ZoneTable;
 /** 구역 표의 이름 — 이 표가 숨겨지면(held) 지역으로 판정하는 줄은 모두 보이지 않는다 */
 export const PLACE_ZONES_ID = ZONES.id;
 export const ZONE_WATCH: readonly Watch[] = ZONES.watch;
-/** 바탕 글(시행령)의 판 — 바뀌면 숨기지는 않고 날마다 확인이 빨강이 된다(별표 1 을 다시 읽어 견준다) */
+/** 바탕 글의 판(권역을 정하는 시행령 · 동 이름을 정하는 조례) — 바뀌면 숨기지는 않고 날마다 확인이 빨강이 된다(별표를 다시 읽어 견준다) */
 export const ZONE_RECHECK: readonly Watch[] = ZONES.recheck ?? [];
 export const ZONE_SOURCES: ReadonlyArray<{ name: string; url: string }> = ZONES.sources;
 

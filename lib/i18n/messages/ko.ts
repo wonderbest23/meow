@@ -623,7 +623,7 @@ export const ko = {
   "apply.submit": "신청하기",
   "apply.submitting": "신청하는 중",
   "apply.close": "닫기",
-  // 사무실 신청서의 안내 한 줄 — 연락 약속(apply.done.line) 바로 뒤에 이어 붙는 문장이다(같은 말을 두 번 하지 않는다)
+  // 신청서 확인 걸음([신청하기] 뒤)의 안내 문단 — 갈래마다 첫 문단(apply.<갈래>.first)은 누가 먼저 받아 언제 연락하는지(날수는 끝난 화면의 apply.done.line 과 같다). 한 문단에 한 문장
   "apply.office.first": "오늘창업이 영업일 2일 안에 연락드려요.",
   "apply.office.note": "계약 · 결제는 그 뒤에 해요.",
   "apply.tax.guard": "손님이 고르기 전에는 연락처를 세무사에게 넘기지 않아요.",
