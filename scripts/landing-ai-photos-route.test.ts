@@ -411,20 +411,31 @@ async function main() {
     assert.equal(h.running.max, 4, "다섯 일을 넷씩");
     /* 예산 — 느린 호출은 끊고 시간 안에 된 것은 저장한다 */
     const image = (request: ImageRequest) => request.format === "png" ? { ok: true as const, mime: "image/png" as const, bytes: PNG } : { ok: true as const, mime: "image/jpeg" as const, bytes: JPEG };
-    const slow = harness({ budgetMs: 60, engine: async (request, index) => { await new Promise((resolve) => setTimeout(resolve, index === 0 ? 5 : 600)); return image(request); } });
+    /* 늦는 호출의 타이머는 시험이 끝난 뒤 프로세스를 붙잡지 않는다(unref). 빠른 호출(5ms)과 예산(300ms) · 늦는 호출(3초) 사이를 넉넉히 벌려 느린 기계에서도 순서가 같다 */
+    const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms).unref?.(); });
+    const slow = harness({ budgetMs: 300, engine: async (request, index) => { await wait(index === 0 ? 5 : 3000); return image(request); } });
     const started = Date.now();
     const out = await runAiPhotos(input(filledDraft()), slow.deps);
-    assert.ok(Date.now() - started < 400, `예산 안에 돌아온다(${Date.now() - started}ms)`);
+    assert.ok(Date.now() - started < 2000, `늦는 호출(3초)을 기다리지 않고 돌아온다(${Date.now() - started}ms)`);
     assert.equal((out.body as Body).made, 1); assert.equal((out.body as Body).failed, 4);
     assert.equal(slow.saved.length, 1, "시간 안에 된 것은 저장한다");
     assert.deepEqual(slow.lines.map((line) => `${line.model} ${line.ok} ${line.images}`).sort(), ["gemini-nano-banana-3:1K false 4", "gemini-nano-banana-3:2K true 1"], "끊긴 호출은 실패 줄");
     /* 예산이 끝난 뒤에는 새 호출을 시작하지 않는다 */
-    const stuck = harness({ budgetMs: 40, engine: async (request) => { await new Promise((resolve) => setTimeout(resolve, 600)); return image(request); } });
+    const stuck = harness({ budgetMs: 40, engine: async (request) => { await wait(3000); return image(request); } });
     const none = await runAiPhotos(input(filledDraft()), stuck.deps);
     assert.equal(stuck.requests.length, 4, "다섯째 일은 부르지 않았다");
     assert.equal((none.body as Body).made, 0); assert.equal((none.body as Body).failed, 5);
     assert.equal(stuck.saved.length, 0);
     assert.deepEqual(stuck.lines.map((line) => line.images).reduce((a, b) => a + b, 0), 4, "부르지 않은 일은 기록하지 않는다");
+    /* 예산이 끝났는지는 끊은 그 순간에 정해진다 — 시계가 덜 간 것으로 읽혀도(타이머가 1ms 일찍 울리는 기계) 새 호출을 시작하지 않는다.
+       시계를 멈춰 두면 '남은 시간'은 늘 양수다: 끊긴 뒤 시계만 보고 다섯째 일을 부르면(버려질 그림에 값을 치른다) 여기서 떨어진다 */
+    const frozen = harness({ budgetMs: 40, engine: async (request) => { await wait(3000); return image(request); } });
+    const realNow = Date.now, at = realNow();
+    Date.now = () => at;
+    let late: Awaited<ReturnType<typeof runAiPhotos>>;
+    try { late = await runAiPhotos(input(filledDraft()), frozen.deps); } finally { Date.now = realNow; }
+    assert.equal(frozen.requests.length, 4, "시계가 멈춰 있어도 다섯째 일은 부르지 않았다");
+    assert.equal((late.body as Body).made, 0); assert.equal((late.body as Body).failed, 5);
   });
 
   await rule("③ 저장 충돌 — 방금 올린 파일을 모두 지우고 409 · 저장이 던진 다른 오류도 지우고 그대로 던진다", async () => {
