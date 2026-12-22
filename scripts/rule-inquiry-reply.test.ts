@@ -1705,11 +1705,12 @@ async function main() {
     const ID_PLACES = ["카톡 아이디 {}", "카톡 {} 로 연락 주세요", "제 인스타는 @{} 입니다."];
     // 번호 뒤에 말 · 수 · 날짜가 이어져도 같다(대조 7차: '… 8843 3개' 에서 끝 토막이 남음). 번호 안의 사이 글자도 섞는다
     const AFTER = [" 3개 주문할게요", "번이에요", " 12/24 2명", " 1203호"];
-    const SPLIT_NUMBERS = ["010 5512 8843", "010/5512/8843", "010 - 5512 - 8843", "010·5512·8843", "110 247 588843", "110-247-588843"];
-    for (const end of ["02", "031", "0101", "0214", "0610", "0707", "1999", "77"]) for (const id of ["yuna", "yuna_"]) for (const between of [" ", ", ", "\n"]) for (const number of SPLIT_NUMBERS) for (const after of AFTER) {
+    const SPLIT_NUMBERS = ["010 5512 8843", "010/5512/8843", "010 - 5512 - 8843", "010·5512·8843", "110 247 588843", "110-247-588843", "1588 8843", "02 551 8843"];
+    // 은행 글자(nh · kb · sc · ibk)로 끝나거나 그것뿐인 아이디도 같다(대조 10차: jinh02 를 농협으로 읽음)
+    for (const end of ["02", "031", "0101", "0214", "0610", "0707", "1999", "77", "1588"]) for (const id of ["yuna", "yuna_", "jinh", "minkb", "haksc", ...(/^0/.test(end) ? ["KB", "sc"] : [])]) for (const between of [" ", ", ", "\n"]) for (const number of SPLIT_NUMBERS) for (const after of AFTER) {
       const message = `카톡 아이디 ${id}${end}${between}${number}${after}`;
       const { text } = maskInquiry(message, "박민수");
-      if (/8843|5512|247|yuna/.test(text)) missed.push(`LEAK ${JSON.stringify(message)} → ${JSON.stringify(text)}`);
+      if (/8843|5512|247|551|yuna|jinh|minkb|haksc/.test(text)) missed.push(`LEAK ${JSON.stringify(message)} → ${JSON.stringify(text)}`);
     }
     for (const end of ID_ENDS) for (const id of ["yuna", "yuna_"]) for (const place of ID_PLACES) for (const between of [" ", "  ", ", ", "\n", " (", " / ", ". ", "-", "."]) for (const phone of ["010 5512 8843", "010-5512-8843", "01055128843", "02 551 8843", "031 551 8843", "1588 8843"]) {
       // 대표번호를 아이디에 점 · 줄표로 바로 붙이고 뒤만 띄운 한 꼴(yuna0214.1588 8843)은 1588 까지가 아이디 낱말로 읽힌다 — 전부터 있던 틈(main 과 같음)이라 이 한 꼴만 뺀다
@@ -1759,7 +1760,7 @@ async function main() {
       "입금 계좌는 301-1588-1234 입니다", "입금 계좌 1002-02-123-4567 로 보내 주세요", "카톡 아이디 jiwoo_kim010 9999 0000 로 연락 주세요",
       // 같은 줄의 앞 토막은 빈칸으로 떨어져 있어도 떼지 않는다 — 초안 검사는 덩어리를 통째로 근거와 견준다(대조 3차: 띄어 쓴 계좌의 끝 토막이 가게 번호와 같으면 통과하던 구멍)
       "입금 계좌는 301 1588 1234 입니다", "계좌 110 1588 1234 로 보내 주세요", "입금 계좌 1002 02 123 4567", "우리은행 1002 02 123 4567 김민수", "입금 계좌 351 02 123 4567", "입금은 1002 02-123-4567 로 해 주세요",
-      "KB 301 1588 1234 로 보내요", "KB301 1588 1234 로 보내요", "KB301-1588-1234 로 보내요", "A-301-1588-1234 로 보내요", "농협 301 - 1588 - 1234 로 보내요"]) {
+      "KB 301 1588 1234 로 보내요", "KB301 1588 1234 로 보내요", "KB301-1588-1234 로 보내요", "입금은 Kim NH 02-123-4567 로 해 주세요", "A-301-1588-1234 로 보내요", "농협 301 - 1588 - 1234 로 보내요"]) {
       assert.ok(gate(draft, shopFacts).length > 0, `근거에 없는 번호는 걸린다 — ${JSON.stringify(draft)}`);
     }
   });
