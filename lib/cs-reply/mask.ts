@@ -1165,6 +1165,8 @@ function domesticPhone(digits: string[]): string {
   const glued = /^(?:00)?82(10\d{8})$/.exec(joined);
   return glued ? `0${glued[1]}` : joined;
 }
+/** 그 무리만으로 전화번호의 머리(010 · 02 · 031 · 070 …)이거나 한 덩어리로 다 적은 0 으로 시작하는 번호인가 — 0106-1296-24 의 0106 은 계좌 토막이다 */
+const headGroup = (digits: string) => /^(?:01[016789]|02|0[3-6][1-5]|0[78]0|050\d)$/.test(digits) || (/^0/.test(digits) && COMPLETE_PHONE.test(digits));
 /** 이 무리에서 새 전화번호가 시작해 다 읽히는가(0 · 82 로 시작할 때, 줄 첫머리에서는 대표번호 15xx · 16xx · 18xx 도 읽어 본다) — 빈칸 · 줄바꿈 뒤에서 이렇게 시작하는 번호는 앞 덩어리에 붙지 않는다 */
 function phoneStartsAt(view: string, first: NumberGroup, service = false): boolean {
   if (!/^(?:0|82$|0082$)/.test(first.digits) && !(service && /^1[568]\d\d(?:\d{4})?$/.test(first.digits))) return false;
@@ -1223,6 +1225,7 @@ function numberClusters(view: string, text = view, strict = false): Cluster[] {
     //   다 읽은 전화번호는 열두 자리까지라 그보다 길면 이은 숫자를 더 들고 있지 않는다
     let total = first.digits.length, joined = first.digits, allSingle = first.digits.length === 1, completeAt = -1;
     // 지금까지가 '한 줄에 한 무리'뿐인가 · 무리가 모두 네 자리인가 — 줄을 넘어 이을지 볼 때 쓴다
+    const letterLed = /[\p{L}_][-.#]?$/u.test(view.slice(Math.max(0, cluster.start - 2), cluster.start)) && !BANK_CODE_BEFORE.test(text.slice(Math.max(0, cluster.start - 24), cluster.start));
     let plainLines = true, allFour = first.digits.length === 4;
     for (;;) {
       const complete = total <= 12 && COMPLETE_PHONE.test(joined);
@@ -1251,6 +1254,11 @@ function numberClusters(view: string, text = view, strict = false): Cluster[] {
       // 빈칸 · 줄바꿈 · 쉼표 · 빗금 뒤에서 새로 시작해 다 읽히는 전화번호는, 줄을 넘겼거나 앞 덩어리가 이미 다 적은 전화번호이거나, 앞 토막이 다른 값일 때(headApart) 제 덩어리다(주문번호 1234 5678 010 5512 8843).
       //   아니면 앞 토막과 한 덩어리다(계좌 301 010 5512 8843). 지금 덩어리가 0 으로 시작한 번호를 읽는 중이면 그 번호의 무리다(010 0123 4567)
       const gap = view.slice(cluster.end, sepEnd);
+      // 글자에 붙은 첫 숫자는 아이디 · 주문 번호의 끝일 수 있다 — 번호에 섞이기 전에 나눈다(가리기만. 계좌 자리는 통째로):
+      //   ① 뒤에서 0 으로 시작하는 전화번호가 다 읽히면(yuna02 010 5512 8843 · A-20261224-3 010-…) ② 붙은 숫자가 0 으로 시작하는데 번호 머리가 아니면(yuna0610 110 247 …) 새 번호다
+      if (letterLed && !strict && (((headGroup(next.digits) || /^(?:00)?82$/.test(next.digits)) && phoneStartsAt(view, next))
+        || (cluster.groups.length === 1 && /^0\d{3}$/.test(first.digits) && !/^050\d$/.test(first.digits) && /[\s,/]/.test(gap)))
+        && !accountSpot(text, cluster.start, cluster.end)) break;
       if (!/^0/.test(cluster.groups[0].digits) && /[\s,/]/.test(gap)
         && phoneStartsAt(view, next)
         // 앞 덩어리가 이미 다 적은 전화번호인지는 열세 자리(82 포함) 안일 때만 읽는다 — 긴 사슬을 무리마다 처음부터 다시 읽지 않는다(대조 5차)
@@ -1390,7 +1398,7 @@ function phoneStart({ groups, seps }: Cluster, glued = false, apart: (sep: strin
     // 줄을 넘긴 뒤 시작한 번호 — 앞줄의 수는 다른 값이다(정원 120⏎1588-1234)
     if (/[\n\r]/.test(sep)) return i;
     // 줄표 · 점으로만 이어진 숫자(301-1588-1234 · 110-010-2222-3333)는 통째로 한 번호다 — 앞 숫자가 영문에 붙은 아이디 · 주문 번호의 끝(kim88-010-…)일 때만 뗀다
-    if (!/[\s,/]/.test(sep)) return glued && apart(sep) ? i : 0;
+    if (!/[\s,/]/.test(sep)) return glued && (headGroup(digits[i]) || !/^0/.test(digits[i])) && apart(sep) ? i : 0;
     return apart(sep) ? i : 0;
   }
   return -1;
