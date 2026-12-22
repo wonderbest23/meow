@@ -7,23 +7,78 @@
 .doneLine { margin: 0; color: #333; font-size: 15px; line-height: 1.4; }
 .state { display: flex; gap: 8px; align-items: baseline; margin: 6px 0 0; color: #7f7f7f; font-size: 14px; }
 .state strong { color: #000; font-size: 15px; }
-.sheet { display: grid; gap: 14px; padding-bottom: 8px; }
-.group { display: grid; gap: 12px; min-width: 0; }
-.group h3 { margin: 6px 0 0; color: #000; font-size: 15px; font-weight: 700; line-height: 1.4; }
+
+/*
+ * 신청서 시트 — 접힌 채로 한 화면(375×812 · 2026-12-22). 폼은 위에서 아래로: 요약 상자 → 꼭 받는 칸 → 접힌 '더 적어 두기' → 동의 한 줄 → 붙은 단추.
+ * 안내 글은 폼에 두지 않는다 — [신청하기]를 누른 뒤의 확인 걸음(안내 문단 + [뒤로] · [확인])에 있다.
+ * 화면 규칙: scripts/ui-rules.d/apply-sheet-simple.mjs(접힌 내용 높이 ≤ 시트 높이 · 보이는 입력칸 = 필수 칸 · 320 가로 넘침 없음 · 폼에 안내 잔글 없음)
+ */
+.sheet { display: grid; gap: 14px; min-width: 0; padding-bottom: 4px; }
+.group, .fields { display: grid; gap: 12px; min-width: 0; }
+/* 펼친 칸들은 줄(요약 상자 · 더 적어 두기) 바로 아래에 */
+.fields { padding-top: 12px; }
 .field { display: grid; gap: 6px; min-width: 0; }
-/* 칸 이름과 '· 선택'을 한 줄로 — 공통 라벨은 grid 라 덧붙인 글이 다음 줄로 내려갔다 */
-.label { display: block; }
+/* 잘못 표시 — 칸 이름(· [모두 동의]) 옆 꼬리표 하나. 줄 높이는 이름 줄보다 낮아 폼이 밀리지 않는다. 칸 아래 글 · 단추 위 한 줄로 같은 말을 또 하지 않는다(화면 규칙 apply-sheet-simple ⑥ ⑬) */
+.name { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; min-width: 0; }
+.bad { color: #db1a1d; font-size: 12px; font-weight: 600; line-height: 18px; word-break: keep-all; }
+.all[data-apply-lack] .check { border-color: #db1a1d; }
+/* 펼침 줄(<details> / <summary>) — 기본 세모를 지운다. 줄 모양은 안쪽 한 겹이 그린다(summary 자체를 flex 로 두지 않는다) */
+.fold { min-width: 0; }
+.fold > summary { display: block; list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:focus-visible { outline: 2px solid var(--app-focus-ring, #000); outline-offset: 2px; }
+/* 요약 상자 — 첫 줄(핵심 값) 굵게 · 둘째 줄 옅게(길면 두 줄까지) · 오른쪽 끝 [바꾸기] */
+.known { border-radius: 16px; background: var(--tl-inset, #f4f4f4); }
+.knownRow { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 16px; }
+.lines { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.lines strong { color: #000; font-size: 17px; font-weight: 700; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.lines span { display: -webkit-box; overflow: hidden; color: #7f7f7f; font-size: 14px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.change { flex: none; color: #7f7f7f; font-size: 14px; font-weight: 500; line-height: 1.4; }
+/* 접힌 한 줄 '더 적어 두기 · 선택' */
+.more { border-radius: 8px; }
+.moreRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 44px; color: #000; font-size: 15px; font-weight: 600; line-height: 1.4; word-break: keep-all; }
+.moreRow svg { flex: none; color: #b2b2b2; }
+.fold[open] .moreRow svg { transform: rotate(180deg); }
 .optional { color: #7f7f7f; font-weight: 400; }
-.consent { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; min-width: 0; padding: 12px; border-radius: 16px; background: var(--tl-inset, #f4f4f4); cursor: pointer; }
-.consent input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: #000; }
-.consent span { display: grid; gap: 4px; min-width: 0; }
-.consent strong { color: #000; font-size: 15px; line-height: 1.4; word-break: keep-all; }
-.consent small { color: #555; font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+/* 동의 — 접힌 채로는 한 줄: [모두 동의](+ 무엇에 동의하는지 옅은 한 줄) · 오른쪽 끝 [보기]. 누르는 것은 그 둘뿐이고 둘 다 누르는 크기(44) 이상.
+   [보기]는 펼침 줄(<summary>)이라 묶음의 오른쪽 위에 얹고(줄 안쪽 오른쪽은 그 자리만큼 비운다), 펼친 내용은 줄 아래에 가로 꽉.
+   동의마다의 체크 줄 · 자세한 글은 [보기] 안(화면 규칙 apply-sheet-simple ④ ⑤ ⑨ ⑩). 체크 상자는 가려 두고 동그라미가 모양을 그린다(앱 공통 동의 목록 components/consent-list 와 같은 꼴) */
+.consents { position: relative; display: grid; gap: 0; min-width: 0; }
+.all, .agree { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.all { box-sizing: border-box; min-height: 48px; padding: 2px 52px 2px 0; }
+.allText { display: grid; min-width: 0; }
+.allText strong { color: #000; font-size: 16px; font-weight: 700; line-height: 22px; word-break: keep-all; }
+.allNames { color: #7f7f7f; font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
+.view { position: absolute; top: 2px; right: 0; box-sizing: border-box; min-width: 44px; height: 44px; padding: 0 0 0 8px; border-radius: 6px; color: #7f7f7f; font-size: 14px; line-height: 44px; text-align: right; }
+.each { display: grid; gap: 0; min-width: 0; margin-top: 4px; padding-top: 4px; border-top: 1px solid #e5e5e5; }
+.consent { min-width: 0; }
+.agree { box-sizing: border-box; min-height: 44px; padding: 4px 0; color: #333; font-size: 15px; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.all input, .agree input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.check { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 24px; height: 24px; border: 1.5px solid #c4c4c4; border-radius: 50%; color: #fff; }
+.check svg { display: block; width: 14px; height: 14px; stroke-width: 3; opacity: 0; }
+.agree .check { width: 20px; height: 20px; margin: 0 2px; }
+.agree .check svg { width: 12px; height: 12px; }
+.all input:checked + .check, .agree input:checked + .check { border-color: #000; background: #000; }
+.all input:checked + .check svg, .agree input:checked + .check svg { opacity: 1; }
+.all input:focus-visible + .check, .agree input:focus-visible + .check { outline: 2px solid var(--app-focus-ring, #000); outline-offset: 2px; }
+.consent > p { display: grid; gap: 2px; margin: 0 0 10px 34px; color: #555; font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+/* 확인 걸음 — [신청하기]를 누른 뒤. 안내 문단(한 문장씩 · 가운데) + [뒤로] · [확인] 반반 줄(사이 8 = 승인 카드 단추 줄 · 연동 카드 .pair 와 같은 값).
+   화면 규칙 apply-sheet-simple ⑫ */
+.confirm { display: grid; gap: 20px; min-width: 0; }
+.notes { display: grid; gap: 4px; min-width: 0; }
+.notes:focus { outline: none; }
+.notes p { margin: 0; color: #333; font-size: 14px; line-height: 1.5; text-align: center; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; }
 /* 시트 아래 여백(talk-sheet: 20 + 안전 영역)까지 덮어야 아래 칸이 단추 밑으로 비치지 않는다 */
 .actions { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); margin-bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); padding: 8px 0 calc(env(safe-area-inset-bottom) + 20px); background: #ffffff; }
 .actions > p { margin: 0 0 8px; }
 /* 어두운 테마 — 밝은 값은 위 그대로, 어두운 값만 덮는다(--ui-* · 규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
-:global(html[data-app-theme="dark"]) :is(.note, .doneLine, .consent small) { color: var(--ui-sub); }
-:global(html[data-app-theme="dark"]) :is(.doneTitle, .state strong, .group h3, .consent strong) { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) .consent { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) :is(.note, .doneLine, .consent > p, .lines span, .change, .optional, .view, .allNames, .notes p) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.doneTitle, .state strong, .lines strong, .moreRow, .allText strong, .agree) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .known { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .each { border-top-color: var(--ui-hair); }
+:global(html[data-app-theme="dark"]) .check { border-color: var(--ui-faint); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) :is(.all input:checked + .check, .agree input:checked + .check) { border-color: var(--ui-ink); background: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .bad { color: var(--ui-danger-text); }
+:global(html[data-app-theme="dark"]) .all[data-apply-lack] .check { border-color: var(--ui-danger-text); }
 :global(html[data-app-theme="dark"]) .actions { background: var(--app-panel); }

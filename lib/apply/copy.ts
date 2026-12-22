@@ -23,7 +23,7 @@ export const applyMail = (kind: ApplyKind, id: string) => ({
 export const APPLY_FAILURE_LINES = {
   bad_request: "신청 내용을 다시 확인해 주세요.",
   fields: "빨간 칸을 확인해 주세요.",
-  consent: "동의 두 개에 모두 표시해 주세요.",
+  consent: "모두 동의해야 신청할 수 있어요.",
   daily_limit: "오늘 낼 수 있는 신청을 다 냈어요. 내일 다시 낼 수 있어요.",
   save_failed: "신청을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
   not_found: "신청을 찾지 못했어요.",

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { LIVE_TOKEN_TTL_SECONDS, runnerKeyMatches, signLiveToken, usableRunnerKey, verifyLiveToken } from "../lib/agent/remote/token";
+import { flipTail } from "./test-tamper";
 
 /*
  * 작업 서버 잠금 규칙 — 입장권은 작업 하나 · 손님 한 명 · 짧은 시간에만 통한다.
@@ -17,7 +18,7 @@ import { LIVE_TOKEN_TTL_SECONDS, runnerKeyMatches, signLiveToken, usableRunnerKe
   const [body, sig] = token.split(".");
   const forged = Buffer.from(JSON.stringify({ runId: "run-1", owner: "owner-b", exp: now + 9999 })).toString("base64url");
   assert.equal(await verifyLiveToken(key, `${forged}.${sig}`, { runId: "run-1" }, now + 10), null, "내용 바꿔치기");
-  assert.equal(await verifyLiveToken(key, `${body}.${sig.slice(0, -2)}AA`, { runId: "run-1" }, now + 10), null, "서명 바뀜");
+  assert.equal(await verifyLiveToken(key, `${body}.${flipTail(sig)}`, { runId: "run-1" }, now + 10), null, "서명 바뀜");
   for (const bad of ["", "a", "a.b.c", `${body}.`, `.${sig}`, "가".repeat(3000)]) assert.equal(await verifyLiveToken(key, bad, { runId: "run-1" }, now + 10), null, `모양: ${bad.slice(0, 8)}`);
   assert.ok(!token.includes(key) && !Buffer.from(body, "base64url").toString().includes(key), "입장권에 열쇠가 없다");
   await assert.rejects(signLiveToken("short", { runId: "r", owner: "o" }, now));

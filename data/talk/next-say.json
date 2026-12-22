@@ -61,6 +61,7 @@
     "contact": { "waits": "field", "why": "연락 방법을 고르기 전(picked · opened 없음)은 고를 것" },
     "outbound": { "waits": "waits", "why": "문자 · 알림톡 · 서명 보내기 승인 · 연결 안내를 기다린다" },
     "apply": { "waits": "waits", "why": "신청서 열기 · 보내기를 기다린다" },
+    "region": { "waits": "waits", "why": "지역을 골라야 찾기가 이어진다 — 지역 칩 아래에 다른 말 칩을 겹치지 않는다" },
     "schedule": { "waits": "waits", "why": "[예약하기]를 눌러야 확정된다" },
     "artifact": { "waits": "free", "why": "만든 결과물 — 열어 보기만" },
     "compare": { "waits": "free", "why": "찾은 결과 표 — 다음 부탁('다른 동네도 찾아줘')이 바로 나오는 자리" },

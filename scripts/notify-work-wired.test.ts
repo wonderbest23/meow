@@ -16,6 +16,7 @@ import { memorySummaries, readConfig, RunnerCore, type RunEventOut } from "./age
 import { createEventPoster } from "./agent-runner/remote/main";
 import { memoryLedger } from "../lib/agent/run/cost-meter";
 import { createScriptedBrain } from "../lib/agent/run/scripted-brain";
+import { flipTail } from "./test-tamper";
 
 /*
  * 작업 알림을 실제로 잇는 길의 규칙 시험(2026-12-04) — 실제 메일 · 실제 DB · 실제 작업 서버 없이(가짜 발송기 · 가짜 DB · 가짜 서버).
@@ -66,7 +67,7 @@ async function main() {
   assert.equal(await openNoticeHandle(SITE_SECRET, handleA, ownerA), USER_A);
   assert.equal(await openNoticeHandle(RUNNER_KEY, handleA, ownerA), null, "작업 서버의 열쇠로는 열리지 않는다");
   assert.equal(await openNoticeHandle(SITE_SECRET, handleA, ownerB), null, "다른 가명과 짝지으면 열리지 않는다");
-  assert.equal(await openNoticeHandle(SITE_SECRET, `${handleA.slice(0, -2)}AA`, ownerA), null, "한 글자라도 바뀌면 열리지 않는다");
+  assert.equal(await openNoticeHandle(SITE_SECRET, flipTail(handleA), ownerA), null, "한 글자라도 바뀌면 열리지 않는다");
   assert.equal(await openNoticeHandle(null, handleA, ownerA), null);
   assert.equal(noticeHandleSecret({}), null);
   assert.equal(noticeHandleSecret({ AUTH_PROJECT_SECRET: SITE_SECRET }), SITE_SECRET);
@@ -90,7 +91,7 @@ async function main() {
     ["남의 봉인", body(runState("run-a1", "done"), { notify: handleB })],
     ["남의 가명", body(runState("run-a1", "done"), { owner: ownerB })],
     ["봉인 없음", body(runState("run-a1", "done"), { notify: undefined })],
-    ["바뀐 봉인", body(runState("run-a1", "done"), { notify: `${handleA.slice(0, -2)}AA` })],
+    ["바뀐 봉인", body(runState("run-a1", "done"), { notify: flipTail(handleA) })],
   ];
   for (const [name, input] of notFound) { const reply = await send("run-a1", input); assert.equal(reply.status, 404, name); assert.deepEqual(reply.body, { error: "not_found" }, name); }
   assert.equal((await send("../etc", body(runState("../etc", "done")))).status, 404, "작업 번호 모양이 틀리면 404");
