@@ -11,6 +11,7 @@ import { connectGate, disconnectMcp, finishConnect, listMcp, openPending, remove
 import { MemoryConnectStore, removeConnectRows } from "../lib/connect/store";
 import { checkAuthUrl, checkMcpServerUrl } from "../lib/connect/url-guard";
 import { MIGRATION_CHECKS } from "../lib/schema-readiness";
+import { flipTail } from "./test-tamper";
 
 /*
  * MCP 연결(PR-A2 — 저장소 밖 설계 13 의 3-5 · 3-9 · 3-10 · 6장 ①②③) — 실제 AI 0 · 실제 서버 0 · 운영 DB 0. 가짜 OAuth · MCP 서버(fetch)로 끝까지.
@@ -250,7 +251,7 @@ await rule("6) state 다름 · 다른 계정 · 10분 지남 · 거절 · 쿠키
   const cases: Array<[string, Parameters<typeof finishConnect>[1], string | null, typeof operator]> = [
     ["state 다름", { code: "code-1", state: "A".repeat(43) }, cookie, operator],
     ["쿠키 없음", { code: "code-1", state }, null, operator],
-    ["쿠키 바꿔치기", { code: "code-1", state }, `${state}.${cookie.split(".")[1].slice(0, -4)}AAAA`, operator],
+    ["쿠키 바꿔치기", { code: "code-1", state }, `${state}.${flipTail(cookie.split(".")[1])}`, operator],
     ["거절", { error: "access_denied", state }, cookie, operator],
   ];
   for (const [name, query, jar, who] of cases) {
