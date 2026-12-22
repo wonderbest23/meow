@@ -30,6 +30,7 @@
       "nextChanged": "{from}부터 창업하면 {main}예요{note}.",
       "nextSpan": "{from}부터 창업하면 시 · 군 · 구마다 비율이 달라질 수 있어요{note}.",
       "nextNote": "그때의 {note}",
+      "nextAlone": "{from}부터 창업하면 {note}",
       "spanNote": "시 · 군 · 구에 따라",
       "condition": "대표가 청년(창업 당시 15세 이상 34세 이하 — 병역 기간은 6년까지 빼고 계산 · 법인이면 그 대표가 최대주주)이거나, 청년이 아니어도 그 해 수입금액(매출)이 1억 400만 원 이하(1년이 안 되는 해는 1년으로 환산)",
       "stateLine": "{place}에서 창업하면: 조건을 채울 때 {main}, 못 채울 때 {rest}.",

@@ -22,10 +22,15 @@ const read = officialReader(process.env.FACTS_WATCH_AGENT || FACTS_AGENT);
 // 못 읽은 줄이 있으면 잠깐 쉬었다가 다시 — 세 번까지(잠깐 끊긴 것과 늘 막힌 것을 가른다). 줄마다 읽힌 판정을 남긴다
 const TRIES = 3, REST_MS = 20_000;
 let checked = await checkFacts(today, read, { ahead });
-for (let attempt = 1; attempt < TRIES && checked.some((entry) => entry.verdict.state === "unread" && !entry.blocked.length); attempt++) {
+// 지금 글을 못 읽은 줄도, 지금 글은 읽혔는데 앞으로 시행될 판만 못 읽은 줄(aheadUnread)도 다시 읽는다 — 둘 다 '확인이 안 된 줄'이다
+for (let attempt = 1; attempt < TRIES && checked.some((entry) => (entry.verdict.state === "unread" || entry.aheadUnread) && !entry.blocked.length); attempt++) {
   await new Promise((done) => setTimeout(done, REST_MS));
   const again = await checkFacts(today, read, { ahead });
-  checked = checked.map((entry, at) => (entry.verdict.state === "unread" && again[at] && again[at].verdict.state !== "unread" ? again[at] : entry));
+  checked = checked.map((entry, at) => {
+    const next = again[at];
+    if (!next || next.verdict.state === "unread") return entry;
+    return entry.verdict.state === "unread" || (entry.aheadUnread && !next.aheadUnread) ? next : entry;
+  });
 }
 
 const lines: string[] = [];
@@ -33,12 +38,12 @@ const lines: string[] = [];
 const counts: Record<DailyKind, number> = { same: 0, changed: 0, unread: 0, arrived: 0, stale: 0, notice: 0 };
 let soonCount = 0;
 const quote = (phrases: readonly string[]) => phrases.map((phrase) => `「${phrase}」`).join(" ");
-for (const { item, urls, verdict, ahead: soon, early, amendedAhead, blocked } of checked) {
+for (const { item, urls, verdict, ahead: soon, early, amendedAhead, aheadUnread, blocked } of checked) {
   const where = urls.map((url) => decodeURIComponent(url)).join(" , ");
-  const kind = dailyKind(item, verdict, early, amendedAhead);
+  const kind = dailyKind(item, verdict, early, amendedAhead, aheadUnread);
   counts[kind]++;
   if (kind === "changed") lines.push(`바뀜  ${item.label}\n      없어진 구절: ${quote(verdict.missing)}\n      ${where}`);
-  else if (kind === "unread") lines.push(`못읽음 ${item.label}${blocked.length ? " — robots.txt 가 막은 주소라 열지 않았어요" : ""}\n      ${where}`);
+  else if (kind === "unread") lines.push(`못읽음 ${item.label}${blocked.length ? " — robots.txt 가 막은 주소라 열지 않았어요" : aheadUnread ? " — 지금 글은 읽었지만 앞으로 시행될 판(공포된 마지막 판)을 못 읽었어요. 공포됐지만 시행 전인 개정을 오늘 확인하지 못했어요" : ""}\n      ${where}`);
   else if (kind === "arrived") lines.push(`나옴  ${item.label} — ${verdict.arrived.length ? `기다리던 구절이 나왔어요: ${quote(verdict.arrived)}` : early.length ? `기다리던 글이 공포됐어요(아직 시행 전): ${quote(early)}` : `기다리는 글의 모양이 바뀌었어요(없어진 구절: ${quote(verdict.missing)})`} — 그 글을 읽고 표의 값을 정해야 해요\n      ${where}`);
   else if (kind === "stale") lines.push(verdict.missing.length
     ? `다시읽기 ${item.label} — 바탕 글의 판이 바뀌었어요(없어진 구절: ${quote(verdict.missing)}) — 본문을 다시 읽어 표와 견주고 이 구절을 새 판으로 고쳐요\n      ${where}`

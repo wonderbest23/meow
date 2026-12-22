@@ -20,6 +20,7 @@ export type { BaseZone, RegionBenefit, Zone } from "./zones";
  *          시도 전체는 범위로 말한다 — 한 값으로 단정하지 않는다.
  *   날짜 — 법은 바뀐다(창업 감면 조문은 2026-12-22 개정 공포 · 2027-01-01 시행). 줄은 판(versions: 창업일 from~through)을 갖고, 오늘 날짜의 판만 보인다.
  *          다음 판에서 값이 달라지면 '그날부터 창업하면 …'을 함께 말한다. 판이 없는 날 · 끝난 줄(through)은 보이지 않는다.
+ *          다음 판에서 아직 정해지지 않은 것(lineNote)은 값이 그대로인 곳의 글에도 그 날짜와 함께 붙는다(nextAlone) — 손님은 창업일을 말하지 않았다.
  *          날짜를 말하지 않는 글(지역 고르기의 꼬리표 · 카드 한 줄)은 그 사이 두 판의 값을 합쳐 범위로 말한다(sheetMain) — 주소를 고르는 사람은 창업일을 아직 정하지 않았다.
  *   숨김 — 공식 글을 다시 읽어 적어 둔 구절이 없어진 줄(held — lib/facts/fresh.ts)은 어디에도 보이지 않는다.
  * 서버 쪽 파일이다(세금 표 34KB · 동 이름 표를 들인다) — 화면은 lib/facts/zones.ts 만 읽는다.
@@ -35,7 +36,7 @@ export type BenefitRow = {
   /** 물은 말과 맞추는 낱말 묶음 — 한 묶음의 낱말이 모두 손님 말에 있으면 맞다(띄어쓰기 무시) */ match: string[][];
   /** 넓은 물음의 묶음(표의 topics 이름) — 그 묶음의 말로 물으면 이 줄이 한 줄로 실린다 */ topics?: string[];
   /** 손님에게 보이는 한 줄. 지역 줄은 {place} · {main} · {note} 자리를 코드가 채운다 */ line: string;
-  /** 다음 판에서 값이 달라질 때 덧붙는 문장({from} · {main} · {note}) */ nextChanged?: string; /** 그 예고 뒤에 붙는, 다음 판의 '확정 전' 말({note} = 다음 판의 lineNote) — 다음 판을 말하는 글에는 그 판에서 아직 정해지지 않은 것도 함께 간다 */ nextNote?: string; /** 속 값은 달라지는데 글로는 같은 범위일 때(시도 전체) 덧붙는 문장({from} · {note}) — 같은 범위를 두 번 말하지 않는다 */ nextSpan?: string; /** 시도 전체일 때 비율 앞에 붙는 말 */ spanNote?: string;
+  /** 다음 판에서 값이 달라질 때 덧붙는 문장({from} · {main} · {note}) */ nextChanged?: string; /** 그 예고 뒤에 붙는, 다음 판의 '확정 전' 말({note} = 다음 판의 lineNote) — 다음 판을 말하는 글에는 그 판에서 아직 정해지지 않은 것도 함께 간다 */ nextNote?: string; /** 값이 그대로라 예고가 없는 곳에서 다음 판의 '확정 전' 말을 날짜와 함께 혼자 말하는 문장({from} · {note}) — 예고가 없어도 다음 판에서 아직 정해지지 않은 것은 말한다 */ nextAlone?: string; /** 속 값은 달라지는데 글로는 같은 범위일 때(시도 전체) 덧붙는 문장({from} · {note}) — 같은 범위를 두 번 말하지 않는다 */ nextSpan?: string; /** 시도 전체일 때 비율 앞에 붙는 말 */ spanNote?: string;
   /** 빼면 더 약속하게 되는 조건 — 가격 답에 붙는 글(line)에는 조건마다 say 의 낱말 하나가 꼭 있고, 자리가 좁은 글(sheet)은 다 말하거나 '조건이 맞으면'이라고만 말한다(규칙 시험 14) */ core?: Array<{ why: string; say: string[]; /** AI 에게 주는 배경 자료에서 같은 조건을 말하는 구절(손님 글과 낱말이 다를 때) */ bg?: string[]; /** 값에 걸린 조건 — below100: 100%가 아닌 비율이 나오는 글에만 붙는다(문장은 below100 칸) */ when?: "below100"; /** 자리가 좁은 글에서 깎이는 몫을 단정하지 않는 말('까지' · '감면율') */ narrow?: string[] }>;
   /** 100%가 아닌 비율이 글에 나올 때 줄 끝에 붙는 문장(최저한세 — 조세특례제한법 제132조). 100%뿐인 글에는 붙지 않는다 */ below100?: string;
   /** 비율이 걸린 조건(배경 자료) · 그 지역의 값 한 줄(배경 자료) */ condition?: string; stateLine?: string;
@@ -106,16 +107,19 @@ function zoneLine(row: BenefitRow, place: Place, today: string): string {
   // 값에 걸린 문장(최저한세) — 이 글에 나온 비율 가운데 100%가 아닌 것이 있을 때만, 맨 끝에
   const close = (text: string, rates: readonly number[]) => (row.below100 && below100(rates) ? `${text} ${row.below100}` : text);
   const next = versionAfter(row, today);
-  // 다음 판에서도 값이 같으면 덧붙이지 않는다(같은 값을 두 번 말하지 않는다 — 두 판의 사실은 배경 자료가 싣는다)
+  // 다음 판에서 아직 정해지지 않은 것(lineNote) — 이 글이 다음 판의 값을 말하든 말하지 않든 함께 간다. 손님은 창업일을 말하지 않았다(다음 판의 날에 창업할 수 있다)
+  const pending = next?.lineNote && next.lineNote !== version.lineNote ? next.lineNote : "";
+  // 다음 판에서도 값이 같으면 값은 덧붙이지 않는다(같은 값을 두 번 말하지 않는다 — 두 판의 사실은 배경 자료가 싣는다).
+  //   다만 그 판에서 아직 정해지지 않은 것이 있으면 날짜와 함께 한 문장으로 말한다(2026-12-22 4차 대조: 서울처럼 값이 그대로인 곳은 예고가 없어, 1월에 창업할 손님에게 청년 기준이 정해진 것처럼 읽혔다)
   const moves = (base: BaseZone) => Boolean(next) && version.values[base].main.join() !== next!.values[base].main.join();
-  if (!next || !row.nextChanged || !bases.some(moves)) return close(first, shown);
+  if (!next || !row.nextChanged || !bases.some(moves)) return close(next && pending && row.nextAlone ? `${first} ${row.nextAlone.replace("{from}", koreanDate(next.from)).replace("{note}", pending)}` : first, shown);
   // 동네마다 갈리는 곳 — 달라지는 쪽만 말한다(긴 동 이름 목록을 두 번 읽히지 않는다)
   const split = zone === "mixed" ? zoneSplit(place) : null;
   const sides = split ? [{ base: split.is, label: `${split.part} 안은` }, { base: otherOf(split.is), label: "그 밖은" }].filter((side) => moves(side.base)) : [];
   const main = split && sides.length === 1 ? `${sides[0]!.label} ${percent(next.values[sides[0]!.base].main, "line")}` : ratesText(row, next, place, "main");
   const note = openNote(next, split && sides.length === 1 ? [sides[0]!.base] : bases);
   // 다음 판을 말하는 글에는 그 판에서 아직 정해지지 않은 것(lineNote)도 함께 간다 — 예고 문장 바로 뒤에, '그때의 …'로(지금 판의 창업에 붙는 말로 읽히지 않게)
-  const ahead = row.nextNote && next.lineNote && next.lineNote !== version.lineNote ? ` ${row.nextNote.replace("{note}", next.lineNote)}` : "";
+  const ahead = row.nextNote && pending ? ` ${row.nextNote.replace("{note}", pending)}` : "";
   // 속 값은 달라지는데 글로는 지금과 같은 범위(시도 전체 '시 · 군 · 구에 따라 50~100%')면 같은 범위를 되풀이하지 않고 '달라질 수 있다'고만 말한다
   if (row.nextSpan && main === ratesText(row, version, place, "main")) return close(`${first} ${row.nextSpan.replace("{from}", koreanDate(next.from)).replace("{note}", note)}${ahead}`, shown);
   const later = split && sides.length === 1 ? next.values[sides[0]!.base].main : bases.flatMap((base) => next.values[base].main);

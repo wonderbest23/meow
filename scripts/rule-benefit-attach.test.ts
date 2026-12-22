@@ -89,6 +89,12 @@ async function main() {
     const legend = next ? (row.sheet?.legendNext ?? "").replace("{from}", B.koreanDate(next.from)) : row.sheet?.legend ?? "";
     return { version, next, both, main, legend };
   };
+  type Valued = { values: Record<(typeof BASES)[number], { main: number[] }> };
+  /** 그 곳에 걸친 구역 가운데 다음 판에서 '조건을 채울 때의 값'이 달라지는 것이 있는가 — 시험이 표에서 따로 판정한다(갈리는 곳은 걸친 구역마다 — 모은 값이 같아도 한 구역이라도 달라지면 달라지는 것) */
+  const movesAt = (version: Valued, next: Valued | undefined, place: { sido: string }, zone: string): boolean => Boolean(next) && (zone === "mixed" || zone === "span" ? BASES.filter((base) => (zone === "mixed" ? base === "crowded" || base === "metro" : base !== "outside" && (base !== "decline" || Boolean(zones.decline[place.sido]?.length)))) : [zone as (typeof BASES)[number]]).some((base) => JSON.stringify(version.values[base].main) !== JSON.stringify(next!.values[base].main));
+  /** 다음 판의 '확정 전' 말을, 값이 그대로라 예고가 없는 곳에서 날짜와 함께 혼자 말하는 문장(nextAlone — 규칙 21). 값 예고(nextChanged · nextSpan)가 아니므로, 예고를 보는 규칙(5 · 18)은 이 문장 하나만 걷어 낸 글에서 본다 */
+  const aloneOf = (row: (typeof rows)[number], next?: { from: string; lineNote?: string }): string => (row.nextAlone && next?.lineNote ? row.nextAlone.replace("{from}", B.koreanDate(next.from)).replace("{note}", next.lineNote) : "");
+  const sansAlone = (row: (typeof rows)[number], next: { from: string; lineNote?: string } | undefined, text: string): string => { const alone = aloneOf(row, next); return alone ? text.split(alone).join("") : text; };
 
   await rule("1 표 — 줄마다 공식 출처 · 확인 날짜 · 조문 · 다시 읽을 주소와 구절, 붙는 서비스는 서비스 표에 있는 것만", () => {
     assert.ok(rows.length > 0, "줄이 하나도 없다");
@@ -236,14 +242,16 @@ async function main() {
         for (const pick of picks) {
           const place = placeOf(pick.said)!, zone = B.zoneOf(place)!;
           const line = B.benefitLine({ service, place: pick.said, today: version.through });
-          const told = next ? line.includes(`${B.koreanDate(next.from)}부터`) : false;
+          // 예고 = 다음 판의 값을 말하는 문장. 값이 그대로인 곳에서 다음 판의 '확정 전' 말을 혼자 말하는 문장(nextAlone — 규칙 21이 본다)은 값 예고가 아니다 — 그 한 문장만 걷어 내고 본다
+          const body = sansAlone(row, next, line);
+          const told = next ? body.includes(`${B.koreanDate(next.from)}부터`) : false;
           const changes = Boolean(next) && JSON.stringify(B.ratesFor(version, zone, place.sido).main) !== JSON.stringify(B.ratesFor(next!, zone, place.sido).main);
           // 갈리는 곳은 걸친 구역마다 본다 — 모은 값이 같아도 한 구역이라도 달라지면 말한다
-          const anyBase = Boolean(next) && (zone === "mixed" || zone === "span" ? BASES.filter((base) => (zone === "mixed" ? base === "crowded" || base === "metro" : base !== "outside" && (base !== "decline" || Boolean(zones.decline[place.sido]?.length)))) : [zone as (typeof BASES)[number]]).some((base) => JSON.stringify(version.values[base].main) !== JSON.stringify(next!.values[base].main));
+          const anyBase = movesAt(version, next, place, zone);
           assert.equal(told, anyBase, `${row.id}/${version.id} ${pick.said}: 다음 판 예고(${told})가 값 달라짐(${anyBase})과 어긋난다 — ${line.slice(0, 120)}`);
           if (changes) assert.ok(told, `${pick.said}: 값이 달라지는데 예고가 없다`);
           if (told) {
-            const after = line.slice(line.indexOf(`${B.koreanDate(next!.from)}부터`));
+            const after = body.slice(body.indexOf(`${B.koreanDate(next!.from)}부터`));
             const sentence = firstSentence(after);
             const split = zone === "mixed" ? B.zoneSplit(place)! : null;
             if (split) {
@@ -869,13 +877,26 @@ async function main() {
     assert.equal(W.dailyKind({ waiting: true }, v("unread"), ["y"]), "unread");
     assert.equal(W.dailyKind({}, v("ok"), ["y"]), "same");
     assert.equal(W.dailyKind({ recheck: true }, v("ok"), ["y"]), "same");
+    // 앞으로 시행될 판(공포된 마지막 판)을 읽으려 했는데 못 읽음 — 공포됐지만 시행 전인 개정 · 먼저 나온 글을 그날 확인하지 못한 것이다. 확인이 안 된 줄을 초록(같음 · 알림)으로 두지 않는다
+    //   (2026-12-22 4차 대조: 지금 글은 읽히고 앞날 판만 못 읽으면 조용히 '같음'이 됐다). 더 급한 판정(구절이 없어짐 · 나옴 · 개정 표시)은 그대로 먼저다
+    for (const item of [{}, { waiting: true }, { recheck: true }]) {
+      assert.equal(W.dailyKind(item, v("ok"), [], [], true), "unread", `앞날 판을 못 읽음 · ${JSON.stringify(item)}`);
+      assert.equal(W.dailyKind(item, v("ok"), [], [], false), "same", `앞날 판을 읽음 · ${JSON.stringify(item)}`);
+    }
+    assert.equal(W.dailyKind({}, v("notice", ["y"]), [], [], true), "unread", "알림뿐인 줄도 앞날 판을 못 읽었으면 못 읽음");
+    assert.equal(W.dailyKind({}, v("changed", [], ["x"]), [], [], true), "changed");
+    assert.equal(W.dailyKind({ waiting: true }, v("notice", ["y"]), [], [], true), "arrived");
+    assert.equal(W.dailyKind({ recheck: true }, v("changed", [], ["x"]), [], [], true), "stale");
+    assert.equal(W.dailyKind({}, v("ok", [], [], ["2027-03-14"]), [], [], true), "stale");
     for (const kind of ["changed", "unread", "arrived", "stale"] as const) assert.equal(W.dailyFails(kind), true, `${kind}: 빨강이 아니다`);
     for (const kind of ["same", "notice"] as const) assert.equal(W.dailyFails(kind), false, `${kind}: 빨강이다`);
     for (const kind of ["same", "unread", "arrived", "stale", "notice"] as const) assert.equal(W.dailyHides(kind), false, `${kind}: 줄을 숨긴다`);
     assert.equal(W.dailyHides("changed"), true, "구절이 없어진 줄을 숨기지 않는다");
     // 날마다 확인 스크립트와 운영 서버가 이 판정을 쓴다(따로 정하지 않는다)
     const script = read("scripts/facts-watch.mts"), fresh = read("lib/facts/fresh.ts");
-    assert.match(script, /const kind = dailyKind\(item, verdict, early, amendedAhead\);/, "날마다 확인이 판정 한 곳을 쓰지 않는다(앞으로 시행될 판의 개정 표시까지 넘긴다)");
+    assert.match(script, /const kind = dailyKind\(item, verdict, early, amendedAhead, aheadUnread\);/, "날마다 확인이 판정 한 곳을 쓰지 않는다(앞으로 시행될 판의 개정 표시 · 그 판을 못 읽었는지까지 넘긴다)");
+    // 못 읽은 줄은 세 번까지 다시 읽는다 — 지금 글을 못 읽은 줄도, 앞날 판만 못 읽은 줄도
+    assert.match(script, /checked\.some\(\(entry\) => \(entry\.verdict\.state === "unread" \|\| entry\.aheadUnread\) && !entry\.blocked\.length\)/, "앞날 판만 못 읽은 줄을 다시 읽지 않는다");
     assert.match(script, /process\.exit\(\(Object\.keys\(counts\) as DailyKind\[\]\)\.some\(\(kind\) => counts\[kind\] > 0 && dailyFails\(kind\)\) \? 1 : 0\);/, "끝값을 판정 한 곳에서 정하지 않는다");
     assert.ok(!/verdict\.state ===/.test(script.slice(script.indexOf("const lines"))), "스크립트가 줄 판정을 따로 정한다");
     assert.match(fresh, /if \(dailyHides\(kind\)\) held\.add\(item\.id\);/, "운영 서버가 숨길 줄을 따로 정한다");
@@ -890,7 +911,8 @@ async function main() {
       if (!next) continue;
       const head = `${B.koreanDate(next.from)}부터`;
       for (const service of row.services ?? []) for (const pick of picks) {
-        const text = B.benefitLine({ service, place: pick.said, today: version.from });
+        // 값 예고만 본다 — 값이 그대로인 곳의 '확정 전' 한 문장(nextAlone)은 예고가 아니다(규칙 21이 본다)
+        const text = sansAlone(row, next, B.benefitLine({ service, place: pick.said, today: version.from }));
         const after = text.indexOf(head);
         if (after < 0) continue;
         told++;
@@ -992,27 +1014,36 @@ async function main() {
   });
 
   await rule("21 아직 정해지지 않은 판 — 그 판이 시행되는 동안에는 값이 한 가지인 곳에서도 손님 글이 '확정 전'이라고 말하고, 배경 자료에도 무엇이 정해지지 않았는지가 있다", () => {
-    let seen = 0, ahead = 0;
+    let seen = 0, ahead = 0, still = 0;
     for (const row of zoned) for (const [at, version] of row.versions!.entries()) {
       const prior = row.versions![at - 1];
       if (!version.pendingShort) { assert.ok(!version.lineNote && !version.pending, `${row.id} ${version.id}: 다 정해진 판인데 '확정 전' 말이 있다`); continue; }
       // 앞 판이 있으면 — 그 판의 날에 이 판을 예고할 때 붙일 틀(nextNote · {note})이 표에 있다. 틀은 '그때의' 같은 말로 다음 판의 것임을 밝힌다
       if (prior) assert.ok(row.nextNote?.includes("{note}") && row.nextNote.replace("{note}", "").trim().length > 1, `${row.id}: 아직 정해지지 않은 다음 판을 예고할 때 붙일 틀(nextNote)이 없다`);
+      // 값이 그대로라 예고가 없는 곳에서는 날짜를 스스로 말하는 틀(nextAlone · {from} · {note})로 붙는다 — 날짜는 표의 판에서만 온다(틀에 해를 적지 않는다)
+      if (prior) assert.ok(row.nextAlone?.includes("{from}") && row.nextAlone.includes("{note}") && row.nextAlone.indexOf("{from}") < row.nextAlone.indexOf("{note}") && !/\d{4}년/.test(row.nextAlone), `${row.id}: 값이 그대로인 곳에서 다음 판의 '확정 전' 말을 날짜와 함께 말할 틀(nextAlone)이 없다`);
       assert.ok(version.lineNote && version.pending, `${row.id} ${version.id}: 아직 정해지지 않은 판인데 손님 글에 붙일 말(lineNote) · 배경 자료의 말(pending)이 없다`);
       assert.ok(!version.lineNote!.includes(version.pendingShort) && !row.line.includes(version.lineNote!), `${row.id} ${version.id}: lineNote 는 줄 틀 · 짧은 말과 다른 문장이어야 한다`);
       for (const service of row.services ?? []) for (const pick of picks) {
         const on = B.benefitFor({ service, place: pick.said, today: version.from }), before = B.benefitFor({ service, place: pick.said, today: day(version.from, -1) });
         if (on?.id === row.id) { assert.ok(on.text.includes(version.lineNote!), `${row.id} ${pick.said} ${version.from}: 아직 정해지지 않은 판인데 '확정 전' 말이 없다 — 「${on.text.slice(0, 80)}…」`); seen++; }
-        // 앞 판의 날 — 다음 판의 '확정 전' 말은 다음 판을 예고하는 글에만, 그 예고 뒤에 '그때의 …'로 한 번 붙는다(지금 판의 창업에 붙는 말로 읽히지 않게). 예고가 없는 글에는 붙지 않는다
-        //   (2026-12-22 3차 대조: '2027년 1월 1일부터 창업하면 …' 예고에 그 판의 청년 기준이 아직 정해지지 않았다는 말이 없었다)
-        if (before?.id === row.id && prior?.lineNote !== version.lineNote) {
-          const head = `${B.koreanDate(version.from)}부터`, told = before.text.includes(head);
-          const noted: string = row.nextNote!.replace("{note}", version.lineNote!);
-          assert.equal(before.text.includes(version.lineNote!), told, `${row.id} ${pick.said}: 앞 판의 날 — 다음 판의 '확정 전' 말은 다음 판을 예고하는 글에만 붙는다(예고 ${told}) — 「…${before.text.slice(-150)}」`);
-          if (told) {
-            assert.ok(before.text.indexOf(noted) > before.text.indexOf(head) && before.text.split(version.lineNote!).length === 2, `${row.id} ${pick.said}: 다음 판의 '확정 전' 말이 예고 뒤에 '${noted.slice(0, 12)}…'로 한 번 붙지 않는다 — 「…${before.text.slice(-170)}」`);
-            ahead++;
+        // 앞 판의 날 — 다음 판의 '확정 전' 말은 모든 곳의 글에 한 번 붙고, 늘 그 판의 날짜 말('2027년 1월 1일부터 …') 뒤에 온다(지금 판의 창업에 붙는 말로 읽히지 않게).
+        //   값이 달라지는 곳 = 예고 문장 뒤에 '그때의 …'(nextNote) · 값이 그대로인 곳 = 날짜를 스스로 말하는 한 문장(nextAlone)
+        //   (2026-12-22 3차 대조: '2027년 1월 1일부터 창업하면 …' 예고에 그 판의 청년 기준이 아직 정해지지 않았다는 말이 없었다
+        //    · 4차 대조: 서울처럼 값이 그대로인 곳은 예고가 없어 그 말도 없었다 — 1월에 창업할 손님에게 아직 정해지지 않은 청년 기준을 정해진 것처럼 말했다)
+        if (before?.id === row.id && prior && prior.lineNote !== version.lineNote) {
+          const head = `${B.koreanDate(version.from)}부터`;
+          const noted: string = row.nextNote!.replace("{note}", version.lineNote!), alone = aloneOf(row, version);
+          const place = placeOf(pick.said)!, moved = movesAt(prior, version, place, B.zoneOf(place)!);
+          // 앞 판의 첫날과 마지막 날 모두 — 다음 판이 표에 있는 동안은 늘
+          for (const text of [before.text, B.benefitFor({ service, place: pick.said, today: prior.from })!.text]) {
+            assert.equal(text.split(version.lineNote!).length, 2, `${row.id} ${pick.said}: 앞 판의 날 — 다음 판의 '확정 전' 말이 한 번 있어야 한다(값 달라짐 ${moved}) — 「…${text.slice(-170)}」`);
+            assert.ok(text.indexOf(head) >= 0 && text.indexOf(head) < text.indexOf(version.lineNote!), `${row.id} ${pick.said}: 다음 판의 '확정 전' 말이 그 판의 날짜 말 뒤에 있지 않다 — 「…${text.slice(-170)}」`);
+            if (moved) assert.ok(text.indexOf(noted) > text.indexOf(head) && !text.includes(alone), `${row.id} ${pick.said}: 값이 달라지는 곳 — 예고 뒤에 '${noted.slice(0, 12)}…'로 붙는다 — 「…${text.slice(-170)}」`);
+            else assert.ok(alone && text.includes(alone) && text.split(head).length === 2 && !text.includes(noted), `${row.id} ${pick.said}: 값이 그대로인 곳 — 날짜를 스스로 말하는 한 문장으로 붙고, 그 날짜 말은 그 문장에만 있다 — 「…${text.slice(-170)}」`);
           }
+          // 혼자 말하는 문장은 값을 말하지 않는다(값 예고가 아니다)
+          if (moved) ahead++; else { assert.deepEqual(percents(alone), [], `${row.id}: 혼자 말하는 '확정 전' 문장에 비율이 있다`); still++; }
         }
       }
       // 배경 자료 — 그 줄의 덩어리에 긴 말(pending)이 그대로 있다
@@ -1021,6 +1052,7 @@ async function main() {
     }
     assert.ok(seen > 0, "아직 정해지지 않은 판의 글을 한 번도 보지 못했다(규칙이 헛돈다)");
     assert.ok(ahead > 0, "다음 판을 예고하는 글의 '확정 전' 말을 한 번도 보지 못했다(규칙이 헛돈다)");
+    assert.ok(still > 0, "값이 그대로인 곳의 '확정 전' 말을 한 번도 보지 못했다(규칙이 헛돈다)");
   });
 
   await rule("22 동 이름으로 갈리는 곳은 지금의 이름으로 가른다 — 조문이 적은 이름이 지금 없으면 어디로 갔는지가 표에 있고, 이름만으로 갈리는 시 · 구는 지금의 모든 동 · 읍 · 면이 안 · 걸침 · 밖 가운데 하나다", () => {
@@ -1178,6 +1210,9 @@ async function main() {
       const checked = item.id === B.PLACE_ZONES_ID ? zones.checked : rows.find((row) => row.id === item.id)!.checked;
       if (!law.includes(item)) { assert.equal(item.watch.amended, undefined, `${item.label}: 조문 주소가 아니거나 판 머리를 보는 줄인데 개정 지문이 있다`); continue; }
       assert.ok(reads(item).every((url) => LAW.test(url)), `${item.label}: 조문 주소와 다른 주소를 한 묶음에 섞었다(개정 표시는 조문 글에만 있다)`);
+      // 개정 지문을 가진 줄은 한 번에 한 주소만 읽는다 — 한 줄이 조문 둘을 읽으면, 하나를 못 읽어도 구절이 다른 글에서 다 채워져 '같음'이 될 수 있다(못 읽은 조문의 개정 표시는 견주지 못한 채). 조문마다 줄을 나눈다 · 못 읽은 글은 그 줄의 '못 읽음'으로 남는다
+      assert.ok(item.watch.urls.length === 1 && (item.watch.previewUrls?.length ?? 0) <= 1, `${item.label}: 개정 지문을 가진 줄이 한 번에 주소 ${item.watch.urls.length}개(미리보기 ${item.watch.previewUrls?.length ?? 0}개)를 읽는다 — 조문마다 줄을 나눈다`);
+      assert.equal(W.verdict([null], item.watch).state, "unread", `${item.label}: 그 한 글을 못 읽었는데 '못 읽음'이 아니다`);
       assert.ok(item.watch.amended === W.NO_AMEND || (/^\d{4}-\d{2}-\d{2}$/.test(item.watch.amended ?? "") && item.watch.amended! <= checked), `${item.label}: 조문 주소(…${decodeURIComponent(item.watch.urls[0]!).slice(-34)})를 지켜보는데 개정 지문(amended — 그 조문의 가장 늦은 개정 표시 날짜, 표시가 없는 조문은 "${W.NO_AMEND}")이 없거나 확인한 날(${checked})보다 늦다`);
     }
     // 읽었다고 적은 조문(sources 의 조문 주소)은 모두 지켜본다 — 근거로 든 조문이 개정돼도 모르는 줄이 없게(2026-12-22 3차 대조: 지방세법 시행령 제44조는 근거로만 적혀 있었다)
@@ -1193,14 +1228,14 @@ async function main() {
     // 실행 — 표가 아는 표시까지만 있는 글은 같음. 한 조문에 새 표시가 생기면 그 조문을 읽는 줄만 '다시 읽기'(빨강)이고 어느 줄도 숨기지 않는다
     const dotted = (iso: string) => iso.split("-").map(Number).join(".");
     const marked = () => { const pages = officialPages(today) as Map<string, string | null>; for (const [url, iso] of known) pages.set(url, `${pages.get(url) ?? ""}<p>&lt;개정 2001.1.1, ${dotted(iso)}&gt;</p>`); return pages; };
-    for (const entry of await F.checkFacts(today, fakeReader(marked()).read)) { assert.deepEqual(entry.verdict.amended, [], `${entry.item.label}: 표가 아는 표시뿐인데 새 개정으로 센다`); assert.equal(W.dailyKind(entry.item, entry.verdict, entry.early, entry.amendedAhead), "same", entry.item.label); }
+    for (const entry of await F.checkFacts(today, fakeReader(marked()).read)) { assert.deepEqual(entry.verdict.amended, [], `${entry.item.label}: 표가 아는 표시뿐인데 새 개정으로 센다`); assert.equal(W.dailyKind(entry.item, entry.verdict, entry.early, entry.amendedAhead, entry.aheadUnread), "same", entry.item.label); assert.equal(entry.aheadUnread, false, `${entry.item.label}: 앞날 판을 읽지 않는 실행인데 못 읽었다고 한다`); }
     const target = [...known.keys()][0]!;
     const amendedNow = marked();
     amendedNow.set(target, `${amendedNow.get(target)}<p>④ 새로 생긴 항. &lt;신설 2026.12.23&gt;</p>`);
     const after = await F.checkFacts(today, fakeReader(amendedNow).read);
     let reds = 0;
     for (const entry of after) {
-      const readsTarget = entry.urls.includes(target), daily = W.dailyKind(entry.item, entry.verdict, entry.early, entry.amendedAhead);
+      const readsTarget = entry.urls.includes(target), daily = W.dailyKind(entry.item, entry.verdict, entry.early, entry.amendedAhead, entry.aheadUnread);
       assert.equal(entry.verdict.state, "ok", `${entry.item.label}: 구절은 그대로다`);
       assert.deepEqual(entry.verdict.amended, readsTarget ? ["2026-12-23"] : [], `${entry.item.label}: 새 개정 표시`);
       assert.equal(daily, readsTarget ? "stale" : "same", `${entry.item.label}: 날마다 확인의 판정`);
@@ -1220,11 +1255,31 @@ async function main() {
       const readsTarget = entry.urls.includes(target);
       assert.deepEqual(entry.verdict.amended, [], `${entry.item.label}: 지금 글에는 새 표시가 없다`);
       assert.deepEqual(entry.amendedAhead, readsTarget ? ["2026-12-23"] : [], `${entry.item.label}: 앞으로 시행될 판의 새 개정 표시`);
-      if (readsTarget) { soon++; assert.equal(W.dailyKind(entry.item, entry.verdict, entry.early, entry.amendedAhead), "stale", `${entry.item.label}: 공포된 개정이 빨강이 아니다`); }
+      assert.equal(entry.aheadUnread, false, `${entry.item.label}: 앞날 판을 읽었는데 못 읽었다고 한다`);
+      if (readsTarget) { soon++; assert.equal(W.dailyKind(entry.item, entry.verdict, entry.early, entry.amendedAhead, entry.aheadUnread), "stale", `${entry.item.label}: 공포된 개정이 빨강이 아니다`); }
     }
     assert.ok(soon > 0, "앞날 판을 읽는 줄이 없다");
     assert.equal(F.heldFrom(early).size, 0);
     for (const entry of await F.checkFacts(today, fakeReader(promulgated).read)) assert.deepEqual(entry.amendedAhead, [], "운영 서버는 앞날 판을 읽지 않는다");
+    // 앞날 판을 못 읽음 — 지금 글은 읽혔는데 공포된 마지막 판만 못 읽으면, 그 줄은 '못 읽음'(빨강 · 숨기지 않는다). 앞날 판이 따로 없는 줄(조문 주소가 아님 · 날짜 고정 · 미리보기로 읽는 판)은 그대로 '같음'
+    //   (2026-12-22 4차 대조: 이때 조용히 '같음'이 돼, 공포됐지만 시행 전인 개정을 그날 놓쳤다)
+    const blind = await F.checkFacts(today, fakeReader(marked()).read, { ahead });
+    let unread = 0;
+    for (const entry of blind) {
+      const hasAhead = entry.urls === entry.item.watch.urls && entry.urls.some((url) => W.aheadUrl(url, ahead));
+      const daily = W.dailyKind(entry.item, entry.verdict, entry.early, entry.amendedAhead, entry.aheadUnread);
+      assert.equal(entry.verdict.state, "ok", `${entry.item.label}: 지금 글은 읽혔다`);
+      assert.equal(entry.aheadUnread, hasAhead, `${entry.item.label}: 앞날 판을 못 읽은 것(${hasAhead})을 알리지 않는다`);
+      assert.equal(daily, hasAhead ? "unread" : "same", `${entry.item.label}: 앞날 판을 못 읽은 줄의 판정`);
+      if (hasAhead) { unread++; assert.equal(W.dailyFails(daily), true); assert.equal(W.dailyHides(daily), false); }
+    }
+    assert.ok(unread > 10, `앞날 판을 읽는 줄이 ${unread}줄뿐이다(규칙이 헛돈다)`);
+    assert.equal(F.heldFrom(blind).size, 0, "앞날 판을 못 읽었다고 줄을 숨겼다");
+    // 날짜를 고정한 조문 주소(efYd=…)는 혼자 두지 않는다 — 고정한 글은 앞날 판을 따로 읽지 않으니, 같은 조문을 지금 주소로 지켜보는 줄(개정 지문이 있는)이 표에 있어야 그 조문의 개정을 안다
+    const pinned = items.flatMap((item) => reads(item).filter((url) => LAW.test(url) && /[?&]efYd=\d+/.test(url)).map((url) => ({ item, url })));
+    assert.ok(pinned.length > 0, "날짜를 고정한 조문 주소가 하나도 없다(규칙이 헛돈다)");
+    const current = new Set(law.filter((item) => item.watch.amended !== undefined).flatMap((item) => item.watch.urls.filter((url) => !/[?&]efYd=\d+/.test(url)).map(bare)));
+    for (const { item, url } of pinned) assert.ok(current.has(bare(url)), `${item.label}: 날짜를 고정한 조문 주소(…${decodeURIComponent(url).slice(-40)})뿐이다 — 같은 조문을 지금 주소로 지켜보는 줄이 없어 개정을 알 길이 없다`);
   });
 
   console.log(failed ? `\n${failed}개 규칙이 깨졌어요` : "\n모든 규칙 통과");

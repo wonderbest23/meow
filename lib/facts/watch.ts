@@ -65,16 +65,17 @@ export function verdict(pages: ReadonlyArray<string | null>, watch: Watch): Verd
  *   notice 알림만 · same 같음.  기다리는 글(waiting) · 바탕 글의 판(recheck)은 줄을 숨기지 않는다 — 그래서 빨강으로라도 알려야 한다(노랑은 아무도 보지 않는다).
  *   early  앞으로 시행될 판에 먼저 나온 기다리던 구절(공포는 됐고 시행 전이라 지금 글에는 없다) — 기다리는 글이면 그날 '나옴'이다(시행일 전에 표를 고칠 수 있게 · 규칙 시험 20)
  *   amendedAhead 앞으로 시행될 판에 먼저 보인 새 개정 표시(공포는 됐고 시행 전) — 그날 '다시 읽기'다(규칙 시험 24)
+ *   aheadUnread  앞으로 시행될 판을 읽으려 했는데 못 읽었다(지금 글은 읽혔다) — 공포됐지만 시행 전인 개정 · 먼저 나온 글을 그날 확인하지 못한 것이라 '못 읽음'이다(규칙 시험 17 · 24)
  */
 export type DailyKind = "same" | "changed" | "unread" | "arrived" | "stale" | "notice";
-export function dailyKind(item: { waiting?: boolean; recheck?: boolean }, result: Verdict, early: readonly string[] = [], amendedAhead: readonly string[] = []): DailyKind {
+export function dailyKind(item: { waiting?: boolean; recheck?: boolean }, result: Verdict, early: readonly string[] = [], amendedAhead: readonly string[] = [], aheadUnread = false): DailyKind {
   if (result.state === "unread") return "unread";
   const amended = result.amended.length > 0 || amendedAhead.length > 0;
-  if (item.recheck) return result.state === "changed" || amended ? "stale" : "same";
-  if (item.waiting) return result.state === "changed" || result.arrived.length > 0 || early.length > 0 ? "arrived" : amended ? "stale" : "same";
-  if (result.state === "changed") return "changed";
-  if (amended) return "stale";
-  return result.state === "notice" ? "notice" : "same";
+  const kind: DailyKind = item.recheck ? (result.state === "changed" || amended ? "stale" : "same")
+    : item.waiting ? (result.state === "changed" || result.arrived.length > 0 || early.length > 0 ? "arrived" : amended ? "stale" : "same")
+    : result.state === "changed" ? "changed" : amended ? "stale" : result.state === "notice" ? "notice" : "same";
+  // 앞으로 시행될 판을 읽으려 했는데 못 읽었다 — 확인이 안 된 줄을 초록(같음 · 알림)으로 두지 않는다. 더 급한 판정(바뀜 · 나옴 · 다시 읽기)은 그대로 먼저다
+  return aheadUnread && !dailyFails(kind) ? "unread" : kind;
 }
 /** 날마다 확인을 빨강(끝값 1)으로 끝내는 판정 — 같음 · 알림만 초록 */
 export const dailyFails = (kind: DailyKind) => kind !== "same" && kind !== "notice";
