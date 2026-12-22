@@ -1201,6 +1201,9 @@ function headApart(text: string, strict: boolean, start: number, end: number, ga
   if (!/[\s,/]/.test(gap)) return !BANK_CODE_BEFORE.test(before);
   return ORDER_LABEL_BEFORE.test(before) || (gap.includes(",") && !BANK_CODE_BEFORE.test(before) && !accountSpot(text, start, end));
 }
+const blankOnly = (sep: string) => /^[\p{Zs}\t]+$/u.test(sep);
+/** 날짜 · 시각으로 시작하는가 — 12/24 · 12.24 · 14:30 · 2026.12.24 · 2026-12-24(뒤에 숫자가 더 붙으면 번호) */
+const WHEN_AT = /^(?:(?:0?[1-9]|1[0-2])[/.](?:0?[1-9]|[12]\d|3[01])|(?:[01]?\d|2[0-4]):[0-5]\d|20\d\d[-./](?:0?[1-9]|1[0-2])[-./](?:0?[1-9]|[12]\d|3[01]))(?![-./]?\d)/;
 /** 덩어리 앞 숫자가 영문 · 밑줄에 붙었는가(kim88-010-… · abc1-1588-…) — 그 숫자는 아이디 · 주문 번호의 끝이다 */
 const gluedBefore = (view: string, start: number) => /(?:[A-Za-z]|(?<![가-힣])_)[-.#]?$/.test(view.slice(Math.max(0, start - 3), start));
 /** 한 줄 안에서 이 무리부터 이어지는 사슬(네 무리까지) — 다음 줄 첫머리가 그것만으로 값인지 보려고 읽는다 */
@@ -1255,6 +1258,8 @@ function numberClusters(view: string, text = view, strict = false): Cluster[] {
       // 빈칸 · 줄바꿈 · 쉼표 · 빗금 뒤에서 새로 시작해 다 읽히는 전화번호는, 줄을 넘겼거나 앞 덩어리가 이미 다 적은 전화번호이거나, 앞 토막이 다른 값일 때(headApart) 제 덩어리다(주문번호 1234 5678 010 5512 8843).
       //   아니면 앞 토막과 한 덩어리다(계좌 301 010 5512 8843). 지금 덩어리가 0 으로 시작한 번호를 읽는 중이면 그 번호의 무리다(010 0123 4567)
       const gap = view.slice(cluster.end, sepEnd);
+      // 주문 이름표 바로 뒤의 번호에 이어진 날짜 · 시각(예약번호 1234 12/24 14:30)은 다른 값이다 — 여덟 자리로 이어 읽지 않는다(대조 9차)
+      if (!strict && blankOnly(gap) && WHEN_AT.test(view.slice(next.start, next.start + 12)) && ORDER_LABEL_BEFORE.test(text.slice(Math.max(0, cluster.start - 24), cluster.start))) break;
       // 글자에 붙은 첫 숫자는 아이디 · 주문 번호의 끝일 수 있다 — 번호에 섞이기 전에 나눈다(가리기만. 계좌 자리는 통째로):
       //   ① 뒤에서 0 으로 시작하는 전화번호가 다 읽히면(yuna02 010 5512 8843 · A-20261224-3 010-…) ② 붙은 숫자가 0 으로 시작하는데 번호 머리가 아니면(yuna0610 110 247 …) 새 번호다
       if (letterLed && !strict && (((headGroup(next.digits) || /^(?:00)?82$/.test(next.digits)) && phoneStartsAt(view, next))
