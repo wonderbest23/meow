@@ -1,4 +1,4 @@
-.ring { position: relative; isolation: isolate; display: block; width: min(580px, 100%); padding: 2px; border: 0; border-radius: 36px; background: #1a2740; cursor: pointer; overflow: hidden; box-shadow: 0 4px 22px #3182f626; transition: transform .3s, box-shadow .3s; }
+.ring { position: relative; isolation: isolate; display: block; width: min(580px, 100%); padding: 2px; border: 0; border-radius: 36px; background: #1a2740; cursor: pointer; overflow: hidden; box-shadow: 0 4px 22px #3182f626; transition: transform .3s, box-shadow .3s, scale var(--press-out) var(--press-ease); }
 .ring::before { content: ""; position: absolute; z-index: -1; width: 160%; aspect-ratio: 1; top: 50%; left: 50%; background: conic-gradient(from 0deg, #1e3a6b, #3182f6, #67bcea, #6f6bd6, #1e3a6b, #3182f6, #1e3a6b); animation: ringOrbit 5s linear infinite; }
 .ring .inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 8px; min-height: 62px; border-radius: 34px; background: #0f1013; color: #e6e7eb; font-size: 16px; font-weight: 600; letter-spacing: 0; }
 .ring .send { grid-column: 2; grid-row: 1; display: grid; place-items: center; min-width: 64px; padding: 0 18px; height: 42px; border-radius: 24px; background: var(--home-btn-bg, #ededee); color: var(--home-btn-fg, #0a0a0b); font-size: 14px; font-weight: 650; white-space: nowrap; transition: background .2s; }
@@ -6,7 +6,7 @@
 .ring .send svg { display: block !important; width: 18px; height: 18px; color: currentColor; }
 .spinner { animation: sending 1s linear infinite; }
 .ring:disabled { cursor: progress; }
-.ring:hover { transform: translateY(-3px); box-shadow: 0 10px 34px #3182f640; }.ring:active { transform: scale(.985); }.ring:focus-visible { outline: 3px solid #3182f6; outline-offset: 5px; }
+.ring:hover { transform: translateY(-3px); box-shadow: 0 10px 34px #3182f640; }.ring:active { scale: var(--press-scale); }.ring:focus-visible { outline: 3px solid #3182f6; outline-offset: 5px; }
 @keyframes ringOrbit { from { transform: translate(-50%,-50%) rotate(0); } to { transform: translate(-50%,-50%) rotate(360deg); } }
 @keyframes sending { to { transform: rotate(360deg); } }
 @media(max-width:600px) { .ring .inner { min-height: 56px; padding: 6px; font-size: 14px; }.ring .send { height: 40px; padding: 0 14px; font-size: 13px; } }

@@ -13,6 +13,8 @@ import { TALK_MESSAGES } from "./protocol";
  *   next     다음 행동 — auto: 화면이 같은 말 번호로 저절로 다시 보낸다(말풍선 '전송 안 됨') · continue: 답 아래 [이어서 해 줘] 칩
  *            · resend · wait · later · tomorrow · login · invite · usage · shorter · attach · consent · reopen: 손님이 할 일(띠에 한 줄 · 쓴 말은 입력창으로)
  *            · other: 같은 부탁을 다시 해도 같다(칩 없음 — 다른 부탁을)
+ *   link     띠 글 끝에 붙는 안쪽 링크(손님이 할 일이 한 화면에 있을 때) — 동의 안 함 → 내 설정의 AI 동의 화면. 주소는 내 설정 표(lib/prefs/settings-menu.ts MY_SUB_SCREENS.aiConsent)와 같다
+ *            (이 파일은 아무것도 더 가져오지 않으려고 글로 적고, 규칙 시험 scripts/rule-press-feel.test.ts 8 이 같은지 본다). 하루 한도의 [사용량 보기]는 서버가 실어 준다(lib/talk/daily-limit.ts)
  *   server   서버가 보낸 한 줄을 쓸 수 있나(같은 종류인데 때 · 크기가 들어간 문장 — 하루 한도 '○시에 다시', 첨부 '5MB까지'). 그래도 손님 말 검사(customerLine)를 지나야 한다
  * 표에 없는 코드 · 코드 없는 실패는 빠짐없이 기본 줄로 떨어진다(코드 없는 실패는 상태 번호로: 응답 없음 · 408 · 5xx = 저절로 다시, 429 = 붐빔, 그 밖 = unknown).
  * 서버(엔진 · 대화 길)는 이 표로 문장을 만들고, 화면(app/plan/talk/Talk.tsx)은 받은 코드를 이 표로 다시 읽는다 — 서버 글을 그대로 믿지 않는다.
@@ -24,7 +26,10 @@ export type TalkFailKind =
   | "offline" | "server_down" | "closed" | "login" | "consent" | "consent_declined" | "invite" | "crowded" | "busy" | "daily_limit" | "plan_cap"
   | "bad_request" | "attach" | "attach_closed" | "in_progress" | "report_not_ready" | "forbidden"
   | "ai_failed" | "ai_busy" | "ai_timeout" | "ai_refused" | "ai_cut" | "unknown";
-export type TalkFailRow = { codes: readonly string[]; line: string; next: TalkFailNext; server?: true };
+export type TalkFailLink = { href: string; label: string };
+export type TalkFailRow = { codes: readonly string[]; line: string; next: TalkFailNext; server?: true; link?: TalkFailLink };
+/** 동의 안 함 띠의 링크 — 띠 글이 말하는 '내 설정'의 그 화면(스위치를 켜면 동의 창이 열린다 · components/ai-consent/AiConsentSetting.tsx) */
+const AI_CONSENT_LINK: TalkFailLink = Object.freeze({ href: "/plan/my/ai-consent", label: "동의하기" });
 export type TalkFailure = { kind: TalkFailKind; line: string; next: TalkFailNext };
 
 export const TALK_FAIL_TABLE: Readonly<Record<TalkFailKind, TalkFailRow>> = {
@@ -34,8 +39,8 @@ export const TALK_FAIL_TABLE: Readonly<Record<TalkFailKind, TalkFailRow>> = {
   server_down: { codes: [], line: TALK_MESSAGES.unsent, next: "auto" },
   closed: { codes: ["TALK_CLOSED", "TALK_NOT_OPEN", "TALK_NOT_READY"], line: TALK_MESSAGES.closed, next: "later" },
   login: { codes: ["ACCOUNT_LOGIN_REQUIRED"], line: TALK_MESSAGES.login, next: "login" },
-  consent: { codes: [AI_CONSENT_REQUIRED_CODE], line: AI_CONSENT_MESSAGES.required, next: "consent" },
-  consent_declined: { codes: [AI_CONSENT_DECLINED_CODE], line: AI_CONSENT_MESSAGES.declined, next: "consent" },
+  consent: { codes: [AI_CONSENT_REQUIRED_CODE], line: AI_CONSENT_MESSAGES.required, next: "consent", link: AI_CONSENT_LINK },
+  consent_declined: { codes: [AI_CONSENT_DECLINED_CODE], line: AI_CONSENT_MESSAGES.declined, next: "consent", link: AI_CONSENT_LINK },
   invite: { codes: ["ENTRY_INVITE_REQUIRED"], line: ENTRY_MESSAGES.invite, next: "invite" },
   crowded: { codes: ["ENTRY_CROWDED"], line: ENTRY_MESSAGES.crowded, next: "later" },
   busy: { codes: ["RATE_LIMITED"], line: TALK_MESSAGES.busy, next: "resend" },
@@ -91,6 +96,13 @@ export function talkFailure(input: { code?: unknown; status?: number; message?: 
   const row = TALK_FAIL_TABLE[kind];
   const line = row.server && customerLine(input.message) ? input.message.trim() : row.line;
   return { kind, line, next: row.next };
+}
+
+/** 띠 글 → 그 띠에 붙는 링크(표의 link) — 띠에 남는 것은 글뿐이라(다시 열었을 때 포함) 글로 찾는다. 링크 없는 줄 · 표에 없는 글은 null */
+export function talkFailBandLink(line: string): TalkFailLink | null {
+  const plain = line.trim();
+  if (!plain) return null;
+  return TALK_FAIL_KINDS.map((kind) => TALK_FAIL_TABLE[kind]).find((row) => row.link && row.line === plain)?.link ?? null;
 }
 
 /** 서버가 만드는 줄 — 코드 하나로(엔진 · 대화 길의 error 사건) */
