@@ -1202,7 +1202,7 @@ function headApart(text: string, strict: boolean, start: number, end: number, ga
   return ORDER_LABEL_BEFORE.test(before) || (gap.includes(",") && !BANK_CODE_BEFORE.test(before) && !accountSpot(text, start, end));
 }
 /** 덩어리 앞 숫자가 영문 · 밑줄에 붙었는가(kim88-010-… · abc1-1588-…) — 그 숫자는 아이디 · 주문 번호의 끝이다 */
-const gluedBefore = (view: string, start: number) => /[A-Za-z_][-.#]?$/.test(view.slice(Math.max(0, start - 2), start));
+const gluedBefore = (view: string, start: number) => /(?:[A-Za-z]|(?<![가-힣])_)[-.#]?$/.test(view.slice(Math.max(0, start - 3), start));
 /** 한 줄 안에서 이 무리부터 이어지는 사슬(네 무리까지) — 다음 줄 첫머리가 그것만으로 값인지 보려고 읽는다 */
 function lineChain(view: string, first: NumberGroup): Cluster {
   const chain: Cluster = { start: first.start, end: first.end, groups: [first], seps: [] };
@@ -1225,7 +1225,8 @@ function numberClusters(view: string, text = view, strict = false): Cluster[] {
     //   다 읽은 전화번호는 열두 자리까지라 그보다 길면 이은 숫자를 더 들고 있지 않는다
     let total = first.digits.length, joined = first.digits, allSingle = first.digits.length === 1, completeAt = -1;
     // 지금까지가 '한 줄에 한 무리'뿐인가 · 무리가 모두 네 자리인가 — 줄을 넘어 이을지 볼 때 쓴다
-    const letterLed = /[\p{L}_][-.#]?$/u.test(view.slice(Math.max(0, cluster.start - 2), cluster.start)) && !BANK_CODE_BEFORE.test(text.slice(Math.max(0, cluster.start - 24), cluster.start));
+    // 한글 뒤에서는 0 으로 시작하는 수(달빛0610)일 때만 아이디의 끝으로 본다 — 부산1002-02-… · 카뱅-3333-02-… 는 계좌다(대조 8차)
+    const letterLed = (gluedBefore(view, cluster.start) || (/^0/.test(first.digits) && /\p{L}[-.#_]?$/u.test(view.slice(Math.max(0, cluster.start - 2), cluster.start)))) && !BANK_CODE_BEFORE.test(text.slice(Math.max(0, cluster.start - 24), cluster.start));
     let plainLines = true, allFour = first.digits.length === 4;
     for (;;) {
       const complete = total <= 12 && COMPLETE_PHONE.test(joined);
@@ -1417,7 +1418,7 @@ function cardShaped({ groups, seps }: Cluster): boolean {
  *   계좌 번호는 열한 자리부터다 — KB2026122401(열 자리) · KB12345678(여덟 자리)은 주문 번호 꼴이다.
  *   돌려주는 값은 같이 가릴 앞글자 길이(은행 글자 · 영문 앞글자)이고, 계좌 꼴이 아니면 -1
  */
-const BANK_CODE_BEFORE = /(?<![A-Za-z])(?:KB|NH|IBK|SC|KEB|KDB|DGB|BNK|MG|SH|JB)[ \t]?[-:：]?[ \t]?$/iu;
+const BANK_CODE_BEFORE = /(?<![A-Za-z])(?:KB|NH|IBK|SC|KEB|KDB|DGB|BNK|MG|SH|JB)[ \t]?[-_.:：]?[ \t]?$/iu;
 const ACCOUNT_WORD_BEFORE = /(?:계좌|예금주|account)\s?(?:번호)?\s?(?:은|는|:|：)?\s?((?:[A-Za-z]{1,4}-?)?)$/iu;
 function accountLead(cluster: Cluster, text: string): number {
   // 은행 글자 · 계좌 말에 바로 이어진 사슬(빈칸 앞까지)만 센다 — KB12345678 110-123-456789 의 KB12345678 은 여덟 자리 주문 번호다
@@ -2161,7 +2162,8 @@ const ACCOUNT_LABEL = /(?:은행|계좌|뱅크|예금주|입금|송금|이체|ba
 const BANK_NAME = /(?:국민|신한|우리|하나|농협|기업|산업|카카오뱅크|카뱅|토스뱅크|케이뱅크|새마을금고|새마을|우체국|SC제일|씨티|수협|신협|IBK|NH|KB)[:：]?$/i;
 /** 번호가 계좌로 쓰인 자리인가 — 바로 앞의 계좌 말 · 은행 이름(계좌는 … · 국민 …) 또는 번호 바로 뒤의 '계좌로 · 입금'(우리 02-123-4567 계좌로) */
 function accountSpot(clean: string, start: number, end: number): boolean {
-  const before = clean.slice(Math.max(0, start - 14), start);
+  // 계좌 말과 번호 사이의 줄표 · 밑줄(계좌-1002-… · 카뱅_3333-…)은 건너뛴다
+  const before = clean.slice(Math.max(0, start - 14), start).replace(/[-_.]\s?$/, "");
   return ACCOUNT_LABEL.test(before) || BANK_NAME.test(before.replace(/\s+/g, "")) || /^\s?(?:번\s?)?(?:으로|로)?\s?(?:계좌|입금|송금|이체)/.test(clean.slice(end, end + 10));
 }
 /** 검색어 비교 모양 — 빈칸 · 따옴표 · 점을 뺀 작은 글자 */
