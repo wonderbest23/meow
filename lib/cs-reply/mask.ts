@@ -1252,7 +1252,8 @@ function numberClusters(view: string, text = view, strict = false): Cluster[] {
       if (overLine) {
         const nextMulti = /^[-.]\d/.test(view.slice(next.end, next.end + 2));
         const wrapped = nextMulti || (cluster.groups.length > 1 && !plainLines);
-        cardLine = !wrapped && plainLines && allFour && next.digits.length === 4;
+        // 다음 줄도 네 자리 하나뿐이어야 한다 — 다음 줄이 여러 무리(방 1203⏎1588 8843)면 그 줄은 제 번호다(대조 10차 뒤)
+        cardLine = !wrapped && plainLines && allFour && next.digits.length === 4 && lineChain(view, next).groups.length === 1;
         if (!wrapped && !cardLine) break;
       }
       // 빈칸 · 줄바꿈 · 쉼표 · 빗금 뒤에서 새로 시작해 다 읽히는 전화번호는, 줄을 넘겼거나 앞 덩어리가 이미 다 적은 전화번호이거나, 앞 토막이 다른 값일 때(headApart) 제 덩어리다(주문번호 1234 5678 010 5512 8843).
@@ -1262,6 +1263,8 @@ function numberClusters(view: string, text = view, strict = false): Cluster[] {
       if (!strict && blankOnly(gap) && WHEN_AT.test(view.slice(next.start, next.start + 12)) && ORDER_LABEL_BEFORE.test(text.slice(Math.max(0, cluster.start - 24), cluster.start))) break;
       // 글자에 붙은 첫 숫자는 아이디 · 주문 번호의 끝일 수 있다 — 번호에 섞이기 전에 나눈다(가리기만. 계좌 자리는 통째로):
       //   ① 뒤에서 0 으로 시작하는 전화번호가 다 읽히면(yuna02 010 5512 8843 · A-20261224-3 010-…) ② 붙은 숫자가 0 으로 시작하는데 번호 머리가 아니면(yuna0610 110 247 …) 새 번호다
+      //   ③ 은행 글자로 된 아이디(KB02 010 …)도, 붙은 수가 0 으로 시작하는 두세네 자리뿐이고 뒤가 번호 머리면 계좌가 아니다
+      if (!strict && cluster.groups.length === 1 && /^0\d{1,3}$/.test(first.digits) && gluedBefore(view, cluster.start) && /[\s,/]/.test(gap) && headGroup(next.digits) && phoneStartsAt(view, next)) break;
       if (letterLed && !strict && (((headGroup(next.digits) || /^(?:00)?82$/.test(next.digits)) && phoneStartsAt(view, next))
         || (cluster.groups.length === 1 && /^0\d{3}$/.test(first.digits) && !/^050\d$/.test(first.digits) && /[\s,/]/.test(gap)))
         && !accountSpot(text, cluster.start, cluster.end)) break;
@@ -1487,8 +1490,8 @@ function contactClusters(c: Claims): ReadonlyArray<Cluster & { lead: number }> {
 }
 /** 지금 글의 번호 덩어리 — 글이 그대로면 다시 읽지 않는다 */
 function clustersOf(c: Claims): ReadonlyArray<Cluster> { return c.memo("clusters", () => numberClusters(c.view, c.text, c.strict)); }
-/** 번호 바로 뒤에 빈칸 · 줄표 · 점으로 이어진 서너 자리 한 토막 — 그 뒤로 숫자가 더 이어지면(2026-12-24 · 110-123⏎456789) 다른 값 · 다른 번호의 머리라 아니다 */
-const LOOSE_TAIL = /^[\p{Zs}\t\n]{0,2}[-.]?[\p{Zs}\t\n]{0,2}(?<!\d)\d{3,4}(?![\p{Zs}\t\n]?[-./:]?[\p{Zs}\t\n]?\d)/u;
+/** 번호 바로 뒤에 빈칸 · 줄표 · 점으로 이어진 세 자리에서 여섯 자리까지 한 토막 — 그 뒤로 숫자가 더 이어지면(2026-12-24 · 110-123⏎456789) 다른 값 · 다른 번호의 머리라 아니다 */
+const LOOSE_TAIL = /^[\p{Zs}\t\n]{0,2}[-.]?[\p{Zs}\t\n]{0,2}(?<!\d)\d{3,6}(?![-./:]?\d|[\p{Zs}\t\n]\d{3}(?!\d{0,2}\s?(?:호|층|개|명|원)))/u;
 function claimContacts(c: Claims) {
   const contacts = contactClusters(c);
   for (const [at, cluster] of contacts.entries()) {
@@ -1497,9 +1500,11 @@ function claimContacts(c: Claims) {
     //   계좌 자리(은행 이름 · 계좌 말 바로 뒤)에서 전화번호 꼴로 읽힌 번호(기업은행 025-696126-98 | 195)도 끝이 확실하지 않아 같다
     if (!c.strict && (/[\p{L}_][-.#]?$/u.test(c.shadow.slice(Math.max(0, cluster.start - 2), cluster.start)) || accountSpot(c.shadow, cluster.start, cluster.end))) {
       const rest = LOOSE_TAIL.exec(c.view.slice(cluster.end, cluster.end + 24));
-      // 뒤 토막이 제 번호의 머리면(Kim010-5512-8843-1 010⏎1234⏎5678) 그 번호가 스스로 가려진다
-      const own = rest !== null && (contacts[at + 1]?.start ?? Infinity) < cluster.end + rest[0].length;
-      if (rest && !own && !COUNTER_AFTER.test(c.view.slice(cluster.end + rest[0].length, cluster.end + rest[0].length + 16)) && c.claim(cluster.start - cluster.lead, cluster.end + rest[0].length, "number", extra)) continue;
+      // 뒤 토막이 금액(15000)이거나 제 번호의 머리면(Kim010-5512-8843-1 010⏎1234⏎5678) 그 번호가 스스로 가려진다
+      const own = rest !== null && AMOUNT_PIECE.test(rest[0].replace(/\D/g, "")) || rest !== null && (contacts[at + 1]?.start ?? Infinity) < cluster.end + rest[0].length;
+      // 단위가 붙은 수(2000원 · 100개)는 값이다 — '번'은 번호에 붙는 말이라 단위로 보지 않는다(8843번이에요)
+      const after = rest ? c.view.slice(cluster.end + rest[0].length, cluster.end + rest[0].length + 16) : "";
+      if (rest && !own && (!COUNTER_AFTER.test(after) || /^\s?번/.test(after)) && c.claim(cluster.start - cluster.lead, cluster.end + rest[0].length, "number", extra)) continue;
     }
     // 가리기에서는 계좌의 은행 글자 · 영문 앞글자도 번호와 같이 가린다(KB1234… → [번호]). 초안 검사는 숫자 자리만 번호다
     if (!c.strict && cluster.lead > 0 && c.claim(cluster.start - cluster.lead, cluster.end, "number", extra)) continue;
@@ -2164,12 +2169,14 @@ type ContactKind = "mail" | "link" | "id" | "search" | "number" | "local";
 type ContactToken = { kind: ContactKind; hit: string; key: string; alt: string[]; digits?: string; groups?: NumberGroup[]; seps?: string[]; source?: string; role?: "phone" | "account"; host?: string; path?: string; platform?: string; term?: string };
 const ACCOUNT_LABEL = /(?:은행|계좌|뱅크|예금주|입금|송금|이체|bank|account)\s?(?:번호|주소)?\s?(?:은|는|:|：)?\s?$/i;
 /** 은행 이름만으로 계좌라고 보는 말(번호 바로 앞) — 도시 이름이기도 한 은행(부산 · 제주 · 대구 · 광주 · 경남 · 전북)은 '은행 · 계좌'가 같이 있어야(부산 051-… 은 가게 전화) */
-const BANK_NAME = /(?:국민|신한|우리|하나|농협|기업|산업|카카오뱅크|카뱅|토스뱅크|케이뱅크|새마을금고|새마을|우체국|SC제일|씨티|수협|신협|IBK|NH|KB)[:：]?$/i;
+const BANK_NAME = /(?:국민|신한|우리|하나|농협|기업|산업|카카오뱅크|카뱅|토스뱅크|케이뱅크|새마을금고|새마을|우체국|SC제일|씨티|수협|신협)[:：]?$/i;
+/** 영문 은행 글자 — 앞에 다른 영문이 붙으면 아이디 · 낱말의 끝이다(jinh02 의 nh). 빈칸을 없애지 않은 글에서 본다(Roy NH 02-… 의 NH 는 은행) */
+const BANK_LETTERS = /(?<![A-Za-z])(?:IBK|NH|KB)\s?[:：]?\s*$/i;
 /** 번호가 계좌로 쓰인 자리인가 — 바로 앞의 계좌 말 · 은행 이름(계좌는 … · 국민 …) 또는 번호 바로 뒤의 '계좌로 · 입금'(우리 02-123-4567 계좌로) */
 function accountSpot(clean: string, start: number, end: number): boolean {
   // 계좌 말과 번호 사이의 줄표 · 밑줄(계좌-1002-… · 카뱅_3333-…)은 건너뛴다
   const before = clean.slice(Math.max(0, start - 14), start).replace(/[-_.]\s?$/, "");
-  return ACCOUNT_LABEL.test(before) || BANK_NAME.test(before.replace(/\s+/g, "")) || /^\s?(?:번\s?)?(?:으로|로)?\s?(?:계좌|입금|송금|이체)/.test(clean.slice(end, end + 10));
+  return ACCOUNT_LABEL.test(before) || BANK_NAME.test(before.replace(/\s+/g, "")) || BANK_LETTERS.test(before) || /^\s?(?:번\s?)?(?:으로|로)?\s?(?:계좌|입금|송금|이체)/.test(clean.slice(end, end + 10));
 }
 /** 검색어 비교 모양 — 빈칸 · 따옴표 · 점을 뺀 작은 글자 */
 /** 완성형 한글만 든 말은 정리 · 줄임이 그대로다(정리 · NFKC · 소문자 모두 바꾸지 않는다) — 긴 낱말을 여러 번 견줄 때 정리를 건너뛴다(대조 11차 4) */
