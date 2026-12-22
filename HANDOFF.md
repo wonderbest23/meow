@@ -823,3 +823,24 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 1. 핵심 길: 대화 → 사무실 고르기 → 앱 안 신청 → 업체에 문자 전달 → 계약서 서명 링크 / 사업자등록 서류 → 세무사에게 서류 묶음 + 상담 신청. 지금 코드는 사무실 찾기 · 비교(`lib/agent/offices.ts`, 제휴 아님)와 서류 묶음까지만 있다.
 2. 서명 링크 PR 병합(꺼 둔 채) → 새 표 운영 적용(한 줄 알림) → 처리방침 서명 정보 줄(사장님 OK) → 켜기.
 3. 공공데이터포털 열쇠(15081808): 사장님 로그인 뒤 활용신청 → `DATA_GO_KR_SERVICE_KEY` + `BUSINESS_CHECK_ENABLED=1`.
+
+## 24. 혜택 표 — 세금 감면 · 공제 · 수수료를 손님 길에 붙이는 틀 (2026-12-22)
+
+사장님 2026-12-22: "사업자를 어디에 내야에 따라 정부정책 … 소득세 무료 이런 거 … 디테일하게 우리가 알려줘야 … 최신화된 정보를 매번 업데이트해서", "모든 사업에 … 세금감면, 정책이나 도움이 되는 게 있으면 다 자동으로 붙여주거나 알려주거나 선택할 수 있게 … 사업을 유리하게 열어주는 게 우리 플랫폼의 정체성".
+
+**표는 한 곳** — `data/facts/benefits.json`(줄 9개) · 수도권 구역은 `data/facts/place-zones.json`. 값은 사람이 공식 글(법령정보센터 조문 · 국세청 · 금융위 · 행안부)을 직접 읽고 적은 것만. 코드는 고르고 판정할 뿐 새 숫자를 짓지 않는다(12장과 같은 틀).
+
+| 붙는 곳 | 무엇이 | 코드 |
+| --- | --- | --- |
+| 가격 답 끝(자동) | 그 서비스의 혜택 한 단락 — 사무실: 그 주소의 창업 감면율, 세무사: 기장세액공제, 법인 설립: 등록면허세 3배, 상표: 관납료, 카드 단말기: 우대수수료, 통신판매: 신고 면제 | `lib/facts/benefits.ts` `benefitFor` → `lib/providers/tools.ts` `showPriceRows` |
+| 지역 고르기 카드(고름) | 사업장 주소를 고르는 서비스(`services.json` 의 `address: true`)만 — 카드 한 줄 · 시트 설명 · 줄마다 감면율 꼬리표 | `regionBenefit` → `components/talk-region-card.tsx`(화면은 `lib/facts/zones.ts` 만 읽는다) |
+| 대화 배경 자료(물으면) | 물은 말과 맞는 줄은 자세히(3줄까지), '세금 아끼는 방법'처럼 넓게 물으면 묶음(`topics`)의 줄을 모두 한 줄씩 | `benefitState` → `app/api/talk/route.ts` |
+
+- **날짜** — 줄은 판(`versions`: 창업일 from~through)을 갖고 오늘의 판만 보인다. 창업 감면 조문(조특법 제6조)은 2026-12-22 개정 공포 · 2027-01-01 시행이라 판이 둘이다. 2027 판의 과밀억제권역 밖 값은 새 시행령(지방우대권역)이 나와야 하나로 정해진다 — 그때까지 '75% 또는 100%'로 말한다. **시행령이 나오면 `versions[1].values` 를 고치고 `waiting` 을 지운다**(날마다 확인이 '알림'으로 알려 준다).
+- **다시 읽기** — 줄마다 `watch`(주소 + 그 글에 있어야 하는 구절). 판정 코드는 하나(`lib/facts/watch.ts` · `fresh.ts`)이고 두 곳에서 돈다.
+  - 날마다: `.github/workflows/facts-watch.yml`(06:17 KST · 읽기만 · 비밀값 없음). 빨강 = 구절이 없어졌거나(법이 바뀜) 세 번 읽어도 못 읽은 줄. 손으로: `node --import tsx scripts/facts-watch.mts`.
+  - 운영 서버: 대화 차례 머리에서 6시간에 한 번(응답은 기다리지 않는다). 구절이 없어진 줄은 **숨긴다**(가격 답 · 꼬리표 · 배경 자료 어디에도). 못 읽은 줄은 숨기지 않는다. 끄기: `FACTS_REFRESH=0`. 상태: `https://oneulstart.com/api/health/facts`(`unread` 가 `total` 과 같으면 운영 서버에서는 공식 글을 못 읽는 것 — 그때는 날마다 확인만 그물이다).
+- **빨강이 뜨면** — ① 요약에서 '없어진 구절'과 주소를 본다 ② 그 조문을 다시 읽는다(법령정보센터 조문 한 개: `https://www.law.go.kr/LSW/lsLinkProc.do?lsClsCd=L&lsNm=<법 이름>&joNo=<6자리>&mode=11` · 날짜 고정 `&efYd=YYYYMMDD`) ③ 표의 값 · 줄 · `must` 구절 · `checked` 를 고친다 ④ `node --require ./scripts/ledger-test-runtime.cjs --import tsx scripts/rule-benefit-attach.test.ts` ⑤ PR(손님이 읽는 세금 글이라 다른 모델이 공식 글과 대조).
+- **줄을 더할 때** — 공식 글에서 구절을 그대로 베껴 `must` 에 넣는다(기억으로 적지 않는다 — 2026-12-22 첫 실행에서 기억으로 적은 구절 하나가 조문에 없었다). 출처는 `OFFICIAL_BENEFIT_HOSTS` 의 사이트만. 손님 줄은 조건과 함께 한두 문장.
+- 아직 없는 줄: 간판(옥외광고물) · 정책자금 이자 지원 · 고용 지원금. 인천 2026-07 행정구역 개편은 지역 나무 · 동 이름 표에 반영 전이다.
+- 규칙 시험: `scripts/rule-benefit-attach.test.ts`(13개 규칙 · 네트워크 0) · 화면: `scripts/ui-rules.d/region-pick.mjs` ⑥.

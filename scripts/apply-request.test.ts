@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import Module, { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import { APPLY_DAILY_DEFAULT, applyDaily, applyRequestEnabled } from "../lib/app
 import { APPLY_BANNED_WORDS, APPLY_FAILURE_LINES, APPLY_SAY, APPLY_SMS_TEXT, APPLY_TITLE, applyMail } from "../lib/apply/copy";
 import { applyHistory, cleanApplyCard } from "../lib/apply/card";
 import { APPLY_NEXT, APPLY_STATES, checkApply, cleanPhone, isCardId, privateValue } from "../lib/apply/domain";
-import { APPLY_BASIS_TOTAL, APPLY_CONSENTS, APPLY_FIELDS, APPLY_KINDS, APPLY_OFFICES, chatFieldsFor, fieldsFor, OFFICE_UNDECIDED, requiredFor, type ApplyKind } from "../lib/apply/fields";
+import { APPLY_BASIS_TOTAL, APPLY_CONSENT_VERSION, APPLY_CONSENTS, APPLY_FIELDS, APPLY_KINDS, APPLY_OFFICES, chatFieldsFor, fieldsFor, findField, OFFICE_UNDECIDED, requiredFor, sheetGroups, summaryLines, type ApplyField, type ApplyKind } from "../lib/apply/fields";
 import { adminMemoApply, adminMoveApply, mineApply, submitApply, type ApplyDeps } from "../lib/apply/service";
 import { memoryApplyStore } from "../lib/apply/store";
 import { APPLY_TOOL } from "../lib/apply/tool";
@@ -21,8 +22,8 @@ import { FEATURE_SWITCHES } from "../ops/feature-switches";
 /*
  * 신청(사무실 계약 신청 · 세무사 상담 신청 — lib/apply) — 저장소는 메모리, 알림은 가짜, 실제 AI · 문자 0.
  *   1) 칸 표 한 곳: 화면 · 관리자 화면 · 검증 · 대화 도구가 lib/apply/fields.ts 에서 읽는다 · 칸마다 다섯 언어 글 · 근거 수는 조사 업체 수 안
- *   2) 필수 칸 검증: 표의 필수 칸이 빠지면 그 칸만 '필수'로 막힌다 · 고르는 칸은 표의 값만 · 시작일은 오늘~1년
- *   3) 동의: 개인정보 수집 · 이용 / 업체 · 세무사 제공 — 하나라도 없으면 저장도 알림도 없다
+ *   2) 필수 칸 검증: 필수는 두 갈래 모두 이름 · 휴대폰뿐(기대 바꿈 2026-12-22 — 신청은 접수라 나머지는 통화에서 묻는다) · 그 둘과 동의 둘이면 통과 · 넣은 선택 칸은 그대로 검사(고르는 칸은 표의 값만 · 시작일은 오늘~1년)
+ *   3) 동의: 개인정보 수집 · 이용 / 업체 · 세무사 제공 — 하나라도 없으면 저장도 알림도 없다 · 시트의 '모두 동의'는 두 체크를 한꺼번에 누르는 길일 뿐(제 상태 없음 · 하나씩 따로 체크 · 해제) · 동의 글은 버전과 함께만 바뀐다
  *   4) 금지 칸 · 낱말: 주민등록번호 · 홈택스 / 인증서 비밀번호 · 계좌 · 카드 · 신분증 칸이 없다 · 그런 값은 어느 칸에서도 거절 · 소개 대가 · 할인 · 광고 말이 글 어디에도 없다(세무사법 제2조의2)
  *   5) 꺼짐 = 변화 없음: 도구 목록 · 지침 · 라우트(404) · 관리자 화면 · 상태 점검이 지금과 같다
  *   6) 기록 · 문자 · 메일에 이름 · 전화 · 이메일 없음 — 알림은 (종류, 번호)만 · 운영자 문자는 같은 보내기 길에서 고정 문구
@@ -30,6 +31,8 @@ import { FEATURE_SWITCHES } from "../ops/feature-switches";
  *  10) 상태 옮기기는 운영자만: 손님 길에는 상태를 바꾸는 길이 없다 · 관리자 길은 관리자 세션 먼저 · 표의 다음 상태로만 · 본 상태일 때만
  *  11) 카드 · 기록: 카드에 이름 · 전화가 끼지 않는다 · AI 에게 다시 가는 줄에 값이 없다 · 도구는 손님이 말하지 않은 글 값을 버린다
  *  12) 공유 파일: 탈퇴 때 지움 · 스위치 표 on(처리방침 줄과 함께) · 새 표는 마이그레이션 파일만(RLS · 서비스 열쇠 · 유일 제약)
+ *  13) 신청서 시트는 세 묶음(2026-12-22 사장님: 신청서가 복잡하고 어려워 보인다 — 칸 12개 · 2.3 화면): 대화에서 채운 칸 = 요약 상자 하나([바꾸기]) · 필수 칸 = 늘 보이는 입력칸 ·
+ *      나머지 = 접힌 '더 적어 두기 · 선택'. 묶음은 표(sheetGroups)에서, 화면은 그 셋을 그대로 그린다. 눌러서 재는 쪽은 화면 규칙 scripts/ui-rules.d/apply-sheet-simple.mjs
  */
 const ROOT = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -45,6 +48,14 @@ const OFFICE_VALUES = { name: NAME, phone: PHONE, bizType: "personal", industry:
 const TAX_VALUES = { name: NAME, phone: PHONE, bizType: "planned", industry: "카페", region: "부산 해운대구", want: "bookkeeping", sales: "unknown", staff: "none" };
 const VALUES: Record<ApplyKind, Record<string, string>> = { office: OFFICE_VALUES, tax: TAX_VALUES };
 const BOTH = { privacy: true, provide: true };
+/** 화면 소스 — 주석을 뺀 글 */
+const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+/**
+ * 동의 글 잠금 — 동의 글(다섯 언어의 apply.consent.* · apply.to.*)의 지문을 동의 글 버전(APPLY_CONSENT_VERSION)마다 적어 둔다.
+ * 동의 글을 한 글자라도 바꾸면 버전을 올리고 여기에 새 줄을 더한다(옛 줄은 그대로 — 그 버전으로 동의한 신청 줄이 남아 있다). 화면만 고치는 PR 은 이 표를 건드리지 않는다.
+ */
+const CONSENT_TEXT_LOCK: Record<string, string> = { "2026-12-09": "ab87b2586ac6e497bd91fdf4db6cc0b5b8494216416cc1ca7b3a7138df42ec52" };
+const consentTextPrint = () => createHash("sha256").update(Object.entries(CATALOGS).flatMap(([locale, catalog]) => Object.entries(catalog as Record<string, string>).filter(([key]) => /^apply\.(consent|to)\./.test(key)).map(([key, value]) => `${locale}\t${key}\t${value}`)).sort().join("\n")).digest("hex");
 
 function world(options: { daily?: number; clock?: { now: Date } } = {}) {
   const store = memoryApplyStore();
@@ -85,12 +96,26 @@ async function main() {
     for (const id of ["name", "phone", "email"]) assert.ok(!props.includes(id), `도구는 ${id} 를 받지 않는다`);
   });
 
-  await rule("2) 필수 칸 검증 — 빠진 필수 칸만 막히고, 고르는 칸은 표의 값만, 시작일은 오늘~1년", () => {
+  await rule("2) 필수 칸 검증 — 필수는 이름 · 휴대폰뿐(기대 바꿈 2026-12-22) · 그 둘과 동의 둘이면 통과 · 넣은 선택 칸은 그대로 검사(표의 값만 · 시작일 오늘~1년)", async () => {
+    // 기대 바꿈 2026-12-22 — 사장님: 신청서가 복잡하고 과정이 어려워 보인다. 이 신청은 계약이 아니라 접수(오늘창업이 먼저 받아 영업일 2일 안에 연락)라 이름 · 휴대폰만 꼭 받고, 나머지는 통화에서 묻는다(그전: 사무실 9칸 · 세무사 8칸이 필수)
+    const MUST = ["name", "phone"], LEAST = { name: NAME, phone: PHONE }, SAVED = { name: NAME, phone: PHONE.replace(/-/g, "") };
     for (const kind of APPLY_KINDS) {
+      assert.deepEqual(requiredFor(kind), MUST, `${kind}: 필수는 이름 · 휴대폰뿐`);
+      for (const field of fieldsFor(kind)) assert.deepEqual([...field.required], MUST.includes(field.id) ? [...APPLY_KINDS] : [], `${field.id}: 표의 필수 갈래`);
       const empty = checkApply(kind, {}, BOTH, NOW);
       assert.ok(!empty.ok && empty.code === "fields");
       assert.deepEqual(Object.keys((empty as { fields: Record<string, string> }).fields).sort(), [...requiredFor(kind)].sort(), `${kind}: 필수 칸 = 표`);
       assert.ok(Object.values((empty as { fields: Record<string, string> }).fields).every((why) => why === "required"));
+      // 이름 · 휴대폰과 동의 둘만으로 통과한다 — 남는 값도 그 둘뿐
+      const least = checkApply(kind, LEAST, BOTH, NOW);
+      assert.ok(least.ok, `${kind}: 이름 · 휴대폰 + 동의 둘이면 통과`);
+      assert.deepEqual(least.ok && least.values, SAVED);
+      // 둘 가운데 하나가 빠지면 그 칸만 막힌다(다른 칸이 다 차 있어도)
+      for (const id of MUST) for (const base of [LEAST, VALUES[kind]]) {
+        const out = checkApply(kind, { ...base, [id]: " " }, BOTH, NOW);
+        assert.ok(!out.ok && out.code === "fields", `${kind}: ${id} 없이는 안 된다`);
+        assert.deepEqual((out as { fields: Record<string, string> }).fields, { [id]: "required" });
+      }
       const full = checkApply(kind, VALUES[kind], BOTH, NOW);
       assert.ok(full.ok, `${kind}: 다 채우면 통과`);
       // 표에 없는 칸은 버린다
@@ -98,22 +123,31 @@ async function main() {
       assert.ok(extra.ok && !("rrn" in extra.values) && !("password" in extra.values));
       // 다른 갈래 칸도 버린다
       assert.ok(full.ok && Object.keys(full.values).every((id) => fieldsFor(kind).some((field) => field.id === id)));
+      // 서버 길도 같다 — 이름 · 휴대폰만으로 한 건 저장(값은 그 둘) · 알림 한 번
+      const { deps, store, notified } = world();
+      const saved = await submitApply(deps, OWNER, { card: `card-least-${kind}`, kind, values: LEAST, consents: BOTH });
+      assert.ok(saved.ok && !saved.duplicate, `${kind}: 서버도 이름 · 휴대폰만으로 받는다`);
+      assert.deepEqual((await store.byCard(OWNER, `card-least-${kind}`))!.values, SAVED);
+      assert.equal(notified.length, 1);
     }
+    // 선택 칸은 비워도 되지만, 넣었으면 그대로 검사한다 — 고르는 칸은 표의 값만 · 시작일은 오늘~1년 · 이메일 꼴
     const bad = checkApply("tax", { ...TAX_VALUES, want: "anything" }, BOTH, NOW);
     assert.ok(!bad.ok && bad.code === "fields" && bad.fields.want === "option");
-    for (const date of ["2026-12-08", "2028-01-01", "2026-13-01", "2026-02-30", "내일"]) {
-      const out = checkApply("office", { ...OFFICE_VALUES, startDate: date }, BOTH, NOW);
+    for (const date of ["2026-12-08", "2028-01-01", "2026-13-01", "2026-02-30", "내일"]) for (const base of [OFFICE_VALUES, LEAST]) {
+      const out = checkApply("office", { ...base, startDate: date }, BOTH, NOW);
       assert.ok(!out.ok && out.code === "fields" && out.fields.startDate === "date", `시작일 ${date} 거절`);
     }
     assert.ok(checkApply("office", { ...OFFICE_VALUES, startDate: "2026-12-09" }, BOTH, NOW).ok, "오늘 시작은 된다");
-    const mail = checkApply("office", { ...OFFICE_VALUES, email: "not-mail" }, BOTH, NOW);
-    assert.ok(!mail.ok && mail.code === "fields" && mail.fields.email === "email");
+    for (const base of [OFFICE_VALUES, LEAST]) {
+      const mail = checkApply("office", { ...base, email: "not-mail" }, BOTH, NOW);
+      assert.ok(!mail.ok && mail.code === "fields" && mail.fields.email === "email");
+    }
     assert.ok(!checkApply("other", OFFICE_VALUES, BOTH, NOW).ok);
     // 세무사 갈래의 모를 수 있는 칸에는 '모름'
     for (const id of ["taxType", "sales", "staff", "situation"]) assert.ok(fieldsFor("tax").find((field) => field.id === id)?.options?.includes("unknown"), `${id}: 모름`);
   });
 
-  await rule("3) 동의 둘 다 없으면 저장 · 알림 없음", async () => {
+  await rule("3) 동의 둘 다 없으면 저장 · 알림 없음 — '모두 동의'는 두 체크를 한꺼번에 누르는 길일 뿐 · 동의 글은 버전과 함께만 바뀐다", async () => {
     for (const consents of [{}, { privacy: true }, { provide: true }, { privacy: "yes", provide: true }]) {
       const { deps, store, notified } = world();
       const out = await submitApply(deps, OWNER, { card: "card-consent-1", kind: "office", values: OFFICE_VALUES, consents });
@@ -121,9 +155,38 @@ async function main() {
       assert.equal(await store.countSince(OWNER, "2000-01-01T00:00:00Z"), 0);
       assert.equal(notified.length, 0);
     }
-    const sheet = read("app/plan/talk/TalkApply.tsx");
-    assert.equal((sheet.match(/type="checkbox"/g) ?? []).length, 1, "동의 체크 상자는 표(APPLY_CONSENTS)를 돌며 하나씩 — 따로 체크");
-    assert.match(sheet, /APPLY_CONSENTS\.map/);
+    // 필수가 이름 · 휴대폰으로 줄어도 동의는 여전히 둘을 따로 — 하나만이면 빠진 것을 알려 주고 저장하지 않는다. '모두'라는 값은 서버가 모른다
+    for (const kind of APPLY_KINDS) for (const [consents, missing] of [[{ privacy: true }, ["provide"]], [{ provide: true }, ["privacy"]], [{}, ["privacy", "provide"]], [{ all: true }, ["privacy", "provide"]]] as const) {
+      const out = checkApply(kind, { name: NAME, phone: PHONE }, consents, NOW);
+      assert.ok(!out.ok && out.code === "consent", `${kind} ${JSON.stringify(consents)}`);
+      assert.deepEqual((out as { missing: string[] }).missing, missing);
+      const { deps, store } = world();
+      const saved = await submitApply(deps, OWNER, { card: "card-consent-2", kind, values: { name: NAME, phone: PHONE }, consents });
+      assert.ok(!saved.ok && saved.error === "consent");
+      assert.equal(await store.countSince(OWNER, "2000-01-01T00:00:00Z"), 0);
+    }
+    assert.deepEqual([...APPLY_CONSENTS], ["privacy", "provide"]);
+    // 동의 글 · 버전 — 글을 바꾸면 버전을 올리고 잠금 표에 새 줄(이 PR 처럼 화면만 고칠 때는 지문이 그대로다)
+    assert.equal(CONSENT_TEXT_LOCK[APPLY_CONSENT_VERSION], consentTextPrint(), `동의 글(apply.consent.* · apply.to.*)이 버전 ${APPLY_CONSENT_VERSION} 의 글과 달라요 — 글을 바꿨으면 버전을 올리고 잠금 표에 더한다`);
+    assert.equal(APPLY_CONSENT_VERSION, "2026-12-09");
+    /*
+     * 화면 — 체크 상자는 둘:
+     *   ㉠ 표(APPLY_CONSENTS)를 돌며 동의마다 하나 — 제 값(agree[name])만 바꾼다(따로 체크 · 따로 해제)
+     *   ㉡ '모두 동의' 하나 — 제 상태가 없다: 체크 모양은 '표의 동의가 모두 체크됨'에서 나오고, 누르면 표의 동의를 모두 같은 값으로 둔다
+     * 서버로 가는 것은 동의마다의 값(agree) 그대로다. (기대 바꿈 2026-12-22: 체크 상자 1 → 2 — '모두 동의' 한 줄을 더했다. 동의마다 따로 체크하는 상자는 그대로)
+     */
+    const sheet = code("app/plan/talk/TalkApply.tsx");
+    assert.equal((sheet.match(/type="checkbox"/g) ?? []).length, 2, "체크 상자는 동의마다 하나(표를 돌며) + '모두 동의' 하나");
+    assert.match(sheet, /APPLY_CONSENTS\.map\(\(name\) => [\s\S]{0,300}?<input type="checkbox" checked=\{agree\[name\]\} onChange=\{\(event\) => \{ setAgree\(\(current\) => \(\{ \.\.\.current, \[name\]: event\.target\.checked \}\)\);[^}]*\}\} data-apply-consent=\{name\} \/>/, "동의마다 체크 상자 — 제 값만 바꾼다");
+    assert.match(sheet, /const all = APPLY_CONSENTS\.every\(\(name\) => agree\[name\]\);/, "'모두 동의' 모양 = 표의 동의가 모두 체크됨");
+    assert.match(sheet, /<input type="checkbox" checked=\{all\} onChange=\{\(event\) => agreeAll\(event\.target\.checked\)\} data-apply-consent-all="" \/>/, "'모두 동의' 체크 상자");
+    assert.match(sheet, /const agreeAll = \(on: boolean\) => \{ setAgree\(Object\.fromEntries\(APPLY_CONSENTS\.map\(\(name\) => \[name, on\]\)\) as Record<ApplyConsent, boolean>\);/, "'모두 동의'는 표의 동의를 모두 같은 값으로");
+    assert.equal((sheet.match(/setAgree\(/g) ?? []).length, 2, "동의 값을 바꾸는 곳은 둘뿐(동의마다 · 모두)");
+    assert.equal((sheet.match(/useState<Record<ApplyConsent, boolean>>/g) ?? []).length, 1, "동의 상태는 하나(동의마다의 값) — '모두'의 상태는 따로 없다");
+    assert.match(sheet, /consents: agree \}\)/, "서버로는 동의마다의 값 그대로");
+    // 동의마다 자세한 글([보기]로 펼침)은 그 동의 줄에 — 글은 그대로(개인정보 · 사무실 제공 · 세무사 제공)
+    assert.match(sheet, /data-apply-consent-detail=\{name\}>\{tr\(name === "privacy" \? "apply\.consent\.privacyDetail" : card\.apply === "tax" \? "apply\.consent\.provideTax" : "apply\.consent\.provideOffice"\)\}/);
+    assert.match(sheet, /name === "provide" \? tr\("apply\.consent\.provide", \{ to: tr\(`apply\.to\.\$\{card\.apply\}`\) \}\) : tr\(`apply\.consent\.\$\{name\}`\)/, "동의 줄의 글도 그대로");
   });
 
   await rule("4) 금지 칸 · 금지 값 · 금지 낱말(세무사법 제2조의2 · 광고 말)", () => {
@@ -378,6 +441,76 @@ async function main() {
     assert.match(read("scripts/reliability-tests.mts"), /suites\.push\("apply-request"\)/);
     // 관리자 화면 · 손님 시트는 i18n(화면 파일에 한국어를 늘리지 않는다)
     for (const path of ["app/plan/talk/TalkApply.tsx", "app/admin/apply/AdminApply.tsx", "app/admin/apply/page.tsx", "app/api/apply/route.ts", "app/api/admin/apply/route.ts"]) assert.doesNotMatch(read(path).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""), /["'`>][^"'`<]*[가-힣]/, `${path}: 한국어 직접 글 없음`);
+  });
+
+  await rule("13) 신청서 시트는 세 묶음 — 대화에서 채운 칸 = 요약 상자 · 필수 칸 = 늘 보이는 입력칸 · 나머지 = 접힌 '더 적어 두기' · 묶음은 표에서, 화면은 그대로 그린다", () => {
+    const ids = (group: readonly ApplyField[]) => group.map((field) => field.id);
+    for (const kind of APPLY_KINDS) {
+      const all = fieldsFor(kind), chat = chatFieldsFor(kind);
+      // 채운 것이 없으면 요약 상자가 없고, 늘 보이는 칸은 필수 칸(이름 · 휴대폰)뿐 — 나머지는 모두 접힌 묶음
+      const none = sheetGroups(kind, {});
+      assert.deepEqual(ids(none.known), []);
+      assert.deepEqual(ids(none.must), ["name", "phone"], `${kind}: 늘 보이는 입력칸`);
+      assert.deepEqual(ids(none.more), ids(all.filter((field) => !field.required.includes(kind))));
+      // 무엇을 채워 와도 — 세 묶음이 표의 칸을 빠짐없이 · 겹침 없이 · 표 순서대로 나누고, 늘 보이는 칸은 그대로다
+      for (const filled of [chat.slice(0, 1), chat.slice(1, 4), chat.filter((_, index) => index % 2 === 0), chat]) {
+        const prefill = Object.fromEntries(filled.map((field) => [field.id, field.options?.[0] ?? "값"]));
+        const groups = sheetGroups(kind, prefill);
+        assert.deepEqual(ids(groups.known), ids(filled), `${kind}: 채운 대화 칸 = 요약 상자(표 순서)`);
+        assert.deepEqual(ids(groups.must), ["name", "phone"]);
+        assert.deepEqual([...ids(groups.known), ...ids(groups.must), ...ids(groups.more)].sort(), ids(all).sort(), `${kind}: 세 묶음 = 표의 칸 전부`);
+        for (const group of [groups.known, groups.must, groups.more]) assert.deepEqual(ids(group), ids(all.filter((field) => group.includes(field))), "묶음 안은 표 순서");
+      }
+      // 대화 칸이 아닌 값(이름 · 휴대폰 · 이메일)과 빈 값은 실려 와도 요약 상자로 가지 않는다
+      assert.deepEqual(ids(sheetGroups(kind, { name: NAME, phone: PHONE, email: EMAIL, region: "" }).known), []);
+    }
+    // 요약 두 줄 — 첫 줄은 핵심 값(지역 · 종류 · 고른 사무실 · 원하는 일), 둘째 줄은 나머지 채운 값. 빈 값은 건너뛰고 핵심 값이 없으면 나머지가 첫 줄
+    const from = (values: Record<string, string>) => (field: ApplyField) => values[field.id] ?? "";
+    const office = sheetGroups("office", { region: "서울 성수동", industry: "카페", officeType: "address" }).known;
+    assert.deepEqual(summaryLines(office, from({ region: "서울 성수동", industry: "카페", officeType: "비상주 사무실(주소만)" })), { head: "서울 성수동 · 비상주 사무실(주소만)", rest: "카페" });
+    assert.deepEqual(summaryLines(office, from({ region: " 서울\n성수동 ", industry: " ", officeType: "" })), { head: "서울 성수동", rest: "" });
+    assert.deepEqual(summaryLines(office, from({ industry: "카페" })), { head: "카페", rest: "" }, "핵심 값이 비면 나머지가 첫 줄");
+    assert.deepEqual(summaryLines(office, from({})), { head: "", rest: "" });
+    const tax = sheetGroups("tax", { region: "서울 강남구", want: "bookkeeping", sales: "unknown", memo: "기장 맡기고 싶어요" }).known;
+    assert.deepEqual(summaryLines(tax, from({ region: "서울 강남구", want: "기장", sales: "모름", memo: "기장 맡기고 싶어요" })), { head: "서울 강남구 · 기장", rest: "모름 · 기장 맡기고 싶어요" });
+    // 핵심 값 칸은 대화에서 채우는 칸이고, 카드에서 굵게 보이는 값(data/talk/card-text.json emphasis.apply.pairs)은 요약 상자에서도 첫 줄이다
+    assert.deepEqual(APPLY_FIELDS.filter((field) => field.head).map((field) => field.id), ["region", "officeType", "officePick", "want"]);
+    assert.ok(APPLY_FIELDS.filter((field) => field.head).every((field) => field.fromChat));
+    for (const id of (JSON.parse(read("data/talk/card-text.json")) as { emphasis: { apply: { pairs: string[] } } }).emphasis.apply.pairs) assert.equal(findField(id)?.head, true, `${id}: 카드에서 굵은 값은 요약 첫 줄`);
+    // 화면(소스 대조) — 묶음은 표에서 받고, 그 셋을 그대로 그린다: 입력칸을 그리는 곳은 세 묶음뿐
+    const sheet = code("app/plan/talk/TalkApply.tsx");
+    assert.match(sheet, /const groups = sheetGroups\(card\.apply, card\.prefill\);/);
+    assert.equal((sheet.match(/\.map\(input\)/g) ?? []).length, 3, "입력칸을 그리는 곳은 세 묶음뿐");
+    // ㉠ 요약 상자 — 채운 칸이 있을 때만 · 두 줄은 표의 함수에서 · [바꾸기]를 눌러 펼쳤을 때만 그 칸들이 입력칸
+    assert.match(sheet, /summaryLines\(groups\.known, /);
+    assert.match(sheet, /\{groups\.known\.length \? <details [^>]*open=\{edit\}[^>]*data-apply-group="known">/);
+    assert.match(sheet, /<summary [^>]*aria-expanded=\{edit\}[^>]*data-apply-change="">/);
+    assert.match(sheet, /\{edit \? <div [^>]*>\{groups\.known\.map\(input\)\}<\/div> : null\}/);
+    // ㉡ 늘 보이는 입력칸 = 필수 칸
+    assert.match(sheet, /<section [^>]*data-apply-group="must">\{groups\.must\.map\(input\)\}<\/section>/);
+    // ㉢ 나머지 = 접힌 '더 적어 두기 · 선택' — 펼쳤을 때만 그린다
+    assert.match(sheet, /\{groups\.more\.length \? <details [^>]*open=\{more\}[^>]*data-apply-group="more">/);
+    assert.match(sheet, /<summary [^>]*aria-expanded=\{more\}[^>]*data-apply-more="">/);
+    assert.match(sheet, /tr\("apply\.sheet\.more"\)/);
+    assert.match(sheet, /\{more \? <div [^>]*>\{groups\.more\.map\(input\)\}<\/div> : null\}/);
+    assert.match(sheet, /const \[edit, setEdit\] = useState\(false\);/, "요약 상자는 접힌 채 연다");
+    assert.match(sheet, /const \[more, setMore\] = useState\(false\);/, "'더 적어 두기'는 접힌 채 연다");
+    // ㉣ 접힌 묶음 안 칸에 잘못이 있으면 그 묶음을 저절로 펼친다(화면 검증 · 서버 답 둘 다 같은 길)
+    assert.match(sheet, /if \(groups\.known\.some\(\(field\) => bad\[field\.id\]\)\) setEdit\(true\);/);
+    assert.match(sheet, /if \(groups\.more\.some\(\(field\) => bad\[field\.id\]\)\) setMore\(true\);/);
+    assert.match(sheet, /setErrors\(checked\.fields\); setWhy\(tr\("apply\.err\.fields"\)\); reveal\(checked\.fields\);/, "화면 검증에서 걸린 칸을 펼친다");
+    assert.match(sheet, /if \(reply\.error\?\.fields\) \{ setErrors\(reply\.error\.fields\); reveal\(reply\.error\.fields\); \}/, "서버 답에서 걸린 칸을 펼친다");
+    // 커서는 표 순서로 첫 잘못 칸에 — 펼쳐 그린 뒤, 시트 가운데로 옮겨서(아래에 붙은 단추에 가리지 않게 · 화면 규칙 scripts/ui-rules.d/apply-sheet-simple.mjs ⑦ 이 실제 화면에서 잰다)
+    assert.match(sheet, /cursor\.current = fields\.find\(\(field\) => bad\[field\.id\]\)\?\.id \?\? "";/, "커서 = 표 순서로 첫 잘못 칸");
+    assert.match(sheet, /field\?\.focus\(\);\s*field\?\.scrollIntoView\(\{ block: "center" \}\);/, "커서를 둔 칸을 시트 가운데로");
+    // 새 글 · 고친 글은 다섯 언어 모두 · 안 쓰게 된 열쇠는 없다 · 사무실 안내는 연락 약속 한 줄 뒤에 이어 붙는 한 문장
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      const table = catalog as Record<string, string>;
+      for (const key of ["apply.sheet.change", "apply.sheet.more", "apply.sheet.agreeAll", "apply.sheet.view", "apply.office.note", "apply.done.line"]) assert.ok(table[key], `${locale}: ${key}`);
+      for (const key of ["apply.sheet.check", "apply.sheet.mine"]) assert.equal(table[key], undefined, `${locale}: 안 쓰는 열쇠 ${key}`);
+    }
+    for (const key of Object.keys(ko).filter((name) => name.startsWith("apply.sheet."))) assert.ok(sheet.includes(`"${key}"`), `${key}: 시트가 쓴다`);
+    assert.ok(sheet.includes('tr("apply.done.line")') && sheet.includes('tr("apply.office.note")'));
   });
 
   if (failures.length) { console.error(`\n${failures.length} rule(s) failed`); process.exit(1); }

@@ -446,6 +446,35 @@
    }
   },
   {
+   "key": "region-pick",
+   "card": {
+    "kind": "region",
+    "id": "fx-region-1",
+    "title": "지역 고르기",
+    "line": ""
+   }
+  },
+  {
+   "key": "region-pick-benefit",
+   "card": {
+    "kind": "region",
+    "id": "fx-region-2",
+    "title": "지역 고르기",
+    "line": "",
+    "benefit": {
+     "id": "startup-tax-cut",
+     "legend": "숫자는 창업 소득세 · 법인세 감면율이에요(대표 만 34세 이하이거나 연 매출 1억 400만 원 이하 · 정해진 업종).",
+     "summary": "조건이 맞으면 5년간 소득세 · 법인세가 서울 50%, 인천 · 경기 50~100%, 그 밖 100% 줄어요.",
+     "main": {
+      "crowded": [50],
+      "metro": [75],
+      "decline": [100],
+      "outside": [100]
+     }
+    }
+   }
+  },
+  {
    "key": "schedule-ask",
    "card": {
     "kind": "schedule",

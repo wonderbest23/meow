@@ -7,23 +7,62 @@
 .doneLine { margin: 0; color: #333; font-size: 15px; line-height: 1.4; }
 .state { display: flex; gap: 8px; align-items: baseline; margin: 6px 0 0; color: #7f7f7f; font-size: 14px; }
 .state strong { color: #000; font-size: 15px; }
-.sheet { display: grid; gap: 14px; padding-bottom: 8px; }
-.group { display: grid; gap: 12px; min-width: 0; }
-.group h3 { margin: 6px 0 0; color: #000; font-size: 15px; font-weight: 700; line-height: 1.4; }
+
+/*
+ * 신청서 시트 — 접힌 채로 한 화면(375×812 · 2026-12-22). 위에서 아래로: 요약 상자 → 꼭 받는 칸 → 접힌 '더 적어 두기' → 동의 → 안내 줄 → 붙은 단추.
+ * 화면 규칙: scripts/ui-rules.d/apply-sheet-simple.mjs(접힌 내용 높이 ≤ 시트 높이 · 보이는 입력칸 = 필수 칸 · 320 가로 넘침 없음)
+ */
+.sheet { display: grid; gap: 14px; min-width: 0; padding-bottom: 4px; }
+.group, .fields { display: grid; gap: 12px; min-width: 0; }
+/* 펼친 칸들은 줄(요약 상자 · 더 적어 두기) 바로 아래에 */
+.fields { padding-top: 12px; }
 .field { display: grid; gap: 6px; min-width: 0; }
-/* 칸 이름과 '· 선택'을 한 줄로 — 공통 라벨은 grid 라 덧붙인 글이 다음 줄로 내려갔다 */
-.label { display: block; }
+/* 펼침 줄(<details> / <summary>) — 기본 세모를 지운다. 줄 모양은 안쪽 한 겹이 그린다(summary 자체를 flex 로 두지 않는다) */
+.fold { min-width: 0; }
+.fold > summary, .view > summary { display: block; list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.fold > summary::-webkit-details-marker, .view > summary::-webkit-details-marker { display: none; }
+.fold > summary:focus-visible, .view > summary:focus-visible { outline: 2px solid var(--app-focus-ring, #000); outline-offset: 2px; }
+/* 요약 상자 — 첫 줄(핵심 값) 굵게 · 둘째 줄 옅게(길면 두 줄까지) · 오른쪽 끝 [바꾸기] */
+.known { border-radius: 16px; background: var(--tl-inset, #f4f4f4); }
+.knownRow { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 16px; }
+.lines { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.lines strong { color: #000; font-size: 17px; font-weight: 700; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.lines span { display: -webkit-box; overflow: hidden; color: #7f7f7f; font-size: 14px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.change { flex: none; color: #7f7f7f; font-size: 14px; font-weight: 500; line-height: 1.4; }
+/* 접힌 한 줄 '더 적어 두기 · 선택' */
+.more { border-radius: 8px; }
+.moreRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 44px; color: #000; font-size: 15px; font-weight: 600; line-height: 1.4; word-break: keep-all; }
+.moreRow svg { flex: none; color: #b2b2b2; }
+.fold[open] .moreRow svg { transform: rotate(180deg); }
 .optional { color: #7f7f7f; font-weight: 400; }
-.consent { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; min-width: 0; padding: 12px; border-radius: 16px; background: var(--tl-inset, #f4f4f4); cursor: pointer; }
-.consent input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: #000; }
-.consent span { display: grid; gap: 4px; min-width: 0; }
-.consent strong { color: #000; font-size: 15px; line-height: 1.4; word-break: keep-all; }
-.consent small { color: #555; font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+/* 동의 — 맨 위 '모두 동의' · 선 · 동의마다 한 줄(오른쪽 끝 [보기], 누르면 그 줄 아래 자세한 글). 체크 상자는 가려 두고 동그라미가 모양을 그린다(앱 공통 동의 목록 components/consent-list 와 같은 꼴) */
+.consents { display: grid; gap: 10px; min-width: 0; }
+.all, .agree { display: flex; gap: 10px; min-width: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.all { align-items: center; padding: 2px 0 12px; border-bottom: 1px solid #e5e5e5; }
+.all strong { color: #000; font-size: 17px; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+.consent { position: relative; min-width: 0; }
+.agree { align-items: flex-start; padding-right: 44px; color: #333; font-size: 15px; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }
+.all input, .agree input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.check { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 24px; height: 24px; border: 1.5px solid #c4c4c4; border-radius: 50%; color: #fff; }
+.check svg { display: block; width: 14px; height: 14px; stroke-width: 3; opacity: 0; }
+.agree .check { width: 20px; height: 20px; margin: 1px 2px 0; }
+.agree .check svg { width: 12px; height: 12px; }
+.all input:checked + .check, .agree input:checked + .check { border-color: #000; background: #000; }
+.all input:checked + .check svg, .agree input:checked + .check svg { opacity: 1; }
+.all input:focus-visible + .check, .agree input:focus-visible + .check { outline: 2px solid var(--app-focus-ring, #000); outline-offset: 2px; }
+.view > summary { position: absolute; top: 0; right: 0; padding: 0 0 6px 12px; border-radius: 6px; color: #7f7f7f; font-size: 14px; line-height: 22px; }
+.view > p { margin: 6px 0 2px 34px; color: #555; font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+/* 안내 줄 — 옅게. 한 줄에 두 문장이 놓이면(연락 약속 + 계약 · 결제 때) 좁은 폭에서는 문장째로 내려간다 */
+.notes { display: grid; gap: 4px; min-width: 0; }
+.notes p { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0; color: #7f7f7f; font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 /* 시트 아래 여백(talk-sheet: 20 + 안전 영역)까지 덮어야 아래 칸이 단추 밑으로 비치지 않는다 */
 .actions { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); margin-bottom: calc(-1 * (env(safe-area-inset-bottom) + 20px)); padding: 8px 0 calc(env(safe-area-inset-bottom) + 20px); background: #ffffff; }
 .actions > p { margin: 0 0 8px; }
 /* 어두운 테마 — 밝은 값은 위 그대로, 어두운 값만 덮는다(--ui-* · 규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
-:global(html[data-app-theme="dark"]) :is(.note, .doneLine, .consent small) { color: var(--ui-sub); }
-:global(html[data-app-theme="dark"]) :is(.doneTitle, .state strong, .group h3, .consent strong) { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) .consent { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) :is(.note, .doneLine, .view > p, .lines span, .change, .optional, .view > summary, .notes p) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.doneTitle, .state strong, .lines strong, .moreRow, .all strong, .agree) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .known { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .all { border-bottom-color: var(--ui-hair); }
+:global(html[data-app-theme="dark"]) .check { border-color: var(--ui-faint); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) :is(.all input:checked + .check, .agree input:checked + .check) { border-color: var(--ui-ink); background: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .actions { background: var(--app-panel); }
