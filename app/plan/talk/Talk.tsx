@@ -183,7 +183,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   /** 지금 서버로 가고 있는 말 · 연결이 끊겨 다시 보낼 말 */
   const flying = useRef<string | null>(null);
   const pending = useRef(new Set<string>());
-  /** 둘러보기 [시작] · 첫 화면 입력칸에서 온 바로 보낼 말 — 지난 대화를 확인한 뒤(ready) 한 번만 보낸다(첫 화면 말은 출처 두 줄 없이) */
+  /** 둘러보기 [시작] · 첫 화면 입력칸에서 온 바로 보낼 말 — 지난 대화를 확인한 뒤(ready) 한 번만 보낸다(첫 화면 말은 출처 꼬리표 없이) */
   const startOnce = useRef<{ text: string; from?: TalkStart["from"] } | null>(null);
   const thread = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
@@ -436,7 +436,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   /** 끊겨서 못 보낸 말 가운데 아직 줄에 없는 것 — 새 말보다 먼저 줄 세운다(말한 차례대로 가게) */
   const backlog = useCallback(() => all.current.filter((message) => resendable(message) && pending.current.has(message.id) && !queue.current.includes(message.id) && message.id !== flying.current).map((message) => message.id), []);
 
-  /** from: 손님 말의 출처(둘러보기 [시작] — 말풍선 위 작은 두 줄, lib/talk/from.ts) */
+  /** from: 손님 말의 출처(둘러보기 [시작] — 말풍선 위 꼬리표 한 줄, lib/talk/from.ts) */
   const send = useCallback((text: string, replyTo?: TalkReply | null, files: PickedAttachment[] = [], from?: TalkFrom): string | null => {
     const said = text.replace(/\s+$/g, "").trim().slice(0, TALK_LIMITS.message);
     if (!said && !files.length) return null;
@@ -450,7 +450,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   }, [backlog, pump, update]);
   // 보관함 '미니앱' 줄 → 저절로 보내기 · 보관함 '대화에서 보기' → 그 카드까지(실측 12-8 · R-FILE-1 — use-talk-extras.ts)
   useTalkSendOnce(ready, send);
-  // 둘러보기 [시작] — 묻지 않고 바로 손님 말로 보낸다(말풍선 위에 출처 두 줄 · scripts/talk-explore-start.test.ts)
+  // 둘러보기 [시작] — 묻지 않고 바로 손님 말로 보낸다(말풍선 위에 출처 꼬리표 한 줄 · scripts/talk-explore-start.test.ts)
   useEffect(() => {
     if (!ready || !startOnce.current) return;
     const start = startOnce.current;
@@ -824,7 +824,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
               return [when.has(message.id) ? <p key={`${message.id}-when`} className={styles.when} data-talk-when>{when.get(message.id)}</p> : null,
               top ? <TalkThinkingBlock key={`${message.id}-thinking`} view={top} toolUsed={streaming === message.id && toolUsed} /> : null, message.role === "user"
               ? <div key={message.id} className={styles.mine} data-side="me" data-talk-id={message.id}>
-                  {message.from && <p className={styles.from} data-talk-from=""><span>{TALK_FROM_LINE[message.from.kind]}</span><b>{message.from.title}</b></p>}
+                  {message.from && <p className={styles.from} data-talk-from=""><span>{TALK_FROM_LINE[message.from.kind]}</span><i>, </i><b>{message.from.title}</b></p>}
                   {message.files?.length ? <TalkFiles messageId={message.id} files={message.files} at={message.at} onOpen={(start) => setExtra({ kind: "viewer", ...start })} /> : null}
                   {(message.text || message.replyTo || !message.files?.length) && <p className={`${styles.me}${reactedAt(message, 0)}`} data-talk-message="user" data-talk-bubble="" data-queued={waiting.includes(message.id) ? "" : undefined} data-unsent={message.sendError ? "" : undefined} {...press({ id: message.id, text: message.text, role: "user", part: 0, rewind: message.sendError ? undefined : rewindAsk(message.id) })}>
                     {message.replyTo && <span className={styles.quote} data-talk-reply-quote>{message.replyTo.text}</span>}

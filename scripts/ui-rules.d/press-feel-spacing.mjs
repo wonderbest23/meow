@@ -7,6 +7,9 @@
  *      같은 규칙을 주요 화면 전체에서도 — 아이콘 옆(같은 줄)에 놓인 글이 두 줄을 넘으면 가운데 맞춤이 아니다(탭 화면들 · 카드 미리보기 · 알림 틀 · 가장 좁은 320 에서)
  *   ⑤ 누르는 것은 표의 크기로 한 번만 줄어든다 — 누르고 있는 동안 보이는 크기 = 표의 누름 값(전역 누름과 부품 누름이 겹쳐 두 번 줄지 않는다) · transition 에 scale 이 있다.
  *      대화 화면(대화 안 단추 · 입력창 단추 · 탭 줄 · 띠 링크)과 카드 미리보기(/dev/talk-cards — 알약 단추 · 비교 카드 줄 · [모두 보기] · 승인 카드 단추)에서
+ *   ⑥ 말풍선 위 꼬리표(찾아보기에서 고른 일 — '찾아보기 · 소호오피스 비교' · 2026-12-22 사장님 "이런것도 간격이 이게맞아..?": 두 줄이 말풍선과 따로 놀았다) —
+ *      한 줄 · 꼬리표 글 끝 = 말풍선 글 끝 · 제 말풍선에 붙고 위 말과는 그 두 배 넘게(내 말 바로 뒤여도 — 꼬리표 달린 말은 새 무리) · 긴 이름은 이름만 말줄임(출처 말은 다 보이고
+ *      화면 밖으로 넘치지 않는다) · 글은 '출처 말, 이름'(낭독기가 붙여 읽지 않게 — 가운뎃점은 꾸밈). 찾아보기에서 [이 일 맡기기]로 진짜 보낸 말에서 잰다(320 · 375 · 430)
  * 소스 쪽(값이 표에서 오는가 · 날 숫자 없음 · 실패 표의 링크)은 scripts/rule-press-feel.test.ts. PRESS_FEEL_SHOTS=폴더 를 주면 장면 캡처를 남긴다(보고용 — 저장소에 올리지 않는다).
  * 대화는 미리보기 운영자 계정(syn-1)에게만 열려 있어 그 계정으로. 끝나면 동의를 되돌려 놓는다.
  */
@@ -14,6 +17,9 @@ import { mv } from "../../lib/measured/index.mjs";
 
 // 사업 전 대화를 다시 여는 주소(lib/talk/search.ts TALK_SEARCH — 화면 규칙은 .mjs 라 값만 같게 적는다. 같은지는 scripts/rule-press-feel.test.ts 8 이 본다)
 const TALK_SEARCH = { threadParam: "thread", threadNew: "new" };
+
+// 꼬리표의 출처 말(종류마다) · 이름 길이 상한 — 표(lib/talk/from.ts)에서 그대로 읽는다
+const { TALK_FROM_LINE, TALK_FROM_TITLE_MAX } = await import("../../lib/talk/from.ts");
 
 const SAYS = ["홈페이지 만들 수 있어?", "로고 만들어 줘", "명함도 만들어 줘"];
 const SHORT = "보내지 못했어요.";
@@ -30,7 +36,7 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
   const consent = (method) => page.evaluate(`${method === "DELETE" ? `fetch("/api/consent/ai", { method: "DELETE" })` : `fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))`}.then(r => r.ok)`).catch(() => false);
   const path = () => { try { return new URL(page.url()).pathname; } catch { return ""; } };
   const height = 812;
-  const PRESS = Number(mv("tokens/motion.press-dim.scalars.scale")), TURN = Number(mv("talk/bubble.turnGap")), BELOW = Number(mv("talk/receipt.below")), OUTER = Number(mv("mv5/bubbleGroup.outer")), BAND_H = Number(mv("talk/fail.band"));
+  const PRESS = Number(mv("tokens/motion.press-dim.scalars.scale")), TURN = Number(mv("talk/bubble.turnGap")), SAME = Number(mv("talk/bubble.sameGap")), BELOW = Number(mv("talk/receipt.below")), OUTER = Number(mv("mv5/bubbleGroup.outer")), BAND_H = Number(mv("talk/fail.band"));
 
   /**
    * 누른 동안 보이는 크기를 잰다 — 고른 것마다 화면 가운데로 옮기고, 누른 채(마우스 내림) 폭을 재고, 밖으로 옮겨 뗀다(눌림 · 이동은 일어나지 않는다).
@@ -120,6 +126,133 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
     }).filter(Boolean);
     return { band: bandOut, gaps };
   });
+
+  /**
+   * 꼬리표(말풍선 위 한 줄)를 화면에서 잰다 — 대화의 마지막 꼬리표 · 제 말풍선 · 바로 위 이웃.
+   * twin: 꼬리표 없는 내 말(그 말의 복제본)을 바로 앞에 잠깐 끼워 '내 말 바로 뒤' 장면을 만들고, 재고 나서 뺀다(한 번의 계산 안에서 — 화면은 그리지 않는다)
+   */
+  const measureTag = (twin = false) => page.evaluate((withTwin) => {
+    const box = (el) => el.getBoundingClientRect(), style = (el) => getComputedStyle(el);
+    const label = [...document.querySelectorAll("[data-talk-thread] [data-side=me] > [data-talk-from]")].at(-1), row = label?.parentElement, bubble = row?.querySelector("[data-talk-bubble]");
+    if (!label || !row || !bubble) return null;
+    const source = label.querySelector("span"), name = label.querySelector("b");
+    if (!source?.firstChild || !name?.firstChild) return { parts: false };
+    // 글자가 실제로 놓인 자리(상자가 아니라 글) — 글 노드의 범위 상자
+    const ink = (el) => { const range = document.createRange(); range.selectNodeContents(el.firstChild); return range.getBoundingClientRect(); };
+    let added = null;
+    if (withTwin) { added = row.cloneNode(true); added.querySelector("[data-talk-from]")?.remove(); added.querySelector("[data-talk-receipt]")?.remove(); row.before(added); }
+    try {
+      let above = row.previousElementSibling;
+      while (above && box(above).height < 1) above = above.previousElementSibling;
+      const l = box(label), b = box(bubble), n = box(name), s = box(source), r = box(row), next = label.nextElementSibling, sameSide = Boolean(above?.matches("[data-side=me]")), aboveBubble = sameSide ? above.querySelector("[data-talk-bubble]") : null;
+      const view = document.documentElement.clientWidth, sourceInk = ink(source), nameInk = ink(name);
+      // 꼬리표의 글 자리(상자에서 옆 안쪽 여백을 뺀 곳) — 글은 여기서 잘린다
+      const inLeft = l.left + Number.parseFloat(style(label).paddingLeft), inRight = l.right - Number.parseFloat(style(label).paddingRight);
+      return {
+        parts: true, text: label.textContent, sourceText: source.firstChild.textContent, nameText: name.firstChild.textContent,
+        height: l.height, line: Number.parseFloat(style(label).lineHeight), tops: [sourceInk.top, nameInk.top],
+        // 꼬리표 글의 오른쪽 끝 — 이름 글의 끝. 넘치면 글이 잘리는 자리(글 자리 · 이름 칸의 끝 — 말줄임표는 그 안쪽, 마지막으로 들어간 글자 바로 뒤에 놓인다)
+        inkRight: Math.min(nameInk.right, n.right, inRight), textRight: b.right - Number.parseFloat(style(bubble).paddingRight), bubbleRight: b.right,
+        own: next ? box(next).top - l.bottom : null, above: above ? l.top - box(above).bottom : null, sameSide,
+        corners: aboveBubble ? [Number.parseFloat(style(aboveBubble).borderBottomRightRadius), Number.parseFloat(style(bubble).borderTopRightRadius)] : null,
+        // 화면 밖 — 꼬리표가 제 줄(대화 폭) 안에 있고, 그 줄이 화면 안에 있고, 문서가 옆으로 밀리지 않는다
+        outside: l.left < r.left - 0.5 || l.right > r.right + 0.5 || r.left < -0.5 || r.right > view + 0.5 || document.scrollingElement.scrollWidth > view + 1,
+        // 출처 말이 다 보인다 — 글이 꼬리표의 글 자리 · 제 칸 안에 있다
+        sourceShown: sourceInk.left >= inLeft - 0.5 && sourceInk.right <= Math.min(inRight, s.right) + 0.5,
+        between: n.left - sourceInk.right,
+        // 이름이 넘쳐 잘렸는가 · 잘린 자리에 말줄임(…)을 거는 것(꼬리표 자신이나 이름 칸)이 있는가 · 이름이 보이는 폭
+        nameCut: nameInk.right > Math.min(inRight, n.right) + 0.5, cuts: [name, label].some((el) => style(el).textOverflow === "ellipsis" && style(el).overflowX !== "visible"),
+        nameWide: Math.min(n.right, inRight) - Math.max(n.left, inLeft),
+      };
+    } finally { added?.remove(); }
+  }, twin);
+  /** 꼬리표의 글(출처 말 · 이름)만 잠깐 바꾼다 — 앞의 글을 돌려준다(되돌릴 때 쓴다) */
+  const swapTag = (sourceText, nameText) => page.evaluate((to) => {
+    const label = [...document.querySelectorAll("[data-talk-thread] [data-side=me] > [data-talk-from]")].at(-1), source = label?.querySelector("span")?.firstChild, name = label?.querySelector("b")?.firstChild;
+    if (!source || !name) return null;
+    const kept = { sourceText: source.textContent, nameText: name.textContent };
+    source.textContent = to.sourceText; name.textContent = to.nameText;
+    return kept;
+  }, { sourceText, nameText });
+
+  /** ⑥ 말풍선 위 꼬리표 — 찾아보기에서 지금 되는 일을 골라 [이 일 맡기기]로 진짜 보낸 말에서 잰다(동의한 상태 · 가짜 AI 한 차례) */
+  const tagScene = async () => {
+    await page.goto(`${BASE}/plan/explore`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await until("지금 되는 일감 줄", () => page.$("[data-explore-task][data-state=ready]"), 60000);
+    await sleep(800);
+    // 일 번호를 적지 않고 화면에서 고른다 — 지금 되는 첫 일의 줄을 눌러 시트의 [이 일 맡기기](시트 없이 줄에 [시작]이 있는 판이면 그 단추)
+    await page.evaluate(() => document.querySelector("[data-explore-task][data-state=ready] [data-explore-open]")?.click());
+    await until("시작 단추", () => page.$("dialog[data-explore-sheet][open] a[data-explore-sheet-start], [data-explore-task][data-state=ready] a[data-explore-start]"), 15000);
+    const title = await page.evaluate(() => {
+      const sheet = document.querySelector("dialog[data-explore-sheet][open]"), link = sheet?.querySelector("a[data-explore-sheet-start]") ?? document.querySelector("[data-explore-task][data-state=ready] a[data-explore-start]");
+      link?.setAttribute("data-tag-start", "");
+      return ((sheet ? sheet.querySelector("h2") : link?.closest("[data-explore-task]")?.querySelector("[data-explore-title]"))?.textContent ?? "").trim();
+    });
+    if (!title) { fail("꼬리표: 검사 못 함 — 찾아보기에서 고른 일의 이름을 읽지 못했어요"); return; }
+    await page.evaluate(() => document.querySelector("[data-tag-start]")?.click());
+    await until("대화 화면", async () => path() === "/plan/talk" && (await page.$("[data-talk-composer] textarea")), 60000);
+    const made = await until("꼬리표 달린 말", () => page.evaluate((name) => [...document.querySelectorAll("[data-talk-thread] [data-side=me] > [data-talk-from]")].at(-1)?.querySelector("b")?.textContent === name, title), 60000).catch(() => null);
+    if (!made) { fail(`꼬리표: 검사 못 함 — [이 일 맡기기]로 시작해도 '${title}' 꼬리표가 달린 말이 생기지 않았어요`); return; }
+    // 그 말의 답이 끝날 때까지 — 다음 장면 · 다음 규칙이 도는 중인 차례를 물려받지 않게(답이 없어도 꼬리표는 잰다)
+    await until("답이 끝난다", () => page.evaluate(() => {
+      const row = [...document.querySelectorAll("[data-talk-thread] [data-side=me] > [data-talk-from]")].at(-1)?.parentElement;
+      let answered = false;
+      for (let after = row?.nextElementSibling; after; after = after.nextElementSibling) if (after.querySelector("[data-talk-message=assistant]")?.innerText.trim()) answered = true;
+      return answered && !document.querySelector("[data-talk-thinking][data-state=live]");
+    }), 45000).catch(() => null);
+    await sleep(600);
+    // 긴 이름 — 상한 길이를 꽉 채운다(띄어쓰기가 있어도 줄이 바뀌지 않아야 한다)
+    const LONG = `${`${title} `.repeat(TALK_FROM_TITLE_MAX).slice(0, TALK_FROM_TITLE_MAX - 1)}끝`;
+    const SOURCES = Object.values(TALK_FROM_LINE);
+    const oneLine = (tag) => Math.abs(tag.height - tag.line) <= 0.6 && Math.abs(tag.tops[0] - tag.tops[1]) <= 1;
+    for (const at of BAND_WIDTHS) {
+      await page.setViewport({ width: at, height, isMobile: true, hasTouch: true });
+      await sleep(500);
+      const where = `${at}px 꼬리표`;
+      const tag = await measureTag();
+      if (!tag?.parts) { fail(`${where}: 검사 못 함 — 꼬리표의 출처 말 · 이름을 찾지 못했어요`); continue; }
+      await shot(`from-${at}`);
+      if (shots) console.log(`꼬리표 ${at}: 글 '${tag.text}' · 높이 ${tag.height} / 한 줄 ${tag.line} · 꼬리표 글 끝 ${tag.inkRight.toFixed(2)} · 말풍선 글 끝 ${tag.textRight.toFixed(2)} · 말풍선 끝 ${tag.bubbleRight.toFixed(2)} · 제 말풍선과 ${tag.own?.toFixed(2)} · 위 말과 ${tag.above?.toFixed(2)}`);
+      // 낭독 — 글은 '출처 말, 이름'(가운뎃점은 꾸밈이라 글에 없다)
+      if (tag.text !== `${TALK_FROM_LINE.suggestion}, ${title}`) fail(`${where}: 꼬리표 글이 '출처 말, 이름'이 아니에요('${tag.text}') — 낭독기가 붙여 읽거나 다르게 읽어요`);
+      // ① 한 줄
+      if (!oneLine(tag)) fail(`${where}: 한 줄이 아니에요(높이 ${tag.height.toFixed(1)} · 한 줄 높이 ${tag.line} · 출처 말 위 ${tag.tops[0].toFixed(1)} · 이름 위 ${tag.tops[1].toFixed(1)})`);
+      else if (!(tag.between > 1)) fail(`${where}: 출처 말과 이름이 붙어 있어요(사이 ${tag.between.toFixed(1)} — 가운뎃점 자리가 없어요)`);
+      // ② 꼬리표 글 끝 = 말풍선 글 끝(말풍선 오른쪽 끝 − 안쪽 여백)
+      if (Math.abs(tag.inkRight - tag.textRight) > 1) fail(`${where}: 꼬리표 오른쪽 끝(${tag.inkRight.toFixed(1)})이 말풍선 글 오른쪽 끝(${tag.textRight.toFixed(1)} — 말풍선 끝 ${tag.bubbleRight.toFixed(1)})과 달라요`);
+      // ③ 가까움 — 제 말풍선에 붙고(같은 쪽 이어짐 간격 ~ 쪽 바뀜 간격의 절반), 위 말과는 그 두 배 넘게
+      if (tag.own === null || tag.own < SAME - 0.6 || tag.own > TURN / 2 + 0.6) fail(`${where}: 꼬리표 ↔ 제 말풍선 간격이 ${SAME}~${TURN / 2} 이 아니에요(${tag.own?.toFixed(1)})`);
+      else {
+        if (tag.above !== null && tag.above < tag.own * 2 - 0.6) fail(`${where}: 꼬리표가 제 말풍선(${tag.own.toFixed(1)})에 견줘 위 말(${tag.above.toFixed(1)})에 너무 붙어 있어요 — 위와는 두 배 넘게 떨어져야 해요`);
+        // 내 말 바로 뒤에 와도(같은 쪽 이어짐 간격으로 붙지 않는다 — 꼬리표 달린 말은 새 무리 · 모서리도 잇지 않는다)
+        const twin = await measureTag(true);
+        if (!twin?.parts || !twin.sameSide || twin.above === null || twin.own === null) fail(`${where}: 검사 못 함 — '내 말 바로 뒤' 장면을 만들지 못했어요`);
+        else {
+          if (twin.above < twin.own * 2 - 0.6) fail(`${where}: 내 말 바로 뒤에 오면 꼬리표가 제 말풍선(${twin.own.toFixed(1)})보다 위 말풍선(${twin.above.toFixed(1)})에 더 붙어요 — 꼬리표 달린 말은 새 무리로 띄워야 해요`);
+          if (!twin.corners || twin.corners.some((value) => Math.abs(value - OUTER) > 0.5)) fail(`${where}: 꼬리표를 사이에 둔 두 말풍선의 모서리를 이었어요(${twin.corners?.join(" · ")})`);
+          if (shots) console.log(`꼬리표 ${at}(내 말 바로 뒤): 제 말풍선과 ${twin.own.toFixed(2)} · 위 말풍선과 ${twin.above.toFixed(2)} · 모서리 ${twin.corners?.join(" / ")}`);
+        }
+      }
+      if (tag.outside) fail(`${where}: 꼬리표가 화면 밖으로 넘쳐요`);
+      // ④ 긴 이름(상한 길이) — 출처 말 종류마다: 한 줄 그대로 · 이름에서 말줄임 · 출처 말은 다 보임 · 화면 밖으로 넘치지 않음 · 글이 잘리는 자리는 그대로 말풍선 글 끝(그 너머로 글이 나가지 않는다)
+      for (const [index, source] of SOURCES.entries()) {
+        const kept = await swapTag(source, LONG);
+        if (!kept) { fail(`${where}: 검사 못 함 — 꼬리표 글을 긴 이름으로 바꾸지 못했어요`); break; }
+        await sleep(150);
+        const long = await measureTag();
+        if (!index) { await shot(`from-long-${at}`); if (at === width) await check(page, "자율 채팅(말풍선 위 꼬리표 · 긴 이름)", width); }
+        await swapTag(kept.sourceText, kept.nameText);
+        const what = `${where}(긴 이름 · '${source}')`;
+        if (!long?.parts) { fail(`${what}: 검사 못 함 — 꼬리표를 찾지 못했어요`); continue; }
+        if (shots) console.log(`꼬리표 ${at} 긴 이름('${source}'): 높이 ${long.height} · 글이 잘리는 자리 ${long.inkRight.toFixed(2)} / 말풍선 글 끝 ${long.textRight.toFixed(2)} · 이름이 보이는 폭 ${long.nameWide.toFixed(1)} · 줄임 ${long.nameCut}(말줄임 ${long.cuts}) · 출처 말 보임 ${long.sourceShown} · 넘침 ${long.outside}`);
+        if (!oneLine(long)) fail(`${what}: 한 줄이 아니에요(높이 ${long.height.toFixed(1)} · 한 줄 높이 ${long.line})`);
+        if (long.outside) fail(`${what}: 꼬리표가 화면 밖으로 넘쳐요`);
+        if (!long.sourceShown) fail(`${what}: 출처 말이 잘려요 — 줄어드는 것은 이름뿐이어야 해요`);
+        if (!long.nameCut || !long.cuts || long.nameWide < long.line) fail(`${what}: 긴 이름이 말줄임(…)으로 줄지 않거나 이름 자리가 없어요(이름이 보이는 폭 ${long.nameWide.toFixed(1)})`);
+        if (Math.abs(long.inkRight - long.textRight) > 1) fail(`${what}: 꼬리표 글이 잘리는 자리(${long.inkRight.toFixed(1)})가 말풍선 글 오른쪽 끝(${long.textRight.toFixed(1)})과 달라요`);
+      }
+    }
+  };
 
   // 동의하지 않은 손님으로 — 철회하고 대화 화면에 들어간다(동의 단계가 뜨면 [동의하지 않고 계속])
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "domcontentloaded", timeout: 120000 });
@@ -211,6 +344,10 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
   const tabPaths = await page.evaluate(() => [...document.querySelectorAll("[data-talk-tabs] a[href]")].map((a) => a.getAttribute("href")).filter((href) => href?.startsWith("/")));
   if (after.unsent < SAYS.length) fail(`검사 못 함: 다시 연 화면에 못 보낸 말이 ${after.unsent}개뿐이에요(같은 대화가 아니에요)`);
   if (/동의/.test(after.band)) fail(`동의한 뒤 다시 열었는데 '동의하지 않아' 띠가 그대로예요('${after.band.slice(0, 24)}…')`);
+
+  // ⑥ 말풍선 위 꼬리표 — 터지면 '검사 못 함'으로 남기고 다음 장면은 그대로 돈다
+  await tagScene().catch((error) => fail(`꼬리표: 검사 못 함 — ${String(error?.message ?? error).slice(0, 120)}`));
+  await page.setViewport({ width, height, isMobile: true, hasTouch: true });
 
   // ⑤ 이어서 — 카드 미리보기(/dev/talk-cards · 값은 가짜)의 알약 단추 · 비교 카드 줄 · 승인 카드 단추도 같은 크기로 한 번만 줄어든다
   await page.goto(`${BASE}/dev/talk-cards`, { waitUntil: "domcontentloaded", timeout: 120000 });

@@ -21,6 +21,9 @@ import type { TalkMessage } from "../lib/talk/protocol";
  *   7) 상태 줄 다음의 말풍선은 새 무리 — 쪽이 바뀔 때의 간격(상태 줄 위 간격보다 넓다) · 이은 모서리 없음
  *   8) 동의로 거절된 띠에는 동의 화면으로 가는 링크 — 실패 표의 다음 행동이 consent 인 줄 모두 · 띠 문구는 그대로 · 다시 열어도 붙는다 · 그 사이 동의했으면 띠를 다시 띄우지 않는다
  *   9) 다시 열 때의 동의 상태는 이 화면에 걸린 동의 붙잡기에게 묻는다(들어올 때 읽는 상태를 같이 쓴다 — 대화 화면이 새 서버 주소를 부르지 않는다)
+ *  10) 말풍선 위 꼬리표(찾아보기 · 직원 연결 아이디어에서 고른 일 — 2026-12-22 사장님 "이런것도 간격이 이게맞아..?": 두 줄이 말풍선과 따로 놀았다) —
+ *      한 줄 글(칸으로 쪼개지 않는다) · 글 끝은 말풍선 글 끝(옆 안쪽 여백을 변수 하나로 같이 읽는다) · 제 말풍선에 붙고 위 말과는 그 두 배 넘게(꼬리표 달린 말은 새 무리) ·
+ *      넘치면 줄 끝(이름)에서 말줄임 · 가운뎃점은 꾸밈이고 글에는 쉼표(낭독)
  */
 let failed = 0;
 function rule(name: string, body: () => void) {
@@ -195,6 +198,48 @@ rule("8) 동의로 거절된 띠에는 동의 화면으로 가는 링크 — 표
   ok(read("scripts/ui-rules.d/press-feel-spacing.mjs").includes(`const TALK_SEARCH = { threadParam: "${TALK_SEARCH.threadParam}", threadNew: "${TALK_SEARCH.threadNew}" };`), "화면 규칙의 다시 열기 주소가 lib/talk/search.ts TALK_SEARCH 와 달라요");
   // 띠의 [동의하기]로 동의하고 돌아오면 — 다시 열 때 동의 상태를 보고, 동의했으면 '동의하지 않아' 띠를 띄우지 않는다(이 화면에 걸린 동의 붙잡기에게 묻는다 — 새 서버 주소를 부르지 않는다)
   ok(/consentBand\(back\.band\)\) void agreedNow\(window\.fetch[^\n]*if \(!agreed\) setBand\(back\.band\)/.test(talk), "다시 열 때 동의 띠를 동의 상태와 맞추지 않아요(동의한 뒤에도 '동의하지 않아' 띠가 남아요)");
+});
+
+rule("10) 말풍선 위 꼬리표 — 한 줄 · 글 끝은 말풍선과 같은 변수 · 제 말풍선에 붙는다 · 이름만 말줄임 · 꼬리표 달린 말은 새 무리", () => {
+  const pad = Number(mv("talk/bubble.padX")), same = Number(mv("talk/bubble.sameGap")), turn = Number(mv("talk/bubble.turnGap")), outer = `${mv("mv5/bubbleGroup.outer")}px`, plain = bare(TALK);
+  /** 줄임 꼴(위 · 오른 · 아래 · 왼) → 네 칸 */
+  const four = (value: string) => { const p = value.trim().split(/\s+/); return [p[0] ?? "", p[1] ?? p[0] ?? "", p[2] ?? p[0] ?? "", p[3] ?? p[1] ?? p[0] ?? ""] as const; };
+  // 옆 안쪽 여백은 변수 하나 — 말풍선(.me)과 꼬리표(.from)가 같은 것을 읽는다(숫자를 두 군데 적지 않는다). 값은 말풍선 실측 그대로
+  const NAME = "--talk-me-pad-x", USE = `var(${NAME})`;
+  const holders = rules(TALK).filter((item) => new RegExp(`${NAME}\\s*:`).test(item.body));
+  ok(holders.length === 1, `${NAME} 는 한 곳에서만 정해요(${holders.length}곳)`);
+  ok([".me", ".from"].every((selector) => holders[0]!.selectors.includes(selector)), `${NAME} 는 말풍선(.me) · 꼬리표(.from) 자신에게 걸어요 — 조상에 걸면 그 밖에서 쓰는 말풍선(들린 복제본 · 통화 방)이 옆 여백을 잃어요`);
+  ok(decl(holders[0]!.body, NAME) === `${pad}px`, `${NAME}(${decl(holders[0]!.body, NAME)})이 말풍선 실측 옆 여백(${pad})과 달라요`);
+  const me = one(TALK, ".me"), from = one(TALK, ".from"), source = one(TALK, ".from > span"), name = one(TALK, ".from > b");
+  ok(from, "talk.module.css 에 꼬리표(.from)가 없어요");
+  const [, meRight, , meLeft] = four(decl(me, "padding")), [, fromRight, , fromLeft] = four(decl(from, "padding"));
+  ok(meRight === USE && meLeft === USE, `말풍선 옆 안쪽 여백이 변수가 아니에요('${decl(me, "padding")}')`);
+  ok(fromRight === USE && fromLeft === USE, `꼬리표 옆 안쪽 여백이 말풍선과 같은 변수가 아니에요('${decl(from, "padding")}') — 글 끝이 말풍선 글 끝과 어긋나요`);
+  // 상자는 말풍선과 같은 최대 폭 · 같은 상자 셈 · 오른쪽 바깥 여백 없음 → 꼬리표 글 끝 = 말풍선 글 끝
+  ok(decl(from, "max-width") && decl(from, "max-width") === decl(me, "max-width") && decl(from, "box-sizing") === decl(me, "box-sizing"), "꼬리표 상자의 최대 폭 · 상자 셈이 말풍선과 달라요");
+  const [, gapRight, gapBelow] = four(decl(from, "margin"));
+  ok(num(gapRight) === 0, `꼬리표 오른쪽에 바깥 여백(${gapRight})이 있어요 — 말풍선 끝과 따로 놀아요`);
+  // 한 줄 — 줄바꿈 없음 · 오른쪽 맞춤 · 한 글자 크기. 한 줄 글 그대로 둔다(flex · grid 로 칸을 쪼개면 낭독기가 출처 말 · 쉼표 · 이름을 따로따로 읽는다)
+  ok(decl(from, "white-space") === "nowrap" && ["right", "end"].includes(decl(from, "text-align")), "꼬리표가 한 줄(nowrap) · 오른쪽 맞춤이 아니에요");
+  ok(!/flex|grid/.test(decl(from, "display")) && [source, name].every((body) => !decl(body, "display") && !decl(body, "float")), "꼬리표 글을 칸으로 쪼갰어요 — 출처 말 · 이름은 한 줄 글 그대로여야 낭독기가 한 덩어리로 읽어요");
+  ok([source, name].every((body) => !decl(body, "font-size") && !decl(body, "line-height")), "출처 말 · 이름의 글자 크기 · 줄 높이가 따로예요 — 한 줄은 한 크기");
+  // 긴 이름 — 줄 끝(이름)에서 … 로 줄고, 앞에 놓인 출처 말은 그대로 남는다(글 차례: 출처 말 → 이름 — scripts/talk-explore-start.test.ts 5 · 화면에서는 ui-rules.d/press-feel-spacing.mjs ⑥)
+  ok(decl(from, "overflow") === "hidden" && decl(from, "text-overflow") === "ellipsis" && num(decl(from, "min-width")) === 0, "긴 이름이 말줄임(…)으로 줄지 않아요(꼬리표: overflow hidden · text-overflow ellipsis · min-width 0)");
+  ok([source, name].every((body) => !decl(body, "overflow") && !decl(body, "text-overflow") && !decl(body, "max-width")), "출처 말 · 이름을 따로 자르면 안 돼요 — 줄 끝(이름)에서만 줄어야 출처 말이 남아요");
+  // 가까움 — 꼬리표는 제 말풍선에 붙고(같은 쪽 이어짐 간격보다 좁지 않게), 위 말과는 그 두 배 넘게(쪽 바뀜 간격)
+  const below = num(gapBelow);
+  ok(gapBelow.endsWith("px") && below >= same && below * 2 <= turn, `꼬리표 ↔ 제 말풍선 간격(${gapBelow})은 ${same} 이상 · 쪽 바뀜 간격(${turn})의 절반 이하여야 해요(위 말과는 두 배 넘게 떨어지게)`);
+  const group = rules(TALK).filter((item) => item.selectors.includes(".lines > [data-side] + .mine:has(> .from)"));
+  ok(group.length === 1 && decl(group[0]!.body, "margin-top") === `${turn}px`, `꼬리표가 달린 말은 새 무리 — 앞 말이 같은 쪽이어도 ${turn}px 띄워요(.lines > [data-side] + .mine:has(> .from)). 같은 쪽 ${same} 로 붙으면 꼬리표가 제 말풍선보다 위 말풍선에 더 붙어요`);
+  ok(plain.indexOf(".lines > [data-side] + .mine:has(> .from)") > plain.indexOf('.lines > [data-side="me"] + [data-side="me"]'), "꼬리표 무리 규칙이 '같은 쪽 이어짐' 규칙보다 앞에 있어요");
+  ok(decl(one(TALK, ".lines > .mine + .mine:has(> .from) > .me"), "border-top-right-radius") === outer, "꼬리표가 달린 말풍선의 위 모서리를 앞 말풍선과 이었어요(바깥 모서리 그대로여야 해요)");
+  ok(decl(one(TALK, ".lines > .mine:has(+ .mine > .from) > .me"), "border-bottom-right-radius") === outer, "꼬리표 달린 말 앞 말풍선의 아래 모서리를 이었어요(바깥 모서리 그대로여야 해요)");
+  ok(plain.indexOf(".lines > .mine:has(+ .mine > .from) > .me") > plain.indexOf(".lines > .mine:has(+ .mine) > .me"), "꼬리표 모서리 규칙이 이은 모서리 규칙보다 앞에 있어요");
+  // 가운뎃점은 눈에만 보이는 꾸밈(CSS) — 글에는 쉼표가 있고 화면에서는 가려 둔다(낭독기는 '출처 말, 이름'으로 읽는다 · 글 차례는 scripts/talk-explore-start.test.ts 5)
+  ok(/"·"/.test(decl(one(TALK, ".from > span::after"), "content")), "출처 말 뒤 가운뎃점(꾸밈 · .from > span::after)이 없어요");
+  const hidden = one(TALK, ".from > i");
+  ok(decl(hidden, "position") === "absolute" && decl(hidden, "overflow") === "hidden" && /inset\(50%\)|rect\(0/.test(`${decl(hidden, "clip-path")} ${decl(hidden, "clip")}`), "낭독용 쉼표(.from > i)를 화면에서 가리지 않았어요");
+  ok(decl(from, "position") === "relative", "가린 쉼표가 꼬리표 밖에 놓일 수 있어요(.from 이 position: relative 여야 해요)");
 });
 
 void (async () => {
