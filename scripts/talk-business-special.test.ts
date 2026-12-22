@@ -94,8 +94,8 @@ async function main() {
 
   await rule("1) 지침에 세 규칙이 있다 — plan 줄 바로 뒤 · 사업 이야기일 때만 켜지는 조건 · 업종 말 없음", () => {
     const ids = TALK_RULES.map((item) => item.id), at = ids.indexOf("plan");
-    assert.deepEqual(GENERAL_BUSINESS_SPECIAL.map((item) => item.id), ["biz-shape", "biz-start", "biz-ideas", "biz-improve"]);
-    assert.deepEqual(ids.slice(at + 1, at + 5), ["biz-shape", "biz-start", "biz-ideas", "biz-improve"], "plan 줄 바로 뒤");
+    assert.deepEqual(GENERAL_BUSINESS_SPECIAL.map((item) => item.id), ["biz-shape", "biz-start", "biz-ideas", "biz-improve", "biz-voice"]); // 2026-12-22: 시작 말투(biz-voice — scripts/rule-start-voice.test.ts) 한 줄 더
+    assert.deepEqual(ids.slice(at + 1, at + 6), ["biz-shape", "biz-start", "biz-ideas", "biz-improve", "biz-voice"], "plan 줄 바로 뒤");
     const system = talkSystemPrompt();
     for (const item of GENERAL_BUSINESS_SPECIAL) assert.ok(system.includes(item.text), `지침에 ${item.id}`);
     assert.equal(system, talkSystemPrompt({ rules: optional.planOptionalRules() }), "옵션 모드 지침도 같은 표");

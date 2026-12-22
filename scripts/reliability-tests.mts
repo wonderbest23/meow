@@ -117,6 +117,7 @@ suites.push("talk-memory");
 suites.push("talk-plan-optional");
 suites.push("talk-general-assistant"); // 범용 비서 — 사업으로 끌지 않기 · 계획서는 한 번 권하는 옵션 · 목표만으로 일 시작
 suites.push("talk-business-special"); // 사업 특화 — 엉뚱한 말도 사업화 틀 세 칸 · 아이디어 셋 · 개선 대책 셋 · 계획서 권유는 대화당 한 번 · '그걸로' 하면 확인 카드
+suites.push("rule-start-voice"); // 시작 말투(2026-12-22 사장님 '티 나지 않게, 자연스러운 프롬프트') — 지침 글만 잠근다: 사업 특화 표 마지막 줄로 한 번 · 이번 말에 묶임 · 금한 말 표 한 곳 · 지침에 든 문장 · 이웃 규칙 예문에 재촉 · 치켜세움 말 없음(실제 AI 답은 실제 AI 점검에서 본다)
 suites.push("talk-latest-first"); // 이번 말 먼저 — 지난 일(만든 것 · 멈춘 일 · 기억의 다음 단계)은 참고 자료, 이번 말이 가리킬 때만 잇는다 · 인사엔 인사만(2026-12-07 운영 "Hi" → 앞 일 목록)
 suites.push("approval-card");
 suites.push("approval-values-hold", "approval-answer-flow"); // 승인한 값 그대로만 누른다(바뀌면 다시 묻는다 · 최종 제출 D4) · 카드 답 순서(곧바로 답함 · 실패면 되돌림 · 저절로 다시 보내지 않음) · 원본 링크 줄
