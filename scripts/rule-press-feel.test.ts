@@ -4,6 +4,8 @@ import { TALK_FAIL_KINDS, TALK_FAIL_TABLE, talkFailBandLink } from "../lib/talk/
 import { MY_SUB_SCREENS } from "../lib/prefs/settings-menu";
 import { agreedNow, consentBand, reopenSend, sendMark } from "../lib/talk/send-fail";
 import { TALK_SEARCH } from "../lib/talk/search";
+// @ts-expect-error 화면 규칙 스크립트(.mjs)라 타입 선언이 없다(ui-rules-folder.test.ts 와 같다)
+import { lineRows as lineRowsRaw } from "./ui-rules-lines.mjs";
 import type { TalkMessage } from "../lib/talk/protocol";
 
 /*
@@ -18,6 +20,9 @@ import type { TalkMessage } from "../lib/talk/protocol";
  *   4) 움직임 줄이기 — 줄어듦이 꺼지고(변수 1) transition 도 함께 줄인다 · 작은 로딩 회전 예외는 그대로
  *   5) 스위치 — 알 · 바탕이 표의 toggle-spring 값
  *   6) 아이콘 + 글 띠 — 글은 가운데 맞춤이 아니다(줄이 넘치면 왼쪽에서 시작) · 아이콘은 첫 줄 높이 · 한 줄 띠의 잰 값(높이 · 안쪽)은 그대로
+ *  6b) 띠 안 링크 · 줄 묶기(2026-12-22 PR 검사: 검사 기계 글꼴 · 320 에서 [동의하기]가 셋째 줄 첫머리로 넘어가 6 밀림 · 한 줄 띠를 두 줄로 셈) —
+ *      줄 안 링크의 앞 간격은 상자 여백이 아니다(줄 맨 앞으로 넘어가면 그만큼 밀린다 — 띄어쓰기는 줄 맨 앞에서 사라진다) ·
+ *      화면 규칙의 줄 묶기(scripts/ui-rules-lines.mjs)는 글꼴을 타지 않는다 — 같은 줄의 글 상자와 링크 상자는 위끝이 달라도 한 줄, 글 상자가 줄 간격보다 커서 이웃 줄과 조금 겹쳐도 다른 줄
  *   7) 상태 줄 다음의 말풍선은 새 무리 — 쪽이 바뀔 때의 간격(상태 줄 위 간격보다 넓다) · 이은 모서리 없음
  *   8) 동의로 거절된 띠에는 동의 화면으로 가는 링크 — 실패 표의 다음 행동이 consent 인 줄 모두 · 띠 문구는 그대로 · 다시 열어도 붙는다 · 그 사이 동의했으면 띠를 다시 띄우지 않는다
  *   9) 다시 열 때의 동의 상태는 이 화면에 걸린 동의 붙잡기에게 묻는다(들어올 때 읽는 상태를 같이 쓴다 — 대화 화면이 새 서버 주소를 부르지 않는다)
@@ -25,6 +30,8 @@ import type { TalkMessage } from "../lib/talk/protocol";
  *      한 줄 글(칸으로 쪼개지 않는다) · 글 끝은 말풍선 글 끝(옆 안쪽 여백을 변수 하나로 같이 읽는다) · 제 말풍선에 붙고 위 말과는 그 두 배 넘게(꼬리표 달린 말은 새 무리) ·
  *      넘치면 줄 끝(이름)에서 말줄임 · 가운뎃점은 꾸밈이고 글에는 쉼표(낭독)
  */
+type Box = { left: number; right: number; top: number; bottom: number };
+const lineRows = lineRowsRaw as (rects: Box[]) => Box[];
 let failed = 0;
 function rule(name: string, body: () => void) {
   try { body(); console.log(`PASS ${name}`); } catch (error) { failed++; console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
@@ -157,6 +164,42 @@ rule("6) 아이콘 + 글 띠 — 글은 가운데 맞춤이 아니다(넘치면 
   const high = Number(mv("talk/fail.band")), pad = num(decl(band, "padding").split(/\s+/)[0] ?? "");
   ok(decl(band, "min-height") === `${high}px`, "한 줄 띠 높이(잰 값)가 바뀌었어요");
   ok(pad > 0 && pad * 2 + line <= high, `한 줄 띠가 잰 높이(${high})를 넘겨요(위아래 여백 ${pad} × 2 + 글 한 줄 ${line})`);
+});
+
+rule("6b) 띠 안 링크 앞 간격은 상자 여백이 아니다 · 화면 규칙의 줄 묶기는 글꼴을 타지 않는다", () => {
+  // 줄 안 링크 — 앞쪽 상자 여백(margin · padding)이 있으면 링크가 줄 맨 앞으로 넘어갔을 때 그만큼 밀려 줄 시작점이 어긋난다. 글과의 사이는 띄어쓰기로(줄 맨 앞에서는 사라진다)
+  const link = one(TALK, ".band a");
+  ok(link, "talk.module.css 에 .band a 가 없어요");
+  for (const prop of ["margin", "margin-left", "margin-inline", "margin-inline-start", "padding", "padding-left", "padding-inline", "padding-inline-start"]) {
+    const value = decl(link, prop);
+    ok(!value || value.split(/\s+/).every((part) => num(part) === 0), `띠 안 링크에 앞쪽 상자 여백이 있어요(${prop}: ${value}) — 링크가 줄 맨 앞으로 넘어가면 그만큼 밀려요. 글과의 사이는 띄어쓰기로`);
+  }
+  ok(/\{" "\}<Link href=\{shownLink\.href\} data-talk-band-link/.test(read("app/plan/talk/Talk.tsx")), "대화 화면의 띠 링크 앞에 띄어쓰기({\" \"})가 없어요 — 링크가 글에 붙어요");
+  // 줄 묶기 — 글 한 줄 높이(띠의 line-height)로 줄을 놓고, 글꼴마다 다른 글 상자 높이(줄 간격의 0.9 ~ 1.3배)로 돌린다. 링크 상자는 줄 높이 그대로라 같은 줄에서도 글 상자와 위끝이 다르다
+  const band = one(TALK, ".band"), line = num(decl(band, "line-height")) * (Number(mv("talk/fail.text")) / num(decl(band, "font-size")));
+  ok(line > 0, "띠 글 한 줄 높이를 읽지 못했어요");
+  // 줄 안 자리(시험용 좌표 — 참고 앱 값이 아니다): 글 시작 · 여백만큼 밀린 링크 시작 · 짧은 글 끝 · 그 옆 링크 시작 · 링크 끝 · 꽉 찬 줄 끝
+  const [from, pushed, shortEnd, linkFrom, linkEnd, fullEnd] = [38, 44, 180, 184, 240, 290] as const;
+  const edges = (rows: Box[]) => rows.map((row) => `${row.left}~${row.right}`).join(" ");
+  for (const ratio of [0.9, 1, 1.13, 1.3]) {
+    const tall = line * ratio;
+    for (let start = 0; start < line * 2; start += 0.25) {
+      const text = (row: number, left: number, right: number) => ({ left, right, top: start + line * row + (line - tall) / 2, bottom: start + line * row + (line + tall) / 2 });
+      const box = (row: number, left: number, right: number) => ({ left, right, top: start + line * row, bottom: start + line * (row + 1) });
+      const where = `글 상자 ${tall.toFixed(1)} · 위끝 ${start}`;
+      // 한 줄 — 글 + 링크 상자 + 링크 글
+      const single = edges(lineRows([text(0, from, shortEnd), box(0, linkFrom, linkEnd), text(0, linkFrom, linkEnd)]));
+      ok(single === `${from}~${linkEnd}`, `한 줄 띠를 잘못 묶었어요(${single} · ${where})`);
+      // 두 줄 — 링크가 둘째 줄 글 끝에 이어진다
+      const two = edges(lineRows([text(0, from, fullEnd), text(1, from, shortEnd), box(1, linkFrom, linkEnd), text(1, linkFrom, linkEnd)]));
+      ok(two === `${from}~${fullEnd} ${from}~${linkEnd}`, `두 줄 띠를 잘못 묶었어요(${two} · ${where})`);
+      // 세 줄 — 글 두 줄 + 줄 맨 앞으로 넘어간 링크(여백만큼 밀린 것까지 그대로 읽는다 — 밀림을 잡는 것은 화면 규칙)
+      const three = edges(lineRows([text(0, from, fullEnd), text(1, from, shortEnd), box(2, pushed, linkEnd), text(2, pushed, linkEnd)]));
+      ok(three === `${from}~${fullEnd} ${from}~${shortEnd} ${pushed}~${linkEnd}`, `세 줄 띠를 잘못 묶었어요(${three} · ${where})`);
+    }
+  }
+  // 폭이 없는 상자(접힌 빈칸)는 줄을 만들지 않는다
+  ok(lineRows([{ left: from, right: from, top: 0, bottom: line }]).length === 0, "폭 없는 상자를 줄로 셌어요");
 });
 
 rule("7) 상태 줄 다음의 말풍선은 새 무리 — 쪽 바뀜 간격(상태 줄 위 간격보다 넓다) · 이은 모서리 없음", () => {

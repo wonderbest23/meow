@@ -1,6 +1,7 @@
 /*
  * 누르는 느낌 · 간격 · 정렬 — 진짜 대화 화면에서 잰다(가짜 AI 미리보기 · 실제 AI 0 · 휴대폰 폭). 2026-12-22 사장님 캡처 둘에서 나온 일반 규칙:
  *   ① 아이콘 + 글 띠 — 글이 두 줄 넘게 되면 모든 줄이 같은 왼쪽에서 시작하고(가운데 맞춤 아님) 아이콘은 첫 줄 높이 · 화면 밖으로 넘치지 않는다(320 · 375 · 430)
+ *      띠 안 링크([동의하기])가 줄 맨 앞으로 넘어가도 같은 왼쪽 — 띠 글을 잠깐 바꿔 그 장면을 만들어 잰다(글꼴마다 줄바꿈 자리가 달라 저절로는 안 생길 수 있다). 줄 묶기는 scripts/ui-rules-lines.mjs
  *   ② 상태 줄('전송 안 됨')은 늘 제 말풍선에 더 가깝다 — 말풍선 → 상태 줄(실측 8) < 상태 줄 → 다음 말풍선(쪽 바뀜 12) · 사이에 상태 줄이 낀 말풍선은 모서리를 잇지 않는다
  *   ③ 동의 안 함으로 거절된 띠에는 [동의하기] 링크(내 설정의 AI 동의 화면) · 누르는 자리는 글보다 넓다 · 동의한 뒤 다시 열면 '동의하지 않아' 띠가 없다
  *   ④ 한 줄 띠는 그대로 — 높이 실측 37 · 아이콘 + 글 덩어리가 가운데(같은 띠의 글만 잠깐 짧게 바꿔 잰다 — 지금 띠 글은 휴대폰 폭에서 모두 두 줄을 넘는다)
@@ -14,6 +15,7 @@
  * 대화는 미리보기 운영자 계정(syn-1)에게만 열려 있어 그 계정으로. 끝나면 동의를 되돌려 놓는다.
  */
 import { mv } from "../../lib/measured/index.mjs";
+import { lineRows } from "../ui-rules-lines.mjs";
 
 // 사업 전 대화를 다시 여는 주소(lib/talk/search.ts TALK_SEARCH — 화면 규칙은 .mjs 라 값만 같게 적는다. 같은지는 scripts/rule-press-feel.test.ts 8 이 본다)
 const TALK_SEARCH = { threadParam: "thread", threadNew: "new" };
@@ -23,6 +25,8 @@ const { TALK_FROM_LINE, TALK_FROM_TITLE_MAX } = await import("../../lib/talk/fro
 
 const SAYS = ["홈페이지 만들 수 있어?", "로고 만들어 줘", "명함도 만들어 줘"];
 const SHORT = "보내지 못했어요.";
+// 줄을 채우는 낱말 — 한 걸음(낱말 + 빈칸)이 띠 안 링크([동의하기])보다 좁아야 링크만 다음 줄로 넘어가는 낱말 수가 꼭 있다
+const LINE_WORD = "가";
 const BAND_WIDTHS = [320, 375, 430];
 const CONSENT_SCREEN = "/plan/my/ai-consent";
 
@@ -98,23 +102,29 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
   });
 
   /** 띠 · 말풍선 간격을 화면에서 잰다 */
-  const measure = () => page.evaluate(() => {
+  const measure = async () => {
+    const seen = await measureRaw();
+    if (seen.band) { const lines = lineRows(seen.band.rects), first = lines[0]; seen.band.lines = lines.map((row) => ({ left: row.left, right: row.right })); seen.band.firstMid = first ? (first.top + first.bottom) / 2 : null; }
+    return seen;
+  };
+  const measureRaw = () => page.evaluate(() => {
     const box = (el) => el.getBoundingClientRect();
     const band = document.querySelector("[data-talk-band]"), span = band?.querySelector("span"), icon = band?.querySelector("svg"), link = band?.querySelector("[data-talk-band-link]");
     let bandOut = null;
     if (band && span && icon) {
-      // 줄마다 왼쪽 시작점 — 글 노드의 줄 상자를 위끝으로 묶는다(링크는 글 끝에 이어진다)
+      // 줄마다 왼쪽 시작점 — 글 · 링크의 줄 상자를 그대로 읽어 온다(줄로 묶는 일은 scripts/ui-rules-lines.mjs lineRows — 링크는 글 끝에 이어진다)
       const range = document.createRange(); range.selectNodeContents(span);
-      const rows = new Map();
-      for (const rect of range.getClientRects()) { if (rect.width < 1) continue; const key = Math.round(rect.top / 4); const row = rows.get(key) ?? { left: Infinity, right: -Infinity, top: rect.top, bottom: rect.bottom }; row.left = Math.min(row.left, rect.left); row.right = Math.max(row.right, rect.right); rows.set(key, row); }
-      const lines = [...rows.values()].sort((a, b) => a.top - b.top);
-      const b = box(band), i = box(icon), first = lines[0];
+      const rects = [...range.getClientRects()].map((rect) => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }));
+      // 글(첫 글 노드)의 마지막 상자 — 링크가 글에 붙었는지 볼 때
+      const words = document.createRange(); if (span.firstChild) words.selectNodeContents(span.firstChild);
+      const tail = [...words.getClientRects()].filter((rect) => rect.width >= 1).pop();
+      const b = box(band), i = box(icon);
       const above = link ? document.elementFromPoint((box(link).left + box(link).right) / 2, box(link).top - 9) : null;
       bandOut = {
         text: span.innerText.trim(), height: b.height, left: b.left, right: b.right, view: document.documentElement.clientWidth,
-        lines: lines.map((row) => ({ left: row.left, right: row.right })), align: getComputedStyle(span).textAlign,
-        iconMid: (i.top + i.bottom) / 2, firstMid: first ? (first.top + first.bottom) / 2 : null, iconLeft: i.left, iconRight: i.right,
-        link: link ? { href: link.getAttribute("href"), text: link.innerText.trim(), inside: band.contains(link), wideHit: above === link } : null,
+        rects, align: getComputedStyle(span).textAlign,
+        iconMid: (i.top + i.bottom) / 2, iconLeft: i.left, iconRight: i.right,
+        link: link ? { href: link.getAttribute("href"), text: link.innerText.trim(), inside: band.contains(link), wideHit: above === link, left: box(link).left, gap: tail ? box(link).left - tail.right : null } : null,
       };
     }
     const mine = [...document.querySelectorAll("[data-talk-thread] [data-side=me]")];
@@ -126,6 +136,28 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
     }).filter(Boolean);
     return { band: bandOut, gaps };
   });
+
+  /** 띠 글(첫 글 노드)을 잠깐 바꾼다 — 바꾸기 전 글을 돌려준다(되돌릴 때 쓴다 · 글 노드가 없으면 null) */
+  const setBandText = (text) => page.evaluate((next) => { const node = document.querySelector("[data-talk-band] span")?.firstChild; if (!node || node.nodeType !== Node.TEXT_NODE) return null; const kept = node.textContent; node.textContent = next; return kept; }, text);
+  /**
+   * 띠 안 링크가 다음 줄 맨 앞으로 넘어가는 글 — 낱말(LINE_WORD)을 하나씩 늘려 링크가 처음 줄을 넘기는 낱말 수를 찾는다(한 번의 계산 안에서 · 글은 되돌린다 · 못 찾으면 0).
+   * 글꼴마다 줄바꿈 자리가 달라 '링크가 줄 맨 앞' 장면은 저절로는 안 생길 수 있다(2026-12-22 PR 검사: 검사 기계 글꼴 · 320 에서만 [동의하기]가 셋째 줄 첫머리로 넘어갔다)
+   */
+  const wordsToWrapLink = () => page.evaluate((word) => {
+    const span = document.querySelector("[data-talk-band] span"), node = span?.firstChild, link = span?.querySelector("[data-talk-band-link]");
+    if (!node || node.nodeType !== Node.TEXT_NODE || !link) return 0;
+    const kept = node.textContent;
+    try {
+      for (let count = 2; count <= 120; count++) {
+        node.textContent = Array.from({ length: count }, () => word).join(" ");
+        const range = document.createRange(); range.selectNodeContents(node);
+        const last = [...range.getClientRects()].filter((rect) => rect.width >= 1).pop();
+        // 링크 위끝이 글 마지막 줄의 가운데보다 아래 = 링크가 다음 줄로 넘어갔다
+        if (last && link.getBoundingClientRect().top >= (last.top + last.bottom) / 2) return count;
+      }
+      return 0;
+    } finally { node.textContent = kept; }
+  }, LINE_WORD);
 
   /**
    * 꼬리표(말풍선 위 한 줄)를 화면에서 잰다 — 대화의 마지막 꼬리표 · 제 말풍선 · 바로 위 이웃.
@@ -301,24 +333,39 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
       }
       for (const found of await centeredIconRows()) fail(`${where}: 아이콘 옆 글이 두 줄을 넘는데 가운데 맞춤이에요 — ${found}`);
       await shot(`band-receipt-${at}`);
+      // 링크가 줄 맨 앞에 오는 장면 — 띠 글을 잠깐 바꿔 [동의하기]만 다음 줄로 넘긴다. 줄 맨 앞에 온 링크도 글 줄과 같은 왼쪽에서 시작해야 한다(링크 앞 간격이 상자 여백이면 그만큼 밀린다). 재고 나서 글을 되돌린다
+      const words = band.link ? await wordsToWrapLink() : 0;
+      if (band.link && !words) fail(`${where}: 검사 못 함 — [동의하기]가 줄 맨 앞에 오는 장면을 만들지 못했어요`);
+      else if (words) {
+        const kept = await setBandText(Array.from({ length: words }, () => LINE_WORD).join(" "));
+        await sleep(120);
+        const wrapped = (await measure()).band;
+        await shot(`band-link-linestart-${at}`);
+        if (kept !== null) await setBandText(kept);
+        const rows = wrapped?.lines ?? [], last = rows[rows.length - 1];
+        if (!wrapped?.link || rows.length < 2 || Math.abs(last.left - wrapped.link.left) > 0.5) fail(`${where}: 검사 못 함 — [동의하기]가 줄 맨 앞에 오지 않았어요(${rows.length}줄)`);
+        else if (Math.abs(wrapped.link.left - rows[0].left) > 1) fail(`${where}: 줄 맨 앞에 온 [동의하기]가 글 줄과 시작점이 달라요(글 ${Math.round(rows[0].left)} · 링크 ${Math.round(wrapped.link.left)}) — 링크 앞 간격은 줄 맨 앞에서 0 이어야 해요`);
+      }
       if (at === width) await check(page, "자율 채팅(동의 안 함 띠 · 못 보낸 말 셋)", width);
     }
     await page.setViewport({ width, height, isMobile: true, hasTouch: true });
     await sleep(300);
 
     // ④ 한 줄 띠는 그대로 — 같은 띠의 글만 잠깐 짧게 바꿔(지금 띠 글은 휴대폰 폭에서 모두 두 줄 넘는다) 높이 실측 · 아이콘 + 글 덩어리 가운데를 잰다. 재고 나서 글을 되돌린다
-    const kept = await page.evaluate((short) => { const node = document.querySelector("[data-talk-band] span")?.firstChild; if (!node || node.nodeType !== Node.TEXT_NODE) return null; const text = node.textContent; node.textContent = short; return text; }, SHORT);
+    const kept = await setBandText(SHORT);
     if (kept === null) fail("검사 못 함: 띠 글을 찾지 못했어요");
     else {
       await sleep(150);
       const { band } = await measure();
-      await page.evaluate((text) => { const node = document.querySelector("[data-talk-band] span")?.firstChild; if (node) node.textContent = text; }, kept);
+      await setBandText(kept);
       if (!band || band.lines.length !== 1) fail(`검사 못 함: 짧은 글인데 띠가 ${band?.lines.length ?? 0}줄이에요`);
       else {
         if (Math.abs(band.height - BAND_H) > 0.6) fail(`한 줄 띠 높이가 실측(${BAND_H})과 달라요(${band.height.toFixed(1)})`);
         const leftRoom = band.iconLeft - band.left, rightRoom = band.right - band.lines[0].right;
         if (Math.abs(leftRoom - rightRoom) > 1.5) fail(`한 줄 띠의 아이콘 + 글이 가운데가 아니에요(왼쪽 ${leftRoom.toFixed(1)} · 오른쪽 ${rightRoom.toFixed(1)})`);
         if (band.firstMid === null || Math.abs(band.iconMid - band.firstMid) > 1.5) fail("한 줄 띠의 아이콘이 글 높이 가운데가 아니에요");
+        // 링크는 글 끝에서 한 칸 띄어 이어진다 — 붙지 않는다
+        if (band.link && !(band.link.gap > 1)) fail(`한 줄 띠의 [동의하기]가 글에 붙었어요(사이 ${band.link.gap?.toFixed(1)})`);
       }
     }
 
