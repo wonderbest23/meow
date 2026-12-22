@@ -1248,11 +1248,13 @@ function numberClusters(view: string, text = view, strict = false): Cluster[] {
         cardLine = !wrapped && plainLines && allFour && next.digits.length === 4;
         if (!wrapped && !cardLine) break;
       }
-      // 빈칸 · 줄바꿈 · 쉼표 · 빗금 뒤에서 새로 시작해 다 읽히는 전화번호는, 줄을 넘겼거나 앞 토막이 다른 값일 때(headApart) 제 덩어리다(주문번호 1234 5678 010 5512 8843 · 객실 1203 010-5512-8843).
+      // 빈칸 · 줄바꿈 · 쉼표 · 빗금 뒤에서 새로 시작해 다 읽히는 전화번호는, 줄을 넘겼거나 앞 덩어리가 이미 다 적은 전화번호이거나, 앞 토막이 다른 값일 때(headApart) 제 덩어리다(주문번호 1234 5678 010 5512 8843).
       //   아니면 앞 토막과 한 덩어리다(계좌 301 010 5512 8843). 지금 덩어리가 0 으로 시작한 번호를 읽는 중이면 그 번호의 무리다(010 0123 4567)
       const gap = view.slice(cluster.end, sepEnd);
       if (!/^0/.test(cluster.groups[0].digits) && /[\s,/]/.test(gap)
-        && (gap.includes("\n") || COMPLETE_PHONE.test(domesticPhone(cluster.groups.map((group) => group.digits))) || headApart(text, strict, cluster.start, gap)) && phoneStartsAt(view, next)) break;
+        && phoneStartsAt(view, next)
+        // 앞 덩어리가 이미 다 적은 전화번호인지는 열세 자리(82 포함) 안일 때만 읽는다 — 긴 사슬을 무리마다 처음부터 다시 읽지 않는다(대조 5차)
+        && (gap.includes("\n") || (total <= 13 && COMPLETE_PHONE.test(domesticPhone(cluster.groups.map((group) => group.digits)))) || headApart(text, strict, cluster.start, gap))) break;
       // 줄 첫머리의 대표번호(정원 120\n1588-1234)는 앞줄 끝 수에 붙지 않는다. 앞줄 끝 덩어리나 다음 줄 첫 사슬이 그것만으로 값(831\n500-1000 사이)이거나,
       //   다음 줄 첫 사슬이 그것만으로 번호(123-4567\n123-4568 — 두 줄에 적은 번호 둘)여도 잇지 않는다
       //   네 자리 줄 카드 쪽은 여기서 따지지 않는다 — 네 줄이 다 차야 카드 꼴이고, 그때 값인지는 덩어리 판정(classify)이 본다
