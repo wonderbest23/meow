@@ -77,7 +77,7 @@
   background: var(--app-raised, var(--app-surface));
   cursor: pointer;
   transform: scale(.96);
-  transition: transform .2s ease-out, border-color .2s ease-out;
+  transition: transform .2s ease-out, border-color .2s ease-out, scale var(--press-out) var(--press-ease);
 }
 .card[data-current] { transform: none; border-color: var(--app-line-strong); }
 .card:focus-visible { outline: 3px solid var(--left-fill); outline-offset: 2px; }

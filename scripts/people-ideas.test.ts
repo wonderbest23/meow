@@ -382,7 +382,9 @@ function browser(start: string) {
     const unknown = browser("/plan/talk?idea=no-such-idea&pick=0");
     assert.equal(takeTalkOpen(unknown).start, undefined, "표에 없는 번호는 보내지 않는다");
     assert.equal(unknown.url(), "/plan/talk", "그래도 주소에서는 지운다");
-    assert.ok(TALK_FROM_LINE.idea && TALK_FROM_LINE.idea !== TALK_FROM_LINE.suggestion, "출처 첫 줄은 아이디어용");
+    assert.ok(TALK_FROM_LINE.idea && TALK_FROM_LINE.idea !== TALK_FROM_LINE.suggestion, "출처 말은 아이디어용");
+    // 기대 더함 2026-12-22 — 꼬리표가 한 줄('출처 말 · 일의 이름')이 되면서 출처 말은 문장이 아니라 그곳의 이름: 사람 탭에서 이 묶음을 부르는 이름 그대로
+    assert.equal(TALK_FROM_LINE.idea, IDEAS_TEXT.title, "출처 말은 사람 탭의 그 묶음 이름 그대로");
     assert.deepEqual(cleanTalkFrom({ kind: "idea", title: idea.name }), { kind: "idea", title: idea.name }, "이 기기 저장본이 출처를 지킨다");
     assert.equal(cleanTalkFrom({ kind: "ideas", title: "x" }), null, "모르는 출처는 버린다");
   });

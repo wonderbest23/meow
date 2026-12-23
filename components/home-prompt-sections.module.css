@@ -48,7 +48,7 @@
   font-size: clamp(1rem, 1.25vw, 1.125rem);
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 160ms ease;
+  transition: background-color 160ms ease, scale var(--press-out) var(--press-ease);
 }
 .store svg { display: block; flex: none; }
 .store:hover { background: #f2f4f6; }
@@ -101,7 +101,7 @@
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 160ms ease;
+  transition: color 160ms ease, scale var(--press-out) var(--press-ease);
 }
 .sections .taskShow .pill svg { display: block !important; flex: none; }
 .sections .taskShow .pill.pill[data-current] { color: #191f28 !important; }
@@ -167,7 +167,7 @@
   font-size: .9375rem;
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 160ms ease;
+  transition: background-color 160ms ease, scale var(--press-out) var(--press-ease);
 }
 .demoStarts a svg { display: block; flex: none; }
 .demoStarts a:hover { background: #f2f4f6; }
@@ -198,7 +198,7 @@
   font-size: clamp(.9375rem, 1.18vw, 1.0625rem);
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 160ms ease;
+  transition: background-color 160ms ease, scale var(--press-out) var(--press-ease);
 }
 .trustLinks a:first-child { background: #191f28; box-shadow: none; color: #fff; }
 .trustLinks a:hover { background: #fff; }
@@ -261,7 +261,7 @@
   font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 160ms ease;
+  transition: background-color 160ms ease, scale var(--press-out) var(--press-ease);
 }
 .closingAction { background: #191f28; color: #fff; }
 .closingAction:hover { background: #000; color: #fff; }

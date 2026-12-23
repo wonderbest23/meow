@@ -205,7 +205,7 @@ export function exploreStartHref(task: Pick<ExploreTask, "id" | "status" | "say"
 }
 
 /**
- * 주소의 일감 번호 → 채팅에 보낼 문장 · 그 일의 이름(내 말풍선 위 작은 두 줄의 둘째 줄 — lib/talk/from.ts).
+ * 주소의 일감 번호 → 채팅에 보낼 문장 · 그 일의 이름(내 말풍선 위 꼬리표의 이름 — lib/talk/from.ts).
  * 표에 없는 번호 · 준비 중인 일은 null(주소를 직접 쳐도 시작되지 않는다)
  */
 export function exploreStart(taskId: string | null | undefined): { say: string; title: string } | null {

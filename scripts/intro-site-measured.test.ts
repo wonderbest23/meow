@@ -237,7 +237,8 @@ rule("소개 — 여백 96/88 · 143/132 · 머리말 16/18 · 제목 28/44 · �
   expect(".phone", "border-radius", I.phone.radius.m); expect(".phone", "border-radius", I.phone.radius.w, true);
   expect(".phone", "width", I.phone.width.m); expect(".phone", "width", I.phone.width.w, true);
   expect(".phone", "height", I.phone.height.m); expect(".phone", "height", I.phone.height.w, true);
-  expect(".screen", "transition", `opacity ${I.pills.swap}`);
+  // 잰 값(opacity) 뒤의 scale 은 누름 규칙이 붙인 것 — 이 클래스는 다른 부품에 통째로 넘겨져(skin) 누르는 것에 붙는지 소스로는 가릴 수 없다(모르면 누르는 것으로 본다 · scripts/rule-press-feel.test.ts 11)
+  expect(".screen", "transition", `opacity ${I.pills.swap}, scale var(--press-out) var(--press-ease)`);
   // 판 안쪽 화면 상자(--phone-inner-w/h)는 실측 판 크기 − 테두리 × 2 에서 나온 값이어야 한다(손으로 적은 208 · 456 · 280 · 612 가 실측과 어긋나지 않게)
   const border = parseFloat(I.phone.border);
   for (const wide of [false, true]) {

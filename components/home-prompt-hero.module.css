@@ -190,7 +190,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 160ms ease;
+  transition: background 160ms ease, scale var(--press-out) var(--press-ease);
 }
 .hero .lead .send.send { border-radius: 50% !important; background: #fff !important; color: #0b0b0d !important; }
 .hero .lead .send.send:hover { background: #e9e9ec !important; }

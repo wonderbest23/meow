@@ -4,8 +4,8 @@
 .page * { box-sizing:border-box; letter-spacing:0; }
 .page :is(h1,h2,p,button,a,span,strong) { word-break:keep-all; overflow-wrap:anywhere; }
 .page button,.page a { -webkit-tap-highlight-color:transparent; }
-.page button { cursor:pointer; transition:background .16s,transform .16s; }
-.page button:active:not(:disabled) { transform:scale(.98); }
+.page button { cursor:pointer; transition:background .16s,transform .16s,scale var(--press-out) var(--press-ease); }
+.page button:active:not(:disabled) { scale:var(--press-scale); transition-duration:var(--press-in); }
 .page button:disabled { cursor:default; }
 .page :is(button,a):focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:3px; }
 .page :global(.site-header) { border-bottom:1px solid var(--app-line); }

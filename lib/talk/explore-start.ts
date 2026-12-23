@@ -9,7 +9,7 @@ import type { TalkFrom } from "./from";
 
 /*
  * 둘러보기(/plan/explore)의 [시작] → 자율 채팅(/plan/talk?task=<번호>). 주소에는 일감 번호만 있고 보낼 문장 · 일의 이름은 일감 표(lib/explore/tasks.ts)에서 찾는다.
- * 묻지 않고 바로 손님 말로 보낸다 — 내 말풍선 위에 작은 두 줄(어디서 고른 일인지 · 일의 이름 — lib/talk/from.ts)이 붙는다(2026-12-06 참고 앱 행동 표 [둘러보기 [시작]]).
+ * 묻지 않고 바로 손님 말로 보낸다 — 내 말풍선 위에 꼬리표 한 줄(어디서 고른 일인지 · 일의 이름 — lib/talk/from.ts)이 붙는다(2026-12-06 참고 앱 행동 표 [둘러보기 [시작]]).
  * 한 번만 보낸다: 문장을 꺼내기 전에 주소에서 task 를 먼저 지운다(history.replaceState — 기록 줄을 바꾼다). 그래서 새로 고침 · 뒤로 가기 · 앞으로 가기로
  * 같은 주소에 다시 와도 task 가 없어 두 번 보내지 않는다. 표에 없는 번호 · 준비 중인 일은 주소에서 지우기만 하고 보내지 않는다.
  * 사람 탭 직원 연결 아이디어의 큰 단추(?idea=<번호>&pick=<순번> — lib/people/idea-start.ts)도 같은 길: 문장은 아이디어 표에서 만들고, 바로 보내고, 출처 줄은 kind "idea".
@@ -35,7 +35,7 @@ export const TALK_SHOWCASE_PARAM = "showcase";
 const RUN_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
 /** scheduleEdit = 프로필의 예약 고치기(?schedule-edit=) — 대화 끝에 고치기 첫 말을 더할 예약 번호(app/plan/talk/talk-profile.tsx) */
-/** 바로 보낼 손님 말 — 문장과 출처(말풍선 위 두 줄) */
+/** 바로 보낼 손님 말 — 문장과 출처(말풍선 위 꼬리표 한 줄) */
 export type TalkStart = { text: string; from: TalkFrom };
 /** draft: 입력창 초안 · start: 바로 보낼 말(둘러보기 [시작]일 때만 있다) · runId: 열 작업 */
 export type TalkOpen = { draft: string | null; runId: string | null; start?: TalkStart; scheduleEdit?: string | null };
