@@ -10,6 +10,7 @@ import { talkStateHead, type TalkBusiness } from "../lib/talk/business";
  * 이 시험이 잠그는 것: 지침 글 — 실림(한 번) · 금한 말 표 한 곳 · 지침에 든 문장들 · 이웃 규칙의 한국어 예문에 재촉 · 치켜세움 말이 없음.
  * 이 시험이 잠그지 못하는 것: 실제 AI 답이 그렇게 나오는지 — 글만으로는 알 수 없다. 실제 AI 점검(scripts/start-voice-real — 돈이 듦 · 사장님 허락 뒤)에서 답을 가려 읽는 대조자가 본다.
  *   2026-12-22 실제 AI 점검 1차(손님 말 12개)에서 걸린 것을 규칙 3 · 5 · 6 으로 잠갔다: 베껴 쓰는 격언 예시 · 짐작 줄을 손님 것처럼 · 걱정에 답 없이 질문 · 약속으로 읽히는 '기대 변화' · 닫을지 묻는데 방법부터.
+ *   2026-12-23 실제 AI 재확인(답 24개)을 본 독립 대조가 잡은 것도 규칙 3 에: 짐작 숫자로 계산한 선(본전 그릇 수)을 판단선으로 주지 않음 · 닫을 때의 신고 기한을 빼지 않음 · 도구 뒤에 같은 답 · 물음 · 권유를 되풀이하지 않음.
  *   같은 날 2차 답을 본 독립 대조가 잡은 것도 규칙 3 에: 짐작 숫자로 판정하지 않음 · 두세 문장 제한이 사실을 자르지 않음 · 확인 표시를 지우지 않음 · 생각 한 줄은 세상에 대한 단정이 아님.
  * 글만(실제 AI 0원)
  */
@@ -50,6 +51,13 @@ rule("3 지침에 든 문장 — 길이 · 걸음을 늘리지 않음 · 지어�
     "A guessed number is never their record and never a verdict",
     "do not conclude from guesses alone that they are above or below break-even, can or cannot hold on, or should go on or stop",
     "say what is weighed against what and ask for the one real number that decides it",
+    "A figure worked out from guessed numbers (a break-even count, sales needed per day, months they can last) is a guess too: never offer it as the line to measure their shop against",
+    "the deadlines that closing sets (which filing, by when) are such facts: give the date or period itself with that mark",
+    "telling them to ask the office does not replace it",
+    "State a deadline only as far as you are sure of it: never say it changes with a choice of theirs unless you know that it does",
+    "the line another rule asks for after a save still comes, once",
+    "What you already said in this turn stays said",
+    "do not answer again, restate the facts, or repeat a question or an offer you already made",
     "If nothing they said fits, name nothing",
     "It is one step in one sentence",
     "never say it is done or under way unless a tool result in this turn says so",

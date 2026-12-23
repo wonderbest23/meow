@@ -14,6 +14,7 @@ import type { TalkTool, TalkToolContext } from "../../lib/talk/tools";
  * scripts/rule-start-voice.test.ts 는 지침 글만 잠근다. 실제 AI 가 그 말투대로 답하는지는 이 도구로 답을 받아 사람(또는 지침을 모르는 다른 모델)이 읽고 채점한다 — 이 도구는 채점하지 않는다.
  * /api/talk 과 같은 길(운영 기본 — 계획서 옵션 도구 · 같은 지침 · 같은 상태 줄 · 다음 말 도구)을 메모리 DB 로 돌린다(scripts/business-switch-real/run.ts 와 같은 조립).
  * 운영과 다른 점: 웹 검색 · 서버 브라우저 · 기억 · 손님 대화 기록이 없다(한 마디짜리 새 대화). 운영 DB · 다른 바깥 요청은 닿지 않는다(api.anthropic.com 뿐 — 코드가 막는다).
+ * 걸음 상한과 '글만 쓰게 부르기'는 운영과 같다(talkMaxSteps · textOnly → toolChoice none — lib/talk/server.ts talkModelCall). 2026-12-23 전에는 상한 3 · 변환 없음이라 답 없는 차례의 마지막 다시 부르기에 닿지 못했다.
  * 상한(코드가 막는다): Claude 호출 MAX_CALLS(기본 40, 최대 48)번 · 총액 MAX_USD(기본 2.5, 최대 2.7)달러.
  * 열쇠는 환경값 ANTHROPIC_API_KEY 로만(출력 · 기록하지 않는다):
  *   node --env-file=<열쇠 파일> --require ./scripts/ledger-test-runtime.cjs --import tsx scripts/start-voice-real/run.ts
@@ -44,7 +45,7 @@ async function main() {
     if (!res.ok) console.log(`  [호출 ${calls}] HTTP ${res.status} ${(await res.clone().text()).slice(0, 300)}`);
     return res;
   };
-  const { talkModel, talkMaxOutputTokens, talkModelTakesFallbacks, TALK_USAGE_KIND } = await import("../../lib/talk/config");
+  const { talkModel, talkMaxOutputTokens, talkMaxSteps, talkModelTakesFallbacks, TALK_USAGE_KIND } = await import("../../lib/talk/config");
   const model = talkModel(), price = priceFor(model)?.price;
   // 값표에 없는 모델이면 금액이 0으로만 세어져 금액 상한이 죽는다 — 실제 AI 를 부를 때는 시작도 하지 않는다(가짜 AI 는 0원이라 그대로)
   if (!price && !dry) throw new Error(`모델 ${model} 의 값이 값표(lib/llm/cost)에 없어 금액 상한을 걸 수 없습니다 — 멈춥니다`);
@@ -77,7 +78,7 @@ async function main() {
     async loadPlan(ownerHash, planId) { return (await loadPlanState(ownerHash)).plans.find((plan) => plan.id === planId) ?? null; },
     async save(ownerHash, command) { const { plan, snapshot } = await saveIntakeCommand(ownerHash, command, { aiAvailable: false, aiAllowed: false }); return { plan, snapshot }; },
   };
-  const call: TalkModel = (request) => streamToolTurn({ provider: "anthropic", apiKey: key, model }, { ...request, maxOutputTokens: talkMaxOutputTokens(), effort: "low", kind: TALK_USAGE_KIND, timeoutMs: 60_000, fallbacks: talkModelTakesFallbacks(model) });
+  const call: TalkModel = (request) => streamToolTurn({ provider: "anthropic", apiKey: key, model }, { ...request, ...(request.textOnly ? { toolChoice: { type: "none" as const } } : {}), maxOutputTokens: talkMaxOutputTokens(), effort: "low", kind: TALK_USAGE_KIND, timeoutMs: 60_000, fallbacks: talkModelTakesFallbacks(model) });
 
   const only = new Set((process.env.ONLY ?? "").split(",").map((id) => id.trim()).filter(Boolean));
   const cases = (JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8")) as { cases: Case[] }).cases.filter((item) => !only.size || only.has(item.id));
@@ -103,7 +104,7 @@ async function main() {
     const switchLine = switchPendingState(history);
     const state = `${talkStateHead(current?.business ?? null, { planOn: offer.asked })}\n${businessLineState(current?.business ?? null, context.said)}${aside ? `\n${aside}` : ""}${switchLine ? `\n${switchLine}` : ""}\n${todayState(new Date())}\n${serverBrowserState(false)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] 아직 받지 않았어요${factsState(message, new Date()) ? `\n${factsState(message, new Date())}` : ""}${policyFundState(message) ? `\n${policyFundState(message)}` : ""}${preOpeningState(message, context.said) ? `\n${preOpeningState(message, context.said)}` : ""}`;
     const list = promptTools(tools, context);
-    const result = await runTalkTurn({ message, history, state }, { nextSay: true, model: call, system: systemFor(talkSystemPrompt({ tools: list, rules: planOptionalRules() })), tools, context, maxSteps: 3 });
+    const result = await runTalkTurn({ message, history, state }, { nextSay: true, model: call, system: systemFor(talkSystemPrompt({ tools: list, rules: planOptionalRules() })), tools, context, maxSteps: talkMaxSteps() });
     const reply = [...events].reverse().find((event) => event.type === "assistant") as { text?: string } | undefined;
     const cards = events.flatMap((event) => (event.type === "card" ? [`${event.card.kind}${"title" in event.card && event.card.title ? `: ${event.card.title}` : ""}`] : []));
     const choices = events.flatMap((event) => (event.type === "choices" ? event.options : []));
