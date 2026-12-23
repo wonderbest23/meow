@@ -140,11 +140,15 @@ async function main() {
     console.log("D 걸고 끝난 전화 → ☰ 서랍 '통화' 줄 → 통화 방");
     const d = await open();
     await d.setCookie({ name: "syn_calls", value: "1", url: APP });
-    await d.evaluate(() => {
+    // 기기 사본은 제품이 적는 모양 그대로 — 주인(지금 계정 · /api/plan/state 의 accountKey)과 함께(lib/talk/device-owner.ts)
+    await d.evaluate(async () => {
+      const owner = await fetch("/api/plan/state", { cache: "no-store" }).then((response) => response.json()).then((body: { accountKey?: string }) => body.accountKey ?? null).catch(() => null);
       const at = Date.now() - 600_000, ticket = `${"a".repeat(24)}.${"b".repeat(43)}`, key = "oneulstart.talk.new";
       const card = { kind: "call", id: "callshot1", title: "명함 견적 문의", line: "한빛인쇄에 전화해서 물어볼게요.", counterpart: "한빛인쇄", number: "02-1234-5678", questions: ["명함 100장 값"], disclosure: "오늘창업 AI 가 대신 거는 전화예요.", ticket, chosen: "approve", live: ticket,
         ended: { outcome: "answered", at: at + 90_000, from: at + 5_000, lines: [{ side: "them", text: "네, 한빛인쇄입니다." }, { side: "me", text: "안녕하세요, 가게 대신 전화드렸어요. 명함 100장 값이 궁금해요." }, { side: "them", text: "100장이면 만 이천 원이에요." }] } };
-      localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key) ?? "[]"), { id: "callshot1-m", role: "assistant", text: "", at, cards: [card] }]));
+      const box = JSON.parse(localStorage.getItem(key) ?? "null") as { owner?: string; messages?: unknown[] } | null;
+      const old = box && box.owner === owner && Array.isArray(box.messages) ? box.messages : [];
+      localStorage.setItem(key, JSON.stringify({ v: 1, owner, messages: [...old, { id: "callshot1-m", role: "assistant", text: "", at, cards: [card] }] }));
     });
     await d.goto(`${APP}/plan/explore`, { waitUntil: "networkidle2", timeout: 300_000 });
     await until("☰", () => d.$("[data-talk-menu-button]"));

@@ -13,6 +13,7 @@ import type { TalkCompare } from "./compare";
 import type { SettingsLinkCard } from "../agent/connection-settings";
 import type { TalkOutboundCard } from "../integrations/card";
 import type { TalkApplyCard } from "../apply/card";
+import type { TalkRegionCard } from "../providers/region-card";
 import type { TalkAttachment, TalkFileMeta } from "./attach";
 import type { TalkFrom } from "./from";
 import type { TalkReaction } from "./reactions";
@@ -63,6 +64,8 @@ export type TalkCard =
   | TalkOutboundCard
   /** 신청 카드 — 사무실 계약 신청 · 세무사 상담 신청(lib/apply · APPLY_REQUEST_ENABLED). 상태는 서버(/api/apply)가 정본 */
   | TalkApplyCard
+  /** 지역 고르기 카드 — 동네에서 찾는 일인데 지역을 모를 때 묻는 한 줄 아래(lib/providers/region-card.ts). 누르면 그 지역이 손님 말로 간다 */
+  | TalkRegionCard
   /** 예약 확인 카드 — AI 가 쓴 초안(draft_schedule). 손님이 [예약하기]를 눌러야 확정된다(lib/schedule/tool.ts · 실측 선택지 카드 모양) */
   | { kind: "schedule"; id: string; scheduleId: string; title: string; line: string; question: string; options: { id: string; label: string }[] }
   /** 결과물 카드 — 문서 · 그림 · 미니앱을 만들었거나 고쳤다(lib/artifacts/talk.ts). 생김새는 참고 앱 실측 대기 */
@@ -120,7 +123,7 @@ export type TalkReply = { text: string; role: "user" | "assistant" };
 /** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
 /** sendError: 손님 말이 서버에 닿지 못했다(연결) — 말풍선은 남고 아래 '전송 안 됨', 연결되면 화면이 같은 번호로 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9). replyTo: 답장한 말풍선 */
 /** cut: 글이 조금 나오다 끊긴 AI 답(서버 기록의 '끊김') — 끝에 [이어서 해 줘] 칩. 글이 하나도 없이 끊겼으면 failed */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string; site?: string }; sendError?: string; /** 못 보낸 까닭의 종류(실패 표 lib/talk/fail-table.ts) — 다시 열어도 까닭을 지키고, 연결 실패만 저절로 다시 보낸다(lib/talk/send-fail.ts) */ sendFail?: TalkFailKind; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[]; /** 서버 기록 번호(lib/talk/seq.ts) — 서버가 받은 말에만 */ seq?: number; /** 다음 말 제안(AI 답에만 — lib/talk/next-say.ts). 마지막 답의 것만 칩으로 보인다 */ next?: string[]; /** 대화 안 생각하는 중 덩어리 — AI 답에만(lib/talk/thinking.ts) */ thinking?: TalkThinking; /** 손님 말의 출처 — 말풍선 위 작은 두 줄(둘러보기 [시작] · lib/talk/from.ts). 이 기기에만 */ from?: TalkFrom; /** 줄 세웠던 부탁을 앞 일이 끝난 뒤 화면이 다시 보낸 숨은 차례(말풍선으로 그리지 않는다) — 처음 보낸 말 번호(+ 다시 보낸 항목 열쇠) */ again?: TalkAgain; /** 이 말에서 줄 선 부탁들 — 앱을 닫았다 열어도 줄이 남게(lib/talk/work-line-keep.ts) */ queued?: TalkQueued[] };
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string; site?: string }; sendError?: string; /** 못 보낸 까닭의 종류(실패 표 lib/talk/fail-table.ts) — 다시 열어도 까닭을 지키고, 연결 실패만 저절로 다시 보낸다(lib/talk/send-fail.ts) */ sendFail?: TalkFailKind; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[]; /** 서버 기록 번호(lib/talk/seq.ts) — 서버가 받은 말에만 */ seq?: number; /** 다음 말 제안(AI 답에만 — lib/talk/next-say.ts). 마지막 답의 것만 칩으로 보인다 */ next?: string[]; /** 대화 안 생각하는 중 덩어리 — AI 답에만(lib/talk/thinking.ts) */ thinking?: TalkThinking; /** 손님 말의 출처 — 말풍선 위 꼬리표 한 줄(둘러보기 [시작] · lib/talk/from.ts). 이 기기에만 */ from?: TalkFrom; /** 줄 세웠던 부탁을 앞 일이 끝난 뒤 화면이 다시 보낸 숨은 차례(말풍선으로 그리지 않는다) — 처음 보낸 말 번호(+ 다시 보낸 항목 열쇠) */ again?: TalkAgain; /** 이 말에서 줄 선 부탁들 — 앱을 닫았다 열어도 줄이 남게(lib/talk/work-line-keep.ts) */ queued?: TalkQueued[] };
 
 export const TALK_MESSAGES = {
   closed: "아직 준비 중이라 대화를 열지 못했어요. 잠시 뒤에 다시 와 주세요.",

@@ -28,10 +28,10 @@
 .inlineRetry { margin-left:6px; padding:0; border:0; background:none; color:var(--app-primary-text); font:inherit; font-weight:600; text-decoration:underline; cursor:pointer; }
 .workspaceTitle { margin-bottom:28px; }
 .tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin-bottom:32px; }
-.tabs button,.tabs a { min-width:0; min-height:52px; display:flex; align-items:center; justify-content:center; border:1px solid var(--app-line); border-radius:8px; background:var(--app-surface); color:var(--app-body); font-size:.9375rem; font-weight:600; line-height:1.5; padding:12px 8px; text-align:center; transition:background .16s,border-color .16s,box-shadow .16s,transform .16s; -webkit-tap-highlight-color:transparent; }
+.tabs button,.tabs a { min-width:0; min-height:52px; display:flex; align-items:center; justify-content:center; border:1px solid var(--app-line); border-radius:8px; background:var(--app-surface); color:var(--app-body); font-size:.9375rem; font-weight:600; line-height:1.5; padding:12px 8px; text-align:center; transition:background .16s,border-color .16s,box-shadow .16s,transform .16s,scale var(--press-out) var(--press-ease); -webkit-tap-highlight-color:transparent; }
 .tabs :is(button,a):hover { background:var(--app-soft); border-color:var(--app-line-strong); }
 .tabs [aria-pressed=true],.tabs [aria-pressed=true]:hover { background:var(--app-selected); border-color:var(--app-selected); color:var(--app-surface); font-weight:700; box-shadow:0 3px 8px color-mix(in srgb, var(--app-primary) 15%, transparent); }
-.tabs :is(button,a):active { transform:scale(.97); }
+.tabs button:active,.tabs a:active { scale:var(--press-scale); transition-duration:var(--press-in); }
 .content :is(button,a,summary):focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:3px; }
 /* 사업 요약의 ①·② 단계 — 한 문단에 붙어 있던 것을 줄마다 나눈다 */
 .summarySteps { list-style:none; margin:0 0 16px; padding:0; display:grid; gap:6px; line-height:1.65; word-break:keep-all; overflow-wrap:anywhere; }

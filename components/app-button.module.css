@@ -7,7 +7,9 @@
  * 규칙은 [data-variant] 로 한 단계 높여 화면 쪽 'button'·'a' 같은 넓은 선택자(.page button 등)에 밀리지 않게 한다.
  */
 .button { composes: tokens from "./workspace-theme.module.css"; }
-.button[data-variant] { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:0; height:auto; min-height:44px; padding:10px 18px; border:1px solid transparent; border-radius:8px; font:inherit; font-size:.9375rem; font-weight:600; line-height:1.4; letter-spacing:0; text-align:center; text-decoration:none; word-break:keep-all; overflow-wrap:anywhere; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:background-color .15s, border-color .15s, color .15s; }
+.button[data-variant] { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:0; height:auto; min-height:44px; padding:10px 18px; border:1px solid transparent; border-radius:8px; font:inherit; font-size:.9375rem; font-weight:600; line-height:1.4; letter-spacing:0; text-align:center; text-decoration:none; word-break:keep-all; overflow-wrap:anywhere; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:background-color .15s, border-color .15s, color .15s, scale var(--press-out) var(--press-ease); }
+/* 누름 — 크기는 전역 누름(app/globals.css)이 줄인다. transition 을 여기서 적으니 scale 도 함께 적고(빠지면 뚝 줄어든다), 누르는 시간도 여기서 적는다(선택자 세기가 전역 누름 줄과 같다 · 규칙 scripts/rule-press-feel.test.ts 11) */
+.button[data-variant]:active:not(:disabled) { transition-duration:var(--press-in); }
 .button[data-variant][data-size=small] { position:relative; min-height:36px; padding:6px 12px; gap:6px; }
 /* 작은 버튼도 누르는 자리는 위아래로 4px씩 넓혀 44px 로 */
 .button[data-variant][data-size=small]::before { content:""; position:absolute; inset:-4px 0; }

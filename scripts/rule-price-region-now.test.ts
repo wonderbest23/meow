@@ -14,7 +14,8 @@ import assert from "node:assert/strict";
  *   6) 지역에 매인 서비스(동네 서비스 · 전국 줄 페이지 없음 — 표에서 자동) × 물은 종류 × 지역 출처(이번 말 · 같은 사업 앞 말 · 저장된 지금 사업 · 다른 사업 · 없음) × 가짜 페이지(그 지역 줄 있음 · 없음) —
  *      지역을 알면 읽고 카드, 저장된 지역이면 그렇다고 말함, 다른 사업 지역은 안 씀, 끝내 없으면 등록 페이지가 있든 없든 첫 줄에 '없었어요 · 없어요 · 못 찾'이 없고 지역 한 줄 · '없었어요'는 읽었거나 지역을 안 칸에서만(2026-12-20)
  *      (기대 바꿈 2026-12-20 PR #961 대조: 옛 6 은 물은 종류에 등록 페이지가 없는 칸(1인 소호 자리)을 '없었어요' 허용으로 빼 두어 '소호 오피스 찾아 줘'의 '없었어요'를 통과시켰다 — 그 예외를 없앰)
- *   7) 다른 종류를 보여 주겠다는 끝줄(zero.offers)은 같은 지역 조건에서 다음 차례에 카드를 낸다 · 지역을 모르면 약속 대신 지역 한 줄  8) 웹 줄이 있으면 지역을 몰라도 카드
+ *   7) 다른 종류를 보여 주겠다는 끝줄(zero.offers)은 같은 지역 조건에서 다음 차례에 카드를 낸다 · 지역을 모르면 약속 대신 지역 한 줄
+ *   8) 지역을 모르면 웹 줄이 있어도 먼저 지역을 묻는다 · 한 번 물은 뒤에는 지역 없이도 웹 줄로 카드(기대 바꿈 2026-12-22 — 아래 8번 주석 · scripts/rule-region-pick.test.ts)
  */
 /** 한자 수 말(일 ~ 구천구백구십구 · 만 단위) — 지역 이름과 같은 꼴이 있으면 짧은 답으로 읽지 않는다(12번) */
 const NUMBER_WORDS = (() => {
@@ -143,7 +144,7 @@ async function main() {
     return { fetcher, asked };
   };
   type Cell = { region: "now" | "earlier" | "saved" | "other" | "nowhere"; here: boolean };
-  const turnOf = async (row: (typeof PRICED_SERVICES)[number], word: string, cell: Cell, webRows: Array<{ name: string; price: string; url: string }> = []) => {
+  const turnOf = async (row: (typeof PRICED_SERVICES)[number], word: string, cell: Cell, webRows: Array<{ name: string; price: string; url: string }> = [], /** 바로 앞 AI 말 — 지역을 이미 한 번 물은 차례를 만들 때 */ before?: string) => {
     clearSeedMemo();
     const fake = fakeFetch(cell.here);
     const ask = `${word} 가격 찾아 주세요`;
@@ -153,13 +154,13 @@ async function main() {
     const pool = searchPool();
     for (const item of webRows) pool.add({ url: item.url, title: "t", snippet: "s" });
     const [find, show] = tools.pricedProviderTools({ apply: false, seed: ((service: never, region: string, lines: readonly string[]) => seedRows(service, region, lines, { fetch: fake.fetcher as never })) as never });
-    const ctx = { ownerHash, planId, said, now: () => new Date("2026-12-20T08:00:00Z"), emit: (event: never) => events.push(event), searched: pool, turn: { say: [], tail, cards: 0, question: "" }, store } as never;
+    const ctx = { ownerHash, planId, said, history: before ? [{ role: "assistant", text: before }] : [], now: () => new Date("2026-12-20T08:00:00Z"), emit: (event: never) => events.push(event), searched: pool, turn: { say: [], tail, cards: 0, question: "" }, store } as never;
     const input = { service: word, ...(cell.region === "now" ? { region: "서울 마포구" } : {}) };
     const found = await find.run!(ctx, input, "call-f") as { status?: string; seed?: string };
     if (found.status !== "shown") await show.run!(ctx, { ...input, rows: webRows }, "call-s");
     const card = events.find((event) => event.card?.kind === "compare")?.card;
     const tableHosts = row.sources.map((source) => tools.hostOf(source.url.replace(/\{[^}]*\}/g, "x")));
-    return { text: tail.join("\n\n"), card, seed: found.seed, readTable: fake.asked.some((url) => tableHosts.includes(tools.hostOf(url)) && !url.endsWith("/robots.txt")) };
+    return { text: tail.join("\n\n"), card, regionCards: events.filter((event) => event.card?.kind === "region").length, seed: found.seed, readTable: fake.asked.some((url) => tableHosts.includes(tools.hostOf(url)) && !url.endsWith("/robots.txt")) };
   };
   const NONE = /가격을 공개한 곳은 없었어요|가격을 공개한 곳이 없었어요/;
   // 지역에 매인 서비스 — 동네 서비스 · 전국 줄 페이지 없음(표에서 자동: 지금 세무 · 사무실 · 간판 · 정책자금 · 그 밖). 전국 줄 페이지가 있는 서비스(법인 설립)는 지역 없이도 읽는다
@@ -222,12 +223,24 @@ async function main() {
     assert.ok(promises >= 1, "다른 종류를 보여 주겠다는 끝줄(zero.offers)이 표에 하나 이상");
   });
 
-  await rule("8) 지역을 몰라도 웹 검색에 나온 가격 줄이 있으면 카드는 그대로", async () => {
+  /*
+   * 8 — 기대 바꿈(2026-12-22). 옛 8: '지역을 몰라도 웹 검색에 나온 가격 줄이 있으면 카드는 그대로'(지역 없이 웹부터 찾고, 줄이 없을 때만 지역을 물었다).
+   *   사장님(운영 캡처 '소호 오피스 찾아 줘'): "소호오피스를 찾을 때 지역을 고르게 해 줘야 하는 거 아니야?" — 동네에서 찾는 일은 찾기 전에 지역부터 고르게 한다(물음 한 줄 + 지역 고르기 카드).
+   *   그래서 지역을 모르는 첫 차례에는 웹 줄이 있어도 비교 카드가 아니라 물음이다. 옛 8 의 '웹 줄이 있으면 카드'는 지역을 한 번 물은 뒤의 차례(손님이 고르지 않고 다시 찾아 달라고 함)에서 그대로 지킨다 — 같은 물음을 되풀이하지 않는다.
+   *   전체 규칙(모든 서비스 × 종류 × 길 · 카드가 보내는 글의 왕복)은 scripts/rule-region-pick.test.ts
+   */
+  await rule("8) 지역을 모르면 웹 줄이 있어도 먼저 지역을 묻는다(물음 + 지역 카드) · 한 번 물은 뒤에는 지역 없이도 웹 줄로 카드", async () => {
+    const web = [{ name: "가나 센터", price: "월 99,000원", url: "https://gana-web.example.kr/p" }];
     for (const row of regional) {
       const word = asks(row)[0]!.word;
-      const out = await turnOf(row, word, { region: "nowhere", here: true }, [{ name: "가나 센터", price: "월 99,000원", url: "https://gana-web.example.kr/p" }]);
-      assert.ok(out.card, `${row.id}: 웹 줄이 있는데 카드가 없어요 — ${out.text}`);
-      assert.ok(!out.text.includes(askRegion), `${row.id}: 카드가 있는데 지역을 물었어요`);
+      const first = await turnOf(row, word, { region: "nowhere", here: true }, web);
+      assert.equal(first.card, undefined, `${row.id}: 지역을 고르기 전에 비교 카드 — ${first.text}`);
+      assert.equal(first.text, askRegion, `${row.id}: 물음 한 줄만 — ${first.text}`);
+      assert.equal(first.regionCards, 1, `${row.id}: 지역 고르기 카드 ${first.regionCards}장`);
+      const again = await turnOf(row, word, { region: "nowhere", here: true }, web, askRegion);
+      assert.ok(again.card, `${row.id}: 한 번 물은 뒤 · 웹 줄이 있는데 카드가 없어요 — ${again.text}`);
+      assert.ok(!again.text.includes(askRegion), `${row.id}: 한 번 물은 뒤에 또 물었어요 — ${again.text}`);
+      assert.equal(again.regionCards, 0, `${row.id}: 한 번 물은 뒤에 또 지역 카드`);
     }
   });
 

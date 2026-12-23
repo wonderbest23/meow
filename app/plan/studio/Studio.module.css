@@ -35,9 +35,9 @@
   /* 대화 열 접기 · 펴기는 옆으로 스르륵(2026-11-14 사장님) — 열 너비만 움직이고 안쪽은 원래 너비를 지켜 찌그러지지 않는다 */
   .studio { transition:grid-template-columns .32s cubic-bezier(.2,.8,.2,1); }
   .studio:not([data-focus]) .chatCol > .paneBody { min-width:calc(var(--studio-chat-w) - 1px); }
-  .chatCol { transition:opacity .2s ease, visibility 0s linear .32s; }
+  .chatCol { transition:opacity .2s ease, visibility 0s linear .32s, scale var(--press-out) var(--press-ease); }
   .studio[data-collapsed] .chatCol { opacity:0; }
-  .studio:not([data-collapsed]) .chatCol { transition:opacity .28s ease .06s; }
+  .studio:not([data-collapsed]) .chatCol { transition:opacity .28s ease .06s, scale var(--press-out) var(--press-ease); }
   @media (prefers-reduced-motion:reduce) { .studio, .chatCol { transition:none !important; } }
   .studio[data-collapsed] { grid-template-columns:0 minmax(0,1fr); }
   .chatCol { grid-column:1; background:transparent; }
@@ -269,7 +269,7 @@
 .sampleList { flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:20px 16px; }
 .sampleList h2 { margin:0; font-size:1.0625rem; font-weight:700; color:var(--app-text); }
 .sampleList > p { margin:-4px 0 6px; font-size:.875rem; line-height:1.6; color:var(--app-body); word-break:keep-all; }
-.sampleItem { position:relative; width:100%; font:inherit; text-align:left; cursor:pointer; display:grid; justify-items:start; gap:4px; padding:16px; border:1.5px solid var(--app-line-strong); border-radius:14px; background:var(--app-surface); color:var(--app-text); text-decoration:none; transition:border-color .15s; }
+.sampleItem { position:relative; width:100%; font:inherit; text-align:left; cursor:pointer; display:grid; justify-items:start; gap:4px; padding:16px; border:1.5px solid var(--app-line-strong); border-radius:14px; background:var(--app-surface); color:var(--app-text); text-decoration:none; transition:border-color .15s, scale var(--press-out) var(--press-ease); }
 .sampleItem:hover { border-color:var(--app-text); }
 /* 지금 보는 예시 — 첫 화면 입력칸과 같은 흰 카드(굵은 검은 테두리는 뺐다, 2026-11-14 사장님) */
 .sampleItem { border-width:1px; border-color:transparent; background:color-mix(in srgb, var(--app-surface) 60%, transparent); }
@@ -330,7 +330,7 @@
  * 불러오는 동안은 칸을 숨기고(가운데 로딩 하나만 보인다) 다 불러오면 칸들이 함께 서서히 나타난다 — 예전엔 칸마다 원이 따로 돌고
  * 내용이 칸마다 툭툭 끼어들어 버벅이는 것처럼 보였다(대표 지적 2026-11-26). 페이지를 바꿀 때 새로 보이는 칸도 서서히 나타난다.
  */
-.studio > * { transition:opacity .28s ease; }
+.studio > * { transition:opacity .28s ease, scale var(--press-out) var(--press-ease); }
 .studio[data-loading] > * { opacity:0; pointer-events:none; }
 .pane[data-visible] { animation:studioPaneFade .22s ease both; }
 @keyframes studioPaneFade { from { opacity:0; } }

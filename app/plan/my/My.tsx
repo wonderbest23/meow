@@ -43,9 +43,9 @@ function RowLink({ row }: { row: Extract<MenuRow, { href: string }> }) {
   </Link>;
 }
 
-function MenuRows({ rows, locale, extra }: { rows: ReadonlyArray<MenuRow>; locale: Locale; /** 묶음 카드 끝에 붙는 줄(앱 사용의 언어 줄) */ extra?: ReactNode }) {
+function MenuRows({ rows, locale, extra, account }: { rows: ReadonlyArray<MenuRow>; locale: Locale; /** 묶음 카드 끝에 붙는 줄(앱 사용의 언어 줄) */ extra?: ReactNode; /** 이 화면의 주인 — 지우기 줄이 함께 실어 보낸다 */ account: string | null }) {
   return <div className={`${styles.card} ${styles.rows}`} data-my-group-rows="">
-    {rows.map((row) => isAction(row) ? <EraseRow key={row.id} kind={row.action === "erase-talk" ? "talk" : "offers"} />
+    {rows.map((row) => isAction(row) ? <EraseRow key={row.id} kind={row.action === "erase-talk" ? "talk" : "offers"} account={account} />
       : isControl(row) ? <Link key={row.id} className={styles.row} href={CONTROL_SCREENS[row.control]} data-my-row={row.id} data-my-control={row.id}>
         <MenuIcon name={row.icon} className={styles.rowIcon} />
         <span className={styles.rowLabel} data-my-row-label="">{row.label}</span>
@@ -59,7 +59,7 @@ function MenuRows({ rows, locale, extra }: { rows: ReadonlyArray<MenuRow>; local
   </div>;
 }
 
-export default function My({ usage, limits, operator = false, connections, email, operatorRows = [], locale = "ko", localeRow, servedAt }: { usage: { percent: number | null; headline: string; detail: string }; /** 이 계정의 하루 한도(lib/account-limits.ts — 막는 곳과 같은 표) */ limits?: { talkTurns: number; workStarts: number }; /** 운영자 계정이면 맡긴 일 줄이 운영자 한도라고 말한다 */ operator?: boolean; connections: ReadonlyArray<MyConnection> | null; email: string | null; /** 운영자 + 새 스위치일 때만 개인정보 · 보안 묶음 끝에 붙는 줄(연결 권한 · 공유 · 금고 사용 기록 · 계정 보호) */ operatorRows?: ReadonlyArray<MenuRow>; /** 화면 언어(lib/i18n/server.ts requestLocale) — 스위치가 꺼져 있으면 언제나 ko */ locale?: Locale; /** 언어 줄(운영자 + I18N_ENABLED=1 일 때만) — 앱 사용 묶음 끝 */ localeRow?: ReactNode; /** 서버가 그린 때 — 미리 받은 화면이 오래됐으면 보인 뒤 새로 받는다(사용량 · 연결 이름) */ servedAt?: number }) {
+export default function My({ account = null, usage, limits, operator = false, connections, email, operatorRows = [], locale = "ko", localeRow, servedAt }: { /** 이 화면의 주인(서버가 화면을 그릴 때 확인한 계정 값 — app/plan/my/page.tsx) */ account?: string | null; usage: { percent: number | null; headline: string; detail: string }; /** 이 계정의 하루 한도(lib/account-limits.ts — 막는 곳과 같은 표) */ limits?: { talkTurns: number; workStarts: number }; /** 운영자 계정이면 맡긴 일 줄이 운영자 한도라고 말한다 */ operator?: boolean; connections: ReadonlyArray<MyConnection> | null; email: string | null; /** 운영자 + 새 스위치일 때만 개인정보 · 보안 묶음 끝에 붙는 줄(연결 권한 · 공유 · 금고 사용 기록 · 계정 보호) */ operatorRows?: ReadonlyArray<MenuRow>; /** 화면 언어(lib/i18n/server.ts requestLocale) — 스위치가 꺼져 있으면 언제나 ko */ locale?: Locale; /** 언어 줄(운영자 + I18N_ENABLED=1 일 때만) — 앱 사용 묶음 끝 */ localeRow?: ReactNode; /** 서버가 그린 때 — 미리 받은 화면이 오래됐으면 보인 뒤 새로 받는다(사용량 · 연결 이름) */ servedAt?: number }) {
   const connected = connections?.length ?? null;
   const title = t(locale, "my.title");
   return <TalkSideScreen title={title} {...MY_FRAME} servedAt={servedAt}>
@@ -100,7 +100,7 @@ export default function My({ usage, limits, operator = false, connections, email
           <span className={styles.noteText} data-my-note-text=""><b>{group.note.title}</b><span>{group.note.line}</span></span>
           <Chevron />
         </Link>}
-        <MenuRows locale={locale} rows={group.id === "privacy" ? [...group.rows, ...localRows(operatorRows, locale)] : group.rows} extra={group.id === "app" ? localeRow : undefined} />
+        <MenuRows locale={locale} account={account} rows={group.id === "privacy" ? [...group.rows, ...localRows(operatorRows, locale)] : group.rows} extra={group.id === "app" ? localeRow : undefined} />
       </section>)}
 
     </div>

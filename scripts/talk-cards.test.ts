@@ -191,8 +191,8 @@ async function main() {
     assert.match(runCard, /const cardLook = approval \? `a:\$\{approval\.id\}` : browser && !opened \?/, "승인 카드 · 열기 전 브라우저 카드");
     assert.match(runCard, /new IntersectionObserver\(\(entries\) => \{ look\.card = entries\.some/, "화면 밖으로 밀리면 끈다");
     // blob 주소는 두 장 뒤 · 통로가 닫히면 지워진다 — 남길 때 data 주소로
-    assert.match(runCard, /void stillFrame\(lastFrame\.current\)\.then\(\(exact\) => exact \|\| copy\)\.then\(\(thumb\) => notify\.current\.onKept/, "만료 카드 썸네일(그 순간 그림, 통로가 먼저 닫혔으면 사본)");
-    assert.match(runCard, /void stillFrame\(live \?\? ""\)\.then\(\(exact\) => exact \|\| copy\)\.then\(\(thumb\) => notify\.current\.onApproved/, "답한 승인 카드 썸네일");
+    assert.match(runCard, /void stillFrame\(lastFrame\.current\)\.then\(\(exact\) => shownStill\(\[exact, copy\]\)\)\.then\(\(thumb\) => notify\.current\.onKept/, "만료 카드 썸네일(그 순간 그림, 통로가 먼저 닫혔으면 사본 — 빈 그림은 남기지 않는다: scripts/rule-kept-picture-not-blank.test.ts)");
+    assert.match(runCard, /void stillFrame\(live \?\? ""\)\.then\(\(exact\) => shownStill\(\[exact, copy\]\)\)\.then\(\(thumb\) => notify\.current\.onApproved/, "답한 승인 카드 썸네일");
     assert.match(runCard, /if \(wantThumb\.current\) \{ setThumb\(lastFrame\.current\); copyStill\(\); \}/, "카드가 떠 있는 동안 받은 그림의 사본을 떠 둔다");
     assert.match(runCard, /if \(copy\.dirty\) copy\.timer = window\.setTimeout\(run, 1000\)/, "한 번에 하나 · 1초에 한 번 · 마지막 그림은 꼭");
     let started = false;

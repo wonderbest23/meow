@@ -11,6 +11,7 @@ import { IG_STATE_KEYS } from "../lib/channel/instagram-view";
 import { CATALOGS, t } from "../lib/i18n";
 import { FEATURE_SWITCHES } from "../ops/feature-switches";
 import { MIGRATION_CHECKS } from "../lib/schema-readiness";
+import { flipTail } from "./test-tamper";
 
 /*
  * 인스타그램에 대신 올리기의 규칙 — 바깥으로 아무것도 보내지 않는다(가짜 인스타그램 lib/instagram/fake.ts · 메모리 저장소).
@@ -94,7 +95,7 @@ for (const env of [{}, { INSTAGRAM_PUBLISH_ENABLED: "0" }, { INSTAGRAM_PUBLISH_E
   await bad(ME, { code: "c", state: "x".repeat(43) }, start.cookie, "IG_STATE");
   await bad(ME, { code: "c", state }, undefined, "IG_STATE");
   await bad(OTHER, { code: "c", state }, start.cookie, "IG_STATE");
-  await bad(ME, { code: "c", state }, `${state}.${start.cookie!.split(".")[1].slice(0, -4)}AAAA`, "IG_STATE");
+  await bad(ME, { code: "c", state }, `${state}.${flipTail(start.cookie!.split(".")[1])}`, "IG_STATE");
   await bad(ME, { state, error: "access_denied" }, start.cookie, "IG_DENIED");
   await bad(ME, { state }, start.cookie, "IG_DENIED");
   w.clock.at += 11 * 60 * 1000;

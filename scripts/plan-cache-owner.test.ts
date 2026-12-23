@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { PlanState } from "../lib/plan-builder/plan-store";
+import { TALK_DRAFT_KEEP } from "../lib/talk/draft-keep";
 
 const KEY = "oneul-plan-demo-v1";
 const OWNER = "oneul-plan-cache-owner";
@@ -33,11 +34,11 @@ function deferred<T>() {
 async function main() {
   const local = storage();
   const session = storage();
-  const events = new Map<string, (event: Partial<StorageEvent>) => void>();
+  const events = new Map<string, (event: Partial<StorageEvent & PageTransitionEvent>) => void>();
   const beacons: Blob[] = [];
   let reloads = 0;
   Object.assign(globalThis, {
-    window: { localStorage: local, location: { reload: () => { reloads++; } }, addEventListener: (name: string, listener: (event: Partial<StorageEvent>) => void) => events.set(name, listener) },
+    window: { localStorage: local, location: { reload: () => { reloads++; } }, addEventListener: (name: string, listener: (event: Partial<StorageEvent & PageTransitionEvent>) => void) => events.set(name, listener) },
     localStorage: local,
     sessionStorage: session,
     document: { visibilityState: "visible", addEventListener: () => {} },
@@ -146,7 +147,10 @@ async function main() {
     await assert.rejects(api.prepareAccountSignIn(), /서버에 저장하지 못했어요/);
     assert.equal(api.planSyncStatus(), "offline");
     failNetwork = false;
+    // 로그아웃(clearLocalState) — 대화 화면이 잠깐 맡겨 둔 입력 글(lib/talk/draft-keep.ts)도 이 기기에서 지운다
+    session.setItem(TALK_DRAFT_KEEP.key, JSON.stringify({ plan: null, text: "unsent talk draft", at: 0 }));
     api.clearLocalState();
+    assert.equal(session.getItem(TALK_DRAFT_KEEP.key), null, "sign-out clears the talk draft kept in this tab");
 
     server = { ...state("account-e-plan"), ownerKey: "account-e", authenticated: true };
     await api.hydrateFromServer(false);
@@ -158,6 +162,22 @@ async function main() {
     assert.equal(reloads, 2);
     events.get("storage")?.({ key: null, oldValue: null, newValue: null });
     assert.equal(reloads, 3, "cross-tab storage clear also invalidates identity");
+
+    // A tab restored from the back/forward cache (pageshow with persisted) never received the storage events above while it was frozen:
+    // it reloads itself when the device identity marks differ from the ones it last verified, and is left alone otherwise.
+    await api.hydrateFromServer(false);
+    session.setItem("coach-input:account-e-plan", "account E draft");
+    const beforeShow = { reloads, ownerNotifications };
+    events.get("pageshow")?.({ persisted: true });
+    assert.deepEqual({ reloads, ownerNotifications }, beforeShow, "a restored tab whose identity marks did not change is left alone");
+    assert.equal(session.getItem("coach-input:account-e-plan"), "account E draft");
+    local.setItem(OWNER, "account-f"); // another document switched the owner while this one sat in the back/forward cache
+    events.get("pageshow")?.({ persisted: false });
+    assert.deepEqual({ reloads, ownerNotifications }, beforeShow, "an ordinary page show (not restored) never compares identity marks");
+    events.get("pageshow")?.({ persisted: true });
+    assert.equal(reloads, beforeShow.reloads + 1, "a tab restored from the back/forward cache reloads after the owner changed meanwhile");
+    assert.equal(ownerNotifications, beforeShow.ownerNotifications + 1, "a restored stale tab invalidates mounted editors");
+    assert.equal(session.getItem("coach-input:account-e-plan"), null, "a restored stale tab drops the previous owner's unsent conversation text");
 
     local.setItem("oneul-document-draft:private", "document draft");
     local.setItem(`${KEY}:other`, JSON.stringify(state("other")));

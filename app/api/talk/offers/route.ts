@@ -7,6 +7,7 @@ import { ensureOffers, publicOffer } from "../../../../lib/suggest/offers";
 import { ensureDepsServer } from "../../../../lib/suggest/server";
 import { getServerSupabase } from "../../../../lib/persistence";
 import { koreaDay } from "../../../../lib/schedule/rule";
+import { talkOwnerRefusal } from "../../../../lib/talk/owner-refusal";
 
 export const runtime = "nodejs";
 
@@ -40,6 +41,9 @@ export async function DELETE(request: Request) {
   if (cross) return cross;
   const gate = await featureGate("suggest");
   if (!gate.ok) return gate.response;
+  // 내 설정의 지우기 줄은 그 화면의 주인을 싣는다 — 로그인이 다른 계정으로 바뀐 줄 모르는 옛 화면이 지금 계정의 기록을 지우지 않게(lib/talk/owner-refusal.ts)
+  const stale = talkOwnerRefusal(request, gate.identity.ownerHash);
+  if (stale) return stale;
   const db = getServerSupabase();
   if (!db) return NextResponse.json({ deleted: 0 }, { headers: NO_STORE });
   const { error, count } = await db.from("talk_offers").delete({ count: "exact" }).eq("owner_hash", gate.identity.ownerHash).lt("day", koreaDay(new Date()));

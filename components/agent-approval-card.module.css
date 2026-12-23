@@ -33,10 +33,11 @@
 .link { display: block; min-width: 0; margin-top: 14px; color: #1169e5; font-size: 16px; line-height: 1.4; text-decoration: underline; overflow-wrap: anywhere; }
 
 .card .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin-top: 12px; }
-.card .buttons button { position: relative; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 999px; font-family: inherit; font-size: 17px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1; cursor: pointer; transition: transform .15s ease; }
+.card .buttons button { position: relative; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 999px; font-family: inherit; font-size: 17px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1; cursor: pointer; transition: scale var(--press-out) var(--press-ease); }
 /* 누르는 자리는 48 — 알약(44) 위아래로 2씩 */
 .card .buttons button::after { content: ""; position: absolute; inset: -2px 0; }
-.card .buttons button:active:not(:disabled) { transform: scale(.97); }
+/* 누름 — 전역 누름 값(app/globals.css --press-*) 그대로 · scale 속성만(규칙 scripts/rule-press-feel.test.ts) */
+.card .buttons button:active:not(:disabled) { scale: var(--press-scale); transition-duration: var(--press-in); }
 .card .buttons button:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 /* 단추 모양은 한 단계 아래로 — 공통 규칙(굵기 · 바탕 없음)보다 앞서게 */
 .card .buttons .no { background: #f4f4f4; color: #db1a1d; font-weight: 400; }
