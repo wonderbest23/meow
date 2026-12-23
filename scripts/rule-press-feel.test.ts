@@ -9,6 +9,8 @@ import { TALK_SEARCH } from "../lib/talk/search";
 import { lineRows as lineRowsRaw } from "./ui-rules-lines.mjs";
 import type { TalkMessage } from "../lib/talk/protocol";
 import { cssRules, declOf, makeSources, mayBePressed, pressSet, readSources, splitTop, transitionMoves, type CssRule, type Sources } from "./lib/press-hosts";
+// 이름 통째로 불러온다 — 15 는 앱 안 표시의 이름 · 붙이는 함수가 없을 때도 그 칸 하나만 빨갛게 뜬다
+import * as pressReset from "../lib/client/press-reset";
 
 /*
  * 규칙: 누르는 느낌 · 간격 · 정렬(2026-12-22 사장님 — "버튼류 눌러지는 애니메이션효과 … 사용감이랑 직결되는 문제", 캡처 둘: 두 줄 안내 띠가 가운데 맞춤으로 흐트러짐 ·
@@ -38,6 +40,10 @@ import { cssRules, declOf, makeSources, mayBePressed, pressSet, readSources, spl
  * 11b) 그 가리개의 자기 시험 — 누르는 태그 · 부품에 넘김 · 변수에 담음 · 통째로 넘김 · role · 펼침 · 못 찾음은 '누르는 것', 누르지 않는 태그에만 붙은 것 · 꾸밈 요소 · 아이콘만 '아님'
  *  12) 띠의 링크([동의하기])로 나갔다 돌아오면 입력칸에 쓰던 글이 그대로 — 이 탭에 한 번만 맡긴다 · 같은 대화에만 · 저절로 보내지 않는다(lib/talk/draft-keep.ts) · 맡긴 계정에게만(scripts/rule-device-talk-owner.test.ts 8)
  *  13) 늦게 온 동의 확인이 더 새 띠를 덮지 않는다 — 띠를 바꿀 때마다 차례 번호가 올라가고, 기다린 사이 번호가 바뀌었으면 옛 띠를 띄우지 않는다
+ *  15) 길게 눌러도 조용하다(2026-12-23 운영 iOS: [신청서 열기]를 길게 누르면 단추 글자가 선택되고 돋보기가 떴다 · 아래 탭을 길게 누르면 시스템 링크 메뉴가 떴다) —
+ *      누르는 것의 글자는 선택되지 않고 시스템 메뉴가 뜨지 않고, 끌어 옮기려는 듯 떠오르지도 않는다(앱 안 링크 · 누르는 것 안의 그림). 단추류(전역 누름이 고르는 것에서 링크만 뺀 전부)는 어디서나, 앱 안 링크(같은 사이트 안으로 가는 주소: / · # · ? 로 시작. // 는 바깥)는 앱(iOS · 안드로이드) 안에서만
+ *      (웹 브라우저의 링크 메뉴 — 새 탭에서 열기 · 링크 복사 — 는 그대로). 바깥으로 나가는 링크 · 전화 · 메일 링크(복사 · 공유)와 글 칸(쓰고 · 고르고 · 붙여 넣기)은 그대로.
+ *      앱의 다른 CSS 가 누르는 것의 글자 선택을 되살리지 않는다(이름 붙인 것뿐) · 링크(a)나 화면 전체(html · body · :root · *)의 길게 누르기 메뉴를 끄지 않는다(바깥으로 나가는 링크의 복사 · 공유 — 이 속성은 크롬에 없어 화면 규칙이 재지 못한다). 화면 쪽은 press-feel-spacing ⑨ 가 진짜 요소의 계산된 값으로 잰다
  *  14) 누르는 것 안의 누르는 것 — 안쪽 것만 줄어든다(:active 는 조상에도 걸린다 — 입력칸 묶음(label) 안의 단추를 누르면 묶음 · 단추가 함께 줄어 두 번 줄었다: 로그인 화면 [비밀번호 보기] 0.92배)
  */
 type Box = { left: number; right: number; top: number; bottom: number };
@@ -464,6 +470,107 @@ rule("13) 늦게 온 동의 확인이 더 새 띠를 덮지 않는다 — 띠를
   ok(/\.then\(\(agreed\) => \{ if \(bandSeq\.current !== seq\) return; if \(!agreed\) setBand\(back\.band\); \}\)/.test(reopen), "늦게 온 동의 확인이 그 사이 바뀐 띠를 덮어써요(번호가 바뀌었으면 버려야 해요)");
 });
 
+/* 15 가 쓰는 것 — 길게 눌러도 조용한 줄 넷(터치 블록 안: 단추류 · 앱 안 링크 · 누르는 것 안의 글 칸 · 누르는 것 안의 그림). 14 의 '그 밖의 줄' 판정도 이 줄들을 안다 */
+const NATIVE_ATTR: string = pressReset.NATIVE_APP_ATTR ?? "";
+const QUIET: Record<string, string> = { "-webkit-user-select": "none", "user-select": "none", "-webkit-touch-callout": "none" };
+const FIELDS: Record<string, string> = { "-webkit-user-select": "text", "user-select": "text" };
+// 링크 · 그림은 제 스스로 끌어 옮겨지는 것이다 — 메뉴만 끄면 길게 누를 때 흰 카드처럼 떠오른다(2026-12-23 시뮬레이터 사파리). 그래서 끌기도 끈다
+const NO_DRAG: Record<string, string> = { "-webkit-user-drag": "none" };
+const LINKS: Record<string, string> = { ...QUIET, ...NO_DRAG };
+function quietLines(): { controls: string; links: string; fields: string; controlPictures: string; linkPictures: string } {
+  // 단추류 = 전역 누름이 고르는 것에서 링크만 뺀 나머지 전부(전역 누름에 새 종류를 더하면 이 줄도 함께 늘어난다)
+  const controls = `:where(${splitTop(PRESS_SET.selector).filter((item) => !/^a(?![a-z0-9-])/.test(item)).join(", ")})`;
+  // 앱 안 링크 = 같은 사이트 안으로 가는 주소(/ · # · ? 로 시작. // 는 바깥으로 나간다) — 전화 · 메일 · 바깥 링크는 들어가지 않는다
+  const links = `:where(html[${NATIVE_ATTR}]) :where(a[href^="/"]:not([href^="//"]), a[href^="#"], a[href^="?"])`;
+  return { controls, links, fields: `${controls} :where(input, textarea, [contenteditable])`, controlPictures: `${controls} :where(img)`, linkPictures: `${links} :where(img)` };
+}
+/** 조용한 줄 넷 — 줄 하나의 선택자 목록 전체. 선택자를 하나씩 따로 견주면 조용한 선택자를 섞어 쓴 새 줄(단추류, 단추류 안 글 칸 { touch-action: none })이 '아는 줄'로 빠진다 — 줄 전체로 견준다 */
+const quietLineLists = (want = quietLines()): string[] => [want.controls, want.links, want.fields, `${want.controlPictures}, ${want.linkPictures}`];
+/** 한 줄(규칙)에 적힌 그 속성의 값 전부 — 같은 속성을 두 번 적으면 뒤의 값이 이긴다('user-select: none; user-select: text' 는 text). 첫 값만 읽으면 되살린 것을 놓친다 */
+const declsAll = (body: string, prop: string) => [...body.matchAll(new RegExp(`(?:^|[;\\s{])${prop}\\s*:\\s*([^;]+)`, "g"))].map((match) => match[1]!.trim());
+/** 링크(a) · 화면 전체(html · body · :root · *)를 고르는 선택자 — 여기에 길게 누르기 메뉴 끄기를 걸면 바깥으로 나가는 링크까지 꺼진다 */
+const WIDE_TARGET = /(?:^|[\s>+~(,])(?:a|html|body|\*)(?=$|[\s>+~),.:#\[])|:root\b/;
+/** 선택을 되살리는 줄(user-select 가 none 이 아닌 줄) 가운데 누르는 것에 닿을 수 있다고 보이는 것 — 이름 붙인 것뿐(까닭과 함께) */
+const SELECT_AGAIN: Record<string, string> = {
+  "app/plan/talk/talk.module.css · .lines [data-talk-press][data-talk-selecting]": "말풍선의 글 고르기 상태 — 말풍선은 읽는 글이다(누르는 것이 아니다 · 속성만 적힌 선택자라 '모름'으로 걸린다)",
+  "app/plan/my/channel/channel.module.css · .caption": "글 올리기 화면의 본문 글 — 읽고 베끼는 글(쓰는 곳을 못 찾아 '모름'으로 걸린다)",
+};
+
+rule("15) 길게 눌러도 조용하다 — 누르는 것의 글자가 선택되지 않고 시스템 메뉴가 뜨지 않는다(단추류는 어디서나 · 앱 안 링크는 앱에서만 · 글 칸 · 바깥 링크는 그대로)", () => {
+  const touch = /@media \(hover: none\) and \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(bare(GLOBALS))?.[1] ?? "";
+  ok(touch && PRESS_SET.selector, "전역 누름 규칙(터치 화면)을 읽지 못했어요");
+  ok(/^data-[a-z-]+$/.test(NATIVE_ATTR), "앱 안 표시의 이름(lib/client/press-reset.ts NATIVE_APP_ATTR)이 없어요 — 앱 안 링크를 길게 누르면 시스템 링크 메뉴가 떠요");
+  const want = quietLines(), all = splitTop(PRESS_SET.selector), inTouch = rules(touch);
+  ok(want.controls.includes("button") && splitTop(want.controls.slice(":where(".length, -1)).length === all.length - 1, `단추류 목록을 만들지 못했어요('${want.controls}')`);
+  const show = (expect: Record<string, string>) => Object.entries(expect).map(([prop, value]) => `${prop}: ${value}`).join("; ");
+  const exactly = (selector: string, expect: Record<string, string>, what: string) => {
+    const found = inTouch.filter((item) => item.selectors.length === 1 && item.selectors[0] === selector);
+    ok(found.length === 1, `${what} 줄이 터치 블록에 ${found.length}개예요(하나여야 해요) — ${selector} { ${show(expect)}; }`);
+    const got = found[0]!.body.split(";").map((part) => part.trim()).filter(Boolean).map((part) => [part.slice(0, part.indexOf(":")).trim(), part.slice(part.indexOf(":") + 1).trim()] as const);
+    // 수가 같고 적은 것마다 맞아도 모자라다 — 같은 속성을 두 번 적고 하나를 빼면(-webkit-user-select 를 빼고 user-select 를 두 번) 수는 같다. 바라는 속성이 빠짐없이 있어야 한다(iOS 는 -webkit- 줄을 듣는다)
+    ok(got.length === Object.keys(expect).length && got.every(([prop, value]) => expect[prop] === value) && Object.keys(expect).every((prop) => got.some(([name]) => name === prop)), `${what} 줄은 '${show(expect)}' 를 빠짐없이, 그것만 적어요('${found[0]!.body.trim()}')`);
+  };
+  exactly(want.controls, QUIET, "단추류(길게 눌러도 글자 선택 · 시스템 메뉴 없음)");
+  exactly(want.links, LINKS, "앱 안 링크(앱 안에서만 — 메뉴도 없고 떠오르지도 않는다)");
+  exactly(want.fields, FIELDS, "누르는 것 안의 글 칸(그대로 쓰고 고른다)");
+  // 조용한 누르는 것 안의 그림 — 그림은 제 스스로 끌리는 것이라(물려받지 않는다) 한 줄에 둘을 함께 적는다: 단추류 안(어디서나) · 앱 안 링크 안(앱에서만)
+  const lists = quietLineLists(want), pictureList = `${want.controlPictures}, ${want.linkPictures}`;
+  const pictures = inTouch.filter((item) => item.selectors.join(", ") === pictureList);
+  ok(pictures.length === 1 && pictures[0]!.body.split(";").map((part) => part.trim()).filter(Boolean).join("; ") === show(NO_DRAG), `누르는 것 안의 그림 줄이 없거나 달라요 — ${want.controlPictures}, ${want.linkPictures} { ${show(NO_DRAG)}; } (그림을 길게 누르면 끌어 옮기려는 듯 떠올라요)`);
+  // 그 넷 말고는 터치 블록에서 선택 · 길게 누르기를 건드리는 줄이 없다(줄 전체로 견준다 — 조용한 선택자를 섞어 쓴 줄도 걸린다) — 링크 전부(a[href])나 글 칸에 '선택 없음'을 걸면 바깥 링크의 복사 · 공유, 입력칸의 쓰기가 죽는다
+  const others = inTouch.filter((item) => /(?:user-select|touch-callout|user-drag)\s*:/.test(item.body) && !lists.includes(item.selectors.join(", ")));
+  ok(!others.length, `터치 블록의 다른 줄이 선택 · 길게 누르기 · 끌어 옮기기를 건드려요 — ${others.map((item) => item.selectors.join(", ")).join(" | ")}`);
+  // 앱의 다른 CSS 가 누르는 것의 글자 선택 · 시스템 메뉴 · 끌기를 되살리지 않는다 — 누르는 것에 닿을 수 있는 줄(모르면 닿는다고 본다)은 이름 붙인 것뿐
+  const again: string[] = []; let revive = 0;
+  for (const path of FILES) for (const item of cssRules(read(path))) {
+    // 같은 속성을 두 번 적은 줄은 적힌 값 전부를 본다(첫 값만 읽으면 'none; text' 를 놓친다)
+    const values = ["user-select", "-webkit-user-select", "-webkit-touch-callout", "-webkit-user-drag"].flatMap((prop) => declsAll(item.body, prop)).filter(Boolean).map(plain);
+    if (!values.some((value) => value !== "none")) continue;
+    for (const selector of item.selectors) {
+      if (path === "app/globals.css" && selector === want.fields) continue;
+      revive++;
+      const id = `${path} · ${selector}`;
+      if (mayBePressed(SOURCES, PRESS_SET, path, selector) && !(id in SELECT_AGAIN)) again.push(id);
+    }
+  }
+  ok(!again.length, `누르는 것의 글자 선택 · 시스템 메뉴 · 끌기를 되살려요 — 읽고 베끼는 글이면 누르지 않는 요소에 붙이고, 꼭 필요하면 SELECT_AGAIN 에 까닭과 함께 적어요. ${listed(again)}`);
+  ok(revive >= 5, `선택을 되살리는 줄을 ${revive}개만 봤어요 — 훑는 범위가 줄었어요`);
+  for (const id of Object.keys(SELECT_AGAIN)) {
+    const [path, selector] = id.split(" · ") as [string, string];
+    ok(cssRules(read(path)).some((item) => item.selectors.includes(selector)), `SELECT_AGAIN 의 '${id}' 가 이제 없어요 — 그 줄을 지워요`);
+  }
+  // 앱의 다른 CSS 가 링크의 길게 누르기 메뉴를 넓게 끄지 않는다 — 링크(a)나 화면 전체(html · body · :root · *)에 -webkit-touch-callout: none 을 걸면 바깥으로 나가는 링크의 복사 · 공유가 죽는다.
+  //   이 속성은 크롬에 없어 화면 규칙 ⑨ 가 재지 못한다(글자 선택 쪽은 ⑨ 가 잰다) — 글로 잡는다. 앱 안 링크는 위 조용한 줄이 이미 맡는다. 이름 붙은 묶음에 걸어 그 안으로 물려주는 것(.screen[data-live] 같은 것)은 그 묶음의 뜻이라 여기서 보지 않는다
+  const wide: string[] = []; let menuOff = 0;
+  for (const path of FILES) for (const item of cssRules(read(path))) {
+    if (!declsAll(item.body, "-webkit-touch-callout").some((value) => plain(value) === "none")) continue;
+    for (const selector of item.selectors) {
+      menuOff++;
+      if (path === "app/globals.css" && selector === want.links) continue;
+      if (WIDE_TARGET.test(selector)) wide.push(`${path} · ${selector}`);
+    }
+  }
+  ok(!wide.length, `링크나 화면 전체의 길게 누르기 메뉴를 꺼요 — 바깥으로 나가는 링크의 복사 · 공유가 죽어요(앱 안 링크는 터치 블록의 조용한 줄이 맡아요). ${listed(wide)}`);
+  ok(menuOff >= 2, `길게 누르기 메뉴를 끄는 줄을 ${menuOff}개만 봤어요 — 훑는 범위가 줄었어요(조용한 줄 둘은 늘 있어요)`);
+  // 앱 안 표시 — 앱(iOS · 안드로이드) 안일 때만 html 에 붙고, 떠날 때 뗀다(모든 화면에 하나: components/press-reset.tsx → app/layout.tsx)
+  const install = pressReset.installPressReset;
+  ok(typeof install === "function", "lib/client/press-reset.ts installPressReset 가 없어요");
+  const attrs = new Map<string, string>(), hooks = { addEventListener() { /* 듣는 것은 이 칸이 보지 않는다 */ }, removeEventListener() { /* 같음 */ } };
+  const doc = { ...hooks, documentElement: { setAttribute: (key: string, value: string) => { attrs.set(key, value); }, removeAttribute: (key: string) => { attrs.delete(key); } }, visibilityState: "visible", activeElement: null };
+  const win = { ...hooks, location: { hostname: "example.test", href: "https://example.test/plan/talk" } };
+  const offWeb = install(doc, win, { native: () => false });
+  ok(!attrs.has(NATIVE_ATTR), "웹 브라우저인데 앱 안 표시가 붙었어요(웹의 링크 메뉴 — 새 탭에서 열기 · 링크 복사 — 가 죽어요)");
+  offWeb();
+  const offApp = install(doc, win, { native: () => true });
+  ok(attrs.has(NATIVE_ATTR), "앱 안인데 표시가 없어요(앱 안 링크를 길게 누르면 시스템 링크 메뉴가 떠요)");
+  offApp();
+  ok(!attrs.has(NATIVE_ATTR), "화면을 떠날 때 앱 안 표시를 떼지 않아요");
+  ok(/<PressReset\b/.test(read("app/layout.tsx")) && /installPressReset\(document, window\)/.test(read("components/press-reset.tsx")), "앱 안 표시를 붙이는 부품(components/press-reset.tsx)이 모든 화면(app/layout.tsx)에 걸려 있지 않아요");
+  // 화면 규칙이 진짜 요소의 계산된 값을 잰다 — 단추류 · (앱 표시가 있을 때) 앱 안 링크는 none, 글 칸은 none 이 아님, 바깥 링크는 앱 표시가 있어도 그대로
+  const screen = read("scripts/ui-rules.d/press-feel-spacing.mjs");
+  ok(/const NATIVE_APP_ATTR = [^\n]*appValues\("lib\/client\/press-reset\.ts", \["NATIVE_APP_ATTR"\]\)/.test(screen) && /const QUIET_LINES = quietTargets\(PRESS_SELECTOR, NATIVE_APP_ATTR\);/.test(screen) && (screen.match(/quietSeen \+= await noSelect\(/g) ?? []).length >= 5 && /if \(quietSeen < \d+\) fail\(/.test(screen) && /if \(quietFields < \d+\) fail\(/.test(screen) && /if \(quietLinks < \d+\) fail\(/.test(screen) && /webkitUserDrag/.test(screen) && /재는 조각: 단추 안의 그림인데 -webkit-user-drag/.test(screen) && /재는 조각: 바깥으로 나가는 링크인데 조용해졌어요/.test(screen) && /\.catch\(\(error\) => \(\{ failed: /.test(screen) && /if \(seen\.failed\) \{ fail\(/.test(screen) && /if \(!seen\) \{ fail\(/.test(screen), "화면 규칙(press-feel-spacing ⑨)이 진짜 요소의 글자 선택 · 끌어 옮기기 값을 재지 않아요");
+});
+
 rule("14) 누르는 것 안의 누르는 것 — 안쪽 것만 줄어든다(바깥 · 안이 겹쳐 두 번 줄지 않는다)", () => {
   const touch = /@media \(hover: none\) and \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(bare(GLOBALS))?.[1] ?? "";
   ok(touch && PRESS_SET.selector, "전역 누름 규칙(터치 화면)을 읽지 못했어요");
@@ -471,8 +578,12 @@ rule("14) 누르는 것 안의 누르는 것 — 안쪽 것만 줄어든다(바�
   const all = splitTop(PRESS_SET.selector), inner = all.filter((item) => !item.includes(":has("));
   ok(inner.includes("button") && inner.includes("a[href]") && inner.length >= all.length - 1, `안쪽 목록을 만들지 못했어요('${inner.join(", ")}')`);
   const base = `:where(${all.join(", ")})`, want = `${base}:active:has(:where(${inner.join(", ")}):active:not(:disabled))`;
-  // 터치 블록의 줄은 셋 — 기본 줄 · 누른 줄 · '안쪽 것만' 줄(그 밖의 줄이 끼어들면 여기서 걸린다)
-  const found = rules(touch).filter((item) => !item.selectors.every((selector) => selector === base || selector === `${base}:active:not(:disabled)`));
+  // 터치 블록의 줄은 기본 줄 · 누른 줄 · '안쪽 것만' 줄, 그리고 길게 눌러도 조용한 줄 넷(선택자 · 적는 것은 15 가 글자 그대로 본다) — 그 밖의 줄이 끼어들면 여기서 걸린다
+  //   조용한 줄은 줄 전체(선택자 목록)로 견준다 — 선택자를 하나씩 따로 보면, 조용한 선택자를 섞어 쓴 새 줄이 '아는 줄'로 빠진다
+  //   줄을 다른 @규칙으로 싸지도 않는다 — @media (min-width: …) · @supports 로 싸면 선택자와 적는 것은 그대로인데 휴대폰에서 꺼진다(이 시험은 선택자와 적는 것만 읽는다)
+  ok(!touch.includes("@"), "터치 블록 안에 다른 @규칙이 있어요 — 줄을 싸지 말고 터치 블록에 바로 적어요(싼 줄은 선택자가 같아도 휴대폰에서 꺼질 수 있어요)");
+  const quiet = quietLineLists();
+  const found = rules(touch).filter((item) => !item.selectors.every((selector) => selector === base || selector === `${base}:active:not(:disabled)`) && !quiet.includes(item.selectors.join(", ")));
   ok(found.length === 1 && found[0]!.selectors.length === 1 && found[0]!.selectors[0] === want, `전역 누름에 '안쪽 것만 줄어든다' 줄이 없거나 달라요 — ${want} { scale: none; } ('${found.map((item) => item.selectors.join(", ")).join(" | ") || "없음"}')`);
   const body = found[0]!.body.split(";").map((part) => part.trim()).filter(Boolean);
   ok(body.length === 1 && body[0] === "scale: none", `그 줄은 scale: none 하나만 적어요('${body.join("; ")}')`);

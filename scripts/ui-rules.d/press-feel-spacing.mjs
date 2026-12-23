@@ -15,6 +15,15 @@
  *      (부품이 제 transition 을 적으며 scale 을 빼면 전역 누름의 transition 이 통째로 덮인다 — 2026-12-22 다른 모델 대조: 공통 단추). 소스 쪽은 scripts/rule-press-feel.test.ts 11
  *   ⑧ 누르는 것 안의 누르는 것은 안쪽 것만 줄어든다 — :active 는 조상에도 걸려, 입력칸 묶음(label) 안의 단추를 누르면 묶음 · 단추가 함께 줄었다(로그인 화면 [비밀번호 보기] 0.92배).
  *      화면에 그런 묶음을 잠깐 놓고(전역 CSS 만 걸린다) 안쪽 단추를 눌러 잰다 · 묶음의 빈 곳(입력칸)을 누르면 묶음이 줄어든다(바깥 누름은 살아 있다). 소스 쪽은 같은 시험 14
+ *   ⑨ 길게 눌러도 조용하다(2026-12-23 운영 iOS: 단추를 길게 누르면 글자가 선택되고 돋보기가 떴다 · 아래 탭을 길게 누르면 시스템 링크 메뉴가 떴다) — 지나가는 화면마다
+ *      단추류(전역 누름이 고르는 것에서 링크만 뺀 전부)의 계산된 user-select 는 none · 글 칸은 none 이 아니다(쓰고 고를 수 있다) ·
+ *      앱 안 표시를 잠깐 붙이면 앱 안 링크(같은 사이트 안으로 가는 주소: / · # · ? 로 시작)도 none · 바깥으로 나가는 링크의 값은 표시가 있든 없든 같다. 소스 쪽은 같은 시험 15.
+ *      떠오르지도 않는다(끌어 옮기기): 앱 안 표시가 있으면 앱 안 링크와 그 안의 그림, 표시가 없어도 단추류 안의 그림은 -webkit-user-drag 가 none.
+ *      누르는 것 안의 글 칸은 text 여야 한다(사파리는 바깥의 '선택 없음'을 물려받아 입력칸이 막힌다). 재는 대상은 CSS 의 조용한 줄에서 읽지 않는다(그 줄이 틀리면 재는 대상도 같이 틀린다).
+ *      화면마다 재는 조각(단추 안 그림 · 앱 안 링크 안 그림 · 바깥 링크 안 그림 · 묶음 안 입력칸 · # · ? · // 링크)을 화면 밖에 잠깐 붙였다 떼어, 그런 것이 없는 화면에서도 잰다 —
+ *      앱 안 표시가 없으면(웹) 앱 안 링크는 그대로여야 한다(웹 브라우저의 링크 메뉴) · 바깥으로 나가는 링크는 표시가 있든 없든 조용해지지 않는다 ·
+ *      재지 못한 화면(재다가 오류 · 터치 화면이 아님)은 조용히 넘어가지 않고 '검사 못 함'
+ *      (-webkit-touch-callout 은 이 브라우저가 계산해 주지 않는다 — 같은 줄에 함께 적혀 있는지는 시험 15 가 글자 그대로 본다)
  *   ⑥ 말풍선 위 꼬리표(찾아보기에서 고른 일 — '찾아보기 · 소호오피스 비교' · 2026-12-22 사장님 "이런것도 간격이 이게맞아..?": 두 줄이 말풍선과 따로 놀았다) —
  *      한 줄 · 꼬리표 글 끝 = 말풍선 글 끝 · 제 말풍선에 붙고 위 말과는 그 두 배 넘게(내 말 바로 뒤여도 — 꼬리표 달린 말은 새 무리) · 긴 이름은 이름만 말줄임(출처 말은 다 보이고
  *      화면 밖으로 넘치지 않는다) · 글은 '출처 말, 이름'(낭독기가 붙여 읽지 않게 — 가운뎃점은 꾸밈). 찾아보기에서 [이 일 맡기기]로 진짜 보낸 말에서 잰다(320 · 375 · 430)
@@ -24,6 +33,7 @@
 import { readFileSync } from "node:fs";
 import { mv } from "../../lib/measured/index.mjs";
 import { lineRows } from "../ui-rules-lines.mjs";
+import { appValues } from "../ui-rules-app-value.mjs";
 
 // 사업 전 대화를 다시 여는 주소(lib/talk/search.ts TALK_SEARCH — 화면 규칙은 .mjs 라 값만 같게 적는다. 같은지는 scripts/rule-press-feel.test.ts 8 이 본다)
 const TALK_SEARCH = { threadParam: "thread", threadNew: "new" };
@@ -43,6 +53,22 @@ const CONSENT_STEP = "/account/ai-consent";
 const DRAFT = "보내려다 만 말이에요";
 // 전역 누름이 고르는 것 — app/globals.css 의 터치 화면 블록에서 그대로 읽는다(여기에 따로 적지 않는다 · 못 읽으면 ⑦ 이 '검사 못 함')
 const PRESS_SELECTOR = /@media \(hover: none\) and \(pointer: coarse\) \{\s*(:where\([^{]*?\)) \{/.exec(readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""))?.[1] ?? "";
+// 길게 눌러도 조용해야 하는 것(⑨) — CSS 의 조용한 줄에서 읽지 않는다(그 줄이 틀리면 재는 대상도 같이 틀린다 · 줄 자체는 시험 15 가 글자 그대로 본다):
+//   단추류 = 전역 누름이 고르는 것에서 링크만 뺀 전부 · 앱 안 링크 = 같은 사이트 안으로 가는 주소(/ · # · ? 로 시작. // 는 바깥) · 앱 안 표시의 이름 = 붙이는 쪽(lib/client/press-reset.ts)이 내보낸 값
+//   앱이 내보낸 값 그대로(앱 코드를 글로 읽지 않는다 — scripts/ui-rules-app-value.mjs · scripts/rule-key-values.test.ts 9). 못 읽으면 "" → 아래 '검사 못 함'
+const NATIVE_APP_ATTR = (() => { try { return String(appValues("lib/client/press-reset.ts", ["NATIVE_APP_ATTR"]).NATIVE_APP_ATTR); } catch { return ""; } })();
+function quietTargets(pressSelector, attr) {
+  const inner = pressSelector.slice(":where(".length, -1), items = [];
+  let depth = 0, from = 0;
+  for (let at = 0; at <= inner.length; at++) {
+    const ch = inner[at];
+    if (ch === "(" || ch === "[") depth++; else if (ch === ")" || ch === "]") depth--;
+    if (at === inner.length || (ch === "," && depth === 0)) { items.push(inner.slice(from, at).trim()); from = at + 1; }
+  }
+  const controls = items.filter((item) => item && !/^a(?![a-z0-9-])/.test(item));
+  return pressSelector.startsWith(":where(") && controls.length >= 2 && controls.length === items.length - 1 && /^data-[a-z][a-z-]*$/.test(attr) ? { controls: `:where(${controls.join(", ")})`, links: 'a[href^="/"]:not([href^="//"]), a[href^="#"], a[href^="?"]', attr } : null;
+}
+const QUIET_LINES = quietTargets(PRESS_SELECTOR, NATIVE_APP_ATTR);
 
 export default async function pressFeelSpacing({ page, BASE, width, check, violations, sleep }) {
   if (typeof page.waitForSelector !== "function" || width >= 800) return;
@@ -123,6 +149,74 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
     if (!seen) return 0;
     if (seen.bad.length) fail(`${scene}: 누르면 뚝 줄어드는 것이 ${seen.bad.length}개 있어요(transition 에 scale 이 없어요) — ${seen.bad.slice(0, 3).join(" / ")}`);
     if (shots) console.log(`뚝 줄지 않음(${scene}): ${seen.count}개 가운데 ${seen.bad.length}개 어김`);
+    return seen.count;
+  };
+
+  /**
+   * ⑨ 길게 눌러도 조용하다 — 지금 화면에서 단추류의 계산된 user-select 는 none, 글 칸은 none 이 아니다. 앱 안 표시를 잠깐 붙이면 앱 안 링크도 none 이고,
+   * 바깥으로 나가는 링크의 값은 표시가 있든 없든 같다(표시는 재고 나서 처음대로 돌려놓는다). 본 개수(단추류 + 앱 안 링크)를 돌려준다(못 봤으면 0)
+   */
+  let quietFields = 0, quietLinks = 0;
+  const noSelect = async (scene) => {
+    if (!QUIET_LINES) return 0;
+    const seen = await page.evaluate(({ controls, links, attr }) => {
+      if (!matchMedia("(hover: none) and (pointer: coarse)").matches) return null;
+      const root = document.documentElement;
+      const shown = (el) => { const style = getComputedStyle(el), b = el.getBoundingClientRect(); return b.width >= 8 && b.height >= 8 && style.visibility !== "hidden"; };
+      const value = (el) => getComputedStyle(el).userSelect, drag = (el) => getComputedStyle(el).webkitUserDrag;
+      const name = (el) => `<${el.tagName.toLowerCase()}${el.classList[0] ? ` .${el.classList[0].slice(0, 40)}` : ""}> '${(el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ").slice(0, 14)}'`;
+      const bad = []; let count = 0, fields = 0, pictures = 0;
+      for (const el of document.querySelectorAll(controls)) { if (!shown(el)) continue; count++; if (value(el) !== "none") bad.push(`${name(el)} 단추류인데 user-select: ${value(el)}`); }
+      for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=range]), textarea, [contenteditable]:not([contenteditable=false])")) {
+        if (!shown(el)) continue;
+        fields++;
+        if (value(el) === "none") bad.push(`${name(el)} 글 칸인데 user-select: none`);
+        // 누르는 것(묶음 · 단추) 안의 글 칸은 text 라고 적혀 있어야 한다 — 사파리는 바깥의 '선택 없음'을 물려받아 입력칸이 막힌다
+        else if (el.parentElement?.closest(controls) && value(el) !== "text") bad.push(`${name(el)} 누르는 것 안의 글 칸인데 user-select: ${value(el)}(text 여야 해요)`);
+      }
+      const inApp = [...document.querySelectorAll(links)].filter(shown), outside = [...document.querySelectorAll("a[href]")].filter((el) => shown(el) && !inApp.includes(el));
+      const had = root.hasAttribute(attr), kept = root.getAttribute(attr);
+      root.removeAttribute(attr);
+      const web = outside.map((el) => `${value(el)} · ${drag(el)}`);
+      // 단추류 안의 그림은 어디서나(표시가 없어도) 떠오르지 않는다
+      for (const el of document.querySelectorAll(`${controls} img`)) { if (!shown(el)) continue; pictures++; if (drag(el) !== "none") bad.push(`${name(el)} 단추류 안의 그림인데 -webkit-user-drag: ${drag(el)}`); }
+      // 재는 조각 — 화면 밖에 잠깐 붙였다 뗀다(주소로 가지 않는다 · 그림은 주소가 없다)
+      const probe = document.createElement("div");
+      probe.setAttribute("aria-hidden", "true"); probe.style.cssText = "position:fixed;left:-9999px;top:0";
+      probe.innerHTML = '<button type="button"><img alt=""></button><a href="/probe"><img alt=""></a><a href="https://example.com/"><img alt=""></a><label><input type="text"></label><a href="#probe">가</a><a href="?probe=1">나</a><a href="//example.com/">다</a>';
+      document.body.append(probe);
+      const [inButton, inLink, inOutside] = probe.querySelectorAll("img"), [probeLink, probeOutside, probeHash, probeQuery, probeOther] = probe.querySelectorAll("a");
+      const same = [probeHash, probeQuery], sameNow = () => same.map((el) => `${value(el)} · ${drag(el)}`).join(" / "), otherNow = () => `${value(probeOther)} · ${drag(probeOther)}`, otherWeb = otherNow();
+      if (same.some((el) => value(el) === "none" || drag(el) === "none")) bad.push(`재는 조각: 앱 안 표시가 없는데(웹) # · ? 링크가 조용해졌어요(${sameNow()})`);
+      const outsideNow = () => `${value(probeOutside)} · ${drag(probeOutside)} · ${drag(inOutside)}`, outsideWeb = outsideNow();
+      // 바깥으로 나가는 링크는 조용해지지 않는다 — 표시가 있든 없든 값이 같은지만 보면, 늘 꺼져 있는 것(a[href^="http"] { user-select: none })을 놓친다
+      if (value(probeOutside) === "none" || drag(probeOutside) === "none" || value(probeOther) === "none" || drag(probeOther) === "none") bad.push(`재는 조각: 바깥으로 나가는 링크인데 조용해졌어요(${outsideWeb} / ${otherWeb}) — 링크 복사 · 공유가 죽어요`);
+      if (drag(inButton) !== "none") bad.push(`재는 조각: 단추 안의 그림인데 -webkit-user-drag: ${drag(inButton)} — 길게 누르면 떠올라요`);
+      if (value(probe.querySelector("button")) !== "none" || value(probe.querySelector("label")) !== "none") bad.push(`재는 조각: 단추 · 입력칸 묶음인데 user-select: ${value(probe.querySelector("button"))} · ${value(probe.querySelector("label"))}`);
+      if (value(probe.querySelector("input")) !== "text") bad.push(`재는 조각: 묶음 안의 입력칸인데 user-select: ${value(probe.querySelector("input"))}(text 여야 해요 — 사파리는 묶음의 '선택 없음'을 물려받아요)`);
+      if (value(probeLink) === "none" || drag(probeLink) === "none" || drag(inLink) === "none") bad.push(`재는 조각: 앱 안 표시가 없는데(웹) 앱 안 링크가 조용해졌어요(user-select ${value(probeLink)} · 끌기 ${drag(probeLink)} · 그림 끌기 ${drag(inLink)}) — 웹 브라우저의 링크 메뉴가 죽어요`);
+      root.setAttribute(attr, "");
+      for (const el of inApp) {
+        count++;
+        if (value(el) !== "none") bad.push(`${name(el)} 앱 안 링크인데(앱 안 표시 있음) user-select: ${value(el)}`);
+        if (drag(el) !== "none") bad.push(`${name(el)} 앱 안 링크인데(앱 안 표시 있음) -webkit-user-drag: ${drag(el)} — 길게 누르면 떠올라요`);
+        for (const img of el.querySelectorAll("img")) { if (!shown(img)) continue; pictures++; if (drag(img) !== "none") bad.push(`${name(img)} 앱 안 링크 안의 그림인데(앱 안 표시 있음) -webkit-user-drag: ${drag(img)}`); }
+      }
+      outside.forEach((el, at) => { const now = `${value(el)} · ${drag(el)}`; if (now !== web[at]) bad.push(`${name(el)} 바깥으로 나가는 링크인데 앱 안 표시에 값이 바뀌어요(${web[at]} → ${now})`); });
+      if (value(probeLink) !== "none" || drag(probeLink) !== "none" || drag(inLink) !== "none") bad.push(`재는 조각: 앱 안 표시가 있는데 앱 안 링크 · 그 안의 그림이 조용하지 않아요(user-select ${value(probeLink)} · 끌기 ${drag(probeLink)} · 그림 끌기 ${drag(inLink)})`);
+      if (outsideNow() !== outsideWeb) bad.push(`재는 조각: 바깥으로 나가는 링크인데 앱 안 표시에 값이 바뀌어요(${outsideWeb} → ${outsideNow()})`);
+      if (same.some((el) => value(el) !== "none" || drag(el) !== "none")) bad.push(`재는 조각: 앱 안 표시가 있는데 # · ? 링크(같은 사이트 안)가 조용하지 않아요(${sameNow()})`);
+      if (otherNow() !== otherWeb) bad.push(`재는 조각: // 로 시작하는 링크(바깥)인데 앱 안 표시에 값이 바뀌어요(${otherWeb} → ${otherNow()})`);
+      probe.remove();
+      if (had) root.setAttribute(attr, kept ?? ""); else root.removeAttribute(attr);
+      return { count, fields, pictures, links: inApp.length, outside: outside.length, bad };
+    }, QUIET_LINES).catch((error) => ({ failed: String(error?.message ?? error).slice(0, 80) }));
+    // 재지 못한 화면은 조용히 넘어가지 않는다(터치 화면이 아님 · 재다가 오류) — 그 화면만 빠진 채 초록이 되는 길을 막는다
+    if (!seen) { fail(`${scene}: 검사 못 함: 터치 화면으로 열리지 않아 길게 눌러도 조용한지 재지 못했어요`); return 0; }
+    if (seen.failed) { fail(`${scene}: 검사 못 함: 길게 눌러도 조용한지 재지 못했어요(${seen.failed})`); return 0; }
+    if (seen.bad.length) fail(`${scene}: 길게 누르면 글자가 선택되거나 떠오르거나 글 칸이 막혀요 — ${seen.bad.slice(0, 3).join(" / ")}${seen.bad.length > 3 ? ` … 외 ${seen.bad.length - 3}개` : ""}`);
+    if (shots) console.log(`길게 눌러도 조용함(${scene}): 단추류 · 앱 안 링크 ${seen.count}개(링크 ${seen.links}) · 글 칸 ${seen.fields}개 · 누르는 것 안 그림 ${seen.pictures}개(재는 조각의 그림은 따로 본다) · 바깥 링크 ${seen.outside}개 가운데 ${seen.bad.length}개 어김`);
+    quietFields += seen.fields; quietLinks += seen.links;
     return seen.count;
   };
 
@@ -358,8 +452,9 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
   await sleep(500);
   if (!(await consent("DELETE"))) { fail("검사 못 함: 동의 철회가 되지 않았어요"); return; }
   if (!PRESS_SELECTOR) fail("검사 못 함: app/globals.css 에서 전역 누름이 고르는 것을 읽지 못했어요");
+  if (!QUIET_LINES) fail("검사 못 함: 길게 눌러도 조용해야 하는 것(단추류 · 앱 안 표시의 이름)을 읽지 못했어요");
   // ⑦ 이 본 요소 수 · ⑤ 가 대화 화면 · 카드 미리보기 밖에서 눌러 잰 수 — 끝에서 '정말 쟀는가'를 본다
-  let snapSeen = 0, pressedElsewhere = 0;
+  let snapSeen = 0, pressedElsewhere = 0, quietSeen = 0;
   try {
     // ⑤ ⑦ AI 동의 단계(로그인 직후 한 화면 — 공통 단추가 계정 화면 틀 안에 놓인다). 동의하지 않은 지금만 열린다. 누르기만 하고 떼는 곳은 밖이라 동의 · 거절은 일어나지 않는다
     await page.setViewport({ width, height, isMobile: true, hasTouch: true });
@@ -367,6 +462,7 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
     if (await until("AI 동의 단계", () => page.$("[data-ai-consent-step=ask] [data-ai-consent-step-agree]"), 30000).catch(() => null)) {
       await sleep(600);
       snapSeen += await noSnap("AI 동의 단계");
+      quietSeen += await noSelect("AI 동의 단계");
       pressedElsewhere += await pressScene("AI 동의 단계", [["[data-ai-consent-step] button", 2]], 2);
       await shot("consent-step");
     } else fail("AI 동의 단계: 검사 못 함 — 동의하지 않은 계정인데 단계 화면이 열리지 않았어요");
@@ -456,6 +552,7 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
     await pressScene("대화 화면", [["[data-talk-thread] button", 2], ["[data-talk-composer] button:not([type=submit])", 1], ["[data-talk-tabs] a[href]", 2], ["[data-talk-band-link]", 1]], 4);
     if (path() !== "/plan/talk") fail(`누른 채 재다가 화면이 바뀌었어요(${path()})`);
     snapSeen += await noSnap("대화 화면");
+    quietSeen += await noSelect("대화 화면");
 
     // ③ 이어서 — 입력칸에 글을 쓰다 말고(보내지 않는다) 띠의 [동의하기]를 진짜로 눌러 동의 화면으로 나간다. 돌아와서 보는 것은 아래(다시 연 화면)에서
     const box = await page.$("[data-talk-composer] textarea");
@@ -467,6 +564,7 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
       await sleep(800);
       // ⑤ ⑦ 내 설정의 AI 동의 화면 — 돌아가기 · 스위치 줄
       snapSeen += await noSnap("내 설정 › AI 동의");
+      quietSeen += await noSelect("내 설정 › AI 동의");
       pressedElsewhere += await pressKinds("내 설정 › AI 동의", 3);
     } else fail(`띠의 [동의하기]를 눌러도 내 설정의 AI 동의 화면이 열리지 않아요(${path()})`);
   } finally {
@@ -507,6 +605,7 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
   await sleep(1200);
   await pressScene("카드 미리보기", [["[data-talk-pill]", 3], ["a[data-talk-compare-item]", 2], ["[data-talk-compare-all-open]", 1], ["[data-agent-approval] button", 2]], 5);
   snapSeen += await noSnap("카드 미리보기");
+  quietSeen += await noSelect("카드 미리보기");
   // ⑧ 누르는 것 안의 누르는 것 — 입력칸 묶음(label > input + button)을 잠깐 놓고 눌러 본다. 안쪽 단추는 표의 크기로 한 번만(묶음까지 줄면 그만큼 더 작아진다) · 묶음의 빈 곳을 누르면 묶음이 줄어든다
   await page.evaluate(() => {
     const label = document.createElement("label"), input = document.createElement("input"), button = document.createElement("button");
@@ -551,9 +650,13 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
     for (const found of await centeredIconRows().catch(() => [])) fail(`${at}(${BAND_WIDTHS[0]}px): 아이콘 옆 글이 두 줄을 넘는데 가운데 맞춤이에요 — ${found}`);
     // ⑤ ⑦ 이어서 — 그 화면의 누르는 것도 뚝 줄지 않고, 종류마다 하나씩 눌러 보면 표의 크기로 한 번만 줄어든다
     snapSeen += await noSnap(`${at}(${BAND_WIDTHS[0]}px)`);
+    quietSeen += await noSelect(`${at}(${BAND_WIDTHS[0]}px)`);
     pressedElsewhere += await pressKinds(`${at}(${BAND_WIDTHS[0]}px)`, 2);
   }
   await page.setViewport({ width, height, isMobile: true, hasTouch: true });
   if (snapSeen < 30) fail(`검사 못 함: 전역 누름이 고르는 요소를 ${snapSeen}개밖에 보지 못했어요(뚝 줄지 않는지 잴 것이 없어요)`);
   if (pressedElsewhere < 8) fail(`검사 못 함: 대화 화면 · 카드 미리보기 밖에서 눌러 잰 것이 ${pressedElsewhere}개뿐이에요`);
+  if (quietSeen < 30) fail(`검사 못 함: 길게 눌러도 조용해야 하는 것(단추류 · 앱 안 링크)을 ${quietSeen}개밖에 보지 못했어요`);
+  if (quietFields < 1) fail(`검사 못 함: 글 칸을 하나도 보지 못했어요(입력칸이 그대로 쓰이는지 잴 것이 없어요)`);
+  if (quietLinks < 5) fail(`검사 못 함: 앱 안 링크를 ${quietLinks}개밖에 보지 못했어요(탭 줄 · 메뉴 줄)`);
 }
