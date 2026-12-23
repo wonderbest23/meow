@@ -19,6 +19,7 @@ import frame from "../chat/page.module.css";
 import hub from "../BusinessHub.module.css";
 import styles from "./Studio.module.css";
 import { GUEST_NEXT_KEY, sendStudioCommand, StudioNavContext, StudioPaneContext, type StudioCommand, type StudioComposeRequest, type StudioEditHandler, type StudioEditPreviewChapters, type StudioEditTarget, type StudioNav, type StudioPane } from "./StudioContext";
+import { homepageOpensFor } from "../../../lib/landing/from-plan";
 import { hydrateFromServer, isSamplePlan, lastHydrationFailed, loadState, setActivePlan, subscribePlanState, subscribePlanTitle, type Plan } from "../../../lib/plan-builder/plan-store";
 import { journeySteps, launchProgress, JOURNEY_ORDER, WORKSPACE_TAB_EVENT, type JourneyState, type JourneyStepId } from "../../../lib/plan-builder/journey";
 import { businessChatHref, businessHubState, shouldResumeBusinessChat } from "../../../lib/plan-builder/business-hub";
@@ -127,7 +128,7 @@ function lockFor(tab: StudioTab, plan: Plan | null, steps: ReadonlyArray<{ id: J
   if (!plan || !steps) return pending ? FRESH_LOCK : null;
   if (isSamplePlan(plan.id)) return null;
   const workspaceOpen = !shouldResumeBusinessChat(plan) && (chatComplete || !readCoach(plan.answers));
-  const step = studioLockedStep(tab, steps, workspaceOpen);
+  const step = studioLockedStep(tab, steps, workspaceOpen, tab === "homepage" && homepageOpensFor(plan).ready);
   if (!step) return null;
   /* 공개 전의 넷째 칸은 이름이 '개업 준비'다(studioTabLabel) — 막힌 안내도 그 이름으로 */
   const guide = lockedGuide(step === "care" && !careOpen ? "launch" : step, readCoach(plan.answers)?.stage === "operating");
