@@ -9,6 +9,7 @@ import { acceptsFreeChoice, FREE_CHOICE_MAX_CHARS, amountCheckPrompt, coreQuesti
 import { INDUSTRY_HINTS, PRICE_BASIS, amountRanges, periodMonths, rangeMidpoint, scaledAmountRanges, sectorChipOptions } from "./intake-options";
 import { descriptionSector } from "./intake-sector";
 import { estimateIntake, type KindRules } from "./intake-estimate";
+import { withoutProcedure } from "./stated-name";
 import { playbookForKsic, playbookForText, salesRoute } from "./industry-playbooks";
 import { businessTypeFor } from "./business-types";
 import { KSIC_SYNONYMS, ksicByCode, ksicEntries, ksicPath, ksicStructure, normalize as normalizeKsic, searchKsic, sectorForKsic } from "./ksic";
@@ -807,7 +808,8 @@ export function autoBusinessName(value: string, limit = 60): string {
 }
 
 /** 길게 적은 사업 문장으로 붙이는 임시 제목 — 첫 구절만, 24자까지(문장 전체가 제목 칸을 덮던 문제 2026-11-14). 적은 문장 자체는 대화와 사업 설명에 그대로 남는다 */
-export const draftNameFromIdea = (value: string) => autoBusinessName(value.trim().split(/[.!?\n]/)[0] || value, 24);
+/** 절차 말만 있는 문장('새 사업으로 시작할게요')은 사업 이야기가 아니라 이름이 되지 않는다 — 뺀 글의 첫 구절(lib/plan-builder/stated-name.ts · scripts/rule-stated-business-name.test.ts) */
+export const draftNameFromIdea = (value: string) => { const talk = withoutProcedure(value).trim(); return autoBusinessName(talk.split(/[.!?\n]/)[0] || talk, 24); };
 
 function setField(coach: CoachState, key: CoachField["key"], value: string | null, messageId: string, quote: string, basis: CoachField["basis"] = "user") {
   const fields = coach.fields.filter(field => field.key !== key);

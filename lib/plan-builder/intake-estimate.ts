@@ -3,6 +3,7 @@ import { SUGGESTION_FIELDS } from "./answer-suggestion-fields";
 import { businessKind, type BusinessKind } from "./business-kinds";
 import { monthlyVolumeFromCapacity } from "./coach-feasibility";
 import { readSentence } from "./intake-sentence";
+import { withoutProcedure, withoutStatedName } from "./stated-name";
 import type { ProposalSector } from "./proposal-blueprint";
 
 /*
@@ -81,7 +82,8 @@ export type KindRules = ((text: string, allow: (sector: ProposalSector, ksic: st
  */
 export function estimateIntake(text: string, chosen?: ProposalSector, rules?: KindRules, chosenKsic?: string | null): { sector: ProposalSector; ksic: string | null; /** 사전·규칙에서 사업 종류를 찾았는지 — 못 찾았으면 파는 것·고객은 짐작하지 않고 묻게 둔다 */ matched: boolean; /** 찾은 사업 종류의 이름(임시 제목에 쓴다) */ word: string | null; /** 문장에 손님이 직접 적은 값의 질문 id */ stated: string[]; answers: Record<string, string> } {
   // 흔한 표기 차이는 사전 표기로 맞춘 뒤 찾는다
-  const spelled = text.replace(/까페/g, "카페").replace(/찌게/g, "찌개");
+  // 절차 말만 있는 문장('새 사업으로 시작할게요')에서는 종류를 찾지 않는다 — '새 … 가게'가 새(조류) 가게 줄에 걸려 꽃집이 '새가게'가 됐다(2026-12-24 · lib/plan-builder/stated-name.ts)
+  const spelled = withoutProcedure(text).replace(/까페/g, "카페").replace(/찌게/g, "찌개");
   // 문장이 앱·프로그램으로 끝나면 파는 것은 소프트웨어다 — 이때는 손님 업종 낱말('학원 전용')이 종류를 정하는 단서라 빼지 않는다
   // 뒤에 붙인 값('…프로그램, 월 1만원')은 떼고 본다
   const tool = !chosen && TOOL_TAIL.test(spelled.trim().replace(/[,.]?\s*(?:월|한\s*달에?)?\s*[0-9.,]+\s*[천만]?\s*원.*$/, "").trim());
@@ -97,6 +99,9 @@ export function estimateIntake(text: string, chosen?: ProposalSector, rules?: Ki
       const sold = routed.replace(/([가-힣a-z0-9]+)[을를]\s*(?:직접\s*)?(?:팔|판매)/gi, "$1 판매 ");
       if (finds(sold.replace(KIND_NOISE, " "))) bare = sold;
     }
+    // 가게 이름을 댄 구절("가게 이름은 '○○'이에요")도 사업 종류가 아니다 — 빼고도 종류를 찾을 수 있으면 뺀 문장에서 찾는다(이름뿐인 말은 그 이름이 단서라 그대로)
+    const unnamed = withoutStatedName(bare);
+    if (unnamed !== bare && finds(unnamed.replace(KIND_NOISE, " "))) bare = unnamed;
     for (const phrase of NOT_KIND_PHRASES) {
       const next = bare.replace(phrase, " ");
       if (next !== bare && finds(next.replace(KIND_NOISE, " "))) bare = next;
