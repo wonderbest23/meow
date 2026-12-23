@@ -2,55 +2,56 @@ import raw from "../../data/talk/stated-name.json";
 
 /*
  * 손님이 사업을 시작하는 말에서 댄 가게 · 업체 · 상호 이름을 코드가 읽는다 — 표현 틀은 표 한 곳(data/talk/stated-name.json · 까닭과 사례는 표의 about).
- *   statedBusinessName  이름을 분명히 댔으면 그 이름, 아니면 null. 확실하지 않으면 읽지 않는다(잘못 확정한 이름이 못 읽은 이름보다 나쁘다)
- *     틀 ① 이름표 + 따옴표     가게 이름은 '꽃담'이에요 · 상호: "꽃담" · 이름은 '하루 수학 공부방'이에요
- *     틀 ② 이름표 + 맺는 말    업체 이름은 말끔 입주청소예요 · 상호는 꽃담이라고 지었어요 (받침과 맺는 말이 맞을 때만 · '영어로 지었어요' 같은 '(으)로'는 읽지 않는다)
- *     틀 ③ ○○(이)라는 가게     '꽃담'이라는 가게 · (문장 맨 앞일 때만) 숨 필라테스라는 가게
- *     읽지 않는 말             이름은 아직 못 정했어요 · '꽃담'으로 할까 고민 중이에요 · 제 이름은 김민수예요 · 가게 이름이 뭐가 좋을까요?
- *   withoutProcedure    사업 이야기가 아닌 절차 말만 있는 문장('새 사업으로 시작할게요')을 뺀 글 — 이름을 짓거나 업종을 찾을 때 절차 말의 낱말을 쓰지 않는다
- *   withoutStatedName   이름을 댄 구절을 뺀 글 — 가게 이름 속 낱말이 업종 찾기를 끌고 가지 않게(업종을 찾는 쪽이 '빼고도 찾을 수 있을 때만' 쓴다)
+ *   statedBusinessName  이름을 분명히 댔으면 그 이름, 아니면 null.
+ *     읽은 이름은 확정 이름이 된다(뒤에 아무도 덮지 않고 가게 이름 물음도 꺼진다) — 그래서 틀리게 읽느니 안 읽는다.
+ *     '아닌 말 목록'을 두지 않고 확정하는 틀을 둘로 좁혔다. 둘 다 따옴표가 있어야 하고(어디까지가 이름인지 손님이 그어 준 것만), 문장이 그 틀로 끝나야 한다.
+ *     틀 ㉠ [앞말] [우리 · 저희 · 제] 이름표 [토] 따옴표 + 맺는 말로 문장 끝
+ *            가게 이름은 '꽃담'이에요 · 상호: "꽃담" · 우리 가게 이름은 '달콤공방'으로 정했어요 · 회사 이름을 「하루」라고 지었어요
+ *     틀 ㉡ 따옴표 + (이)라는 + 가게 · 업체 … + 을/를 열 · 하 · 차리 · 시작 · 운영 …(지난 일 아님)으로 문장 끝 — 따옴표 앞 낱말에 남을 가리키는 임자말이 없을 때
+ *            분당에서 '꽃담'이라는 가게를 열려고 해요 · 저는 '꽃담'이라는 가게를 하려고 해요
+ *     읽지 않는 말(틀 밖이라 저절로)
+ *            따옴표 없음        가게 이름은 정하는 중이에요 · 상호는 개인사업자예요 · 가게 이름은 민수네 떡볶이예요(어디까지가 이름인지 모른다)
+ *            맨 '이름'          이름은 '김민수'입니다
+ *            이름표 앞의 말      친구 가게 이름은 '꽃담'이에요 · 이전 회사 이름은 …
+ *            맺는 틀 밖의 말     '꽃담'은 안 돼요 · '꽃담'이었는데 바꿀 거예요 · '꽃'이 들어가면 · '꽃담', '꽃길' 중에 · '꽃담'이에요 근데 …
+ *            (이)라는 가게 뒤    '성심당'이라는 가게에서 일했어요 · '스타벅스'라는 브랜드를 좋아해요 · 언니가 '꽃담'이라는 가게를 해요 · … 가게를 했었어요
+ *            물음               가게 이름은 '꽃담'이 어떨까요?
+ *     글 전체 — 이름표가 든 문장은 모두 같은 이름으로 읽혀야 한다(하나라도 못 읽으면 · 읽은 이름이 둘이면 읽지 않는다).
+ *     이름 값 — 따옴표 안 글자 그대로(자르지 않는다). 빈 값 · 글자 없는 값 · 40자 넘는 값 · 꺾쇠가 든 값 · 번호는 읽지 않는다(직접 정하는 길 action "name" 과 같은 40자).
+ *   withoutProcedure    절차 말('새 사업으로 시작할게요')을 뺀 글 — 통째로 절차 말인 문장, 그리고 문장 맨 앞의 절차 말(쉼표 · 부호 없이 사업 이야기가 이어질 때 그 앞만)
+ *   statedNamePhrase    이름을 댄 구절과 그 구절을 뺀 글 — 업종을 찾는 쪽(intake-estimate)이 이름 속 낱말에 끌려가지 않게 쓴다
  * 사업 낱말(업종 이름)은 여기에도 표에도 없다. 쓰는 곳: lib/plan-builder/intake-service.ts(start) · intake-core.ts(draftNameFromIdea) · intake-estimate.ts(estimateIntake)
  * 규칙 시험: scripts/rule-stated-business-name.test.ts
  */
 const TABLE = raw as {
-  owners: string[]; labels: string[]; standalone: string[]; leadIns: string[]; fillers: string[]; particles: string[]; quotes: string[][];
-  consonantEndings: string[]; vowelEndings: string[]; calledConsonant: string; calledVowel: string; undecided: string[]; notNames: string[]; notNameWords: string[]; roleParticles: string[]; innerParticles: string[];
-  nameMax: number; plainNameMax: number; plainWordsMax: number; procedure: string[];
+  owners: string[]; labels: string[]; standalone: string[]; leadIns: string[]; possessors: string[]; fillers: string[]; particles: string[]; quotes: string[][];
+  copulas: string[]; markers: string[]; verbs: string[]; called: string[]; calledVerb: string; subjectParticles: string[]; selves: string[];
+  notNames: string[]; unsafe: string[]; nameMax: number; procedure: string[]; procedureLead: string[];
 };
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const any = (words: readonly string[]) => [...words].sort((a, b) => b.length - a.length).map((word) => escape(word).replace(/ /g, "\\s*")).join("|");
-const OPEN = TABLE.quotes.map(([open]) => open), CLOSE = new Map(TABLE.quotes.map((pair) => [pair[0]!, pair[1]!] as const));
-const OWNED = `(?:${any(TABLE.owners)})\\s*(?:${any(TABLE.labels)})`, ALONE = any(TABLE.standalone), BARE = any(TABLE.labels.filter((label) => label.length > 1));
-/** 이름표 — 가게 이름 · 업체명 · 상호 …(owned) 또는 맨 '이름'(bare) */
-const LABEL = new RegExp(`(?<owned>${OWNED}|${ALONE})|(?<bare>${BARE})`, "g");
-const PARTICLE = new RegExp(`^\\s*(?<particle>${any(TABLE.particles)})?\\s*(?:(?:${any(TABLE.fillers)})\\s+)?`);
-const CALLED_NOUN = new RegExp(`^\\s*(?:${any(TABLE.owners)}|${ALONE}|${BARE})`);
-const LEAD_IN = new RegExp(`^(?:(?:${any(TABLE.leadIns)})[\\s,]*)?$`);
-const PROCEDURE = TABLE.procedure.map((source) => new RegExp(source));
-const ENDINGS = (list: readonly string[]) => [...list].sort((a, b) => b.length - a.length).map((ending) => new RegExp(`^${escape(ending).replace(/ /g, "\\s*")}(?=$|[\\s,])`));
-const CONSONANT = ENDINGS(TABLE.consonantEndings), VOWEL = ENDINGS(TABLE.vowelEndings);
-/** 이름 낱말에 붙으면 이름이 아니라 문장 성분인 토 — 곳 · 사람 · 범위('분당에서 꽃담이라는 가게'의 '분당에서') */
-const ROLE_WORD = new RegExp(`(?:${any(TABLE.roleParticles)})$`);
-/** 따옴표 없는 이름의 앞 낱말에 붙으면 이름 밖의 말인 토('분당에 꽃담' · '저는 꽃담') — 마지막 낱말은 보지 않는다 */
-const INNER_PARTICLE = new RegExp(`(?:${any(TABLE.innerParticles)})$`);
+const CLOSE = new Map(TABLE.quotes.map((pair) => [pair[0]!, pair[1]!] as const));
+/** 이름표 — 가게 이름 · 업체명 · 상호 …(맨 '이름'은 이름표가 아니다) */
+const LABEL = new RegExp(`(?:${any(TABLE.owners)})\\s*(?:${any(TABLE.labels)})|${any(TABLE.standalone)}`, "g");
+/** 이름표 앞에 올 수 있는 말 — 없거나, 앞말(그리고 · 참고로)이거나, 우리 · 저희 · 제. 그 밖의 말(친구 · 옆 · 이전)이 있으면 내 가게 이름이 아니다 */
+const BEFORE_LABEL = new RegExp(`^(?:(?:${any(TABLE.leadIns)})[\\s,]+)?(?:(?:${any(TABLE.possessors)})\\s+)?$`);
+/** 이름표와 따옴표 사이 — 토 하나 · 꾸밈말 하나까지 */
+const BEFORE_QUOTE = new RegExp(`^\\s*(?:${any(TABLE.particles)})?\\s*(?:(?:${any(TABLE.fillers)})\\s+)?`);
+/** 따옴표 뒤 — 맺는 말(이에요 · 입니다) 또는 (이)라고 · (으)로 + 지었어요 · 정했어요 · 할게요 …, 그리고 문장 끝. 아무 말 없이 끝나도 된다(상호: '꽃담') */
+const CLOSING = new RegExp(`^(?:(?:${any(TABLE.copulas)})|(?:${any(TABLE.markers)})\\s*(?:${any(TABLE.verbs)}))?\\s*$`);
+const CALLED = new RegExp(`^(?:${any(TABLE.called)})\\s*(?:${any(TABLE.owners)})`);
+const CALLED_VERB = new RegExp(TABLE.calledVerb);
+const SUBJECT = new RegExp(`^(?<stem>.+?)(?:${any(TABLE.subjectParticles)})$`);
+const PROCEDURE = TABLE.procedure.map((source) => new RegExp(source)), PROCEDURE_LEAD = TABLE.procedureLead.map((source) => new RegExp(source));
 
-/** 끝 글자의 받침 — 한글이 아니면(숫자 · 영문) null: 어느 맺는 말이든 붙을 수 있다 */
-function finalConsonant(text: string): boolean | null {
-  const code = text.charCodeAt(text.length - 1);
-  return code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 !== 0 : null;
-}
-const undecided = (text: string) => { const flat = text.replace(/\s+/g, " "); return TABLE.undecided.some((word) => flat.includes(word)); };
-
-function validName(value: string, plain: boolean, strict = false): string | null {
+/** 이름 값 — 따옴표 안 글자 그대로(빈칸만 고른다). 화면 · 저장에 안전하지 않거나 이름일 수 없는 값은 null */
+function validName(value: string): string | null {
   const name = value.replace(/\s+/g, " ").trim();
-  if (!name || !/[가-힣a-z0-9]/i.test(name) || TABLE.notNames.includes(name)) return null;
-  if (Array.from(name).length > (plain ? TABLE.plainNameMax : TABLE.nameMax)) return null;
+  if (!name || !/[\p{L}\p{N}]/u.test(name) || TABLE.notNames.includes(name)) return null;
+  if (Array.from(name).length > TABLE.nameMax || name.length > TABLE.nameMax || TABLE.unsafe.some((mark) => name.includes(mark))) return null;
   // 번호(전화 · 등록 번호)는 이름이 아니다
   if ((name.match(/\d/g) ?? []).length >= 7) return null;
-  const words = name.split(" ");
-  if (plain && (words.length > TABLE.plainWordsMax || words.some((word) => ROLE_WORD.test(word) || TABLE.notNameWords.includes(word)) || undecided(name))) return null;
-  if (plain && strict && words.slice(0, -1).some((word) => INNER_PARTICLE.test(word))) return null;
   return name;
 }
 
@@ -76,80 +77,53 @@ function sentences(text: string): Sentence[] {
   return out;
 }
 
-/** 맺는 말을 읽는다 — rest 가 '○○ + 맺는 말'이면 이름과 맺는 말 끝 자리. 받침과 맺는 말이 맞아야 한다('꽃담이에요' · '아이스24예요') */
-function beforeEnding(rest: string): { name: string; end: number } | null {
-  for (let at = 1; at < rest.length; at++) {
-    const head = rest.slice(0, at), tail = rest.slice(at), final = finalConsonant(head.trimEnd());
-    if (/\s$/.test(head)) continue;
-    for (const [list, fits] of [[CONSONANT, final !== false], [VOWEL, final !== true]] as const) {
-      if (!fits) continue;
-      const hit = list.map((pattern) => pattern.exec(tail)).find(Boolean);
-      if (hit) return { name: head, end: at + hit[0].length };
-    }
+/** 문장 안의 따옴표 구절들 — [여는 자리, 닫는 자리] */
+function quoted(body: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let open = 0; open < body.length; open++) {
+    const close = CLOSE.get(body[open]!), shut = close ? body.indexOf(close, open + 1) : -1;
+    if (shut > open) { out.push([open, shut]); open = shut; }
   }
-  return null;
+  return out;
 }
-/** 따옴표 이름 뒤에 바로 붙은 맺는 말의 길이('…'이에요 · '…'이고) — 없으면 0 */
-const endingLength = (tail: string) => [...CONSONANT, ...VOWEL].map((pattern) => pattern.exec(tail)?.[0].length ?? 0).reduce((a, b) => Math.max(a, b), 0);
 
 type Read = { name: string; /** 이름을 댄 구절의 자리(글 전체 기준) */ start: number; end: number };
-
-function readSentence(sentence: Sentence): Read | null {
-  const { body } = sentence;
-  if (sentence.asks) return null;
-  const at = (from: number, to: number, name: string): Read => ({ name, start: sentence.start + from, end: sentence.start + to });
-  // 틀 ① ② — 이름표 뒤
-  for (const label of body.matchAll(LABEL)) {
-    const from = label.index!, after = from + label[0].length;
-    // 맨 '이름'은 문장 맨 앞일 때만 — '제 이름은 …' · '강아지 이름은 …'은 가게 이름이 아니다
-    if (label.groups?.bare && !LEAD_IN.test(body.slice(0, from).trim())) continue;
-    const lead = PARTICLE.exec(body.slice(after))!, particle = lead.groups?.particle ?? "", valueAt = after + lead[0].length, rest = body.slice(valueAt);
-    const close = CLOSE.get(rest[0] ?? "");
-    if (close) {
-      const shut = rest.indexOf(close, 1);
-      if (shut < 0) continue;
-      const name = validName(rest.slice(1, shut), false), tail = rest.slice(shut + 1);
-      if (!name || undecided(tail)) return null;
-      return at(from, valueAt + shut + 1 + endingLength(tail), name);
-    }
-    if (!particle || !rest.trim()) continue;
-    if (undecided(rest)) return null;
-    const clause = rest.split(",")[0]!, ended = beforeEnding(clause);
-    const plain = ended ?? ([":", "="].includes(particle) ? { name: clause, end: clause.length } : null);
-    const name = plain && validName(plain.name, true);
-    if (name) return at(from, valueAt + plain.end, name);
+/** 한 문장을 읽는다 — labeled: 따옴표 밖에 이름표가 있다(이런 문장은 이름으로 읽혀야 글 전체가 읽힌다) */
+function readSentence(sentence: Sentence): { labeled: boolean; found: Read | null } {
+  const { body } = sentence, quotes = quoted(body);
+  const labels = [...body.matchAll(LABEL)].filter((label) => !quotes.some(([open, shut]) => label.index! > open && label.index! < shut));
+  const labeled = labels.length > 0;
+  if (sentence.asks) return { labeled, found: null };
+  // 틀 ㉠ — 문장 전체가 '[앞말] [우리] 이름표 [토] 따옴표 맺는 말'
+  const label = labels[0];
+  if (label) {
+    const after = label.index! + label[0].length, valueAt = after + BEFORE_QUOTE.exec(body.slice(after))![0].length, quote = quotes.find(([open]) => open === valueAt);
+    const name = quote && BEFORE_LABEL.test(body.slice(0, label.index!).trim() ? `${body.slice(0, label.index!).trim()} ` : "") && CLOSING.test(body.slice(quote[1] + 1)) ? validName(body.slice(quote[0] + 1, quote[1])) : null;
+    // 이름 구절은 문장 전체다
+    return { labeled, found: name ? { name, start: sentence.start, end: sentence.end } : null };
   }
-  // 틀 ③ — 따옴표 + (이)라는 + 가게 · 이름 · 상호
-  for (let open = 0; open < body.length; open++) {
-    const close = CLOSE.get(body[open]!);
-    if (!close) continue;
-    const shut = body.indexOf(close, open + 1);
-    if (shut < 0) continue;
-    const called = new RegExp(`^(?:${escape(TABLE.calledConsonant)}|${escape(TABLE.calledVowel)})`).exec(body.slice(shut + 1));
-    const tail = called ? body.slice(shut + 1 + called[0].length) : "", noun = called ? CALLED_NOUN.exec(tail) : null;
-    if (noun) {
-      const name = validName(body.slice(open + 1, shut), false);
-      if (!name || undecided(tail)) return null;
-      return at(open, shut + 1 + called![0].length + noun[0].length, name);
-    }
-    open = shut;
-  }
-  // 틀 ③ 따옴표 없이 — 문장 맨 앞의 '○○(이)라는 가게'만(어디부터가 이름인지 분명할 때)
-  for (const [word, wantsConsonant] of [[TABLE.calledConsonant, true], [TABLE.calledVowel, false]] as const) {
-    for (let from = body.indexOf(word); from > 0; from = body.indexOf(word, from + 1)) {
-      const head = body.slice(0, from), tail = body.slice(from + word.length), noun = CALLED_NOUN.exec(tail), final = finalConsonant(head);
-      if (!noun || /\s$/.test(head) || (final !== null && final !== wantsConsonant)) continue;
-      const lead = head.length - head.trimStart().length, name = validName(head, true, true);
-      if (!name || OPEN.some((quote) => head.includes(quote)) || undecided(tail)) continue;
-      return at(lead, from + word.length + noun[0].length, name);
-    }
-  }
-  return null;
+  // 틀 ㉡ — 따옴표 하나 + (이)라는 + 가게 + 을/를 여는 말로 문장 끝
+  if (quotes.length !== 1) return { labeled, found: null };
+  const [open, shut] = quotes[0]!, called = CALLED.exec(body.slice(shut + 1));
+  if (!called || !CALLED_VERB.test(body.slice(shut + 1 + called[0].length))) return { labeled, found: null };
+  // 따옴표 앞 낱말에 남을 가리키는 임자말(언니가 · 친구는)이 있으면 내 가게가 아니다
+  const others = body.slice(0, open).trim().split(/\s+/).filter(Boolean).some((word) => { const stem = SUBJECT.exec(word)?.groups?.stem; return !!stem && !TABLE.selves.includes(stem); });
+  const name = others ? null : validName(body.slice(open + 1, shut));
+  // 이름 구절은 따옴표와 (이)라는 까지 — 남는 글은 '분당에서 가게를 열려고 해요'
+  const calledOnly = called[0].length - called[0].replace(new RegExp(`^(?:${any(TABLE.called)})\\s*`), "").length;
+  return { labeled, found: name ? { name, start: sentence.start + open, end: sentence.start + shut + 1 + calledOnly } : null };
 }
 
 function read(text: string): Read | null {
-  for (const sentence of sentences(text)) { const found = readSentence(sentence); if (found) return found; }
-  return null;
+  const reads: Read[] = [];
+  for (const sentence of sentences(text)) {
+    const { labeled, found } = readSentence(sentence);
+    // 이름표가 든 문장인데 이름을 못 읽었다 — 그 글의 이름은 분명하지 않다
+    if (labeled && !found) return null;
+    if (found) reads.push(found);
+  }
+  // 읽은 이름이 둘이면 어느 쪽인지 모른다
+  return reads.length && reads.every((item) => item.name === reads[0]!.name) ? reads[0]! : null;
 }
 
 /** 손님이 그 말에서 분명히 댄 가게 · 업체 · 상호 이름 — 없거나 확실하지 않으면 null */
@@ -157,17 +131,22 @@ export function statedBusinessName(text: string): string | null {
   return read(text)?.name ?? null;
 }
 
-/** 절차 말만 있는 문장('새 사업으로 시작할게요')을 뺀 글 — 남는 글이 없으면 그대로 */
+/** 절차 말('새 사업으로 시작할게요')을 뺀 글 — 통째로 절차 말인 문장은 빼고, 문장 맨 앞의 절차 말은 그 앞만 뺀다. 남는 글이 없으면 그대로 */
 export function withoutProcedure(text: string): string {
-  const kept = sentences(text).filter((sentence) => !PROCEDURE.some((pattern) => pattern.test(sentence.body.trim())));
-  const out = kept.map((sentence) => text.slice(sentence.start, sentence.end)).join("").trim();
+  const kept = sentences(text).map((sentence) => {
+    const piece = text.slice(sentence.start, sentence.end), lead = piece.length - piece.trimStart().length, body = sentence.body.trim();
+    if (PROCEDURE.some((pattern) => pattern.test(body))) return "";
+    const head = PROCEDURE_LEAD.map((pattern) => pattern.exec(body)?.[0].length ?? 0).reduce((a, b) => Math.max(a, b), 0);
+    return head ? piece.slice(lead + head) : piece;
+  });
+  const out = kept.join("").trim();
   return out || text;
 }
 
-/** 이름을 댄 구절을 뺀 글 — 이름을 대지 않았거나 남는 글이 없으면 그대로 */
-export function withoutStatedName(text: string): string {
+/** 이름을 댄 구절(phrase)과 그 구절을 뺀 글(rest) — 이름을 대지 않았거나 남는 글이 없으면 null */
+export function statedNamePhrase(text: string): { phrase: string; rest: string } | null {
   const found = read(text);
-  if (!found) return text;
-  const out = `${text.slice(0, found.start)} ${text.slice(found.end)}`.replace(/^[\s.,!]+/, "").replace(/\s+/g, " ").trim();
-  return out || text;
+  if (!found) return null;
+  const rest = `${text.slice(0, found.start)} ${text.slice(found.end)}`.replace(/^[\s.,!]+/, "").replace(/\s+/g, " ").trim();
+  return rest ? { phrase: text.slice(found.start, found.end), rest } : null;
 }
