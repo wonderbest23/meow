@@ -514,8 +514,8 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
   /* 다시 열었을 때 맨 끝에 못 보낸 말이 남아 있으면(답이 없는 채로) — 연결 때문에 못 보낸 말만 다시 보내고, 거절된 말은 그 까닭 띠를 다시 띄운다(lib/talk/send-fail.ts) */
   useEffect(() => {
     if (!ready) return;
-    // 띠의 링크([동의하기])로 나가며 맡겨 둔 입력칸의 글 — 같은 대화로 돌아왔을 때 빈 입력칸에 한 번만 돌려준다. 보내지는 않는다(보내기는 손님이 누른다 · lib/talk/draft-keep.ts)
-    const keptDraft = takeTalkDraft(tabStorage(), plan.current, Date.now());
+    // 띠의 링크([동의하기])로 나가며 맡겨 둔 입력칸의 글 — 맡긴 계정의 화면이 같은 대화로 돌아왔을 때 빈 입력칸에 한 번만 돌려준다. 보내지는 않는다(보내기는 손님이 누른다 · lib/talk/draft-keep.ts)
+    const keptDraft = takeTalkDraft(tabStorage(), plan.current, Date.now(), account);
     if (keptDraft) setDraft((current) => (current.trim() ? current : keptDraft));
     const back = reopenSend(all.current);
     back.resend.forEach((id) => pending.current.add(id));
@@ -893,7 +893,7 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
       </div>
 
       {/* 보내기 실패 · 거절 — 입력창 바로 위 가로 꽉 찬 회색 띠(글 끝에 링크: 하루 한도 [사용량 보기] · 동의 안 함 [동의하기]) */}
-      {shownBand && <p className={styles.band} role="status" data-talk-band><CircleAlert aria-hidden="true" /><span>{shownBand}{shownLink && <>{" "}<Link href={shownLink.href} data-talk-band-link="" onClick={() => { keepTalkDraft(tabStorage(), plan.current, draft, Date.now()); }}>{shownLink.label}</Link></>}</span></p>}
+      {shownBand && <p className={styles.band} role="status" data-talk-band><CircleAlert aria-hidden="true" /><span>{shownBand}{shownLink && <>{" "}<Link href={shownLink.href} data-talk-band-link="" onClick={() => { keepTalkDraft(tabStorage(), plan.current, draft, Date.now(), account); }}>{shownLink.label}</Link></>}</span></p>}
 
       {/* 입력창 — 어떤 상태에서도 열려 있다(막거나 숨기지 않는다). 답을 기다리는 동안 보낸 말은 줄을 선다 */}
       <div className={styles.dock}>

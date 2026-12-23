@@ -36,7 +36,7 @@ import { cssRules, declOf, makeSources, mayBePressed, pressSet, readSources, spl
  *  11) 전역 누름에 걸리는 것은 뚝 줄지 않는다(2026-12-22 다른 모델 대조: 공통 단추의 제 transition 이 전역 누름의 transition 을 덮었다) —
  *      누르는 것에 닿을 수 있는 규칙이 transition 을 적으면 scale 도 함께 적는다. 누르는 것인지는 쓰는 쪽(TSX)까지 읽어 가리고, 모르면 누르는 것으로 본다(scripts/lib/press-hosts.ts)
  * 11b) 그 가리개의 자기 시험 — 누르는 태그 · 부품에 넘김 · 변수에 담음 · 통째로 넘김 · role · 펼침 · 못 찾음은 '누르는 것', 누르지 않는 태그에만 붙은 것 · 꾸밈 요소 · 아이콘만 '아님'
- *  12) 띠의 링크([동의하기])로 나갔다 돌아오면 입력칸에 쓰던 글이 그대로 — 이 탭에 한 번만 맡긴다 · 같은 대화에만 · 저절로 보내지 않는다(lib/talk/draft-keep.ts)
+ *  12) 띠의 링크([동의하기])로 나갔다 돌아오면 입력칸에 쓰던 글이 그대로 — 이 탭에 한 번만 맡긴다 · 같은 대화에만 · 저절로 보내지 않는다(lib/talk/draft-keep.ts) · 맡긴 계정에게만(scripts/rule-device-talk-owner.test.ts 8)
  *  13) 늦게 온 동의 확인이 더 새 띠를 덮지 않는다 — 띠를 바꿀 때마다 차례 번호가 올라가고, 기다린 사이 번호가 바뀌었으면 옛 띠를 띄우지 않는다
  *  14) 누르는 것 안의 누르는 것 — 안쪽 것만 줄어든다(:active 는 조상에도 걸린다 — 입력칸 묶음(label) 안의 단추를 누르면 묶음 · 단추가 함께 줄어 두 번 줄었다: 로그인 화면 [비밀번호 보기] 0.92배)
  */
@@ -501,7 +501,12 @@ void (async () => {
   try {
     const found = await import("../lib/talk/draft-keep").catch(() => null) as { keepTalkDraft?: unknown; takeTalkDraft?: unknown; TALK_DRAFT_KEEP?: { ms?: unknown; key?: unknown } } | null;
     ok(found && typeof found.keepTalkDraft === "function" && typeof found.takeTalkDraft === "function", "lib/talk/draft-keep.ts 에 keepTalkDraft · takeTalkDraft 가 없어요 — 동의하러 다녀오면 '전송 안 됨' 말풍선만 남고 입력칸이 비어요");
-    const keep = found.keepTalkDraft as (storage: unknown, planId: string | null, text: string, now: number) => boolean, take = found.takeTalkDraft as (storage: unknown, planId: string | null, now: number) => string | null;
+    const keepBy = found.keepTalkDraft as (storage: unknown, planId: string | null, text: string, now: number, by: string | null) => boolean, takeBy = found.takeTalkDraft as (storage: unknown, planId: string | null, now: number, by: string | null) => string | null;
+    // 이 칸은 한 계정의 화면 안에서 본다 — 맡긴 계정에게만 돌려주는 것(다른 계정 · 계정 모름)은 scripts/rule-device-talk-owner.test.ts 8
+    const ME = "account-me";
+    const keep = (storage: unknown, planId: string | null, text: string, now: number) => keepBy(storage, planId, text, now, ME), take = (storage: unknown, planId: string | null, now: number) => takeBy(storage, planId, now, ME);
+    // 망가진 값을 볼 때 — 주인 칸은 멀쩡하게 채워 둔다(주인이 없어서가 아니라 그 값이 망가져서 버리는지 본다)
+    const owned = (raw: string) => { try { const value: unknown = JSON.parse(raw); return value && typeof value === "object" && !Array.isArray(value) ? JSON.stringify({ ...value, by: ME }) : raw; } catch { return raw; } };
     const life = Number(found.TALK_DRAFT_KEEP?.ms);
     ok(Number.isFinite(life) && life >= 5 * 60_000 && life <= 60 * 60_000, `맡겨 두는 시간(${life})이 5분 ~ 1시간이 아니에요 — 동의 글을 읽고 돌아올 만큼, 하지만 오래 남지 않게`);
     // 맡겨 둔 글도 쓰다 만 대화 입력이다 — 그 묶음(coach-input:) 안에 둔다. 로그아웃 · 계정 바뀜은 묶음 하나로 지우고(lib/plan-builder/plan-store.ts), 지우는 쪽이 기능마다 열쇠를 따로 알지 않는다
@@ -542,7 +547,7 @@ void (async () => {
     ok(keep(broken, null, SAID, NOW) === false && take(broken, null, NOW) === null, "저장소가 막혔을 때 터져요");
     for (const value of ["", "x", "[]", "null", "3", JSON.stringify({ plan: null, text: 3, at: NOW }), JSON.stringify({ plan: null, text: SAID }), JSON.stringify({ plan: 1, text: SAID, at: NOW }), JSON.stringify({ text: SAID, at: NOW }), JSON.stringify({ plan: null, text: "   ", at: NOW }), JSON.stringify({ plan: null, text: SAID, at: "어제" })]) {
       tab = box(); keep(tab, null, SAID, NOW);
-      const key = [...tab.map.keys()][0]!; tab.map.set(key, value);
+      const key = [...tab.map.keys()][0]!; tab.map.set(key, owned(value));
       ok(take(tab, null, NOW + 1) === null && held() === 0, `망가진 값(${value.slice(0, 28)})을 글로 돌려주거나 남겨 둬요`);
     }
     // 긴 글은 보낼 수 있는 길이까지만
@@ -551,9 +556,9 @@ void (async () => {
     ok(take(tab, null, NOW + 1)?.length === TALK_LIMITS.message, "보낼 수 있는 길이를 넘는 글을 돌려줘요");
     // 화면 — 띠의 링크를 누를 때 입력칸의 글을 맡기고, 대화가 열리면 꺼내 빈 입력칸에만 돌려준다. 보내지 않는다(보내기는 손님이 누른다)
     const talk = read("app/plan/talk/Talk.tsx");
-    ok(/<Link href=\{shownLink\.href\} data-talk-band-link="" onClick=\{\(\) => \{ keepTalkDraft\(tabStorage\(\), plan\.current, draft, Date\.now\(\)\); \}\}>/.test(talk), "띠의 링크를 누를 때 입력칸의 글을 맡기지 않아요");
+    ok(/<Link href=\{shownLink\.href\} data-talk-band-link="" onClick=\{\(\) => \{ keepTalkDraft\(tabStorage\(\), plan\.current, draft, Date\.now\(\), account\); \}\}>/.test(talk), "띠의 링크를 누를 때 입력칸의 글을 맡기지 않아요");
     const reopen = /useEffect\(\(\) => \{\s*if \(!ready\) return;[\s\S]{0,1200}?\}, \[ready\]\);/.exec(talk)?.[0] ?? "";
-    const GIVE_BACK = /const keptDraft = takeTalkDraft\(tabStorage\(\), plan\.current, Date\.now\(\)\);\s*if \(keptDraft\) setDraft\(\(current\) => \(current\.trim\(\) \? current : keptDraft\)\);/;
+    const GIVE_BACK = /const keptDraft = takeTalkDraft\(tabStorage\(\), plan\.current, Date\.now\(\), account\);\s*if \(keptDraft\) setDraft\(\(current\) => \(current\.trim\(\) \? current : keptDraft\)\);/;
     ok(GIVE_BACK.test(reopen), "대화가 열릴 때(ready) 맡겨 둔 글을 빈 입력칸에 돌려주지 않아요(쓰던 글이 있으면 덮지 않는다)");
     // 그 한 문장을 빼면 꺼내는 곳 · 꺼낸 글을 쓰는 곳이 남지 않는다 — 맡겨 둔 글은 입력칸에 돌려주는 데만 쓴다
     const elsewhere = talk.replace(GIVE_BACK, "");

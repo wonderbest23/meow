@@ -13,6 +13,11 @@
  *                       (2026-12-23 미리보기: 계정 A 의 화면이 새 대화 ?new=1 로 열려 있다가 로그인이 B 로 바뀌어 스스로 새로 불러오자, 새 화면이 그 지시를 B 의 이름으로 다시 해
  *                        B 가 전에 해 둔 사업 전 대화가 서버에서 지워졌다 — 주인 확인(규칙 6)은 지난다: 그 요청은 B 의 화면이 보낸 것이다)
  *                       이미 한 지시는 새로 불러오기 전에 주소에서 빠지고(비우지 않고 그 대화를 여는 주소로), 아직 하지 않은 지시는 그대로 남는다(새로 불러온 화면이 처음으로 한다).
+ *   규칙 8 먼저 읽는 것  대화 화면 묶음(app/plan/talk · lib/talk)이 기기에서 읽는 계정의 것(열쇠 표 class: account)은, 값에 적힌 주인이 그 화면의 계정과 같을 때만 쓴다.
+ *                       계정 경계에서 지우기(규칙 2 · 열쇠 표)는 서버가 계정을 확인해 준 뒤에야 돌고, 대화 화면은 그보다 먼저 열린다 — 지우기만 믿으면 그 사이에 읽힌다.
+ *                       (2026-12-23 PR 972 병합 직전: 띠의 링크로 나가며 이 탭에 맡겨 둔 입력칸 글 coach-input:talk-keep 에 주인이 없어, 로그아웃 없이 로그인이 바뀐 탭에서
+ *                        새 계정의 사업 전 대화 입력칸에 앞 계정이 쓰던 글이 들어갈 수 있었다 — 사업 전 대화는 열자마자 준비되고, 서버 확인은 그 뒤에 온다)
+ *                       읽는 자리는 소스에서 스스로 찾는다(scripts/device-keys-scan.ts). 새 자리는 주인을 어떻게 보는지 적어야 지난다. 번호 · 수 · 시각뿐인 값은 그렇다고 적고, 적는 값을 시험이 본다.
  * 화면 규칙(규칙 4)은 scripts/ui-rules.d/device-talk-owner.mjs · 옛 화면(규칙 6 · 7)은 scripts/ui-rules.d/talk-stale-screen.mjs · 열쇠 표(규칙 5)는 scripts/rule-device-keys.test.ts. (실제 DB · AI 호출 없음)
  */
 import assert from "node:assert/strict";
@@ -808,6 +813,113 @@ async function main() {
     assert.match(talk, /useEffect\(\(\) => \(\) => oneShotLeft\("newTalk"\), \[\]\);/, "대화 화면이 떠날 때 적어 둔 것을 지우지 않는다");
     const clears = files.filter((file) => file !== "lib/talk/history-sync.ts").flatMap((file) => read(file).split("clearServerNewTalk(").slice(1).map(() => file));
     assert.deepEqual(clears, ["app/plan/talk/Talk.tsx"], "주소의 지시로 서버 대화를 비우는 자리가 늘었다 — 한 번 하는 지시 표(lib/client/one-shot-open.ts)에 올리고 했다고 적는다");
+  });
+
+  /* ───────── 규칙 8: 먼저 읽는 것 — 대화 화면 묶음이 기기에서 읽는 계정의 것은 값에 적힌 주인을 본다 ───────── */
+  type KeyRow = { store: "local" | "session"; match: "exact" | "prefix"; key: string; class: "account" | "device" | "held" };
+  const keyTable = JSON.parse(read("lib/client/device-keys.json") || "{}") as { keys?: KeyRow[]; computed?: { file: string; expr: string; keys: string[] }[] };
+  const keyRows = keyTable.keys ?? [], computedKeys = keyTable.computed ?? [];
+  /** 대화 화면 묶음 — 대화 화면과 그 화면이 쓰는 모듈 */
+  const inTalk = (file: string) => file.startsWith("app/plan/talk/") || file.startsWith("lib/talk/");
+  /** 읽는 자리의 열쇠가 표의 어느 줄인가 — 이름이 꼭 같은 줄이 먼저, 그다음 가장 긴 앞머리(scripts/rule-device-keys.test.ts 와 같은 차례) */
+  const rowFor = (store: "local" | "session" | "any", key: string): KeyRow | null => keyRows
+    .filter((row) => (store === "any" || store === row.store) && (row.match === "exact" ? row.key === key : key.startsWith(row.key)))
+    .sort((a, b) => Number(b.match === "exact") - Number(a.match === "exact") || b.key.length - a.key.length)[0] ?? null;
+  /**
+   * 이 묶음이 기기에서 읽는 계정의 것 — 자리마다 주인을 어떻게 보는지. 소스에서 찾은 자리와 꼭 같아야 한다.
+   *   stamped 값의 봉투에 주인이 적혀 있고, 주인이 그 화면의 계정일 때만 읽힌다(규칙 1 · lib/talk/device-owner.ts)
+   *   by      값에 맡긴 계정이 적혀 있고, 같은 계정에게만 돌려준다(8-나 · 8-다)
+   *   mark    기기 계정 표식 — 주인을 판정하는 데 쓰는 값 그 자체다(손님 글이 아니다)
+   *   no-text 번호 · 수 · 시각뿐이다 — 손님에게 보일 글도 손님 이름으로 올라갈 글도 없다(적는 값은 8-라가 본다). 계정 경계에서 지우고 서버가 다시 알려 준다
+   */
+  const OWNED_READS: Record<string, "stamped" | "by" | "mark" | "no-text"> = {
+    "lib/talk/storage.ts · local · oneulstart.talk.": "stamped",
+    "lib/talk/storage.ts · local · oneul-plan-cache-account": "mark",
+    "lib/talk/draft-keep.ts · session · coach-input:": "by",
+    "lib/talk/away-notice.ts · session · oneulstart.away.": "no-text",
+    "lib/talk/seq-sync.ts · local · oneul:talk-epoch:v1": "no-text",
+  };
+
+  await rule("8-가) 대화 화면 묶음이 기기에서 읽는 계정의 것 — 자리마다 주인을 보는 길이 적혀 있다(자리는 소스에서 찾는다 · 새 자리는 주인을 보게 하고 여기 적어야 지난다)", () => {
+    const found = new Set<string>(), lost: string[] = [];
+    for (const site of scanStorageSites(ROOT)) {
+      if (site.call !== "getItem" || !inTalk(site.file)) continue;
+      const keys = site.keys?.map((one) => one.key) ?? computedKeys.find((one) => one.file === site.file && one.expr === site.expr)?.keys ?? null;
+      if (!keys) { lost.push(`${site.file}:${site.line} ${site.expr}`); continue; }
+      for (const key of keys) {
+        const row = rowFor(site.store, key);
+        if (!row) { lost.push(`${site.file}:${site.line} ${key}`); continue; }
+        if (row.class === "account") found.add(`${site.file} · ${row.store} · ${row.key}`);
+      }
+    }
+    assert.deepEqual(lost, [], "대화 화면 묶음의 읽는 자리 가운데 열쇠 표에서 줄을 찾지 못한 것이 있다(열쇠 표 시험 scripts/rule-device-keys.test.ts 가 먼저 잡아야 한다)");
+    assert.ok(found.size >= 3, `대화 화면 묶음이 계정의 것을 읽는 자리를 ${found.size}곳만 찾았다(시험이 낡았다 — 대화 사본 · 계정 표식 · 맡겨 둔 글은 늘 있다)`);
+    assert.deepEqual([...found].sort(), Object.keys(OWNED_READS).sort(), "대화 화면 묶음이 기기에서 계정의 것을 읽는 자리가 적어 둔 것과 다르다 — 새로 읽는 값에는 주인을 적고 그 화면의 계정과 같을 때만 쓰게 한 뒤(경계에서 지우기는 대화 화면이 열린 뒤에야 돈다), 어떻게 보는지 OWNED_READS 에 적는다");
+  });
+
+  await rule("8-나) 맡겨 둔 입력칸 글(띠의 링크로 다녀올 때)은 맡긴 계정에게만 돌려준다 — 다른 계정 · 계정을 모르는 화면에는 내놓지 않고, 누가 꺼내든 꺼내면 지운다", async () => {
+    const kept = await import("../lib/talk/draft-keep");
+    const keep = kept.keepTalkDraft as unknown as (tab: unknown, planId: string | null, text: string, now: number, by: string | null) => boolean;
+    const take = kept.takeTalkDraft as unknown as (tab: unknown, planId: string | null, now: number, by: string | null) => string | null;
+    const NOW = Date.parse("2026-12-23T02:00:00Z"), SAID = "A 가 보내려다 만 말";
+    // [장면, 맡긴 화면의 계정, 꺼내는 화면의 계정, 돌려받는 글] — 사업 전 대화(planId null)는 계정마다 나뉘지 않는 자리라 여기서 본다
+    const scenes: [string, string, string | null, string | null][] = [
+      ["같은 계정이 돌아옴", A, A, SAID],
+      ["로그아웃 없이 로그인이 바뀐 탭 — 다른 계정의 화면", A, B, null],
+      ["계정을 모르는 화면", A, null, null],
+    ];
+    for (const [scene, by, reader, want] of scenes) {
+      const tab = storage();
+      assert.equal(keep(tab, null, SAID, NOW, by), true, `${scene}: 맡기지 못했다`);
+      assert.equal(take(tab, null, NOW + 1_000, reader), want, `${scene}: ${want === null ? "앞 계정이 쓰던 글이 이 화면의 입력칸으로 나왔다" : "맡긴 계정이 돌아왔는데 글을 돌려받지 못했다"}`);
+      assert.equal(tab.values.size, 0, `${scene}: 꺼낸 뒤에도 이 탭에 남아 있다`);
+      assert.equal(take(tab, null, NOW + 2_000, by), null, `${scene}: 한 번 꺼낸 글이 다시 나온다`);
+    }
+    // 맡기는 화면이 계정을 모르면 맡기지 않는다(주인 없는 글을 기기에 두지 않는다) — 앞서 맡긴 것도 지운다
+    const tab = storage();
+    assert.equal(keep(tab, null, SAID, NOW, A), true);
+    assert.equal(keep(tab, null, "주인 모를 글", NOW, null), false, "계정을 모르는 화면이 글을 맡겼다");
+    assert.equal(tab.values.size, 0, "계정을 모르는 화면이 맡기려 한 뒤에도 앞서 맡긴 글이 남았다");
+    // 주인이 적히지 않은 값(이 규칙 전의 모양) · 주인 칸이 글자가 아니거나 빈 값은 누구에게도 돌려주지 않는다
+    for (const by of [undefined, null, 7, ""]) {
+      const old = storage();
+      old.setItem(kept.TALK_DRAFT_KEEP.key, JSON.stringify({ plan: null, text: SAID, at: NOW, ...(by === undefined ? {} : { by }) }));
+      assert.equal(take(old, null, NOW + 1_000, A), null, `주인이 ${JSON.stringify(by) ?? "없는"} 값을 돌려줬다`);
+      assert.equal(old.values.size, 0, "돌려주지 않은 값이 이 탭에 남았다");
+    }
+    // 기기에 적히는 값에 맡긴 계정이 들어 있다(사업이 있는 대화도 같다)
+    const one = storage();
+    assert.equal(keep(one, "plan-1", SAID, NOW, A), true);
+    assert.equal((JSON.parse(one.getItem(kept.TALK_DRAFT_KEEP.key) ?? "{}") as { by?: unknown }).by, A, "맡긴 값에 맡긴 계정이 적히지 않았다");
+    assert.equal(take(one, "plan-1", NOW + 1_000, B), null, "사업이 있는 대화에서도 다른 계정에게 내놓았다");
+  });
+
+  await rule("8-다) 소스 — 대화 화면은 맡길 때도 꺼낼 때도 그 화면의 계정(서버가 화면을 그릴 때 확인한 값)을 넘긴다 · 꺼내는 쪽은 주인을 견준 뒤에만 글을 내놓는다", () => {
+    const talk = read("app/plan/talk/Talk.tsx"), kept = read("lib/talk/draft-keep.ts");
+    const args = (name: string) => [...talk.matchAll(new RegExp(`\\b${name}\\(([^;\\n]*?)\\);`, "g"))].map((found) => found[1].replace(/\s+/g, " "));
+    assert.deepEqual(args("keepTalkDraft"), ["tabStorage(), plan.current, draft, Date.now(), account"], "대화 화면이 입력칸 글을 맡길 때 그 화면의 계정을 함께 넘기지 않는다(맡기는 자리는 띠의 링크 하나)");
+    assert.deepEqual(args("takeTalkDraft"), ["tabStorage(), plan.current, Date.now(), account"], "대화 화면이 맡겨 둔 글을 꺼낼 때 그 화면의 계정을 넘기지 않는다(꺼내는 자리는 대화가 열릴 때 하나)");
+    assert.match(talk, /function Conversation\(\{ extras, artifacts, live, account \}: \{ extras: boolean; artifacts: boolean; live: boolean; account: string \| null \}\) \{/, "대화 화면의 account 가 서버가 그릴 때 넘겨준 값 그대로가 아니다(시험이 낡았을 수 있다)");
+    // 계정은 빼먹을 수 없는 인자다 — 빼먹으면 타입 검사가 잡는다
+    assert.match(kept, /export function keepTalkDraft\(storage: KeyStorage \| null \| undefined, planId: string \| null, text: string, now: number, by: string \| null\): boolean \{/, "맡기는 함수가 계정을 꼭 받지 않는다");
+    assert.match(kept, /export function takeTalkDraft\(storage: KeyStorage \| null \| undefined, planId: string \| null, now: number, by: string \| null\): string \| null \{/, "꺼내는 함수가 계정을 꼭 받지 않는다");
+    const take = /export function takeTalkDraft\([\s\S]*?\n\}/.exec(kept)?.[0] ?? "";
+    const compared = take.search(/\bby\b[^\n]*!== /), given = take.search(/return text\.slice\(/);
+    assert.ok(compared > 0 && given > compared, "꺼내는 함수에서 주인을 견주는 줄이 글을 내놓는 줄보다 앞에 없다");
+    assert.equal(take.split("return text").length, 2, "꺼내는 함수가 글을 내놓는 자리가 하나가 아니다(주인을 견주지 않는 길이 생긴다)");
+  });
+
+  await rule("8-라) 주인을 적지 않는 두 자리(다른 화면 결과 알림 · 대화 기록 번호)가 기기에 적는 값은 번호 · 수 · 시각뿐이다 — 글을 적기 시작하면 주인을 적는다", () => {
+    const away = read("lib/talk/away-notice.ts"), seq = read("lib/talk/seq-sync.ts");
+    // 알림: 적는 길은 write 하나, 적는 값은 셋 — 본 알림의 열쇠 목록 · 안 본 수 · 어디부터 물을지(시각)
+    assert.equal(away.split(".setItem(").length, 2, "다른 화면 결과 알림이 기기에 적는 길이 하나(write)가 아니다");
+    assert.deepEqual([...away.matchAll(/this\.write\(([^,]+),/g)].map((found) => found[1].trim()).sort(), ["KEY.after", "KEY.seen", "KEY.unseen"], "다른 화면 결과 알림이 기기에 적는 칸이 달라졌다 — 글을 적는 칸이면 주인을 적는다");
+    assert.match(away, /this\.write\(KEY\.unseen, this\.state\.unseen \? String\(this\.state\.unseen\) : null\);/, "안 본 알림 수가 수로 적히지 않는다");
+    assert.match(away, /this\.write\(KEY\.seen, JSON\.stringify\(this\.seenKeys\)\);/, "본 알림이 열쇠 목록으로 적히지 않는다");
+    assert.match(away, /this\.write\(KEY\.after, at && Number\.isFinite\(Date\.parse\(at\)\) \? at : null\);/, "어디부터 물을지가 시각으로 적히지 않는다");
+    // 기록 번호: 대화마다 번호 하나
+    assert.equal(seq.split(".setItem(").length, 2, "대화 기록 번호를 기기에 적는 자리가 하나가 아니다");
+    assert.match(seq, /if \(typeof window === "undefined" \|\| !Number\.isInteger\(epoch\) \|\| !epoch \|\| epoch < 1\) return;\n  try \{ window\.localStorage\.setItem\(KEY, JSON\.stringify\(\{ \.\.\.readAll\(\), \[keyOf\(planId\)\]: epoch \}\)\); \}/, "대화 기록 번호가 정수 하나로 적히지 않는다");
   });
 
   console.log(failures.length ? `\n규칙 ${failures.length}개가 틀렸다:\n- ${failures.join("\n- ")}` : JSON.stringify({ deviceTalkOwner: "ok" }));
