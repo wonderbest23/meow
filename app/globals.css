@@ -17238,6 +17238,8 @@ body:has([aria-label="홈페이지 전체 화면"]) .support-chat-widget { displ
  * 누름 값은 여기 한 곳(2026-12-22 사장님 "버튼류 눌러지는 애니메이션효과 … 사용감이랑 직결") — 참고 앱 코드의 누름(lib/measured/registry.json tokens/motion.press-dim:
  *   0.96배 · 누를 때 0.16초 · 뗄 때 0.2초 · ease-in-out). 부품이 따로 줄일 때도 이 변수와 scale 속성만 쓴다 — transform: scale 을 쓰면 아래 전역 규칙과 겹쳐 두 번 줄어든다(.96 × .97).
  * touch-action: manipulation — 두 번 눌러 확대와 그 때문에 생기는 누름 지연을 없앤다(끌기 · 두 손가락 확대는 그대로).
+ * 길게 눌러도 조용하다(2026-12-23 운영 iOS: 단추를 길게 누르면 글자가 선택되고 돋보기가 떴다 · 아래 탭을 길게 누르면 시스템 링크 메뉴가 떴다) —
+ *   누르는 것의 글자는 선택되지 않고 시스템 메뉴(돋보기 · 복사 메뉴 · 링크 메뉴)가 뜨지 않고, 끌어 옮기려는 듯 떠오르지도 않는다. 읽는 글 · 글 칸 · 바깥으로 나가는 링크는 그대로.
  * 규칙 시험: scripts/rule-press-feel.test.ts · 화면 scripts/ui-rules.d/press-feel-spacing.mjs
  */
 :root { --press-scale: .96; --press-in: .16s; --press-out: .2s; --press-ease: ease-in-out; }
@@ -17246,6 +17248,16 @@ body:has([aria-label="홈페이지 전체 화면"]) .support-chat-widget { displ
   :where(a[href], button, [role="button"], summary, label:has(> input)):active:not(:disabled) { scale: var(--press-scale); transition-duration: var(--press-in); }
   /* 누르는 것 안의 누르는 것을 누르면 안쪽 것만 줄어든다 — :active 는 조상에도 걸려, 입력칸 묶음(label) 안의 단추를 누르면 묶음 · 단추가 함께 줄었다(0.96 × 0.96). :has() 는 겹쳐 쓸 수 없어 안쪽 목록에는 label:has 가 없다 */
   :where(a[href], button, [role="button"], summary, label:has(> input)):active:has(:where(a[href], button, [role="button"], summary):active:not(:disabled)) { scale: none; }
+  /* 길게 눌러도 조용하다 — 단추류(전역 누름이 고르는 것에서 링크만 뺀 전부)는 어디서나: 글자가 선택되지 않고 시스템 메뉴가 뜨지 않는다 */
+  :where(button, [role="button"], summary, label:has(> input)) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* 앱 안 링크(탭 줄 · 메뉴 줄 · 이동 단추 — 같은 사이트 안으로 가는 주소: / · # · ? 로 시작. // 는 바깥)는 앱(iOS · 안드로이드) 안에서만: 메뉴도 없고 떠오르지도 않는다(링크는 끌어 옮길 수 있는 것이라
+     메뉴만 끄면 길게 누를 때 흰 카드처럼 떠오른다 — 2026-12-23 시뮬레이터 사파리에서 봄). 표시는 lib/client/press-reset.ts 가 붙인다.
+     웹 브라우저의 링크 메뉴(새 탭에서 열기 · 링크 복사)와, 바깥으로 나가는 링크 · 전화 · 메일 링크(복사 · 공유가 쓸모 있다)는 그대로 둔다 */
+  :where(html[data-native-app]) :where(a[href^="/"]:not([href^="//"]), a[href^="#"], a[href^="?"]) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
+  /* 누르는 것 안의 글 칸은 그대로 — 쓰고 · 고르고 · 붙여 넣는다(묶음(label)의 '선택 없음'이 입력칸으로 내려가지 않게) */
+  :where(button, [role="button"], summary, label:has(> input)) :where(input, textarea, [contenteditable]) { -webkit-user-select: text; user-select: text; }
+  /* 조용한 누르는 것 안의 그림도 떠오르지 않는다 — 그림은 제 스스로 끌어 옮겨지는 것이라(이 값은 물려받지 않는다) 따로 적는다 */
+  :where(button, [role="button"], summary, label:has(> input)) :where(img), :where(html[data-native-app]) :where(a[href^="/"]:not([href^="//"]), a[href^="#"], a[href^="?"]) :where(img) { -webkit-user-drag: none; }
 }
 /* 움직임 줄이기 — 변수를 1 로(이 변수를 쓰는 부품도 함께 줄어들지 않는다) */
 @media (prefers-reduced-motion: reduce) {

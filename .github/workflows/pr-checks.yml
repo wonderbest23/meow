@@ -43,7 +43,9 @@ jobs:
 
   screen-rules:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # 화면 규칙이 늘어 이 작업이 34.7분 → 36.1분 → 38.1분(2026-12-23 · PR 976 · 972 · 977)까지 왔다. 한도 40분에 닿으면 검사가 다 돌기 전에 끊겨 빨강이 된다 —
+    # 검사는 그대로 두고 다 돌 시간만 늘린다(규칙을 나눠 나란히 돌리는 일은 따로 한다). 멈춰 버린 실행을 끊는 구실은 그대로다
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
