@@ -13,6 +13,7 @@ import { talkProfileOn } from "../../../lib/talk/profile-server";
 import { TalkProfileProvider } from "./talk-profile";
 import { TalkLogin } from "./TalkLogin";
 import { talkEventsEnabled } from "../../../lib/talk/live-events";
+import { planOwnerKey } from "../../../lib/plan-builder/account-linking";
 
 export const metadata: Metadata = { title: "오늘창업과 대화 | 오늘창업" };
 export const dynamic = "force-dynamic";
@@ -34,5 +35,6 @@ export default async function TalkPage() {
   // 기억(TALK_MEMORY_ENABLED — lib/talk/memory-server.ts)이 켜져 있으면 떠날 때 대화 한 덩어리를 정리한다.
   // 실시간 통로(TALK_EVENTS_ENABLED)가 꺼져 있으면 화면이 /api/talk/events 를 부르지 않는다(live — 규칙 시험 scripts/talk-live-events.test.ts)
   // 프로필(기억 또는 예약 스위치 + 볼 수 있는 계정 — lib/talk/profile-server.ts)이 켜져 있으면 ☰ 메뉴에 프로필 줄 · 일하는 동안 알약이 프로필로 간다
-  return <TalkProfileProvider on={Boolean(talkProfileOn({ operator: gate.sees }))}><TalkMemoryProvider on={Boolean(talkMemoryServer({ operator: gate.sees }))}><Talk extras={talkExtrasOn(gate.sees)} artifacts={artifactsOpen(gate.sees)} live={talkEventsEnabled()} /></TalkMemoryProvider></TalkProfileProvider>;
+  // account — 문이 확인한 지금 계정의 구분값(/api/plan/state 의 accountKey 와 같은 값 · 자격 증명이 아니다). 화면은 이 기기에 남은 대화 가운데 이 계정 것만 읽고 올린다(규칙 시험 scripts/rule-device-talk-owner.test.ts)
+  return <TalkProfileProvider on={Boolean(talkProfileOn({ operator: gate.sees }))}><TalkMemoryProvider on={Boolean(talkMemoryServer({ operator: gate.sees }))}><Talk extras={talkExtrasOn(gate.sees)} artifacts={artifactsOpen(gate.sees)} live={talkEventsEnabled()} account={planOwnerKey(gate.identity.ownerHash)} /></TalkMemoryProvider></TalkProfileProvider>;
 }

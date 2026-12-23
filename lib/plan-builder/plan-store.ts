@@ -8,6 +8,9 @@ import { isSamplePlan } from "./sample-id";
 import { filterQuarantinedCache, parseQuarantineNotice, quarantineChangesCache, readQuarantineNotice } from "./quarantine-cache";
 import { fetchWithTimeout } from "../client/user-error";
 import { backupBeforeHiding, deviceHiddenBefore, rememberHiddenBefore, visiblePlanState } from "../visibility/hidden-before";
+import { wipeAccountGroup, wipeAccountKeys } from "../client/device-keys";
+import { dropDoneOneShots } from "../client/one-shot-open";
+import { talkValueStays } from "../talk/device-owner";
 
 export { isSamplePlan };
 
@@ -21,8 +24,12 @@ export function subscribePlanOwnerChange(listener: () => void) {
   ownerListeners.add(listener);
   return () => { ownerListeners.delete(listener); };
 }
-function invalidateMountedOwner() {
+function invalidateMountedOwner(next: string | null = null) {
   ownerEpoch++;
+  // 이 신호에 화면이 스스로 새로 불러온다(화면 틀 PlanShell · 아래의 새로 불러오기) — 이 화면이 이미 한 '한 번 하는 지시'(새 대화 ?new=1)는 알리기 전에 주소에서 뺀다.
+  // 안 빼면 새로 불러온 화면이 그 지시를 지금 계정에게 다시 한다: 앞 계정이 연 새 대화가 지금 계정의 사업 전 대화를 비운다(lib/client/one-shot-open.ts)
+  // next — 새로 불러온 뒤의 계정을 서버가 확인해 준 때(계정 경계)만 넘어온다: 그 계정이 스스로 한 지시는 남긴다(새로 불러온 화면도 그 계정의 것). 모르면 뺀다
+  dropDoneOneShots(undefined, next);
   for (const listener of ownerListeners) listener();
 }
 
@@ -48,6 +55,16 @@ function writeCachedAccountKey(value: string | null) {
 function stateCacheKey() {
   const owner = cachedOwnerKey();
   return owner ? `${KEY}:${owner}` : KEY;
+}
+
+/*
+ * 이 화면(문서)이 아는 기기 계정 표식(OWNER_KEY · ACCOUNT_KEY) — 문서를 열 때 기기에 있던 값, 그 뒤로는 이 문서가 서버 확인(hydrateFromServer) · 로그아웃(clearLocalState)으로 스스로 고쳐 적은 값.
+ * 다른 탭이 표식을 바꾸면 storage 이벤트로 알지만, 브라우저가 보관해 둔 화면(뒤로 가기로 되살아나는 화면)은 그 이벤트를 받지 못한다 — 되살아날 때(pageshow) 지금 표식과 견준다(아래 창 이벤트 묶음).
+ * 서버 확인을 한 문서에서는 마지막으로 확인한 계정(verifiedOwnerKey · verifiedAccountKey)과 같은 값이고, 서버에 한 번도 묻지 않은 문서(정적 화면)는 열 때의 표식이 기준이다.
+ */
+let knownMarks: { owner: string | null; account: string | null } = { owner: null, account: null };
+function noteDeviceMarks() {
+  knownMarks = { owner: cachedOwnerKey(), account: cachedAccountKey() };
 }
 
 /*
@@ -344,34 +361,38 @@ function writeAuthFlag(value: boolean) {
   }
 }
 
-/** 로그아웃 시 로컬 캐시 제거 — 다음 사용자에게 이전 계정의 플랜이 보이면 안 된다 */
-export function clearLocalState() {
-  invalidateMountedOwner();
+/**
+ * 로그아웃 시 로컬 캐시 제거 — 다음 사용자에게 이전 계정의 플랜이 보이면 안 된다.
+ * 무엇을 지우는지는 기기 저장소 열쇠 표(lib/client/device-keys.json)의 '계정 것'이 정한다 — 사업 저장본 묶음 · 주인/계정 표식 · 문서 초안 · 대화 사본 · 쓰던 대화 입력 …
+ * 지우는 열쇠 이름을 여기에 다시 적지 않는다(2026-12-23: 여기 목록에 없던 대화 사본이 로그아웃 뒤에 남아 다음 계정에 보였다 — scripts/rule-device-keys.test.ts)
+ * next — 이 비움 뒤 화면이 누구의 것으로 새로 불러와지는지 서버가 확인해 준 때(계정 경계 한 곳)만 그 계정. 로그아웃 · 로그인 풀림은 넘기지 않는다(invalidateMountedOwner)
+ */
+export function clearLocalState(next: string | null = null) {
+  invalidateMountedOwner(next);
   cancelPendingSync();
   hydrationRequest++;
   ownerVerified = false;
   verifiedOwnerKey = null;
   verifiedAccountKey = null;
-  try {
-    localStorage.removeItem(KEY);
-    localStorage.removeItem(OWNER_KEY);
-    localStorage.removeItem(ACCOUNT_KEY);
-    writeAuthFlag(false);
-    for (let index = localStorage.length - 1; index >= 0; index--) {
-      const key = localStorage.key(index);
-      if (key?.startsWith("oneul-document-draft:") || key?.startsWith(`${KEY}:`)) localStorage.removeItem(key);
-    }
-  } catch {}
-  clearConversationDrafts();
+  accountConfirmed = null;
+  wipeAccountKeys("logout");
+  writeAuthFlag(false);
+  noteDeviceMarks();
 }
 
+/** 쓰던 대화 입력 — 표의 한 묶음(conversation-draft) */
 function clearConversationDrafts() {
-  try {
-    for (let index = sessionStorage.length - 1; index >= 0; index--) {
-      const key = sessionStorage.key(index);
-      if (key?.startsWith("coach-input:")) sessionStorage.removeItem(key);
-    }
-  } catch { /* Storage may be unavailable. */ }
+  wipeAccountGroup("conversation-draft");
+}
+
+/**
+ * 계정 경계 — 서버가 확인해 준 계정이 이 기기 계정 표식과 달라진 순간(다른 계정으로 바뀜 · 로그인 풀림 · 표식 없는 기기의 첫 로그인).
+ * 앞 계정이 이 기기에 남긴 것을 표(lib/client/device-keys.json wipe: boundary)대로 지운다. 표식을 새 계정으로 고쳐 적기 전에 부른다.
+ *   값마다 주인이 적히는 것(대화 사본 — 표의 stamped)은 주인이 지금 계정인 값만 남긴다 — 대화 화면이 서버 확인보다 먼저 열려 지금 계정 것을 이미 적었을 수 있다(lib/talk/device-owner.ts)
+ *   표식 없는 기기의 첫 로그인(previous 가 null)에는 주인이 적히는 것만 본다 — 주인 모를 옛 대화 사본은 지우고, 비회원이 쓰던 것 · 새 계정이 방금 적은 것은 그대로 잇는다(의도한 동작)
+ */
+function wipeAtAccountBoundary(previous: string | null, next: string | null) {
+  wipeAccountKeys("boundary", { firstLogin: previous === null, keep: (_store, _key, value) => talkValueStays(value, next) });
 }
 
 /** 사업 정보 저장 (플랜은 유지) */
@@ -789,6 +810,11 @@ let verifiedOwnerKey: string | null = null;
 /** 마지막으로 확인한 로그인 계정 — 다른 탭이 다른 계정으로 바꿨으면 이 탭은 올리지 않는다 */
 let verifiedAccountKey: string | null = null;
 let hydrationRequest = 0;
+/** 서버가 이 화면(문서)에서 확인해 준 지금 계정(비회원이면 key null) — 아직 확인이 없으면 null. confirmedAccount(아래)가 읽는다 */
+let accountConfirmed: { key: string | null } | null = null;
+/** 지금 오가는 서버 확인(hydrateFromServer)의 수 · 그것이 끝나기를 기다리는 쪽 */
+let hydrating = 0;
+const hydrateWaiters: Array<() => void> = [];
 const syncListeners = new Set<() => void>();
 
 function cancelPendingSync() {
@@ -911,6 +937,21 @@ export async function pushToServer(): Promise<boolean> {
 }
 
 /*
+ * 이 화면(문서)이 그려진 뒤 계정이 바뀌었다 — 열린 화면을 무효로 하고(구독자: 쓰던 편집기 · PlanShell), 오가던 저장 · 서버 확인을 버리고, 앞 계정이 쓰던 대화 입력을 지운 뒤 화면을 새로 불러온다.
+ * 부르는 곳(아래): 다른 탭이 계정 표식을 바꿈(storage) · 보관돼 있던 화면이 되살아남(pageshow) · 서버가 '이 화면의 주인은 지금 계정이 아니다'라고 답함(recheckScreenOwner)
+ */
+function reloadForAnotherAccount() {
+  invalidateMountedOwner();
+  cancelPendingSync();
+  ownerVerified = false;
+  verifiedOwnerKey = null;
+  accountConfirmed = null;
+  hydrationRequest++;
+  clearConversationDrafts();
+  if (typeof window.location?.reload === "function") window.location.reload();
+}
+
+/*
  * 화면을 떠날 때 마지막 한 번 — fetch는 문서가 사라지면 취소되므로
  * 종료 시점에도 살아남는 sendBeacon으로 보낸다.
  */
@@ -927,6 +968,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
       /* 무해 */
     }
   };
+  noteDeviceMarks();
   window.addEventListener("pagehide", flush);
   window.addEventListener("storage", (event: StorageEvent) => {
     if (event.key === `${stateCacheKey()}:quarantine` && event.oldValue !== event.newValue) {
@@ -940,13 +982,17 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     }
     // 다른 탭이 계정(OWNER_KEY·ACCOUNT_KEY)을 바꾸면 이 탭도 지금 계정으로 다시 불러온다
     if (event.key !== null && ((event.key !== OWNER_KEY && event.key !== ACCOUNT_KEY) || event.oldValue === event.newValue)) return;
-    invalidateMountedOwner();
-    cancelPendingSync();
-    ownerVerified = false;
-    verifiedOwnerKey = null;
-    hydrationRequest++;
-    clearConversationDrafts();
-    if (typeof window.location?.reload === "function") window.location.reload();
+    reloadForAnotherAccount();
+  });
+  /*
+   * 뒤로 가기로 브라우저가 되살린 화면(pageshow 의 persisted 가 참) — 보관돼 있던 동안에는 위 storage 이벤트를 받지 못했다.
+   * 이 화면이 아는 표식(= 마지막으로 확인한 계정)과 지금 기기의 계정 표식이 다르면 storage 가지와 같은 일을 한다. 같으면 아무 일도 하지 않는다
+   * (새로 고친 화면은 보관본이 아니므로 되풀이하지 않는다 · 보통의 화면 열기(persisted 거짓)는 보지 않는다). 규칙 시험: scripts/plan-account-switch.test.ts · scripts/plan-cache-owner.test.ts
+   */
+  window.addEventListener("pageshow", (event: PageTransitionEvent) => {
+    if (!event.persisted) return;
+    if (cachedOwnerKey() === knownMarks.owner && cachedAccountKey() === knownMarks.account) return;
+    reloadForAnotherAccount();
   });
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener("visibilitychange", () => {
@@ -1028,6 +1074,7 @@ export function lastHydrationFailed(): boolean {
 export async function hydrateFromServer(autoPush = true): Promise<PlanState> {
   if (typeof window === "undefined") return loadState();
   const request = ++hydrationRequest;
+  hydrating++;
   try {
     // 서버가 답을 주지 않으면 20초 뒤 끊는다 — 실패로 보고 기기 저장본을 보여 준다(화면이 '불러오고 있어요'에 멈추지 않게)
     const res = await fetchWithTimeout("/api/plan/state", { cache: "no-store" });
@@ -1044,7 +1091,7 @@ export async function hydrateFromServer(autoPush = true): Promise<PlanState> {
       const cacheAccount = cachedAccountKey();
       let unknownAccountCache = false;
       if (nextAccount && typeof payload.ownerKey !== "string") {
-        if (cacheAccount && cacheAccount !== nextAccount) clearLocalState();
+        if (cacheAccount && cacheAccount !== nextAccount) clearLocalState(nextAccount);
         // 표식이 생기기 전에 로그인해 쓰던 저장본 — 누구 것인지 모르니 서버에 있는 사업만 이어 쓴다
         else if (!cacheAccount && readAuthFlag()) unknownAccountCache = true;
       }
@@ -1085,8 +1132,12 @@ export async function hydrateFromServer(autoPush = true): Promise<PlanState> {
       } else if (payload.authenticated === true) {
         writeAuthFlag(true);
       }
+      // 계정 경계 — 앞 계정이 이 기기에 남긴 것(대화 사본 등)을 표식을 고쳐 적기 전에 지운다. 같은 계정이 계속 쓰면 아무것도 지우지 않는다
+      if (cacheAccount !== nextAccount) wipeAtAccountBoundary(cacheAccount, nextAccount);
       writeCachedAccountKey(nextAccount);
       verifiedAccountKey = nextAccount;
+      accountConfirmed = { key: nextAccount };
+      noteDeviceMarks();
       // 기준 시각 — 서버가 숨긴 사업을 이 기기 저장본에서도 뺀다(값이 없다는 답이면 기준을 지운다 = 되돌림)
       rememberHiddenBefore(payload.hiddenBefore);
       const server = migrate(payload);
@@ -1123,8 +1174,60 @@ export async function hydrateFromServer(autoPush = true): Promise<PlanState> {
   } catch {
     if (request === hydrationRequest) { ownerVerified = false; hydrationFailed = true; }
     // 서버 실패 → 로컬 캐시 사용
+  } finally {
+    hydrating--;
+    for (const done of hydrateWaiters.splice(0)) done();
   }
   return loadState();
+}
+
+/*
+ * 서버가 이 화면(문서)에서 확인해 준 지금 계정 — 이 기기에 남은 '계정 것'(대화 사본)을 여는 쪽이 묻는다(lib/talk/storage.ts openTalkDevice).
+ * 기기 표식을 읽어 주는 것이 아니다: /api/plan/state 가 이번에 답한 값이고, 그 답을 받을 때 앞 계정이 남긴 것은 이미 지웠다(위 hydrateFromServer 의 계정 경계).
+ * 아직 확인이 없으면 오가는 확인을 기다리고, 없으면 한 번만 묻는다(읽기만 — 올리지 않는다). 서버가 답하지 못했거나 비회원이면 null — 부르는 쪽은 기기 사본을 열지 않는다.
+ * 규칙 시험: scripts/rule-device-talk-owner.test.ts 1-마
+ */
+export async function confirmedAccount(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  // 같은 화면의 다른 부품이 곧 시작할 확인이 있으면 그것을 쓴다(한 번 양보 — 확인을 두 번 묻거나 올리기를 맡은 남의 확인을 밀어내지 않게)
+  if (!accountConfirmed && !hydrating) await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+  let asked = false;
+  // 내가 물은 것이 뒤에 시작한 남의 확인에 밀렸으면 그 확인을 기다린다. 물었는데 답이 없으면(서버 실패) 다시 묻지 않는다
+  for (let turn = 0; turn < 4 && !accountConfirmed; turn++) {
+    if (hydrating) await new Promise<void>((resolve) => { hydrateWaiters.push(resolve); });
+    else if (!asked) { asked = true; await hydrateFromServer(false).catch(() => undefined); }
+    else break;
+  }
+  return accountConfirmed?.key ?? null;
+}
+
+/*
+ * 서버가 '이 화면의 주인은 지금 로그인한 계정이 아니다'(409 TALK_OWNER_CHANGED — lib/talk/owner-refusal.ts)라고 답했을 때 화면이 부른다(lib/talk/history-sync.ts talkWrite).
+ * screenOwner: 그 화면의 주인(서버가 화면을 그릴 때 확인해 넘긴 계정 값). 서버 확인을 새로 받아, 정말 다른 계정이면 계정 바뀜 처리(위 reloadForAnotherAccount)로 화면을 새로 불러온다.
+ *   한 화면(문서)에서 주인 하나에 한 번만 확인한다 — 거절이 거듭 와도 다시 묻지도 다시 새로 고치지도 않는다(새로 고침은 많아야 한 번)
+ *   서버가 '같은 계정'이라고 답하면(같은 사람에게 거절이 잘못 온 것) 그대로 둔다 — 끝없이 새로 고치지 않는다
+ *   서버가 답하지 못했으면 아무것도 하지 않고, 다음 거절에서 다시 확인한다
+ * 새로 고쳤으면 true. 규칙 시험: scripts/rule-device-talk-owner.test.ts 6-사
+ */
+const ownerRechecks = new Map<string, Promise<boolean>>();
+const confirmedNow = () => accountConfirmed;
+export function recheckScreenOwner(screenOwner: string): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  const going = ownerRechecks.get(screenOwner);
+  if (going) return going;
+  const check = (async () => {
+    // 이미 오가던 확인의 답은 로그인이 바뀌기 전 것일 수 있다 — 끝나기를 기다린 뒤, 앞선 확인값을 버리고 새로 묻는다
+    for (let turn = 0; turn < 4 && hydrating; turn++) await new Promise<void>((resolve) => { hydrateWaiters.push(resolve); });
+    accountConfirmed = null;
+    await confirmedAccount();
+    const now = confirmedNow();
+    if (!now) { ownerRechecks.delete(screenOwner); return false; }
+    if (now.key === screenOwner) return false;
+    reloadForAnotherAccount();
+    return true;
+  })();
+  ownerRechecks.set(screenOwner, check);
+  return check;
 }
 
 /** Finish pending anonymous saves before the login cookie changes identity. */

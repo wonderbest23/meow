@@ -1,6 +1,7 @@
 import { AI_CONSENT_DECLINED_CODE, AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE } from "../consent/ai-routes";
 import { ENTRY_MESSAGES } from "../entry/gate";
 import { ATTACH_REFUSED } from "./attach";
+import { TALK_OWNER_CHANGED_CODE } from "./device-owner";
 import { TALK_MESSAGES } from "./protocol";
 
 /*
@@ -24,7 +25,7 @@ import { TALK_MESSAGES } from "./protocol";
 export type TalkFailNext = "auto" | "continue" | "resend" | "wait" | "later" | "tomorrow" | "login" | "invite" | "usage" | "shorter" | "attach" | "consent" | "reopen" | "other";
 export type TalkFailKind =
   | "offline" | "server_down" | "closed" | "login" | "consent" | "consent_declined" | "invite" | "crowded" | "busy" | "daily_limit" | "plan_cap"
-  | "bad_request" | "attach" | "attach_closed" | "in_progress" | "report_not_ready" | "forbidden"
+  | "bad_request" | "attach" | "attach_closed" | "in_progress" | "report_not_ready" | "forbidden" | "owner_changed"
   | "ai_failed" | "ai_busy" | "ai_timeout" | "ai_refused" | "ai_cut" | "unknown";
 export type TalkFailLink = { href: string; label: string };
 export type TalkFailRow = { codes: readonly string[]; line: string; next: TalkFailNext; server?: true; link?: TalkFailLink };
@@ -55,6 +56,8 @@ export const TALK_FAIL_TABLE: Readonly<Record<TalkFailKind, TalkFailRow>> = {
   in_progress: { codes: ["TALK_IN_PROGRESS"], line: "앞서 보낸 말에 아직 답하는 중이에요. 답이 오면 이어서 보내 주세요.", next: "wait" },
   report_not_ready: { codes: ["TALK_REPORT_NOT_READY"], line: "아직 결과를 읽지 못했어요. 잠시 뒤에 결과를 다시 물어봐 주세요.", next: "resend" },
   forbidden: { codes: ["FORBIDDEN"], line: "이 화면에서 보낸 말을 받지 못했어요. 앱을 닫았다가 다시 열어 주세요.", next: "reopen" },
+  // 화면이 그려진 뒤 로그인이 다른 계정으로 바뀌었다 — 그 화면에 있던 말을 지금 계정으로 받지 않는다(lib/talk/owner-refusal.ts). 화면은 서버 확인을 다시 받아 스스로 새로 고친다(lib/talk/history-sync.ts talkWrite)
+  owner_changed: { codes: [TALK_OWNER_CHANGED_CODE], line: "로그인 계정이 바뀌었어요. 화면을 새로 고쳐 주세요.", next: "reopen" },
   // 흐름 속 AI 호출 실패(lib/llm/complete.ts LLMFailure) — 다시 하면 될 수 있는 것은 [이어서 해 줘]
   ai_failed: { codes: ["failed", "unavailable", "invalid_json", "invalid_response", "invalid_request", "authentication", "quota_exhausted", "cancelled"], line: TALK_MESSAGES.failed, next: "continue" },
   ai_busy: { codes: ["rate_limited"], line: "지금 AI 를 쓰는 분이 많아 답하지 못했어요. 잠시 뒤에 다시 보내 주세요.", next: "continue" },

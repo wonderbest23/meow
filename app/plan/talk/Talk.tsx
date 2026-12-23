@@ -29,10 +29,11 @@ import { TALK_REPORT_SAID } from "../../../lib/talk/report";
 import { thinkingEnd, thinkingInto, thinkingOn, thinkingPlan, thinkingStart, workPatchOf, workPlaceAt } from "../../../lib/talk/thinking";
 import { againTurns, dueAsks, type QueuedAsk } from "../../../lib/talk/queued-asks";
 import { keptAsks, newAsks, withQueued } from "../../../lib/talk/work-line-keep";
-import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
+import { openTalkDevice, talkHistory, type TalkDevice } from "../../../lib/talk/storage";
 import { boldOnce } from "../../../lib/talk/reply-style";
 import { boundText } from "../../../components/bound-text";
-import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
+import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId, talkUploadsAs, talkWrite } from "../../../lib/talk/history-sync";
+import { oneShotDone, oneShotLeft } from "../../../lib/client/one-shot-open";
 import { recoverTalkTurn, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
 import { epochChanged, keepAcrossEpoch, knownEpoch, rememberEpoch } from "../../../lib/talk/seq-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
@@ -102,7 +103,6 @@ import { deviceBrowserPlugin } from "../../../lib/agent/device/bridge";
  */
 /** 답이 끊겼을 때 붙는 칩 — 누르면 이 말이 손님 말로 보내진다 */
 const CONTINUE = "이어서 해 줘";
-const LAST_KEY = "oneulstart.talk.last";
 /** 연결이 끊겨 못 보낸 말을 다시 보내 보는 간격(연결이 돌아왔다는 신호가 오면 바로) */
 /* 끊긴 말 저절로 재전송 — 실측 12-5: 연결이 돌아오면 바로 다시 보낸다(우리도 online 이벤트에서 바로). 5초 간격은 online 이벤트를 놓친 경우의 보조 확인(손님 눈에 안 보임) */
 const RETRY_MS = 5_000;
@@ -112,17 +112,20 @@ const quietLine = () => undefined;
 /** 입력창 글 한 줄 · 최대 5줄 높이(talk.module.css 와 같은 값) */
 const ONE_LINE = 48, MAX_LINES_HEIGHT = 110;
 const uid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `m${Date.now()}${Math.random().toString(16).slice(2)}`);
-const lastPlan = () => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
-const rememberPlan = (planId: string | null) => { try { if (planId) window.localStorage.setItem(LAST_KEY, planId); else window.localStorage.removeItem(LAST_KEY); } catch { /* 없음 */ } };
 const spoke = (message: TalkMessage) => message.role === "assistant" && Boolean(message.text.trim() || message.cards?.length);
 
-/** extras: 사진 · 파일 첨부 · 링크 미리보기를 쓰는 계정(운영자 · 스위치 — lib/talk/extras.ts) · artifacts: 결과물 스위치를 켠 운영자 — 화면 캡처를 보관함에(lib/artifacts/capture-client.ts) */
-export default function Talk({ extras = false, artifacts = false, live = false }: { extras?: boolean; artifacts?: boolean; live?: boolean }) {
-  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation extras={extras} artifacts={artifacts} live={live} /></Suspense>;
+/**
+ * extras: 사진 · 파일 첨부 · 링크 미리보기를 쓰는 계정(운영자 · 스위치 — lib/talk/extras.ts) · artifacts: 결과물 스위치를 켠 운영자 — 화면 캡처를 보관함에(lib/artifacts/capture-client.ts)
+ * account: 서버가 이 화면을 그릴 때 확인한 지금 계정의 구분값(/api/plan/state 의 accountKey 와 같은 값) — 이 기기의 지난 대화는 이 계정 것만 읽고 쓰고 올린다(lib/talk/storage.ts openTalkDevice)
+ */
+export default function Talk({ extras = false, artifacts = false, account = null, live = false }: { extras?: boolean; artifacts?: boolean; account?: string | null; live?: boolean }) {
+  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation extras={extras} artifacts={artifacts} account={account} live={live} /></Suspense>;
 }
 
-function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts: boolean; live: boolean }) {
+function Conversation({ extras, artifacts, live, account }: { extras: boolean; artifacts: boolean; live: boolean; account: string | null }) {
   const shots = useRef(artifacts);
+  /** 이 기기의 대화 사본 — 지금 계정으로 연 것(처음 열 때 한 번). 계정을 모르면 null: 읽지도 쓰지도 않는다 */
+  const device = useRef<TalkDevice | null>(null);
   const params = useSearchParams();
   const [planId, setPlanId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -240,26 +243,32 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     if (homeSay && !startOnce.current) startOnce.current = { text: homeSay };
     if (opened.runId) setOpenRun(opened.runId);
     if (opened.scheduleEdit) setEditSchedule(opened.scheduleEdit);
+    // 이 기기의 지난 대화는 서버가 확인해 준 지금 계정으로만 연다 — 같은 기기를 쓴 다른 계정의 사본은 읽지 않고 지운다. 서버 기록으로 올리는 것도 이 계정 것으로만
+    const mine = openTalkDevice(account);
+    device.current = mine;
+    talkUploadsAs(account);
+    const lastPlan = () => mine?.lastPlan() ?? null;
     const fresh = params.get("new") === "1";
     // 대화 찾기 결과의 사업 전 대화(?thread=new)는 마지막 사업 대화로 가지 않는다(lib/talk/search.ts talkJumpHref)
     const wanted = params.get("planId") ?? (fresh || opensNewThread(params) || homeSay ? null : lastPlan());
-    if (fresh) { clearNewTalk(); clearServerNewTalk(); }
-    if (!wanted) { all.current = readTalk(null); setMessages(all.current); setReady(true); if (!fresh) void syncServer(null, all.current); return; }
+    // 새 대화 지시(?new=1)는 여기서 한 번 한다 — 누구의 화면이 했는지 적어 둔다: 화면이 스스로 새로 불러올 때(계정이 바뀜 등) 그 지시를 다른 계정에게 되풀이하지 않게(lib/client/one-shot-open.ts)
+    if (fresh) { mine?.forget(null); clearServerNewTalk(); oneShotDone("newTalk", account); }
+    if (!wanted) { all.current = mine?.read(null) ?? []; setMessages(all.current); setReady(true); if (!fresh) void syncServer(null, all.current); return; }
     plan.current = wanted; setPlanId(wanted);
     if (params.get("planId") !== wanted) window.history.replaceState(null, "", `/plan/talk?planId=${encodeURIComponent(wanted)}`);
     let alive = true;
     const show = (body: { business?: { title: string; hasPlan: boolean } | null; resume?: TalkResume | null } | null) => {
       if (!alive) return;
       if (body && !body.business) {
-        forgetTalk(wanted); rememberPlan(null);
-        if (plan.current === wanted) { plan.current = null; setPlanId(null); window.history.replaceState(null, "", "/plan/talk"); all.current = [...readTalk(null), ...all.current]; setMessages(all.current); }
+        mine?.forget(wanted); mine?.rememberPlan(null);
+        if (plan.current === wanted) { plan.current = null; setPlanId(null); window.history.replaceState(null, "", "/plan/talk"); all.current = [...(mine?.read(null) ?? []), ...all.current]; setMessages(all.current); }
         setReady(true);
         return;
       }
       // 확인을 기다리는 동안 손님이 이미 보낸 말이 있으면 지난 대화 뒤에 잇는다
-      const saved = readTalk(wanted);
+      const saved = mine?.read(wanted) ?? [];
       all.current = [...saved, ...all.current]; setMessages(all.current);
-      if (body?.business) { setTitle(body.business.title); setHasPlan(body.business.hasPlan); rememberPlan(wanted); }
+      if (body?.business) { setTitle(body.business.title); setHasPlan(body.business.hasPlan); mine?.rememberPlan(wanted); }
       // 이어 하기 한 줄은 받아만 둔다 — 보일지는 그릴 때(이번 방문에 보냈나 · 지금 대화가 어떤가) 정한다. 늦게 와도 보낸 말의 답 뒤에 다시 붙지 않는다
       setResumeLine(body?.resume ?? null);
       setReady(true);
@@ -269,6 +278,8 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // 이 화면이 떠나면 '새 대화 지시를 했다'는 표시를 지운다 — 다음에 열리는 화면은 그 지시를 처음부터 한다
+  useEffect(() => () => oneShotLeft("newTalk"), []);
 
   /*
    * 이 기기의 사업 저장본(다른 /plan 화면이 쓰는 것)을 지금 계정 것으로 맞춰 둔다 — 읽기만 하고 올리지 않는다.
@@ -280,12 +291,12 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   /* 이 기기에 적어 둔다 — 글자가 흘러나오는 동안에는 조금 모아서 */
   useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => writeTalk(planId, messages), streaming ? 600 : 0);
+    const timer = window.setTimeout(() => device.current?.write(planId, messages), streaming ? 600 : 0);
     return () => window.clearTimeout(timer);
   }, [ready, planId, messages, streaming]);
 
   const adoptPlan = useCallback((nextId: string, nextTitle: string) => {
-    if (plan.current !== nextId) { plan.current = nextId; setPlanId(nextId); clearNewTalk(); rememberPlan(nextId); window.history.replaceState(null, "", `/plan/talk?planId=${encodeURIComponent(nextId)}`); }
+    if (plan.current !== nextId) { plan.current = nextId; setPlanId(nextId); device.current?.forget(null); device.current?.rememberPlan(nextId); window.history.replaceState(null, "", `/plan/talk?planId=${encodeURIComponent(nextId)}`); }
     setTitle(nextTitle);
   }, []);
 
@@ -355,7 +366,7 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
       if (got) { patch(reply.id, () => got.answer); if (got.queued.length) patch(said.id, (message) => got.queued.reduce(withQueued, message)); } else fail(TALK_MESSAGES.failed);
     };
     try {
-      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.again ? { again: said.again } : {}), ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(deviceBrowserPlugin() !== null ? { deviceBrowser: true } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
+      const res = await talkWrite("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.again ? { again: said.again } : {}), ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(deviceBrowserPlugin() !== null ? { deviceBrowser: true } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string; link?: { href?: unknown; label?: unknown } } } | null;
         // 실패 표 한 곳(lib/talk/fail-table.ts) — 코드로 손님 한 줄 + 다음 행동. 표에 없는 코드는 기본 줄, 응답 없음 · 5xx 는 저절로 다시

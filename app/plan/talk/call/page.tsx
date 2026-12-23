@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { t } from "../../../../lib/i18n";
 import { talkCallFeatures } from "../../../../lib/talk/calls-server";
 import { talkPageGate } from "../../../../lib/talk/server";
+import { planOwnerKey } from "../../../../lib/plan-builder/account-linking";
 import { TalkLogin } from "../TalkLogin";
 import CallRoomScreen from "./CallRoomScreen";
 
@@ -17,5 +18,6 @@ export default async function CallRoomPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; notFound(); }
   if (!(await talkCallFeatures(gate.identity)).phone) notFound();
-  return <CallRoomScreen />;
+  // 받아쓰기는 이 기기의 대화 기록에서 읽는다 — 문이 확인한 지금 계정 것만(lib/talk/storage.ts openTalkDevice)
+  return <CallRoomScreen account={planOwnerKey(gate.identity.ownerHash)} />;
 }
