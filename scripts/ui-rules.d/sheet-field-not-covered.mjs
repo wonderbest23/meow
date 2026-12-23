@@ -76,6 +76,7 @@ export default async function sheetFieldNotCovered({ page, BASE, width, mobile, 
       for (const height of KEYBOARD_VIEWS) {
         await view(height);
         await sleep(300);
+        let under = 0;
         for (const id of ids) {
           const placed = await page.evaluate((id) => {
             const sheet = document.querySelector("[data-apply-sheet]"), field = sheet?.querySelector(`[data-apply-field="${id}"]`), bar = sheet?.querySelector("[data-apply-submit]")?.parentElement;
@@ -89,10 +90,13 @@ export default async function sheetFieldNotCovered({ page, BASE, width, mobile, 
             return under ? "밑" : "위";
           }, id);
           if (placed === "없음") { bad(`검사 못 함: 칸(${id})을 찾지 못했어요`); continue; }
+          if (placed === "밑") under++;
           // 맨 위 칸은 시트가 더 내려가지 않아 띠 밑으로 못 간다 — 그때도 가려지지 않았는지는 그대로 본다
           await sleep(350);
           judge(await page.evaluate(readFocus), bad, `자판이 올라온 화면(높이 ${height})에서 ${placed === "밑" ? "띠 밑에 있던 " : ""}칸(${id})에 커서`);
         }
+        // 띠 밑에 놓아 본 칸이 하나도 없으면 이 규칙은 아무것도 보지 않은 것이다(빈 통과 막기)
+        if (!under) bad(`검사 못 함: 자판이 올라온 화면(높이 ${height})에서 띠 밑에 놓을 수 있는 칸이 하나도 없었어요`);
       }
 
       // ② 커서를 먼저 두고 그 뒤에 자판이 올라온다 — 맨 아래 글 칸
