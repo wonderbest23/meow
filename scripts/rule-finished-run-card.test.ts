@@ -31,7 +31,8 @@ const lineOf = (html: string) => { const hit = html.match(/data-agent-browser-li
 
 /** 운영에서 본 일하던 중의 속말(넘겨받을 때의 안내 한 줄) */
 const INNER = "화면이 제대로 보이지 않아 장바구니에 담겼는지 확인하지 못했어요. 장바구니 버튼을 눌러 주세요.";
-const THUMB = "data:image/jpeg;base64,AAAA";
+/** 판정을 거친 그림의 꼴 — 시험은 고르기(lib/agent/remote/still.ts shownStill)를 거친 것으로 친다 */
+const THUMB = "data:image/jpeg;base64,AAAA" as import("../lib/agent/remote/still").ShownStill;
 const ENDS = ["done", "failed", "stopped"] as const;
 const PATHS = ["server", "device"] as const;
 const noop = () => undefined;
@@ -68,7 +69,7 @@ async function main() {
       const id = `b-${n++}`;
       const stored = cleanTalkCard(JSON.parse(JSON.stringify(lib.browserTalkCard(kept, id, "w1"))));
       assert.ok(stored && stored.kind === "browser", `${cell}: 기록에 남는다`);
-      if (thumb) rememberApprovalThumb(id, kept.thumb ?? "");
+      if (thumb && kept.thumb) rememberApprovalThumb(id, kept.thumb);
       const work = { kind: "work", id: "w1", title: "장바구니 담기", line: "", goal: "", runId: `r-${n}`, outcome: { status: end, line: INNER } };
       const messages = [{ id: "m1", role: "assistant", text: "", at: 1, cards: [work] }, { id: "m2", role: "assistant", text: "", at: 2, cards: [stored] }] as never;
       const ended = lib.browserCardEnded(messages, stored);

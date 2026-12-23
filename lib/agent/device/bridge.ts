@@ -135,11 +135,11 @@ export function blankPixels(rgba: ArrayLike<number>, spread = BLANK_SPREAD): boo
 }
 /** base64 JPEG 이 빈 그림인가 — 실패하면 던진다(부르는 쪽이 그림 그대로 둔다) */
 export type BlankCheck = (jpeg: string) => Promise<boolean>;
-/** 브라우저 캔버스로 그림의 모든 점을 읽어 판별 — 그림은 이 화면 안에서만 다룬다 */
-export const canvasBlank: BlankCheck = async (jpeg) => {
+/** 브라우저 캔버스로 그림(data 주소)의 모든 점을 읽어 판별 — 그림은 이 화면 안에서만 다룬다. 기록에 남길 그림 고르기(lib/agent/remote/still.ts shownStill)도 이 판정 하나를 쓴다 */
+export const canvasBlankUrl = async (url: string): Promise<boolean> => {
   const image = new Image();
-  image.src = `data:image/jpeg;base64,${jpeg}`;
-  await image.decode();
+  // 그림이 실리기(load)를 기다린다 — image.decode() 는 화면을 그리지 않는 동안(가려진 탭 · 백그라운드) 다음 그리기 전까지 끝나지 않는다(2026-12-23 실측: 가려진 화면에서 8초 넘게, load 는 1~6ms). 손님이 자리를 비운 사이 일이 끝나도 판정은 돌아야 한다
+  await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error("image")); image.src = url; });
   const width = image.naturalWidth, height = image.naturalHeight;
   if (!width || !height) throw new Error("size");
   const canvas = document.createElement("canvas");
@@ -149,6 +149,8 @@ export const canvasBlank: BlankCheck = async (jpeg) => {
   context.drawImage(image, 0, 0);
   return blankPixels(context.getImageData(0, 0, width, height).data);
 };
+/** 기기가 찍은 base64 JPEG 의 판정 — 같은 캔버스 판정으로 */
+export const canvasBlank: BlankCheck = (jpeg) => canvasBlankUrl(`data:image/jpeg;base64,${jpeg}`);
 
 export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: DeviceOutgoing) => void, options: DeviceBridgeOptions = {}): DeviceBridge {
   const shrink = options.shrink === undefined ? (typeof document === "undefined" ? null : canvasShrink) : options.shrink;
