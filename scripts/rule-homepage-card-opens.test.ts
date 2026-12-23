@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { homepageOpensFor, planLandingReadiness } from "../lib/landing/from-plan";
+import { homepageFillPrompt } from "../lib/landing/ai-fill";
 import { studioLockedStep, studioSteps } from "../lib/plan-builder/studio";
 import { COACH_KEY, COACH_VERSION, type CoachState } from "../lib/plan-builder/coach";
 
@@ -61,5 +62,26 @@ const studio = read("app/plan/studio/Studio.tsx");
 assert.ok(studio.includes('studioLockedStep(tab, steps, workspaceOpen, tab === "homepage" && homepageOpensFor(plan).ready)'), "작업실 칸 잠금도 한 곳 판정을 쓴다");
 const route = read("app/api/plan/landing/route.ts");
 assert.ok(route.includes("const source = { planTitle: plan.title, business: {}, answers: plan.answers, contactEmail: access.email ?? \"\" };") && route.includes("planLandingReadiness(source)"), "서버는 같은 입력(제목 · 답)으로 같은 함수를 부른다");
+
+// 4) 같은 홈페이지로 가는 다른 입구 — 왼쪽 메뉴의 홈페이지 줄도 같은 조건(칸은 열렸는데 메뉴는 '잠김'이면 어긋난다 · 독립 대조 2026-12-24)
+const rail = read("app/plan/BusinessRailTree.tsx");
+assert.ok(rail.includes("const homepageReady = useMemo(() => homepageOpensFor(plan).ready, [plan]);"), "왼쪽 메뉴도 한 곳 판정을 쓴다");
+assert.ok(rail.includes('const reachable = step.id === "homepage" && homepageReady ? true : step.id === "care" || step.id === "launch" || step.id === "homepage" ? workspaceOpen :'), "홈페이지 줄은 준비됐으면 열리고 아니면 예전 조건 · 개업 준비 · 유지보수 줄은 그대로");
+/* 여는 조건을 따로 적은 곳이 더 없다 — homepage 를 workspaceOpen 만으로 막는 줄은 studioLockedStep 의 한 줄(준비 판정 뒤)뿐 */
+const lockLines = [rail, studio, read("lib/plan-builder/studio.ts")].join("\n").split("\n").filter((line) => /"homepage"/.test(line) && /workspaceOpen/.test(line) && !/homepageReady|homepageOpensFor/.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line));
+assert.deepEqual(lockLines.map((line) => line.trim()), ['if (step === "homepage") return workspaceOpen ? null : step;'], "준비 판정 없이 홈페이지를 막는 줄은 이 한 줄뿐(바로 앞줄이 준비됐으면 연다)");
+assert.ok(read("lib/plan-builder/studio.ts").includes('  if (step === "homepage" && homepageReady) return null;\n  if (step === "homepage") return workspaceOpen ? null : step;'), "그 줄 바로 앞이 준비 판정");
+
+// 5) 대화를 마치기 전에 연 홈페이지의 뒤로가기는 잠긴 계획서가 아니라 대화로
+const screen = read("app/plan/homepage/HomepageScreen.tsx");
+assert.ok(screen.includes("setChatPending(Boolean(plan) && shouldResumeBusinessChat(plan!));") && screen.includes("chatPending ? businessChatHref(screenPlanId) :"), "뒤로가기 — 대화를 안 마쳤으면 대화로");
+
+// 6) 사업 방향 없이 채우는 글 — 손님의 사업 소개(첫 말)가 재료로 간다 · 방향이 있으면 그 한 줄 소개가 대신한다
+{
+  const about = "분당 정자동에서 꽃집을 열려고 해요. 포장으로만 팔아요.";
+  const withAbout = { id: "p", title: "꽃담", answers: { [COACH_KEY]: { state: { ...coach, business: { ...coach.business, description: about } } } } };
+  assert.ok(homepageFillPrompt(withAbout as never).user.includes(`손님이 한 사업 소개: ${about}`), "사업 방향이 없으면 사업 소개를 넘긴다");
+  assert.ok(!homepageFillPrompt(known as never).user.includes("손님이 한 사업 소개"), "소개가 없으면 줄도 없다");
+}
 
 console.log("rule-homepage-card-opens: 홈페이지 카드가 섰으면 누를 때 홈페이지가 열린다 — 조건 한 곳(카드 · 서버 · 작업실 칸) — 통과");

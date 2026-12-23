@@ -10,6 +10,7 @@ import { subscribeGeneration } from "../../lib/plan-builder/generation-queue";
 import { journeySteps, JOURNEY_LABELS, JOURNEY_ORDER, OPERATING_LAUNCH_LABEL, WORKSPACE_TAB_EVENT, WORKSPACE_TAB_REQUEST, type JourneyStepId } from "../../lib/plan-builder/journey";
 import { stepForStudioTab, studioHref, studioTabForStep, studioTabParam, STUDIO_PATH, STUDIO_REDIRECT } from "../../lib/plan-builder/studio";
 import { businessChatHref, shouldResumeBusinessChat } from "../../lib/plan-builder/business-hub";
+import { homepageOpensFor } from "../../lib/landing/from-plan";
 import { planDisplayName } from "../../lib/plan-builder/business-name";
 import { useHomepageStatus } from "./use-homepage";
 import shell from "./PlanShell.module.css";
@@ -73,6 +74,8 @@ function PlanBranch({ plan, here, documentToc, pathname }: { plan: Plan; here: R
    * 예전엔 '개업 준비'로 가는 길이 대화 화면의 링크 하나뿐이라 9단계 준비 과정과 홍보 키트를 다시 찾기 어려웠다.
    */
   const workspaceOpen = !shouldResumeBusinessChat(plan);
+  /* 홈페이지 줄은 작업실 홈페이지 칸과 같은 조건으로 열린다(한 곳 판정 homepageOpensFor) — 칸은 열렸는데 메뉴는 잠김이면 어긋난다. 규칙 시험: scripts/rule-homepage-card-opens.test.ts */
+  const homepageReady = useMemo(() => homepageOpensFor(plan).ready, [plan]);
   /* 단계 목록은 journey.ts 한 곳에서 — '개업 준비'는 사업 관리 화면이 열릴 때만 보인다(번호는 보이는 순서대로) */
   const allSteps = useMemo(() => journeySteps(plan, homepage), [plan, homepage]);
   const inStudio = pathname.startsWith(STUDIO_PATH);
@@ -108,7 +111,7 @@ function PlanBranch({ plan, here, documentToc, pathname }: { plan: Plan; here: R
     {steps.map((step, index) => {
       const current = here === step.id;
       /* 개업 준비·유지보수는 홈페이지 없이도, 홈페이지는 계획서 완성 없이도(무료 · 2026-12-05) 대화를 마치면 쓸 수 있다(사업 관리 화면과 같은 규칙) */
-      const reachable = step.id === "care" || step.id === "launch" || step.id === "homepage" ? workspaceOpen : step.state !== "todo" || index === 0 || steps[index - 1].state === "done";
+      const reachable = step.id === "homepage" && homepageReady ? true : step.id === "care" || step.id === "launch" || step.id === "homepage" ? workspaceOpen : step.state !== "todo" || index === 0 || steps[index - 1].state === "done";
       /*
        * 넷째 줄(개업 준비 · 유지보수)은 1→2→3 순서에 들지 않는다 — 대화를 마치면 열리고 끝나는 단계도 아니다.
        * 번호를 붙이면 '3 이 잠겼는데 4 가 열렸다'로 읽혀서(대표 지적 2026-11-26) 번호 대신 아이콘을 두고 가는 선으로 띄운다.
