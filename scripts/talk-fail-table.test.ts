@@ -28,7 +28,8 @@ async function main() {
 
   await rule("1) 대화 길이 내는 오류 코드는 빠짐없이 표에 있다(소스에서 긁어 봄)", () => {
     // 대화 한 차례(POST /api/talk)가 지나는 문 · 상한 · 기록 · 흐름 — 손님 말이 실패로 돌아올 수 있는 곳 전부
-    const sources = ["app/api/talk/route.ts", "lib/talk/service.ts", "lib/talk/gate.ts", "lib/talk/seq.ts", "lib/entry/gate.ts", "lib/agent/remote/server.ts", "lib/rate-limit.ts", "lib/consent/ai-routes.ts"];
+    // (옛 화면의 쓰기 거절 lib/talk/owner-refusal.ts 도 이 길에 있다 — 그 코드는 lib/talk/device-owner.ts 의 상수 하나)
+    const sources = ["app/api/talk/route.ts", "lib/talk/service.ts", "lib/talk/gate.ts", "lib/talk/seq.ts", "lib/entry/gate.ts", "lib/agent/remote/server.ts", "lib/rate-limit.ts", "lib/consent/ai-routes.ts", "lib/talk/owner-refusal.ts", "lib/talk/device-owner.ts"];
     const found = new Set<string>();
     for (const path of sources) {
       const text = read(path);
