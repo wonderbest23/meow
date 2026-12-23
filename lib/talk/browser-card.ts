@@ -1,3 +1,4 @@
+import type { ShownStill } from "../agent/remote/still";
 import type { TalkCard, TalkMessage, TalkTaskOutcome } from "./protocol";
 
 /*
@@ -9,11 +10,11 @@ import type { TalkCard, TalkMessage, TalkTaskOutcome } from "./protocol";
 export type RunEnd = TalkTaskOutcome["status"];
 export const isRunEnd = (value: unknown): value is RunEnd => value === "done" || value === "failed" || value === "stopped";
 
-/** 작업 카드(components/agent-run-card.tsx)가 기록에 넘길 브라우저 카드 — thumb 은 이 기기 메모리에서만 쓴다 */
-export type KeptBrowser = { kind: "browser"; title: string; emoji?: string; line: string; thumb?: string; ended?: RunEnd };
+/** 작업 카드(components/agent-run-card.tsx)가 기록에 넘길 브라우저 카드 — thumb 은 이 기기 메모리에서만 쓴다. 빈 그림 판정을 거친 것만(lib/agent/remote/still.ts shownStill) */
+export type KeptBrowser = { kind: "browser"; title: string; emoji?: string; line: string; thumb?: ShownStill; ended?: RunEnd };
 
 /** 넘기는 순간의 일 상태와 함께 — where(실행 길)는 모양을 바꾸지 않는다 */
-export function keptBrowserCard(live: { title: string; emoji?: string; line: string }, run: { status?: string | null; where?: string | null }, thumb?: string): KeptBrowser {
+export function keptBrowserCard(live: { title: string; emoji?: string; line: string }, run: { status?: string | null; where?: string | null }, thumb?: ShownStill | ""): KeptBrowser {
   const ended = isRunEnd(run.status) ? run.status : undefined;
   return { kind: "browser", title: live.title, ...(live.emoji ? { emoji: live.emoji } : {}), line: live.line, ...(thumb ? { thumb } : {}), ...(ended ? { ended } : {}) };
 }

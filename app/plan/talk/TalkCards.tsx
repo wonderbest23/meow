@@ -12,6 +12,7 @@ import { AgentIdentityCard, agentIdentityAsk, IDENTITY_SAID } from "../../../com
 import { useAgentWorkRun } from "../../../components/agent-remote";
 import { workOutcome } from "../../../lib/agent/remote/run-watch";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
+import type { ShownStill } from "../../../lib/agent/remote/still";
 import { StatusBadge } from "../../../components/status-badge";
 import { CardTitle } from "../../../components/card-tag";
 import { CARD_STATUS, cardFactLine, documentsDone, documentsTag } from "../../../lib/talk/card-text";
@@ -69,8 +70,8 @@ const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, directio
 /** 일 카드에 적어 둘 것 — run 은 작업 서버 상태(걸음 · 상태)를 그대로 주면 Talk 가 덩어리 줄로 바꿔 적는다(lib/talk/thinking.ts workPatchOf) */
 export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome; run?: ThinkingRun };
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
-const APPROVAL_THUMBS = new Map<string, string>();
-export const rememberApprovalThumb = (cardId: string, thumb: string) => { APPROVAL_THUMBS.set(cardId, thumb); if (APPROVAL_THUMBS.size > 20) APPROVAL_THUMBS.delete(APPROVAL_THUMBS.keys().next().value!); };
+const APPROVAL_THUMBS = new Map<string, ShownStill>();
+export const rememberApprovalThumb = (cardId: string, thumb: ShownStill) => { APPROVAL_THUMBS.set(cardId, thumb); if (APPROVAL_THUMBS.size > 20) APPROVAL_THUMBS.delete(APPROVAL_THUMBS.keys().next().value!); };
 export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, hasPlan, reopened = false, ended, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onHold, onCall, onOutbound, onContact }: { /** 연락 방법 카드의 고름 · 연 방법을 적어 둔다(app/plan/talk/TalkContact.tsx) */ onContact?: ContactSave; /** 문자 · 알림톡 · 서명 요청 카드의 답 · 결과를 적어 둔다(app/plan/talk/TalkOutbound.tsx) */ onOutbound?: OutboundSave; /** 알림 허용 질문을 그려도 되는가 — 대화 화면이 표(lib/push/ask-moment.ts)에 물은 답. 한 번 true 면 그대로 */ pushAsk?: boolean; /** 대화 카드 나머지의 상태(lib/talk/cards-rest.ts restStates) */ rest?: RestState; onRestOpened?(id: string): void; /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; /** (브라우저 카드) 이 카드의 일이 끝났다 — 끝 상태 한 줄만, 다시 열기 없음(lib/talk/browser-card.ts browserCardEnded) */ ended?: RunEnd; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void; /** 일 카드의 승인 · 선택을 누른 때(true) · 답이 실패한 때(false) — 그 카드가 기록에 들어갈 때까지 결과 차례를 맡아 둔다(lib/talk/kept-place.ts) */ onHold?(on: boolean): void }) {
   // 답한 승인 카드 — 단추 없이 답한 모양(회색 + ✓). 질문 말풍선도 그 아래 그대로
   if (card.kind === "approval") return <div className={styles.run} data-talk-card="approval">
