@@ -27,3 +27,20 @@ export function reopenSend(messages: readonly TalkMessage[]): { resend: string[]
   const refused = after.filter((message) => !resendable(message));
   return { resend: after.filter(resendable).map((message) => message.id), band: refused.at(-1)?.sendError ?? "" };
 }
+
+/**
+ * 띠 글이 '동의 안 함' 띠인가(실패 표의 다음 행동 consent) — 다시 열 때 그 사이 동의했으면 이 띠를 띄우지 않는다.
+ * 띠의 [동의하기]로 동의하고 돌아온 손님에게 'AI에 동의하지 않아…'라고 말하지 않게(화면이 동의 상태를 한 번 읽는다 · 2026-12-22)
+ */
+export const consentBand = (line: string): boolean => Boolean(line) && TALK_FAIL_KINDS.some((kind) => TALK_FAIL_TABLE[kind].next === "consent" && TALK_FAIL_TABLE[kind].line === line);
+
+/**
+ * 지금 동의했나 — 이 화면에 걸린 동의 붙잡기(components/ai-consent/AiConsentHost.tsx 가 window.fetch 에 건 것 · lib/consent/ai-consent-client.ts)에게 묻는다.
+ * 대화 화면에 들어올 때 읽는 동의 상태를 같이 쓴다(읽는 중이면 그 답을 기다린다) — 대화 화면이 새 서버 주소를 부르지 않는다(scripts/talk-screen.test.ts).
+ * 붙잡기가 없거나 상태를 못 읽었으면 false(띠를 그대로 띄운다)
+ */
+export async function agreedNow(held: { enter?: unknown; agreed?: unknown } | null | undefined): Promise<boolean> {
+  if (!held || typeof held.enter !== "function" || typeof held.agreed !== "function") return false;
+  try { await held.enter(); } catch { /* 못 읽었으면 지금 아는 값으로 */ }
+  try { return held.agreed() === true; } catch { return false; }
+}

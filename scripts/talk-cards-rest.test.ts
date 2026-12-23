@@ -198,7 +198,9 @@ async function main() {
     assert.match(view, /\{item\.image && <img /, "사진 없는 줄은 사진 자리 없이 글이 가로 가득(앱 코드 23 C-9)");
     assert.match(view, /style=\{restVars\("compare"\)\}/, "값은 JSON 한 곳");
     const css = read("components/talk-compare-card.module.css");
-    assert.match(css, /\.item:active \{ transform: scale\(var\(--rc-cmp-press-scale\)\); \}/, "누를 때 0.96배(앱 코드 press-card)");
+    // 2026-12-22 — 같은 변수 · 같은 0.96배를 scale 속성으로(transform: scale 은 전역 누름과 겹쳐 두 번 줄었다 · scripts/rule-press-feel.test.ts 2)
+    assert.match(css, /\.item:active \{ scale: var\(--rc-cmp-press-scale\); transition-duration: var\(--rc-cmp-press-time\); \}/, "누를 때 0.96배 · 누르는 시간도 표의 값(앱 코드 press-card)");
+    assert.match(css, /\.item \{ transition: scale var\(--rc-cmp-press-time\); \}/, "누르는 시간도 표의 변수(앱 코드 press-card 0.15초)");
   });
 
   if (failed) { console.log(`\n${failed}개 규칙이 깨졌어요`); process.exitCode = 1; }

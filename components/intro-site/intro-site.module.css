@@ -61,7 +61,7 @@
   line-height: 1.2;
   letter-spacing: -0.3px;
   text-align: center;
-  transition: background .2s, color .2s;
+  transition: background .2s, color .2s, scale var(--press-out) var(--press-ease);
 }
 .topbarPill:hover { background: rgb(44, 44, 46); }
 .topbar[data-tone="clear"] .topbarPill, .topbar[data-tone="dark"] .topbarPill { background: #fff; color: #000; }
@@ -104,7 +104,7 @@
  */
 .bottom { position: sticky; bottom: 0; z-index: 0; margin-top: -40px; padding: 88px 0; background: #fafafa; text-align: center; }
 .bottomTitle { padding: 0 24px; font-size: 28px; font-weight: 590; line-height: 39.2px; letter-spacing: -0.28px; }
-.bottomPill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; max-width: calc(100vw - 48px); margin-top: 24px; padding: 0 16px; border-radius: 90px; background: #000; color: #fff; font-size: 16px; font-weight: 510; line-height: 1.2; letter-spacing: -0.32px; text-align: center; transition: background .2s, color .2s; }
+.bottomPill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; max-width: calc(100vw - 48px); margin-top: 24px; padding: 0 16px; border-radius: 90px; background: #000; color: #fff; font-size: 16px; font-weight: 510; line-height: 1.2; letter-spacing: -0.32px; text-align: center; transition: background .2s, color .2s, scale var(--press-out) var(--press-ease); }
 .bottomPill:hover { background: rgb(44, 44, 46); }
 
 .white {
@@ -169,7 +169,7 @@
 /* 판 안쪽 화면 상자(테두리 2 안) = 208 × 456 = 실측 판 − 테두리 × 2(넓은 화면 280 × 612 — scripts/intro-site-measured.test.ts 가 실측 표에서 다시 계산).
    화면 한 장(--screen-w × --screen-h — components/intro-site/phone-screen.tsx 가 실측 표 intro/intro.phone.screen.* 에서 준다)을 이 너비에 맞춰 통째로 줄이고 남는 높이는 위아래로 나눈다 */
 .phone { --phone-inner-w: 208; --phone-inner-h: 456; position: relative; width: 212px; height: 460px; overflow: hidden; border: 2px solid rgba(183, 183, 183, .15); border-radius: 27.4px; background: #fff; box-shadow: 0 3.877px 45.849px rgba(0, 0, 0, .12), 0 28.11px 11.632px rgba(0, 0, 0, .01), 0 15.509px 9.693px rgba(0, 0, 0, .03), 0 6.785px 6.785px rgba(0, 0, 0, .05), 0 1.939px 3.877px rgba(0, 0, 0, .06); }
-.screen { position: absolute; top: calc((var(--phone-inner-h) - var(--screen-h) * var(--phone-inner-w) / var(--screen-w)) * .5px); left: 0; transform: scale(calc(var(--phone-inner-w) / var(--screen-w))); transform-origin: 0 0; opacity: 0; transition: opacity .3s; }
+.screen { position: absolute; top: calc((var(--phone-inner-h) - var(--screen-h) * var(--phone-inner-w) / var(--screen-w)) * .5px); left: 0; transform: scale(calc(var(--phone-inner-w) / var(--screen-w))); transform-origin: 0 0; opacity: 0; transition: opacity .3s, scale var(--press-out) var(--press-ease); }
 .screen[data-on] { opacity: 1; }
 /* 알약 띠: 위 8 · 안쪽 8 0 28 · 양끝 16%/84% 흐림 · 그림자 4겹 · 사이 10 */
 .pillViewport { position: relative; margin-top: 8px; padding: 8px 0 28px; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%); }
@@ -209,7 +209,7 @@
 .priceTitle { margin-top: 24px; font-size: 28px; font-weight: 590; line-height: 39.2px; letter-spacing: -0.28px; }
 .priceLead { margin-top: 16px; font-size: 16px; font-weight: 510; line-height: 22.4px; letter-spacing: -0.16px; }
 .tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 48px 24px 0; }
-.tile { display: flex; flex-direction: column; gap: 14px; padding: 20px 20px 24px; border-radius: 28px; background: #1d1d1f; color: #fff; transition: background-color .2s; }
+.tile { display: flex; flex-direction: column; gap: 14px; padding: 20px 20px 24px; border-radius: 28px; background: #1d1d1f; color: #fff; transition: background-color .2s, scale var(--press-out) var(--press-ease); }
 .tileVisual { position: relative; display: block; height: 200px; overflow: hidden; border-radius: 24px; }
 /* 그림 183 · 위 36 · 가운데(참고 쪽은 금속 물체 그림 — 우리는 우리 화면 캡처가 아래에서 올라온 모양) */
 .tileVisual img { position: absolute; top: 36px; left: 50%; display: block; width: 183px; height: auto; transform: translateX(-50%); border-radius: 12px; }
@@ -318,7 +318,7 @@
 .qrCaption { margin-top: 27px !important; font-size: 14px; line-height: 19.6px; letter-spacing: -0.14px; }
 .qrLinks { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-top: 14px; }
 /* 흐림 .5 는 흰 판 위 3.98:1 — .6(5.7:1)으로 */
-.qrOpen { font-size: 14px; line-height: 19.6px; letter-spacing: -0.14px; color: rgba(0, 0, 0, .6); transition: color .16s; }
+.qrOpen { font-size: 14px; line-height: 19.6px; letter-spacing: -0.14px; color: rgba(0, 0, 0, .6); transition: color .16s, scale var(--press-out) var(--press-ease); }
 .qrOpen:hover { color: #000; }
 /* 머리줄: 단추 바로 아래(위 48 · 안쪽 위 8) 가운데 — 좁은 틀(430)에서는 오른쪽 끝에 맞춘다(넘치지 않게) */
 .getApp[data-place="top"] .qrDrop { top: 100%; right: -50px; padding-top: 8px; }
@@ -327,7 +327,7 @@
 .getApp[data-place="store"] .qrDrop, .getApp[data-place="bottom"] .qrDrop { top: 50%; left: 50%; margin: -191px 0 0 -179px; }
 /* 언어 칩 — 실측: 26 · 16/18px 500 · 흐리게 .6 · 꺾쇠 칸 26(18) · 사이 4 → 메뉴 168 · r18 · 안쪽 8 · 칩 아래 12 · 줄 152 × 40 r12 · 안쪽 0 12 */
 .lang { position: relative; display: flex; align-items: center; }
-.chip { display: flex; align-items: center; flex-shrink: 0; gap: 4px; min-height: 26px; padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; font-size: 16px; font-weight: 500; line-height: 21.6px; letter-spacing: -0.36px; opacity: .6; cursor: pointer; transition: opacity .1s; }
+.chip { display: flex; align-items: center; flex-shrink: 0; gap: 4px; min-height: 26px; padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; font-size: 16px; font-weight: 500; line-height: 21.6px; letter-spacing: -0.36px; opacity: .6; cursor: pointer; transition: opacity .1s, scale var(--press-out) var(--press-ease); }
 .chip:hover, .lang[data-open] .chip { opacity: 1; }
 /* 맨 위 우주 영상 위(투명 머리줄)에서는 흰 글자 × .6 이 2.8:1 — 그 자리만 흐리게 하지 않는다(대입: 참고 쪽은 밝은 영상 위 검은 글자 × .6 = 5.9:1) */
 .topbar[data-tone="clear"] .chip { opacity: 1; }

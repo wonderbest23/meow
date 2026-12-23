@@ -2,9 +2,9 @@
 .admin :is(button,input,textarea,select) { font-family: inherit; }
 .admin :is(button,a) svg { display: inline-block !important; flex-shrink: 0; }
 .admin :is(input,textarea,select) { background: var(--app-surface); color: var(--app-text); border-color: var(--app-line-strong); font-size: 15px; }
-.admin button { min-height: 42px; border-radius: 8px; transition: background .18s,border-color .18s,transform .18s; }
+.admin button { min-height: 42px; border-radius: 8px; transition: background .18s,border-color .18s,transform .18s,scale var(--press-out) var(--press-ease); }
 .admin button:disabled { opacity: .5; cursor: not-allowed; }
-.admin button:active:not(:disabled) { transform: scale(.985); }
+.admin button:active:not(:disabled) { scale: var(--press-scale); transition-duration: var(--press-in); }
 .admin :global(main) { background: transparent; }
 .admin :global(.admin-dash-cards > article), .admin :global(.admin-dash-panel), .admin :global(.admin-home-fields), .admin :global(.admin-home-seclist) { background: var(--app-panel-fill); border: 1px solid var(--app-line); border-radius: 8px; }
 .admin :global(.admin-chat-room), .admin :global(.admin-payment-detail) { background: var(--app-surface); border-color: var(--app-line); }
