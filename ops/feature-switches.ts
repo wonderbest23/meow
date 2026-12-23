@@ -32,6 +32,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "AGENT_OPEN_TO_ALL", state: "on", what: "대신 하기(서버 브라우저) — 모든 계정" },
   { env: "AGENT_SCHEDULE_OPEN_TO_ALL", state: "on", what: "예약 실행의 서버 브라우저 — 모든 계정" },
   { env: "OPEN_ALL_TO_SIGNED_IN", state: "on", what: "운영자에게만 보이던 문을 모든 계정에게" },
+  { env: "HOMEPAGE_AI_LIMIT_OPEN", state: "on", what: "홈페이지 AI(글 채우기 · 시안 · 사진) 계정 하루 한도를 로그인한 계정에게도 운영자 값으로(2026-12-24 사장님 \"한도풀어\" — 손님을 받기 시작하면 끈다 · 하루 전체 합계는 그대로)" },
   { env: "DEVICE_BROWSER_ENABLED", state: "on", what: "폰 안 브라우저" },
   { env: "PEOPLE_IDEAS_ENABLED", state: "on", what: "직원 연결 아이디어 시안" },
   { env: "INTRO_SITE_ENABLED", state: "on", what: "앱 소개 첫 화면" },
