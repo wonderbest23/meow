@@ -41,6 +41,25 @@ export function aiFillLimited(reply: { error?: { code?: unknown } | null } | nul
   return reply?.error?.code === AI_FILL_LIMIT_CODE;
 }
 
+/*
+ * 편집 화면의 [다시 채우기] 줄이 무슨 말을 할지(한 곳 판정) — 줄의 말은 언제나 참이어야 한다(독립 대조 2026-12-24):
+ *   limit   이번에 하루 한도로 거절됨(저절로든 손으로 눌렀든) — 한도라고 말하고 내일을 가리킨다
+ *   failed  이번에 저절로 채우기가 실패함 — 'AI로 다듬지 못해'
+ *   never   이번에 실패한 것은 아니고 기록으로만 안다(전에 실패했거나 한 번도 돌린 적 없음) — '아직 AI로 다듬지 않았어요'(시도한 적 없는 홈페이지에도 참인 말) · 닫을 수 있다
+ *   null    줄 없음
+ */
+export type RefillNotice = "limit" | "failed" | "never" | null;
+export function refillNotice(input: { failedNow: boolean; limited: boolean; never: boolean; dismissed: boolean }): RefillNotice {
+  if (input.limited && (input.failedNow || input.never)) return "limit";
+  if (input.failedNow) return "failed";
+  return input.never && !input.dismissed ? "never" : null;
+}
+export const REFILL_NOTICE_TEXT: Record<Exclude<RefillNotice, null>, string> = {
+  limit: "오늘 AI 글 채우기 횟수를 다 썼어요. 내일 [다시 채우기]를 눌러 주세요.",
+  failed: "AI로 다듬지 못해 계획서 답을 그대로 넣었어요. 직접 고치거나 [다시 채우기]를 눌러 주세요.",
+  never: "아직 AI로 글을 다듬지 않았어요. [다시 채우기]를 누르면 계획서로 채워 드려요.",
+};
+
 type FillMark = { draft: { pageData?: { aiFill?: { at?: string } | null } | null } };
 
 /** 채우기 기록 시각(없으면 "") — 요청 전후를 견줘 새로 채워졌는지 본다 */

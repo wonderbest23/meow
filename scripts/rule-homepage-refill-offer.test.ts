@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AI_FILL_LIMIT_CODE, aiFillLimited, needsAutoAiFill, neverAiFilled, retriesAutoAiFill } from "../lib/landing/ai-fill-auto";
+import { AI_FILL_LIMIT_CODE, aiFillLimited, needsAutoAiFill, neverAiFilled, REFILL_NOTICE_TEXT, refillNotice, retriesAutoAiFill } from "../lib/landing/ai-fill-auto";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const at = "2026-12-24T01:00:00.000Z";
@@ -37,10 +37,25 @@ assert.equal(retriesAutoAiFill(site(fresh), false), true, "막 만든 홈페이�
 const screen = read("app/plan/homepage/HomepageScreen.tsx");
 assert.ok(screen.includes("retriesAutoAiFill(data.site, pick)"), "여는 길: 저절로 채울지는 한 곳 판정으로");
 assert.ok(!/[^a-zA-Z]needsAutoAiFill\(data\.site\)/.test(screen), "여는 길이 '만든 직후' 신호만 보지 않는다");
-const notice = screen.slice(screen.indexOf("neverAiFilled(site)"), screen.indexOf("다시 채우기</AppButton>"));
-assert.ok(notice.length > 0, "[다시 채우기] 줄은 채우기 기록으로도 보인다");
-assert.match(screen, /\(aiFillFailed \|\| \(Boolean\(screenPlanId\) && neverAiFilled\(site\)\)\)/, "화면 상태(이번에 실패) 또는 채우기 기록(전에 실패) — 계획서 홈페이지일 때");
-assert.ok(notice.includes("runAiFill(projectId, site.updatedAt, false)"), "단추는 손으로 누르는 채우기를 부른다");
+assert.ok(screen.includes("refillNotice({ failedNow: aiFillFailed, limited: aiFillLimit, never: Boolean(screenPlanId) && neverAiFilled(site), dismissed: refillDismissed })"), "[다시 채우기] 줄은 한 곳 판정으로 — 화면 상태(이번 실패) · 채우기 기록(전에 실패) · 계획서 홈페이지일 때");
+assert.ok(screen.includes("REFILL_NOTICE_TEXT[notice]") && screen.includes("runAiFill(projectId, site.updatedAt, false)"), "줄의 말은 표에서 · 단추는 손으로 누르는 채우기");
+
+// 3-1) 줄의 말은 언제나 참(독립 대조 2026-12-24)
+const N = (failedNow: boolean, limited: boolean, never: boolean, dismissed = false) => refillNotice({ failedNow, limited, never, dismissed });
+assert.equal(N(false, false, false), null, "채운 홈페이지에는 줄이 없다");
+assert.equal(N(true, false, true), "failed", "이번에 저절로 채우기가 실패");
+assert.equal(N(true, true, true), "limit", "이번에 저절로 채우다 한도");
+assert.equal(N(false, true, true), "limit", "손으로 눌러 한도에 걸려도 한도라고 말한다('AI로 다듬지 못해'로 바뀌지 않는다)");
+assert.equal(N(false, false, true), "never", "다시 열었을 때 — 기록으로만 안다");
+assert.equal(N(false, false, true, true), null, "기록으로만 아는 줄은 닫을 수 있다");
+assert.equal(N(true, false, true, true), "failed", "이번 실패 줄은 닫기와 상관없이 보인다");
+assert.equal(N(false, true, false), null, "채워졌으면 한도 상태가 남아 있어도 줄이 없다");
+assert.ok(!/못해|못했/.test(REFILL_NOTICE_TEXT.never), "기록으로만 아는 줄은 '실패했다'고 말하지 않는다 — AI 를 돌린 적 없는 홈페이지에도 참인 말");
+assert.ok(/한도|횟수/.test(REFILL_NOTICE_TEXT.limit) && REFILL_NOTICE_TEXT.limit.includes("내일"), "한도 줄은 까닭과 언제 되는지");
+for (const text of Object.values(REFILL_NOTICE_TEXT)) assert.ok(text.includes("[다시 채우기]"), "줄마다 단추 이름");
+assert.match(screen, /else if \(aiFillLimited\(data\)\) \{ setAiFillLimit\(true\);/, "한도 거절은 저절로든 손으로든 한도 상태로 적는다(auto 조건 아래에 두지 않는다)");
+assert.ok(!/auto && aiFillLimited\(data\)/.test(screen), "한도 상태를 저절로 채우기에만 묶지 않는다");
+assert.ok(screen.includes('notice === "never" && <AppButton variant="text" size="small" type="button" onClick={() => setRefillDismissed(true)}>닫기</AppButton>'), "기록으로만 아는 줄에는 닫기");
 
 // 4) 까닭을 그대로
 assert.equal(aiFillLimited({ error: { code: AI_FILL_LIMIT_CODE } }), true);
@@ -48,10 +63,12 @@ for (const other of [null, undefined, {}, { error: null }, { error: { code: "AI_
 const route = read("app/api/projects/[projectId]/landing/ai-fill/route.ts");
 assert.ok(route.includes(`code: "${AI_FILL_LIMIT_CODE}"`), "서버의 한도 거절 코드와 같은 값");
 assert.ok(screen.includes("aiFillLimited(data)") && screen.includes("fillLimited={aiFillLimit}"), "화면이 한도 거절을 읽어 시안 고르기 화면에 넘긴다");
-assert.match(screen, /aiFillLimit \? "오늘 AI 글 채우기 횟수를 다 써서[^"]+" : "AI로 다듬지 못해/, "편집 화면 줄도 한도면 한도라고 말한다");
 const picker = read("app/plan/homepage/HomepagePickThree.tsx");
 assert.ok(picker.includes('fillLimited ? tr("homepage.pick.fillLimit") : tr("homepage.pick.fillFailed")'), "시안 고르기 화면: 한도면 한도 줄");
 for (const lang of ["ko", "en", "ja", "vi", "zh"]) assert.match(read(`lib/i18n/messages/${lang}.ts`), /"homepage\.pick\.fillLimit": ".+",/, `${lang}: 한도 줄 문구`);
 assert.match(read("lib/i18n/messages/ko.ts"), /"homepage\.pick\.fillLimit": "[^"]*(횟수|한도)[^"]*내일[^"]*"/, "한국어 줄은 까닭(횟수)과 언제 되는지(내일)를 말한다");
+/* 시안 고르기 화면에서 할 일은 고르기다 — 고르면 저절로 채우지 않으니(retriesAutoAiFill picking false) '다시 열면 채워 드려요'는 거짓이 된다. 고른 뒤의 길(단추)을 말한다 */
+assert.match(read("lib/i18n/messages/ko.ts"), /"homepage\.pick\.fillLimit": "[^"]*고른 뒤[^"]*\[다시 채우기\][^"]*"/, "한국어 줄은 고른 뒤 누를 단추를 가리킨다");
+assert.ok(!/"homepage\.pick\.fillLimit": "[^"]*다시 열면/.test(read("lib/i18n/messages/ko.ts")), "'다시 열면 채워 드려요'라고 약속하지 않는다");
 
 console.log("rule-homepage-refill-offer: 채운 적 없는 홈페이지는 다시 열어도 채울 길이 있다 · 고르기 전엔 저절로 · 고른 뒤엔 단추 · 한도는 한도라고 말한다 — 통과");
