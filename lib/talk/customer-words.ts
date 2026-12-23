@@ -260,12 +260,21 @@ export function dropInternalState(text: string): string {
   return out.replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
 }
 
+/*
+ * AI 가 쓴 줄바꿈 태그(<br> · <br/> · <br />)는 줄바꿈 — 손님 화면은 태그를 그리지 않아 '<br>' 글자가 말풍선 하나로 그대로 보인다(2026-12-23 실제 AI 재확인 · 김치 답).
+ *   태그 글자만 바꾼다(다른 꺾쇠 글 '<어벤져스: 둠스데이>' · 'a < b'는 그대로) · 두 번 해도 같다. 글자 보존 시험의 이름 붙은 예외 ②(scripts/rule-text-letters-kept.test.ts 1-3)
+ */
+/** 태그와 그에 맞닿은 빈칸 · 줄바꿈 한 묶음 — 태그와 떨어진 빈 줄은 건드리지 않는다(앞쪽 글이 줄면 흐르는 동안 정한 말풍선 자리가 밀린다 · 독립 대조 2차) */
+const BREAK_RUN = /\s*(?:<br[ \t]*\/?>\s*)+/gi;
+/** 묶음 하나는 줄바꿈 하나, 묶음에 든 줄바꿈 · 태그가 둘 이상이면 빈 줄 하나(문단 나눔) */
+export const breakTagsToLines = (text: string): string => (/<br[ \t]*\/?>/i.test(text) ? text.replace(BREAK_RUN, (run) => ((run.match(/\n|<br[ \t]*\/?>/gi) ?? []).length >= 2 ? "\n\n" : "\n")) : text);
+
 /** 손님이 읽을 AI 글 — 내부 이름(③) · 내부 자료 이름 · 앞 주제 미루는 말(④) · 앞 주제를 끌어오는 문장(⑤)을 빼고, 괄호에 든 출처 문장은 따로 한 문장으로(⑥), 줄을 건넌 괄호는 한 줄로(⑦), 오늘과 어긋난 날수 문장은 뺀다(⑧ — now 를 넣었을 때). 괄호 안 영문 식별자는 빼고 약어엔 쉬운 말(⑨), 겹친 조건 · 괄호 전화번호는 고친다(⑩), 가벼운 질문 답의 고정 말은 코드가(lib/talk/light-questions.ts). 줄 · 문단 모양은 그대로, 바뀐 것이 없으면 같은 글 */
 export function customerText(text: string, options: { now?: Date; /** 이 차례의 손님 말 — 있을 때만 가벼운 질문 답의 고정 말을 맞춘다(엔진 · lib/talk/light-questions.ts) */ message?: string; /** 목록 이름 줄 나누기(listTitleSeparator)를 여기서 할지 — 엔진은 모든 문장 거름 뒤에 따로 한다(false) */ listTitles?: boolean } = {}): string {
   // 같은 문단은 한 번만 — 맨 먼저(질문 줄을 세는 가벼운 질문 모양보다 앞 · 2026-12-11 점검 18차 2 — lib/talk/repeat-blocks.ts)
   // 번호 목록 줄은 제 줄에(2026-12-10 점검 11차 2 — lib/talk/list-items.ts) — 문장 거름보다 먼저: 한 줄에 붙은 항목이 거름 앞에서 제 줄(한 덩어리)이 되게(2026-12-20 · lib/talk/sentences.ts)
   // → 문장 거름 → 이름이 :를 품은 목록 줄의 구분은 줄바꿈(29차 22 — 거름 뒤: 이름 줄 · 설명 줄로 나뉜 항목이 거름에게 따로 보이지 않게. 엔진은 모든 거름 뒤에 따로 — listTitles: false) → 그다음 가벼운 질문 모양
-  const cleaned = cleanCustomerText(dropInternalState(plainPhrasing(plainLatin(plainFileWords(numberedItemsOnOwnLines(dropRepeatedBlocks(text)))))), options);
+  const cleaned = cleanCustomerText(dropInternalState(plainPhrasing(plainLatin(plainFileWords(numberedItemsOnOwnLines(dropRepeatedBlocks(breakTagsToLines(text))))))), options);
   return shapeLightQuestions(options.listTitles === false ? cleaned : listTitleSeparator(cleaned), options.message);
 }
 function cleanCustomerText(text: string, options: { now?: Date }): string {

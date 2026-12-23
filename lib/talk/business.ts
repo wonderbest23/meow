@@ -118,18 +118,20 @@ export async function saveFacts(store: BusinessStore, ownerHash: string, planId:
  */
 /** 짐작 줄마다 값 앞에 붙는 표시 — 머리 아래 한 줄만으로는 실제 AI 가 짐작 값('스마트스토어' · '꼼꼼히 해 주는 곳')을 손님 것으로 말했다(2026-12-23 재확인). 값 옆에 붙어 있어야 값과 함께 읽힌다 */
 export const GUESSED_ROW_MARK = "서비스 짐작 · 손님이 말한 적 없음";
+/** 짐작 줄의 글 — AI 에게 짐작 값을 주는 모든 길(상태 글 businessState · 도구 결과 lib/talk/tools.ts guessed_by_service)이 이것 하나를 쓴다(2026-12-23 독립 대조: 도구 결과에는 표시가 없었다 · scripts/rule-guessed-rows-not-said.test.ts 7) */
+export const guessedRowText = (row: { label: string; value: string }): string => `${row.label} (${GUESSED_ROW_MARK}): ${row.value}`;
 export const GUESSED_NOTE = `The rows below, each marked (${GUESSED_ROW_MARK}), are the service's own guesses - the founder never said them. Never state one as a fact about the founder (something the founder has, does, uses or sells through). If one matters to your answer, put it as a condition ("…하신다면") or say that it is only a guess ("짐작으로 잡아 둔 값이에요").`;
 
 /** AI 에게 주는 사업 상태 한 덩어리 — 손님 말마다 맨 앞에 붙는다(서버가 만든 자료). 사업이 없으면 없다고 적는다 */
 export function businessState(business: TalkBusiness | null): string {
   if (!business) return "[지금 사업 상태 — 서버가 붙인 자료]\n아직 만든 사업이 없어요. The founder has not described a business yet.";
-  const rows = (items: TalkRow[], mark = "") => (items.length ? items.map((item) => `- ${item.label}${mark}: ${item.value}`).join("\n") : "(none)");
+  const rows = (items: TalkRow[], text = (item: TalkRow) => `${item.label}: ${item.value}`) => (items.length ? items.map((item) => `- ${text(item)}`).join("\n") : "(none)");
   return [
     "[지금 사업 상태 — 서버가 붙인 자료]",
     `사업 이름: ${business.title}`,
     // 칸 이름이 '[손님이 말한 것]'이면 AI 가 옛 기록을 이번 말로 여겨 '말씀하신 …'이라고 했다(2026-12-09 점검 3차 — scripts/rule-memory-background.test.ts)
     `[예전에 저장해 둔 것 — 손님이 앞서 말했던 사업 정보]\n${rows(business.known)}`,
-    `[서비스가 먼저 정해 둔 것(짐작)]\n${business.guessed.length ? `${GUESSED_NOTE}\n` : ""}${rows(business.guessed, ` (${GUESSED_ROW_MARK})`)}`,
+    `[서비스가 먼저 정해 둔 것(짐작)]\n${business.guessed.length ? `${GUESSED_NOTE}\n` : ""}${rows(business.guessed, guessedRowText)}`,
     `[save_facts 칸 이름]\n${business.keys.map((item) => `${item.key}=${item.label}`).join(", ")}`,
     ...(business.hasPlan ? ["[만들어 둔 것] 사업계획서"] : []),
     "This saved business is background for the conversation, not a checklist: do not steer toward 사업자등록, opening steps or a plan unless they ask. They may already be running it.",

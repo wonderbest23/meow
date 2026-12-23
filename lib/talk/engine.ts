@@ -10,7 +10,7 @@ import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 import { isNoReply } from "./no-reply";
 import { hasNotice, toolAnswered } from "./notice-line";
-import { customerText, dropSavedBusinessTie, dropUnaskedSelfConduct } from "./customer-words";
+import { breakTagsToLines, customerText, dropSavedBusinessTie, dropUnaskedSelfConduct } from "./customer-words";
 import { businessLineIn, businessLineTail, otherBusiness, savedAsideIn } from "./business-line";
 import { preOpeningIn, preOpeningTail } from "../facts/policy-funds";
 import { signPromise, signPromiseKept } from "../integrations/sign-follow";
@@ -121,7 +121,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 오늘을 넣어 — 찾아본 기사의 어긋난 날수 문장을 뺀다(⑧ · 2026-12-10 점검 7차 22). 손님 말을 넣어 — 첫마디 차례에만 가벼운 질문 답의 고정 말(10차 5 · lib/talk/light-questions.ts)
     // 이 사업의 첫마디 차례(save_facts 가 정한다 — lib/talk/biz-opening.ts) — 저장 · 짐작을 알리는 문장은 어디에 있든 뺀다(2026-12-11 점검 19차 2)
     // 한 줄에 붙은 번호 항목은 맨 먼저 제 줄로 — 문장 거름들이 항목을 한 덩어리(목록 줄)로 보게(2026-12-20 '3. 한 번에 큰 매출이 생겨요.' 조각 · lib/talk/sentences.ts · scripts/rule-numbered-items-own-line.test.ts 6)
-    if (reason !== "failed") final = numberedItemsOnOwnLines(final);
+    // 줄바꿈 태그(<br>)는 그보다도 먼저 줄바꿈으로 — 모든 문장 거름이 태그 앞뒤를 다른 줄로 본다(흐르는 동안의 말풍선 lib/talk/stream-events.ts settledBubbles 와 같은 차례)
+    if (reason !== "failed") final = numberedItemsOnOwnLines(breakTagsToLines(final));
     if (reason !== "failed" && turn.opening) final = openingText(final);
     // 카드가 어디 있는지 말하는 문장 — 이 차례에 나간 모든 카드(도구 · 차례 끝 보장)와 그 자리(화면과 같은 판정)로 본다. 그 카드가 글 아래인데 '위에 · 이미 띄운 카드'면 빼거나 자리 말만 '아래'로,
     // 그 카드가 없는데 '새로 띄웠어요 · 아래 카드 · 띄울게요'면 뺀다. 다른 거르기(카드를 띄웠다는 되풀이 문장 빼기 · customerText)보다 먼저 — 비면 도구가 쓴 한 줄 · 표의 줄

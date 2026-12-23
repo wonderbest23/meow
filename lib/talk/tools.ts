@@ -16,7 +16,7 @@ import type { ServerPlan } from "../plan-builder/plan-server-store";
 import type { ToolDefinition } from "../llm/tool-turn";
 import { bundleDocuments, prepareDocuments, WORK_TOOL_SPECS } from "../work/tool";
 import { boardCard } from "../work/checklist";
-import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBusiness } from "./business";
+import { guessedRowText, loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBusiness } from "./business";
 import { documentsCard, type TalkDocuments } from "./documents";
 import { closedSiteAnswer, closedSites } from "./blocked";
 import { carriedGoal, onAvoidedSite } from "./continue";
@@ -251,7 +251,8 @@ export const sameChoices = (a: readonly string[], b: readonly string[] | undefin
 const compact = (business: TalkBusiness) => ({
   planId: business.planId, name: business.title,
   said: business.known.map((row) => `${row.label}: ${row.value}`),
-  guessed_by_service: business.guessed.map((row) => `${row.label}: ${row.value}`),
+  // 짐작 줄은 상태 글과 같은 표시로(줄마다 '서비스 짐작 · 손님이 말한 적 없음' — lib/talk/business.ts guessedRowText)
+  guessed_by_service: business.guessed.map(guessedRowText),
   direction_ready: business.hasDirection, plan_exists: business.hasPlan,
 });
 const resultHref: Record<TalkResultKind, (planId: string) => string> = {
