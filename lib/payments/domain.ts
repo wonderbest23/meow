@@ -18,6 +18,11 @@ export const CUSTOM_HOMEPAGE_FROM_AMOUNT = 490_000;
 /** 홈페이지 AI 채우기 — 손님(계정) 한 사람당 하루 몇 번까지(모든 사업 합쳐서, 한국 시간 자정에 다시 센다). 홈페이지 수정 · 공개 자체는 무료 */
 export const HOMEPAGE_AI_FILL_DAILY_LIMIT = 3;
 /*
+ * 글 채우기 하루 전체 합계(모든 손님) — 값이 드는 호출의 안전판. 계정 한도를 풀어 둔 동안(HOMEPAGE_AI_LIMIT_OPEN)에도 하루에 나가는 값에 끝이 있다:
+ * 1회 원가 약 120원 × 150 = 하루 많아야 약 18,000원. 차면 그날은 누구도 더 채우지 못하고(한도 안내 그대로) 자정(한국 시간)에 다시 센다.
+ */
+export const HOMEPAGE_AI_FILL_DAILY_TOTAL = 150;
+/*
  * 홈페이지 사진 · 로고 AI 만들기(그림 AI — HOMEPAGE_AI_PHOTOS_ENABLED, 기본 꺼짐) — 손님(계정) 한 사람당 하루 몇 번까지(모든 사업 합쳐서, 한국 시간 자정에 다시 센다).
  * 원가(구글 Gemini 그림 모델 gemini-nano-banana-3 공개 요금, 장당): 1K 0.0336달러 · 2K 0.0504달러 — 달러 값의 정본은 lib/llm/cost.ts IMAGE_USD_PER_IMAGE.
  * 한 번에 가장 많이 만드는 디자인(대표 2K 1장 + 카드 1K 4장 + 로고 1K 1장)이 0.2184달러 — 1달러 1,400원 기준 약 306원, 하루 상한 2번이면 손님 한 사람 약 612원.
