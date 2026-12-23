@@ -106,6 +106,9 @@ export async function runAiPhotos(input: AiPhotosInput, deps: AiPhotosDeps): Pro
     const deadline = started + (deps.budgetMs ?? AI_PHOTOS_BUDGET_MS);
     const queue = jobs.map((job) => ({ job, request: photoPrompt(job, context) }));
     const outcomes: Outcome[] = [];
+    /* 예산이 끝났는가 — 호출 하나를 예산 때문에 끊은 순간에 정해진다. 그 뒤로는 시계를 다시 읽어 판단하지 않는다
+       (타이머가 1ms 일찍 울리면 남은 시간이 양수로 읽혀, 곧 버려질 그림을 하나 더 부르고 값을 치른다) */
+    let over = false;
     /* AI 를 부른 뒤에는 실패 · 충돌이어도 자리를 돌려주지 않는다(돌려주면 충돌을 일부러 내서 상한 없이 쓸 수 있다) */
     markSpent();
     const worker = async () => {
@@ -114,14 +117,14 @@ export async function runAiPhotos(input: AiPhotosInput, deps: AiPhotosDeps): Pro
         const outcome: Outcome = { job, size: request.size ?? "1K", called: false, generated: false, stored: null };
         outcomes.push(outcome);
         const left = deadline - Date.now();
-        if (left <= 0) continue;
+        if (over || left <= 0) continue;
         outcome.called = true;
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           /* 전체 예산이 끝나면 기다리지 않는다 — 늦게 온 그림은 버린다(엔진에도 자기 타임아웃이 있다) */
           const result = await Promise.race([
             deps.engine.generate(request),
-            new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), left); }),
+            new Promise<null>((resolve) => { timer = setTimeout(() => { over = true; resolve(null); }, left); }),
           ]);
           if (!result || !result.ok) continue;
           outcome.generated = true;

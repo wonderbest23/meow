@@ -10,7 +10,7 @@
  * 규칙은 속성 고르기([data-…])로 한 단계 올려 둔다 — 대화 틀의 '.page :is(button) { font: inherit }'(같은 무게)보다 늘 앞서게.
  * 규칙 시험: scripts/talk-card-parts.test.ts · scripts/ui-rules.mjs ⑰
  */
-.pill { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-width: 0; margin: 0; border: 0; border-radius: 999px; font-family: inherit; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; opacity: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .15s ease; }
+.pill { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-width: 0; margin: 0; border: 0; border-radius: 999px; font-family: inherit; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; opacity: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: scale var(--press-out) var(--press-ease); }
 .pill[data-size=half] { height: 44px; padding: 0 12px; font-size: 17px; }
 .pill[data-size=half]::after { content: ""; position: absolute; inset: -2px 0; }
 .pill[data-size=wide] { width: 100%; height: 42px; padding: 0 16px; font-size: 16px; }
@@ -20,7 +20,8 @@
 .pill[data-tone=off] { background: #c0c0c0; color: #ffffff; font-weight: 700; }
 /* soft — 곁 단추: 회색 바탕 · 보통 굵기는 승인 카드 거절 단추(명세 09 §5-1), 검정 글은 되돌리기 창 [취소](명세 10 §3-8). 빨간 글은 그만두기에만 */
 .pill[data-tone=soft] { background: #f4f4f4; color: #000000; font-weight: 400; }
-.pill:active:not(:disabled) { transform: scale(.97); }
+/* 누름 — 전역 누름 값(app/globals.css --press-*) 그대로. scale 속성만 쓴다(transform: scale 은 전역 누름과 겹쳐 두 번 줄어든다 · 규칙 scripts/rule-press-feel.test.ts) */
+.pill:active:not(:disabled) { scale: var(--press-scale); transition-duration: var(--press-in); }
 .pill:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 .pill:disabled { opacity: 1 !important; cursor: default !important; }
 .pill[aria-busy=true] { cursor: progress !important; }

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { readRunOnce, watchRun, workOutcome } from "../../../lib/agent/remote/run-watch";
 import { AWAY_NOTICE, awayHref, awayWorkCards, noticeLine, onChatScreen, readPostedNotices } from "../../../lib/talk/away-notice";
-import { lastTalkPlan, readTalk } from "../../../lib/talk/storage";
+import { deviceHasTalk, openTalkDevice } from "../../../lib/talk/storage";
+import { confirmedAccount } from "../../../lib/plan-builder/plan-store";
 import { awayNotices, useAwayState } from "./away-store";
 import { TALK_PARTNER } from "./talk-partner";
 import styles from "./frame.module.css";
@@ -14,6 +15,7 @@ import styles from "./frame.module.css";
  * 다른 화면에 있을 때 오는 결과 알림(lib/talk/away-notice.ts) — 대화 틀(TalkFrame)이 머리줄 자리에 그린다. 대화 화면에서는 아무것도 하지 않는다.
  *   맡긴 일   이 기기에 적힌 끝나지 않은 일 카드마다 지킴이(lib/agent/remote/run-watch.ts — 대화 화면의 TalkRunWatch 와 같은 길). 끝나면 알림 하나.
  *             기기 기록은 읽기만 한다 — 결과 차례(AI 가 말로 전하기)는 손님이 대화 화면에 돌아왔을 때 대화 화면이 그대로 한다.
+ *             서버가 지금 계정을 확인해 준 뒤에, 그 계정 것만 읽는다(같은 기기를 쓴 다른 계정이 맡긴 일의 알림이 뜨지 않게 — lib/talk/storage.ts openTalkDevice). 대화가 하나도 없는 기기는 계정도 묻지 않는다.
  *   예약한 일 GET /api/talk/notices 를 AWAY_NOTICE.pollMs 마다(화면이 가려져 있으면 쉰다) — 서버가 적은 결과 줄. 누르면 그 대화의 그 말까지.
  *   알림      보낸 이 이름 / 결과 첫 줄 · 약 4초 · 누르면 그 대화 · 밀어 올리면 닫힘 · 겹치면 차례로. 값은 frame.module.css .away(registry talk-notice/*)
  */
@@ -37,16 +39,21 @@ export function TalkAwayNotice() {
   // 맡긴 일 — 이 기기의 끝나지 않은 일 카드(마지막 사업 대화 · 사업 전 대화)
   useEffect(() => {
     const store = awayNotices();
-    if (chat || !store) return;
-    const plan = lastTalkPlan();
-    const threads = [{ planId: null, messages: readTalk(null) }, ...(plan ? [{ planId: plan, messages: readTalk(plan) }] : [])];
-    const watches = awayWorkCards(threads, Date.now()).filter((card) => !store.seen(`run:${card.runId}`)).map((card) => watchRun({
-      read: () => readRunOnce(card.runId),
-      clock: { after: (fn, ms) => { const timer = window.setTimeout(fn, ms); return () => window.clearTimeout(timer); } },
-      doc: document,
-      onEnd: (run) => { store.push({ key: `run:${card.runId}`, name: TALK_PARTNER, line: noticeLine(workOutcome(run).line) || noticeLine(card.title), href: awayHref(card.planId) }); },
-    }));
-    return () => { for (const watch of watches) watch.stop(); };
+    if (chat || !store || !deviceHasTalk()) return;
+    let stopped = false, watches: Array<{ stop(): void }> = [];
+    void confirmedAccount().then((account) => {
+      const mine = stopped ? null : openTalkDevice(account);
+      if (!mine) return;
+      const plan = mine.lastPlan();
+      const threads = [{ planId: null, messages: mine.read(null) }, ...(plan ? [{ planId: plan, messages: mine.read(plan) }] : [])];
+      watches = awayWorkCards(threads, Date.now()).filter((card) => !store.seen(`run:${card.runId}`)).map((card) => watchRun({
+        read: () => readRunOnce(card.runId),
+        clock: { after: (fn, ms) => { const timer = window.setTimeout(fn, ms); return () => window.clearTimeout(timer); } },
+        doc: document,
+        onEnd: (run) => { store.push({ key: `run:${card.runId}`, name: TALK_PARTNER, line: noticeLine(workOutcome(run).line) || noticeLine(card.title), href: awayHref(card.planId) }); },
+      }));
+    }).catch(() => undefined);
+    return () => { stopped = true; for (const watch of watches) watch.stop(); };
   }, [chat]);
 
   // 예약한 일 — 서버가 적은 결과

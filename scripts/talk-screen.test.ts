@@ -43,7 +43,8 @@ const runCard = read("components/agent-run-card.tsx"), remote = read("components
   assert.equal(supportChatHidden("/plan/talk", false), true, "자율 채팅에서는 떠 있는 고객센터 단추를 숨긴다");
   assert.ok(/aria-label="메시지"/.test(composer) && /aria-label="보내기"/.test(composer));
   // 화면이 부르는 서버는 /api/talk 하나(카드는 기존 길을 그대로 쓴다)
-  assert.deepEqual([...talk.matchAll(/fetch\((`|")([^`"$?]+)/g)].map((hit) => hit[2]), ["/api/talk", "/api/talk"], "대화 화면이 부르는 서버는 /api/talk 뿐");
+  // 말 보내기는 주인을 싣는 한 길(talkWrite — lib/talk/history-sync.ts)로 나간다: fetch 와 함께 센다
+  assert.deepEqual([...talk.matchAll(/\b(?:fetch|talkWrite)\((`|")([^`"$?]+)/g)].map((hit) => hit[2]), ["/api/talk", "/api/talk"], "대화 화면이 부르는 서버는 /api/talk 뿐");
   assert.deepEqual([...new Set([...cards.matchAll(/fetch\((`|")([^`"$?]+)/g)].map((hit) => hit[2]))], ["/api/plan/chat"], "확인 카드는 기존 작성 길(/api/plan/chat)을 그대로 부른다");
 }
 

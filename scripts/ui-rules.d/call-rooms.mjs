@@ -16,13 +16,17 @@ export default async function callRooms({ page, BASE, width, check, violations, 
   const host = new URL(BASE).hostname;
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/explore")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.waitForSelector("[data-talk-menu-button]", { timeout: 30000 }).catch(() => {});
-  // 이 기기 기록에 걸고 끝난 전화 카드 하나(통화표는 모양만 — 서버에 보내지 않는다)
-  const seeded = await page.evaluate((KEY, id) => {
+  // 이 기기 기록에 걸고 끝난 전화 카드 하나(통화표는 모양만 — 서버에 보내지 않는다).
+  // 기기 사본은 제품이 적는 모양 그대로 — 주인(지금 계정 · /api/plan/state 의 accountKey)과 함께(lib/talk/device-owner.ts). 주인 없는 사본은 화면이 읽지 않는다
+  const seeded = await page.evaluate(async (KEY, id) => {
+    const owner = await fetch("/api/plan/state", { cache: "no-store" }).then((response) => response.json()).then((body) => body.accountKey ?? null).catch(() => null);
+    if (!owner) return false;
     const at = Date.now() - 600_000, ticket = `${"a".repeat(24)}.${"b".repeat(43)}`;
-    const old = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    const box = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    const old = box && box.owner === owner && Array.isArray(box.messages) ? box.messages : [];
     const card = { kind: "call", id, title: "명함 견적 문의", line: "한빛인쇄에 전화해서 물어볼게요.", counterpart: "한빛인쇄", number: "02-1234-5678", questions: ["명함 100장 값"], disclosure: "오늘창업 AI 가 대신 거는 전화예요.", ticket, chosen: "approve", live: ticket,
       ended: { outcome: "answered", at: at + 90_000, from: at + 5_000, lines: [{ side: "them", text: "네, 한빛인쇄입니다." }, { side: "me", text: "안녕하세요, 오늘창업 AI 가 가게 대신 전화드렸어요. 명함 100장 값이 궁금해요." }, { side: "them", text: "100장이면 만 이천 원이에요." }] } };
-    localStorage.setItem(KEY, JSON.stringify([...old, { id: `${id}-m`, role: "assistant", text: "", at, cards: [card] }]));
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, owner, messages: [...old, { id: `${id}-m`, role: "assistant", text: "", at, cards: [card] }] }));
     return true;
   }, KEY, id).catch(() => false);
   if (!seeded) { bad("검사 못 함: 기기 기록에 전화 카드를 적지 못했어요"); return; }
@@ -86,8 +90,9 @@ export default async function callRooms({ page, BASE, width, check, violations, 
 /** 치우기 — 같은 계정의 다음 화면 규칙이 이 카드 · 쿠키를 보지 않게 */
 async function cleanup(page, host) {
   await page.evaluate((KEY) => {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? "[]").filter((message) => !(message.cards ?? []).some((card) => card.kind === "call" && /^call\d/.test(card.id)));
-    localStorage.setItem(KEY, JSON.stringify(kept));
+    const box = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    if (!box || !Array.isArray(box.messages)) return;
+    localStorage.setItem(KEY, JSON.stringify({ ...box, messages: box.messages.filter((message) => !(message.cards ?? []).some((card) => card.kind === "call" && /^call\d/.test(card.id))) }));
   }, KEY).catch(() => {});
   await page.top.deleteCookie({ name: "syn_calls", domain: host }).catch(() => {});
 }

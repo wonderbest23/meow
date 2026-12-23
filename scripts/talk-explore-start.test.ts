@@ -3,19 +3,22 @@ import { readFileSync } from "node:fs";
 import { EXPLORE_TASKS, exploreStartHref } from "../lib/explore/tasks";
 import { REFERENCE_TASKS, WELCOME_SUGGESTIONS, referenceStartHref, welcomeStartHref } from "../lib/explore/reference-board";
 import { takeExploreStart, takeTalkOpen, type ExploreStartWindow, type TalkStart } from "../lib/talk/explore-start";
+import { own } from "../lib/look/own-look.mjs";
 import { TALK_FROM_LINE, TALK_FROM_TITLE_MAX } from "../lib/talk/from";
 import { cleanTalkMessages } from "../lib/talk/storage";
 import { mergeTalk } from "../lib/talk/history-sync";
 
 /*
  * 둘러보기 [시작] → 자율 채팅에 손님 말로 한 번만, 묻지 않고 바로 보낸다(실제 AI 0 — 화면 소스와 가짜 창으로 본다).
- * 2026-12-06 참고 앱 행동 표 [둘러보기 [시작]]: 참고 앱은 입력창 초안이 아니라 바로 보내고, 내 말풍선 위에 작은 두 줄(어디서 고른 일인지 + 일감 제목)을 단다.
+ * 2026-12-06 참고 앱 행동 표 [둘러보기 [시작]]: 참고 앱은 입력창 초안이 아니라 바로 보내고, 내 말풍선 위에 어디서 고른 일인지 + 일감 제목을 단다(우리는 한 줄 꼬리표 — 아래 5).
  *   1) 지금 되는 일(ready) 전부 · 다른 판(ref:)의 일 · 처음 제안 칩: [시작] 주소로 채팅을 열면 그 일의 문장이 정확히 한 번 '보낼 말'로 나온다(초안 아님) — 일감 제목과 함께.
  *      새로 고침 · 뒤로 가기 · 앞으로 가기로 다시 와도 또 나오지 않는다
  *   2) 준비 중인 일(soon): [시작] 주소가 없고, 주소를 직접 쳐도 보내지 않는다(주소에서 task 는 지운다)
  *   3) 모르는 번호 · 빈 번호: 무시한다. task 가 없는 주소는 건드리지 않는다. 다른 값(planId · new)은 남긴다
  *   4) 화면(Talk.tsx): 처음 열 때 다른 주소 바꾸기보다 먼저 꺼내고, 지난 대화를 확인한 뒤(ready) 한 번만 보낸다 — 사례 · 사람 · 보관함 · 연결 초안은 그대로 입력창
- *   5) 내 말풍선 위 작은 두 줄 — 보낸 말에 붙은 출처(from)를 그린다. 이 기기 저장본이 출처를 지키고(손님 말만 · 모양이 맞을 때만), 서버 기록과 합쳐도 남는다(서버 기록에는 칸이 없다)
+ *   5) 내 말풍선 위 꼬리표 한 줄 — 보낸 말에 붙은 출처(from)를 그린다: 출처 말 · 일의 이름('찾아보기 · 소호오피스 비교'). 출처 말은 화면에서 그곳을 부르는 이름 그대로.
+ *      이 기기 저장본이 출처를 지키고(손님 말만 · 모양이 맞을 때만), 서버 기록과 합쳐도 남는다(서버 기록에는 칸이 없다)
+ *      기대 바꿈 2026-12-22 — 사장님 "이런것도 간격이 이게맞아..?" · 두 줄 → 한 줄(바나나3 시안 가). 줄 맞춤 · 간격은 scripts/rule-press-feel.test.ts 10 · 화면 scripts/ui-rules.d/press-feel-spacing.mjs ⑥
  */
 const failures: string[] = [];
 function rule(name: string, body: () => void) {
@@ -118,13 +121,17 @@ rule("4) Talk.tsx — 처음 열 때 다른 주소 바꾸기보다 먼저 꺼내
   assert.equal(talk.split("startOnce.current = opened.start").length, 2, "받아 두는 곳도 한 곳");
 });
 
-rule("5) 내 말풍선 위 작은 두 줄 — 출처를 그리고 · 기기 저장본이 지키고 · 서버 기록과 합쳐도 남는다", () => {
+rule("5) 내 말풍선 위 꼬리표 한 줄 — 출처를 그리고 · 기기 저장본이 지키고 · 서버 기록과 합쳐도 남는다", () => {
   const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
-  assert.match(talk, /\{message\.from && <p className=\{styles\.from\} data-talk-from=""><span>\{TALK_FROM_LINE\[message\.from\.kind\]\}<\/span><b>\{message\.from\.title\}<\/b><\/p>\}/, "말풍선 위 두 줄(어디서 고른 일 · 제목)");
+  // 기대 바꿈 2026-12-22 — 사장님 "이런것도 간격이 이게맞아..?" · 두 줄 → 한 줄(바나나3 시안 가): 출처 말 · 이름이 한 줄('찾아보기 · 소호오피스 비교').
+  // 가운뎃점은 눈에만 보이는 꾸밈(CSS)이고 글에는 쉼표가 있다 — 낭독기는 '찾아보기, 소호오피스 비교'로 읽는다(붙여 읽지 않는다)
+  assert.match(talk, /\{message\.from && <p className=\{styles\.from\} data-talk-from=""><span>\{TALK_FROM_LINE\[message\.from\.kind\]\}<\/span><i>, <\/i><b>\{message\.from\.title\}<\/b><\/p>\}/, "말풍선 위 한 줄(출처 말 · 낭독용 쉼표 · 일의 이름)");
   const mine = talk.indexOf('<div key={message.id} className={styles.mine} data-side="me"'), label = talk.indexOf("{message.from && <p className={styles.from}"), bubble = talk.indexOf('<p className={`${styles.me}${reactedAt(message, 0)}`} data-talk-message="user"');
   assert.ok(mine > 0 && mine < label && label < bubble, "내 말 묶음 안 · 말풍선보다 위");
   assert.match(talk, /\.\.\.\(from \? \{ from \} : \{\}\)/, "보내는 말에 출처를 붙인다");
-  assert.ok(TALK_FROM_LINE.suggestion.length > 0 && !/제안/.test(TALK_FROM_LINE.suggestion), "첫 줄은 우리 말(참고 앱 문구를 옮기지 않는다)");
+  assert.ok(TALK_FROM_LINE.suggestion.length > 0 && !/제안/.test(TALK_FROM_LINE.suggestion), "출처 말은 우리 말(참고 앱 문구를 옮기지 않는다)");
+  // 출처 말은 문장이 아니라 그곳의 이름 — 화면에서 그 탭을 부르는 이름 그대로(lib/look/own-look.json tabs.names). 한 줄에 일의 이름과 같이 들어간다
+  assert.ok((own("tabs.names") as string[]).includes(TALK_FROM_LINE.suggestion), `찾아보기에서 고른 일의 출처 말('${TALK_FROM_LINE.suggestion}')이 탭 이름이 아니에요`);
   const base = { id: "m1", role: "user" as const, text: "가게 이름 지어 줘", at: 1 };
   const title = "가게 이름 짓기";
   assert.deepEqual(cleanTalkMessages([{ ...base, from: { kind: "suggestion", title } }])[0].from, { kind: "suggestion", title }, "저장본이 출처를 지킨다");
@@ -138,4 +145,4 @@ rule("5) 내 말풍선 위 작은 두 줄 — 출처를 그리고 · 기기 저�
 });
 
 if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exit(1); }
-console.log("\ntalk-explore-start: 바로 보냄 · 한 번만 · 준비 중 · 모르는 번호 · 화면 순서 · 말풍선 위 두 줄 — 통과");
+console.log("\ntalk-explore-start: 바로 보냄 · 한 번만 · 준비 중 · 모르는 번호 · 화면 순서 · 말풍선 위 꼬리표 한 줄 — 통과");

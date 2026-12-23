@@ -28,7 +28,7 @@ import { AgentBrowserCard } from "./agent-browser-card";
 import { AgentChoiceCard, type ChoiceOption } from "./agent-choice-card";
 import { AgentDeviceScreen } from "./agent-device-screen";
 import { AgentHandoverScreen } from "./agent-handover-screen";
-import { stillFrame } from "../lib/agent/remote/still";
+import { shownStill, stillFrame, type ShownStill } from "../lib/agent/remote/still";
 import { AgentRequestCard, type AnswerResult } from "./agent-request-card";
 import { AppButton } from "./app-button";
 import styles from "./agent-run-card.module.css";
@@ -84,8 +84,8 @@ const SMALL_SCREEN = 200;
 export type AgentRunLayout = "popup" | "inline";
 /** 진행 중 한 줄 — 부르는 쪽이 대화 머리줄(이름 아래)에 놓는다. open 은 [화면 보기](이 카드를 대화 안에서 펼친다). null 이면 지운다 */
 export type AgentRunLine = { text: string; open(): void } | null;
-/** (채팅 안) 답이 받아진 승인 카드 — 부르는 쪽이 대화 기록에 남긴다. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
-export type AgentApproved = ApprovalView & { chosen: ApprovalChoice; /** 손님 말풍선을 따로 줄 때(승인한 뒤 엔진이 누르기 전에 [멈추기] — approval.ts approvalCancelSaid). 없으면 approvalSaid */ said?: string };
+/** (채팅 안) 답이 받아진 승인 카드 — 부르는 쪽이 대화 기록에 남긴다. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) · 빈 그림 판정을 거친 것만(lib/agent/remote/still.ts shownStill) */
+export type AgentApproved = Omit<ApprovalView, "thumb"> & { thumb?: ShownStill; chosen: ApprovalChoice; /** 손님 말풍선을 따로 줄 때(승인한 뒤 엔진이 누르기 전에 [멈추기] — approval.ts approvalCancelSaid). 없으면 approvalSaid */ said?: string };
 /** (채팅 안) 대화 기록에 남길 카드 — 답한 선택지 카드 · 끝난 서버 브라우저 카드. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
 export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | /** 끝난 서버 브라우저 카드 — 넘기는 순간 일이 끝났으면 ended(lib/talk/browser-card.ts) */ KeptBrowser
   /** 금고형 로그인 카드 — 저장함(saved) · 새 카드에 대체됨(superseded). 값은 없다 */
@@ -484,7 +484,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
    */
   const [pressing, setPressing] = useState<{ id: string; view: ApprovalView; from: number; cancel: boolean } | null>(null);
   const answeredAt = useRef(0);
-  const keepApproved = (view: ApprovalView, choice: ApprovalChoice, said?: string) => { const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => exact || copy).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice, ...(said ? { said } : {}) })); };
+  const keepApproved = (view: ApprovalView, choice: ApprovalChoice, said?: string) => { const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => shownStill([exact, copy])).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice, ...(said ? { said } : {}) })); };
   useEffect(() => {
     if (!pressing || !state) return;
     const fresh = state.steps.slice(pressing.from);
@@ -513,9 +513,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     const ended = liveBrowser.current;
     if (!ended) return;
     liveBrowser.current = null;
-    // 썸네일은 그 순간 그림을 data 주소로 옮겨 남긴다(blob 주소는 곧 지워진다 — lib/agent/remote/still.ts). 일이 끝나 통로가 먼저 닫혔으면(주소가 이미 지워짐) 떠 있는 동안 떠 둔 사본
+    // 썸네일은 그 순간 그림을 data 주소로 옮겨 남긴다(blob 주소는 곧 지워진다 — lib/agent/remote/still.ts). 일이 끝나 통로가 먼저 닫혔으면(주소가 이미 지워짐) 떠 있는 동안 떠 둔 사본. 빈 그림(한 색)은 남기지 않는다 — 그 순간이 비었으면 사본, 그것도 비었으면 그림 없이(shownStill)
     const copy = still.current.src;
-    void stillFrame(lastFrame.current).then((exact) => exact || copy).then((thumb) => notify.current.onKept?.(keptBrowserCard(ended, runNow.current, thumb)));
+    void stillFrame(lastFrame.current).then((exact) => shownStill([exact, copy])).then((thumb) => notify.current.onKept?.(keptBrowserCard(ended, runNow.current, thumb)));
   }, []);
   useEffect(() => {
     if (browser) { liveBrowser.current = { title, ...(emoji ? { emoji } : {}), line: browser.message }; return; }

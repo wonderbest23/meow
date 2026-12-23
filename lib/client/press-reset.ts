@@ -18,11 +18,17 @@
  *      - 앱이 안에서 여는 주소(mobile/capacitor.config.json server.allowNavigation · 지금 사이트)는 건드리지 않는다(같은 창 이동이 화면을 바꾸므로)
  *      - 웹 브라우저에서는 아무것도 바꾸지 않는다
  * 규칙 시험: scripts/rule-outbound-press-clears.test.ts · scripts/rule-outbound-tap-never-freezes.test.ts
+ *
+ * 2026-12-23 운영 iOS: 아래 탭을 길게 누르면 시스템 링크 메뉴(링크 열기 · 읽기 목록 · 링크 복사 · 공유)가 떴다. 앱 안에서는 앱 안 링크가 웹 링크처럼 굴지 않게,
+ *   앱(iOS · 안드로이드) 안일 때만 문서에 표시(NATIVE_APP_ATTR)를 붙인다 — app/globals.css 가 그 표시로 앱 안 링크의 길게 누르기(시스템 메뉴 · 글자 선택)를 끈다.
+ *   웹 브라우저에서는 붙이지 않는다(새 탭에서 열기 · 링크 복사는 브라우저의 것). 규칙 시험: scripts/rule-press-feel.test.ts 15
  */
 import capacitorConfig from "../../mobile/capacitor.config.json";
 import { nativePlatform } from "../native-app";
 
 export const PRESS_RESET_ATTR = "data-press-reset";
+/** 앱(iOS · 안드로이드) 안이라는 표시 — 설치할 때 붙이고 떠날 때 뗀다. CSS 가 읽는다(app/globals.css 의 터치 블록) */
+export const NATIVE_APP_ATTR = "data-native-app";
 /** 표시가 걸려 있을 수 있는 가장 긴 시간 — 화면이 다시 보인 뒤(또는 건 뒤) 이 안에 반드시 풀린다 */
 export const PRESS_RESET_MAX_MS = 10_000;
 /** 앱 안에서 바깥으로 나가는 탭 — 웹뷰가 탭을 마무리할 시간(탭 강조가 끝나는 시간보다 길게) */
@@ -72,6 +78,8 @@ export function installPressReset(doc: Doc, win: Win, options: PressResetOptions
   const later = options.setTimeout ?? ((fn: () => void, ms: number) => globalThis.setTimeout(fn, ms));
   const cancel = options.clearTimeout ?? ((id: unknown) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>));
   let expiry: unknown = null, leaving: unknown = null, marked = false;
+  const inApp = native();
+  if (inApp) doc.documentElement.setAttribute(NATIVE_APP_ATTR, "");
 
   const clear = () => {
     marked = false;
@@ -125,5 +133,6 @@ export function installPressReset(doc: Doc, win: Win, options: PressResetOptions
     doc.removeEventListener("keydown", onPress, true);
     if (expiry !== null) { cancel(expiry); expiry = null; }
     if (leaving !== null) { cancel(leaving); leaving = null; }
+    if (inApp) doc.documentElement.removeAttribute(NATIVE_APP_ATTR);
   };
 }

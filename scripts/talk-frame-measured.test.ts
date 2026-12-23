@@ -122,7 +122,11 @@ async function main() {
     assert.equal(hex(ai.background), `var(--tl-bubble, ${hex(M.bubble.ai)})`, `AI 말풍선 = 토스식 표 --tl-bubble ${tl("--tl-bubble")}`); assert.equal(ai["border-radius"], px(M.bubble.radius)); assert.equal(ai.padding, `${px(M.bubble.padY)} ${px(M.bubble.padX)}`);
     assert.equal(ai["font-size"], rem(M.bubble.text)); assert.equal(ai["line-height"], rem(M.bubble.line)); assert.equal(hex(ai.color), `var(--tl-ink, ${hex(M.bubble.color)})`, `AI 글 = 토스식 표 --tl-ink ${tl("--tl-ink")}(같은 결정 — 어두운 화면에서 밝게)`);
     assert.ok(!ai.border && !ai["box-shadow"], "AI 말풍선: 테두리 · 그림자 없음");
-    assert.equal(me["border-radius"], px(M.bubble.radius)); assert.equal(me.padding, ai.padding); assert.equal(me["font-size"], ai["font-size"]); assert.equal(me["line-height"], ai["line-height"]);
+    // 기대 바꿈 2026-12-22 — 손님 말풍선의 옆 안쪽 여백은 변수 하나(--talk-me-pad-x): 말풍선 위 꼬리표가 같은 변수를 읽어 글 끝을 말풍선 글 끝에 맞춘다(사장님 "이런것도 간격이 이게맞아..?" · scripts/rule-press-feel.test.ts 10).
+    // 값은 그대로 실측 padX — 변수를 풀면 AI 말풍선과 같은 안쪽 여백이다
+    const mePadX = decl(talkCss, ".me, .from")["--talk-me-pad-x"];
+    assert.equal(mePadX, px(M.bubble.padX), "손님 말풍선 옆 안쪽 여백 변수 = 실측 padX");
+    assert.equal(me["border-radius"], px(M.bubble.radius)); assert.equal(me.padding.replaceAll("var(--talk-me-pad-x)", mePadX), ai.padding); assert.equal(me["font-size"], ai["font-size"]); assert.equal(me["line-height"], ai["line-height"]);
     assert.equal(me["box-shadow"], "none", "손님 말풍선: 그림자 없음"); assert.ok(!me.border);
     assert.equal(me.background, "var(--talk-me)", "손님 말풍선 색은 우리 색(참고 앱 분홍을 쓰지 않는다)");
     // 최대 너비: 대화 줄 좌우 12 안에서 오른쪽(왼쪽)을 30 더 비운다 → 화면 − 12 − 42
@@ -245,7 +249,8 @@ async function main() {
     // 기록에 넣으면 다른 기기에서 받은 지난 대화 뒤에 붙거나(맨 처음이 아니게) 서버에 손님 대화처럼 올라간다
     assert.match(talk, /const view = ready \? \[\.\.\.introMessages\(introAt\), \.\.\.messages\] : messages;/, "첫 대화는 그릴 때만 맨 앞에 붙인다");
     assert.ok(!/(update|setMessages)\([^;]*introMessages/.test(talk) && !/all\.current = [^;]*introMessages/.test(talk), "첫 대화 고정 글을 대화 기록(all · messages)에 넣지 않는다");
-    assert.match(talk, /writeTalk\(planId, messages\)/, "이 기기에는 기록(messages)만 적는다");
+    // 기기 사본은 지금 계정으로 연 손잡이(device — lib/talk/storage.ts openTalkDevice)로만 적는다(scripts/rule-device-talk-owner.test.ts)
+    assert.match(talk, /device\.current\?\.write\(planId, messages\)/, "이 기기에는 기록(messages)만 적는다");
     assert.match(talk, /messages\.flatMap|view\.flatMap/);
     assert.match(talk, /view\.flatMap\(\(message, index\)/, "말풍선은 첫 대화 + 기록 순서로 그린다");
     assert.match(talk, /<AutonomyChoice /, "할 수 있는 일 다음에 자율 단계 선택지");

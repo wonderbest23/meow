@@ -25,7 +25,12 @@ async function talkScene(page, base, at, where, violations) {
   // 대화 화면에 들어가기 전에 AI 동의 — 동의 기록이 없으면 대화 화면 대신 동의 단계로 간다(scripts/ui-rules.d/ai-consent-step.mjs 가 본다)
   await page.goto(`${base}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/my")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => {});
-  await page.evaluate((messages) => { localStorage.removeItem("oneulstart.talk.last"); localStorage.setItem("oneulstart.talk.new", JSON.stringify(messages)); }, SEEDED(Date.now()));
+  // 기기 사본은 제품이 적는 모양 그대로 — 주인(지금 계정 · /api/plan/state 의 accountKey)과 함께(lib/talk/device-owner.ts). 주인 없는 사본은 화면이 읽지 않는다
+  await page.evaluate(async (messages) => {
+    const owner = await fetch("/api/plan/state", { cache: "no-store" }).then((response) => response.json()).then((body) => body.accountKey ?? null).catch(() => null);
+    localStorage.removeItem("oneulstart.talk.last");
+    localStorage.setItem("oneulstart.talk.new", JSON.stringify({ v: 1, owner, messages }));
+  }, SEEDED(Date.now()));
   await page.goto(`${base}/plan/talk`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.waitForSelector("[data-talk-card=result]", { timeout: 20000 }).catch(() => {});
   await sleep(400);

@@ -210,6 +210,8 @@ export default function TalkCardsFixture() {
   /* 잠긴 앱 화면은 ?lock=1 일 때만(화면 전체를 덮는다) */
   const [lock, setLock] = useState(false);
   const [restSaid, setRestSaid] = useState<string[]>([]);
+  // 지역 고르기 카드가 보낸 말 — 화면 규칙(scripts/ui-rules.d/region-pick.mjs)이 누른 줄과 같은 글인지 읽는다
+  const [regionSaid, setRegionSaid] = useState<string[]>([]);
   // ?status=1 — 일하는 중 장면(머리줄에는 이름 알약만 · 진행 글 없음 — scripts/ui-rules.d/head-button-look.mjs · status-line-readable.mjs)
   const [status, setStatus] = useState(false);
   // ?thinking=1 — 대화 안 '생각하는 중' 덩어리 다섯 상태(scripts/ui-rules.d/thinking-in-chat.mjs · status-line-readable.mjs)
@@ -306,7 +308,8 @@ export default function TalkCardsFixture() {
         {/* 믿을 수 있는 픽 — 후기 있음 · 후기 없음 · 같은 값 · 픽 없음. 카드 다음 말풍선은 코드가 쓰는 한 문장(픽이 있을 때만) */}
         {Object.entries(PICKS).map(([key, item]) => <div key={key} className={styles.turn} data-pick-fixture={key}><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={item.compare} /></div>{item.say && <p className={styles.ai} data-talk-bubble="">{boundText(item.say, "bubble")}</p>}</div>)}
         {SIGNS.map(([key, card]) => <div key={key} className={styles.turn} data-card-fixture={key}><TalkOutbound card={card} /></div>)}
-        {KIND_SCENES.map((scene) => <div key={scene.key} className={styles.turn} data-kind-fixture={scene.key}><TalkCardView {...ours} live={scene.live !== false} onCall={none} card={scene.card} /></div>)}
+        {KIND_SCENES.map((scene) => <div key={scene.key} className={styles.turn} data-kind-fixture={scene.key}><TalkCardView {...ours} {...(scene.card.kind === "region" ? { onSay: (text: string) => setRegionSaid((list) => [...list, text]) } : {})} live={scene.live !== false} onCall={none} card={scene.card} /></div>)}
+        {regionSaid.map((text, index) => <div key={index} className={styles.mine}><p className={styles.me} data-talk-message="user" data-region-said="">{text}</p></div>)}
         <div className={styles.turn} data-rest-fixture="compare-nophoto"><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={{ ...COMPARE, rows: [], items: COMPARE.items.map(({ image: _image, ...item }) => item) }} /></div></div>
       </div>
     </div></div>

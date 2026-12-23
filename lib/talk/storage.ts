@@ -5,6 +5,7 @@ import { callCardHistory, cleanCallCard } from "./call-card";
 import { cleanContactCard, contactHistory } from "./contact-card";
 import { cleanOutboundCard, outboundHistory } from "../integrations/card";
 import { applyHistory, cleanApplyCard } from "../apply/card";
+import { cleanRegionCard, regionHistory } from "../providers/region-card";
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
 import { cleanScheduleCard, scheduleCardLine } from "../schedule/card";
 import type { WorkCard } from "../work/checklist";
@@ -21,17 +22,22 @@ import { cleanAgain, cleanQueued } from "./work-line-keep";
 import { isRunEnd } from "./browser-card";
 import { backupBeforeHiding, deviceHiddenBefore, visibleAt } from "../visibility/hidden-before";
 import { isTalkFailKind } from "./send-fail";
+import { deviceThreadIds } from "./call-rooms";
+import { openTalkCopy, openTalkLast, sealTalkCopy, sealTalkLast, TALK_DEVICE_PREFIX, TALK_LAST_KEY, talkOwnerVerdict } from "./device-owner";
+import { DEVICE_ACCOUNT_MARK } from "../client/device-keys";
 
 /*
  * 자율 채팅의 대화 기록 — 이 기기(localStorage)에 사업별로 둔다. 서버 기록(TALK_HISTORY_ENABLED=1 · lib/talk/history.ts)이 켜져 있으면 화면이 열 때 서버 기록과 합친다(서버가 기준 — lib/talk/history-sync.ts).
  *   oneulstart.talk.new          아직 사업이 없는 대화(첫 말을 보내 사업이 생기면 그 사업 자리로 옮긴다)
  *   oneulstart.talk.<사업번호>    그 사업의 대화
+ *   oneulstart.talk.last         마지막으로 이야기한 사업
  * 서버 기록이 꺼져 있으면 다른 기기 · 브라우저에서는 지난 대화가 보이지 않는다(사업 정보는 서버에 있어 그대로다).
  * 저장소에서 읽은 것은 믿지 않는다 — 모양이 틀린 말 · 카드는 버리고, 카드의 주소는 이 사이트의 /plan 아래만 받는다.
- * 규칙 시험: scripts/talk-screen.test.ts
+ * 사본마다 주인(적은 계정)을 함께 적고, 서버가 확인해 준 지금 계정으로 열어야만 읽고 쓴다 — openTalkDevice(아래) · 판정 lib/talk/device-owner.ts.
+ * 규칙 시험: scripts/talk-screen.test.ts · scripts/rule-device-talk-owner.test.ts
  */
 export const TALK_KEEP = 200;
-export const talkKey = (planId: string | null) => `oneulstart.talk.${planId ?? "new"}`;
+export const talkKey = (planId: string | null) => `${TALK_DEVICE_PREFIX}${planId ?? "new"}`;
 
 const str = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
 const href = (value: unknown): value is string => str(value, 400) && /^\/plan\/[A-Za-z0-9/_\-?=&%.[\]]*$/.test(value);
@@ -117,6 +123,7 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   if (card.kind === "contact") return cleanContactCard(card);
   if (card.kind === "outbound") return cleanOutboundCard(card);
   if (card.kind === "apply") return cleanApplyCard(card);
+  if (card.kind === "region") return cleanRegionCard(card);
   if (card.kind === "browser") { const emoji = cleanApprovalEmoji(card.emoji); return { kind: "browser", id: card.id, title: card.title, line: card.line, ...(emoji ? { emoji } : {}), ...(str(card.workId, 120) && card.workId ? { workId: card.workId } : {}), ...(isRunEnd(card.ended) ? { ended: card.ended } : {}) }; }
   if (card.kind === "vault_login") { const site = str(card.site, 200) ? scopeHost(card.site) : ""; return site && (card.state === "saved" || card.state === "sent" || card.state === "superseded") ? { kind: "vault_login", id: card.id, title: card.title, line: card.line, site, state: card.state } : null; }
   if (card.kind === "schedule") return cleanScheduleCard(card);
@@ -171,48 +178,108 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
 /*
  * 기기 대화 저장본 — 기준 시각(서버가 알려 준 hiddenBefore, lib/visibility/hidden-before.ts) 전에 한 말은 읽을 때 빼고,
  * 덮어쓰기 전에 원래 사본을 한 번 남긴다(oneulstart.talk.<key>:hidden-backup). 숨긴 말은 다시 보이지도 서버로 올라가지도 않는다.
+ *
+ * 여는 길은 하나 — openTalkDevice(서버가 확인해 준 지금 계정). 계정을 모르면(null) 열리지 않는다: 읽지도 쓰지도 못한다.
+ * 이 기기에 남긴 계정의 것은, 그 계정이 아닌 사람에게 보이지 않는다(2026-12-23: 계정 A 의 사업 전 대화가 같은 브라우저의 계정 B 화면에 보였다).
+ *   적을 때   사본 · 마지막 사업 칸에 주인(계정 구분값)을 함께 적는다
+ *   읽을 때   주인이 지금 계정인 것만. 남의 것 · 이어받지 못하는 옛 사본은 그 자리에서 지운다(뒤에 표식이 바뀌어도 되살아나지 않게)
+ *   옛 사본   주인 없이 남은 것은 여는 때의 기기 계정 표식이 지금 계정일 때만 이어받고, 다음에 적을 때 주인을 적는다
  */
-export function readTalk(planId: string | null): TalkMessage[] {
-  if (typeof window === "undefined") return [];
-  try { return shownTalk(cleanTalkMessages(JSON.parse(window.localStorage.getItem(talkKey(planId)) ?? "[]"))); } catch { return []; }
+export type TalkDevice = {
+  /** 이 사본들의 주인 — 서버가 확인해 준 지금 계정 */
+  owner: string;
+  /** 그 사업(null = 사업 전)의 지난 대화 */
+  read(planId: string | null): TalkMessage[];
+  write(planId: string | null, messages: TalkMessage[]): void;
+  /** 그 사업(null = 사업 전 — 사업이 생겨 '새 대화' 자리를 비울 때)의 대화를 이 기기에서 지운다 */
+  forget(planId: string | null): void;
+  /** 마지막으로 이야기한 사업 */
+  lastPlan(): string | null;
+  rememberPlan(planId: string | null): void;
+  /** 이 기기에 있는 지금 계정의 대화 모두(사업 전 · 사업마다) — 통화 줄이 읽는다 */
+  threads(): Array<{ planId: string | null; messages: TalkMessage[] }>;
+};
+
+/** 저장소에 있는 열쇠 이름들 */
+function storageNames(storage: Storage): string[] {
+  const names: string[] = [];
+  const count = Number(storage.length);
+  if (!Number.isInteger(count)) return Object.keys(storage);
+  for (let index = 0; index < count; index++) { const name = storage.key(index); if (typeof name === "string") names.push(name); }
+  return names;
 }
-export function writeTalk(planId: string | null, messages: TalkMessage[]) {
-  if (typeof window === "undefined") return;
-  try {
-    const key = talkKey(planId), before = window.localStorage.getItem(key);
-    // 숨길 말이 든 원래 사본은 덮기 전에 한 번 남긴다(서버 기록이 꺼져 있던 시절 말 보호)
-    if (before && deviceHiddenBefore() && shownTalk(cleanTalkMessages(JSON.parse(before))).length !== cleanTalkMessages(JSON.parse(before)).length) backupBeforeHiding(key, before);
-    window.localStorage.setItem(talkKey(planId), JSON.stringify(shownTalk(cleanTalkMessages(messages))));
-  } catch { /* 저장소가 막혀 있으면 이번 화면에서만 이어진다 */ }
+
+/** account: 서버가 이번에 확인해 준 지금 계정(서버 화면이 넘긴 값 · lib/plan-builder/plan-store.ts confirmedAccount) — 기기 표식을 읽어 넘기지 않는다 */
+export function openTalkDevice(account: string | null): TalkDevice | null {
+  if (typeof window === "undefined" || !account) return null;
+  let storage: Storage, mark: string | null = null;
+  try { storage = window.localStorage; mark = storage.getItem(DEVICE_ACCOUNT_MARK); } catch { return null; }
+  /** 주인을 본 뒤의 사본 — 남의 것 · 이어받지 못하는 옛 것은 지우고 없는 것으로 */
+  const mine = (key: string): { raw: string; messages: unknown } | null => {
+    const raw = storage.getItem(key);
+    if (raw === null) return null;
+    const copy = openTalkCopy(raw);
+    if (talkOwnerVerdict({ owner: copy.owner, mark, account }) === "show") return { raw, messages: copy.messages };
+    storage.removeItem(key);
+    return null;
+  };
+  const read = (planId: string | null): TalkMessage[] => {
+    try {
+      const key = talkKey(planId), copy = mine(key);
+      // 사본을 버렸으면 그 사본의 보관본도 같은 눈으로 본다
+      if (!copy) mine(`${key}:hidden-backup`);
+      return copy ? shownTalk(cleanTalkMessages(copy.messages)) : [];
+    } catch { return []; }
+  };
+  return {
+    owner: account,
+    read,
+    write(planId, messages) {
+      try {
+        const key = talkKey(planId), before = mine(key);
+        // 숨길 말이 든 원래 사본은 덮기 전에 한 번 남긴다(서버 기록이 꺼져 있던 시절 말 보호) — 남의 보관본이 자리를 막고 있으면 먼저 치운다
+        if (before && deviceHiddenBefore()) { const all = cleanTalkMessages(before.messages); if (shownTalk(all).length !== all.length) { mine(`${key}:hidden-backup`); backupBeforeHiding(key, before.raw); } }
+        storage.setItem(key, sealTalkCopy(account, shownTalk(cleanTalkMessages(messages))));
+      } catch { /* 저장소가 막혀 있으면 이번 화면에서만 이어진다 */ }
+    },
+    forget(planId) {
+      try { storage.removeItem(talkKey(planId)); } catch { /* 없음 */ }
+    },
+    lastPlan() {
+      try {
+        const last = openTalkLast(storage.getItem(TALK_LAST_KEY));
+        if (!last.planId) return null;
+        if (talkOwnerVerdict({ owner: last.owner, mark, account }) === "show") return last.planId;
+        storage.removeItem(TALK_LAST_KEY);
+        return null;
+      } catch { return null; }
+    },
+    rememberPlan(planId) {
+      try { if (planId) storage.setItem(TALK_LAST_KEY, sealTalkLast(account, planId)); else storage.removeItem(TALK_LAST_KEY); } catch { /* 없음 */ }
+    },
+    threads() {
+      try { return deviceThreadIds(storageNames(storage)).map((planId) => ({ planId, messages: read(planId) })); } catch { return []; }
+    },
+  };
+}
+/** 이 기기에 대화 열쇠가 하나라도 있는가 — 이름만 본다(내용은 읽지 않는다). 없으면 계정 확인을 물을 까닭도 없다 */
+export function deviceHasTalk(): boolean {
+  if (typeof window === "undefined") return false;
+  try { return storageNames(window.localStorage).some((name) => name.startsWith(TALK_DEVICE_PREFIX)); } catch { return false; }
 }
 /** 기준 시각 전에 한 말을 뺀다 — 기준은 기기가 기억한 값(없으면 그대로). mergeTalk 도 같은 함수를 쓴다 */
 export function shownTalk(messages: TalkMessage[], cut: Date | null = deviceHiddenBefore()): TalkMessage[] {
   return cut ? messages.filter((message) => visibleAt(message.at, cut)) : messages;
 }
-/** 이 계정의 사업이 아니거나 지워진 사업의 대화 — 이 기기에서 지운다 */
-export function forgetTalk(planId: string) {
-  if (typeof window === "undefined") return;
-  try { window.localStorage.removeItem(talkKey(planId)); } catch { /* 없음 */ }
-}
 /** 이 기기의 대화 전부(사업 전 · 사업마다)를 지운다 — 내 설정 '대화 기록 지우기'. 서버만 지우면 다음에 열 때 기기 기록을 다시 올린다(history-sync) */
-export const TALK_KEEP_KEYS = ["oneulstart.talk.last"] as const;
+export const TALK_KEEP_KEYS = [TALK_LAST_KEY] as const;
 export function forgetAllTalk() {
   if (typeof window === "undefined") return 0;
   try {
-    const keys = Object.keys(window.localStorage).filter((key) => key.startsWith("oneulstart.talk.") && !(TALK_KEEP_KEYS as readonly string[]).includes(key));
+    const keys = Object.keys(window.localStorage).filter((key) => key.startsWith(TALK_DEVICE_PREFIX) && !(TALK_KEEP_KEYS as readonly string[]).includes(key));
     for (const key of keys) window.localStorage.removeItem(key);
     return keys.length;
   } catch { return 0; }
-}
-/** 마지막으로 이야기한 사업(대화 화면이 적어 둔 것 — Talk.tsx LAST_KEY 와 같은 열쇠). 다른 화면 결과 알림이 그 대화의 일 카드를 본다 */
-export function lastTalkPlan(): string | null {
-  if (typeof window === "undefined") return null;
-  try { return window.localStorage.getItem(TALK_KEEP_KEYS[0]); } catch { return null; }
-}
-/** 사업이 생겼다 — '새 대화' 자리를 비운다(대화는 그 사업 자리에 적는다) */
-export function clearNewTalk() {
-  if (typeof window === "undefined") return;
-  try { window.localStorage.removeItem(talkKey(null)); } catch { /* 없음 */ }
 }
 
 /** 서류 카드에서 손님이 알려 줄 칸이 남은 서류 — 다음 차례의 AI 가 그 서류 번호로 값을 넘길 수 있게(도구 결과는 차례를 넘어 남지 않는다) */
@@ -241,6 +308,8 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? outboundHistory(card)
       : card.kind === "apply"
       ? applyHistory(card)
+      : card.kind === "region"
+      ? regionHistory()
       : card.kind === "schedule"
       ? scheduleCardLine(card)
       : card.kind === "settings"

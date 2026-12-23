@@ -149,8 +149,8 @@ async function main() {
     const shell = readFileSync(new URL("../app/plan/PlanShell.tsx", import.meta.url), "utf8");
     const syn = readFileSync(new URL("../lib/synthetic-preview.ts", import.meta.url), "utf8");
     assert.match(store, new RegExp(`const ACCOUNT_KEY = "${MARK}"`), "기기 표식 이름");
-    assert.match(store, /if \(cacheAccount && cacheAccount !== nextAccount\) clearLocalState\(\);/, "표식이 다른 계정이면 비운다");
-    assert.match(store, /export function clearLocalState\(\) \{\n  invalidateMountedOwner\(\);/, "비우면 화면에 알린다");
+    assert.match(store, /if \(cacheAccount && cacheAccount !== nextAccount\) clearLocalState\(nextAccount\);/, "표식이 다른 계정이면 비운다");
+    assert.match(store, /export function clearLocalState\(next: string \| null = null\) \{\n  invalidateMountedOwner\(next\);/, "비우면 화면에 알린다");
     assert.match(shell, /subscribePlanOwnerChange\(\(\) => \{\n    setOwnerChanged\(true\);\n    window\.location\.reload\(\);/, "화면은 새로 불러온다");
     assert.match(syn, new RegExp(`SYNTHETIC_UID_COOKIE = "${SYN_COOKIE}"`), "합성 로그인 쿠키 이름");
     assert.equal(handoff.DEVICE_ACCOUNT_KEY, MARK, "실행기가 보는 기기 표식 이름 = 제품 ACCOUNT_KEY");

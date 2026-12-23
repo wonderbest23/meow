@@ -52,7 +52,7 @@
       ["(서류 목록 board", "documents"], ["(비교 카드:", "compare"], ["(신청 카드:", "apply"], ["(예약 확인 카드:", "schedule"],
       ["(전화 카드:", "call"], ["(연락 카드:", "contact"], ["(문자 카드:", "outbound"], ["(서명 링크 카드:", "outbound"], ["(서명 요청 카드:", "outbound"], ["(연결 안내 카드:", "outbound"],
       ["(승인 카드:", "approval"], ["(선택 카드:", "choice"], ["(화면 넘겨받기 카드:", "browser"], ["(설정 여는 카드:", "settings"], ["(결과 사이트 링크 카드", "link"],
-      ["(로그인 카드:", "login"], ["(인증 코드 카드:", "otp"], ["(결제 카드 등록 카드", "payment"], ["(연결 카드:", "connections"], ["(제안 카드:", "suggestions"],
+      ["(로그인 카드:", "login"], ["(인증 코드 카드:", "otp"], ["(결제 카드 등록 카드", "payment"], ["(연결 카드:", "connections"], ["(제안 카드:", "suggestions"], ["(지역 고르기 카드", "region"],
       ["(서버에서 하고 있는 일:", "tasks"], ["(맡은 일의 결과:", "tasks"], ["(작업 결과:", "tasks"]
     ],
     "shown": "^\\(화면에 보여 준 카드: (?<title>.+?) (?<act>값 요약|만들기 확인|열기)\\)$",
@@ -81,7 +81,8 @@
     "suggestions": { "names": ["제안", "추천"], "cards": ["suggestions"], "acts": [] },
     "approval": { "names": ["승인"], "cards": ["approval"], "acts": ["\\[승인", "승인하"] },
     "choice": { "names": ["선택지", "선택"], "cards": ["choice"], "acts": [] },
-    "browser": { "names": ["화면 넘겨받기", "화면", "브라우저"], "cards": ["browser"], "acts": ["넘겨받"] }
+    "browser": { "names": ["화면 넘겨받기", "화면", "브라우저"], "cards": ["browser"], "acts": ["넘겨받"] },
+    "region": { "names": ["지역 고르기", "지역 선택", "지역"], "cards": ["region"], "acts": ["지역을?\\s*골라", "동네를?\\s*골라"] }
   },
   "lead": {
     "cards": { "confirm-plan": "계획서는 이 카드에서 만들 수 있어요.", "result:plan": "계획서는 이 카드에서 만들 수 있어요." },

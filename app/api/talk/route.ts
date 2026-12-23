@@ -15,6 +15,7 @@ import { runTalkTurn } from "../../../lib/talk/engine";
 import { serverBrowserState, talkSystemPrompt, todayState } from "../../../lib/talk/prompt";
 import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
 import { talkFailLine } from "../../../lib/talk/fail-table";
+import { talkOwnerRefusal } from "../../../lib/talk/owner-refusal";
 import { turnWasCut } from "../../../lib/talk/limits";
 import { DAILY_LIMIT_LINK, dailyLimitEnabled } from "../../../lib/talk/daily-limit";
 import { refundTalkTurn, talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkNextSayFill, talkRemoteAvailable, talkStore, talkWorkDeps } from "../../../lib/talk/server";
@@ -48,6 +49,8 @@ import { withWaitState, withWaitTools } from "../../../lib/wait/wire";
 import { applyTalkTools } from "../../../lib/apply/server";
 import { factsState } from "../../../lib/facts/tax-basics";
 import { policyFundState, preOpeningState } from "../../../lib/facts/policy-funds";
+import { benefitState, kstDay } from "../../../lib/facts/benefits";
+import { heldBenefits, readyHeld } from "../../../lib/facts/fresh";
 import { applyCardIfAsked, withApplyEnsure } from "../../../lib/apply/asked";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
@@ -84,6 +87,11 @@ export async function POST(request: Request) {
   // 사진 · 파일을 실은 말까지 받는다(첨부 모두 6MB — lib/talk/attach.ts)
   const body = await readBoundedJson(request, TALK_BODY_BYTES).catch(() => null);
   const who = await talkIdentity();
+  // 이 화면의 주인(화면이 실어 온 값 — 서버가 그 화면을 그릴 때 확인한 계정)이 지금 로그인한 계정과 다르면 받지 않는다: 화면에 있던 앞 계정의 말(history)을 지금 계정의 대화로 쓰지 않게.
+  // 몸통의 내용을 쓰는 모든 일(입장 · 하루 말 수 세기 · AI · 사업 만들기 · 기록)보다 앞이다. 이보다 앞선 것은 내용을 쓰지 않는 문뿐이다(미들웨어의 AI 동의 문 — 지금 계정의 동의 기록이 없으면 거기서 끝난다 · 다른 사이트 요청 막기 · 1분 요청 수 세기 — 받지 않은 요청도 한 번으로 센다 · 몸통 읽기 · 로그인 확인).
+  // 주인을 안 실은 요청은 그대로 받는다(lib/talk/owner-refusal.ts)
+  const stale = who ? talkOwnerRefusal(request, who.ownerHash, body) : null;
+  if (stale) return stale;
   // 입장 제한(ENTRY_GATE_ENABLED · 운영자는 통과 — lib/entry/gate.ts): 초대 코드 · 혼잡. 하루 말 수를 세기 전에 본다
   const entry = who ? await entryDecision({ userId: who.userId, operator: agentDeps.isOperator(who.email), now: new Date() }, entryStoreServer()) : { ok: true as const };
   if (!entry.ok) return NextResponse.json({ error: { code: entry.code, message: entry.message } }, { status: 403, headers: { ...NO_STORE, ...(entry.retryAfterS ? { "Retry-After": String(entry.retryAfterS) } : {}) } });
@@ -278,7 +286,11 @@ export async function POST(request: Request) {
         const aside = report ? "" : savedAsideState(current?.business ?? null, context.said);
         // 바로 앞 AI 차례가 사업 바꾸기 물음이고 보기를 누르지 않았다 — 물어 둔 것(새 · 원래)과 글 답을 save_facts switch_choice 로 넘기라는 줄(lib/talk/business-switch.ts)
         const switchLine = report || switched || !current ? "" : switchPendingState(turn.history);
-        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${businessLineState(current?.business ?? null, context.said)}${aside ? `\n${aside}` : ""}${switchLine ? `\n${switchLine}` : ""}\n${todayState(new Date())}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message, new Date()) ? `\n${factsState(turn.message, new Date())}` : ""}${!report && policyFundState(turn.message) ? `\n${policyFundState(turn.message)}` : ""}${!report && preOpeningState(turn.message, context.said) ? `\n${preOpeningState(turn.message, context.said)}` : ""}${supportLine ? `\n${supportLine}` : ""}`, waitLine);
+        // 혜택 사실(세금 감면 · 공제 · 면제 · 수수료 — lib/facts/benefits.ts): 손님 말과 맞는 확인된 줄만 싣는다. 운영에서는 공식 글을 다시 읽어 구절이 없어진 줄을 숨긴다
+        // (lib/facts/fresh.ts — 나눠 쓰는 판정만 잠깐 기다리고, 다시 읽기는 응답 뒤에 돈다 · 미리보기 · 시험에서는 아무것도 읽지 않는다)
+        await readyHeld(new Date(), (fresh) => void keepTurnAlive(fresh)).catch(() => undefined);
+        const benefitFacts = report ? "" : benefitState(turn.message, context.said, kstDay(new Date()), heldBenefits());
+        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${businessLineState(current?.business ?? null, context.said)}${aside ? `\n${aside}` : ""}${switchLine ? `\n${switchLine}` : ""}\n${todayState(new Date())}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message, new Date()) ? `\n${factsState(turn.message, new Date())}` : ""}${!report && policyFundState(turn.message) ? `\n${policyFundState(turn.message)}` : ""}${!report && preOpeningState(turn.message, context.said) ? `\n${preOpeningState(turn.message, context.said)}` : ""}${benefitFacts ? `\n${benefitFacts}` : ""}${supportLine ? `\n${supportLine}` : ""}`, waitLine);
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)

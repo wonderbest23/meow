@@ -25,7 +25,7 @@
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-  transition: color .22s cubic-bezier(.4, 0, .2, 1), background .22s cubic-bezier(.4, 0, .2, 1), border-color .22s cubic-bezier(.4, 0, .2, 1);
+  transition: color .22s cubic-bezier(.4, 0, .2, 1), background .22s cubic-bezier(.4, 0, .2, 1), border-color .22s cubic-bezier(.4, 0, .2, 1), scale var(--press-out) var(--press-ease);
 }
 
 .chevron { flex: none; opacity: .9; }

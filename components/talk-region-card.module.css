@@ -1,0 +1,31 @@
+/*
+ * 지역 고르기 카드 — 묶음 · 줄 값은 선택지 카드(components/agent-choice-card.module.css — 참고 앱 실측 명세 10 §4-2)와 같은 값 · 같은 변수를 쓴다:
+ *   묶음   var(--tl-card) · 최대 var(--tl-card-max) · r var(--tl-card-radius) · 안쪽 8 · 테두리 · 그림자 없음
+ *   칩     var(--tl-inset) · 높이 44(누르는 크기 — 칩 너비가 좁아 선택지 줄의 40 보다 높게 · 화면 규칙 scripts/ui-rules.d/region-pick.mjs) · r14 · 글 16 — 한 줄 5개(시도 17 → 5 · 5 · 5 · 2 · 2026-12-22 바나나3 시안 B), 사이 6
+ *   시트 줄 한 단 · 높이 52 · 글 16 · 사이 가는 줄 · 맨 위 '○○ 전체'만 굵게(시안 B). 시트 틀(막 · 모서리 · 손잡이 · 제목)은 components/talk-sheet.module.css
+ *   혜택   카드 아래 한 줄(.note) · 시트 맨 위 한 줄(.legend) — 옅은 글 13(var(--tl-sub)) · 줄 꼬리표(.tag) — 줄 오른쪽 끝 · 글 14 · 숫자 폭 고정 · 굵지 않게(이름이 먼저 읽힌다)
+ * 위아래 간격은 카드가 갖지 않는다 — 대화 줄의 간격을 그대로 받는다(선택지 카드와 같다).
+ * 단추 규칙은 '.card .chips' · '.rows' 아래에 둔다 — 화면 틀의 버튼 규칙보다 늘 앞서게.
+ */
+.card { box-sizing: border-box; width: 100%; max-width: var(--tl-card-max, 321px); min-width: 0; margin: 0; padding: 8px; border: 0; border-radius: var(--tl-card-radius, 22px); background: var(--tl-card, #f4f4f4); color: #000000; }
+.chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.card .chips button { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 8px 0; border: 0; border-radius: 14px; background: var(--tl-inset, #ffffff); color: #000000; font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.35; text-align: center; white-space: nowrap; opacity: 1; cursor: pointer; }
+.card .chips button:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+.rows { margin: 0; padding: 0; list-style: none; }
+.rows li + li { border-top: 1px solid #efefef; }
+.rows button { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 52px; padding: 14px 4px; border: 0; border-radius: 0; background: transparent; color: #000000; font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.5; text-align: left; opacity: 1; cursor: pointer; }
+.rows button[data-region-whole] { font-weight: 700; }
+.note { margin: 8px 4px 2px; color: var(--tl-sub, #7f7f7f); font-size: 13px; font-weight: 400; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.legend { margin: 0 4px 8px; color: var(--tl-sub, #7f7f7f); font-size: 13px; font-weight: 400; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.tag { flex: none; color: #000000; font-size: 14px; font-weight: 400; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rows button:focus-visible { outline: 2px solid #000000; outline-offset: -2px; }
+
+/* 어두운 테마 — 선택지 카드 · 아래 시트와 같은 변수(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) .card { background: var(--tl-card, var(--app-raised)); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .card .chips button { background: var(--tl-inset, var(--app-surface)); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .card .chips button:focus-visible { outline-color: var(--app-text); }
+:global(html[data-app-theme="dark"]) :is(.rows) li + li { border-top-color: var(--app-line-strong); }
+:global(html[data-app-theme="dark"]) :is(.rows) button { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.rows) button:focus-visible { outline-color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.note, .legend) { color: var(--tl-sub, var(--app-muted)); }
+:global(html[data-app-theme="dark"]) :is(.tag) { color: var(--ui-ink); }
