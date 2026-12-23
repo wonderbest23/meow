@@ -31,7 +31,7 @@ async function main() {
   const { loadPlanState } = await import("../lib/plan-builder/plan-server-store");
   const { readCoach } = await import("../lib/plan-builder/coach");
   const { coreQuestions, detailQuestions, allStructureQuestions, operatingBudget, intakeSectorOptions } = await import("../lib/plan-builder/intake-questions");
-  const { businessState, loadBusiness, startBusiness } = await import("../lib/talk/business");
+  const { businessState, loadBusiness, startBusiness, GUESSED_ROW_MARK } = await import("../lib/talk/business");
   const { TALK_TOOLS, taskCard } = await import("../lib/talk/tools");
   const { TALK_PLAN_FIRST_RULES, TALK_RULES, talkSystemPrompt } = await import("../lib/talk/prompt");
   const { talkResume } = await import("../lib/talk/resume");
@@ -172,7 +172,7 @@ async function main() {
     assert.ok(coach.fields.some((field) => field.basis === "proposal") && coach.fields.every((field) => field.basis === "user" || field.basis === "proposal"), "저장도 기존 모양 그대로 — 말한 값(user) · 짐작(proposal)");
     assert.equal(coach.fields.find((field) => field.key === "budget"), undefined, "예산은 묻지도 지어내지도 않는다(말하면 그때 넣는다)");
     const state = businessState(now.business);
-    assert.ok(/\(짐작\)/.test(state) && guessed.every((row) => state.includes(`- ${row.label}: ${row.value}`)), "AI 가 보는 상태에도 짐작 칸이 짐작 머리 아래");
+    assert.ok(/\(짐작\)/.test(state) && guessed.every((row) => state.includes(`- ${row.label} (${GUESSED_ROW_MARK}): ${row.value}`)), "AI 가 보는 상태에도 짐작 칸이 짐작 머리 아래 — 줄마다 짐작 표시(scripts/rule-guessed-rows-not-said.test.ts)");
     // 작업 카드(사업자등록) — 손님이 말하지 않은 상호 · 개업일은 짐작
     const recipe = AGENT_RECIPES.find((item) => item.id === "biz-registration")!;
     const card = taskCard(recipe, now.plan, koreaToday(new Date("2026-12-04T03:00:00Z")), false, "t");

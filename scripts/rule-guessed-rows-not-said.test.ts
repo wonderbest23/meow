@@ -36,6 +36,8 @@ async function main() {
   const mod = await import("../lib/talk/business") as typeof import("../lib/talk/business") & { GUESSED_NOTE?: string };
   const { businessState, talkStateHead, startBusiness } = mod;
   const NOTE = mod.GUESSED_NOTE ?? "";
+  const MARK = (mod as { GUESSED_ROW_MARK?: string }).GUESSED_ROW_MARK ?? "";
+  const marked = (row: { label: string; value: string }) => `- ${row.label} (${MARK}): ${row.value}`;
   const linesOf = (business: TalkBusiness | null) => businessState(business).split("\n");
   const count = (text: string, part: string) => (part ? text.split(part).length - 1 : 0);
 
@@ -46,8 +48,8 @@ async function main() {
       const at = lines.indexOf(HEAD);
       assert.ok(at > 0, "짐작 머리가 있다");
       assert.equal(lines[at + 1], NOTE, `머리 바로 아래: ${lines[at + 1]}`);
-      assert.equal(lines[at + 2], `- ${guessed[0].label}: ${guessed[0].value}`, "그 아래 첫 짐작 줄");
-      assert.deepEqual(lines.slice(at + 2, at + 2 + guessed.length), guessed.map((row) => `- ${row.label}: ${row.value}`), "짐작 줄은 그대로 · 빠진 줄 없음");
+      assert.equal(lines[at + 2], marked(guessed[0]), "그 아래 첫 짐작 줄");
+      assert.deepEqual(lines.slice(at + 2, at + 2 + guessed.length), guessed.map(marked), "짐작 줄은 줄마다 표시 · 빠진 줄 없음");
       assert.equal(lines[at + 2 + guessed.length], KEYS_HEAD, "짐작 줄 다음은 예전 그대로 칸 이름표");
     }
   });
@@ -65,6 +67,18 @@ async function main() {
     assert.equal(lines[lines.indexOf(KNOWN_HEAD) + 1], `- ${base.known[0].label}: ${base.known[0].value}`, "손님이 말한 칸은 예전 그대로");
     assert.equal(count(businessState(null), NOTE), 0); assert.equal(count(talkStateHead(null, { planOn: false }), NOTE), 0); assert.equal(count(talkStateHead(null, { planOn: true }), NOTE), 0);
     assert.equal(count(talkStateHead(base, { planOn: false }), NOTE), 1, "사업이 있으면 붙는 상태 글에 그대로");
+  });
+
+  await rule("3-1) 짐작 줄은 줄마다 표시 — 값 바로 앞에 '짐작 · 손님이 말한 적 없음' · 손님이 말한 줄에는 없다 · 사업 낱말 없음(2026-12-23 실제 AI 재확인: 머리 아래 한 줄만으로는 '스마트스토어' · '꼼꼼히'가 손님 것으로 나왔다)", () => {
+    assert.ok(MARK.includes("짐작"), "짐작이라고 적는다"); assert.ok(MARK.includes("손님이 말한 적 없음"), "손님 말이 아니라고 적는다");
+    for (const word of ["스마트스토어", "공방", "반찬", "카페", "쇼핑몰"]) assert.ok(!MARK.includes(word), `사업 낱말 없음: ${word}`);
+    const text = businessState(base), lines = text.split("\n");
+    assert.equal(lines.filter((line) => line.startsWith("- ") && line.includes(`(${MARK})`)).length, base.guessed.length, "표시가 붙은 줄은 짐작 줄 수만큼");
+    for (const row of base.guessed) assert.ok(lines.includes(marked(row)), row.label);
+    for (const row of base.known) assert.ok(lines.includes(`- ${row.label}: ${row.value}`), "손님이 말한 줄은 표시 없이 예전 그대로");
+    assert.equal(count(businessState({ ...base, guessed: [] }), MARK), 0, "짐작 줄이 없으면 표시도 없다");
+    assert.ok(NOTE.includes(`(${MARK})`), "머리 아래 한 줄이 같은 표시를 그대로 가리킨다");
+    assert.match(NOTE, /marked/i, "머리 아래 한 줄이 그 표시를 가리킨다");
   });
 
   await rule("4) 한 줄의 뜻 — 서비스의 짐작이고 손님이 말한 것이 아니다 · 손님이 가진 것 · 하는 것 · 쓰는 것으로 말하지 않는다 · 조건으로 또는 짐작이라고 밝혀서 · 사업 낱말 없음", () => {
@@ -98,7 +112,7 @@ async function main() {
         if (!started.business.guessed.length) { assert.equal(lines[at + 1], "(none)"); continue; }
         seen++;
         assert.equal(lines[at + 1], NOTE, `${said}: 머리 바로 아래`);
-        assert.deepEqual(lines.slice(at + 2, at + 2 + started.business.guessed.length), started.business.guessed.map((row) => `- ${row.label}: ${row.value}`), `${said}: 그 아래는 짐작 줄`);
+        assert.deepEqual(lines.slice(at + 2, at + 2 + started.business.guessed.length), started.business.guessed.map(marked), `${said}: 그 아래는 짐작 줄(줄마다 표시)`);
         assert.equal(count(lines.join("\n"), NOTE), 1);
       }
     } finally { console.log = original; }
