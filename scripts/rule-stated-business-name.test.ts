@@ -11,11 +11,14 @@ import { readFileSync, readdirSync } from "node:fs";
  * 확정 이름은 뒤에 아무도 덮지 않고 가게 이름 물음도 꺼진다 — 그래서 틀리게 읽느니 안 읽는다. '아닌 말 목록'이 아니라 확정하는 틀을 좁힌다(2026-12-24 독립 대조 FAIL:
  *   따옴표 없는 '가게 이름은 정하는 중이에요' → '정하는 중', '이름은 김민수입니다' → '김민수', '친구 가게 이름은 …', "'성심당'이라는 가게에서 일했어요", "'꽃담'은 안 돼요", '콩순이예요' → '콩순').
  * 규칙(모든 사업 — 사업 낱말 없음 · 표현 틀은 표 한 곳 data/talk/stated-name.json · 읽는 코드 한 곳 lib/plan-builder/stated-name.ts):
- *   1) 사업을 시작하는 말에서 가게 · 업체 · 상호 이름을 따옴표로 분명히 댔으면 그 이름을 읽는다 — 틀은 둘뿐:
- *      ㉠ (우리 · 저희 · 제) 이름표 + 따옴표 + 맺는 말로 문장 끝   ㉡ 따옴표 + (이)라는 + 가게 · 업체 … + 를 열 · 하 · 차리 · 시작 · 운영 … 으로 문장 끝
+ *   1) 사업을 시작하는 말에서 가게 · 업체 · 상호 이름을 따옴표로 분명히 댔으면 그 이름을 읽는다 — 틀은 하나뿐:
+ *      (우리 · 저희 · 제) 이름표 + 따옴표 + 맺는 말로 문장 끝
+ *      "'○○'(이)라는 가게를 열 · 하 · 운영 …" 틀은 읽지 않는다(2026-12-24 두 번째 독립 대조 FAIL: "지금 '꽃담'이라는 가게를 하고 있어요. 새로 반찬가게를 내려고 해요" → 새 사업 이름이 '꽃담'으로 확정
+ *      — 지금 하는 가게와 새로 여는 가게를 틀로 가를 수 없다 · 3g).
  *   2) 이름을 대지 않았으면 읽지 않는다.
  *   3) 이름처럼 보이지만 아닌 말은 읽지 않는다 — 문장 목록과 성질 둘 다: (a) 따옴표 없는 말은 어떤 이름표 · 맺는 말 조합에서도 (b) 따옴표 뒤에 맺는 틀 밖의 말이 오면
- *      (c) 이름표 앞에 다른 말이 있으면(친구 가게 이름 · 강아지 이름) (d) 맨 '이름'은 (e) 따옴표 안 글자는 한 글자도 안 잘린다 (f) 꺾쇠가 든 이름은.
+ *      (c) 이름표 앞에 다른 말이 있으면(친구 가게 이름 · 강아지 이름) (d) 맨 '이름'은 (e) 따옴표 안 글자는 한 글자도 안 잘린다 (f) 꺾쇠가 든 이름은
+ *      (g) 이름표 문장이 없으면 따옴표 + (이)라는 + 가게 · 업체 · 회사 · 브랜드 … 뒤에 어떤 동사 꼴이 와도 (h) 글 전체에 따옴표 친 이름 후보가 둘 이상이면(이름표 문장 밖 포함 — "… 아니다 '꽃길'로 할게요").
  *   4) 읽은 이름은 사업을 만드는 모든 길(칩 [새 사업으로] · 첫 사업 문장 · save_facts)에서 사업 이름으로 확정된다(nameConfirmed) — 목록 · 물음에 그 이름.
  *   5) 확정된 이름은 뒤에 사실을 더 넣어도 바뀌지 않는다.
  *   6) 이름을 대지 않았으면 예전처럼 짓는다 — 다만 절차 말('새 사업으로 시작할게요')은 이름도 업종 짐작도 바꾸지 않는다(절차 말을 붙인 말 = 뺀 말 · 마침표 · 쉼표 · 부호 없이 이어 말해도).
@@ -65,15 +68,37 @@ const NAMED: Array<[string, string]> = [
   ["우리 가게 이름은 '불티 떡볶이'예요. 중학교 앞에서 분식을 팔아요.", "불티 떡볶이"],
   ["저희 가게 이름은 '꽃담'으로 할게요. 꽃집이에요.", "꽃담"],
   ["분당에서 꽃집을 열려고 해요. 그리고 가게 이름은 '꽃담'이에요.", "꽃담"],
-  ["분당에서 '꽃담'이라는 가게를 열려고 해요.", "꽃담"],
-  ["'숨 필라테스'라는 가게를 열 거예요.", "숨 필라테스"],
-  ["저는 '꽃담'이라는 가게를 하려고 해요. 꽃집이에요.", "꽃담"],
   // '이'로 끝나는 이름 — 따옴표 안 글자는 그대로다('민수네 떡볶' · '콩순' · '야옹' 으로 잘리지 않는다)
   ["가게 이름은 '민수네 떡볶이'예요. 분식집이에요.", "민수네 떡볶이"],
   ["가게 이름은 '콩순이'예요.", "콩순이"],
   ["상호는 '멍멍이'예요. 애견용품을 팔아요.", "멍멍이"],
   ["가게 이름은 '야옹이'라고 지었어요.", "야옹이"],
-  ["'멍멍이'라는 가게를 열어요.", "멍멍이"],
+];
+/**
+ * '○○'(이)라는 가게를 … — 읽지 않는다. 예전 시험은 앞의 넷을 '읽는다'로 적었다 — 좁힌 것이다: 같은 틀이 지금 하고 있는 가게의 이름도 말해서(아래 RUNNING) 새 사업 이름으로 확정하면 틀린다.
+ * 이 말들은 예전처럼 업종 이름으로 지어지고 AI 의 save_facts name 길에 맡긴다.
+ */
+const CALLED_SHOP = [
+  "분당에서 '꽃담'이라는 가게를 열려고 해요.",
+  "'숨 필라테스'라는 가게를 열 거예요.",
+  "저는 '꽃담'이라는 가게를 하려고 해요. 꽃집이에요.",
+  "'멍멍이'라는 가게를 열어요.",
+];
+/** 2026-12-24 두 번째 독립 대조 FAIL 네 문장 — 지금 하고 있는 가게의 이름이 새 사업 이름으로 확정됐다. title: main 에서 지어지는 이름(잰 값이 있는 것만) */
+const RUNNING: Array<{ said: string; title?: string }> = [
+  { said: "지금 '꽃담'이라는 가게를 하고 있어요. 새로 반찬가게를 내려고 해요", title: "반찬가게" },
+  { said: "'꽃담'이라는 가게를 운영하고 있어요. 이번에 카페를 하나 더 열려고 해요" },
+  { said: "새 사업으로 시작할게요. 제가 '꽃담'이라는 가게를 하고 있어요. 이번에는 네일샵을 차리려고 해요" },
+  { said: "저는 '하루'라는 회사를 운영하고 있습니다. 부업으로 카페를 창업하려고 합니다" },
+];
+/** 글 전체에 따옴표 친 이름 후보가 둘 이상 — 이름표 문장은 하나여도 어느 쪽인지 모른다 */
+const TWO_QUOTED = [
+  "가게 이름은 '꽃담'이에요. 아니다 '꽃길'로 할게요",
+  "가게 이름은 '꽃담'이에요. 아니다, \"꽃길\"로 할게요.",
+  "가게 이름은 '꽃담'이에요. '꽃길'도 생각 중이에요.",
+  "'꽃길'은 별로예요. 가게 이름은 '꽃담'이에요.",
+  "상호는 '꽃담'입니다. 원래 '하루'라는 회사를 운영하고 있습니다.",
+  "가게 이름은 '꽃담'이에요. 지금은 '달빛'이라는 가게를 하고 있어요.",
 ];
 /**
  * 따옴표 없이 댄 이름 — 읽지 않는다. 어디까지가 이름인지('민수네 떡볶이예요' → '민수네 떡볶'), 이름인지 사정인지('정하는 중이에요' · '개인사업자예요')를 틀로 가를 수 없다.
@@ -218,7 +243,7 @@ async function main() {
   });
 
   await rule("3) 이름처럼 보이지만 아닌 말 — 읽지 않는다(못 정함 · 고민 · 물음 · 부탁 · 사람 이름 · 방식 · 남의 가게 · 번호)", () => {
-    for (const said of [...LOOKALIKE, ...UNQUOTED]) assert.equal(statedBusinessName(said), null, said);
+    for (const said of [...LOOKALIKE, ...UNQUOTED, ...CALLED_SHOP, ...TWO_QUOTED, ...RUNNING.map((item) => item.said)]) assert.equal(statedBusinessName(said), null, said);
     for (const item of BARE) assert.equal(statedBusinessName(full(item)), null, `맨 '이름'은 읽지 않는다: ${item.naming}`);
   });
 
@@ -240,7 +265,7 @@ async function main() {
       for (const tail of NOT_CLOSING) { const said = `${label}은 ${open}꽃담${close}${tail}. 카페를 하려고 해요.`; assert.equal(statedBusinessName(said), null, said); count++; }
       for (const closing of CLOSINGS) for (const more of [" 근데 바꿀 거예요", ", 아니 다른 이름이에요", " 말고 다른 이름으로 할게요"]) { const said = `${label}은 ${open}꽃담${close}${closing}${more}.`; assert.equal(statedBusinessName(said), null, said); count++; }
     }
-    // 틀 ㉡ — (이)라는 + 가게 뒤가 여는 말로 끝나지 않으면
+    // (이)라는 + 가게 뒤 — 여는 말이 아닌 꼴(여는 말 꼴은 3g)
     for (const noun of list("owners")) for (const tail of ["에서 일했어요", "에 납품해요", "를 좋아해요", "를 통해 팔 거예요", "가 있는데 그 옆이에요", " 같은 곳을 하고 싶어요", "를 하던 분께 배웠어요", "를 열었어요", "를 했었어요", "를 열지 말지 고민이에요", "는 싫어요"]) {
       const said = `'꽃담'이라는 ${noun}${tail}.`; assert.equal(statedBusinessName(said), null, said); count++;
     }
@@ -257,6 +282,34 @@ async function main() {
       assert.equal(statedBusinessName(`${label}은 '꽃담'이에요. '꽃길'이라는 가게를 열려고 해요.`), null, label);
       assert.equal(statedBusinessName(`${label}은 '꽃담'이에요. 그리고 ${label}은 '꽃담'으로 정했어요.`), "꽃담", `같은 이름을 두 번: ${label}`);
     }
+  });
+
+  await rule("3g) 이름표 문장이 없으면 따옴표 + (이)라는 + 가게 · 업체 · 회사 · 브랜드 … 뒤에 어떤 동사 꼴이 와도 확정되지 않는다(조합을 만들어 돌린다) — 지금 하는 가게와 새로 여는 가게를 틀로 가를 수 없다", () => {
+    const STEMS = ["열", "하", "차리", "시작하", "운영하", "오픈하", "개업하", "창업하", "내", "만들", "준비하"];
+    /** 줄기 + 씨끝 — 받침 · 모음 조화는 따지지 않는다(틀리게 만든 꼴도 읽히면 안 된다) */
+    const ENDINGS = ["려고 해요", "려고요", "려고 합니다", "ㄹ 거예요", "을 거예요", "고 있어요", "고 있습니다", "는 중이에요", "어요", "아요", "여요", "ㅂ니다", "습니다", "고 싶어요", "ㄹ 예정이에요", "기로 했어요", "게 됐어요", "ㄹ게요", "겠습니다"];
+    const WHOLE = ["열려고 해요", "열 거예요", "열어요", "엽니다", "해요", "합니다", "할 거예요", "하려고 해요", "하고 있어요", "하고 있습니다", "운영해요", "운영합니다", "운영하고 있어요", "운영 중이에요", "차릴 거예요", "차려요", "차리려고 해요", "시작해요", "시작할게요", "오픈해요", "오픈할 예정이에요", "개업합니다", "창업하려고 합니다", "내려고 해요", "낼 거예요"];
+    const VERBS = [...new Set([...WHOLE, ...STEMS.flatMap((stem) => ENDINGS.map((ending) => `${stem}${ending}`))])];
+    const QUOTES = (TABLE.quotes as string[][]), OWNERS = list("owners");
+    assert.ok(["가게", "업체", "회사", "브랜드"].every((owner) => OWNERS.includes(owner)) && VERBS.length > 200, `임자 낱말 ${OWNERS.length} · 동사 꼴 ${VERBS.length}`);
+    let count = 0;
+    for (const [name, called] of [["꽃담", "이라는"], ["하루", "라는"], ["숨 필라테스", "라는"], ["멍멍이", "라는"]] as const) for (const owner of OWNERS) for (const verb of VERBS) for (const [open, close] of QUOTES) {
+      for (const lead of ["", "저는 ", "지금 ", "분당에서 ", "제가 "]) for (const more of ["", ". 새로 반찬가게를 내려고 해요", ". 꽃집이에요."]) {
+        // 따옴표는 종류마다 다 돌리고, 앞말 · 뒷말은 첫 따옴표에서만 곱한다(조합 수)
+        if (open !== QUOTES[0]![0] && (lead || more)) continue;
+        for (const particle of ["을", "를"]) { const said = `${lead}${open}${name}${close}${called} ${owner}${particle} ${verb}${more}`; assert.equal(statedBusinessName(said), null, said); count++; }
+      }
+    }
+    assert.ok(count > 100000, `조합 수: ${count}`);
+  });
+
+  await rule("3h) 글 전체에 따옴표 친 이름 후보가 둘 이상이면 확정되지 않는다 — 이름표 문장 밖의 따옴표도 센다 · 같은 이름을 두 번 댄 것은 하나다", () => {
+    const QUOTES = (TABLE.quotes as string[][]);
+    for (const said of TWO_QUOTED) assert.equal(statedBusinessName(said), null, said);
+    for (const label of LABELS) for (const [open, close] of QUOTES) for (const [other, shut] of QUOTES) for (const more of [`아니다 ${other}꽃길${shut}로 할게요`, `${other}꽃길${shut}도 좋아요`, `지금은 ${other}꽃길${shut}이라는 가게를 하고 있어요`, `간판에는 ${other}꽃길${shut}`]) {
+      for (const said of [`${label}은 ${open}꽃담${close}이에요. ${more}`, `${more}. ${label}은 ${open}꽃담${close}이에요.`]) assert.equal(statedBusinessName(said), null, said);
+    }
+    for (const [open, close] of QUOTES) assert.equal(statedBusinessName(`가게 이름은 ${open}꽃담${close}이에요. 간판에도 ${open}꽃담${close}이라고 쓸 거예요.`), "꽃담", `같은 이름을 두 번: ${open}`);
   });
 
   const { startBusiness, saveFacts, loadBusiness } = await import("../lib/talk/business");
@@ -347,9 +400,30 @@ async function main() {
     for (const said of ["새 가게를 하나 더 내려고 해요", "새 모이를 파는 가게를 하려고 해요", "새로 시작하는 꽃집이에요", "새 사업은 꽃 가게예요", "새로 시작할 사업은 반찬 가게예요", "다른 사업으로 번 돈으로 카페를 차려요"]) assert.equal(reader!.withoutProcedure(said), said, said);
     assert.equal(reader!.withoutProcedure("새 사업으로 시작할게요, 분당에서 꽃 가게를 열려고 해요"), "분당에서 꽃 가게를 열려고 해요");
     assert.equal(reader!.withoutProcedure("새로 시작할게요. 분당에서 꽃 가게를 열려고 해요"), "분당에서 꽃 가게를 열려고 해요");
-    for (const [index, said] of [...LOOKALIKE, ...UNQUOTED].filter((line) => !line.includes("?")).entries()) {
+    for (const [index, said] of [...LOOKALIKE, ...UNQUOTED, ...CALLED_SHOP, ...TWO_QUOTED].filter((line) => !line.includes("?")).entries()) {
       const business = await startBusiness(store as never, `rule-stated-look-${index}`, said);
       if (business.ok) assert.equal(await confirmed(`rule-stated-look-${index}`, business.business.planId), false, `확정하지 않는다: ${said}`);
+    }
+  });
+
+  await rule("6b) 지금 하고 있는 가게의 이름('○○'(이)라는 가게를 하고 있어요)은 새 사업 이름이 되지 않는다 — 확정 아님 · 이름 · 업종 짐작이 main 과 같다(이 PR 이 붙인 세 손잡이가 모두 그 글을 그대로 둔다)", async () => {
+    const { estimateIntake } = await import("../lib/plan-builder/intake-estimate");
+    const rules = await (await import("../lib/plan-builder/kind-rules")).loadKindRules();
+    for (const [index, item] of RUNNING.entries()) {
+      const owner = `rule-stated-running-${index}`, business = await start(owner, item.said);
+      assert.equal(await confirmed(owner, business.planId), false, `확정하지 않는다: ${item.said}`);
+      if (item.title) assert.equal(business.title, item.title, item.said);
+      // main 과 다른 길은 셋뿐이다 — 이름 읽기 · 이름 구절 빼기 · 절차 말 빼기. 앞의 둘은 이 글에서 아무것도 안 하고, 절차 말 빼기는 절차 말 문장만 뺀다(없으면 글 그대로 = main 의 짐작)
+      assert.equal(statedBusinessName(item.said), null, item.said);
+      assert.equal(reader!.statedNamePhrase(item.said), null, item.said);
+      const talk = reader!.withoutProcedure(item.said);
+      assert.equal(talk, item.said.startsWith(PROCEDURE) ? item.said.slice(PROCEDURE.length).trim() : item.said, item.said);
+      const plain = await start(`rule-stated-running-plain-${index}`, talk);
+      assert.equal(business.title, plain.title, `절차 말을 붙인 말의 이름: ${business.title} · 뺀 말의 이름: ${plain.title}`);
+      assert.equal(guessed(business), guessed(plain), item.said);
+      // 업종은 새로 하려는 사업 쪽 — 따옴표 구절을 지운 글의 업종과 같다(이름 속 낱말에서 나온 것이 아니다)
+      const kind = (said: string) => { const found = estimateIntake(said, undefined, rules); return `${found.word}/${found.ksic}`; };
+      assert.equal(kind(item.said), kind(talk), item.said);
     }
   });
 
