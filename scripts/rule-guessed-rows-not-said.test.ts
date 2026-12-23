@@ -13,6 +13,8 @@ import type { TalkBusiness } from "../lib/talk/business";
  *   2) 짐작 줄이 없으면 그 한 줄도 없다 — 머리와 '(none)'은 예전 그대로(가리킬 값이 없는 줄을 붙이지 않는다).
  *   3) 그 한 줄은 짐작 칸에만 한 번 — 손님이 말한 칸(예전에 저장해 둔 것) 아래에는 없다. 사업이 없는 상태 글에도 없다.
  *   사업마다 다른 문장 없음(스마트스토어 같은 낱말을 적지 않는다) — 어느 사업의 어느 짐작 칸에도 같은 한 줄.
+ *   7) 짐작 값이 AI 에게 가는 길은 어느 것이든 같은 표시 — 도구 결과(lib/talk/tools.ts guessed_by_service)도 줄마다 표시가 붙는다(2026-12-23 독립 대조: 표시 없는 둘째 길).
+ *      짐작 줄의 글을 만드는 곳은 한 곳(lib/talk/business.ts guessedRowText) — 다른 파일이 짐작 줄을 제 모양으로 만들지 않는다.
  */
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -117,6 +119,37 @@ async function main() {
       }
     } finally { console.log = original; }
     assert.ok(seen >= 1, "짐작 줄이 있는 실제 사업을 하나 이상 봤다");
+  });
+
+  await rule("7) 짐작 값이 AI 에게 가는 길은 어느 것이든 같은 표시 — 도구 결과의 짐작 줄도 줄마다 표시 · 손님이 말한 줄에는 없음 · 짐작 줄 글을 만드는 곳은 한 곳", async () => {
+    const rowText = (mod as { guessedRowText?: (row: { label: string; value: string }) => string }).guessedRowText;
+    assert.equal(typeof rowText, "function", "lib/talk/business.ts guessedRowText 가 있다");
+    for (const row of base.guessed) assert.equal(rowText!(row), `${row.label} (${MARK}): ${row.value}`);
+    assert.deepEqual(linesOf(base).filter((line) => line.includes(`(${MARK})`) && line.startsWith("- ")), base.guessed.map((row) => `- ${rowText!(row)}`), "상태 글도 같은 한 곳의 글");
+    // 코드 — lib/talk 의 어느 파일도 짐작 줄을 제 모양으로 만들지 않는다(.guessed.map 은 guessedRowText 로만)
+    const { readdirSync } = await import("node:fs");
+    for (const name of readdirSync(new URL("../lib/talk/", import.meta.url)).filter((file) => file.endsWith(".ts"))) {
+      for (const found of read(`lib/talk/${name}`).matchAll(/\.guessed\.map\(([^)]*)\)?/g)) assert.equal(found[1], "guessedRowText", `lib/talk/${name}: 짐작 줄을 제 모양으로 만든다 — ${found[0]}`);
+    }
+    assert.match(read("lib/talk/tools.ts"), /guessed_by_service: business\.guessed\.map\(guessedRowText\)/, "도구 결과의 짐작 줄");
+    // 실제 도구 결과 — 자세히 말한 손님의 저장 도구 결과에 든 짐작 줄
+    const { TALK_TOOLS } = await import("../lib/talk/tools");
+    const { saveIntakeCommand } = await import("../lib/plan-builder/intake-service");
+    const { loadPlanState } = await import("../lib/plan-builder/plan-server-store");
+    const store = {
+      async loadPlan(owner: string, planId: string) { return (await loadPlanState(owner)).plans.find((plan) => plan.id === planId) ?? null; },
+      async save(owner: string, command: never) { const { plan, snapshot } = await saveIntakeCommand(owner, command, { aiAvailable: false, aiAllowed: false }); return { plan, snapshot }; },
+    } as never;
+    const message = "망원동에 꽃집을 열고 싶어요. 예산은 3천만 원이고 직장인 손님을 생각해요";
+    const context = { ownerHash: "rule-guessed-tool", planId: null, said: [message], history: [], store, remoteAvailable: false, now: () => new Date("2026-12-23T03:00:00Z"), emit: () => {}, turn: { message, say: [], question: "", cards: 0 } } as never;
+    const original = console.log;
+    console.log = (...args: unknown[]) => { if (typeof args[0] === "string" && args[0].startsWith("[")) return; original(...args); };
+    let out: { guessed_by_service?: string[]; said?: string[]; business?: { guessed_by_service?: string[]; said?: string[] } };
+    try { out = await TALK_TOOLS.find((tool) => tool.name === "save_facts")!.run!(context, { business: message }, "t1") as typeof out; } finally { console.log = original; }
+    const state = out.business ?? out, guessed = state.guessed_by_service ?? [];
+    assert.ok(guessed.length >= 1, `도구 결과에 짐작 줄이 있다: ${JSON.stringify(out).slice(0, 300)}`);
+    for (const row of guessed) assert.ok(row.includes(` (${MARK}): `), `표시 없는 짐작 줄: ${row}`);
+    for (const row of state.said ?? []) assert.ok(!row.includes(MARK), `손님이 말한 줄에 표시: ${row}`);
   });
 
   await rule("6) 한 곳 — 상태 글은 businessState 하나 · 신뢰성 시험에 등록", () => {

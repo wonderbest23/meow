@@ -17,7 +17,10 @@ import type { TalkToolContext } from "../lib/talk/tools";
  *   2) 줄바꿈 묶음 시험(scripts/rule-line-break-binding.test.ts)의 점검 글 전부 — 같은 길에서 글자가 그대로
  *   3) 거르기가 일부러 빼는 문장(내부 자료 이름 '확인된 표')이 섞여도 — 빠지는 것은 문장 통째뿐, 남은 문장은 글자가 그대로
  *   4) 묶음 조각을 이어 붙이면 그 말풍선 글 그대로(빈칸 · 줄바꿈까지) — 말풍선 상한 · 카드 상한 모두
- * 이름 붙은 예외는 하나뿐(EXCEPTIONS — 2026-12-11 점검 30차 22): 이름에 ': '가 든 목록 줄의 구분 쌍점 하나는 줄바꿈으로 바뀐다(lib/talk/list-items.ts listTitleSeparator).
+ * 이름 붙은 예외는 둘뿐(EXCEPTIONS). ① 2026-12-11 점검 30차 22: 이름에 ': '가 든 목록 줄의 구분 쌍점 하나는 줄바꿈으로 바뀐다(lib/talk/list-items.ts listTitleSeparator —
+ *   2026-12-23 좁힘: 설명 속 쌍점(둥근 괄호 안 · 끝난 문장 뒤)은 구분이 아니라 그대로 남는다).
+ *   ② 2026-12-23 실제 AI 재확인(김치 답): AI 가 쓴 줄바꿈 태그(<br> · <br/> · <br />)는 줄바꿈으로 바뀐다(lib/talk/customer-words.ts breakTagsToLines) — 손님 화면은 태그를 그리지 않아
+ *   '<br>' 글자가 말풍선 하나로 그대로 보였다. 태그 글자만 빠지고 다른 꺾쇠 글(<어벤져스: 둠스데이>)은 그대로(칸 1-3).
  *   견줄 때는 원래 글에서 그 쌍점 하나만 뺀 글과 견준다 — 이름 속 쌍점 · 다른 부호 · 글자는 그대로 견준다. 1-2 번이 예외가 그 쌍점 하나만 덮는지(다른 바뀜은 잡히는지) 본다
  */
 let failed = 0;
@@ -36,18 +39,36 @@ const plainLetters = (text: string) => letters(text).replace(/[^\p{L}\p{N}]/gu, 
 
 /** 목록 줄('N. ' · 'N) ' · '- ' · '• ')이고 ': '가 둘 이상이면 마지막 ': '가 이름과 설명을 가르는 쌍점 */
 const LIST_LINE = /^[ \t]*(?:\d{1,2}[.)]|[-•])[ \t]/;
+/** 목록 줄의 구분 쌍점 자리(없으면 -1) — 둥근 괄호 밖 · 첫 문장이 끝나기 전의 ': '가 둘 이상일 때 그 마지막 것(코드와 따로 적은 견줌) */
+function separatorAt(line: string): number {
+  const mark = /^[ \t]*(?:\d{1,2}[.)]|[-•])[ \t]+/.exec(line)?.[0].length ?? 0;
+  const ended = /[요다죠까][.!?]["'”’)）]*[ \t]/.exec(line.slice(mark));
+  const end = ended ? mark + ended.index : line.length;
+  const found: number[] = []; let depth = 0;
+  for (let at = mark; at < end; at++) {
+    const letter = line[at];
+    if (letter === "(" || letter === "（") depth++;
+    else if (letter === ")" || letter === "）") depth = Math.max(0, depth - 1);
+    else if (!depth && letter === ":" && line[at + 1] === " ") found.push(at);
+  }
+  return found.length >= 2 ? found.at(-1)! : -1;
+}
 /**
- * 이름 붙은 예외 — 원래 글에서 바뀌어도 되는 부호. 하나뿐이고, 더하지 않는다(시험 1-2 가 수를 본다).
+ * 이름 붙은 예외 — 원래 글에서 바뀌어도 되는 부호. 둘뿐이고, 더하지 않는다(시험 1-2 가 수를 본다).
  *   apply: 원래 글 → 견줄 글(바뀌는 그 글자만 빈칸으로). 줄 안 번호 항목은 먼저 제 줄로(빈칸 · 줄바꿈만 바꾸는 numberedItemsOnOwnLines — 손님 글 길과 같은 차례)
  */
 type Exception = { name: string; where: string; apply(text: string, own: (text: string) => string): string };
+// 차례는 손님 글 길과 같다 — 줄바꿈 태그가 먼저 줄이 되고, 그다음 목록 줄의 구분 쌍점
 const EXCEPTIONS: readonly Exception[] = [{
+  name: "AI 가 쓴 줄바꿈 태그(<br> · <br/> · <br />)는 줄바꿈으로 바뀐다 — 다른 꺾쇠 글은 그대로",
+  where: "lib/talk/customer-words.ts breakTagsToLines",
+  apply: (text) => text.replace(/<br[ \t]*\/?>/gi, "\n"),
+}, {
   name: "목록 줄에서 이름과 설명을 가르는 쌍점 하나는 줄바꿈으로 바뀐다 — 이름 속 쌍점은 그대로",
   where: "lib/talk/list-items.ts listTitleSeparator",
   apply: (text, own) => own(text).split("\n").map((line) => {
-    if (!LIST_LINE.test(line) || line.split(": ").length < 3) return line;
-    const at = line.lastIndexOf(": ");
-    return `${line.slice(0, at)} ${line.slice(at + 2)}`;
+    const at = LIST_LINE.test(line) ? separatorAt(line) : -1;
+    return at < 0 ? line : `${line.slice(0, at)} ${line.slice(at + 2)}`;
   }).join("\n"),
 }];
 
@@ -98,12 +119,74 @@ async function main() {
     }
   });
 
-  await rule("1-2) 이름 붙은 예외는 하나 — 목록 줄의 구분 쌍점 하나만 덮고, 다른 바뀜(이름 글자 · 이름 속 쌍점 · 다른 부호 · 목록 아닌 줄의 쌍점 · 남은 구분 쌍점)은 그대로 잡힌다", async () => {
-    assert.equal(EXCEPTIONS.length, 1, "예외는 하나뿐");
-    assert.equal(EXCEPTIONS[0]!.name, "목록 줄에서 이름과 설명을 가르는 쌍점 하나는 줄바꿈으로 바뀐다 — 이름 속 쌍점은 그대로");
+  await rule("1-3) 줄바꿈 태그 — 끝까지 지난 글에 '<br' 글자가 없고 그 자리는 줄바꿈 · 다른 글자 · 부호 · 꺾쇠 글은 그대로 · 설명 속 쌍점('(예: …)')도 그대로", async () => {
+    const TAGGED = [
+      "식품을 만들어 팔려면 영업 신고가 필요해요.\n<br>\n지금 계신 곳은 어디예요? (서울 · 경기 · 그 밖의 지역)",
+      "첫째 줄이에요.<br>둘째 줄이에요.<br/>셋째 줄이에요.<BR />넷째 줄이에요.",
+      "- <어벤져스: 둠스데이>: 12월 18일 개봉이에요.<br>- 국보: 7위예요.",
+    ];
+    for (const text of TAGGED) {
+      const out = await whole(text, "집에서 김치를 담가 팔아도 되나요");
+      for (const [where, got] of Object.entries(out)) {
+        assert.ok(!/<br/i.test(got), `${where}: 태그 글자가 남았다 — ${JSON.stringify(got)}`);
+        assert.equal(letters(got), letters(expected(text)), `${where}: ${JSON.stringify(got)}`);
+      }
+    }
+    const split = await whole(TAGGED[1]!);
+    assert.deepEqual(split.final.split("\n").filter(Boolean), ["첫째 줄이에요.", "둘째 줄이에요.", "셋째 줄이에요.", "넷째 줄이에요."], "태그 자리는 줄바꿈");
+    assert.ok((await whole(TAGGED[2]!)).final.includes("<어벤져스: 둠스데이>"), "다른 꺾쇠 글은 그대로");
+    // 태그가 아닌 꺾쇠 · 설명 속 쌍점은 예외가 아니다(글이 그대로)
+    for (const text of ["값이 a < b 일 때예요.", "<brand> 이름은 그대로예요.", "- 하는 법: 다시 오는 손님에게 혜택(예: 케어 서비스 추가)을 드려요.", "2. 신고: 구청에 해요. 참고: 위생 교육을 먼저 받아야 해요."]) {
+      assert.equal(expected(text), text, `예외가 덮었다: ${text}`);
+      const out = await whole(text);
+      for (const [where, got] of Object.entries(out)) assert.equal(letters(got), letters(text), `${where}: ${JSON.stringify(got)}`);
+    }
+  });
+
+  await rule("1-4) 줄바꿈 태그와 말풍선 — 태그만 든 문단 · 잇단 태그가 있어도 글자 없는 말풍선이 없다 · 흐르는 동안 보인 말풍선은 확정 답의 같은 자리 말풍선과 같다 · 예전 기록(자리 없음 · 옛 자리)도 같다", async () => {
+    const { settledBubbles, bubbleParts } = await import("../lib/talk/stream-events");
+    const LONE = [
+      "식품을 만들어 팔려면 영업 신고가 필요해요.\n\n<br>\n\n지금 계신 곳은 어디예요? (서울 · 경기 · 그 밖의 지역)\n\n알려 주시면 관할 구청을 찾아 드릴게요.",
+      "식품은 신고가 필요해요.\n<br>\n지금 어디예요?\n\n마지막 문단이에요.",
+      "첫 문단이에요.<br><br>둘째 문단이에요.\n\n셋째 문단이에요.",
+      "첫 문단이에요.\n\n<br>\n\n둘째 문단이에요.",
+      "<br>\n\n첫 문단이에요.\n\n둘째 문단이에요.\n\n<br />",
+      // 태그와 떨어진 빈 줄(줄바꿈 셋)은 그대로 둔다 — 태그가 온 뒤에 앞쪽 글이 줄면 자르는 자리가 밀린다(2026-12-23 독립 대조 2차)
+      "글이에요.\n\n\n- 하나예요.\n\n\n- 둘이에요.\n\n긴 문단이에요.\n\n<br>\n\n끝이에요.",
+      "준비할 것이에요.\n\n\n- 항목 1번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 2번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 3번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 4번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 5번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 6번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 7번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 8번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 9번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 10번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 11번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 12번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 13번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n- 항목 14번은 준비할 서류와 내는 곳을 차례로 적은 줄이에요.\n\n\n마지막 문단이에요.\n\n<br>\n\n끝이에요.",
+    ];
+    const clean = (bubbles: string[], where: string) => {
+      for (const bubble of bubbles) { assert.ok(bubble.trim(), `${where}: 글자 없는 말풍선 ${JSON.stringify(bubbles)}`); assert.ok(!/<br/i.test(bubble), `${where}: 태그 글자 ${JSON.stringify(bubbles)}`); }
+    };
+    for (const text of LONE) {
+      const final = await close(text, "집에서 김치를 담가 팔아도 되나요");
+      const shown = talkBubbles(final.text, final.parts, { keepBold: true });
+      clean(shown, "확정 답"); assert.ok(shown.length >= 2, `말풍선 수: ${JSON.stringify(shown)}`);
+      assert.equal(letters(shown.join("\n")), letters(expected(text)), "글자는 그대로");
+      // 흐르는 동안 — 글이 한 글자씩 늘 때마다 보이는 말풍선은 확정 답의 같은 자리와 같다
+      for (let at = 1; at <= text.length; at++) {
+        const live = settledBubbles(text.slice(0, at), { keepBold: true });
+        clean(live, `흐르는 중 ${at}`);
+        assert.deepEqual(live, shown.slice(0, live.length), `흐르는 중 ${at}: ${JSON.stringify(live)} ≠ ${JSON.stringify(shown)}`);
+      }
+      // 예전 기록 — 태그가 든 채 저장된 글(자리 없음 · 태그가 든 글로 계산해 둔 옛 자리)
+      clean(talkBubbles(text, undefined, { keepBold: true }), "예전 기록(자리 없음)");
+      assert.deepEqual(talkBubbles(text, undefined, { keepBold: true }), shown, "예전 기록(자리 없음)도 확정 답과 같은 말풍선");
+      clean(talkBubbles(text, bubbleParts(text), { keepBold: true }), "예전 기록(옛 자리)");
+    }
+    // 엔진 — 태그는 모든 문장 거름보다 먼저 줄이 된다: 없는 카드를 말한 문장만 빠지고, 태그 뒤 문장은 남는다
+    const kept = await close("카드를 새로 띄웠어요.<br>영업신고증은 구청에서 받아요.", "영업신고증은 어디서 받아요");
+    assert.ok(kept.text.includes("영업신고증은 구청에서 받아요."), `태그 뒤 문장이 빠졌다: ${JSON.stringify(kept.text)}`);
+    assert.ok(!/<br/i.test(kept.text));
+  });
+
+  await rule("1-2) 이름 붙은 예외는 둘 — 줄바꿈 태그와 목록 줄의 구분 쌍점 하나만 덮고, 다른 바뀜(이름 글자 · 이름 속 쌍점 · 다른 부호 · 목록 아닌 줄의 쌍점 · 남은 구분 쌍점)은 그대로 잡힌다", async () => {
+    assert.equal(EXCEPTIONS.length, 2, "예외는 둘뿐");
+    assert.equal(EXCEPTIONS[0]!.name, "AI 가 쓴 줄바꿈 태그(<br> · <br/> · <br />)는 줄바꿈으로 바뀐다 — 다른 꺾쇠 글은 그대로");
+    assert.equal(EXCEPTIONS[1]!.name, "목록 줄에서 이름과 설명을 가르는 쌍점 하나는 줄바꿈으로 바뀐다 — 이름 속 쌍점은 그대로");
     // 예외가 빼는 것은 구분 쌍점 줄마다 하나 — 다른 글자 · 부호 수는 같다
     for (const text of TITLES) {
-      const lines = numberedItemsOnOwnLines(text).split("\n"), separated = lines.filter((line) => LIST_LINE.test(line) && line.split(": ").length >= 3).length;
+      const lines = numberedItemsOnOwnLines(text).split("\n"), separated = lines.filter((line) => LIST_LINE.test(line) && separatorAt(line) >= 0).length;
       assert.equal(letters(text).length - letters(expected(text)).length, separated, text);
       assert.equal(letters(expected(text)).replace(/:/g, ""), letters(text).replace(/:/g, ""), "쌍점 말고는 같은 글자");
     }
