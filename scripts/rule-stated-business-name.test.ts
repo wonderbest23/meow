@@ -22,7 +22,9 @@ import { readFileSync, readdirSync } from "node:fs";
  *   4) 읽은 이름은 사업을 만드는 모든 길(칩 [새 사업으로] · 첫 사업 문장 · save_facts)에서 사업 이름으로 확정된다(nameConfirmed) — 목록 · 물음에 그 이름.
  *   5) 확정된 이름은 뒤에 사실을 더 넣어도 바뀌지 않는다.
  *   6) 이름을 대지 않았으면 예전처럼 짓는다 — 다만 절차 말('새 사업으로 시작할게요')은 이름도 업종 짐작도 바꾸지 않는다(절차 말을 붙인 말 = 뺀 말 · 마침표 · 쉼표 · 부호 없이 이어 말해도).
- *   7) 가게 이름을 댄 구절은 업종 짐작을 바꾸지 않는다(이름을 붙인 말의 짐작 = 뺀 말의 짐작) — 다만 업종 단서가 이름에만 있으면 그 단서를 버리지 않는다(남은 글의 '카페 옆' 같은 낱말로 갈아타지 않는다).
+ *   7) 이름을 따옴표로 댄 문장의 업종 짐작(종류 · 분류 코드 · 채운 답)은 이름 읽기를 끈 것과 같다 — 짐작하는 길은 이름 읽기를 부르지 않고, 이 PR 이 짐작에 주는 영향은 절차 말 빼기 하나뿐이다.
+ *      (2026-12-24 세 번째 독립 대조 FAIL: 이름 구절을 빼고 짐작하니 '하루 수학' + 학원 → 수학학원/85501 이 그냥 학원이 됐다 · '달빛 가죽' + 공방 → 교육 공방 · '우주 보드게임' + 카페 → 음식 카페.
+ *       예전 7 · 7b '이름을 붙인 말의 짐작 = 뺀 말의 짐작'은 틀린 규칙이라 걷어냈다 — 이름 속 낱말도 업종 단서다. 틀리느니 main 그대로.)
  *   8) 읽는 코드에는 우리말 낱말이 없다(표 한 곳) · 자율 대화가 사업을 만드는 곳은 startBusiness 하나.
  */
 
@@ -37,7 +39,7 @@ async function rule(name: string, body: () => void | Promise<void>) {
 
 const PROCEDURE = "새 사업으로 시작할게요.";
 /**
- * 운영에서 본 아홉 건 — 이름을 댄 구절(naming)과 사업 이야기(talk)를 따로 적어 6) 7)에서 뺀 말과 견준다.
+ * 운영에서 본 아홉 건 — 이름을 댄 구절(naming)과 사업 이야기(talk)를 따로 적어 6)에서 절차 말을 뺀 말과 견준다.
  * read: false 둘은 이름표 낱말 없이 맨 '이름'으로 댄 말이다 — '이름은 김민수입니다'(사람 이름)와 틀이 같아 코드는 확정하지 않는다(좁힌 것 — 2026-12-24 독립 대조).
  *   이 둘은 예전처럼 업종 이름으로 지어지고(확정 아님), AI 가 save_facts 의 name 으로 넣는 길에 맡긴다.
  */
@@ -406,16 +408,15 @@ async function main() {
     }
   });
 
-  await rule("6b) 지금 하고 있는 가게의 이름('○○'(이)라는 가게를 하고 있어요)은 새 사업 이름이 되지 않는다 — 확정 아님 · 이름 · 업종 짐작이 main 과 같다(이 PR 이 붙인 세 손잡이가 모두 그 글을 그대로 둔다)", async () => {
+  await rule("6b) 지금 하고 있는 가게의 이름('○○'(이)라는 가게를 하고 있어요)은 새 사업 이름이 되지 않는다 — 확정 아님 · 이름 · 업종 짐작이 main 과 같다(이 PR 이 붙인 두 손잡이가 모두 그 글을 그대로 둔다)", async () => {
     const { estimateIntake } = await import("../lib/plan-builder/intake-estimate");
     const rules = await (await import("../lib/plan-builder/kind-rules")).loadKindRules();
     for (const [index, item] of RUNNING.entries()) {
       const owner = `rule-stated-running-${index}`, business = await start(owner, item.said);
       assert.equal(await confirmed(owner, business.planId), false, `확정하지 않는다: ${item.said}`);
       if (item.title) assert.equal(business.title, item.title, item.said);
-      // main 과 다른 길은 셋뿐이다 — 이름 읽기 · 이름 구절 빼기 · 절차 말 빼기. 앞의 둘은 이 글에서 아무것도 안 하고, 절차 말 빼기는 절차 말 문장만 뺀다(없으면 글 그대로 = main 의 짐작)
+      // main 과 다른 길은 둘뿐이다 — 이름 읽기 · 절차 말 빼기. 이름 읽기는 이 글에서 아무것도 안 하고, 절차 말 빼기는 절차 말 문장만 뺀다(없으면 글 그대로 = main 의 짐작)
       assert.equal(statedBusinessName(item.said), null, item.said);
-      assert.equal(reader!.statedNamePhrase(item.said), null, item.said);
       const talk = reader!.withoutProcedure(item.said);
       assert.equal(talk, item.said.startsWith(PROCEDURE) ? item.said.slice(PROCEDURE.length).trim() : item.said, item.said);
       const plain = await start(`rule-stated-running-plain-${index}`, talk);
@@ -427,28 +428,78 @@ async function main() {
     }
   });
 
-  await rule("7) 가게 이름을 댄 구절은 업종 짐작을 바꾸지 않는다 — 이름을 붙인 말의 짐작 = 뺀 말의 짐작", async () => {
-    for (const [index, item] of READ.entries()) {
-      const plain = await start(`rule-stated-kind-plain-${index}`, item.talk), named = await start(`rule-stated-kind-named-${index}`, full(item));
-      assert.equal(guessed(named), guessed(plain), `'${item.name}': ${guessed(named).slice(0, 160)} ≠ ${guessed(plain).slice(0, 160)}`);
-    }
-  });
-
-  await rule("7b) 업종 단서가 이름에만 있으면 버리지 않는다 — 남은 글의 곳 낱말('카페 옆')로 갈아타지 않는다 · 읽지 않은 이름 구절은 업종 찾기를 건드리지 않는다(이름 구절을 빼기 전 = main 의 결과와 같다)", async () => {
+  await rule("7) 이름을 따옴표로 댄 문장의 업종 짐작(종류 · 분류 코드 · 채운 답)은 이름 읽기를 끈 것과 같다 — 짐작하는 길은 이름 읽기를 부르지 않는다(구조) · 이름을 댄 글은 한 글자도 안 빠진 채 짐작으로 간다(성질) · main 에서 잰 값 그대로(값)", async () => {
     const { estimateIntake } = await import("../lib/plan-builder/intake-estimate");
     const rules = await (await import("../lib/plan-builder/kind-rules")).loadKindRules();
-    const kind = (said: string) => { const found = estimateIntake(said, undefined, rules); return `${found.word}/${found.ksic}`; };
-    // 이름 구절만 있는 말의 업종 = 이름 구절 + 곳만 말한 글의 업종
-    for (const [naming, rest] of [["가게 이름은 '민수네 떡볶이'예요.", "카페 옆 상가에서 열어요"], ["가게 이름은 '바삭한 치킨'이에요.", "카페 옆에 열어요"], ["가게 이름은 '말끔 입주청소'예요.", "학원 건물 2층이에요"]] as const) {
-      assert.ok(statedBusinessName(`${naming} ${rest}`), naming);
-      assert.equal(kind(`${naming} ${rest}`), kind(naming), `${naming} ${rest}`);
-      assert.notEqual(kind(`${naming} ${rest}`), kind(rest), `남은 글의 낱말로 갈아탔다: ${rest}`);
+    // (구조) 이름 읽기 모듈이 내보내는 것은 둘뿐이고, lib · app 에서 이름 읽기(statedBusinessName)를 가져오는 곳은 사업을 만드는 저장 길(intake-service) 하나다.
+    //   짐작하는 길(intake-estimate · intake-core)이 가져오는 것은 withoutProcedure 뿐이고, withoutProcedure 는 이름 읽기를 부르지 않는다 → 이름 읽기가 있든 없든 짐작은 같다
+    const bare = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    const module = bare("lib/plan-builder/stated-name.ts");
+    assert.deepEqual([...module.matchAll(/^export\s+(?:async\s+)?(?:function|const|let|class)\s+(\w+)/gm)].map((found) => found[1]).sort(), ["statedBusinessName", "withoutProcedure"], "이름 읽기 모듈이 내보내는 것");
+    assert.ok(!/^export\s*(?:\{|\*|default)/m.test(module), "다른 꼴의 내보내기 없음");
+    const procedure = module.slice(module.indexOf("export function withoutProcedure"));
+    assert.ok(procedure.length > 0 && !/\b(?:read|readSentence|statedBusinessName|quoted|validName)\(/.test(procedure), "절차 말 빼기는 이름 읽기를 부르지 않는다");
+    const tree = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? (entry.name === "node_modules" ? [] : tree(`${dir}/${entry.name}`)) : /\.tsx?$/.test(entry.name) ? [`${dir}/${entry.name}`] : []);
+    const users: Record<string, string[]> = {};
+    for (const path of [...tree("lib"), ...tree("app")]) {
+      if (path === "lib/plan-builder/stated-name.ts") continue;
+      const code = bare(path);
+      if (!/stated-name["']/.test(code)) continue;
+      const imports = [...code.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'][^"']*stated-name["']/g)].flatMap((found) => found[1]!.split(",").map((name) => name.trim()).filter(Boolean));
+      assert.ok(imports.length && !/import\s*\*|import\(|require\(/.test(code.split("\n").filter((line) => line.includes("stated-name")).join("\n")), `이름을 적어 가져온다: ${path}`);
+      users[path] = imports.sort();
     }
-    // 읽지 않은 말(따옴표 없음)은 이름 구절을 빼지 않는다 — 글 전체에서 찾은 업종 그대로
+    assert.deepEqual(users, { "lib/plan-builder/intake-core.ts": ["withoutProcedure"], "lib/plan-builder/intake-estimate.ts": ["withoutProcedure"], "lib/plan-builder/intake-service.ts": ["statedBusinessName"] }, `이름 읽기 모듈을 쓰는 곳: ${JSON.stringify(users)}`);
+    assert.ok(!/statedBusinessName/.test(bare("lib/plan-builder/intake-estimate.ts")) && !/statedBusinessName/.test(bare("lib/plan-builder/intake-core.ts")), "짐작하는 길에 이름 읽기 없음");
+
+    // (성질) 이름(업종 낱말이 든 것 포함) × 뒤 문장 × 이름표 틀 × 앞뒤 순서 — 이름이 읽히는 글인데도 짐작으로 가는 글은 손님 글 그대로다(절차 말 빼기가 한 글자도 안 뺀다 = 이름 읽기가 없는 main 이 보는 글).
+    //   절차 말을 앞에 붙이면 그 절차 말만 빠진다(짐작 전체 — 종류 · 코드 · 채운 답 — 가 붙이지 않은 글과 같다). 업종을 이미 고른 때도 같다.
+    const NAMES = ["하루 수학", "달빛 가죽", "우주 보드게임", "소소 카페", "행복 떡", "민수네 떡볶이", "책방 오늘", "리틀 영어", "바른 피아노", "댕댕 애견", "꽃담", "아이스24", "말끔 입주청소", "바삭한 치킨", "달콤공방", "콩이네 미용실", "불티 떡볶이", "숨 필라테스", "초록 반찬", "하늘 네일", "모퉁이 빵집", "토이", "멍멍이", "오늘 세탁"];
+    const TAILS = ["대전에서 학원을 열려고 해요", "성수동에서 공방을 열려고 해요", "대학가에 카페를 열려고 해요", "무인으로 하려고 해요", "무인 가게를 하려고 해요", "카페 옆 상가에서 열어요", "학원 건물 2층이에요", "동네에서 작게 시작해요", "분당 정자동에서 꽃집을 열려고 해요", "온라인으로 팔려고 해요", "배달만 하려고 해요", "아파트 단지 상가에 열어요", "초등학생을 가르치려고 해요", "부업으로 주말에만 해요", "손님은 주로 직장인이에요", ""];
+    const NAMINGS = [(name: string) => `가게 이름은 '${name}'이에요.`, (name: string) => `상호는 "${name}"입니다.`, (name: string) => `브랜드 이름은 「${name}」로 정했어요.`];
+    let count = 0;
+    for (const name of NAMES) for (const tail of TAILS) for (const naming of NAMINGS) for (const first of [true, false]) {
+      if (!tail && !first) continue;
+      const said = first ? `${naming(name)} ${tail}`.trim() : `${tail}. ${naming(name)}`;
+      assert.equal(statedBusinessName(said), name, said);
+      assert.equal(reader!.withoutProcedure(said), said, `짐작으로 가는 글이 손님 글과 다르다: ${said}`);
+      assert.equal(reader!.withoutProcedure(`${PROCEDURE} ${said}`), said, `절차 말만 빠진다: ${said}`);
+      for (const chosen of [undefined, "education"] as const) assert.deepEqual(estimateIntake(`${PROCEDURE} ${said}`, chosen, rules), estimateIntake(said, chosen, rules), `절차 말이 짐작을 바꿨다: ${said}`);
+      count++;
+    }
+    assert.ok(count > 2000, `조합 수: ${count}`);
+
+    // (값) main(이름 읽기가 없는 코드)에서 잰 값 — 세 번째 독립 대조가 든 여덟 문장과 예전 7 · 7b 의 문장들. 이름 속 낱말과 뒤 문장의 낱말이 함께 종류를 정한다
+    const kind = (said: string) => { const found = estimateIntake(said, undefined, rules); return `${found.sector} · ${found.word}/${found.ksic}`; };
+    const MEASURED: Array<[string, string]> = [
+      ["새 사업으로 시작할게요. 가게 이름은 '하루 수학'이에요. 대전에서 학원을 열려고 해요", "education · 수학학원/85501"],
+      ["가게 이름은 '달빛 가죽'이에요. 성수동에서 공방을 열려고 해요", "manufacturing · 가죽공방/15121"],
+      ["가게 이름은 '우주 보드게임'이에요. 대학가에 카페를 열려고 해요", "space_hospitality · 보드게임카페/91229"],
+      ["무인으로 하려고 해요. 가게 이름은 '소소 카페'예요", "food_beverage · 무인카페/56221"],
+      ["가게 이름은 '리틀 영어'예요. 학원을 열려고 해요", "education · 영어학원/85631"],
+      ["가게 이름은 '바른 피아노'예요. 학원을 열려고 해요", "education · 피아노학원/85621"],
+      ["가게 이름은 '댕댕 애견'이에요. 카페를 열려고 해요", "food_beverage · 애견카페/56221"],
+      ["가게 이름은 '행복 떡'이에요. 무인 가게를 하려고 해요", "food_beverage · 떡가게/10601"],
+      // 예전 7b 의 문장 — 이름에만 업종 단서가 있고 뒤 문장은 곳만 말한다(값은 예전과 같다)
+      ["가게 이름은 '민수네 떡볶이'예요. 카페 옆 상가에서 열어요", "food_beverage · 떡볶이/56191"],
+      ["가게 이름은 '바삭한 치킨'이에요. 카페 옆에 열어요", "food_beverage · 치킨/56162"],
+      ["가게 이름은 '말끔 입주청소'예요. 학원 건물 2층이에요", "local_service · 입주청소/74211"],
+      ["가게 이름은 '책방 오늘'이에요. 동네에서 열려고 해요", "retail_commerce · 책방/47611"],
+      // 예전 7 이 '남은 글 쪽 업종'을 요구하던 문장 — main 과 같은 값(이 문장은 예전 7 때와 값이 같다: 애견미용)
+      ["새 사업으로 시작할게요. 가게 이름은 '콩이네 미용실'이에요. 소형견 전문 애견미용실을 하려고 해요.", "local_service · 애견미용/null"],
+    ];
+    for (const [said, expected] of MEASURED) { assert.ok(statedBusinessName(said), said); assert.equal(kind(said), expected, said); }
+    // 읽지 않은 말(따옴표 없음)도 글 전체에서 찾은 업종 그대로
     assert.equal(statedBusinessName("가게 이름은 프랜차이즈 치킨집이에요. 카페 옆에 열어요"), null);
     assert.ok(kind("가게 이름은 프랜차이즈 치킨집이에요. 카페 옆에 열어요").includes("치킨"), kind("가게 이름은 프랜차이즈 치킨집이에요. 카페 옆에 열어요"));
-    // 남은 글이 사업을 말하면 그쪽이 업종이다(이름 속 낱말이 끌고 가지 않는다)
-    for (const item of READ) assert.equal(kind(`${item.naming} ${item.talk}`), kind(item.talk), item.name);
+    // 사업을 만드는 길에서도 — 여덟 문장 모두 이름은 손님이 댄 이름으로 확정되고(이름 읽기), 짐작 줄은 절차 말을 붙이든 빼든 같다(짐작에 닿는 것은 절차 말 빼기뿐)
+    for (const [index, [said]] of MEASURED.slice(0, 8).entries()) {
+      const body = said.startsWith(PROCEDURE) ? said.slice(PROCEDURE.length).trim() : said, name = statedBusinessName(said)!;
+      const plain = await start(`rule-stated-kind-plain-${index}`, body), led = await start(`rule-stated-kind-led-${index}`, `${PROCEDURE} ${body}`);
+      assert.equal(plain.title, name, said); assert.equal(led.title, name, said);
+      assert.equal(await confirmed(`rule-stated-kind-plain-${index}`, plain.planId), true, said);
+      assert.equal(guessed(led), guessed(plain), `절차 말이 짐작을 바꿨다: ${said}`);
+    }
   });
 
   await rule("8) 읽는 코드에 우리말 낱말 없음(표 한 곳) · 자율 대화가 사업을 만드는 곳은 startBusiness 하나", () => {

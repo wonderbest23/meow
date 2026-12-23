@@ -20,7 +20,8 @@ import raw from "../../data/talk/stated-name.json";
  *                따옴표 친 말이 글 어디에든 그 이름 말고 또 있으면 읽지 않는다(가게 이름은 '꽃담'이에요. 아니다 '꽃길'로 할게요 — 어느 쪽인지 모른다).
  *     이름 값 — 따옴표 안 글자 그대로(자르지 않는다). 빈 값 · 글자 없는 값 · 40자 넘는 값 · 꺾쇠가 든 값 · 번호는 읽지 않는다(직접 정하는 길 action "name" 과 같은 40자).
  *   withoutProcedure    절차 말('새 사업으로 시작할게요')을 뺀 글 — 통째로 절차 말인 문장, 그리고 문장 맨 앞의 절차 말(쉼표 · 부호 없이 사업 이야기가 이어질 때 그 앞만)
- *   statedNamePhrase    이름을 댄 구절과 그 구절을 뺀 글 — 업종을 찾는 쪽(intake-estimate)이 이름 속 낱말에 끌려가지 않게 쓴다
+ *   업종을 찾는 쪽(intake-estimate · draftNameFromIdea)은 이름 읽기를 부르지 않는다 — 거기서 쓰는 것은 withoutProcedure 뿐이고, 이름을 댄 구절은 글에 그대로 둔다
+ *     (이름 구절을 빼고 짐작하니 '하루 수학' + 학원 → 수학학원이 그냥 학원이 됐다 · 2026-12-24 세 번째 독립 대조 · 규칙 7)
  * 사업 낱말(업종 이름)은 여기에도 표에도 없다. 쓰는 곳: lib/plan-builder/intake-service.ts(start) · intake-core.ts(draftNameFromIdea) · intake-estimate.ts(estimateIntake)
  * 규칙 시험: scripts/rule-stated-business-name.test.ts
  */
@@ -86,7 +87,7 @@ function quoted(body: string): Array<[number, number]> {
   return out;
 }
 
-type Read = { name: string; /** 이름을 댄 구절의 자리(글 전체 기준) */ start: number; end: number };
+type Read = { name: string };
 /** 한 문장을 읽는다 — labeled: 따옴표 밖에 이름표가 있다(이런 문장은 이름으로 읽혀야 글 전체가 읽힌다) · said: 그 문장의 따옴표 친 말들 */
 function readSentence(sentence: Sentence): { labeled: boolean; found: Read | null; said: string[] } {
   const { body } = sentence, quotes = quoted(body);
@@ -97,8 +98,7 @@ function readSentence(sentence: Sentence): { labeled: boolean; found: Read | nul
   // 문장 전체가 '[앞말] [우리] 이름표 [토] 따옴표 맺는 말'
   const after = label.index! + label[0].length, valueAt = after + BEFORE_QUOTE.exec(body.slice(after))![0].length, quote = quotes.find(([open]) => open === valueAt);
   const name = quote && BEFORE_LABEL.test(body.slice(0, label.index!).trim() ? `${body.slice(0, label.index!).trim()} ` : "") && CLOSING.test(body.slice(quote[1] + 1)) ? validName(body.slice(quote[0] + 1, quote[1])) : null;
-  // 이름 구절은 문장 전체다
-  return { labeled, found: name ? { name, start: sentence.start, end: sentence.end } : null, said };
+  return { labeled, found: name ? { name } : null, said };
 }
 
 function read(text: string): Read | null {
@@ -129,12 +129,4 @@ export function withoutProcedure(text: string): string {
   });
   const out = kept.join("").trim();
   return out || text;
-}
-
-/** 이름을 댄 구절(phrase)과 그 구절을 뺀 글(rest) — 이름을 대지 않았거나 남는 글이 없으면 null */
-export function statedNamePhrase(text: string): { phrase: string; rest: string } | null {
-  const found = read(text);
-  if (!found) return null;
-  const rest = `${text.slice(0, found.start)} ${text.slice(found.end)}`.replace(/^[\s.,!]+/, "").replace(/\s+/g, " ").trim();
-  return rest ? { phrase: text.slice(found.start, found.end), rest } : null;
 }
