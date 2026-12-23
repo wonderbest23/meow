@@ -922,6 +922,7 @@ export const zh: Catalog = {
   "homepage.pick.saveFailed": "现在没能保存。请稍后再点一次。",
   "homepage.pick.loading": "正在制作主页方案",
   "homepage.pick.fillFailed": "没能写好文字，先用默认文字显示。选好后可以再填写一次。",
+  "homepage.pick.fillLimit": "今天的 AI 写作次数已用完，先用默认文字显示。明天再打开就会为您填写。",
   "homepage.pick.zoom": "放大查看",
   "homepage.pick.done.open": "放大查看完成的主页",
   "homepage.pick.close": "关闭",

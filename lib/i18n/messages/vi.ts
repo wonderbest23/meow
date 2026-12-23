@@ -922,6 +922,7 @@ export const vi: Catalog = {
   "homepage.pick.saveFailed": "Chưa lưu được lúc này. Vui lòng bấm lại sau ít phút.",
   "homepage.pick.loading": "Đang tạo các bản mẫu trang chủ",
   "homepage.pick.fillFailed": "Chưa viết được nội dung nên đang hiển thị nội dung mặc định. Bạn có thể điền lại sau khi chọn.",
+  "homepage.pick.fillLimit": "Bạn đã dùng hết lượt viết bằng AI hôm nay nên đang hiển thị nội dung mặc định. Mở lại vào ngày mai, chúng tôi sẽ điền giúp.",
   "homepage.pick.zoom": "Xem lớn",
   "homepage.pick.done.open": "Xem lớn trang chủ đã hoàn thành",
   "homepage.pick.close": "Đóng",

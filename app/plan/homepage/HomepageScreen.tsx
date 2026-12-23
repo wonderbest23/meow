@@ -15,7 +15,7 @@ import { BUSINESS_TEMPLATE_PROFILES } from "../../../lib/landing/brainwave/busin
 import { LandingBlocksRenderer } from "../../../components/landing-blocks";
 import { createLandingPageData } from "../../../lib/landing/page-data";
 import { sampleHomepageDraft } from "../../../lib/landing/sample-homepage";
-import { aiFillLanded, aiFillMark, aiPhotosLanded, aiPhotosMark, needsAutoAiFill, offersAiPhotos, wantsAiPhotos } from "../../../lib/landing/ai-fill-auto";
+import { aiFillLanded, aiFillLimited, aiFillMark, aiPhotosLanded, aiPhotosMark, neverAiFilled, offersAiPhotos, retriesAutoAiFill, wantsAiPhotos } from "../../../lib/landing/ai-fill-auto";
 import { showAiPhotoRedo, usedAiPhotoCount } from "../../../lib/landing/ai-photo-notice";
 import { useT } from "../../../lib/i18n/client";
 import { landingSlugAfterRename, landingSlugIssue, type LandingDraft, type LandingSiteRecord } from "../../../lib/landing/domain";
@@ -150,6 +150,8 @@ export function HomepageScreen() {
   const [aiFilling, setAiFilling] = useState(false);
   /* 처음 저절로 채우기(AI)가 실패했을 때 — 조용히 넘어가면 사장님은 계획서 답이 그대로 들어간 줄 몰랐다. 한 줄로 알리고 다시 채우기를 둔다(저절로 다시 돌리지 않는다) */
   const [aiFillFailed, setAiFillFailed] = useState(false);
+  /* 실패 까닭이 하루 한도였는지 — 안내 줄이 까닭을 그대로 말한다 */
+  const [aiFillLimit, setAiFillLimit] = useState(false);
   /*
    * 사진 · 로고 AI 만들기(HOMEPAGE_AI_PHOTOS_ENABLED — 운영 기본 꺼짐). 꺼져 있으면 서버가 photosAvailable 을 true 로 주지 않아 아래 상태가 처음 값 그대로이고,
    * 이 화면은 사진 만들기 주소를 한 번도 부르지 않는다(안내 줄 · 단추도 그리지 않는다). 규칙 시험: scripts/landing-ai-photos-route.test.ts ⑤
@@ -267,6 +269,7 @@ export function HomepageScreen() {
     const current = () => mounted.current && epoch === planOwnerEpoch();
     setAiFilling(true);
     setAiFillFailed(false);
+    setAiFillLimit(false);
     /* 처음 한 번 저절로 채울 때는 위쪽 안내 문구를 띄우지 않는다 — 미리보기 위 로딩 표시로 충분하다(대표 요청 2026-10-15: AI 문구가 어색하다) */
     if (!auto) setMessage("AI가 계획서로 홈페이지를 다시 채우고 있어요. 30초쯤 걸려요.");
     const before = aiFillMark(siteRef.current);
@@ -287,7 +290,7 @@ export function HomepageScreen() {
     };
     try {
       const res = await fetch(`/api/projects/${targetProjectId}/landing/ai-fill`, { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt }) });
-      const data = (await res.json().catch(() => ({}))) as { site?: LandingSiteRecord; photosAvailable?: boolean; photosConsent?: string; error?: { message?: string } };
+      const data = (await res.json().catch(() => ({}))) as { site?: LandingSiteRecord; photosAvailable?: boolean; photosConsent?: string; error?: { code?: string; message?: string } };
       if (!current()) return;
       if (res.ok && data.site) {
         done(data.site);
@@ -304,6 +307,7 @@ export function HomepageScreen() {
       const filled = data.error ? null : await recover();
       if (!current()) return;
       if (filled) done(filled);
+      else if (auto && aiFillLimited(data)) { setAiFillLimit(true); setAiFillFailed(true); }
       /* 처음 자동 채우기가 실패하면 위쪽 안내 대신 미리보기 위 한 줄로 알린다(다시 채우기 단추). 다음에 열 때도 한 번 더 저절로 채운다(needsAutoAiFill) */
       else if (auto) setAiFillFailed(true);
       else setMessage(apiMessage(data, "AI 채우기를 하지 못했어요. 잠시 후 다시 시도해 주세요."), true);
@@ -494,7 +498,7 @@ export function HomepageScreen() {
         if (pick) setPickStage("loading");
         /* 글을 채운 뒤 AI 시안 셋(설계도 · 시안 그림)을 한 번 그린다 — 스위치가 이 계정에 닫혀 있으면 404 로 끝나고 예전 시안 셋 그대로 */
         const toPick = () => { if (alive && epoch === planOwnerEpoch()) setPickStage((stage) => (stage === "loading" ? "pick" : stage)); };
-        if ((data.created && data.site.draft.pageData?.brainwave) || needsAutoAiFill(data.site)) {
+        if ((data.created && data.site.draft.pageData?.brainwave) || retriesAutoAiFill(data.site, pick)) {
           const filling = runAiFill(data.projectId, data.site.updatedAt, true);
           if (pick) void filling.then(() => drawPickDrafts(data.projectId)).finally(toPick);
         } else if (pick) void readPhotoReply(data.projectId).then(() => drawPickDrafts(data.projectId)).finally(toPick);
@@ -1279,7 +1283,7 @@ export function HomepageScreen() {
     <Root className={`${frame.page} ${styles.page}`} data-embedded={embedded ? "" : undefined} data-studio-pro={studioPro ? "" : undefined} onClickCapture={paneLinkCapture(nav, screenPlanId)}><BusinessAppChrome title="홈페이지" backHref={back} actions={studioHeader ? undefined : headerActions}>
       {/* 시안 셋 고르기 → (사진) → 완성 — 막 만든 내 홈페이지에서만. 고치기를 누르면 아래 예전 화면 그대로 */}
     {pickOpen && draft && pickStage && (
-      <HomepagePickThree stage={pickStage} draft={draft} options={pickOptions} fillFailed={aiFillFailed} saving={pickSaving} drawing={aiPhotosRunning} drafting={pickDrafting} error={pickError}
+      <HomepagePickThree stage={pickStage} draft={draft} options={pickOptions} fillFailed={aiFillFailed} fillLimited={aiFillLimit} saving={pickSaving} drawing={aiPhotosRunning} drafting={pickDrafting} error={pickError}
         onChoose={(option) => void choosePick(option)} onBack={() => go(back)}
         onPublish={() => { setPickStage(null); void publish(); }} onEdit={() => setPickStage(null)} />
     )}
@@ -1459,9 +1463,10 @@ export function HomepageScreen() {
       )}
 
       {/* 처음 저절로 채우기가 실패했을 때 — 한 줄 안내와 다시 채우기(누를 때만 다시 돈다) */}
-      {phase === "ready" && draft && editable && aiFillFailed && !aiFilling && projectId && site && (
+      {/* 실패는 화면 상태(aiFillFailed)만이 아니라 초안의 채우기 기록으로도 본다(neverAiFilled) — 다시 열어도 줄과 단추가 남는다 */}
+      {phase === "ready" && draft && editable && (aiFillFailed || (Boolean(screenPlanId) && neverAiFilled(site))) && !aiFilling && projectId && site && (
         <p className={styles.aiFillNotice} role="status">
-          <span>AI로 다듬지 못해 계획서 답을 그대로 넣었어요. 직접 고치거나 [다시 채우기]를 눌러 주세요.</span>
+          <span>{aiFillLimit ? "오늘 AI 글 채우기 횟수를 다 써서 계획서 답을 그대로 넣었어요. 내일 [다시 채우기]를 눌러 주세요." : "AI로 다듬지 못해 계획서 답을 그대로 넣었어요. 직접 고치거나 [다시 채우기]를 눌러 주세요."}</span>
           <AppButton variant="secondary" size="small" type="button" disabled={busy} onClick={() => {
             if (landingDraftFingerprint(draft) !== landingDraftFingerprint(site.draft)) { setMessage("저장하지 않은 수정이 있어요. 먼저 저장한 뒤 다시 채워 주세요."); return; }
             void runAiFill(projectId, site.updatedAt, false);
