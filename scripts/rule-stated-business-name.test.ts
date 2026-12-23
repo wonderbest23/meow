@@ -22,6 +22,8 @@ import { readFileSync, readdirSync } from "node:fs";
  *   4) 읽은 이름은 사업을 만드는 모든 길(칩 [새 사업으로] · 첫 사업 문장 · save_facts)에서 사업 이름으로 확정된다(nameConfirmed) — 목록 · 물음에 그 이름.
  *   5) 확정된 이름은 뒤에 사실을 더 넣어도 바뀌지 않는다.
  *   6) 이름을 대지 않았으면 예전처럼 짓는다 — 다만 절차 말('새 사업으로 시작할게요')은 이름도 업종 짐작도 바꾸지 않는다(절차 말을 붙인 말 = 뺀 말 · 마침표 · 쉼표 · 부호 없이 이어 말해도).
+ *   6c) 절차 말을 뺀 글은 절차 말에서 남은 부호 · 빈칸으로 시작하지 않는다 — 맺는 말은 표 한 줄(procedureEndings)을 통째 틀 · 앞말 틀이 같이 읽고, 앞말을 뺀 문장에 부호만 남으면 통째로 뺀다.
+ *      (2026-12-24 네 번째 독립 대조 FAIL: "새 사업을 시작하려고 합니다. 분당에서 꽃집을 열려고 해요" → 임시 이름 '. 분당에서 꽃집을 열려고 해요') 짐작(estimateIntake)은 처음부터 끝까지 뺀 글 하나만 본다.
  *   7) 이름을 따옴표로 댄 문장의 업종 짐작(종류 · 분류 코드 · 채운 답)은 이름 읽기를 끈 것과 같다 — 짐작하는 길은 이름 읽기를 부르지 않고, 이 PR 이 짐작에 주는 영향은 절차 말 빼기 하나뿐이다.
  *      (2026-12-24 세 번째 독립 대조 FAIL: 이름 구절을 빼고 짐작하니 '하루 수학' + 학원 → 수학학원/85501 이 그냥 학원이 됐다 · '달빛 가죽' + 공방 → 교육 공방 · '우주 보드게임' + 카페 → 음식 카페.
  *       예전 7 · 7b '이름을 붙인 말의 짐작 = 뺀 말의 짐작'은 틀린 규칙이라 걷어냈다 — 이름 속 낱말도 업종 단서다. 틀리느니 main 그대로.)
@@ -406,6 +408,75 @@ async function main() {
       const business = await startBusiness(store as never, `rule-stated-look-${index}`, said);
       if (business.ok) assert.equal(await confirmed(`rule-stated-look-${index}`, business.business.planId), false, `확정하지 않는다: ${said}`);
     }
+  });
+
+  await rule("6c) 절차 말을 뺀 글은 절차 말에서 남은 부호 · 빈칸으로 시작하지 않는다 — 절차 말을 붙인 말 = 이야기만 넣은 말(이름 · 짐작 전체) · 표의 모든 맺는 말 꼴 × 뒤 부호 × 이야기", async () => {
+    // 2026-12-24 네 번째 독립 대조 FAIL: "새 사업을 시작하려고 합니다. 분당에서 꽃집을 열려고 해요" → 임시 이름 '. 분당에서 꽃집을 열려고 해요'(main 은 멀쩡)
+    //   통째 틀에는 '하려고 합니다'가 없고 앞말 틀에는 있어서, 문장이 통째로 빠지지 않고 앞말만 잘려 마침표가 남았다 — 맺는 말 목록이 두 틀에 따로 적혀 있었다.
+    //   구조: 맺는 말은 표 한 줄(procedureEndings)을 두 틀이 같이 읽고, 앞말을 뺀 문장에 부호 · 빈칸만 남으면 그 문장을 통째로 뺀다.
+    const { estimateIntake } = await import("../lib/plan-builder/intake-estimate");
+    const { draftNameFromIdea } = await import("../lib/plan-builder/intake-core");
+    const rules = await (await import("../lib/plan-builder/kind-rules")).loadKindRules();
+    const without = reader!.withoutProcedure;
+    // 값 — 대조가 짚은 네 문장: 뺀 글 · 임시 이름 · 짐작 · 사업을 만드는 길의 이름이 이야기만 넣은 것과 같다
+    const FOUND: Array<[string, string]> = [
+      ["새 사업을 시작하려고 합니다. 분당에서 꽃집을 열려고 해요", "분당에서 꽃집을 열려고 해요"],
+      ["새 사업을 하려고 합니다. 동네 사람들을 도와주는 일이에요", "동네 사람들을 도와주는 일이에요"],
+      ["새로운 사업을 시작하려고 합니다. 카페를 열고 싶습니다", "카페를 열고 싶습니다"],
+      ["새 사업으로 시작하려고 합니다! 세탁소예요", "세탁소예요"],
+    ];
+    for (const [index, [said, story]] of FOUND.entries()) {
+      assert.equal(without(said), story, said);
+      assert.equal(draftNameFromIdea(said), draftNameFromIdea(story), said);
+      assert.deepEqual(estimateIntake(said, undefined, rules), estimateIntake(story, undefined, rules), said);
+      const led = await start(`rule-stated-left-${index}`, said), plain = await start(`rule-stated-left-plain-${index}`, story);
+      assert.equal(led.title, plain.title, `절차 말을 붙인 말의 이름: ${led.title} · 이야기만 넣은 말의 이름: ${plain.title}`);
+      assert.equal(guessed(led), guessed(plain), said);
+      assert.ok(/^[\p{L}\p{N}]/u.test(led.title), `이름이 글자로 시작하지 않는다: ${led.title}`);
+    }
+    // 표 — 맺는 말은 한 줄에만 적혀 있고, 두 틀은 그 줄을 읽는 자리({endings})만 갖는다(틀에 맺는 말을 따로 적지 않는다)
+    const endings = list("procedureEndings"), templates = [...list("procedure"), ...list("procedureLead")];
+    assert.ok(endings.length >= 10, `맺는 말 수: ${endings.length}`);
+    assert.ok(list("procedure").every((source) => source.includes("{endings}")), "통째 틀이 맺는 말 줄을 읽는다");
+    assert.ok(list("procedureLead").filter((source) => source.includes("{endings}")).length >= 2, "앞말 틀이 맺는 말 줄을 읽는다");
+    const bare = (text: string) => text.replace(/\\s\*|\s/g, "");
+    for (const ending of endings) for (const source of templates) assert.ok(!bare(source).includes(bare(ending)), `틀에 맺는 말이 따로 적혀 있다: ${ending} · ${source}`);
+    // 성질 — 절차 말(앞머리 × 표의 맺는 말 전부) × 뒤 부호 × 이야기
+    const STEMS = ["새 사업으로 시작", "새 사업을 시작", "새 사업으로 ", "새 사업을 ", "새 사업 ", "새로운 사업을 시작", "새로운 사업으로 새로 시작", "다른 사업으로 진행", "새로 시작", "새로 ", "새롭게 다시 시작", "처음부터 다시 ", "네, 새 사업으로 ", "그럼 새로 시작", "이제 새로운 사업을 "];
+    const HEADS = [...STEMS.flatMap((stem) => endings.map((ending) => `${stem}${ending}`)), "새 사업으로", "새로운 사업으로", "네 새 사업으로"];
+    const SEPARATORS = [". ", "! ", ", ", " ", "\n", ".", "!", ",", " . ", ".. ", "!! ", ".\n\n", " , "];
+    // 이야기 — 절차 말이 없는 글(withoutProcedure 가 그대로 두는 글). '새 …'로 시작하는 진짜 사업 이야기도 넣는다
+    //   ('시작할게요 반찬가게예요'는 여기 넣지 않는다 — 맺는 말 없는 앞말 '새 사업으로' 뒤에 붙이면 그 글이 곧 '새 사업으로 시작할게요' + 이야기라 가를 수 없다. 혼자일 때 그대로인 것은 아래 값으로 잠근다)
+    const STORIES = ["분당에서 꽃집을 열려고 해요", "동네 사람들을 도와주는 일이에요", "카페를 열고 싶습니다", "세탁소예요", "대전 둔산동 아파트에서 초등 수학 공부방을 하려고 해요. 주말에만 해요", "새 사업은 중고차 수출이에요", "새 가게를 하나 더 내려고 해요", "새로 시작하는 사람들을 위한 요가 수업을 해요", "반찬가게예요. 시작할게요"];
+    const plain = new Map(STORIES.map((story) => [story, { name: draftNameFromIdea(story), guess: estimateIntake(story, undefined, rules) }] as const));
+    let count = 0;
+    for (const story of STORIES) {
+      assert.equal(without(story), story, `절차 말이 없는 글은 그대로: ${story}`);
+      for (const head of HEADS) for (const separator of SEPARATORS) {
+        const said = `${head}${separator}${story}`, talk = without(said);
+        assert.ok(/^[\p{L}\p{N}]/u.test(talk), `뺀 글이 부호 · 빈칸으로 시작한다: ${JSON.stringify(said)} → ${JSON.stringify(talk)}`);
+        assert.equal(talk, story, `절차 말만 빠진다: ${JSON.stringify(said)} → ${JSON.stringify(talk)}`);
+        assert.equal(draftNameFromIdea(said), plain.get(story)!.name, `임시 이름: ${JSON.stringify(said)}`);
+        assert.deepEqual(estimateIntake(said, undefined, rules), plain.get(story)!.guess, `짐작: ${JSON.stringify(said)}`);
+        count++;
+      }
+      // 통째로만 절차 말인 꼴(새 사업이에요 · 새 사업입니다)도 문장이 끝나면 같다
+      for (const whole of list("procedureWholeEndings")) for (const separator of [". ", "! ", "\n"]) {
+        const said = `새 사업${whole}${separator}${story}`;
+        assert.equal(without(said), story, JSON.stringify(said));
+        assert.equal(draftNameFromIdea(said), plain.get(story)!.name, JSON.stringify(said));
+        assert.deepEqual(estimateIntake(said, undefined, rules), plain.get(story)!.guess, JSON.stringify(said));
+        count++;
+      }
+      // 붙여 쓴 말(절차 말 바로 뒤에 글자)은 절차 말로 보지 않는다 — 글 그대로(부호로 시작하지 않는다)
+      for (const head of HEADS) assert.ok(/^[\p{L}\p{N}]/u.test(without(`${head}${story}`)), `${head}${story}`);
+    }
+    assert.ok(count > 20000, `조합 수: ${count}`);
+    // 절차 말만 있는 글은 남는 글이 없어 그대로 — 부호가 달라붙지 않는다
+    for (const head of HEADS) for (const tail of ["", ".", "!", ". "]) assert.equal(without(`${head}${tail}`), `${head}${tail}`, `${head}${tail}`);
+    // 진짜 사업 내용은 한 글자도 안 빠진다(앞의 '새로운 사업으로'만 빠지고 사업 내용은 그대로)
+    for (const said of ["새 사업은 중고차 수출이에요", "새 가게를 하나 더 내려고 해요", "새로 시작하는 사람들을 위한 요가 수업을 해요", "시작할게요 반찬가게예요", "새 사업을 하려고 합니다만 아직 고민이에요", "새로 시작하려고 합니다만 꽃집이 좋을까요"]) assert.equal(without(said), said, said);
+    assert.equal(without("새로운 사업으로 앵무새 분양을 하려고 해요"), "앵무새 분양을 하려고 해요");
   });
 
   await rule("6b) 지금 하고 있는 가게의 이름('○○'(이)라는 가게를 하고 있어요)은 새 사업 이름이 되지 않는다 — 확정 아님 · 이름 · 업종 짐작이 main 과 같다(이 PR 이 붙인 두 손잡이가 모두 그 글을 그대로 둔다)", async () => {

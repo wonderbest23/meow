@@ -28,7 +28,7 @@ import raw from "../../data/talk/stated-name.json";
 const TABLE = raw as {
   owners: string[]; labels: string[]; standalone: string[]; leadIns: string[]; possessors: string[]; fillers: string[]; particles: string[]; quotes: string[][];
   copulas: string[]; markers: string[]; verbs: string[];
-  notNames: string[]; unsafe: string[]; nameMax: number; procedure: string[]; procedureLead: string[];
+  notNames: string[]; unsafe: string[]; nameMax: number; procedureEndings: string[]; procedureWholeEndings: string[]; procedure: string[]; procedureLead: string[];
 };
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -42,7 +42,13 @@ const BEFORE_LABEL = new RegExp(`^(?:(?:${any(TABLE.leadIns)})[\\s,]+)?(?:(?:${a
 const BEFORE_QUOTE = new RegExp(`^\\s*(?:${any(TABLE.particles)})?\\s*(?:(?:${any(TABLE.fillers)})\\s+)?`);
 /** 따옴표 뒤 — 맺는 말(이에요 · 입니다) 또는 (이)라고 · (으)로 + 지었어요 · 정했어요 · 할게요 …, 그리고 문장 끝. 아무 말 없이 끝나도 된다(상호: '꽃담') */
 const CLOSING = new RegExp(`^(?:(?:${any(TABLE.copulas)})|(?:${any(TABLE.markers)})\\s*(?:${any(TABLE.verbs)}))?\\s*$`);
-const PROCEDURE = TABLE.procedure.map((source) => new RegExp(source)), PROCEDURE_LEAD = TABLE.procedureLead.map((source) => new RegExp(source));
+/** 절차 말 틀 — 맺는 말은 표 한 줄(procedureEndings)을 통째 틀 · 앞말 틀이 같이 읽는다(틀마다 따로 적으면 한쪽에만 빠진 맺는 말에서 앞말만 잘려 부호가 남는다) */
+const framed = (source: string) => new RegExp(source.replaceAll("{endings}", any(TABLE.procedureEndings)).replaceAll("{wholeEndings}", any(TABLE.procedureWholeEndings)));
+const PROCEDURE = TABLE.procedure.map(framed), PROCEDURE_LEAD = TABLE.procedureLead.map(framed);
+/** 절차 말을 뺀 자리에 남은 빈칸 · 쉼표 */
+const LEFT = /^[\s,]+/;
+/** 글자 · 숫자가 하나라도 있나 — 없으면 부호 · 빈칸뿐이다 */
+const WORDED = /[\p{L}\p{N}]/u;
 
 const tidy = (value: string) => value.replace(/\s+/g, " ").trim();
 /** 이름 값 — 따옴표 안 글자 그대로(빈칸만 고른다). 화면 · 저장에 안전하지 않거나 이름일 수 없는 값은 null */
@@ -119,13 +125,21 @@ export function statedBusinessName(text: string): string | null {
   return read(text)?.name ?? null;
 }
 
-/** 절차 말('새 사업으로 시작할게요')을 뺀 글 — 통째로 절차 말인 문장은 빼고, 문장 맨 앞의 절차 말은 그 앞만 뺀다. 남는 글이 없으면 그대로 */
+/**
+ * 절차 말('새 사업으로 시작할게요')을 뺀 글 — 통째로 절차 말인 문장은 빼고, 문장 맨 앞의 절차 말은 그 앞만 뺀다. 남는 글이 없으면 그대로.
+ * 뺀 글은 절차 말에서 남은 부호 · 빈칸으로 시작하지 않는다: 앞말을 뺀 문장에 부호 · 빈칸만 남으면 그 문장(맺는 부호까지)을 통째로 빼고,
+ *   절차 말을 뺀 바로 뒤에 남은 빈칸 · 쉼표도 뺀다. 절차 말이 없는 문장은 한 글자도 건드리지 않는다.
+ */
 export function withoutProcedure(text: string): string {
+  let cut = false;
   const kept = sentences(text).map((sentence) => {
     const piece = text.slice(sentence.start, sentence.end), lead = piece.length - piece.trimStart().length, body = sentence.body.trim();
-    if (PROCEDURE.some((pattern) => pattern.test(body))) return "";
-    const head = PROCEDURE_LEAD.map((pattern) => pattern.exec(body)?.[0].length ?? 0).reduce((a, b) => Math.max(a, b), 0);
-    return head ? piece.slice(lead + head) : piece;
+    const head = PROCEDURE.some((pattern) => pattern.test(body)) ? body.length : PROCEDURE_LEAD.map((pattern) => pattern.exec(body)?.[0].length ?? 0).reduce((a, b) => Math.max(a, b), 0);
+    // 절차 말이 없는 문장 — 그대로. 바로 앞 문장이 절차 말로 통째로 빠졌으면 그 뒤에 남은 빈칸 · 쉼표만 뗀다
+    if (!head) { const rest = cut ? piece.replace(LEFT, "") : piece; cut = false; return rest; }
+    const rest = piece.slice(lead + head).replace(LEFT, "");
+    cut = !WORDED.test(rest);
+    return cut ? "" : rest;
   });
   const out = kept.join("").trim();
   return out || text;
