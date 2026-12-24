@@ -28,7 +28,7 @@ import { StatusBadge } from "../../../components/status-badge";
 import PlanLoading, { Spinner } from "../PlanLoading";
 import BusinessAppChrome from "../BusinessAppChrome";
 import { MISSING_BUSINESS_TITLE } from "../../../lib/plan-builder/missing-business";
-import { businessChatHref } from "../../../lib/plan-builder/business-hub";
+import { businessChatHref, shouldResumeBusinessChat } from "../../../lib/plan-builder/business-hub";
 import { homepageHref, journeyLabel, journeyNext, launchHref } from "../../../lib/plan-builder/journey";
 import { readCoach } from "../../../lib/plan-builder/coach";
 import { ownerChoseName } from "../../../lib/plan-builder/business-name";
@@ -152,6 +152,7 @@ export function HomepageScreen() {
   const nameCandidatesRef = useRef(false);
   const [aiFilling, setAiFilling] = useState(false);
   /* 처음 저절로 채우기(AI)가 실패했을 때 — 조용히 넘어가면 사장님은 계획서 답이 그대로 들어간 줄 몰랐다. 한 줄로 알리고 다시 채우기를 둔다(저절로 다시 돌리지 않는다) */
+  const [chatPending, setChatPending] = useState(false);
   const [aiFillFailed, setAiFillFailed] = useState(false);
   /* 실패 까닭이 하루 한도였는지 — 안내 줄이 까닭을 그대로 말한다 */
   const [aiFillLimit, setAiFillLimit] = useState(false);
@@ -464,6 +465,7 @@ export function HomepageScreen() {
       const plan = activePlan(state);
       if (!alive) return;
       setScreenPlanId(plan?.id ?? null);
+      setChatPending(Boolean(plan) && shouldResumeBusinessChat(plan!));
       if (!plan) {
         setBlocked({ title: "먼저 사업계획서를 만들어 주세요", detail: "", missing: [], cta: "plan" });
         setPhase("blocked");
@@ -1295,7 +1297,8 @@ export function HomepageScreen() {
   /* AI 수정 토큰은 팔지 않는다(2026-11-30 상품 정리) — 충전하기 단추를 두지 않는다 */
   const tokenPayHref = "";
 
-  const back =screenPlanId && !sample ? `/plan/document?planId=${encodeURIComponent(screenPlanId)}` : "/plan";
+  /* 대화를 마치기 전에 연 홈페이지(계획서 칸은 아직 잠김)에서는 뒤로가기가 잠긴 계획서 안내가 아니라 대화로 간다 */
+  const back = screenPlanId && !sample ? (chatPending ? businessChatHref(screenPlanId) : `/plan/document?planId=${encodeURIComponent(screenPlanId)}`) : "/plan";
   /* 이 화면의 사업 — 공개 뒤 다음 단계와 '개업 준비 먼저 하기'에 쓴다(이 기기에 저장된 사업) */
   const screenPlan = phase === "ready" && screenPlanId && !sample ? loadState().plans.find(item => item.id === screenPlanId) ?? null : null;
   /* 계획서에 가게 이름 후보가 있는데 아직 이름을 정하지 않았는지 — 설명 같은 이름이면 공개 전 '채울 것'에 가게 이름을 넣는다 */
