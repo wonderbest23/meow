@@ -922,6 +922,7 @@ export const en: Catalog = {
   "homepage.pick.saveFailed": "We couldn't save that just now. Please try again in a moment.",
   "homepage.pick.loading": "Making your homepage drafts",
   "homepage.pick.fillFailed": "We couldn't write the text, so these show the default text. You can fill it again after picking.",
+  "homepage.pick.fillLimit": "You've used today's AI writing, so these show the default text. After you pick one, tap [Fill again] tomorrow and we'll fill it in.",
   "homepage.pick.zoom": "View large",
   "homepage.pick.done.open": "View the finished homepage large",
   "homepage.pick.close": "Close",

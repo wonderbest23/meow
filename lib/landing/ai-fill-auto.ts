@@ -11,6 +11,55 @@ export function needsAutoAiFill(site: { createdAt: string; updatedAt: string; ve
   return Number.isFinite(created) && Number.isFinite(updated) && updated - created < 2000;
 }
 
+type NeverFilled = { draft: { pageData?: { brainwave?: unknown; aiFill?: unknown } | null } } | null | undefined;
+
+/*
+ * 한 번도 AI 글이 채워지지 않은 계획서 홈페이지 — 처음 저절로 채우기가 실패한 채 남은 것(하루 한도 · AI 오류 · 끊김).
+ * 실패는 화면 상태에만 있어서, 다시 열면 '채우지 못했다'는 줄도 [다시 채우기]도 사라지고 기본 글만 남았다
+ * (2026-12-24 운영 앱: 예시 사업 넷째 · 다섯째 홈페이지 — 하루 한도에 걸린 뒤 다시 열어도 채울 길이 없었다).
+ * 채워진 적이 있는지는 초안에 남는 채우기 기록(pageData.aiFill)으로 본다 — 어느 화면 · 어느 날 열어도 같은 판정.
+ * 규칙 시험: scripts/rule-homepage-refill-offer.test.ts
+ */
+export function neverAiFilled(site: NeverFilled): boolean {
+  const data = site?.draft.pageData;
+  return Boolean(data?.brainwave) && !data?.aiFill;
+}
+
+/*
+ * 열 때 저절로 채울지(한 곳 판정) — 막 만든 홈페이지(needsAutoAiFill)이거나, 아직 시안을 고르기 전(picking)인데 한 번도 채워지지 않았을 때.
+ * 시안 고르기 전에는 사장님 손이 닿은 글이 없다. 그런데 AI 시안 그리기가 초안을 저장하면 '만든 직후' 신호(2초)가 사라져,
+ * 처음 채우기가 실패한 홈페이지는 다시 열어도 저절로 채우지 않고 실패 줄도 없이 기본 글 시안만 보였다.
+ * 시안을 고른 뒤에는 저절로 돌리지 않는다(사장님이 고친 글일 수 있다) — 그때는 [다시 채우기] 줄을 보인다(neverAiFilled).
+ */
+export function retriesAutoAiFill(site: Parameters<typeof needsAutoAiFill>[0], picking: boolean): boolean {
+  return needsAutoAiFill(site) || (picking && neverAiFilled(site));
+}
+
+/** 서버가 '하루 한도'로 거절했는지 — 화면이 까닭을 그대로 말한다(뭉뚱그린 '채우지 못해'가 아니라) */
+export const AI_FILL_LIMIT_CODE = "AI_FILL_LIMIT";
+export function aiFillLimited(reply: { error?: { code?: unknown } | null } | null | undefined): boolean {
+  return reply?.error?.code === AI_FILL_LIMIT_CODE;
+}
+
+/*
+ * 편집 화면의 [다시 채우기] 줄이 무슨 말을 할지(한 곳 판정) — 줄의 말은 언제나 참이어야 한다(독립 대조 2026-12-24):
+ *   limit   이번에 하루 한도로 거절됨(저절로든 손으로 눌렀든) — 한도라고 말하고 내일을 가리킨다
+ *   failed  이번에 저절로 채우기가 실패함 — 'AI로 다듬지 못해'
+ *   never   이번에 실패한 것은 아니고 기록으로만 안다(전에 실패했거나 한 번도 돌린 적 없음) — '아직 AI로 다듬지 않았어요'(시도한 적 없는 홈페이지에도 참인 말) · 닫을 수 있다
+ *   null    줄 없음
+ */
+export type RefillNotice = "limit" | "failed" | "never" | null;
+export function refillNotice(input: { failedNow: boolean; limited: boolean; never: boolean; dismissed: boolean }): RefillNotice {
+  if (input.limited && (input.failedNow || input.never)) return "limit";
+  if (input.failedNow) return "failed";
+  return input.never && !input.dismissed ? "never" : null;
+}
+export const REFILL_NOTICE_TEXT: Record<Exclude<RefillNotice, null>, string> = {
+  limit: "오늘 AI 글 채우기 횟수를 다 썼어요. 내일 [다시 채우기]를 눌러 주세요.",
+  failed: "AI로 다듬지 못해 계획서 답을 그대로 넣었어요. 직접 고치거나 [다시 채우기]를 눌러 주세요.",
+  never: "아직 AI로 글을 다듬지 않았어요. [다시 채우기]를 누르면 계획서로 채워 드려요.",
+};
+
 type FillMark = { draft: { pageData?: { aiFill?: { at?: string } | null } | null } };
 
 /** 채우기 기록 시각(없으면 "") — 요청 전후를 견줘 새로 채워졌는지 본다 */

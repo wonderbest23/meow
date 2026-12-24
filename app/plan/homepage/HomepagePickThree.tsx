@@ -74,7 +74,7 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 /** 완성 화면 미리보기를 크게 볼 때 open 값(카드 번호와 겹치지 않게) */
 const DONE_FULL = -1;
 
-export function HomepagePickThree({ stage, draft, options, fillFailed, saving, drawing = false, drafting = false, error, onChoose, onBack, onPublish, onEdit }: {
+export function HomepagePickThree({ stage, draft, options, fillFailed, fillLimited = false, saving, drawing = false, drafting = false, error, onChoose, onBack, onPublish, onEdit }: {
   stage: HomepagePickStage;
   /** loading: AI 시안 셋을 그리는 중인가(글 채우기 뒤) */
   drafting?: boolean;
@@ -84,6 +84,8 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
   draft: LandingDraft;
   options: HomepageDraftOption[];
   fillFailed: boolean;
+  /** 실패 까닭이 하루 한도 — 까닭을 그대로 말한다 */
+  fillLimited?: boolean;
   saving: boolean;
   error: string;
   onChoose: (option: HomepageDraftOption) => void;
@@ -180,7 +182,7 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, saving, d
       <div className={styles.titles}>
         <h1 id={headingId} tabIndex={-1} className={styles.title}>{tr("homepage.pick.title")}</h1>
         <p className={styles.sub}>{tr("homepage.pick.sub")}</p>
-        {fillFailed && <p className={styles.note} role="status">{tr("homepage.pick.fillFailed")}</p>}
+        {fillFailed && <p className={styles.note} role="status">{fillLimited ? tr("homepage.pick.fillLimit") : tr("homepage.pick.fillFailed")}</p>}
         {options.some((option) => option.image) && <p className={styles.mockupNote}>{tr("homepage.pick.mockupNote")}</p>}
       </div>
       <div ref={track} className={styles.track} onScroll={onScroll} role="group" aria-roledescription={tr("homepage.pick.carousel")} aria-label={tr("homepage.pick.title")}>
