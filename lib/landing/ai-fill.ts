@@ -97,15 +97,17 @@ export function normalizePhotoPlan(raw: unknown): PhotoPlan {
  * 의료 업종 판정(넓게) — 사진 AI 는 의료 업종에서 한 장도 만들지 않는다(의료 광고 규제). 사진 묶음 고르기(photo-library.ts medical)보다 넓다:
  * 병원 · 의원 · 치과 · 약국 · 한의원 · 한방 · 클리닉, 진료과 이름(성형외과 · 산부인과 · 비뇨기과 · 이비인후과 · 정신건강의학과 …),
  * 시술 · 검진 · 재활 · 요양 · 통증, 그리고 동물병원 · 수의사(수의료도 광고 규제가 있을 수 있어 보수적으로 막는다).
- * 막히면 그 홈페이지는 고정 사진을 쓸 뿐이라 헷갈리면 막는 쪽으로 둔다 — '헤어 클리닉' · '속눈썹 시술' · '도자기 성형' · '구두 병원'도 막힌다.
+ * 막히면 그 홈페이지는 고정 사진을 쓸 뿐이라 헷갈리면 막는 쪽으로 둔다 — '헤어 클리닉' · '도자기 성형' · '구두 병원'도 막힌다.
+ * '시술'만은 따로 본다(SISUL): 미용 업종(네일 · 속눈썹 · 왁싱 · 헤어)도 쓰는 말이라, 미용 업종 말이 함께 있고 의료 시술 말(리프팅 · 보톡스 · 필러 · 레이저 · 주사 · 반영구 · 문신)이
+ * 없으면 의료가 아니다. 글 여러 칸을 함께 넘기면(배열) 업종 말과 '시술'이 다른 칸에 있어도 같이 본다 — 어느 칸이든 다른 의료 말이 있으면 그대로 의료다.
  * 다만 '과'가 조사인 말은 막지 않는다: 김치과 반찬 · 매장 안과 밖 · 실내과 야외 · 런치과 디너 · 재활용 · 한방에 해결.
- * 판정 시험: scripts/landing-ai-photos.test.ts 필수1
+ * 판정 시험: scripts/landing-ai-photos.test.ts 필수1 · 필수1-미용
  */
 const MEDICAL_PATTERNS: RegExp[] = [
   /병원|약국|클리닉|메디컬|clinic|medical|hospital|pharmacy|dental/i,
   /(?<![회시구군도])의원/, // 국회의원 · 시의원은 아니다
   /한의(?:원|사|학|과)|한약|한방(?!에|으로|이면)/, // '한방에 해결'은 아니다
-  /진료|의료|의학|검진|시술|수술|요양|통증|물리\s?치료|도수\s?치료|재활(?!용)/, // 재활용은 아니다
+  /진료|의료|의학|검진|수술|요양|통증|물리\s?치료|도수\s?치료|재활(?!용)/, // 재활용은 아니다
   /성형|산부인|비뇨|이비인후|정신건강|정신과|소아|피부과|정형(?!화)/,
   /신경과(?!민)|수의사|수의과|동물\s?의료/,
   /* 두 글자 진료과 — 앞 글자가 붙어 다른 낱말 + 조사 '과'가 되는 경우를 뺀다 */
@@ -114,9 +116,15 @@ const MEDICAL_PATTERNS: RegExp[] = [
   /(?<![실안국시기관구교사원장이권체역도군읍인차])내과/, // 실내과 · 안내과 · 국내과
   /(?<![야해교이그제예국시내실섭대])외과/, // 야외과 · 해외과
 ];
-export function isMedicalBusinessText(text: string | null | undefined): boolean {
-  const value = (text ?? "").normalize("NFKC");
-  return value.trim() !== "" && MEDICAL_PATTERNS.some((pattern) => pattern.test(value));
+const SISUL = /시술/;
+const BEAUTY_TRADE = /네일|손톱|발톱|페디큐어|속눈썹|왁싱|헤어|미용실|이발|바버/;
+const MEDICAL_PROCEDURE = /리프팅|보톡스|필러|레이저|주사|반영구|문신|타투/;
+export function isMedicalBusinessText(text: string | null | undefined | Array<string | null | undefined>): boolean {
+  const values = (Array.isArray(text) ? text : [text]).map((item) => (typeof item === "string" ? item : "").normalize("NFKC")).filter((item) => item.trim() !== "");
+  const any = (pattern: RegExp) => values.some((value) => pattern.test(value));
+  if (MEDICAL_PATTERNS.some(any)) return true;
+  if (!any(SISUL)) return false;
+  return !any(BEAUTY_TRADE) || any(MEDICAL_PROCEDURE);
 }
 
 /*
@@ -334,7 +342,7 @@ const PHOTO_RULES = [
   "- photos 어디에도 사람 얼굴·사람 이름·상호·글자·숫자·간판·가격표·다른 회사 상표·인증 마크·시술 전후 모습은 쓰지 않습니다. 손이 꼭 필요하면 '손만'이라고 씁니다.",
   "- photos.mood 는 모든 사진에 공통인 분위기 한 줄(빛·색감·배경 재질)입니다.",
   "- photos.logo.symbol 은 글자 없는 단순한 도형 하나(예: 둥근 빵 모양), photos.logo.color 는 색 이름 하나(예: 갈색)입니다.",
-  "- 병원·의원·치과·한의원·한방·약국·클리닉·동물병원이거나 진료과(성형외과·피부과·산부인과·비뇨기과·이비인후과·정신건강의학과 등)·시술·검진·재활·요양처럼 의료와 닿은 업종이면 photos 는 모두 빈 값으로 둡니다.",
+  "- 병원·의원·치과·한의원·한방·약국·클리닉·동물병원이거나 진료과(성형외과·피부과·산부인과·비뇨기과·이비인후과·정신건강의학과 등)·검진·재활·요양·의료 시술(리프팅·보톡스·필러·레이저·주사·반영구·문신)처럼 의료와 닿은 업종이면 photos 는 모두 빈 값으로 둡니다. 네일·속눈썹·왁싱·헤어 같은 미용 업종의 시술은 의료가 아니니 photos 를 씁니다(다만 지시문에 '시술'이라는 낱말은 쓰지 않고 손톱·도구·매장처럼 눈에 보이는 것으로 씁니다).",
 ];
 const PHOTO_JSON_EXAMPLE = ',"photos":{"hero":"","menu":[""],"cards":[""],"mood":"","logo":{"symbol":"","color":""}}}';
 
