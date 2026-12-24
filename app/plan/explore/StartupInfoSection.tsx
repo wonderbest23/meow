@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useT } from "../../../lib/i18n/client";
 import { noticeKeyChips, stageRange, type KeyChip, type StageRange, type WhoKind } from "../../../lib/startup-info/keypoint";
+import { summaryParts } from "../../../lib/startup-info/highlight";
 import { STARTUP_GROUPS, dDay, filterNotices, groupOf, kstToday, noticeFacets, noticeGroups, soonNotices, type StartupGroup, type StartupNotice, type StartupPick } from "../../../lib/startup-info/domain";
 import { MATCH_VERDICTS, matchView, orderByMatch, profileIsEmpty, type MatchReason, type MatchResult, type MatchTrait, type MatchVerdict, type StartupProfile } from "../../../lib/startup-info/match";
 import styles from "./startup-info.module.css";
@@ -94,7 +95,7 @@ function NoticeCard({ notice, today, hero, match, t }: { notice: StartupNotice; 
         <strong className={styles.title} data-startup-title="">{notice.title}</strong>
         {match ? <span className={styles.verdict} data-verdict={match.verdict} data-startup-verdict={match.verdict}><b>{t(`explore.startup.match.verdict.${match.verdict}`)}</b><span data-startup-why="">{match.reasons.slice(0, 2).map((reason) => reasonText(reason, notice, t)).join(" · ")}</span></span> : null}
         {who ? <span className={styles.who} data-startup-keyrow="">{who}</span> : null}
-        {hero && notice.summary ? <span className={styles.summary} data-startup-summary="">{notice.summary}</span> : null}
+        {hero && notice.summary ? <span className={styles.summary} data-startup-summary="">{summaryParts(notice.summary).map((part, index) => (part.key ? <b key={index}>{part.text}</b> : part.text))}</span> : null}
         <span className={styles.facts} data-startup-group={group}>{[t(`explore.startup.group.${group}`), facts].filter(Boolean).join(" · ")}</span>
       </span>
     </a>

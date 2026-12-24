@@ -11,11 +11,11 @@
  *   규칙 시험: scripts/rule-person-v2.test.ts
  * 실측 없는 값: 얼굴 안(참고 앱 캐릭터 그림 대신 사람 탭 줄과 같은 첫 글자, 크기는 줄 얼굴 40 : 글 16 비율).
  */
-.screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-card); box-sizing: border-box; min-height: 100dvh; padding: 12px 16px calc(32px + env(safe-area-inset-bottom)); background: var(--ui-card); color: var(--ui-ink); }
+.screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); box-sizing: border-box; min-height: 100dvh; padding: 12px 16px calc(32px + env(safe-area-inset-bottom)); background: var(--ui-card); color: var(--ui-ink); }
 .head { position: relative; min-height: 44px; }
 .more { position: absolute; right: 0; top: 0; display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ui-ring); border-radius: 50%; background: var(--ui-card); box-shadow: var(--ui-lift); color: var(--ui-icon); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .more:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-.menu { position: absolute; top: 33px; right: 12px; z-index: 5; box-sizing: border-box; width: 170px; margin: 0; padding: 7px 0; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); box-shadow: var(--ui-lift); list-style: none; }
+.menu { position: absolute; top: 33px; right: 12px; z-index: 5; box-sizing: border-box; width: 170px; margin: 0; padding: 7px 0; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); box-shadow: var(--ui-lift); list-style: none; }
 .menu button { display: flex; align-items: center; width: 100%; min-height: 44px; margin: 0; padding: 0 10px; border: 0; background: none; color: var(--ui-icon); font-family: inherit; font-size: 17px; text-align: left; cursor: pointer; }
 .menu button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
 .menu button[data-danger] { color: var(--ui-danger); }
@@ -26,7 +26,7 @@
 .line { max-width: 240px; margin: 12px 0 0; color: var(--ui-sub); font-size: 15px; line-height: 20px; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 .ask { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 48px; margin-top: 24px; padding: 0 20px; border-radius: var(--ui-r); background: var(--rest-fill); color: var(--ui-on-fill); font-size: 16px; font-weight: 700; text-decoration: none; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
 .ask:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-.card { box-sizing: border-box; margin: 32px 4px 0; overflow: hidden; border: 1px solid var(--ui-hair); border-radius: 24px; background: var(--ui-card); }
+.card { box-sizing: border-box; margin: 32px 4px 0; overflow: hidden; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); }
 .row { position: relative; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 52px; padding: 0 20px; color: var(--ui-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .row + .row::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px; height: 1px; background: var(--ui-hair); }
 a.row:active, button.row:active { background: var(--ui-soft); }
@@ -38,7 +38,7 @@ button.row:focus-visible, a.row:focus-visible { outline: 2px solid var(--app-foc
 .editHead { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 8px 0 12px calc(var(--rc-p-group-left) - 16px); }
 .editGroupTitle { margin: 0; color: var(--ui-ink); font-size: var(--rc-p-done); font-weight: 700; }
 .editDone { min-width: 48px; height: 48px; padding: 0 4px; border: 0; background: none; color: var(--rest-accent); font: inherit; font-size: var(--rc-p-done); cursor: pointer; }
-.editDone:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 12px; }
+.editDone:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: var(--ui-r); }
 .editInput { display: block; box-sizing: border-box; width: 100%; height: var(--rc-p-input-h); margin: 0; padding: 0 var(--rc-p-input-pad); border: 0; border-radius: var(--rc-p-input-radius); background: var(--ui-page); color: var(--ui-ink); font: inherit; font-size: var(--rc-p-input-size); outline: 0; }
 .editInput::placeholder { color: var(--rc-p-hint); opacity: 1; }
 .editInput:focus-visible { box-shadow: inset 0 0 0 1px var(--ui-accent); }
@@ -52,7 +52,7 @@ button.row:focus-visible, a.row:focus-visible { outline: 2px solid var(--app-foc
 .editActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .editCancel { height: var(--rc-p-save-h); padding: 0 12px; border: 0; background: none; color: var(--ui-sub); font: inherit; font-size: var(--rc-p-cancel); cursor: pointer; }
 .editSave { min-width: var(--rc-p-save-w); height: var(--rc-p-save-h); padding: 0 18px; border: 0; border-radius: var(--ui-r); background: var(--rest-fill); color: var(--ui-on-fill); font: inherit; font-size: var(--rc-p-cancel); font-weight: 700; cursor: pointer; }
-.editCancel:focus-visible, .editSave:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 12px; }
+.editCancel:focus-visible, .editSave:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: var(--ui-r); }
 .editSave:disabled { opacity: 0.4; cursor: default; }
 .editDanger.editDanger { background: var(--rc-p-danger); }
 .label { flex: 1; min-width: 0; overflow: hidden; color: var(--ui-ink); font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
@@ -60,4 +60,4 @@ button.row:focus-visible, a.row:focus-visible { outline: 2px solid var(--app-foc
 .chevron { flex: none; width: 20px; height: 20px; color: var(--ui-faint); }
 
 /* 어두운 화면 — 색은 모두 토큰이라 파랑 값 셋만 덮는다(파란 채움 위 글은 짙게 — 대비) */
-:global(html[data-app-theme="dark"]) .screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) .screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }

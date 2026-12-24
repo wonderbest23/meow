@@ -18,8 +18,8 @@
 /* 이름 가운데 = 위끝 + 103 → 로고 끝(80)에서 23 − 줄 반(12.5) */
 .name { margin: 10.5px 0 0; color: #000000; font-size: 19px; font-weight: 700; line-height: 25px; text-align: center; }
 /* 나눔 단추 위끝 = 위끝 + 130 → 이름 끝(80 + 10.5 + 25)에서 14.5 */
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); box-sizing: border-box; height: 42px; margin-top: 14.5px; padding: 4px; border-radius: 21px; background: #f3f3f3; }
-.seg button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 17px; background: transparent; color: #000000; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); box-sizing: border-box; height: 42px; margin-top: 14.5px; padding: 4px; border-radius: var(--ui-r); background: #f3f3f3; }
+.seg button { display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--ui-r); background: transparent; color: #000000; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .seg button[aria-selected="true"] { background: #ffffff; }
 .seg svg { width: 18px; height: 18px; }
 /* 묶음 제목 가운데 = 위끝 + 206 → 나눔 단추 끝(위끝 + 172)에서 34 − 줄 반(12) */
@@ -36,7 +36,7 @@
 .cards > li { min-width: 0; }
 .cards + .day { margin-top: 16px; }
 /* 높이 = 실측 78(한 줄) · 98(두 줄): 위 15 + 제목 20.5 × 줄 + 사이 7 + 요약 18 + 아래 17 → 두 줄 98, 한 줄 77.5 → 최소 78 */
-.card { display: block; box-sizing: border-box; min-width: 0; min-height: 78px; padding: 15px 12px 17px; border-radius: 20px; background: #fafafa; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.card { display: block; box-sizing: border-box; min-width: 0; min-height: 78px; padding: 15px 12px 17px; border-radius: var(--ui-r); background: #fafafa; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .cardTitle { display: -webkit-box; margin: 0; overflow: hidden; color: #000000; font-size: 17px; font-weight: 700; line-height: 20.5px; word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .cardSummary { display: block; margin: 7px 0 0; overflow: hidden; color: #969696; font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .more { height: 1px; }

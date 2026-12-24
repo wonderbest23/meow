@@ -1,7 +1,7 @@
 /*
  * 홈페이지 화면(손님 홈페이지 만들기 도구 .hk-*)의 다크 테마 — app/globals.css 의 .hk-* 규칙(라이트 고정 색)을 다크일 때만 토큰으로 덮는다.
  * scripts 없이 손으로 고치기 어려워 globals.css 의 색 규칙을 따라 만들었다(lovable 구조 5단계). 손님 홈페이지 미리보기 안쪽(.bw-* · .hk-preview-body)은 손대지 않는다.
- * 주 단추 · 고른 것은 새 모양(사장님 2026-12-17 남은 화면 맞추기 · lib/look/leftover-look.json)대로 파랑(--ui-blue) 하나 — 고정 색을 적지 않는다(scripts/rule-leftover-look.test.ts L7).
+ * 주 단추 · 고른 것은 새 모양(사장님 2026-12-17 남은 화면 맞추기 · lib/look/leftover-look.json)대로 — 주 단추는 --ui-fill 채움에 --ui-on-fill 글, 고른 것은 강조색(--ui-accent) 하나. 고정 색을 적지 않는다(scripts/rule-leftover-look.test.ts L7).
  * 라이트(기본)와 로그인 전 화면에는 아무 영향이 없다 — <html data-app-theme="dark"> 일 때만 켜진다.
  */
 :root[data-app-theme="dark"] .plan-ui .hk-back { border:1px solid var(--app-line); background:var(--app-surface); color:var(--app-body); }
@@ -10,15 +10,15 @@
 :root[data-app-theme="dark"] .plan-ui .hk-url span { background:var(--app-raised); color:var(--app-text); }
 :root[data-app-theme="dark"] .plan-ui .hk-url a { color:var(--app-text); }
 :root[data-app-theme="dark"] .plan-ui .hk-actions button { border:1px solid var(--app-line); background:var(--app-surface); color:var(--app-text); }
-:root[data-app-theme="dark"] .plan-ui .hk-actions .hk-primary { background:var(--ui-accent); border-color:transparent; color:var(--ui-on-ink); }
+:root[data-app-theme="dark"] .plan-ui .hk-actions .hk-primary { background:var(--ui-fill); border-color:transparent; color:var(--ui-on-fill); }
 :root[data-app-theme="dark"] .plan-ui .hk-msg { color:var(--app-accent); }
 :root[data-app-theme="dark"] .plan-ui .hk-cta-btn { border:1.5px solid var(--app-line); background:var(--app-surface); color:var(--app-text); }
 :root[data-app-theme="dark"] .plan-ui .hk-cta-btn svg { color:var(--app-accent); }
 :root[data-app-theme="dark"] .plan-ui .hk-cta-btn small { color:var(--app-muted); }
 :root[data-app-theme="dark"] .plan-ui .hk-cta-btn:hover { border-color:var(--app-primary); }
-:root[data-app-theme="dark"] .plan-ui .hk-cta-primary { background:var(--ui-accent); border-color:transparent; color:var(--ui-on-ink); }
-:root[data-app-theme="dark"] .plan-ui .hk-cta-primary svg { color:var(--ui-on-ink); }
-:root[data-app-theme="dark"] .plan-ui .hk-cta-primary small { color:color-mix(in srgb, var(--ui-on-ink) 75%, transparent); }
+:root[data-app-theme="dark"] .plan-ui .hk-cta-primary { background:var(--ui-fill); border-color:transparent; color:var(--ui-on-fill); }
+:root[data-app-theme="dark"] .plan-ui .hk-cta-primary svg { color:var(--ui-on-fill); }
+:root[data-app-theme="dark"] .plan-ui .hk-cta-primary small { color:color-mix(in srgb, var(--ui-on-fill) 75%, transparent); }
 :root[data-app-theme="dark"] .plan-ui .hk-cta-primary:hover { border-color:var(--app-primary); background:var(--ui-fill-hover); }
 :root[data-app-theme="dark"] .plan-ui .hk-url-pending { color:var(--app-muted); }
 :root[data-app-theme="dark"] .plan-ui .hk-url-dirty { color:var(--app-warning); }
@@ -28,7 +28,7 @@
 :root[data-app-theme="dark"] .plan-ui .hk-fold-chev { color:var(--app-muted); }
 :root[data-app-theme="dark"] .plan-ui .hk-fold-body { border-top:1px solid var(--app-line); }
 :root[data-app-theme="dark"] .plan-ui .hk-alerts { border:1px solid var(--app-line); background:var(--app-surface); }
-:root[data-app-theme="dark"] .plan-ui .hk-alerts form > button { background:var(--ui-accent); color:var(--ui-on-ink); }
+:root[data-app-theme="dark"] .plan-ui .hk-alerts form > button { background:var(--ui-fill); color:var(--ui-on-fill); }
 :root[data-app-theme="dark"] .plan-ui .hk-alerts form > button:disabled { background:var(--app-line-strong); }
 :root[data-app-theme="dark"] .plan-ui .hk-alerts-agree { color:var(--app-body); }
 :root[data-app-theme="dark"] .plan-ui .hk-alerts > small { color:var(--app-muted); }
@@ -38,7 +38,7 @@
 :root[data-app-theme="dark"] .plan-ui .hk-alerts-msg { color:var(--app-success); }
 :root[data-app-theme="dark"] .plan-ui .hk-preview { border:1px solid var(--app-line); background:var(--app-surface); }
 :root[data-app-theme="dark"] .plan-ui .hk-preview-head { border-bottom:1px solid var(--app-line); }
-:root[data-app-theme="dark"] .plan-ui .hk-edit { background:var(--ui-accent); color:var(--ui-on-ink); }
+:root[data-app-theme="dark"] .plan-ui .hk-edit { background:var(--ui-fill); color:var(--ui-on-fill); }
 :root[data-app-theme="dark"] .plan-ui .hk-phone { border:10px solid var(--app-line-strong); background:var(--app-surface); }
 :root[data-app-theme="dark"] .plan-ui .hk-preview-loading { background:color-mix(in srgb, var(--app-surface) 78%, transparent); }
 :root[data-app-theme="dark"] .plan-ui .hk-preview-loading > div { background:var(--app-surface); }
@@ -63,7 +63,7 @@
 :root[data-app-theme="dark"] .plan-ui .hk-switch small { color:var(--app-body); }
 :root[data-app-theme="dark"] .plan-ui .hk-empty { color:var(--app-muted); }
 :root[data-app-theme="dark"] .plan-ui .hk-leads li { background:var(--app-raised); }
-:root[data-app-theme="dark"] .plan-ui .hk-leads i { background:var(--ui-accent); color:var(--ui-on-ink); }
+:root[data-app-theme="dark"] .plan-ui .hk-leads i { background:var(--ui-fill); color:var(--ui-on-fill); }
 :root[data-app-theme="dark"] .plan-ui .hk-leads span { color:var(--app-text); }
 :root[data-app-theme="dark"] .plan-ui .hk-leads p { color:var(--app-body); }
 :root[data-app-theme="dark"] .plan-ui .hk-leads small { color:var(--app-muted); }
@@ -80,7 +80,7 @@
 :root[data-app-theme="dark"] .plan-ui .hk-fold[open], :root[data-app-theme="dark"] .plan-ui .hk-fold:hover { border-color:var(--app-line); }
 :root[data-app-theme="dark"] .plan-ui .hk-fold-tt small { color:var(--app-muted); }
 :root[data-app-theme="dark"] .plan-ui .hk-mock-actions button:hover { border-color:var(--app-line-strong); }
-:root[data-app-theme="dark"] .plan-ui .hk-mock-actions .hk-mock-edit { border-color:transparent; background:var(--ui-accent); color:var(--ui-on-ink); }
+:root[data-app-theme="dark"] .plan-ui .hk-mock-actions .hk-mock-edit { border-color:transparent; background:var(--ui-fill); color:var(--ui-on-fill); }
 :root[data-app-theme="dark"] .plan-ui .hk-mock-actions .hk-mock-edit:hover { background:var(--ui-fill-hover); }
 :root[data-app-theme="dark"] .plan-ui .hk-themes { border-bottom:1px solid var(--app-line); background:var(--app-surface); }
 :root[data-app-theme="dark"] .plan-ui .hk-themes-label { color:var(--app-body); }
@@ -95,7 +95,7 @@
 :root[data-app-theme="dark"] .plan-ui .hk-tool-row > button:hover:not(:disabled) { border-color:var(--app-line-strong); }
 :root[data-app-theme="dark"] .plan-ui .hk-tools .hk-themes { background:transparent; }
 :root[data-app-theme="dark"] .plan-ui .hk-preview-hint { border-bottom:1px solid var(--app-line); background:var(--app-surface); color:var(--app-body); }
-:root[data-app-theme="dark"] .plan-ui .hk-step-no { background:var(--ui-accent); color:var(--ui-on-ink); }
+:root[data-app-theme="dark"] .plan-ui .hk-step-no { background:var(--ui-fill); color:var(--ui-on-fill); }
 :root[data-app-theme="dark"] .plan-ui .hk-step-head { color:var(--app-text); }
 :root[data-app-theme="dark"] .plan-ui .hk-expert-note { color:var(--app-body); }
 :root[data-app-theme="dark"] .plan-ui .hk-expert-done { background:var(--app-success-bg); color:var(--app-success); }

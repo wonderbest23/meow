@@ -1,5 +1,5 @@
 /*
- * 앱 공통 버튼 — 종류 넷(primary·secondary·text·danger) + 설정 둘(soft·dangerOutline) + 로그인 둘(inverse·link) × 크기 둘(기본 44px·작은 36px), 모서리 8px 하나, PC·모바일 같은 규격.
+ * 앱 공통 버튼 — 종류 넷(primary·secondary·text·danger) + 설정 둘(soft·dangerOutline) + 로그인 둘(inverse·link) × 크기 둘(기본 44px·작은 36px), 모서리 하나(--ui-r — 2026-12-25 새 모양 lib/look/editorial.json), PC·모바일 같은 규격.
  * 색은 --app-* 토큰만 쓴다(workspace-theme.module.css). 흰 글자/주 색·위험 색, 본문 글자/흰 바탕 모두 4.5:1 이상.
  * 쓰는 쪽은 자리(여백·너비·정렬)만 정하고 높이·안쪽 여백·글자·색·모서리는 여기서만 정한다.
  * 알약형(999px)은 칩·선택지에만 남긴다 — 이 버튼은 쓰지 않는다.
@@ -7,7 +7,7 @@
  * 규칙은 [data-variant] 로 한 단계 높여 화면 쪽 'button'·'a' 같은 넓은 선택자(.page button 등)에 밀리지 않게 한다.
  */
 .button { composes: tokens from "./workspace-theme.module.css"; }
-.button[data-variant] { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:0; height:auto; min-height:44px; padding:10px 18px; border:1px solid transparent; border-radius:8px; font:inherit; font-size:.9375rem; font-weight:600; line-height:1.4; letter-spacing:0; text-align:center; text-decoration:none; word-break:keep-all; overflow-wrap:anywhere; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:background-color .15s, border-color .15s, color .15s, scale var(--press-out) var(--press-ease); }
+.button[data-variant] { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:0; height:auto; min-height:44px; padding:10px 18px; border:1px solid transparent; border-radius:var(--ui-r); font:inherit; font-size:.9375rem; font-weight:600; line-height:1.4; letter-spacing:0; text-align:center; text-decoration:none; word-break:keep-all; overflow-wrap:anywhere; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:background-color .15s, border-color .15s, color .15s, scale var(--press-out) var(--press-ease); }
 /* 누름 — 크기는 전역 누름(app/globals.css)이 줄인다. transition 을 여기서 적으니 scale 도 함께 적고(빠지면 뚝 줄어든다), 누르는 시간도 여기서 적는다(선택자 세기가 전역 누름 줄과 같다 · 규칙 scripts/rule-press-feel.test.ts 11) */
 .button[data-variant]:active:not(:disabled) { transition-duration:var(--press-in); }
 .button[data-variant][data-size=small] { position:relative; min-height:36px; padding:6px 12px; gap:6px; }
@@ -19,7 +19,7 @@
  */
 .button[data-variant][data-size=compact], .button[data-variant][data-size=adaptive] { position:relative; height:32px; min-height:32px; padding:6px 10px; gap:6px; font-size:.875rem; font-weight:400; line-height:1.4; white-space:nowrap; }
 .button[data-variant][data-size=mini] { position:relative; height:28px; min-height:28px; padding:4px 8px; gap:4px; font-size:.875rem; font-weight:400; line-height:1.4; white-space:nowrap; }
-.button[data-variant][data-size=large] { height:48px; min-height:48px; padding:0 16px; gap:8px; border-radius:12px; font-size:1rem; font-weight:400; line-height:1.4; }
+.button[data-variant][data-size=large] { height:48px; min-height:48px; padding:0 16px; gap:8px; font-size:1rem; font-weight:400; line-height:1.4; }
 .button[data-variant][data-size=compact]::before, .button[data-variant][data-size=mini]::before, .button[data-variant][data-size=adaptive]::before { content:""; position:absolute; inset:0; }
 @media (pointer:coarse) {
   .button[data-variant][data-size=compact]::before, .button[data-variant][data-size=adaptive]::before { inset:-6px 0; }

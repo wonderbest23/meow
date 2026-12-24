@@ -15,8 +15,8 @@ export const HUB_LESSONS: readonly HubLesson[] = [
   { id: "when", title: "사업자등록은 언제 하나", fact: "registration.when", todo: "biz-registration", stage: "prep" },
   { id: "how", title: "사업자등록은 어떻게 하나", fact: "registration.how", todo: "biz-registration", stage: "prep" },
   { id: "type", title: "간이과세와 일반과세", fact: "tax-type.general-vs-simplified", stage: "prep" },
-  { id: "invoice", title: "세금계산서를 못 끊는 때", fact: "tax-type.simplified-invoice", todo: "tax-invoice", stage: "open" },
-  { id: "vat", title: "첫 부가세 신고", fact: "tax-calendar.vat-new-business", todo: "vat-filing", stage: "open" },
+  { id: "invoice", title: "세금계산서를 못 끊는 때", fact: "tax-type.simplified-invoice", stage: "open" },
+  { id: "vat", title: "첫 부가세 신고", fact: "tax-calendar.vat-new-business", todo: "tax-calendar", stage: "open" },
   { id: "income", title: "종합소득세 신고", fact: "tax-calendar.income-tax", todo: "tax-calendar", stage: "open" },
   { id: "staff", title: "알바 월급을 줄 때", fact: "tax-calendar.withholding", todo: "wage-calc", stage: "open" },
 ];

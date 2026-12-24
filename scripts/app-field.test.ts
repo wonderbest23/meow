@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 /*
  * UI 공통 규격 3: 입력칸 + 포커스 — 앱 화면의 한 줄·여러 줄·고르기 칸과 라벨은 components/app-field 하나로 그린다.
- * 1) 규격: 높이 44px(textarea 는 min-height), 모서리 8px(버튼과 같게), 테두리 1px --app-line, 글자 1rem(16px — iOS 확대 방지),
+ * 1) 규격: 높이 44px(textarea 는 min-height), 모서리 --ui-r(버튼과 같게), 테두리 1px --app-line, 글자 1rem(16px — iOS 확대 방지),
  *    포커스는 테두리 --app-primary + 버튼과 같은 3px 링(--app-focus-ring), placeholder --app-muted, 라벨 .875rem/600 --app-text,
  *    도움말 .8125rem --app-muted, 오류 --app-danger, 막힘 .5, --app-* 토큰만, PC·모바일 같은 규격(@media 없음)
  * 2) 바꾼 화면은 공통 입력칸을 쓴다 — 맨 <input>·<textarea>·<select> 가 남지 않는다(체크·라디오·범위·파일, 단위 묶음 칸 안 입력은 예외)
@@ -23,7 +23,7 @@ const rule = (selector: string) => {
 };
 const C = ".control[data-app-field][data-app-field]";
 const base = rule(C);
-for (const part of ["height:44px", "padding:0 12px", "border:1px solid var(--app-line)", "border-radius:8px", "background:var(--app-surface)", "color:var(--app-text)", "font-size:1rem", "font-weight:400"]) {
+for (const part of ["height:44px", "padding:0 12px", "border:1px solid var(--app-line)", "border-radius:var(--ui-r)", "background:var(--app-surface)", "color:var(--app-text)", "font-size:1rem", "font-weight:400"]) {
   assert.ok(base.includes(part), `입력칸 기본 규격에 '${part}' 가 없다`);
 }
 assert.doesNotMatch(base, /(?:^|[\s;{])(?:margin|width)\s*:/, "공통 입력칸 모양 규칙이 자리(너비·여백)를 정했다 — 자리는 :where() 로 우선순위 0 에 둔다");
@@ -41,8 +41,8 @@ assert.match(rule(".help[data-app-field][data-app-field]"), /font-size:\.8125rem
 assert.match(rule(".error[data-app-field][data-app-field]"), /color:var\(--app-danger\);/, "오류 줄 --app-danger");
 /* 설정 화면(lovable 구조 3단계) — data-shape="round" 만 12px(휴대폰 검색칸 · 선택칸), data-size compact 32 · large 48 */
 const round = rule(".control[data-app-field][data-app-field][data-shape=round], .group[data-app-field][data-app-field][data-shape=round]");
-assert.match(round, /\{ border-radius:12px; \}/, "휴대폰 검색칸·선택칸(round)은 r12");
-assert.doesNotMatch(css.replace(round, ""), /border-radius:\s*(?!8px)\d/, "모서리는 8px 하나(버튼과 같게 · round 만 12px)");
+assert.match(round, /\{ border-radius:var\(--ui-r\); \}/, "휴대폰 검색칸·선택칸(round)도 같은 모서리");
+assert.doesNotMatch(css.replace(round, ""), /border-radius:\s*(?!var\(--ui-r\))/, "모서리는 --ui-r 하나(버튼과 같게)");
 assert.match(rule(`${C}[data-size=compact]`), /height:32px;/, "설정 행 카드 입력칸은 32px");
 assert.match(rule(`${C}[data-size=large]`), /height:48px;/, "휴대폰 선택칸은 48px");
 assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, "입력칸 색을 하드코딩했다 — --app-* 토큰만 쓴다");

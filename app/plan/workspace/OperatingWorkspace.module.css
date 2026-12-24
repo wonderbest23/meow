@@ -47,7 +47,7 @@
 .report { margin-top: 30px; }
 .report header h3 { font-size: 1.25rem; line-height: 1.5; overflow-wrap: anywhere; margin: 0 0 12px; }
 .report header p { font-size: .875rem; }
-.dialog { border: 1px solid var(--app-line); border-radius: 8px; width: min(460px,calc(100% - 48px)); padding: 24px; color: var(--app-text); }
+.dialog { border: 1px solid var(--app-line); border-radius: var(--ui-r); width: min(460px,calc(100% - 48px)); padding: 24px; color: var(--app-text); }
 .dialog::backdrop { background: rgb(16 24 36 / .35); }
 .dialog h3 { font-size: 1.125rem; line-height: 1.6; margin: 0 0 14px; }
 .dialog p { font-size: .875rem; line-height: 1.8; }

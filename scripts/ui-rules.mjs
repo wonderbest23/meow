@@ -187,6 +187,9 @@ const MEASURED = JSON.parse(readFileSync(new URL("../lib/talk/measured.json", im
 // 네 탭 새 모양(2026-12-16 사장님 "기능은 살리되 다른 플랫폼처럼") — 일부러 바꾼 값은 참고 앱 실측 대신 이 표의 seen 과 견준다
 const NEWLOOK = JSON.parse(readFileSync(new URL("../lib/look/tabs-look.json", import.meta.url), "utf8")).seen;
 const seenRgb = (c) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+// 새 모양의 뜻(2026-12-25 사장님 "AI특유 슬롭 디자인쓰지말고 … 그걸로 다바꿔") — 색 · 모서리 토큰의 값은 이 표가 정본이다
+const EDITORIAL = JSON.parse(readFileSync(new URL("../lib/look/editorial.json", import.meta.url), "utf8")), ET = EDITORIAL.tokens;
+const hexRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255})`; };
 const MEASURE = (screen, current) => `((M, screen, current) => {
   const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el);
   const rgb = hex => { const n = parseInt(hex.slice(1), 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
@@ -637,56 +640,45 @@ async function peopleAndFiles(page, width, mobile) {
  * 실측이 없는 값(글 굵기 일부 · 어두운 화면)은 여기 넣지 않는다 — 고른 값을 실측처럼 묶지 않는다.
  */
 const C = {
-  ink: "rgb(0, 0, 0)", white: "rgb(255, 255, 255)", sub: "rgb(127, 127, 127)", faint: "rgb(178, 178, 178)", page: "rgb(247, 247, 247)", chip: "rgb(244, 244, 244)",
+  ink: "rgb(0, 0, 0)", white: "rgb(255, 255, 255)", sub: hexRgb(ET["--ui-sub"]), faint: hexRgb(ET["--ui-faint"]), page: "rgb(247, 247, 247)", chip: "rgb(244, 244, 244)",
   hair: "rgb(229, 229, 229)", soft: "rgb(250, 250, 250)", group: "rgb(148, 148, 148)", usageTitle: "rgb(17, 17, 17)", usagePct: "rgb(153, 153, 153)", usageNote: "rgb(183, 183, 183)",
-  meter: "rgb(238, 238, 238)", cardLine: "rgb(242, 242, 242)", blue: "rgb(71, 151, 239)", sliderSide: "rgb(153, 153, 153)", levelLine: "rgb(125, 125, 125)", levelNote: "rgb(172, 172, 172)",
-  levelLink: "rgb(123, 123, 123)", switchOn: "rgb(86, 147, 240)", ring: "rgb(225, 225, 225)", icon: "rgb(76, 76, 76)",
-  // 네 탭 새 모양(lib/look/tabs-look.json seen) — 짙은 파랑 글 · 연한 파란 기운 · 바탕 없음
+  meter: "rgb(238, 238, 238)", cardLine: "rgb(242, 242, 242)", sliderSide: "rgb(153, 153, 153)", levelLine: "rgb(125, 125, 125)", levelNote: "rgb(172, 172, 172)",
+  levelLink: "rgb(123, 123, 123)", switchOn: hexRgb(ET["--ui-accent"]), fill: hexRgb(ET["--ui-fill"]), ring: "rgb(225, 225, 225)", icon: "rgb(76, 76, 76)",
+  // 네 탭 새 모양(lib/look/tabs-look.json seen) — 짙은 초록 하나 · 종이 바탕 · 바탕 없음
   accent: seenRgb(NEWLOOK.accent), tint: seenRgb(NEWLOOK.tint), clear: NEWLOOK.clear,
 };
-const NE = NEWLOOK.explore, NM = NEWLOOK.my;
+const NE = NEWLOOK.explore, NM = NEWLOOK.my, R = ET["--ui-r"], TAP = parseFloat(EDITORIAL.tab.tap);
 const MEASURED_EXPLORE = [
   ["큰 제목", "[data-explore-screen] h1", { fontSize: "22px", fontWeight: "700", color: C.ink }],
-  ["고른 칩", "[data-explore-chip][aria-pressed=true]", { h: 32, pill: true, fontSize: "15px", backgroundColor: C.tint, color: C.accent, paddingLeft: "10px", paddingRight: "12px", columnGap: "6px" }],
-  ["안 고른 칩", "[data-explore-chip][aria-pressed=false]", { h: 32, pill: true, backgroundColor: C.clear, color: C.ink }],
-  // 새 모양(2026-12-16 사장님이 고른 바나나3 시안 '안 A') — 첫 일감은 두 칸짜리 대표 카드(그림 오른쪽 · 설명 한 줄), 나머지는 2열 카드에 그림 · 제목 · 작은 표만
-  ["대표 카드", "[data-explore-task]:first-child", { backgroundColor: C.tint, borderTopLeftRadius: NE.card }],
-  ["대표 카드 그림 칸", "[data-explore-task]:first-child [data-explore-icon]", { w: NE.leadIcon, h: NE.leadIcon }],
-  ["대표 카드 제목", "[data-explore-task]:first-child [data-explore-title]", { fontSize: NE.leadTitle, fontWeight: "700", lineHeight: NE.leadLine, color: C.ink }],
-  ["대표 카드 설명(한 줄)", "[data-explore-task]:first-child [data-explore-line]", { whiteSpace: "nowrap", textOverflow: "ellipsis" }],
-  ["일감 카드", "[data-explore-task] ~ [data-explore-task]", { borderTopLeftRadius: NE.card, borderTopWidth: "1px", borderLeftWidth: "1px", borderTopColor: C.hair, paddingLeft: NE.cardPad }],
-  ["이모지 칸", "[data-explore-task] ~ [data-explore-task] [data-explore-icon]", { w: NE.icon, h: NE.icon, backgroundColor: C.tint }],
-  ["일감 제목", "[data-explore-task] ~ [data-explore-task][data-state=ready] [data-explore-title]", { fontSize: NE.title, fontWeight: "700", lineHeight: "21px", color: C.ink }],
-  ["일감 카드 설명(감춤 — 시트에 있다)", "[data-explore-task] ~ [data-explore-task] [data-explore-line]", { display: "none" }],
-  ["일감 설명", "[data-explore-line]", { fontSize: "14px", color: C.sub }],
-  // 예전 '도구 줄'(14 · #B2B2B2 따로 한 줄)은 2026-12-11 사장님 결정('종류는 제목 옆 작은 표')으로 제목 옆 표 — 자리 · 한 줄은 scripts/ui-rules.d/tab-text-plain.mjs ③ 이 잰다
-  // 줄 끝은 [시작] 알약(실측 50×29) 대신 › (우리 모양 lib/look/own-look.json explore.rowEnd — 소스 쪽 scripts/own-look.test.ts)
-  // 카드라 줄 끝 › 는 감춘다(카드 전체가 그대로 눌린다 — 누름은 아래 '상세 시트' 검사가 본다)
-  ["줄 끝 ›(감춤)", "[data-explore-chevron]", { display: "none" }],
-  ["줄 · 구분선", "[data-explore-task] + [data-explore-task]", { paddingTop: "16px", paddingBottom: "16px", borderTopWidth: "1px", borderTopColor: C.hair }],
+  ["고른 보기", "[data-explore-view-tab][aria-selected=true]", { minH: TAP, borderTopLeftRadius: "0px", backgroundColor: C.clear, fontWeight: "700", color: C.ink }],
+  ["안 고른 보기", "[data-explore-view-tab][aria-selected=false]", { minH: TAP, backgroundColor: C.clear, color: C.sub }],
+  // 분류는 알약 · 색 바탕이 아니라 글자 탭 — 고른 것은 굵게 + 초록 밑줄(lib/look/editorial.json tab)
+  ["고른 분류", "[data-explore-chip][aria-pressed=true]", { minH: NE.chipTap, borderTopLeftRadius: "0px", borderTopWidth: "0px", backgroundColor: C.clear, color: C.ink, fontWeight: "700", textDecorationLine: "underline", textDecorationColor: C.accent }],
+  ["안 고른 분류", "[data-explore-chip][aria-pressed=false]", { minH: NE.chipTap, backgroundColor: C.clear, color: C.sub, textDecorationLine: "none" }],
+  // 일감은 카드가 아니라 가는 줄 — 제목 17 · 설명 한 줄 14 · 오른쪽 ›
+  ["일감 줄", "[data-explore-task]", { backgroundColor: C.clear, borderTopLeftRadius: "0px", borderTopWidth: "0px", borderLeftWidth: "0px", borderBottomWidth: "1px", borderBottomColor: C.hair, paddingTop: NE.rowPad, paddingBottom: NE.rowPad }],
+  ["일감 제목", "[data-explore-task][data-state=ready] [data-explore-title]", { fontSize: NE.title, fontWeight: "700", color: C.ink }],
+  ["일감 설명(한 줄)", "[data-explore-line]", { fontSize: NE.line, color: C.sub, whiteSpace: "nowrap", textOverflow: "ellipsis" }],
+  ["줄 끝 ›", "[data-explore-chevron]", { color: C.faint }],
 ];
 const GAPS_EXPLORE = [
   ["좌우 16(제목)", "@view", "left", "[data-explore-screen] h1", "left", 16],
-  ["좌우 16(첫 칩)", "@view", "left", "[data-explore-chip]", "left", 16],
-  // 제목 아래 보기 전환(우리 모양 explore.viewSwitch) — 제목 → 첫 줄 간격 16(실측 제목 → 칩)은 전환 줄이 받고, 칩은 전환 아래 12
-  ["제목 → 보기 전환", "[data-explore-screen] h1", "bottom", "[data-explore-view]", "top", 16],
-  ["보기 전환 → 칩", "[data-explore-view]", "bottom", "[data-explore-chip]", "top", 12],
-  ["칩 → 첫 줄 위", "[data-explore-chip]", "bottom", "[data-explore-task]", "top", NE.chipsToList],
-  ["이모지 칸 → 제목(아래)", "[data-explore-task] ~ [data-explore-task] [data-explore-icon]", "bottom", "[data-explore-task] ~ [data-explore-task] [data-explore-title]", "top", NE.iconToTitle],
-  ["대표 카드 제목 → 설명", "[data-explore-title]", "bottom", "[data-explore-line]", "top", NE.titleToLine],
+  ["좌우 16(첫 분류)", "@view", "left", "[data-explore-chip]", "left", 16],
+  ["좌우 16(줄)", "@view", "left", "[data-explore-task]", "left", 16],
+  // 제목 아래 보기 전환(우리 모양 explore.viewSwitch)
+  ["제목 → 보기 전환", "[data-explore-screen] h1", "bottom", "[data-explore-view]", "top", 12],
 ];
 const MEASURED_SHEET = [
-  ["시트", "dialog[data-explore-sheet]", { borderTopLeftRadius: "32px", borderTopRightRadius: "32px", backgroundColor: C.white }],
+  ["시트", "dialog[data-explore-sheet]", { borderTopLeftRadius: EDITORIAL.sheet.radius.split(" ")[0], borderTopRightRadius: EDITORIAL.sheet.radius.split(" ")[1], backgroundColor: C.white }],
   ["손잡이", "[data-explore-handle]", { w: 28, h: 6, backgroundColor: C.hair }],
-  ["시트 제목", "dialog[data-explore-sheet] h2", { fontSize: "21px", fontWeight: "700" }],
+  ["시트 제목", "dialog[data-explore-sheet] h2", { fontSize: EDITORIAL.head.lead, fontWeight: "700" }],
   // 구분선 · 소제목은 직접 하실 일이 있는 일감에만 있다
   ["시트 구분선", "dialog[data-explore-sheet] hr", { backgroundColor: C.cardLine, optional: true }],
   ["시트 소제목", "dialog[data-explore-sheet] h3", { fontSize: "16px", fontWeight: "700", optional: true }],
-  ["시트 [이 일 맡기기]", "[data-explore-sheet-start]", { h: 48, pill: true, backgroundColor: C.ink, color: C.white }],
+  ["시트 [이 일 맡기기]", "[data-explore-sheet-start]", { h: 48, borderTopLeftRadius: R, backgroundColor: C.fill, color: C.white }],
 ];
 const GAPS_SHEET = [
   ["시트 위 → 손잡이", "dialog[data-explore-sheet]", "top", "[data-explore-handle]", "top", 7],
-  ["이모지 → 제목", "[data-explore-sheet-icon]", "right", "dialog[data-explore-sheet] h2", "left", 10],
   ["시트 좌우 16", "dialog[data-explore-sheet]", "left", "[data-explore-sheet-start]", "left", 16],
 ];
 const MEASURED_MY = [
@@ -697,11 +689,11 @@ const MEASURED_MY = [
   ["사용량 %", "[data-my-usage-pct]", { fontSize: "13px", color: C.accent, optional: true }],
   ["사용량 안내", "[data-my-usage-note]", { fontSize: "13px", lineHeight: "17px", color: C.usageNote }],
   ["사용량 막대", "[data-my-meter]", { h: NM.meter, pill: true, backgroundColor: C.meter, optional: true }],
-  ["사용량 막대 채움", "[data-my-meter] i", { backgroundColor: C.blue, optional: true }],
+  ["사용량 막대 채움", "[data-my-meter] i", { backgroundColor: C.accent, optional: true }],
   ["연결 카드 개수", "[data-my-connections] b + span", { fontSize: "17px", color: C.sub }],
   ["묶음 라벨", "[data-my-group-label]", { fontSize: NM.label, fontWeight: "700", color: C.group, paddingLeft: NM.flat }],
   ["안내 카드", "[data-my-note]", { borderTopLeftRadius: NM.flat, paddingLeft: NM.flat, paddingTop: NM.notePad }],
-  ["안내 카드 방패", "[data-my-note] svg", { color: C.blue }],
+  ["안내 카드 방패", "[data-my-note] svg", { color: C.accent }],
   ["안내 카드 제목", "[data-my-note-text] b", { fontSize: "16px", fontWeight: "700", lineHeight: "20px" }],
   ["안내 카드 설명", "[data-my-note-text] span", { fontSize: "14px", lineHeight: "16px", color: C.sub }],
   ["줄 묶음", "[data-my-section=app] [data-my-group-rows]", { borderTopLeftRadius: NM.flat, backgroundColor: C.clear }],
@@ -750,7 +742,7 @@ const MEASURED_AUTONOMY = [
   ["흰 바탕", "[data-my-sub=autonomy]", { backgroundColor: seenRgb(RESTV2.page) }],
   ["단계 카드", "[data-my-autonomy-card]", { borderTopLeftRadius: RL.cardRadius, borderTopWidth: RL.cardBorder, backgroundColor: C.white, paddingTop: RL.cardPadTop, paddingBottom: RL.cardPadBottom }],
   ["슬라이더 판", "[data-my-autonomy-track]", { h: 40, pill: true, backgroundColor: C.cardLine }],
-  ["슬라이더 채움", "[data-my-autonomy-fill]", { backgroundColor: C.blue }],
+  ["슬라이더 채움", "[data-my-autonomy-fill]", { backgroundColor: C.accent }],
   ["손잡이", "[data-my-autonomy-thumb]", { w: 31, h: 31, backgroundColor: C.white }],
   ["칸 점", "[data-my-autonomy-dot]", { w: 5, h: 5 }],
   ["고른 칸 이름", "[data-autonomy-option][data-on]", { fontSize: "13px", fontWeight: "700", color: C.ink }],
@@ -1585,6 +1577,8 @@ try {
         await page.waitForSelector("[data-showcase-card]", { timeout: 20000 }).catch(() => {});
         if (!(await page.$("[data-showcase-card]"))) violations.push(`${width}px · 사업 구경 · 검사 못 함: 주소 #showcase 로 들어와도 카드가 뜨지 않았어요`);
         else {
+          // 고르기 상자(select) — 1440px 는 틀 안 화면이라 화면 안에서 고른다(React 가 알아채게 값을 넣고 change 를 보낸다)
+          const pickShowcase = async (id, value) => { await page.evaluate((id, value) => { const el = document.querySelector(`[data-showcase-filter=${id}] select`); if (!el) return; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value); el.dispatchEvent(new Event("change", { bubbles: true })); }, id, value); await sleep(300); };
           const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), text: card.innerText })));
           if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-section]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 · 목록 머리에 '예시로 만든 사업이에요'가 없어요`);
           for (const card of await cardInfo()) {
@@ -1596,11 +1590,10 @@ try {
           const before = (await cardInfo()).length;
           await page.evaluate(() => document.querySelector("[data-showcase-more]")?.click()); await sleep(300);
           if ((await cardInfo()).length <= before) violations.push(`${width}px · 사업 구경 · [더 보기]를 눌러도 카드가 늘지 않았어요`);
-          await page.evaluate(() => document.querySelector("[data-showcase-chip=pet]")?.click()); await sleep(300);
+          await pickShowcase("category", "pet");
           const pets = await cardInfo();
           if (!pets.length || pets.some(card => !/반려동물/.test(card.text))) violations.push(`${width}px · 사업 구경 · '반려동물'을 골라도 다른 업종이 보여요`);
-          // 1440px 는 틀 안 화면이라 page.select 대신 화면 안에서 고른다(React 가 알아채게 change 를 보낸다)
-          await page.evaluate(() => document.querySelector("[data-showcase-filter=stage][data-value=open]")?.click()); await sleep(300); // 단계는 칩으로 고른다(고르기 상자 없음 — 틀 부품만)
+          await pickShowcase("stage", "open");
           const open = await cardInfo();
           if (!open.length || open.some(card => !/영업 중/.test(card.text))) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
           await check(page, "사업 구경(걸러 보기)", width);
@@ -1613,7 +1606,7 @@ try {
           if (funds.some((card, i) => i && card.left < funds[i - 1].left)) violations.push(`${width}px · 사업 구경(펀딩) · 마감 임박순이 아니에요`);
           await check(page, "사업 구경(펀딩)", width);
           await page.evaluate(() => document.querySelector("[data-showcase-purpose=idea]")?.click()); await sleep(300);
-          if (!(await page.$("[data-showcase-chip]"))) violations.push(`${width}px · 사업 구경 · [아이디어 얻기]로 돌아와도 업종 칩이 없어요`);
+          if (!(await page.$("[data-showcase-filter=category]"))) violations.push(`${width}px · 사업 구경 · [아이디어 얻기]로 돌아와도 업종 고르기가 없어요`);
         }
         // 상세 — 죽은 단추 없음
         const shot = () => page.evaluate(() => { const root = document.querySelector("[data-showcase-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });

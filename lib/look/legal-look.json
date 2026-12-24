@@ -1,7 +1,7 @@
 {
-  "_": "공개 문서 · 안내 화면 값 — 약관 문서(/terms · /privacy · /refund · /ai-notice · /business-info · /account-deletion)와 계좌이체 안내(/payment/transfer). 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 연한 파란 기운 안내 띠 · 가는 선 · 그림자 없는 납작한 파란 단추. 이 화면들은 앱 틀 밖(공개 웹)이라 --ui-* 토큰을 화면 범위에서 다시 정한다 — 값은 components/workspace-theme.module.css 의 밝은 화면 값과 같아야 한다. 어두운 화면 표식(html[data-app-theme])은 이 화면들에 붙지 않는다. 화면 CSS 가 이 값인지는 scripts/rule-legal-look.test.ts 가 본다. 머리줄 구조 · 큰 제목 크기 · 문구는 그대로다.",
+  "_": "공개 문서 · 안내 화면 값 — 약관 문서(/terms · /privacy · /refund · /ai-notice · /business-info · /account-deletion)와 계좌이체 안내(/payment/transfer). 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 짙은 초록(--ui-accent) 하나 · 옅은 회색 기운 안내 띠 · 가는 선 · 그림자 없는 납작한 검정 단추(작은 모서리). 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json)을 따른다. 이 화면들은 앱 틀 밖(공개 웹)이라 --ui-* 토큰을 화면 범위에서 다시 정한다 — 값은 components/workspace-theme.module.css 의 밝은 화면 값과 같아야 한다. 어두운 화면 표식(html[data-app-theme])은 이 화면들에 붙지 않는다. 화면 CSS 가 이 값인지는 scripts/rule-legal-look.test.ts 가 본다. 머리줄 구조 · 큰 제목 크기 · 문구는 그대로다.",
   "scope": ".platform-legal-page, .manual-payment-page",
-  "tokens": ["--ui-ink", "--ui-on-ink", "--ui-card", "--ui-hair", "--ui-blue"],
+  "tokens": ["--ui-ink", "--ui-on-ink", "--ui-card", "--ui-hair", "--ui-accent", "--ui-tint", "--ui-fill", "--ui-on-fill", "--ui-r"],
   "accent": "var(--legal-accent)",
   "accentValue": "var(--ui-accent)",
   "tint": "var(--legal-tint)",
@@ -10,9 +10,11 @@
   "mutedValue": "#636363",
   "page": "var(--ui-card)",
   "ink": "var(--ui-ink)",
-  "onFill": "var(--ui-on-ink)",
+  "fill": "var(--ui-fill)",
+  "onFill": "var(--ui-on-fill)",
   "hair": "1px solid var(--ui-hair)",
-  "radius": "12px",
+  "radius": "var(--ui-r)",
+  "buttonRadius": "var(--ui-r)",
   "weight": "700",
   "tap": 44,
   "legal": {

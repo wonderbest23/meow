@@ -9,7 +9,7 @@
  */
 .control { composes: tokens from "./workspace-theme.module.css"; }
 :where(.control) { display:block; width:100%; min-width:0; margin:0; }
-.control[data-app-field][data-app-field] { box-sizing:border-box; height:44px; padding:0 12px; border:1px solid var(--app-line); border-radius:8px; background:var(--app-surface); color:var(--app-text); font:inherit; font-size:1rem; font-weight:400; line-height:1.5; letter-spacing:0; box-shadow:none; transition:border-color .15s, scale var(--press-out) var(--press-ease); }
+.control[data-app-field][data-app-field] { box-sizing:border-box; height:44px; padding:0 12px; border:1px solid var(--app-line); border-radius:var(--ui-r); background:var(--app-surface); color:var(--app-text); font:inherit; font-size:1rem; font-weight:400; line-height:1.5; letter-spacing:0; box-shadow:none; transition:border-color .15s, scale var(--press-out) var(--press-ease); }
 /*
  * 날짜 · 시각 칸 — 아이폰 사파리는 날짜 칸에 고유 최소 폭이 있어 width:100% 를 무시하고 좁은 시트 밖으로 넘쳤다(2026-12-10 점검 6차 신청서 시작일 · 375px).
  * 기본 모양을 떼고(appearance none) 폭을 부모에 묶는다. 모든 신청서 · 화면의 날짜 칸이 이 한 줄을 지난다 — 규칙: scripts/rule-date-fields-fit.test.ts · scripts/ui-rules.d/date-fields-fit.mjs
@@ -23,7 +23,7 @@
  */
 .control[data-app-field][data-app-field][data-size=compact] { height:32px; padding:0 12px; line-height:1.25; }
 .control[data-app-field][data-app-field][data-size=large] { height:48px; padding:0 16px; }
-.control[data-app-field][data-app-field][data-shape=round], .group[data-app-field][data-app-field][data-shape=round] { border-radius:12px; }
+.control[data-app-field][data-app-field][data-shape=round], .group[data-app-field][data-app-field][data-shape=round] { border-radius:var(--ui-r); }
 .group[data-app-field][data-app-field][data-size=compact] { min-height:32px; padding:0 10px; }
 .group[data-app-field][data-app-field][data-size=compact] input { height:30px; }
 .control[data-app-field][data-app-field]::placeholder { color:var(--app-muted); opacity:1; }
@@ -37,7 +37,7 @@
 /* 단위·접두어가 붙는 칸 — 겉 상자가 입력칸 모양을 그리고, 안쪽 입력에 포커스가 오면 상자에 링을 그린다 */
 .group { composes: tokens from "./workspace-theme.module.css"; }
 :where(.group) { display:flex; align-items:center; gap:8px; width:100%; min-width:0; }
-.group[data-app-field][data-app-field] { box-sizing:border-box; min-height:44px; padding:0 12px; border:1px solid var(--app-line); border-radius:8px; background:var(--app-surface); color:var(--app-text); font-size:1rem; transition:border-color .15s, scale var(--press-out) var(--press-ease); }
+.group[data-app-field][data-app-field] { box-sizing:border-box; min-height:44px; padding:0 12px; border:1px solid var(--app-line); border-radius:var(--ui-r); background:var(--app-surface); color:var(--app-text); font-size:1rem; transition:border-color .15s, scale var(--press-out) var(--press-ease); }
 .group[data-app-field][data-app-field]:hover { border-color:var(--app-line-strong); }
 .group[data-app-field][data-app-field]:has([aria-invalid=true]) { border-color:var(--app-danger); }
 .group[data-app-field][data-app-field]:focus-within { border-color:var(--app-primary); outline:3px solid var(--app-focus-ring); outline-offset:2px; }

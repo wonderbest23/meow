@@ -3,8 +3,8 @@
  *   값은 lib/look/ours.json toss(밝은 vars · 어두운 varsDark) — 참고 앱 실측과 일부러 다르다. 대화 틀([data-look=toss])에 깔린 변수를 화면에서 풀어 견준다.
  *   장면: /dev/talk-cards(모든 카드 장면) · 휴대폰 폭 375 · 320 · 밝은 화면 · 어두운 화면.
  *   ① 대화 바탕 = --tl-screen 이고 카드 색과 다르다
- *   ② 우리 카드 틀은 흰 판(= --tl-card, 답한 승인 카드는 --tl-answered) · 테두리 0 · 그림자 없음 · 모서리 = --tl-card-radius
- *   ③ 작은 표(상태 · 준비 수 · 서류 줄 · 믿을 수 있는 픽)는 파랑 한 가지(--tl-tag-*) 또는 끝남 회색 — 초록 · 살구 · 검정 알약 없음 · 글자 대비 4.5 이상
+ *   ② 우리 카드 틀은 흰 판(= --tl-card, 답한 승인 카드는 --tl-answered) · 가는 테 하나(--tl-card-border — 흰 바탕 위 흰 카드는 테로만 구별된다) · 그림자 없음 · 모서리 = --tl-card-radius
+ *   ③ 작은 표(상태 · 준비 수 · 서류 줄 · 믿을 수 있는 픽)는 짙은 초록 한 가지(--tl-tag-*) 또는 끝남 회색 — 초록 · 살구 · 검정 알약 없음 · 글자 대비 4.5 이상
  *   ④ 가격 비교 줄의 가격은 --tl-price-size 이상 · 굵기 --tl-price-weight 이상, 출처 주소는 후기 수와 같은 묶음에 보인다
  *   ⑤ 글자 대비 4.5 이상 — AI 말풍선 · 카드 제목 · 토스식 부가 글(설명 줄 · 후기 수 · 출처 · 서류 줄 아래 글)
  *   ⑥ 흰 AI 말풍선과 흰 카드가 붙은 곳은 --tl-bubble-card-gap 이상 떨어진다
@@ -24,8 +24,7 @@ function measure([want]) {
   page.appendChild(probe);
   const color = (name) => { probe.style.background = `var(${name}, ${want.vars[name]})`; return getComputedStyle(probe).backgroundColor; };
   const len = (name) => { probe.style.width = `var(${name}, ${want.vars[name]})`; return parseFloat(getComputedStyle(probe).width); };
-  const v = { screen: color("--tl-screen"), card: color("--tl-card"), answered: color("--tl-answered"), tagBg: color("--tl-tag-bg"), quietBg: color("--tl-tag-quiet-bg"), tagInk: color("--tl-tag-ink"), quietInk: color("--tl-tag-quiet-ink"), sub: color("--tl-sub"), radius: len("--tl-card-radius"), price: len("--tl-price-size"), gap: len("--tl-bubble-card-gap") };
-  probe.remove();
+  const v = { screen: color("--tl-screen"), card: color("--tl-card"), answered: color("--tl-answered"), tagBg: color("--tl-tag-bg"), quietBg: color("--tl-tag-quiet-bg"), tagInk: color("--tl-tag-ink"), quietInk: color("--tl-tag-quiet-ink"), sub: color("--tl-sub"), radius: len("--tl-card-radius"), line: (probe.style.border = `var(--tl-card-border, ${want.vars["--tl-card-border"]})`, getComputedStyle(probe).borderTopColor), price: len("--tl-price-size"), gap: len("--tl-bubble-card-gap") };
   const parse = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return [0, 0, 0, 0]; const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
   const over = (top, under) => { const [r, g, b, a] = parse(top), [R, G, B] = parse(under); return `rgb(${Math.round(r * a + R * (1 - a))}, ${Math.round(g * a + G * (1 - a))}, ${Math.round(b * a + B * (1 - a))})`; };
   const lum = (c) => { const [r, g, b] = parse(c).slice(0, 3).map((x) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -36,7 +35,7 @@ function measure([want]) {
   const name = (el) => (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 18);
   // ①
   if (getComputedStyle(page).backgroundColor !== v.screen) out.push(`대화 바탕 ${getComputedStyle(page).backgroundColor} ≠ --tl-screen ${v.screen}`);
-  if (v.screen === v.card) out.push(`대화 바탕과 카드가 같은 색(${v.card})`);
+  probe.remove();
   // ②
   const CARD = ["section[data-agent-approval]", "[data-card-fixture=plan-confirm] > section", "[data-card-fixture=plan-offer] > section", "section[data-agent-choice]", "section[data-agent-browser]", "form[data-vault-login-card]", "section[data-talk-card]", "[data-talk-compare]", "form[data-rest-card]", "div[data-rest-card]", "form[data-agent-identity-card]"];
   let cards = 0;
@@ -49,7 +48,7 @@ function measure([want]) {
     const where = `카드 '${name(el)}'`;
     const want = el.hasAttribute("data-answered") ? v.answered : v.card;
     if (s.backgroundColor !== want) out.push(`${where}: 바탕 ${s.backgroundColor} ≠ ${want}`);
-    if (parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none") out.push(`${where}: 테두리 ${s.borderTopWidth}`);
+    for (const side of ["Top", "Right", "Bottom", "Left"]) if (s[`border${side}Width`] !== "1px" || s[`border${side}Style`] !== "solid" || s[`border${side}Color`] !== v.line) { out.push(`${where}: 테 ${side} ${s[`border${side}Width`]} ${s[`border${side}Color`]} ≠ 1px ${v.line}`); break; }
     if (s.boxShadow !== "none") out.push(`${where}: 그림자 ${s.boxShadow}`);
     if (Math.abs(parseFloat(s.borderTopLeftRadius) - v.radius) > 0.5) out.push(`${where}: 모서리 ${s.borderTopLeftRadius} ≠ ${v.radius}`);
   }
@@ -63,8 +62,8 @@ function measure([want]) {
     const transparent = parse(s.backgroundColor)[3] === 0;
     // 접힌 한 줄(지난 일 · 준비 n/m)의 표는 판 없는 옅은 글 — 판 있는 표와 서류 줄 끝 표만 색을 본다(대비는 모두 본다)
     if (transparent && !el.hasAttribute("data-row-tag")) { const r0 = ratio(s.color, backOf(el)); if (r0 < 4.5) out.push(`${where}: 글자 대비 ${r0.toFixed(2)} < 4.5`); continue; }
-    if (!transparent && ![v.tagBg, v.quietBg].includes(s.backgroundColor)) out.push(`${where}: 바탕 ${s.backgroundColor} — 파랑 표(${v.tagBg}) 또는 끝남 회색(${v.quietBg})만`);
-    if (![v.tagInk, v.quietInk, v.sub].includes(s.color)) out.push(`${where}: 글자 ${s.color} — 파랑(${v.tagInk}) 또는 회색(${v.quietInk} · ${v.sub})만`);
+    if (!transparent && ![v.tagBg, v.quietBg].includes(s.backgroundColor)) out.push(`${where}: 바탕 ${s.backgroundColor} — 표 바탕(${v.tagBg}) 또는 끝남 회색(${v.quietBg})만`);
+    if (![v.tagInk, v.quietInk, v.sub].includes(s.color)) out.push(`${where}: 글자 ${s.color} — 짙은 초록(${v.tagInk}) 또는 회색(${v.quietInk} · ${v.sub})만`);
     const r = ratio(s.color, backOf(el));
     if (r < 4.5) out.push(`${where}: 글자 대비 ${r.toFixed(2)} < 4.5`);
   }

@@ -278,16 +278,16 @@ async function main() {
     const rule = (selector: string) => { const at = css.indexOf(`${selector} {`); assert.ok(at >= 0, `${selector} 규칙`); return css.slice(at, css.indexOf("}", at)); };
     // 12-10 펼친 카드
     // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 판 모서리 · 바탕 · 폭은 lib/look/ours.json toss(표가 없을 때 실측 값)
-    assert.match(rule(".card"), /border-radius: var\(--tl-card-radius, 22px\)/); assert.match(rule(".card"), /background: var\(--tl-card, #ffffff\)/); assert.match(rule(".card"), /max-width: var\(--tl-card-max, calc\(100% - 30px\)\)/); assert.match(rule(".card"), /padding: 14px/); assert.match(rule(".card"), /border: 0/);
+    assert.match(rule(".card"), /border-radius: var\(--tl-card-radius, 22px\)/); assert.match(rule(".card"), /background: var\(--tl-card, #ffffff\)/); assert.match(rule(".card"), /max-width: var\(--tl-card-max, calc\(100% - 30px\)\)/); assert.match(rule(".card"), /padding: 14px/); assert.match(rule(".card"), /border: var\(--tl-card-border, 0\)/);
     assert.match(rule(".globe"), /#969696/); assert.match(rule(".title"), /font-size: 17px/); assert.match(rule(".title"), /text-overflow: ellipsis/);
     assert.match(rule(".card .fold"), /width: 48px; height: 48px/);
-    assert.match(rule(".input"), /height: 44px/); assert.match(rule(".input"), /border-radius: 12px/); assert.match(rule(".input"), /background: #f4f4f4/); assert.match(rule(".input"), /font-size: 17px/);
+    assert.match(rule(".input"), /height: 44px/); assert.match(rule(".input"), /border-radius: var\(--ui-r\)/); assert.match(rule(".input"), /background: #f4f4f4/); assert.match(rule(".input"), /font-size: 17px/);
     assert.match(css, /\.card \.input::placeholder[^{]*\{ color: #929292/); assert.match(rule(".fields"), /gap: 8px/);
-    assert.match(rule(".card .forgot"), /color: #4c4c4c/); assert.match(rule(".card .forgot"), /font-size: 14px/); assert.match(rule(".menu"), /border-radius: 16px/);
+    assert.match(rule(".card .forgot"), /color: #4c4c4c/); assert.match(rule(".card .forgot"), /font-size: 14px/); assert.match(rule(".menu"), /border-radius: var\(--ui-r\)/);
     assert.match(rule(".notice"), /border: 1px solid #f0f0f0/); assert.match(rule(".notice"), /min-height: 50px/); assert.match(rule(".notice"), /color: #999999/); assert.match(rule(".notice"), /font-size: 13px/);
-    assert.match(rule(".folded"), /width: 328px/); assert.match(rule(".folded"), /height: 52px/); assert.match(rule(".folded"), /border-radius: 999px/);
+    assert.match(rule(".folded"), /width: 328px/); assert.match(rule(".folded"), /height: 52px/); assert.ok(rule(".folded").includes(`border-radius: ${JSON.parse(read("lib/look/editorial.json")).button.radius};`), "접힌 카드 모서리 = 2026-12-25 새 모양");
     // 12-1 답한 뒤
-    assert.match(rule(".saved"), /background: #f6f6f6/); assert.match(rule(".saved"), /height: 50px/); assert.match(rule(".saved"), /border-radius: 25px/); assert.match(rule(".saved"), /color: #626262/); assert.match(rule(".saved"), /width: fit-content/); assert.match(rule(".saved"), /margin: 2px 0 12px/);
+    assert.match(rule(".saved"), /background: #f6f6f6/); assert.match(rule(".saved"), /height: 50px/); assert.match(rule(".saved"), /border-radius: var\(--ui-r\)/); assert.match(rule(".saved"), /color: #626262/); assert.match(rule(".saved"), /width: fit-content/); assert.match(rule(".saved"), /margin: 2px 0 12px/);
     assert.match(rule(".check"), /#acacac/);
     // 12-13 대체된 옛 카드
     assert.match(rule(".superseded"), /background: #f6f6f6/); assert.match(rule(".superseded"), /height: 47px/); assert.match(rule(".superseded"), /width: 349px/); assert.match(rule(".superseded"), /color: #7b7b7b/); assert.match(rule(".superseded"), /pointer-events: none/); assert.ok(!/box-shadow/.test(rule(".superseded")), "그림자 없음");

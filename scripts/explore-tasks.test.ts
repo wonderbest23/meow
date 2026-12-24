@@ -86,22 +86,25 @@ for (const task of ready) {
   assert.match(screen, /exploreStartHref\(task\)/, "화면은 표의 함수로 주소를 정한다");
   assert.ok(!/<a href=\{href\}/.test(screen) && !/styles\.start/.test(screen), "목록 줄에는 [시작] 링크가 없다(우리 모양 — 시트에서 맡긴다)");
   assert.match(screen, /data-explore-chevron=""/, "줄 끝 ›");
-  // '준비 중'은 제목 옆 작은 표(2026-12-11 사장님 '상태 · 종류는 제목 옆 작은 표' — 예전 설명 아래 StatusBadge 알약, scripts/rule-card-text-plain.test.ts 15)
-  assert.match(screen, /tag=\{href \? task\.tools\.map\(\(tool\) => EXPLORE_TOOLS\[tool\]\.label\)\.join\(" · "\) : EXPLORE_SOON\}/, "없으면 '준비 중' 표시(눌리지 않는다)");
+  // '준비 중'은 줄 끝(› 자리)에 글자로 — 색 배지 · 알약 · 따로 한 줄이 아니다(2026-12-25 새 모양). 쓰는 도구(문서 · 브라우저)는 시트에
+  assert.match(screen, /\{href \? <ChevronRight [^>]*data-explore-chevron="" \/> : <span className=\{styles\.soon\} data-explore-soon="">\{EXPLORE_SOON\}<\/span>\}/, "없으면 '준비 중' 표시(눌리지 않는다)");
   assert.match(screen, /const EXPLORE_SOON = "준비 중";/);
   for (const [name, source] of [["목록", screen], ["상세 시트", sheet]] as const) assert.equal(source.split("/plan/talk").length, 1, `${name}이 채팅 주소를 직접 만들지 않는다`);
   // 줄 = 상세 시트를 여는 것뿐. 줄로 일이 시작되지 않는다(맡기기는 시트 단추에서 한 번 더 누른다)
-  assert.deepEqual([...screen.matchAll(/onClick=\{[^}]*\}/g)].map((match) => match[0]).filter((handler) => /task/.test(handler)), ["onClick={() => setOpen(task)}"], "줄을 누르면 상세 시트만 연다");
+  assert.deepEqual([...screen.matchAll(/onClick=\{[^}]*\}/g)].map((match) => match[0]).filter((handler) => /task/.test(handler)), ["onClick={() => show(task)}"], "줄을 누르면 상세 시트만 연다");
+  assert.match(screen, /const show = \(task: ExploreTask\) => \{ setOpen\(task\); taste\.learn\([^;]*\); taste\.read\([^;]*\); \};/, "여는 일 = 시트 열기 + 이 기기에서 배우기(대화로 가지 않는다)");
+  assert.match(screen, /onClick=\{\(\) => show\(recent\)\}/, "최근에 본 일도 시트만 연다");
   assert.match(sheet, /const href = exploreStartHref\(task\);/, "시트의 맡기기 단추는 표의 함수로 주소를 정한다");
-  assert.match(sheet, new RegExp(`href \\? <a href=\\{href\\}[^>]*>${own("explore.sheetButton")}</a> : <span[^>]*>준비 중</span>`), "시트 단추 글은 우리 모양 표 · 준비 중인 일은 시트에서도 눌리지 않는다");
+  assert.match(sheet, new RegExp(`href \\? <a href=\\{href\\}[^\\n]*?>${own("explore.sheetButton")}</a> : <span[^>]*>준비 중</span>`), "시트 단추 글은 우리 모양 표 · 준비 중인 일은 시트에서도 눌리지 않는다");
   assert.match(sheet, /<dialog /, "시트는 dialog(초점이 안에서 돌고 Esc 로 닫힌다)");
   assert.match(sheet, /showModal\(\)/, "막(바깥) 위에 뜬다");
   assert.match(sheet, /if \(event\.target === event\.currentTarget\) onClose\(\)/, "바깥(막)을 누르면 닫힌다(실측)");
   assert.match(sheet, /onCancel=\{\(event\) => \{ event\.preventDefault\(\); onClose\(\); \}\}/, "Esc 로도 닫힌다");
 }
 
-// ── (f) 실측 구조 — 칩 · 줄마다 이모지, 시트의 번호 목록은 작업 설명서에서만 ──
+// ── (f) 시트의 번호 목록은 작업 설명서에서만 · 이모지 표는 참고 판(운영자)에서만 쓴다 ──
 {
+  assert.ok(!/emoji|EMOJI/.test(read("app/plan/explore/Explore.tsx") + read("app/plan/explore/ExploreSheet.tsx")), "본 화면 · 시트에는 이모지를 그리지 않는다(2026-12-25)");
   for (const chip of EXPLORE_CHIPS) assert.ok(chip.emoji && [...chip.emoji].length <= 3, `칩 '${chip.label}': 앞에 이모지 하나(실측 2-4)`);
   for (const task of EXPLORE_TASKS) assert.ok(EXPLORE_TASK_EMOJI[task.id], `${task.id}: 목록 줄 왼쪽 이모지(40 칸)가 있다 — 일감을 더하면 EXPLORE_TASK_EMOJI 에도 더한다`);
   for (const id of Object.keys(EXPLORE_TASK_EMOJI)) assert.ok(EXPLORE_TASKS.some((task) => task.id === id), `이모지 표에 없는 일감(${id})이 없다`);
@@ -225,7 +228,7 @@ for (const task of ready) {
   assert.equal((sheet.match(/<a\b/g) ?? []).length, 1, "시트의 링크는 [이 일 맡기기] 하나");
   assert.match(sheet, /const self = steps\.length \? steps : detail\?\.self \?\? \[\]/, "④는 설명서 손님 몫이 정본, 없으면 자료");
   assert.match(sheet, /titleRef\.current\?\.focus\(/, "열면 초점은 맨 위 제목");
-  assert.match(read("app/plan/explore/Explore.tsx"), /<ExploreSheet key=\{open\.id\}[^\n]*onPick=\{setOpen\}/, "대신 할 일을 누르면 그 일의 시트로 바뀐다(새로 그린다)");
+  assert.match(read("app/plan/explore/Explore.tsx"), /<ExploreSheet key=\{open\.id\}[^\n]*onPick=\{show\}/, "대신 할 일을 누르면 그 일의 시트로 바뀐다(새로 그린다)");
 }
 
 // ── (i) 보기 주소 ──

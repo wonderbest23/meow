@@ -16,7 +16,7 @@ import { tl } from "../lib/look/toss.mjs";
  * 승인 카드 규칙 — 참고 앱 화면을 재서 만든 명세(저장소 밖 명세 09 「승인 카드 실측 2026-12-04」)를 PR 마다 지킨다.
  * 2026-12-04 사장님: "임의로 만든 디자인이잖아" · "추측으로 구현하면 절대 안 돼" — 실측에 있는 것만, 그리고 그 모양이 다시 어긋나지 않게.
  *   1) 상태 알약('답 기다리는 중') · '화면 보기' 글자 단추 · 파란 테두리가 없다
- *   2) 실행 단추는 오른쪽 · #000 바탕 #FFF 글자 굵게 · 동사 한 단어, 거절 단추는 왼쪽 · #F4F4F4 바탕 #DB1A1D 글자 '취소' · 알약 44(누르는 자리 48) · 반반 · 사이 8
+ *   2) 실행 단추는 오른쪽 · #000 바탕 #FFF 글자 굵게 · 동사 한 단어, 거절 단추는 왼쪽 · #F4F4F4 바탕 #DB1A1D 글자 '취소' · 네모 44(누르는 자리 48 · 모서리는 2026-12-25 새 모양) · 반반 · 사이 8
  *      (숫자는 명세 §5-1 픽셀로 다시 잰 값. 실제 계산된 값은 scripts/ui-rules.mjs ⑪ 이 /dev/talk-cards 에서 getComputedStyle 로 견준다)
  *   3) 질문은 카드 안이 아니라 카드 다음 말풍선(대화의 AI 답 모양)
  *   4) 답한 뒤: 두 단추 모두 못 누름 · 고른 쪽 ✓ · 카드 회색 · 손님 말풍선 자동 추가(실측 글: "제출하지 말고 취소해 주세요.") — 그 말은 AI 에게 보내지 않는다
@@ -31,6 +31,8 @@ async function rule(name: string, body: () => Promise<void> | void) {
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+/** 2026-12-25 새 모양 — 색 · 단추 · 칩 모서리는 이 표(크기 · 글은 실측 그대로) */
+const E = JSON.parse(read("lib/look/editorial.json"));
 /** 주석을 뺀 코드 — 설명 글에 쓴 낱말로 규칙이 속지 않게 */
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/^\s*\/\/.*$/gm, "");
 /** CSS 한 규칙의 몸통(선택자가 정확히 같은 첫 규칙) */
@@ -68,7 +70,7 @@ async function main() {
     assert.ok(!/badge|peekButton|화면 보기|styles\.card|styles\.inline|data-turn|requestCard\(/.test(branch), "승인 차례에는 작업 카드의 틀 · 상태 알약 · [화면 보기] · 예전 요청 카드가 없다");
     assert.ok(runCard.indexOf("if (approval) {") < runCard.indexOf("if (inline) return <section"), "승인 카드는 작업 카드(틀)보다 먼저 정해진다");
     const card = block(cardCss, ".card");
-    assert.match(card, /border:\s*0/, "카드 테두리 없음");
+    assert.match(card, /border:\s*var\(--tl-card-border, 0\)/, "카드 테는 대화 표 한 곳에서(파란 테두리 아님)");
     // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
     assert.ok(/background:\s*var\(--tl-card,/.test(card) && tl("--tl-card") === "#ffffff", "카드 흰 바탕(토스식 표 --tl-card)");
     // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 값은 lib/look/ours.json toss(실측 값은 registry 에 그대로)
@@ -87,8 +89,8 @@ async function main() {
     const row = block(cardCss, ".card .buttons");
     assert.match(row, /grid-template-columns:\s*1fr 1fr/, "반반"); assert.match(row, /gap:\s*8px/, "사이 8"); assert.match(row, /margin-top:\s*12px/, "위 12");
     const button = block(cardCss, ".card .buttons button");
-    assert.match(button, /height:\s*44px/, "알약 높이 44(§5-1)"); assert.match(block(cardCss, ".card .buttons button::after"), /inset:\s*-2px 0/, "누르는 자리 48");
-    assert.match(button, /opacity:\s*1/, "흐리게 하지 않는다"); assert.match(button, /border-radius:\s*999px/, "완전한 알약"); assert.match(button, /font-size:\s*17px/, "17");
+    assert.match(button, /height:\s*44px/, "단추 높이 44(§5-1)"); assert.match(block(cardCss, ".card .buttons button::after"), /inset:\s*-2px 0/, "누르는 자리 48");
+    assert.match(button, /opacity:\s*1/, "흐리게 하지 않는다"); assert.ok(button.includes(`border-radius: ${E.button.radius};`), "작은 모서리의 네모(새 모양)"); assert.match(button, /font-size:\s*17px/, "17");
     // 단추 공통 규칙이 굵기를 덮지 않는다(미리보기에서 font 묶음이 굵기를 400 으로 덮었다) — 굵기 · 바탕은 .buttons 한 단계 아래에서만
     assert.ok(!/font:|font-weight|background/.test(button), `단추 공통 규칙은 굵기 · 바탕을 정하지 않는다 — ${button}`);
     // 화면 틀(.page :is(button) { font } · .page button:disabled { opacity })보다 늘 앞서게 — 단추 규칙은 모두 '.card .buttons' 아래

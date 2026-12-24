@@ -7,6 +7,7 @@ import { useT } from "../../lib/i18n/client";
 import { DocLink } from "../doc-sheet";
 import styles from "../ai-consent/ai-consent.module.css";
 import own from "./photo-consent.module.css";
+import theme from "../workspace-theme.module.css";
 
 /*
  * 홈페이지 AI 사진 — 구글로 보내기 전에 받는 동의 시트(2026-12-17 사장님 결정: 손님이 홈페이지에서 AI 사진을 처음 만들 때만 묻는다).
@@ -37,7 +38,7 @@ export function PhotoConsentSheet({ open, saving, failed, onAgree, onDecline, on
   }, [open]);
   if (!open) return null;
   return createPortal(
-    <dialog ref={dialog} className={styles.sheet} aria-labelledby={titleId} data-photo-consent="" onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}>
+    <dialog ref={dialog} className={`${theme.tokens} ${styles.sheet}`} aria-labelledby={titleId} data-photo-consent="" onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}>
       <div className={styles.body} data-photo-consent-body="">
         <span className={styles.handle} aria-hidden="true" />
         <h2 id={titleId} className={styles.title} tabIndex={-1} data-photo-consent-title="">{tr("homepage.photoConsent.title")}</h2>
@@ -68,7 +69,7 @@ export function PhotoConsentSheet({ open, saving, failed, onAgree, onDecline, on
         {failed && <p className={styles.failed} role="alert">{failed}</p>}
       </div>
       <div className={styles.foot}>
-        {/* 단추 — 앱의 남색 주 단추 · 옅은 보조 단추(2026-12-18 사장님: 검정 알약 · 빨간 글 대신). '직접 할게요'도 거절을 적는다 */}
+        {/* 단추 — 앱의 주 단추 · 가는 테 보조 단추(2026-12-18 사장님: 알약 · 빨간 글 대신 · 2026-12-25 새 모양: 검정 네모). '직접 할게요'도 거절을 적는다 */}
         <div className={own.actions}>
           <button type="button" className={own.secondary} onClick={onDecline} disabled={saving} data-photo-consent-decline="">{tr("homepage.photoConsent.decline")}</button>
           <button type="button" className={own.primary} onClick={onAgree} disabled={saving} data-photo-consent-agree="">{saving ? tr("homepage.photoConsent.saving") : tr("homepage.photoConsent.agree")}</button>

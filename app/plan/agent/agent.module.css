@@ -18,7 +18,7 @@
 .stage h2 { margin:0 0 8px; color:var(--ui-ink); font-size:.8125rem; font-weight:700; line-height:1.4; }
 .rows { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
 .rows > li { min-width:0; }
-.row { box-sizing:border-box; display:flex; align-items:center; gap:12px; width:100%; min-width:0; min-height:64px; padding:10px 14px 10px 16px; border:1px solid var(--ui-hair); border-radius:16px; background:var(--ui-card); color:var(--ui-ink); text-decoration:none; cursor:pointer; list-style:none; -webkit-tap-highlight-color:transparent; }
+.row { box-sizing:border-box; display:flex; align-items:center; gap:12px; width:100%; min-width:0; min-height:64px; padding:10px 14px 10px 16px; border:1px solid var(--ui-hair); border-radius:var(--ui-r); background:var(--ui-card); color:var(--ui-ink); text-decoration:none; cursor:pointer; list-style:none; -webkit-tap-highlight-color:transparent; }
 .row::-webkit-details-marker { display:none; }
 .row:hover { background:var(--ui-soft); }
 .row:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
@@ -30,7 +30,7 @@
 .progress { color:var(--frame-accent); font-size:.8125rem; font-weight:600; white-space:nowrap; }
 .soon[open] > .row { border-bottom-left-radius:0; border-bottom-right-radius:0; }
 .soon[open] .fold { transform:rotate(180deg); }
-.outline { display:grid; gap:10px; margin:0; padding:14px 16px; border:1px solid var(--ui-hair); border-radius:16px; background:var(--ui-soft); }
+.outline { display:grid; gap:10px; margin:0; padding:14px 16px; border:1px solid var(--ui-hair); border-radius:var(--ui-r); background:var(--ui-soft); }
 .soon .outline { border-top:0; border-top-left-radius:0; border-top-right-radius:0; }
 .outline div { display:grid; gap:2px; min-width:0; }
 .outline dt { color:var(--app-muted); font-size:.8125rem; line-height:1.5; }
@@ -55,7 +55,7 @@
 .editor > input { flex:1; }
 .editor > button { flex:none; }
 /* 채팅 답 아래 핵심 값 세 줄 — 이름표는 좁게, 값은 낱말 단위로 꺾는다 */
-.summary { display:grid; gap:6px; max-width:420px; margin:10px 0 0; padding:12px 14px; border:1px solid var(--app-line); border-radius:12px; background:var(--app-surface); }
+.summary { display:grid; gap:6px; max-width:420px; margin:10px 0 0; padding:12px 14px; border:1px solid var(--app-line); border-radius:var(--ui-r); background:var(--app-surface); }
 .summary > div { display:grid; grid-template-columns:56px minmax(0,1fr); gap:8px; align-items:baseline; min-width:0; }
 .summary dt { color:var(--app-muted); font-size:.8125rem; line-height:1.5; }
 .summary dd { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-width:0; margin:0; color:var(--app-text); font-size:.9375rem; font-weight:600; line-height:1.5; }

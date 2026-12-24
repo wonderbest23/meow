@@ -1,7 +1,7 @@
 .launch,.expert { min-width:0; }
 .eyebrow { display:block; margin:20px 0 12px; color:var(--app-muted); font-size:.8125rem; }
 .launch progress { display:block; width:100%; height:6px; accent-color:var(--app-primary); margin-bottom:28px; }
-.choices { display:grid; gap:12px; margin:28px 0; }.choices button { min-height:64px; padding:18px 20px; text-align:left; font-size:1rem; border:1px solid var(--app-line); border-radius:8px; background:var(--app-raised); color:var(--app-text); }
+.choices { display:grid; gap:12px; margin:28px 0; }.choices button { min-height:64px; padding:18px 20px; text-align:left; font-size:1rem; border:1px solid var(--app-line); border-radius:var(--ui-r); background:var(--app-raised); color:var(--app-text); }
 .choices button[aria-pressed=true] { border-color:var(--app-primary); background:var(--app-soft); color:var(--app-accent); box-shadow:inset 0 0 0 1px var(--app-primary); }
 .stepActions,.editActions { display:flex; gap:10px; margin:24px 0 12px; }.stepActions > *, .editActions > * { flex:1; min-width:0; }.editActions { flex-wrap:wrap; }
 /* 입력칸·라벨 모양은 공통 입력칸(components/app-field)이 정한다 — 여기서는 자리만 */
@@ -14,7 +14,7 @@
 .launch > .textLink { display:flex; width:fit-content; max-width:100%; align-items:center; text-align:left; }
 .launch .caution { font-size:.8125rem; color:var(--app-muted); line-height:1.7; margin-top:20px; }
 .decidedTag { margin:0 0 12px; }
-.notice { padding:16px; background:var(--app-warning-bg); border-radius:8px; color:var(--app-warning); font-size:.875rem; line-height:1.8; margin:20px 0; }
+.notice { padding:16px; background:var(--app-warning-bg); border-radius:var(--ui-r); color:var(--app-warning); font-size:.875rem; line-height:1.8; margin:20px 0; }
 .resources,.services { display:grid; gap:10px; margin:24px 0; }.resources a { color:var(--app-accent); font-size:.875rem; padding:12px 0; min-height:44px; }.resources small,.services small,.material small,.quote small { color:var(--app-muted); font-size:.75rem; line-height:1.7; }
 .quote { padding:16px 0; border-bottom:1px solid var(--app-line); }.quote .field { margin:12px 0; }
 .comparison > div { border-bottom:1px solid var(--app-line); padding:16px 0; }.comparison p { font-size:.875rem; margin:8px 0; }.comparison small { display:block; color:var(--app-muted); font-size:.75rem; }
@@ -25,12 +25,12 @@
 @media(max-width:760px) { .launch { padding-bottom:calc(84px + env(safe-area-inset-bottom)); } }
 
 /* 홍보 키트 · SNS 4주 운영표 */
-.kit { display: grid; gap: 12px; margin: 8px 0 16px; padding: 16px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); }
+.kit { display: grid; gap: 12px; margin: 8px 0 16px; padding: 16px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); }
 .kitHead { display: flex; gap: 10px; align-items: flex-start; }
 .kitHead strong { font-size: .9375rem; }
 .kit .kitHead p { margin: 4px 0 0; font-size: .8125rem; line-height: 1.6; color: var(--app-muted); }
 .kit > p { margin: 0; font-size: .875rem; line-height: 1.7; }
-.kitBlock { display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: var(--app-raised); }
+.kitBlock { display: grid; gap: 6px; padding: 12px; border-radius: var(--ui-r); background: var(--app-raised); }
 /* 바깥 사업 화면 규칙(.content h3 의 위 여백, .section details 의 24px 여백·summary 18px 안쪽 여백)이
    CSS 순서에 따라 이겨서 제목과 '복사'가 어긋나고 접힌 2~4주차 밑에 큰 빈칸이 생겼다 — .kit 을 붙여 확실히 이긴다 */
 .kit .kitBlock header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
@@ -49,7 +49,7 @@
 .kit .kitWeek li p { margin: 0; white-space: pre-wrap; font-size: .875rem; line-height: 1.7; color: var(--app-text); }
 
 /* 업종 준비 체크리스트 — 예전엔 '- [ ]·■'가 섞인 글 덩어리를 접힌 입력칸에 넣어 읽기 어려웠다 */
-.checklist { display:grid; gap:4px; margin:20px 0; padding:16px; border:1px solid var(--app-line); border-radius:12px; background:var(--app-surface); }
+.checklist { display:grid; gap:4px; margin:20px 0; padding:16px; border:1px solid var(--app-line); border-radius:var(--ui-r); background:var(--app-surface); }
 .checklist h3 { margin:12px 0 4px; font-size:.9375rem; }
 .checklist h3:first-child { margin-top:0; }
 .checklist ul,.checklist ol { display:grid; gap:2px; margin:0; padding:0; list-style:none; }
@@ -100,8 +100,8 @@
 .cardsWrap { container-type:inline-size; margin:16px 0 8px; }
 .cards { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin:0; padding:0; list-style:none; }
 .cards > li { min-width:0; }
-.card { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:14px; align-items:center; width:100%; min-height:72px; padding:14px; border:0; border-radius:16px; background:var(--app-raised); color:var(--app-text); text-align:left; }
-.cardIcon { display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:12px; background:color-mix(in srgb, var(--app-accent) 12%, transparent); color:var(--app-accent); }
+.card { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:14px; align-items:center; width:100%; min-height:72px; padding:14px; border:0; border-radius:var(--ui-r); background:var(--app-raised); color:var(--app-text); text-align:left; }
+.cardIcon { display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:var(--ui-r); background:color-mix(in srgb, var(--app-accent) 12%, transparent); color:var(--app-accent); }
 .cardText { display:grid; gap:2px; min-width:0; }
 .cardText small { font-size:.875rem; line-height:1.5; color:var(--app-muted); font-weight:400; }
 .cardText b { font-size:1.0625rem; line-height:1.45; font-weight:600; text-wrap:pretty; }

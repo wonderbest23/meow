@@ -13,20 +13,16 @@
   --app-text: #202632;
   --app-body: #465365;
   --app-muted: #5f6b7c; /* 흰 바탕 4.9:1 · #f2f5f8 바탕 4.6:1 — 예전 #6d7b8e 는 4.3:1 · 3.9:1 로 작은 글이 기준(4.5:1)에 못 미쳤다(r40 점검) */
-  --app-accent: #35669c;
+  --app-accent: #14532d;
   --app-primary: var(--brand-primary, #1b64da);
   /*
-   * 주 단추(가장 먼저 누를 단추)의 바탕 — 파란 그라데이션(대표 결정 2026-11-26: 검정 단추가 칙칙해 누르고 싶지 않았다).
-   * 밝은 화면 · 어두운 화면 모두 같은 파랑에 흰 글자. 흰 글자 대비는 밝은 끝(--app-cta-from)에서도 4.5:1 이상(scripts/app-button.test.ts).
+   * 주 단추(가장 먼저 누를 단추)의 바탕 — 검정 평면 네모(새 모양 lib/look/editorial.json button · 2026-12-25 사장님 "AI특유 슬롭 디자인쓰지말고 … 그걸로 다바꿔").
+   * 2026-11-26 파란 그라데이션 결정을 이 결정이 대신한다. 어두운 화면은 흰 바탕에 검정 글(아래 dark 묶음). 글 대비 4.5:1 이상(scripts/app-button.test.ts).
    */
-  --app-cta-from: #2a67f0;
-  --app-cta-to: #123ec5;
-  --app-cta-hover-from: #2059dd;
-  --app-cta-hover-to: #0f35ad;
-  --app-cta: linear-gradient(135deg, var(--app-cta-from), var(--app-cta-to));
-  --app-cta-hover: linear-gradient(135deg, var(--app-cta-hover-from), var(--app-cta-hover-to));
+  --app-cta: #111111;
+  --app-cta-hover: #333333;
   --app-on-cta: #ffffff;
-  --app-cta-shadow: 0 8px 18px -10px rgb(18 62 197 / .7);
+  --app-cta-shadow: none;
   --app-selected: #e3edfc;
   --app-selected-text: #244e84;
   --app-danger: #b23b47;
@@ -121,7 +117,7 @@
   --app-body: #2e2e2d;
   --app-muted: #636363;
   --app-faint: #9b9b9b;
-  --app-accent: #123ec5;
+  --app-accent: #14532d;
   --app-primary: rgb(0 0 0 / .88);
   --app-selected: rgb(119 119 113 / .16);
   --app-selected-text: #030303;
@@ -165,7 +161,10 @@
   --app-body: #e1e1e0;
   --app-muted: #a6a6a4;
   --app-faint: #777775;
-  --app-accent: #749df7;
+  --app-accent: #6cc59a;
+  --app-cta: #ffffff;
+  --app-cta-hover: #e5e5e5;
+  --app-on-cta: #171716;
   --app-primary: rgb(255 255 255 / .96);
   --app-selected: rgb(255 255 255 / .16);
   --app-selected-text: #ffffff;

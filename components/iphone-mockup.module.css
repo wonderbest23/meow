@@ -106,7 +106,7 @@
   width: calc(125 / 390 * 100%);
   height: calc(37 / 844 * 100%);
   transform: translateX(-50%);
-  border-radius: 999px;
+  border-radius: var(--ui-r);
   background: #000;
 }
 
@@ -118,7 +118,7 @@
   width: calc(135 / 390 * 100%);
   height: calc(5 / 844 * 100%);
   transform: translateX(-50%);
-  border-radius: 999px;
+  border-radius: var(--ui-r);
   background: rgba(0, 0, 0, .82);
 }
 

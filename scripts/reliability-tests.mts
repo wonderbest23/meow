@@ -169,6 +169,7 @@ suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store"
 suites.push("usage-period");
 suites.push("talk-daily-limit"); // 대화 하루 한도 — 새벽 4시 창 · 꼭 N 번 · 띠 단추 · 새 표 하나(TALK_DAILY_LIMIT_ENABLED 기본 꺼짐)
 suites.push("measured-values-2"); // 내 설정 · AI 동의 실측 값(14 X-09 · X-17 · Y-42)
+suites.push("explore-taste", "startup-hub", "rule-editorial-look"); // 새 모양(2026-12-25 사장님 "AI특유 슬롭 디자인쓰지말고 … 그걸로 다바꿔") · 창업 정보의 출처 · 날짜 · 정보만 · 이 기기에서만 배우는 맞춤 순서
 suites.push("explore-showcase", "explore-reward-only"); // explore-crowdfund 는 2026-12-09 투자형 기능을 지우며 함께 지웠다(보상형에 맞는 규칙은 explore-reward-only 로 옮김)
 suites.push("measured-values-4"); // 로그인 안내 · 사람 탭 실측 값(14 X-20 · X-21 · Y-47 · Y-55)
 suites.push("work-parts");

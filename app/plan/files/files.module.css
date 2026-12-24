@@ -34,7 +34,7 @@
 .create svg { width: 20px; height: 20px; }
 .create:focus-visible, .emptyCreate:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 /* 빈 '파일' 칸의 만들기 단추 하나 — 검정 알약(같은 화면 팔레트) */
-.emptyCreate { display: inline-flex; align-items: center; gap: 4px; height: 40px; margin-top: 20px; padding: 0 18px 0 14px; border: 0; border-radius: var(--ui-r); background: var(--tab-fill); color: var(--ui-on-fill); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.emptyCreate { display: inline-flex; align-items: center; gap: 4px; height: 44px; margin-top: 20px; padding: 0 18px 0 14px; border: 0; border-radius: var(--ui-r); background: var(--tab-fill); color: var(--ui-on-fill); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .emptyCreate svg { width: 18px; height: 18px; }
 .kinds { display: grid; }
 .kind { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 0; border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); text-decoration: none; box-sizing: border-box; }

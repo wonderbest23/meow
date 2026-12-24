@@ -1,5 +1,5 @@
-/* 상담 답변 아래 '내 최근 결제·사업' 카드 — 문의 화면의 흰 카드 목록(질문 목록)과 같은 모서리·구분선 */
-.card { width: 100%; border: 1px solid #e9ebf0; border-radius: 14px; background: #fff; overflow: hidden; }
+/* 상담 답변 아래 '내 최근 결제·사업' 카드 — 문의 화면의 흰 카드 목록(질문 목록)과 같은 모서리·구분선. 문의창은 화면 틀 밖(body)이라 토큰을 스스로 입는다([열기] 모서리 --ui-r) */
+.card { composes: tokens from "./workspace-theme.module.css"; width: 100%; border: 1px solid #e9ebf0; border-radius: var(--ui-r); background: #fff; overflow: hidden; }
 .card h4 { margin: 0; padding: 12px 16px 4px; color: #888; font-size: 12px; font-weight: 700; }
 .row { padding: 11px 16px; border-top: 1px solid #f0f1f4; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #222; text-decoration: none; }
 .card h4 + .row { border-top: 0; }

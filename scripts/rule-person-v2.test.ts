@@ -5,13 +5,13 @@ import { entry, mv, px } from "../lib/measured/index.mjs";
 /*
  * 사람 프로필 · 고치는 시트 · 말해도 되는 범위 단계 화면(app/plan/people/[id])을 사람 탭의 새 모양과 같게 — 사장님 2026-12-17(남은 화면 맞추기).
  * 크기 · 간격은 참고 앱에서 잰 값 그대로(lib/measured/registry.json — scripts/person-profile.test.ts 가 본다). 여기는 색 · 단추 모양만: 값은 lib/look/rest-v2.json(person).
- *   P0 값 표            사람 탭 새 모양(R1 · R2)과 같은 파랑 · 같은 단추 값을 쓴다
- *   P1 프로필           흰 바탕(토큰) · [AI에게 부탁하기] = 그림자 없는 납작한 파란 단추 · 줄 카드 = 가는 선 테두리 · 고정 색 없음
- *   P2 고치는 시트      [저장] = 납작한 파란 단추 · 고른 묶음 = 파란 기운 + 파란 글 + 파란 테 · '완료' = 파란 글 · 칸은 토큰 바탕
- *   P3 범위 단계        흰 바탕(회색 바탕 위 흰 카드 아님) · 카드 = 가는 선 테두리 · 고른 단계 = 파란 기운 + 파란 글 · 라디오 · [이 단계로 고르기] = 파랑
+ *   P0 값 표            사람 탭 새 모양(R1 · R2)과 같은 강조색 · 같은 단추 값을 쓴다
+ *   P1 프로필           흰 바탕(토큰) · [AI에게 부탁하기] = 그림자 없는 납작한 검정 단추 · 줄 카드 = 가는 선 테두리 · 고정 색 없음
+ *   P2 고치는 시트      [저장] = 납작한 검정 단추 · 고른 묶음 = 옅은 기운 + 강조색 글 + 강조색 테 · '완료' = 강조색 글 · 칸은 토큰 바탕
+ *   P3 범위 단계        흰 바탕(회색 바탕 위 흰 카드 아님) · 카드 = 가는 선 테두리 · 고른 단계 = 옅은 기운 + 강조색 글 · 라디오 · [이 단계로 고르기] = 검정 채움
  *   P4 점 아이콘        고정 색 없음(화면이 색을 넘기지 않는다)
  *   P5 누르는 자리      단추 · 메뉴 줄 · 칩 · '자세히' 가 누르는 자리 값 이상
- *   P6 어두운 화면      파랑 값 셋을 덮고, 그 밖의 색은 모두 토큰이라 따로 덮지 않는다
+ *   P6 어두운 화면      강조 · 채움 값 셋을 덮고, 그 밖의 색은 모두 토큰이라 따로 덮지 않는다
  *   P7 배선 · 글 그대로  누르는 곳 · data-* · 줄 차례가 그대로
  *   P8 실측 표          색 · 단추 모양이 바뀐 줄은 '대입'(잰 값 아님)으로 적혀 있다
  * 실제 화면에서 재는 쪽은 scripts/ui-rules-person-profile.mjs(화면 규칙 ⑱).
@@ -39,26 +39,26 @@ const DIR = "app/plan/people/[id]";
 const PROFILE = `${DIR}/profile.module.css`, LEVEL = `${DIR}/level/level.module.css`, DOTS = `${DIR}/dots.module.css`;
 const tap = `${L.tap}px`;
 
-/** 납작한 파란 단추 — 파란 채움 · 그 위 글 · 모서리 · 굵게 · 그림자 없음 · 그라데이션 없음 */
+/** 납작한 검정 단추 — 검정 채움 · 그 위 글 · 모서리 · 굵게 · 그림자 없음 · 그라데이션 없음 */
 function flat(rule: Record<string, string>, what: string) {
-  assert.equal(rule.background, L.fill, `${what}: 파란 채움`); assert.equal(rule.color, L.onFill, `${what}: 채움 위 글`);
+  assert.equal(rule.background, L.fill, `${what}: 검정 채움`); assert.equal(rule.color, L.onFill, `${what}: 채움 위 글`);
   assert.equal(rule["border-radius"], L.button.radius, `${what}: 모서리`); assert.equal(rule["font-weight"], P.weight, `${what}: 굵게`);
   assert.ok(!("box-shadow" in rule) || rule["box-shadow"] === L.button.shadow, `${what}: 그림자 없음`);
 }
-/** 화면 뿌리에 파랑 값 셋 · 어두운 화면 덮개 */
+/** 화면 뿌리에 강조 · 채움 값 셋 · 어두운 화면 덮개 */
 function tokens(css: string, path: string) {
   const light = decl(css, ".screen"), dark = decl(css, `${DARK} .screen`);
-  assert.equal(light["--rest-accent"], L.accentValue, `${path}: 파랑 글 값`); assert.equal(light["--rest-fill"], L.fillValue, `${path}: 파란 채움 값`); assert.equal(light["--rest-on-fill"], L.onFillValue, `${path}: 채움 위 글 값`);
-  assert.equal(dark["--rest-accent"], L.accentDark, `${path}: 어두운 화면 파랑 글`); assert.equal(dark["--rest-fill"], L.fillDark, `${path}: 어두운 화면 채움`); assert.equal(dark["--rest-on-fill"], L.onFillDark, `${path}: 어두운 화면 채움 위 글`);
+  assert.equal(light["--rest-accent"], L.accentValue, `${path}: 강조색 글 값`); assert.equal(light["--rest-fill"], L.fillValue, `${path}: 채움 값`); assert.equal(light["--rest-on-fill"], L.onFillValue, `${path}: 채움 위 글 값`);
+  assert.equal(dark["--rest-accent"], L.accentDark, `${path}: 어두운 화면 강조색 글`); assert.equal(dark["--rest-fill"], L.fillDark, `${path}: 어두운 화면 채움`); assert.equal(dark["--rest-on-fill"], L.onFillDark, `${path}: 어두운 화면 채움 위 글`);
 }
 
-rule("P0 값 표 — 사람 탭 새 모양과 같은 파랑 · 같은 단추 값, 크기는 잰 값 그대로라고 적혀 있다", () => {
+rule("P0 값 표 — 사람 탭 새 모양과 같은 강조색 · 같은 단추 값, 크기는 잰 값 그대로라고 적혀 있다", () => {
   assert.match(P._, /크기 · 간격은 참고 앱에서 잰 값 그대로/);
   assert.equal(P.tone, L.people.tone, "사람 탭과 같은 바탕"); assert.equal(P.chip, L.people.chip, "사람 탭과 같은 칩 바탕"); assert.equal(P.weight, L.people.action.weight, "사람 탭 큰 단추와 같은 굵기");
   assert.equal(P.weight, L.flat.weight);
 });
 
-rule("P1 프로필 — 흰 바탕 · [AI에게 부탁하기] 는 납작한 파란 단추 · 줄 카드는 가는 선 테두리 · 고정 색 없음", () => {
+rule("P1 프로필 — 흰 바탕 · [AI에게 부탁하기] 는 납작한 검정 단추 · 줄 카드는 가는 선 테두리 · 고정 색 없음", () => {
   const css = text(PROFILE);
   assert.ok(!FIXED.test(bare(css)), `${PROFILE}: 고정 색이 없다`);
   tokens(css, PROFILE);
@@ -68,7 +68,7 @@ rule("P1 프로필 — 흰 바탕 · [AI에게 부탁하기] 는 납작한 파�
   assert.equal(ask.height, px("doc10/12-4/askButton.height"), "높이는 잰 값 그대로"); assert.equal(ask["font-size"], px("doc10/12-4/askButton.fontSize"));
   assert.equal(decl(css, ".ask:focus-visible").outline, P.focus);
   const card = decl(css, ".card");
-  assert.equal(card.border, L.hair, "줄 카드 = 가는 선 테두리"); assert.equal(card.background, L.white); assert.equal(card["border-radius"], px("doc10/12-4/card.radius"), "모서리는 잰 값 그대로");
+  assert.equal(card.border, L.hair, "줄 카드 = 가는 선 테두리"); assert.equal(card.background, L.white); assert.equal(card["border-radius"], JSON.parse(text("lib/look/editorial.json")).card.radius, "모서리 = 새 모양");
   assert.equal(decl(css, ".row + .row::before").background, "var(--ui-hair)", "구분선 = 가는 선 색");
   assert.equal(decl(css, ".row").color, P.ink); assert.equal(decl(css, "a.row:active, button.row:active").background, P.pressed);
   assert.equal(decl(css, "button.row:focus-visible, a.row:focus-visible").outline, P.focus);
@@ -79,22 +79,22 @@ rule("P1 프로필 — 흰 바탕 · [AI에게 부탁하기] 는 납작한 파�
   const menu = decl(css, ".menu");
   assert.equal(menu.background, L.white); assert.equal(menu.border, L.hair); assert.equal(menu["box-shadow"], P.menu.shadow);
   assert.equal(decl(css, ".menu button").color, P.menu.color); assert.equal(decl(css, ".menu button[data-danger]").color, P.danger);
-  assert.ok(!/background:\s*var\(--ui-ink\)/.test(bare(css)), "검정 채움이 없다");
+  assert.ok(!/background:\s*var\(--ui-ink\)/.test(bare(css)), "글자색(--ui-ink)으로 칠한 채움이 없다 — 채움은 --ui-fill(어두운 화면에서 그 위 글과 함께 바뀐다)");
 });
 
-rule("P2 고치는 시트 — [저장] 은 납작한 파란 단추 · 고른 묶음은 파란 기운 + 파란 글 + 파란 테 · '완료' 는 파란 글", () => {
+rule("P2 고치는 시트 — [저장] 은 납작한 검정 단추 · 고른 묶음은 옅은 기운 + 강조색 글 + 강조색 테 · '완료' 는 강조색 글", () => {
   const css = text(PROFILE);
   const save = decl(css, ".editSave"); flat(save, "[저장]");
   assert.equal(save.height, "var(--rc-p-save-h)", "높이는 잰 값 그대로"); assert.equal(save["min-width"], "var(--rc-p-save-w)", "너비는 잰 값 그대로");
   assert.equal(decl(css, ".editDanger.editDanger").background, "var(--rc-p-danger)", "차단만 위험 색");
   const chip = decl(css, ".editChip"), on = decl(css, ".editChip[aria-checked=true]");
   assert.equal(chip.background, P.chip); assert.equal(chip.color, P.ink); assert.equal(chip.height, "var(--rc-p-chip-h)");
-  assert.equal(on.background, L.tint, "고른 묶음: 파란 기운"); assert.equal(on.color, L.accent, "고른 묶음: 파란 글"); assert.equal(on["box-shadow"], L.ring, "고른 묶음: 파란 테");
+  assert.equal(on.background, L.tint, "고른 묶음: 옅은 기운"); assert.equal(on.color, L.accent, "고른 묶음: 강조색 글"); assert.equal(on["box-shadow"], L.ring, "고른 묶음: 강조색 테");
   assert.equal(decl(css, ".editChip:focus-visible").outline, P.focus);
-  assert.equal(decl(css, ".editDone").color, L.accent, "'완료' = 파란 글(밝은 화면에서 짙게)");
+  assert.equal(decl(css, ".editDone").color, L.accent, "'완료' = 강조색 글(밝은 화면에서 짙게)");
   const input = decl(css, ".editInput");
   assert.equal(input.background, P.field); assert.equal(input.color, P.ink); assert.equal(input.height, "var(--rc-p-input-h)");
-  assert.equal(decl(css, ".editInput:focus-visible")["box-shadow"], L.ring, "칸 초점 = 파란 테");
+  assert.equal(decl(css, ".editInput:focus-visible")["box-shadow"], L.ring, "칸 초점 = 강조색 테");
   assert.equal(decl(css, ".editNote").background, P.field);
   assert.equal(decl(css, ".editTitle").color, P.ink); assert.equal(decl(css, ".editGroupTitle").color, P.ink);
   assert.equal(decl(css, ".editLine").color, P.sub); assert.equal(decl(css, ".editCancel").color, P.sub);
@@ -103,34 +103,34 @@ rule("P2 고치는 시트 — [저장] 은 납작한 파란 단추 · 고른 묶
   assert.deepEqual(colorVars, ["--rc-p-danger", "--rc-p-hint"], "밝은 화면 고정 색 변수를 바탕 · 글자에 쓰지 않는다");
 });
 
-rule("P3 범위 단계 — 흰 바탕 · 카드는 가는 선 테두리 · 고른 단계는 파란 기운 + 파란 글 · 라디오 · [이 단계로 고르기] 는 파랑", () => {
+rule("P3 범위 단계 — 흰 바탕 · 카드는 가는 선 테두리 · 고른 단계는 옅은 기운 + 강조색 글 · 라디오 · [이 단계로 고르기] 는 검정 채움", () => {
   const css = text(LEVEL), view = text(`${DIR}/level/PersonLevel.tsx`);
   assert.ok(!FIXED.test(bare(css)), `${LEVEL}: 고정 색이 없다`);
   tokens(css, LEVEL);
   assert.equal([...view.matchAll(new RegExp(`data-tone="${P.tone}"`, "g"))].length, [...view.matchAll(/data-tone=/g)].length, "두 틀(들어가는 동안 · 진짜 화면) 모두 흰 바탕");
   assert.ok(!/"gray"/.test(code(view)), "회색 바탕이 남지 않았다");
-  assert.equal([...view.matchAll(/className=\{`\$\{my\.sub\} \$\{styles\.screen\}`\}/g)].length, [...view.matchAll(/data-tone=/g)].length, "틀에 이 화면의 파랑 값");
+  assert.equal([...view.matchAll(/className=\{`\$\{my\.sub\} \$\{styles\.screen\}`\}/g)].length, [...view.matchAll(/data-tone=/g)].length, "틀에 이 화면의 강조 · 채움 값");
   const card = decl(css, ".card");
-  assert.equal(card.border, L.hair, "카드 = 가는 선 테두리"); assert.equal(card.background, L.white); assert.equal(card["border-radius"], px("doc10/12-4/levelCard.radius"), "모서리는 잰 값 그대로");
+  assert.equal(card.border, L.hair, "카드 = 가는 선 테두리"); assert.equal(card.background, L.white); assert.equal(card["border-radius"], JSON.parse(text("lib/look/editorial.json")).card.radius, "모서리 = 새 모양");
   const row = decl(css, ".row[aria-checked=true]");
-  assert.equal(row.background, L.tint, "고른 단계: 파란 기운"); assert.equal(row["box-shadow"], L.ring, "고른 단계: 파란 테");
-  assert.equal(decl(css, ".row[aria-checked=true] .name").color, L.accent, "고른 단계: 파란 글");
+  assert.equal(row.background, L.tint, "고른 단계: 옅은 기운"); assert.equal(row["box-shadow"], L.ring, "고른 단계: 강조색 테");
+  assert.equal(decl(css, ".row[aria-checked=true] .name").color, L.accent, "고른 단계: 강조색 글");
   assert.equal(decl(css, ".row")["border-radius"], P.rowRadius);
   const radio = decl(css, ".radio"), on = decl(css, ".row[aria-checked=true] .radio");
   assert.equal(radio.border, P.radio); assert.equal(radio.background, L.white); assert.equal(radio.color, L.onFill);
-  assert.equal(on.background, L.fill, "고른 라디오 = 파란 채움"); assert.equal(on["border-color"], L.fill);
+  assert.equal(on.background, L.fill, "고른 라디오 = 검정 채움"); assert.equal(on["border-color"], L.fill);
   assert.equal(decl(css, ".row:focus-visible").outline, P.focus);
   assert.equal(decl(css, ".title").color, P.ink); assert.equal(decl(css, ".name").color, P.ink);
   for (const selector of [".desc", ".sub", ".more", ".exampleLabel"]) assert.equal(decl(css, selector).color, P.sub, selector);
   assert.equal(decl(css, ".sheetDesc").color, P.body); assert.equal(decl(css, ".step:disabled").color, P.faint);
   const box = decl(css, ".examples");
   assert.equal(box.border, L.hair, "예시 상자 = 가는 선 테두리"); assert.equal(box.background, L.white);
-  assert.equal(decl(css, ".bubble[data-side=them]").background, P.bubble); assert.equal(decl(css, ".bubble[data-side=mine]").background, L.tint, "내 AI 말풍선 = 파란 기운");
+  assert.equal(decl(css, ".bubble[data-side=them]").background, P.bubble); assert.equal(decl(css, ".bubble[data-side=mine]").background, L.tint, "내 AI 말풍선 = 옅은 기운");
   assert.equal(decl(css, ".mini").background, P.chip);
   const pick = decl(css, ".pick"); flat(pick, "[이 단계로 고르기]");
   assert.equal(pick.height, px("doc10/12-4/chooseButton.height"), "높이는 잰 값 그대로");
   assert.equal(decl(css, ".pick:focus-visible").outline, P.focus);
-  assert.ok(!/background:\s*var\(--ui-ink\)/.test(bare(css)), "검정 채움이 없다");
+  assert.ok(!/background:\s*var\(--ui-ink\)/.test(bare(css)), "글자색(--ui-ink)으로 칠한 채움이 없다 — 채움은 --ui-fill(어두운 화면에서 그 위 글과 함께 바뀐다)");
 });
 
 rule("P4 점 아이콘 — 고정 색 없음 · 화면이 색을 넘기지 않는다", () => {
@@ -154,11 +154,11 @@ rule("P5 누르는 자리 — 단추 · 메뉴 줄 · 칩 · '자세히' 가 누
   assert.equal(decl(level, ".step").width, tap); assert.equal(decl(level, ".step").height, tap);
 });
 
-rule("P6 어두운 화면 — 파랑 값 셋만 덮는다(그 밖의 색은 모두 토큰)", () => {
+rule("P6 어두운 화면 — 강조 · 채움 값 셋만 덮는다(그 밖의 색은 모두 토큰)", () => {
   for (const path of [PROFILE, LEVEL]) {
     const dark = [...bare(text(path)).matchAll(/([^{}]+?)\s*\{([^}]*)\}/g)].filter(([, selector]) => selector.includes("data-app-theme"));
-    assert.deepEqual(dark.map(([, selector]) => selector.trim()), [`${DARK} .screen`], `${path}: 어두운 화면 덮개는 파랑 값 하나`);
-    assert.ok(!/--ui-ink\b[^;]*;\s*color: var\(--ui-on-ink\)/.test(dark[0][2]), `${path}: 검정 단추를 다시 만들지 않는다`);
+    assert.deepEqual(dark.map(([, selector]) => selector.trim()), [`${DARK} .screen`], `${path}: 어두운 화면 덮개는 강조 · 채움 값 하나`);
+    assert.ok(!/--ui-ink\b[^;]*;\s*color: var\(--ui-on-ink\)/.test(dark[0][2]), `${path}: 글자색으로 칠한 단추를 다시 만들지 않는다`);
   }
   assert.ok(!bare(text(DOTS)).includes("data-app-theme"), "점 아이콘은 토큰만");
 });
@@ -190,10 +190,10 @@ rule("P8 실측 표 — 색 · 단추 모양이 바뀐 줄은 '대입'(잰 값 �
     assert.equal(row.origin, "대입", `${id}: 잰 값이 아니다`); assert.equal(row.unmeasured, true, id);
     assert.match(row.source.note ?? "", /^대입: .*\(사장님 2026-12-17 남은 화면 맞추기\)/, `${id}: 까닭`);
   }
-  // 같은 색은 같은 값 — 파란 채움 · 파란 기운
+  // 표에 남은 '대입' 값끼리는 같은 색이 같은 값이다(2026-12-25 새 모양부터 화면 색은 lib/look/editorial.json 이 이긴다 — 이 표는 고치지 않는다)
   const same = (ids: string[]) => new Set(ids.map((id) => String(mv(id)).toUpperCase())).size;
   assert.equal(same(["doc10/12-4/askButton.background", "doc10/12-4/chooseButton.background", "doc10/12-4/levelRadio.selected", "cards/person.vars.--rc-p-save-bg", "cards/person.vars.--rc-p-done-color", "cards/person.vars.--rc-p-chip-on-fg"]), 1, "파랑은 하나");
-  assert.equal(same(["doc10/12-4/exampleBubbleMine.background", "cards/person.vars.--rc-p-chip-on-bg"]), 1, "파란 기운은 하나");
+  assert.equal(same(["doc10/12-4/exampleBubbleMine.background", "cards/person.vars.--rc-p-chip-on-bg"]), 1, "옅은 기운은 하나");
   // 크기 · 간격은 잰 값 그대로
   for (const id of ["doc10/12-4/askButton.height", "doc10/12-4/card.radius", "doc10/12-4/row.height", "doc10/12-4/levelCard.radius", "doc10/12-4/chooseButton.height", "cards/person.vars.--rc-p-save-h", "cards/person.vars.--rc-p-chip-h"]) assert.notEqual((entry(id) as { origin?: string }).origin, "대입", `${id}: 크기는 잰 값`);
 });

@@ -9,8 +9,8 @@
  *   바탕은 흰색(--ui-card) · 휴대폰 머리 제목은 하위 화면 머리줄(app/plan/my/my.module.css .subTitle 19 굵게 가운데) 값 · 주 단추는 납작한 파란 단추. 대화 칸 안은 그대로.
  * 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로.
  */
-.page { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-card); }
-:global(html[data-app-theme="dark"]) .page { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-ink); }
+.page { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
+:global(html[data-app-theme="dark"]) .page { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
 
 .studio { flex:1; min-height:0; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); background:var(--app-surface); }
 
@@ -41,7 +41,7 @@
   @media (prefers-reduced-motion:reduce) { .studio, .chatCol { transition:none !important; } }
   .studio[data-collapsed] { grid-template-columns:0 minmax(0,1fr); }
   .chatCol { grid-column:1; background:transparent; }
-  .rightCol { grid-column:2; margin:0 8px 8px 1px; border-radius:16px; background:var(--app-panel); box-shadow:var(--app-ring-shadow); overflow:hidden; }
+  .rightCol { grid-column:2; margin:0 8px 8px 1px; border-radius:var(--ui-r); background:var(--app-panel); box-shadow:var(--app-ring-shadow); overflow:hidden; }
   .studio[data-collapsed] .rightCol { margin-left:8px; }
 }
 
@@ -219,7 +219,7 @@
 .sumStrip h3 { margin:0; font-size:.8125rem; font-weight:650; color:var(--app-text); white-space:nowrap; }
 .sumStripNote { margin-left:auto; font-size:.75rem; color:var(--app-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sumBody { width:100%; max-width:760px; margin:0 auto; padding:30px 28px 48px; }
-.sumHead { border-radius:10px; scroll-margin:56px 0 24px; }
+.sumHead { border-radius:var(--ui-r); scroll-margin:56px 0 24px; }
 .sumTitle { margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:1.375rem; font-weight:750; line-height:1.4; letter-spacing:-0.02em; word-break:keep-all; overflow-wrap:anywhere; }
 .sumLead { margin:6px 0 0; font-size:.875rem; line-height:1.6; color:var(--app-body); }
 .sumGroup { margin-top:22px; }
@@ -230,23 +230,23 @@
 .liveSummary dt { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0; font-size:.8125rem; color:var(--app-muted); }
 .liveSummary dd { margin:0; font-size:.875rem; line-height:1.55; color:var(--app-text); white-space:pre-wrap; word-break:keep-all; overflow-wrap:anywhere; }
 /* 방금 대화에서 정한 줄 — 옅은 파랑 바탕 · '방금 정함'(다음 답까지), 처음 반영될 때 잠깐 테두리로 밝힌다 */
-.liveSummary dl > div[data-fresh] { border-radius:8px; border-bottom-color:transparent; background:var(--app-soft); animation:studioFresh 1.8s ease-out; }
+.liveSummary dl > div[data-fresh] { border-radius:var(--ui-r); border-bottom-color:transparent; background:var(--app-soft); animation:studioFresh 1.8s ease-out; }
 .liveSummary dl > div[data-fresh] dd { font-weight:650; }
 .sumHead[data-fresh] { animation:studioFresh 1.8s ease-out; }
 @keyframes studioFresh { from { box-shadow:0 0 0 3px color-mix(in srgb, var(--app-primary) 28%, transparent); } to { box-shadow:0 0 0 3px transparent; } }
 .sumStats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:10px; }
-.sumStats > div { min-width:0; padding:10px 12px; border:1px solid var(--app-line); border-radius:10px; background:var(--app-surface); scroll-margin:56px 0 24px; }
+.sumStats > div { min-width:0; padding:10px 12px; border:1px solid var(--app-line); border-radius:var(--ui-r); background:var(--app-surface); scroll-margin:56px 0 24px; }
 .sumStats > div[data-fresh] { border-color:var(--app-selected); background:var(--app-soft); animation:studioFresh 1.8s ease-out; }
 .sumStatLabel { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:.75rem; color:var(--app-muted); }
 .sumStats strong { display:block; margin-top:2px; font-size:1.125rem; font-weight:750; letter-spacing:-0.02em; overflow-wrap:anywhere; }
 .sumStats strong small { margin-left:4px; font-size:.71875rem; font-weight:500; color:var(--app-muted); }
 .sumTodo { margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(128px,1fr)); gap:8px; }
-.sumTodo li { padding:9px 10px; border:1px dashed var(--app-line-strong); border-radius:10px; font-size:.78125rem; line-height:1.35; color:var(--app-muted); word-break:keep-all; text-wrap:balance; }
+.sumTodo li { padding:9px 10px; border:1px dashed var(--app-line-strong); border-radius:var(--ui-r); font-size:.78125rem; line-height:1.35; color:var(--app-muted); word-break:keep-all; text-wrap:balance; }
 .sumTodo li[data-now] { border:1px solid var(--app-selected); background:var(--app-soft); color:var(--app-primary-text); font-weight:650; }
 .sumTodo li small { display:block; margin-top:2px; font-size:.6875rem; font-weight:500; }
 .sumFoot { margin:18px 0 0; display:flex; align-items:center; gap:6px; font-size:.78125rem; line-height:1.6; color:var(--app-muted); word-break:keep-all; }
 .sumFoot svg { flex-shrink:0; color:var(--app-faint); }
-.liveSummaryEmpty { margin:0; padding:24px 18px; border:1px dashed var(--app-line); border-radius:12px; font-size:.9375rem; line-height:1.7; color:var(--app-muted); text-align:center; word-break:keep-all; }
+.liveSummaryEmpty { margin:0; padding:24px 18px; border:1px dashed var(--app-line); border-radius:var(--ui-r); font-size:.9375rem; line-height:1.7; color:var(--app-muted); text-align:center; word-break:keep-all; }
 @media (prefers-reduced-motion:reduce) { .liveSummary dl > div[data-fresh], .sumHead[data-fresh], .sumStats > div[data-fresh] { animation:none; } }
 /* 칸 본문의 작은 것은 가운데에 두지만(.paneBody > :not([data-embedded])) 요약은 위에서부터 읽는다 */
 .paneBody > .liveSummary { margin-block:0; }
@@ -269,7 +269,7 @@
 .sampleList { flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:20px 16px; }
 .sampleList h2 { margin:0; font-size:1.0625rem; font-weight:700; color:var(--app-text); }
 .sampleList > p { margin:-4px 0 6px; font-size:.875rem; line-height:1.6; color:var(--app-body); word-break:keep-all; }
-.sampleItem { position:relative; width:100%; font:inherit; text-align:left; cursor:pointer; display:grid; justify-items:start; gap:4px; padding:16px; border:1.5px solid var(--app-line-strong); border-radius:14px; background:var(--app-surface); color:var(--app-text); text-decoration:none; transition:border-color .15s, scale var(--press-out) var(--press-ease); }
+.sampleItem { position:relative; width:100%; font:inherit; text-align:left; cursor:pointer; display:grid; justify-items:start; gap:4px; padding:16px; border:1.5px solid var(--app-line-strong); border-radius:var(--ui-r); background:var(--app-surface); color:var(--app-text); text-decoration:none; transition:border-color .15s, scale var(--press-out) var(--press-ease); }
 .sampleItem:hover { border-color:var(--app-text); }
 /* 지금 보는 예시 — 첫 화면 입력칸과 같은 흰 카드(굵은 검은 테두리는 뺐다, 2026-11-14 사장님) */
 .sampleItem { border-width:1px; border-color:transparent; background:color-mix(in srgb, var(--app-surface) 60%, transparent); }
@@ -341,10 +341,10 @@
 @keyframes studioBarIn { from { transform:translateY(-12px); } }
 @media (prefers-reduced-motion:reduce) { .studio[data-opened] :is(.rightCol, .chatCol), .topBar[data-opened] .toolbar { animation:none; } }
 /* '정한 내용' 서랍 머리의 닫기 */
-.sumStrip .sumClose { margin-left:auto; min-height:28px; padding:0 10px; border:0; border-radius:999px; background:transparent; color:var(--app-body); font:inherit; font-size:.8125rem; cursor:pointer; }
+.sumStrip .sumClose { margin-left:auto; min-height:28px; padding:0 10px; border:0; border-radius:var(--ui-r); background:transparent; color:var(--app-body); font:inherit; font-size:.8125rem; cursor:pointer; }
 .sumClose:hover { background:var(--app-hover); color:var(--app-text); }
 
 /* 틀 밖 주 단추(2026-12-17 남은 화면 맞추기 · scripts/rule-rest-v2.test.ts R9) — 공통 단추의 그림자 · 번짐을 걷어 틀 안 화면(AppChrome [data-frame])과 같은 납작한 파랑으로 */
 .page :global([data-variant=primary][data-size]) { background: var(--ui-fill); border-color: transparent; border-radius: var(--ui-r); box-shadow: none; color: var(--ui-on-fill); font-weight: 700; }
 .page :global([data-variant=primary][data-size]):hover:not(:disabled) { background: var(--ui-fill-hover); }
-:global(html[data-app-theme="dark"]) .page :global([data-variant=primary][data-size]) { background: var(--ui-accent); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) .page :global([data-variant=primary][data-size]) { background: var(--ui-fill); color: var(--ui-on-fill); }

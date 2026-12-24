@@ -46,7 +46,7 @@
   min-width: 40px;
   height: 40px;
   padding: 0;
-  border-radius: 9px;
+  border-radius: var(--ui-r);
   display: grid;
   place-items: center;
   margin-bottom: 14px;
@@ -54,7 +54,7 @@
 }
 .railBtn {
   min-height: 46px;
-  border-radius: 12px;
+  border-radius: var(--ui-r);
   display: flex;
   align-items: center;
   gap: 11px;
@@ -115,7 +115,7 @@
 
 /* 비로그인 상태 — 아이콘 대신 '로그인'이라고 읽히게 */
 .signIn {
-  border-radius: 12px;
+  border-radius: var(--ui-r);
   background: rgba(255, 255, 255, 0.08);
   color: #e8edf5;
 }
@@ -502,7 +502,7 @@
     height: 40px;
     padding: 0;
     border: 1px solid var(--border-soft, var(--app-line));
-    border-radius: 11px;
+    border-radius: var(--ui-r);
     background: var(--app-surface);
     color: var(--app-body);
     cursor: pointer;
@@ -704,7 +704,7 @@
  */
 .rail { gap: 2px; padding: 16px 12px 14px; }
 .logo { margin: 2px 0 14px 4px; }
-.railBtn { min-height: 40px; gap: 10px; padding: 0 10px; border-radius: 9px; }
+.railBtn { min-height: 40px; gap: 10px; padding: 0 10px; border-radius: var(--ui-r); }
 .railBtn svg { width: 19px; height: 19px; }
 .railLabel { font-size: .875rem; font-weight: 600; min-width: 0; }
 .railNew { border: 1px solid var(--app-line-strong, var(--app-line)); background: var(--app-surface); margin-bottom: 8px; }

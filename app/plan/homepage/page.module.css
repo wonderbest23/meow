@@ -2,13 +2,13 @@
 
 /*
  * 새 모양(사장님 2026-12-17 남은 화면 맞추기 · 값 lib/look/leftover-look.json — 우리가 정한 값, 참고 앱 실측 아님 · 규칙 시험 scripts/rule-leftover-look.test.ts)
- *   흰 바탕(--ui-card) · 강조색 파랑(--ui-blue) 하나 · 가는 선(1px --ui-hair) · 그림자 없는 납작한 파란 단추 · 단순 안내 띠는 파란 기운, 주의 · 오류 띠는 주의 색 그대로.
+ *   흰 바탕(--ui-card) · 강조색 짙은 초록(--ui-accent) 하나 · 가는 선(1px --ui-hair) · 그림자 없는 납작한 검정 단추(--ui-fill · 작은 모서리) · 단순 안내 띠는 옅은 회색 기운(--ui-tint), 주의 · 오류 띠는 주의 색 그대로.
  *   미리보기 안에 그려지는 손님 홈페이지 자체(사장님 사업의 색 · 사진 · 그 안의 단추 — .bw-* · 블록)는 건드리지 않는다. 미리보기 둘레의 편집 도구 · 틀만.
- *   틀 안의 공통 주 단추(AppButton primary)는 틀(app/plan/AppChrome.module.css 의 [data-frame])이 같은 납작한 파랑으로 그린다.
+ *   틀 안의 공통 주 단추(AppButton primary)는 틀(app/plan/AppChrome.module.css 의 [data-frame])이 같은 납작한 검정으로 그린다.
  */
 /* .cover — 덮는 창(components/screen-cover.tsx)은 body 에 붙어 .page 밖에 있다. 같은 값을 그대로 준다(규칙 시험 scripts/rule-screen-cover.test.ts) */
-.page, .cover { --left-accent: var(--ui-accent); --left-fill: var(--ui-fill); --left-fill-hover: var(--ui-fill-hover); --left-on-fill: var(--ui-card); --left-tint: var(--ui-tint); }
-:global(html[data-app-theme="dark"]) .page, :global(html[data-app-theme="dark"]) .cover { --left-accent: var(--ui-accent); --left-fill: var(--ui-fill); --left-fill-hover: var(--ui-fill-hover); --left-on-fill: var(--ui-on-ink); }
+.page, .cover { --left-accent: var(--ui-accent); --left-fill: var(--ui-fill); --left-fill-hover: var(--ui-fill-hover); --left-on-fill: var(--ui-on-fill); --left-tint: var(--ui-tint); }
+:global(html[data-app-theme="dark"]) .page, :global(html[data-app-theme="dark"]) .cover { --left-accent: var(--ui-accent); --left-fill: var(--ui-fill); --left-fill-hover: var(--ui-fill-hover); --left-on-fill: var(--ui-on-fill); }
 
 /*
  * 만드는 중 안내는 화면 한가운데에 둔다.
@@ -339,9 +339,9 @@
 
 /*
  * 킷 패널(전역 hk-* — app/globals.css 의 옛 고정 색)을 이 화면 안에서 새 모양으로 덮는다(2026-12-17 남은 화면 맞추기 · lib/look/leftover-look.json).
- *   카드 · 접는 칸 · 미리보기 틀 = 가는 선 · 그림자 없음 / 주 단추 · 번호 = 납작한 파란 채움 / 고른 것 = 파란 기운 + 파란 글 + 파란 테 / 안내 = 파란 기운.
+ *   카드 · 접는 칸 · 미리보기 틀 = 가는 선 · 그림자 없음 / 주 단추 · 번호 = 납작한 검정 채움 / 고른 것 = 옅은 기운 + 강조색 글 + 강조색 테 / 안내 = 옅은 기운.
  *   연락처 경고(.hk-contact-warn) · 완료 표시 같은 의미 색은 덮지 않는다. 미리보기 안 손님 홈페이지(.bw-*)도 덮지 않는다.
- *   운영 빌드는 CSS 순서가 달라질 수 있어 .page.page 로 한 단계 높인다. 어두운 화면은 homepage-kit-dark.css 가 같은 파랑으로 덮는다.
+ *   운영 빌드는 CSS 순서가 달라질 수 있어 .page.page 로 한 단계 높인다. 어두운 화면은 homepage-kit-dark.css 가 같은 토큰으로 덮는다.
  */
 .page.page :global(.hk-fold), .page.page :global(.hk-card), .page.page :global(.hk-preview) { border: 1px solid var(--ui-hair); background: var(--ui-card); box-shadow: none; }
 .page.page :global(.hk-fold[open]), .page.page :global(.hk-fold:hover) { border-color: var(--ui-hair); }
@@ -350,7 +350,7 @@
 .page.page :global(.hk-mock) { border: 1px solid var(--ui-hair); box-shadow: none; }
 .page.page :global(.hk-actions .hk-primary:not([data-done])), .page.page :global(.hk-mock-actions .hk-mock-edit) { border-color: transparent; border-radius: var(--ui-r); background: var(--left-fill); box-shadow: none; color: var(--ui-on-fill); font-weight: 700; }
 .page.page :global(.hk-actions .hk-primary:not([data-done]):hover:not(:disabled)), .page.page :global(.hk-mock-actions .hk-mock-edit:hover:not(:disabled)) { background: var(--left-fill-hover); }
-.page.page :global(.hk-step-no), .page.page :global(.hk-leads li:not([data-handled]) i) { background: var(--left-fill); color: var(--left-on-fill); }
+.page.page :global(.hk-step-no), .page.page :global(.hk-leads li:not([data-handled]) i) { background: var(--left-fill); color: var(--ui-on-fill); }
 .page.page :global(.hk-view-switch button.on), .page.page :global(.hk-contact-methods label.on) { border-color: transparent; background: var(--left-tint); box-shadow: inset 0 0 0 1px var(--ui-accent); color: var(--left-accent); }
 .page.page :global(.hk-themes button.on) { border-color: var(--ui-accent); box-shadow: inset 0 0 0 1px var(--ui-accent); color: var(--left-accent); }
 .page.page :global(.hk-switch-note), .page.page :global(.hk-inquiries-link) { border-color: transparent; background: var(--left-tint); }

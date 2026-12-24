@@ -1,6 +1,6 @@
 /*
  * 사업 구경(목록 ShowcaseSection.tsx · 상세 showcase/[id]) — 사진이 먼저, 글은 크기로만(2026-12-25 나노바나나 3 시안 · lib/look/editorial.json).
- *   첫 사업   사진 4:3 · 모서리 10 · 이름 22 굵게 · 한 줄 16 · 돈 14 · [가져와서 고치기] 가는 테 네모
+ *   첫 사업   사진 4:3 · 이름 22 굵게 · 한 줄 16 · 돈 14 · [가져와서 고치기] 가는 테 네모
  *   나머지    사진 72 · 이름 17 굵게 · 한 줄 14 · 돈 14 · 흐린 줄 13. 줄 사이 가는 줄
  *   상세      화면 폭 사진 → 이름 26 → 층마다 가는 줄 하나. 상자 없음. 남는 돈만 초록
  *   단추      채운 검정 하나(아래 고정) · 나머지는 글자 단추나 가는 테 네모
@@ -28,7 +28,7 @@
 .list { display: grid; min-width: 0; margin: 12px 0 0; padding: 0; list-style: none; }
 .list > li { min-width: 0; border-bottom: 1px solid var(--ui-hair); }
 .card { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 14px; min-width: 0; padding: 14px 0; color: var(--ui-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.photo { display: block; width: 72px; height: 72px; border-radius: 8px; background: var(--ui-chip); object-fit: cover; }
+.photo { display: block; width: 72px; height: 72px; border-radius: var(--ui-r); background: var(--ui-chip); object-fit: cover; }
 .cardBody { display: grid; align-content: start; gap: 3px; min-width: 0; }
 .name { min-width: 0; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }
 .line { color: var(--ui-ink); font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -37,7 +37,7 @@
 .meta { margin: 0; color: var(--ui-sub); font-size: 13px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
 .leadItem { padding-bottom: 20px; }
 .lead { display: grid; gap: 14px; min-width: 0; color: var(--ui-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.leadPhoto { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 10px; background: var(--ui-chip); object-fit: cover; }
+.leadPhoto { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: var(--ui-r); background: var(--ui-chip); object-fit: cover; }
 .lead .cardBody { gap: 4px; }
 .lead .name { font-size: 22px; line-height: 1.3; letter-spacing: -.02em; }
 .lead .line { font-size: 16px; line-height: 1.45; }
@@ -51,7 +51,7 @@
 .mine { display: grid; min-width: 0; }
 .mineHead { margin: 24px 0 0; color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 1.35; }
 .mineSum { display: grid; gap: 2px; margin: 8px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 1.4; }
-.mineSum b { color: var(--ui-ink); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mineSum b { color: var(--ui-ink); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .mine .empty { padding: 14px 0 20px; }
 
 /* 모은 돈 — 가는 막대 */
@@ -144,7 +144,7 @@
 .text[data-showcase-caution] b { font-weight: 700; }
 
 /* 채운 단추(explore .sheetStart)를 button 으로 쓸 때 */
-.press { border: 0; padding: 0 16px; font-family: inherit; cursor: pointer; }
+.press { min-height: 44px; border: 0; padding: 0 16px; font-family: inherit; cursor: pointer; }
 .press:disabled { background: var(--ui-chip); color: var(--ui-sub); cursor: default; }
 /* 아래 고정 — 검정 단추 하나 + 글자 단추 */
 .dock { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 18px; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-hair); background: var(--ui-card); }
@@ -161,7 +161,7 @@
 .confirmSoft { min-height: 48px; padding: 0 12px; border-color: var(--ui-hair); font-size: 16px; }
 .sheetRows { margin-top: 12px; }
 
-.card:focus-visible, .lead:focus-visible, .take:focus-visible, .plain:focus-visible, .tabs button:focus-visible, .sortText:focus-visible, .textButton:focus-visible, .owner:focus-visible, .reward:focus-visible, .rowLink:focus-visible, .field:focus-visible, .press:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 4px; }
+.card:focus-visible, .lead:focus-visible, .take:focus-visible, .plain:focus-visible, .tabs button:focus-visible, .sortText:focus-visible, .textButton:focus-visible, .owner:focus-visible, .reward:focus-visible, .rowLink:focus-visible, .field:focus-visible, .press:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: var(--ui-r-tag); }
 
 /* 작업 화면 테마가 div 에 얇은 스크롤 막대를 켠다 — 옆으로 미는 줄은 막대를 그리지 않는다(이름을 붙여 그 규칙을 이긴다) */
 .section .tabs, .section .picks { scrollbar-width: none; }

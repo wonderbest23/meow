@@ -22,7 +22,7 @@ async function main() {
   await rule("1) .lines 아래 여백 = 정본 표 toComposer", () => {
     assert.ok(Number.isFinite(gap) && gap > 0, `정본 표 값 ${gap}`);
     const lines = /^\.lines \{([^}]*)\}/m.exec(read("app/plan/talk/talk.module.css"))?.[1] ?? "";
-    const padding = /padding:\s*([^;]+);/.exec(lines)?.[1]?.trim().split(/\s+/) ?? [];
+    const padding = /padding:\s*([^;]+);/.exec(lines)?.[1]?.trim().split(/\s+(?![^(]*\))/) ?? [];
     assert.equal(padding[2], `${gap}px`, `.lines 아래 여백 ${padding.join(" ")}`);
   });
 

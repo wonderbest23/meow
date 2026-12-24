@@ -1,5 +1,5 @@
 {
-  "_": "내 계정(/plan/me) · 계정 설정(/plan/settings)의 2차 시안 모양 값. 사장님이 2026-12-16 에 정한 우리 값(2차 시안)이다 — 참고 앱을 잰 값이 아니다. 흰 바탕 · 강조색은 파랑(--ui-blue) 하나 · 옅은 파란 기운 면 · 가는 선 · 짙은 파란 선 아이콘. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-account.test.ts 가 본다. 줄 안쪽 치수(줄 높이 · 글 안쪽 · 글자 크기)는 예전 실측 값(lib/measured/registry.json account/*) 그대로다.",
+  "_": "내 계정(/plan/me) · 계정 설정(/plan/settings)의 2차 시안 모양 값. 사장님이 2026-12-16 에 정한 우리 값(2차 시안)이다 — 참고 앱을 잰 값이 아니다. 흰 바탕 · 강조색은 짙은 초록(--ui-accent) 하나 · 옅은 회색 기운 면 · 가는 선 · 강조색 선 아이콘. 색은 2026-12-25 새 모양(lib/look/editorial.json)을 따른다. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-account.test.ts 가 본다. 줄 안쪽 치수(줄 높이 · 글 안쪽 · 글자 크기)는 예전 실측 값(lib/measured/registry.json account/*) 그대로다.",
   "tint": "var(--ui-tint)",
   "accent": "var(--v2-accent)",
   "accentOnWhite": "var(--ui-accent)",
@@ -9,7 +9,7 @@
   "me": {
     "tone": "white",
     "face": "72px",
-    "bandRadius": "14px",
+    "bandRadius": "var(--ui-r)",
     "columns": "repeat(auto-fit, minmax(min(100%, 10rem), 1fr))",
     "columnMinRem": 10,
     "actionPad": ".5rem",
@@ -19,11 +19,11 @@
   "settings": {
     "tiles": ["me", "payments", "alerts", "security"],
     "face": "48px",
-    "cardRadius": "16px",
+    "cardRadius": "var(--ui-r)",
     "columns": "repeat(auto-fit, minmax(min(100%, 8rem), 1fr))",
     "tileGap": "12px",
     "tileMinHeight": "5.5rem",
-    "tileRadius": "14px",
+    "tileRadius": "var(--ui-r)",
     "tileIcon": "24px",
     "rowMinHeight": "3.25rem",
     "rowSide": "4px",

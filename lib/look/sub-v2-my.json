@@ -1,17 +1,19 @@
 {
-  "_": "내 설정 하위 화면 2차 시안 값 — 계정 보호(/plan/my/protection) · 알림(/plan/my/alerts). 사장님 2026-12-16(2차 시안)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 연한 파란 기운 · 가는 선 · 파란 선 아이콘. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-my.test.ts 가 본다. 하위 화면 틀(← 단추 · 제목 · 좌우 16 · 단추 아래 21)은 그대로다.",
+  "_": "내 설정 하위 화면 2차 시안 값 — 계정 보호(/plan/my/protection) · 알림(/plan/my/alerts). 사장님 2026-12-16(2차 시안)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 짙은 초록(--ui-accent) 하나 · 옅은 회색 기운 · 가는 선 · 강조색 선 아이콘. 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json)을 따른다. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-my.test.ts 가 본다. 하위 화면 틀(← 단추 · 제목 · 좌우 16 · 단추 아래 21)은 그대로다.",
   "tint": "var(--ui-tint)",
   "accent": "var(--sub-accent)",
   "accentValue": "var(--ui-accent)",
   "accentDark": "var(--ui-accent)",
   "fill": "var(--sub-fill)",
+  "fillValue": "var(--ui-fill)",
+  "onFill": "var(--ui-on-fill)",
   "hair": "1px solid var(--ui-hair)",
   "tap": 44,
   "protection": {
     "tone": "white",
     "gap": "10px",
     "status": {
-      "radius": "20px",
+      "radius": "var(--ui-r)",
       "border": "1px solid var(--ui-hair)",
       "background": "var(--ui-card)",
       "badge": "64px",
@@ -22,20 +24,20 @@
     },
     "row": {
       "minHeight": "64px",
-      "radius": "16px",
+      "radius": "var(--ui-r)",
       "border": "1px solid var(--ui-hair)",
       "icon": "22px"
     },
     "turnOn": {
       "height": "32px",
-      "radius": "999px",
+      "radius": "var(--ui-r)",
       "weight": "700"
     }
   },
   "alerts": {
     "hero": {
       "minHeight": "88px",
-      "radius": "20px",
+      "radius": "var(--ui-r)",
       "border": "1px solid var(--ui-hair)",
       "badge": "44px",
       "title": "18px",
@@ -54,25 +56,25 @@
       "padding": "10px 2px"
     },
     "notice": {
-      "radius": "16px",
+      "radius": "var(--ui-r)",
       "bottom": "16px"
     }
   },
   "seen": {
-    "_": "브라우저 화면 규칙(scripts/ui-rules.mjs)이 재는 계산된 값 — 색은 rgb 세 수",
+    "_": "브라우저 화면 규칙(scripts/ui-rules.mjs)이 재는 계산된 값 — 색은 rgb 세 수(밝은 화면 --ui-accent · --ui-tint)",
     "accent": [
-      48,
-      103,
-      163
+      20,
+      83,
+      45
     ],
     "tint": [
-      238,
-      246,
-      254
+      245,
+      245,
+      243
     ],
     "alerts": {
       "hero": 88,
-      "heroRadius": "20px",
+      "heroRadius": "var(--ui-r)",
       "heroTitle": "18px",
       "heroTitleWeight": "700",
       "row": 64,

@@ -49,7 +49,7 @@
 
 .success { display:flex; align-items:flex-start; gap:10px; margin:16px 0 0; color:var(--app-success); font-size:.9375rem; line-height:1.7; }
 .success svg { flex-shrink:0; margin-top:3px; }
-.error { margin-top:20px; padding:16px; border:1px solid color-mix(in srgb, var(--app-danger) 20%, var(--app-danger-bg)); border-radius:16px; background:var(--app-danger-bg); color:var(--app-danger); font-size:.875rem; line-height:1.7; }
+.error { margin-top:20px; padding:16px; border:1px solid color-mix(in srgb, var(--app-danger) 20%, var(--app-danger-bg)); border-radius:var(--ui-r); background:var(--app-danger-bg); color:var(--app-danger); font-size:.875rem; line-height:1.7; }
 .error p { margin:0; text-wrap:balance; }
 .error button { margin-top:12px; }
 

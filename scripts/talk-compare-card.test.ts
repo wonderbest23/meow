@@ -64,7 +64,7 @@ await check("1) 카드 모양 — 참고 앱 실측 값(캡처 16-3)", () => {
   const items = rule(css, ".items");
   has(items, "gap", /^10px$/, "상품 줄 사이 10(사진 64 + 10 = 줄 간격 74)");
   const photo = rule(css, ".photo");
-  has(photo, "width", /^64px$/, "사진 64"); has(photo, "height", /^64px$/, "사진 64"); has(photo, "border-radius", /^12px$/, "사진 모서리 12");
+  has(photo, "width", /^64px$/, "사진 64"); has(photo, "height", /^64px$/, "사진 64"); has(photo, "border-radius", /^var\(--ui-r\)$/, "사진 모서리 = 새 모양");
   has(rule(css, ".item"), "gap", /^12px$/, "사진 → 글 12");
   const name = rule(css, ".name");
   has(name, "font-size", /^15px$/, "상품 이름 15"); has(name, "font-weight", /^600$/, "상품 이름 굵게(600)");

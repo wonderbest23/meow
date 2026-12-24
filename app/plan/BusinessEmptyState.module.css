@@ -9,7 +9,7 @@
 :where(.root) { width:100%; min-width:0; margin:0; }
 .root[data-empty-state][data-empty-state] { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:48px 24px; text-align:center; color:var(--app-muted); letter-spacing:0; }
 /* 아이콘은 둥근 네모 바탕 안에(60px · 아이콘 28px) — 작업실 빈 화면 모양으로 앱 전체를 맞춘다(2026-11-27 사장님: 화면마다 아이콘 모양·크기가 달랐다) */
-.icon[data-empty-part][data-empty-part] { flex:none; display:grid; place-items:center; box-sizing:border-box; width:60px; height:60px; margin:0 0 8px; border-radius:16px; background:var(--app-soft); color:var(--app-primary); }
+.icon[data-empty-part][data-empty-part] { flex:none; display:grid; place-items:center; box-sizing:border-box; width:60px; height:60px; margin:0 0 8px; border-radius:var(--ui-r); background:var(--app-soft); color:var(--app-primary); }
 .icon[data-empty-part][data-empty-part] > svg { width:28px; height:28px; }
 .title[data-empty-part][data-empty-part] { max-width:28em; margin:0; color:var(--app-text); font-size:var(--app-state-title); font-weight:700; line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; text-wrap:balance; }
 .description[data-empty-part][data-empty-part] { max-width:28em; margin:0; color:var(--app-muted); font-size:.9375rem; font-weight:400; line-height:1.6; word-break:keep-all; overflow-wrap:anywhere; white-space:pre-line; text-wrap:pretty; }
@@ -19,7 +19,7 @@
 
 /* 카드 안 작은 빈 칸(size="compact") — 줄 목록과 같은 글 크기 · 회색, 아이콘 40 · 여백 24 16. 화면 전체 빈 화면과 같은 짜임(아이콘 · 제목 · 단추)에 크기만 줄인다 */
 .root[data-empty-state][data-empty-state][data-size=compact] { gap:6px; padding:24px 16px; }
-.root[data-size=compact] .icon[data-empty-part][data-empty-part] { width:40px; height:40px; margin:0 0 4px; border-radius:12px; }
+.root[data-size=compact] .icon[data-empty-part][data-empty-part] { width:40px; height:40px; margin:0 0 4px; border-radius:var(--ui-r); }
 .root[data-size=compact] .icon[data-empty-part][data-empty-part] > svg { width:20px; height:20px; }
 .root[data-size=compact] .title[data-empty-part][data-empty-part] { color:var(--app-muted); font-size:.9375rem; font-weight:500; }
 .root[data-size=compact] .actions[data-empty-part][data-empty-part] { margin-top:8px; }

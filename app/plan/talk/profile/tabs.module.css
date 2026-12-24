@@ -22,7 +22,7 @@
 .doneArt { display: block; width: 101px; height: 59px; }
 .doneTitle { margin: 11.5px 0 0; color: #4d4d4d; font-size: 17px; font-weight: 600; line-height: 22px; }
 .doneText { margin: 5.5px 0 0; color: #999999; font-size: 14px; line-height: 16.6px; white-space: pre-line; word-break: keep-all; }
-.doneButton { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 158px; height: 45px; margin-top: 17px; padding: 0 22px; border-radius: 22.5px; background: #000000; color: #ffffff; font-size: 17px; font-weight: 600; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.doneButton { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 158px; height: 45px; margin-top: 17px; padding: 0 22px; border-radius: var(--ui-r); background: #000000; color: #ffffff; font-size: 17px; font-weight: 600; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 
 /*
  * 2차 시안(2026-12-16) — 한 일 칸이 비었을 때. 우리가 정한 값(lib/look/sub-v2-help.json · 규칙 시험 scripts/rule-sub-v2-help.test.ts) — 참고 앱을 잰 값이 아니다.
@@ -36,8 +36,8 @@
 .askHead { margin: 24px 0 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 22px; }
 .askList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
 .askList > li { min-width: 0; }
-.askCard { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-width: 0; min-height: 68px; padding: 12px 12px 12px 14px; border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-card); color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.askIcon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--ui-tint); color: var(--help-accent); }
+.askCard { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-width: 0; min-height: 68px; padding: 12px 12px 12px 14px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.askIcon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--ui-r); background: var(--ui-tint); color: var(--help-accent); }
 .askBody { flex: 1; min-width: 0; }
 .askName { display: block; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 21px; word-break: keep-all; }
 .askLine { display: block; margin-top: 2px; color: var(--ui-sub); font-size: 14px; line-height: 19px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -50,7 +50,7 @@
 .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 9px 0 0; padding: 0; list-style: none; }
 .recCards { gap: 12px; }
 .item { position: relative; min-width: 0; }
-.card { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 76px; padding: 14px 84px 16px 16px; border-radius: 20px; background: #fafafa; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.card { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 76px; padding: 14px 84px 16px 16px; border-radius: var(--ui-r); background: #fafafa; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .name { overflow: hidden; color: #000000; font-size: 17px; font-weight: 700; line-height: 23px; text-overflow: ellipsis; white-space: nowrap; }
 .line { margin-top: 3px; overflow: hidden; color: #7d7d7d; font-size: 15px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .switch { position: absolute; top: 16px; right: 16px; box-sizing: border-box; width: 52px; height: 32px; padding: 4px; border: 0; border-radius: 16px; background: #dcdcdc; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -86,7 +86,7 @@
 .editorHead [data-memory-editor-save] { border-color: #0a0a0a; background: #0a0a0a; color: #ffffff; }
 .editorHead button:disabled { cursor: default; opacity: .5; }
 .editorHead .editorDelete { width: 48px; padding: 0; border-radius: 50%; color: #4c4c4c; }
-.editorTitle { box-sizing: border-box; width: calc(100% - 16px); min-height: 48px; margin: 15.2px 8px 0; padding: 0 16px; border: 0; border-radius: 14px; background: #fafafa; color: #000000; font-size: 17px; font-weight: 700; line-height: 22px; outline: none; }
+.editorTitle { box-sizing: border-box; width: calc(100% - 16px); min-height: 48px; margin: 15.2px 8px 0; padding: 0 16px; border: 0; border-radius: var(--ui-r); background: #fafafa; color: #000000; font-size: 17px; font-weight: 700; line-height: 22px; outline: none; }
 .editorDate { margin: 3.4px 0 0; color: #7f7f7f; font-size: 15px; line-height: 18.3px; }
 .editorBody { flex: 1; box-sizing: border-box; width: 100%; margin-top: 32px; padding: 0 8px; border: 0; color: #000000; font: inherit; font-size: 17px; line-height: 19.4px; resize: none; outline: none; }
 .editorTitle:focus-visible, .editorBody:focus-visible { box-shadow: inset 0 -2px 0 var(--app-focus-ring, #2563eb); }
@@ -96,23 +96,23 @@
 .head { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; }
 .title { margin: 0; padding-inline: 56px; overflow: hidden; color: #000000; font-size: 19px; font-weight: 700; line-height: 25px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .more { position: absolute; top: 0; right: 0; display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #4c4c4c; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.box { box-sizing: border-box; margin: 20px 8px 0; padding: 14px 16px 16px; border: 1px solid #e5e5e5; border-radius: 20px; background: #ffffff; }
+.box { box-sizing: border-box; margin: 20px 8px 0; padding: 14px 16px 16px; border: 1px solid #e5e5e5; border-radius: var(--ui-r); background: #ffffff; }
 .boxLabel { margin: 0; color: #000000; font-size: 19px; font-weight: 700; line-height: 24px; }
 .boxValue { margin: 3px 0 0; color: #7f7f7f; font-size: 17px; line-height: 20.2px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
 .boxValue + .boxLabel { margin-top: 21.4px; }
 .veil { position: fixed; inset: 0; z-index: 20; border: 0; padding: 0; background: transparent; }
-.menu { position: absolute; top: 34px; right: 11px; z-index: 21; box-sizing: border-box; width: 170px; padding: 7px 0; border-radius: 20px; background: #ffffff; box-shadow: 0 4px 16px rgb(0 0 0 / .14); }
+.menu { position: absolute; top: 34px; right: 11px; z-index: 21; box-sizing: border-box; width: 170px; padding: 7px 0; border-radius: var(--ui-r); background: #ffffff; box-shadow: 0 4px 16px rgb(0 0 0 / .14); }
 .menu button { display: flex; align-items: center; width: 100%; height: 36px; padding: 0 0 0 10.7px; border: 0; background: transparent; color: #4c4c4c; font-size: 16px; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .menu button:disabled { cursor: default; opacity: .5; }
 .menu .danger { color: #f96e6e; }
 
 /* 지우기 확인 창(실측 073) — 모달 <dialog>(화면 가운데). 안쪽 덮개가 여백까지 덮어 바깥(막)을 누를 때만 닫힌다 */
-.confirm { box-sizing: border-box; width: min(302px, calc(100% - 32px)); max-width: none; padding: 19.4px 19.4px 16.4px; border: 1px solid #e5e5e5; border-radius: 20px; background: #ffffff; color: #000000; }
+.confirm { box-sizing: border-box; width: min(302px, calc(100% - 32px)); max-width: none; padding: 19.4px 19.4px 16.4px; border: 1px solid #e5e5e5; border-radius: var(--ui-r); background: #ffffff; color: #000000; }
 .confirm::backdrop { background: rgb(0 0 0 / 0.2); }
 .confirmBody { margin: -19.4px -19.4px -16.4px; padding: 19.4px 19.4px 16.4px; }
 .confirmText { margin: 0; color: #000000; font-size: 16px; line-height: 20.6px; word-break: keep-all; overflow-wrap: anywhere; }
 .confirmButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 9.9px; margin-top: 13px; }
-.confirmButtons button { box-sizing: border-box; height: 48px; padding: 0 8px; border: 0; border-radius: 24px; font-size: 16px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.confirmButtons button { box-sizing: border-box; height: 48px; padding: 0 8px; border: 0; border-radius: var(--ui-r); font-size: 16px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .confirmButtons [data-profile-confirm-button="cancel"] { border: 1px solid #e0e0e0; background: #ffffff; color: #000000; }
 .confirmButtons [data-profile-confirm-button="delete"] { background: #000000; color: #ffffff; }
 .confirmButtons button:disabled { cursor: default; opacity: .5; }
@@ -122,7 +122,7 @@
 .record { margin: 0 8px; padding-top: 24px; }
 .recordLabel { margin: 0; color: #000000; font-size: 17px; font-weight: 700; line-height: 22px; }
 .recordList { display: grid; gap: 8px; margin: 12.2px 0 0; padding: 0; list-style: none; }
-.recordRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 51.4px; padding: 0 20.2px; border: 1px solid #e2e2e2; border-radius: 20px; background: #fbfbfb; color: #000000; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.recordRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 51.4px; padding: 0 20.2px; border: 1px solid #e2e2e2; border-radius: var(--ui-r); background: #fbfbfb; color: #000000; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .recordDate { overflow: hidden; color: #000000; font-size: 16px; line-height: 19.4px; text-overflow: ellipsis; white-space: nowrap; }
 .recordAgo { flex: none; color: #7e7e7e; font-size: 13px; line-height: 14.5px; }
 .recordRow:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline-offset: 2px; }
@@ -137,7 +137,7 @@
 .calendarWeek { display: grid; grid-template-columns: repeat(7, minmax(0, 56.9px)); justify-content: center; margin: 12px 0 0; padding: 0 0 2.7px; border-bottom: 1px solid #e0e0e0; color: #c4c4c6; font-size: 14px; line-height: 15.6px; text-align: center; }
 .calendarMonth[class] { margin: 22px 16px 0; }
 .calendarGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 56.9px)); grid-auto-rows: 51px; justify-content: center; margin-top: 6px; }
-.calendarDay { display: flex; flex-direction: column; align-items: center; justify-self: center; box-sizing: border-box; width: 48px; min-height: 48px; padding: 6px 0 0; border: 0; border-radius: 12px; background: transparent; color: #000000; font: inherit; font-size: 17px; line-height: 24px; -webkit-tap-highlight-color: transparent; }
+.calendarDay { display: flex; flex-direction: column; align-items: center; justify-self: center; box-sizing: border-box; width: 48px; min-height: 48px; padding: 6px 0 0; border: 0; border-radius: var(--ui-r); background: transparent; color: #000000; font: inherit; font-size: 17px; line-height: 24px; -webkit-tap-highlight-color: transparent; }
 button.calendarDay { cursor: pointer; }
 .calendarDay > span { display: grid; place-items: center; }
 .calendarDay small { color: #7f7f7f; font-size: 12px; line-height: 14.5px; }

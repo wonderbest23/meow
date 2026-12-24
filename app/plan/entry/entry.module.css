@@ -5,7 +5,7 @@
 .page { display: grid; align-content: center; justify-items: center; gap: 16px; min-height: 100dvh; padding: 24px; box-sizing: border-box; background: var(--ui-card); color: var(--ui-ink); }
 .line { margin: 0; max-width: 320px; color: var(--ui-ink); font-size: 19px; font-weight: 700; line-height: 1.3; text-align: center; word-break: keep-all; }
 .form { display: grid; gap: 10px; width: 100%; max-width: 320px; }
-.input { width: 100%; min-width: 0; height: 48px; padding: 0 14px; box-sizing: border-box; border: 1px solid var(--ui-hair); border-radius: 12px; background: var(--ui-card); color: var(--ui-ink); font-size: 1rem; text-align: center; letter-spacing: .08em; }
+.input { width: 100%; min-width: 0; height: 48px; padding: 0 14px; box-sizing: border-box; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); color: var(--ui-ink); font-size: 1rem; text-align: center; letter-spacing: .08em; }
 .input::placeholder { color: var(--ui-faint); }
 .input:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .why { margin: 0; max-width: 320px; color: var(--ui-danger); font-size: .875rem; line-height: 1.6; text-align: center; word-break: keep-all; }
@@ -13,4 +13,4 @@
 /* 틀 밖 주 단추(2026-12-17 남은 화면 맞추기 · scripts/rule-rest-v2.test.ts R9) — 공통 단추의 그림자 · 번짐을 걷어 틀 안 화면(AppChrome [data-frame])과 같은 납작한 파랑으로 */
 .page :global([data-variant=primary][data-size]) { background: var(--ui-fill); border-color: transparent; border-radius: var(--ui-r); box-shadow: none; color: var(--ui-on-fill); font-weight: 700; }
 .page :global([data-variant=primary][data-size]):hover:not(:disabled) { background: var(--ui-fill-hover); }
-:global(html[data-app-theme="dark"]) .page :global([data-variant=primary][data-size]) { background: var(--ui-accent); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) .page :global([data-variant=primary][data-size]) { background: var(--ui-fill); color: var(--ui-on-fill); }

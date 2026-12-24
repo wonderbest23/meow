@@ -10,20 +10,20 @@
  *         말풍선 16(줄 21 · 안쪽 8 12 · 알약) — 상대 왼쪽 / 내 AI 오른쪽 · 얼굴 22(말풍선과 6, 아래 맞춤) · 말풍선 사이 8
  *         단추 63 · 좌우 20 · 굵은 글 17 · 예시 상자 아래 44
  * 색 · 단추 모양은 사람 탭의 새 모양(사장님 2026-12-17 남은 화면 맞추기 — 우리 값 lib/look/rest-v2.json person, 참고 앱 값이 아니다):
- *   흰 바탕 위 가는 선 카드(회색 바탕 위 흰 카드 아님) · 고른 단계 = 파란 기운 + 파란 테 + 파란 이름 + 파란 라디오 · [이 단계로 고르기] = 그림자 없는 납작한 파란 단추(모서리 12)
- *   · 예시 상자 = 가는 선 테두리 · 내 AI 말풍선 = 파란 기운. 색은 모두 토큰(--ui-*)이라 어두운 화면은 파랑 값 셋만 덮는다. 규칙 시험: scripts/rule-person-v2.test.ts
- *   단계 줄은 좌우로 8 넓혀(바깥 -8 · 안쪽 8 — 안의 것 자리는 그대로) 고른 줄의 파란 기운이 글에 붙지 않게 한다. '자세히' 는 누르는 자리 44.
+ *   흰 바탕 위 가는 선 카드(회색 바탕 위 흰 카드 아님) · 고른 단계 = 옅은 기운 + 강조색 테 + 강조색 이름 + 검정 라디오 · [이 단계로 고르기] = 그림자 없는 납작한 검정 단추(작은 모서리 --ui-r)
+ *   · 예시 상자 = 가는 선 테두리 · 내 AI 말풍선 = 옅은 기운. 색은 모두 토큰(--ui-*)이라 어두운 화면은 토큰이 알아서 바뀐다. 규칙 시험: scripts/rule-person-v2.test.ts
+ *   단계 줄은 좌우로 8 넓혀(바깥 -8 · 안쪽 8 — 안의 것 자리는 그대로) 고른 줄의 옅은 기운이 글에 붙지 않게 한다. '자세히' 는 누르는 자리 44.
  * 실측 없는 값: 말풍선 최대 너비(75%) · 시트 손잡이 위치(공용 시트 값 9 — 캡처 7).
  */
-.screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-card); }
-.card { margin: 0; padding: 18px 20px 15px; border: 1px solid var(--ui-hair); border-radius: 27px; background: var(--ui-card); }
+.screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
+.card { margin: 0; padding: 18px 20px 15px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); }
 .title { margin: 0; color: var(--ui-ink); font-size: 17px; font-weight: 400; line-height: 22px; }
 .desc { margin: 5px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 .rows { display: grid; margin-top: 11px; }
-.row { display: flex; align-items: center; min-height: 69px; margin: 0 -8px; padding: 0 8px; border-radius: 12px; color: var(--ui-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.row { display: flex; align-items: center; min-height: 69px; margin: 0 -8px; padding: 0 8px; border-radius: var(--ui-r); color: var(--ui-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .row[aria-checked=true] { background: var(--ui-tint); box-shadow: inset 0 0 0 1px var(--ui-accent); }
 .row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-.radio { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--ui-faint); border-radius: 50%; background: var(--ui-card); color: var(--rest-on-fill); }
+.radio { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--ui-faint); border-radius: 50%; background: var(--ui-card); color: var(--ui-on-fill); }
 .row[aria-checked=true] .radio { border-color: var(--rest-fill); background: var(--rest-fill); }
 .radio svg { width: 13px; height: 13px; }
 .body { display: flex; flex: 1; align-items: flex-start; gap: 10px; min-width: 0; margin-left: 18px; }
@@ -33,16 +33,16 @@
 .row[aria-checked=true] .name { color: var(--rest-accent); }
 .sub { margin-top: 5px; color: var(--ui-sub); font-size: 14px; line-height: 17px; word-break: keep-all; }
 .more { flex: none; min-width: 44px; min-height: 44px; margin: 0 0 0 8px; padding: 12px 0 12px 8px; border: 0; background: none; color: var(--ui-sub); font-family: inherit; font-size: 13px; line-height: 16px; text-align: right; cursor: pointer; }
-.more:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 12px; }
+.more:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: var(--ui-r); }
 .sheetHead { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin: 16px 4px 0; }
 .step { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--ui-ink); cursor: pointer; }
-.step:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 12px; }
+.step:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: var(--ui-r); }
 .step:disabled { color: var(--ui-faint); cursor: default; }
 .step svg { width: 20px; height: 20px; }
 .sheetTitle { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; margin: 0; color: var(--ui-ink); font-size: 19px; font-weight: 700; line-height: 24px; white-space: nowrap; }
 .sheetDesc { margin: 22px 0 0; padding: 0 11px; color: var(--ui-icon); font-size: 16px; line-height: 23px; word-break: keep-all; overflow-wrap: anywhere; }
 .exampleLabel { margin: 46px 0 0; padding: 0 25px; color: var(--ui-sub); font-size: 14px; line-height: 18px; }
-.examples { display: grid; gap: 8px; box-sizing: border-box; margin: 0 4px; margin-top: 10px; padding: 14px; border: 1px solid var(--ui-hair); border-radius: 24px; background: var(--ui-card); }
+.examples { display: grid; gap: 8px; box-sizing: border-box; margin: 0 4px; margin-top: 10px; padding: 14px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); }
 .say { display: flex; align-items: flex-end; gap: 6px; }
 .say[data-side=mine] { justify-content: flex-end; }
 .bubble { max-width: 75%; margin: 0; padding: 8px 12px; border-radius: 18.5px; color: var(--ui-ink); font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -53,5 +53,5 @@
 .pick { display: block; box-sizing: border-box; width: calc(100% - 8px); height: 63px; margin: 44px 4px 0; padding: 0 16px; border: 0; border-radius: var(--ui-r); background: var(--rest-fill); color: var(--ui-on-fill); font-family: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
 .pick:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 
-/* 어두운 화면 — 색은 모두 토큰이라 파랑 값 셋만 덮는다(파란 채움 위 글은 짙게 — 대비) */
-:global(html[data-app-theme="dark"]) .screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-ink); }
+/* 어두운 화면 — 색은 모두 토큰이다. 강조 · 채움 · 채움 위 글 셋은 같은 토큰을 그대로 다시 적는다(채움이 밝아지고 그 위 글은 짙어진다 — 대비) */
+:global(html[data-app-theme="dark"]) .screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }

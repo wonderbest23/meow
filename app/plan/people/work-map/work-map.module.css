@@ -9,8 +9,8 @@
  * 색은 실측 색 토큰(--ui-*)만. 휴대폰 375px 에서 옆으로 넘치지 않게(min-width: 0 · 줄바꿈).
  */
 /* 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로(사장님 2026-12-17 남은 화면 맞추기 · lib/look/rest-v2.json · scripts/rule-rest-v2.test.ts) */
-.screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-card); }
-:global(html[data-app-theme="dark"]) .screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-ink); }
+.screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
+:global(html[data-app-theme="dark"]) .screen { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
 .screen { display: grid; align-content: start; gap: 12px; min-width: 0; }
 .screen > * { min-width: 0; }
 .status { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; text-align: center; word-break: keep-all; }

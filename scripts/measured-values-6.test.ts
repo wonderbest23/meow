@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
  *   Y-16 · Y-18 · Y-17  서버 브라우저 카드 타일 모서리 16 = radiusTile · 줄 사이 10 = gapList · 타일 → 글 11(캡처 12-14-a)
  *   Y-21 · Y-22 · Y-61  흐림 .5 = textSecondary(#000 50%)
  *   Y-07 · Y-23 · Y-25 · Y-27  번호 칸 모서리 7 · 칸 → 글 11(캡처 12-14-a) · ✓ 20(캡처 12-1-e)
- *   Y-52         보관함 날짜 라벨 14 #ACACAC 500(캡처 12-1-d + typeDateLabel)
+ *   Y-52         보관함 날짜 라벨 14 · 500(캡처 12-1-d + typeDateLabel) · 회색은 새 모양 --ui-sub(흰 바탕에서 읽힌다)
  */
 const failures: string[] = [];
 function rule(name: string, body: () => void) {
@@ -18,7 +18,10 @@ function rule(name: string, body: () => void) {
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+/** 2026-12-25 새 모양 — 색 · 단추 · 칩 모서리는 이 표(크기 · 글은 실측 그대로) */
+const E = JSON.parse(read("lib/look/editorial.json"));
 const T = JSON.parse(read("lib/talk/app-code-tokens.json"));
+const theme = read("components/workspace-theme.module.css");
 function decl(css: string, selector: string): Record<string, string> {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
   for (const [, sel, inner] of bare.matchAll(/([^{}]+?)\s*\{([^}]*)\}/g)) if (sel.trim() === selector)
@@ -57,7 +60,7 @@ rule("Y-03 · Y-04 · Y-06 끊김 띠 → 입력창 10 · 길게 누르기 그�
 
 rule("Y-16 · Y-17 · Y-18 · Y-21 · Y-61 서버 브라우저 카드 — 타일 r16 · 타일 → 글 11 · 줄 사이 10 · 흐림 .5", () => {
   const css = read("components/agent-browser-card.module.css");
-  assert.equal(decl(css, ".tile")["border-radius"], `${T.radius.radiusTile}px`);
+  assert.equal(decl(css, ".tile")["border-radius"], E.card.radius, "타일 모서리 = 새 모양");
   assert.equal(decl(css, ".card").gap, `${T.spacing.gapList}px`);
   assert.equal(decl(css, ".head").gap, "11px");
   assert.equal(decl(css, ".card[data-expired] .thumb").opacity, ".5");
@@ -73,9 +76,9 @@ rule("Y-07 · Y-22 · Y-23 · Y-25 · Y-27 선택지 카드 — 번호 칸 r7 ·
   assert.match(tsx, /<Check className=\{styles\.check\} size=\{20\}/);
 });
 
-rule("Y-52 보관함 날짜 라벨 14 #ACACAC 500", () => {
+rule("Y-52 보관함 날짜 라벨 14 · 500 · 회색 --ui-sub", () => {
   const day = decl(read("app/plan/files/files.module.css"), ".day");
-  assert.equal(day["font-size"], `${T.typography.typeDateLabel.size}px`); assert.equal(day["font-weight"], WEIGHT[T.typography.typeDateLabel.weight]); assert.equal(day.color, "#acacac");
+  assert.equal(day["font-size"], `${T.typography.typeDateLabel.size}px`); assert.equal(day["font-weight"], WEIGHT[T.typography.typeDateLabel.weight]); assert.equal(day.color, "var(--ui-sub)"); assert.ok(theme.includes(`--ui-sub: ${E.tokens["--ui-sub"]};`), "토큰 --ui-sub");
 });
 
 rule("Y-40 내 설정 카드 제목 굵기 = typeRowTitle(500)", () => {
@@ -83,11 +86,11 @@ rule("Y-40 내 설정 카드 제목 굵기 = typeRowTitle(500)", () => {
   assert.equal(decl(css, ".usageHead h2")["font-weight"], w); assert.equal(decl(css, ".accountText b")["font-weight"], w); assert.equal(decl(css, ".conn .connHead b")["font-weight"], w);
 });
 
-rule("Y-45 · Y-48 사람 탭 — 회색 = textSecondary · 묶음 고르기 = 둘러보기 칩(32 · 15 · 500)", () => {
+rule("Y-45 · Y-48 사람 탭 — 회색 = --ui-sub · 묶음 고르기 = 둘러보기 칩(32 · 15 · 500)", () => {
   const css = read("app/plan/people/people.module.css");
-  assert.equal(decl(css, ".count, .emptyText.emptyText, .sheetNote.sheetNote").color, "rgb(0 0 0 / .5)");
+  assert.equal(decl(css, ".count, .emptyText.emptyText, .sheetNote.sheetNote").color, "var(--ui-sub)");
   const pick = decl(css, ".picks.picks button");
-  assert.equal(pick.height, "32px"); assert.equal(pick["font-size"], "15px"); assert.equal(pick["font-weight"], "500"); assert.equal(pick["border-radius"], "999px");
+  assert.equal(pick.height, "32px"); assert.equal(pick["font-size"], "15px"); assert.equal(pick["font-weight"], "500"); assert.equal(pick["border-radius"], E.chip.radius);
 });
 
 if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }

@@ -7,12 +7,12 @@
  *   두 카드 사이 8 = 대입(참고 앱은 그 사이에 AI 말이 있다 — 우리 카드 위 띄움 8)
  */
 .doc { display: grid; justify-items: start; gap: 8px; width: calc(100% - 30px); }
-.task { box-sizing: border-box; display: block; width: 280px; max-width: 100%; height: 70px; padding-top: 14px; padding-right: 14px; padding-left: 14px; border-radius: 21px; background: #f4f4f4; color: #000000; }
+.task { box-sizing: border-box; display: block; width: 280px; max-width: 100%; height: 70px; padding-top: 14px; padding-right: 14px; padding-left: 14px; border-radius: var(--ui-r); background: #f4f4f4; color: #000000; }
 .taskTitle { display: block; overflow: hidden; font-size: 15px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .taskWhen { display: block; margin-top: 6px; color: #aaaaaa; font-size: 13px; line-height: 17px; }
-.file { box-sizing: border-box; display: block; width: 288px; max-width: 100%; padding: 4px 4px 0; border-radius: 21px; background: #f4f4f4; color: #000000; cursor: pointer; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+.file { box-sizing: border-box; display: block; width: 288px; max-width: 100%; padding: 4px 4px 0; border-radius: var(--ui-r); background: #f4f4f4; color: #000000; cursor: pointer; overflow: hidden; -webkit-tap-highlight-color: transparent; }
 .file:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
-.preview { --keep-light: "문서 미리보기는 종이(흰 바탕) 그림 그대로"; position: relative; display: block; height: 158px; border-radius: 17px; background: #ffffff; overflow: hidden; }
+.preview { --keep-light: "문서 미리보기는 종이(흰 바탕) 그림 그대로"; position: relative; display: block; height: 158px; border-radius: var(--ui-r); background: #ffffff; overflow: hidden; }
 /* 그 글을 반 크기로 — 보기 시트와 같은 몸(components/talk-doc-viewer.module.css .doc) */
 .mini { position: absolute; top: 0; left: 0; box-sizing: border-box; width: 200%; padding: 24px 28px; transform: scale(0.5); transform-origin: 0 0; pointer-events: none; }
 .band { position: relative; display: block; height: 66px; margin-left: -4px; margin-right: -4px; }

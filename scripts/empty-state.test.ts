@@ -28,7 +28,7 @@ const title = rule(css, ".title[data-empty-part][data-empty-part]");
 for (const part of ["font-size:var(--app-state-title)", "font-weight:700", "color:var(--app-text)", "margin:0"]) assert.ok(title.includes(part), `제목 규격에 '${part}' 가 없다`);
 const description = rule(css, ".description[data-empty-part][data-empty-part]");
 for (const part of ["font-size:.9375rem", "color:var(--app-muted)", "margin:0"]) assert.ok(description.includes(part), `설명 규격에 '${part}' 가 없다`);
-assert.match(rule(css, ".icon[data-empty-part][data-empty-part]"), /width:60px;[^}]*height:60px;[^}]*border-radius:16px;[^}]*background:var\(--app-soft\);[^}]*color:var\(--app-primary\)/, "아이콘은 둥근 네모 60px 바탕 안에(앱 전체 같은 모양)");
+assert.match(rule(css, ".icon[data-empty-part][data-empty-part]"), /width:60px;[^}]*height:60px;[^}]*border-radius:var\(--ui-r\);[^}]*background:var\(--app-soft\);[^}]*color:var\(--app-primary\)/, "아이콘은 네모 60px 바탕 안에(앱 전체 같은 모양)");
 assert.match(rule(css, ".actions[data-empty-part][data-empty-part]"), /justify-content:center;[^}]*gap:8px;[^}]*margin:16px 0 0;/, "동작 버튼 줄은 가운데 · 8px 간격 · 설명 아래 16px");
 /* 규격은 둘뿐: 화면 빈 화면(48px 24px)과 설정 카드 안 작은 칸(size="compact", 24px 16px · 손님 여정 3회차 점검 4위). 화면마다 다른 여백은 두지 않는다 */
 assert.equal([...css.matchAll(/padding\s*:/g)].length, 2, "여백은 두 규격(기본 · compact)뿐 — 화면마다 다른 여백을 두지 않는다");

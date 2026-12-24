@@ -35,7 +35,7 @@ export const HUB_CASES: readonly HubCase[] = [
   {
     id: "traceweave", kind: "award", field: "it", name: "트레이스위브", day: "2026-12-14",
     line: "긴 자료를 적은 메모리로 읽는 AI를 만들었어요", figure: { value: "대통령상", label: "올해의 K-스타트업" },
-    facts: ["4,550팀 가운데 1위를 했어요", "상금은 5억 원이에요"], todo: "gov-support",
+    facts: ["4,550팀 가운데 1위를 했어요", "상금은 5억 원이에요"], todo: "plan-write",
     source: { name: "중소벤처기업부 영문 보도자료", url: "https://www.mss.go.kr/site/eng/ex/bbs/View.do?cbIdx=244&bcIdx=1073265", date: "2026-12-14", checkedAt: "2026-12-25", recheckBy: "2027-12-31", use: "fact" },
   },
   {

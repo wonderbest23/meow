@@ -461,7 +461,7 @@ async function main() {
     has(".day b", `font-size: ${M.memory.labelSize}px`, `color: ${M.memory.labelColor}`);
     has(".day span", `font-size: ${M.memory.countSize}px`, `color: ${M.memory.countColor}`);
     has(".cards", `gap: ${M.memory.cardGap}px`, "minmax(0, 1fr)");
-    has(".card", `min-height: ${M.memory.cardOneLine}px`, `padding: 15px ${M.memory.cardPadLeft}px 17px`, `border-radius: ${M.memory.cardRadius}px`, `background: ${M.memory.card}`);
+    has(".card", `min-height: ${M.memory.cardOneLine}px`, `padding: 15px ${M.memory.cardPadLeft}px 17px`, `border-radius: ${JSON.parse(read("lib/look/editorial.json")).card.radius}`, `background: ${M.memory.card}`);
     has(".cardtitle", `font-size: ${M.memory.titleSize}px`, `line-height: ${M.memory.titleLine}px`, "-webkit-line-clamp: 2");
     has(".cardsummary", `font-size: ${M.memory.summarySize}px`, `color: ${M.memory.summaryColor}`, "white-space: nowrap", "text-overflow: ellipsis");
     assert.equal(15 + M.memory.titleLine * 2 + 7 + 18 + 17, M.memory.cardTwoLines, "두 줄 카드 = 위 15 + 제목 20.5 × 2 + 7 + 요약 18 + 아래 17 = 98(실측 97.9)");

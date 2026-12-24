@@ -12,7 +12,7 @@
 :global(html[data-app-theme="dark"]) .page { --frame-accent: var(--ui-accent); }
 .page :global([data-variant=primary][data-size]) { background: var(--frame-fill); border-color: transparent; border-radius: var(--ui-r); box-shadow: none; color: var(--ui-on-fill); font-weight: 700; }
 .page :global([data-variant=primary][data-size]):hover:not(:disabled) { background: var(--frame-fill-hover); }
-.page :global([data-settings-card]) { border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-card); box-shadow: none; }
+.page :global([data-settings-card]) { border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); box-shadow: none; }
 .page.page section h2 { color: var(--ui-ink); font-size: .8125rem; font-weight: 700; line-height: 1.4; }
 .page.page section h2 + p { color: var(--ui-sub); font-size: .8125rem; line-height: 1.4; }
 .page .notice > * { margin-top: 0; border: 1px solid var(--ui-hair); background: var(--frame-tint); box-shadow: none; color: var(--ui-ink); }

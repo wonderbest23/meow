@@ -9,8 +9,8 @@
  * 시험: scripts/rule-rest-v2.test.ts(색 · 단추) · scripts/people-ideas.test.ts(값 = 표) · scripts/ui-rules.d/people-ideas.mjs(375 · 412 화면)
  */
 /* 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로. 시트는 화면 밖에 그려져 시트 안(.first)도 값을 든다 */
-.wrap, .first { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-card); }
-:global(html[data-app-theme="dark"]) :is(.wrap, .first) { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-ink); }
+.wrap, .first { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
+:global(html[data-app-theme="dark"]) :is(.wrap, .first) { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
 .wrap { display: grid; gap: 12px; min-width: 0; }
 .head { display: flex; align-items: center; gap: 4px; min-height: 48px; margin: 0; padding: 0; color: var(--ui-ink); font-size: 18px; font-weight: 700; }
 .count { color: var(--ui-sub); font-weight: 400; }
@@ -48,7 +48,7 @@
 .blockTitle { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 18px; }
 .rows { display: grid; gap: 0; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 56px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--ui-hair); border-radius: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 16px; line-height: 20px; text-align: left; word-break: keep-all; }
-button.row { cursor: pointer; }
+button.row { min-height: 56px; cursor: pointer; }
 .rowLabel { min-width: 0; }
 .rowValue { flex: none; max-width: 55%; color: var(--ui-sub); font-size: 14px; line-height: 18px; text-align: right; }
 .step { justify-content: flex-start; }
@@ -66,7 +66,7 @@ a.action, .second { display: flex; align-items: center; justify-content: center;
 .sample { display: inline-block; margin-left: 6px; padding: 0; background: transparent; color: var(--ui-sub); font-size: 13px; line-height: 18px; vertical-align: top; }
 .sheetHead { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 8px; margin: 18px 0 16px; }
 .sheetTitle { grid-column: 2; margin: 0; color: var(--ui-ink); font-size: 19px; font-weight: 700; line-height: 26px; text-align: center; word-break: keep-all; }
-.close { grid-column: 3; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: var(--ui-chip); color: var(--ui-ink); cursor: pointer; }
+.close { grid-column: 3; display: grid; place-items: center; width: 44px; height: 44px; margin: -4px -8px -4px 0; padding: 0; border: 0; border-radius: 50%; background: var(--ui-chip); color: var(--ui-ink); cursor: pointer; }
 .close svg { width: 20px; height: 20px; }
 
 /* 어두운 화면 — 색은 모두 토큰이라 따로 덮을 것은 시트 바닥 단추 줄뿐(시트 판 색) */

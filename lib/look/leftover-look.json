@@ -1,5 +1,5 @@
 {
-  "_": "남은 화면 맞추기 2 값 — 홈페이지 편집 화면(/plan/homepage 의 편집 도구 · 틀) · 볼 수 없는 공개 홈페이지 안내(/launch/주소 · 사장님 도메인) · PC 에서 약관 문서 · 계좌이체 안내의 바깥 바탕. 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 가는 선 · 그림자 없는 납작한 파란 단추 · 단순 안내 띠는 파란 기운(lib/look/rest-v2.json · frame-v2.json · legal-look.json 과 같은 색 체계). 미리보기 안에 그려지는 손님 홈페이지 자체(사장님 사업의 색 · 사진 · 그 안의 단추)는 대상이 아니다. 화면 CSS 가 이 값인지는 scripts/rule-leftover-look.test.ts 가 본다.",
+  "_": "남은 화면 맞추기 2 값 — 홈페이지 편집 화면(/plan/homepage 의 편집 도구 · 틀) · 볼 수 없는 공개 홈페이지 안내(/launch/주소 · 사장님 도메인) · PC 에서 약관 문서 · 계좌이체 안내의 바깥 바탕. 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 짙은 초록(--ui-accent) 하나 · 가는 선 · 그림자 없는 납작한 검정 단추(작은 모서리) · 단순 안내 띠는 옅은 회색 기운(lib/look/rest-v2.json · frame-v2.json · legal-look.json 과 같은 색 체계). 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json)을 따른다. 미리보기 안에 그려지는 손님 홈페이지 자체(사장님 사업의 색 · 사진 · 그 안의 단추)는 대상이 아니다. 화면 CSS 가 이 값인지는 scripts/rule-leftover-look.test.ts 가 본다.",
   "white": "var(--ui-card)",
   "soft": "var(--ui-soft)",
   "tint": "var(--left-tint)",
@@ -9,18 +9,18 @@
   "accentDark": "var(--ui-accent)",
   "fill": "var(--left-fill)",
   "fillValue": "var(--ui-fill)",
-  "fillDark": "var(--ui-accent)",
+  "fillDark": "var(--ui-fill)",
   "fillHover": "var(--left-fill-hover)",
   "fillHoverValue": "var(--ui-fill-hover)",
   "fillHoverDark": "var(--ui-fill-hover)",
-  "onFill": "var(--left-on-fill)",
-  "onFillValue": "var(--ui-card)",
-  "onFillDark": "var(--ui-on-ink)",
+  "onFill": "var(--ui-on-fill)",
+  "onFillValue": "var(--ui-on-fill)",
+  "onFillDark": "var(--ui-on-fill)",
   "hair": "1px solid var(--ui-hair)",
   "hairColor": "var(--ui-hair)",
   "ring": "inset 0 0 0 1px var(--ui-accent)",
   "button": {
-    "radius": "12px",
+    "radius": "var(--ui-r)",
     "shadow": "none",
     "weight": "700"
   },
@@ -67,7 +67,7 @@
       ".page.page :global(.hk-inquiries-link)"
     ],
     "warn": {
-      "_": "주의 · 오류 띠(저장이 막힘 · AI 수정 횟수 모자람)는 파랑으로 바꾸지 않는다 — 의미 구분",
+      "_": "주의 · 오류 띠(저장이 막힘 · AI 수정 횟수 모자람)는 강조색으로 바꾸지 않는다 — 의미 구분",
       "selector": ".aiFillNotice[data-tone=\"warn\"]",
       "background": "var(--app-warning-bg)",
       "color": "var(--app-warning)"

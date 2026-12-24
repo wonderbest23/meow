@@ -26,7 +26,7 @@ import { renderToStaticMarkup } from "react-dom/server";
  *  13) 상태 표 한 곳(data/talk/card-text.json status) — 대화가 그릴 수 있는 모든 카드 종류(kinds 표의 가짜 카드 + 승인 · 사업계획서 만들기 카드)에 '상태' 이름 칸 · 상태 문장 · 되풀이 도움 문장이 없고,
  *      상태가 있는 카드는 제목 칸 안 작은 표(승인 · 전화 'OO 전' · 사업계획서 만들기 · 서류 '준비 n/m' · 끝난 일 '완료' · 끝난 브라우저 일). 빼는 것: 로그인 · 인증번호 · 결제 · 본인확인 카드의 안전 · 동의 문장
  *  14) 예약 카드 — 질문 한 문장 대신 제목 = 이름 · 작은 줄 = 언제(375 에서 두 줄이던 '‘매출 정리’ — 매주 월요일 오전 9시에 할까요?')
- *  15) 대화 밖 탭 — 모음함 · 사람 빈 상태는 제목 + 단추(설명 줄 없음) · 찾아보기 줄의 종류(문서 · 브라우저) · '준비 중'은 제목 옆 작은 표(따로 한 줄 없음)
+ *  15) 대화 밖 탭 — 모음함 · 사람 빈 상태는 제목 + 단추(설명 줄 없음) · 찾아보기 '준비 중'은 줄 끝 글자(따로 한 줄 없음)
  *  16) 사람 탭 묶음(친구 · 사람끼리 · 아이디어 · 업무 가르치기 · 일 지도)의 빈 상태 — 빈 줄은 짧은 사실 한 문장이고 단추(초대 · 연결 · 만들기)나 제목을 되풀이하는 도움 문장이 없다.
  *      빈 상태 제목(emptyTitle)이 있는 묶음은 설명 줄(emptyLine · empty.text)을 두지 않는다(빈 상태 = 제목 + 단추). 글 표를 모두 훑는다 — 새 묶음의 빈 줄도 같은 문
  */
@@ -331,13 +331,15 @@ async function main() {
     assert.match(read("app/plan/talk/TalkScheduleCard.tsx"), /question: scheduleKeptLine\(card\)/, "답한 카드 머리");
   });
 
-  await rule("15) 대화 밖 탭 — 빈 상태는 제목 + 단추(설명 줄 없음) · 찾아보기 종류 · '준비 중'은 제목 옆 작은 표", () => {
+  await rule("15) 대화 밖 탭 — 빈 상태는 제목 + 단추(설명 줄 없음) · 찾아보기 '준비 중'은 줄 끝 글자(배지 · 따로 한 줄 없음)", () => {
     const noComments = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     const files = noComments(read("app/plan/files/Files.tsx")), people = read("app/plan/people/People.tsx"), explore = read("app/plan/explore/Explore.tsx");
     assert.doesNotMatch(files, /data-files-empty-text|여기에\s*모여요/, "모음함 빈 상태 설명 줄");
     assert.doesNotMatch(people.replace(/\{\/\*[\s\S]*?\*\/\}/g, ""), /className=\{styles\.emptyText\}|이어받을 수 있어요/, "사람 빈 상태 설명 줄");
     assert.doesNotMatch(explore, /data-explore-tools|styles\.meta|<StatusBadge/, "찾아보기 줄: 종류 · 준비 중이 따로 한 줄");
-    assert.match(explore, /data-explore-title="" data-card-title=""><CardTitle title=\{task\.title\} tag=\{href \? task\.tools\.map/, "종류 · 준비 중 = 제목 칸 안 표");
+    // 2026-12-25 새 모양: 쓰는 도구(문서 · 브라우저)는 줄에서 빼고 시트에만. '준비 중'은 › 자리에 글자로 — 줄 수를 늘리지 않는다
+    assert.match(explore, /data-explore-title="">\{task\.title\}<\/strong>/, "제목은 제목만"); assert.match(explore, /<\/div>\s*\{href \? <ChevronRight[^\n]*data-explore-soon=""/, "준비 중 = 글 칸 밖, 줄 끝");
+    assert.match(read("app/plan/explore/ExploreSheet.tsx"), /EXPLORE_TOOLS\[tool\]\.label/, "쓰는 도구는 시트에서 읽는다");
     assert.ok(existsSync(new URL("./ui-rules.d/tab-text-plain.mjs", import.meta.url)), "화면 규칙(375 · 320) 파일");
   });
 

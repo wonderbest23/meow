@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { EXPLORE_STARTUP_HASH, EXPLORE_VIEWS, exploreCleanHash, exploreViewHash, exploreViewOf, exploreViews } from "../lib/explore/tasks";
+import { EXPLORE_ALL_VIEWS, EXPLORE_STARTUP_HASH, EXPLORE_VIEWS, exploreCleanHash, exploreViewHash, exploreViewOf } from "../lib/explore/tasks";
 import { BIZINFO_KEY_ENV, KSTARTUP_KEY_ENV, STARTUP_INFO_ENGINE_ENV, STARTUP_INFO_SWITCH, startupInfoAvailable, startupInfoMode } from "../lib/startup-info/config";
 import {
   STARTUP_SOURCE_LIST_URL, STARTUP_SUMMARY_MAX, STARTUP_GROUPS, STARTUP_SOON_DAYS, STARTUP_SOON_MAX, dDay, filterNotices, groupOf, kstToday, mergeNotices, noticeFacets, noticeGroups, parseBizinfo, parseDay, parseKStartup, parsePeriod, plainText, safeNoticeUrl, soonNotices,
@@ -9,6 +9,7 @@ import {
 } from "../lib/startup-info/domain";
 import { FAKE_STARTUP_NOTICES, fakeStartupNotices } from "../lib/startup-info/fake";
 import { BIZINFO_CATEGORIES, BIZINFO_MAX_PAGES, BIZINFO_URL, KSTARTUP_URL, STARTUP_INFO_TTL_MS, createStartupInfoService, startupInfoBody } from "../lib/startup-info/service";
+import { HUB_TABS, hubTabOf, hubTabs } from "../lib/startup-hub/text";
 import { FEATURE_SWITCHES } from "../ops/feature-switches";
 import { ko } from "../lib/i18n/messages/ko";
 import { showcaseInvestWord } from "../lib/reward-words";
@@ -19,13 +20,13 @@ import { showcaseInvestWord } from "../lib/reward-words";
  *   A 파서는 믿지 않고 읽는다 — 응답 모양 두 가지(배열 · {item}) · 이상한 날짜 · HTML · 빠진 칸 · 모르는 모양(null → 실패로 친다)
  *   B 원문 주소는 https + 공공 사이트 허용 목록일 때만 — 아니면 출처 사이트의 목록 주소
  *   C 합치기 — 제목 기준 중복 제거 · 마감 지난 것 빼기 · 마감 임박순(마감일 없는 것은 뒤) · D-day 는 한국 날짜
- *   D 스위치 — 꺼져 있으면 available false · 탭은 둘 그대로 · 주소 #startup 도 맡길 일. 열쇠는 둘 중 하나만 있어도 켜지고 있는 출처만 부른다
+ *   D 스위치 — 꺼져 있으면 available false · 창업 정보 안에서 지원사업 칸만 빠진다(성공 사례 · 투자 · 배우기는 늘 있다 — 2026-12-25). 열쇠는 둘 중 하나만 있어도 켜지고 있는 출처만 부른다
  *     합성 미리보기는 가짜 공고(바깥 호출 없음) · 가짜 엔진 값은 운영에서 무시
  *   E 열쇠 · 원 응답 · 오류 원문은 응답 · 기록에 없다
  *   F 캐시 — 6시간 안에는 다시 부르지 않고, 새로 받기에 실패하면 지난 성공본을 그대로 쓴다
  *   H 새 모양(2026-12-17) — 금액 줄은 그리지 않는다(틀린 금액을 낼 수 있어 뺐다) · 분야 큰 묶음(groupOf) · 임박 묶음(D-7 이내 · 최대 3건 · 목록과 중복 없음)
  *     화면 소스 고정: 필터는 한 줄(고르는 단추 셋) · 그림자 없음 · 고정 색 없음 · 이모지 없음
- *   G 화면 — 탭이 셋일 때 주소 규칙 · 꺼졌을 때는 예전과 같은 판정 · 외부 HTML 을 그대로 그리지 않음 · 자격을 단정하는 글 없음 · 색은 토큰만
+ *   G 화면 — 보기 셋의 주소 규칙 · 꺼지면 지원사업 칸만 없음 · 외부 HTML 을 그대로 그리지 않음 · 자격을 단정하는 글 없음 · 색은 토큰만
  */
 const ROOT = new URL("..", import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -195,10 +196,11 @@ const bRow = (over: Record<string, unknown> = {}) => ({
   assert.deepEqual(startupInfoMode({ ...prod, [STARTUP_INFO_ENGINE_ENV]: "fake" }, false), { kind: "off" }, "운영에서는 가짜 엔진 값을 듣지 않는다");
   assert.deepEqual(startupInfoMode({ ...prod, [STARTUP_INFO_ENGINE_ENV]: "fake", [STARTUP_INFO_SWITCH]: "1", [KSTARTUP_KEY_ENV]: KEY_A }, false), { kind: "live", keys: { kstartup: KEY_A } });
   assert.deepEqual(startupInfoMode({ NODE_ENV: "development", [STARTUP_INFO_ENGINE_ENV]: "fake" }, false), { kind: "fake" }, "개발에서는 가짜 엔진");
-  // 탭 목록 — 꺼져 있으면 둘 그대로
+  // 보기 셋은 늘 있다(2026-12-25) — 스위치가 닫는 것은 창업 정보 안의 지원사업 칸 하나
   assert.deepEqual(EXPLORE_VIEWS.map((view) => view.id), ["tasks", "showcase"], "기본 탭 표는 둘 그대로");
-  assert.equal(exploreViews(false), EXPLORE_VIEWS, "꺼져 있으면 예전 표 그 자체");
-  assert.deepEqual(exploreViews(true).map((view) => [view.id, view.label]), [["tasks", "맡길 일"], ["showcase", "사업 구경"], ["startup", "창업 정보"]]);
+  assert.deepEqual(hubTabs(true).map((tab) => tab.id), ["support", "cases", "invest", "learn"]);
+  assert.deepEqual(hubTabs(false).map((tab) => tab.id), ["cases", "invest", "learn"], "꺼져 있으면 지원사업 칸이 없다");
+  assert.deepEqual(EXPLORE_ALL_VIEWS.map((view) => [view.id, view.label]), [["tasks", "맡길 일"], ["showcase", "사업 구경"], ["startup", "창업 정보"]]);
   // 스위치 표
   const row = FEATURE_SWITCHES.find((item) => item.env === STARTUP_INFO_SWITCH);
   assert.ok(row && row.state === "secret", "스위치 표에 secret 으로");
@@ -384,17 +386,17 @@ const serviceChecks = (async () => {
   assert.match(section, /FILTERS\.map\(/); assert.match(section, /FILTERS[^\n]*=\s*\[\s*\n(?:\s*\{ id: "(?:region|group|stage)"[^\n]*\n){3}\];/, "필터는 지역 · 분야 · 단계 셋");
   assert.ok(!/styles\.chips\b|chipsLabel|data-startup-chip/.test(section), "칩 세 줄은 없다");
   assert.match(css, /\.filters \{[^}]*overflow-x: auto/); assert.ok(!/\.filters \{[^}]*flex-wrap: wrap/.test(css), "필터 줄은 줄바꿈하지 않고 옆으로 민다");
-  assert.match(css, /\.tiles \{[^}]*overflow-x: auto/, "타일 줄도 옆으로 민다");
-  for (const mark of ["data-startup-reset", "data-startup-tile", "data-startup-soon", "data-startup-card", "data-startup-count", "data-startup-sample", "data-startup-more"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
+  assert.ok(!/data-startup-tile|styles\.tile|GROUP_ICON/.test(section), "분야를 두 번 고르지 않는다 — 고르기 한 줄에 분야가 있다(그림 네모 줄은 2026-12-25 에 없앴다)");
+  for (const mark of ["data-startup-reset", "data-startup-soon", "data-startup-card", "data-startup-count", "data-startup-sample", "data-startup-more"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
   assert.match(section, /soonNotices\(/, "임박 묶음은 규칙 함수로 고른다"); assert.match(section, /soon\.length \?/, "임박 공고가 없으면 묶음을 그리지 않는다");
-  assert.match(section, /aria-pressed=\{/, "타일은 눌린 상태를 알린다");
+  assert.match(section, /aria-pressed=\{/, "판정 단추는 눌린 상태를 알린다");
   assert.ok(!/box-shadow/.test(css), "그림자 없음(가는 테만)");
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|:\s*(?:white|black|red|blue|gray|grey|silver)\s*[;}!]/.test(css), "고정 색 없음(이름 색 · hex · rgb)");
   assert.ok(!/\p{Extended_Pictographic}/u.test(section) && !/\p{Extended_Pictographic}/u.test(css), "이모지 없음 — 아이콘은 lucide");
   assert.match(section, /from "lucide-react"/);
   assert.ok(!/bookmark|search|북마크/i.test(section), "북마크 · 검색은 없다(기능이 없다)");
-  for (const rule of css.match(/\.(?:filter|tile|reset)\b[^{]*\{[^}]*\}/g) ?? []) if (/^\.(?:filter|tile|reset) \{/.test(rule)) assert.match(rule, /min-height: 44px|height: 44px/, `누르는 자리 44 — ${rule.slice(0, 40)}`);
-  assert.match(css, /\.filter \{/); assert.match(css, /\.tile \{/); assert.match(css, /\.reset \{/);
+  for (const rule of css.match(/\.(?:filter|action|reset)\b[^{]*\{[^}]*\}/g) ?? []) if (/^\.(?:filter|action|reset) \{/.test(rule)) assert.match(rule, /min-height: 44px|height: 44px/, `누르는 자리 44 — ${rule.slice(0, 40)}`);
+  assert.match(css, /\.filter \{/); assert.match(css, /\.action \{/); assert.match(css, /\.reset \{/);
   // 문구 — 새 열쇠 · '나에게 맞는' 같은 맞춤 문구 없음
   for (const key of ["explore.startup.soonTitle", "explore.startup.openTitle", "explore.startup.reset", "explore.startup.filter.any", "explore.startup.groups", ...STARTUP_GROUPS.map((id) => `explore.startup.group.${id}`)]) assert.ok(key in ko, `문구 표에 ${key}`);
   for (const key of (Object.keys(ko) as (keyof typeof ko)[]).filter((name) => name.startsWith("explore.startup."))) assert.ok(!/나에게|맞춤|딱 맞는|추천/.test(ko[key]), `${key}: 맞춤 문구 없음(그런 기능이 없다)`);
@@ -402,26 +404,33 @@ const serviceChecks = (async () => {
 
 // ── G 화면 ──
 {
-  // 주소 규칙 — 탭이 셋일 때
+  // 주소 규칙 — 보기 셋
   assert.equal(EXPLORE_STARTUP_HASH, "#startup");
-  for (const hash of ["#startup", "#startup#startup", "#startup/x"]) assert.equal(exploreViewOf(hash, true), "startup", `${hash}: 창업 정보`);
-  for (const hash of ["", "#", "#startups", "#start", "#tasks"]) assert.equal(exploreViewOf(hash, true), "tasks", `${hash}: 맡길 일`);
-  for (const hash of ["#showcase", "#showcase/mine", "#showcase#showcase"]) assert.equal(exploreViewOf(hash, true), "showcase", `${hash}: 사업 구경(셋일 때도 그대로)`);
-  assert.equal(exploreCleanHash("#startup#startup", true), "#startup", "겹친 주소는 하나로");
-  assert.equal(exploreCleanHash("#startup", true), "#startup");
-  assert.equal(exploreCleanHash("#showcase/mine#showcase", true), "#showcase/mine");
+  for (const hash of ["#startup", "#startup#startup", "#startup/x"]) assert.equal(exploreViewOf(hash), "startup", `${hash}: 창업 정보`);
+  for (const hash of ["", "#", "#startups", "#start", "#tasks"]) assert.equal(exploreViewOf(hash), "tasks", `${hash}: 맡길 일`);
+  for (const hash of ["#showcase", "#showcase/mine", "#showcase#showcase"]) assert.equal(exploreViewOf(hash), "showcase", `${hash}: 사업 구경`);
+  assert.equal(exploreCleanHash("#startup#startup"), "#startup", "겹친 주소는 하나로");
+  assert.equal(exploreCleanHash("#startup"), "#startup");
+  assert.equal(exploreCleanHash("#showcase/mine#showcase"), "#showcase/mine");
   assert.deepEqual([exploreViewHash("tasks"), exploreViewHash("showcase"), exploreViewHash("startup")], ["", "#showcase", "#startup"]);
-  // 꺼졌을 때 — 예전과 같은 판정(#startup 은 맡길 일 · 주소를 건드리지 않는다)
-  for (const hash of ["#startup", "#startup#startup"]) { assert.equal(exploreViewOf(hash), "tasks"); assert.equal(exploreViewOf(hash, false), "tasks"); assert.equal(exploreCleanHash(hash), hash); }
-  for (const hash of ["", "#", "#showcase", "#showcase/mine", "#showcase#showcase", "#showcases", "#tasks"]) { assert.equal(exploreViewOf(hash, true) === "startup", false); assert.equal(exploreViewOf(hash), exploreViewOf(hash, true)); assert.equal(exploreCleanHash(hash), exploreCleanHash(hash, true)); }
+  // 창업 정보의 네 칸 — 주소 #startup/칸. 모르는 칸은 첫 칸, 지원사업이 꺼져 있으면 성공 사례가 첫 칸
+  for (const tab of HUB_TABS) {
+    assert.equal(hubTabOf(`#startup/${tab.id}`, true), tab.id); assert.equal(exploreViewOf(`#startup/${tab.id}`), "startup");
+    assert.equal(exploreCleanHash(`#startup/${tab.id}`), `#startup/${tab.id}`, "칸 주소는 새로고침해도 남는다");
+    assert.equal(hubTabOf(`#startup/${tab.id}`, false), tab.id === "support" ? "cases" : tab.id);
+  }
+  for (const hash of ["#startup", "#startup/x", "", "#showcase"]) { assert.equal(hubTabOf(hash, true), "support"); assert.equal(hubTabOf(hash, false), "cases"); }
 
   const page = strip(read("app/plan/explore/page.tsx")), explore = strip(read("app/plan/explore/Explore.tsx"));
-  assert.match(page, /<Explore selfSteps=\{SELF_STEPS\} startupInfo=\{startupInfoAvailable\(\)\} \/>/, "탭을 넣을지는 서버가 정해 넘긴다");
+  assert.match(page, /<Explore selfSteps=\{SELF_STEPS\} startupInfo=\{startupInfoAvailable\(\)\} lessons=\{lessons\} \/>/, "지원사업 칸을 넣을지는 서버가 정해 넘긴다");
   assert.ok(!/await startupInfo|startupInfoSnapshot|createStartupInfoService/.test(page), "화면의 서버 쪽은 공고를 기다리지 않는다(켜짐 판정뿐 — 탭 전환이 느려지지 않게)");
-  assert.match(explore, /exploreViews\(startupInfo\)\.map\(/, "탭 줄은 서버 판정대로");
+  assert.match(explore, /EXPLORE_ALL_VIEWS\.map\(/, "탭 줄은 표에서");
   assert.match(explore, /startupInfo = false/, "기본은 꺼짐");
-  assert.match(explore, /view === "showcase" \? <ShowcaseSection \/> : view === "startup" \? <StartupInfoSection \/> : </, "보기 셋 — 사업 구경 · 창업 정보 · 맡길 일");
-  assert.match(explore, /exploreViewOf\(hash, startupInfo\)/); assert.match(explore, /exploreCleanHash\(hash, startupInfo\)/);
+  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} \/> : view === "startup" \? <StartupHub support=\{startupInfo\}/, "보기 셋 — 사업 구경 · 창업 정보 · 맡길 일");
+  const hub = strip(read("app/plan/explore/StartupHub.tsx"));
+  assert.match(hub, /hubTabs\(support\)/, "창업 정보 칸 줄은 서버 판정대로"); assert.match(hub, /tab === "support"[^\n]*<StartupInfoSection profile=\{taste\.profile\} onFit=\{onFit\} \/>/, "지원사업 칸");
+  assert.ok(!/fetch\(|\/api\//.test(hub), "성공 사례 · 투자 · 배우기는 서버를 부르지 않는다(확인한 자료 표만)");
+  assert.match(explore, /exploreViewOf\(hash\)/); assert.match(explore, /exploreCleanHash\(hash\)/);
   assert.ok(!/fetch\(|\/api\//.test(explore), "찾아보기 틀은 서버를 부르지 않는다(창업 정보 구역만 부른다)");
 
   const section = strip(read("app/plan/explore/StartupInfoSection.tsx"));

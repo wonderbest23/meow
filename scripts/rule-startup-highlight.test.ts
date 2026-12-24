@@ -7,7 +7,7 @@ import { MATCH_VERDICTS, matchView, orderByMatch } from "../lib/startup-info/mat
 import { ko } from "../lib/i18n/messages/ko";
 
 /*
- * 창업 정보 — 한 번 눌러 고르기 · 노란 형광펜 · 분야 표(2026-12-18 사장님: "버튼 하나로 클릭 한 번으로 체크 선별" · "핵심 내용도 노란색 마스킹해서 아 이게 핵심이구나 카테고리는 이거구나").
+ * 창업 정보 — 한 번 눌러 고르기 · 핵심 굵게 · 분야(2026-12-18 사장님: "버튼 하나로 클릭 한 번으로 체크 선별" · "핵심 내용도 노란색 마스킹해서 아 이게 핵심이구나 카테고리는 이거구나").
  *   1 핵심 칠하기(keyParts) — 요약 글에서 금액 · 비율 · 혜택 · 규모를 말하는 수(N개사 · N명 · N개월 · N년 · N회 · N곳)만 칠한다.
  *       나눠도 글자를 잃지 않는다(이으면 원래 글) · 칠할 것이 없으면 아무것도 칠하지 않는다 · 연도(2026년 · 26년도) · 날짜 · 차수(제3회)는 칠하지 않는다
  *   2 조건은 고르는 순간 바로 — 조건 칸에 [저장] 단추가 없다 · 고를 때마다 부르는 쪽에 넘기고, 부르는 쪽은 저장하고 다시 가른다(칸을 닫지 않는다)
@@ -87,11 +87,15 @@ const keys = (text: string) => keyParts(text).filter((part) => part.key).map((pa
   assert.equal((form.match(/onChange=\{\(event\) => commit\(/g) ?? []).length, 2, "고르는 칸(select 한 곳에서 다섯) · 나이 칸 모두 바로 넘긴다");
   assert.match(form, /const toggle = \(trait: MatchTrait\) => commit\(/, "해당 사항 알약도 누르는 순간 넘긴다");
   for (const mark of ["data-startup-profile-clear", "data-startup-profile-close"]) assert.ok(form.includes(mark), `[지우기] · [닫기]는 남는다 — ${mark}`);
-  assert.match(section, /onChange=\{applyProfile\}/);
-  const apply = section.match(/const applyProfile = useCallback\(\(next: StartupProfile\) => \{([\s\S]*?)\n  \}, \[\]\);/);
-  assert.ok(apply, "applyProfile 이 있다");
-  assert.ok(!/setEditing\(false\)/.test(apply![1]), "고를 때마다 칸을 닫지 않는다");
-  assert.match(apply![1], /parseStartupProfile\(next\)/); assert.match(apply![1], /localStorage\.setItem\(STARTUP_PROFILE_STORAGE_KEY/); assert.match(apply![1], /localStorage\.removeItem\(STARTUP_PROFILE_STORAGE_KEY/);
+  // 조건은 한 곳(use-taste.ts setProfile)에서 읽고 저장한다 — 세 화면이 같은 조건을 쓴다(2026-12-25 '내게 맞추기')
+  const fit = strip(read("app/plan/explore/FitSheet.tsx")), box = strip(read("app/plan/explore/use-taste.ts"));
+  assert.match(fit, /onChange=\{taste\.setProfile\}/); assert.match(fit, /onClear=\{taste\.clear\}/);
+  const apply = box.match(/const setProfile = useCallback\(\(next: StartupProfile\) => \{([\s\S]*?)\n  \}, \[[^\]]*\]\);/);
+  assert.ok(apply, "setProfile 이 있다");
+  assert.ok(!/onClose|close\(/.test(apply![1]), "고를 때마다 칸을 닫지 않는다");
+  assert.match(apply![1], /parseStartupProfile\(next\)/); assert.match(apply![1], /saveProfile\(clean\)/);
+  assert.match(box, /localStorage\.setItem\(STARTUP_PROFILE_STORAGE_KEY/); assert.match(box, /localStorage\.removeItem\(STARTUP_PROFILE_STORAGE_KEY/);
+  assert.ok(!/fetch\(|sendBeacon|\/api\//.test(box + fit), "조건 · 본 것은 이 기기에만(서버로 보내지 않는다)");
 
   // 판정 단추 셋
   assert.match(section, /MATCH_VERDICTS\.map\(/, "단추 셋은 판정 표에서");
@@ -107,18 +111,15 @@ const keys = (text: string) => keyParts(text).filter((part) => part.key).map((pa
 
   // 카드 — 분야 표 · 핵심 칩 · 형광펜
   assert.match(section, /const group = groupOf\(notice\.field\)/);
-  assert.match(section, /GROUP_ICON\[group\]/, "분야 표 아이콘은 타일과 같은 것");
   assert.match(section, /data-startup-group=\{group\}/);
-  assert.match(section, /t\(`explore\.startup\.group\.\$\{group\}`\)/);
-  const top = section.match(/<p className=\{styles\.top\}>\s*<span className=\{styles\.category\}/);
-  assert.ok(top, "분야 표가 카드 맨 위 줄의 첫 자리");
-  // 바뀜(2026-12-19): '대상' 한 줄(대상 목록 통째 칠하기)은 없앴다 — 형광펜은 제목 아래 핵심 칩(chips)에만 · 요약은 수 + 혜택 낱말(summaryParts)
-  assert.match(section, /chips\.length \? <p className=\{styles\.keyRow\} data-startup-keyrow=""/, "핵심 칩이 있을 때만 핵심 줄");
-  assert.match(section, /<mark key=\{chip\.kind\} className=\{styles\.keyChip\}/, "핵심 칩은 형광펜");
-  assert.match(section, /summaryParts\(notice\.summary\)/, "요약은 핵심만 칠한다");
-  assert.match(css, /\.mark \{[^}]*background: var\(--app-marker\)[^}]*color: var\(--app-on-marker\)/, "형광펜 색은 토큰(--app-marker · --app-on-marker)");
-  assert.match(css, /\.top \{[^}]*flex-wrap: wrap/, "맨 위 줄은 줄바꿈(320 에서 넘치지 않게)");
-  assert.match(css, /\.category \{/); assert.match(css, /\.keyChip \{[^}]*overflow-wrap: anywhere/);
+  assert.match(section, /t\(`explore\.startup\.group\.\$\{group\}`\)/, "분야는 글자로(그림 네모 · 색 배지 없음 — 2026-12-25)");
+  // 바뀜(2026-12-19): '대상' 한 줄(대상 목록 통째 칠하기)은 없앴다. 바뀜(2026-12-25 사장님 "AI특유 슬롭 디자인쓰지말고"): 형광펜 대신 크기와 굵기 — 누가 = 검정 한 줄 · 요약의 금액 · 수 = 굵게
+  assert.match(section, /\{who \? <span className=\{styles\.who\} data-startup-keyrow="">/, "누가 · 무엇이 있을 때만 핵심 줄");
+  assert.match(section, /const who = noticeKeyChips\(notice\)\.map\(/, "핵심 줄은 규칙 함수로");
+  assert.match(section, /summaryParts\(notice\.summary\)\.map\([^\n]*part\.key \? <b\b/, "요약은 핵심만 굵게");
+  assert.match(css, /\.summary b \{[^}]*color: var\(--ui-ink\)[^}]*font-weight: 700/);
+  assert.ok(!/<mark\b/.test(section) && !/--app-marker|--app-on-marker/.test(css), "형광펜을 쓰지 않는다");
+  assert.match(css, /\.who \{[^}]*overflow-wrap: anywhere/); assert.match(css, /\.facts, \.summary \{[^}]*overflow-wrap: anywhere/, "긴 이름도 320 에서 넘치지 않게");
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|box-shadow/.test(css), "토큰 색만 · 그림자 없음");
 
   // 문구 — 다섯 언어

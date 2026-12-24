@@ -1,4 +1,5 @@
 :root {
+  --ui-r: 6px; --ui-r-tag: 4px; /* 모서리 — lib/look/editorial.json tokens 와 같은 값(색 토큰을 입지 않는 화면도 같은 모서리 · scripts/rule-editorial-look.test.ts) */
   --ink: #121214; /* 남색 기운(#0d0a2c)을 뺀 거의 검정 — lovable fg-primary 와 같은 무채색(2026-11-02) */
   --muted: #636363; /* 보라빛 회색 → 무채색 회색(2026-11-02) */
   --paper: #f6f5ff;
@@ -85,7 +86,7 @@ button.brand { min-height: 44px; }
 .site-header nav a { opacity: .78; }
 .site-header nav a:hover { opacity: 1; color: var(--green); }
 .header-actions { display: flex; align-items: center; gap: 10px; }
-.account-link { width: 39px; min-height: 39px; padding: 0; border: 1px solid #cccae3; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+.account-link { width: 39px; min-height: 39px; padding: 0; border: 1px solid #cccae3; border-radius: var(--ui-r); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
 .site-header.light .account-link { border-color: #ffffff3d; background: #ffffff12; }
 .account-link svg { width: 15px; }
 /* 로그인 전 머리말 오른쪽: 글자 '로그인' + 채운 '회원가입' — 밝은 바탕은 검정 단추, 어두운 바탕(.light)은 흰 단추 */
@@ -589,7 +590,7 @@ button.brand { min-height: 44px; }
 .regenerate-button:hover, .bottom-regenerate:hover { transform: translateY(-2px); box-shadow: 0 9px 20px #3272db1c; }
 .regenerate-button svg, .bottom-regenerate svg { width: 16px; }
 .regenerate-button:hover svg, .bottom-regenerate:hover svg { animation: spin-once .55s ease; }
-.manual-finder { max-width: 1112px; margin: 0 auto 14px; padding: 14px; border: 1px solid #cccae3; border-radius: 8px; background: white; animation: rise-in .25s ease both; }
+.manual-finder { max-width: 1112px; margin: 0 auto 14px; padding: 14px; border: 1px solid #cccae3; border-radius: var(--ui-r); background: white; animation: rise-in .25s ease both; }
 .manual-fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
 .manual-fields label { display: grid; gap: 5px; }
 .manual-fields label > span { color: #5f5c7f; font-size: 11px; }
@@ -4864,11 +4865,11 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
 /* Platform legal, account and launch readiness */
 /*
  * 공개 문서 · 안내 화면 모양(사장님 2026-12-17 남은 화면 맞추기) — 약관 문서(.platform-legal-*)와 계좌이체 안내(.manual-payment-*).
- * 흰 바탕 · 강조색 파랑 하나 · 가는 선 · 연한 파란 기운 안내 띠 · 그림자 없는 납작한 파란 단추. 값 표 lib/look/legal-look.json, 규칙 시험 scripts/rule-legal-look.test.ts.
+ * 흰 바탕 · 강조색 짙은 초록 하나 · 가는 선 · 옅은 회색 기운 안내 띠 · 그림자 없는 납작한 검정 단추(작은 모서리). 값 표 lib/look/legal-look.json, 규칙 시험 scripts/rule-legal-look.test.ts.
  * 이 화면들은 앱 틀 밖(공개 웹)이라 --ui-* 토큰이 없다 — 여기서 화면 범위로 다시 정한다(값은 components/workspace-theme.module.css 의 밝은 화면 값과 같다 · 시험이 맞춰 본다).
  * 어두운 화면 표식(html[data-app-theme])은 /plan · /account 레이아웃만 붙이므로 이 화면들은 늘 밝은 화면이다.
  */
-.platform-legal-page, .manual-payment-page { --ui-ink: #000000; --ui-on-ink: #ffffff; --ui-card: #ffffff; --ui-hair: #e5e5e5; --ui-accent: #14532d; --ui-tint: #f5f5f3; --legal-accent: var(--ui-accent); --legal-tint: var(--ui-tint); --legal-muted: #636363; }
+.platform-legal-page, .manual-payment-page { --ui-ink: #000000; --ui-on-ink: #ffffff; --ui-card: #ffffff; --ui-hair: #e5e5e5; --ui-accent: #14532d; --ui-tint: #f5f5f3; --ui-fill: #111111; --ui-on-fill: #ffffff; --ui-r: 6px; --legal-accent: var(--ui-accent); --legal-tint: var(--ui-tint); --legal-muted: #636363; }
 .platform-legal-page { min-height: 100vh; background: var(--ui-card); }
 .platform-legal-header { height: var(--topbar-h); flex: none; padding: 0 max(24px, calc((100vw - 1120px) / 2)); border-bottom: 1px solid var(--ui-hair); background: var(--ui-card); display: flex; align-items: center; justify-content: space-between; }
 .platform-legal-header img { height: var(--topbar-logo-h); width: auto; display: block; }
@@ -4881,14 +4882,14 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
 .platform-legal-layout > aside nav { border-top: 1px solid var(--ui-hair); display: grid; }
 .platform-legal-layout > aside a { min-height: 44px; padding: 0 10px; border-bottom: 1px solid var(--ui-hair); color: var(--legal-muted); display: flex; align-items: center; font-size: .75rem; }
 .platform-legal-layout > aside a.active { border-left: 3px solid var(--legal-accent); background: var(--legal-tint); color: var(--legal-accent); font-weight: 700; }
-.platform-legal-document { border: 1px solid var(--ui-hair); border-radius: 12px; background: var(--ui-card); overflow: hidden; }
+.platform-legal-document { border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); overflow: hidden; }
 .platform-legal-document > header { padding: 46px 50px 38px; border-bottom: 1px solid var(--ui-hair); background: var(--ui-card); }
 .platform-legal-document > header > span { color: var(--legal-accent); display: flex; align-items: center; gap: 6px; font-size: .6875rem; font-weight: 700; }
 .platform-legal-document > header > span svg { width: 16px; }
 .platform-legal-document h1 { margin: 14px 0 10px; font-size: 2.125rem; letter-spacing: 0; }
 .platform-legal-document > header p { max-width: 680px; margin: 0 0 15px; color: var(--legal-muted); font-size: .875rem; line-height: 1.7; }
 .platform-legal-document > header small { color: var(--ui-ink); font-size: .625rem; }
-.platform-legal-draft { margin: 28px 50px 0; padding: 15px 17px; border: 0; border-radius: 12px; background: var(--legal-tint); }
+.platform-legal-draft { margin: 28px 50px 0; padding: 15px 17px; border: 0; border-radius: var(--ui-r); background: var(--legal-tint); }
 .platform-legal-draft strong { font-size: .8125rem; }
 .platform-legal-draft p { margin: 4px 0 0; color: var(--legal-muted); font-size: .6875rem; line-height: 1.6; }
 .platform-legal-document > section { margin: 0 50px; padding: 32px 0; border-bottom: 1px solid var(--ui-hair); }
@@ -4925,7 +4926,7 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
 }
 /* 로그인·회원가입 — 카드 하나만 가운데 둔다 (좌측 히어로 문구는 없앴다) */
 .account-auth-shell { width: min(440px, calc(100% - 32px)); min-height: calc(100vh - 72px); margin: auto; padding: 56px 0; display: grid; align-items: center; }
-.account-auth-shell > form { padding: 30px; border: 1px solid #cccae3; border-radius: 8px; background: white; box-shadow: 0 18px 50px #0d0a2c0d; display: grid; gap: 16px; }
+.account-auth-shell > form { padding: 30px; border: 1px solid #cccae3; border-radius: var(--ui-r); background: white; box-shadow: 0 18px 50px #0d0a2c0d; display: grid; gap: 16px; }
 .account-auth-shell > form > header { padding-bottom: 18px; border-bottom: 1px solid #dfdef1; display: grid; gap: 6px; }
 .account-auth-shell > form > header span { color: #3272db; font-size: 13px; font-weight: 800; }
 .account-auth-shell > form > header strong { font-size: 21px; letter-spacing: -0.4px; }
@@ -4956,18 +4957,18 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
 /* grid 자식의 min-width:auto 가 결제 표의 min-content(432px)를 물려받아
    모바일 레이아웃 뷰포트를 벌렸다(오른쪽 잘림) — [[safari-grid-overflow]] 와 같은 계열 */
 .account-dashboard > * { min-width: 0; max-width: 100%; }
-.account-welcome { padding: 20px 22px; border: 1px solid #ececf4; border-radius: 14px; background: #fff; display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; }
-.account-welcome > span { width: 46px; height: 46px; border-radius: 8px; background: #efeefb; color: #3272db; display: grid; place-items: center; }
+.account-welcome { padding: 20px 22px; border: 1px solid #ececf4; border-radius: var(--ui-r); background: #fff; display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; }
+.account-welcome > span { width: 46px; height: 46px; border-radius: var(--ui-r); background: #efeefb; color: #3272db; display: grid; place-items: center; }
 .account-welcome > span svg { width: 22px; }
 .account-welcome small { color: #3272db; font-size: 13px; font-weight: 800; }
 .account-welcome h1 { margin: 2px 0; font-size: 21px; letter-spacing: -.01em; }
 .account-welcome p { margin: 0; color: #5f5c7f; font-size: 13px; }
 .account-welcome button { height: 38px; padding: 0 11px; border: 1px solid #cccae3; border-radius: 6px; background: white; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .account-welcome button svg { width: 14px; }
-.account-projects { margin: 0; padding: 20px 22px; border: 1px solid #ececf4; border-radius: 14px; background: #fff; }
+.account-projects { margin: 0; padding: 20px 22px; border: 1px solid #ececf4; border-radius: var(--ui-r); background: #fff; }
 
 /* 결제 내역 */
-.account-payments { margin: 0; padding: 20px 22px; border: 1px solid #ececf4; border-radius: 14px; background: #fff; }
+.account-payments { margin: 0; padding: 20px 22px; border: 1px solid #ececf4; border-radius: var(--ui-r); background: #fff; }
 .account-payments table { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 13px; }
 .account-payments th { padding: 9px 10px; border-bottom: 1px solid #cccae3; color: #5f5c7f; font-size: 13px; font-weight: 700; text-align: left; }
 .account-payments td { padding: 12px 10px; border-bottom: 1px solid #dfdef1; color: #333d4b; }
@@ -5006,7 +5007,7 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
 .account-projects > header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .account-projects > header strong { font-size: 18px; }
 .account-projects > header p { margin: 5px 0 0; color: #5f5c7f; font-size: 13px; }
-.account-projects > header > a { min-height: 40px; padding: 0 14px; border-radius: 8px; background: var(--blue, #3272db); color: white; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; }
+.account-projects > header > a { min-height: 40px; padding: 0 14px; border-radius: var(--ui-r); background: var(--blue, #3272db); color: white; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; }
 .account-projects > header svg { width: 14px; }
 
 .account-projects > div > a { min-height: 78px; padding: 12px 10px; border-bottom: 1px solid #cccae3; display: grid; grid-template-columns: 40px 1fr 20px; gap: 13px; align-items: center; }
@@ -5017,7 +5018,7 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
 .account-projects > div > a div { min-width: 0; display: grid; gap: 4px; }
 .account-projects > div > a strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .account-projects > div > a small { color: #5f5c7f; font-size: 13px; }
-.account-empty { margin-top: 16px; padding: 40px 20px; border: 1px dashed #d8dbe8; border-radius: 12px; color: #585667; text-align: center; display: grid; gap: 6px; justify-items: center; }
+.account-empty { margin-top: 16px; padding: 40px 20px; border: 1px dashed #d8dbe8; border-radius: var(--ui-r); color: #585667; text-align: center; display: grid; gap: 6px; justify-items: center; }
 .account-empty svg { width: 22px; color: #8b95a1; }
 .account-empty svg { width: 28px; }
 .account-empty strong { display: block; margin: 11px 0 4px; color: #333d4b; font-size: 14px; }
@@ -6953,7 +6954,7 @@ body:has(.document-editor-studio) .support-chat-widget.open {
 
 /* Manual bank transfer checkout and operations */
 .manual-transfer-form { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.manual-transfer-method { min-height: 74px; padding: 14px 16px; border: 1px solid #8b95a1; border-radius: 8px; background: #eef6ff; grid-column: 1 / -1; display: grid; grid-template-columns: 36px minmax(0, 1fr) 22px; align-items: center; gap: 11px; }
+.manual-transfer-method { min-height: 74px; padding: 14px 16px; border: 1px solid #8b95a1; border-radius: var(--ui-r); background: #eef6ff; grid-column: 1 / -1; display: grid; grid-template-columns: 36px minmax(0, 1fr) 22px; align-items: center; gap: 11px; }
 .manual-transfer-method > svg { width: 23px; color: #3272db; }
 .manual-transfer-method > span { min-width: 0; display: grid; gap: 4px; }
 .manual-transfer-method strong { color: #0d0a2c; font-size: 13px; }
@@ -7655,30 +7656,30 @@ body:has(.checkout-page) .support-chat-widget:not(.open) { bottom: 86px; }
 .manual-payment-page > header img { height: var(--topbar-logo-h); width: auto; display: block; }
 .manual-payment-page > header > span { color: var(--legal-muted); display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; }
 .manual-payment-page > header > span svg { width: 15px; color: var(--legal-accent); }
-.manual-payment-card { width: min(620px, 100%); margin: auto; border: 1px solid var(--ui-hair); border-radius: 12px; background: var(--ui-card); overflow: hidden; box-shadow: none; }
+.manual-payment-card { width: min(620px, 100%); margin: auto; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); overflow: hidden; box-shadow: none; }
 .manual-payment-state { padding: 30px 30px 24px; border-bottom: 1px solid var(--ui-hair); background: var(--ui-card); display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: start; gap: 14px; }
-.manual-payment-state > svg { width: 42px; height: 42px; padding: 10px; border-radius: 8px; background: var(--legal-tint); color: var(--legal-accent); }
+.manual-payment-state > svg { width: 42px; height: 42px; padding: 10px; border-radius: var(--ui-r); background: var(--legal-tint); color: var(--legal-accent); }
 .manual-payment-state > span { min-width: 0; }
 .manual-payment-state small { color: var(--ui-ink); font-size: 9px; overflow-wrap: anywhere; }
 .manual-payment-state h1 { margin: 4px 0 7px; font-size: 24px; line-height: 1.35; }
 .manual-payment-state p { margin: 0; color: var(--legal-muted); font-size: 12px; line-height: 1.65; }
-.manual-bank-account { margin: 24px 30px 0; padding: 18px; border: 0; border-radius: 12px; background: var(--legal-tint); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.manual-bank-account { margin: 24px 30px 0; padding: 18px; border: 0; border-radius: var(--ui-r); background: var(--legal-tint); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .manual-bank-account > div { min-width: 0; display: flex; align-items: center; gap: 12px; }
 .manual-bank-account > div > svg { width: 24px; flex: 0 0 auto; color: var(--legal-accent); }
 .manual-bank-account span { min-width: 0; display: grid; gap: 2px; }
 .manual-bank-account small { color: var(--legal-muted); font-size: 10px; }
 .manual-bank-account strong { color: var(--ui-ink); font-size: 20px; overflow-wrap: anywhere; }
 .manual-bank-account em { color: var(--legal-muted); font-size: 9px; font-style: normal; }
-.manual-bank-account button { min-height: 38px; padding: 0 11px; border: 1px solid var(--ui-hair); border-radius: 12px; background: var(--ui-card); color: var(--legal-accent); display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.manual-bank-account button { min-height: 38px; padding: 0 11px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); color: var(--legal-accent); display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .manual-bank-account button svg { width: 14px; }
 .manual-payment-card > dl { margin: 20px 30px 0; padding: 0; border-top: 1px solid var(--ui-hair); }
 .manual-payment-card > dl > div { min-height: 46px; border-bottom: 1px solid var(--ui-hair); display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .manual-payment-card dt { color: var(--ui-ink); font-size: 10px; }
 .manual-payment-card dd { margin: 0; color: var(--ui-ink); font-size: 11px; font-weight: 700; text-align: right; }
-.manual-deposit-report, .manual-project-start { width: calc(100% - 60px); min-height: 52px; margin: 22px 30px 0; border: 0; border-radius: 12px; background: var(--legal-accent); color: var(--ui-on-ink); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.manual-deposit-report, .manual-project-start { width: calc(100% - 60px); min-height: 52px; margin: 22px 30px 0; border: 0; border-radius: var(--ui-r); background: var(--ui-fill); color: var(--ui-on-fill); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .manual-deposit-report:disabled { opacity: .6; cursor: wait; }
 .manual-deposit-report svg, .manual-project-start svg { width: 17px; }
-.manual-deposit-waiting { margin: 22px 30px 0; padding: 14px 16px; border: 0; border-radius: 12px; background: var(--legal-tint); display: flex; align-items: center; gap: 11px; }
+.manual-deposit-waiting { margin: 22px 30px 0; padding: 14px 16px; border: 0; border-radius: var(--ui-r); background: var(--legal-tint); display: flex; align-items: center; gap: 11px; }
 .manual-deposit-waiting > svg { width: 18px; color: var(--legal-accent); }
 .manual-deposit-waiting span { display: grid; gap: 2px; }
 .manual-deposit-waiting strong { font-size: 11px; }
@@ -7688,7 +7689,7 @@ body:has(.checkout-page) .support-chat-widget:not(.open) { bottom: 86px; }
 .manual-receipt-status span { display: grid; gap: 2px; }
 .manual-receipt-status strong { font-size: 10px; }
 .manual-receipt-status small { color: var(--legal-muted); font-size: 9px; }
-.manual-payment-message { margin: 10px 30px 0; padding: 10px 12px; border-radius: 12px; background: var(--legal-tint); color: var(--ui-ink); font-size: 10px; line-height: 1.5; }
+.manual-payment-message { margin: 10px 30px 0; padding: 10px 12px; border-radius: var(--ui-r); background: var(--legal-tint); color: var(--ui-ink); font-size: 10px; line-height: 1.5; }
 .manual-payment-card > footer { margin-top: 4px; padding: 20px 30px 24px; border-top: 1px solid var(--ui-hair); background: var(--ui-card); }
 .manual-payment-card > footer p { margin: 0; color: var(--ui-ink); font-size: 9px; line-height: 1.65; }
 .manual-payment-card > footer p strong { color: var(--ui-ink); }
@@ -7698,7 +7699,7 @@ body:has(.checkout-page) .support-chat-widget:not(.open) { bottom: 86px; }
 .manual-payment-page.loading > svg, .manual-payment-page.error > svg { width: 34px; color: var(--legal-accent); }
 .manual-payment-page.error h1 { margin: 6px 0 0; font-size: 22px; }
 .manual-payment-page.error p { margin: 0 0 14px; color: var(--legal-muted); font-size: 14px; } /* 글→단추 24px(gap 10 + 14) */
-.manual-payment-page.error a { min-height: 44px; padding: 0 16px; border: 1px solid var(--ui-hair); border-radius: 12px; background: var(--ui-card); color: var(--legal-accent); display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; } /* 누르는 자리 44px·글자 14px(점검 r39) */
+.manual-payment-page.error a { min-height: 44px; padding: 0 16px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); color: var(--legal-accent); display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; } /* 누르는 자리 44px·글자 14px(점검 r39) */
 .manual-payment-page.error a svg { width: 14px; }
 .manual-payment-page.error .manual-payment-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .manual-payment-page.error .manual-payment-actions a { justify-content: center; min-width: 120px; }
@@ -8640,7 +8641,7 @@ button:disabled {
   min-height: 42px;
   padding: 0 15px;
   border: 0;
-  border-radius: 13px;
+  border-radius: var(--ui-r);
   background: var(--action-blue-soft);
   color: var(--action-blue-text);
   font-size: 12px;
@@ -8886,9 +8887,9 @@ body:has(.explore-page) .support-chat-toggle::after {
  */
 .manual-project-start {
   border: 0 !important;
-  border-radius: 12px !important;
-  background: var(--legal-accent) !important;
-  color: var(--ui-on-ink) !important;
+  border-radius: var(--ui-r) !important;
+  background: var(--ui-fill) !important;
+  color: var(--ui-on-fill) !important;
   font-weight: 700 !important;
 }
 
@@ -9763,7 +9764,7 @@ body {
     min-height: 38px;
     padding: 0 13px;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-r);
     background: #e8f1ff;
     color: #3272db;
     font-size: 11px;
@@ -9901,7 +9902,7 @@ body {
 .account-auth-shell > form {
   padding: 32px;
   border: 1px solid var(--border-soft, #dfdef1);
-  border-radius: 18px;
+  border-radius: var(--ui-r);
   box-shadow: 0 20px 50px rgba(20, 32, 64, 0.08);
   gap: 18px;
 }
@@ -9921,7 +9922,7 @@ body {
 .account-auth-shell > form > label > div {
   height: 50px;
   border: 1px solid var(--border-soft, #dfdef1);
-  border-radius: 10px;
+  border-radius: var(--ui-r);
   background: var(--surface, #fff);
 }
 .account-auth-shell > form > label > div:focus-within {
@@ -9929,7 +9930,7 @@ body {
   box-shadow: 0 0 0 3px rgba(49, 130, 246, 0.14);
 }
 .account-consents {
-  border-radius: 10px;
+  border-radius: var(--ui-r);
   gap: 10px;
 }
 .account-consents label {
@@ -9944,7 +9945,7 @@ body {
 }
 .account-submit {
   min-height: 52px;
-  border-radius: 12px;
+  border-radius: var(--ui-r);
   background: var(--blue, #3272db);
   font-size: 15px;
 }
@@ -10022,7 +10023,7 @@ body {
 .account-form-message,
 .account-message {
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--ui-r);
   background: var(--blue-soft, #efeefb);
   color: var(--blue, #3272db);
   font-size: 12.5px;
@@ -10093,7 +10094,7 @@ body {
     min-height: 44px;
     padding: 0 12px;
     border: 1px solid var(--ui-hair);
-    border-radius: 8px;
+    border-radius: var(--ui-r);
     white-space: nowrap;
     font-size: .78125rem;
   }
@@ -12338,7 +12339,7 @@ body {
 .simple-home .site-header .account-link {
   width: 46px;
   height: 46px;
-  border-radius: 12px;
+  border-radius: var(--ui-r);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -15304,7 +15305,7 @@ body:has(.plan-ui) .support-chat-widget:not(.open) { bottom: 20px; right: 18px; 
   min-height: 66px;
   padding: 12px 14px;
   border: 1px solid #ececf4;
-  border-radius: 12px;
+  border-radius: var(--ui-r);
   background: #fff;
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto 16px;
@@ -15314,13 +15315,13 @@ body:has(.plan-ui) .support-chat-widget:not(.open) { bottom: 20px; right: 18px; 
   cursor: pointer;
 }
 .account-plan-list > button:hover { border-color: var(--blue, #3272db); background: #fafbff; }
-.account-plan-list > button > span { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; }
+.account-plan-list > button > span { width: 40px; height: 40px; border-radius: var(--ui-r); display: grid; place-items: center; }
 .account-plan-list > button > span svg { width: 19px; }
 .account-plan-list > button strong { display: block; overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
 .account-plan-list > button small { color: #5f5c7f; font-size: 12.5px; }
 .account-plan-list > button > em { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-style: normal; font-weight: 800; white-space: nowrap; }
 .account-plan-list > button > svg { width: 15px; color: #8b95a1; }
-.account-plan-all { margin-top: 6px; min-height: 42px; border-radius: 10px; background: #f5f5fa; color: #333d4b; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 700; }
+.account-plan-all { margin-top: 6px; min-height: 42px; border-radius: var(--ui-r); background: #f5f5fa; color: #333d4b; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 700; }
 .account-plan-all:hover { background: #efeefb; }
 .account-plan-all svg { width: 14px; }
 @media (max-width: 640px) {
@@ -15992,7 +15993,7 @@ body:has(.plan-ui) .support-chat-widget:not(.open) { bottom: 20px; right: 18px; 
 .account-auth-shell > form {
   padding: 38px 32px 30px;
   border: 1px solid #ececf4;
-  border-radius: 20px;
+  border-radius: var(--ui-r);
   box-shadow: 0 24px 70px rgba(13, 10, 44, .1);
   gap: 17px;
 }
@@ -16004,7 +16005,7 @@ body:has(.plan-ui) .support-chat-widget:not(.open) { bottom: 20px; right: 18px; 
   height: 50px;
   padding: 0 14px;
   border: 1px solid #e2e2ee;
-  border-radius: 12px;
+  border-radius: var(--ui-r);
   background: #fafaff;
   transition: border-color .15s ease, box-shadow .15s ease, background .15s ease, scale var(--press-out) var(--press-ease);
 }
@@ -16016,15 +16017,15 @@ body:has(.plan-ui) .support-chat-widget:not(.open) { bottom: 20px; right: 18px; 
 .account-auth-shell input { background: transparent; font-size: .9375rem; }
 .account-submit {
   min-height: 52px;
-  border-radius: 12px;
+  border-radius: var(--ui-r);
   background: var(--blue, #3272db);
   font-size: 15px;
   transition: background .15s ease, transform .12s ease, box-shadow .2s ease, scale var(--press-out) var(--press-ease);
 }
 .account-submit:not(:disabled):hover { background: #2a63c2; box-shadow: 0 10px 24px rgba(50, 114, 219, .3); transform: translateY(-1px); }
 .account-submit:not(:disabled):active { transform: none; }
-.account-consents { border-radius: 12px; }
-.account-form-message, .account-message { border-radius: 10px; }
+.account-consents { border-radius: var(--ui-r); }
+.account-form-message, .account-message { border-radius: var(--ui-r); }
 .account-auth-shell form > footer { justify-content: center; padding-top: 2px; }
 .account-auth-shell form > footer span { color: #8181a5; font-size: 13.5px; }
 .account-auth-shell form > footer button { color: var(--blue, #3272db); font-weight: 800; font-size: 13.5px; }
@@ -16049,7 +16050,7 @@ body:has(.plan-ui) .support-chat-widget:not(.open) { bottom: 20px; right: 18px; 
   padding: 0 12px;
   border: 0;
   /* 카카오 버튼 규정색 — 노랑 바탕에 검정 글·심볼 */
-  border-radius: 20px; /* GIS pill(높이 40)과 같은 둥글기 */
+  border-radius: var(--ui-r); /* GIS pill(높이 40)과 같은 둥글기 */
   background: #fee500;
   color: rgba(0, 0, 0, .85);
   display: inline-flex;
@@ -16095,7 +16096,7 @@ body:has(.plan-ui) .support-chat-widget:not(.open) { bottom: 20px; right: 18px; 
   height: 52px;
   padding: 0 16px;
   border: 1.5px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--ui-r);
   background: #f1f1f6;
 }
 .account-auth-shell > form > label > div:focus-within { border-color: var(--blue, #3272db); background: #fff; }
@@ -16126,7 +16127,7 @@ body:has(.plan-ui) .support-chat-widget:not(.open) { bottom: 20px; right: 18px; 
   position: relative;
   height: 48px;
   min-height: 48px;
-  border-radius: 14px;
+  border-radius: var(--ui-r);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16163,7 +16164,7 @@ body:has(.plan-ui) .support-chat-widget:not(.open) { bottom: 20px; right: 18px; 
 }
 .account-kakao-btn {
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--ui-r);
   padding: 0;
   background: #fee500;
   color: rgba(0, 0, 0, .85);
@@ -17648,7 +17649,7 @@ html:has([data-screen-bg="black"]), html:has([data-screen-bg="black"]) body { ba
  * 대표 결정 r41: 입금 기한이 지난 계좌이체 주문의 주 단추 '새로 주문하기 ›' — 제목→본문 8px, 본문→단추 24px
  */
 .manual-payment-card.status-expired .manual-payment-state h1 { margin-bottom: 8px; }
-.manual-reorder { width: 100%; min-height: 52px; margin-top: 24px; padding: 0 16px; border-radius: 12px; background: var(--legal-accent); color: var(--ui-on-ink); display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 700; text-decoration: none; }
+.manual-reorder { width: 100%; min-height: 52px; margin-top: 24px; padding: 0 16px; border-radius: var(--ui-r); background: var(--ui-fill); color: var(--ui-on-fill); display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 700; text-decoration: none; }
 .manual-reorder svg { display: inline-block; width: 18px; height: 18px; flex: 0 0 auto; }
 
 /* ── 고객센터 문의 화면 — 메신저형 말풍선(2026-11) ─────────────────────

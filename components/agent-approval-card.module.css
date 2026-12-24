@@ -14,7 +14,7 @@
  *   app/globals.css 의 'button:disabled { opacity: .46 !important }'(모든 못 누르는 단추) · 채팅 화면 틀의 '.page button:disabled { opacity: .55 }'.
  * 단추 규칙은 '.card .buttons' 아래에 둔다 — 화면 틀의 '.page :is(button) { font: inherit }' · '.page button:disabled'(같은 무게)보다 늘 앞서게.
  */
-.card { box-sizing: border-box; display: grid; width: 100%; max-width: var(--tl-card-max, calc(100% - 30px)); min-width: 0; margin: 2px 0; padding: 18px; border: 0; border-radius: var(--tl-card-radius, 28px); background: var(--tl-card, #ffffff); box-shadow: var(--tl-card-shadow, 0 2px 12px rgb(0 0 0 / .1)); color: var(--tl-ink, #000000); }
+.card { box-sizing: border-box; display: grid; width: 100%; max-width: var(--tl-card-max, calc(100% - 30px)); min-width: 0; margin: 2px 0; padding: 18px; border: var(--tl-card-border, 0); border-radius: var(--tl-card-radius, 28px); background: var(--tl-card, #ffffff); box-shadow: var(--tl-card-shadow, 0 2px 12px rgb(0 0 0 / .1)); color: var(--tl-ink, #000000); }
 .card[data-answered] { background: var(--tl-answered, #f4f4f4); }
 
 .head { display: flex; align-items: center; gap: 8px; min-width: 0; }

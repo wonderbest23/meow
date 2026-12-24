@@ -30,7 +30,7 @@
 .figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 6px 0 14px; }
 .figure b { color: var(--ui-ink); font-size: 44px; font-weight: 800; line-height: 1.1; letter-spacing: -.03em; }
 .figure span { color: var(--ui-sub); font-size: 15px; }
-.lead h2 { margin: 0; color: var(--ui-ink); font-size: 21px; font-weight: 700; line-height: 1.35; }
+.lead h2 { margin: 0; color: var(--ui-ink); font-size: 22px; font-weight: 700; line-height: 1.35; }
 .facts { display: grid; gap: 4px; margin: 10px 0 0; padding: 0 0 0 16px; color: var(--ui-ink); font-size: 15px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 .facts li::marker { color: var(--ui-faint); }
 
@@ -38,7 +38,7 @@
 .rows li, .lessons li { border-bottom: 1px solid var(--ui-hair); }
 .rows summary, .lessons summary { display: grid; align-items: center; min-width: 0; cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
 .rows summary::-webkit-details-marker, .lessons summary::-webkit-details-marker { display: none; }
-.rows summary { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding: 14px 0; }
+.rows summary { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; min-height: 44px; padding: 14px 0; }
 .rowMain, .rowSide { display: grid; gap: 2px; min-width: 0; }
 .rowMain strong { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 1.35; }
 .rowMain span { color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
@@ -60,7 +60,7 @@
 .papers h3 { margin: 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 1.4; word-break: keep-all; }
 
 .stats li { display: grid; grid-template-columns: minmax(0, 1fr); padding: 14px 0; border-bottom: 1px solid var(--ui-hair); }
-.stats b { color: var(--ui-ink); font-size: 24px; font-weight: 800; line-height: 1.25; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stats b { color: var(--ui-ink); font-size: 22px; font-weight: 800; line-height: 1.25; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .stats span { color: var(--ui-ink); font-size: 15px; line-height: 1.5; }
 .stats small { color: var(--ui-sub); font-size: 14px; line-height: 1.45; }
 .stats .source span { color: inherit; font-size: inherit; line-height: inherit; }
@@ -74,7 +74,7 @@
 .bars i { display: block; width: 12px; background: var(--ui-ink); }
 .bars li:last-child i { background: var(--ui-accent); }
 .barValue { color: var(--ui-ink); font-weight: 700; }
-.bars small { position: absolute; margin-top: 18px; font-size: 11px; white-space: nowrap; }
+.bars small { position: absolute; margin-top: 18px; font-size: 13px; white-space: nowrap; }
 .bars li:last-child { position: relative; }
 .bars li:last-child small { bottom: -16px; }
 .unit { margin: 0; color: var(--ui-sub); font-size: 13px; line-height: 16px; }

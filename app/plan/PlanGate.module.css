@@ -2,7 +2,7 @@
 
 .wrap {
   border: 1px solid var(--wz-line, var(--app-line));
-  border-radius: 16px;
+  border-radius: var(--ui-r);
   background: var(--wz-panel, var(--app-surface));
   padding: 40px 28px 34px;
   text-align: center;
@@ -37,7 +37,7 @@
   letter-spacing: 0;
   color: var(--wz-ink, var(--app-text));
   background: var(--wz-panel2, var(--app-raised));
-  border-radius: 12px;
+  border-radius: var(--ui-r);
   padding: 14px 22px;
   margin-bottom: 20px;
   font-variant-numeric: tabular-nums;

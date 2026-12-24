@@ -5,8 +5,9 @@ import { HUB_CASES } from "../../../lib/startup-hub/cases";
 import { HUB_INVESTORS, HUB_INVESTORS_SOURCE, HUB_INVEST_NOW, HUB_INVEST_PLACES, HUB_INVEST_SECTORS, HUB_INVEST_STATS, HUB_INVEST_STEPS, HUB_INVEST_YEARS, hubInvestorRegions } from "../../../lib/startup-hub/invest";
 import { HUB_CLASSES, HUB_NUMBERS, HUB_PAPERS } from "../../../lib/startup-hub/learn";
 import type { HubLessonView } from "../../../lib/startup-hub/lessons";
-import { HUB_CASE_KINDS, HUB_TEXT as TEXT, hubSourceLine, hubTabOf, hubTabs, type HubTab } from "../../../lib/startup-hub/text";
+import { HUB_CASE_KINDS, HUB_TEXT as TEXT, hubFresh, hubSourceLine, hubTabOf, hubTabs, type HubTab } from "../../../lib/startup-hub/text";
 import type { HubCase, HubSource, HubStat } from "../../../lib/startup-hub/types";
+import { kstToday } from "../../../lib/startup-info/domain";
 import { EXPLORE_STARTUP_HASH } from "../../../lib/explore/tasks";
 import { fieldTag, orderByTaste, stageTag, topicTag } from "../../../lib/explore/taste";
 import StartupInfoSection from "./StartupInfoSection";
@@ -46,7 +47,7 @@ export default function StartupHub({ support, lessons, taste, onFit, onTask }: P
     <div className={styles.tabs} role="tablist" aria-label={TEXT.tabs}>
       {hubTabs(support).map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => pick(item.id)} data-hub-tab={item.id}>{item.label}</button>)}
     </div>
-    {tab === "support" ? <StartupInfoSection profile={taste.profile} onFit={onFit} /> : tab === "cases" ? <Cases taste={taste} onTask={onTask} /> : tab === "invest" ? <Invest /> : <Learn lessons={lessons} taste={taste} onTask={onTask} />}
+    {tab === "support" ? <StartupInfoSection profile={taste.profile} onFit={onFit} /> : tab === "cases" ? <Cases taste={taste} onTask={onTask} /> : tab === "invest" ? <Invest today={kstToday(taste.now)} /> : <Learn lessons={lessons} taste={taste} onTask={onTask} />}
   </div>;
 }
 
@@ -54,7 +55,7 @@ export default function StartupHub({ support, lessons, taste, onFit, onTask }: P
 function Cases({ taste, onTask }: { taste: TasteBox; onTask(id: string): void }) {
   const [kind, setKind] = useState<HubCase["kind"] | "all">("all");
   const [open, setOpen] = useState<string | null>(null);
-  const items = useMemo(() => orderByTaste(HUB_CASES.filter((item) => kind === "all" || item.kind === kind), (item) => [fieldTag(item.field)], taste.settled, taste.profile, taste.now), [kind, taste.settled, taste.profile, taste.now]);
+  const items = useMemo(() => orderByTaste(hubFresh(HUB_CASES, kstToday(taste.now)).filter((item) => kind === "all" || item.kind === kind), (item) => [fieldTag(item.field)], taste.settled, taste.profile, taste.now), [kind, taste.settled, taste.profile, taste.now]);
   const [lead, ...rest] = items;
   const kindName = (item: HubCase) => [HUB_CASE_KINDS.find((row) => row.id === item.kind)?.label, item.place].filter(Boolean).join(" · ");
   const facts = (item: HubCase) => <>
@@ -84,35 +85,36 @@ function Cases({ taste, onTask }: { taste: TasteBox; onTask(id: string): void })
 }
 
 /** 돈이 간 곳 — 숫자 하나가 먼저, 막대는 여섯 해, 표는 다섯 업종. 권하거나 이어 주는 단추는 없다 */
-function Invest() {
+function Invest({ today }: { today: string }) {
   const [region, setRegion] = useState("");
   const [all, setAll] = useState(false);
   const top = Math.max(...HUB_INVEST_YEARS.map((item) => item.value));
   const regions = useMemo(() => hubInvestorRegions(), []);
+  const now = hubFresh([HUB_INVEST_NOW], today)[0], stats = hubFresh(HUB_INVEST_STATS, today), investors = hubFresh([{ source: HUB_INVESTORS_SOURCE }], today).length > 0, places = hubFresh(HUB_INVEST_PLACES, today);
   const list = HUB_INVESTORS.filter((item) => !region || item.region === region);
   const shown = all ? list : list.slice(0, 8);
   return <div role="tabpanel" aria-label={hubTabs(true)[2].label} data-hub-invest="">
-    <header className={styles.big}><p>{HUB_INVEST_NOW.label}</p><b>{HUB_INVEST_NOW.value}</b><span>{HUB_INVEST_NOW.change}</span></header>
+    {now ? <><header className={styles.big}><p>{now.label}</p><b>{now.value}</b><span>{now.change}</span></header>
     <Section title={TEXT.yearTitle}>
       <ol className={styles.bars} aria-label={`${TEXT.yearTitle}(${TEXT.yearUnit})`}>{HUB_INVEST_YEARS.map((item) => <li key={item.year}>
         <span className={styles.barValue}>{item.value}</span><i style={{ height: `${Math.round((item.value / top) * 96)}px` }} aria-hidden="true" /><span>{item.year}</span>{item.partial ? <small>{item.partial}</small> : null}
       </li>)}</ol>
       <p className={styles.unit}>{TEXT.yearUnit}</p>
-      <Source source={HUB_INVEST_NOW.source} />
+      <Source source={now.source} />
     </Section>
     <Section title={TEXT.sectorTitle} line={TEXT.sectorNote}>
       <table className={styles.table}><tbody>{HUB_INVEST_SECTORS.map((item) => <tr key={item.name}><th scope="row">{item.name}<small>{item.say}</small></th><td><b>{(item.value / 10_000).toFixed(1)}조 원</b><small>{item.share}</small></td></tr>)}</tbody></table>
-      <Source source={HUB_INVEST_NOW.source} />
-    </Section>
-    <Section title={TEXT.statTitle}><Stats items={HUB_INVEST_STATS} /></Section>
+      <Source source={now.source} />
+    </Section></> : null}
+    {stats.length ? <Section title={TEXT.statTitle}><Stats items={stats} /></Section> : null}
     <Section title={TEXT.stepTitle}><ol className={styles.steps}>{HUB_INVEST_STEPS.map((item) => <li key={item.id}><strong>{item.title}</strong><span>{item.line}</span></li>)}</ol></Section>
-    <Section title={TEXT.whoTitle} line={TEXT.whoLine(HUB_INVESTORS.length)}>
+    {investors ? <Section title={TEXT.whoTitle} line={TEXT.whoLine(HUB_INVESTORS.length)}>
       <label className={styles.select}><span>{TEXT.region}</span><select value={region} onChange={(event) => { setRegion(event.target.value); setAll(false); }} data-hub-region=""><option value="">{TEXT.all}</option>{regions.map((item) => <option key={item.region} value={item.region}>{`${item.region} ${item.count}`}</option>)}</select></label>
       <ul className={styles.names} data-hub-investors={list.length}>{shown.map((item) => <li key={item.name}><strong>{item.name}</strong><span>{[item.kind, item.region, ...item.fields].join(" · ")}</span></li>)}</ul>
       {list.length > 8 ? <button type="button" className={styles.action} onClick={() => setAll(!all)} data-hub-more="">{all ? TEXT.fold : `${TEXT.more} ${list.length - 8}`}</button> : null}
       <Source source={HUB_INVESTORS_SOURCE} />
-      {HUB_INVEST_PLACES.map((item) => <a key={item.id} className={styles.place} href={item.url} target="_blank" rel="noopener noreferrer"><strong>{item.name}</strong><span>{item.line}</span></a>)}
-    </Section>
+      {places.map((item) => <a key={item.id} className={styles.place} href={item.url} target="_blank" rel="noopener noreferrer"><strong>{item.name}</strong><span>{item.line}</span></a>)}
+    </Section> : null}
     <p className={styles.note} data-hub-invest-note="">{TEXT.investNote}</p>
   </div>;
 }
@@ -120,7 +122,8 @@ function Invest() {
 /** 배우기 — 확인된 답 일곱 · 공식 숫자 · 논문 · 무료 강의 */
 function Learn({ lessons, taste, onTask }: { lessons: readonly HubLessonView[]; taste: TasteBox; onTask(id: string): void }) {
   const [open, setOpen] = useState<string | null>(null);
-  const papers = useMemo(() => orderByTaste(HUB_PAPERS, (item) => [stageTag(item.stage)], taste.settled, taste.profile, taste.now), [taste.settled, taste.profile, taste.now]);
+  const today = kstToday(taste.now), numbers = hubFresh(HUB_NUMBERS, today), classes = hubFresh(HUB_CLASSES, today);
+  const papers = useMemo(() => orderByTaste(hubFresh(HUB_PAPERS, today), (item) => [stageTag(item.stage)], taste.settled, taste.profile, taste.now), [taste.settled, taste.profile, taste.now]);
   const [all, setAll] = useState(false);
   const isRead = (id: string) => taste.taste.r.includes(id);
   return <div role="tabpanel" aria-label={hubTabs(true)[3].label} data-hub-learn="">
@@ -136,8 +139,8 @@ function Learn({ lessons, taste, onTask }: { lessons: readonly HubLessonView[]; 
         </details>
       </li>)}</ol>
     </Section> : null}
-    <Section title={TEXT.numberTitle}><Stats items={HUB_NUMBERS} /></Section>
-    <Section title={TEXT.paperTitle}>
+    {numbers.length ? <Section title={TEXT.numberTitle}><Stats items={numbers} /></Section> : null}
+    {papers.length ? <Section title={TEXT.paperTitle}>
       <ul className={styles.papers}>{(all ? papers : papers.slice(0, 4)).map((item) => <li key={item.id} data-hub-paper={item.id}>
         <h3>{item.title}</h3>
         <p className={styles.line}>{item.line}</p>
@@ -145,7 +148,7 @@ function Learn({ lessons, taste, onTask }: { lessons: readonly HubLessonView[]; 
         <p className={styles.source} data-hub-source=""><span>{item.cite}</span><a href={item.source.url} target="_blank" rel="noopener noreferrer" onClick={() => taste.read(`paper-${item.id}`)}>{TEXT.original}</a></p>
       </li>)}</ul>
       {papers.length > 4 ? <button type="button" className={styles.action} onClick={() => setAll(!all)} data-hub-more="">{all ? TEXT.fold : `${TEXT.more} ${papers.length - 4}`}</button> : null}
-    </Section>
-    <Section title={TEXT.classTitle}>{HUB_CLASSES.map((item) => <a key={item.id} className={styles.place} href={item.url} target="_blank" rel="noopener noreferrer"><strong>{item.name}</strong><span>{item.line}</span></a>)}</Section>
+    </Section> : null}
+    {classes.length ? <Section title={TEXT.classTitle}>{classes.map((item) => <a key={item.id} className={styles.place} href={item.url} target="_blank" rel="noopener noreferrer"><strong>{item.name}</strong><span>{item.line}</span></a>)}</Section> : null}
   </div>;
 }

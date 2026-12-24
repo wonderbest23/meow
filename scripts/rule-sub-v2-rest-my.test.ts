@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 
 /*
  * 내 설정 하위 화면 2차 시안 — 남은 화면 맞추기(사장님 2026-12-17). 값은 우리가 정한 값(lib/look/sub-v2-rest-my.json + 바탕 값 lib/look/sub-v2-my.json), 참고 앱 실측이 아니다.
+ * 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json) — 값 표가 그 표와 같은 값인지도 본다.
  *   T1 흰 바탕     남은 화면 열여섯(들어가는 동안 화면 포함)이 모두 SubScreen tone="white" — 회색 바탕 + 둥근 흰 카드가 남지 않는다
  *   T2 스위치 화면  AI 국외 이전 동의 · 앱 잠금(개인정보 › 앱 잠금)은 대표 카드, 앱 잠금 스위치 둘은 선으로 나눈 줄(앞 선 아이콘 · 제목과 설명 · 오른쪽 스위치)
- *   T3 단계 · 위젯 · 개인정보 안내  테두리 대표 카드 · 파란 기운 요약 · 파란 단추 · 선으로 나눈 안내 줄 · 꺾쇠 줄
- *   T4 연결 권한 · 기기 · 2단계 인증 · 금고 기록  테두리 줄 · 대표 카드 · 묶음 이름 + 선으로 나눈 줄 · 파란 단추
- *   T5 서버가 보낸 화면(운영자 화면 다섯)  묶음 이름 + 선으로 나눈 줄 · 파란 글 알약 단추
- *   T6 색           고정 색(#hex · rgb) 없이 토큰만 · 파랑 글은 밝은 화면에서 짙게, 어두운 화면에서 --ui-blue · 초점 테두리 · 누르는 자리 44
+ *   T3 단계 · 위젯 · 개인정보 안내  테두리 대표 카드 · 옅은 기운 요약 · 검정 단추 · 선으로 나눈 안내 줄 · 꺾쇠 줄
+ *   T4 연결 권한 · 기기 · 2단계 인증 · 금고 기록  테두리 줄 · 대표 카드 · 묶음 이름 + 선으로 나눈 줄 · 검정 단추
+ *   T5 서버가 보낸 화면(운영자 화면 다섯)  묶음 이름 + 선으로 나눈 줄 · 강조색 글 네모 단추(가는 테)
+ *   T6 색           고정 색(#hex · rgb) 없이 토큰만 · 강조색 글 = --ui-accent · 채운 단추 = --ui-fill + --ui-on-fill(두 테마) · 초점 테두리 · 누르는 자리 44
  *   T7 그대로       배선(data-* · 저장 길 · 잠금 조건 · 줄 차례) · 다른 화면이 같이 쓰는 부품(막대 · 6칸 코드 · 로그인 쪽 단추)
  * 실제 화면에서 재는 쪽은 scripts/ui-rules.mjs(MEASURED_AUTONOMY) · scripts/ui-rules-measured-values-2.mjs · scripts/ui-rules-safe-area.mjs · scripts/ui-rules.d/connection-settings.mjs.
  */
@@ -30,6 +31,7 @@ const MARK = "남은 화면 맞추기(2026-12-17)";
 function block(css: string, path: string): string { const from = css.indexOf(MARK); assert.ok(from >= 0, `${path}: '${MARK}' 표시`); const rest = css.slice(from); return rest.slice(rest.indexOf("*/") + 2).replace(/\/\*[\s\S]*?\*\//g, ""); }
 const R = JSON.parse(text("lib/look/sub-v2-rest-my.json"));
 const L = JSON.parse(text(R.base));
+const E = JSON.parse(text("lib/look/editorial.json"));
 const DARK = ':global(html[data-app-theme="dark"])';
 const MY = "app/plan/my/my.module.css", DETAIL = "app/plan/my/settings-detail.module.css", PANEL = "app/plan/my/action-panel.module.css";
 const px = (value: string) => parseFloat(value);
@@ -39,6 +41,12 @@ const drops = (source: string, sheet: string, names: string[], where: string) =>
 rule("T0 값 표 — 우리가 정한 값이라고 적혀 있고, 바탕 값은 알림 · 계정 보호 표를 읽는다", () => {
   assert.match(R._, /사장님 2026-12-17\(남은 화면 맞추기\)이 정한 우리 값이다\. 참고 앱을 잰 값이 아니다/);
   assert.equal(R.base, "lib/look/sub-v2-my.json"); assert.ok(L.tint && L.accent && L.hair && L.tap);
+  // 2026-12-25 새 모양과 같은 값 — 채운 단추 셋(단추 · 보내기 · 2단계 인증)과 네모 모서리, 화면 규칙이 재는 회색 글(seen)
+  for (const key of ["background", "darkBackground"]) assert.equal(R.button[key], E.button.fill, `button.${key}`);
+  for (const key of ["color", "darkColor"]) assert.equal(R.button[key], E.button.onFill, `button.${key}`);
+  assert.equal(R.panel.submit.background, E.button.fill); assert.equal(R.panel.submit.color, E.button.onFill);
+  for (const radius of [R.button.radius, R.detail.more.radius, R.detail.cta.radius, R.panel.button.radius]) assert.equal(radius, E.button.radius, "단추 모서리");
+  assert.deepEqual(R.seen.sub, [1, 3, 5].map((at) => parseInt(E.tokens["--ui-sub"].slice(at, at + 2), 16)));
 });
 
 rule("T1 흰 바탕 — 남은 화면 열여섯 모두(들어가는 동안 화면도) 회색 바탕이 아니다", () => {
@@ -81,7 +89,7 @@ rule("T2 스위치 화면 — 대표 카드(AI 동의 · 앱 잠금) · 선으�
   assert.ok(px(row["min-height"]) >= L.tap && px(hero["min-height"]) >= L.tap, "누르는 자리");
 });
 
-rule("T3 단계 · 위젯 · 개인정보 안내 — 테두리 대표 카드 · 파란 기운 요약 · 파란 단추 · 선으로 나눈 줄", () => {
+rule("T3 단계 · 위젯 · 개인정보 안내 — 테두리 대표 카드 · 옅은 기운 요약 · 검정 단추 · 선으로 나눈 줄", () => {
   const css = text(MY), V = R.level;
   const card = decl(css, ".v2Card");
   assert.equal(card["border-radius"], R.card.radius); assert.equal(card.border, R.card.border); assert.equal(card.background, R.card.background); assert.equal(card.padding, R.card.padding);
@@ -128,7 +136,7 @@ rule("T3 단계 · 위젯 · 개인정보 안내 — 테두리 대표 카드 · 
   drops(privacy, "styles", ["facts", "pills", "pillItem", "pill", "pillLabel", "chev"], "개인정보 안내");
 });
 
-rule("T4 연결 권한 · 기기 · 2단계 인증 · 금고 기록 — 테두리 줄 · 대표 카드 · 묶음 이름 + 선으로 나눈 줄 · 파란 단추", () => {
+rule("T4 연결 권한 · 기기 · 2단계 인증 · 금고 기록 — 테두리 줄 · 대표 카드 · 묶음 이름 + 선으로 나눈 줄 · 검정 단추", () => {
   const css = text(DETAIL), D = R.detail;
   const group = decl(css, ".protGroup");
   assert.equal(group.margin, D.group.margin); assert.equal(group["font-size"], D.group.label); assert.equal(group["font-weight"], D.group.labelWeight);
@@ -189,7 +197,7 @@ rule("T4 연결 권한 · 기기 · 2단계 인증 · 금고 기록 — 테두�
   assert.match(activity, /className=\{styles\.protItem\} onClick=\{\(\) => setOpen\(group\)\} data-vault-row=\{group\.kind\}>/);
 });
 
-rule("T5 서버가 보낸 화면(계정 보호 허브 · 앱 설정 · AI 캐릭터 · 친구 · 프로필 · 금고) — 묶음 이름 + 선으로 나눈 줄 · 파란 글 단추", () => {
+rule("T5 서버가 보낸 화면(계정 보호 허브 · 앱 설정 · AI 캐릭터 · 친구 · 프로필 · 금고) — 묶음 이름 + 선으로 나눈 줄 · 강조색 글 단추", () => {
   const css = text(PANEL), P = R.panel, view = text("app/plan/my/ActionPanel.tsx");
   assert.equal(decl(css, ".row").padding, P.rowPadding); assert.equal(decl(css, ".rowHead")["min-height"], P.rowMinHeight); assert.equal(P.rowMinHeight, L.alerts.row.minHeight);
   assert.equal(decl(css, ".value")["font-size"], P.value); assert.equal(decl(css, ".value").color, R.note.color);
@@ -210,7 +218,7 @@ rule("T5 서버가 보낸 화면(계정 보호 허브 · 앱 설정 · AI 캐릭
   for (const screen of ["account-security/page.tsx", "vault-info/page.tsx", "app-prefs/AppPrefsPanel.tsx", "character/CharacterPanel.tsx", "social/SocialPanel.tsx"]) assert.match(text(`app/plan/my/${screen}`), /<ActionPanel id="/, `${screen}: 같은 부품`);
 });
 
-rule("T6 색 — 토큰만 · 파랑 글은 밝은 화면에서 짙게 · 어두운 화면에서 --ui-blue · 초점 테두리", () => {
+rule("T6 색 — 토큰만 · 강조색 하나 · 채움은 새 모양 채움 · 초점 테두리", () => {
   const fixed = /#[0-9a-f]{3,8}\b|rgba?\(|\bwhite\b(?!-)/i;
   for (const [path, must, focus] of [
     [MY, /\.v2/, [".v2Button:focus-visible", ".v2Link:focus-visible"]],
@@ -223,7 +231,7 @@ rule("T6 색 — 토큰만 · 파랑 글은 밝은 화면에서 짙게 · 어두
     for (const selector of focus) assert.match(decl(css, selector).outline, /var\(--app-focus-ring\)/, selector);
   }
   const detail = text(DETAIL);
-  assert.equal(decl(detail, ".protPage")["--sub-accent"], L.accentValue); assert.equal(decl(detail, ".protPage")["--sub-fill"], L.accentValue);
+  assert.equal(decl(detail, ".protPage")["--sub-accent"], L.accentValue); assert.equal(decl(detail, ".protPage")["--sub-fill"], L.fillValue);
   assert.equal(decl(detail, `${DARK} .protPage`)["--sub-accent"], L.accentDark);
   const panel = text(PANEL).replace(/\/\*[\s\S]*?\*\//g, "");
   assert.ok(!fixed.test(panel), "action-panel.module.css: 고정 색이 없다");

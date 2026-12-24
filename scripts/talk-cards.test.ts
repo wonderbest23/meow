@@ -13,8 +13,8 @@ import { tl } from "../lib/look/toss.mjs";
  *   1) 4-2 선택지 카드 — 회색 #F4F4F4 묶음(최대 321 · r22 · 안쪽 8), 질문은 카드 안 16 #000(가장자리에서 16), 흰 줄 40(r14 · 사이 4) + 번호 칸 24 #F2F2F2 · 번호 13 #A8A8A8.
  *      누르면 곧바로 손님 말풍선(고른 보기 글)이 붙고, 카드는 그대로 남아 고른 줄만 흰 + ✓, 나머지는 흐려지고 더는 못 누른다. 확인 단추가 없다
  *   2) 4-3 서버 브라우저 카드 — 회색 #F4F4F4 말풍선(r22 · 안쪽 18 · 너비 = AI 말풍선 최대), 제목 16 굵게 #000, 안내 한 줄 16 #9A9A9A(… 로 자름) · 경과 시간 m:ss,
- *      썸네일 가로 꽉 321:158 · 테두리 1px #D8D8D4(모서리 없음), 검정 알약 42 · 흰 굵은 글 '열기'. 끝나면 썸네일 흐림 · 흰 알약 '만료됨 · 다시 열기' · 경과 시간 없음
- *   2-1) 만료 알약의 [다시 열기](참고 앱 도움말 "카드가 만료되면 '만료됨. 다시 열어 달라고 하기'") — 누르면 손님 말 '브라우저를 다시 열어 줘' 하나가 대화에 간다.
+ *      썸네일 가로 꽉 321:158 · 테두리 1px #D8D8D4(모서리 없음), 검정 네모 42(모서리는 2026-12-25 새 모양) · 흰 굵은 글 '열기'. 끝나면 썸네일 흐림 · 옅은 표식 '만료됨 · 다시 열기' · 경과 시간 없음
+ *   2-1) 만료 표식의 [다시 열기](참고 앱 도움말 "카드가 만료되면 '만료됨. 다시 열어 달라고 하기'") — 누르면 손님 말 '브라우저를 다시 열어 줘' 하나가 대화에 간다.
  *      카드가 손님 대신 말하는 기존 길(onSay = Talk 의 send — 본인확인 카드 · 보기 칩과 같은 길)로만. 두 번 눌러도 · 새로 열어도 하나(대화 기록에 그 말이 있으면 더 못 누른다)
  *   3) 4-4 작업 진행/끝 — 대화 안에 진행 카드도, 끝났어요 · ✓ 줄도 없다(진행은 머리줄 상태 한 줄, 결과는 AI 의 말)
  *   4) 답한 카드 · 끝난 브라우저 카드는 이 기기 기록에 남는다(썸네일은 저장하지 않는다). AI 에게 보내는 지난 대화에는 한 줄로
@@ -27,6 +27,9 @@ async function rule(name: string, body: () => Promise<void> | void) {
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+/** 2026-12-25 새 모양 — 색 · 단추 · 칩 모서리는 이 표(크기 · 글은 실측 그대로) */
+const E = JSON.parse(read("lib/look/editorial.json"));
+const rx = (value: string) => new RegExp(`${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=;|\\s|$)`);
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/^\s*\/\/.*$/gm, "");
 const block = (css: string, selector: string) => { const at = css.search(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`)); assert.ok(at >= 0, `CSS 에 ${selector} 규칙이 있다`); const open = css.indexOf("{", at), close = css.indexOf("}", open); return css.slice(open + 1, close); };
 const has = (body: string, prop: string, value: RegExp, why: string) => assert.match(body, new RegExp(`(^|;|\\s)${prop}:\\s*${value.source}`, "i"), why);
@@ -46,7 +49,7 @@ async function main() {
     has(question, "font-size", /16px/, "질문 16"); has(question, "color", /#000000/, "질문 #000"); has(question, "padding", /8px/, "질문은 가장자리에서 8 + 8 = 16");
     has(block(choiceCss, ".rows"), "gap", /4px/, "줄 사이 4");
     const row = block(choiceCss, ".card .rows button");
-    has(row, "min-height", /40px/, "줄 40"); has(row, "border-radius", /14px/, "줄 r14"); has(row, "background", /var\(--tl-inset,/, `줄 = 토스식 표 --tl-inset ${tl("--tl-inset")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 흰 카드 위 옅은 회색 줄)`); has(row, "font-size", /16px/, "보기 16"); has(row, "color", /#000000/, "보기 #000");
+    has(row, "min-height", /40px/, "줄 40"); has(row, "border-radius", rx(E.card.radius), "줄 모서리 = 새 모양"); has(row, "background", /var\(--tl-inset,/, `줄 = 토스식 표 --tl-inset ${tl("--tl-inset")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 흰 카드 위 옅은 회색 줄)`); has(row, "font-size", /16px/, "보기 16"); has(row, "color", /#000000/, "보기 #000");
     const no = block(choiceCss, ".no");
     has(no, "width", /24px/, "번호 칸 24"); has(no, "height", /24px/, "번호 칸 24"); has(no, "background", /var\(--tl-card,/, `번호 칸 = 토스식 표 --tl-card ${tl("--tl-card")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 옅은 회색 줄 위 흰 칸)`); has(no, "color", /var\(--tl-sub,/, `번호 = 토스식 표 --tl-sub ${tl("--tl-sub")}(같은 결정)`); has(no, "font-size", /13px/, "번호 13");
     // 고른 뒤 — 모두 못 누름, 고른 줄은 흰 그대로 + ✓, 나머지는 흐림 .5(앱 코드 textSecondary #000 50%)
@@ -80,12 +83,12 @@ async function main() {
     const thumb = block(browserCss, ".thumb");
     has(thumb, "width", /100%/, "가로 꽉"); has(thumb, "aspect-ratio", /321 \/ 158/, "321:158"); has(thumb, "border", /1px solid #d8d8d4/, "테두리 1px #D8D8D4"); has(thumb, "border-radius", /0/, "모서리 없음(명세 그림 ┌┐)");
     const open = block(browserCss, ".card .open");
-    has(open, "height", /42px/, "알약 42"); has(open, "border-radius", /999px/, "알약"); has(open, "background", /#000000/, "검정"); has(open, "color", /#ffffff/, "흰 글"); has(open, "font-weight", /700/, "굵게");
+    has(open, "height", /42px/, "단추 42"); has(open, "border-radius", rx(E.button.radius), "작은 모서리의 네모(2026-12-25 새 모양)"); has(open, "background", /#000000/, "검정"); has(open, "color", /#ffffff/, "흰 글"); has(open, "font-weight", /700/, "굵게");
     assert.match(browserTsx, />열기</, "단추 글 '열기'");
     // 끝/만료
     has(block(browserCss, ".card[data-expired] .thumb"), "opacity", /\.5/, "끝나면 썸네일 흐림(앱 코드 textSecondary .5)");
     const expired = block(browserCss, ".expired");
-    has(expired, "height", /42px/, "같은 자리 · 같은 높이"); has(expired, "background", /var\(--tl-inset,/, `알약 = 토스식 표 --tl-inset ${tl("--tl-inset")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 흰 카드 위 옅은 회색 알약)`); has(expired, "border-radius", /999px/, "알약");
+    has(expired, "height", /42px/, "같은 자리 · 같은 높이"); has(expired, "background", /var\(--tl-inset,/, `표식 = 토스식 표 --tl-inset ${tl("--tl-inset")}(사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 흰 카드 위 옅은 회색 표식)`); has(expired, "border-radius", rx(E.chip.tag), "표식 모서리(새 모양)");
     assert.match(browserTsx, />만료됨</, "'만료됨'");
     assert.match(browserTsx, /!expired && since \? <span className=\{styles\.time\}/, "끝나면 경과 시간이 사라진다");
     assert.match(browserTsx, /\{`\\u00a0· \$\{browserElapsed\(since, now\)\}`\}/, "'안내 · m:ss' 사이 띄어쓰기는 줄 안(flex)에서 사라지지 않는 빈칸으로(2026-12-04 캡처에서 '주세요· 0:02'로 붙어 보였다)");
@@ -102,12 +105,12 @@ async function main() {
 
   await rule("2-1) 만료 알약 = '만료됨 · 다시 열기'(다시 열기 검정 굵게) — 누르면 손님 말 '브라우저를 다시 열어 줘' 하나, 두 번 눌러도 · 새로 열어도 하나", () => {
     assert.equal(BROWSER_REOPEN_SAID, "브라우저를 다시 열어 줘");
-    // 모양 — 한 알약 안 한 줄: '만료됨'(회색) · '다시 열기'(검정 굵게). 명세 10 §4-3
+    // 모양 — 한 표식 안 한 줄: '만료됨'(회색) · '다시 열기'(검정 굵게). 명세 10 §4-3
     const pill = block(browserCss, ".expired");
     has(pill, "display", /flex/, "글과 단추가 한 줄(grid 면 두 줄로 쌓인다)"); has(pill, "color", /#7a7a7a/, "'만료됨' · 가운뎃점은 회색");
     const again = block(browserCss, ".card .reopen");
-    has(again, "color", /#000000/, "'다시 열기' 검정"); has(again, "font-weight", /700/, "'다시 열기' 굵게"); has(again, "height", /100%/, "누르는 자리 = 알약 높이 42");
-    assert.match(browserTsx, /<p className=\{styles\.expired\} data-agent-browser-expired=""><span>만료됨<\/span>\{onReopen \? <>\{"\\u00a0·\\u00a0"\}<button type="button" className=\{styles\.reopen\} onClick=\{reopen\} disabled=\{asked \|\| reopened\} data-agent-browser-reopen="">다시 열기<\/button><\/> : null\}<\/p>/, "만료 알약 안: 만료됨 · [다시 열기]");
+    has(again, "color", /#000000/, "'다시 열기' 검정"); has(again, "font-weight", /700/, "'다시 열기' 굵게"); has(again, "height", /100%/, "누르는 자리 = 표식 높이 42");
+    assert.match(browserTsx, /<p className=\{styles\.expired\} data-agent-browser-expired=""><span>만료됨<\/span>\{onReopen \? <>\{"\\u00a0·\\u00a0"\}<button type="button" className=\{styles\.reopen\} onClick=\{reopen\} disabled=\{asked \|\| reopened\} data-agent-browser-reopen="">다시 열기<\/button><\/> : null\}<\/p>/, "만료 표식 안: 만료됨 · [다시 열기]");
     // 누르는 손 — 그려지기 전에 두 번 닿아도(같은 순간 두 번) 한 번. 대화 기록에 이미 그 말이 있으면(새로 열어도 · 다른 기기에서도) 못 누른다
     assert.match(browserTsx, /const reopen = \(\) => \{ if \(pressOnce\(pressed, reopened, \(\) => onReopen\?\.\(\)\)\) setAsked\(true\); \};/, "누르면 pressOnce 로 한 번만");
     // 기존 길로만 — 카드가 손님 대신 말하는 onSay(= Talk 의 send: 손님 말풍선 + AI 에게 보냄). 새 보내기 길을 만들지 않는다

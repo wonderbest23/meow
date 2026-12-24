@@ -36,5 +36,7 @@ export const HUB_TEXT = {
   photoNote: "사진은 AI로 그렸어요",
 } as const;
 
+/** 다시 확인할 날이 지난 자료는 화면에 내지 않는다 — 오래된 숫자를 지금 것처럼 보이지 않게 */
+export const hubFresh = <T extends { source: HubSource }>(items: readonly T[], today: string): T[] => items.filter((item) => item.source.recheckBy >= today);
 /** 출처 한 줄 — 이름 · 자료가 나온 날 · 우리가 확인한 날 */
 export const hubSourceLine = (source: HubSource) => `${source.name} · ${source.date.replaceAll("-", ".")} · ${HUB_TEXT.checked(source.checkedAt.replaceAll("-", "."))}`;

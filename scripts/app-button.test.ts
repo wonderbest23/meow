@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 /*
  * UI 공통 규격 2: 버튼 — 앱 화면의 주·보조·글자·위험 버튼은 components/app-button 하나로 그린다.
- * 1) 규격: 종류 넷(primary·secondary·text·danger) × 크기 둘(기본 44px · 작은 36px, 누르는 자리 44px), 모서리 8px, 글자 .9375rem/600,
+ * 1) 규격: 종류 넷(primary·secondary·text·danger) × 크기 둘(기본 44px · 작은 36px, 누르는 자리 44px), 모서리 하나(새 모양 lib/look/editorial.json button.radius), 글자 .9375rem/600,
  *    --app-* 토큰만, PC·모바일 같은 모양(@media 는 움직임 줄이기만), 포커스 표시 하나, 막힘·로딩 상태, 링크로도 쓴다
  *    + 설정 화면(lovable 구조 3단계): 종류 soft(회색 14% 채움)·dangerOutline(빨간 테두리), 크기 compact 32 · mini 28 · adaptive(PC · 휴대폰 32)
  *    · large 48 r12. @media 는 움직임 줄이기 · 손가락 누르는 자리(pointer:coarse)만
@@ -12,6 +12,8 @@ import { readFileSync } from "node:fs";
  * 4) 바꾼 파일에는 예전 파란 hex·글자·선 hex 가 남지 않는다
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+/** 2026-12-25 새 모양 — 단추 모서리는 이 표 하나 */
+const E = JSON.parse(read("lib/look/editorial.json")) as { button: { radius: string } };
 const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "");
 
 // 1) 규격
@@ -22,7 +24,7 @@ const rule = (source: string, selector: string) => {
   return source.slice(at, source.indexOf("}", at) + 1);
 };
 const base = rule(css, ".button[data-variant]");
-for (const part of ["display:inline-flex", "min-height:44px", "border-radius:8px", "font-size:.9375rem", "font-weight:600", "height:auto"]) {
+for (const part of ["display:inline-flex", "min-height:44px", `border-radius:${E.button.radius}`, "font-size:.9375rem", "font-weight:600", "height:auto"]) {
   assert.ok(base.includes(part), `버튼 기본 규격에 '${part}' 가 없다`);
 }
 assert.doesNotMatch(base, /(?:^|[\s;{])margin\s*:/, "공통 버튼이 바깥 여백을 정했다 — 자리는 쓰는 쪽이 정한다");
@@ -32,8 +34,9 @@ assert.match(rule(css, ".button[data-variant][data-size=small]::before"), /inset
 const variants = [...new Set([...css.matchAll(/\.button\[data-variant=(\w+)\]/g)].map(match => match[1]))];
 assert.deepEqual(variants.sort(), ["danger", "dangerOutline", "inverse", "link", "primary", "secondary", "soft", "text"], "버튼 종류는 넷 + 설정 화면 둘(soft · dangerOutline) + 로그인 화면 둘(inverse · link)뿐이다");
 const large = rule(css, ".button[data-variant][data-size=large]");
-assert.match(large, /height:48px; min-height:48px;[^}]*border-radius:12px;/, "설정 목록 맨 아래 단추(large)는 48px r12");
-assert.doesNotMatch(css.replace(large, ""), /border-radius:\s*(?!8px)\d/, "모서리는 8px 하나(large 48 만 12px) — 알약형(999px)은 칩·선택지에만");
+assert.match(large, /height:48px; min-height:48px;/, "설정 목록 맨 아래 단추(large)는 48px");
+const corners = [...css.matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;}]+)/g)].map((match) => match[1].trim());
+assert.deepEqual([...new Set(corners)], [E.button.radius], "모서리는 하나(크기 · 종류마다 따로 두지 않는다) — 알약형(999px)도 없다");
 assert.match(rule(css, ".button[data-variant][data-size=compact], .button[data-variant][data-size=adaptive]"), /height:32px; min-height:32px; padding:6px 10px;[^}]*font-size:\.875rem; font-weight:400;/, "설정 행 카드 단추는 32px · 14px/400");
 assert.match(rule(css, ".button[data-variant][data-size=mini]"), /height:28px; min-height:28px;/, "작은 안내 띠 단추는 28px");
 assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, "버튼 색을 하드코딩했다 — --app-* 토큰만 쓴다");
@@ -82,10 +85,14 @@ for (const [text, background] of [["surface", "primary"], ["surface", "primary-h
   assert.ok(ratio >= 4.5, `--app-${text} / --app-${background} 대비 ${ratio.toFixed(2)} — 4.5:1 미만`);
 }
 assert.ok(contrast("focus-ring", "surface") >= 3, "포커스 선이 흰 바탕에서 3:1 미만이다");
-/* 주 단추는 파란 그라데이션(대표 결정 2026-11-26) — 흰 글자가 그라데이션 양 끝 · 누른 색 모두에서 4.5:1 이상 */
-assert.match(rule(css, ".button[data-variant=primary]"), /background:var\(--app-cta\); background-origin:border-box; border-color:transparent; color:var\(--app-on-cta\);/, "주 단추는 --app-cta 그라데이션에 흰 글자");
-assert.equal(raw("cta"), "linear-gradient(135deg, var(--app-cta-from), var(--app-cta-to))");
-for (const stop of ["cta-from", "cta-to", "cta-hover-from", "cta-hover-to"]) {
+/* 주 단추는 검정 평면(새 모양 2026-12-25 — 2026-11-26 파란 그라데이션을 대신한다) — 글자가 보통 · 누른 색 모두에서 4.5:1 이상, 어두운 화면도 */
+assert.match(rule(css, ".button[data-variant=primary]"), /background:var\(--app-cta\); background-origin:border-box; border-color:transparent; color:var\(--app-on-cta\);/, "주 단추는 --app-cta 에 --app-on-cta 글자");
+assert.equal(raw("cta"), JSON.parse(read("lib/look/editorial.json")).tokens["--ui-fill"], "주 단추 바탕 = 새 모양의 채움"); assert.equal(raw("cta-shadow"), "none");
+{
+  const dark = theme.slice(theme.indexOf('html[data-app-theme="dark"]')), of = (name: string) => new RegExp(`--app-${name}: (#[0-9a-f]{6});`, "i").exec(dark)?.[1] ?? "";
+  for (const stop of ["cta", "cta-hover"]) { const [x, y] = [luminance(of("on-cta")), luminance(of(stop))].sort((p, q) => q - p) as [number, number]; assert.ok((x + 0.05) / (y + 0.05) >= 4.5, `어두운 화면 --app-on-cta / --app-${stop}`); }
+}
+for (const stop of ["cta", "cta-hover"]) {
   const ratio = contrast("on-cta", stop);
   assert.ok(ratio >= 4.5, `--app-on-cta / --app-${stop} 대비 ${ratio.toFixed(2)} — 4.5:1 미만`);
 }

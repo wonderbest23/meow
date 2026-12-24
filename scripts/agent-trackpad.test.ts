@@ -253,7 +253,7 @@ async function main() {
     const menu = block(".menu"); assert.match(menu, /width: 169\.9px/); assert.match(menu, /background: #000000/);
     const item = block(".menuItem"); assert.match(item, /height: 36px/); assert.match(item, /color: #b3b3b3/); assert.match(item, /font-size: 16px/); assert.match(item, /padding-left: 32px/);
     assert.match(block(".scrim"), /rgb\(0 0 0 \/ \.3\)/);
-    const sheet = block(".sheet"); assert.match(sheet, /background: #1c1c1e/); assert.match(sheet, /border-radius: 32px 32px 0 0/); assert.match(sheet, /height: 50%/);
+    const sheet = block(".sheet"); assert.match(sheet, /background: #1c1c1e/); assert.ok(sheet.includes(`border-radius: ${JSON.parse(read("lib/look/editorial.json")).sheet.radius}`), "위 모서리 = 새 모양"); assert.match(sheet, /height: 50%/);
     const handle = block(".handle"); assert.match(handle, /width: 28px/); assert.match(handle, /height: 6px/); assert.match(handle, /background: #333335/);
     assert.match(block(".sheetTitle"), /font-size: 19px/); assert.match(block(".sheetTitle"), /color: #e8e8e8/);
     assert.match(block(".sheetClose"), /background: #333335/);
@@ -331,7 +331,7 @@ async function main() {
     assert.ok(Math.abs(panelH - (REF.panelBottom - REF.panelTop)) < 0.1, `판 높이 ${(REF.panelBottom - REF.panelTop).toFixed(2)} — ${panelH}`);
     assert.ok(Math.abs(padTop + row / 2 - (REF.text1 - REF.panelTop)) < 0.1, `첫 줄 글 가운데 = 판 위끝 + ${(REF.text1 - REF.panelTop).toFixed(1)}(판 안 자리는 실측 그대로)`);
     assert.ok(Math.abs(padTop + row * 1.5 - (REF.text2 - REF.panelTop)) < 0.3, `둘째 줄 글 가운데 = 판 위끝 + ${(REF.text2 - REF.panelTop).toFixed(1)}`);
-    assert.ok(Math.abs(px(prop(".menu", "border-radius")) - REF.corner) < 0.1, `판 모서리 ${REF.corner.toFixed(2)}`);
+    assert.equal(prop(".menu", "border-radius"), "var(--ui-r)", "판 모서리 = 새 모양(2026-12-25)");
     const shadow = prop(".menu", "box-shadow").match(/^0 0 ([\d.]+)px rgb\(0 0 0 \/ (\.\d+)\)$/);
     assert.ok(shadow && Math.abs(Number(shadow[1]) - 2 * REF.shadowSigma) < 0.1 && Number(shadow[2]) === 0.18, `판 그림자 0 0 ${(2 * REF.shadowSigma).toFixed(1)}px .18 — ${prop(".menu", "box-shadow")}`);
     // 375 · 412 폭에서 자리 계산 — 화면 밖으로 안 나가고, ← 원 · 메뉴 글은 안 가리고, ? · ··· 원은 하나도 가리지 않는다(원 아래끝과 판 사이 틈)

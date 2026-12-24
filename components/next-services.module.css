@@ -7,7 +7,7 @@
 .root .group h3 { margin: 0 0 10px; font-size: 1.0625rem; }
 .root .group h3 small { margin-left: 6px; color: var(--app-muted, var(--app-muted)); font-size: .8125rem; font-weight: 400; }
 .list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--app-line, var(--app-line)); border-radius: 12px; background: var(--app-surface, var(--app-surface)); min-width: 0; }
+.card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--app-line, var(--app-line)); border-radius: var(--ui-r); background: var(--app-surface, var(--app-surface)); min-width: 0; }
 .card[data-badge="first"], .card[data-badge="need"] { border-color: var(--app-focus-ring); box-shadow: 0 0 0 1px #9cc0f5 inset; }
 .cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cardHead strong { font-size: 1rem; color: var(--app-text, var(--app-text)); }
@@ -21,14 +21,14 @@
 /* 입력칸·라벨 모양은 공통 입력칸(components/app-field)이 정한다 — 여기서는 자리만 */
 .form label small { color: var(--app-muted); font-weight: 400; }
 .formActions { display: flex; justify-content: flex-end; gap: 8px; }
-.root .done { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: var(--app-success-bg, var(--app-success-bg)); color: var(--app-success, var(--app-success)); font-size: .9375rem; font-weight: 600; }
+.root .done { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--ui-r); background: var(--app-success-bg, var(--app-success-bg)); color: var(--app-success, var(--app-success)); font-size: .9375rem; font-weight: 600; }
 .root .error { margin: 0; font-size: .875rem; color: var(--app-danger, var(--app-danger)); }
 /* 신청 내역을 못 불러왔을 때 — 안내 + '다시 시도' */
 .loadError { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .history { margin-top: 22px; }
 .history h3 { margin: 0 0 10px; font-size: 1.0625rem; }
 .history ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.history li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--app-raised, var(--app-raised)); }
+.history li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: var(--ui-r); background: var(--app-raised, var(--app-raised)); }
 .history li > span { display: grid; gap: 2px; min-width: 0; }
 .history li strong { font-size: .9375rem; }
 .history li small { font-size: .78125rem; color: var(--app-muted, var(--app-muted)); }
@@ -40,7 +40,7 @@
 }
 
 /* 홈페이지 화면의 작은 카드 — 위 '유지보수 하기' 카드와 같은 크기, 색만 옅게 */
-.card2 { display: grid; gap: 2px; margin: 8px 0; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--app-line-strong); background: var(--app-soft); color: var(--app-selected-text); text-decoration: none; }
+.card2 { display: grid; gap: 2px; margin: 8px 0; padding: 16px 18px; border-radius: var(--ui-r); border: 1px solid var(--app-line-strong); background: var(--app-soft); color: var(--app-selected-text); text-decoration: none; }
 .card2 span { font-size: .75rem; opacity: .85; }
 .card2 strong { display: inline-flex; align-items: center; gap: 6px; font-size: 1rem; font-weight: 700; }
 .card2 small { font-size: .8125rem; opacity: .9; }
@@ -48,10 +48,10 @@
 
 /* ── 쇼핑몰처럼: 그림 + 짧은 이름 + 기간 + 가격, 누르면 자세히(아래에서 올라오는 판) ── */
 .tabs { display: flex; gap: 8px; margin: 4px 0 14px; overflow-x: auto; }
-.tabs button { flex: none; min-height: 38px; padding: 0 16px; border: 1px solid var(--app-line, var(--app-line)); border-radius: 999px; background: var(--app-surface, var(--app-surface)); color: var(--app-body, var(--app-body)); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; }
+.tabs button { flex: none; min-height: 38px; padding: 0 16px; border: 1px solid var(--app-line, var(--app-line)); border-radius: var(--ui-r); background: var(--app-surface, var(--app-surface)); color: var(--app-body, var(--app-body)); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; }
 .tabs .tabOn { border-color: var(--app-line-strong); background: var(--app-inverse); color: var(--app-on-inverse); }
 .shop { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.product { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px 16px 14px; border: 1px solid var(--app-line, var(--app-line)); border-radius: 16px; background: var(--app-surface, var(--app-surface)); color: var(--app-text, var(--app-text)); font: inherit; text-align: left; cursor: pointer; transition: transform .15s, box-shadow .15s, border-color .15s, scale var(--press-out) var(--press-ease); }
+.product { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px 16px 14px; border: 1px solid var(--app-line, var(--app-line)); border-radius: var(--ui-r); background: var(--app-surface, var(--app-surface)); color: var(--app-text, var(--app-text)); font: inherit; text-align: left; cursor: pointer; transition: transform .15s, box-shadow .15s, border-color .15s, scale var(--press-out) var(--press-ease); }
 /* 들림은 마우스 기기에서만 — 터치에서는 누른 뒤에도 들린 채 남았다 */
 @media (hover: hover) and (pointer: fine) { .product:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(23, 34, 50, .08); border-color: var(--app-line-strong); } }
 .product:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
@@ -65,7 +65,7 @@
 .buy .requested { font-size: .8125rem; color: var(--app-success, var(--app-success)); }
 .ribbon { position: absolute; top: 12px; right: 12px; }
 .reason .ribbon { position: static; margin-right: 6px; }
-.icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; flex: none; }
+.icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--ui-r); flex: none; }
 .icon svg { width: 26px; height: 26px; }
 .icon[data-tone="blue"] { background: var(--app-selected); color: var(--app-primary-text); }
 .icon[data-tone="green"] { background: #e3f7ea; color: #16a34a; }
@@ -77,46 +77,46 @@
 .icon[data-tone="amber"] { background: #fff5d6; color: #b45309; }
 
 .overlay { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; padding: 16px; background: rgb(22 28 45 / 50%); }
-.sheet { position: relative; width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px 22px 20px; border-radius: 20px; background: var(--app-surface); color: var(--app-text); box-shadow: 0 24px 60px rgb(22 28 45 / 25%); }
+.sheet { position: relative; width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px 22px 20px; border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); box-shadow: 0 24px 60px rgb(22 28 45 / 25%); }
 .close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 999px; background: var(--app-raised); color: var(--app-text); cursor: pointer; }
 .sheetHead { display: flex; gap: 14px; align-items: center; padding-right: 40px; }
 .sheetHead h3 { margin: 0 0 4px; font-size: 1.25rem; }
 .sheetHead p { margin: 0; font-size: .875rem; line-height: 1.5; color: var(--app-muted); text-wrap: pretty; }
-.sheet .reason { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--app-soft); font-size: .8125rem; line-height: 1.5; color: var(--app-selected-text); }
-.priceRow { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 16px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--app-bg); font-size: .9375rem; font-weight: 700; }
+.sheet .reason { margin: 14px 0 0; padding: 10px 12px; border-radius: var(--ui-r); background: var(--app-soft); font-size: .8125rem; line-height: 1.5; color: var(--app-selected-text); }
+.priceRow { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 16px 0 4px; padding: 12px 14px; border-radius: var(--ui-r); background: var(--app-bg); font-size: .9375rem; font-weight: 700; }
 .priceRow span:last-child { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; font-weight: 500; color: var(--app-muted); }
 .sheet h4 { margin: 18px 0 8px; font-size: .9375rem; }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .checks li { display: flex; align-items: flex-start; gap: 8px; font-size: .875rem; line-height: 1.5; }
 .checks svg { flex: none; margin-top: 2px; color: #16a34a; }
 .steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.steps li { display: grid; justify-items: center; gap: 6px; padding: 10px 6px; border-radius: 10px; background: var(--app-bg); text-align: center; font-size: .78125rem; line-height: 1.4; color: var(--app-body); }
+.steps li { display: grid; justify-items: center; gap: 6px; padding: 10px 6px; border-radius: var(--ui-r); background: var(--app-bg); text-align: center; font-size: .78125rem; line-height: 1.4; color: var(--app-body); }
 .steps b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; background: var(--app-primary); color: var(--app-on-primary); font-size: .75rem; }
 .prepare { margin: 14px 0 0; font-size: .8125rem; line-height: 1.6; color: var(--app-muted); }
 .prepare strong { margin-right: 6px; color: var(--app-text); }
 .sheet .form { display: grid; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--app-line); }
 .times { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.times button { min-height: 40px; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-surface); font: inherit; font-size: .875rem; cursor: pointer; }
+.times button { min-height: 40px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); font: inherit; font-size: .875rem; cursor: pointer; }
 .times .timeOn { border-color: var(--app-primary); background: var(--app-soft); color: var(--app-primary-text); font-weight: 700; }
 .cta { width: 100%; }
 .note { text-align: center; font-size: .78125rem; color: var(--app-muted); }
-.requestedBox { margin: 18px 0 0; padding: 14px; border-radius: 12px; background: var(--app-success-bg); color: var(--app-success); font-weight: 700; text-align: center; }
+.requestedBox { margin: 18px 0 0; padding: 14px; border-radius: var(--ui-r); background: var(--app-success-bg); color: var(--app-success); font-weight: 700; text-align: center; }
 
 @media (max-width: 1100px) { .shop { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .shop { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
 @media (max-width: 640px) {
-  .product { padding: 14px 12px 12px; border-radius: 14px; }
+  .product { padding: 14px 12px 12px; border-radius: var(--ui-r); }
   .product > strong { font-size: .96875rem; }
-  .icon { width: 44px; height: 44px; border-radius: 12px; }
+  .icon { width: 44px; height: 44px; border-radius: var(--ui-r); }
   .icon svg { width: 22px; height: 22px; }
   .ribbon { top: 10px; right: 10px; }
   /* 휴대폰: 아래에서 올라오는 판 */
   .overlay { place-items: end center; padding: 0; }
-  .sheet { width: 100%; max-height: 92dvh; border-radius: 20px 20px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); }
+  .sheet { width: 100%; max-height: 92dvh; border-radius: 14px 14px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); }
 }
 
 /* 내 사업자 확인 — 번호 하나로 등록·신고 여부 */
-.verify { margin: 4px 0 16px; padding: 14px 16px; border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-soft); }
+.verify { margin: 4px 0 16px; padding: 14px 16px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-soft); }
 .verifyHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--app-primary-text); }
 .verifyHead strong { color: var(--app-text); font-size: .9375rem; }
 .verifyHead small { color: var(--app-muted); font-size: .8125rem; }

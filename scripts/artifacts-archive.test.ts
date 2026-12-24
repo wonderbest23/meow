@@ -262,7 +262,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
   await rule("대화 안 문서 카드(실측 415 · 416: 할 일 카드 + 파일 카드 → 앱 안 보기 시트 — 자세히는 scripts/talk-doc-card.test.ts) · 그림 카드(대입: 12-11 캡처 그림 185×150) → 그림 보기 화면(12-11-b: 검정 · ← · AI 이름 / 날짜 · ↓ 저장 · 썸네일 줄)", () => {
     const view = code("app/plan/talk/ArtifactCard.tsx"), css = read("app/plan/talk/artifact-card.module.css"), viewer = code("components/image-viewer.tsx"), vcss = read("components/image-viewer.module.css");
     assert.match(view, /card\.what === "document"\) return <DocCard card=\{card\} \/>;/, "문서 = 실측 두 카드(대입이던 알약을 바꿈) · 누르면 보기 시트");
-    assert.match(css, /\.image \{[^}]*width: 185px; height: 150px; [^}]*border: 1px solid #e5e5e5; border-radius: 20px/);
+    assert.match(css, /\.image \{[^}]*width: 185px; height: 150px; [^}]*border: 1px solid #e5e5e5; border-radius: var\(--ui-r\)/);
     assert.match(view, /<ImageViewer items=\{viewer\.items\}/);
     assert.match(vcss, /\.viewer \{[^}]*background: #000000/); assert.match(vcss, /\.who b \{[^}]*font-size: 17px; font-weight: 700/); assert.match(vcss, /\.who span \{ font-size: 14px/);
     assert.match(vcss, /\.thumb \{[^}]*width: 42px; height: 49px/);

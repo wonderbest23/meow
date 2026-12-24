@@ -21,7 +21,7 @@
 
 /* 입력 상자 672×98 r28 안쪽 12, 1px 선 + 큰 그림자. 글칸 40(안쪽 8 8 4, 16/24) · 아래 줄 32(＋ 32 … 모드 알약 72×32 · 마이크 32 · 보내기 32) */
 /* 글씨 크기(2026-11-15 사장님: 작다) — 메타 AI 첫 화면 실측(제목 48 · 입력칸 18 · 나머지 14)에 맞춰 제목 40 · 입력칸 18 · 링크 14 */
-.composer { width:min(720px, 100%); margin-top:32px; padding:12px; border:1px solid var(--app-surface); border-radius:28px; background:var(--app-surface); box-shadow:var(--app-pop-shadow); }
+.composer { width:min(720px, 100%); margin-top:32px; padding:12px; border:1px solid var(--app-surface); border-radius:var(--ui-r); background:var(--app-surface); box-shadow:var(--app-pop-shadow); }
 :global(html[data-app-theme="dark"]) .composer { border-color:rgb(255 255 255 / .08); }
 .composer:focus-within { box-shadow:0 0 0 1px var(--app-line-strong), 0 25px 50px -12px rgb(0 0 0 / .25); }
 /* 공통 입력칸(TextArea)을 상자 안 글자 자리로 — 테두리·링은 상자가 맡는다 */
@@ -40,7 +40,7 @@
 @media (pointer:coarse) { .circle { position:relative; } .circle::before { content:""; position:absolute; inset:-6px; } }
 
 /* 목록 카드 — 좌우 48, r24, 위 24(안쪽 줄이 좌우 24를 가진다), 판 색 */
-.listCard { position:relative; margin:0 48px; padding:24px 0 32px; border-radius:24px; background:var(--app-panel); }
+.listCard { position:relative; margin:0 48px; padding:24px 0 32px; border-radius:var(--ui-r); background:var(--app-panel); }
 .listCard[data-list-only] { margin-top:32px; }
 .listHead { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 24px 20px; }
 .listTitle { margin:0; color:var(--app-text); font-size:1.25rem; font-weight:500; line-height:25px; }
@@ -59,7 +59,7 @@
 .filters .search[data-app-field]::placeholder { color:var(--app-muted); }
 .filters .search[data-app-field]:focus-visible { box-shadow:inset 0 0 0 2px var(--app-focus-ring); }
 /* 전체 둘러보기 32 r8 안쪽 6 10, 14/400 */
-.browse { display:inline-flex; align-items:center; gap:4px; flex:none; height:32px; padding:6px 10px; border-radius:8px; color:var(--app-text); font-size:.875rem; line-height:21px; text-decoration:none; white-space:nowrap; }
+.browse { display:inline-flex; align-items:center; gap:4px; flex:none; height:32px; padding:6px 10px; border-radius:var(--ui-r); color:var(--app-text); font-size:.875rem; line-height:21px; text-decoration:none; white-space:nowrap; }
 .browse svg { width:16px; height:16px; }
 .browse:hover { background:var(--app-fill); }
 .listBody { padding:0 24px; }
@@ -144,7 +144,7 @@
   .listCard[data-list-only] .listBody { padding:0 12px; }
   .listCard[data-list-only] .grid.grid { gap:0; }
   /* 예시 카드도 같은 행 모양 — 예전엔 PC 카드 규칙만 받아 작은 썸네일 아래 글이 따로 놓였다(2026-11-04 휴대폰 전수조사) */
-  .listCard[data-list-only] :is(.card, .sampleCard) { display:block; height:88px; border-radius:16px; }
+  .listCard[data-list-only] :is(.card, .sampleCard) { display:block; height:88px; border-radius:var(--ui-r); }
   /* 이름 바꾸기 칸이 열리면 행 아래로 늘어난다 — 88 고정이라 입력칸·저장·취소가 다음 행 위에 겹쳐 그려졌다(2026-11-02 전수조사) */
   .listCard[data-list-only] .card:has(form) { height:auto; padding-bottom:12px; }
   .listCard[data-list-only] .card > form { margin:0 4px; }
@@ -165,7 +165,7 @@
   /* 빈 목록 — 머리·필터 아래 남은 높이의 가운데, '시작하기'는 뺀다(아래 '새 사업' 알약과 같은 일이라 둘이면 헷갈린다, 2026-11-04 사장님) */
   .listCard[data-list-only] .listBody > [data-business-empty] { min-height:calc(100dvh - 256px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .listCard[data-list-only] [data-business-empty] [data-empty-part=actions] { display:none; }
-  .newFloat { position:fixed; left:50%; bottom:calc(24px + 57px + 12px + env(safe-area-inset-bottom)); z-index:59; display:inline-flex; align-items:center; gap:6px; height:44px; padding:10px 20px 10px 14px; border-radius:999px; background:var(--app-surface); box-shadow:var(--app-ring-shadow); color:var(--app-text); font-size:.875rem; font-weight:480; line-height:21px; text-decoration:none; transform:translateX(-50%); white-space:nowrap; }
+  .newFloat { position:fixed; left:50%; bottom:calc(24px + 57px + 12px + env(safe-area-inset-bottom)); z-index:59; display:inline-flex; align-items:center; gap:6px; height:44px; padding:10px 20px 10px 14px; border-radius:var(--ui-r); background:var(--app-surface); box-shadow:var(--app-ring-shadow); color:var(--app-text); font-size:.875rem; font-weight:480; line-height:21px; text-decoration:none; transform:translateX(-50%); white-space:nowrap; }
 }
 
 /* 목록 카드 안의 빈 화면·불러오기 실패 — 예전 목록 화면(.content) 밖이라 여기서 자리만 잡는다 */
@@ -183,7 +183,7 @@
 .skeleton[data-stage="chat"] > i:nth-child(3) { width:66%; }
 .skeleton[data-stage="chat"] > i:last-child { width:30%; align-self:flex-end; background:color-mix(in srgb, var(--app-accent) 26%, transparent); }
 /* 홈페이지: 브라우저 창(주소 줄 · 큰 그림 · 카드 셋) */
-.skeleton[data-stage="homepage"] { inset:14px 16px 0; padding:8px 8px 0; border-radius:8px 8px 0 0; background:var(--app-panel); box-shadow:0 0 0 1px var(--app-line); }
+.skeleton[data-stage="homepage"] { inset:14px 16px 0; padding:8px 8px 0; border-radius:14px 14px 0 0; background:var(--app-panel); box-shadow:0 0 0 1px var(--app-line); }
 .skeleton[data-stage="homepage"] > i:first-child { width:38%; height:6px; }
 .skeleton[data-stage="homepage"] > i:nth-child(2) { width:100%; height:44px; border-radius:6px; background:color-mix(in srgb, var(--app-accent) 22%, transparent); }
 .skeleton[data-stage="homepage"] > i:nth-child(3), .skeleton[data-stage="homepage"] > i:last-child { display:none; }

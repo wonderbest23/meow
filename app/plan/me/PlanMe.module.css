@@ -26,7 +26,7 @@
 .profileRow[data-profile-line=name] ~ .profileRow[data-profile-line=email] .profileValue,
 .profileRow[data-profile-line=phone] .profileValue { color: var(--ui-sub); font-size: .9375rem; font-weight: 400; line-height: 1.375rem; }
 .profileNotice { margin: 0; color: var(--ui-sub); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
-.usage { display: flex; align-items: center; justify-self: stretch; gap: .5rem; box-sizing: border-box; min-width: 0; min-height: 2.75rem; margin: 1rem 0 0; padding: .625rem 1rem; border-radius: 14px; background: var(--ui-tint); color: var(--ui-ink); font-size: .9375rem; font-weight: 600; line-height: 1.375rem; text-align: left; word-break: keep-all; overflow-wrap: anywhere; }
+.usage { display: flex; align-items: center; justify-self: stretch; gap: .5rem; box-sizing: border-box; min-width: 0; min-height: 2.75rem; margin: 1rem 0 0; padding: .625rem 1rem; border-radius: var(--ui-r); background: var(--ui-tint); color: var(--ui-ink); font-size: .9375rem; font-weight: 600; line-height: 1.375rem; text-align: left; word-break: keep-all; overflow-wrap: anywhere; }
 .usage svg { flex: none; color: var(--v2-accent); }
 .usage[data-tone=danger] { background: var(--ui-soft); color: var(--ui-danger-text); }
 .usage[data-tone=danger] svg { color: var(--ui-danger-text); }
@@ -38,11 +38,11 @@
 .pair:not([data-split]) > .group + .group { margin-top: .75rem; }
 
 /* 카드 · 줄 */
-.card { box-sizing: border-box; min-width: 0; overflow: hidden; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); }
+.card { box-sizing: border-box; min-width: 0; overflow: hidden; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); }
 .rowWrap { position: relative; display: grid; min-width: 0; }
 .rowWrap + .rowWrap::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px; height: 1px; background: var(--ui-hair); pointer-events: none; }
 .row { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-width: 0; min-height: 3.25rem; padding: .5rem 1rem .5rem 1.25rem; color: var(--ui-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
-a.row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 20px; }
+a.row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: var(--ui-r); }
 a.row:active { background: var(--ui-soft); }
 .rowText { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .rowTitle { overflow: hidden; color: var(--ui-ink); font-size: 1.0625rem; font-weight: 400; line-height: 1.375rem; text-overflow: ellipsis; white-space: nowrap; }
@@ -63,7 +63,7 @@ a.row:active { background: var(--ui-soft); }
 .groupIcon { display: grid; flex: none; color: var(--v2-accent); }
 .groupAside { margin-left: auto; color: var(--ui-sub); font-size: .8125rem; font-weight: 400; white-space: nowrap; }
 /* 요약 카드 — 아이콘 → 이름 → (공용 빈 화면의) 한 줄 안내 → 단추. 공용 빈 화면은 자리만 왼쪽으로 붙이고 그림은 카드 아이콘과 겹치지 않게 뺀다 */
-.group[data-look=summary] { align-content: start; box-sizing: border-box; padding: 1rem; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); }
+.group[data-look=summary] { align-content: start; box-sizing: border-box; padding: 1rem; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); }
 .group[data-look=summary] > .groupLabel { flex-direction: column; align-items: flex-start; gap: .5rem; margin-bottom: .25rem; padding-inline: 0; }
 .group[data-look=summary] :global([data-empty-state][data-empty-state][data-size=compact]) { align-items: flex-start; padding: 0; text-align: left; }
 .group[data-look=summary] :global([data-empty-state] [data-empty-part=icon][data-empty-part][data-empty-part]) { display: none; }
@@ -73,7 +73,7 @@ a.row:active { background: var(--ui-soft); }
 .group[data-look=summary] :global([data-empty-state] [data-empty-part=actions][data-empty-part][data-empty-part]) > * { width: 100%; padding-inline: .5rem; font-size: .875rem; white-space: nowrap; }
 .group[data-look=summary] > .notice { padding: 0; }
 /* 동의 — 제목 띠(옅은 파란 기운) 아래 가는 선으로 나눈 줄 목록. 줄 · 단추 부품(components/account-consents · ai-consent)은 그대로 두고 이 화면에서만 모양을 맞춘다 */
-.group[data-me-group=me-consents] { overflow: hidden; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); }
+.group[data-me-group=me-consents] { overflow: hidden; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); }
 .group[data-me-group=me-consents] > .groupLabel { margin: 0; padding: .75rem 1.25rem; border-bottom: 1px solid var(--ui-hair); background: var(--ui-tint); }
 .group[data-me-group=me-consents] :global([data-account-consents]) { gap: 0; }
 .group[data-me-group=me-consents] :global(:is([data-consent-kind], [data-ai-consent-setting])) { border-radius: 0; background: transparent; }
@@ -84,12 +84,12 @@ a.row:active { background: var(--ui-soft); }
 /* 계정 정리 — 카드 밖 글자 줄(실측: 마지막 카드 → 16, 줄 35, 사이 8) */
 .plainGroup { display: grid; gap: .5rem; min-width: 0; margin-top: 1rem; }
 .plainWrap { display: grid; min-width: 0; }
-.plainRow { justify-self: start; box-sizing: border-box; min-height: 2.1875rem; margin: 0; padding: 0 1.25rem; border: 0; border-radius: 8px; background: transparent; color: var(--ui-ink); font: inherit; font-size: 1.0625rem; font-weight: 400; line-height: 1.375rem; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.plainRow { justify-self: start; box-sizing: border-box; min-height: 2.1875rem; margin: 0; padding: 0 1.25rem; border: 0; border-radius: var(--ui-r); background: transparent; color: var(--ui-ink); font: inherit; font-size: 1.0625rem; font-weight: 400; line-height: 1.375rem; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .plainRow:disabled { opacity: .5; cursor: default; }
 .plainRow:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .plainRow.plainDanger { color: var(--ui-danger-text); }
 /* 탈퇴 확인 칸 — 같은 흰 카드로 펼친다 */
-.plainCard { display: grid; gap: .5rem; min-width: 0; padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); }
+.plainCard { display: grid; gap: .5rem; min-width: 0; padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); }
 .plainCardTitle { margin: 0; color: var(--ui-danger-text); font-size: 1.0625rem; line-height: 1.375rem; }
 .plainCardNote { margin: 0; color: var(--ui-sub); font-size: .875rem; line-height: 1.4; }
 

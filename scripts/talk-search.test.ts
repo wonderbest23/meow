@@ -20,6 +20,8 @@ async function rule(name: string, body: () => Promise<void> | void) {
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+/** 2026-12-25 새 모양 — 색 · 단추 · 칩 모서리는 이 표(크기 · 글은 실측 그대로) */
+const E = JSON.parse(read("lib/look/editorial.json"));
 /** CSS 한 덩어리의 선언(주석 · @media 밖, 고른 선택자와 똑같은 것) */
 function decl(css: string, selector: string): Record<string, string> {
   const body = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, "");
@@ -153,7 +155,7 @@ async function main() {
     assert.match(hook, /setAttribute\(mark, ""\)[\s\S]*removeAttribute\(mark\), clearMs\)/, "표시를 달고, 시간이 있으면 지운다");
     assert.equal(TALK_SEARCH.highlightMs, mv("talk-search/jump.highlight"));
     const lit = decl(css, ".mine[data-talk-jumped] .me, .turn[data-talk-jumped] .ai");
-    assert.match(lit.outline, new RegExp(hex("talk-search/jump.highlightColor")), "강조 색");
+    assert.equal(lit.outline, `${E.corner.small[0]} solid var(--app-focus-ring)`, "강조 테 — 2026-12-25 새 모양부터 실측 파랑 대신 초점 테와 같은 토큰(두 테마)");
   });
 
   await rule("d) 그 말로 내려가는 길은 하나 — 보관함 '대화에서 보기'와 대화 찾기가 같은 내리기를 쓰고, 서버 기록이 합쳐져 말이 늘어도 잡은 내리기를 지우지 않는다", () => {
@@ -237,7 +239,7 @@ async function main() {
     const css = read("app/plan/talk/search/search.module.css"), frame = read("app/plan/talk/frame.module.css");
     const page = decl(css, ".page"), field = decl(css, ".field"), fieldIcon = decl(css, ".field > svg"), input = decl(css, ".input"), bar = decl(css, ".bar");
     assert.equal(page.background, hex("talk-search/page.background"));
-    assert.deepEqual([field.height, field["border-radius"], field.background], [px("talk-search/field.height"), px("talk-search/field.radius"), hex("talk-search/field.background")]);
+    assert.deepEqual([field.height, field["border-radius"], field.background], [px("talk-search/field.height"), "var(--ui-r)", hex("talk-search/field.background")]);
     assert.deepEqual([fieldIcon.width, fieldIcon.left, fieldIcon.color], [px("talk-search/field.icon"), px("talk-search/field.iconLeft"), hex("talk-search/field.iconColor")]);
     assert.ok(input.padding.startsWith(`0 ${px("talk-search/field.textLeft")} 0 ${px("talk-search/field.textLeft")}`), "글 왼끝 44(오른쪽은 지우기 원 자리)");
     assert.deepEqual([input["font-size"], input.color], [px("talk-search/field.text"), hex("talk-search/field.textColor")]);
@@ -252,7 +254,9 @@ async function main() {
     assert.equal(parseFloat(clear.right) + (parseFloat(clear.width) - parseFloat(clearDot.width)) / 2, mv("talk-search/clear.right"), "지우기 원 오른끝 → 알약 오른끝");
     const row = decl(css, ".row"), title = decl(css, ".title"), hit = decl(css, ".hit"), meta = decl(css, ".meta"), metaIcon = decl(css, ".meta svg"), divider = decl(css, ".item:not(:last-child)::after");
     assert.deepEqual([row.height, row.margin, row.padding], [px("talk-search/row.height"), `0 ${px("talk-search/row.side")}`, `${px("talk-search/row.titleTop")} ${mv("talk-search/row.textSide") - mv("talk-search/row.side")}px 0`]);
-    assert.deepEqual([title["font-size"], hit.color, meta["font-size"], meta.color, meta.gap, metaIcon.width], [px("talk-search/row.title"), hex("talk-search/row.hitColor"), px("talk-search/row.meta"), hex("talk-search/row.metaColor"), px("talk-search/row.metaGap"), px("talk-search/row.metaIcon")]);
+    assert.deepEqual([title["font-size"], hit.color, meta["font-size"], meta.color, meta.gap, metaIcon.width], [px("talk-search/row.title"), "var(--ui-accent)", px("talk-search/row.meta"), hex("talk-search/row.metaColor"), px("talk-search/row.metaGap"), px("talk-search/row.metaIcon")]);
+    // 맞은 글자 = 새 모양 강조색(lib/look/editorial.json) + 굵게 — 색만으로 알리지 않는다
+    assert.equal(hit["font-weight"], "700"); assert.ok(read("components/workspace-theme.module.css").includes(`--ui-accent: ${E.tokens["--ui-accent"]};`), "토큰 --ui-accent");
     assert.equal(row.color, hex("talk-search/row.titleColor"));
     assert.deepEqual([divider.background, divider.margin], [hex("talk-search/row.divider"), `0 ${px("talk-search/row.dividerSide")}`]);
     assert.match(decl(css, ".list")["padding-top"], new RegExp(`\\+ ${12 + mv("talk-search/list.top")}px\\)$`), "첫 줄은 머리줄 원 위끝 자리 아래 8");
