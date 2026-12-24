@@ -1,3 +1,4 @@
+import { ko } from "../lib/i18n/messages/ko";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { browserDictation, DICTATION_FINISH_MS, DICTATION_IDLE_MS, DICTATION_LINES, dictationView, fakeDictation, type DictationFailure, type RecognitionConstructor } from "../lib/voice/dictation";
@@ -79,9 +80,9 @@ await rule("2 ✓ 는 마지막 말을 기다리고 · ✕ 는 곧바로 · 끝�
 });
 
 await rule("3 브라우저가 스스로 끊으면 이어서 듣는다 — 들은 말은 남는다", () => {
-  const r = rig(); r.live.onstart?.(); r.hear(["안녕하세요", true]);
+  const r = rig(); r.live.onstart?.(); r.hear(["안녕하세요", true]); const opened = r.starts;
   r.live.onerror?.({ error: "no-speech" }); r.live.onend?.();
-  assert.equal(r.starts, 2); assert.deepEqual(r.ends(), []);
+  assert.equal(r.starts, opened + 1, "한 번 더 연다"); assert.deepEqual(r.ends(), []);
   r.hear(["사업자등록이요", true]);
   assert.equal(r.texts.at(-1), "안녕하세요 사업자등록이요");
 });
@@ -126,8 +127,9 @@ await rule("7 화면 — 듣는 동안 입력창에는 글 · 파형 · ✕ · �
   assert.match(talk, /\{!dictating && <button type="button" className=\{styles\.plus\}/, "[+] 는 숨긴다");
   assert.match(talk, /dictating \? null : voiceCall/, "보내기 · 음성 대화 원은 숨긴다");
   assert.match(css, /\.composer\[data-dictating\]/); assert.match(css, /\.room\[inert\]/);
+  assert.match(talk, /if \(event\.key === "Enter" && event\.repeat\) \{[^}]*return; \}/, "누르고 있는 Enter 는 보내지 않는다 — 받아쓰기를 Enter 로 끝낸 손이 남아 있어도 방금 쓴 글이 보내지지 않게");
   assert.match(read("app/plan/talk/TalkVoice.tsx"), /if \(phase !== "listening" \|\| heard\) return;/, "'안 들려요'는 한 번도 못 들었을 때만 — 말을 마치고 쉬는 것은 고장이 아니다");
-  for (const label of [facts.labels.cancel, facts.labels.done]) assert.ok(read("app/plan/talk/TalkVoice.tsx").includes(label), `단추 이름 ${label}`);
+  for (const key of ["cancel", "done"] as const) { assert.ok(read("app/plan/talk/TalkVoice.tsx").includes(`tr("talk.dictate.${key}")`)); assert.equal(ko[`talk.dictate.${key}`], facts.labels[key], `단추 이름 ${facts.labels[key]}`); }
 });
 
 console.log(`rule-dictation-bar: ${passed}/${passed} 통과`);

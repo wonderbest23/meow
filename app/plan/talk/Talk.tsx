@@ -57,6 +57,7 @@ import { TalkNewAnswer } from "./TalkNewAnswer";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import { useTalkFind, useTalkJump, useTalkSendOnce } from "./use-talk-extras";
 import { useTyping } from "./use-typing";
+import { useT } from "../../../lib/i18n/client";
 import { pushAskMoment } from "../../../lib/push/ask-moment";
 import { opensNewThread } from "../../../lib/talk/search";
 import { keepCapture } from "../../../lib/artifacts/capture-client";
@@ -123,6 +124,7 @@ export default function Talk({ extras = false, artifacts = false, account = null
 }
 
 function Conversation({ extras, artifacts, live, account }: { extras: boolean; artifacts: boolean; live: boolean; account: string | null }) {
+  const tr = useT();
   const shots = useRef(artifacts);
   /** 이 기기의 대화 사본 — 지금 계정으로 연 것(처음 열 때 한 번). 계정을 모르면 null: 읽지도 쓰지도 않는다 */
   const device = useRef<TalkDevice | null>(null);
@@ -586,6 +588,8 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
   const dictating = dictation.phase !== null;
   const onKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (dictating) return;
+    // 누르고 있는 Enter 는 보내지 않는다 — 받아쓰기를 Enter 로 끝낸 손이 그대로 남아 방금 받아쓴 글이 보내질 수 있다
+    if (event.key === "Enter" && event.repeat) { if (!window.matchMedia("(pointer: coarse)").matches && !event.shiftKey) event.preventDefault(); return; }
     // PC 는 Enter 로 보내고 Shift+Enter 로 줄을 바꾼다. 휴대폰은 Enter 가 줄바꿈이다(보내기 원으로 보낸다)
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || window.matchMedia("(pointer: coarse)").matches) return;
     event.preventDefault(); submit();
@@ -915,7 +919,7 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
           <TalkAttachTray items={tray} reading={reading} onRemove={(ids) => setTray((current) => current.filter((item) => !ids.includes(item.id)))} onCancel={() => { pickRound.current += 1; setReading(0); }} />
           {!dictating && <button type="button" className={styles.plus} aria-label="첨부" aria-expanded={attach} onClick={() => setAttach((open) => !open)}><Plus aria-hidden="true" /></button>}
           <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send" readOnly={dictating}
-            placeholder={dictating ? "말하면 여기에 적혀요" : reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
+            placeholder={dictating ? tr("talk.dictate.hint") : reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
             onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} onFocus={() => setAttach(false)} />
           {dictating ? <TalkDictationBar dictation={dictation} /> : <TalkMic dictation={dictation} />}
           {/* 빈 칸의 검정 원 = 음성 대화(enter_voice_call) — 음성 대화 스위치가 켜진 운영자만. 글을 쓰면 보내기 원으로 돌아간다 */}

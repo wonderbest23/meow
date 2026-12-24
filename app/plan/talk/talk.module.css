@@ -301,6 +301,9 @@
 :global(html[data-app-theme="dark"]) .stage .latest::before { border-color: var(--app-line); background: var(--app-surface); }
 :global(html[data-app-theme="dark"]) .stage .rewindRow button { background: var(--app-raised); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .send { background: var(--app-inverse); color: var(--app-on-inverse); }
+:global(html[data-app-theme="dark"]) .stage .dictateLine { color: var(--app-muted); }
+:global(html[data-app-theme="dark"]) .stage .dictateCancel { background: var(--app-raised); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage .dictateDone { background: var(--app-inverse); color: var(--app-on-inverse); }
 :global(html[data-app-theme="dark"]) .stage :is(.sheet header strong, .close) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.close, .sheetHandle) { background: var(--app-raised); }
 

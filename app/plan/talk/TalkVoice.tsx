@@ -5,6 +5,7 @@ import { Check, Mic, X } from "lucide-react";
 import { ensureMicrophone } from "../../../lib/native-device";
 import { browserDictation, DICTATION_LINES, DICTATION_QUIET_MS, dictationDraft, dictationView, fakeDictation, MIC_OFF_ALERT, pickDictation, recognitionOf, vendorDictation, type DictationEngine, type DictationPhase, type DictationSession } from "../../../lib/voice/dictation";
 import styles from "./talk.module.css";
+import { useT } from "../../../lib/i18n/client";
 import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
@@ -114,22 +115,24 @@ export function useDictation({ draft, onDraft, onError }: { draft: string; onDra
 }
 
 export function TalkMic({ dictation }: { dictation: Dictation }) {
+  const tr = useT();
   if (!dictation.ready) return null;
-  return <button type="button" className={styles.mic} aria-label="받아쓰기" data-talk-mic="" onClick={dictation.start}><Mic aria-hidden="true" /></button>;
+  return <button type="button" className={styles.mic} aria-label={tr("talk.dictate.mic")} data-talk-mic="" onClick={dictation.start}><Mic aria-hidden="true" /></button>;
 }
 
 const WAVE = Array.from({ length: 32 }, (_, index) => index);
 /** 받아쓰는 동안의 입력창 아랫줄 — 파형(또는 상태 한 줄) · ✕ · ✓ */
 export function TalkDictationBar({ dictation }: { dictation: Dictation }) {
   const bar = useRef<HTMLDivElement | null>(null);
+  const tr = useT();
   // 초점은 이 줄로 — 휴대폰은 글쇠판이 내려가 화면이 조용해진다(Enter = ✓, Esc = ✕)
   useEffect(() => { bar.current?.focus({ preventScroll: true }); }, []);
   if (!dictation.phase) return null;
   const view = dictationView(dictation.phase, dictation);
-  return <div ref={bar} tabIndex={-1} className={styles.dictate} role="group" aria-label="받아쓰기" data-talk-dictation={dictation.phase}>
+  return <div ref={bar} tabIndex={-1} className={styles.dictate} role="group" aria-label={tr("talk.dictate.mic")} data-talk-dictation={dictation.phase}>
     <p className={styles.dictateLine} role="status" data-wave={view.wave ? "" : undefined}>{view.line}</p>
     {view.wave && <span className={styles.wave} data-hearing={dictation.hearing ? "" : undefined} data-talk-wave="" aria-hidden="true">{WAVE.map((bar) => <i key={bar} />)}</span>}
-    <button type="button" className={styles.dictateCancel} aria-label="받아쓰기 취소" data-talk-dictation-cancel="" onClick={dictation.cancel}><X aria-hidden="true" /></button>
-    <button type="button" className={styles.dictateDone} aria-label="받아쓰기 완료" data-talk-dictation-done="" disabled={dictation.phase === "finishing"} onClick={dictation.done}><Check aria-hidden="true" /></button>
+    <button type="button" className={styles.dictateCancel} aria-label={tr("talk.dictate.cancel")} data-talk-dictation-cancel="" onClick={dictation.cancel}><X aria-hidden="true" /></button>
+    <button type="button" className={styles.dictateDone} aria-label={tr("talk.dictate.done")} data-talk-dictation-done="" disabled={dictation.phase === "finishing"} onClick={dictation.done}><Check aria-hidden="true" /></button>
   </div>;
 }

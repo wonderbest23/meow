@@ -453,6 +453,10 @@ export const ja: Catalog = {
 
   // 자율 채팅 — 첨부 줄 · 말풍선 안 사진 · 파일 · 그림 보기 · 반응 · 글 선택
   "talk.close": "閉じる",
+  "talk.dictate.mic": "音声入力",
+  "talk.dictate.cancel": "音声入力をキャンセル",
+  "talk.dictate.done": "音声入力を完了",
+  "talk.dictate.hint": "話すとここに入力されます",
   "talk.attach.tray": "送信する添付",
   "talk.attach.remove": "添付を削除",
   "talk.attach.cancel": "アップロード中、タップでキャンセル",

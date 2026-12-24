@@ -460,6 +460,10 @@ export const ko = {
 
   // 자율 채팅 — 첨부 줄 · 말풍선 안 사진 · 파일 · 그림 보기 · 반응 · 글 선택
   "talk.close": "닫기",
+  "talk.dictate.mic": "받아쓰기",
+  "talk.dictate.cancel": "받아쓰기 취소",
+  "talk.dictate.done": "받아쓰기 완료",
+  "talk.dictate.hint": "말하면 여기에 적혀요",
   "talk.attach.tray": "보낼 첨부",
   "talk.attach.remove": "첨부 삭제",
   "talk.attach.cancel": "업로드 중, 탭해서 취소",

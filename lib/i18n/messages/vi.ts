@@ -453,6 +453,10 @@ export const vi: Catalog = {
 
   // 자율 채팅 — 첨부 줄 · 말풍선 안 사진 · 파일 · 그림 보기 · 반응 · 글 선택
   "talk.close": "Đóng",
+  "talk.dictate.mic": "Đọc chính tả",
+  "talk.dictate.cancel": "Hủy đọc chính tả",
+  "talk.dictate.done": "Xong đọc chính tả",
+  "talk.dictate.hint": "Nói và chữ sẽ hiện ở đây",
   "talk.attach.tray": "Tệp đính kèm sẽ gửi",
   "talk.attach.remove": "Xóa tệp đính kèm",
   "talk.attach.cancel": "Đang tải lên, chạm để hủy",

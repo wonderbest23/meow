@@ -453,6 +453,10 @@ export const en: Catalog = {
 
   // 자율 채팅 — 첨부 줄 · 말풍선 안 사진 · 파일 · 그림 보기 · 반응 · 글 선택
   "talk.close": "Close",
+  "talk.dictate.mic": "Dictate",
+  "talk.dictate.cancel": "Cancel dictation",
+  "talk.dictate.done": "Finish dictation",
+  "talk.dictate.hint": "Speak and it appears here",
   "talk.attach.tray": "Attachments to send",
   "talk.attach.remove": "Remove attachment",
   "talk.attach.cancel": "Uploading, tap to cancel",
