@@ -416,11 +416,22 @@ async function main() {
   });
   /*
    * 필수1-미용 — '시술'은 미용 업종(네일 · 속눈썹 · 왁싱 · 헤어)도 쓰는 말이라 그 낱말만으로는 의료가 아니다.
-   * 미용 업종 말이 함께 있고 의료 시술 말(리프팅 · 보톡스 · 필러 · 레이저 · 주사 · 반영구 · 문신)이 없을 때만 풀린다. 나머지 의료 말은 그대로 막는다.
+   * 세 가지가 다 맞을 때만 풀린다: 미용 업종 말이 있다 · 의료 시술 말이 어디에도 없다 · '○○ 시술'의 ○○ 이 아는 미용 일(젤네일 · 연장 · 펌 · 왁싱 · 염색 …)이거나 '혼자 · 예약제' 같은 꾸밈말이다.
+   * 모르는 ○○ 은 막는다(새 기기 이름이 나와도 막히는 쪽). 나머지 의료 말은 그대로 막는다.
    * (2026-12-24 운영: 망원동 1인 네일숍이 '젤네일 기본 시술' 한마디로 AI 사진 0장 · [사진 만들기] 줄도 안 뜸)
    */
-  const BEAUTY_SISUL = ["젤네일 기본 시술", "1인 네일숍 예약제 시술", "속눈썹 연장 시술", "브라질리언 왁싱 시술", "헤어 펌 시술", "미용실 염색 시술", "손톱 케어 시술"];
-  const MEDICAL_SISUL = ["시술 예약", "리프팅 시술", "피부 시술", "네일숍 옆 피부과 시술", "속눈썹 반영구 시술", "헤어라인 문신 시술", "미용실 보톡스 시술", "네일 레이저 시술", "헤어 필러 시술", "왁싱 주사 시술", "네일 클리닉 시술", "헤어 성형 시술"];
+  const BEAUTY_SISUL = ["젤네일 기본 시술", "1인 네일숍 예약제 시술", "속눈썹 연장 시술", "브라질리언 왁싱 시술", "헤어 펌 시술", "미용실 염색 시술", "네일숍입니다. 대표가 혼자 시술해요", "네일아트. 퇴근 후 · 주말 위주로 시술해요", "젤네일시술 전문"];
+  const MEDICAL_SISUL = [
+    "시술 예약", "리프팅 시술", "피부 시술", "네일숍 옆 피부과 시술", "속눈썹 반영구 시술", "헤어라인 문신 시술", "미용실 보톡스 시술", "네일 레이저 시술", "헤어 필러 시술", "왁싱 주사 시술", "네일 클리닉 시술", "헤어 성형 시술",
+    /* 독립 대조(2026-12-24)가 찾은 것 — 미용 낱말이 곁에 있어도 의료 시술은 그대로 막는다 */
+    "헤어라인 모발이식 시술", "모발이식 시술 헤어라인 교정", "헤어라인 이식 시술 전문", "속눈썹 이식 시술", "탈모 시술 헤어라인 전문", "PRP 시술 헤어",
+    "내성발톱 시술", "발톱 무좀 시술", "손톱 무좀 시술", "네일숍 내성발톱 교정 시술",
+    "눈썹 엠보 시술 · 속눈썹 연장", "세미퍼머넌트 눈썹 시술 속눈썹", "아이라인 시술 속눈썹", "입술 틴팅 시술 속눈썹", "헤어라인 SMP 시술", "반 영구 속눈썹 시술",
+    "울쎄라 써마지 시술 왁싱", "인모드 슈링크 시술, 속눈썹 펌", "스킨부스터 시술과 왁싱", "물광 시술 · 왁싱", "IPL 제모 시술 왁싱", "점 제거 시술 왁싱", "지방분해 시술 왁싱", "쌍꺼풀 매몰 시술 속눈썹",
+    "고민에서 헤어나는 피부 시술", "피부 고민과 헤어지세요. 울쎄라 시술", "아이발달 시술 상담",
+    /* 표에 없는 새 이름이어도 '○○ 시술'의 ○○ 이 미용 일이 아니면 막는다 */
+    "올리지오 시술 왁싱", "네일숍 티타늄 시술", "속눈썹 연장 · 신상 기기 시술",
+  ];
   await rule("필수1-미용 isMedicalBusinessText — 미용 업종의 '시술'은 의료가 아니고, 의료 시술 말 · 다른 의료 말이 있으면 그대로 의료", () => {
     for (const word of BEAUTY_SISUL) assert.equal(isMedicalBusinessText(word), false, `미용: ${word}`);
     for (const word of MEDICAL_SISUL) assert.equal(isMedicalBusinessText(word), true, `의료: ${word}`);
@@ -432,6 +443,10 @@ async function main() {
     assert.notEqual(planPhotoMood(draftFor("0-290", "망원동 1인 네일숍"), nail, PHOTOS), "", "분위기 줄도 풀린다");
     /* 미용 업종 말이 없으면 '시술'은 그대로 의료 */
     assert.deepEqual(planPhotoJobs(draftFor("0-290", "새봄"), coachPlan({}, [{ key: "offer", value: "시술 예약" }]), PHOTOS), [], "업종 말 없는 시술");
+    /* 칸이 나뉘어 있어도: 미용 낱말이 다른 칸에 있다고 의료 시술이 풀리지 않는다 */
+    assert.deepEqual(planPhotoJobs(draftFor("0-290", "모발이식 센터"), coachPlan({ description: "헤어라인 디자인" }, [{ key: "offer", value: "시술 상담" }]), PHOTOS), [], "모발이식 + 헤어라인");
+    assert.deepEqual(planPhotoJobs(draftFor("0-290", "새봄에스테틱"), coachPlan({ description: "왁싱" }, [{ key: "offer", value: "써마지 시술" }]), PHOTOS), [], "써마지 + 왁싱");
+    assert.deepEqual(planPhotoJobs(draftFor("0-290", "새봄 네일"), coachPlan({}, [{ key: "offer", value: "올리지오 시술" }]), PHOTOS), [], "네일 + 모르는 시술 이름");
     /* 미용 업종이어도 다른 칸에 의료 말 · 의료 시술 말이 있으면 0장 */
     for (const word of ["피부과", "보톡스", "반영구 눈썹", "레이저", "클리닉", "리프팅"]) {
       assert.deepEqual(planPhotoJobs(draftFor("0-290", "망원동 1인 네일숍"), coachPlan({ description: `${word} 도 함께 합니다.` }, [{ key: "offer", value: "젤네일 기본 시술" }]), PHOTOS), [], `네일숍 + ${word}`);
@@ -439,7 +454,7 @@ async function main() {
   });
   await rule("필수1-미용 프롬프트 — 미용 업종의 시술은 의료가 아니라고 같은 범위로 말한다(네일 · 속눈썹 · 왁싱 · 헤어)", () => {
     const line = homepageFillPrompt(plan, { photos: true }).system.split("\n").find((text) => text.includes("photos 는 모두 빈 값")) ?? "";
-    for (const must of ["네일", "속눈썹", "왁싱", "헤어", "리프팅", "보톡스", "필러", "레이저", "반영구"]) assert.ok(line.includes(must), `의료 문장: ${must}`);
+    for (const must of ["네일", "속눈썹", "왁싱", "헤어", "리프팅", "보톡스", "필러", "레이저", "반영구", "이식", "피부 기기"]) assert.ok(line.includes(must), `의료 문장: ${must}`);
   });
   await rule("필수1 프롬프트 — 의료 문장이 같은 범위를 말한다(진료과 · 한방 · 클리닉 · 동물병원 · 시술)", () => {
     const line = homepageFillPrompt(plan, { photos: true }).system.split("\n").find((text) => text.includes("photos 는 모두 빈 값")) ?? "";
