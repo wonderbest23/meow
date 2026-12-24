@@ -4,7 +4,7 @@ import { landingPageDataSchema } from "./page-data";
 import { businessPhotoSet, PHOTO_SLOTS } from "./photo-library";
 import { isAiPhoto, isStockPhoto, ownerPhoto, settlePhotoMix } from "./photo-mix";
 import { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl } from "./ai-photo-notice";
-import { homepageCopyOf, isMedicalBusinessText, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
+import { homepageCopyOf, isMedicalPhotoTexts, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
 import { readCoach } from "../plan-builder/coach";
 import { specificIndustryLabel } from "../plan-builder/business-launch";
 
@@ -62,19 +62,17 @@ function photoSetKey(draft: LandingDraft, plan: PlanLike): string {
 }
 
 /**
- * 의료 업종인가 — 업종 · 상호 · 사업 설명(전체) · 대표 상품 글 어디에든 의료 말이 있으면 참(넓은 판정: ai-fill.ts isMedicalBusinessText).
- * 칸을 한꺼번에 넘긴다 — '시술'은 미용 업종 말이 다른 칸에 있어도 함께 봐야 해서다(네일숍 상호 + '젤네일 기본 시술').
+ * 의료 업종인가 — 업종 · 상호 · 사업 설명(전체) · 대표 상품 글 어디에든 의료 말이 있으면 참(넓은 판정: ai-fill.ts isMedicalPhotoTexts).
+ * 가게 이름 · 업종 칸과 나머지 칸을 나눠 넘긴다 — '시술'은 가게 이름 · 업종이 미용일 때만 따로 본다(네일숍 상호 + '젤네일 기본 시술').
  * 사진 묶음 고르기(photoSetKey)와 따로 본다: 그쪽은 '동물병원'을 반려동물로, '산부인과'를 못 알아보는 좁은 판정이다.
  */
 export function isMedicalPhotoBusiness(draft: LandingDraft, plan: PlanLike): boolean {
   const coach = readCoach(plan.answers);
   const content = draft.pageData?.businessContent;
-  return isMedicalBusinessText([
-    specificIndustryLabel(plan), coach?.business.industry,
-    content?.businessName, draft.businessName, coach?.business.name, plan.title,
-    coach?.business.description, content?.description,
-    content?.offer, ...(coach?.fields ?? []).filter((field) => field.key === "offer" || field.key === "business").map((field) => field.value),
-  ]);
+  return isMedicalPhotoTexts(
+    [specificIndustryLabel(plan), coach?.business.industry, content?.businessName, draft.businessName, coach?.business.name, plan.title],
+    [coach?.business.description, content?.description, content?.offer, ...(coach?.fields ?? []).filter((field) => field.key === "offer" || field.key === "business").map((field) => field.value)],
+  );
 }
 
 export function planPhotoJobs(draft: LandingDraft, plan: PlanLike, photos: PhotoPlan | null | undefined): PhotoJob[] {
