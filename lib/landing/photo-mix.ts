@@ -64,6 +64,11 @@ export function settleOwnerPhotos(picked: Record<string, string> | undefined, im
   return kept.length ? Object.fromEntries(kept) : undefined;
 }
 
+/** 사장님이 고른 사진 자리 전부 — 고정 사진을 까는 길(photo-library.ts applyPhotoSet)이 건드리지 않을 자리 */
+export function ownerPhotoIds(data: Data): string[] {
+  return Object.keys(data?.ownerPhotos ?? {}).filter((id) => ownerPhoto(data, id));
+}
+
 /** 숨김 기록 — 지금 페이지에서 숨겨져 있고 사장님 것이 아닌 고정 사진 자리. 저장된 값을 읽지 않고 매번 새로 센다 */
 export function stockHiddenOf(data: LandingPageData): string[] {
   const bw = data.brainwave;
@@ -109,8 +114,9 @@ function photoSlotPairs(fromPage: string, toPage: string): Array<[string, string
 /**
  * 같은 사진 — 새 디자인의 사진 자리(첫 화면 · 카드 · 띠 · 마무리)에 지금 사진을 역할대로 옮기고, 빈 자리는 지금 깔린 업종 사진 모음으로 채운다.
  * 새 템플릿에 딸려 온 사진(첫 화면 사진을 복사해 둔 자리 포함)은 남기지 않는다. 모음은 깔린 사진에서 되찾는다 — 업종 글을 몰라도 같은 한 벌이 깔린다.
+ * keep: 사장님이 고른 사진이 옮겨 온 자리 — 빈 자리를 채울 때 덮지 않는다(고른 사진이 첫 화면 사진과 같은 주소여도).
  */
-function carryPhotos(from: BrainwaveData, to: BrainwaveData): Record<string, string> {
+function carryPhotos(from: BrainwaveData, to: BrainwaveData, keep: Iterable<string> = []): Record<string, string> {
   const toSlots = PHOTO_SLOTS[to.page];
   if (!toSlots) return to.images;
   const images = { ...to.images };
@@ -119,7 +125,7 @@ function carryPhotos(from: BrainwaveData, to: BrainwaveData): Record<string, str
   for (const id of slots) delete images[id];
   for (const [target, source] of photoSlotPairs(from.page, to.page)) if (from.images[source]) images[target] = from.images[source];
   const set = photoSetContaining(Object.values(from.images));
-  const filled = set ? applyPhotoSet(images, to.page, set) : images;
+  const filled = set ? applyPhotoSet(images, to.page, set, keep) : images;
   /* 템플릿이 첫 화면 사진을 복사해 둔 다른 자리도 새 첫 화면 사진으로 */
   const hero = filled[toSlots.hero];
   if (templateHero && hero) for (const [id, url] of Object.entries(filled)) if (url === templateHero && !slots.includes(id)) filled[id] = hero;
@@ -139,6 +145,7 @@ export function withoutPhotoRecords(data: LandingPageData): LandingPageData {
  *   사진        같은 역할 자리로 옮긴다(carryPhotos). 옛 디자인에서 보이던 사진은 새 자리에서도 보인다(새 템플릿이 그 자리를 숨겨 두었어도 연다)
  *   사장님 사진  옮겨 간 자리 이름으로 다시 적는다. 옮길 자리가 없으면 기록도 없다(사진이 없으니)
  *   AI 사진     옮겨 간 자리 이름으로 다시 적는다 — 새 자리에서도 '지난 AI 사진'이라 다시 만들 수 있다
+ *   사장님 숨김  숨긴 사진은 옮겨 간 자리에서도 숨겨져 있다(AI 사진 · 올린 사진 · 고정 사진 모두). 사진 아닌 칸의 숨김은 여기서 다루지 않는다
  *   숨김 기록    버리고 지금 페이지에서 새로 계산한다(settlePhotoMix) — AI 사진이 보이면 새로 깔린 고정 사진 자리를 숨긴다
  */
 export function carryDesignPhotos(from: LandingPageData, to: LandingPageData): LandingPageData {
@@ -146,16 +153,29 @@ export function carryDesignPhotos(from: LandingPageData, to: LandingPageData): L
   if (!old || !bw || old.page === bw.page) return to;
   const rest = withoutPhotoRecords(to);
   /* 사진 자리 표에 없는 디자인에서 오면 옮길 역할을 모른다 — 새 템플릿의 사진을 그대로 둔다 */
-  const images = PHOTO_SLOTS[old.page] ? carryPhotos(old, bw) : bw.images;
+  const ownerTargets = photoSlotPairs(old.page, bw.page).filter(([, source]) => ownerPhoto(from, source)).map(([target]) => target);
+  const images = PHOTO_SLOTS[old.page] ? carryPhotos(old, bw, ownerTargets) : bw.images;
   const moved = photoSlotPairs(old.page, bw.page).filter(([target, source]) => Boolean(old.images[source]) && images[target] === old.images[source]);
   const record = (keep: (source: string) => boolean) => Object.fromEntries(moved.filter(([, source]) => keep(source)).map(([target, source]) => [target, old.images[source]]));
   const ownerPhotos = record((source) => ownerPhoto(from, source));
   const wasHidden = new Set(old.hidden);
   const open = new Set(moved.filter(([, source]) => !wasHidden.has(source)).map(([target]) => target));
+  /*
+   * 사장님이 숨긴 사진은 새 자리에서도 숨긴다 — 옮기기만 하고 숨김을 안 옮기면 숨긴 사진이 공개 화면에 다시 나온다(세 번째 독립 대조 2026-12-24).
+   * 규칙이 숨긴 자리(AI 사진이 보이는 페이지의, 사장님 것이 아닌 고정 사진)는 옮기지 않는다 — 아래 settleData 가 새 페이지에서 새로 센다.
+   */
+  const ruleHides = aiPhotoShown(from);
+  const ownerHid = (source: string) => wasHidden.has(source) && !(ruleHides && isStockPhoto(old.images[source]) && !ownerPhoto(from, source));
+  const shutSlots = moved.filter(([, source]) => ownerHid(source)).map(([target]) => target);
+  /* 숨긴 것이 첫 화면 사진이면, 새 템플릿이 그 사진을 복사해 둔 자리(사진 자리 표 밖)도 함께 숨긴다 — 그 자리로 다시 나온다 */
+  const toSlots = PHOTO_SLOTS[bw.page];
+  const slotIds = toSlots ? [toSlots.hero, ...toSlots.cards, toSlots.band, toSlots.closing] : [];
+  const heroCopies = toSlots && shutSlots.includes(toSlots.hero) ? Object.keys(images).filter((id) => images[id] === images[toSlots.hero] && !slotIds.includes(id)) : [];
+  const shut = [...shutSlots, ...heroCopies].filter((id) => !bw.hidden.includes(id));
   const last = from.aiPhotos;
   const next: LandingPageData = {
     ...rest,
-    brainwave: { ...bw, images, hidden: bw.hidden.filter((id) => !open.has(id)) },
+    brainwave: { ...bw, images, hidden: [...bw.hidden.filter((id) => !open.has(id)), ...shut] },
     ...(Object.keys(ownerPhotos).length ? { ownerPhotos } : {}),
     ...(last ? { aiPhotos: { at: last.at, images: record((source) => isAiPhoto(from, old.images[source])), logo: last.logo, model: last.model } } : {}),
   };

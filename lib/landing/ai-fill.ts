@@ -3,7 +3,7 @@ import type { LandingDraft } from "./domain";
 import { landingPageDataSchema, type LandingPageData } from "./page-data";
 import { BUSINESS_TEMPLATE_PROFILES, businessTemplateDefaults, businessTemplateManifest, createBusinessTemplate, visitInfoTexts } from "./brainwave/business-content";
 import { applyPhotoSet, businessPhotoSet } from "./photo-library";
-import { carryDesignPhotos, settlePhotoMix, withoutPhotoRecords } from "./photo-mix";
+import { carryDesignPhotos, ownerPhotoIds, settlePhotoMix, withoutPhotoRecords } from "./photo-mix";
 import { currentBusinessDesign, readCoach } from "../plan-builder/coach";
 import { formatPriceText } from "./from-plan";
 import { applyContactMethod, ctaButtons, DEFAULT_CONTACT, draftPhone } from "./contact-method";
@@ -634,7 +634,8 @@ export function applyHomepageCopy(draft: LandingDraft, rawCopy: HomepageCopy, op
   // 사진 — 업종 사진 한 벌(빈 자리·첫 화면 사진이 복사된 자리·템플릿 기본 사진만 바꾼다)
   // 그 사업을 가리키는 글(업종 코드·가이드 이름, 상호, 설명, 대표 상품)을 먼저 보고, 넓은 업종 이름(industry)은 못 알아볼 때만
   const photos = businessPhotoSet(`${options.businessType ?? ""} ${data.businessContent.businessName} ${(options.description ?? "").slice(0, 200)} ${data.businessContent.offer}`, options.industry ?? "");
-  const nextImages = photos ? applyPhotoSet(bw.images, bw.page, photos) : bw.images;
+  // 사장님이 고른 사진 자리는 건드리지 않는다 — 고른 추천 사진이 대표 자리의 고정 사진과 같은 주소여도(photo-mix.ts ownerPhoto)
+  const nextImages = photos ? applyPhotoSet(bw.images, bw.page, photos, ownerPhotoIds(data)) : bw.images;
   const writtenImages = Object.fromEntries(Object.entries(nextImages).filter(([id, url]) => url !== bw.images[id]));
   /*
    * 채운 칸이 든 섹션을 연다 — 기본으로 숨겨 둔 것(기준에서도 숨김)이거나, 숨겨진 채로
