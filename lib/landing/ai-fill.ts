@@ -101,11 +101,11 @@ export function withoutVisitInfoAsks(copy: HomepageCopy): HomepageCopy {
 
 /** 모델 답을 칸 크기에 맞게 다듬는다 — 조금 넘친 글은 자르고, 빈 카드는 버린다. 못 쓰면 null */
 /** 모델 · 저장된 글의 사진 지시문을 칸 크기에 맞게 — 자리(순서)는 지킨다(빈 줄은 빈 글로 남긴다). 못 읽으면 빈 지시문 */
-/** 판정 칸 읽기(한 곳) — 종류를 골랐으면 그 답이 이긴다. 종류가 없으면(987 때 저장된 글) beautyOnly 가 정확히 true 일 때만 */
+/** 판정 칸 읽기(한 곳) — 종류를 골랐으면 그 답이 이긴다. 종류 칸이 아예 없을 때만(987 때 저장된 글) beautyOnly 가 정확히 true 인지 본다 — 종류 칸에 못 읽을 값이 오면 판정 없음이다 */
 function verdictOf(value: { shopKind?: unknown; beautyOnly?: unknown }): { shopKind?: PhotoShopKind; beautyOnly?: true } {
   const kind = readShopKind(value.shopKind);
   if (kind) return { shopKind: kind, ...(BEAUTY_SHOP_KINDS.includes(kind) ? { beautyOnly: true as const } : {}) };
-  return value.beautyOnly === true ? { beautyOnly: true } : {};
+  return value.shopKind === undefined && value.beautyOnly === true ? { beautyOnly: true } : {};
 }
 export function normalizePhotoPlan(raw: unknown): PhotoPlan {
   const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -391,8 +391,8 @@ const PHOTO_RULES = [
   "- photos 어디에도 사람 얼굴·사람 이름·상호·글자·숫자·간판·가격표·다른 회사 상표·인증 마크·시술 전후 모습은 쓰지 않습니다. 손이 꼭 필요하면 '손만'이라고 씁니다.",
   "- photos.mood 는 모든 사진에 공통인 분위기 한 줄(빛·색감·배경 재질)입니다.",
   "- photos.logo.symbol 은 글자 없는 단순한 도형 하나(예: 둥근 빵 모양), photos.logo.color 는 색 이름 하나(예: 갈색)입니다.",
-  "- 병원·의원·치과·한의원·한방·약국·클리닉·동물병원이거나 진료과(성형외과·피부과·산부인과·비뇨기과·이비인후과·정신건강의학과 등)·시술·검진·재활·요양처럼 의료와 닿은 업종이면 photos 는 모두 빈 값으로 둡니다. 다만 아래 photos.shopKind 가 nail·lash·hair·wax 인 미용 가게는 photos 를 씁니다(지시문에 '시술'이라는 낱말은 쓰지 않고 손톱·도구·매장처럼 눈에 보이는 것으로 씁니다).",
-  "- photos.shopKind 는 이 가게가 하는 일을 보고 다섯 가운데 꼭 하나를 골라 씁니다(빈 값으로 두지 않습니다). nail: 네일만 · lash: 속눈썹 연장이나 속눈썹 펌만 · hair: 헤어(커트·펌·염색)만 · wax: 왁싱만 · other: 그 밖의 모든 가게. 네일·속눈썹·헤어·왁싱 가운데 여럿을 하면 가장 큰 일 하나를 고릅니다. 미용 가게라도 계획서 어디에든 의료 행위·의료 기기나 피부 기기(이름을 처음 보는 기기 포함)·주사·약·반영구 화장이나 눈썹 문신·이식·질환이나 문제성 손발톱 관리·피부관리실 시술이 하나라도 있으면 other 입니다. 조금이라도 헷갈리면 other 입니다.",
+  "- 병원·의원·치과·한의원·한방·약국·클리닉·동물병원이거나 진료과(성형외과·피부과·산부인과·비뇨기과·이비인후과·정신건강의학과 등)·시술·검진·재활·요양처럼 의료와 닿은 업종이면 photos 는 모두 빈 값으로 둡니다(shopKind 만 other 로 씁니다). 다만 아래 photos.shopKind 가 nail·lash·hair·wax 인 미용 가게는 photos 를 씁니다(지시문에 '시술'이라는 낱말은 쓰지 않고 손톱·도구·매장처럼 눈에 보이는 것으로 씁니다).",
+  "- photos.shopKind 는 이 가게가 하는 일을 보고 다섯 가운데 꼭 하나를 골라 씁니다(빈 값으로 두지 않습니다). nail: 네일만 · lash: 속눈썹 연장이나 속눈썹 펌만 · hair: 헤어(커트·펌·염색)만 · wax: 왁싱만 · other: 그 밖의 모든 가게. 네일·속눈썹·헤어·왁싱 가운데 여럿을 하면 가장 큰 일 하나를 고릅니다. 미용 가게라도 계획서 어디에든 의료 행위·의료 기기나 피부 기기(이름을 처음 보는 기기 포함)·주사·약·반영구 화장이나 눈썹 문신·이식·질환이나 문제성 손발톱 관리·피부관리(페이셜)·피부관리실 시술이 하나라도 있으면 other 입니다. 조금이라도 헷갈리면 other 입니다.",
 ];
 /* 판정 칸(shopKind)은 맨 앞에 · 고를 수 없는 빈 값으로 — 예시를 베낀 답이 판정이 되지 않게(규칙 시험: scripts/landing-ai-photos.test.ts '일반 규칙 — 답 모양 예시') */
 const PHOTO_JSON_EXAMPLE = ',"photos":{"shopKind":"","hero":"","menu":[""],"cards":[""],"mood":"","logo":{"symbol":"","color":""}}}';

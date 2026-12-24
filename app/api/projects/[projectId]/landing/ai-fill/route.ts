@@ -12,7 +12,7 @@ import { resolveLLMConfig } from "../../../../../../lib/llm/config";
 import { completeJson } from "../../../../../../lib/llm/complete";
 import { applyHomepageCopy, cleanPhotoPlan, fitHomepageSalesMode, homepageFillPrompt, homepageKnownPrice, normalizeHomepageCopy, photoGuardContext, withKnownPrice } from "../../../../../../lib/landing/ai-fill";
 import { homepageAiPhotosFor } from "../../../../../../lib/landing/ai-photos-config";
-import { photoBlockReason, photoJobsToMake } from "../../../../../../lib/landing/ai-photos";
+import { photoJobsToMake, photoZeroReason } from "../../../../../../lib/landing/ai-photos";
 import { photoConsentState } from "../../../../../../lib/consent/photo-consent";
 import { photoConsentStore } from "../../../../../../lib/consent/photo-consent-server";
 import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/plan-builder/business-launch";
@@ -104,9 +104,9 @@ export async function POST(request: Request, context: { params: Promise<{ projec
      * photosConsent — 구글 전송 동의 상태(agreed · declined · none, lib/consent/photo-consent.ts). 화면은 agreed 일 때만 저절로 잇고, none 이면 띠로 한 번 권한다.
      * 사진을 쓸 수 있을 때만 읽는다 — 꺼진 운영 기본에서는 계정 기록을 읽지 않고 언제나 "none"(photosAvailable 이 false 라 화면은 아무것도 하지 않는다)
      */
-    /* 의료 판정 탓에 사진 일이 하나도 안 나오면 까닭 낱말 하나를 서버 기록에 남긴다(글 · 이름 · 계정은 싣지 않는다 — lib/landing/ai-photos.ts photoBlockReason) */
+    /* 사진 일이 하나도 안 나오면 까닭 낱말 하나를 서버 기록에 남긴다(글 · 이름 · 계정은 싣지 않는다 — lib/landing/ai-photos.ts photoZeroReason) */
     if (photos && identity.userId) {
-      const reason = photoBlockReason(saved.draft, plan);
+      const reason = photoZeroReason(saved.draft, plan);
       if (reason) console.info("[landing-ai-fill]", JSON.stringify({ event: "photo_jobs_zero", reason }));
     }
     const photosConsent = photos && identity.userId ? await photoConsentState(photoConsentStore(), identity.userId) : "none";

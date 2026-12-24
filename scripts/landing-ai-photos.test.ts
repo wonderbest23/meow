@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { fakeImageEngine, geminiImageEngine, imageEngineFrom, type ImageRequest } from "../lib/artifacts/image";
 import { ARTIFACT_LIMITS } from "../lib/artifacts/config";
 import { fakePngImageEngine, homepageAiPhotosEnabled, homepageImageEngine, HOMEPAGE_IMAGE_DEFAULT_MODEL } from "../lib/landing/ai-photos-config";
-import { cleanPhotoPlan, homepageCopySchema, homepageFillPrompt, isMedicalBusinessText, isMedicalPhotoTexts, medicalPhotoReason, normalizeHomepageCopy, PHOTO_SHOP_KINDS, photoGuardContext, sanitizeScene, type HomepageCopy } from "../lib/landing/ai-fill";
-import { AI_PHOTO_LOGO_ID, applyAiPhotos, photoIndustryEn, photoPrompt, planPhotoJobs, planPhotoMood, type PhotoJob } from "../lib/landing/ai-photos";
+import { applyHomepageCopy, cleanPhotoPlan, homepageCopySchema, homepageFillPrompt, isMedicalBusinessText, isMedicalPhotoTexts, medicalPhotoReason, normalizeHomepageCopy, PHOTO_SHOP_KINDS, photoGuardContext, sanitizeScene, type HomepageCopy } from "../lib/landing/ai-fill";
+import { AI_PHOTO_LOGO_ID, applyAiPhotos, photoIndustryEn, photoJobsToMake, photoPrompt, photoZeroReason, planPhotoJobs, planPhotoMood, type PhotoJob } from "../lib/landing/ai-photos";
 import { PHOTO_SLOTS } from "../lib/landing/photo-library";
 import { landingDraftFromPlan } from "../lib/landing/from-plan";
 import { landingDraftSchema, type LandingDraft } from "../lib/landing/domain";
@@ -483,6 +483,8 @@ async function main() {
     for (const kind of ["other", "", "nail|lash|hair|wax|other", "네일", "skin", "true", 1, true, null, undefined, {}, ["nail"]]) assert.notEqual(read({ shopKind: kind })?.beautyOnly, true, `미용 가게가 아니다: ${String(kind)}`);
     /* 종류를 골랐으면 그 답이 이긴다 — 옛 칸(beautyOnly)이 같이 와도 other 는 other */
     assert.notEqual(read({ shopKind: "other", beautyOnly: true })?.beautyOnly, true);
+    /* 종류 칸에 못 읽을 값이 오면 판정 없음 — 옛 칸이 같이 와도 풀지 않는다 */
+    for (const kind of ["skin", "", "nail|lash", null, 1, {}]) assert.notEqual(read({ shopKind: kind, beautyOnly: true })?.beautyOnly, true, `못 읽을 종류 + 옛 칸: ${String(kind)}`);
     /* 987 때 저장된 글(종류 칸 없이 beautyOnly 만)은 그대로 읽는다 · 정확히 true 일 때만 */
     assert.equal(read({ beautyOnly: true })?.beautyOnly, true);
     for (const value of ["true", 1, "yes", null, undefined, false, {}]) assert.notEqual(read({ beautyOnly: value })?.beautyOnly, true, `읽지 않는다: ${String(value)}`);
@@ -530,7 +532,21 @@ async function main() {
     }
     /* 글 채우기 길이 사진 일이 0개일 때 그 까닭을 한 줄 남긴다(글 · 이름은 싣지 않는다) */
     const route = readFileSync(new URL("../app/api/projects/[projectId]/landing/ai-fill/route.ts", import.meta.url), "utf8");
-    assert.ok(route.includes("photoBlockReason(saved.draft, plan)"), "라우트가 까닭을 센다");
+    assert.ok(route.includes("photoZeroReason(saved.draft, plan)"), "라우트가 까닭을 센다");
+    /* 끝에서 끝까지 — AI 답(종류)을 홈페이지에 넣고 저장 모양으로 다시 읽어 사진 일 수와 까닭을 센다 */
+    const nailPlan = coachPlan({ name: "망원동 1인 네일숍", industry: "네일", description: "퇴근길에 들르는 동네 네일숍. 대표가 혼자 시술한다." });
+    const filled = (photos: Record<string, unknown>) => {
+      const copy = cleanPhotoPlan(normalizeHomepageCopy({ ...RAW_COPY, photos }, { photos: true })!, "망원동 1인 네일숍");
+      const draft = applyHomepageCopy(draftFor("0-290", "망원동 1인 네일숍"), copy, { industry: "네일", businessType: "네일", description: "" });
+      return landingDraftSchema.parse(JSON.parse(JSON.stringify(draft)));
+    };
+    const scenes = { hero: "나무 탁자 위 손톱 손질 도구", menu: ["젤 병 여러 개"], cards: ["밝은 매장 한쪽"], mood: "따뜻한 낮 빛" };
+    assert.ok(photoJobsToMake(filled({ shopKind: "nail", ...scenes }), nailPlan).length > 0, "네일 가게는 사진 일이 나온다");
+    assert.equal(photoZeroReason(filled({ shopKind: "nail", ...scenes }), nailPlan), null);
+    assert.equal(photoZeroReason(filled({ shopKind: "other", ...scenes }), nailPlan), "sisul-verdict-other");
+    assert.equal(photoZeroReason(filled({ shopKind: "", ...scenes }), nailPlan), "sisul-no-verdict");
+    assert.equal(photoZeroReason(filled({ shopKind: "nail", hero: "", menu: [], cards: [], mood: "" }), nailPlan), "no-open-jobs", "판정은 풀렸는데 사진 줄이 비면 그 까닭이 따로 나온다");
+    for (const photos of [{ shopKind: "other", ...scenes }, { shopKind: "", ...scenes }, { shopKind: "nail", hero: "", menu: [], cards: [], mood: "" }]) assert.equal(photoJobsToMake(filled(photos), nailPlan).length, 0);
     assert.ok(/console\.info\("\[landing-ai-fill\]", JSON\.stringify\(\{ event: "photo_jobs_zero", reason \}\)\)/.test(route), "기록은 까닭 낱말 하나뿐");
   });
   await rule("필수1 프롬프트 — 의료 문장이 같은 범위를 말한다(진료과 · 한방 · 클리닉 · 동물병원 · 시술)", () => {

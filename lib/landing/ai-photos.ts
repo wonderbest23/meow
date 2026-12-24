@@ -80,12 +80,15 @@ export function isMedicalPhotoBusiness(draft: LandingDraft, plan: PlanLike, phot
   return medicalPhotoReason(medicalPhotoTextsOf(draft, plan), { beautyOnly: photos?.beautyOnly === true, shopKind: photos?.shopKind }) !== null;
 }
 /**
- * 사진 일이 하나도 안 나올 때 의료 판정 탓인지 — 까닭 낱말 하나(글 · 이름은 싣지 않는다), 의료 판정 탓이 아니면 null.
+ * 사진 일이 하나도 안 나오는 까닭 — 낱말 하나(글 · 이름은 싣지 않는다). 사진 일이 있으면 null.
+ *   의료 판정 탓이면 그 까닭(medicalPhotoReason) · 아니면 no-open-jobs(AI 가 사진 줄을 비웠다 · 다듬다 다 빠졌다 · 사진 자리가 없거나 사장님 사진뿐)
  * 글 채우기 길이 서버 기록에 한 줄 남긴다 — 운영에서 '왜 사진이 0장인가'를 답을 다시 사지 않고 볼 수 있게(2026-12-24 네일숍: 볼 길이 없어 까닭을 확정하지 못했다).
  */
-export function photoBlockReason(draft: LandingDraft, plan: PlanLike): MedicalPhotoReason | null {
+export type PhotoZeroReason = MedicalPhotoReason | "no-open-jobs";
+export function photoZeroReason(draft: LandingDraft, plan: PlanLike): PhotoZeroReason | null {
+  if (photoJobsToMake(draft, plan).length > 0) return null;
   const photos = homepageCopyOf(draft.pageData)?.photos;
-  return medicalPhotoReason(medicalPhotoTextsOf(draft, plan), { beautyOnly: photos?.beautyOnly === true, shopKind: photos?.shopKind });
+  return medicalPhotoReason(medicalPhotoTextsOf(draft, plan), { beautyOnly: photos?.beautyOnly === true, shopKind: photos?.shopKind }) ?? "no-open-jobs";
 }
 
 export function planPhotoJobs(draft: LandingDraft, plan: PlanLike, photos: PhotoPlan | null | undefined): PhotoJob[] {
