@@ -411,6 +411,7 @@ suites.push("rule-homepage-card-opens"); // 대화가 홈페이지 카드를 냈
 suites.push("homepage-ai-looks"); // 홈페이지 AI 시안 — 매번 다른 설계도 셋(사진 중심 · 글 중심 · 색 과감) · 그림 AI 시안 그림(동의 · 엔진 · 한도가 있을 때만, 전화번호 없음) · 고르면 동네 가게 2 위에 같은 설계도 · 스위치 HOMEPAGE_AI_DRAFTS 기본 꺼짐 — 2026-12-18 사장님 "매번 시안이 달라야 해"
 suites.push("homepage-mockup-trim"); // 시안 그림 [크게 보기]는 그림 AI 가 남긴 양옆 여백을 잘라 홈페이지가 화면 폭을 채움 · 확실하지 않으면 자르지 않음(lib/landing/mockup-trim.ts) — 2026-12-18 사장님 "시안 크게 보기 작게 나오는 것도 고쳐"
 suites.push("homepage-ai-operator-limit"); // 운영자 계정은 홈페이지 AI(글 채우기 · 시안 · 사진) 계정 하루 한도에 안 막힘 · 손님은 가격표 값 그대로 · 전체 합계 안전판은 운영자도 막음 · 세 길 모두 한 곳 판정(lib/landing/homepage-ai-limits.ts) — 2026-12-18 사장님 "운영진 계정인데..?"
+suites.push("rule-homepage-refill-offer"); // 채운 적 없는 홈페이지는 다시 열어도 채울 길이 있다(고르기 전엔 저절로 · 고른 뒤엔 [다시 채우기]) · 하루 한도는 한도라고 말한다(2026-12-24 예시 사업 홈페이지)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
