@@ -9,15 +9,21 @@
 //   ① 디자인마다 AI 카드 사진 자리 = 화면에 그려지는 카드 사진 칸(템플릿 원본의 카드 구역) 가운데 지시문 줄 수만큼
 //   ② AI 사진이 들어간 페이지 — 모두 성공 · 카드 하나 실패 · 대표 실패 · 지시문 한 줄이 걸러짐: 고정 사진이 한 장도 안 보인다
 //   ③ AI 사진을 한 장도 못 만든 페이지(실패 · 로고만 · 의료 · 지시문 없음)는 예전 그대로 고정 사진
-//   ④ 사장님이 올린 사진 · 편집기에서 다시 고른 고정 사진은 숨기지도 덮지도 않는다 — 편집기의 실제 길(pickEditorPhoto → editorPageData)로 고른다
+//   ④ 사장님이 올린 사진 · 편집기에서 다시 고른 고정 사진 · '숨긴 것'에서 되살린 고정 사진은 숨기지도 덮지도 않는다 — 편집기의 실제 길(pickEditorPhoto · reviveEditorHidden → editorPageData)로
 //   ⑤ 예전 규칙으로 저장된 초안 — 읽을 때 그대로 읽히고, '사진 다시 만들기'로 한 장이라도 만들면 새 규칙대로(한 장도 못 만들면 아무것도 바뀌지 않는다)
 //   ⑥ 글 다시 채우기 · 시안 고르기(디자인 바꾸기)를 지나도 규칙이 지켜진다
 // 사장님이 편집기에서 고른 추천(고정) 사진은 어느 길을 지나도 보인다(독립 대조 2026-12-24 가 찾은 넷 — 다섯 디자인에서 값으로):
 //   ⑦ 첫 AI 사진 전에 띠 · 마무리 자리에 고른 추천 사진 — AI 사진이 모두 성공해도 보인다
 //   ⑧ AI 사진을 추천 사진으로 바꾼 자리 — 다시 만들기(성공 · 그 카드만 실패 · 전부 실패) · 글 다시 채우기 뒤에도 보인다
-//   ⑨ 기록이 없는 예전 초안 — 그 자리에 저절로 깔리는 값과 다른 고정 사진은 사장님 것
+//   ⑨ 사장님 것 판정은 기록(pageData.ownerPhotos: 자리 → 지금 주소) 하나 — 기록이 없으면 어떤 고정 사진이든 사장님 것이 아니다(짐작하지 않는다)
 //   ⑩ 만든 사진이 0장이면 초안이 바뀌지 않고 서버가 저장하지 않는다(화면이 쥔 updatedAt 이 어긋나지 않는다)
 //   ⑪ 카톡 공유 그림 — 대표 사진만 실패해도 숨긴 고정 사진이 아니라 보이는 AI 사진
+// 짐작을 없앤 뒤의 규칙(두 번째 독립 대조 2026-12-24 가 찾은 넷 — 사진 모음의 전 업종 × 다섯 디자인에서):
+//   ⑫ 손 안 댄 초안의 사진 일 = planPhotoJobs 전부 · AI 사진이 한 장이라도 들어가면 공개 화면에 고정 사진 0장(업종 칸으로만 알아보는 가게 — 상호에 업종 낱말 없음)
+//   ⑬ 디자인을 바꾸는 길 셋(패널 · 편집기 안 · 시안 고르기) → 사진 만들기: 사진 일이 빠지지 않고 고정 사진이 섞여 보이지 않는다
+//   ⑭ 대표만 실패 → 다른 디자인 → 돌아오기 → 사진 다시 만들기: 저절로 깔린 대표 · 띠 · 마무리는 사장님 것이 아니다(낡은 숨김 기록에 속지 않는다)
+//   ⑮ '숨긴 것'에서 되살린 사진은 편집기 안 디자인 바꾸기 · 사진 다시 만들기를 지나도 보인다(숨김 기록이 빠져도 틀리지 않는다)
+//   ⑯ 편집기의 변경 지문 — 추천 사진을 고른 자리에 내 사진을 올려도 저장본을 다시 연 것과 같다(낡은 고른 사진 기록이 남지 않는다)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,13 +32,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AI_PHOTO_LOGO_ID, aiCardSlots, applyAiPhotos, openPhotoJobs, planPhotoJobs, type PhotoJob, type PhotoResult } from "../lib/landing/ai-photos";
 import { runAiPhotos, type AiPhotosDeps } from "../lib/landing/ai-photos-run";
-import { editorOverridesOf, editorPageData, mergeEditorAsyncPatch, pickEditorPhoto } from "../lib/landing/editor-async";
+import { editorOverridesOf, editorPageData, mergeEditorAsyncPatch, pickEditorPhoto, placeEditorPhoto, reviveEditorHidden, switchEditorDesign, type EditorOverrides } from "../lib/landing/editor-async";
+import { landingDraftFingerprint } from "../lib/landing/save-contract";
 import { shareImage } from "../lib/landing/share-card";
-import { applyHomepageCopy, cleanPhotoPlan, homepageFillPrompt, normalizeHomepageCopy, normalizePhotoPlan } from "../lib/landing/ai-fill";
+import { applyHomepageCopy, cleanPhotoPlan, homepageFillPrompt, normalizeHomepageCopy, normalizePhotoPlan, switchHomepageDesign } from "../lib/landing/ai-fill";
 import { businessTemplateManifest, createBusinessTemplate } from "../lib/landing/brainwave/business-content";
 import { isSectorHeroImage, landingDraftSchema, type LandingDraft, type LandingSiteRecord } from "../lib/landing/domain";
 import { landingDraftFromPlan } from "../lib/landing/from-plan";
-import { PHOTO_SLOTS, applyPhotoSet, photoSetContaining, photoSetFor } from "../lib/landing/photo-library";
+import { PHOTO_SET_KEYS, PHOTO_SLOTS, applyPhotoSet, photoSetContaining, photoSetFor } from "../lib/landing/photo-library";
 import { draftForOption } from "../lib/landing/pick-three";
 
 // CSS 모듈은 클래스 이름만 필요하다(scripts/brainwave-business-render.test.tsx 와 같은 방식)
@@ -73,14 +80,16 @@ const isAi = (url: string) => url.startsWith("https://files.example.com/ai/");
 const OWNER = "https://cdn.example.com/owner/my-shop.jpg";
 
 /** 글 채우기를 마친 초안(고정 사진 한 벌이 깔린다) — 화면의 실제 길과 같은 함수로 만든다 */
-function filled(page: string, photos: typeof PHOTOS | null = PHOTOS, title = SHOP): LandingDraft {
-  const base = landingDraftFromPlan({ planTitle: title, business: { industry: FILL.industry, description: FILL.description }, answers: {} });
+function filled(page: string, photos: typeof PHOTOS | null = PHOTOS, title = SHOP, fill: typeof FILL = FILL): LandingDraft {
+  const base = landingDraftFromPlan({ planTitle: title, business: { industry: fill.industry, description: fill.description }, answers: {} });
   const start: LandingDraft = { ...base, pageData: { ...base.pageData!, brainwave: createBusinessTemplate(base.pageData!.businessContent!, page) } };
   const copy = photos ? cleanPhotoPlan(normalizeHomepageCopy({ ...RAW_COPY, photos }, { photos: true })!, title) : normalizeHomepageCopy(RAW_COPY)!;
-  return landingDraftSchema.parse(applyHomepageCopy(start, copy, { ...FILL, now: NOW }));
+  return landingDraftSchema.parse(applyHomepageCopy(start, copy, { ...fill, now: NOW }));
 }
 const photosOf = (draft: LandingDraft) => (draft.pageData!.aiFill!.copy as { photos?: typeof PHOTOS }).photos;
-const jobsFor = (draft: LandingDraft) => openPhotoJobs(draft, planPhotoJobs(draft, plan, photosOf(draft)));
+/** 사진 일 전부(거르기 전) — 계획서 제목은 그 가게 이름 */
+const planned = (draft: LandingDraft) => planPhotoJobs(draft, { title: draft.businessName, answers: {} }, photosOf(draft));
+const jobsFor = (draft: LandingDraft) => openPhotoJobs(draft, planned(draft));
 const results = (jobs: PhotoJob[], ok: (job: PhotoJob, index: number) => boolean = () => true, round = 1): PhotoResult[] =>
   jobs.map((job, index) => (ok(job, index) ? { id: job.id, ok: true, url: job.id === AI_PHOTO_LOGO_ID ? AI("logo", round) : AI(job.id, round) } : { id: job.id, ok: false }));
 
@@ -103,6 +112,17 @@ const noMix = (draft: LandingDraft, label: string) => {
 };
 
 
+/** 만든 사진이 자리마다 들어가 보인다 — 값 · 숨김 · 공개 화면의 <img> */
+function shows(draft: LandingDraft, jobs: PhotoJob[], round: number, label: string) {
+  const bw = draft.pageData!.brainwave!;
+  const drawn = shown(draft);
+  for (const job of jobs.filter((item) => item.id !== AI_PHOTO_LOGO_ID)) {
+    assert.equal(bw.images[job.id], AI(job.id, round), `${label} ${job.id}: 만든 사진이 들어가지 않았다`);
+    assert.ok(!bw.hidden.includes(job.id), `${label} ${job.id}: 만든 사진 자리가 숨겨져 있다`);
+    assert.ok(drawn.includes(AI(job.id, round)), `${label} ${job.id}: 만든 사진이 공개 화면에 없다`);
+  }
+}
+
 /** 편집기에서 사진을 고르고 저장한 초안 — 편집기가 쓰는 그 함수들로(열 때 editorOverridesOf · 고를 때 pickEditorPhoto · 저장할 때 editorPageData). 숨김을 손으로 풀지 않는다 */
 function editorPick(draft: LandingDraft, picks: Record<string, string>): LandingDraft {
   const data = draft.pageData!;
@@ -111,6 +131,47 @@ function editorPick(draft: LandingDraft, picks: Record<string, string>): Landing
   for (const [id, url] of Object.entries(picks)) over = pickEditorPhoto(over, id, url);
   return landingDraftSchema.parse({ ...draft, pageData: editorPageData(data, { page: bw.page, contentMode: bw.contentMode, businessContent: data.businessContent, sourceSnapshot: data.sourceSnapshot }, over) });
 }
+const editorAt = (draft: LandingDraft) => { const data = draft.pageData!; const bw = data.brainwave!; return { page: bw.page, contentMode: bw.contentMode, businessContent: data.businessContent, sourceSnapshot: data.sourceSnapshot }; };
+/** 편집기에서 무언가를 하고 저장한 초안 — 열 때 editorOverridesOf · 저장할 때 editorPageData(편집기와 같은 함수) */
+function editorSave(draft: LandingDraft, act: (over: EditorOverrides) => EditorOverrides, at = editorAt(draft)): LandingDraft {
+  return landingDraftSchema.parse({ ...draft, pageData: editorPageData(draft.pageData!, at, act(editorOverridesOf(draft.pageData!))) });
+}
+/** 편집기 '숨긴 것' 판에서 되살리고 저장 — 편집기의 그 함수(reviveEditorHidden: 하나씩 · 모두) */
+const editorRevive = (draft: LandingDraft, ids: string[]) => editorSave(draft, (over) => reviveEditorHidden(over, ids));
+/*
+ * 디자인을 바꾸는 길 셋 — 화면이 부르는 그 함수로.
+ *   패널(components/homepage-kit-panel.tsx pickTemplate)   switchHomepageDesign — 업종 · 업종 코드를 넘기지 않는다
+ *   편집기 안(components/brainwave-editor.tsx changePage)   switchEditorDesign → 저장(editorPageData)
+ *   시안 고르기(app/plan/homepage/HomepagePickThree.tsx)    draftForOption
+ */
+const panelSwitch = (draft: LandingDraft, page: string): LandingDraft => {
+  const businessContent = { businessName: draft.businessName.trim() || "내 사업", offer: draft.offerTitle, description: draft.offerDescription, customer: draft.pageData?.businessContent?.customer ?? "", price: draft.priceLabel, cta: draft.ctaLabel, image: draft.heroImageUrl };
+  return landingDraftSchema.parse(switchHomepageDesign({ ...draft, pageData: { ...draft.pageData!, businessContent } }, page, () => createBusinessTemplate(businessContent, page)));
+};
+const editorSwitch = (draft: LandingDraft, page: string): LandingDraft => {
+  const at = editorAt(draft);
+  const source = at.businessContent!;
+  return editorSave(draft, (over) => switchEditorDesign(draft.pageData!, at, over, page, source), { ...at, page, contentMode: "business", businessContent: source, sourceSnapshot: undefined });
+};
+const optionSwitch = (draft: LandingDraft, page: string): LandingDraft => landingDraftSchema.parse(draftForOption(draft, { page, theme: undefined }));
+const SWITCHES: Array<[string, (draft: LandingDraft, page: string) => LandingDraft]> = [["패널", panelSwitch], ["편집기 안", editorSwitch], ["시안 고르기", optionSwitch]];
+
+/*
+ * 사진 모음의 전 업종 — 업종 칸(업종 코드 이름)으로만 알아보는 가게. 상호 · 상품 · 설명에는 업종 낱말이 없다(운영에서 흔하다: "루나" · "달빛상회").
+ * 청소 모음은 대표 사진이 수리 모음의 마무리 사진과 같은 사진이다(모음 전체에서 겹치는 유일한 사진) — 세탁 · 이사 · 정리수납도 같은 모음이라 따로 넣는다.
+ */
+const PLAIN_SHOP = "루나";
+const PLAIN_FILL = (type: string) => ({ businessType: type, description: "정성껏 준비해 드려요", industry: type });
+const SECTOR_SHOPS: Array<[key: string, type: string]> = [
+  ["bakery", "제과점업"], ["cafe", "커피 전문점"], ["food", "한식 일반 음식점업"], ["flower", "꽃 소매업"], ["pet", "애견 미용업"], ["medical", "치과 의원"],
+  ["beauty", "두발 미용업"], ["fitness", "필라테스 시설 운영업"], ["education", "보습 학원"], ["interior", "인테리어 디자인업"], ["repair", "배관 설비 공사업"],
+  ["cleaning", "건물 청소업"], ["cleaning", "세탁업"], ["cleaning", "포장 이사업"], ["cleaning", "정리수납 서비스업"],
+  ["auto", "자동차 정비업"], ["photo", "사진 촬영업"], ["stay", "펜션 숙박업"], ["office", "세무 대리업"],
+];
+/** 의료 업종은 사진을 만들지 않는다 — 상호로 알아본다(planPhotoJobs 의 넓은 판정) */
+const sectorDraft = (key: string, type: string, page: string) => filled(page, PHOTOS, key === "medical" ? "루나치과의원" : PLAIN_SHOP, PLAIN_FILL(type));
+const MAKING_SHOPS = SECTOR_SHOPS.filter(([key]) => key !== "medical");
+
 /** 편집기 '추천 사진' 목록(components/brainwave-editor.tsx suggestedPhotos 와 같은 모음) */
 const SET = photoSetFor(`${FILL.businessType} ${SHOP}`)!;
 const SUGGESTED = [...new Set([SET.hero, ...SET.cards, SET.band, SET.closing])];
@@ -143,7 +204,7 @@ const COPY2 = () => cleanPhotoPlan(normalizeHomepageCopy({ ...RAW_COPY, tagline:
 function journeys(start: LandingDraft, picks: Record<string, string>): Array<[string, LandingDraft]> {
   const page = start.pageData!.brainwave!.page;
   const all = (draft: LandingDraft) => {
-    const jobs = planPhotoJobs(draft, plan, photosOf(draft));
+    const jobs = planned(draft);
     const ids = new Set(jobs.map((job) => job.id));
     return [...jobs, ...Object.keys(picks).filter((id) => !ids.has(id)).map((id): PhotoJob => ({ id, kind: "card", scene: "사장님 자리" }))];
   };
@@ -179,7 +240,7 @@ function afterDesignSwitch(start: LandingDraft, picks: Record<string, string>, l
     moved += Object.keys(carried).length;
     keeps(switched, carried, `${label} → ${next} 시안`);
     if (!Object.keys(carried).length) continue;
-    const jobs = planPhotoJobs(switched, plan, photosOf(switched));
+    const jobs = planned(switched);
     keeps(applyAiPhotos(switched, [...results(jobs, () => true, 4), ...Object.keys(carried).map((id) => ({ id, ok: true, url: AI(id, 4) }))], { now: NOW }), carried, `${label} → ${next} 시안 → 사진 다시 만들기`);
     keeps(applyHomepageCopy(switched, COPY2(), { ...FILL, now: NOW }), carried, `${label} → ${next} 시안 → 글 다시 채우기`);
   }
@@ -343,9 +404,32 @@ rule("④ 사장님이 올린 사진 · 다시 고른 고정 사진은 숨기지
     }
     /* 숨긴 것 되살리기(편집기의 '숨긴 것' 판) — 규칙이 숨긴 자리를 사장님이 다시 열면 그대로 둔다 */
     const madeBw = made.pageData!.brainwave!;
-    const revived: LandingDraft = { ...made, pageData: { ...made.pageData!, brainwave: { ...madeBw, hidden: madeBw.hidden.filter((id) => id !== pick) } } };
+    const back1 = { [pick]: madeBw.images[pick] };
+    const revived = editorRevive(made, [pick]);
+    keeps(revived, back1, `${page} 되살린 직후`);
+    assert.ok(!jobsFor(revived).some((job) => job.id === pick), `${page}: 되살린 자리는 다시 만들지 않는다`);
     const redo = applyAiPhotos(revived, [...results(jobsFor(revived), () => true, 2), { id: pick, ok: true, url: AI(pick, 2) }], { now: NOW });
-    keeps(redo, { [pick]: madeBw.images[pick] }, `${page} 되살린 자리`);
+    keeps(redo, back1, `${page} 되살린 자리`);
+    for (const [label, out] of journeys(revived, back1)) keeps(out, back1, `${page} 되살린 자리 · ${label}`);
+    /* 모두 되살리기 — 규칙이 숨긴 자리를 전부 연다: 전부 사장님 것이 되어 다시 만들어도 그대로 */
+    const allIds = hiddenStock.filter((id) => madeBw.hidden.includes(id));
+    const everything = Object.fromEntries(allIds.map((id) => [id, madeBw.images[id]]));
+    const revivedAll = editorRevive(made, allIds);
+    const redoAll = applyAiPhotos(revivedAll, [...results(planned(revivedAll), () => true, 2), ...allIds.map((id) => ({ id, ok: true, url: AI(id, 2) }))], { now: NOW });
+    for (const [label, out] of [["모두 되살린 직후", revivedAll], ["모두 되살린 뒤 다시 만들기", redoAll]] as const) {
+      assert.deepEqual(out.pageData!.ownerPhotos, everything, `${page} ${label}: 되살린 자리를 모두 사장님 것으로 적는다`);
+      for (const [id, url] of Object.entries(everything)) {
+        assert.equal(out.pageData!.brainwave!.images[id], url, `${page} ${label} ${id}: 덮었다`);
+        assert.ok(!out.pageData!.brainwave!.hidden.includes(id), `${page} ${label} ${id}: 다시 숨겼다`);
+      }
+      /* 사진 자리 표의 자리(카드 · 띠 · 마무리)는 화면에 그려진다 — 되살린 사진이 보인다(표 밖의 자리는 템플릿이 첫 화면 사진을 복사해 둔 곳이라 그려지지 않는 것도 있다) */
+      const drawn = shown(out).map(bare);
+      for (const id of [...slots.cards, slots.band, slots.closing]) if (id && id in everything) assert.ok(drawn.includes(bare(everything[id])), `${page} ${label} ${id}: 되살린 사진이 공개 화면에 없다`);
+    }
+    /* 손으로 숨김만 푼 초안(기록 없음)은 사장님 것으로 짐작하지 않는다 — 다시 만들면 규칙대로 */
+    const bareOpen: LandingDraft = { ...made, pageData: { ...made.pageData!, brainwave: { ...madeBw, hidden: madeBw.hidden.filter((id) => id !== pick) } } };
+    assert.deepEqual(jobsFor(bareOpen), planned(bareOpen), `${page}: 기록 없이 보이는 고정 사진 자리는 만들 자리다`);
+    noMix(applyAiPhotos(bareOpen, results(jobsFor(bareOpen), () => true, 2), { now: NOW }), `${page} 기록 없이 숨김만 풀린 초안`);
   }
   /* 편집기는 사진을 고르는 길이 하나다 — 추천 사진(usePhoto) · 올린 사진(mergeEditorAsyncPatch · 충돌에서 새 사진 쓰기) 모두 placeEditorPhoto 를 지나 숨김이 풀린다 */
   const editor = readFileSync(join(process.cwd(), "components", "brainwave-editor.tsx"), "utf8");
@@ -353,6 +437,14 @@ rule("④ 사장님이 올린 사진 · 다시 고른 고정 사진은 숨기지
   assert.ok(!/images: \{ \.\.\.overRef\.current\.images, \[id\]: url \}/.test(editor), "편집기가 사진 값을 직접 바꾸지 않는다");
   assert.equal(editor.split("persistence.save(").length, editor.split("persistence.save(editorPageData(").length, "편집기의 모든 저장은 editorPageData 를 지난다");
   assert.ok(editor.includes("useState<Over>(editorOverridesOf(data))"), "편집기는 editorOverridesOf 로 연다");
+  /* 숨김을 푸는 길(하나씩 · 모두)과 디자인 바꾸기는 lib 의 한 함수를 지난다 — 편집기가 숨김 목록을 직접 걸러 풀지 않는다 */
+  assert.ok(editor.includes("commit(reviveEditorHidden(over, [id]))"), "되살리기는 reviveEditorHidden 을 지난다");
+  assert.ok(editor.includes("commit(reviveEditorHidden(over, userHidden))"), "모두 되살리기는 reviveEditorHidden 을 지난다");
+  assert.ok(!/hidden: over\.hidden\.filter/.test(editor), "편집기가 숨김을 직접 풀지 않는다");
+  assert.ok(editor.includes("switchEditorDesign(data, "), "편집기 안 디자인 바꾸기는 switchEditorDesign 을 지난다");
+  assert.ok(!editor.includes("carryCopyToDesign"), "편집기가 글만 옮기는 옛 길을 직접 부르지 않는다");
+  const panel = readFileSync(join(process.cwd(), "components", "homepage-kit-panel.tsx"), "utf8");
+  assert.ok(panel.includes("switchHomepageDesign(base, id, () => createBusinessTemplate(businessContent, id))"), "패널 디자인 바꾸기는 switchHomepageDesign 을 지난다");
   const hiddenBefore = { texts: {}, images: { a: "old.jpg" }, links: {}, sizes: {}, hidden: ["a", "b"], order: [] };
   const uploaded = mergeEditorAsyncPatch(hiddenBefore, 1, { session: 1, kind: "images", before: { a: "old.jpg" }, changes: { a: OWNER } });
   assert.deepEqual(uploaded.state.hidden, ["b"], "올린 사진 자리는 연다");
@@ -454,21 +546,24 @@ rule("⑧ AI 사진을 추천 사진으로 바꾼 자리 — 다시 만들기(�
   }
 });
 
-rule("⑨ 기록이 없는 예전 초안 — 그 자리에 저절로 깔리는 값과 다른 고정 사진은 사장님 것 · 사장님 사진 기록은 한도 안에서만 저장된다", () => {
+rule("⑨ 사장님 것 판정은 기록 하나 — 기록이 없으면 저절로 깔리는 값과 다른 고정 사진이어도 사장님 것이 아니다 · 기록은 한도 안에서만 저장된다", () => {
   for (const page of AI_PAGES) {
     const slots = PHOTO_SLOTS[page];
     const base = filled(page);
     const bw = base.pageData!.brainwave!;
     const ids = [slots.band, slots.closing].filter((id): id is string => Boolean(id));
     const picks = Object.fromEntries(ids.map((id) => [id, otherThan(autoLaid(page, id))]));
-    /* 기록(ownerPhotos) 없이 값만 바뀌어 있다 — 이 규칙 전에 편집기에서 고르고 저장한 초안 */
-    const old = landingDraftSchema.parse({ ...base, pageData: { ...base.pageData!, brainwave: { ...bw, images: { ...bw.images, ...picks } } } });
-    assert.equal(old.pageData!.ownerPhotos, undefined);
-    const first = applyAiPhotos(old, [...results(jobsFor(old)), ...ids.map((id) => ({ id, ok: true, url: AI(id) }))], { now: NOW });
-    keeps(first, picks, `${page} 기록 없는 초안 · 첫 AI 사진`);
-    for (const [label, out] of journeys(first, picks)) keeps(out, picks, `${page} 기록 없는 초안 · ${label}`);
-    /* 저절로 깔린 값 그대로인 자리는 사장님 것이 아니다(②와 같은 값) */
-    noMix(applyAiPhotos(base, results(jobsFor(base)), { now: NOW }), `${page} 저절로 깔린 값`);
+    /* 기록(ownerPhotos) 없이 값만 다르다 — 짐작하지 않는다: 사진 일은 전부, AI 사진이 들어가면 고정 사진 0장 */
+    const unrecorded = landingDraftSchema.parse({ ...base, pageData: { ...base.pageData!, brainwave: { ...bw, images: { ...bw.images, ...picks, [slots.cards[0]]: otherThan(autoLaid(page, slots.cards[0])) } } } });
+    assert.equal(unrecorded.pageData!.ownerPhotos, undefined);
+    assert.deepEqual(jobsFor(unrecorded), planned(unrecorded), `${page}: 기록 없는 초안의 사진 일은 전부`);
+    noMix(applyAiPhotos(unrecorded, results(jobsFor(unrecorded)), { now: NOW }), `${page} 기록 없는 초안`);
+    /* 같은 값에 기록이 있으면 사장님 것(편집기에서 골랐다) */
+    const recorded = editorPick(base, picks);
+    keeps(applyAiPhotos(recorded, [...results(planned(recorded)), ...ids.map((id) => ({ id, ok: true, url: AI(id) }))], { now: NOW }), picks, `${page} 기록 있는 초안`);
+    /* 기록의 주소가 지금 주소와 다르면(낡은 기록) 사장님 것이 아니다 */
+    const stale = landingDraftSchema.parse({ ...base, pageData: { ...base.pageData!, ownerPhotos: Object.fromEntries(ids.map((id) => [id, OWNER])) } });
+    noMix(applyAiPhotos(stale, results(jobsFor(stale)), { now: NOW }), `${page} 낡은 기록`);
   }
   /* 기록은 편집기에서 고른 자리 가운데 지금도 그 사진인 것만 — 되돌리거나 다른 사진을 올리면 빠진다 */
   const base = filled("0-2226");
@@ -504,6 +599,188 @@ rule("⑪ 카톡 공유 그림 — AI 사진이 보이는 페이지에서는 숨
     const hero = PHOTO_SLOTS[page].hero;
     const mine = editorPick(heroFailed, { [hero]: SUGGESTED[1] });
     assert.equal(bare(shareImage(mine)!), bare(SUGGESTED[1]), `${page}: 사장님이 고른 대표 사진`);
+  }
+});
+
+rule("⑫ 사진 모음의 전 업종 × 다섯 디자인 — 손 안 댄 초안의 사진 일은 planPhotoJobs 전부 · AI 사진이 한 장이라도 들어가면 고정 사진 0장", () => {
+  assert.deepEqual([...new Set(SECTOR_SHOPS.map(([key]) => key))].sort(), [...PHOTO_SET_KEYS].sort(), "사진 모음의 모든 업종을 본다");
+  let seen = 0;
+  for (const [key, type] of SECTOR_SHOPS) {
+    /* 업종 칸으로만 알아본다 — 상호 · 상품 · 설명으로는 못 알아본다 */
+    assert.equal(photoSetFor(type)?.key, key, `${type} → ${key}`);
+    for (const page of AI_PAGES) {
+      const label = `${key}(${type}) ${page}`;
+      const draft = sectorDraft(key, type, page);
+      const content = draft.pageData!.businessContent!;
+      if (key !== "medical") assert.equal(photoSetFor(`${content.businessName} ${content.offer} ${content.description} ${draft.offerTitle} ${draft.offerDescription}`), null, `${label}: 상호 · 상품 · 설명에는 업종 낱말이 없다`);
+      /* 그 업종의 사진 한 벌이 깔렸고, 깔린 사진으로 그 모음을 되찾는다(겹치는 사진 한 장에 다른 업종으로 읽히지 않는다) */
+      const bw = draft.pageData!.brainwave!;
+      assert.equal(photoSetContaining(Object.values(bw.images))?.key, key, `${label}: 깔린 사진의 모음`);
+      assert.ok(stockShown(draft).length >= 2, `${label}: 고정 사진이 보인다`);
+      const all = planned(draft);
+      if (key === "medical") { assert.deepEqual(all, [], `${label}: 의료 업종은 만들지 않는다`); seen += 1; continue; }
+      /* 손 안 댄 초안 — 사진 일은 대표 + 카드 자리 + 로고 전부 */
+      assert.deepEqual(all.map((job) => job.id), [PHOTO_SLOTS[page].hero, ...aiCardSlots(page), AI_PHOTO_LOGO_ID], `${label}: 사진 일 계획`);
+      assert.deepEqual(jobsFor(draft), all, `${label}: 손 안 댄 초안인데 사진 일이 빠졌다`);
+      const cases: Array<[string, (job: PhotoJob, index: number) => boolean]> = [["모두 성공", () => true], ["대표만 성공", (job) => job.kind === "hero"], ["한 장 걸러 실패", (_job, index) => index % 2 === 0]];
+      if (aiCardSlots(page).length) cases.push(["대표 실패", (job) => job.kind !== "hero"]);
+      for (const [name, ok] of cases) {
+        const out = applyAiPhotos(draft, results(all, ok), { now: NOW });
+        assert.equal(aiShown(out).length, all.filter((job, index) => job.id !== AI_PHOTO_LOGO_ID && ok(job, index)).length, `${label} ${name}: 만든 사진이 모두 보인다`);
+        noMix(out, `${label} ${name}`);
+        landingDraftSchema.parse(out);
+        /* 그 뒤 다시 만들기 — 사진 일은 여전히 전부(숨긴 고정 사진 자리부터 채운다) */
+        assert.deepEqual(jobsFor(out), planned(out), `${label} ${name}: 다시 만들 때 사진 일이 빠졌다`);
+      }
+      seen += 1;
+    }
+  }
+  assert.equal(seen, SECTOR_SHOPS.length * AI_PAGES.length);
+  /* 독립 대조가 main 과 나란히 돌려 찾은 가게 그대로(상호에 업종 낱말이 있는 청소 · 세탁 · 정리수납) — 사장님 조작 0번에 대표 사진 일이 빠졌다 */
+  for (const [name, type, page] of [["반짝클린 입주 청소", "건물 청소업", "0-290"], ["하얀세탁소", "세탁업", "0-2226"], ["정리의집", "정리수납 서비스업", "0-290"]] as const) {
+    const draft = filled(page, PHOTOS, name, PLAIN_FILL(type));
+    assert.equal(photoSetContaining(Object.values(draft.pageData!.brainwave!.images))?.key, "cleaning", `${name}: 청소 모음`);
+    assert.deepEqual(jobsFor(draft).map((job) => job.id), [PHOTO_SLOTS[page].hero, ...aiCardSlots(page), AI_PHOTO_LOGO_ID], `${name} ${page}: 대표 + 카드 + 로고`);
+    const out = applyAiPhotos(draft, results(jobsFor(draft)), { now: NOW });
+    shows(out, planned(draft), 1, `${name} ${page}`);
+    noMix(out, `${name} ${page}`);
+  }
+  /* 사진 모음마다 제 사진으로 제 모음을 되찾는다 */
+  for (const [key, type] of SECTOR_SHOPS) {
+    const set = photoSetFor(type)!;
+    assert.equal(photoSetContaining([set.hero, ...set.cards, set.band, set.closing])?.key, key, `${key}: 한 벌 전체`);
+    for (const page of AI_PAGES) assert.equal(photoSetContaining(Object.values(applyPhotoSet({}, page, set)))?.key, key, `${key} ${page}: 깔린 한 벌`);
+  }
+});
+
+rule("⑬ 디자인을 바꾸는 길 셋(패널 · 편집기 안 · 시안 고르기) → 사진 만들기 — 전 업종 × 다섯 디자인에서 사진 일이 빠지지 않고 고정 사진이 섞이지 않는다", () => {
+  let seen = 0;
+  for (const [key, type] of MAKING_SHOPS) {
+    for (const page of AI_PAGES) {
+      const start = sectorDraft(key, type, page);
+      const next = AI_PAGES[(AI_PAGES.indexOf(page) + 1 + (seen % (AI_PAGES.length - 1))) % AI_PAGES.length];
+      assert.notEqual(next, page);
+      for (const [way, change] of SWITCHES) {
+        const label = `${key}(${type}) ${page} → ${next} ${way}`;
+        /* 사진을 만들기 전에 디자인을 바꾼다 → 사진 만들기: 사진 일 전부 · 모두 들어가고 · 고정 사진 0장 */
+        const switched = change(start, next);
+        assert.equal(switched.pageData!.brainwave!.page, next);
+        const all = planned(switched);
+        assert.deepEqual(all.map((job) => job.id), [PHOTO_SLOTS[next].hero, ...aiCardSlots(next), AI_PHOTO_LOGO_ID], `${label}: 사진 일 계획`);
+        assert.deepEqual(jobsFor(switched), all, `${label}: 디자인을 바꾼 뒤 사진 일이 빠졌다`);
+        const made = applyAiPhotos(switched, results(all), { now: NOW });
+        shows(made, all, 1, `${label} → 사진 만들기`);
+        noMix(made, `${label} → 사진 만들기`);
+        /* 사진을 만든 뒤(대표만 성공) 디자인을 바꾼다 → 다시 만들기 */
+        const first = applyAiPhotos(start, results(planned(start), (job) => job.kind === "hero" || job.id === AI_PHOTO_LOGO_ID), { now: NOW });
+        const moved = change(first, next);
+        if (aiShown(moved).length) noMix(moved, `${label}(AI 대표 사진을 들고)`);
+        assert.deepEqual(jobsFor(moved), planned(moved), `${label}(AI 대표 사진을 들고): 사진 일이 빠졌다`);
+        const redo = applyAiPhotos(moved, results(jobsFor(moved), () => true, 2), { now: NOW });
+        shows(redo, planned(moved), 2, `${label}(AI 대표 사진을 들고) → 다시 만들기`);
+        noMix(redo, `${label}(AI 대표 사진을 들고) → 다시 만들기`);
+        seen += 1;
+      }
+    }
+  }
+  assert.equal(seen, MAKING_SHOPS.length * AI_PAGES.length * SWITCHES.length);
+});
+
+rule("⑭ 대표만 실패 → 다른 디자인 → 돌아오기 → 사진 다시 만들기 — 저절로 깔린 대표 · 띠 · 마무리는 사장님 것이 아니다(세 길 모두)", () => {
+  for (const [key, type] of [["beauty", "두발 미용업"], ["cleaning", "건물 청소업"], ["pet", "애견 미용업"]] as const) {
+    for (const page of AI_PAGES.filter((id) => aiCardSlots(id).length)) {
+      const start = sectorDraft(key, type, page);
+      /* 대표만 실패 — 대표 자리의 고정 사진은 숨는다 */
+      const first = applyAiPhotos(start, results(planned(start), (job) => job.kind !== "hero"), { now: NOW });
+      assert.ok(first.pageData!.aiPhotos!.stockHidden!.includes(PHOTO_SLOTS[page].hero), `${page}: 대표 자리를 숨겼다`);
+      for (const away of AI_PAGES.filter((id) => id !== page)) {
+        for (const [way, change] of SWITCHES) {
+          const label = `${key} ${page} → ${away} → ${page} ${way}`;
+          const there = change(first, away);
+          if (aiShown(there).length) noMix(there, `${label} 가는 길`);
+          const back = change(there, page);
+          if (aiShown(back).length) noMix(back, `${label} 돌아온 뒤`);
+          assert.equal(back.pageData!.ownerPhotos, undefined, `${label}: 사장님이 고른 적이 없다`);
+          /* 숨김 기록은 지금 디자인의 숨겨진 고정 사진 자리만 */
+          const bw = back.pageData!.brainwave!;
+          for (const id of back.pageData!.aiPhotos?.stockHidden ?? []) assert.ok(id in bw.images && bw.hidden.includes(id) && stock(bw.images[id]), `${label}: 숨김 기록 ${id}`);
+          assert.deepEqual(jobsFor(back), planned(back), `${label}: 다시 만들 때 사진 일이 빠졌다(대표 포함)`);
+          const redo = applyAiPhotos(back, results(jobsFor(back), () => true, 2), { now: NOW });
+          assert.ok(isAi(redo.pageData!.brainwave!.images[PHOTO_SLOTS[page].hero]) && !redo.pageData!.brainwave!.hidden.includes(PHOTO_SLOTS[page].hero), `${label}: 대표 사진을 만들어 연다`);
+          shows(redo, planned(back), 2, `${label} → 다시 만들기`);
+          noMix(redo, `${label} → 다시 만들기`);
+        }
+      }
+    }
+  }
+});
+
+rule("⑮ '숨긴 것'에서 되살린 사진 — 편집기 안 디자인 바꾸기 · 사진 다시 만들기를 지나도 보인다(숨김 기록이 낡거나 빠져도)", () => {
+  let moved = 0;
+  for (const page of AI_PAGES) {
+    const slots = PHOTO_SLOTS[page];
+    const base = filled(page);
+    const made = applyAiPhotos(base, results(jobsFor(base), (job) => job.kind === "hero" || job.id === AI_PHOTO_LOGO_ID), { now: NOW });
+    const id = [slots.band, slots.closing].find((item): item is string => Boolean(item && made.pageData!.brainwave!.hidden.includes(item)))!;
+    assert.ok(id, `${page}: 숨긴 띠 · 마무리 자리`);
+    const mine = { [id]: made.pageData!.brainwave!.images[id] };
+    const revived = editorRevive(made, [id]);
+    assert.deepEqual(revived.pageData!.ownerPhotos, mine, `${page}: 되살린 자리를 사장님 것으로 적는다`);
+    keeps(revived, mine, `${page} 되살린 직후`);
+    /* 숨김 기록이 빠지거나 낡아도(옛 자리 이름 · 지금 보이는 자리) 판정은 같다 */
+    const { stockHidden: _dropped, ...record } = revived.pageData!.aiPhotos!;
+    void _dropped;
+    for (const [name, aiPhotos] of [["숨김 기록 빠짐", record], ["숨김 기록 낡음", { ...record, stockHidden: [id, "0:0/없는 자리"] }]] as const) {
+      const odd = landingDraftSchema.parse({ ...revived, pageData: { ...revived.pageData!, aiPhotos } });
+      keeps(applyAiPhotos(odd, [...results(planned(odd), () => true, 2), { id, ok: true, url: AI(id, 2) }], { now: NOW }), mine, `${page} ${name} · 다시 만들기`);
+    }
+    /* 디자인을 바꾸는 세 길 — 같은 역할 자리가 있으면 거기서도 사장님 것 · 다시 만들어도 그대로 */
+    const role = id === slots.band ? "band" : "closing";
+    for (const next of AI_PAGES.filter((item) => item !== page)) {
+      const target = PHOTO_SLOTS[next][role];
+      for (const [way, change] of SWITCHES) {
+        const label = `${page} 되살린 ${role} → ${next} ${way}`;
+        const switched = change(revived, next);
+        const carried: Record<string, string> = target ? { [target]: mine[id] } : {};
+        assert.deepEqual(switched.pageData!.ownerPhotos, target ? carried : undefined, `${label}: 사장님 사진 기록은 새 자리 이름으로(옮길 자리가 없으면 없다)`);
+        keeps(switched, carried, label);
+        const redo = applyAiPhotos(switched, [...results(planned(switched), () => true, 3), ...Object.keys(carried).map((item) => ({ id: item, ok: true, url: AI(item, 3) }))], { now: NOW });
+        keeps(redo, carried, `${label} → 다시 만들기`);
+        if (target) moved += 1;
+        /* 돌아와도 사장님 것 */
+        if (target) keeps(applyAiPhotos(change(switched, page), results(planned(change(switched, page)), () => true, 4), { now: NOW }), mine, `${label} → 돌아와서 다시 만들기`);
+      }
+    }
+  }
+  assert.ok(moved >= 20, `옮겨 간 자리를 보았다(${moved})`);
+});
+
+rule("⑯ 편집기의 변경 지문 — 사진 자리에 무엇을 해도 저장본을 다시 연 것과 같다(낡은 고른 사진 기록이 남지 않는다)", () => {
+  for (const page of AI_PAGES) {
+    const slots = PHOTO_SLOTS[page];
+    const base = filled(page);
+    const at = editorAt(base);
+    const id = slots.band ?? slots.closing ?? slots.hero;
+    const opened = editorOverridesOf(base.pageData!);
+    const picked = pickEditorPhoto(opened, id, otherThan(autoLaid(page, id)));
+    const sequences: Array<[string, EditorOverrides]> = [
+      ["추천 사진 고르기", picked],
+      ["추천 사진 → 내 사진 올리기", mergeEditorAsyncPatch(picked, 1, { session: 1, kind: "images", before: { [id]: picked.images[id] }, changes: { [id]: OWNER } }).state],
+      ["추천 사진 → 충돌에서 새 사진 쓰기", placeEditorPhoto(picked, id, OWNER)],
+      ["추천 사진 → 다른 추천 사진", pickEditorPhoto(picked, id, SUGGESTED[0])],
+      ["추천 사진 둘 → 하나만 내 사진으로", placeEditorPhoto(pickEditorPhoto(picked, slots.hero, SUGGESTED[1]), slots.hero, OWNER)],
+    ];
+    for (const [name, over] of sequences) {
+      const saved = editorPageData(base.pageData!, at, over);
+      landingDraftSchema.parse({ ...base, pageData: saved });
+      assert.equal(landingDraftFingerprint({ page, ...over }), landingDraftFingerprint({ page, ...editorOverridesOf(saved) }), `${page} ${name}: 편집기 안의 모습이 저장본과 다르다`);
+      for (const [slot, url] of Object.entries(over.picked ?? {})) assert.equal(over.images[slot], url, `${page} ${name}: 고른 사진 기록 ${slot} 이 지금 사진과 다르다`);
+    }
+    /* 내 사진을 올린 자리는 추천 사진 기록이 없다 */
+    assert.equal(sequences[1][1].picked?.[id], undefined, `${page}: 올린 자리에 낡은 고른 사진 기록`);
+    assert.equal(editorPageData(base.pageData!, at, sequences[1][1]).ownerPhotos, undefined);
+    /* 저장된 기록이 낡았어도(지금 사진과 다른 주소) 편집기는 그것을 들고 열지 않는다 */
+    assert.equal(editorOverridesOf({ ...base.pageData!, ownerPhotos: { [id]: OWNER } }).picked, undefined, `${page}: 낡은 기록을 들고 열었다`);
   }
 });
 

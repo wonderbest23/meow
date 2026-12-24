@@ -3,7 +3,7 @@ import type { LandingDraft } from "./domain";
 import { landingPageDataSchema, type LandingPageData } from "./page-data";
 import { BUSINESS_TEMPLATE_PROFILES, businessTemplateDefaults, businessTemplateManifest, createBusinessTemplate, visitInfoTexts } from "./brainwave/business-content";
 import { applyPhotoSet, businessPhotoSet } from "./photo-library";
-import { settlePhotoMix } from "./photo-mix";
+import { carryDesignPhotos, settlePhotoMix, withoutPhotoRecords } from "./photo-mix";
 import { currentBusinessDesign, readCoach } from "../plan-builder/coach";
 import { formatPriceText } from "./from-plan";
 import { applyContactMethod, ctaButtons, DEFAULT_CONTACT, draftPhone } from "./contact-method";
@@ -813,6 +813,9 @@ export function homepageCopyOf(data: LandingPageData | null | undefined): Homepa
 /**
  * 디자인 바꾸기 — 새 디자인을 사업 정보로 만들고(오시는 길·영업시간·연락 방법 포함),
  * AI 로 채운 적이 있으면 그 글을 새 디자인의 같은 역할 자리에 옮겨 담는다.
+ * 사진은 끝에서 한 곳(lib/landing/photo-mix.ts carryDesignPhotos)이 옮긴다 — 같은 역할 자리로, 사장님 사진 · AI 사진 기록은 새 자리 이름으로,
+ * 숨김 기록은 새로. 패널(components/homepage-kit-panel.tsx pickTemplate) · 시안 고르기(pick-three.ts draftForOption)가 이 함수를,
+ * 편집기 안 디자인 바꾸기는 아래 switchDesignData 를 지나 같은 곳에 닿는다. 사진 기록의 자리 이름은 옛 디자인 것이라 글을 옮기는 동안은 떼어 둔다.
  */
 export function switchHomepageDesign(draft: LandingDraft, page: string, build: (draft: LandingDraft) => BrainwaveData): LandingDraft {
   const data = draft.pageData;
@@ -820,11 +823,11 @@ export function switchHomepageDesign(draft: LandingDraft, page: string, build: (
   const copy = homepageCopyOf(data);
   const brainwave = build(draft);
   Object.assign(brainwave.texts, visitInfoTexts(page, { address: draft.businessAddress, hours: draft.openHours, phone: draft.businessPhone?.trim() || draftPhone(draft) }));
-  const fresh: LandingDraft = { ...draft, pageData: { ...data, brainwave, content: [] } };
+  const fresh: LandingDraft = { ...draft, pageData: { ...withoutPhotoRecords(data), brainwave, content: [] } };
   // 새 템플릿의 문의 버튼도 지금 연락 방법으로(전화면 전화) — 새로 만든 버튼은 '문의 양식'에서 시작한다
   const linked = applyContactMethod({ ...fresh, contact: DEFAULT_CONTACT }, fresh);
-  if (!copy) return linked;
-  return applyHomepageCopy(linked, copy, { now: data.aiFill?.at, description: draft.offerDescription });
+  const moved = copy ? applyHomepageCopy(linked, copy, { now: data.aiFill?.at, description: draft.offerDescription }) : linked;
+  return moved.pageData ? { ...moved, pageData: carryDesignPhotos(data, moved.pageData) } : moved;
 }
 
 /*
@@ -870,9 +873,18 @@ export function carryCopyToDesign(data: LandingPageData, current: BrainwaveData,
   const copy = homepageCopyOf({ ...data, brainwave: current });
   if (!copy || !data.businessContent) return next;
   const stub = {
-    pageData: { ...data, brainwave: next }, businessAddress: "", openHours: "", businessPhone: "", businessContact: "",
+    pageData: { ...withoutPhotoRecords(data), brainwave: next }, businessAddress: "", openHours: "", businessPhone: "", businessContact: "",
     ctaLabel: "문의하기", heroImageUrl: "kept", offerDescription: "",
   } as unknown as LandingDraft;
   return applyHomepageCopy(stub, copy, { now: data.aiFill?.at }).pageData?.brainwave ?? next;
 }
 
+/**
+ * 편집기 안에서 디자인을 바꾼 페이지 — 글은 carryCopyToDesign, 사진 · 사진 기록은 switchHomepageDesign 과 같은 한 곳(carryDesignPhotos)으로.
+ * data.brainwave 는 지금 편집 중인 모습(옛 디자인)이다.
+ */
+export function switchDesignData(data: LandingPageData, next: BrainwaveData): LandingPageData {
+  const current = data.brainwave;
+  if (!current) return { ...data, brainwave: next };
+  return carryDesignPhotos(data, { ...withoutPhotoRecords(data), brainwave: carryCopyToDesign(data, current, next) });
+}

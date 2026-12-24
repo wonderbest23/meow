@@ -126,10 +126,22 @@ export function businessPhotoSet(detail: string, broad = ""): PhotoSet | null {
 
 export const PHOTO_SET_KEYS = LIBRARY.map((entry) => entry.set.key);
 
-/** 홈페이지에 이미 깔린 사진이 어느 업종 모음인지 — 편집기 '추천 사진'이 같은 업종을 보여 주게 */
+/**
+ * 홈페이지에 이미 깔린 사진이 어느 업종 모음인지 — 편집기 '추천 사진'이 같은 업종을 보여 주게.
+ * 가장 많이 겹치는 모음을 고른다(같으면 대표 사진이 겹치는 쪽, 그다음 표의 앞쪽) — 청소 모음의 대표 사진은 수리 모음의 마무리 사진과 같은 사진이라,
+ * 먼저 맞는 모음을 돌려주면 청소 · 세탁 · 이사 가게가 수리 모음으로 읽혔다(규칙 시험 rule-ai-photos-no-stock-mix ⑫).
+ */
 export function photoSetContaining(urls: string[]): PhotoSet | null {
-  const used = new Set(urls.map((url) => url.split("?")[0]));
-  return LIBRARY.find(({ set }) => [set.hero, ...set.cards, set.band, set.closing].some((url) => used.has(url.split("?")[0])))?.set ?? null;
+  const bare = (url: string) => url.split("?")[0];
+  const used = new Set(urls.filter(Boolean).map(bare));
+  let best: PhotoSet | null = null;
+  let bestScore = 0;
+  for (const { set } of LIBRARY) {
+    const hits = new Set([set.hero, ...set.cards, set.band, set.closing].map(bare).filter((url) => used.has(url))).size;
+    const score = hits * 2 + (hits && used.has(bare(set.hero)) ? 1 : 0);
+    if (score > bestScore) { best = set; bestScore = score; }
+  }
+  return best;
 }
 
 /*

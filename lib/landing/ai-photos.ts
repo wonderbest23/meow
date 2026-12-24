@@ -2,7 +2,7 @@ import type { ImageRequest } from "../artifacts/image";
 import { isPlaceholderPhoto, type LandingDraft } from "./domain";
 import { landingPageDataSchema } from "./page-data";
 import { businessPhotoSet, PHOTO_SLOTS } from "./photo-library";
-import { isStockPhoto, ownerPhoto, settlePhotoMix } from "./photo-mix";
+import { isAiPhoto, isStockPhoto, ownerPhoto, settlePhotoMix } from "./photo-mix";
 import { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl } from "./ai-photo-notice";
 import { isMedicalBusinessText, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
 import { readCoach } from "../plan-builder/coach";
@@ -178,9 +178,10 @@ function slotOpen(draft: LandingDraft, id: string): boolean {
   const current = data?.brainwave?.images[id] ?? "";
   // 처음 만들 때 깔리는 업종 고정 사진(사진 모음)도 사장님 사진이 아니다 — 이것을 빼면 로고 말고는 만들 자리가 없다.
   if (!current || isPlaceholderPhoto(current)) return true;
-  // 다만 사장님이 편집기에서 고른 사진(기록 · 되살린 자리 · 저절로 깔리는 값과 다른 고정 사진 — photo-mix.ts ownerPhoto)은 사장님 사진이다.
+  // 다만 사장님이 편집기에서 고른 · 되살린 사진(기록 pageData.ownerPhotos 하나로 가른다 — photo-mix.ts ownerPhoto)은 사장님 사진이다.
   if (ownerPhoto(data, id)) return false;
-  return isStockPhoto(current) || current === data?.aiFill?.images[id] || current === data?.aiPhotos?.images[id];
+  // 지난 AI 사진은 주소로 본다(photo-mix.ts isAiPhoto) — 디자인을 바꿔 다른 자리 이름으로 옮겨 온 AI 사진도 다시 만들 수 있다.
+  return isStockPhoto(current) || current === data?.aiFill?.images[id] || isAiPhoto(data, current);
 }
 const logoOpen = (draft: LandingDraft) => !draft.logoImageUrl || draft.logoImageUrl === draft.pageData?.aiPhotos?.logo;
 
