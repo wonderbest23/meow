@@ -4,7 +4,7 @@
  *   소개 구간의 글 모양(가운데 정렬 · 줄높이 · 자간)이 앱 화면에 스며들지 않게 바깥 값을 앱 기본으로 되돌린다(규칙: 말풍선 왼쪽 정렬)
  *   위 상태 표시줄(--safe-top) · 아래 홈 막대 자리(--safe-bottom) · 그 사이가 앱 화면(.page 높이를 화면 대신 이 칸에 맞춘다)
  */
-.screen { box-sizing: border-box; width: calc(var(--screen-w) * 1px); height: calc(var(--screen-h) * 1px); overflow: hidden; background: #ffffff; color: #000000; font-size: 16px; line-height: normal; letter-spacing: 0; text-align: left; pointer-events: none; user-select: none; }
+.screen { box-sizing: border-box; width: calc(var(--screen-w) * 1px); height: calc(var(--screen-h) * 1px); overflow: hidden; background: #ffffff; color: #000000; font-size: 16px; line-height: normal; letter-spacing: 0; text-align: left; pointer-events: none; user-select: none; --ui-sub: #666666; /* 탭 이름 색 — 소개 화면에는 테마 변수 틀이 없다 */ }
 .statusBar { position: absolute; z-index: 20; top: 0; left: 0; display: block; width: calc(var(--screen-w) * 1px); height: calc(var(--safe-top) * 1px); color: #000000; fill: currentColor; }
 .clock { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; font-size: calc(var(--clock-size) * 1px); font-weight: var(--clock-weight); letter-spacing: -0.02em; fill: currentColor; }
 .app { position: absolute; top: calc(var(--safe-top) * 1px); right: 0; bottom: calc(var(--safe-bottom) * 1px); left: 0; }
@@ -42,6 +42,6 @@
   --app-primary: rgb(0 0 0 / .88); --app-primary-fill: rgb(0 0 0 / .88); --app-on-primary: #fafafa; --app-inverse: rgb(0 0 0 / .88); --app-on-inverse: #fafafa;
   --app-selected: rgb(119 119 113 / .16); --app-selected-text: #030303; --app-fill: rgb(119 119 113 / .12); --app-nav-selected: rgb(0 0 0 / .08); --app-scrim: rgb(0 0 0 / .4);
   --app-primary-text: #111111;
-  --ui-ink: #000000; --ui-on-ink: #ffffff; --ui-sub: #7f7f7f; --ui-faint: #b2b2b2; --ui-page: #f7f7f7; --ui-card: #ffffff; --ui-chip: #f4f4f4; --ui-soft: #fafafa;
+  --ui-ink: #000000; --ui-on-ink: #ffffff; --ui-sub: #666666; --ui-faint: #b2b2b2; --ui-page: #f7f7f7; --ui-card: #ffffff; --ui-chip: #f4f4f4; --ui-soft: #fafafa;
   --ui-scrim: rgb(0 0 0 / .3); --ui-icon: #4c4c4c; --ui-empty-title: #4d4d4d; --ui-legal: rgb(0 0 0 / .302);
 }

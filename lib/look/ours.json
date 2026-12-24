@@ -129,6 +129,7 @@
       "--tl-line": "var(--app-line)",
       "--tl-ink": "var(--app-text)",
       "--tl-sub": "var(--app-muted)",
+      "--tl-meta": "var(--app-muted)",
       "--tl-chevron": "var(--app-muted)",
       "--tl-tag-bg": "var(--app-surface)",
       "--tl-tag-ink": "#6cc59a",

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { lightCss } from "./lib/light-css";
 import { readFileSync } from "node:fs";
 import { APPROVAL_DECLINE, approvalPairs, approvalSaid, approvalSite, approvalStatusPair, cleanApprovalEmoji, cleanApprovalPairs, secretValue, verbForButton } from "../lib/agent/run/approval";
 import { cleanRequest, RequestBook } from "../lib/agent/run/requests";
@@ -30,7 +31,7 @@ async function rule(name: string, body: () => Promise<void> | void) {
   try { await body(); console.log(`ok   ${name}`); }
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = (path: string) => lightCss(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
 /** 2026-12-25 새 모양 — 색 · 단추 · 칩 모서리는 이 표(크기 · 글은 실측 그대로) */
 const E = JSON.parse(read("lib/look/editorial.json"));
 /** 주석을 뺀 코드 — 설명 글에 쓴 낱말로 규칙이 속지 않게 */

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { lightCss } from "./lib/light-css";
 import { readFileSync } from "node:fs";
 import JSZip from "jszip";
 import { fakeArtifactAuthor, type ArtifactAuthor } from "../lib/artifacts/author";
@@ -30,7 +31,7 @@ async function rule(name: string, body: () => Promise<void> | void) {
   try { await body(); console.log(`ok   ${name}`); }
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n").slice(0, 6).join(" ") : String(error)}`); }
 }
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = (path: string) => lightCss(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
 const OWNER = "owner-a", OTHER = "owner-b";
 let n = 0;
 const newId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;

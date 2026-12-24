@@ -20,13 +20,13 @@
 .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .emoji { flex: none; font-size: 23px; line-height: 1; }
 .title { min-width: 0; color: #000000; font-size: 17px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; word-break: keep-all; }
-.site { margin: 7px 0 0; color: #7f7f7f; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.site { margin: 7px 0 0; color: var(--tl-meta, #7f7f7f); font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
 
 .body { display: flex; align-items: flex-start; gap: 16px; min-width: 0; margin-top: 14px; }
 .thumb { flex: none; box-sizing: border-box; width: 94px; height: 94px; border: 0; border-radius: 12px; object-fit: cover; object-position: top left; background: var(--tl-inset, #ffffff); }
 .pairs { flex: 1; display: grid; gap: 10px; min-width: 0; margin: 0; }
 .pairs > div { display: grid; gap: 2px; min-width: 0; }
-.pairs dt { color: #7f7f7f; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.pairs dt { color: var(--tl-meta, #7f7f7f); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .pairs dd { margin: 0; color: #000000; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
 
 /* 원본 링크 줄 — 실측 2026-12-06 상황 2-나(screens 762): 본문 아래 · 값과 같은 16 · #1169E5 밑줄 · 긴 주소는 줄바꿈 */

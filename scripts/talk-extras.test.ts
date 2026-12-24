@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { lightCss } from "./lib/light-css";
 import { readFileSync } from "node:fs";
 import { ATTACH_REFUSED, attachmentBlocks, attachmentUploads, fileMetaOf, filesLine, parseTalkAttachments, TALK_ATTACH, TALK_BODY_BYTES } from "../lib/talk/attach";
 import type { BusinessStore } from "../lib/talk/business";
@@ -32,7 +33,7 @@ async function rule(name: string, body: () => Promise<void> | void) {
   try { await body(); console.log(`ok   ${name}`); }
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = (path: string) => lightCss(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
 const M = JSON.parse(read("lib/talk/measured.json"));
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64");
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";

@@ -29,14 +29,14 @@
 .photo { display: block; flex: none; box-sizing: border-box; width: 64px; height: 64px; border-radius: var(--ui-r); object-fit: cover; }
 .text { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .name { overflow: hidden; color: #000000; font-size: 15px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
-.sub { overflow: hidden; color: #7a7a7a; font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.sub { overflow: hidden; color: var(--tl-meta, #7a7a7a); font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 /* 사진 없는 줄(가격 비교) — 이름 · 가격은 자르지 않고 줄을 바꾼다, 출처 사이트는 가격 아래 제 줄(2026-12-09 점검 5차 G · scripts/rule-price-rows-readable.test.ts). 사진 있는 상품 줄은 위 실측 그대로 한 줄 … */
 /* 사진 있는 상품 줄의 이름은 한 줄(… 자름 — 실측) — 묶음 사이 빈칸 조각(boundText data-gap · white-space: normal 글자 속성)이 그 안에서 줄을 바꾸지 않게(2026-12-11: '가람' / '생수 무라벨 (2L × 12개)'로 두 줄) */
 .item[data-photo] .name [data-gap] { white-space: nowrap !important; }
 .item:not([data-photo]) .name, .item:not([data-photo]) .sub { overflow: visible; white-space: normal; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
 .source { overflow: hidden; color: #aaaaaa; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
 /* 종류 이름 줄(2026-12-11 점검 21차 13) — 종류가 섞인 카드에서 무리 첫 줄 위에 작게 한 줄. 줄을 바꿀 수 있고 자르지 않는다(scripts/rule-price-kind-label.test.ts) */
-.kind { margin: 2px 0 6px; color: #7a7a7a; font-size: 13px; font-weight: 600; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+.kind { margin: 2px 0 6px; color: var(--tl-meta, #7a7a7a); font-size: 13px; font-weight: 600; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 /* 믿을 수 있는 픽(2026-12-10 사장님 · 2026-12-11 '제목 옆에 카테고리 하나로') — 줄 이름 끝의 작은 검정 알약(12 굵게 흰 글). 이유 글은 없다(카드 다음 말풍선).
  *   이름 끝 낱말과 한 묶음(components/talk-pick-name.tsx) — 알약만 홀로 다음 줄에 서지 않는다 · 320 · 375 넘침 없음(scripts/ui-rules.d/trusted-pick.mjs · card-text-plain.mjs)
  *   사진 있는 상품 줄(이름 한 줄 … 자름)은 이름만 자르고 알약은 그대로 보인다(data-pick-clip) */
