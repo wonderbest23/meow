@@ -354,9 +354,19 @@ rule("링크 · 그림 — 있는 화면 · 있는 파일 · 같은 쪽 구간�
   assert.match(tsx, /APP_STORE_URL/, "앱 받기는 우리 App Store 주소");
 });
 
-rule("앱 내려받기 전용 — 시작 단추는 모두 앱 받기, 웹 대화로 가는 링크 없음, Play 는 주소가 있을 때만, PC 는 QR 카드", () => {
-  for (const banned of ["newChatHref", "newChatEntryHref", "웹에서 시작하기", "NEW_CHAT"]) assert.ok(!tsx.includes(banned), `웹 대화로 가는 ${banned} 가 남아 있다`);
-  assert.equal(tsx.match(/<GetApp stores=\{stores\}/g)?.length, 4, "앱 받기 단추 넷: 머리줄 · App Store · Play · 바닥");
+/*
+ * 2026-12-25 바꿈 — 예전 규칙(2026-12-05 "앱 내려받기 전용")은 시작 단추가 모두 앱 받기였다. PC · 안드로이드 손님은 시작할 곳이 없었다(안드로이드는 App Store 로 갔다).
+ * 사장님 "첫로딩부터 가입, 및 사용환경 … 쉽게 사용가능한지" → 시작 단추는 누른 기기에서 실제로 시작되는 곳 하나(lib/landing/app-download.ts startDoor — 앱이 있는 기기는 앱, 없는 기기는 웹 대화).
+ * 어느 기기가 어디로 가는지는 scripts/web-app-only.test.ts 가 표로 본다. 여기서는 단추가 그 판단 하나만 쓰는지, 앱 받기 단추(가게 · QR)가 그대로인지를 본다.
+ */
+rule("시작 단추는 기기에 맞는 문 하나(startDoor) — 앱 받기 단추는 그대로, Play 는 주소가 있을 때만, PC 는 QR 카드", () => {
+  for (const banned of ["newChatHref", "newChatEntryHref", "NEW_CHAT"]) assert.ok(!tsx.includes(banned), `옛 웹 대화 길 ${banned} 가 남아 있다`);
+  assert.equal(tsx.match(/<StartButton door=\{door\} stores=\{stores\}/g)?.length, 3, "시작 단추 셋: 머리줄 · 소개 · 바닥 — 모두 같은 판단(startDoor)");
+  assert.match(tsx, /const door = startDoor\(device, play, webOpen\);/, "판단은 한 곳에서");
+  assert.equal(tsx.match(/data-start-web=/g)?.length, 1, "웹 대화로 가는 단추는 StartButton 하나에서만 그린다");
+  assert.ok(!/href="\/plan/.test(tsx), "주소를 직접 적은 웹 시작 링크는 없다(startDoor 가 정한다)");
+  assert.equal(tsx.match(/<GetApp stores=\{stores\} store="(?:apple|play)"/g)?.length, 2, "가게 단추 둘: App Store · Play");
+  assert.match(tsx, /\{device !== "android" && <GetApp stores=\{stores\} store="apple"/, "안드로이드에는 App Store 단추가 없다(받을 수 없다)");
   assert.match(tsx, /\{play && <GetApp stores=\{stores\} store="play"/, "Play 단추는 등록 주소가 있을 때만");
   assert.match(tsx, /if \(onPhone\(stores\.device\)\) \{[\s\S]*?target="_blank"/, "휴대폰은 가게 링크(새 창)");
   assert.match(tsx, /<QrCard id=\{id\} play=\{stores\.play\} \/>/, "PC 는 QR 카드");

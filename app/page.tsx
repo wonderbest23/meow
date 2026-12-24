@@ -54,7 +54,7 @@ async function introSite(): Promise<IntroSiteChoice> {
     // 운영자 판별은 그것이 결과를 바꿀 때만(미리보기 · 웹은 앱으로만 · 앱 안이면 묻지 않는다)
     const user = preview || inApp || webAppOnlyEnabled() ? null : await getAuthenticatedUser().catch(() => null);
     const choice = introSiteChoice({ operator: isEditorPreviewAccount(user?.email), preview, inApp });
-    return { ...choice, device: deviceOf(userAgent), play: playStoreUrl() };
+    return { ...choice, device: deviceOf(userAgent), play: playStoreUrl(), webOpen: !webAppOnlyEnabled() };
   } catch {
     return off;
   }

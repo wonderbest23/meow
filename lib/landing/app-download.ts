@@ -8,6 +8,8 @@
  * Play: 안드로이드 앱이 아직 스토어에 없다. NEXT_PUBLIC_PLAY_STORE_URL(play.google.com 주소)이 있을 때만 Play 단추 · 링크를 보인다(사장님 차례 — 등록 뒤 넣는다).
  * 규칙 시험: scripts/web-app-only.test.ts
  */
+import { TALK_HOME } from "../talk/entry";
+
 type Env = Record<string, string | undefined>;
 
 export const APP_STORE_URL = "https://apps.apple.com/kr/app/id6822605650";
@@ -37,6 +39,18 @@ export const isAppRequest = (userAgent: string | null | undefined) => (userAgent
 /** 그 기기의 가게 — 안드로이드는 Play 가 있으면 Play, 아직 없으면 App Store(참고 앱 실측: 기기 가게 하나로 간다) */
 export function storeFor(device: Device, play: string | null): string {
   return device === "android" && play ? play : APP_STORE_URL;
+}
+
+/**
+ * 시작 단추가 가는 곳 — 누른 기기에서 실제로 시작되는 곳 하나(2026-12-25: PC 첫 화면에는 앱 받기 QR 뿐이라 웹에서 시작할 길이 없었고, 안드로이드 손님은 App Store 로 갔다).
+ *   앱을 설치할 수 있는 기기(아이폰 · Play 에 앱이 있는 안드로이드)는 그 기기 가게, 앱이 없는 기기(PC · Play 등록 전 안드로이드)는 웹 대화.
+ *   웹을 닫으면(WEB_APP_ONLY) 어느 기기든 가게로. 첫 화면의 모든 시작 단추가 이 함수 하나를 쓴다.
+ */
+export type StartDoor = { kind: "web" | "store"; href: string; label: string };
+export function startDoor(device: Device, play: string | null, webOpen: boolean): StartDoor {
+  const appHere = device === "ios" || (device === "android" && play !== null);
+  if (appHere || !webOpen) return { kind: "store", href: storeFor(device, play), label: "앱 다운로드" };
+  return { kind: "web", href: TALK_HOME, label: "시작하기" };
 }
 
 /* ── 웹은 앱으로만(WEB_APP_ONLY) ───────────────────────── */

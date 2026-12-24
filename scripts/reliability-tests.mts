@@ -158,11 +158,13 @@ suites.push("rule-talk-text-scales"); // 375px · 글자 200%에서 대화 · �
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)
 suites.push("voice-core", "talk-voice-phone");
+suites.push("rule-dictation-bar"); // 받아쓰기는 누른 순간부터 끝까지 듣는지 보인다 — 여는 중 · 듣는 중 · 안 들림 · 마무리, ✓ 는 끝말을 기다리고 ✕ 는 원래 글로, 듣는 동안 대화 칸은 쉰다 — 2026-12-25 사장님
 suites.push("voice-call-screen", "room-mute");
 suites.push("rule-voice-vendors-wired"); // 음성 업체 연결 — 요청 모양은 공식 문서 그대로(가짜 fetch) · 진짜 열쇠는 서버에만(Soniox 짧은 열쇠 · ElevenLabs 서버 길) · LiveKit JWT 서명 검증 · 업체 길은 같은 문 + 시작 표 + 통화당 상한 · 꺼지면 응답 · 화면 그대로(2026-12-07)
 suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
 suites.push("notice-table"); // 알림 자료 표 한 곳 · 틀 셋 · 기본 줄 · 손님 차례 단추 · 앱 밖 연결 자리(스위치 꺼짐)
+suites.push("rule-guest-first-use"); // 처음 온 사람이 막다른 길에 서지 않는다(2026-12-25)
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("usage-period");
 suites.push("talk-daily-limit"); // 대화 하루 한도 — 새벽 4시 창 · 꼭 N 번 · 띠 단추 · 새 표 하나(TALK_DAILY_LIMIT_ENABLED 기본 꺼짐)

@@ -67,7 +67,7 @@ import { TalkAttachTray } from "./TalkAttachTray";
 import { TalkFiles, TalkImageViewer } from "./TalkFiles";
 import { EmojiSheet, ReactionBadge, reactedClass, SelectOverlay } from "./TalkReactions";
 import { saveThumbs } from "./talk-media";
-import { TalkMic, talkCallFeatures } from "./TalkVoice";
+import { TalkDictationBar, TalkMic, talkCallFeatures, useDictation } from "./TalkVoice";
 import { TalkVoiceCall } from "./TalkVoiceCall";
 import type { CallScreenAction } from "../../../lib/voice/call-screen";
 import type { VoiceReply } from "../../../lib/voice/session";
@@ -581,7 +581,11 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
   const photoShots = messages.flatMap((message) => (message.role === "user" ? (message.files ?? []).flatMap((file, index) => (file.kind === "file" ? [] : [{ messageId: message.id, index, at: message.at, name: file.name }])) : []));
   const badge = (message: TalkMessage, part: number, side: "ai" | "me") => <ReactionBadge reactions={message.reactions} part={part} side={side} onRemove={() => patch(message.id, (current) => unreact(current, part))} />;
   const reactedAt = (message: TalkMessage, part: number) => (message.reactions?.some((item) => item.part === part) ? ` ${reactedClass}` : "");
+  /* 받아쓰기 — 듣는 동안(dictating) 입력창은 받아쓰기 줄 하나로 바뀌고 대화 칸은 쉰다(TalkVoice.tsx) */
+  const dictation = useDictation({ draft, onDraft: setDraft, onError: setBand });
+  const dictating = dictation.phase !== null;
   const onKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (dictating) return;
     // PC 는 Enter 로 보내고 Shift+Enter 로 줄을 바꾼다. 휴대폰은 Enter 가 줄바꿈이다(보내기 원으로 보낸다)
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || window.matchMedia("(pointer: coarse)").matches) return;
     event.preventDefault(); submit();
@@ -607,7 +611,14 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
     if (next) form.setAttribute("data-multi", "");
     node.style.height = next ? `${Math.min(node.scrollHeight, MAX_LINES_HEIGHT * Math.max(1, lineHeight / 20))}px` : "";
     setMulti(next);
-  }, [draft]);
+  }, [draft, dictating]);
+  /* 받아쓰기가 끝나면 — 마우스 · 글쇠로 쓰는 기기는 글 끝에서 이어 쓴다. 휴대폰은 초점을 옮기지 않는다(글쇠판이 뜨지 않아 바로 보내기를 누를 수 있게) */
+  const dictated = useRef(false);
+  useEffect(() => {
+    const ended = dictated.current && !dictating; dictated.current = dictating;
+    const node = box.current; if (!ended || !node || !window.matchMedia("(pointer: fine)").matches) return;
+    node.focus({ preventScroll: true }); node.setSelectionRange(node.value.length, node.value.length);
+  }, [dictating]);
   /* 새 말 · 흘러나오는 글을 따라 내려간다 — 손님이 위로 올려 읽는 중이면 그대로 둔다 */
   // 그리기 전에(useLayoutEffect) — 그린 뒤에 놓으면 그 사이 온 스크롤 사건이 늘어난 내용을 '손님이 멀어짐'으로 읽었다(13차 17)
   const pin = useCallback((node: HTMLDivElement) => { node.scrollTop = node.scrollHeight; pinned.current = node.scrollTop; }, []);
@@ -828,7 +839,7 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
   return <TalkFrame title={title || "대화"} state={empty ? "empty" : "thread"} sheet={!!sheet} working={working} planId={planId}>
     <div className={styles.stage}>
       {/* 대화 칸 — 결과물 시트는 이 칸 안에서 열린다. 입력창은 칸 아래에 따로 있어 가려지지 않는다 */}
-      <div className={styles.room}>
+      <div className={styles.room} inert={dictating}>
         <div className={styles.thread} ref={thread} onScroll={onScroll} data-talk-thread>
           <div className={styles.lines} aria-live="polite">
             {view.flatMap((message, index) => {
@@ -900,15 +911,15 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
         {reply && <p className={styles.replying} data-talk-replying><span>{reply.role === "user" ? "내 말" : "오늘창업"}에 답장 · {reply.text}</span><button type="button" aria-label="답장 취소" onClick={() => setReply(null)}><X size={16} aria-hidden="true" /></button></p>}
         {/* 첨부(+) — 입력창 위 작은 상자(실측 3-11 · TalkAttachMenu) */}
         {attach && <TalkAttachMenu planId={planId} pickable={extras} onPick={pick} onClose={() => setAttach(false)} />}
-        <form className={styles.composer} data-talk-composer onMouseDown={keepTyping} data-multi={multi ? "" : undefined} data-tray={tray.length || reading ? "" : undefined} onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <form className={styles.composer} data-talk-composer onMouseDown={keepTyping} data-multi={multi ? "" : undefined} data-tray={tray.length || reading ? "" : undefined} data-dictating={dictating ? "" : undefined} onSubmit={(event) => { event.preventDefault(); if (!dictating) submit(); }}>
           <TalkAttachTray items={tray} reading={reading} onRemove={(ids) => setTray((current) => current.filter((item) => !ids.includes(item.id)))} onCancel={() => { pickRound.current += 1; setReading(0); }} />
-          <button type="button" className={styles.plus} aria-label="첨부" aria-expanded={attach} onClick={() => setAttach((open) => !open)}><Plus aria-hidden="true" /></button>
-          <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send"
-            placeholder={reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
+          {!dictating && <button type="button" className={styles.plus} aria-label="첨부" aria-expanded={attach} onClick={() => setAttach((open) => !open)}><Plus aria-hidden="true" /></button>}
+          <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send" readOnly={dictating}
+            placeholder={dictating ? "말하면 여기에 적혀요" : reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
             onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} onFocus={() => setAttach(false)} />
-          <TalkMic draft={draft} onDraft={setDraft} onError={setBand} />
+          {dictating ? <TalkDictationBar dictation={dictation} /> : <TalkMic dictation={dictation} />}
           {/* 빈 칸의 검정 원 = 음성 대화(enter_voice_call) — 음성 대화 스위치가 켜진 운영자만. 글을 쓰면 보내기 원으로 돌아간다 */}
-          {voiceCall && !draft.trim() && !tray.length
+          {dictating ? null : voiceCall && !draft.trim() && !tray.length
             ? <button type="button" className={styles.send} aria-label="음성 대화" data-on="" data-call-action="enter_voice_call" onClick={() => setCallAction((last) => ({ id: (last?.id ?? 0) + 1, act: { kind: "enter_voice_call", with_video: false } }))}><AudioLines aria-hidden="true" /></button>
             : <button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() || tray.length ? "" : undefined}><ArrowUp aria-hidden="true" /></button>}
         </form>

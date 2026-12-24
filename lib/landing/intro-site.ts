@@ -33,7 +33,8 @@ export function introLayerOpacity(sectionTop: number, viewportHeight: number, fr
 export type IntroTone = "clear" | "light" | "dark" | "menu";
 
 /** 이 요청에 새 소개 화면을 보일지 — keepSignedIn: 로그인해 있어도 /plan 으로 넘기지 않는다(운영자 · 미리보기) */
-export type IntroSiteChoice = { on: boolean; keepSignedIn: boolean; device?: Device; play?: string | null };
+/** webOpen: 웹 화면이 열려 있나(WEB_APP_ONLY 가 꺼져 있음) — 시작 단추가 웹으로 갈 수 있는지(lib/landing/app-download.ts startDoor) */
+export type IntroSiteChoice = { on: boolean; keepSignedIn: boolean; device?: Device; play?: string | null; webOpen?: boolean };
 export function introSiteChoice({ env = process.env, operator, preview, inApp = false }: { env?: Env; operator: boolean; preview: boolean; inApp?: boolean }): IntroSiteChoice {
   if (inApp) return { on: false, keepSignedIn: false };
   if (preview || webAppOnlyEnabled(env)) return { on: true, keepSignedIn: true };

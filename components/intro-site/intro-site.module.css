@@ -158,8 +158,11 @@
 .intro { position: relative; z-index: 1; padding: 96px 0 88px; text-align: center; }
 .introEyebrow { color: #1b64da; font-size: 16px; font-weight: 590; line-height: 22.4px; letter-spacing: -0.18px; }
 .introTitle { margin-top: 12px; padding: 0 24px; font-size: 28px; font-weight: 590; line-height: 39.2px; letter-spacing: -0.28px; }
-.storeRow { display: flex; justify-content: center; gap: 12px; margin: 24px 0 20px; padding: 0 24px; }
+.storeRow { position: relative; display: flex; justify-content: center; gap: 12px; margin: 24px 0 20px; padding: 0 24px; }
 .storeButton { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-radius: 14px; background: #f7f7f7; color: #000; font-size: 16px; font-weight: 590; line-height: 22.4px; letter-spacing: -0.18px; white-space: nowrap; }
+/* 웹에서 시작하는 기기(PC · Play 등록 전 안드로이드)의 [시작하기] — 가게 단추와 같은 크기, 색만 머리줄 · 바닥 알약과 같은 검정 */
+.storeStart { background: #000; color: #fff; }
+.storeStart:hover { background: rgb(44, 44, 46); }
 .storeIcon { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }
 .storeIcon svg { width: 20px; height: 20px; }
 /* 휴대폰: 흰 판 212 × 460(실측 11 문서 4장) · r27.4 · 테두리 2 · 그림자 5겹, 위아래 15 */
@@ -325,6 +328,8 @@
 /* 가게 단추 · 바닥 단추: 카드가 단추 왼쪽 −4 · 단추 가운데 높이에 겹쳐 뜬다(바닥은 대입: 가게 단추 카드와 같게) */
 /* 좁은 창(PC 표시 · 700 이하 — 참고 쪽은 휴대폰 표시라 카드가 없다): 대입 — 카드를 단추 가운데에 맞춰 화면 안에 */
 .getApp[data-place="store"] .qrDrop, .getApp[data-place="bottom"] .qrDrop { top: 50%; left: 50%; margin: -191px 0 0 -179px; }
+/* 소개 구간은 단추가 나란히 선다 — 카드는 단추가 아니라 줄 가운데에(단추 하나에 맞추면 휴대폰 폭 밖으로 나간다) */
+.getApp[data-place="store"] { position: static; }
 /* 언어 칩 — 실측: 26 · 16/18px 500 · 흐리게 .6 · 꺾쇠 칸 26(18) · 사이 4 → 메뉴 168 · r18 · 안쪽 8 · 칩 아래 12 · 줄 152 × 40 r12 · 안쪽 0 12 */
 .lang { position: relative; display: flex; align-items: center; }
 .chip { display: flex; align-items: center; flex-shrink: 0; gap: 4px; min-height: 26px; padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; font-size: 16px; font-weight: 500; line-height: 21.6px; letter-spacing: -0.36px; opacity: .6; cursor: pointer; transition: opacity .1s, scale var(--press-out) var(--press-ease); }
@@ -346,8 +351,6 @@
 .faqAll:hover { text-decoration: underline; }
 @media (min-width: 701px) {
   .getApp[data-place="top"] .qrDrop { right: auto; left: 50%; margin-left: -179px; }
-  .getApp[data-place="store"] .qrDrop { left: -4px; margin-left: 0; }
-  .getApp[data-place="store"]:last-child:not(:first-child) .qrDrop { left: auto; right: -4px; }
   .chip { font-size: 18px; }
   .faqAll { font-size: 18px; line-height: 25.2px; letter-spacing: -0.36px; }
 }

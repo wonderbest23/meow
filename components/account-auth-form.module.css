@@ -45,7 +45,10 @@
  *   카카오 노랑 · 글 검정 85% / 구글 검정(밝은 화면 — --ui-ink) · 흰 글 / 애플 같은 검정
  *   아래 동의 문장 13 · 행간 18.2 · 옅은 회색(--ui-legal) · 가운데 · 링크 밑줄 · 단추 → 문장 28
  */
-.root .form .sns { display: grid; justify-items: center; gap: 0; margin: 32px 0 0; }
+.root .form .sns { display: grid; justify-items: center; gap: 0; margin: 0; }
+/* SNS 와 이메일 사이 — 가는 선 가운데 한 마디 */
+.root .form .or { display: flex; align-items: center; gap: 12px; margin: 24px 0 20px; color: var(--ui-ask-body); font-size: .8125rem; line-height: 1.4; }
+.root .form .or::before, .root .form .or::after { content: ""; flex: 1; height: 1px; background: var(--ui-hair); }
 .root .form[aria-busy=true] .sns { pointer-events: none; opacity: .6; }
 .root .form .snsRow { display: grid; gap: 7px; width: 100%; max-width: 317px; }
 .root .form .google,

@@ -23,11 +23,12 @@ const OLD_LINES = ["생각이 사업이 되는 순간", "오늘은 어떤 사업
 const READ = `(() => {
   const gate = document.querySelector("[data-talk-login-gate]");
   if (!gate) return null;
-  const links = [...gate.querySelectorAll("a, button")];
+  const links = [...gate.querySelectorAll("a, button")].filter((a) => !a.closest("[data-talk-login-examples]"));
+  const asks = [...gate.querySelectorAll("[data-talk-login-examples] li a")];
   return { path: location.pathname, frame: !!gate.closest("[data-talk-frame]"), heads: [...gate.querySelectorAll("h1")].map((h) => h.textContent.trim()),
     links: links.map((a) => a.textContent.trim()), href: links[0]?.getAttribute("href") ?? null,
     about: gate.querySelector("[data-talk-login-about]")?.textContent.trim() ?? null,
-    examples: [...gate.querySelectorAll("[data-talk-login-examples] li")].map((li) => li.textContent.trim().replace(/^“|”$/g, "")), text: document.body.innerText };
+    examples: [...gate.querySelectorAll("[data-talk-login-examples] li")].map((li) => li.textContent.trim()), asks: asks.map((a) => ({ href: a.getAttribute("href") ?? "", h: a.getBoundingClientRect().height })), text: document.body.innerText };
 })()`;
 
 /** 앱의 큰 글씨처럼 로그인 안내 안 글자만 scale 배로 — 처음 크기를 적어 두고 그 배수로 */
@@ -93,6 +94,8 @@ export default async function appFirstScreen({ page: shared, BASE, width, mobile
       // 2026-12-21 구글 플레이 거부(심사원이 연 첫 화면이 인사 · 단추뿐) 뒤 규칙 — 무엇을 하는 앱인지 한 줄 + 예시 질문 셋(글). 값은 lib/talk/intro.ts 한 곳
       if (seen.about !== ABOUT) at(path, `무엇을 하는 앱인지 한 줄이 없거나 달라요(${JSON.stringify(seen.about)})`);
       if (JSON.stringify(seen.examples) !== JSON.stringify(EXAMPLES)) at(path, `예시 질문 셋이 없거나 달라요(${JSON.stringify(seen.examples)})`);
+      // 예시 질문은 누르면 로그인 뒤 그 질문으로 돌아오는 줄(2026-12-25 — scripts/rule-guest-first-use.test.ts G3)
+      if (seen.asks.length !== EXAMPLES.length || seen.asks.some((a) => !/^\/account\?next=%2Fplan%2Ftalk%3Fask%3D/.test(a.href) || a.h < 43.5)) at(path, `예시 질문 줄이 눌리지 않거나 작아요(${JSON.stringify(seen.asks)})`);
       for (const line of OLD_LINES) if (seen.text.includes(line)) at(path, `옛 사업 첫 화면 문구 '${line}' 가 보여요`);
       if (path === "/") {
         await check(app.page, "앱 로그인 전 첫 화면", width);

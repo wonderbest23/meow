@@ -2,7 +2,7 @@
  * 화면 규칙 ⑭ — 받아쓰기 🎤 · 전화 대행(scripts/ui-rules.mjs 가 부른다. 소스 쪽은 scripts/talk-voice-phone.test.ts).
  *   🎤   음성 스위치가 꺼진 계정(기본)에는 없다. 시험 표시(쿠키 syn_calls=1 — 합성 미리보기에서만 듣는다)를 단 운영자에게는
  *        참고 앱 실측 자리 · 크기(lib/talk/measured-voice.json): 누르는 자리 44×48 · 선 마이크 24 · 보내기 원 바로 왼쪽 5 · 이름 '받아쓰기'.
- *        누르면 받아쓰기(미리보기는 가짜 대본) — 듣는 동안 이름 '받아쓰기 중지', 말이 입력창에 들어가고 보내지는 않는다
+ *        누르면 1초 안에 입력창이 받아쓰기 줄로(미리보기는 가짜 대본) — 글 · 파형 · ✕ · ✓ 만 남고 대화 칸은 쉰다. ✕ 는 원래 글로, ✓ 는 글을 남긴다(보내지 않는다)
  *   전화  번호와 함께 부탁하면 승인 카드 한 장(📞 · 번호 줄 · [취소] [걸기] · 제목 옆 표 '걸기 전') → [걸기] → 답한 승인 카드 + '걸어 주세요.'
  *        → 대화 안에는 아무것도 없이 머리줄 상태 한 줄(명령 실행 중 — 실측 다섯 가지) → 끝나면 결과 AI 말풍선 하나(가짜 전화 업체 — 아무 데도 걸지 않는다)
  *   375 · 412 넘침 없음 · 입력칸 대비(check)
@@ -34,15 +34,36 @@ export async function voicePhoneRule({ page, BASE, width, check, violations, sle
     if (box.label !== MEASURED.labels.mic) violations.push(`${at} · 🎤 이름이 '${MEASURED.labels.mic}'가 아니에요(${box.label})`);
     if (box.color !== "rgb(0, 0, 0)") violations.push(`${at} · 🎤 색이 검정이 아니에요(${box.color})`);
     await check(page, "자율 채팅(🎤 있음)", width);
-    // 받아쓰기 — 누르면 '받아쓰기 중지', 가짜 대본이 입력창에 들어가고(보내지 않는다) 끝나면 다시 '받아쓰기'
-    const sent = await page.evaluate(`document.querySelectorAll("[data-talk-message=user]").length`);
-    await page.evaluate(`document.querySelector("[data-talk-mic]").click()`); await sleep(300);
-    const listening = await page.evaluate(`document.querySelector("[data-talk-mic]")?.getAttribute("aria-label")`);
-    if (listening !== MEASURED.labels.micStop) violations.push(`${at} · 듣는 동안 이름이 '${MEASURED.labels.micStop}'가 아니에요(${listening})`);
-    await page.waitForFunction(`document.querySelector("[data-talk-mic]")?.getAttribute("aria-label") === "받아쓰기"`, { timeout: 8000 }).catch(() => {});
-    const typed = await page.evaluate(`({ box: document.querySelector("[data-talk-composer] textarea")?.value ?? "", sent: document.querySelectorAll("[data-talk-message=user]").length })`);
-    if (!/사업자등록 하려면 뭐가 필요해요\?/.test(typed.box)) violations.push(`${at} · 받아쓴 말이 입력창에 들어가지 않았어요(${typed.box})`);
-    if (typed.sent !== sent) violations.push(`${at} · 받아쓰기가 말을 보내 버렸어요(보내기는 손님이)`);
+    // 받아쓰기 — 누르면 입력창이 받아쓰기 줄로 바뀐다: 말은 글 칸에 찍히고 아래는 파형 · ✕ · ✓ 만, 대화 칸은 쉰다. 보내는 것은 손님
+    const look = () => page.evaluate(`(() => { const form = document.querySelector("[data-talk-composer]"), bar = form.querySelector("[data-talk-dictation]"); const shape = (e) => { if (!e) return null; const r = e.getBoundingClientRect(), a = getComputedStyle(e, "::after"); return { w: r.width, h: r.height, left: r.left, right: r.right, label: e.getAttribute("aria-label"), grow: a.content === "none" ? 0 : -parseFloat(a.top) }; };
+      return { phase: bar?.dataset.talkDictation ?? null, buttons: [...form.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")), wave: shape(form.querySelector("[data-talk-wave]")), hearing: !!form.querySelector("[data-talk-wave][data-hearing]"), cancel: shape(form.querySelector("[data-talk-dictation-cancel]")), done: shape(form.querySelector("[data-talk-dictation-done]")), line: bar?.querySelector("[role=status]")?.textContent ?? "", text: form.querySelector("textarea").value, locked: form.querySelector("textarea").readOnly, resting: !!document.querySelector("[data-talk-thread]")?.closest("[inert]"), sent: document.querySelectorAll("[data-talk-message=user]").length }; })()`);
+    const before = await look();
+    if (before.resting) violations.push(`${at} · 받아쓰기 전인데 대화 칸이 쉬고 있어요`);
+    await page.evaluate(`document.querySelector("[data-talk-mic]").click()`);
+    await page.waitForSelector("[data-talk-dictation]", { timeout: 1000 }).catch(() => {});
+    if (!(await look()).phase) violations.push(`${at} · 🎤 를 눌러도 1초 안에 받아쓰기 줄로 바뀌지 않아요`);
+    await page.waitForFunction(`/뭐가 필요해요/.test(document.querySelector("[data-talk-composer] textarea")?.value ?? "")`, { timeout: 8000 }).catch(() => {});
+    const on = await look(), D = MEASURED.dictation;
+    if (on.phase !== "listening" || !on.line) violations.push(`${at} · 듣는 동안 상태가 보이지 않아요(${on.phase} · ${on.line})`);
+    if (on.buttons.join() !== [D.labels.cancel, D.labels.done].join()) violations.push(`${at} · 듣는 동안 입력창 단추가 ✕ ✓ 둘이 아니에요(${on.buttons.join(", ")})`);
+    if (!on.resting) violations.push(`${at} · 듣는 동안 뒤 대화 칸이 그대로 눌려요`);
+    if (!on.locked) violations.push(`${at} · 듣는 동안 글 칸에 손으로 친 글이 받아쓴 말에 덮여요`);
+    if (!on.wave || Math.abs(on.wave.h - D.wave) > 1 || !on.hearing) violations.push(`${at} · 말소리가 들리는데 파형이 없거나 멈춰 있어요(${JSON.stringify(on.wave)})`);
+    for (const [name, button] of [["✕", on.cancel], ["✓", on.done]]) if (!button || button.w + button.grow * 2 < 44 || button.h + button.grow * 2 < 44) violations.push(`${at} · ${name} 누르는 자리가 44 보다 작아요(${JSON.stringify(button)})`);
+    if (on.cancel && on.done && Math.abs(on.done.left - on.cancel.right - D.gap) > 1) violations.push(`${at} · ✕ 와 ✓ 사이가 ${D.gap} 이 아니에요`);
+    await check(page, "자율 채팅(받아쓰는 중)", width);
+    // ✕ — 원래 글로
+    await page.evaluate(`document.querySelector("[data-talk-dictation-cancel]").click()`); await sleep(200);
+    const cancelled = await look();
+    if (cancelled.phase || cancelled.text !== before.text || cancelled.resting) violations.push(`${at} · ✕ 를 눌러도 원래대로 돌아오지 않아요(${cancelled.phase} · ${cancelled.text})`);
+    // ✓ — 글이 남고 보내지 않는다
+    await page.evaluate(`document.querySelector("[data-talk-mic]").click()`);
+    await page.waitForFunction(`/뭐가 필요해요/.test(document.querySelector("[data-talk-composer] textarea")?.value ?? "")`, { timeout: 8000 }).catch(() => {});
+    await page.evaluate(`document.querySelector("[data-talk-dictation-done]").click()`); await sleep(300);
+    const typed = await look();
+    if (!/사업자등록 하려면 뭐가 필요해요\?/.test(typed.text)) violations.push(`${at} · 받아쓴 말이 입력창에 남지 않았어요(${typed.text})`);
+    if (typed.sent !== before.sent) violations.push(`${at} · 받아쓰기가 말을 보내 버렸어요(보내기는 손님이)`);
+    if (typed.phase || typed.resting || typed.buttons.join() !== before.buttons.map((name) => (name === "음성 대화" ? "보내기" : name)).join()) violations.push(`${at} · 받아쓰기가 끝나도 입력창이 원래대로 돌아오지 않아요(${typed.buttons.join(", ")})`);
     await check(page, "자율 채팅(받아쓴 뒤)", width);
     await page.evaluate(`(() => { const box = document.querySelector("[data-talk-composer] textarea"); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; set.call(box, ""); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     // 전화 대행 — 번호와 함께 부탁 → 승인 카드 한 장
