@@ -416,6 +416,8 @@ suites.push("rule-homepage-refill-offer"); // 채운 적 없는 홈페이지는 
 suites.push("rule-homepage-photo-offer");
 // 화면을 덮는 창은 body 에 붙여 갇히지 않고, 단계마다 닫는 길이 있다(실제 화면 쪽: scripts/ui-rules.d/homepage-covers.mjs)
 suites.push("rule-screen-cover");
+// Esc · 뒤로는 맨 위 층 하나만 닫는다 · 보이지 않는 창은 키 · 뒤로를 듣지 않는다 — happy-dom 에 실제로 그려 Esc 를 누르고 뒤로를 부른다(2026-12-24 독립 대조: 크게 보기의 Esc 가 바깥 창까지 닫음 · 숨은 창이 뒤로를 삼킴)
+suites.push("rule-top-layer-keys");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

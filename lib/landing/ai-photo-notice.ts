@@ -27,6 +27,12 @@ export function showAiPhotoRedo(state: { available: boolean; remaining: number |
 
 /** 서버가 '계정 하루 한도'로 거절할 때의 코드(lib/landing/ai-photos-run.ts) — 화면이 한도라고 말한다 */
 export const AI_PHOTOS_LIMIT_CODE = "AI_PHOTOS_LIMIT";
+/** 서버가 '모든 손님 하루 합계 한도'로 거절할 때의 코드 — 이것도 한도다(오늘은 더 못 만든다) */
+export const AI_PHOTOS_BUSY_CODE = "AI_PHOTOS_BUSY";
+/** 거절 코드가 한도인가(한 곳 판정) — limit: 이 계정이 오늘 횟수를 다 씀 · busy: 오늘 모두의 합계가 참 · null: 한도가 아님(화면은 '만들지 못했어요') */
+export function aiPhotosRefusal(code: unknown): "limit" | "busy" | null {
+  return code === AI_PHOTOS_LIMIT_CODE ? "limit" : code === AI_PHOTOS_BUSY_CODE ? "busy" : null;
+}
 
 /*
  * AI 사진이 한 장도 없는 홈페이지에 사진을 만들 길을 남길지(한 곳 판정) — 화면(app/plan/homepage)은 이것만 부른다.

@@ -16,7 +16,7 @@ import { LandingBlocksRenderer } from "../../../components/landing-blocks";
 import { createLandingPageData } from "../../../lib/landing/page-data";
 import { sampleHomepageDraft } from "../../../lib/landing/sample-homepage";
 import { aiFillLanded, aiFillLimited, aiFillMark, aiPhotosLanded, aiPhotosMark, neverAiFilled, offersAiPhotos, REFILL_NOTICE_TEXT, refillNotice, retriesAutoAiFill, wantsAiPhotos } from "../../../lib/landing/ai-fill-auto";
-import { AI_PHOTOS_LIMIT_CODE, aiPhotoOffer, showAiPhotoRedo, usedAiPhotoCount } from "../../../lib/landing/ai-photo-notice";
+import { AI_PHOTOS_BUSY_CODE, AI_PHOTOS_LIMIT_CODE, aiPhotoOffer, showAiPhotoRedo, usedAiPhotoCount } from "../../../lib/landing/ai-photo-notice";
 import { useT } from "../../../lib/i18n/client";
 import { landingSlugAfterRename, landingSlugIssue, type LandingDraft, type LandingSiteRecord } from "../../../lib/landing/domain";
 import { hydrateFromServer, activePlan, lastHydrationFailed, loadState, isSamplePlan, planOwnerEpoch, renameBusiness, sampleDocs, setActivePlan, subscribePlanOwnerChange } from "../../../lib/plan-builder/plan-store";
@@ -37,7 +37,6 @@ import frame from "../chat/page.module.css";
 import { ArrowUpToLine, Check, ExternalLink, Globe, Link2, MessageSquare, Monitor, Pencil, Rocket, RotateCw, Save, Smartphone } from "lucide-react";
 import { askConfirm } from "../../../components/confirm-dialog";
 import { withRo } from "../../../lib/josa";
-import { useDialogFocus } from "../../../components/use-dialog-focus";
 import { useStudioCommand, useStudioDirty, useStudioHeaderActions, useStudioHeaderCenter, useStudioNav, useStudioPane, type StudioEditHandler } from "../studio/StudioContext";
 import { nativePlatform } from "../../../lib/native-app";
 import { loadBrainwavePage } from "../../../components/brainwave-page";
@@ -50,6 +49,7 @@ import PublishedMenu from "./PublishedMenu";
 import "./homepage-kit-dark.css";
 import { AppButton } from "../../../components/app-button";
 import { ScreenCover } from "../../../components/screen-cover";
+import { HomepageFullscreen } from "./HomepageFullscreen";
 import { PhotoConsentSheet } from "../../../components/homepage-photo-consent/PhotoConsentSheet";
 import { PHOTO_CONSENT_REQUIRED_CODE } from "../../../lib/consent/photo-consent";
 import { chooseHomepageDraft, draftsStepBeforePick, homepageDraftOptionsFrom, homepageLookOptions, needsHomepagePick, photoStepAfterPick, type HomepageDraftOption } from "../../../lib/landing/pick-three";
@@ -105,7 +105,7 @@ export function HomepageScreen() {
   const router = useRouter();
   /* 작업실 안이면 머리줄 없이 칸 본문만 — 이동은 작업실 탭 바꾸기로, 저장 안 한 수정은 작업실에 알린다 */
   const pane = useStudioPane();
-  /* 이 칸이 지금 보이는가 — 덮는 창(ScreenCover)은 body 에 붙으므로, 작업실에서 다른 페이지를 보는 동안에는 같이 숨긴다. 작업실 밖(혼자 열린 화면)에서는 늘 보인다 */
+  /* 이 칸이 지금 보이는가 — 덮는 창(ScreenCover)은 body 에 붙으므로, 작업실에서 다른 페이지를 보는 동안에는 같이 숨긴다(숨은 창은 Esc · 뒤로도 듣지 않는다 — ScreenCover 가 그 값을 안의 창에 내려 준다). 작업실 밖(혼자 열린 화면)에서는 늘 보인다 */
   const paneShown = !pane || pane.active;
   const nav = useStudioNav();
   const embedded = !!pane;
@@ -128,8 +128,6 @@ export function HomepageScreen() {
   const [screenPlanId, setScreenPlanId] = useState<string | null>(null);
   /** 앱 껍데기를 걷어내고 홈페이지만 화면 가득 — 실제로 어떻게 보이는지 확인용 */
   const [fullscreen, setFullscreen] = useState(false);
-  /* 전체 화면 미리보기 — 열면 닫기 단추로 초점을 옮기고, Tab 은 안에서만 돌고, Esc 로 닫으면 연 단추로 돌아간다 */
-  const fullscreenRef = useDialogFocus<HTMLDivElement>(fullscreen, { onEscape: () => setFullscreen(false) });
   /** 섹션 배치 편집기 — 결제한 사람만 연다 */
   const [builderOpen, setBuilderOpen] = useState(false);
   const [action, setAction] = useState<Action>("idle");
@@ -209,7 +207,7 @@ export function HomepageScreen() {
    * 사진 만들기 한 번 — 부르는 쪽(runAiFill · redoAiPhotos)이 잡아 둔 잠금(requestRef) 안에서 돈다. 만들어 넣었으면 true.
    * 실패는 조용히 넘어간다(고정 사진이 그대로 남는다). 답이 끊기면 서버가 저장을 마쳤는지 aiPhotos.at 으로 잠깐 확인한다(aiFillLanded 와 같은 방식).
    */
-  const makeAiPhotos = useCallback(async (targetProjectId: string, expectedUpdatedAt: string, mode: "auto" | "redo", controller: AbortController, current: () => boolean): Promise<boolean | "consent" | "limit"> => {
+  const makeAiPhotos = useCallback(async (targetProjectId: string, expectedUpdatedAt: string, mode: "auto" | "redo", controller: AbortController, current: () => boolean): Promise<boolean | "consent" | "limit" | "busy"> => {
     const before = aiPhotosMark(siteRef.current);
     const landed = (made: LandingSiteRecord) => { siteRef.current = made; setSite(made); setDraft(made.draft); setAction("saved"); };
     setAiPhotosAvailable(true);
@@ -231,6 +229,8 @@ export function HomepageScreen() {
         if (data.error?.code === PHOTO_CONSENT_REQUIRED_CODE) { if (mode === "redo") setPhotoSheet({ saving: false, failed: "" }); return "consent"; }
         /* 계정 하루 한도 — 남은 횟수 0 으로 적고(단추 · [사진 만들기] 줄이 내려간다) 부른 쪽이 한도라고 말한다 */
         if (data.error?.code === AI_PHOTOS_LIMIT_CODE) { setAiPhotosRemaining(0); return "limit"; }
+        /* 모든 손님 하루 합계 한도 — 이것도 오늘은 더 못 만든다(한도 판정: lib/landing/ai-photo-notice.ts aiPhotosRefusal) */
+        if (data.error?.code === AI_PHOTOS_BUSY_CODE) { setAiPhotosRemaining(0); return "busy"; }
         // 서버가 이유를 알려 준 실패(한도 · 충돌)는 거기서 끝. 이유가 없으면 중간 연결이 끊긴 것
         if (data.error) return false;
       } catch {
@@ -361,6 +361,7 @@ export function HomepageScreen() {
       if (made === "consent") { setMessage(""); return; }
       /* 하루 한도 — '만들지 못했어요'로 뭉뚱그리지 않고 한도라고 말한다(내일 다시) */
       if (made === "limit") { setMessage(tr("homepage.aiPhotos.limit"), true); return; }
+      if (made === "busy") { setMessage(tr("homepage.aiPhotos.busy"), true); return; }
       if (first) setMessage(tr(made ? "homepage.photoConsent.made" : "homepage.photoConsent.failed"), !made);
       else setMessage(tr(made ? "homepage.aiPhotos.redoDone" : "homepage.aiPhotos.redoFailed"), !made);
     } finally {
@@ -1337,14 +1338,9 @@ export function HomepageScreen() {
       {/* 전체 화면 — 방문자가 보는 그대로 */}
       {fullscreen && draft && (
         <ScreenCover shown={paneShown} className={styles.cover}>
-        <div ref={fullscreenRef} className={styles.fullscreen} role="dialog" aria-modal="true" aria-label="홈페이지 전체 화면">
-          <button type="button" className={styles.fullscreenClose} onClick={() => setFullscreen(false)}>
-            닫기 ✕
-          </button>
-          <div className={styles.fullscreenBody}>
-            <LandingBlocksRenderer data={draft.pageData ?? createLandingPageData(draft, draft.templateId)} />
-          </div>
-        </div>
+        <HomepageFullscreen onClose={() => setFullscreen(false)}>
+          <LandingBlocksRenderer data={draft.pageData ?? createLandingPageData(draft, draft.templateId)} />
+        </HomepageFullscreen>
         </ScreenCover>
       )}
       {phase === "loading" && (

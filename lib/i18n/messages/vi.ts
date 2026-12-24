@@ -731,6 +731,7 @@ export const vi: Catalog = {
   "homepage.aiPhotos.offer": "Chưa có ảnh AI. Nhấn [Tạo ảnh] để chúng tôi tạo ảnh hợp với cửa hàng của bạn.",
   "homepage.aiPhotos.make": "Tạo ảnh",
   "homepage.aiPhotos.limit": "Bạn đã dùng hết số lần tạo ảnh hôm nay. Vui lòng nhấn lại vào ngày mai.",
+  "homepage.aiPhotos.busy": "Hôm nay không thể tạo thêm ảnh. Vui lòng nhấn lại vào ngày mai.",
   "homepage.aiPhotos.publishTitle": "Vẫn còn ảnh mẫu",
   "homepage.aiPhotos.publishConfirm": "Có {n} ảnh mẫu do AI tạo. Nếu khác với thực đơn thật, khách có thể hiểu lầm.",
   "homepage.aiPhotos.publishGo": "Vẫn công khai",

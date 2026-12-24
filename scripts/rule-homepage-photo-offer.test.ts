@@ -139,6 +139,16 @@ assert.equal(screen.match(/\/landing\/ai-photos`/g)?.length, 3, "사진 만들�
 assert.match(screen, /if \(made === "limit"\) \{ setMessage\(tr\("homepage\.aiPhotos\.limit"\), true\); return; \}/, "하루 한도에 걸리면 한도라고 말한다('만들지 못했어요'로 뭉뚱그리지 않는다)");
 assert.match(screen, new RegExp(`data\\.error\\?\\.code === AI_PHOTOS_LIMIT_CODE`), "서버의 한도 거절 코드를 읽는다");
 assert.match(run, new RegExp(`fail\\(429, "${AI_PHOTOS_LIMIT_CODE}"`), "서버의 한도 거절 코드와 같은 값");
+/* 전체 합계 한도(모든 손님 하루 합계 — AI_PHOTOS_BUSY)도 한도다 — '만들지 못했어요'가 아니라 오늘은 더 못 만든다고 말한다(2026-12-24 독립 대조) */
+const notice = await import("../lib/landing/ai-photo-notice") as Record<string, unknown>;
+const refusal = notice.aiPhotosRefusal as ((code: unknown) => string | null) | undefined;
+assert.equal(typeof refusal, "function", "한도 거절 판정 한 곳: lib/landing/ai-photo-notice.ts aiPhotosRefusal");
+assert.equal(refusal!(AI_PHOTOS_LIMIT_CODE), "limit", "계정 하루 한도");
+assert.equal(refusal!(notice.AI_PHOTOS_BUSY_CODE), "busy", "전체 합계 한도");
+for (const other of ["AI_PHOTOS_UNAVAILABLE", "PHOTO_CONSENT_REQUIRED", "CONFLICT", "", undefined, null]) assert.equal(refusal!(other), null, `${String(other)} 는 한도가 아니다`);
+assert.match(run, new RegExp(`fail\\(429, "${String(notice.AI_PHOTOS_BUSY_CODE)}"`), "서버의 합계 한도 거절 코드와 같은 값");
+assert.match(screen, /if \(data\.error\?\.code === AI_PHOTOS_BUSY_CODE\) \{ setAiPhotosRemaining\(0\); return "busy"; \}/, "서버의 합계 한도 거절 코드를 읽는다 · 오늘은 단추를 내린다");
+assert.match(screen, /if \(made === "busy"\) \{ setMessage\(tr\("homepage\.aiPhotos\.busy"\), true\); return; \}/, "합계 한도에 걸려도 한도라고 말한다");
 /* 동의 전 계정은 지금의 동의 권유 띠 그대로 — 다시 열어도 띠가 남는다 */
 assert.match(screen, /photoOffer && aiPhotoCount === 0 && !aiFilling/, "(앞선 규칙) 동의 권유 띠 조건 그대로");
 assert.match(screen, /=== "consent"\) setPhotoOffer\(true\)/, "다시 연 화면도 한 곳 판정이 '동의 전'이면 같은 띠를 켠다");
@@ -149,7 +159,11 @@ assert.equal(ko["homepage.aiPhotos.make"], "사진 만들기");
 assert.ok(ko["homepage.aiPhotos.offer"].includes("[사진 만들기]"), "한 줄이 단추 이름을 가리킨다");
 assert.ok(!/\n/.test(ko["homepage.aiPhotos.offer"]) && ko["homepage.aiPhotos.offer"].length <= 60, "한 줄");
 assert.ok(/횟수|한도/.test(ko["homepage.aiPhotos.limit"]) && ko["homepage.aiPhotos.limit"].includes("내일"), "한도 줄은 까닭과 언제 되는지");
-for (const key of ["homepage.aiPhotos.offer", "homepage.aiPhotos.make", "homepage.aiPhotos.limit"]) {
+assert.ok(ko["homepage.aiPhotos.busy"]?.includes("오늘") && ko["homepage.aiPhotos.busy"].includes("내일"), "합계 한도 줄도 까닭(오늘은 더 못 만든다)과 언제 되는지");
+assert.ok(!/못했어요/.test(ko["homepage.aiPhotos.busy"] ?? "못했어요"), "'만들지 못했어요'로 뭉뚱그리지 않는다");
+assert.notEqual(ko["homepage.aiPhotos.busy"], ko["homepage.aiPhotos.limit"], "손님이 다 쓴 것이 아니므로 '횟수를 다 썼어요'라고 하지 않는다");
+assert.ok(!/다 썼/.test(ko["homepage.aiPhotos.busy"] ?? "다 썼"), "손님 탓으로 말하지 않는다");
+for (const key of ["homepage.aiPhotos.offer", "homepage.aiPhotos.make", "homepage.aiPhotos.limit", "homepage.aiPhotos.busy"]) {
   assert.ok(!/API|서버|엔진|토큰|모델|요청|오류 코드|null|undefined/i.test(ko[key]), `${key}: 기술 말 없음`);
   for (const locale of ["en", "ja", "zh", "vi"] as const) {
     const text = (CATALOGS[locale] as Record<string, string>)[key];

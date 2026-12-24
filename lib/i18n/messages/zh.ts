@@ -731,6 +731,7 @@ export const zh: Catalog = {
   "homepage.aiPhotos.offer": "还没有AI照片。点击[生成照片]，我们会生成适合您店铺的照片。",
   "homepage.aiPhotos.make": "生成照片",
   "homepage.aiPhotos.limit": "今天的照片生成次数已用完，请明天再试。",
+  "homepage.aiPhotos.busy": "今天无法再生成照片，请明天再试。",
   "homepage.aiPhotos.publishTitle": "仍有示例照片",
   "homepage.aiPhotos.publishConfirm": "有{n}张由AI生成的示例照片。如与实际菜单不符，顾客可能会误解。",
   "homepage.aiPhotos.publishGo": "仍然发布",

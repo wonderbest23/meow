@@ -7,6 +7,8 @@
  *  2) 홈페이지 화면의 덮는 창(시안 고르기~완성 · 전체 화면 · 고치기)은 모두 ScreenCover 안에 그린다 — 화면 파일에 role="dialog" 를 ScreenCover 밖에 두지 않는다
  *  3) 덮는 창의 색 토큰(.page 의 --left-*)은 ScreenCover 에도 있다(body 로 옮겨도 색이 같다)
  *  4) 시안 고르기 창은 어느 단계든 닫는 길이 있다 — 만드는 중 · 고르기: ← 뒤로 / 사진 그리는 중 · 완성: 닫기(공개도 고치기도 하지 않고 닫는다) · Esc · 안드로이드 뒤로
+ *     여기는 그 길이 소스에 달려 있는지만 본다. Esc · 뒤로를 실제로 눌렀을 때의 동작(맨 위 층 하나만 닫힘 · 숨은 창은 듣지 않음)은 scripts/rule-top-layer-keys.test.ts 가 그려서 잰다
+ *     (2026-12-24 독립 대조: 이 칸만으로는 [크게 보기]의 Esc 가 바깥 창까지 닫는 것 · 숨은 창이 뒤로를 삼키는 것을 통과시켰다)
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -32,10 +34,13 @@ const screen = code("app/plan/homepage/HomepageScreen.tsx");
 const outside = screen.replace(/<ScreenCover\b[\s\S]*?<\/ScreenCover>/g, "");
 assert.ok((screen.match(/<ScreenCover\b/g)?.length ?? 0) >= 3, "시안 고르기 · 전체 화면 · 고치기 — 셋 다 ScreenCover");
 assert.equal(screen.match(/<ScreenCover\b/g)?.length, screen.match(/<\/ScreenCover>/g)?.length, "여닫는 짝이 맞는다");
-for (const [mark, what] of [["<HomepagePickThree", "시안 고르기 ~ 완성 창"], ["styles.fullscreen", "전체 화면 창"], ["<LandingVisualBuilder", "고치기 창"]] as const) {
+for (const [mark, what] of [["<HomepagePickThree", "시안 고르기 ~ 완성 창"], ["<HomepageFullscreen", "전체 화면 창"], ["<LandingVisualBuilder", "고치기 창"]] as const) {
   assert.ok(screen.includes(mark), `${what}이 화면에 있다`);
   assert.ok(!outside.includes(mark), `${what}은 ScreenCover 안에만 그린다(작업실 칸 — 스크롤 상자 — 안에 두지 않는다)`);
 }
+/* 전체 화면 창은 ScreenCover 안에 그리는 부품(app/plan/homepage/HomepageFullscreen.tsx) — 창 훅이 ScreenCover 의 보임 값을 받는다 */
+assert.match(code("app/plan/homepage/HomepageFullscreen.tsx"), /className=\{styles\.fullscreen\} role="dialog" aria-modal="true"/, "전체 화면 창의 모양은 그대로(page.module.css .fullscreen)");
+assert.match(cover, /<WindowShownContext\.Provider value=\{shown\}>/, "보임 값을 안의 창에 내려 준다(숨은 창은 키 · 뒤로를 듣지 않는다 — 동작은 scripts/rule-top-layer-keys.test.ts)");
 assert.ok(!/role="dialog"/.test(outside), '홈페이지 화면 파일의 role="dialog" 는 모두 ScreenCover 안');
 assert.match(screen, /shown=\{paneShown\}/, "칸이 보일 때만 보인다(작업실에서 다른 페이지로 가면 같이 숨는다)");
 assert.match(screen, /const paneShown = !pane \|\| pane\.active;/, "작업실 밖(혼자 열린 화면)에서는 늘 보인다");

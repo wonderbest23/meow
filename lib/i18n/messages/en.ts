@@ -731,6 +731,7 @@ export const en: Catalog = {
   "homepage.aiPhotos.offer": "No AI photos yet. Tap [Make photos] and we'll make photos that fit your shop.",
   "homepage.aiPhotos.make": "Make photos",
   "homepage.aiPhotos.limit": "You've used today's photo runs. Please try again tomorrow.",
+  "homepage.aiPhotos.busy": "Photos can't be made any more today. Please try again tomorrow.",
   "homepage.aiPhotos.publishTitle": "Sample photos are still here",
   "homepage.aiPhotos.publishConfirm": "{n} sample photos were made by AI. If they differ from your real menu, customers may be misled.",
   "homepage.aiPhotos.publishGo": "Publish anyway",

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { WindowShownContext } from "./use-dialog-focus";
 import theme from "./workspace-theme.module.css";
 
 /*
@@ -14,13 +15,14 @@ import theme from "./workspace-theme.module.css";
  *
  *   plan-ui · theme.tokens  앱 화면 표식과 색 토큰(body 로 옮겨도 단추 · 색이 같다). 화면 자기 토큰은 className 으로 더한다(예: 홈페이지 .cover 의 --left-*)
  *   shown                   그 창을 띄운 칸이 지금 보이는가 — 작업실에서 다른 페이지로 가면 칸은 살아 있는 채 숨으므로, 창도 같이 숨고(hidden) 닿지 않는다(inert)
+ *                           숨은 동안에는 그 안의 창이 키 · 뒤로도 듣지 않는다 — 보임 값을 여기 한 곳에서 내려 주고(WindowShownContext), 창 훅(useDialogFocus)이 그 값으로 층 · 듣개를 내린다
  * React 이벤트 · 문맥(context)은 그대로 띄운 화면을 따라간다(포털).
- * 규칙 시험: scripts/rule-screen-cover.test.ts · 실제 화면에서 재는 규칙 scripts/ui-rules.d/homepage-covers.mjs
+ * 규칙 시험: scripts/rule-screen-cover.test.ts · scripts/rule-top-layer-keys.test.ts(Esc · 뒤로 동작) · 실제 화면에서 재는 규칙 scripts/ui-rules.d/homepage-covers.mjs
  */
 export function ScreenCover({ children, shown = true, className }: { children: ReactNode; shown?: boolean; className?: string }) {
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className={`plan-ui ${theme.tokens}${className ? ` ${className}` : ""}`} data-screen-cover="" hidden={!shown} inert={!shown}>{children}</div>,
+    <div className={`plan-ui ${theme.tokens}${className ? ` ${className}` : ""}`} data-screen-cover="" hidden={!shown} inert={!shown}><WindowShownContext.Provider value={shown}>{children}</WindowShownContext.Provider></div>,
     document.body,
   );
 }

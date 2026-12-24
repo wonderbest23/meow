@@ -731,6 +731,7 @@ export const ja: Catalog = {
   "homepage.aiPhotos.offer": "AI写真がまだありません。[写真を作る]を押すと、お店に合う写真を作ります。",
   "homepage.aiPhotos.make": "写真を作る",
   "homepage.aiPhotos.limit": "今日の写真作成の回数を使い切りました。明日もう一度押してください。",
+  "homepage.aiPhotos.busy": "今日はこれ以上写真を作れません。明日もう一度押してください。",
   "homepage.aiPhotos.publishTitle": "サンプル写真が残っています",
   "homepage.aiPhotos.publishConfirm": "AIが作ったサンプル写真が{n}枚あります。実際のメニューと違うと、お客様が誤解するかもしれません。",
   "homepage.aiPhotos.publishGo": "このまま公開",
