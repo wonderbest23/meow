@@ -15,6 +15,7 @@ import { businessProfile } from "./business-launch";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { INTAKE_KEY, type IntakeCommand, type IntakeJob, type IntakeJobRequest, type IntakeState } from "./intake-types";
 import { answeredIntakeQuestion, applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, refitFounder, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX } from "./intake-core";
+import { statedBusinessName } from "./stated-name";
 import { REFIT_FIELDS, refitAnswers, refitGuess, RUNNING_SIGNAL, SHAPED_SIGNAL, understandIdea, understoodAnswers } from "./idea-understanding";
 import { resolveTextLLMConfig } from "../llm/config";
 import { suggestionConfig } from "./answer-suggestions";
@@ -158,6 +159,10 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
         if (command.questionId !== "business" || typeof command.value !== "string" || !command.value.trim() || command.unknown) throw new IntakeError("invalid_start", "처음 이야기할 사업 내용을 입력해 주세요");
         // Persist the first typed answer and new conversation in the same CAS write.
         applyIntakeAnswer(plan, coach, intake, { ...command, action: "answer" }, at);
+        // 첫 말에서 가게 · 업체 · 상호 이름을 분명히 댔으면 그 이름이 사업 이름이다 — 직접 정한 이름과 같은 대접(확정)이라 아래 기준표 · 사업 방향이 덮지 않는다
+        //   (2026-12-24 운영: "가게 이름은 '꽃담'이에요 …" → '새가게'. 틀은 표 한 곳 data/talk/stated-name.json · 규칙 시험 scripts/rule-stated-business-name.test.ts)
+        const statedName = statedBusinessName(command.value);
+        if (statedName) { coach.business.name = statedName; coach.business.nameConfirmed = true; }
         // 한 문장 → 바로 초안(시험 기능, INTAKE_ESTIMATE=1): 나머지 핵심 질문을 자체 기준표로 채운다
         if (process.env.INTAKE_ESTIMATE === "1") applyIntakeEstimates(plan, coach, intake, command.requestId, at, ruleKind);
         // 기준값을 채우지 않을 때도 제목만은 찾은 이름으로(긴 문장이 중간에서 잘린 제목이 되던 문제)
