@@ -85,6 +85,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261207120000_agent_vault_log.sql", feature: "금고 사용 기록(값을 쓰기 전에 한 줄 — 없으면 기록을 켠 작업 서버가 금고를 쓰지 않아요)", tables: ["agent_vault_log"], functions: ["agent_vault_log_forget"], onlyWhen: { env: "AGENT_VAULT_LOG_ENABLED", label: "금고 사용 기록을 켠 경우" } },
   { file: "20261207160000_talk_room_prefs.sql", feature: "사업(대화)별 알림 끄기", tables: ["talk_room_prefs"], onlyWhen: { env: "TALK_ROOM_MUTE_ENABLED", label: "사업별 알림 끄기를 켠 경우" } },
   { file: "20261209100000_people_links.sql", feature: "친구(계정끼리) · 사람별 공개 범위 · 한 사람 막기", tables: ["people_links"], onlyWhen: { env: "PEOPLE_FRIENDS_ENABLED", label: "친구 기능을 켠 경우" } },
+  { file: "20261225120000_open_businesses.sql", feature: "사람들이 올린 사업 · 고칠 점(사업 구경 › 사람들)", tables: ["open_businesses", "open_suggestions"], onlyWhen: { env: "OPEN_BUSINESSES_ENABLED", label: "사람들 사업을 켠 경우" } },
   { file: "20261212120000_apply_requests.sql", feature: "신청 — 사무실 계약 신청 · 세무사 상담 신청(이름 · 휴대폰 · 칸 값 · 동의 시각 · 처리 상태 · 운영자 메모)", tables: ["apply_requests"], onlyWhen: { env: "APPLY_REQUEST_ENABLED", label: "신청을 켠 경우" } },
   { file: "20261211110000_sign_requests.sql", feature: "자체 서명 링크 — 서명 요청(토큰 해시 · 문서 지문 · 서명 그림) · 열람 · 서명 기록", tables: ["sign_requests", "sign_events"], onlyWhen: { env: "SIGN_LINK_ENABLED", label: "서명 링크를 켠 경우" } },
   { file: "20261210100000_content_reports.sql", feature: "신고 목록(다른 계정 · 공개 홈페이지 신고) — 없으면 신고는 운영 알림 메일 · 서버 기록으로만 받아요", tables: ["content_reports"], onlyWhen: { env: "CONTENT_REPORTS_TABLE", label: "신고 표를 켠 경우" } },

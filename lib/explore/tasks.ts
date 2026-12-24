@@ -65,6 +65,8 @@ export const EXPLORE_VIEW_HASH = "#showcase";
 export const EXPLORE_STARTUP_HASH = "#startup";
 /** 사업 구경 안의 '내 참여 · 저장' 칸으로 바로 — 예시 참여 결과 시트의 [내 참여 보기]가 이 주소 */
 export const EXPLORE_MINE_HASH = "#showcase/mine";
+/** 사업 구경 › 사람들(사람들이 올린 사업 — lib/open) */
+export const EXPLORE_PEOPLE_HASH = "#showcase/people";
 /** 주소 끝(#…) → 보기. #showcase 로 시작하면 사업 구경(#showcase/mine 포함) · #startup 은 창업 정보(#startup/learn 처럼 안쪽 칸 포함) */
 export const exploreViewOf = (hash: string): ExploreView => (/^#showcase(?:$|[/#])/.test(hash) ? "showcase" : /^#startup(?:$|[/#])/.test(hash) ? "startup" : "tasks");
 /** 앱 안 이동이 #showcase 를 겹쳐 붙인 주소(#showcase#showcase — 2026-12-08 눌러 보기에서 잼)를 한 번만 남긴다. 그 밖의 주소는 그대로 */
@@ -72,7 +74,7 @@ export function exploreCleanHash(hash: string): string {
   const view = exploreViewOf(hash);
   if (view === "startup") return hash.match(/^#startup(?:\/(?:support|cases|invest|learn)(?=$|[/#]))?/)?.[0] ?? EXPLORE_STARTUP_HASH;
   if (view !== "showcase") return hash;
-  return hash.startsWith(EXPLORE_MINE_HASH) ? EXPLORE_MINE_HASH : EXPLORE_VIEW_HASH;
+  return [EXPLORE_MINE_HASH, EXPLORE_PEOPLE_HASH].find((item) => hash.startsWith(item)) ?? EXPLORE_VIEW_HASH;
 }
 /** 보기를 골랐을 때 주소 끝 — 맡길 일은 해시 없음 */
 export const exploreViewHash = (view: ExploreView): string => (view === "showcase" ? EXPLORE_VIEW_HASH : view === "startup" ? EXPLORE_STARTUP_HASH : "");

@@ -12,7 +12,7 @@ const TABS = [["/plan/explore", "찾아보기"], ["/plan/people", "사람"], ["/
 const SUBS = ["/plan/my/account-security", "/plan/my/activity", "/plan/my/ai-consent", "/plan/my/alerts", "/plan/my/app-lock", "/plan/my/app-prefs", "/plan/my/autonomy", "/plan/my/character", "/plan/my/connection-settings", "/plan/my/connection-settings/naver",
   "/plan/my/lock", "/plan/my/privacy", "/plan/my/protection", "/plan/my/protection/devices", "/plan/my/protection/two-factor", "/plan/my/social", "/plan/my/vault-info", "/plan/my/widget", "/plan/my/channel", "/plan/my/channel/naver", "/plan/my/channel/naver/text", "/plan/settings/preferences", "/plan/settings/security", "/plan/me", "/plan/info",
   // 화면 부품 안에서 SubScreen 을 쓰는 화면 — [id] 자리는 naver 로 적는다(없는 자료면 404 라 건너뛴다)
-  "/account/support", "/plan/people/learn", "/plan/people/learn/naver", "/plan/people/work-map", "/plan/explore/showcase/naver"];
+  "/account/support", "/plan/people/learn", "/plan/people/learn/naver", "/plan/people/work-map", "/plan/explore/showcase/naver", "/plan/explore/open/naver", "/plan/explore/open/new"];
 // 값은 실측 표(lib/measured/registry.json)에서 읽는다 — ← 단추 위(12) · 단추 아래(21)는 표에 줄이 없는 SubScreen 틀 값(app/plan/my/my.module.css .sub · .subBody)
 // 옛 틀(BusinessAppChrome)의 휴대폰 머리줄 — 원 단추 자리 · 제목은 하위 화면과 같다(오른쪽은 프로필 원이라 본문 시작 자리는 화면마다 다르다 — 재지 않는다)
 // 앱 · 서비스 연결은 옛 틀이 아니다 — 옛 주소는 나 탭 화면(/plan/my/apps, 아래 따로 잼)으로 보내기만 한다

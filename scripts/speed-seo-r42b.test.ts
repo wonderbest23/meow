@@ -34,7 +34,10 @@ assert.equal(closedForLaunch("/api/dev/synthetic-generate", prod), "api");
 assert.equal(closedForLaunch("/dev/bw", prod), "page");
 assert.equal(closedForLaunch("/launch/some-shop", prod), null, "공개 홈페이지는 열려 있다");
 const sitemap = readFileSync("app/sitemap.ts", "utf8");
-for (const hidden of ["/plan", "/account", "/admin", "/dev", "/payment"]) assert.ok(!sitemap.includes(`path: "${hidden}`), `사이트맵에 ${hidden} 없음`);
+// 찾아보기 하나만 뺀다(2026-12-25) — 로그인 없이 보는 화면이라 검색에 나와야 한다. 다른 /plan 화면은 그대로 막는다
+const EXPLORE = 'path: "/plan/explore",';
+assert.ok(sitemap.includes(EXPLORE) && robots.includes('allow: ["/", "/plan/explore"]'), "찾아보기는 사이트맵에 있고 robots.txt 가 연다");
+for (const hidden of ["/plan", "/account", "/admin", "/dev", "/payment"]) assert.ok(!sitemap.replace(EXPLORE, "").includes(`path: "${hidden}`), `사이트맵에 ${hidden} 없음`);
 
 // 5) 공개 홈페이지 대표 주소(canonical)·공유 주소 — www 는 oneulstart.com 으로, 내 도메인은 그 도메인 그대로
 const coach: CoachState = {

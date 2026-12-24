@@ -5,6 +5,8 @@ import type { AgentIdentity } from "../lib/agent/remote/service";
 import { PEOPLE_AGENT_CHAT_ENV, PEOPLE_FRIENDS_ENV, type FriendView } from "../lib/people/friends-config";
 import { actOnFriend, listFriends, makeInvite, memoryLinkStore, readInvite, sendRequest, type FriendsDeps, type LinkStore } from "../lib/people/friends";
 import { peerAgentHandler } from "../lib/people/peer-agent";
+import { businessMarkdown, catalogBusinesses } from "../lib/open/catalog";
+import { listOpen, memoryOpenStore, reportOpen, writeOpen, type OpenDeps } from "../lib/open/open-businesses";
 import { CONTENT_REPORTS_ENV, REPORT_LIMITS, REPORT_REASONS, REPORT_TARGETS } from "../lib/reports/report-config";
 import { adminReportView, memoryReportStore, submitReport, type ReportDeps, type ReportRow, type ReportStore } from "../lib/reports/reports";
 import { USER_CONTENT_FIND, USER_CONTENT_ROOTS, USER_CONTENT_SURFACES, type UserContentSurface } from "../lib/reports/surfaces";
@@ -111,6 +113,14 @@ const GUARDS: Record<string, () => Promise<void> | void> = {
     // 2026-12-08: 운영자가 만든 예시임을 밝히는 글로 바꿨다 — '예시로 만든 사업이에요'는 그대로 들어 있다(다른 계정 사업이 아니다)
     assert.match(read("lib/explore/showcase-data.ts"), /SHOWCASE_EXAMPLE_LABEL = "오늘창업이 예시로 만든 사업이에요"/);
   },
+  "open-data-links-to-page": async () => {
+    const store = memoryOpenStore(), deps: OpenDeps = { env: { OPEN_BUSINESSES_ENABLED: "1" }, previewCookie: async () => false, store: () => store, admit: async () => true };
+    const made = await writeOpen(A, { op: "share", name: "반찬", category: "food", stage: "open", region: "부산", line: "반찬을 배달해요", agree: true }, deps);
+    const id = (made.body as { id: string }).id, now = async () => { const body = (await listOpen(null, deps)).body; assert.ok("businesses" in body); return catalogBusinesses(body.businesses).find((item) => item.id === id); };
+    assert.ok(businessMarkdown((await now())!).includes(`https://oneulstart.com/plan/explore/open/${id}`), "글에 신고할 수 있는 화면 주소가 없다");
+    for (const reporter of ["r1", "r2", "r3"]) await reportOpen("business", id, reporter, deps);
+    assert.equal(await now(), undefined, "신고로 내려간 사업이 열린 자료에 남았다");
+  },
   "inquiries-visitor-only": () => {
     const route = code(read("app/api/public/landing/[slug]/lead/route.ts"));
     assert.doesNotMatch(route, /agentIdentity|getAuthenticatedUser|ownerHash/, "문의에 계정이 붙었다 — 계정끼리의 글이면 신고 · 막기를 단다");
@@ -142,7 +152,7 @@ await rule("가3) entry 가 없는 줄 — 까닭 한 줄과 지킴이 있고, �
     assert.ok(row.guard && GUARDS[row.guard], `${row.id}: 지킴(guard)이 시험에 없다`);
     await GUARDS[row.guard!]();
   }
-  assert.ok(USER_CONTENT_SURFACES.filter((row) => row.source === "account" && !row.entry).every((row) => row.id === "share-card"), "다른 계정이 만든 내용인데 진입점이 없는 면은 카드 그림(홈페이지로 이어짐)뿐이어야 한다");
+  assert.ok(USER_CONTENT_SURFACES.filter((row) => row.source === "account" && !row.entry).every((row) => row.id === "share-card" || row.id === "open-data"), "다른 계정이 만든 내용인데 진입점이 없는 면은 카드 그림(홈페이지로 이어짐)과 열린 자료(글 파일 — 신고할 수 있는 화면 주소를 싣는다)뿐이어야 한다");
 });
 await rule("나) 빠진 면 없음 — 다른 계정의 내용을 그리는 화면 · 길 파일은 모두 표에 있다", () => {
   const files = USER_CONTENT_ROOTS.flatMap((dir) => walk(dir)).map((path) => ({ path, source: read(path) }));
@@ -152,9 +162,9 @@ await rule("나) 빠진 면 없음 — 다른 계정의 내용을 그리는 화�
 });
 
 /* ── 라) 접수 ── */
-await rule("라1) 까닭은 3~5개 · 대상은 세 가지 · 메모는 500자까지", async () => {
+await rule("라1) 까닭은 3~5개 · 대상은 다섯 가지 · 메모는 500자까지", async () => {
   assert.ok(REPORT_REASONS.length >= 3 && REPORT_REASONS.length <= 5);
-  assert.deepEqual([...REPORT_TARGETS], ["friend", "invite", "homepage"]);
+  assert.deepEqual([...REPORT_TARGETS], ["friend", "invite", "homepage", "business", "suggestion"]);
   const { deps } = reportDeps();
   assert.equal((await submitReport(null, { target: "homepage", ref: "bakery-1", reason: "nope" }, deps, "ip")).status, 400);
   assert.equal((await submitReport(null, { target: "homepage", ref: "bakery-1", reason: "spam", memo: "가".repeat(REPORT_LIMITS.memoMax + 1) }, deps, "ip")).status, 400);
@@ -207,6 +217,17 @@ await rule("라5) 공개 홈페이지 신고 — 로그인 전 손님도 · 친�
   const [row] = await all(reports);
   assert.equal(row.reporter, null); assert.equal(row.targetRef, "bakery-1"); assert.equal(row.targetLabel, "아침 빵집");
   assert.equal((await submitReport(A, { target: "friend", ref: "l_xxxxxxxxxxxxxxxxxxxxxx", reason: "spam" }, off, "ip")).status, 404);
+});
+await rule("라5-2) 사람들 사업 · 고칠 점 신고 — 로그인 전에도 접수 · 없는 글은 404 · 서로 다른 계정 셋이면 내려가고 운영 알림이 그렇게 말한다", async () => {
+  const store = memoryOpenStore(), open: OpenDeps = { env: { OPEN_BUSINESSES_ENABLED: "1" }, previewCookie: async () => false, store: () => store, admit: async () => true };
+  const { deps, sent } = reportDeps(); const with_ = { ...deps, open, admit: async () => true };
+  const id = ((await writeOpen(A, { op: "share", name: "반찬", category: "food", stage: "open", region: "부산", line: "반찬을 배달해요", agree: true }, open)).body as { id: string }).id;
+  assert.equal((await submitReport(null, { target: "business", ref: "abcabcabca", reason: "spam" }, with_, "ip")).status, 404);
+  assert.equal((await submitReport(null, { target: "business", ref: id, reason: "spam" }, deps, "ip")).status, 404, "기능이 꺼져 있으면 받지 않는다");
+  for (const reporter of [null, null, null, null]) assert.equal((await submitReport(reporter, { target: "business", ref: id, reason: "spam" }, with_, "ip")).status, 200);
+  assert.equal((await store.get(id))!.state, "open", "로그인 전 신고로 내려갔다");
+  for (const name of ["c1", "c2", "c3"]) assert.equal((await submitReport({ ...A, ownerHash: `hash-${name}` }, { target: "business", ref: id, reason: "spam" }, with_, name)).status, 200);
+  assert.equal((await store.get(id))!.state, "held"); assert.match(JSON.stringify(sent.at(-1)), /이 글을 내렸어요/);
 });
 await rule("라6) 하루 한도 — 넘으면 429, 막기 · 저장 없음", async () => {
   const { deps, reports } = reportDeps({ admit: async () => false });
