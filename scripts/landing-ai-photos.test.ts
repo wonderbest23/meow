@@ -552,6 +552,12 @@ async function main() {
   await rule("필수1 프롬프트 — 의료 문장이 같은 범위를 말한다(진료과 · 한방 · 클리닉 · 동물병원 · 시술)", () => {
     const line = homepageFillPrompt(plan, { photos: true }).system.split("\n").find((text) => text.includes("photos 는 모두 빈 값")) ?? "";
     for (const must of ["병원", "의원", "치과", "약국", "한의원", "한방", "클리닉", "동물병원", "성형외과", "산부인과", "비뇨기과", "정신건강의학과", "시술", "검진", "재활", "요양"]) assert.ok(line.includes(must), `의료 문장: ${must}`);
+    /* 미용 가게 예외가 돌고 돌지 않게 — 종류를 먼저 고르고, 미용 넷이면 '시술'이 있어도 의료가 아니라는 말이 '빈 값' 말보다 앞에 온다(2026-12-24 대조: '시술이면 빈 값 · 다만 종류가 미용이면'은 네일숍을 other 로 민다) */
+    const first = line.indexOf("먼저 아래 줄대로 photos.shopKind 를 고릅니다");
+    const beauty = line.indexOf("'시술'이라는 말이 있어도 의료 업종이 아니고 photos 를 씁니다");
+    const empty = line.indexOf("photos 는 모두 빈 값");
+    assert.ok(first === 2 && first < beauty && beauty < empty, "종류 먼저 → 미용 넷은 의료 아님 → 그 밖의 의료는 빈 값");
+    assert.ok(line.slice(empty).includes("shopKind 만 other"), "의료 업종도 종류 칸은 other 로 쓴다");
   });
 
   const BLOCKED_SCENES = [
