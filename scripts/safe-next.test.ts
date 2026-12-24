@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { safeNextPath } from "../lib/http/safe-next";
 import { isSameOriginRequest } from "../lib/http/same-origin";
 
@@ -11,6 +12,17 @@ for (const dots of [".", "..", "./.", "a/..", "plan/../.", "%2e", "%2E%2e"]) for
   assert.ok(next === null || new URL(next, "https://oneulstart.com").origin === "https://oneulstart.com", `${JSON.stringify(raw)} → ${JSON.stringify(next)} 는 밖으로 나가요`);
 }
 for (const bad of ["/\t/evil.com", "/pl\nan", "/plan\r"]) assert.equal(safeNextPath(bad), null, JSON.stringify(bad));
+// 규칙: 옮겨 갈 주소를 손으로 검사하지 않는다 — '/ 로 시작하고 // 가 아니면' 같은 짧은 검사는 탭 · 줄바꿈 · 점 접기를 놓친다(2단계 인증 화면이 그랬다). 판단은 safeNextPath 한 곳
+{
+  const files: string[] = [];
+  const walk = (dir: string) => { for (const item of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) { const path = `${dir}/${item.name}`; if (item.isDirectory()) walk(path); else if (/\.tsx?$/.test(item.name)) files.push(path); } };
+  walk("app"); walk("components"); walk("lib");
+  const bare = files.map((path) => [path, readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")] as const);
+  const byHand = bare.filter(([path, code]) => path !== "lib/http/safe-next.ts" && /(\w+(?:\.\w+)*)\.startsWith\("\/"\)\s*&&\s*!\1\.startsWith\("\/\/"\)/.test(code)).map(([path]) => path);
+  assert.deepEqual(byHand, [], "옮겨 갈 주소는 lib/http/safe-next.ts 의 safeNextPath 로 본다");
+  const jumps = bare.filter(([, code]) => /typeof \w+\??\.go === "string" && \w+\.go\.startsWith\("\/"\)\) window\.location/.test(code)).map(([path]) => path);
+  assert.deepEqual(jumps, [], "서버가 준 go 도 safeNextPath 를 거친다");
+}
 // 로그인 API: 다른 사이트에서 온 요청은 거절, 같은 출처·헤더 없는 서버 간 호출은 통과
 const req = (headers: Record<string, string>) => new Request("https://oneulstart.com/api/auth/session", { method: "POST", headers });
 assert.equal(isSameOriginRequest(req({ origin: "https://oneulstart.com" })), true);

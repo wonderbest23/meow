@@ -24,7 +24,7 @@
     { "store": "local", "match": "exact", "key": "oneulstart:channel-voice:v1", "class": "held", "seen": "next", "why": "내 글투(한 줄 · 직접 고친 글 몇 편) — 이 기기에만" },
     { "store": "local", "match": "exact", "key": "oneulstart.workmap.v1", "class": "held", "seen": "next", "why": "일 지도 — 이 기기에만 있는 하나뿐인 사본" },
     { "store": "local", "match": "exact", "key": "oneul_showcase_v1", "class": "held", "seen": "next", "why": "사업 구경의 내 반응(응원 · 저장 · 남긴 질문 글) — 이 기기에만" },
-    { "store": "local", "match": "exact", "key": "oneul.startup-profile.v1", "class": "held", "seen": "next", "why": "창업 정보 '내 조건' — 이 기기에만 있는 하나뿐인 사본" },
+    { "store": "local", "match": "exact", "key": "oneul.startup-profile.v1", "class": "account", "wipe": "boundary", "why": "찾아보기 '내게 맞추기'에서 고른 조건(지역 · 업종 · 장애인 같은 해당 사항) — 다음 계정의 화면에 앞 사람의 조건이 보이지 않게 지운다. 비회원도 쓴다" },
     { "store": "local", "match": "prefix", "key": "oneulstart.agent.vault.", "class": "held", "seen": "split", "why": "준비 화면에 직접 넣은 값(사업별) — 이 기기에만 있는 하나뿐인 사본" },
     { "store": "local", "match": "prefix", "key": "oneulstart.agent.run.", "class": "held", "seen": "split", "why": "돌고 있는 서버 일의 번호(사업별) — 지우면 그 일에 다시 붙지 못한다. 번호만으로는 아무것도 못 본다(서버가 입장권을 다시 준다)" },
     { "store": "local", "match": "prefix", "key": "oneulstart:name-ask:", "class": "held", "seen": "split", "why": "홈페이지 이름 물음에 적은 이름 기억(사업별)" },

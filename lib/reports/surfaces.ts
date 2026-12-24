@@ -62,7 +62,7 @@ export const USER_CONTENT_SURFACES: ReadonlyArray<UserContentSurface> = [
   {
     id: "open-data", what: "열린 자료(글 · JSON · AI 연결)에 실리는 사람들 사업", source: "account",
     files: ["app/llms.txt/route.ts", "app/open/businesses.json/route.ts", "app/open/businesses/[id]/route.ts", "app/open/mcp/route.ts"],
-    why: "화면이 아니라 글 파일이라 단추를 둘 수 없다 — 사업마다 신고 단추가 있는 화면 주소(page)를 함께 싣고, 신고로 내려간 사업은 여기서도 바로 빠진다",
+    why: "화면이 아니라 글 파일이라 단추를 둘 수 없다 — 사업마다 신고 단추가 있는 화면 주소(page)를 함께 싣고, 신고로 가려진 사업은 여기서도 빠진다(담아 둔 답이 새로 고쳐지는 5분 남짓 안에)",
     guard: "open-data-links-to-page",
   },
   {

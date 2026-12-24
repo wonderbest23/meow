@@ -80,7 +80,7 @@ async function main() {
     assert.match(read("components/account-auth-form.tsx"), /login\.secondFactor && login\.next === "\/account\/second-factor"/);
     assert.equal(p.accountProtectionEnabled({}), false);
     assert.equal(p.accountProtectionEnabled({ ACCOUNT_PROTECTION_ENABLED: "1" }), true);
-    assert.match(read("app/account/second-factor/page.tsx"), /raw\.startsWith\("\/"\) && !raw\.startsWith\("\/\/"\)/, "next 는 우리 주소만");
+    assert.match(read("app/account/second-factor/page.tsx"), /next=\{safeNextPath\(\(await searchParams\)\.next\) \?\? "\/plan"\}/, "next 는 우리 주소만 — 판단은 safeNextPath 한 곳");
   });
 
   await rule("c) 로그인된 기기 — 짧은 이름 · 이 기기 맨 위 · 끊긴 것 · 오래된 것 뺌 · 남의 세션 못 건드림", async () => {

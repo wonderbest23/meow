@@ -1,4 +1,5 @@
 import { kstToday } from "../startup-info/domain";
+import { syntheticPreviewEnabled } from "../synthetic-preview";
 import { enforceRateLimit } from "../rate-limit";
 import { catalogBusinesses, catalogStartup, type CatalogBusiness } from "./catalog";
 import { listOpen } from "./open-businesses";
@@ -19,10 +20,16 @@ export async function openGuard(request: Request): Promise<Response | null> {
   if (!ourHost(request.headers)) return new Response(null, { status: 404 });
   return enforceRateLimit("open-read", request, { limit: 120, windowMs: 60_000 });
 }
-/** 사람들 사업은 켜져 있을 때만 — 못 읽어도 예시는 나간다 */
+/** 사람들 사업은 켜져 있을 때만 — 못 읽어도 예시는 나간다. 누구나 자주 부르는 길이라 30초는 담아 둔 목록으로 답한다(미리보기는 늘 새로) */
+const KEEP_MS = 30_000;
+let kept: { at: number; items: CatalogBusiness[] } | null = null;
 export async function openCatalog(): Promise<CatalogBusiness[]> {
+  const keep = !syntheticPreviewEnabled();
+  if (keep && kept && Date.now() - kept.at < KEEP_MS) return kept.items;
   const listed = await listOpen(null, openDeps).catch(() => null);
-  return catalogBusinesses(listed?.status === 200 && "businesses" in listed.body ? listed.body.businesses : []);
+  const items = catalogBusinesses(listed?.status === 200 && "businesses" in listed.body ? listed.body.businesses : []);
+  if (keep && listed) kept = { at: Date.now(), items };
+  return items;
 }
 export const openStartup = () => catalogStartup(kstToday(new Date()));
 export const openText = (body: string, type: "text/plain" | "text/markdown") => new Response(body, { headers: { ...OPEN_HEADERS, "Content-Type": `${type}; charset=utf-8` } });

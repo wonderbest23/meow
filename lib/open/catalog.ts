@@ -16,7 +16,7 @@ import { openDetailHref, type OpenBusinessView } from "./open-config";
  * 규칙 시험: scripts/open-catalog.test.ts
  */
 export const OPEN_BASE = "https://oneulstart.com";
-export const OPEN_USE = "누구나 읽고, 옮기고, 고쳐 써도 돼요. 창업 정보는 줄마다 적힌 출처를 함께 적어 주세요.";
+export const OPEN_USE = "사업은 누구나 읽고, 옮기고, 고쳐 써도 돼요. 창업 정보는 읽고 인용할 수 있어요 — 줄마다 적힌 출처를 함께 적고, 원문의 이용 조건을 따라 주세요.";
 const EXAMPLE_NOTE = `${SHOWCASE_EXAMPLE_LABEL}. 이름과 숫자는 지어낸 것이에요.`;
 const PEOPLE_NOTE = "사람들이 직접 적어 올린 사업이에요. 오늘창업이 확인한 내용이 아니에요.";
 const url = (path: string) => `${OPEN_BASE}${path}`;

@@ -18,10 +18,10 @@ export const OPEN_LIMITS = {
   name: 40, line: 60, learned: 300, suggestion: 200,
   /** 한 계정이 올려 둘 수 있는 사업 */
   perAccount: 10,
-  sharesPerDay: 5, suggestionsPerDay: 20,
+  sharesPerDay: 5, suggestionsPerDay: 20, editsPerDay: 20,
   /** 목록에 싣는 줄 · 한 사업에 보이는 제안 */
   list: 200, suggestions: 100,
-  /** 서로 다른 계정 셋이 신고하면 운영팀이 볼 때까지 내려간다 */
+  /** 서로 다른 계정 셋이 신고하면 운영팀이 볼 때까지 가려진다 */
   holdAfterReports: 3,
 } as const;
 
@@ -42,9 +42,10 @@ export type OpenBusinessView = {
   /** 반영한 제안 수 */
   used: number;
   createdAt: string; updatedAt: string; /** 내가 올렸나 */ mine: boolean;
+  /** 신고로 가려짐 — 올린 사람과 운영자에게만 간다 */ held: boolean;
 };
-export type OpenSuggestionView = { id: string; text: string; state: OpenSuggestionState; at: string; mine: boolean };
-export type OpenDetailView = { business: OpenBusinessView; suggestions: OpenSuggestionView[]; signedIn: boolean };
+export type OpenSuggestionView = { id: string; text: string; state: OpenSuggestionState | "held"; at: string; mine: boolean };
+export type OpenDetailView = { business: OpenBusinessView; suggestions: OpenSuggestionView[]; signedIn: boolean; /** 우리 운영자 — 가려진 글을 되돌릴 수 있다 */ operator: boolean };
 export type OpenShareInput = { name: string; category: string; stage: string; region: string; line: string; costBand: string | null; learned: string; from: string | null };
 
 export const OPEN_API = "/api/open/businesses";
@@ -107,7 +108,7 @@ export const OPEN_TEXT = {
   mcp: "다른 AI에서 쓰기", mcpCopied: "주소를 복사했어요. 쓰는 AI의 연결 추가에 붙여 넣으세요", mcpFailed: "복사하지 못했어요",
   learned: "해 보니", cost: "시작 비용",
   suggestions: "고칠 점", noSuggestions: "아직 없어요", suggest: "이렇게 하면 더 좋아요", suggestSend: "보내기", suggested: "보냈어요",
-  markUsed: "반영했어요", usedTag: "반영됨", unmark: "반영 풀기",
+  markUsed: "반영했어요", usedTag: "반영됨", unmark: "반영 풀기", unhide: "다시 보이기", hiddenTag: "숨김", heldTag: "신고로 가려짐", restore: "다시 보이기", remove: "지우기",
   login: "로그인하고 적기", loginShare: "로그인하고 올리기", report: "신고", hide: "숨기기",
   filters: "골라 보기", all: "전체", none: "맞는 사업이 없어요", reset: "조건 지우기", more: "더 보기", note: "사람들이 직접 적은 사업이에요", busy: "올리는 중",
   form: { name: "사업 이름", category: "업종", stage: "단계", region: "지역", line: "한 줄 소개", lineHint: "예: 동네 1인 가구에 저녁 반찬을 배달해요", cost: "시작 비용", learned: "해 보니", learnedHint: "겪어 보고 알게 된 것", pick: "고르기", optional: "선택", need: "필수", from: "시작한 곳",
@@ -130,6 +131,7 @@ export const OPEN_ERROR: Record<string, string> = {
   OPEN_CONTACT: "전화번호 · 메일 · 주소 링크는 빼 주세요.",
   OPEN_MONEY: "투자를 모으는 글은 올릴 수 없어요.",
   OPEN_MANY: "사업은 열 개까지 올릴 수 있어요.",
+  OPEN_OWN: "내 사업에는 적을 수 없어요.",
   OPEN_DAILY: "오늘은 더 올릴 수 없어요.",
   OPEN_MISSING: "내려간 사업이에요.",
 };

@@ -67,7 +67,7 @@ export default function OpenList({ taste }: { taste: TasteBox }) {
                     <strong className={styles.name}>{item.name}</strong>
                     <span className={styles.line}>{item.line}</span>
                     <span className={styles.facts}>{item.costBand ? <span>{TEXT.cost} <b>{showcaseCostLabel(item.costBand)}</b></span> : null}{item.used ? <span>{TEXT.used(item.used)}</span> : null}{item.started ? <span>{TEXT.started(item.started)}</span> : null}</span>
-                    <span className={styles.meta}>{showcaseCategoryLabel(item.category)} · {item.region} · {showcaseStageLabel(item.stage)}</span>
+                    <span className={styles.meta}>{item.held ? <b data-open-held="">{TEXT.heldTag} · </b> : null}{showcaseCategoryLabel(item.category)} · {item.region} · {showcaseStageLabel(item.stage)}</span>
                   </span>
                 </Link>
               </li>)}</ul>

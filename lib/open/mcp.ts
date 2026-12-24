@@ -5,7 +5,7 @@ import { businessMarkdown, OPEN_TOPICS, startupMarkdown, type CatalogBusiness, t
  *   POST /open/mcp 하나로 JSON-RPC 한 건씩. 이어지는 상태가 없다(요청마다 끝난다).
  *   새 규격 2026-07-28(server/discover · 요청마다 _meta 로 규격 이름)과 옛 규격(initialize)을 같이 받는다 — 아직 옛 규격을 쓰는 AI 앱이 많다.
  *   https://modelcontextprotocol.io/specification/2026-07-28
- * 규칙 시험: scripts/open-mcp.test.ts
+ * 규칙 시험: scripts/open-catalog.test.ts
  */
 export const MCP_MODERN = "2026-07-28";
 export const MCP_LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
@@ -85,7 +85,7 @@ export async function answerMcp(message: unknown, header: (name: string) => stri
   if (!modern && method === "ping") return done({});
   if (method === "tools/list") return done({ tools: MCP_TOOLS, ...(modern ? CACHE : {}) });
   if (method === "tools/call") {
-    if (!MCP_TOOLS.some((tool) => tool.name === params.name)) return error(200, id, -32602, `Unknown tool: ${String(params.name).slice(0, 60)}`);
+    if (!MCP_TOOLS.some((tool) => tool.name === params.name)) return error(200, id, -32602, `Unknown tool: ${typeof params.name === "string" ? params.name.slice(0, 60) : "(name must be a string)"}`);
     return done(await callTool(params.name as string, isRecord(params.arguments) ? params.arguments : {}, data));
   }
   return error(modern ? 404 : 200, id, -32601, "Method not found");

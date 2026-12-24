@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { AgentIdentity } from "../lib/agent/remote/service";
 import { SHOWCASE_BUSINESSES } from "../lib/explore/showcase-data";
 import { EXPLORE_PEOPLE_HASH, exploreCleanHash, exploreViewOf } from "../lib/explore/tasks";
-import { listOpen, memoryOpenStore, openTextProblem, readOpen, reportOpen, writeOpen, type OpenDeps } from "../lib/open/open-businesses";
+import { listOpen, memoryOpenStore, readOpen, reportOpen, writeOpen, type OpenDeps } from "../lib/open/open-businesses";
 import { isOpenDraft, OPEN_BUSINESSES_ENV, OPEN_DRAFT_KEY, OPEN_LIMITS, OPEN_LIST_HREF, OPEN_TALK_HREF, openBusinessesOn, openDraft, readFrom, readHidden, sampleFrom, type OpenBusinessView } from "../lib/open/open-config";
 import { MIGRATION_CHECKS } from "../lib/schema-readiness";
 import { takeTalkOpen } from "../lib/talk/explore-start";
@@ -12,26 +12,26 @@ import { takeTalkOpen } from "../lib/talk/explore-start";
  * 사람들 사업(lib/open) — 2026-12-25 사장님 "사람들끼리 사업공유하고 개선도 쉽게". 이 시험이 지키는 일반 규칙
  *   가 꺼져 있으면 없다 — 보기 · 쓰기 · 신고가 모두 404(표를 부르지도 않는다)
  *   나 계정을 가리키는 값이 나가지 않는다 — 어느 답에도 ownerHash · 신고한 계정 표시가 없다
- *   다 연락처 · 링크 · 투자 모집 글은 받지 않고, 보통 창업 이야기(금액 · 날짜 · '투자금 500만 원 들었어요')는 막지 않는다
+ *   다 연락처 · 링크 · 투자 모집 글은 받지 않는다(막을 글 · 지날 글의 표는 scripts/open-text.test.ts)
  *   라 올린 사람만 고치고 내린다 · 남에게는 '없는 사업'과 같은 답 · 하루 한도와 열 개
- *   마 고칠 점 — 남이 적고 올린 사람이 반영 · 숨김. 숨긴 제안은 적은 사람에게만 보인다
- *   바 신고 — 서로 다른 계정 셋이면 내려간다. 같은 계정이 여러 번 · 로그인 전 · 내가 내 글을 신고해서는 내려가지 않는다
+ *   마 고칠 점 — 남이 적고 올린 사람이 반영 · 숨김. 숨긴 제안은 올린 사람(다시 보이게)과 적은 사람에게만 보인다 · 내 사업에 스스로 적어 수를 올리지 못한다
+ *   바 신고 — 서로 다른 계정 셋이면 가려진다 — 올린 사람은 까닭을 보고 내릴 수 있고, 운영자만 되돌린다(되돌린 뒤에는 새 신고만 센다). 같은 계정이 여러 번 · 로그인 전 · 내가 내 글을 신고해서는 내려가지 않는다
  *   사 가져와서 고치기 — 초안은 이 기기에만 · 주소의 글은 쓰지 않는다 · 보내지 않는다
  *   아 새 표 — 준비 점검 · 탈퇴 지우기 · 잠금(RLS)이 함께 있다
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const who = (name: string) => ({ ownerHash: `hash-of-${name}`, userId: name }) as unknown as AgentIdentity;
-const A = who("a"), B = who("b"), C = who("c"), D = who("d");
+const A = who("a"), B = who("b"), C = who("c"), D = who("d"), OP = who("op");
 const setup = (on = true) => {
   const store = memoryOpenStore();
-  let tick = 0, serial = 0, calls = 0;
+  let tick = 0, serial = 0, calls = 0, days = 0;
   const counts = new Map<string, number>();
   const deps: OpenDeps = {
     env: on ? { [OPEN_BUSINESSES_ENV]: "1" } : {}, previewCookie: async () => false, store: () => { calls++; return store; },
     admit: async (kind, owner, limit) => { const key = `${kind}:${owner}`, next = (counts.get(key) ?? 0) + 1; counts.set(key, next); return next <= limit; },
-    now: () => new Date(Date.UTC(2026, 11, 25, 0, 0, ++tick)), newId: () => `a${"bcdefghijk"[Math.floor(++serial / 10)]}${"abcdefghjk"[serial % 10]}aaaaaaa`,
+    now: () => new Date(Date.UTC(2026, 11, 25, 0, 0, ++tick) + days * 86_400_000), operator: (identity) => identity.ownerHash === "hash-of-op", newId: () => `a${"bcdefghijk"[Math.floor(++serial / 10)]}${"abcdefghjk"[serial % 10]}aaaaaaa`,
   };
-  return { deps, store, calls: () => calls, counts };
+  return { deps, store, calls: () => calls, counts, nextDay: () => { days++; } };
 };
 const good = { op: "share", name: "저녁 반찬 배달", category: "food", stage: "open", region: "부산", line: "동네 1인 가구에 저녁 반찬을 배달해요", costBand: "under5m", learned: "세 가지로 줄이니 버리는 것이 없어졌어요.", from: null, agree: true };
 const share = async (identity: AgentIdentity, deps: OpenDeps, more: Record<string, unknown> = {}) => { const result = await writeOpen(identity, { ...good, ...more }, deps); assert.equal(result.status, 200, JSON.stringify(result.body)); return (result.body as { id: string }).id; };
@@ -64,9 +64,8 @@ const list = async (identity: AgentIdentity | null, deps: OpenDeps) => ((await l
   assert.equal((await writeOpen(A, good, daily.deps)).status, 429);
 
   /* 다 */
-  for (const text of ["010-1234-5678 로 연락 주세요", "010 1234 5678", "02.123.4567", "+82 10-1234-5678", "1588-1234567", "me@example.com", "https://a.b/c", "shop.example.co.kr 로 오세요", "카톡 아이디: abc", "오픈채팅방 링크 : 여기"]) assert.equal(openTextProblem(text), "OPEN_CONTACT", text);
-  for (const text of ["투자자 모집해요", "투자 받아요", "지분을 나눠 드려요", "월 수익 배분해 드립니다", "원금 보장", "배당금을 드려요"]) assert.equal(openTextProblem(text), "OPEN_MONEY", text);
-  for (const text of ["처음 투자금 500만 원 들었어요", "보증금 30,000,000원에 월세 1,200,000원", "2026년 12월 25일에 열었어요", "돼지분식", "하루 120그릇 · 한 그릇 9,000원", "온라인 주문이 매출의 60%예요", "라인업을 세 가지로 줄였어요", "영업 11:00~21:00, 월요일 쉬어요"]) assert.equal(openTextProblem(text), null, `막으면 안 되는 글: ${text}`);
+  assert.equal(codeOf(await writeOpen(B, { ...good, line: "０１０-１２３４-５６７８" }, deps)), "OPEN_CONTACT"); assert.equal(codeOf(await writeOpen(B, { ...good, learned: "투자 받고 싶어요" }, deps)), "OPEN_MONEY");
+  assert.equal(codeOf(await writeOpen(A, { ...good, op: "edit", id, name: "evil.ai" }, deps)), "OPEN_CONTACT", "고칠 때는 거르지 않는다");
 
   /* 시작한 곳 — 표에 있는 예시 · 열린 사업만 잇는다 */
   const sample = SHOWCASE_BUSINESSES[0];
@@ -80,18 +79,36 @@ const list = async (identity: AgentIdentity | null, deps: OpenDeps) => ((await l
   assert.equal((await writeOpen(null, { op: "suggest", id, text: "글" }, deps)).status, 401); assert.equal(codeOf(await writeOpen(B, { op: "suggest", id, text: "문의 010-1234-5678" }, deps)), "OPEN_CONTACT");
   const suggestions = async (identity: AgentIdentity | null) => { const body = (await readOpen(identity, id, deps)).body; assert.ok("business" in body); return body.suggestions; };
   assert.deepEqual((await suggestions(B)).map((item) => [item.state, item.mine]), [["new", true]]);
+  assert.equal(codeOf(await writeOpen(A, { op: "suggest", id, text: "내가 적은 제안" }, deps)), "OPEN_OWN", "내 사업에 스스로 적었다");
+  const first = (await list(null, deps))[0].id;
+  assert.equal((await writeOpen(A, { ...good, op: "edit", id, name: "새 이름" }, deps)).status, 200); assert.equal((await list(null, deps))[0].id, first, "같은 날 자꾸 고쳐 맨 위로 올라갔다");
+  s.nextDay();
   assert.equal((await writeOpen(A, { op: "mark", id, suggestion, state: "used" }, deps)).status, 200); assert.equal((await list(null, deps))[0].id, id, "반영하면 목록에서 위로"); assert.equal((await list(null, deps))[0].used, 1);
   assert.equal((await writeOpen(D, { op: "mark", id: fromPerson, suggestion, state: "hidden" }, deps)).status, 404, "다른 사업의 제안을 건드렸다");
   await writeOpen(A, { op: "mark", id, suggestion, state: "hidden" }, deps);
-  assert.deepEqual([(await suggestions(A)).length, (await suggestions(C)).length, (await suggestions(B)).length], [0, 0, 1]);
+  assert.deepEqual([(await suggestions(A)).map((item) => item.state), (await suggestions(C)).length, (await suggestions(B)).length], [["hidden"], 0, 1]);
+  await writeOpen(A, { op: "mark", id, suggestion, state: "new" }, deps); assert.equal((await suggestions(C)).length, 1, "숨긴 제안을 다시 보이게 하지 못했다");
+  const edits = setup(), mineId = await share(A, edits.deps); for (let i = 0; i < OPEN_LIMITS.editsPerDay; i++) assert.equal((await writeOpen(A, { ...good, op: "edit", id: mineId }, edits.deps)).status, 200);
+  assert.equal((await writeOpen(A, { ...good, op: "edit", id: mineId }, edits.deps)).status, 429, "고치기에 하루 한도가 없다");
 
   /* 바 */
   assert.deepEqual(await reportOpen("business", id, null, deps), { label: "새 이름", held: false });
   for (const reporter of ["r1", "r1", "r1", "r2", A.ownerHash]) assert.equal((await reportOpen("business", id, reporter, deps))?.held, false);
   assert.doesNotMatch(JSON.stringify((await s.store.get(id))!.reporters), /r1|r2/, "신고한 계정이 그대로 남았다");
   assert.equal((await reportOpen("business", id, "r3", deps))?.held, true);
-  assert.equal((await readOpen(A, id, deps)).status, 404); assert.ok(!(await list(null, deps)).some((item) => item.id === id));
+  const heldFor = async (identity: AgentIdentity | null) => { const body = (await readOpen(identity, id, deps)).body; return "business" in body ? body.business.held : null; };
+  assert.deepEqual([await heldFor(A), await heldFor(B), await heldFor(null), await heldFor(OP)], [true, null, null, true], "가려진 사업은 올린 사람과 운영자만 본다");
+  for (const identity of [null, B]) assert.ok(!(await list(identity, deps)).some((item) => item.id === id)); assert.equal((await list(A, deps))[0].held, true, "올린 사람이 가려진 것을 모른다");
+  for (const identity of [B, null]) assert.ok((await writeOpen(identity, { ...good, op: "edit", id }, deps)).status >= 400);
+  assert.equal((await writeOpen(A, { ...good, op: "edit", id }, deps)).status, 404, "가려진 글을 고쳤다");
   assert.equal((await list(null, deps)).find((item) => item.id === fromPerson)!.from, null, "내려간 사업으로 이어진다");
+  for (const identity of [A, B]) assert.equal((await writeOpen(identity, { op: "restore", id }, deps)).status, 404, "운영자가 아닌데 되돌렸다");
+  assert.equal((await writeOpen(OP, { op: "restore", id }, deps)).status, 200); assert.equal(await heldFor(null), false);
+  assert.equal((await reportOpen("business", id, "r1", deps))?.held, false); assert.equal((await reportOpen("business", id, "r4", deps))?.held, false, "이미 본 신고를 다시 셌다");
+  assert.equal((await writeOpen(OP, { op: "close", id }, deps)).status, 404, "가려지지 않은 남의 사업을 운영자가 지웠다");
+  for (const reporter of ["r1", "r2", "r3"]) await reportOpen("suggestion", suggestion, reporter, deps);
+  assert.deepEqual([(await suggestions(A)).length, (await suggestions(C)).length, (await suggestions(OP)).map((item) => item.state)], [0, 0, ["held"]]);
+  assert.equal((await writeOpen(OP, { op: "restore", id, suggestion }, deps)).status, 200); assert.equal((await suggestions(C)).length, 1);
   assert.equal(await reportOpen("business", "../etc", "r1", deps), null);
 
   /* 내리면 제안도 함께 */
@@ -108,6 +125,9 @@ const list = async (identity: AgentIdentity | null, deps: OpenDeps) => ((await l
   assert.equal(readFrom(JSON.stringify({ id: sampleFrom(sample.id), name: "바꿔치기" }))!.name, sample.name); assert.equal(readFrom('{"id":"<b>","name":"x"}'), null); assert.equal(readFrom("깨진 값"), null);
   assert.deepEqual(readHidden('["b:abc","<x>",3]'), ["b:abc"]); assert.deepEqual(readHidden("{"), []);
   assert.equal(OPEN_LIST_HREF, `/plan/explore${EXPLORE_PEOPLE_HASH}`); assert.equal(exploreViewOf(EXPLORE_PEOPLE_HASH), "showcase"); assert.equal(exploreCleanHash(`${EXPLORE_PEOPLE_HASH}#showcase`), EXPLORE_PEOPLE_HASH);
+
+  /* 운영자 판별 — 모두에게 연 기능 스위치가 아니라 운영자 계정 목록 */
+  assert.match(read("lib/open/open-server.ts"), /operator: \(identity\) => isEditorPreviewAccount\(identity\.email\)/);
 
   /* 아 */
   const sql = read("supabase/migrations/20261225120000_open_businesses.sql"), check = MIGRATION_CHECKS.find((row) => row.file === "20261225120000_open_businesses.sql");

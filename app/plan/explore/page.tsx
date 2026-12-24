@@ -12,7 +12,8 @@ import Explore from "./Explore";
 import ReferenceExplore from "./ReferenceExplore";
 import { exploreReferenceBoard } from "../../../lib/explore/reference-config";
 
-export const metadata: Metadata = { title: "찾아보기 | 오늘창업" };
+/* 로그인 전에도 여는 화면이라 검색에 올린다 — 이 아래 나머지 작업 화면은 app/plan/layout.tsx 의 noindex 그대로 */
+export const metadata: Metadata = { title: "찾아보기 | 오늘창업", robots: { index: true, follow: true } };
 export const dynamic = "force-dynamic";
 
 /*

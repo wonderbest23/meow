@@ -1,16 +1,17 @@
 import type { AgentIdentity } from "../agent/remote/service";
 import { SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_STAGES, type ShowcaseCategoryId, type ShowcaseCostBand, type ShowcaseStage } from "../explore/showcase-data";
-import { stripBidiControls } from "../text/bidi";
 import {
   OPEN_ERROR, OPEN_ID, OPEN_LIMITS, OPEN_REGIONS, openBusinessesOn, sampleOf,
   type OpenBusinessView, type OpenDetailView, type OpenRegion, type OpenSuggestionState, type OpenSuggestionView,
 } from "./open-config";
+import { openText, openTextProblem } from "./open-text";
 
 /*
  * 열린 사업의 판단 — 올리기 · 고치기 · 내리기 · 고칠 점 적기 · 반영 표시 · 신고로 내려가기. AI 를 부르지 않는다. 길: /api/open/businesses · 규칙 시험: scripts/open-businesses.test.ts
  *   보기는 로그인 전에도, 올리기 · 적기는 로그인한 계정만. 답에는 계정을 가리키는 값이 없다(mine 참 · 거짓만).
- *   글은 한 줄로 눌러 담고(숨은 방향 글자 · 제어 글자 · 줄바꿈 없음) 연락처 · 링크 · 투자 모집 글은 받지 않는다.
- *   신고한 계정은 그 사업에서만 뜻이 있는 짧은 표시(reporterMark)로 세고, 서로 다른 셋이면 운영팀이 볼 때까지 내려간다(held).
+ *   글은 한 줄로 눌러 담고 연락처 · 링크 · 투자 모집 글은 받지 않는다(lib/open/open-text.ts).
+ *   신고한 계정은 그 사업에서만 뜻이 있는 짧은 표시(reporterMark)로 세고, 서로 다른 셋이면 운영팀이 볼 때까지 가려진다(held).
+ *   가려진 사업은 올린 사람(내릴 수 있다)과 운영자(다시 보이게 · 지우기)만 본다. 다시 보이게 하면 그때까지의 신고는 본 것으로 치고 새로 센다.
  */
 export type OpenRow = {
   id: string; owner: string; name: string; category: ShowcaseCategoryId; stage: ShowcaseStage; region: OpenRegion; line: string; costBand: ShowcaseCostBand | null;
@@ -34,7 +35,9 @@ export type OpenDeps = {
   previewCookie(): Promise<boolean>;
   /** 표가 없거나 운영 DB 가 없으면 null */
   store(): OpenStore | null;
-  admit(kind: "share" | "suggest", owner: string, limit: number): Promise<boolean>;
+  admit(kind: "share" | "suggest" | "edit", owner: string, limit: number): Promise<boolean>;
+  /** 우리 운영자인가 — 가려진 글을 보고 되돌린다(없으면 아무도 아니다) */
+  operator?(identity: AgentIdentity): boolean;
   now?: () => Date;
   newId?: () => string;
 };
@@ -43,34 +46,19 @@ export type OpenResult<T> = { status: number; body: T | Fail };
 const fail = (status: number, code: string): OpenResult<never> => ({ status, body: { error: { code, message: OPEN_ERROR[code] ?? "요청을 처리하지 못했어요." } } });
 const closed = (): OpenResult<never> => fail(404, "OPEN_CLOSED");
 
-/** 한 줄 글 — 숨은 방향 글자 · 제어 글자를 지우고 빈칸을 하나로. 넘치면 null */
-export function openText(value: unknown, max: number): string | null {
-  if (typeof value !== "string") return null;
-  const text = stripBidiControls(value).replace(/[\u0000-\u001f\u007f\u200b\u2028\u2029\ufeff]+/g, " ").replace(/\s+/g, " ").trim();
-  return text.length <= max ? text : null;
-}
-const LINK = /(?:https?:\/\/|www\.|[a-z0-9-]+\.(?:com|net|org|kr|io|me|co|shop|store|app|site|link|ly|gg|xyz|info|biz)(?![a-z]))/i;
-const MAIL = /[^\s@]+@[^\s@]+/;
-const CHAT = /(?:카톡|카카오톡|오픈\s?채팅|텔레그램|라인)\s*(?:(?:아이디|id|방|링크|주소)\s*)*[:：@]/i;
-/** 전화번호처럼 이어진 숫자 — 빈칸 · 점 · 줄표를 빼고 9~13자리(금액 '30,000,000원'은 쉼표라 걸리지 않는다) */
-const phoneLike = (text: string) => [...text.matchAll(/\+?\d(?:[\s().·-]*\d){7,}/g)].some(([run]) => { const digits = run.replace(/\D/g, ""); return digits.length >= 9 && digits.length <= 13 && /^(?:0|82|1[568]\d\d)/.test(digits); });
-/** 돈을 모으거나 돈으로 돌려준다는 글 — 낱말 하나로 막지 않는다('돼지분식' · '처음 투자금 500만 원 들었어요'는 올릴 수 있다) */
-const RAISE = /투자\s*(?:자|하실|하세요|하시면|받아요|받습니다|모집|유치|해\s*주)|투자금\s*(?:을\s*)?(?:모|받)|지분\s*(?:을|를)?\s*(?:드려|드립|나눠|나누|팔|판매)|배당\s*(?:금|을|률)|수익\s*(?:배분|나눔|보장)|원금\s*보장|고수익/;
-/** 올릴 수 없는 글이면 까닭 */
-export function openTextProblem(...texts: string[]): "OPEN_CONTACT" | "OPEN_MONEY" | null {
-  for (const text of texts) {
-    if (LINK.test(text) || MAIL.test(text) || CHAT.test(text) || phoneLike(text)) return "OPEN_CONTACT";
-    if (RAISE.test(text)) return "OPEN_MONEY";
-  }
-  return null;
-}
-
 const ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 export const newOpenId = () => { const bytes = crypto.getRandomValues(new Uint8Array(10)); return Array.from(bytes, (byte) => ALPHABET[byte % ALPHABET.length]).join(""); };
 async function reporterMark(rowId: string, reporter: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`open-report|${rowId}|${reporter}`)));
   return Array.from(bytes.slice(0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+/** 운영자가 본 신고는 앞에 - 를 달아 세지 않는다(같은 계정이 다시 눌러도 늘지 않는다) */
+const SEEN = "-";
+const seenMarks = (marks: readonly string[]) => marks.map((mark) => (mark.startsWith(SEEN) ? mark : `${SEEN}${mark}`));
+const freshCount = (marks: readonly string[]) => marks.filter((mark) => !mark.startsWith(SEEN)).length;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 고치거나 반영하면 목록 위로 — 하루 한 번까지(자꾸 고쳐 맨 위를 차지하지 못하게) */
+const raised = (row: OpenRow, now: string) => (Date.parse(now) - Date.parse(row.updatedAt) >= DAY_MS ? now : row.updatedAt);
 const inTable = <T extends string>(table: ReadonlyArray<{ id: T }>, value: unknown): value is T => table.some((item) => item.id === value);
 
 async function ready(deps: OpenDeps): Promise<OpenStore | null> {
@@ -87,18 +75,18 @@ async function views(store: OpenStore, rows: readonly OpenRow[], all: readonly O
     return {
       id: row.id, name: row.name, category: row.category, stage: row.stage, region: row.region, line: row.line, costBand: row.costBand, learned: row.learned,
       from: sample ? { id: row.from!, name: sample.name } : parent && parent.state === "open" ? { id: parent.id, name: parent.name } : null,
-      started: started.get(row.id) ?? 0, used: used[row.id] ?? 0, createdAt: row.createdAt, updatedAt: row.updatedAt, mine: owner !== null && row.owner === owner,
+      started: started.get(row.id) ?? 0, used: used[row.id] ?? 0, createdAt: row.createdAt, updatedAt: row.updatedAt, mine: owner !== null && row.owner === owner, held: row.state === "held",
     };
   }));
 }
 
-/** 목록 — 새로 올리거나 고친 것이 위 */
+/** 목록 — 새로 올리거나 고친 것이 위. 신고로 가려진 내 사업은 나에게만, 맨 위에 */
 export async function listOpen(identity: AgentIdentity | null, deps: OpenDeps): Promise<OpenResult<{ businesses: OpenBusinessView[]; signedIn: boolean }>> {
   const store = await ready(deps);
   if (!store) return closed();
   const owner = identity?.ownerHash ?? null;
-  const all = await store.list(OPEN_LIMITS.list);
-  return { status: 200, body: { businesses: await views(store, all.filter((row) => row.state === "open"), all, owner), signedIn: Boolean(identity) } };
+  const all = await store.list(OPEN_LIMITS.list), held = owner ? (await store.ofOwner(owner)).filter((row) => row.state === "held") : [];
+  return { status: 200, body: { businesses: await views(store, [...held, ...all.filter((row) => row.state === "open")], all, owner), signedIn: Boolean(identity) } };
 }
 
 export async function readOpen(identity: AgentIdentity | null, id: unknown, deps: OpenDeps): Promise<OpenResult<OpenDetailView>> {
@@ -106,15 +94,14 @@ export async function readOpen(identity: AgentIdentity | null, id: unknown, deps
   if (!store) return closed();
   const row = typeof id === "string" && OPEN_ID.test(id) ? await store.get(id) : null;
   const owner = identity?.ownerHash ?? null;
-  // 신고로 내려간 사업은 올린 사람에게도 목록 · 상세를 닫는다(운영팀이 되돌린다)
-  if (!row || row.state !== "open") return fail(404, "OPEN_MISSING");
+  const operator = identity !== null && deps.operator?.(identity) === true;
+  if (!row || (row.state !== "open" && row.owner !== owner && !operator)) return fail(404, "OPEN_MISSING");
   const [business] = await views(store, [row], await store.list(OPEN_LIMITS.list), owner);
   const mine = row.owner === owner;
   const suggestions = (await store.suggestions(row.id, OPEN_LIMITS.suggestions))
-    .filter((item): item is OpenSuggestionRow & { state: OpenSuggestionState } => item.state !== "held" && (item.state !== "hidden" || item.owner === owner))
-    .map((item): OpenSuggestionView => ({ id: item.id, text: item.text, state: item.state, at: item.createdAt, mine: item.owner === owner }))
-    .filter((item) => !(mine && item.state === "hidden"));
-  return { status: 200, body: { business: business!, suggestions, signedIn: Boolean(identity) } };
+    .filter((item) => (item.state === "held" ? operator : item.state !== "hidden" || mine || item.owner === owner))
+    .map((item): OpenSuggestionView => ({ id: item.id, text: item.text, state: item.state, at: item.createdAt, mine: item.owner === owner }));
+  return { status: 200, body: { business: business!, suggestions, signedIn: Boolean(identity), operator } };
 }
 
 type Clean = Pick<OpenRow, "name" | "category" | "stage" | "region" | "line" | "costBand" | "learned">;
@@ -140,7 +127,7 @@ export async function writeOpen(identity: AgentIdentity | null, body: unknown, d
     const next = clean(input);
     if (typeof next === "string") return fail(400, next);
     if (input.agree !== true) return fail(400, "OPEN_AGREE");
-    if ((await store.ofOwner(owner)).length >= OPEN_LIMITS.perAccount) return fail(409, "OPEN_MANY");
+    if ((await store.ofOwner(owner)).filter((row) => row.state === "open").length >= OPEN_LIMITS.perAccount) return fail(409, "OPEN_MANY");
     // 시작한 곳 — 표에 있는 예시이거나 지금 열려 있는 사업일 때만 적는다
     const from = typeof input.from === "string" ? input.from : null;
     const parent = from && OPEN_ID.test(from) ? await store.get(from) : null;
@@ -151,9 +138,24 @@ export async function writeOpen(identity: AgentIdentity | null, body: unknown, d
   }
 
   const row = typeof input.id === "string" && OPEN_ID.test(input.id) ? await store.get(input.id) : null;
-  if (!row || row.state !== "open") return fail(404, "OPEN_MISSING");
+  const operator = deps.operator?.(identity) === true;
+  if (!row || (row.state !== "open" && row.owner !== owner && !operator)) return fail(404, "OPEN_MISSING");
+
+  // 운영자 — 가려진 사업 · 고칠 점을 다시 보이게, 아니면 지운다
+  if (input.op === "restore") {
+    if (!operator) return fail(404, "OPEN_MISSING");
+    if (input.suggestion === undefined) { await store.put({ ...row, state: "open", reporters: seenMarks(row.reporters) }); return { status: 200, body: { id: row.id } }; }
+    const item = typeof input.suggestion === "string" && OPEN_ID.test(input.suggestion) ? await store.suggestion(input.suggestion) : null;
+    if (!item || item.businessId !== row.id || item.state !== "held") return fail(404, "OPEN_MISSING");
+    await store.putSuggestion({ ...item, state: "new", reporters: seenMarks(item.reporters) });
+    return { status: 200, body: { id: item.id } };
+  }
+  if (input.op === "close" && (row.owner === owner || (operator && row.state === "held"))) { await store.remove(row.id); return { status: 200, body: { id: row.id } }; }
+  if (row.state !== "open") return fail(404, "OPEN_MISSING");
 
   if (input.op === "suggest") {
+    // 내 사업에 스스로 적고 반영해 '반영한 제안' 수를 올리지 못하게
+    if (row.owner === owner) return fail(403, "OPEN_OWN");
     const text = openText(input.text, OPEN_LIMITS.suggestion);
     if (!text) return fail(400, "OPEN_TEXT");
     const problem = openTextProblem(text);
@@ -169,17 +171,17 @@ export async function writeOpen(identity: AgentIdentity | null, body: unknown, d
   if (input.op === "edit") {
     const next = clean(input);
     if (typeof next === "string") return fail(400, next);
-    await store.put({ ...row, ...next, updatedAt: now });
+    if (!(await deps.admit("edit", owner, OPEN_LIMITS.editsPerDay))) return fail(429, "OPEN_DAILY");
+    await store.put({ ...row, ...next, updatedAt: raised(row, now) });
     return { status: 200, body: { id: row.id } };
   }
-  if (input.op === "close") { await store.remove(row.id); return { status: 200, body: { id: row.id } }; }
   if (input.op === "mark") {
     const item = typeof input.suggestion === "string" && OPEN_ID.test(input.suggestion) ? await store.suggestion(input.suggestion) : null;
     if (!item || item.businessId !== row.id || item.state === "held") return fail(404, "OPEN_MISSING");
     if (input.state !== "new" && input.state !== "used" && input.state !== "hidden") return fail(400, "OPEN_TEXT");
     await store.putSuggestion({ ...item, state: input.state });
     // 제안을 반영하면 사업도 '고친 것' — 목록에서 위로
-    if (input.state === "used") await store.put({ ...row, updatedAt: now });
+    if (input.state === "used") await store.put({ ...row, updatedAt: raised(row, now) });
     return { status: 200, body: { id: item.id } };
   }
   return fail(400, "OPEN_TEXT");
@@ -197,8 +199,8 @@ export async function reportOpen(kind: "business" | "suggestion", ref: unknown, 
   const label = "name" in row ? row.name : row.text;
   if (!reporter || row.owner === reporter) return { label, held: false };
   const mark = await reporterMark(row.id, reporter);
-  if (row.reporters.includes(mark)) return { label, held: false };
-  const reporters = [...row.reporters, mark], held = reporters.length >= OPEN_LIMITS.holdAfterReports;
+  if (row.reporters.includes(mark) || row.reporters.includes(`${SEEN}${mark}`)) return { label, held: false };
+  const reporters = [...row.reporters, mark], held = freshCount(reporters) >= OPEN_LIMITS.holdAfterReports;
   if ("name" in row) await store.put({ ...row, reporters, state: held ? "held" : row.state });
   else await store.putSuggestion({ ...row, reporters, state: held ? "held" : row.state });
   return { label, held };

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { getServerSupabase } from "../persistence";
+import { isEditorPreviewAccount } from "../landing/editor-preview";
 import { checkRateLimit } from "../rate-limit";
 import { syntheticPreviewEnabled } from "../synthetic-preview";
 import { OPEN_PREVIEW_COOKIE, openBusinessesOn } from "./open-config";
@@ -29,5 +30,7 @@ export const openPageOn = async () => openBusinessesOn({ previewCookie: await pr
 export const openDeps: OpenDeps = {
   previewCookie,
   store: openStore,
+  // 모두에게 연 기능 스위치(OPEN_ALL_TO_SIGNED_IN)와 상관없이 진짜 운영자 계정만
+  operator: (identity) => isEditorPreviewAccount(identity.email),
   admit: async (kind, owner, limit) => (await checkRateLimit(`open-business-${kind}`, owner, { limit, windowMs: DAY_MS })).ok,
 };

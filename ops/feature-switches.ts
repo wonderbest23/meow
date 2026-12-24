@@ -113,6 +113,7 @@ export const NOT_SWITCHES = ["AGENT_NOT_OPEN", "TALK_NOT_OPEN", "NOT_ENABLED"] a
 export type KeepWhy = "관리" | "결제" | "보안" | "한도" | "입장" | "미리보기";
 export const OPERATOR_ONLY: Record<string, KeepWhy> = {
   "lib/landing/editor-preview.ts": "관리",
+  "lib/open/open-server.ts": "관리",
   "lib/talk/service.ts": "한도",
   "app/api/talk/route.ts": "한도",
   "lib/play/api.ts": "한도",
