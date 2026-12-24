@@ -75,7 +75,7 @@
     "menu": ".menu",
     "notices": {
       "_": "안내 띠 수(app/plan/homepage/HomepageScreen.tsx) — 전체 · 그 가운데 주의 띠",
-      "all": 6,
+      "all": 7,
       "warn": 2
     }
   },

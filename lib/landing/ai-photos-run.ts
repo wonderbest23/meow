@@ -4,7 +4,7 @@ import { withDailySlot } from "../daily-usage";
 import { imageUsageModel } from "../llm/cost";
 import { recordLlmUsage } from "../llm/usage";
 import { homepageCopyOf } from "./ai-fill";
-import { applyAiPhotos, openPhotoJobs, photoIndustryEn, photoPrompt, planPhotoJobs, planPhotoMood, type PhotoJob, type PhotoResult } from "./ai-photos";
+import { applyAiPhotos, photoIndustryEn, photoJobsToMake, photoPrompt, planPhotoMood, type PhotoJob, type PhotoResult } from "./ai-photos";
 import type { LandingDraft, LandingSiteRecord } from "./domain";
 import { PHOTO_CONSENT_MESSAGE, PHOTO_CONSENT_REQUIRED_CODE } from "../consent/photo-consent";
 
@@ -86,8 +86,8 @@ export async function runAiPhotos(input: AiPhotosInput, deps: AiPhotosDeps): Pro
   const draft = site.draft;
   const photos = homepageCopyOf(draft.pageData)?.photos;
   if (!photos) return fail(400, "AI_PHOTOS_PLAN_REQUIRED", AI_PHOTOS_MESSAGES.planRequired);
-  /* 저절로 잇는 요청은 처음 한 번만 — 글을 다시 채울 때마다 사진 값이 또 나가지 않게. 다시 만들기는 사장님이 누른다(redo) */
-  const jobs = input.mode === "auto" && draft.pageData?.aiPhotos ? [] : openPhotoJobs(draft, planPhotoJobs(draft, plan, photos));
+  /* 저절로 잇는 요청은 처음 한 번만 — 글을 다시 채울 때마다 사진 값이 또 나가지 않게. 다시 만들기는 사장님이 누른다(redo) — AI 사진이 한 장도 없는 초안에서도 만든다 */
+  const jobs = input.mode === "auto" && draft.pageData?.aiPhotos ? [] : photoJobsToMake(draft, plan);
   if (!jobs.length) return { status: 200, body: { site, made: 0 } };
 
   /* 하루 자리 — 계정 먼저, 그다음 전체 합계. 전체에서 막히면 계정 자리는 돌려준다(쓰지 않았다) */

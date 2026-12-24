@@ -14,7 +14,7 @@ import { BrainwavePage, loadBrainwavePage, menuItemsOf, orderedSections, section
 import { brainwaveSections } from "../lib/landing/brainwave/button-action";
 import { resizeImage, uploadEditorImage, discardEditorImage, type EditorImageUpload } from "./landing-media-field";
 import { useLandingEditorSave } from "./use-landing-editor-save";
-import { useDialogFocus } from "./use-dialog-focus";
+import { useDialogFocus, useWindowShown } from "./use-dialog-focus";
 import { landingDraftFingerprint } from "../lib/landing/save-contract";
 import { editorOverridesOf, editorPageData, mergeEditorAsyncPatch, pickEditorPhoto, placeEditorPhoto, reviveEditorHidden, switchEditorDesign, type EditorAsyncPatch, type EditorOverrides } from "../lib/landing/editor-async";
 import { readEditorRecovery, type EditorRecovery } from "../lib/landing/editor-recovery";
@@ -516,8 +516,10 @@ export function BrainwaveEditor({
     return current;
   };
   finishTextRef.current = finishText;
-  /* Esc — 글 판·단추 판·떠 있는 줄을 닫는다(예전엔 Esc 로 닫히지 않았다) */
+  /* Esc — 글 판·단추 판·떠 있는 줄을 닫는다(예전엔 Esc 로 닫히지 않았다). 이 창을 띄운 칸이 숨은 동안에는 듣지 않는다(보이지 않는 창은 키를 듣지 않는다 — scripts/rule-top-layer-keys.test.ts) */
+  const shown = useWindowShown();
   useEffect(() => {
+    if (!shown) return;
     if (!sel && !editing && !btn) return;
     const onKey = (event: KeyboardEvent) => { if (event.key !== "Escape") return; finishTextRef.current?.(); setBtn(null); deselect(); };
     window.addEventListener("keydown", onKey);

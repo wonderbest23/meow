@@ -413,6 +413,12 @@ suites.push("homepage-ai-looks"); // 홈페이지 AI 시안 — 매번 다른 �
 suites.push("homepage-mockup-trim"); // 시안 그림 [크게 보기]는 그림 AI 가 남긴 양옆 여백을 잘라 홈페이지가 화면 폭을 채움 · 확실하지 않으면 자르지 않음(lib/landing/mockup-trim.ts) — 2026-12-18 사장님 "시안 크게 보기 작게 나오는 것도 고쳐"
 suites.push("homepage-ai-operator-limit"); // 운영자 계정은 홈페이지 AI(글 채우기 · 시안 · 사진) 계정 하루 한도에 안 막힘 · 손님은 가격표 값 그대로 · 전체 합계 안전판은 운영자도 막음 · 세 길 모두 한 곳 판정(lib/landing/homepage-ai-limits.ts) — 2026-12-18 사장님 "운영진 계정인데..?"
 suites.push("rule-homepage-refill-offer"); // 채운 적 없는 홈페이지는 다시 열어도 채울 길이 있다(고르기 전엔 저절로 · 고른 뒤엔 [다시 채우기]) · 하루 한도는 한도라고 말한다(2026-12-24 예시 사업 홈페이지)
+// AI 사진이 한 장도 없는 홈페이지는 다시 열어도 사진을 만들 길이 있다(판정 한 곳 · 만들 일은 서버와 같은 함수 · 한도는 한도라고 말한다)
+suites.push("rule-homepage-photo-offer");
+// 화면을 덮는 창은 body 에 붙여 갇히지 않고, 단계마다 닫는 길이 있다(실제 화면 쪽: scripts/ui-rules.d/homepage-covers.mjs)
+suites.push("rule-screen-cover");
+// Esc · 뒤로는 맨 위 층 하나만 닫는다 · 보이지 않는 창은 키 · 뒤로를 듣지 않는다 — happy-dom 에 실제로 그려 Esc 를 누르고 뒤로를 부른다(2026-12-24 독립 대조: 크게 보기의 Esc 가 바깥 창까지 닫음 · 숨은 창이 뒤로를 삼킴)
+suites.push("rule-top-layer-keys");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

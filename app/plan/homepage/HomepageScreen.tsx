@@ -16,7 +16,7 @@ import { LandingBlocksRenderer } from "../../../components/landing-blocks";
 import { createLandingPageData } from "../../../lib/landing/page-data";
 import { sampleHomepageDraft } from "../../../lib/landing/sample-homepage";
 import { aiFillLanded, aiFillLimited, aiFillMark, aiPhotosLanded, aiPhotosMark, neverAiFilled, offersAiPhotos, REFILL_NOTICE_TEXT, refillNotice, retriesAutoAiFill, wantsAiPhotos } from "../../../lib/landing/ai-fill-auto";
-import { showAiPhotoRedo, usedAiPhotoCount } from "../../../lib/landing/ai-photo-notice";
+import { AI_PHOTOS_BUSY_CODE, AI_PHOTOS_LIMIT_CODE, aiPhotoOffer, showAiPhotoRedo, usedAiPhotoCount } from "../../../lib/landing/ai-photo-notice";
 import { useT } from "../../../lib/i18n/client";
 import { landingSlugAfterRename, landingSlugIssue, type LandingDraft, type LandingSiteRecord } from "../../../lib/landing/domain";
 import { hydrateFromServer, activePlan, lastHydrationFailed, loadState, isSamplePlan, planOwnerEpoch, renameBusiness, sampleDocs, setActivePlan, subscribePlanOwnerChange } from "../../../lib/plan-builder/plan-store";
@@ -37,7 +37,6 @@ import frame from "../chat/page.module.css";
 import { ArrowUpToLine, Check, ExternalLink, Globe, Link2, MessageSquare, Monitor, Pencil, Rocket, RotateCw, Save, Smartphone } from "lucide-react";
 import { askConfirm } from "../../../components/confirm-dialog";
 import { withRo } from "../../../lib/josa";
-import { useDialogFocus } from "../../../components/use-dialog-focus";
 import { useStudioCommand, useStudioDirty, useStudioHeaderActions, useStudioHeaderCenter, useStudioNav, useStudioPane, type StudioEditHandler } from "../studio/StudioContext";
 import { nativePlatform } from "../../../lib/native-app";
 import { loadBrainwavePage } from "../../../components/brainwave-page";
@@ -49,6 +48,8 @@ import PublishedMenu from "./PublishedMenu";
 /* 홈페이지 도구(.hk-*)의 다크 테마 덮개 — 다크일 때만 켜진다 */
 import "./homepage-kit-dark.css";
 import { AppButton } from "../../../components/app-button";
+import { ScreenCover } from "../../../components/screen-cover";
+import { HomepageFullscreen } from "./HomepageFullscreen";
 import { PhotoConsentSheet } from "../../../components/homepage-photo-consent/PhotoConsentSheet";
 import { PHOTO_CONSENT_REQUIRED_CODE } from "../../../lib/consent/photo-consent";
 import { chooseHomepageDraft, draftsStepBeforePick, homepageDraftOptionsFrom, homepageLookOptions, needsHomepagePick, photoStepAfterPick, type HomepageDraftOption } from "../../../lib/landing/pick-three";
@@ -104,6 +105,8 @@ export function HomepageScreen() {
   const router = useRouter();
   /* 작업실 안이면 머리줄 없이 칸 본문만 — 이동은 작업실 탭 바꾸기로, 저장 안 한 수정은 작업실에 알린다 */
   const pane = useStudioPane();
+  /* 이 칸이 지금 보이는가 — 덮는 창(ScreenCover)은 body 에 붙으므로, 작업실에서 다른 페이지를 보는 동안에는 같이 숨긴다(숨은 창은 Esc · 뒤로도 듣지 않는다 — ScreenCover 가 그 값을 안의 창에 내려 준다). 작업실 밖(혼자 열린 화면)에서는 늘 보인다 */
+  const paneShown = !pane || pane.active;
   const nav = useStudioNav();
   const embedded = !!pane;
   /* 처음 불러올 때 고를 사업 — 작업실 칸은 작업실이 정해 준 사업(주소를 읽지 않아도 된다) */
@@ -125,8 +128,6 @@ export function HomepageScreen() {
   const [screenPlanId, setScreenPlanId] = useState<string | null>(null);
   /** 앱 껍데기를 걷어내고 홈페이지만 화면 가득 — 실제로 어떻게 보이는지 확인용 */
   const [fullscreen, setFullscreen] = useState(false);
-  /* 전체 화면 미리보기 — 열면 닫기 단추로 초점을 옮기고, Tab 은 안에서만 돌고, Esc 로 닫으면 연 단추로 돌아간다 */
-  const fullscreenRef = useDialogFocus<HTMLDivElement>(fullscreen, { onEscape: () => setFullscreen(false) });
   /** 섹션 배치 편집기 — 결제한 사람만 연다 */
   const [builderOpen, setBuilderOpen] = useState(false);
   const [action, setAction] = useState<Action>("idle");
@@ -164,6 +165,19 @@ export function HomepageScreen() {
   /* 오늘 남은 횟수 — 서버가 알려 주기 전에는 모른다(null) */
   const [aiPhotosRemaining, setAiPhotosRemaining] = useState<number | null>(null);
   const [aiPhotosRunning, setAiPhotosRunning] = useState(false);
+  /*
+   * AI 사진이 한 장도 없는 홈페이지에 [사진 만들기] 줄을 남길지 정하는 값 — 서버가 여는 답 · 글 채우기 답에 실어 준다(따로 묻지 않는다).
+   *   aiPhotosConsent  구글 전송 동의 상태(agreed · declined · none, 모르면 null) · aiPhotoJobs  지금 만들 수 있는 사진 수(만드는 길과 같은 함수로 센 수)
+   * 줄을 그릴지는 한 곳 판정(lib/landing/ai-photo-notice.ts aiPhotoOffer)만 본다. 규칙 시험: scripts/rule-homepage-photo-offer.test.ts
+   */
+  const [aiPhotosConsent, setAiPhotosConsent] = useState<string | null>(null);
+  const [aiPhotoJobs, setAiPhotoJobs] = useState(0);
+  const [photoMakeDismissed, setPhotoMakeDismissed] = useState(false);
+  const notePhotoStatus = useCallback((data: { photosAvailable?: boolean; photosConsent?: string; photoJobs?: number }) => {
+    setAiPhotosAvailable(data.photosAvailable === true);
+    setAiPhotosConsent(typeof data.photosConsent === "string" ? data.photosConsent : null);
+    setAiPhotoJobs(typeof data.photoJobs === "number" ? data.photoJobs : 0);
+  }, []);
   /* 공개 확인을 이미 받은 생성 사진 묶음(기록 시각 + 장수) — 같은 사진으로 공개할 때마다 되묻지 않는다 */
   const aiPhotosAcked = useRef("");
   /*
@@ -193,7 +207,7 @@ export function HomepageScreen() {
    * 사진 만들기 한 번 — 부르는 쪽(runAiFill · redoAiPhotos)이 잡아 둔 잠금(requestRef) 안에서 돈다. 만들어 넣었으면 true.
    * 실패는 조용히 넘어간다(고정 사진이 그대로 남는다). 답이 끊기면 서버가 저장을 마쳤는지 aiPhotos.at 으로 잠깐 확인한다(aiFillLanded 와 같은 방식).
    */
-  const makeAiPhotos = useCallback(async (targetProjectId: string, expectedUpdatedAt: string, mode: "auto" | "redo", controller: AbortController, current: () => boolean): Promise<boolean | "consent"> => {
+  const makeAiPhotos = useCallback(async (targetProjectId: string, expectedUpdatedAt: string, mode: "auto" | "redo", controller: AbortController, current: () => boolean): Promise<boolean | "consent" | "limit" | "busy"> => {
     const before = aiPhotosMark(siteRef.current);
     const landed = (made: LandingSiteRecord) => { siteRef.current = made; setSite(made); setDraft(made.draft); setAction("saved"); };
     setAiPhotosAvailable(true);
@@ -213,7 +227,10 @@ export function HomepageScreen() {
         if (res.status === 404) setAiPhotosAvailable(false);
         /* 구글 전송 동의가 없다(철회한 뒤 다시 만들기 등) — 오류 글 대신 같은 동의 시트를 띄운다. 서버는 아무것도 보내지 않았다. 저절로 이은 요청(auto)이면 묻지도 않는다 */
         if (data.error?.code === PHOTO_CONSENT_REQUIRED_CODE) { if (mode === "redo") setPhotoSheet({ saving: false, failed: "" }); return "consent"; }
-        if (data.error?.code === "AI_PHOTOS_LIMIT") setAiPhotosRemaining(0);
+        /* 계정 하루 한도 — 남은 횟수 0 으로 적고(단추 · [사진 만들기] 줄이 내려간다) 부른 쪽이 한도라고 말한다 */
+        if (data.error?.code === AI_PHOTOS_LIMIT_CODE) { setAiPhotosRemaining(0); return "limit"; }
+        /* 모든 손님 하루 합계 한도 — 이것도 오늘은 더 못 만든다(한도 판정: lib/landing/ai-photo-notice.ts aiPhotosRefusal) */
+        if (data.error?.code === AI_PHOTOS_BUSY_CODE) { setAiPhotosRemaining(0); return "busy"; }
         // 서버가 이유를 알려 준 실패(한도 · 충돌)는 거기서 끝. 이유가 없으면 중간 연결이 끊긴 것
         if (data.error) return false;
       } catch {
@@ -293,10 +310,12 @@ export function HomepageScreen() {
     };
     try {
       const res = await fetch(`/api/projects/${targetProjectId}/landing/ai-fill`, { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt }) });
-      const data = (await res.json().catch(() => ({}))) as { site?: LandingSiteRecord; photosAvailable?: boolean; photosConsent?: string; error?: { code?: string; message?: string } };
+      const data = (await res.json().catch(() => ({}))) as { site?: LandingSiteRecord; photosAvailable?: boolean; photosConsent?: string; photoJobs?: number; error?: { code?: string; message?: string } };
       if (!current()) return;
       if (res.ok && data.site) {
         done(data.site);
+        /* 사진 상태(쓸 수 있는가 · 동의 · 만들 자리 수) — 이어 만든 사진이 한 장도 안 들어가도 [사진 만들기] 줄이 남는다 */
+        notePhotoStatus(data);
         /* 시안을 고르는 중이면 사진 단계를 미뤄 둔다 — 고른 뒤에 정한다(afterPick). 고르기 전에는 사진을 만들지 않는다 */
         if (pickingRef.current) photoReply.current = { photosAvailable: data.photosAvailable, photosConsent: data.photosConsent };
         /* 글을 채운 뒤 사진 만들기를 한 번 잇는다 — 서버가 쓸 수 있다고 했을 때만(스위치 꺼짐이면 보내지 않는다). 같은 잠금 안에서 돌고, 실패해도 글은 그대로다 */
@@ -326,7 +345,7 @@ export function HomepageScreen() {
       if (requestRef.current === controller) requestRef.current = null;
       if (current()) setAiFilling(false);
     }
-  }, [makeAiPhotos]);
+  }, [makeAiPhotos, notePhotoStatus]);
   /* 사진 다시 만들기(사장님이 누름) — 글 채우기와 같은 잠금을 쓴다. 끝나면 한 줄로 알린다. first: 동의한 뒤 처음 만드는 것(알림 글만 다르다) */
   const redoAiPhotos = useCallback(async (targetProjectId: string, expectedUpdatedAt: string, first = false) => {
     if (requestRef.current) return;
@@ -340,6 +359,9 @@ export function HomepageScreen() {
       if (!current()) return;
       /* 서버가 동의를 달라고 해 시트를 띄웠다 — 실패 글을 띄우지 않는다 */
       if (made === "consent") { setMessage(""); return; }
+      /* 하루 한도 — '만들지 못했어요'로 뭉뚱그리지 않고 한도라고 말한다(내일 다시) */
+      if (made === "limit") { setMessage(tr("homepage.aiPhotos.limit"), true); return; }
+      if (made === "busy") { setMessage(tr("homepage.aiPhotos.busy"), true); return; }
       if (first) setMessage(tr(made ? "homepage.photoConsent.made" : "homepage.photoConsent.failed"), !made);
       else setMessage(tr(made ? "homepage.aiPhotos.redoDone" : "homepage.aiPhotos.redoFailed"), !made);
     } finally {
@@ -383,6 +405,7 @@ export function HomepageScreen() {
       setPhase("blocked");
       /* 구글 전송 동의는 계정마다 따로다 — 앞 계정에 띄운 띠 · 시트를 내린다 */
       setPhotoOffer(false); setPhotoSheet(null);
+      setAiPhotosAvailable(false); setAiPhotosConsent(null); setAiPhotoJobs(0);
       /* 로그인이 풀린 것이면(세션 만료·다른 탭에서 로그아웃) 그렇게 알린다 — 편집기에서 고친 내용은 이 탭에 보관돼 다시 로그인하면 복구할 수 있다 */
       void loadAuthSession().then(session => {
         if (!mounted.current || session.authenticated) return;
@@ -477,8 +500,14 @@ export function HomepageScreen() {
       if (!alive || epoch !== planOwnerEpoch()) return;
 
       if (res.ok) {
-        const data = (await res.json()) as { site: LandingSiteRecord; projectId: string; editable?: boolean; created?: boolean; aiDrafts?: boolean };
+        const data = (await res.json()) as { site: LandingSiteRecord; projectId: string; editable?: boolean; created?: boolean; aiDrafts?: boolean; photosAvailable?: boolean; photosConsent?: string; photoJobs?: number };
         if (!alive || epoch !== planOwnerEpoch()) return;
+        /*
+         * 사진 상태를 여는 답에서 받는다 — AI 사진이 한 장도 없는 홈페이지(처음 만들 때 한도 · 실패)도 다시 열면 만들 길이 남는다.
+         * 동의 전 계정이면 지금의 동의 권유 띠를 켠다(예전엔 글 채우기 답이 온 그 화면에서만 켜져, 다시 열면 띠도 없었다).
+         */
+        notePhotoStatus(data);
+        if (data.editable && aiPhotoOffer({ available: data.photosAvailable === true, consent: data.photosConsent, remaining: null, used: usedAiPhotoCount(data.site.draft), jobs: data.photoJobs ?? 0 }) === "consent") setPhotoOffer(true);
         setSite(data.site);
         setProjectId(data.projectId);
         setDraft(data.site.draft);
@@ -911,16 +940,17 @@ export function HomepageScreen() {
     /* 시안을 그리기 전에 연 시트 — 답을 적고 그리기로 돌아간다(사진은 고른 뒤 afterPick 이 이 답으로 정한다 · 다시 묻지 않는다) */
     if (photoSheet.when === "drafts") {
       if (agreed && !response?.ok) { setPhotoSheet({ saving: false, failed: tr("homepage.photoConsent.saveFailed"), when: "drafts" }); return; }
-      if (response?.ok) photoReply.current = { ...photoReply.current, photosConsent: agreed ? "agreed" : "declined" };
+      if (response?.ok) { photoReply.current = { ...photoReply.current, photosConsent: agreed ? "agreed" : "declined" }; setAiPhotosConsent(agreed ? "agreed" : "declined"); }
       setPhotoOffer(false);
       setPhotoSheet(null);
       settleDraftsConsent(agreed);
       return;
     }
     /* 괜찮아요 — 띠를 내리고 지금 사진 그대로 둔다. 다시 저절로 묻지 않는다(내 계정 › 동의에서 언제든 켤 수 있다) */
-    if (!agreed) { setPhotoOffer(false); setPhotoSheet(null); finishPhotos(); return; }
+    if (!agreed) { setPhotoOffer(false); setAiPhotosConsent("declined"); setPhotoSheet(null); finishPhotos(); return; }
     if (!response?.ok) { setPhotoSheet({ saving: false, failed: tr("homepage.photoConsent.saveFailed") }); return; }
     setPhotoOffer(false);
+    setAiPhotosConsent("agreed");
     setPhotoSheet(null);
     if (!projectId || !draft || !site) { finishPhotos(); return; }
     /* 저장 안 한 수정이 있으면 먼저 저장하고 만든다(서버는 저장된 초안으로 만든다) */
@@ -1288,10 +1318,15 @@ export function HomepageScreen() {
     /* 작업실 PC 새 배치(studioPro)면 바깥 스크롤 틀 대신 흰 카드 — 맨 위 공개 주소 줄(strip) + 그 아래만 굴러가는 본문 */
     <Root className={`${frame.page} ${styles.page}`} data-embedded={embedded ? "" : undefined} data-studio-pro={studioPro ? "" : undefined} onClickCapture={paneLinkCapture(nav, screenPlanId)}><BusinessAppChrome title="홈페이지" backHref={back} actions={studioHeader ? undefined : headerActions}>
       {/* 시안 셋 고르기 → (사진) → 완성 — 막 만든 내 홈페이지에서만. 고치기를 누르면 아래 예전 화면 그대로 */}
+    {/* 덮는 창은 칸(스크롤 상자) 안이 아니라 body 에 붙인다(components/screen-cover.tsx) — 아이폰에서 칸 크기로 잘려 작업실 맨 위 줄이 창 위에 보였다 */}
     {pickOpen && draft && pickStage && (
+      <ScreenCover shown={paneShown} className={styles.cover}>
       <HomepagePickThree stage={pickStage} draft={draft} options={pickOptions} fillFailed={aiFillFailed} fillLimited={aiFillLimit} saving={pickSaving} drawing={aiPhotosRunning} drafting={pickDrafting} error={pickError}
         onChoose={(option) => void choosePick(option)} onBack={() => go(back)}
+        /* 닫기 — 공개도 고치기도 하지 않고 창만 닫는다(홈페이지 화면으로. 사진을 그리는 중이면 그리기는 이어진다) */
+        onClose={() => setPickStage(null)}
         onPublish={() => { setPickStage(null); void publish(); }} onEdit={() => setPickStage(null)} />
+      </ScreenCover>
     )}
     {/* 고르는 화면이 덮고 있는 동안 아래 편집 화면은 닿지 않게(Tab · 낭독기 · 누르기) */}
     <div className={studioPro ? styles.proCard : styles.frameScroll} inert={pickOpen}>{strip}{floatingTools}<div className={studioPro ? styles.proScroll : styles.frameInner} id={studioPro ? PRO_SCROLL_ID : undefined}>
@@ -1302,14 +1337,11 @@ export function HomepageScreen() {
       {/* 휴대폰의 '대화로 고치기'는 미리보기 위 '홈페이지 고치기' 옆 작은 글 단추로 옮겼다(모바일 점검 r37: 고치는 길이 셋이었다) — chatEdit 참고 */}
       {/* 전체 화면 — 방문자가 보는 그대로 */}
       {fullscreen && draft && (
-        <div ref={fullscreenRef} className={styles.fullscreen} role="dialog" aria-modal="true" aria-label="홈페이지 전체 화면">
-          <button type="button" className={styles.fullscreenClose} onClick={() => setFullscreen(false)}>
-            닫기 ✕
-          </button>
-          <div className={styles.fullscreenBody}>
-            <LandingBlocksRenderer data={draft.pageData ?? createLandingPageData(draft, draft.templateId)} />
-          </div>
-        </div>
+        <ScreenCover shown={paneShown} className={styles.cover}>
+        <HomepageFullscreen onClose={() => setFullscreen(false)}>
+          <LandingBlocksRenderer data={draft.pageData ?? createLandingPageData(draft, draft.templateId)} />
+        </HomepageFullscreen>
+        </ScreenCover>
       )}
       {phase === "loading" && (
         <PlanLoading fill note="홈페이지를 불러오고 있어요" />
@@ -1387,6 +1419,7 @@ export function HomepageScreen() {
 
       {/* 섹션 배치 편집기 — 화면을 덮고 열린다. 저장하면 초안의 pageData가 바뀐다 */}
       {builderOpen && draft && editable && (
+        <ScreenCover shown={paneShown} className={styles.cover}>
         <LandingVisualBuilder
           key={builderKey}
           data={draft.pageData ?? createLandingPageData(draft, draft.templateId)}
@@ -1419,6 +1452,7 @@ export function HomepageScreen() {
             if (!pageData.brainwave) setBuilderOpen(false);
           }}
         />
+        </ScreenCover>
       )}
 
       {/*
@@ -1498,6 +1532,26 @@ export function HomepageScreen() {
             const latest = siteRef.current;
             if (latest) void redoAiPhotos(projectId, latest.updatedAt);
           })()}>{tr("homepage.aiPhotos.redo")}</AppButton>}
+        </p>
+      )}
+
+      {/*
+        * AI 사진이 한 장도 없는 홈페이지(처음 만들 때 하루 한도 · 실패) — 만들 수 있는 동안 한 줄과 [사진 만들기]를 남긴다(다시 열어도).
+        * 그릴지는 한 곳 판정(aiPhotoOffer)만: 엔진 있음 · 동의함 · 남은 횟수 있음 · AI 사진 0장 · 만들 자리 있음. 동의 전이면 아래 동의 권유 띠가 맡는다.
+        */}
+      {phase === "ready" && draft && editable && !aiFilling && !aiPhotosRunning && !pickOpen && projectId && site && !sample
+        && aiPhotoOffer({ available: aiPhotosAvailable, consent: aiPhotosConsent, remaining: aiPhotosRemaining, used: aiPhotoCount, jobs: aiPhotoJobs, dismissed: photoMakeDismissed }) === "make" && (
+        <p className={styles.aiFillNotice} role="status" data-ai-photos-make>
+          <span>{tr("homepage.aiPhotos.offer")}</span>
+          <AppButton variant="secondary" size="small" type="button" disabled={busy} onClick={() => void (async () => {
+            /* 저장 안 한 수정이 있으면 먼저 저장하고 만든다(서버는 저장된 초안으로 만든다) */
+            if (landingDraftFingerprint(draft) !== landingDraftFingerprint(site.draft)) {
+              try { await saveDraft(draft); } catch { return; }
+            }
+            const latest = siteRef.current;
+            if (latest) void redoAiPhotos(projectId, latest.updatedAt, true);
+          })()}>{tr("homepage.aiPhotos.make")}</AppButton>
+          <AppButton variant="text" size="small" type="button" onClick={() => setPhotoMakeDismissed(true)}>{tr("homepage.pick.close")}</AppButton>
         </p>
       )}
 

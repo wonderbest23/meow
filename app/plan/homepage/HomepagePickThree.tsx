@@ -74,7 +74,7 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 /** 완성 화면 미리보기를 크게 볼 때 open 값(카드 번호와 겹치지 않게) */
 const DONE_FULL = -1;
 
-export function HomepagePickThree({ stage, draft, options, fillFailed, fillLimited = false, saving, drawing = false, drafting = false, error, onChoose, onBack, onPublish, onEdit }: {
+export function HomepagePickThree({ stage, draft, options, fillFailed, fillLimited = false, saving, drawing = false, drafting = false, error, onChoose, onBack, onClose, onPublish, onEdit }: {
   stage: HomepagePickStage;
   /** loading: AI 시안 셋을 그리는 중인가(글 채우기 뒤) */
   drafting?: boolean;
@@ -90,6 +90,8 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, fillLimit
   error: string;
   onChoose: (option: HomepageDraftOption) => void;
   onBack: () => void;
+  /** 닫기 — 공개도 고치기도 하지 않고 창만 닫는다(사진 그리는 중 · 완성). 떠 있는 창에는 늘 보이는 닫는 길이 있다(scripts/rule-screen-cover.test.ts) */
+  onClose: () => void;
   onPublish: () => void;
   onEdit: () => void;
 }) {
@@ -133,7 +135,8 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, fillLimit
    * 단계가 바뀌면 새 제목으로 초점을 옮겨 낭독기가 새 단계를 읽는다.
    */
   const headingId = useId();
-  const overlayRef = useDialogFocus<HTMLDivElement>(true, { initialFocus: () => document.getElementById(headingId) });
+  /* Esc · 안드로이드 뒤로 — 눈에 보이는 닫는 길과 같은 길(만드는 중 · 고르기: 뒤로 / 사진 그리는 중 · 완성: 닫기) */
+  const overlayRef = useDialogFocus<HTMLDivElement>(true, { initialFocus: () => document.getElementById(headingId), onEscape: () => (stage === "photos" || stage === "done" ? onClose() : onBack()) });
   useEffect(() => { document.getElementById(headingId)?.focus({ preventScroll: true }); }, [stage, headingId]);
 
   const done = stage === "done";
@@ -142,11 +145,18 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, fillLimit
   const fullImage = open !== null && open !== DONE_FULL ? options[open]?.image : undefined;
   return (
     <div ref={overlayRef} className={styles.overlay} data-pick-stage={stage} role="dialog" aria-modal="true" aria-labelledby={headingId}>
-      {stage === "loading" && (
+      {stage === "loading" && (<>
+        <header className={styles.head}>
+          <button type="button" className={styles.back} aria-label={tr("homepage.pick.back")} onClick={onBack}><ArrowLeft size={22} aria-hidden="true" /></button>
+        </header>
         <div className={styles.loading} role="status" aria-live="polite"><Spinner /><h1 id={headingId} tabIndex={-1} className={styles.loadingTitle}>{tr(drafting ? "homepage.pick.drafting" : "homepage.pick.loading")}</h1></div>
-      )}
+      </>)}
 
       {(stage === "photos" || done) && <>
+        {/* 닫기 — 공개도 고치기도 하지 않고 나가는 길. 창 맨 위 줄에 늘 보인다(내용을 내려도) */}
+        <header className={`${styles.head} ${styles.headEnd}`}>
+          <button type="button" className={styles.back} data-cover-close="" aria-label={tr("homepage.pick.close")} onClick={onClose}><X size={22} aria-hidden="true" /></button>
+        </header>
         <div className={styles.doneScroll}>
           {done
             ? <div className={styles.doneHead}>
