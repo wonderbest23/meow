@@ -8,31 +8,29 @@
       "--think-max": "calc(100% - 30px)",
       "--think-head-size": "13px",
       "--think-head-line": "18px",
-      "--think-head-color": "#7A7A7A",
+      "--think-head-color": "var(--ui-sub, #666666)",
       "--think-head-hit": "32px",
       "--think-icon": "14px",
       "--think-icon-gap": "4px",
       "--think-list-top": "2px",
-      "--think-rail": "#EAEAEA",
+      "--think-rail": "var(--ui-hair, #e5e5e5)",
       "--think-rail-width": "2px",
       "--think-rail-indent": "6px",
       "--think-rail-pad": "10px",
       "--think-line-size": "13px",
       "--think-line-height": "18px",
       "--think-line-gap": "4px",
-      "--think-line-color": "#9A9A9A",
-      "--think-wait-color": "#555555",
-      "--think-shine-base": "#9A9A9A",
-      "--think-shine-peak": "#1A1A1A",
+      "--think-line-color": "var(--ui-sub, #666666)",
+      "--think-wait-color": "var(--ui-ink, #1a1a1a)",
+      "--think-shine-base": "var(--ui-sub, #666666)",
+      "--think-shine-peak": "var(--ui-ink, #1a1a1a)",
       "--think-shine-period": "1.6s",
       "--think-turn": "0.2s"
     },
     "from": {
       "--think-gap": "mv5/bubbleGroup.typingGap",
       "--think-head-size": "talk/status.size",
-      "--think-line-size": "talk/status.size",
-      "--think-head-color": "talk/fail.color",
-      "--think-rail": "talk/input.background"
+      "--think-line-size": "talk/status.size"
     }
   },
   "firstLoading": {
