@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { BUSINESS_TEMPLATE_PROFILES } from "./brainwave/business-content";
 import { isFallbackSubheadline, isPlaceholderPhoto, type LandingDraft } from "./domain";
 import { PHOTO_SLOTS } from "./photo-library";
+import { aiPhotoShown, isStockPhoto } from "./photo-mix";
 import { LANDING_THEMES } from "./themes";
 
 /*
@@ -35,7 +36,11 @@ function shareTagline(config: LandingDraft): string {
   return tagline || config.subheadline;
 }
 
-/** 카드 사진 — 첫 화면 사진, 없으면 페이지의 다른 사진. 템플릿 견본 사진은 쓰지 않는다 */
+/**
+ * 카드 사진 — 첫 화면 사진, 없으면 페이지의 다른 사진. 템플릿 견본 사진은 쓰지 않는다.
+ * AI 사진이 보이는 페이지에서는 대표 사진 칸(heroImageUrl)에 남은 고정 사진도 쓰지 않는다 — 대표 사진만 못 만든 페이지는 첫 화면의 고정 사진을 숨기는데(photo-mix.ts),
+ * 그 칸에는 같은 고정 사진이 남아 카톡 카드에만 사업과 다른 사진이 떴다. 그때는 보이는 다른 사진(AI 사진 · 사장님 사진)을 쓴다.
+ */
 export function shareImage(config: LandingDraft): string | null {
   const bw = config.pageData?.brainwave;
   const hidden = new Set(bw?.hidden ?? []);
@@ -43,7 +48,7 @@ export function shareImage(config: LandingDraft): string | null {
   const hero = bw ? PHOTO_SLOTS[bw.page]?.hero : undefined;
   const candidates = [
     hero && !hidden.has(hero) ? bw?.images[hero] : undefined,
-    config.heroImageUrl,
+    aiPhotoShown(config.pageData) && isStockPhoto(config.heroImageUrl) ? undefined : config.heroImageUrl,
     ...Object.entries(bw?.images ?? {}).filter(([id]) => !hidden.has(id)).map(([, url]) => url),
   ];
   const url = candidates.find(usable)?.trim();

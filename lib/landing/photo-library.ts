@@ -126,10 +126,22 @@ export function businessPhotoSet(detail: string, broad = ""): PhotoSet | null {
 
 export const PHOTO_SET_KEYS = LIBRARY.map((entry) => entry.set.key);
 
-/** 홈페이지에 이미 깔린 사진이 어느 업종 모음인지 — 편집기 '추천 사진'이 같은 업종을 보여 주게 */
+/**
+ * 홈페이지에 이미 깔린 사진이 어느 업종 모음인지 — 편집기 '추천 사진'이 같은 업종을 보여 주게.
+ * 가장 많이 겹치는 모음을 고른다(같으면 대표 사진이 겹치는 쪽, 그다음 표의 앞쪽) — 청소 모음의 대표 사진은 수리 모음의 마무리 사진과 같은 사진이라,
+ * 먼저 맞는 모음을 돌려주면 청소 · 세탁 · 이사 가게가 수리 모음으로 읽혔다(규칙 시험 rule-ai-photos-no-stock-mix ⑫).
+ */
 export function photoSetContaining(urls: string[]): PhotoSet | null {
-  const used = new Set(urls.map((url) => url.split("?")[0]));
-  return LIBRARY.find(({ set }) => [set.hero, ...set.cards, set.band, set.closing].some((url) => used.has(url.split("?")[0])))?.set ?? null;
+  const bare = (url: string) => url.split("?")[0];
+  const used = new Set(urls.filter(Boolean).map(bare));
+  let best: PhotoSet | null = null;
+  let bestScore = 0;
+  for (const { set } of LIBRARY) {
+    const hits = new Set([set.hero, ...set.cards, set.band, set.closing].map(bare).filter((url) => used.has(url))).size;
+    const score = hits * 2 + (hits && used.has(bare(set.hero)) ? 1 : 0);
+    if (score > bestScore) { best = set; bestScore = score; }
+  }
+  return best;
 }
 
 /*
@@ -149,14 +161,19 @@ export const PHOTO_SLOTS: Record<string, { hero: string; cards: string[]; band?:
   "0-421": { hero: "0:1082/0/0", cards: ["0:875/0", "0:876/0", "0:877/0"], band: "0:958/0/0", closing: "0:878/0" },
 };
 
-/** 사진 한 벌을 템플릿의 사진 자리에 나눠 넣는다(빈 자리·첫 화면 사진과 같은 자리만 — 사장님 사진은 그대로) */
-export function applyPhotoSet(images: Record<string, string>, page: string, photos: PhotoSet): Record<string, string> {
+/**
+ * 사진 한 벌을 템플릿의 사진 자리에 나눠 넣는다(빈 자리·첫 화면 사진과 같은 자리만 — 사장님 사진은 그대로).
+ * keep: 건드리지 않을 자리 — 사장님이 고른 사진(판정은 photo-mix.ts ownerPhoto 한 곳, 부르는 쪽이 넘긴다). 고른 추천 사진이 업종 대표 사진이면
+ * 대표 자리의 고정 사진과 같은 주소라 '첫 화면 사진이 복사된 자리'로 읽혀 덮였다(세 번째 독립 대조 2026-12-24 · 규칙 시험 rule-ai-photos-no-stock-mix ⑱).
+ */
+export function applyPhotoSet(images: Record<string, string>, page: string, photos: PhotoSet, keep: Iterable<string> = []): Record<string, string> {
   const slots = PHOTO_SLOTS[page];
   if (!slots) return images;
   const next = { ...images };
   const hero = images[slots.hero] ?? "";
-  // 비었거나, 첫 화면과 같은 사진이 복사돼 있거나, 템플릿 기본·견본 사진이면 바꾼다
-  const replaceable = (id: string) => !next[id] || next[id] === hero || isPlaceholderPhoto(next[id]);
+  const kept = new Set(keep);
+  // 비었거나, 첫 화면과 같은 사진이 복사돼 있거나, 템플릿 기본·견본 사진이면 바꾼다 — 사장님이 고른 자리는 빼고
+  const replaceable = (id: string) => !kept.has(id) && (!next[id] || next[id] === hero || isPlaceholderPhoto(next[id]));
   const cardPhotos = [...photos.cards, photos.band];
   slots.cards.forEach((id, index) => { if (replaceable(id)) next[id] = cardPhotos[index % cardPhotos.length]; });
   if (slots.band && replaceable(slots.band)) next[slots.band] = photos.band;

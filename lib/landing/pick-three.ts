@@ -4,8 +4,6 @@ import { BRAINWAVE_DEFAULT_FOR_TEMPLATE, designPageForSector } from "./brainwave
 import { BUSINESS_DESIGNED_PAGES, createBusinessTemplate } from "./brainwave/business-content";
 import type { LandingDraft, LandingSiteRecord } from "./domain";
 import type { MessageKey } from "../i18n/messages/ko";
-import { PHOTO_SLOTS, applyPhotoSet, photoSetContaining } from "./photo-library";
-import type { BrainwaveData } from "./page-data";
 import { themeForSector, type LandingThemeId } from "./themes";
 import { LOOK_PAGE, type DesignLook } from "./design-look";
 
@@ -90,34 +88,8 @@ function contentOf(draft: LandingDraft) {
 }
 
 /**
- * 같은 사진 — 새 디자인의 사진 자리(첫 화면 · 카드 · 띠 · 마무리)에 지금 사진을 역할대로 옮기고, 빈 자리는 같은 업종 사진 모음으로 채운다.
- * 새 템플릿에 딸려 온 견본 사진(첫 화면 사진을 복사해 둔 자리 포함)은 남기지 않는다 — 셋이 모두 같은 사진이어야 한다.
- */
-function carryPhotos(from: BrainwaveData, to: BrainwaveData): Record<string, string> {
-  const fromSlots = PHOTO_SLOTS[from.page], toSlots = PHOTO_SLOTS[to.page];
-  if (!toSlots) return to.images;
-  const images = { ...to.images };
-  const templateHero = images[toSlots.hero];
-  const slots = [toSlots.hero, ...toSlots.cards, toSlots.band, toSlots.closing].filter((id): id is string => Boolean(id));
-  for (const id of slots) delete images[id];
-  if (fromSlots) {
-    const take = (target: string | undefined, source: string | undefined) => { if (target && source && from.images[source]) images[target] = from.images[source]; };
-    take(toSlots.hero, fromSlots.hero);
-    toSlots.cards.forEach((id, index) => take(id, fromSlots.cards[index]));
-    take(toSlots.band, fromSlots.band);
-    take(toSlots.closing, fromSlots.closing);
-  }
-  const set = photoSetContaining(Object.values(from.images));
-  const filled = set ? applyPhotoSet(images, to.page, set) : images;
-  /* 템플릿이 첫 화면 사진을 복사해 둔 다른 자리도 새 첫 화면 사진으로 */
-  const hero = filled[toSlots.hero];
-  if (templateHero && hero) for (const [id, url] of Object.entries(filled)) if (url === templateHero && !slots.includes(id)) filled[id] = hero;
-  return filled;
-}
-
-/**
- * 시안 하나의 모습 — 디자인이 다르면 디자인 바꾸기와 같은 길(switchHomepageDesign: AI 글을 새 디자인의 같은 역할 자리로)로 옮기고,
- * 지금 깔린 사진 모음을 새 디자인의 사진 자리에 그대로 깐다(셋 모두 같은 사진). 색은 pageData.theme.
+ * 시안 하나의 모습 — 디자인이 다르면 디자인 바꾸기와 같은 길(switchHomepageDesign)로 옮긴다: AI 글은 새 디자인의 같은 역할 자리로,
+ * 사진은 같은 역할 자리로 옮기고 빈 자리는 지금 깔린 사진 모음으로(lib/landing/photo-mix.ts carryDesignPhotos — 셋 모두 같은 사진). 색은 pageData.theme.
  */
 export function draftForOption(draft: LandingDraft, option: HomepageDraftOption): LandingDraft {
   const data = draft.pageData;
@@ -129,8 +101,6 @@ export function draftForOption(draft: LandingDraft, option: HomepageDraftOption)
     const base: LandingDraft = { ...draft, pageData: { ...data, businessContent } };
     /* sourceSnapshot 의 칸 이름(노드 id)은 옛 디자인 것이다 — 디자인 바꾸기(components/homepage-kit-panel.tsx pickTemplate)와 같다 */
     next = switchHomepageDesign(base, option.page, () => createBusinessTemplate(businessContent, option.page));
-    const nextBw = next.pageData?.brainwave;
-    if (nextBw) next = { ...next, pageData: { ...next.pageData!, brainwave: { ...nextBw, images: carryPhotos(bw, nextBw) } } };
   }
   const pageData = { ...next.pageData! };
   if (option.theme) pageData.theme = option.theme; else delete pageData.theme;

@@ -144,7 +144,15 @@ export const landingPageDataSchema = z.object({
     images: z.record(z.string(), z.string().max(2000)).default({}),
     logo: z.string().max(2000).default(""),
     model: z.string().max(80).default(""),
+    /** AI 사진과 섞이지 않게 숨겨 둔 고정 사진 자리(lib/landing/photo-mix.ts) — 지금 페이지에서 매번 새로 계산해 적는 값일 뿐, 사장님 것 판정에는 쓰지 않는다 */
+    stockHidden: z.array(z.string().max(80)).max(200).optional(),
   }).optional(),
+  /*
+   * 사장님이 고른 사진(자리 → 주소) — 편집기에서 추천 사진을 고르거나 '숨긴 것'에서 되살릴 때 적는다(lib/landing/editor-async.ts).
+   * 추천(고정) 사진은 주소만으로는 저절로 깔린 것과 가를 수 없어 이 기록 하나로 가른다: 그 자리의 지금 주소가 기록과 같을 때만 사장님 것이라
+   * AI 사진으로 덮지도, 고정 사진 숨기기(lib/landing/photo-mix.ts)로 숨기지도 않는다. 기록이 없으면 저절로 깔린 것으로 본다(짐작하지 않는다).
+   */
+  ownerPhotos: z.record(z.string().max(80), z.string().max(2000)).refine((value) => Object.keys(value).length <= 200).optional(),
   sourceSnapshot: z.object({
     version: z.literal(1),
     planId: z.string().max(60),

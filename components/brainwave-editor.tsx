@@ -10,14 +10,13 @@ import type { LandingPageData } from "../lib/landing/page-data";
 import { BRAINWAVE_PAGES } from "../lib/landing/brainwave/catalog";
 import { BrainwaveTemplatePicker } from "./brainwave-template-picker";
 import { createBusinessTemplate, restorableSections } from "../lib/landing/brainwave/business-content";
-import { carryCopyToDesign, carryEditedTexts } from "../lib/landing/ai-fill";
 import { BrainwavePage, loadBrainwavePage, menuItemsOf, orderedSections, sectionBands, type BrainwavePageData } from "./brainwave-page";
 import { brainwaveSections } from "../lib/landing/brainwave/button-action";
 import { resizeImage, uploadEditorImage, discardEditorImage, type EditorImageUpload } from "./landing-media-field";
 import { useLandingEditorSave } from "./use-landing-editor-save";
 import { useDialogFocus, useWindowShown } from "./use-dialog-focus";
 import { landingDraftFingerprint } from "../lib/landing/save-contract";
-import { mergeEditorAsyncPatch, type EditorAsyncPatch, type EditorOverrides } from "../lib/landing/editor-async";
+import { editorOverridesOf, editorPageData, mergeEditorAsyncPatch, pickEditorPhoto, placeEditorPhoto, reviveEditorHidden, switchEditorDesign, type EditorAsyncPatch, type EditorOverrides } from "../lib/landing/editor-async";
 import { readEditorRecovery, type EditorRecovery } from "../lib/landing/editor-recovery";
 import LandingImageCrop from "./landing-image-crop";
 import { photoSetContaining, photoSetFor } from "../lib/landing/photo-library";
@@ -126,7 +125,7 @@ export function BrainwaveEditor({
   const [contentMode, setContentMode] = useState(init.contentMode);
   const [businessContent, setBusinessContent] = useState(data.businessContent);
   const [sourceSnapshot, setSourceSnapshot] = useState(data.sourceSnapshot);
-  const [over, renderOver] = useState<Over>({ texts: { ...init.texts }, images: { ...init.images }, links: { ...(init.links ?? {}) }, sizes: { ...(init.sizes ?? {}) }, hidden: [...(init.hidden ?? [])], order: [...(init.order ?? [])] });
+  const [over, renderOver] = useState<Over>(editorOverridesOf(data));
   const overRef = useRef(over);
   /* 편집기를 연 순간의 모습 — '고친 곳' 수를 여기서부터 센다 */
   const openedOver = useRef(over);
@@ -321,7 +320,7 @@ export function BrainwaveEditor({
     if (!pending || pending.session !== session.current) return;
     const current = finishTextRef.current();
     if (useIncoming) {
-      commit({ ...current, [pending.kind]: { ...current[pending.kind], [id]: pending.changes[id] }, ...(pending.kind === "images" ? { hidden: current.hidden.filter(item => item !== id) } : {}) });
+      commit(pending.kind === "images" ? placeEditorPhoto(current, id, pending.changes[id]) : { ...current, texts: { ...current.texts, [id]: pending.changes[id] } });
       if (pending.kind === "images") unusedImages.current.delete(pending.changes[id]);
     } else if (pending.kind === "images") clearUnusedImage(pending.changes[id]);
     const changes = { ...pending.changes };
@@ -461,7 +460,7 @@ export function BrainwaveEditor({
     if (!recoveryKey || !recoveryReady || recovery) return;
     const local = editing ? { ...over, texts: { ...over.texts, [editing.id]: draftText } } : over;
     if (landingDraftFingerprint({ page, ...local }) === initial.current) return;
-    const draft: LandingPageData = { ...data, businessContent, sourceSnapshot, brainwave: { page, contentMode, ...local }, content: [] };
+    const draft: LandingPageData = editorPageData(data, { page, contentMode, businessContent, sourceSnapshot }, local);
     try { sessionStorage.setItem(recoveryKey, JSON.stringify({ version: 1, base: initial.current, draft, savedAt: Date.now() } satisfies EditorRecovery)); }
     catch { setRecoveryError("임시 복구본을 보관하지 못했어요. 수정 내용은 열려 있는 화면에 유지하고 있어요."); }
   }, [over, page, businessContent, sourceSnapshot, contentMode, draftText, editing, data, recoveryKey, recoveryReady, recovery]);
@@ -625,7 +624,8 @@ export function BrainwaveEditor({
     if (over.hidden.includes(id)) return;
     commit({ ...over, hidden: [...over.hidden, id] });
   };
-  const restore = (id: string) => commit({ ...over, hidden: over.hidden.filter((h) => h !== id) });
+  /* 숨김을 푸는 길은 하나(lib/landing/editor-async.ts reviveEditorHidden) — 되살린 고정 사진은 사장님이 고른 것으로 적혀, 사진을 다시 만들어도 숨기거나 덮지 않는다 */
+  const restore = (id: string) => commit(reviveEditorHidden(over, [id]));
   /*
    * 섹션 순서 — 보이는 섹션 전체의 위→아래 순서를 저장한다.
    * 맨 위(머리글·첫 화면)와 맨 아래(바닥글)는 잠근다(사용자 지시).
@@ -771,7 +771,8 @@ export function BrainwaveEditor({
   }, [init.images, business.name, businessContent?.businessName, businessContent?.offer]);
   const usePhoto = (id: string, url: string) => {
     setPhotoFor(null);
-    commit({ ...overRef.current, images: { ...overRef.current.images, [id]: url } });
+    /* 고른 자리를 열고 사장님이 고른 사진이라고 적는다(lib/landing/editor-async.ts) — 숨겨 둔 자리에 골라도 보이고, AI 사진을 만들어도 숨기거나 덮지 않는다 */
+    commit(pickEditorPhoto(overRef.current, id, url));
   };
   const onFile = (file?: File) => {
     const id = pendingImage.current;
@@ -811,10 +812,11 @@ export function BrainwaveEditor({
     setBtn(null);
     deselect();
     const source = { ...(businessContent ?? { businessName: String(data.root.props?.title || "내 사업"), offer: business.summary, description: business.summary, customer: "", price: "문의 후 안내", cta: "문의하기", image: "" }), ...(business.name ? { businessName: business.name } : {}) };
-    /* AI 가 쓴 글은 새 디자인의 같은 역할 자리로 옮겨 담는다 — 예전엔 템플릿 기본 글로 돌아갔다 */
-    const carried = carryCopyToDesign({ ...data, businessContent: source }, { page, contentMode, texts: before.texts, images: before.images, links: before.links, sizes: before.sizes, hidden: before.hidden, order: before.order }, createBusinessTemplate(source, next));
-    /* 직접 고친 글(큰 제목 등)도 새 디자인의 같은 역할 자리로 — 예전엔 고친 큰 제목이 사업 이름으로 돌아갔다(감사 r36). 옮길 자리가 없으면 되돌리기로 */
-    const generated = contentMode === "business" && businessContent ? { ...carried, texts: carryEditedTexts(page, before.texts, businessContent, data.aiFill?.texts ?? {}, next, carried.texts).texts } : carried;
+    /*
+     * AI 가 쓴 글 · 직접 고친 글(큰 제목 등)은 새 디자인의 같은 역할 자리로 옮겨 담는다 — 예전엔 템플릿 기본 글 · 사업 이름으로 돌아갔다(감사 r36).
+     * 사진과 사장님이 고른 사진 기록도 패널 · 시안 고르기와 같은 한 길로 옮긴다(lib/landing/editor-async.ts switchEditorDesign). 옮길 자리가 없으면 되돌리기로
+     */
+    const generated = switchEditorDesign(data, { page, contentMode, businessContent, sourceSnapshot }, before, next, source);
     setBusinessContent(source);
     setSourceSnapshot(undefined);
     setOver(generated);
@@ -837,7 +839,7 @@ export function BrainwaveEditor({
     if (btn || menu) { setError("열려 있는 버튼이나 메뉴 설정을 먼저 적용해 주세요."); return; }
     setError("");
     const final = finishText();
-    void persistence.save({ ...data, businessContent, sourceSnapshot, brainwave: { page, contentMode, texts: final.texts, images: final.images, links: final.links, sizes: final.sizes, hidden: final.hidden, order: final.order }, content: [] }).then(saved => {
+    void persistence.save(editorPageData(data, { page, contentMode, businessContent, sourceSnapshot }, final)).then(saved => {
       if (!saved) return;
       initial.current = landingDraftFingerprint({ page, ...final });
       if (mounted.current) setSavedFingerprint(initial.current);
@@ -897,7 +899,7 @@ export function BrainwaveEditor({
     invalidateAsync();
     const restored = recovery.draft.brainwave;
     setPage(restored.page); setContentMode(restored.contentMode); setBusinessContent(recovery.draft.businessContent); setSourceSnapshot(recovery.draft.sourceSnapshot);
-    commit({ texts: restored.texts, images: restored.images, links: restored.links, sizes: restored.sizes, hidden: restored.hidden, order: restored.order });
+    commit(editorOverridesOf(recovery.draft));
     setRecovery(null);
   };
   const downloadRecovery = () => {
@@ -913,7 +915,7 @@ export function BrainwaveEditor({
     const dirty = initial.current !== landingDraftFingerprint({ page, ...final });
     // 고친 것이 남았으면 닫으면서 저장한다 — 저장이 실패하면 닫지 않고 오류를 보여 준다
     if (dirty && !btn && !menu && !uploading && !ai.busy && !pendingPatchRef.current) {
-      void persistence.save({ ...data, businessContent, sourceSnapshot, brainwave: { page, contentMode, texts: final.texts, images: final.images, links: final.links, sizes: final.sizes, hidden: final.hidden, order: final.order }, content: [] }).then(saved => {
+      void persistence.save(editorPageData(data, { page, contentMode, businessContent, sourceSnapshot }, final)).then(saved => {
         if (!saved) return;
         if (recoveryKey) try { sessionStorage.removeItem(recoveryKey); } catch { /* saved on the server */ }
         invalidateAsync();
@@ -1191,7 +1193,7 @@ export function BrainwaveEditor({
               </li>
             ))}
           </ul>
-          <button type="button" className="bw-ins-done" onClick={() => { commit({ ...over, hidden: over.hidden.filter((id) => baseHidden.has(id)) }); setHiddenOpen(false); }}>모두 되살리기</button>
+          <button type="button" className="bw-ins-done" onClick={() => { commit(reviveEditorHidden(over, userHidden)); setHiddenOpen(false); }}>모두 되살리기</button>
         </aside>
       ) : null}
       {/* 섹션 순서 판 — 드래그(또는 ↑↓)로 순서 바꾸기. 맨 위·바닥글은 고정 */}

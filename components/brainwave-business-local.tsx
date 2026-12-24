@@ -85,7 +85,8 @@ export function BusinessLocal0_2226({ overrides, hidden, sectionOrder, onPick, d
           {items.map(([name, price, imageId], index) => {
             const url = photo(imageId);
             return <article key={name} className={styles.item} {...revealProps(index)}>
-              <div className={styles.itemImage}>{url ? Photo({ id: imageId, url }) : PhotoSlot({ id: imageId })}</div>
+              {/* 사진이 없으면 공개 화면에 빈 색 상자가 남았다 — 사진이 있거나 편집 중일 때만 자리를 둔다 */}
+              {url || onPick ? <div className={styles.itemImage}>{url ? Photo({ id: imageId, url }) : PhotoSlot({ id: imageId })}</div> : null}
               <div className={styles.itemBody}>
                 {Text({ id: name, as: "h3" })}
                 {Text({ id: price, as: "strong", className: styles.price })}
