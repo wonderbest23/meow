@@ -356,8 +356,10 @@ async function main() {
     assert.deepEqual(kinds(consult), ["hero", "card", "card", "card", "card", "logo"]);
     assert.deepEqual(consult.map((job) => job.id), [PHOTO_SLOTS["0-290"].hero, ...PHOTO_SLOTS["0-290"].cards, AI_PHOTO_LOGO_ID]);
     const flow = planPhotoJobs(draftFor("0-1102"), plan, PHOTOS);
-    assert.deepEqual(kinds(flow), ["hero", "card", "card", "card", "logo"]);
-    assert.deepEqual(flow.map((job) => job.id), [PHOTO_SLOTS["0-1102"].hero, ...PHOTO_SLOTS["0-1102"].cards, AI_PHOTO_LOGO_ID]);
+    /* 흐름형은 카드가 여섯까지 그려지고 지시문은 넷 — 넷째 카드 사진까지 만든다(자리: aiCardSlots · 규칙 시험 scripts/rule-ai-photos-no-stock-mix.test.ts ①) */
+    assert.deepEqual(kinds(flow), ["hero", "card", "card", "card", "card", "logo"]);
+    assert.deepEqual(flow.map((job) => job.id), [PHOTO_SLOTS["0-1102"].hero, ...PHOTO_SLOTS["0-1102"].cards, "0:1347/0/0", AI_PHOTO_LOGO_ID]);
+    assert.deepEqual(flow.slice(1, 5).map((job) => job.scene), PHOTOS.cards, "흐름형: 카드 지시문 넷이 차례대로");
     const gallery = planPhotoJobs(draftFor("0-421"), plan, PHOTOS);
     assert.deepEqual(gallery.map((job) => job.id), [PHOTO_SLOTS["0-421"].hero, AI_PHOTO_LOGO_ID], "갤러리형 — 작업 사례는 사장님 사진");
     assert.deepEqual(planPhotoJobs(draftFor("0-2385"), plan, PHOTOS), [], "병원 디자인 0장");

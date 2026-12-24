@@ -1,7 +1,8 @@
 import type { ImageRequest } from "../artifacts/image";
-import { isPlaceholderPhoto, isSectorHeroImage, type LandingDraft } from "./domain";
+import { isPlaceholderPhoto, type LandingDraft } from "./domain";
 import { landingPageDataSchema } from "./page-data";
-import { businessPhotoSet, photoSetContaining, PHOTO_SLOTS } from "./photo-library";
+import { businessPhotoSet, PHOTO_SLOTS } from "./photo-library";
+import { isStockPhoto, ownerPickedStock, settlePhotoMix } from "./photo-mix";
 import { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl } from "./ai-photo-notice";
 import { isMedicalBusinessText, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
 import { readCoach } from "../plan-builder/coach";
@@ -13,7 +14,9 @@ import { specificIndustryLabel } from "../plan-builder/business-launch";
  *   planPhotoMood   모든 사진에 공통인 분위기 한 줄(같은 규칙으로 거른다)
  *   photoPrompt     일 하나 → 그림 엔진에 넘길 부탁(영어 틀 + 한국어 장면). 상호는 넣지 않는다
  *   openPhotoJobs   그 가운데 지금 넣을 수 있는 일만(사장님 사진 자리는 만들지 않는다)
- *   applyAiPhotos   만든 사진을 초안에 넣는다 — 비었거나 견본이거나 지난 AI 사진인 자리만. 사장님이 올린 사진은 절대 바꾸지 않는다
+ *   applyAiPhotos   만든 사진을 초안에 넣는다 — 비었거나 견본이거나 지난 AI 사진인 자리만. 사장님이 올린 사진은 절대 바꾸지 않는다.
+ *                   넣은 뒤 AI 사진이 보이는 페이지에 남은 고정 사진 자리는 숨긴다(lib/landing/photo-mix.ts — 사업을 모르는 사진이 섞여 보이지 않게)
+ *   aiCardSlots     디자인마다 AI 카드 사진이 들어가는 자리(화면에 그려지는 카드 사진 칸 · 지시문 줄 수만큼)
  * 지시문(PhotoPlan)은 채우기 AI 가 쓰고(lib/landing/ai-fill.ts photos) cleanPhotoPlan 이 다듬는다.
  * 구글로 나가는 한국어 줄은 모두 sanitizeScene(ai-fill.ts)을 거친다 — 저장할 때(cleanPhotoPlan)와 일을 만들 때(planPhotoJobs · planPhotoMood) 양쪽.
  * 규칙 시험: scripts/landing-ai-photos.test.ts
@@ -25,19 +28,30 @@ export type PhotoJob = { id: string; kind: PhotoJobKind; scene: string; color?: 
 
 type PlanLike = { title?: string; answers: Record<string, Record<string, unknown>> };
 
-/* 디자인마다 카드 사진을 몇 장 만들고 어느 지시문을 쓰는가 — 자리 id 는 PHOTO_SLOTS[page].cards 의 앞쪽부터 */
-const CARD_PLAN: Record<string, { count: number; menuFirst: boolean }> = {
+/*
+ * 디자인마다 카드 사진을 몇 장 만들고 어느 지시문을 쓰는가 — 자리 id 는 PHOTO_SLOTS[page].cards 의 앞쪽부터, 모자라면 more 를 잇는다.
+ * 장수는 화면에 그려지는 카드 사진 칸 수와 지시문 줄 수(메뉴 3 · 카드 4) 가운데 작은 쪽이다 — 그보다 적으면 사진 없는 카드 칸에 고정 사진이 남았다.
+ * 규칙 시험(scripts/rule-ai-photos-no-stock-mix.test.ts ①)이 템플릿 원본의 카드 구역 사진 칸과 대조한다.
+ */
+const CARD_PLAN: Record<string, { count: number; menuFirst: boolean; /** PHOTO_SLOTS.cards(고정 사진 한 벌이 깔리는 자리 — 늘리면 고정 사진 길이 달라진다) 뒤에 잇는 카드 사진 자리 */ more?: string[] }> = {
   // 동네 가게 · 동네 가게 2: 카드 사진 자리가 메뉴 카드다 — 메뉴 지시문, 메뉴가 없으면 카드 지시문
   "0-2226": { count: 3, menuFirst: true },
   "1-2226": { count: 3, menuFirst: true },
   // 상담 서비스: 카드 넷
   "0-290": { count: 4, menuFirst: false },
-  // 흐름형: 카드 셋
-  "0-1102": { count: 3, menuFirst: false },
+  // 흐름형: 카드는 여섯까지 그려지고 지시문은 넷 — 넷째 카드 사진까지 만든다
+  "0-1102": { count: 4, menuFirst: false, more: ["0:1347/0/0"] },
   // 갤러리형: 카드 자리가 '작업 사례'다 — 지어낸 사례가 되므로 만들지 않는다(대표 사진 · 로고만)
   "0-421": { count: 0, menuFirst: false },
   // 병원(0-2385)은 표에 없다 — 한 장도 만들지 않는다
 };
+
+/** AI 카드 사진이 들어가는 자리(차례대로) — 표에 없는 디자인 · 만들지 않는 디자인은 빈 목록 */
+export function aiCardSlots(page: string): string[] {
+  const plan = CARD_PLAN[page];
+  const slots = PHOTO_SLOTS[page];
+  return plan && slots ? [...slots.cards, ...(plan.more ?? [])].slice(0, plan.count) : [];
+}
 
 /** 사진 고르기(applyHomepageCopy)와 같은 글로 업종 사진 모음을 찾는다 — 영어 업종 말이 쓴다 */
 function photoSetKey(draft: LandingDraft, plan: PlanLike): string {
@@ -79,7 +93,7 @@ export function planPhotoJobs(draft: LandingDraft, plan: PlanLike, photos: Photo
   if (hero) jobs.push({ id: slots.hero, kind: "hero", scene: hero });
   const useMenu = cardPlan.menuFirst && photos.menu.some((line) => scene(line));
   const lines = useMenu ? photos.menu : photos.cards;
-  slots.cards.slice(0, cardPlan.count).forEach((id, index) => {
+  aiCardSlots(page).forEach((id, index) => {
     const text = scene(lines[index]);
     if (text) jobs.push({ id, kind: useMenu ? "menu" : "card", scene: text });
   });
@@ -159,12 +173,14 @@ const usableUrl = (url: string | undefined): url is string => typeof url === "st
 export { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl };
 
 /* 바꿔도 되는 자리인가 — 비었거나, 견본 사진이거나, 지난 AI 채우기 · 지난 AI 사진이 넣은 값 그대로일 때(applyAiPhotos · openPhotoJobs 가 같이 쓴다) */
-const isStockPhoto = (url: string) => Boolean(photoSetContaining([url])) || isSectorHeroImage(url);
 function slotOpen(draft: LandingDraft, id: string): boolean {
   const data = draft.pageData;
   const current = data?.brainwave?.images[id] ?? "";
   // 처음 만들 때 깔리는 업종 고정 사진(사진 모음)도 사장님 사진이 아니다 — 이것을 빼면 로고 말고는 만들 자리가 없다.
-  return !current || isPlaceholderPhoto(current) || isStockPhoto(current) || current === data?.aiFill?.images[id] || current === data?.aiPhotos?.images[id];
+  if (!current || isPlaceholderPhoto(current)) return true;
+  // 다만 AI 사진과 섞이지 않게 숨겼던 자리에 사장님이 다시 고른 고정 사진(photo-mix.ts ownerPickedStock)은 사장님 사진이다.
+  if (ownerPickedStock(data, id)) return false;
+  return isStockPhoto(current) || current === data?.aiFill?.images[id] || current === data?.aiPhotos?.images[id];
 }
 const logoOpen = (draft: LandingDraft) => !draft.logoImageUrl || draft.logoImageUrl === draft.pageData?.aiPhotos?.logo;
 
@@ -180,6 +196,7 @@ export function openPhotoJobs(draft: LandingDraft, jobs: PhotoJob[]): PhotoJob[]
  * 만든 사진을 초안에 넣는다 — 성공한 것만. 바꿔도 되는 자리: 비었거나, 견본 사진이거나, 지난 AI 채우기(aiFill.images) ·
  * 지난 AI 사진(aiPhotos.images)이 넣은 값 그대로일 때. 그 밖의 사진은 사장님이 올린 것이라 그대로 둔다.
  * 로고는 logoImageUrl 이 비었거나 지난 AI 로고와 같을 때만. 하나도 넣지 못했으면 받은 초안을 그대로 돌려준다(기록도 남기지 않는다).
+ * 끝에서 lib/landing/photo-mix.ts 를 지난다 — AI 사진이 보이는 페이지에 남은 고정 사진 자리는 숨긴다(AI 사진이 없으면 아무것도 바꾸지 않는다).
  */
 export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], options: { now?: string; model?: string; allowHost?: (url: string) => boolean; /** 합성 미리보기 전용 — 작은 PNG data URL 도 받는다(위 AI_PHOTO_PREVIEW_DATA_URL_MAX). 운영 길은 넘기지 않는다 */ allowDataUrl?: boolean } = {}): LandingDraft {
   /*
@@ -197,7 +214,7 @@ export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], optio
   const slots = bw ? PHOTO_SLOTS[bw.page] : undefined;
   if (!data || !bw || !slots) return draft;
   const last = data.aiPhotos;
-  const allowed = new Set([slots.hero, ...slots.cards]);
+  const allowed = new Set([slots.hero, ...slots.cards, ...aiCardSlots(bw.page)]);
   const replaceable = (id: string) => slotOpen(draft, id);
   const written: Record<string, string> = {};
   let logo: string | undefined;
@@ -209,7 +226,8 @@ export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], optio
     }
     if (allowed.has(result.id) && replaceable(result.id)) written[result.id] = result.url;
   }
-  if (!Object.keys(written).length && logo === undefined) return draft;
+  /* 하나도 넣지 못했다 — 받은 초안 그대로. 다만 예전 규칙으로 만든 페이지(AI 사진 옆에 고정 사진이 보인다)는 이때도 고정 사진 자리를 숨긴다 */
+  if (!Object.keys(written).length && logo === undefined) return settlePhotoMix(draft);
   /*
    * 초안의 대표 사진(heroImageUrl) — applyHomepageCopy 는 비어 있을 때만 넣는다. 여기서는 거기에 더해, 방금 바꾼 첫 화면 자리의
    * 옛 사진(견본 · 지난 AI 사진)과 같은 값이거나 견본 · 지난 AI 대표 사진일 때도 새 사진으로 맞춘다 — 사장님이 따로 정한 사진이면 그대로.
@@ -227,13 +245,15 @@ export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], optio
       images: { ...(last?.images ?? {}), ...written },
       logo: logo ?? last?.logo ?? "",
       model: options.model ?? last?.model ?? "",
+      ...(last?.stockHidden ? { stockHidden: last.stockHidden } : {}),
     },
   });
-  return {
+  /* AI 사진이 보이는 페이지에 남은 고정 사진 자리(만들지 못한 카드 · 사진 일이 없는 띠 · 마무리 · 첫 화면 사진을 복사해 둔 자리)는 숨긴다 */
+  return settlePhotoMix({
     ...draft,
     ...(heroFollows ? { heroImageUrl: newHero } : {}),
     ...(logo !== undefined ? { logoImageUrl: logo } : {}),
     pageData,
-  };
+  });
 }
 

@@ -144,6 +144,8 @@ export const landingPageDataSchema = z.object({
     images: z.record(z.string(), z.string().max(2000)).default({}),
     logo: z.string().max(2000).default(""),
     model: z.string().max(80).default(""),
+    /** AI 사진과 섞이지 않게 숨긴 고정 사진 자리(lib/landing/photo-mix.ts) — 여기 적힌 자리에 고정 사진이 다시 보이면 사장님이 고른 것이다. 예전 기록에는 없다 */
+    stockHidden: z.array(z.string().max(80)).max(200).optional(),
   }).optional(),
   sourceSnapshot: z.object({
     version: z.literal(1),

@@ -3,6 +3,7 @@ import type { LandingDraft } from "./domain";
 import { landingPageDataSchema, type LandingPageData } from "./page-data";
 import { BUSINESS_TEMPLATE_PROFILES, businessTemplateDefaults, businessTemplateManifest, createBusinessTemplate, visitInfoTexts } from "./brainwave/business-content";
 import { applyPhotoSet, businessPhotoSet } from "./photo-library";
+import { settlePhotoMix } from "./photo-mix";
 import { currentBusinessDesign, readCoach } from "../plan-builder/coach";
 import { formatPriceText } from "./from-plan";
 import { applyContactMethod, ctaButtons, DEFAULT_CONTACT, draftPhone } from "./contact-method";
@@ -653,12 +654,13 @@ export function applyHomepageCopy(draft: LandingDraft, rawCopy: HomepageCopy, op
   const hero = photos ? next.brainwave!.images[BUSINESS_HERO_SLOT[bw.page] ?? ""] : undefined;
   // 문의 양식 제목 — 기본 글이거나 지난번 AI 버튼 글이면 새 버튼 글로(양식 제목이 될 수 있는 글일 때만, 아니면 '문의하기')
   const autoCtaLabel = draft.ctaLabel === "문의하기" || Object.values(last?.texts ?? {}).includes(draft.ctaLabel) || CTA_ASKS_UNKNOWN.test(draft.ctaLabel);
-  const result: LandingDraft = {
+  /* AI 사진이 보이는 페이지면 방금 깐 고정 사진 자리는 숨긴다(lib/landing/photo-mix.ts) — AI 사진이 없으면 아무것도 바꾸지 않는다 */
+  const result: LandingDraft = settlePhotoMix({
     ...draft,
     ...(autoCtaLabel ? { ctaLabel: formTitleLike(copy.cta) ? copy.cta : "문의하기" } : {}),
     ...(hero && !draft.heroImageUrl ? { heroImageUrl: hero } : {}),
     pageData: next,
-  };
+  }, { auto: Object.keys(writtenImages) });
   /* 전화번호가 있는 동네 가게 — 문의 양식 대신 전화로 연결(사장님이 아직 연락 방법을 고르지 않았을 때만) */
   if (cta.callPhone && (draft.contact ?? DEFAULT_CONTACT).method === "form") {
     const switched = applyContactMethod(result, { ...result, contact: { ...(draft.contact ?? DEFAULT_CONTACT), method: "phone" } });

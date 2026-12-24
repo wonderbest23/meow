@@ -5,6 +5,7 @@ import { BUSINESS_DESIGNED_PAGES, createBusinessTemplate } from "./brainwave/bus
 import type { LandingDraft, LandingSiteRecord } from "./domain";
 import type { MessageKey } from "../i18n/messages/ko";
 import { PHOTO_SLOTS, applyPhotoSet, photoSetContaining } from "./photo-library";
+import { settlePhotoMix } from "./photo-mix";
 import type { BrainwaveData } from "./page-data";
 import { themeForSector, type LandingThemeId } from "./themes";
 import { LOOK_PAGE, type DesignLook } from "./design-look";
@@ -139,7 +140,8 @@ export function draftForOption(draft: LandingDraft, option: HomepageDraftOption)
     pageData.look = option.look;
     pageData.brainwave = { ...pageData.brainwave, order: [...option.look.order] };
   } else delete pageData.look;
-  return { ...next, pageData };
+  /* 옮겨 온 사진에 AI 사진이 있으면 새 디자인에 새로 깔린 고정 사진 자리는 숨긴다(lib/landing/photo-mix.ts) */
+  return settlePhotoMix({ ...next, pageData });
 }
 
 /** 고르기 — 시안의 모습 + 고른 때(pickedAt), '고르기 전' 표시는 지운다. 저장은 화면의 기존 저장 길(saveDraft · expectedUpdatedAt) */
