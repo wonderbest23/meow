@@ -3,6 +3,7 @@ import { SUGGESTION_FIELDS } from "./answer-suggestion-fields";
 import { businessKind, type BusinessKind } from "./business-kinds";
 import { monthlyVolumeFromCapacity } from "./coach-feasibility";
 import { readSentence } from "./intake-sentence";
+import { withoutProcedure } from "./stated-name";
 import type { ProposalSector } from "./proposal-blueprint";
 
 /*
@@ -79,8 +80,13 @@ export type KindRules = ((text: string, allow: (sector: ProposalSector, ksic: st
  * 질문 id → 짐작한 답(문자열). 고를 문구가 없는 질문은 빠진다 — 그 질문은 평소처럼 묻는다.
  * chosen·chosenKsic 은 사용자가 이미 고른 업종·분류다(짐작이 그것을 뒤집지 않는다). ksic 은 낱말 규칙으로 찾았을 때만 온다.
  */
-export function estimateIntake(text: string, chosen?: ProposalSector, rules?: KindRules, chosenKsic?: string | null): { sector: ProposalSector; ksic: string | null; /** 사전·규칙에서 사업 종류를 찾았는지 — 못 찾았으면 파는 것·고객은 짐작하지 않고 묻게 둔다 */ matched: boolean; /** 찾은 사업 종류의 이름(임시 제목에 쓴다) */ word: string | null; /** 문장에 손님이 직접 적은 값의 질문 id */ stated: string[]; answers: Record<string, string> } {
+export function estimateIntake(input: string, chosen?: ProposalSector, rules?: KindRules, chosenKsic?: string | null): { sector: ProposalSector; ksic: string | null; /** 사전·규칙에서 사업 종류를 찾았는지 — 못 찾았으면 파는 것·고객은 짐작하지 않고 묻게 둔다 */ matched: boolean; /** 찾은 사업 종류의 이름(임시 제목에 쓴다) */ word: string | null; /** 문장에 손님이 직접 적은 값의 질문 id */ stated: string[]; answers: Record<string, string> } {
   // 흔한 표기 차이는 사전 표기로 맞춘 뒤 찾는다
+  // 이 글에서 빼는 것은 절차 말뿐이다 — 가게 이름을 댄 구절은 빼지 않는다(이름 속 낱말도 업종 단서다: '하루 수학' + 학원 = 수학학원 · 2026-12-24 세 번째 독립 대조 · scripts/rule-stated-business-name.test.ts 7)
+  // 절차 말만 있는 문장('새 사업으로 시작할게요')에서는 종류를 찾지 않는다 — '새 … 가게'가 새(조류) 가게 줄에 걸려 꽃집이 '새가게'가 됐다(2026-12-24 · lib/plan-builder/stated-name.ts)
+  // 짐작은 처음부터 끝까지 절차 말을 뺀 글 하나만 본다 — 종류 찾기만 뺀 글을 보고 나머지(고객 · 값 · 파는 곳 읽기)는 손님 글 그대로 보면 절차 말이 짐작을 바꾼다
+  //   ("새 사업으로 시작할게요.새로 시작하는 사람들을 위한 요가 수업을 해요" → 고객이 '시작하는 사람들' · 2026-12-24 네 번째 독립 대조 뒤 규칙 6c)
+  const text = withoutProcedure(input);
   const spelled = text.replace(/까페/g, "카페").replace(/찌게/g, "찌개");
   // 문장이 앱·프로그램으로 끝나면 파는 것은 소프트웨어다 — 이때는 손님 업종 낱말('학원 전용')이 종류를 정하는 단서라 빼지 않는다
   // 뒤에 붙인 값('…프로그램, 월 1만원')은 떼고 본다
