@@ -313,8 +313,12 @@ async function main() {
     assert.equal(screen.match(/makeAiPhotos\([^\n]*"auto"/g)?.length, 1, "auto 로 부르는 곳은 하나");
     assert.match(screen, /if \(wantsAiPhotos\(data\)\) await makeAiPhotos\([^\n]*"auto"[^\n]*\);/);
     assert.equal(screen.match(/makeAiPhotos\(/g)?.length, 2, "부르는 곳은 둘 — 저절로 1 · 사장님이 누른 것 1");
-    /* 묻는 띠는 글 채우기 답으로만 켠다 — 꺼진 운영 기본에서는 켜지지 않고, 새 요청도 없다 */
-    assert.equal(screen.match(/setPhotoOffer\(true\)/g)?.length, 1);
+    /*
+     * 묻는 띠는 서버가 준 사진 상태로만 켠다 — 글 채우기 답, 그리고 여는 답(2026-12-24: 다시 연 화면에도 띠가 남게 · scripts/rule-homepage-photo-offer.test.ts).
+     * 둘 다 이미 보내던 요청의 답이다 — 꺼진 운영 기본에서는 켜지지 않고(photosAvailable false), 새 요청도 없다(위의 주소 수 그대로)
+     */
+    assert.equal(screen.match(/setPhotoOffer\(true\)/g)?.length, 2);
+    assert.match(screen, /if \(data\.editable && aiPhotoOffer\(\{ available: data\.photosAvailable === true, consent: data\.photosConsent, [^\n]*\}\) === "consent"\) setPhotoOffer\(true\);/, "여는 답 쪽은 한 곳 판정이 '동의 전'일 때만");
     assert.match(screen, /else if \(offersAiPhotos\(data\)\) setPhotoOffer\(true\);/);
     assert.equal(screen.match(/\/api\/consent\/homepage-photos/g)?.length, 1, "동의 길은 한 함수에서만 부른다");
     const consentCall = screen.slice(screen.indexOf("const answerPhotoConsent"), screen.indexOf("/api/consent/homepage-photos"));

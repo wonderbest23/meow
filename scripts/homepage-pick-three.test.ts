@@ -492,7 +492,8 @@ async function main() {
   await rule("⑨ 덮는 화면은 창(dialog) — 이름은 제목 · 처음 초점은 제목 · 아래 편집 화면은 inert(Tab · 낭독기가 닿지 않는다)", () => {
     const picker = read("app/plan/homepage/HomepagePickThree.tsx");
     assert.equal(picker.match(/role="dialog" aria-modal="true" aria-labelledby=\{headingId\}/g)?.length, 1, "덮는 화면 하나(기다림 · 고르기 · 사진 · 완성이 같은 창)");
-    assert.match(picker, /useDialogFocus<HTMLDivElement>\(true, \{ initialFocus: \(\) => document\.getElementById\(headingId\) \}\)/);
+    /* 2026-12-24: 처음 초점은 그대로 제목 · 여기에 Esc(안드로이드 뒤로)로 나가는 길이 더해졌다 — 떠 있는 창에는 늘 닫는 길(scripts/rule-screen-cover.test.ts) */
+    assert.match(picker, /useDialogFocus<HTMLDivElement>\(true, \{ initialFocus: \(\) => document\.getElementById\(headingId\), onEscape: \(\) => \(stage === "photos" \|\| stage === "done" \? onClose\(\) : onBack\(\)\) \}\)/);
     assert.equal(picker.match(/id=\{headingId\} tabIndex=\{-1\}/g)?.length, 4, "단계마다 제목 — 기다림 · 고르기 · 사진 · 완성");
     assert.match(picker, /useEffect\(\(\) => \{ document\.getElementById\(headingId\)\?\.focus\(\{ preventScroll: true \}\); \}, \[stage, headingId\]\)/, "단계가 바뀌면 새 제목으로 초점");
     const screen = read("app/plan/homepage/HomepageScreen.tsx");

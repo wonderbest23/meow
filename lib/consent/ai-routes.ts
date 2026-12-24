@@ -140,6 +140,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/agent/runs/[id]/token", why: "화면 보기 열쇠 — AI 없음" },
   { path: "/api/agent/runs/[id]/event", why: "작업 서버 → 사이트 상태 알림(서버끼리, x-agent-key) — 손님 브라우저 요청이 아니라 동의 쿠키가 없고 AI 를 부르지 않는다. 막으면 작업 알림 메일이 끊긴다. 철회한 계정의 작업은 철회할 때 멈춘다" },
   { path: "/api/consent/ai", why: "동의 · 철회 자체 — AI 를 부르지 않는다(철회 때 대행 작업을 멈추려고 같은 파일의 stopAgentRun 을 가져올 뿐)" },
+  { path: "/api/plan/landing", why: "계획서 홈페이지 열기(없으면 초안 만들기 — AI 없이) — 사진 만들기 줄을 낼지 정하려고 '쓸 엔진이 있는가' 판정(lib/landing/ai-photos-config.ts)과 계정의 사진 동의 기록 · 만들 자리 수만 읽는다(lib/landing/ai-photos-status.ts). AI 를 부르지 않는다(사진 만들기는 …/landing/ai-photos 가 동의를 확인한 뒤에)" },
   { path: "/api/account/consents", why: "내 계정 동의 표 읽기 · 광고 수신 바꾸기 — 홈페이지 AI 사진 줄을 낼지 정하려고 '쓸 엔진이 있는가' 판정(lib/landing/ai-photos-config.ts)만 가져온다. AI 를 부르지 않는다" },
   { path: "/api/consent/homepage-photos", why: "홈페이지 AI 사진 구글 전송 동의 읽기 · 동의 · 거절(철회) — 계정 기록만 읽고 쓴다. AI 를 부르지 않는다(사진 만들기는 …/landing/ai-photos 가 이 기록을 확인한 뒤에)" },
   { path: "/api/talk/events", why: "실시간 통로(SSE) — 이미 적힌 대화 기록의 번호 · 상태만 읽어 보낸다. AI 를 부르지 않는다" },

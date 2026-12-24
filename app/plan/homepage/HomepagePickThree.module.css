@@ -157,7 +157,9 @@
 .srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* 완성 */
-.doneScroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: max(24px, env(safe-area-inset-top)) 20px 20px; }
+/* 맨 위 줄(닫기)이 안전 영역을 맡는다 */
+.headEnd { justify-content: flex-end; padding-right: 4px; }
+.doneScroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; }
 .doneHead { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .check { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin-bottom: 8px; border-radius: 50%; background: var(--app-success-bg); color: var(--app-success); }
 .doneTitle { margin: 0; font-size: 1.375rem; font-weight: 800; line-height: 1.3; word-break: keep-all; }
