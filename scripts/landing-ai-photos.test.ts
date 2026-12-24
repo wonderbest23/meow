@@ -286,7 +286,7 @@ async function main() {
     for (const line of off.system.split("\n").slice(0, -1)) assert.ok(on.system.includes(line), `켜져도 기존 규칙은 그대로: ${line.slice(0, 30)}`);
     for (const must of ["photos", "손님에게 보이지 않", "가게 건물", "menu.items 와 같은 순서", "손만", "글자 없는 단순한 도형", "색 이름 하나", "photos 는 모두 빈 값으로 둡니다"]) assert.ok(on.system.includes(must), `켜짐 규칙: ${must}`);
     const example = JSON.parse(on.system.split("\n").at(-1)!) as Record<string, unknown>;
-    assert.deepEqual(Object.keys(example.photos as object).sort(), ["cards", "hero", "logo", "menu", "mood"]);
+    assert.deepEqual(Object.keys(example.photos as object).sort(), ["beautyOnly", "cards", "hero", "logo", "menu", "mood"]); // beautyOnly: 필수1-미용 — 글 채우기 AI 의 판정 칸
     assert.ok(!("photos" in (JSON.parse(off.system.split("\n").at(-1)!) as object)));
     assert.equal(on.system.split("\n").at(-2), "JSON 객체 하나만 출력합니다:", "JSON 안내 줄은 그대로 마지막 앞");
   });
@@ -415,12 +415,12 @@ async function main() {
     }
   });
   /*
-   * 필수1-미용 — '시술'은 미용 업종(네일 · 속눈썹 · 왁싱 · 헤어)도 쓰는 말이다. 사진 일을 만들 때 넷이 다 맞아야만 풀린다:
-   * 가게 이름 · 업종이 미용이다 · 의료 시술 말이 어느 칸에도 없다 · '시술' 앞 알맹이 말이 아는 미용 일이다(꾸밈말 · 문장부호는 건너뜀 · 모르면 막음).
-   * 한 줄 판정(isMedicalBusinessText)은 예전 그대로 '시술'이면 의료다.
-   * (2026-12-24 운영: 망원동 1인 네일숍이 '젤네일 기본 시술' 한마디로 AI 사진 0장. 독립 대조 두 번이 찾은 새는 사례를 모두 아래에 고정)
+   * 필수1-미용 — '시술'은 미용 가게(네일 · 속눈썹 · 왁싱 · 헤어)도 쓰는 말이다. 낱말 규칙으로는 가를 수 없어(독립 대조 세 번이 규칙 세 가지를 뚫음)
+   * 읽는 일은 글 채우기 AI 가 한다: photos.beautyOnly 가 true 일 때만 풀리고, 그래도 아는 의료 시술 말이 어느 칸에든 있으면 막는다(코드 바닥).
+   * 판정이 없는 옛 글 · false 는 예전 그대로 0장. 한 줄 판정(isMedicalBusinessText)도 예전 그대로다.
+   * (2026-12-24 운영: 망원동 1인 네일숍이 '젤네일 기본 시술' 한마디로 AI 사진 0장. 대조가 찾은 새는 사례를 모두 아래에 고정)
    */
-  const sisulJobs = (name: string, ...texts: string[]) => planPhotoJobs(draftFor("0-290", name), coachPlan({ description: texts[0] ?? "" }, texts.slice(1).map((value, index) => ({ key: index % 2 ? "business" : "offer", value }))), PHOTOS);
+  const sisulJobs = (beautyOnly: boolean | undefined, name: string, ...texts: string[]) => planPhotoJobs(draftFor("0-290", name), coachPlan({ description: texts[0] ?? "" }, texts.slice(1).map((value, index) => ({ key: index % 2 ? "business" : "offer", value }))), beautyOnly === undefined ? PHOTOS : { ...PHOTOS, beautyOnly });
   const BEAUTY_SHOPS: Array<[string, ...string[]]> = [
     ["망원동 1인 네일숍", "퇴근길에 들러 손끝을 정리하는 동네 네일숍", "젤네일 기본 시술 75,000원", "대표가 혼자 시술해요. 하루 최대 5명까지만 예약을 받아 한 분 한 분 차분하게 해 드려요"],
     ["망원동 1인 네일숍", "군더더기 없이 깔끔한 젤네일 기본 시술 하나에 집중해요", "지금은 젤네일 기본 시술을 하고 있어요", "매장에서 젤네일 기본 시술을 받아요"],
@@ -430,8 +430,8 @@ async function main() {
     ["새봄 네일", "젤네일시술 전문", "[젤네일] 시술"],
   ];
   const MEDICAL_SHOPS: Array<[string, ...string[]]> = [
-    /* 가게 이름 · 업종이 미용이 아니면 '시술'은 그대로 의료(업종은 앱의 업종 분류가 설명에서 읽은 것도 포함한다) */
-    ["새봄", "", "시술 예약"], ["새봄", "", "기본 시술", "예약제 시술"], ["새봄에스테틱", "피부관리실. 왁싱과 리쥬란, 쥬베룩", "당일 시술"], ["뷰티샵", "왁싱, 하이푸, 피코토닝", "예약제 시술"],
+    /* 미용 낱말이 없는 '시술' · 피부관리실 */
+    ["새봄", "", "시술 예약"], ["새봄", "", "기본 시술"], ["새봄에스테틱", "피부관리실. 왁싱과 리쥬란, 쥬베룩", "당일 시술"], ["뷰티샵", "왁싱, 하이푸, 피코토닝", "예약제 시술"],
     ["모발이식 센터", "헤어라인 디자인", "시술 상담"], ["헤어스트로크 눈썹", "", "당일 시술"], ["헤어라인 도트", "헤어 시술"],
     /* 미용 가게여도 의료 시술 말이 어느 칸에든 있으면 */
     ["새봄 네일", "문제성 발톱 · 티눈 관리", "예약제 시술"], ["새봄 속눈썹", "속눈썹 연장 시술", "눈썹 콤보 · 퍼머넌트 메이크업"], ["새봄 속눈썹", "속눈썹 펌 시술 · PMU 눈썹"], ["새봄 속눈썹", "속눈썹 연장 시술 · 콤보눈썹 · 자연눈썹 결눈썹"], ["새봄 속눈썹", "속눈썹 연장 시술, 입술 립블러쉬"],
@@ -441,7 +441,9 @@ async function main() {
     ["새봄 왁싱", "울쎄라 써마지 시술"], ["새봄 왁싱", "왁싱 · 울세라 당일 시술"], ["새봄 왁싱", "왁싱 · 서마지 당일 시술"], ["새봄 왁싱", "인모드 슈링크 시술"], ["새봄 왁싱", "스킨부스터 시술과 왁싱"], ["새봄 왁싱", "물광 시술 · 왁싱"], ["새봄 왁싱", "IPL 제모 시술"], ["새봄 왁싱", "왁싱과 영구제모 당일 시술"], ["새봄 왁싱", "점 제거 시술"], ["새봄 왁싱", "지방분해 시술"],
     ["새봄 왁싱", "왁싱 · 하이푸 당일 시술"], ["새봄 왁싱", "왁싱 HIFU 당일 시술"], ["새봄 왁싱", "왁싱 · 리쥬란 · 당일 시술"], ["새봄 왁싱", "왁싱 · 쥬베룩 · 맞춤 시술"], ["새봄 왁싱", "왁싱 · 엑소좀 당일 시술"], ["새봄 왁싱", "왁싱 · 피코토닝 당일 시술"], ["새봄 왁싱", "왁싱 · 포텐자 · 당일 시술"], ["새봄 왁싱", "왁싱 · 실리프트 당일 시술"], ["새봄 왁싱", "왁싱 · 톡신 당일 시술"], ["새봄 왁싱", "왁싱 · 안면거상 예약 시술"], ["새봄 왁싱", "왁싱 · 쿨스컬프팅 맞춤 시술"],
     ["새봄 왁싱", "왁싱 · 의사가 직접 시술"], ["새봄 왁싱", "피부 전문의가 직접 시술 · 왁싱"], ["새봄 왁싱", "왁싱 · 사마귀 쥐젖 제거 당일 시술"], ["새봄 왁싱", "왁싱 · 비립종 제거 당일 시술"], ["새봄 왁싱", "색소 · 왁싱 · 기미 잡티 제거 당일 시술"], ["새봄 왁싱", "왁싱 · 삭센다 위고비 맞춤 시술"], ["새봄 왁싱", "왁싱 · 링거 예약 시술"], ["새봄 왁싱", "왁싱 · 추나 예약 시술"], ["새봄 왁싱", "왁싱 · 카이로프랙틱 예약 시술"], ["새봄 왁싱", "botox 왁싱 기본 시술"], ["새봄 왁싱", "filler laser lifting 왁싱 당일 시술"],
-    /* 표에 없는 새 이름 — '시술' 앞 알맹이 말이 모르는 말이면 막는다(꾸밈말 · 문장부호 뒤에 숨어도) */
+    /* 세 번째 대조가 찾은 것 — 피부관리실 · '시술' 뒤나 다른 문장에 놓인 기기 이름 · 질환 */
+    ["새봄스킨", "1인 피부관리실. 올리지오 · 볼뉴머", "당일 시술"], ["새봄스킨", "피부관리실에서 온다와 튠페이스", "예약제 시술"], ["새봄 왁싱", "시술: 올리지오, 볼뉴머"], ["새봄 왁싱", "당일 시술 가능 - 올리지오 · 텐써마"], ["새봄 왁싱", "볼뉴머. 당일 시술"], ["새봄 네일", "당뇨발 환자 네일 케어 시술"], ["새봄 네일", "발톱 감염 염증 페디큐어 시술"], ["새봄 왁싱", "필링 · 박피 · 왁싱 시술"], ["새봄 왁싱", "셀룰라이트 · 고주파 · 왁싱 시술"], ["새봄 왁싱", "아토피 완화 왁싱 시술"], ["동네 미용실", "비절개 헤어 시술"], ["동네 미용실", "두피 재생 줄기세포 · 헤어 케어 시술"], ["새봄 헤어 살롱", "두피 앰플 약침 펌 시술"],
+    /* 표에 없는 이름 — 코드 바닥은 모른다. 글 채우기 AI 의 판정이 막는다(AI_ONLY) */
     ["새봄 왁싱", "올리지오 시술 왁싱"], ["새봄 왁싱", "왁싱 · 올리지오 · 예약 시술"], ["새봄 왁싱", "왁싱 [볼뉴머] 시술"], ["새봄 왁싱", "왁싱 텐써마+시술"], ["새봄 네일", "네일숍 티타늄 시술"], ["새봄 속눈썹", "속눈썹 연장 · 신상 기기 당일 맞춤 시술"],
     /* 다른 의료 말은 그대로 */
     ["새봄 네일", "네일숍 옆 피부과 시술"], ["새봄 네일", "네일 클리닉 시술"], ["동네 미용실", "헤어 성형 시술"],
@@ -449,19 +451,44 @@ async function main() {
   await rule("필수1-미용 isMedicalBusinessText — 한 줄 판정은 그대로: '시술'이면 의료(미용 낱말이 곁에 있어도)", () => {
     for (const word of ["젤네일 기본 시술", "속눈썹 연장 시술", "시술 예약", "리프팅 시술"]) assert.equal(isMedicalBusinessText(word), true, word);
   });
-  await rule("필수1-미용 planPhotoJobs — 가게 이름 · 업종이 미용이고 '시술' 앞이 아는 미용 일이면 사진 일이 나온다(네일숍 · 속눈썹 · 왁싱 · 미용실)", () => {
-    for (const [name, ...texts] of BEAUTY_SHOPS) assert.ok(sisulJobs(name, ...texts).length > 0, `미용: ${name} / ${texts.join(" / ")}`);
+  /* 코드 바닥에 걸리지 않는 것 — 아는 의료 말이 없어 글 채우기 AI 의 판정(false)만이 막는다. 판정을 잰 기록(2026-12-24 · 가게 8곳 · 같은 지시문을 따로따로 답하게 함: 순수 미용 3곳만 true, 새 기기 이름 · 숨은 반영구 · 문제성 발톱 · 두피 바늘 5곳은 false)은 PR 987 본문 */
+  const AI_ONLY = new Set(["새봄 / 시술 예약", "새봄 / 기본 시술", "새봄 네일 / 네일숍 티타늄 시술", "새봄 속눈썹 / 속눈썹 연장 · 신상 기기 당일 맞춤 시술", "헤어라인 도트 / 헤어 시술"]);
+  await rule("필수1-미용 planPhotoJobs — AI 판정(beautyOnly)이 true 인 미용 가게만 사진 일이 나온다 · 판정이 없거나 false 면 예전 그대로 0장", () => {
+    for (const [name, ...texts] of BEAUTY_SHOPS) {
+      assert.ok(sisulJobs(true, name, ...texts).length > 0, `true: ${name} / ${texts.join(" / ")}`);
+      assert.deepEqual(sisulJobs(false, name, ...texts), [], `false: ${name}`);
+      assert.deepEqual(sisulJobs(undefined, name, ...texts), [], `판정 없음(옛 글): ${name}`);
+    }
     const nail = coachPlan({ name: "새봄", industry: "네일" }, [{ key: "offer", value: "젤네일 기본 시술" }]);
-    for (const page of ["0-2226", "0-290", "0-1102", "0-421"]) assert.ok(planPhotoJobs(draftFor(page, "새봄"), nail, PHOTOS).length > 0, `업종 칸이 네일 ${page}`);
-    assert.notEqual(planPhotoMood(draftFor("0-290", "새봄"), nail, PHOTOS), "", "분위기 줄도 풀린다");
+    for (const page of ["0-2226", "0-290", "0-1102", "0-421"]) assert.ok(planPhotoJobs(draftFor(page, "새봄"), nail, { ...PHOTOS, beautyOnly: true }).length > 0, `네일 ${page}`);
+    assert.notEqual(planPhotoMood(draftFor("0-290", "새봄"), nail, { ...PHOTOS, beautyOnly: true }), "", "분위기 줄도 풀린다");
+    assert.equal(planPhotoMood(draftFor("0-290", "새봄"), nail, PHOTOS), "", "판정 없으면 분위기 줄도 막힌다");
   });
-  await rule("필수1-미용 planPhotoJobs — 미용 가게가 아니거나 · 의료 시술 말이 어느 칸에든 있거나 · '시술' 앞이 모르는 말이면 0장(대조가 찾은 사례 전부)", () => {
-    for (const [name, ...texts] of MEDICAL_SHOPS) assert.deepEqual(sisulJobs(name, ...texts), [], `의료: ${name} / ${texts.join(" / ")}`);
-    assert.equal(planPhotoMood(draftFor("0-290", "새봄 왁싱"), coachPlan({ description: "왁싱 · 하이푸 당일 시술" }), PHOTOS), "", "분위기 줄도 막힌다");
+  await rule("필수1-미용 planPhotoJobs — 판정이 없으면 대조가 찾은 사례 전부 0장 · AI 가 true 라 해도 아는 의료 말이 어느 칸에든 있으면 0장(코드 바닥)", () => {
+    for (const [name, ...texts] of MEDICAL_SHOPS) {
+      const label = `${name} / ${texts.filter(Boolean).join(" / ")}`;
+      assert.deepEqual(sisulJobs(undefined, name, ...texts), [], `판정 없음: ${label}`);
+      assert.deepEqual(sisulJobs(false, name, ...texts), [], `false: ${label}`);
+      if (!AI_ONLY.has(label)) assert.deepEqual(sisulJobs(true, name, ...texts), [], `true 여도 바닥: ${label}`);
+    }
+    for (const label of AI_ONLY) assert.ok(MEDICAL_SHOPS.some(([name, ...texts]) => `${name} / ${texts.filter(Boolean).join(" / ")}` === label), `AI_ONLY 가 표에 있다: ${label}`);
+    /* '시술'이 아닌 의료 말은 판정과 상관없이 막는다 */
+    for (const word of ["산부인과", "피부과", "한방 클리닉", "동물병원"]) assert.deepEqual(planPhotoJobs(draftFor("0-290", `새봄 ${word}`), { answers: {} }, { ...PHOTOS, beautyOnly: true }), [], `true 여도 ${word}`);
   });
-  await rule("필수1-미용 프롬프트 — 미용 업종의 시술은 의료가 아니라고, 의료 시술은 비우라고 같은 범위로 말한다", () => {
-    const line = homepageFillPrompt(plan, { photos: true }).system.split("\n").find((text) => text.includes("photos 는 모두 빈 값")) ?? "";
-    for (const must of ["네일", "속눈썹", "왁싱", "헤어", "리프팅", "보톡스", "필러", "레이저", "반영구", "눈썹 문신", "이식", "피부 기기", "병변"]) assert.ok(line.includes(must), `의료 문장: ${must}`);
+  await rule("필수1-미용 판정 읽기 — beautyOnly 는 정확히 true 일 때만 true 로 읽는다(글자 'true' · 1 · 없음은 아니다) · 다듬어도 남는다", () => {
+    const base = RAW_COPY;
+    const read = (beautyOnly: unknown) => normalizeHomepageCopy({ ...base, photos: { hero: "도마 위 빵", beautyOnly } }, { photos: true })?.photos?.beautyOnly;
+    assert.equal(read(true), true);
+    for (const value of ["true", 1, "yes", null, undefined, false, {}]) assert.notEqual(read(value), true, `읽지 않는다: ${String(value)}`);
+    const copy = normalizeHomepageCopy({ ...base, photos: { hero: "도마 위 빵", beautyOnly: true } }, { photos: true });
+    assert.ok(copy, "글을 읽는다");
+    assert.equal(cleanPhotoPlan(copy!, "새봄").photos?.beautyOnly, true, "다듬어도 남는다");
+  });
+  await rule("필수1-미용 프롬프트 — beautyOnly 줄이 언제 true 인지 · 헷갈리면 false 라고 말한다", () => {
+    const system = homepageFillPrompt(plan, { photos: true }).system;
+    const line = system.split("\n").find((text) => text.includes("photos.beautyOnly")) ?? "";
+    for (const must of ["보통 false", "네일", "속눈썹", "왁싱", "헤어", "의료 기기", "피부 기기", "처음 보는 기기", "주사", "반영구", "문신", "이식", "문제성", "피부관리실", "헷갈리면 false"]) assert.ok(line.includes(must), `beautyOnly 줄: ${must}`);
+    assert.ok(system.includes('"beautyOnly":false'), "답 모양 예시에 beautyOnly");
   });
   await rule("필수1 프롬프트 — 의료 문장이 같은 범위를 말한다(진료과 · 한방 · 클리닉 · 동물병원 · 시술)", () => {
     const line = homepageFillPrompt(plan, { photos: true }).system.split("\n").find((text) => text.includes("photos 는 모두 빈 값")) ?? "";

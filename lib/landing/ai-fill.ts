@@ -34,6 +34,8 @@ export const photoPlanSchema = z.object({
   cards: z.array(z.string().max(100)).max(4).default([]),
   mood: z.string().max(80).default(""),
   logo: z.object({ symbol: z.string().max(80).default(""), color: z.string().max(20).default("") }).default({ symbol: "", color: "" }),
+  /* 글 채우기 AI 의 판정 — 계획서의 '시술'이 모두 미용업 일이고 의료와 닿는 것이 하나도 없을 때만 true(아래 isMedicalPhotoTexts). 없으면(옛 글) false 로 본다 */
+  beautyOnly: z.boolean().optional(),
 });
 export type PhotoPlan = z.infer<typeof photoPlanSchema>;
 
@@ -90,7 +92,7 @@ export function normalizePhotoPlan(raw: unknown): PhotoPlan {
   const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const logo = (value.logo && typeof value.logo === "object" ? value.logo : {}) as Record<string, unknown>;
   const list = (items: unknown, max: number) => (Array.isArray(items) ? items : []).slice(0, max).map((item) => clip(item, 100));
-  return { hero: clip(value.hero, 120), menu: list(value.menu, 3), cards: list(value.cards, 4), mood: clip(value.mood, 80), logo: { symbol: clip(logo.symbol, 80), color: clip(logo.color, 20) } };
+  return { hero: clip(value.hero, 120), menu: list(value.menu, 3), cards: list(value.cards, 4), mood: clip(value.mood, 80), logo: { symbol: clip(logo.symbol, 80), color: clip(logo.color, 20) }, ...(value.beautyOnly === true ? { beautyOnly: true } : {}) };
 }
 
 /*
@@ -98,7 +100,7 @@ export function normalizePhotoPlan(raw: unknown): PhotoPlan {
  * 병원 · 의원 · 치과 · 약국 · 한의원 · 한방 · 클리닉, 진료과 이름(성형외과 · 산부인과 · 비뇨기과 · 이비인후과 · 정신건강의학과 …),
  * 시술 · 검진 · 재활 · 요양 · 통증, 그리고 동물병원 · 수의사(수의료도 광고 규제가 있을 수 있어 보수적으로 막는다).
  * 막히면 그 홈페이지는 고정 사진을 쓸 뿐이라 헷갈리면 막는 쪽으로 둔다 — '헤어 클리닉' · '도자기 성형' · '구두 병원'도 막힌다.
- * '시술'은 한 줄만 보면 그대로 의료다(isMedicalBusinessText). 사진 일을 만들 때만 미용 업종에 한해 따로 본다(아래 isMedicalPhotoTexts).
+ * '시술'도 한 줄만 보면 의료다(isMedicalBusinessText). 사진 일을 만들 때만 글 채우기 AI 의 판정으로 미용 가게를 푼다(아래 isMedicalPhotoTexts).
  * 다만 '과'가 조사인 말은 막지 않는다: 김치과 반찬 · 매장 안과 밖 · 실내과 야외 · 런치과 디너 · 재활용 · 한방에 해결.
  * 판정 시험: scripts/landing-ai-photos.test.ts 필수1 · 필수1-미용
  */
@@ -116,50 +118,30 @@ const MEDICAL_PATTERNS: RegExp[] = [
   /(?<![야해교이그제예국시내실섭대])외과/, // 야외과 · 해외과
 ];
 /*
- * '시술' 판정(사진 일을 만들 때만 · isMedicalPhotoTexts) — 넷 다 맞을 때만 의료가 아니다. 하나라도 어긋나면 예전처럼 의료다.
- *  ① 가게 이름 · 업종(trade 칸)에 미용 업종 말이 있다(네일 · 속눈썹 · 왁싱 · 미용실 · 헤어샵 · 이발소) — 설명 어딘가에 한 번 나온 것으로는 안 된다
- *  ② 어느 칸에도 의료 시술 말이 없다(MEDICAL_PROCEDURE: 주사 · 이식 · 반영구 · 눈썹 · 피부 기기 이름 · 병변 · 한방 …)
- *  ③ 모든 '시술' 앞을 거슬러 올라가 처음 만나는 알맹이 말이 아는 미용 일이다(젤네일 · 연장 · 펌 · 왁싱 · 염색 …).
- *     꾸밈말(기본 · 당일 · 혼자 · 예약제 …)과 문장부호는 건너뛴다. 모르는 말을 만나면 막는다(새 기기 이름이 나와도 막히는 쪽).
- *  ④ 그 칸에서 알맹이 말을 못 만나면('대표가 혼자 시술해요') 통과 — ① · ② 가 받친다.
- * 남는 틈(표에 없는 의료 말이 '시술' 없는 다른 칸에만 있을 때)은 글 채우기 AI 가 받친다: 지시문(PHOTO_RULES)이 의료 시술이면 photos 를 비우라고 한다.
+ * '시술' 판정(사진 일을 만들 때 · isMedicalPhotoTexts) — '시술'은 네일 · 속눈썹 · 왁싱 · 헤어 가게도 쓰는 말이다.
+ * 낱말 규칙으로는 가를 수 없다(새 피부 기기 이름 · 피부관리실 · 꾸밈말 뒤에 숨은 말 — 2026-12-24 독립 대조 세 번이 규칙 세 가지를 모두 뚫었다).
+ * 그래서 읽는 일은 글 채우기 AI 가 하고 코드는 그 답을 따른다:
+ *  - 다른 의료 말(MEDICAL_PATTERNS)이 있으면 언제나 의료
+ *  - '시술'이 있으면 의료. 다만 글 채우기 AI 가 계획서 전체를 읽고 photos.beautyOnly 를 true 로 준 때만 푼다(지시문 PHOTO_RULES 의 beautyOnly 줄)
+ *  - AI 가 true 라 해도 아는 의료 시술 말(MEDICAL_PROCEDURE)이 어느 칸에든 있으면 의료(코드 바닥)
+ * 옛 글(beautyOnly 없음)은 예전 그대로 막힌다 — 다시 채우면 판정을 받는다.
  */
 const SISUL = /시술/;
-const BEAUTY_TRADE = /네일|속눈썹|왁싱|미용실|헤어\s?(?:샵|숍|살롱)|이발소|바버\s?샵/;
 const MEDICAL_PROCEDURE = new RegExp([
   "리프팅|보톡스|톡신|필러|레이저|주사|링거|반\\s?영구|영구|퍼머넌트|세미\\s?퍼머|PMU|문신|타투|엠보|콤보|스트로크|블러쉬|아이라인|틴팅|SMP|PRP|MTS|IPL|HIFU|botox|filler|laser|lifting",
-  "(?<!속)눈썹|입술|이식|모발|탈모|무좀|백선|조갑|내성|문제성|파고드|티눈|교정|매몰|쌍꺼풀|거상|윤곽|지방|스컬프팅|흉터|여드름|사마귀|쥐젖|비립종|기미|잡티|색소|미백|피어싱|뚫|마취|치료|영양제",
-  "의사|전문의|에스테틱|메디|더마|울쎄라|울세라|써마지|서마지|슈링크|인모드|하이푸|리쥬란|쥬베룩|엑소좀|토닝|포텐자|실리프트|부스터|물광|삭센다|위고비|라티쎄|추나|카이로|침술|뜸|부항|점\\s?(?:제거|빼)",
+  "(?<!속)눈썹|입술|이식|모발|탈모|무좀|백선|조갑|내성|문제성|파고드|티눈|교정|매몰|쌍꺼풀|거상|윤곽|지방|스컬프팅|흉터|여드름|사마귀|쥐젖|비립종|기미|잡티|색소|미백|피어싱|뚫|마취|치료|영양제|당뇨|감염|염증|박피|필링|고주파|아토피|줄기세포|약침|비절개",
+  "의사|전문의|에스테틱|메디|더마|울쎄라|울세라|써마지|서마지|슈링크|인모드|하이푸|리쥬란|쥬베룩|엑소좀|토닝|포텐자|실리프트|부스터|물광|삭센다|위고비|라티쎄|추나|카이로|침술|뜸|부항|올리지오|볼뉴머|텐써마|튠페이스|온다|점\\s?(?:제거|빼)",
 ].join("|"), "i");
-const SISUL_SERVICE = new Set(["네일", "젤네일", "네일아트", "아트", "젤", "페디", "패디", "페디큐어", "매니큐어", "속눈썹", "연장", "펌", "속눈썹펌", "왁싱", "염색", "커트", "컷", "컬러", "탈색", "드라이", "매직", "붙임머리", "헤어"]);
-const SISUL_SKIP = new Set([
-  "기본", "케어", "혼자", "직접", "위주로", "예약제", "예약", "후", "전", "모든", "당일", "맞춤", "바로", "꼼꼼히", "꼼꼼하게", "꼼꼼한", "편하게", "차분하게", "조용히", "천천히", "정성껏", "깔끔하게", "깔끔한", "없이", "군더더기",
-  "대표가", "원장이", "제가", "저는", "지금은", "매장에서", "주말", "평일", "퇴근", "저녁", "오전", "오후", "하루", "한", "분", "분씩", "분께", "분만",
-]);
-function sisulBeforeOk(value: string): boolean {
-  for (const match of value.matchAll(/시술/g)) {
-    const sentence = value.slice(0, match.index).split(/[.!?\n]/).pop() ?? "";
-    const tokens = sentence.match(/[가-힣A-Za-z0-9]+/g) ?? [];
-    for (let index = tokens.length - 1; index >= 0; index -= 1) {
-      if (SISUL_SKIP.has(tokens[index])) continue;
-      if (!SISUL_SERVICE.has(tokens[index])) return false;
-      break;
-    }
-  }
-  return true;
-}
-const nfkc = (items: Array<string | null | undefined>) => items.map((item) => (typeof item === "string" ? item : "").normalize("NFKC")).filter((item) => item.trim() !== "");
 export function isMedicalBusinessText(text: string | null | undefined): boolean {
   const value = (text ?? "").normalize("NFKC");
   return value.trim() !== "" && (MEDICAL_PATTERNS.some((pattern) => pattern.test(value)) || SISUL.test(value));
 }
-/** 사진 일을 만들 때의 의료 판정 — trade(가게 이름 · 업종)와 나머지 칸을 함께 본다. '시술'만 위 네 조건으로 따로 본다 */
-export function isMedicalPhotoTexts(trade: Array<string | null | undefined>, others: Array<string | null | undefined>): boolean {
-  const tradeTexts = nfkc(trade);
-  const all = [...tradeTexts, ...nfkc(others)];
+/** 사진 일을 만들 때의 의료 판정 — 모든 칸을 함께 본다. beautyOnly: 글 채우기 AI 가 준 판정(photos.beautyOnly === true) */
+export function isMedicalPhotoTexts(texts: Array<string | null | undefined>, beautyOnly: boolean): boolean {
+  const all = texts.map((item) => (typeof item === "string" ? item : "").normalize("NFKC")).filter((item) => item.trim() !== "");
   if (all.some((value) => MEDICAL_PATTERNS.some((pattern) => pattern.test(value)))) return true;
   if (!all.some((value) => SISUL.test(value))) return false;
-  return !(tradeTexts.some((value) => BEAUTY_TRADE.test(value)) && !all.some((value) => MEDICAL_PROCEDURE.test(value)) && all.every(sisulBeforeOk));
+  return !(beautyOnly === true && !all.some((value) => MEDICAL_PROCEDURE.test(value)));
 }
 
 /*
@@ -270,6 +252,7 @@ export function cleanPhotoPlan(copy: HomepageCopy, businessName: string, guard: 
       cards: photos.cards.map((line) => tidy(line)),
       mood: tidy(photos.mood),
       logo: { symbol: sanitizeLogoScene(photos.logo.symbol, full), color: sanitizeLogoScene(photos.logo.color, full) },
+      ...(photos.beautyOnly === true ? { beautyOnly: true } : {}),
     },
   };
 }
@@ -377,9 +360,10 @@ const PHOTO_RULES = [
   "- photos 어디에도 사람 얼굴·사람 이름·상호·글자·숫자·간판·가격표·다른 회사 상표·인증 마크·시술 전후 모습은 쓰지 않습니다. 손이 꼭 필요하면 '손만'이라고 씁니다.",
   "- photos.mood 는 모든 사진에 공통인 분위기 한 줄(빛·색감·배경 재질)입니다.",
   "- photos.logo.symbol 은 글자 없는 단순한 도형 하나(예: 둥근 빵 모양), photos.logo.color 는 색 이름 하나(예: 갈색)입니다.",
-  "- 병원·의원·치과·한의원·한방·약국·클리닉·동물병원이거나 진료과(성형외과·피부과·산부인과·비뇨기과·이비인후과·정신건강의학과 등)·검진·재활·요양·의료 시술(리프팅·보톡스·필러·레이저·주사·반영구·눈썹 문신·이식·피부 기기 시술·병변 제거)처럼 의료와 닿은 업종이면 photos 는 모두 빈 값으로 둡니다. 네일·속눈썹·왁싱·헤어 같은 미용 업종의 시술은 의료가 아니니 photos 를 씁니다(다만 지시문에 '시술'이라는 낱말은 쓰지 않고 손톱·도구·매장처럼 눈에 보이는 것으로 씁니다).",
+  "- 병원·의원·치과·한의원·한방·약국·클리닉·동물병원이거나 진료과(성형외과·피부과·산부인과·비뇨기과·이비인후과·정신건강의학과 등)·시술·검진·재활·요양처럼 의료와 닿은 업종이면 photos 는 모두 빈 값으로 둡니다. 다만 아래 beautyOnly 가 true 인 미용 가게는 photos 를 씁니다(지시문에 '시술'이라는 낱말은 쓰지 않고 손톱·도구·매장처럼 눈에 보이는 것으로 씁니다).",
+  "- photos.beautyOnly 는 보통 false 입니다. 계획서에 '시술'이라는 말이 있을 때, 이 가게가 네일·속눈썹 연장이나 펌·왁싱·헤어(커트·펌·염색)만 하는 미용 가게이고, 계획서 어디에도 의료 행위·의료 기기나 피부 기기(이름을 처음 보는 기기 포함)·주사·약·반영구 화장이나 눈썹 문신·이식·질환이나 문제성 손발톱 관리·피부관리실 시술이 없을 때만 true 로 씁니다. 하나라도 있거나 조금이라도 헷갈리면 false 입니다.",
 ];
-const PHOTO_JSON_EXAMPLE = ',"photos":{"hero":"","menu":[""],"cards":[""],"mood":"","logo":{"symbol":"","color":""}}}';
+const PHOTO_JSON_EXAMPLE = ',"photos":{"hero":"","menu":[""],"cards":[""],"mood":"","logo":{"symbol":"","color":""},"beautyOnly":false}}';
 
 export function homepageFillPrompt(plan: PlanLike, options: { photos?: boolean } = {}): { system: string; user: string } {
   const coach = readCoach(plan.answers);
