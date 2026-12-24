@@ -4,7 +4,7 @@ import { landingPageDataSchema } from "./page-data";
 import { businessPhotoSet, PHOTO_SLOTS } from "./photo-library";
 import { isAiPhoto, isStockPhoto, ownerPhoto, settlePhotoMix } from "./photo-mix";
 import { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl } from "./ai-photo-notice";
-import { homepageCopyOf, isMedicalBusinessText, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
+import { homepageCopyOf, isMedicalPhotoTexts, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
 import { readCoach } from "../plan-builder/coach";
 import { specificIndustryLabel } from "../plan-builder/business-launch";
 
@@ -62,18 +62,19 @@ function photoSetKey(draft: LandingDraft, plan: PlanLike): string {
 }
 
 /**
- * 의료 업종인가 — 업종 · 상호 · 사업 설명(전체) · 대표 상품 글 어디에든 의료 말이 있으면 참(넓은 판정: ai-fill.ts isMedicalBusinessText).
+ * 의료 업종인가 — 업종 · 상호 · 사업 설명(전체) · 대표 상품 글 어디에든 의료 말이 있으면 참(넓은 판정: ai-fill.ts isMedicalPhotoTexts).
+ * '시술'만은 글 채우기 AI 의 판정(photos.beautyOnly)이 true 일 때 푼다 — 낱말 규칙으로는 미용 시술과 의료 시술을 가를 수 없어서다.
  * 사진 묶음 고르기(photoSetKey)와 따로 본다: 그쪽은 '동물병원'을 반려동물로, '산부인과'를 못 알아보는 좁은 판정이다.
  */
-export function isMedicalPhotoBusiness(draft: LandingDraft, plan: PlanLike): boolean {
+export function isMedicalPhotoBusiness(draft: LandingDraft, plan: PlanLike, photos?: PhotoPlan | null): boolean {
   const coach = readCoach(plan.answers);
   const content = draft.pageData?.businessContent;
-  return [
+  return isMedicalPhotoTexts([
     specificIndustryLabel(plan), coach?.business.industry,
     content?.businessName, draft.businessName, coach?.business.name, plan.title,
     coach?.business.description, content?.description,
     content?.offer, ...(coach?.fields ?? []).filter((field) => field.key === "offer" || field.key === "business").map((field) => field.value),
-  ].some((text) => typeof text === "string" && isMedicalBusinessText(text));
+  ], photos?.beautyOnly === true);
 }
 
 export function planPhotoJobs(draft: LandingDraft, plan: PlanLike, photos: PhotoPlan | null | undefined): PhotoJob[] {
@@ -81,7 +82,7 @@ export function planPhotoJobs(draft: LandingDraft, plan: PlanLike, photos: Photo
   const slots = PHOTO_SLOTS[page];
   const cardPlan = CARD_PLAN[page];
   if (!photos || !slots || !cardPlan) return [];
-  if (isMedicalPhotoBusiness(draft, plan)) return [];
+  if (isMedicalPhotoBusiness(draft, plan, photos)) return [];
   /*
    * 지시문은 여기서 한 번 더 거른다(cleanPhotoPlan 을 거치지 않은 옛 photos · 손으로 고친 값이 와도) —
    * 상호는 빼고, 연락처 · 주소 · 숫자열 · 이름 · 금지어가 걸린 줄은 일을 만들지 않는다(그 자리는 고정 사진).
@@ -104,7 +105,7 @@ export function planPhotoJobs(draft: LandingDraft, plan: PlanLike, photos: Photo
 
 /** photoPrompt 에 넘길 공통 분위기 — 지시문과 같은 규칙으로 거른다(걸리면 빈 값 · 의료 업종도 빈 값) */
 export function planPhotoMood(draft: LandingDraft, plan: PlanLike, photos: PhotoPlan | null | undefined): string {
-  if (!photos || isMedicalPhotoBusiness(draft, plan)) return "";
+  if (!photos || isMedicalPhotoBusiness(draft, plan, photos)) return "";
   return sanitizeScene(photos.mood, photoGuardContext(plan, draft));
 }
 
