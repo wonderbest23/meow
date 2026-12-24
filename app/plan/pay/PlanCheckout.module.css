@@ -4,8 +4,8 @@
  *   흰 바탕 · 카드는 가는 테두리(그림자 없음) · 아이콘 칸은 파란 기운 · 아래 결제 줄은 가는 선(그림자 없음) · 고정 색 없이 토큰만.
  *   결제 단추는 공통 주 단추 그대로 — 틀(AppChrome.module.css .surface[data-frame]) 안에서 납작한 파랑이 된다. 결제 흐름 · 금액 · 문구는 건드리지 않는다.
  */
-.page { --frame-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --frame-tint: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
-:global(html[data-app-theme="dark"]) .page { --frame-accent: var(--ui-blue); }
+.page { --frame-accent: var(--ui-accent); --frame-tint: var(--ui-tint); }
+:global(html[data-app-theme="dark"]) .page { --frame-accent: var(--ui-accent); }
 
 .page {
   min-height: 100vh;
@@ -125,7 +125,7 @@
 .agreeAll strong, .noRefund strong { display: block; color: var(--text-strong, var(--app-text)); font-weight: 700; }
 .agreeAll small, .noRefund small { display: block; margin-top: 2px; font-size: .75rem; color: var(--text-muted, var(--app-muted)); }
 .agreeList { display: grid; gap: 9px; padding: 0 4px; }
-.agreeList input, .agreeAll input { width: 18px; height: 18px; margin-top: 1px; flex: none; accent-color: var(--ui-blue); }
+.agreeList input, .agreeAll input { width: 18px; height: 18px; margin-top: 1px; flex: none; accent-color: var(--ui-accent); }
 .agreeList a, .disclaimer a { color: var(--frame-accent); text-decoration: underline; text-underline-offset: 2px; }
 .noRefund { padding: 10px 12px; border-radius: 10px; background: var(--app-warning-bg); }
 .disclaimer { margin: 0; font-size: .75rem; line-height: 1.6; color: var(--text-muted, var(--app-muted)); }

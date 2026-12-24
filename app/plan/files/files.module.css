@@ -11,7 +11,7 @@
 .screen { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: calc(100dvh - var(--talk-top) - 54px - 28px - env(safe-area-inset-bottom)); }
 .segment { box-sizing: border-box; display: flex; gap: 0; height: 44px; padding: 0; border-radius: 0; background: transparent; border-bottom: 1px solid var(--ui-hair); }
 .segment button { flex: 1; height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; color: #7a7a7a; font-size: 15px; font-weight: 600; cursor: pointer; }
-.segment button[aria-selected="true"] { background: transparent; color: #000000; box-shadow: inset 0 -2px 0 var(--ui-blue); }
+.segment button[aria-selected="true"] { background: transparent; color: #000000; box-shadow: inset 0 -2px 0 var(--ui-accent); }
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 0 72px; text-align: center; }
 .emptyIcon { width: 54px; height: 54px; color: #b2b2b2; }
 .emptyTitle { margin: 12px 0 0; color: #000000; font-size: 17px; font-weight: 700; line-height: 20px; }
@@ -20,7 +20,7 @@
 .groups section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
 .day { margin: 8px 0 0; color: #acacac; font-size: 14px; font-weight: 500; grid-column: 1 / -1; }
 .item { display: flex; align-items: stretch; gap: 8px; min-height: 0; min-width: 0; color: #000000; text-decoration: none; flex-direction: column; }
-.itemTile { flex: none; display: grid; place-items: center; width: auto; height: auto; border-radius: 14px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--tab-accent); aspect-ratio: 4 / 3; }
+.itemTile { flex: none; display: grid; place-items: center; width: auto; height: auto; border-radius: 14px; background: var(--ui-tint); color: var(--tab-accent); aspect-ratio: 4 / 3; }
 .itemTile svg { width: 30px; height: 30px; }
 /* 파일 종류 그림(2026-12-16) — 종이 모양 선 그림. 파일은 틀(mask)이고 색은 화면의 파랑 하나. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
 .tileArt { display: block; width: 44px; height: 44px; background: var(--tab-accent, var(--ui-ink)); -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: contain; mask-size: contain; }
@@ -37,7 +37,7 @@
 .create svg { width: 20px; height: 20px; }
 .create:focus-visible, .emptyCreate:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 /* 빈 '파일' 칸의 만들기 단추 하나 — 검정 알약(같은 화면 팔레트) */
-.emptyCreate { display: inline-flex; align-items: center; gap: 4px; height: 40px; margin-top: 20px; padding: 0 18px 0 14px; border: 0; border-radius: 12px; background: var(--tab-fill); color: #ffffff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.emptyCreate { display: inline-flex; align-items: center; gap: 4px; height: 40px; margin-top: 20px; padding: 0 18px 0 14px; border: 0; border-radius: var(--ui-r); background: var(--tab-fill); color: var(--ui-on-fill); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .emptyCreate svg { width: 18px; height: 18px; }
 .kinds { display: grid; gap: 8px; }
 .kind { display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 0 8px 0 14px; border-radius: 20px; background: #fafafa; color: #000000; text-decoration: none; }
@@ -62,7 +62,7 @@
    사장님: "기능은 살리되 다른 플랫폼처럼 보여야 해". 규칙 시험: scripts/rule-tabs-new-look.test.ts */
 :global(html[data-app-theme="dark"]) :is(.segment) { background: transparent; }
 :global(html[data-app-theme="dark"]) .segment button[aria-selected="true"] { background: transparent; }
-:global(html[data-app-theme="dark"]) :is(.itemTile) { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--tab-accent); }
+:global(html[data-app-theme="dark"]) :is(.itemTile) { background: var(--ui-tint); color: var(--tab-accent); }
 /* 새 모양의 글자 · 단추 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로 */
-.screen { --tab-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --tab-fill: color-mix(in srgb, var(--ui-blue) 68%, black); }
-:global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-blue); }
+.screen { --tab-accent: var(--ui-accent); --tab-fill: var(--ui-fill); }
+:global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-accent); }

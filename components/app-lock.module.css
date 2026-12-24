@@ -4,11 +4,11 @@
 .screen { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--rc-lock-gap); background: var(--rc-lock-bg); }
 .icon { width: var(--rc-lock-icon); height: var(--rc-lock-icon); color: var(--rc-lock-icon-color); }
 .title { margin: 0; padding: 0 var(--rc-lock-title-pad); color: var(--rc-lock-icon-color); font-size: var(--rc-lock-title); font-weight: 600; text-align: center; word-break: keep-all; }
-.go { box-sizing: border-box; height: var(--rc-lock-go-h); padding: 0 var(--rc-lock-go-pad); border: 0; border-radius: 999px; background: var(--rc-lock-go-bg); color: var(--rc-lock-go-fg); font: inherit; font-size: var(--rc-lock-go-size); font-weight: 600; cursor: pointer; transition: scale var(--press-out) var(--press-ease), opacity var(--press-out) var(--press-ease); }
+.go { box-sizing: border-box; height: var(--rc-lock-go-h); padding: 0 var(--rc-lock-go-pad); border: 0; border-radius: var(--ui-r); background: var(--rc-lock-go-bg); color: var(--rc-lock-go-fg); font: inherit; font-size: var(--rc-lock-go-size); font-weight: 600; cursor: pointer; transition: scale var(--press-out) var(--press-ease), opacity var(--press-out) var(--press-ease); }
 /* 누름은 scale 속성으로(전역 누름과 겹쳐 두 번 줄지 않게 · 규칙 scripts/rule-press-feel.test.ts 2) */
 .go:active { scale: var(--rc-lock-press); opacity: .7; transition-duration: var(--press-in); }
 /* 움직임 줄이기 — 이 누름 값은 잠긴 화면 뿌리의 style 로 들어와 전역 변수(--press-scale: 1)가 닿지 않는다. 크기만 되돌린다(규칙 scripts/rule-press-feel.test.ts 4) */
 @media (prefers-reduced-motion: reduce) { .go:active { scale: none; } }
 .go:focus-visible { outline: 2px solid var(--rc-lock-go-bg); outline-offset: 2px; }
 .why { min-height: 1.4em; margin: calc(var(--rc-lock-gap) * -0.5) 0 0; color: var(--rc-lock-icon-color); font-size: var(--rc-toast-size); opacity: .5; }
-.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 1001; display: flex; align-items: center; box-sizing: border-box; max-width: calc(100% - 32px); height: var(--rc-toast-h); padding: 0 20px; border-radius: 999px; background: var(--rc-toast-bg); color: var(--rc-toast-fg); font-size: var(--rc-toast-size); white-space: nowrap; transform: translateX(-50%); }
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 1001; display: flex; align-items: center; box-sizing: border-box; max-width: calc(100% - 32px); height: var(--rc-toast-h); padding: 0 20px; border-radius: var(--ui-r); background: var(--rc-toast-bg); color: var(--rc-toast-fg); font-size: var(--rc-toast-size); white-space: nowrap; transform: translateX(-50%); }

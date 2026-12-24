@@ -2,8 +2,8 @@
    색은 --app-* · --ui-* 토큰(문의 화면 app/plan/inquiries/page.module.css 와 같은 것). 바깥 여백은 감싸는 쪽(문의 화면 격자 gap)이 정한다 */
 .reply { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid var(--ui-hair, #e5e8eb); border-radius: 14px; background: var(--ui-card, #fff); min-width: 0; }
 .head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.tag { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--app-soft, #eef4ff); color: var(--app-primary, #3272db); font-size: .75rem; font-weight: 700; white-space: nowrap; }
-.check { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--app-warning-bg, #fff4e5); color: var(--app-warning, #8a4b00); font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--ui-r-tag); background: var(--app-soft, #eef4ff); color: var(--app-primary, #3272db); font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.check { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--ui-r); background: var(--app-warning-bg, #fff4e5); color: var(--app-warning, #8a4b00); font-size: .75rem; font-weight: 700; white-space: nowrap; }
 .text { width: 100%; box-sizing: border-box; min-width: 0; padding: 12px; border: 1px solid var(--ui-hair, #e5e8eb); border-radius: 10px; background: var(--app-bg, #fff); color: var(--app-text, #191f28); font: inherit; font-size: 1rem; line-height: 1.6; resize: vertical; word-break: keep-all; overflow-wrap: anywhere; }
 .text:focus { outline: 0; border-color: var(--app-primary, #3272db); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary, #3272db) 14%, transparent); }
 .reasons { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }

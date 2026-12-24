@@ -17,10 +17,10 @@
  *   강조색은 파랑 하나(--v2-accent: 흰 바탕 위 짙은 파랑, 어두운 화면은 --ui-blue). 높이는 고정하지 않는다(큰 글씨에서 늘어난다) · 타일은 큰 글씨에서 한 줄에 하나.
  */
 @media (max-width:900px) {
-  .index { --v2-accent:color-mix(in srgb, var(--ui-blue) 68%, black); }
-  :global(html[data-app-theme="dark"]) .index { --v2-accent:var(--ui-blue); }
+  .index { --v2-accent:var(--ui-accent); }
+  :global(html[data-app-theme="dark"]) .index { --v2-accent:var(--ui-accent); }
   .profile { display:flex; align-items:center; gap:14px; box-sizing:border-box; min-width:0; margin-bottom:16px; padding:16px; border:1px solid var(--ui-hair); border-radius:16px; background:var(--ui-card); }
-  .face { display:grid; flex:none; place-items:center; box-sizing:border-box; width:48px; height:48px; border-radius:50%; background:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color:var(--v2-accent); }
+  .face { display:grid; flex:none; place-items:center; box-sizing:border-box; width:48px; height:48px; border-radius:50%; background:var(--ui-tint); color:var(--v2-accent); }
   .face > svg { width:24px; height:24px; stroke-width:1.8; }
   .profileName { min-width:0; margin:0; color:var(--app-text); font-size:1.0625rem; font-weight:700; line-height:1.4; overflow-wrap:anywhere; }
   .search { display:flex; margin-top:0; color:var(--app-muted); }
@@ -28,7 +28,7 @@
   .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap:12px; min-width:0; }
   .tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; box-sizing:border-box; min-width:0; min-height:5.5rem; padding:12px 8px; border:1px solid var(--ui-hair); border-radius:14px; background:var(--ui-card); color:var(--app-text); font-size:.9375rem; font-weight:500; line-height:1.4; text-align:center; text-decoration:none; word-break:keep-all; overflow-wrap:anywhere; -webkit-tap-highlight-color:transparent; }
   .tile > svg { flex:none; width:24px; height:24px; color:var(--v2-accent); stroke-width:1.8; }
-  .tile:active { background:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+  .tile:active { background:var(--ui-tint); }
   .tile:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
   .rows { display:flex; flex-direction:column; margin-top:20px; }
   .item { display:flex; align-items:center; gap:12px; box-sizing:border-box; min-height:3.25rem; padding:.5rem 4px; color:var(--app-text); font-size:1rem; line-height:1.4; text-decoration:none; overflow-wrap:anywhere; -webkit-tap-highlight-color:transparent; }
@@ -51,9 +51,9 @@
  *   흰 바탕 · 회색 띠로 나눈 줄 대신 묶음 이름(13 굵게) + 가는 테두리 카드 r16 · 줄 64 이상 · 강조색은 파랑 하나(스위치 켜짐 · 고른 알약 · 주 단추).
  *   줄 부품(components/settings-row)은 그대로 쓰고 이 화면들 안에서만 모양을 덮는다 — 문의 · 문제 알리기 등 다른 화면의 줄은 그대로다. 선택자를 겹쳐 쓴 곳은 부품 쪽 규칙보다 앞서기 위해서다.
  */
-.page { --frame-accent:color-mix(in srgb, var(--ui-blue) 68%, black); --frame-fill:color-mix(in srgb, var(--ui-blue) 68%, black); --frame-fill-hover:color-mix(in srgb, var(--ui-blue) 58%, black); --frame-tint:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
-:global(html[data-app-theme="dark"]) .page { --frame-accent:var(--ui-blue); }
-.page :global([data-variant=primary][data-size]) { background:var(--frame-fill); border-color:transparent; border-radius:12px; box-shadow:none; color:var(--app-on-cta); font-weight:700; }
+.page { --frame-accent:var(--ui-accent); --frame-fill:var(--ui-fill); --frame-fill-hover:var(--ui-fill-hover); --frame-tint:var(--ui-tint); }
+:global(html[data-app-theme="dark"]) .page { --frame-accent:var(--ui-accent); }
+.page :global([data-variant=primary][data-size]) { background:var(--frame-fill); border-color:transparent; border-radius: var(--ui-r); box-shadow:none; color: var(--ui-on-fill); font-weight:700; }
 .page :global([data-variant=primary][data-size]):hover:not(:disabled) { background:var(--frame-fill-hover); }
 .page :global(input[role=switch]):checked { background:var(--ui-switch-on); }
 .page :global([role=group]) > button[aria-pressed=true] { background:var(--frame-tint); color:var(--frame-accent); font-weight:600; }

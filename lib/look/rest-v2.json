@@ -1,18 +1,18 @@
 {
   "_": "남은 화면 맞추기 값 — 사람 탭(직원 연결 아이디어 · 사람 추가 · 친구 요청 · 업무 가르치기 · 일 지도) · 사업 작업실 · 제안서 편집 · 2단계 코드 · 손님 홈페이지 없음 안내 · 초대 코드. 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 가는 선 · 그림자 없는 납작한 파란 단추 · 고른 것은 파랑(2차 시안 lib/look/sub-v2-my.json · 탭 화면 lib/look/tabs-look.json 과 같은 색 체계). 화면 CSS 가 이 값인지는 scripts/rule-rest-v2.test.ts 가 본다.",
   "white": "var(--ui-card)",
-  "tint": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "tint": "var(--ui-tint)",
   "accent": "var(--rest-accent)",
-  "accentValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
-  "accentDark": "var(--ui-blue)",
+  "accentValue": "var(--ui-accent)",
+  "accentDark": "var(--ui-accent)",
   "fill": "var(--rest-fill)",
-  "fillValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
-  "fillDark": "var(--ui-blue)",
+  "fillValue": "var(--ui-fill)",
+  "fillDark": "var(--ui-accent)",
   "onFill": "var(--rest-on-fill)",
   "onFillValue": "var(--ui-card)",
   "onFillDark": "var(--ui-on-ink)",
   "hair": "1px solid var(--ui-hair)",
-  "ring": "inset 0 0 0 1px var(--ui-blue)",
+  "ring": "inset 0 0 0 1px var(--ui-accent)",
   "tap": 44,
   "button": {
     "radius": "12px",
@@ -70,8 +70,8 @@
     "width": "320px"
   },
   "flat": {
-    "fill": "color-mix(in srgb, var(--ui-blue) 68%, black)",
-    "fillDark": "var(--ui-blue)",
+    "fill": "var(--ui-fill)",
+    "fillDark": "var(--ui-accent)",
     "weight": "700",
     "onFillDark": "var(--ui-on-ink)"
   },

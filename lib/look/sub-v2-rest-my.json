@@ -37,7 +37,7 @@
     "weight": "700",
     "background": "var(--sub-accent)",
     "color": "var(--ui-card)",
-    "darkBackground": "var(--ui-blue)",
+    "darkBackground": "var(--ui-accent)",
     "darkColor": "var(--ui-on-ink)"
   },
   "level": {

@@ -5,7 +5,7 @@
 .title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--app-text, #191f28); font-size: .875rem; }
 /* 네이버 톡톡 표시 색(브랜드 초록) — 그림 하나라 테마와 상관없이 같다 */
 .title svg { flex: none; color: #03c75a; }
-.live { padding: 1px 8px; border-radius: 999px; background: var(--app-success-bg, #eef8f2); color: var(--app-success, #267959); font-size: .75rem; font-weight: 700; }
+.live { padding: 1px 8px; border-radius: var(--ui-r-tag); background: var(--app-success-bg, #eef8f2); color: var(--app-success, #267959); font-size: .75rem; font-weight: 700; }
 .line { margin: 0; color: var(--app-body, #4e5968); font-size: .8125rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 /* 단계 번호(1. 2. 3. 4.) — li 를 grid 로 두면 번호가 사라진다(list-item 이어야 번호가 그려진다) */
 .steps { display: grid; gap: 10px; margin: 0; padding-left: 22px; list-style: decimal outside; color: var(--app-body, #333d4b); font-size: .8125rem; line-height: 1.55; }

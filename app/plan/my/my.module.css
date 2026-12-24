@@ -57,7 +57,7 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .note + .rows { margin-top: 8px; }
 
 .note { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; column-gap: 13px; align-items: start; padding: 14px 16px 14px 20px; }
-.noteIcon { width: 20px; height: 20px; margin-top: 4px; color: var(--ui-blue); }
+.noteIcon { width: 20px; height: 20px; margin-top: 4px; color: var(--ui-accent); }
 .noteText { display: grid; min-width: 0; }
 .noteText b { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 20px; }
 .noteText span { margin-top: 3px; color: var(--ui-sub); font-size: 14px; line-height: 16px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -105,13 +105,13 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
  */
 .screen .card { border-radius: 0; background: transparent; }
 .screen .account { grid-template-columns: 52px minmax(0, 1fr) 20px; column-gap: 14px; min-height: 72px; padding: 2px 0 18px; }
-.screen .accountIcon { box-sizing: border-box; width: 52px; height: 52px; padding: 14px; border-radius: 50%; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--tab-accent); }
+.screen .accountIcon { box-sizing: border-box; width: 52px; height: 52px; padding: 14px; border-radius: 50%; background: var(--ui-tint); color: var(--tab-accent); }
 .screen .accountText b { font-size: 18px; font-weight: 700; line-height: 24px; }
 .screen .account + .usage { margin-top: 0; }
 .screen .usage { padding: 18px 0; border-top: 1px solid var(--ui-hair); }
 .screen .usagePct { color: var(--tab-accent); font-weight: 600; }
 .screen .meter { height: 6px; }
-.screen .meter i { background: var(--ui-blue); }
+.screen .meter i { background: var(--ui-accent); }
 .screen .conn { margin-top: 0; padding: 18px 0; border-top: 1px solid var(--ui-hair); }
 .screen .group { margin: 0 -16px; padding: 20px 16px 0; border-top: 8px solid var(--ui-page); }
 .screen .conn + .group { margin-top: 0; }
@@ -137,7 +137,7 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .levelCard { box-sizing: border-box; min-width: 0; padding: 24px 16px 12px; border-radius: 33px; background: var(--ui-card); }
 .slider { position: relative; height: 40px; margin-inline: 8px; }
 .track { position: absolute; inset: 0; border-radius: 999px; background: var(--ui-slider-track); overflow: hidden; }
-.fill { position: absolute; top: 0; bottom: 0; left: 0; width: calc(27.5px + var(--at) * (100% - 55px)); border-radius: 999px 0 0 999px; background: var(--ui-blue); transition: width .32s cubic-bezier(.3,1.2,.4,1); }
+.fill { position: absolute; top: 0; bottom: 0; left: 0; width: calc(27.5px + var(--at) * (100% - 55px)); border-radius: 999px 0 0 999px; background: var(--ui-accent); transition: width .32s cubic-bezier(.3,1.2,.4,1); }
 .dot { position: absolute; top: 17.5px; left: calc(27.5px + var(--i) * (100% - 55px) - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--ui-slider-dot); transition: background-color .2s ease; }
 .dot[data-on] { background: var(--ui-slider-dot-on); }
 .thumb { position: absolute; top: 4.5px; left: calc(27.5px + var(--at) * (100% - 55px) - 15.5px); width: 31px; height: 31px; border-radius: 50%; background: var(--ui-card); box-shadow: var(--ui-lift); pointer-events: none; transition: left .32s cubic-bezier(.3,1.2,.4,1), transform .15s ease; }
@@ -210,7 +210,7 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .lockTitle { color: var(--ui-ink); font-size: 17px; line-height: 1.35; }
 .lockLine { color: var(--ui-sub); font-size: 14px; line-height: 1.4; }
 /* 기기 잠금이 없을 때 — 화면 아래 검정 토스트 한 줄(실측 12-3-c) */
-.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 50; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 14px; line-height: 1.4; text-align: center; transform: translateX(-50%); }
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 50; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: var(--ui-r); background: var(--ui-ink); color: var(--ui-on-ink); font-size: 14px; line-height: 1.4; text-align: center; transform: translateX(-50%); }
 .toast:empty { display: none; }
 
 /* 내 설정 › 위젯 — 미리 보기는 위젯 실제 값(23 문서 C-2: 모서리 28 · 원 67(위 26) · 이름 12 medium(위 103) · 아래 양쪽 원 단추 40(가장자리 10)) */
@@ -220,7 +220,7 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .widgetChat, .widgetCall { position: absolute; bottom: 10px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-hair); color: var(--ui-ink); }
 .widgetChat { left: 10px; }
 .widgetCall { right: 10px; }
-.widgetButton { min-height: 48px; margin: 0 0 16px; border: 0; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 16px; font-weight: 600; }
+.widgetButton { min-height: 48px; margin: 0 0 16px; border: 0; border-radius: var(--ui-r); background: var(--ui-ink); color: var(--ui-on-ink); font-size: 16px; font-weight: 600; }
 .widgetSteps { margin: 0 0 16px; padding-left: 20px; color: var(--ui-ink); font-size: 15px; line-height: 1.7; }
 
 /* 지우기 줄 · 확인 창(EraseRow.tsx) — 창 치수는 실측 3-8 되돌리기 창 그대로(가운데 316 r33 · 막 24% · 제목 20 굵게 · 본문 16 #666 · 단추 45 알약 #F0F0F0 사이 8 · 지우는 쪽 #FF0000).
@@ -233,12 +233,12 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .eraseAsk strong { color: var(--ui-ink); font-size: 20px; font-weight: 700; line-height: 1.3; text-align: center; }
 .eraseAsk p { margin: 0 0 12px; color: var(--ui-ask-body); font-size: 16px; line-height: 1.45; text-align: center; }
 .eraseButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.eraseButtons button { height: 45px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ui-ask-button); color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.eraseButtons button { height: 45px; padding: 0 12px; border: 0; border-radius: var(--ui-r); background: var(--ui-ask-button); color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 .eraseButtons button:disabled { opacity: .6; cursor: default; }
 .eraseButtons .eraseYes { color: var(--ui-danger); }
 /* 새 모양의 글자 · 단추 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로 */
-.screen { --tab-accent: color-mix(in srgb, var(--ui-blue) 68%, black); }
-:global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-blue); }
+.screen { --tab-accent: var(--ui-accent); }
+:global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-accent); }
 
 /*
  * ── 2차 시안(2026-12-16) — 알림 하위 화면(/plan/my/alerts). 사장님이 고른 2차 시안, 값은 우리가 정한 값(lib/look/sub-v2-my.json — 참고 앱 실측 아님).
@@ -246,9 +246,9 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
  * 파랑은 --ui-blue 하나 — 흰 바탕 글 · 아이콘은 짙게(--sub-accent), 어두운 화면에서는 --ui-blue 그대로. 위의 알약(.pill …)은 앱 잠금 · 개인정보 안내가 쓰다가 2026-12-17(남은 화면 맞추기)에 이 덩어리의 부품으로 옮겼다(값은 남겨 둔다).
  * 하위 화면 틀(.sub …)과 스위치(.switch)는 그대로. 규칙 시험: scripts/rule-sub-v2-my.test.ts
  */
-.v2 { --sub-accent: color-mix(in srgb, var(--ui-blue) 68%, black); min-width: 0; }
-:global(html[data-app-theme="dark"]) .v2 { --sub-accent: var(--ui-blue); }
-.v2Hero { display: flex; align-items: center; gap: 14px; box-sizing: border-box; min-width: 0; min-height: 88px; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: 20px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--ui-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v2 { --sub-accent: var(--ui-accent); min-width: 0; }
+:global(html[data-app-theme="dark"]) .v2 { --sub-accent: var(--ui-accent); }
+.v2Hero { display: flex; align-items: center; gap: 14px; box-sizing: border-box; min-width: 0; min-height: 88px; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-tint); color: var(--ui-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v2Badge { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ui-card); color: var(--sub-accent); }
 .v2Text { display: grid; flex: 1; gap: 3px; min-width: 0; }
 .v2HeroTitle { color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 24px; overflow-wrap: anywhere; }
@@ -266,7 +266,7 @@ a.v2Row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset
 .v2Icon { flex: none; width: 22px; height: 22px; color: var(--sub-accent); }
 .v2Chev { flex: none; width: 18px; height: 18px; color: var(--ui-faint); }
 /* 알림 꺼짐 안내(AlertsOffNotice) — 파란 기운 줄 하나를 단추로. 누르면 운영체제 알림 설정 */
-.v2Notice { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 64px; margin: 0; margin-bottom: 16px; padding: 12px 12px 12px 16px; border: 1px solid var(--ui-hair); border-radius: 16px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v2Notice { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 64px; margin: 0; margin-bottom: 16px; padding: 12px 12px 12px 16px; border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-tint); color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v2Notice:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .v2Value { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--sub-accent); font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .v2Value .v2Chev { color: var(--sub-accent); }
@@ -281,12 +281,12 @@ a.v2Row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset
 .v2Note { margin: 12px 2px 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
 .v2Note:empty { display: none; }
 .v2Note[data-failed] { color: var(--app-danger); }
-.v2Button { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 0; padding: 0 20px; border: 0; border-radius: 999px; background: var(--sub-accent); color: var(--ui-card); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v2Button { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 0; padding: 0 20px; border: 0; border-radius: var(--ui-r); background: var(--sub-accent); color: var(--ui-card); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v2Button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-:global(html[data-app-theme="dark"]) .v2 .v2Button { background: var(--ui-blue); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) .v2 .v2Button { background: var(--ui-accent); color: var(--ui-on-ink); }
 /* 얼마나 맡기실래요 — 막대 카드(테두리 1 + 안쪽 15 = 막대까지 24 그대로) · 파란 기운 요약 · 아래 안내와 파란 링크 */
 .v2LevelCard { padding: 24px 15px 15px; }
-.v2Summary { margin-top: 20px; padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+.v2Summary { margin-top: 20px; padding: 14px 16px; border-radius: 16px; background: var(--ui-tint); }
 .v2Summary b { display: block; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 21px; }
 .v2Summary p { margin: 6px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
 .v2LevelNote { margin: 16px 2px 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -301,5 +301,5 @@ a.v2Row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset
 .v2Widget { display: grid; justify-items: center; gap: 14px; padding-block: 24px 20px; text-align: center; }
 .v2Widget .widgetPreview { margin: 0; }
 .v2Widget > p { margin: 0; }
-.v2Widget :is(.widgetFace, .widgetChat, .widgetCall) { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--sub-accent); }
+.v2Widget :is(.widgetFace, .widgetChat, .widgetCall) { background: var(--ui-tint); color: var(--sub-accent); }
 .v2Steps { justify-self: stretch; margin: 0; padding-left: 22px; color: var(--ui-ink); font-size: 15px; line-height: 1.7; text-align: left; word-break: keep-all; }

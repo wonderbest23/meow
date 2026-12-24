@@ -232,14 +232,23 @@
   --ui-meter: #eeeeee;
   --ui-card-line: #f2f2f2;
   --ui-blue: #4797ef;
+  /* 새 모양(2026-12-25 사장님: "AI 특유 슬롭 디자인 쓰지 말고 나노바나나3 한테 맡겨서 … 그걸로 다 바꿔") — 값의 뜻은 lib/look/editorial.json 한 곳.
+     강조는 짙은 초록 하나를 아껴 쓴다(고른 탭 밑줄 · 남는 돈 · 마감) · 채운 단추는 검정 · 바탕 기운은 회색 · 모서리는 작게 */
+  --ui-accent: #14532d;
+  --ui-fill: #111111;
+  --ui-on-fill: #ffffff;
+  --ui-fill-hover: #333333;
+  --ui-tint: #f5f5f3;
+  --ui-r: 6px;
+  --ui-r-tag: 4px;
   --ui-slider-track: #f2f2f2;
   --ui-slider-dot: #bdbdbd;
-  --ui-slider-dot-on: #6faef3;
+  --ui-slider-dot-on: var(--ui-accent);
   --ui-slider-side: #999999;
   --ui-level-line: #7d7d7d;
   --ui-level-note: #acacac;
   --ui-level-link: #7b7b7b;
-  --ui-switch-on: #5693f0;
+  --ui-switch-on: var(--ui-accent);
   --ui-switch-off: #dcdcdc;
   --ui-value: #7d7d7d;
   --ui-ring: #e1e1e1;
@@ -257,6 +266,11 @@
 }
 :global(html[data-app-theme="dark"]) :where(.tokens, .theme) {
   --ui-ink: var(--app-text);
+  --ui-accent: #6cc59a;
+  --ui-fill: var(--app-text);
+  --ui-on-fill: var(--app-bg);
+  --ui-fill-hover: var(--app-body);
+  --ui-tint: var(--app-raised);
   --ui-on-ink: var(--app-bg);
   --ui-ring: var(--app-line);
   --ui-icon: var(--app-body);

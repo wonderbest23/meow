@@ -30,21 +30,21 @@
  *   강조색은 파랑(--ui-blue) 하나 — 흰 바탕 위 아이콘 · 단추 바탕은 짙게 섞은 파랑, 어두운 화면에서 아이콘은 밝은 파랑 그대로(단추 바탕은 흰 글이 읽히게 짙은 채로).
  *   기억 칸 빈 화면(.done …)은 실측 모양 그대로다.
  */
-.ask { --help-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --help-fill: color-mix(in srgb, var(--ui-blue) 68%, black); margin-top: 20px; }
+.ask { --help-accent: var(--ui-accent); --help-fill: var(--ui-fill); margin-top: 20px; }
 .askTitle { margin: 0; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; word-break: keep-all; }
 .askText { margin: 4px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 20px; word-break: keep-all; }
 .askHead { margin: 24px 0 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 22px; }
 .askList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
 .askList > li { min-width: 0; }
 .askCard { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-width: 0; min-height: 68px; padding: 12px 12px 12px 14px; border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-card); color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.askIcon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--help-accent); }
+.askIcon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--ui-tint); color: var(--help-accent); }
 .askBody { flex: 1; min-width: 0; }
 .askName { display: block; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 21px; word-break: keep-all; }
 .askLine { display: block; margin-top: 2px; color: var(--ui-sub); font-size: 14px; line-height: 19px; word-break: keep-all; overflow-wrap: anywhere; }
 .askGo { flex: none; color: var(--ui-faint); }
-.askButton { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-height: 48px; margin-top: 16px; padding: 0 16px; border-radius: 12px; background: var(--help-fill); color: #ffffff; font-size: 16px; font-weight: 700; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.askButton { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-height: 48px; margin-top: 16px; padding: 0 16px; border-radius: var(--ui-r); background: var(--help-fill); color: var(--ui-on-fill); font-size: 16px; font-weight: 700; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .askCard:focus-visible, .askButton:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline-offset: 2px; }
-:global(html[data-app-theme="dark"]) .ask { --help-accent: var(--ui-blue); }
+:global(html[data-app-theme="dark"]) .ask { --help-accent: var(--ui-accent); }
 
 .label { margin: 9px 0 0; color: #808080; font-size: 15px; line-height: 20px; }
 .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 9px 0 0; padding: 0; list-style: none; }

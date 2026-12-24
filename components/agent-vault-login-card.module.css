@@ -17,7 +17,7 @@
 .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .globe { flex: none; color: #969696; }
 .title { flex: 1; min-width: 0; overflow: hidden; color: #000000; font-size: 17px; font-weight: 400; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-.card .fold { flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin: -10px -10px -10px 0; padding: 0; border: 0; border-radius: 999px; background: none; color: #000000; opacity: 1; cursor: pointer; }
+.card .fold { flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin: -10px -10px -10px 0; padding: 0; border: 0; border-radius: var(--ui-r); background: none; color: #000000; opacity: 1; cursor: pointer; }
 
 .fields { display: grid; gap: 8px; min-width: 0; }
 .input { box-sizing: border-box; width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0 14px; border: 0; border-radius: 12px; background: #f4f4f4; color: #000000; font-family: inherit; font-size: 17px; line-height: 1.2; outline: none; }
@@ -36,7 +36,7 @@
 
 /* 소셜 로그인 단추(우리 추가 — 참고 앱은 사이트 단추 이름 그대로 카드 아래) — 입력칸과 같은 높이 44 · 흰 바탕 1px #E5E5E5 · 완전 알약 · 글 15 #000 · 사이 8 */
 .socials { display: grid; gap: 8px; min-width: 0; }
-.card .social { box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid #e5e5e5; border-radius: 999px; background: #ffffff; color: #000000; font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.3; opacity: 1; cursor: pointer; overflow-wrap: anywhere; }
+.card .social { box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid #e5e5e5; border-radius: var(--ui-r); background: #ffffff; color: #000000; font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.3; opacity: 1; cursor: pointer; overflow-wrap: anywhere; }
 
 /* 저장 칸(우리 추가) — 글 단추와 같은 14 회색 · 칸 하나 */
 .remember { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; color: #4c4c4c; font-size: 14px; line-height: 1.3; cursor: pointer; }
@@ -48,13 +48,13 @@
 .notice > span { flex: 1; min-width: 0; word-break: keep-all; }
 .lock { flex: none; color: #999999; }
 
-.folded { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 328px; max-width: calc(100% - 30px); height: 52px; margin: 10px 0; padding: 0 14px; border: 0; border-radius: 999px; background: #ffffff; box-shadow: 0 2px 10px rgb(0 0 0 / .1); color: #000000; font-family: inherit; text-align: left; opacity: 1; cursor: pointer; }
+.folded { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 328px; max-width: calc(100% - 30px); height: 52px; margin: 10px 0; padding: 0 14px; border: 0; border-radius: var(--ui-r); background: #ffffff; box-shadow: 0 2px 10px rgb(0 0 0 / .1); color: #000000; font-family: inherit; text-align: left; opacity: 1; cursor: pointer; }
 
 .saved { box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; width: fit-content; max-width: calc(100% - 30px); height: 50px; margin: 2px 0 12px; padding: 0 18px 0 14px; border-radius: 25px; background: #f6f6f6; color: #626262; font-size: 16px; line-height: 1; white-space: nowrap; }
 .saved > span { overflow: hidden; text-overflow: ellipsis; }
 .check { flex: none; color: #acacac; }
 
-.superseded { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 349px; max-width: calc(100% - 30px); height: 47px; margin: 8px 0; padding: 0 16px 0 14px; border-radius: 999px; background: #f6f6f6; color: #7b7b7b; font-size: 16px; line-height: 1; pointer-events: none; }
+.superseded { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 349px; max-width: calc(100% - 30px); height: 47px; margin: 8px 0; padding: 0 16px 0 14px; border-radius: var(--ui-r-tag); background: #f6f6f6; color: #7b7b7b; font-size: 16px; line-height: 1; pointer-events: none; }
 .dimGlobe { flex: none; color: #c6c6c6; }
 .dimText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dimTitle { font-size: 17px; }

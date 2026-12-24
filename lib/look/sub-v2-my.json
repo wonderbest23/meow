@@ -1,9 +1,9 @@
 {
   "_": "내 설정 하위 화면 2차 시안 값 — 계정 보호(/plan/my/protection) · 알림(/plan/my/alerts). 사장님 2026-12-16(2차 시안)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 연한 파란 기운 · 가는 선 · 파란 선 아이콘. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-my.test.ts 가 본다. 하위 화면 틀(← 단추 · 제목 · 좌우 16 · 단추 아래 21)은 그대로다.",
-  "tint": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "tint": "var(--ui-tint)",
   "accent": "var(--sub-accent)",
-  "accentValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
-  "accentDark": "var(--ui-blue)",
+  "accentValue": "var(--ui-accent)",
+  "accentDark": "var(--ui-accent)",
   "fill": "var(--sub-fill)",
   "hair": "1px solid var(--ui-hair)",
   "tap": 44,
@@ -18,7 +18,7 @@
       "title": "18px",
       "titleWeight": "700",
       "bar": "6px",
-      "barFill": "var(--ui-blue)"
+      "barFill": "var(--ui-accent)"
     },
     "row": {
       "minHeight": "64px",

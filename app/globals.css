@@ -4868,7 +4868,7 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
  * 이 화면들은 앱 틀 밖(공개 웹)이라 --ui-* 토큰이 없다 — 여기서 화면 범위로 다시 정한다(값은 components/workspace-theme.module.css 의 밝은 화면 값과 같다 · 시험이 맞춰 본다).
  * 어두운 화면 표식(html[data-app-theme])은 /plan · /account 레이아웃만 붙이므로 이 화면들은 늘 밝은 화면이다.
  */
-.platform-legal-page, .manual-payment-page { --ui-ink: #000000; --ui-on-ink: #ffffff; --ui-card: #ffffff; --ui-hair: #e5e5e5; --ui-blue: #4797ef; --legal-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --legal-tint: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); --legal-muted: #636363; }
+.platform-legal-page, .manual-payment-page { --ui-ink: #000000; --ui-on-ink: #ffffff; --ui-card: #ffffff; --ui-hair: #e5e5e5; --ui-accent: #14532d; --ui-tint: #f5f5f3; --legal-accent: var(--ui-accent); --legal-tint: var(--ui-tint); --legal-muted: #636363; }
 .platform-legal-page { min-height: 100vh; background: var(--ui-card); }
 .platform-legal-header { height: var(--topbar-h); flex: none; padding: 0 max(24px, calc((100vw - 1120px) / 2)); border-bottom: 1px solid var(--ui-hair); background: var(--ui-card); display: flex; align-items: center; justify-content: space-between; }
 .platform-legal-header img { height: var(--topbar-logo-h); width: auto; display: block; }

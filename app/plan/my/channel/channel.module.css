@@ -16,7 +16,7 @@
 .thumb { flex: none; display: block; width: 56px; height: 68px; border-radius: 10px; background: var(--ui-chip); object-fit: cover; }
 .rowText { display: grid; flex: 1; gap: 4px; min-width: 0; }
 .rowTop { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.kind { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--ui-chip); color: var(--ui-ink); font-size: 12px; font-weight: 600; line-height: 18px; }
+.kind { flex: none; padding: 2px 8px; border-radius: var(--ui-r-tag); background: var(--ui-chip); color: var(--ui-ink); font-size: 12px; font-weight: 600; line-height: 18px; }
 .rowTitle { overflow: hidden; color: var(--ui-ink); font-size: 16px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .rowLine { color: var(--ui-sub); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .chev { flex: none; color: var(--ui-faint); }
@@ -24,7 +24,7 @@
 .kinds { display: grid; gap: 10px; min-width: 0; }
 .kindsLabel { margin: 0; color: var(--ui-ink); font-size: 15px; font-weight: 600; line-height: 21px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.chip { min-height: 44px; padding: 0 16px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.chip { min-height: 44px; padding: 0 16px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chip[aria-pressed="true"] { border-color: var(--ui-ink); background: var(--ui-ink); color: var(--ui-on-ink); }
 .chip:disabled { opacity: .5; cursor: default; }
 .chip:focus-visible, .tab:focus-visible, .stripItem:focus-visible, .stripAdd:focus-visible, .pick:focus-visible, .foldHead:focus-visible, .pickChange:focus-visible, .pickRow:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 8px; }

@@ -133,7 +133,7 @@
   border-top: 1px solid var(--ui-hair, var(--app-line));
   background: var(--app-surface);
 }
-.foot .primary { width: 100%; min-height: 52px; border-radius: 12px; background: var(--left-fill); color: var(--left-on-fill, var(--app-surface)); font-size: 1.0625rem; font-weight: 700; }
+.foot .primary { width: 100%; min-height: 52px; border-radius: var(--ui-r); background: var(--left-fill); color: var(--ui-on-fill); font-size: 1.0625rem; font-weight: 700; }
 .error { margin: 0 0 4px; color: var(--app-danger); font-size: .8125rem; line-height: 1.4; word-break: keep-all; }
 .editLink {
   min-height: 44px;

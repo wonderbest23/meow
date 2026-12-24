@@ -107,7 +107,7 @@
 .cardText b { font-size:1.0625rem; line-height:1.45; font-weight:600; text-wrap:pretty; }
 .cardStatus { display:inline-flex; align-items:center; gap:4px; font-size:.875rem; line-height:1.4; font-weight:600; color:var(--app-muted); white-space:nowrap; }
 .cardStatus[data-state=set] { color:var(--app-accent); }
-.cardStatus[data-state=now] { padding:5px 11px; border-radius:999px; background:var(--app-accent); color:#fff; font-size:.8125rem; }
+.cardStatus[data-state=now] { padding:5px 11px; border-radius: var(--ui-r-tag); background:var(--app-accent); color:#fff; font-size:.8125rem; }
 .cardStatus[data-state=review] { color:var(--app-danger); }
 /* 할 일 카드는 단추 — 지금 할 일 하나만 흰 바탕에 파란 테두리, 끝낸 일은 흐리게 */
 .stepCard { cursor:pointer; }

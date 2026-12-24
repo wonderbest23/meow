@@ -21,9 +21,9 @@
 .thumb { display: block; box-sizing: border-box; width: 100%; aspect-ratio: 321 / 158; border: 1px solid #d8d8d4; border-radius: 0; background: #ffffff; object-fit: cover; object-position: top center; }
 .card[data-expired] .thumb { opacity: .5; }
 .card .reopen:disabled { opacity: .5 !important; }
-.card .open { box-sizing: border-box; width: 100%; min-width: 0; height: 42px; padding: 0 16px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; opacity: 1; cursor: pointer; }
+.card .open { box-sizing: border-box; width: 100%; min-width: 0; height: 42px; padding: 0 16px; border: 0; border-radius: var(--ui-r); background: #000000; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; opacity: 1; cursor: pointer; }
 .card .open:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
-.expired { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 42px; margin: 0; border-radius: 999px; background: var(--tl-inset, #ffffff); color: #7a7a7a; font-size: 16px; line-height: 1; white-space: nowrap; }
+.expired { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 42px; margin: 0; border-radius: var(--ui-r-tag); background: var(--tl-inset, #ffffff); color: #7a7a7a; font-size: 16px; line-height: 1; white-space: nowrap; }
 .card .reopen { box-sizing: border-box; height: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: #000000; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; }
 .card .reopen:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 

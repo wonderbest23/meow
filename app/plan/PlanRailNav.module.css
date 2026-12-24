@@ -98,7 +98,7 @@
   min-height: 26px;
   padding: 0 10px;
   border: 1px solid var(--app-line);
-  border-radius: 999px;
+  border-radius: var(--ui-r);
   background: transparent;
   color: var(--app-text);
   font-size: .8125rem;

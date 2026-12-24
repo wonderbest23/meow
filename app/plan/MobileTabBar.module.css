@@ -2,7 +2,7 @@
 .bar { display:none; }
 @media (max-width:900px) {
   .bar { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); z-index:60; display:flex; align-items:center; box-sizing:border-box; width:200px; max-width:calc(100% - 32px); height:57px; padding:4px; border-radius:999px; border:1px solid var(--app-line); background:color-mix(in srgb, var(--app-panel) 80%, transparent); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); box-shadow:0 1px 3px rgb(0 0 0 / .1), 0 8px 24px -8px rgb(0 0 0 / .12); transform:translateX(-50%); }
-  .tab { flex:1; display:flex; align-items:center; justify-content:center; min-width:44px; height:47px; border-radius:999px; color:var(--app-text); text-decoration:none; -webkit-tap-highlight-color:transparent; }
+  .tab { flex:1; display:flex; align-items:center; justify-content:center; min-width:44px; height:47px; border-radius: var(--ui-r); color:var(--app-text); text-decoration:none; -webkit-tap-highlight-color:transparent; }
   .tab svg { width:24px; height:24px; stroke-width:1.8; }
   .tab[aria-current=page] { background:var(--app-nav-selected); color:var(--app-text); }
   /* 챗봇 창이 열려 있으면 '문의' 탭만 눌린 모양(2026-11-05 사장님) */

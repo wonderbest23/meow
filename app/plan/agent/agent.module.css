@@ -6,8 +6,8 @@
  */
 .scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
 /* 작업실 칸 안(틀의 판 없이 그려질 때)에서도 강조색이 비지 않게 같은 값을 여기에도 둔다 */
-.content { --frame-accent:color-mix(in srgb, var(--ui-blue) 68%, black); --frame-tint:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
-:global(html[data-app-theme="dark"]) .content { --frame-accent:var(--ui-blue); }
+.content { --frame-accent:var(--ui-accent); --frame-tint:var(--ui-tint); }
+:global(html[data-app-theme="dark"]) .content { --frame-accent:var(--ui-accent); }
 .content { box-sizing:border-box; width:100%; max-width:720px; margin:0 auto; padding:20px 16px 48px; color:var(--ui-ink); }
 .content :is(h2,h3,p,span,b,small,dt,dd,li) { word-break:keep-all; overflow-wrap:anywhere; }
 .lead { margin:0 0 20px; color:var(--app-body); font-size:.9375rem; line-height:1.6; }
@@ -75,7 +75,7 @@
 
 /* 분류 칩 한 줄(넘치면 다음 줄로) — 공통 단추를 알약으로. 고른 칩은 검정 · 짙은 채움이 아니라 파란 기운 바탕에 짙은 파란 글 */
 .chips { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px; }
-.chips.chips > :global([data-variant][data-size]) { border-color:var(--ui-hair); border-radius:999px; background:var(--ui-card); box-shadow:none; color:var(--ui-ink); font-weight:500; }
+.chips.chips > :global([data-variant][data-size]) { border-color:var(--ui-hair); border-radius: var(--ui-r); background:var(--ui-card); box-shadow:none; color:var(--ui-ink); font-weight:500; }
 .chips.chips > :global([data-variant][data-size][aria-pressed=true]) { border-color:transparent; background:var(--frame-tint); color:var(--frame-accent); font-weight:700; }
 .chips.chips > :global([data-variant][data-size][aria-pressed=true]):hover:not(:disabled) { background:var(--frame-tint); color:var(--frame-accent); }
 .entry { margin:0 0 16px; background:var(--frame-tint); }

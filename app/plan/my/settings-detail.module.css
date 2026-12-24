@@ -98,21 +98,21 @@
  * 파랑은 --ui-blue 하나 — 흰 바탕 글 · 아이콘은 짙게(--sub-accent), 어두운 화면에서는 --ui-blue 그대로. 위의 .card · .row 는 다른 하위 화면이 그대로 쓴다.
  * 규칙 시험: scripts/rule-sub-v2-my.test.ts
  */
-.prot { --sub-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --sub-fill: color-mix(in srgb, var(--ui-blue) 68%, black); display: grid; gap: 10px; min-width: 0; }
-:global(html[data-app-theme="dark"]) .prot { --sub-accent: var(--ui-blue); }
+.prot { --sub-accent: var(--ui-accent); --sub-fill: var(--ui-fill); display: grid; gap: 10px; min-width: 0; }
+:global(html[data-app-theme="dark"]) .prot { --sub-accent: var(--ui-accent); }
 .protStatus { display: grid; justify-items: center; box-sizing: border-box; min-width: 0; margin-bottom: 6px; padding: 24px 20px 20px; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); text-align: center; }
-.protBadge { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--sub-accent); }
+.protBadge { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--ui-tint); color: var(--sub-accent); }
 .protTitle { min-height: 24px; margin: 14px 0 0; color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 24px; word-break: keep-all; overflow-wrap: anywhere; }
 .protLine { min-height: 18px; margin: 4px 0 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
 .protBar { display: block; width: 100%; height: 6px; margin-top: 14px; border-radius: 999px; background: var(--ui-hair); overflow: hidden; }
-.protBar i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--ui-blue); }
+.protBar i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--ui-accent); }
 .protBar[data-on] i { width: 100%; }
 .protRow { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-width: 0; min-height: 64px; padding: 10px 14px 10px 16px; border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-card); color: var(--ui-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .protRow:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .protRow[aria-disabled=true] { cursor: default; }
 .protIcon { flex: none; width: 22px; height: 22px; color: var(--sub-accent); }
-.protOn { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 52px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--sub-fill); color: var(--ui-card); font-size: 14px; font-weight: 700; line-height: 20px; }
-:global(html[data-app-theme="dark"]) .prot .protOn { background: var(--ui-blue); color: var(--ui-on-ink); }
+.protOn { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 52px; height: 32px; padding: 0 12px; border-radius: var(--ui-r); background: var(--sub-fill); color: var(--ui-on-fill); font-size: 14px; font-weight: 700; line-height: 20px; }
+:global(html[data-app-theme="dark"]) .prot .protOn { background: var(--ui-accent); color: var(--ui-on-ink); }
 
 /*
  * ── 남은 화면 맞추기(2026-12-17) — 연결 권한 · 공유(목록 · 상세) · 로그인된 기기 · 2단계 인증 · 금고 사용 기록. 사장님이 정한 우리 값(lib/look/sub-v2-rest-my.json — 참고 앱 실측 아님).
@@ -120,15 +120,15 @@
  *   · 위험 글 단추(.protCut · .protDanger) · 2단계 인증 단계(.protStep … .protCta). 위의 옛 부품(.cta · .codeBox · .sheet …)은 로그인 쪽 2단계 인증 · 6칸 코드 · 시트가 그대로 쓴다.
  * 규칙 시험: scripts/rule-sub-v2-rest-my.test.ts
  */
-.protPage { --sub-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --sub-fill: color-mix(in srgb, var(--ui-blue) 68%, black); display: grid; min-width: 0; }
-:global(html[data-app-theme="dark"]) .protPage { --sub-accent: var(--ui-blue); }
-.protTile { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--sub-accent); font-size: 16px; font-weight: 700; }
+.protPage { --sub-accent: var(--ui-accent); --sub-fill: var(--ui-fill); display: grid; min-width: 0; }
+:global(html[data-app-theme="dark"]) .protPage { --sub-accent: var(--ui-accent); }
+.protTile { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-tint); color: var(--sub-accent); font-size: 16px; font-weight: 700; }
 .protText { display: grid; flex: 1; gap: 3px; min-width: 0; }
 .protName { flex: 1; min-width: 0; color: var(--ui-ink); font-size: 16px; font-weight: 500; line-height: 21px; overflow-wrap: anywhere; }
 .protSub { margin: 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
 .protChev { flex: none; width: 18px; height: 18px; color: var(--ui-faint); }
 .protNote { margin: 8px 2px 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
-.protHead { display: flex; align-items: center; gap: 14px; box-sizing: border-box; min-width: 0; min-height: 88px; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: 20px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--ui-ink); }
+.protHead { display: flex; align-items: center; gap: 14px; box-sizing: border-box; min-width: 0; min-height: 88px; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-tint); color: var(--ui-ink); }
 .protHeadBadge { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ui-card); color: var(--sub-accent); font-size: 18px; font-weight: 700; }
 .protHeadTitle { color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 24px; overflow-wrap: anywhere; }
 .protGroup { margin: 28px 0 4px; color: var(--ui-ink); font-size: 13px; font-weight: 700; line-height: 18px; }
@@ -153,10 +153,10 @@ button.protItem:focus-visible { outline: 2px solid var(--app-focus-ring); outlin
 .protCard { box-sizing: border-box; min-width: 0; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); color: var(--ui-ink); }
 .protCardTitle { margin: 0; color: var(--ui-ink); font-size: 13px; font-weight: 700; line-height: 18px; }
 .protCounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
-.protCounts div { display: grid; gap: 2px; padding: 10px 0; border-radius: 12px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); text-align: center; }
+.protCounts div { display: grid; gap: 2px; padding: 10px 0; border-radius: 12px; background: var(--ui-tint); text-align: center; }
 .protCounts dt { color: var(--ui-sub); font-size: 13px; line-height: 18px; }
 .protCounts dd { margin: 0; color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 24px; }
-.protMore { display: block; min-height: 44px; margin: 16px auto 0; padding: 0 20px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--sub-accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.protMore { display: block; min-height: 44px; margin: 16px auto 0; padding: 0 20px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); color: var(--sub-accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .protMore:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .protMore:disabled { opacity: 0.6; cursor: default; }
 /* 2단계 인증 — 가운데 단계(열쇠 원 · 제목 · 설명 · QR 판 · 6칸 코드 · 파란 단추) */
@@ -165,11 +165,11 @@ button.protItem:focus-visible { outline: 2px solid var(--app-focus-ring); outlin
 .protStepLine { max-width: 317px; margin: 10px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 20px; word-break: keep-all; }
 .protQr { display: grid; justify-items: center; gap: 10px; box-sizing: border-box; max-width: 260px; margin: 24px 0 0; padding: 16px; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); }
 .protQr img { width: 180px; height: 180px; }
-.protSecret { padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--ui-ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: 0.48px; overflow-wrap: anywhere; text-align: center; }
+.protSecret { padding: 8px 12px; border-radius: 12px; background: var(--ui-tint); color: var(--ui-ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: 0.48px; overflow-wrap: anywhere; text-align: center; }
 .protStep .codeWrap { margin-top: 32px; }
-.protStep .codeBox { box-sizing: border-box; border: 1px solid var(--ui-hair); background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--ui-ink); }
+.protStep .codeBox { box-sizing: border-box; border: 1px solid var(--ui-hair); background: var(--ui-tint); color: var(--ui-ink); }
 .protError { max-width: 320px; margin: 12px 0 0; color: var(--app-danger); font-size: 14px; line-height: 19px; }
-.protCta { display: block; box-sizing: border-box; width: min(328px, 100%); min-height: 56px; margin: 32px 0 0; padding: 0 20px; border: 0; border-radius: 999px; background: var(--sub-fill); color: var(--ui-card); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.protCta { display: block; box-sizing: border-box; width: min(328px, 100%); min-height: 56px; margin: 32px 0 0; padding: 0 20px; border: 0; border-radius: var(--ui-r); background: var(--sub-fill); color: var(--ui-on-fill); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .protCta:disabled { opacity: 0.4; cursor: default; }
 .protCta:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-:global(html[data-app-theme="dark"]) .protPage .protCta { background: var(--ui-blue); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) .protPage .protCta { background: var(--ui-accent); color: var(--ui-on-ink); }

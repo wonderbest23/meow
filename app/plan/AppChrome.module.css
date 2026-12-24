@@ -42,7 +42,7 @@
 
 /* 휴대폰 첫 화면 머리(lovable 실측 2026-11-01) — 위 16 · 좌우 16, 왼쪽 계정 알약 44(안쪽 4 14 4 6, 아바타 32 + 이름 16/400) · 오른쪽 아바타 44(빨간 점) */
 .homeBar { display:none; }
-.pill { display:inline-flex; align-items:center; gap:8px; box-sizing:border-box; max-width:calc(100% - 60px); height:44px; padding:4px 14px 4px 6px; border:0; border-radius:999px; background:var(--app-surface); box-shadow:var(--app-ring-shadow); color:var(--app-text); font:inherit; font-size:1rem; font-weight:400; cursor:pointer; }
+.pill { display:inline-flex; align-items:center; gap:8px; box-sizing:border-box; max-width:calc(100% - 60px); height:44px; padding:4px 14px 4px 6px; border:0; border-radius: var(--ui-r); background:var(--app-surface); box-shadow:var(--app-ring-shadow); color:var(--app-text); font:inherit; font-size:1rem; font-weight:400; cursor:pointer; }
 .pill b { display:inline-grid; place-items:center; flex:none; width:32px; height:32px; border-radius:50%; background:var(--app-primary); color:var(--app-on-primary); font-size:.8125rem; font-weight:600; }
 .pill span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .pill svg { flex:none; width:14px; height:14px; color:var(--app-muted); }
@@ -105,8 +105,8 @@
  *   틀 안의 주 단추(공통 AppButton primary)는 그림자 · 그라데이션 없는 납작한 파랑 r12, 빈 상태 아이콘 칸은 파란 기운.
  *   공통 부품(components/app-button · BusinessEmptyState)의 값은 건드리지 않는다 — 대화 화면 카드 · 작업실 칸 · 확인 창은 그대로다.
  */
-.surface[data-frame] { --frame-accent:color-mix(in srgb, var(--ui-blue) 68%, black); --frame-fill:color-mix(in srgb, var(--ui-blue) 68%, black); --frame-fill-hover:color-mix(in srgb, var(--ui-blue) 58%, black); --frame-tint:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
-:global(html[data-app-theme="dark"]) .surface[data-frame] { --frame-accent:var(--ui-blue); }
+.surface[data-frame] { --frame-accent:var(--ui-accent); --frame-fill:var(--ui-fill); --frame-fill-hover:var(--ui-fill-hover); --frame-tint:var(--ui-tint); }
+:global(html[data-app-theme="dark"]) .surface[data-frame] { --frame-accent:var(--ui-accent); }
 .surface.surface[data-frame] { background-color:var(--ui-card); }
 .headProfile { position:relative; display:inline-grid; flex:none; place-items:center; box-sizing:border-box; width:44px; height:44px; padding:0; border:1px solid var(--ui-ring); border-radius:50%; background:var(--ui-card); box-shadow:var(--ui-lift); color:var(--ui-icon); font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .headProfile:hover { background:var(--ui-soft); }

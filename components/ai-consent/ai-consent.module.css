@@ -64,7 +64,7 @@
 .failed { margin: 10px 0 0; color: #db1a1d; font-size: 14px; line-height: 1.31; }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin-top: 26px; }
-.actions button { position: relative; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 999px; font-family: inherit; font-size: 17px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.actions button { position: relative; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: var(--ui-r); font-family: inherit; font-size: 17px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 /* 누르는 자리는 48 — 알약(44) 위아래로 2씩(승인 카드와 같다) */
 .actions button::after { content: ""; position: absolute; inset: -2px 0; }
 .actions .no { background: #f4f4f4; color: #db1a1d; font-weight: 400; }
@@ -75,11 +75,11 @@
 .steps { display: grid; gap: 8px; margin: 20px 0 0; padding: 0; list-style: none; }
 .steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 11px; align-items: start; color: #000000; font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
 .stepNo { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-top: 0.5px; border-radius: 50%; background: #f2f2f2; color: #000000; font-size: 12px; line-height: 1; }
-.single { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; margin-top: 26px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; cursor: pointer; }
+.single { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; margin-top: 26px; border: 0; border-radius: var(--ui-r); background: #000000; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; cursor: pointer; }
 
 /* 시트는 body 바로 아래(.plan-ui 밖)라 사이트 전역 단추 규칙(app/globals.css 'button:not(.brand)…:not(.plan-ui *)' — 모서리 12 · 굵기 700, !important)이 덮는다.
    그보다 센 선택자 + 같은 !important 로 실측 값을 되돌린다(떠 있는 상담 단추와 같은 방법) */
-.sheet.sheet .actions :is(.no, .yes), .sheet.sheet .foot .single { border-radius: 999px !important; }
+.sheet.sheet .actions :is(.no, .yes), .sheet.sheet .foot .single { border-radius: var(--ui-r) !important; }
 .sheet.sheet .actions .no { font-weight: 400 !important; }
 .sheet.sheet .actions .yes { font-weight: 700 !important; }
 .sheet.sheet .foot .single { font-weight: 600 !important; }

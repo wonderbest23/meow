@@ -533,7 +533,7 @@
 .complete .nextStepLabel { padding: 0; border-radius: 0; background: transparent; color: var(--intake-blue); font-size: .875rem; }
 /* 답변 수정하기: 요약이 따로 열리는 모바일에서만 보인다(PC는 요약이 옆에 있다). 감싸는 칸이 보이기·자리만 정하고 단추 모양은 공통 버튼 */
 .editLink { display: none; }
-.nextStepLabel { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 4px 10px; border-radius: 999px; background: var(--intake-blue); color: var(--app-surface); font-size: .75rem; font-weight: 700; }
+.nextStepLabel { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 4px 10px; border-radius: var(--ui-r); background: var(--intake-blue); color: var(--app-surface); font-size: .75rem; font-weight: 700; }
 .rewriteCost { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--app-raised); color: var(--app-body); font-size: .8125rem; line-height: 1.6; word-break: keep-all; }
 .rewriteCost b { color: var(--app-selected-text); font-weight: 700; }
 .rewriteCost[data-short] { background: var(--app-warning-bg); color: var(--app-warning); }
@@ -547,7 +547,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .jobProgress { display: grid; gap: 14px; padding: 20px 0; border-block: 1px solid var(--intake-line); background: var(--app-surface); }
 .jobProgressTitle { display: flex; align-items: center; gap: 8px; color: var(--app-text); font-size: .8125rem; font-weight: 600; }
 .jobProgressTitle b { margin-left: auto; flex-shrink: 0; min-width: 3ch; color: var(--intake-blue); font-size: 1.125rem; font-variant-numeric: tabular-nums; }
-.jobProgressBar { height: 8px; border-radius: 999px; background: var(--app-hover); overflow: hidden; }
+.jobProgressBar { height: 8px; border-radius: var(--ui-r); background: var(--app-hover); overflow: hidden; }
 .jobProgressBar span { display: block; height: 100%; border-radius: inherit; background: var(--intake-blue); transition: width .5s linear; }
 .jobProgressBar .indeterminateProgress { width: 35%; animation: intakePending 1.7s ease-in-out infinite alternate; }
 @keyframes intakePending { from { transform: translateX(0); } to { transform: translateX(180%); } }
@@ -831,8 +831,8 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .page[data-embedded] .paneProgress { flex: 1; height: 3px; border-radius: 3px; background: var(--app-raised); overflow: hidden; }
 .page[data-embedded] .paneProgress > span { display: block; height: 100%; background: var(--intake-blue); transition: width .3s ease; }
 /* 누르는 상자 자체를 44px로(여정 점검 2026-10-23) — 보이는 알약(30px)은 ::before 로 그린다 */
-.page[data-embedded] .paneBar .summaryToggle { min-height: 44px; min-width: 44px; padding: 7px 10px; border: 0; border-radius: 999px; background: transparent; font-size: .78125rem; gap: 4px; isolation: isolate; }
-.page[data-embedded] .paneBar .summaryToggle::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border: 1px solid var(--app-line); border-radius: 999px; background: var(--app-surface); }
+.page[data-embedded] .paneBar .summaryToggle { min-height: 44px; min-width: 44px; padding: 7px 10px; border: 0; border-radius: var(--ui-r); background: transparent; font-size: .78125rem; gap: 4px; isolation: isolate; }
+.page[data-embedded] .paneBar .summaryToggle::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); }
 .page[data-embedded] .paneBar .summaryToggle[aria-expanded="true"]::before { background: var(--app-soft); border-color: color-mix(in srgb, var(--app-bg) 45%, var(--app-primary)); }
 .page[data-embedded] .paneBar .summaryToggle svg { width: 15px; height: 15px; }
 .page[data-embedded] .paneBar .summaryToggle b { min-width: 18px; padding: 0 5px; font-size: .71875rem; line-height: 1.125rem; }
@@ -843,11 +843,11 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
  */
 .composerTarget { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; padding: 2px 2px 4px; }
 /* 칩 이름은 한 줄 — 길면 말줄임(예전엔 '1장 사업 개요 고치기'가 두 줄로 꺾였다) */
-.composerTarget > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; min-height: 28px; padding: 2px 4px 2px 12px; border-radius: 999px; background: var(--app-soft); color: var(--app-selected-text); font-size: .78125rem; font-weight: 600; }
+.composerTarget > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; min-height: 28px; padding: 2px 4px 2px 12px; border-radius: var(--ui-r); background: var(--app-soft); color: var(--app-selected-text); font-size: .78125rem; font-weight: 600; }
 .composerTargetLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ✕ 는 누르는 상자 자체가 44px — 바깥 여백을 줄여 알약 높이(28px)는 그대로 */
-.composerTarget button { display: inline-grid; flex-shrink: 0; place-items: center; position: relative; width: 44px; height: 44px; margin: -8px -10px -8px -8px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
-.composerTarget button::before { content: ""; position: absolute; inset: 10px; border-radius: 999px; }
+.composerTarget button { display: inline-grid; flex-shrink: 0; place-items: center; position: relative; width: 44px; height: 44px; margin: -8px -10px -8px -8px; padding: 0; border: 0; border-radius: var(--ui-r); background: transparent; color: inherit; cursor: pointer; }
+.composerTarget button::before { content: ""; position: absolute; inset: 10px; border-radius: var(--ui-r); }
 .composerTarget button:hover::before { background: rgba(31, 79, 156, .1); }
 .composerTarget button svg { position: relative; }
 .composerTarget small { color: var(--app-body); font-size: .75rem; }
@@ -869,7 +869,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 /* 아직 보내지 않은 요청 — 흐리게(투명도) 하면 흰 글자 대비가 3.6으로 떨어졌다(점검 2026-10-23). 연한 파랑 바탕 + 점선으로 구분한다 */
 .studioQueued > .userMessage { margin-bottom: 4px; background: var(--app-soft); color: var(--app-selected-text); outline: 1px dashed var(--app-focus-ring); outline-offset: -1px; }
 .studioQueuedStatus { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 0 14px; color: var(--app-muted); font-size: .75rem; }
-.studioQueuedCancel { display: inline-flex; align-items: center; gap: 2px; position: relative; min-height: 28px; padding: 2px 8px; border: 1px solid var(--app-line); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font-size: .75rem; cursor: pointer; }
+.studioQueuedCancel { display: inline-flex; align-items: center; gap: 2px; position: relative; min-height: 28px; padding: 2px 8px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font-size: .75rem; cursor: pointer; }
 .studioQueuedCancel::after { content: ""; position: absolute; inset: -8px -2px; }
 
 /* 업종 추천 한 목록 — 첫 후보에 '추천' 표시(큰 분류 카드와 두 갈래로 권하지 않는다) */
@@ -1026,7 +1026,7 @@ button.workLogRow { min-height: 32px; }
 .loginNotice { display: grid; justify-items: center; gap: 12px; margin: 16px; padding: 20px 16px; border: 1.5px solid var(--app-text); border-radius: 16px; background: var(--app-surface); color: var(--app-body); font-size: .875rem; text-align: center; }
 .loginNotice strong { font-size: 1rem; font-weight: 700; line-height: 1.5; color: var(--app-text); word-break: keep-all; }
 .loginNotice > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.loginNotice > div a { display: inline-flex; align-items: center; gap: 2px; min-height: 42px; padding: 0 14px; border: 1px solid var(--app-line-strong); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font-weight: 600; text-decoration: none; }
+.loginNotice > div a { display: inline-flex; align-items: center; gap: 2px; min-height: 42px; padding: 0 14px; border: 1px solid var(--app-line-strong); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font-weight: 600; text-decoration: none; }
 .loginNotice > div a:hover { background: var(--app-hover); }
 /* 대화 첫 화면 — 적을 말의 예와, 다른 시작 길 두 개(작게) */
 /* 인사 한 줄 아래에 다른 길 두 개를 작은 글 링크로(2026-11-15) — 알약 모양이면 '적기'와 '고르기'가 같은 무게로 보였다 */
@@ -1041,8 +1041,8 @@ button.workLogRow { min-height: 32px; }
 .understood h3 { margin: 0 0 10px; font-size: .875rem; font-weight: 700; color: var(--app-text); }
 .understood h3 small { margin-left: 6px; font-size: .75rem; font-weight: 400; color: var(--app-muted); }
 .understood > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.understood button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 36px; padding: 4px 12px; border: 1px dashed var(--app-line-strong); border-radius: 999px; background: transparent; color: var(--app-text); font: inherit; font-size: .8125rem; font-weight: 500; text-align: left; }
-.understood [data-fixed] { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 4px 12px; border: 1px solid var(--app-text); border-radius: 999px; color: var(--app-text); font-size: .8125rem; font-weight: 600; }
+.understood button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 36px; padding: 4px 12px; border: 1px dashed var(--app-line-strong); border-radius: var(--ui-r); background: transparent; color: var(--app-text); font: inherit; font-size: .8125rem; font-weight: 500; text-align: left; }
+.understood [data-fixed] { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 4px 12px; border: 1px solid var(--app-text); border-radius: var(--ui-r); color: var(--app-text); font-size: .8125rem; font-weight: 600; }
 .understood [data-fixed] small { flex: none; color: var(--app-muted); font-size: .75rem; font-weight: 400; }
 .understood button small { flex: none; color: var(--app-muted); font-size: .75rem; font-weight: 400; }
 .understandWait { margin: 4px 0 16px; color: var(--app-muted); font-size: .9375rem; }
@@ -1120,7 +1120,7 @@ button.workLogRow { min-height: 32px; }
 .composerRound:disabled { color: var(--app-line-strong); cursor: default; }
 .composerRound[aria-pressed="true"] { background: var(--app-danger-bg); box-shadow: inset 0 0 0 1px var(--app-danger); color: var(--app-danger); }
 .composerRound:focus-visible, .modePill:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
-.modePill { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; box-sizing: border-box; min-width: 0; max-width: 160px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--app-line); color: var(--app-body); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; }
+.modePill { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; box-sizing: border-box; min-width: 0; max-width: 160px; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--ui-r); background: transparent; box-shadow: inset 0 0 0 1px var(--app-line); color: var(--app-body); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; }
 .modePill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modePill svg { flex: none; width: 14px; height: 14px; }
 .modePill:hover { background: var(--app-raised); color: var(--app-text); }
@@ -1139,9 +1139,9 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-studio-pro] .userMessage { max-width: 70%; margin: 0 0 20px auto; padding: 12px 16px; border-radius: 16px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: .875rem; line-height: 1.65; }
 .page[data-embedded][data-studio-pro] .chatQuestion[data-question-card], .page[data-embedded][data-studio-pro] .changeCard { border-radius: 12px; box-shadow: none; }
 .page[data-embedded][data-studio-pro] .chatQuestion[data-question-card] { padding: 16px; }
-.page[data-embedded][data-studio-pro] .changeCard .chip, .page[data-embedded][data-studio-pro] .studioEditTurn .chip, .page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: .875rem; }
+.page[data-embedded][data-studio-pro] .changeCard .chip, .page[data-embedded][data-studio-pro] .studioEditTurn .chip, .page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 36px; padding: 0 14px; border-radius: var(--ui-r); font-size: .875rem; }
 .page[data-embedded][data-studio-pro] .messageMeta { gap: 16px; margin: -12px 0 20px; }
-.page[data-embedded][data-studio-pro] .metaButton { width: 28px; height: 28px; margin: 0 -6px; border-radius: 999px; }
+.page[data-embedded][data-studio-pro] .metaButton { width: 28px; height: 28px; margin: 0 -6px; border-radius: var(--ui-r); }
 .page[data-embedded][data-studio-pro] .composer { gap: 12px; padding: 12px 16px 16px; }
 .page[data-embedded][data-studio-pro] .composerShell, .page[data-embedded][data-studio-pro] .composerShell:focus-within { padding: 12px 12px 10px; border: 0; border-radius: 12px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line), 0 8px 24px -12px color-mix(in srgb, var(--app-text) 20%, transparent); }
 .page[data-embedded][data-studio-pro] .composerShell:focus-within { box-shadow: 0 0 0 1px var(--app-primary), 0 8px 24px -12px color-mix(in srgb, var(--app-text) 20%, transparent); }
@@ -1149,7 +1149,7 @@ button.workLogRow { min-height: 32px; }
 /* 제안 알약 32 r999 — 모두 흰 바탕 1px 선(첫 칩만 채우면 위 '계획서 보기'와 검은 단추가 둘이었다, 2026-11-10). '추천' 글자는 낭독기에만(무리 이름 aria-label) */
 .page[data-embedded] .suggestRow { gap: 8px; padding-left: 0; }
 .page[data-embedded] .suggestRow > .suggestLabel { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.page[data-embedded] .suggestChip { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line); color: var(--app-body); font-size: .875rem; font-weight: 400; line-height: 1.3; white-space: nowrap; text-wrap: nowrap; }
+.page[data-embedded] .suggestChip { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line); color: var(--app-body); font-size: .875rem; font-weight: 400; line-height: 1.3; white-space: nowrap; text-wrap: nowrap; }
 .page[data-embedded] .suggestChip:hover { background: var(--app-raised); color: var(--app-text); }
 /* PC 는 두 줄까지 감싼다 — 넘치는 칩은 SuggestRow 가 통째로 숨긴다(칩 중간에서 잘리지 않게) */
 .page[data-embedded][data-studio-pro] .suggestChip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -1165,9 +1165,9 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded]:not([data-studio-pro]) .messageMeta { margin: 0 0 16px; color: var(--app-muted); }
 .page[data-embedded]:not([data-studio-pro]) .userMessage { max-width: 80%; margin: 0 0 18px auto; padding: 12px 16px; border-radius: 24px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: 1rem; line-height: 1.5625; }
 .page[data-embedded]:not([data-studio-pro]) .changeCard { border-radius: 12px; }
-.page[data-embedded]:not([data-studio-pro]) .changeCard .chip, .page[data-embedded]:not([data-studio-pro]) .studioEditTurn .chip { position: relative; min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 1rem; }
+.page[data-embedded]:not([data-studio-pro]) .changeCard .chip, .page[data-embedded]:not([data-studio-pro]) .studioEditTurn .chip { position: relative; min-height: 36px; padding: 0 14px; border-radius: var(--ui-r); font-size: 1rem; }
 .page[data-embedded]:not([data-studio-pro]) .changeCard .chip::after, .page[data-embedded]:not([data-studio-pro]) .studioEditTurn .chip::after { content: ""; position: absolute; inset: -4px 0; }
-.page[data-embedded]:not([data-studio-pro]) .metaButton { width: 28px; height: 28px; border-radius: 999px; }
+.page[data-embedded]:not([data-studio-pro]) .metaButton { width: 28px; height: 28px; border-radius: var(--ui-r); }
 .page[data-embedded]:not([data-studio-pro]) .metaButton::after { inset: -8px; }
 .page[data-embedded]:not([data-studio-pro]) .composer { display: flex; flex-direction: column; gap: 12px; padding: 0 8px max(16px, env(safe-area-inset-bottom)); background: transparent; }
 .page[data-embedded]:not([data-studio-pro]) .composerShell, .page[data-embedded]:not([data-studio-pro]) .composerShell:focus-within { padding: 12px 12px 10px; border: 0; border-radius: 28px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line), 0 -8px 32px -16px color-mix(in srgb, var(--app-text) 20%, transparent); }
@@ -1201,17 +1201,17 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-studio-pro] .workLogRow { min-height: 28px; color: var(--app-muted); font-size: 1rem; line-height: 1.375; }
 .page[data-embedded][data-studio-pro] button.workLogRow { min-height: 28px; }
 .page[data-embedded][data-studio-pro] .messageMeta { gap: 0; margin: -8px 0 16px; color: var(--app-text); }
-.page[data-embedded][data-studio-pro] .metaButton { width: 28px; height: 28px; margin: 0; border-radius: 999px; color: var(--app-text); }
+.page[data-embedded][data-studio-pro] .metaButton { width: 28px; height: 28px; margin: 0; border-radius: var(--ui-r); color: var(--app-text); }
 .page[data-embedded][data-studio-pro] .metaButton:hover { background: var(--app-hover); color: var(--app-text); }
 .page[data-embedded][data-studio-pro] .chatQuestion[data-question-card], .page[data-embedded][data-studio-pro] .changeCard { border: 0; border-radius: 12px; background: var(--app-surface); box-shadow: var(--app-ring-shadow); }
 .page[data-embedded][data-studio-pro] .chatQuestion[data-question-card] { padding: 10px 10px 10px 16px; }
-.page[data-embedded][data-studio-pro] .changeCard .chip, .page[data-embedded][data-studio-pro] .studioEditTurn .chip, .page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-text); font-size: .875rem; font-weight: 400; }
+.page[data-embedded][data-studio-pro] .changeCard .chip, .page[data-embedded][data-studio-pro] .studioEditTurn .chip, .page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-text); font-size: .875rem; font-weight: 400; }
 .page[data-embedded][data-studio-pro] .changeCard .chip.chipStrong, .page[data-embedded][data-studio-pro] .studioEditTurn .chip.chipStrong, .page[data-embedded][data-studio-pro] .lockedTurn .chip.chipStrong { background: var(--app-selected); box-shadow: none; color: var(--app-selected-text); }
 .page[data-embedded][data-studio-pro] .composer { gap: 8px; padding: 0 8px 8px; }
 .page[data-embedded][data-studio-pro] .suggestRow { flex-wrap: nowrap; gap: 6px; overflow-x: auto; margin: 0 -8px; padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; }
 .page[data-embedded][data-studio-pro] .suggestRow::-webkit-scrollbar { display: none; }
 .page[data-embedded][data-studio-pro] .suggestRow > .suggestChip { flex: none; max-width: none; }
-.page[data-embedded][data-studio-pro] .suggestChip { min-height: 28px; height: 28px; padding: 4px 8px; border: 0; border-radius: 999px; background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-text); font-size: .875rem; font-weight: 400; line-height: 1.5; }
+.page[data-embedded][data-studio-pro] .suggestChip { min-height: 28px; height: 28px; padding: 4px 8px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-text); font-size: .875rem; font-weight: 400; line-height: 1.5; }
 .page[data-embedded][data-studio-pro] .suggestChip:hover { background: var(--app-raised); }
 .page[data-embedded][data-studio-pro] .composerShell, .page[data-embedded][data-studio-pro] .composerShell:focus-within { min-height: 96px; padding: 12px; border: 0; border-radius: 26px; background: var(--app-surface); box-shadow: var(--app-ring-shadow); outline-color: transparent; }
 .page[data-embedded][data-studio-pro] .composerShell:focus-within { box-shadow: 0 0 0 2px var(--app-focus-ring), var(--app-ring-shadow); }
@@ -1262,7 +1262,7 @@ button.workLogRow { min-height: 32px; }
 .page[data-coach] .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .presetChip, .sendPartial, .option),
 .page[data-embedded][data-studio-pro] .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .presetChip, .sendPartial, .option) {
   position: relative; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: auto; min-width: 0; min-height: 32px; height: auto;
-  margin-top: 0; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--app-fill); box-shadow: none; color: var(--app-text);
+  margin-top: 0; padding: 6px 12px; border: 0; border-radius: var(--ui-r); background: var(--app-fill); box-shadow: none; color: var(--app-text);
   font-size: .875rem; font-weight: 400; line-height: 1.43; text-align: left; transition: background-color .15s ease, color .15s ease, transform .15s ease, scale var(--press-out) var(--press-ease);
 }
 .page .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .option) :is(strong, small) { font-size: inherit; font-weight: inherit; line-height: inherit; color: inherit; }
@@ -1288,7 +1288,7 @@ button.workLogRow { min-height: 32px; }
 .userActions { display: flex; justify-content: flex-end; gap: 2px; height: 28px; margin: 0 0 12px; opacity: 0; pointer-events: none; transition: opacity .15s ease; }
 /* 누른 뒤 남은 포커스(:focus-within)로 아이콘이 계속 떠 있었다 — 마우스 올림과 키보드 포커스(:focus-visible)일 때만(2026-11-29) */
 .chatTurn:hover > .userActions, .chatTurn:has(:focus-visible) > .userActions { opacity: 1; pointer-events: auto; }
-.userActions .messageEdit, .page[data-embedded][data-studio-pro] .userActions .messageEdit { position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--app-muted); cursor: pointer; }
+.userActions .messageEdit, .page[data-embedded][data-studio-pro] .userActions .messageEdit { position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: var(--ui-r); background: transparent; color: var(--app-muted); cursor: pointer; }
 .userActions .messageEdit::after { content: none; }
 .userActions .messageEdit:hover { background: var(--app-fill); color: var(--app-text); }
 .userActions .messageEdit:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
@@ -1308,7 +1308,7 @@ button.workLogRow { min-height: 32px; }
 .workLogCardText p { margin: 0; }
 .workLogCardTitle { color: var(--app-text); font-size: .9375rem; font-weight: 500; line-height: 1.5; }
 .workLogCardSub { color: var(--app-muted); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
-.workLogCardButton { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 28px; padding: 4px 8px 4px 10px; border: 0; border-radius: 999px; background: var(--app-fill); color: var(--app-text); font: inherit; font-size: .875rem; line-height: 1.43; cursor: pointer; }
+.workLogCardButton { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 28px; padding: 4px 8px 4px 10px; border: 0; border-radius: var(--ui-r); background: var(--app-fill); color: var(--app-text); font: inherit; font-size: .875rem; line-height: 1.43; cursor: pointer; }
 .workLogCardButton:hover { background: var(--app-fill-hover); }
 .workLogCardButton:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .workLogCard .workLogBody { margin: 8px 0 0 7px; }
@@ -1326,7 +1326,7 @@ button.workLogRow { min-height: 32px; }
 }
 
 /* '잘 모르겠어요' — 선택지 줄의 마지막 칩으로(2026-11-28 사장님: Claude 의 '직접 입력'처럼 답 가운데 하나). 진짜 답과 헷갈리지 않게 채운 알약이 아니라 테두리만 있는 옅은 칩. 예전 밑줄 글자 단추(2026-11-04)는 덧붙인 것처럼 보였다 */
-.page.page.page .chatQuestion .unknownChoice.unknownChoice, .page.page.page .chatQuestion .unknownChoice.unknownChoice:hover:not(:disabled) { display: inline-flex; flex-basis: auto; width: max-content; min-height: 32px; margin-top: 6px; padding: 6px 12px; border: 1px dashed var(--app-line-strong); border-radius: 999px; background: transparent; color: var(--app-muted); text-decoration: none; transform: none; }
+.page.page.page .chatQuestion .unknownChoice.unknownChoice, .page.page.page .chatQuestion .unknownChoice.unknownChoice:hover:not(:disabled) { display: inline-flex; flex-basis: auto; width: max-content; min-height: 32px; margin-top: 6px; padding: 6px 12px; border: 1px dashed var(--app-line-strong); border-radius: var(--ui-r); background: transparent; color: var(--app-muted); text-decoration: none; transform: none; }
 .page.page.page .chatQuestion .unknownChoice.unknownChoice:hover:not(:disabled) { border-style: solid; color: var(--app-text); }
 .page.page.page .chatQuestion .unknownChoice.unknownChoice[aria-pressed="true"], .page.page.page .chatQuestion .unknownChoice.unknownChoice[aria-pressed="true"]:hover:not(:disabled) { border-style: solid; border-color: var(--app-text); background: var(--app-soft); color: var(--app-text); font-weight: 600; }
 
@@ -1351,7 +1351,7 @@ button.workLogRow { min-height: 32px; }
 .page:is([data-embedded][data-studio-pro], [data-coach], *) .chatQuestion :is(.chip, .ksicChip, .ksicChip[data-recommended], .option):is([aria-pressed="true"], [data-selected="true"]):hover:not(:disabled) { background: var(--app-choice-accent-bg); box-shadow: inset 0 0 0 1.5px var(--app-choice-accent); color: var(--app-choice-accent); }
 .page:is([data-embedded][data-studio-pro], [data-coach], *) .chatQuestion .chip.chipStrong { background: var(--app-choice-accent); box-shadow: none; color: var(--app-on-choice); }
 .page .chatQuestion .ksicChip strong { display: inline-flex; align-items: center; gap: 6px; }
-.chipTag { display: inline-flex; flex: none; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--app-choice-accent); color: var(--app-on-choice); font-size: .6875rem; font-weight: 700; line-height: 1; letter-spacing: 0; }
+.chipTag { display: inline-flex; flex: none; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--ui-r-tag); background: var(--app-choice-accent); color: var(--app-on-choice); font-size: .6875rem; font-weight: 700; line-height: 1; letter-spacing: 0; }
 .suggestionNote .chipTag { height: 18px; padding: 0 6px; font-size: .625rem; }
 .page .suggestionNote { gap: 6px; color: var(--app-muted); font-weight: 400; }
 /* 휴대폰 작업실 진행선 — 머리 바로 아래 2px, 선택지와 같은 파랑 */
@@ -1375,7 +1375,7 @@ button.workLogRow { min-height: 32px; }
 .focusStatus { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 0 8px; }
 .page[data-embedded] .focusStatus .paneProgress { height: 2px; border-radius: 2px; background: var(--app-fill); }
 .page[data-embedded] .focusStatus .paneProgress > span { border-radius: 2px; background: var(--app-text); }
-.page .focusPill { position: relative; flex: none; min-height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.page .focusPill { position: relative; flex: none; min-height: 28px; padding: 0 12px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: .75rem; font-weight: 500; white-space: nowrap; }
 .focusPill[aria-expanded=true] { background: var(--app-inverse); box-shadow: none; color: var(--app-on-inverse); }
 @media (pointer: coarse) { .focusPill::before { content: ""; position: absolute; inset: -8px 0; } }
 /* 서랍 — 오른쪽에서 밀려 나온다. 자리만 옮긴다(투명하게 두고 기다리지 않는다) */
@@ -1443,7 +1443,7 @@ button.workLogRow { min-height: 32px; }
   .messageMeta .messageEdit::before, .userActions .messageEdit::before { content: ""; position: absolute; inset: -8px; }
 }
 /* 계획서 작성 시작 실패 — 맨 위 한 줄 끝의 [다시 시도] · [로그인하고 이어가기] */
-.statusAction { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin-left: auto; padding: 4px 12px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.statusAction { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin-left: auto; padding: 4px 12px; border: 1px solid currentColor; border-radius: var(--ui-r); background: transparent; color: inherit; font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .statusAction:disabled { opacity: .5; cursor: default; }
 
 /* 채운 값·알아들은 값 — 상자 대신 진행자 말 아래 한 줄짜리 작은 표시(2026-11-28 사장님: ChatGPT 의 '메모리 업데이트됨'처럼). 누르면 펼쳐서 고친다 */
@@ -1471,7 +1471,7 @@ button.workLogRow { min-height: 32px; }
 .assumed h3 { margin: 0 0 8px; font-size: .875rem; font-weight: 600; color: var(--app-text); }
 .assumed h3 small { margin-left: 6px; font-size: .75rem; font-weight: 400; color: var(--app-muted); }
 .assumed > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.assumed button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 36px; padding: 6px 12px; border: 1px dashed var(--app-line-strong); border-radius: 999px; background: transparent; color: var(--app-text); font: inherit; font-size: .875rem; text-align: left; cursor: pointer; }
+.assumed button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 36px; padding: 6px 12px; border: 1px dashed var(--app-line-strong); border-radius: var(--ui-r); background: transparent; color: var(--app-text); font: inherit; font-size: .875rem; text-align: left; cursor: pointer; }
 .assumed button small { flex: none; color: var(--app-muted); font-size: .75rem; }
 .assumed button:hover:not(:disabled) { border-style: solid; border-color: var(--app-text); }
 
@@ -1599,7 +1599,7 @@ button.workLogRow { min-height: 32px; }
 /* 잡아 본 사업 한 줄 — 눌러서 고치는 알약(2026-11-30) */
 .shapedNotice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .shapedNotice > p { margin: 0; }
-.shapedPill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 40px; padding: 8px 14px; border: 1px solid var(--app-line); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.shapedPill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 40px; padding: 8px 14px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .shapedPill > span { min-width: 0; overflow-wrap: anywhere; }
 .shapedPill svg { flex: none; color: var(--app-muted); }
 button.shapedPill:hover { border-color: var(--app-text); }

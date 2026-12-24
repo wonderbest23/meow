@@ -9,8 +9,8 @@
  *   바탕은 흰색(--ui-card) · 휴대폰 머리 제목은 하위 화면 머리줄(app/plan/my/my.module.css .subTitle 19 굵게 가운데) 값 · 주 단추는 납작한 파란 단추. 대화 칸 안은 그대로.
  * 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로.
  */
-.page { --rest-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-fill: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-on-fill: var(--ui-card); }
-:global(html[data-app-theme="dark"]) .page { --rest-accent: var(--ui-blue); --rest-fill: var(--ui-blue); --rest-on-fill: var(--ui-on-ink); }
+.page { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-card); }
+:global(html[data-app-theme="dark"]) .page { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-ink); }
 
 .studio { flex:1; min-height:0; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); background:var(--app-surface); }
 
@@ -71,7 +71,7 @@
 .paneToolbar { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; flex-shrink:0; padding:10px 20px 0; }
 
 /* 예전 화면 머리줄의 '작업실에서 보기' */
-.entryLink { margin-left:auto; flex-shrink:0; display:inline-flex; align-items:center; min-height:36px; padding:0 12px; border:1px solid var(--app-line); border-radius:999px; color:var(--app-text); font-size:.8125rem; font-weight:600; text-decoration:none; white-space:nowrap; }
+.entryLink { margin-left:auto; flex-shrink:0; display:inline-flex; align-items:center; min-height:36px; padding:0 12px; border:1px solid var(--app-line); border-radius: var(--ui-r); color:var(--app-text); font-size:.8125rem; font-weight:600; text-decoration:none; white-space:nowrap; }
 .entryLink:hover { background:var(--app-raised); }
 .entryLink ~ div { margin-left:0; }
 @media (max-width:420px) { .entryLink { min-height:32px; padding:0 10px; font-size:.75rem; } }
@@ -101,23 +101,23 @@
 .topBar[data-collapsed] .chatHead { padding-right:0; }
 .grow { flex:1 1 0; min-width:0; }
 /* 사업명 알약 28 — 16px/400, 안쪽 0 6 0 10, ⌄ 16. 누르면 사업 메뉴(이름 바꾸기 · 다른 사업 · 모든 사업 · 새 대화) */
-.bizName { display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:100%; box-sizing:border-box; height:28px; padding:0 6px 0 10px; border:0; border-radius:999px; background:transparent; color:var(--app-text); font:inherit; font-size:1rem; font-weight:400; line-height:1.5; cursor:pointer; }
+.bizName { display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:100%; box-sizing:border-box; height:28px; padding:0 6px 0 10px; border:0; border-radius: var(--ui-r); background:transparent; color:var(--app-text); font:inherit; font-size:1rem; font-weight:400; line-height:1.5; cursor:pointer; }
 .bizName:hover { background:var(--app-hover); }
 .bizName svg { flex:none; width:16px; height:16px; color:var(--app-muted); }
 .bizTitle { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:inherit; }
 .chatHead > div:first-of-type { min-width:0; flex:0 1 auto; }
 /* 아이콘 단추 28 원 — 아이콘 16, 글자색 fg-primary */
-.tool { position:relative; display:inline-grid; place-items:center; flex:none; box-sizing:border-box; width:28px; height:28px; padding:0; border:0; border-radius:999px; background:transparent; color:var(--app-text); text-decoration:none; cursor:pointer; }
+.tool { position:relative; display:inline-grid; place-items:center; flex:none; box-sizing:border-box; width:28px; height:28px; padding:0; border:0; border-radius: var(--ui-r); background:transparent; color:var(--app-text); text-decoration:none; cursor:pointer; }
 .tool svg { width:16px; height:16px; }
 .tool:hover:not(:disabled) { background:var(--app-hover); color:var(--app-text); }
 .tool:disabled { color:var(--app-faint); cursor:default; }
 .tool[aria-pressed=true] { background:var(--app-hover); color:var(--app-text); }
 .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:4px; min-width:0; min-height:48px; padding:0 12px 0 14px; box-sizing:border-box; }
 /* [미리보기 | 아이콘 ×3] 묶음 — 28 r999, bg-depth + 안쪽 1px 선(캡처 그림자 그대로) */
-.viewGroup { display:inline-flex; align-items:center; flex:none; height:28px; border-radius:999px; background:var(--app-bg); box-shadow:inset 0 0 0 1px var(--app-line), inset 0 2px 2px -1px rgb(0 0 0 / .02), inset 0 4px 4px -2px rgb(0 0 0 / .02); }
-.previewPill { display:inline-flex; align-items:center; gap:4px; flex:none; box-sizing:border-box; min-width:87px; height:28px; padding:0 8px 0 6px; border-radius:999px; background:var(--app-surface); box-shadow:inset 0 0 0 1px var(--app-line-strong); color:var(--app-accent); font-size:.875rem; font-weight:400; line-height:1.5; white-space:nowrap; }
+.viewGroup { display:inline-flex; align-items:center; flex:none; height:28px; border-radius: var(--ui-r); background:var(--app-bg); box-shadow:inset 0 0 0 1px var(--app-line), inset 0 2px 2px -1px rgb(0 0 0 / .02), inset 0 4px 4px -2px rgb(0 0 0 / .02); }
+.previewPill { display:inline-flex; align-items:center; gap:4px; flex:none; box-sizing:border-box; min-width:87px; height:28px; padding:0 8px 0 6px; border-radius: var(--ui-r); background:var(--app-surface); box-shadow:inset 0 0 0 1px var(--app-line-strong); color:var(--app-accent); font-size:.875rem; font-weight:400; line-height:1.5; white-space:nowrap; }
 .previewPill svg { width:16px; height:16px; }
-.groupTool { position:relative; display:inline-grid; place-items:center; flex:none; box-sizing:border-box; width:36px; height:28px; padding:0 4px 0 10px; border:0; border-radius:999px; background:transparent; color:var(--app-muted); cursor:pointer; }
+.groupTool { position:relative; display:inline-grid; place-items:center; flex:none; box-sizing:border-box; width:36px; height:28px; padding:0 4px 0 10px; border:0; border-radius: var(--ui-r); background:transparent; color:var(--app-muted); cursor:pointer; }
 .groupTool svg { width:16px; height:16px; }
 .viewGroup > .groupTool:nth-child(2) { width:34px; padding:0 4px 0 8px; }
 .groupTool:hover:not(:disabled) { color:var(--app-text); }
@@ -127,14 +127,14 @@
 .toolCenter { display:flex; align-items:center; gap:6px; min-width:0; flex:0 1 auto; }
 .toolbar > .grow { flex:1 1 0; }
 /* [새로고침 24 + 페이지 선택 202] — 256 알약(흰 .6 바탕 + 1px 선), 안쪽 0 2 0 4 */
-.selectWrap { display:flex; align-items:center; flex:none; width:256px; box-sizing:border-box; height:28px; padding:0 2px 0 4px; border-radius:999px; background:color-mix(in srgb, var(--app-surface) 60%, transparent); box-shadow:inset 0 0 0 1px var(--app-line-strong); }
+.selectWrap { display:flex; align-items:center; flex:none; width:256px; box-sizing:border-box; height:28px; padding:0 2px 0 4px; border-radius: var(--ui-r); background:color-mix(in srgb, var(--app-surface) 60%, transparent); box-shadow:inset 0 0 0 1px var(--app-line-strong); }
 .selectWrap > div { flex:none; width:202px; min-width:0; }
 .refresh { display:inline-grid; place-items:center; flex:none; width:24px; height:24px; padding:0; border:0; border-radius:999px; background:transparent; color:var(--app-muted); cursor:pointer; }
 .refresh svg { width:14px; height:14px; }
 .refresh:hover:not(:disabled) { background:var(--app-hover); color:var(--app-text); }
 .refresh:disabled { color:var(--app-faint); cursor:default; }
 /* 페이지 선택 알약 — 가운데 14px 글자, 진행은 작은 점(끝남 ✓ 초록 · 지금 파랑 · 잠김 회색)과 작은 글 */
-.pageSelect { display:inline-flex; align-items:center; justify-content:center; gap:6px; box-sizing:border-box; width:100%; height:28px; padding:0 4px; border:0; border-radius:999px; background:transparent; color:var(--app-text); font:inherit; font-size:.875rem; line-height:1; cursor:pointer; }
+.pageSelect { display:inline-flex; align-items:center; justify-content:center; gap:6px; box-sizing:border-box; width:100%; height:28px; padding:0 4px; border:0; border-radius: var(--ui-r); background:transparent; color:var(--app-text); font:inherit; font-size:.875rem; line-height:1; cursor:pointer; }
 .pageSelect:hover { background:var(--app-hover); }
 .selectName { flex:none; font-weight:400; white-space:nowrap; }
 .selectStatus { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--app-muted); font-size:.75rem; }
@@ -149,11 +149,11 @@
 .menuAvatar { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:6px; background:var(--app-selected); color:var(--app-selected-text); font-size:.6875rem; font-weight:600; font-style:normal; }
 .tbActs { display:flex; align-items:center; gap:6px; flex:none; }
 /* 공유 · 게시 알약 48×28 — 14px/400, 안쪽 4 8, 흰(다크는 회색 16%) 바탕 + 1px 선. 칸의 주 단추(홈페이지 만들기 · 공개하기 …)도 같은 알약으로 */
-.sharePill, .tbActs .headerSlot :is(button, a, summary) { display:inline-flex; align-items:center; justify-content:center; gap:4px; flex:none; box-sizing:border-box; min-width:48px; height:28px; min-height:28px; padding:4px 8px; border:0; border-radius:999px; background:var(--app-surface); box-shadow:inset 0 0 0 1px var(--app-line-strong); color:var(--app-text); font:inherit; font-size:.875rem; font-weight:400; line-height:1.5; text-decoration:none; white-space:nowrap; cursor:pointer; }
+.sharePill, .tbActs .headerSlot :is(button, a, summary) { display:inline-flex; align-items:center; justify-content:center; gap:4px; flex:none; box-sizing:border-box; min-width:48px; height:28px; min-height:28px; padding:4px 8px; border:0; border-radius: var(--ui-r); background:var(--app-surface); box-shadow:inset 0 0 0 1px var(--app-line-strong); color:var(--app-text); font:inherit; font-size:.875rem; font-weight:400; line-height:1.5; text-decoration:none; white-space:nowrap; cursor:pointer; }
 .sharePill:hover:not(:disabled), .tbActs .headerSlot :is(button, a, summary):hover:not(:disabled) { background:var(--app-raised); color:var(--app-text); }
 .sharePill:disabled { opacity:1; color:var(--app-faint); cursor:default; }
 /* 가운데 칸 알약(계획서 장 고르기) — 기기 단추 자리와 같은 28 높이, 바탕 없이 14px */
-.toolCenter > div:not(.selectWrap) > button { height:28px; min-height:28px; padding:0 8px; border:0; border-radius:999px; background:transparent; box-shadow:none; color:var(--app-text); font-size:.875rem; font-weight:400; }
+.toolCenter > div:not(.selectWrap) > button { height:28px; min-height:28px; padding:0 8px; border:0; border-radius: var(--ui-r); background:transparent; box-shadow:none; color:var(--app-text); font-size:.875rem; font-weight:400; }
 .toolCenter > div:not(.selectWrap) > button:hover:not(:disabled) { background:var(--app-hover); }
 .toolCenter > div:not(.selectWrap) { flex:none; }
 .toolCenter > div:not(.selectWrap) > button > b { max-width:180px; font-weight:400; }
@@ -177,7 +177,7 @@
 .round44:disabled { color:var(--app-line-strong); cursor:default; }
 .round44 .dot { top:4px; right:4px; }
 .mHead > div { flex:0 1 auto; min-width:0; justify-content:center; }
-.namePill { position:relative; display:inline-flex; align-items:center; gap:6px; box-sizing:border-box; min-width:0; max-width:100%; min-height:44px; padding:0 14px; border:0; border-radius:999px; background:transparent; color:var(--ui-ink); font:inherit; font-size:1.1875rem; font-weight:700; line-height:1.3; cursor:pointer; }
+.namePill { position:relative; display:inline-flex; align-items:center; gap:6px; box-sizing:border-box; min-width:0; max-width:100%; min-height:44px; padding:0 14px; border:0; border-radius: var(--ui-r); background:transparent; color:var(--ui-ink); font:inherit; font-size:1.1875rem; font-weight:700; line-height:1.3; cursor:pointer; }
 .namePill svg { flex:none; width:16px; height:16px; color:var(--app-muted); }
 .reloginRow { display:flex; justify-content:center; padding:4px 16px 8px; }
 .mHead :is(button,a):focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
@@ -186,7 +186,7 @@
 @media (min-width:1024px) { .loadingHead { display:none; } }
 
 /* 휴대폰 미리보기 머리의 주 단추 — 옆 44 원과 같은 높이 · 납작한 파란 단추(그림자 · 번짐 없음, 모서리 12) */
-.primary44 { display:inline-flex; align-items:center; justify-content:center; flex:none; box-sizing:border-box; min-height:44px; padding:10px 16px; border:0; border-radius:12px; background:var(--rest-fill); color:var(--rest-on-fill); font:inherit; font-size:1rem; font-weight:600; white-space:nowrap; cursor:pointer; }
+.primary44 { display:inline-flex; align-items:center; justify-content:center; flex:none; box-sizing:border-box; min-height:44px; padding:10px 16px; border:0; border-radius: var(--ui-r); background:var(--rest-fill); color: var(--ui-on-fill); font:inherit; font-size:1rem; font-weight:600; white-space:nowrap; cursor:pointer; }
 /* 이름이 길어져(쉽게 보기 · 전체 문서) 좁은 화면에서는 글자와 여백을 줄인다 — 가운데 페이지 이름이 잘리지 않게 */
 .primary44:hover:not(:disabled) { background:color-mix(in srgb, var(--rest-fill) 92%, black); }
 /* 주 단추가 없을 때의 빈자리 — 가운데 페이지 알약이 한쪽으로 쏠리지 않게 돌아가기 단추와 같은 너비 */
@@ -290,7 +290,7 @@
 .sampleTalk { padding:14px 12px 6px; border:0; background:transparent; padding-inline:0; animation:sampleTalkIn .38s ease both; transform-origin:top; }
 @keyframes sampleTalkIn { from { transform:translateY(-10px) scaleY(.96); } }
 @media (prefers-reduced-motion: reduce) { .sampleTalk { animation:none; } }
-.sampleView { display:flex; align-items:center; justify-content:center; gap:2px; min-height:44px; margin:0 0 14px; border-radius:999px; background:var(--app-text); color:var(--app-surface); font-size:.9375rem; font-weight:600; text-decoration:none; }
+.sampleView { display:flex; align-items:center; justify-content:center; gap:2px; min-height:44px; margin:0 0 14px; border-radius: var(--ui-r); background:var(--app-text); color:var(--app-surface); font-size:.9375rem; font-weight:600; text-decoration:none; }
 .sampleTalk h3 { margin:0 4px 8px; font-size:.9375rem; font-weight:700; color:var(--app-text); }
 .sampleTalk h3 small { margin-left:6px; font-size:.8125rem; font-weight:500; color:var(--app-body); }
 /* 대화 화면 자체 배경(회색)이 불러오는 순서에 따라 이겨서 카드 안에 회색 상자가 보였다 — 두 번 적어 항상 이긴다 */
@@ -345,6 +345,6 @@
 .sumClose:hover { background:var(--app-hover); color:var(--app-text); }
 
 /* 틀 밖 주 단추(2026-12-17 남은 화면 맞추기 · scripts/rule-rest-v2.test.ts R9) — 공통 단추의 그림자 · 번짐을 걷어 틀 안 화면(AppChrome [data-frame])과 같은 납작한 파랑으로 */
-.page :global([data-variant=primary][data-size]) { background: color-mix(in srgb, var(--ui-blue) 68%, black); border-color: transparent; border-radius: 12px; box-shadow: none; color: var(--app-on-cta); font-weight: 700; }
-.page :global([data-variant=primary][data-size]):hover:not(:disabled) { background: color-mix(in srgb, var(--ui-blue) 58%, black); }
-:global(html[data-app-theme="dark"]) .page :global([data-variant=primary][data-size]) { background: var(--ui-blue); color: var(--ui-on-ink); }
+.page :global([data-variant=primary][data-size]) { background: var(--ui-fill); border-color: transparent; border-radius: var(--ui-r); box-shadow: none; color: var(--ui-on-fill); font-weight: 700; }
+.page :global([data-variant=primary][data-size]):hover:not(:disabled) { background: var(--ui-fill-hover); }
+:global(html[data-app-theme="dark"]) .page :global([data-variant=primary][data-size]) { background: var(--ui-accent); color: var(--ui-on-ink); }
