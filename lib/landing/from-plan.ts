@@ -268,3 +268,13 @@ export function planLandingReadiness(source: PlanLandingSource): { ready: boolea
   if (!content.firstTarget) missing.push("주로 이용할 고객");
   return { ready: missing.length === 0, missing };
 }
+
+/*
+ * 이 사업의 홈페이지를 지금 열 수 있는가 — 한 곳 판정(2026-12-24 손님 대화 점검: 대화가 홈페이지 카드를 냈는데 [열기]를 누르면
+ * 가격대 · 원가 · '일주일에 몇 시간' 물음과 100초짜리 사업 방향 정리가 먼저 나왔다. 서버는 대표 상품 · 고객만 있으면 초안을 세운다).
+ * 대화의 홈페이지 카드(lib/talk/plan-optional.ts make_homepage) · 서버의 초안 만들기(app/api/plan/landing) · 작업실 홈페이지 칸 잠금(app/plan/studio lockFor)이
+ * 모두 이 조건 하나를 본다 — 카드가 섰으면 눌렀을 때 홈페이지가 열린다. 규칙 시험: scripts/rule-homepage-card-opens.test.ts
+ */
+export function homepageOpensFor(plan: { title: string; answers: Record<string, Record<string, unknown>> }): { ready: boolean; missing: string[] } {
+  return planLandingReadiness({ planTitle: plan.title, business: {}, answers: plan.answers, contactEmail: "" });
+}

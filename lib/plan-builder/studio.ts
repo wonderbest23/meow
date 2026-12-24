@@ -222,12 +222,17 @@ export function studioSteps<T extends { id: JourneyStepId; state: JourneyState }
  * 계획서·홈페이지는 앞 단계를 마쳐야(왼쪽 메뉴와 같은 규칙, steps 는 studioSteps 를 얹은 것), 유지보수(시작 준비 할 일 포함)는
  * 사업 관리 화면이 열려야(workspaceOpen — 작업실은 대화를 마쳤는지까지 함께 본다) 열린다.
  */
-export function studioLockedStep(tab: StudioTab, steps: ReadonlyArray<{ id: JourneyStepId; state: JourneyState }>, workspaceOpen: boolean): Exclude<JourneyStepId, "chat"> | null {
+export function studioLockedStep(tab: StudioTab, steps: ReadonlyArray<{ id: JourneyStepId; state: JourneyState }>, workspaceOpen: boolean, homepageReady = false): Exclude<JourneyStepId, "chat"> | null {
   const step = stepForStudioTab(tab);
   if (step === "chat") return null;
   /* 유지보수는 대화를 마치면 열린다 — 공개 전에는 시작 준비 할 일만, 점검·실적은 공개한 뒤(칸 안에서 나눈다 · 2026-11-10 4쪽 → 3쪽) */
   if (step === "care") return workspaceOpen ? null : step;
   /* 홈페이지는 무료다(2026-12-05) — 계획서가 끝나기(결제) 전에도 대화를 마치면 연다 */
+  /*
+   * 대화를 마치지 않았어도 홈페이지를 세울 만큼 알면(homepageReady — lib/landing/from-plan.ts homepageOpensFor, 서버 · 대화의 홈페이지 카드와 같은 조건) 연다:
+   * 대화가 홈페이지 카드를 냈는데 [열기]를 누르면 물음 여럿과 사업 방향 정리가 먼저 나오던 것(2026-12-24). 규칙 시험: scripts/rule-homepage-card-opens.test.ts
+   */
+  if (step === "homepage" && homepageReady) return null;
   if (step === "homepage") return workspaceOpen ? null : step;
   const index = steps.findIndex(item => item.id === step);
   if (index <= 0) return null;

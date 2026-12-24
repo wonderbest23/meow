@@ -18,7 +18,7 @@ import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/
 import { applyContactMethod, DEFAULT_CONTACT } from "../../../../../../lib/landing/contact-method";
 import { recordAiFill } from "../../../../../../lib/landing/ai-fill-usage";
 import { reserveDailyUsage, withDailySlot } from "../../../../../../lib/daily-usage";
-import { HOMEPAGE_AI_FILL_DAILY_LIMIT } from "../../../../../../lib/payments/domain";
+import { HOMEPAGE_AI_FILL_DAILY_LIMIT, HOMEPAGE_AI_FILL_DAILY_TOTAL } from "../../../../../../lib/payments/domain";
 import { homepageAiAccountLimit } from "../../../../../../lib/landing/homepage-ai-limits";
 
 export const runtime = "nodejs";
@@ -31,6 +31,8 @@ export const runtime = "nodejs";
  * (reserveDailyUsage — DB 한 문장이라 동시에 와도 넘지 않는다). AI 를 부르기 전에 끝난 경우만 자리를 돌려준다(withDailySlot).
  * 사장님이 고친 글·사진은 건드리지 않는다(applyHomepageCopy).
  */
+/** 하루 전체 합계를 세는 자리 이름(모든 손님이 같은 줄) */
+const AI_FILL_TOTAL_OWNER = "all";
 const bodySchema = z.object({ expectedUpdatedAt: z.string().min(1).max(60) });
 
 export async function POST(request: Request, context: { params: Promise<{ projectId: string }> }) {
@@ -60,10 +62,14 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   const limit = homepageAiAccountLimit(HOMEPAGE_AI_FILL_DAILY_LIMIT, identity);
   const config = resolveLLMConfig(identity.hash, "anthropic");
   if (!config) return NextResponse.json({ error: { code: "AI_UNAVAILABLE", message: "지금은 AI 채우기를 쓸 수 없어요." } }, { status: 503 });
-  const slot = await reserveDailyUsage("landing-ai-fill", identity.hash, limit);
+  const mine = await reserveDailyUsage("landing-ai-fill", identity.hash, limit);
+  /* 하루 전체 합계(모든 손님) — 계정 자리를 잡은 뒤에 잡고, 합계가 찼으면 계정 자리를 돌려준다(시안 그림 lib/landing/design-mockup.ts 와 같은 차례) */
+  const all = mine.ok ? await reserveDailyUsage("landing-ai-fill-all", AI_FILL_TOTAL_OWNER, HOMEPAGE_AI_FILL_DAILY_TOTAL) : null;
+  if (mine.ok && all && !all.ok) await mine.release();
+  const slot = mine.ok && all ? (all.ok ? { ok: true as const, used: mine.used, release: async () => { await all.release(); await mine.release(); } } : all) : mine;
   if (!slot.ok && slot.reason === "unavailable") return NextResponse.json({ error: { code: "AI_FILL_UNAVAILABLE", message: "지금은 AI 채우기를 쓸 수 없어요. 잠시 후 다시 시도해 주세요." } }, { status: 503 });
   if (!slot.ok) {
-    return NextResponse.json({ error: { code: "AI_FILL_LIMIT", message: `AI 채우기는 하루 ${limit}번까지 쓸 수 있어요. 내일 다시 쓰거나, 글은 에디터에서 직접 고칠 수 있어요.` } }, { status: 429 });
+    return NextResponse.json({ error: { code: "AI_FILL_LIMIT", message: mine.ok ? "오늘은 AI 채우기가 모두 찼어요. 내일 다시 쓰거나, 글은 에디터에서 직접 고칠 수 있어요." : `AI 채우기는 하루 ${limit}번까지 쓸 수 있어요. 내일 다시 쓰거나, 글은 에디터에서 직접 고칠 수 있어요.` } }, { status: 429 });
   }
   /* AI 를 부른 뒤에는 저장 충돌 · 오류가 나도 자리를 돌려주지 않는다(돌려주면 충돌을 일부러 내서 상한 없이 쓸 수 있다) */
   return withDailySlot(slot, async (markSpent) => {

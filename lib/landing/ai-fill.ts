@@ -348,6 +348,8 @@ export function homepageFillPrompt(plan: PlanLike, options: { photos?: boolean }
     coach?.business.industry ? `업종: ${coach.business.industry}` : "",
     coach?.business.region ? `지역: ${coach.business.region}` : "",
     design?.identity ? `확정한 한 줄 소개: ${design.identity.headline} / ${design.identity.pitch}` : "",
+    /* 사업 방향을 정리하기 전에 연 홈페이지는 재료가 얇다 — 손님이 처음 한 말(사업 소개)을 그대로 넘겨 '포장으로만' 같은 사실이 빠지지 않게 한다 */
+    !design?.identity && coach?.business.description?.trim() ? `손님이 한 사업 소개: ${coach.business.description.trim().slice(0, 600)}` : "",
     field("offer") ? `대표 상품: ${field("offer")!.value}` : "",
     field("customer") ? `주요 고객: ${field("customer")!.value}` : "",
     field("problem") ? `고객이 겪는 문제: ${field("problem")!.value}` : "",
