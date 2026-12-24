@@ -10,6 +10,7 @@
  *   5. 미니앱 '대화에서 보기' → 대화의 그 카드 말풍선(data-talk-found) · 보관함 '지우기' → '이 파일을 지울까요?' 한 번 → 줄이 사라진다
  * 캡처 폴더를 주면 단계마다 그림을 남긴다(12-8-… · R-FILE-…).
  */
+import { CORNER } from "../lib/look/editorial.mjs";
 import { mv } from "../lib/measured/index.mjs";
 import { seenText } from "./ui-rules-seen-text.mjs";
 
@@ -147,7 +148,7 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
   };
   const mini = await menuOf("miniapp");
   want(mini && mini.items.join(",") === "open,chat,delete", `보관함 미니앱 메뉴 ${mini?.items.join(",")} ≠ 열기 · 대화에서 보기 · 지우기`);
-  want(mini && near(mini.width, 170) && mini.radius === "20px" && mini.inView, `보관함 메뉴 상자 ${mini ? `${mini.width} · ${mini.radius} · 화면 안 ${mini.inView}` : "없음"} ≠ 170 · r20(말풍선 메뉴 실측)`);
+  want(mini && near(mini.width, 170) && mini.radius === CORNER && mini.inView, `보관함 메뉴 상자 ${mini ? `${mini.width} · ${mini.radius} · 화면 안 ${mini.inView}` : "없음"} ≠ 170 · r20(말풍선 메뉴 실측)`);
   await snap("R-FILE-1-보관함메뉴-미니앱");
   await check(page, "보관함 메뉴(미니앱)", width);
   const doc = await menuOf("document");

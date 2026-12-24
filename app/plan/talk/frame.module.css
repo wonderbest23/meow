@@ -13,8 +13,9 @@
  */
 .page { --talk-bg: var(--tl-screen, #ffffff); --talk-top: calc(env(safe-area-inset-top) + 94px); position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; padding-bottom: var(--frame-home-fix, 0px); overflow: hidden; background: var(--talk-bg); color: #000000; font-size: 1rem; letter-spacing: 0; word-break: keep-all; }
 /* 토스식 2차(2026-12-12)의 옅은 회색 바탕은 대화 · 통화 방 · 미니앱만 — 옆 화면(둘러보기 · 사람 · 모음함 · 나)은 실측 바탕 그대로 */
-.page[data-screen-bg="white"]:has([data-side-screen]) { --talk-bg: #ffffff; }
-.page[data-screen-bg="gray"] { --talk-bg: #f7f7f7; }
+/* :where = 세기 0 — 아래 어두운 화면 규칙이 늘 이긴다(예전엔 이 줄이 더 세서 어두운 화면이 흰 바탕에 흰 글이었다. 규칙: scripts/ui-rules.d/dark-readable.mjs) */
+.page:where([data-screen-bg="white"]:has([data-side-screen])) { --talk-bg: #ffffff; }
+.page:where([data-screen-bg="gray"]) { --talk-bg: #f7f7f7; }
 .page * { box-sizing: border-box; }
 .page :is(button, a, textarea) { -webkit-tap-highlight-color: transparent; }
 .page :is(button, a, summary):focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
@@ -51,6 +52,8 @@
 .tab svg { width: 22px; height: 22px; }
 /* 아이콘 아래 이름 — 우리 모양(참고 앱은 글자 없음 · lib/look/own-look.json tabs.label). 글자는 rem(기본 11px)이라 큰 글씨를 따르고, 넓이는 68 · 말줄임으로 칸(72)을 넘지 않는다 */
 .tabLabel { max-width: 68px; overflow: hidden; font-size: 0.6875rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.2px; white-space: nowrap; text-overflow: ellipsis; }
+/* 이름은 읽는 글이라 그림(#b2b2b2)보다 진하게 — 대비 4.5 이상(2026-12-25 새 모양 --ui-sub). 그림 · 고른 칸은 그대로 */
+.tab:not([aria-current="page"]) .tabLabel { color: var(--ui-sub); }
 /* 대화 탭 숫자 — 다른 화면에 있을 때 온 결과 수(실측 2026-12-06 065: 검정 16×18 · 흰 굵은 12 · 가운데가 아이콘 가운데에서 오른쪽 8 · 위 9). 숫자는 data 값을 그린다(칸 이름 · 글자 없음 검사는 그대로) */
 /* 아이콘 아래 이름(3 + 기본 13)이 생겨 아이콘 가운데가 칸 가운데보다 8 위 — 숫자는 실측 그대로 아이콘 가운데 기준(+8 · -9)이고, 이름만큼 margin-top 으로 같이 올린다 */
 .badge { position: absolute; left: calc(50% + 8px); top: calc(50% - 9px); margin-top: -8px; box-sizing: border-box; min-width: 16px; height: 18px; padding: 0 4px; border-radius: var(--ui-r-tag); background: #000000; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; transform: translate(-50%, -50%); pointer-events: none; }
@@ -110,6 +113,7 @@
 
 /* 어두운 화면 테마 — 참고 앱 실측은 밝은 화면만이라, 어두운 테마에서는 같은 자리에 지금 토큰을 쓴다 */
 :global(html[data-app-theme="dark"]) .page { --talk-bg: var(--app-base); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .tabs { --tab-cut: var(--app-surface); }
 :global(html[data-app-theme="dark"]) .page :is(.round, .logo, .tabs, .drawer) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .page :is(.drawerTitle, .drawerRow, .drawerCall, .roomTitle, .roomSub, .tab[aria-current="page"]) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .page .drawerRow[aria-current="page"] { background: var(--app-raised); }

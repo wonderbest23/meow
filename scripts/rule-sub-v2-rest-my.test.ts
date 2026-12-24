@@ -103,7 +103,7 @@ rule("T3 단계 · 위젯 · 개인정보 안내 — 테두리 대표 카드 · 
   assert.equal(levelNote["font-size"], V.note); assert.equal(levelNote.color, R.note.color); assert.ok(levelNote.margin.startsWith(`${V.noteTop} `));
   const link = decl(css, ".v2Link");
   assert.equal(link.color, L.accent); assert.equal(link["min-height"], V.linkMinHeight); assert.equal(link["font-weight"], V.linkWeight); assert.ok(px(link["min-height"]) >= L.tap, "링크 누르는 자리");
-  assert.equal(px(V.cardPadding.split(" ")[0]), px(R.seen.level.cardPadTop)); assert.equal(V.summaryRadius, R.seen.level.summaryRadius); assert.equal(px(V.summaryGap), R.seen.level.summaryGap); assert.equal(px(V.noteTop), R.seen.level.noteTop);
+  assert.equal(px(V.cardPadding.split(" ")[0]), px(R.seen.level.cardPadTop)); assert.equal(V.summaryRadius, E.card.radius); assert.deepEqual([R.seen.level.summaryRadius, R.seen.level.cardRadius], [E.tokens["--ui-r"], E.tokens["--ui-r"]], "화면에서 재는 모서리 = 새 모양 토큰의 값"); assert.equal(px(V.summaryGap), R.seen.level.summaryGap); assert.equal(px(V.noteTop), R.seen.level.noteTop);
   // 카드 테두리 1 + 안쪽 15 + 막대 좌우 8 = 화면 규칙이 재는 24
   assert.equal(px(R.seen.level.cardBorder) + px(V.cardPadding.split(" ")[1]) + px(decl(css, ".slider")["margin-inline"]), R.seen.level.sliderSide);
 

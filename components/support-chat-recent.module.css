@@ -10,7 +10,7 @@ a.row:hover { background: #f7f9fd; }
 .ok, .muted, .open { flex: none; font-size: 12px; font-weight: 700; }
 .ok { color: #1f7a43; }
 .muted { color: #999; }
-.open { height: 30px; padding: 0 10px; border: 1px solid #3272db; border-radius: var(--ui-r); color: #3272db; display: flex; align-items: center; gap: 1px; }
+.open { height: 30px; padding: 0 10px; border: 1px solid #111111; border-radius: var(--ui-r); color: #14532d; display: flex; align-items: center; gap: 1px; }
 .open svg, .more svg { width: 13px; }
 .more { padding: 10px 16px; border-top: 1px solid #f0f1f4; display: flex; align-items: center; justify-content: center; gap: 2px; color: #666; font-size: 12.5px; font-weight: 600; text-decoration: none; }
 .more:hover { background: #f7f9fd; }

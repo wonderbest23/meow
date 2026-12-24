@@ -20,7 +20,7 @@
   "people": {
     "tone": "white",
     "searchRadius": "var(--ui-r)",
-    "emptyPadding": "4px 0 20px",
+    "emptyPadding": "20px 0",
     "emptyGap": "20px",
     "listGap": "0",
     "cardPadding": "0"

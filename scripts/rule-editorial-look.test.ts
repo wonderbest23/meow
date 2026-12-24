@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { SHOWCASE_BUSINESSES, showcasePhoto } from "../lib/explore/showcase-data";
+import { appsLookVars } from "../lib/connect/apps";
 
 /*
  * 새 모양의 뜻(lib/look/editorial.json) — 2026-12-25 사장님 "카테고리나 그런 범용 UI 디자인들 AI특유 슬롭 디자인쓰지말고 나노바나나3한테맡겨서 … 그걸로 다바꿔".
@@ -11,6 +12,7 @@ import { SHOWCASE_BUSINESSES, showcasePhoto } from "../lib/explore/showcase-data
  *   라 초록은 아낀다    고른 표시 · 급한 날 · 남는 돈 · 맞아요 · 마지막 막대에만. 채운 단추는 초록이 아니라 검정
  *   마 누를 수 있다     누르는 것은 높이 44 이상이거나 누르는 자리를 넓혀 둔다
  *   사 모서리 하나      손님이 쓰는 모든 화면(app/plan · 계정 · 서명 · 공통 부품)의 둥근 모서리는 토큰 하나. 8px 넘는 숫자는 원 · 말풍선 · 스위치 · 막대에만
+ *   아 파랑 없음        손님 화면의 CSS 에 예전 파랑 · 옅은 파랑이 하나도 없다(손님 홈페이지 틀 · 운영자 화면 · 옛 소개 화면만 따로)
  *   바 사진            예시 사업마다 사진 한 장(지어낸 사업에만) · 남는 사진 없음 · 휴대폰에서 가볍게
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -109,6 +111,24 @@ rule("마 누르는 것은 높이 44 이상 — 작게 보이면 누르는 자�
     }
   }
   assert.ok(seen >= 15, `누르는 규칙을 ${seen}개만 찾음`);
+});
+
+rule("사-2 표에서 CSS 변수로 가는 모서리도 같은 값(앱 연결 화면)", () => {
+  const corners = Object.entries(appsLookVars()).filter(([key]) => /adius$/.test(key));
+  assert.ok(corners.length >= 4, `모서리 변수 ${corners.length}개`);
+  for (const [key, value] of corners) assert.equal(value, "var(--ui-r)", key);
+});
+
+rule("아 파랑 없음 — 손님 화면 어디에도 예전 파랑 · 옅은 파랑 바탕이 없다", () => {
+  const BLUE = /#(?:1b64da|1957c2|3182f6|3272db|2563eb|3b82f6|e8f3ff|eef6ff|eef4fe|dbe7fb|e3edfc|244e84)\b/i;
+  // 남의 디자인 · 손님에게 안 보이는 화면: 손님 홈페이지 틀과 공개 화면(landing- · public- · brainwave · launch) · 운영자(admin) · 옛 소개 화면(home-)
+  const OTHER_FILE = /homepage|brainwave|components\/(home-|landing|storefront|public-)|app\/admin|\/print|(^|\/)dev\//, OTHER_RULE = /\.(landing|public|admin|simple-home|home|brainwave|bw-site|lp|site|storefront|customer|launch)[-\w]*/;
+  const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(`${dir}/${entry.name}`) : entry.name.endsWith(".css") ? [`${dir}/${entry.name}`] : []);
+  const files = [...walk("app"), ...walk("components")].filter((path) => !OTHER_FILE.test(path));
+  assert.ok(files.includes("app/globals.css") && files.length > 100, `CSS ${files.length}개`);
+  const bad: string[] = [];
+  for (const path of files) for (const [, sel, inner] of bare(read(path)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (BLUE.test(inner!) && !OTHER_RULE.test(sel!)) bad.push(`${path} ${sel!.trim().slice(0, 50)}`);
+  assert.deepEqual(bad.slice(0, 5), [], `파란 곳 ${bad.length}`);
 });
 
 rule("사 모서리는 한 값 — 손님 화면 어디에도 12 · 16 · 20 · 999 로 따로 둥글린 상자가 없다", () => {

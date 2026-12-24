@@ -5,6 +5,7 @@
  * 사람 탭(규칙 ⑬)에서 사람을 더한 뒤 부른다: 줄을 누르면 프로필 → 값 재기 → 공개 범위 줄 → 단계 화면 값 → 셋째 단계 고르기 → '자세히' 시트(넘기기 · 고르기) → 프로필 값 바뀜
  * → ⋯ → '연락처 삭제' → 사람 탭에 그 줄이 없다. 휴대폰은 375 · 412px 둘 다 넘침 없음. scripts/ui-rules.mjs 의 ⑬ 이 사람마다 부른다.
  */
+import { CORNER } from "../lib/look/editorial.mjs";
 import { readFileSync } from "node:fs";
 import { own } from "../lib/look/own-look.mjs";
 
@@ -86,8 +87,8 @@ export async function personProfile(page, base, width, who, violations, check, s
   want(p.face.w === 100 && p.face.border === `1px ${W.faceLine}` && Math.abs(p.face.gap - 20) <= 1, `얼굴 원 ${JSON.stringify(p.face)} ≠ 100 · 테두리 1 ${W.faceLine} · 단추 아래 20`);
   want(p.name.size === "21px" && p.name.weight >= 700 && p.name.color === W.ink, `이름 ${JSON.stringify(p.name)} ≠ 21 굵게 ${W.ink}`);
   want(p.line.size === "15px" && p.line.color === W.sub && p.line.align === "center", `설명 ${JSON.stringify(p.line)} ≠ 15 ${W.sub} 가운데`);
-  want(p.ask.h === 48 && p.ask.bg === W.fill && p.ask.color === W.onFill && p.ask.size === "16px" && p.ask.radius === LOOK.button.radius && p.ask.shadow === LOOK.button.shadow, `[AI에게 부탁하기] ${JSON.stringify(p.ask)} ≠ 납작한 파란 단추(${W.fill} · 글 ${W.onFill} · 모서리 ${LOOK.button.radius} · 그림자 없음) 48 · 16`);
-  want(p.card.bg === W.white && p.card.border === `1px ${W.hair}` && p.card.radius === "24px" && p.card.left === 20 && p.card.right === 20 && Math.abs(p.card.gap - 32) <= 1, `카드 ${JSON.stringify(p.card)} ≠ 흰 바탕 · 가는 선 테두리(${W.hair}) r24 · 좌우 20 · 단추 아래 32`);
+  want(p.ask.h === 48 && p.ask.bg === W.fill && p.ask.color === W.onFill && p.ask.size === "16px" && p.ask.radius === CORNER && p.ask.shadow === LOOK.button.shadow, `[AI에게 부탁하기] ${JSON.stringify(p.ask)} ≠ 납작한 파란 단추(${W.fill} · 글 ${W.onFill} · 모서리 ${LOOK.button.radius} · 그림자 없음) 48 · 16`);
+  want(p.card.bg === W.white && p.card.border === `1px ${W.hair}` && p.card.radius === CORNER && p.card.left === 20 && p.card.right === 20 && Math.abs(p.card.gap - 32) <= 1, `카드 ${JSON.stringify(p.card)} ≠ 흰 바탕 · 가는 선 테두리(${W.hair}) r24 · 좌우 20 · 단추 아래 32`);
   want(p.rows.length === 4 && p.rows.every((row) => row.height === 52 && row.label.size === "17px" && row.label.color === W.ink && row.value?.size === "15px" && row.value?.color === W.value), `줄 ${JSON.stringify(p.rows)} ≠ 52 · 이름 17 ${W.ink} · 값 15 ${W.value}`);
   want(p.rows.slice(1).every((row) => row.divider === W.hair && row.chevron === W.faint), `둘째 줄부터 구분선 ${W.hair} · › ${W.faint} 가 아니에요(${JSON.stringify(p.rows.slice(1))})`);
   // 줄 이름은 우리 모양 표(own-look people.profileRows — 참고 앱 doc10/12-4/card.rows 와 일부러 다르다). 줄 순서는 실측 그대로
@@ -99,7 +100,7 @@ export async function personProfile(page, base, width, who, violations, check, s
   await tap(page, "[data-person-more]"); await sleep(200);
   const menu = await page.evaluate(() => { const m = document.querySelector("[data-person-menu]"); if (!m) return null; const s = getComputedStyle(m), b = m.getBoundingClientRect(), item = m.querySelector("[data-person-remove]"), first = m.querySelector("button"); return { first: getComputedStyle(first).color.replace(/\s+/g, ""), w: Math.round(b.width), radius: s.borderTopLeftRadius, items: [...m.querySelectorAll("button")].map((el) => el.innerText.trim()), color: getComputedStyle(item).color.replace(/\s+/g, ""), h: Math.round(item.getBoundingClientRect().height), right: Math.round(document.documentElement.clientWidth - b.right) }; });
   if (shot) await shot("12-4-c-메뉴");
-  want(menu && menu.w === 170 && menu.radius === "20px" && menu.h === LOOK.tap && menu.right === 28 && menu.color === W.danger && menu.first === W.menu && JSON.stringify(menu.items) === JSON.stringify(["이름 바꾸기", "차단", "연락처 삭제"]), `⋯ 메뉴 ${JSON.stringify(menu)} ≠ 너비 170 · r20 · 줄 ${LOOK.tap}(누르는 자리 — 잰 값보다 크게) · 오른쪽 28 · 이름 바꾸기 · 차단 · 위험 색(${W.danger}) 연락처 삭제(차례는 실측 12-4-c)`);
+  want(menu && menu.w === 170 && menu.radius === CORNER && menu.h === LOOK.tap && menu.right === 28 && menu.color === W.danger && menu.first === W.menu && JSON.stringify(menu.items) === JSON.stringify(["이름 바꾸기", "차단", "연락처 삭제"]), `⋯ 메뉴 ${JSON.stringify(menu)} ≠ 너비 170 · r20 · 줄 ${LOOK.tap}(누르는 자리 — 잰 값보다 크게) · 오른쪽 28 · 이름 바꾸기 · 차단 · 위험 색(${W.danger}) 연락처 삭제(차례는 실측 12-4-c)`);
   await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))); await sleep(150);
   want(!(await page.$("[data-person-menu]")), "Esc 로 메뉴가 닫히지 않아요");
   // 공개 범위 단계
@@ -109,7 +110,7 @@ export async function personProfile(page, base, width, who, violations, check, s
   const l = await levelLook(page).catch(() => null);
   if (!l) { violations.push(`${at} · ${who} · 공개 범위 줄을 눌러도 단계 화면이 열리지 않았어요(${page.url().replace(base, "")})`); return; }
   if (shot) await shot("12-4-d-단계");
-  want(l.bg === W.white && l.card.bg === W.white && l.card.border === `1px ${W.hair}` && l.card.radius === "27px" && l.card.left === 16, `단계 화면 ${l.bg} · 카드 ${JSON.stringify(l.card)} ≠ 흰 바탕 · 가는 선 테두리(${W.hair}) 카드 r27 · 좌우 16`);
+  want(l.bg === W.white && l.card.bg === W.white && l.card.border === `1px ${W.hair}` && l.card.radius === CORNER && l.card.left === 16, `단계 화면 ${l.bg} · 카드 ${JSON.stringify(l.card)} ≠ 흰 바탕 · 가는 선 테두리(${W.hair}) 카드 r27 · 좌우 16`);
   want(l.rows.length === 4 && l.rows.every((row) => row.h === 69 && row.radio.w === 20 && row.name === "17px" && row.sub.size === "14px" && row.sub.color === W.sub && row.more.size === "13px" && row.more.color === W.sub && row.dots === 10), `단계 줄 ${JSON.stringify(l.rows)} ≠ 69 · 라디오 20 · 점 10 · 이름 17 · 한 줄 14 ${W.sub} · 자세히 13 ${W.sub}`);
   want(l.rows[0]?.checked && l.rows[0].radio.bg === W.fill && l.rows[0].bg === W.tint && l.rows[0].ink === W.accent && l.rows.slice(1).every((row) => !row.checked && row.radio.border === W.faint && row.ink === W.ink), `기본 1단계만 파란 라디오 · 파란 기운 · 파란 이름, 나머지 테두리 ${W.faint} 가 아니에요(${JSON.stringify(l.rows.map((row) => [row.checked, row.bg, row.ink, row.radio]))})`);
   want(l.scroll <= l.width, `단계 화면 가로 넘침(${l.scroll} > ${l.width})`);
@@ -124,7 +125,7 @@ export async function personProfile(page, base, width, who, violations, check, s
   if (shot) await shot("12-4-e-자세히");
   want(s && s.title.size === "19px" && s.title.weight >= 700 && s.next && !s.prev, `시트 제목 · 넘기기 ${JSON.stringify(s && { title: s.title, prev: s.prev, next: s.next })} ≠ 19 굵게 · 마지막 단계에서 › 못 누름`);
   want(s && s.examples.bg === W.white && s.examples.border === `1px ${W.hair}` && s.examples.left === 20 && s.examples.right === 20 && s.them === W.bubble && s.mine === W.tint, `예시 상자 · 말풍선 ${JSON.stringify(s && { examples: s.examples, them: s.them, mine: s.mine })} ≠ 흰 바탕 · 가는 선 테두리 좌우 20 · 상대 ${W.bubble} · 내 AI 파란 기운 ${W.tint}`);
-  want(s && s.pick.h === 63 && s.pick.bg === W.fill && s.pick.color === W.onFill && s.pick.radius === LOOK.button.radius && s.pick.shadow === LOOK.button.shadow && s.pick.left === 20 && s.pick.right === 20, `[이 단계로 고르기] ${JSON.stringify(s?.pick)} ≠ 납작한 파란 단추(${W.fill} · 모서리 ${LOOK.button.radius} · 그림자 없음) 63 · 좌우 20`);
+  want(s && s.pick.h === 63 && s.pick.bg === W.fill && s.pick.color === W.onFill && s.pick.radius === CORNER && s.pick.shadow === LOOK.button.shadow && s.pick.left === 20 && s.pick.right === 20, `[이 단계로 고르기] ${JSON.stringify(s?.pick)} ≠ 납작한 파란 단추(${W.fill} · 모서리 ${LOOK.button.radius} · 그림자 없음) 63 · 좌우 20`);
   await check(page, `공개 범위 자세히(${who})`, width);
   await tap(page, "[data-person-level-pick]"); await sleep(250);
   want(!(await page.$("[data-person-level-sheet]")) && (await levelLook(page))?.rows[3]?.checked, "[이 단계로 고르기]를 눌러도 닫히지 않았거나 넷째 단계가 골라지지 않았어요");
@@ -152,7 +153,7 @@ export async function personProfile(page, base, width, who, violations, check, s
   await tap(page, "[data-person-row=note]"); await sleep(250);
   want(await type("오후에만 연락해 줘"), "당부 시트에 글 칸이 없어요");
   const note = await page.evaluate(() => { const el = document.querySelector("[data-person-edit=note] textarea"); if (!el) return null; const cs = getComputedStyle(el); return { h: Math.round(el.getBoundingClientRect().height), bg: cs.backgroundColor.replace(/\s+/g, ""), radius: cs.borderTopLeftRadius, size: cs.fontSize }; });
-  want(note && note.h === 283 && note.bg === W.field && note.radius === "20px" && note.size === "18px", `당부 상자 ${JSON.stringify(note)} ≠ 칸 바탕 ${W.field} · 283 r20 · 18(크기는 실측 12-16-c)`);
+  want(note && note.h === 283 && note.bg === W.field && note.radius === CORNER && note.size === "18px", `당부 상자 ${JSON.stringify(note)} ≠ 칸 바탕 ${W.field} · 283 r20 · 18(크기는 실측 12-16-c)`);
   if (shot) await shot("12-4-g-당부-시트");
   await tap(page, "[data-person-edit-save]"); await sleep(250);
   want((await rowValue("note")) === "오후에만 연락해 줘", "당부를 저장해도 줄 값이 바뀌지 않아요");
@@ -160,7 +161,7 @@ export async function personProfile(page, base, width, who, violations, check, s
   await tap(page, "[data-person-more]"); await sleep(200); await tap(page, "[data-person-rename]"); await sleep(250);
   want(await type(renamed), "이름 바꾸기 시트에 글 칸이 없어요");
   const rename = await page.evaluate(() => { const i = document.querySelector("[data-person-edit=name] [data-person-edit-input]"), s = document.querySelector("[data-person-edit=name] [data-person-edit-save]"), c = document.querySelector("[data-person-edit=name] [data-person-edit-cancel]"); if (!i || !s || !c) return null; const cs = (el) => getComputedStyle(el), r = (el) => el.getBoundingClientRect(); return { h: Math.round(r(i).height), bg: cs(i).backgroundColor.replace(/\s+/g, ""), radius: cs(i).borderTopLeftRadius, save: [Math.round(r(s).width) >= 70, Math.round(r(s).height), cs(s).backgroundColor.replace(/\s+/g, ""), cs(s).borderTopLeftRadius], cancel: cs(c).color.replace(/\s+/g, ""), right: r(s).left > r(c).left }; });
-  want(rename && rename.h === 48 && rename.bg === W.field && rename.radius === "16px" && rename.save[0] && rename.save[1] === 48 && rename.save[2] === W.fill && rename.save[3] === LOOK.button.radius && rename.cancel === W.sub && rename.right, `이름 바꾸기 시트 ${JSON.stringify(rename)} ≠ 칸 ${W.field} 48 r16 · 취소 ${W.sub} · 저장 납작한 파란 단추(${W.fill} · 모서리 ${LOOK.button.radius}) 70×48 오른쪽(크기 · 자리는 실측 12-16-d)`);
+  want(rename && rename.h === 48 && rename.bg === W.field && rename.radius === CORNER && rename.save[0] && rename.save[1] === 48 && rename.save[2] === W.fill && rename.save[3] === CORNER && rename.cancel === W.sub && rename.right, `이름 바꾸기 시트 ${JSON.stringify(rename)} ≠ 칸 ${W.field} 48 r16 · 취소 ${W.sub} · 저장 납작한 파란 단추(${W.fill} · 모서리 ${LOOK.button.radius}) 70×48 오른쪽(크기 · 자리는 실측 12-16-d)`);
   if (shot) await shot("12-16-d-이름바꾸기");
   await tap(page, "[data-person-edit-save]"); await sleep(250);
   want((await page.evaluate(() => document.querySelector("[data-person-profile] h1")?.innerText.trim())) === renamed, "이름 바꾸기가 프로필 이름에 보이지 않아요");

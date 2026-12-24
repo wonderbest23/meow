@@ -12,11 +12,13 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
  * 느리지만(직렬 컴파일) 적은 메모리로 끝까지 간다. 평소에는 이 변수를 켜지 않는다.
  */
 const lowMemory = process.env.BUILD_LOW_MEMORY === "1";
+// 개발 서버만 — 파일 캐시(.next/dev)가 10분에 수 GB씩 불어나 디스크가 가득 찼다(2026-12-25). scripts/preview/dev.sh 가 켠다. 운영 빌드와는 상관없다
+const devNoDiskCache = process.env.DEV_NO_DISK_CACHE === "1";
 
 const nextConfig: NextConfig = {
   // 응답 헤더에 서버 종류(x-powered-by: Next.js)를 알리지 않는다.
   poweredByHeader: false,
-  ...(lowMemory ? { experimental: { cpus: 1, workerThreads: false } } : {}),
+  ...(lowMemory || devNoDiskCache ? { experimental: { ...(lowMemory ? { cpus: 1, workerThreads: false } : {}), ...(devNoDiskCache ? { turbopackFileSystemCacheForDev: false } : {}) } } : {}),
   // 예전 문서 시작 화면 — 이제 새 사업은 대화(사업 기획)로 시작한다. 옛 링크·즐겨찾기는 그쪽으로 보낸다.
   async redirects() {
     return [

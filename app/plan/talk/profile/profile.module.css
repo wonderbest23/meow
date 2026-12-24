@@ -11,7 +11,7 @@
  */
 .page { position: relative; box-sizing: border-box; min-height: 100dvh; padding: calc(env(safe-area-inset-top) + 12px) 16px calc(32px + env(safe-area-inset-bottom)); background: #ffffff; color: #000000; }
 .back { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 16px; display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #4c4c4c; -webkit-tap-highlight-color: transparent; }
-.back:focus-visible, .seg button:focus-visible, .card:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline-offset: 2px; }
+.back:focus-visible, .seg button:focus-visible, .card:focus-visible { outline: 2px solid var(--app-focus-ring, #111111); outline-offset: 2px; }
 .who { display: flex; flex-direction: column; align-items: center; }
 .avatar { display: grid; place-items: center; box-sizing: border-box; width: 80px; height: 80px; border: 1px solid #e5e5e5; border-radius: 50%; background: #ffffff; overflow: hidden; }
 .avatar img { display: block; width: 44px; height: 44px; }

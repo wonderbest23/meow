@@ -7,6 +7,7 @@
  *   가로 넘침 없음
  * 혼자 돌리기: node scripts/ui-rules-measured-values-4.mjs http://127.0.0.1:60207
  */
+import { CORNER, CORNER_PX } from "../lib/look/editorial.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -41,7 +42,7 @@ async function loginGate(page, base, at, where, violations) {
     const G = V.loginGate;
     if (!gate) { violations.push(`${where} · X-20 로그인 전 ${path} 에 로그인 안내가 없어요`); continue; }
     if (!gate.title || gate.title.size !== `${G.title}px` || flat(gate.title.color) !== rgb(G.titleColor)) violations.push(`${where} · X-20 ${path} 안내 제목 ${JSON.stringify(gate.title)} ≠ 17 · #4D4D4D`);
-    if (!gate.link || !near(gate.link.h, G.button) || !near(gate.link.w, G.buttonWidth) || flat(gate.link.bg) !== rgb(G.buttonBackground) || flat(gate.link.color) !== rgb(G.buttonColor) || gate.link.size !== `${G.buttonText}px` || gate.link.radius < G.button / 2 - 0.5 || !gate.link.href?.startsWith("/account?next=")) violations.push(`${where} · X-20 ${path} 로그인 단추 ${JSON.stringify(gate.link)} ≠ 검정 알약 45 × 158 · 흰 글 17`);
+    if (!gate.link || !near(gate.link.h, G.button) || !near(gate.link.w, G.buttonWidth) || flat(gate.link.bg) !== rgb(G.buttonBackground) || flat(gate.link.color) !== rgb(G.buttonColor) || gate.link.size !== `${G.buttonText}px` || !near(gate.link.radius, CORNER_PX) || !gate.link.href?.startsWith("/account?next=")) violations.push(`${where} · X-20 ${path} 로그인 단추 ${JSON.stringify(gate.link)} ≠ 검정 알약 45 × 158 · 흰 글 17`);
     if (gate.scroll > at) violations.push(`${where} · ${path} 로그인 안내 가로 넘침(문서 폭 ${gate.scroll}px)`);
   }
 }
@@ -75,7 +76,7 @@ async function peopleHead(page, base, at, where, violations) {
   const I = V.input;
   if (!field) violations.push(`${where} · X-21 머리줄 원을 눌러도 사람 추가 시트(입력칸)가 열리지 않았어요`);
   else {
-    if (!near(field.h, I.height) || flat(field.bg) !== rgb(I.background) || field.radius !== `${I.radius}px` || field.size !== `${I.text}px` || flat(field.holder) !== rgb(I.placeholder)) violations.push(`${where} · Y-47 사람 추가 입력칸 ${JSON.stringify(field)} ≠ #F4F4F4 · 44 · r12 · 17 · 자리글 #929292`);
+    if (!near(field.h, I.height) || flat(field.bg) !== rgb(I.background) || field.radius !== CORNER || field.size !== `${I.text}px` || flat(field.holder) !== rgb(I.placeholder)) violations.push(`${where} · Y-47 사람 추가 입력칸 ${JSON.stringify(field)} ≠ #F4F4F4 · 44 · r12 · 17 · 자리글 #929292`);
     if (field.scroll > at) violations.push(`${where} · 사람 추가 시트 가로 넘침(문서 폭 ${field.scroll}px)`);
   }
 }

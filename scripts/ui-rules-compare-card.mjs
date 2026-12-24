@@ -7,6 +7,7 @@
  *   카드 다음 AI 말풍선(요약)과 사이 2 · 가로 넘침 없음
  * scripts/ui-rules.mjs 의 ⑪(대화 카드) 다음에 부른다.
  */
+import { CORNER } from "../lib/look/editorial.mjs";
 import { tl, tlRgb } from "../lib/look/toss.mjs";
 const flat = (name) => tlRgb(name).replace(/\s+/g, "");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,7 +36,7 @@ async function look(page) {
         const i = box(img), n = box(name);
         return { top: box(item).top, photo: { w: i.width, h: i.height, radius: cs(img).borderTopLeftRadius }, gap: Math.round((n.left - i.right) * 10) / 10,
           name: { ...font(name), oneLine: cs(name).whiteSpace === "nowrap" && cs(name).textOverflow === "ellipsis", h: n.height, cut: name.scrollWidth > name.clientWidth + 1 },
-          sub: font(sub), chevron: chevron ? { w: box(chevron).width, color: rgb(cs(chevron).color), right: Math.round((c.right - box(chevron).right) * 10) / 10 } : null,
+          sub: font(sub), chevron: chevron ? { w: box(chevron).width, color: rgb(cs(chevron).color), right: Math.round((c.right - parseFloat(cs(card).borderRightWidth) /* 가는 테 안쪽에서 */ - box(chevron).right) * 10) / 10 } : null,
           target: item.getAttribute("target"), rel: item.getAttribute("rel") };
       }),
       afterGap: after ? Math.round((box(after).top - c.bottom) * 10) / 10 : null, afterIsAi: after ? rgb(cs(after).backgroundColor) : null,
@@ -64,7 +65,7 @@ export async function compareCardRule(page, base, width, mobile, violations, che
     const [best, ...rest] = m.rows;
     want(best?.best && best.key.size === "16px" && best.key.weight === 600 && best.key.color === "rgb(0,0,0)" && best.value.weight === 600, `1등 줄 ${JSON.stringify(best)} ≠ 16 · 600 · #000`);
     want(rest.every((row) => !row.best && row.key.size === "15px" && row.key.weight === 400 && row.key.color === "rgb(112,112,112)"), `나머지 줄 이름 ${JSON.stringify(rest.map((row) => row.key))} ≠ 15 · 보통 · #707070`);
-    want(m.items.length >= 2 && m.items.every((item) => item.photo.w === 64 && item.photo.h === 64 && item.photo.radius === "12px" && item.gap === 12), `상품 사진 ${JSON.stringify(m.items.map((item) => [item.photo, item.gap]))} ≠ 64 · r12 · 글과 12`);
+    want(m.items.length >= 2 && m.items.every((item) => item.photo.w === 64 && item.photo.h === 64 && item.photo.radius === CORNER && item.gap === 12), `상품 사진 ${JSON.stringify(m.items.map((item) => [item.photo, item.gap]))} ≠ 64 · r12 · 글과 12`);
     want(m.items.slice(1).every((item, index) => Math.abs(item.top - m.items[index].top - 74) <= 0.5), `상품 줄 간격 ${m.items.map((item) => Math.round(item.top)).join(",")} ≠ 74`);
     want(m.items.every((item) => item.name.size === "15px" && item.name.weight === 600 && item.name.oneLine && item.name.h === 22), `상품 이름 ${JSON.stringify(m.items.map((item) => item.name))} ≠ 15 · 600 · 한 줄`);
     want(m.items.some((item) => item.name.cut), "긴 상품 이름이 한 줄로 잘리지 않아요(… 자름)");

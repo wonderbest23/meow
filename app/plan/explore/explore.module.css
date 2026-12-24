@@ -15,7 +15,8 @@
 .screen > * { min-width: 0; }
 
 .headRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
-.fit { position: relative; flex: 0 1 auto; min-width: 0; height: 32px; margin: 0; padding: 0; overflow: hidden; border: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 14px; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--ui-faint); text-underline-offset: 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* 위아래 -6 — 단추가 제목보다 높아도 제목 자리는 네 탭이 같다 */
+.fit { position: relative; flex: 0 1 auto; min-width: 0; height: 32px; margin: -6px 0; padding: 0; overflow: hidden; border: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 14px; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--ui-faint); text-underline-offset: 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .fit::before { content: ""; position: absolute; inset: -6px -8px; }
 .fit[data-on] { font-weight: 700; text-decoration-color: var(--ui-accent); }
 .views { box-sizing: border-box; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 48px; margin: 12px -16px 0; padding: 0 16px; border-bottom: 1px solid var(--ui-hair); }

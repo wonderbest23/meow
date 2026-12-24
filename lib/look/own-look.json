@@ -15,6 +15,12 @@
           "expect": "{value/16}rem"
         },
         {
+          "css": "app/plan/talk/frame.module.css",
+          "selector": ".tab:not([aria-current=\"page\"]) .tabLabel",
+          "property": "color",
+          "expect": "var(--ui-sub)"
+        },
+        {
           "source": "app/plan/talk/TalkNav.tsx",
           "has": "className={styles.tabLabel}"
         }

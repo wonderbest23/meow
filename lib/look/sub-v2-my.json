@@ -74,7 +74,7 @@
     ],
     "alerts": {
       "hero": 88,
-      "heroRadius": "var(--ui-r)",
+      "heroRadius": "6px",
       "heroTitle": "18px",
       "heroTitleWeight": "700",
       "row": 64,

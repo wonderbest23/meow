@@ -24,7 +24,7 @@
 .row:last-child { margin-bottom: 8px; }
 .face { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-tint); color: var(--tab-accent); font-size: 16px; font-weight: 700; }
 .name { min-width: 0; overflow: hidden; font-size: 16px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.empty { display: grid; justify-items: start; padding: 4px 0 20px; text-align: left; }
+.empty { display: grid; justify-items: start; padding: 20px 0; text-align: left; }
 /* 아래 두 줄은 뒤 규칙보다 앞서게 같은 이름을 겹쳐 쓴다(앞 주석의 앱 코드 · 대입 값) */
 .count, .emptyText.emptyText, .sheetNote.sheetNote { color: var(--ui-sub); }
 .picks.picks button { height: 32px; min-height: 32px; padding: 0 12px; border-radius: var(--ui-r); background: #f4f4f4; font-size: 15px; font-weight: 500; }

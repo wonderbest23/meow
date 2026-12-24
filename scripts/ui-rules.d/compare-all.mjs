@@ -5,6 +5,7 @@
  *   → Esc 로 닫힘(뒤로 표 — 안드로이드 뒤로 단추와 같은 길) · 다시 열어 ‹ 로 닫힘 → 카드 그대로.
  * 1440 은 휴대폰 틀 안에서 잰다(새 화면이 틀 안 전체를 덮는다).
  */
+import { CORNER } from "../../lib/look/editorial.mjs";
 import { tlRgb } from "../../lib/look/toss.mjs";
 import { mv } from "../../lib/measured/index.mjs";
 
@@ -14,7 +15,7 @@ export default async function compareAll({ page, BASE, width, check, violations,
   if (!(await page.waitForSelector("[data-compare-fixture] [data-talk-compare]", { timeout: 20000 }).catch(() => null))) { bad("검사 못 함: /dev/talk-cards 에 비교 카드가 없어요"); return; }
   const card = await page.evaluate(() => {
     const host = document.querySelector("[data-compare-fixture] [data-talk-compare]"), pill = host.querySelector("[data-talk-compare-all-open]");
-    const items = [...host.querySelectorAll("[data-talk-compare-item]")], last = items.at(-1)?.getBoundingClientRect(), c = host.getBoundingClientRect(), cs = getComputedStyle(host);
+    const items = [...host.querySelectorAll("[data-talk-compare-item]")], last = items.at(-1)?.getBoundingClientRect(), cs = getComputedStyle(host), outer = host.getBoundingClientRect(), edge = parseFloat(cs.borderLeftWidth) /* 카드 테 안쪽에서 잰다 */, c = { left: outer.left + edge, right: outer.right - edge, bottom: outer.bottom - edge };
     const p = pill?.getBoundingClientRect(), ps = pill ? getComputedStyle(pill) : null;
     return { items: items.length, rows: host.querySelectorAll("[data-talk-compare-row]").length, total: Number(host.getAttribute("data-talk-compare-total") ?? 0), pill: p ? { h: p.height, gap: p.top - last.bottom, left: p.left - (c.left + parseFloat(cs.paddingLeft)), right: c.right - parseFloat(cs.paddingRight) - p.right, bottom: c.bottom - parseFloat(cs.paddingBottom) - p.bottom, bg: ps.backgroundColor, color: ps.color, radius: ps.borderTopLeftRadius, text: pill.textContent.trim() } : null };
   });
@@ -24,7 +25,7 @@ export default async function compareAll({ page, BASE, width, check, violations,
   if (Math.abs(p.h - mv("compare-all/pill.height")) > 0.5 || Math.abs(p.gap - mv("compare-all/pill.gap")) > 0.5) bad(`알약 높이 ${p.h} · 위 간격 ${p.gap} ≠ ${mv("compare-all/pill.height")} · ${mv("compare-all/pill.gap")}`);
   if (Math.abs(p.left) > 0.5 || Math.abs(p.right) > 0.5 || Math.abs(p.bottom) > 0.5) bad(`알약이 카드 안쪽 폭 가득 · 맨 아래가 아니에요(왼 ${p.left} · 오른 ${p.right} · 아래 ${p.bottom})`);
   // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 흰 카드 위 옅은 회색 알약(lib/look/ours.json toss --tl-inset · 실측 흰 바탕은 registry 에 그대로)
-  if (p.bg !== tlRgb("--tl-inset") || p.color !== "rgb(0, 0, 0)" || p.radius !== `${mv("compare-all/pill.radius")}px` || p.text !== "모두 보기") bad(`알약 ${JSON.stringify(p)} ≠ 토스식 --tl-inset 바탕 · 검은 글 · 둥근 끝 · '모두 보기'`);
+  if (p.bg !== tlRgb("--tl-inset") || p.color !== "rgb(0, 0, 0)" || p.radius !== CORNER || p.text !== "모두 보기") bad(`알약 ${JSON.stringify(p)} ≠ 토스식 --tl-inset 바탕 · 검은 글 · 둥근 끝 · '모두 보기'`);
 
   const open = async () => {
     await page.evaluate(() => document.querySelector("[data-compare-fixture] [data-talk-compare-all-open]")?.click());

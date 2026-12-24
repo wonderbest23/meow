@@ -65,7 +65,7 @@ assert.match(read("app/plan/people/PeopleHead.tsx"), /export const PEOPLE_FRAME 
 assert.match(read("app/plan/people/People.tsx"), /<TalkSideScreen \{\.\.\.PEOPLE_FRAME\}/, "사람 화면이 틀 값을 쓴다");
 assert.match(read("app/plan/my/MyHead.tsx"), /export const MY_FRAME = \{[^}]*tone: "white"/, "나 = 흰 바탕(새 모양)");
 assert.match(read("app/plan/my/My.tsx"), /<TalkSideScreen [^>]*\{\.\.\.MY_FRAME\}/, "나 화면이 틀 값을 쓴다");
-assert.match(read("app/plan/talk/frame.module.css"), /\.page\[data-screen-bg="gray"\] \{ --talk-bg: #f7f7f7; \}/, "틀의 회색 바탕 = 실측");
+assert.match(read("app/plan/talk/frame.module.css"), /\.page:where\(\[data-screen-bg="gray"\]\) \{ --talk-bg: #f7f7f7; \}/, "틀의 회색 바탕 = 실측");
 assert.doesNotMatch(read("app/plan/talk/TalkFrame.tsx"), /background\?: string/, "틀 바탕은 색 글자가 아니라 정해진 셋(white · gray) 가운데 하나");
 
 // 5) 쌓기 — 맨 나중에 연 화면이 이기고, 투명은 건너뛰고, 없으면 원래 바탕("")

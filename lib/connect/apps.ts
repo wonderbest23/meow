@@ -116,5 +116,7 @@ export function appsLookVars(): Record<string, string> {
     if (typeof values === "string") continue;
     for (const [name, { v }] of Object.entries(values)) out[`--apps-${group}-${name}`] = typeof v === "number" && !/Weight$|^rowsPerGroup$/.test(name) ? `${v}px` : String(v);
   }
+  // 모서리는 새 모양 하나(lib/look/editorial.json) — 크기 · 간격만 실측
+  for (const key of Object.keys(out)) if (/-(?:tileR|iconR|r)adius$/.test(key)) out[key] = "var(--ui-r)";
   return out;
 }

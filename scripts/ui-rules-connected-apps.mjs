@@ -8,6 +8,7 @@
  *   동작: + → 검색 칸 · 전체 보기 → 그 분류 알약 · 검색 '네이버' → 목록의 네이버 서비스 셋(한 번씩) · 목록 밖 '토스' → '연결 추가' 줄 → 대화 입력창 초안(보내지 않음) · 상세 ← · 목록 밖 키 404 · [+] 메뉴 줄.
  *   합성 미리보기에는 작업 서버 · 금고가 없어 '연결됨' 줄 · [연결 끊기] 확인 창은 소스 시험이 본다. 375 · 412 넘침 없음 · 대비(check)
  */
+import { CORNER } from "../lib/look/editorial.mjs";
 const MEASURED = JSON.parse((await import("node:fs")).readFileSync(new URL("../lib/connect/apps-measured.json", import.meta.url), "utf8"));
 const SEEN = JSON.parse((await import("node:fs")).readFileSync(new URL("../lib/look/sub-v2-apps.json", import.meta.url), "utf8")).seen;
 
@@ -42,9 +43,9 @@ const LIST = (M, S) => `((M, S) => {
   else {
     const r = box(s), tile = s.querySelector("span"), text = s.querySelector("b"), above = search ? box(search).bottom : b.bottom;
     if (!near(r.top - above, v("box", "top")) || !near(r.height, v("box", "height")) || !near(r.left, v("box", "side")) || !near(W - r.right, v("box", "side"))) out.push("안내 띠 위(검색 칸 아래) " + Math.round(r.top - above) + " · 높이 " + r.height + " · 좌우 " + r.left + "/" + (W - r.right) + " ≠ " + v("box", "top") + " · 60 · 16");
-    if (cs(s).borderTopLeftRadius !== v("box", "radius") + "px" || !hue(cs(s).backgroundColor, S.tint) || !hue(cs(s).backgroundColor, hex3(v("box", "background")))) out.push("안내 띠 r" + cs(s).borderTopLeftRadius + " · " + cs(s).backgroundColor + " ≠ 옅은 파랑");
+    if (cs(s).borderTopLeftRadius !== ${JSON.stringify(CORNER)} || !hue(cs(s).backgroundColor, S.tint)) out.push("안내 띠 r" + cs(s).borderTopLeftRadius + " · " + cs(s).backgroundColor + " ≠ 새 모양(모서리 · 옅은 종이색)");
     if (!tile || !near(box(tile).width, v("box", "tile")) || !near(box(tile).left - r.left, v("box", "tileLeft"))) out.push("자물쇠 타일 " + (tile ? box(tile).width + " · 왼 " + (box(tile).left - r.left) : "없음") + " ≠ 36 · 14");
-    if (tile && (!hue(cs(tile).backgroundColor, hex3(v("box", "tileBackground"))) || !hue(cs(tile).color, hex3(v("box", "tileIconColor"))))) out.push("자물쇠 타일 색 " + cs(tile).backgroundColor + " · " + cs(tile).color + " ≠ 흰 칸 · 파란 자물쇠");
+    if (tile && (!hue(cs(tile).backgroundColor, hex3(v("box", "tileBackground"))) || !hue(cs(tile).color, S.accent))) out.push("자물쇠 타일 색 " + cs(tile).backgroundColor + " · " + cs(tile).color + " ≠ 흰 칸 · 초록 자물쇠");
     if (!text || !near(box(text).left, v("box", "side") + v("box", "textLeft")) || cs(text).fontSize !== v("box", "titleSize") + "px") out.push("보안 상자 글 시작 " + (text ? box(text).left : "없음") + " ≠ 78");
     if (s.querySelectorAll("b, span > span").length < 2) out.push("보안 상자가 두 줄(제목 · 설명)이 아니에요");
   }
@@ -83,7 +84,7 @@ const LIST = (M, S) => `((M, S) => {
       if (i && (!near(r.top, first.top) || !near(r.left - box(cells[i - 1]).right, S.gridGap))) out.push(key + " 칸이 한 줄 · 사이 " + S.gridGap + " 이 아니에요(" + Math.round(r.top - first.top) + " · " + Math.round(r.left - box(cells[i - 1]).right) + ")");
       if (cs(cell).borderTopLeftRadius !== S.cellRadius + "px" || cs(cell).borderTopWidth !== "1px" || r.height < S.cellMin - 1) out.push(key + " 칸 r" + cs(cell).borderTopLeftRadius + " · 선 " + cs(cell).borderTopWidth + " · 높이 " + Math.round(r.height) + " ≠ " + S.cellRadius + " · 1 · " + S.cellMin + " 이상");
       if (cell.tagName !== "A" || !(cell.getAttribute("href") || "").startsWith("/plan/my/apps/")) out.push(key + " 칸 전체가 연결 상세 링크가 아니에요");
-      if (!ic || !near(box(ic).width, v("row", "icon")) || !near(box(ic).height, v("row", "icon")) || cs(ic).borderTopLeftRadius !== v("row", "iconRadius") + "px" || !near(box(ic).left + box(ic).width / 2, r.left + r.width / 2, 1.5) || !hue(cs(ic).backgroundColor, S.tint)) out.push(key + " 앱 칸 " + (ic ? box(ic).width + " · r" + cs(ic).borderTopLeftRadius + " · " + cs(ic).backgroundColor : "없음") + " ≠ 40 · 10 · 가운데 · 옅은 파랑");
+      if (!ic || !near(box(ic).width, v("row", "icon")) || !near(box(ic).height, v("row", "icon")) || cs(ic).borderTopLeftRadius !== ${JSON.stringify(CORNER)} || !near(box(ic).left + box(ic).width / 2, r.left + r.width / 2, 1.5) || !hue(cs(ic).backgroundColor, S.tint)) out.push(key + " 앱 칸 " + (ic ? box(ic).width + " · r" + cs(ic).borderTopLeftRadius + " · " + cs(ic).backgroundColor : "없음") + " ≠ 40 · 10 · 가운데 · 옅은 파랑");
       if (!name || cs(name).fontSize !== S.nameSize + "px" || cs(name).textAlign !== "center" || cs(name).whiteSpace === "nowrap" || (ic && !near(box(name).top - box(ic).bottom, S.nameTop)) || box(name).left < r.left - 0.5 || box(name).right > r.right + 0.5 || box(name).bottom > r.bottom + 0.5) out.push(key + " 이름 " + (name ? cs(name).fontSize + " · " + cs(name).textAlign + " · 앱 칸 아래 " + (ic ? Math.round(box(name).top - box(ic).bottom) : "?") : "없음") + " ≠ " + S.nameSize + " · 가운데 · " + S.nameTop + " · 칸 안(줄바꿈)");
       if (cell.querySelector("[data-apps-row-line]")) out.push(key + " 타일 칸에 설명 줄이 있어요(설명은 연결 상세에)");
       const done = cell.querySelector("[data-apps-cell-done]"), plus = cell.querySelector("[data-apps-row-plus]");
@@ -114,7 +115,7 @@ const ROWS = (M) => `((M) => {
     if (!near(box(icon(rows[0])).top - mid(h), v("group", "headToIcon"), 1.5)) out.push(g.dataset.appsGroup + " 머리 가운데 → 첫 아이콘 " + Math.round(box(icon(rows[0])).top - mid(h)) + " ≠ 29");
     rows.forEach((row, i) => {
       const ic = icon(row), name = row.querySelector("[data-apps-row-name]"), line = row.querySelector("[data-apps-row-line]"), mark = row.querySelector("svg"), ri = box(ic);
-      if (!near(ri.width, v("row", "icon")) || !near(ri.height, v("row", "icon")) || !near(ri.left, v("row", "side")) || cs(ic).borderTopLeftRadius !== v("row", "iconRadius") + "px") out.push(row.dataset.appsRow + " 아이콘 " + ri.width + " · 왼 " + ri.left + " · r" + cs(ic).borderTopLeftRadius + " ≠ 40 · 16 · 10");
+      if (!near(ri.width, v("row", "icon")) || !near(ri.height, v("row", "icon")) || !near(ri.left, v("row", "side")) || cs(ic).borderTopLeftRadius !== ${JSON.stringify(CORNER)}) out.push(row.dataset.appsRow + " 아이콘 " + ri.width + " · 왼 " + ri.left + " · r" + cs(ic).borderTopLeftRadius + " ≠ 40 · 16 · 10");
       if (!name || !near(box(name).left, v("row", "textLeft")) || cs(name).fontSize !== v("row", "nameSize") + "px" || cs(name).color !== rgb(v("row", "nameColor"))) out.push(row.dataset.appsRow + " 이름 " + (name ? box(name).left + " · " + cs(name).fontSize : "없음") + " ≠ 68 · 16");
       if (!line || cs(line).fontSize !== v("row", "lineSize") + "px" || cs(line).color !== rgb(v("row", "lineColor")) || cs(line).whiteSpace !== "nowrap" || cs(line).textOverflow !== "ellipsis") out.push(row.dataset.appsRow + " 설명이 15 · 회색 · 한 줄 … 이 아니에요");
       if (!mark || !near(box(mark).width, v("row", "plus")) || !near(W - box(mark).right, v("row", "plusRight"))) out.push(row.dataset.appsRow + " 오른쪽 표시 " + (mark ? box(mark).width + " · 오른 " + (W - box(mark).right) : "없음") + " ≠ 24 · 18");

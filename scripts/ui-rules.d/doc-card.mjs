@@ -10,6 +10,7 @@
  *   보관함 문서 줄 ⋯ '대화에서 보기' → 그 문서 카드가 든 말이 화면 안(data-talk-found)
  * 휴대폰 폭에서만(1440 은 휴대폰 틀이라 위끝 자리가 틀 기준이다).
  */
+import { CORNER_PX } from "../../lib/look/editorial.mjs";
 import { mv } from "../../lib/measured/index.mjs";
 import { seenText } from "../ui-rules-seen-text.mjs";
 
@@ -61,13 +62,13 @@ export default async function docCard({ page, BASE, width, check, violations, sl
   const t = got.task, f = got.file;
   if (!t) bad("파일 카드 위에 할 일 카드가 없어요");
   else {
-    if (!near(t.w, Math.min(mv("doc-card/task.width"), t.w)) || !near(t.h, mv("doc-card/task.height")) || !near(t.radius, mv("doc-card/task.radius"), 0.5) || hex(t.bg) !== mv("doc-card/task.background")) bad(`할 일 카드 ${JSON.stringify(t)} ≠ 실측 크기 · 모서리 · 바탕`);
+    if (!near(t.w, Math.min(mv("doc-card/task.width"), t.w)) || !near(t.h, mv("doc-card/task.height")) || !near(t.radius, CORNER_PX, 0.5) || hex(t.bg) !== mv("doc-card/task.background")) bad(`할 일 카드 ${JSON.stringify(t)} ≠ 실측 크기 · 모서리 · 바탕`);
     if (!near(t.padLeft, mv("doc-card/task.padLeft")) || !near(t.toSub, mv("doc-card/task.titleToSub"))) bad(`할 일 카드 글 자리 왼 ${t.padLeft} · 제목 → 회색 줄 ${t.toSub}`);
     if (!/만들기$/.test(t.title.trim()) || !/^완료( · .+)?$/.test(t.when) || hex(t.whenColor) !== mv("doc-card/task.subColor") || !t.above) bad(`할 일 카드 글 '${t.title}' / '${t.when}' (${t.whenColor})`);
   }
   if (f.role !== "button" || f.right > width) bad(`파일 카드가 누르는 단추가 아니거나 화면을 넘어요(${f.role} · ${f.right})`);
-  if (!near(f.w, Math.min(mv("doc-card/file.width"), f.w)) || !near(f.radius, mv("doc-card/file.radius"), 0.5) || hex(f.bg) !== mv("doc-card/task.background")) bad(`파일 카드 ${f.w} · r${f.radius} · ${f.bg}`);
-  if (!near(f.inset, mv("doc-card/file.inset"), 0.5) || !near(f.insetTop, mv("doc-card/file.inset"), 0.5) || !near(f.preview, mv("doc-card/file.preview")) || !near(f.previewRadius, mv("doc-card/file.previewRadius"), 0.5) || !near(f.band, mv("doc-card/file.band"))) bad(`미리보기 둘레 ${f.inset}/${f.insetTop} · 높이 ${f.preview} · r${f.previewRadius} · 띠 ${f.band}`);
+  if (!near(f.w, Math.min(mv("doc-card/file.width"), f.w)) || !near(f.radius, CORNER_PX, 0.5) || hex(f.bg) !== mv("doc-card/task.background")) bad(`파일 카드 ${f.w} · r${f.radius} · ${f.bg}`);
+  if (!near(f.inset, mv("doc-card/file.inset"), 0.5) || !near(f.insetTop, mv("doc-card/file.inset"), 0.5) || !near(f.preview, mv("doc-card/file.preview")) || !near(f.previewRadius, CORNER_PX, 0.5) || !near(f.band, mv("doc-card/file.band"))) bad(`미리보기 둘레 ${f.inset}/${f.insetTop} · 높이 ${f.preview} · r${f.previewRadius} · 띠 ${f.band}`);
   if (!near(f.icon.w, mv("doc-card/file.iconWidth")) || !near(f.icon.h, mv("doc-card/file.iconHeight")) || !near(f.icon.left, mv("doc-card/file.iconLeft")) || !near(f.icon.mid, 0) || hex(f.icon.bg) !== mv("doc-card/file.pdfColor")) bad(`종류 아이콘 ${JSON.stringify(f.icon)} ≠ 실측(PDF 빨강 · 띠 가운데)`);
   if (!near(f.textLeft, mv("doc-card/file.textLeft")) || !near(f.toMeta, mv("doc-card/file.nameToMeta")) || hex(f.metaColor) !== mv("doc-card/file.metaColor")) bad(`이름 · 정보 줄 자리 ${f.textLeft} · ${f.toMeta} · ${f.metaColor}`);
   if (!f.previewText) bad("미리보기에 문서 글이 그려지지 않았어요");

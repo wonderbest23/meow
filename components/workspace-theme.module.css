@@ -14,7 +14,7 @@
   --app-body: #465365;
   --app-muted: #5f6b7c; /* 흰 바탕 4.9:1 · #f2f5f8 바탕 4.6:1 — 예전 #6d7b8e 는 4.3:1 · 3.9:1 로 작은 글이 기준(4.5:1)에 못 미쳤다(r40 점검) */
   --app-accent: #14532d;
-  --app-primary: var(--brand-primary, #1b64da);
+  --app-primary: var(--brand-primary, #111111);
   /*
    * 주 단추(가장 먼저 누를 단추)의 바탕 — 검정 평면 네모(새 모양 lib/look/editorial.json button · 2026-12-25 사장님 "AI특유 슬롭 디자인쓰지말고 … 그걸로 다바꿔").
    * 2026-11-26 파란 그라데이션 결정을 이 결정이 대신한다. 어두운 화면은 흰 바탕에 검정 글(아래 dark 묶음). 글 대비 4.5:1 이상(scripts/app-button.test.ts).
@@ -23,8 +23,8 @@
   --app-cta-hover: #333333;
   --app-on-cta: #ffffff;
   --app-cta-shadow: none;
-  --app-selected: #e3edfc;
-  --app-selected-text: #244e84;
+  --app-selected: #f0f0ed;
+  --app-selected-text: #111111;
   --app-danger: #b23b47;
   --app-danger-bg: #fff2f3;
   --app-warning: #795914;
@@ -32,7 +32,7 @@
   --app-success: #267959;
   --app-success-bg: #eef8f2;
   --app-panel-fill: #ffffff;
-  --app-primary-fill: var(--brand-primary, #1b64da);
+  --app-primary-fill: var(--brand-primary, #111111);
   /* 공통 버튼(components/app-button) — 누를 때 조금 어둡게, 포커스 선은 흰 바탕 3:1 이상(주 색 70%) */
   --app-primary-hover: color-mix(in srgb, var(--app-primary) 85%, var(--app-text));
   --app-danger-hover: color-mix(in srgb, var(--app-danger) 85%, var(--app-text));
@@ -70,7 +70,7 @@
   --text: var(--app-text);
   --text-2: var(--app-body);
   --blue: var(--app-primary);
-  --blue-dark: #1957c2;
+  --blue-dark: #111111;
   --blue-soft: var(--app-soft);
   --wz-ink: var(--app-text);
   --wz-muted: var(--app-body);
@@ -286,7 +286,7 @@
   --ui-group: var(--app-muted);
   --ui-usage-title: var(--app-text);
   --ui-usage-pct: var(--app-muted);
-  --ui-usage-note: var(--app-faint);
+  --ui-usage-note: var(--app-muted);
   --ui-meter: var(--app-raised);
   --ui-card-line: var(--app-line);
   --ui-slider-track: var(--app-raised);

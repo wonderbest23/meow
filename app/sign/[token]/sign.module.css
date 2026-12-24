@@ -11,12 +11,12 @@
 .notice { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--ui-r); background: #f6f7f9; color: #4b5058; font-size: 13px; }
 .notice p { margin: 0; }
 .check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 600; }
-.check input { width: 22px; height: 22px; accent-color: #2563eb; flex: none; }
+.check input { width: 22px; height: 22px; accent-color: #14532d; flex: none; }
 .field { display: grid; gap: 6px; font-size: 14px; color: #5f6368; }
 .field input { height: 48px; padding: 0 14px; border: 1px solid #d9dbe0; border-radius: var(--ui-r); font-size: 16px; color: #111; background: #fff; }
 .actions, .sheetActions { display: grid; gap: 8px; }
 .sheetActions { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
-.primary { min-height: 52px; border: 0; border-radius: var(--ui-r); background: linear-gradient(180deg, #3b82f6, #2563eb); color: #fff; font-size: 16px; font-weight: 700; }
+.primary { min-height: 52px; border: 0; border-radius: var(--ui-r); background: linear-gradient(180deg, #111111, #111111); color: #fff; font-size: 16px; font-weight: 700; }
 .primary:disabled { background: #c7d2fe; }
 .secondary { min-height: 46px; border: 1px solid #d9dbe0; border-radius: var(--ui-r); background: #fff; color: #111; font-size: 15px; font-weight: 600; }
 .quiet { min-height: 44px; border: 0; background: transparent; color: #5f6368; font-size: 15px; }
@@ -28,4 +28,4 @@
 .result .primary { width: 100%; margin-top: 8px; }
 .reasons { display: grid; gap: 8px; padding: 0 16px; }
 .reason { min-height: 48px; padding: 0 14px; border: 1px solid #e5e7eb; border-radius: var(--ui-r); background: #fff; color: #111; font-size: 15px; text-align: left; }
-.reason[data-chosen] { border-color: #2563eb; background: #eff6ff; font-weight: 600; }
+.reason[data-chosen] { border-color: #111111; background: #eff6ff; font-weight: 600; }

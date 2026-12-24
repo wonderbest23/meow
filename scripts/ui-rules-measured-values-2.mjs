@@ -9,12 +9,15 @@
  *         '아니요' 뒤: 번호 원 20 #F2F2F2 · [확인] 검정 알약 48. 시트 · 문서 가로 넘침 없음
  * 혼자 돌리기: node scripts/ui-rules-measured-values-2.mjs http://127.0.0.1:60207
  */
+import { CORNER_PX, EDITORIAL, SHEET_CORNER } from "../lib/look/editorial.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const V = JSON.parse(readFileSync(new URL("../lib/talk/measured-values-2.json", import.meta.url), "utf8"));
 const HERO = JSON.parse(readFileSync(new URL("../lib/look/sub-v2-my.json", import.meta.url), "utf8")).seen.alerts;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** 새 모양의 색 — 줄 오른쪽 값 · 설명 글은 한 단계 진하게(대비 4.5 이상), 켠 스위치는 짙은 초록. 크기 · 자리만 실측 표 */
+const VALUE_LOOK = EDITORIAL.tokens["--ui-sub"], SWITCH_ON = EDITORIAL.tokens["--ui-accent"];
 const near = (a, b, d = 0.6) => typeof a === "number" && Math.abs(a - b) <= d;
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255})`; };
 const flat = (value) => (value || "").replace(/\s+/g, "");
@@ -36,7 +39,7 @@ async function settingsRow(page, base, at, where, violations) {
   if (!row) { violations.push(`${where} · X-17 내 설정에 AI 동의 줄이 없어요`); return; }
   if (row.tag !== "A" || row.href !== "/plan/my/ai-consent" || row.buttons || !row.chev) violations.push(`${where} · X-17 동의 줄이 다른 줄과 같은 줄(→ 하위 화면 · 단추 없음 · ›)이 아니에요(${JSON.stringify({ tag: row.tag, href: row.href, buttons: row.buttons, chev: row.chev })})`);
   if (!near(row.height, row.otherHeight ?? -1)) violations.push(`${where} · X-17 동의 줄 높이 ${row.height} ≠ 다른 줄 ${row.otherHeight}`);
-  if (!row.value?.text || row.value.size !== `${V.valueRow.value}px` || flat(row.value.color) !== rgb(V.valueRow.valueColor)) violations.push(`${where} · X-17 줄 오른쪽 값 ${JSON.stringify(row.value)} ≠ ${V.valueRow.value} · ${V.valueRow.valueColor}`);
+  if (!row.value?.text || row.value.size !== `${V.valueRow.value}px` || flat(row.value.color) !== rgb(VALUE_LOOK)) violations.push(`${where} · X-17 줄 오른쪽 값 ${JSON.stringify(row.value)} ≠ ${V.valueRow.value} · ${VALUE_LOOK}`);
 }
 
 async function switchScreen(page, base, at, where, violations) {
@@ -57,10 +60,10 @@ async function switchScreen(page, base, at, where, violations) {
   });
   const R = V.switchRow;
   if (!found) { violations.push(`${where} · X-17 동의 하위 화면에 스위치 줄이 없어요`); return null; }
-  if (!near(found.width, V.switch.width) || flat(found.track) !== rgb(found.checked ? V.switch.on : V.switch.off)) violations.push(`${where} · Y-42 스위치(${found.checked ? "켜짐" : "꺼짐"}) ${found.track} · 폭 ${found.width} ≠ ${found.checked ? V.switch.on : V.switch.off} · 52`);
+  if (!near(found.width, V.switch.width) || flat(found.track) !== rgb(found.checked ? SWITCH_ON : V.switch.off)) violations.push(`${where} · Y-42 스위치(${found.checked ? "켜짐" : "꺼짐"}) ${found.track} · 폭 ${found.width} ≠ ${found.checked ? SWITCH_ON : V.switch.off} · 52`);
   if (!near(found.padTop, R.padY) || !near(found.padLeft, R.padX) || !near(found.right ?? -1, R.padX)) violations.push(`${where} · X-17 스위치 줄 안쪽 위 ${found.padTop} · 왼 ${found.padLeft} · 스위치 오른 ${found.right} ≠ ${R.padY} · ${R.padX} · ${R.padX}`);
   if (!found.title || found.title.size !== HERO.heroTitle || flat(found.title.color) !== rgb(R.titleColor) || found.title.weight !== HERO.heroTitleWeight) violations.push(`${where} · X-17 스위치 줄 제목 ${JSON.stringify(found.title)} ≠ ${HERO.heroTitle} ${HERO.heroTitleWeight} · ${R.titleColor}`);
-  if (!found.text || found.text.size !== `${R.text}px` || flat(found.text.color) !== rgb(R.textColor)) violations.push(`${where} · X-17 스위치 줄 설명 ${JSON.stringify(found.text)} ≠ ${R.text} · ${R.textColor}`);
+  if (!found.text || found.text.size !== `${R.text}px` || flat(found.text.color) !== rgb(VALUE_LOOK)) violations.push(`${where} · X-17 스위치 줄 설명 ${JSON.stringify(found.text)} ≠ ${R.text} · ${VALUE_LOOK}`);
   if (found.scroll > at) violations.push(`${where} · 동의 하위 화면 가로 넘침(문서 폭 ${found.scroll}px)`);
   return found.checked;
 }
@@ -94,14 +97,14 @@ async function consentSheet(page, at, where, violations, startedOn) {
     };
   });
   if (!ask) { violations.push(`${where} · X-09 스위치를 켜도 동의 시트가 열리지 않았어요`); return; }
-  if (ask.radius !== `${S.radius}px ${S.radius}px 0px 0px` || !near(ask.bottom, 0) || ask.shadow !== "none") violations.push(`${where} · X-09 시트 모서리 ${ask.radius} · 아래 틈 ${ask.bottom} · 그림자 ${ask.shadow} ≠ 32 32 0 0 · 0 · 없음`);
+  if (ask.radius !== `${SHEET_CORNER} ${SHEET_CORNER} 0px 0px` || !near(ask.bottom, 0) || ask.shadow !== "none") violations.push(`${where} · X-09 시트 모서리 ${ask.radius} · 아래 틈 ${ask.bottom} · 그림자 ${ask.shadow} ≠ 32 32 0 0 · 0 · 없음`);
   if (flat(ask.backdrop) !== `rgba(0,0,0,${S.scrim})`) violations.push(`${where} · X-09 막 ${ask.backdrop} ≠ 30% 검정`);
   if (!ask.handle || !near(ask.handle.w, S.handleWidth) || !near(ask.handle.h, S.handleHeight) || !near(ask.handle.top, S.handleTop)) violations.push(`${where} · X-09 손잡이 ${JSON.stringify(ask.handle)} ≠ ${S.handleWidth}×${S.handleHeight} · 위 ${S.handleTop}`);
   if (!near(ask.side ?? -1, S.side)) violations.push(`${where} · X-09 좌우 ${ask.side} ≠ ${S.side}`);
   if (!ask.title || ask.title.size !== `${S.title}px` || ask.title.weight !== "700") violations.push(`${where} · X-09 제목 ${JSON.stringify(ask.title)} ≠ ${S.title} · 700`);
   if (!ask.lead || ask.lead.size !== `${S.lead}px` || flat(ask.lead.color) !== rgb(S.leadColor)) violations.push(`${where} · X-09 설명 ${JSON.stringify(ask.lead)} ≠ ${S.lead} · ${S.leadColor}`);
   if (!ask.dt || ask.dt.size !== `${S.pairName}px` || flat(ask.dt.color) !== rgb(S.pairNameColor) || !ask.dd || ask.dd.size !== `${S.pairValue}px` || flat(ask.dd.color) !== rgb(S.pairValueColor)) violations.push(`${where} · X-09 이름–값 ${JSON.stringify({ dt: ask.dt, dd: ask.dd })} ≠ ${S.pairName} ${S.pairNameColor} / ${S.pairValue} ${S.pairValueColor}`);
-  const pill = (b, c) => b && near(b.h, S.button) && b.radius >= S.button / 2 - 0.5 && b.size === `${S.buttonText}px` && flat(b.bg) === rgb(c.background) && flat(b.color) === rgb(c.color) && b.weight === String(c.weight);
+  const pill = (b, c) => b && near(b.h, S.button) && near(b.radius, CORNER_PX) && b.size === `${S.buttonText}px` && flat(b.bg) === rgb(c.background) && flat(b.color) === rgb(c.color) && b.weight === String(c.weight);
   if (!pill(ask.no, S.no) || !pill(ask.yes, S.yes) || !(ask.no.left < ask.yes.left) || !near(ask.no.w, ask.yes.w, 1) || !near(ask.gap ?? -1, S.buttonGap)) violations.push(`${where} · X-09 단추 줄 ${JSON.stringify({ no: ask.no, yes: ask.yes, gap: ask.gap })} ≠ 왼 ${S.no.background}/${S.no.color} 보통 · 오른 ${S.yes.background}/${S.yes.color} 굵게 · ${S.button} 알약 · 반반 · 사이 ${S.buttonGap}`);
   if (ask.overflow > 0) violations.push(`${where} · X-09 시트 안 가로 넘침 ${ask.overflow}px`);
   const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -124,7 +127,7 @@ async function consentSheet(page, at, where, violations, startedOn) {
   if (!declined) violations.push(`${where} · X-09 [동의하지 않음] 뒤 안내가 뜨지 않았어요`);
   else {
     if (declined.steps < 2 || !declined.no || !near(declined.no.w, S.step) || !near(declined.no.h, S.step) || flat(declined.no.bg) !== rgb(S.stepBackground)) violations.push(`${where} · X-09 번호 단계 ${JSON.stringify(declined)} ≠ 번호 원 ${S.step} ${S.stepBackground}`);
-    if (!declined.single || !near(declined.single.h, S.single) || flat(declined.single.bg) !== "rgb(0,0,0)" || declined.single.radius < S.single / 2 - 0.5) violations.push(`${where} · X-09 [확인] ${JSON.stringify(declined.single)} ≠ 검정 알약 48`);
+    if (!declined.single || !near(declined.single.h, S.single) || flat(declined.single.bg) !== "rgb(0,0,0)" || !near(declined.single.radius, CORNER_PX)) violations.push(`${where} · X-09 [확인] ${JSON.stringify(declined.single)} ≠ 검정 알약 48`);
   }
   await page.evaluate(() => document.querySelector("[data-ai-consent-close]")?.click());
   await sleep(500);

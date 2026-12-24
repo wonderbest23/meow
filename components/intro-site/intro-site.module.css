@@ -156,7 +156,7 @@
 
 /* ── 소개: 위 96 · 아래 88 ── */
 .intro { position: relative; z-index: 1; padding: 96px 0 88px; text-align: center; }
-.introEyebrow { color: #1b64da; font-size: 16px; font-weight: 590; line-height: 22.4px; letter-spacing: -0.18px; }
+.introEyebrow { color: #14532d; font-size: 16px; font-weight: 590; line-height: 22.4px; letter-spacing: -0.18px; }
 .introTitle { margin-top: 12px; padding: 0 24px; font-size: 28px; font-weight: 590; line-height: 39.2px; letter-spacing: -0.28px; }
 .storeRow { position: relative; display: flex; justify-content: center; gap: 12px; margin: 24px 0 20px; padding: 0 24px; }
 .storeButton { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-radius: 14px; background: #f7f7f7; color: #000; font-size: 16px; font-weight: 590; line-height: 22.4px; letter-spacing: -0.18px; white-space: nowrap; }

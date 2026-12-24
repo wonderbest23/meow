@@ -109,10 +109,10 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   // 등록 · 준비 — 문 열기 전에 해야 하는 신고 · 자리
   { id: "todo-order", category: "setup", title: "창업 할 일 순서 정리", line: "문 열기 전까지 할 일을 순서대로 보여 줘요.", say: "창업하려면 뭐부터 해야 하는지 할 일 목록 보여 줘", status: "ready", tools: doc },
   { id: "biz-registration", category: "setup", title: "사업자등록 신청 준비", line: "신청서를 칸 순서대로 채워요. 인증과 제출은 직접.", say: "사업자등록 해 줘", status: "ready", tools: web, featured: true, recipeId: "biz-registration", selfSubmit: true },
-  { id: "office-compare", category: "setup", title: "소호오피스 비교", line: "사업자등록 주소로 쓸 수 있는 곳을 추려요. 계약과 결제는 직접.", say: "소호 오피스 찾아 줘", status: "ready", tools: doc, featured: true, recipeId: "office-search", selfSubmit: true },
+  { id: "office-compare", category: "setup", title: "소호오피스 비교", line: "사업자등록할 주소를 추려요. 계약과 결제는 직접.", say: "소호 오피스 찾아 줘", status: "ready", tools: doc, featured: true, recipeId: "office-search", selfSubmit: true },
   { id: "permit-check", category: "setup", title: "내 업종 허가 · 신고 찾기", line: "하려는 일에 필요한 허가와 신고를 찾아 정리해요.", say: "내 업종에 필요한 허가나 신고가 뭔지 찾아 줘", status: "ready", tools: web },
   { id: "brand-search", category: "setup", title: "상호 · 상표 겹침 찾기", line: "같은 이름의 상표가 이미 있는지 찾아 정리해요.", say: "내 상호와 같은 상표가 있는지 찾아 줘", status: "soon", tools: web, recipeId: "brand-search" },
-  { id: "mail-order", category: "setup", title: "통신판매업 신고 준비", line: "온라인 판매에 필요한 신고 내용을 채워요. 제출은 직접.", say: "통신판매업 신고 준비해 줘", status: "soon", tools: web, recipeId: "mail-order", selfSubmit: true },
+  { id: "mail-order", category: "setup", title: "통신판매업 신고 준비", line: "온라인 판매 신고 내용을 채워요. 제출은 직접.", say: "통신판매업 신고 준비해 줘", status: "soon", tools: web, recipeId: "mail-order", selfSubmit: true },
   { id: "food-permit", category: "setup", title: "음식점 영업신고 준비", line: "서류와 순서를 챙겨요. 위생교육과 신고는 직접.", say: "음식점 영업신고 준비해 줘", status: "soon", tools: web, recipeId: "food-permit", selfSubmit: true },
 
   // 돈 · 지원 — 얼마 들고 얼마 남는지, 모자란 돈은 어디서
@@ -130,7 +130,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "product-desc", category: "product", title: "상품 설명 글 쓰기", line: "파는 물건의 좋은 점과 쓰는 법을 상세 글로 써요.", say: "내 상품 상세 설명 글을 써 줘", status: "ready", tools: doc },
 
   // 판매 채널 — 어디서 팔고 어떻게 돈을 받을지
-  { id: "homepage-make", category: "sell", title: "홈페이지 초안 만들기", line: "사업 내용으로 홈페이지 초안을 열어요. 공개와 결제는 직접.", say: "내 사업 홈페이지 만들어 줘", status: "ready", tools: doc, featured: true, selfSubmit: true },
+  { id: "homepage-make", category: "sell", title: "홈페이지 초안 만들기", line: "홈페이지 초안을 열어요. 공개와 결제는 직접.", say: "내 사업 홈페이지 만들어 줘", status: "ready", tools: doc, featured: true, selfSubmit: true },
   { id: "channel-compare", category: "sell", title: "온라인 판매처 비교", line: "판매처마다 수수료와 입점 조건을 찾아 견줘요.", say: "온라인으로 팔 곳들의 수수료와 입점 조건을 비교해 줘", status: "ready", tools: web },
   { id: "pg-compare", category: "sell", title: "카드 수수료 비교", line: "결제사와 단말기의 수수료를 찾아 견줘요.", say: "카드 결제 수수료를 비교해 줘", status: "ready", tools: web },
   { id: "store-join", category: "sell", title: "온라인 스토어 입점 신청", line: "입점 신청서 내용을 채워요. 로그인과 인증은 직접.", say: "온라인 스토어 입점 신청 준비해 줘", status: "soon", tools: web, recipeId: "smartstore-join", selfSubmit: true },
@@ -142,7 +142,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "blog-post", category: "promo", title: "블로그 홍보 글", line: "가게 이야기를 검색에 잘 걸리는 글로 써요.", say: "우리 가게 블로그 홍보 글을 써 줘", status: "ready", tools: doc },
   { id: "flyer-text", category: "promo", title: "전단지 · 현수막 문구", line: "짧고 눈에 띄는 홍보 문구를 몇 가지 써요.", say: "전단지와 현수막에 넣을 문구를 써 줘", status: "ready", tools: doc },
   { id: "local-listing", category: "promo", title: "지도 · 동네 앱에 가게 등록", line: "가게 정보를 채워요. 로그인과 사업자 확인은 직접.", say: "지도와 동네 앱에 가게를 등록해 줘", status: "soon", tools: web, recipeId: "local-listing", selfSubmit: true },
-  { id: "insta-schedule", category: "promo", title: "인스타 예약 올리기", line: "글과 그림을 정한 시간에 올려요. 올리기 전에 직접 확인해요.", say: "인스타 글을 예약해서 올려 줘", status: "soon", tools: web, recipeId: "instagram-post", selfSubmit: true },
+  { id: "insta-schedule", category: "promo", title: "인스타 예약 올리기", line: "정한 시간에 올려요. 올리기 전에 직접 확인해요.", say: "인스타 글을 예약해서 올려 줘", status: "soon", tools: web, recipeId: "instagram-post", selfSubmit: true },
 
   // 손님 응대 — 리뷰 · 문의 · 단골
   { id: "review-reply", category: "customer", title: "리뷰 답글 초안", line: "손님 리뷰를 붙여 넣으면 답글을 써요. 올리는 것은 직접.", say: "손님 리뷰에 달 답글을 써 줘. 리뷰를 붙여 넣을게요", status: "ready", tools: doc, featured: true },
@@ -152,7 +152,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "regular-message", category: "customer", title: "단골 안부 문자 문구", line: "다시 찾게 하는 짧은 안부 · 쿠폰 문구를 써요.", say: "단골손님에게 보낼 안부 문자 문구를 써 줘", status: "ready", tools: doc },
 
   // 운영 · 주문 — 재료 · 재고 · 거래처
-  { id: "supplier-mail", category: "ops", title: "거래처 문의 글 초안", line: "물을 것을 말해 주면 견적 문의 글을 써요. 보내는 것은 직접.", say: "거래처에 보낼 견적 문의 글을 써 줘", status: "ready", tools: doc },
+  { id: "supplier-mail", category: "ops", title: "거래처 문의 글 초안", line: "견적 문의 글을 써요. 보내는 것은 직접.", say: "거래처에 보낼 견적 문의 글을 써 줘", status: "ready", tools: doc },
   { id: "order-list", category: "ops", title: "정기 주문 목록 정리", line: "자주 사는 재료를 말해 주면 주문 목록으로 정리해요.", say: "매주 사는 재료를 주문 목록으로 정리해 줘", status: "ready", tools: doc },
   { id: "stock-sheet", category: "ops", title: "재고 표 만들기", line: "품목 · 남은 양 · 다시 살 때를 표로 정리해요.", say: "재고를 관리할 표를 만들어 줘", status: "ready", tools: doc },
   { id: "quote-compare", category: "ops", title: "거래처 견적 비교", line: "받은 견적서를 올리면 값과 조건을 표로 견줘요.", say: "거래처 견적서를 올릴게요. 값과 조건을 비교해 줘", status: "ready", tools: attach },

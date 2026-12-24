@@ -18,7 +18,7 @@
   cursor: pointer;
 }
 .toggle:hover { background: rgba(25, 31, 40, .06); }
-.toggle:focus-visible { outline: 2px solid #1b64da; outline-offset: 2px; }
+.toggle:focus-visible { outline: 2px solid #111111; outline-offset: 2px; }
 /* 전역 'button:not(.plan-ui *) svg 숨김'(globals.css, 특정도 0,1,2)보다 세게 — 아이콘이 빈칸이 되지 않게 */
 .toggle.toggle > svg, .close.close > svg { display: block !important; flex: 0 0 auto; }
 @media (max-width: 900px) { .toggle { display: inline-flex; } }
@@ -73,10 +73,10 @@
 }
 .link:hover { background: #f2f4f6; }
 /* 계정 줄의 첫 단추(로그인 · 내 사업)는 앱의 주 색 단추 */
-.primary { justify-content: center; gap: 6px; background: var(--brand-primary, #1b64da); color: #fff; font-weight: 700; }
+.primary { justify-content: center; gap: 6px; background: var(--brand-primary, #111111); color: #fff; font-weight: 700; }
 /* 이동 단추 끝의 › (대표 규칙 2026-10-24) — 첫 화면의 옛 전역 규칙이 단추 속 아이콘을 숨기지 않게 */
 .primary svg { display: block !important; flex: none; }
-.primary:hover { background: var(--brand-primary-hover, #1957c2); }
+.primary:hover { background: var(--brand-primary-hover, #111111); }
 .legal a {
   min-height: 44px;
   padding: 0 12px;
@@ -87,4 +87,4 @@
   text-decoration: none;
 }
 .legal a:hover { color: #191f28; }
-.panel a:focus-visible, .close:focus-visible { outline: 2px solid #1b64da; outline-offset: 2px; }
+.panel a:focus-visible, .close:focus-visible { outline: 2px solid #111111; outline-offset: 2px; }
