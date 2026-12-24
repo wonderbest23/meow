@@ -28,4 +28,4 @@
 .result .primary { width: 100%; margin-top: 8px; }
 .reasons { display: grid; gap: 8px; padding: 0 16px; }
 .reason { min-height: 48px; padding: 0 14px; border: 1px solid #e5e7eb; border-radius: var(--ui-r); background: #fff; color: #111; font-size: 15px; text-align: left; }
-.reason[data-chosen] { border-color: #111111; background: #eff6ff; font-weight: 600; }
+.reason[data-chosen] { border-color: #111111; background: #f5f5f3; font-weight: 600; }

@@ -31,9 +31,9 @@ import { FILES_FRAME, FilesHead } from "./FilesHead";
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
 const FILE_KINDS = [
-  { ask: "plan", title: "사업계획서", text: "말로 사업을 설명하면 실행까지 쓸 수 있는 계획서로 정리해 드려요", icon: FileText },
-  { ask: "homepage", title: "홈페이지", text: "사업 내용으로 가게 홈페이지를 만들고 공개까지 도와 드려요", icon: Globe },
-  { ask: "documents", title: "서류", text: "신고 · 지원 신청에 필요한 서류를 챙기고 한 묶음으로 모아 드려요", icon: Stamp },
+  { ask: "plan", title: "사업계획서", text: "말로 설명하면 계획서로 정리해 드려요", icon: FileText },
+  { ask: "homepage", title: "홈페이지", text: "가게 홈페이지를 만들고 공개까지 도와요", icon: Globe },
+  { ask: "documents", title: "서류", text: "신고 · 지원 신청 서류를 한 묶음으로 모아요", icon: Stamp },
 ] as const;
 /** 만들기 단추 글 · 시트 제목(우리 말 — own-look files.createButton · files.sheetTitle) */
 export const CREATE_LABEL = "만들기";

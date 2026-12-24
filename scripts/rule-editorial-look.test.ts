@@ -114,28 +114,51 @@ rule("마 누르는 것은 높이 44 이상 — 작게 보이면 누르는 자�
 });
 
 rule("사-2 표에서 CSS 변수로 가는 모서리도 같은 값(앱 연결 화면)", () => {
+  // 모서리 변수는 새 모양의 것만 — 실측 표의 옛 모서리(--rc-…-radius 같은 것)를 다시 쓰지 않는다
+  const OK = /^--(ui-r|ui-r-tag|tl-(?:card|send|composer)-radius|apps-(?:dialog-radius|row-iconRadius|box-tileRadius|box-radius)|v2-(?:search|cell)-radius)$/;
+  const OTHER = /homepage-kit|brainwave|components\/(home-|landing|intro-site|site-|storefront|public-)|(^|\/)dev\//;
+  const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(`${dir}/${entry.name}`) : entry.name.endsWith(".css") ? [`${dir}/${entry.name}`] : []);
+  const old = [...walk("app/plan"), ...walk("app/account"), ...walk("app/sign"), ...walk("components")].filter((path) => !OTHER.test(path)).flatMap((path) => [...bare(read(path)).matchAll(/border-radius:\s*var\((--[\w-]+)/g)].filter(([, name]) => !OK.test(name!)).map(([, name]) => `${path} ${name}`));
+  assert.deepEqual(old, []);
   const corners = Object.entries(appsLookVars()).filter(([key]) => /adius$/.test(key));
   assert.ok(corners.length >= 4, `모서리 변수 ${corners.length}개`);
   for (const [key, value] of corners) assert.equal(value, "var(--ui-r)", key);
 });
 
-rule("아 파랑 없음 — 손님 화면 어디에도 예전 파랑 · 옅은 파랑 바탕이 없다", () => {
+rule("아 파랑 · 보랏빛 없음 — 손님 화면 어디에도 예전 파랑 · 옅은 파랑 · 보랏빛 회색이 없다", () => {
   const BLUE = /#(?:1b64da|1957c2|3182f6|3272db|2563eb|3b82f6|e8f3ff|eef6ff|eef4fe|dbe7fb|e3edfc|244e84)\b/i;
   // 남의 디자인 · 손님에게 안 보이는 화면: 손님 홈페이지 틀과 공개 화면(landing- · public- · brainwave · launch) · 운영자(admin) · 옛 소개 화면(home-)
-  const OTHER_FILE = /homepage|brainwave|components\/(home-|landing|storefront|public-)|app\/admin|\/print|(^|\/)dev\//, OTHER_RULE = /\.(landing|public|admin|simple-home|home|brainwave|bw-site|lp|site|storefront|customer|launch)[-\w]*/;
+  const OTHER_FILE = /brainwave|components\/(home-|landing|storefront|public-)|app\/admin|\/print|(^|\/)dev\//, OTHER_RULE = /\.(landing|public|admin|simple-home|home|brainwave|bw-site|lp|site|storefront|customer|launch)[-\w]*/;
   const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(`${dir}/${entry.name}`) : entry.name.endsWith(".css") ? [`${dir}/${entry.name}`] : []);
   const files = [...walk("app"), ...walk("components")].filter((path) => !OTHER_FILE.test(path));
   assert.ok(files.includes("app/globals.css") && files.length > 100, `CSS ${files.length}개`);
   const bad: string[] = [];
-  for (const path of files) for (const [, sel, inner] of bare(read(path)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (BLUE.test(inner!) && !OTHER_RULE.test(sel!)) bad.push(`${path} ${sel!.trim().slice(0, 50)}`);
+  // 보랏빛 회색(#dfdef1 · #f6f5ff 같은 것) — 색상각 235~290 에 기운이 있으면(8 이상) 무채색이 아니다
+  // 센 파랑 · 옅은 하늘색 — 색상각 195~235 에 기운이 세거나(70 이상) 거의 흰데 파란 기운이 있는 것(11 이상). 남의 상표색(BRAND)만 뺀다
+  const BRAND = /toss-symbol|naver|kakao|google|instagram|cloud-\d/;
+  const tinted = (hex: string) => {
+    const [r, g, b] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)) as [number, number, number], max = Math.max(r, g, b), span = max - Math.min(r, g, b);
+    if (span < 8) return false;
+    const low = max - span;
+    const angle = 60 * (max === r ? ((g - b) / span + 6) % 6 : max === g ? (b - r) / span + 2 : (r - g) / span + 4);
+    return (angle >= 235 && angle <= 290) || (angle >= 195 && angle < 235 && (span >= 70 || (low > 205 && span >= 11)));
+  };
+  assert.ok(["f6f5ff", "7c3aed", "2d5bff", "eef4ff", "4797ef"].every(tinted) && !["f5f5f3", "333d4b", "14532d", "111111"].some(tinted), "파랑 · 보랏빛 가름");
+  const purple: string[] = [];
+  for (const path of files) for (const [, sel, inner] of bare(read(path)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (OTHER_RULE.test(sel!)) continue;
+    if (BLUE.test(inner!)) bad.push(`${path} ${sel!.trim().slice(0, 50)}`);
+    for (const [, hex] of inner!.matchAll(/#([0-9a-f]{6})\b/gi)) if (tinted(hex!) && !BRAND.test(sel!)) purple.push(`${path} ${sel!.trim().slice(0, 50)} #${hex}`);
+  }
   assert.deepEqual(bad.slice(0, 5), [], `파란 곳 ${bad.length}`);
+  assert.deepEqual(purple.slice(0, 5), [], `파랑 · 보랏빛 ${purple.length}`);
 });
 
 rule("사 모서리는 한 값 — 손님 화면 어디에도 12 · 16 · 20 · 999 로 따로 둥글린 상자가 없다", () => {
   const root = /:root\s*\{([^}]*)\}/.exec(bare(read("app/globals.css")))![1]!;
   for (const name of ["--ui-r", "--ui-r-tag"]) assert.match(root, new RegExp(`${name}:\\s*${T.tokens[name]};`), `:root ${name} = 표`);
   // 남의 디자인(손님 홈페이지 틀 · 업종별 견본 · 첫 소개 화면)은 그 틀의 모양이 따로 있다
-  const OTHER = /homepage|brainwave|components\/(home-|landing|intro-site|site-|storefront|public-)|\/print|(^|\/)dev\//;
+  const OTHER = /brainwave|components\/(home-|landing|intro-site|site-|storefront|public-)|\/print|(^|\/)dev\//;
   const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(`${dir}/${entry.name}`) : entry.name.endsWith(".css") ? [`${dir}/${entry.name}`] : []);
   const files = [...walk("app/plan"), ...walk("app/account"), ...walk("app/sign"), ...walk("components"), "app/not-found.module.css"].filter((path) => !OTHER.test(path));
   assert.ok(files.length > 100, `CSS ${files.length}개`);

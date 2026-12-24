@@ -8,7 +8,7 @@
 .out { justify-self: end; justify-items: end; }
 .in p, .out p { margin: 0; padding: 10px 14px; font-size: .9375rem; line-height: 1.6; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; max-width: 100%; box-sizing: border-box; }
 .in p { border-radius: 4px 16px 16px 16px; background: var(--app-raised, #f2f4f6); color: var(--app-text, #191f28); }
-.out p { border-radius: 16px 4px 16px 16px; background: var(--app-soft, #eef4ff); color: var(--app-text, #191f28); }
+.out p { border-radius: 16px 4px 16px 16px; background: var(--app-soft, #f4f4f2); color: var(--app-text, #191f28); }
 .who { color: var(--app-muted, #6b7684); font-size: .75rem; }
 .in time, .out time, .system time { color: var(--app-muted, #6b7684); font-size: .75rem; }
 .system { justify-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 8px; max-width: 100%; box-sizing: border-box; padding: 6px 12px; border-radius: var(--ui-r); background: var(--app-raised, #f7f8fa); color: var(--app-muted, #6b7684); font-size: .75rem; line-height: 1.5; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
@@ -18,7 +18,7 @@
 .keyLine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0; padding: 4px 12px; border-radius: var(--ui-r); background: var(--app-warning-bg, #fff4e5); color: var(--app-warning, #8a4b00); font-size: .8125rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 .keyLine span { padding: 8px 0; }
 .keyLine a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 700; }
-.handled { justify-self: start; min-height: 44px; padding: 0 14px; border: 1px solid var(--ui-hair, #d8dce6); border-radius: 10px; background: var(--ui-card, #fff); color: var(--app-text, #1c1d21); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.handled { justify-self: start; min-height: 44px; padding: 0 14px; border: 1px solid var(--ui-hair, #dcdcda); border-radius: 10px; background: var(--ui-card, #fff); color: var(--app-text, #1c1d21); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .notice { margin: 0; color: var(--app-danger, #c0392b); font-size: .875rem; line-height: 1.5; word-break: keep-all; }
 /* 답 글 칸 — 높이는 글 높이에 맞춰 화면이 정한다(talktalk-thread.tsx). 손잡이로 줄이면 글이 가려지니 끈다 */
 .grow { overflow: hidden; resize: none; }

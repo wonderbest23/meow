@@ -63,12 +63,13 @@ rule("A2 검색 — 머리줄 바로 아래 · 떠 있지 않다 · 찾는 법�
   assert.match(decl(css, ".search:focus-within").outline, /solid var\(--app-focus-ring\)$/, "검색 칸 초점 테두리");
 });
 
-rule("A3 안내 띠 · 분류 칩 — 옅은 기운, 고른 칩은 강조색 글", () => {
+rule("A3 안내 띠는 옅은 종이색 · 분류는 글자 탭 — 고른 칸만 굵은 글 + 초록 밑줄, 상자 없음", () => {
   const css = read(CSS), box = decl(css, ".v2 .box");
   assert.equal(box.background, "var(--v2-tint)"); assert.equal(box["margin-top"], "var(--apps-box-top)");
   assert.equal(decl(css, ".v2 .boxTile").background, "var(--ui-card)"); assert.equal(decl(css, ".v2 .boxTile").color, "var(--v2-accent)");
-  const on = decl(css, ".v2 .pill[aria-selected=true]");
-  assert.equal(on.background, "var(--v2-tint)"); assert.equal(on.color, "var(--v2-accent)");
+  const off = decl(css, ".pill"), on = decl(css, ".pill[aria-selected=true]");
+  assert.equal(off.background, "none"); assert.equal(off.color, "var(--ui-sub)"); assert.equal(decl(css, ".pill::before").inset, "-8px 0", "누르는 칸 45");
+  assert.equal(on.color, "var(--ui-ink)"); assert.equal(on["font-weight"], "700"); assert.equal(on["box-shadow"], "inset 0 -2px 0 var(--ui-accent)"); assert.ok(!on.background, "상자 없음");
   const src = read(SCREEN);
   assert.match(src, /role="tablist" aria-label="분류" data-apps-pills=""/);
   assert.match(src, /role="tab" aria-selected=\{!searching && view === pill\.id\} className=\{styles\.pill\} onClick=\{\(\) => \{ setQuery\(""\); setView\(pill\.id\); \}\} data-apps-pill=\{pill\.id\}/, "칩 동작 그대로");
@@ -143,7 +144,7 @@ rule("A8 쓰기 편하게 — 이름 줄바꿈 · 누르는 자리 · 초점 · 
   assert.ok(parseFloat(L.vars["--v2-cell-min"]) >= L.tap, "칸은 누르는 자리 높이 이상");
   assert.match(decl(css, ".cell:focus-visible").outline, /solid var\(--app-focus-ring\)$/, "타일 칸 초점 테두리");
   assert.equal(decl(css, `${DARK} .v2`).color, "var(--ui-ink)");
-  for (const selector of [".title", ".groupTitle", ".cellName", ".rowText b", ".boxText b", ".pill", ".search input"]) assert.equal(decl(css, `${DARK} .v2 ${selector}`).color, "var(--ui-ink)", `어두운 화면 ${selector} 글`);
+  for (const selector of [".title", ".groupTitle", ".cellName", ".rowText b", ".boxText b", ".search input"]) assert.equal(decl(css, `${DARK} .v2 ${selector}`).color, "var(--ui-ink)", `어두운 화면 ${selector} 글`);
   const ring = decl(css, `${DARK} .v2 .circle`);
   assert.equal(ring.background, "var(--ui-card)"); assert.equal(ring.color, "var(--ui-ink)"); assert.equal(ring["border-color"], "var(--ui-hair)");
 });

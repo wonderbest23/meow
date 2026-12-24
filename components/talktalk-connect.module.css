@@ -1,7 +1,7 @@
 /* 홈페이지 편집기 '문의 알림 · 손님 문의'의 네이버 톡톡 연결 칸(components/talktalk-connect.tsx).
    바로 위 AI 답 초안 켜기 줄(inquiry-reply.module.css .switchBox)과 같은 테두리 · 바탕 · 글 크기.
    색은 테마 토큰(--app-* · --ui-*) — 어두운 테마에서도 읽힌다(scripts/rule-dark-theme-colors.test.ts). 괄호 안 값은 테마 밖(미리보기 부품 화면)에서만 쓴다 */
-.box { display: grid; gap: 10px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ui-hair, #e6e6ee); border-radius: var(--ui-r); background: var(--ui-soft, #fafbff); min-width: 0; }
+.box { display: grid; gap: 10px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ui-hair, #e7e7e5); border-radius: var(--ui-r); background: var(--ui-soft, #fafbff); min-width: 0; }
 .title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--app-text, #191f28); font-size: .875rem; }
 /* 네이버 톡톡 표시 색(브랜드 초록) — 그림 하나라 테마와 상관없이 같다 */
 .title svg { flex: none; color: #03c75a; }
@@ -14,14 +14,14 @@
 .steps li > span { display: block; }
 .steps li > * + * { margin-top: 6px; }
 .urlRow, .keyRow { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.url, .key { flex: 1 1 180px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-hair, #d8dce6); border-radius: var(--ui-r); background: var(--app-surface, #fff); color: var(--app-text, #191f28); font: inherit; font-size: .875rem; }
+.url, .key { flex: 1 1 180px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-hair, #dcdcda); border-radius: var(--ui-r); background: var(--app-surface, #fff); color: var(--app-text, #191f28); font: inherit; font-size: .875rem; }
 .url { color: var(--app-body, #4e5968); text-overflow: ellipsis; }
-.eye { flex: 0 0 44px; width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ui-hair, #d8dce6); border-radius: var(--ui-r); background: var(--app-surface, #fff); color: var(--app-muted, #6b7684); cursor: pointer; }
+.eye { flex: 0 0 44px; width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ui-hair, #dcdcda); border-radius: var(--ui-r); background: var(--app-surface, #fff); color: var(--app-muted, #6b7684); cursor: pointer; }
 .eye:focus-visible { outline: 0; border-color: var(--app-primary, #111111); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary, #111111) 14%, transparent); }
 .url:focus, .key:focus { outline: 0; border-color: var(--app-primary, #111111); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary, #111111) 14%, transparent); }
 .primary, .secondary, .text { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border-radius: var(--ui-r); font: inherit; font-size: .875rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .primary { justify-self: start; border: 0; background: var(--app-primary, #111111); color: var(--app-on-primary, #fff); }
-.secondary { flex: none; border: 1px solid var(--ui-hair, #d8dce6); background: var(--ui-card, #fff); color: var(--app-text, #1c1d21); }
+.secondary { flex: none; border: 1px solid var(--ui-hair, #dcdcda); background: var(--ui-card, #fff); color: var(--app-text, #1c1d21); }
 .text { justify-self: start; padding: 0 4px; border: 0; background: transparent; color: var(--app-danger, #c0392b); font-weight: 600; }
 .box button:disabled { opacity: .6; cursor: default; }
 .ok, .warn { display: flex; align-items: center; gap: 4px; margin: 0; font-size: .75rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }

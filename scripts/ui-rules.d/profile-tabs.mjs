@@ -202,7 +202,7 @@ function measure(M, kind) {
       if (day.tagName !== "BUTTON" || !small || !(Number(small.innerText) >= 1) || !near(box(day).width, K.cell, 0.6)) { out.push("개수 있는 날 칸이 단추 · 개수 · 폭 " + K.cell + " 이 아니에요"); break; }
     }
     const today = q("[data-talk-profile-calendar] [data-today] > span");
-    if (!today || !near(box(today).width, K.today, 0.6) || cs(today).backgroundColor !== rgb(K.todayBackground) || cs(today).color !== rgb(K.todayColor)) out.push("오늘 표시(파란 원) 크기 · 색이 실측과 달라요");
+    if (!today || !near(box(today).width, K.today, 0.6) || cs(today).backgroundColor !== "rgb(0, 0, 0)" || cs(today).color !== "rgb(255, 255, 255)") out.push("오늘 표시(검정 원 · 흰 글) 크기 · 색 " + (today ? cs(today).backgroundColor + " · " + cs(today).color : "없음"));
     const week = q("[data-talk-profile-calendar] p[aria-hidden]");
     if (!week || cs(week).color !== rgb(K.weekColor) || cs(week).borderBottomColor !== rgb(K.weekLine)) out.push("요일 줄 색 · 밑줄이 실측과 달라요");
     const grid = counted[0]?.parentElement;

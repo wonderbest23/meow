@@ -38,10 +38,10 @@
 :global(html[data-app-theme="dark"]) .screen {
   --app-bg: #f0f0f0; --app-base: #f5f5f5; --app-panel: #fafafa; --app-surface: #ffffff; --app-raised: #f5f5f5;
   --app-hover: rgb(119 119 113 / .16); --app-soft: rgb(119 119 113 / .08);
-  --app-text: #030303; --app-body: #2e2e2d; --app-muted: #636363; --app-faint: #9b9b9b; --app-accent: #123ec5;
+  --app-text: #030303; --app-body: #2e2e2d; --app-muted: #636363; --app-faint: #9b9b9b; --app-accent: #14532d;
   --app-primary: rgb(0 0 0 / .88); --app-primary-fill: rgb(0 0 0 / .88); --app-on-primary: #fafafa; --app-inverse: rgb(0 0 0 / .88); --app-on-inverse: #fafafa;
   --app-selected: rgb(119 119 113 / .16); --app-selected-text: #030303; --app-fill: rgb(119 119 113 / .12); --app-nav-selected: rgb(0 0 0 / .08); --app-scrim: rgb(0 0 0 / .4);
-  --app-primary-text: #123ec5;
+  --app-primary-text: #111111;
   --ui-ink: #000000; --ui-on-ink: #ffffff; --ui-sub: #7f7f7f; --ui-faint: #b2b2b2; --ui-page: #f7f7f7; --ui-card: #ffffff; --ui-chip: #f4f4f4; --ui-soft: #fafafa;
   --ui-scrim: rgb(0 0 0 / .3); --ui-icon: #4c4c4c; --ui-empty-title: #4d4d4d; --ui-legal: rgb(0 0 0 / .302);
 }

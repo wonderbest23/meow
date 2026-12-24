@@ -2,8 +2,8 @@
 /* 메뉴 판은 새 모양(2026-12-17 남은 화면 맞추기 · lib/look/leftover-look.json): 흰 판 · 가는 선 · 그림자 없음. 규칙 시험 scripts/rule-leftover-look.test.ts L1 · L3 */
 
 /* 메뉴는 화면 밖(document.body)에 그려진다 — 색 토큰(--ui-* · --app-*)은 PublishedMenu.tsx 가 theme.tokens 로 입힌다(scripts/portal-tokens.test.ts) */
-.menu { position:fixed; z-index:1000; display:grid; gap:2px; width:max-content; min-width:200px; max-width:calc(100vw - 32px); padding:6px; border:1px solid var(--ui-hair); border-radius:12px; background:var(--ui-card); animation:menuRise .14s ease-out; }
-.menu button { display:flex; align-items:center; gap:10px; width:100%; min-height:36px; padding:0 12px; border:0; border-radius:8px; background:transparent; color:var(--app-body); font:inherit; font-size:.875rem; font-weight:600; text-align:left; white-space:nowrap; cursor:pointer; }
+.menu { position:fixed; z-index:1000; display:grid; gap:2px; width:max-content; min-width:200px; max-width:calc(100vw - 32px); padding:6px; border:1px solid var(--ui-hair); border-radius:var(--ui-r, 6px); background:var(--ui-card); animation:menuRise .14s ease-out; }
+.menu button { display:flex; align-items:center; gap:10px; width:100%; min-height:36px; padding:0 12px; border:0; border-radius:var(--ui-r, 6px); background:transparent; color:var(--app-body); font:inherit; font-size:.875rem; font-weight:600; text-align:left; white-space:nowrap; cursor:pointer; }
 .menu button svg { flex:none; color:var(--app-muted); }
 .menu button:is(:hover, :focus-visible) { background:var(--ui-soft); outline:none; }
 .menu .danger { margin-top:4px; border-top:1px solid var(--ui-hair); border-radius:0 0 8px 8px; color:var(--app-danger); }

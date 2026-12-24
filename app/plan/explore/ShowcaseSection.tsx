@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 import {
   SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_SORTS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_FUND_NOTE, SHOWCASE_FUND_SORTS, SHOWCASE_MINE_TEXT, SHOWCASE_PURPOSES,
   SHOWCASE_SECTION_TEXT, SHOWCASE_STAGES,
-  SHOWCASE_FULL_TEXT, showcaseCampaignFull, showcaseCampaignState, showcaseCategoryLabel, showcaseDaysLeft, showcaseDaysLeftLabel, showcaseDetailHref, showcasePhoto, showcaseStartHref, showcaseStartTotal, showcaseManLabel, showcaseFundLine, showcaseFundList, showcaseRaisedPct, showcaseRevenueLabel, showcaseRewardFor, showcaseStageLabel,
+  SHOWCASE_FULL_TEXT, showcaseCampaignFull, showcaseCampaignState, showcaseCategoryLabel, showcaseDaysLeft, showcaseDaysLeftLabel, showcaseDetailHref, showcasePhoto, showcaseStartHref, showcaseStartTotal, showcaseManLabel, showcaseFundLine, showcaseFundList, showcaseRaisedPct, showcaseRevenueLabel, showcaseRewardFor,
   type ShowcaseBusiness, type ShowcaseCategoryId, type ShowcaseCostBand, type ShowcaseFundSort, type ShowcasePurpose, type ShowcaseSort, type ShowcaseStage,
 } from "../../../lib/explore/showcase-data";
 import { browserShowcaseStorage, createMockShowcaseRepository, type ShowcasePledge } from "../../../lib/explore/showcase-store";
@@ -132,7 +132,7 @@ export default function ShowcaseSection({ taste }: { taste: TasteBox }) {
     const pledge = fund ? pledgeOf(business.id) : null;
     const start = lead ? showcaseStartHref(business.id) : null;
     return <li key={business.id} className={lead ? styles.leadItem : undefined}>
-      <Link href={showcaseDetailHref(business.id)} onClick={() => go(business)} className={lead ? styles.lead : styles.card} data-showcase-card={business.id} data-days-left={days ?? undefined}>
+      <Link href={showcaseDetailHref(business.id)} onClick={() => go(business)} className={lead ? styles.lead : styles.card} data-showcase-card={business.id} data-stage={business.stage} data-days-left={days ?? undefined}>
         {photo(business, lead)}
         <span className={styles.cardBody}>
           <strong className={styles.name}>{business.name}</strong>
@@ -142,7 +142,7 @@ export default function ShowcaseSection({ taste }: { taste: TasteBox }) {
             <span className={styles.facts}><span><b>{showcaseRaisedPct(campaign)}%</b> · {showcaseCampaignFull(campaign) ? SHOWCASE_FULL_TEXT.state : showcaseDaysLeftLabel(days ?? 0)}</span><span>{showcaseFundLine(campaign)}</span></span>
             {pledge ? <span className={styles.facts} data-showcase-card-pledge=""><b>{SHOWCASE_MINE_TEXT.mine(won(pledge.amount))}</b></span> : null}
           </> : money(business)}
-          <span className={styles.meta}><span data-showcase-example-mark="">예시</span> · {showcaseCategoryLabel(business.category)} · {business.region} · {showcaseStageLabel(business.stage)} · 응원 {cheers.toLocaleString("ko-KR")}</span>
+          <span className={styles.meta}><span data-showcase-example-mark="">예시</span> · {showcaseCategoryLabel(business.category)} · {business.region} · 응원 {cheers.toLocaleString("ko-KR")}</span>
         </span>
       </Link>
       {start ? <Link href={start} className={styles.take} onClick={() => { leave(); taste.learn(tagsOf(business), "start"); }} data-showcase-take={business.id}>{HUB_TEXT.take}</Link> : null}

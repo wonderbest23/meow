@@ -4,7 +4,7 @@
  *   모양은 새 모양(2026-12-25 사장님 "AI특유 슬롭 디자인쓰지말고 … 그걸로 다바꿔" — lib/look/editorial.json)이 이긴다. 크기 · 줄 · 글 크기는 잰 값 그대로
  *   X-14  업종 · 단계 · 비용 · 순서는 글자 고르기(누르는 자리 44 · 알약 · 바탕 · 테 없음) · 사업 줄 틀 없음 · 줄 사이 1px #E5E5E5 · 이름 17 굵게 · 설명 14
  *   X-15  상세 = 하위 화면: ← 원 44(둘러보기로) · 아래 탭 줄 없음 · [이 사업처럼 시작하기] 검정 네모 48 · 응원은 글자 단추(누르는 자리 44)
- *   X-16  [예시로 참여하기] 검정 네모 48 · 모은 돈 막대 8 · 못 누르는 [제안 남기기] = 회색 네모
+ *   X-16  [예시로 참여하기] 검정 네모 48 · 모은 돈 막대 3 · 못 누르는 [제안 남기기] = 회색 네모
  *   대화  첫 화면 AI 말풍선 둘(연달아) — 이웃 쪽 왼쪽 모서리 6 · 바깥 20(bubbleGroup — 카드 담당에게서 넘어온 값)
  *   가로 넘침 없음
  * 혼자 돌리기: node scripts/ui-rules-measured-values-5.mjs http://127.0.0.1:60207
@@ -43,7 +43,7 @@ async function list(page, base, at, where, violations) {
     return {
       picks,
       card: card ? { border: getComputedStyle(card).borderTopWidth, radius: parseFloat(getComputedStyle(card).borderTopLeftRadius) } : null,
-      rule: second ? { width: second.borderTopWidth, color: second.borderTopColor } : null,
+      rule: second ? { width: second.borderBottomWidth, color: second.borderBottomColor } : null,
       name: name ? { size: getComputedStyle(name).fontSize, weight: getComputedStyle(name).fontWeight } : null,
       line: line ? { size: getComputedStyle(line).fontSize, color: getComputedStyle(line).color } : null,
       scroll: document.documentElement.scrollWidth,
@@ -82,7 +82,7 @@ async function detail(page, base, at, where, violations) {
   }, measure.toString());
   const M = V.meter;
   if (!join.go || !near(join.go.h, P.height) || flat(join.go.bg) !== rgb(T["--ui-fill"]) || flat(join.go.color) !== rgb(T["--ui-on-fill"]) || join.go.border !== "0px") violations.push(`${where} · X-16 [예시로 참여하기] ${JSON.stringify(join.go)} ≠ 검정 네모 ${P.height} · 테두리 없음`);
-  if (!join.bar || !near(join.bar.h, M.height) || flat(join.bar.bg) !== rgb(M.track) || flat(join.bar.fill) !== rgb(M.fill)) violations.push(`${where} · X-16 모은 돈 막대 ${JSON.stringify(join.bar)} ≠ ${M.height} · ${M.track} / ${M.fill}`);
+  if (!join.bar || !near(join.bar.h, parseFloat(ED.photo.bar)) || flat(join.bar.bg) !== rgb(M.track) || flat(join.bar.fill) !== rgb(M.fill)) violations.push(`${where} · X-16 모은 돈 막대 ${JSON.stringify(join.bar)} ≠ ${ED.photo.bar} · ${M.track} / ${M.fill}`);
   if (join.scroll > at) violations.push(`${where} · 예시 모집 가로 넘침(문서 폭 ${join.scroll}px)`);
 
   // 못 누르는 주 단추 = '준비 중' 알약 값(협업 종류를 고르기 전)

@@ -54,7 +54,7 @@
   padding: 12px 16px;
   list-style: none;
   border: 1px solid var(--ui-hair);
-  border-radius: 12px;
+  border-radius: var(--ui-r, 6px);
   background: var(--ui-card);
   font-size: .8125rem;
   font-weight: 600;
@@ -109,7 +109,7 @@
   height: 44px; /* 누르는 자리 44px(점검 r38 — 34px 였다) */
   padding: 0 16px;
   border: 1px solid var(--ui-hair);
-  border-radius: 999px;
+  border-radius: var(--ui-r, 6px);
   background: var(--ui-card);
   color: var(--text-2, var(--app-muted));
   font-size: .78125rem;
@@ -134,7 +134,7 @@
   gap: 14px;
   padding: 16px 18px;
   border: 1px solid var(--ui-hair);
-  border-radius: 14px;
+  border-radius: var(--ui-r, 6px);
   background: var(--ui-card);
 }
 
@@ -164,7 +164,7 @@
    */
   padding-top: 58px;
   border: 1px solid var(--ui-hair);
-  border-radius: 14px;
+  border-radius: var(--ui-r, 6px);
   background: var(--app-surface);
   pointer-events: none;
   user-select: none;
@@ -234,7 +234,7 @@
   height: 44px; /* 누르는 자리 44px(감사 r36) */
   padding: 0 15px;
   border: 1px solid var(--ui-hair);
-  border-radius: 999px;
+  border-radius: var(--ui-r, 6px);
   background: var(--ui-card);
   color: var(--text, var(--app-text));
   font-size: .84375rem;
@@ -269,7 +269,7 @@
   width: 36px;
   height: 36px;
   flex: 0 0 auto;
-  border-radius: 10px;
+  border-radius: var(--ui-r, 6px);
   background: color-mix(in srgb, var(--left-on-fill) 18%, transparent);
   display: grid;
   place-items: center;
@@ -310,7 +310,7 @@
 /* 다음 단계 두 개를 나란히, 글에 맞는 크기로(소유자 지적 2026-10-07: 띠만 넓고 글씨는 작았다) */
 .nextRow { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; max-width:760px; margin:24px 0 8px; }
 .nextRow .nextCare, .nextRow .nextCard { margin:0; padding:18px 20px; gap:4px; }
-.nextRow .nextCard { border-radius:14px; }
+.nextRow .nextCard { border-radius:var(--ui-r, 6px); }
 .nextRow .nextCare strong, .nextRow .nextCard strong { font-size:1.0625rem; }
 .nextRow .nextCare small, .nextRow .nextCard small { font-size:.875rem; line-height:1.5; }
 
@@ -318,7 +318,7 @@
  * 한 줄 안내 띠 + 단추 — 단순 안내(이름을 같이 바꿀까요 · AI 채우기 다시)는 파란 기운 줄.
  * 주의 · 오류(저장이 막힘 role=alert · AI 수정 횟수가 모자람)는 data-tone="warn" — 주의 색 그대로 둔다(의미 구분을 잃지 않게).
  */
-.aiFillNotice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--left-tint); color: var(--ui-ink); font-size: .84375rem; line-height: 1.5; }
+.aiFillNotice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border: 0; border-radius: var(--ui-r, 6px); background: var(--left-tint); color: var(--ui-ink); font-size: .84375rem; line-height: 1.5; }
 .aiFillNotice[data-tone="warn"] { border: 1px solid color-mix(in srgb, var(--app-warning) 30%, transparent); background: var(--app-warning-bg); color: var(--app-warning); }
 .aiFillNotice span { flex: 1 1 220px; }
 
@@ -423,20 +423,20 @@
 .page[data-studio-pro] :global(.hk-preview) { border: 0; border-radius: 0; box-shadow: none; }
 .page[data-studio-pro] :global(.hk-preview-body) { max-height: none; background: var(--app-surface); /* 손님 홈페이지 바탕 — 화면 테마와 무관 */ }
 .page[data-studio-pro] :global(.hk-preview-body.hk-preview-phone) { padding: 28px 16px 36px; background: var(--ui-card); }
-.page[data-studio-pro] :global(.hk-phone) { width: 390px; max-width: 100%; height: min(720px, calc(100dvh - 170px)); border: 1px solid var(--ui-hair); border-radius: 28px; box-shadow: none; }
+.page[data-studio-pro] :global(.hk-phone) { width: 390px; max-width: 100%; height: min(720px, calc(100dvh - 170px)); border: 1px solid var(--ui-hair); border-radius: var(--ui-r, 6px); box-shadow: none; }
 .page[data-studio-pro] :global(.hk-studio-settings) { display: grid; gap: 12px; padding: 28px max(20px, calc((100% - 880px) / 2)) 40px; border-top: 1px solid var(--ui-hair); background: var(--ui-card); }
 .page[data-studio-pro] :global(.hk-studio-settings-head) { margin: 0 0 2px; color: var(--app-text); font-size: .9375rem; font-weight: 700; }
-.page[data-studio-pro] :global(.hk-studio-settings .hk-tools) { border: 1px solid var(--ui-hair); border-radius: 14px; background: var(--ui-card); }
-.page[data-studio-pro] :global(.hk-studio-settings .hk-top) { padding: 12px 14px; border: 1px solid var(--ui-hair); border-radius: 14px; background: var(--ui-card); }
+.page[data-studio-pro] :global(.hk-studio-settings .hk-tools) { border: 1px solid var(--ui-hair); border-radius: var(--ui-r, 6px); background: var(--ui-card); }
+.page[data-studio-pro] :global(.hk-studio-settings .hk-top) { padding: 12px 14px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r, 6px); background: var(--ui-card); }
 .page[data-studio-pro] :global(.hk-studio-settings .hk-url) { flex-wrap: wrap; }
 
 /* 결제 전 보기(새 배치) — 안내 상자 없이 사이트만. 휴대폰 모양이면 옅은 바탕 가운데 휴대폰 틀 */
 .proPreview { background: var(--app-surface); /* 손님 홈페이지 바탕 — 화면 테마와 무관 */ }
 .proPreview[data-view="mobile"] { padding: 28px 16px 36px; background: var(--ui-card); }
-.proPhone { width: 390px; max-width: 100%; height: min(720px, calc(100dvh - 170px)); margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ui-hair); border-radius: 28px; background: var(--app-surface); scrollbar-width: thin; }
+.proPhone { width: 390px; max-width: 100%; height: min(720px, calc(100dvh - 170px)); margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ui-hair); border-radius: var(--ui-r, 6px); background: var(--app-surface); scrollbar-width: thin; }
 
 /* 대화로 고칠 곳 — 제안 카드가 떠 있는 동안 바뀔 글을 짚는다(컴퓨터 모양: 겉 테두리 + '◎ 바꿀 곳' 이름표, 휴대폰 틀: 글 테두리만) */
-.page :global(.hk-target) { position: absolute; z-index: 4; border: 2px solid var(--ui-accent); border-radius: 9px; box-shadow: 0 0 0 4px var(--left-tint); pointer-events: none; }
+.page :global(.hk-target) { position: absolute; z-index: 4; border: 2px solid var(--ui-accent); border-radius: var(--ui-r, 6px); box-shadow: 0 0 0 4px var(--left-tint); pointer-events: none; }
 .page :global(.hk-target-label) { position: absolute; left: -2px; top: -26px; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 6px 6px 6px 0; background: var(--left-fill); color: var(--ui-on-fill); font-size: .71875rem; font-weight: 650; white-space: nowrap; }
 .page :global(.hk-preview-phone [data-hk-pick]) { outline: 2px solid var(--ui-accent); outline-offset: 3px; border-radius: 6px; }
 /* 휴대폰은 손가락 자리 44px(휴대폰 점검 2026-10-24) */
@@ -446,7 +446,7 @@
  * 색은 --app-* 토큰만. 사이트 맨 아래 내용이 가려지지 않게 본문 아래를 비운다.
  */
 .proCard { position: relative; }
-.floatTools { position: absolute; left: 50%; bottom: 16px; z-index: 5; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); white-space: nowrap; }
+.floatTools { position: absolute; left: 50%; bottom: 16px; z-index: 5; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r, 6px); background: var(--ui-card); white-space: nowrap; }
 .floatTool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-width: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-body); font: inherit; font-size: .8125rem; font-weight: 500; cursor: pointer; }
 .floatTool[data-icon-only] { width: 32px; padding: 0; }
 .floatTool:hover:not(:disabled) { background: var(--ui-soft); color: var(--app-text); }

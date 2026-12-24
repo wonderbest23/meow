@@ -456,7 +456,7 @@ export const showcaseMonthProfit = (note: Pick<ShowcaseNote, "month">) => (note.
 export const showcaseManLabel = (value: number) => (value >= 10000 ? `${(value / 10000).toFixed(value % 10000 ? 1 : 0)}억 원` : `${value.toLocaleString("ko-KR")}만 원`);
 /** 시작 노트 글 — 화면이 이 표의 말만 쓴다 */
 export const SHOWCASE_NOTE_TEXT = {
-  title: "시작 노트", by: "오늘창업이 정리한 예시예요 · 실제 비용은 동네 · 규모에 따라 달라요",
+  title: "시작 노트", by: "실제 비용은 동네 · 규모에 따라 달라요",
   costs: "시작 비용 나눔", total: "합계", month: "한 달 손익 예시", sales: "매출", profit: "남는 돈(사장님 몫 · 세금 전)",
   steps: "이렇게 시작해요", caution: "조심할 점", start: "이 사업처럼 시작하기",
 } as const;

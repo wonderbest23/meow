@@ -30,7 +30,7 @@
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--ui-r, 6px);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -40,7 +40,7 @@
 .titles { padding: 4px 20px 0; }
 .title { margin: 0; font-size: 1.375rem; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; word-break: keep-all; }
 .sub { margin: 6px 0 0; color: var(--app-muted); font-size: .9375rem; line-height: 1.4; word-break: keep-all; }
-.note { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--left-tint, var(--app-soft)); color: var(--app-body); font-size: .8125rem; line-height: 1.4; word-break: keep-all; }
+.note { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--ui-r, 6px); background: var(--left-tint, var(--app-soft)); color: var(--app-body); font-size: .8125rem; line-height: 1.4; word-break: keep-all; }
 
 /* 넘기는 줄 — 카드 88%, 양옆 6% 여백에 옆 카드가 보인다 */
 .track {
@@ -73,7 +73,7 @@
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--ui-hair, var(--app-line));
-  border-radius: 16px;
+  border-radius: var(--ui-r, 6px);
   background: var(--app-raised, var(--app-surface));
   cursor: pointer;
   transform: scale(.96);
@@ -95,7 +95,7 @@
   align-items: center;
   gap: 4px;
   padding: 6px 10px;
-  border-radius: 999px;
+  border-radius: var(--ui-r, 6px);
   background: var(--left-fill);
   color: var(--left-on-fill, var(--app-surface));
   font-size: .75rem;
@@ -163,7 +163,7 @@
 .doneHead { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .check { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin-bottom: 8px; border-radius: 50%; background: var(--app-success-bg); color: var(--app-success); }
 .doneTitle { margin: 0; font-size: 1.375rem; font-weight: 800; line-height: 1.3; word-break: keep-all; }
-.donePreview { width: 78%; max-width: 320px; margin: 20px auto 0; overflow: hidden; border: 1px solid var(--ui-hair, var(--app-line)); border-radius: 16px; background: var(--ui-card, var(--app-surface)); }
+.donePreview { width: 78%; max-width: 320px; margin: 20px auto 0; overflow: hidden; border: 1px solid var(--ui-hair, var(--app-line)); border-radius: var(--ui-r, 6px); background: var(--ui-card, var(--app-surface)); }
 .donePreview .sizer { max-height: 52vh; }
 .donePreview[role="button"] { position: relative; cursor: zoom-in; }
 .donePreview[role="button"]:focus-visible { outline: 2px solid var(--app-accent, currentColor); outline-offset: 3px; }
@@ -183,7 +183,7 @@
   height: 44px;
   padding: 0 14px;
   border: 1px solid var(--ui-hair, var(--app-line));
-  border-radius: 12px;
+  border-radius: var(--ui-r, 6px);
   background: var(--ui-card, var(--app-surface));
   color: var(--text, var(--app-text));
   font: inherit;

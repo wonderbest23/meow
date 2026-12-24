@@ -335,7 +335,7 @@ async function main() {
     has(".calendargrid", `grid-template-columns: repeat(7, minmax(0, ${px("profile/calendar.column")}))`, `grid-auto-rows: ${px("profile/calendar.row")}`);
     has(".calendarday", `width: ${px("profile/calendar.cell")}`, `color: ${hex("profile/calendar.dayColor")}`);
     has(".calendarday small", `color: ${hex("profile/calendar.countColor")}`);
-    has('.calendarday[data-today] > span', `width: ${px("profile/calendar.today")}`, `background: ${hex("profile/calendar.todayBackground")}`, `color: ${hex("profile/calendar.todayColor")}`);
+    has('.calendarday[data-today] > span', `width: ${px("profile/calendar.today")}`, "background: var(--ui-ink)", "color: var(--ui-on-ink)"); // 크기는 실측, 색은 새 모양(lib/look/editorial.json) — 파란 원 대신 검정 원
     has('.calendarday[data-today] small', `color: ${hex("profile/calendar.todayCountColor")}`);
     has(".toolclose", `width: ${px("profile/calendar.closeCircle")}`, `background: ${hex("profile/calendar.closeBackground")}`);
     // 기억 고치기 머리(실측 085)

@@ -13,8 +13,8 @@
 .examples span { color: #000000; font-size: 14px; line-height: 1.3; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 .note { margin: 8px 0 0; color: #7f7f7f; font-size: 13px; line-height: 1.35; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 
-.point { display: grid; gap: 3px; min-width: 0; margin: 16px 0 0; padding: 13px 14px; border-radius: var(--ui-r); background: #eef4fb; }
-.point strong { color: #1f3f6b; font-size: 16px; font-weight: 700; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.point { display: grid; gap: 3px; min-width: 0; margin: 16px 0 0; padding: 13px 14px; border-radius: var(--ui-r); background: #f3f3f1; }
+.point strong { color: #111111; font-size: 16px; font-weight: 700; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
 .point span { color: #3f5673; font-size: 14px; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
 
 .details { min-width: 0; margin: 12px 0 0; border-top: 1px solid #f2f2f2; border-bottom: 1px solid #f2f2f2; }
@@ -33,7 +33,7 @@
 :global(html[data-app-theme="dark"]) .examples .logo { border-color: #2e2e2d; }
 :global(html[data-app-theme="dark"]) .note { color: #a6a6a4; }
 :global(html[data-app-theme="dark"]) .point { background: #1d2a3b; }
-:global(html[data-app-theme="dark"]) .point strong { color: #d7e6f8; }
+:global(html[data-app-theme="dark"]) .point strong { color: #e4e4e2; }
 :global(html[data-app-theme="dark"]) .point span { color: #a9bdd6; }
 :global(html[data-app-theme="dark"]) .details { border-color: #2e2e2d; }
 :global(html[data-app-theme="dark"]) .details summary::after { border-color: #a6a6a4; }

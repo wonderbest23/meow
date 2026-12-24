@@ -7,19 +7,19 @@
  *   둘러보기 칩(§2-4)              32 알약 · #F4F4F4/#000 · 15 · 500(앱 코드 typeCapsuleLabel)
  *   곁 단추(단추 부품 TalkPill tone=soft 에만) 부품의 두 크기(승인 카드 단추 44 · 17 / [열기] 42 · 16) · 거절 단추 바탕 #F4F4F4 보통 굵기(§5-1) · 되돌리기 창 [취소] 검정 글(§3-8) — 값은 실측 표에서
  *   만료 알약 안 [다시 열기](#588)  흰 '만료됨' 알약(§4-3) 안의 글 단추 — 바탕 없음 · #000 굵게 16
- *   승인 카드 원본 링크 줄(2026-12-06 상황 2-나 screens 762)  [data-agent-approval-link] 안에서만 — 바탕 없음 · #1169E5 보통 16 · 밑줄
+ *   승인 카드 원본 링크 줄(2026-12-06 상황 2-나 screens 762)  [data-agent-approval-link] 안에서만 — 바탕 없음 · 검정(새 모양) 보통 16 · 밑줄
  *   금고형 로그인 카드(명세 10 §12-10 · §12-1, [data-vault-login-card] 안에서만) — 접기 48 · 눈 44 #929292 · '기억나지 않나요?' 14 #4C4C4C ·
  *     [로그인] 44 알약(#000 / 칸 빔 #C0C0C0) · 보호 안내 줄 흰 r12 13 #999 · 접힌 알약 흰 52
  * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 제목 옆 상태 표 '만들기 전'(2026-12-11 사장님 결정 — 예전 끝 줄 '상태') · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
-import { CORNER_PX } from "../lib/look/editorial.mjs";
+import { CORNER_PX, EDITORIAL } from "../lib/look/editorial.mjs";
 import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
 import { mv } from "../lib/measured/index.mjs";
 
 const hexRgb = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
 /** 승인 카드 원본 링크 줄 — 실측 표에서(act/2b-cart/card.link.*) */
-const LINK = { color: hexRgb(mv("act/2b-cart/card.link.color")), size: `${mv("act/2b-cart/card.link.fontSize")}px`, weight: mv("act/2b-cart/card.link.weight") };
+const LINK = { color: hexRgb(EDITORIAL.tokens["--ui-fill"]) /* 새 모양 — 파랑 대신 검정 글 + 밑줄 */, size: `${mv("act/2b-cart/card.link.fontSize")}px`, weight: mv("act/2b-cart/card.link.weight") };
 /** 곁 단추 — 단추 부품(components/talk-pill) tone=soft 에만. 새 값 없이 실측 표의 값: 바탕 · 굵기 = 승인 카드 거절 단추, 글 = 되돌리기 창 [취소](참고 앱의 곁 단추), 크기 = 부품의 두 크기(half = 승인 카드 단추 · wide = 브라우저 카드 [열기]) */
 const SOFT = { bg: hexRgb(mv("doc09/5-1/rejectButton.background")), color: hexRgb(mv("doc10/3-8/rewindDialog.cancelTextColor")), weight: mv("doc09/3/rejectButton.weight"),
   sizes: [[mv("doc09/5-1/buttons.height"), `${mv("doc09/3/buttons.fontSize")}px`], [mv("doc10/4-3/openButton.height"), `${mv("tokens/typography.typeButtonLabel.size")}px`]] };

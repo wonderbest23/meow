@@ -117,7 +117,7 @@
 .signIn {
   border-radius: var(--ui-r);
   background: rgba(255, 255, 255, 0.08);
-  color: #e8edf5;
+  color: #ededeb;
 }
 .signIn .signInText {
   display: none;

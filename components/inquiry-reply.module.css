@@ -2,7 +2,7 @@
    색은 --app-* · --ui-* 토큰(문의 화면 app/plan/inquiries/page.module.css 와 같은 것). 바깥 여백은 감싸는 쪽(문의 화면 격자 gap)이 정한다 */
 .reply { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid var(--ui-hair, #e5e8eb); border-radius: var(--ui-r); background: var(--ui-card, #fff); min-width: 0; }
 .head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.tag { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--ui-r-tag); background: var(--app-soft, #eef4ff); color: var(--app-primary, #14532d); font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--ui-r-tag); background: var(--app-soft, #f4f4f2); color: var(--app-primary, #14532d); font-size: .75rem; font-weight: 700; white-space: nowrap; }
 .check { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--ui-r); background: var(--app-warning-bg, #fff4e5); color: var(--app-warning, #8a4b00); font-size: .75rem; font-weight: 700; white-space: nowrap; }
 .text { width: 100%; box-sizing: border-box; min-width: 0; padding: 12px; border: 1px solid var(--ui-hair, #e5e8eb); border-radius: var(--ui-r); background: var(--app-bg, #fff); color: var(--app-text, #191f28); font: inherit; font-size: 1rem; line-height: 1.6; resize: vertical; word-break: keep-all; overflow-wrap: anywhere; }
 .text:focus { outline: 0; border-color: var(--app-primary, #111111); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary, #111111) 14%, transparent); }
@@ -15,7 +15,7 @@
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .send, .again { min-height: 44px; padding: 0 14px; border-radius: var(--ui-r); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: .875rem; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .send { flex: 1 1 160px; border: 0; background: var(--app-primary, #111111); color: var(--app-on-primary, #fff); }
-.again { border: 1px solid var(--ui-hair, #d8dce6); background: var(--ui-card, #fff); color: var(--app-text, #1c1d21); }
+.again { border: 1px solid var(--ui-hair, #dcdcda); background: var(--ui-card, #fff); color: var(--app-text, #1c1d21); }
 .again:disabled, .send[aria-disabled="true"] { opacity: .6; cursor: default; }
 .hint, .line { margin: 0; color: var(--app-muted, #6b7684); font-size: .8125rem; line-height: 1.5; word-break: keep-all; }
 .off { display: grid; justify-items: start; gap: 8px; margin: 0; padding: 12px 14px; border-radius: var(--ui-r); background: var(--app-raised, #f7f8fa); min-width: 0; }
@@ -25,7 +25,7 @@
 .writing { display: flex; align-items: center; gap: 6px; margin: 0; padding: 12px 14px; border-radius: var(--ui-r); background: var(--app-raised, #f7f8fa); color: var(--app-muted, #6b7684); font-size: .875rem; }
 .writing svg { color: var(--app-primary, #14532d); }
 /* 편집기 '문의 알림 · 손님 문의'의 켜기 줄 — 한 번 누르면 바로 저장 */
-.switchBox { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ui-hair, #e6e6ee); border-radius: 10px; background: var(--ui-soft, #fafbff); min-width: 0; }
+.switchBox { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ui-hair, #e7e7e5); border-radius: 10px; background: var(--ui-soft, #fafbff); min-width: 0; }
 .switchRow { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; cursor: pointer; }
 .switchRow input { flex: 0 0 auto; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--app-primary, #14532d); }
 .switchRow span { display: grid; gap: 4px; min-width: 0; }

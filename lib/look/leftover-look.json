@@ -91,7 +91,7 @@
   },
   "shell": {
     "_": "PC 휴대폰 틀의 바깥 바탕(lib/client/phone-frame.ts) — 늘 밝은 화면인 공개 문서는 기기가 어두운 모드여도 앱 화면(기본 라이트)과 같은 밝은 바깥 바탕",
-    "paper": "var(--paper,#f6f5ff)",
+    "paper": "var(--paper,#f5f5f3)",
     "light": [
       "/terms",
       "/privacy",

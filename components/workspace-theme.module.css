@@ -6,9 +6,9 @@
   --app-state-button: auto;
   --app-surface: #ffffff;
   --app-raised: #f2f5f8;
-  --app-hover: #e8edf3;
-  --app-soft: #edf3fc;
-  --app-line: #e1e7ef;
+  --app-hover: #ececea;
+  --app-soft: #f2f2f0;
+  --app-line: #e6e6e4;
   --app-line-strong: #c6d1de;
   --app-text: #202632;
   --app-body: #465365;
@@ -87,8 +87,8 @@
   /* 질문 선택지(NOL 식, 2026-11-09) — 차가운 연회색 판 · 파랑 강조 */
   --app-choice-bg: #f5f6fa;
   --app-choice-bg-hover: #eceef4;
-  --app-choice-accent: #4154ff;
-  --app-choice-accent-bg: #f0f2ff;
+  --app-choice-accent: #14532d;
+  --app-choice-accent-bg: #f3f3f1;
   --app-on-choice: #ffffff;
 }
 /*
@@ -144,7 +144,7 @@
   --app-danger-fill: #e12429;
   --app-danger-fill-hover: #c41d22;
   --app-primary-text: var(--app-accent);
-  --blue-dark: #123ec5;
+  --blue-dark: #111111;
   color: var(--app-text);
 }
 :global(html[data-app-theme="dark"]) :where(.tokens, .theme) {
@@ -192,13 +192,13 @@
   /* 다크 — 누를 때 흰 글자와 섞지 않고 어둡게(흰 글자 대비 유지) */
   --app-primary-hover: color-mix(in srgb, var(--app-primary) 85%, #000);
   --app-focus-ring: color-mix(in srgb, var(--app-primary) 60%, #fff);
-  --blue-dark: #a9c2fa;
+  --blue-dark: #6cc59a;
   color: var(--app-text);
   color-scheme: dark;
   --app-choice-bg: rgb(255 255 255 / .07);
   --app-choice-bg-hover: rgb(255 255 255 / .12);
-  --app-choice-accent: #8d98ff;
-  --app-choice-accent-bg: rgb(65 84 255 / .2);
+  --app-choice-accent: #6cc59a;
+  --app-choice-accent-bg: rgb(108 197 154 / .2);
   --app-on-choice: #10132a;
 }
 /*
@@ -230,7 +230,7 @@
   --ui-usage-note: #666666;
   --ui-meter: #eeeeee;
   --ui-card-line: #f2f2f2;
-  --ui-blue: #4797ef;
+  --ui-blue: #14532d;
   /* 새 모양(2026-12-25 사장님: "AI 특유 슬롭 디자인 쓰지 말고 나노바나나3 한테 맡겨서 … 그걸로 다 바꿔") — 값의 뜻은 lib/look/editorial.json 한 곳.
      강조는 짙은 초록 하나를 아껴 쓴다(고른 탭 밑줄 · 남는 돈 · 마감) · 채운 단추는 검정 · 바탕 기운은 회색 · 모서리는 작게 */
   --ui-accent: #14532d;
@@ -313,7 +313,7 @@
 .theme :is(input, textarea, select) { color-scheme: light; }
 .theme :is(input, textarea)::placeholder { color: var(--app-muted); opacity: 1; }
 .theme :is(button, a, input, textarea, select, summary):focus-visible { outline: 2px solid var(--app-primary); outline-offset: 3px; }
-.theme ::selection { background: #246bd1; color: #fff; }
+.theme ::selection { background: #14532d; color: #fff; }
 .theme :is(main, aside, nav, article, section, div) { scrollbar-color: #bcc7d4 transparent; scrollbar-width: thin; }
 @media (prefers-reduced-motion: reduce) {
   .theme *, .theme *::before, .theme *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

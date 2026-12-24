@@ -269,7 +269,7 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
     if (!composer || !send || !box) out.push("입력창이 없어요");
     else {
       const s = cs(composer), r = composer.getBoundingClientRect(), b = send.getBoundingClientRect();
-      if (!box.value && !near(r.height, M.input.height)) out.push("빈 입력창 높이 " + r.height + " ≠ 48");
+      if (!box.value && !near(composer.clientHeight /* 가는 테 안쪽 */, M.input.height)) out.push("빈 입력창 높이 " + composer.clientHeight + " ≠ 48");
       // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 입력창 바탕은 흰색(lib/look/ours.json toss --tl-composer · 실측 M.input.background 는 registry 에 그대로)
       if (s.borderTopLeftRadius !== ${JSON.stringify(tl("--tl-composer-radius"))} || s.borderTopWidth !== "1px" || s.backgroundColor !== ${JSON.stringify(tlRgb("--tl-composer"))}) out.push("입력창 " + s.borderTopLeftRadius + " · " + s.backgroundColor + " ≠ 테 1 · r" + ${JSON.stringify(tl("--tl-composer-radius"))} + " · " + ${JSON.stringify(tl("--tl-composer"))});
       if (!near(r.left, M.input.side) || !near(r.right, W - M.input.side)) out.push("입력창 좌우 " + r.left + "~" + r.right + " ≠ 16 · 화면 − 16");
@@ -399,10 +399,10 @@ const SCREEN = (kind) => `((M, kind, N) => {
     if (empty) {
       const button = empty.querySelector("a");
       if (!button || button.getAttribute("href") !== "/plan/talk?ask=staff" || (button.innerText || "").trim() !== "직원 연결") out.push("빈 상태 단추가 [직원 연결] → /plan/talk?ask=staff 가 아니에요");
-      else if (!isTone(cs(button).backgroundColor, N.accent) || !isTone(cs(button).color, N.white) || !near(box(button).height, P.emptyButton)) out.push("빈 상태 단추 " + cs(button).backgroundColor + " · " + box(button).height + " ≠ 짙은 파랑 · 흰 글 · 43");
+      else if (cs(button).backgroundColor !== ${JSON.stringify(hexRgb(ET["--ui-fill"]))} || !isTone(cs(button).color, N.white) || !near(box(button).height, P.emptyButton)) out.push("빈 상태 단추 " + cs(button).backgroundColor + " · " + box(button).height + " ≠ 검정 · 흰 글 · 43");
     }
   } else {
-    const F = M.files, S = M.createSheet;
+    const F = M.files, S = ${JSON.stringify(EDITORIAL.sheet.files)};
     if (frame && cs(frame).backgroundColor !== rgb(F.background)) out.push("바탕 " + cs(frame).backgroundColor + " ≠ 흰색");
     const seg = q("[data-files-segment]");
     if (!seg) out.push("나눔 단추가 없어요");
@@ -439,11 +439,11 @@ const SCREEN = (kind) => `((M, kind, N) => {
         const own = "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents", want = sheet.querySelector("[data-files-artifacts]") ? "/plan/talk /plan/talk /plan/talk " + own : own; // 문서 · 이미지 · 미니앱 줄 = 대화로 가서 바로 보내기(실측 12-8 · 대입 — ui-rules.d/archive-miniapp.mjs)
         if (rows.map(a => a.getAttribute("href")).join(" ") !== want) out.push("만들기 시트 줄이 " + (want === own ? "" : "문서 · 이미지 · 미니앱 · ") + "사업계획서 · 홈페이지 · 서류(대화 초안)가 아니에요(" + rows.map(a => a.getAttribute("href")).join(", ") + ")");
         for (const row of rows) {
-          if (!near(box(row).height, S.row)) out.push("만들기 줄 높이 " + box(row).height + " ≠ 88");
+          if (!near(box(row).height, S.row)) out.push("만들기 줄 높이 " + box(row).height + " ≠ " + S.row);
           const tile = row.querySelector("[data-files-tile]");
-          if (!tile || !near(box(tile).width, S.tile)) out.push("아이콘 타일 " + (tile ? box(tile).width : "없음") + " ≠ 48");
+          if (!tile || !near(box(tile).width, S.tile)) out.push("아이콘 " + (tile ? box(tile).width : "없음") + " ≠ " + S.tile);
         }
-        if (rows.length > 1 && !near(box(rows[1]).top - box(rows[0]).bottom, S.rowGap)) out.push("만들기 줄 사이 " + Math.round(box(rows[1]).top - box(rows[0]).bottom) + " ≠ 8");
+        if (rows.length > 1 && !near(box(rows[1]).top - box(rows[0]).bottom, S.gap)) out.push("만들기 줄 사이 " + Math.round(box(rows[1]).top - box(rows[0]).bottom) + " ≠ " + S.gap);
         const scrim = q("[data-files-scrim]");
         if (!scrim || cs(scrim).backgroundColor !== "rgba(0, 0, 0, 0.3)") out.push("시트 막이 30% 검정이 아니에요(" + (scrim ? cs(scrim).backgroundColor : "없음") + ")");
       }
@@ -673,16 +673,16 @@ const GAPS_EXPLORE = [
 ];
 const MEASURED_SHEET = [
   ["시트", "dialog[data-explore-sheet]", { borderTopLeftRadius: EDITORIAL.sheet.radius.split(" ")[0], borderTopRightRadius: EDITORIAL.sheet.radius.split(" ")[1], backgroundColor: C.white }],
-  ["손잡이", "[data-explore-handle]", { w: 28, h: 6, backgroundColor: C.hair }],
+  ["손잡이", "[data-explore-handle]", { w: EDITORIAL.sheet.handle.w, h: EDITORIAL.sheet.handle.h, backgroundColor: C.hair }],
   ["시트 제목", "dialog[data-explore-sheet] h2", { fontSize: EDITORIAL.head.lead, fontWeight: "700" }],
   // 구분선 · 소제목은 직접 하실 일이 있는 일감에만 있다
-  ["시트 구분선", "dialog[data-explore-sheet] hr", { backgroundColor: C.cardLine, optional: true }],
+  ["시트 구분선", "dialog[data-explore-sheet] hr", { backgroundColor: C.hair, optional: true }],
   ["시트 소제목", "dialog[data-explore-sheet] h3", { fontSize: "16px", fontWeight: "700", optional: true }],
   ["시트 [이 일 맡기기]", "[data-explore-sheet-start]", { h: 48, borderTopLeftRadius: R, backgroundColor: C.fill, color: C.white }],
 ];
 const GAPS_SHEET = [
   ["시트 위 → 손잡이", "dialog[data-explore-sheet]", "top", "[data-explore-handle]", "top", 7],
-  ["시트 좌우 16", "dialog[data-explore-sheet]", "left", "[data-explore-sheet-start]", "left", 16],
+  ["시트 좌우", "dialog[data-explore-sheet]", "left", "[data-explore-sheet-start]", "left", EDITORIAL.sheet.side],
 ];
 const MEASURED_MY = [
   ["흰 바탕(새 모양)", "[data-side-screen]", { backgroundColor: C.white }],
@@ -690,11 +690,11 @@ const MEASURED_MY = [
   ["사용량 카드", "[data-my-section=usage]", { borderTopLeftRadius: NM.flat, backgroundColor: C.clear, paddingTop: NM.usagePad, paddingLeft: NM.flat, borderTopWidth: "1px", borderTopColor: C.hair }],
   ["사용량 제목", "[data-my-section=usage] h2", { fontSize: "17px", color: C.usageTitle }],
   ["사용량 %", "[data-my-usage-pct]", { fontSize: "13px", color: C.accent, optional: true }],
-  ["사용량 안내", "[data-my-usage-note]", { fontSize: "13px", lineHeight: "17px", color: C.usageNote }],
+  ["사용량 안내", "[data-my-usage-note]", { fontSize: "13px", lineHeight: "17px", color: C.sub }],
   ["사용량 막대", "[data-my-meter]", { h: NM.meter, pill: true, backgroundColor: C.meter, optional: true }],
   ["사용량 막대 채움", "[data-my-meter] i", { backgroundColor: C.accent, optional: true }],
   ["연결 카드 개수", "[data-my-connections] b + span", { fontSize: "17px", color: C.sub }],
-  ["묶음 라벨", "[data-my-group-label]", { fontSize: NM.label, fontWeight: "700", color: C.group, paddingLeft: NM.flat }],
+  ["묶음 라벨", "[data-my-group-label]", { fontSize: NM.label, fontWeight: "700", color: C.sub, paddingLeft: NM.flat }],
   ["안내 카드", "[data-my-note]", { borderTopLeftRadius: NM.flat, paddingLeft: NM.flat, paddingTop: NM.notePad }],
   ["안내 카드 방패", "[data-my-note] svg", { color: C.accent }],
   ["안내 카드 제목", "[data-my-note-text] b", { fontSize: "16px", fontWeight: "700", lineHeight: "20px" }],
@@ -749,7 +749,7 @@ const MEASURED_AUTONOMY = [
   ["손잡이", "[data-my-autonomy-thumb]", { w: 31, h: 31, backgroundColor: C.white }],
   ["칸 점", "[data-my-autonomy-dot]", { w: 5, h: 5 }],
   ["고른 칸 이름", "[data-autonomy-option][data-on]", { fontSize: "13px", fontWeight: "700", color: C.ink }],
-  ["다른 칸 이름", "[data-autonomy-option]:not([data-on])", { fontSize: "13px", color: C.sliderSide }],
+  ["다른 칸 이름", "[data-autonomy-option]:not([data-on])", { fontSize: "13px", color: C.sub }],
   ["요약 카드", "[data-my-autonomy-summary]", { borderTopLeftRadius: RL.summaryRadius, backgroundColor: seenRgb(RESTBASE.tint), paddingTop: RL.summaryPadTop, paddingBottom: RL.summaryPadBottom, paddingLeft: RL.summaryPadLeft }],
   ["요약 제목", "[data-my-autonomy-summary] b", { fontSize: RL.summaryTitle, fontWeight: RL.summaryTitleWeight, color: C.ink }],
   ["요약 설명", "[data-my-autonomy-summary] p", { fontSize: RL.summaryLine, lineHeight: RL.summaryLineHeight, color: seenRgb(RESTV2.sub) }],
@@ -1332,7 +1332,7 @@ try {
           const cs = getComputedStyle(card), question = card.querySelector("p"), rows = [...card.querySelectorAll("li button")];
           const row = (el) => { const s = getComputedStyle(el), b = el.getBoundingClientRect(), no = el.querySelector("span"), ns = getComputedStyle(no), nb = no.getBoundingClientRect(); return { bg: rgb(s.backgroundColor), color: rgb(s.color), size: s.fontSize, radius: s.borderTopLeftRadius, height: Math.round(b.height * 10) / 10, top: b.top, bottom: b.bottom, opacity: s.opacity, disabled: el.disabled, chosen: el.hasAttribute("data-chosen"), check: Boolean(el.querySelector("svg")), no: { w: Math.round(nb.width), h: Math.round(nb.height), bg: rgb(ns.backgroundColor), color: rgb(ns.color), size: ns.fontSize } }; };
           return { bg: rgb(cs.backgroundColor), radius: cs.borderTopLeftRadius, pad: cs.paddingLeft, border: cs.borderTopWidth, shadow: cs.boxShadow, width: card.getBoundingClientRect().width, right: card.getBoundingClientRect().right,
-            question: question && card.contains(question) ? { size: getComputedStyle(question).fontSize, color: rgb(getComputedStyle(question).color), inset: Math.round(question.firstChild ? (() => { const r = document.createRange(); r.selectNodeContents(question); return r.getBoundingClientRect().left - card.getBoundingClientRect().left; })() : 0) } : null,
+            question: question && card.contains(question) ? { size: getComputedStyle(question).fontSize, color: rgb(getComputedStyle(question).color), inset: Math.round(question.firstChild ? (() => { const r = document.createRange(); r.selectNodeContents(question); return r.getBoundingClientRect().left - card.getBoundingClientRect().left - card.clientLeft /* 가는 테 안쪽에서 */; })() : 0) } : null,
             rows: rows.map(row) };
         };
         /* 서버 브라우저 카드(명세 10 §4-3) */
@@ -1345,7 +1345,7 @@ try {
           return { bg: rgb(cs.backgroundColor), radius: cs.borderTopLeftRadius, pad: cs.paddingLeft, border: cs.borderTopWidth, shadow: cs.boxShadow, width: box.width, lane: lane.width, right: box.right,
             title: { size: getComputedStyle(title).fontSize, weight: Number(getComputedStyle(title).fontWeight), color: rgb(getComputedStyle(title).color) },
             line: { size: getComputedStyle(line).fontSize, color: rgb(getComputedStyle(line).color), oneLine: line.getBoundingClientRect().height < 30, time: Boolean(card.querySelector("[data-agent-browser-time]")), text: line.textContent || "" },
-            thumb: { ratio: Math.round((tb.width / tb.height) * 100) / 100, border: `${ts.borderTopWidth} ${rgb(ts.borderTopColor)}`, radius: ts.borderTopLeftRadius, opacity: ts.opacity, inner: Math.round(box.width - tb.width) },
+            thumb: { ratio: Math.round((tb.width / tb.height) * 100) / 100, border: `${ts.borderTopWidth} ${rgb(ts.borderTopColor)}`, radius: ts.borderTopLeftRadius, opacity: ts.opacity, inner: Math.round(box.width - card.clientLeft * 2 /* 가는 테 안쪽 */ - tb.width) },
             open: pill(open), expired: pill(expired), reopen: pill(reopen) };
         };
         return { waiting: one("waiting"), answered: one("answered"), approved: one("approved"), choice: { waiting: choiceOf("waiting"), answered: choiceOf("answered") }, browser: { live: browserOf("live"), expired: browserOf("expired") }, ai: ai ? { size: getComputedStyle(ai).fontSize, color: rgb(getComputedStyle(ai).color) } : null, page: document.body.innerText };
@@ -1582,7 +1582,7 @@ try {
         else {
           // 고르기 상자(select) — 1440px 는 틀 안 화면이라 화면 안에서 고른다(React 가 알아채게 값을 넣고 change 를 보낸다)
           const pickShowcase = async (id, value) => { await page.evaluate((id, value) => { const el = document.querySelector(`[data-showcase-filter=${id}] select`); if (!el) return; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value); el.dispatchEvent(new Event("change", { bubbles: true })); }, id, value); await sleep(300); };
-          const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), text: card.innerText })));
+          const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), stage: card.getAttribute("data-stage"), text: card.innerText })));
           if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-section]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 · 목록 머리에 '예시로 만든 사업이에요'가 없어요`);
           for (const card of await cardInfo()) {
             if (!/예시/.test(card.text)) violations.push(`${width}px · 사업 구경 · ${card.id}: 카드에 '예시' 표시가 없어요`);
@@ -1598,7 +1598,7 @@ try {
           if (!pets.length || pets.some(card => !/반려동물/.test(card.text))) violations.push(`${width}px · 사업 구경 · '반려동물'을 골라도 다른 업종이 보여요`);
           await pickShowcase("stage", "open");
           const open = await cardInfo();
-          if (!open.length || open.some(card => !/영업 중/.test(card.text))) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
+          if (!open.length || open.some(card => card.stage !== "open")) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
           await check(page, "사업 구경(걸러 보기)", width);
           // 펀딩 — 모집 중인 사업만, 카드마다 막대 · % · 남은 날. 마감 임박순(남은 날이 줄지 않는다)
           await page.evaluate(() => document.querySelector("[data-showcase-purpose=fund]")?.click()); await sleep(300);

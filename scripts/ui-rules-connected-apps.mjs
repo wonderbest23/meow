@@ -55,8 +55,8 @@ const LIST = (M, S) => `((M, S) => {
     const a = box(pills[0]), c = box(pills[1]);
     if (pills[0].getAttribute("data-apps-pill") !== "all" || pills[0].getAttribute("aria-selected") !== "true") out.push("첫 알약이 고른 '전체'가 아니에요");
     if (s && !near(a.top - box(s).bottom, v("pills", "top"))) out.push("알약 위 " + Math.round(a.top - box(s).bottom) + " ≠ 18");
-    if (!near(a.height, v("pills", "height")) || !near(a.left, v("pills", "side")) || !near(c.left - a.right, v("pills", "gap"))) out.push("알약 높이 " + a.height + " · 왼 " + a.left + " · 사이 " + (c.left - a.right) + " ≠ 29 · 16 · 8");
-    if (!hue(cs(pills[0]).backgroundColor, S.tint) || !hue(cs(pills[0]).color, S.accent) || cs(pills[1]).backgroundColor !== rgb(v("pills", "off")) || cs(pills[1]).color !== rgb(v("pills", "offText"))) out.push("알약 색 " + cs(pills[0]).backgroundColor + " · " + cs(pills[0]).color + " / " + cs(pills[1]).backgroundColor + " ≠ 고른 칸 옅은 파랑 + 파란 글 / 나머지 회색");
+    if (!near(a.height, v("pills", "height")) || !near(a.left, v("pills", "side")) || !near(c.left - a.right, S.tabGap)) out.push("분류 높이 " + a.height + " · 왼 " + a.left + " · 사이 " + (c.left - a.right) + " ≠ 29 · 16 · 20(글자 탭)");
+    if (cs(pills[0]).backgroundColor !== "rgba(0, 0, 0, 0)" || Number(cs(pills[0]).fontWeight) < 700 || Number(cs(pills[1]).fontWeight) >= 700 || cs(pills[0]).boxShadow === "none" || cs(pills[1]).boxShadow !== "none") out.push("분류 " + cs(pills[0]).fontWeight + " · " + cs(pills[0]).boxShadow + " / " + cs(pills[1]).fontWeight + " · " + cs(pills[1]).boxShadow + " ≠ 고른 칸만 굵은 글 + 밑줄(상자 없음)");
     if (cs(pills[0]).fontSize !== v("pills", "size") + "px") out.push("알약 글 " + cs(pills[0]).fontSize);
   }
   const groups = qa("[data-apps-group]").filter(g => g.querySelector("h2"));
