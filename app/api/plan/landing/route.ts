@@ -9,6 +9,8 @@ import { ensureProjectForPlan } from "../../../../lib/plan-builder/project-bridg
 import { getLandingForProject, saveLandingDraft } from "../../../../lib/landing/repository";
 import { landingDraftFromPlan, planLandingReadiness } from "../../../../lib/landing/from-plan";
 import { seedLandingSourceSnapshot } from "../../../../lib/landing/source-update";
+import { aiPhotosStatusFor } from "../../../../lib/landing/ai-photos-status";
+import type { LandingSiteRecord } from "../../../../lib/landing/domain";
 
 /*
  * 홈페이지 수정 · 공개는 무료다(2026-12-05 가격 개편) — 로그인한 주인이면 연다.
@@ -76,10 +78,12 @@ export async function POST(request: Request) {
   }
 
   const entitlement = { editable: editableFor(identity), planPaid: access.paid, aiDrafts: homepageAiDraftsOpenTo(identity) };
+  /* 사진 상태(쓸 수 있는가 · 동의 · 만들 자리 수) — 다시 연 화면이 'AI 사진 0장' 홈페이지에 [사진 만들기] 줄을 남길지 이 답으로 안다(따로 묻지 않는다). 꺼진 운영 기본은 언제나 false · "none" · 0 */
+  const photosFor = (site: LandingSiteRecord) => aiPhotosStatusFor(identity, site.draft, plan);
 
   const linkedProjectId = await findProjectIdByPlan(plan.id, identity.hash);
   const existing = linkedProjectId ? await getLandingForProject(linkedProjectId, identity.hash) : null;
-  if (existing) return NextResponse.json({ site: existing, projectId: linkedProjectId, ...entitlement, created: false });
+  if (existing) return NextResponse.json({ site: existing, projectId: linkedProjectId, ...entitlement, ...(await photosFor(existing)), created: false });
 
   // Global business metadata may describe another plan. Coach metadata lives in this plan's answers.
   const source = { planTitle: plan.title, business: {}, answers: plan.answers, contactEmail: access.email ?? "" };
@@ -103,16 +107,16 @@ export async function POST(request: Request) {
 
   // 이미 만들어 둔 홈페이지가 있으면 손대지 않는다 — 편집한 내용을 계획서로 덮으면 안 된다
   const createdMeanwhile = await getLandingForProject(projectId, identity.hash);
-  if (createdMeanwhile) return NextResponse.json({ site: createdMeanwhile, projectId, ...entitlement, created: false });
+  if (createdMeanwhile) return NextResponse.json({ site: createdMeanwhile, projectId, ...entitlement, ...(await photosFor(createdMeanwhile)), created: false });
 
   const draft = seedLandingSourceSnapshot(landingDraftFromPlan(source), plan.id, plan.updatedAt);
   try {
     const site = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: null, keepPickPending: true });
-    return NextResponse.json({ site, projectId, ...entitlement, created: true }, { status: 201 });
+    return NextResponse.json({ site, projectId, ...entitlement, ...(await photosFor(site)), created: true }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message === "LANDING_DRAFT_CONFLICT") {
       const site = await getLandingForProject(projectId, identity.hash);
-      if (site) return NextResponse.json({ site, projectId, ...entitlement, created: false });
+      if (site) return NextResponse.json({ site, projectId, ...entitlement, ...(await photosFor(site)), created: false });
       throw error;
     }
     // 주소가 겹치면 사업체 이름 뒤에 짧은 꼬리를 붙여 한 번 더 시도한다
@@ -128,9 +132,9 @@ export async function POST(request: Request) {
         if (!(retryError instanceof Error) || retryError.message !== "LANDING_DRAFT_CONFLICT") throw retryError;
         site = await getLandingForProject(projectId, identity.hash);
         if (!site) throw retryError;
-        return NextResponse.json({ site, projectId, ...entitlement, created: false });
+        return NextResponse.json({ site, projectId, ...entitlement, ...(await photosFor(site)), created: false });
       }
-      return NextResponse.json({ site, projectId, ...entitlement, created: true }, { status: 201 });
+      return NextResponse.json({ site, projectId, ...entitlement, ...(await photosFor(site)), created: true }, { status: 201 });
     }
     throw error;
   }

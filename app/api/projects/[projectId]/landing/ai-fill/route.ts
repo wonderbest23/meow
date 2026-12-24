@@ -12,6 +12,7 @@ import { resolveLLMConfig } from "../../../../../../lib/llm/config";
 import { completeJson } from "../../../../../../lib/llm/complete";
 import { applyHomepageCopy, cleanPhotoPlan, fitHomepageSalesMode, homepageFillPrompt, homepageKnownPrice, normalizeHomepageCopy, photoGuardContext, withKnownPrice } from "../../../../../../lib/landing/ai-fill";
 import { homepageAiPhotosFor } from "../../../../../../lib/landing/ai-photos-config";
+import { photoJobsToMake } from "../../../../../../lib/landing/ai-photos";
 import { photoConsentState } from "../../../../../../lib/consent/photo-consent";
 import { photoConsentStore } from "../../../../../../lib/consent/photo-consent-server";
 import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/plan-builder/business-launch";
@@ -104,7 +105,9 @@ export async function POST(request: Request, context: { params: Promise<{ projec
      * 사진을 쓸 수 있을 때만 읽는다 — 꺼진 운영 기본에서는 계정 기록을 읽지 않고 언제나 "none"(photosAvailable 이 false 라 화면은 아무것도 하지 않는다)
      */
     const photosConsent = photos && identity.userId ? await photoConsentState(photoConsentStore(), identity.userId) : "none";
-    return NextResponse.json({ site: saved, expectedUpdatedAt: site.updatedAt, remaining: Math.max(0, limit - slot.used), photosAvailable: photos && Boolean(identity.userId), photosConsent });
+    return NextResponse.json({ site: saved, expectedUpdatedAt: site.updatedAt, remaining: Math.max(0, limit - slot.used), photosAvailable: photos && Boolean(identity.userId), photosConsent,
+      /* photoJobs — 지금 만들 수 있는 사진 수(만드는 길과 같은 함수). 이어 만든 사진이 한도 · 실패로 한 장도 안 들어가도 화면에 [사진 만들기] 줄이 남는다(lib/landing/ai-photo-notice.ts aiPhotoOffer) */
+      photoJobs: photos && identity.userId ? photoJobsToMake(saved.draft, plan).length : 0 });
   } catch (error) {
     if (error instanceof Error && error.message === "LANDING_DRAFT_CONFLICT") {
       return NextResponse.json({ error: { code: "LANDING_DRAFT_CONFLICT", message: "채우는 동안 초안이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요." } }, { status: 409 });

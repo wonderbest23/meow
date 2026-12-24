@@ -3,7 +3,7 @@ import { isPlaceholderPhoto, isSectorHeroImage, type LandingDraft } from "./doma
 import { landingPageDataSchema } from "./page-data";
 import { businessPhotoSet, photoSetContaining, PHOTO_SLOTS } from "./photo-library";
 import { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl } from "./ai-photo-notice";
-import { isMedicalBusinessText, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
+import { homepageCopyOf, isMedicalBusinessText, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
 import { readCoach } from "../plan-builder/coach";
 import { specificIndustryLabel } from "../plan-builder/business-launch";
 
@@ -237,3 +237,12 @@ export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], optio
   };
 }
 
+/**
+ * 지금 만들 수 있는 사진 일(사장님이 누른 만들기 기준) — 사진 지시문이 있고(글을 채운 초안), 사장님 사진이 아닌 자리만.
+ * 만드는 길(runAiPhotos)과 화면에 알려 주는 수(lib/landing/ai-photos-status.ts · 글 채우기 답의 photoJobs)가 이 한 함수를 쓴다 —
+ * 화면의 [사진 만들기] 줄(lib/landing/ai-photo-notice.ts aiPhotoOffer)이 '눌러도 못 만드는 단추'가 되지 않게.
+ */
+export function photoJobsToMake(draft: LandingDraft, plan: Parameters<typeof planPhotoJobs>[1]): PhotoJob[] {
+  const photos = homepageCopyOf(draft.pageData)?.photos;
+  return photos ? openPhotoJobs(draft, planPhotoJobs(draft, plan, photos)) : [];
+}

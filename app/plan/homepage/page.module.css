@@ -6,8 +6,9 @@
  *   미리보기 안에 그려지는 손님 홈페이지 자체(사장님 사업의 색 · 사진 · 그 안의 단추 — .bw-* · 블록)는 건드리지 않는다. 미리보기 둘레의 편집 도구 · 틀만.
  *   틀 안의 공통 주 단추(AppButton primary)는 틀(app/plan/AppChrome.module.css 의 [data-frame])이 같은 납작한 파랑으로 그린다.
  */
-.page { --left-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --left-fill: color-mix(in srgb, var(--ui-blue) 68%, black); --left-fill-hover: color-mix(in srgb, var(--ui-blue) 58%, black); --left-on-fill: var(--ui-card); --left-tint: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
-:global(html[data-app-theme="dark"]) .page { --left-accent: var(--ui-blue); --left-fill: var(--ui-blue); --left-fill-hover: color-mix(in srgb, var(--ui-blue) 88%, black); --left-on-fill: var(--ui-on-ink); }
+/* .cover — 덮는 창(components/screen-cover.tsx)은 body 에 붙어 .page 밖에 있다. 같은 값을 그대로 준다(규칙 시험 scripts/rule-screen-cover.test.ts) */
+.page, .cover { --left-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --left-fill: color-mix(in srgb, var(--ui-blue) 68%, black); --left-fill-hover: color-mix(in srgb, var(--ui-blue) 58%, black); --left-on-fill: var(--ui-card); --left-tint: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+:global(html[data-app-theme="dark"]) .page, :global(html[data-app-theme="dark"]) .cover { --left-accent: var(--ui-blue); --left-fill: var(--ui-blue); --left-fill-hover: color-mix(in srgb, var(--ui-blue) 88%, black); --left-on-fill: var(--ui-on-ink); }
 
 /*
  * 만드는 중 안내는 화면 한가운데에 둔다.
