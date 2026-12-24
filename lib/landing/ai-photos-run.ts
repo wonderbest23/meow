@@ -12,7 +12,7 @@ import { PHOTO_CONSENT_MESSAGE, PHOTO_CONSENT_REQUIRED_CODE } from "../consent/p
  * 홈페이지 사진 · 로고를 그림 AI 로 만드는 길의 순수 부분 — 라우트(app/api/projects/[projectId]/landing/ai-photos)가 신원 · 권한을 확인한 뒤 부른다.
  * AI · 저장소 · 한도 · DB 는 모두 넘겨받는다(deps) — 시험은 가짜를 넘긴다(scripts/landing-ai-photos-route.test.ts ③).
  *   순서   구글 전송 동의 없음 403 PHOTO_CONSENT_REQUIRED(가장 먼저 — 하루 자리 · AI · 저장 0. lib/consent/photo-consent.ts) → 초안 충돌 409 → 지시문 없음 400 → 만들 일 없음 200 {site, made:0} → 하루 자리(계정 → 전체) → 만들기(동시 4 · 전체 75초) →
- *          성공한 것만 저장소에 올림 → applyAiPhotos(우리 저장소 주소만) → 초안 저장(충돌이면 올린 파일을 지우고 409)
+ *          성공한 것만 저장소에 올림 → applyAiPhotos(우리 저장소 주소만) → 초안 저장(충돌이면 올린 파일을 지우고 409). 초안에 넣은 사진이 0장이면 저장하지 않는다(받은 사이트 그대로 · made 0)
  *   mode   auto(글 채우기 뒤 저절로) — 이미 만든 적이 있으면 다시 만들지 않는다(자리 0) · redo(사장님이 누름) — 다시 만든다
  *   한도   AI 를 부르기 직전에 markSpent — 그 뒤에는 실패 · 충돌이어도 자리를 돌려주지 않는다(글 채우기와 같은 규칙)
  *   기록   크기별 한 줄(model '<모델>:<크기>' · 장수), 실패는 ok:false 줄로 따로. 지시문 · 엔진 오류 글은 기록 · 답에 싣지 않는다
@@ -153,14 +153,18 @@ export async function runAiPhotos(input: AiPhotosInput, deps: AiPhotosDeps): Pro
     const results: PhotoResult[] = outcomes.map((item) => ({ id: item.job.id, ok: Boolean(item.stored), url: item.stored?.url }));
     const next = applyAiPhotos(draft, results, { model: deps.model, allowHost: deps.allowHost, allowDataUrl: deps.allowDataUrl });
     const remaining = Math.max(0, deps.limits.account - mine.used);
-    if (next === draft) {
+    /* 초안에 들어간 주소만 남기고, 넣지 못한 파일은 지운다 */
+    const record = next.pageData?.aiPhotos;
+    const used = new Set(next === draft ? [] : [...Object.values(record?.images ?? {}), next.logoImageUrl]);
+    const kept = outcomes.filter((item) => item.stored && used.has(item.stored.url));
+    /*
+     * 만든 사진이 0장이면 저장하지 않고 받은 사이트(같은 updatedAt)를 그대로 돌려준다 — 화면(HomepageScreen)은 made 0 이면 답의 초안을 쓰지 않는다.
+     * 그런데 저장을 하면 화면이 쥔 updatedAt 이 옛 것이 되어 다음 저장 · 공개가 충돌(409)한다. '저장했다 ⇔ made ≥ 1' 을 여기서 지킨다(규칙 시험 rule-ai-photos-no-stock-mix ⑩).
+     */
+    if (!kept.length) {
       await deps.remove(paths);
       return { status: 200, body: { site, made: 0, failed: jobs.length, remaining } };
     }
-    /* 초안에 들어간 주소만 남기고, 넣지 못한 파일은 지운다 */
-    const record = next.pageData?.aiPhotos;
-    const used = new Set([...Object.values(record?.images ?? {}), next.logoImageUrl]);
-    const kept = outcomes.filter((item) => item.stored && used.has(item.stored.url));
     await deps.remove(outcomes.filter((item) => item.stored && !used.has(item.stored.url)).map((item) => item.stored!.path));
     try {
       const saved = await deps.save(next, site.updatedAt);

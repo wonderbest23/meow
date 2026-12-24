@@ -17,7 +17,7 @@ import { resizeImage, uploadEditorImage, discardEditorImage, type EditorImageUpl
 import { useLandingEditorSave } from "./use-landing-editor-save";
 import { useDialogFocus } from "./use-dialog-focus";
 import { landingDraftFingerprint } from "../lib/landing/save-contract";
-import { mergeEditorAsyncPatch, type EditorAsyncPatch, type EditorOverrides } from "../lib/landing/editor-async";
+import { editorOverridesOf, editorPageData, mergeEditorAsyncPatch, pickEditorPhoto, placeEditorPhoto, type EditorAsyncPatch, type EditorOverrides } from "../lib/landing/editor-async";
 import { readEditorRecovery, type EditorRecovery } from "../lib/landing/editor-recovery";
 import LandingImageCrop from "./landing-image-crop";
 import { photoSetContaining, photoSetFor } from "../lib/landing/photo-library";
@@ -126,7 +126,7 @@ export function BrainwaveEditor({
   const [contentMode, setContentMode] = useState(init.contentMode);
   const [businessContent, setBusinessContent] = useState(data.businessContent);
   const [sourceSnapshot, setSourceSnapshot] = useState(data.sourceSnapshot);
-  const [over, renderOver] = useState<Over>({ texts: { ...init.texts }, images: { ...init.images }, links: { ...(init.links ?? {}) }, sizes: { ...(init.sizes ?? {}) }, hidden: [...(init.hidden ?? [])], order: [...(init.order ?? [])] });
+  const [over, renderOver] = useState<Over>(editorOverridesOf(data));
   const overRef = useRef(over);
   /* 편집기를 연 순간의 모습 — '고친 곳' 수를 여기서부터 센다 */
   const openedOver = useRef(over);
@@ -321,7 +321,7 @@ export function BrainwaveEditor({
     if (!pending || pending.session !== session.current) return;
     const current = finishTextRef.current();
     if (useIncoming) {
-      commit({ ...current, [pending.kind]: { ...current[pending.kind], [id]: pending.changes[id] }, ...(pending.kind === "images" ? { hidden: current.hidden.filter(item => item !== id) } : {}) });
+      commit(pending.kind === "images" ? placeEditorPhoto(current, id, pending.changes[id]) : { ...current, texts: { ...current.texts, [id]: pending.changes[id] } });
       if (pending.kind === "images") unusedImages.current.delete(pending.changes[id]);
     } else if (pending.kind === "images") clearUnusedImage(pending.changes[id]);
     const changes = { ...pending.changes };
@@ -461,7 +461,7 @@ export function BrainwaveEditor({
     if (!recoveryKey || !recoveryReady || recovery) return;
     const local = editing ? { ...over, texts: { ...over.texts, [editing.id]: draftText } } : over;
     if (landingDraftFingerprint({ page, ...local }) === initial.current) return;
-    const draft: LandingPageData = { ...data, businessContent, sourceSnapshot, brainwave: { page, contentMode, ...local }, content: [] };
+    const draft: LandingPageData = editorPageData(data, { page, contentMode, businessContent, sourceSnapshot }, local);
     try { sessionStorage.setItem(recoveryKey, JSON.stringify({ version: 1, base: initial.current, draft, savedAt: Date.now() } satisfies EditorRecovery)); }
     catch { setRecoveryError("임시 복구본을 보관하지 못했어요. 수정 내용은 열려 있는 화면에 유지하고 있어요."); }
   }, [over, page, businessContent, sourceSnapshot, contentMode, draftText, editing, data, recoveryKey, recoveryReady, recovery]);
@@ -769,7 +769,8 @@ export function BrainwaveEditor({
   }, [init.images, business.name, businessContent?.businessName, businessContent?.offer]);
   const usePhoto = (id: string, url: string) => {
     setPhotoFor(null);
-    commit({ ...overRef.current, images: { ...overRef.current.images, [id]: url } });
+    /* 고른 자리를 열고 사장님이 고른 사진이라고 적는다(lib/landing/editor-async.ts) — 숨겨 둔 자리에 골라도 보이고, AI 사진을 만들어도 숨기거나 덮지 않는다 */
+    commit(pickEditorPhoto(overRef.current, id, url));
   };
   const onFile = (file?: File) => {
     const id = pendingImage.current;
@@ -835,7 +836,7 @@ export function BrainwaveEditor({
     if (btn || menu) { setError("열려 있는 버튼이나 메뉴 설정을 먼저 적용해 주세요."); return; }
     setError("");
     const final = finishText();
-    void persistence.save({ ...data, businessContent, sourceSnapshot, brainwave: { page, contentMode, texts: final.texts, images: final.images, links: final.links, sizes: final.sizes, hidden: final.hidden, order: final.order }, content: [] }).then(saved => {
+    void persistence.save(editorPageData(data, { page, contentMode, businessContent, sourceSnapshot }, final)).then(saved => {
       if (!saved) return;
       initial.current = landingDraftFingerprint({ page, ...final });
       if (mounted.current) setSavedFingerprint(initial.current);
@@ -895,7 +896,7 @@ export function BrainwaveEditor({
     invalidateAsync();
     const restored = recovery.draft.brainwave;
     setPage(restored.page); setContentMode(restored.contentMode); setBusinessContent(recovery.draft.businessContent); setSourceSnapshot(recovery.draft.sourceSnapshot);
-    commit({ texts: restored.texts, images: restored.images, links: restored.links, sizes: restored.sizes, hidden: restored.hidden, order: restored.order });
+    commit(editorOverridesOf(recovery.draft));
     setRecovery(null);
   };
   const downloadRecovery = () => {
@@ -911,7 +912,7 @@ export function BrainwaveEditor({
     const dirty = initial.current !== landingDraftFingerprint({ page, ...final });
     // 고친 것이 남았으면 닫으면서 저장한다 — 저장이 실패하면 닫지 않고 오류를 보여 준다
     if (dirty && !btn && !menu && !uploading && !ai.busy && !pendingPatchRef.current) {
-      void persistence.save({ ...data, businessContent, sourceSnapshot, brainwave: { page, contentMode, texts: final.texts, images: final.images, links: final.links, sizes: final.sizes, hidden: final.hidden, order: final.order }, content: [] }).then(saved => {
+      void persistence.save(editorPageData(data, { page, contentMode, businessContent, sourceSnapshot }, final)).then(saved => {
         if (!saved) return;
         if (recoveryKey) try { sessionStorage.removeItem(recoveryKey); } catch { /* saved on the server */ }
         invalidateAsync();

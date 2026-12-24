@@ -2,7 +2,7 @@ import type { ImageRequest } from "../artifacts/image";
 import { isPlaceholderPhoto, type LandingDraft } from "./domain";
 import { landingPageDataSchema } from "./page-data";
 import { businessPhotoSet, PHOTO_SLOTS } from "./photo-library";
-import { isStockPhoto, ownerPickedStock, settlePhotoMix } from "./photo-mix";
+import { isStockPhoto, ownerPhoto, settlePhotoMix } from "./photo-mix";
 import { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl } from "./ai-photo-notice";
 import { isMedicalBusinessText, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
 import { readCoach } from "../plan-builder/coach";
@@ -178,8 +178,8 @@ function slotOpen(draft: LandingDraft, id: string): boolean {
   const current = data?.brainwave?.images[id] ?? "";
   // 처음 만들 때 깔리는 업종 고정 사진(사진 모음)도 사장님 사진이 아니다 — 이것을 빼면 로고 말고는 만들 자리가 없다.
   if (!current || isPlaceholderPhoto(current)) return true;
-  // 다만 AI 사진과 섞이지 않게 숨겼던 자리에 사장님이 다시 고른 고정 사진(photo-mix.ts ownerPickedStock)은 사장님 사진이다.
-  if (ownerPickedStock(data, id)) return false;
+  // 다만 사장님이 편집기에서 고른 사진(기록 · 되살린 자리 · 저절로 깔리는 값과 다른 고정 사진 — photo-mix.ts ownerPhoto)은 사장님 사진이다.
+  if (ownerPhoto(data, id)) return false;
   return isStockPhoto(current) || current === data?.aiFill?.images[id] || current === data?.aiPhotos?.images[id];
 }
 const logoOpen = (draft: LandingDraft) => !draft.logoImageUrl || draft.logoImageUrl === draft.pageData?.aiPhotos?.logo;
@@ -195,7 +195,7 @@ export function openPhotoJobs(draft: LandingDraft, jobs: PhotoJob[]): PhotoJob[]
 /**
  * 만든 사진을 초안에 넣는다 — 성공한 것만. 바꿔도 되는 자리: 비었거나, 견본 사진이거나, 지난 AI 채우기(aiFill.images) ·
  * 지난 AI 사진(aiPhotos.images)이 넣은 값 그대로일 때. 그 밖의 사진은 사장님이 올린 것이라 그대로 둔다.
- * 로고는 logoImageUrl 이 비었거나 지난 AI 로고와 같을 때만. 하나도 넣지 못했으면 받은 초안을 그대로 돌려준다(기록도 남기지 않는다).
+ * 로고는 logoImageUrl 이 비었거나 지난 AI 로고와 같을 때만. 하나도 넣지 못했으면 받은 초안을 그대로(같은 객체) 돌려준다 — 기록도 숨김도 바꾸지 않는다.
  * 끝에서 lib/landing/photo-mix.ts 를 지난다 — AI 사진이 보이는 페이지에 남은 고정 사진 자리는 숨긴다(AI 사진이 없으면 아무것도 바꾸지 않는다).
  */
 export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], options: { now?: string; model?: string; allowHost?: (url: string) => boolean; /** 합성 미리보기 전용 — 작은 PNG data URL 도 받는다(위 AI_PHOTO_PREVIEW_DATA_URL_MAX). 운영 길은 넘기지 않는다 */ allowDataUrl?: boolean } = {}): LandingDraft {
@@ -226,8 +226,11 @@ export function applyAiPhotos(draft: LandingDraft, results: PhotoResult[], optio
     }
     if (allowed.has(result.id) && replaceable(result.id)) written[result.id] = result.url;
   }
-  /* 하나도 넣지 못했다 — 받은 초안 그대로. 다만 예전 규칙으로 만든 페이지(AI 사진 옆에 고정 사진이 보인다)는 이때도 고정 사진 자리를 숨긴다 */
-  if (!Object.keys(written).length && logo === undefined) return settlePhotoMix(draft);
+  /*
+   * 하나도 넣지 못했다 — 받은 초안 그대로(같은 객체). 만든 사진이 0장이면 아무것도 바꾸지 않는다:
+   * 여기서 숨김만 바꿔 돌려주면 서버는 저장하고 화면은 '만든 것 없음'으로 새 초안을 버려, 화면이 쥔 updatedAt 이 어긋나 다음 저장 · 공개가 충돌했다(독립 대조 2026-12-24).
+   */
+  if (!Object.keys(written).length && logo === undefined) return draft;
   /*
    * 초안의 대표 사진(heroImageUrl) — applyHomepageCopy 는 비어 있을 때만 넣는다. 여기서는 거기에 더해, 방금 바꾼 첫 화면 자리의
    * 옛 사진(견본 · 지난 AI 사진)과 같은 값이거나 견본 · 지난 AI 대표 사진일 때도 새 사진으로 맞춘다 — 사장님이 따로 정한 사진이면 그대로.
