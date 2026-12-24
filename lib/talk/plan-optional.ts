@@ -1,7 +1,7 @@
 import planCardRaw from "../../data/talk/plan-card.json";
 import { dropSentences as dropSentencesIn } from "./sentences";
 import { STATUS_WORDS } from "../agent/status-words";
-import { planLandingReadiness } from "../landing/from-plan";
+import { homepageOpensFor } from "../landing/from-plan";
 import { loadBusiness, type TalkBusiness } from "./business";
 import { businessSince, pendingSwitch } from "./business-switch";
 import { TALK_RULES } from "./prompt";
@@ -217,7 +217,7 @@ const MAKE_HOMEPAGE: TalkTool = {
     const now = await loadBusiness(context.store, context.ownerHash, context.planId);
     if (!now) return noBusiness;
     // 기존 홈페이지 길의 조건 그대로(app/api/plan/landing) — 대표 상품 · 고객이 짐작으로라도 있어야 초안이 선다
-    const readiness = planLandingReadiness({ planTitle: now.plan.title, business: {}, answers: now.plan.answers, contactEmail: "" });
+    const readiness = homepageOpensFor(now.plan);
     if (!readiness.ready) return { error: "not enough for a homepage yet", missing: readiness.missing, note: "Ask the founder for the missing thing in one short line, then call this again." };
     if (CARD_LEAD.homepage) context.turn?.say.push(CARD_LEAD.homepage);
     context.emit({ type: "card", card: resultCard("homepage", now.business.planId, "", callId) });
