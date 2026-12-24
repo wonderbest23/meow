@@ -16,6 +16,7 @@
     { "store": "local", "match": "exact", "key": "oneul:talk-epoch:v1", "class": "account", "wipe": "boundary", "why": "대화마다 서버 기록 번호 체계(서버가 다시 알려 준다)" },
     { "store": "session", "match": "prefix", "key": "coach-input:", "class": "account", "wipe": "boundary", "group": "conversation-draft", "why": "보내지 않은 대화 입력(사업 전 대화는 사업 번호로 나뉘지 않는다) — 비회원도 쓴다" },
     { "store": "session", "match": "prefix", "key": "oneulstart.away.", "class": "account", "wipe": "boundary", "why": "다른 화면 결과 알림 — 본 알림 · 안 본 수 · 어디부터 물을지(서버가 다시 알려 준다)" },
+    { "store": "local", "match": "exact", "key": "oneul.explore-taste.v1", "class": "account", "wipe": "boundary", "why": "찾아보기 맞춤 순서 — 본 분야의 점수 · 읽은 글 번호(다음 계정의 순서가 되지 않게 지운다). 비회원도 쓴다" },
 
     { "store": "local", "match": "exact", "key": "oneulstart:people:v1", "class": "held", "seen": "next", "why": "사람 목록 — 이 기기에만 있는 하나뿐인 사본(서버에 없다). 지우면 되살릴 수 없다" },
     { "store": "local", "match": "exact", "key": "oneulstart:channel:v1", "class": "held", "seen": "next", "why": "내 채널 글 — 이 기기에만 있는 하나뿐인 사본" },

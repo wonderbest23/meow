@@ -217,18 +217,18 @@
 .tokens, .theme {
   --ui-ink: #000000;
   --ui-on-ink: #ffffff;
-  --ui-sub: #7f7f7f;
-  --ui-faint: #b2b2b2;
+  --ui-sub: #666666; /* 새 모양 — 흰 바탕 대비 5.7(실측 #7F7F7F 는 4.0 이라 작은 글이 흐렸다) */
+  --ui-faint: #8c8c8c; /* 새 모양 — 그림(›) · 밑줄에만. 글에는 --ui-sub */
   --ui-page: #f7f7f7;
   --ui-card: #ffffff;
   --ui-chip: #f4f4f4;
   --ui-hair: #e5e5e5;
   --ui-soft: #fafafa;
   --ui-scrim: rgb(0 0 0 / .3);
-  --ui-group: #949494;
+  --ui-group: #666666;
   --ui-usage-title: #111111;
-  --ui-usage-pct: #999999;
-  --ui-usage-note: #b7b7b7;
+  --ui-usage-pct: #666666;
+  --ui-usage-note: #666666;
   --ui-meter: #eeeeee;
   --ui-card-line: #f2f2f2;
   --ui-blue: #4797ef;
@@ -244,13 +244,13 @@
   --ui-slider-track: #f2f2f2;
   --ui-slider-dot: #bdbdbd;
   --ui-slider-dot-on: var(--ui-accent);
-  --ui-slider-side: #999999;
-  --ui-level-line: #7d7d7d;
-  --ui-level-note: #acacac;
-  --ui-level-link: #7b7b7b;
+  --ui-slider-side: #666666;
+  --ui-level-line: #666666;
+  --ui-level-note: #666666;
+  --ui-level-link: #666666;
   --ui-switch-on: var(--ui-accent);
   --ui-switch-off: #dcdcdc;
-  --ui-value: #7d7d7d;
+  --ui-value: #666666;
   --ui-ring: #e1e1e1;
   --ui-icon: #4c4c4c;
   /* 확인 창(실측 3-8 되돌리기 창) — 본문 #666 · 단추 #F0F0F0 · 지우는 쪽 #FF0000 · 막 24% */

@@ -769,6 +769,8 @@ export const ko = {
   "explore.startup.dday": "D-{n}",
   "explore.startup.today": "오늘 마감",
   "explore.startup.noEnd": "마감일은 원문 확인",
+  "explore.startup.noEndShort": "마감 미정",
+  "explore.startup.dayToday": "오늘",
   "explore.startup.until": "{date}까지",
   "explore.startup.open": "원문 보기",
   "explore.startup.openLabel": "{title} 원문 보기(새 창)",

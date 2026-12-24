@@ -8,11 +8,11 @@
  * 대입: 묶음 고르기 단추 = 둘러보기 칩 실측(2-4: 32 알약 · 15 · 500 · 고르면 검정) · 시트 안 입력칸 = 12-10-a 입력칸 실측.
  */
 .screen { display: grid; gap: 12px; min-width: 0; }
-.search { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px; border-radius: 12px; background: transparent; color: #7a7a7a; border: 1px solid var(--ui-hair); box-sizing: border-box; }
+.search { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px; border-radius: var(--ui-r); background: transparent; color: var(--ui-sub); border: 1px solid var(--ui-hair); box-sizing: border-box; }
 .search:focus-within { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
 .search svg { flex: none; width: 20px; height: 20px; }
 .search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; color: #000000; font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
-.search input::placeholder { color: #8a8a8a; }
+.search input::placeholder { color: var(--ui-sub); }
 .list { display: grid; gap: 0; }
 .card { min-width: 0; background: transparent; border-radius: 0; padding: 0; border-top: 1px solid var(--ui-hair); }
 .groupHead { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: #000000; font-size: 17px; font-weight: 700; text-align: left; cursor: pointer; }
@@ -24,22 +24,21 @@
 .row:last-child { margin-bottom: 8px; }
 .face { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-tint); color: var(--tab-accent); font-size: 16px; font-weight: 700; }
 .name { min-width: 0; overflow: hidden; font-size: 16px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.empty { display: grid; align-items: center; padding: 18px; text-align: left; grid-template-columns: minmax(0, 1fr) 64px; column-gap: 12px; justify-items: start; border-top: 0; border-radius: 16px; background: var(--ui-tint); }
-.emptyArt { display: block; width: 64px; height: 64px; grid-column: 2; grid-row: 1 / span 3; }
+.empty { display: grid; justify-items: start; padding: 4px 0 20px; text-align: left; }
 /* 아래 두 줄은 뒤 규칙보다 앞서게 같은 이름을 겹쳐 쓴다(앞 주석의 앱 코드 · 대입 값) */
-.count, .emptyText.emptyText, .sheetNote.sheetNote { color: rgb(0 0 0 / .5); }
+.count, .emptyText.emptyText, .sheetNote.sheetNote { color: var(--ui-sub); }
 .picks.picks button { height: 32px; min-height: 32px; padding: 0 12px; border-radius: var(--ui-r); background: #f4f4f4; font-size: 15px; font-weight: 500; }
 .picks.picks button[aria-pressed="true"] { background: var(--ui-tint); color: var(--rest-accent); box-shadow: inset 0 0 0 1px var(--ui-accent); }
-.emptyTitle { margin: 0; color: #000000; font-size: 18px; font-weight: 700; line-height: 22px; grid-column: 1; grid-row: 1; }
-.emptyText { margin: 6px 0 0; color: #999999; font-size: 14px; line-height: 18px; word-break: keep-all;; grid-column: 1; grid-row: 2; }
+.emptyTitle { margin: 0; color: #000000; font-size: 18px; font-weight: 700; line-height: 22px; }
+.emptyText { margin: 6px 0 0; color: #999999; font-size: 14px; line-height: 18px; word-break: keep-all; }
 .emptyButton { display: inline-flex; align-items: center; justify-content: center; min-height: 43px; margin-top: 12px; padding: 0 20px; border-radius: var(--ui-r); background: var(--tab-fill); color: var(--ui-on-fill); font-size: 15px; font-weight: 600; text-decoration: none; grid-column: 1; grid-row: 3; }
 .form { display: grid; gap: 12px; }
 /* 입력칸 = 참고 앱 입력칸 실측(10 §12-10-a 금고 로그인 카드): #F4F4F4 · 높이 44 · r12 · 글 17 · 자리글 #929292. 안쪽 좌우 16 은 실측 대기
    사이트 전역 규칙(휴대폰 입력칸 글 16 !important · 화면 틀의 자리글 색)이 덮어서 같은 세기로 실측 값을 되돌린다(17 은 16 보다 커서 확대 막기 규칙의 뜻도 지킨다) */
-.field { box-sizing: border-box; width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #f4f4f4; color: #000000; font: inherit; font-size: 17px !important; }
+.field { box-sizing: border-box; width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: var(--ui-r); background: #f4f4f4; color: #000000; font: inherit; font-size: 17px !important; }
 .form .field::placeholder { color: #929292; }
 .picks { display: flex; gap: 8px; }
-.picks button { flex: 1; min-height: 44px; border: 0; border-radius: 22px; background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 600; cursor: pointer; }
+.picks button { flex: 1; min-height: 44px; border: 0; border-radius: var(--ui-r); background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 600; cursor: pointer; }
 .submit { min-height: 48px; border: 0; border-radius: var(--ui-r); background: var(--rest-fill); color: var(--ui-on-fill); font-size: 16px; font-weight: 700; cursor: pointer; }
 .submit:disabled { opacity: .5; cursor: default; }
 .submit:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
@@ -59,7 +58,7 @@
 /* 새 모양(2026-12-16) — 묶음은 카드가 아니라 선으로 나눈 구역 · 검색칸은 테두리 네모 · 직원 연결은 파란 띠 안내(왼쪽 글 + 오른쪽 그림) · 얼굴 원은 파란 기운.
    사장님: "기능은 살리되 다른 플랫폼처럼 보여야 해". 규칙 시험: scripts/rule-tabs-new-look.test.ts. 어두운 화면도 같은 파란 기운(위 어두운 줄보다 뒤에 둔다) */
 :global(html[data-app-theme="dark"]) :is(.card) { background: transparent; }
-:global(html[data-app-theme="dark"]) :is(.empty, .face) { background: var(--ui-tint); }
+:global(html[data-app-theme="dark"]) :is(.face) { background: var(--ui-tint); }
 :global(html[data-app-theme="dark"]) :is(.face) { color: var(--tab-accent); }
 :global(html[data-app-theme="dark"]) :is(.search) { background: transparent; }
 :global(html[data-app-theme="dark"]) :is(.emptyButton) { background: var(--tab-fill); color: var(--ui-on-fill); }
@@ -69,9 +68,8 @@
 /* 친구 요청 하위 화면(/plan/people/add) — 흰 바탕 위에 바로 놓는다(회색 바탕 위 흰 카드가 아니다 · 판 · 위 선 없음 — 사장님 2026-12-17 남은 화면 맞추기) */
 .screen[data-friend-add] .card { background: transparent; border-radius: 0; border-top: 0; padding: 0 8px; }
 /* 앱에서 본 흠(2026-12-16): 그림 없는 안내 띠(업무 가르치기 · 업무 지도)는 한 칸 — 글이 그림 칸으로 밀려 좁게 눌렸다 · 띠끼리 붙지 않게 사이 12 · 친구 구역도 다른 구역과 같은 왼끝 */
-.empty:not(:has(.emptyArt)) { grid-template-columns: minmax(0, 1fr); }
-.empty + .empty { margin-top: 12px; }
-.list > .empty { margin-top: 12px; }
+.empty + .empty { padding-top: 20px; border-top: 1px solid var(--ui-hair); }
+.list > .empty { padding-top: 20px; border-top: 1px solid var(--ui-hair); }
 .screen[data-people] .card[data-friends] > :not(dialog) { padding-inline: 0; }
 /*
  * 남은 화면 맞추기(사장님 2026-12-17 · 값 lib/look/rest-v2.json · 규칙 시험 scripts/rule-rest-v2.test.ts) — 사람 추가 시트 · 친구 요청 칸의 검정을 파랑으로:

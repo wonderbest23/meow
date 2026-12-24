@@ -10,25 +10,22 @@
  */
 .screen { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: calc(100dvh - var(--talk-top) - 54px - 28px - env(safe-area-inset-bottom)); }
 .segment { box-sizing: border-box; display: flex; gap: 0; height: 44px; padding: 0; border-radius: 0; background: transparent; border-bottom: 1px solid var(--ui-hair); }
-.segment button { flex: 1; height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; color: #7a7a7a; font-size: 15px; font-weight: 600; cursor: pointer; }
+.segment button { flex: 1; height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ui-sub); font-size: 16px; font-weight: 600; cursor: pointer; }
 .segment button[aria-selected="true"] { background: transparent; color: #000000; box-shadow: inset 0 -2px 0 var(--ui-accent); }
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 0 72px; text-align: center; }
 .emptyIcon { width: 54px; height: 54px; color: #b2b2b2; }
 .emptyTitle { margin: 12px 0 0; color: #000000; font-size: 17px; font-weight: 700; line-height: 20px; }
-.emptyText { margin: 8px 0 0; color: #b2b2b2; font-size: 14px; line-height: 18px; white-space: pre-line; word-break: keep-all; }
-.groups { display: grid; gap: 16px; padding-bottom: 72px; }
-.groups section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
-.day { margin: 8px 0 0; color: #acacac; font-size: 14px; font-weight: 500; grid-column: 1 / -1; }
-.item { display: flex; align-items: stretch; gap: 8px; min-height: 0; min-width: 0; color: #000000; text-decoration: none; flex-direction: column; }
-.itemTile { flex: none; display: grid; place-items: center; width: auto; height: auto; border-radius: 14px; background: var(--ui-tint); color: var(--tab-accent); aspect-ratio: 4 / 3; }
-.itemTile svg { width: 30px; height: 30px; }
-/* 파일 종류 그림(2026-12-16) — 종이 모양 선 그림. 파일은 틀(mask)이고 색은 화면의 파랑 하나. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
-.tileArt { display: block; width: 44px; height: 44px; background: var(--tab-accent, var(--ui-ink)); -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: contain; mask-size: contain; }
-.itemText { display: grid; min-width: 0; }
-.itemText b { overflow: hidden; font-size: 15px; font-weight: 600; line-height: 20px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: anywhere; }
-.itemText small { color: #999999; font-size: 13px; line-height: 17px; }
+.emptyText { margin: 8px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 18px; white-space: pre-line; word-break: keep-all; }
+.groups { display: grid; gap: 12px; padding-bottom: 72px; }
+.groups section { display: grid; min-width: 0; }
+.day { margin: 12px 0 2px; color: var(--ui-sub); font-size: 14px; font-weight: 500; }
+.item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 64px; padding: 12px 0; border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); text-decoration: none; box-sizing: border-box; }
+.itemGo { flex: none; width: 18px; height: 18px; color: var(--ui-faint); }
+.itemText { display: grid; gap: 2px; min-width: 0; }
+.itemText b { overflow: hidden; font-size: 16px; font-weight: 600; line-height: 22px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: anywhere; }
+.itemText small { color: var(--ui-sub); font-size: 13px; line-height: 17px; }
 .media { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding-bottom: 72px; }
-.photo { display: block; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: #f4f4f4; }
+.photo { display: block; aspect-ratio: 1; overflow: hidden; border-radius: 4px; background: #f4f4f4; }
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* 제목 줄 — 제목(줄 28) + 오른쪽 '+ 만들기'. 단추도 높이 28 이라 제목 자리는 들어가는 동안 모양(FilesHead 만)과 같다. 누르는 자리 44 는 ::before 로 */
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
@@ -39,30 +36,27 @@
 /* 빈 '파일' 칸의 만들기 단추 하나 — 검정 알약(같은 화면 팔레트) */
 .emptyCreate { display: inline-flex; align-items: center; gap: 4px; height: 40px; margin-top: 20px; padding: 0 18px 0 14px; border: 0; border-radius: var(--ui-r); background: var(--tab-fill); color: var(--ui-on-fill); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .emptyCreate svg { width: 18px; height: 18px; }
-.kinds { display: grid; gap: 8px; }
-.kind { display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 0 8px 0 14px; border-radius: 20px; background: #fafafa; color: #000000; text-decoration: none; }
-.kindTile { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #ffffff; color: #000000; }
+.kinds { display: grid; }
+.kind { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 0; border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); text-decoration: none; box-sizing: border-box; }
+.kindTile { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--ui-ink); }
 .kindTile svg { width: 22px; height: 22px; }
 .kindBody { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .kindTitle { font-size: 16px; font-weight: 700; line-height: 19px; }
-.kindText { color: #7a7a7a; font-size: 14px; line-height: 19px; word-break: keep-all; }
-.kindArrow { flex: none; width: 20px; height: 20px; color: #b2b2b2; }
+.kindText { color: var(--ui-sub); font-size: 14px; line-height: 19px; word-break: keep-all; }
+.kindArrow { flex: none; width: 18px; height: 18px; color: var(--ui-faint); }
 /* 결과물 줄 · 캡처 그림은 길게 누르면 동작 메뉴(FileMenu) — 휴대폰 기본 링크 메뉴 · 글 고르기가 끼어들지 않게(대화 말풍선 .lines [data-talk-press] 와 같게) */
 .screen [data-talk-press] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
-:global(html[data-app-theme="dark"]) :is(.segment, .itemTile, .photo, .kind) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) :is(.photo) { background: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) .segment button { color: var(--ui-sub); }
-:global(html[data-app-theme="dark"]) .segment button[aria-selected="true"] { background: var(--ui-card); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .segment button[aria-selected="true"] { background: transparent; color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.emptyTitle, .item, .kind) { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) :is(.itemTile) { color: var(--ui-icon); }
 :global(html[data-app-theme="dark"]) :is(.kindText) { color: var(--ui-sub); }
-:global(html[data-app-theme="dark"]) :is(.kindTile) { border-color: var(--ui-ring); background: var(--ui-card); color: var(--ui-ink); }
 /* 새 모양(2026-12-16) — 파일 · 미디어는 밑줄 탭(고른 칸 아래 파란 줄) · 파일은 2열 타일(큰 그림 칸 + 아래 이름) · '+ 만들기'는 파랑.
    사장님: "기능은 살리되 다른 플랫폼처럼 보여야 해". 규칙 시험: scripts/rule-tabs-new-look.test.ts */
 :global(html[data-app-theme="dark"]) :is(.segment) { background: transparent; }
 :global(html[data-app-theme="dark"]) .segment button[aria-selected="true"] { background: transparent; }
-:global(html[data-app-theme="dark"]) :is(.itemTile) { background: var(--ui-tint); color: var(--tab-accent); }
 /* 새 모양의 글자 · 단추 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로 */
 .screen { --tab-accent: var(--ui-accent); --tab-fill: var(--ui-fill); }
 :global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-accent); }

@@ -20,7 +20,7 @@
 .row { display: block; height: 68px; margin: 0 14px; padding: 10px 12px 0; border-radius: 16px; color: #000000; text-decoration: none; }
 .row:active { background: #ededed; }
 .title { display: block; overflow: hidden; font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
-.hit { background: transparent; color: #4797ef; }
+.hit { background: transparent; color: var(--ui-accent); font-weight: 700; }
 .meta { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 6px; color: #acacac; font-size: 14px; line-height: 18px; }
 .meta svg { flex: none; width: 18px; height: 18px; }
 .place { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

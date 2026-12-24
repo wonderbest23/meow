@@ -517,7 +517,7 @@ export function showcaseSettle(input: { goal: number; pledges: readonly number[]
 export type ShowcaseFundSort = "closing" | "raised";
 export const SHOWCASE_FUND_SORTS: ReadonlyArray<{ id: ShowcaseFundSort; label: string }> = [{ id: "closing", label: "마감 임박순" }, { id: "raised", label: "많이 모인 순" }];
 export const SHOWCASE_FUND_NOTE = "모두 예시 모집이에요 · 실제 결제는 되지 않아요";
-export const SHOWCASE_SECTION_TEXT = { purpose: "사업 구경 쓰임", categories: "업종", filters: "단계 · 시작 비용 · 정렬", fundSorts: "정렬", empty: "맞는 사업이 없어요", noFund: "지금 모집 중인 사업이 없어요", reset: "조건 지우기", more: "더 보기", saved: "저장함", all: "전체", latest: "최신순", start: "시작" } as const;
+export const SHOWCASE_SECTION_TEXT = { purpose: "사업 구경 쓰임", categories: "업종", stage: "단계", cost: "시작 비용", sort: "정렬", filters: "업종 · 단계 · 시작 비용 · 정렬", fundSorts: "정렬", empty: "맞는 사업이 없어요", noFund: "지금 모집 중인 사업이 없어요", reset: "조건 지우기", more: "더 보기", saved: "저장함", all: "전체", latest: "최신순", start: "시작" } as const;
 /** 모은 비율(%) — 내림 */
 export const showcaseRaisedPct = (campaign: Pick<ShowcaseCampaign, "raised" | "goal">) => Math.floor((campaign.raised / campaign.goal) * 100);
 /** 모집 카드 둘째 줄 — 목표 금액 · 참여한 사람 수 */
@@ -535,6 +535,8 @@ export function showcaseFundList(options: { sort?: ShowcaseFundSort } = {}, now:
     : showcaseRaisedPct(b.campaign!) - showcaseRaisedPct(a.campaign!) || showcaseDaysLeft(a.campaign!, now) - showcaseDaysLeft(b.campaign!, now) || a.id.localeCompare(b.id)));
 }
 
+/** 대표 사진 — 나노바나나 3 으로 그린 것(public/showcase · 사업마다 한 장. 규칙 시험: scripts/rule-editorial-look.test.ts) */
+export const showcasePhoto = (id: string) => `/showcase/${encodeURIComponent(id)}.webp`;
 /** 상세 주소 — 둘러보기 아래 */
 export const showcaseDetailHref = (id: string) => `/plan/explore/showcase/${encodeURIComponent(id)}`;
 

@@ -21,7 +21,7 @@
 .layer h2 { margin: 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
 .text { margin: 0; color: var(--ui-ink); font-size: 15px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
 .small { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
-.faint { margin: 0; color: var(--ui-faint); font-size: 14px; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.faint { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
 
 /* 값 줄 — 왼쪽 이름 17 · 오른쪽 값 15 회색 */
 .rows { display: grid; min-width: 0; margin: 0; }

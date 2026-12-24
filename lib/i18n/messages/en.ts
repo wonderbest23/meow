@@ -757,6 +757,8 @@ export const en: Catalog = {
   "explore.startup.dday": "D-{n}",
   "explore.startup.today": "Closes today",
   "explore.startup.noEnd": "Check the deadline in the original notice",
+  "explore.startup.noEndShort": "No date",
+  "explore.startup.dayToday": "Today",
   "explore.startup.until": "Until {date}",
   "explore.startup.open": "View original",
   "explore.startup.openLabel": "View original of {title} (new window)",

@@ -176,7 +176,7 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .pill:has(input:disabled) { cursor: default; }
 a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .pillLabel { min-width: 0; color: var(--ui-ink); font-size: 17px; line-height: 22px; overflow-wrap: anywhere; }
-.pillNote { margin: 4px 16px 0; color: var(--ui-faint); font-size: 13px; line-height: 17px; text-align: center; word-break: keep-all; }
+.pillNote { margin: 4px 16px 0; color: var(--ui-sub); font-size: 13px; line-height: 17px; text-align: center; word-break: keep-all; }
 /* 알림 꺼짐 안내 줄(AlertsOffNotice) — 같은 알약을 단추로. 오른쪽 값 = 23 문서 C-11 줄 값(16 · textSecondary) 대입. 다음 묶음과 32 */
 .pillButton { width: 100%; border: 0; font: inherit; text-align: left; }
 .pillButton:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }

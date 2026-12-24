@@ -757,6 +757,8 @@ export const zh: Catalog = {
   "explore.startup.dday": "D-{n}",
   "explore.startup.today": "今天截止",
   "explore.startup.noEnd": "截止日期请查看原文",
+  "explore.startup.noEndShort": "未定",
+  "explore.startup.dayToday": "今天",
   "explore.startup.until": "截至 {date}",
   "explore.startup.open": "查看原文",
   "explore.startup.openLabel": "查看 {title} 的原文(新窗口)",

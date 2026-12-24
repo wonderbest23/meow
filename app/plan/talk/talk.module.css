@@ -113,7 +113,7 @@
 .latest::before { content: ""; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 36px; height: 36px; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); transform: translate(-50%, -50%); }
 .latest svg { position: relative; width: 20px; height: 20px; }
 /* 대화 찾기에서 누른 말 — 잠깐(TALK_SEARCH.highlightMs) 말풍선 둘레를 강조(use-talk-extras.ts useTalkJump). 색은 찾기 결과의 맞은 글자 색 대입(talk-search/jump.highlightColor) */
-.mine[data-talk-jumped] .me, .turn[data-talk-jumped] .ai { outline: 2px solid #4797ef; outline-offset: 2px; transition: outline-color .3s ease-out, scale var(--press-out) var(--press-ease); }
+.mine[data-talk-jumped] .me, .turn[data-talk-jumped] .ai { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; transition: outline-color .3s ease-out, scale var(--press-out) var(--press-ease); }
 
 /* 보내기 실패 · 거절 띠 — 입력창 바로 위, 가로 꽉.
    한 줄이면 아이콘 + 글 덩어리가 가운데(실측 3-9 그대로 · 높이 37). 글이 길어 줄이 넘치면 왼쪽에서 시작하고 아이콘은 첫 줄 높이에 둔다 —
@@ -127,7 +127,7 @@
 /* 띠 안 링크(하루 한도 — 사용량 보기 · 동의 안 함 — 동의하기) — 글 끝에 이어 붙는다(따로 칸을 차지해 글 줄 수를 늘리지 않게). 대입: 실측 2-7-1 사용량 카드 아래 줄 파란 글 #4797EF(띠 글 크기 14 에 맞춤).
    누르는 자리는 위아래 13 · 좌우 8 넓힌다(글 한 줄 18 → 44). inline-block — 줄 안 글(inline)에는 누름 축소(scale)가 걸리지 않는다.
    글과의 사이는 띄어쓰기(Talk.tsx) — 상자 여백(margin)으로 주면 링크가 줄 맨 앞으로 넘어갔을 때 그만큼 밀려 줄 시작점이 어긋난다(띄어쓰기는 줄 맨 앞에서 사라진다) */
-.band a { position: relative; display: inline-block; color: #4797ef; font-weight: 600; text-decoration: none; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.band a { position: relative; display: inline-block; color: var(--ui-accent); font-weight: 600; text-decoration: none; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
 .band a::after { content: ""; position: absolute; inset: -13px -8px; }
 
 /* 입력창 — 언제나 열려 있다 */
@@ -165,7 +165,7 @@
 /* 파형이 보이는 동안 상태 한 줄은 화면 읽기에만 */
 .dictateLine[data-wave] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wave { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; height: 20px; overflow: hidden; }
-.wave i { flex: none; width: 2px; height: 100%; border-radius: 1px; background: #000000; opacity: .35; transform: scaleY(.12); transition: transform 200ms, opacity 200ms; }
+.wave i { flex: none; width: 2px; height: 100%; border-radius: 1px; background: var(--app-text); opacity: .35; transform: scaleY(.12); transition: transform 200ms, opacity 200ms; }
 .wave[data-hearing] i { opacity: 1; animation: talk-wave 900ms ease-in-out infinite alternate; }
 .wave[data-hearing] i:nth-child(3n) { animation-duration: 620ms; animation-delay: -180ms; }
 .wave[data-hearing] i:nth-child(4n + 1) { animation-duration: 760ms; animation-delay: -420ms; }

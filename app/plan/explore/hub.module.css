@@ -1,0 +1,100 @@
+/*
+ * 창업 정보(StartupHub.tsx) — 신문처럼: 흰 종이 · 검정 글 · 가는 줄 · 큰 글자가 표지. 상자 · 알약 · 배지 · 그림 네모 · 형광펜 없음(lib/look/editorial.json).
+ * 초록(--ui-accent)은 고른 탭의 밑줄 · 마지막 막대에만. 숫자는 폭이 같은 글자(tabular-nums). 규칙 시험: scripts/rule-editorial-look.test.ts
+ */
+.hub { display: grid; min-width: 0; padding-bottom: 24px; }
+.hub > * { min-width: 0; }
+.tabs { display: flex; gap: 20px; min-width: 0; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ui-hair); }
+.tabs::-webkit-scrollbar, .filters::-webkit-scrollbar { display: none; }
+.tabs button { flex: none; height: 44px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 15px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tabs button[aria-selected=true] { color: var(--ui-ink); font-weight: 700; box-shadow: inset 0 -2px 0 var(--ui-ink); }
+.filters { display: flex; gap: 18px; min-width: 0; margin: 4px -16px 0; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.filters button { flex: none; height: 44px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 14px; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.filters button[aria-pressed=true] { color: var(--ui-ink); font-weight: 700; text-decoration: underline; text-decoration-color: var(--ui-accent); text-decoration-thickness: 2px; text-underline-offset: 7px; }
+
+.block { display: grid; min-width: 0; padding: 28px 0 0; }
+.block > * { min-width: 0; }
+.block h2 { margin: 0 0 6px; color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 1.35; }
+.sub { margin: -2px 0 6px; color: var(--ui-sub); font-size: 14px; line-height: 1.45; }
+.line { margin: 4px 0 0; color: var(--ui-body, var(--ui-sub)); font-size: 15px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.caution { margin: 8px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.source { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; margin: 6px 0 0; color: var(--ui-sub); font-size: 13px; line-height: 1.45; }
+.source span { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.source a { position: relative; flex: none; color: var(--ui-ink); text-decoration: underline; text-decoration-color: var(--ui-faint); text-underline-offset: 3px; }
+.source a::before { content: ""; position: absolute; inset: -13px -10px; }
+.action { justify-self: start; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; margin: 12px 0 0; padding: 0 16px; border: 1px solid var(--ui-ink); border-radius: var(--ui-r); background: transparent; color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 600; line-height: 1.2; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+
+/* 맨 앞 사례 — 숫자가 표지 */
+.lead { display: grid; min-width: 0; padding: 12px 0 24px; border-bottom: 1px solid var(--ui-hair); }
+.kicker { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.4; }
+.figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 6px 0 14px; }
+.figure b { color: var(--ui-ink); font-size: 44px; font-weight: 800; line-height: 1.1; letter-spacing: -.03em; }
+.figure span { color: var(--ui-sub); font-size: 15px; }
+.lead h2 { margin: 0; color: var(--ui-ink); font-size: 21px; font-weight: 700; line-height: 1.35; }
+.facts { display: grid; gap: 4px; margin: 10px 0 0; padding: 0 0 0 16px; color: var(--ui-ink); font-size: 15px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.facts li::marker { color: var(--ui-faint); }
+
+.rows, .lessons, .papers, .stats, .names, .steps, .bars { min-width: 0; margin: 0; padding: 0; list-style: none; }
+.rows li, .lessons li { border-bottom: 1px solid var(--ui-hair); }
+.rows summary, .lessons summary { display: grid; align-items: center; min-width: 0; cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
+.rows summary::-webkit-details-marker, .lessons summary::-webkit-details-marker { display: none; }
+.rows summary { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding: 14px 0; }
+.rowMain, .rowSide { display: grid; gap: 2px; min-width: 0; }
+.rowMain strong { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 1.35; }
+.rowMain span { color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.rowSide { justify-items: end; text-align: right; }
+.rowSide b { color: var(--ui-ink); font-size: 15px; font-weight: 700; line-height: 1.35; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rowSide span { color: var(--ui-sub); font-size: 13px; line-height: 1.45; white-space: nowrap; }
+.inside { display: grid; min-width: 0; padding: 0 0 18px; }
+.inside > :first-child { margin-top: 0; }
+
+.lessons summary { grid-template-columns: 28px minmax(0, 1fr) auto; min-height: 52px; padding: 6px 0; }
+.no { color: var(--ui-sub); font-size: 15px; font-variant-numeric: tabular-nums; }
+.lessons strong { color: var(--ui-ink); font-size: 16px; font-weight: 600; line-height: 1.4; word-break: keep-all; }
+.min { color: var(--ui-sub); font-size: 13px; }
+.lessons li[data-read] strong { color: var(--ui-sub); font-weight: 500; }
+.lessons .inside { padding-left: 28px; }
+.answer { margin: 0; color: var(--ui-ink); font-size: 15px; line-height: 1.65; word-break: keep-all; overflow-wrap: anywhere; }
+
+.papers li { padding: 14px 0; border-bottom: 1px solid var(--ui-hair); }
+.papers h3 { margin: 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+
+.stats li { display: grid; grid-template-columns: minmax(0, 1fr); padding: 14px 0; border-bottom: 1px solid var(--ui-hair); }
+.stats b { color: var(--ui-ink); font-size: 24px; font-weight: 800; line-height: 1.25; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stats span { color: var(--ui-ink); font-size: 15px; line-height: 1.5; }
+.stats small { color: var(--ui-sub); font-size: 14px; line-height: 1.45; }
+.stats .source span { color: inherit; font-size: inherit; line-height: inherit; }
+
+/* 돈이 간 곳 */
+.big { display: grid; gap: 4px; padding: 20px 0 0; }
+.big p, .big span { margin: 0; color: var(--ui-sub); font-size: 15px; line-height: 1.45; }
+.big b { color: var(--ui-ink); font-size: clamp(32px, 10.4vw, 40px); font-weight: 800; line-height: 1.15; letter-spacing: -.04em; white-space: nowrap; }
+.bars { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; gap: 8px; padding: 8px 0 0; }
+.bars li { display: grid; justify-items: center; align-content: end; gap: 6px; color: var(--ui-sub); font-size: 13px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.bars i { display: block; width: 12px; background: var(--ui-ink); }
+.bars li:last-child i { background: var(--ui-accent); }
+.barValue { color: var(--ui-ink); font-weight: 700; }
+.bars small { position: absolute; margin-top: 18px; font-size: 11px; white-space: nowrap; }
+.bars li:last-child { position: relative; }
+.bars li:last-child small { bottom: -16px; }
+.unit { margin: 0; color: var(--ui-sub); font-size: 13px; line-height: 16px; }
+.table { width: 100%; border-collapse: collapse; }
+.table tr { border-bottom: 1px solid var(--ui-hair); }
+.table th, .table td { padding: 12px 0; font-size: 15px; line-height: 1.4; vertical-align: baseline; }
+.table th { color: var(--ui-ink); font-weight: 500; text-align: left; }
+.table td { color: var(--ui-ink); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table small { display: block; color: var(--ui-sub); font-size: 13px; font-weight: 400; }
+.steps li { display: grid; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--ui-hair); }
+.steps strong, .names strong, .place strong { color: var(--ui-ink); font-size: 16px; font-weight: 600; line-height: 1.4; }
+.steps span, .names span, .place span { color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.names li { display: grid; gap: 2px; min-width: 0; padding: 11px 0; border-bottom: 1px solid var(--ui-hair); }
+.select { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--ui-ink); color: var(--ui-sub); font-size: 15px; }
+.select select { min-width: 0; height: 44px; border: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; text-align: right; text-align-last: right; cursor: pointer; }
+.place { display: grid; gap: 2px; min-width: 0; padding: 13px 0; border-bottom: 1px solid var(--ui-hair); text-decoration: none; }
+.place strong { text-decoration: underline; text-decoration-color: var(--ui-faint); text-underline-offset: 3px; }
+.note { margin: 24px 0 0; color: var(--ui-sub); font-size: 13px; line-height: 1.55; word-break: keep-all; }
+
+.tabs button:focus-visible, .filters button:focus-visible, .action:focus-visible, .hub summary:focus-visible, .hub a:focus-visible, .select select:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 4px; }
+
+/* 작업 화면 테마가 div 에 얇은 스크롤 막대를 켠다 — 옆으로 미는 줄은 막대를 그리지 않는다(이름을 붙여 그 규칙을 이긴다) */
+.hub .tabs, .hub .filters { scrollbar-width: none; }

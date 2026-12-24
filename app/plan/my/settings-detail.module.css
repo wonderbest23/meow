@@ -32,7 +32,7 @@
 .headText { display: grid; min-width: 0; }
 .headText b { font-size: 18px; font-weight: 500; line-height: 24px; }
 .headText span { color: rgba(0, 0, 0, 0.5); font-size: 14px; line-height: 19px; word-break: keep-all; overflow-wrap: anywhere; }
-.note { margin: 8px 16px 0; color: var(--ui-faint); font-size: 13px; line-height: 1.45; word-break: keep-all; }
+.note { margin: 8px 16px 0; color: var(--ui-sub); font-size: 13px; line-height: 1.45; word-break: keep-all; }
 .status { min-height: 18px; margin: 10px 16px 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; }
 .status[data-failed] { color: #f96e6e; }
 .danger { display: block; width: 100%; min-height: 52px; margin: 0; padding: 0 16px; border: 0; background: transparent; color: #f96e6e; font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }

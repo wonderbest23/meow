@@ -757,6 +757,8 @@ export const vi: Catalog = {
   "explore.startup.dday": "D-{n}",
   "explore.startup.today": "Hết hạn hôm nay",
   "explore.startup.noEnd": "Xem hạn nộp trong thông báo gốc",
+  "explore.startup.noEndShort": "Chưa rõ",
+  "explore.startup.dayToday": "Hôm nay",
   "explore.startup.until": "Đến {date}",
   "explore.startup.open": "Xem bản gốc",
   "explore.startup.openLabel": "Xem bản gốc của {title} (cửa sổ mới)",

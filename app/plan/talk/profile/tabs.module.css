@@ -54,7 +54,7 @@
 .name { overflow: hidden; color: #000000; font-size: 17px; font-weight: 700; line-height: 23px; text-overflow: ellipsis; white-space: nowrap; }
 .line { margin-top: 3px; overflow: hidden; color: #7d7d7d; font-size: 15px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .switch { position: absolute; top: 16px; right: 16px; box-sizing: border-box; width: 52px; height: 32px; padding: 4px; border: 0; border-radius: 16px; background: #dcdcdc; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.switch[aria-checked="true"] { background: #5693f0; }
+.switch[aria-checked="true"] { background: var(--ui-switch-on); }
 .switch > span { --keep-light: "스위치 손잡이는 어두운 테마에서도 흰 원"; display: block; width: 24px; height: 24px; border-radius: 50%; background: #ffffff; transition: transform .15s ease; }
 .switch[aria-checked="true"] > span { transform: translateX(20px); }
 .switch:disabled { cursor: default; }

@@ -77,7 +77,7 @@
 .emojiTabs { display: flex; justify-content: space-between; overflow-x: auto; scrollbar-width: none; }
 .emojiTabs button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #7a7a7a; font-size: 20px; line-height: 1; cursor: pointer; }
 .emojiTabs button svg { width: 20px; height: 20px; }
-.emojiTabs button[aria-selected="true"] { border-bottom-color: #4797ef; }
+.emojiTabs button[aria-selected="true"] { border-bottom-color: var(--ui-accent); }
 .emojiScroll { min-height: 0; overflow-y: auto; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .emojiHead { margin: 8px 0 4px; color: #7a7a7a; font-size: 14px; font-weight: 400; line-height: 18px; }
 .emojiGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }

@@ -757,6 +757,8 @@ export const ja: Catalog = {
   "explore.startup.dday": "D-{n}",
   "explore.startup.today": "本日締め切り",
   "explore.startup.noEnd": "締め切りは原文で確認",
+  "explore.startup.noEndShort": "期限未定",
+  "explore.startup.dayToday": "本日",
   "explore.startup.until": "{date}まで",
   "explore.startup.open": "原文を見る",
   "explore.startup.openLabel": "{title} の原文を見る(新しいウィンドウ)",

@@ -56,22 +56,21 @@ export const EXPLORE_CHIPS: ReadonlyArray<{ id: "featured" | "all" | ExploreCate
 
 /** 화면 맨 위 보기 전환 — 맡길 일(일감 목록) · 사업 구경('이런 사업은 어때요'). 사업 구경은 주소 #showcase 로도 바로 열린다 */
 export const EXPLORE_VIEWS = [{ id: "tasks", label: "맡길 일" }, { id: "showcase", label: "사업 구경" }] as const;
-/** 세 번째 보기 '창업 정보'(정부 창업 지원사업 공고 — lib/startup-info) — 서버가 켜짐(STARTUP_INFO_ENABLED + 열쇠)이라고 할 때만 탭 줄에 들어간다. 주소 #startup */
+/** 세 번째 보기 '창업 정보' — 성공 사례 · 투자 · 배우기(확인된 자료 표 lib/startup-hub)는 늘 있다. 그 안의 지원사업 칸(정부 공고 — lib/startup-info)만 서버가 켜짐(STARTUP_INFO_ENABLED + 열쇠)이라고 할 때 있다. 주소 #startup · #startup/cases … */
 export const EXPLORE_STARTUP_VIEW = { id: "startup", label: "창업 정보" } as const;
 export type ExploreView = (typeof EXPLORE_VIEWS)[number]["id"] | typeof EXPLORE_STARTUP_VIEW.id;
-const EXPLORE_VIEWS_WITH_STARTUP = [...EXPLORE_VIEWS, EXPLORE_STARTUP_VIEW] as const;
-/** 탭 줄에 올릴 보기 — 창업 정보가 꺼져 있으면 예전 표(둘) 그대로 */
-export const exploreViews = (startupInfo: boolean): ReadonlyArray<{ id: ExploreView; label: string }> => (startupInfo ? EXPLORE_VIEWS_WITH_STARTUP : EXPLORE_VIEWS);
+/** 탭 줄에 올릴 보기 셋 */
+export const EXPLORE_ALL_VIEWS: ReadonlyArray<{ id: ExploreView; label: string }> = [...EXPLORE_VIEWS, EXPLORE_STARTUP_VIEW];
 export const EXPLORE_VIEW_HASH = "#showcase";
 export const EXPLORE_STARTUP_HASH = "#startup";
 /** 사업 구경 안의 '내 참여 · 저장' 칸으로 바로 — 예시 참여 결과 시트의 [내 참여 보기]가 이 주소 */
 export const EXPLORE_MINE_HASH = "#showcase/mine";
-/** 주소 끝(#…) → 보기. #showcase 로 시작하면 사업 구경(#showcase/mine 포함) · 창업 정보가 켜져 있을 때만 #startup 이 창업 정보(꺼져 있으면 예전처럼 맡길 일) */
-export const exploreViewOf = (hash: string, startupInfo = false): ExploreView => (/^#showcase(?:$|[/#])/.test(hash) ? "showcase" : startupInfo && /^#startup(?:$|[/#])/.test(hash) ? "startup" : "tasks");
+/** 주소 끝(#…) → 보기. #showcase 로 시작하면 사업 구경(#showcase/mine 포함) · #startup 은 창업 정보(#startup/learn 처럼 안쪽 칸 포함) */
+export const exploreViewOf = (hash: string): ExploreView => (/^#showcase(?:$|[/#])/.test(hash) ? "showcase" : /^#startup(?:$|[/#])/.test(hash) ? "startup" : "tasks");
 /** 앱 안 이동이 #showcase 를 겹쳐 붙인 주소(#showcase#showcase — 2026-12-08 눌러 보기에서 잼)를 한 번만 남긴다. 그 밖의 주소는 그대로 */
-export function exploreCleanHash(hash: string, startupInfo = false): string {
-  const view = exploreViewOf(hash, startupInfo);
-  if (view === "startup") return EXPLORE_STARTUP_HASH;
+export function exploreCleanHash(hash: string): string {
+  const view = exploreViewOf(hash);
+  if (view === "startup") return hash.match(/^#startup(?:\/(?:support|cases|invest|learn)(?=$|[/#]))?/)?.[0] ?? EXPLORE_STARTUP_HASH;
   if (view !== "showcase") return hash;
   return hash.startsWith(EXPLORE_MINE_HASH) ? EXPLORE_MINE_HASH : EXPLORE_VIEW_HASH;
 }
