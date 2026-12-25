@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import {
   SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_SORTS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_FUND_NOTE, SHOWCASE_FUND_SORTS, SHOWCASE_MINE_TEXT, SHOWCASE_PURPOSES,
@@ -10,10 +10,13 @@ import {
   type ShowcaseBusiness, type ShowcaseCategoryId, type ShowcaseCostBand, type ShowcaseFundSort, type ShowcasePurpose, type ShowcaseSort, type ShowcaseStage,
 } from "../../../lib/explore/showcase-data";
 import { browserShowcaseStorage, createMockShowcaseRepository, type ShowcasePledge } from "../../../lib/explore/showcase-store";
-import { EXPLORE_MINE_HASH, EXPLORE_VIEW_HASH } from "../../../lib/explore/tasks";
+import { OPEN_TEXT, sampleFrom } from "../../../lib/open/open-config";
+import { EXPLORE_MINE_HASH, EXPLORE_PEOPLE_HASH, EXPLORE_VIEW_HASH } from "../../../lib/explore/tasks";
 import { fieldTag, orderByTaste, stageTag } from "../../../lib/explore/taste";
 import { HUB_TEXT } from "../../../lib/startup-hub/text";
 import { SHOWCASE_LIST_STATE_KEY, SHOWCASE_PAGE as PAGE, parseShowcaseListState, showcaseDay, type ShowcaseListState } from "../../../lib/explore/showcase-view";
+import OpenList from "./OpenList";
+import { keepFrom } from "./use-open";
 import type { TasteBox } from "./use-taste";
 import styles from "./showcase.module.css";
 
@@ -21,6 +24,7 @@ import styles from "./showcase.module.css";
  * 찾아보기의 '사업 구경' 보기 — 오늘창업이 만든 예시 사업(목업). 누르면 상세(/plan/explore/showcase/<id>). 모양은 나노바나나 3 시안(lib/look/editorial.json).
  *   맨 위     쓰임 세 가지(글자 탭): 아이디어 얻기(모든 사업) · 펀딩(열린 예시 모집만 — 보상형 하나) ·
  *             내 참여 · 저장(이 기기에서 예시로 참여한 사업 — 금액 · 보상 · 상태 · 합계, 저장한 사업. 주소 #showcase/mine)
+ *             사람들(사람들이 올린 사업 — OpenList.tsx · 스위치 OPEN_BUSINESSES_ENABLED 가 켜졌을 때만. 주소 #showcase/people)
  *   첫 사업   큰 사진 + 이름 + 한 줄 + 시작 비용 · 매출 + [가져와서 고치기](그 사업 번호로 대화를 연다)
  *   나머지    작은 사진 72 + 이름 / 한 줄 / 시작 비용 · 매출 (펀딩은 모은 돈 막대 + % · 남은 날) / 흐린 줄
  *   고르기    업종 · 단계 · 시작 비용 · 정렬 한 줄(네이티브 select) · 펀딩은 마감 임박순 · 많이 모인 순
@@ -41,9 +45,10 @@ function writeListState(state: ShowcaseListState) {
   try { window.sessionStorage.setItem(SHOWCASE_LIST_STATE_KEY, JSON.stringify(state)); } catch { /* 저장 칸이 막힌 브라우저 — 돌아오면 처음 모양 */ }
 }
 
-export default function ShowcaseSection({ taste }: { taste: TasteBox }) {
+export default function ShowcaseSection({ taste, people = false }: { taste: TasteBox; /** 사람들 칸이 있는가(서버가 넘긴다) */ people?: boolean }) {
   const repo = useMemo(() => createMockShowcaseRepository(browserShowcaseStorage()), []);
   const [purpose, setPurpose] = useState<ShowcasePurpose>("idea");
+  const [onPeople, setOnPeople] = useState(false);
   const [chip, setChip] = useState<Chip>("all");
   const [stage, setStage] = useState<ShowcaseStage | "all">("all");
   const [cost, setCost] = useState<ShowcaseCostBand | "all">("all");
@@ -67,17 +72,18 @@ export default function ShowcaseSection({ taste }: { taste: TasteBox }) {
       pendingScroll.current = state.scroll;
     }
     if (window.location.hash.startsWith(EXPLORE_MINE_HASH)) { setPurpose("mine"); pendingScroll.current = null; }
+    if (people && window.location.hash.startsWith(EXPLORE_PEOPLE_HASH)) { setOnPeople(true); pendingScroll.current = null; }
     setRestored(true);
-  }, []);
+  }, [people]);
   const snapshot = useCallback((scroll: number | null): ShowcaseListState => ({ purpose, chip, stage, cost, sort, fundSort, shown, scroll }), [purpose, chip, stage, cost, sort, fundSort, shown]);
   useEffect(() => { if (restored) writeListState(snapshot(null)); }, [restored, snapshot]);
   // '내 참여 · 저장'에서 다른 칸으로 옮기면 주소도 #showcase 로(새로 고침해도 고른 칸 그대로)
   useEffect(() => {
     if (!restored) return;
     const { pathname, search, hash } = window.location;
-    const want = purpose === "mine" ? EXPLORE_MINE_HASH : EXPLORE_VIEW_HASH;
+    const want = onPeople ? EXPLORE_PEOPLE_HASH : purpose === "mine" ? EXPLORE_MINE_HASH : EXPLORE_VIEW_HASH;
     if (hash.startsWith("#showcase") && hash !== want) window.history.replaceState(window.history.state, "", `${pathname}${search}${want}`);
-  }, [restored, purpose]);
+  }, [restored, purpose, onPeople]);
 
   useEffect(() => {
     if (!restored) return;
@@ -145,7 +151,7 @@ export default function ShowcaseSection({ taste }: { taste: TasteBox }) {
           <span className={styles.meta}><span data-showcase-example-mark="">예시</span> · {showcaseCategoryLabel(business.category)} · {business.region} · 응원 {cheers.toLocaleString("ko-KR")}</span>
         </span>
       </Link>
-      {start ? <Link href={start} className={styles.take} onClick={() => { leave(); taste.learn(tagsOf(business), "start"); }} data-showcase-take={business.id}>{HUB_TEXT.take}</Link> : null}
+      {start ? <Link href={start} className={styles.take} onClick={() => { leave(); taste.learn(tagsOf(business), "start"); keepFrom({ id: sampleFrom(business.id), name: business.name }); }} data-showcase-take={business.id}>{HUB_TEXT.take}</Link> : null}
     </li>;
   };
 
@@ -154,8 +160,12 @@ export default function ShowcaseSection({ taste }: { taste: TasteBox }) {
 
   return <section ref={root} className={styles.section} id="showcase" data-showcase-section="" aria-label={SHOWCASE_SECTION_TEXT.purpose}>
     <div className={styles.tabs} role="group" aria-label={SHOWCASE_SECTION_TEXT.purpose} data-showcase-purposes="">
-      {SHOWCASE_PURPOSES.map((item) => <button key={item.id} type="button" aria-pressed={purpose === item.id} onClick={() => pick(setPurpose)(item.id)} data-showcase-purpose={item.id}>{item.label}</button>)}
+      {SHOWCASE_PURPOSES.map((item, index) => <Fragment key={item.id}>
+        <button type="button" aria-pressed={!onPeople && purpose === item.id} onClick={() => { setOnPeople(false); pick(setPurpose)(item.id); }} data-showcase-purpose={item.id}>{item.label}</button>
+        {people && index === 0 ? <button type="button" aria-pressed={onPeople} onClick={() => setOnPeople(true)} data-showcase-people="">{OPEN_TEXT.tab}</button> : null}
+      </Fragment>)}
     </div>
+    {onPeople ? <OpenList taste={taste} /> : <>
     {purpose === "idea" ? <div className={styles.picks} role="group" aria-label={SHOWCASE_SECTION_TEXT.filters}>
       {picks.map((item) => { const now = item.options.find((option) => option.id === item.value); return <label key={item.id} className={styles.pick} data-on={item.any && now ? "" : undefined} data-showcase-filter={item.id}>
         <span aria-hidden="true">{now?.label ?? item.label}</span><ChevronDown aria-hidden="true" />
@@ -200,5 +210,6 @@ export default function ShowcaseSection({ taste }: { taste: TasteBox }) {
         // 거른 게 없는데 비었다 = 지금 열린 모집이 하나도 없다 → '조건 지우기'는 아무 일도 안 하니 아이디어 얻기로
         ? <div className={styles.empty} data-showcase-fund-none=""><p>{SHOWCASE_SECTION_TEXT.noFund}</p><button type="button" className={styles.plain} onClick={() => pick(setPurpose)("idea")} data-showcase-go="idea">{SHOWCASE_MINE_TEXT.toIdea}</button></div>
         : <div className={styles.empty}><p>{SHOWCASE_SECTION_TEXT.empty}</p><button type="button" className={styles.plain} onClick={reset} data-showcase-reset="">{SHOWCASE_SECTION_TEXT.reset}</button></div>}
+    </>}
   </section>;
 }

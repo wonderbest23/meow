@@ -33,7 +33,7 @@ const rowOf = (store: "local" | "session", key: string): Row | null => rows.filt
  *   split 사업 · 주인 번호로 나뉘어 다른 계정 화면이 읽지 않는다    none 내용 없이 번호뿐
  */
 const HELD: Record<NonNullable<Row["seen"]>, string[]> = {
-  next: ["local oneulstart:people:v1", "local oneulstart:channel:v1", "local oneulstart:channel-footer:v1", "local oneulstart:channel-voice:v1", "local oneulstart.workmap.v1", "local oneul_showcase_v1", "local oneul.startup-profile.v1"],
+  next: ["local oneulstart:people:v1", "local oneulstart:channel:v1", "local oneulstart:channel-footer:v1", "local oneulstart:channel-voice:v1", "local oneulstart.workmap.v1", "local oneul_showcase_v1"],
   split: ["local oneulstart.agent.vault.…", "local oneulstart.agent.run.…", "local oneulstart:name-ask:…", "local answer-suggestions:…", "session oneulstart:homepage-status", "session oneulstart:support-draft:…", "session business-intake:v2:…", "session oneul:paid-autostart:…",
     "session oneul-reply-hint:…", "session oneul:studio-text:…", "session oneul:studio-edit-turns:…", "session oneul:studio-request-queue:…", "session oneulstart:document-complete:…", "session oneul:homepage-editor:…"],
   none: ["local plan-builder-deleted-ids", "local oneulstart:talk:pay-opened:v1"],

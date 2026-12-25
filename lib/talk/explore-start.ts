@@ -4,6 +4,7 @@ import { IDEA_PARAM, IDEA_PICK_PARAM, ideaStart } from "../people/idea-start";
 import { findPerson, type PeopleStorage } from "../people/store";
 import { TALK_ASK_PARAM, TALK_PERSON_ASK, TALK_PERSON_PARAM, personAskSentence, talkAskSentence } from "./asks";
 import { CONNECT_DRAFT_KEY, TALK_CONNECT_PARAM, isConnectDraft } from "../connect/apps";
+import { OPEN_DRAFT_KEY, TALK_OPEN_PARAM, isOpenDraft } from "../open/open-config";
 import { SCHEDULE_ID, TALK_SCHEDULE_EDIT_PARAM } from "./profile-view";
 import type { TalkFrom } from "./from";
 
@@ -21,7 +22,7 @@ export const EXPLORE_TASK_PARAM = "task";
 export type ExploreStartWindow = {
   location: { pathname: string; search: string; hash: string };
   history: { replaceState(data: unknown, unused: string, url: string): void };
-  /** 앱 · 서비스 연결에서 목록에 없을 때 넘기는 초안('○○ 연결하고 싶어') — 이 기기 세션 저장소에만 있다(lib/connect/apps.ts) */
+  /** 앱 · 서비스 연결에서 목록에 없을 때 넘기는 초안('○○ 연결하고 싶어') — 이 기기 세션 저장소에만 있다(lib/connect/apps.ts) · 사람들 사업의 [가져와서 고치기] 초안(lib/open/open-config.ts)도 같다 */
   sessionStorage?: { getItem(key: string): string | null; removeItem(key: string): void };
 };
 
@@ -55,7 +56,7 @@ const localPeople = (): PeopleStorage | null => { try { return typeof window ===
 
 export function takeTalkOpen(win: ExploreStartWindow, sentences: { showcase(id: string | null): string | null } = { showcase: showcaseSentence }, people: PeopleStorage | null = localPeople()): TalkOpen {
   const params = new URLSearchParams(win.location.search);
-  const keys = [EXPLORE_TASK_PARAM, IDEA_PARAM, IDEA_PICK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM, TALK_CONNECT_PARAM, TALK_SCHEDULE_EDIT_PARAM].filter((key) => params.has(key));
+  const keys = [EXPLORE_TASK_PARAM, IDEA_PARAM, IDEA_PICK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM, TALK_CONNECT_PARAM, TALK_OPEN_PARAM, TALK_SCHEDULE_EDIT_PARAM].filter((key) => params.has(key));
   if (!keys.length) return { draft: null, runId: null };
   const task = params.get(EXPLORE_TASK_PARAM), idea = params.get(IDEA_PARAM), pick = params.get(IDEA_PICK_PARAM), showcase = params.get(TALK_SHOWCASE_PARAM), ask = params.get(TALK_ASK_PARAM), person = params.get(TALK_PERSON_PARAM), run = params.get(TALK_RUN_PARAM) ?? "", edit = params.get(TALK_SCHEDULE_EDIT_PARAM) ?? "";
   for (const key of keys) params.delete(key);
@@ -64,16 +65,16 @@ export function takeTalkOpen(win: ExploreStartWindow, sentences: { showcase(id: 
   const found = task !== null ? exploreStart(task) : null;
   const fromIdea = !found && idea !== null ? ideaStart(idea, pick) : null;
   const start: TalkStart | null = found ? { text: found.say, from: { kind: "suggestion", title: found.title } } : fromIdea ? { text: fromIdea.say, from: { kind: "idea", title: fromIdea.title } } : null;
-  const draft = start ? null : (showcase !== null ? sentences.showcase(showcase) : null) ?? (ask === TALK_PERSON_ASK ? personSentence(person, people) : talkAskSentence(ask)) ?? (keys.includes(TALK_CONNECT_PARAM) ? takeConnectDraft(win) : null);
+  const draft = start ? null : (showcase !== null ? sentences.showcase(showcase) : null) ?? (ask === TALK_PERSON_ASK ? personSentence(person, people) : talkAskSentence(ask)) ?? (keys.includes(TALK_CONNECT_PARAM) ? takeKept(win, CONNECT_DRAFT_KEY, isConnectDraft) : null) ?? (keys.includes(TALK_OPEN_PARAM) ? takeKept(win, OPEN_DRAFT_KEY, isOpenDraft) : null);
   return { draft, runId: RUN_ID.test(run) ? run : null, ...(start ? { start } : {}), ...(SCHEDULE_ID.test(edit) ? { scheduleEdit: edit } : {}) };
 }
 
-/** 연결 추가의 초안 — 주소의 글은 쓰지 않고 세션 저장소에서 한 번만 꺼내 지운다. 우리 모양('… 연결하고 싶어' · 길이 상한)이 아니면 버린다 */
-function takeConnectDraft(win: ExploreStartWindow): string | null {
+/** 연결 추가 · 사람들 사업의 초안 — 주소의 글은 쓰지 않고 세션 저장소에서 한 번만 꺼내 지운다. 우리 모양('… 연결하고 싶어' · 길이 상한)이 아니면 버린다 */
+function takeKept(win: ExploreStartWindow, key: string, ours: (value: unknown) => value is string): string | null {
   try {
-    const value = win.sessionStorage?.getItem(CONNECT_DRAFT_KEY) ?? null;
-    win.sessionStorage?.removeItem(CONNECT_DRAFT_KEY);
-    return isConnectDraft(value) ? value : null;
+    const value = win.sessionStorage?.getItem(key) ?? null;
+    win.sessionStorage?.removeItem(key);
+    return ours(value) ? value : null;
   } catch { return null; }
 }
 

@@ -1,6 +1,7 @@
 import { getPublishedLandingBySlug } from "../landing/repository";
 import { notifyOperator } from "../ops-alerts";
 import { getServerSupabase } from "../persistence";
+import { openDeps } from "../open/open-server";
 import { friendsDeps } from "../people/friends-server";
 import { checkRateLimit } from "../rate-limit";
 import { contentReportsTableOn } from "./report-config";
@@ -22,6 +23,7 @@ export function reportStore(env: Record<string, string | undefined> = process.en
 
 export const reportDeps: ReportDeps = {
   friends: friendsDeps,
+  open: openDeps,
   store: () => reportStore(),
   homepage: async (slug) => {
     const published = await getPublishedLandingBySlug(slug).catch(() => null);

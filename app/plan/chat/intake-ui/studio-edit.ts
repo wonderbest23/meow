@@ -1,3 +1,4 @@
+import { safeNextPath } from "../../../../lib/http/safe-next";
 import type { StudioEditProposal, StudioEditTarget } from "../../studio/StudioContext";
 
 /*
@@ -167,7 +168,8 @@ export function studioEditAction(caught: unknown): StudioEditFailAction | undefi
   const action = caught && typeof caught === "object" ? (caught as { action?: unknown }).action : undefined;
   if (!action || typeof action !== "object") return undefined;
   const { label, href } = action as Record<string, unknown>;
-  return typeof label === "string" && label && typeof href === "string" && href.startsWith("/") && !href.startsWith("//") ? { label, href } : undefined;
+  const to = safeNextPath(typeof href === "string" ? href : null);
+  return typeof label === "string" && label && to ? { label, href: to } : undefined;
 }
 
 /** 입력창 위 대상 칩의 글 — "홈페이지 고치기", "3장 사업 전략 고치기" */

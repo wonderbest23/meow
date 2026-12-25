@@ -15,6 +15,7 @@ import { EXPLORE_FRAME, ExploreHead } from "./ExploreHead";
 import FitSheet from "./FitSheet";
 import ShowcaseSection from "./ShowcaseSection";
 import StartupHub from "./StartupHub";
+import OpenForAi from "./OpenForAi";
 import { useTaste } from "./use-taste";
 
 /** 아직 열리지 않은 일감의 표(예전 '준비 중' 알약과 같은 말) */
@@ -32,7 +33,7 @@ const EXPLORE_SOON = "준비 중";
  */
 type Chip = (typeof EXPLORE_CHIPS)[number]["id"];
 
-export default function Explore({ selfSteps = {}, startupInfo = false, lessons = [] }: { selfSteps?: Readonly<Record<string, readonly string[]>>; startupInfo?: boolean; lessons?: readonly HubLessonView[] }) {
+export default function Explore({ selfSteps = {}, startupInfo = false, people = false, lessons = [] }: { /** 사업 구경의 사람들 칸 */ people?: boolean; selfSteps?: Readonly<Record<string, readonly string[]>>; startupInfo?: boolean; lessons?: readonly HubLessonView[] }) {
   const t = useT();
   const taste = useTaste();
   const [chip, setChip] = useState<Chip>("featured");
@@ -81,7 +82,7 @@ export default function Explore({ selfSteps = {}, startupInfo = false, lessons =
         {EXPLORE_ALL_VIEWS.map((item) => <button key={item.id} type="button" role="tab" aria-selected={view === item.id} onClick={() => pickView(item.id)} data-explore-view-tab={item.id}>{item.label}</button>)}
       </div>
       {learned ? <p className={styles.learned} data-explore-learned="">{HUB_TEXT.because(showcaseCategoryLabel(learned as ShowcaseCategoryId))}</p> : null}
-      {view === "showcase" ? <ShowcaseSection taste={taste} /> : view === "startup" ? <StartupHub support={startupInfo} lessons={lessons} taste={taste} onFit={() => setFitting(true)} onTask={showId} /> : <>
+      {view === "showcase" ? <ShowcaseSection taste={taste} people={people} /> : view === "startup" ? <StartupHub support={startupInfo} lessons={lessons} taste={taste} onFit={() => setFitting(true)} onTask={showId} /> : <>
         <div className={styles.chips} role="group" aria-label={EXPLORE_CHIPS_LABEL}>
           {EXPLORE_CHIPS.map((item) => <button key={item.id} type="button" className={styles.chip} aria-pressed={chip === item.id} onClick={() => setChip(item.id)} data-explore-chip={item.id}>{item.label}</button>)}
         </div>
@@ -103,6 +104,7 @@ export default function Explore({ selfSteps = {}, startupInfo = false, lessons =
           })}</ul>
         </section>)}</div> : <p className={styles.empty}>{EXPLORE_EMPTY}</p>}
       </>}
+      {view === "tasks" ? null : <OpenForAi />}
     </div>
     {open && <ExploreSheet key={open.id} task={open} steps={selfSteps[open.id] ?? []} onStart={(task) => taste.learn([topicTag(task.category)], "start")} onClose={() => setOpen(null)} onPick={show} />}
     {fitting ? <FitSheet taste={taste} onClose={() => setFitting(false)} /> : null}

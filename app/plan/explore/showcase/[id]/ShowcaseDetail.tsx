@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { fieldTag, stageTag } from "../../../../../lib/explore/taste";
 import { HUB_TEXT } from "../../../../../lib/startup-hub/text";
+import { sampleFrom } from "../../../../../lib/open/open-config";
+import { keepFrom } from "../../use-open";
 import { learnOnDevice } from "../../use-taste";
 import { EXPLORE_TASKS } from "../../../../../lib/explore/tasks";
 import {
@@ -90,6 +92,8 @@ export default function ShowcaseDetail({ business }: { business: ShowcaseBusines
   }
   const toggle = (next: Panel) => setPanel((current) => (current === next ? null : next));
   const start = showcaseStartHref(business.id);
+  /** 어디서 가져왔는지 이 기기에 남긴다 — 내 사업을 올릴 때 '○○에서 시작'이 된다 */
+  const take = () => { learnOnDevice(tags, "start"); keepFrom({ id: sampleFrom(business.id), name: business.name }); };
   const did = business.did.map((id) => EXPLORE_TASKS.find((task) => task.id === id)?.title).filter(Boolean) as string[];
   const stageLine = showcaseStageLine(business, now);
   // 모집 기간 안 · 넣은 것 취소는 다 모았어도 된다 / 새로 넣기는 목표를 다 모으지 않았을 때만
@@ -135,7 +139,7 @@ export default function ShowcaseDetail({ business }: { business: ShowcaseBusines
         return task && href ? <li key={id}><Link href={href} className={styles.rowLink} data-showcase-step={id}><span className={styles.stepText}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span>{task.title}</span><ChevronRight size={18} strokeWidth={2} aria-hidden="true" /></Link></li> : null;
       })}</ol>
       <p className={styles.text} data-showcase-caution=""><b>{SHOWCASE_NOTE_TEXT.caution}</b> · {business.note.caution}</p>
-      {campaign && start ? <Link href={start} className={styles.plain} onClick={() => learnOnDevice(tags, "start")} data-showcase-action="start">{HUB_TEXT.take}</Link> : null}
+      {campaign && start ? <Link href={start} className={styles.plain} onClick={take} data-showcase-action="start">{HUB_TEXT.take}</Link> : null}
     </section>
 
     <section className={styles.layer} data-showcase-layer="about">
@@ -215,7 +219,7 @@ export default function ShowcaseDetail({ business }: { business: ShowcaseBusines
       {campaign && open && (state.pledge || !full) ? (state.pledge
         ? <button type="button" className={`${explore.sheetStart} ${styles.press}`} onClick={() => actDock({ kind: "pledge", amount: null }, SHOWCASE_REWARD_TEXT.undone)} data-showcase-action="pledge-cancel"><span data-showcase-pledge="">{SHOWCASE_REWARD_TEXT.joined(won(state.pledge.amount))}</span> · {SHOWCASE_REWARD_TEXT.undo}</button>
         : <button type="button" className={`${explore.sheetStart} ${styles.press}`} disabled={!amount} onClick={() => { setDockStatus(""); setConfirming(true); }} data-showcase-action="pledge">{SHOWCASE_REWARD_TEXT.join(won(amount))}</button>)
-        : start ? <Link href={start} className={explore.sheetStart} onClick={() => learnOnDevice(tags, "start")} data-showcase-action="start" data-showcase-dock-start="">{HUB_TEXT.take}</Link> : null}
+        : start ? <Link href={start} className={explore.sheetStart} onClick={take} data-showcase-action="start" data-showcase-dock-start="">{HUB_TEXT.take}</Link> : null}
       <button type="button" className={styles.textButton} onClick={() => void share()} data-showcase-action="share">{HUB_TEXT.share}</button>
     </div>
     {profile ? <OwnerSheet business={business} stageLine={stageLine} onClose={() => setProfile(false)} /> : null}
