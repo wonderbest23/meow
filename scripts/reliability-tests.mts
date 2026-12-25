@@ -442,6 +442,8 @@ suites.push("rule-device-keys"); // 기기 저장소 열쇠 표 한 곳(lib/clie
 suites.push("rule-stated-business-name"); // 손님이 댄 가게 이름이 사업 이름(2026-12-24 운영: "가게 이름은 '꽃담'이에요 …" → '새가게' 등 아홉 건) — 사업을 시작하는 말에서 가게 · 업체 · 상호 이름을 분명히 댔으면 코드가 읽어 확정(칩 [새 사업으로] · 첫 사업 문장 · save_facts 세 길 모두 · 목록 · 물음에 그 이름) · 못 정함 · 고민 · 물음 · 사람 이름은 읽지 않음 · 절차 말('새 사업으로 시작할게요')은 지은 이름 · 업종 짐작을 바꾸지 않음 · 이름을 댄 문장의 업종 짐작은 이름 읽기를 끈 것과 같음(짐작하는 길은 이름 읽기를 부르지 않는다) · 표현 틀은 표 한 곳(data/talk/stated-name.json)
 suites.push("plan-local-facts"); // 계획서의 '찾은 값' — 주소 · 숫자 · 이름 · 동네가 찾은 쪽 글과 맞는 값만 표에 오른다(2026-12-25)
 suites.push("rule-plan-worth"); // 돈을 받는 계획서의 값어치(2026-12-25 사장님 "계획서를 9,900원 값어치 하게 고쳐") — 돈 나누기 · 남길 돈별 판매 · 바꾸면 · 코드가 정한 결론 · 출처 · 짧음 · 한 번에 쓰기와 예전 길
+suites.push("rule-start-path"); // 계획서 끝 '이제 시작해요' — 사업자등록 · 사무실 · 세무사 · 홈페이지 · 첫 홍보로 가는 길이 실제로 있는 곳만, 업종에 맞게
+suites.push("rule-docx-columns"); // 워드 표는 칸마다 실제 폭을 가진다(2026-12-26 아이폰 · 맥 미리보기에서 계획서 표가 한 글자 폭으로 찌그러짐) — 워드를 만드는 세 곳 모두
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";

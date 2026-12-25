@@ -45,13 +45,13 @@ export function flattenNestedParensInMarkdown(markdown: string): string {
 }
 
 /** 표 칸에 남겨 두는 이름표 — 돈 장의 '알아본 뒤 채움'은 칸 상태를 뜻하는 고정 이름표라 바꾸지 않는다(cashflow-scenarios.ts UNKNOWN_CELL). '있음' · '없음' 한 낱말은 문장이 아니라 답이다('위반건축물 | 없음' 이 '없습니다'로 바뀌었다) */
-export const FIXED_CELL_LABELS = ["알아본 뒤 채움", "있음", "없음"] as const;
+export const FIXED_CELL_LABELS = ["알아본 뒤 채움", "있음", "없음", "아님"] as const;
 
 /* 받침 있는 줄기 + 음 → 줄기 + 습니다 (있음 → 있습니다) */
-const CONSONANT_STEMS = ["있", "없", "않", "같", "많", "적", "받", "남", "좋", "작", "높", "낮", "넓", "좁", "맞", "찾", "읽", "짧", "늦", "놓", "넣", "씻", "닦", "찍", "먹", "막", "갚", "쌓", "괜찮", "싫", "얕", "깊", "옳", "붙잡"];
+const CONSONANT_STEMS = ["있", "없", "않", "같", "많", "적", "받", "남", "좋", "작", "높", "낮", "넓", "좁", "맞", "찾", "읽", "짧", "늦", "놓", "넣", "씻", "닦", "찍", "먹", "막", "갚", "쌓", "괜찮", "싫", "얕", "깊", "옳", "붙잡", "넘"];
 /* 받침 없는 줄기(또는 ㄹ 줄기) + ㅁ → 줄기 + ㅂ니다 (삼 → 삽니다, 채움 → 채웁니다, 만듦 → 만듭니다) */
 const VOWEL_FORMS: Record<string, string> = {
-  삼: "삽니다", 씀: "씁니다", 냄: "냅니다", 둠: "둡니다", 줌: "줍니다", 옴: "옵니다", 됨: "됩니다",
+  삼: "삽니다", 씀: "씁니다", 냄: "냅니다", 둠: "둡니다", 줌: "줍니다", 옴: "옵니다", 됨: "됩니다", 듦: "듭니다", 떠남: "떠납니다", 비쌈: "비쌉니다", 아님: "아닙니다", 번거로움: "번거롭습니다",
   채움: "채웁니다", 비움: "비웁니다", 세움: "세웁니다", 키움: "키웁니다", 메움: "메웁니다", 데움: "데웁니다", 지움: "지웁니다", 띄움: "띄웁니다", 끼움: "끼웁니다",
   고름: "고릅니다", 따름: "따릅니다", 다름: "다릅니다", 바꿈: "바꿉니다", 고침: "고칩니다", 바뀜: "바뀝니다", 만듦: "만듭니다", 늚: "늡니다", 앎: "압니다", 엶: "엽니다", 팖: "팝니다",
   늘어남: "늘어납니다", 줄어듦: "줄어듭니다", 끝남: "끝납니다", 드러남: "드러납니다", 일어남: "일어납니다", 나타남: "나타납니다", 벗어남: "벗어납니다",
@@ -67,16 +67,19 @@ export function politeEnding(word: string): string {
   if (/됨$/.test(word)) return `${word.slice(0, -1)}됩니다`;
   for (const stem of CONSONANT_STEMS) if (word.endsWith(`${stem}음`) && (word.length === stem.length + 1 || /[가-힣]/.test(word.at(-stem.length - 2) ?? ""))) return `${word.slice(0, -1)}습니다`;
   for (const [form, polite] of Object.entries(VOWEL_FORMS)) if (word === form || (word.endsWith(form) && form.length >= 2)) return `${word.slice(0, -form.length)}${polite}`;
-  // 아/어/해 뒤의 '짐'(정해짐 · 달라짐 · 커짐) — '짐'(짐 꾸러미) · '다짐'은 그대로
-  if (/[아어여해워와져]짐$/.test(word)) return `${word.slice(0, -1)}집니다`;
+  // 아/어/해 뒤의 '짐'(정해짐 · 달라짐 · 비싸짐) — '짐'(짐 꾸러미) · '다짐'은 그대로
+  if (/[아어여해워와져라러려커싸빠]짐$/.test(word)) return `${word.slice(0, -1)}집니다`;
   return word;
 }
 
-/** 표 칸 하나 — 문장 끝(칸 끝 또는 '. ' 앞)의 낱말만 바꾼다 */
-export function politeCell(cell: string): string {
+/**
+ * 표 칸 하나 — 문장 끝(칸 끝 또는 '. ' 앞)의 낱말만 바꾼다. 이름은 문장이 아니라 그대로 둔다:
+ * 첫 칸(name)의 띄어쓰기 없는 말('도구함')과 가운뎃점으로 이은 말('의자·램프·소독함') — 물건 이름이 '소독합니다'가 됐다(2026-12-26).
+ */
+export function politeCell(cell: string, name = false): string {
   const trimmed = cell.trim();
-  if (!trimmed || (FIXED_CELL_LABELS as readonly string[]).includes(trimmed.replace(/\*/g, ""))) return cell;
-  return cell.replace(/([가-힣]+)(?=(?:\*\*)?(?:\.(?:\s|$)|\s*$))/g, word => politeEnding(word));
+  if (!trimmed || (FIXED_CELL_LABELS as readonly string[]).includes(trimmed.replace(/\*/g, "")) || (name && !/\s/.test(trimmed))) return cell;
+  return cell.replace(/(?<![가-힣·])([가-힣]+)(?=(?:\*\*)?(?:\.(?:\s|$)|\s*$))/g, word => politeEnding(word)).replace(/(?<!가)([을를]) 봄(?=(?:\*\*)?(?:\.(?:\s|$)|\s*$))/g, "$1 봅니다").replace(/(야) 함(?=(?:\*\*)?(?:\.(?:\s|$)|\s*$))/g, "$1 합니다");
 }
 
 /** 마크다운 표 칸의 줄인 끝맺음을 '~합니다'로 — 표 머리글 · 구분 줄 · 코드 블록은 그대로 */
@@ -89,7 +92,7 @@ export function politeTableCells(markdown: string): string {
     const cells = trimmed.slice(1, -1).split("|");
     if (cells.every(cell => /^\s*:?-{2,}:?\s*$/.test(cell))) return line;
     if (!header) { header = true; return line; }
-    return `|${cells.map(cell => politeCell(cell)).join("|")}|`;
+    return `|${cells.map((cell, at) => politeCell(cell, at === 0)).join("|")}|`;
   }).join("\n");
 }
 
@@ -104,7 +107,7 @@ export function terseCells(markdown: string): string[] {
     const cells = trimmed.slice(1, -1).split("|");
     if (cells.every(cell => /^\s*:?-{2,}:?\s*$/.test(cell))) continue;
     if (!header) { header = true; continue; }
-    for (const cell of cells) if (politeCell(cell) !== cell) found.push(cell.trim());
+    for (const [at, cell] of cells.entries()) if (politeCell(cell, at === 0) !== cell) found.push(cell.trim());
   }
   return found;
 }

@@ -1,5 +1,6 @@
 import { readableUrl } from "./readable-url";
 import JSZip from "jszip";
+import { DOCX_TEXT_WIDTH, docxColumnWidths, docxShares } from "./docx-columns";
 import { officialDate } from "./official-date";
 import { stripBidiControls } from "../text/bidi";
 import {
@@ -161,7 +162,8 @@ function fieldTable(fields: Array<{ label: string; value: string }>, pairs: 1 | 
       ]),
     }));
   }
-  return new Table({ width: { size: width, type: WidthType.PERCENTAGE }, alignment: AlignmentType.CENTER, borders: formBorders, rows });
+  const shares = pairs === 2 ? [labelWidth, 50 - labelWidth, labelWidth, 50 - labelWidth] : [labelWidth, 100 - labelWidth];
+  return new Table({ width: { size: width, type: WidthType.PERCENTAGE }, columnWidths: docxShares(shares, Math.round(DOCX_TEXT_WIDTH * width / 100)), alignment: AlignmentType.CENTER, borders: formBorders, rows });
 }
 
 /** '□ 소제목' 줄 — 본문 안 작은 제목과 굵은 머리말 문단이 같이 쓴다 */
@@ -221,6 +223,7 @@ function chartTable(points: ChartPoint[], breakEvenMonth: number | null): Table 
 
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
+    columnWidths: docxShares([22, 28, 28, 22]),
     borders: {
       top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
       bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
@@ -338,6 +341,7 @@ function docxBlocks(document: BusinessDocument, overviewFields?: DocumentProject
       const aligns = table.header.map((_, column): CellAlign => table.align[column] === "center" ? "center" : table.align[column] === "right" ? "right" : "left");
       blocks.push(new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
+        columnWidths: docxColumnWidths(rows.map(row => row.map(cell => inlineText(cell.tokens, cell.text)))),
         borders: formBorders,
         rows: rows.map((row, rowIndex) => new TableRow({
           tableHeader: rowIndex === 0,

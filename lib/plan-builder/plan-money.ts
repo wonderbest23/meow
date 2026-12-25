@@ -126,7 +126,7 @@ export function newcomerLine(flow: CashflowScenarios): string {
 /** 문서에 붙이는 말 — 가운데 경우 하나만(세 가지를 늘어놓으면 한 문장에 숫자가 일곱 개다) */
 function newcomerNote(flow: CashflowScenarios): string {
   const row = newcomers(flow)[1], unit = flow.shape.cycle === "visits" ? "명" : flow.unit;
-  return row ? `본전을 지키려면 새 손님도 계속 와야 합니다. ${num(row.active)}${unit} 가운데 ${row.keep}%가 다음 달에도 ${flow.shape.cycle === "visits" ? "온다고" : "남는다고"} 보면 한 달에 새로 ${num(row.people)}${unit}입니다(비율은 가정).` : "";
+  return row ? `모두 다시 오지는 않습니다. 본전을 지키려면 새 손님도 계속 와야 합니다. ${num(row.active)}${unit} 가운데 ${row.keep}%가 다음 달에도 ${flow.shape.cycle === "visits" ? "온다고" : "남는다고"} 보면 한 달에 새로 ${num(row.people)}${unit}입니다(비율은 가정).` : "";
 }
 
 const unitCostOf = (flow: CashflowScenarios) => flow.unitPrice - flow.vat - flow.contribution;
@@ -210,7 +210,7 @@ export function moneyBlock(flow: CashflowScenarios, verdict: PlanVerdict["kind"]
       ...steps.map(step => `| ${won(step.extra)} | ${shortVolume(base, step.volume)} |`),
       "",
     ] : []),
-    flow.shape.vat === "exempt" ? "부가세는 면세로 보고 빼지 않았습니다. 면세가 맞는지 세무서에서 확인합니다." : simple ? `간이과세자로 시작하고 한 해 매출이 4,800만 원보다 적으면 부가세를 내지 않아, 본전이 ${shortVolume(base, simple)}${josa(shortVolume(base, simple), "으로", "로")} 내려갑니다. 사업자등록 때 세무서에 묻습니다.` : "간이과세자로 시작하면 부가세가 이보다 적습니다. 사업자등록 때 세무서에 묻습니다.",
+    flow.shape.vat === "exempt" ? "부가세는 면세로 보고 빼지 않았습니다. 면세가 맞는지 세무서에서 확인합니다." : `세금계산서를 받은 재료와 월세의 부가세는 돌려받는데, 그 몫은 넣지 않은 값입니다. ${simple ? `간이과세자로 시작하고 한 해 매출이 4,800만 원보다 적으면 부가세를 내지 않아, 본전이 ${shortVolume(base, simple)}${josa(shortVolume(base, simple), "으로", "로")} 내려갑니다. 사업자등록 때 세무서에 묻습니다.` : "간이과세자로 시작하면 부가세가 이보다 적습니다. 사업자등록 때 세무서에 묻습니다."}`,
     "",
     targetTable(base),
     ...(newcomerNote(base) ? ["", newcomerNote(base)] : []),
@@ -219,7 +219,7 @@ export function moneyBlock(flow: CashflowScenarios, verdict: PlanVerdict["kind"]
     "",
     // 판매량이 멈추는 달은 표에서 읽는다 — '6개월 동안'으로 굳혀 두면 1년 목표인 사업의 표와 어긋난다
     ...(other ? [
-      `- ${careful.label}: ${low > 0 ? `첫 달부터 ${volumeText(flow, low, false)}에서 더 늘지 않을 때` : `한 ${unit}${flow.goods ? "도 팔지 못할 때" : "도 없을 때"}`}`,
+      `- ${careful.label}: ${low > 0 ? `첫 달부터 ${volumeText(flow, low, false)}에서 더 늘지 않는데 그대로 이어 갈 때` : `한 ${unit}${flow.goods ? "도 팔지 못할 때" : "도 없을 때"}`}`,
       `- ${other.label}: ${reached > 0 ? `첫 달 ${shortVolume(flow, other.volumes[0], false).replace(/^한 달 /, "")}에서 ${reached + 1}개월째 ${aim}까지 늘 때` : `첫 달부터 ${aim}일 때`}`,
       "",
     ] : []),
@@ -384,7 +384,7 @@ export function glanceBlock(flow: CashflowScenarios, rebuild: MoneyRebuild, way:
     [
       next ? `'바꾸면'은 ${way!.label.replace(/([이리])면$/, (_all, last: string) => (last === "이" ? "인" : "린"))} 조건입니다(제안).` : "",
       "남는 돈은 대표님이 가져가기 전 값입니다.",
-      extra ? `${missingCosts(flow)}${josa(missingCosts(flow), "은", "는")} 아직 빼지 않았습니다.${kept != null ? ` 한 ${flow.unit}에 ${won(extra)}이 더 들면 목표를 채워도 ${Math.abs(kept) < MAN ? "남는 돈이 거의 없습니다" : kept < 0 ? `한 달에 ${man(-kept, Math.ceil)}이 모자랍니다` : `한 달에 ${man(kept, Math.floor)}이 남습니다`}.` : ""}` : "",
+      extra ? `${missingCosts(flow)}${josa(missingCosts(flow), "은", "는")} 아직 빼지 않았습니다. ${won(extra)}은 판매가의 ${Math.max(1, Math.round(extra / base.unitPrice * 100))}%쯤으로 잡은 값입니다(가정).${kept != null ? ` 한 ${flow.unit}에 ${won(extra)}이 더 들면 목표를 채워도 ${Math.abs(kept) < MAN ? "남는 돈이 거의 없습니다" : kept < 0 ? `한 달에 ${man(-kept, Math.ceil)}이 모자랍니다` : `한 달에 ${man(kept, Math.floor)}이 남습니다`}.` : ""}` : "",
     ].filter(Boolean).join(" "),
     ...(split.length ? [
       "",

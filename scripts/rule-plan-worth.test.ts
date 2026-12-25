@@ -486,7 +486,7 @@ async function main() {
     for (const item of everyCase) {
       const { cash, shown } = materials(item), { flow } = cash, cases = money.bankCases(flow, money.changedOf(flow, money.recommendedWay(flow, cash.rebuild)));
       if (flow.capacity) for (const one of cases) assert.ok(Math.max(...one.volumes) <= flow.capacity.volume, `${item.name}: ${one.label}`);
-      if (cases[0].volumes[0] > 0) assert.match(shown, /- 조심스러운 경우: 첫 달부터 [^\n]*에서 더 늘지 않을 때/, item.name);
+      if (cases[0].volumes[0] > 0) assert.match(shown, /- 조심스러운 경우: 첫 달부터 [^\n]*에서 더 늘지 않는데 그대로 이어 갈 때/, item.name);
       // 첫 달이 같은 두 경우는 같은 수로 적는다 — 한쪽은 25잔, 한쪽은 26잔이라 하지 않게
       const from = [shown.match(/- 조심스러운 경우: 첫 달부터 (?:한 달 )?([^\n(]*?)(?:\([^\n)]*\))?에서 더/)?.[1], shown.match(/- (?!조심)[^\n:]+: 첫 달 ([^\n]*?)에서 \d+개월째/)?.[1]];
       if (from[0] && from[1] && cases[0].volumes[0] === cases.find(one => one.key !== "careful")?.volumes[0]) { assert.equal(from[1], from[0], item.name); sameStart++; }
@@ -593,11 +593,32 @@ async function main() {
     }
     assert.ok(seen >= 1, `본 사업 ${seen}`);
   });
+  await rule("한 문서 안의 가정끼리 부딪치지 않게 말한다 — 단골 수와 다시 오는 비율 · 부가세 돌려받는 몫(2026-12-26 8차 심사)", () => {
+    let kept = 0, vat = 0;
+    for (const item of everyCase) {
+      const { shown } = materials(item);
+      // '38명이 4주에 한 번 올 때 본전'(모두 다시 온다) 뒤에 '38명 가운데 50%'가 오면 서로 다른 말로 읽힌다 — 모두 오지는 않는다고 먼저 말한다
+      if (/본전을 지키려면 새 손님도 계속 와야 합니다/.test(shown)) { kept++; assert.match(shown, /모두 다시 오지는 않습니다\. 본전을 지키려면 새 손님도/, item.name); }
+      // 일반과세자 부가세는 돌려받는 몫을 빼 주지 않은 값이라 실제보다 크다 — 표 아래에서 그렇게 말한다
+      if (/\| 부가세\(일반과세자로 볼 때\) \|/.test(shown)) { vat++; assert.match(shown, /세금계산서를 받은 재료와 월세의 부가세는 돌려받는데, 그 몫은 넣지 않은 값입니다/, item.name); }
+    }
+    assert.ok(kept >= 1 && vat >= 3, `본 사업 ${kept} · ${vat}`);
+  });
+  await rule("쓰는 AI의 지시문: 표 칸의 끝맺음 · 월세 칸 · 빠진 비용 · 빌리는 조건으로 본전에 닿는지", () => {
+    assert.match(whole.WHOLE_SYSTEM, /표 칸도 명사나 '~합니다'로 끝냅니다/);
+    assert.match(whole.WHOLE_SYSTEM, /'아직 넣지 않은 비용'을 '들어 있는지 보라'고 쓰지 않습니다/);
+    assert.match(whole.WHOLE_SYSTEM, /빌리는 요일이나 시간/);
+    assert.match(whole.STARTUP_BRIEFS["strategy/distribution"].role, /월세 칸은 '월세를 내고 [^']+ 남으면'처럼/);
+    // 지시문 예시의 금액은 글에 그대로 옮겨 적힐 수 있다 — 자리 줄의 예시에는 금액을 두지 않는다
+    assert.doesNotMatch(whole.STARTUP_BRIEFS["strategy/distribution"].role, /\d[\d,]*(?:만 )?원/);
+    // 비율이 1%도 안 되면 '0%쯤'이라고 쓰지 않는다
+    for (const item of everyCase) assert.doesNotMatch(materials(item).shown, /판매가의 0%/, item.name);
+  });
   await rule("첫 표에 빠진 비용까지 넣은 본전이 있고, 남는 돈이 대표가 가져가기 전 값이라고 그 자리에서 말한다", () => {
     for (const { item, cash } of newOnes) {
       const way = money.recommendedWay(cash.flow, cash.rebuild), glance = money.glanceBlock(cash.flow, cash.rebuild, way).split("## 가진 돈")[0], base = money.changedOf(cash.flow, way) ?? cash.flow, step = money.costSteps(base)[1];
       assert.match(glance, /대표님이 가져가기 전/, item.name);
-      if (step) { assert.ok(glance.includes(`${money.won(step.extra)} 더 들면`), item.name); assert.ok(glance.includes(money.volumeText(base, step.volume).replace(/\([^)]*\)$/, "")), item.name); }
+      if (step) { assert.ok(glance.includes(`${money.won(step.extra)}은 판매가의 ${Math.max(1, Math.round(step.extra / base.unitPrice * 100))}%쯤으로 잡은 값입니다(가정)`), `${item.name}: 어디서 나온 값인지 말한다(8차 심사 '8,000원이 어디서 나온 값인지 몰라 막혔습니다')`); assert.ok(glance.includes(`${money.won(step.extra)} 더 들면`), item.name); assert.ok(glance.includes(money.volumeText(base, step.volume).replace(/\([^)]*\)$/, "")), item.name); }
     }
   });
   await rule("'지금 | 바꾸면' 두 줄 표는 첫 장에만 있다 — 뒤의 계산은 바꾼 조건 하나로", () => {
