@@ -23,6 +23,15 @@ for (const bad of ["/\t/evil.com", "/pl\nan", "/plan\r"]) assert.equal(safeNextP
   const jumps = bare.filter(([, code]) => /typeof \w+\??\.go === "string" && \w+\.go\.startsWith\("\/"\)\) window\.location/.test(code)).map(([path]) => path);
   assert.deepEqual(jumps, [], "서버가 준 go 도 safeNextPath 를 거친다");
 }
+// 주소에 같은 이름이 두 번 오면(?next=/a&next=/b) 값은 배열이다 — 첫 값을 같은 규칙으로 보고, 화면이 멈추지 않는다
+assert.equal(safeNextPath(["/plan/my", "//evil.com"]), "/plan/my"); for (const bad of [["//evil.com", "/plan"], [], [undefined], 3, {}]) assert.equal(safeNextPath(bad as string[]), null, JSON.stringify(bad));
+// 규칙: 화면이 받는 주소 값의 꼴에는 늘 배열이 있다 — string 으로만 적으면 타입 검사가 못 보고 화면이 500 이 된다(개발용 화면 app/dev 는 뺀다)
+{
+  const pages: string[] = []; const walk = (dir: string) => { for (const item of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) { const path = `${dir}/${item.name}`; if (item.isDirectory()) { if (path !== "app/dev") walk(path); } else if (item.name === "page.tsx" || item.name === "layout.tsx") pages.push(path); } };
+  walk("app");
+  const narrow = pages.filter((path) => [...readFileSync(new URL(`../${path}`, import.meta.url), "utf8").matchAll(/searchParams\??:\s*Promise<(\{[^}]*\}|Record<[^>]*>)>/g)].some(([, shape]) => shape.replace(/^Record<string,/, "x:").replace(/[{}>]/g, "").split(/[;,]/).some((field) => /\bstring\b/.test(field) && !field.includes("string[]"))));
+  assert.ok(pages.length > 40); assert.deepEqual(narrow, [], "주소 값은 string | string[] 로 받는다");
+}
 // 로그인 API: 다른 사이트에서 온 요청은 거절, 같은 출처·헤더 없는 서버 간 호출은 통과
 const req = (headers: Record<string, string>) => new Request("https://oneulstart.com/api/auth/session", { method: "POST", headers });
 assert.equal(isSameOriginRequest(req({ origin: "https://oneulstart.com" })), true);

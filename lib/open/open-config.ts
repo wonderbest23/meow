@@ -18,7 +18,7 @@ export const OPEN_LIMITS = {
   name: 40, line: 60, learned: 300, suggestion: 200,
   /** 한 계정이 올려 둘 수 있는 사업 */
   perAccount: 10,
-  sharesPerDay: 5, suggestionsPerDay: 20, editsPerDay: 20,
+  sharesPerDay: 5, suggestionsPerDay: 20, editsPerDay: 20, marksPerDay: 100,
   /** 목록에 싣는 줄 · 한 사업에 보이는 제안 */
   list: 200, suggestions: 100,
   /** 서로 다른 계정 셋이 신고하면 운영팀이 볼 때까지 가려진다 */
@@ -132,7 +132,11 @@ export const OPEN_ERROR: Record<string, string> = {
   OPEN_MONEY: "투자를 모으는 글은 올릴 수 없어요.",
   OPEN_MANY: "사업은 열 개까지 올릴 수 있어요.",
   OPEN_OWN: "내 사업에는 적을 수 없어요.",
-  OPEN_DAILY: "오늘은 더 올릴 수 없어요.",
+  OPEN_DAILY: "오늘은 더 할 수 없어요. 내일 다시 해 주세요.",
+  OPEN_SAME: "같은 글을 이미 올렸어요.",
+  OPEN_HELD: "신고가 들어와 확인 중인 글이에요.",
+  OPEN_AGAIN: "전에 내린 글이에요. 새로 올려 주세요.",
+  OPEN_REMOVED: "운영팀이 내린 글이에요.",
   OPEN_MISSING: "내려간 사업이에요.",
 };
 export const openError = (code: string | null | undefined) => (code && OPEN_ERROR[code]) || "잠시 뒤 다시 해 주세요.";

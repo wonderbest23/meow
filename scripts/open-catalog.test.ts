@@ -4,7 +4,8 @@ import { SHOWCASE_BUSINESSES } from "../lib/explore/showcase-data";
 import { businessMarkdown, catalogBusinesses, catalogStartup, llmsText, startupMarkdown } from "../lib/open/catalog";
 import type { OpenBusinessView } from "../lib/open/open-config";
 import { answerMcp, MCP_LEGACY, MCP_MODERN, MCP_TOOLS, searchBusinesses } from "../lib/open/mcp";
-import { ourHost } from "../lib/open/open-http";
+import { openGuard, ourHost } from "../lib/open/open-http";
+import { GET as readBusiness } from "../app/open/businesses/[id]/route";
 import { webAppOnlyBlocks } from "../lib/landing/app-download";
 
 /*
@@ -13,6 +14,7 @@ import { webAppOnlyBlocks } from "../lib/landing/app-download";
  *   나 창업 정보는 줄마다 출처(이름 · 주소 · 날짜) · 다시 확인할 날이 지난 자료는 빠진다 · 투자를 권하지 않는다고 적는다
  *   다 사람이 적은 글이 제목 · 링크로 바뀌지 않는다(글 모양 빼기)
  *   라 읽기만 — 쓰는 길 · 로그인 값 · AI 부르기가 없다 · 손님 도메인에서는 없는 길
+ *   바 어느 답이든(있음 · 없음 · 너무 자주) 다른 화면에서 읽을 수 있다(CORS) — 없는 번호를 물은 쪽도 까닭을 읽게
  *   마 AI 연결은 규격 그대로 — 새 규격(2026-07-28)과 옛 규격을 같이 받고, 틀린 부탁에는 정해진 번호로 답한다
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -56,6 +58,13 @@ const META = { "io.modelcontextprotocol/protocolVersion": MCP_MODERN, "io.modelc
 const modern = (method: string, params: Record<string, unknown> = {}, headers: Record<string, string> = {}) => ask({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: META } }, { "mcp-protocol-version": MCP_MODERN, "mcp-method": method, ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}), ...headers });
 const legacy = (method: string, params: Record<string, unknown> = {}) => ask({ jsonrpc: "2.0", id: "x", method, params });
 (async () => {
+  /* 바 */
+  const from = (ip: string) => new Request("https://oneulstart.com/open/businesses/x", { headers: { "cf-connecting-ip": ip } }), page = (id: string) => readBusiness(from("one"), { params: Promise.resolve({ id }) });
+  const there = await page(all[1].id), missing = await page("없는-번호");
+  let busy: Response | null = null; for (let i = 0; i < 200 && !busy; i++) busy = await openGuard(from("busy"));
+  for (const [reply, status] of [[there, 200], [missing, 404], [busy!, 429]] as const) { assert.equal(reply.status, status); assert.equal(reply.headers.get("access-control-allow-origin"), "*", `${status} 답을 다른 화면에서 읽을 수 없다`); }
+  assert.notEqual(missing.headers.get("cache-control"), there.headers.get("cache-control"), "없는 번호를 담아 두면 막 올린 사업이 없는 것으로 보인다");
+
   const code = (reply: { status: number; body: unknown }) => [reply.status, (reply.body as Rpc).error?.code];
   const discover = (await modern("server/discover")).body as Rpc;
   assert.equal(discover.result!.resultType, "complete"); assert.ok(discover.result!.supportedVersions.includes(MCP_MODERN)); assert.ok(discover.result!._meta["io.modelcontextprotocol/serverInfo"].name);

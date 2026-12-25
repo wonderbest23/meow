@@ -6,7 +6,8 @@ import { PEOPLE_AGENT_CHAT_ENV, PEOPLE_FRIENDS_ENV, type FriendView } from "../l
 import { actOnFriend, listFriends, makeInvite, memoryLinkStore, readInvite, sendRequest, type FriendsDeps, type LinkStore } from "../lib/people/friends";
 import { peerAgentHandler } from "../lib/people/peer-agent";
 import { businessMarkdown, catalogBusinesses } from "../lib/open/catalog";
-import { listOpen, memoryOpenStore, reportOpen, writeOpen, type OpenDeps } from "../lib/open/open-businesses";
+import { listOpen, reportOpen, writeOpen, type OpenDeps } from "../lib/open/open-businesses";
+import { memoryOpenStore } from "../lib/open/open-store";
 import { CONTENT_REPORTS_ENV, REPORT_LIMITS, REPORT_REASONS, REPORT_TARGETS } from "../lib/reports/report-config";
 import { adminReportView, memoryReportStore, submitReport, type ReportDeps, type ReportRow, type ReportStore } from "../lib/reports/reports";
 import { USER_CONTENT_FIND, USER_CONTENT_ROOTS, USER_CONTENT_SURFACES, type UserContentSurface } from "../lib/reports/surfaces";

@@ -105,6 +105,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     // 사업 구경 › 사람들 — 내가 올린 사업(받은 고칠 점은 따라 지워진다)과 내가 적은 고칠 점. 표가 없으면 건너뜀
     await optionalDelete("open_businesses", "owner_hash", ownerHash);
     await optionalDelete("open_suggestions", "owner_hash", ownerHash);
+    // 신고가 있던 채 내린 글의 표시(글은 없다)
+    await optionalDelete("open_closed", "owner_hash", ownerHash);
     // 자체 서명 링크 — 내가 만든 서명 요청(열람 · 서명 기록은 따라 지워진다 · 표가 없으면 건너뜀). 모음함의 서명본은 결과물과 함께 지워진다
     await optionalDelete("sign_requests", "owner_hash", ownerHash);
     // 신청(사무실 계약 · 세무사 상담 — lib/apply) — 내가 낸 신청(이름 · 휴대폰 · 칸 값). 표가 없으면 건너뜀

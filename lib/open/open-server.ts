@@ -4,10 +4,11 @@ import { isEditorPreviewAccount } from "../landing/editor-preview";
 import { checkRateLimit } from "../rate-limit";
 import { syntheticPreviewEnabled } from "../synthetic-preview";
 import { OPEN_PREVIEW_COOKIE, openBusinessesOn } from "./open-config";
-import { memoryOpenStore, supabaseOpenStore, type OpenDeps, type OpenStore } from "./open-businesses";
+import type { OpenDeps } from "./open-businesses";
+import { memoryOpenStore, supabaseOpenStore, type OpenStore } from "./open-store";
 
 /*
- * 열린 사업의 서버 연결 한 곳 — 저장소(운영 DB 가 있으면 표 open_businesses · open_suggestions, 미리보기는 프로세스 메모리) · 하루 한도 · 시험 쿠키.
+ * 열린 사업의 서버 연결 한 곳 — 저장소(운영 DB 가 있으면 표 open_businesses · open_suggestions · open_closed, 미리보기는 프로세스 메모리) · 하루 한도 · 시험 쿠키.
  * 판단은 lib/open/open-businesses.ts. 스위치가 꺼져 있으면 저장소를 부르지 않는다.
  */
 const DAY_MS = 24 * 60 * 60 * 1000;
