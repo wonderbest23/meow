@@ -160,6 +160,8 @@ assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "�
   for (const mark of ["거래완료 ", "계약 완료 "]) assert.equal(left(mark, room), 0, mark);
   // 앞 가게가 문을 닫아 나온 매물은 아직 있는 자리다
   assert.equal(left("카페 폐업으로 급매 ", room), 1);
+  // 우리 동네 가게부터, 우리 지역에 오지 않는 배송 업체는 빼고, 이름난 비싼 모델 하나로 장비 값을 대신하지 않는다(2026-12-26 7차 심사 세 편)
+  assert.match(FACTS_SYSTEM, /우리 지역에 오지 않는 곳은 적지 않습니다/); assert.match(factsRequest({ business: "네일샵", offer: "젤네일", price: "45000", customer: "", area: "마포구 합정역", premises: true, online: false }), /동네 이름을 넣어/);
   assert.match(FACTS_SYSTEM, /문을 닫은/); assert.match(FACTS_SYSTEM, /거래가 끝난/);
 }
 // '합정역 근처'라고 말한 사업에 '합정점'은 이 동네다. 도시 이름만 같은 곳은 아니다
