@@ -16,7 +16,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,6 +40,10 @@ jobs:
 
       - name: Build preview (production build, fake AI, memory DB)
         run: bash scripts/preview/build.sh
+
+      # 배포와 같은 묶기 — 서버 묶음이 클라우드플레어 크기 한도에 가까워지면 병합 전에 빨강(2026-12-06 · 2026-12-25 두 번, 병합 뒤 배포에서야 막혔다)
+      - name: Server bundle fits (same packing as deploy, nothing uploaded)
+        run: npm run bundle:server
 
   screen-rules:
     runs-on: ubuntu-latest
