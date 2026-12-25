@@ -183,7 +183,8 @@ async function main() {
     for (const item of CASES) {
       const { coach, plan } = build(item), cash = intakeCashflow(plan, coach)!;
       const line = money.moneyFacts(cash.flow, cash.rebuild, money.planVerdict(cash.flow)).split("\n").find(text => text.includes("계속할지 정하는 선"))!;
-      assert.match(line, /그 사이면 하던 방법에서 한 가지만 고치고 4주를 더 봄|그보다 적으면 .*바꿈/, item.name);
+      // 하나와 하나도 없음 사이에는 수가 없다 — 그때만 두 갈래다
+      assert.match(line, /그 사이면 하던 방법에서 한 가지만 고치고 4주를 더 봄|그보다 적으면 .*바꿈|한 달 1[가-힣]+ 이상이면 계속[^,]*, 한 [가-힣]+도 없으면 .*바꿈/, item.name);
     }
   });
   await rule("시스템이 붙이는 표는 세 칸까지 — 휴대폰에서 네 칸 표는 한 줄이 카드 한 장으로 쪼개진다", () => {
@@ -473,6 +474,37 @@ async function main() {
     }
     assert.ok(seen >= 2, `바꾼 조건이 있는 사업 ${seen}`);
   });
+  await rule("드문 값에서도 말과 표가 맞는다 — 목표가 아주 크거나 작을 때 · 고정비가 거의 없을 때 · 만 원으로 안 떨어질 때 · 예산만 늘릴 때", () => {
+    // 2026-12-26 4차 독립 대조가 값 900가지를 돌려 찾은 것. 넷 다 흔한 사업에서는 안 보인다
+    const nail = (fields: Record<string, string>): Case => ({ ...NAIL, name: JSON.stringify(fields), fields: Object.entries({ offer: "젤네일", customer: "직장인", price: "45,000원", unitCost: "6,000원", cost: "1,800,000원", budget: "15,000,000원", hoursPerWeek: "50시간", capacity: "대표자 혼자 / 하루 6건", ...fields }) });
+    const lesson = (fields: Record<string, string>): Case => ({ name: JSON.stringify(fields), industry: "education", business: "대치동 중학생 1:1 수학 방문·화상 과외", fields: Object.entries({ offer: "중학 수학 1:1 주 2회", customer: "학부모", price: "150,000원", unitCost: "45,000원", cost: "100,000원", budget: "2,000,000원", hoursPerWeek: "25시간", capacity: "대표 혼자 / 한 달 8명", ...fields }) });
+    const all = [...CASES, NAIL, SIDE,
+      ...["1,234,567원", "1,800,000원", "987,654원", "2,345,678원"].flatMap(cost => ["7,000,000원", "10,000,000원", "20,000,000원", "33,333,333원"].flatMap(budget => ["재방문 고객 100명", "재방문 고객 5명", "6개월 안에 흑자", ""].flatMap(goal => ["하루 2건", "하루 6건"].map(volume => nail({ cost, budget, capacity: `대표자 혼자 / ${volume}`, ...(goal ? { goal } : {}) }))))),
+      nail({ cost: "0원", budget: "5,000,000원" }), lesson({ cost: "0원" }), nail({ setupCost: "15,000,000원", budget: "20,000,000원" }), lesson({}), lesson({ cost: "50,000원" }), lesson({ cost: "300,000원", goal: "한 달 3명" })];
+    const kinds = { over: 0, small: 0, budget: 0, free: 0, split: 0, few: 0 }, shown = (text: string) => { const back = text.includes("모자람") ? -1 : 1, eok = Number(text.match(/([\d,]+)억/)?.[1].replace(/,/g, "") ?? 0), ten = Number(text.match(/([\d,]+)만/)?.[1].replace(/,/g, "") ?? 0); return back * (eok * 10_000 + ten); };
+    for (const item of all) {
+      const { coach, plan } = build(item), cash = intakeCashflow(plan, coach);
+      if (!cash) continue;
+      const { flow, rebuild } = cash, verdict = money.planVerdict(flow), way = money.recommendedWay(flow, rebuild), next = money.changedOf(flow, way), facts = money.moneyFacts(flow, rebuild, verdict), glance = money.glanceBlock(flow, rebuild, way), block = money.moneyBlock(flow, verdict.kind, way), text = `${facts}\n${glance}\n${block}`;
+      const keep = facts.split("\n").find(line => line.includes("계속할지 정하는 선"))!;
+      assert.doesNotMatch(text, /없음 이상|(?<!\d)0명\(|한 [가-힣]+도 없음/, `${item.name}\n${text.match(/.*(?:없음 이상|0명\(|한 [가-힣]+도 없음).*/)?.[0]}`);
+      if (/한 [가-힣]+도 없으면/.test(keep)) { kinds.few++; assert.doesNotMatch(keep, /한 달 1[가-힣]+ 이상이면 계속.*그 사이면/, keep); }
+      // 말한 목표가 할 수 있는 양보다 많으면, 줄인 양을 '목표'라고 부르지 않는다
+      const said = flow.goal ? Math.ceil(flow.goal.revenue / flow.unitPrice) : 0;
+      if (flow.capacity && said > flow.capacity.volume) { kinds.over++; assert.doesNotMatch(`${facts.split("\n")[0]}\n${glance}`, /목표\(|목표를 채/, item.name); }
+      // 표의 줄을 보이는 수 그대로 더하면 준비 예산이다
+      const rows = glance.split("## 가진 돈 나누기")[1]?.split("\n").filter(line => line.startsWith("| ")).slice(2).map(line => line.split("|").slice(2, -1).map(shown));
+      if (rows) { kinds.split++; const total = rows.pop()!; total.forEach((value, at) => assert.equal(rows.reduce((sum, row) => sum + row[at], 0), value, `${item.name}\n${glance}`)); }
+      // 목표만 작은 사업에 '크기를 줄이라'고 하지 않는다 — 목표를 얼마로 올리면 되는지 말한다
+      const conclusion = facts.split("\n")[0];
+      if (said && said < flow.breakEven && /목표를 한 달/.test(conclusion)) { kinds.small++; assert.match(conclusion, /길은 있습니다\. 목표를 한 달 [\d,]+건/); }
+      // 예산만 늘리는 길이면 바꾼 조건에 그 예산이 적힌다
+      if (next && next.unitPrice === flow.unitPrice && next.monthlyFixedCost === flow.monthlyFixedCost) { kinds.budget++; assert.ok(block.includes(`바꾼 조건으로 셈했습니다(준비 예산 ${money.man(next.budget!)})`), block.slice(0, 200)); assert.match(facts, /지금 조건은 [^\n]*준비 예산/); }
+      // 매달 나가는 돈이 없으면 본전 줄도, 0원뿐인 12개월 표도 없다
+      if (flow.monthlyFixedCost === 0) { kinds.free++; assert.doesNotMatch(block, /^## 12개월|0원\(본전\)|\| 0[가-힣]* \|/m); assert.match(glance, /\| 본전 \| 한 [가-힣]+부터 남음/); assert.doesNotMatch(glance, /더 들면 본전/); }
+    }
+    for (const [kind, count] of Object.entries(kinds)) assert.ok(count > 0, `${kind}: 시험에 그런 사업이 없다`);
+  });
   await rule("가장 중요한 돈 표(숫자로 보면 · 가진 돈 나누기)는 첫 장에 있고, 맨 끝 장에는 표를 붙이지 않는다", () => {
     for (const item of everyCase) {
       const { coach, plan } = build(item), blocks = service.appendedBlocks(plan, coach, facts), order = Object.keys(blocks).filter(key => /가진 돈 나누기/.test(blocks[key].join("\n")));
@@ -572,13 +604,14 @@ async function main() {
       const line = calculation.split("\n").find(text => text.includes("계속할지 정하는 선"))!, way = money.recommendedWay(cash.flow, cash.rebuild), base = money.changedOf(cash.flow, way) ?? cash.flow;
       const best = money.bankCases(cash.flow, money.changedOf(cash.flow, way)).find(entry => entry.key !== "careful");
       if (!best || base.breakEven <= 0) continue;
-      const go = Math.min(best.volumes[1], base.breakEven);
+      const go = Math.max(1, Math.min(best.volumes[1], base.breakEven));
       assert.ok(line.includes(money.volumeText(base, go, false)), `${item.name}: ${line}`);
       // 둘째 달 목표가 아직 본전 아래면, 계속하는 동안 얼마가 빠지는지도 말한다
       // 빠지는 돈은 화면에 적힌 수로 셈한 값 — '하루 35잔이면 114만 원'을 손님이 셈하면 117만 원이었다(2026-12-26 7차 심사)
       const said = money.volumeText(base, go, false).match(/^하루 ([\d,]+)/), loss = base.monthlyFixedCost - (said ? Number(said[1].replace(/,/g, "")) * money.countPeriod(base)!.days : go) * base.contribution;
       if (loss >= 10_000) assert.ok(line.includes(`약 ${money.man(loss)}이 빠지는 것`), `${item.name}: ${line}`);
-      if (best.volumes[0] < go) assert.match(line, /적으면 새로 돈 쓰는 일을 멈추고 [^,]+ 하나를 바꿈, 그 사이면 하던 방법에서 한 가지만 고치고 4주/, item.name);
+      if (best.volumes[0] === 0 && go === 1) assert.match(line, /한 [가-힣]+도 없으면 새로 돈 쓰는 일을 멈추고 [^,]+ 하나를 바꿈/, item.name);
+      else if (best.volumes[0] < go) assert.match(line, /적으면 새로 돈 쓰는 일을 멈추고 [^,]+ 하나를 바꿈, 그 사이면 하던 방법에서 한 가지만 고치고 4주/, item.name);
     }
   });
   await rule("하루 시간표가 결론의 목표를 담는다 — 결론은 '목표를 채우면'인데 시간표로는 목표에 못 닿는 글이 되지 않게", () => {

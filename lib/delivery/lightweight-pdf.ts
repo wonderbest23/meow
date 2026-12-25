@@ -49,6 +49,17 @@ const CHART_HEIGHT = 168;
  * (재검증 2026-10-22 2차: 12개월 누적 표를 통째로 다음 쪽으로 미느라 12쪽 아래 절반이 비었다).
  */
 const KEEP_TABLE_WHOLE = 180;
+/** 표를 시작하려면 이만큼은 한 쪽에 남아 있어야 한다 — 작은 표와 두 줄짜리 표는 통째로, 큰 표는 머리줄과 첫 줄. heights 는 머리줄부터 줄마다 높이 */
+export function tableLead(heights: readonly number[]): number {
+  const total = heights.reduce((sum, height) => sum + height, 0) + 15;
+  return total <= KEEP_TABLE_WHOLE || (heights.length <= 3 && total <= PAGE_BODY) ? total : heights[0] + (heights[1] ?? 0) + 3;
+}
+/** 이 줄 앞에서 쪽을 넘길까 — 안 들어가면 넘기고, 마지막 한 줄만 다음 쪽에 홀로 남게 되면 그 앞 줄부터 함께 넘긴다. room 은 이 쪽에 남은 높이 */
+export function breakTableBefore(heights: readonly number[], at: number, room: number): boolean {
+  if (at < 1) return false;
+  if (heights[at] + 3 > room) return true;
+  return at > 1 && at === heights.length - 2 && heights[at] + heights[at + 1] + 3 > room;
+}
 /** 쪽을 넘겨 나누는 문단은 앞뒤 쪽에 이만큼 줄을 남긴다 */
 const MIN_SPLIT_LINES = 2;
 /* 공문서 양식 — 검정·회색만 쓴다(차트만 화면과 같은 색) */
@@ -454,8 +465,11 @@ class PdfLayout {
       const body = lead ? inlineText(lead.rest) : inlineText(token.tokens, token.text);
       const next = nextIndex();
       // 머리말('□ 문제')만 있는 문단은 소제목처럼 다음 덩어리와 함께 잰다
-      return (lead ? this.headingHeight(lead.label, 4) : 0)
-        + (body ? Math.min(3, this.wrap(body, CONTENT_WIDTH, 10).length) * 15.5 + 8 : next >= 0 && depth < 3 ? this.leadHeight(tokens, next, depth + 1) : 0);
+      const lines = body ? this.wrap(body, CONTENT_WIDTH, 10).length : 0;
+      // 표를 여는 한두 줄('… 인터넷에서 찾은 값입니다')은 그 표와 같은 쪽에 둔다
+      const table = lines && lines <= 2 && next >= 0 && depth < 3 && tokens[next].type === "table" ? this.leadHeight(tokens, next, depth + 1) : 0;
+      return (lead ? this.headingHeight(lead.label, 4) : 0) + table
+        + (body ? Math.min(3, lines) * 15.5 + 8 : next >= 0 && depth < 3 ? this.leadHeight(tokens, next, depth + 1) : 0);
     }
     if (token.type === "list") {
       const first = (token as Tokens.List).items[0];
@@ -463,9 +477,9 @@ class PdfLayout {
     }
     if (token.type === "blockquote") return Math.max(38, this.wrap(inlineText(token.tokens, token.text), CONTENT_WIDTH - 32, 9).length * 14 + 20) + 10;
     if (token.type === "table") {
-      const { rows, total } = this.measureTable(token as Tokens.Table);
+      const { rows } = this.measureTable(token as Tokens.Table);
       // 작은 표는 통째로 옮겨지므로 표 전체, 큰 표는 머리줄과 첫 줄(나머지는 쪽을 넘겨 이어 그린다)
-      return total + 15 <= KEEP_TABLE_WHOLE ? total + 15 : rows.slice(0, 2).reduce((sum, row) => sum + row.height, 0) + 3;
+      return tableLead(rows.map(row => row.height));
     }
     if (token.type === "code") return (token as Tokens.Code).lang === CHART_FENCE_LANG ? CHART_HEIGHT + 34 : this.wrap(token.text, CONTENT_WIDTH - 12, 8).length * 12.4 + 8;
     return 24;
@@ -681,7 +695,7 @@ class PdfLayout {
       const lines = Math.max(...lineCounts);
       return { values, lines, height: Math.max(28, lines * 12 + 12) };
     });
-    return { widths, aligns, rows: measured, total: sum(measured.map(row => row.height)) };
+    return { widths, aligns, rows: measured };
   }
 
   /**
@@ -689,8 +703,8 @@ class PdfLayout {
    * 넘어간 쪽 첫머리에는 머리줄을 다시 그린다(무슨 칸인지 알 수 있게).
    */
   private table(token: Tokens.Table) {
-    const { widths, aligns, rows, total } = this.measureTable(token);
-    this.ensure(total + 15 <= KEEP_TABLE_WHOLE ? total + 15 : rows.slice(0, 2).reduce((sum, row) => sum + row.height, 0) + 3);
+    const { widths, aligns, rows } = this.measureTable(token), heights = rows.map(row => row.height);
+    this.ensure(tableLead(heights));
     const drawRow = ({ values, lines, height }: { values: string[]; lines: number; height: number }, header: boolean) => {
       const top = this.page.cursor;
       /* 글 덩어리를 칸 세로 가운데에 — 예전엔 늘 위 5pt 에 붙어 한 줄 칸은 위 7pt·아래 14pt 로 쏠려 보였다(점검 r41-B).
@@ -710,7 +724,7 @@ class PdfLayout {
       this.page.cursor += height;
     };
     rows.forEach((row, rowIndex) => {
-      if (rowIndex > 0 && this.page.cursor + row.height + 3 > PAGE_HEIGHT - BOTTOM) {
+      if (breakTableBefore(heights, rowIndex, PAGE_HEIGHT - BOTTOM - this.page.cursor)) {
         this.rule(this.page.cursor, INK, 0.8);
         this.newPage();
         drawRow(rows[0], true);

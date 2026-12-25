@@ -60,6 +60,23 @@ export function numbersSupported(value: string, evidence: string): boolean {
   return seen > 0;
 }
 
+/**
+ * 자리 값의 구실(보증금 · 월세 · 권리금)까지 맞는가 — 글에 그 수가 있어도 바로 앞에 다른 구실이 적혀 있으면('매매 5억' · '관리비 80만') 근거가 아니다.
+ * '보증금/월세 2000/150' · '월세 2000/150'처럼 줄여 쓰거나 아무 구실도 안 적은 수는 줄임 표기로 보고 받는다.
+ */
+const ROLE = "매매가?|분양가?|전세금?|권리금|매출|관리비|월세|임대료|보증금", ROLE_BEFORE = new RegExp(`(${ROLE})[은는이가]?\\s*:?\\s*(?:약\\s*)?$`), ROLES_LISTED = new RegExp(`(?:${ROLE})\\s*[/·,]?\\s*(?:${ROLE})\\s*:?\\s*$`);
+const roleName = (word: string) => (word === "임대료" ? "월세" : word);
+export function rolesSupported(value: string, evidence: string): boolean {
+  const amountOf = (match: RegExpMatchArray) => ({ digits: match[1].replace(/,/g, ""), amount: Math.round(Number(match[1].replace(/,/g, "")) * (match[2] ? UNIT[match[2]] : 1)) });
+  const written = [...evidence.matchAll(NUMBER)].map(match => { const before = evidence.slice(Math.max(0, match.index - 20), match.index); return { ...amountOf(match), role: ROLES_LISTED.test(before) || /^\s*\/\s*\d/.test(evidence.slice(match.index + match[0].length)) ? null : before.match(ROLE_BEFORE)?.[1] ?? null }; });
+  return [...value.matchAll(NUMBER)].every(match => {
+    const role = value.slice(0, match.index).match(ROLE_BEFORE)?.[1];
+    if (!role) return true;
+    const mine = amountOf(match), same = written.filter(one => one.amount === mine.amount || one.digits === mine.digits);
+    return !same.length || same.some(one => !one.role || roleName(one.role) === roleName(role));
+  });
+}
+
 const squash = (text: string) => text.replace(/[\s·.,'"‘’“”()\-_/|]/g, "").toLowerCase();
 function nameSupported(name: string, evidence: string): boolean {
   const body = squash(evidence), whole = squash(name);
@@ -191,6 +208,7 @@ export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date
       const age = dates.get(cite.url);
       if (age && options.now.getTime() - age.getTime() > OLD_YEARS * 365 * 86_400_000) return false;
       if (!numbersSupported(value, evidence)) return false;
+      if (kind === "site" && !rolesSupported(value, evidence)) return false;
       if (GONE[kind]?.test(`${name} ${rawNote} ${evidence}`)) return false;
       if (kind === "competitor" && !nameSupported(name, evidence)) return false;
       if (kind === "site" && area.length && !named(evidence)) return false;

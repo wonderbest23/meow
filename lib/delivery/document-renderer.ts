@@ -11,8 +11,8 @@ import {
   Header,
   HeadingLevel,
   Packer,
-  PageBreak,
   PageNumber,
+  LineRuleType,
   Paragraph,
   ShadingType,
   Table,
@@ -385,6 +385,9 @@ function docxBlocks(document: BusinessDocument, overviewFields?: DocumentProject
   return blocks;
 }
 
+/** 새 쪽에서 시작 — 쪽 넘김 글자(PageBreak)는 아이폰 · 맥 미리보기에서 빈 네모로 보여, 높이 없는 문단의 '앞에서 쪽 나누기'로 넘긴다 */
+const nextPage = () => new Paragraph({ pageBreakBefore: true, spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT }, children: [] });
+
 function coverBlocks(document: BusinessDocument, project: DocumentProjectMeta, first: boolean): Array<Paragraph | Table> {
   const fields = project.coverFields?.length ? project.coverFields : [
     { label: "프로젝트", value: project.title },
@@ -393,7 +396,7 @@ function coverBlocks(document: BusinessDocument, project: DocumentProjectMeta, f
     { label: "문서 버전", value: document.versionLabel },
   ];
   return [
-    ...(!first ? [new Paragraph({ children: [new PageBreak()] })] : []),
+    ...(!first ? [nextPage()] : []),
     // 제목을 굵은 검정 줄 두 개 사이에 가운데로 둔다
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -422,7 +425,7 @@ function coverBlocks(document: BusinessDocument, project: DocumentProjectMeta, f
       indent: { left: 120, right: 120 },
       spacing: { before: 2000, after: 100 },
     }),
-    new Paragraph({ children: [new PageBreak()] }),
+    nextPage(),
   ];
 }
 
