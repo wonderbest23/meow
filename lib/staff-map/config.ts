@@ -1,3 +1,4 @@
+import { modelFor } from "../llm/models";
 import { priceFor } from "../llm/cost";
 
 /*
@@ -33,7 +34,7 @@ export const STAFF_GOOGLE_SCOPES = [
 ] as const;
 
 /** 분류 모델 — 요금표(lib/llm/cost.ts)에 있는 것만(사용량 · 비용 상한이 센다) */
-export const STAFF_MAP_MODEL = "claude-sonnet-5-5";
+export const STAFF_MAP_MODEL = modelFor("staffMap");
 /** llm_usage 의 kind — 관리자 'API 사용량'에 이 이름으로 보인다 */
 export const STAFF_MAP_USAGE_KIND = "staff_map";
 

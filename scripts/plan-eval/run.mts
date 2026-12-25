@@ -10,6 +10,8 @@
  *   ANTHROPIC_API_KEY=… node --require ./scripts/ledger-test-runtime.cjs --import tsx scripts/plan-eval/run.mts --spend --yes
  *   옵션: --sections market/personas,financials/expenses,summary/roadmap,summary/executive  --legacy  --no-ai-grade  --dump-prompts  --key-from <.env 파일>  --out <폴더>
  *         --old-path  전체 한 번에 쓰기(whole-plan.ts)를 건너뛰고 예전처럼 장마다 쓴다(비교용)   --whole-only  못 쓴 장을 예전 길로 채우지 않는다
+ *         --exam  새 모델 견주기: 사업 세 개를 얼려 둔 앞 단계 답(exam/*.json — 이해 · 설계 · 동네 값)으로 시작하고, 계획서 쓰기 · 검토만 부른다(편당 두 번)
+ *         --model <이름>  계획서 쓰기 · 검토 모델(요금표 lib/llm/cost.ts 에 있는 것만). --exam 과 함께 쓴다
  *         --max-krw 30000  실제 원가 누적이 이 금액에 닿으면 다음 사업을 시작하지 않는다(기본 3만 원)
  */
 import { randomUUID } from "node:crypto";
@@ -44,6 +46,29 @@ if (spend) {
 } else {
   process.env.ANTHROPIC_API_KEY = "synthetic-not-a-real-key";
   await import("../synthetic-e2e/fake-anthropic.mjs");
+}
+
+/*
+ * --exam: 새 모델이 나왔을 때 글 쓰는 힘만 견준다(2026-12-26 사장님 "새 모델이 나오면 바로바로"). 앞 단계의 답을 얼려 두어 두 모델이 똑같은 자료를 받고,
+ * 값도 편당 쓰기 · 검토 두 번뿐이다. 얼린 답은 지어낸 사업과 인터넷에 공개된 값이라 손님 정보가 없다.
+ */
+type Exam = { answers: Record<string, unknown>; replies: string[]; facts: string };
+const exam = flag("exam");
+const exams = new Map<string, Exam>();
+let examReplies: string[] = [];
+// 말없이 지금 쓰는 모델로 돌아 엉뚱한 값을 견주지 않게
+if (option("model") && !exam) throw new Error("--model 은 --exam 과 함께 씁니다.");
+/** 얼린 답을 다 쓰고 쓰기 · 검토로 넘어갔나 — 그 전에 답이 모자라면 말없이 실제 AI 로 가지 않고 멈춘다 */
+let examWriting = false, examShort = false;
+if (exam) {
+  if (option("model")) process.env.PLAN_WHOLE_MODEL = option("model");
+  for (const id of ["nail", "sidedish", "mangwon-cafe"]) exams.set(id, JSON.parse(readFileSync(join(option("exam-dir") ?? join(import.meta.dirname, "exam"), `${id}.json`), "utf8")) as Exam);
+  const next = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const ai = String(input instanceof Request ? input.url : input).includes("api.anthropic.com"), reply = ai ? examReplies.shift() : undefined;
+    if (ai && reply === undefined && !examWriting) { examShort = true; throw new Error("얼린 답이 모자랍니다"); }
+    return reply === undefined ? next(input, init) : new Response(JSON.stringify({ id: "exam", type: "message", role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
+  };
 }
 
 /*
@@ -157,19 +182,26 @@ function costOf(list: Call[]) {
   };
 }
 
-const SECTIONS = (option("sections") ?? "market/personas,financials/expenses,summary/roadmap,summary/executive").split(",");
+const SECTIONS = (option("sections") ?? (exam ? "all" : "market/personas,financials/expenses,summary/roadmap,summary/executive")).split(",");
 const only = option("cases")?.split(",");
-const cases = EVAL_CASES.filter(item => !only || only.includes(item.id));
+const cases = EVAL_CASES.filter(item => (!only || only.includes(item.id)) && (!exam || exams.has(item.id))).map(item => (exam ? { ...item, answers: { ...item.answers, ...exams.get(item.id)!.answers } as typeof item.answers } : item));
+if (exam) {
+  const { wholePlanModel } = await import("../../lib/plan-builder/whole-plan-service");
+  if (option("model") && wholePlanModel() !== option("model")) throw new Error(`요금표에 없는 모델입니다: ${option("model")} — lib/llm/cost.ts 에 요금 한 줄을 먼저 적으세요.`);
+  console.log(`[plan-eval] 견주기 시험: ${wholePlanModel()} · 사업 ${cases.length}개 × 쓰기 1 · 검토 1`);
+}
 const runId = new Date().toISOString().replace(/[:.]/g, "-");
 const outDir = option("out") ?? join(".tmp-e2e", "plan-eval", `${runId}-${variant}${spend ? "" : "-fake"}`);
 mkdirSync(join(outDir, "expert"), { recursive: true });
 
 const sectionCount = SECTIONS[0] === "all" ? 10 : SECTIONS.length;
-if (spend) console.log(`[plan-eval] 실제 AI: 사업 ${cases.length}개 × (사업 방향 1 + 설계도 1 + 장 ${sectionCount}개 + 채점 1). 장 1개 약 430원 기준 예상 약 ${Math.round(cases.length * (sectionCount * 430 + 300) / 1000)}천 원 · 상한 ${MAX_KRW.toLocaleString()}원`);
+if (spend && exam) console.log(`[plan-eval] 실제 AI: 사업 ${cases.length}개 × (쓰기 1 + 검토 1) = 요청 ${cases.length * 2}번, Opus 5.6 기준 약 ${(cases.length * 650).toLocaleString()}원 · 상한 ${MAX_KRW.toLocaleString()}원`);
+else if (spend) console.log(`[plan-eval] 실제 AI: 사업 ${cases.length}개 × (사업 방향 1 + 설계도 1 + 장 ${sectionCount}개 + 채점 1). 장 1개 약 430원 기준 예상 약 ${Math.round(cases.length * (sectionCount * 430 + 300) / 1000)}천 원 · 상한 ${MAX_KRW.toLocaleString()}원`);
 
 type Case = typeof EVAL_CASES[number];
 async function runCase(c: Case) {
   const owner = `plan-eval-${c.id}-${runId}`, log: string[] = [];
+  examReplies = [...(exams.get(c.id)?.replies ?? [])]; examWriting = false;
   const save = (command: Record<string, unknown>, options?: { aiAvailable?: boolean; aiAllowed?: boolean }) => saveIntakeCommand(owner, { requestId: randomUUID(), ...command } as never, options);
   let result = await save({ action: "start", mode: c.mode, revision: 0 });
   let snapshot = result.snapshot;
@@ -212,7 +244,10 @@ async function runCase(c: Case) {
   const keys = wanted.map(item => `${item.chapterId}/${item.sectionId}`), written: string[] = [];
   let foundFacts: string | undefined, waves: string[][] = [];
   if (!flag("old-path") && wanted.length >= 3) {
-    const facts = await findPlanFacts({ ownerHash: owner, planId }).catch(error => { log.push(`동네 조사 실패: ${error}`); return { ok: false } as { ok: boolean; facts?: string }; });
+    if (examShort) throw new Error(`얼린 답이 모자랍니다 — 앞 단계의 부르는 차례가 바뀌었으니 exam/${c.id}.json 을 다시 만드세요.`);
+    if (examReplies.length) throw new Error(`얼린 답 ${examReplies.length}개가 남았습니다 — 앞 단계의 부르는 차례가 바뀌었으니 exam/${c.id}.json 을 다시 만드세요.`);
+    const facts = exam ? { ok: true, facts: exams.get(c.id)!.facts } : await findPlanFacts({ ownerHash: owner, planId }).catch(error => { log.push(`동네 조사 실패: ${error}`); return { ok: false } as { ok: boolean; facts?: string }; });
+    examWriting = true;
     log.push(`동네 조사: ${facts.facts ? `${JSON.parse(facts.facts).facts.length}줄` : "없음"}`);
     const whole = await generateAndSaveWholePlan({ ownerHash: owner, planId, sections: wanted, ...(facts.facts ? { facts: facts.facts } : {}) }).catch(error => { log.push(`전체 쓰기 실패: ${error}`); return { ok: false } as { ok: boolean; written?: string[] }; });
     written.push(...(whole.written ?? []));
@@ -220,7 +255,7 @@ async function runCase(c: Case) {
     log.push(`한 번에 쓴 장: ${written.length}/${keys.length}`);
   }
   const left = wanted.filter(item => !written.includes(`${item.chapterId}/${item.sectionId}`));
-  if (left.length && !flag("whole-only")) {
+  if (left.length && !flag("whole-only") && !exam) {
     const outline = await generatePlanOutline({ ownerHash: owner, planId, sections: left });
     waves = sectionWaves(left.map(item => `${item.chapterId}/${item.sectionId}`), outline.ok && outline.outline ? SECTION_CONCURRENCY : 1);
     for (const wave of waves) {
@@ -237,13 +272,13 @@ async function runCase(c: Case) {
   const facts = { price: num("price"), unitCost: num("structure.unitCost"), fixedCost: num("structure.cost"), budget: num("budget"), hoursPerWeek: num("hoursPerWeek") };
   const code = gradeByCode({ caseId: c.id, sections, source, facts });
   const factsText = Object.entries(c.answers).map(([key, value]) => `${key}: ${value}`).join("\n");
-  const graded = flag("no-ai-grade") || !spend || capture ? null : await gradeByAi({ provider: "anthropic", apiKey: process.env.ANTHROPIC_API_KEY!, model: "claude-sonnet-5-5" }, { caseLabel: c.label, facts: factsText, sections });
+  const graded = flag("no-ai-grade") || !spend || capture || exam ? null : await gradeByAi({ provider: "anthropic", apiKey: process.env.ANTHROPIC_API_KEY!, model: "claude-sonnet-5-5" }, { caseLabel: c.label, facts: factsText, sections });
   if (capture) {
     const dir = join(outDir, "capture", c.id);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "capture.json"), JSON.stringify({ caseId: c.id, label: c.label, waves, prompts: captured, financials: tableKey ? { key: tableKey, markdown: intakeFinancialTable(final, coach, tableKey) ?? "" } : null, facts, source }, null, 1));
   }
-  return { id: c.id, label: c.label, tags: c.tags, design: !!coach.design, title: final.title, sections, code, ai: graded?.scores ?? null, aiReasons: graded?.reasons ?? null, log };
+  return { id: c.id, label: c.label, tags: c.tags, design: !!coach.design, title: final.title, sections, facts: foundFacts ?? null, code, ai: graded?.scores ?? null, aiReasons: graded?.reasons ?? null, log };
 }
 
 const TITLES = new Map(["startup", "operating"].flatMap(mode => chaptersForType(COACH_TYPES[mode as "startup" | "operating"]).flatMap(chapter => chapter.sections.map(section => [`${chapter.id}/${section.id}`, section.title] as const))));

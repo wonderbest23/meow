@@ -1,6 +1,7 @@
 // OpenAI와 Anthropic(Claude)을 한 인터페이스로 호출하는 통합 LLM 클라이언트.
 // 호출부는 provider를 신경 쓰지 않고 completeText/completeJson만 쓰면 된다.
 
+import { modelFor } from "./models";
 import { recordLlmUsage } from "./usage";
 import type { BudgetLease, ReserveCost } from "./budget";
 
@@ -365,7 +366,7 @@ function envAlternate(config: LLMConfig): LLMConfig | null {
     return key ? { provider: "openai", apiKey: key, model: process.env.OPENAI_MODEL?.trim() || "gpt-5.6-sol" } : null;
   }
   const key = process.env.ANTHROPIC_API_KEY?.trim();
-  return key ? { provider: "anthropic", apiKey: key, model: process.env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5" } : null;
+  return key ? { provider: "anthropic", apiKey: key, model: process.env.ANTHROPIC_MODEL?.trim() || modelFor("text") } : null;
 }
 
 function completeOnce(config: LLMConfig, params: LLMCompleteParams): Promise<string | null> {

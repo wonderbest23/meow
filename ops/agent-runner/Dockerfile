@@ -7,6 +7,8 @@ WORKDIR /src
 COPY ops/agent-runner/package.json ops/agent-runner/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY lib/agent ./lib/agent
+COPY lib/llm/cost.ts ./lib/llm/cost.ts
+COPY lib/llm/models.ts ./lib/llm/models.ts
 COPY lib/prefs/autonomy.ts ./lib/prefs/autonomy.ts
 COPY lib/rules/human-demands.json ./lib/rules/human-demands.json
 COPY lib/rules/identity-methods.json ./lib/rules/identity-methods.json

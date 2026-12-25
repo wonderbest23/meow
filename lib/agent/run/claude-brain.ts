@@ -1,3 +1,4 @@
+import { modelFor } from "../../llm/models";
 import type Anthropic from "@anthropic-ai/sdk";
 import { prepareFields } from "../fill";
 import type { AgentRecipe, AgentVault } from "../types";
@@ -24,7 +25,7 @@ import type { AgentAction, Brain, BrainInput, HumanReason, Observation, SealedRe
  * 운영 화면(app/ · components/)에서 가져다 쓰지 않는다.
  */
 
-export const CLAUDE_BRAIN_MODEL = "claude-sonnet-5-5";
+export const CLAUDE_BRAIN_MODEL = modelFor("agent");
 
 /** 비용 상한에 닿아 멈출 때 손님에게 보이는 한 줄 — 겹마다 다르다(이 실행 · 내 하루 한도 · 서버 전체) */
 export const LIMIT_STOP_LINES: Readonly<Record<LimitScope, string>> = {

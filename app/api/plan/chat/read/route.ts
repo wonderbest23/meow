@@ -1,3 +1,4 @@
+import { modelFor } from "../../../../../lib/llm/models";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -18,7 +19,7 @@ const requestSchema = z.object({ planId: z.string().trim().min(1).max(120), mess
 const noStore = { "Cache-Control": "private, no-store" };
 const nothing = () => new Response(null, { status: 204, headers: noStore });
 /* 읽기는 작은 모델로 — 시험(60문제 중 59, 한 번 0.6원)을 이 모델로 했다. INTAKE_READER_MODEL 로 바꾼다 */
-const READER_MODEL = "claude-haiku-5-5";
+const READER_MODEL = modelFor("reader");
 
 /*
  * 대화 중 사용자가 적은 말 하나를 AI로 읽어 사업 정보 표를 고친다("AI가 읽고, 코드가 계산한다" — docs/일반모드-AI읽기-설계-2026-11-16.md).

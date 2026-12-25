@@ -13,15 +13,16 @@ export type ModelPrice = { input: number; output: number; cacheRead: number; cac
 
 const price = (input: number, output: number, cacheRead: number): ModelPrice => ({ input, output, cacheRead, cacheWrite: input * 1.25 });
 
-/* 모델 id 앞부분으로 찾는다(날짜가 붙은 id 포함) */
+/* 모델 id 앞부분으로 찾는다(날짜가 붙은 id 포함). 요금은 이 표 한 곳에만 — 출처: https://platform.claude.com/docs/en/about-claude/pricing (2026-12-26 확인) */
 export const MODEL_PRICES: Array<{ prefix: string; label: string; price: ModelPrice }> = [
   { prefix: "claude-opus-5-6", label: "Claude Opus 5.6", price: price(4, 20, 0.2) },
   { prefix: "claude-opus-5-5", label: "Claude Opus 5.5", price: price(4, 20, 0.2) },
   { prefix: "claude-opus-5", label: "Claude Opus 5", price: price(5, 25, 0.5) },
+  { prefix: "claude-fable-5-2", label: "Claude Fable 5.2", price: price(8, 40, 0.2) },
   { prefix: "claude-fable-5-1", label: "Claude Fable 5.1", price: price(10, 50, 0.25) },
   { prefix: "claude-fable-5", label: "Claude Fable 5", price: price(10, 50, 1) },
   { prefix: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", price: price(2, 10, 0.1) },
-  { prefix: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", price: price(2, 10, 0.2) },
+  { prefix: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", price: price(2, 10, 0.1) },
   // 손님 말 읽기(app/api/plan/chat/read/route.ts) · 다음 말 채우기(data/talk/next-say.json fill)가 쓴다. 입력 10만 토큰 이하 요금(넘으면 0.5 · 2.5 — 두 길 모두 짧은 입력)
   { prefix: "claude-haiku-5-5", label: "Claude Haiku 5.5", price: price(0.1, 0.5, 0.01) },
 ];

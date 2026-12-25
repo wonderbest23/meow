@@ -1,8 +1,9 @@
 import { getOpenAIRuntimeConfig } from "../openai/session-config";
 import type { LLMConfig, LLMProvider } from "./complete";
 import { priceFor } from "./cost";
+import { modelFor } from "./models";
 
-export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
+export const DEFAULT_ANTHROPIC_MODEL = modelFor("text");
 
 function openaiConfigFrom(guestHash: string): LLMConfig | null {
   const openai = getOpenAIRuntimeConfig(guestHash);

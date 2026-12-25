@@ -294,10 +294,10 @@ async function main() {
     assert.equal((service.match(/resolvePlanWritingLLMConfig\(job\.ownerHash\)/g) ?? []).length, 2, "설계도 · 장 생성");
     assert.match(generate, /resolvePlanWritingLLMConfig\(identity\.hash\)/, "직접 생성 길");
     assert.ok(!/resolvePlanWritingLLMConfig/.test(read("lib/plan-builder/coach-job.ts")), "사업 방향 정리는 그대로");
-    // 같은 토큰이면 Sonnet 은 Opus 의 절반 남짓(입력 · 출력 요금 절반, 캐시 읽기는 같은 값)
+    // 같은 토큰이면 Sonnet 은 Opus 의 절반(입력 · 출력 · 캐시 읽기 요금이 모두 절반 — 공개 요금표 2026-12-26 확인)
     const row = (model: string) => rowCostUsd({ kind: "generate", model, ok: true, input_tokens: 30_000, output_tokens: 9_000, cache_read_tokens: 10_000, cache_write_tokens: 0, created_at: "" })!;
     const ratio = row("claude-sonnet-5-5") / row("claude-opus-5-5");
-    assert.ok(ratio > 0.5 && ratio < 0.53, `비율 ${ratio.toFixed(3)}`);
+    assert.ok(Math.abs(ratio - 0.5) < 0.01, `비율 ${ratio.toFixed(3)}`);
   });
 
   await rule("h) 이어 하기 · 저장 — 다시 들어와도 계획서로 이끌지 않고, 새 카드는 기기 기록에 남는다", () => {
