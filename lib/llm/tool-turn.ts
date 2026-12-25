@@ -1,4 +1,4 @@
-import { THINKING_HEADROOM, type LLMConfig, type LLMFailure } from "./complete";
+import { httpFailure, THINKING_HEADROOM, type LLMConfig, type LLMFailure } from "./complete";
 import { recordLlmUsage } from "./usage";
 
 /*
@@ -106,7 +106,9 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
   } catch (error) { return done(empty(failed(error))); }
   if (!response.ok || !response.body) {
     const status = response.status;
-    const code: LLMFailure["code"] = status === 429 ? "rate_limited" : status === 401 || status === 403 ? "authentication" : status === 400 || status === 404 || status === 413 ? "invalid_request" : "unavailable";
+    // 크레딧 부족은 400 으로 온다 — 상태 번호만 보면 '잘못된 요청'으로 남아 사장님께 알림이 안 간다(2026-12-25 대조). 그 밖은 상태 번호대로
+    const told = response.ok ? null : await httpFailure(response, "anthropic");
+    const code: LLMFailure["code"] = told?.code === "quota_exhausted" ? "quota_exhausted" : status === 429 ? "rate_limited" : status === 401 || status === 403 ? "authentication" : status === 400 || status === 404 || status === 413 ? "invalid_request" : "unavailable";
     console.error(`[llm] failure kind=${params.kind} provider=anthropic status=${status} code=${code}`);
     return done(empty(code));
   }

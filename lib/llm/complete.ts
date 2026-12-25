@@ -82,7 +82,8 @@ function requestFailure(signal: AbortSignal, error: unknown): LLMFailure["code"]
   return signal.aborted || error instanceof Error && error.name === "AbortError" ? "cancelled" : error instanceof TypeError ? "unavailable" : "invalid_response";
 }
 
-async function httpFailure(response: Response, provider: LLMProvider): Promise<Omit<LLMFailure, "provider">> {
+/** 실패 답 → 까닭. Claude 를 부르는 길은 모두 이 하나로 가른다 — 크레딧 부족은 상태 번호가 400 이라 본문을 읽어야 안다(rule-ai-status-sms) */
+export async function httpFailure(response: Response, provider: LLMProvider): Promise<Omit<LLMFailure, "provider">> {
   const payload = await response.json().catch(() => null) as { error?: { code?: string; type?: string; message?: string } } | null;
   const codes = [payload?.error?.code, payload?.error?.type];
   const classify = (): LLMFailure["code"] => {
@@ -423,9 +424,10 @@ export async function completeText(config: LLMConfig, params: LLMCompleteParams)
       onUsage: event => { usage = event; if(attemptFinished && lease) void lease.settle(event).catch(()=>undefined);params.onAttemptUsage?.(event); if (!policy) params.onUsage?.(event); },
     }), signal, null);
     attemptFinished = true;
+    let unsettled = false; // 우리 비용 장부를 못 적은 것 — Claude 크레딧 부족과 다른 일이라 기록에는 따로 남긴다(충전하라는 문자가 잘못 가지 않게)
     if(lease) {
       const settled=await bounded(lease.settle(usage??null).then(()=>true,()=>false),totalSignal,false);
-      if(!settled){result=null;failure="quota_exhausted";params.onFailure?.({provider:target.provider,code:failure,retryable:false});}
+      if(!settled){unsettled=true;result=null;failure="quota_exhausted";params.onFailure?.({provider:target.provider,code:failure,retryable:false});}
     }
     if (signal.aborted) { result = null; failure = requestFailure(signal, signal.reason); params.onFailure?.({ provider: target.provider, code: failure }); }
     const responseReceived = !!result;
@@ -445,7 +447,7 @@ export async function completeText(config: LLMConfig, params: LLMCompleteParams)
       if (failure) { result = null; params.onFailure?.({ provider: target.provider, code: failure }); }
     }
     console.log("[llm] call", JSON.stringify({ kind: params.kind ?? "etc", provider: target.provider, model: usage?.model ?? target.model, ok: !!result, responseReceived, validation: params.validateJson ? "schema" : params.jsonObject ? "json" : "text", code: failure, elapsedMs: Date.now() - startedAt, inputTokens: usage?.inputTokens ?? null, outputTokens: usage?.outputTokens ?? null }));
-    await bounded(recordLlmUsage(params.kind ?? "etc", target.provider, !!result, usage, { model: usage?.model ?? target.model, elapsedMs: Date.now() - startedAt, failureCode: failure ?? (!result ? "empty_response" : undefined) }), totalSignal, undefined);
+    await bounded(recordLlmUsage(params.kind ?? "etc", target.provider, !!result, usage, { model: usage?.model ?? target.model, elapsedMs: Date.now() - startedAt, failureCode: unsettled ? "budget_unsettled" : failure ?? (!result ? "empty_response" : undefined) }), totalSignal, undefined);
     // 응답을 이미 받았으면 사용량 기록이 마감을 넘겨도 버리지 않는다 — 돈은 이미 냈고, 버리면 같은 장을 다시 사야 한다
     if (totalSignal.aborted && !result) return { result: null, failure: "timeout" as const };
     if (result && policy && usage) params.onUsage?.(usage);
@@ -650,11 +652,11 @@ export async function streamText(
   if (first !== "setup_failed") {
     // 스트리밍도 토큰·모델을 남긴다 — 예전엔 호출 여부만 남아 계획서 섹션 원가가 집계에서 빠졌다
     const u = firstUsage.value;
-    await recordLlmUsage(params.kind ?? "etc", config.provider, first !== null, u ? { inputTokens: u.inputTokens, outputTokens: u.outputTokens, cacheReadTokens: u.cacheReadTokens, cacheWriteTokens: u.cacheWriteTokens } : undefined, { model: u?.model ?? config.model, elapsedMs: Date.now() - startedAt });
+    await recordLlmUsage(params.kind ?? "etc", config.provider, first !== null, u ? { inputTokens: u.inputTokens, outputTokens: u.outputTokens, cacheReadTokens: u.cacheReadTokens, cacheWriteTokens: u.cacheWriteTokens } : undefined, { model: u?.model ?? config.model, elapsedMs: Date.now() - startedAt, ...(first === null ? { failureCode: failure ?? "unavailable" } : {}) });
     return first;
   }
   /* 밖에서 끊은 호출은 실패가 아니다 — 폴백으로 또 부르면 끊은 의미가 없다 */
-  await recordLlmUsage(params.kind ?? "etc", config.provider, false);
+  await recordLlmUsage(params.kind ?? "etc", config.provider, false, undefined, { model: config.model, elapsedMs: Date.now() - startedAt, failureCode: failure ?? "unavailable" }); // 까닭을 남겨야 크레딧 · 열쇠 문제를 바로 알린다(lib/ops/ai-status-sms.ts)
   if (retryable === false || !mayFallback(params, failure)) return null;
   const alt = envAlternate(config);
   if (!alt) return null;
@@ -662,9 +664,10 @@ export async function streamText(
   if (Date.now() >= deadline) return null;
   const secondUsage: { value: StreamUsage | null } = { value: null };
   const secondStarted = Date.now();
-  const second = await streamOnce(alt, { ...params, timeoutMs: Math.max(1, deadline - Date.now()) }, onDelta, secondUsage);
+  let altFailure: LLMFailure["code"] | undefined;
+  const second = await streamOnce(alt, { ...params, timeoutMs: Math.max(1, deadline - Date.now()), onFailure: event => { altFailure = event.code; params.onFailure?.(event); } }, onDelta, secondUsage);
   const su = secondUsage.value;
-  await recordLlmUsage(params.kind ?? "etc", alt.provider, second !== "setup_failed" && second !== null, su ? { inputTokens: su.inputTokens, outputTokens: su.outputTokens, cacheReadTokens: su.cacheReadTokens, cacheWriteTokens: su.cacheWriteTokens } : undefined, { model: su?.model ?? alt.model, elapsedMs: Date.now() - secondStarted });
+  await recordLlmUsage(params.kind ?? "etc", alt.provider, second !== "setup_failed" && second !== null, su ? { inputTokens: su.inputTokens, outputTokens: su.outputTokens, cacheReadTokens: su.cacheReadTokens, cacheWriteTokens: su.cacheWriteTokens } : undefined, { model: su?.model ?? alt.model, elapsedMs: Date.now() - secondStarted, ...(second === "setup_failed" || second === null ? { failureCode: altFailure ?? "unavailable" } : {}) });
   return second === "setup_failed" ? null : second;
 }
 

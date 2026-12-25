@@ -164,6 +164,7 @@ suites.push("rule-voice-vendors-wired"); // 음성 업체 연결 — 요청 모�
 suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
 suites.push("notice-table"); // 알림 자료 표 한 곳 · 틀 셋 · 기본 줄 · 손님 차례 단추 · 앱 밖 연결 자리(스위치 꺼짐)
+suites.push("rule-ai-status-sms"); // Claude 크레딧 · 열쇠가 막히면 사장님께 문자(2026-12-25)
 suites.push("rule-guest-first-use"); // 처음 온 사람이 막다른 길에 서지 않는다(2026-12-25)
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("usage-period");

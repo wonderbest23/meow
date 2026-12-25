@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { LLMConfig } from "../llm/complete";
+import { httpFailure, type LLMConfig } from "../llm/complete";
+import { recordLlmUsage } from "../llm/usage";
 import type { ProjectRecord } from "../service-domain";
 import { isOfficialEvidenceUrl, type MarketEvidence } from "./domain";
 
@@ -356,6 +357,7 @@ async function researchWithAnthropic(context: MarketResearchBusinessContext, con
   const cited = new Map<string, UrlCitation>();
   for (let turn = 0; turn < 4; turn += 1) {
     let response: Response;
+    const startedAt = Date.now();
     try {
       response = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
@@ -376,6 +378,8 @@ async function researchWithAnthropic(context: MarketResearchBusinessContext, con
         ? "MARKET_RESEARCH_TIMEOUT"
         : "MARKET_RESEARCH_UNAVAILABLE");
     }
+    // 실패는 까닭과 함께 남긴다 — 크레딧 · 열쇠가 막히면 사장님께 문자(lib/ops/ai-status-sms.ts)
+    if (!response.ok) await recordLlmUsage("market-research", "anthropic", false, undefined, { model: config.model, elapsedMs: Date.now() - startedAt, failureCode: (await httpFailure(response.clone(), "anthropic")).code });
     const payload = await response.json().catch(() => null) as { stop_reason?: string; content?: AnthropicBlock[]; error?: { message?: string } } | null;
     if (!response.ok || !payload) {
       throw new Error(response.status === 429
