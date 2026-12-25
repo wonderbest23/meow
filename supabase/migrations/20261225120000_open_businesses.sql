@@ -1,4 +1,4 @@
--- 열린 사업 — 사람들이 올린 사업과 고칠 점(새 표 둘). lib/open/open-businesses.ts
+-- 열린 사업 — 사람들이 올린 사업과 고칠 점, 신고가 있던 채 내린 자리(새 표 셋). lib/open/open-store.ts
 -- 서비스 열쇠로만 접근. 반복 실행 안전. 운영 적용은 사장님 OK 뒤(한 개씩), 적용한 다음 스위치 OPEN_BUSINESSES_ENABLED=1.
 -- 적용 전(스위치 꺼짐)에는 '사람들' 칸 · 올리기 · 길이 모두 없다 — 앱은 그대로 돈다.
 --
@@ -8,8 +8,12 @@
 --   state       open 보임 · held 서로 다른 계정 셋이 신고해 운영팀이 볼 때까지 내려감
 --   reporters   신고한 계정 표시(그 사업에서만 뜻이 있는 짧은 해시 — 계정 해시가 아니다)
 -- open_suggestions  줄 하나 = 고칠 점 하나. 사업을 내리면 같이 지워진다
---   state       new 새 제안 · used 올린 사람이 반영함 · hidden 올린 사람이 숨김 · held 신고로 내려감
--- 탈퇴하면 그 계정이 올린 사업과 적은 고칠 점을 모두 지운다(lib/account-delete.ts).
+--   state       new 새 제안 · used 올린 사람이 반영함 · hidden 올린 사람이 숨김
+--   held        신고로 가려짐 — state 와 따로 두어, 되돌리면 반영 · 숨김이 그대로 남는다
+-- open_closed       줄 하나 = 신고가 있던 채 내린(또는 운영팀이 지운) 사업의 자리. 글은 없다 — 같은 글을 다시 올리면 신고가 이어지게
+--   id          내린 사업의 번호 · prints 같은 계정의 같은 글인지 알아볼 표시(되돌려 읽을 수 없다)
+--   state       open · held 내릴 때의 처지 · removed 운영팀이 지움(다시 올릴 수 없다)
+-- 탈퇴하면 그 계정이 올린 사업과 적은 고칠 점, 내린 자리를 모두 지운다(lib/account-delete.ts).
 create table if not exists public.open_businesses (
   id         text primary key,
   owner_hash text not null,
@@ -32,8 +36,17 @@ create table if not exists public.open_suggestions (
   owner_hash  text not null,
   text        text not null,
   state       text not null default 'new',
+  held        boolean not null default false,
   reporters   text[] not null default '{}',
   created_at  timestamptz not null default now()
+);
+create table if not exists public.open_closed (
+  id         text primary key,
+  owner_hash text not null,
+  prints     text[] not null,
+  state      text not null,
+  reporters  text[] not null default '{}',
+  closed_at  timestamptz not null default now()
 );
 do $$ begin
   alter table public.open_businesses add constraint open_businesses_state check (state in ('open', 'held'));
@@ -42,7 +55,10 @@ do $$ begin
   alter table public.open_businesses add constraint open_businesses_size check (char_length(name) between 1 and 40 and char_length(line) between 1 and 60 and char_length(learned) <= 300);
 exception when duplicate_object then null; end $$;
 do $$ begin
-  alter table public.open_suggestions add constraint open_suggestions_state check (state in ('new', 'used', 'hidden', 'held'));
+  alter table public.open_suggestions add constraint open_suggestions_state check (state in ('new', 'used', 'hidden'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.open_closed add constraint open_closed_state check (state in ('open', 'held', 'removed'));
 exception when duplicate_object then null; end $$;
 do $$ begin
   alter table public.open_suggestions add constraint open_suggestions_size check (char_length(text) between 1 and 200);
@@ -52,9 +68,11 @@ create index if not exists open_businesses_owner_hash on public.open_businesses 
 create index if not exists open_suggestions_business_id on public.open_suggestions (business_id, created_at desc);
 create index if not exists open_suggestions_owner_hash on public.open_suggestions (owner_hash);
 alter table public.open_businesses enable row level security;
+create index if not exists open_closed_owner_hash on public.open_closed (owner_hash);
 alter table public.open_suggestions enable row level security;
-revoke all on public.open_businesses, public.open_suggestions from public, anon, authenticated;
-grant all on public.open_businesses, public.open_suggestions to service_role;
+alter table public.open_closed enable row level security;
+revoke all on public.open_businesses, public.open_suggestions, public.open_closed from public, anon, authenticated;
+grant all on public.open_businesses, public.open_suggestions, public.open_closed to service_role;
 -- 신고 표(있을 때만)가 새 대상 두 가지를 받게 — 허용 값만 늘린다(줄은 바꾸지 않는다)
 do $$ begin
   if to_regclass('public.content_reports') is not null then

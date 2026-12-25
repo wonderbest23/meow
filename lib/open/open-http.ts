@@ -3,6 +3,7 @@ import { syntheticPreviewEnabled } from "../synthetic-preview";
 import { enforceRateLimit } from "../rate-limit";
 import { catalogBusinesses, catalogStartup, type CatalogBusiness } from "./catalog";
 import { listOpen } from "./open-businesses";
+import { OPEN_DATA_MISSING } from "./open-config";
 import { openDeps } from "./open-server";
 
 /*
@@ -18,7 +19,9 @@ export function ourHost(list: Headers, env: Record<string, string | undefined> =
 }
 export async function openGuard(request: Request): Promise<Response | null> {
   if (!ourHost(request.headers)) return new Response(null, { status: 404 });
-  return enforceRateLimit("open-read", request, { limit: 120, windowMs: 60_000 });
+  const busy = await enforceRateLimit("open-read", request, { limit: 120, windowMs: 60_000 });
+  busy?.headers.set("Access-Control-Allow-Origin", "*");
+  return busy;
 }
 /** 사람들 사업은 켜져 있을 때만 — 못 읽어도 예시는 나간다. 누구나 자주 부르는 길이라 30초는 담아 둔 목록으로 답한다(미리보기는 늘 새로) */
 const KEEP_MS = 30_000;
@@ -33,4 +36,6 @@ export async function openCatalog(): Promise<CatalogBusiness[]> {
 }
 export const openStartup = () => catalogStartup(kstToday(new Date()));
 export const openText = (body: string, type: "text/plain" | "text/markdown") => new Response(body, { headers: { ...OPEN_HEADERS, "Content-Type": `${type}; charset=utf-8` } });
+/** 없는 번호 — 막 올린 사업이 없는 것으로 남지 않게 담아 두지 않는다 */
+export const openMissing = () => new Response(OPEN_DATA_MISSING, { status: 404, headers: { ...OPEN_HEADERS, "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" } });
 export const openJson = (body: unknown) => Response.json(body, { headers: OPEN_HEADERS });
