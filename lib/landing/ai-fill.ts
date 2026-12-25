@@ -28,13 +28,26 @@ const clip = (value: unknown, max: number) => {
  * 사진 지시문 — 사진을 만드는 AI(lib/landing/ai-photos.ts)에게 줄 글이고 손님에게는 보이지 않는다.
  * 스위치(HOMEPAGE_AI_PHOTOS_ENABLED)가 켜졌을 때만 모델에게 부탁하고 읽는다. 칸마다 기본값이 있어 일부만 와도 통과한다.
  */
+/*
+ * 가게 종류 — 글 채우기 AI 가 꼭 하나를 골라 쓰는 판정 칸(지시문 PHOTO_RULES 의 shopKind 줄). 미용 넷이면 '시술'이 풀린다(isMedicalPhotoTexts).
+ * 참 · 거짓 칸(beautyOnly)을 예시에 false 로 써 두었더니 운영 AI 가 네일숍에도 그대로 베꼈다(2026-12-24) — 그래서 예시에는 고를 수 없는 빈 값을 두고 고르게 한다.
+ */
+export const PHOTO_SHOP_KINDS = ["nail", "lash", "hair", "wax", "other"] as const;
+export type PhotoShopKind = (typeof PHOTO_SHOP_KINDS)[number];
+const BEAUTY_SHOP_KINDS: readonly PhotoShopKind[] = ["nail", "lash", "hair", "wax"];
+function readShopKind(raw: unknown): PhotoShopKind | undefined {
+  const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return (PHOTO_SHOP_KINDS as readonly string[]).includes(value) ? value as PhotoShopKind : undefined;
+}
 export const photoPlanSchema = z.object({
   hero: z.string().max(120).default(""),
   menu: z.array(z.string().max(100)).max(3).default([]),
   cards: z.array(z.string().max(100)).max(4).default([]),
   mood: z.string().max(80).default(""),
   logo: z.object({ symbol: z.string().max(80).default(""), color: z.string().max(20).default("") }).default({ symbol: "", color: "" }),
-  /* 글 채우기 AI 의 판정 — 계획서의 '시술'이 모두 미용업 일이고 의료와 닿는 것이 하나도 없을 때만 true(아래 isMedicalPhotoTexts). 없으면(옛 글) false 로 본다 */
+  /* 글 채우기 AI 가 고른 가게 종류(없으면 옛 글 · 못 읽은 답) — 까닭 기록에 쓴다 */
+  shopKind: z.enum(PHOTO_SHOP_KINDS).optional(),
+  /* 미용 가게인가 — shopKind 가 미용 넷일 때 코드가 true 로 적는다(AI 가 직접 쓰는 칸이 아니다). 987 때 저장된 글은 이 칸만 있다. 없으면 false 로 본다 */
   beautyOnly: z.boolean().optional(),
 });
 export type PhotoPlan = z.infer<typeof photoPlanSchema>;
@@ -88,11 +101,17 @@ export function withoutVisitInfoAsks(copy: HomepageCopy): HomepageCopy {
 
 /** 모델 답을 칸 크기에 맞게 다듬는다 — 조금 넘친 글은 자르고, 빈 카드는 버린다. 못 쓰면 null */
 /** 모델 · 저장된 글의 사진 지시문을 칸 크기에 맞게 — 자리(순서)는 지킨다(빈 줄은 빈 글로 남긴다). 못 읽으면 빈 지시문 */
+/** 판정 칸 읽기(한 곳) — 종류를 골랐으면 그 답이 이긴다. 종류 칸이 아예 없을 때만(987 때 저장된 글) beautyOnly 가 정확히 true 인지 본다 — 종류 칸에 못 읽을 값이 오면 판정 없음이다 */
+function verdictOf(value: { shopKind?: unknown; beautyOnly?: unknown }): { shopKind?: PhotoShopKind; beautyOnly?: true } {
+  const kind = readShopKind(value.shopKind);
+  if (kind) return { shopKind: kind, ...(BEAUTY_SHOP_KINDS.includes(kind) ? { beautyOnly: true as const } : {}) };
+  return value.shopKind === undefined && value.beautyOnly === true ? { beautyOnly: true } : {};
+}
 export function normalizePhotoPlan(raw: unknown): PhotoPlan {
   const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const logo = (value.logo && typeof value.logo === "object" ? value.logo : {}) as Record<string, unknown>;
   const list = (items: unknown, max: number) => (Array.isArray(items) ? items : []).slice(0, max).map((item) => clip(item, 100));
-  return { hero: clip(value.hero, 120), menu: list(value.menu, 3), cards: list(value.cards, 4), mood: clip(value.mood, 80), logo: { symbol: clip(logo.symbol, 80), color: clip(logo.color, 20) }, ...(value.beautyOnly === true ? { beautyOnly: true } : {}) };
+  return { hero: clip(value.hero, 120), menu: list(value.menu, 3), cards: list(value.cards, 4), mood: clip(value.mood, 80), logo: { symbol: clip(logo.symbol, 80), color: clip(logo.color, 20) }, ...verdictOf(value) };
 }
 
 /*
@@ -122,9 +141,9 @@ const MEDICAL_PATTERNS: RegExp[] = [
  * 낱말 규칙으로는 가를 수 없다(새 피부 기기 이름 · 피부관리실 · 꾸밈말 뒤에 숨은 말 — 2026-12-24 독립 대조 세 번이 규칙 세 가지를 모두 뚫었다).
  * 그래서 읽는 일은 글 채우기 AI 가 하고 코드는 그 답을 따른다:
  *  - 다른 의료 말(MEDICAL_PATTERNS)이 있으면 언제나 의료
- *  - '시술'이 있으면 의료. 다만 글 채우기 AI 가 계획서 전체를 읽고 photos.beautyOnly 를 true 로 준 때만 푼다(지시문 PHOTO_RULES 의 beautyOnly 줄)
+ *  - '시술'이 있으면 의료. 다만 글 채우기 AI 가 계획서 전체를 읽고 가게 종류(photos.shopKind)를 미용 넷 가운데 하나로 고른 때만 푼다(지시문 PHOTO_RULES 의 shopKind 줄 → photos.beautyOnly)
  *  - AI 가 true 라 해도 아는 의료 시술 말(MEDICAL_PROCEDURE)이 어느 칸에든 있으면 의료(코드 바닥)
- * 옛 글(beautyOnly 없음)은 예전 그대로 막힌다 — 다시 채우면 판정을 받는다.
+ * 옛 글(판정 없음)은 예전 그대로 막힌다 — 다시 채우면 판정을 받는다.
  */
 const SISUL = /시술/;
 const MEDICAL_PROCEDURE = new RegExp([
@@ -136,12 +155,24 @@ export function isMedicalBusinessText(text: string | null | undefined): boolean 
   const value = (text ?? "").normalize("NFKC");
   return value.trim() !== "" && (MEDICAL_PATTERNS.some((pattern) => pattern.test(value)) || SISUL.test(value));
 }
-/** 사진 일을 만들 때의 의료 판정 — 모든 칸을 함께 본다. beautyOnly: 글 채우기 AI 가 준 판정(photos.beautyOnly === true) */
-export function isMedicalPhotoTexts(texts: Array<string | null | undefined>, beautyOnly: boolean): boolean {
+/**
+ * 사진 일을 막는 까닭(한 곳 판정) — 막지 않으면 null. 모든 칸을 함께 본다.
+ *   medical-word          다른 의료 말이 있다
+ *   sisul-no-verdict      '시술'이 있는데 AI 판정이 없다(옛 글 · 못 읽은 답)
+ *   sisul-verdict-other   '시술'이 있는데 AI 가 미용 가게가 아니라고 골랐다
+ *   sisul-floor-word      AI 는 미용 가게라 했지만 아는 의료 시술 말이 있다(코드 바닥)
+ */
+export type MedicalPhotoReason = "medical-word" | "sisul-no-verdict" | "sisul-verdict-other" | "sisul-floor-word";
+export function medicalPhotoReason(texts: Array<string | null | undefined>, verdict: { beautyOnly?: boolean; shopKind?: string }): MedicalPhotoReason | null {
   const all = texts.map((item) => (typeof item === "string" ? item : "").normalize("NFKC")).filter((item) => item.trim() !== "");
-  if (all.some((value) => MEDICAL_PATTERNS.some((pattern) => pattern.test(value)))) return true;
-  if (!all.some((value) => SISUL.test(value))) return false;
-  return !(beautyOnly === true && !all.some((value) => MEDICAL_PROCEDURE.test(value)));
+  if (all.some((value) => MEDICAL_PATTERNS.some((pattern) => pattern.test(value)))) return "medical-word";
+  if (!all.some((value) => SISUL.test(value))) return null;
+  if (verdict.beautyOnly !== true) return verdict.shopKind ? "sisul-verdict-other" : "sisul-no-verdict";
+  return all.some((value) => MEDICAL_PROCEDURE.test(value)) ? "sisul-floor-word" : null;
+}
+/** 사진 일을 만들 때의 의료 판정 — beautyOnly: 글 채우기 AI 가 고른 종류가 미용 넷일 때 true(photos.beautyOnly === true) */
+export function isMedicalPhotoTexts(texts: Array<string | null | undefined>, beautyOnly: boolean): boolean {
+  return medicalPhotoReason(texts, { beautyOnly }) !== null;
 }
 
 /*
@@ -252,7 +283,7 @@ export function cleanPhotoPlan(copy: HomepageCopy, businessName: string, guard: 
       cards: photos.cards.map((line) => tidy(line)),
       mood: tidy(photos.mood),
       logo: { symbol: sanitizeLogoScene(photos.logo.symbol, full), color: sanitizeLogoScene(photos.logo.color, full) },
-      ...(photos.beautyOnly === true ? { beautyOnly: true } : {}),
+      ...verdictOf(photos),
     },
   };
 }
@@ -360,10 +391,11 @@ const PHOTO_RULES = [
   "- photos 어디에도 사람 얼굴·사람 이름·상호·글자·숫자·간판·가격표·다른 회사 상표·인증 마크·시술 전후 모습은 쓰지 않습니다. 손이 꼭 필요하면 '손만'이라고 씁니다.",
   "- photos.mood 는 모든 사진에 공통인 분위기 한 줄(빛·색감·배경 재질)입니다.",
   "- photos.logo.symbol 은 글자 없는 단순한 도형 하나(예: 둥근 빵 모양), photos.logo.color 는 색 이름 하나(예: 갈색)입니다.",
-  "- 병원·의원·치과·한의원·한방·약국·클리닉·동물병원이거나 진료과(성형외과·피부과·산부인과·비뇨기과·이비인후과·정신건강의학과 등)·시술·검진·재활·요양처럼 의료와 닿은 업종이면 photos 는 모두 빈 값으로 둡니다. 다만 아래 beautyOnly 가 true 인 미용 가게는 photos 를 씁니다(지시문에 '시술'이라는 낱말은 쓰지 않고 손톱·도구·매장처럼 눈에 보이는 것으로 씁니다).",
-  "- photos.beautyOnly 는 보통 false 입니다. 계획서에 '시술'이라는 말이 있을 때, 이 가게가 네일·속눈썹 연장이나 펌·왁싱·헤어(커트·펌·염색)만 하는 미용 가게이고, 계획서 어디에도 의료 행위·의료 기기나 피부 기기(이름을 처음 보는 기기 포함)·주사·약·반영구 화장이나 눈썹 문신·이식·질환이나 문제성 손발톱 관리·피부관리실 시술이 없을 때만 true 로 씁니다. 하나라도 있거나 조금이라도 헷갈리면 false 입니다.",
+  "- 먼저 아래 줄대로 photos.shopKind 를 고릅니다. shopKind 가 nail·lash·hair·wax 인 미용 가게는 계획서에 '시술'이라는 말이 있어도 의료 업종이 아니고 photos 를 씁니다(지시문에 '시술'이라는 낱말은 쓰지 않고 손톱·도구·매장처럼 눈에 보이는 것으로 씁니다). 그 밖에 병원·의원·치과·한의원·한방·약국·클리닉·동물병원이거나 진료과(성형외과·피부과·산부인과·비뇨기과·이비인후과·정신건강의학과 등)·시술·검진·재활·요양처럼 의료와 닿은 업종이면 photos 는 모두 빈 값으로 둡니다(shopKind 만 other 로 씁니다).",
+  "- photos.shopKind 는 이 가게가 하는 일을 보고 다섯 가운데 꼭 하나를 골라 씁니다(빈 값으로 두지 않습니다). nail: 네일만 · lash: 속눈썹 연장이나 속눈썹 펌만 · hair: 헤어(커트·펌·염색)만 · wax: 왁싱만 · other: 그 밖의 모든 가게. 네일·속눈썹·헤어·왁싱 가운데 여럿을 하면 가장 큰 일 하나를 고릅니다. 미용 가게라도 계획서 어디에든 의료 행위·의료 기기나 피부 기기(이름을 처음 보는 기기 포함)·주사·약·반영구 화장이나 눈썹 문신·이식·질환이나 문제성 손발톱 관리·피부관리(페이셜)·피부관리실 시술이 하나라도 있으면 other 입니다. 조금이라도 헷갈리면 other 입니다.",
 ];
-const PHOTO_JSON_EXAMPLE = ',"photos":{"hero":"","menu":[""],"cards":[""],"mood":"","logo":{"symbol":"","color":""},"beautyOnly":false}}';
+/* 판정 칸(shopKind)은 맨 앞에 · 고를 수 없는 빈 값으로 — 예시를 베낀 답이 판정이 되지 않게(규칙 시험: scripts/landing-ai-photos.test.ts '일반 규칙 — 답 모양 예시') */
+const PHOTO_JSON_EXAMPLE = ',"photos":{"shopKind":"","hero":"","menu":[""],"cards":[""],"mood":"","logo":{"symbol":"","color":""}}}';
 
 export function homepageFillPrompt(plan: PlanLike, options: { photos?: boolean } = {}): { system: string; user: string } {
   const coach = readCoach(plan.answers);

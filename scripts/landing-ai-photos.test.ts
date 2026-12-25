@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fakeImageEngine, geminiImageEngine, imageEngineFrom, type ImageRequest } from "../lib/artifacts/image";
 import { ARTIFACT_LIMITS } from "../lib/artifacts/config";
 import { fakePngImageEngine, homepageAiPhotosEnabled, homepageImageEngine, HOMEPAGE_IMAGE_DEFAULT_MODEL } from "../lib/landing/ai-photos-config";
-import { cleanPhotoPlan, homepageCopySchema, homepageFillPrompt, isMedicalBusinessText, normalizeHomepageCopy, photoGuardContext, sanitizeScene, type HomepageCopy } from "../lib/landing/ai-fill";
-import { AI_PHOTO_LOGO_ID, applyAiPhotos, photoIndustryEn, photoPrompt, planPhotoJobs, planPhotoMood, type PhotoJob } from "../lib/landing/ai-photos";
+import { applyHomepageCopy, cleanPhotoPlan, homepageCopySchema, homepageFillPrompt, isMedicalBusinessText, isMedicalPhotoTexts, medicalPhotoReason, normalizeHomepageCopy, PHOTO_SHOP_KINDS, photoGuardContext, sanitizeScene, type HomepageCopy } from "../lib/landing/ai-fill";
+import { AI_PHOTO_LOGO_ID, applyAiPhotos, photoIndustryEn, photoJobsToMake, photoPrompt, photoZeroReason, planPhotoJobs, planPhotoMood, type PhotoJob } from "../lib/landing/ai-photos";
 import { PHOTO_SLOTS } from "../lib/landing/photo-library";
 import { landingDraftFromPlan } from "../lib/landing/from-plan";
 import { landingDraftSchema, type LandingDraft } from "../lib/landing/domain";
@@ -286,7 +287,7 @@ async function main() {
     for (const line of off.system.split("\n").slice(0, -1)) assert.ok(on.system.includes(line), `켜져도 기존 규칙은 그대로: ${line.slice(0, 30)}`);
     for (const must of ["photos", "손님에게 보이지 않", "가게 건물", "menu.items 와 같은 순서", "손만", "글자 없는 단순한 도형", "색 이름 하나", "photos 는 모두 빈 값으로 둡니다"]) assert.ok(on.system.includes(must), `켜짐 규칙: ${must}`);
     const example = JSON.parse(on.system.split("\n").at(-1)!) as Record<string, unknown>;
-    assert.deepEqual(Object.keys(example.photos as object).sort(), ["beautyOnly", "cards", "hero", "logo", "menu", "mood"]); // beautyOnly: 필수1-미용 — 글 채우기 AI 의 판정 칸
+    assert.deepEqual(Object.keys(example.photos as object).sort(), ["cards", "hero", "logo", "menu", "mood", "shopKind"]); // shopKind: 필수1-미용 — 글 채우기 AI 가 꼭 골라 쓰는 가게 종류 칸
     assert.ok(!("photos" in (JSON.parse(off.system.split("\n").at(-1)!) as object)));
     assert.equal(on.system.split("\n").at(-2), "JSON 객체 하나만 출력합니다:", "JSON 안내 줄은 그대로 마지막 앞");
   });
@@ -475,24 +476,88 @@ async function main() {
     /* '시술'이 아닌 의료 말은 판정과 상관없이 막는다 */
     for (const word of ["산부인과", "피부과", "한방 클리닉", "동물병원"]) assert.deepEqual(planPhotoJobs(draftFor("0-290", `새봄 ${word}`), { answers: {} }, { ...PHOTOS, beautyOnly: true }), [], `true 여도 ${word}`);
   });
-  await rule("필수1-미용 판정 읽기 — beautyOnly 는 정확히 true 일 때만 true 로 읽는다(글자 'true' · 1 · 없음은 아니다) · 다듬어도 남는다", () => {
+  await rule("필수1-미용 판정 읽기 — 가게 종류(shopKind)가 미용 넷 가운데 하나일 때만 미용 가게로 읽는다 · 다른 값 · 빈 값 · 없음은 아니다 · 다듬어도 남는다", () => {
     const base = RAW_COPY;
-    const read = (beautyOnly: unknown) => normalizeHomepageCopy({ ...base, photos: { hero: "도마 위 빵", beautyOnly } }, { photos: true })?.photos?.beautyOnly;
-    assert.equal(read(true), true);
-    for (const value of ["true", 1, "yes", null, undefined, false, {}]) assert.notEqual(read(value), true, `읽지 않는다: ${String(value)}`);
-    const copy = normalizeHomepageCopy({ ...base, photos: { hero: "도마 위 빵", beautyOnly: true } }, { photos: true });
+    const read = (photos: Record<string, unknown>) => normalizeHomepageCopy({ ...base, photos: { hero: "도마 위 빵", ...photos } }, { photos: true })?.photos;
+    for (const kind of ["nail", "lash", "hair", "wax", " Nail ", "HAIR"]) assert.equal(read({ shopKind: kind })?.beautyOnly, true, `미용 가게: ${kind}`);
+    for (const kind of ["other", "", "nail|lash|hair|wax|other", "네일", "skin", "true", 1, true, null, undefined, {}, ["nail"]]) assert.notEqual(read({ shopKind: kind })?.beautyOnly, true, `미용 가게가 아니다: ${String(kind)}`);
+    /* 종류를 골랐으면 그 답이 이긴다 — 옛 칸(beautyOnly)이 같이 와도 other 는 other */
+    assert.notEqual(read({ shopKind: "other", beautyOnly: true })?.beautyOnly, true);
+    /* 종류 칸에 못 읽을 값이 오면 판정 없음 — 옛 칸이 같이 와도 풀지 않는다 */
+    for (const kind of ["skin", "", "nail|lash", null, 1, {}]) assert.notEqual(read({ shopKind: kind, beautyOnly: true })?.beautyOnly, true, `못 읽을 종류 + 옛 칸: ${String(kind)}`);
+    /* 987 때 저장된 글(종류 칸 없이 beautyOnly 만)은 그대로 읽는다 · 정확히 true 일 때만 */
+    assert.equal(read({ beautyOnly: true })?.beautyOnly, true);
+    for (const value of ["true", 1, "yes", null, undefined, false, {}]) assert.notEqual(read({ beautyOnly: value })?.beautyOnly, true, `읽지 않는다: ${String(value)}`);
+    assert.equal(read({ shopKind: "nail" })?.shopKind, "nail", "고른 종류를 남긴다(까닭 기록용)");
+    assert.equal(read({ shopKind: "other" })?.shopKind, "other");
+    assert.equal(read({ shopKind: "skin" })?.shopKind, undefined, "모르는 값은 남기지 않는다");
+    const copy = normalizeHomepageCopy({ ...base, photos: { hero: "도마 위 빵", shopKind: "nail" } }, { photos: true });
     assert.ok(copy, "글을 읽는다");
-    assert.equal(cleanPhotoPlan(copy!, "새봄").photos?.beautyOnly, true, "다듬어도 남는다");
+    const cleaned = cleanPhotoPlan(copy!, "새봄").photos;
+    assert.equal(cleaned?.beautyOnly, true, "다듬어도 남는다");
+    assert.equal(cleaned?.shopKind, "nail", "다듬어도 종류가 남는다");
+    /* 저장했다 다시 읽어도(같은 읽기 함수) 남는다 */
+    assert.equal(read({ ...cleaned })?.beautyOnly, true);
   });
-  await rule("필수1-미용 프롬프트 — beautyOnly 줄이 언제 true 인지 · 헷갈리면 false 라고 말한다", () => {
+  await rule("일반 규칙 — 답 모양 예시는 AI 가 판정할 칸에 고를 수 있는 답을 미리 써 두지 않는다(예시를 베끼면 판정이 되어 버린다 — 2026-12-24 운영 네일숍이 예시의 false 를 두 번 받았다)", () => {
     const system = homepageFillPrompt(plan, { photos: true }).system;
-    const line = system.split("\n").find((text) => text.includes("photos.beautyOnly")) ?? "";
-    for (const must of ["보통 false", "네일", "속눈썹", "왁싱", "헤어", "의료 기기", "피부 기기", "처음 보는 기기", "주사", "반영구", "문신", "이식", "문제성", "피부관리실", "헷갈리면 false"]) assert.ok(line.includes(must), `beautyOnly 줄: ${must}`);
-    assert.ok(system.includes('"beautyOnly":false'), "답 모양 예시에 beautyOnly");
+    const example = JSON.parse(system.split("\n").at(-1)!) as { photos: Record<string, unknown> };
+    const bools: string[] = [];
+    const walk = (value: unknown, path: string) => {
+      if (typeof value === "boolean") bools.push(path);
+      else if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) walk(item, `${path}.${key}`);
+    };
+    walk(example, "");
+    assert.deepEqual(bools, [], "예시에 참 · 거짓 값이 없다");
+    assert.ok(!PHOTO_SHOP_KINDS.includes(example.photos.shopKind as never), "예시의 종류 칸은 고를 수 있는 값이 아니다");
+    assert.equal(normalizeHomepageCopy({ ...RAW_COPY, photos: example.photos }, { photos: true })?.photos?.beautyOnly, undefined, "예시를 그대로 베낀 답은 미용 가게가 아니다(막힌 쪽)");
+    assert.equal(Object.keys(example.photos)[0], "shopKind", "종류를 먼저 고르고 사진 줄을 쓴다");
+  });
+  await rule("필수1-미용 프롬프트 — shopKind 줄이 다섯 가운데 꼭 하나를 고르게 하고 · 언제 other 인지 · 헷갈리면 other 라고 말한다", () => {
+    const system = homepageFillPrompt(plan, { photos: true }).system;
+    const line = system.split("\n").find((text) => text.startsWith("- photos.shopKind 는")) ?? "";
+    for (const must of ["꼭", "nail", "lash", "hair", "wax", "other", "네일", "속눈썹", "왁싱", "헤어", "의료 기기", "피부 기기", "처음 보는 기기", "주사", "반영구", "문신", "이식", "문제성", "피부관리실", "헷갈리면 other", "빈 값으로 두지"]) assert.ok(line.includes(must), `shopKind 줄: ${must}`);
+    assert.ok(!system.includes("beautyOnly"), "옛 칸 이름은 지시문에 없다");
+  });
+  await rule("사진 0장 까닭 — 판정 함수와 같은 길로 한 낱말을 낸다(의료 말 · 판정 없음 · 판정 other · 바닥 낱말 · 막히지 않음)", () => {
+    const nail = ["망원동 1인 네일숍", "젤네일 기본 시술 75,000원"];
+    assert.equal(medicalPhotoReason(nail, { beautyOnly: true, shopKind: "nail" }), null);
+    assert.equal(medicalPhotoReason(nail, {}), "sisul-no-verdict");
+    assert.equal(medicalPhotoReason(nail, { shopKind: "other" }), "sisul-verdict-other");
+    assert.equal(medicalPhotoReason([...nail, "문제성 발톱 관리"], { beautyOnly: true, shopKind: "nail" }), "sisul-floor-word");
+    assert.equal(medicalPhotoReason(["새봄 피부과"], { beautyOnly: true }), "medical-word");
+    assert.equal(medicalPhotoReason(["동네 빵집"], {}), null);
+    for (const [texts, verdict] of [[nail, {}], [nail, { beautyOnly: true }], [["새봄 피부과"], { beautyOnly: true }], [["동네 빵집"], {}], [[...nail, "레이저"], { beautyOnly: true }]] as const) {
+      assert.equal(isMedicalPhotoTexts([...texts], (verdict as { beautyOnly?: boolean }).beautyOnly === true), medicalPhotoReason([...texts], verdict) !== null, "판정과 까닭은 한 길");
+    }
+    /* 글 채우기 길이 사진 일이 0개일 때 그 까닭을 한 줄 남긴다(글 · 이름은 싣지 않는다) */
+    const route = readFileSync(new URL("../app/api/projects/[projectId]/landing/ai-fill/route.ts", import.meta.url), "utf8");
+    assert.ok(route.includes("photoZeroReason(saved.draft, plan)"), "라우트가 까닭을 센다");
+    /* 끝에서 끝까지 — AI 답(종류)을 홈페이지에 넣고 저장 모양으로 다시 읽어 사진 일 수와 까닭을 센다 */
+    const nailPlan = coachPlan({ name: "망원동 1인 네일숍", industry: "네일", description: "퇴근길에 들르는 동네 네일숍. 대표가 혼자 시술한다." });
+    const filled = (photos: Record<string, unknown>) => {
+      const copy = cleanPhotoPlan(normalizeHomepageCopy({ ...RAW_COPY, photos }, { photos: true })!, "망원동 1인 네일숍");
+      const draft = applyHomepageCopy(draftFor("0-290", "망원동 1인 네일숍"), copy, { industry: "네일", businessType: "네일", description: "" });
+      return landingDraftSchema.parse(JSON.parse(JSON.stringify(draft)));
+    };
+    const scenes = { hero: "나무 탁자 위 손톱 손질 도구", menu: ["젤 병 여러 개"], cards: ["밝은 매장 한쪽"], mood: "따뜻한 낮 빛" };
+    assert.ok(photoJobsToMake(filled({ shopKind: "nail", ...scenes }), nailPlan).length > 0, "네일 가게는 사진 일이 나온다");
+    assert.equal(photoZeroReason(filled({ shopKind: "nail", ...scenes }), nailPlan), null);
+    assert.equal(photoZeroReason(filled({ shopKind: "other", ...scenes }), nailPlan), "sisul-verdict-other");
+    assert.equal(photoZeroReason(filled({ shopKind: "", ...scenes }), nailPlan), "sisul-no-verdict");
+    assert.equal(photoZeroReason(filled({ shopKind: "nail", hero: "", menu: [], cards: [], mood: "" }), nailPlan), "no-open-jobs", "판정은 풀렸는데 사진 줄이 비면 그 까닭이 따로 나온다");
+    for (const photos of [{ shopKind: "other", ...scenes }, { shopKind: "", ...scenes }, { shopKind: "nail", hero: "", menu: [], cards: [], mood: "" }]) assert.equal(photoJobsToMake(filled(photos), nailPlan).length, 0);
+    assert.ok(/console\.info\("\[landing-ai-fill\]", JSON\.stringify\(\{ event: "photo_jobs_zero", reason \}\)\)/.test(route), "기록은 까닭 낱말 하나뿐");
   });
   await rule("필수1 프롬프트 — 의료 문장이 같은 범위를 말한다(진료과 · 한방 · 클리닉 · 동물병원 · 시술)", () => {
     const line = homepageFillPrompt(plan, { photos: true }).system.split("\n").find((text) => text.includes("photos 는 모두 빈 값")) ?? "";
     for (const must of ["병원", "의원", "치과", "약국", "한의원", "한방", "클리닉", "동물병원", "성형외과", "산부인과", "비뇨기과", "정신건강의학과", "시술", "검진", "재활", "요양"]) assert.ok(line.includes(must), `의료 문장: ${must}`);
+    /* 미용 가게 예외가 돌고 돌지 않게 — 종류를 먼저 고르고, 미용 넷이면 '시술'이 있어도 의료가 아니라는 말이 '빈 값' 말보다 앞에 온다(2026-12-24 대조: '시술이면 빈 값 · 다만 종류가 미용이면'은 네일숍을 other 로 민다) */
+    const first = line.indexOf("먼저 아래 줄대로 photos.shopKind 를 고릅니다");
+    const beauty = line.indexOf("'시술'이라는 말이 있어도 의료 업종이 아니고 photos 를 씁니다");
+    const empty = line.indexOf("photos 는 모두 빈 값");
+    assert.ok(first === 2 && first < beauty && beauty < empty, "종류 먼저 → 미용 넷은 의료 아님 → 그 밖의 의료는 빈 값");
+    assert.ok(line.slice(empty).includes("shopKind 만 other"), "의료 업종도 종류 칸은 other 로 쓴다");
   });
 
   const BLOCKED_SCENES = [
