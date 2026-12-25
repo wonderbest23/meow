@@ -64,16 +64,24 @@ export function numbersSupported(value: string, evidence: string): boolean {
  * 자리 값의 구실(보증금 · 월세 · 권리금)까지 맞는가 — 글에 그 수가 있어도 바로 앞에 다른 구실이 적혀 있으면('매매 5억' · '관리비 80만') 근거가 아니다.
  * '보증금/월세 2000/150' · '월세 2000/150'처럼 줄여 쓰거나 아무 구실도 안 적은 수는 줄임 표기로 보고 받는다.
  */
-const ROLE = "매매가?|분양가?|전세금?|권리금|매출|관리비|월세|임대료|보증금", ROLE_BEFORE = new RegExp(`(${ROLE})[은는이가]?\\s*:?\\s*(?:약\\s*)?$`), ROLES_LISTED = new RegExp(`(?:${ROLE})\\s*[/·,]?\\s*(?:${ROLE})\\s*:?\\s*$`);
-const roleName = (word: string) => (word === "임대료" ? "월세" : word);
+const ROLE = "매매(?:가격|금액|가)?|분양(?:가격|금액|가)?|전세금?|융자금?|권리금|권리|시설비|매출액?|순?수익|관리비|월세|임대료|보증금";
+const ROLE_BEFORE = new RegExp(`(${ROLE})(?:\\([^()]{0,12}\\))?[은는이가]?\\s*:?\\s*(?:약\\s*)?$`), ROLES_LISTED = new RegExp(`(?:${ROLE})\\s*[/·,]?\\s*(?:${ROLE})\\s*:?\\s*$`);
+const SAME_ROLE: Record<string, string> = { 임대료: "월세", 권리: "권리금", 시설비: "권리금" };
+/** '월세 2000/150' · '임대료 2,000만원/150만원' · '월세 2000만 150만' — 앞의 수는 보증금이고 뒤의 수가 월세다 */
+const PAIRED = /^\s*원?\s*\/\s*\d|^만?\s*원?\s+\d[\d,]*\s*만/;
 export function rolesSupported(value: string, evidence: string): boolean {
   const amountOf = (match: RegExpMatchArray) => ({ digits: match[1].replace(/,/g, ""), amount: Math.round(Number(match[1].replace(/,/g, "")) * (match[2] ? UNIT[match[2]] : 1)) });
-  const written = [...evidence.matchAll(NUMBER)].map(match => { const before = evidence.slice(Math.max(0, match.index - 20), match.index); return { ...amountOf(match), role: ROLES_LISTED.test(before) || /^\s*\/\s*\d/.test(evidence.slice(match.index + match[0].length)) ? null : before.match(ROLE_BEFORE)?.[1] ?? null }; });
+  const roleAt = (text: string, at: number) => { const role = text.slice(Math.max(0, at - 30), at).match(ROLE_BEFORE)?.[1]; return role ? SAME_ROLE[role] ?? role : null; };
+  const written = [...evidence.matchAll(NUMBER)].map(match => {
+    const role = roleAt(evidence, match.index), listed = ROLES_LISTED.test(evidence.slice(Math.max(0, match.index - 20), match.index));
+    const paired = (role === "월세" || role === "보증금") && PAIRED.test(evidence.slice(match.index + match[0].length));
+    return { ...amountOf(match), role: listed || paired ? null : role };
+  });
   return [...value.matchAll(NUMBER)].every(match => {
-    const role = value.slice(0, match.index).match(ROLE_BEFORE)?.[1];
+    const role = roleAt(value, match.index);
     if (!role) return true;
     const mine = amountOf(match), same = written.filter(one => one.amount === mine.amount || one.digits === mine.digits);
-    return !same.length || same.some(one => !one.role || roleName(one.role) === roleName(role));
+    return !same.length || same.some(one => !one.role || one.role === role);
   });
 }
 

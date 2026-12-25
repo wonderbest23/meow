@@ -214,7 +214,7 @@ async function main() {
       assert.equal(politeTableCells(names), names.replace("깔아야 함", "깔아야 합니다").replace("적음", "적습니다").replace("바꿈", "바꿉니다").replace("더 듦", "더 듭니다").replace("비싸짐", "비싸집니다").replace("기록함", "기록합니다").replace("달라짐", "달라집니다"));
       assert.deepEqual(terseCells(politeTableCells(names)), []);
       // 쉼표로 늘어놓은 물건 이름 · 띄어 쓴 이름 · 화상 회의 '줌'은 그대로, 같은 글자라도 하는 일이면 바꾼다(2026-12-26 4차 대조: '전단, 명함' → '전단, 명합니다')
-      const things = ["의자, 램프, 소독함", "전단, 명함", "로고 명함", "새 도구함", "네일 소독함", "화상 수업은 줌", "줌", "간판, 명함. 전단", "공구함 2개"], doing = [["도구를 소독함", "도구를 소독합니다"], ["쓸 때마다 소독함", "쓸 때마다 소독합니다"], ["견적을 받고, 확인함", "견적을 받고, 확인합니다"], ["첫 손님에게 쿠폰을 줌", "첫 손님에게 쿠폰을 줍니다"], ["다음 예약 날을 알려 줌", "다음 예약 날을 알려 줍니다"], ["물이 새면, 바꿈", "물이 새면, 바꿉니다"]];
+      const things = ["의자, 램프, 소독함", "전단, 명함", "로고 명함", "새 도구함", "네일 소독함", "화상 수업은 줌", "줌", "간판, 명함. 전단", "공구함 2개", "사물함", "무인 택배함", "신발함"], doing = [["도구를 소독함", "도구를 소독합니다"], ["쓸 때마다 소독함", "쓸 때마다 소독합니다"], ["견적을 받고, 확인함", "견적을 받고, 확인합니다"], ["첫 손님에게 쿠폰을 줌", "첫 손님에게 쿠폰을 줍니다"], ["다음 예약 날을 알려 줌", "다음 예약 날을 알려 줍니다"], ["물이 새면, 바꿈", "물이 새면, 바꿉니다"]];
       const row = (cell: string) => `| 볼 것 | 할 일 |\n|---|---|\n| ${cell} | ${cell} |`;
       for (const cell of things) assert.equal(politeTableCells(row(cell)), row(cell), cell);
       for (const [cell, polite] of doing) assert.equal(politeTableCells(row(cell)), row(polite), cell);
