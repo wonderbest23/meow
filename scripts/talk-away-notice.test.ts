@@ -194,7 +194,7 @@ async function main() {
     assert.deepEqual([wrap.left, wrap.right], [px("talk-notice/banner.side"), px("talk-notice/banner.side")]);
     assert.match(wrap.top, new RegExp(`\\+ ${decl(css, ".head")["padding-top"].match(/\+ (\d+px)\)/)![1]}\\)$`), "머리줄 원 위끝과 같은 높이(banner.top 0)");
     assert.equal(mv("talk-notice/banner.top"), 0);
-    assert.deepEqual([box.height, box["border-radius"], box.border, box.background], [px("talk-notice/banner.height"), px("talk-notice/banner.radius"), `1px solid ${hex("talk-notice/banner.border")}`, hex("talk-notice/banner.background")]);
+    assert.deepEqual([box.height, box["border-radius"], box.border, box.background], [px("talk-notice/banner.height"), "var(--ui-r)", `1px solid ${hex("talk-notice/banner.border")}`, hex("talk-notice/banner.background")]);
     assert.equal(box["box-shadow"], mv("talk-notice/banner.shadow"));
     assert.deepEqual([face.width, face.height, face.left, face.top, face.border], [px("talk-notice/avatar.size"), px("talk-notice/avatar.size"), px("talk-notice/avatar.left"), px("talk-notice/avatar.top"), `1px solid ${hex("talk-notice/avatar.ring")}`]);
     assert.deepEqual([text.left, text.top, text.gap], [`${mv("talk-notice/avatar.left") + mv("talk-notice/avatar.size") + mv("talk-notice/name.gap")}px`, px("talk-notice/name.top"), px("talk-notice/line.gap")], "이름은 얼굴 원 오른쪽 12 · 위 12.6 · 결과 줄은 4 아래");

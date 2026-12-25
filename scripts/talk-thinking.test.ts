@@ -268,6 +268,9 @@ async function main() {
     for (const name of used) assert.ok(name in ours.thinking.vars, `CSS 의 ${name} 가 우리 것 표에 없어요`);
     const literal = css.replace(/var\(--[a-z0-9-]+\)/g, "").match(/#[0-9a-f]{3,8}\b|\b\d+(?:\.\d+)?(?:px|ms|s|rem|em)\b/gi) ?? [];
     assert.deepEqual(literal, [], `thinking.module.css 에 값이 직접 적혀 있어요: ${literal.join(" ")}`);
+    // 색은 모두 화면 토큰 — 맨 색(#7A7A7A · #555555)은 어두운 화면에서 그대로 남아 흐려진다(2026-12-25 어두운 화면 대비 3.9)
+    const bare = Object.entries(ours.thinking.vars).filter(([, value]) => /^(?:#|rgb)/i.test(value)).map(([name]) => name);
+    assert.deepEqual(bare, [], "생각 덩어리의 색은 var(--ui-…) 로 적는다");
     for (const [name, id] of Object.entries(ours.thinking.from ?? {})) {
       const value = String(mv(id)), mine = ours.thinking.vars[name];
       assert.ok(mine && mine.toLowerCase().startsWith(value.toLowerCase()), `${name} 는 실측 ${id}(${value})에서 빌렸는데 값이 달라요(${mine})`);

@@ -29,7 +29,12 @@ const FONT = new Set([
   mv("doc10/2-8/shareCircleLabel.fontSize"), mv("mv5/row.faint"), mv("mv5/chip.text"), mv("mv5/primary.text"), mv("mv2/switchRow.title"),
   mv("mv5/row.title"), mv("mv1/sheet.title"), mv("doc10/12-4/name.fontSize"), mv("doc10/2-4/row.emojiSize"),
 ].map(Number));
-const RADIUS = new Set([mv("doc10/2-7/card.radius"), mv("tokens/radius.radiusTile"), mv("mv1/sheet.radius")].map((value) => `${value}px`).concat(["999px", "50%", "inherit", "0"]));
+// 2026-12-25 새 모양 — 카드 · 단추 · 칩 · 입력칸 모서리는 우리 토큰 하나(lib/look/editorial.json). 숫자로 적은 모서리는 아래 시트 위쪽 하나뿐(예전에는 잰 값 셋을 따로 받았다)
+const RADIUS = new Set(["999px", "50%", "inherit", "0"]);
+const ED = JSON.parse(read("lib/look/editorial.json"));
+for (const token of [ED.card.radius, ED.button.radius, ED.chip.tag, ...ED.sheet.radius.split(" ")]) RADIUS.add(token);
+// 큰 글자도 표의 단계(22 · 26 · 32 · 44)만 — 화면마다 새 크기를 짓지 않는다
+for (const size of [ED.head.lead, ED.head.name, ED.head.money, ED.head.number]) FONT.add(parseFloat(size));
 
 for (const screen of FRAME_SCREENS) {
   for (const path of screen.css) {
@@ -43,8 +48,16 @@ for (const screen of FRAME_SCREENS) {
       assert.ok(FONT.has(parseFloat(value)), `${path}: 글자 크기 ${value} 는 잰 크기(${[...FONT].sort((a, b) => a - b).join(" · ")})가 아니에요`);
     }
     for (const m of css.matchAll(/border-radius:\s*([^;}]+)/g)) for (const part of m[1].trim().split(/\s+/)) assert.ok(RADIUS.has(part), `${path}: 모서리 ${part} 는 잰 값(${[...RADIUS].join(" · ")})이 아니에요`);
-    for (const m of css.matchAll(/(?<![a-z-])border(?:-(left|right))?:\s*([^;}]+)/g)) assert.match(m[2].trim(), /^(0|none)$/, `${path}: 테두리 판이 있어요(border: ${m[2].trim()}) — 선은 구분선(border-top · border-bottom)만`);
-    for (const m of css.matchAll(/border-(?:top|bottom):\s*([^;}]+)/g)) assert.match(m[1].trim(), /^(0|1px solid var\(--ui-(hair|card-line)\))$/, `${path}: 구분선은 1px 머리카락 선(--ui-hair · --ui-card-line)만(${m[1].trim()})`);
+    // 테두리 — 판에는 없다. 되는 것은 표의 둘뿐: 가는 테 단추(누르는 높이 44 이상일 때만) · 하나 고르는 줄의 동그라미(::before 원)
+    for (const [, sel, inner] of css.matchAll(/([^{}]+?)\s*\{([^{}]*)\}/g)) for (const m of inner.matchAll(/(?<![a-z-])border(?:-(left|right))?:\s*([^;}]+)/g)) {
+      const value = m[2].trim();
+      if (/^(0|none)$/.test(value)) continue;
+      const height = parseFloat(/(?:^|;|\s)(?:min-)?height:\s*(\d+)px/.exec(inner)?.[1] ?? "0");
+      const button = value === ED.button.outline && !m[1] && height >= parseFloat(ED.tab.tap);
+      const mark = /::before\s*$/.test(sel) && !m[1] && (value === ED.pick.on ? /\[aria-pressed=true\]::before\s*$/.test(sel) : value === ED.pick.off && /border-radius:\s*50%/.test(inner));
+      assert.ok(button || mark, `${path}: 테두리 판이 있어요(${sel.trim()} — border: ${value}) — 선은 구분선(border-top · border-bottom)만`);
+    }
+    for (const m of css.matchAll(/border-(?:top|bottom):\s*([^;}]+)/g)) assert.ok(m[1].trim() === ED.row.strong || /^(0|1px solid var\(--ui-(hair|card-line)\))$/.test(m[1].trim()), `${path}: 구분선은 1px 머리카락 선(--ui-hair · --ui-card-line)과 표의 검정 줄(row.strong)만(${m[1].trim()})`);
   }
   for (const path of screen.tsx) {
     const src = read(path);

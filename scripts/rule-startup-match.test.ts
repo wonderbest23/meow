@@ -185,10 +185,13 @@ const verdict = (n: StartupNotice, p: StartupProfile) => matchNotice(n, p)?.verd
   assert.deepEqual(fetches, ["fetch(\"/api/explore/startup-info\", { credentials: \"same-origin\", cache: \"no-store\" })"], "창업 정보 화면이 부르는 길은 공고 목록 하나 — 몸 · 쿼리 없음(조건을 싣지 않는다)");
   assert.ok(!/sendBeacon|XMLHttpRequest|WebSocket|EventSource|document\.cookie/.test(section));
   assert.ok(!/request\.(?:json|text|formData|body|url|nextUrl|headers)|searchParams/.test(route), "서버 길은 요청 몸 · 주소 쿼리를 읽지 않는다(받을 조건이 없다)");
-  // 저장은 이 기기(localStorage)의 정해 둔 칸 하나
-  assert.match(section, /localStorage\.(?:getItem|setItem|removeItem)\(STARTUP_PROFILE_STORAGE_KEY/);
-  assert.ok(!/(?:sessionStorage|indexedDB)/.test(section + form));
-  for (const call of section.match(/localStorage\.\w+\([^)]*\)/g) ?? []) assert.match(call, /\(STARTUP_PROFILE_STORAGE_KEY/, `다른 저장 칸 없음 — ${call}`);
+  // 저장은 이 기기(localStorage)의 정해 둔 칸 둘(조건 · 본 것) — 한 곳(use-taste.ts)에서만 다루고, 다른 곳으로 보내지 않는다
+  const box = strip(read("app/plan/explore/use-taste.ts")), fit = strip(read("app/plan/explore/FitSheet.tsx"));
+  assert.ok(!SEND.test(box) && !SEND.test(fit), "조건 · 본 것을 다루는 곳은 아무것도 보내지 않는다");
+  assert.match(box, /localStorage\.(?:getItem|setItem|removeItem)\(STARTUP_PROFILE_STORAGE_KEY/);
+  assert.ok(!/(?:sessionStorage|indexedDB)/.test(section + form + box + fit));
+  assert.ok(!/localStorage/.test(section + form + fit), "저장은 use-taste.ts 한 곳");
+  for (const call of box.match(/localStorage\.\w+\([^)]*\)/g) ?? []) assert.match(call, /\((?:STARTUP_PROFILE_STORAGE_KEY|TASTE_STORAGE_KEY)/, `다른 저장 칸 없음 — ${call}`);
   // 화면에 한 줄 — 이 기기에만 저장
   assert.match(ko["explore.startup.match.local"], /이 기기에만/);
   assert.match(form, /t\("explore\.startup\.match\.local"\)/);
@@ -273,7 +276,8 @@ const serviceChecks = (async () => {
   const css = read("app/plan/explore/startup-info.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.match(section, /orderByMatch\(/, "가르기는 규칙 함수로");
   assert.match(section, /profileIsEmpty\(/, "빈 조건이면 가르지 않는다");
-  for (const mark of ["data-startup-match", "data-startup-verdict", "data-startup-why", "data-startup-verdict-chip", "data-startup-match-open"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
+  for (const mark of ["data-startup-match", "data-startup-verdict", "data-startup-why", "data-startup-verdict-chip", "data-startup-match-edit"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
+  assert.match(strip(read("app/plan/explore/Explore.tsx")), /data-startup-match-open=""/, "조건은 세 화면 공통 단추 하나('내게 맞추기')에서 연다");
   for (const mark of ["data-startup-profile", "data-startup-profile-clear", "data-startup-profile-close"]) assert.ok(form.includes(mark), `조건 입력에 ${mark}`);
   assert.ok(!/[ㄱ-힣]/.test(form), "조건 입력 화면 글도 문구 표로");
   for (const tag of form.match(/<button\b[^>]*>/g) ?? []) assert.match(tag, /onClick=/, `누를 데가 없는 단추 — ${tag.slice(0, 60)}`);
@@ -301,8 +305,8 @@ const serviceChecks = (async () => {
   assert.equal(ko["explore.startup.match.verdict.fit"], "맞아요"); assert.equal(ko["explore.startup.match.verdict.check"], "조건 확인 필요");
   // 모양 — 토큰 색만 · 고정 너비 없음 · 누르는 자리 44
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|box-shadow/.test(css));
-  for (const name of ["matchOpen", "profileAction", "trait", "verdictChip"]) assert.match(css, new RegExp(`\\.${name} \\{[^}]*min-height: 44px`), `.${name} 누르는 자리 44`);
-  assert.match(css, /\.profileGrid \{[^}]*minmax\(0, 1fr\)/, "두 칸 줄은 넘치지 않게(minmax 0)");
+  for (const name of ["matchEdit", "profileAction", "trait", "verdictChip"]) assert.ok(Number(new RegExp(`\\.${name} \\{[^}]*min-height: (\\d+)px`).exec(css)?.[1]) >= 44, `.${name} 누르는 자리 44 이상`);
+  assert.match(css, /\.profileField \{[^}]*minmax\(0, 1fr\)/, "이름 · 고르기 두 칸은 넘치지 않게(minmax 0)");
   assert.match(css, /\.control \{[^}]*font-size: 16px/, "입력 글자 16(아이폰이 화면을 키우지 않게)");
 }
 

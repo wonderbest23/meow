@@ -17,6 +17,6 @@
 .textLink { display: block; width: fit-content; min-height: 44px; margin: 20px auto 0; padding: 0 12px; color: var(--ui-sub); font-size: 15px; line-height: 44px; text-align: center; text-decoration: none; }
 
 /* 틀 밖 주 단추(2026-12-17 남은 화면 맞추기 · scripts/rule-rest-v2.test.ts R9) — 공통 단추의 그림자 · 번짐을 걷어 틀 안 화면(AppChrome [data-frame])과 같은 납작한 파랑으로 */
-.page :global([data-variant=primary][data-size]) { background: color-mix(in srgb, var(--ui-blue) 68%, black); border-color: transparent; border-radius: 12px; box-shadow: none; color: var(--app-on-cta); font-weight: 700; }
-.page :global([data-variant=primary][data-size]):hover:not(:disabled) { background: color-mix(in srgb, var(--ui-blue) 58%, black); }
-:global(html[data-app-theme="dark"]) .page :global([data-variant=primary][data-size]) { background: var(--ui-blue); color: var(--ui-on-ink); }
+.page :global([data-variant=primary][data-size]) { background: var(--ui-fill); border-color: transparent; border-radius: var(--ui-r); box-shadow: none; color: var(--ui-on-fill); font-weight: 700; }
+.page :global([data-variant=primary][data-size]):hover:not(:disabled) { background: var(--ui-fill-hover); }
+:global(html[data-app-theme="dark"]) .page :global([data-variant=primary][data-size]) { background: var(--ui-fill); color: var(--ui-on-fill); }

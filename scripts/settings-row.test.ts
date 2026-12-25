@@ -12,6 +12,8 @@ import { supportFaqCategories } from "../lib/support-chat/faq";
  * 6) 휴대폰 아래 막대는 지금 5칸 막대 하나 — 예전 설정 틀(BusinessAppChrome)은 옛 2칸 막대를 그리지 않는다(2026-12-07 점검 C-27 — 규칙 시험 scripts/site-check-doors.test.ts)
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+/** 2026-12-25 새 모양 — 색 · 단추 · 칩 모서리는 이 표(크기 · 글은 실측 그대로) */
+const E = JSON.parse(read("lib/look/editorial.json"));
 const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/^\s*\/\/.*$/gm, "");
 
 // 1) 공용 부품을 쓴다
@@ -46,15 +48,15 @@ assert.match(rule(".lead"), /margin:4px 0 0; color:var\(--app-muted\); font-size
 assert.match(rule(".h2.h2"), /font-size:1rem; font-weight:500;/, "소제목 16/500");
 assert.match(rule(".section"), /margin-top:24px;/, "소제목 위 24");
 assert.match(rule(".section + .section"), /margin-top:32px;/, "카드 뒤 32");
-assert.match(rule(".card"), /margin:16px 0 0; padding:20px 24px;[^}]*border-radius:16px;/, "카드까지 16 · 카드 r16 안쪽 20×24");
+assert.match(rule(".card"), /margin:16px 0 0; padding:20px 24px;[^}]*border-radius:var\(--ui-r\);/, "카드까지 16 · 카드 안쪽 20×24 · 새 모양 모서리");
 assert.match(rule(".row"), /padding:20px 0;/, "행 위아래 20");
 assert.match(rule(".row + .row"), /border-top:1px solid var\(--app-line\);/, "행 사이 1px 구분선");
 assert.match(rule(".t"), /font-size:\.875rem; font-weight:500;/, "행 제목 14/500");
 assert.match(rule(".d"), /color:var\(--app-muted\); font-size:\.875rem;/, "행 설명 14 회색");
 assert.match(rule(".switch"), /width:46px; height:28px;/, "토글 46×28(PC)");
 assert.match(css, /\.switch \{ width:32px; height:20px; border-radius:10px; \}/, "휴대폰 토글 32×20 r10(lovable 실측)");
-assert.match(rule(".seg button"), /height:32px;[^}]*border-radius:999px;/, "알약형 전환 32 r999");
-assert.match(rule(".note"), /border-radius:16px; background:var\(--app-warning-bg\);/, "안내 띠 r16 노란 바탕");
+assert.match(rule(".seg button"), /height:32px;/, "전환 단추 32"); assert.ok(rule(".seg button").includes(`border-radius: ${E.chip.radius};`) && rule(".seg").includes(`border-radius: ${E.chip.radius};`), "전환 틀 · 단추 = 새 모양 작은 모서리");
+assert.match(rule(".note"), /border-radius:var\(--ui-r\); background:var\(--app-warning-bg\);/, "안내 띠 노란 바탕 · 새 모양 모서리");
 assert.match(css, /\.card\[data-mobile=card\] \{ margin-top:12px; padding:16px; \}/, "휴대폰 행 카드 안쪽 16(Mobile.dc)");
 assert.match(css, /\.card\[data-mobile=card\] \.row \{ gap:12px; padding:16px 0; \}/, "휴대폰 행 16");
 assert.match(css, /\.card\[data-mobile=band\] \.row \{ flex-direction:column; align-items:flex-start; gap:14px; padding:24px 0; \}/, "흰 띠 항목 위아래 24(MPref)");
@@ -77,7 +79,7 @@ const labels = [...menu.matchAll(/label: "([^"]+)", (?:icon|words)/g)].map(match
 assert.deepEqual(labels, ["내 계정", "내 사업", "결제 내역", "알림 설정", "고객센터", "이용 안내", "약관·정책"], "설정 메뉴 항목·순서");
 assert.match(menu, /\{ label: "계정", items:[\s\S]*\{ label: "알림·도움", items:/, "묶음 제목 '계정' · '알림·도움'");
 const menuCss = uncomment(read("app/plan/SettingsMenu.module.css"));
-assert.match(menuCss, /\.item \{[^}]*height:32px; padding:4px 6px; border-radius:8px;[^}]*font-size:\.875rem;/, "메뉴 항목 32 r8 14px");
+assert.match(menuCss, /\.item \{[^}]*height:32px; padding:4px 6px; border-radius:var\(--ui-r\);[^}]*font-size:\.875rem;/, "메뉴 항목 32 · 14px");
 assert.match(menuCss, /\.item > svg \{[^}]*width:20px; height:20px;/, "메뉴 아이콘 20");
 assert.match(menuCss, /\.item\[aria-current=page\] \{ background:var\(--app-nav-selected\);/, "선택 바탕 = 글자색 8%");
 const chrome = read("app/plan/BusinessAppChrome.tsx");
@@ -90,7 +92,7 @@ assert.match(index, /const MOBILE_GROUPS = \[\.\.\.SETTINGS_MENU_GROUPS\.map/, "
 assert.doesNotMatch(index, /사업 설정<\/AppButton>/, "맨 아래 꽉 찬 '사업 설정' 단추는 없다");
 const listCss = uncomment(read("app/plan/settings/settings.module.css"));
 // 목록 모양은 2차 시안(사장님 2026-12-16 — 우리가 정한 값 lib/look/sub-v2-account.json · 규칙 시험 scripts/rule-sub-v2-account.test.ts)으로 바뀌었다:
-//   고정 높이 48 · r8 줄 → 높이를 고정하지 않는 줄(큰 글씨에서 늘어난다) + 가는 선, 아이콘은 짙은 파랑. 글자 크기 16 은 그대로
+//   고정 높이 48 · r8 줄 → 높이를 고정하지 않는 줄(큰 글씨에서 늘어난다) + 가는 선, 아이콘은 강조색. 글자 크기 16 은 그대로
 const v2 = JSON.parse(read("lib/look/sub-v2-account.json")).settings as Record<string, string>;
 assert.match(listCss, new RegExp(`\\.item \\{[^}]*min-height:${v2.rowMinHeight}; padding:[^;]* ${v2.rowSide};[^}]*font-size:${v2.rowText};`), "목록 줄 — 누르는 높이 · 좌우 안쪽 · 글자 크기(2차 시안 값)");
 assert.doesNotMatch(/\.item \{[^}]*\}/.exec(listCss)?.[0] ?? "", /[;{ ]height:/, "목록 줄 높이를 고정하지 않는다");

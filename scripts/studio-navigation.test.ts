@@ -499,7 +499,7 @@ console.log("studio navigation ok");
   assert.match(studioCss, /--studio-chat-w:430px/);
   assert.match(studioCss, /\.topBar \{ min-height:48px;[^}]*grid-template-columns:var\(--studio-chat-w/);
   // 5단계(캡처 project-pc): 미리보기 판 x431 — 오른쪽·아래 8 띄운 r16 판(bg-primary + 판 그림자), 페이지 선택 202 를 새로고침과 함께 256 알약에
-  assert.match(studioCss, /\.rightCol \{ grid-column:2; margin:0 8px 8px 1px; border-radius:16px; background:var\(--app-panel\); box-shadow:var\(--app-ring-shadow\);/);
+  assert.match(studioCss, /\.rightCol \{ grid-column:2; margin:0 8px 8px 1px; border-radius:var\(--ui-r\); background:var\(--app-panel\); box-shadow:var\(--app-ring-shadow\);/);
   assert.match(studioCss, new RegExp(String.raw`\.selectWrap \{ display:flex; align-items:center; flex:none; width:${SELECT_PILL}px;`), "새로고침 + 페이지 선택 256 알약");
   assert.match(studioCss, /\.selectWrap > div \{ flex:none; width:202px;/, "페이지 선택 202");
 

@@ -187,6 +187,9 @@ const MEASURED = JSON.parse(readFileSync(new URL("../lib/talk/measured.json", im
 // 네 탭 새 모양(2026-12-16 사장님 "기능은 살리되 다른 플랫폼처럼") — 일부러 바꾼 값은 참고 앱 실측 대신 이 표의 seen 과 견준다
 const NEWLOOK = JSON.parse(readFileSync(new URL("../lib/look/tabs-look.json", import.meta.url), "utf8")).seen;
 const seenRgb = (c) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+// 새 모양의 뜻(2026-12-25 사장님 "AI특유 슬롭 디자인쓰지말고 … 그걸로 다바꿔") — 색 · 모서리 토큰의 값은 이 표가 정본이다
+const EDITORIAL = JSON.parse(readFileSync(new URL("../lib/look/editorial.json", import.meta.url), "utf8")), ET = EDITORIAL.tokens;
+const hexRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255})`; };
 const MEASURE = (screen, current) => `((M, screen, current) => {
   const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el);
   const rgb = hex => { const n = parseInt(hex.slice(1), 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
@@ -212,7 +215,7 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
       else {
         if (cs(label).fontSize !== OWN_LABEL + "px") out.push("탭 이름 글자 " + cs(label).fontSize + " ≠ " + OWN_LABEL + "px");
         if (lr.left < r.left - 0.5 || lr.right > r.right + 0.5 || lr.bottom > r.bottom + 0.5 || label.scrollWidth > label.clientWidth + 1) out.push("탭 이름 '" + OWN_NAMES[index] + "' 이 칸을 넘어요");
-        if (cs(label).color !== rgb(on ? M.tabBar.on : M.tabBar.off)) out.push((on ? "고른" : "안 고른") + " 탭 이름 색 " + cs(label).color);
+        if (cs(label).color !== rgb(on ? M.tabBar.on : ${JSON.stringify(ET["--ui-sub"])})) out.push((on ? "고른" : "안 고른") + " 탭 이름 색 " + cs(label).color);
       }
       if (!near(r.width, M.tabBar.cell) || !near(r.height, M.tabBar.height)) out.push("탭 칸 " + r.width + "×" + r.height + " ≠ " + M.tabBar.cell + "×" + M.tabBar.height);
       if (!svg || !near(svg.getBoundingClientRect().width, M.tabBar.icon)) out.push("탭 아이콘이 " + M.tabBar.icon + "px 이 아니에요");
@@ -240,6 +243,8 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
   const talkLinks = [...document.querySelectorAll("a[href^='/plan/talk']")].filter(a => shown(a) && !a.closest("[data-talk-tabs]") && (a.innerText || a.getAttribute("aria-label") || "").trim() === "대화");
   if (talkLinks.length) out.push("탭 줄 밖에 '대화' 링크가 " + talkLinks.length + "개 보여요");
   if (screen === "talk") {
+    // 답 글 · 카드 · 입력칸의 왼 끝은 한 줄(2026-12-25 새 모양 --tl-side)
+    const SIDE = ${parseFloat(tl("--tl-side"))};
     const ai = document.querySelector("[data-talk-message=assistant] [data-talk-bubble]");
     if (!ai) out.push("AI 말풍선이 없어요");
     else {
@@ -248,27 +253,27 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
       if (s.backgroundColor !== ${JSON.stringify(tlRgb("--tl-bubble"))}) out.push("AI 말풍선 바탕 " + s.backgroundColor + " ≠ " + ${JSON.stringify(tl("--tl-bubble"))});
       if (s.borderTopLeftRadius !== M.bubble.radius + "px") out.push("AI 말풍선 모서리 " + s.borderTopLeftRadius);
       if (s.boxShadow !== "none" || parseFloat(s.borderTopWidth)) out.push("AI 말풍선에 테두리 · 그림자가 있어요");
-      if (!near(r.left, M.bubble.side)) out.push("AI 말풍선 왼쪽 " + r.left + " ≠ 12");
+      if (!near(r.left, SIDE)) out.push("AI 말풍선 왼쪽 " + r.left + " ≠ " + SIDE);
       if (r.width > W - M.bubble.side - M.bubble.farSide + 1) out.push("AI 말풍선 폭 " + Math.round(r.width) + " > 화면 − 54(" + (W - 54) + ")");
-      if (s.paddingLeft !== M.bubble.padX + "px" || s.paddingTop !== M.bubble.padY + "px") out.push("AI 말풍선 안쪽 " + s.paddingTop + " " + s.paddingLeft + " ≠ 10 13");
+      if (s.paddingLeft !== ${JSON.stringify(tl("--tl-answer-pad"))} || s.paddingTop !== M.bubble.padY + "px") out.push("AI 말풍선 안쪽 " + s.paddingTop + " " + s.paddingLeft + " ≠ 10 · 상자 없는 답(" + ${JSON.stringify(tl("--tl-answer-pad"))} + ")");
     }
     const me = document.querySelector("[data-talk-message=user]");
     if (me) {
       const s = cs(me), r = me.getBoundingClientRect();
       if (s.boxShadow !== "none") out.push("손님 말풍선에 그림자가 있어요(" + s.boxShadow + ")");
       if (s.borderTopLeftRadius !== M.bubble.radius + "px") out.push("손님 말풍선 모서리 " + s.borderTopLeftRadius);
-      if (!near(r.right, W - M.bubble.side)) out.push("손님 말풍선 오른쪽 " + r.right + " ≠ 화면 − 12");
+      if (!near(r.right, W - SIDE)) out.push("손님 말풍선 오른쪽 " + r.right + " ≠ 화면 − " + SIDE);
       if (r.width > W - M.bubble.side - M.bubble.farSide + 1) out.push("손님 말풍선 폭 " + Math.round(r.width) + " > 화면 − 54");
     }
     const composer = document.querySelector("[data-talk-composer]"), send = composer?.querySelector("button[type=submit]"), box = composer?.querySelector("textarea");
     if (!composer || !send || !box) out.push("입력창이 없어요");
     else {
       const s = cs(composer), r = composer.getBoundingClientRect(), b = send.getBoundingClientRect();
-      if (!box.value && !near(r.height, M.input.height)) out.push("빈 입력창 높이 " + r.height + " ≠ 48");
+      if (!box.value && !near(composer.clientHeight /* 가는 테 안쪽 */, M.input.height)) out.push("빈 입력창 높이 " + composer.clientHeight + " ≠ 48");
       // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게: 입력창 바탕은 흰색(lib/look/ours.json toss --tl-composer · 실측 M.input.background 는 registry 에 그대로)
-      if (s.borderTopLeftRadius !== M.input.radius + "px" || s.backgroundColor !== ${JSON.stringify(tlRgb("--tl-composer"))}) out.push("입력창 " + s.borderTopLeftRadius + " · " + s.backgroundColor + " ≠ r24 · " + ${JSON.stringify(tl("--tl-composer"))});
+      if (s.borderTopLeftRadius !== ${JSON.stringify(tl("--tl-composer-radius"))} || s.borderTopWidth !== "1px" || s.backgroundColor !== ${JSON.stringify(tlRgb("--tl-composer"))}) out.push("입력창 " + s.borderTopLeftRadius + " · " + s.backgroundColor + " ≠ 테 1 · r" + ${JSON.stringify(tl("--tl-composer-radius"))} + " · " + ${JSON.stringify(tl("--tl-composer"))});
       if (!near(r.left, M.input.side) || !near(r.right, W - M.input.side)) out.push("입력창 좌우 " + r.left + "~" + r.right + " ≠ 16 · 화면 − 16");
-      if (!near(b.width, M.input.circle) || cs(send).backgroundColor !== rgb(M.input.circleColor) || cs(send).borderTopLeftRadius !== "50%") out.push("보내기 원 " + b.width + " · " + cs(send).backgroundColor + " ≠ 35 검정 원");
+      if (!near(b.width, M.input.circle) || cs(send).backgroundColor !== rgb(M.input.circleColor) || cs(send).borderTopLeftRadius !== ${JSON.stringify(tl("--tl-send-radius"))}) out.push("보내기 " + b.width + " · " + cs(send).backgroundColor + " · r" + cs(send).borderTopLeftRadius + " ≠ 35 검정 네모");
       if (!near(W - M.input.side - M.input.circleInset - b.right, 0)) out.push("보내기 원이 입력창 오른쪽 안쪽 6 이 아니에요");
       if (bar && !near(bar.getBoundingClientRect().top - r.bottom, M.input.toTabBar)) out.push("입력창 → 탭 줄 " + Math.round(bar.getBoundingClientRect().top - r.bottom) + " ≠ 5");
     }
@@ -394,10 +399,10 @@ const SCREEN = (kind) => `((M, kind, N) => {
     if (empty) {
       const button = empty.querySelector("a");
       if (!button || button.getAttribute("href") !== "/plan/talk?ask=staff" || (button.innerText || "").trim() !== "직원 연결") out.push("빈 상태 단추가 [직원 연결] → /plan/talk?ask=staff 가 아니에요");
-      else if (!isTone(cs(button).backgroundColor, N.accent) || !isTone(cs(button).color, N.white) || !near(box(button).height, P.emptyButton)) out.push("빈 상태 단추 " + cs(button).backgroundColor + " · " + box(button).height + " ≠ 짙은 파랑 · 흰 글 · 43");
+      else if (cs(button).backgroundColor !== ${JSON.stringify(hexRgb(ET["--ui-fill"]))} || !isTone(cs(button).color, N.white) || !near(box(button).height, P.emptyButton)) out.push("빈 상태 단추 " + cs(button).backgroundColor + " · " + box(button).height + " ≠ 검정 · 흰 글 · 43");
     }
   } else {
-    const F = M.files, S = M.createSheet;
+    const F = M.files, S = ${JSON.stringify(EDITORIAL.sheet.files)};
     if (frame && cs(frame).backgroundColor !== rgb(F.background)) out.push("바탕 " + cs(frame).backgroundColor + " ≠ 흰색");
     const seg = q("[data-files-segment]");
     if (!seg) out.push("나눔 단추가 없어요");
@@ -434,11 +439,11 @@ const SCREEN = (kind) => `((M, kind, N) => {
         const own = "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents", want = sheet.querySelector("[data-files-artifacts]") ? "/plan/talk /plan/talk /plan/talk " + own : own; // 문서 · 이미지 · 미니앱 줄 = 대화로 가서 바로 보내기(실측 12-8 · 대입 — ui-rules.d/archive-miniapp.mjs)
         if (rows.map(a => a.getAttribute("href")).join(" ") !== want) out.push("만들기 시트 줄이 " + (want === own ? "" : "문서 · 이미지 · 미니앱 · ") + "사업계획서 · 홈페이지 · 서류(대화 초안)가 아니에요(" + rows.map(a => a.getAttribute("href")).join(", ") + ")");
         for (const row of rows) {
-          if (!near(box(row).height, S.row)) out.push("만들기 줄 높이 " + box(row).height + " ≠ 88");
+          if (!near(box(row).height, S.row)) out.push("만들기 줄 높이 " + box(row).height + " ≠ " + S.row);
           const tile = row.querySelector("[data-files-tile]");
-          if (!tile || !near(box(tile).width, S.tile)) out.push("아이콘 타일 " + (tile ? box(tile).width : "없음") + " ≠ 48");
+          if (!tile || !near(box(tile).width, S.tile)) out.push("아이콘 " + (tile ? box(tile).width : "없음") + " ≠ " + S.tile);
         }
-        if (rows.length > 1 && !near(box(rows[1]).top - box(rows[0]).bottom, S.rowGap)) out.push("만들기 줄 사이 " + Math.round(box(rows[1]).top - box(rows[0]).bottom) + " ≠ 8");
+        if (rows.length > 1 && !near(box(rows[1]).top - box(rows[0]).bottom, S.gap)) out.push("만들기 줄 사이 " + Math.round(box(rows[1]).top - box(rows[0]).bottom) + " ≠ " + S.gap);
         const scrim = q("[data-files-scrim]");
         if (!scrim || cs(scrim).backgroundColor !== "rgba(0, 0, 0, 0.3)") out.push("시트 막이 30% 검정이 아니에요(" + (scrim ? cs(scrim).backgroundColor : "없음") + ")");
       }
@@ -460,6 +465,7 @@ async function at412(page, width, mobile, body) {
  * 규칙 ⑮ — 기억(참고 앱 실측 10 문서 12-2). 운영자 계정(syn-1 · 미리보기에서 TALK_MEMORY_ENABLED 켜짐)으로 대화 → 프로필 → 상세 → 잊어.
  */
 const MEMORY_MEASURED = JSON.parse(readFileSync(new URL("../lib/talk/memory-measured.json", import.meta.url), "utf8"));
+MEMORY_MEASURED.memory.cardRadius = parseFloat(ET["--ui-r"]); // 모서리는 새 모양 — 크기 · 간격 · 글만 실측 표
 const PROFILE_SCREEN = (kind, title) => `((M, kind, title) => {
   const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el), q = s => document.querySelector(s), box = el => el.getBoundingClientRect();
   const rgb = hex => { const n = parseInt(hex.slice(1), 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
@@ -637,57 +643,46 @@ async function peopleAndFiles(page, width, mobile) {
  * 실측이 없는 값(글 굵기 일부 · 어두운 화면)은 여기 넣지 않는다 — 고른 값을 실측처럼 묶지 않는다.
  */
 const C = {
-  ink: "rgb(0, 0, 0)", white: "rgb(255, 255, 255)", sub: "rgb(127, 127, 127)", faint: "rgb(178, 178, 178)", page: "rgb(247, 247, 247)", chip: "rgb(244, 244, 244)",
+  ink: "rgb(0, 0, 0)", white: "rgb(255, 255, 255)", sub: hexRgb(ET["--ui-sub"]), faint: hexRgb(ET["--ui-faint"]), page: "rgb(247, 247, 247)", chip: "rgb(244, 244, 244)",
   hair: "rgb(229, 229, 229)", soft: "rgb(250, 250, 250)", group: "rgb(148, 148, 148)", usageTitle: "rgb(17, 17, 17)", usagePct: "rgb(153, 153, 153)", usageNote: "rgb(183, 183, 183)",
-  meter: "rgb(238, 238, 238)", cardLine: "rgb(242, 242, 242)", blue: "rgb(71, 151, 239)", sliderSide: "rgb(153, 153, 153)", levelLine: "rgb(125, 125, 125)", levelNote: "rgb(172, 172, 172)",
-  levelLink: "rgb(123, 123, 123)", switchOn: "rgb(86, 147, 240)", ring: "rgb(225, 225, 225)", icon: "rgb(76, 76, 76)",
-  // 네 탭 새 모양(lib/look/tabs-look.json seen) — 짙은 파랑 글 · 연한 파란 기운 · 바탕 없음
+  meter: "rgb(238, 238, 238)", cardLine: "rgb(242, 242, 242)", sliderSide: "rgb(153, 153, 153)", levelLine: "rgb(125, 125, 125)", levelNote: "rgb(172, 172, 172)",
+  levelLink: "rgb(123, 123, 123)", switchOn: hexRgb(ET["--ui-accent"]), fill: hexRgb(ET["--ui-fill"]), ring: "rgb(225, 225, 225)", icon: "rgb(76, 76, 76)",
+  // 네 탭 새 모양(lib/look/tabs-look.json seen) — 짙은 초록 하나 · 종이 바탕 · 바탕 없음
   accent: seenRgb(NEWLOOK.accent), tint: seenRgb(NEWLOOK.tint), clear: NEWLOOK.clear,
 };
-const NE = NEWLOOK.explore, NM = NEWLOOK.my;
+const NE = NEWLOOK.explore, NM = NEWLOOK.my, R = ET["--ui-r"], TAP = parseFloat(EDITORIAL.tab.tap);
 const MEASURED_EXPLORE = [
   ["큰 제목", "[data-explore-screen] h1", { fontSize: "22px", fontWeight: "700", color: C.ink }],
-  ["고른 칩", "[data-explore-chip][aria-pressed=true]", { h: 32, pill: true, fontSize: "15px", backgroundColor: C.tint, color: C.accent, paddingLeft: "10px", paddingRight: "12px", columnGap: "6px" }],
-  ["안 고른 칩", "[data-explore-chip][aria-pressed=false]", { h: 32, pill: true, backgroundColor: C.clear, color: C.ink }],
-  // 새 모양(2026-12-16 사장님이 고른 바나나3 시안 '안 A') — 첫 일감은 두 칸짜리 대표 카드(그림 오른쪽 · 설명 한 줄), 나머지는 2열 카드에 그림 · 제목 · 작은 표만
-  ["대표 카드", "[data-explore-task]:first-child", { backgroundColor: C.tint, borderTopLeftRadius: NE.card }],
-  ["대표 카드 그림 칸", "[data-explore-task]:first-child [data-explore-icon]", { w: NE.leadIcon, h: NE.leadIcon }],
-  ["대표 카드 제목", "[data-explore-task]:first-child [data-explore-title]", { fontSize: NE.leadTitle, fontWeight: "700", lineHeight: NE.leadLine, color: C.ink }],
-  ["대표 카드 설명(한 줄)", "[data-explore-task]:first-child [data-explore-line]", { whiteSpace: "nowrap", textOverflow: "ellipsis" }],
-  ["일감 카드", "[data-explore-task] ~ [data-explore-task]", { borderTopLeftRadius: NE.card, borderTopWidth: "1px", borderLeftWidth: "1px", borderTopColor: C.hair, paddingLeft: NE.cardPad }],
-  ["이모지 칸", "[data-explore-task] ~ [data-explore-task] [data-explore-icon]", { w: NE.icon, h: NE.icon, backgroundColor: C.tint }],
-  ["일감 제목", "[data-explore-task] ~ [data-explore-task][data-state=ready] [data-explore-title]", { fontSize: NE.title, fontWeight: "700", lineHeight: "21px", color: C.ink }],
-  ["일감 카드 설명(감춤 — 시트에 있다)", "[data-explore-task] ~ [data-explore-task] [data-explore-line]", { display: "none" }],
-  ["일감 설명", "[data-explore-line]", { fontSize: "14px", color: C.sub }],
-  // 예전 '도구 줄'(14 · #B2B2B2 따로 한 줄)은 2026-12-11 사장님 결정('종류는 제목 옆 작은 표')으로 제목 옆 표 — 자리 · 한 줄은 scripts/ui-rules.d/tab-text-plain.mjs ③ 이 잰다
-  // 줄 끝은 [시작] 알약(실측 50×29) 대신 › (우리 모양 lib/look/own-look.json explore.rowEnd — 소스 쪽 scripts/own-look.test.ts)
-  // 카드라 줄 끝 › 는 감춘다(카드 전체가 그대로 눌린다 — 누름은 아래 '상세 시트' 검사가 본다)
-  ["줄 끝 ›(감춤)", "[data-explore-chevron]", { display: "none" }],
-  ["줄 · 구분선", "[data-explore-task] + [data-explore-task]", { paddingTop: "16px", paddingBottom: "16px", borderTopWidth: "1px", borderTopColor: C.hair }],
+  ["고른 보기", "[data-explore-view-tab][aria-selected=true]", { minH: TAP, borderTopLeftRadius: "0px", backgroundColor: C.clear, fontWeight: "700", color: C.ink }],
+  ["안 고른 보기", "[data-explore-view-tab][aria-selected=false]", { minH: TAP, backgroundColor: C.clear, color: C.sub }],
+  // 분류는 알약 · 색 바탕이 아니라 글자 탭 — 고른 것은 굵게 + 초록 밑줄(lib/look/editorial.json tab)
+  ["고른 분류", "[data-explore-chip][aria-pressed=true]", { minH: NE.chipTap, borderTopLeftRadius: "0px", borderTopWidth: "0px", backgroundColor: C.clear, color: C.ink, fontWeight: "700", textDecorationLine: "underline", textDecorationColor: C.accent }],
+  ["안 고른 분류", "[data-explore-chip][aria-pressed=false]", { minH: NE.chipTap, backgroundColor: C.clear, color: C.sub, textDecorationLine: "none" }],
+  // 일감은 카드가 아니라 가는 줄 — 제목 17 · 설명 한 줄 14 · 오른쪽 ›
+  ["일감 줄", "[data-explore-task]", { backgroundColor: C.clear, borderTopLeftRadius: "0px", borderTopWidth: "0px", borderLeftWidth: "0px", borderBottomWidth: "1px", borderBottomColor: C.hair, paddingTop: NE.rowPad, paddingBottom: NE.rowPad }],
+  ["일감 제목", "[data-explore-task][data-state=ready] [data-explore-title]", { fontSize: NE.title, fontWeight: "700", color: C.ink }],
+  ["일감 설명(한 줄)", "[data-explore-line]", { fontSize: NE.line, color: C.sub, whiteSpace: "nowrap", textOverflow: "ellipsis" }],
+  ["줄 끝 ›", "[data-explore-chevron]", { color: C.faint }],
 ];
 const GAPS_EXPLORE = [
   ["좌우 16(제목)", "@view", "left", "[data-explore-screen] h1", "left", 16],
-  ["좌우 16(첫 칩)", "@view", "left", "[data-explore-chip]", "left", 16],
-  // 제목 아래 보기 전환(우리 모양 explore.viewSwitch) — 제목 → 첫 줄 간격 16(실측 제목 → 칩)은 전환 줄이 받고, 칩은 전환 아래 12
-  ["제목 → 보기 전환", "[data-explore-screen] h1", "bottom", "[data-explore-view]", "top", 16],
-  ["보기 전환 → 칩", "[data-explore-view]", "bottom", "[data-explore-chip]", "top", 12],
-  ["칩 → 첫 줄 위", "[data-explore-chip]", "bottom", "[data-explore-task]", "top", NE.chipsToList],
-  ["이모지 칸 → 제목(아래)", "[data-explore-task] ~ [data-explore-task] [data-explore-icon]", "bottom", "[data-explore-task] ~ [data-explore-task] [data-explore-title]", "top", NE.iconToTitle],
-  ["대표 카드 제목 → 설명", "[data-explore-title]", "bottom", "[data-explore-line]", "top", NE.titleToLine],
+  ["좌우 16(첫 분류)", "@view", "left", "[data-explore-chip]", "left", 16],
+  ["좌우 16(줄)", "@view", "left", "[data-explore-task]", "left", 16],
+  // 제목 아래 보기 전환(우리 모양 explore.viewSwitch)
+  ["제목 → 보기 전환", "[data-explore-screen] h1", "bottom", "[data-explore-view]", "top", 12],
 ];
 const MEASURED_SHEET = [
-  ["시트", "dialog[data-explore-sheet]", { borderTopLeftRadius: "32px", borderTopRightRadius: "32px", backgroundColor: C.white }],
-  ["손잡이", "[data-explore-handle]", { w: 28, h: 6, backgroundColor: C.hair }],
-  ["시트 제목", "dialog[data-explore-sheet] h2", { fontSize: "21px", fontWeight: "700" }],
+  ["시트", "dialog[data-explore-sheet]", { borderTopLeftRadius: EDITORIAL.sheet.radius.split(" ")[0], borderTopRightRadius: EDITORIAL.sheet.radius.split(" ")[1], backgroundColor: C.white }],
+  ["손잡이", "[data-explore-handle]", { w: EDITORIAL.sheet.handle.w, h: EDITORIAL.sheet.handle.h, backgroundColor: C.hair }],
+  ["시트 제목", "dialog[data-explore-sheet] h2", { fontSize: EDITORIAL.head.lead, fontWeight: "700" }],
   // 구분선 · 소제목은 직접 하실 일이 있는 일감에만 있다
-  ["시트 구분선", "dialog[data-explore-sheet] hr", { backgroundColor: C.cardLine, optional: true }],
+  ["시트 구분선", "dialog[data-explore-sheet] hr", { backgroundColor: C.hair, optional: true }],
   ["시트 소제목", "dialog[data-explore-sheet] h3", { fontSize: "16px", fontWeight: "700", optional: true }],
-  ["시트 [이 일 맡기기]", "[data-explore-sheet-start]", { h: 48, pill: true, backgroundColor: C.ink, color: C.white }],
+  ["시트 [이 일 맡기기]", "[data-explore-sheet-start]", { h: 48, borderTopLeftRadius: R, backgroundColor: C.fill, color: C.white }],
 ];
 const GAPS_SHEET = [
   ["시트 위 → 손잡이", "dialog[data-explore-sheet]", "top", "[data-explore-handle]", "top", 7],
-  ["이모지 → 제목", "[data-explore-sheet-icon]", "right", "dialog[data-explore-sheet] h2", "left", 10],
-  ["시트 좌우 16", "dialog[data-explore-sheet]", "left", "[data-explore-sheet-start]", "left", 16],
+  ["시트 좌우", "dialog[data-explore-sheet]", "left", "[data-explore-sheet-start]", "left", EDITORIAL.sheet.side],
 ];
 const MEASURED_MY = [
   ["흰 바탕(새 모양)", "[data-side-screen]", { backgroundColor: C.white }],
@@ -695,13 +690,13 @@ const MEASURED_MY = [
   ["사용량 카드", "[data-my-section=usage]", { borderTopLeftRadius: NM.flat, backgroundColor: C.clear, paddingTop: NM.usagePad, paddingLeft: NM.flat, borderTopWidth: "1px", borderTopColor: C.hair }],
   ["사용량 제목", "[data-my-section=usage] h2", { fontSize: "17px", color: C.usageTitle }],
   ["사용량 %", "[data-my-usage-pct]", { fontSize: "13px", color: C.accent, optional: true }],
-  ["사용량 안내", "[data-my-usage-note]", { fontSize: "13px", lineHeight: "17px", color: C.usageNote }],
+  ["사용량 안내", "[data-my-usage-note]", { fontSize: "13px", lineHeight: "17px", color: C.sub }],
   ["사용량 막대", "[data-my-meter]", { h: NM.meter, pill: true, backgroundColor: C.meter, optional: true }],
-  ["사용량 막대 채움", "[data-my-meter] i", { backgroundColor: C.blue, optional: true }],
+  ["사용량 막대 채움", "[data-my-meter] i", { backgroundColor: C.accent, optional: true }],
   ["연결 카드 개수", "[data-my-connections] b + span", { fontSize: "17px", color: C.sub }],
-  ["묶음 라벨", "[data-my-group-label]", { fontSize: NM.label, fontWeight: "700", color: C.group, paddingLeft: NM.flat }],
+  ["묶음 라벨", "[data-my-group-label]", { fontSize: NM.label, fontWeight: "700", color: C.sub, paddingLeft: NM.flat }],
   ["안내 카드", "[data-my-note]", { borderTopLeftRadius: NM.flat, paddingLeft: NM.flat, paddingTop: NM.notePad }],
-  ["안내 카드 방패", "[data-my-note] svg", { color: C.blue }],
+  ["안내 카드 방패", "[data-my-note] svg", { color: C.accent }],
   ["안내 카드 제목", "[data-my-note-text] b", { fontSize: "16px", fontWeight: "700", lineHeight: "20px" }],
   ["안내 카드 설명", "[data-my-note-text] span", { fontSize: "14px", lineHeight: "16px", color: C.sub }],
   ["줄 묶음", "[data-my-section=app] [data-my-group-rows]", { borderTopLeftRadius: NM.flat, backgroundColor: C.clear }],
@@ -750,11 +745,11 @@ const MEASURED_AUTONOMY = [
   ["흰 바탕", "[data-my-sub=autonomy]", { backgroundColor: seenRgb(RESTV2.page) }],
   ["단계 카드", "[data-my-autonomy-card]", { borderTopLeftRadius: RL.cardRadius, borderTopWidth: RL.cardBorder, backgroundColor: C.white, paddingTop: RL.cardPadTop, paddingBottom: RL.cardPadBottom }],
   ["슬라이더 판", "[data-my-autonomy-track]", { h: 40, pill: true, backgroundColor: C.cardLine }],
-  ["슬라이더 채움", "[data-my-autonomy-fill]", { backgroundColor: C.blue }],
+  ["슬라이더 채움", "[data-my-autonomy-fill]", { backgroundColor: C.accent }],
   ["손잡이", "[data-my-autonomy-thumb]", { w: 31, h: 31, backgroundColor: C.white }],
   ["칸 점", "[data-my-autonomy-dot]", { w: 5, h: 5 }],
   ["고른 칸 이름", "[data-autonomy-option][data-on]", { fontSize: "13px", fontWeight: "700", color: C.ink }],
-  ["다른 칸 이름", "[data-autonomy-option]:not([data-on])", { fontSize: "13px", color: C.sliderSide }],
+  ["다른 칸 이름", "[data-autonomy-option]:not([data-on])", { fontSize: "13px", color: C.sub }],
   ["요약 카드", "[data-my-autonomy-summary]", { borderTopLeftRadius: RL.summaryRadius, backgroundColor: seenRgb(RESTBASE.tint), paddingTop: RL.summaryPadTop, paddingBottom: RL.summaryPadBottom, paddingLeft: RL.summaryPadLeft }],
   ["요약 제목", "[data-my-autonomy-summary] b", { fontSize: RL.summaryTitle, fontWeight: RL.summaryTitleWeight, color: C.ink }],
   ["요약 설명", "[data-my-autonomy-summary] p", { fontSize: RL.summaryLine, lineHeight: RL.summaryLineHeight, color: seenRgb(RESTV2.sub) }],
@@ -847,7 +842,7 @@ async function deviceScreen(page, width, mobile) {
         want(got.line === "AI가 이 화면에서 일하는 중", `AI 차례 줄 '${got.line}'`);
       } else {
         want(!got.stop, "손님 차례인데 [멈추기]가 보여요");
-        want(got.done && got.done.w === 135 && got.done.h === 54 && got.done.radius === "27px" && got.done.bg === "rgb(255, 255, 255)" && got.done.color === "rgb(0, 0, 0)" && got.done.size === "17px" && got.done.weight >= 700, `[다 했어요] ${JSON.stringify(got.done)} ≠ 135×54 r27 흰 바탕 · 검정 17 굵게`);
+        want(got.done && got.done.w === 135 && got.done.h === 54 && got.done.radius === R && got.done.bg === "rgb(255, 255, 255)" && got.done.color === "rgb(0, 0, 0)" && got.done.size === "17px" && got.done.weight >= 700, `[다 했어요] ${JSON.stringify(got.done)} ≠ 135×54 r${R} 흰 바탕 · 검정 17 굵게`);
         want(got.done && Math.abs(got.H - got.done.bottom - 12) <= 0.5 && Math.abs((got.done.left + got.done.right) / 2 - got.W / 2) <= 0.5, `[다 했어요] 자리 ≠ 가운데 · 아래 12`);
       }
       want(got.stage && Math.abs(got.stage.top - (got.back.bottom + 12)) <= 0.5 && Math.abs(got.stage.bottom - (got.H - 12 - 54 - 12)) <= 0.5 && got.stage.w === got.W, `브라우저 자리 ${JSON.stringify(got.stage)} ≠ 위 원 아래 12 ~ 아래 알약 위 12 · 가로 꽉`);
@@ -1337,7 +1332,7 @@ try {
           const cs = getComputedStyle(card), question = card.querySelector("p"), rows = [...card.querySelectorAll("li button")];
           const row = (el) => { const s = getComputedStyle(el), b = el.getBoundingClientRect(), no = el.querySelector("span"), ns = getComputedStyle(no), nb = no.getBoundingClientRect(); return { bg: rgb(s.backgroundColor), color: rgb(s.color), size: s.fontSize, radius: s.borderTopLeftRadius, height: Math.round(b.height * 10) / 10, top: b.top, bottom: b.bottom, opacity: s.opacity, disabled: el.disabled, chosen: el.hasAttribute("data-chosen"), check: Boolean(el.querySelector("svg")), no: { w: Math.round(nb.width), h: Math.round(nb.height), bg: rgb(ns.backgroundColor), color: rgb(ns.color), size: ns.fontSize } }; };
           return { bg: rgb(cs.backgroundColor), radius: cs.borderTopLeftRadius, pad: cs.paddingLeft, border: cs.borderTopWidth, shadow: cs.boxShadow, width: card.getBoundingClientRect().width, right: card.getBoundingClientRect().right,
-            question: question && card.contains(question) ? { size: getComputedStyle(question).fontSize, color: rgb(getComputedStyle(question).color), inset: Math.round(question.firstChild ? (() => { const r = document.createRange(); r.selectNodeContents(question); return r.getBoundingClientRect().left - card.getBoundingClientRect().left; })() : 0) } : null,
+            question: question && card.contains(question) ? { size: getComputedStyle(question).fontSize, color: rgb(getComputedStyle(question).color), inset: Math.round(question.firstChild ? (() => { const r = document.createRange(); r.selectNodeContents(question); return r.getBoundingClientRect().left - card.getBoundingClientRect().left - card.clientLeft /* 가는 테 안쪽에서 */; })() : 0) } : null,
             rows: rows.map(row) };
         };
         /* 서버 브라우저 카드(명세 10 §4-3) */
@@ -1350,7 +1345,7 @@ try {
           return { bg: rgb(cs.backgroundColor), radius: cs.borderTopLeftRadius, pad: cs.paddingLeft, border: cs.borderTopWidth, shadow: cs.boxShadow, width: box.width, lane: lane.width, right: box.right,
             title: { size: getComputedStyle(title).fontSize, weight: Number(getComputedStyle(title).fontWeight), color: rgb(getComputedStyle(title).color) },
             line: { size: getComputedStyle(line).fontSize, color: rgb(getComputedStyle(line).color), oneLine: line.getBoundingClientRect().height < 30, time: Boolean(card.querySelector("[data-agent-browser-time]")), text: line.textContent || "" },
-            thumb: { ratio: Math.round((tb.width / tb.height) * 100) / 100, border: `${ts.borderTopWidth} ${rgb(ts.borderTopColor)}`, radius: ts.borderTopLeftRadius, opacity: ts.opacity, inner: Math.round(box.width - tb.width) },
+            thumb: { ratio: Math.round((tb.width / tb.height) * 100) / 100, border: `${ts.borderTopWidth} ${rgb(ts.borderTopColor)}`, radius: ts.borderTopLeftRadius, opacity: ts.opacity, inner: Math.round(box.width - card.clientLeft * 2 /* 가는 테 안쪽 */ - tb.width) },
             open: pill(open), expired: pill(expired), reopen: pill(reopen) };
         };
         return { waiting: one("waiting"), answered: one("answered"), approved: one("approved"), choice: { waiting: choiceOf("waiting"), answered: choiceOf("answered") }, browser: { live: browserOf("live"), expired: browserOf("expired") }, ai: ai ? { size: getComputedStyle(ai).fontSize, color: rgb(getComputedStyle(ai).color) } : null, page: document.body.innerText };
@@ -1362,7 +1357,7 @@ try {
         for (const [name, card] of [["답 기다릴 때", measured.waiting], ["답한 뒤(거절)", measured.answered], ["답한 뒤(승인)", measured.approved]]) {
           // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
           want(card.radius === tl("--tl-card-radius"), `${name}: 모서리 ${card.radius} ≠ ${tl("--tl-card-radius")}`);
-          want(card.border === "0px", `${name}: 테두리 ${card.border} ≠ 없음`);
+          want(card.border === "1px", `${name}: 테두리 ${card.border} ≠ 가는 테 1px`);
           want(card.pad === "18px", `${name}: 안쪽 여백 ${card.pad} ≠ 18px`);
           // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
           want(card.shadow === tl("--tl-card-shadow"), `${name}: 그림자 ${card.shadow} ≠ ${tl("--tl-card-shadow")}`);
@@ -1375,7 +1370,7 @@ try {
           want(card.no.left < card.yes.left, `${name}: [취소]가 왼쪽 · 실행이 오른쪽이 아니에요`);
           want(card.no.height === 44 && card.yes.height === 44 && card.no.touch === "-2px" && card.yes.touch === "-2px", `${name}: 단추 높이 ${card.no.height}/${card.yes.height} ≠ 44(누르는 자리 48)`);
           want(Math.abs(card.yes.left - card.no.right - 8) <= 0.5, `${name}: 단추 사이 ${Math.round((card.yes.left - card.no.right) * 10) / 10}px ≠ 8px`);
-          want(card.no.radius >= 22 && card.yes.radius >= 22, `${name}: 단추가 알약이 아니에요(모서리 ${card.no.radius}/${card.yes.radius}px)`);
+          want(`${card.no.radius}px` === R && `${card.yes.radius}px` === R, `${name}: 단추 모서리가 새 모양(${R})이 아니에요( ${card.no.radius}/${card.yes.radius}px)`);
           want(card.no.opacity === "1" && card.yes.opacity === "1", `${name}: 단추가 흐려요(opacity ${card.no.opacity} · ${card.yes.opacity})`);
           want(!/답 기다리는 중|승인 기다리는 중|화면 보기/.test(card.text), `${name}: 상태 알약 · [화면 보기]가 있어요`);
           // 예전 끝 줄 '상태'(실측 '보내기 전 대기 중 (아직 보내지 않았어요)')는 2026-12-11 사장님 결정('상태는 제목 옆 작은 표')으로 제목 옆 표 — 답하기 전 '보내기 전', 답한 뒤 표 없음(단추 ✓)
@@ -1404,11 +1399,11 @@ try {
         /* 선택지 카드 — 명세 10 §4-2 */
         for (const [name, card] of [["선택지 고르기 전", measured.choice.waiting], ["선택지 고른 뒤", measured.choice.answered]]) {
           // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
-          want(card.bg === tlRgb("--tl-card").replace(/\s+/g, "") && card.radius === tl("--tl-card-radius") && card.pad === "8px" && card.border === "0px" && card.shadow === "none", `${name}: 묶음 ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ ${tl("--tl-card")} · ${tl("--tl-card-radius")} · 8 · 없음 · 없음`);
+          want(card.bg === tlRgb("--tl-card").replace(/\s+/g, "") && card.radius === tl("--tl-card-radius") && card.pad === "8px" && card.border === "1px" && card.shadow === "none", `${name}: 묶음 ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ ${tl("--tl-card")} · ${tl("--tl-card-radius")} · 8 · 1px · 없음`);
           // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
           want(card.right <= width, `${name}: 너비 ${Math.round(card.width)}px 이 화면 밖(--tl-card-max ${tl("--tl-card-max")})`);
           want(card.question && card.question.size === "16px" && card.question.color === "rgb(0,0,0)" && card.question.inset === 16, `${name}: 질문이 카드 안 16 #000 · 가장자리 16 이 아니에요 — ${JSON.stringify(card.question)}`);
-          want(card.rows.length === 3 && card.rows.every((row) => row.height >= 40 && row.radius === "14px" && row.size === "16px" && row.no.w === 24 && row.no.h === 24 && row.no.bg === tlRgb("--tl-card").replace(/\s+/g, "") && row.no.color === tlRgb("--tl-sub").replace(/\s+/g, "") /* 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 */ && row.no.size === "13px"), `${name}: 줄 · 번호 칸 ${JSON.stringify(card.rows.map((row) => [row.height, row.radius, row.size, row.no]))} ≠ 40 · 14 · 16 · 24 #F2F2F2 13 #A8A8A8`);
+          want(card.rows.length === 3 && card.rows.every((row) => row.height >= 40 && row.radius === R && row.size === "16px" && row.no.w === 24 && row.no.h === 24 && row.no.bg === tlRgb("--tl-card").replace(/\s+/g, "") && row.no.color === tlRgb("--tl-sub").replace(/\s+/g, "") /* 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 */ && row.no.size === "13px"), `${name}: 줄 · 번호 칸 ${JSON.stringify(card.rows.map((row) => [row.height, row.radius, row.size, row.no]))} ≠ 40 · 14 · 16 · 24 #F2F2F2 13 #A8A8A8`);
           want(card.rows.slice(1).every((row, index) => Math.abs(row.top - card.rows[index].bottom - 4) <= 0.5), `${name}: 줄 사이가 4px 이 아니에요`);
         }
         const chosenRows = measured.choice.answered.rows, openRows = measured.choice.waiting.rows;
@@ -1418,7 +1413,7 @@ try {
         /* 서버 브라우저 카드 — 명세 10 §4-3 */
         for (const [name, card] of [["브라우저 카드", measured.browser.live], ["브라우저 카드 만료", measured.browser.expired]]) {
           // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
-          want(card.bg === tlRgb("--tl-card").replace(/\s+/g, "") && card.radius === tl("--tl-card-radius") && card.pad === "18px" && card.border === "0px" && card.shadow === "none", `${name}: ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ ${tl("--tl-card")} · ${tl("--tl-card-radius")} · 18 · 없음 · 없음`);
+          want(card.bg === tlRgb("--tl-card").replace(/\s+/g, "") && card.radius === tl("--tl-card-radius") && card.pad === "18px" && card.border === "1px" && card.shadow === "none", `${name}: ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ ${tl("--tl-card")} · ${tl("--tl-card-radius")} · 18 · 1px · 없음`);
           // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
           want(Math.abs(card.lane - card.width) <= 1 && card.right <= width, `${name}: 너비 ${Math.round(card.width)}px ≠ 말풍선 줄 ${Math.round(card.lane)}px`);
           want(card.title.size === "16px" && card.title.weight >= 700 && card.title.color === "rgb(0,0,0)", `${name}: 제목 ${JSON.stringify(card.title)} ≠ 16 굵게 #000`);
@@ -1426,9 +1421,9 @@ try {
           want(Math.abs(card.thumb.ratio - 321 / 158) <= 0.03 && card.thumb.border === "1px rgb(216,216,212)" && card.thumb.radius === "0px" && card.thumb.inner === 36, `${name}: 썸네일 ${JSON.stringify(card.thumb)} ≠ 가로 꽉(안쪽 18×2) · 321:158 · 1px #D8D8D4 · 모서리 없음`);
         }
         const { live, expired } = measured.browser;
-        want(live.open && live.open.text === "열기" && live.open.bg === "rgb(0,0,0)" && live.open.color === "rgb(255,255,255)" && live.open.weight >= 700 && live.open.height === 42 && live.open.radius >= 21 && live.open.opacity === "1", `브라우저 카드: [열기] ${JSON.stringify(live.open)} ≠ 검정 알약 42 · 흰 굵은 글`);
+        want(live.open && live.open.text === "열기" && live.open.bg === "rgb(0,0,0)" && live.open.color === "rgb(255,255,255)" && live.open.weight >= 700 && live.open.height === 42 && `${live.open.radius}px` === R && live.open.opacity === "1", `브라우저 카드: [열기] ${JSON.stringify(live.open)} ≠ 검정 네모 42 · 흰 굵은 글`);
         want(live.line.time && /[^\s]\u00a0· \d+:\d{2}$/.test(live.line.text) && live.thumb.opacity === "1", `브라우저 카드: 경과 시간 m:ss 가 없거나 썸네일이 흐려요 — ${live.line.text}`);
-        want(!expired.open && expired.expired && expired.expired.text === "만료됨 · 다시 열기" && expired.expired.bg === tlRgb("--tl-inset").replace(/\s+/g, "") /* 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 */ && expired.expired.color === "rgb(122,122,122)" && expired.expired.height === 42 && expired.expired.radius >= 21, `브라우저 카드 만료: 흰 알약 '만료됨 · 다시 열기' 42 가 아니에요 — ${JSON.stringify(expired.expired)}`);
+        want(!expired.open && expired.expired && expired.expired.text === "만료됨 · 다시 열기" && expired.expired.bg === tlRgb("--tl-inset").replace(/\s+/g, "") /* 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게 */ && expired.expired.color === "rgb(122,122,122)" && expired.expired.height === 42 && `${expired.expired.radius}px` === ET["--ui-r-tag"], `브라우저 카드 만료: 흰 알약 '만료됨 · 다시 열기' 42 가 아니에요 — ${JSON.stringify(expired.expired)}`);
         want(expired.reopen && expired.reopen.text === "다시 열기" && expired.reopen.color === "rgb(0,0,0)" && expired.reopen.weight >= 700 && expired.reopen.height === 42 && expired.reopen.top === expired.expired.top && expired.reopen.opacity === "1" && !expired.reopen.disabled, `브라우저 카드 만료: [다시 열기]가 알약 안 한 줄 · 검정 굵게 · 누를 수 있는 42 가 아니에요 — ${JSON.stringify(expired.reopen)}`);
         want(!expired.line.time && expired.thumb.opacity === "0.5", `브라우저 카드 만료: 경과 시간이 남았거나 썸네일이 흐리지 않아요(${expired.thumb.opacity})`);
         await check(page, "대화 카드(승인 · 선택지 · 서버 브라우저)", width);
@@ -1492,7 +1487,7 @@ try {
         const near1 = (a, b, tol = 1) => Math.abs(a - b) <= tol;
         // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
         want(got.bg === tlRgb("--tl-card"), `카드 바탕 ${got.bg} ≠ ${tl("--tl-card")}`);
-        want(near1(got.h, 56) && got.radius >= 28, `카드 ${Math.round(got.h)} · 모서리 ${got.radius} ≠ 56 · 완전 알약 28`);
+        want(near1(got.h, 56) && `${got.radius}px` === tl("--tl-card-radius"), `카드 ${Math.round(got.h)} · 모서리 ${got.radius} ≠ 56 · 새 모양 모서리`);
         want(near1(got.w, got.lane - 30) && got.right <= width, `카드 폭 ${Math.round(got.w)} ≠ 말풍선 최대(${Math.round(got.lane)} − 30)`);
         // 사장님 2026-12-12 결정 — 토스식 2차, 일부러 다르게(lib/look/ours.json toss · 실측 값은 registry 에 그대로)
         want(near1(got.gapTop, parseFloat(tl("--tl-bubble-card-gap")), 0.5) && near1(got.gapBottom, parseFloat(tl("--tl-bubble-card-gap")), 0.5), `앞뒤 말풍선과 ${Math.round(got.gapTop * 10) / 10} · ${Math.round(got.gapBottom * 10) / 10} ≠ ${tl("--tl-bubble-card-gap")}`);
@@ -1585,7 +1580,9 @@ try {
         await page.waitForSelector("[data-showcase-card]", { timeout: 20000 }).catch(() => {});
         if (!(await page.$("[data-showcase-card]"))) violations.push(`${width}px · 사업 구경 · 검사 못 함: 주소 #showcase 로 들어와도 카드가 뜨지 않았어요`);
         else {
-          const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), text: card.innerText })));
+          // 고르기 상자(select) — 1440px 는 틀 안 화면이라 화면 안에서 고른다(React 가 알아채게 값을 넣고 change 를 보낸다)
+          const pickShowcase = async (id, value) => { await page.evaluate((id, value) => { const el = document.querySelector(`[data-showcase-filter=${id}] select`); if (!el) return; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value); el.dispatchEvent(new Event("change", { bubbles: true })); }, id, value); await sleep(300); };
+          const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), stage: card.getAttribute("data-stage"), text: card.innerText })));
           if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-section]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 · 목록 머리에 '예시로 만든 사업이에요'가 없어요`);
           for (const card of await cardInfo()) {
             if (!/예시/.test(card.text)) violations.push(`${width}px · 사업 구경 · ${card.id}: 카드에 '예시' 표시가 없어요`);
@@ -1596,13 +1593,12 @@ try {
           const before = (await cardInfo()).length;
           await page.evaluate(() => document.querySelector("[data-showcase-more]")?.click()); await sleep(300);
           if ((await cardInfo()).length <= before) violations.push(`${width}px · 사업 구경 · [더 보기]를 눌러도 카드가 늘지 않았어요`);
-          await page.evaluate(() => document.querySelector("[data-showcase-chip=pet]")?.click()); await sleep(300);
+          await pickShowcase("category", "pet");
           const pets = await cardInfo();
           if (!pets.length || pets.some(card => !/반려동물/.test(card.text))) violations.push(`${width}px · 사업 구경 · '반려동물'을 골라도 다른 업종이 보여요`);
-          // 1440px 는 틀 안 화면이라 page.select 대신 화면 안에서 고른다(React 가 알아채게 change 를 보낸다)
-          await page.evaluate(() => document.querySelector("[data-showcase-filter=stage][data-value=open]")?.click()); await sleep(300); // 단계는 칩으로 고른다(고르기 상자 없음 — 틀 부품만)
+          await pickShowcase("stage", "open");
           const open = await cardInfo();
-          if (!open.length || open.some(card => !/영업 중/.test(card.text))) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
+          if (!open.length || open.some(card => card.stage !== "open")) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
           await check(page, "사업 구경(걸러 보기)", width);
           // 펀딩 — 모집 중인 사업만, 카드마다 막대 · % · 남은 날. 마감 임박순(남은 날이 줄지 않는다)
           await page.evaluate(() => document.querySelector("[data-showcase-purpose=fund]")?.click()); await sleep(300);
@@ -1613,7 +1609,7 @@ try {
           if (funds.some((card, i) => i && card.left < funds[i - 1].left)) violations.push(`${width}px · 사업 구경(펀딩) · 마감 임박순이 아니에요`);
           await check(page, "사업 구경(펀딩)", width);
           await page.evaluate(() => document.querySelector("[data-showcase-purpose=idea]")?.click()); await sleep(300);
-          if (!(await page.$("[data-showcase-chip]"))) violations.push(`${width}px · 사업 구경 · [아이디어 얻기]로 돌아와도 업종 칩이 없어요`);
+          if (!(await page.$("[data-showcase-filter=category]"))) violations.push(`${width}px · 사업 구경 · [아이디어 얻기]로 돌아와도 업종 고르기가 없어요`);
         }
         // 상세 — 죽은 단추 없음
         const shot = () => page.evaluate(() => { const root = document.querySelector("[data-showcase-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });

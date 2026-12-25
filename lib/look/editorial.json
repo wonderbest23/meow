@@ -1,0 +1,108 @@
+{
+  "_": "새 모양 값(2026-12-25 사장님: \"카테고리나 그런 범용 UI 디자인들 AI특유 슬롭 디자인쓰지말고 나노바나나3한테맡겨서 한번에 디자인 레이아웃 다만들어달라해서 그걸로 다바꿔\"). 나노바나나 3 시안 12장을 우리 토큰으로 옮긴 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 은 그대로 둔다 — 색 · 모서리 · 채운 단추 모양은 이 표가 이긴다). 값은 components/workspace-theme.module.css 토큰, 규칙 시험은 scripts/rule-editorial-look.test.ts.",
+  "tokens": {
+    "_": "밝은 화면 토큰 값. 강조는 짙은 초록 하나를 아껴 쓴다 — 고른 탭의 밑줄 · 급한 D-day · 남는 돈 · 고른 표시 · 켜진 스위치에만",
+    "--ui-ink": "#000000",
+    "--ui-sub": "#666666",
+    "--ui-hair": "#e5e5e5",
+    "--ui-faint": "#8c8c8c",
+    "--ui-accent": "#14532d",
+    "--ui-fill": "#111111",
+    "--ui-on-fill": "#ffffff",
+    "--ui-tint": "#f5f5f3",
+    "--ui-r": "6px",
+    "--ui-r-tag": "4px",
+    "--ui-switch-on": "var(--ui-accent)",
+    "--ui-value": "#666666"
+  },
+  "dark": {
+    "--ui-accent": "#6cc59a",
+    "--ui-fill": "var(--app-text)",
+    "--ui-on-fill": "var(--app-bg)"
+  },
+  "contrast": {
+    "_": "글은 바탕과 4.5 이상 · 그림(›)과 테는 3 이상",
+    "text": 4.5,
+    "mark": 3,
+    "on": [
+      "#ffffff",
+      "#f5f5f3"
+    ]
+  },
+  "button": {
+    "_": "단추 — 알약이 아니라 작은 모서리의 네모. 채운 단추는 검정, 나머지는 가는 테 네모나 밑줄 글자. 크기(높이 · 글 · 안쪽)는 예전 표 그대로",
+    "radius": "var(--ui-r)",
+    "fill": "var(--ui-fill)",
+    "onFill": "var(--ui-on-fill)",
+    "outline": "1px solid var(--ui-ink)",
+    "shadow": "none"
+  },
+  "chip": {
+    "_": "대화 카드 안 칩 · 표식 — 작은 모서리",
+    "radius": "var(--ui-r)",
+    "tag": "var(--ui-r-tag)"
+  },
+  "tab": {
+    "_": "분류 · 보기 — 글자 탭. 고른 것은 굵게 + 밑줄. 연한 색 바탕 · 테 없음",
+    "underline": "inset 0 -2px 0 var(--ui-accent)",
+    "decoration": "var(--ui-accent)",
+    "decorationSize": "2px",
+    "tap": "44px"
+  },
+  "head": {
+    "_": "글자 단계 — 순서는 상자가 아니라 크기와 굵기로. 본문 13~18 은 잰 크기 그대로, 큰 글자는 넷뿐: 첫 줄 · 시트 제목 22 · 사업 이름 · D-day 26 · 금액 32 · 큰 숫자 44",
+    "section": "18px",
+    "row": "17px",
+    "lead": "22px",
+    "name": "26px",
+    "money": "32px",
+    "number": "44px"
+  },
+  "row": {
+    "_": "목록 — 상자 대신 가는 줄 하나. 적는 칸의 밑줄 · 합계 위 줄만 검정(strong)",
+    "line": "1px solid var(--ui-hair)",
+    "strong": "1px solid var(--ui-ink)"
+  },
+  "pick": {
+    "_": "하나 고르는 줄의 동그라미 — 줄 왼쪽 16 원. 고르면 초록이 찬다",
+    "off": "1px solid var(--ui-faint)",
+    "on": "5px solid var(--ui-accent)"
+  },
+  "deadline": {
+    "_": "지원사업 — 왼쪽 D-day 칸, 급한 공고만 초록 큰 글자",
+    "column": "64px",
+    "size": "26px",
+    "color": "var(--ui-accent)"
+  },
+  "input": { "_": "고르기 · 적는 칸의 글 — 이보다 작으면 아이폰이 화면을 키운다", "size": "16px" },
+  "card": {
+    "_": "카드 · 줄 · 판 · 그림 — 모두 같은 작은 모서리. 화면마다 12 · 16 · 20 · 24 로 달랐던 둥근 상자를 하나로",
+    "radius": "var(--ui-r)"
+  },
+  "corner": { "_": "작은 그림에만 쓰는 모서리 — 시트 손잡이 · 불러오는 줄 · 초점 테", "small": ["2px", "3px", "4px"] },
+  "photo": {
+    "_": "사업 구경 — 첫 사업은 큰 사진, 나머지는 72 사진. 지어낸 사업의 사진은 AI 그림이라고 화면에 적는다",
+    "dir": "public/showcase",
+    "lead": "4 / 3", "bleed": "calc(100% + 32px)",
+    "thumb": "72px",
+    "bar": "3px"
+  },
+  "sheet": {
+    "radius": "14px 14px 0 0",
+    "handle": { "w": 36, "h": 4 },
+    "side": 20,
+    "files": { "_": "모음함 만들기 시트 — 아이콘 칸 없이 가는 줄", "row": 72, "tile": 24, "gap": 0 }
+  },
+  "screens": {
+    "_": "새 모양으로 다 바꾼 화면의 CSS — 여기에는 알약(999px) · 고정 파랑 · 번짐 · 그림자 · 안쪽 왼 줄무늬 · 카드 안 카드가 없다",
+    "files": [
+      "app/plan/explore/explore.module.css",
+      "app/plan/explore/hub.module.css",
+      "app/plan/explore/showcase.module.css",
+      "app/plan/explore/startup-info.module.css",
+      "app/plan/people/people-ideas.module.css",
+      "app/plan/people/people.module.css",
+      "app/plan/files/files.module.css"
+    ]
+  }
+}

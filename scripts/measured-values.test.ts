@@ -51,13 +51,13 @@ async function main() {
     assert.equal(handle.background.toLowerCase(), S.handleColor.toLowerCase(), "손잡이 색");
     assert.equal(title["font-size"], px(S.title), "제목 글자");
     assert.equal(title["font-weight"], String(S.titleWeight), "제목 굵기");
-    assert.equal(sheet["border-radius"], `${S.radius}px ${S.radius}px 0 0`, "위 모서리");
+    assert.equal(sheet["border-radius"], JSON.parse(read("lib/look/editorial.json")).sheet.radius, "위 모서리 = 새 모양");
     assert.match(decl(sheetCss, ".scrim").background, scrim(S.scrim), "막");
   });
 
   await rule("X-10 결과물 보기 시트 — 위 r32 · 아래 붙음 · 막 30% · 그림자 없음 · 손잡이 28×6 위 7", () => {
     const S = V.sheet, sheet = decl(talkCss, ".sheet"), handle = decl(talkCss, ".sheetHandle");
-    assert.equal(sheet["border-radius"], `${S.radius}px ${S.radius}px 0 0`, "모서리");
+    assert.equal(sheet["border-radius"], JSON.parse(read("lib/look/editorial.json")).sheet.radius, "모서리 = 새 모양");
     assert.equal(sheet.bottom, "0", "아래에 붙음");
     assert.equal(sheet["box-shadow"], "none", "그림자");
     assert.match(decl(talkCss, ".scrim").background, scrim(S.scrim), "막");

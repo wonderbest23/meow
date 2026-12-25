@@ -8,18 +8,18 @@
 
 /* 제목 줄 오른쪽은 닫기 단추(오른쪽 위 36px) 자리로 비워 둔다 — 좁은 화면·글자 확대에서 '오늘창업'이 단추 밑에 깔렸다 */
 .pane .brand { display: flex; align-items: center; gap: 14px; margin: 0 4px 20px; padding-right: 36px; min-width: 0; }
-.pane .brand img { width: 52px; height: 52px; border-radius: 16px; flex: none; }
+.pane .brand img { width: 52px; height: 52px; border-radius: var(--ui-r); flex: none; }
 .pane .brand strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.375rem; font-weight: 700; }
 .pane .title { margin: 0 4px 16px; padding-right: 36px; font-size: 1.375rem; font-weight: 700; overflow-wrap: anywhere; }
-@media (max-width: 300px) { .pane .brand { gap: 10px; }.pane .brand img { width: 40px; height: 40px; border-radius: 12px; } }
+@media (max-width: 300px) { .pane .brand { gap: 10px; }.pane .brand img { width: 40px; height: 40px; border-radius: var(--ui-r); } }
 
-.pane .card { display: grid; gap: 12px; margin: 0 0 12px; padding: 18px 16px; border-radius: 18px; background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+.pane .card { display: grid; gap: 12px; margin: 0 0 12px; padding: 18px 16px; border-radius: var(--ui-r); background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
 .pane .cardHead { display: flex; align-items: center; justify-content: space-between; }
 .pane .cardHead b { font-size: .9375rem; font-weight: 700; }
 .pane .cardHead a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin: -12px -8px; padding: 0 8px; justify-content: center; color: #636363; font-size: .8125rem; text-decoration: none; }
 
 .pane .greeting { display: flex; gap: 10px; align-items: flex-start; }
-.pane .greeting img { width: 40px; height: 40px; border-radius: 12px; flex: none; }
+.pane .greeting img { width: 40px; height: 40px; border-radius: var(--ui-r); flex: none; }
 .pane .greeting b { display: block; font-size: .8125rem; font-weight: 700; }
 .pane .greeting p { margin: 2px 0 0; font-size: .9375rem; line-height: 1.5; }
 
@@ -31,17 +31,17 @@
 .pane .ways .notice svg { color: rgb(0 0 0 / .88); }
 .pane .ways .notice button { padding: 0; border: 0; background: none; color: rgb(0 0 0 / .88); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
-.pane .primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 52px; margin: 4px 0 0; border: 0; border-radius: 14px; background: rgb(0 0 0 / .88); color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; }
+.pane .primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 52px; margin: 4px 0 0; border: 0; border-radius: var(--ui-r); background: rgb(0 0 0 / .88); color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; }
 .pane .primary:hover { background: rgb(0 0 0 / .76); }
 .pane .primary svg { width: 18px; height: 18px; }
-.pane .secondary { height: 44px; border: 0; border-radius: 12px; background: rgb(119 119 113 / .12); color: #2e2e2d; font-size: .875rem; font-weight: 600; cursor: pointer; }
+.pane .secondary { height: 44px; border: 0; border-radius: var(--ui-r); background: rgb(119 119 113 / .12); color: #2e2e2d; font-size: .875rem; font-weight: 600; cursor: pointer; }
 .pane .secondary:hover { background: rgb(119 119 113 / .16); }
 
 .pane .muted { margin: 0; color: #636363; font-size: .8125rem; }
 .pane .emptyPlans { display: grid; gap: 8px; }
 .pane .emptyPlans a { display: inline-flex; align-items: center; min-height: 44px; width: fit-content; color: rgb(0 0 0 / .88); font-size: .875rem; font-weight: 600; text-decoration: none; }
 .pane .plans { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.pane .plans a { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "text arrow" "bar arrow"; align-items: center; gap: 6px 10px; padding: 10px 4px; border-radius: 10px; color: inherit; text-decoration: none; }
+.pane .plans a { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "text arrow" "bar arrow"; align-items: center; gap: 6px 10px; padding: 10px 4px; border-radius: var(--ui-r); color: inherit; text-decoration: none; }
 .pane .plans a:hover { background: rgb(119 119 113 / .08); }
 .pane .planText { grid-area: text; display: grid; gap: 2px; min-width: 0; }
 .pane .planText b { overflow: hidden; font-size: .875rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -52,7 +52,7 @@
 
 .pane .account { margin: 0; font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
 .pane .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.pane .ghost, .pane .dark { display: flex; align-items: center; justify-content: center; gap: 2px; height: 44px; border-radius: 10px; font-size: .875rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.pane .ghost, .pane .dark { display: flex; align-items: center; justify-content: center; gap: 2px; height: 44px; border-radius: var(--ui-r); font-size: .875rem; font-weight: 600; text-decoration: none; cursor: pointer; }
 .pane .ghost { border: 1px solid rgb(119 119 113 / .32); background: #fff; color: #030303; }
 .pane .dark { border: 1px solid rgb(0 0 0 / .88); background: rgb(0 0 0 / .88); color: #fff; }
 .pane .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; cursor: pointer; }

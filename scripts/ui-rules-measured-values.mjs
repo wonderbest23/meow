@@ -7,6 +7,7 @@
  *   가로 넘침 없음
  * 혼자 돌리기: node scripts/ui-rules-measured-values.mjs http://127.0.0.1:60207
  */
+import { SHEET_CORNER } from "../lib/look/editorial.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tl } from "../lib/look/toss.mjs";
@@ -65,7 +66,7 @@ async function talkScene(page, base, at, where, violations) {
   });
   const S = V.sheet, H = V.sheetHead, R = (n) => `${n}px`;
   if (!sheet) { violations.push(`${where} · X-10 [열기]를 눌러도 결과물 시트가 열리지 않았어요`); return; }
-  if (sheet.radius.join(" ") !== [R(S.radius), R(S.radius), "0px", "0px"].join(" ")) violations.push(`${where} · X-10 시트 모서리 ${sheet.radius.join(" ")} ≠ 32 32 0 0`);
+  if (sheet.radius.join(" ") !== [SHEET_CORNER, SHEET_CORNER, "0px", "0px"].join(" ")) violations.push(`${where} · X-10 시트 모서리 ${sheet.radius.join(" ")} ≠ 32 32 0 0`);
   if (sheet.bottomGap !== 0) violations.push(`${where} · X-10 시트 아래가 붙지 않았어요(틈 ${sheet.bottomGap})`);
   if (sheet.shadow !== "none") violations.push(`${where} · X-10 시트 그림자 ${sheet.shadow}`);
   if (sheet.scrim !== `rgba(0,0,0,${S.scrim})`) violations.push(`${where} · X-10 막 ${sheet.scrim} ≠ 30% 검정`);

@@ -5,7 +5,6 @@ import { ChevronRight } from "lucide-react";
 import { EXPLORE_TASKS, EXPLORE_TOOLS, exploreStartHref, type ExploreTask } from "../../../lib/explore/tasks";
 import { EXPLORE_SHEET_TEXT, EXPLORE_TOOL_LINE, exploreTaskDetail } from "../../../lib/explore/task-details";
 import styles from "./explore.module.css";
-import { ExploreArt } from "./ExploreArt";
 
 /*
  * 찾아보기 상세 시트 — 목록 줄을 누르면 아래에서 올라온다(참고 앱 실측 2-4: 위 모서리 32 · 손잡이 #E5E5E5 · 막 30% 검정 · 바깥 누르면 닫힘).
@@ -19,7 +18,7 @@ import { ExploreArt } from "./ExploreArt";
  *   주소는 exploreStartHref 하나 — 준비 중인 일은 눌리지 않는 '준비 중'.
  * 브라우저의 dialog(showModal)를 쓴다 — 초점이 시트 안에서 돌고, Esc 로 닫힌다. 열면 초점은 제목(맨 위)으로 — 아래 단추로 가면 아이폰 사파리가 아래로 내려 연다.
  */
-export function ExploreSheet({ task, steps, onClose, onPick }: { task: ExploreTask; steps: readonly string[]; onClose: () => void; /** 준비 중인 일의 '대신 지금 할 수 있어요' — 그 일의 시트로 바꾼다 */ onPick?: (task: ExploreTask) => void }) {
+export function ExploreSheet({ task, steps, onStart, onClose, onPick }: { task: ExploreTask; steps: readonly string[]; /** 맡기기를 누른 때 — 맞춤 순서가 배운다 */ onStart?: (task: ExploreTask) => void; onClose: () => void; /** 준비 중인 일의 '대신 지금 할 수 있어요' — 그 일의 시트로 바꾼다 */ onPick?: (task: ExploreTask) => void }) {
   const ref = useRef<HTMLDialogElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const titleId = useId();
@@ -40,7 +39,6 @@ export function ExploreSheet({ task, steps, onClose, onPick }: { task: ExploreTa
     <div className={styles.sheetInner}>
       <span className={styles.handle} aria-hidden="true" data-explore-handle="" />
       <div className={styles.sheetHead}>
-        <span className={styles.sheetIcon} aria-hidden="true" data-explore-sheet-icon=""><ExploreArt id={task.id} /></span>
         <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.sheetTitle}>{task.title}</h2>
       </div>
       <div className={styles.sheetBody} data-explore-sheet-body="">
@@ -52,7 +50,7 @@ export function ExploreSheet({ task, steps, onClose, onPick }: { task: ExploreTa
             <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.instead}</h3>
             <ul className={styles.sheetAlts}>{instead.map((item) => <li key={item.id}>
               <button type="button" className={styles.sheetAlt} onClick={() => onPick(item)} data-explore-sheet-instead={item.id}>
-                <span className={styles.sheetAltIcon} aria-hidden="true"><ExploreArt id={item.id} /></span><span className={styles.sheetAltText}><b>{item.title}</b><small>{item.line}</small></span><ChevronRight size={20} strokeWidth={2} aria-hidden="true" />
+                <span className={styles.sheetAltText}><b>{item.title}</b><small>{item.line}</small></span><ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
               </button>
             </li>)}</ul>
           </> : null}
@@ -75,7 +73,7 @@ export function ExploreSheet({ task, steps, onClose, onPick }: { task: ExploreTa
         <ul className={styles.sheetTools} data-explore-sheet-part="tools">{task.tools.map((tool) => <li key={tool}><b>{EXPLORE_TOOLS[tool].label}</b><span>{EXPLORE_TOOL_LINE[tool]}</span></li>)}</ul>
       </div>
       <div className={styles.sheetFoot}>
-        {href ? <a href={href} className={styles.sheetStart} data-explore-sheet-start="">이 일 맡기기</a> : <span className={styles.sheetSoon} data-explore-sheet-soon="">준비 중</span>}
+        {href ? <a href={href} className={styles.sheetStart} onClick={() => onStart?.(task)} data-explore-sheet-start="">이 일 맡기기</a> : <span className={styles.sheetSoon} data-explore-sheet-soon="">준비 중</span>}
       </div>
     </div>
   </dialog>;

@@ -25,7 +25,7 @@
 .control::after, .end::after { content: ""; position: absolute; inset: -4px; }
 .bar { position: fixed; z-index: 60; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 16px; border-radius: 22px; background: rgba(0, 0, 0, .9); color: #ffffff; box-shadow: 0 4px 16px rgba(0, 0, 0, .2); }
 .barOpen { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 44px; padding: 0; border: 0; background: none; color: inherit; font-size: 15px; font-weight: 500; cursor: pointer; text-align: left; }
-.barOpen svg { width: 16px; height: 16px; color: #4797ef; flex: none; }
+.barOpen svg { width: 16px; height: 16px; color: var(--ui-accent); flex: none; }
 .barStatus { margin-left: auto; color: rgba(255, 255, 255, .7); font-variant-numeric: tabular-nums; font-weight: 400; }
 .barEnd { display: grid; place-items: center; width: 32px; height: 32px; flex: none; padding: 0; border: 0; border-radius: 50%; background: #ee1717; color: #ffffff; cursor: pointer; position: relative; }
 .barEnd svg { width: 16px; height: 16px; }

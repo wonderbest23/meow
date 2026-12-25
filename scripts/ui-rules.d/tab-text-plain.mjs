@@ -3,8 +3,7 @@
  * 단위 규칙: scripts/rule-card-text-plain.test.ts 15
  *   ① 모음함(/plan/files) 빈 상태 — [파일] · [미디어] 두 칸 모두 아이콘 · 제목 · (단추)뿐, 설명 글 줄이 없다(HANDOFF 빈 상태 = 제목 + 단추)
  *   ② 사람(/plan/people) 직원 연결 카드 — 제목 · [직원 연결]뿐, 설명 글 줄이 없다
- *   ③ 찾아보기(/plan/explore) 일감 줄 — 종류(문서 · 브라우저) · '준비 중'은 제목 칸 안 작은 표([data-card-tag]), 제목 글 바로 뒤 같은 줄 · 한 줄 · 줄 안.
- *      따로 한 줄(예전 [data-explore-tools] · 준비 중 알약)이 없다
+ *   ③ 찾아보기(/plan/explore) 일감 줄 — 종류는 묶음 제목 한 번(2026-12-25 새 모양, 줄마다 되풀이하지 않는다) · 줄은 제목과 한 줄 설명뿐 · 아직 안 되는 일만 오른쪽 '준비 중' 글자
  *   ④ 세 화면 모두 가로 넘침 없음
  *   ⑤ 사람 탭 묶음의 빈 상태(친구 칸 — 미리보기 시험 쿠키 syn_friends=1 · 친구가 없는 새 합성 계정) — 빈 줄은 짧은 사실 한 문장 · 되풀이 도움 문장 꼴(data/talk/card-text.json helper —
  *      '초대 링크를 보내 보세요' 같은 권유)이 아니다. 일 지도 빈 상태는 scripts/ui-rules.d/staff-map.mjs 가 같은 표로 잰다. 단위 규칙: scripts/rule-card-text-plain.test.ts 16
@@ -33,20 +32,17 @@ function exploreRows() {
   const out = [];
   for (const row of rows) {
     const id = row.getAttribute("data-explore-task");
-    if (row.querySelector("[data-explore-tools]")) out.push(`${id}: 종류가 따로 한 줄이에요`);
-    const title = row.querySelector("[data-explore-title]"), tag = title?.querySelector("[data-card-tag]");
-    if (!tag) { out.push(`${id}: 제목 옆 종류 · 상태 표가 없어요`); continue; }
-    const b = tag.getBoundingClientRect(), lineH = parseFloat(getComputedStyle(tag).lineHeight) || b.height;
-    let last = null;
-    const walk = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
-    for (let node = walk.nextNode(); node; node = walk.nextNode()) { if (tag.contains(node) || !cleanIn(node.data)) continue; const range = document.createRange(); range.selectNodeContents(node); const rects = [...range.getClientRects()].filter((r) => r.width > 0); if (rects.length) last = rects.at(-1); }
-    // 새 모양(2026-12-16 사장님이 고른 '안 A: 2열 카드형') — 좁은 카드에서는 표가 제목 바로 아래 왼쪽 줄 맞춤(제목 글을 두 줄로 밀지 않는다). 그 밖에는 예전처럼 제목 바로 뒤 같은 줄
-    const beside = !!last && Math.abs((last.top + last.bottom) / 2 - (b.top + b.bottom) / 2) <= lineH / 2 && last.right <= b.left + 1;
-    const below = !!last && b.top >= last.bottom - 1 && b.top - last.bottom <= lineH && Math.abs(b.left - title.getBoundingClientRect().left) <= 1;
-    if (!beside && !below) out.push(`${id}: 표 '${cleanIn(tag.textContent)}'가 제목 글 바로 뒤 같은 줄도, 제목 바로 아래 왼쪽도 아니에요`);
-    if (b.height > lineH + 1) out.push(`${id}: 표가 두 줄이에요`);
-    const box = row.getBoundingClientRect();
-    if (b.right > box.right + 0.5) out.push(`${id}: 표가 줄 밖이에요`);
+    // 새 모양(2026-12-25) — 종류는 줄마다 붙이는 표가 아니라 묶음 제목 한 번. 줄에는 제목 · 한 줄 설명, 아직 안 되는 일만 오른쪽에 '준비 중'
+    if (row.querySelector("[data-explore-tools], [data-card-tag]")) out.push(`${id}: 종류가 묶음 제목 말고 줄에도 있어요`);
+    const heading = row.closest("section")?.querySelector("h2, h3") ?? document.querySelector("[data-explore-chip][aria-pressed=true]") /* 분류 하나만 볼 때는 고른 분류 */, title = row.querySelector("[data-explore-title]"), line = row.querySelector("[data-explore-line]"), soon = row.querySelector("[data-explore-soon]"), box = row.getBoundingClientRect();
+    if (!cleanIn(heading?.textContent) || heading.getBoundingClientRect().bottom > box.top + 1) out.push(`${id}: 위에 묶음 제목(종류)이 없어요`);
+    if (!title || !cleanIn(line?.textContent)) { out.push(`${id}: 제목 · 한 줄 설명이 없어요`); continue; }
+    const t = title.getBoundingClientRect(), l = line.getBoundingClientRect();
+    if (l.top < t.bottom - 1 || Math.abs(l.left - t.left) > 1) out.push(`${id}: 설명이 제목 바로 아래 왼쪽 줄 맞춤이 아니에요`);
+    if (l.height > parseFloat(getComputedStyle(line).lineHeight) + 1) out.push(`${id}: 설명이 두 줄이에요`);
+    if (innerWidth >= 375 && line.scrollWidth > line.clientWidth) out.push(`${id}: 설명이 '…'로 잘려요(${line.scrollWidth - line.clientWidth}px 넘침)`);
+    if ((row.dataset.state === "soon") !== Boolean(soon)) out.push(`${id}: '준비 중' 표시와 실제 상태가 달라요`);
+    for (const el of [title, line, soon].filter(Boolean)) if (el.getBoundingClientRect().right > box.right + 0.5) out.push(`${id}: '${cleanIn(el.textContent)}'가 줄 밖이에요`);
   }
   return { rows: rows.length, out };
 }
@@ -84,10 +80,13 @@ export default async function tabTextPlain({ page, BASE, width, mobile, violatio
     if (!(await page.waitForSelector("[data-explore-task]", { timeout: 20000 }).catch(() => null))) bad("검사 못 함: 찾아보기 일감 줄이 없어요");
     else {
       await sleep(200);
-      const list = await page.evaluate(exploreRows);
-      for (const line of list.out) bad(`찾아보기 ${line}`);
-      if (list.rows < 3) bad(`검사 못 함: 찾아보기 일감 줄 ${list.rows}`);
-      if ((await over()) > 1) bad("찾아보기가 옆으로 넘쳐요");
+      for (const chip of ["featured", "all"]) { // 추천 목록과 전체 목록(분류마다 묶음 제목)
+        await page.evaluate((id) => document.querySelector(`[data-explore-chip=${id}]`)?.click(), chip); await sleep(250);
+        const list = await page.evaluate(exploreRows);
+        for (const line of list.out) bad(`찾아보기 ${line}`);
+        if (list.rows < 3) bad(`검사 못 함: 찾아보기 일감 줄 ${list.rows}`);
+        if ((await over()) > 1) bad("찾아보기가 옆으로 넘쳐요");
+      }
     }
   }
   // ⑤ 사람 탭 친구 칸 빈 상태 — 친구 · 요청이 없는 같은 새 합성 계정(시험 쿠키를 단 채로 다시 연다)

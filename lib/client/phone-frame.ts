@@ -38,9 +38,9 @@ export const PHONE_FRAME_MOBILE_UA = "Mobi|iPhone|iPod|OneulstartApp";
 export const PHONE_FRAME_LIGHT = "^/(terms|privacy|refund|business-info|ai-notice|account-deletion|payment/transfer)(/|$)";
 
 const SHELL_CSS = [
-  "html[data-phone-shell],html[data-phone-shell] body{height:100%;margin:0;overflow:hidden;background:var(--paper,#f6f5ff)}",
-  "#phone-shell{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper,#f6f5ff)}",
-  `#phone-shell iframe{display:block;box-sizing:border-box;width:${PHONE_FRAME_WIDTH}px;max-width:100%;height:calc(100vh - 32px);height:min(calc(100dvh - 32px),${PHONE_FRAME_MAX_HEIGHT}px);border:1px solid var(--line,#dfdef1);border-radius:28px;background:#fff;box-shadow:0 12px 40px rgba(18,18,20,.08)}`,
+  "html[data-phone-shell],html[data-phone-shell] body{height:100%;margin:0;overflow:hidden;background:var(--paper,#f5f5f3)}",
+  "#phone-shell{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper,#f5f5f3)}",
+  `#phone-shell iframe{display:block;box-sizing:border-box;width:${PHONE_FRAME_WIDTH}px;max-width:100%;height:calc(100vh - 32px);height:min(calc(100dvh - 32px),${PHONE_FRAME_MAX_HEIGHT}px);border:1px solid var(--line,#e5e5e5);border-radius:28px;background:#fff;box-shadow:0 12px 40px rgba(18,18,20,.08)}`,
   "html[data-phone-shell][data-app-theme=dark],html[data-phone-shell][data-app-theme=dark] body,html[data-phone-shell][data-app-theme=dark] #phone-shell{background:#0d0d0f}",
   "html[data-phone-shell][data-app-theme=dark] #phone-shell iframe{border-color:#2a2a2e;background:#121214;box-shadow:none}",
   "@media (prefers-color-scheme:dark){html[data-phone-shell]:not([data-app-theme]),html[data-phone-shell]:not([data-app-theme]) body,html[data-phone-shell]:not([data-app-theme]) #phone-shell{background:#0d0d0f}html[data-phone-shell]:not([data-app-theme]) #phone-shell iframe{border-color:#2a2a2e;box-shadow:none}}",

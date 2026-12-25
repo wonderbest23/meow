@@ -5,7 +5,7 @@
  * 실측 대기: 제목 위아래 여백(18 · 16) · 제목 줄 높이(26).
  */
 .scrim { position: fixed; inset: 0; z-index: 40; width: 100%; padding: 0; border: 0; background: rgb(0 0 0 / 0.3); cursor: pointer; animation: talk-sheet-fade .25s ease-out; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; box-sizing: border-box; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(env(safe-area-inset-bottom) + 20px); border-radius: 32px 32px 0 0; background: #ffffff; color: #000000; animation: talk-sheet-up .48s cubic-bezier(.22, 1, .36, 1); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; box-sizing: border-box; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(env(safe-area-inset-bottom) + 20px); border-radius: 14px 14px 0 0; background: #ffffff; color: #000000; animation: talk-sheet-up .48s cubic-bezier(.22, 1, .36, 1); }
 .handle { display: block; width: 28px; height: 6px; margin: 7px auto 0; border-radius: 999px; background: #e5e5e5; }
 .title { margin: 18px 0 16px; color: #000000; font-size: 19px; font-weight: 700; line-height: 26px; text-align: center; word-break: keep-all; }
 @keyframes talk-sheet-fade { from { opacity: 0; } }

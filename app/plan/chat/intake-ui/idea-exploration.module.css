@@ -4,7 +4,7 @@
 .section h4 { font-size: 1.125rem; line-height: 1.5; margin: 8px 0; }
 .section p, .section li { font-size: .875rem; line-height: 1.65; overflow-wrap: anywhere; }
 .list { display: grid; gap: 16px; margin: 16px 0; }
-.list article { border: 1px solid var(--app-line); border-radius: 8px; padding: 16px; min-width: 0; }
+.list article { border: 1px solid var(--app-line); border-radius: var(--ui-r); padding: 16px; min-width: 0; }
 .list article > span { font-size: .75rem; color: var(--app-muted); }
 .list dl { margin: 16px 0; font-size: .875rem; }
 .list dl div { display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 8px; margin: 8px 0; line-height: 1.65; }
@@ -17,4 +17,4 @@
 .actions { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
 .actions label { font-size: .8125rem; display: inline-flex; align-items: center; gap: 6px; }
 .note { margin: 6px 0 0; color: var(--app-muted); font-size: .8125rem !important; }
-.error { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--app-danger-bg); color: var(--app-danger); font-size: .875rem; line-height: 1.6; }
+.error { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--ui-r); background: var(--app-danger-bg); color: var(--app-danger); font-size: .875rem; line-height: 1.6; }

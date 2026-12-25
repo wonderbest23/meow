@@ -8,13 +8,13 @@
  *   받는 곳 · 보내는 것 · 쓰는 곳 · 보관 = 승인 카드 이름–값(09 §5-1: 이름 15 #7F7F7F · 값 16 #000 · 이름 → 값 2 · 쌍 사이 10)
  *   [동의하지 않음] [동의하고 시작] = 승인 카드 단추 줄(09 §5-1: 반반 · 사이 8 · 44 알약 · 17, 왼 거절 #F4F4F4/#DB1A1D 보통 · 오른 실행 #000/#FFF 굵게)
  *   '자세히' · '처리방침에서 전체 보기' = 밑줄 링크 #7B7B7B(10 §2-7-2 — app/plan/my/my.module.css .levelLink). 접힌 동안 값은 한 줄(줄임표), 긴 글은 '자세히' 안에
- * 화면 틀 밖(body 바로 아래)에 붙어 --ui-* 토큰이 없다 — 실측 색을 그대로 적는다(어두운 화면은 실측 대기: 지금처럼 밝은 시트).
+ * 화면 틀 밖(body 바로 아래)에 붙어 토큰을 스스로 입는다(theme.tokens — AiConsentHost · PhotoConsentSheet, 2026-12-25). 단추 모서리만 토큰(--ui-r)이고 색은 실측 값을 그대로 적는다.
  * 실측 대기: 올라오는 움직임 · 받는 곳 아래 '언제' 줄 · 작업 서버 줄 위 간격(설명 글 모양 · 쌍 사이 10 을 씀) · [확인] 글 굵기(둘러보기 시트 [시작]과 같은 600).
  * 열린 모양(2026-12-06 — 아이폰에서 위가 잘린 채 열렸다: 첫 초점이 맨 아래 링크로 가 사파리가 그쪽으로 내려 열었다): 첫 초점은 제목(autofocus · tabIndex -1) ·
  *   손잡이 · 제목 · 내용은 스크롤 칸(.body) · 단추 줄(.foot)은 아래에 붙는다 — 모든 시트 규칙 scripts/ui-rules.d/sheet-open-top.mjs(375×812 · 375×667)가 본다.
  * 375px 에서 옆으로 넘치지 않는다(긴 업체 이름 · 항목도 줄을 바꾼다) — scripts/ui-rules-measured-values-2.mjs 가 본다.
  */
-.sheet { box-sizing: border-box; width: min(440px, 100%); max-width: 100%; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 32px 32px 0 0; background: #ffffff; color: #000000; box-shadow: none; overflow: hidden; overscroll-behavior: contain; }
+.sheet { box-sizing: border-box; width: min(440px, 100%); max-width: 100%; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 14px 14px 0 0; background: #ffffff; color: #000000; box-shadow: none; overflow: hidden; overscroll-behavior: contain; }
 .sheet::backdrop { background: rgb(0 0 0 / 0.3); }
 /* 열린 시트 = 위(손잡이 · 제목 · 내용)는 스크롤 칸 · 단추 줄은 아래에 붙인다(2026-12-06 — 긴 글에 단추가 화면 밖으로 밀렸다). 닫힌 dialog 는 브라우저 기본(display: none) 그대로 */
 .sheet[open] { display: flex; flex-direction: column; animation: ai-consent-up .2s ease-out; }
@@ -64,7 +64,7 @@
 .failed { margin: 10px 0 0; color: #db1a1d; font-size: 14px; line-height: 1.31; }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin-top: 26px; }
-.actions button { position: relative; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 999px; font-family: inherit; font-size: 17px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.actions button { position: relative; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: var(--ui-r); font-family: inherit; font-size: 17px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 /* 누르는 자리는 48 — 알약(44) 위아래로 2씩(승인 카드와 같다) */
 .actions button::after { content: ""; position: absolute; inset: -2px 0; }
 .actions .no { background: #f4f4f4; color: #db1a1d; font-weight: 400; }
@@ -75,11 +75,11 @@
 .steps { display: grid; gap: 8px; margin: 20px 0 0; padding: 0; list-style: none; }
 .steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 11px; align-items: start; color: #000000; font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
 .stepNo { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-top: 0.5px; border-radius: 50%; background: #f2f2f2; color: #000000; font-size: 12px; line-height: 1; }
-.single { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; margin-top: 26px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; cursor: pointer; }
+.single { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; margin-top: 26px; border: 0; border-radius: var(--ui-r); background: #000000; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; cursor: pointer; }
 
 /* 시트는 body 바로 아래(.plan-ui 밖)라 사이트 전역 단추 규칙(app/globals.css 'button:not(.brand)…:not(.plan-ui *)' — 모서리 12 · 굵기 700, !important)이 덮는다.
    그보다 센 선택자 + 같은 !important 로 실측 값을 되돌린다(떠 있는 상담 단추와 같은 방법) */
-.sheet.sheet .actions :is(.no, .yes), .sheet.sheet .foot .single { border-radius: 999px !important; }
+.sheet.sheet .actions :is(.no, .yes), .sheet.sheet .foot .single { border-radius: var(--ui-r) !important; }
 .sheet.sheet .actions .no { font-weight: 400 !important; }
 .sheet.sheet .actions .yes { font-weight: 700 !important; }
 .sheet.sheet .foot .single { font-weight: 600 !important; }
@@ -90,7 +90,7 @@
 @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
 
 /*
- * 어두운 테마 — 시트는 화면 틀 밖이라 --app-* 토큰이 없다: 어두운 값은 토큰 표(components/workspace-theme.module.css 어두운 벌)와 같은 값을 그대로 적는다.
+ * 어두운 테마 — 시트의 밝은 색을 실측 값으로 적어 두었으므로 어두운 값도 따로 적는다: 토큰 표(components/workspace-theme.module.css 어두운 벌)와 같은 값을 그대로 적는다.
  * 밝은 값(실측)은 그대로 둔다. 2026-12-07 사이트 점검 A-60(어두운 테마에서 동의만 밝음) · 규칙 시험 scripts/rule-dark-theme-colors.test.ts
  */
 :global(html[data-app-theme="dark"]) :is(.sheet, .foot) { background: #272726; color: #ffffff; }

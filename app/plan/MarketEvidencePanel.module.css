@@ -1,17 +1,17 @@
-.panel { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); }
+.panel { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .title { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .title svg { flex: none; margin-top: 3px; color: var(--app-primary-text); }
 .title strong { display: block; font-size: .875rem; }
 .title small { display: block; color: var(--app-muted); font-size: .78125rem; line-height: 1.5; }
 .actions { display: flex; gap: 8px; }
-.note { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; font-size: .78125rem; line-height: 1.5; }
+.note { margin: 10px 0 0; padding: 8px 12px; border-radius: var(--ui-r); font-size: .78125rem; line-height: 1.5; }
 .ok { background: var(--app-success-bg); color: var(--app-success); }
 .hint { background: var(--app-raised); color: var(--app-muted); }
 .warn { background: var(--app-raised); color: var(--app-warning); }
 .error { background: var(--app-danger-bg); color: var(--app-danger); }
 .list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-.list li { padding: 10px 12px; border-radius: 10px; background: var(--app-raised); }
+.list li { padding: 10px 12px; border-radius: var(--ui-r); background: var(--app-raised); }
 .metric { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .metric b { font-size: .84375rem; }
 .metric span { font-size: .84375rem; color: var(--app-text); font-weight: 700; }

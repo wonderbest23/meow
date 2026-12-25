@@ -29,6 +29,7 @@ import { sectorCheckPrompt, shapedNoticeBusiness } from "../../../lib/plan-build
 import { UNDERSTAND_WAIT_MS, understandHoldsQuestion, understandStillUseful } from "../../../lib/plan-builder/intake-timing";
 import styles from "./intake.module.css";
 import chatUi from "../../../components/coach-chat-ui.module.css";
+import theme from "../../../components/workspace-theme.module.css";
 import ChatLoading from "./loading";
 import StageAlertOffer from "./StageAlertOffer";
 import { GenerationCard, GenerationDialog, generationFinished, generationStalled, useGenerationProgress } from "../GenerationProgress";
@@ -2330,7 +2331,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
           onKeyDown={event => { if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(event.key)) { manualScroll.current = true; if (["PageUp", "Home", "ArrowUp"].includes(event.key)) follow.current = false; } }}
           onScroll={event => { if (!manualScroll.current) return; const node = event.currentTarget; follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; if (follow.current) setUnseen(false); }}><div className={styles.inputContent}>
           {/* '사업계획서 만들기'를 누른 뒤 — 단추가 화면 밖으로 밀려도 알 수 있게 화면 전체에 같은 로딩(얇은 원)을 덮는다 */}
-          {paidMoment && typeof document !== "undefined" && createPortal(<div className={styles.paidMoment} role="status" data-paid-moment><div><i aria-hidden="true"><Check size={30} strokeWidth={3} /></i><b>결제됐어요</b><span>지금부터 {plan ? chaptersForType(plan.planType).reduce((sum, chapter) => sum + chapter.sections.length, 0) : 10}개 항목을 써요</span></div></div>, document.body)}
+          {paidMoment && typeof document !== "undefined" && createPortal(<div className={`${theme.tokens} ${styles.paidMoment}`} role="status" data-paid-moment><div><i aria-hidden="true"><Check size={30} strokeWidth={3} /></i><b>결제됐어요</b><span>지금부터 {plan ? chaptersForType(plan.planType).reduce((sum, chapter) => sum + chapter.sections.length, 0) : 10}개 항목을 써요</span></div></div>, document.body)}
           {preparing && <div className={styles.prepareCover}><PlanLoading fill={!embedded} note="사업계획서를 준비하고 있어요" /></div>}
           {!loaded && !earlyNew ? (onLoadingChange ? null : <PlanLoading fill={!embedded} note="대화를 불러오고 있어요" />) : loginGate ? <LoginGate guestStudio={embedded} wide={pro} /> : !plan ? replyTurn ? <>{/* 사업이 저장되기 전(첫 말을 보낸 직후)도 같은 한 목록 — 첫 말 · 그 말에 대한 AI 한마디 · 끝에 지금 차례 */ orderTimeline<ReactNode>([
             { key: "first", place: { kind: "stored", at: -Infinity }, value: <article className={styles.userMessage} data-coach-message="user"><p>{replyTurn.initialText}</p></article> },

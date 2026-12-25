@@ -2,8 +2,8 @@
  * 남은 화면 맞추기(사장님 2026-12-17 · 값 lib/look/rest-v2.json · 규칙 시험 scripts/rule-rest-v2.test.ts) — 흰 바탕 · 안내 띠는 분홍(경고 색) 대신 2차 시안의 파란 기운 줄(app/plan/my/my.module.css .v2Notice 와 같은 색 체계).
  * 머리줄(← 제목 · 저장 · 버전 · PPT)은 틀(BusinessAppChrome)이 그린다 — 이 파일은 머리줄 글자를 다시 쓰지 않는다(예전 자체 머리줄 .header · .heading 규칙은 쓰는 곳이 없어 걷었다).
  */
-.page { --rest-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-fill: color-mix(in srgb, var(--ui-blue) 68%, black); --rest-on-fill: var(--ui-card); }
-:global(html[data-app-theme="dark"]) .page { --rest-accent: var(--ui-blue); --rest-fill: var(--ui-blue); --rest-on-fill: var(--ui-on-ink); }
+.page { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
+:global(html[data-app-theme="dark"]) .page { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
 .page { min-height: 100dvh; background: var(--ui-card); color: var(--app-text); letter-spacing: 0; }
 .page button, .page a { font: inherit; letter-spacing: 0; }
 .page button { cursor: pointer; }
@@ -13,7 +13,7 @@
 .toolbar button:hover { background: var(--app-soft); }
 .status { display: flex; align-items: center; gap: 5px; font-size: .75rem; color: var(--app-muted); white-space: nowrap; }
 .page .primary { width: auto; }
-.notice { padding: 12px 24px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); font-size: .8125rem; line-height: 1.6; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.notice { padding: 12px 24px; background: var(--ui-tint); border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); font-size: .8125rem; line-height: 1.6; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .notice > span { flex: 1 1 300px; }
 .notice a { border: 0; background: transparent; color: var(--rest-accent); font-weight: 650; display: inline-flex; gap: 6px; align-items: center; }
 .layout { display: grid; grid-template-columns: 190px minmax(0, 1fr) 290px; min-height: calc(100dvh - 76px); }

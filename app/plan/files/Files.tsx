@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { ImageViewer } from "../../../components/image-viewer";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Camera, ChevronRight, FileArchive, FileStack, FileText, Globe, ImageIcon, LayoutGrid, Plus, Stamp } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { TalkSheet } from "../../../components/talk-sheet";
-import { fileArtUrl } from "../../../lib/files/art";
 import { fileGroups, fileItems, siteMedia, siteState, type FileKind, type FileSite, type HomepageState, type MediaItem } from "../../../lib/files/items";
 import { isPlaceholderPhoto } from "../../../lib/landing/domain";
 import { hydrateFromServer, isSamplePlan, loadState, type Plan } from "../../../lib/plan-builder/plan-store";
@@ -32,15 +31,14 @@ import { FILES_FRAME, FilesHead } from "./FilesHead";
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
 const FILE_KINDS = [
-  { ask: "plan", title: "사업계획서", text: "말로 사업을 설명하면 실행까지 쓸 수 있는 계획서로 정리해 드려요", icon: FileText },
-  { ask: "homepage", title: "홈페이지", text: "사업 내용으로 가게 홈페이지를 만들고 공개까지 도와 드려요", icon: Globe },
-  { ask: "documents", title: "서류", text: "신고 · 지원 신청에 필요한 서류를 챙기고 한 묶음으로 모아 드려요", icon: Stamp },
+  { ask: "plan", title: "사업계획서", text: "말로 설명하면 계획서로 정리해 드려요", icon: FileText },
+  { ask: "homepage", title: "홈페이지", text: "가게 홈페이지를 만들고 공개까지 도와요", icon: Globe },
+  { ask: "documents", title: "서류", text: "신고 · 지원 신청 서류를 한 묶음으로 모아요", icon: Stamp },
 ] as const;
 /** 만들기 단추 글 · 시트 제목(우리 말 — own-look files.createButton · files.sheetTitle) */
 export const CREATE_LABEL = "만들기";
 export const CREATE_SHEET_TITLE = "어떤 걸 맡길까요?";
 /* 파일 종류 그림 — 선 그림 파일을 틀(mask)로 써서 화면의 파랑을 입힌다. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
-function FileArt({ kind }: { kind: string }) { const image = `url(${fileArtUrl(kind)})`; return <i className={styles.tileArt} style={{ WebkitMaskImage: image, maskImage: image } as CSSProperties} />; }
 const KIND_LABEL: Record<FileKind, string> = { plan: "문서", homepage: "홈페이지", prep: "실행판" };
 const ARTIFACT_ICON: Record<ArtifactKind, typeof FileText> = { document: FileStack, image: ImageIcon, miniapp: LayoutGrid, bundle: FileArchive, capture: Camera };
 
@@ -111,14 +109,13 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
             <p className={styles.day}>{group.label}</p>
             {group.items.map((item) => {
               if (isArtifact(item)) {
-                const body = <><span className={styles.itemTile}><FileArt kind={item.kind} /></span><span className={styles.itemText}><b>{item.title}</b><small>{item.label}</small></span></>;
+                const body = <><span className={styles.itemText}><b>{item.title}</b><small>{item.label}</small></span><ChevronRight className={styles.itemGo} aria-hidden="true" /></>;
                 const own = { className: styles.item, onClick: notAfterPress, "data-files-item": item.kind, ...press({ id: item.key, text: item.title, role: "assistant" }) };
                 if (item.viewer) return <a key={item.key} href={item.href} {...own} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewingFile(item.key); } }}>{body}</a>;
                 return item.kind === "miniapp" ? <Link key={item.key} href={item.href} {...own}>{body}</Link> : <a key={item.key} href={item.href} {...own}>{body}</a>;
               }
               return <Link key={item.key} href={item.href} className={styles.item} data-files-item={item.kind}>
-              <span className={styles.itemTile}><FileArt kind={item.kind} /></span>
-              <span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span>
+              <span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span><ChevronRight className={styles.itemGo} aria-hidden="true" />
             </Link>; })}
           </section>)}
         </div> : empty("아직 만든 문서가 없어요", FileText, true))

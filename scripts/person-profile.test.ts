@@ -4,7 +4,7 @@ import { px } from "../lib/measured/index.mjs";
 
 /*
  * 사람 프로필(사람 탭 → 사람 누름) — 크기 · 간격 · 줄 차례는 참고 앱 실측 그대로(저장소 밖 명세 10 §12-4 · 원본 캡처 12-4-b~e 를 픽셀로 잰 값, 1dp = 1px).
- * 색 · 단추 모양은 2026-12-17 사장님(남은 화면 맞추기)부터 사람 탭의 새 모양 — 흰 바탕 · 파랑 하나 · 납작한 파란 단추 · 가는 선(우리 값 lib/look/rest-v2.json person, scripts/rule-person-v2.test.ts).
+ * 색 · 단추 모양은 2026-12-17 사장님(남은 화면 맞추기)부터 사람 탭의 새 모양 — 흰 바탕 · 강조색 하나 · 납작한 검정 단추(2026-12-25 새 모양) · 가는 선(우리 값 lib/look/rest-v2.json person, scripts/rule-person-v2.test.ts).
  *   아래 4) ~ 6) 의 색 값(#…)은 그때까지의 실측 색이다. 지금 시험은 크기를 실측 표(lib/measured/registry.json)에서, 색을 우리 값 표에서 읽는다.
  * 2026-12-04 23시 사장님: "스스로 추측하거나 임의로 하지 말고 그대로 학습해". 2026-12-05 01:10 새 규칙으로 나머지 줄(연락처 그룹 · 당부)과 메뉴(이름 바꾸기 · 차단)도 구현 — 고치는 시트는 구현(대입), lib/talk/cards-rest-values.json person.
  *   1) 사람 줄을 누르면 프로필(/plan/people/<번호>) — 지우기 시트가 아니다. 지우기는 프로필 ⋯ 메뉴 '연락처 삭제'
@@ -91,9 +91,9 @@ async function main() {
     is(line, "font-size", px("doc10/12-4/description.fontSize"), "설명"); is(line, "color", P.sub, "설명 색 토큰"); has(line, "text-align", /center/, "가운데");
     const ask = block(sheet, ".ask");
     is(ask, "height", px("doc10/12-4/askButton.height"), "단추 높이"); is(ask, "font-size", px("doc10/12-4/askButton.fontSize"), "단추 글");
-    is(ask, "background", L.fill, "납작한 파란 단추(검정 알약 아님 — 2026-12-17 남은 화면 맞추기)"); is(ask, "color", L.onFill, "채움 위 글"); is(ask, "border-radius", L.button.radius, "단추 모서리");
+    is(ask, "background", L.fill, "납작한 검정 단추(채움 토큰 — 2026-12-25 새 모양)"); is(ask, "color", L.onFill, "채움 위 글"); is(ask, "border-radius", L.button.radius, "단추 모서리");
     const card = block(sheet, ".card");
-    is(card, "background", L.white, "카드 = 흰 바탕"); is(card, "border", L.hair, "가는 선 테두리"); is(card, "border-radius", px("doc10/12-4/card.radius"), "모서리"); has(card, "margin", /32px 4px 0/, "단추 아래 32 · 좌우 20(화면 16 + 4)");
+    is(card, "background", L.white, "카드 = 흰 바탕"); is(card, "border", L.hair, "가는 선 테두리"); is(card, "border-radius", JSON.parse(read("lib/look/editorial.json")).card.radius, "모서리 = 새 모양"); has(card, "margin", /32px 4px 0/, "단추 아래 32 · 좌우 20(화면 16 + 4)");
     const row = block(sheet, ".row");
     is(row, "min-height", px("doc10/12-4/row.height"), "줄"); is(row, "padding", `0 ${px("doc10/12-4/card.side")}`, "안쪽");
     is(block(sheet, ".row + .row::before"), "background", "var(--ui-hair)", "구분선 = 가는 선 색");
@@ -112,14 +112,14 @@ async function main() {
   await rule("5) 공개 범위 단계 화면 — 크기는 실측 값 · 색은 새 모양 · 고르면 저장", () => {
     const sheet = css("app/plan/people/[id]/level/level.module.css");
     const card = block(sheet, ".card");
-    is(card, "background", L.white, "카드 = 흰 바탕"); is(card, "border", L.hair, "가는 선 테두리(흰 바탕 위 — 회색 바탕 위 흰 카드 아님)"); is(card, "border-radius", px("doc10/12-4/levelCard.radius"), "모서리");
+    is(card, "background", L.white, "카드 = 흰 바탕"); is(card, "border", L.hair, "가는 선 테두리(흰 바탕 위 — 회색 바탕 위 흰 카드 아님)"); is(card, "border-radius", JSON.parse(read("lib/look/editorial.json")).card.radius, "모서리 = 새 모양");
     is(block(sheet, ".title"), "font-size", px("doc10/12-4/levelTitle.fontSize"), "제목");
     const desc = block(sheet, ".desc");
     is(desc, "font-size", px("doc10/12-4/levelDescription.fontSize"), "설명"); is(desc, "color", P.sub, "설명 색 토큰");
     has(block(sheet, ".row"), "min-height", /69px/, "단계 줄 69(캡처 줄 간격 69.3)");
     const radio = block(sheet, ".radio");
     has(radio, "width", /20px/, "라디오 20"); is(radio, "border", P.radio, "안 고름 테두리 1(토큰 — 밝은 화면 값은 실측과 같다)");
-    is(block(sheet, ".row[aria-checked=true] .radio"), "background", L.fill, "고름 = 파란 채운 원(검정 아님)");
+    is(block(sheet, ".row[aria-checked=true] .radio"), "background", L.fill, "고름 = 채운 원(채움 토큰)");
     const name = block(sheet, ".name"), sub = block(sheet, ".sub"), more = block(sheet, ".more");
     is(name, "font-size", px("doc10/12-4/levelName.fontSize"), "이름"); is(sub, "font-size", px("doc10/12-4/levelLine.fontSize"), "한 줄"); is(sub, "color", P.sub, "한 줄 색 토큰");
     is(more, "font-size", px("doc10/12-4/levelDetail.fontSize"), "자세히"); is(more, "color", P.sub, "자세히 색 토큰");
@@ -139,10 +139,10 @@ async function main() {
     const box = block(sheet, ".examples");
     is(box, "background", L.white, "예시 상자 = 흰 바탕"); is(box, "border", L.hair, "가는 선 테두리"); has(box, "margin", /0 4px/, "좌우 20(시트 16 + 4)");
     is(block(sheet, ".bubble[data-side=them]"), "background", P.bubble, "상대 말풍선 = 칩 바탕");
-    is(block(sheet, ".bubble[data-side=mine]"), "background", L.tint, "내 AI 말풍선 = 파란 기운");
+    is(block(sheet, ".bubble[data-side=mine]"), "background", L.tint, "내 AI 말풍선 = 옅은 기운");
     has(block(sheet, ".mini"), "width", /22px/, "작은 얼굴 22");
     const pick = block(sheet, ".pick");
-    is(pick, "height", px("doc10/12-4/chooseButton.height"), "단추 높이"); is(pick, "background", L.fill, "납작한 파란 단추(검정 아님)"); is(pick, "border-radius", L.button.radius, "단추 모서리"); has(pick, "margin", /44px 4px 0/, "예시 아래 44 · 좌우 20");
+    is(pick, "height", px("doc10/12-4/chooseButton.height"), "단추 높이"); is(pick, "background", L.fill, "납작한 검정 단추(채움 토큰)"); is(pick, "border-radius", L.button.radius, "단추 모서리"); has(pick, "margin", /44px 4px 0/, "예시 아래 44 · 좌우 20");
     const level = code(read("app/plan/people/[id]/level/PersonLevel.tsx"));
     assert.match(level, /className=\{sheetStyles\.scrim\}[\s\S]*className=\{sheetStyles\.sheet\}[\s\S]*className=\{sheetStyles\.handle\}/, "공용 아래 시트 값(막 · 위 모서리 · 손잡이 — components/talk-sheet.module.css)");
     assert.match(level, /useDialogFocus<HTMLDivElement>\(shown !== null, \{ onEscape: close \}\)/, "초점은 시트 안 · Esc 로 닫힘");

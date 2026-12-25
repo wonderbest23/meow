@@ -4,6 +4,7 @@
  * 지우는 요청은 이 화면의 주인(서버가 화면을 그릴 때 확인한 계정)을 머리줄에 싣는다 — 주소에는 싣지 않는다(로그인이 바뀐 줄 모르는 옛 화면이 지금 계정의 기록을 지우지 않게 · scripts/rule-device-talk-owner.test.ts 규칙 6).
  * 규칙 표: lib/prefs/erase-rows.ts · 단위 시험: scripts/erase-rows.test.ts
  */
+import { CORNER } from "../../lib/look/editorial.mjs";
 /** 화면이 주인을 싣는 머리줄 — lib/talk/device-owner.ts TALK_OWNER_HEADER 와 같다(규칙 시험이 본다) */
 const OWNER_HEADER = "x-talk-owner";
 
@@ -38,7 +39,7 @@ export default async function eraseRows({ page, BASE, width, check, violations, 
       });
       if (!ask) { violations.push(`${width}px · 내 설정 · '${kind}' 줄을 눌러도 확인 창이 없어요`); continue; }
       if (ask.w > 316.5) violations.push(`${width}px · 지우기 확인 창 폭 ${ask.w}(실측 316 이하)`);
-      if (ask.radius !== "33px") violations.push(`${width}px · 지우기 확인 창 반지름 ${ask.radius}(실측 33px)`);
+      if (ask.radius !== CORNER) violations.push(`${width}px · 지우기 확인 창 반지름 ${ask.radius}(실측 33px)`);
       if (Math.round(ask.yesH ?? 0) !== 45 || Math.round(ask.noH ?? 0) !== 45) violations.push(`${width}px · 지우기 확인 창 단추 높이 ${ask.yesH}/${ask.noH}(실측 45)`);
       if (ask.yesColor !== "rgb(255, 0, 0)") violations.push(`${width}px · [지우기] 글 색 ${ask.yesColor}(실측 #FF0000)`);
       if (!/되돌릴 수 없어요/.test(ask.text)) violations.push(`${width}px · 지우기 확인 창에 '되돌릴 수 없어요'가 없어요`);

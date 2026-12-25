@@ -9,6 +9,7 @@ import { readTrackpadMode, writeTrackpadMode } from "../lib/agent/remote/storage
 import { createGestures, fullscreenBox, type GestureBox, type GestureMode, type GestureView, type Gestures } from "../lib/agent/remote/trackpad";
 import { ScreenBackdrop } from "./screen-backdrop";
 import styles from "./agent-handover-screen.module.css";
+import theme from "./workspace-theme.module.css";
 
 /*
  * 넘겨받기 전체 화면 — 손님이 서버 브라우저를 직접 만지는 화면. 생김새는 참고 앱 화면 실측(명세 10 문서 2-9) 그대로, 값은 CSS 머리말.
@@ -80,7 +81,7 @@ export function AgentHandoverScreen(props: HandoverScreenProps) {
   useEffect(() => { setMounted(true); }, []);
   if (!mounted || typeof document === "undefined") return null;
   // body 로 띄우면 사이트 전역 단추 정규화(모서리 · 아이콘 숨김)를 받는다 — 플랜 화면처럼 plan-ui 표식 안에 둔다(app/plan/layout.tsx)
-  return createPortal(<div className="plan-ui"><HandoverScreen {...props} /></div>, document.body);
+  return createPortal(<div className={`plan-ui ${theme.tokens}`}><HandoverScreen {...props} /></div>, document.body);
 }
 
 function HandoverScreen(props: HandoverScreenProps) {

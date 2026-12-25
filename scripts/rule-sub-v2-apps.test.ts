@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
  * 앱 · 서비스 연결(/plan/my/apps) 목록 화면의 새 모양 — 사장님 2026-12-16(2차 시안). 값은 우리가 정한 것(lib/look/sub-v2-apps.json).
  *   A1 값 한 곳     화면 CSS 의 .v2 묶음 변수 = 값 파일 · 색은 토큰으로만(손으로 적은 색 없음) · 흰 바탕
  *   A2 검색         머리줄 바로 아래(안내 띠 · 분류 칩보다 먼저) · 떠 있지 않다 · 찾는 법(라벨 · 검색 칸 · 머리줄 + → 검색 칸)은 그대로
- *   A3 띠 · 칩      '잠가서 보관 중이에요' 안내는 옅은 파란 띠 · 고른 분류 칩은 옅은 파랑 + 파란 글
+ *   A3 띠 · 칩      '잠가서 보관 중이에요' 안내는 옅은 기운 띠 · 고른 분류 칩은 옅은 기운 + 강조색 글
  *   A4 세 칸 타일   분류 묶음은 세 칸 타일(앱 칸 + 아래 이름 가운데) · 칸 전체가 연결 상세로 가는 같은 링크 · 설명 줄은 연결 상세 '할 수 있는 일'에 그대로
- *   A5 상태         연결됨 = 파란 동그라미 체크(읽어 주는 이름 있음) · 연결 전 = + (줄이 보이던 상태 그대로, 새 상태 없음)
+ *   A5 상태         연결됨 = 검정 동그라미 체크(읽어 주는 이름 있음) · 연결 전 = + (줄이 보이던 상태 그대로, 새 상태 없음)
  *   A6 찾는 중      찾는 동안은 예전 줄 모양(앱 칸 + 이름 + 설명 + 오른쪽 표시)
  *   A7 그대로       머리줄(← · 제목 · +) · 연결 상세는 값 표 변수 그대로
  *   A8 쓰기 편하게  이름은 줄바꿈(넘치지 않는다) · 칸은 누르는 자리 높이 이상 · 초점 테두리 · 어두운 화면 글 · 바탕
@@ -26,12 +26,16 @@ function decl(css: string, selector: string): Record<string, string> {
   if (!hit) throw new Error(`CSS 에 '${selector}' 규칙이 없어요`);
   return out;
 }
-const L = JSON.parse(read("lib/look/sub-v2-apps.json")) as { _: string; vars: Record<string, string>; accentDark: string; page: string; columns: string; tap: number };
+const L = JSON.parse(read("lib/look/sub-v2-apps.json")) as { _: string; vars: Record<string, string>; accentDark: string; page: string; columns: string; tap: number; onFill: string; seen: { tint: number[]; accent: number[] } };
+const E = JSON.parse(read("lib/look/editorial.json")) as { tokens: Record<string, string>; button: Record<string, string> };
 const CSS = "app/plan/my/apps/apps.module.css", SCREEN = "app/plan/my/apps/AppsScreen.tsx", DETAIL = "app/plan/my/apps/[id]/AppDetail.tsx";
 const DARK = ":global(html[data-app-theme=\"dark\"])";
 
 rule("A1 값 한 곳 — .v2 변수 = 값 파일 · 토큰 색만 · 흰 바탕", () => {
   assert.match(L._, /사장님 2026-12-16\(2차 시안\)/); assert.match(L._, /참고 앱을 잰 값이 아니다/);
+  // 2026-12-25 새 모양과 같은 값 — 체크 바탕 · 체크 색 · 화면 규칙이 재는 색(seen)
+  const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  assert.equal(L.vars["--v2-fill"], E.button.fill); assert.equal(L.onFill, E.button.onFill); assert.deepEqual(L.seen.tint, rgb(E.tokens["--ui-tint"])); assert.deepEqual(L.seen.accent, rgb(E.tokens["--ui-accent"]));
   const css = read(CSS), v2 = decl(css, ".v2");
   for (const [name, value] of Object.entries(L.vars)) assert.equal(v2[name], value, `.v2 ${name}`);
   assert.deepEqual(Object.keys(v2).filter((name) => name.startsWith("--v2-")).sort(), Object.keys(L.vars).sort(), ".v2 에 값 파일에 없는 변수가 없다");
@@ -39,7 +43,7 @@ rule("A1 값 한 곳 — .v2 변수 = 값 파일 · 토큰 색만 · 흰 바탕"
   for (const name of Object.keys(L.vars)) assert.ok(bare(css).includes(`var(${name})`), `${name} 를 쓰는 곳이 없다`);
   assert.equal(v2.background, L.page);
   assert.doesNotMatch(bare(css), /#[0-9a-f]{3,8}\b|rgb\(/i, "손으로 적은 색이 없다");
-  assert.equal(decl(css, `${DARK} .v2`)["--v2-accent"], L.accentDark, "어두운 화면의 파란 글은 --ui-blue 그대로");
+  assert.equal(decl(css, `${DARK} .v2`)["--v2-accent"], L.accentDark, "어두운 화면의 강조색 글 = --ui-accent(토큰이 밝아진다)");
   assert.match(read(SCREEN), /<main className=\{`\$\{styles\.screen\} \$\{styles\.v2\}`\} style=\{appsLookVars\(\)\} data-my-apps="" data-screen-bg="white">/);
   assert.ok(!read(DETAIL).includes("styles.v2"), "연결 상세는 새 모양 묶음을 달지 않는다");
 });
@@ -59,12 +63,13 @@ rule("A2 검색 — 머리줄 바로 아래 · 떠 있지 않다 · 찾는 법�
   assert.match(decl(css, ".search:focus-within").outline, /solid var\(--app-focus-ring\)$/, "검색 칸 초점 테두리");
 });
 
-rule("A3 안내 띠 · 분류 칩 — 옅은 파랑, 고른 칩은 파란 글", () => {
+rule("A3 안내 띠는 옅은 종이색 · 분류는 글자 탭 — 고른 칸만 굵은 글 + 초록 밑줄, 상자 없음", () => {
   const css = read(CSS), box = decl(css, ".v2 .box");
   assert.equal(box.background, "var(--v2-tint)"); assert.equal(box["margin-top"], "var(--apps-box-top)");
   assert.equal(decl(css, ".v2 .boxTile").background, "var(--ui-card)"); assert.equal(decl(css, ".v2 .boxTile").color, "var(--v2-accent)");
-  const on = decl(css, ".v2 .pill[aria-selected=true]");
-  assert.equal(on.background, "var(--v2-tint)"); assert.equal(on.color, "var(--v2-accent)");
+  const off = decl(css, ".pill"), on = decl(css, ".pill[aria-selected=true]");
+  assert.equal(off.background, "none"); assert.equal(off.color, "var(--ui-sub)"); assert.equal(decl(css, ".pill::before").inset, "-8px 0", "누르는 칸 45");
+  assert.equal(on.color, "var(--ui-ink)"); assert.equal(on["font-weight"], "700"); assert.equal(on["box-shadow"], "inset 0 -2px 0 var(--ui-accent)"); assert.ok(!on.background, "상자 없음");
   const src = read(SCREEN);
   assert.match(src, /role="tablist" aria-label="분류" data-apps-pills=""/);
   assert.match(src, /role="tab" aria-selected=\{!searching && view === pill\.id\} className=\{styles\.pill\} onClick=\{\(\) => \{ setQuery\(""\); setView\(pill\.id\); \}\} data-apps-pill=\{pill\.id\}/, "칩 동작 그대로");
@@ -95,7 +100,7 @@ rule("A4 세 칸 타일 — 앱 칸 + 아래 이름 · 칸 전체가 연결 상�
   assert.match(src, /\{group\.more && <button type="button" className=\{styles\.all\} onClick=\{\(\) => setView\(group\.id\)\} data-apps-all=\{group\.id\}>전체 보기/, "'전체 보기'는 그대로");
 });
 
-rule("A5 상태 — 연결됨은 파란 체크(이름 있음) · 연결 전은 +", () => {
+rule("A5 상태 — 연결됨은 검정 체크(이름 있음) · 연결 전은 +", () => {
   const src = read(SCREEN), from = src.indexOf("function AppCell"), body = src.slice(from, src.indexOf("\n}", from));
   assert.match(body, /item\.state === "connected"/);
   assert.match(body, /<span className=\{styles\.cellDone\} role="img" aria-label=\{DONE\} data-apps-cell-done=""><Check strokeWidth=\{3\} aria-hidden="true" \/><\/span>/);
@@ -103,11 +108,11 @@ rule("A5 상태 — 연결됨은 파란 체크(이름 있음) · 연결 전은 +
   assert.match(src, /const DONE = "연결됨";/); assert.match(src, /<ChevronRight className=\{styles\.rowChevron\} strokeWidth=\{2\} aria-label=\{DONE\} \/>/, "줄의 읽어 주는 이름과 같은 말");
   const css = read(CSS), done = decl(css, ".cellDone");
   assert.equal(done.position, "absolute"); assert.equal(done.width, "var(--v2-badge)"); assert.equal(done.height, "var(--v2-badge)"); assert.equal(done["border-radius"], "50%");
-  assert.equal(done.background, "var(--v2-fill)"); assert.equal(done.color, "white"); assert.equal(done.top, "var(--v2-badge-inset)"); assert.equal(done.right, "var(--v2-badge-inset)");
+  assert.equal(done.background, "var(--v2-fill)"); assert.equal(done.color, L.onFill, "체크 = 채움 위 글(어두운 화면에서는 밝은 바탕에 짙은 체크)"); assert.equal(done.top, "var(--v2-badge-inset)"); assert.equal(done.right, "var(--v2-badge-inset)");
   assert.equal(decl(css, ".cellDone svg").width, "var(--v2-badge-icon)");
   const plus = decl(css, ".cellPlus");
   assert.equal(plus.position, "absolute"); assert.equal(plus.width, "var(--v2-plus)"); assert.equal(plus.color, "var(--apps-row-plusColor)");
-  assert.ok(!/--v2-fill:/.test(bare(css).split(".v2 {")[1].split("}").slice(1).join("}")), "체크 바탕은 어두운 화면에서도 짙은 파랑(흰 체크가 읽힌다)");
+  assert.ok(!/--v2-fill:/.test(bare(css).split(".v2 {")[1].split("}").slice(1).join("}")), "어두운 화면에서 체크 바탕만 따로 바꾸지 않는다 — 채움과 체크 색은 토큰이 함께 바꾼다(체크가 읽힌다)");
 });
 
 rule("A6 찾는 중 — 예전 줄 모양", () => {
@@ -139,7 +144,7 @@ rule("A8 쓰기 편하게 — 이름 줄바꿈 · 누르는 자리 · 초점 · 
   assert.ok(parseFloat(L.vars["--v2-cell-min"]) >= L.tap, "칸은 누르는 자리 높이 이상");
   assert.match(decl(css, ".cell:focus-visible").outline, /solid var\(--app-focus-ring\)$/, "타일 칸 초점 테두리");
   assert.equal(decl(css, `${DARK} .v2`).color, "var(--ui-ink)");
-  for (const selector of [".title", ".groupTitle", ".cellName", ".rowText b", ".boxText b", ".pill", ".search input"]) assert.equal(decl(css, `${DARK} .v2 ${selector}`).color, "var(--ui-ink)", `어두운 화면 ${selector} 글`);
+  for (const selector of [".title", ".groupTitle", ".cellName", ".rowText b", ".boxText b", ".search input"]) assert.equal(decl(css, `${DARK} .v2 ${selector}`).color, "var(--ui-ink)", `어두운 화면 ${selector} 글`);
   const ring = decl(css, `${DARK} .v2 .circle`);
   assert.equal(ring.background, "var(--ui-card)"); assert.equal(ring.color, "var(--ui-ink)"); assert.equal(ring["border-color"], "var(--ui-hair)");
 });

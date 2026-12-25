@@ -21,7 +21,7 @@
 .theme .userMessage { width: fit-content; max-width: 85%; margin-left: auto; padding: 13px 17px; background: var(--app-surface); color: var(--app-text); border: 0; box-shadow: 0 1px 2px color-mix(in srgb, var(--app-text) 7%, transparent), 0 8px 20px -8px color-mix(in srgb, var(--app-text) 18%, transparent); border-radius: 16px 16px 4px 16px; }
 .theme .userMessage > p { color: var(--app-text); line-height: 1.7; }.theme .userMessage > small { display: block; margin-top: 6px; font-size: .6875rem; color: var(--app-muted); }
 .theme .assistantMessage { color: var(--app-body); background: transparent; }
-.theme .resultCard { padding: 0; border: 1px solid var(--app-line); border-radius: 8px; overflow: hidden; background: var(--app-surface); box-shadow: 0 5px 20px #24354b06; animation: messageArrive .32s ease-out; }
+.theme .resultCard { padding: 0; border: 1px solid var(--app-line); border-radius: var(--ui-r); overflow: hidden; background: var(--app-surface); box-shadow: 0 5px 20px #24354b06; animation: messageArrive .32s ease-out; }
 .theme .resultBody { padding: var(--coach-space); }
 .theme .resultLabel { display: flex; align-items: center; gap: 7px; margin: 0; font-size: var(--coach-label); font-weight: 500; color: var(--app-muted); }
 .theme .resultLabel svg { display: block; flex: none; }
@@ -30,7 +30,7 @@
 .theme .resultAction { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px; margin: 0; padding: 13px var(--coach-space); border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: var(--app-raised); color: var(--app-text); font: inherit; font-size: var(--coach-font); font-weight: 600; text-align: left; }
 .theme button.resultAction { cursor: pointer; transition: background .18s ease, scale var(--press-out) var(--press-ease); }.theme button.resultAction:hover { background: var(--app-hover); }.theme button.resultAction:active { background: var(--app-hover); }
 .theme .resultAction svg { display: block; flex: none; transition: transform .18s ease; }.theme button.resultAction:hover svg { transform: translateX(3px); }
-.theme .composerShell { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--app-line); border-radius: 8px; padding: 10px; background: var(--app-surface); box-shadow: 0 3px 16px #24354b04; }
+.theme .composerShell { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--app-line); border-radius: var(--ui-r); padding: 10px; background: var(--app-surface); box-shadow: 0 3px 16px #24354b04; }
 .theme .composerShell:focus-within { border-color: var(--app-focus-ring); background: var(--app-surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 6%, transparent); }
 .theme .sendButton { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--app-primary); color: var(--app-on-primary); box-shadow: none; }
 .theme .sendButton svg { display: block; }.theme .sendButton:disabled { background: var(--app-raised); color: var(--app-faint); }

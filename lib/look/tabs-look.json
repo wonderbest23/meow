@@ -1,9 +1,9 @@
 {
-  "_": "네 탭(찾아보기 · 사람 · 모음함 · 내 설정)의 새 모양 값(2026-12-16 사장님: \"레이아웃이 지금 다 똑같으니까 기능은 살리되 다른 플랫폼처럼 보여야 해 · 채팅은 그대로\"). 참고 앱을 잰 값이 아니라 우리가 정한 값 — 둥근 흰 카드 반복 대신 흰 바탕 · 선과 띠 · 강조색 파랑(--ui-blue) 하나 · 화면마다 다른 배열. 화면 CSS 가 이 값인지는 scripts/rule-tabs-new-look.test.ts · scripts/five-tabs-measured.test.ts 가 본다.",
-  "tint": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "_": "네 탭(찾아보기 · 사람 · 모음함 · 내 설정)의 새 모양 값. 2026-12-16 사장님 \"레이아웃이 지금 다 똑같으니까 기능은 살리되 다른 플랫폼처럼 보여야 해 · 채팅은 그대로\" → 2026-12-25 사장님 \"카테고리나 그런 범용 UI 디자인들 AI특유 슬롭 디자인쓰지말고 나노바나나3한테맡겨서 … 그걸로 다바꿔\"로 다시 정함: 흰 바탕 · 검정 글 · 가는 줄, 강조는 짙은 초록 하나(뜻은 lib/look/editorial.json). 그림 네모 · 색 띠 · 2열 카드는 없앴다. 참고 앱을 잰 값이 아니라 우리가 정한 값. 화면 CSS 가 이 값인지는 scripts/rule-tabs-new-look.test.ts · scripts/five-tabs-measured.test.ts 가 본다.",
+  "tint": "var(--ui-tint)",
   "accent": "var(--tab-accent)",
   "hair": "1px solid var(--ui-hair)",
-  "underline": "inset 0 -2px 0 var(--ui-blue)",
+  "underline": "inset 0 -2px 0 var(--ui-accent)",
   "flat": {
     "radius": "0",
     "background": "transparent"
@@ -19,50 +19,28 @@
   },
   "people": {
     "tone": "white",
-    "searchRadius": "12px",
-    "bandRadius": "16px",
-    "art": "64px",
+    "searchRadius": "var(--ui-r)",
+    "emptyPadding": "20px 0",
+    "emptyGap": "20px",
     "listGap": "0",
-    "cardPadding": "0",
-    "bandGap": "12px"
+    "cardPadding": "0"
   },
   "files": {
-    "columns": "repeat(2, minmax(0, 1fr))",
-    "tileRatio": "4 / 3",
-    "art": {
-      "dir": "public/icons/files",
-      "size": "44px",
-      "kinds": [
-        "plan",
-        "homepage",
-        "prep",
-        "document",
-        "image",
-        "miniapp",
-        "bundle",
-        "capture"
-      ]
-    }
+    "item": "64px",
+    "kind": "72px",
+    "kindIcon": "24px"
   },
   "explore": {
-    "columns": "repeat(2, minmax(0, 1fr))",
-    "lead": "1 / -1",
-    "icon": "40px",
-    "art": {
-      "dir": "public/icons/explore",
-      "size": "26px",
-      "lead": "30px",
-      "sheet": "34px",
-      "alt": "24px"
-    },
-    "chipArt": {
-      "dir": "public/icons/explore-chips",
-      "size": "18px"
-    }
+    "_": "일감 한 줄 = 제목(굵게) + 한 줄 설명, 줄 끝 › 또는 '준비 중'. 줄 사이 가는 줄",
+    "columns": "minmax(0, 1fr) auto",
+    "title": "17px",
+    "titleWeight": "700",
+    "line": "14px",
+    "recent": "22px"
   },
-  "bar": "var(--ui-blue)",
+  "bar": "var(--ui-accent)",
   "fill": "var(--tab-fill)",
-  "fillValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
+  "fillValue": "var(--ui-fill)",
   "seen": {
     "_": "브라우저 화면 규칙(scripts/ui-rules.mjs)이 재는 계산된 값 — 색은 rgb 세 수(±2)",
     "white": [
@@ -71,40 +49,30 @@
       255
     ],
     "accent": [
-      48,
-      103,
-      163
+      20,
+      83,
+      45
     ],
     "tint": [
-      238,
-      246,
-      254
-    ],
-    "blue": [
-      71,
-      151,
-      239
+      245,
+      245,
+      243
     ],
     "clear": "rgba(0, 0, 0, 0)",
     "tabs": {
       "height": 44
     },
     "people": {
-      "searchRadius": 12,
+      "searchRadius": 6,
       "listGap": 0
     },
     "explore": {
-      "icon": 40,
-      "leadIcon": 48,
-      "iconToTitle": 12,
-      "chipsToList": 14,
-      "titleToLine": 4,
-      "card": "16px",
-      "cardPad": "14px",
-      "title": "16px",
-      "leadTitle": "18px",
-      "leadLine": "24px",
-      "group": "16px"
+      "title": "17px",
+      "line": "14px",
+      "recentTitle": "22px",
+      "rowPad": "15px",
+      "group": "18px",
+      "chipTap": 44
     },
     "my": {
       "row": 56,

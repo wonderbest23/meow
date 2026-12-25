@@ -19,7 +19,7 @@ import { showcaseInvestWord } from "../lib/reward-words";
  *     · 기업마당 대상 한 낱말(중소기업 · 창업벤처 · 소상공인 …)은 사업자가 있는 손님에게 중립, 예비 창업자에게는 확인(조건 다름이 아니다)
  *   2 순서 — 조건이 있으면 맞아요(마감순) → 확인 필요, '곧 마감돼요 / 접수 중인 공고' 두 묶음으로 나누지 않는다
  *   3 핵심 — 카드 제목 아래 핵심 칩(혜택 종류 · 누가)만 노란 형광펜 · 대상 목록 통째 칠하기 없음
- *   4 읽기 쉽게 — 이유는 쉬운 한 문장 두 개까지 · 창업 기간은 범위 하나 · 조건 칸은 셋만 먼저(나머지는 '더 자세히')
+ *   4 읽기 쉽게 — 이유는 쉬운 한 문장 두 개까지 · 창업 기간은 범위 하나 · 조건 칸은 넷만 먼저(나머지는 '더 자세히')
  * 표는 실측 분포를 본뜬 합성 공고(기업마당 397 · K-Startup 103 비율) — 실제 바깥 호출 0.
  */
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -204,17 +204,11 @@ console.log(`rule-startup-useful: 합성 ${rows.length}건 · {부산 · y1 · �
   // 화면 — 제목 바로 아래 핵심 줄(칩 셋까지 · 형광펜은 칩에만) · 대상 목록 통째 칠하기 없음
   const section = strip(read("app/plan/explore/StartupInfoSection.tsx"));
   const css = read("app/plan/explore/startup-info.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.match(section, /data-startup-title="">\{notice\.title\}<\/strong>\s*\{chips\.length \? <p className=\{styles\.keyRow\} data-startup-keyrow=""/, "핵심 줄은 제목 바로 아래");
-  assert.match(section, /noticeKeyChips\(notice/, "칩은 규칙 함수 하나로");
-  assert.ok(!/<mark[^>]*>\{notice\.target\}<\/mark>/.test(section) && !/data-startup-target/.test(section), "대상 목록 통째 칠하기 없음");
+  assert.match(section, /data-startup-title="">\{notice\.title\}<\/strong>\s*\{match \? [^\n]*\n\s*\{who \? <span className=\{styles\.who\} data-startup-keyrow=""/, "핵심 줄은 제목(과 판정) 바로 아래");
+  assert.match(section, /noticeKeyChips\(notice/, "핵심은 규칙 함수 하나로");
+  assert.ok(!/<mark\b/.test(section) && !/data-startup-target/.test(section), "대상 목록 통째 칠하기 없음 · 형광펜 없음(2026-12-25)");
   assert.match(section, /summaryParts\(notice\.summary\)/);
-  assert.match(css, /\.keyChip \{[^}]*background: var\(--app-marker\)[^}]*color: var\(--app-on-marker\)/, "핵심 칩은 노란 형광펜 토큰");
-  assert.match(css, /\.keyRow \{[^}]*flex-wrap: wrap/, "핵심 줄은 320 에서 줄바꿈");
-  assert.match(css, /\.keyChip \{[^}]*overflow-wrap: anywhere|\.keyChip \{[^}]*text-overflow: ellipsis/);
-  // 가짜 공고(미리보기) — 금액 · 혜택 · 누가 칩이 보이고 기관 공고가 하나 이상
-  const fake = fakeStartupNotices(new Date("2026-12-19T03:00:00.000Z"));
-  assert.ok(fake.filter((notice) => whoOf(notice.target)).length >= 6, "가짜 공고 대부분에 누가");
-  assert.ok(fake.some((notice) => matchNotice(notice, PROFILE)!.reasons.some((reason) => reason.code === "institution" || reason.code === "operator")), "가짜 공고에 기관 공고 하나 이상");
+  assert.match(css, /\.who \{[^}]*color: var\(--ui-ink\)[^}]*overflow-wrap: anywhere/, "핵심 줄은 회색이 아니라 검정 글 · 320 에서 줄바꿈");
 }
 
 // ── 4 읽기 쉽게 ──
@@ -245,17 +239,17 @@ console.log(`rule-startup-useful: 합성 ${rows.length}건 · {부산 · y1 · �
     assert.ok(key in ko, key);
     for (const lang of ["en", "ja", "zh", "vi"]) assert.ok(read(`lib/i18n/messages/${lang}.ts`).includes(`"${key}":`), `${lang}: ${key}`);
   }
-  // 조건 칸 — 사업 상태 · 지역 · 해당 사항만 먼저, 나머지 넷은 '더 자세히' 뒤(aria-expanded · 값이 있으면 열린 채로 시작)
+  // 조건 칸 — 사업 상태 · 지역 · 업종(2026-12-25: 업종은 세 화면의 순서를 같이 정한다) · 해당 사항만 먼저, 나머지 셋은 '더 자세히' 뒤(aria-expanded · 값이 있으면 열린 채로 시작)
   const form = strip(read("app/plan/explore/StartupMatchProfile.tsx"));
   const at = form.indexOf("{more ?");
   assert.ok(at > 0, "'더 자세히' 뒤 칸 묶음");
   const before = form.slice(0, at), after = form.slice(at);
-  for (const id of ["stage", "region"]) assert.ok(before.includes(`select("${id}")`), `${id} 는 먼저`);
+  for (const id of ["stage", "region", "industry"]) assert.ok(before.includes(`select("${id}")`), `${id} 는 먼저`);
   assert.ok(before.includes("MATCH_TRAITS.map("), "해당 사항 알약은 먼저");
-  for (const id of ["industry", "entity", "small"]) assert.ok(!before.includes(`select("${id}")`) && after.includes(`select("${id}")`), `${id} 는 '더 자세히' 뒤`);
+  for (const id of ["entity", "small"]) assert.ok(!before.includes(`select("${id}")`) && after.includes(`select("${id}")`), `${id} 는 '더 자세히' 뒤`);
   assert.ok(!before.includes('data-startup-profile-field="age"') && after.includes('data-startup-profile-field="age"'), "나이는 '더 자세히' 뒤");
   assert.match(form, /aria-expanded=\{more\}/); assert.match(form, /data-startup-profile-more=""/);
-  assert.match(form, /useState\(\(\) => MORE_FIELDS\.some\(/, "넷 가운데 값이 있으면 열린 채로 시작");
+  assert.match(form, /useState\(\(\) => MORE_FIELDS\.some\(/, "셋 가운데 값이 있으면 열린 채로 시작");
   assert.ok("explore.startup.match.more" in ko);
   const css = read("app/plan/explore/startup-info.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
   const tap = (name: string) => new RegExp(`\\.${name} \\{[^}]*min-height: ([^;]+);`).exec(css)?.[1];

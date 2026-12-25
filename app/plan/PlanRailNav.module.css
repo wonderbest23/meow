@@ -26,7 +26,7 @@
   min-height: 36px;
   padding: 0 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-r);
   background: transparent;
   color: var(--app-text);
   display: flex;
@@ -98,7 +98,7 @@
   min-height: 26px;
   padding: 0 10px;
   border: 1px solid var(--app-line);
-  border-radius: 999px;
+  border-radius: var(--ui-r);
   background: transparent;
   color: var(--app-text);
   font-size: .8125rem;
@@ -117,7 +117,7 @@
   /* 플랜 아래 단계임이 보이게 — 화살표 자리만큼 들여쓴다 */
   padding: 0 8px 0 20px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-r);
   background: transparent;
   color: var(--app-text);
   display: flex;

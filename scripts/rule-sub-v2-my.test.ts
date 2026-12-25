@@ -5,11 +5,12 @@ import { ko } from "../lib/i18n/messages/ko";
 
 /*
  * 내 설정 하위 화면 2차 시안(사장님 2026-12-16) — 계정 보호 · 알림. 값은 우리가 정한 값(lib/look/sub-v2-my.json), 참고 앱 실측이 아니다.
+ * 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json) — 값 표가 그 표와 같은 값인지도 본다.
  *   S1 계정 보호  흰 바탕 · 맨 위 상태 카드(방패 원 + 2단계 인증의 실제 상태 한 줄 + 가는 막대 — 읽기 전에는 글 · 막대 없음) · 줄 셋은 테두리 줄 하나씩(앞 선 아이콘)
- *                 2단계 인증이 꺼져 있을 때만 파란 '켜기' 알약(같은 링크) · 로그인된 기기 'n개 ›' · 앱 잠금 '앱에서'(누르는 곳 아님)
+ *                 2단계 인증이 꺼져 있을 때만 검정 '켜기' 네모(같은 링크) · 로그인된 기기 'n개 ›' · 앱 잠금 '앱에서'(누르는 곳 아님)
  *   S2 알림       '알림 받기'는 큰 대표 카드 · 나머지 종류와 대신 하는 일 스위치는 묶음 이름 + 선으로 나눈 줄 목록(앞 선 아이콘 · 왼쪽 제목과 설명 · 오른쪽 스위치)
- *                 아래 링크는 꺾쇠 줄 · 알림 꺼짐 안내는 파란 기운 줄
- *   S3 색         고정 색(#hex · rgb) 없이 --ui-* 토큰만 · 파랑 글은 밝은 화면에서 짙게, 어두운 화면에서 --ui-blue · 초점 테두리
+ *                 아래 링크는 꺾쇠 줄 · 알림 꺼짐 안내는 옅은 기운 줄
+ *   S3 색         고정 색(#hex · rgb) 없이 --ui-* 토큰만 · 강조색 글 = --ui-accent(어두운 화면은 토큰이 밝아진다) · 채움 위 글 = --ui-on-fill · 초점 테두리
  *   S4 그대로     하위 화면 틀 · 다른 화면이 쓰는 알약(.pill) · 누르는 자리 44 · 저장 · 잠금 배선
  * 실제 화면에서 재는 쪽은 scripts/ui-rules.mjs(MEASURED_ALERTS) · scripts/ui-rules.d/alert-kinds.mjs · connection-settings.mjs.
  */
@@ -30,10 +31,15 @@ function decl(css: string, selector: string): Record<string, string> {
 /** 2차 시안 덩어리 — 표시 주석 뒤부터 파일 끝까지 */
 function block(css: string, path: string): string { const from = css.indexOf("2차 시안(2026-12-16)"); assert.ok(from >= 0, `${path}: 2차 시안 표시`); return css.slice(from); }
 const L = JSON.parse(text("lib/look/sub-v2-my.json"));
+const E = JSON.parse(text("lib/look/editorial.json"));
 const DARK = ':global(html[data-app-theme="dark"])';
 
 rule("S0 값 표 — 우리가 정한 값이라고 적혀 있다", () => {
   assert.match(L._, /사장님 2026-12-16\(2차 시안\)/); assert.match(L._, /참고 앱을 잰 값이 아니다/);
+  // 2026-12-25 새 모양과 같은 값 · 화면 규칙이 재는 색(seen)도 밝은 화면 토큰 값 그대로(표가 따로 늙지 않게)
+  const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  assert.equal(L.fillValue, E.button.fill); assert.equal(L.onFill, E.button.onFill); assert.equal(L.protection.turnOn.radius, E.button.radius); assert.equal(L.hair, E.row.line);
+  assert.deepEqual(L.seen.accent, rgb(E.tokens["--ui-accent"])); assert.deepEqual(L.seen.tint, rgb(E.tokens["--ui-tint"]));
 });
 
 rule("S1 계정 보호 — 상태 카드 · 테두리 줄 셋 · 꺼져 있을 때만 '켜기'", () => {
@@ -54,7 +60,8 @@ rule("S1 계정 보호 — 상태 카드 · 테두리 줄 셋 · 꺼져 있을 �
   const icon = decl(css, ".protIcon");
   assert.equal(icon.width, P.row.icon); assert.equal(icon.color, L.accent);
   const on = decl(css, ".protOn");
-  assert.equal(on.height, P.turnOn.height); assert.equal(on["border-radius"], P.turnOn.radius); assert.equal(on.background, L.fill); assert.equal(on["font-weight"], P.turnOn.weight);
+  assert.equal(on.height, P.turnOn.height); assert.equal(on["border-radius"], P.turnOn.radius); assert.equal(on.background, L.fill); assert.equal(on.color, L.onFill, "켜기: 채움 위 글"); assert.equal(on["font-weight"], P.turnOn.weight);
+  const onDark = decl(css, `${DARK} .prot .protOn`); assert.equal(onDark.background, L.fillValue, "켜기: 어두운 화면 채움"); assert.equal(onDark.color, L.onFill, "켜기: 어두운 화면 채움 위 글(대비)");
 
   const view = text("app/plan/my/Protection.tsx");
   // 상태를 끝내 읽지 못하면 빈 상태 카드를 남기지 않는다(방패만 있는 큰 빈 칸 — 2026-12-16 미리보기에서 본 흠)
@@ -128,7 +135,7 @@ rule("S2 알림 — 대표 카드 · 묶음 이름과 선으로 나눈 줄 · �
   }
 });
 
-rule("S3 색 — 토큰만 · 파랑 글은 밝은 화면에서 짙게 · 어두운 화면에서 --ui-blue · 초점 테두리", () => {
+rule("S3 색 — 토큰만 · 강조색 하나 · 채움은 새 모양 채움 · 초점 테두리", () => {
   for (const [path, root, focus] of [["app/plan/my/settings-detail.module.css", ".prot", [".protRow:focus-visible"]], ["app/plan/my/my.module.css", ".v2", ["a.v2Row:focus-visible", ".v2Notice:focus-visible"]]] as const) {
     const css = read(path), part = block(css, path).replace(/\/\*[\s\S]*?\*\//g, "");
     assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(|\bwhite\b(?!-)/i.test(part), `${path}: 2차 시안 덩어리에 고정 색이 없다`);
@@ -136,7 +143,7 @@ rule("S3 색 — 토큰만 · 파랑 글은 밝은 화면에서 짙게 · 어두
     assert.equal(decl(css, `${DARK} ${root}`)["--sub-accent"], L.accentDark);
     for (const selector of focus) assert.match(decl(css, selector).outline, /var\(--app-focus-ring\)/, selector);
   }
-  assert.equal(decl(read("app/plan/my/settings-detail.module.css"), ".prot")["--sub-fill"], L.accentValue);
+  assert.equal(decl(read("app/plan/my/settings-detail.module.css"), ".prot")["--sub-fill"], L.fillValue);
 });
 
 rule("S4 그대로 — 하위 화면 틀 · 다른 화면의 알약 · 스위치 누르는 자리", () => {

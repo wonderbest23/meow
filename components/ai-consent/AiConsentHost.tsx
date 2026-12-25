@@ -9,6 +9,7 @@ import { aiConsentEntryScreen } from "../../lib/consent/ai-routes";
 import type { AiTransferNotice } from "../../lib/platform-legal/domain";
 import { AiConsentSummary } from "./AiConsentSummary";
 import styles from "./ai-consent.module.css";
+import theme from "../workspace-theme.module.css";
 
 /*
  * AI 국외 이전 동의 시트 — 모든 화면(app/layout.tsx)에 붙는다. 시트는 '가입 · 로그인 단계를 거칠 수 없는 길'에만 뜬다.
@@ -118,7 +119,7 @@ export function AiConsentHost() {
   const close = () => { if (waiter.current) answer("declined"); setView(null); };
 
   const notice = view?.status.notice;
-  return <dialog ref={dialog} className={styles.sheet} aria-labelledby="ai-consent-title" data-ai-consent={view?.step ?? undefined} data-ai-consent-reason={view?.reason}
+  return <dialog ref={dialog} className={`${theme.tokens} ${styles.sheet}`} aria-labelledby="ai-consent-title" data-ai-consent={view?.step ?? undefined} data-ai-consent-reason={view?.reason}
     onCancel={(event) => { event.preventDefault(); if (view?.step === "ask") decline(); else close(); }}>
     {view && notice && (view.step === "ask" ? <>
       <div className={styles.body} data-ai-consent-body="">

@@ -53,7 +53,6 @@ export function RewardConfirm({ business, campaign, amount, onConfirm, onClose }
     <div className={explore.sheetInner}>
       <span className={explore.handle} aria-hidden="true" />
       <div className={explore.sheetHead}>
-        <span className={explore.sheetIcon} aria-hidden="true">{business.emoji}</span>
         <h2 id={titleId} ref={titleRef} tabIndex={-1} className={explore.sheetTitle}>{done ? T.done(won(amount)) : T.title}</h2>
       </div>
       <div className={explore.sheetBody}>
@@ -80,10 +79,10 @@ export function RewardConfirm({ business, campaign, amount, onConfirm, onClose }
       </div>
       <div className={`${explore.sheetFoot} ${styles.confirmFoot}`}>
         {done ? <>
-          <button type="button" className={`${explore.chip} ${styles.confirmSoft}`} onClick={onClose} data-showcase-confirm-close="">{T.close}</button>
+          <button type="button" className={`${styles.plain} ${styles.confirmSoft}`} onClick={onClose} data-showcase-confirm-close="">{T.close}</button>
           <Link href={`/plan/explore${EXPLORE_MINE_HASH}`} className={explore.sheetStart} data-showcase-confirm-mine="">{T.toMine}</Link>
         </> : <>
-          <button type="button" className={`${explore.chip} ${styles.confirmSoft}`} onClick={onClose} data-showcase-confirm="cancel">{T.cancel}</button>
+          <button type="button" className={`${styles.plain} ${styles.confirmSoft}`} onClick={onClose} data-showcase-confirm="cancel">{T.cancel}</button>
           <button type="button" className={`${explore.sheetStart} ${styles.press}`} onClick={confirm} disabled={busy} data-showcase-confirm="ok">{T.ok}</button>
         </>}
       </div>

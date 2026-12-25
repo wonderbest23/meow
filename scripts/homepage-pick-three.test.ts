@@ -316,20 +316,21 @@ async function main() {
   });
 
   /* ───────── ⑥ 동의 시트 ───────── */
-  await rule("⑥ 동의 시트 — '직접 할게요'(거절을 적는다) · '그려 주세요' · 남색 주 단추 / 옅은 보조 단추(검정 알약 · 빨간 글 아님)", () => {
+  await rule("⑥ 동의 시트 — '직접 할게요'(거절을 적는다) · '그려 주세요' · 검정 주 단추 / 가는 테 보조 단추(알약 · 빨간 글 아님)", () => {
     assert.equal(ko["homepage.photoConsent.agree"], "그려 주세요");
     assert.equal(ko["homepage.photoConsent.decline"], "직접 할게요");
     const sheet = read("components/homepage-photo-consent/PhotoConsentSheet.tsx");
     assert.match(sheet, /onClick=\{onDecline\}[^\n]*data-photo-consent-decline/, "거절 단추는 그대로 거절을 적는 길(onDecline → POST { agreed: false })");
-    assert.ok(!/styles\.(no|yes)\b/.test(sheet), "AI 동의 시트의 검정 알약 · 빨간 글 단추를 쓰지 않는다");
+    assert.ok(!/styles\.(no|yes)\b/.test(sheet), "AI 동의 시트의 검정 · 빨간 글 단추를 쓰지 않는다");
     assert.match(sheet, /className=\{own\.primary\}/); assert.match(sheet, /className=\{own\.secondary\}/);
     const css = code(read("components/homepage-photo-consent/photo-consent.module.css"));
     const block = (selector: string) => css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
-    assert.match(block(".primary"), /background: color-mix\(in srgb, #4797ef 68%, black\)/, "남색 = 앱 주 단추 색(--left-fill 과 같은 식)");
-    assert.match(block(".primary"), /border-radius: 12px/); assert.match(block(".primary"), /min-height: 48px/);
-    assert.match(block(".secondary"), /border-radius: 12px/); assert.match(block(".secondary"), /min-height: 48px/);
+    const look = JSON.parse(read("lib/look/editorial.json")).button as Record<string, string>; // 2026-12-25 새 모양
+    for (const part of [`background: ${look.fill};`, `color: ${look.onFill};`, `border-radius: ${look.radius};`, "min-height: 48px;"]) assert.ok(block(".primary").includes(part), `주 단추에 ${part}`);
+    for (const part of [`border: ${look.outline};`, `border-radius: ${look.radius};`, "min-height: 48px;"]) assert.ok(block(".secondary").includes(part), `보조 단추에 ${part}`);
+    assert.ok(sheet.includes("className={`${theme.tokens} ${styles.sheet}`}"), "시트가 토큰을 입는다 — 화면 틀 밖(body)이라 안 입으면 단추 색 · 모서리가 빈다");
     assert.ok(!/#db1a1d|999px/.test(block(".secondary") + block(".primary")), "빨간 글 · 알약 모양이 아니다");
-    assert.match(css, /:global\(html\[data-app-theme="dark"\]\) \.primary/); assert.match(css, /:global\(html\[data-app-theme="dark"\]\) \.secondary/);
+    assert.match(css, /:global\(html\[data-app-theme="dark"\]\) \.primary \{ background: var\(--ui-fill\); color: var\(--ui-on-fill\); \}/); assert.match(css, /:global\(html\[data-app-theme="dark"\]\) \.secondary/);
     const screen = read("app/plan/homepage/HomepageScreen.tsx");
     assert.match(screen, /body: JSON\.stringify\(\{ agreed \}\)/, "직접 할게요 = 거절을 적는다(사진은 그대로 · 나중에 직접 바꾼다)");
   });
@@ -425,7 +426,7 @@ async function main() {
     assert.match(picker, /aria-live="polite"/, "1 / 3 이 조용히 읽힌다");
     assert.match(picker, /ArrowRight/); assert.match(picker, /ArrowLeft/);
     assert.match(picker, /aria-roledescription=\{tr\("homepage\.pick\.carousel"\)\}/);
-    assert.match(picker, /<AppButton[^>]*variant="primary"[^>]*size="large"/, "아래 고정 큰 남색 단추");
+    assert.match(picker, /<AppButton[^>]*variant="primary"[^>]*size="large"/, "아래 고정 큰 주 단추");
     assert.match(picker, /prefers-reduced-motion: reduce/, "넘길 때 움직임 줄이기");
     assert.match(picker, /useDialogFocus/, "크게 보기 창 — 초점 · Esc · 닫기");
     assert.match(picker, /inert aria-hidden="true"/, "미리보기 속 단추 · 입력은 진짜가 아니다");

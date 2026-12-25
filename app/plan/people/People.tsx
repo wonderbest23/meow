@@ -53,13 +53,6 @@ export default function People({ ideas = false, staff = false, learn = false, fr
       <PeopleHead />
       {/* 직원 연결 카드 — 검색칸 위(우리 모양 · lib/look/own-look.json people.emptyPlace — 참고 앱은 묶음 카드들 아래) */}
       <section className={`${styles.card} ${styles.empty}`} data-people-empty="">
-        <svg className={styles.emptyArt} viewBox="0 0 78 78" aria-hidden="true">
-          <circle cx="39" cy="39" r="39" fill="#F4F4F4" />
-          <circle cx="32" cy="32" r="8" fill="#4C4C4C" />
-          <path d="M18 56c1.4-8 7-12.5 14-12.5S44.6 48 46 56z" fill="#4C4C4C" />
-          <circle cx="50" cy="34" r="6.5" fill="#B2B2B2" />
-          <path d="M44.5 46.6c1.7-.8 3.6-1.2 5.5-1.2 6 0 10.6 3.8 11.8 10.6H49.6" fill="#B2B2B2" />
-        </svg>
         <h2 className={styles.emptyTitle}>직원을 연결해 보세요</h2>
         {/* 설명 줄('직원이 하던 업무를 대화에서 이어받을 수 있어요.')은 없앴다 — 제목 · [직원 연결]이 말한다(빈 상태 = 제목 + 단추, 2026-12-11) */}
         <Link href={talkAskHref("staff")} className={styles.emptyButton}>직원 연결</Link>

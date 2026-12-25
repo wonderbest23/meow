@@ -133,7 +133,7 @@
   align-items: center;
   gap: 2px;
   background: var(--app-inverse);
-  border-radius: 10px;
+  border-radius: var(--ui-r);
   padding: 4px 5px;
   box-shadow: 0 10px 26px rgba(20, 32, 64, 0.28);
 }

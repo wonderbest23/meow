@@ -7,9 +7,11 @@ import { mv } from "../lib/measured/index.mjs";
  * 숫자는 여기 적지 않고 lib/measured/registry.json(account/* 실측 · login/* · loading/* 앱 코드)에서 읽는다.
  * 규칙: ① 불러오는 중은 화면마다 따로 그리지 않고 점 셋 궤도(Orbit) 하나, 못 불러옴은 한 줄 + 검정 알약(ScreenFail) 하나
  *       ② 로그인이 필요한 화면은 같은 한 벌(TalkLoginGate) ③ 내 계정은 하위 화면 틀(SubScreen) + 흰 카드 줄 — 결제 · 환불 · 탈퇴 동작은 그대로
- *       ④ 로그인 SNS 는 폭 가득 알약 단추 — 동의 문장 · 서버 길 그대로
+ *       ④ 로그인 SNS 는 폭 가득 네모 단추(모서리는 2026-12-25 새 모양) — 동의 문장 · 서버 길 그대로
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+/** 2026-12-25 새 모양 — 색 · 단추 · 칩 모서리는 이 표(크기 · 글은 실측 그대로) */
+const E = JSON.parse(read("lib/look/editorial.json"));
 const uncomment = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
 const num = (id: string) => { const value = mv(id); assert.equal(typeof value, "number", `${id}: 숫자가 아니다`); return value as number; };
 const remOf = (value: number) => `${String(+(value / 16).toFixed(4)).replace(/^0\./, ".")}rem`;
@@ -60,7 +62,7 @@ for (const id of ["me-info", "me-business", "me-payments", "me-consents", "me-da
 assert.match(me, /<LogoutRow look="plain" \/>/, "로그아웃은 카드 밖 글자 줄");
 assert.match(me, /<DeleteAccountRow email=\{[^}]+\} look="plain" \/>/, "회원 탈퇴는 카드 밖 빨간 글자 줄");
 const meCss = uncomment(read("app/plan/me/PlanMe.module.css"));
-assert.match(rule(meCss, ".card"), new RegExp(`border-radius: ${num("account/card.radius")}px;`), "카드 모서리");
+assert.match(rule(meCss, ".card"), /border-radius: var\(--ui-r\);/, "카드 모서리 = 새 모양");
 const row = rule(meCss, ".row");
 assert.match(row, new RegExp(`min-height: ${esc(remOf(num("account/row.height")))};`), "줄 높이");
 assert.match(row, new RegExp(`padding: [^;]* ${esc(remOf(num("account/row.inset")))};`), "줄 글 왼쪽 안쪽");
@@ -75,7 +77,7 @@ assert.match(rule(meCss, ".plainRow"), new RegExp(`min-height: ${esc(remOf(num("
 assert.match(rule(meCss, ".plainRow.plainDanger"), /color: var\(--ui-danger-text\);/, "탈퇴 글자 색 토큰");
 assert.match(read("components/workspace-theme.module.css"), new RegExp(`--ui-danger-text: ${String(mv("account/plain.dangerColor")).toLowerCase()};`), "탈퇴 글자 색 값");
 
-// 4) 로그인 — 폭 가득 알약 단추 · 동의 문장
+// 4) 로그인 — 폭 가득 네모 단추 · 동의 문장
 const auth = read("components/account-auth-form.tsx");
 for (const key of ["kakao", "google", "apple"]) assert.match(auth, new RegExp(`\\{SNS_START_LABEL\\.${key}\\}`), `${key} 단추 글`);
 assert.match(auth, /leavePhoneFrame\(`\/api\/auth\/kakao/, "카카오 길 그대로");
@@ -85,10 +87,10 @@ assert.match(auth, /SNS로 계속하면 <DocLink href="\/terms"/, "동의 문장
 const authCss = uncomment(read("components/account-auth-form.module.css"));
 const pill = rule(authCss, ".root .form .google,\n.root .form .apple,\n.root .form .kakao");
 assert.match(pill, new RegExp(`min-height: ${num("login/button.height")}px;`), "단추 높이(보통 글씨에선 60 그대로)");
-assert.doesNotMatch(pill, /(^|[ ;{])height: /, "고정 높이 금지 — 큰 글씨 200%에서 글이 알약 밖으로 넘쳤다(2026-12-07 사이트 점검 A-61)");
+assert.doesNotMatch(pill, /(^|[ ;{])height: /, "고정 높이 금지 — 큰 글씨 200%에서 글이 단추 밖으로 넘쳤다(2026-12-07 사이트 점검 A-61)");
 assert.match(pill, new RegExp(`gap: ${num("login/button.iconGap")}px;`), "아이콘 → 글");
 assert.match(pill, new RegExp(`font-size: ${esc(remOf(num("login/button.label")))}; font-weight: 500;`), "단추 글");
-assert.match(pill, /border-radius: 999px;/, "알약");
+assert.ok(pill.includes(`border-radius: ${E.button.radius};`), "작은 모서리의 네모(새 모양)");
 const snsRow = rule(authCss, ".root .form .snsRow");
 assert.match(snsRow, new RegExp(`gap: ${num("login/button.gap")}px;`), "단추 사이");
 assert.match(snsRow, new RegExp(`max-width: ${num("login/button.width")}px;`), "단추 최대 폭");
@@ -97,10 +99,10 @@ const kakao = /\n\.root \.form \.kakao \{ background:[^}]*\}/.exec(authCss)?.[0]
 assert.match(kakao, new RegExp(`background: ${String(mv("login/kakao.background")).toLowerCase()};`), "카카오 바탕");
 assert.equal(alphaOf(/color: (rgb\([^)]*\))/.exec(kakao)?.[1] ?? ""), alphaOf(String(mv("login/kakao.label"))), "카카오 글 진하기");
 const theme = read("components/workspace-theme.module.css");
-assert.match(theme, new RegExp(`--ui-ink: ${String(mv("login/google.background")).toLowerCase()};`), "구글 알약 바탕 = 밝은 화면 글자 색 토큰");
-assert.match(theme, new RegExp(`--ui-on-ink: ${String(mv("login/google.label")).toLowerCase()};`), "구글 알약 글 = 그 위 글자 색 토큰");
-assert.match(rule(authCss, ".root .form .googlePlaceholder"), /background: var\(--ui-ink\b[^;]*; color: var\(--ui-on-ink\b/, "구글 알약 색 토큰");
-assert.match(authCss, /\.root \.form div\.google \{ overflow: hidden; \}/, "공식 버튼이 알약 밖으로 넘치지 않는다");
+assert.match(theme, new RegExp(`--ui-ink: ${String(mv("login/google.background")).toLowerCase()};`), "구글 단추 바탕 = 밝은 화면 글자 색 토큰");
+assert.match(theme, new RegExp(`--ui-on-ink: ${String(mv("login/google.label")).toLowerCase()};`), "구글 단추 글 = 그 위 글자 색 토큰");
+assert.match(rule(authCss, ".root .form .googlePlaceholder"), /background: var\(--ui-ink\b[^;]*; color: var\(--ui-on-ink\b/, "구글 단추 색 토큰");
+assert.match(authCss, /\.root \.form div\.google \{ overflow: hidden; \}/, "공식 버튼이 단추 밖으로 넘치지 않는다");
 const note = rule(authCss, ".root .form .note");
 assert.match(note, new RegExp(`max-width: ${num("login/button.width")}px; margin: ${num("login/consent.top")}px 0 0;`), "동의 문장 폭 · 위 여백");
 assert.match(note, new RegExp(`font-size: ${esc(remOf(num("login/consent.size")))}; line-height: ${esc(remOf(num("login/consent.line")))}; text-align: center;`), "동의 문장 크기 · 행간 · 가운데");

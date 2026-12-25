@@ -8,11 +8,11 @@
  *   흰 바탕 · 문서 알약은 가는 테두리(고른 것 = 파란 기운 바탕에 짙은 파란 글) · 조항 카드는 가는 테두리 r16 · 문서 이름은 묶음 이름(13 굵게) · 안내 띠는 주황 대신 파란 기운.
  *   줄 부품(components/settings-row)은 그대로 쓰고 이 화면 안에서만 덮는다.
  */
-.page { --frame-accent: color-mix(in srgb, var(--ui-blue) 68%, black); --frame-fill: color-mix(in srgb, var(--ui-blue) 68%, black); --frame-fill-hover: color-mix(in srgb, var(--ui-blue) 58%, black); --frame-tint: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); display: grid; gap: 16px; min-width: 0; }
-:global(html[data-app-theme="dark"]) .page { --frame-accent: var(--ui-blue); }
-.page :global([data-variant=primary][data-size]) { background: var(--frame-fill); border-color: transparent; border-radius: 12px; box-shadow: none; color: var(--app-on-cta); font-weight: 700; }
+.page { --frame-accent: var(--ui-accent); --frame-fill: var(--ui-fill); --frame-fill-hover: var(--ui-fill-hover); --frame-tint: var(--ui-tint); display: grid; gap: 16px; min-width: 0; }
+:global(html[data-app-theme="dark"]) .page { --frame-accent: var(--ui-accent); }
+.page :global([data-variant=primary][data-size]) { background: var(--frame-fill); border-color: transparent; border-radius: var(--ui-r); box-shadow: none; color: var(--ui-on-fill); font-weight: 700; }
 .page :global([data-variant=primary][data-size]):hover:not(:disabled) { background: var(--frame-fill-hover); }
-.page :global([data-settings-card]) { border: 1px solid var(--ui-hair); border-radius: 16px; background: var(--ui-card); box-shadow: none; }
+.page :global([data-settings-card]) { border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); box-shadow: none; }
 .page.page section h2 { color: var(--ui-ink); font-size: .8125rem; font-weight: 700; line-height: 1.4; }
 .page.page section h2 + p { color: var(--ui-sub); font-size: .8125rem; line-height: 1.4; }
 .page .notice > * { margin-top: 0; border: 1px solid var(--ui-hair); background: var(--frame-tint); box-shadow: none; color: var(--ui-ink); }
@@ -23,7 +23,7 @@
 
 /* 문서 전환 — 알약 32px r999 가는 테두리(선택 = 파란 기운), 누르는 자리는 손가락에서 44px */
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.tab { position: relative; display: inline-flex; align-items: center; max-width: 100%; box-sizing: border-box; min-height: 32px; padding: 6px 12px; border: 1px solid var(--ui-hair); border-radius: 999px; background: var(--ui-card); color: var(--ui-sub); font-size: .875rem; line-height: 1.25rem; text-decoration: none; overflow-wrap: anywhere; }
+.tab { position: relative; display: inline-flex; align-items: center; max-width: 100%; box-sizing: border-box; min-height: 32px; padding: 6px 12px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); color: var(--ui-sub); font-size: .875rem; line-height: 1.25rem; text-decoration: none; overflow-wrap: anywhere; }
 .tab:hover { color: var(--ui-ink); }
 .tabOn { border-color: transparent; background: var(--frame-tint); color: var(--frame-accent); font-weight: 600; }
 .tabOn:hover { color: var(--frame-accent); }
@@ -38,7 +38,7 @@
 .section li { overflow-wrap: anywhere; color: var(--app-body); font-size: .875rem; line-height: 1.75; }
 
 .sourceList { display: flex; flex-wrap: wrap; gap: 8px; }
-.sourceList a { position: relative; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--ui-hair); border-radius: 999px; color: var(--app-body); font-size: .8125rem; text-decoration: none; }
+.sourceList a { position: relative; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); color: var(--app-body); font-size: .8125rem; text-decoration: none; }
 .sourceList a:hover { color: var(--app-text); }
 .sourceList a:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
 @media (pointer: coarse) { .sourceList a::before { content: ""; position: absolute; inset: -6px 0; } }

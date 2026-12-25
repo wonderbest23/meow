@@ -20,7 +20,7 @@
    색은 토큰(--ui-empty-title #4D4D4D · --ui-ink #000 · --ui-on-ink #FFF, 어두운 화면은 토큰이 잇는다). 실측 대기: 제목 → 단추 간격(지금 18 — 참고 앱은 사이에 설명 줄이 있다) · 제목 · 단추 글 굵기(지금 400 · 600) · 어두운 화면 */
 .gate { margin: auto; max-width: 420px; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
 .gate h1 { margin: 0; color: var(--ui-empty-title); font-size: 17px; font-weight: 400; line-height: 1.5; word-break: keep-all; }
-.gateButton { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 158px; max-width: 100%; height: 45px; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 17px; font-weight: 600; line-height: 1; text-decoration: none; }
+.gateButton { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 158px; max-width: 100%; height: 45px; border-radius: var(--ui-r); background: var(--ui-ink); color: var(--ui-on-ink); font-size: 17px; font-weight: 600; line-height: 1; text-decoration: none; }
 .gateButton:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; }
 /* 앱의 로그인 전 첫 화면만(TalkLogin) — 무엇을 하는 앱인지 한 줄 · 단추 아래 예시 질문(글). 2026-12-21 구글 플레이 거부 뒤(lib/talk/intro.ts TALK_ABOUT · TALK_EXAMPLES).
    참고 앱 빈 상태도 제목과 단추 사이에 설명 줄이 있다(위 '실측 대기' 줄). 색은 토큰: 한 줄 · 예시 머리 --ui-ask-body(#666, 흰 바탕 대비 5.7) · 예시 글 --ui-empty-title(#4D4D4D) */

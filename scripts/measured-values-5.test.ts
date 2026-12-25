@@ -5,13 +5,8 @@ import { mv } from "../lib/measured/index.mjs";
 /*
  * 실측 값 맞추기 5 — 사업 구경(14 문서 3장 X-14 · X-15 · X-16). 표 lib/talk/measured-values-5.json.
  * 참고 앱에 이 화면은 없다 — 같은 앱의 같은 종류 부품 실측만 쓴다(새 부품을 지어내지 않고, 이미 실측으로 만든 부품을 그대로 가져다 쓴다):
- *   X-14  업종 칩 = 둘러보기 칩(explore .chip) · 사업 줄 = 둘러보기 목록 줄(틀 없음 · 구분선 #E5E5E5 · 제목 18 굵게 · 설명 14 #7F7F7F · 흐린 줄 14 #B2B2B2)
- *   X-15  상세 = 하위 화면(R-LAYOUT-3: ← 원 44 + 가운데 제목 · 아래 탭 줄 없음) · [이 사업처럼 시작하기] = 검정 알약 48 · 응원 · 저장 · 단골 = 칩
- *   X-16  협업 종류 = 칩 · [예시로 참여하기] · [제안 남기기] · [질문 남기기] = 검정 알약 48(못 누를 때 '준비 중' 알약) · 모은 돈 막대 = 사용량 막대(8 · #EEE / #000)
+ *   X-14 ~ X-17  사업 구경 — 2026-12-25 나노바나나 3 시안으로 다시 정한 우리 모양(lib/look/editorial.json). 예전에는 둘러보기 칩 · 줄 · 카드 층 실측을 대입했다
  *   대화  AI 말풍선 연달아 — 이웃 쪽 왼쪽 모서리 6 · 바깥 20 · 타자 중 점 셋은 묶음 아님(앞과 12) — 참고 앱 캡처 16-3 등 픽셀(카드 담당에게서 넘어온 값)
- *   X-17  (2026-12-06) 상세 = 회색 하위 화면 위 흰 카드 층(모서리 20 · 카드 사이 12 · 안쪽 16 — 나 탭 카드) · 얼굴 원 = 사람 탭 얼굴 40 · 사업 이름 21 굵게 ·
- *         값 줄(왼쪽 17 · 오른쪽 15 · 줄 53) · 아래 고정 검정 알약 하나. 예전 '실측 대기' 부품(고르기 상자 · 배지 · 펼침 단추 · 테두리 판 · 경고 띠)은 없앴다 —
- *         틀 안 화면은 틀 부품만(scripts/frame-vocabulary.test.ts).
  * 실측 대기(그대로 둠): 손님 말풍선 연달아 모서리
  */
 const failures: string[] = [];
@@ -43,81 +38,89 @@ const SECTION = "app/plan/explore/ShowcaseSection.tsx", DETAIL = "app/plan/explo
 const CSS = "app/plan/explore/showcase.module.css";
 
 async function main() {
-  await rule("X-14 업종 칩 = 둘러보기 칩(explore .chip) · 칩 사이 8", () => {
-    const src = read(SECTION);
-    assert.match(src, /import explore from "\.\/explore\.module\.css"/, "둘러보기 칩 부품을 그대로 가져온다");
-    const chip = tag(src, "data-showcase-chip=");
-    assert.match(chip, /^<button (?:key=\{[^}]+\} )?type="button" className=\{explore\.chip\}/, `칩이 둘러보기 칩이 아니에요: ${chip.slice(0, 90)}`);
-    assert.match(chip, /aria-pressed=/);
-    assert.equal(decl(read(CSS), ".chips").gap, px(V.chip.gap));
+  /*
+   * 사업 구경의 모양은 2026-12-25 나노바나나 3 시안으로 다시 정했다(사장님 "AI특유 슬롭 디자인쓰지말고 … 그걸로 다바꿔") — 뜻은 lib/look/editorial.json.
+   * 예전 X-14 ~ X-17(칩 · 흰 카드 층 · 얼굴 원 · 8 막대)이 지키던 것은 그대로다: ① 고르기는 한 부품 ② 줄은 틀이 없고 순서가 크기로 읽힌다 ③ 상세는 하위 화면 틀 ④ 채운 단추는 한 모양 ⑤ 층 순서.
+   */
+  const ED = JSON.parse(read("lib/look/editorial.json")), OWN_ROW = ED.row.line;
+  const taps = (css: string, selector: string) => assert.ok(parseFloat(decl(css, selector)["min-height"] ?? decl(css, selector).height) >= parseFloat(ED.tab.tap), `${selector}: 누르는 자리 ${ED.tab.tap} 이상`);
+
+  await rule("X-14 고르기 = 글자 고르기 한 줄(업종 · 단계 · 비용 · 순서) — 알약 칩 없음 · 휴대폰 고르기 창 · 누르는 자리 44", () => {
+    const src = read(SECTION), css = read(CSS);
+    assert.match(tag(src, "data-showcase-filter="), /^<label key=\{item\.id\} className=\{styles\.pick\}/, "고르기 = 이름표가 붙은 고르기");
+    assert.match(src, /<select aria-label=\{item\.label\} value=\{item\.value\}/, "휴대폰의 고르기 창을 쓴다(지어낸 펼침 판이 아니다)");
+    assert.ok(!/explore\.chip|styles\.chip/.test(src), "알약 칩이 남아 있어요");
+    taps(css, ".pick"); taps(css, ".tabs button, .sortText");
+    const on = decl(css, ".tabs button[aria-pressed=true]"); assert.equal(on["font-weight"], "700"); assert.ok(!on.background, "고른 것은 바탕이 아니라 굵기와 밑줄로");
+    assert.equal(decl(css, ".pick select")["font-size"], ED.input.size, "고르기 글 16 — 아이폰이 화면을 키우지 않게");
   });
 
-  await rule("X-14 사업 줄 = 둘러보기 목록 줄 — 틀 없음 · 위아래 16 · 구분선 #E5E5E5 · 제목 18/700/21 · 설명 14 #7F7F7F · 흐린 줄 14 #B2B2B2", () => {
-    const css = read(CSS), R = V.row;
+  await rule("X-14 사업 줄 = 사진 72 + 글 — 틀 없음 · 가는 줄 · 이름이 가장 크고 회색 글은 우리 회색(4.5 이상) · 첫 사업은 큰 사진", () => {
+    const css = read(CSS), src = read(SECTION), size = (selector: string) => parseFloat(decl(css, selector)["font-size"]);
     const card = decl(css, ".card");
-    assert.equal(card.border, "0", "테두리 판이 남아 있어요"); assert.ok(!card["border-radius"], "둥근 판 모서리가 남아 있어요"); assert.equal(card.padding, `${px(R.padY)} 0`);
-    assert.equal(decl(css, ".list li + li")["border-top"], "1px solid var(--ui-hair)", `줄 사이 구분선 ${R.line}(--ui-hair)`);
-    const name = decl(css, ".name"); assert.equal(name["font-size"], px(R.title)); assert.equal(name["font-weight"], String(R.titleWeight)); assert.equal(name["line-height"], px(R.titleLine)); assert.equal(name.color, "var(--ui-ink)");
-    const line = decl(css, ".line"); assert.equal(line["font-size"], px(R.sub)); assert.equal(line.color, "var(--ui-sub)"); assert.equal(line.margin, `${px(R.gap)} 0 0`);
-    for (const selector of [".card .meta", ".facts"]) { const faint = decl(css, selector); assert.equal(faint["font-size"], px(R.faint), selector); assert.equal(faint.color, "var(--ui-faint)", selector); }
+    assert.ok(!card.border && !card["border-radius"] && !card.background, "줄에 판을 깔지 않는다"); assert.equal(card["grid-template-columns"], `${ED.photo.thumb} minmax(0, 1fr)`);
+    assert.equal(decl(css, ".list > li")["border-bottom"], OWN_ROW, "줄 사이 구분선");
+    const name = decl(css, ".name"); assert.equal(name["font-size"], ED.head.row); assert.equal(name["font-weight"], "700"); assert.equal(name.color, "var(--ui-ink)");
+    assert.ok(size(".name") > size(".line") && size(".line") >= size(".facts") && size(".facts") > size(".meta"), "순서는 크기로 — 이름 > 한 줄 ≥ 돈 > 흐린 줄");
+    for (const selector of [".facts", ".meta"]) assert.equal(decl(css, selector).color, "var(--ui-sub)", selector);
+    const photo = decl(css, ".photo"); assert.equal(photo.width, ED.photo.thumb); assert.equal(photo.height, ED.photo.thumb); assert.equal(photo["border-radius"], ED.button.radius);
+    const lead = decl(css, ".leadPhoto"); assert.equal(lead["aspect-ratio"], ED.photo.lead); assert.equal(lead["border-radius"], ED.button.radius); assert.equal(decl(css, ".lead .name")["font-size"], ED.head.lead);
+    assert.match(tag(src, 'data-showcase-cover=""'), /^<img className=\{lead \? styles\.leadPhoto : styles\.photo\} src=\{showcasePhoto\(business\.id\)\} alt=""/, "목록 그림 = 그 사업의 사진");
+    assert.match(src, /HUB_TEXT\.photoNote/, "지어낸 사업의 사진이라고 화면에 적는다");
   });
 
   await rule("X-15 상세 = 하위 화면(← 원 44 + 가운데 제목 · 탭 줄 없음) — 둘러보기로 돌아간다 · 들어가는 동안도 같은 틀", () => {
-    const src = read(DETAIL), loading = read("app/plan/explore/showcase/[id]/loading.tsx");
-    assert.match(src, /<SubScreen id="showcase" title=\{SHOWCASE_DETAIL_TITLE\} tone="gray" back=\{SHOWCASE_BACK\}>/, "하위 화면 틀(회색 바탕 — 카드 층이 놓인다)");
+    const src = read(DETAIL), loading = read("app/plan/explore/showcase/[id]/loading.tsx"), missing = read("app/plan/explore/showcase/[id]/not-found.tsx");
+    assert.match(src, /<SubScreen id="showcase" title=\{SHOWCASE_DETAIL_TITLE\} tone="white" back=\{SHOWCASE_BACK\}>/, "하위 화면 틀(흰 종이 — 층은 가는 줄로 나눈다)");
     assert.match(src, /SHOWCASE_BACK = \{ href: "\/plan\/explore#showcase", label: "찾아보기로 돌아가기" \}/); // 탭 이름은 우리 모양 표(own-look tabs.names)
     assert.ok(!/TalkSideScreen/.test(src), "탭 줄이 남은 옆 화면 틀(TalkSideScreen)이 남아 있어요");
     assert.ok(!/data-showcase-back/.test(src), "글자 '← 둘러보기' 단추가 남아 있어요(← 원이 대신한다)");
-    assert.match(loading, /<SubScreen id="showcase"/, "들어가는 동안도 하위 화면 틀");
+    for (const [name, other] of [["들어가는 동안", loading], ["없는 번호", missing]] as const) assert.match(other, /<SubScreen id="showcase"[^>]*tone="white"/, `${name}도 같은 하위 화면 틀 · 같은 바탕`);
     assert.match(read("app/plan/my/SubScreen.tsx"), /back\?: \{ href: string; label: string \}/, "하위 화면 틀이 돌아갈 곳을 받는다");
   });
 
-  await rule("X-15 · X-16 주 단추 = 검정 알약 48(explore .sheetStart) · 못 누를 때 '준비 중' 알약 값", () => {
-    const detail = read(DETAIL), css = read(CSS);
-    assert.match(tag(detail, 'data-showcase-dock-start=""'), /^<Link href=\{start\} className=\{explore\.sheetStart\} data-showcase-action="start"/, "[이 사업처럼 시작하기](아래 고정)");
+  await rule("X-15 · X-16 채운 단추 = 검정 네모 48 한 모양(explore .sheetStart) · 못 누를 때 옅은 바탕 · 나머지는 가는 테나 글자 단추", () => {
+    const detail = read(DETAIL), css = read(CSS), start = decl(read("app/plan/explore/explore.module.css"), ".sheetStart"), shape = decl(read("app/plan/explore/explore.module.css"), ".sheetStart, .sheetSoon");
+    assert.equal(start.background, ED.button.fill); assert.equal(start.color, ED.button.onFill); assert.equal(shape["border-radius"], ED.button.radius); assert.equal(shape.height, px(V.primary.height));
+    assert.match(tag(detail, 'data-showcase-dock-start=""'), /^<Link href=\{start\} className=\{explore\.sheetStart\}/, "[가져와서 고치기](아래 고정)");
     assert.match(tag(read("app/plan/explore/showcase/[id]/OwnerSheet.tsx"), 'data-showcase-owner-close=""'), /^<button type="button" className=\{`\$\{explore\.sheetStart\} \$\{styles\.press\}`\}/, "프로필 시트 [닫기]");
     for (const [src, marker] of [[detail, 'data-showcase-action="pledge"'], [detail, 'data-showcase-action="pledge-cancel"'], [detail, 'data-showcase-action="collab"'], [detail, 'data-showcase-action="question"']] as const)
-      assert.match(tag(src, marker), /^<button type="button" className=\{`\$\{explore\.sheetStart\} \$\{styles\.press\}`\}/, `${marker}: 검정 알약 48 이 아니에요`);
+      assert.match(tag(src, marker), /^<button type="button" className=\{`\$\{explore\.sheetStart\} \$\{styles\.press\}`\}/, `${marker}: 채운 단추가 아니에요`);
     const off = decl(css, ".press:disabled"); assert.equal(off.background, "var(--ui-chip)"); assert.equal(off.color, "var(--ui-sub)");
     assert.equal(decl(css, ".press").border, "0");
+    const plain = decl(css, ".take, .plain"); assert.equal(plain.border, ED.button.outline); assert.equal(plain["border-radius"], ED.button.radius); assert.equal(plain.background, "transparent"); taps(css, ".take, .plain");
   });
 
-  await rule("X-15 · X-16 누름 칩 = 둘러보기 칩 — 응원 · 저장 · 단골 · 협업 종류(모의 투자 금액 칩은 2026-12-09 투자형과 함께 지움 — 보상은 보상 카드로 고른다)", () => {
-    const detail = read(DETAIL);
-    for (const [src, marker] of [[detail, 'data-showcase-action="cheer"'], [detail, 'data-showcase-action="save"'], [detail, 'data-showcase-action="regular"'], [detail, "data-showcase-collab="]] as const) {
-      const found = tag(src, marker);
-      assert.match(found, /^<button (?:key=\{[^}]+\} )?type="button" className=\{explore\.chip\}/, `${marker}: 칩이 아니에요 — ${found.slice(0, 80)}`);
+  await rule("X-15 · X-16 켜고 끄는 것 = 글자 단추 — 응원 · 저장 · 단골 · 협업 종류. 눌림은 읽는 사람에게도 · 굵기와 밑줄로 보인다", () => {
+    const detail = read(DETAIL), css = read(CSS);
+    for (const marker of ['data-showcase-action="cheer"', 'data-showcase-action="save"', 'data-showcase-action="regular"', "data-showcase-collab="]) {
+      const found = tag(detail, marker);
+      assert.match(found, /^<button (?:key=\{[^}]+\} )?type="button" className=\{styles\.textButton\}/, `${marker}: 글자 단추가 아니에요 — ${found.slice(0, 80)}`);
       assert.match(found, /aria-pressed=/, `${marker}: 눌림 상태`);
     }
-    assert.equal(decl(read(CSS), ".pickRow").gap, px(V.chip.gap));
+    taps(css, ".textButton");
+    const on = decl(css, ".textButton[aria-pressed=true]"); assert.equal(on["font-weight"], "700"); assert.equal(on["text-decoration-color"], ED.tab.decoration); assert.equal(on["text-decoration-thickness"], ED.tab.decorationSize);
   });
 
-  await rule("X-16 모은 돈 막대 = 사용량 막대(8 · 바탕 #EEE · 채움 #000 · 둥근 끝)", () => {
-    const css = read(CSS), M = V.meter;
-    const bar = decl(css, ".bar"); assert.equal(bar.height, px(M.height)); assert.equal(bar.background, "var(--ui-meter)"); assert.equal(bar["border-radius"], "999px");
-    assert.equal(decl(css, ".bar span").background, "var(--ui-ink)");
+  await rule("X-16 모은 돈 막대 = 가는 막대 하나(바탕 · 채움은 사용량 막대와 같은 토큰)", () => {
+    const css = read(CSS), bar = decl(css, ".bar");
+    assert.ok(parseFloat(bar.height) <= 4, "두꺼운 막대가 아니다"); assert.equal(bar.background, "var(--ui-meter)"); assert.ok(!bar["border-radius"], "둥근 끝 없음"); assert.equal(decl(css, ".bar span").background, "var(--ui-ink)");
   });
 
-  await rule("X-17 상세 층 = 흰 카드(모서리 20 · 사이 12 · 안쪽 16) · 얼굴 원 40 · 이름 21 굵게 · 값 줄 17 / 15 · 줄 53 · 아래 고정 알약 하나", () => {
-    const css = read(CSS), detail = read(DETAIL), section = read(SECTION);
+  await rule("X-17 상세 층 = 가는 줄로 나눈 구역 · 큰 이름 26 · 값 줄 · 층 순서(사진 → 시작 노트 → 어떤 사업 → 하는 사람 → 모집 → 위험 → 소식 → 사람들 → 더 하기) · 아래 고정 하나", () => {
+    const css = read(CSS), detail = read(DETAIL);
     const layer = decl(css, ".layer");
-    assert.equal(layer["border-radius"], px(mv("doc10/2-7/card.radius"))); assert.equal(layer.padding, px(mv("doc10/2-7/card.side"))); assert.equal(layer.background, "var(--ui-card)");
-    assert.equal(decl(css, ".detail").gap, px(mv("doc10/2-7/card.gap")));
-    const face = decl(css, ".face");
-    assert.equal(face.width, px(mv("talk/people.face"))); assert.equal(face.height, px(mv("talk/people.face"))); assert.equal(face["border-radius"], "50%"); assert.equal(face.background, "var(--ui-chip)"); assert.equal(face["font-size"], px(mv("talk/people.nameText")));
-    const name = decl(css, ".title h1"); assert.equal(name["font-size"], px(mv("doc10/12-4/name.fontSize"))); assert.equal(name["font-weight"], "700");
-    assert.equal(decl(css, ".rows div")["min-height"], px(mv("doc10/2-7/row.height")));
-    assert.equal(decl(css, ".rows dt")["font-size"], px(mv("mv2/switchRow.title"))); const value = decl(css, ".rows dd"); assert.equal(value["font-size"], px(mv("mv2/valueRow.value"))); assert.equal(value.color, "var(--ui-value)");
+    assert.ok(!layer.background && !layer["border-radius"], "층은 카드가 아니다"); assert.equal(layer["border-bottom"], OWN_ROW);
+    assert.equal(decl(css, ".layer h2")["font-size"], ED.head.section); assert.equal(decl(css, ".title h2")["font-size"], ED.head.name); assert.equal(decl(css, ".figure b")["font-size"], ED.head.money);
+    const art = decl(css, ".art"); assert.equal(art["aspect-ratio"], ED.photo.lead); assert.equal(art.width, ED.photo.bleed, "사진은 화면 폭 그대로");
+    assert.equal(decl(css, ".rows div + div, .noteRows div + div")["border-top"], OWN_ROW);
+    assert.equal(decl(css, ".noteRows [data-showcase-note-sum=profit] dd").color, "var(--ui-accent)", "초록은 남는 돈에만");
     assert.equal(decl(css, ".grid2")["grid-template-columns"], "repeat(2, minmax(0, 1fr))", "두 칸 격자");
-    assert.equal(decl(css, ".card")["grid-template-columns"], `${px(mv("doc10/2-4/row.emojiSize"))} minmax(0, 1fr)`, "목록 줄 = 왼쪽 원 40 + 글"); assert.equal(Number(mv("doc10/2-4/row.emojiSize")) + parseFloat(decl(css, ".card")["column-gap"]), Number(mv("doc10/2-4/row.textLeft")) - Number(mv("doc10/2-4/divider.side")), "원 → 글 = 글 시작 71 − 좌우 16");
-    assert.match(tag(detail, 'data-showcase-face=""'), /^<span className=\{styles\.face\}/, "얼굴 원(상세의 하는 사람)");
-    // 목록 줄 왼쪽은 사업 대표 그림 표지(2026-12-08 — 하는 사람 첫 글자 대신 무슨 사업인지): 같은 40 칸 · 타일 모서리 16(잰 값)
-    assert.match(tag(section, 'data-showcase-cover=""'), /^<span className=\{styles\.cover\}/, "대표 그림 표지");
-    const cover = decl(css, ".cover"); assert.equal(cover.width, px(mv("doc10/2-4/row.emojiSize"))); assert.equal(cover.height, px(mv("doc10/2-4/row.emojiSize"))); assert.equal(cover["border-radius"], px(mv("tokens/radius.radiusTile")));
-    for (const id of ["hero", "owner", "about", "note", "risks", "news", "backers", "more"]) assert.match(detail, new RegExp(`className=\\{[^}]*styles\\.layer[^}]*\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
-    for (const id of ["numbers", "rewards", "fee"]) assert.match(read(REWARD), new RegExp(`className=\\{styles\\.layer\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
-    const order = ["hero", "owner", "about", "note", "<RewardPanel", "risks", "news", "backers", "more", "data-showcase-dock"].map((id) => detail.indexOf(id.startsWith("<") || id.startsWith("data-") ? id : `data-showcase-layer="${id}"`));
-    assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), "층 순서: 맨 위 → 하는 사람 → 어떤 사업 → 시작 노트 → 숫자 · 수익 · 수수료 → 위험 → 소식 → 참여한 사람들 → 더 하기 → 아래 고정");
+    assert.ok(!/data-showcase-face|styles\.face/.test(detail + read("app/plan/explore/showcase/[id]/OwnerSheet.tsx")), "지어낸 사람의 얼굴 원 · 첫 글자 그림을 두지 않는다");
+    for (const id of ["hero", "note", "about", "owner", "risks", "news", "backers", "more"]) assert.ok(detail.includes(`<section className={styles.layer} data-showcase-layer="${id}">`), `층 '${id}'`);
+    for (const id of ["numbers", "rewards", "fee"]) assert.match(read(REWARD), new RegExp(`className=\\{styles\\.layer\\} data-showcase-layer="${id}"`), `층 '${id}'`);
+    const order = ["hero", "note", "about", "owner", "<RewardPanel", "risks", "news", "backers", "more", "data-showcase-dock"].map((id) => detail.indexOf(id.startsWith("<") || id.startsWith("data-") ? id : `data-showcase-layer="${id}"`));
+    assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), "층 순서 — 돈(시작 노트)이 이야기보다 먼저");
     assert.equal(decl(css, ".dock").position, "sticky"); assert.equal(decl(css, ".dock").bottom, "0");
   });
 

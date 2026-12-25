@@ -1,17 +1,17 @@
 {
-  "_": "옛 틀(app/plan/BusinessAppChrome.tsx · AppFrame.tsx)을 쓰는 남은 화면의 새 모양 값 — 대신 준비해 드리는 일 · 소호오피스 찾기 · 앱 · 서비스 연결(실행판) · 홈페이지 · 내 사업 · 결제 · 손님 문의 · 계정 설정 · 기기 및 앱 · 화면 · 알림 설정 · 로그아웃 · 회원 탈퇴 · 사업계획서 · 약관·정책. 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 왼쪽 ← 원 단추 + 가운데 굵은 제목 · 강조색 파랑(--ui-blue) 하나 · 가는 선 · 그림자 없는 납작한 파란 단추. 머리줄 자리(위 12 · 좌우 16 · 원 44 · 제목 19 굵게)는 내 설정 하위 화면 틀(app/plan/my/my.module.css .sub · .subBack · .subTitle)에서 읽는다 — 여기에 다시 적지 않는다. 화면 CSS 가 이 값인지는 scripts/rule-frame-v2.test.ts 가 본다.",
+  "_": "옛 틀(app/plan/BusinessAppChrome.tsx · AppFrame.tsx)을 쓰는 남은 화면의 새 모양 값 — 대신 준비해 드리는 일 · 소호오피스 찾기 · 앱 · 서비스 연결(실행판) · 홈페이지 · 내 사업 · 결제 · 손님 문의 · 계정 설정 · 기기 및 앱 · 화면 · 알림 설정 · 로그아웃 · 회원 탈퇴 · 사업계획서 · 약관·정책. 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 왼쪽 ← 원 단추 + 가운데 굵은 제목 · 강조색 짙은 초록(--ui-accent) 하나 · 가는 선 · 그림자 없는 납작한 검정 단추(작은 모서리). 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json)을 따른다. 머리줄 자리(위 12 · 좌우 16 · 원 44 · 제목 19 굵게)는 내 설정 하위 화면 틀(app/plan/my/my.module.css .sub · .subBack · .subTitle)에서 읽는다 — 여기에 다시 적지 않는다. 화면 CSS 가 이 값인지는 scripts/rule-frame-v2.test.ts 가 본다.",
   "mark": "남은 화면 맞추기(2026-12-17)",
   "frame": "v2",
   "page": "var(--ui-card)",
   "ink": "var(--ui-ink)",
-  "tint": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "tint": "var(--ui-tint)",
   "accent": "var(--frame-accent)",
-  "accentValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
-  "accentDark": "var(--ui-blue)",
+  "accentValue": "var(--ui-accent)",
+  "accentDark": "var(--ui-accent)",
   "fill": "var(--frame-fill)",
-  "fillValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
-  "fillHover": "color-mix(in srgb, var(--ui-blue) 58%, black)",
-  "onFill": "var(--app-on-cta)",
+  "fillValue": "var(--ui-fill)",
+  "fillHover": "var(--ui-fill-hover)",
+  "onFill": "var(--ui-on-fill)",
   "hair": "1px solid var(--ui-hair)",
   "tap": 44,
   "head": {
@@ -25,7 +25,7 @@
     "subtitle": "13px"
   },
   "button": {
-    "radius": "12px",
+    "radius": "var(--ui-r)",
     "weight": "700",
     "shadow": "none"
   },
@@ -35,14 +35,14 @@
   },
   "row": {
     "minHeight": "64px",
-    "radius": "16px"
+    "radius": "var(--ui-r)"
   },
   "card": {
-    "radius": "16px",
-    "big": "20px"
+    "radius": "var(--ui-r)",
+    "big": "var(--ui-r)"
   },
   "chip": {
-    "radius": "999px"
+    "radius": "var(--ui-r)"
   },
   "sub": {
     "tone": "white",

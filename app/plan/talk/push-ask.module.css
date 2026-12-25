@@ -5,6 +5,6 @@
 .body { max-width: 278px; margin: 16px 0 0; color: var(--ui-sub); font-size: 16px; letter-spacing: -0.3px; line-height: 1.5; }
 .denied { margin: 16px 0 0; color: var(--ui-sub); font-size: 13px; font-weight: 500; }
 .foot { display: grid; gap: 8px; width: min(328px, 100%); margin-top: auto; }
-.cta { height: 62px; border: 0; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 18px; font-weight: 500; }
+.cta { height: 62px; border: 0; border-radius: var(--ui-r); background: var(--ui-ink); color: var(--ui-on-ink); font-size: 18px; font-weight: 500; }
 .cta:disabled { opacity: 0.6; }
 .later { height: 44px; border: 0; background: none; color: var(--ui-sub); font-size: 16px; font-weight: 500; }

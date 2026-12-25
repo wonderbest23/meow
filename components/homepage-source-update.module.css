@@ -1,4 +1,4 @@
-.dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 0; border: 1px solid var(--app-line); border-radius: 8px; color: var(--app-text); background: var(--app-surface); box-shadow: 0 20px 80px #172b4d26; letter-spacing: 0; }
+.dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 0; border: 1px solid var(--app-line); border-radius: var(--ui-r); color: var(--app-text); background: var(--app-surface); box-shadow: 0 20px 80px #172b4d26; letter-spacing: 0; }
 .dialog::backdrop { background: #16233866; }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px; border-bottom: 1px solid var(--app-line); }
 .header h3 { margin: 0; font-size: 20px; line-height: 1.4; }

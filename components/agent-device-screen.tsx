@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, Pause } from "lucide-react";
 import type { DeviceBridge } from "../lib/agent/device/bridge";
 import handover from "./agent-handover-screen.module.css";
+import theme from "./workspace-theme.module.css";
 import { ScreenBackdrop } from "./screen-backdrop";
 import styles from "./agent-device-screen.module.css";
 
@@ -44,7 +45,7 @@ export function AgentDeviceScreen(props: DeviceScreenProps) {
   useEffect(() => { setMounted(true); }, []);
   if (!mounted || typeof document === "undefined") return null;
   // 넘겨받기 화면처럼 body 로 띄우고 plan-ui 표식 안에 둔다(사이트 전역 단추 정규화를 받지 않게)
-  return createPortal(<div className="plan-ui"><DeviceScreen {...props} /></div>, document.body);
+  return createPortal(<div className={`plan-ui ${theme.tokens}`}><DeviceScreen {...props} /></div>, document.body);
 }
 
 function DeviceScreen(props: DeviceScreenProps) {

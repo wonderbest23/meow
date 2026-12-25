@@ -18,6 +18,7 @@
 import { screenEntries } from "../../lib/measured/index.mjs";
 import { SEEN_TEXT } from "../ui-rules-seen-text.mjs";
 import { readFileSync } from "node:fs";
+import { CORNER, CORNER_PX, EDITORIAL, editorialRgb } from "../../lib/look/editorial.mjs";
 
 /** 한 일 빈 화면(2차 시안)의 우리 값 — 소스 쪽은 scripts/rule-sub-v2-help.test.ts */
 const HELP = JSON.parse(readFileSync(new URL("../../lib/look/sub-v2-help.json", import.meta.url), "utf8"));
@@ -32,7 +33,10 @@ for (const e of screenEntries("ai-profile")) {
   const [group, key] = e.id.slice("profile/".length).split(".");
   (M[group] ??= {})[key] = e.value;
 }
-M.help = HELP;
+// 모서리 · 켠 스위치 색은 새 모양(lib/look/editorial.json) — 크기 · 간격 · 글만 실측 표에서 잰다
+for (const group of Object.values(M)) if (group.switchOn) group.switchLook = EDITORIAL.tokens["--ui-accent"];
+for (const group of Object.values(M)) for (const key of Object.keys(group)) if (/^(?:card|row)Radius$|^radius$/.test(key)) group[key] = CORNER_PX;
+M.help = { ...HELP, profile: { ...HELP.profile, corner: CORNER, fill: editorialRgb("--ui-fill") } };
 
 /* 브라우저 안에서 잰다 — 찾은 어긋남을 한 줄씩 돌려준다 */
 function measure(M, kind) {
@@ -52,13 +56,13 @@ function measure(M, kind) {
     for (const card of cards) {
       const r = box(card), ask = card.getAttribute("data-profile-ask"), icon = card.querySelector("span[aria-hidden=true]"), ib = icon && box(icon);
       if (card.getAttribute("href") !== "/plan/talk?ask=" + ask) out.push("카드 " + ask + " 가 대화 초안으로 가지 않아요(" + card.getAttribute("href") + ")");
-      if (r.height < px(P.cardMin) - 0.5 || r.height < px(H.tap) || !near(r.left, side) || !near(W - r.right, side) || cs(card).borderTopLeftRadius !== P.cardRadius || !(parseFloat(cs(card).borderTopWidth) > 0)) out.push("카드 " + ask + " " + r.width + "×" + r.height + " · 모서리 " + cs(card).borderTopLeftRadius);
+      if (r.height < px(P.cardMin) - 0.5 || r.height < px(H.tap) || !near(r.left, side) || !near(W - r.right, side) || cs(card).borderTopLeftRadius !== P.corner || !(parseFloat(cs(card).borderTopWidth) > 0)) out.push("카드 " + ask + " " + r.width + "×" + r.height + " · 모서리 " + cs(card).borderTopLeftRadius);
       if (!ib || !near(ib.width, px(P.icon)) || !near(ib.height, px(P.icon)) || cs(icon).backgroundColor !== tint || cs(icon).color !== accent) out.push("카드 " + ask + " 아이콘 칸 " + (ib && ib.width) + " · " + (icon && cs(icon).backgroundColor) + " · " + (icon && cs(icon).color));
       if (card.scrollWidth > card.clientWidth + 1) out.push("카드 " + ask + " 글이 칸 밖으로 넘쳐요");
     }
     if (cards.length && !(box(t).bottom <= box(x).top + 1 && box(x).bottom <= box(cards[0]).top && box(cards[cards.length - 1]).bottom <= box(b).top)) out.push("제목 → 설명 → 카드 → 단추 차례가 아니에요");
     const r = box(b);
-    if (!near(r.height, px(P.button)) || !near(r.left, side) || !near(W - r.right, side) || cs(b).backgroundColor !== accent || cs(b).color !== "rgb(255, 255, 255)" || cs(b).borderTopLeftRadius !== P.buttonRadius) out.push("단추 " + r.width + "×" + r.height + " · " + cs(b).backgroundColor + " · " + cs(b).color);
+    if (!near(r.height, px(P.button)) || !near(r.left, side) || !near(W - r.right, side) || cs(b).backgroundColor !== P.fill || cs(b).color !== "rgb(255, 255, 255)" || cs(b).borderTopLeftRadius !== P.corner) out.push("단추 " + r.width + "×" + r.height + " · " + cs(b).backgroundColor + " · " + cs(b).color);
     if (b.getAttribute("href") !== "/plan/talk") out.push("단추가 대화로 가지 않아요(" + b.getAttribute("href") + ")");
     return out;
   }
@@ -89,7 +93,7 @@ function measure(M, kind) {
     if (!sw) { out.push("스위치가 없어요"); return out; }
     const s = box(sw);
     if (!near(s.width, S.switchWidth) || !near(s.height, S.switchHeight) || !near(s.top - r.top, S.switchTop) || !near(r.right - s.right, S.switchRight)) out.push("스위치 " + s.width + "×" + s.height + " · 위 " + Math.round(s.top - r.top) + " · 오른 " + Math.round(r.right - s.right));
-    if (cs(sw).backgroundColor !== rgb(sw.getAttribute("aria-checked") === "true" ? S.switchOn : S.switchOff)) out.push("스위치 색 " + cs(sw).backgroundColor);
+    if (cs(sw).backgroundColor !== rgb(sw.getAttribute("aria-checked") === "true" ? S.switchLook : S.switchOff)) out.push("스위치 색 " + cs(sw).backgroundColor);
     if (name && line && (box(name).right > s.left || box(line).right > s.left)) out.push("카드 글이 스위치 밑으로 들어가요");
     // 묶음마다: 줄 꼴(켜짐 = '하는 때 · 남은 때' 또는 하는 때만 · 멈춤 = 하는 때만) · 카드 사이
     for (const group of all("[data-profile-schedule-group]")) {
@@ -198,7 +202,7 @@ function measure(M, kind) {
       if (day.tagName !== "BUTTON" || !small || !(Number(small.innerText) >= 1) || !near(box(day).width, K.cell, 0.6)) { out.push("개수 있는 날 칸이 단추 · 개수 · 폭 " + K.cell + " 이 아니에요"); break; }
     }
     const today = q("[data-talk-profile-calendar] [data-today] > span");
-    if (!today || !near(box(today).width, K.today, 0.6) || cs(today).backgroundColor !== rgb(K.todayBackground) || cs(today).color !== rgb(K.todayColor)) out.push("오늘 표시(파란 원) 크기 · 색이 실측과 달라요");
+    if (!today || !near(box(today).width, K.today, 0.6) || cs(today).backgroundColor !== "rgb(0, 0, 0)" || cs(today).color !== "rgb(255, 255, 255)") out.push("오늘 표시(검정 원 · 흰 글) 크기 · 색 " + (today ? cs(today).backgroundColor + " · " + cs(today).color : "없음"));
     const week = q("[data-talk-profile-calendar] p[aria-hidden]");
     if (!week || cs(week).color !== rgb(K.weekColor) || cs(week).borderBottomColor !== rgb(K.weekLine)) out.push("요일 줄 색 · 밑줄이 실측과 달라요");
     const grid = counted[0]?.parentElement;

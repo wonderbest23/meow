@@ -13,8 +13,8 @@
 .primary small::after { content:"·"; margin-left:6px; }
 
 /* 휴대폰 / 컴퓨터 같은 보기 바꾸기 */
-.segment { display:inline-flex; flex-shrink:0; gap:2px; padding:3px; border-radius:10px; background:var(--app-raised); }
-.segment button { min-height:34px; padding:0 12px; border:0; border-radius:8px; background:transparent; color:var(--app-muted); font:inherit; font-size:.8125rem; font-weight:600; white-space:nowrap; cursor:pointer; }
+.segment { display:inline-flex; flex-shrink:0; gap:2px; padding:3px; border-radius:var(--ui-r); background:var(--app-raised); }
+.segment button { min-height:34px; padding:0 12px; border:0; border-radius:var(--ui-r); background:transparent; color:var(--app-muted); font:inherit; font-size:.8125rem; font-weight:600; white-space:nowrap; cursor:pointer; }
 .segment button[aria-checked=true] { background:var(--app-surface); color:var(--app-text); font-weight:700; box-shadow:0 1px 3px color-mix(in srgb, var(--app-text) 8%, transparent); }
 
 .segment button:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }

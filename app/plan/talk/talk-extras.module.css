@@ -10,25 +10,25 @@
 .tray { grid-area: tray; box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; height: 63px; padding: 11px 11px 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; animation: extras-in .18s cubic-bezier(.42, 0, .58, 1); }
 .tray::-webkit-scrollbar { display: none; }
 @keyframes extras-in { from { opacity: 0; } }
-.tile { position: relative; flex: none; width: 48px; height: 48px; border-radius: 10px; background: rgb(0 0 0 / .05); }
-.tile img { display: block; width: 100%; height: 100%; border-radius: 10px; object-fit: cover; }
+.tile { position: relative; flex: none; width: 48px; height: 48px; border-radius: var(--ui-r); background: rgb(0 0 0 / .05); }
+.tile img { display: block; width: 100%; height: 100%; border-radius: var(--ui-r); object-fit: cover; }
 .tileFile { display: grid; place-content: center; justify-items: center; gap: 1px; width: 100%; height: 100%; color: rgb(0 0 0 / .5); font-size: 9px; font-weight: 500; }
 .tileFile svg { width: 18px; height: 18px; color: #000000; }
 .tileRemove { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 13px; height: 13px; padding: 0; border: 0; border-radius: 50%; background: #6a6a6a; color: #ffffff; cursor: pointer; }
 .tileRemove::after { content: ""; position: absolute; inset: -17px; }
 .tileRemove svg { width: 8px; height: 8px; stroke-width: 3; }
-.tileTime { position: absolute; right: 3px; bottom: 3px; padding: 1px 4px; border-radius: 99px; background: rgb(0 0 0 / .55); color: #ffffff; font-size: 9px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 11px; }
-.tileBusy { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #000000; font-size: 20px; cursor: pointer; }
+.tileTime { position: absolute; right: 3px; bottom: 3px; padding: 1px 4px; border-radius: var(--ui-r-tag); background: rgb(0 0 0 / .55); color: #ffffff; font-size: 9px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 11px; }
+.tileBusy { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; padding: 0; border: 0; border-radius: var(--ui-r); background: transparent; color: #000000; font-size: 20px; cursor: pointer; }
 
 /* 말풍선 안 사진 · 동영상 — 한 장: 구현(실측 12-22) 글 말풍선과 따로 떨어진 덩어리 · 185 × 150 고정 틀(꽉 채워 자름) · 반지름 20 · 가장자리 1 반투명 검정 선 · 아래 2 띄워 글 말풍선.
    여러 장: 구현(앱 코드, 23 문서 C-3 · sv1.java g) 겹친 카드 더미 203 × 220 — 옆으로 밀어 넘김(폭 50% 넘게 밀면 다음 장) · 테두리 0.5 #000 10% · 그림자 #000 12% 반경 12 */
 .media { display: grid; justify-content: end; }
-.shot { position: relative; display: block; width: 185px; height: 150px; padding: 0; border: 1px solid rgb(0 0 0 / .1); border-radius: 20px; background: #f4f4f4; overflow: hidden; cursor: zoom-in; box-sizing: border-box; }
+.shot { position: relative; display: block; width: 185px; height: 150px; padding: 0; border: 1px solid rgb(0 0 0 / .1); border-radius: var(--ui-r); background: #f4f4f4; overflow: hidden; cursor: zoom-in; box-sizing: border-box; }
 .shot img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
 .stack { position: relative; width: 203px; height: 220px; touch-action: pan-y; }
 .stack .shot { position: absolute; inset: 0; width: 203px; height: 220px; border: .5px solid rgb(0 0 0 / .1); box-shadow: 0 1px 12px rgb(0 0 0 / .12); transition: transform .25s ease, scale var(--press-out) var(--press-ease); }
-.stackCount { position: absolute; left: 8px; top: 8px; z-index: 5; padding: 1px 6px; border-radius: 99px; background: rgb(0 0 0 / .55); color: #ffffff; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
-.shotMissing { display: grid; place-items: center; width: 100%; height: 100%; padding: 6px; color: #7a7a7a; font-size: 12px; line-height: 15px; text-align: center; word-break: keep-all; }
+.stackCount { position: absolute; left: 8px; top: 8px; z-index: 5; padding: 1px 6px; border-radius: var(--ui-r); background: rgb(0 0 0 / .55); color: #ffffff; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.shotMissing { display: grid; place-items: center; width: 100%; height: 100%; padding: 6px; color: var(--tl-meta, #7a7a7a); font-size: 12px; line-height: 15px; text-align: center; word-break: keep-all; }
 /* 동영상 표시 — 대입: 가운데 재생 원 40(첨부 타일 40 · 실측 3-11) 검정 55% + 오른쪽 아래 길이 */
 .play { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: rgb(0 0 0 / .55); color: #ffffff; }
 .play svg { width: 18px; height: 18px; margin-left: 2px; }
@@ -36,7 +36,7 @@
 
 /* 말풍선 안 파일 — 구현(앱 코드, 23 문서 C-3 · sv1.java m): 모서리 20 · 바탕 chatBubbleIncoming #F4F4F4 · 안쪽 왼 12 · 위 9 · 오른 12 · 아래 11 · 가로 간격 10
    아이콘 36 · 글 칸 폭 164 · 세로 간격 4 · 이름 16 #000 / 설명(종류 · 크기) 12 #000 50%. 아이콘 그림은 우리 것(lucide) */
-.file { box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 9px 12px 11px; border-radius: 20px; background: #f4f4f4; color: #000000; }
+.file { box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 9px 12px 11px; border-radius: var(--ui-r); background: #f4f4f4; color: #000000; }
 .file svg { flex: none; width: 36px; height: 36px; padding: 6px; box-sizing: border-box; color: #000000; }
 .file span { display: grid; gap: 4px; width: 164px; min-width: 0; }
 .file strong { overflow: hidden; font-size: 16px; font-weight: 400; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
@@ -61,7 +61,7 @@
 
 /* 반응을 단 뒤 — 구현(실측 12-23): 말풍선 아래 모서리에 걸친 작은 회색 알약 #F4F4F4 ≈ 26 × 22 · 바깥 흰 1.5 고리 · 이모지 ≈ 18 · 숫자 없음.
    구현(앱 코드, 23 문서 C-3): 자리 = AI 말 왼쪽 아래 x +14 · y +14 / 내 말 오른쪽 아래 x −8 · y +14 · 나타남 0.5배 → 1(스프링 .32/.62 — CSS 는 같은 곡선 근사) */
-.badge { position: absolute; bottom: -14px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 26px; height: 22px; padding: 0 3px; border: 1.5px solid #ffffff; border-radius: 99px; background: #f4f4f4; font-size: 15px; line-height: 1; cursor: pointer; animation: extras-pop .5s cubic-bezier(.34, 1.56, .64, 1); }
+.badge { position: absolute; bottom: -14px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 26px; height: 22px; padding: 0 3px; border: 1.5px solid #ffffff; border-radius: var(--ui-r-tag); background: #f4f4f4; font-size: 15px; line-height: 1; cursor: pointer; animation: extras-pop .5s cubic-bezier(.34, 1.56, .64, 1); }
 @keyframes extras-pop { from { transform: scale(.5); } }
 .badge[data-side="ai"] { left: 14px; }
 .badge[data-side="me"] { right: 8px; color: #000000; }
@@ -71,17 +71,17 @@
    맨 위 분류 아이콘 10개(칸 40, 지금 분류 아래 파란 밑줄) → 소제목 ≈ 14 회색 + 큰 이모지 7칸 격자(칸 ≈ 58) · 끝없이 스크롤 · 검색 없음.
    구현(앱 코드 토큰, 23 문서 A): 올라옴 sheet-present 0.48초(.22,1,.36,1) · 좌우 16 · 손잡이 28 × 4(실측 2-6) · 파란 밑줄 accentBlue #4797EF */
 .sheetScrim { position: fixed; inset: 0; z-index: 30; width: 100%; padding: 0; border: 0; background: rgb(0 0 0 / .3); cursor: default; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; box-sizing: border-box; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; height: 50dvh; padding: 8px 16px 0; border-radius: 28px 28px 0 0; background: #f6f6f6; animation: extras-sheet .48s cubic-bezier(.22, 1, .36, 1); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; box-sizing: border-box; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; height: 50dvh; padding: 8px 16px 0; border-radius: 14px 14px 0 0; background: #f6f6f6; animation: extras-sheet .48s cubic-bezier(.22, 1, .36, 1); }
 @keyframes extras-sheet { from { transform: translateY(360px); } }
 .sheetHandle { justify-self: center; width: 28px; height: 4px; border-radius: 2px; background: #dddddd; }
 .emojiTabs { display: flex; justify-content: space-between; overflow-x: auto; scrollbar-width: none; }
-.emojiTabs button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #7a7a7a; font-size: 20px; line-height: 1; cursor: pointer; }
+.emojiTabs button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--tl-meta, #7a7a7a); font-size: 20px; line-height: 1; cursor: pointer; }
 .emojiTabs button svg { width: 20px; height: 20px; }
-.emojiTabs button[aria-selected="true"] { border-bottom-color: #4797ef; }
+.emojiTabs button[aria-selected="true"] { border-bottom-color: var(--ui-accent); }
 .emojiScroll { min-height: 0; overflow-y: auto; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
-.emojiHead { margin: 8px 0 4px; color: #7a7a7a; font-size: 14px; font-weight: 400; line-height: 18px; }
+.emojiHead { margin: 8px 0 4px; color: var(--tl-meta, #7a7a7a); font-size: 14px; font-weight: 400; line-height: 18px; }
 .emojiGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.emojiGrid button { display: grid; place-items: center; height: 58px; padding: 0; border: 0; border-radius: 14px; background: transparent; font-size: 32px; line-height: 1; cursor: pointer; }
+.emojiGrid button { display: grid; place-items: center; height: 58px; padding: 0; border: 0; border-radius: var(--ui-r); background: transparent; font-size: 32px; line-height: 1; cursor: pointer; }
 .emojiGrid button:active, .emojiGrid button[aria-pressed="true"] { background: #e5e5e5; }
 /* 글 선택 — 구현(대입, 23 문서 C-4 지목): 길게 누른 상태의 들린 말풍선(talk.module.css .lifted) 그대로, 글만 고를 수 있게 */
 .selectable { pointer-events: auto !important; -webkit-user-select: text; user-select: text; cursor: text; }

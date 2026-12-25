@@ -12,7 +12,7 @@ import styles from "../../showcase.module.css";
  */
 const BACK = { href: `/plan/explore${EXPLORE_VIEW_HASH}`, label: "찾아보기로 돌아가기" };
 export default function ShowcaseNotFound() {
-  return <SubScreen id="showcase" title="사업 구경" tone="gray" back={BACK}><div className={styles.detail} data-showcase-missing="">
+  return <SubScreen id="showcase" title="사업 구경" tone="white" back={BACK}><div className={styles.detail} data-showcase-missing="">
     <section className={styles.layer}>
       <h2>{SHOWCASE_MISSING_TEXT.title}</h2>
       <p className={styles.text}>{SHOWCASE_MISSING_TEXT.body}</p>

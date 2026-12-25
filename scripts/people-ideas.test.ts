@@ -42,6 +42,8 @@ const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const M = JSON.parse(read("lib/talk/measured.json"));
 /** 색 · 단추 모양의 우리 값(사장님 2026-12-17 남은 화면 맞추기) — 잰 값이 아니다 */
 const LOOK = JSON.parse(read("lib/look/rest-v2.json"));
+/** 새 모양의 뜻(2026-12-25 — 글자 탭 · 가는 줄 · 네모 단추) */
+const ED = JSON.parse(read("lib/look/editorial.json"));
 function decl(css: string, selector: string): Record<string, string> {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
   for (const [, sel, inner] of bare.matchAll(/([^{}]+?)\s*\{([^}]*)\}/g)) {
@@ -228,26 +230,29 @@ function browser(start: string) {
   await rule("바) 생김새 = 잰 값 대입 — 사람 탭(2-5) · 만들기 시트(2-6) 값 그대로", () => {
     const css = read(STYLE), P = M.people, S = M.createSheet;
     assert.equal(decl(css, ".wrap").gap, px(P.cardGap));
-    const head = decl(css, ".head"); assert.equal(head["min-height"], px(P.groupRow)); assert.equal(head["font-size"], px(P.groupText)); assert.equal(head.padding, `0 0 0 ${px(P.groupTextLeft)}`);
+    const head = decl(css, ".head"); assert.equal(head["min-height"], px(P.groupRow)); assert.equal(head["font-size"], ED.head.section); assert.equal(head.padding, "0", "묶음 제목은 화면 왼끝에서 — 상자가 없으니 들여 쓰지 않는다");
     assert.equal(decl(css, ".chips").gap, px(P.chipGap));
-    // 색 · 단추 · 카드 테두리는 우리 값(lib/look/rest-v2.json — 사장님 2026-12-17 남은 화면 맞추기: 검정 대신 파랑 · 흰 바탕 위 선 카드). 크기 · 간격은 잰 값 그대로
+    // 색 · 단추 · 줄은 우리 값(lib/look/editorial.json — 2026-12-25 나노바나나 3 시안: 글자 탭 · 가는 줄 · 네모 단추). 글 크기 · 높이는 잰 값 그대로
     const chip = decl(css, ".chip"); assert.equal(chip.height, px(P.chip)); assert.equal(chip.background, LOOK.people.chip);
-    const chipOn = decl(css, `.chip[aria-pressed="true"]`); assert.equal(chipOn.background, LOOK.tint); assert.equal(chipOn.color, LOOK.accent); assert.equal(chipOn["box-shadow"], LOOK.ring);
-    const idea = decl(css, ".idea"); assert.equal(idea.background, LOOK.white); assert.equal(idea.border, LOOK.hair); assert.equal(idea["border-radius"], LOOK.people.card.radius); assert.equal(idea.padding, px(P.groupTextLeft));
+    const chipOn = decl(css, `.chip[aria-pressed="true"]`); assert.equal(chipOn.background, "var(--ui-ink)"); assert.equal(chipOn.color, "var(--ui-on-ink)"); assert.equal(chip["border-radius"], ED.chip.radius);
+    // 목록 위 갈래 · 꼬리표 줄 = 글자 탭(고른 것은 굵게 + 초록 밑줄 · 누르는 자리 44)
+    const tab = decl(css, ".wrap > .chips > .chip"); assert.equal(tab.height, ED.tab.tap); assert.equal(tab.background, "transparent"); assert.equal(tab.color, "var(--ui-sub)");
+    const tabOn = decl(css, `.wrap > .chips > .chip[aria-pressed="true"]`); assert.equal(tabOn.background, "transparent"); assert.equal(tabOn["font-weight"], "700"); assert.equal(tabOn["text-decoration-color"], ED.tab.decoration); assert.equal(tabOn["text-decoration-thickness"], ED.tab.decorationSize);
+    const idea = decl(css, ".idea"); assert.equal(idea.background, "transparent"); assert.equal(idea["border-bottom"], ED.row.line); assert.ok(!idea.border && !idea["border-radius"], "아이디어는 상자가 아니라 줄"); assert.equal(idea.padding, `${px(P.groupTextLeft)} 0`);
     assert.equal(decl(css, ".name")["font-size"], px(P.groupText));
     for (const selector of [".line", ".when", ".tag", ".note", ".blockTitle", ".hint"]) assert.equal(decl(css, selector)["font-size"], px(P.emptyText), selector);
-    // 2026-12-20 마지막 다듬기: [해 보기]는 조용한 단추(고른 칩과 같은 파란 기운 + 파란 글) · 높이 44(누르는 자리 — 잰 빈 화면 단추 43보다 1 크다). 값은 우리 표(lib/look/rest-v2.json people.open)
-    const open = decl(css, ".open"); assert.equal(open["min-height"], LOOK.people.open.minHeight); assert.equal(parseFloat(LOOK.people.open.minHeight), LOOK.tap); assert.equal(open.background, LOOK.tint); assert.equal(open.color, LOOK.accent); assert.equal(open["border-radius"], LOOK.button.radius);
-    const row = decl(css, ".row"); assert.equal(row["min-height"], px(P.row)); assert.equal(row.background, LOOK.people.row); assert.equal(row["font-size"], px(S.title));
-    assert.equal(decl(css, ".rows").gap, px(S.rowGap)); assert.equal(decl(css, ".split").gap, px(S.rowGap));
+    // [해 보기]는 가는 테 네모(줄마다 채운 단추를 두지 않는다) · 높이 44
+    const open = decl(css, ".open"); assert.equal(open["min-height"], ED.tab.tap); assert.equal(open.background, "transparent"); assert.equal(open.border, ED.button.outline); assert.equal(open.color, "var(--ui-ink)"); assert.equal(open["border-radius"], ED.button.radius);
+    const row = decl(css, ".row"); assert.equal(row["min-height"], px(P.row)); assert.equal(row.background, "transparent"); assert.equal(row["border-bottom"], ED.row.line); assert.equal(row["font-size"], px(S.title));
+    assert.equal(decl(css, ".rows").gap, "0", "줄은 가는 줄로 나눈다"); assert.equal(decl(css, ".split").gap, px(S.rowGap));
     assert.equal(decl(css, ".rowValue")["font-size"], px(S.text));
-    assert.equal(decl(css, ".message").background, LOOK.people.row);
+    const message = decl(css, ".message"); assert.ok(!message.background && !message["border-radius"], "보낼 글 보기도 판이 아니라 위아래 가는 줄"); assert.equal(message["border-block"], ED.row.line);
     const people = read("app/plan/people/people.module.css"), action = decl(css, ".action"), submit = decl(people, ".submit");
     for (const key of ["min-height", "border-radius", "background", "color", "font-size", "font-weight"]) assert.equal(action[key], submit[key], `큰 단추 ${key} = 사람 추가 시트 단추`);
     const second = decl(css, ".second");
     for (const key of ["min-height", "border-radius", "font-size", "font-weight"]) assert.equal(second[key], action[key], `둘째 단추 ${key} = 큰 단추`);
-    assert.equal(second.background, LOOK.people.second, "둘째 단추 바탕 = 칩 바탕");
-    assert.equal(action.background, LOOK.fill, "큰 단추 = 납작한 파란 단추"); assert.equal(action["border-radius"], LOOK.button.radius);
+    assert.equal(second.background, "transparent"); assert.equal(second.border, ED.button.outline, "둘째 단추 = 가는 테 네모");
+    assert.equal(action.background, LOOK.fill); assert.equal(LOOK.fillValue, ED.button.fill, "큰 단추 = 채운 검정 네모"); assert.equal(action["border-radius"], ED.button.radius);
     const sheetTitle = decl(read("components/talk-sheet.module.css"), ".title"), mine = decl(css, ".sheetTitle"), sheetHead = decl(css, ".sheetHead");
     for (const key of ["font-size", "font-weight", "line-height"]) assert.equal(mine[key], sheetTitle[key], `시트 제목 ${key} = 시트 부품 제목`);
     assert.equal(sheetHead.margin, sheetTitle.margin, "시트 머리 위아래 = 시트 부품 제목 위아래");
@@ -312,9 +317,8 @@ function browser(start: string) {
     assert.match(scroll["overflow-x"] ?? "", /^(auto|scroll)$/, "갈래 줄은 가로로 밀어 본다");
     const soft = decl(css, ".soft");
     assert.equal(soft.background, "transparent", "꼬리표 줄은 옅게(바탕 없음)");
-    assert.ok(!/\.soft\[aria-pressed/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "옅은 칩을 고르면 다른 칩과 같은 파란 기운(같은 칩 부품의 고른 모양 — 따로 덮지 않는다)");
-    assert.equal(decl(css, `.chip[aria-pressed="true"]`).background, LOOK.tint);
-    const group = decl(css, ".group"); assert.equal(group["font-size"], px(M.people.emptyText)); assert.equal(group.padding, `0 0 0 ${px(M.people.groupTextLeft)}`);
+    assert.ok(!/\.soft\[aria-pressed/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "옅은 칩을 고르면 다른 칩과 같은 모양(따로 덮지 않는다)");
+    const group = decl(css, ".group"); assert.equal(group["font-size"], px(M.people.groupText), "묶음 이름은 읽히는 제목(작은 회색 글이 아니다)"); assert.equal(group.color, "var(--ui-ink)"); assert.equal(group["font-weight"], "700");
   });
 
   await rule("자) 모든 아이디어에 대화 문장 틀 — 첫 말 + 고른 값 줄 · 아이디어마다 다른 첫 말 · 어떤 값을 골라도 길이 상한 안 · 고르는 조각마다 이름", () => {

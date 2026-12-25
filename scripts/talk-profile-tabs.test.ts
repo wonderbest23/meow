@@ -304,26 +304,28 @@ async function main() {
     has(".label", `font-size: ${px("profile/scheduled.labelSize")}`, `color: ${hex("profile/scheduled.labelColor")}`);
     has(".cards", `gap: ${px("profile/scheduled.cardGap")}`);
     has(".group + .group > .label", `margin-top: ${px("profile/scheduled.groupGap")}`);
-    has(".card", `min-height: ${px("profile/scheduled.cardHeight")}`, `border-radius: ${px("profile/scheduled.cardRadius")}`, `background: ${hex("profile/scheduled.card")}`);
+    has(".card", `min-height: ${px("profile/scheduled.cardHeight")}`, "border-radius: var(--ui-r)", `background: ${hex("profile/scheduled.card")}`);
     has(".switch", `width: ${px("profile/scheduled.switchWidth")}`, `height: ${px("profile/scheduled.switchHeight")}`, `background: ${hex("profile/scheduled.switchOff")}`);
-    has('.switch[aria-checked="true"]', `background: ${hex("profile/scheduled.switchOn")}`);
+    // 켜진 색은 2026-12-25 새 모양 강조색(lib/look/editorial.json) — 어두운 화면도 같은 토큰
+    has('.switch[aria-checked="true"]', "background: var(--ui-switch-on);"); has(':global(html[data-app-theme="dark"]) .switch[aria-checked="true"]', "background: var(--ui-switch-on);");
+    assert.ok(read("components/workspace-theme.module.css").includes(`--ui-switch-on: ${JSON.parse(read("lib/look/editorial.json")).tokens["--ui-switch-on"]};`), "토큰 --ui-switch-on");
     has(".title", `font-size: ${px("profile/detail.titleSize")}`);
     has(".more", `width: ${px("profile/detail.more")}`);
-    has(".box", `border: 1px solid ${hex("profile/detail.cardBorder")}`, `border-radius: ${px("profile/detail.cardRadius")}`);
-    has(".menu", `top: ${px("profile/menu.topFromTop")}`, `width: ${px("profile/menu.width")}`, `border-radius: ${px("profile/menu.radius")}`);
+    has(".box", `border: 1px solid ${hex("profile/detail.cardBorder")}`, "border-radius: var(--ui-r)");
+    has(".menu", `top: ${px("profile/menu.topFromTop")}`, `width: ${px("profile/menu.width")}`, "border-radius: var(--ui-r)");
     has(".menu button", `height: ${px("profile/menu.row")}`, `color: ${hex("profile/menu.textColor")}`, `font-size: ${px("profile/menu.textSize")}`);
     has(".menu .danger", `color: ${hex("profile/menu.deleteColor")}`);
     // 확인 창(실측 073)
-    has(".confirm", `width: min(${px("profile/confirm.width")}, calc(100% - ${2 * num("profile/scheduled.cardSide")}px))`, `border-radius: ${px("profile/confirm.radius")}`, `border: 1px solid ${hex("profile/confirm.border")}`, `background: ${hex("profile/confirm.background")}`, `padding: ${px("profile/confirm.padTop")} ${px("profile/confirm.padSide")} ${px("profile/confirm.padBottom")}`);
+    has(".confirm", `width: min(${px("profile/confirm.width")}, calc(100% - ${2 * num("profile/scheduled.cardSide")}px))`, "border-radius: var(--ui-r)", `border: 1px solid ${hex("profile/confirm.border")}`, `background: ${hex("profile/confirm.background")}`, `padding: ${px("profile/confirm.padTop")} ${px("profile/confirm.padSide")} ${px("profile/confirm.padBottom")}`);
     has(".confirm::backdrop", `rgb(0 0 0 / ${mv("profile/confirm.scrim")})`);
     has(".confirmtext", `color: ${hex("profile/confirm.textColor")}`, `line-height: ${px("profile/confirm.textLine")}`);
     has(".confirmbuttons", `gap: ${px("profile/confirm.buttonGap")}`, `margin-top: ${px("profile/confirm.textToButtons")}`);
-    has(".confirmbuttons button", `height: ${px("profile/confirm.buttonHeight")}`, `border-radius: ${num("profile/confirm.buttonHeight") / 2}px`);
+    has(".confirmbuttons button", `height: ${px("profile/confirm.buttonHeight")}`, "border-radius: var(--ui-r)");
     has('.confirmbuttons [data-profile-confirm-button="cancel"]', `border: 1px solid ${hex("profile/confirm.cancelBorder")}`, `background: ${hex("profile/confirm.cancelBackground")}`, `color: ${hex("profile/confirm.cancelText")}`);
     has('.confirmbuttons [data-profile-confirm-button="delete"]', `background: ${hex("profile/confirm.deleteBackground")}`);
     // 실행 기록(실측 069 · 070)
     has(".record", `margin: 0 ${num("profile/record.side") - 16}px`);
-    has(".recordrow", `min-height: ${px("profile/record.rowHeight")}`, `border-radius: ${px("profile/record.rowRadius")}`, `background: ${hex("profile/record.rowBackground")}`, `border: 1px solid ${hex("profile/record.rowBorder")}`, `padding: 0 ${px("profile/record.rowPadSide")}`);
+    has(".recordrow", `min-height: ${px("profile/record.rowHeight")}`, "border-radius: var(--ui-r)", `background: ${hex("profile/record.rowBackground")}`, `border: 1px solid ${hex("profile/record.rowBorder")}`, `padding: 0 ${px("profile/record.rowPadSide")}`);
     has(".recordago", `color: ${hex("profile/record.agoColor")}`);
     has(".runline", `color: ${hex("profile/run.systemColor")}`);
     has('.runline[data-kind="step"]', `color: ${hex("profile/run.messageColor")}`);
@@ -333,7 +335,7 @@ async function main() {
     has(".calendargrid", `grid-template-columns: repeat(7, minmax(0, ${px("profile/calendar.column")}))`, `grid-auto-rows: ${px("profile/calendar.row")}`);
     has(".calendarday", `width: ${px("profile/calendar.cell")}`, `color: ${hex("profile/calendar.dayColor")}`);
     has(".calendarday small", `color: ${hex("profile/calendar.countColor")}`);
-    has('.calendarday[data-today] > span', `width: ${px("profile/calendar.today")}`, `background: ${hex("profile/calendar.todayBackground")}`, `color: ${hex("profile/calendar.todayColor")}`);
+    has('.calendarday[data-today] > span', `width: ${px("profile/calendar.today")}`, "background: var(--ui-ink)", "color: var(--ui-on-ink)"); // 크기는 실측, 색은 새 모양(lib/look/editorial.json) — 파란 원 대신 검정 원
     has('.calendarday[data-today] small', `color: ${hex("profile/calendar.todayCountColor")}`);
     has(".toolclose", `width: ${px("profile/calendar.closeCircle")}`, `background: ${hex("profile/calendar.closeBackground")}`);
     // 기억 고치기 머리(실측 085)

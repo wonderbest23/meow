@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   SHOWCASE_BUSINESSES, SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_EXAMPLE_NOTICE, SHOWCASE_FAIL_LINE, SHOWCASE_MIN_DAYS, SHOWCASE_STAGES,
   showcaseAmounts, showcaseBackerFaces, showcaseById, showcaseCampaignOpen, showcaseList, showcaseSentence, showcaseStageLine, showcaseStartHref,
   SHOWCASE_COST_RANGE, SHOWCASE_PURPOSES, showcaseDaysLeft, showcaseFundList, showcaseMonthProfit, showcaseRaisedPct, showcaseStartTotal,
-  SHOWCASE_CONFIRM_TEXT, SHOWCASE_MINE_TEXT, SHOWCASE_MISSING_TEXT, SHOWCASE_RISKS, SHOWCASE_STEP_SEPARATOR, showcaseCampaignFull, showcaseCampaignState, showcaseDefaultAmount, showcaseStepHref,
+  SHOWCASE_CONFIRM_TEXT, SHOWCASE_MINE_TEXT, SHOWCASE_MISSING_TEXT, SHOWCASE_RISKS, SHOWCASE_STEP_SEPARATOR, showcaseCampaignFull, showcaseCampaignState, showcaseDefaultAmount, showcaseStepHref, showcasePhoto,
 } from "../lib/explore/showcase-data";
+import { HUB_TEXT } from "../lib/startup-hub/text";
 import { SHOWCASE_PAGE, parseShowcaseListState, showcaseDay } from "../lib/explore/showcase-view";
 import { createMockShowcaseRepository, memoryShowcaseStorage, parseShowcaseReactions } from "../lib/explore/showcase-store";
 import { EXPLORE_TASKS, exploreSentence } from "../lib/explore/tasks";
@@ -328,20 +329,24 @@ const storeChecks = (async () => {
   const detail = strip(read("app/plan/explore/showcase/[id]/ShowcaseDetail.tsx"));
   const invest = strip(read("app/plan/explore/showcase/[id]/RewardPanel.tsx"));
   const explore = read("app/plan/explore/Explore.tsx");
-  assert.match(explore, /view === "showcase" \? <ShowcaseSection \/>/, "사업 구경은 맨 위 보기 전환의 한 칸(긴 목록 아래가 아니다)");
+  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} \/>/, "사업 구경은 맨 위 보기 전환의 한 칸(긴 목록 아래가 아니다)");
   assert.match(SHOWCASE_EXAMPLE_LABEL, /예시/);
   assert.match(section, /\{SHOWCASE_EXAMPLE_LABEL\}/, "목록 머리에 '예시로 만든 사업이에요'");
   assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-example-mark="">예시<\/span>/, "카드마다 '예시'");
-  // 카드 왼쪽은 사업 대표 그림(이모지 표지 — 2026-12-08 바꿈: 하는 사람 첫 글자보다 무슨 사업인지가 먼저 보이게). 사진은 쓰지 않는다
-  assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-cover="">\{business\.emoji\}/, "카드마다 대표 그림 표지(사진이 아니다)");
+  // 카드 그림은 그 사업의 사진(2026-12-25 — 이모지 표지 대신. 무슨 사업인지가 먼저 보인다). 지어낸 사업이니 AI 로 만든 사진이라고 목록 · 상세에 적는다
+  assert.match(section, /src=\{showcasePhoto\(business\.id\)\}[^\n]*data-showcase-cover=""/, "카드마다 그 사업의 사진"); assert.match(section, /data-showcase-card=[\s\S]{0,200}?\{photo\(business, lead\)\}/);
+  assert.ok(!/business\.emoji/.test(section + detail), "이모지 표지가 남지 않았다");
+  for (const [name, src] of [["목록", section], ["상세", detail]] as const) assert.match(src, /data-showcase-example=""[^\n]*\{HUB_TEXT\.photoNote\}/, `${name}: 사진이 AI 그림이라고 적는다`);
+  assert.match(HUB_TEXT.photoNote, /사진.*AI|AI.*사진/);
+  for (const business of SHOWCASE_BUSINESSES) assert.ok(existsSync(new URL(`../public${showcasePhoto(business.id)}`, import.meta.url)), `${business.id}: 사진 파일이 있다`);
   assert.match(section, /SHOWCASE_PURPOSES\.map\(/, "맨 위에 쓰임 세 가지(아이디어 얻기 · 펀딩 · 내 참여 · 저장)");
   assert.match(section, /showcaseFundList\(/, "펀딩은 열린 모집만 · 정렬은 자료 함수로");
   assert.match(section, /showcaseCampaignFull\(campaign\) \? SHOWCASE_FULL_TEXT\.state : showcaseDaysLeftLabel\(/, "다 모은 모집 카드는 남은 날 대신 '목표를 다 모았어요'");
   assert.match(section, /data-showcase-bar=""[\s\S]*?showcaseRaisedPct\(campaign\)[\s\S]*?showcaseDaysLeftLabel\(/, "모집 카드: 막대 · % · 남은 날");
-  assert.match(section, /showcaseCostLabel\(business\.costBand\)/, "카드마다 시작 비용대");
+  assert.match(section, /showcaseManLabel\(showcaseStartTotal\(business\.note\)\)/, "카드마다 시작 비용(시작 노트의 합 — 비용대가 아니라 금액)");
   assert.match(detail, /data-showcase-layer="note"[\s\S]*?business\.note\.costs\.map\([\s\S]*?business\.note\.steps[\s\S]*?business\.note\.caution/, "상세에 시작 노트(비용 나눔 · 첫 걸음 · 조심할 점)");
   assert.match(detail, /showcaseStepHref\(business\.id, id\)/, "첫 걸음은 이 사업 맥락이 이어지는 대화 주소로(표의 함수 — 번호만 싣는다)");
-  assert.match(detail, /data-showcase-example=""[^>]*>\{SHOWCASE_EXAMPLE_LABEL\}/, "상세 맨 위에 '예시로 만든 사업이에요'");
+  assert.match(detail, /data-showcase-example="">\{SHOWCASE_EXAMPLE_LABEL\} · 이름과 숫자는 지어낸 것이에요/, "상세 맨 위에 '예시로 만든 사업이에요'");
   assert.match(detail, /대표 \{business\.owner\}\(가명\)/, "대표 이름에 '(가명)'");
   // 모집 화면 — 예시 안내 줄 · 입력칸 없음
   assert.equal(SHOWCASE_EXAMPLE_NOTICE, "예시 모집이에요 · 실제 결제는 되지 않아요");

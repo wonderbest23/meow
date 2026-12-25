@@ -9,9 +9,9 @@
 .row { display: flex; align-items: center; gap: 12px; }
 .text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
 .line { display: block; margin: 6px 0 0; color: #969696; font-size: 14px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
-.stop { flex: 0 0 auto; box-sizing: border-box; min-height: 36px; padding: 0 14px; border: 1px solid #e1e1e1; border-radius: 18px; background: #ffffff; color: #000000; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.stop { flex: 0 0 auto; box-sizing: border-box; min-height: 36px; padding: 0 14px; border: 1px solid #e1e1e1; border-radius: var(--ui-r); background: #ffffff; color: #000000; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .stop:disabled { color: #969696; cursor: default; }
-.stop:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline-offset: 2px; }
+.stop:focus-visible { outline: 2px solid var(--app-focus-ring, #111111); outline-offset: 2px; }
 
 :global(html[data-app-theme="dark"]) .title { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stop { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }

@@ -27,7 +27,7 @@
 .screen { display: grid; align-content: start; min-width: 0; padding-bottom: 8px; color: var(--ui-ink); }
 /* 좌우 16(실측)은 틀 값(side 16 — 이름Head.tsx 의 틀 값)이 정한다 — 들어가는 동안 모양과 같은 자리 */
 
-.card { position: relative; box-sizing: border-box; min-width: 0; border-radius: 20px; background: var(--ui-card); color: var(--ui-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.card { position: relative; box-sizing: border-box; min-width: 0; border-radius: var(--ui-r); background: var(--ui-card); color: var(--ui-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
 a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .chev { flex: none; width: 20px; height: 20px; color: var(--ui-faint); }
 
@@ -57,7 +57,7 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .note + .rows { margin-top: 8px; }
 
 .note { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; column-gap: 13px; align-items: start; padding: 14px 16px 14px 20px; }
-.noteIcon { width: 20px; height: 20px; margin-top: 4px; color: var(--ui-blue); }
+.noteIcon { width: 20px; height: 20px; margin-top: 4px; color: var(--ui-accent); }
 .noteText { display: grid; min-width: 0; }
 .noteText b { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 20px; }
 .noteText span { margin-top: 3px; color: var(--ui-sub); font-size: 14px; line-height: 16px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -68,7 +68,7 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .rows > * { position: relative; min-width: 0; }
 .rows > * + *::before { content: ""; position: absolute; top: 0; left: 50px; right: 20px; height: 1px; background: var(--ui-hair); pointer-events: none; }
 .row { display: flex; align-items: center; gap: 13px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 53px; margin: 0; padding: 0 16px 0 18px; border: 0; background: transparent; color: var(--ui-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 20px; }
+.row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: var(--ui-r); }
 .rowIcon { flex: none; width: 20px; height: 20px; color: var(--ui-ink); }
 .rowLabel { flex: 1; min-width: 0; color: var(--ui-ink); font-size: 17px; font-weight: 400; line-height: 22px; overflow-wrap: anywhere; }
 .row > :last-child:not(.rowLabel) { flex: none; }
@@ -105,13 +105,13 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
  */
 .screen .card { border-radius: 0; background: transparent; }
 .screen .account { grid-template-columns: 52px minmax(0, 1fr) 20px; column-gap: 14px; min-height: 72px; padding: 2px 0 18px; }
-.screen .accountIcon { box-sizing: border-box; width: 52px; height: 52px; padding: 14px; border-radius: 50%; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--tab-accent); }
+.screen .accountIcon { box-sizing: border-box; width: 52px; height: 52px; padding: 14px; border-radius: 50%; background: var(--ui-tint); color: var(--tab-accent); }
 .screen .accountText b { font-size: 18px; font-weight: 700; line-height: 24px; }
 .screen .account + .usage { margin-top: 0; }
 .screen .usage { padding: 18px 0; border-top: 1px solid var(--ui-hair); }
 .screen .usagePct { color: var(--tab-accent); font-weight: 600; }
 .screen .meter { height: 6px; }
-.screen .meter i { background: var(--ui-blue); }
+.screen .meter i { background: var(--ui-accent); }
 .screen .conn { margin-top: 0; padding: 18px 0; border-top: 1px solid var(--ui-hair); }
 .screen .group { margin: 0 -16px; padding: 20px 16px 0; border-top: 8px solid var(--ui-page); }
 .screen .conn + .group { margin-top: 0; }
@@ -120,7 +120,7 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .screen .note + .rows { margin-top: 0; border-top: 1px solid var(--ui-hair); }
 .screen .rows > * + *::before { left: 0; right: 0; }
 .screen .row { min-height: 56px; padding: 0; }
-.screen .row:focus-visible { border-radius: 8px; }
+.screen .row:focus-visible { border-radius: var(--ui-r); }
 .screen .soonNote { padding: 0 0 12px 33px; }
 
 /* ── 하위 화면(단계 · 알림 · 개인정보 안내) — 아래 탭 없음 ── */
@@ -134,10 +134,10 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 
 /* 단계 — 3칸 슬라이더 카드. 칸 위치: 칸 끝에서 27.5 안쪽부터 같은 간격(손잡이 가운데 = 칸) */
 .level { position: relative; display: grid; min-width: 0; }
-.levelCard { box-sizing: border-box; min-width: 0; padding: 24px 16px 12px; border-radius: 33px; background: var(--ui-card); }
+.levelCard { box-sizing: border-box; min-width: 0; padding: 24px 16px 12px; border-radius: var(--ui-r); background: var(--ui-card); }
 .slider { position: relative; height: 40px; margin-inline: 8px; }
 .track { position: absolute; inset: 0; border-radius: 999px; background: var(--ui-slider-track); overflow: hidden; }
-.fill { position: absolute; top: 0; bottom: 0; left: 0; width: calc(27.5px + var(--at) * (100% - 55px)); border-radius: 999px 0 0 999px; background: var(--ui-blue); transition: width .32s cubic-bezier(.3,1.2,.4,1); }
+.fill { position: absolute; top: 0; bottom: 0; left: 0; width: calc(27.5px + var(--at) * (100% - 55px)); border-radius: 999px 0 0 999px; background: var(--ui-accent); transition: width .32s cubic-bezier(.3,1.2,.4,1); }
 .dot { position: absolute; top: 17.5px; left: calc(27.5px + var(--i) * (100% - 55px) - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--ui-slider-dot); transition: background-color .2s ease; }
 .dot[data-on] { background: var(--ui-slider-dot-on); }
 .thumb { position: absolute; top: 4.5px; left: calc(27.5px + var(--at) * (100% - 55px) - 15.5px); width: 31px; height: 31px; border-radius: 50%; background: var(--ui-card); box-shadow: var(--ui-lift); pointer-events: none; transition: left .32s cubic-bezier(.3,1.2,.4,1), transform .15s ease; }
@@ -157,7 +157,7 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .stops span:first-child { text-align: start; }
 .stops span:last-child { text-align: end; }
 .stops span[data-on] { color: var(--ui-ink); font-weight: 700; }
-.summary { margin-top: 20px; padding: 17px 16px 18px; border-radius: 19px; background: var(--ui-soft); }
+.summary { margin-top: 20px; padding: 17px 16px 18px; border-radius: var(--ui-r); background: var(--ui-soft); }
 .summary b { display: block; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; }
 .summary p { margin: 10px 0 0; color: var(--ui-level-line); font-size: 16px; line-height: 19px; word-break: keep-all; overflow-wrap: anywhere; }
 .levelNote { margin: 16px 12px 0; color: var(--ui-level-note); font-size: 14px; line-height: 1.26; word-break: keep-all; overflow-wrap: anywhere; }
@@ -167,16 +167,16 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .saveNote:empty { display: none; }
 .saveNote:not([data-failed]) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .levelConn { margin-top: 24px; }
-.levelConn .row { border-radius: 20px; }
+.levelConn .row { border-radius: var(--ui-r); }
 
 /* 알림 — 흰 바탕, 줄마다 따로 떨어진 알약. 설명이 붙은 알약은 그 아래 설명 + 다음 묶음(32) */
 .pills { display: grid; gap: 32px; min-width: 0; }
 .pillItem { display: grid; min-width: 0; }
-.pill { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 68px; padding: 0 20px 0 22px; border-radius: 34px; background: var(--ui-soft); color: var(--ui-ink); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pill { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 68px; padding: 0 20px 0 22px; border-radius: var(--ui-r); background: var(--ui-soft); color: var(--ui-ink); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pill:has(input:disabled) { cursor: default; }
 a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .pillLabel { min-width: 0; color: var(--ui-ink); font-size: 17px; line-height: 22px; overflow-wrap: anywhere; }
-.pillNote { margin: 4px 16px 0; color: var(--ui-faint); font-size: 13px; line-height: 17px; text-align: center; word-break: keep-all; }
+.pillNote { margin: 4px 16px 0; color: var(--ui-sub); font-size: 13px; line-height: 17px; text-align: center; word-break: keep-all; }
 /* 알림 꺼짐 안내 줄(AlertsOffNotice) — 같은 알약을 단추로. 오른쪽 값 = 23 문서 C-11 줄 값(16 · textSecondary) 대입. 다음 묶음과 32 */
 .pillButton { width: 100%; border: 0; font: inherit; text-align: left; }
 .pillButton:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
@@ -196,31 +196,31 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .alertNote[data-failed] { color: var(--app-danger); }
 
 /* 개인정보 · 보안 안내 — 참고 앱 화면을 못 봤다: 내 설정의 카드 · 줄 값(r20 · 안쪽 16 · 구분선 #E5E5E5)을 그대로 쓴다 */
-.facts { display: grid; min-width: 0; margin: 0; padding: 0 16px; border-radius: 20px; background: var(--ui-card); }
+.facts { display: grid; min-width: 0; margin: 0; padding: 0 16px; border-radius: var(--ui-r); background: var(--ui-card); }
 .facts > div { display: grid; gap: 3px; min-width: 0; padding: 14px 0; }
 .facts > div + div { border-top: 1px solid var(--ui-hair); }
 .facts dt { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 20px; }
 .facts dd { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
 
 /* 앱 잠금(실측 12-3-b) — 흰 카드 하나 · 스위치 줄 둘 · 줄 사이 구분선. 제목 17 검정 · 설명 14 회색(--ui-sub) · 스위치는 알림 화면과 같은 .switch */
-.lockCard { display: grid; min-width: 0; padding: 0 16px; border-radius: 20px; background: var(--ui-card); }
+.lockCard { display: grid; min-width: 0; padding: 0 16px; border-radius: var(--ui-r); background: var(--ui-card); }
 .lockRow { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 14px 0; cursor: pointer; }
 .lockRow + .lockRow { border-top: 1px solid var(--ui-hair); }
 .lockText { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .lockTitle { color: var(--ui-ink); font-size: 17px; line-height: 1.35; }
 .lockLine { color: var(--ui-sub); font-size: 14px; line-height: 1.4; }
 /* 기기 잠금이 없을 때 — 화면 아래 검정 토스트 한 줄(실측 12-3-c) */
-.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 50; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 14px; line-height: 1.4; text-align: center; transform: translateX(-50%); }
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 50; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: var(--ui-r); background: var(--ui-ink); color: var(--ui-on-ink); font-size: 14px; line-height: 1.4; text-align: center; transform: translateX(-50%); }
 .toast:empty { display: none; }
 
 /* 내 설정 › 위젯 — 미리 보기는 위젯 실제 값(23 문서 C-2: 모서리 28 · 원 67(위 26) · 이름 12 medium(위 103) · 아래 양쪽 원 단추 40(가장자리 10)) */
-.widgetPreview { position: relative; display: block; width: 158px; height: 158px; margin: 20px auto 16px; border-radius: 28px; background: var(--ui-card); border: 1px solid var(--ui-hair); }
+.widgetPreview { position: relative; display: block; width: 158px; height: 158px; margin: 20px auto 16px; border-radius: var(--ui-r); background: var(--ui-card); border: 1px solid var(--ui-hair); }
 .widgetFace { position: absolute; top: 26px; left: calc(50% - 33.5px); width: 67px; height: 67px; border-radius: 50%; background: var(--ui-hair); }
 .widgetName { position: absolute; top: 103px; right: 10px; left: 10px; color: var(--ui-ink); font-size: 12px; font-weight: 500; text-align: center; }
 .widgetChat, .widgetCall { position: absolute; bottom: 10px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-hair); color: var(--ui-ink); }
 .widgetChat { left: 10px; }
 .widgetCall { right: 10px; }
-.widgetButton { min-height: 48px; margin: 0 0 16px; border: 0; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 16px; font-weight: 600; }
+.widgetButton { min-height: 48px; margin: 0 0 16px; border: 0; border-radius: var(--ui-r); background: var(--ui-ink); color: var(--ui-on-ink); font-size: 16px; font-weight: 600; }
 .widgetSteps { margin: 0 0 16px; padding-left: 20px; color: var(--ui-ink); font-size: 15px; line-height: 1.7; }
 
 /* 지우기 줄 · 확인 창(EraseRow.tsx) — 창 치수는 실측 3-8 되돌리기 창 그대로(가운데 316 r33 · 막 24% · 제목 20 굵게 · 본문 16 #666 · 단추 45 알약 #F0F0F0 사이 8 · 지우는 쪽 #FF0000).
@@ -229,26 +229,26 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .rows > .eraseScrim, .rows > .eraseAsk { position: fixed; }
 .rows > .eraseScrim::before, .rows > .eraseAsk::before { content: none; }
 .eraseScrim { position: fixed; inset: 0; z-index: 60; width: 100%; padding: 0; border: 0; background: var(--ui-ask-scrim); cursor: default; }
-.eraseAsk { position: fixed; top: 50%; left: 50%; z-index: 61; box-sizing: border-box; display: grid; gap: 8px; width: min(316px, calc(100% - 32px)); padding: 24px 20px 20px; border-radius: 33px; background: var(--ui-card); box-shadow: var(--ui-ask-shadow); transform: translate(-50%, -50%); }
+.eraseAsk { position: fixed; top: 50%; left: 50%; z-index: 61; box-sizing: border-box; display: grid; gap: 8px; width: min(316px, calc(100% - 32px)); padding: 24px 20px 20px; border-radius: var(--ui-r); background: var(--ui-card); box-shadow: var(--ui-ask-shadow); transform: translate(-50%, -50%); }
 .eraseAsk strong { color: var(--ui-ink); font-size: 20px; font-weight: 700; line-height: 1.3; text-align: center; }
 .eraseAsk p { margin: 0 0 12px; color: var(--ui-ask-body); font-size: 16px; line-height: 1.45; text-align: center; }
 .eraseButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.eraseButtons button { height: 45px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ui-ask-button); color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.eraseButtons button { height: 45px; padding: 0 12px; border: 0; border-radius: var(--ui-r); background: var(--ui-ask-button); color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 .eraseButtons button:disabled { opacity: .6; cursor: default; }
 .eraseButtons .eraseYes { color: var(--ui-danger); }
-/* 새 모양의 글자 · 단추 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로 */
-.screen { --tab-accent: color-mix(in srgb, var(--ui-blue) 68%, black); }
-:global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-blue); }
+/* 새 모양의 강조색(글자) — --ui-accent 하나. 밝은 화면은 짙은 초록, 어두운 화면은 밝은 초록(둘 다 바탕과 대비 4.5 이상) */
+.screen { --tab-accent: var(--ui-accent); }
+:global(html[data-app-theme="dark"]) .screen { --tab-accent: var(--ui-accent); }
 
 /*
  * ── 2차 시안(2026-12-16) — 알림 하위 화면(/plan/my/alerts). 사장님이 고른 2차 시안, 값은 우리가 정한 값(lib/look/sub-v2-my.json — 참고 앱 실측 아님).
  * '알림 받기'는 큰 대표 카드(.v2Hero), 나머지는 묶음 이름(.v2GroupLabel) + 선으로 나눈 줄(.v2List > .v2Row: 앞 선 아이콘 · 제목과 설명 · 오른쪽 스위치 또는 꺾쇠).
- * 파랑은 --ui-blue 하나 — 흰 바탕 글 · 아이콘은 짙게(--sub-accent), 어두운 화면에서는 --ui-blue 그대로. 위의 알약(.pill …)은 앱 잠금 · 개인정보 안내가 쓰다가 2026-12-17(남은 화면 맞추기)에 이 덩어리의 부품으로 옮겼다(값은 남겨 둔다).
+ * 강조색은 --ui-accent 하나(--sub-accent) — 채운 단추만 검정(--ui-fill). 위의 알약(.pill …)은 앱 잠금 · 개인정보 안내가 쓰다가 2026-12-17(남은 화면 맞추기)에 이 덩어리의 부품으로 옮겼다(값은 남겨 둔다).
  * 하위 화면 틀(.sub …)과 스위치(.switch)는 그대로. 규칙 시험: scripts/rule-sub-v2-my.test.ts
  */
-.v2 { --sub-accent: color-mix(in srgb, var(--ui-blue) 68%, black); min-width: 0; }
-:global(html[data-app-theme="dark"]) .v2 { --sub-accent: var(--ui-blue); }
-.v2Hero { display: flex; align-items: center; gap: 14px; box-sizing: border-box; min-width: 0; min-height: 88px; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: 20px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--ui-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v2 { --sub-accent: var(--ui-accent); min-width: 0; }
+:global(html[data-app-theme="dark"]) .v2 { --sub-accent: var(--ui-accent); }
+.v2Hero { display: flex; align-items: center; gap: 14px; box-sizing: border-box; min-width: 0; min-height: 88px; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-tint); color: var(--ui-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v2Badge { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ui-card); color: var(--sub-accent); }
 .v2Text { display: grid; flex: 1; gap: 3px; min-width: 0; }
 .v2HeroTitle { color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 24px; overflow-wrap: anywhere; }
@@ -262,44 +262,44 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .v2Row { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-width: 0; min-height: 64px; padding: 10px 2px; color: var(--ui-ink); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v2Hero:has(input:disabled), .v2Row:has(input:disabled) { cursor: default; }
 .v2Row:has(input:disabled) :is(.v2Title, .v2Icon) { opacity: .5; }
-a.v2Row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 8px; }
+a.v2Row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: var(--ui-r); }
 .v2Icon { flex: none; width: 22px; height: 22px; color: var(--sub-accent); }
 .v2Chev { flex: none; width: 18px; height: 18px; color: var(--ui-faint); }
-/* 알림 꺼짐 안내(AlertsOffNotice) — 파란 기운 줄 하나를 단추로. 누르면 운영체제 알림 설정 */
-.v2Notice { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 64px; margin: 0; margin-bottom: 16px; padding: 12px 12px 12px 16px; border: 1px solid var(--ui-hair); border-radius: 16px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* 알림 꺼짐 안내(AlertsOffNotice) — 옅은 기운 줄 하나를 단추로. 누르면 운영체제 알림 설정 */
+.v2Notice { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 64px; margin: 0; margin-bottom: 16px; padding: 12px 12px 12px 16px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-tint); color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v2Notice:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .v2Value { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--sub-accent); font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .v2Value .v2Chev { color: var(--sub-accent); }
 
 /*
  * ── 남은 화면 맞추기(2026-12-17) — AI 국외 이전 동의 · 앱 잠금 · 얼마나 맡기실래요 · 위젯 · 개인정보 안내 · 개인정보 › 앱 잠금. 사장님이 정한 우리 값(lib/look/sub-v2-rest-my.json — 참고 앱 실측 아님).
- * 위 알림 덩어리(.v2 · .v2Hero · .v2List · .v2Row …)를 그대로 쓰고, 이 화면들에 새로 생긴 것만 덧붙인다: 테두리 대표 카드(.v2Card) · 저장 안내 한 줄(.v2Note) · 파란 단추(.v2Button)
+ * 위 알림 덩어리(.v2 · .v2Hero · .v2List · .v2Row …)를 그대로 쓰고, 이 화면들에 새로 생긴 것만 덧붙인다: 테두리 대표 카드(.v2Card) · 저장 안내 한 줄(.v2Note) · 검정 단추(.v2Button)
  *   · 단계 요약(.v2Summary) · 안내 줄(.v2Facts) · 위젯 미리 보기 카드(.v2Widget). 막대 한 벌(.slider · .track …)은 첫 대화와 같이 쓰니 건드리지 않는다.
  * 규칙 시험: scripts/rule-sub-v2-rest-my.test.ts
  */
-.v2Card { box-sizing: border-box; min-width: 0; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: 20px; background: var(--ui-card); color: var(--ui-ink); }
+.v2Card { box-sizing: border-box; min-width: 0; padding: 18px 16px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); color: var(--ui-ink); }
 .v2Note { margin: 12px 2px 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
 .v2Note:empty { display: none; }
 .v2Note[data-failed] { color: var(--app-danger); }
-.v2Button { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 0; padding: 0 20px; border: 0; border-radius: 999px; background: var(--sub-accent); color: var(--ui-card); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v2Button { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 0; padding: 0 20px; border: 0; border-radius: var(--ui-r); background: var(--ui-fill); color: var(--ui-on-fill); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v2Button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-:global(html[data-app-theme="dark"]) .v2 .v2Button { background: var(--ui-blue); color: var(--ui-on-ink); }
-/* 얼마나 맡기실래요 — 막대 카드(테두리 1 + 안쪽 15 = 막대까지 24 그대로) · 파란 기운 요약 · 아래 안내와 파란 링크 */
+:global(html[data-app-theme="dark"]) .v2 .v2Button { background: var(--ui-fill); color: var(--ui-on-fill); }
+/* 얼마나 맡기실래요 — 막대 카드(테두리 1 + 안쪽 15 = 막대까지 24 그대로) · 옅은 기운 요약 · 아래 안내와 강조색 링크 */
 .v2LevelCard { padding: 24px 15px 15px; }
-.v2Summary { margin-top: 20px; padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
+.v2Summary { margin-top: 20px; padding: 14px 16px; border-radius: var(--ui-r); background: var(--ui-tint); }
 .v2Summary b { display: block; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 21px; }
 .v2Summary p { margin: 6px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
 .v2LevelNote { margin: 16px 2px 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
 .v2Link { display: inline-flex; align-items: center; min-height: 44px; color: var(--sub-accent); font-size: 14px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
-.v2Link:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 8px; }
+.v2Link:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: var(--ui-r); }
 /* 개인정보 · 보안 안내 — 선으로 나눈 안내 줄(제목 + 설명) */
 .v2Facts { margin: 0; }
 .v2Facts > div { display: grid; align-content: center; gap: 3px; box-sizing: border-box; min-width: 0; min-height: 64px; padding: 12px 2px; }
 .v2Facts dt { color: var(--ui-ink); font-size: 16px; font-weight: 600; line-height: 21px; overflow-wrap: anywhere; }
 .v2Facts dd { margin: 0; color: var(--ui-sub); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
-/* 위젯 — 미리 보기 카드(가운데) · 파란 단추 · 붙이는 순서 */
+/* 위젯 — 미리 보기 카드(가운데) · 검정 단추 · 붙이는 순서 */
 .v2Widget { display: grid; justify-items: center; gap: 14px; padding-block: 24px 20px; text-align: center; }
 .v2Widget .widgetPreview { margin: 0; }
 .v2Widget > p { margin: 0; }
-.v2Widget :is(.widgetFace, .widgetChat, .widgetCall) { background: color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); color: var(--sub-accent); }
+.v2Widget :is(.widgetFace, .widgetChat, .widgetCall) { background: var(--ui-tint); color: var(--sub-accent); }
 .v2Steps { justify-self: stretch; margin: 0; padding-left: 22px; color: var(--ui-ink); font-size: 15px; line-height: 1.7; text-align: left; word-break: keep-all; }

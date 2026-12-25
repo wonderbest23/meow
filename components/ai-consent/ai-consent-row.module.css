@@ -3,12 +3,12 @@
  *   흰 카드 · 모서리 20 · 선 없음 · 글 안쪽 좌우 20 · 위 17 · 이름 17 보통 굵기 검정 · 설명 14 회색(--ui-sub)
  *   카드 사이는 표(account-consents.module.css)가 준다. 오른쪽 단추(동의 · 철회)는 [대입] 우리 작은 단추(참고 앱은 스위치 — 철회 전 안내 카드를 거쳐야 해서 단추 유지).
  */
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-width: 0; min-height: 3.25rem; padding: 1.0625rem 1.25rem .875rem; border-radius: 20px; background: var(--ui-card, #fff); color: var(--ui-ink, #000); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-width: 0; min-height: 3.25rem; padding: 1.0625rem 1.25rem .875rem; border-radius: var(--ui-r); background: var(--ui-card, #fff); color: var(--ui-ink, #000); }
 .text { display: grid; gap: 2px; min-width: 0; }
 .text b { color: var(--ui-ink, #000); font-size: 1.0625rem; font-weight: 400; line-height: 1.375rem; }
 .text > span { color: var(--ui-sub, #7f7f7f); font-size: .875rem; line-height: 1.4; word-break: keep-all; }
 .text > .note { color: var(--ui-sub, #7f7f7f); font-size: .8125rem; }
 /* 전문 보기 — 이미 있는 문서로 가는 작은 밑줄 글. 누르는 자리는 44(2026-12-20 마지막 다듬기 — 52×20 이었다). 위아래 음수 여백으로 보이는 줄 간격은 그대로 */
 .text > .doc { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; margin: -10px 0 -12px; color: var(--ui-sub, #7f7f7f); font-size: .875rem; line-height: 1.4; text-decoration: underline; text-underline-offset: 2px; }
-.button { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 36px; text-decoration: none; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ui-soft, #f2f2f2); color: var(--ui-ink, #000); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.button { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 36px; text-decoration: none; padding: 0 14px; border: 0; border-radius: var(--ui-r); background: var(--ui-soft, #f2f2f2); color: var(--ui-ink, #000); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .button:disabled { opacity: .6; cursor: default; }

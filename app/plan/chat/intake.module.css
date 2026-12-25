@@ -74,7 +74,7 @@
 .page .entry [data-coach-welcome] h2 { font-size: 1.875rem; line-height: 1.5; }
 .eyebrow { color: var(--intake-muted); font-size: .75rem; font-weight: 600; margin-bottom: 9px !important; }
 .entryChoices { display: grid; gap: 10px; margin: 28px 0 16px; }
-.entryChoices button { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 17px 20px; border: 1px solid var(--app-line); border-radius: 18px; color: var(--intake-ink); background: var(--app-bg); font-size: 1rem; font-weight: 600; text-align: left; }
+.entryChoices button { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 17px 20px; border: 1px solid var(--app-line); border-radius: var(--ui-r); color: var(--intake-ink); background: var(--app-bg); font-size: 1rem; font-weight: 600; text-align: left; }
 .entryChoices button span { flex: 1; min-width: 0; }
 .entryChoices button > svg:first-child { color: color-mix(in srgb, var(--app-bg) 15%, var(--app-warning)); }
 .entryChoices button:nth-child(2) > svg:first-child { color: var(--intake-blue); }
@@ -124,7 +124,7 @@
 .factSources li > span { color: var(--intake-muted); font-size: .75rem; }
 .factSources > .factNote { margin: 8px 0 0; color: var(--intake-muted); white-space: normal; }
 /* AI 답이 빠뜨린 조건·경고 — 출처보다 먼저, 본문 색으로 */
-.factCautions { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--intake-blue) 8%, transparent); }
+.factCautions { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--ui-r); background: color-mix(in srgb, var(--intake-blue) 8%, transparent); }
 .factCautions ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--intake-ink); }
 .customToggle { display: flex; align-items: flex-start; gap: 9px; padding: 18px 0; font-size: .875rem; cursor: pointer; }
 .answerField { min-width: 0; }
@@ -251,8 +251,8 @@
 .assistantMessage > p, .userMessage > p { white-space: pre-wrap; }
 .assistantMessage > p + p { margin-top: 6px; }
 /* Messenger bubbles: the coach's short lines sit in a soft grey bubble, the user's in solid blue. */
-.assistantMessage > p, .assistantMessage > .conversationText { width: fit-content; max-width: 88%; margin: 0; padding: 10px 16px; border-radius: 20px; background: var(--app-raised); color: var(--intake-ink); line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
-.userMessage { position: relative; width: fit-content; max-width: 88%; margin: 0 0 32px auto; padding: 10px 16px; border-radius: 20px; background: var(--intake-blue); color: var(--app-surface); font-size: 1rem; line-height: 1.7; transform-origin: 100% 100%; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.assistantMessage > p, .assistantMessage > .conversationText { width: fit-content; max-width: 88%; margin: 0; padding: 10px 16px; border-radius: var(--ui-r); background: var(--app-raised); color: var(--intake-ink); line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.userMessage { position: relative; width: fit-content; max-width: 88%; margin: 0 0 32px auto; padding: 10px 16px; border-radius: var(--ui-r); background: var(--intake-blue); color: var(--app-surface); font-size: 1rem; line-height: 1.7; transform-origin: 100% 100%; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
 .messageEdit { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 40px; height: 40px; margin: -10px -14px -10px -4px; border: 0; border-radius: 50%; background: transparent; color: color-mix(in srgb, var(--app-surface) 85%, transparent); }
 .userMessage:has(.messageEdit) { display: flex; align-items: center; gap: 4px; }
 /* 연필 누르는 자리 44px(보이는 원은 40px) — r37 휴대폰 점검 */
@@ -261,7 +261,7 @@
 .messageStatus { margin: -26px 0 28px auto !important; max-width: 88%; text-align: right; font-size: .6875rem; color: var(--intake-muted); transform-origin: 100% 0; animation: intake-receipt .4s ease; }
 .speakerStatus { color: transparent; background: linear-gradient(90deg, color-mix(in srgb, var(--app-bg) 40%, var(--app-body)) 0 35%, color-mix(in srgb, var(--app-bg) 5%, var(--app-text)) 50%, color-mix(in srgb, var(--app-bg) 40%, var(--app-body)) 65% 100%) 0 0 / 300% 100% no-repeat; -webkit-background-clip: text; background-clip: text; font-weight: 500; animation: intake-status-shimmer 2s ease infinite; }
 .speakerStatus::before { content: "·"; margin-right: 7px; color: var(--app-muted); }
-.typingBubble { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 56px; height: 38px; border-radius: 20px; background: var(--app-raised); transform-origin: 0 50%; animation: intake-bubble-in .18s cubic-bezier(.2, .8, .2, 1); }
+.typingBubble { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 56px; height: 38px; border-radius: var(--ui-r); background: var(--app-raised); transform-origin: 0 50%; animation: intake-bubble-in .18s cubic-bezier(.2, .8, .2, 1); }
 .typingBubble i { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--app-bg) 5%, var(--app-text)); opacity: .2; animation: intake-typing-glow 1.2s ease-in-out infinite; }
 .typingBubble i:nth-child(2) { animation-delay: 0.42s; }
 .typingBubble i:nth-child(3) { animation-delay: 0.44s; }
@@ -276,7 +276,7 @@
 .resultName { margin: 0; color: var(--app-text); font-size: 1.5rem; font-weight: 700; line-height: 1.3; word-break: keep-all; }
 .resultNames { display: flex; flex-wrap: wrap; gap: 8px; }
 .resultHeadline { margin: 0; color: var(--app-text); font-size: 1.0625rem; font-weight: 600; line-height: 1.5; word-break: keep-all; }
-.resultSummary { display: grid; gap: 12px; margin: 0; padding: 16px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-surface); }
+.resultSummary { display: grid; gap: 12px; margin: 0; padding: 16px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); }
 .resultSummary > div { display: grid; gap: 4px; }
 .resultSummary dt { color: var(--app-muted); font-size: .8125rem; font-weight: 600; }
 .resultSummary dd { margin: 0; color: var(--app-text); font-size: .9375rem; line-height: 1.65; }
@@ -294,13 +294,13 @@
 .designSteps li[data-state="done"] svg { color: var(--intake-blue); }
 /* 빈 새 대화의 첫 인사 — 입력 중 점이 먼저, 인사는 글자 단위로 나타난다(단어 안에서는 줄이 끊기지 않게 단어마다 한 덩어리) */
 .greeting { display: flex; flex-direction: column; align-items: flex-start; min-height: 40px; margin-bottom: 14px; }
-.greeting p { position: relative; width: fit-content; max-width: 88%; margin: 0; padding: 10px 16px; border-radius: 20px; background: var(--app-raised); color: var(--intake-ink); font-size: 1rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; animation: intake-bubble-in .2s cubic-bezier(.2, .8, .2, 1); transform-origin: 0 50%; }
+.greeting p { position: relative; width: fit-content; max-width: 88%; margin: 0; padding: 10px 16px; border-radius: var(--ui-r); background: var(--app-raised); color: var(--intake-ink); font-size: 1rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; animation: intake-bubble-in .2s cubic-bezier(.2, .8, .2, 1); transform-origin: 0 50%; }
 .greeting p [data-word] { display: inline-block; }
 .greeting p [data-char] { display: inline-block; opacity: 0; animation: intake-char-in .24s ease-out both; }
 @keyframes intake-char-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .chatQuestion { display: flex; flex-direction: column; }
 /* The question arrives as a coach bubble first; its choices follow a beat later, like a reply in a messenger. */
-.chatQuestion h2 { align-self: flex-start; width: fit-content; max-width: 88%; margin-bottom: 14px; padding: 10px 16px; border-radius: 20px; background: var(--app-raised); font-size: 1rem; font-weight: 500; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; animation: intake-bubble-in .2s cubic-bezier(.2, .8, .2, 1); transform-origin: 0 50%; }
+.chatQuestion h2 { align-self: flex-start; width: fit-content; max-width: 88%; margin-bottom: 14px; padding: 10px 16px; border-radius: var(--ui-r); background: var(--app-raised); font-size: 1rem; font-weight: 500; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; animation: intake-bubble-in .2s cubic-bezier(.2, .8, .2, 1); transform-origin: 0 50%; }
 .chatQuestion > :not(h2):not(.chatSpeaker) { animation: intake-message .3s ease-out .35s both; }
 .chatQuestion .questionHint { margin: -6px 0 14px 4px !important; }
 .chatQuestion .chatSpeaker { align-self: flex-start; }
@@ -310,14 +310,14 @@
 .chatQuestion .questionMeta .iconButton { height: 36px; width: 32px; }
 .chatQuestion .options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .chatQuestion .options:has(.optionDescription) { grid-template-columns: minmax(0, 1fr); }
-.chatQuestion .option { position: relative; align-items: center; min-height: 46px; padding: 10px 13px; border-radius: 8px; border-color: var(--app-line); background: var(--app-bg); }
+.chatQuestion .option { position: relative; align-items: center; min-height: 46px; padding: 10px 13px; border-radius: var(--ui-r); border-color: var(--app-line); background: var(--app-bg); }
 .chatQuestion .option strong { font-size: .875rem; font-weight: 500; }
 .chatQuestion .option[data-selected="true"] { border-color: color-mix(in srgb, var(--app-bg) 45%, var(--app-primary)); background: var(--app-soft); }
 .chatQuestion .option:focus-within { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
 .chatQuestion .option:has(input:disabled) { cursor: not-allowed; opacity: .55; }
 .chatQuestion .option input[type="radio"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .chatQuestion .formActions { margin-top: 10px; justify-content: flex-start; }
-.unknownChoice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 54px; margin-top: 8px; padding: 10px 13px; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-bg); color: var(--app-body); text-align: left; }
+.unknownChoice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 54px; margin-top: 8px; padding: 10px 13px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-bg); color: var(--app-body); text-align: left; }
 .unknownChoice strong { font-size: .875rem; font-weight: 600; }
 .unknownChoice small { color: var(--intake-muted); font-size: .75rem; }
 .unknownChoice[aria-pressed="true"], .ksicChip[aria-pressed="true"] { border-color: color-mix(in srgb, var(--app-bg) 45%, var(--app-primary)); background: var(--app-soft); }
@@ -329,7 +329,7 @@
 .suggestionActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .currentTurn { padding-top: 4px; }
 .replyTyping { display: flex; flex-direction: column; align-items: flex-start; min-height: 114px; padding-bottom: 20px; }
-.typingDots { display: flex; align-items: center; gap: 5px; min-width: 64px; height: 38px; padding: 0 17px; border-radius: 8px; background: var(--app-raised); }
+.typingDots { display: flex; align-items: center; gap: 5px; min-width: 64px; height: 38px; padding: 0 17px; border-radius: var(--ui-r); background: var(--app-raised); }
 .typingDots i { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--app-surface) 40%, var(--app-selected-text)); animation: intake-typing .9s ease-in-out infinite; }
 .typingDots i:nth-child(2) { animation-delay: 0.42s; }
 .typingDots i:nth-child(3) { animation-delay: 0.44s; }
@@ -338,7 +338,7 @@
 .composerModes { display: flex; gap: 14px; margin-bottom: 8px; }
 .composerModes button { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 5px 0; border: 0; color: var(--app-muted); background: transparent; font-size: .75rem; }
 .composerModes button[aria-pressed="true"] { color: var(--app-primary-text); font-weight: 600; }
-.composerShell { view-transition-name: chat-composer; padding: 8px 10px; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-surface); box-shadow: 0 3px 16px color-mix(in srgb, var(--app-text) 2%, transparent); transition: border-color .18s, box-shadow .18s; }
+.composerShell { view-transition-name: chat-composer; padding: 8px 10px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 3px 16px color-mix(in srgb, var(--app-text) 2%, transparent); transition: border-color .18s, box-shadow .18s; }
 /* 대화 칸은 말풍선 모양 그대로 두고, 포커스는 입력칸과 같은 3px 링을 바깥 상자에 그린다 — 안쪽 textarea 의 선은 색만 지운다 */
 .composerShell:focus-within { border-color: var(--app-primary); outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
 .composerContext { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 4px 5px 2px; color: var(--app-accent); font-size: .75rem; font-weight: 600; }
@@ -374,7 +374,7 @@
 .composerRow.composerRow textarea[data-reply-hint]:focus::placeholder { color: transparent !important; } /* 아래 작업실 규칙들이 같은 무게로 뒤에 와서 !important */
 .sendButton { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--intake-blue); color: var(--app-on-primary); }
 .sendButton:disabled { opacity: 1 !important; background: var(--app-raised); color: var(--app-muted); }
-.newMessage { position: absolute; right: 24px; bottom: 150px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--intake-line); border-radius: 8px; color: var(--app-accent); background: var(--app-surface); box-shadow: 0 3px 16px color-mix(in srgb, var(--app-text) 6%, transparent); font-size: .75rem !important; }
+.newMessage { position: absolute; right: 24px; bottom: 150px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--intake-line); border-radius: var(--ui-r); color: var(--app-accent); background: var(--app-surface); box-shadow: 0 3px 16px color-mix(in srgb, var(--app-text) 6%, transparent); font-size: .75rem !important; }
 .introMessage { margin-top: 24px; }
 .chatQuestion, .replyTyping { animation: intake-message .24s ease-out; }
 /* The newest answer rises from the composer with a small spring (about 5% overshoot), like a sent message. */
@@ -451,7 +451,7 @@
 
 .periodPicker { display: grid; gap: 12px; margin-bottom: 6px; }
 .presetChips { display: flex; flex-wrap: wrap; gap: 8px; }
-.presetChip { min-height: 44px; padding: 10px 16px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-bg); color: var(--app-text); font-size: .875rem; font-weight: 500; cursor: pointer; transition: background .16s, border-color .16s, scale var(--press-out) var(--press-ease); }
+.presetChip { min-height: 44px; padding: 10px 16px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-bg); color: var(--app-text); font-size: .875rem; font-weight: 500; cursor: pointer; transition: background .16s, border-color .16s, scale var(--press-out) var(--press-ease); }
 .presetChip:hover:not(:disabled) { background: var(--app-soft); border-color: var(--app-line-strong); }
 .presetChip[data-selected="true"] { border-color: color-mix(in srgb, var(--app-bg) 45%, var(--app-primary)); background: var(--app-soft); color: var(--app-primary-text); }
 .presetChip:disabled { opacity: .55; cursor: not-allowed; }
@@ -461,14 +461,14 @@
 
 /* Select-first controls (docs/intake-select-first-spec-2026-09-16.md §2): horizontal chips, stepper, amount keypad. */
 .questionHint { margin: -10px 0 16px !important; color: var(--intake-muted); font-size: .8125rem; line-height: 1.6; word-break: keep-all; text-wrap: pretty; }
-.draftHint { margin: -6px 0 14px !important; padding: 8px 12px; border-radius: 8px; background: var(--app-warning-bg); color: var(--app-warning); font-size: .75rem; line-height: 1.6; white-space: pre-wrap; }
+.draftHint { margin: -6px 0 14px !important; padding: 8px 12px; border-radius: var(--ui-r); background: var(--app-warning-bg); color: var(--app-warning); font-size: .75rem; line-height: 1.6; white-space: pre-wrap; }
 .chipSteps, .numberQuick, .amountLadder { display: grid; gap: 14px; margin-bottom: 6px; }
 .chipStep { display: grid; gap: 8px; min-width: 0; }
 .stepLegend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 0; margin: 0 0 2px !important; color: var(--intake-muted); font-size: .75rem; font-weight: 600; }
 .stepLegend > span { font-weight: 400; font-variant-numeric: tabular-nums; }
 .stepLegend > .textButton { margin-left: auto; }
 .chipRow { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.chip { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; max-width: 100%; min-height: 44px; padding: 9px 15px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-bg); color: var(--app-text); font-size: .875rem; font-weight: 500; line-height: 1.45; text-align: left; cursor: pointer; transition: background .16s, border-color .16s, scale var(--press-out) var(--press-ease); }
+.chip { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; max-width: 100%; min-height: 44px; padding: 9px 15px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-bg); color: var(--app-text); font-size: .875rem; font-weight: 500; line-height: 1.45; text-align: left; cursor: pointer; transition: background .16s, border-color .16s, scale var(--press-out) var(--press-ease); }
 .chip:hover:not(:disabled) { background: var(--app-soft); border-color: var(--app-line-strong); }
 .chip[data-selected="true"], .chip[aria-pressed="true"] { border-color: color-mix(in srgb, var(--app-bg) 45%, var(--app-primary)); background: var(--app-soft); color: var(--app-primary-text); }
 .chip:disabled { opacity: .5; cursor: not-allowed; }
@@ -478,13 +478,13 @@
 .optionHint { display: block; margin-top: 3px; color: var(--intake-muted); font-size: .75rem; font-weight: 400; }
 .chatQuestion .options .stepLegend { grid-column: 1 / -1; }
 .stepper { display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.stepButton { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-surface); color: var(--app-text); font-size: 1.375rem; line-height: 1; }
+.stepButton { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font-size: 1.375rem; line-height: 1; }
 .stepButton:hover:not(:disabled) { background: var(--app-raised); }
 .stepValue { flex: 1 1 120px; width: auto; }
 .stepValue input { font-variant-numeric: tabular-nums; }
 .stepValue > span:last-child { flex-shrink: 0; color: var(--intake-muted); font-size: .8125rem; white-space: nowrap; }
 .stepper .primaryButton { flex: 1 1 100%; }
-.keypad { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--intake-line); border-radius: 12px; background: var(--app-surface); }
+.keypad { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--intake-line); border-radius: var(--ui-r); background: var(--app-surface); }
 .keypadRow { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .keypadRow input { flex: 1 1 140px; width: auto; font-variant-numeric: tabular-nums; }
 .unitToggle { display: inline-flex; flex: 0 0 auto; padding: 3px; border: 1px solid var(--intake-line); border-radius: 8px; background: var(--intake-soft); }
@@ -503,7 +503,7 @@
 .ksicCandidates { display: grid; gap: 10px; margin-bottom: 16px; }
 .ksicLead { margin: 0; font-size: .8125rem; color: var(--intake-muted); }
 .ksicChips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.ksicChip { display: grid; gap: 3px; min-width: 0; min-height: 56px; padding: 10px 13px; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-bg); text-align: left; cursor: pointer; transition: background .16s, border-color .16s, scale var(--press-out) var(--press-ease); }
+.ksicChip { display: grid; gap: 3px; min-width: 0; min-height: 56px; padding: 10px 13px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-bg); text-align: left; cursor: pointer; transition: background .16s, border-color .16s, scale var(--press-out) var(--press-ease); }
 .ksicChip:hover:not(:disabled) { background: var(--app-soft); border-color: var(--app-line-strong); }
 .ksicHint { color: var(--app-muted); font-size: .75rem; font-weight: 500; white-space: nowrap; }
 .ksicChip:disabled { opacity: .55; cursor: not-allowed; }
@@ -521,7 +521,7 @@
 /* 다음 단계 강조: 지금 눌러야 할 버튼을 테두리·배지·안내로 묶는다. 기본 질문이 끝나면 요약 맨 위로 올라온다. */
 .summaryHeading + .summaryActions { margin: 18px 0 26px; }
 .nextStep { display: grid; gap: 8px; }
-.nextStep[data-active] { padding: 14px; border: 2px solid var(--intake-blue); border-radius: 14px; background: var(--app-bg); box-shadow: 0 0 0 4px rgba(45, 108, 223, .1); animation: intake-next-pulse 2.4s ease-in-out 3; }
+.nextStep[data-active] { padding: 14px; border: 2px solid var(--intake-blue); border-radius: var(--ui-r); background: var(--app-bg); box-shadow: 0 0 0 4px rgba(45, 108, 223, .1); animation: intake-next-pulse 2.4s ease-in-out 3; }
 .nextStep button, .nextStep a { width: 100%; margin-bottom: 0; }
 /* 마무리 선택지는 넓은 화면에서 나란히, 좁은 화면에서는 세로로 둔다. */
 .nextStepRow { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 10px; }
@@ -533,8 +533,8 @@
 .complete .nextStepLabel { padding: 0; border-radius: 0; background: transparent; color: var(--intake-blue); font-size: .875rem; }
 /* 답변 수정하기: 요약이 따로 열리는 모바일에서만 보인다(PC는 요약이 옆에 있다). 감싸는 칸이 보이기·자리만 정하고 단추 모양은 공통 버튼 */
 .editLink { display: none; }
-.nextStepLabel { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 4px 10px; border-radius: 999px; background: var(--intake-blue); color: var(--app-surface); font-size: .75rem; font-weight: 700; }
-.rewriteCost { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--app-raised); color: var(--app-body); font-size: .8125rem; line-height: 1.6; word-break: keep-all; }
+.nextStepLabel { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 4px 10px; border-radius: var(--ui-r); background: var(--intake-blue); color: var(--app-surface); font-size: .75rem; font-weight: 700; }
+.rewriteCost { margin: 0; padding: 10px 12px; border-radius: var(--ui-r); background: var(--app-raised); color: var(--app-body); font-size: .8125rem; line-height: 1.6; word-break: keep-all; }
 .rewriteCost b { color: var(--app-selected-text); font-weight: 700; }
 .rewriteCost[data-short] { background: var(--app-warning-bg); color: var(--app-warning); }
 .rewriteCost a { color: var(--app-selected-text); font-weight: 700; text-decoration: underline; }
@@ -547,7 +547,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .jobProgress { display: grid; gap: 14px; padding: 20px 0; border-block: 1px solid var(--intake-line); background: var(--app-surface); }
 .jobProgressTitle { display: flex; align-items: center; gap: 8px; color: var(--app-text); font-size: .8125rem; font-weight: 600; }
 .jobProgressTitle b { margin-left: auto; flex-shrink: 0; min-width: 3ch; color: var(--intake-blue); font-size: 1.125rem; font-variant-numeric: tabular-nums; }
-.jobProgressBar { height: 8px; border-radius: 999px; background: var(--app-hover); overflow: hidden; }
+.jobProgressBar { height: 8px; border-radius: var(--ui-r); background: var(--app-hover); overflow: hidden; }
 .jobProgressBar span { display: block; height: 100%; border-radius: inherit; background: var(--intake-blue); transition: width .5s linear; }
 .jobProgressBar .indeterminateProgress { width: 35%; animation: intakePending 1.7s ease-in-out infinite alternate; }
 @keyframes intakePending { from { transform: translateX(0); } to { transform: translateX(180%); } }
@@ -561,11 +561,11 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
   .summaryHeading { padding-bottom: 16px; border-bottom: 1px solid var(--app-line); }
   .summaryHeading > p:last-child { font-size: .875rem; }
   .summaryPane .eyebrow { font-size: .8125rem; }
-  .summaryPane .original { margin-top: 16px; padding: 16px 18px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); }
+  .summaryPane .original { margin-top: 16px; padding: 16px 18px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); }
   .summaryPane .original h3 { font-size: .8125rem; }
   .summaryPane .original p { font-size: .9375rem; }
   .summaryPane .summaryFields { display: grid; gap: 8px; }
-  .summaryPane .summaryFields > div { padding: 12px 16px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); }
+  .summaryPane .summaryFields > div { padding: 12px 16px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); }
   .summaryPane .summaryFields dt { font-size: .875rem; }
   .summaryPane .summaryFields dt small { font-size: .75rem; }
   .summaryPane .summaryFields dd { font-size: 1rem; }
@@ -573,7 +573,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
   .summaryPane .summaryDetails > summary { font-size: .9375rem; }
 }
 /* AI 참고 의견(시험 기능): 질문 흐름과 구분되는 옅은 카드. 스트리밍 중에는 끝에 깜빡이는 커서. */
-.liveComment { margin: 16px 0 28px; padding: 12px 16px 14px; border: 1px solid var(--app-line); border-left: 3px solid var(--intake-blue); border-radius: 12px; background: var(--app-bg); }
+.liveComment { margin: 16px 0 28px; padding: 12px 16px 14px; border: 1px solid var(--app-line); border-left: 3px solid var(--intake-blue); border-radius: var(--ui-r); background: var(--app-bg); }
 .liveCommentHead { display: flex; align-items: center; gap: 6px; min-height: 28px; color: var(--app-primary-text); }
 .liveCommentHead strong { font-size: .8125rem; }
 .liveCommentHead small { color: var(--intake-muted); font-size: .75rem; }
@@ -595,14 +595,14 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 
 /* ── '아, 이 사업!' 첫 화면 문구 ─────────────────────────────── */
 /* 사업 한 줄 정리 — 흰 바탕·옅은 테두리만(대표 요청 2026-10-15: 파란 그라데이션·반짝이가 AI 같다) */
-.identity { display: grid; gap: 10px; margin: 4px 0 8px; padding: 22px 22px 20px; border-radius: 16px; background: var(--intake-surface, var(--app-surface)); border: 1px solid var(--app-line); }
+.identity { display: grid; gap: 10px; margin: 4px 0 8px; padding: 22px 22px 20px; border-radius: var(--ui-r); background: var(--intake-surface, var(--app-surface)); border: 1px solid var(--app-line); }
 .identityKicker { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: .8125rem; font-weight: 700; color: var(--app-body); }
 .page .identityHeadline, .complete .identityHeadline, .identityHeadline { margin: 0; font-size: clamp(1.375rem, 5.6vw, 1.875rem); line-height: 1.3; font-weight: 800; color: var(--intake-ink); word-break: keep-all; }
 .complete .identityPitch, .identityPitch { margin: 0; font-size: .96875rem; line-height: 1.6; color: var(--intake-ink); opacity: .82; word-break: keep-all; }
 .identityNames { display: grid; gap: 10px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--app-line); }
 .identityNames h3 { margin: 0; font-size: .9375rem; }
 .identityChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-.identityChoices button { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--intake-line); background: var(--intake-surface, var(--app-surface)); color: var(--intake-ink); cursor: pointer; transition: border-color .15s ease, transform .1s ease, scale var(--press-out) var(--press-ease); }
+.identityChoices button { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border-radius: var(--ui-r); border: 1px solid var(--intake-line); background: var(--intake-surface, var(--app-surface)); color: var(--intake-ink); cursor: pointer; transition: border-color .15s ease, transform .1s ease, scale var(--press-out) var(--press-ease); }
 .identityChoices button:hover:not(:disabled) { border-color: var(--intake-blue); }
 .identityChoices button:active:not(:disabled) { scale: var(--press-scale); transition-duration: var(--press-in); }
 .identityChoices button[aria-pressed="true"] { border-color: var(--intake-blue); background: color-mix(in srgb, var(--intake-blue) 8%, var(--intake-surface, var(--app-surface))); cursor: default; opacity: 1; }
@@ -638,13 +638,13 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .empty > p { max-width: 400px; margin: 0; color: var(--intake-muted); line-height: 1.7; word-break: keep-all; }
 
 /* 계획서를 만들기 전 숫자 점검 — 팔수록 손해이거나 다 팔아도 본전이 안 될 때 */
-.financialWarning { display: grid; gap: 10px; margin: 0 0 16px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--app-danger) 25%, var(--app-warning-bg)); border-radius: 10px; background: var(--app-warning-bg); color: var(--app-warning); }
+.financialWarning { display: grid; gap: 10px; margin: 0 0 16px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--app-danger) 25%, var(--app-warning-bg)); border-radius: var(--ui-r); background: var(--app-warning-bg); color: var(--app-warning); }
 .financialWarning p { margin: 0; font-size: .875rem; line-height: 1.65; }
 .financialWarning > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .financialWarning button { display: inline-flex; align-items: center; gap: 6px; }
 
 /* 원가로 판매가 계산 */
-.costHelper { margin: 4px 0 12px; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-bg); }
+.costHelper { margin: 4px 0 12px; padding: 0 14px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-bg); }
 /* 누르는 줄 44px(r37 휴대폰 점검) — 기본 펼침 표시(▶)를 지키려고 flex 대신 줄 높이로 맞춘다 */
 .costHelper > summary { min-height: 44px; padding: 11px 0; line-height: 1.375rem; cursor: pointer; font-size: .875rem; font-weight: 600; color: var(--app-primary-text); }
 .costHelper[open] { display: grid; gap: 12px; padding-bottom: 12px; }
@@ -658,18 +658,18 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .page[data-coach] .inputContent { max-width: 720px; }
 .page[data-coach] .chatSpeaker { display: none; }
 .page[data-coach] .assistantMessage { margin: 0 0 14px; }
-.page[data-coach] .assistantMessage > p, .page[data-coach] .assistantMessage > .conversationText, .page[data-coach] .chatQuestion h2 { max-width: 84%; padding: 9px 16px; border-radius: 22px; background: var(--app-raised); color: var(--app-text); font-size: 1rem; font-weight: 400; line-height: 1.375rem; }
+.page[data-coach] .assistantMessage > p, .page[data-coach] .assistantMessage > .conversationText, .page[data-coach] .chatQuestion h2 { max-width: 84%; padding: 9px 16px; border-radius: var(--ui-r); background: var(--app-raised); color: var(--app-text); font-size: 1rem; font-weight: 400; line-height: 1.375rem; }
 .page[data-coach] .chatQuestion h2 { margin-bottom: 0; }
 .page[data-coach] .chatQuestion .questionHint { margin: 6px 0 0 6px !important; color: var(--app-muted); font-size: .8125rem; line-height: 1.125rem; }
-.page[data-coach] .userMessage { padding: 9px 16px; border-radius: 22px; font-size: 1rem; line-height: 1.375rem; margin-bottom: 18px; }
+.page[data-coach] .userMessage { padding: 9px 16px; border-radius: var(--ui-r); font-size: 1rem; line-height: 1.375rem; margin-bottom: 18px; }
 .page[data-coach] .messageStatus { margin-top: -14px !important; color: var(--app-muted); }
 .page[data-coach] .replyTyping { min-height: 0; padding-bottom: 12px; }
-.page[data-coach] .typingBubble { width: 58px; height: 40px; border-radius: 22px; background: var(--app-raised); }
+.page[data-coach] .typingBubble { width: 58px; height: 40px; border-radius: var(--ui-r); background: var(--app-raised); }
 .page[data-coach] .typingBubble i { background: var(--app-text); }
 .page[data-coach] .chatQuestion form { margin-top: 10px; }
 /* Choices: small pills under the coach's question, visibly lighter than the chat bubbles. */
 .page[data-coach] .chatQuestion .options, .page[data-coach] .ksicChips, .page[data-coach] .chipRow { display: flex; flex-wrap: wrap; gap: 6px; }
-.page[data-coach] .chatQuestion .option, .page[data-coach] .chip, .page[data-coach] .ksicChip, .page[data-coach] .unknownChoice, .page[data-coach] .sendPartial, .page[data-coach] .presetChip { display: inline-flex; flex-direction: row; align-items: center; width: auto; min-width: 44px; min-height: 44px; padding: 7px 13px; border: 1px solid var(--app-line); border-radius: 17px; background: var(--app-surface); color: var(--app-text); font-size: .8125rem; font-weight: 400; line-height: 1.125rem; cursor: pointer; }
+.page[data-coach] .chatQuestion .option, .page[data-coach] .chip, .page[data-coach] .ksicChip, .page[data-coach] .unknownChoice, .page[data-coach] .sendPartial, .page[data-coach] .presetChip { display: inline-flex; flex-direction: row; align-items: center; width: auto; min-width: 44px; min-height: 44px; padding: 7px 13px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font-size: .8125rem; font-weight: 400; line-height: 1.125rem; cursor: pointer; }
 .page[data-coach] .chatQuestion .option strong, .page[data-coach] .chip, .page[data-coach] .ksicChip strong, .page[data-coach] .unknownChoice strong { font-size: .8125rem; font-weight: 400; line-height: 1.125rem; color: inherit; white-space: normal; }
 .page[data-coach] .chatQuestion .option:hover, .page[data-coach] .chip:hover:not(:disabled), .page[data-coach] .ksicChip:hover { background: var(--app-raised); border-color: var(--app-line-strong); }
 .page[data-coach] .chatQuestion .option[data-selected="true"], .page[data-coach] .chip[aria-pressed="true"], .page[data-coach] .chip[data-selected="true"], .page[data-coach] .ksicChip[aria-pressed="true"] { border-color: var(--app-line-strong); background: var(--app-text); color: var(--app-surface); }
@@ -684,7 +684,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 /* Composer: one grey pill, round grey send button. */
 .page[data-coach] .composer { padding: 8px max(16px, calc((100% - 688px) / 2)) max(16px, env(safe-area-inset-bottom)); }
 .page[data-coach] .composerModes { display: none; }
-.page[data-coach] .composerShell { padding: 4px 6px 4px 18px; border: 0; border-radius: 26px; background: var(--app-raised); box-shadow: none; transition: background .15s, box-shadow .15s; }
+.page[data-coach] .composerShell { padding: 4px 6px 4px 18px; border: 0; border-radius: var(--ui-r); background: var(--app-raised); box-shadow: none; transition: background .15s, box-shadow .15s; }
 .page[data-coach] .composerShell:focus-within { background: var(--app-surface); box-shadow: none; }
 .page[data-coach] .composerRow { align-items: center; gap: 6px; }
 .page[data-coach] .composerRow textarea { min-height: 44px; padding: 11px 0; color: var(--app-text); }
@@ -713,17 +713,17 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .page[data-coach] .chatQuestion summary { color: var(--app-body); }
 /* Problems as a coach message: a grey bubble with its actions as small pills, no red banner. */
 .page[data-coach] [data-coach-notices] { max-height: none; overflow: visible; border: 0; display: grid; gap: 8px; margin: 14px 0 6px; }
-.page[data-coach] [data-coach-notices] .notice { justify-self: start; max-width: 84%; padding: 9px 16px; border-radius: 22px; background: var(--app-raised); color: var(--app-text); font-size: .9375rem; line-height: 1.375rem; }
+.page[data-coach] [data-coach-notices] .notice { justify-self: start; max-width: 84%; padding: 9px 16px; border-radius: var(--ui-r); background: var(--app-raised); color: var(--app-text); font-size: .9375rem; line-height: 1.375rem; }
 .page[data-coach] [data-coach-notices] .notice > p { margin: 0; }
 .page[data-coach] [data-coach-notices] .noticeActions { gap: 6px; margin-top: 8px; }
-.page[data-coach] [data-coach-notices] .notice button, .page[data-coach] [data-coach-notices] .notice a { min-height: 44px; padding: 6px 14px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-surface); color: var(--app-text); font-size: .8125rem; font-weight: 400; text-decoration: none; }
+.page[data-coach] [data-coach-notices] .notice button, .page[data-coach] [data-coach-notices] .notice a { min-height: 44px; padding: 6px 14px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font-size: .8125rem; font-weight: 400; text-decoration: none; }
 .page[data-coach] [data-coach-notices] .notice > button { margin-top: 8px; }
 /* PC split: the chat already shows the full result card, so the summary drops its compact copy of it. */
 @media (min-width: 901px) {
   .page[data-coach] .summaryPane .identityCompact { display: none; }
 }
 /* "여기서부터 이어갈게요" reads as the coach talking, not a banner. */
-.page[data-coach] .resumeNotice { width: fit-content; max-width: 84%; margin: 14px 0 4px; padding: 9px 10px 9px 16px; border: 0; border-radius: 22px; background: var(--app-raised); color: var(--app-text); align-items: center; }
+.page[data-coach] .resumeNotice { width: fit-content; max-width: 84%; margin: 14px 0 4px; padding: 9px 10px 9px 16px; border: 0; border-radius: var(--ui-r); background: var(--app-raised); color: var(--app-text); align-items: center; }
 .page[data-coach] .resumeNotice p { margin: 0; font-size: .9375rem; line-height: 1.375rem; }
 .page[data-coach] .resumeNotice button { color: var(--app-muted); }
 .page[data-coach] .chatQuestion .option input[type="checkbox"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -731,7 +731,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 /* AI business candidates are cards, not pills: full width, title + short description, quiet "자세히 보기". */
 .page[data-coach] .chatQuestion .options:has(.ideaOption) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .page[data-coach] .chatQuestion .ideaOption { width: 100%; }
-.page[data-coach] .chatQuestion .ideaOption .option { display: flex; width: 100%; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border-radius: 18px; }
+.page[data-coach] .chatQuestion .ideaOption .option { display: flex; width: 100%; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border-radius: var(--ui-r); }
 .page[data-coach] .chatQuestion .ideaOption .option strong { font-size: .9375rem; font-weight: 600; line-height: 1.3125rem; }
 .page[data-coach] .chatQuestion .ideaOption .option span, .page[data-coach] .chatQuestion .ideaOption .option small { font-size: .8125rem; line-height: 1.1875rem; color: var(--app-body); }
 .page[data-coach] .chatQuestion .ideaOption .option[data-selected="true"] span, .page[data-coach] .chatQuestion .ideaOption .option[data-selected="true"] small { color: var(--app-muted); }
@@ -750,7 +750,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 /* Plan edit chat: intro, examples, and the proposed changes to confirm. */
 .editTurn { display: grid; gap: 10px; margin-top: 8px; }
 .editTurn .chipRow { display: flex; flex-wrap: wrap; gap: 6px; }
-.changeCard { display: grid; gap: 6px; width: min(100%, 520px); padding: 14px 16px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-surface); }
+.changeCard { display: grid; gap: 6px; width: min(100%, 520px); padding: 14px 16px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); }
 .changeCard b { font-size: .875rem; }
 .changeCard p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 0; font-size: .875rem; line-height: 1.6; }
 .changeCard p span { color: var(--app-muted); font-size: .8125rem; }
@@ -765,7 +765,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .rewriteAction { display: grid; margin-top: 12px; }
 .rewriteAction > button { width: 100%; margin-bottom: 0; }
 .confirmBackdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: var(--app-scrim); animation: intake-confirm-fade .16s ease-out; }
-.confirmBox { width: min(400px, 100%); display: grid; gap: 10px; padding: 22px; border-radius: 18px; background: var(--app-surface); box-shadow: 0 18px 48px rgba(15, 23, 42, .18); animation: intake-confirm-pop .2s cubic-bezier(.2, .8, .2, 1); }
+.confirmBox { width: min(400px, 100%); display: grid; gap: 10px; padding: 22px; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 18px 48px rgba(15, 23, 42, .18); animation: intake-confirm-pop .2s cubic-bezier(.2, .8, .2, 1); }
 .confirmBox h3 { margin: 0; font-size: 1.0625rem; }
 .confirmBox p { margin: 0; color: var(--intake-muted); font-size: .875rem; line-height: 1.6; }
 .confirmActions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
@@ -831,8 +831,8 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .page[data-embedded] .paneProgress { flex: 1; height: 3px; border-radius: 3px; background: var(--app-raised); overflow: hidden; }
 .page[data-embedded] .paneProgress > span { display: block; height: 100%; background: var(--intake-blue); transition: width .3s ease; }
 /* 누르는 상자 자체를 44px로(여정 점검 2026-10-23) — 보이는 알약(30px)은 ::before 로 그린다 */
-.page[data-embedded] .paneBar .summaryToggle { min-height: 44px; min-width: 44px; padding: 7px 10px; border: 0; border-radius: 999px; background: transparent; font-size: .78125rem; gap: 4px; isolation: isolate; }
-.page[data-embedded] .paneBar .summaryToggle::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border: 1px solid var(--app-line); border-radius: 999px; background: var(--app-surface); }
+.page[data-embedded] .paneBar .summaryToggle { min-height: 44px; min-width: 44px; padding: 7px 10px; border: 0; border-radius: var(--ui-r); background: transparent; font-size: .78125rem; gap: 4px; isolation: isolate; }
+.page[data-embedded] .paneBar .summaryToggle::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); }
 .page[data-embedded] .paneBar .summaryToggle[aria-expanded="true"]::before { background: var(--app-soft); border-color: color-mix(in srgb, var(--app-bg) 45%, var(--app-primary)); }
 .page[data-embedded] .paneBar .summaryToggle svg { width: 15px; height: 15px; }
 .page[data-embedded] .paneBar .summaryToggle b { min-width: 18px; padding: 0 5px; font-size: .71875rem; line-height: 1.125rem; }
@@ -843,11 +843,11 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
  */
 .composerTarget { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; padding: 2px 2px 4px; }
 /* 칩 이름은 한 줄 — 길면 말줄임(예전엔 '1장 사업 개요 고치기'가 두 줄로 꺾였다) */
-.composerTarget > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; min-height: 28px; padding: 2px 4px 2px 12px; border-radius: 999px; background: var(--app-soft); color: var(--app-selected-text); font-size: .78125rem; font-weight: 600; }
+.composerTarget > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; min-height: 28px; padding: 2px 4px 2px 12px; border-radius: var(--ui-r); background: var(--app-soft); color: var(--app-selected-text); font-size: .78125rem; font-weight: 600; }
 .composerTargetLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ✕ 는 누르는 상자 자체가 44px — 바깥 여백을 줄여 알약 높이(28px)는 그대로 */
-.composerTarget button { display: inline-grid; flex-shrink: 0; place-items: center; position: relative; width: 44px; height: 44px; margin: -8px -10px -8px -8px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
-.composerTarget button::before { content: ""; position: absolute; inset: 10px; border-radius: 999px; }
+.composerTarget button { display: inline-grid; flex-shrink: 0; place-items: center; position: relative; width: 44px; height: 44px; margin: -8px -10px -8px -8px; padding: 0; border: 0; border-radius: var(--ui-r); background: transparent; color: inherit; cursor: pointer; }
+.composerTarget button::before { content: ""; position: absolute; inset: 10px; border-radius: var(--ui-r); }
 .composerTarget button:hover::before { background: rgba(31, 79, 156, .1); }
 .composerTarget button svg { position: relative; }
 .composerTarget small { color: var(--app-body); font-size: .75rem; }
@@ -869,7 +869,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 /* 아직 보내지 않은 요청 — 흐리게(투명도) 하면 흰 글자 대비가 3.6으로 떨어졌다(점검 2026-10-23). 연한 파랑 바탕 + 점선으로 구분한다 */
 .studioQueued > .userMessage { margin-bottom: 4px; background: var(--app-soft); color: var(--app-selected-text); outline: 1px dashed var(--app-focus-ring); outline-offset: -1px; }
 .studioQueuedStatus { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 0 14px; color: var(--app-muted); font-size: .75rem; }
-.studioQueuedCancel { display: inline-flex; align-items: center; gap: 2px; position: relative; min-height: 28px; padding: 2px 8px; border: 1px solid var(--app-line); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font-size: .75rem; cursor: pointer; }
+.studioQueuedCancel { display: inline-flex; align-items: center; gap: 2px; position: relative; min-height: 28px; padding: 2px 8px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font-size: .75rem; cursor: pointer; }
 .studioQueuedCancel::after { content: ""; position: absolute; inset: -8px -2px; }
 
 /* 업종 추천 한 목록 — 첫 후보에 '추천' 표시(큰 분류 카드와 두 갈래로 권하지 않는다) */
@@ -879,7 +879,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .changeTurn:not(.changeTurn + .changeTurn) { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--app-line); border-radius: 14px 14px 0 0; }
 .changeTurn:not(.changeTurn + .changeTurn)::before { content: "바꾼 값"; display: block; margin-bottom: 4px; color: var(--app-muted, var(--app-body)); font-size: .75rem; font-weight: 600; }
 .changeTurn:not(:has(+ .changeTurn)) { margin-bottom: 14px; padding-bottom: 6px; border-bottom: 1px solid var(--app-line); border-radius: 0 0 14px 14px; }
-.changeTurn:not(.changeTurn + .changeTurn):not(:has(+ .changeTurn)) { border-radius: 14px; }
+.changeTurn:not(.changeTurn + .changeTurn):not(:has(+ .changeTurn)) { border-radius: var(--ui-r); }
 .page .changeTurn .changeNote { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 0; border-top: 1px solid var(--app-line); color: var(--app-body); font-size: .84375rem; line-height: 1.5; }
 .page .changeTurn:not(.changeTurn + .changeTurn) .changeNote { border-top: 0; }
 .changeNote span { flex: none; color: var(--app-muted, var(--app-body)); }
@@ -892,7 +892,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
  * 대화(코치) 업종 고르기 — 누르기 쉽게 칩을 키우고, 가장 가까운 첫 후보를 '추천'으로 강조한다(대표 요청 2026-10-24).
  * 추천 칩은 나타날 때 살짝 커지며 파란 물결이 두 번 퍼진 뒤 멈춘다(움직임 줄이기 설정이면 색만).
  */
-.page[data-coach] .ksicChip, .page[data-coach] .chatQuestion .option, .page[data-coach] .unknownChoice { min-height: 44px; padding: 10px 15px; border-radius: 22px; font-size: .875rem; }
+.page[data-coach] .ksicChip, .page[data-coach] .chatQuestion .option, .page[data-coach] .unknownChoice { min-height: 44px; padding: 10px 15px; border-radius: var(--ui-r); font-size: .875rem; }
 .page[data-coach] .ksicChip strong, .page[data-coach] .chatQuestion .option strong, .page[data-coach] .unknownChoice strong { font-size: .875rem; }
 .page[data-coach] .ksicChip[data-recommended] { min-height: 48px; padding: 11px 18px; border: 1.5px solid var(--app-primary); background: var(--app-soft); color: var(--app-primary-text); box-shadow: 0 2px 10px rgba(49, 130, 246, .16); animation: ksicRecIn .36s cubic-bezier(.2, .9, .3, 1.2) both, ksicRecPulse 1.6s ease-out .4s 2; }
 .page[data-coach] .ksicChip[data-recommended] strong { font-size: .9375rem; font-weight: 700; color: var(--app-primary-text); }
@@ -960,7 +960,7 @@ button.workLogRow { min-height: 32px; }
 .workLogBody > span svg { color: color-mix(in srgb, var(--app-bg) 55%, var(--app-accent)); }
 .workLogMore { justify-self: start; grid-column: 1 / -1; min-height: 24px; padding: 0; border: 0; background: none; color: var(--app-primary-text); font-size: .78125rem; font-weight: 600; }
 /* 지금 질문 — 흰 카드 */
-.page[data-embedded][data-studio-pro] .chatQuestion[data-question-card] { margin-bottom: 4px; padding: 14px 14px 12px; border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-surface); box-shadow: 0 1px 2px rgba(16, 24, 40, .04); animation: intake-message .24s ease-out; }
+.page[data-embedded][data-studio-pro] .chatQuestion[data-question-card] { margin-bottom: 4px; padding: 14px 14px 12px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 1px 2px rgba(16, 24, 40, .04); animation: intake-message .24s ease-out; }
 .questionCardLabel { margin: 0 0 4px !important; color: var(--app-primary-text); font-size: .71875rem; font-weight: 650; line-height: 1.4; }
 .page[data-embedded][data-studio-pro] .chatQuestion[data-question-card] h2 { margin: 0; font-size: .9375rem; font-weight: 650; line-height: 1.45; }
 .page[data-embedded][data-studio-pro] .chatQuestion[data-question-card] .questionHint { margin: 4px 0 0 !important; color: var(--app-muted); font-size: .78125rem; line-height: 1.5; }
@@ -973,7 +973,7 @@ button.workLogRow { min-height: 32px; }
 .questionCardBack:hover:not(:disabled) { color: var(--app-text); text-decoration: underline; text-underline-offset: 3px; }
 /* 보기 칩 — 작고 각진 흰 칩. 고르면 파랑 */
 .page[data-embedded][data-studio-pro] .chatQuestion .options, .page[data-embedded][data-studio-pro] .chatQuestion .ksicChips, .page[data-embedded][data-studio-pro] .chatQuestion .chipRow { gap: 6px; }
-.page[data-embedded][data-studio-pro] .chatQuestion .option, .page[data-embedded][data-studio-pro] .chatQuestion .chip, .page[data-embedded][data-studio-pro] .chatQuestion .ksicChip, .page[data-embedded][data-studio-pro] .chatQuestion .unknownChoice, .page[data-embedded][data-studio-pro] .chatQuestion .presetChip { min-height: 34px; padding: 6px 12px; border: 1px solid var(--app-line); border-radius: 9px; background: var(--app-surface); color: var(--app-text); font-size: .8125rem; font-weight: 550; line-height: 1.35; box-shadow: none; }
+.page[data-embedded][data-studio-pro] .chatQuestion .option, .page[data-embedded][data-studio-pro] .chatQuestion .chip, .page[data-embedded][data-studio-pro] .chatQuestion .ksicChip, .page[data-embedded][data-studio-pro] .chatQuestion .unknownChoice, .page[data-embedded][data-studio-pro] .chatQuestion .presetChip { min-height: 34px; padding: 6px 12px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font-size: .8125rem; font-weight: 550; line-height: 1.35; box-shadow: none; }
 .page[data-embedded][data-studio-pro] .chatQuestion .option strong, .page[data-embedded][data-studio-pro] .chatQuestion .ksicChip strong, .page[data-embedded][data-studio-pro] .chatQuestion .unknownChoice strong { color: inherit; font-size: .8125rem; font-weight: 550; line-height: 1.35; }
 .page[data-embedded][data-studio-pro] .chatQuestion .option:hover, .page[data-embedded][data-studio-pro] .chatQuestion .chip:hover:not(:disabled), .page[data-embedded][data-studio-pro] .chatQuestion .ksicChip:hover:not(:disabled), .page[data-embedded][data-studio-pro] .chatQuestion .unknownChoice:hover:not(:disabled) { border-color: var(--app-line); background: var(--app-bg); }
 .page[data-embedded][data-studio-pro] .chatQuestion .unknownChoice { margin-top: 6px; color: var(--app-body); font-weight: 500; }
@@ -989,12 +989,12 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-studio-pro] .chatQuestion .stepLegend, .page[data-embedded][data-studio-pro] .chatQuestion .ksicLead { color: var(--app-muted); font-size: .75rem; }
 .page[data-embedded][data-studio-pro] .chatQuestion .multiSendHint { margin: 8px 0 0; color: var(--app-muted); font-size: .75rem; }
 /* "이렇게 바꿀게요" — 흰 카드, 줄마다 이름 · 지금(취소선) → 바꿀 글(강조) */
-.page[data-embedded][data-studio-pro] .changeCard { width: 100%; gap: 0; padding: 0; border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-surface); box-shadow: 0 1px 2px rgba(16, 24, 40, .04); overflow: hidden; }
+.page[data-embedded][data-studio-pro] .changeCard { width: 100%; gap: 0; padding: 0; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 1px 2px rgba(16, 24, 40, .04); overflow: hidden; }
 .page[data-embedded][data-studio-pro] .changeCard > b { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; color: var(--app-text); font-size: .84375rem; font-weight: 700; }
 .changeIcon { color: var(--app-primary-text); }
 .changeCount { margin-left: auto; color: var(--app-muted); font-size: .75rem; font-weight: 500; }
 .changeArrow { color: var(--app-muted); }
-.page[data-embedded][data-studio-pro] .changeCard > p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0 14px 8px; padding: 9px 11px; border-radius: 10px; background: var(--app-bg); font-size: .84375rem; line-height: 1.5; }
+.page[data-embedded][data-studio-pro] .changeCard > p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0 14px 8px; padding: 9px 11px; border-radius: var(--ui-r); background: var(--app-bg); font-size: .84375rem; line-height: 1.5; }
 .page[data-embedded][data-studio-pro] .changeCard > p > span { flex-basis: 100%; color: var(--app-muted); font-size: .71875rem; }
 .page[data-embedded][data-studio-pro] .changeCard > p > s { color: var(--app-muted); text-decoration-thickness: 1px; }
 .page[data-embedded][data-studio-pro] .changeCard > p > strong { padding: 0 4px; border-radius: 4px; background: var(--app-selected); color: var(--app-text); font-weight: 700; }
@@ -1010,11 +1010,11 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-studio-pro] .changeCard .chip.chipStrong:hover:not(:disabled), .page[data-embedded][data-studio-pro] .studioEditTurn .chip.chipStrong:hover:not(:disabled) { border-color: var(--app-primary-hover); background: var(--app-primary-hover); }
 .changeUndoNote { margin-left: auto; color: var(--app-muted); font-size: .71875rem; }
 .page[data-embedded][data-studio-pro] .studioEditTurn .changeCard { margin-top: 0; }
-.page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 32px; padding: 0 12px; border-radius: 9px; font-size: .8125rem; }
+.page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 32px; padding: 0 12px; border-radius: var(--ui-r); font-size: .8125rem; }
 /* 입력창 쪽 — 기다리는 요청 줄 · 추천 칩 줄 · 흰 입력 카드 */
 .page[data-embedded][data-studio-pro] .composer { display: flex; flex-direction: column; gap: 8px; padding: 6px 16px 12px; background: transparent; }
 .queueDock { display: grid; gap: 6px; }
-.queueRow { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 6px 6px 12px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); font-size: .8125rem; }
+.queueRow { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 6px 6px 12px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); font-size: .8125rem; }
 .queueBadge { flex: none; }
 .queueText { flex: 1; min-width: 0; overflow: hidden; color: var(--app-text); white-space: nowrap; text-overflow: ellipsis; }
 .page .queueText { overflow-wrap: normal; }
@@ -1023,26 +1023,26 @@ button.workLogRow { min-height: 32px; }
 .queueNote { margin: -2px 0 0 4px !important; color: var(--app-muted); font-size: .71875rem; }
 /* 두 줄까지 감싼다 — 셋째 줄로 넘치는 칩은 SuggestRow 가 통째로 숨긴다(칩 중간에서 글자가 잘리지 않게) */
 /* 로그인 전 안내 — 예시만 볼 수 있다는 것을 눈에 띄게, 예시 두 개는 바로 아래 */
-.loginNotice { display: grid; justify-items: center; gap: 12px; margin: 16px; padding: 20px 16px; border: 1.5px solid var(--app-text); border-radius: 16px; background: var(--app-surface); color: var(--app-body); font-size: .875rem; text-align: center; }
+.loginNotice { display: grid; justify-items: center; gap: 12px; margin: 16px; padding: 20px 16px; border: 1.5px solid var(--app-text); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-body); font-size: .875rem; text-align: center; }
 .loginNotice strong { font-size: 1rem; font-weight: 700; line-height: 1.5; color: var(--app-text); word-break: keep-all; }
 .loginNotice > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.loginNotice > div a { display: inline-flex; align-items: center; gap: 2px; min-height: 42px; padding: 0 14px; border: 1px solid var(--app-line-strong); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font-weight: 600; text-decoration: none; }
+.loginNotice > div a { display: inline-flex; align-items: center; gap: 2px; min-height: 42px; padding: 0 14px; border: 1px solid var(--app-line-strong); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font-weight: 600; text-decoration: none; }
 .loginNotice > div a:hover { background: var(--app-hover); }
 /* 대화 첫 화면 — 적을 말의 예와, 다른 시작 길 두 개(작게) */
 /* 인사 한 줄 아래에 다른 길 두 개를 작은 글 링크로(2026-11-15) — 알약 모양이면 '적기'와 '고르기'가 같은 무게로 보였다 */
 .page.page.page[data-embedded] .greeting.greeting:has(+ .chatQuestion .entryOther) { min-height: 0; margin-bottom: 8px; }
 /* 누르는 자리는 44px 단추로(점검 2026-11-16: 높이 32px 밑줄 글자라 휴대폰에서 누르기 어려웠다). 입력칸보다 가볍게 보이도록 옅은 테두리·회색 글자는 그대로 */
 .entryOther { display: flex; flex-wrap: wrap; gap: 8px; }
-.entryOther button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 10px; background: transparent; color: var(--app-muted); font: inherit; font-size: .875rem; cursor: pointer; }
+.entryOther button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: transparent; color: var(--app-muted); font: inherit; font-size: .875rem; cursor: pointer; }
 .entryOther button:hover:not(:disabled) { border-color: var(--app-line-strong); color: var(--app-text); }
 /* 업종 기준값으로 채운 답 — 누르면 고친다 */
-.understood { margin: 4px 0 16px; padding: 14px; border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-surface); animation: depthCardIn .35s both; }
+.understood { margin: 4px 0 16px; padding: 14px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); animation: depthCardIn .35s both; }
 @media (prefers-reduced-motion: reduce) { .understood { animation: none; } }
 .understood h3 { margin: 0 0 10px; font-size: .875rem; font-weight: 700; color: var(--app-text); }
 .understood h3 small { margin-left: 6px; font-size: .75rem; font-weight: 400; color: var(--app-muted); }
 .understood > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.understood button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 36px; padding: 4px 12px; border: 1px dashed var(--app-line-strong); border-radius: 999px; background: transparent; color: var(--app-text); font: inherit; font-size: .8125rem; font-weight: 500; text-align: left; }
-.understood [data-fixed] { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 4px 12px; border: 1px solid var(--app-text); border-radius: 999px; color: var(--app-text); font-size: .8125rem; font-weight: 600; }
+.understood button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 36px; padding: 4px 12px; border: 1px dashed var(--app-line-strong); border-radius: var(--ui-r); background: transparent; color: var(--app-text); font: inherit; font-size: .8125rem; font-weight: 500; text-align: left; }
+.understood [data-fixed] { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 4px 12px; border: 1px solid var(--app-text); border-radius: var(--ui-r); color: var(--app-text); font-size: .8125rem; font-weight: 600; }
 .understood [data-fixed] small { flex: none; color: var(--app-muted); font-size: .75rem; font-weight: 400; }
 .understood button small { flex: none; color: var(--app-muted); font-size: .75rem; font-weight: 400; }
 .understandWait { margin: 4px 0 16px; color: var(--app-muted); font-size: .9375rem; }
@@ -1059,13 +1059,13 @@ button.workLogRow { min-height: 32px; }
 .suggestRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .suggestLabel { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-right: 2px; color: var(--app-muted); font-size: .75rem; white-space: nowrap; }
 /* 긴 추천도 끝까지 읽히게 두 줄까지(…20시간으로 바… 처럼 잘렸다 — PC 점검 2026-10-24). PC 누르는 자리 32px */
-.suggestChip { flex: 0 1 auto; max-width: 100%; min-height: 32px; padding: 6px 12px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-surface); color: var(--app-body); font-size: .78125rem; font-weight: 550; line-height: 1.35; text-align: left; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.suggestChip { flex: 0 1 auto; max-width: 100%; min-height: 32px; padding: 6px 12px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-body); font-size: .78125rem; font-weight: 550; line-height: 1.35; text-align: left; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .suggestChip:hover { border-color: var(--app-line); color: var(--app-text); }
 .suggestRow > [hidden] { display: none; }
 /* 둘째 줄 칩이 첫 칩과 같은 왼쪽 선에서 시작하게 — '추천' 글자 폭만큼 줄 전체를 들이고 글자만 내어 둔다(r37 점검) */
 .suggestRow:has(> .suggestLabel:not([hidden])) { padding-left: 48px; }
 .suggestRow > .suggestLabel:not([hidden]) { width: 42px; margin-left: -48px; margin-right: 0; }
-.page[data-embedded][data-studio-pro] .composerShell { padding: 10px 10px 8px 12px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-surface); box-shadow: 0 2px 10px rgba(16, 24, 40, .05); }
+.page[data-embedded][data-studio-pro] .composerShell { padding: 10px 10px 8px 12px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 2px 10px rgba(16, 24, 40, .05); }
 .page[data-embedded][data-studio-pro] .composerShell:focus-within { border-color: var(--app-primary); background: var(--app-surface); box-shadow: 0 2px 10px rgba(16, 24, 40, .05); outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
 .page[data-embedded][data-studio-pro] .composerRow { display: block; }
 .page[data-embedded][data-studio-pro] .composerRow textarea { width: 100%; min-height: 40px; padding: 8px 2px 10px; color: var(--app-text); font-size: .90625rem; line-height: 1.5; }
@@ -1078,7 +1078,7 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-studio-pro] .composerTarget small { color: var(--app-muted); }
 .page[data-embedded][data-studio-pro] .composerContext { padding: 2px 2px 0; }
 .composerBar { display: flex; align-items: center; gap: 4px; min-height: 32px; }
-.composerAction { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 32px; margin-left: -4px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--app-muted); font-size: .75rem; white-space: nowrap; }
+.composerAction { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 32px; margin-left: -4px; padding: 0 8px; border: 0; border-radius: var(--ui-r); background: transparent; color: var(--app-muted); font-size: .75rem; white-space: nowrap; }
 .composerAction:hover { background: var(--app-raised); color: var(--app-body); }
 .composerAction[aria-pressed="true"] { background: var(--app-soft); color: var(--app-primary-text); }
 .page[data-embedded][data-studio-pro] .sendButton { flex: 0 0 32px; width: 32px; height: 32px; margin-left: auto; background: var(--app-primary); }
@@ -1120,7 +1120,7 @@ button.workLogRow { min-height: 32px; }
 .composerRound:disabled { color: var(--app-line-strong); cursor: default; }
 .composerRound[aria-pressed="true"] { background: var(--app-danger-bg); box-shadow: inset 0 0 0 1px var(--app-danger); color: var(--app-danger); }
 .composerRound:focus-visible, .modePill:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
-.modePill { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; box-sizing: border-box; min-width: 0; max-width: 160px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--app-line); color: var(--app-body); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; }
+.modePill { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; box-sizing: border-box; min-width: 0; max-width: 160px; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--ui-r); background: transparent; box-shadow: inset 0 0 0 1px var(--app-line); color: var(--app-body); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; }
 .modePill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modePill svg { flex: none; width: 14px; height: 14px; }
 .modePill:hover { background: var(--app-raised); color: var(--app-text); }
@@ -1136,20 +1136,20 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-studio-pro] .inputContent { padding: 8px 16px 16px; }
 .page[data-embedded][data-studio-pro] .assistantMessage { margin: 0 0 20px; font-size: .875rem; line-height: 1.65; }
 .page[data-embedded][data-studio-pro] .assistantMessage > p, .page[data-embedded][data-studio-pro] .assistantMessage > .conversationText, .page[data-embedded][data-studio-pro] .chatQuestion h2 { font-size: .875rem; line-height: 1.65; }
-.page[data-embedded][data-studio-pro] .userMessage { max-width: 70%; margin: 0 0 20px auto; padding: 12px 16px; border-radius: 16px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: .875rem; line-height: 1.65; }
-.page[data-embedded][data-studio-pro] .chatQuestion[data-question-card], .page[data-embedded][data-studio-pro] .changeCard { border-radius: 12px; box-shadow: none; }
+.page[data-embedded][data-studio-pro] .userMessage { max-width: 70%; margin: 0 0 20px auto; padding: 12px 16px; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: .875rem; line-height: 1.65; }
+.page[data-embedded][data-studio-pro] .chatQuestion[data-question-card], .page[data-embedded][data-studio-pro] .changeCard { border-radius: var(--ui-r); box-shadow: none; }
 .page[data-embedded][data-studio-pro] .chatQuestion[data-question-card] { padding: 16px; }
-.page[data-embedded][data-studio-pro] .changeCard .chip, .page[data-embedded][data-studio-pro] .studioEditTurn .chip, .page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: .875rem; }
+.page[data-embedded][data-studio-pro] .changeCard .chip, .page[data-embedded][data-studio-pro] .studioEditTurn .chip, .page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 36px; padding: 0 14px; border-radius: var(--ui-r); font-size: .875rem; }
 .page[data-embedded][data-studio-pro] .messageMeta { gap: 16px; margin: -12px 0 20px; }
-.page[data-embedded][data-studio-pro] .metaButton { width: 28px; height: 28px; margin: 0 -6px; border-radius: 999px; }
+.page[data-embedded][data-studio-pro] .metaButton { width: 28px; height: 28px; margin: 0 -6px; border-radius: var(--ui-r); }
 .page[data-embedded][data-studio-pro] .composer { gap: 12px; padding: 12px 16px 16px; }
-.page[data-embedded][data-studio-pro] .composerShell, .page[data-embedded][data-studio-pro] .composerShell:focus-within { padding: 12px 12px 10px; border: 0; border-radius: 12px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line), 0 8px 24px -12px color-mix(in srgb, var(--app-text) 20%, transparent); }
+.page[data-embedded][data-studio-pro] .composerShell, .page[data-embedded][data-studio-pro] .composerShell:focus-within { padding: 12px 12px 10px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line), 0 8px 24px -12px color-mix(in srgb, var(--app-text) 20%, transparent); }
 .page[data-embedded][data-studio-pro] .composerShell:focus-within { box-shadow: 0 0 0 1px var(--app-primary), 0 8px 24px -12px color-mix(in srgb, var(--app-text) 20%, transparent); }
 .page[data-embedded][data-studio-pro] .composerRow textarea { min-height: 28px; padding: 4px 4px 8px; font-size: .875rem; line-height: 1.5; }
 /* 제안 알약 32 r999 — 모두 흰 바탕 1px 선(첫 칩만 채우면 위 '계획서 보기'와 검은 단추가 둘이었다, 2026-11-10). '추천' 글자는 낭독기에만(무리 이름 aria-label) */
 .page[data-embedded] .suggestRow { gap: 8px; padding-left: 0; }
 .page[data-embedded] .suggestRow > .suggestLabel { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.page[data-embedded] .suggestChip { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line); color: var(--app-body); font-size: .875rem; font-weight: 400; line-height: 1.3; white-space: nowrap; text-wrap: nowrap; }
+.page[data-embedded] .suggestChip { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line); color: var(--app-body); font-size: .875rem; font-weight: 400; line-height: 1.3; white-space: nowrap; text-wrap: nowrap; }
 .page[data-embedded] .suggestChip:hover { background: var(--app-raised); color: var(--app-text); }
 /* PC 는 두 줄까지 감싼다 — 넘치는 칩은 SuggestRow 가 통째로 숨긴다(칩 중간에서 잘리지 않게) */
 .page[data-embedded][data-studio-pro] .suggestChip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -1163,14 +1163,14 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded]:not([data-studio-pro]) .greeting p { font-size: 1rem; line-height: 1.5625; }
 .page[data-embedded]:not([data-studio-pro]) .greeting { margin-bottom: 4px; }
 .page[data-embedded]:not([data-studio-pro]) .messageMeta { margin: 0 0 16px; color: var(--app-muted); }
-.page[data-embedded]:not([data-studio-pro]) .userMessage { max-width: 80%; margin: 0 0 18px auto; padding: 12px 16px; border-radius: 24px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: 1rem; line-height: 1.5625; }
-.page[data-embedded]:not([data-studio-pro]) .changeCard { border-radius: 12px; }
-.page[data-embedded]:not([data-studio-pro]) .changeCard .chip, .page[data-embedded]:not([data-studio-pro]) .studioEditTurn .chip { position: relative; min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 1rem; }
+.page[data-embedded]:not([data-studio-pro]) .userMessage { max-width: 80%; margin: 0 0 18px auto; padding: 12px 16px; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: 1rem; line-height: 1.5625; }
+.page[data-embedded]:not([data-studio-pro]) .changeCard { border-radius: var(--ui-r); }
+.page[data-embedded]:not([data-studio-pro]) .changeCard .chip, .page[data-embedded]:not([data-studio-pro]) .studioEditTurn .chip { position: relative; min-height: 36px; padding: 0 14px; border-radius: var(--ui-r); font-size: 1rem; }
 .page[data-embedded]:not([data-studio-pro]) .changeCard .chip::after, .page[data-embedded]:not([data-studio-pro]) .studioEditTurn .chip::after { content: ""; position: absolute; inset: -4px 0; }
-.page[data-embedded]:not([data-studio-pro]) .metaButton { width: 28px; height: 28px; border-radius: 999px; }
+.page[data-embedded]:not([data-studio-pro]) .metaButton { width: 28px; height: 28px; border-radius: var(--ui-r); }
 .page[data-embedded]:not([data-studio-pro]) .metaButton::after { inset: -8px; }
 .page[data-embedded]:not([data-studio-pro]) .composer { display: flex; flex-direction: column; gap: 12px; padding: 0 8px max(16px, env(safe-area-inset-bottom)); background: transparent; }
-.page[data-embedded]:not([data-studio-pro]) .composerShell, .page[data-embedded]:not([data-studio-pro]) .composerShell:focus-within { padding: 12px 12px 10px; border: 0; border-radius: 28px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line), 0 -8px 32px -16px color-mix(in srgb, var(--app-text) 20%, transparent); }
+.page[data-embedded]:not([data-studio-pro]) .composerShell, .page[data-embedded]:not([data-studio-pro]) .composerShell:focus-within { padding: 12px 12px 10px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line), 0 -8px 32px -16px color-mix(in srgb, var(--app-text) 20%, transparent); }
 .page[data-embedded]:not([data-studio-pro]) .composerShell:focus-within { box-shadow: 0 0 0 1px var(--app-primary), 0 -8px 32px -16px color-mix(in srgb, var(--app-text) 20%, transparent); }
 .page[data-embedded]:not([data-studio-pro]) .composerRow textarea { min-height: 40px; padding: 4px 4px 8px; font-size: 1rem; line-height: 1.5; }
 .page[data-embedded]:not([data-studio-pro]) .composerBar[data-studio-bar] { gap: 8px; min-height: 36px; }
@@ -1201,19 +1201,19 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-studio-pro] .workLogRow { min-height: 28px; color: var(--app-muted); font-size: 1rem; line-height: 1.375; }
 .page[data-embedded][data-studio-pro] button.workLogRow { min-height: 28px; }
 .page[data-embedded][data-studio-pro] .messageMeta { gap: 0; margin: -8px 0 16px; color: var(--app-text); }
-.page[data-embedded][data-studio-pro] .metaButton { width: 28px; height: 28px; margin: 0; border-radius: 999px; color: var(--app-text); }
+.page[data-embedded][data-studio-pro] .metaButton { width: 28px; height: 28px; margin: 0; border-radius: var(--ui-r); color: var(--app-text); }
 .page[data-embedded][data-studio-pro] .metaButton:hover { background: var(--app-hover); color: var(--app-text); }
-.page[data-embedded][data-studio-pro] .chatQuestion[data-question-card], .page[data-embedded][data-studio-pro] .changeCard { border: 0; border-radius: 12px; background: var(--app-surface); box-shadow: var(--app-ring-shadow); }
+.page[data-embedded][data-studio-pro] .chatQuestion[data-question-card], .page[data-embedded][data-studio-pro] .changeCard { border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: var(--app-ring-shadow); }
 .page[data-embedded][data-studio-pro] .chatQuestion[data-question-card] { padding: 10px 10px 10px 16px; }
-.page[data-embedded][data-studio-pro] .changeCard .chip, .page[data-embedded][data-studio-pro] .studioEditTurn .chip, .page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-text); font-size: .875rem; font-weight: 400; }
+.page[data-embedded][data-studio-pro] .changeCard .chip, .page[data-embedded][data-studio-pro] .studioEditTurn .chip, .page[data-embedded][data-studio-pro] .lockedTurn .chipRow .chip, .page[data-embedded][data-studio-pro] .editTurn .chipRow .chip { min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-text); font-size: .875rem; font-weight: 400; }
 .page[data-embedded][data-studio-pro] .changeCard .chip.chipStrong, .page[data-embedded][data-studio-pro] .studioEditTurn .chip.chipStrong, .page[data-embedded][data-studio-pro] .lockedTurn .chip.chipStrong { background: var(--app-selected); box-shadow: none; color: var(--app-selected-text); }
 .page[data-embedded][data-studio-pro] .composer { gap: 8px; padding: 0 8px 8px; }
 .page[data-embedded][data-studio-pro] .suggestRow { flex-wrap: nowrap; gap: 6px; overflow-x: auto; margin: 0 -8px; padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; }
 .page[data-embedded][data-studio-pro] .suggestRow::-webkit-scrollbar { display: none; }
 .page[data-embedded][data-studio-pro] .suggestRow > .suggestChip { flex: none; max-width: none; }
-.page[data-embedded][data-studio-pro] .suggestChip { min-height: 28px; height: 28px; padding: 4px 8px; border: 0; border-radius: 999px; background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-text); font-size: .875rem; font-weight: 400; line-height: 1.5; }
+.page[data-embedded][data-studio-pro] .suggestChip { min-height: 28px; height: 28px; padding: 4px 8px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-text); font-size: .875rem; font-weight: 400; line-height: 1.5; }
 .page[data-embedded][data-studio-pro] .suggestChip:hover { background: var(--app-raised); }
-.page[data-embedded][data-studio-pro] .composerShell, .page[data-embedded][data-studio-pro] .composerShell:focus-within { min-height: 96px; padding: 12px; border: 0; border-radius: 26px; background: var(--app-surface); box-shadow: var(--app-ring-shadow); outline-color: transparent; }
+.page[data-embedded][data-studio-pro] .composerShell, .page[data-embedded][data-studio-pro] .composerShell:focus-within { min-height: 96px; padding: 12px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: var(--app-ring-shadow); outline-color: transparent; }
 .page[data-embedded][data-studio-pro] .composerShell:focus-within { box-shadow: 0 0 0 2px var(--app-focus-ring), var(--app-ring-shadow); }
 .page[data-embedded][data-studio-pro] .composerRow textarea { min-height: 36px; padding: 2px 0 6px; color: var(--app-text); font-size: 1rem; line-height: 1.5; }
 .page[data-embedded][data-studio-pro] .composerRow textarea::placeholder { color: var(--app-muted); }
@@ -1229,7 +1229,7 @@ button.workLogRow { min-height: 32px; }
 /* 휴대폰 — 입력 상자 · 말풍선 그림자를 판 그림자로(색은 토큰) */
 .page[data-embedded]:not([data-studio-pro]) .userMessage { box-shadow: var(--app-ring-shadow); color: var(--app-body); }
 .page[data-embedded]:not([data-studio-pro]) .assistantMessage, .page[data-embedded]:not([data-studio-pro]) .assistantMessage > p, .page[data-embedded]:not([data-studio-pro]) .assistantMessage > .conversationText { color: var(--app-body); }
-.page[data-embedded]:not([data-studio-pro]) .composerShell, .page[data-embedded]:not([data-studio-pro]) .composerShell:focus-within { min-height: 95px; border-radius: 26px; box-shadow: var(--app-ring-shadow); }
+.page[data-embedded]:not([data-studio-pro]) .composerShell, .page[data-embedded]:not([data-studio-pro]) .composerShell:focus-within { min-height: 95px; border-radius: var(--ui-r); box-shadow: var(--app-ring-shadow); }
 .page[data-embedded]:not([data-studio-pro]) .composerBar[data-studio-bar] { margin-left: -3px; }
 .page[data-embedded]:not([data-studio-pro]) .composerShell:focus-within { box-shadow: 0 0 0 2px var(--app-focus-ring), var(--app-ring-shadow); }
 .page[data-embedded]:not([data-studio-pro]) .composerRound { background: var(--app-surface); box-shadow: inset 0 0 0 1px var(--app-line-strong); color: var(--app-text); }
@@ -1262,7 +1262,7 @@ button.workLogRow { min-height: 32px; }
 .page[data-coach] .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .presetChip, .sendPartial, .option),
 .page[data-embedded][data-studio-pro] .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .presetChip, .sendPartial, .option) {
   position: relative; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: auto; min-width: 0; min-height: 32px; height: auto;
-  margin-top: 0; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--app-fill); box-shadow: none; color: var(--app-text);
+  margin-top: 0; padding: 6px 12px; border: 0; border-radius: var(--ui-r); background: var(--app-fill); box-shadow: none; color: var(--app-text);
   font-size: .875rem; font-weight: 400; line-height: 1.43; text-align: left; transition: background-color .15s ease, color .15s ease, transform .15s ease, scale var(--press-out) var(--press-ease);
 }
 .page .chatQuestion :is(.chip, .ksicChip, .unknownChoice, .option) :is(strong, small) { font-size: inherit; font-weight: inherit; line-height: inherit; color: inherit; }
@@ -1288,7 +1288,7 @@ button.workLogRow { min-height: 32px; }
 .userActions { display: flex; justify-content: flex-end; gap: 2px; height: 28px; margin: 0 0 12px; opacity: 0; pointer-events: none; transition: opacity .15s ease; }
 /* 누른 뒤 남은 포커스(:focus-within)로 아이콘이 계속 떠 있었다 — 마우스 올림과 키보드 포커스(:focus-visible)일 때만(2026-11-29) */
 .chatTurn:hover > .userActions, .chatTurn:has(:focus-visible) > .userActions { opacity: 1; pointer-events: auto; }
-.userActions .messageEdit, .page[data-embedded][data-studio-pro] .userActions .messageEdit { position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--app-muted); cursor: pointer; }
+.userActions .messageEdit, .page[data-embedded][data-studio-pro] .userActions .messageEdit { position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: var(--ui-r); background: transparent; color: var(--app-muted); cursor: pointer; }
 .userActions .messageEdit::after { content: none; }
 .userActions .messageEdit:hover { background: var(--app-fill); color: var(--app-text); }
 .userActions .messageEdit:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
@@ -1301,14 +1301,14 @@ button.workLogRow { min-height: 32px; }
 @keyframes intake-card-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 .page .chatQuestion[data-chat-question], .page[data-embedded][data-studio-pro] .chatQuestion[data-question-card] { animation: intake-card-rise .2s cubic-bezier(.2, .8, .2, 1) backwards; }
 .page .chatQuestion[data-chat-question] > :not(h2):not(.chatSpeaker) { animation: none; }
-.workLogCard { margin: 0 0 12px; padding: 10px 10px 10px 14px; border-radius: 12px; background: var(--app-surface); box-shadow: var(--app-ring-shadow); animation: intake-card-rise .2s cubic-bezier(.2, .8, .2, 1) backwards; }
+.workLogCard { margin: 0 0 12px; padding: 10px 10px 10px 14px; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: var(--app-ring-shadow); animation: intake-card-rise .2s cubic-bezier(.2, .8, .2, 1) backwards; }
 .workLogCardHead { display: flex; align-items: flex-start; gap: 10px; }
 .workLogCardHead > svg { flex: none; margin-top: 3px; }
 .workLogCardText { flex: 1; min-width: 0; }
 .workLogCardText p { margin: 0; }
 .workLogCardTitle { color: var(--app-text); font-size: .9375rem; font-weight: 500; line-height: 1.5; }
 .workLogCardSub { color: var(--app-muted); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
-.workLogCardButton { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 28px; padding: 4px 8px 4px 10px; border: 0; border-radius: 999px; background: var(--app-fill); color: var(--app-text); font: inherit; font-size: .875rem; line-height: 1.43; cursor: pointer; }
+.workLogCardButton { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 28px; padding: 4px 8px 4px 10px; border: 0; border-radius: var(--ui-r); background: var(--app-fill); color: var(--app-text); font: inherit; font-size: .875rem; line-height: 1.43; cursor: pointer; }
 .workLogCardButton:hover { background: var(--app-fill-hover); }
 .workLogCardButton:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .workLogCard .workLogBody { margin: 8px 0 0 7px; }
@@ -1326,7 +1326,7 @@ button.workLogRow { min-height: 32px; }
 }
 
 /* '잘 모르겠어요' — 선택지 줄의 마지막 칩으로(2026-11-28 사장님: Claude 의 '직접 입력'처럼 답 가운데 하나). 진짜 답과 헷갈리지 않게 채운 알약이 아니라 테두리만 있는 옅은 칩. 예전 밑줄 글자 단추(2026-11-04)는 덧붙인 것처럼 보였다 */
-.page.page.page .chatQuestion .unknownChoice.unknownChoice, .page.page.page .chatQuestion .unknownChoice.unknownChoice:hover:not(:disabled) { display: inline-flex; flex-basis: auto; width: max-content; min-height: 32px; margin-top: 6px; padding: 6px 12px; border: 1px dashed var(--app-line-strong); border-radius: 999px; background: transparent; color: var(--app-muted); text-decoration: none; transform: none; }
+.page.page.page .chatQuestion .unknownChoice.unknownChoice, .page.page.page .chatQuestion .unknownChoice.unknownChoice:hover:not(:disabled) { display: inline-flex; flex-basis: auto; width: max-content; min-height: 32px; margin-top: 6px; padding: 6px 12px; border: 1px dashed var(--app-line-strong); border-radius: var(--ui-r); background: transparent; color: var(--app-muted); text-decoration: none; transform: none; }
 .page.page.page .chatQuestion .unknownChoice.unknownChoice:hover:not(:disabled) { border-style: solid; color: var(--app-text); }
 .page.page.page .chatQuestion .unknownChoice.unknownChoice[aria-pressed="true"], .page.page.page .chatQuestion .unknownChoice.unknownChoice[aria-pressed="true"]:hover:not(:disabled) { border-style: solid; border-color: var(--app-text); background: var(--app-soft); color: var(--app-text); font-weight: 600; }
 
@@ -1344,14 +1344,14 @@ button.workLogRow { min-height: 32px; }
 /* 흰 질문 카드가 없는 화면(휴대폰 대화)은 바탕이 회색이라 연회색 판이 묻힌다 — 흰 판으로 */
 .page :is(.chatQuestion:not([data-question-card]), .resultNames) { --app-choice-bg: var(--app-surface); }
 .page:is([data-embedded][data-studio-pro], [data-coach], *) :is(.chatQuestion, .resultNames) :is(.chip, .ksicChip, .ksicChip[data-recommended], .presetChip, .sendPartial, .option) {
-  min-height: 40px; padding: 8px 16px; border: 0; border-radius: 12px; background: var(--app-choice-bg); box-shadow: none; color: var(--app-text);
+  min-height: 40px; padding: 8px 16px; border: 0; border-radius: var(--ui-r); background: var(--app-choice-bg); box-shadow: none; color: var(--app-text);
 }
 .page:is([data-embedded][data-studio-pro], [data-coach], *) :is(.chatQuestion, .resultNames) :is(.chip, .ksicChip, .ksicChip[data-recommended], .presetChip, .sendPartial, .option):hover:not(:disabled) { background: var(--app-choice-bg-hover); color: var(--app-text); }
 .page:is([data-embedded][data-studio-pro], [data-coach], *) .chatQuestion :is(.chip, .ksicChip, .ksicChip[data-recommended], .option):is([aria-pressed="true"], [data-selected="true"]),
 .page:is([data-embedded][data-studio-pro], [data-coach], *) .chatQuestion :is(.chip, .ksicChip, .ksicChip[data-recommended], .option):is([aria-pressed="true"], [data-selected="true"]):hover:not(:disabled) { background: var(--app-choice-accent-bg); box-shadow: inset 0 0 0 1.5px var(--app-choice-accent); color: var(--app-choice-accent); }
 .page:is([data-embedded][data-studio-pro], [data-coach], *) .chatQuestion .chip.chipStrong { background: var(--app-choice-accent); box-shadow: none; color: var(--app-on-choice); }
 .page .chatQuestion .ksicChip strong { display: inline-flex; align-items: center; gap: 6px; }
-.chipTag { display: inline-flex; flex: none; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--app-choice-accent); color: var(--app-on-choice); font-size: .6875rem; font-weight: 700; line-height: 1; letter-spacing: 0; }
+.chipTag { display: inline-flex; flex: none; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--ui-r-tag); background: var(--app-choice-accent); color: var(--app-on-choice); font-size: .6875rem; font-weight: 700; line-height: 1; letter-spacing: 0; }
 .suggestionNote .chipTag { height: 18px; padding: 0 6px; font-size: .625rem; }
 .page .suggestionNote { gap: 6px; color: var(--app-muted); font-weight: 400; }
 /* 휴대폰 작업실 진행선 — 머리 바로 아래 2px, 선택지와 같은 파랑 */
@@ -1365,7 +1365,7 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-focus] { position: relative; background: transparent; }
 .page[data-embedded][data-studio-pro][data-focus] .inputContent { width: 100%; max-width: 704px; padding: 20px 16px 16px; }
 .page[data-embedded][data-studio-pro][data-focus] .composer { width: 100%; max-width: 704px; margin-inline: auto; padding: 0 16px 20px; }
-.page[data-embedded][data-studio-pro][data-focus] .composerShell, .page[data-embedded][data-studio-pro][data-focus] .composerShell:focus-within { border-radius: 28px; box-shadow: var(--app-pop-shadow); }
+.page[data-embedded][data-studio-pro][data-focus] .composerShell, .page[data-embedded][data-studio-pro][data-focus] .composerShell:focus-within { border-radius: var(--ui-r); box-shadow: var(--app-pop-shadow); }
 .page[data-embedded][data-studio-pro][data-focus] .composerShell:focus-within { box-shadow: 0 0 0 2px var(--app-focus-ring), var(--app-pop-shadow); }
 /* 입력창이 없을 때(사업 방향 정리 중)만 남는 요약 단추 줄도 대화 줄 폭 안에 */
 .page[data-embedded][data-studio-pro][data-focus] :is(.paneBar, .statusLine) { width: 100%; max-width: 704px; margin-inline: auto; padding-inline: 16px; border-bottom: 0; background: transparent; }
@@ -1375,7 +1375,7 @@ button.workLogRow { min-height: 32px; }
 .focusStatus { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 0 8px; }
 .page[data-embedded] .focusStatus .paneProgress { height: 2px; border-radius: 2px; background: var(--app-fill); }
 .page[data-embedded] .focusStatus .paneProgress > span { border-radius: 2px; background: var(--app-text); }
-.page .focusPill { position: relative; flex: none; min-height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.page .focusPill { position: relative; flex: none; min-height: 28px; padding: 0 12px; border: 0; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 0 0 1px var(--app-line); color: var(--app-text); font-size: .75rem; font-weight: 500; white-space: nowrap; }
 .focusPill[aria-expanded=true] { background: var(--app-inverse); box-shadow: none; color: var(--app-on-inverse); }
 @media (pointer: coarse) { .focusPill::before { content: ""; position: absolute; inset: -8px 0; } }
 /* 서랍 — 오른쪽에서 밀려 나온다. 자리만 옮긴다(투명하게 두고 기다리지 않는다) */
@@ -1432,7 +1432,7 @@ button.workLogRow { min-height: 32px; }
 .page.page[data-embedded] .workLogCardTitle { font-size: 1rem; }
 .page.page[data-embedded] .workLogCardSub, .page.page[data-embedded] .workLogCardButton { font-size: .875rem; }
 /* 내 말풍선 — 메타 AI 실측: 납작한 회색, 둥근 22, 안쪽 9×16, 16px, 그림자 없음(2026-11-15) */
-.page.page.page[data-embedded] .userMessage { padding: 9px 16px; border-radius: 22px; background: var(--app-surface); box-shadow: 0 1px 2px color-mix(in srgb, var(--app-text) 7%, transparent), 0 8px 20px -8px color-mix(in srgb, var(--app-text) 18%, transparent); color: var(--app-text); font-size: 1rem; line-height: 1.625; }
+.page.page.page[data-embedded] .userMessage { padding: 9px 16px; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: 0 1px 2px color-mix(in srgb, var(--app-text) 7%, transparent), 0 8px 20px -8px color-mix(in srgb, var(--app-text) 18%, transparent); color: var(--app-text); font-size: 1rem; line-height: 1.625; }
 /* 대화 칸에 남은 작은 글씨도 보조 14 로(2026-11-15) — 채운 값 요약 · 채운 값 이름표 */
 .page.page[data-embedded] .understood h3 > button > span, .page.page[data-embedded] .understood h3 small, .page.page[data-embedded] .understood button small { font-size: .875rem; }
 /* 휴대폰에서 누르기 작던 두 곳(2026-11-15 휴대폰 점검) — 채운 값 카드 펼치기(높이 21) · 답 복사/고치기(28×28). 보이는 크기는 그대로 두고 누르는 자리만 44 로 넓힌다 */
@@ -1443,7 +1443,7 @@ button.workLogRow { min-height: 32px; }
   .messageMeta .messageEdit::before, .userActions .messageEdit::before { content: ""; position: absolute; inset: -8px; }
 }
 /* 계획서 작성 시작 실패 — 맨 위 한 줄 끝의 [다시 시도] · [로그인하고 이어가기] */
-.statusAction { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin-left: auto; padding: 4px 12px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.statusAction { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin-left: auto; padding: 4px 12px; border: 1px solid currentColor; border-radius: var(--ui-r); background: transparent; color: inherit; font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .statusAction:disabled { opacity: .5; cursor: default; }
 
 /* 채운 값·알아들은 값 — 상자 대신 진행자 말 아래 한 줄짜리 작은 표시(2026-11-28 사장님: ChatGPT 의 '메모리 업데이트됨'처럼). 누르면 펼쳐서 고친다 */
@@ -1471,7 +1471,7 @@ button.workLogRow { min-height: 32px; }
 .assumed h3 { margin: 0 0 8px; font-size: .875rem; font-weight: 600; color: var(--app-text); }
 .assumed h3 small { margin-left: 6px; font-size: .75rem; font-weight: 400; color: var(--app-muted); }
 .assumed > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.assumed button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 36px; padding: 6px 12px; border: 1px dashed var(--app-line-strong); border-radius: 999px; background: transparent; color: var(--app-text); font: inherit; font-size: .875rem; text-align: left; cursor: pointer; }
+.assumed button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 36px; padding: 6px 12px; border: 1px dashed var(--app-line-strong); border-radius: var(--ui-r); background: transparent; color: var(--app-text); font: inherit; font-size: .875rem; text-align: left; cursor: pointer; }
 .assumed button small { flex: none; color: var(--app-muted); font-size: .75rem; }
 .assumed button:hover:not(:disabled) { border-style: solid; border-color: var(--app-text); }
 
@@ -1531,7 +1531,7 @@ button.workLogRow { min-height: 32px; }
 .result .resultPart > .resultLabel, .assumed.assumed > h3 { color: var(--app-text); font-size: .9375rem; font-weight: 700; }
 /* 사업 이름 고르기 — 테두리 · 바탕이 있는 단추, 고른 이름은 ✓ + 파란 테두리 */
 .nameOptions { display: flex; flex-wrap: wrap; gap: 8px; }
-.result .nameOption { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; padding: 8px 16px; border: 1px solid var(--app-line-strong); border-radius: 12px; background: var(--app-surface); color: var(--app-text); font: inherit; font-size: .9375rem; font-weight: 500; text-align: left; cursor: pointer; }
+.result .nameOption { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; padding: 8px 16px; border: 1px solid var(--app-line-strong); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font: inherit; font-size: .9375rem; font-weight: 500; text-align: left; cursor: pointer; }
 .result .nameOption:hover:not(:disabled) { border-color: var(--app-text); }
 .result .nameOption[aria-pressed="true"] { border: 2px solid var(--app-text); padding: 7px 15px; background: var(--app-soft); color: var(--app-text); cursor: default; }
 .result .nameOption[aria-pressed="true"] .resultNameText { color: inherit; font-size: inherit; line-height: inherit; }
@@ -1545,7 +1545,7 @@ button.workLogRow { min-height: 32px; }
 /* AI 추천 다른 시작 방법 — 고르는 카드(테두리 · 바탕), 누르면 '이렇게 시작해요'가 그 안으로 바뀐다 */
 .result .startOptions { display: grid; gap: 8px; margin: 6px 0 0; }
 .result .startOptions > .startOptionsHead { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--app-muted); font-size: .8125rem; font-weight: 600; }
-.result .startOption { display: grid; gap: 4px; width: 100%; margin: 0; padding: 12px 14px; border: 1px solid var(--app-line-strong); border-radius: 12px; background: var(--app-surface); color: var(--app-text); font: inherit; text-align: left; cursor: pointer; }
+.result .startOption { display: grid; gap: 4px; width: 100%; margin: 0; padding: 12px 14px; border: 1px solid var(--app-line-strong); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font: inherit; text-align: left; cursor: pointer; }
 .result .startOption:hover:not(:disabled) { border-color: var(--app-text); }
 .result .startOption:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .result .startOption > b { font-size: .9375rem; font-weight: 700; }
@@ -1559,12 +1559,12 @@ button.workLogRow { min-height: 32px; }
 .queueButton { position: relative; }
 
 /* 결제 직후 한 번(시안 B) — 작업실 위 큰 초록 체크 1.9초, 그 뒤 대화 칸의 영수증 한 줄로 남는다 */
-.paidMoment { composes: tokens from "../../../components/workspace-theme.module.css"; position:fixed; inset:0; z-index:1200; display:grid; place-items:center; padding:max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background:color-mix(in srgb, var(--app-bg) 82%, transparent); backdrop-filter:blur(3px); animation:paidFade 1.9s ease forwards; pointer-events:none; }
+.paidMoment { position:fixed; inset:0; z-index:1200; display:grid; place-items:center; padding:max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background:color-mix(in srgb, var(--app-bg) 82%, transparent); backdrop-filter:blur(3px); animation:paidFade 1.9s ease forwards; pointer-events:none; }
 .paidMoment > div { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; animation:paidPop .5s cubic-bezier(.2,.9,.3,1.3); }
 .paidMoment i { display:grid; place-items:center; width:64px; height:64px; border-radius:50%; background:var(--app-success); color:var(--app-bg); box-shadow:0 10px 28px color-mix(in srgb, var(--app-success) 30%, transparent); }
 .paidMoment b { font-size:1.25rem; color:var(--app-text); }
 .paidMoment span { color:var(--app-muted); font-size:.9375rem; }
-.paidReceipt { display:grid; grid-template-columns:auto 1fr; column-gap:8px; align-items:center; margin:0 0 10px; padding:9px 12px; border-radius:12px; background:var(--app-success-bg); color:var(--app-success); font-size:.875rem; }
+.paidReceipt { display:grid; grid-template-columns:auto 1fr; column-gap:8px; align-items:center; margin:0 0 10px; padding:9px 12px; border-radius:var(--ui-r); background:var(--app-success-bg); color:var(--app-success); font-size:.875rem; }
 .paidReceipt i { grid-row:1 / span 2; display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--app-success); color:var(--app-bg); }
 .paidReceipt b { font-weight:700; }
 .paidReceipt span { color:var(--app-body); font-size:.78125rem; }
@@ -1599,7 +1599,7 @@ button.workLogRow { min-height: 32px; }
 /* 잡아 본 사업 한 줄 — 눌러서 고치는 알약(2026-11-30) */
 .shapedNotice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .shapedNotice > p { margin: 0; }
-.shapedPill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 40px; padding: 8px 14px; border: 1px solid var(--app-line); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.shapedPill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 40px; padding: 8px 14px; border: 1px solid var(--app-line); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .shapedPill > span { min-width: 0; overflow-wrap: anywhere; }
 .shapedPill svg { flex: none; color: var(--app-muted); }
 button.shapedPill:hover { border-color: var(--app-text); }
@@ -1612,7 +1612,7 @@ button.shapedPill:focus-visible { outline: 2px solid var(--app-focus-ring); outl
 .resultPart.resultPart > .resultLabel, .assumed.assumed.assumed > h3 { color: var(--app-text); font-size: .9375rem; font-weight: 700; }
 
 /* 사업 이름 직접 적기 — 대화 입력칸과 같은 모양(2026-12-01). 둥근 칸(composerName)이 테두리·포커스를 그리고 안쪽 공통 입력칸은 비운다 */
-.composerName { display: flex; align-items: center; gap: 6px; width: 100%; max-width: 520px; min-height: 52px; padding: 6px 6px 6px 18px; border-radius: 26px; background: var(--app-surface); box-shadow: var(--app-ring-shadow); }
+.composerName { display: flex; align-items: center; gap: 6px; width: 100%; max-width: 520px; min-height: 52px; padding: 6px 6px 6px 18px; border-radius: var(--ui-r); background: var(--app-surface); box-shadow: var(--app-ring-shadow); }
 .composerName:focus-within { box-shadow: 0 0 0 1px var(--app-line-strong), var(--app-ring-shadow); }
 .composerName .composerNameField[data-app-field][data-app-field][data-app-field] { flex: 1 1 auto; min-width: 0; height: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--app-text); font-size: 1rem; box-shadow: none; outline-color: transparent; }
 .composerNameCancel, .composerNameSend { display: inline-grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }

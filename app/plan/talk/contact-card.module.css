@@ -19,7 +19,7 @@
 /* 확인 단계 단추 — [다른 방법](회색) · 여는 단추(검정), 하나면 꽉 차게 */
 .buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; min-width: 0; margin-top: 14px; }
 .buttons[data-single] { grid-template-columns: minmax(0, 1fr); }
-.other, .open { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 999px; font-family: inherit; font-size: 16px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; cursor: pointer; transition: scale var(--press-out) var(--press-ease); }
+.other, .open { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: var(--ui-r); font-family: inherit; font-size: 16px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; cursor: pointer; transition: scale var(--press-out) var(--press-ease); }
 .other { background: var(--ui-chip); color: var(--ui-ink); font-weight: 400; }
 .open { background: var(--ui-ink); color: var(--ui-on-ink); font-weight: 700; }
 .other:focus-visible, .open:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; }

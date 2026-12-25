@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { lightCss } from "./lib/light-css";
 import { readFileSync } from "node:fs";
 
 /*
@@ -8,7 +9,7 @@ import { readFileSync } from "node:fs";
  *   3) 기기 저장 왕복(다시 거른다)    4) 결과 차례: 작업 서버 자료 → 카드(코드가 만든다) · 작업 서버 상태를 옮길 때 자료가 빠지지 않는다
  *   5) 화면 연결 · 링크 안전(새 창 · noopener · 그림 referrer 없음)
  */
-const read = (path: string) => readFileSync(path, "utf8");
+const read = (path: string) => lightCss(readFileSync(path, "utf8"));
 const rule = (css: string, selector: string) => {
   const at = css.indexOf(`${selector} {`);
   assert.ok(at >= 0, `CSS 에 ${selector} 가 없어요`);
@@ -64,7 +65,7 @@ await check("1) 카드 모양 — 참고 앱 실측 값(캡처 16-3)", () => {
   const items = rule(css, ".items");
   has(items, "gap", /^10px$/, "상품 줄 사이 10(사진 64 + 10 = 줄 간격 74)");
   const photo = rule(css, ".photo");
-  has(photo, "width", /^64px$/, "사진 64"); has(photo, "height", /^64px$/, "사진 64"); has(photo, "border-radius", /^12px$/, "사진 모서리 12");
+  has(photo, "width", /^64px$/, "사진 64"); has(photo, "height", /^64px$/, "사진 64"); has(photo, "border-radius", /^var\(--ui-r\)$/, "사진 모서리 = 새 모양");
   has(rule(css, ".item"), "gap", /^12px$/, "사진 → 글 12");
   const name = rule(css, ".name");
   has(name, "font-size", /^15px$/, "상품 이름 15"); has(name, "font-weight", /^600$/, "상품 이름 굵게(600)");

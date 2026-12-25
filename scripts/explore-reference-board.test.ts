@@ -50,7 +50,7 @@ async function main() {
     assert.deepEqual(BUILTIN_TILES.map((t) => t.ref).sort(), REFERENCE_BUILTINS.map((t) => t.ref).sort());
     for (const tile of BUILTIN_TILES) { assert.ok(isPastel(tile.bg), `${tile.ref} 바탕 ${tile.bg}`); assert.equal([...tile.glyph].length, 1, tile.ref); }
     assert.equal(BUILTIN_TILE.ink, "#111111");
-    assert.match(read("app/plan/explore/builtin-tiles.module.css"), /width: 56px; height: 56px; border-radius: 16px;/);
+    assert.match(read("app/plan/explore/builtin-tiles.module.css"), /width: 56px; height: 56px; border-radius: var\(--ui-r\);/);
     assert.match(read("app/plan/explore/ReferenceExplore.tsx"), /data-builtin-tile=\{tile\.ref\}/);
   });
   await rule("d) 문구 — 길이 · 말투(경쟁 제품 이름은 저장소 전체 시험 no-competitor-name)", () => {

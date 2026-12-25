@@ -35,13 +35,15 @@ export const TALK_TABS = [
 ] as const;
 export type TalkTabId = (typeof TALK_TABS)[number]["id"];
 
+/** 채운 그림 안을 파낸 자리 = 탭 줄 바탕색(어두운 화면에서는 frame.module.css 가 바꾼다) */
+const CUT = "var(--tab-cut, #ffffff)";
 /** 탭 아이콘 — 24 칸에 그린 선 아이콘. 고른 칸(on)은 같은 모양을 채운다 */
 function TabIcon({ id, on }: { id: TalkTabId; on: boolean }) {
   const common = { viewBox: "0 0 24 24", "aria-hidden": true, fill: on ? "currentColor" : "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   if (id === "talk") return <svg {...common}><path d="M12 3.5c4.97 0 9 3.36 9 7.5s-4.03 7.5-9 7.5c-.93 0-1.83-.12-2.67-.33L4.5 20l1.2-3.6C4.03 15.03 3 13.1 3 11c0-4.14 4.03-7.5 9-7.5z" /></svg>;
-  if (id === "explore") return <svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z" fill={on ? "#ffffff" : "none"} stroke={on ? "#ffffff" : "currentColor"} /></svg>;
+  if (id === "explore") return <svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z" fill={on ? CUT : "none"} stroke={on ? CUT : "currentColor"} /></svg>;
   if (id === "people") return <svg {...common}><circle cx="9" cy="8" r="3.6" /><path d="M2.6 20c.6-3.4 3.2-5.4 6.4-5.4s5.8 2 6.4 5.4z" /><path d="M15.6 4.7a3.4 3.4 0 0 1 0 6.6M18.2 14.8c1.8.8 3 2.6 3.2 5.2" fill="none" /></svg>;
-  if (id === "files") return <svg {...common}><path d="M5.6 5.2 2.8 12v6a2 2 0 0 0 2 2h14.4a2 2 0 0 0 2-2v-6l-2.8-6.8A2 2 0 0 0 16.6 4H7.4a2 2 0 0 0-1.8 1.2z" /><path d="M2.8 12h5l1.8 3h4.8l1.8-3h5" fill="none" stroke={on ? "#ffffff" : "currentColor"} /></svg>;
+  if (id === "files") return <svg {...common}><path d="M5.6 5.2 2.8 12v6a2 2 0 0 0 2 2h14.4a2 2 0 0 0 2-2v-6l-2.8-6.8A2 2 0 0 0 16.6 4H7.4a2 2 0 0 0-1.8 1.2z" /><path d="M2.8 12h5l1.8 3h4.8l1.8-3h5" fill="none" stroke={on ? CUT : "currentColor"} /></svg>;
   return <svg {...common}><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.7-3.6 3.8-5.8 7.5-5.8s6.8 2.2 7.5 5.8z" /></svg>;
 }
 

@@ -37,28 +37,31 @@ const decl = (body: string, prop: string) => new RegExp(`(?:^|[;{\\s])${prop}:\\
 
 const COLOR_KEYS = ["--tl-screen", "--tl-card", "--tl-answered", "--tl-bubble", "--tl-composer", "--tl-inset", "--tl-line", "--tl-ink", "--tl-sub", "--tl-chevron", "--tl-tag-bg", "--tl-tag-ink", "--tl-tag-quiet-bg", "--tl-tag-quiet-ink"];
 
-rule("1) 표 — 옅은 회색 바탕 · 흰 카드 판(테두리 0 · 그림자 없음 · 모서리 16) · 큰 굵은 가격 · 말풍선–카드 사이 · 어두운 값", () => {
+const E = JSON.parse(read("lib/look/editorial.json")), HAIR = /--ui-hair:\s*(#[0-9a-f]{6})/i.exec(read("components/workspace-theme.module.css"))![1]!;
+rule("1) 표 — 흰 종이 바탕 · 상자 없는 AI 답 · 가는 테 네모 카드(그림자 없음 · 새 모양 모서리) · 옅은 종이색 손님 말 · 큰 굵은 가격 · 어두운 값", () => {
   ok(Object.keys(V).length, "lib/look/ours.json 에 toss 무리(vars)가 없어요");
   for (const key of COLOR_KEYS) ok(key in V, `toss.vars 에 ${key} 가 없어요`);
-  const screen = hex(V["--tl-screen"]), card = hex(V["--tl-card"]);
-  ok(screen && card, "바탕 · 카드 색은 #RRGGBB 로 적어요");
-  ok(lum(hex(V["--tl-card"])!) === 1, `카드는 흰 판이어야 해요(${V["--tl-card"]})`);
-  const l = lum(screen);
-  ok(l > 0.8 && l < 0.97 && lum(screen!) < 1, `대화 바탕은 카드와 구별되는 옅은 회색이어야 해요(${V["--tl-screen"]} · 밝기 ${l.toFixed(3)})`);
+  for (const key of ["--tl-screen", "--tl-card", "--tl-bubble", "--tl-composer", "--tl-answered"]) ok(hex(V[key]) && lum(hex(V[key])!) === 1, `${key} 는 흰 종이색(${V[key]})`);
   ok(V["--tl-card-shadow"] === "none", `카드 그림자는 없음(${V["--tl-card-shadow"]})`);
-  ok(V["--tl-card-border"] === "0", `카드 테두리는 0(${V["--tl-card-border"]})`);
-  ok(px(V["--tl-card-radius"]) >= 12 && px(V["--tl-card-radius"]) <= 20, `카드 모서리는 둥근 판(12~20 · ${V["--tl-card-radius"]})`);
-  ok(lum(hex(V["--tl-bubble"])!) === 1 && lum(hex(V["--tl-composer"])!) === 1, "AI 말풍선 · 입력칸은 회색 바탕 위 흰색");
+  // 흰 바탕 위 흰 카드는 가는 테로만 구별된다 — 테가 없으면 카드가 사라진다
+  ok(V["--tl-card-border"] === `1px solid ${HAIR}` && V["--tl-line"] === HAIR, `카드 테 · 구분선은 새 모양의 가는 선(${V["--tl-card-border"]} · ${V["--tl-line"]})`);
+  ok(V["--tl-card-radius"] === E.tokens["--ui-r"] && V["--tl-composer-radius"] === E.tokens["--ui-r"] && V["--tl-send-radius"] === E.tokens["--ui-r-tag"], "카드 · 입력칸 · 보내기 모서리 = 새 모양 표");
+  ok(contrast(/#[0-9a-f]{6}/i.exec(V["--tl-composer-border"] ?? "")?.[0], V["--tl-screen"]) >= E.contrast.mark, `입력칸 테는 바탕과 3 이상(${V["--tl-composer-border"]})`);
+  // 손님 말 — 바탕과 구별되고(AI 답에는 상자가 없다) 글이 읽힌다
+  ok(lum(hex(V["--tl-me"])!) < 0.9 && contrast(V["--tl-me-ink"], V["--tl-me"]) >= 4.5, `손님 말풍선 ${V["--tl-me"]} / ${V["--tl-me-ink"]}`);
+  // 색은 하나 — 회색 · 검정 · 흰색이 아닌 값은 짙은 초록뿐(파랑이 돌아오지 않는다)
+  for (const [key, value] of Object.entries(V)) for (const [found] of value.matchAll(/#[0-9a-f]{6}/gi)) { const [r, g, b] = hex(found)!; ok(Math.max(r!, g!, b!) - Math.min(r!, g!, b!) <= 4 || found.toLowerCase() === E.tokens["--ui-accent"], `${key}: ${found} — 색은 ${E.tokens["--ui-accent"]} 하나`); }
+  ok(V["--tl-sub"] === E.tokens["--ui-sub"] && V["--tl-chevron"] === E.tokens["--ui-faint"] && V["--tl-tag-ink"] === E.tokens["--ui-accent"] && V["--tl-inset"] === E.tokens["--ui-tint"], "부가 글 · 꺾쇠 · 표 글 · 안쪽 바탕 = 새 모양 표");
   ok(px(V["--tl-price-size"]) > BODY_TEXT, `가격 글은 본문(${BODY_TEXT})보다 커야 해요(${V["--tl-price-size"]})`);
   ok(Number(V["--tl-price-weight"]) >= 700, `가격 굵기 700 이상(${V["--tl-price-weight"]})`);
-  ok(px(V["--tl-bubble-card-gap"]) >= 6, `흰 말풍선과 흰 카드 사이 6 이상(${V["--tl-bubble-card-gap"]})`);
-  for (const key of COLOR_KEYS) ok(key in D, `어두운 화면 값(toss.varsDark)에 ${key} 가 없어요`);
+  ok(px(V["--tl-bubble-card-gap"]) >= 6, `답 글과 카드 사이 6 이상(${V["--tl-bubble-card-gap"]})`);
+  for (const key of [...COLOR_KEYS, "--tl-me", "--tl-me-ink", "--tl-card-border", "--tl-composer-border"]) ok(key in D, `어두운 화면 값(toss.varsDark)에 ${key} 가 없어요`);
 });
 
 rule("2) 글자 대비 4.5 이상(밝은 화면)", () => {
   const pairs: [string, string, string][] = [
     ["본문 / 카드", "--tl-ink", "--tl-card"], ["본문 / 말풍선", "--tl-ink", "--tl-bubble"], ["부가 글 / 카드", "--tl-sub", "--tl-card"],
-    ["파랑 표 글 / 파랑 표", "--tl-tag-ink", "--tl-tag-bg"], ["끝남 표 글 / 회색 표", "--tl-tag-quiet-ink", "--tl-tag-quiet-bg"], ["본문 / 바탕", "--tl-ink", "--tl-screen"],
+    ["지금 할 일 표 글 / 표", "--tl-tag-ink", "--tl-tag-bg"], ["끝남 표 글 / 표", "--tl-tag-quiet-ink", "--tl-tag-quiet-bg"], ["본문 / 바탕", "--tl-ink", "--tl-screen"], ["손님 말", "--tl-me-ink", "--tl-me"],
   ];
   for (const [name, fg, bg] of pairs) { const c = contrast(V[fg], V[bg]); ok(c >= 4.5, `${name}: ${V[fg]} / ${V[bg]} 대비 ${c.toFixed(2)} < 4.5`); }
 });
@@ -77,22 +80,22 @@ rule("3) 대화 틀이 표를 깔고(어두운 화면 포함) 바탕 · AI 말�
 
 /** [파일, 선택자, 꼭 표 변수여야 하는 속성들] — 우리 카드 틀 */
 const CARDS: [string, string, string[]][] = [
-  ["components/agent-approval-card.module.css", ".card", ["background", "border-radius", "box-shadow", "max-width"]],
-  ["components/agent-choice-card.module.css", ".card", ["background", "border-radius"]],
-  ["components/agent-browser-card.module.css", ".card", ["background", "border-radius"]],
-  ["components/agent-vault-login-card.module.css", ".card", ["background", "border-radius", "box-shadow"]],
+  ["components/agent-approval-card.module.css", ".card", ["background", "border-radius", "box-shadow", "max-width", "border"]],
+  ["components/agent-choice-card.module.css", ".card", ["background", "border-radius", "border"]],
+  ["components/agent-browser-card.module.css", ".card", ["background", "border-radius", "border"]],
+  ["components/agent-vault-login-card.module.css", ".card", ["background", "border-radius", "box-shadow", "border"]],
   ["components/agent-identity-card.module.css", ".card", ["background", "border-radius", "border"]],
   ["app/plan/talk/talk.module.css", ".card", ["background", "border-radius", "border"]],
   ["components/work-checklist-card.module.css", ".card", ["background", "border-radius", "border"]],
-  ["components/talk-compare-card.module.css", ".card", ["background", "border-radius", "max-width"]],
-  ["app/plan/talk/artifact-card.module.css", ".card", ["background"]], // 결과물 카드는 56 높이 알약(모서리 28 그대로) — 바탕만
-  ["app/plan/talk/settings-card.module.css", ".card", ["background", "border-radius", "box-shadow"]],
-  ["components/talk-rest-cards.module.css", ".card", ["background", "border-radius", "box-shadow"]],
-  ["components/talk-rest-cards.module.css", ".con", ["background", "border-radius"]],
-  ["components/talk-rest-cards.module.css", ".sug", ["background", "border-radius"]],
+  ["components/talk-compare-card.module.css", ".card", ["background", "border-radius", "max-width", "border"]],
+  ["app/plan/talk/artifact-card.module.css", ".card", ["background", "border-radius", "border"]],
+  ["app/plan/talk/settings-card.module.css", ".card", ["background", "border-radius", "box-shadow", "border"]],
+  ["components/talk-rest-cards.module.css", ".card", ["background", "border-radius", "box-shadow", "border"]],
+  ["components/talk-rest-cards.module.css", ".con", ["background", "border-radius", "border"]],
+  ["components/talk-rest-cards.module.css", ".sug", ["background", "border-radius", "border"]],
 ];
 const WANT: Record<string, string> = { background: "--tl-card", "border-radius": "--tl-card-radius", "box-shadow": "--tl-card-shadow", border: "--tl-card-border", "max-width": "--tl-card-max" };
-rule("4) 우리 카드 틀은 바탕 · 모서리 · 그림자 · 테두리를 표 변수로", () => {
+rule("4) 우리 카드 틀은 모두 바탕 · 모서리 · 그림자 · 테두리를 표 변수로", () => {
   for (const [file, selector, props] of CARDS) {
     const body = block(read(file), selector);
     ok(body, `${file} 에 ${selector} 가 없어요`);
@@ -105,7 +108,7 @@ const TAGS: [string, string][] = [
   ["components/work-checklist-card.module.css", ".rowTag"], ["components/work-checklist-card.module.css", ".rowTag[data-quiet]"], ["components/work-checklist-card.module.css", ".countTag"],
   ["components/talk-compare-card.module.css", ".badge"],
 ];
-rule("5) 작은 표는 파랑 한 가지(+ 끝남 회색 글) — 초록 · 살구 · 검정 알약 없음", () => {
+rule("5) 작은 표는 짙은 초록 한 가지(+ 끝남 회색 글) — 초록 · 살구 · 검정 알약 없음", () => {
   for (const [file, selector] of TAGS) {
     const body = block(read(file), selector);
     ok(body, `${file} 에 ${selector} 가 없어요`);
@@ -143,14 +146,16 @@ rule("6) 가격 비교 줄 — 큰 굵은 가격(집중 값) · 출처는 후기
  *    화면 쪽(계산된 색 · 밝은/어두운 화면)은 scripts/ui-rules.d/next-say.mjs ⑧.
  */
 const CHIP_KEYS = ["--tl-chip-bg", "--tl-chip-ink", "--tl-chip-press-bg", "--tl-chip-press-ink"];
-rule("7) 칩은 AI 말풍선과 다른 색(바탕 · 글자) · 표 변수 · 대비 4.5 · 어두운 화면 포함", () => {
+rule("7) 칩은 AI 답 글과 다른 모양 · 다른 색(테 · 글자) · 표 변수 · 대비 4.5 · 어두운 화면 포함", () => {
   for (const key of CHIP_KEYS) { ok(key in V, `toss.vars 에 ${key} 가 없어요`); ok(key in D, `toss.varsDark 에 ${key} 가 없어요`); }
   ok(hex(V["--tl-chip-bg"]) && hex(V["--tl-bubble"]), "칩 · 말풍선 바탕은 #RRGGBB 로 적어요");
-  ok(contrast(V["--tl-chip-bg"], V["--tl-bubble"]) >= 1.08, `칩 바탕(${V["--tl-chip-bg"]})이 말풍선 바탕(${V["--tl-bubble"]})과 거의 같아요`);
+  // 답 글(상자 없음)과 누르는 칩이 바로 구별된다 — 칩에만 3:1 이 넘는 테가 있다(예전에는 옅은 바탕색 차이 1.08 이면 됐다)
+  ok(contrast(V["--tl-chip-line"], V["--tl-screen"]) >= 3 && contrast(D["--tl-chip-line"], D["--tl-chip-bg"]) >= 3, `칩 테(${V["--tl-chip-line"]} · ${D["--tl-chip-line"]})가 바탕과 구별되지 않아요`);
+  ok(/border: 1px solid var\(--tl-chip-line,/.test(block(read("app/plan/talk/talk.module.css"), ".chip")), ".chip 에 테(--tl-chip-line)가 없어요");
   ok(V["--tl-chip-ink"] !== V["--tl-ink"] && contrast(V["--tl-chip-ink"], V["--tl-ink"]) >= 1.5, `칩 글자색(${V["--tl-chip-ink"]})이 말풍선 글자색(${V["--tl-ink"]})과 같아요`);
   ok(contrast(V["--tl-chip-ink"], V["--tl-chip-bg"]) >= 4.5, `칩 글자 대비 ${contrast(V["--tl-chip-ink"], V["--tl-chip-bg"]).toFixed(2)} < 4.5`);
   ok(contrast(V["--tl-chip-press-ink"], V["--tl-chip-press-bg"]) >= 4.5, `누른 칩 글자 대비 ${contrast(V["--tl-chip-press-ink"], V["--tl-chip-press-bg"]).toFixed(2)} < 4.5`);
-  ok(D["--tl-chip-bg"] !== D["--tl-bubble"] && D["--tl-chip-ink"] !== D["--tl-ink"], "어두운 화면에서도 칩 바탕 · 글자가 말풍선과 달라야 해요");
+  ok(D["--tl-chip-ink"] !== D["--tl-ink"], "어두운 화면에서도 칩 글자가 답 글과 달라야 해요");
   // 칩 색은 밝은 · 어두운 화면 모두 불투명 #RRGGBB — 반투명이면 화면 규칙이 잰 대비와 눈에 보이는 대비가 달라진다(2026-12-13 #894 화면 규칙: 어두운 화면 칩 대비 1.52로 잼)
   for (const key of CHIP_KEYS) ok(hex(D[key]), `어두운 화면 ${key} 는 불투명 #RRGGBB 로(${D[key]})`);
   ok(contrast(D["--tl-chip-ink"], D["--tl-chip-bg"]) >= 4.5, `어두운 화면 칩 글자 대비 ${contrast(D["--tl-chip-ink"], D["--tl-chip-bg"]).toFixed(2)} < 4.5`);

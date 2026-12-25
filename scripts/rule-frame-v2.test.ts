@@ -4,15 +4,16 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 /*
  * 남은 화면 맞추기(사장님 2026-12-17) — 옛 틀(BusinessAppChrome · AppFrame)을 쓰는 화면을 새 화면(내 설정 하위 화면 · 2차 시안)과 같은 모양으로.
  * 값은 우리가 정한 값(lib/look/frame-v2.json), 참고 앱 실측이 아니다. 머리줄 자리(위 12 · 좌우 16 · 원 44 · 제목 19 굵게)는 하위 화면 틀(my.module.css)에서 읽는다.
+ *   색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json) — F0 이 같은 값인지 본다.
  *   F1 틀 머리줄    흰 바탕 · 회색 띠 없음 · ← 원 단추(가는 테두리) + 가운데 굵은 제목 · 검은 글자 동그라미 대신 같은 모양의 사람 원 단추(프로필 메뉴는 그대로 연다)
- *   F2 단추 · 빈 상태  틀 안의 주 단추는 그림자 없는 납작한 파랑 · 빈 상태 아이콘은 파란 기운(공통 단추 · 공통 빈 화면 부품은 그대로 — 대화 화면 카드가 달라지지 않게)
- *   F3 실행판       줄 = 가는 테두리 · 둥근 16 · 64 이상, 묶음 이름 13 굵게, 분류 칩은 알약(고른 칩 = 파란 기운)
+ *   F2 단추 · 빈 상태  틀 안의 주 단추는 그림자 없는 납작한 검정 · 빈 상태 아이콘은 옅은 기운(공통 단추 · 공통 빈 화면 부품은 그대로 — 대화 화면 카드가 달라지지 않게)
+ *   F3 실행판       줄 = 가는 테두리 · 둥근 16 · 64 이상, 묶음 이름 13 굵게, 분류 칩은 작은 모서리(고른 칩 = 옅은 기운)
  *   F4 연결 화면    앱 · 서비스 연결은 나 탭 화면 하나(세 칸 타일 · 연결 상세에서 연결 · 끊기). 실행판 줄은 그 화면으로 · 분류 · 금고 줄 · 돌아가기는 그대로(2026-12-18 두 화면 → 하나)
  *   F5 설정         화면 · 알림 설정 · 로그아웃 · 회원 탈퇴 · 약관은 흰 바탕, 회색 띠 대신 테두리 카드 + 묶음 이름
- *   F6 약관         문서 알약(고른 것 = 파란 기운) · 테두리 카드 · 안내 띠는 파란 기운
- *   F7 손님 문의    거름 칩은 알약(검정 채움 없음) · 흰 목록
+ *   F6 약관         문서 칩(고른 것 = 옅은 기운) · 테두리 카드 · 안내 띠는 옅은 기운
+ *   F7 손님 문의    거름 칩은 작은 모서리(검정 채움 없음) · 흰 목록
  *   F8 결제         흰 바탕 · 테두리 카드(그림자 없음) · 아래 결제 줄 그림자 없음 — 결제 로직은 건드리지 않는다
- *   F9 색           고정 색(#hex · rgb) 없이 토큰만 · 어두운 화면의 파란 글 = --ui-blue · 초점 테두리
+ *   F9 색           고정 색(#hex · rgb) 없이 토큰만 · 강조색 글 = --ui-accent · 초점 테두리
  *   F10 그대로      대화 화면(app/plan/talk)은 이 틀 · 이 CSS 를 쓰지 않는다 · 공통 주 단추 값은 그대로
  * 실제 화면에서 재는 쪽은 scripts/ui-rules.d/screen-gaps.mjs(OLD — 옛 틀 머리줄 자리 · 제목).
  */
@@ -39,6 +40,7 @@ function mediaDecl(css: string, needle: string, selector: string): Record<string
   return out;
 }
 const L = JSON.parse(read("lib/look/frame-v2.json"));
+const E = JSON.parse(read("lib/look/editorial.json"));
 const DARK = ':global(html[data-app-theme="dark"])';
 const RAW_COLOR = /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|\bwhite\b(?!-)/i;
 /** 표시 주석 뒤부터 파일 끝까지(주석 뺌) */
@@ -49,6 +51,8 @@ const PHONE = `max-width:${L.sub.phone}`;
 
 rule("F0 값 표 — 우리가 정한 값이라고 적혀 있다", () => {
   assert.match(L._, /사장님 2026-12-17\(남은 화면 맞추기\)이 정한 우리 값이다\. 참고 앱을 잰 값이 아니다/);
+  // 2026-12-25 새 모양과 같은 값 — 채움 · 채움 위 글 · 단추 모서리 · 칩 모서리 · 가는 선
+  assert.equal(L.fillValue, E.button.fill); assert.equal(L.onFill, E.button.onFill); assert.equal(L.button.radius, E.button.radius); assert.equal(L.button.shadow, E.button.shadow); assert.equal(L.chip.radius, E.chip.radius); assert.equal(L.hair, E.row.line);
 });
 
 rule("F1 틀 머리줄 — 흰 바탕 · ← 원 단추 + 가운데 굵은 제목 · 사람 원 단추(프로필 메뉴는 그대로)", () => {
@@ -107,7 +111,7 @@ rule("F1 틀 머리줄 — 흰 바탕 · ← 원 단추 + 가운데 굵은 제�
   assert.equal(decl(frame, ".scroll").background, L.page); assert.equal(decl(frame, ".scroll[data-settings]").background, L.page);
 });
 
-rule("F2 단추 · 빈 상태 — 틀 안 주 단추는 납작한 파랑 · 빈 상태 아이콘은 파란 기운", () => {
+rule("F2 단추 · 빈 상태 — 틀 안 주 단추는 납작한 검정 · 빈 상태 아이콘은 옅은 기운", () => {
   const css = read("app/plan/AppChrome.module.css");
   for (const [path, root] of [["app/plan/AppChrome.module.css", ".surface[data-frame]"], ["app/plan/settings/settings.module.css", ".page"], ["app/plan/info/PlanInfo.module.css", ".page"]] as const) {
     const sheet = read(path), flat = decl(sheet, `${root} ${FLAT}`);
@@ -127,7 +131,7 @@ rule("F2 단추 · 빈 상태 — 틀 안 주 단추는 납작한 파랑 · 빈 
   assert.match(read("app/plan/MissingBusiness.tsx"), /<AppButton variant="primary" className=\{styles\.primary\} href="\/plan\?view=all">내 사업으로</);
 });
 
-rule("F3 실행판 — 테두리 줄(둥근 16 · 64 이상) · 묶음 이름 13 굵게 · 알약 칩", () => {
+rule("F3 실행판 — 테두리 줄(둥근 16 · 64 이상) · 묶음 이름 13 굵게 · 작은 모서리 칩", () => {
   const css = read("app/plan/agent/agent.module.css"), offices = read("app/plan/agent/offices/offices.module.css");
   const row = decl(css, ".row");
   assert.equal(row["min-height"], L.row.minHeight); assert.equal(row["border-radius"], L.row.radius); assert.equal(row.border, L.hair); assert.equal(row.background, L.page);
@@ -136,7 +140,7 @@ rule("F3 실행판 — 테두리 줄(둥근 16 · 64 이상) · 묶음 이름 13
   assert.equal(label["font-size"], L.group.label); assert.equal(label["font-weight"], L.group.labelWeight); assert.equal(label.color, L.ink);
   const outline = decl(css, ".outline");
   assert.equal(outline.border, L.hair); assert.equal(outline["border-radius"], L.card.radius);
-  assert.equal(decl(css, ".entry").background, "var(--frame-tint)", "앱 · 서비스 연결로 가는 줄 = 파란 기운");
+  assert.equal(decl(css, ".entry").background, "var(--frame-tint)", "앱 · 서비스 연결로 가는 줄 = 옅은 기운");
   const bar = decl(css, ".bar");
   assert.equal(bar["border-top"], L.hair); assert.equal(bar.background, L.page);
   for (const [name, sheet] of [["agent", css], ["offices", offices]] as const) {
@@ -198,14 +202,14 @@ rule("F5 설정 — 흰 바탕 · 회색 띠 대신 테두리 카드 + 묶음 �
   const row = mediaDecl(css, phone, ".page.page.page :global([data-settings-card][data-mobile=band]) > *");
   assert.equal(row["min-height"], L.row.minHeight); assert.ok(parseFloat(row["min-height"]) >= L.tap);
   assert.equal(mediaDecl(css, phone, ".page.page.page :global([data-settings-card][data-mobile=band]) > * + *")["border-top"], L.hair);
-  assert.equal(decl(css, ".page :global(input[role=switch]):checked").background, L.switchOn, "스위치 켜짐 = 파랑(검정 아님)");
+  assert.equal(decl(css, ".page :global(input[role=switch]):checked").background, L.switchOn, "스위치 켜짐 = 강조색(검정 아님)");
   const on = decl(css, ".page :global([role=group]) > button[aria-pressed=true]");
   assert.equal(on.background, "var(--frame-tint)"); assert.equal(on.color, L.accent);
   const list = decl(css, ".secList.secList");
   assert.equal(list.border, L.hair); assert.equal(list["border-radius"], L.card.radius);
   assert.equal(decl(css, ".secList.secList > :global([data-me-plain]) > button")["min-height"], L.row.minHeight);
   assert.equal(decl(css, ".secList.secList > * + *")["border-top"], L.hair);
-  // 진행 단계 안내 — 동의 칸 · 보내는 때 알약도 파란 기운
+  // 진행 단계 안내 — 동의 칸 · 보내는 때 칩도 옅은 기운
   const stage = read("app/plan/settings/preferences/StageAlerts.module.css");
   assert.equal(decl(stage, ".agree").background, "var(--frame-tint)"); assert.equal(decl(stage, ".moments li").background, "var(--frame-tint)");
   // 설정은 그대로(공용 줄 부품 · 같은 값)
@@ -213,11 +217,11 @@ rule("F5 설정 — 흰 바탕 · 회색 띠 대신 테두리 카드 + 묶음 �
   for (const keep of [/<SettingsSegment label="화면 테마"/, /<SettingsToggle checked=\{badge\} onChange=\{changeBadge\}/, /`\$\{homepageHref\(plan\.id\)\}#hk-leads`/, /<StageAlerts \/>/]) assert.match(prefs, keep);
 });
 
-rule("F6 약관 — 문서 알약(고른 것 = 파란 기운) · 테두리 카드 · 파란 기운 안내 띠", () => {
+rule("F6 약관 — 문서 칩(고른 것 = 옅은 기운) · 테두리 카드 · 옅은 기운 안내 띠", () => {
   const css = read("app/plan/info/PlanInfo.module.css"), page = read("app/plan/info/page.tsx");
   assert.match(page, new RegExp(`<SubScreen id="policy" title=\\{POLICY_SCREEN_TITLE\\} tone="${L.sub.tone}"><div className=\\{styles\\.page\\}>`));
   const tab = decl(css, ".tab");
-  assert.equal(tab.border, L.hair); assert.equal(tab["border-radius"], L.chip.radius); assert.ok(!("box-shadow" in tab), "알약 안쪽 선(옛 모양) 없음");
+  assert.equal(tab.border, L.hair); assert.equal(tab["border-radius"], L.chip.radius); assert.ok(!("box-shadow" in tab), "칩 안쪽 선(옛 모양) 없음");
   const on = decl(css, ".tabOn");
   assert.equal(on.background, "var(--frame-tint)"); assert.equal(on.color, L.accent); assert.equal(on["border-color"], "transparent");
   const card = decl(css, ".page :global([data-settings-card])");
@@ -226,14 +230,14 @@ rule("F6 약관 — 문서 알약(고른 것 = 파란 기운) · 테두리 카�
   assert.equal(label["font-size"], L.group.label); assert.equal(label["font-weight"], L.group.labelWeight);
   const note = decl(css, ".page .notice > *");
   assert.equal(note.background, "var(--frame-tint)"); assert.equal(note["box-shadow"], "none"); assert.equal(note.border, L.hair); assert.equal(note.color, L.ink);
-  assert.match(page, /\{!readiness\.ready \? \(\s*<div className=\{styles\.notice\}><SettingsNote title=/, "안내 띠는 파란 기운 칸 안에(글은 그대로)");
+  assert.match(page, /\{!readiness\.ready \? \(\s*<div className=\{styles\.notice\}><SettingsNote title=/, "안내 띠는 옅은 기운 칸 안에(글은 그대로)");
   assert.equal(decl(css, ".sourceList a").border, L.hair);
   // 문서 · 탭 · 글은 그대로
   assert.deepEqual([...page.matchAll(/\{ id: "([a-z]+)", label: "/g)].map((hit) => hit[1]), ["business", "terms", "privacy", "ai", "refund"]);
   assert.match(page, /href=\{`\/plan\/info\?doc=\$\{doc\.id\}`\}/); assert.match(page, /<LegalText text=\{paragraph\} \/>/);
 });
 
-rule("F7 손님 문의 — 거름 칩은 알약(검정 채움 없음) · 흰 목록", () => {
+rule("F7 손님 문의 — 거름 칩은 작은 모서리(검정 채움 없음) · 흰 목록", () => {
   const css = read("app/plan/inquiries/page.module.css");
   const chip = decl(css, ".filters button");
   assert.equal(chip["border-radius"], L.chip.radius); assert.equal(chip.border, L.hair);
@@ -255,7 +259,7 @@ rule("F8 결제 — 흰 바탕 · 테두리 카드(그림자 없음) · 아래 �
   const bar = decl(css, ".payBar");
   assert.equal(bar["border-top"], L.hair); assert.equal(bar["box-shadow"], "none"); assert.equal(bar.background, L.page);
   assert.equal(decl(css, ".answers").border, L.hair);
-  // 틀 · 단추는 그대로 — 결제 단추는 공통 주 단추(틀 안에서 납작한 파랑), 주소 · 흐름은 건드리지 않는다
+  // 틀 · 단추는 그대로 — 결제 단추는 공통 주 단추(틀 안에서 납작한 검정), 주소 · 흐름은 건드리지 않는다
   assert.match(read("app/plan/pay/page.tsx"), /<AppFrame title="결제" backHref=\{payBackHref\(one\(query\.product\), one\(query\.planId\)\)\}>/);
   assert.match(read("app/plan/pay/result/page.tsx"), /<AppFrame title="결제 결과" backHref=\{payResultBackHref\(one\(query\.product\), one\(query\.planId\)\)\}>/);
   const view = read("app/plan/pay/PlanCheckout.tsx");
@@ -280,7 +284,7 @@ rule("F10 그대로 — 대화 화면은 이 틀 · 이 CSS 를 쓰지 않는다
   walk("app/plan/talk");
   assert.ok(files.length > 20, "대화 화면 파일을 못 찾았어요");
   for (const path of files) assert.ok(!/from "[./]+\/(?:BusinessAppChrome|AppFrame|AppChrome\.module\.css|AppFrame\.module\.css|BusinessEmptyState|MissingBusiness|chat\/page\.module\.css|agent\/agent\.module\.css)"|data-frame/.test(read(path)), `${path}: 옛 틀을 가져다 쓴다`);
-  // 틀 밖(대화 카드 · 확인 창)의 주 단추는 공통 값 그대로 — 납작한 파랑은 틀 안에서만 덮는다
+  // 틀 밖(대화 카드 · 확인 창)의 주 단추는 공통 값 그대로 — 납작한 검정은 틀 안에서만 덮는다
   assert.match(bare(read("components/app-button.module.css")), /\.button\[data-variant=primary\] \{ background:var\(--app-cta\); background-origin:border-box; border-color:transparent; color:var\(--app-on-cta\); box-shadow:var\(--app-cta-shadow\); \}/);
   const empty = bare(read("app/plan/BusinessEmptyState.module.css"));
   assert.match(empty, /\.icon\[data-empty-part\]\[data-empty-part\] \{[^}]*background:var\(--app-soft\); color:var\(--app-primary\); \}/, "공통 빈 화면 부품 값은 그대로(작업실 칸 · 고객센터가 같이 쓴다)");

@@ -92,7 +92,7 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.ok(!/supabase|fetch\(/.test(read("lib/people/store.ts")), "운영 DB · 서버에 올리지 않는다");
   });
 
-  await rule("2-5 사람 화면 값 — 새 모양(흰 바탕 · 선으로 나눈 구역 · 테두리 검색칸 · 파란 띠 안내) + 그대로 둔 실측(제목 22 · 사람 추가 원 · 검색 46 · 묶음 머리 48 · 사람 줄 56 · 얼굴 40)", () => {
+  await rule("2-5 사람 화면 값 — 새 모양(흰 바탕 · 선으로 나눈 구역 · 테두리 검색칸 · 그림 없는 안내) + 그대로 둔 실측(제목 22 · 사람 추가 원 · 검색 46 · 묶음 머리 48 · 사람 줄 56 · 얼굴 40)", () => {
     const css = read("app/plan/people/people.module.css"), view = read("app/plan/people/People.tsx");
     const P = M.people;
     // 틀 바탕(위 흐림 · 앱 상태 표시줄 · 홈 막대 자리도) — 회색 tone 의 값이 실측과 같은지는 scripts/screen-backdrop.test.ts
@@ -112,17 +112,17 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     const row = decl(css, ".row"); assert.equal(row["min-height"], px(P.row));
     const face = decl(css, ".face"); assert.equal(face.width, px(P.face)); assert.equal(face.height, px(P.face)); assert.equal(face["border-radius"], "50%");
     assert.equal(decl(css, ".name")["font-size"], px(P.nameText));
-    assert.equal(decl(css, ".emptyArt").width, L.people.art);
+    assert.ok(!/emptyArt|<svg|<img/.test(view) && !css.includes(".emptyArt"), "안내는 글과 단추만(그림 · 색 띠 없음 — 2026-12-25)"); assert.equal(decl(css, ".empty").padding, L.people.emptyPadding);
     assert.equal(decl(css, ".emptyTitle")["font-size"], px(P.emptyTitle));
     assert.equal(decl(css, ".emptyText")["font-size"], px(P.emptyText));
     const button = decl(css, ".emptyButton"); assert.equal(button["min-height"], px(P.emptyButton)); assert.equal(button.background, L.fill);
-    assert.match(view, /href=\{talkAskHref\("staff"\)\}/, "파란 띠 안내의 단추 = [직원 연결] → 대화 초안");
+    assert.match(view, /href=\{talkAskHref\("staff"\)\}/, "안내의 단추 = [직원 연결] → 대화 초안");
     assert.match(view, /직원 연결/);
     assert.match(view, /PEOPLE_GROUPS\.map/, "묶음 카드는 직원 · 거래처 표에서");
     assert.match(view, /aria-expanded=\{!closed\}/, "묶음은 접을 수 있다");
   });
 
-  await rule("2-6 모음함 화면 값 — 새 모양(밑줄 탭) + 그대로 둔 실측(빈 상태 · 만들기 단추 · 만들기 시트 줄 88 · 사이 8 · #FAFAFA · 타일 48)", () => {
+  await rule("2-6 모음함 화면 값 — 새 모양(밑줄 탭 · 가는 줄 목록 · 만들기 시트 줄 72) + 그대로 둔 실측(빈 상태 · 만들기 단추 · 글 크기)", () => {
     const css = read("app/plan/files/files.module.css"), view = read("app/plan/files/Files.tsx");
     const F = M.files, S = M.createSheet;
     assert.match(read("app/plan/files/FilesHead.tsx"), /<TalkSideTitle look="page">/, "모음함 제목 = 틀의 제목 부품(page)");
@@ -132,15 +132,15 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.equal(decl(css, ".segment button").height, L.tabs.button);
     assert.equal(decl(css, ".emptyIcon").width, px(F.emptyIcon));
     const et = decl(css, ".emptyTitle"); assert.equal(et["font-size"], px(F.emptyTitle)); assert.equal(hex(et.color), hex(F.emptyTitleColor));
-    const ex = decl(css, ".emptyText"); assert.equal(ex["font-size"], px(F.emptyText)); assert.equal(hex(ex.color), hex(F.emptyTextColor));
+    const ex = decl(css, ".emptyText"); assert.equal(ex["font-size"], px(F.emptyText)); assert.equal(ex.color, "var(--ui-sub)", "설명 회색 — 잰 옅은 회색은 흰 바탕에서 읽히지 않아(2.1) 우리 회색(4.5 이상)으로");
     // 만들기 단추 — 참고 앱의 떠 있는 + 원(F.plus) 대신 제목 줄 글자 단추(우리 모양 표 own-look files.createButton). 제목 줄과 같은 높이라 제목이 움직이지 않는다
     assert.match(view, new RegExp(`CREATE_LABEL = "${own("files.createButton")}"`), "만들기 단추 글 = 우리 모양 표");
     assert.equal(decl(css, ".create").height, decl(read("components/talk-side-screen.module.css"), ".titlePage")["line-height"], "만들기 단추 높이 = 제목 줄 높이");
     assert.match(view, /onClick=\{\(\) => setSheet\(true\)\} data-files-create=""/, "만들기 단추 → 만들기 시트");
     assert.equal(decl(read("components/talk-sheet.module.css"), ".scrim").background, "rgb(0 0 0 / 0.3)", "막 #B2B2B2 = 흰 위 30% 검정(시트는 사람 · 보관함이 같이 쓴다)");
-    const row = decl(css, ".kind"); assert.equal(row["min-height"], px(S.row)); assert.equal(hex(row.background), hex(S.rowBackground));
-    assert.equal(decl(css, ".kinds").gap, px(S.rowGap));
-    const tile = decl(css, ".kindTile"); assert.equal(tile.width, px(S.tile)); assert.equal(hex(tile.background), hex(S.tileBackground));
+    // 만들기 시트 줄 — 잰 회색 판(88 · #FAFAFA · 흰 원 타일 48) 대신 가는 줄로 나눈 줄(2026-12-25)
+    const row = decl(css, ".kind"); assert.equal(row["min-height"], L.files.kind); assert.equal(row["border-bottom"], L.hair); assert.ok(!row.background && !row["border-radius"], "줄에 판을 깔지 않는다");
+    const tile = decl(css, ".kindTile"); assert.equal(tile.width, L.files.kindIcon); assert.ok(!tile.background && !tile["border-radius"], "그림 뒤에 네모 · 원을 깔지 않는다");
     assert.equal(decl(css, ".kindTitle")["font-size"], px(S.title)); assert.equal(decl(css, ".kindText")["font-size"], px(S.text));
     assert.match(view, /FILE_KINDS\.map/);
     const { FILE_KINDS } = { FILE_KINDS: [...view.matchAll(/\{ ask: "(\w+)", title: "([^"]+)"/g)].map((hit) => [hit[1], hit[2]]) };

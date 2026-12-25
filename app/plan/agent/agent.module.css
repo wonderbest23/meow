@@ -6,8 +6,8 @@
  */
 .scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
 /* 작업실 칸 안(틀의 판 없이 그려질 때)에서도 강조색이 비지 않게 같은 값을 여기에도 둔다 */
-.content { --frame-accent:color-mix(in srgb, var(--ui-blue) 68%, black); --frame-tint:color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card)); }
-:global(html[data-app-theme="dark"]) .content { --frame-accent:var(--ui-blue); }
+.content { --frame-accent:var(--ui-accent); --frame-tint:var(--ui-tint); }
+:global(html[data-app-theme="dark"]) .content { --frame-accent:var(--ui-accent); }
 .content { box-sizing:border-box; width:100%; max-width:720px; margin:0 auto; padding:20px 16px 48px; color:var(--ui-ink); }
 .content :is(h2,h3,p,span,b,small,dt,dd,li) { word-break:keep-all; overflow-wrap:anywhere; }
 .lead { margin:0 0 20px; color:var(--app-body); font-size:.9375rem; line-height:1.6; }
@@ -18,7 +18,7 @@
 .stage h2 { margin:0 0 8px; color:var(--ui-ink); font-size:.8125rem; font-weight:700; line-height:1.4; }
 .rows { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
 .rows > li { min-width:0; }
-.row { box-sizing:border-box; display:flex; align-items:center; gap:12px; width:100%; min-width:0; min-height:64px; padding:10px 14px 10px 16px; border:1px solid var(--ui-hair); border-radius:16px; background:var(--ui-card); color:var(--ui-ink); text-decoration:none; cursor:pointer; list-style:none; -webkit-tap-highlight-color:transparent; }
+.row { box-sizing:border-box; display:flex; align-items:center; gap:12px; width:100%; min-width:0; min-height:64px; padding:10px 14px 10px 16px; border:1px solid var(--ui-hair); border-radius:var(--ui-r); background:var(--ui-card); color:var(--ui-ink); text-decoration:none; cursor:pointer; list-style:none; -webkit-tap-highlight-color:transparent; }
 .row::-webkit-details-marker { display:none; }
 .row:hover { background:var(--ui-soft); }
 .row:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
@@ -30,7 +30,7 @@
 .progress { color:var(--frame-accent); font-size:.8125rem; font-weight:600; white-space:nowrap; }
 .soon[open] > .row { border-bottom-left-radius:0; border-bottom-right-radius:0; }
 .soon[open] .fold { transform:rotate(180deg); }
-.outline { display:grid; gap:10px; margin:0; padding:14px 16px; border:1px solid var(--ui-hair); border-radius:16px; background:var(--ui-soft); }
+.outline { display:grid; gap:10px; margin:0; padding:14px 16px; border:1px solid var(--ui-hair); border-radius:var(--ui-r); background:var(--ui-soft); }
 .soon .outline { border-top:0; border-top-left-radius:0; border-top-right-radius:0; }
 .outline div { display:grid; gap:2px; min-width:0; }
 .outline dt { color:var(--app-muted); font-size:.8125rem; line-height:1.5; }
@@ -55,7 +55,7 @@
 .editor > input { flex:1; }
 .editor > button { flex:none; }
 /* 채팅 답 아래 핵심 값 세 줄 — 이름표는 좁게, 값은 낱말 단위로 꺾는다 */
-.summary { display:grid; gap:6px; max-width:420px; margin:10px 0 0; padding:12px 14px; border:1px solid var(--app-line); border-radius:12px; background:var(--app-surface); }
+.summary { display:grid; gap:6px; max-width:420px; margin:10px 0 0; padding:12px 14px; border:1px solid var(--app-line); border-radius:var(--ui-r); background:var(--app-surface); }
 .summary > div { display:grid; grid-template-columns:56px minmax(0,1fr); gap:8px; align-items:baseline; min-width:0; }
 .summary dt { color:var(--app-muted); font-size:.8125rem; line-height:1.5; }
 .summary dd { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-width:0; margin:0; color:var(--app-text); font-size:.9375rem; font-weight:600; line-height:1.5; }
@@ -75,7 +75,7 @@
 
 /* 분류 칩 한 줄(넘치면 다음 줄로) — 공통 단추를 알약으로. 고른 칩은 검정 · 짙은 채움이 아니라 파란 기운 바탕에 짙은 파란 글 */
 .chips { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px; }
-.chips.chips > :global([data-variant][data-size]) { border-color:var(--ui-hair); border-radius:999px; background:var(--ui-card); box-shadow:none; color:var(--ui-ink); font-weight:500; }
+.chips.chips > :global([data-variant][data-size]) { border-color:var(--ui-hair); border-radius: var(--ui-r); background:var(--ui-card); box-shadow:none; color:var(--ui-ink); font-weight:500; }
 .chips.chips > :global([data-variant][data-size][aria-pressed=true]) { border-color:transparent; background:var(--frame-tint); color:var(--frame-accent); font-weight:700; }
 .chips.chips > :global([data-variant][data-size][aria-pressed=true]):hover:not(:disabled) { background:var(--frame-tint); color:var(--frame-accent); }
 .entry { margin:0 0 16px; background:var(--frame-tint); }

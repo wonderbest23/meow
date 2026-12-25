@@ -10,12 +10,15 @@
  *   반응 뒤     이모지를 고르면 그 말풍선 아래 모서리에 매달린 반응(앱 코드 x+14 · y+14) · 더보기 → 이모지 판 시트(대입) · '선택' → 들린 말풍선 글 전체가 골라짐(대입)
  * 반환: 지킨 것을 못 지키면 violations 에 한 줄씩.
  */
+import { CORNER_PX } from "../lib/look/editorial.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tl } from "../lib/look/toss.mjs";
 
 const M = JSON.parse(readFileSync(new URL("../lib/talk/measured.json", import.meta.url), "utf8"));
+// 모서리는 새 모양(lib/look/editorial.json) — 크기 · 간격 · 글만 실측 표에서 잰다
+Object.assign(M.link, { radius: CORNER_PX, imageRadius: CORNER_PX, pictureRadius: CORNER_PX });
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 const PRESS = `((M, which) => {

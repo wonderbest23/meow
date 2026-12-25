@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { lightCss } from "./lib/light-css";
 import { readFileSync } from "node:fs";
 import { mv } from "../lib/measured/index.mjs";
 
@@ -21,7 +22,7 @@ async function rule(name: string, body: () => Promise<void> | void) {
   try { await body(); console.log(`ok   ${name}`); }
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = (path: string) => lightCss(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
 const block = (css: string, selector: string) => {
   const at = css.indexOf(`\n${selector} {`);
   assert.ok(at >= 0, `CSS 에 ${selector} 가 없어요`);
@@ -110,7 +111,7 @@ async function main() {
     assert.equal(prop(dcss, ".task", "width"), px("doc-card/task.width"));
     assert.equal(prop(dcss, ".task", "max-width"), "100%");
     assert.equal(prop(dcss, ".task", "height"), px("doc-card/task.height"));
-    assert.equal(prop(dcss, ".task", "border-radius"), px("doc-card/task.radius"));
+    assert.equal(prop(dcss, ".task", "border-radius"), "var(--ui-r)");
     assert.equal(prop(dcss, ".task", "background"), hex("doc-card/task.background"));
     assert.equal(prop(dcss, ".task", "padding-left"), px("doc-card/task.padLeft"));
     assert.equal(prop(dcss, ".task", "padding-top"), px("doc-card/task.padLeft"), "위도 같은 14");
@@ -119,11 +120,11 @@ async function main() {
     assert.equal(Number.parseFloat(prop(dcss, ".taskTitle", "line-height")) + Number.parseFloat(prop(dcss, ".taskWhen", "margin-top")), mv("doc-card/task.titleToSub"), "제목 줄 위 → 회색 줄 위");
     assert.equal(prop(dcss, ".file", "width"), px("doc-card/file.width"));
     assert.equal(prop(dcss, ".file", "max-width"), "100%");
-    assert.equal(prop(dcss, ".file", "border-radius"), px("doc-card/file.radius"));
+    assert.equal(prop(dcss, ".file", "border-radius"), "var(--ui-r)");
     assert.equal(prop(dcss, ".file", "background"), hex("doc-card/task.background"), "할 일 카드와 같은 회색");
     assert.equal(prop(dcss, ".file", "padding"), `${px("doc-card/file.inset")} ${px("doc-card/file.inset")} 0`, "미리보기 둘레 안쪽");
     assert.equal(prop(dcss, ".preview", "height"), px("doc-card/file.preview"));
-    assert.equal(prop(dcss, ".preview", "border-radius"), px("doc-card/file.previewRadius"));
+    assert.equal(prop(dcss, ".preview", "border-radius"), "var(--ui-r)");
     assert.equal(prop(dcss, ".band", "height"), px("doc-card/file.band"));
     assert.equal(Number.parseFloat(prop(dcss, ".band", "margin-left")) + mv("doc-card/file.inset"), 0, "띠는 카드 끝까지(안쪽을 되돌린다)");
     assert.equal(prop(dcss, ".fileIcon", "width"), px("doc-card/file.iconWidth"));
@@ -175,7 +176,7 @@ async function main() {
     assert.equal(prop(vcss, ".doc h2, .doc h3", "line-height"), px("doc-viewer/h.line"));
     assert.equal(prop(vcss, ".doc h2, .doc h3", "font-size"), px("doc-viewer/h.font"));
     assert.equal(prop(vcss, ".scroller", "overflow-x"), "auto", "표는 옆으로 밀린다");
-    assert.equal(prop(vcss, ".scroller", "border-radius"), px("doc-viewer/table.radius"));
+    assert.equal(prop(vcss, ".scroller", "border-radius"), "var(--ui-r)");
     assert.equal(prop(vcss, ".scroller", "border"), `1px solid ${hex("doc-viewer/table.border")}`);
     assert.equal(prop(vcss, ".doc th, .doc td", "padding"), `${px("doc-viewer/table.cellY")} ${px("doc-viewer/table.cellX")}`);
     assert.equal(prop(vcss, ".doc th", "border-bottom"), `1px solid ${hex("doc-viewer/table.border")}`);

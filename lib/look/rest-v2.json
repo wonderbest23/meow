@@ -1,21 +1,21 @@
 {
-  "_": "남은 화면 맞추기 값 — 사람 탭(직원 연결 아이디어 · 사람 추가 · 친구 요청 · 업무 가르치기 · 일 지도) · 사업 작업실 · 제안서 편집 · 2단계 코드 · 손님 홈페이지 없음 안내 · 초대 코드. 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 파랑(--ui-blue) 하나 · 가는 선 · 그림자 없는 납작한 파란 단추 · 고른 것은 파랑(2차 시안 lib/look/sub-v2-my.json · 탭 화면 lib/look/tabs-look.json 과 같은 색 체계). 화면 CSS 가 이 값인지는 scripts/rule-rest-v2.test.ts 가 본다.",
+  "_": "남은 화면 맞추기 값 — 사람 탭(직원 연결 아이디어 · 사람 추가 · 친구 요청 · 업무 가르치기 · 일 지도) · 사업 작업실 · 제안서 편집 · 2단계 코드 · 손님 홈페이지 없음 안내 · 초대 코드. 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 흰 바탕 · 강조색 짙은 초록(--ui-accent) 하나 · 가는 선 · 그림자 없는 납작한 검정 단추(작은 모서리) · 고른 것은 강조색(2차 시안 lib/look/sub-v2-my.json · 탭 화면 lib/look/tabs-look.json 과 같은 색 체계). 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json)을 따른다. 화면 CSS 가 이 값인지는 scripts/rule-rest-v2.test.ts 가 본다.",
   "white": "var(--ui-card)",
-  "tint": "color-mix(in srgb, var(--ui-blue) 9%, var(--ui-card))",
+  "tint": "var(--ui-tint)",
   "accent": "var(--rest-accent)",
-  "accentValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
-  "accentDark": "var(--ui-blue)",
+  "accentValue": "var(--ui-accent)",
+  "accentDark": "var(--ui-accent)",
   "fill": "var(--rest-fill)",
-  "fillValue": "color-mix(in srgb, var(--ui-blue) 68%, black)",
-  "fillDark": "var(--ui-blue)",
-  "onFill": "var(--rest-on-fill)",
-  "onFillValue": "var(--ui-card)",
-  "onFillDark": "var(--ui-on-ink)",
+  "fillValue": "var(--ui-fill)",
+  "fillDark": "var(--ui-fill)",
+  "onFill": "var(--ui-on-fill)",
+  "onFillValue": "var(--ui-on-fill)",
+  "onFillDark": "var(--ui-on-fill)",
   "hair": "1px solid var(--ui-hair)",
-  "ring": "inset 0 0 0 1px var(--ui-blue)",
+  "ring": "inset 0 0 0 1px var(--ui-accent)",
   "tap": 44,
   "button": {
-    "radius": "12px",
+    "radius": "var(--ui-r)",
     "shadow": "none",
     "large": "48px",
     "small": "43px"
@@ -31,11 +31,27 @@
   "people": {
     "tone": "white",
     "chip": "var(--ui-chip)",
+    "chipOn": {
+      "_": "시트 안 고른 칩 — 검정 채움(2026-12-25 새 모양). 테 · 그림자 없음",
+      "background": "var(--ui-ink)",
+      "color": "var(--ui-on-ink)",
+      "shadow": "none"
+    },
+    "tab": {
+      "_": "목록 위 갈래 — 글자 탭(2026-12-25 새 모양). 고른 것은 굵게 + 강조색 밑줄(값은 lib/look/editorial.json tab), 바탕 · 테 없음",
+      "background": "transparent",
+      "off": "var(--ui-sub)",
+      "on": "var(--ui-ink)",
+      "weight": "700"
+    },
     "card": {
-      "radius": "16px"
+      "_": "아이디어 — 상자가 아니라 아래 가는 선으로 나눈 줄(선 값은 lib/look/editorial.json row.line)",
+      "background": "transparent"
     },
     "open": {
-      "_": "[해 보기] — 조용한 단추(2026-12-20 마지막 다듬기): 고른 칩과 같은 파란 기운(tint) + 파란 글(accent) · 높이 = 누르는 자리(tap 44). 화면의 채운 단추는 [직원 연결] 하나",
+      "_": "[해 보기] — 조용한 단추: 가는 테 네모 + 검정 글(테 값은 lib/look/editorial.json button.outline · 2026-12-25 새 모양) · 높이 = 누르는 자리(tap 44). 화면의 채운 단추는 [직원 연결] 하나",
+      "background": "transparent",
+      "color": "var(--ui-ink)",
       "size": "15px",
       "weight": "600",
       "minHeight": "44px"
@@ -44,11 +60,11 @@
       "size": "16px",
       "weight": "700"
     },
-    "second": "var(--ui-chip)",
-    "row": "var(--ui-soft)",
+    "second": "transparent",
+    "row": "transparent",
     "frame": {
-      "_": "틀 안 화면(업무 가르치기 · 일 지도 · 친구 요청 — scripts/frame-vocabulary.test.ts)은 틀 부품 값만: 테두리 판 없이 위 가는 선으로 나눈 구역 · 단추 모서리는 틀 타일 값",
-      "radius": "16px",
+      "_": "틀 안 화면(업무 가르치기 · 일 지도 · 친구 요청 — scripts/frame-vocabulary.test.ts)은 틀 부품 값만: 테두리 판 없이 위 가는 선으로 나눈 구역 · 단추 모서리는 공통 단추 값",
+      "radius": "var(--ui-r)",
       "layerPadding": "16px 0 4px"
     }
   },
@@ -70,10 +86,11 @@
     "width": "320px"
   },
   "flat": {
-    "fill": "color-mix(in srgb, var(--ui-blue) 68%, black)",
-    "fillDark": "var(--ui-blue)",
+    "fill": "var(--ui-fill)",
+    "fillDark": "var(--ui-fill)",
     "weight": "700",
-    "onFillDark": "var(--ui-on-ink)"
+    "onFill": "var(--ui-on-fill)",
+    "onFillDark": "var(--ui-on-fill)"
   },
   "person": {
     "_": "사람 프로필 · 고치는 시트 · 말해도 되는 범위 단계 화면(app/plan/people/[id]). 크기 · 간격은 참고 앱에서 잰 값 그대로(lib/measured/registry.json doc10/12-4 · 12-16 · cards/person.vars), 색 · 단추 모양만 이 표의 우리 값. 화면 CSS 가 이 값인지는 scripts/rule-person-v2.test.ts 가 본다.",
@@ -101,7 +118,7 @@
       "color": "var(--ui-icon)"
     },
     "radio": "1px solid var(--ui-faint)",
-    "rowRadius": "12px",
+    "rowRadius": "var(--ui-r)",
     "reach": 7
   }
 }

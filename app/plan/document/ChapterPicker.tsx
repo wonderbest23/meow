@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from "react-dom";
 import { ChevronDown, FileText } from "lucide-react";
 import styles from "./DocumentWorkspace.module.css";
+import theme from "../../../components/workspace-theme.module.css";
 import { useBackLayer } from "../../../lib/client/back-stack";
 
 /**
@@ -70,7 +71,7 @@ export default function ChapterPicker({ chapters, current, onSelect }: { chapter
       {/* 장 번호(1 / 5)는 화면에서 뺀다 — 장 이름 '1장 …'이 이미 말한다(r37 글 점검). 낭독기는 aria-label 로 그대로 듣는다 */}
       <FileText size={14} aria-hidden="true" /><b>{label}</b><ChevronDown size={14} aria-hidden="true" />
     </button>
-    {open && createPortal(<div ref={menu} id={menuId} className={styles.pickerMenu} role="menu" aria-label="사업계획서 장 고르기" onKeyDown={onMenuKey}
+    {open && createPortal(<div ref={menu} id={menuId} className={`${theme.tokens} ${styles.pickerMenu}`} role="menu" aria-label="사업계획서 장 고르기" onKeyDown={onMenuKey}
       style={place ? { top: place.top, left: place.left } : { top: -9999, left: 0 }}>
       {chapters.map((name, index) => <button key={`${index}:${name}`} type="button" role="menuitemradio" aria-checked={current === index} tabIndex={-1} onClick={() => choose(index)}>
         <span>{String(index + 1).padStart(2, "0")}</span><strong>{name}</strong>

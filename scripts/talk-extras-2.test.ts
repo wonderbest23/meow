@@ -43,7 +43,7 @@ async function main() {
     assert.match(read("app/plan/talk/talk.module.css"), /\.composer\[data-tray\] \{ grid-template-areas: "tray tray tray tray" "plus text mic send"; \}/);
     const trayHeight = N("doc10/12-21/inputBox.height") - N("doc10/12-21/thumb.size"), trayBottom = trayHeight - N("doc10/12-21/thumb.size") - N("doc10/12-21/thumb.left");
     assert.match(block(".tray"), new RegExp(`grid-area: tray;[^}]*gap: ${P("app23/attach/tray.gap")}; height: ${trayHeight}px; padding: ${P("doc10/12-21/thumb.left")} ${P("doc10/12-21/thumb.left")} ${trayBottom}px;`), "실측: 상자 − 썸네일 = 첨부 줄 높이 · 왼 = 썸네일 왼쪽");
-    assert.match(block(".tile"), new RegExp(`width: ${P("doc10/12-21/thumb.size")}; height: ${P("doc10/12-21/thumb.size")}; border-radius: ${P("doc10/12-21/thumb.radius")};`), "실측: 썸네일 · 반지름");
+    assert.match(block(".tile"), new RegExp(`width: ${P("doc10/12-21/thumb.size")}; height: ${P("doc10/12-21/thumb.size")}; border-radius: var\\(--ui-r\\);`), "실측 크기 · 새 모양 모서리");
     assert.match(block(".tileRemove"), new RegExp(`width: ${P("doc10/12-21/removeBadge.size")}; height: ${P("doc10/12-21/removeBadge.size")};[^}]*background: ${hex("doc10/12-21/removeBadge.background")};`), "실측: × 원");
     assert.match(block(".tileRemove::after"), new RegExp(`inset: -${Math.floor((N("doc10/12-21/removeBadge.hit") - N("doc10/12-21/removeBadge.size")) / 2)}px;`), "실측: 누름 자리(원 + 둘레 − 겹침)");
     assert.match(block(".tileRemove svg"), new RegExp(`width: ${P("app23/attach/removeBadge.icon")}; height: ${P("app23/attach/removeBadge.icon")};`));
@@ -51,9 +51,9 @@ async function main() {
   });
 
   await rule("b) 말풍선 안 사진 한 장 185 × 150 · r20 · 반투명 검정 선(실측 12-22) · 여러 장 더미 203 × 220 · 파일 r20 12/9/12/11 · 아이콘 36 · 글 164(앱 코드) · 그림 보기 썸네일 42 × 49(실측 12-11-b)", () => {
-    assert.match(block(".shot"), new RegExp(`width: ${P("doc10/12-22/photoBlock.width")}; height: ${P("doc10/12-22/photoBlock.height")};[^}]*border: ${P("doc10/12-22/photoBlock.borderWidth")} solid rgb\\(0 0 0 \\/ \\.1\\); border-radius: ${P("doc10/12-22/photoBlock.radius")};`), "실측 12-22");
+    assert.match(block(".shot"), new RegExp(`width: ${P("doc10/12-22/photoBlock.width")}; height: ${P("doc10/12-22/photoBlock.height")};[^}]*border: ${P("doc10/12-22/photoBlock.borderWidth")} solid rgb\\(0 0 0 \\/ \\.1\\); border-radius: var\\(--ui-r\\);`), "실측 12-22");
     assert.match(block(".stack"), new RegExp(`width: ${P("app23/attach/stack.width")}; height: ${P("app23/attach/stack.height")};`));
-    assert.match(block(".file"), new RegExp(`gap: ${P("app23/attach/file.gap")}; padding: ${P("app23/attach/file.padTop")} ${P("app23/attach/file.padX")} ${P("app23/attach/file.padBottom")}; border-radius: ${P("app23/attach/file.radius")}; background: ${hex("app23/attach/file.background")};`));
+    assert.match(block(".file"), new RegExp(`gap: ${P("app23/attach/file.gap")}; padding: ${P("app23/attach/file.padTop")} ${P("app23/attach/file.padX")} ${P("app23/attach/file.padBottom")}; border-radius: var\\(--ui-r\\); background: ${hex("app23/attach/file.background")};`));
     assert.match(block(".file svg"), new RegExp(`width: ${P("app23/attach/file.icon")}; height: ${P("app23/attach/file.icon")};`));
     assert.match(block(".file span"), new RegExp(`gap: ${P("app23/attach/file.lineGap")}; width: ${P("app23/attach/file.textWidth")};`));
     assert.match(block(".file small"), new RegExp(`font-size: ${P("app23/attach/file.descFontSize")};`));
@@ -103,7 +103,7 @@ async function main() {
     assert.ok(!/event\.type === "reaction"/.test(talk) && !TALK_TOOLS.some((tool) => tool.name === "react_to_message"), "AI 는 반응하지 않는다(실측 12-23)");
     assert.match(talk, /item\.emoji === emoji\) \? unreact\(message, part\) : react\(message, part, emoji, Date\.now\(\)\)/, "같은 이모지를 다시 고르면 뗀다");
     assert.match(press, /aria-pressed=\{emoji === current\}/); assert.match(read("app/plan/talk/talk.module.css"), new RegExp(`\\.react button\\[aria-pressed="true"\\] \\{ border-radius: 50%; background: ${hex("doc10/12-23/reactionChip.selectedCircle")}; \\}`), "실측: 단 반응 동그라미");
-    assert.match(block(".sheet"), new RegExp(`height: 50dvh;[^}]*border-radius: ${P("doc10/12-23/emojiSheet.radius")} ${P("doc10/12-23/emojiSheet.radius")} 0 0; background: ${hex("doc10/12-23/emojiSheet.background")};`), "실측: 이모지 시트");
+    assert.match(block(".sheet"), new RegExp(`height: 50dvh;[^}]*border-radius: ${JSON.parse(read("lib/look/editorial.json")).sheet.radius}; background: ${hex("doc10/12-23/emojiSheet.background")};`), "실측: 이모지 시트");
     assert.match(block(".sheetHandle"), new RegExp(`background: ${hex("doc10/12-23/emojiSheet.handle")};`)); assert.match(block(".emojiTabs button"), new RegExp(`width: ${P("doc10/12-23/categoryIcon.size")}; height: ${P("doc10/12-23/categoryIcon.size")};`));
     assert.match(block(".emojiGrid"), new RegExp(`repeat\\(${N("doc10/12-23/emojiCell.columns")}, minmax\\(0, 1fr\\)\\)`)); assert.match(block(".emojiGrid button"), new RegExp(`height: ${P("doc10/12-23/emojiCell.size")};`));
     assert.match(block(".badge"), new RegExp(`bottom: -${P("app23/reactions/reactionChip.offsetY")};[^}]*min-width: ${P("doc10/12-23/reactionChip.width")}; height: ${P("doc10/12-23/reactionChip.height")};[^}]*border: ${P("doc10/12-23/reactionChip.ringWidth")} solid ${hex("app23/reactions/reactionChip.ring")};[^}]*background: ${hex("doc10/12-23/reactionChip.background")};`), "실측 12-23: 알약 · 흰 고리 · 바탕 / 앱 코드 y 걸침");
