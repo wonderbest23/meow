@@ -159,7 +159,7 @@ export default function ShowcaseSection({ taste, people = false }: { taste: Tast
   const openCount = mine.filter((item) => item.business.campaign && showcaseCampaignState(item.business.campaign, now).open).length;
 
   return <section ref={root} className={styles.section} id="showcase" data-showcase-section="" aria-label={SHOWCASE_SECTION_TEXT.purpose}>
-    <div className={styles.tabs} role="group" aria-label={SHOWCASE_SECTION_TEXT.purpose}>
+    <div className={styles.tabs} role="group" aria-label={SHOWCASE_SECTION_TEXT.purpose} data-showcase-purposes="">
       {SHOWCASE_PURPOSES.map((item, index) => <Fragment key={item.id}>
         <button type="button" aria-pressed={!onPeople && purpose === item.id} onClick={() => { setOnPeople(false); pick(setPurpose)(item.id); }} data-showcase-purpose={item.id}>{item.label}</button>
         {people && index === 0 ? <button type="button" aria-pressed={onPeople} onClick={() => setOnPeople(true)} data-showcase-people="">{OPEN_TEXT.tab}</button> : null}
