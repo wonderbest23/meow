@@ -40,7 +40,7 @@ SITE = "oneulstart.com/plan/homepage"
 INQUIRIES = "oneulstart.com/plan/inquiries"
 MAX_SMS_BYTES = 90
 # v4 — 운영자(ownerPhone) 알림과 받는 번호가 있는 알림. 문구는 v4_message 가 고정 틀에 검사한 값만 채운다.
-OPERATOR_EVENTS = ("payment-paid", "refund-requested")
+OPERATOR_EVENTS = ("payment-paid", "refund-requested", "ai-status")
 CUSTOMER_EVENTS_V4 = ("payment-receipt", "refund-done", "homepage-lead-contact", "lead-received", "domain-connect-started", "tax-deadline", "journey-stage")
 # 90바이트를 넘을 수 있는 것만 LMS 로(제목 고정). 나머지는 넘으면 보내지 않는다
 LMS_EVENTS = ("payment-paid", "refund-requested", "payment-receipt", "refund-done", "homepage-lead-contact", "domain-connect-started")
@@ -56,6 +56,11 @@ JOURNEY_TEXT = {
     "plan": "[오늘창업] 사업계획서 완성! 다음은 홈페이지 만들기 oneulstart.com/plan",
     "homepage": "[오늘창업] 홈페이지 공개 완료! 다음은 시작 준비 oneulstart.com/plan",
     "launch": "[오늘창업] 시작 준비 완료! 이제 유지보수 단계예요 oneulstart.com/plan",
+}
+# Claude 상태 — 운영자에게만. 까닭 열쇠만 받고 글은 고정(모두 90바이트 안, 2026-12-25)
+AI_STATUS_TEXT = {
+    "credit": "[오늘창업] Claude 크레딧이 떨어져 AI가 멈췄어요. 콘솔에서 충전해 주세요",
+    "key": "[오늘창업] Claude 열쇠 오류로 AI가 멈췄어요. 콘솔에서 확인해 주세요",
 }
 ORDER_ID = r"PB-[a-z0-9]{6,12}-[a-f0-9]{12}"
 DOMAIN = r"(?:www\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|kr|co\.kr)"
@@ -214,6 +219,17 @@ def v4_message(event_type, params):
         if keys != {"stage"} or not isinstance(params["stage"], str) or params["stage"] not in JOURNEY_TEXT:
             return None
         return JOURNEY_TEXT[params["stage"]]
+    if event_type == "ai-status":
+        kind = params.get("kind")
+        if keys == {"kind"} and isinstance(kind, str) and kind in AI_STATUS_TEXT:
+            return AI_STATUS_TEXT[kind]
+        if (keys != {"kind", "days", "month", "day"} or kind != "expiring"
+                or type(params["days"]) is not int or params["days"] not in (0, 1, 7)
+                or type(params["month"]) is not int or not 1 <= params["month"] <= 12
+                or type(params["day"]) is not int or not 1 <= params["day"] <= 31):
+            return None
+        when = {0: "오늘", 1: "내일", 7: "7일 뒤"}[params["days"]]
+        return "[오늘창업] Claude 크레딧이 %s(%d/%d) 끝나요. 콘솔에서 충전해 주세요" % (when, params["month"], params["day"])
     return None
 
 

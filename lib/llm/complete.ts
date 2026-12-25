@@ -650,11 +650,11 @@ export async function streamText(
   if (first !== "setup_failed") {
     // 스트리밍도 토큰·모델을 남긴다 — 예전엔 호출 여부만 남아 계획서 섹션 원가가 집계에서 빠졌다
     const u = firstUsage.value;
-    await recordLlmUsage(params.kind ?? "etc", config.provider, first !== null, u ? { inputTokens: u.inputTokens, outputTokens: u.outputTokens, cacheReadTokens: u.cacheReadTokens, cacheWriteTokens: u.cacheWriteTokens } : undefined, { model: u?.model ?? config.model, elapsedMs: Date.now() - startedAt });
+    await recordLlmUsage(params.kind ?? "etc", config.provider, first !== null, u ? { inputTokens: u.inputTokens, outputTokens: u.outputTokens, cacheReadTokens: u.cacheReadTokens, cacheWriteTokens: u.cacheWriteTokens } : undefined, { model: u?.model ?? config.model, elapsedMs: Date.now() - startedAt, ...(first === null ? { failureCode: failure ?? "unavailable" } : {}) });
     return first;
   }
   /* 밖에서 끊은 호출은 실패가 아니다 — 폴백으로 또 부르면 끊은 의미가 없다 */
-  await recordLlmUsage(params.kind ?? "etc", config.provider, false);
+  await recordLlmUsage(params.kind ?? "etc", config.provider, false, undefined, { model: config.model, elapsedMs: Date.now() - startedAt, failureCode: failure ?? "unavailable" }); // 까닭을 남겨야 크레딧 · 열쇠 문제를 바로 알린다(lib/ops/ai-status-sms.ts)
   if (retryable === false || !mayFallback(params, failure)) return null;
   const alt = envAlternate(config);
   if (!alt) return null;
@@ -662,9 +662,10 @@ export async function streamText(
   if (Date.now() >= deadline) return null;
   const secondUsage: { value: StreamUsage | null } = { value: null };
   const secondStarted = Date.now();
-  const second = await streamOnce(alt, { ...params, timeoutMs: Math.max(1, deadline - Date.now()) }, onDelta, secondUsage);
+  let altFailure: LLMFailure["code"] | undefined;
+  const second = await streamOnce(alt, { ...params, timeoutMs: Math.max(1, deadline - Date.now()), onFailure: event => { altFailure = event.code; params.onFailure?.(event); } }, onDelta, secondUsage);
   const su = secondUsage.value;
-  await recordLlmUsage(params.kind ?? "etc", alt.provider, second !== "setup_failed" && second !== null, su ? { inputTokens: su.inputTokens, outputTokens: su.outputTokens, cacheReadTokens: su.cacheReadTokens, cacheWriteTokens: su.cacheWriteTokens } : undefined, { model: su?.model ?? alt.model, elapsedMs: Date.now() - secondStarted });
+  await recordLlmUsage(params.kind ?? "etc", alt.provider, second !== "setup_failed" && second !== null, su ? { inputTokens: su.inputTokens, outputTokens: su.outputTokens, cacheReadTokens: su.cacheReadTokens, cacheWriteTokens: su.cacheWriteTokens } : undefined, { model: su?.model ?? alt.model, elapsedMs: Date.now() - secondStarted, ...(second === "setup_failed" || second === null ? { failureCode: altFailure ?? "unavailable" } : {}) });
   return second === "setup_failed" ? null : second;
 }
 
