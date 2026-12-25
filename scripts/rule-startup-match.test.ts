@@ -277,7 +277,9 @@ const serviceChecks = (async () => {
   assert.match(section, /orderByMatch\(/, "가르기는 규칙 함수로");
   assert.match(section, /profileIsEmpty\(/, "빈 조건이면 가르지 않는다");
   for (const mark of ["data-startup-match", "data-startup-verdict", "data-startup-why", "data-startup-verdict-chip", "data-startup-match-edit"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
-  assert.match(strip(read("app/plan/explore/Explore.tsx")), /data-startup-match-open=""/, "조건은 세 화면 공통 단추 하나('내게 맞추기')에서 연다");
+  assert.equal((strip(read("app/plan/explore/ExploreBar.tsx")).match(/data-startup-match-open=""/g) ?? []).length, 1, "조건은 세 화면 공통 단추 하나('맞추기')에서 연다");
+  for (const name of ["Explore", "ShowcaseSection", "StartupHub", "StartupInfoSection", "OpenList"]) assert.match(strip(read(`app/plan/explore/${name}.tsx`)), /<ExploreBar /, `${name}: 같은 한 줄을 쓴다`);
+  assert.match(strip(read("app/plan/explore/Explore.tsx")), /fitting \? <FitSheet taste=\{taste\}/, "내 조건 칸은 찾아보기 틀 한 곳");
   for (const mark of ["data-startup-profile", "data-startup-profile-clear", "data-startup-profile-close"]) assert.ok(form.includes(mark), `조건 입력에 ${mark}`);
   assert.ok(!/[ㄱ-힣]/.test(form), "조건 입력 화면 글도 문구 표로");
   for (const tag of form.match(/<button\b[^>]*>/g) ?? []) assert.match(tag, /onClick=/, `누를 데가 없는 단추 — ${tag.slice(0, 60)}`);

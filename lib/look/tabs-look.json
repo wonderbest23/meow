@@ -71,8 +71,7 @@
       "line": "14px",
       "recentTitle": "22px",
       "rowPad": "15px",
-      "group": "18px",
-      "chipTap": 44
+      "group": "18px"
     },
     "my": {
       "row": 56,

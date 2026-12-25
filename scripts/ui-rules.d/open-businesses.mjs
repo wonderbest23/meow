@@ -8,6 +8,7 @@
  *   모양        좌우 넘침 없음 · 누르는 자리 44 이상
  * 스위치가 꺼진 미리보기에서도 시험 쿠키(syn_open=1)로 연다. 휴대폰 폭에서만. OPEN_SHOTS=폴더 를 주면 장면마다 캡처를 남긴다(저장소에 올리지 않는다)
  */
+import { pickPart } from "../explore-pick.mjs";
 import { SEEN_TEXT } from "../ui-rules-seen-text.mjs";
 
 const NAME = "규칙 시험 반찬가게", LINE = "동네 1인 가구에 저녁 반찬을 배달해요";
@@ -62,7 +63,7 @@ export default async function openBusinesses({ page, BASE, width, mobile, violat
     if (await page.$("[data-open-suggest]")) fail("내 사업에 내가 고칠 점을 적는 칸이 보여요");
     // ④ 다른 계정 — 목록 · 상세 · 고칠 점
     await as("syn-2", "/plan/explore#showcase/people");
-    await tap("[data-explore-view-tab=showcase]"); await tap("[data-showcase-people]"); await see(`[data-open-card="${id}"]`); await sleep(300);
+    await tap("[data-explore-view-tab=showcase]"); if (!(await pickPart(page, "[data-showcase-people]"))) fail("사람들 사업 칸을 못 골랐어요"); await see(`[data-open-card="${id}"]`); await sleep(300);
     if (await page.$("[data-open-list] img")) fail("사람들 사업 줄에 사진이 붙었어요(지어낸 사진)");
     await shot("4-사람들-목록"); await look("목록");
     await go(`/plan/explore/open/${id}`); await see("[data-open-suggest]");
@@ -83,12 +84,12 @@ export default async function openBusinesses({ page, BASE, width, mobile, violat
     // ⑥ 신고 양식 → 숨기기
     await go(`/plan/explore/open/${id}`); await tap("[data-report-entry=open-business]"); await see("[data-report-form=open-business]"); await page.evaluate(() => document.querySelector("[data-report-form]").scrollIntoView({ block: "center" })); await sleep(300); await shot("7-신고"); await look("신고");
     await tap("[data-report-form] [data-report-back]"); await tap("[data-block-entry=open-business]"); await see("[data-open-hidden]");
-    await go("/plan/explore#showcase/people"); await tap("[data-explore-view-tab=showcase]"); await tap("[data-showcase-people]"); await see("[data-open-share]"); await sleep(400);
+    await go("/plan/explore#showcase/people"); await tap("[data-explore-view-tab=showcase]"); if (!(await pickPart(page, "[data-showcase-people]"))) fail("사람들 사업 칸을 못 골랐어요"); await see("[data-open-share]"); await sleep(400);
     if (await page.$(`[data-open-card="${id}"]`)) fail("숨긴 사업이 목록에 그대로 보여요");
     // ⑦ 올린 사람(같은 기기 · 숨긴 표시가 남아 있어도 내 사업은 보인다) — 반영 → 목록에 반영한 수 → 내리기
     await as("syn-1", `/plan/explore/open/${id}`); await tap("[data-open-mark=hidden]"); await see("[data-open-suggestion=hidden]"); await tap("[data-open-suggestion=hidden] [data-open-mark=new]"); await see("[data-open-suggestion=new]");
     await tap("[data-open-mark=used]"); await see("[data-open-suggestion=used]"); await sleep(200); await shot("8-올린사람-반영"); await look("올린 사람 상세");
-    await go("/plan/explore#showcase/people"); await tap("[data-explore-view-tab=showcase]"); await tap("[data-showcase-people]"); await see(`[data-open-card="${id}"]`);
+    await go("/plan/explore#showcase/people"); await tap("[data-explore-view-tab=showcase]"); if (!(await pickPart(page, "[data-showcase-people]"))) fail("사람들 사업 칸을 못 골랐어요"); await see(`[data-open-card="${id}"]`);
     if (!(await text(`[data-open-card="${id}"]`)).includes("반영한 제안 1")) fail("반영한 제안 수가 목록 줄에 없어요");
     await go(`/plan/explore/open/${id}`); await tap("[data-open-close]"); await see("[data-open-close-yes]"); await shot("9-내리기"); await tap("[data-open-close-yes]");
     await until("목록으로 돌아감", async () => (await page.evaluate(() => location.pathname)) === "/plan/explore");

@@ -11,6 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { openTune } from "./explore-pick.mjs";
 
 const V = JSON.parse(readFileSync(new URL("../lib/talk/measured-values-5.json", import.meta.url), "utf8"));
 const ED = JSON.parse(readFileSync(new URL("../lib/look/editorial.json", import.meta.url), "utf8")), T = ED.tokens;
@@ -33,6 +34,7 @@ async function list(page, base, at, where, violations) {
   await page.goto(`${base}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/explore#showcase")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.waitForSelector("[data-showcase-card]", { timeout: 30000 }).catch(() => {});
   await page.evaluate(() => document.querySelector("[data-showcase-section]")?.scrollIntoView()); await sleep(200);
+  if (!(await openTune(page))) violations.push(`${where} · X-14 [맞추기]가 안 열려요`); // 고르기 넷은 창 안에 있다(2026-12-25)
   const got = await page.evaluate((measureSrc) => {
     const m = new Function(`return (${measureSrc})`)();
     const picks = [...document.querySelectorAll("[data-showcase-filter]")].map((el) => { const cs = getComputedStyle(el), select = el.querySelector("select"), r = select?.getBoundingClientRect(); return { id: el.getAttribute("data-showcase-filter"), bg: cs.backgroundColor, border: cs.borderTopWidth, radius: parseFloat(cs.borderTopLeftRadius), h: r?.height ?? 0, w: r?.width ?? 0, size: select ? getComputedStyle(select).fontSize : null, name: select?.getAttribute("aria-label") ?? "" }; });
@@ -49,6 +51,7 @@ async function list(page, base, at, where, violations) {
       scroll: document.documentElement.scrollWidth,
     };
   }, measure.toString());
+  await page.evaluate(() => document.querySelector("[data-explore-tune-done]")?.click()); await sleep(200);
   const R = V.row, TAP = parseFloat(ED.tab.tap);
   if (got.picks.map((item) => item.id).join() !== "category,stage,cost,sort") violations.push(`${where} · X-14 고르기 네 개가 아니에요(${got.picks.map((item) => item.id).join()})`);
   for (const item of got.picks) if (item.bg !== "rgba(0, 0, 0, 0)" || item.border !== "0px" || item.radius > 0 || item.h < TAP || !item.name || item.size !== ED.input.size) violations.push(`${where} · X-14 고르기 ${JSON.stringify(item)} ≠ 글자 고르기 · 누르는 자리 ${TAP} · 글 ${ED.input.size}`);

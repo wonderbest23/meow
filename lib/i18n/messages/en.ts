@@ -763,7 +763,6 @@ export const en: Catalog = {
   "explore.startup.open": "View original",
   "explore.startup.openLabel": "View original of {title} (new window)",
   "explore.startup.reset": "Reset",
-  "explore.startup.filter.any": "All",
   "explore.startup.soonTitle": "Closing soon",
   "explore.startup.openTitle": "Open for applications",
   "explore.startup.groups": "Browse by field",

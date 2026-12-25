@@ -763,7 +763,6 @@ export const vi: Catalog = {
   "explore.startup.open": "Xem bản gốc",
   "explore.startup.openLabel": "Xem bản gốc của {title} (cửa sổ mới)",
   "explore.startup.reset": "Đặt lại",
-  "explore.startup.filter.any": "Tất cả",
   "explore.startup.soonTitle": "Sắp hết hạn",
   "explore.startup.openTitle": "Đang nhận hồ sơ",
   "explore.startup.groups": "Xem theo lĩnh vực",

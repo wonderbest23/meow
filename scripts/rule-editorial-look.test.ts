@@ -74,7 +74,7 @@ rule("다 새 모양 화면에 옛 모양이 돌아오지 않는다", () => {
     // 화면 폭을 채우는 색 띠 · 카드 바탕 — 옅은 바탕(--ui-tint · --ui-soft · --ui-page)은 글자 원 · 시트 바닥처럼 작은 것에만
     for (const [, sel, inner] of css.matchAll(/([^{}]+?)\s*\{([^{}]*)\}/g)) if (/background:\s*var\(--ui-(?:tint|soft|page)\)/.test(inner!)) assert.ok(/border-radius:\s*50%/.test(inner!) || /\.face\b/.test(sel!), `${path} ${sel!.trim()}: 색 바탕 판`);
   }
-  for (const path of ["Explore.tsx", "ExploreSheet.tsx", "FitSheet.tsx", "ShowcaseSection.tsx", "StartupHub.tsx", "StartupInfoSection.tsx", "StartupMatchProfile.tsx", "showcase/[id]/ShowcaseDetail.tsx", "showcase/[id]/RewardPanel.tsx", "showcase/[id]/RewardConfirm.tsx", "showcase/[id]/OwnerSheet.tsx"].map((name) => `app/plan/explore/${name}`)) {
+  for (const path of ["Explore.tsx", "ExploreBar.tsx", "OpenList.tsx", "ExploreSheet.tsx", "FitSheet.tsx", "ShowcaseSection.tsx", "StartupHub.tsx", "StartupInfoSection.tsx", "StartupMatchProfile.tsx", "showcase/[id]/ShowcaseDetail.tsx", "showcase/[id]/RewardPanel.tsx", "showcase/[id]/RewardConfirm.tsx", "showcase/[id]/OwnerSheet.tsx"].map((name) => `app/plan/explore/${name}`)) {
     const src = read(path).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     assert.ok(!/<mark\b|StatusBadge|AppButton|\.emoji\b/.test(src) && !/\p{Extended_Pictographic}/u.test(src), `${path}: 형광펜 · 색 배지 · 옛 단추 · 이모지`);
   }

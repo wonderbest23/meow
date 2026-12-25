@@ -12,6 +12,7 @@
  * 화면이 안 뜨면 '검사 못 함'으로 남긴다(빈 검사가 초록이 되지 않게).
  */
 import { readFileSync } from "node:fs";
+import { pickPart } from "../explore-pick.mjs";
 const HELPERS = JSON.parse(readFileSync(new URL("../../data/talk/card-text.json", import.meta.url), "utf8")).helper.map((row) => new RegExp(row.pattern, "i"));
 /** 빈 상태를 볼 새 합성 계정(이 규칙만 쓴다) — 다른 규칙이 결과물을 만드는(archive-miniapp) · 친구를 맺는(people-friends) syn-1 과 섞이지 않게 */
 const EMPTY_UID = "syn-tab-text-plain";
@@ -34,7 +35,7 @@ function exploreRows() {
     const id = row.getAttribute("data-explore-task");
     // 새 모양(2026-12-25) — 종류는 줄마다 붙이는 표가 아니라 묶음 제목 한 번. 줄에는 제목 · 한 줄 설명, 아직 안 되는 일만 오른쪽에 '준비 중'
     if (row.querySelector("[data-explore-tools], [data-card-tag]")) out.push(`${id}: 종류가 묶음 제목 말고 줄에도 있어요`);
-    const heading = row.closest("section")?.querySelector("h2, h3") ?? document.querySelector("[data-explore-chip][aria-pressed=true]") /* 분류 하나만 볼 때는 고른 분류 */, title = row.querySelector("[data-explore-title]"), line = row.querySelector("[data-explore-line]"), soon = row.querySelector("[data-explore-soon]"), box = row.getBoundingClientRect();
+    const heading = row.closest("section")?.querySelector("h2, h3") ?? document.querySelector("[data-explore-part-open]") /* 분류 하나만 볼 때는 고른 분류 */, title = row.querySelector("[data-explore-title]"), line = row.querySelector("[data-explore-line]"), soon = row.querySelector("[data-explore-soon]"), box = row.getBoundingClientRect();
     if (!cleanIn(heading?.textContent) || heading.getBoundingClientRect().bottom > box.top + 1) out.push(`${id}: 위에 묶음 제목(종류)이 없어요`);
     if (!title || !cleanIn(line?.textContent)) { out.push(`${id}: 제목 · 한 줄 설명이 없어요`); continue; }
     const t = title.getBoundingClientRect(), l = line.getBoundingClientRect();
@@ -81,7 +82,7 @@ export default async function tabTextPlain({ page, BASE, width, mobile, violatio
     else {
       await sleep(200);
       for (const chip of ["featured", "all"]) { // 추천 목록과 전체 목록(분류마다 묶음 제목)
-        await page.evaluate((id) => document.querySelector(`[data-explore-chip=${id}]`)?.click(), chip); await sleep(250);
+        if (!(await pickPart(page, `[data-explore-chip=${chip}]`))) bad(`검사 못 함: 찾아보기 '${chip}' 칸을 못 골랐어요`);
         const list = await page.evaluate(exploreRows);
         for (const line of list.out) bad(`찾아보기 ${line}`);
         if (list.rows < 3) bad(`검사 못 함: 찾아보기 일감 줄 ${list.rows}`);

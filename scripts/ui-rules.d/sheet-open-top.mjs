@@ -6,6 +6,7 @@
  * 휴대폰 두 높이(375×812 · 375×667)에서 실제로 열어 잰다. 시트 CSS 가 새로 생기면 scripts/sheet-open-top.test.ts 가 이 표에 장면 · 까닭이 있는지 본다.
  * 크롬은 초점 때문에 내려가는 스크롤을 바로 되돌려 ②가 안 보일 수 있어 '초점 간 곳이 맨 위에서 보이는가'를 함께 잰다(아이폰 사파리에서 실제로 내려가는 원인).
  */
+import { pickPart } from "../explore-pick.mjs";
 const HEIGHTS = [812, 667];
 
 /** 이 규칙이 여는 시트 — css: 그 시트의 CSS 파일(시험이 대조) · open: 열고 시트 선택자를 돌려준다 */
@@ -39,7 +40,7 @@ export const SHEET_SCENES = [
     async variants({ page, BASE, uid }) {
       await page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent("/plan/explore")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
       await page.waitForSelector("[data-explore-open]", { timeout: 20000 }).catch(() => {});
-      await page.evaluate(() => document.querySelector("[data-explore-chip=all]")?.click()).catch(() => {});
+      await pickPart(page, "[data-explore-chip=all]").catch(() => false);
       return page.evaluate(() => [...new Set([...document.querySelectorAll("[data-explore-open]")].map((el) => el.getAttribute("data-explore-open")))]).catch(() => []);
     },
     async open({ page, sleep, key }) {

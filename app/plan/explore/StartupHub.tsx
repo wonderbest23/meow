@@ -10,6 +10,7 @@ import type { HubCase, HubSource, HubStat } from "../../../lib/startup-hub/types
 import { kstToday } from "../../../lib/startup-info/domain";
 import { EXPLORE_STARTUP_HASH } from "../../../lib/explore/tasks";
 import { fieldTag, orderByTaste, stageTag, topicTag } from "../../../lib/explore/taste";
+import ExploreBar, { ExploreOthers, type BarProps } from "./ExploreBar";
 import StartupInfoSection from "./StartupInfoSection";
 import type { TasteBox } from "./use-taste";
 import styles from "./hub.module.css";
@@ -21,7 +22,7 @@ import styles from "./hub.module.css";
  *   순서는 맞춤(use-taste.ts) — 배운 것이 없으면 표의 순서 그대로
  * 글은 모두 lib/startup-hub/text.ts. 규칙 시험: scripts/startup-hub.test.ts · 모양 lib/look/editorial.json
  */
-type Props = { support: boolean; lessons: readonly HubLessonView[]; taste: TasteBox; onFit(): void; onTask(id: string): void };
+type Props = { support: boolean; lessons: readonly HubLessonView[]; taste: TasteBox; /** 내 조건에서 고른 말 */ fit: string; onFit(): void; onTask(id: string): void };
 
 const Source = ({ source }: { source: HubSource }) => <p className={styles.source} data-hub-source="">
   <span>{hubSourceLine(source)}</span><a href={source.url} target="_blank" rel="noopener noreferrer">{TEXT.original}</a>
@@ -31,7 +32,7 @@ const Stats = ({ items }: { items: readonly HubStat[] }) => <ul className={style
 </li>)}</ul>;
 const Section = ({ title, line, children }: { title: string; line?: string; children: ReactNode }) => <section className={styles.block}><h2>{title}</h2>{line ? <p className={styles.sub}>{line}</p> : null}{children}</section>;
 
-export default function StartupHub({ support, lessons, taste, onFit, onTask }: Props) {
+export default function StartupHub({ support, lessons, taste, fit, onFit, onTask }: Props) {
   const [tab, setTab] = useState<HubTab>(support ? "support" : "cases");
   useEffect(() => {
     const sync = () => setTab(hubTabOf(window.location.hash, support));
@@ -43,20 +44,21 @@ export default function StartupHub({ support, lessons, taste, onFit, onTask }: P
     const { pathname, search } = window.location;
     window.history.replaceState(window.history.state, "", `${pathname}${search}${EXPLORE_STARTUP_HASH}/${next}`);
   };
+  const bar: BarProps = { name: TEXT.tabs, parts: hubTabs(support).map((item) => ({ ...item, mark: { "data-hub-tab": item.id } })), part: tab, onPart: (id) => pick(id as HubTab), fit, onFit };
   return <div className={styles.hub} data-startup-hub={tab}>
-    <div className={styles.tabs} role="tablist" aria-label={TEXT.tabs}>
-      {hubTabs(support).map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => pick(item.id)} data-hub-tab={item.id}>{item.label}</button>)}
-    </div>
-    {tab === "support" ? <StartupInfoSection profile={taste.profile} onFit={onFit} /> : tab === "cases" ? <Cases taste={taste} onTask={onTask} /> : tab === "invest" ? <Invest today={kstToday(taste.now)} /> : <Learn lessons={lessons} taste={taste} onTask={onTask} />}
+    {tab === "invest" || tab === "learn" ? <ExploreBar {...bar} /> : null}
+    {tab === "support" ? <StartupInfoSection profile={taste.profile} bar={bar} /> : tab === "cases" ? <Cases taste={taste} bar={bar} onTask={onTask} /> : tab === "invest" ? <Invest today={kstToday(taste.now)} /> : <Learn lessons={lessons} taste={taste} onTask={onTask} />}
+    <ExploreOthers parts={bar.parts} part={tab} onPart={bar.onPart} />
   </div>;
 }
 
 /** 성공 사례 — 맨 앞 하나는 크게(숫자가 표지), 나머지는 줄 */
-function Cases({ taste, onTask }: { taste: TasteBox; onTask(id: string): void }) {
+function Cases({ taste, bar, onTask }: { taste: TasteBox; bar: BarProps; onTask(id: string): void }) {
   const [kind, setKind] = useState<HubCase["kind"] | "all">("all");
   const [open, setOpen] = useState<string | null>(null);
   const items = useMemo(() => orderByTaste(hubFresh(HUB_CASES, kstToday(taste.now)).filter((item) => kind === "all" || item.kind === kind), (item) => [fieldTag(item.field)], taste.settled, taste.profile, taste.now), [kind, taste.settled, taste.profile, taste.now]);
   const [lead, ...rest] = items;
+  const pickKind = (next: HubCase["kind"] | "all") => { setKind(next); setOpen(null); };
   const kindName = (item: HubCase) => [HUB_CASE_KINDS.find((row) => row.id === item.kind)?.label, item.place].filter(Boolean).join(" · ");
   const facts = (item: HubCase) => <>
     {item.facts.length ? <ul className={styles.facts}>{item.facts.map((line) => <li key={line}>{line}</li>)}</ul> : null}
@@ -64,10 +66,8 @@ function Cases({ taste, onTask }: { taste: TasteBox; onTask(id: string): void })
     <Source source={item.source} />
     {item.todo ? <button type="button" className={styles.action} onClick={() => onTask(item.todo!)} data-hub-todo={item.todo}>{TEXT.askThis}</button> : null}
   </>;
-  return <div role="tabpanel" aria-label={TEXT.caseList} data-hub-cases="">
-    <div className={styles.filters} role="group" aria-label={TEXT.caseKinds}>
-      {[{ id: "all" as const, label: TEXT.all }, ...HUB_CASE_KINDS].map((item) => <button key={item.id} type="button" aria-pressed={kind === item.id} onClick={() => { setKind(item.id); setOpen(null); }} data-hub-kind={item.id}>{item.label}</button>)}
-    </div>
+  return <div role="group" aria-label={TEXT.caseList} data-hub-cases="">
+    <ExploreBar {...bar} count={items.length} onReset={() => pickKind("all")} picks={[{ id: "kind", label: TEXT.kind, value: kind, any: true, mark: { "data-hub-kinds": "" }, options: HUB_CASE_KINDS, set: (value) => pickKind(value as HubCase["kind"] | "all") }]} />
     {lead ? <article className={styles.lead} data-hub-case={lead.id}>
       <p className={styles.kicker}>{kindName(lead)}</p>
       <p className={styles.figure}><b>{lead.figure.value}</b><span>{lead.figure.label}</span></p>
@@ -93,7 +93,7 @@ function Invest({ today }: { today: string }) {
   const now = hubFresh([HUB_INVEST_NOW], today)[0], stats = hubFresh(HUB_INVEST_STATS, today), investors = hubFresh([{ source: HUB_INVESTORS_SOURCE }], today).length > 0, places = hubFresh(HUB_INVEST_PLACES, today);
   const list = HUB_INVESTORS.filter((item) => !region || item.region === region);
   const shown = all ? list : list.slice(0, 8);
-  return <div role="tabpanel" aria-label={hubTabs(true)[2].label} data-hub-invest="">
+  return <div role="group" aria-label={hubTabs(true)[2].label} data-hub-invest="">
     {now ? <><header className={styles.big}><p>{now.label}</p><b>{now.value}</b><span>{now.change}</span></header>
     <Section title={TEXT.yearTitle}>
       <ol className={styles.bars} aria-label={`${TEXT.yearTitle}(${TEXT.yearUnit})`}>{HUB_INVEST_YEARS.map((item) => <li key={item.year}>
@@ -126,7 +126,7 @@ function Learn({ lessons, taste, onTask }: { lessons: readonly HubLessonView[]; 
   const papers = useMemo(() => orderByTaste(hubFresh(HUB_PAPERS, today), (item) => [stageTag(item.stage)], taste.settled, taste.profile, taste.now), [taste.settled, taste.profile, taste.now]);
   const [all, setAll] = useState(false);
   const isRead = (id: string) => taste.taste.r.includes(id);
-  return <div role="tabpanel" aria-label={hubTabs(true)[3].label} data-hub-learn="">
+  return <div role="group" aria-label={hubTabs(true)[3].label} data-hub-learn="">
     {lessons.length ? <Section title={TEXT.lessonTitle}>
       <ol className={styles.lessons}>{lessons.map((item, index) => <li key={item.id} data-hub-lesson={item.id} data-read={isRead(`lesson-${item.id}`) ? "" : undefined}>
         <details open={open === item.id} onToggle={(event) => { const now = event.currentTarget.open; if (now) { setOpen(item.id); taste.read(`lesson-${item.id}`); taste.learn([topicTag("learn"), stageTag(item.stage)]); } else setOpen((old) => (old === item.id ? null : old)); }}>

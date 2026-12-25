@@ -4,7 +4,7 @@ const showcaseStepTask = (taskId: string) => exploreStart(taskId);
 
 /*
  * 찾아보기의 '사업 구경'('이런 사업은 어때요') — 오늘창업(운영자)이 만든 예시 사업 모음. 순수 데이터(화면 · 시험이 같이 쓴다).
- * 쓰임 두 가지(2026-12-08 사장님): 아이디어 얻기(이런 사업 · 저런 사업을 보고 시작 노트대로 따라 시작) · 펀딩(예시 모집 · 체험 — 실제 결제는 새 펀딩 부품이 잇는다).
+ * 쓰임 두 가지(2026-12-08 사장님): 예시 사업(이런 사업 · 저런 사업을 보고 시작 노트대로 따라 시작) · 펀딩(예시 모집 · 체험 — 실제 결제는 새 펀딩 부품이 잇는다).
  * 펀딩은 보상형 하나(2026-12-09 사장님 "과감하게 포기하자, 다른 방향으로 가자"): 돈을 내고 물건 · 서비스 · 이용권 · 멤버십을 받는다. 이익 · 지분을 나누는 갈래는 없다.
  * 여기 있는 사업은 모두 **지어낸 예시**다: 상호 · 대표(가명) · 지역 · 비용 · 매출 · 응원 수 모두 실제가 아니다. DB 없이 코드에 둔다.
  *   그래서 화면 어디에서든 이 자료를 보이면 SHOWCASE_EXAMPLE_LABEL('오늘창업이 예시로 만든 사업이에요')을 함께 보인다(시험이 지킨다).
@@ -461,15 +461,17 @@ export const SHOWCASE_NOTE_TEXT = {
   steps: "이렇게 시작해요", caution: "조심할 점", start: "이 사업처럼 시작하기",
 } as const;
 
-/* ── 쓰임 — 아이디어 얻기 · 펀딩 · 내 참여 · 저장 ── */
+/* ── 쓰임 — 예시 사업 · 펀딩 · 내 참여 · 저장 ── */
 export type ShowcasePurpose = "idea" | "fund" | "mine";
 /** 셋째 칸 '내 참여 · 저장' — 이 기기에서 예시로 참여한 사업(금액 · 보상 · 상태 · 합계)과 저장한 사업. 주소 #showcase/mine 으로도 바로 열린다 */
-export const SHOWCASE_PURPOSES: ReadonlyArray<{ id: ShowcasePurpose; label: string }> = [{ id: "idea", label: "아이디어 얻기" }, { id: "fund", label: "펀딩" }, { id: "mine", label: "내 참여 · 저장" }];
+export const SHOWCASE_PURPOSES: ReadonlyArray<{ id: ShowcasePurpose; label: string; /** 무엇이 있는지 한 줄 — 칸을 고르는 창에서 */ line: string }> = [
+  { id: "idea", label: "예시 사업", line: "가져와서 내 사업으로 고쳐 써요" }, { id: "fund", label: "펀딩", line: "지금 모으고 있는 예시 사업이에요" }, { id: "mine", label: "내 참여 · 저장", line: "참여하거나 저장한 사업이에요" },
+];
 /** '내 참여 · 저장' 칸의 글 — 화면은 이 표의 말만 쓴다 */
 export const SHOWCASE_MINE_TEXT = {
   pledges: "예시 참여", saved: "저장한 사업", local: "이 기기에만 남아요 · 실제 결제는 되지 않았어요",
   noPledges: "아직 예시로 참여한 사업이 없어요", toFund: "펀딩 보기",
-  noSaved: "저장한 사업이 없어요 · 상세에서 '관심 저장'을 누르면 여기 모여요", toIdea: "아이디어 얻기",
+  noSaved: "저장한 사업이 없어요 · 상세에서 '관심 저장'을 누르면 여기 모여요", toIdea: "예시 사업 보기",
   failed: "불러오지 못했어요", retry: "다시 불러오기",
   sum: (count: number, total: string) => `모두 ${count.toLocaleString("ko-KR")}건 · 합계 ${total}`,
   split: (open: number, closed: number) => `모집 중 ${open}건 · 끝남 ${closed}건`,
@@ -517,7 +519,7 @@ export function showcaseSettle(input: { goal: number; pledges: readonly number[]
 export type ShowcaseFundSort = "closing" | "raised";
 export const SHOWCASE_FUND_SORTS: ReadonlyArray<{ id: ShowcaseFundSort; label: string }> = [{ id: "closing", label: "마감 임박순" }, { id: "raised", label: "많이 모인 순" }];
 export const SHOWCASE_FUND_NOTE = "모두 예시 모집이에요 · 실제 결제는 되지 않아요";
-export const SHOWCASE_SECTION_TEXT = { purpose: "사업 구경 쓰임", categories: "업종", stage: "단계", cost: "시작 비용", sort: "정렬", filters: "업종 · 단계 · 시작 비용 · 정렬", fundSorts: "정렬", empty: "맞는 사업이 없어요", noFund: "지금 모집 중인 사업이 없어요", reset: "조건 지우기", more: "더 보기", saved: "저장함", all: "전체", latest: "최신순", start: "시작" } as const;
+export const SHOWCASE_SECTION_TEXT = { purpose: "사업 구경", categories: "업종", stage: "단계", cost: "시작 비용", sort: "순서", empty: "맞는 사업이 없어요", noFund: "지금 모집 중인 사업이 없어요", reset: "조건 지우기", more: "더 보기", saved: "저장함", all: "전체", latest: "최신순", start: "시작" } as const;
 /** 모은 비율(%) — 내림 */
 export const showcaseRaisedPct = (campaign: Pick<ShowcaseCampaign, "raised" | "goal">) => Math.floor((campaign.raised / campaign.goal) * 100);
 /** 모집 카드 둘째 줄 — 목표 금액 · 참여한 사람 수 */

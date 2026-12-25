@@ -79,7 +79,6 @@ export function exploreCleanHash(hash: string): string {
 /** 보기를 골랐을 때 주소 끝 — 맡길 일은 해시 없음 */
 export const exploreViewHash = (view: ExploreView): string => (view === "showcase" ? EXPLORE_VIEW_HASH : view === "startup" ? EXPLORE_STARTUP_HASH : "");
 export const EXPLORE_VIEW_LABEL = "찾아보기 보기";
-export const EXPLORE_CHIPS_LABEL = "사업 단계";
 export const EXPLORE_EMPTY = "이 단계에는 아직 일감이 없어요.";
 
 /** 목록 줄 왼쪽의 이모지(40 칸) — 일감마다 하나. 일감을 더하면 여기도 더한다(scripts/explore-tasks.test.ts 가 빠진 것을 잡는다) */

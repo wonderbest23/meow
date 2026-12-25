@@ -87,7 +87,7 @@ const keys = (text: string) => keyParts(text).filter((part) => part.key).map((pa
   assert.equal((form.match(/onChange=\{\(event\) => commit\(/g) ?? []).length, 2, "고르는 칸(select 한 곳에서 다섯) · 나이 칸 모두 바로 넘긴다");
   assert.match(form, /const toggle = \(trait: MatchTrait\) => commit\(/, "해당 사항 알약도 누르는 순간 넘긴다");
   for (const mark of ["data-startup-profile-clear", "data-startup-profile-close"]) assert.ok(form.includes(mark), `[지우기] · [닫기]는 남는다 — ${mark}`);
-  // 조건은 한 곳(use-taste.ts setProfile)에서 읽고 저장한다 — 세 화면이 같은 조건을 쓴다(2026-12-25 '내게 맞추기')
+  // 조건은 한 곳(use-taste.ts setProfile)에서 읽고 저장한다 — 세 화면이 같은 조건을 쓴다(2026-12-25 '맞추기' › '내 조건')
   const fit = strip(read("app/plan/explore/FitSheet.tsx")), box = strip(read("app/plan/explore/use-taste.ts"));
   assert.match(fit, /onChange=\{taste\.setProfile\}/); assert.match(fit, /onClear=\{taste\.clear\}/);
   const apply = box.match(/const setProfile = useCallback\(\(next: StartupProfile\) => \{([\s\S]*?)\n  \}, \[[^\]]*\]\);/);
