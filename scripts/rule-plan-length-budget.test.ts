@@ -208,6 +208,7 @@ async function main() {
       assert.match(saved, /\| 주차 \| 할 일 \| 끝났다고 볼 기준 \|/, "머리글은 그대로");
       assert.deepEqual(terseCells(saved), []);
       assert.equal(politeTableCells("평일 아침에 삼"), "평일 아침에 삼", "표 밖 글은 건드리지 않는다");
+      assert.equal(politeTableCells("| 볼 것 | 계약 | 그만 |\n|---|---|---|\n| 위반건축물 | 없음 | 있음 |\n| 시설 | 물이 있음 | 자리가 없음 |"), "| 볼 것 | 계약 | 그만 |\n|---|---|---|\n| 위반건축물 | 없음 | 있음 |\n| 시설 | 물이 있습니다 | 자리가 없습니다 |", "한 낱말 답은 그대로, 문장만 바꾼다");
       assert.deepEqual(terseCells(SECTION_PROMPT_V3_EXAMPLES), [], "지시문 예시 표도 같은 말투");
       assert.deepEqual(nestedParenLines(SECTION_PROMPT_V3_EXAMPLES), []);
       assert.equal(flattenNestedParensInMarkdown("```plan-chart\n{\"a\":\"(b(c))\"}\n```"), "```plan-chart\n{\"a\":\"(b(c))\"}\n```", "그래프 블록은 그대로");

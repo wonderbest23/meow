@@ -36,11 +36,13 @@ export function parseLocalFacts(raw: string | undefined | null): LocalFacts | nu
 /* 숫자 대조 */
 const UNIT: Record<string, number> = { 억: 100_000_000, 천만: 10_000_000, 백만: 1_000_000, 만: 10_000, 천: 1_000 };
 const NUMBER = /(\d[\d,]*(?:\.\d+)?)\s*(억|천만|백만|만|천)?/g;
+/** 수 바로 뒤에 단위가 붙었는가 — '관리비 2,000원' · '80㎡' · '150대'의 수는 '2,000만 원' · '80만 원'의 근거가 아니다. 단위 없는 '3000 / 170'만 줄임말로 본다 */
+const OTHER_UNIT = /^\s*(?:원|㎡|m²|m2|평|대|명|인|층|개|건|잔|회|년|월(?!세)|일|분|시|호|번|점|%|％|km|m\b|미터|제곱)/i;
 function numbers(text: string): { raw: Set<string>; amount: Set<number> } {
   const raw = new Set<string>(), amount = new Set<number>();
   for (const match of text.matchAll(NUMBER)) {
     const digits = match[1].replace(/,/g, "").replace(/\.0+$/, "");
-    raw.add(digits);
+    if (!match[2] && !OTHER_UNIT.test(text.slice(match.index + match[0].length))) raw.add(digits);
     amount.add(Math.round(Number(digits) * (match[2] ? UNIT[match[2]] : 1) * 100) / 100);
   }
   return { raw, amount };
@@ -71,7 +73,7 @@ function nameSupported(name: string, evidence: string): boolean {
 export type Citation = { url: string; title: string; text: string };
 /** 연락처 지우기 — 전화 · 메일 · 계정 이름(@…). 인터넷 검색으로 나가는 글과 인터넷에서 온 글에 함께 쓴다 */
 const SEP = "[-.\\s_/·‐–—―－]*";
-const PHONES = [`(?:\\+?82${SEP}\\(?0?|\\(?0)\\d{1,3}\\)?${SEP}\\d{3,4}${SEP}\\d{4}(?!\\d)`, `(?<!\\d)1(?:522|533|544|566|577|588|599|600|644|661|666|670|688|800|811|833|844|855|877|899)${SEP.replace("*", "+")}\\d{4}(?!\\d|\\s*[원만])`].map(source => new RegExp(source, "g"));
+const PHONES = [`(?<!\\d)(?:\\+?82${SEP}\\(?0?|\\(?0)\\d{1,3}\\)?${SEP}\\d{3,4}${SEP}\\d{4}(?!\\d)`, `(?<!\\d)1(?:522|533|544|566|577|588|599|600|644|661|666|670|688|800|811|833|844|855|877|899)${SEP.replace("*", "+")}\\d{4}(?!\\d|\\s*[원만])`].map(source => new RegExp(source, "g"));
 export const withoutContacts = (text: string) => PHONES.reduce((left, phone) => left.replace(phone, ""), maskPii(text.replace(/[０-９]/g, digit => String.fromCharCode(digit.charCodeAt(0) - 0xfee0)))
   .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "").replace(/@[\w.]{2,}/g, ""));
 const clean = (text: string, max: number) => withoutContacts(text).replace(/\bwww\.\S+/gi, "")
@@ -132,7 +134,7 @@ export function pageDates(blocks: readonly TurnBlock[]): Map<string, Date> {
 const comma = (text: string) => text.replace(/([가-힣]?)(\d{4,})(?=\s*원)/g, (_, before: string, digits: string) => `${before}${before ? " " : ""}${Number(digits).toLocaleString("ko-KR")}`);
 const PRICED = /\d\s*(?:원|[만천백]\s*원|억)/, UNSURE = /불확실|미상|모름|알\s*수\s*없/;
 /** 이제 없는 곳 — 문 닫은 가게, 거래가 끝난 매물. '폐업으로 나온 자리'는 아직 있는 매물이다 */
-const GONE: Partial<Record<FactKind, RegExp>> = { competitor: /폐점|폐업|영업\s?종료/, site: /거래\s?(?:완료|종료)|계약\s?완료/ };
+const GONE: Partial<Record<FactKind, RegExp>> = { competitor: /(?:폐점|폐업)(?!한\s[^.\n]{0,14}자리)|영업을\s?종료|영업\s?종료(?!\s*(?:[·⋅|,(]|오전|오후|오늘|내일|후|시간|시각|\d))|문을?\s?닫(?:았|은\s)/, site: /(?:거래|계약|임대)(?:가|이)?\s?(?:완료|종료|끝났)/ };
 /**
  * 대표가 말한 자리 — 크기와 건물 종류. 찾은 매물이 이것과 견줄 수 있을 때만 결론에 쓴다.
  * 크기를 말하지 않은 1인 가게는 15평까지, 크기를 말했으면 그 절반에서 1.7배까지를 비슷한 자리로 본다.
@@ -142,12 +144,12 @@ export type PlaceSpec = { pyeong: number | null; type: string | null; solo: bool
 const PLACE_TYPE = /숍인숍|샵인샵|(?:오피스텔|공유\s?주방|공유\s?(?:미용실|오피스)|지식산업센터|지하(?!철|도))(?=\s*(?:에서|에\s?(?:차|열|낼|내|있)|한\s?칸|1\s?인|\d\s?층|자리|상가|호실|매장|작업실|을\s?(?:빌|얻|임)|를\s?(?:빌|얻|임)|[.,)\n]|$))/;
 const SOLO_MAX_PYEONG = 15;
 export function pyeongOf(text: string): number | null {
-  const metric = text.match(/(\d+(?:\.\d+)?)\s*(?:㎡|m²|제곱미터)/), said = text.match(/(\d+(?:\.\d+)?)\s*평(?!당|일|균|가|점|생|소|수|론)/);
+  const metric = text.match(/(\d+(?:\.\d+)?)\s*(?:㎡|m²|제곱미터)/), said = text.match(/(\d+(?:\.\d+)?)\s*평(?!당|일|균|가|점|생|소|수|론|대?\s*(?:아파트|주택|빌라|집\s))/);
   return said ? Number(said[1]) : metric ? Number(metric[1]) / 3.3058 : null;
 }
 export function placeOf(...texts: Array<string | undefined>): PlaceSpec {
   const text = texts.filter(Boolean).join("\n");
-  return { pyeong: pyeongOf(text), type: text.match(PLACE_TYPE)?.[0].replace(/\s/g, "") ?? null, solo: /1\s*인(?!\s*(?:가구|분|당|용|세대|\d))|혼자서?\s*(?:하|운영|일|꾸|여|열|차)|나\s*홀로\s*(?:운영|사장)/.test(text) };
+  return { pyeong: pyeongOf(text), type: text.match(PLACE_TYPE)?.[0].replace(/\s/g, "") ?? null, solo: /(?<!\d)1\s*인(?!\s*(?:가구|분|당|용|세대|손님|고객|기준|\d))|혼자서?\s*(?:하|운영|일|꾸|여|열|차)|나\s*홀로\s*(?:운영|사장)/.test(text) };
 }
 function fitsPlace(text: string, place: PlaceSpec): boolean {
   const size = pyeongOf(text);
@@ -157,6 +159,9 @@ function fitsPlace(text: string, place: PlaceSpec): boolean {
 }
 /** 동네 이름의 줄기 — '합정역 근처' 사업에 '합정점'은 이 동네다. 도시 이름만 남는 줄기('서울역' → '서울')는 넓어서 쓰지 않는다 */
 const stems = (words: string[]) => [...new Set(words.flatMap(word => { const stem = word.replace(/[역동]$/, ""); return stem !== word && stem.length >= 2 && !CITIES.has(stem) && !/^(?:시청|구청|대학|중앙|공원)$/.test(stem) ? [word, stem] : [word]; }))];
+
+/** 근거 글이 이 동네를 말하는가 — 줄기('양평동' → '양평')는 다른 땅 이름이나 낱말('양평군' · '상수도')의 앞부분이면 아니다 */
+const inArea = (word: string, said: string[], evidence: string) => (said.includes(word) ? evidence.includes(word) : new RegExp(`${word}(?!군|읍|면|시(?!장)|도|원)`).test(evidence));
 
 /**
  * 찾은 값에 빠진 단위를 붙인다 — '아메리카노 3,000' → '3,000원', '월세 80만' → '80만 원'. 표도 본문도 이 값 하나를 쓰고, 금액 대조(document-quality.ts)는 '원'까지 맞아야 통과한다.
@@ -173,7 +178,7 @@ const UNKNOWN_AREA = "이 동네인지 확인 필요";
 
 /** 찾은 답 → 대조를 통과한 사실만. area: 이 사업의 지역 낱말(망원동 · 마포구). online 이면 지역 대조를 하지 않는다 */
 export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date; area: string[]; place?: PlaceSpec }): LocalFact[] {
-  const area = stems(options.area);
+  const area = stems(options.area), named = (evidence: string) => area.find(word => inArea(word, options.area, evidence));
   const dates = pageDates(blocks), seen = new Set<string>(), per = new Map<FactKind, number>(), out: LocalFact[] = [];
   for (const { line, citations } of citedLines(blocks)) {
     const cells = line.replace(/^[-*•\s]+/, "").replace(/^\||\|$/g, "").split("|").map(cell => cell.trim());
@@ -188,7 +193,8 @@ export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date
       if (!numbersSupported(value, evidence)) return false;
       if (GONE[kind]?.test(`${name} ${rawNote} ${evidence}`)) return false;
       if (kind === "competitor" && !nameSupported(name, evidence)) return false;
-      if (kind === "site" && area.length && !area.some(word => evidence.includes(word))) return false;
+      if (kind === "site" && area.length && !named(evidence)) return false;
+      if (kind === "site" && /보증금/.test(value) && !/보증금|보\s?\d|월세|임대|\d\s*\/\s*\d/.test(evidence)) return false;
       if (kind === "site" && options.place && !fitsPlace(`${name} ${value} ${rawNote}`, options.place) && !(pyeongOf(`${name} ${value} ${rawNote}`) == null && fitsPlace(evidence, options.place))) return false;
       return true;
     });
@@ -196,7 +202,7 @@ export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date
     const key = `${kind}:${squash(name)}`;
     if (seen.has(key) || (per.get(kind) ?? 0) >= KIND_MAX[kind]) continue;
     // 가게가 이 동네인지 근거 글로 알 수 없으면 그렇게 적는다 — 같은 이름의 다른 지점을 '근처'라고 하지 않게
-    const where = area.find(word => `${fits.title}${fits.text}`.includes(word)), near = kind !== "competitor" || !options.area.length || !!where;
+    const where = named(`${fits.title}\n${fits.text}`), near = kind !== "competitor" || !options.area.length || !!where;
     // 메모의 숫자도 근거에 있는 것만(없으면 메모를 비운다)
     const noteOk = rawNote && !BADMOUTH.test(rawNote) && !COMMAND.test(rawNote) && (!/\d/.test(rawNote) || numbersSupported(rawNote, `${fits.title}\n${fits.text}`));
     const page = dates.get(fits.url);
@@ -235,13 +241,16 @@ export function lowestSite(facts: LocalFacts | null): LowestSite | null {
 
 const koreanDate = (date: string) => { const [y, m, d] = date.split("-").map(Number); return `${y}년 ${m}월 ${d}일`; };
 /** 출처가 붙은 표 — 종류를 골라 한 장에 하나. 없으면 빈 글 */
+/** 글과 표가 함께 쓰는 값 — 시설 · 수수료는 몇 줄이면 견적을 견주기에 넉넉하고, 휴대폰에서는 한 줄이 카드 한 장이라 열 줄이면 한 장을 다 차지한다. 글에 넘긴 값은 모두 출처 표에 있어야 하므로 여기 한 곳에서 자른다 */
+const MOST_ROWS: Partial<Record<FactKind, number>> = { setup: 5, fee: 2 };
+const shownFacts = (facts: LocalFacts | null) => (facts?.facts ?? []).filter((fact, i, all) => all.slice(0, i).filter(one => one.kind === fact.kind).length < (MOST_ROWS[fact.kind] ?? Infinity));
 export function factsTable(facts: LocalFacts | null, kinds: readonly FactKind[], title: string): string {
-  const rows = (facts?.facts ?? []).filter(fact => kinds.includes(fact.kind)).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
+  const rows = shownFacts(facts).filter(fact => kinds.includes(fact.kind)).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
   if (!facts || !rows.length) return "";
   return [
     `## ${title}`,
     "",
-    `${koreanDate(facts.checkedOn)}에 인터넷에서 찾은 값입니다. 바뀌었을 수 있으니 정하기 전에 다시 확인합니다.`,
+    `${koreanDate(facts.checkedOn)}에 인터넷에서 찾은 값입니다. 정하기 전에 다시 확인합니다.`,
     "",
     // 휴대폰에서는 한 줄이 카드 한 장이 되고 첫 칸이 제목이다 — 이름을 앞에 두고 메모는 값 옆에 붙인다
     "| 이름 | 찾은 값 | 출처 |",
@@ -253,7 +262,7 @@ export function factsTable(facts: LocalFacts | null, kinds: readonly FactKind[],
 /** 글을 쓰는 AI 에게 넘기는 줄 — 주소는 빼고 값만(본문에 주소를 쓰지 않는다. 출처는 코드가 붙이는 표에 있다) */
 export function factsForPrompt(facts: LocalFacts | null): string {
   if (!facts) return "";
-  return facts.facts.map(fact => `- [${FACT_LABELS[fact.kind]}] ${fact.name}: ${fact.value}${fact.note ? ` (${fact.note})` : ""}`).join("\n");
+  return shownFacts(facts).map(fact => `- [${FACT_LABELS[fact.kind]}] ${fact.name}: ${fact.value}${fact.note ? ` (${fact.note})` : ""}`).join("\n");
 }
 
 /* ── 무엇을 찾을지 ── */

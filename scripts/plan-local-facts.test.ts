@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { areaWords, FACTS_MAX_CHARS, factsForPrompt, factsRequest, FACTS_SYSTEM, factsTable, lowestSite, parseLocalFacts, placeOf, verifiedFacts, type LocalFacts } from "../lib/plan-builder/local-facts";
+import { closedOnPage, stillOpen } from "../lib/plan-builder/local-facts-live";
 import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
@@ -35,6 +36,25 @@ const dropped: Array<[string, unknown[], string[]?]> = [
   ]],
 ];
 for (const [why, blocks, where] of dropped) assert.deepEqual(facts(blocks, where), [], `버려야 한다: ${why}`);
+
+// 숫자 글자만 같은 다른 값 · 끝난 자리 · 이름만 비슷한 다른 동네는 버리고, 맞는 값은 남긴다(2026-12-26 독립 대조)
+{
+  const site = (value: string, evidence: string, where = area) => facts([block(`자리 | 1층 상가 | ${value} |`, cite("https://a.example.com/", evidence))], where).length;
+  assert.equal(site("보증금 2,000만 원, 월세 150만 원", "망원동 1층 관리비 2,000원/㎡, 월세 문의, 주차 150대 가능"), 0, "관리비 · 주차 대수");
+  assert.equal(site("월세 80만 원", "망원동 1층 전용 80㎡ 월세 300"), 0, "넓이");
+  assert.equal(site("보증금 3억 원", "망원동 1층 상가 매매 3억"), 0, "사는 값");
+  assert.equal(site("보증금 2,000만 원, 월세 150만 원", "망원동 1층 2000/150"), 1, "줄임 표기");
+  assert.equal(site("보증금 3,000만 원, 월세 200만 원, 권리금 5,000만 원", "망원동 1층 보증금 3000/200/5000"), 1, "세 칸 줄임 표기는 전화번호가 아니다");
+  for (const over of ["[임대완료]", "임대가 완료된", "계약완료", "거래 종료"]) assert.equal(site("보증금 2,000만 원", `망원동 1층 보증금 2,000만 원 ${over}`), 0, over);
+  assert.equal(site("보증금 2,000만 원", "경기도 양평군 1층 보증금 2,000만 원", ["양평동", "영등포구"]), 0, "양평군은 양평동이 아니다");
+  assert.equal(site("보증금 2,000만 원", "상가 보증금 2,000만 원, 상수도 요금 별도", ["상수동", "마포구"]), 0, "상수도는 상수동이 아니다");
+  assert.equal(site("보증금 2,000만 원", "양평역 앞 1층 보증금 2,000만 원", ["양평동", "영등포구"]), 1);
+  const shop = (evidence: string) => facts([block("비슷한 곳 | 커피오름 | 아메리카노 4,000원 |", cite("https://a.example.com/", `망원동 커피오름 아메리카노 4,000원 ${evidence}`))]).length;
+  for (const over of ["영업을 종료했습니다", "문을 닫았습니다", "폐업했습니다", "폐업한 가게입니다"]) assert.equal(shop(over), 0, over);
+  assert.equal(shop("폐업한 빵집 자리에 새로 열었습니다"), 1);
+  for (const text of ["30평대 아파트 주민에게 파는 반찬가게", "11인승 차로 다니는 여행", "1인 손님 8명까지 받는 식당", "1인 기준 5만 원 코스"]) assert.deepEqual(placeOf(text), { pyeong: null, type: null, solo: false }, text);
+  assert.equal(placeOf("30평대 매장").pyeong, 30);
+}
 
 // 붙여 쓴 '150만원'은 문서의 다른 금액과 같은 모양으로
 assert.equal(facts([block("자리 | 망원동 1층 | 보증금 2천만원, 월세 150만원 |", cite("https://a.example.com/", "망원동 1층 보증금 2천만원, 월세 150만원"))])[0].value, "보증금 2천만 원, 월세 150만 원");
@@ -203,4 +223,73 @@ assert.doesNotMatch(factsRequest({ business: "캔들 가게", offer: "캔들", p
 assert.match(FACTS_SYSTEM, /기억으로 아는 값이나 어림한 값은 쓰지 않습니다/);
 assert.ok(areaWords("서울 마포구", "망원동에서 카페").includes("망원동"));
 
-console.log("plan-local-facts ok");
+/*
+ * 표에 오른 가게와 자리는 지금도 있다 — 검색이 준 글에는 '폐점'이 없었는데 그 주소를 열면 이름 바로 뒤에 '폐점'이라고 적혀 있었다(2026-12-26 심사).
+ * 대표가 그 가게 앞에 손님을 세러 가고, 그 매물의 월세로 한도를 잡는다. 주소를 한 번 열어 보고, 닫았거나 끝났거나 사라진 것만 뺀다. 못 열어 본 것은 그대로 둔다.
+ */
+const live = async () => {
+  const shop = { kind: "competitor" as const, name: "호두커피", value: "아메리카노 3,000원", note: "", url: "https://polle.example.com/a", source: "polle" };
+  const site = { kind: "site" as const, name: "망원동 1층 8평", value: "보증금 2,000만 원, 월세 150만 원", note: "", url: "https://land.example.com/1", source: "land", area: "망원동" };
+  const page = (title: string, body: string) => `<html><head><title>${title}</title><script>var a="폐점"</script></head><body>${body}</body></html>`;
+  for (const [fact, title, body] of [
+    [shop, "호두커피 - 망원동 카페", "앱에서 열기 <b>호두커피</b> <span>폐점</span> 4.0 추천 18"],
+    [shop, "[폐업] 호두 커피", "메뉴"],
+    [{ ...shop, name: "호두커피(망원동)" }, "망원동 카페", "호두커피 폐점 4.0"],
+    [{ ...shop, name: "호두커피 망원점 아메리카노" }, "망원동 카페", "호두커피 (폐업) 4.0"],
+    [site, "광고 종료된 상가 매물", "비슷한 매물을 확인해 보세요"],
+    [site, "망원동 상가", "상가 매물은 광고가 종료되었습니다"],
+    [site, "[거래완료] 망원동 상가 임대", "보증금 2,000만"],
+  ] as const) assert.equal(closedOnPage(fact, page(title, body)), true, `빼야 한다: ${title}`);
+  for (const [fact, title, body] of [
+    [shop, "호두커피 - 망원동 카페", "호두커피 4.0 추천 18"],
+    [shop, "망원동 카페", "호두커피 영업 종료 · 오전 8:00에 영업 시작"],
+    [shop, "망원동 카페 모음", "호두커피 아메리카노 3,000원. 옆 골목 달빛커피 폐업"],
+    [shop, "호두커피", "폐업 소상공인 지원금 안내"],
+    [site, "망원동 상가 임대", "거래완료 매물 보기 필터 보증금 2,000만 월세 150만"],
+    [{ ...site, kind: "setup" as const, name: "제빙기" }, "제빙기", "폐업 정리 매물 제빙기"],
+  ] as const) assert.equal(closedOnPage(fact, page(title, body)), false, `남겨야 한다: ${title} / ${body}`);
+
+  const asked: string[] = [], answers: Record<string, () => Response | Promise<Response>> = {
+    [shop.url]: () => new Response(page("호두커피", "호두커피 폐점"), { headers: { "content-type": "text/html; charset=utf-8" } }),
+    "https://gone.example.com/": () => new Response("", { status: 404 }),
+    "https://block.example.com/": () => new Response("호두커피 폐점", { status: 403 }),
+    "https://down.example.com/": () => { throw new Error("network"); },
+    "https://hop.example.com/": () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest" } }),
+    "https://moved.example.com/": () => new Response(null, { status: 301, headers: { location: site.url } }),
+    [site.url]: () => new Response(page("광고 종료된 상가 매물", ""), { headers: { "content-type": "text/html" } }),
+    "https://slow.example.com/": () => new Promise<Response>(() => {}),
+  };
+  const get = (async (url: string, init?: RequestInit) => { asked.push(url); assert.equal(init?.redirect, "manual"); assert.equal(init?.credentials, "omit"); return answers[url](); }) as unknown as typeof fetch;
+  const at = (url: string, name: string) => ({ ...shop, url, name }), started = Date.now();
+  const left = await stillOpen([shop, at("https://gone.example.com/", "사라짐"), at("https://block.example.com/", "막힘"), at("https://down.example.com/", "끊김"), at("https://hop.example.com/", "안쪽 주소"), { ...site, url: "https://moved.example.com/" }, at("https://slow.example.com/", "느림"), at("https://127.0.0.1/", "내부"), { ...shop, name: "다른 이름" }], { fetch: get, timeoutMs: 60 });
+  assert.deepEqual(left.map(fact => fact.name), ["막힘", "끊김", "안쪽 주소", "느림", "내부", "다른 이름"]);
+  assert.ok(!asked.some(url => /169\.254|127\.0/.test(url)), "안쪽 주소는 열지 않는다");
+  assert.equal(asked.filter(url => url === shop.url).length, 1, "같은 주소는 한 번만 연다");
+  assert.ok(Date.now() - started < 2_000);
+
+  // 찾기 끝까지: 검색 답 → 주소 확인 → 닫은 가게는 없다
+  const { searchLocalFacts } = await import("../lib/plan-builder/local-facts-search"), realFetch = globalThis.fetch, send = (event: unknown) => `data: ${JSON.stringify(event)}\n\n`;
+  const found = [["비슷한 곳 | 호두커피 | 아메리카노 3,000원 |", shop.url, "망원동 호두커피 아메리카노 3,000원"], ["비슷한 곳 | 커피오름 | 아메리카노 4,000원 |", "https://open.example.com/", "망원동 커피오름 아메리카노 4,000원"]];
+  answers["https://open.example.com/"] = () => new Response(page("커피오름", "커피오름 아메리카노 4,000원"), { headers: { "content-type": "text/html" } });
+  globalThis.fetch = (async (url: string, init?: RequestInit) => String(url).includes("api.anthropic.com")
+    ? new Response([
+        send({ type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 1 } } }),
+        ...found.flatMap(([line, url, text], index) => [
+          send({ type: "content_block_start", index, content_block: { type: "text", text: "", citations: [] } }),
+          send({ type: "content_block_delta", index, delta: { type: "citations_delta", citation: cite(url, text) } }),
+          send({ type: "content_block_delta", index, delta: { type: "text_delta", text: `${line}\n` } }),
+          send({ type: "content_block_stop", index }),
+        ]),
+        send({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } }), send({ type: "message_stop" }),
+      ].join(""), { status: 200, headers: { "content-type": "text/event-stream" } })
+    : get(String(url), init)) as typeof fetch;
+  try {
+    const result = await searchLocalFacts({ provider: "anthropic", apiKey: "synthetic-not-a-real-key", model: "claude-sonnet-5-6" } as never, { business: "망원동 카페", offer: "커피", price: "4500원", customer: "", area: "망원동", premises: true, online: false }, now);
+    assert.deepEqual(result?.facts.map(fact => fact.name), ["커피오름"]);
+  } finally { globalThis.fetch = realFetch; }
+};
+// '영업 종료'는 지도 화면에서 오늘 문을 닫았다는 말이다
+assert.equal(facts([block("비슷한 곳 | 커피오름 | 아메리카노 4,000원 |", cite("https://map.example.com/", "망원동 커피오름 아메리카노 4,000원 영업 종료 · 오전 8:00에 영업 시작"))]).length, 1);
+assert.equal(facts([block("비슷한 곳 | 커피오름 | 아메리카노 4,000원 |", cite("https://map.example.com/", "망원동 커피오름 아메리카노 4,000원. 지난달 영업을 종료했습니다"))]).length, 0);
+
+live().then(() => console.log("plan-local-facts ok"), error => { console.error(error); process.exit(1); });

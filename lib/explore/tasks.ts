@@ -92,7 +92,7 @@ export const EXPLORE_TASK_EMOJI: Readonly<Record<string, string>> = {
   "review-reply": "💬", "notice-text": "📢", "faq-answer": "❓", "complaint-reply": "🙏", "regular-message": "💌",
   "supplier-mail": "✉️", "order-list": "🥬", "stock-sheet": "🗃️", "quote-compare": "⚖️", "low-price": "💸", "reorder": "🔁", "visit-booking": "🔧", "phone-ask": "📞",
   "hiring-post": "🙋", "work-schedule": "🗓️", "labor-contract": "✍️", "wage-calc": "🪙", "insurance": "🛡️",
-  "quote-draft": "📄", "receipt-sort": "🧾", "tax-calendar": "📅", "tax-papers": "🗂️", "contract-read": "📑", "tax-invoice": "📃", "vat-filing": "📊",
+  "quote-draft": "📄", "receipt-sort": "🧾", "tax-calendar": "📅", "tax-accountant": "💼", "tax-papers": "🗂️", "contract-read": "📑", "tax-invoice": "📃", "vat-filing": "📊",
   "month-review": "📈", "new-item": "✨", "export-check": "✈️", "close-steps": "🚪",
 };
 
@@ -173,6 +173,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "quote-draft", category: "paper", title: "견적서 초안", line: "품목과 값을 말해 주면 견적서 글로 정리해요.", say: "견적서 초안을 써 줘", status: "ready", tools: doc },
   { id: "receipt-sort", category: "paper", title: "영수증 정리", line: "영수증 사진을 올리면 날짜 · 금액 · 쓴 곳 표로 정리해요.", say: "영수증 사진을 올릴게요. 경비 표로 정리해 줘", status: "ready", tools: attach },
   { id: "tax-calendar", category: "paper", title: "세금 내는 날 정리", line: "내 사업에 맞는 신고 · 납부 날짜를 한 장에 모아요.", say: "내 사업이 신고하고 내야 하는 세금 날짜를 정리해 줘", status: "ready", tools: doc },
+  { id: "tax-accountant", category: "paper", title: "세무사 기장료 비교", line: "값을 공개한 세무사를 찾아 싼 곳부터 견줘요. 계약은 직접.", say: "세무사 기장료 싼 곳 비교해 줘", status: "ready", tools: doc, selfSubmit: true },
   { id: "tax-papers", category: "paper", title: "세무사가 달라는 서류 챙기기", line: "받은 요청을 읽고 어디서 떼는지 순서대로 알려 줘요.", say: "세무사가 달라는 서류 목록을 올릴게요. 어디서 떼는지 알려 줘", status: "ready", tools: ["attachment", "browser"] },
   { id: "contract-read", category: "paper", title: "계약서 읽고 요약", line: "임대 · 거래 계약서를 올리면 꼭 볼 곳을 짚어 줘요.", say: "계약서를 올릴게요. 읽고 꼭 볼 곳을 짚어 줘", status: "ready", tools: attach },
   { id: "tax-invoice", category: "paper", title: "세금계산서 발행 준비", line: "발행 내용을 채워요. 인증과 발행은 직접.", say: "세금계산서 발행 준비해 줘", status: "soon", tools: web, recipeId: "tax-invoice", selfSubmit: true },

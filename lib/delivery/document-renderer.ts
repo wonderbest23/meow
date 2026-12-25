@@ -1,3 +1,4 @@
+import { readableUrl } from "./readable-url";
 import JSZip from "jszip";
 import { officialDate } from "./official-date";
 import { stripBidiControls } from "../text/bidi";
@@ -97,6 +98,8 @@ class TextRun extends DocxTextRun {
 function inlineText(tokens: Token[] | undefined, fallback = ""): string {
   if (!tokens?.length) return fallback.replace(/\s+/g, " ").trim();
   return tokens.map((token) => {
+    // 표 칸도 주소까지 남긴다(PDF 와 같은 표기) — 예전 Word 는 표 안의 출처가 이름만 남아 따라갈 수 없었다
+    if (token.type === "link") return `${inlineText(token.tokens, token.text)} (${readableUrl(token.href)})`;
     if ("tokens" in token && Array.isArray(token.tokens)) return inlineText(token.tokens, "text" in token ? String(token.text) : "");
     if (token.type === "br") return "\n";
     if ("text" in token) return String(token.text);
@@ -117,7 +120,7 @@ function docxRuns(tokens: Token[] | undefined, fallback = ""): TextRun[] {
       return [new TextRun({ text: token.text, font: "Consolas", shading: { type: ShadingType.CLEAR, fill: "EEF2F0" } })];
     }
     if (token.type === "link") {
-      return [new TextRun({ text: `${inlineText(token.tokens, token.text)} (${token.href})`, color: colors.ink, underline: {} })];
+      return [new TextRun({ text: `${inlineText(token.tokens, token.text)} (${readableUrl(token.href)})`, color: colors.ink, underline: {} })];
     }
     if (token.type === "br") return [new TextRun({ break: 1 })];
     if ("tokens" in token && Array.isArray(token.tokens)) return docxRuns(token.tokens, "text" in token ? String(token.text) : "");

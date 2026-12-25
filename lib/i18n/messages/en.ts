@@ -963,4 +963,9 @@ export const en: Catalog = {
   "homepage.pick.done.edit": "Edit",
   "consents.photo.on": "You agreed to send data to Google when making homepage AI drafts and photos.",
   "consents.photo.off": "Consent turned off. Nothing is sent to Google for AI drafts or photos from now on.",
+  "plan.start.title": "Now, let's start",
+  "plan.start.done": "Done",
+  "plan.lead.label": "What this plan concludes",
+  "plan.lead.today": "Do this today",
+  "plan.money.fold": "What you keep for each {unit} sold",
 };

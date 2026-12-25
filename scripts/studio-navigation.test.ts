@@ -386,11 +386,11 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
      * 그 안의 막대 하나만 계획서 맨 앞 위, 종이(article) 바깥에 숫자 띠로 남는다. 쓰는 중 · 고치는 중에는 두지 않는다.
      */
     assert.doesNotMatch(workspace, /summaryMode|easy-view-seen|쉽게 보기<|plan-summary|publishPlanView/, "쉽게 보기를 저절로 띄우거나 바꾸는 길이 없다");
-    assert.match(workspace, /const moneyStrip = props\.summary\?\.easy && !props\.writing && !factMode && !editing && \(continuous \|\| chapter === 0\)/);
+    assert.match(workspace, /const front = !props\.writing && !factMode && !editing && \(continuous \|\| chapter === 0\);\s+const moneyStrip = front && \(props\.summary\?\.lead \|\| props\.summary\?\.easy\)/);
     assert.match(workspace, /: <>\{moneyStrip\}<article className=\{styles\.article\}>/, "숫자 띠는 종이 바깥 위쪽");
     {
       const strip = read("../app/plan/document/MoneyStrip.tsx"), studio = read("../app/plan/studio/Studio.tsx");
-      assert.match(strip, /<details className=\{styles\.strip\} open>/, "숫자 띠는 접을 수 있다");
+      assert.match(strip, /<details className=\{styles\.strip\} data-folded=\{folded \|\| undefined\} open=\{!folded\}>/, "숫자 띠는 접을 수 있고, 위에 결론 카드가 있으면 접힌 채로 시작한다(2026-12-26)");
       assert.match(strip, /본전 \{num\(safe\)\}\{unit\}/, "'안전선' 대신 누구나 아는 말 '본전'");
       assert.doesNotMatch(strip, /안전선|대표님 몫|easy\.(limit|budget|shortfall)/, "준비 돈은 계획서 본문과 기준이 달라 띠에서 말하지 않는다");
       assert.doesNotMatch(studio, /쉽게 보기|plan-summary|usePlanView/, "작업실 머리의 계획서 단추는 내려받기 하나");

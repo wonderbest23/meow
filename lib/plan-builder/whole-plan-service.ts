@@ -19,12 +19,13 @@ import { searchLocalFacts } from "./local-facts-search";
 import { renderPlanMarkdown } from "./markdown";
 import { quoteCandidatesForSection } from "./philosophy-quotes";
 import { intakeCashflow, intakeFinancialTable, intakeLoss } from "./plan-cashflow";
-import { decisionBlock, lossBlock, lossFacts, moneyBlock, moneyFacts, planVerdict, targetTable, perVisit } from "./plan-money";
+import { changedOf, GLANCE_HOME, glanceBlock, lossBlock, lossFacts, moneyBlock, moneyFacts, planVerdict, recommendedWay, targetTable, perVisit } from "./plan-money";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { guardSectionQuotes } from "./quote-guard";
 import { plainStyle } from "./section-generator";
 import type { PlanFactsJob, WholePlanJob } from "./section-protocol";
-import { briefsFor, checkWholePlan, decisionHome, factHomes, joinWholePlan, LEASE_CLAUSE, splitWholePlan, tidyChapter, wholeUserPrompt, wholeWriterEnabled, withAppended, WHOLE_SYSTEM, type ChapterProblem, type WholePlanInput } from "./whole-plan";
+import { splitWay } from "./plan-lead";
+import { briefsFor, checkWholePlan, decisionHome, factHomes, joinWholePlan, LEASE_CLAUSE, QUOTE_HOMES, splitWholePlan, tidyChapter, wholeUserPrompt, wholeWriterEnabled, withAppended, WHOLE_SYSTEM, type ChapterProblem, type WholePlanInput } from "./whole-plan";
 
 /*
  * 계획서 전체 쓰기(서버) — 순서와 까닭은 whole-plan.ts. 부르는 곳: section-workflow.ts(동네 조사 → 전체 쓰기 → 못 쓴 장만 예전 길).
@@ -61,17 +62,23 @@ export function writableKeys(plan: Pick<ServerPlan, "planType" | "sections" | "a
 }
 
 const field = (coach: CoachState, key: string) => coach.fields.find(item => item.key === key)?.value ?? "";
-/** 동네 조사에 넘길 말 — 연락처 칸 · 예산은 넘기지 않고, 글에 섞인 전화 · 메일은 factsRequest 가 지운다. 이름은 검색어에 넣지 말라고 지시한다(FACTS_SYSTEM) */
+const saidPlace = (coach: CoachState) => placeOf(field(coach, "business"), coach.business.description, field(coach, "channel"), field(coach, "capacity"));
 /**
- * 말한 자리에서 신고가 안 되는가 — 오피스텔 호실은 건축법에서 업무시설이고, 근린생활시설에서만 신고되는 업종(미용 · 카페 등)은 그 호실에서 할 수 없다.
+ * 오피스텔 호실에 가게를 연다는 말 — 오피스텔 건물의 상가(근린생활시설인 경우가 흔하다), 오피스텔에 사는 · 일하는 손님, 오피스텔 앞 거리는 아니다.
+ */
+const OFFICETEL_UNIT = /오피스텔(?!\s*(?:상가|\d+\s*층|단지|건물|빌딩|촌|밀집|앞|옆|뒤|근처|주변|들|이\s*많|입주|주민|거주|직장|손님|고객|사는|에\s*(?:사는|거주|입주|있는)|에서\s*(?:사는|일하|근무|지내|거주)))/;
+/**
+ * 말한 자리에서 신고가 안 될 수 있는가 — 오피스텔은 건축법에서 업무시설이고, 영업 신고를 근린생활시설에서만 받는 업종(미용 · 음식)은 대장에 오피스텔로 적힌 호실에서 신고되지 않는다.
+ * 그 호실의 대장은 우리가 볼 수 없으니 안 된다고 단정하지 않고 대장부터 보라고 한다. 신고 업종이 아닌 곳(요가 · 공부방)에는 말하지 않는다(2026-12-26 독립 대조).
  * 근거: 건축법 시행령 별표 1(법제처 해석: 오피스텔은 제14호나목 일반업무시설) · 서울시 안내(업무용 · 주거용 오피스텔의 미용업은 무신고 영업).
  */
-const saidPlace = (coach: CoachState) => placeOf(field(coach, "business"), coach.business.description, field(coach, "channel"), field(coach, "capacity"));
 function misplaced(coach: CoachState, answers: ServerPlan["answers"]): string {
-  if (coach.stage === "operating" || saidPlace(coach).type !== "오피스텔") return "";
-  const building = (() => { try { return String((JSON.parse(confirmedIntakeContext(answers)) as { industryGuide?: { building?: string } }).industryGuide?.building ?? ""); } catch { return ""; } })();
-  return /근린생활시설/.test(building) && !/오피스텔/.test(building) ? "말씀하신 오피스텔 호실은 업무시설이라 이 업종의 신고가 되지 않습니다. 건축물대장에 근린생활시설로 적힌 자리를 구해야 합니다." : "";
+  const said = [field(coach, "business"), coach.business.description, field(coach, "channel"), field(coach, "capacity")].filter(Boolean).join("\n");
+  if (coach.stage === "operating" || !OFFICETEL_UNIT.test(said) || /상가|근린/.test(said)) return "";
+  const guide = (() => { try { return (JSON.parse(confirmedIntakeContext(answers)) as { industryGuide?: { building?: string; steps?: string[] } }).industryGuide; } catch { return undefined; } })();
+  return /근린생활시설/.test(guide?.building ?? "") && (guide?.steps ?? []).some(step => /영업\s?신고/.test(step.split(" (")[0])) ? "건축물대장에 오피스텔(업무시설)로 적힌 호실에서는 이 업종의 영업 신고가 되지 않습니다. 근린생활시설로 적힌 호실인지 계약 전에 대장부터 봅니다." : "";
 }
+/** 동네 조사에 넘길 말 — 연락처 칸 · 예산은 넘기지 않고, 글에 섞인 전화 · 메일은 factsRequest 가 지운다. 이름은 검색어에 넣지 말라고 지시한다(FACTS_SYSTEM) */
 export function factRequestFor(coach: CoachState, answers: ServerPlan["answers"]): FactRequest {
   const cash = intakeCashflow({ planType: COACH_TYPES.startup, answers }, coach)?.flow;
   const business = field(coach, "business") || coach.business.description;
@@ -132,7 +139,8 @@ export function appendedBlocks(plan: Pick<ServerPlan, "planType" | "answers">, c
   const out: Record<string, string[]> = {}, homes = factHomes(plan.planType), cash = intakeCashflow(plan, coach);
   const add = (key: string, block: string | undefined) => { if (block?.trim()) (out[key] ??= []).push(block); };
   add(homes.market, factsTable(facts, ["competitor", "demand"], cash?.flow.online ? "비슷한 상품과 가격" : "비슷한 곳과 가격"));
-  add(homes.costs, factsTable(facts, ["site", "setup", "fee"], "견적을 받기 전에 볼 시세"));
+  add(homes.sites, factsTable(facts, ["site"], "찾은 자리"));
+  add(homes.costs, factsTable(facts, ["setup", "fee"], "견적을 받기 전에 볼 시세"));
   const owner = financialTableOwner(plan.planType);
   if (!owner) return out;
   const loss = cash ? null : intakeLoss(plan, coach);
@@ -144,8 +152,9 @@ export function appendedBlocks(plan: Pick<ServerPlan, "planType" | "answers">, c
     add(owner, targetTable(cash.flow));
     add(decisionHome(plan.planType), parts.decisions);
   } else {
-    add(owner, moneyBlock(cash.flow, planVerdict(cash.flow, lowestSite(facts)).kind));
-    add(decisionHome(plan.planType), decisionBlock(cash.flow, cash.rebuild));
+    const site = lowestSite(facts), way = recommendedWay(cash.flow, cash.rebuild, site);
+    add(GLANCE_HOME, glanceBlock(cash.flow, cash.rebuild, way));
+    add(owner, moneyBlock(cash.flow, planVerdict(cash.flow, site).kind, way));
   }
   return out;
 }
@@ -154,7 +163,7 @@ export function wholePlanInput(plan: ServerPlan, coach: CoachState, facts: Local
   const cash = intakeCashflow(plan, coach), all = planKeys(plan.planType), present = new Set(all), operating = plan.planType === COACH_TYPES.operating;
   const intakeContext = confirmedIntakeContext(plan.answers);
   const group = essentialGroup({ intakeContext, documentSector: documentSector({ business: coach.business }), description: coach.business.description });
-  const quotes = quoteCandidatesForSection(plan.id, all, "summary/executive");
+  const quotes = Object.fromEntries(QUOTE_HOMES.map(({ key }) => [key, quoteCandidatesForSection(plan.id, all, key).map(quote => `${quote.source}: "${quote.ko}"${quote.hint ? ` (${quote.hint})` : ""}`)]));
   const blocks = appendedBlocks(plan, coach, facts);
   const loss = cash ? null : intakeLoss(plan, coach), preview = keys.find(key => plan.sections[key]?.markdown && plan.sections[key].coachRevision === coachDocumentRevision(coach));
   const written = Object.fromEntries(all.filter(key => !keys.includes(key) && plan.sections[key]?.markdown).map(key => [key, plan.sections[key].markdown]));
@@ -162,13 +171,13 @@ export function wholePlanInput(plan: ServerPlan, coach: CoachState, facts: Local
     planType: plan.planType, planTitle: plan.title, keys,
     business: businessLines(plan, coach),
     direction: directionLines(coach),
-    calculation: cash ? [moneyFacts(cash.flow, cash.rebuild, planVerdict(cash.flow, lowestSite(facts), cash.flow.shape.premises && !cash.flow.online ? misplaced(coach, plan.answers) : ""), lowestSite(facts)), perVisit(cash.flow, field(coach, "offer"), field(coach, "business"), coach.business.description)].filter(Boolean).join("\n- ") : loss ? lossFacts(loss) : `결론: 돈 계산에 필요한 값이 모자라 아직 정하지 못했습니다. 첫 문단에서 무엇을 알아내면 정할 수 있는지 씁니다.\n${planFinancialReference(coach, plan.answers) ?? ""}`,
+    calculation: cash ? [moneyFacts(cash.flow, cash.rebuild, planVerdict(cash.flow, lowestSite(facts), cash.flow.shape.premises && !cash.flow.online ? misplaced(coach, plan.answers) : ""), lowestSite(facts)), perVisit(changedOf(cash.flow, recommendedWay(cash.flow, cash.rebuild, lowestSite(facts))) ?? cash.flow, field(coach, "offer"), field(coach, "business"), coach.business.description)].filter(Boolean).join("\n- ") : loss ? lossFacts(loss) : `결론: 돈 계산에 필요한 값이 모자라 아직 정하지 못했습니다. 첫 문단에서 무엇을 알아내면 정할 수 있는지 씁니다.\n${planFinancialReference(coach, plan.answers) ?? ""}`,
     found: factsForPrompt(facts),
     industry: industryLines(plan.answers),
     rules: [...new Set([...(cash && !operating && cash.flow.shape.premises && !cash.flow.online ? [LEASE_CLAUSE] : []), ...all.flatMap(key => essentialsForChapter(key, group, present, { operating }))])],
     written,
     ...(preview ? { preview: plan.sections[preview].markdown } : {}),
-    quotes: quotes.map(quote => `${quote.source}: "${quote.ko}"${quote.hint ? ` (${quote.hint})` : ""}`),
+    quotes,
   };
   // 저장 전 금액 대조의 근거: AI 에게 준 자료 + 시스템이 붙이는 표 + 공통 사업 정보
   const source = [wholeUserPrompt({ ...input, written: undefined, preview: undefined }), ...Object.values(blocks).flat(), coachContext(coach, planFinancialReference(coach, plan.answers))].join("\n");
@@ -182,7 +191,8 @@ export const WHOLE_REVIEW_SYSTEM = `사업계획서를 대표에게 건네기 �
 고칠 것:
 - 자료에 없는 사실을 사실처럼 쓴 문장(가게 이름, 시세, 통계, 법, 이미 한 일)
 - <calculation>과 다른 숫자, 서로 어긋나는 숫자나 날짜, 결론과 반대로 말하는 문장
-- 대표의 시간이나 돈으로 할 수 없는 일
+- 대표의 시간이나 돈으로 할 수 없는 일. 올리거나 멈추는 신호로 정한 수가 할 수 있는 양보다 많아 절대 오지 않는 것도 여기에 듭니다
+- 권하는 가격이나 자리가 다른 장에서 내세운 우리 자리와 부딪치는 문장
 - 다른 장에서 이미 한 말을 되풀이한 문단(뒤에 나온 쪽을 지웁니다)
 - 무슨 뜻인지 알기 어려운 말
 
@@ -213,15 +223,15 @@ async function reviewWholePlan(config: LLMConfig, text: string, prompt: string, 
   return answer ? applyWholeEdits(text, answer.edits).text : text;
 }
 
-const polish = (key: string, markdown: string, quoteIds: string[]) => plainStyle(guardSectionQuotes(rewriteZeroShare(tidyChapter(markdown)).text, { where: "whole-plan", section: key, allowedIds: key === "summary/executive" ? quoteIds : [], maxQuotes: 1 }))
-  .replace(/추가 정의가 필요합니다/g, "확인이 필요합니다").replace(/추가 정의 필요/g, "확인 필요");
+const polish = (key: string, markdown: string, quoteIds: Record<string, string[]>) => splitWay(plainStyle(guardSectionQuotes(rewriteZeroShare(tidyChapter(markdown)).text, { where: "whole-plan", section: key, allowedIds: quoteIds[key] ?? [], maxQuotes: 1 }))
+  .replace(/추가 정의가 필요합니다/g, "확인이 필요합니다").replace(/추가 정의 필요/g, "확인 필요"));
 
 /**
  * 자료 → 장별 본문(표 붙이기 전). 쓰지 못했거나 근거 없는 금액이 남은 장은 넣지 않는다 — 예전 길이 채운다.
  * onChapter: 흘러오는 글에서 한 장이 끝날 때마다(코드 검사를 통과한 장만) 부른다 — 화면의 진행(3/10)이 실제로 올라가게 바로 저장한다.
  */
-export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, source: string, options: { quoteIds?: string[]; onChapter?: (key: string, body: string) => Promise<void> } = {}): Promise<Record<string, string>> {
-  const prompt = wholeUserPrompt(input), quoteIds = options.quoteIds ?? [], budget = input.keys.reduce((sum, key) => sum + (briefsFor(input.planType)?.[key]?.chars ?? 700), 0);
+export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, source: string, options: { quoteIds?: Record<string, string[]>; onChapter?: (key: string, body: string) => Promise<void> } = {}): Promise<Record<string, string>> {
+  const prompt = wholeUserPrompt(input), quoteIds = options.quoteIds ?? {}, budget = input.keys.reduce((sum, key) => sum + (briefsFor(input.planType)?.[key]?.chars ?? 700), 0);
   const shape = (chapters: Record<string, string>) => Object.fromEntries(Object.entries(chapters).map(([key, text]) => [key, polish(key, text, quoteIds)]));
   let heard = "", failure: LLMFailure["code"] | undefined, told = 0, chain: Promise<void> = Promise.resolve();
   const seen: string[] = [];
@@ -291,7 +301,7 @@ export async function generateAndSaveWholePlan(job: WholePlanJob): Promise<{ ok:
   if (keys.length < 3) return { ok: false };
   const { input, blocks, source } = wholePlanInput(plan, coach, parseLocalFacts(job.facts), keys);
   const context: SaveContext = { job, planType: plan.planType, revision: coachDocumentRevision(coach), operatingContext: documentOperatingContext(plan.answers), blocks, mine: new Map(), preview: new Map(keys.filter(key => plan.sections[key]?.markdown).map(key => [key, plan.sections[key].generatedAt])) };
-  const quoteIds = quoteCandidatesForSection(plan.id, planKeys(plan.planType), "summary/executive").map(quote => quote.id);
+  const quoteIds = Object.fromEntries(QUOTE_HOMES.map(({ key }) => [key, quoteCandidatesForSection(plan.id, planKeys(plan.planType), key).map(quote => quote.id)]));
   const chapters = await writeWholePlan(config, input, source, { quoteIds, onChapter: (key, body) => saveChapters(context, { [key]: body }) });
   if (Object.keys(chapters).length) await saveChapters(context, chapters);
   return context.mine.size ? { ok: true, written: [...context.mine.keys()] } : { ok: false };

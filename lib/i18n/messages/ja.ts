@@ -963,4 +963,9 @@ export const ja: Catalog = {
   "homepage.pick.done.edit": "直す",
   "consents.photo.on": "ホームページのAI案と写真を作るときにGoogleへ送ることに同意しました。",
   "consents.photo.off": "同意をオフにしました。今後AI案や写真を作るときにGoogleへ送りません。",
+  "plan.start.title": "さあ、始めましょう",
+  "plan.start.done": "完了しました",
+  "plan.lead.label": "この計画の結論",
+  "plan.lead.today": "今日やること",
+  "plan.money.fold": "{unit}をいくつ売ればいくら残るか",
 };

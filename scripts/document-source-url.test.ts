@@ -13,6 +13,9 @@ import { renderPdf, renderDocx, type BusinessDocument, type DocumentProjectMeta 
 
 const URL_ = "https://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B040A3";
 
+/** 한글이 든 주소는 읽을 수 있는 글자로 찍는다 — 빈칸은 바뀐 채로 두어 주소가 끊기지 않게 */
+const KOREAN_URL = "https://www.example.kr/guides/2026%EB%85%84-%EC%9D%B8%ED%85%8C%EB%A6%AC%EC%96%B4%20%EB%B9%84%EC%9A%A9", READABLE = "https://www.example.kr/guides/2026년-인테리어%20비용";
+
 const docs: BusinessDocument[] = [{
   id: "d1", title: "시장 근거", type: "사업계획서", versionLabel: "v1",
   markdown: [
@@ -23,6 +26,10 @@ const docs: BusinessDocument[] = [{
     "### 참고 근거",
     "",
     `- 행정안전부 주민등록 인구현황 (2026-07-31) — [원문](${URL_})`,
+    "",
+    "| 이름 | 값 | 출처 |",
+    "|---|---|---|",
+    `| 인테리어 | 1,200만 원 | [example.kr](${KOREAN_URL}) |`,
   ].join("\n"),
 }];
 
@@ -61,12 +68,14 @@ function pdfText(pdf: Buffer): string {
 async function main() {
   const pdf = pdfText(await renderPdf(docs, meta));
   assert.ok(pdf.includes(URL_), "PDF 에 공식 원문 주소가 그대로 남아야 한다");
+  assert.ok(pdf.includes(READABLE) && !/%EB|%EC/.test(pdf), "PDF 의 한글 주소는 읽을 수 있는 글자여야 한다");
   assert.ok(pdf.includes("51,217,221"), "PDF 에 근거 수치가 남아야 한다");
 
   const JSZip = (await import("jszip")).default;
   const zip = await JSZip.loadAsync(await renderDocx(docs, meta));
   const docxText = ((await zip.file("word/document.xml")?.async("string")) ?? "").replace(/&amp;/g, "&");
   assert.ok(docxText.includes("kosis.kr/statHtml/statHtml.do"), "DOCX 에 공식 원문 주소가 남아야 한다");
+  assert.ok(docxText.includes(READABLE) && !/%EB|%EC/.test(docxText), "DOCX 의 한글 주소는 읽을 수 있는 글자여야 한다");
   assert.ok(docxText.includes("DT_1B040A3"), "DOCX 에 표를 구분하는 질의가 남아야 한다");
 
   console.log("document-source-url: PDF·DOCX 모두 [원문](URL) 링크의 주소를 보존");

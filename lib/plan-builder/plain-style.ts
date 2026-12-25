@@ -44,8 +44,8 @@ export function flattenNestedParensInMarkdown(markdown: string): string {
   }).join("\n");
 }
 
-/** 표 칸에 남겨 두는 이름표 — 돈 장의 '알아본 뒤 채움'은 칸 상태를 뜻하는 고정 이름표라 바꾸지 않는다(cashflow-scenarios.ts UNKNOWN_CELL) */
-export const FIXED_CELL_LABELS = ["알아본 뒤 채움"] as const;
+/** 표 칸에 남겨 두는 이름표 — 돈 장의 '알아본 뒤 채움'은 칸 상태를 뜻하는 고정 이름표라 바꾸지 않는다(cashflow-scenarios.ts UNKNOWN_CELL). '있음' · '없음' 한 낱말은 문장이 아니라 답이다('위반건축물 | 없음' 이 '없습니다'로 바뀌었다) */
+export const FIXED_CELL_LABELS = ["알아본 뒤 채움", "있음", "없음"] as const;
 
 /* 받침 있는 줄기 + 음 → 줄기 + 습니다 (있음 → 있습니다) */
 const CONSONANT_STEMS = ["있", "없", "않", "같", "많", "적", "받", "남", "좋", "작", "높", "낮", "넓", "좁", "맞", "찾", "읽", "짧", "늦", "놓", "넣", "씻", "닦", "찍", "먹", "막", "갚", "쌓", "괜찮", "싫", "얕", "깊", "옳", "붙잡"];

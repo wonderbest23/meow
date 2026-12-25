@@ -55,7 +55,7 @@ import { FACTS_MAX_CHARS } from "./local-facts";
 import { planFinancialReference } from "./intake-core";
 import { intakeCashflow, intakeFinancialTable } from "./plan-cashflow";
 import { cashflowMarkdownParts } from "./cashflow-scenarios";
-import { decisionBlock, moneyBlock, planVerdict, wroteWhole } from "./plan-money";
+import { GLANCE_HOME, glanceBlock, moneyBlock, planVerdict, recommendedWay, wroteWhole } from "./plan-money";
 import { lowestSite, parseLocalFacts } from "./local-facts";
 export type { PlanSectionJob, PlanOutlineJob } from "./section-protocol";
 export { callPlanSectionService, callPlanOutlineService, callCoachService, callDeckService, callProposalUpdateService, callArtifactChunkService, callIntakeService } from "./section-transport";
@@ -70,12 +70,16 @@ export { intakeFinancialTable } from "./plan-cashflow";
  */
 export function intakeSectionBlocks(plan: Pick<ServerPlan, "planType" | "answers"> & Partial<Pick<ServerPlan, "sections">>, coach: CoachState, key: string, facts?: string): { financialsMarkdown?: string; decisionsMarkdown?: string; decisionsIn?: string } {
   const owner = financialTableOwner(plan.planType), decision = decisionBlockOwner(plan.planType);
-  if (key !== owner && key !== decision) return {};
+  if (key !== owner && key !== decision && key !== GLANCE_HOME) return {};
   const cash = decision ? intakeCashflow(plan, coach) : null;
   if (!cash) return key === owner ? { financialsMarkdown: intakeFinancialTable(plan, coach, key) } : {};
   // 한 번에 쓴 장이 이미 있으면(그 길이 못 쓴 장만 여기로 온다) 같은 계산을 붙인다 — 처음에 쓸 돈의 한도가 한 문서에 둘이 되지 않게
-  if (!cash.flow.operating && wroteWhole(plan.sections)) return key === owner ? { financialsMarkdown: moneyBlock(cash.flow, planVerdict(cash.flow, lowestSite(parseLocalFacts(facts))).kind), decisionsIn: decision! } : { decisionsMarkdown: decisionBlock(cash.flow, cash.rebuild) };
+  if (!cash.flow.operating && wroteWhole(plan.sections)) {
+    const site = lowestSite(parseLocalFacts(facts)), way = recommendedWay(cash.flow, cash.rebuild, site);
+    return key === owner ? { financialsMarkdown: moneyBlock(cash.flow, planVerdict(cash.flow, site).kind, way), decisionsIn: GLANCE_HOME } : key === GLANCE_HOME ? { decisionsMarkdown: glanceBlock(cash.flow, cash.rebuild, way) } : {};
+  }
   const parts = cashflowMarkdownParts(cash.flow);
+  if (key === GLANCE_HOME) return {};
   if (key === owner) return { financialsMarkdown: cash.decorate(parts.money), ...(parts.decisions ? { decisionsIn: decision! } : {}) };
   return parts.decisions ? { decisionsMarkdown: parts.decisions } : {};
 }
@@ -265,9 +269,9 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
 const ownerId = z.string().min(1).max(128);
 const planIdSchema = z.string().min(1).max(60);
 const token = z.string().min(1).max(256);
-const serviceRequestSchema = z.discriminatedUnion("operation", [
+export const serviceRequestSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("intake"), job: z.object({ ownerHash: ownerId, planId: planIdSchema, jobId: z.string().uuid() }).strict() }).strict(),
-  z.object({ operation: z.literal("generateSection"), job: z.object({ ownerHash: ownerId, planId: planIdSchema, chapterId: z.string().min(1).max(128), sectionId: z.string().min(1).max(128), outline: z.string().max(OUTLINE_MAX_CHARS).optional() }).strict() }).strict(),
+  z.object({ operation: z.literal("generateSection"), job: z.object({ ownerHash: ownerId, planId: planIdSchema, chapterId: z.string().min(1).max(128), sectionId: z.string().min(1).max(128), outline: z.string().max(OUTLINE_MAX_CHARS).optional(), facts: z.string().max(FACTS_MAX_CHARS).optional() }).strict() }).strict(),
   z.object({ operation: z.literal("planOutline"), job: z.object({ ownerHash: ownerId, planId: planIdSchema, sections: z.array(z.object({ chapterId: z.string().min(1).max(128), sectionId: z.string().min(1).max(128) }).strict()).min(1).max(40) }).strict() }).strict(),
   z.object({ operation: z.literal("planFacts"), job: z.object({ ownerHash: ownerId, planId: planIdSchema }).strict() }).strict(),
   z.object({ operation: z.literal("wholePlan"), job: z.object({ ownerHash: ownerId, planId: planIdSchema, sections: z.array(z.object({ chapterId: z.string().min(1).max(128), sectionId: z.string().min(1).max(128) }).strict()).min(1).max(40), facts: z.string().max(FACTS_MAX_CHARS).optional() }).strict() }).strict(),

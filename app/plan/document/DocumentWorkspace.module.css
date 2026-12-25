@@ -122,6 +122,11 @@
 .tableZoomBody p { margin:0; }
 .body :global(.tiptap) :is(th,td) { padding:12px; min-width:90px; vertical-align:top; border-color:var(--app-line); }
 .body :global(.tiptap) th { background:var(--app-raised); font-weight:600; }
+/* 표 칸 — 문단 아래 여백 때문에 칸 아래쪽만 넓었고, 굵은 금액이 알약 꼴로 두 줄에 갈라졌다('1,341만 / 원'). 표 안의 굵은 글씨는 굵기만 다르다 */
+.body :global(.tiptap) :is(th,td) > p:last-child { margin-bottom:0; }
+.body :global(.tiptap[contenteditable=false]) td :is(p,li) > strong { padding:0; border:0; background:none; color:var(--app-text); }
+.body :global(.tiptap) td[data-short][align="right"] > p { white-space:nowrap; }
+@media (max-width:640px) { .body :global(.tiptap) :is(th,td) { padding:10px 8px; } }
 .body :global(.tiptap) img { max-width:100%; height:auto; }
 .body :global(.tiptap[contenteditable=true]) { background:var(--app-raised); outline:1px solid var(--app-line); padding:16px; border-radius:var(--ui-r); }
 .notice { background:var(--app-raised); padding:16px; font-size:.8125rem; line-height:1.7; color:var(--app-muted); margin:0 0 28px; border-radius:var(--ui-r); }
@@ -687,3 +692,14 @@
 @media (min-width:1024px) { .page[data-embedded] :is(.moneyWrap, .emphasisBar) { padding-inline:28px; } }
 @media (max-width:760px) { .page[data-embedded] :is(.moneyWrap, .emphasisBar) { padding-inline:16px; } }
 .page[data-studio-pc] :is(.moneyWrap, .emphasisBar) { max-width:764px; padding-inline:32px; }
+/* 계획서 맨 끝 '이제 시작해요' — 줄 전체가 단추. 끝난 줄만 표시가 찬다 */
+.startPath { margin-top:40px; padding-top:28px; border-top:2px solid var(--app-text); }
+.startPath h2 { margin:0 0 8px; font-size:1.375rem; font-weight:700; letter-spacing:-.02em; color:var(--app-text); }
+.startPath ol { margin:0; padding:0; list-style:none; }
+.startPath li + li { border-top:1px solid var(--app-line); }
+.startPath a { display:grid; grid-template-columns:24px minmax(0,1fr) 18px; align-items:center; gap:12px; min-height:64px; padding:10px 0; color:var(--app-text); text-decoration:none; }
+.startPath a > i { display:grid; place-items:center; width:24px; height:24px; border:1.5px solid var(--app-line-strong, var(--app-line)); border-radius:50%; }
+.startPath a[data-done] > i { border-color:var(--app-accent); background:var(--app-accent); color:var(--app-surface); }
+.startPath a b { display:block; font-size:1rem; font-weight:600; line-height:1.45; }
+.startPath a small { display:block; font-size:.875rem; line-height:1.5; color:var(--app-muted); word-break:keep-all; }
+.startPath a > svg { color:var(--app-muted); }

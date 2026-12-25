@@ -38,18 +38,23 @@ export function countPeriod(flow: Pick<CashflowScenarios, "daily" | "days" | "br
   return flow.breakEven / WEEKS_PER_MONTH >= 1 ? { label: "일주일", days: WEEKS_PER_MONTH } : null;
 }
 const perPeriod = (period: Period, monthly: number, up: boolean) => (up ? breakEvenPer(monthly, period.days) : perDayCount(monthly, period.days));
-/** 판매량을 읽는 말 — '하루 51잔'. 짧은 기간 수가 10보다 작으면 바뀐 폭이 안 보이므로 한 달 수를 앞에: '한 달 49건(하루 2건)' */
+/**
+ * 짧은 기간으로 나눈 수 — 10보다 작으면 소수 한 자리 평균. 올림한 '하루 5건'(실은 4.2건)을 보고 '다섯 자리가 날마다 차야 한다'고 썼고(2026-12-26 심사),
+ * 본전 52건과 46건이 둘 다 '하루 2건'으로 보여 바뀐 폭이 안 보였다.
+ */
+const each = (period: Period, monthly: number, up = true) => { const raw = monthly / period.days; return raw < 10 ? raw.toFixed(1).replace(/\.0$/, "") : num(perPeriod(period, monthly, up)); };
+/** 판매량을 읽는 말 — '하루 51잔'. 짧은 기간 수가 10보다 작으면 한 달 수를 앞에: '한 달 109건(하루 평균 4.2건)' */
 export function volumeText(flow: CashflowScenarios, monthly: number, up = true): string {
   const period = countPeriod(flow);
   if (monthly <= 0) return `한 ${flow.unit}도 없음`;
   const month = `한 달 ${amount(monthly, flow.unit)}`;
   if (!period) return month;
-  const value = perPeriod(period, monthly, up);
+  const value = monthly / period.days;
   if (value < 1) return month;
-  // 가정한 판매량(내림)에는 하루 수를 붙이지 않는다 — 위 표의 '5건 (한 달 109건)' 아래에 '한 달 109건(하루 4건)'이 나왔다
-  if (value < 10 && !up) return month;
-  return value < 10 ? `${month}(${period.label} ${amount(value, flow.unit)})` : `${period.label} ${amount(value, flow.unit)}`;
+  return value < 10 ? `${month}(${period.label} 평균 ${each(period, monthly)}${flow.unit})` : `${period.label} ${each(period, monthly, up)}${flow.unit}`;
 }
+/** 여러 수를 한 줄에 늘어놓을 때 — 하루 평균은 빼고 짧게 */
+const shortVolume = (flow: CashflowScenarios, monthly: number) => volumeText(flow, monthly).replace(/\([^)]*\)$/, "");
 
 export const PROFIT_TARGETS = [0, 1_000_000, 2_000_000, 3_000_000] as const;
 export type ProfitTarget = { profit: number; volume: number; /** 처리량 대비 %(처리량을 모르면 null) */ load: number | null; possible: boolean };
@@ -66,23 +71,27 @@ export function profitTargets(flow: CashflowScenarios): ProfitTarget[] {
 /** 정기로 파는 값(한 달에 한 번 내고 주 2회 받는 일) — 한 번 값으로 나눠야 싼지 보인다(2026-12-25 심사: 한 달 59,000원은 한 번에 7,375원이다). 넉 주로 센다 */
 export function perVisit(flow: CashflowScenarios, ...texts: string[]): string {
   const times = flow.shape.cycle === "enroll" ? Number(texts.join("\n").match(/(?<!\d\s*)(?:주|일주일에)\s*(\d)\s*(?:회|번)/)?.[1] ?? 0) * 4 : 0;
-  return times ? `한 번에: 한 달 값을 넉 주 ${times}번으로 나누면 한 번에 ${won(Math.round(flow.unitPrice / times))}을 받고 ${won(Math.round(unitCostOf(flow) / times))}을 씀. 이 값으로 한 번의 일이 되는지 가격 장에서 말함` : "";
+  return times ? `한 번에: 한 달 값을 넉 주 ${times}번으로 나누면 한 번에 ${won(Math.round(flow.unitPrice / times))}을 받고 그 가운데 ${won(Math.round(unitCostOf(flow) / times))}이 비용으로 나감(비용에 무엇이 들어 있는지는 대표의 답을 따름). 이 값으로 한 번의 일이 되는지 가격 장에서 말함` : "";
 }
 
-export function targetTable(flow: CashflowScenarios): string {
-  const rows = profitTargets(flow), period = countPeriod(flow);
-  if (!rows.length) return "";
-  const loads = rows.some(row => row.load != null);
-  // 휴대폰에서 표로 남으려면 세 칸까지다(네 칸부터 한 줄이 카드 한 장) — 한 달 판매는 하루 칸 안에 함께 적는다
-  const head = ["한 달에 남길 돈", `${period ? period.label : "한 달"} ${flow.terms.sold}`, ...(loads ? ["할 수 있는 양에서"] : [])];
+/**
+ * 표의 숫자 칸 — 바꾼 조건이 있으면 '지금 | 바꾸면' 두 칸, 없으면 한 칸(only).
+ * 2026-12-26 심사 세 편이 모두 '권하는 값은 71,000원인데 표와 통장은 59,000원'이라고 했다. 권하는 조건의 숫자를 표마다 나란히 둔다.
+ */
+const beside = (next: CashflowScenarios | null, only: string) => ({ head: next ? "지금 | 바꾸면" : only, line: next ? "---: | ---:" : "---:", cells: (flow: CashflowScenarios, cell: (one: CashflowScenarios) => string) => (next ? `${cell(flow)} | ${cell(next)}` : cell(flow)) });
+export function targetTable(flow: CashflowScenarios, next: CashflowScenarios | null = null): string {
+  const period = countPeriod(flow), side = beside(next, `${period ? period.label : "한 달"} ${flow.terms.sold}`);
+  if (!profitTargets(flow).length) return "";
+  // 휴대폰에서 표로 남으려면 세 칸까지다(네 칸부터 한 줄이 카드 한 장)
+  const cell = (profit: number) => (one: CashflowScenarios) => { const row = profitTargets(one).find(item => item.profit === profit)!; return `${next ? shortVolume(one, row.volume) : period ? `${each(period, row.volume)}${one.unit} (한 달 ${amount(row.volume, one.unit)})` : amount(row.volume, one.unit)}${row.possible ? "" : ", 말씀하신 양을 넘음"}`; };
   return [
     `## 얼마를 남기려면 몇 ${flow.unit}${hasFinal(flow.unit) ? "이" : "가"} 필요한가`,
     "",
-    `| ${head.join(" | ")} |`,
-    `| --- | ${head.slice(1).map(() => "---:").join(" | ")} |`,
-    ...rows.map(row => `| ${[row.profit ? man(row.profit) : "0원(본전)", period ? `${amount(perPeriod(period, row.volume, true), flow.unit)} (한 달 ${amount(row.volume, flow.unit)})` : amount(row.volume, flow.unit), ...(loads ? [row.possible ? `${row.load}%` : `${row.load}%(지금은 안 됨)`] : [])].join(" | ")} |`),
-    // 할 수 있는 양을 모르면 표만 보고 다 되는 수로 읽힌다
-    ...(loads || flow.operating ? [] : ["", `할 수 있는 양을 아직 몰라 견주지 않았습니다. 혼자 이만큼 감당할 수 있는지 첫 달에 시간을 재어 봅니다.`]),
+    `| 한 달에 남길 돈 | ${side.head} |`,
+    `| --- | ${side.line} |`,
+    ...PROFIT_TARGETS.map(profit => `| ${profit ? man(profit) : "0원(본전)"} | ${side.cells(flow, cell(profit))} |`),
+    // 대표가 말한 양의 몇 %인지는 적지 않는다 — 시간표로 다시 짠 양(하루 4건)으로는 못 하는 줄이 '70%'로 여유 있어 보였다(2026-12-26 심사)
+    ...(flow.operating ? [] : ["", "시간표에서 셈한 양보다 많은 줄은 지금 방식으로는 할 수 없는 양입니다."]),
   ].join("\n");
 }
 
@@ -93,21 +102,34 @@ const chart = (title: string, values: number[], net: number[]) => {
   return `\`\`\`${CHART_FENCE_LANG}\n${JSON.stringify({ kind: "cumulative", title, points: values.map((value, i) => ({ label: `${i + 1}개월차`, value })), breakEvenMonth: month >= 0 ? month + 1 : null, paybackMonth: null })}\n\`\`\``;
 };
 
-/** 비용이 조금 더 들 때(포장 · 수수료처럼 아직 안 넣은 돈) 본전이 얼마나 밀리는지 — 남는 돈의 약 10%를 보기 좋은 수로 */
-export function costSensitivity(flow: CashflowScenarios): { extra: number; volume: number } | null {
+/** 비용이 더 들 때(포장 · 수수료처럼 아직 안 넣은 돈) 본전이 얼마나 밀리는지 — 남는 돈의 약 10 · 20 · 30%를 보기 좋은 수로. 한 단계만 보이면 실제로 빠진 돈(용기와 수수료 9,000원)보다 작게 잡힌다 */
+export function costSteps(flow: CashflowScenarios): Array<{ extra: number; volume: number }> {
   const raw = flow.contribution * 0.1;
-  if (!(raw >= 10)) return null;
-  const step = 10 ** Math.floor(Math.log10(raw));
-  const extra = Math.max(step, Math.round(raw / step) * step);
-  if (extra >= flow.contribution) return null;
-  const volume = Math.ceil(flow.monthlyFixedCost / (flow.contribution - extra) - 1e-9);
-  return volume > flow.breakEven ? { extra, volume } : null;
+  if (!(raw >= 10)) return [];
+  const unit = 10 ** Math.floor(Math.log10(raw)), step = Math.max(unit, Math.round(raw / unit) * unit);
+  return [1, 2, 3].map(times => step * times).filter(extra => extra < flow.contribution)
+    .map(extra => ({ extra, volume: Math.ceil(flow.monthlyFixedCost / (flow.contribution - extra) - 1e-9) })).filter(row => row.volume > flow.breakEven);
+}
+/**
+ * 다시 오는 손님으로 돌아가는 사업이 본전을 지키려면 매달 새로 와야 하는 사람 수 — 다시 오는(남는) 비율은 가정이라 세 가지로.
+ * 2026-12-26 심사: '재방문 고객 100명'이 한 명도 안 빠진다고 센 것이고, 정기배송은 그만두는 집 이야기가 없었다.
+ */
+export function newcomers(flow: CashflowScenarios): Array<{ keep: number; people: number; active: number }> {
+  const { cycle, trade } = flow.shape;
+  if (flow.operating || cycle !== "visits" && cycle !== "enroll") return [];
+  const active = cycle === "visits" && trade === "lesson" ? Math.ceil(flow.breakEven / WEEKS_PER_MONTH) : regularsMain(flow.breakEven, cycle).people;
+  return active < 5 ? [] : (cycle === "visits" && trade !== "lesson" ? [30, 50, 70] : [80, 90, 95]).map(keep => ({ keep, active, people: Math.ceil(active * (100 - keep) / 100 - 1e-9) }));
+}
+export function newcomerLine(flow: CashflowScenarios): string {
+  const rows = newcomers(flow), unit = flow.shape.cycle === "visits" ? "명" : flow.unit;
+  return rows.length ? `본전을 지키려면 빠지는 만큼 새 손님이 와야 합니다. 손님 ${num(rows[0].active)}${unit} 가운데 다음 달에도 ${flow.shape.cycle === "visits" ? "다시 오는" : "남는"} 비율이 ${rows.map(row => `${row.keep}%면 한 달에 새로 ${num(row.people)}${unit}`).join(", ")}입니다(비율은 가정).` : "";
 }
 
 const unitCostOf = (flow: CashflowScenarios) => flow.unitPrice - flow.vat - flow.contribution;
 /** 아직 안 넣은 돈의 이름 — 상품을 파는 사업만 포장 · 폐기가 있다 */
 const missingCosts = (flow: CashflowScenarios) => (flow.goods ? "포장·용기값, 팔지 못해 버리는 몫, 카드 수수료" : `카드·결제 수수료처럼 한 ${flow.unit}마다 더 드는 돈`);
-const josa = (word: string, withFinal: string, without: string) => { const last = word.replace(/\)$/, "").at(-1) ?? ""; const code = last.charCodeAt(0) - 0xac00; return code >= 0 && code < 11172 && code % 28 > 0 && !(withFinal === "으로" && code % 28 === 8) ? withFinal : without; };
+/** 괄호로 끝나면 괄호 앞 낱말을 따른다 — '흑자(하루 51잔)를' */
+const josa = (word: string, withFinal: string, without: string) => { const last = word.replace(/\([^()]*\)$/, "").at(-1) ?? ""; const code = last.charCodeAt(0) - 0xac00; return code >= 0 && code < 11172 && code % 28 > 0 && !(withFinal === "으로" && code % 28 === 8) ? withFinal : without; };
 
 /*
  * 조심스러운 경우를 몇 개월 지켜볼지 — 보통 6개월. 6개월을 버틸 돈을 떼면 처음에 쓸 돈이 남지 않지만 3개월이면 남는 작은 사업(과외 200만 원)은 3개월로 줄여 본다.
@@ -115,80 +137,97 @@ const josa = (word: string, withFinal: string, without: string) => { const last 
  */
 const SHORT_REVIEW_MONTHS = REVIEW_MONTHS / 2;
 const carefulOf = (flow: CashflowScenarios) => flow.scenarios.find(s => s.key === "careful") ?? flow.scenarios[0];
-/** 판매량은 그대로 두고 남는 돈 · 고정비만 바꿨을 때 months 개월 뒤 모자라는 돈 */
-const shortfall = (flow: CashflowScenarios, months: number, next: Pick<CashflowScenarios, "contribution" | "monthlyFixedCost"> = flow) =>
-  Math.max(0, -carefulOf(flow).volumes.slice(0, months).reduce((sum, volume) => sum + volume * next.contribution - next.monthlyFixedCost, 0));
+/**
+ * 조심스러운 경우로 months 개월 뒤 모자라는 돈 — 조건을 바꾸면 그 조건의 조심스러운 판매량(본전의 절반)으로 센다.
+ * 지금 조건의 판매량을 그대로 쓰면 가격만 올려도 '조심스러운 경우'가 본전 바로 아래가 되고(반찬: 본전 50가구에 첫 달부터 46가구), 첫 달 목표도 거기서 시작한다(2026-12-26).
+ */
+const shortfall = (flow: CashflowScenarios, months: number) => Math.max(0, -carefulOf(flow).volumes.slice(0, months).reduce((sum, volume) => sum + volume * flow.contribution - flow.monthlyFixedCost, 0));
 export type MoneyRoom = { months: number; shortfall: number; /** 처음에(자리 · 시설 · 장비) 쓸 수 있는 돈 */ limit: number; /** 대표가 정한 처음 드는 비용(모르면 null) */ setup: number | null };
 export function moneyRoom(flow: CashflowScenarios, next: CashflowScenarios = flow, forced?: number): MoneyRoom | null {
   if (next.operating || next.budget == null || next.stopReserve == null) return null;
-  const at = (months: number) => { const short = shortfall(flow, months, next); return { months, shortfall: short, limit: next.budget! - next.stopReserve! - next.prepCost - short, setup: flow.setupCost }; };
+  const at = (months: number) => { const short = shortfall(next, months); return { months, shortfall: short, limit: next.budget! - next.stopReserve! - next.prepCost - short, setup: flow.setupCost }; };
   if (forced) return at(forced);
   const full = at(REVIEW_MONTHS), brief = at(SHORT_REVIEW_MONTHS), need = flow.setupCost ?? 1;
   return full.limit >= need || brief.limit < need ? full : brief;
 }
 
+/**
+ * 통장 표와 글이 함께 쓰는 두 경우 — 조심스러운 경우와 잘 되는 경우(또는 목표). 바꾼 조건이 있으면 그 조건의 것이다.
+ * 표는 바꾼 조건인데 글이 지금 조건으로 '목표대로면 6개월째'라고 하면 두 말이 된다(2026-12-26 심사).
+ */
+export function bankCases(flow: CashflowScenarios, next: CashflowScenarios | null = null): Scenario[] {
+  const base = next ?? flow, find = (key: Scenario["key"]) => base.scenarios.find(item => item.key === key), goal = find("goal");
+  const best = (next && goal && goal.volumes.at(-1)! > base.breakEven ? goal : undefined) ?? find("good") ?? goal;
+  return [carefulOf(base), best].filter((item): item is Scenario => !!item);
+}
+
+/** '숫자로 보면 · 가진 돈 나누기' 표를 붙이는 장 */
+export const GLANCE_HOME = "overview/summary";
 /** 저장된 계획서의 그래프가 조심스러운 경우인가 — 맨 위 숫자 띠(executive-summary)가 그래프 · 결론과 같은 경우에서 시작하게 */
 export const chartsCareful = (sections: Record<string, { markdown?: string } | undefined> | undefined) => Object.values(sections ?? {}).some(section => /"title":\s*"조심스러운 경우 통장/.test(section?.markdown ?? ""));
 /** 한 번에 쓰는 길이 계산을 붙인 장이 있는가 — 그 길만 쓰는 표 제목으로 안다 */
-export const wroteWhole = (sections: Record<string, { markdown?: string } | undefined> | undefined) => Object.values(sections ?? {}).some(section => /^#{2,3} (?:얼마를 남기려면|하나를 바꾸면 얼마나 달라지나|가진 돈 나누기)/m.test(section?.markdown ?? ""));
-/** 돈 장 끝에 붙는 계산(새로 시작하는 사업). 결론이 '어렵습니다'면 그래프는 조심스러운 경우 — 잘 되는 경우만 그리면 결론과 반대로 읽힌다 */
-export function moneyBlock(flow: CashflowScenarios, verdict: PlanVerdict["kind"] = "go"): string {
+export const wroteWhole = (sections: Record<string, { markdown?: string } | undefined> | undefined) => Object.values(sections ?? {}).some(section => /^#{2,3} (?:얼마를 남기려면|가진 돈 나누기)/m.test(section?.markdown ?? ""));
+/**
+ * 돈 장 끝에 붙는 계산(새로 시작하는 사업). 결론이 '어렵습니다'면 그래프는 조심스러운 경우 — 잘 되는 경우만 그리면 결론과 반대로 읽힌다.
+ * way: 되는 길(wayForward) — 숫자를 바꾸는 길이면 표는 '지금 | 바꾸면', 열두 달 통장은 바꾼 조건으로 셈한다.
+ */
+export function moneyBlock(flow: CashflowScenarios, verdict: PlanVerdict["kind"] = "go", way: Way | null = null): string {
+  const next = changedOf(flow, way), base = next ?? flow;
   // 본전쯤 팔 때 한 해 매출이 4,800만 원보다 적으면 간이과세자는 부가세를 내지 않는다(부가가치세법 제69조). 만들어 파는 일은 간이과세가 안 될 수 있어 말하지 않는다
-  const free = flow.vat > 0 && !flow.shape.makesGoods ? Math.ceil(flow.monthlyFixedCost / (flow.contribution + flow.vat) - 1e-9) : 0, simple = free > 0 && free * flow.unitPrice * 12 < 48_000_000 ? free : 0;
-  const { unit } = flow, more = costSensitivity(flow), shown = verdict === "change" ? carefulOf(flow) : headlineScenario(flow);
-  const careful = carefulOf(flow), good = flow.scenarios.find(s => s.key === "good");
-  // 견줄 두 경우만 — 세 경우를 다 놓으면 휴대폰에서 12개월 표가 카드 12장이 된다
-  const columns = [careful, good ?? flow.scenarios.find(s => s.key === "goal")].filter((s): s is Scenario => !!s);
-  const other = flow.operating ? undefined : columns.find(s => s.key === "good" || s.key === "goal");
-  const room = moneyRoom(flow), spend = room ? room.setup ?? Math.max(0, room.limit) : null;
+  const free = base.vat > 0 && !flow.shape.makesGoods ? Math.ceil(base.monthlyFixedCost / (base.contribution + base.vat) - 1e-9) : 0, simple = free > 0 && free * base.unitPrice * 12 < 48_000_000 ? free : 0;
+  const { unit } = flow, steps = costSteps(base), priced = next && next.unitPrice !== flow.unitPrice ? next : null, one = beside(priced, `한 ${unit}당`);
+  const columns = bankCases(flow, next);
+  const [careful] = columns, other = flow.operating ? undefined : columns.find(s => s.key === "good" || s.key === "goal"), shown = verdict === "change" ? careful : headlineScenario(flow);
+  const room = moneyRoom(flow), at = room && next ? moneyRoom(flow, next, room.months) : room, spend = at ? at.setup ?? Math.max(0, at.limit) : null;
   // 문 열기 전 고정비도 못 내는 예산이면 잔고가 마이너스에서 시작한다 — 그때는 들어오고 나간 돈만 더해 보인다
-  const start = room && spend != null ? flow.budget! - spend - flow.prepCost : null, opening = start != null && start >= 0 ? start : null;
-  const what = opening != null ? "통장 잔고" : "통장 누적";
+  const start = at && spend != null ? base.budget! - spend - base.prepCost : null, opening = start != null && start >= 0 ? start : null;
+  const what = opening != null ? "통장 잔고" : "통장 누적", reserve = base.stopReserve ?? 0;
   return [
     `## 한 ${unit}에 실제 남는 돈`,
     "",
-    `| 항목 | 한 ${unit}당 |`,
-    "| --- | ---: |",
-    `| 판매가 | ${won(flow.unitPrice)} |`,
-    ...(flow.vat > 0 ? [`| 부가세(일반과세자로 볼 때) | -${won(flow.vat)} |`] : []),
-    `| 한 ${unit}당 비용 | -${won(unitCostOf(flow))} |`,
-    `| **실제 남는 돈** | **${won(flow.contribution)}** |`,
+    `| 항목 | ${one.head} |`,
+    `| --- | ${one.line} |`,
+    `| 판매가 | ${one.cells(flow, item => won(item.unitPrice))} |`,
+    ...(flow.vat > 0 ? [`| 부가세(일반과세자로 볼 때) | ${one.cells(flow, item => `-${won(item.vat)}`)} |`] : []),
+    `| 한 ${unit}당 비용 | ${one.cells(flow, item => `-${won(unitCostOf(item))}`)} |`,
+    `| **실제 남는 돈** | ${one.cells(flow, item => `**${won(item.contribution)}**`)} |`,
     "",
-    ...(more ? [`${missingCosts(flow)}${josa(missingCosts(flow), "은", "는")} 아직 넣지 않았습니다. 한 ${unit}에 ${won(more.extra)}이 더 들면 본전은 ${volumeText(flow, more.volume)}${josa(volumeText(flow, more.volume), "으로", "로")} 늘어납니다.`] : []),
-    flow.shape.vat === "exempt" ? "부가세는 면세로 보고 빼지 않았습니다. 면세가 맞는지 세무서에서 확인합니다." : simple ? `간이과세자로 시작하고 한 해 매출이 4,800만 원보다 적으면 부가세를 내지 않습니다. 그때 본전은 ${volumeText(flow, simple)}입니다. 어느 쪽인지는 사업자등록 때 세무서에서 확인합니다.` : "간이과세자로 시작하면 부가세가 이보다 적습니다. 어느 쪽인지는 사업자등록 때 세무서에서 확인합니다.",
+    ...(steps.length ? [`${missingCosts(flow)}${josa(missingCosts(flow), "은", "는")} 아직 넣지 않았습니다. 한 ${unit}에 더 드는 돈이 ${steps.map((step, i) => `${won(step.extra)}이면 ${i ? "" : next ? "바꾼 조건의 본전은 " : "본전은 "}${shortVolume(flow, step.volume)}`).join(", ")}${josa(shortVolume(flow, steps.at(-1)!.volume), "으로", "로")} 늘어납니다.`] : []),
+    flow.shape.vat === "exempt" ? "부가세는 면세로 보고 빼지 않았습니다. 면세가 맞는지 세무서에서 확인합니다." : simple ? `간이과세자로 시작하고 한 해 매출이 4,800만 원보다 적으면 부가세를 내지 않습니다. 그때 ${next ? "바꾼 조건의 " : ""}본전은 ${volumeText(flow, simple)}입니다. 어느 쪽인지는 사업자등록 때 세무서에서 확인합니다.` : "간이과세자로 시작하면 부가세가 이보다 적습니다. 어느 쪽인지는 사업자등록 때 세무서에서 확인합니다.",
     "",
-    targetTable(flow),
-    "",
-    `본전(이익 0원)을 넘기면 한 ${unit}마다 ${won(flow.contribution)}이 대표님 몫으로 남습니다(소득세 빼기 전).`,
+    targetTable(flow, next),
+    ...(newcomerLine(base) ? ["", newcomerLine(base)] : []),
     "",
     `## 12개월 ${what}`,
     "",
     // 판매량이 멈추는 달은 표에서 읽는다 — '6개월 동안'으로 굳혀 두면 1년 목표인 사업의 표와 어긋난다
-    ...(other ? [`조심스러운 경우는 ${careful.volumes.at(-1)! > 0 ? `첫 달부터 본전의 절반인 ${volumeText(flow, careful.volumes.at(-1)!, false)}` : `한 ${unit}${flow.goods ? "도 팔지 못할 때" : "도 없을 때"}`}, ${other.label}는 ${other.volumes.indexOf(other.volumes.at(-1)!) + 1}개월 동안 ${other.key === "goal" ? `대표님 목표인 ${goalText(flow, other.volumes.at(-1)!)}` : volumeText(flow, other.volumes.at(-1)!, false)}까지 느는 모습입니다. 둘 다 가정입니다.`, ""] : []),
+    ...(other ? [`${next ? "바꾼 조건으로 셈했습니다. " : ""}조심스러운 경우는 ${careful.volumes.at(-1)! > 0 ? `${next ? "" : "첫 달부터 본전의 절반인 "}${volumeText(flow, careful.volumes.at(-1)!, false)}${next ? "에 머무는 때" : ""}` : `한 ${unit}${flow.goods ? "도 팔지 못할 때" : "도 없을 때"}`}, ${other.label}는 ${other.volumes.indexOf(other.volumes.at(-1)!) + 1}개월 동안 ${other.key === "goal" ? goalOver(flow) ? `할 수 있는 가장 많은 양인 ${volumeText(flow, other.volumes.at(-1)!, false)}` : `대표님 목표인 ${goalText(flow, other.volumes.at(-1)!)}` : volumeText(flow, other.volumes.at(-1)!, false)}까지 느는 모습입니다(가정).${flow.capacity ? "" : " 혼자 할 수 있는 양을 넘는 달은 사람을 더 써야 하고, 그 돈은 넣지 않았습니다."}${careful.volumes.at(-1)! > 0 ? ` 첫 달부터 그만큼 온다고 본 값이라, 손님이 천천히 모이면 통장은 더 빨리 줄어듭니다. 한 ${unit}도 없는 달은 ${man(base.monthlyFixedCost)}이 그대로 빠집니다.` : ""}`, ""] : []),
     `| ${what} | ${columns.map(s => s.label).join(" | ")} |`,
     `| --- | ${columns.map(() => "---:").join(" | ")} |`,
     // 열두 달은 바로 아래 그래프에 있다 — 표는 견줄 달만(휴대폰에서 길어진다)
-    ...[0, 1, 2, 5, 8, 11].map(i => `| ${i + 1}개월차 | ${columns.map(s => balance((opening ?? 0) + s.cumulative[i])).join(" | ")} |`),
+    ...TABLE_MONTHS.map(month => `| ${month}개월차 | ${columns.map(s => balance((opening ?? 0) + s.cumulative[month - 1])).join(" | ")} |`),
     "",
     opening != null
-      ? room!.setup == null && room!.limit <= 0 ? `${placeLabel(flow).replace("쓸 돈", "")}돈을 쓰지 않았다고 보고, ${flow.words.before} 고정비만 뺀 ${man(opening)}에서 시작합니다. ${opening < flow.stopReserve! ? `처음부터 비상금 ${man(flow.stopReserve!)}보다 적습니다. ` : ""}대표님이 따로 가져가는 돈은 빼지 않은 값입니다.`
-        : `${room!.setup != null ? "처음 드는 비용" : `${placeLabel(flow)}을 한도(${man(spend!, Math.floor)})까지 썼다고 보고, 그 돈`}과 ${flow.words.before} 고정비를 뺀 ${man(opening)}에서 시작합니다. 통장이 ${man(flow.stopReserve!)}(중단선)에 닿으면 계속할지 다시 정합니다. 대표님이 따로 가져가는 돈은 빼지 않은 값이라, 가져가는 만큼 더 빨리 줄어듭니다.`
+      ? at!.setup == null && at!.limit <= 0 ? `${placeLabel(flow).replace("쓸 돈", "")}돈을 쓰지 않았다고 보고, ${flow.words.before} 고정비만 뺀 ${man(opening)}에서 시작합니다. ${opening < reserve ? `처음부터 비상금 ${man(reserve)}보다 적습니다. ` : ""}대표님이 따로 가져가는 돈은 빼지 않은 값입니다.`
+        : `${at!.setup != null ? "처음 드는 비용" : `${placeLabel(flow)} ${man(spend!, Math.floor)}`}${at!.setup != null ? "과" : "을 다 썼다고 보고, 그 돈과"} ${flow.words.before} 고정비를 뺀 ${man(opening)}에서 시작합니다. ${opening < reserve ? `처음부터 비상금 ${man(reserve)}보다 적습니다.` : `통장이 비상금 ${man(reserve)}에 닿으면 멈추고 다시 정합니다.`} 대표님이 따로 가져가는 돈은 빼지 않은 값이라, 가져가는 만큼 더 빨리 줄어듭니다.`
       : start != null ? "준비 예산이 문 열기 전 고정비보다 적어 통장 잔고 대신 장사로 들어오고 나간 돈만 더했습니다. 대표님이 따로 가져가는 돈은 빼지 않은 값입니다."
-        : "대표님이 따로 가져가는 돈은 빼지 않은 값입니다. 장사로 들어오고 나간 돈만 더했습니다. 준비 예산을 정하면 처음에 얼마까지 써도 되는지 셀 수 있습니다.",
+        : "대표님이 따로 가져가는 돈은 빼지 않은 값입니다. 장사로 들어오고 나간 돈만 더했습니다." + (flow.budget == null ? " 준비 예산을 정하면 처음에 얼마까지 써도 되는지 셀 수 있습니다." : ""),
     ...(shown ? ["", chart(`${shown.label} ${what}`, shown.cumulative.map(value => (opening ?? 0) + value), shown.net)] : []),
   ].join("\n");
 }
+/** 통장 표에 놓는 달 */
+export const TABLE_MONTHS = [1, 3, 6, 12] as const;
 
 const onSite = (flow: CashflowScenarios) => flow.shape.premises && !flow.online;
 const placeLabel = (flow: CashflowScenarios) => (onSite(flow) ? "자리와 시설에 쓸 돈" : "장비와 첫 준비에 쓸 돈");
 export type SplitRow = { label: string; amount: number; why: string; strong?: boolean };
 /** 준비 예산을 어디에 떼어 두는지 — 줄을 모두 더하면 준비 예산이다(규칙 시험). 예산을 모르거나 운영 중이면 빈 배열 */
-export function budgetSplit(flow: CashflowScenarios): SplitRow[] {
-  const room = moneyRoom(flow);
+export function budgetSplit(now: CashflowScenarios, next: CashflowScenarios | null = null): SplitRow[] {
+  const before = moneyRoom(now), room = before && next ? moneyRoom(now, next, before.months) : before, flow = next ?? now;
   if (!room) return [];
   const { words } = flow, premises = onSite(flow);
   return [
-    { label: "비상금(중단선)", amount: flow.stopReserve!, why: "월 고정비 3개월분입니다. 통장이 여기에 닿으면 계속할지 다시 정합니다" },
+    { label: "비상금(월 고정비 석 달치)", amount: flow.stopReserve!, why: "월 고정비 3개월분입니다. 통장이 여기에 닿으면 계속할지 다시 정합니다" },
     ...(flow.prepCost > 0 ? [{ label: `${words.before} 고정비`, amount: flow.prepCost, why: `${premises ? `계약부터 ${words.at}까지` : "준비 기간"} ${flow.prep.months}개월로 봅니다(가정)` }] : []),
     ...(room.shortfall > 0 ? [{ label: `${words.after} 모자랄 돈`, amount: room.shortfall, why: `조심스러운 경우 ${room.months}개월 동안 빠지는 돈입니다(가정)` }] : []),
     ...(room.setup != null
@@ -200,8 +239,8 @@ export function budgetSplit(flow: CashflowScenarios): SplitRow[] {
 /** 10%쯤을 말하기 좋은 수로 — 가격은 500원 단위를 먼저 */
 const niceStep = (value: number) => { const raw = value * 0.1; if (!(raw > 0)) return 0; const unit = raw >= 100_000 ? 100_000 : raw >= 10_000 ? 10_000 : 1_000; return Math.max(unit, Math.round(raw / unit) * unit); };
 const priceStep = (price: number) => { const raw = price * 0.1; const unit = raw >= 10_000 ? 10_000 : raw >= 1_000 ? 1_000 : raw >= 250 ? 500 : 100; return Math.max(unit, Math.round(raw / unit) * unit); };
-export type WhatIfRow = { label: string; breakEven: number; /** 처음에 쓸 수 있는 돈 */ limit: number | null };
-/** 하나씩 바꿔 다시 계산한 값 — 팔리는 양(조심스러운 경우)은 그대로 두고 하나만 바꾼다. '이렇게 바꾸면 가능하다'를 숫자로 */
+export type WhatIfRow = { label: string; breakEven: number; /** 처음에 쓸 수 있는 돈 */ limit: number | null; /** 두 가지를 함께 바꾼 줄 */ both?: boolean };
+/** 하나씩, 그리고 고정비와 가격을 함께 바꿔 다시 계산한 값 — 조심스러운 경우는 저마다 그 조건의 본전 절반이다. 그래서 가격만 올리면 본전은 내려가도 처음에 쓸 돈은 늘지 않는다 */
 export function whatIf(flow: CashflowScenarios, rebuild: MoneyRebuild): WhatIfRow[] {
   const room = moneyRoom(flow);
   if (!room) return [];
@@ -211,19 +250,37 @@ export function whatIf(flow: CashflowScenarios, rebuild: MoneyRebuild): WhatIfRo
     ...row("지금 그대로", flow),
     ...(cut ? row(`월 고정비를 ${man(cut)} 줄이면`, rebuild({ monthlyFixedCost: flow.monthlyFixedCost - cut })) : []),
     ...row(`가격을 ${won(up)} 올리면`, rebuild({ unitPrice: flow.unitPrice + up })),
+    // '하나만 바꿔서는 안 된다'고 하면서 둘을 바꾸면 되는지는 셈이 없었다(2026-12-26 심사)
+    ...(cut ? row(`월 고정비를 ${man(cut)} 줄이고 가격도 ${won(up)} 올리면`, rebuild({ monthlyFixedCost: flow.monthlyFixedCost - cut, unitPrice: flow.unitPrice + up })).map(item => ({ ...item, both: true })) : []),
     ...(add ? row(`준비 예산을 ${man(add)} 늘리면`, rebuild({ budgetAdd: add })) : []),
   ];
 }
-/** 가격을 바꾸면 본전이 어디로 가는지 — 한 칸 내림 · 한 칸 올림 · 두 칸 올림 */
-export function priceOptions(flow: CashflowScenarios, rebuild: MoneyRebuild): Array<{ price: number; breakEven: number }> {
-  const step = priceStep(flow.unitPrice);
-  return [-1, 1, 2].flatMap(times => { const price = flow.unitPrice + step * times, next = price > 0 ? rebuild({ unitPrice: price }) : null; return next && next.contribution > 0 ? [{ price, breakEven: next.breakEven }] : []; });
+/** 하루(일주일)에 그만큼 팔면 한 달에 얼마 남는지 — 시간표로 다시 짠 양이 몇이든 글쓴이가 그 줄을 골라 '꽉 채워도 얼마'라고 쓴다(2026-12-26 심사: 네 건이 끝이라면서 네 건일 때 남는 돈이 없었다) */
+export function profitByPace(flow: CashflowScenarios): Array<{ each: number; volume: number; profit: number }> {
+  const period = countPeriod(flow);
+  if (!period || flow.operating || !(flow.breakEven > 0) || !(flow.contribution > 0)) return [];
+  const first = Math.max(1, Math.floor(flow.breakEven / period.days)), last = Math.max(first + 1, flow.capacity ? Math.floor(flow.capacity.volume / period.days) : first * 2);
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000].find(size => (last - first) / size <= 5) ?? Math.ceil((last - first) / 5);
+  const paces = [...new Set([first, ...Array.from({ length: 6 }, (_, i) => (Math.floor(first / step) + 1 + i) * step).filter(pace => pace < last), last])];
+  return paces.map(pace => { const volume = Math.round(pace * period.days); return { each: pace, volume, profit: Math.round(volume * flow.contribution - flow.monthlyFixedCost) }; }).filter(row => !flow.capacity || row.volume <= flow.capacity.volume);
+}
+/** 가격을 바꾸면 본전이 어디로 가는지 — 한 칸 내림 · 한 칸 올림 · 두 칸 올림. next(바꾼 조건)가 있으면 그 고정비로 지금 가격 · 권하는 가격 · 한 칸 더 */
+export function priceOptions(flow: CashflowScenarios, rebuild: MoneyRebuild, next: CashflowScenarios | null = null): Array<{ price: number; breakEven: number }> {
+  const base = next ?? flow, step = priceStep(base.unitPrice), prices = next && next.unitPrice !== flow.unitPrice ? [flow.unitPrice, next.unitPrice, next.unitPrice + step] : (next ? [-1, 0, 1, 2] : [-1, 1, 2]).map(times => flow.unitPrice + step * times);
+  return prices.flatMap(price => { const at = price > 0 ? rebuild({ unitPrice: price, ...(next ? { monthlyFixedCost: next.monthlyFixedCost } : {}) }) : null; return at && at.contribution > 0 ? [{ price, breakEven: at.breakEven }] : []; });
 }
 
 /** 대표가 말한 목표를 부르는 말 — 우리가 바꿔 센 판매량이면 대표의 말을 앞에: '재방문 고객 100명(한 달 109건)' */
 function goalText(flow: CashflowScenarios, volume: number): string {
   const [said, converted] = (flow.goal?.label ?? "").split(" — "), count = volumeText(flow, volume, false);
-  return said && converted ? `${said}(${count})` : count;
+  // 괄호 안에 괄호를 넣지 않는다
+  if (/^흑자\(/.test(said)) return `흑자(${shortVolume(flow, volume)})`;
+  return said && converted ? `${said}(${shortVolume(flow, volume)})` : count;
+}
+/** 대표가 말한 목표가 할 수 있는 양보다 많은가 — 줄인 양을 '대표님 목표'라고 부르지 않는다. 많으면 말한 목표를 돌려준다 */
+function goalOver(flow: CashflowScenarios): string {
+  const said = flow.goal ? Math.ceil(flow.goal.revenue / flow.unitPrice) : 0;
+  return flow.capacity && said > flow.capacity.volume ? volumeText(flow, said, false) : "";
 }
 export const GOAL_PROFIT = 2_000_000;
 export type AtGoal = { volume: number; rows: Array<{ label: string; profit: number }>; /** 이 판매량으로 GOAL_PROFIT 이 남는 가격(지금 가격의 두 배가 넘으면 null) */ price: number | null; enough: boolean };
@@ -235,17 +292,19 @@ export function atGoal(flow: CashflowScenarios, rebuild: MoneyRebuild): AtGoal |
   const volume = flow.operating || !flow.goal || flow.goal.months < REVIEW_MONTHS ? 0 : flow.scenarios.find(item => item.key === "goal")?.volumes.at(-1) ?? 0;
   if (!(volume > 0)) return null;
   const at = (next: CashflowScenarios) => Math.round(volume * next.contribution - next.monthlyFixedCost);
-  const cut = niceStep(flow.monthlyFixedCost), up = priceStep(flow.unitPrice), lower = cut ? rebuild({ monthlyFixedCost: flow.monthlyFixedCost - cut }) : null, higher = rebuild({ unitPrice: flow.unitPrice + up });
-  const rows = [{ label: "지금 조건이면", profit: at(flow) }, ...(lower ? [{ label: `월 고정비를 ${man(cut)} 줄이면`, profit: at(lower) }] : []), ...(higher ? [{ label: `가격을 ${won(up)} 올리면`, profit: at(higher) }] : [])];
+  const cut = niceStep(flow.monthlyFixedCost), up = priceStep(flow.unitPrice), lower = cut ? rebuild({ monthlyFixedCost: flow.monthlyFixedCost - cut }) : null, higher = rebuild({ unitPrice: flow.unitPrice + up }), both = cut ? rebuild({ monthlyFixedCost: flow.monthlyFixedCost - cut, unitPrice: flow.unitPrice + up }) : null;
+  const rows = [{ label: "지금 조건이면", profit: at(flow) }, ...(lower ? [{ label: `월 고정비를 ${man(cut)} 줄이면`, profit: at(lower) }] : []), ...(higher ? [{ label: `가격을 ${won(up)} 올리면`, profit: at(higher) }] : []), ...(both ? [{ label: `월 고정비를 ${man(cut)} 줄이고 가격도 ${won(up)} 올리면`, profit: at(both) }] : [])];
   const enough = rows[0].profit >= GOAL_PROFIT, unit = flow.unitPrice >= 10_000 ? 500 : 100;
   const need = ((flow.monthlyFixedCost + GOAL_PROFIT) / volume + unitCostOf(flow)) * (flow.vat > 0 ? 1.1 : 1), price = Math.ceil(need / unit) * unit, next = enough || price > flow.unitPrice * 2 ? null : rebuild({ unitPrice: price });
   return { volume, rows, enough, price: next && at(next) >= GOAL_PROFIT ? price : null };
 }
 function atGoalText(flow: CashflowScenarios, rebuild: MoneyRebuild): string {
   const at = atGoal(flow, rebuild);
-  if (!at) return "";
+  // '흑자'가 목표면 본전에서 남는 돈은 늘 0원이다 — 말할 것이 없다
+  if (!at || /^흑자/.test(flow.goal?.label ?? "")) return "";
   const left = (profit: number) => (Math.abs(profit) < MAN ? "거의 없음" : profit < 0 ? `${man(-profit, Math.ceil)} 모자람` : man(profit, Math.floor)), target = man(GOAL_PROFIT);
-  return `목표인 ${goalText(flow, at.volume)}${josa(goalText(flow, at.volume), "을", "를")} 채웠을 때 한 달에 남는 돈은 ${at.rows.map(row => `${row.label} ${left(row.profit)}`).join(", ")}입니다.${at.enough ? "" : at.price ? ` 이 판매량으로 ${target}을 남기려면 가격이 ${won(at.price)}쯤이어야 합니다.` : ` 이 판매량으로는 가격을 두 배로 올려도 ${target}이 남지 않습니다.`}`;
+  const over = goalOver(flow), aim = over ? `말씀하신 목표(${shortVolume(flow, Math.ceil(flow.goal!.revenue / flow.unitPrice))})는 할 수 있는 양보다 많습니다. 할 수 있는 가장 많은 양인 ${volumeText(flow, at.volume, false)}` : `목표인 ${goalText(flow, at.volume)}`;
+  return `${aim}${josa(aim, "을", "를")} 채웠을 때 한 달에 남는 돈은 ${at.rows.map(row => `${row.label} ${left(row.profit)}`).join(", ")}입니다.${at.enough ? "" : at.price ? ` 이 판매량으로 ${target}을 남기려면 가격이 ${won(at.price)}쯤이어야 합니다.` : ` 이 판매량으로는 가격을 두 배로 올려도 ${target}이 남지 않습니다.`}`;
 }
 
 /** 자리 앞을 지나는(온라인이면 상품 쪽을 보는) 사람이 하루 몇 명이어야 본전인지 — 비율은 가정이라 세 가지로 보인다 */
@@ -263,31 +322,54 @@ export function trafficLine(flow: CashflowScenarios): string {
   return `${who} 100명 중 ${rows.map(row => `${row.rate}명이 ${buy} 보면 하루 ${num(row.people)}명`).join(", ")}이 필요합니다(비율은 가정).`;
 }
 
-/** 실행 요약 끝에 붙는 계산(새로 시작하는 사업) — 돈 나누기 · 바꾸면 달라지는 값 */
-export function decisionBlock(flow: CashflowScenarios, rebuild: MoneyRebuild): string {
-  const split = budgetSplit(flow), changes = whatIf(flow, rebuild), goal = atGoalText(flow, rebuild);
-  if (!split.length) return "";
+/**
+ * 첫 장('한눈에 보기') 끝에 붙는 계산(새로 시작하는 사업) — 숫자로 보면 · 가진 돈 나누기.
+ * 예전엔 실행 요약(맨 끝)에 있었다. 2026-12-26 심사 세 편이 모두 '가장 중요한 표가 맨 끝에 있다'고 했다.
+ */
+export function glanceBlock(flow: CashflowScenarios, rebuild: MoneyRebuild, way: Way | null = null): string {
+  if (flow.operating) return "";
+  const next = changedOf(flow, way), side = beside(next, "숫자"), goal = atGoal(flow, rebuild), split = budgetSplit(flow), more = next ?? way?.rich ?? null, after = more ? budgetSplit(flow, more) : [], two = beside(more, "금액");
+  const want = GOAL_PROFIT, need = (one: CashflowScenarios) => profitTargets(one).find(row => row.profit === want);
+  const left = (one: CashflowScenarios) => { const profit = Math.round(goal!.volume * one.contribution - one.monthlyFixedCost); return Math.abs(profit) < MAN ? "거의 없음" : profit < 0 ? `${man(-profit, Math.ceil)} 모자람` : man(profit, Math.floor); };
+  const reached = goal && !/^흑자/.test(flow.goal?.label ?? "") ? goal : null;
   // 떼어 둘 돈은 올리고 쓸 돈은 내려, 만 원 단위로 보여도 줄을 더한 값이 예산을 넘지 않는다
-  const cell = (row: SplitRow) => (row.amount < 0 ? man(-row.amount, Math.ceil) : row.strong ? man(row.amount, Math.floor) : man(row.amount, Math.ceil)), short = split.some(row => row.amount < 0);
+  const cell = (row: SplitRow | undefined) => (!row ? "0원" : row.amount < 0 ? `${man(-row.amount, Math.ceil)} 모자람` : man(row.amount, row.strong ? Math.floor : Math.ceil));
+  const labels = [...new Set([...split, ...after].filter(row => !row.strong).map(row => row.label))], find = (rows: SplitRow[], label: string) => rows.find(row => row.label === label);
+  const last = (rows: SplitRow[]) => rows.find(row => row.strong), end = [last(after), last(split)].find(row => row && row.amount >= 0) ?? last(split);
+  const line = (label: string, a: string, b: string) => `| ${label} | ${more ? `${a} | ${b}` : a} |`;
   return [
-    "## 가진 돈 나누기",
+    "## 숫자로 보면",
     "",
-    "| 순서대로 떼어 둘 돈 | 금액 | 까닭 |",
-    "| --- | ---: | --- |",
-    ...split.map(row => (row.strong ? `| **${row.label}** | **${cell(row)}** | ${row.why} |` : `| ${row.label} | ${cell(row)} | ${row.why} |`)),
-    `| 준비 예산 | ${man(flow.budget!)} | ${short ? "떼어 둘 돈을 더하고 모자라는 돈을 뺀 값입니다" : "위 줄을 모두 더한 돈입니다"} |`,
-    ...(changes.length > 1 ? [
+    `| 볼 것 | ${side.head} |`,
+    `| --- | ${side.line} |`,
+    `| 판매가 | ${side.cells(flow, one => won(one.unitPrice))} |`,
+    `| 월 고정비 | ${side.cells(flow, one => man(one.monthlyFixedCost))} |`,
+    `| 본전 | ${side.cells(flow, one => shortVolume(one, one.breakEven))} |`,
+    ...(need(flow) ? [`| 한 달 ${man(want)}을 남기려면 | ${side.cells(flow, one => shortVolume(one, need(one)!.volume))} |`] : []),
+    ...(reached ? [`| 목표(${shortVolume(flow, reached.volume)})를 채우면 남는 돈 | ${side.cells(flow, left)} |`] : []),
+    ...(next ? ["", `'바꾸면'은 ${way!.label.replace(/([이리])면$/, (_all, last: string) => (last === "이" ? "인" : "린"))} 조건입니다(제안).`] : []),
+    ...(split.length ? [
       "",
-      "## 하나를 바꾸면 얼마나 달라지나",
+      "## 가진 돈 나누기",
       "",
-      `조심스러운 경우의 판매량은 그대로 두고 하나만 바꿔 다시 계산했습니다.`,
+      `| 순서대로 떼어 둘 돈 | ${next ? "지금 | 바꾸면" : more ? "지금 | 예산을 늘리면" : "금액"} |`,
+      `| --- | ${two.line} |`,
+      ...labels.map(label => line(label, cell(find(split, label)), cell(find(after, label)))),
+      line(`**${end!.amount < 0 ? "모자라는 돈" : end!.label}**`, `**${cell(last(split))}**`, `**${cell(last(after))}**`),
+      line("준비 예산", man(flow.budget!), man((more ?? flow).budget!)),
       "",
-      `| 바꿀 것 | 본전 | ${placeLabel(flow)} |`,
-      "| --- | ---: | ---: |",
-      ...changes.map(row => `| ${row.label} | ${volumeText(flow, row.breakEven)} | ${row.limit == null ? "-" : row.limit <= 0 ? "없음" : man(row.limit, Math.floor)} |`),
+      splitNote(flow, split.concat(after)),
     ] : []),
-    ...(goal ? ["", goal] : []),
   ].join("\n");
+}
+/** 돈 나누기 표 아래 한 문단 — 표에 까닭 칸을 두면 휴대폰에서 세 칸을 넘는다 */
+function splitNote(flow: CashflowScenarios, rows: SplitRow[]): string {
+  const room = moneyRoom(flow)!, has = (word: string) => rows.some(row => row.label.includes(word));
+  return [
+    "통장이 비상금에 닿으면 멈추고 다시 정합니다.",
+    has("모자랄 돈") ? `모자랄 돈은 손님이 본전의 절반쯤만 올 때 ${room.months}개월 동안 빠지는 돈입니다(가정).` : "",
+    rows.some(row => row.label === placeLabel(flow)) ? `${placeLabel(flow)}은 ${onSite(flow) ? "보증금, 권리금, 공사, 장비, 간판을" : "장비, 재료, 첫 홍보비를"} 모두 합친 한도입니다.` : "",
+  ].filter(Boolean).join(" ");
 }
 
 /*
@@ -307,13 +389,17 @@ export function runningNow(flow: CashflowScenarios): { volume: number; profit: n
 export type SiteCost = { deposit: number; premium?: number; rent: number | null; area: string };
 const entry = (site: SiteCost) => site.deposit + (site.premium ?? 0);
 const entryName = (site: SiteCost) => (site.premium ? "보증금과 권리금" : "보증금");
+/** 보증금이 가장 싼 자리가 아니라 권리금까지 더해 가장 적게 드는 자리다 — '가장 싼 자리의 보증금 2,000만 원'이라 했는데 표에는 보증금 1,000만 원(권리금 2,500만 원)이 있었다(2026-12-26 심사) */
+const cheapest = (site: SiteCost) => `${site.area}에서 찾은 자리 가운데 들어갈 때 드는 돈이 가장 적은 곳`;
+/** 자리를 못 찾았을 때 보증금과 장비를 함께 낼 만한 돈인지 — 월 고정비 몇 달치(가정) */
+const PLACE_MONTHS = 3;
 /** 대표가 말한 목표 판매량이 본전보다 적으면 그 판매량. 여섯 달이 안 되는 첫 목표는 도중의 값이라 보지 않는다 */
 function goalShort(flow: CashflowScenarios): number | null {
   const goal = flow.operating || !flow.goal || flow.goal.months < REVIEW_MONTHS ? undefined : flow.scenarios.find(item => item.key === "goal")?.volumes.at(-1);
   return goal && goal < flow.breakEven ? goal : null;
 }
 export type PlanVerdict = { kind: "go" | "change"; lines: string[] };
-/** misplaced: 말한 자리에서 신고가 안 될 때의 문장(whole-plan-service.ts) — 숫자가 맞아도 이것부터 말한다 */
+/** misplaced: 말한 자리에서 신고가 안 될 수 있을 때의 문장(whole-plan-service.ts) — 숫자가 맞아도 이것부터 말한다 */
 export function planVerdict(flow: CashflowScenarios, site?: SiteCost | null, misplaced = ""): PlanVerdict {
   const now = runningNow(flow);
   if (now) {
@@ -331,63 +417,154 @@ export function planVerdict(flow: CashflowScenarios, site?: SiteCost | null, mis
   else if (room && site && onSite(flow) && entry(site) * 2 > room.limit) {
     const left = room.limit - entry(site);
     const kept = room.shortfall > 0 ? `비상금과 ${flow.words.after} ${room.months}개월 동안 모자랄 돈을` : "비상금을";
-    reasons.push(`${kept} 떼어 두면 자리와 시설에 쓸 돈은 ${man(room.limit, Math.floor)}입니다. ${site.area}에서 찾은 가장 싼 자리의 ${entryName(site)}이 ${man(entry(site))}이라 ${left > 0 ? `공사와 장비에 ${man(left, Math.floor)}만 남습니다` : "빌리고 나면 남는 돈이 없습니다"}.`);
+    reasons.push(`${kept} 떼어 두면 자리와 시설에 쓸 돈은 ${man(room.limit, Math.floor)}입니다. ${cheapest(site)}도 ${entryName(site)}이 ${man(entry(site))}이라 ${left > 0 ? `공사와 장비에 ${man(left, Math.floor)}만 남습니다` : "빌리고 나면 남는 돈이 없습니다"}.`);
+  } else if (room && room.setup == null && onSite(flow) && !site && room.limit < flow.monthlyFixedCost * PLACE_MONTHS) {
+    // 네일샵: 한도 244만 원으로 자리와 장비를 다 하라면서 '해 볼 만합니다'라고 했다 — 심사 세 번이 모두 짚었다
+    reasons.push(`비상금과 ${flow.words.after} ${room.months}개월 동안 모자랄 돈을 떼어 두면 자리와 시설에 쓸 돈은 ${man(room.limit, Math.floor)}입니다. 보증금과 장비값을 함께 내기에는 빠듯합니다. 보증금이 적고 시설이 남은 자리라야 시작할 수 있습니다.`);
   }
   // 대표가 말한 목표를 다 채워도 본전이 안 되면, 되는 숫자라고 하지 않는다(2026-12-25 실제 AI: 목표 80가구 · 본전 91가구인데 '해 볼 만합니다')
   const goal = goalShort(flow);
-  if (goal && !reasons.length) reasons.push(`목표인 ${goalText(flow, goal)}${josa(goalText(flow, goal), "을", "를")} 채워도 본전(${volumeText(flow, flow.breakEven)})에 못 미쳐 한 달에 약 ${man(flow.monthlyFixedCost - goal * flow.contribution)}이 모자랍니다.`);
+  if (goal && !reasons.length) reasons.push(`${goalOver(flow) ? `할 수 있는 가장 많은 양인 ${volumeText(flow, goal, false)}` : `목표인 ${goalText(flow, goal)}`}${josa(goalOver(flow) ? volumeText(flow, goal, false) : goalText(flow, goal), "을", "를")} 채워도 본전(${volumeText(flow, flow.breakEven)})에 못 미쳐 한 달에 약 ${man(flow.monthlyFixedCost - goal * flow.contribution)}이 모자랍니다.`);
   if (reasons.length) return { kind: "change", lines: ["지금 조건 그대로는 어렵습니다.", ...(misplaced ? [misplaced] : []), ...reasons] };
   // 준비한 돈을 모르면 한도를 셀 수 없다 — 찾은 보증금과 먼저 견줘 보라고 한다
-  const check = !room && site && onSite(flow) ? [`준비한 돈이 ${site.area}에서 찾은 가장 싼 자리의 ${entryName(site)} ${man(entry(site))}과 ${flow.words.after} 모자랄 돈을 합친 것보다 많은지 먼저 세기`] : [];
+  const check = !room && site && onSite(flow) ? [`준비한 돈이 ${cheapest(site)}의 ${entryName(site)} ${man(entry(site))}과 ${flow.words.after} 모자랄 돈을 합친 것보다 많은지 먼저 세기`] : [];
   const sell = flow.breakEven <= 0 ? "" : `${volumeText(flow, flow.breakEven)} 이상 ${flow.terms.verb === "팔" ? "팔기" : flow.terms.verb === "성사시킬" ? "성사시키기" : "받기"}`;
   // 견줄 자리를 못 찾았으면 이 한도로 되는지 아직 모른다
   const unseen = room && room.setup == null && onSite(flow) && !site ? " 이 돈 안에 보증금과 공사비까지 들어오는 자리를 찾아야 시작할 수 있습니다. 그런 자리가 있는지는 아직 모릅니다." : "";
   const conditions = [...check, ...(sell ? [sell] : []), ...(room ? [`${where}에 ${man(room.setup ?? room.limit, Math.floor)}까지만 쓰기`] : []), ...(room && room.months < REVIEW_MONTHS ? [`${flow.words.after} ${room.months}개월째에 계속할지 정하기`] : [])];
-  return { kind: "go", lines: [...(misplaced ? [`${misplaced} 자리를 바꾸는 것이 먼저입니다.`] : []), `이 숫자라면 해 볼 만합니다.${conditions.length ? ` 조건은 ${conditions.join(", ")}입니다.` : ""}${unseen}`] };
+  return { kind: "go", lines: [...(misplaced ? [misplaced] : []), `이 숫자라면 해 볼 만합니다.${conditions.length ? ` 조건은 ${conditions.join(", ")}입니다.` : ""}${unseen}`] };
+}
+
+/** 이렇게 바꾸면 위 다섯 까닭이 모두 없어지는가 — planVerdict 와 같은 선으로 본다(규칙 시험이 둘을 견준다). 팔리는 양은 지금 셈 그대로 둔다('바꾸면 달라지는 값' 표와 같은 수) */
+export function wouldWork(flow: CashflowScenarios, next: CashflowScenarios, site?: SiteCost | null): boolean {
+  if (flow.capacity && next.breakEven > flow.capacity.volume) return false;
+  const now = moneyRoom(flow), room = now ? moneyRoom(flow, next, now.months) : null, goal = goalShort(flow);
+  if (goal && next.breakEven > goal) return false;
+  if (!room) return true;
+  if (room.limit <= 0 || (room.setup != null && room.limit < room.setup)) return false;
+  if (!onSite(flow) || room.setup != null) return true;
+  return site ? entry(site) * 2 <= room.limit : room.limit >= next.monthlyFixedCost * PLACE_MONTHS;
+}
+/** 숫자를 바꾸는 길이면 바꾼 셈, 자리만 바꾸는 길이거나 길이 없으면 null */
+export const changedOf = (flow: CashflowScenarios, way: Way | null): CashflowScenarios | null => (way && way.next !== flow ? way.next : null);
+/** 결론이 '어렵습니다'일 때 권하는 길 — 표 · 글 · 화면이 모두 이것 하나를 쓴다 */
+export const recommendedWay = (flow: CashflowScenarios, rebuild: MoneyRebuild, site?: SiteCost | null): Way | null => (planVerdict(flow, site).kind === "change" ? wayForward(flow, rebuild, site) : null);
+/**
+ * '어렵습니다'와 함께 오는 길 — 무엇을 얼마나 바꾸면 해 볼 만한 숫자가 되는지 작은 것부터 셈해 처음 되는 것 하나.
+ * 2026-12-26 사장님: 계획서는 실제로 시작하게 만드는 글이다(현실적이되 용기를 준다). 셈으로 되는 것만 길이라고 말한다 — 안 되면 안 된다고 한다.
+ */
+export const WAY_PROFIT = 1_000_000;
+export type Way = { label: string; next: CashflowScenarios; /** 목표를 채웠을 때 한 달에 남는 돈(목표를 모르거나 목표가 '흑자'면 null) */ profit: number | null; /** 이보다 싸게 들어갈 자리를 찾는 길 — 보증금과 권리금을 더한 값 */ place?: number; /** 찾은 자리로 시작하려면 있어야 하는 준비 예산과 그때의 셈 */ rich?: CashflowScenarios };
+export function wayForward(flow: CashflowScenarios, rebuild: MoneyRebuild, site?: SiteCost | null): Way | null {
+  if (flow.operating) return null;
+  const cut = niceStep(flow.monthlyFixedCost), up = priceStep(flow.unitPrice), add = flow.budget ? niceStep(flow.budget) : 0;
+  // 목표를 채워도 한 달에 1만 원 남는 조건은 길이 아니다(반찬: 고정비 30만 원만 줄이면 본전은 넘지만 80가구에 1만 원)
+  const goal = /^흑자/.test(flow.goal?.label ?? "") ? null : atGoal(flow, rebuild), left = (next: CashflowScenarios) => (goal ? Math.round(goal.volume * next.contribution - next.monthlyFixedCost) : null);
+  const pick = (label: string, next: CashflowScenarios | null, at = site): Way[] => (next && wouldWork(flow, next, at) && (left(next) ?? WAY_PROFIT) >= WAY_PROFIT ? [{ label, next, profit: left(next) }] : []);
+  const change = (times: number): Way[] => {
+    const less = cut * times, more = up * times, extra = add * times;
+    const cutOk = cut > 0 && less <= flow.monthlyFixedCost / 2, upOk = more <= flow.unitPrice * 0.4, addOk = add > 0 && extra <= flow.budget! / 2;
+    return [
+      ...(cutOk ? pick(`월 고정비를 ${man(less)} 줄이면`, rebuild({ monthlyFixedCost: flow.monthlyFixedCost - less })) : []),
+      ...(upOk ? pick(`가격을 ${won(more)} 올리면`, rebuild({ unitPrice: flow.unitPrice + more })) : []),
+      ...(cutOk && upOk ? pick(`월 고정비를 ${man(less)} 줄이고 가격도 ${won(more)} 올리면`, rebuild({ monthlyFixedCost: flow.monthlyFixedCost - less, unitPrice: flow.unitPrice + more })) : []),
+      ...(addOk ? pick(`준비 예산을 ${man(extra)} 늘리면`, rebuild({ budgetAdd: extra })) : []),
+    ];
+  };
+  // 찾은 자리가 비싸서 안 되는 것이면, 얼마 안쪽인 자리여야 하는지
+  const cheaper = (): Way[] => {
+    const richer = budgetFor(flow, rebuild, site), room = moneyRoom(flow), most = room && site && onSite(flow) && room.setup == null ? Math.floor(room.limit / 2 / MAN / 10) * 10 * MAN : 0;
+    return most >= flow.monthlyFixedCost ? pick(`보증금과 권리금을 더해 ${man(most)} 안쪽인 자리를 찾으면`, flow, { ...site!, deposit: most, premium: 0 }).map(way => ({ ...way, place: most, ...(richer ? { rich: richer } : {}) })) : [];
+  };
+  return [change(1), change(2), cheaper(), change(3), change(4)].flat()[0] ?? null;
+}
+/** 가격 · 고정비를 그대로 두고 시작하려면 준비 예산이 모두 얼마여야 하는지 — 100만 원씩 늘려 처음 되는 셈(지금의 세 배까지) */
+export function budgetFor(flow: CashflowScenarios, rebuild: MoneyRebuild, site?: SiteCost | null): CashflowScenarios | null {
+  if (!flow.budget) return null;
+  for (let add = 100 * MAN; flow.budget + add <= flow.budget * 3; add += 100 * MAN) { const next = rebuild({ budgetAdd: add }); if (next && wouldWork(flow, next, site)) return next; }
+  return null;
+}
+export function wayText(flow: CashflowScenarios, rebuild: MoneyRebuild, site?: SiteCost | null): string {
+  if (flow.operating) return "";
+  const way = wayForward(flow, rebuild, site);
+  if (!way) {
+    const rich = budgetFor(flow, rebuild, site);
+    return `가격이나 고정비를 조금 바꾸는 것으로는 되지 않습니다. ${rich ? `이 크기로 하려면 준비 예산이 모두 ${man(rich.budget!)}은 있어야 합니다. ` : ""}문을 열기 전에 알았으니, 크기를 줄인 계획으로 다시 셈하는 것이 먼저입니다.`;
+  }
+  if (way.place != null) {
+    // 찾은 자리의 삼분의 일 값인 자리를 찾으라고만 하면 막막하다 — 모두 얼마면 되는지를 함께 말한다(2026-12-26 심사)
+    const small = `보증금과 권리금을 더해 ${man(way.place)} 안쪽인 자리`;
+    return way.rich ? `길은 둘입니다. 준비 예산을 모두 ${man(way.rich.budget!)}으로 늘리거나, ${small}로 작게 시작합니다.` : `길은 하나입니다. ${small}로 작게 시작합니다.`;
+  }
+  return `길은 있습니다. ${way.label} 해 볼 만한 숫자가 됩니다.${way.profit == null ? "" : ` 그때 목표를 채우면 한 달에 ${man(way.profit, Math.floor)}이 남습니다.`}`;
+}
+/** 문서 맨 앞에 그대로 옮기는 결론 — 되는 길이 있으면 길부터, 그다음에 지금 조건이 왜 어려운지. '어렵습니다'로 시작하면 덮어 버린다(2026-12-26 심사) */
+export function conclusion(flow: CashflowScenarios, rebuild: MoneyRebuild, verdict: PlanVerdict, site?: SiteCost | null): string {
+  const way = verdict.kind === "change" ? wayText(flow, rebuild, site) : "";
+  return [...(/^길은 /.test(way) ? [way, ...verdict.lines] : [...verdict.lines, way])].filter(Boolean).join(" ");
+}
+
+/** 가격을 올리라고 권한 값이 빠진 비용까지 감당하는지 — 반찬: 65,000원이면 본전 76가구라 권했는데 용기와 수수료를 넣으면 100가구가 넘었다(2026-12-26 심사) */
+function raisedLine(flow: CashflowScenarios, rebuild: MoneyRebuild, steps: ReturnType<typeof costSteps>): string {
+  const up = priceStep(flow.unitPrice), next = rebuild({ unitPrice: flow.unitPrice + up }), extra = steps[1]?.extra;
+  if (flow.operating || !next || !extra || !(next.contribution > extra)) return "";
+  return `가격을 ${won(up)} 올려도 한 ${flow.unit}당 비용이 ${won(extra)} 더 들면: 본전 ${volumeText(flow, Math.ceil(flow.monthlyFixedCost / (next.contribution - extra) - 1e-9))}. 가격을 권할 때 빠진 비용까지 감당하는지 함께 말함`;
 }
 
 /** 글을 쓰는 AI 에게 넘기는 계산 결과 — 결론 숫자만, 만 원 단위로. 이 목록 밖의 금액은 저장 전에 걸린다(document-quality.ts) */
 export function moneyFacts(flow: CashflowScenarios, rebuild: MoneyRebuild, verdict: PlanVerdict, site?: SiteCost | null): string {
-  const { unit } = flow, regulars = regularsMain(flow.breakEven, flow.shape.cycle), traffic = trafficLine(flow), period = countPeriod(flow);
-  const targets = profitTargets(flow).filter(row => row.profit > 0), split = budgetSplit(flow), prices = priceOptions(flow, rebuild), room = moneyRoom(flow), more = flow.operating ? null : costSensitivity(flow);
-  const go = volumeText(flow, flow.decision.go), floor = volumeText(flow, flow.decision.floor, false);
+  const place = site && onSite(flow) && !flow.operating ? site : null, way = verdict.kind === "change" ? wayForward(flow, rebuild, place) : null, next = changedOf(flow, way);
+  // 권하는 조건이 있으면 문서 전체를 그 조건 하나로 쓴다 — 2026-12-26 심사 세 편: '권하는 값은 71,000원인데 표와 글은 59,000원'
+  const base = next ?? flow, { unit } = flow, period = countPeriod(base), room = moneyRoom(flow), at = room && next ? moneyRoom(flow, next, room.months) : room;
+  const regulars = regularsMain(base.breakEven, base.shape.cycle), traffic = trafficLine(base), paces = profitByPace(base);
+  const targets = profitTargets(base).filter(row => row.profit > 0), split = budgetSplit(flow, next), prices = priceOptions(flow, rebuild, next), steps = flow.operating ? [] : costSteps(base);
+  const go = volumeText(base, base.decision.go), low = base.decision.floor, floor = volumeText(base, low, false);
   const change = `${onSite(flow) ? "가격·자리·시간" : "가격·판매 방법·시간"} 가운데 하나를 바꿈`;
-  const now = runningNow(flow), place = site && onSite(flow) && !flow.operating ? site : null;
+  const now = runningNow(flow), changes = way ? [] : whatIf(flow, rebuild).slice(1);
   // 보증금은 자리와 시설에 쓸 돈 안에 있다 — 늘어난 한도만 말하면 해결된 것처럼 읽힌다(2026-12-25 비교: '1,741만 원'에서 보증금을 빼면 741만 원)
-  const afterDeposit = (limit: number | null) => (place && limit != null && limit > entry(place) ? `(찾은 가장 싼 자리의 ${entryName(place)}을 빼면 공사와 장비에 ${man(limit - entry(place), Math.floor)})` : "");
-  const cut = niceStep(flow.monthlyFixedCost), changes = whatIf(flow, rebuild).slice(1);
-  const stuck = changes.length > 0 && changes.every(row => row.limit != null && row.limit <= (place ? entry(place) : 0));
-  const short = goalShort(flow), reach = short ? [...changes.filter(row => row.breakEven <= short).map(row => row.label), ...prices.filter(item => item.price > flow.unitPrice && item.breakEven <= short).map(item => `가격을 ${won(item.price)}으로 하면`)] : [];
-  const best = flow.scenarios.find(item => item.key === "good") ?? flow.scenarios.find(item => item.key === "goal");
-  const lossAtFloor = flow.monthlyFixedCost - flow.decision.floor * flow.contribution;
-  const keepLine = now
+  const afterDeposit = (limit: number | null) => (place && limit != null && limit > entry(place) ? `(찾은 자리 가운데 가장 적게 드는 곳의 ${entryName(place)}을 빼면 공사와 장비에 ${man(limit - entry(place), Math.floor)})` : "");
+  const cases = bankCases(flow, next), best = cases.find(item => item.key !== "careful"), goal = next ? atGoal(flow, rebuild) : null;
+  const lossAtFloor = base.monthlyFixedCost - low * base.contribution;
+  const short = way ? null : goalShort(flow), reach = short ? [...changes.filter(row => row.breakEven <= short).map(row => row.label), ...prices.filter(item => item.price > flow.unitPrice && item.breakEven <= short).map(item => `가격을 ${won(item.price)}으로 하면`)] : [];
+  const keepLine = !flow.operating && flow.breakEven <= 0
+    ? `계속할지 정하는 선: 매달 나가는 돈이 없어 본전선이 없음. ${flow.words.after} 8주 동안 한 달에 남은 돈이 들인 시간만큼 되는지 보고, 모자라면 ${change}`
+    : now
     ? `계속할지 정하는 선: 매달 판매를 세어 지금(한 달 ${amount(now.volume, unit)})보다 늘면 하던 방법을 이어 가고, 두 달 동안 늘지 않으면 방법을 바꿈, 본전(한 달 ${amount(flow.breakEven, unit)}) 아래로 내려가면 새로 돈 쓰는 일을 멈추고 매달 나가는 돈부터 줄임`
     : flow.operating
       ? `계속할지 정하는 선: 지난달 판매를 먼저 세어 적고, 그보다 두 달 동안 늘지 않으면 방법을 바꿈, 본전(한 달 ${amount(flow.breakEven, unit)}) 아래면 매달 나가는 돈부터 줄임`
-      : `계속할지 정하는 선: ${flow.words.after} 8주가 지났을 때 ${go}에 가까우면 계속, ${flow.decision.floor > 0 ? `${floor}보다 적으면` : `한 ${unit}도 없으면`} ${change}, 그 사이면 아직 달마다 돈이 빠지는 중(${flow.decision.floor > 0 ? `${floor}일 때 ` : "많으면 "}한 달 약 ${man(lossAtFloor)})이니 4주마다 하나씩 바꾸고 다시 셈${room ? `, 통장이 ${man(flow.stopReserve!)}에 닿으면 멈추고 다시 정함` : ""}`;
+      : `계속할지 정하는 선: ${flow.words.after} 8주가 지났을 때 ${go}에 가까우면 계속, ${low > 0 ? `${floor}보다 적으면` : `한 ${unit}도 없으면`} ${change}${lossAtFloor > 0 ? `, 그 사이면 아직 달마다 돈이 빠지는 중(${low > 0 ? `${floor}일 때 ` : "많으면 "}한 달 약 ${man(lossAtFloor)})이니 4주마다 하나씩 바꾸고 다시 셈` : ""}${room ? `, 통장이 비상금 ${man(base.stopReserve!)}에 닿으면 멈추고 다시 정함` : ""}`;
+  const left = (one: CashflowScenarios) => { const profit = Math.round(goal!.volume * one.contribution - one.monthlyFixedCost); return Math.abs(profit) < MAN ? "거의 없음" : profit < 0 ? `${man(-profit, Math.ceil)} 모자람` : man(profit, Math.floor); };
   return [
-    `결론: ${verdict.lines.join(" ")}`,
-    verdict.kind === "change" && stuck ? "아래 '바꾸면' 값은 하나만 바꿔서는 처음에 쓸 돈이 생기지 않는다는 뜻입니다. 결론 바로 다음 문장에서 두 가지를 함께 바꾸거나 더 작게 시작해야 한다고 말하고, 하나로 해결된다고 쓰지 않습니다." : verdict.kind === "change" ? "결론 바로 다음 문장에서 아래 '바꾸면' 값 가운데 무엇을 바꾸면 나아지는지 하나나 둘을 골라, 바꾼 뒤에 남는 돈까지 말합니다. 해결됐다고 하지 않고, 그 돈으로 되는지는 견적으로 정한다고 씁니다." : "",
-    `한 ${unit}: 판매가 ${won(flow.unitPrice)}, 비용 ${won(unitCostOf(flow))}${flow.vat ? `, 부가세 ${won(flow.vat)}` : ""}, 실제 남는 돈 ${won(flow.contribution)}`,
-    `월 고정비: ${won(flow.monthlyFixedCost)}`,
+    `결론: ${conclusion(flow, rebuild, verdict, place)}`,
+    next ? `이 문서의 조건: 결론이 권한 대로 바꾼 조건 하나로 끝까지 씀. 아래는 모두 바꾼 조건의 값. 지금 조건은 판매가 ${won(flow.unitPrice)}, 월 고정비 ${man(flow.monthlyFixedCost)}, 본전 ${volumeText(flow, flow.breakEven)}이고, 견주어야 할 때 한 번만 씀` : "",
+    `한 ${unit}: 판매가 ${won(base.unitPrice)}${base.unitPrice === flow.unitPrice ? "" : "(제안)"}, 비용 ${won(unitCostOf(base))}${base.vat ? `, 부가세 ${won(base.vat)}` : ""}, 실제 남는 돈 ${won(base.contribution)}`,
+    `월 고정비: ${won(base.monthlyFixedCost)}${base.monthlyFixedCost === flow.monthlyFixedCost ? "" : `(제안, 지금 생각하신 값에서 ${man(flow.monthlyFixedCost - base.monthlyFixedCost)} 줄임). 월세, 관리비, 전기, 빌리는 값, 보험료를 모두 더해 이 안에 들어와야 함. 어디서 줄일지 한 번 말함`}`,
     !flow.operating && flow.shape.trade === "food" && !onSite(flow) ? "만들 곳: 음식을 직접 만들어 팔면 영업 신고가 된 주방(공유주방이나 작은 상가)이 있어야 함. 그 보증금은 장비와 첫 준비에 쓸 돈에서, 이용료나 월세는 월 고정비에서 냄. <found>에 자리 값이 있으면 이 돈으로 되는지 견주어 씀" : "",
     place && !place.premium ? "권리금: 위 보증금에 들어 있지 않음. 찾은 자리에 권리금이 있으면 그만큼 더 드니 계약 전에 물어봐야 함" : "",
-    place?.rent && place.rent < flow.monthlyFixedCost ? `월세를 낸 뒤 남는 고정비: 찾은 자리의 월세 ${man(place.rent)}을 내면 월 고정비에서 ${man(flow.monthlyFixedCost - place.rent)}이 남음. 관리비, 전기·수도, 장비 빌리는 값, 보험료를 모두 여기서 냄${cut && flow.monthlyFixedCost - cut > place.rent ? `. 월 고정비를 ${man(cut)} 줄이면 ${man(flow.monthlyFixedCost - cut - place.rent)}이 자리를 고르는 기준` : ""}` : "",
-    `본전(이익 0원, 대표가 가져가는 돈도 0원): 한 달 ${amount(flow.breakEven, unit)}${period ? `, ${period.label} ${amount(perPeriod(period, flow.breakEven, true), unit)}` : ""}`,
-    targets.length ? `남길 돈별 판매: ${targets.map(row => `${man(row.profit)}이면 ${volumeText(flow, row.volume)}${row.possible ? "" : "(지금 할 수 있는 양을 넘음)"}`).join(", ")}` : "",
+    way?.place != null ? `보증금과 권리금을 더해 ${man(way.place)} 안쪽인 자리: 자리와 시설에 쓸 돈의 절반까지만 들어갈 때 쓰고 나머지로 공사와 장비를 하려는 값. <found>에 그런 자리가 없으면 없다고 말하고, 2층이나 골목 안, 다른 가게 한쪽을 빌리는 방식처럼 보증금이 적은 자리를 누구에게 물어볼지 씀` : "",
+    way?.rich ? `준비 예산 ${man(way.rich.budget!)}의 까닭: 찾은 자리의 ${entryName(place!)} ${man(entry(place!))}과 공사 · 장비에 쓸 같은 만큼의 돈, 비상금, 처음에 모자랄 돈을 모두 더한 값. <found>의 공사와 장비 값이 이보다 크면 더 듦` : "",
+    place?.rent && place.rent < base.monthlyFixedCost ? `월세를 낸 뒤 남는 고정비: 찾은 자리의 월세 ${man(place.rent)}을 내면 월 고정비에서 ${man(base.monthlyFixedCost - place.rent)}이 남음. 관리비, 전기·수도, 장비 빌리는 값, 보험료를 모두 여기서 냄` : "",
+    `본전(이익 0원, 대표가 가져가는 돈도 0원): 한 달 ${amount(base.breakEven, unit)}${period ? `, ${period.label} ${each(period, base.breakEven)}${unit}` : ""}`,
+    targets.length ? `남길 돈별 판매: ${targets.map(row => `${man(row.profit)}이면 ${volumeText(base, row.volume)}${row.possible ? "" : "(지금 할 수 있는 양을 넘음)"}`).join(", ")}` : "",
+    paces.length ? `그만큼 팔 때 한 달에 남는 돈: ${paces.map(row => `${period!.label} ${num(row.each)}${unit}${hasFinal(unit) ? "이면" : "면"} ${Math.abs(row.profit) < MAN ? "거의 없음" : row.profit < 0 ? `${man(-row.profit, Math.ceil)} 모자람` : man(row.profit, Math.floor)}`).join(", ")}` : "",
+    goal ? `목표를 채웠을 때 한 달에 남는 돈: ${goalOver(flow) ? "할 수 있는 가장 많은 양" : "목표"} ${shortVolume(flow, goal.volume)}${hasFinal(flow.unit) ? "이면" : "면"} ${left(base)}(지금 조건이면 ${left(flow)})` : "",
     flow.capacity ? `할 수 있는 양: 한 달 ${amount(flow.capacity.volume, unit)}(${flow.capacity.note})` : "",
     flow.shape.cycle === "enroll" ? "" : `단골로 본전을 채운다면: ${amount(regulars.people, "명")}(${regulars.assumption})`,
     traffic ? `본전에 필요한 ${flow.online ? "방문" : "유동 인구"}: ${traffic}` : "",
-    split.length ? `가진 돈 나누기: ${split.filter(row => row.amount >= 0).map(row => `${row.label} ${row.strong ? man(row.amount, Math.floor) : man(row.amount, Math.ceil)}`).join(" + ")}${split.filter(row => row.amount < 0).map(row => ` - ${row.label} ${man(-row.amount, Math.ceil)}`).join("")} = 준비 예산 ${man(flow.budget!)}` : "",
-    ...changes.map(row => `${row.label}: 본전 ${volumeText(flow, row.breakEven)}${row.limit == null ? "" : `, ${placeLabel(flow)} ${row.limit <= 0 ? "없음" : man(row.limit, Math.floor)}${afterDeposit(row.limit)}`}${row.label.startsWith("가격을") ? " (판매량이 그대로일 때)" : ""}`),
-    !flow.operating && best ? `첫 석 달에 잘 되면(가정): ${best.volumes.slice(0, 3).map((volume, i) => `${i + 1}개월째 한 달 ${amount(volume, unit)}${period && perPeriod(period, volume, false) >= 10 ? `(${period.label} ${amount(perPeriod(period, volume, false), unit)})` : ""}`).join(", ")}. 주마다 정하는 판매 목표는 이보다 높게 잡지 않음` : "",
-    short ? `목표로도 본전에 닿는 것: ${reach.length ? reach.join(", ") : "하나만 바꿔서는 없음"}. 결론 다음 문장은 이 가운데서 고릅니다` : "",
-    atGoalText(flow, rebuild) ? `${atGoalText(flow, rebuild)} 가격이나 고정비를 바꾸라고 할 때 이 남는 돈을 함께 말하고, 본전을 넘는 것만으로 되는 숫자라고 하지 않음` : "",
-    more ? `한 ${unit}당 비용이 ${won(more.extra)} 더 들면: 본전 ${volumeText(flow, more.volume)}. 비용에 빠진 것이 있다고 말할 때 이 값을 함께 씀` : "",
-    prices.length ? `가격을 바꾸면(한 ${unit}당 비용은 같다고 볼 때): ${prices.map(item => `${won(item.price)}이면 본전 ${volumeText(flow, item.breakEven)}`).join(", ")}` : "",
+    split.length ? `가진 돈 나누기: ${split.filter(row => row.amount >= 0).map(row => `${row.label} ${row.strong ? man(row.amount, Math.floor) : man(row.amount, Math.ceil)}`).join(" + ")}${split.filter(row => row.amount < 0).map(row => ` - ${row.label} ${man(-row.amount, Math.ceil)}`).join("")} = 준비 예산 ${man(base.budget!)}${next && at ? afterDeposit(at.limit) : ""}` : "",
+    ...changes.map(row => `${row.label}: 본전 ${volumeText(flow, row.breakEven)}${row.label.startsWith("가격을") ? " (처음에 쓸 돈은 늘지 않고, 값을 올린 만큼 손님이 줄 수 있음)" : row.limit == null ? "" : `, ${placeLabel(flow)} ${row.limit <= 0 ? "없음" : man(row.limit, Math.floor)}${afterDeposit(row.limit)}`}`),
+    !flow.operating && best ? `첫 석 달에 잘 되면(가정): ${best.volumes.slice(0, 3).map((volume, i) => `${i + 1}개월째 한 달 ${amount(volume, unit)}${period && volume / period.days >= 1 ? `(${period.label} ${volume / period.days < 10 ? "평균 " : ""}${each(period, volume, false)}${unit})` : ""}`).join(", ")}. 주마다 정하는 판매 목표는 이보다 높게 잡지 않음` : "",
+    short ? `목표로도 본전에 닿는 것: ${reach.length ? reach.join(", ") : "하나만 바꿔서는 없음"}` : "",
+    !way && atGoalText(flow, rebuild) ? `${atGoalText(flow, rebuild)} 가격이나 고정비를 바꾸라고 할 때 이 남는 돈을 함께 말하고, 본전을 넘는 것만으로 되는 숫자라고 하지 않음` : "",
+    !flow.operating ? `달마다 돈이 남기 시작하는 때(가정): ${cases.map(item => { const month = item.net.findIndex(value => value > 0); return `${item.label} ${month < 0 ? "12개월 안에는 안 됨" : `${month + 1}개월째`}`; }).join(", ")}. 대표가 언제까지 흑자라고 목표를 말했으면 이 값으로 답함` : "",
+    steps.length ? `한 ${unit}당 비용이 더 들면: ${steps.map(step => `${won(step.extra)}이면 본전 ${shortVolume(base, step.volume)}`).join(", ")}. 비용에 빠진 것이 있다고 말할 때 이 값을 함께 쓰고, <found>에 용기나 수수료 값이 있으면 그 값에 가까운 줄을 고름` : "",
+    way ? "" : raisedLine(flow, rebuild, steps),
+    newcomerLine(base) ? `${newcomerLine(base)} 매달 볼 숫자에 이 비율을 넣음` : "",
+    prices.length ? `가격을 바꾸면(한 ${unit}당 비용${next ? `은 같고 월 고정비가 ${man(base.monthlyFixedCost)}이라고` : "은 같다고"} 볼 때): ${prices.map(item => `${won(item.price)}${next && item.price === flow.unitPrice && item.price !== base.unitPrice ? "(지금)" : ""}이면 본전 ${volumeText(base, item.breakEven)}`).join(", ")}` : "",
     keepLine,
     flow.prep.openWeek ? `개업(첫 판매) 주차: ${flow.prep.openWeek}주차${flow.prep.startWeek > 1 && flow.prep.startWeek < flow.prep.openWeek && onSite(flow) ? `, 계약 ${flow.prep.startWeek}주차` : ""}` : "",
   ].filter(Boolean).map(line => `- ${line}`).join("\n");
+
 }
 
 /* ── 팔수록 손해인 값(plan-cashflow.ts intakeLoss) — 본전이 없어 위 표를 만들 수 없다 ── */

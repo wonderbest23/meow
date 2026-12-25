@@ -963,4 +963,9 @@ export const vi: Catalog = {
   "homepage.pick.done.edit": "Chỉnh sửa",
   "consents.photo.on": "Bạn đã đồng ý gửi dữ liệu đến Google khi tạo bản phác và ảnh AI cho trang chủ.",
   "consents.photo.off": "Đã tắt đồng ý. Từ giờ không gửi gì đến Google khi tạo bản phác hoặc ảnh AI.",
+  "plan.start.title": "Bắt đầu thôi",
+  "plan.start.done": "Đã xong",
+  "plan.lead.label": "Kết luận của kế hoạch",
+  "plan.lead.today": "Việc cần làm hôm nay",
+  "plan.money.fold": "Bán bao nhiêu {unit} thì còn lại bao nhiêu",
 };

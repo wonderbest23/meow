@@ -27,16 +27,18 @@ export async function POST(request: Request) {
   // ?limit=1 — 실제 AI 시험에서 '채팅으로 고치기'처럼 계획서가 있기만 하면 되는 경우 앞 몇 장만 만들어 비용을 줄인다
   const limit = Number(new URL(request.url).searchParams.get("limit") ?? 0);
   // 운영과 같은 차례(section-workflow.ts): 동네 조사 → 전체 한 번에 쓰기 → 못 쓴 장만 장마다. ?delayMs(장이 하나씩 붙는 화면 보기)와 ?limit 는 장마다 쓰는 길만
+  let facts: string | undefined;
   if (!delay && !limit) {
     const found = await findPlanFacts({ ownerHash: identity.hash, planId }).catch(() => ({ ok: false }) as { ok: boolean; facts?: string });
-    const whole = await generateAndSaveWholePlan({ ownerHash: identity.hash, planId, sections, ...(found.facts ? { facts: found.facts } : {}) }).catch(() => ({ ok: false }) as { ok: boolean; written?: string[] });
+    facts = found.facts;
+    const whole = await generateAndSaveWholePlan({ ownerHash: identity.hash, planId, sections, ...(facts ? { facts } : {}) }).catch(() => ({ ok: false }) as { ok: boolean; written?: string[] });
     results.push(...(whole.written ?? []).map(key => ({ key, ok: true })));
   }
   const left = (limit > 0 ? sections.slice(0, limit) : sections).filter(s => !results.some(item => item.key === `${s.chapterId}/${s.sectionId}`));
   const outline = left.length ? await generatePlanOutline({ ownerHash: identity.hash, planId, sections: left }) : { ok: true, outline: undefined };
   for (const s of left) {
     if (delay) await new Promise(r => setTimeout(r, delay));
-    try { results.push({ key: `${s.chapterId}/${s.sectionId}`, ...(await generateAndSaveSection({ ownerHash: identity.hash, planId, ...s, outline: outline.outline })) }); }
+    try { results.push({ key: `${s.chapterId}/${s.sectionId}`, ...(await generateAndSaveSection({ ownerHash: identity.hash, planId, ...s, outline: outline.outline, ...(facts ? { facts } : {}) })) }); }
     catch (error) { results.push({ key: `${s.chapterId}/${s.sectionId}`, ok: false, error: error instanceof Error ? error.message : String(error) }); }
   }
   return Response.json({ outline: outline.ok, results });

@@ -25,6 +25,9 @@ function quantityMatches(text: string): Array<{ raw: string; value: string }> {
   return values;
 }
 
+/** 자료의 '500~1,500만 원'에서 앞 수도 500만 원이다 — 뒤 수의 단위를 붙여 읽는다. 없으면 '가장 싼 500만 원도 한도를 넘는다'고 쓴 장이 통째로 걸린다(2026-12-26) */
+const withRangeStarts = (source: string) => source.replace(/(\d[\d,]*(?:\.\d+)?)(\s*[~∼～]\s*\d[\d,]*(?:\.\d+)?\s*((?:억|천만|백만|만|천)?\s*(?:원|%|퍼센트)))/g, "$1$3$2");
+
 /*
  * 근거로 인정하는 숫자. 계산 표의 적자(-8,592,700원)를 본문은 '8,592,700원이 빠집니다'처럼 부호 없이 쓰므로 크기도 넣는다.
  * 1만 원 이상 금액은 천·만·십만 원 단위로 반올림·올림·내림한 값도 원래 값의 2% 안이면 인정한다 — 본문은 1,011,688원을 '약 101만 원'으로 읽기 쉽게 쓴다.
@@ -33,7 +36,7 @@ function quantityMatches(text: string): Array<{ raw: string; value: string }> {
 function sourceQuantities(source: string): Set<string> {
   // 0원은 지어낸 금액이 아니다 — '남는 돈이 0원을 넘는지', '광고비 0원' 같은 말로 '12주 할 일' 장이 통째로 두 번 거절됐다(실측 2026-11-14)
   const allowed = new Set<string>(["0:원"]);
-  for (const value of quantities(source)) {
+  for (const value of quantities(withRangeStarts(source))) {
     const [number, unit] = value.split(":");
     for (const exact of [Number(number), Math.abs(Number(number))]) {
       allowed.add(`${exact}:${unit}`);
