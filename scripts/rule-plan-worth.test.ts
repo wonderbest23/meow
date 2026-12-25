@@ -183,7 +183,7 @@ async function main() {
     for (const item of CASES) {
       const { coach, plan } = build(item), cash = intakeCashflow(plan, coach)!;
       const line = money.moneyFacts(cash.flow, cash.rebuild, money.planVerdict(cash.flow)).split("\n").find(text => text.includes("계속할지 정하는 선"))!;
-      assert.match(line, /그 사이면 .*한 달 약 [\d,]+만 원\)이니 4주마다/, item.name);
+      assert.match(line, /그 사이면 하나만 바꾸고 4주를 더 봄|그보다 적으면 .*바꿈/, item.name);
     }
   });
   await rule("시스템이 붙이는 표는 세 칸까지 — 휴대폰에서 네 칸 표는 한 줄이 카드 한 장으로 쪼개진다", () => {
@@ -291,7 +291,7 @@ async function main() {
     for (const text of ["6개월 안에 흑자", "1년 안에 하루 48잔", "1년 안에 하루 80잔", "6개월 안에 하루 80잔"]) {
       const { coach, plan } = build({ ...cafe, fields: cafe.fields.map(([key, value]) => [key, key === "goal" ? text : value] as [string, string]) }), { flow } = intakeCashflow(plan, coach)!;
       const other = flow.scenarios.find(item => item.key === "good") ?? flow.scenarios.find(item => item.key === "goal")!, last = other.volumes.at(-1)!;
-      assert.match(money.moneyBlock(flow), new RegExp(`${other.label}는 ${other.volumes.indexOf(last) + 1}개월 동안 [^\\n]*까지 느는 모습`), text);
+      assert.match(money.moneyBlock(flow), new RegExp(`- ${other.label}: 첫 달 [^\\n]*에서 ${other.volumes.indexOf(last) + 1}개월째 [^\\n]*까지 늘 때`), text);
     }
   });
   await rule("정기로 파는 값은 한 번 값으로도 말하고, 할 수 있는 양을 모르면 시간표의 양과 견주라고 말한다", () => {
@@ -301,7 +301,7 @@ async function main() {
     // 문서의 조건(바꾼 가격)을 나눈 값이라야 한다 — 71,000원을 권하면서 '한 번에 7,375원'(59,000원의 것)이라고 쓴 일(2026-12-26)
     const price = (money.changedOf(cash.flow, money.recommendedWay(cash.flow, cash.rebuild)) ?? cash.flow).unitPrice;
     assert.ok(input.calculation.split("\n").find(line => line.startsWith("- 한 번에:"))?.includes(`한 번에 ${money.won(Math.round(price / 8))}을 받고`)); assert.match(input.calculation, /한 번에: [^\n]*3,250원/);
-    if (!cash.flow.capacity) assert.match(money.targetTable(cash.flow), /시간표에서 셈한 양보다 많은 줄은/);
+    if (!cash.flow.capacity) assert.match(money.targetTable(cash.flow), /하루 시간표에 적은 양보다 많은 줄은/);
     assert.match(input.calculation, /결론: 길은 있습니다\. [^\n]*지금 조건 그대로는 어렵습니다\. 목표인 한 달 80가구를 채워도/);
     // '4주 8회'는 한 주에 여덟 번이 아니다
     assert.equal(money.perVisit(cash.flow, "4주 8회 정기배송"), "");
@@ -368,7 +368,7 @@ async function main() {
       if (cash.flow.operating) continue;
       const over = money.profitTargets(cash.flow).filter(row => !row.possible).length;
       assert.equal(table.split("말씀하신 양을 넘음").length - 1, over, `${item.name}: 말한 양을 넘는 줄은 넘는다고 적는다`);
-      assert.match(table, /시간표에서 셈한 양보다 많은 줄은/, item.name);
+      assert.match(table, /하루 시간표에 적은 양보다 많은 줄은/, item.name);
       assert.doesNotMatch(table, /견주지 않았습니다/, item.name);
     }
   });
@@ -456,7 +456,8 @@ async function main() {
       const row = (label: string) => shown.split("\n").find(line => line.startsWith(`| ${label}`)) ?? "";
       assert.equal(row("판매가"), `| 판매가 | ${money.won(flow.unitPrice)} | ${money.won(next.unitPrice)} |`, item.name);
       assert.equal(row("월 고정비"), `| 월 고정비 | ${money.man(flow.monthlyFixedCost)} | ${money.man(next.monthlyFixedCost)} |`, item.name);
-      assert.ok(row("0원(본전)").split("|").length === 5 && row("준비 예산").split("|").length === 5, item.name);
+      assert.ok(row("준비 예산").split("|").length === 5, item.name);
+      assert.ok(row("0원(본전)").includes(String(next.breakEven.toLocaleString("ko-KR"))), `${item.name}: 뒤의 표는 바꾼 조건 하나`);
       // 통장 표 · 글쓴이에게 준 '돈이 남기 시작하는 때'가 바꾼 조건의 같은 셈에서 나온다
       const [careful, best] = money.bankCases(flow, next);
       assert.equal(careful.net[0], Math.round(careful.volumes[0] * next.contribution - next.monthlyFixedCost), item.name);
@@ -478,11 +479,16 @@ async function main() {
     }
   });
   await rule("통장 표의 잘 되는 경우도 할 수 있는 양을 넘지 않고, 조심스러운 경우가 첫 달부터의 값이라고 밝힌다", () => {
+    let sameStart = 0;
     for (const item of everyCase) {
       const { cash, shown } = materials(item), { flow } = cash, cases = money.bankCases(flow, money.changedOf(flow, money.recommendedWay(flow, cash.rebuild)));
       if (flow.capacity) for (const one of cases) assert.ok(Math.max(...one.volumes) <= flow.capacity.volume, `${item.name}: ${one.label}`);
-      if (cases[0].volumes[0] > 0) assert.match(shown, /첫 달부터 그만큼 온다고 본 값이라/, item.name);
+      if (cases[0].volumes[0] > 0) assert.match(shown, /- 조심스러운 경우: 첫 달부터 [^\n]*에서 더 늘지 않을 때/, item.name);
+      // 첫 달이 같은 두 경우는 같은 수로 적는다 — 한쪽은 25잔, 한쪽은 26잔이라 하지 않게
+      const from = [shown.match(/- 조심스러운 경우: 첫 달부터 (?:한 달 )?([^\n(]*?)(?:\([^\n)]*\))?에서 더/)?.[1], shown.match(/- (?!조심)[^\n:]+: 첫 달 ([^\n]*?)에서 \d+개월째/)?.[1]];
+      if (from[0] && from[1] && cases[0].volumes[0] === cases.find(one => one.key !== "careful")?.volumes[0]) { assert.equal(from[1], from[0], item.name); sameStart++; }
     }
+    assert.ok(sameStart >= 3, `견준 사업 ${sameStart}`);
   });
   await rule("바꾼 조건의 첫 달은 그 조건의 본전 절반에서 시작한다 — 본전 50가구에 첫 달부터 46가구라고 하지 않게", () => {
     let seen = 0;
@@ -514,7 +520,7 @@ async function main() {
   await rule("찾은 자리가 비싸면 '얼마면 되는지'와 '더 작은 자리' 두 길을 함께 준다", () => {
     const { cash } = materials(cafe), at = (deposit: number) => { const site = { deposit, rent: 1_500_000, area: "망원동" }; return money.moneyFacts(cash.flow, cash.rebuild, money.planVerdict(cash.flow, site), site); };
     assert.match(at(20_000_000).split("\n")[0], /길은 둘입니다\. 준비 예산을 모두 [\d,억 ]+만 원으로 늘리거나, 보증금과 권리금을 더해 [\d,]+만 원 안쪽인 자리로/);
-    assert.match(at(20_000_000), /그런 자리가 없으면 없다고 말하고/);
+    assert.match(at(20_000_000), /찾은 자리 가운데는 없으니/);
     assert.match(money.glanceBlock(cash.flow, cash.rebuild, money.recommendedWay(cash.flow, cash.rebuild, { deposit: 20_000_000, rent: 1_500_000, area: "망원동" })), /\| 지금 \| 예산을 늘리면 \|/);
   });
   await rule("흑자가 되는 달을 경우마다 준다 — '6개월 안에 흑자'에 글쓴이가 짐작으로 답하지 않게", () => {
@@ -538,7 +544,9 @@ async function main() {
       if (!["visits", "enroll"].includes(cash.flow.shape.cycle)) { assert.equal(rows.length, 0, item.name); continue; }
       if (!rows.length) continue;
       assert.ok(rows.length >= 2, item.name);
-      rows.forEach((row, i) => { if (i) assert.ok(row.people <= rows[i - 1].people && row.keep > rows[i - 1].keep, item.name); for (const text of [calculation, shown]) assert.ok(text.includes(`${row.keep}%`) && text.includes(`${row.people}명`) || text.includes(`${row.people}${cash.flow.unit}`), `${item.name}: ${row.keep}% ${row.people}`); });
+      rows.forEach((row, i) => { if (i) assert.ok(row.people <= rows[i - 1].people && row.keep > rows[i - 1].keep, item.name); const said = (text: string) => text.includes(`${row.keep}%`) && (text.includes(`${row.people}명`) || text.includes(`${row.people}${cash.flow.unit}`)); assert.ok(said(calculation), `${item.name}: ${row.keep}% ${row.people}`); if (i === 1) assert.ok(said(shown), item.name); });
+      // 한 문장에 숫자 여섯 개를 늘어놓지 않는다 — 붙이는 글에는 가운데 하나만
+      assert.ok((shown.match(/[^\n]*새 손님[^\n]*/)?.[0].match(/\d[\d,]*%/g) ?? []).length <= 1, item.name);
     }
     assert.ok(money.newcomers(materials(NAIL).cash.flow).length && money.newcomers(materials(SIDE).cash.flow).length);
   });
@@ -551,6 +559,84 @@ async function main() {
   });
   await rule("조심스러운 경우보다 나쁠 수 있다는 것과, 한 달을 통째로 못 팔면 얼마가 빠지는지 말한다", () => {
     for (const item of everyCase) { const { cash, shown } = materials(item); if (cash.flow.scenarios[0].volumes[0] > 0) assert.match(shown, new RegExp(`한 ${cash.flow.unit}도 [^\\n]*달은 ${money.man((money.changedOf(cash.flow, money.recommendedWay(cash.flow, cash.rebuild)) ?? cash.flow).monthlyFixedCost)}`), item.name); }
+  });
+  /*
+   * 2026-12-26 6차 눈가림 심사 — 세 편 다 이겼지만 5,000원이었고, 세 심사자가 같은 것을 짚었다: 읽기 쉬움 2점, 멈추는 선과 목표가 따로 놂, 돈을 나눈 내역이 빈칸, 수수료가 빠졌다는 말이 맨 뒤.
+   */
+  const newOnes = everyCase.map(item => ({ item, ...materials(item) })).filter(entry => !entry.cash.flow.operating);
+  await rule("계속할지 정하는 선은 그달의 목표와 같은 수다 — 목표대로 가고 있는데 바꾸라고 하지 않게", () => {
+    for (const { item, cash, calculation } of newOnes) {
+      const line = calculation.split("\n").find(text => text.includes("계속할지 정하는 선"))!, way = money.recommendedWay(cash.flow, cash.rebuild), base = money.changedOf(cash.flow, way) ?? cash.flow;
+      const best = money.bankCases(cash.flow, money.changedOf(cash.flow, way)).find(entry => entry.key !== "careful");
+      if (!best || base.breakEven <= 0) continue;
+      const go = Math.min(best.volumes[1], base.breakEven);
+      assert.ok(line.includes(money.volumeText(base, go, false)), `${item.name}: ${line}`);
+      // 둘째 달 목표가 아직 본전 아래면, 계속하는 동안 얼마가 빠지는지도 말한다
+      const loss = base.monthlyFixedCost - go * base.contribution;
+      if (loss >= 10_000) assert.ok(line.includes(`약 ${money.man(loss)}이 빠지는 것`), `${item.name}: ${line}`);
+      if (best.volumes[0] < go) assert.match(line, /그 사이면 하나만 바꾸고 4주/, item.name);
+    }
+  });
+  await rule("첫 표에 빠진 비용까지 넣은 본전이 있고, 남는 돈이 대표가 가져가기 전 값이라고 그 자리에서 말한다", () => {
+    for (const { item, cash } of newOnes) {
+      const way = money.recommendedWay(cash.flow, cash.rebuild), glance = money.glanceBlock(cash.flow, cash.rebuild, way).split("## 가진 돈")[0], base = money.changedOf(cash.flow, way) ?? cash.flow, step = money.costSteps(base)[1];
+      assert.match(glance, /대표님이 가져가기 전/, item.name);
+      if (step) { assert.ok(glance.includes(`${money.won(step.extra)} 더 들면`), item.name); assert.ok(glance.includes(money.volumeText(base, step.volume).replace(/\([^)]*\)$/, "")), item.name); }
+    }
+  });
+  await rule("'지금 | 바꾸면' 두 줄 표는 첫 장에만 있다 — 뒤의 계산은 바꾼 조건 하나로", () => {
+    let changed = 0;
+    for (const { item, coach, plan, cash } of newOnes) {
+      const way = money.recommendedWay(cash.flow, cash.rebuild), next = money.changedOf(cash.flow, way), blocks = service.appendedBlocks(plan, coach, null);
+      for (const [key, list] of Object.entries(blocks)) if (key !== money.GLANCE_HOME) assert.doesNotMatch(list.join("\n"), /지금 \| (?:바꾸면|예산을 늘리면)/, `${item.name} ${key}`);
+      if (!next) continue;
+      changed++;
+      const text = money.moneyBlock(cash.flow, "change", way);
+      assert.match(text, /바꾼 조건/, item.name); assert.ok(text.includes(`| ${money.won(next.unitPrice)} |`), item.name);
+    }
+    assert.ok(changed >= 2, `본 사업 ${changed}`);
+  });
+  await rule("처음 쓸 돈과 월 고정비는 항목마다 한도로 나누고, 더하면 나눌 돈과 같다", async () => {
+    const { fitSplits, splitAmounts } = await import("../lib/plan-builder/plan-split");
+    const table = (rows: string[]) => `## 처음 쓸 돈을 이렇게 나눕니다\n| 항목 | 한도(제안) | 넘으면 이렇게 |\n|---|---|---|\n${rows.join("\n")}\n\n견적을 받아 확인합니다.`, totals = { first: 5_390_000, monthly: 1_400_000 };
+    const sum = (text: string) => [...text.matchAll(/^\| (?!\*\*)[^|]+ \| ([\d,]+)만 원/gm)].reduce((all, match) => all + Number(match[1].replace(/,/g, "")), 0);
+    const exact = fitSplits(table(["| 보증금 | 300만 원 | 다른 자리로 |", "| 장비 | 150만 원 | 중고로 |", "| 예비 | 89만 원 | 쓰지 않습니다 |"]), totals);
+    assert.equal(sum(exact), 539); assert.match(exact, /\*\*모두\*\* \| \*\*539만 원\*\*/); assert.equal(fitSplits(exact, totals), exact, "두 번 지나도 같다");
+    assert.ok(splitAmounts(exact, totals).includes("300만 원"));
+    // 제목과 표 사이에 글이 있어도 같은 표다(2026-12-26 네일샵: '아래는 견적을 받기 전 제안입니다' 한 줄 때문에 표를 못 읽어 비용 장이 통째로 저장되지 않았다)
+    const led = fitSplits(exact.replace("나눕니다\n", "나눕니다\n아래는 견적을 받기 전 제안입니다.\n\n"), totals);
+    assert.ok(splitAmounts(led, totals).includes("89만 원")); assert.match(led, /제안입니다\.\n\n\| 항목/);
+    // 다른 제목 아래의 표는 이 표가 아니다
+    assert.deepEqual(splitAmounts(exact.replace("나눕니다\n", "나눕니다\n글뿐입니다.\n\n## 다른 표\n"), totals), []);
+    // 조금 틀린 합은 코드가 예비에서 맞춘다 · 많이 틀린 표 · 숫자가 없는 표는 싣지 않는다
+    const near = fitSplits(table(["| 보증금 | 300만 원 | 다른 자리로 |", "| 장비 | 150만 원 | 중고로 |", "| 예비 | 100만 원 | 쓰지 않습니다 |"]), totals);
+    assert.equal(sum(near), 539); assert.match(near, /\| 보증금 \| 300만 원/);
+    for (const rows of [["| 보증금 | 500만 원 | 다른 자리로 |", "| 장비 | 350만 원 | 중고로 |"], ["| 보증금 | 부동산에 묻기 | 다른 자리로 |", "| 장비 | 150만 원 | 중고로 |"]]) {
+      const out = fitSplits(table(rows), totals); assert.doesNotMatch(out, /\|/); assert.match(out, /견적을 받아 확인합니다/); assert.deepEqual(splitAmounts(out, totals), []);
+    }
+    // 합이 맞지 않는 표의 금액은 근거로 치지 않는다 — 지어낸 금액이 이 표를 빌려 들어오지 못하게
+    assert.deepEqual(splitAmounts(table(["| 보증금 | 300만 원 | 다른 자리로 |"]), totals), []);
+    for (const { item, plan, coach, cash } of newOnes) {
+      const { input } = service.wholePlanInput(plan, coach, null, keysOf(plan.planType)), base = money.changedOf(cash.flow, money.recommendedWay(cash.flow, cash.rebuild)) ?? cash.flow;
+      assert.equal(input.splits?.monthly ?? 0, base.monthlyFixedCost, item.name);
+      for (const total of Object.values(input.splits ?? {})) if (total) assert.ok(input.calculation.includes(`나눌 돈`) && input.calculation.includes(money.man(total, Math.floor)), item.name);
+    }
+    assert.match(whole.STARTUP_BRIEFS["financials/expenses"].role, /처음 쓸 돈을 이렇게 나눕니다[\s\S]*월 고정비를 이렇게 맞춥니다/);
+  });
+  await rule("작은 자리로 시작하라고 할 때는 그 값이 어디서 왔는지와, 찾은 자리에는 없다는 것을 함께 말한다", () => {
+    const { cash } = materials(CASES.find(item => item.name.startsWith("망원동 카페"))!), site = { deposit: 20_000_000, rent: 1_500_000, area: "망원동" }, way = money.recommendedWay(cash.flow, cash.rebuild, site);
+    assert.ok(way?.place != null);
+    const text = money.wayText(cash.flow, cash.rebuild, site), facts = money.moneyFacts(cash.flow, cash.rebuild, money.planVerdict(cash.flow, site), site);
+    assert.match(text, /절반/); assert.match(text, /찾은 자리 가운데는 아직 없/);
+    assert.doesNotMatch(facts, /앞을 지나는 사람 100명/, "골목 안 작은 자리를 권하면서 큰길의 유동 인구를 요구하지 않는다");
+  });
+  await rule("한 번에 쓰는 길은 시험한 모델로 쓴다 — 예전 길에 걸어 둔 모델 설정을 물려받지 않는다", () => {
+    // 2026-12-26: 운영에는 예전 길(장마다 쓰기) 비용을 줄이려고 넣은 PLAN_ANTHROPIC_MODEL 이 남아 있었다 — 그대로면 Opus 5.6 으로 시험한 글을 Sonnet 5.5 가 쓴다
+    assert.equal(service.wholePlanModel({ PLAN_ANTHROPIC_MODEL: "claude-sonnet-5-5" }), service.WHOLE_DEFAULT_MODEL);
+    assert.equal(service.wholePlanModel({}), service.WHOLE_DEFAULT_MODEL);
+    // 새 모델을 견줄 때만 따로 바꾼다. 요금을 모르는 이름은 무시한다
+    assert.equal(service.wholePlanModel({ PLAN_WHOLE_MODEL: "claude-sonnet-5-6" }), "claude-sonnet-5-6");
+    assert.equal(service.wholePlanModel({ PLAN_WHOLE_MODEL: "claude-opsu-5-6" }), service.WHOLE_DEFAULT_MODEL);
   });
   await rule("장끼리 맞는지 보게 하고, 글쓴이가 한 조건으로 끝까지 쓰게 한다", () => {
     assert.match(whole.WHOLE_SYSTEM, /'이 문서의 조건'/);

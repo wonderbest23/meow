@@ -19,7 +19,8 @@ import { searchLocalFacts } from "./local-facts-search";
 import { renderPlanMarkdown } from "./markdown";
 import { quoteCandidatesForSection } from "./philosophy-quotes";
 import { intakeCashflow, intakeFinancialTable, intakeLoss } from "./plan-cashflow";
-import { changedOf, GLANCE_HOME, glanceBlock, lossBlock, lossFacts, moneyBlock, moneyFacts, planVerdict, recommendedWay, targetTable, perVisit } from "./plan-money";
+import { changedOf, GLANCE_HOME, glanceBlock, lossBlock, lossFacts, moneyBlock, moneyFacts, planVerdict, recommendedWay, splitTotals, targetTable, perVisit } from "./plan-money";
+import { fitSplits, splitAmounts } from "./plan-split";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { guardSectionQuotes } from "./quote-guard";
 import { plainStyle } from "./section-generator";
@@ -37,9 +38,11 @@ export const WHOLE_DEFAULT_MODEL = "claude-opus-5-6";
 const WRITE_TIMEOUT_MS = 12 * 60_000, REVIEW_TIMEOUT_MS = 4 * 60_000;
 const COMMIT_ATTEMPTS = 8;
 
+/** 이 길만의 모델 — PLAN_WHOLE_MODEL(새 모델을 견줄 때). 예전 길의 PLAN_ANTHROPIC_MODEL 은 보지 않는다: 그 값은 장마다 34번 부르던 길의 비용을 줄이려고 넣은 것이고, 이 길은 따로 시험했다 */
+export const wholePlanModel = (env: Record<string, string | undefined> = process.env): string => planWritingModel({ PLAN_ANTHROPIC_MODEL: env.PLAN_WHOLE_MODEL }) ?? WHOLE_DEFAULT_MODEL;
 const configFor = (ownerHash: string): LLMConfig | null => {
   const config = resolvePlanWritingLLMConfig(ownerHash);
-  return config?.provider === "anthropic" ? { ...config, model: planWritingModel() ?? WHOLE_DEFAULT_MODEL } : null;
+  return config?.provider === "anthropic" ? { ...config, model: wholePlanModel() } : null;
 };
 const planKeys = (planType: string) => chaptersForType(planType).flatMap(chapter => chapter.sections.map(section => `${chapter.id}/${section.id}`));
 
@@ -176,6 +179,7 @@ export function wholePlanInput(plan: ServerPlan, coach: CoachState, facts: Local
     industry: industryLines(plan.answers),
     rules: [...new Set([...(cash && !operating && cash.flow.shape.premises && !cash.flow.online ? [LEASE_CLAUSE] : []), ...all.flatMap(key => essentialsForChapter(key, group, present, { operating }))])],
     written,
+    ...(cash ? { splits: splitTotals(cash.flow, changedOf(cash.flow, recommendedWay(cash.flow, cash.rebuild, lowestSite(facts)))) } : {}),
     ...(preview ? { preview: plan.sections[preview].markdown } : {}),
     quotes,
   };
@@ -232,7 +236,9 @@ const polish = (key: string, markdown: string, quoteIds: Record<string, string[]
  */
 export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, source: string, options: { quoteIds?: Record<string, string[]>; onChapter?: (key: string, body: string) => Promise<void> } = {}): Promise<Record<string, string>> {
   const prompt = wholeUserPrompt(input), quoteIds = options.quoteIds ?? {}, budget = input.keys.reduce((sum, key) => sum + (briefsFor(input.planType)?.[key]?.chars ?? 700), 0);
-  const shape = (chapters: Record<string, string>) => Object.fromEntries(Object.entries(chapters).map(([key, text]) => [key, polish(key, text, quoteIds)]));
+  const shape = (chapters: Record<string, string>) => Object.fromEntries(Object.entries(chapters).map(([key, text]) => [key, polish(key, fitSplits(text, input.splits), quoteIds)]));
+  // 합이 맞는 나누기 표의 몫은 우리가 제안한 값이다 — 뒤 장이 그 몫을 말해도 근거 없는 금액이 아니다
+  const grounded = (chapters: Record<string, string>) => [source, ...Object.values(chapters).flatMap(text => splitAmounts(text, input.splits))].join("\n"), finished: Record<string, string> = {};
   let heard = "", failure: LLMFailure["code"] | undefined, told = 0, chain: Promise<void> = Promise.resolve();
   const seen: string[] = [];
   // 다음 장 표시가 나오면 앞 장은 끝난 글이다
@@ -240,7 +246,8 @@ export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, s
     const marks = [...heard.matchAll(/^[ \t]*@@@[ \t]*[a-z]+\/[a-z]+(?![a-z/]).*\n/gm)];
     for (; told < marks.length - 1; told++) {
       const [key, body] = Object.entries(shape(splitWholePlan(heard.slice(marks[told].index, marks[told + 1].index), input.keys)))[0] ?? [];
-      if (!key || !body || !checkWholePlan({ [key]: body }, [key], source).passed.length || !options.onChapter) continue;
+      if (key && body) finished[key] = body;
+      if (!key || !body || !checkWholePlan({ [key]: body }, [key], grounded(finished)).passed.length || !options.onChapter) continue;
       seen.push(key);
       chain = chain.then(() => options.onChapter!(key, body));
     }
@@ -252,10 +259,10 @@ export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, s
   if (!done) { const last = input.keys.filter(key => raw[key]).at(-1); if (last) delete raw[last]; }
   let chapters = shape(raw);
   if (!Object.keys(chapters).length) { console.error("[whole-plan] empty", JSON.stringify({ failure: failure ?? null })); return {}; }
-  const first = checkWholePlan(chapters, input.keys, source);
+  const first = checkWholePlan(chapters, input.keys, grounded(chapters));
   const reviewed = splitWholePlan(await reviewWholePlan(config, joinWholePlan(chapters, input.keys), prompt, first.problems), input.keys);
   // 고친 글이 검사에 새로 걸리면 그 장은 고치기 전 글을 쓴다
-  const next = shape({ ...chapters, ...reviewed }), last = checkWholePlan(next, input.keys, source);
+  const next = shape({ ...chapters, ...reviewed }), last = checkWholePlan(next, input.keys, grounded(next));
   chapters = Object.fromEntries(input.keys.flatMap(key => (last.passed.includes(key) ? [[key, next[key]]] : first.passed.includes(key) ? [[key, chapters[key]]] : [])));
   console.info("[whole-plan]", JSON.stringify({ asked: input.keys.length, written: Object.keys(raw).length, saved: Object.keys(chapters).length, early: seen.length, failed: input.keys.filter(key => !chapters[key]), failure: failure ?? null }));
   return chapters;

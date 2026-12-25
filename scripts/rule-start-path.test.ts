@@ -78,6 +78,9 @@ for (const id of ADDRESS_ONLY) {
   const long = "길은 있습니다. 가격을 500원 올리면 해 볼 만한 숫자가 됩니다. 지금 조건 그대로는 어렵습니다. 모자랍니다.";
   assert.equal(splitWay(long), long.replace(" 지금", "\n\n지금")); assert.equal(splitWay(splitWay(long)), splitWay(long));
   assert.deepEqual(planLead(splitWay(long + rest)), planLead(long + rest));
+  // 계약 전에 볼 것(대장)은 셋째 문단으로 — 되는 길, 막힌 까닭과 한 덩어리로 섞이지 않게
+  const deed = `${long} 건축물대장에 오피스텔(업무시설)로 적힌 호실에서는 신고가 되지 않습니다.`;
+  assert.equal(splitWay(deed).split("\n\n").length, 3); assert.equal(splitWay(splitWay(deed)), splitWay(deed)); assert.deepEqual(planLead(splitWay(deed)), planLead(deed));
   for (const text of [undefined, "", "예전 계획서의 첫 문단입니다.", `가격이나 고정비를 조금 바꾸는 것으로는 되지 않습니다.${rest}`]) assert.equal(planLead(text), null);
 }
 // 화면 — 다 쓴 계획서의 마지막 장에만

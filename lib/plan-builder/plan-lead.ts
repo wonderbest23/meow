@@ -26,8 +26,8 @@ function firstTask(markdown: string): string | null {
   return text.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? (text || null);
 }
 
-/** 결론이 길면 한 문단이 벽처럼 보인다 — 되는 길 다음, 지금 조건 이야기부터 문단을 나눈다(글은 그대로) */
-export const splitWay = (markdown: string) => markdown.replace(/^((?:[^\n]*[.!?] )?길은 [^\n]*?[.!?])[ \t]+(?=지금 조건 그대로는 어렵습니다\.)/m, "$1\n\n");
+/** 결론이 길면 한 문단이 벽처럼 보인다 — 되는 길 · 지금 조건 · 계약 전에 볼 것을 문단으로 나눈다(글은 그대로) */
+export const splitWay = (markdown: string) => markdown.replace(/^((?:[^\n]*[.!?] )?길은 [^\n]*?[.!?])[ \t]+(?=지금 조건 그대로는 어렵습니다\.)/m, "$1\n\n").replace(/^(지금 조건 그대로는 어렵습니다\.[^\n]*?[.!?])[ \t]+(?=건축물대장에 오피스텔)/m, "$1\n\n");
 
 /** summary: '한눈에 보기' 장 · closing: 마지막 장 */
 export function planLead(markdown: string | undefined | null, closing?: string | null): PlanLead | null {
