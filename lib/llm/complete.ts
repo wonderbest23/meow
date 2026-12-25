@@ -82,7 +82,8 @@ function requestFailure(signal: AbortSignal, error: unknown): LLMFailure["code"]
   return signal.aborted || error instanceof Error && error.name === "AbortError" ? "cancelled" : error instanceof TypeError ? "unavailable" : "invalid_response";
 }
 
-async function httpFailure(response: Response, provider: LLMProvider): Promise<Omit<LLMFailure, "provider">> {
+/** 실패 답 → 까닭. Claude 를 부르는 길은 모두 이 하나로 가른다 — 크레딧 부족은 상태 번호가 400 이라 본문을 읽어야 안다(rule-ai-status-sms) */
+export async function httpFailure(response: Response, provider: LLMProvider): Promise<Omit<LLMFailure, "provider">> {
   const payload = await response.json().catch(() => null) as { error?: { code?: string; type?: string; message?: string } } | null;
   const codes = [payload?.error?.code, payload?.error?.type];
   const classify = (): LLMFailure["code"] => {
@@ -423,9 +424,10 @@ export async function completeText(config: LLMConfig, params: LLMCompleteParams)
       onUsage: event => { usage = event; if(attemptFinished && lease) void lease.settle(event).catch(()=>undefined);params.onAttemptUsage?.(event); if (!policy) params.onUsage?.(event); },
     }), signal, null);
     attemptFinished = true;
+    let unsettled = false; // 우리 비용 장부를 못 적은 것 — Claude 크레딧 부족과 다른 일이라 기록에는 따로 남긴다(충전하라는 문자가 잘못 가지 않게)
     if(lease) {
       const settled=await bounded(lease.settle(usage??null).then(()=>true,()=>false),totalSignal,false);
-      if(!settled){result=null;failure="quota_exhausted";params.onFailure?.({provider:target.provider,code:failure,retryable:false});}
+      if(!settled){unsettled=true;result=null;failure="quota_exhausted";params.onFailure?.({provider:target.provider,code:failure,retryable:false});}
     }
     if (signal.aborted) { result = null; failure = requestFailure(signal, signal.reason); params.onFailure?.({ provider: target.provider, code: failure }); }
     const responseReceived = !!result;
@@ -445,7 +447,7 @@ export async function completeText(config: LLMConfig, params: LLMCompleteParams)
       if (failure) { result = null; params.onFailure?.({ provider: target.provider, code: failure }); }
     }
     console.log("[llm] call", JSON.stringify({ kind: params.kind ?? "etc", provider: target.provider, model: usage?.model ?? target.model, ok: !!result, responseReceived, validation: params.validateJson ? "schema" : params.jsonObject ? "json" : "text", code: failure, elapsedMs: Date.now() - startedAt, inputTokens: usage?.inputTokens ?? null, outputTokens: usage?.outputTokens ?? null }));
-    await bounded(recordLlmUsage(params.kind ?? "etc", target.provider, !!result, usage, { model: usage?.model ?? target.model, elapsedMs: Date.now() - startedAt, failureCode: failure ?? (!result ? "empty_response" : undefined) }), totalSignal, undefined);
+    await bounded(recordLlmUsage(params.kind ?? "etc", target.provider, !!result, usage, { model: usage?.model ?? target.model, elapsedMs: Date.now() - startedAt, failureCode: unsettled ? "budget_unsettled" : failure ?? (!result ? "empty_response" : undefined) }), totalSignal, undefined);
     // 응답을 이미 받았으면 사용량 기록이 마감을 넘겨도 버리지 않는다 — 돈은 이미 냈고, 버리면 같은 장을 다시 사야 한다
     if (totalSignal.aborted && !result) return { result: null, failure: "timeout" as const };
     if (result && policy && usage) params.onUsage?.(usage);

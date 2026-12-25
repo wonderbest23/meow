@@ -31,7 +31,7 @@ const SERVICE_LABELS: Record<string, string> = {
   "service-plan": "계획서 작성 서버 오류",
 };
 const CODE_LABELS: Record<string, string> = {
-  quota_exhausted: "AI 크레딧 소진", authentication: "AI 열쇠(키) 오류", rate_limited: "AI 요청이 몰림", timeout: "AI 응답 시간 초과",
+  quota_exhausted: "AI 크레딧 소진", authentication: "AI 열쇠(키) 오류", budget_unsettled: "AI 비용 장부를 못 적음", rate_limited: "AI 요청이 몰림", timeout: "AI 응답 시간 초과",
   unavailable: "AI 제공업체 장애", invalid_json: "AI 답 형식 오류", invalid_request: "AI 요청 형식 오류", output_limit: "AI 답 길이 초과", refusal: "AI 거절",
 };
 
@@ -97,11 +97,11 @@ export async function runFailureAlertsNow(): Promise<({ failureAlerts: number } 
   const supabase = getServerSupabase();
   if (!supabase) return withSms({ failureAlerts: "skipped" as const, reason: "no_db" });
   const now = Date.now();
-  const { end, urgent } = failureAlertWindows(now);
+  const { end } = failureAlertWindows(now);
   const { data, error } = await supabase.from("llm_usage").select("kind,provider,failure_code,created_at").eq("ok", false)
     .gte("created_at", new Date(end - HOUR - FIVE_MINUTES * 2).toISOString()).lt("created_at", new Date(end).toISOString()).limit(2000);
   if (error) return withSms({ failureAlerts: "skipped" as const, reason: "query_failed" });
-  const sms = await sendAiStatusSms(claudeStops((data ?? []) as FailureRow[], urgent));
+  const sms = await sendAiStatusSms(claudeStops((data ?? []) as FailureRow[], { from: end - HOUR, to: end }));
   const messages = failureAlertMessages((data ?? []) as FailureRow[], now);
   if (!messages.length) return withSms({ failureAlerts: 0 }, sms);
   const { notifyOperator } = await import("../ops-alerts");
