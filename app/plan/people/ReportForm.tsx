@@ -10,7 +10,7 @@ import f from "./friends.module.css";
  * [신고하기] → POST /api/reports(서버가 저장 · 운영 알림 · 그 사람 막기). [신고 없이 막기] → 부르는 쪽이 넘긴 막기(onBlockOnly).
  * 표시: data-report-entry · data-block-entry = 면 이름(lib/reports/surfaces.ts — 규칙 시험이 본다).
  */
-export function ReportForm({ surface, target, refValue, onDone, onBlockOnly, onBack }: {
+export function ReportForm({ surface, target, refValue, onDone, onBlockOnly, onBack, line = REPORT_TEXT.personLine, skip = REPORT_TEXT.blockOnly }: {
   /** lib/reports/surfaces.ts 의 줄 이름 */
   surface: string;
   target: ReportTarget;
@@ -20,6 +20,9 @@ export function ReportForm({ surface, target, refValue, onDone, onBlockOnly, onB
   /** 신고 없이 막기 — 성공하면 true */
   onBlockOnly(): Promise<boolean>;
   onBack(): void;
+  /** 사람이 아닌 글을 신고할 때 — 첫 줄 · 신고 없이 가리는 단추의 글 */
+  line?: string;
+  skip?: string;
 }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [memo, setMemo] = useState("");
@@ -46,7 +49,7 @@ export function ReportForm({ surface, target, refValue, onDone, onBlockOnly, onB
   };
 
   return <form className={styles.form} onSubmit={send} data-report-form={surface}>
-    <p className={f.sheetLine}>{REPORT_TEXT.personLine}</p>
+    <p className={f.sheetLine}>{line}</p>
     <div className={f.levels} role="radiogroup" aria-label={REPORT_TEXT.reasonGroup}>
       {REPORT_REASONS.map((row) => <button key={row.id} type="button" role="radio" aria-checked={reason === row.id} className={f.level} disabled={busy}
         onClick={() => { setReason(row.id); setError(null); }} data-report-reason={row.id}><strong>{row.label}</strong></button>)}
@@ -56,7 +59,7 @@ export function ReportForm({ surface, target, refValue, onDone, onBlockOnly, onB
     {error && <p className={f.error} role="alert" data-report-error="">{error}</p>}
     <div className={f.sheetActs}>
       <button type="submit" className={f.danger} disabled={busy} data-report-send="">{REPORT_TEXT.send}</button>
-      <button type="button" className={f.plain} disabled={busy} onClick={() => void blockOnly()} data-block-entry={surface}>{REPORT_TEXT.blockOnly}</button>
+      <button type="button" className={f.plain} disabled={busy} onClick={() => void blockOnly()} data-block-entry={surface}>{skip}</button>
       <button type="button" className={f.plain} disabled={busy} onClick={onBack} data-report-back="">{REPORT_TEXT.back}</button>
     </div>
   </form>;

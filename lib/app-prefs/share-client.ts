@@ -4,6 +4,7 @@
  *   공유는 휴대폰 공유창(navigator.share) — 없으면 복사로. 그림 공유는 /api/app-prefs/share-card 의 PNG 를 파일로 넘긴다
  * 아무것도 서버로 보내지 않는다(그림 카드 만들기만 — 그 길은 글을 저장하지 않는다).
  */
+import { safeNextPath } from "../http/safe-next";
 export const SENSITIVE_CLEAR_MS = 60_000;
 const SENSITIVE = [/\b\d{6}\b/, /\b(?:\d[ -]?){13,19}\b/, /\b\d{6}-?[1-4]\d{6}\b/, /\b\d{2,6}-\d{2,6}-\d{2,8}\b/, /비밀번호|인증번호|OTP|복구 ?코드/i];
 export const looksSensitive = (text: string) => SENSITIVE.some((pattern) => pattern.test(text));
@@ -33,5 +34,6 @@ export async function runClientEffect(data: Record<string, unknown> | undefined)
   const share = data.share as { kind?: string; text?: string; card?: string } | undefined;
   if (share?.kind === "text" && share.text) await shareText(share.text);
   if (share?.kind === "image" && share.card) await shareCard(share.card, "");
-  if (typeof data.go === "string" && data.go.startsWith("/")) window.location.assign(data.go);
+  const to = safeNextPath(typeof data.go === "string" ? data.go : null);
+  if (to) window.location.assign(to);
 }

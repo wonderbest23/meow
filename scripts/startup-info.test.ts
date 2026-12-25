@@ -422,11 +422,11 @@ const serviceChecks = (async () => {
   for (const hash of ["#startup", "#startup/x", "", "#showcase"]) { assert.equal(hubTabOf(hash, true), "support"); assert.equal(hubTabOf(hash, false), "cases"); }
 
   const page = strip(read("app/plan/explore/page.tsx")), explore = strip(read("app/plan/explore/Explore.tsx"));
-  assert.match(page, /<Explore selfSteps=\{SELF_STEPS\} startupInfo=\{startupInfoAvailable\(\)\} lessons=\{lessons\} \/>/, "지원사업 칸을 넣을지는 서버가 정해 넘긴다");
+  assert.match(page, /<Explore selfSteps=\{SELF_STEPS\} startupInfo=\{startupInfoAvailable\(\)\} people=\{people\} lessons=\{lessons\} \/>/, "지원사업 칸을 넣을지는 서버가 정해 넘긴다");
   assert.ok(!/await startupInfo|startupInfoSnapshot|createStartupInfoService/.test(page), "화면의 서버 쪽은 공고를 기다리지 않는다(켜짐 판정뿐 — 탭 전환이 느려지지 않게)");
   assert.match(explore, /EXPLORE_ALL_VIEWS\.map\(/, "탭 줄은 표에서");
   assert.match(explore, /startupInfo = false/, "기본은 꺼짐");
-  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} \/> : view === "startup" \? <StartupHub support=\{startupInfo\}/, "보기 셋 — 사업 구경 · 창업 정보 · 맡길 일");
+  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} people=\{people\} \/> : view === "startup" \? <StartupHub support=\{startupInfo\}/, "보기 셋 — 사업 구경 · 창업 정보 · 맡길 일");
   const hub = strip(read("app/plan/explore/StartupHub.tsx"));
   assert.match(hub, /hubTabs\(support\)/, "창업 정보 칸 줄은 서버 판정대로"); assert.match(hub, /tab === "support"[^\n]*<StartupInfoSection profile=\{taste\.profile\} onFit=\{onFit\} \/>/, "지원사업 칸");
   assert.ok(!/fetch\(|\/api\//.test(hub), "성공 사례 · 투자 · 배우기는 서버를 부르지 않는다(확인한 자료 표만)");

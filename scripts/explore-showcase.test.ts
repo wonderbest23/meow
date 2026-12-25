@@ -329,7 +329,7 @@ const storeChecks = (async () => {
   const detail = strip(read("app/plan/explore/showcase/[id]/ShowcaseDetail.tsx"));
   const invest = strip(read("app/plan/explore/showcase/[id]/RewardPanel.tsx"));
   const explore = read("app/plan/explore/Explore.tsx");
-  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} \/>/, "사업 구경은 맨 위 보기 전환의 한 칸(긴 목록 아래가 아니다)");
+  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} people=\{people\} \/>/, "사업 구경은 맨 위 보기 전환의 한 칸(긴 목록 아래가 아니다)");
   assert.match(SHOWCASE_EXAMPLE_LABEL, /예시/);
   assert.match(section, /\{SHOWCASE_EXAMPLE_LABEL\}/, "목록 머리에 '예시로 만든 사업이에요'");
   assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-example-mark="">예시<\/span>/, "카드마다 '예시'");

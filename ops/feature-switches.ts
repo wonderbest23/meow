@@ -51,6 +51,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "CHARACTER_ENABLED", state: "on", what: "AI 캐릭터(이름 · 모양 · 색)" },
   { env: "PLAY_STATS_ENABLED", state: "on", what: "놀이 기록(레벨 · XP · 젤리)" },
   { env: "PEOPLE_FRIENDS_ENABLED", state: "on", what: "친구(사람 탭) · 사람별 공개 범위 · 막기" },
+  { env: "OPEN_BUSINESSES_ENABLED", state: "owner", what: "사업 구경 › 사람들(사업 올리기 · 가져와서 고치기 · 고칠 점)", why: "새 표 둘(20261225120000_open_businesses.sql)을 운영 DB 에 적용한 뒤 켠다 — 사장님 OK 먼저. 켤 때 이용약관 · 개인정보 안내에 공개 글 한 줄이 필요하다" },
   { env: "I18N_ENABLED", state: "on", what: "화면 언어 고르기(5개 언어)" },
   { env: "APP_LOCK_ENABLED", state: "on", what: "앱 잠금(기기 잠금으로 열기 — 서버에 가는 것 없음)" },
   { env: "MCP_CONNECT_ENABLED", state: "on", what: "앱 · 서비스 연결(MCP) — 연결 열쇠 비밀값(CONNECT_VAULT_KEY)이 없으면 코드가 그대로 꺼 둔다" },
@@ -112,6 +113,7 @@ export const NOT_SWITCHES = ["AGENT_NOT_OPEN", "TALK_NOT_OPEN", "NOT_ENABLED"] a
 export type KeepWhy = "관리" | "결제" | "보안" | "한도" | "입장" | "미리보기";
 export const OPERATOR_ONLY: Record<string, KeepWhy> = {
   "lib/landing/editor-preview.ts": "관리",
+  "lib/open/open-server.ts": "관리",
   "lib/talk/service.ts": "한도",
   "app/api/talk/route.ts": "한도",
   "lib/play/api.ts": "한도",

@@ -14,8 +14,9 @@ export type ReportReason = (typeof REPORT_REASONS)[number]["id"];
 export const isReportReason = (value: unknown): value is ReportReason => REPORT_REASONS.some((row) => row.id === value);
 export const reportReasonLabel = (id: string) => REPORT_REASONS.find((row) => row.id === id)?.label ?? id;
 
-/** 신고 대상의 종류 — friend 친구 · 받은 요청 줄 · invite 친구 초대 링크를 보낸 사람 · homepage 다른 사람이 공개한 홈페이지 */
-export const REPORT_TARGETS = ["friend", "invite", "homepage"] as const;
+/** 신고 대상의 종류 — friend 친구 · 받은 요청 줄 · invite 친구 초대 링크를 보낸 사람 · homepage 다른 사람이 공개한 홈페이지
+ *  · business 사람들이 올린 사업 · suggestion 그 사업에 적힌 고칠 점(lib/open) */
+export const REPORT_TARGETS = ["friend", "invite", "homepage", "business", "suggestion"] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 export const isReportTarget = (value: unknown): value is ReportTarget => (REPORT_TARGETS as readonly unknown[]).includes(value);
 
@@ -50,6 +51,7 @@ export const REPORT_TEXT = {
   hidden: "숨긴 홈페이지예요",
   hiddenShow: "그래도 보기",
   homepageOpen: "이 홈페이지 신고",
+  openLine: "신고하면 이 기기에서 숨겨져요. 운영팀이 확인해요.",
 } as const;
 
 export const REPORT_ERROR: Record<string, string> = {
@@ -70,7 +72,7 @@ export const ADMIN_REPORTS_TEXT = {
   count: (open: number, total: number) => `새 신고 ${open}건 · 전체 ${total}건`,
   listTitle: "신고 목록 (최신순)",
   colTarget: "대상", colReason: "까닭", colMemo: "메모", colStatus: "상태", colAction: "처리",
-  targets: { friend: "친구 · 요청", invite: "초대 링크", homepage: "공개 홈페이지" } as Record<ReportTarget, string>,
+  targets: { friend: "친구 · 요청", invite: "초대 링크", homepage: "공개 홈페이지", business: "사람들 사업", suggestion: "고칠 점" } as Record<ReportTarget, string>,
   account: "로그인 계정", visitor: "로그인 전 방문자",
   open: "새 신고", handled: "처리함",
   markHandled: "처리함 표시", markOpen: "새 신고로 되돌리기",

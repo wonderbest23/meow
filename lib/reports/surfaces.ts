@@ -56,6 +56,16 @@ export const USER_CONTENT_SURFACES: ReadonlyArray<UserContentSurface> = [
     guard: "showcase-builtin-only",
   },
   {
+    id: "open-business", what: "사업 구경 › 사람들 — 다른 사장님이 올린 사업과 고칠 점", source: "account",
+    files: ["app/plan/explore/OpenList.tsx", "app/plan/explore/use-open.ts", "app/plan/explore/open/[id]/OpenDetail.tsx", "app/plan/explore/open/[id]/page.tsx", "app/plan/explore/open/new/OpenForm.tsx", "app/plan/explore/open/new/page.tsx", "app/api/open/businesses/route.ts"], entry: "app/plan/explore/open/[id]/OpenDetail.tsx",
+  },
+  {
+    id: "open-data", what: "열린 자료(글 · JSON · AI 연결)에 실리는 사람들 사업", source: "account",
+    files: ["app/llms.txt/route.ts", "app/open/businesses.json/route.ts", "app/open/businesses/[id]/route.ts", "app/open/mcp/route.ts"],
+    why: "화면이 아니라 글 파일이라 단추를 둘 수 없다 — 사업마다 신고 단추가 있는 화면 주소(page)를 함께 싣고, 신고로 가려진 사업은 여기서도 빠진다(담아 둔 답이 새로 고쳐지는 5분 남짓 안에)",
+    guard: "open-data-links-to-page",
+  },
+  {
     id: "inquiries", what: "손님 문의(내 홈페이지 방문자가 남긴 글)", source: "visitor",
     // 내 채널의 응대 칸은 같은 문의를 한 줄씩 보여 주고 이 화면으로 보낸다(읽기만 · 답을 보내지 않는다)
     // 문의 답 초안 확인 화면(/dev/inquiry-reply)은 합성 미리보기 전용(운영 404) — 같은 문의 칸을 가짜 문의로 그린다
@@ -72,6 +82,7 @@ export const USER_CONTENT_FIND: ReadonlyArray<{ what: string; pattern: RegExp }>
   { what: "공개 홈페이지 그림", pattern: /share-card-png"/ },
   { what: "친구의 AI 와 대화", pattern: /peerAgentHandler|\/api\/people\/agent-chat/ },
   { what: "사업 구경 저장소", pattern: /showcase-store"/ },
+  { what: "사람들이 올린 사업", pattern: /OpenBusinessView|OpenDetailView|OPEN_API|readOpen|openCatalog/ },
   { what: "손님 문의 글", pattern: /lead\.message/ },
 ];
 /** 찾는 곳 — 화면 · 길 파일 */
