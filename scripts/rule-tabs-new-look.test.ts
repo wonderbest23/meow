@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
  *   T1 내 설정   흰 바탕 · 주 화면의 카드는 틀 없음(둥근 흰 카드 아님) · 계정은 얼굴 원 52 프로필 줄 · 사용량 막대 한 색 · 묶음 사이는 굵은 띠
  *   T2 사람      흰 바탕 · 묶음은 카드가 아니라 선으로 나눈 구역 · 검색칸은 테두리 네모 · 직원 연결 안내는 글과 단추(색 띠 · 그림 없음)
  *   T3 모음함    파일 · 미디어는 밑줄 탭 · 파일은 가는 줄로 나눈 줄(이름 + 종류) · 만들기 시트도 같은 줄
- *   T4 찾아보기  보기 전환은 밑줄 탭 · 분류는 글자 탭 · 일감은 한 줄(제목 + 한 줄 설명, 넘치면 … — 전부는 시트에) · 최근에 본 일 하나만 크게
+ *   T4 찾아보기  보기 전환은 밑줄 탭 · 분류는 지금 보는 것 하나(나머지는 창 안) · 일감은 한 줄(제목 + 한 줄 설명, 넘치면 … — 전부는 시트에) · 최근에 본 일 하나만 크게
  *   T5 채팅은 그대로 — 이 파일들만 바뀐다(대화 화면 CSS 에 새 모양 표시가 없다)
  * 기능 · 글 · 누르는 곳은 그대로(화면 코드의 data-* 자리는 다른 규칙 시험이 본다). 값을 실제 화면에서 재는 일은 scripts/ui-rules.mjs.
  */
@@ -25,7 +25,7 @@ function decl(css: string, selector: string): Record<string, string> {
   if (!hit) throw new Error(`CSS 에 '${selector}' 규칙이 없어요`);
   return out;
 }
-const L = JSON.parse(read("lib/look/tabs-look.json"));
+const L = JSON.parse(read("lib/look/tabs-look.json")); const E = JSON.parse(read("lib/look/editorial.json"));
 const TINT: string = L.tint, UNDER: string = L.underline;
 
 rule("T1 내 설정 — 흰 바탕 · 틀 없는 구역 · 프로필 줄 · 한 색 막대", () => {
@@ -68,11 +68,14 @@ rule("T3 모음함 — 밑줄 탭 · 가는 줄 목록 · 같은 줄의 만들�
   assert.equal(decl(css, ".create").color, L.accent);
 });
 
-rule("T4 찾아보기 — 밑줄 탭 · 글자 분류 · 한 줄 목록 · 최근에 본 일 하나만 크게", () => {
+rule("T4 찾아보기 — 밑줄 탭 · 지금 보는 것 하나 · 한 줄 목록 · 최근에 본 일 하나만 크게", () => {
   const css = read("app/plan/explore/explore.module.css"), page = read("app/plan/explore/Explore.tsx");
   assert.equal(decl(css, ".views button[aria-selected=true]")["box-shadow"], UNDER);
-  const chip = decl(css, ".screen:not([data-explore-board]) .chip"), chipOn = decl(css, ".screen:not([data-explore-board]) .chip[aria-pressed=true]");
-  assert.equal(chip.background, "transparent"); assert.equal(chip.border, "0"); assert.equal(chip.height, L.tabs.button); assert.ok(!chipOn.background, "고른 분류에 색 바탕을 깔지 않는다"); assert.equal(chipOn["font-weight"], "700"); assert.equal(chipOn["text-decoration-color"], "var(--ui-accent)");
+  // 분류는 늘어놓지 않는다(2026-12-25) — 지금 보는 것 하나 + 맞추기. 둘 다 색 바탕 없이 누르는 자리 44, 고른 분류는 창 안에서
+  const part = decl(css, ".part"), box = decl(css, ".part::before"), tune = decl(css, ".tune"), bar = E.explore.bar;
+  for (const one of [part, tune]) { assert.equal(one.background, "transparent"); assert.equal(one.border, "0"); assert.equal(one.height, L.tabs.button); assert.equal(one.height, bar.tap); assert.equal(one["font-size"], bar.text); }
+  assert.equal(part["font-weight"], "700"); assert.equal(box.border, L.hair); assert.ok(!box.background, "지금 보는 것에 색 바탕을 깔지 않는다"); assert.equal(decl(css, ".tune[data-on] span")["text-decoration-color"], "var(--ui-accent)");
+  assert.ok(!/className=\{styles\.chips?\b/.test(page), "첫 화면에 분류를 늘어놓지 않는다"); assert.equal(page.match(/<ExploreBar\b/g)?.length, 1);
   const row = decl(css, ".row"); assert.equal(row["grid-template-columns"], L.explore.columns); assert.equal(row["border-bottom"], L.hair); assert.ok(!row.background && !row["border-radius"], "일감은 카드가 아니라 줄");
   assert.equal(decl(css, ".title")["font-size"], L.explore.title); assert.equal(decl(css, ".title")["font-weight"], L.explore.titleWeight);
   // 사장님 2026-12-16: "아래 설명이 너무 많으면 안 돼 — 제목만 보이게 하든지 한 줄에 다 보이게" — 설명은 한 줄(넘치면 …), 전부는 누르면 열리는 시트에

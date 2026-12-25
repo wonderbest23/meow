@@ -45,14 +45,14 @@ async function main() {
   const ED = JSON.parse(read("lib/look/editorial.json")), OWN_ROW = ED.row.line;
   const taps = (css: string, selector: string) => assert.ok(parseFloat(decl(css, selector)["min-height"] ?? decl(css, selector).height) >= parseFloat(ED.tab.tap), `${selector}: 누르는 자리 ${ED.tab.tap} 이상`);
 
-  await rule("X-14 고르기 = 글자 고르기 한 줄(업종 · 단계 · 비용 · 순서) — 알약 칩 없음 · 휴대폰 고르기 창 · 누르는 자리 44", () => {
-    const src = read(SECTION), css = read(CSS);
-    assert.match(tag(src, "data-showcase-filter="), /^<label key=\{item\.id\} className=\{styles\.pick\}/, "고르기 = 이름표가 붙은 고르기");
-    assert.match(src, /<select aria-label=\{item\.label\} value=\{item\.value\}/, "휴대폰의 고르기 창을 쓴다(지어낸 펼침 판이 아니다)");
-    assert.ok(!/explore\.chip|styles\.chip/.test(src), "알약 칩이 남아 있어요");
-    taps(css, ".pick"); taps(css, ".tabs button, .sortText");
-    const on = decl(css, ".tabs button[aria-pressed=true]"); assert.equal(on["font-weight"], "700"); assert.ok(!on.background, "고른 것은 바탕이 아니라 굵기와 밑줄로");
-    assert.equal(decl(css, ".pick select")["font-size"], ED.input.size, "고르기 글 16 — 아이폰이 화면을 키우지 않게");
+  await rule("X-14 고르기 = [맞추기] 창 안의 줄(업종 · 단계 · 비용 · 순서) — 알약 칩 없음 · 휴대폰 고르기 창 · 누르는 자리 44", () => {
+    const src = read(SECTION), bar = read("app/plan/explore/ExploreBar.tsx"), css = read("app/plan/explore/explore.module.css"), field = read("app/plan/explore/startup-info.module.css");
+    assert.match(src, /mark: \{ "data-showcase-filter": item\.id \}/, "고르기마다 이름표"); assert.match(bar, /<label key=\{item\.id\} className=\{info\.profileField\} \{\.\.\.item\.mark\}>/, "고르기 = 이름표가 붙은 고르기");
+    assert.match(bar, /<select className=\{info\.control\} aria-label=\{item\.label\}/, "휴대폰의 고르기 창을 쓴다(지어낸 펼침 판이 아니다)");
+    assert.ok(!/explore\.chip|styles\.chip/.test(src + bar), "알약 칩이 남아 있어요");
+    taps(field, ".profileField"); taps(field, ".control"); taps(css, ".tune"); taps(css, ".partRow"); taps(css, ".part");
+    const on = decl(css, ".tune[data-on] span"); assert.equal(on["font-weight"], "700"); assert.ok(!on.background, "고른 것은 바탕이 아니라 굵기와 밑줄로");
+    assert.equal(decl(field, ".control")["font-size"], ED.input.size, "고르기 글 16 — 아이폰이 화면을 키우지 않게");
   });
 
   await rule("X-14 사업 줄 = 사진 72 + 글 — 틀 없음 · 가는 줄 · 이름이 가장 크고 회색 글은 우리 회색(4.5 이상) · 첫 사업은 큰 사진", () => {

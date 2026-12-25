@@ -381,11 +381,12 @@ const serviceChecks = (async () => {
   // 화면 소스 고정
   const section = strip(read("app/plan/explore/StartupInfoSection.tsx"));
   const css = read("app/plan/explore/startup-info.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.equal((section.match(/data-startup-filters=/g) ?? []).length, 1, "필터 줄은 하나");
-  assert.equal((section.match(/<select\b/g) ?? []).length, 1, "고르는 단추는 한 곳에서 셋을 그린다(네이티브 select)");
-  assert.match(section, /FILTERS\.map\(/); assert.match(section, /FILTERS[^\n]*=\s*\[\s*\n(?:\s*\{ id: "(?:region|group|stage)"[^\n]*\n){3}\];/, "필터는 지역 · 분야 · 단계 셋");
+  const bar = strip(read("app/plan/explore/ExploreBar.tsx"));
+  assert.equal((section.match(/<ExploreBar\b/g) ?? []).length, 1, "고르기는 [맞추기] 한 곳"); assert.match(section, /mark: \{ "data-startup-filter": filter\.id \}/);
+  assert.equal((section.match(/<select\b/g) ?? []).length, 0, "첫 화면에 고르는 상자를 늘어놓지 않는다"); assert.equal((bar.match(/<select\b/g) ?? []).length, 1, "고르는 줄은 한 곳에서 모두 그린다(네이티브 select)");
+  assert.match(section, /FILTERS\.filter\([^\n]*?\)\.map\(\(filter\) =>/, "고르기는 표에서"); assert.match(section, /FILTERS[^\n]*=\s*\[\s*\n(?:\s*\{ id: "(?:region|group|stage)"[^\n]*\n){3}\];/, "필터는 지역 · 분야 · 단계 셋");
   assert.ok(!/styles\.chips\b|chipsLabel|data-startup-chip/.test(section), "칩 세 줄은 없다");
-  assert.match(css, /\.filters \{[^}]*overflow-x: auto/); assert.ok(!/\.filters \{[^}]*flex-wrap: wrap/.test(css), "필터 줄은 줄바꿈하지 않고 옆으로 민다");
+  assert.ok(!/\.filters\b/.test(css), "옆으로 미는 거르기 줄은 없다"); assert.match(css, /\.profileField \{[^}]*min-height: (?:4[4-9]|[5-9]\d)px/, "고르는 줄은 누르는 자리 44 이상");
   assert.ok(!/data-startup-tile|styles\.tile|GROUP_ICON/.test(section), "분야를 두 번 고르지 않는다 — 고르기 한 줄에 분야가 있다(그림 네모 줄은 2026-12-25 에 없앴다)");
   for (const mark of ["data-startup-reset", "data-startup-soon", "data-startup-card", "data-startup-count", "data-startup-sample", "data-startup-more"]) assert.ok(section.includes(mark), `화면에 ${mark}`);
   assert.match(section, /soonNotices\(/, "임박 묶음은 규칙 함수로 고른다"); assert.match(section, /soon\.length \?/, "임박 공고가 없으면 묶음을 그리지 않는다");
@@ -393,10 +394,10 @@ const serviceChecks = (async () => {
   assert.ok(!/box-shadow/.test(css), "그림자 없음(가는 테만)");
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|:\s*(?:white|black|red|blue|gray|grey|silver)\s*[;}!]/.test(css), "고정 색 없음(이름 색 · hex · rgb)");
   assert.ok(!/\p{Extended_Pictographic}/u.test(section) && !/\p{Extended_Pictographic}/u.test(css), "이모지 없음 — 아이콘은 lucide");
-  assert.match(section, /from "lucide-react"/);
+  assert.match(bar, /from "lucide-react"/, "고르기의 아이콘은 lucide"); assert.ok(!/<svg\b/.test(section) && !/<svg\b/.test(bar), "직접 그린 아이콘은 없다");
   assert.ok(!/bookmark|search|북마크/i.test(section), "북마크 · 검색은 없다(기능이 없다)");
   for (const rule of css.match(/\.(?:filter|action|reset)\b[^{]*\{[^}]*\}/g) ?? []) if (/^\.(?:filter|action|reset) \{/.test(rule)) assert.match(rule, /min-height: 44px|height: 44px/, `누르는 자리 44 — ${rule.slice(0, 40)}`);
-  assert.match(css, /\.filter \{/); assert.match(css, /\.action \{/); assert.match(css, /\.reset \{/);
+  assert.match(css, /\.profileField \{/); assert.match(css, /\.action \{/); assert.match(section, /className=\{styles\.action\}[^>]*data-startup-reset=/, "처음부터 단추도 같은 44 단추");
   // 문구 — 새 열쇠 · '나에게 맞는' 같은 맞춤 문구 없음
   for (const key of ["explore.startup.soonTitle", "explore.startup.openTitle", "explore.startup.reset", "explore.startup.filter.any", "explore.startup.groups", ...STARTUP_GROUPS.map((id) => `explore.startup.group.${id}`)]) assert.ok(key in ko, `문구 표에 ${key}`);
   for (const key of (Object.keys(ko) as (keyof typeof ko)[]).filter((name) => name.startsWith("explore.startup."))) assert.ok(!/나에게|맞춤|딱 맞는|추천/.test(ko[key]), `${key}: 맞춤 문구 없음(그런 기능이 없다)`);
@@ -426,9 +427,9 @@ const serviceChecks = (async () => {
   assert.ok(!/await startupInfo|startupInfoSnapshot|createStartupInfoService/.test(page), "화면의 서버 쪽은 공고를 기다리지 않는다(켜짐 판정뿐 — 탭 전환이 느려지지 않게)");
   assert.match(explore, /EXPLORE_ALL_VIEWS\.map\(/, "탭 줄은 표에서");
   assert.match(explore, /startupInfo = false/, "기본은 꺼짐");
-  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} people=\{people\} \/> : view === "startup" \? <StartupHub support=\{startupInfo\}/, "보기 셋 — 사업 구경 · 창업 정보 · 맡길 일");
+  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} people=\{people\} [^\n]*?\/> : view === "startup" \? <StartupHub support=\{startupInfo\}/, "보기 셋 — 사업 구경 · 창업 정보 · 맡길 일");
   const hub = strip(read("app/plan/explore/StartupHub.tsx"));
-  assert.match(hub, /hubTabs\(support\)/, "창업 정보 칸 줄은 서버 판정대로"); assert.match(hub, /tab === "support"[^\n]*<StartupInfoSection profile=\{taste\.profile\} onFit=\{onFit\} \/>/, "지원사업 칸");
+  assert.match(hub, /hubTabs\(support\)/, "창업 정보 칸 줄은 서버 판정대로"); assert.match(hub, /tab === "support"[^\n]*<StartupInfoSection profile=\{taste\.profile\} bar=\{bar\} \/>/, "지원사업 칸");
   assert.ok(!/fetch\(|\/api\//.test(hub), "성공 사례 · 투자 · 배우기는 서버를 부르지 않는다(확인한 자료 표만)");
   assert.match(explore, /exploreViewOf\(hash\)/); assert.match(explore, /exploreCleanHash\(hash\)/);
   assert.ok(!/fetch\(|\/api\//.test(explore), "찾아보기 틀은 서버를 부르지 않는다(창업 정보 구역만 부른다)");

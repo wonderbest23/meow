@@ -10,7 +10,7 @@ import {
 import styles from "./startup-info.module.css";
 
 /*
- * '내게 맞추기'(FitSheet) 안의 칸 — 손님이 직접 고른다(모두 고르지 않아도 된다). 저장 · 지우기는 부르는 쪽(use-taste.ts)이 이 기기(localStorage)에만 한다.
+ * '내 조건'(FitSheet) 안의 칸 — 손님이 직접 고른다(모두 고르지 않아도 된다). 저장 · 지우기는 부르는 쪽(use-taste.ts)이 이 기기(localStorage)에만 한다.
  * 고르는 순간 바로(2026-12-18 사장님 "클릭 한 번으로") — 칸 · 알약 · 맞는 나이를 넣을 때마다 commit 이 부르는 쪽에 넘긴다(저장 단추 없음 · 칸은 닫지 않는다).
  *   나이는 쓰는 중(예: 34 를 치다 3)이면 나이만 빼고 넘긴다 — 다른 칸 고르기는 늘 바로 적용.
  * 이 화면은 아무것도 보내지 않는다 — 서버 · 바깥 서비스로 가는 길이 없다(규칙 시험: scripts/rule-startup-match.test.ts 2).

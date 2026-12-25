@@ -1,5 +1,5 @@
 /*
- * 지원사업(StartupInfoSection.tsx)과 '내게 맞추기' 칸(StartupMatchProfile.tsx) — 신문의 마감표처럼(2026-12-25 나노바나나 3 시안 · lib/look/editorial.json).
+ * 지원사업(StartupInfoSection.tsx)과 '내 조건' 칸(StartupMatchProfile.tsx) — 신문의 마감표처럼(2026-12-25 나노바나나 3 시안 · lib/look/editorial.json).
  *   한 줄      왼쪽 D-day(폭 64 · 큰 글자) · 오른쪽 제목 · 누가 · 어디. 줄 사이는 가는 줄 하나. 상자 · 배지 · 형광펜 · 그림 네모 없음
  *   초록       급한 줄(data-hero)의 D-day · '맞아요'에만
  *   고르기     네이티브 select — 글자 + ⌄(누르는 자리 44)
@@ -11,17 +11,6 @@
 .hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sample { margin: 12px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; }
 
-.filters { display: flex; align-items: center; gap: 18px; min-width: 0; margin: 4px -16px 0; padding: 0 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-.filters::-webkit-scrollbar { display: none; }
-.filter { position: relative; flex: none; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--ui-sub); font-size: 14px; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.filter svg { flex: none; width: 16px; height: 16px; }
-.filter[data-on] { color: var(--ui-ink); font-weight: 700; }
-/* 글자 16 — 아이폰이 화면을 키우지 않게 */
-.filter select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font: inherit; font-size: 16px; cursor: pointer; appearance: none; -webkit-appearance: none; }
-.filter:focus-within { outline: 2px solid var(--app-focus-ring); outline-offset: -4px; }
-.reset { flex: none; display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 14px; text-decoration: underline; text-decoration-color: var(--ui-faint); text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
-
-.count { margin: 8px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 1.4; }
 .sub { margin: 20px 0 0; color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
 .list { display: grid; min-width: 0; margin: 4px 0 0; padding: 0; list-style: none; }
 .card { min-width: 0; border-bottom: 1px solid var(--ui-hair); }
@@ -72,7 +61,7 @@
 .verdict[data-verdict=fit] b { color: var(--ui-accent); }
 .verdict[data-verdict=out] b { color: var(--ui-danger-text); }
 
-/* 내게 맞추기 — 가는 줄로 나눈 물음 */
+/* 맞추기 · 내 조건 — 가는 줄로 나눈 물음 */
 .profile { display: grid; min-width: 0; margin-top: 12px; }
 .profileGrid { display: grid; min-width: 0; }
 .profileField { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 16px; min-width: 0; min-height: 54px; border-bottom: 1px solid var(--ui-hair); }
@@ -98,7 +87,6 @@ input.control { padding-right: 0; -moz-appearance: textfield; appearance: textfi
 .profileActions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; min-width: 0; margin-top: 14px; }
 .profileAction { min-height: 48px; margin: 0; padding: 0 4px; border: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 15px; white-space: nowrap; cursor: pointer; }
 .profileAction[data-primary] { border-radius: var(--ui-r); background: var(--ui-fill); color: var(--ui-on-fill); font-size: 16px; font-weight: 600; }
-.cardLink:focus-visible, .reset:focus-visible, .action:focus-visible, .matchEdit:focus-visible, .trait:focus-visible, .profileMore:focus-visible, .profileAction:focus-visible, .verdictChip:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.cardLink:focus-visible, .action:focus-visible, .matchEdit:focus-visible, .trait:focus-visible, .profileMore:focus-visible, .profileAction:focus-visible, .verdictChip:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 
 /* 작업 화면 테마가 div 에 얇은 스크롤 막대를 켠다 — 옆으로 미는 줄은 막대를 그리지 않는다(이름을 붙여 그 규칙을 이긴다) */
-.section .filters { scrollbar-width: none; }

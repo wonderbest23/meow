@@ -10,6 +10,7 @@
  *           보상을 고르면 아래 단추 금액이 바뀐다 · 투자 · 수익 · 원금 같은 말이 보이지 않는다(옛 수익배분형 alley-lunchbox · 옛 보상형 tangerine-letter 두 곳)
  * 휴대폰 폭(375)에서만 — 1440 은 같은 화면을 휴대폰 틀 안에 그린다.
  */
+import { pickPart } from "../explore-pick.mjs";
 import { mv } from "../../lib/measured/index.mjs";
 import { CORNER_PX, EDITORIAL, SHEET_CORNER_PX, editorialRgb } from "../../lib/look/editorial.mjs";
 
@@ -109,10 +110,10 @@ export default async function showcaseFrame({ page, BASE, width, mobile, check, 
 
   // 목록 — 첫 줄은 큰 사진(4:3 · 글과 같은 폭) + [이 사업으로 시작], 나머지는 72 사진 줄 · 펀딩 줄은 모은 돈 막대(가는 줄) · 줄마다 '예시' 표시
   await page.goto(`${BASE}/plan/explore#showcase`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-  await page.waitForSelector("[data-showcase-purpose=idea]", { timeout: 30000 }).catch(() => {});
+  await page.waitForSelector("[data-showcase-card]", { timeout: 30000 }).catch(() => {});
   const thumb = parseFloat(EDITORIAL.photo.thumb), meter = parseFloat(EDITORIAL.photo.bar);
   for (const purpose of ["idea", "fund"]) {
-    await click(`[data-showcase-purpose=${purpose}]`);
+    if (!(await pickPart(page, `[data-showcase-purpose=${purpose}]`))) bad(`검사 못 함: '${purpose}' 칸을 못 골랐어요`);
     await page.waitForSelector(`[data-showcase-list=${purpose}] [data-showcase-card]`, { timeout: 30000 }).catch(() => {});
     const list = await page.evaluate((purpose) => [...document.querySelectorAll(`[data-showcase-list=${purpose}] [data-showcase-card]`)].map((card) => { const img = card.querySelector("img"), bar = card.querySelector("[data-showcase-bar]"), r = img?.getBoundingClientRect(); return { id: card.dataset.showcaseCard, img: r ? { w: r.width, h: r.height, src: img.getAttribute("src"), radius: parseFloat(getComputedStyle(img).borderTopLeftRadius) } : null, bar: bar ? bar.getBoundingClientRect().height : null, mark: card.querySelector("[data-showcase-example-mark]")?.textContent ?? "", take: Boolean(card.parentElement.querySelector("[data-showcase-take]")) }; }), purpose);
     if (!list.length) { bad(`검사 못 함: '${purpose}' 목록 줄이 뜨지 않았어요`); continue; }

@@ -6,6 +6,7 @@
  *   SHOTS=<저장소 밖 폴더> node scripts/explore-preview/shots.mjs http://127.0.0.1:60411
  * 캡처는 저장소 밖 폴더에만 둔다(공개 저장소).
  */
+import { pickPart } from "../explore-pick.mjs";
 import { mkdirSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 
@@ -46,7 +47,7 @@ try {
   await shot(page, "01-둘러보기-추천-375");
   await shot(page, "02-둘러보기-추천-전체길이-375", true);
   for (const [chip, name] of [["start", "03-둘러보기-창업준비-375"], ["paper", "04-둘러보기-서류세금-375"], ["buy", "05-둘러보기-장보기주문-375"], ["all", "06-둘러보기-전체-375"]]) {
-    await page.evaluate((id) => document.querySelector(`[data-explore-chip=${id}]`)?.click(), chip); await sleep(250);
+    await pickPart(page, `[data-explore-chip=${chip}]`);
     await shot(page, name, true);
   }
   const cards = await page.evaluate(() => [...document.querySelectorAll("[data-explore-task]")].map((card) => ({ id: card.getAttribute("data-explore-task"), state: card.getAttribute("data-state"), links: [...card.querySelectorAll("a")].map((a) => a.getAttribute("href")), buttons: card.querySelectorAll("button").length })));
@@ -57,7 +58,7 @@ try {
   await page.evaluate(() => document.querySelector("[data-explore-task][data-state=soon]")?.click()); await sleep(400);
   expect(page.url() === before, "준비 중인 카드를 눌렀더니 다른 화면으로 갔어요");
   // [시작] → 자율 채팅이 열린다
-  await page.evaluate(() => document.querySelector("[data-explore-chip=featured]")?.click()); await sleep(250);
+  await pickPart(page, "[data-explore-chip=featured]");
   await Promise.all([page.waitForNavigation({ waitUntil: "networkidle2", timeout: 60000 }).catch(() => undefined), page.evaluate(() => document.querySelector("[data-explore-start]")?.click())]);
   await page.waitForSelector("[data-talk-composer] textarea", { timeout: 30000 }).catch(() => undefined);
   expect(new URL(page.url()).pathname === "/plan/talk" && Boolean(await page.$("[data-talk-composer] textarea")), `[시작]을 눌렀는데 자율 채팅이 열리지 않았어요(${page.url().replace(BASE, "")})`);
@@ -86,7 +87,7 @@ try {
   // 작은 휴대폰(340px)
   const small = await open(340, 680, "syn-1");
   await small.waitForSelector("[data-explore-task]", { timeout: 30000 });
-  await small.evaluate(() => document.querySelector("[data-explore-chip=all]")?.click()); await sleep(250);
+  await pickPart(small, "[data-explore-chip=all]");
   await shot(small, "12-둘러보기-전체-340", true);
   await small.goto(`${BASE}/plan/my`, { waitUntil: "networkidle2" }); await small.waitForSelector("[data-my-autonomy]", { timeout: 30000 });
   await shot(small, "13-내설정-340", true);

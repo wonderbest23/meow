@@ -4,28 +4,12 @@
  *   나머지    사진 72 · 이름 17 굵게 · 한 줄 14 · 돈 14 · 흐린 줄 13. 줄 사이 가는 줄
  *   상세      화면 폭 사진 → 이름 26 → 층마다 가는 줄 하나. 상자 없음. 남는 돈만 초록
  *   단추      채운 검정 하나(아래 고정) · 나머지는 글자 단추나 가는 테 네모
- * 색은 토큰만. 375px 에서 옆으로 넘치지 않게 — 고르기 줄만 옆으로 밀고 나머지는 줄바꿈(min-width: 0).
+ * 색은 토큰만. 375px 에서 옆으로 넘치지 않게 — 모두 줄바꿈(min-width: 0).
  * 규칙 시험: scripts/frame-vocabulary.test.ts · scripts/rule-editorial-look.test.ts · scripts/ui-rules.d/showcase-frame.mjs
  */
 .section { display: grid; min-width: 0; scroll-margin-top: var(--talk-top, 72px); }
 .section > * { min-width: 0; }
-.tabs, .picks { display: flex; min-width: 0; margin: 0 -16px; padding: 0 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-.tabs { gap: 20px; border-bottom: 1px solid var(--ui-hair); }
-.picks { gap: 20px; margin-top: 4px; }
-.tabs::-webkit-scrollbar, .picks::-webkit-scrollbar { display: none; }
-/* 두 글자 탭도 누르는 폭은 44 이상 — 글꼴이 좁아도 최소 26 + 좌우 9 */
-.tabs button::before, .sortText::before { content: ""; position: absolute; inset: 0 -9px; }
-.tabs button, .sortText { position: relative; flex: none; min-width: 26px; height: 44px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 15px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.tabs button[aria-pressed=true] { color: var(--ui-ink); font-weight: 700; box-shadow: inset 0 -2px 0 var(--ui-ink); }
-.sortText { font-size: 14px; }
-.sortText[aria-pressed=true] { color: var(--ui-ink); font-weight: 700; }
-.pick { position: relative; flex: none; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--ui-sub); font-size: 14px; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.pick svg { flex: none; width: 16px; height: 16px; }
-.pick[data-on] { color: var(--ui-ink); font-weight: 700; }
-/* 글자 16 — 아이폰이 화면을 키우지 않게 */
-.pick select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font: inherit; font-size: 16px; cursor: pointer; appearance: none; -webkit-appearance: none; }
-.pick:focus-within { outline: 2px solid var(--app-focus-ring); outline-offset: -4px; }
-.fundNote { margin: 4px 0 0; color: var(--ui-sub); font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.fundNote { margin: 10px 0 0; color: var(--ui-sub); font-size: 13px; line-height: 1.5; word-break: keep-all; }
 
 .list { display: grid; min-width: 0; margin: 12px 0 0; padding: 0; list-style: none; }
 .list > li { min-width: 0; border-bottom: 1px solid var(--ui-hair); }
@@ -192,10 +176,9 @@
 .confirmSoft { min-height: 48px; padding: 0 12px; border-color: var(--ui-hair); font-size: 16px; }
 .sheetRows { margin-top: 12px; }
 
-.card:focus-visible, .lead:focus-visible, .take:focus-visible, .plain:focus-visible, .tabs button:focus-visible, .sortText:focus-visible, .textButton:focus-visible, .owner:focus-visible, .reward:focus-visible, .rowLink:focus-visible, .field:focus-visible, .press:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: var(--ui-r-tag); }
+.card:focus-visible, .lead:focus-visible, .take:focus-visible, .plain:focus-visible, .textButton:focus-visible, .owner:focus-visible, .reward:focus-visible, .rowLink:focus-visible, .field:focus-visible, .press:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: var(--ui-r-tag); }
 
 /* 작업 화면 테마가 div 에 얇은 스크롤 막대를 켠다 — 옆으로 미는 줄은 막대를 그리지 않는다(이름을 붙여 그 규칙을 이긴다) */
-.section .tabs, .section .picks { scrollbar-width: none; }
 
 /* 찾아보기 맨 아래 — 다른 AI 에서 쓰기 */
 .forAi { display: grid; justify-items: start; min-width: 0; margin-top: 20px; }

@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { useT } from "../../../lib/i18n/client";
-import { EXPLORE_ALL_VIEWS, EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_CHIPS_LABEL, EXPLORE_EMPTY, EXPLORE_TASKS, EXPLORE_VIEW_LABEL, exploreCleanHash, exploreStartHref, exploreViewHash, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
+import { EXPLORE_ALL_VIEWS, EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_EMPTY, EXPLORE_TASKS, EXPLORE_VIEW_LABEL, exploreCleanHash, exploreStartHref, exploreViewHash, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
 import { orderByTaste, topField, topicTag } from "../../../lib/explore/taste";
 import { showcaseCategoryLabel, type ShowcaseCategoryId } from "../../../lib/explore/showcase-data";
 import type { HubLessonView } from "../../../lib/startup-hub/lessons";
 import { HUB_TEXT } from "../../../lib/startup-hub/text";
 import { ExploreSheet } from "./ExploreSheet";
 import styles from "./explore.module.css";
+import ExploreBar, { type BarPart } from "./ExploreBar";
 import { EXPLORE_FRAME, ExploreHead } from "./ExploreHead";
 import FitSheet from "./FitSheet";
 import ShowcaseSection from "./ShowcaseSection";
@@ -23,15 +24,16 @@ const EXPLORE_SOON = "준비 중";
 
 /*
  * 찾아보기 — 세 보기를 한 화면에서(2026-12-25 사장님 "이 세가지 커뮤니티에 모든핵심이있어 이게 제일중요해"). 모양은 나노바나나 3 시안(lib/look/editorial.json): 흰 종이 · 검정 글 · 가는 줄 · 큰 글자.
- *   제목 줄   '찾아보기' + 오른쪽 '내게 맞추기'(FitSheet — 세 보기가 같이 쓰는 조건 하나. 고르면 고른 말로 바뀐다)
  *   보기 전환 맡길 일 · 사업 구경 · 창업 정보(밑줄 탭). 주소 #showcase · #startup(안쪽 칸은 #startup/learn 처럼)
- *   맡길 일   분류는 글자 탭 한 줄 → 가는 줄로 나눈 목록(제목 + 한 줄). 맨 위 '최근에 본 일' 하나는 크게. 줄을 누르면 상세 시트(ExploreSheet) — 맡기는 단추는 시트의 [이 일 맡기기] 하나
+ *   한 줄     그 아래 둘뿐(ExploreBar — 세 보기가 같다): 왼쪽 '지금 보는 것 ⌄' · 오른쪽 '맞추기'(고르기와 내 조건). 탭 두 줄 · 펼침 단추 여럿을 한꺼번에 보이지 않는다
+ *   맡길 일   분류는 왼쪽 단추 안에 → 가는 줄로 나눈 목록(제목 + 한 줄). 맨 위 '최근에 본 일' 하나는 크게. 줄을 누르면 상세 시트(ExploreSheet) — 맡기는 단추는 시트의 [이 일 맡기기] 하나
  *   준비 중   제목 옆 '준비 중' — 시트에서도 맡길 수 없다
  *   순서      맞춤(use-taste.ts · lib/explore/taste.ts) — 이 기기에서만 배운다. 배운 것이 없으면 표의 순서 그대로
  *   창업 정보 성공 사례 · 투자 · 배우기는 늘 있고, 지원사업 칸은 서버가 켜짐이라고 넘길 때만(startupInfo)
  * 규칙 시험: scripts/explore-tasks.test.ts · scripts/rule-editorial-look.test.ts · scripts/startup-hub.test.ts · scripts/ui-rules.mjs('찾아보기')
  */
 type Chip = (typeof EXPLORE_CHIPS)[number]["id"];
+const TASK_PARTS: readonly BarPart[] = EXPLORE_CHIPS.map((item) => ({ id: item.id, label: item.label, mark: { "data-explore-chip": item.id } }));
 
 export default function Explore({ selfSteps = {}, startupInfo = false, people = false, lessons = [] }: { /** 사업 구경의 사람들 칸 */ people?: boolean; selfSteps?: Readonly<Record<string, readonly string[]>>; startupInfo?: boolean; lessons?: readonly HubLessonView[] }) {
   const t = useT();
@@ -71,21 +73,17 @@ export default function Explore({ selfSteps = {}, startupInfo = false, people = 
   const recent = chip === "featured" ? EXPLORE_TASKS.find((task) => task.id === recentId && exploreStartHref(task)) : undefined;
   const { stage, industry, region } = taste.profile;
   const fit = [industry ? t(`explore.startup.match.industry.${industry}`) : "", region ?? "", !industry && !region && stage ? t(`explore.startup.match.stage.${stage}`) : ""].filter(Boolean).join(" · ");
+  const onFit = () => setFitting(true);
   const learned = taste.ready && !industry && view === "showcase" ? topField(taste.settled, taste.now) : null;
 
   return <TalkSideScreen {...EXPLORE_FRAME}>
     <div className={styles.screen} data-explore-screen="">
-      <div className={styles.headRow}><ExploreHead />
-        <button type="button" className={styles.fit} aria-haspopup="dialog" aria-expanded={fitting} onClick={() => setFitting(true)} data-startup-match-open="" data-on={fit ? "" : undefined}>{fit || HUB_TEXT.fit}</button>
-      </div>
+      <ExploreHead />
       <div className={styles.views} role="tablist" aria-label={EXPLORE_VIEW_LABEL} data-explore-view="">
         {EXPLORE_ALL_VIEWS.map((item) => <button key={item.id} type="button" role="tab" aria-selected={view === item.id} onClick={() => pickView(item.id)} data-explore-view-tab={item.id}>{item.label}</button>)}
       </div>
-      {learned ? <p className={styles.learned} data-explore-learned="">{HUB_TEXT.because(showcaseCategoryLabel(learned as ShowcaseCategoryId))}</p> : null}
-      {view === "showcase" ? <ShowcaseSection taste={taste} people={people} /> : view === "startup" ? <StartupHub support={startupInfo} lessons={lessons} taste={taste} onFit={() => setFitting(true)} onTask={showId} /> : <>
-        <div className={styles.chips} role="group" aria-label={EXPLORE_CHIPS_LABEL}>
-          {EXPLORE_CHIPS.map((item) => <button key={item.id} type="button" className={styles.chip} aria-pressed={chip === item.id} onClick={() => setChip(item.id)} data-explore-chip={item.id}>{item.label}</button>)}
-        </div>
+      {view === "showcase" ? <ShowcaseSection taste={taste} people={people} fit={fit} onFit={onFit} learned={learned ? HUB_TEXT.because(showcaseCategoryLabel(learned as ShowcaseCategoryId)) : ""} /> : view === "startup" ? <StartupHub support={startupInfo} lessons={lessons} taste={taste} fit={fit} onFit={onFit} onTask={showId} /> : <>
+        <ExploreBar name={HUB_TEXT.tasks} parts={TASK_PARTS} part={chip} onPart={(id) => setChip(id as Chip)} fit={fit} onFit={onFit} />
         {recent ? <button type="button" className={styles.recent} onClick={() => show(recent)} data-explore-recent={recent.id}>
           <small>{HUB_TEXT.recent}</small><strong>{recent.title}</strong><span>{recent.line}</span>
         </button> : null}

@@ -63,6 +63,7 @@ import { compareCardRule } from "./ui-rules-compare-card.mjs";
 import { talkExtras } from "./ui-rules-talk-extras.mjs";
 import { measuredValues } from "./ui-rules-measured-values.mjs";
 import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
+import { openTune, pickPart, tune } from "./explore-pick.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -655,9 +656,10 @@ const MEASURED_EXPLORE = [
   ["큰 제목", "[data-explore-screen] h1", { fontSize: "22px", fontWeight: "700", color: C.ink }],
   ["고른 보기", "[data-explore-view-tab][aria-selected=true]", { minH: TAP, borderTopLeftRadius: "0px", backgroundColor: C.clear, fontWeight: "700", color: C.ink }],
   ["안 고른 보기", "[data-explore-view-tab][aria-selected=false]", { minH: TAP, backgroundColor: C.clear, color: C.sub }],
-  // 분류는 알약 · 색 바탕이 아니라 글자 탭 — 고른 것은 굵게 + 초록 밑줄(lib/look/editorial.json tab)
-  ["고른 분류", "[data-explore-chip][aria-pressed=true]", { minH: NE.chipTap, borderTopLeftRadius: "0px", borderTopWidth: "0px", backgroundColor: C.clear, color: C.ink, fontWeight: "700", textDecorationLine: "underline", textDecorationColor: C.accent }],
-  ["안 고른 분류", "[data-explore-chip][aria-pressed=false]", { minH: NE.chipTap, backgroundColor: C.clear, color: C.sub, textDecorationLine: "none" }],
+  // 지금 보는 것 · 맞추기(2026-12-25 — 분류 줄 대신 둘뿐, ExploreBar) — 알약 · 색 바탕 없음. 고른 분류는 창 안에서 고른다
+  ["지금 보는 것", "[data-explore-part-open]", { height: EDITORIAL.explore.bar.tap, borderTopWidth: "0px", backgroundColor: C.clear, color: C.ink, fontWeight: "700", fontSize: EDITORIAL.explore.bar.text }],
+  ["지금 보는 것의 네모", "[data-explore-part-open]", { pseudo: "::before", height: EDITORIAL.explore.bar.box, borderTopLeftRadius: R, borderTopWidth: "1px", borderTopColor: C.hair, backgroundColor: C.clear }],
+  ["맞추기", "[data-startup-match-open]", { height: EDITORIAL.explore.bar.tap, borderTopWidth: "0px", backgroundColor: C.clear, color: C.ink, fontSize: EDITORIAL.explore.bar.text }],
   // 일감은 카드가 아니라 가는 줄 — 제목 17 · 설명 한 줄 14 · 오른쪽 ›
   ["일감 줄", "[data-explore-task]", { backgroundColor: C.clear, borderTopLeftRadius: "0px", borderTopWidth: "0px", borderLeftWidth: "0px", borderBottomWidth: "1px", borderBottomColor: C.hair, paddingTop: NE.rowPad, paddingBottom: NE.rowPad }],
   ["일감 제목", "[data-explore-task][data-state=ready] [data-explore-title]", { fontSize: NE.title, fontWeight: "700", color: C.ink }],
@@ -666,7 +668,8 @@ const MEASURED_EXPLORE = [
 ];
 const GAPS_EXPLORE = [
   ["좌우 16(제목)", "@view", "left", "[data-explore-screen] h1", "left", 16],
-  ["좌우 16(첫 분류)", "@view", "left", "[data-explore-chip]", "left", 16],
+  ["좌우 16(지금 보는 것)", "@view", "left", "[data-explore-part-open]", "left", 16],
+  ["좌우 16(맞추기)", "[data-startup-match-open]", "right", "@view", "right", 16],
   ["좌우 16(줄)", "@view", "left", "[data-explore-task]", "left", 16],
   // 제목 아래 보기 전환(우리 모양 explore.viewSwitch)
   ["제목 → 보기 전환", "[data-explore-screen] h1", "bottom", "[data-explore-view]", "top", 12],
@@ -1527,7 +1530,7 @@ try {
         await check(page, "둘러보기(추천)", at);
         await measured(page, at, "둘러보기", "side", "/plan/explore");
         await measure(page, at, "둘러보기", MEASURED_EXPLORE, GAPS_EXPLORE);
-        await page.evaluate(() => document.querySelector("[data-explore-chip=all]")?.click()); await sleep(300);
+        if (!(await pickPart(page, "[data-explore-chip=all]"))) violations.push(`${at}px · 둘러보기 · 창에서 '전체'를 못 골랐어요`);
         await measure(page, at, "둘러보기(전체)", [["묶음 라벨", "[data-explore-group]", { fontSize: NE.group, fontWeight: "700", color: C.ink }]], []);
         const cards = await page.evaluate(`[...document.querySelectorAll("[data-explore-task]")].map(card => ({ id: card.getAttribute("data-explore-task"), state: card.getAttribute("data-state"), links: [...card.querySelectorAll("a")].map(a => a.getAttribute("href")), buttons: card.querySelectorAll("button").length, text: card.innerText }))`);
         if (cards.length < 24) violations.push(`${at}px · 둘러보기(전체) · 일감이 ${cards.length}개뿐이에요(24개 이상이어야 해요)`);
@@ -1581,9 +1584,9 @@ try {
         if (!(await page.$("[data-showcase-card]"))) violations.push(`${width}px · 사업 구경 · 검사 못 함: 주소 #showcase 로 들어와도 카드가 뜨지 않았어요`);
         else {
           // 고르기 상자(select) — 1440px 는 틀 안 화면이라 화면 안에서 고른다(React 가 알아채게 값을 넣고 change 를 보낸다)
-          const pickShowcase = async (id, value) => { await page.evaluate((id, value) => { const el = document.querySelector(`[data-showcase-filter=${id}] select`); if (!el) return; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value); el.dispatchEvent(new Event("change", { bubbles: true })); }, id, value); await sleep(300); };
+          const pickShowcase = async (id, value) => { if (!(await tune(page, `[data-showcase-filter=${id}]`, value))) violations.push(`${width}px · 사업 구경 · [맞추기]에서 ${id} 를 못 골랐어요`); };
           const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), stage: card.getAttribute("data-stage"), text: card.innerText })));
-          if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-section]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 · 목록 머리에 '예시로 만든 사업이에요'가 없어요`);
+          if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-section]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 · 목록에 '예시로 만든 사업이에요'가 없어요`);
           for (const card of await cardInfo()) {
             if (!/예시/.test(card.text)) violations.push(`${width}px · 사업 구경 · ${card.id}: 카드에 '예시' 표시가 없어요`);
             if (card.href !== `/plan/explore/showcase/${card.id}`) violations.push(`${width}px · 사업 구경 · ${card.id}: 카드가 상세로 가지 않아요(${card.href})`);
@@ -1601,15 +1604,16 @@ try {
           if (!open.length || open.some(card => card.stage !== "open")) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
           await check(page, "사업 구경(걸러 보기)", width);
           // 펀딩 — 모집 중인 사업만, 카드마다 막대 · % · 남은 날. 마감 임박순(남은 날이 줄지 않는다)
-          await page.evaluate(() => document.querySelector("[data-showcase-purpose=fund]")?.click()); await sleep(300);
+          if (!(await pickPart(page, "[data-showcase-purpose=fund]"))) violations.push(`${width}px · 사업 구경 · 펀딩을 못 골랐어요`);
           const funds = await page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), bar: !!card.querySelector("[data-showcase-bar]"), text: card.innerText, left: Number(card.getAttribute("data-days-left")) })));
           if (!funds.length) violations.push(`${width}px · 사업 구경(펀딩) · 카드가 없어요`);
           for (const card of funds) if (!card.bar || !/\d+%/.test(card.text) || !/(\d+일 남음|오늘 마감|목표를 다 모았어요)/.test(card.text) || !/예시/.test(card.text)) violations.push(`${width}px · 사업 구경(펀딩) · ${card.id}: 막대 · % · 남은 날 · '예시' 중 빠진 것이 있어요`);
           for (const card of funds) if (/투자|수익배분형|지분형|배당/.test(card.text)) violations.push(`${width}px · 사업 구경(펀딩) · ${card.id}: 투자 낱말이 보여요(보상형 하나)`);
           if (funds.some((card, i) => i && card.left < funds[i - 1].left)) violations.push(`${width}px · 사업 구경(펀딩) · 마감 임박순이 아니에요`);
           await check(page, "사업 구경(펀딩)", width);
-          await page.evaluate(() => document.querySelector("[data-showcase-purpose=idea]")?.click()); await sleep(300);
-          if (!(await page.$("[data-showcase-filter=category]"))) violations.push(`${width}px · 사업 구경 · [아이디어 얻기]로 돌아와도 업종 고르기가 없어요`);
+          if (!(await pickPart(page, "[data-showcase-purpose=idea]"))) violations.push(`${width}px · 사업 구경 · 예시 사업으로 못 돌아와요`);
+          if (!(await openTune(page)) || !(await page.$("[data-showcase-filter=category] select"))) violations.push(`${width}px · 사업 구경 · 예시 사업으로 돌아와도 [맞추기]에 업종 고르기가 없어요`);
+          await page.evaluate(() => document.querySelector("[data-explore-tune-done]")?.click()); await sleep(300);
         }
         // 상세 — 죽은 단추 없음
         const shot = () => page.evaluate(() => { const root = document.querySelector("[data-showcase-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });

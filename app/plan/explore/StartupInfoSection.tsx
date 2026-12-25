@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import { useT } from "../../../lib/i18n/client";
 import { noticeKeyChips, stageRange, type KeyChip, type StageRange, type WhoKind } from "../../../lib/startup-info/keypoint";
 import { summaryParts } from "../../../lib/startup-info/highlight";
 import { STARTUP_GROUPS, dDay, filterNotices, groupOf, kstToday, noticeFacets, noticeGroups, soonNotices, type StartupGroup, type StartupNotice, type StartupPick } from "../../../lib/startup-info/domain";
 import { MATCH_VERDICTS, matchView, orderByMatch, profileIsEmpty, type MatchReason, type MatchResult, type MatchTrait, type MatchVerdict, type StartupProfile } from "../../../lib/startup-info/match";
+import ExploreBar, { type BarProps } from "./ExploreBar";
 import styles from "./startup-info.module.css";
 
 /*
@@ -15,9 +15,9 @@ import styles from "./startup-info.module.css";
  *   바깥 글(제목 · 기관 · 요약)은 서버가 평문으로 고친 것을 글로만 그린다(HTML 로 그리지 않는다). 원문 링크는 https 일 때만, 새 창.
  *   자격은 우리가 판정하지 않는다 — 맨 아래에 출처와 '원문에서 꼭 확인'을 밝힌다. 금액은 따로 뽑아 적지 않는다(틀릴 수 있다).
  * 모양(2026-12-25 나노바나나 3 시안 — lib/look/editorial.json): 신문의 마감표처럼. 왼쪽 큰 D-day, 오른쪽 제목 · 누가 · 어디. 상자 · 배지 · 형광펜 · 그림 네모 없음.
- *   고르기 한 줄 지역 · 분야 · 단계(네이티브 select) + 초기화
+ *   고르기   지역 · 분야 · 단계는 [맞추기] 안에(ExploreBar) — 첫 화면은 바로 공고부터
  *   오늘 마감 · 곧 마감돼요  D-7 이내 가장 급한 1~3건은 크게(없으면 묶음을 그리지 않는다) · 그 아래 '접수 중인 공고'(겹치지 않는다)
- * 내 조건(2026-12-18) — '내게 맞추기'(FitSheet)에서 고른 것을 받는다(use-taste.ts — 이 기기에만). 서버로 보내지 않는다(공고 목록 길은 몸 · 쿼리 없이 그대로).
+ * 내 조건(2026-12-18) — '내 조건'(FitSheet)에서 고른 것을 받는다(use-taste.ts — 이 기기에만). 서버로 보내지 않는다(공고 목록 길은 몸 · 쿼리 없이 그대로).
  *   조건이 비었으면 목록 · 순서 그대로. 넣었으면 판정(맞아요 → 확인 필요 → 조건 다름)으로 가르고, 판정 단추 셋으로 하나만 볼 수 있다. 이유는 쉬운 한 문장 두 개까지.
  *   규칙 시험: scripts/rule-startup-highlight.test.ts · scripts/rule-startup-useful.test.ts
  * 글은 문구 표(lib/i18n — explore.startup.*). 규칙 시험: scripts/startup-info.test.ts
@@ -102,7 +102,7 @@ function NoticeCard({ notice, today, hero, match, t }: { notice: StartupNotice; 
   </li>;
 }
 
-export default function StartupInfoSection({ profile, onFit }: { profile: StartupProfile; onFit(): void }) {
+export default function StartupInfoSection({ profile, bar }: { profile: StartupProfile; bar: BarProps }) {
   const t = useT();
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [tries, setTries] = useState(0);
@@ -155,6 +155,7 @@ export default function StartupInfoSection({ profile, onFit }: { profile: Startu
 
   return <section className={styles.section} data-startup-section="" aria-labelledby="startup-info-title">
     <h2 id="startup-info-title" className={styles.hidden}>{t("explore.startup.title")}</h2>
+    <ExploreBar {...bar} fit={matched ? "" : bar.fit} count={visible.length} onReset={reset} picks={notices ? FILTERS.filter((filter) => options[filter.id].length).map((filter) => ({ id: filter.id, label: t(filter.label), value: pick[filter.id] ?? "all", any: true, mark: { "data-startup-filter": filter.id }, options: options[filter.id].map((option) => ({ id: option.value, label: option.text })), set: (value: string) => choose(filter.id, value === "all" ? "" : value) })) : []} />
     {phase.kind === "ready" && phase.sample ? <p className={styles.sample} data-startup-sample="">{t("explore.startup.sample")}</p> : null}
 
     {phase.kind === "loading" ? <ul className={styles.list} role="status" aria-label={t("explore.startup.loading")} aria-busy="true" data-startup-loading="">
@@ -167,24 +168,9 @@ export default function StartupInfoSection({ profile, onFit }: { profile: Startu
     </div> : null}
 
     {notices !== null ? <>
-      <div className={styles.filters} data-startup-filters="">
-        {FILTERS.map((filter) => {
-          const value = pick[filter.id] ?? "";
-          const now = options[filter.id].find((option) => option.value === value);
-          return options[filter.id].length ? <label key={filter.id} className={styles.filter} data-on={now ? "" : undefined} data-startup-filter={filter.id}>
-            <span aria-hidden="true">{now ? now.text : t(filter.label)}</span><ChevronDown aria-hidden="true" />
-            <select aria-label={t(filter.label)} value={now ? value : ""} onChange={(event) => choose(filter.id, event.target.value)}>
-              <option value="">{t("explore.startup.filter.any")}</option>
-              {options[filter.id].map((option) => <option key={option.value} value={option.value}>{option.text}</option>)}
-            </select>
-          </label> : null;
-        })}
-        {picked ? <button type="button" className={styles.reset} onClick={reset} data-startup-reset="">{t("explore.startup.reset")}</button> : null}
-      </div>
-
       {matched ? <div className={styles.match} data-startup-match="on">
         <p className={styles.matchFacts}>{profileFacts(profile, t)}</p>
-        <button type="button" className={styles.matchEdit} onClick={onFit} data-startup-match-edit="">{t("explore.startup.match.edit")}</button>
+        <button type="button" className={styles.matchEdit} onClick={bar.onFit} data-startup-match-edit="">{t("explore.startup.match.edit")}</button>
         <p className={styles.matchNote}>{t("explore.startup.match.confirm")}</p>
       </div> : null}
 
@@ -195,7 +181,7 @@ export default function StartupInfoSection({ profile, onFit }: { profile: Startu
       </div> : null}
 
       {visible.length ? <>
-        {matched ? null : <p className={styles.count} data-startup-count={visible.length}>{t("explore.startup.count", { n: visible.length })}</p>}
+        {matched ? null : <p className={styles.hidden} role="status" data-startup-count={visible.length}>{t("explore.startup.count", { n: visible.length })}</p>}
         {matched ? <ul className={styles.list} aria-label={t("explore.startup.match.title")} data-startup-list="matched">{visible.slice(0, shown).map((notice) => <NoticeCard key={notice.id} notice={notice} today={today} hero={soonIds.has(notice.id)} match={matched.results.get(notice.id)} t={t} />)}</ul> : null}
         {!matched && soon.length ? <>
           <h3 className={styles.sub} id="startup-info-soon">{t(soon.every((notice) => dDay(notice.endDate, today) === 0) ? "explore.startup.today" : "explore.startup.soonTitle")}</h3>
@@ -208,6 +194,7 @@ export default function StartupInfoSection({ profile, onFit }: { profile: Startu
         {paged.length > shown ? <button type="button" className={styles.action} onClick={() => setShown(shown + PAGE)} data-startup-more="">{t("explore.startup.more")}</button> : null}
       </> : <div className={styles.empty} data-startup-empty="">
         <p>{t(picked ? "explore.startup.emptyFiltered" : matched && list.length ? "explore.startup.match.emptyFit" : "explore.startup.empty")}</p>
+        {picked ? <button type="button" className={styles.action} onClick={reset} data-startup-reset="">{t("explore.startup.reset")}</button> : null}
       </div>}
 
       <p className={styles.source} data-startup-source="">{t("explore.startup.source")}</p>

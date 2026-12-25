@@ -23,7 +23,7 @@ import { EXPLORE_TASKS, exploreSentence } from "../lib/explore/tasks";
  *   (f) 저장소: 응원 · 저장 · 단골 · 예시 참여 · 협업 · 질문이 저장되고, 손댄 값은 걸러진다
  *   (j) 시작 노트(2026-12-08) — 모든 사업에 있고 숫자가 서로 맞는다: 비용 나눔 합 = 비용대 안 · 손익은 영업 중만(매출 범위 안 · 비용 < 매출) ·
  *       모집 목표 ≤ 시작 비용(준비 중) / 시작 비용 두 배(영업 중 — 늘리는 돈) · 첫 걸음은 '지금 되는 일'만 · 조심할 점 한 줄
- *   (k) 쓰임 세 가지 — 아이디어 얻기(모든 사업) · 펀딩(열린 모집만, 마감 임박순 · 많이 모인 순) · 내 참여 · 저장(이 기기의 예시 참여 · 저장한 사업)
+ *   (k) 쓰임 세 가지 — 예시 사업(모든 사업) · 펀딩(열린 모집만, 마감 임박순 · 많이 모인 순) · 내 참여 · 저장(이 기기의 예시 참여 · 저장한 사업)
  *   (l) 눌러서 보이는 화면(2026-12-08) — 예시 참여는 확인 시트를 거친다(금액 · 돌려받는 것 · 알아 둘 것 → 바뀐 것 · 어디서 다시 보는지) ·
  *       대화로 넘길 때 사업 맥락이 초안에 실린다(주소에는 번호만) · 저장 안내가 실제 칸 이름과 같다 · 목록 상태(쓰임 · 칩 · 펼친 수 · 스크롤)는 돌아와도 그대로 ·
  *       없는 번호 · 불러오기 실패 · 끝난 모집 화면이 있다 · 44개 사업 값이 서로 맞는다(고를 금액 · 비율 · 남은 날)
@@ -129,9 +129,10 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
   }
 }
 
-// ── (k) 쓰임 세 가지 — 아이디어 얻기 · 펀딩 · 내 참여 · 저장 ──
+// ── (k) 쓰임 세 가지 — 예시 사업 · 펀딩 · 내 참여 · 저장 ──
 {
-  assert.deepEqual(SHOWCASE_PURPOSES.map((item) => item.label), ["아이디어 얻기", "펀딩", "내 참여 · 저장"]);
+  assert.deepEqual(SHOWCASE_PURPOSES.map((item) => item.label), ["예시 사업", "펀딩", "내 참여 · 저장"]);
+  for (const item of SHOWCASE_PURPOSES) assert.ok(item.line.length >= 6 && item.line.length <= 24, `${item.label}: 무엇이 있는지 한 줄`);
   const now = new Date("2026-12-10T12:00:00+09:00");
   const funds = showcaseFundList({}, now);
   assert.deepEqual(funds.map((b) => b.id).sort(), SHOWCASE_BUSINESSES.filter((b) => b.campaign).map((b) => b.id).sort(), "펀딩에는 모집 중인 사업만(12월엔 모두 열려 있다)");
@@ -207,7 +208,7 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
   const section = strip(read("app/plan/explore/ShowcaseSection.tsx"));
   for (const mark of ["data-showcase-mine=\"\"", "data-showcase-mine-sum", "data-showcase-mine-list=\"pledges\"", "data-showcase-mine-list=\"saved\"", "data-showcase-mine-empty=\"pledges\"", "data-showcase-mine-empty=\"saved\"", "data-showcase-go=\"fund\"", "data-showcase-go=\"idea\"", "data-showcase-failed", "data-showcase-retry", "data-showcase-pledge-state", "data-showcase-card-pledge"])
     assert.ok(section.includes(mark), `사업 구경 목록: ${mark}`);
-  assert.match(section, /purpose === "fund"[\s\S]*?data-showcase-fund-none=""/, "열린 모집이 하나도 없으면 '조건 지우기'(아무 일 없음) 대신 아이디어 얻기로");
+  assert.match(section, /purpose === "fund"[\s\S]*?data-showcase-fund-none=""/, "열린 모집이 하나도 없으면 '조건 지우기'(아무 일 없음) 대신 예시 사업으로");
   assert.match(section, /repo\.pledges\(\)/, "내 참여는 저장소에서(이 기기)");
   for (const text of (Object.values(SHOWCASE_MINE_TEXT) as unknown[]).filter((value): value is string => typeof value === "string")) assert.ok(text.length >= 3 && text.length <= 48, `내 참여 글 짧게 — ${text}`);
   // 돌아오기 — 목록 상태를 세션에 두고 되살린다(쓰임 · 칩 · 펼친 수 · 스크롤)
@@ -329,9 +330,9 @@ const storeChecks = (async () => {
   const detail = strip(read("app/plan/explore/showcase/[id]/ShowcaseDetail.tsx"));
   const invest = strip(read("app/plan/explore/showcase/[id]/RewardPanel.tsx"));
   const explore = read("app/plan/explore/Explore.tsx");
-  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} people=\{people\} \/>/, "사업 구경은 맨 위 보기 전환의 한 칸(긴 목록 아래가 아니다)");
+  assert.match(explore, /view === "showcase" \? <ShowcaseSection taste=\{taste\} people=\{people\} fit=/, "사업 구경은 맨 위 보기 전환의 한 칸(긴 목록 아래가 아니다)");
   assert.match(SHOWCASE_EXAMPLE_LABEL, /예시/);
-  assert.match(section, /\{SHOWCASE_EXAMPLE_LABEL\}/, "목록 머리에 '예시로 만든 사업이에요'");
+  assert.match(section, /\{SHOWCASE_EXAMPLE_LABEL\}/, "목록 첫 사업에 '예시로 만든 사업이에요'");
   assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-example-mark="">예시<\/span>/, "카드마다 '예시'");
   // 카드 그림은 그 사업의 사진(2026-12-25 — 이모지 표지 대신. 무슨 사업인지가 먼저 보인다). 지어낸 사업이니 AI 로 만든 사진이라고 목록 · 상세에 적는다
   assert.match(section, /src=\{showcasePhoto\(business\.id\)\}[^\n]*data-showcase-cover=""/, "카드마다 그 사업의 사진"); assert.match(section, /data-showcase-card=[\s\S]{0,200}?\{photo\(business, lead\)\}/);
@@ -339,7 +340,7 @@ const storeChecks = (async () => {
   for (const [name, src] of [["목록", section], ["상세", detail]] as const) assert.match(src, /data-showcase-example=""[^\n]*\{HUB_TEXT\.photoNote\}/, `${name}: 사진이 AI 그림이라고 적는다`);
   assert.match(HUB_TEXT.photoNote, /사진.*AI|AI.*사진/);
   for (const business of SHOWCASE_BUSINESSES) assert.ok(existsSync(new URL(`../public${showcasePhoto(business.id)}`, import.meta.url)), `${business.id}: 사진 파일이 있다`);
-  assert.match(section, /SHOWCASE_PURPOSES\.map\(/, "맨 위에 쓰임 세 가지(아이디어 얻기 · 펀딩 · 내 참여 · 저장)");
+  assert.match(section, /SHOWCASE_PURPOSES\.map\(/, "쓰임 세 가지(예시 사업 · 펀딩 · 내 참여 · 저장)는 표에서");
   assert.match(section, /showcaseFundList\(/, "펀딩은 열린 모집만 · 정렬은 자료 함수로");
   assert.match(section, /showcaseCampaignFull\(campaign\) \? SHOWCASE_FULL_TEXT\.state : showcaseDaysLeftLabel\(/, "다 모은 모집 카드는 남은 날 대신 '목표를 다 모았어요'");
   assert.match(section, /data-showcase-bar=""[\s\S]*?showcaseRaisedPct\(campaign\)[\s\S]*?showcaseDaysLeftLabel\(/, "모집 카드: 막대 · % · 남은 날");

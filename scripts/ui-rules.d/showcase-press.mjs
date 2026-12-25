@@ -7,6 +7,8 @@
  *   없는 번호   공통 404 가 아니라 '찾는 사업이 없어요' + 사업 구경으로 돌아가는 단추
  * 소스 쪽 규칙: scripts/explore-tasks.test.ts (h) · scripts/explore-showcase.test.ts (l). 휴대폰 폭(375)에서만.
  */
+import { nowPart, pickPart } from "../explore-pick.mjs";
+
 export default async function showcasePress({ page, BASE, width, mobile, violations, sleep }) {
   if (!mobile) return;
   const bad = (line) => violations.push(`${width}px · 찾아보기 눌러 보기 · ${line}`);
@@ -15,8 +17,8 @@ export default async function showcasePress({ page, BASE, width, mobile, violati
 
   // ── 일감 시트 ──
   await login("/plan/explore");
-  if (!(await page.waitForSelector("[data-explore-chip]", { timeout: 30000 }).then(() => true).catch(() => false))) { bad("검사 못 함: 찾아보기가 뜨지 않았어요"); return; }
-  await click("[data-explore-chip=all]"); await sleep(300);
+  if (!(await page.waitForSelector("[data-explore-task]", { timeout: 30000 }).then(() => true).catch(() => false))) { bad("검사 못 함: 찾아보기가 뜨지 않았어요"); return; }
+  if (!(await pickPart(page, "[data-explore-chip=all]"))) bad("맡길 일에서 '전체'를 못 골랐어요");
   const openTask = async (id) => { await click(`[data-explore-open="${id}"]`); return page.waitForSelector(`dialog[data-explore-sheet="${id}"][open]`, { timeout: 5000 }).then(() => true).catch(() => false); };
   if (!(await openTask("market-check"))) bad("지금 되는 일(market-check) 시트가 열리지 않았어요");
   else {
@@ -61,18 +63,17 @@ export default async function showcasePress({ page, BASE, width, mobile, violati
 
   // ── 돌아오기 — 펀딩 칸을 지킨다 ──
   await login("/plan/explore#showcase");
-  if (await page.waitForSelector("[data-showcase-purpose=fund]", { timeout: 30000 }).then(() => true).catch(() => false)) {
-    await click("[data-showcase-purpose=fund]"); await sleep(400);
+  if (await pickPart(page, "[data-showcase-purpose=fund]")) {
     const card = await page.evaluate(() => { const a = document.querySelector("[data-showcase-card] a, a[data-showcase-card]"); return a?.getAttribute("href") ?? ""; });
     if (card) {
       await click("[data-showcase-card] a, a[data-showcase-card]");
       await page.waitForSelector("[data-showcase-screen]", { timeout: 20000 }).catch(() => {});
       await page.evaluate(() => history.back()); await sleep(1500);
-      await page.waitForSelector("[data-showcase-purpose]", { timeout: 20000 }).catch(() => {}); await sleep(500);
-      const pressed = await page.evaluate(() => document.querySelector("[data-showcase-purpose][aria-pressed=true], [data-showcase-purpose][aria-selected=true]")?.dataset.showcasePurpose ?? "");
+      await page.waitForSelector("[data-explore-part-open]", { timeout: 20000 }).catch(() => {}); await sleep(500);
+      const pressed = await nowPart(page);
       if (pressed !== "fund") bad(`상세에서 ←로 돌아오면 고른 칸(펀딩)이 풀려요(지금 '${pressed || "없음"}')`);
     }
-  } else bad("사업 구경 쓰임 칸이 뜨지 않았어요");
+  } else bad("사업 구경에서 펀딩을 못 골랐어요");
 
   // ── 없는 번호 ──
   await login("/plan/explore/showcase/no-such-business");
