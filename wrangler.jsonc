@@ -156,6 +156,8 @@
     // 사장님 문자 알림(새 문의·주간 리포트, 알리고 중계 v3). 중계 주소·비밀값·모드는 대표 알림과 같은 비밀값을 쓴다.
     // 중계가 아직 v3 전이면 요청이 거절될 뿐 문자는 나가지 않는다. 끄려면 "0".
     "CUSTOMER_SMS_ENABLED": "1",
+    // Claude 무료 크레딧이 끝나는 날(한국 날짜) — 7일 전 · 1일 전 · 당일 아침 9시에 사장님께 문자(lib/ops/ai-status-sms.ts). 새 크레딧을 받으면 이 날짜만 바꾼다
+    "AI_CREDIT_EXPIRES_ON": "2027-01-19",
     // 인스타그램에 대신 올리기 · 예약 — 브라우저 제어 길(lib/instagram/browser.ts · 내 채널). 짝: 작업 서버 설정 AGENT_POST_FILE_HOSTS · DB 표 instagram_browser_posts. 끄려면 이 줄을 지우고 ops/feature-switches.ts 의 줄도 되돌린다
     "INSTAGRAM_BROWSER_POST_ENABLED": "1"
   },

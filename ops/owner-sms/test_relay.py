@@ -352,7 +352,7 @@ ORDER = "PB-mg1abc2d-0123456789ab"
 
 def v4_request(event_type, params, recipient="01012345678", event_id=None, mode="live", extra=None, **more):
     data = {"version": 4, "eventId": event_id or str(uuid.uuid4()), "mode": mode, "service": "oneulstart", "eventType": event_type, "params": params}
-    if event_type in ("payment-paid", "refund-requested"):
+    if event_type in ("payment-paid", "refund-requested", "ai-status"):
         data["recipientCheck"] = hmac.new(CONFIG["secret"].encode(), ("recipient:" + CONFIG["ownerPhone"]).encode(), hashlib.sha256).hexdigest()
     else:
         data["recipient"] = recipient
@@ -436,6 +436,24 @@ class V4RelayTests(unittest.TestCase):
         # 환불 요청도 결제 알림처럼 값이 틀을 벗어나면 보내지 않는다
         for bad in [{"product": "other", "amount": 1, "orderId": ORDER}, {"product": "plan", "amount": 0, "orderId": ORDER}, {"product": "plan", "amount": 1, "orderId": "x"}, {"product": "plan", "amount": 1, "orderId": ORDER, "extra": 1}]:
             self.assertIsNone(v4_message("refund-requested", bad), bad)
+
+    def test_ai_status_goes_only_to_the_owner_as_one_short_sms(self):
+        good = [{"kind": "credit"}, {"kind": "key"}] + [{"kind": "expiring", "days": days, "month": 12, "day": 31} for days in (0, 1, 7)]
+        for params in good:
+            self.assertLessEqual(sms_bytes(v4_message("ai-status", params)), 90, params)
+            status, result = self.relay.handle(PATH, *v4_request("ai-status", params))
+            self.assertEqual((status, result["status"], self.sent[-1][1]), (200, "accepted", None), params)
+        self.assertIn("오늘(12/31)", v4_message("ai-status", good[2]))
+        for bad in [{}, {"kind": "other"}, {"kind": ["credit"]}, {"kind": "credit", "msg": "광고"}, {"kind": "expiring"}, {"kind": "expiring", "days": 2, "month": 1, "day": 1},
+                    {"kind": "expiring", "days": True, "month": 1, "day": 1}, {"kind": "expiring", "days": 1, "month": 13, "day": 1}, {"kind": "expiring", "days": 1, "month": 1, "day": "1"}]:
+            self.assertIsNone(v4_message("ai-status", bad), bad)
+        # 같은 일은 한 번만 — 5분마다 다시 불러도
+        event = str(uuid.uuid4()); before = len(self.sent)
+        for _ in range(3):
+            self.assertEqual(self.relay.handle(PATH, *v4_request("ai-status", {"kind": "credit"}, event_id=event))[1]["status"], "accepted")
+        self.assertEqual(len(self.sent), before + 1)
+        # 다른 번호로 보내 달라는 요청은 받지 않는다
+        self.assertEqual(self.relay.handle(PATH, *v4_request("ai-status", {"kind": "credit"}, extra={"recipient": "01012345678"}))[0], 400)
 
     def test_invalid_requests_and_opt_ins(self):
         for args in [("payment-paid", {"product": "plan", "amount": 1, "orderId": ORDER}, "01012345678", None, "live", {"recipient": "01012345678"}),

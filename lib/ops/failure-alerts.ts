@@ -9,10 +9,12 @@
  *      · 급한 것(크레딧 소진 · 키 오류 — 모든 손님이 막힌다): 5분 창마다 보되, 바로 앞 창에도 있었으면 이미 알린 것이니 건너뛴다(장애 시작에 한 통).
  *      · 그 밖: 매시 정각 첫 실행에서 지난 1시간을 묶어 한 통(하루 최대 24통). 실패가 적으면(AI 재시도로 넘어간 1~2건) 보내지 않는다.
  *  - 받는 곳: 운영 알림 메일(notifyOperator → RESEND · OWNER_NOTIFY_EMAIL). 메일이 꺼져 있으면 아무 일도 없다.
+ *    Claude 가 멈춘 것(크레딧 · 열쇠)과 크레딧 만료 전 안내는 사장님 문자로도 간다(ai-status-sms.ts).
  * 절대 던지지 않는다 — 예약 실행의 다른 일(문의 알림 · 결제 확인)을 막지 않게.
  */
 import { recordLlmUsage } from "../llm/usage";
 import { USAGE_KIND_LABELS } from "../llm/cost";
+import { claudeStops, creditExpiry, sendAiStatusSms } from "./ai-status-sms";
 
 export type FailureRow = { kind: string; provider: string; failure_code: string | null; created_at: string };
 
@@ -29,7 +31,7 @@ const SERVICE_LABELS: Record<string, string> = {
   "service-plan": "계획서 작성 서버 오류",
 };
 const CODE_LABELS: Record<string, string> = {
-  quota_exhausted: "AI 크레딧 소진", authentication: "AI 열쇠(키) 오류", rate_limited: "AI 요청이 몰림", timeout: "AI 응답 시간 초과",
+  quota_exhausted: "AI 크레딧 소진", authentication: "AI 열쇠(키) 오류", budget_unsettled: "AI 비용 장부를 못 적음", rate_limited: "AI 요청이 몰림", timeout: "AI 응답 시간 초과",
   unavailable: "AI 제공업체 장애", invalid_json: "AI 답 형식 오류", invalid_request: "AI 요청 형식 오류", output_limit: "AI 답 길이 초과", refusal: "AI 거절",
 };
 
@@ -86,18 +88,23 @@ export function failureAlertMessages(rows: FailureRow[], now: number): Array<{ s
 }
 
 /** 5분 예약 실행에서 — 실패 줄을 읽어 보낼 알림을 보낸다 */
-export async function runFailureAlertsNow(): Promise<{ failureAlerts: number } | { failureAlerts: "skipped"; reason: string }> {
+export async function runFailureAlertsNow(): Promise<({ failureAlerts: number } | { failureAlerts: "skipped"; reason: string }) & { sms?: string[] }> {
+  // 만료 전 안내는 DB 와 상관없이 — 날짜만 본다
+  const expiry = creditExpiry(process.env.AI_CREDIT_EXPIRES_ON, Date.now());
+  const early = expiry ? await sendAiStatusSms([expiry]) : [];
+  const withSms = <T extends object>(result: T, more: string[] = []) => ({ ...result, ...(early.length + more.length ? { sms: [...early, ...more] } : {}) });
   const { getServerSupabase } = await import("../persistence");
   const supabase = getServerSupabase();
-  if (!supabase) return { failureAlerts: "skipped", reason: "no_db" };
+  if (!supabase) return withSms({ failureAlerts: "skipped" as const, reason: "no_db" });
   const now = Date.now();
   const { end } = failureAlertWindows(now);
   const { data, error } = await supabase.from("llm_usage").select("kind,provider,failure_code,created_at").eq("ok", false)
     .gte("created_at", new Date(end - HOUR - FIVE_MINUTES * 2).toISOString()).lt("created_at", new Date(end).toISOString()).limit(2000);
-  if (error) return { failureAlerts: "skipped", reason: "query_failed" };
+  if (error) return withSms({ failureAlerts: "skipped" as const, reason: "query_failed" });
+  const sms = await sendAiStatusSms(claudeStops((data ?? []) as FailureRow[], { from: end - HOUR, to: end }));
   const messages = failureAlertMessages((data ?? []) as FailureRow[], now);
-  if (!messages.length) return { failureAlerts: 0 };
+  if (!messages.length) return withSms({ failureAlerts: 0 }, sms);
   const { notifyOperator } = await import("../ops-alerts");
   for (const message of messages) await notifyOperator(message.subject, message.lines);
-  return { failureAlerts: messages.length };
+  return withSms({ failureAlerts: messages.length }, sms);
 }
