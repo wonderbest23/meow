@@ -4,7 +4,7 @@ import { landingPageDataSchema } from "./page-data";
 import { businessPhotoSet, PHOTO_SLOTS } from "./photo-library";
 import { isAiPhoto, isStockPhoto, ownerPhoto, settlePhotoMix } from "./photo-mix";
 import { AI_PHOTO_PREVIEW_DATA_URL_MAX, isPreviewDataUrl } from "./ai-photo-notice";
-import { homepageCopyOf, isMedicalPhotoTexts, photoGuardContext, sanitizeLogoScene, sanitizeScene, type PhotoPlan } from "./ai-fill";
+import { homepageCopyOf, medicalPhotoReason, photoGuardContext, sanitizeLogoScene, sanitizeScene, type MedicalPhotoReason, type PhotoPlan } from "./ai-fill";
 import { readCoach } from "../plan-builder/coach";
 import { specificIndustryLabel } from "../plan-builder/business-launch";
 
@@ -66,15 +66,29 @@ function photoSetKey(draft: LandingDraft, plan: PlanLike): string {
  * '시술'만은 글 채우기 AI 의 판정(photos.beautyOnly)이 true 일 때 푼다 — 낱말 규칙으로는 미용 시술과 의료 시술을 가를 수 없어서다.
  * 사진 묶음 고르기(photoSetKey)와 따로 본다: 그쪽은 '동물병원'을 반려동물로, '산부인과'를 못 알아보는 좁은 판정이다.
  */
-export function isMedicalPhotoBusiness(draft: LandingDraft, plan: PlanLike, photos?: PhotoPlan | null): boolean {
+function medicalPhotoTextsOf(draft: LandingDraft, plan: PlanLike): Array<string | null | undefined> {
   const coach = readCoach(plan.answers);
   const content = draft.pageData?.businessContent;
-  return isMedicalPhotoTexts([
+  return [
     specificIndustryLabel(plan), coach?.business.industry,
     content?.businessName, draft.businessName, coach?.business.name, plan.title,
     coach?.business.description, content?.description,
     content?.offer, ...(coach?.fields ?? []).filter((field) => field.key === "offer" || field.key === "business").map((field) => field.value),
-  ], photos?.beautyOnly === true);
+  ];
+}
+export function isMedicalPhotoBusiness(draft: LandingDraft, plan: PlanLike, photos?: PhotoPlan | null): boolean {
+  return medicalPhotoReason(medicalPhotoTextsOf(draft, plan), { beautyOnly: photos?.beautyOnly === true, shopKind: photos?.shopKind }) !== null;
+}
+/**
+ * 사진 일이 하나도 안 나오는 까닭 — 낱말 하나(글 · 이름은 싣지 않는다). 사진 일이 있으면 null.
+ *   의료 판정 탓이면 그 까닭(medicalPhotoReason) · 아니면 no-open-jobs(AI 가 사진 줄을 비웠다 · 다듬다 다 빠졌다 · 사진 자리가 없거나 사장님 사진뿐)
+ * 글 채우기 길이 서버 기록에 한 줄 남긴다 — 운영에서 '왜 사진이 0장인가'를 답을 다시 사지 않고 볼 수 있게(2026-12-24 네일숍: 볼 길이 없어 까닭을 확정하지 못했다).
+ */
+export type PhotoZeroReason = MedicalPhotoReason | "no-open-jobs";
+export function photoZeroReason(draft: LandingDraft, plan: PlanLike): PhotoZeroReason | null {
+  if (photoJobsToMake(draft, plan).length > 0) return null;
+  const photos = homepageCopyOf(draft.pageData)?.photos;
+  return medicalPhotoReason(medicalPhotoTextsOf(draft, plan), { beautyOnly: photos?.beautyOnly === true, shopKind: photos?.shopKind }) ?? "no-open-jobs";
 }
 
 export function planPhotoJobs(draft: LandingDraft, plan: PlanLike, photos: PhotoPlan | null | undefined): PhotoJob[] {
