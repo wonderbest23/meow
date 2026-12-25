@@ -454,7 +454,7 @@ const serviceChecks = (async () => {
   // 서버 길
   const route = strip(read("app/api/explore/startup-info/route.ts"));
   assert.match(route, /export async function GET\(/); assert.ok(!/export async function (POST|PUT|PATCH|DELETE)/.test(route), "읽기 길 하나");
-  assert.match(route, /talkGate\(/, "찾아보기 화면과 같은 문(로그인)");
+  assert.match(route, /talkGate\(/, "찾아보기 화면과 같은 문"); assert.match(route, /if \(!browseOpen\(gate\)\)/, "로그인 전에도 본다 — 닫힌 계정만 막는다(scripts/rule-guest-first-use.test.ts)");
   assert.match(route, /enforceRateLimit\(/);
   assert.match(route, /no-store/);
   assert.ok(!/console\.|process\.env\[|DATA_GO_KR|BIZINFO_API_KEY/.test(route), "길은 열쇠 · 기록을 직접 다루지 않는다");

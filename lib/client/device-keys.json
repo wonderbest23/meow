@@ -66,7 +66,6 @@
     { "store": "local", "match": "prefix", "key": "oneulstart:intake-split:", "class": "device", "why": "질문 화면 칸 너비(지금은 기억하지 않고 이름만 넘긴다)" },
     { "store": "local", "match": "exact", "key": "oneul-plan-emphasis", "class": "device", "why": "문서 강조 표시 켬 · 끔" },
     { "store": "local", "match": "prefix", "key": "venture-", "class": "device", "why": "옛 화면(비회원 프로젝트)이 남긴 저장값 — 로그인 계정과 묶이지 않는다. 일부는 지우기만 한다" },
-    { "store": "session", "match": "exact", "key": "oneul-wide-home", "class": "device", "why": "넓은 화면 첫 화면 표시" },
     { "store": "session", "match": "exact", "key": "oneul:guest-next", "class": "device", "why": "비회원이 로그인한 뒤 돌아갈 곳(비회원 → 첫 로그인 넘기기)" },
     { "store": "session", "match": "exact", "key": "oneul-landing-idea", "class": "device", "why": "첫 화면에서 쓴 사업 한 줄(비회원 → 첫 로그인 넘기기)" },
     { "store": "session", "match": "exact", "key": "oneul-landing-draft", "class": "device", "why": "첫 화면에서 쓰던 글(비회원 → 첫 로그인 넘기기)" },

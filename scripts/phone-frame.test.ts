@@ -32,7 +32,7 @@ function element(tag: string): FakeElement {
 }
 type Fake = ReturnType<typeof fakeWindow>;
 /** 가짜 창 — 스크립트가 쓰는 것만 흉내 낸다 */
-function fakeWindow(options: { url: string; width: number; ua?: string; name?: string; parent?: Fake; capacitor?: boolean; shellMarked?: boolean }) {
+function fakeWindow(options: { url: string; width: number; ua?: string; name?: string; parent?: Fake; capacitor?: boolean; shellMarked?: boolean; stored?: Record<string, string> }) {
   const url = new URL(options.url);
   const root = element("html"), head = element("head");
   root.appendChild(head);
@@ -59,6 +59,7 @@ function fakeWindow(options: { url: string; width: number; ua?: string; name?: s
     setTimeout: (fn: () => void) => { fn(); return 0; }, clearTimeout: () => undefined,
     MutationObserver: class { observe() { /* 가짜 창에서는 지켜보지 않는다 */ } },
     URL, RegExp,
+    sessionStorage: { getItem: (key: string) => options.stored?.[key] ?? null, setItem: (key: string, value: string) => { (options.stored ??= {})[key] = value; } },
   };
   if (options.capacitor) win.Capacitor = {};
   win.parent = options.parent ? options.parent.win : win;
@@ -88,6 +89,20 @@ for (const path of ["/", "/account?next=%2Fplan", "/plan", "/plan/studio?planId=
   assert.ok(fake.written.length === 1 && /^<plaintext\b/.test(fake.written[0]), `${path}: 맨 위 문서의 앱은 띄우지 않는다(<plaintext>)`);
   assert.ok(/clipboard-write/.test(frames[0].attrs.allow) && /clipboard-read/.test(frames[0].attrs.allow) && /microphone/.test(frames[0].attrs.allow), `${path}: 클립보드 · 마이크를 틀 안에 넘긴다`);
   assert.ok(!("sandbox" in frames[0].attrs), `${path}: sandbox 로 막지 않는다(내려받기 · 새 창 · 맨 위 이동)`);
+}
+{
+  /*
+   * PC 에서 손님 화면의 폭은 휴대폰 폭 하나 — 첫 화면도 예외가 없다(2026-12-25 사장님: "PC모드에서 웹환경에서 … 폭을 실제 모바일처럼 개선").
+   * 예전에는 소개 화면이 이 탭에 '첫 화면 넓게' 표시를 남기고 맨 위 창을 다시 불러와 PC 첫 화면만 1440px 로 넓었다(그리고 첫 로딩이 두 번 보였다).
+   */
+  const kept = fakeWindow({ url: "https://oneulstart.com/", width: 1440, stored: { "oneul-wide-home": "1" } });
+  assert.equal(boot(kept).mode, "shell", "이 탭에 예전 '첫 화면 넓게' 표시가 남아 있어도 첫 화면은 휴대폰 틀");
+  assert.ok(!/sessionStorage|localStorage/.test(PHONE_FRAME_BOOT_SCRIPT), "틀을 그릴지는 저장해 둔 표시로 바꾸지 않는다 — 화면마다 다른 폭이 생긴다");
+  const files = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url)).flatMap((name) => { const path = `${dir}/${name}`; return statSync(new URL(`../${path}`, import.meta.url)).isDirectory() ? files(path) : /\.tsx?$/.test(name) ? [path] : []; });
+  for (const file of [...files("app"), ...files("components"), ...files("lib")]) {
+    const source = read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    assert.ok(!/\btop!?\.location\.reload\(/.test(source), `${file}: 화면이 맨 위 창을 다시 불러와 틀을 벗는다 — 첫 로딩이 두 번 보인다`);
+  }
 }
 for (const host of ["www.oneulstart.com", "localhost", "127.0.0.1", "today-startup-staging.example.workers.dev"]) {
   assert.equal(boot(fakeWindow({ url: `http://${host}/plan`, width: 1280 })).mode, "shell", `${host}: 우리 주소`);

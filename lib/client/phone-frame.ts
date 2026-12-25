@@ -6,7 +6,7 @@
  * 휴대폰 · 앱(Capacitor) · 좁은 창은 예전 그대로다 — 틀도 iframe 도 없다.
  *
  * 규칙(scripts/phone-frame.test.ts · scripts/ui-rules.mjs 가 PR 마다 본다)
- *  - 틀을 그리는 곳: 우리 주소(oneulstart.com · 미리보기)의 손님 화면. /admin · /api · /launch(손님의 공개 홈페이지) · /dev · 내 도메인 홈페이지는 뺀다.
+ *  - 틀을 그리는 곳: 우리 주소(oneulstart.com · 미리보기)의 손님 화면 — 첫 화면(소개)도 같다. 넓게 보이는 예외를 두지 않는다(2026-12-25 사장님 "폭을 실제 모바일처럼"). /admin · /api · /launch(손님의 공개 홈페이지) · /dev · 내 도메인 홈페이지는 뺀다.
  *  - 틀을 그릴 때는 맨 위 문서의 앱을 띄우지 않는다(같은 화면이 두 번 돌면 '새 사업 만들기' 같은 일이 두 번 일어난다) — 문서의 나머지를 글자로 흘려 버린다.
  *  - 주소: 안쪽 주소가 바뀌면 바깥 주소창을 같은 경로 · 쿼리 · 해시로 맞춘다. 주소에 '틀 안' 표시를 넣지 않는다(틀 안인지는 창 이름으로 안다).
  *  - 바깥으로 나가는 이동(카카오 로그인 · 결제창 · 바깥 링크)은 틀을 깨고 맨 위 창에서 일어난다 — phoneFrameHost · leavePhoneFrame.
@@ -20,11 +20,6 @@ export const PHONE_FRAME_MIN_WIDTH = 700;
 export const PHONE_FRAME_WIDTH = 430;
 /** 틀 안 화면의 최대 높이 */
 export const PHONE_FRAME_MAX_HEIGHT = 932;
-/**
- * 첫 화면을 넓게 — 새 소개 화면(앱 내려받기 · components/intro-site)이 틀 안에서 열리면 이 탭에 표시를 남기고 맨 위를 다시 부른다.
- * 표시가 있으면 '/' 에는 틀을 그리지 않는다(참고 앱 소개 사이트는 PC 에서 넓은 배치). 다른 주소는 그대로 틀.
- */
-export const PHONE_FRAME_WIDE_HOME = "oneul-wide-home";
 /** 틀을 그리지 않는 주소 — 관리자 · API · 손님의 공개 홈페이지 · 개발용 화면 */
 /** 단 /dev/talk-cards(손님 대화 카드 · 잠긴 앱 화면의 확인 화면)는 손님 화면처럼 틀 안에 띄운다 */
 export const PHONE_FRAME_SKIP = "^/(admin|api|launch|customer-site)(/|$)|^/dev(?!/talk-cards(/|$))(/|$)";
@@ -66,7 +61,7 @@ const INNER_CSS = "html[data-phone-frame],html[data-phone-frame] *{scrollbar-wid
  */
 export const PHONE_FRAME_BOOT_SCRIPT = `(function(w,d){try{
 var NAME=${JSON.stringify(PHONE_FRAME_NAME)},MIN=${PHONE_FRAME_MIN_WIDTH},loc=w.location,root=d.documentElement;
-var skip=new RegExp(${JSON.stringify(PHONE_FRAME_SKIP)}).test(loc.pathname)||(loc.pathname==="/"&&w.sessionStorage&&w.sessionStorage.getItem(${JSON.stringify(PHONE_FRAME_WIDE_HOME)})==="1");
+var skip=new RegExp(${JSON.stringify(PHONE_FRAME_SKIP)}).test(loc.pathname);
 var here=function(){return loc.pathname+loc.search+loc.hash};
 var light=new RegExp(${JSON.stringify(PHONE_FRAME_LIGHT)});
 w.__oneulPhoneFrame="off";

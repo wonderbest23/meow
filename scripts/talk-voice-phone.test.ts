@@ -11,6 +11,7 @@ import { PHONE_OUTCOMES, outcomeOf, PHONE_OUTCOME_KEYS } from "../lib/phone/outc
 import { checkPhoneNumber } from "../lib/phone/number";
 import { mergeTranscript } from "../lib/phone/transcript";
 import { mv } from "../lib/measured/index.mjs";
+import { ko } from "../lib/i18n/messages/ko";
 import { groundedSummary, summaryText } from "../lib/phone/summary";
 import { phoneDisclosure, phoneScript } from "../lib/phone/script";
 import { readTicket, signTicket, type PhoneTicket } from "../lib/phone/ticket";
@@ -99,9 +100,14 @@ await rule("V2 받아쓰기 길 — (미리보기 시험 표시면 가짜) → �
   assert.equal(pickDictation({ window: {}, vendorReady: false, preview: true }), "fake");
   assert.equal(pickDictation({ window: {}, vendorReady: false, preview: false }), null, "아무것도 없으면 단추를 그리지 않는다");
   assert.equal(pickDictation({ window: null, vendorReady: false, preview: false }), null);
-  // 가짜(미리보기) — 진행 글 몇 조각 → 확정 한 줄 → 끝 한 번
+  // 가짜(미리보기) — 진행 글 몇 조각 → 확정 한 줄 → 손님이 멈추면 끝 한 번
   const seen: string[] = []; let ends = 0;
-  await new Promise<void>((resolve) => { fakeDictation(async () => undefined).start({ onText: (final, interim) => seen.push(final || `~${interim}`), onEnd: (failure) => { ends += 1; assert.equal(failure, null); resolve(); } }); });
+  await new Promise<void>((resolve) => {
+    const session = fakeDictation(async () => undefined).start({
+      onText: (final, interim) => { seen.push(final || `~${interim}`); if (final) queueMicrotask(() => session.stop()); },
+      onEnd: (failure) => { ends += 1; assert.equal(failure, null); resolve(); },
+    });
+  });
   assert.equal(seen.at(-1), FAKE_DICTATION_SCRIPT.at(-1)); assert.equal(ends, 1);
 });
 
@@ -350,7 +356,11 @@ await rule("입력창 — 🎤 · 📞 단추는 실측 자리 · 크기(명세 
   assert.match(css, /grid-template-areas: "text text text text" "plus \. mic send"/, "여러 줄: 글은 위, [+] · 🎤 · ● 는 아래 줄");
   assert.match(css, new RegExp(`\\.mic \\{[^}]*width: ${W}px;[^}]*height: ${H}px;[^}]*margin-right: ${G}px;`));
   assert.match(css, new RegExp(`\\.mic svg \\{ width: ${I}px; height: ${I}px; \\}`));
-  assert.match(voice, /aria-label=\{listening \? "받아쓰기 중지" : "받아쓰기"\}/, "단추 이름(02 사실: 받아쓰기 · 받아쓰기 중지)");
+  assert.match(voice, /className=\{styles\.mic\} aria-label=\{tr\("talk\.dictate\.mic"\)\}/); assert.equal(ko["talk.dictate.mic"], mv("voice/labels.mic"), "단추 이름(02 사실: 받아쓰기)");
+  // 듣는 동안의 줄(2026-12-25 사장님: 검증된 방법 그대로) — 이름 · 파형 높이 · 간격은 measured-voice.json dictation. 상태 규칙은 rule-dictation-bar
+  const bar = (JSON.parse(read("lib/talk/measured-voice.json")) as { dictation: { wave: number; gap: number; labels: { cancel: string; done: string } } }).dictation;
+  for (const key of ["cancel", "done"] as const) { assert.ok(voice.includes(`aria-label={tr("talk.dictate.${key}")}`)); assert.equal(ko[`talk.dictate.${key}`], bar.labels[key], `받아쓰기 줄 단추 이름 ${bar.labels[key]}`); }
+  assert.match(css, new RegExp(`\\.dictate \\{[^}]*gap: ${bar.gap}px;`)); assert.match(css, new RegExp(`\\.wave \\{[^}]*height: ${bar.wave}px;`));
   // 빈 칸의 검정 원 = 음성 대화(10 §3-10) — 음성 대화 화면 스위치(TALK_VOICE_CALL_ENABLED)가 켜진 운영자에게만, 글이 없을 때만. 화면 값은 대입(23 C-10, scripts/voice-call-screen.test.ts)
   assert.match(talk, /voiceCall && !draft\.trim\(\) && !tray\.length\s*\? <button type="button" className=\{styles\.send\} aria-label="음성 대화"/, "빈 칸 · 스위치일 때만 검정 원이 음성 대화");
   assert.match(talk, /<button type="submit" className=\{styles\.send\} aria-label="보내기"/, "그 밖에는 언제나 보내기 원");

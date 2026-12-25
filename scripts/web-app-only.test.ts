@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   APP_STORE_URL, DOWNLOAD_PATH, PLAY_STORE_ENV, WEB_APP_ONLY_BLOCKED, WEB_APP_ONLY_ENV, WEB_APP_ONLY_OPEN,
-  deviceOf, playStoreUrl, storeFor, webAppOnlyBlocks,
+  deviceOf, playStoreUrl, startDoor, storeFor, webAppOnlyBlocks,
 } from "../lib/landing/app-download";
 
 /*
@@ -13,6 +13,8 @@ import {
  *   3) 모든 화면(app/**\/page.tsx)은 막는 표나 여는 표 어느 한쪽에 들어 있다 — 새 화면이 생기면 고르기 전에는 통과하지 않는다.
  *   4) 미들웨어가 이 판단을 쓰고, 막힌 요청 · 로그인한 사람의 첫 화면이 /plan ↔ / 로 맴돌지 않는다.
  *   5) 가게 주소: App Store 는 고정 주소, Play 는 play.google.com 주소가 환경값에 있을 때만 · 기기별 가게.
+ *   6) 시작 단추는 누른 기기에서 실제로 시작되는 곳으로 간다 — 앱을 설치할 수 있는 기기는 그 기기 가게, 앱이 없는 기기(PC · Play 등록 전 안드로이드)는 웹 대화.
+ *      안드로이드 손님을 App Store 로 보내지 않는다. 웹이 닫혀 있으면(WEB_APP_ONLY) 어느 기기든 가게로.
  */
 const failures: string[] = [];
 function rule(name: string, body: () => void) {
@@ -109,6 +111,26 @@ rule("5) 가게 주소 — App Store 고정, Play 는 환경값(play.google.com)
   const route = read("app/download/route.ts");
   assert.match(route, /deviceOf\(/); assert.match(route, /storeFor\(/);
   assert.equal(DOWNLOAD_PATH, "/download");
+});
+
+rule("6) 시작 단추 — 누른 기기에서 실제로 시작되는 곳으로(앱이 없는 기기는 웹 대화)", () => {
+  const play = "https://play.google.com/store/apps/details?id=com.oneulstart.app";
+  assert.deepEqual(startDoor("desktop", null, true), { kind: "web", href: "/plan/talk", label: "시작하기" }, "PC 는 휴대폰을 꺼내지 않고 바로 시작한다");
+  assert.deepEqual(startDoor("desktop", play, true).kind, "web");
+  assert.deepEqual(startDoor("android", null, true), { kind: "web", href: "/plan/talk", label: "시작하기" }, "안드로이드 앱이 스토어에 없으면 웹에서 시작한다");
+  assert.deepEqual(startDoor("android", play, true), { kind: "store", href: play, label: "앱 다운로드" });
+  assert.deepEqual(startDoor("ios", null, true), { kind: "store", href: APP_STORE_URL, label: "앱 다운로드" });
+  for (const device of ["ios", "android", "desktop"] as const) for (const store of [null, play]) for (const open of [true, false]) {
+    const door = startDoor(device, store, open);
+    if (!open) assert.equal(door.kind, "store", `${device}: 웹이 닫혀 있으면 가게로`);
+    if (door.kind === "web") assert.equal(webAppOnlyBlocks({ pathname: door.href, userAgent: WEB, env: {} }), false, "막힌 화면으로 보내지 않는다");
+    if (open && device === "android") assert.notEqual(door.href, APP_STORE_URL, "안드로이드 손님을 App Store 로 보내지 않는다");
+  }
+  const site = read("components/intro-site/intro-site.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+  assert.match(site, /startDoor\(device, play, webOpen\)/, "소개 화면이 이 판단 하나를 쓴다");
+  assert.equal(site.match(/<StartButton /g)?.length, 3, "시작 단추 셋(머리줄 · 소개 · 마지막)이 같은 부품이다");
+  assert.ok(!/href=\{storeHref\}/.test(site), "'무료로 시작' 자리가 가게 주소를 따로 고르지 않는다");
+  assert.match(read("app/page.tsx"), /webOpen: !webAppOnlyEnabled\(\)/, "웹이 열려 있는지 서버가 넘긴다");
 });
 
 if (failures.length) { console.log(`\n${failures.length}개 규칙 위반`); process.exitCode = 1; }

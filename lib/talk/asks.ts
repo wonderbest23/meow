@@ -1,3 +1,5 @@
+import { TALK_EXAMPLES } from "./intro";
+
 /*
  * 다른 화면에서 대화로 넘길 때 입력창에 넣는 초안 — 주소에는 열쇠(?ask=)만 싣고 문장은 이 표에서 찾는다(남이 만든 링크로 손님 말을 지어 넣지 못하게).
  *   staff      사람 탭 빈 상태 [직원 연결] — 직원 연결 기능은 따로 설계 중이라 지금은 대화로 이어 주기만 한다
@@ -22,8 +24,14 @@ export const TALK_ASKS = {
   schedSales: "매주 월요일 오전 8시에 지난주 매출과 지출을 정리해 줘",
   schedCreate: "예약 작업을 새로 하나 만들고 싶어요.",
   schedWeekend: "매주 금요일 오후 6시에 주말에 해 볼 홍보 아이디어 세 가지를 정리해 줘",
+  // 로그인 앞 화면의 예시 질문(lib/talk/intro.ts TALK_EXAMPLES) — 누르면 로그인 뒤 그 질문이 입력창에 담긴다
+  exPermit: TALK_EXAMPLES[0],
+  exTax: TALK_EXAMPLES[1],
+  exOffice: TALK_EXAMPLES[2],
 } as const;
 export type TalkAskKey = keyof typeof TALK_ASKS;
+/** 예시 질문의 열쇠 — TALK_EXAMPLES 와 같은 순서 */
+export const TALK_EXAMPLE_ASKS = ["exPermit", "exTax", "exOffice"] as const satisfies readonly TalkAskKey[];
 export const TALK_PERSON_ASK = "person";
 export const TALK_PERSON_PARAM = "person";
 

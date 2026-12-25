@@ -13,11 +13,14 @@
  *         → 그 아래 바닥글은 법정 바닥글(app/home-page.tsx — 로고 · 링크 · 사업자 정보 · ©) 하나뿐. 참고 앱 바닥의 로고 · © · 링크 2열은 이 바닥글이 맡는다
  *   글자색: 어두운 구간의 제목은 흰색(실측 — 스크롤 등장 효과 없음). 전역 :where(h1, h2, h3, h4) 글자색이 물려 오지 않게 .site 에서 inherit.
  *   참고 앱의 글 · 이름 · 캐릭터 · 그림 · 영상은 쓰지 않는다. 글은 우리 말, 첫 화면 영상은 우리 우주 영상, 휴대폰 · 카드 화면은 우리 앱을 합성 미리보기(가짜 AI)로 찍은 것.
- *   앱 내려받기 전용(2026-12-05 사장님) — 모든 '시작' 단추는 앱 받기: 휴대폰은 그 기기 가게 링크, PC 는 단추 → QR 카드(실측 358 · r35 · QR 223). 웹 대화로 가는 링크는 없다.
+ *   시작 단추(2026-12-25 사장님 "첫로딩부터 가입, 및 사용환경 … 쉽게 사용가능한지") — 누른 기기에서 실제로 시작되는 곳 하나로(lib/landing/app-download.ts startDoor):
+ *     앱이 있는 기기(아이폰)는 가게 링크, 앱이 없는 기기(PC · Play 등록 전 안드로이드)는 웹 대화. PC 에는 앱 받기(App Store 단추 → QR 카드 실측 358 · r35 · QR 223)도 옆에 둔다.
+ *   폭 — PC 도 휴대폰 틀(430px) 안에서 이 휴대폰 배치 그대로. 701px 부터의 넓은 배치는 휴대폰을 가로로 돌렸을 때만 쓰인다.
  *   언어 칩 KR(실측 칩 · 메뉴 값, 우리는 한국어 하나) · 사업자 · 약관 정보(/business-info — 참고 사이트의 '도움말 전체 보기' 자리).
  * 가격은 lib/payments/domain.ts 값을 그대로 쓴다(화면에 숫자를 적어 두지 않는다). 링크는 실제로 열리는 곳으로만.
  */
 import { withIeyo } from "../../lib/josa";
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Play, ReceiptText, Smartphone } from "lucide-react";
 import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../../lib/payments/domain";
@@ -25,8 +28,7 @@ import { PPT_GENERATION_VERIFIED } from "../../lib/plan-builder/deck-availabilit
 import { studioHref } from "../../lib/plan-builder/studio";
 import { introLayerOpacity, type IntroTone } from "../../lib/landing/intro-site";
 import { HOME_LOGO } from "../../lib/landing/home-logo";
-import { APP_STORE_URL, DOWNLOAD_QR, storeFor, type Device } from "../../lib/landing/app-download";
-import { PHONE_FRAME_NAME, PHONE_FRAME_WIDE_HOME } from "../../lib/client/phone-frame";
+import { APP_STORE_URL, DOWNLOAD_QR, startDoor, storeFor, type Device, type StartDoor } from "../../lib/landing/app-download";
 import { TaskShowcase } from "../home-prompt-sections";
 import { SPACE_VIDEO } from "../home-prompt-hero";
 import { HeroLens } from "./hero-lens";
@@ -97,10 +99,16 @@ function GetApp({ stores, store, place, className, children }: { stores: Stores;
   </div>;
 }
 
-function useFaqs(storeHref: string): Faq[] {
+/** 시작 단추 하나 — 웹에서 시작하는 기기는 대화로 바로, 앱이 있는 기기는 앱 받기(startDoor 가 정한다) */
+function StartButton({ door, stores, place, className, children }: { door: StartDoor; stores: Stores; place: "top" | "store" | "bottom"; className: string; children?: ReactNode }) {
+  if (door.kind === "store") return <GetApp stores={stores} place={place} className={className}>{children ?? door.label}</GetApp>;
+  return <Link className={className} href={door.href} data-start-web={place}>{children ?? door.label}</Link>;
+}
+
+function useFaqs(door: StartDoor): Faq[] {
   const formats = PPT_GENERATION_VERIFIED ? "PDF·Word·PPT" : "PDF·Word";
   return [
-    { q: "아이디어가 없거나 이미 사업 중이어도 되나요?", a: "네. 관심 있는 일, 해 본 일, 지금 사업에서 바꾸고 싶은 점을 이야기해 주세요. 사업자등록 없이도 사업안을 기획할 수 있어요.", links: [{ href: storeHref, label: "앱에서 시작하기", external: true }] },
+    { q: "아이디어가 없거나 이미 사업 중이어도 되나요?", a: "네. 관심 있는 일, 해 본 일, 지금 사업에서 바꾸고 싶은 점을 이야기해 주세요. 사업자등록 없이도 사업안을 기획할 수 있어요.", links: [door.kind === "web" ? { href: door.href, label: "지금 시작하기" } : { href: door.href, label: "앱에서 시작하기", external: true }] },
     { q: "어디까지 무료이고, 언제 결제하나요?", a: <>사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 것, 홈페이지를 만들고 고치고 공개하는 것은 무료예요. 사업계획서 문서 작성과 {formats} 내려받기는 사업 하나당 {won(PACKAGE_AMOUNT)} 결제 후 시작해요. 최종 금액과 제공 범위는 결제 화면에서 확인해 주세요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 제공 준비 중이며 현재 결제 제공 범위에 포함되지 않아요."} 취소·환불 기준은 화면 맨 아래에서 볼 수 있어요.</>, links: [{ href: SAMPLE_PLAN, label: "예시 사업계획서" }] },
     { q: "완성한 내용을 그대로 제출해도 되나요?", a: "내용과 수치를 직접 확인한 뒤 사용해 주세요. 시장 조사나 전문가 검토를 대신하지 않으며, 지원사업 제출 적합성이나 사업 성공을 보장하지 않아요.", links: [{ href: "/ai-notice", label: "인공지능 이용 안내" }, { href: SAMPLE_PDF, label: "완성 예시 PDF", external: true }] },
     { q: "홈페이지·사업자등록도 자동인가요?", a: <>사업계획서에 정리한 내용으로 홈페이지 초안을 자동 생성해요. 만들기·고치기·공개는 무료이고, AI로 다시 채우기는 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지예요. 사업자등록·세무·계약이 자동으로 완료되는 서비스는 아니에요.</>, links: [{ href: SAMPLE_HOMEPAGE, label: "예시 홈페이지" }, { href: SAMPLE_OPERATIONS, label: "예시 시작 준비" }] },
@@ -154,10 +162,10 @@ function LangChip() {
 }
 
 /** title — 첫 화면 큰 제목(어드민 문구 promptHome.title, 줄바꿈 = 제목 줄바꿈) · device · play — 앱 받기 단추가 갈 가게 */
-export function IntroSite({ title, device = "desktop", play = null }: { title: string; device?: Device; play?: string | null }) {
+export function IntroSite({ title, device = "desktop", play = null, webOpen = false }: { title: string; device?: Device; play?: string | null; webOpen?: boolean }) {
   const stores: Stores = { device, play };
-  const storeHref = storeFor(device, play);
-  const faqs = useFaqs(storeHref);
+  const door = startDoor(device, play, webOpen);
+  const faqs = useFaqs(door);
   const [tone, setTone] = useState<IntroTone>("clear");
   const [hidden, setHidden] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -168,18 +176,6 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
   const price = useRef<HTMLElement>(null);
   const researchLayer = useRef<HTMLDivElement>(null);
   const priceLayer = useRef<HTMLDivElement>(null);
-
-  /*
-   * PC 휴대폰 틀(lib/client/phone-frame.ts) 안에서 열리면 틀을 벗고 넓은 화면으로 — 참고 앱 소개 사이트는 PC 에서 넓은 배치다(701px 부터 실측).
-   * 이 탭에서 한 번만 표시를 남기고 맨 위 창을 다시 불러온다. 틀 스크립트는 그 표시가 있으면 첫 화면('/')에 틀을 그리지 않는다.
-   */
-  useEffect(() => {
-    try {
-      if (window.name !== PHONE_FRAME_NAME || window.top === window || !window.top) return;
-      window.top.sessionStorage.setItem(PHONE_FRAME_WIDE_HOME, "1");
-      window.top.location.reload();
-    } catch { /* 다른 출처 틀이면 그대로 */ }
-  }, []);
 
   /* 첫 화면 영상 — 지금 첫 화면과 같은 파일 · 같은 조건(움직임 줄이기 · 데이터 절약이면 정지 그림만) */
   useEffect(() => {
@@ -235,7 +231,7 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
   const toTop = () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
   return <div className={`${styles.site} plan-ui`} data-intro-site="">
-    {/* 머리줄 — 지금 첫 화면의 머리말 대신. 우리 앱 안에서도 같은 '시작하기'(앱 받기는 소개 구간 단추에) */}
+    {/* 머리줄 — 지금 첫 화면의 머리말 대신. 알약은 시작 단추 하나(기기마다 시작되는 곳) */}
     <header ref={topbar} className={styles.topbar} data-tone={menuOpen ? "menu" : tone} data-hidden={hidden || undefined} data-intro-topbar="">
       <div className={styles.topbarColumn}>
         <a className={styles.logo} href="/" aria-label="오늘창업 처음으로" onClick={event => { event.preventDefault(); setMenuOpen(false); toTop(); }}>
@@ -243,7 +239,7 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
         </a>
         <nav className={styles.topbarNav} aria-label="소개 구간">
           {NAV.map(link => <a key={link.href} className={styles.topbarLink} href={link.href}>{link.label}</a>)}
-          <GetApp stores={stores} place="top" className={styles.topbarPill}><span data-intro-start="">앱 다운로드</span></GetApp>
+          <StartButton door={door} stores={stores} place="top" className={styles.topbarPill}><span data-intro-start="">{door.label}</span></StartButton>
         </nav>
         <LangChip />
         <button type="button" className={styles.menuButton} aria-label={menuOpen ? "메뉴 닫기" : "메뉴 열기"} aria-expanded={menuOpen} aria-controls="intro-menu" onClick={() => setMenuOpen(value => !value)}>
@@ -285,9 +281,10 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
           <section id="intro" className={styles.intro} data-intro-tone="light" aria-labelledby="intro-intro-title">
             <p className={styles.introEyebrow}>오늘창업</p>
             <h2 id="intro-intro-title" className={styles.introTitle}>계획부터 개업까지.<br />따로 찾지 않아도 돼요.</h2>
-            {/* 가게 단추 — 실측: App Store → Play 순서(어느 기기에서나 같음). Play 는 등록 주소(NEXT_PUBLIC_PLAY_STORE_URL)가 있을 때만 */}
+            {/* 가게 단추 — 실측: App Store → Play 순서. Play 는 등록 주소(NEXT_PUBLIC_PLAY_STORE_URL)가 있을 때만, 안드로이드에는 설치할 수 없는 App Store 를 두지 않는다. 앱이 없는 기기는 맨 앞에 [시작하기] */}
             <div className={styles.storeRow}>
-              <GetApp stores={stores} store="apple" place="store" className={styles.storeButton}><span className={styles.storeIcon} aria-hidden="true"><Smartphone /></span>App Store</GetApp>
+              {door.kind === "web" && <StartButton door={door} stores={stores} place="store" className={`${styles.storeButton} ${styles.storeStart}`} />}
+              {device !== "android" && <GetApp stores={stores} store="apple" place="store" className={styles.storeButton}><span className={styles.storeIcon} aria-hidden="true"><Smartphone /></span>App Store</GetApp>}
               {play && <GetApp stores={stores} store="play" place="store" className={styles.storeButton}><span className={styles.storeIcon} aria-hidden="true"><Play /></span>Google Play</GetApp>}
             </div>
             <TaskShowcase skin={{ root: styles.showcase, phoneWrap: styles.phoneStage, phone: styles.phone, screen: styles.screen, viewport: styles.pillViewport, track: styles.pillTrack, pill: styles.pill }} />
@@ -315,7 +312,7 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
               <p className={styles.priceLead}>사업계획서는 사업 하나당 {withIeyo(won(PACKAGE_AMOUNT))}.<br />최종 금액은 결제 화면에서 확인해요.</p>
             </div>
             <div className={styles.tiles}>
-              <a className={styles.tile} href={storeHref} target="_blank" rel="noopener noreferrer">
+              <a className={styles.tile} href={door.href} {...(door.kind === "store" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                 {/* 지금 앱 대화 화면(소개 휴대폰 판 속 '계획서' 장면을 찍은 것 — 다시 찍기: scripts/preview/shoot-intro-tile.mjs). 옛 talk/plan-answer 는 머리줄 가운데 알약이 있던 화면이라 쓰지 않는다 */}
                 <span className={styles.tileVisual}><img src="/home-media/intro/price-tile-chat.webp" width={780} height={1585} alt="" loading="lazy" decoding="async" /></span>
                 <span className={styles.tileFoot}><span className={styles.tileText}><span className={styles.tileLabel}>대화·사업 방향 정리</span><span className={styles.tileTitle}>무료<br />사업 방향 한 장까지</span></span><span className={styles.tileArrow} aria-hidden="true"><ArrowUpRight size={24} strokeWidth={2} /></span></span>
@@ -344,7 +341,7 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
         */}
       <section className={styles.bottom} aria-labelledby="intro-bottom-title">
         <h2 id="intro-bottom-title" className={styles.bottomTitle}>내 사업의 첫날,<br />오늘 시작해요</h2>
-        <GetApp stores={stores} place="bottom" className={styles.bottomPill}>앱 다운로드</GetApp>
+        <StartButton door={door} stores={stores} place="bottom" className={styles.bottomPill} />
       </section>
     </div>
   </div>;

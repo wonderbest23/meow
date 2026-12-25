@@ -27,6 +27,14 @@ export function talkOpenToEveryone(env: Record<string, string | undefined> = pro
   return talkEnabled(env) && (openAllToSignedIn(env) || talkOpenToAll(env));
 }
 
+/**
+ * 보기만 하는 화면의 문 — 찾아보기 세 보기 · 사업 상세 · 창업 정보 목록은 로그인 전에도 열린다(2026-12-25: 처음 온 사람이 로그인 벽부터 만났다).
+ * 꺼져 있거나 열리지 않은 계정은 talkGate 그대로 닫힌다. 맡기기 · 저장처럼 계정이 있어야 하는 일은 그 자리에서 로그인을 묻는다. 규칙 시험: scripts/rule-guest-first-use.test.ts
+ */
+export function browseOpen(gate: TalkGate): boolean {
+  return gate.ok || gate.why === "login";
+}
+
 export function talkGate(identity: TalkIdentity | null, deps: { env?: Record<string, string | undefined>; isOperator(email: string | null): boolean }): TalkGate {
   if (!talkEnabled(deps.env)) return { ok: false, why: "off", status: 404, code: "TALK_CLOSED", message: TALK_MESSAGES.closed };
   if (!identity) return { ok: false, why: "login", status: 401, code: "ACCOUNT_LOGIN_REQUIRED", message: TALK_MESSAGES.login };

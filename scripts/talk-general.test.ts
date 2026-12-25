@@ -118,7 +118,7 @@ async function main() {
     assert.ok(!/data-talk-start|>시작하기</.test(cards), "대화 카드에 [시작하기] 단추가 없다");
     assert.ok(/function WorkCard\(/.test(cards) && /card\.kind === "work"/.test(cards), "작업 카드(work)를 그린다");
     const start = talk.indexOf("<form className={styles.composer}"), composer = talk.slice(start, talk.indexOf("</form>", start));
-    assert.ok(start > 0 && !/\b(disabled|readOnly|inert)\b/.test(composer) && !/\b(run|request|work|approve)\b/i.test(composer.replace(/placeholder=\{[^}]*\}/, "")), "입력창은 서버 작업 · 승인 요청 상태를 보지 않는다");
+    assert.ok(start > 0 && !/\b(disabled|readOnly|inert)\b/.test(composer.replace("readOnly={dictating}", "") /* 손님이 마이크를 누른 동안만 — 예외의 조건은 talk-screen 이 본다 */) && !/\b(run|request|work|approve)\b/i.test(composer.replace(/placeholder=\{[^}]*\}/, "")), "입력창은 서버 작업 · 승인 요청 상태를 보지 않는다");
     const request = read("components/agent-request-card.tsx");
     for (const kind of ["login", "otp", "browser", "approve", "choice"]) assert.ok(new RegExp(`\\b${kind}\\b`).test(request), `승인 요청 카드가 ${kind} 를 그린다`);
     assert.ok(/data-agent-request=\{request\.kind\}/.test(request) && /<AgentRequestCard /.test(runCard), "작업 카드는 승인 요청을 그 부품 하나로 그린다");

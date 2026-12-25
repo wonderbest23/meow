@@ -153,6 +153,33 @@
 .send svg { width: 20px; height: 20px; }
 .send:not([data-on]) { opacity: .35; cursor: default; }
 .send::after { content: ""; position: absolute; inset: -5px; }
+/*
+ * 받아쓰는 동안 — 입력창이 두 줄이 된다: 위는 말이 찍히는 글 칸, 아래는 파형 · ✕ · ✓(TalkVoice.tsx TalkDictationBar).
+ * 배치 · 간격 12 · 파형 높이 20 은 설치된 Claude 앱의 받아쓰기 줄(lib/talk/measured-voice.json dictation). 원 35 와 넓힌 누름 자리는 우리 보내기 원 그대로
+ */
+.composer.composer[data-dictating] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "dictate"; align-items: end; padding: 2px 6px 6px 0; }
+.composer.composer[data-dictating][data-tray] { grid-template-areas: "tray" "text" "dictate"; }
+.composer.composer[data-dictating] textarea { min-height: 0; padding: 10px 16px 6px; cursor: default; }
+.dictate { grid-area: dictate; position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 36px; padding-left: 16px; outline: 0; }
+.dictateLine { flex: 1; min-width: 0; margin: 0; color: #595959; font-size: .875rem; line-height: 1.25rem; }
+/* 파형이 보이는 동안 상태 한 줄은 화면 읽기에만 */
+.dictateLine[data-wave] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wave { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; height: 20px; overflow: hidden; }
+.wave i { flex: none; width: 2px; height: 100%; border-radius: 1px; background: #000000; opacity: .35; transform: scaleY(.12); transition: transform 200ms, opacity 200ms; }
+.wave[data-hearing] i { opacity: 1; animation: talk-wave 900ms ease-in-out infinite alternate; }
+.wave[data-hearing] i:nth-child(3n) { animation-duration: 620ms; animation-delay: -180ms; }
+.wave[data-hearing] i:nth-child(4n + 1) { animation-duration: 760ms; animation-delay: -420ms; }
+.wave[data-hearing] i:nth-child(5n + 2) { animation-duration: 540ms; animation-delay: -300ms; }
+@keyframes talk-wave { from { transform: scaleY(.18); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .wave[data-hearing] i { animation: none; transform: scaleY(.6); } }
+.dictateCancel, .dictateDone { flex: none; position: relative; display: grid; place-items: center; width: 35px; height: 35px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / .07); color: #000000; cursor: pointer; }
+.dictateDone { background: #000000; color: #ffffff; }
+.dictateDone:disabled { opacity: .35; cursor: default; }
+.dictateCancel svg, .dictateDone svg { width: 20px; height: 20px; }
+.dictateCancel::after, .dictateDone::after { content: ""; position: absolute; inset: -5px; }
+/* 듣는 동안 대화 칸은 쉰다 — 흐려지고 눌리지 않는다(inert) */
+.room { transition: opacity 150ms; }
+.room[inert] { opacity: .35; }
 /* 시연 화면(app/dev/work-docs)의 보내기 묶음 — 같은 칸에 놓인다 */
 .bar { display: contents; }
 /* 답장 중 — 입력창 위 한 줄과 [답장 취소] */
@@ -274,6 +301,9 @@
 :global(html[data-app-theme="dark"]) .stage .latest::before { border-color: var(--app-line); background: var(--app-surface); }
 :global(html[data-app-theme="dark"]) .stage .rewindRow button { background: var(--app-raised); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .send { background: var(--app-inverse); color: var(--app-on-inverse); }
+:global(html[data-app-theme="dark"]) .stage .dictateLine { color: var(--app-muted); }
+:global(html[data-app-theme="dark"]) .stage .dictateCancel { background: var(--app-raised); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage .dictateDone { background: var(--app-inverse); color: var(--app-on-inverse); }
 :global(html[data-app-theme="dark"]) .stage :is(.sheet header strong, .close) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.close, .sheetHandle) { background: var(--app-raised); }
 

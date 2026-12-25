@@ -453,6 +453,10 @@ export const zh: Catalog = {
 
   // 자율 채팅 — 첨부 줄 · 말풍선 안 사진 · 파일 · 그림 보기 · 반응 · 글 선택
   "talk.close": "关闭",
+  "talk.dictate.mic": "语音输入",
+  "talk.dictate.cancel": "取消语音输入",
+  "talk.dictate.done": "完成语音输入",
+  "talk.dictate.hint": "说话内容会显示在这里",
   "talk.attach.tray": "要发送的附件",
   "talk.attach.remove": "删除附件",
   "talk.attach.cancel": "正在上传，点按取消",

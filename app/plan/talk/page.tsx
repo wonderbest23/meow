@@ -12,6 +12,7 @@ import { TalkMemoryProvider } from "./talk-memory";
 import { talkProfileOn } from "../../../lib/talk/profile-server";
 import { TalkProfileProvider } from "./talk-profile";
 import { TalkLogin } from "./TalkLogin";
+import type { TalkLoginParams } from "../../../lib/talk/login-next";
 import { talkEventsEnabled } from "../../../lib/talk/live-events";
 import { planOwnerKey } from "../../../lib/plan-builder/account-linking";
 
@@ -23,11 +24,11 @@ export const dynamic = "force-dynamic";
  * 문(lib/talk/gate.ts): 환경값 TALK_ENABLED 가 "1" 이고 운영자 계정일 때만 열린다(TALK_OPEN_TO_ALL 이 "1" 이면 로그인 손님도). 꺼져 있으면 없는 화면(404), 열리지 않은 계정은 /plan, 로그인 전이면 로그인 안내.
  * 들어오는 길: 메뉴 첫 줄 '대화' · 운영자의 첫 화면(lib/talk/entry.ts).
  */
-export default async function TalkPage() {
+export default async function TalkPage({ searchParams }: { searchParams: Promise<TalkLoginParams> }) {
   const gate = await talkPageGate();
   // 로그인 전이면 새 대화의 로그인 안내(앱의 로그인 전 첫 화면도 이것 — lib/talk/entry.ts appSignedOutHome).
   // 대화를 못 쓰는 로그인 계정은 내 사업 첫 화면으로(로그인 안내에서 로그인한 손님이 없는 화면을 보지 않게 · /plan 은 그 계정을 여기로 되돌리지 않는다). 꺼져 있으면 없는 화면
-  if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; if (gate.why === "not_operator") redirect("/plan"); notFound(); }
+  if (!gate.ok) { if (gate.why === "login") return <TalkLogin asked={searchParams} />; if (gate.why === "not_operator") redirect("/plan"); notFound(); }
   // 서버 금고 접근 허락 — 오늘창업을 열면 갱신(AGENT_VAULT_ACCESS_ENABLED · 운영자만, 갱신 간격에 한 번만 쓴다 · lib/agent/vault-access.ts)
   // 화면을 그린 뒤에(after) — 그리기 전에 기다리는 바깥 호출을 늘리지 않는다. 문이 이미 확인한 계정을 그대로 넘긴다(로그인 확인을 한 번 더 하지 않는다 · scripts/first-screen-one-hop.test.ts)
   if (vaultAccessEnabled()) { const identity = gate.identity; after(() => renewVaultAccessOnVisit(identity, vaultAccessDeps())); }

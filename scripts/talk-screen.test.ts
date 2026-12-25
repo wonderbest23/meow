@@ -27,8 +27,12 @@ const runCard = read("components/agent-run-card.tsx"), remote = read("components
   assert.ok(start > 0 && end > start, "입력창(form)이 있다");
   const composer = talk.slice(start, end);
   assert.ok(/<textarea /.test(composer) && /<button type="submit"/.test(composer), "입력칸과 보내기 단추");
-  assert.ok(!/\b(disabled|readOnly|inert)\b|(?<![-\w])hidden\b/.test(composer) && !/<(form|textarea|button)[^>]*aria-hidden/.test(composer), "입력창에 막는 속성(disabled · readOnly · hidden · inert)이 없다");
-  assert.ok(!/\b(disabled|readOnly|inert)=/.test(talk), "대화 화면 어디에도 막는 속성이 없다");
+  // 이름 붙인 예외 하나: 손님이 마이크를 눌러 받아쓰는 동안(dictating) 글 칸은 받아쓰기만 쓰고 대화 칸은 쉰다 — 손으로 친 글이 받아쓴 글에 덮여 사라지지 않게(2026-12-25). 그 밖의 막는 속성은 그대로 금지
+  assert.match(talk, /const dictating = dictation\.phase !== null;/, "dictating 은 손님이 누른 받아쓰기일 때만 참이다(서버 일 · 로딩과 상관없다)");
+  assert.deepEqual([...talk.matchAll(/\b(?:readOnly|inert)=\{[^}]*\}/g)].map((found) => found[0]).sort(), ["inert={dictating}", "readOnly={dictating}"], "예외는 글 칸 하나 · 대화 칸 하나뿐"); assert.ok(composer.includes("readOnly={dictating}"));
+  const free = (code: string) => code.replace("readOnly={dictating}", "").replace("inert={dictating}", "");
+  assert.ok(!/\b(disabled|readOnly|inert)\b|(?<![-\w])hidden\b/.test(free(composer)) && !/<(form|textarea|button)[^>]*aria-hidden/.test(composer), "입력창에 막는 속성(disabled · readOnly · hidden · inert)이 없다");
+  assert.ok(!/\b(disabled|readOnly|inert)=/.test(free(talk)), "대화 화면 어디에도 막는 속성이 없다");
   // 조건부로 그리지 않는다 — form 바로 앞이 '&&' 나 '?' 가 아니다(어떤 상태에서도 그려진다)
   const before = talk.slice(0, start).replace(/\{\/\*[\s\S]*?\*\/\}\s*$/, "").trimEnd();
   assert.ok(!/(&&|\?|:)$/.test(before), `입력창은 조건 없이 그려진다 — 앞: ${before.slice(-30)}`);

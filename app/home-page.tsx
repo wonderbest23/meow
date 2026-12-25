@@ -17,7 +17,6 @@ import { formatRoadAddress, LEGAL_PENDING_TEXT, mailOrderStatusLabels } from "..
 import { ftcBusinessCheckUrl, type HomeFooterBusiness } from "../lib/platform-legal/footer";
 import { SITE_COPY_FIELDS } from "../lib/site-copy/domain";
 import { fetchWithTransientRetry } from "../lib/client/fetch-with-retry";
-import { PHONE_FRAME_WIDE_HOME } from "../lib/client/phone-frame";
 import { TALK_HOME } from "../lib/talk/entry";
 import dynamic from "next/dynamic";
 
@@ -81,11 +80,6 @@ function Home({
     if (signedIn !== true || intro.keepSignedIn || new URL(window.location.href).searchParams.get("copyEdit") === "1") return;
     router.replace("/plan");
   }, [signedIn, router, intro.keepSignedIn]);
-  /* 새 소개 화면이 남긴 '첫 화면 넓게' 표시(lib/client/phone-frame.ts)는 지금 첫 화면이 보이면 지운다 — 다음에 열 때 다시 휴대폰 틀 */
-  useEffect(() => {
-    if (intro.on) return;
-    try { window.sessionStorage.removeItem(PHONE_FRAME_WIDE_HOME); } catch { /* 저장소를 못 쓰면 그대로 */ }
-  }, [intro.on]);
   /*
    * 어드민이 고친 홈 문구(/admin/homepage). 코드의 기본 문구로 먼저 그려지고,
    * 오버라이드가 오면 바꿔 끼운다 — 실패하면 그냥 기본 문구다.
@@ -234,7 +228,7 @@ function Home({
   /* 새 소개 화면(참고 앱 소개 사이트 실측판) — 스위치가 켜졌을 때만. 제목은 같은 어드민 문구, 바닥글은 같은 법정 바닥글 */
   if (intro.on) return (
     <main className={homeLanding.page}>
-      <IntroSite title={sc("promptHome.title")} device={intro.device} play={intro.play ?? null} />
+      <IntroSite title={sc("promptHome.title")} device={intro.device} play={intro.play ?? null} webOpen={intro.webOpen} />
       {legalFooter}
     </main>
   );

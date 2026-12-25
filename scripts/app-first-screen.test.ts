@@ -80,9 +80,9 @@ async function main() {
    * 3) 2026-12-21 바꿈 — 구글 플레이가 첫 정식 출시를 거부했다(메타데이터 정책: '스크린샷이 비었거나 앱 기능을 못 보여 준다').
    *    증거로 붙은 그림은 심사원이 안드로이드에서 연 이 화면(인사 한 줄 + [시작하기]뿐)이었다. 스토어 사진의 답 · 비교 카드와 처음 여는 앱이 달라 보였다.
    *    사장님 "고쳐서 다시 내" → 규칙: 앱의 로그인 전 첫 화면은 무엇을 하는 앱인지 한 줄(TALK_ABOUT)과 예시 질문 셋(TALK_EXAMPLES)을 보여 준다.
-   *    예시 질문은 눌리는 단추가 아니라 글이다(누르면 아무 일도 없는 단추 모양은 두지 않는다). 옆 화면들의 로그인 안내(SIDE_LOGIN_LINE)는 그대로 한 줄 + 단추.
+   *    예시 질문은 처음엔 글이었다(누르면 아무 일도 없는 단추 모양은 두지 않는다). 2026-12-25 바꿈 — 누르면 로그인 뒤 그 질문이 입력창에 담기는 링크다(scripts/rule-guest-first-use.test.ts G3). 옆 화면들의 로그인 안내(SIDE_LOGIN_LINE)는 그대로 한 줄 + 단추.
    */
-  await rule("3) 로그인 전 대화 화면 = 인사 한 줄 + 무엇을 하는 앱인지 한 줄 + 단추 하나 + 예시 질문 셋(글)", () => {
+  await rule("3) 로그인 전 대화 화면 = 인사 한 줄 + 무엇을 하는 앱인지 한 줄 + 단추 하나 + 예시 질문 셋(그 질문으로 이어지는 링크)", () => {
     assert.equal(TALK_GREETING, "안녕하세요, 오늘창업이에요");
     assert.ok(INTRO_TEXTS[0].startsWith(`${TALK_GREETING}.`), "첫 대화의 첫 말과 같은 인사");
     assert.equal(TALK_START_LABEL, "시작하기");
@@ -98,12 +98,14 @@ async function main() {
     assert.ok(screenRule.includes(`const ABOUT = ${JSON.stringify(TALK_ABOUT)};`), "화면 시험(.mjs)의 한 줄이 lib/talk/intro.ts 와 같다");
     assert.ok(screenRule.includes(`const EXAMPLES = ${JSON.stringify([...TALK_EXAMPLES]).replace(/","/g, "\", \"")};`), "화면 시험(.mjs)의 예시 질문이 lib/talk/intro.ts 와 같다");
     const login = uncomment(read("app/plan/talk/TalkLogin.tsx"));
-    assert.match(login, /<TalkFrame title="대화" state="login">\s*<TalkLoginGate line=\{TALK_GREETING\} about=\{TALK_ABOUT\} label=\{TALK_START_LABEL\} examples=\{\{ head: TALK_EXAMPLES_HEAD, lines: TALK_EXAMPLES \}\} next="\/plan\/talk" \/>\s*<\/TalkFrame>/, "새 대화 틀 + 로그인 안내 부품 하나(인사 · 한 줄 · 단추 · 예시)");
+    assert.match(login, /<TalkFrame title="대화" state="login">\s*<TalkLoginGate line=\{TALK_GREETING\} about=\{line \? `로그인하면 ‘\$\{line\}’부터 이어 가요` : TALK_ABOUT\} label=\{TALK_START_LABEL\} examples=\{line \? undefined : EXAMPLES\} next=\{talkLoginNext\(params\)\} \/>\s*<\/TalkFrame>/, "새 대화 틀 + 로그인 안내 부품 하나(인사 · 한 줄 · 단추 · 예시 — 들고 온 일이 있으면 그 일)");
+    assert.match(login, /const EXAMPLES = \{ head: TALK_EXAMPLES_HEAD, lines: TALK_EXAMPLES\.map\(/, "예시는 lib\/talk\/intro.ts 그대로");
     const gate = uncomment(read("components/talk-side-screen.tsx"));
     const part = gate.slice(gate.indexOf("export function TalkLoginGate("), gate.indexOf("export function TalkSideLogin"));
     assert.equal((part.match(/<h1>/g) ?? []).length, 1, "제목 한 줄");
-    assert.equal((part.match(/<Link /g) ?? []).length, 1, "단추 하나(예시 질문은 링크 · 단추가 아니다)");
-    assert.ok(!/<button|onClick|<a /.test(part), "예시 질문은 눌리는 것이 아니다");
+    assert.equal((part.match(/<Link /g) ?? []).length, 2, "단추 하나 + 예시 질문 줄(링크)");
+    assert.equal((part.match(/className=\{styles\.gateButton\}/g) ?? []).length, 1, "단추 모양은 하나");
+    assert.ok(!/<button|onClick|<a /.test(part), "예시 질문은 화면 이동(링크)뿐 — 누름 처리를 따로 두지 않는다");
     assert.match(part, /\{about \? <p [^>]*data-talk-login-about="">\{about\}<\/p> : null\}/, "한 줄은 about 이 있을 때만(옆 화면 로그인 안내에는 없다)");
     const side = uncomment(gate.slice(gate.indexOf("export function TalkSideLogin")));
     assert.ok(!/about=|examples=/.test(side), "옆 화면 로그인 안내는 그대로 한 줄 + 단추");
@@ -119,7 +121,7 @@ async function main() {
     assert.equal(firstScreen(talkEntryOf(talkGate(CUSTOMER, { env: { ...ON, OPEN_ALL_TO_SIGNED_IN: "0" }, isOperator }))), null, "모두에게 열기를 닫고(값 0) 손님에게 열지 않았으면 손님은 /plan 그대로");
     assert.deepEqual(talkEntryOf(talkGate(OPERATOR, { env: {}, isOperator })), TALK_ENTRY_CLOSED, "대화가 꺼져 있으면 아무도 보내지 않는다");
     const page = uncomment(read("app/plan/talk/page.tsx"));
-    assert.match(page, /if \(!gate\.ok\) \{ if \(gate\.why === "login"\) return <TalkLogin \/>; if \(gate\.why === "not_operator"\) redirect\("\/plan"\); notFound\(\); \}/, "로그인 전 = 로그인 안내 · 못 쓰는 계정 = /plan · 꺼짐 = 없는 화면");
+    assert.match(page, /if \(!gate\.ok\) \{ if \(gate\.why === "login"\) return <TalkLogin asked=\{searchParams\} \/>; if \(gate\.why === "not_operator"\) redirect\("\/plan"\); notFound\(\); \}/, "로그인 전 = 로그인 안내 · 못 쓰는 계정 = /plan · 꺼짐 = 없는 화면");
   });
 
   await rule("5) 고리 없음 — 앱 · 웹 × 로그인 × 계정 × 스위치 모든 경우에 / 에서 몇 걸음 안에 멈추고 멈춘 화면이 맞다", () => {
