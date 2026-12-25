@@ -10,12 +10,23 @@
  * 하는 일: wrangler 가 올릴 파일을 --dry-run 으로 먼저 만들고(.open-next/ascii), 그 안의 JS에서 ASCII 밖 글자를 \uXXXX 로 바꾼다.
  * 문자열 · 템플릿 · 정규식 · 이름 · 주석 어디서든 \uXXXX 는 같은 글자를 뜻해 동작은 바뀌지 않는다.
  * 배포는 이 파일을 다시 묶지 않고 그대로 올린다(package.json deploy: --no-bundle).
+ *
+ * 크기도 여기서 본다: 클라우드플레어는 올릴 파일을 다 합쳐 63.9MiB 를 넘으면 받지 않는다. 2026-12-06 · 2026-12-25 두 번, 병합한 뒤에야 알았다.
+ * PR 검사도 같은 묶기(npm run bundle:server)를 돌리므로, 여유를 두고 SIZE_MAX_MIB 를 넘으면 병합 전에 빨강이 된다.
  */
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const OUT_DIR = ".open-next/ascii";
+/** 클라우드플레어 한도(압축 전 63.9MiB)에서 여유 8 을 뺀 값 — 넘으면 기능을 덜지 말고 되풀이 · 큰 자료부터 본다(scripts/share-bundle-parts.mjs). */
+export const SIZE_MAX_MIB = 56;
+
+/** 올릴 파일을 다 합친 크기가 한도에 가까우면 까닭 한 줄, 괜찮으면 null. */
+export function sizeProblem(bytes) {
+  const mib = bytes / 1048576;
+  return mib > SIZE_MAX_MIB ? `서버 묶음이 ${mib.toFixed(1)}MiB 예요(여유 기준 ${SIZE_MAX_MIB} · 클라우드플레어 한도 63.9). 이대로 병합하면 곧 배포가 막혀요.` : null;
+}
 
 /** ASCII 밖 글자를 \uXXXX 로 바꾼다(UTF-16 단위별 — 이모지는 대리 쌍 두 개가 된다). */
 export function escapeNonAscii(source) {
@@ -39,6 +50,9 @@ function main() {
   }
   // 소스맵은 올리지 않는다(지금도 올리지 않음). 70MB 파일이 추가 모듈로 딸려 가지 않게 지운다.
   for (const name of readdirSync(OUT_DIR)) if (name.endsWith(".map")) rmSync(join(OUT_DIR, name));
+  const total = readdirSync(OUT_DIR).filter(name => !name.endsWith(".md")).reduce((sum, name) => sum + statSync(join(OUT_DIR, name)).size, 0), problem = sizeProblem(total);
+  if (problem) { console.error(`✘ ${problem}`); process.exit(1); }
+  console.log(`· 올릴 크기 ${(total / 1048576).toFixed(1)}MiB(기준 ${SIZE_MAX_MIB} · 한도 63.9)`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main();
