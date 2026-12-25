@@ -247,7 +247,9 @@ const serviceChecks = (async () => {
       if (url.startsWith(BIZINFO_URL)) return json({ jsonArray: { item: [bRow()] } });
       throw new Error(`모르는 주소 ${url}`);
     }) as typeof fetch;
-    const service = createStartupInfoService({ mode: { kind: "live", keys: { kstartup: KEY_A, bizinfo: KEY_B } }, fetch: fetchOk, now: () => clock });
+    // 뒤에서 받는 일(rule-startup-info-fast) — 시험은 끝난 뒤를 본다
+    const behind: Promise<unknown>[] = [], keepAlive = (work: Promise<unknown>) => { behind.push(work); }, settle = () => Promise.all(behind.splice(0));
+    const service = createStartupInfoService({ mode: { kind: "live", keys: { kstartup: KEY_A, bizinfo: KEY_B } }, fetch: fetchOk, now: () => clock, keepAlive });
     const first = await service.load();
     assert.ok(first.ok && first.notices.length === 102, "두 쪽 + 기업마당 한 건");
     assert.deepEqual(first.ok && first.sources, ["kstartup", "bizinfo"]);
@@ -269,6 +271,8 @@ const serviceChecks = (async () => {
     // 같은 때 여러 번 불러도 한 번만 받는다
     clock += 2;
     const [p, q] = await Promise.all([service.load(), service.load()]);
+    assert.equal(p.ok && p.fetchedAt, NOW.toISOString(), "TTL 이 지나도 지난 목록을 바로 준다"); await settle();
+    const renewed = await service.load(); assert.equal(renewed.ok && renewed.fetchedAt, new Date(clock).toISOString(), "뒤에서 받은 새것은 다음 손님이 본다");
     assert.equal(calls.length, firstCalls * 2, "TTL 이 지나면 한 번만 새로 받는다"); assert.deepEqual(p, q);
 
     // 3) 실패하면 지난 성공본 — 오류 원문 · 주소 · 열쇠는 어디에도 없다
@@ -281,16 +285,16 @@ const serviceChecks = (async () => {
       if (mode === "badshape") return json({ resultCode: "30", resultMsg: `SERVICE KEY IS NOT REGISTERED ${KEY_A}` });
       return url.startsWith(KSTARTUP_URL) ? json({ totalCount: 1, data: [kRow()] }) : json({ jsonArray: [bRow()] });
     }) as typeof fetch;
-    const s2 = createStartupInfoService({ mode: { kind: "live", keys: { kstartup: KEY_A, bizinfo: KEY_B } }, fetch: flaky, now: () => t });
+    const s2 = createStartupInfoService({ mode: { kind: "live", keys: { kstartup: KEY_A, bizinfo: KEY_B } }, fetch: flaky, now: () => t, keepAlive });
     const good = await s2.load();
     assert.ok(good.ok && good.notices.length === 2);
     for (const next of ["throw", "500", "html", "badshape"] as const) {
       mode = next; t += STARTUP_INFO_TTL_MS + 1; const before = count;
-      const kept = await s2.load();
+      await s2.load(); await settle(); const kept = await s2.load();
       assert.ok(count > before, `${next}: 새로 받으려 했다`);
       assert.ok(kept.ok && kept.notices.length === 2 && kept.fetchedAt === NOW.toISOString(), `${next}: 실패하면 지난 성공본 그대로(받은 때도 그때)`);
       leak(kept);
-      const tries = count; t += 1000; await s2.load();
+      const tries = count; t += 1000; await s2.load(); await settle();
       assert.equal(count, tries, `${next}: 실패 직후에는 잠깐 쉬었다가 다시 받는다(한도 지키기)`);
     }
     // 한 출처만 실패 — 성공한 쪽은 새것, 실패한 쪽은 지난 것

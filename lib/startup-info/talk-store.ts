@@ -3,7 +3,7 @@ import { startupInfoSnapshot } from "./service";
 import { supportFinderTool, supportProfileState, type SupportProfileStore } from "./talk";
 
 /*
- * 지원사업 찾기 도구의 운영 연결 — 조건은 손님의 사업 저장 줄(plan_states jsonb 의 supportProfile 칸 · 마이그레이션 없음), 공고는 이 프로세스의 6시간 캐시(service.ts startupInfoSnapshot).
+ * 지원사업 찾기 도구의 운영 연결 — 조건은 손님의 사업 저장 줄(plan_states jsonb 의 supportProfile 칸 · 마이그레이션 없음), 공고는 받아 둔 목록(메모리 · 보관함 — service.ts startupInfoSnapshot).
  * 도구는 스위치 + 열쇠(또는 개발 · 미리보기의 가짜 엔진)가 있을 때만 AI 에게 간다(config.ts startupInfoAvailable — 찾아보기 '창업 정보' 탭과 같은 판정).
  * 저장 모듈(plan-server-store — 서버 전용 server-only)은 부를 때 들인다 — 대화 도구 표(lib/talk/tools.ts)를 들이는 시험 · 모듈이 서버 저장소까지 끌고 오지 않게.
  * 규칙 시험: scripts/rule-support-finder.test.ts
