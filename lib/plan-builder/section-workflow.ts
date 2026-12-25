@@ -90,6 +90,7 @@ export class PlanSectionsWorkflow extends WorkflowEntrypoint<CloudflareEnv, Plan
     const { ownerHash, planId, sections, reviewedBusiness } = event.payload;
     const done: string[] = [];
     const failed: string[] = [];
+    let facts: string | undefined;
 
     /*
      * 전체를 한 번에 쓰기 — 조사도 쓰기도 실패하면 그냥 넘어간다(예전 길이 모두 쓴다). 이미 쓴 장은 서비스가 건너뛴다.
@@ -104,9 +105,10 @@ export class PlanSectionsWorkflow extends WorkflowEntrypoint<CloudflareEnv, Plan
           if (!service) throw new Error("SELF_REFERENCE_MISSING");
           return callPlanFactsService(service, secret, { ownerHash, planId });
         }).catch(() => ({ ok: false }) as { ok: boolean; facts?: string });
+        facts = found.facts;
         const whole = await step.do("00 계획서 전체 쓰기", { timeout: "20 minutes", retries: { limit: 1, delay: "20 seconds" } }, async () => {
           if (!service) throw new Error("SELF_REFERENCE_MISSING");
-          return callWholePlanService(service, secret, { ownerHash, planId, sections, ...(found.facts ? { facts: found.facts } : {}) });
+          return callWholePlanService(service, secret, { ownerHash, planId, sections, ...(facts ? { facts } : {}) });
         });
         done.push(...(whole.written ?? []));
       } catch {
@@ -133,7 +135,7 @@ export class PlanSectionsWorkflow extends WorkflowEntrypoint<CloudflareEnv, Plan
     const runSection = async (key: string) => {
       const index = order.indexOf(key);
       const [chapterId, sectionId] = key.split("/");
-      const job: PlanSectionJob = { ownerHash, planId, chapterId, sectionId, ...(outline ? { outline } : {}) };
+      const job: PlanSectionJob = { ownerHash, planId, chapterId, sectionId, ...(outline ? { outline } : {}), ...(facts ? { facts } : {}) };
       try {
         await step.do(`${String(index + 1).padStart(2, "0")} ${key}`, reviewedBusiness ? { timeout: "30 minutes", retries: { limit: 1, delay: "30 seconds", backoff: "exponential" } } : retryOptions, async () => {
           const service = this.env.WORKER_SELF_REFERENCE;

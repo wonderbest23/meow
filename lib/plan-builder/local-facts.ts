@@ -22,7 +22,7 @@ const KIND_MAX: Record<FactKind, number> = { competitor: 6, site: 4, setup: 5, d
 
 /** 바꾼 뒤(%EA…)의 길이 — 한글 한 자가 아홉 자가 된다 */
 const URL_MAX = 700;
-const factSchema = z.object({ kind: z.enum(FACT_KINDS), name: z.string().min(1).max(40), value: z.string().min(1).max(80), note: z.string().max(60), url: z.string().url().max(URL_MAX), source: z.string().max(60), page: z.string().max(20).optional(), area: z.string().max(20).optional() }).strict();
+const factSchema = z.object({ kind: z.enum(FACT_KINDS), name: z.string().min(1).max(40), /* 찾은 글 80자 + 붙인 단위(withUnits) */ value: z.string().min(1).max(120), note: z.string().max(60), url: z.string().url().max(URL_MAX), source: z.string().max(60), page: z.string().max(20).optional(), area: z.string().max(20).optional() }).strict();
 export const localFactsSchema = z.object({ checkedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), area: z.string().max(40), facts: z.array(factSchema).max(20) }).strict();
 export type LocalFact = z.infer<typeof factSchema>;
 export type LocalFacts = z.infer<typeof localFactsSchema>;
@@ -70,9 +70,10 @@ function nameSupported(name: string, evidence: string): boolean {
 
 export type Citation = { url: string; title: string; text: string };
 /** 연락처 지우기 — 전화 · 메일 · 계정 이름(@…). 인터넷 검색으로 나가는 글과 인터넷에서 온 글에 함께 쓴다 */
-export const withoutContacts = (text: string) => maskPii(text)
-  .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "").replace(/@[\w.]{2,}/g, "")
-  .replace(/(?:\+?82[-.\s]?\(?0?|\(?0)\d{1,2}\)?[-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)/g, "");
+const SEP = "[-.\\s_/·‐–—―－]*";
+const PHONES = [`(?:\\+?82${SEP}\\(?0?|\\(?0)\\d{1,3}\\)?${SEP}\\d{3,4}${SEP}\\d{4}(?!\\d)`, `(?<!\\d)1(?:522|533|544|566|577|588|599|600|644|661|666|670|688|800|811|833|844|855|877|899)${SEP.replace("*", "+")}\\d{4}(?!\\d|\\s*[원만])`].map(source => new RegExp(source, "g"));
+export const withoutContacts = (text: string) => PHONES.reduce((left, phone) => left.replace(phone, ""), maskPii(text.replace(/[０-９]/g, digit => String.fromCharCode(digit.charCodeAt(0) - 0xfee0)))
+  .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "").replace(/@[\w.]{2,}/g, ""));
 const clean = (text: string, max: number) => withoutContacts(text).replace(/\bwww\.\S+/gi, "")
   .replace(/\*\*|__|`/g, "").replace(/[<>[\]|]/g, " ").replace(/https?:\/\/\S+/g, "").replace(/(\d\s*(?:천|백|십)?[만억])원/g, "$1 원").replace(/\s+/g, " ").trim().slice(0, max).trim();
 /** 인터넷 글이 글 쓰는 AI 에게 시키는 말 — 이런 말이 든 줄은 값이 아니다 */
@@ -128,38 +129,80 @@ export function pageDates(blocks: readonly TurnBlock[]): Map<string, Date> {
   }
   return out;
 }
+const comma = (text: string) => text.replace(/([가-힣]?)(\d{4,})(?=\s*원)/g, (_, before: string, digits: string) => `${before}${before ? " " : ""}${Number(digits).toLocaleString("ko-KR")}`);
+const PRICED = /\d\s*(?:원|[만천백]\s*원|억)/, UNSURE = /불확실|미상|모름|알\s*수\s*없/;
+/** 이제 없는 곳 — 문 닫은 가게, 거래가 끝난 매물. '폐업으로 나온 자리'는 아직 있는 매물이다 */
+const GONE: Partial<Record<FactKind, RegExp>> = { competitor: /폐점|폐업|영업\s?종료/, site: /거래\s?(?:완료|종료)|계약\s?완료/ };
+/**
+ * 대표가 말한 자리 — 크기와 건물 종류. 찾은 매물이 이것과 견줄 수 있을 때만 결론에 쓴다.
+ * 크기를 말하지 않은 1인 가게는 15평까지, 크기를 말했으면 그 절반에서 1.7배까지를 비슷한 자리로 본다.
+ */
+export type PlaceSpec = { pyeong: number | null; type: string | null; solo: boolean };
+/** 뒤에 자리를 말하는 말이 올 때만 — '오피스텔 입주민', '공유오피스 직장인', '지하철역'은 손님이나 길이다 */
+const PLACE_TYPE = /숍인숍|샵인샵|(?:오피스텔|공유\s?주방|공유\s?(?:미용실|오피스)|지식산업센터|지하(?!철|도))(?=\s*(?:에서|에\s?(?:차|열|낼|내|있)|한\s?칸|1\s?인|\d\s?층|자리|상가|호실|매장|작업실|을\s?(?:빌|얻|임)|를\s?(?:빌|얻|임)|[.,)\n]|$))/;
+const SOLO_MAX_PYEONG = 15;
+export function pyeongOf(text: string): number | null {
+  const metric = text.match(/(\d+(?:\.\d+)?)\s*(?:㎡|m²|제곱미터)/), said = text.match(/(\d+(?:\.\d+)?)\s*평(?!당|일|균|가|점|생|소|수|론)/);
+  return said ? Number(said[1]) : metric ? Number(metric[1]) / 3.3058 : null;
+}
+export function placeOf(...texts: Array<string | undefined>): PlaceSpec {
+  const text = texts.filter(Boolean).join("\n");
+  return { pyeong: pyeongOf(text), type: text.match(PLACE_TYPE)?.[0].replace(/\s/g, "") ?? null, solo: /1\s*인(?!\s*(?:가구|분|당|용|세대|\d))|혼자서?\s*(?:하|운영|일|꾸|여|열|차)|나\s*홀로\s*(?:운영|사장)/.test(text) };
+}
+function fitsPlace(text: string, place: PlaceSpec): boolean {
+  const size = pyeongOf(text);
+  if (place.type && !text.replace(/\s/g, "").includes(place.type)) return false;
+  if (size == null) return true;
+  return place.pyeong ? size >= place.pyeong * 0.5 && size <= place.pyeong * 1.7 : !place.solo || size <= SOLO_MAX_PYEONG;
+}
+/** 동네 이름의 줄기 — '합정역 근처' 사업에 '합정점'은 이 동네다. 도시 이름만 남는 줄기('서울역' → '서울')는 넓어서 쓰지 않는다 */
+const stems = (words: string[]) => [...new Set(words.flatMap(word => { const stem = word.replace(/[역동]$/, ""); return stem !== word && stem.length >= 2 && !CITIES.has(stem) && !/^(?:시청|구청|대학|중앙|공원)$/.test(stem) ? [word, stem] : [word]; }))];
+
+/**
+ * 찾은 값에 빠진 단위를 붙인다 — '아메리카노 3,000' → '3,000원', '월세 80만' → '80만 원'. 표도 본문도 이 값 하나를 쓰고, 금액 대조(document-quality.ts)는 '원'까지 맞아야 통과한다.
+ * '3만 개' · '1,200명'처럼 다른 단위가 붙은 수와 '1,000만~2,000만 원'의 앞 수는 그대로 둔다. 쉼표만 있는 수는 가격 줄(비슷한 곳)에서만 원으로 본다(매물의 '3,000/170'은 만 원이다).
+ */
+function withUnits(kind: FactKind, raw: string): string {
+  const value = comma(raw);
+  const END = "(?=\\s*(?:$|[,·/();+]|~\\s*$))";
+  const text = value.replace(new RegExp(`(\\d\\s*(?:억|천만|백만|만))${END}`, "g"), "$1 원");
+  return kind === "competitor" ? text.replace(new RegExp(`(\\d{1,3}(?:,\\d{3})+)${END}`, "g"), "$1원") : text;
+}
 const OLD_YEARS = 3;
 const UNKNOWN_AREA = "이 동네인지 확인 필요";
 
 /** 찾은 답 → 대조를 통과한 사실만. area: 이 사업의 지역 낱말(망원동 · 마포구). online 이면 지역 대조를 하지 않는다 */
-export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date; area: string[] }): LocalFact[] {
+export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date; area: string[]; place?: PlaceSpec }): LocalFact[] {
+  const area = stems(options.area);
   const dates = pageDates(blocks), seen = new Set<string>(), per = new Map<FactKind, number>(), out: LocalFact[] = [];
   for (const { line, citations } of citedLines(blocks)) {
     const cells = line.replace(/^[-*•\s]+/, "").replace(/^\||\|$/g, "").split("|").map(cell => cell.trim());
     const kind = KIND_WORDS[(cells[0] ?? "").replace(/[\s*]/g, "")];
     if (!kind || cells.length < 3 || !citations.length) continue;
     const name = clean(cells[1], 40), value = clean(cells[2], 80), rawNote = clean(cells[3] ?? "", 60);
-    if (!name || !value || COMMAND.test(name) || COMMAND.test(value)) continue;
+    if (!name || !value || COMMAND.test(name) || COMMAND.test(value) || UNSURE.test(name) || kind === "competitor" && !PRICED.test(withUnits(kind, value))) continue;
     const fits = citations.find(cite => {
       const evidence = `${cite.title}\n${cite.text}`;
       const age = dates.get(cite.url);
       if (age && options.now.getTime() - age.getTime() > OLD_YEARS * 365 * 86_400_000) return false;
       if (!numbersSupported(value, evidence)) return false;
+      if (GONE[kind]?.test(`${name} ${rawNote} ${evidence}`)) return false;
       if (kind === "competitor" && !nameSupported(name, evidence)) return false;
-      if (kind === "site" && options.area.length && !options.area.some(word => evidence.includes(word))) return false;
+      if (kind === "site" && area.length && !area.some(word => evidence.includes(word))) return false;
+      if (kind === "site" && options.place && !fitsPlace(`${name} ${value} ${rawNote}`, options.place) && !(pyeongOf(`${name} ${value} ${rawNote}`) == null && fitsPlace(evidence, options.place))) return false;
       return true;
     });
     if (!fits) continue;
     const key = `${kind}:${squash(name)}`;
     if (seen.has(key) || (per.get(kind) ?? 0) >= KIND_MAX[kind]) continue;
     // 가게가 이 동네인지 근거 글로 알 수 없으면 그렇게 적는다 — 같은 이름의 다른 지점을 '근처'라고 하지 않게
-    const where = options.area.find(word => `${fits.title}${fits.text}`.includes(word)), near = kind !== "competitor" || !options.area.length || !!where;
+    const where = area.find(word => `${fits.title}${fits.text}`.includes(word)), near = kind !== "competitor" || !options.area.length || !!where;
     // 메모의 숫자도 근거에 있는 것만(없으면 메모를 비운다)
     const noteOk = rawNote && !BADMOUTH.test(rawNote) && !COMMAND.test(rawNote) && (!/\d/.test(rawNote) || numbersSupported(rawNote, `${fits.title}\n${fits.text}`));
     const page = dates.get(fits.url);
     seen.add(key);
     per.set(kind, (per.get(kind) ?? 0) + 1);
-    out.push({ kind, name, value, note: near ? (noteOk ? rawNote : "") : UNKNOWN_AREA, url: fits.url, source: sourceName(fits.url), ...(page ? { page: `${page.getUTCFullYear()}-${String(page.getUTCMonth() + 1).padStart(2, "0")}` } : {}), ...(kind === "site" && where ? { area: where } : {}) });
+    out.push({ kind, name, value: withUnits(kind, value), note: near ? (noteOk ? rawNote : "") : UNKNOWN_AREA, url: fits.url, source: sourceName(fits.url), ...(page ? { page: `${page.getUTCFullYear()}-${String(page.getUTCMonth() + 1).padStart(2, "0")}` } : {}), ...(kind === "site" && where ? { area: where } : {}) });
   }
   // 이 동네라고 확인된 곳이 둘 이상이면, 어느 동네인지 모르는 곳은 자리만 차지하니 뺀다
   const known = out.filter(fact => fact.kind === "competitor" && fact.note !== UNKNOWN_AREA).length;
@@ -183,11 +226,11 @@ function moneyAfter(word: string, text: string): number | null {
   const value = parseAmount(full);
   return value && value >= 10_000 ? value : null;
 }
-/** 찾은 자리 가운데 보증금이 가장 낮은 곳(원) — rent 는 그 자리의 월세(적혀 있을 때만). 없으면 null */
-export type LowestSite = { deposit: number; rent: number | null; area: string };
+/** 찾은 자리 가운데 들어갈 때 드는 돈(보증금 + 적혀 있는 권리금)이 가장 낮은 곳(원) — rent 는 그 자리의 월세(적혀 있을 때만). 없으면 null */
+export type LowestSite = { deposit: number; premium?: number; rent: number | null; area: string };
 export function lowestSite(facts: LocalFacts | null): LowestSite | null {
-  const sites = (facts?.facts ?? []).filter(fact => fact.kind === "site").flatMap(fact => { const deposit = moneyAfter("보증금", fact.value); return deposit && deposit >= 100_000 ? [{ deposit, rent: moneyAfter("월세", fact.value), area: fact.area || facts!.area || "근처" }] : []; });
-  return sites.sort((a, b) => a.deposit - b.deposit)[0] ?? null;
+  const sites = (facts?.facts ?? []).filter(fact => fact.kind === "site").flatMap(fact => { const deposit = moneyAfter("보증금", fact.value), premium = moneyAfter("권리금", `${fact.value} ${fact.note}`); return deposit && deposit >= 100_000 ? [{ deposit, ...(premium ? { premium } : {}), rent: moneyAfter("월세", fact.value), area: fact.area || facts!.area || "근처" }] : []; });
+  return sites.sort((a, b) => a.deposit + (a.premium ?? 0) - b.deposit - (b.premium ?? 0))[0] ?? null;
 }
 
 const koreanDate = (date: string) => { const [y, m, d] = date.split("-").map(Number); return `${y}년 ${m}월 ${d}일`; };
@@ -196,7 +239,7 @@ export function factsTable(facts: LocalFacts | null, kinds: readonly FactKind[],
   const rows = (facts?.facts ?? []).filter(fact => kinds.includes(fact.kind)).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
   if (!facts || !rows.length) return "";
   return [
-    `### ${title}`,
+    `## ${title}`,
     "",
     `${koreanDate(facts.checkedOn)}에 인터넷에서 찾은 값입니다. 바뀌었을 수 있으니 정하기 전에 다시 확인합니다.`,
     "",
@@ -214,7 +257,7 @@ export function factsForPrompt(facts: LocalFacts | null): string {
 }
 
 /* ── 무엇을 찾을지 ── */
-export type FactRequest = { business: string; offer: string; price: string; customer: string; area: string; premises: boolean; online: boolean };
+export type FactRequest = { business: string; offer: string; price: string; customer: string; area: string; premises: boolean; online: boolean; place?: PlaceSpec; /** 가게 없이 음식을 만들어 파는 일 — 영업 신고가 되는 만들 곳이 필요하다 */ kitchen?: boolean };
 export const FACTS_SYSTEM = `한국에서 새로 사업을 시작하는 사람이 돈을 쓰기 전에 볼 실제 값을 인터넷에서 찾는 조사원입니다.
 
 웹 검색으로 찾은 값만 씁니다. 기억으로 아는 값이나 어림한 값은 쓰지 않습니다. 이 값으로 계약과 가격을 정하므로, 틀린 값 하나가 없는 값 열 개보다 해롭습니다.
@@ -228,7 +271,9 @@ export const FACTS_SYSTEM = `한국에서 새로 사업을 시작하는 사람�
 - 이름은 가게 이름, 매물 위치와 크기, 물건 이름처럼 무엇의 값인지입니다.
 - 값에는 숫자를 원문 그대로 씁니다(예: 아메리카노 4,000원 / 보증금 2,000만 원, 월세 150만 원 / 10평 공사 1,500만 원).
 - 메모는 위치나 크기, 새것인지 중고인지처럼 값을 견주는 데 필요한 말 20자 이내입니다. 자리는 지금 무엇으로 쓰는지와 관리비가 따로인지를 적습니다. 남의 가게를 평가하지 않습니다.
+- 비슷한 곳이 보내 주거나 찾아가는 가게면, 우리 지역에 오는지를 그 쪽에서 보고 메모에 적습니다.
 - 값마다 찾은 쪽을 인용합니다.
+- 문을 닫은(폐점, 폐업, 영업 종료) 가게와 거래가 끝난 매물은 적지 않습니다.
 - 찾지 못한 구분은 줄을 쓰지 않습니다.`;
 
 export function factsRequest(input: FactRequest): string {
@@ -237,9 +282,9 @@ export function factsRequest(input: FactRequest): string {
     input.online
       ? `비슷한 곳: 같은 상품을 온라인으로 파는 곳 4~6곳의 대표 상품 가격. 가장 싸게 파는 곳을 하나는 넣습니다`
       : `비슷한 곳: ${near} 같은 업종 4~6곳의 이름과 대표 상품 가격. 가장 싸게 파는 곳(저가 체인점이 있으면 그곳)을 하나는 넣습니다`,
-    input.premises && !input.online ? `자리: ${near || "이 지역에서"} 1층 작은 상가의 보증금과 월세 2~4건(크기, 지금 쓰임새, 관리비와 함께)` : "",
+    input.premises && !input.online ? `자리: ${near || "이 지역에서"} ${input.place?.type ? `${input.place.type} ` : "1층 작은 상가 "}${input.place?.pyeong ? `${Math.round(input.place.pyeong)}평 안팎` : input.place?.solo ? `${SOLO_MAX_PYEONG}평 아래` : "자리"}의 보증금과 월세 2~4건(크기, 지금 쓰임새, 권리금, 관리비와 함께). 이 조건과 크기나 건물 종류가 다른 매물은 적지 않습니다` : input.kitchen ? `자리: ${near || "이 지역이나 가까운 곳에서"} 음식을 만들어 팔 수 있는 공유주방의 보증금과 한 달 이용료, 또는 조리 시설이 있는 작은 상가의 보증금과 월세 2~3건` : "",
     input.premises && !input.online
-      ? "시설: 이 업종의 작은 가게 공사비(한 평 값이나 전체 값)와, 가장 비싼 장비 2~3가지의 중고 값과 새것 값"
+      ? "시설: 이 업종의 작은 가게 공사비(한 평 값이나 전체 값)와, 꼭 있어야 하는 장비 2~3가지의 값. 장비는 작은 가게가 많이 쓰는 보급형 중고 값을 먼저, 새것 값을 그다음에"
       : "시설: 이 사업을 시작할 때 꼭 드는 장비·재료·검사 값 3~5가지",
     `수수료: 이 사업이 쓰게 될 ${input.online ? "판매 채널" : "결제·예약·배달"} 수수료 1~2가지`,
   ].filter(Boolean);

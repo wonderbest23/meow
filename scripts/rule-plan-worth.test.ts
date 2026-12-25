@@ -1,4 +1,6 @@
+import { factsRequest } from "../lib/plan-builder/local-facts";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import type { CoachState } from "../lib/plan-builder/coach";
 import type { IntakeState, IntakeValue } from "../lib/plan-builder/intake-types";
@@ -32,6 +34,8 @@ const CASES: Case[] = [
   { name: "도시락(하루 판매)", industry: "food_beverage", business: "망원동 1인 수제 도시락", fields: [["price", "9,000원"], ["unitCost", "3,500원"], ["cost", "2,000,000원"], ["budget", "15,000,000원"], ["hoursPerWeek", "45시간"], ["capacity", "대표자 혼자 / 하루 40개"], ["goal", "6개월 안에 손익분기"]] },
   { name: "캔들(스마트스토어)", industry: "retail_commerce", business: "집에서 만드는 수제 소이 캔들 스마트스토어", fields: [["offer", "수제 소이 캔들"], ["customer", "선물을 찾는 20~30대"], ["price", "25,000원"], ["unitCost", "8,000원"], ["cost", "300,000원"], ["budget", "5,000,000원"], ["hoursPerWeek", "20시간"], ["capacity", "대표 혼자 / 하루 20개 제작"]] },
 ];
+const NAIL: Case = { name: "네일(목표 단골 100명)", industry: "local_service", business: "합정역 근처 오피스텔에서 1인 예약제 네일샵", fields: [["offer", "젤네일 원컬러·아트"], ["customer", "20~30대 직장인 여성"], ["price", "45,000원"], ["unitCost", "6,000원"], ["cost", "1,800,000원"], ["budget", "15,000,000원"], ["hoursPerWeek", "50시간"], ["capacity", "대표자 혼자 / 하루 6건"], ["goal", "6개월 안에 재방문 고객 100명"]] };
+const SIDE: Case = { name: "반찬 정기배송(목표 80가구)", industry: "food_beverage", business: "마포구 30대 맞벌이 부부에게 반찬 4종을 주 2회 정기배송", fields: [["offer", "반찬 4종 주 2회 정기배송"], ["customer", "30대 맞벌이 부부"], ["price", "59,000원"], ["unitCost", "26,000원"], ["cost", "2,500,000원"], ["budget", "20,000,000원"], ["hoursPerWeek", "50시간"], ["goal", "1년 안에 정기 구독 80가구"]] };
 const PHONE = "010-9876-5432", LIVING = "2,170,000원";
 
 async function main() {
@@ -47,6 +51,7 @@ async function main() {
   const { intakeCashflow } = await import("../lib/plan-builder/plan-cashflow");
   const { buildExecutiveSummary } = await import("../lib/plan-builder/executive-summary");
   const money = await import("../lib/plan-builder/plan-money");
+  const { playbookForText } = await import("../lib/plan-builder/industry-playbooks");
   const whole = await import("../lib/plan-builder/whole-plan");
   const service = await import("../lib/plan-builder/whole-plan-service");
   const store = await import("../lib/plan-builder/plan-server-store");
@@ -114,7 +119,10 @@ async function main() {
       assert.ok(!/\([^()\n]*\([^()\n]*\)/.test(text.replace(/\]\([^)]*\)/g, "]")), "괄호 안의 괄호");
       assert.doesNotMatch(text, /undefined|NaN|Infinity/);
       const balances = text.split("\n").filter(line => /^\| \d+개월차 \|/.test(line));
-      assert.equal(balances.length, 12);
+      // 표는 견줄 여섯 달만, 열두 달은 모두 그래프에 있다
+      assert.deepEqual(balances.map(line => Number(line.match(/\d+/)![0])), [1, 2, 3, 6, 9, 12]);
+      const drawn = [...text.matchAll(/"kind":"cumulative".*?"points":(\[.*?\])/g)].map(match => JSON.parse(match[1]).length);
+      assert.ok(drawn.length >= 1 && drawn.every(count => count === 12), `그래프는 열두 달: ${drawn}`);
       assert.ok(balances.every(line => line.split("|").slice(2, -1).every(cell => /^ (?:0원|-?[\d,]+만 원) $/.test(cell))), "통장 잔고는 만 원 단위로만(반올림 찌꺼기 '12원' 없이)");
       assert.doesNotMatch(text.split("\n").filter(line => !balances.includes(line)).join("\n"), /-\d[\d,]*만 원/, "잔고 표 밖에는 빠지는 돈을 음수로 쓰지 않는다");
       assert.doesNotMatch(text, /생활비 \d|대표님 몫은 0원/);
@@ -149,7 +157,7 @@ async function main() {
     const hard = money.planVerdict(flow, { deposit: Math.ceil(limit * 0.7), rent: null, area: "망원동" });
     assert.equal(hard.kind, "change");
     assert.doesNotMatch(hard.lines.join(" "), /해 볼 만합니다/);
-    assert.match(hard.lines.join(" "), /망원동에서 찾은 가장 낮은 보증금/);
+    assert.match(hard.lines.join(" "), /망원동에서 찾은 가장 싼 자리의 보증금/);
     // '어렵다'가 무엇을 떼어 둔 뒤의 말인지 함께 말한다(2026-12-25 눈가림 채점: '꽤 엄격한 가정이라는 점이 첫머리에 없다')
     assert.match(hard.lines.join(" "), /비상금과 문 연 뒤 \d개월 동안 모자랄 돈을 떼어 두면 자리와 시설에 쓸 돈은/);
   });
@@ -186,7 +194,7 @@ async function main() {
   await rule("12개월 표는 대표가 가져가는 돈을 빼지 않은 값이라고 말한다", () => {
     for (const item of CASES) {
       const { coach, plan } = build(item), cash = intakeCashflow(plan, coach);
-      if (cash && !cash.flow.operating) assert.match(money.moneyBlock(cash.flow).split("### 12개월")[1], /대표님이 따로 가져가는 돈은 빼지 않은 값/, item.name);
+      if (cash && !cash.flow.operating) assert.match(money.moneyBlock(cash.flow).split("## 12개월")[1], /대표님이 따로 가져가는 돈은 빼지 않은 값/, item.name);
     }
   });
   await rule("12개월 표는 무엇의 표인지 머리 칸에서 말한다", () => {
@@ -230,6 +238,14 @@ async function main() {
     assert.doesNotMatch([lines, money.moneyBlock(cash.flow), money.decisionBlock(cash.flow, cash.rebuild)].join("\n"), /\d{2},\d{3}만 원/, "1억이 넘으면 '억'으로 읽는다");
     assert.deepEqual([100_000_000, 251_000_000, -120_000_000, 99_990_000].map(value => money.man(value)), ["1억 원", "2억 5,100만 원", "-1억 2,000만 원", "9,999만 원"]);
   });
+  await rule("권리금이 붙은 자리는 권리금까지 더해 견준다", () => {
+    const { coach, plan } = build(cafe), cash = intakeCashflow(plan, coach)!, limit = money.moneyRoom(cash.flow)!.limit;
+    const site = { deposit: 5_000_000, premium: 3_000_000, rent: 800_000, area: "망원동" }, verdict = money.planVerdict(cash.flow, site), all = `${verdict.lines.join(" ")}\n${money.moneyFacts(cash.flow, cash.rebuild, verdict, site)}`;
+    assert.match(all, /보증금과 권리금/);
+    assert.ok(all.includes("800만 원") && all.includes(money.man(limit - 8_000_000, Math.floor)), all);
+    assert.ok(!all.includes(money.man(limit - 5_000_000, Math.floor)), "권리금을 뺀 값이 남아 있다");
+    assert.equal(money.planVerdict(cash.flow, { ...site, premium: 25_000_000 }).kind, "change");
+  });
   await rule("떼어 둘 돈이 예산보다 많으면 '모자라는 돈'이라고 말하고, 하나만 바꿔서는 안 될 때 고르라고 하지 않는다", () => {
     const { coach, plan } = build({ ...cafe, fields: cafe.fields.map(([key, value]) => [key, key === "budget" ? "5,000,000원" : value] as [string, string]) });
     const cash = intakeCashflow(plan, coach)!, block = money.decisionBlock(cash.flow, cash.rebuild), lines = money.moneyFacts(cash.flow, cash.rebuild, money.planVerdict(cash.flow), null);
@@ -238,6 +254,127 @@ async function main() {
     assert.match(block, /모자라는 돈/);
     assert.match(lines, /하나만 바꿔서는/);
     assert.doesNotMatch(lines, /하나나 둘을 골라/);
+  });
+  await rule("고정비가 없거나 준비한 돈을 모를 때도 결론이 말이 된다", () => {
+    const with_ = (patch: Record<string, string | null>) => { const { coach, plan } = build({ ...cafe, fields: cafe.fields.flatMap(([key, value]) => (key in patch ? (patch[key] === null ? [] : [[key, patch[key]!] as [string, string]]) : [[key, value] as [string, string]])) }); return intakeCashflow(plan, coach); };
+    const site = { deposit: 20_000_000, rent: 1_500_000, area: "망원동" }, { flow } = with_({})!;
+    // 월 고정비 0원 — '한 잔도 없음 이상 팔기'라고 하지 않는다
+    assert.doesNotMatch(money.planVerdict({ ...flow, monthlyFixedCost: 0, breakEven: 0 } as never).lines.join(" "), /없음 이상|0잔 이상/);
+    // 준비한 돈을 모르면 찾은 보증금과 견줘 보라고 먼저 말한다
+    const unknown = with_({ budget: null });
+    assert.ok(unknown);
+    assert.match(money.planVerdict(unknown!.flow, site).lines.join(" "), /준비한 돈[^.]*2,000만 원/);
+    // 떼어 둘 돈이 예산보다 많으면 통장 표가 마이너스에서 시작한다고 하지 않는다
+    const short = with_({ budget: "3,000,000원" })!;
+    assert.doesNotMatch(money.moneyBlock(short.flow), /한도\(0원\)|에서 시작합니다[^\n]*-|-[\d,]+만 원에서 시작/);
+  });
+  await rule("영업 중인 가게에는 새 자리 보증금을 찾지도 말하지도 않는다", () => {
+    const { coach, plan } = build(cafe), { flow, rebuild } = intakeCashflow(plan, coach)!, operating = { ...flow, operating: { ...(flow.operating ?? {}), actualVolume: undefined } } as never;
+    const site = { deposit: 20_000_000, rent: 1_500_000, area: "망원동" };
+    assert.doesNotMatch(money.moneyFacts(operating, rebuild, money.planVerdict(operating, site), site), /찾은 자리|권리금/);
+  });
+  await rule("대표가 말한 목표를 채워도 본전에 못 미치면 결론이 그렇게 말하고, 무엇을 바꾸면 닿는지 준다", () => {
+    const goal = (text: string, fixed = "3,800,000원") => { const { coach, plan } = build({ ...cafe, fields: cafe.fields.map(([key, value]) => [key, key === "goal" ? text : key === "fixedCost" ? fixed : value] as [string, string]) }); return intakeCashflow(plan, coach)!; };
+    const low = goal("1년 안에 하루 48잔"), verdict = money.planVerdict(low.flow);
+    assert.equal(verdict.kind, "change");
+    assert.match(verdict.lines.join(" "), /목표인 [^.]*채워도 본전[^.]*못 미쳐 한 달에 약 [\d,]+만 원이 모자랍니다/);
+    assert.doesNotMatch(verdict.lines.join(" "), /해 볼 만합니다/);
+    assert.match(money.moneyFacts(low.flow, low.rebuild, verdict), /목표로도 본전에 닿는 것: [^\n]*줄이면/);
+    for (const text of ["6개월 안에 흑자", "1년 안에 하루 80잔"]) assert.match(money.planVerdict(goal(text).flow).lines.join(" "), /해 볼 만합니다/, text);
+    // 석 달짜리 첫 목표는 도중의 값이다 — 본전보다 적어도 어렵다고 하지 않는다
+    assert.match(money.planVerdict(goal("3개월 안에 하루 30잔").flow).lines.join(" "), /해 볼 만합니다/);
+  });
+  await rule("12개월 표 앞의 말은 표와 같은 달 · 같은 판매량을 말한다", () => {
+    for (const text of ["6개월 안에 흑자", "1년 안에 하루 48잔", "1년 안에 하루 80잔", "6개월 안에 하루 80잔"]) {
+      const { coach, plan } = build({ ...cafe, fields: cafe.fields.map(([key, value]) => [key, key === "goal" ? text : value] as [string, string]) }), { flow } = intakeCashflow(plan, coach)!;
+      const other = flow.scenarios.find(item => item.key === "good") ?? flow.scenarios.find(item => item.key === "goal")!, last = other.volumes.at(-1)!;
+      assert.match(money.moneyBlock(flow), new RegExp(`${other.label}는 ${other.volumes.indexOf(last) + 1}개월 동안 [^\\n]*까지 느는 모습`), text);
+    }
+  });
+  await rule("정기로 파는 값은 한 번 값으로도 말하고, 할 수 있는 양을 모르면 표 옆에서 그렇게 말한다", () => {
+    const side: Case = { name: "반찬 정기배송", industry: "food_beverage", business: "맞벌이 가정에 주 2회 반찬을 정기배송하는 반찬 가게", fields: [["offer", "반찬 4종 주 2회 정기배송"], ["customer", "마포구 맞벌이 부부"], ["price", "59,000원"], ["unitCost", "26,000원"], ["cost", "2,500,000원"], ["budget", "20,000,000원"], ["hoursPerWeek", "45시간"], ["goal", "1년 안에 정기 구독 80가구"]] };
+    const { coach, plan } = build(side), cash = intakeCashflow(plan, coach)!, { input } = service.wholePlanInput(plan, coach, null, keysOf(plan.planType));
+    assert.equal(cash.flow.shape.cycle, "enroll");
+    assert.match(input.calculation, /한 번에: [^\n]*7,375원[^\n]*3,250원/);
+    if (!cash.flow.capacity) assert.match(money.targetTable(cash.flow), /감당할 수 있는/);
+    assert.match(input.calculation, /결론: 지금 조건 그대로는 어렵습니다\. 목표인 한 달 80가구를 채워도/);
+    // '4주 8회'는 한 주에 여덟 번이 아니다
+    assert.equal(money.perVisit(cash.flow, "4주 8회 정기배송"), "");
+    assert.match(money.perVisit(cash.flow, "매주 1번 정기배송"), /4번으로 나누면/);
+    // 한 번씩 사는 가게에는 없다
+    const one = build(cafe); assert.doesNotMatch(service.wholePlanInput(one.plan, one.coach, null, keysOf(one.plan.planType)).input.calculation, /한 번에:/);
+  });
+  await rule("주마다 정하는 판매 목표의 위쪽 끝을 자료에서 준다 — 지시문이 가리키는 값이 자료에 있다", () => {
+    assert.match(whole.WHOLE_SYSTEM, /'첫 석 달'/);
+    for (const item of CASES) {
+      const { coach, plan } = build(item), cash = intakeCashflow(plan, coach); if (!cash || cash.flow.operating) continue;
+      const line = service.wholePlanInput(plan, coach, null, keysOf(plan.planType)).input.calculation.split("\n").find(text => /첫 석 달/.test(text));
+      const top = cash.flow.scenarios.find(s => s.key === "good") ?? cash.flow.scenarios.find(s => s.key === "goal");
+      assert.ok(line && top, item.name);
+      for (const volume of top!.volumes.slice(0, 3)) assert.ok(line!.includes(volume.toLocaleString("ko-KR")), `${item.name}: ${line}`);
+    }
+  });
+  // 2026-12-26 눈가림 심사: 권한 가격으로 목표를 다 채워도 한 달 15만 원인데 '본전을 넘음'만 말했고, 재방문 고객 100명 목표를 '대표님 목표인 한 달 109건'이라 불렀다
+  await rule("가격이나 고정비를 바꾸라고 할 때는 목표를 채웠을 때 남는 돈과, 그 목표로 200만 원이 남는 가격까지 말한다", () => {
+    let seen = 0;
+    for (const item of [...CASES, SIDE, NAIL]) {
+      const { coach, plan } = build(item), cash = intakeCashflow(plan, coach)!, at = money.atGoal(cash.flow, cash.rebuild);
+      if (!at) continue;
+      seen++;
+      const calculation = service.wholePlanInput(plan, coach, null, keysOf(plan.planType)).input.calculation, shown = money.decisionBlock(cash.flow, cash.rebuild);
+      for (const row of at.rows) for (const text of [calculation, shown]) assert.ok(text.includes(Math.abs(row.profit) < 10_000 ? "거의 없음" : row.profit < 0 ? `${money.man(-row.profit, Math.ceil)} 모자람` : money.man(row.profit, Math.floor)), `${item.name}: ${row.label} ${row.profit}`);
+      if (at.price) { const next = cash.rebuild({ unitPrice: at.price })!; assert.ok(next.contribution * at.volume - next.monthlyFixedCost >= money.GOAL_PROFIT, `${item.name}: ${at.price}`); assert.ok(calculation.includes(money.won(at.price)) && shown.includes(money.won(at.price)), item.name); }
+    }
+    assert.ok(seen >= 2, `본 사업 ${seen}`);
+  });
+  await rule("대표님 목표는 대표님이 말한 말로 부른다 — 우리가 바꿔 센 판매량을 대표님 목표라고 하지 않는다", () => {
+    const { coach, plan } = build(NAIL), text = Object.values(service.appendedBlocks(plan, coach, null)).flat().join("\n");
+    assert.match(text, /대표님 목표인 재방문 고객 100명/);
+    assert.doesNotMatch(text, /대표님 목표인 한 달 \d/);
+  });
+  // 2026-12-26: 업종 자료에는 '미용원은 제1종 근린생활시설'이 있었는데 글쓴이에게는 '건축물 용도 확인'이라는 제목만 갔다 → 오피스텔에서 하라고 썼다
+  await rule("업종이 들어갈 수 있는 건물 용도를 알면 글쓴이에게 그대로 준다", () => {
+    for (const item of [...CASES, NAIL]) {
+      const { coach, plan } = build(item), industry = service.wholePlanInput(plan, coach, null, keysOf(plan.planType)).input.industry, guide = playbookForText(item.business, {});
+      const known = guide?.steps.filter(step => /용도/.test(step.title)).map(step => step.detail).filter(detail => /근린생활시설/.test(detail)) ?? [];
+      if (known.length) assert.match(industry ?? "", /근린생활시설/, item.name);
+    }
+    assert.match(service.wholePlanInput(build(NAIL).plan, build(NAIL).coach, null, []).input.industry ?? "", /근린생활시설/);
+  });
+  await rule("말한 자리에서 신고가 안 되면 결론에서 먼저 말하고, 안 되는 자리의 값을 찾지 않는다", () => {
+    const { coach, plan } = build(NAIL), calculation = service.wholePlanInput(plan, coach, null, keysOf(plan.planType)).input.calculation;
+    assert.match(calculation.split("\n")[0], /오피스텔 호실.*근린생활시설/);
+    assert.doesNotMatch(factsRequest(service.factRequestFor(coach, plan.answers)).split("</사업>")[1], /오피스텔/);
+    const shop = build({ ...NAIL, business: "합정역 근처 상가 2층에서 1인 예약제 네일샵" });
+    assert.doesNotMatch(service.wholePlanInput(shop.plan, shop.coach, null, []).input.calculation, /오피스텔/);
+    // 자리를 빌리지 않는 온라인 판매는 오피스텔에서 해도 이 말을 하지 않는다
+    const online = build({ ...CASES.find(item => item.name.startsWith("캔들"))!, business: "오피스텔에서 만드는 수제 소이 캔들 스마트스토어" });
+    assert.doesNotMatch(service.wholePlanInput(online.plan, online.coach, null, []).input.calculation, /오피스텔 호실/);
+  });
+  await rule("같은 한 달 판매를 하루로 나눈 수가 표마다 다르지 않다", () => {
+    // 2026-12-25 네일: 표는 '5건 (한 달 109건)', 바로 아래 글은 '한 달 109건(하루 4건)'
+    for (const item of [...CASES, NAIL]) {
+      const { coach, plan } = build(item), text = [...Object.values(service.appendedBlocks(plan, coach, null)).flat(), service.wholePlanInput(plan, coach, null, keysOf(plan.planType)).input.calculation].join("\n"), seen = new Map<string, string>();
+      const pairs = [...[...text.matchAll(/한 달 ([\d,]+)[^\d\s()]*\((?:하루|한 주) ([\d,]+)/g)].map(m => [m[1], m[2]]), ...[...text.matchAll(/\| ([\d,]+)[^\d\s()|]* \(한 달 ([\d,]+)/g)].map(m => [m[2], m[1]])];
+      for (const [month, day] of pairs) { assert.equal(seen.get(month) ?? day, day, `${item.name}: 한 달 ${month}`); seen.set(month, day); }
+    }
+  });
+  await rule("붙는 표는 앞 소제목에 딸린 것처럼 보이지 않는다 — 제목이 본문 소제목과 같은 크기다", () => {
+    for (const item of CASES) { const { coach, plan } = build(item); for (const text of Object.values(service.appendedBlocks(plan, coach, null)).flat()) assert.doesNotMatch(text, /^### /m, item.name); }
+  });
+  await rule("가게 없이 음식을 만들어 파는 일도 만들 곳의 값을 찾고, 처음 쓸 돈에서 낸다고 말한다", () => {
+    // 2026-12-25 실제 AI: 반찬 배송 계획서에 주방 자리의 값이 하나도 없었다 — 음식은 집에서 만들어 팔 수 없다
+    const make = (business: string, industry: string) => build({ name: business, industry, business, fields: [["offer", "반찬 4종 주 2회 정기배송"], ["customer", "마포구 맞벌이 부부"], ["price", "59,000원"], ["unitCost", "26,000원"], ["cost", "2,500,000원"], ["budget", "20,000,000원"], ["hoursPerWeek", "45시간"]] });
+    const { coach, plan } = make("맞벌이 가정에 주 2회 반찬을 정기배송하는 반찬 가게", "food_beverage"), request = service.factRequestFor(coach, plan.answers);
+    if (!request.premises) assert.match(factsRequest(request), /\d\. 자리: [^\n]*공유주방/);
+    assert.match(service.wholePlanInput(plan, coach, null, keysOf(plan.planType)).input.calculation, /만들 곳: /);
+    const shop = build(cafe); assert.doesNotMatch(service.wholePlanInput(shop.plan, shop.coach, null, keysOf(shop.plan.planType)).input.calculation, /만들 곳: /);
+    const other = build(CASES.find(item => /캔들/.test(item.name))!); assert.doesNotMatch(factsRequest(service.factRequestFor(other.coach, other.plan.answers)), /공유주방/);
+  });
+  await rule("맞는 자리를 못 찾았으면 자리 값을 아직 모른다고 말한다", () => {
+    const { coach, plan } = build(cafe), { flow } = intakeCashflow(plan, coach)!;
+    assert.match(money.planVerdict(flow, null).lines.join(" "), /자리가 있는지는 아직 모릅니다/);
+    assert.doesNotMatch(money.planVerdict(flow, { deposit: 1_000_000, rent: null, area: "망원동" }).lines.join(" "), /아직 모릅니다/);
   });
   await rule("팔수록 손해면 값이 모자란다고 하지 않고 그렇게 말한다", () => {
     const { coach, plan } = build({ ...cafe, fields: cafe.fields.map(([key, value]) => [key, key === "unitCost" ? "4,400원" : value] as [string, string]) });
@@ -256,6 +393,17 @@ async function main() {
       assert.equal(intakeSectionBlocks(saved(home), coach, owner).financialsMarkdown, money.moneyBlock(cash.flow, money.planVerdict(cash.flow).kind), item.name);
       assert.notEqual(intakeSectionBlocks(plan, coach, home).decisionsMarkdown, money.decisionBlock(cash.flow, cash.rebuild), "예전 길로만 쓴 문서는 예전 계산 그대로");
     }
+  });
+  await rule("예전 길이 채우는 돈 장도 찾은 보증금을 본 결론과 같은 그래프를 그린다", async () => {
+    const { intakeSectionBlocks } = await import("../lib/plan-builder/section-service");
+    const { coach, plan } = build(cafe), { flow } = intakeCashflow(plan, coach)!, owner = financialTableOwner(plan.planType)!, home = whole.decisionHome(plan.planType);
+    const deposit = 20_000_000, facts: LocalFacts = { checkedOn: "2026-12-25", area: "망원동", facts: [{ kind: "site", name: "망원동 1층", value: `보증금 ${deposit / 10_000}만 원, 월세 150만 원`, note: "", url: "https://a.example.com/", source: "a.example.com" }] };
+    const verdict = money.planVerdict(flow, { deposit, rent: 1_500_000, area: "망원동" }).kind;
+    assert.notEqual(verdict, money.planVerdict(flow).kind, "이 보증금은 결론을 바꾸는 값이어야 시험이 된다");
+    const saved = { ...plan, sections: { [home]: { markdown: service.appendedBlocks(plan, coach, null)[home].join("\n\n") } } } as never;
+    assert.equal(intakeSectionBlocks(saved, coach, owner, JSON.stringify(facts)).financialsMarkdown, money.moneyBlock(flow, verdict));
+    const workflow = readFileSync("lib/plan-builder/section-workflow.ts", "utf8");
+    assert.match(workflow, /const job: PlanSectionJob = [^\n]*facts/, "찾은 값이 장마다 쓰는 길에도 간다");
   });
   await rule("영업 중인데 판매 기록이 없으면 결론을 정한 척하지 않는다", () => {
     const { coach, plan } = build(cafe), { flow } = intakeCashflow(plan, coach)!;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { areaWords, FACTS_MAX_CHARS, factsForPrompt, factsRequest, FACTS_SYSTEM, factsTable, lowestSite, parseLocalFacts, verifiedFacts, type LocalFacts } from "../lib/plan-builder/local-facts";
+import { areaWords, FACTS_MAX_CHARS, factsForPrompt, factsRequest, FACTS_SYSTEM, factsTable, lowestSite, parseLocalFacts, placeOf, verifiedFacts, type LocalFacts } from "../lib/plan-builder/local-facts";
 import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
@@ -90,6 +90,71 @@ assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "�
     ["보증금 1억~1억 5,000만 원", 100_000_000, null], ["보증금 1~2억 원", 100_000_000, null], ["보증금 1억 2,000~5,000만 원", 120_000_000, null], ["보증금 약 5천만 원, 월세 200~250만 원", 50_000_000, 2_000_000],
   ] as Array<[string, number, number | null]>) assert.deepEqual(at(value), { deposit, rent, area: "성수동" }, value);
 }
+// 찾은 값의 단위는 저장할 때 붙인다 — 2026-12-25 실제 AI: 글에 '아메리카노 3,000'이라고만 있어, 본문의 '3,000원'이 근거 없는 금액으로 걸려 그 장이 저장되지 않았다
+{
+  const saved = (kind: string, value: string) => facts([block(`${kind} | 망원동 곳 | ${value} |`, cite("https://a.example.com/", `망원동 곳 ${value}`))])[0]?.value;
+  for (const [kind, value, want] of [
+    ["비슷한 곳", "아메리카노 3,000, 카페라떼 3,500", "아메리카노 3,000원, 카페라떼 3,500원"], ["비슷한 곳", "라떼 4,500원, 케이크 7,000", "라떼 4,500원, 케이크 7,000원"], ["비슷한 곳", "젤네일 5만 (첫 방문 4만)", "젤네일 5만 원 (첫 방문 4만 원)"],
+    ["비슷한 곳", "아메리카노 3,000~4,000", "아메리카노 3,000~4,000원"], ["비슷한 곳", "아메리카노 3,000~", "아메리카노 3,000원~"], ["자리", "월세 80만(부가세 별도), 보증금 1,000만, 권리금 2,500만", "월세 80만 원(부가세 별도), 보증금 1,000만 원, 권리금 2,500만 원"],
+    ["자리", "보증금 1,000만~2,000만 원", "보증금 1,000만~2,000만 원"], ["자리", "보증금 1억 2,000만, 월세 380만", "보증금 1억 2,000만 원, 월세 380만 원"], ["자리", "보증금 1억, 월세 300만", "보증금 1억 원, 월세 300만 원"],
+    ["비슷한 곳", "방문자 1,200명, 후기 3만 개, 라떼 5,000원", "방문자 1,200명, 후기 3만 개, 라떼 5,000원"], ["수수료", "신용 0.4%, 체크 0.15%", "신용 0.4%, 체크 0.15%"],
+  ]) assert.equal(saved(kind, value), want, value);
+  // 단위를 붙여 길어진 값 하나 때문에 찾은 사실 전부가 버려지지 않는다
+  const long = "라떼 4,500, 모카 5,000, 티 4,000, 에이드 5,500, 쿠키 2,500, 빵 3,500, 케이크 7,000, 콜드 4,800";
+  const found = facts([block(`비슷한 곳 | 망원동 곳 | ${long} |`, cite("https://a.example.com/", `망원동 곳 ${long}`))]);
+  assert.equal(found.length, 1);
+  assert.ok(parseLocalFacts(JSON.stringify({ checkedOn: "2026-12-25", area: "망원동", facts: found })), `값 ${found[0].value.length}자`);
+}
+// 대표가 말한 자리와 견줄 수 있는 매물만 — 2026-12-25 실제 AI: '오피스텔 1인 네일샵'의 결론이 20평 호프집 자리(권리금 1억 2,000만 원)로 정해졌다
+{
+  const site = (name: string, value: string, place: ReturnType<typeof placeOf>) => verifiedFacts([block(`자리 | ${name} | ${value} |`, cite("https://a.example.com/", `${name} ${value}`))] as never, { now, area, place }).length;
+  const money = "보증금 1,000만 원, 월세 80만 원", solo = placeOf("망원동 오피스텔에서 1인 예약제 네일샵"), ten = placeOf("망원동 10평짜리 동네 카페"), alone = placeOf("망원동에서 혼자 하는 소품 가게"), any = placeOf("망원동 식당");
+  assert.deepEqual([solo.type, solo.pyeong, ten.pyeong, ten.type], ["오피스텔", null, 10, null]);
+  assert.ok(placeOf("혼자서 운영하는 꽃집").solo && placeOf("1인 네일샵").solo && !placeOf("혼자 사는 사람을 위한 반찬").solo);
+  // 자리를 말한 것이 아닌 말 — 손님이나 길을 말한 것이다
+  for (const text of ["지하철역 앞 토스트 가게", "오피스텔 입주민 대상 세탁소", "공유오피스 직장인에게 도시락 배달", "1인 가구 반찬 가게", "1인분 떡볶이", "평균 5평점 가게"]) assert.deepEqual(placeOf(text), { pyeong: null, type: null, solo: false }, text);
+  for (const [text, type] of [["공유주방에서 만드는 도시락", "공유주방"], ["지하 1층 연습실", "지하"], ["미용실 안 숍인숍 네일", "숍인숍"], ["오피스텔 한 칸을 빌려 필라테스", "오피스텔"], ["합정 오피스텔 1인 샵", "오피스텔"]]) assert.equal(placeOf(text).type, type, text);
+  for (const [name, place, want] of [
+    ["망원동 1층 20평", solo, 0], ["망원동 오피스텔 8평", solo, 1], ["망원동 오피스텔 30평", solo, 0],
+    ["망원동 1층 전용 26.45㎡(약 8평)", ten, 1], ["망원동 1층 전용 23.14㎡", ten, 1], ["망원동 1층 25평", ten, 0], ["망원동 1층 전용 99㎡", ten, 0], ["망원동 1층", ten, 1],
+    ["망원동 1층 25평", alone, 0], ["망원동 1층 9평", alone, 1], ["망원동 1층 25평", any, 1],
+  ] as const) assert.equal(site(name, money, place), want, `${name} / ${JSON.stringify(place)}`);
+  // 조사에도 같은 조건을 말한다
+  const ask = (business: string) => factsRequest({ business, offer: "", price: "", customer: "", area: "마포구 망원동", premises: true, online: false, place: placeOf(business) });
+  assert.match(ask("망원동 오피스텔에서 1인 네일샵"), /자리: [^\n]*오피스텔/); assert.match(ask("망원동 10평 카페"), /자리: [^\n]*10평/);
+  assert.doesNotMatch(ask("망원동 오피스텔에서 1인 네일샵"), /1층/);
+}
+// 값이 아닌 줄 · 어느 가게인지 모르는 줄은 버리고, 붙여 쓴 값은 읽히게 고친다
+{
+  const row = (name: string, value: string) => facts([block(`비슷한 곳 | ${name} | ${value} |`, cite("https://a.example.com/", `망원동 ${name} ${value}`))])[0]?.value;
+  assert.equal(row("딸기네일", "발젤35"), undefined, "얼마인지 모르는 수");
+  assert.equal(row("망원시장 반찬가게(상호 불확실)", "3,000원부터"), undefined);
+  assert.equal(row("딸기네일", "손젤29000원"), "손젤 29,000원");
+  assert.equal(row("커피오름", "라떼 5,000원, 핸드드립 변동"), "라떼 5,000원, 핸드드립 변동");
+}
+// 문 닫은 가게 · 거래가 끝난 자리는 견줄 곳이 아니다 — 2026-12-25 실제 AI: 폐점한 카페를 경쟁 가게로 놓고 '가서 마셔 보라'고 했다
+{
+  const shop = ["비슷한 곳", "커피오름", "라떼 5,000원"], room = ["자리", "망원동 1층", "보증금 1,000만 원"];
+  const left = (mark: string, [kind, name, value]: string[]) => facts([block(`${kind} | ${name} | ${value} |`, cite("https://a.example.com/", `망원동 ${mark}${name} ${value}`))]).length;
+  for (const mark of ["[폐점] ", "영업 종료 ", "폐업한 "]) assert.equal(left(mark, shop), 0, mark);
+  for (const mark of ["거래완료 ", "계약 완료 "]) assert.equal(left(mark, room), 0, mark);
+  // 앞 가게가 문을 닫아 나온 매물은 아직 있는 자리다
+  assert.equal(left("카페 폐업으로 급매 ", room), 1);
+  assert.match(FACTS_SYSTEM, /문을 닫은/); assert.match(FACTS_SYSTEM, /거래가 끝난/);
+}
+// '합정역 근처'라고 말한 사업에 '합정점'은 이 동네다. 도시 이름만 같은 곳은 아니다
+{
+  const note = (where: string[], evidence: string) => facts([block("비슷한 곳 | 메세나네일 | 젤네일 50,000원 |", cite("https://a.example.com/", `${evidence} 메세나네일 젤네일 50,000원`))], where)[0]?.note;
+  assert.equal(note(["합정역"], "합정점"), "");
+  assert.equal(note(["서울역"], "서울 강동구"), "이 동네인지 확인 필요");
+}
+// 들어갈 때 드는 돈은 보증금 + 권리금 — 2026-12-25 실제 검색: 보증금이 가장 낮은 자리(1,000만)에 권리금 2,500만이 붙어 있었는데 결론은 '공사에 341만 원 남음'이라고 했다
+{
+  const at = (...values: Array<[string, string?]>) => lowestSite({ ...found, area: "망원동", facts: values.map(([value, note]) => ({ ...good[1], area: undefined, value, note: note ?? "" })) });
+  assert.deepEqual(at(["보증금 2,000만 원, 월세 150만 원"], ["월세 80만(부가세 별도), 보증금 1,000만, 권리금 2,500만, 관리비 3만"]), { deposit: 20_000_000, rent: 1_500_000, area: "망원동" });
+  assert.deepEqual(at(["보증금 1,000만 원, 월세 80만 원", "권리금 500만 원"], ["보증금 2,000만 원, 월세 150만 원"]), { deposit: 10_000_000, premium: 5_000_000, rent: 800_000, area: "망원동" });
+  for (const none of ["무권리", "권리금 없음", "권리금 0원", "권리금 협의"]) assert.deepEqual(at([`보증금 1,000만 원, 월세 80만 원, ${none}`]), { deposit: 10_000_000, rent: 800_000, area: "망원동" }, none);
+}
 // 자리의 지역은 그 매물 글에서 확인한 낱말로 — 구 이름만 맞은 자리를 '망원동에서 찾은'이라고 하지 않는다
 {
   const [site] = facts([block("자리 | 합정역 1층 | 보증금 2,000만 원, 월세 150만 원 |", cite("https://a.example.com/", "마포구 합정역 1층 보증금 2,000만 원 월세 150만 원"))]);
@@ -114,7 +179,7 @@ assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "�
 }
 // 사업 소개에 섞인 연락처는 검색으로 나가지 않는다
 {
-  const secrets = ["010-1234-5678", "01012345678", "010 1234 5678", "02-123-4567", "+82 10-1234-5678", "hong@example.com", "@hong_cafe"];
+  const secrets = ["010-1234-5678", "01012345678", "010 1234 5678", "02-123-4567", "+82 10-1234-5678", "hong@example.com", "@hong_cafe", "010—1234—5678", "010_1234_5678", "010/1234/5678", "0507-1234-5678", "1588-1234", "０１０-１２３４-５６７８"];
   const line = `망원동 카페 문의 ${secrets.join(" / ")}`;
   const ask = factsRequest({ business: line, offer: line, price: line, customer: line, area: "망원동", premises: true, online: false });
   assertNoSecrets(ask, [...secrets, "1234-5678", "hong"], "조사 부탁");

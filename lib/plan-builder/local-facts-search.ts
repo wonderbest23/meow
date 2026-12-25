@@ -40,7 +40,7 @@ export async function searchLocalFacts(config: LLMConfig | null, request: FactRe
     messages.push({ role: "assistant", content: result.content });
   }
   const area = request.online ? [] : areaWords(request.area);
-  const facts = verifiedFacts(blocks, { now, area });
+  const facts = verifiedFacts(blocks, { now, area, ...(request.place ? { place: request.place } : {}) });
   console.info("[plan-local-facts]", JSON.stringify({ found: facts.length, kinds: [...new Set(facts.map(fact => fact.kind))], searches: PLAN_FACTS_MAX_SEARCHES - left }));
   return facts.length ? { checkedOn: koreaDate(now), area: area[0] ?? "", facts } : null;
 }

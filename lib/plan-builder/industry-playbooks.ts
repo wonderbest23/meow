@@ -437,12 +437,15 @@ function contextStep(step: IndustryPlaybook["steps"][number]): string {
  * 규칙(rule)에서 도구 이름·'일반적인 순서'(본문에 그대로 샜다)를 뺐다. 본문에서 부를 이름은 장 작성 지시문(<sources>)이 정한다.
  */
 export function playbookContext(playbook: IndustryPlaybook, matchedBy: "ksic" | "description" = "ksic") {
+  // 세부 설명 가운데 '어느 용도 건물에서 할 수 있는지'만은 넘긴다 — 빠졌을 때 네일샵 계획서가 신고가 안 되는 오피스텔 호실을 권했다(2026-12-26)
+  const building = playbook.steps.filter(step => /용도/.test(step.title)).map(step => formalSentences(step.detail)).join(" ");
   return {
     name: playbook.name,
     ...(matchedBy === "description" ? { matchedBy: "사업 설명으로 찾은 업종입니다. 사업 내용과 다르면 이 가이드는 쓰지 않습니다." } : {}),
     rule: "공식 기관 안내를 정리한 신고·등록 순서입니다. 지역·규모·세부 업태에 따라 다르므로 계획서에는 '관할 기관 확인'을 붙여 쓰고, 여기에 없는 기한·수수료·면적 기준은 만들지 않습니다.",
     needs: playbook.needs,
     steps: playbook.steps.map(contextStep),
+    ...(building ? { building } : {}),
     pitfalls: playbook.pitfalls.map(formalSentences),
   };
 }

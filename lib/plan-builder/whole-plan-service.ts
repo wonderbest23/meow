@@ -14,12 +14,12 @@ import { PREVIEW_SECTION_COUNT } from "./free-tier";
 import { essentialGroup, essentialsForChapter } from "./industry-essentials";
 import { effectiveStructure, planFinancialReference, readIntake } from "./intake-core";
 import { confirmedIntakeContext } from "./intake-context";
-import { areaWords, factsForPrompt, factsTable, lowestSite, parseLocalFacts, type FactRequest, type LocalFacts } from "./local-facts";
+import { areaWords, factsForPrompt, factsTable, lowestSite, parseLocalFacts, placeOf, type FactRequest, type LocalFacts } from "./local-facts";
 import { searchLocalFacts } from "./local-facts-search";
 import { renderPlanMarkdown } from "./markdown";
 import { quoteCandidatesForSection } from "./philosophy-quotes";
 import { intakeCashflow, intakeFinancialTable, intakeLoss } from "./plan-cashflow";
-import { decisionBlock, lossBlock, lossFacts, moneyBlock, moneyFacts, planVerdict, targetTable } from "./plan-money";
+import { decisionBlock, lossBlock, lossFacts, moneyBlock, moneyFacts, planVerdict, targetTable, perVisit } from "./plan-money";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { guardSectionQuotes } from "./quote-guard";
 import { plainStyle } from "./section-generator";
@@ -62,13 +62,27 @@ export function writableKeys(plan: Pick<ServerPlan, "planType" | "sections" | "a
 
 const field = (coach: CoachState, key: string) => coach.fields.find(item => item.key === key)?.value ?? "";
 /** 동네 조사에 넘길 말 — 연락처 칸 · 예산은 넘기지 않고, 글에 섞인 전화 · 메일은 factsRequest 가 지운다. 이름은 검색어에 넣지 말라고 지시한다(FACTS_SYSTEM) */
+/**
+ * 말한 자리에서 신고가 안 되는가 — 오피스텔 호실은 건축법에서 업무시설이고, 근린생활시설에서만 신고되는 업종(미용 · 카페 등)은 그 호실에서 할 수 없다.
+ * 근거: 건축법 시행령 별표 1(법제처 해석: 오피스텔은 제14호나목 일반업무시설) · 서울시 안내(업무용 · 주거용 오피스텔의 미용업은 무신고 영업).
+ */
+const saidPlace = (coach: CoachState) => placeOf(field(coach, "business"), coach.business.description, field(coach, "channel"), field(coach, "capacity"));
+function misplaced(coach: CoachState, answers: ServerPlan["answers"]): string {
+  if (coach.stage === "operating" || saidPlace(coach).type !== "오피스텔") return "";
+  const building = (() => { try { return String((JSON.parse(confirmedIntakeContext(answers)) as { industryGuide?: { building?: string } }).industryGuide?.building ?? ""); } catch { return ""; } })();
+  return /근린생활시설/.test(building) && !/오피스텔/.test(building) ? "말씀하신 오피스텔 호실은 업무시설이라 이 업종의 신고가 되지 않습니다. 건축물대장에 근린생활시설로 적힌 자리를 구해야 합니다." : "";
+}
 export function factRequestFor(coach: CoachState, answers: ServerPlan["answers"]): FactRequest {
   const cash = intakeCashflow({ planType: COACH_TYPES.startup, answers }, coach)?.flow;
   const business = field(coach, "business") || coach.business.description;
   const area = areaWords(coach.business.region, business, field(coach, "customer"), field(coach, "channel"));
   return {
     business, offer: field(coach, "offer"), price: field(coach, "price"), customer: field(coach, "customer"), area: [...area].reverse().join(" "),
-    premises: cash?.shape.premises ?? false, online: cash?.online ?? !area.length,
+    // 이미 자리가 있는 가게(영업 중)에는 새 자리 보증금 · 공사비를 찾지 않는다
+    premises: coach.stage !== "operating" && (cash?.shape.premises ?? false), online: cash?.online ?? !area.length,
+    kitchen: coach.stage !== "operating" && cash?.shape.trade === "food" && !(cash.shape.premises && !cash.online),
+    // 신고가 안 되는 자리의 값은 찾지 않는다 — 대신 구해야 하는 자리(작은 상가)를 찾는다
+    place: misplaced(coach, answers) ? { ...saidPlace(coach), type: null } : saidPlace(coach),
   };
 }
 
@@ -148,7 +162,7 @@ export function wholePlanInput(plan: ServerPlan, coach: CoachState, facts: Local
     planType: plan.planType, planTitle: plan.title, keys,
     business: businessLines(plan, coach),
     direction: directionLines(coach),
-    calculation: cash ? moneyFacts(cash.flow, cash.rebuild, planVerdict(cash.flow, lowestSite(facts)), lowestSite(facts)) : loss ? lossFacts(loss) : `결론: 돈 계산에 필요한 값이 모자라 아직 정하지 못했습니다. 첫 문단에서 무엇을 알아내면 정할 수 있는지 씁니다.\n${planFinancialReference(coach, plan.answers) ?? ""}`,
+    calculation: cash ? [moneyFacts(cash.flow, cash.rebuild, planVerdict(cash.flow, lowestSite(facts), cash.flow.shape.premises && !cash.flow.online ? misplaced(coach, plan.answers) : ""), lowestSite(facts)), perVisit(cash.flow, field(coach, "offer"), field(coach, "business"), coach.business.description)].filter(Boolean).join("\n- ") : loss ? lossFacts(loss) : `결론: 돈 계산에 필요한 값이 모자라 아직 정하지 못했습니다. 첫 문단에서 무엇을 알아내면 정할 수 있는지 씁니다.\n${planFinancialReference(coach, plan.answers) ?? ""}`,
     found: factsForPrompt(facts),
     industry: industryLines(plan.answers),
     rules: [...new Set([...(cash && !operating && cash.flow.shape.premises && !cash.flow.online ? [LEASE_CLAUSE] : []), ...all.flatMap(key => essentialsForChapter(key, group, present, { operating }))])],
