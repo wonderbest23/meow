@@ -153,7 +153,7 @@ export default function ShowcaseSection({ taste }: { taste: TasteBox }) {
   const openCount = mine.filter((item) => item.business.campaign && showcaseCampaignState(item.business.campaign, now).open).length;
 
   return <section ref={root} className={styles.section} id="showcase" data-showcase-section="" aria-label={SHOWCASE_SECTION_TEXT.purpose}>
-    <div className={styles.tabs} role="group" aria-label={SHOWCASE_SECTION_TEXT.purpose}>
+    <div className={styles.tabs} role="group" aria-label={SHOWCASE_SECTION_TEXT.purpose} data-showcase-purposes="">
       {SHOWCASE_PURPOSES.map((item) => <button key={item.id} type="button" aria-pressed={purpose === item.id} onClick={() => pick(setPurpose)(item.id)} data-showcase-purpose={item.id}>{item.label}</button>)}
     </div>
     {purpose === "idea" ? <div className={styles.picks} role="group" aria-label={SHOWCASE_SECTION_TEXT.filters}>
