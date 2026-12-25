@@ -19,16 +19,16 @@ export type BarPart = { id: string; label: string; line?: string; mark: Mark };
 export type BarPick = { id: string; label: string; value: string; /** 고르지 않음(전체)이 있는가 — 없으면 순서처럼 늘 하나 */ any: boolean; mark: Mark; options: ReadonlyArray<{ id: string; label: string }>; set(value: string): void };
 export type BarProps = { name: string; parts: readonly BarPart[]; part: string; onPart(id: string): void; /** 내 조건에서 고른 말(없으면 빈 글) */ fit: string; onFit(): void };
 
-/** 아래에서 올라오는 창 하나 — 막 · Esc · 닫기 단추로 닫힌다. 초점은 제목에서 시작 */
+/** 아래에서 올라오는 창 하나 — 막 · Esc · 닫기 단추로 닫힌다. 초점은 제목에서 시작해 연 단추로 돌아온다 */
 export function SheetFrame({ title, mark, onClose, children }: { title: string; mark: Mark; onClose(): void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const titleId = useId();
   useEffect(() => {
-    const dialog = ref.current;
+    const dialog = ref.current, from = document.activeElement; // 닫히면 연 단추로 돌아간다(창이 통째로 사라져 브라우저가 못 돌려준다)
     if (dialog && !dialog.open) dialog.showModal();
     titleRef.current?.focus({ preventScroll: true });
-    return () => { if (dialog?.open) dialog.close(); };
+    return () => { if (dialog?.open) dialog.close(); if (from instanceof HTMLElement) from.focus({ preventScroll: true }); };
   }, []);
   return <dialog ref={ref} className={styles.sheet} aria-labelledby={titleId} {...mark}
     onCancel={(event) => { event.preventDefault(); onClose(); }}

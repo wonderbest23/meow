@@ -763,7 +763,6 @@ export const ja: Catalog = {
   "explore.startup.open": "原文を見る",
   "explore.startup.openLabel": "{title} の原文を見る(新しいウィンドウ)",
   "explore.startup.reset": "リセット",
-  "explore.startup.filter.any": "すべて",
   "explore.startup.soonTitle": "まもなく締め切り",
   "explore.startup.openTitle": "受付中の公告",
   "explore.startup.groups": "分野から探す",

@@ -40,7 +40,9 @@ export const nowPart = (page) => page.evaluate(() => document.querySelector("[da
 /** 맞추기 창을 연다 → 열렸는가 */
 export async function openTune(page) {
   await click(page, "[data-startup-match-open]");
-  return Boolean(await page.waitForSelector("dialog[data-explore-tune][open]", { timeout: 5000 }).catch(() => null));
+  // 고를 것이 없는 칸에서는 바로 '내 조건' 창이 열린다 — 어느 쪽이든 열리면 더 기다리지 않는다
+  await page.waitForSelector("dialog[data-explore-tune][open], dialog[data-explore-fit][open]", { timeout: 5000 }).catch(() => null);
+  return Boolean(await page.$("dialog[data-explore-tune][open]"));
 }
 /** 맞추기에서 하나 고르고 '○개 보기'로 닫는다(React 가 알아채게 값을 넣고 change 를 보낸다) */
 export async function tune(page, selector, value) {

@@ -763,7 +763,6 @@ export const zh: Catalog = {
   "explore.startup.open": "查看原文",
   "explore.startup.openLabel": "查看 {title} 的原文(新窗口)",
   "explore.startup.reset": "重置",
-  "explore.startup.filter.any": "全部",
   "explore.startup.soonTitle": "即将截止",
   "explore.startup.openTitle": "受理中的公告",
   "explore.startup.groups": "按领域查看",

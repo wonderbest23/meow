@@ -155,7 +155,7 @@ export default function StartupInfoSection({ profile, bar }: { profile: StartupP
 
   return <section className={styles.section} data-startup-section="" aria-labelledby="startup-info-title">
     <h2 id="startup-info-title" className={styles.hidden}>{t("explore.startup.title")}</h2>
-    <ExploreBar {...bar} fit={matched ? "" : bar.fit} count={visible.length} onReset={reset} picks={notices ? FILTERS.filter((filter) => options[filter.id].length).map((filter) => ({ id: filter.id, label: t(filter.label), value: pick[filter.id] ?? "all", any: true, mark: { "data-startup-filter": filter.id }, options: options[filter.id].map((option) => ({ id: option.value, label: option.text })), set: (value: string) => choose(filter.id, value === "all" ? "" : value) })) : []} />
+    <ExploreBar {...bar} count={visible.length} onReset={reset} picks={notices ? FILTERS.filter((filter) => options[filter.id].length).map((filter) => ({ id: filter.id, label: t(filter.label), value: pick[filter.id] ?? "all", any: true, mark: { "data-startup-filter": filter.id }, options: options[filter.id].map((option) => ({ id: option.value, label: option.text })), set: (value: string) => choose(filter.id, value === "all" ? "" : value) })) : []} />
     {phase.kind === "ready" && phase.sample ? <p className={styles.sample} data-startup-sample="">{t("explore.startup.sample")}</p> : null}
 
     {phase.kind === "loading" ? <ul className={styles.list} role="status" aria-label={t("explore.startup.loading")} aria-busy="true" data-startup-loading="">

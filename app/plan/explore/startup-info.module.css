@@ -88,5 +88,3 @@ input.control { padding-right: 0; -moz-appearance: textfield; appearance: textfi
 .profileAction { min-height: 48px; margin: 0; padding: 0 4px; border: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 15px; white-space: nowrap; cursor: pointer; }
 .profileAction[data-primary] { border-radius: var(--ui-r); background: var(--ui-fill); color: var(--ui-on-fill); font-size: 16px; font-weight: 600; }
 .cardLink:focus-visible, .action:focus-visible, .matchEdit:focus-visible, .trait:focus-visible, .profileMore:focus-visible, .profileAction:focus-visible, .verdictChip:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-
-/* 작업 화면 테마가 div 에 얇은 스크롤 막대를 켠다 — 옆으로 미는 줄은 막대를 그리지 않는다(이름을 붙여 그 규칙을 이긴다) */

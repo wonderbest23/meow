@@ -465,7 +465,7 @@ export const SHOWCASE_NOTE_TEXT = {
 export type ShowcasePurpose = "idea" | "fund" | "mine";
 /** 셋째 칸 '내 참여 · 저장' — 이 기기에서 예시로 참여한 사업(금액 · 보상 · 상태 · 합계)과 저장한 사업. 주소 #showcase/mine 으로도 바로 열린다 */
 export const SHOWCASE_PURPOSES: ReadonlyArray<{ id: ShowcasePurpose; label: string; /** 무엇이 있는지 한 줄 — 칸을 고르는 창에서 */ line: string }> = [
-  { id: "idea", label: "예시 사업", line: "가져와서 내 사업으로 고쳐 써요" }, { id: "fund", label: "펀딩", line: "지금 모으고 있는 예시 사업이에요" }, { id: "mine", label: "내 참여 · 저장", line: "내가 담아 둔 사업이에요" },
+  { id: "idea", label: "예시 사업", line: "가져와서 내 사업으로 고쳐 써요" }, { id: "fund", label: "펀딩", line: "지금 모으고 있는 예시 사업이에요" }, { id: "mine", label: "내 참여 · 저장", line: "참여하거나 저장한 사업이에요" },
 ];
 /** '내 참여 · 저장' 칸의 글 — 화면은 이 표의 말만 쓴다 */
 export const SHOWCASE_MINE_TEXT = {

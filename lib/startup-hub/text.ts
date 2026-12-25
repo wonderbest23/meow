@@ -31,7 +31,7 @@ export const HUB_TEXT = {
   investNote: "오늘창업은 투자를 권하거나 이어 주지 않아요. 나라에서 낸 자료만 모았어요.",
   lessonTitle: "첫 사업자를 위한 7가지", minutes: (n: number) => `${n}분`, numberTitle: "숫자로 보는 창업", paperTitle: "연구로 확인된 것", classTitle: "무료 강의", original: "원문",
   tune: "맞추기", own: "내 조건", ownLine: "넣으면 맞는 것부터 보여드려요", see: (count: number) => `${count.toLocaleString("ko-KR")}개 보기`, others: "다른 것도 보기", tasks: "맡길 일",
-  fitClear: "지우기", fitClose: "닫기",
+  fitClear: "지우기",
   fitLine: "고른 것과 본 것에 맞춰 순서를 바꿔요.",
   recent: "최근에 본 일", because: (field: string) => `자주 보신 ${field}부터 보여드려요`,
   take: "가져와서 고치기", share: "공유", shared: "주소를 복사했어요", shareFailed: "주소를 복사하지 못했어요",

@@ -30,7 +30,7 @@ import styles from "./showcase.module.css";
  *   첫 사업   큰 사진 + 이름 + 한 줄 + 시작 비용 · 매출 + [가져와서 고치기](그 사업 번호로 대화를 연다)
  *   나머지    작은 사진 72 + 이름 / 한 줄 / 시작 비용 · 매출 (펀딩은 모은 돈 막대 + % · 남은 날) / 흐린 줄
  *   순서      인기순일 때 맞춤(lib/explore/taste.ts) — 이 기기에서 본 업종이 먼저, 다섯 번째마다 안 본 업종 하나
- *   모든 줄에 '예시' · 첫 사업 아래에 '오늘창업이 예시로 만든 사업이에요 · 사진은 AI로 그렸어요'(사업 · 숫자 · 사진 모두 지어낸 것)
+ *   모든 줄에 '예시' · 첫 사업 사진 바로 아래에 '오늘창업이 예시로 만든 사업이에요 · 사진은 AI로 그렸어요'(사업 · 숫자 · 사진 모두 지어낸 것)
  * 고른 칸 · 칩 · 펼친 수 · 스크롤 자리는 이 탭(세션 저장소)에 남긴다 — 상세에서 ← 로 돌아오면 보던 그대로(lib/explore/showcase-view.ts)
  * 자료는 저장소(lib/explore/showcase-store.ts) · 자료 함수(lib/explore/showcase-data.ts)로 읽는다 — 지금은 목업 + 이 기기 저장.
  * 규칙 시험: scripts/frame-vocabulary.test.ts · scripts/explore-showcase.test.ts · scripts/measured-values-5.test.ts · scripts/ui-rules.mjs '사업 구경' · scripts/ui-rules.d/showcase-frame.mjs · showcase-press.mjs
@@ -149,6 +149,7 @@ export default function ShowcaseSection({ taste, people = false, fit, onFit, lea
     return <li key={business.id} className={lead ? styles.leadItem : undefined}>
       <Link href={showcaseDetailHref(business.id)} onClick={() => go(business)} className={lead ? styles.lead : styles.card} data-showcase-card={business.id} data-stage={business.stage} data-days-left={days ?? undefined}>
         {photo(business, lead)}
+        {lead && !fund ? <span className={styles.photoNote} data-showcase-example="">{SHOWCASE_EXAMPLE_LABEL} · {HUB_TEXT.photoNote}</span> : null}
         <span className={styles.cardBody}>
           <strong className={styles.name}>{business.name}</strong>
           <span className={styles.line} data-showcase-line="">{business.line}</span>
@@ -161,7 +162,6 @@ export default function ShowcaseSection({ taste, people = false, fit, onFit, lea
         </span>
       </Link>
       {start ? <Link href={start} className={styles.take} onClick={() => { leave(); taste.learn(tagsOf(business), "start"); keepFrom({ id: sampleFrom(business.id), name: business.name }); }} data-showcase-take={business.id}>{HUB_TEXT.take}</Link> : null}
-      {lead && !fund ? <p className={styles.fundNote} data-showcase-example="">{SHOWCASE_EXAMPLE_LABEL} · {HUB_TEXT.photoNote}</p> : null}
     </li>;
   };
 

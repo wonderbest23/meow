@@ -399,7 +399,7 @@ const serviceChecks = (async () => {
   for (const rule of css.match(/\.(?:filter|action|reset)\b[^{]*\{[^}]*\}/g) ?? []) if (/^\.(?:filter|action|reset) \{/.test(rule)) assert.match(rule, /min-height: 44px|height: 44px/, `누르는 자리 44 — ${rule.slice(0, 40)}`);
   assert.match(css, /\.profileField \{/); assert.match(css, /\.action \{/); assert.match(section, /className=\{styles\.action\}[^>]*data-startup-reset=/, "처음부터 단추도 같은 44 단추");
   // 문구 — 새 열쇠 · '나에게 맞는' 같은 맞춤 문구 없음
-  for (const key of ["explore.startup.soonTitle", "explore.startup.openTitle", "explore.startup.reset", "explore.startup.filter.any", "explore.startup.groups", ...STARTUP_GROUPS.map((id) => `explore.startup.group.${id}`)]) assert.ok(key in ko, `문구 표에 ${key}`);
+  for (const key of ["explore.startup.soonTitle", "explore.startup.openTitle", "explore.startup.reset", "explore.startup.groups", ...STARTUP_GROUPS.map((id) => `explore.startup.group.${id}`)]) assert.ok(key in ko, `문구 표에 ${key}`);
   for (const key of (Object.keys(ko) as (keyof typeof ko)[]).filter((name) => name.startsWith("explore.startup."))) assert.ok(!/나에게|맞춤|딱 맞는|추천/.test(ko[key]), `${key}: 맞춤 문구 없음(그런 기능이 없다)`);
 }
 
