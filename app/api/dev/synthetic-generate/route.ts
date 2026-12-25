@@ -3,6 +3,7 @@ import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { loadPlanState, savePlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { chaptersForType } from "../../../../lib/plan-builder/blueprint";
 import { generateAndSaveSection, generatePlanOutline } from "../../../../lib/plan-builder/section-service";
+import { findPlanFacts, generateAndSaveWholePlan } from "../../../../lib/plan-builder/whole-plan-service";
 import { coachDocumentRevision, readCoach } from "../../../../lib/plan-builder/coach";
 import { syntheticPreviewEnabled, syntheticPreviewNotFound } from "../../../../lib/synthetic-preview";
 
@@ -21,12 +22,19 @@ export async function POST(request: Request) {
   const asked = Number(new URL(request.url).searchParams.get("limit") ?? 0);
   plan.answers.__coach_generation = { keys: (asked > 0 ? sections.slice(0, asked) : sections).map(s => `${s.chapterId}/${s.sectionId}`), ...(asked > 0 ? { paid: false } : {}), revision: coach ? coachDocumentRevision(coach) : undefined, dispatchAt: new Date().toISOString(), runId: "synthetic" } as never;
   await savePlanState(identity.hash, state);
-  const outline = await generatePlanOutline({ ownerHash: identity.hash, planId, sections });
   const results: Array<{ key: string; ok: boolean; skipped?: string; error?: string }> = [];
   const delay = Number(new URL(request.url).searchParams.get("delayMs") ?? 0);
   // ?limit=1 — 실제 AI 시험에서 '채팅으로 고치기'처럼 계획서가 있기만 하면 되는 경우 앞 몇 장만 만들어 비용을 줄인다
   const limit = Number(new URL(request.url).searchParams.get("limit") ?? 0);
-  for (const s of limit > 0 ? sections.slice(0, limit) : sections) {
+  // 운영과 같은 차례(section-workflow.ts): 동네 조사 → 전체 한 번에 쓰기 → 못 쓴 장만 장마다. ?delayMs(장이 하나씩 붙는 화면 보기)와 ?limit 는 장마다 쓰는 길만
+  if (!delay && !limit) {
+    const found = await findPlanFacts({ ownerHash: identity.hash, planId }).catch(() => ({ ok: false }) as { ok: boolean; facts?: string });
+    const whole = await generateAndSaveWholePlan({ ownerHash: identity.hash, planId, sections, ...(found.facts ? { facts: found.facts } : {}) }).catch(() => ({ ok: false }) as { ok: boolean; written?: string[] });
+    results.push(...(whole.written ?? []).map(key => ({ key, ok: true })));
+  }
+  const left = (limit > 0 ? sections.slice(0, limit) : sections).filter(s => !results.some(item => item.key === `${s.chapterId}/${s.sectionId}`));
+  const outline = left.length ? await generatePlanOutline({ ownerHash: identity.hash, planId, sections: left }) : { ok: true, outline: undefined };
+  for (const s of left) {
     if (delay) await new Promise(r => setTimeout(r, delay));
     try { results.push({ key: `${s.chapterId}/${s.sectionId}`, ...(await generateAndSaveSection({ ownerHash: identity.hash, planId, ...s, outline: outline.outline })) }); }
     catch (error) { results.push({ key: `${s.chapterId}/${s.sectionId}`, ok: false, error: error instanceof Error ? error.message : String(error) }); }

@@ -563,8 +563,8 @@ export function headlineScenario(result: Pick<CashflowScenarios, "scenarios" | "
   return result.scenarios.find(s => s.key === "good") ?? result.scenarios.find(s => s.key === "goal") ?? (result.operating ? result.scenarios[0] : null);
 }
 /** 띠 경우의 숫자 — 마지막 달(목표에 닿은 달) 판매량과 한 달 남는 돈. daily: 돈 장의 '(하루 약 ○개)'와 같은 반올림(perDayCount), 하루 환산을 쓰지 않으면 null */
-export function headlineFigures(result: CashflowScenarios): { key: Scenario["key"]; label: string; volume: number; daily: number | null; net: number } | null {
-  const scenario = headlineScenario(result);
+export function headlineFigures(result: CashflowScenarios, key?: Scenario["key"]): { key: Scenario["key"]; label: string; volume: number; daily: number | null; net: number } | null {
+  const scenario = (key && result.scenarios.find(s => s.key === key)) || headlineScenario(result);
   if (!scenario) return null;
   const volume = scenario.volumes.at(-1)!;
   return { key: scenario.key, label: scenario.label, volume, daily: result.daily && volume / result.days >= 1 ? perDayCount(volume, result.days) : null, net: scenario.net.at(-1)! };
@@ -1061,7 +1061,7 @@ function cashflowBlocks(result: CashflowScenarios): { money: string[]; decisions
   ].filter((line): line is string => line !== undefined);
   // 그래프는 하나만(2026-10-10 빵집 시험: 표 3개·그래프 2개로 재무 장이 길다는 채점) — 목표 경우가 있으면 모자랐다가 메워지는 모습을 보인다
   const chartBlock = shown
-    ? chart(`${shown.label} ${headLabel}`, shown.cumulative.map(value => (opening ?? 0) + value), result.operating ? null : (() => { const i = shown.cumulative.findIndex(value => value >= 0); return i >= 0 ? i + 1 : null; })())
+    ? chart(`${shown.label} ${headLabel}`, shown.cumulative.map(value => (opening ?? 0) + value), result.operating ? null : (() => { const i = shown.net.findIndex(value => value > 0); return i >= 0 ? i + 1 : null; })())
     : chart(`조심스러운 경우 ${headLabel}`, result.scenarios[0].cumulative.map(value => (opening ?? 0) + value), null);
   return { money, decisions, chart: chartBlock };
 }

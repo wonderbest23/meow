@@ -61,8 +61,8 @@ async function main() {
     { key: "summary/executive", title: "요약", done: false },
   ];
   const start = planNarration({ total: 5, sections, finishedOrder: [], stalled: false, facts, moneyKey: "financials/revenue", reviewed: true });
-  assert.deepEqual(start.lines.map(line => line.text), ["5개 항목의 뼈대를 세우고 첫 항목을 쓰고 있어요"]);
-  assert.equal(start.lines[0].note, "항목마다 답과 맞는지 검토한 뒤 저장해요");
+  assert.deepEqual(start.lines.map(line => line.text), ["5개 항목에 쓸 자료를 모으고 첫 항목을 쓰고 있어요"]);
+  assert.equal(start.lines[0].note, "쓴 글이 답과 맞는지 검토도 해요");
   assert.equal(start.hope, PLAN_HOPES.start);
   const half = sections.map(section => ({ ...section, done: ["market/analysis", "financials/revenue", "company/overview"].includes(section.key) }));
   const order = nextFinishedOrder(nextFinishedOrder([], sections.map(section => ({ ...section, done: section.key === "market/analysis" }))), half);
@@ -72,7 +72,7 @@ async function main() {
     ["‘시장 분석’을 다 썼어요", "done"], ["‘회사 소개’를 다 썼어요", "done"], ["돈 계획을 썼어요 — 본전은 한 달 46가구", "done"],
     ["지금 ‘마케팅 계획’을 쓰고 있어요", "active"],
   ]);
-  assert.equal(mid.lines.at(-1)!.note, "남은 1개 항목도 이어서 써요 · 항목마다 답과 맞는지 검토한 뒤 저장해요");
+  assert.equal(mid.lines.at(-1)!.note, "남은 1개 항목도 이어서 써요 · 쓴 글이 답과 맞는지 검토도 해요");
   assert.equal(mid.hope, PLAN_HOPES.half);
   const compact = planNarration({ total: 5, sections: half, finishedOrder: order, stalled: false, facts, moneyKey: "financials/revenue", maxDone: 2 });
   assert.equal(compact.lines[0].text, "앞서 1개 항목을 썼어요");

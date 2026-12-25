@@ -50,6 +50,9 @@ function markdown(text = "") {
   const a = TOPICS[n % TOPICS.length], b = TOPICS[(n * 7 + 3) % TOPICS.length], c = TOPICS[(n * 11 + 5) % TOPICS.length];
   return `## ${a} 중심으로 정리한 합성 문단 ${n}\n\n이 장은 ${a}을(를) 기준으로 ${b}와(과) ${c}의 관계를 짧게 정리합니다(합성 ${n}). 실제 사업 정보가 아니므로 확인 필요로 남깁니다.\n\n| 항목 | 내용 |\n| --- | --- |\n| ${a} | 합성 값 ${n}-A (확인 필요) |\n| ${b} | 합성 값 ${n}-B (확인 필요) |\n\n- ${c}은(는) 첫 달에 작게 시험합니다(합성 ${n}).\n- 결과를 기록해 ${b} 기준을 조정합니다.\n` + (/12주 할 일/.test(text) ? ROADMAP : "");
 }
+/* 계획서 전체를 한 번에 쓰는 요청(lib/plan-builder/whole-plan.ts) — 부탁받은 장마다 '@@@ 장키' 아래 합성 글 */
+const wholePlan = text => [...new Set((text.split("<chapters>")[1] ?? "").split("</chapters>")[0].match(/\b(?:overview|market|strategy|financials|summary)\/[a-z]+/g) ?? [])]
+  .map(key => `@@@ ${key}\n${markdown(key === "summary/roadmap" ? "12주 할 일" : "")}`).join("\n\n");
 // user 내용이 캐시 경계로 나뉜 블록 배열이면 이어 붙인다(장 검토·편집, 2026-10-27)
 const userText = content => (Array.isArray(content) ? content.map(block => block?.text ?? "").join("") : content);
 globalThis.fetch = async (input, init) => {
@@ -147,7 +150,7 @@ globalThis.fetch = async (input, init) => {
    */
   if (body.stream === true) {
     // AI 한마디(보조 의견)는 정해진 두 문장, 그 밖의 흘려보내는 글(계획서 장 등)은 평소 가짜 글 그대로
-    const sentence = /보조 의견을 씁니다/.test(system) ? "좋은 출발이에요. 처음에는 한 가지로 작게 시험해 보고, 첫 손님 반응을 보며 넓혀 가면 돼요(미리보기 가짜 AI)." : schema ? JSON.stringify(gen(schema)) : markdown(userText(body.messages?.[0]?.content));
+    const sentence = /보조 의견을 씁니다/.test(system) ? "좋은 출발이에요. 처음에는 한 가지로 작게 시험해 보고, 첫 손님 반응을 보며 넓혀 가면 돼요(미리보기 가짜 AI)." : schema ? JSON.stringify(gen(schema)) : system.includes("'@@@ 장키'") ? wholePlan(userText(body.messages?.[0]?.content)) : markdown(userText(body.messages?.[0]?.content));
     const pieces = sentence.match(/.{1,6}/gsu) ?? [sentence];
     const gapFor = /보조 의견을 씁니다/.test(system);
     const gap = Number(process.env.SYNTHETIC_STREAM_DELAY_MS ?? 80) || 0;

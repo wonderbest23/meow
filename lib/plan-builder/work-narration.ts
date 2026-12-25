@@ -130,9 +130,10 @@ export function designNarration(input: {
 export type PlanNarrationSection = { key: string; title: string; done: boolean };
 
 /**
- * 계획서 작성 대기 문구. 실제 신호는 장마다 '저장됨' 여부뿐이다(장 안의 쓰기·검토·고치기 단계는 기록하지 않는다).
+ * 계획서 작성 대기 문구. 실제 신호는 장마다 '저장됨' 여부뿐이다(시세 찾기·쓰기·검토·고치기 단계는 기록하지 않는다).
  * finishedOrder: 화면이 본 순서대로 다 쓴 장 열쇠(처음 열었을 때 이미 끝난 장은 문서 순서).
- * reviewed: 상담으로 만든 계획서 — 장마다 검토를 거쳐 저장된다(section-generator.reviewCoachSection).
+ * reviewed: 상담으로 만든 계획서 — 검토를 거친다. 한 번에 쓸 때는 다 쓴 뒤 전체를(whole-plan-service.ts reviewWholePlan), 장마다 쓸 때는 저장 전에(section-generator.reviewCoachSection).
+ * 그래서 '검토한 뒤 저장해요'라고 하지 않는다 — 한 번에 쓸 때는 쓴 장을 먼저 저장하고 마지막에 고친다.
  */
 export function planNarration(input: {
   total: number;
@@ -161,9 +162,9 @@ export function planNarration(input: {
   const pending = input.sections.filter(section => !section.done);
   const done = input.sections.length - pending.length;
   if (input.stalled || !pending.length) return { lines, hope: null };
-  const check = input.reviewed ? "항목마다 답과 맞는지 검토한 뒤 저장해요" : null;
+  const check = input.reviewed ? "쓴 글이 답과 맞는지 검토도 해요" : null;
   if (done === 0) {
-    lines.push({ id: "outline", text: `${input.total || input.sections.length}개 항목의 뼈대를 세우고 첫 항목을 쓰고 있어요`, state: "active", ...(check ? { note: check } : {}) });
+    lines.push({ id: "outline", text: `${input.total || input.sections.length}개 항목에 쓸 자료를 모으고 첫 항목을 쓰고 있어요`, state: "active", ...(check ? { note: check } : {}) });
   } else {
     /* 문서 순서로 첫 번째 남은 장은 지금 묶음 안에 있다(section-waves) — 그 장만 '쓰고 있어요'라 하고, 나머지는 수만 말한다(동시에 몇 개인지는 설계도 성공 여부에 달려 단정하지 않는다) */
     const first = pending[0].title;

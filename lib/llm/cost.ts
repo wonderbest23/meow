@@ -15,10 +15,12 @@ const price = (input: number, output: number, cacheRead: number): ModelPrice => 
 
 /* 모델 id 앞부분으로 찾는다(날짜가 붙은 id 포함) */
 export const MODEL_PRICES: Array<{ prefix: string; label: string; price: ModelPrice }> = [
+  { prefix: "claude-opus-5-6", label: "Claude Opus 5.6", price: price(4, 20, 0.2) },
   { prefix: "claude-opus-5-5", label: "Claude Opus 5.5", price: price(4, 20, 0.2) },
   { prefix: "claude-opus-5", label: "Claude Opus 5", price: price(5, 25, 0.5) },
   { prefix: "claude-fable-5-1", label: "Claude Fable 5.1", price: price(10, 50, 0.25) },
   { prefix: "claude-fable-5", label: "Claude Fable 5", price: price(10, 50, 1) },
+  { prefix: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", price: price(2, 10, 0.1) },
   { prefix: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", price: price(2, 10, 0.2) },
   // 손님 말 읽기(app/api/plan/chat/read/route.ts) · 다음 말 채우기(data/talk/next-say.json fill)가 쓴다. 입력 10만 토큰 이하 요금(넘으면 0.5 · 2.5 — 두 길 모두 짧은 입력)
   { prefix: "claude-haiku-5-5", label: "Claude Haiku 5.5", price: price(0.1, 0.5, 0.01) },
@@ -170,7 +172,7 @@ export function summarizeUsage(rows: UsageRow[], rate = krwPerUsd()): CostSummar
 /* 관리자 화면에 보일 호출 종류 이름 */
 export const USAGE_KIND_LABELS: Record<string, string> = {
   "generate": "계획서 장 작성", "stage-generate": "단계별 계획서 작성", "direct-plan": "계획서 바로 만들기",
-  "business-plan-review": "계획서 검토", "business-plan-repair": "계획서 보완", "business-plan-patch": "계획서 부분 보완", "plan-outline": "문서 설계도", "channel-adapt": "채널 글 맞춰 쓰기", "channel-adapt-check": "채널 글 사실 확인", "marketing-kit": "홍보 키트", "deck-review": "발표자료 검토", "plan-review": "계획서 리뷰",
+  "business-plan-review": "계획서 검토", "business-plan-repair": "계획서 보완", "business-plan-patch": "계획서 부분 보완", "plan-outline": "문서 설계도", "plan-local-facts": "계획서 동네 조사", "plan-local-facts-web-search": "계획서 동네 조사 웹 검색", "plan-whole-write": "계획서 전체 쓰기", "plan-whole-review": "계획서 전체 검토", "channel-adapt": "채널 글 맞춰 쓰기", "channel-adapt-check": "채널 글 사실 확인", "marketing-kit": "홍보 키트", "deck-review": "발표자료 검토", "plan-review": "계획서 리뷰",
   "deck": "발표자료(PPT)", "presentation-assist": "발표자료 도움",
   "intake-design": "사업 설계", "intake-extract": "답변 정리", "intake-suggestions": "답변 추천", "intake-help": "질문 도움말", "intake-ideas": "아이디어 추천",
   "business-coach": "사업 대화", "business-brief": "사업 요약", "idea": "아이디어 제안",

@@ -1027,6 +1027,10 @@ async function main() {
     assert.equal(generationEta({ done: 5, total: 6, startedAt }, t0 + 100_000), "곧 끝나요");
     assert.equal(generationEta({ done: 3, total: 10, startedAt }, t0 + 100_000), "약 4분 남음", "233초는 4분으로 올림");
     assert.equal(generationEta({ done: 2, total: 10, startedAt: "엉뚱한 값" }, t0), null);
+    // 첫 장이 나오기 전 시세를 찾는 시간(여기서는 2분)은 장마다 걸리는 시간이 아니다 — 저장되는 빠르기로 센다
+    const firstAt = new Date(t0 + 120_000).toISOString();
+    assert.equal(generationEta({ done: 1, total: 10, startedAt, pace: { firstAt, count: 1 } }, t0 + 121_000), null, "첫 장만으로는 빠르기를 모른다('약 19분 남음'이라고 하지 않는다)");
+    assert.equal(generationEta({ done: 3, total: 10, startedAt, pace: { firstAt, count: 3 } }, t0 + 160_000), "약 3분 남음", "20초 × 7장");
   }
   const loadingSource = readFileSync(new URL("../app/plan/chat/loading.tsx", import.meta.url), "utf8");
   assert.ok(loadingSource.indexOf("if (pane) return <PlanLoading") > 0 && loadingSource.indexOf("if (pane) return <PlanLoading") < loadingSource.indexOf("<main"), "작업실 칸 안의 로딩은 자기 main 을 그리지 않는다");

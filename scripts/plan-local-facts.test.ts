@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { areaWords, FACTS_MAX_CHARS, factsForPrompt, factsRequest, FACTS_SYSTEM, factsTable, lowestSite, parseLocalFacts, verifiedFacts, type LocalFacts } from "../lib/plan-builder/local-facts";
+import { assertNoSecrets } from "./lib/no-secrets";
+
+/*
+ * 계획서의 '찾은 값'(lib/plan-builder/local-facts.ts) — 대표가 이 값으로 계약하고 가격을 정한다.
+ * 규칙: 표에 오르는 값은 모두 (1) 찾은 쪽 주소가 있고 (2) 숫자가 그 쪽 글에 그대로 있고 (3) 이름과 동네가 그 쪽 글에 있다. 하나라도 아니면 버린다.
+ */
+const now = new Date("2026-12-25T00:00:00Z");
+const cite = (url: string, text: string, title = "") => ({ type: "web_search_result_location", url, title, cited_text: text });
+const block = (text: string, ...citations: unknown[]) => ({ type: "text", text: `${text}\n`, citations });
+const area = ["망원동", "마포구"];
+const facts = (blocks: unknown[], where = area) => verifiedFacts(blocks as never, { now, area: where });
+
+// 근거가 맞는 줄은 남는다
+const good = facts([
+  block("비슷한 곳 | 커피오름 | 아메리카노 4,000원 | 역 앞", cite("https://blog.example.com/a", "망원동 커피오름 아메리카노 4,000원")),
+  block("자리 | 망원동 1층 10평 | 보증금 2,000만 원, 월세 150만 원 | 권리금 별도", cite("https://land.example.com/b", "망원동 1층 상가 10평 보증금 2,000만 원 월세 150만 원")),
+  block("시설 | 10평 카페 공사 | 1,500만 원 |", cite("https://int.example.com/c", "10평 카페 인테리어는 1,500만 원 정도입니다")),
+]);
+assert.deepEqual(good.map(fact => fact.kind), ["competitor", "site", "setup"]);
+assert.ok(good.every(fact => fact.url.startsWith("https://") && fact.source), "값마다 출처 주소가 있다");
+
+// 하나라도 어긋나면 버린다
+const dropped: Array<[string, unknown[], string[]?]> = [
+  ["인용이 없음", [block("비슷한 곳 | 커피오름 | 아메리카노 4,000원 |")]],
+  ["숫자가 근거에 없음", [block("비슷한 곳 | 커피오름 | 아메리카노 4,500원 |", cite("https://a.example.com/", "망원동 커피오름 아메리카노 4,000원"))]],
+  ["이름이 근거에 없음", [block("비슷한 곳 | 달빛커피 | 아메리카노 4,000원 |", cite("https://a.example.com/", "망원동 커피오름 아메리카노 4,000원"))]],
+  ["다른 동네 자리", [block("자리 | 1층 10평 | 보증금 2,000만 원 |", cite("https://a.example.com/", "부산 서면 1층 10평 보증금 2,000만 원"))]],
+  ["주소가 http 가 아님", [block("시설 | 커피 머신 | 300만 원 |", cite("javascript:alert(1)", "커피 머신 300만 원"))]],
+  ["모르는 구분", [block("추천 | 커피오름 | 4,000원 |", cite("https://a.example.com/", "커피오름 4,000원"))]],
+  ["세 해 넘은 글", [
+    { type: "web_search_tool_result", content: [{ url: "https://old.example.com/", page_age: "2021-03-02" }] },
+    block("시설 | 커피 머신 | 300만 원 |", cite("https://old.example.com/", "커피 머신 300만 원")),
+  ]],
+];
+for (const [why, blocks, where] of dropped) assert.deepEqual(facts(blocks, where), [], `버려야 한다: ${why}`);
+
+// 붙여 쓴 '150만원'은 문서의 다른 금액과 같은 모양으로
+assert.equal(facts([block("자리 | 망원동 1층 | 보증금 2천만원, 월세 150만원 |", cite("https://a.example.com/", "망원동 1층 보증금 2천만원, 월세 150만원"))])[0].value, "보증금 2천만 원, 월세 150만 원");
+
+// 전화번호 · 남의 가게를 깎는 말은 표에 오르지 않는다
+const [masked] = facts([block("비슷한 곳 | 커피오름 | 라떼 5,000원 | 불친절하다는 평", cite("https://a.example.com/", "망원동 커피오름 라떼 5,000원 문의 010-1234-5678"))]);
+assert.equal(masked.note, "");
+const phone = facts([block("비슷한 곳 | 커피오름 010-1234-5678 | 라떼 5,000원 |", cite("https://a.example.com/", "망원동 커피오름 010-1234-5678 라떼 5,000원"))]);
+assertNoSecrets(phone, ["010-1234-5678", "01012345678", "1234-5678"], "전화번호를 옮기지 않는다");
+// 이 동네인지 모르는 같은 이름의 가게는 그렇다고 적는다
+const [elsewhere] = facts([block("비슷한 곳 | 커피오름 | 라떼 5,000원 | 역 앞", cite("https://a.example.com/", "커피오름 라떼 5,000원"))]);
+assert.equal(elsewhere.note, "이 동네인지 확인 필요");
+// 이 동네라고 확인된 곳이 둘 이상이면 모르는 곳은 표에 넣지 않는다
+{
+  const row = (name: string, where: string) => block(`비슷한 곳 | ${name} | 아메리카노 4,000원 |\n`, cite(`https://a.example.com/${encodeURIComponent(name)}`, `${where} ${name} 아메리카노 4,000원`));
+  assert.deepEqual(facts([row("커피하나", "망원동"), row("커피둘둘", "망원동"), row("커피셋셋", "부산")]).map(fact => fact.name), ["커피하나", "커피둘둘"]);
+  assert.equal(facts([row("커피하나", "망원동"), row("커피셋셋", "부산")]).length, 2);
+}
+// 공사 · 장비 값과 가장 싼 곳을 꼭 찾게 하고, 한 종류에 횟수를 다 쓰지 않게 한다
+{
+  const ask = factsRequest({ business: "동네 카페", offer: "커피", price: "4500", customer: "주민", area: "마포구 망원동", premises: true, online: false });
+  assert.match(ask, /공사비/); assert.match(ask, /가장 싸게 파는 곳/); assert.match(ask, /관리비/); assert.match(ask, /종류마다 적어도 한 번/);
+  assert.doesNotMatch(factsRequest({ business: "캔들", offer: "캔들", price: "25000", customer: "", area: "", premises: false, online: true }), /공사비|관리비/);
+}
+
+// 표: 언제 찾았는지, 바뀔 수 있다는 말, 출처 링크
+const found: LocalFacts = { checkedOn: "2026-12-25", area: "망원동", facts: good };
+const table = factsTable(found, ["competitor", "site", "setup"], "비슷한 곳과 가격");
+assert.match(table, /2026년 12월 25일에 인터넷에서 찾은 값입니다/);
+assert.match(table, /다시 확인합니다/);
+assert.equal((table.match(/\]\(https:\/\//g) ?? []).length, 3, "줄마다 출처 링크");
+assert.ok(!table.split("\n").filter(line => line.startsWith("|")).some(line => /\|\s*\|/.test(line)), "빈 칸이 없다");
+// 휴대폰에서는 표의 한 줄이 카드 한 장이 되고 첫 칸이 제목이 된다 — 첫 칸은 구분이 아니라 이름, 칸은 셋까지
+{
+  const table = factsTable(found, ["competitor", "site", "setup", "fee"], "찾은 값").split("\n").filter(line => line.startsWith("|"));
+  assert.equal(table[0], "| 이름 | 찾은 값 | 출처 |");
+  for (const line of table.slice(2)) assert.equal(line.split(/(?<!\\)\|/).length, 5, line);
+  assert.ok(table.slice(2).every(line => !/^\| (비슷한 곳|자리|시설|수수료|손님)/.test(line)));
+}
+assert.equal(factsTable(null, ["site"], "x"), "");
+assert.ok(!factsForPrompt(found).includes("http"), "글 쓰는 AI 에게는 주소를 주지 않는다");
+assert.equal(lowestSite(found)?.deposit, 20_000_000);
+assert.deepEqual(lowestSite({ ...found, facts: [{ ...good[1], value: "보증금 1,000~3,000만 원" }] }), { deposit: 10_000_000, rent: null, area: "망원동" });
+assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "보증금 1,000만 원, 월세 100만 원" }] }), { deposit: 10_000_000, rent: 1_000_000, area: "망원동" }, "가장 낮은 자리의 월세를 함께");
+
+// 작업 사이로 넘어온 값은 모양을 다시 본다
+assert.deepEqual(parseLocalFacts(JSON.stringify(found)), found);
+for (const bad of [undefined, "", "{", JSON.stringify({ ...found, extra: 1 }), "x".repeat(FACTS_MAX_CHARS + 1)]) assert.equal(parseLocalFacts(bad), null);
+
+// 조사 부탁에는 사람 이름 · 연락처 · 예산이 들어갈 자리가 없다
+const ask = factsRequest({ business: "망원동 카페", offer: "커피", price: "4500원", customer: "동네 주민", area: "마포구 망원동", premises: true, online: false });
+assert.match(ask, /자리/);
+assert.doesNotMatch(factsRequest({ business: "캔들 가게", offer: "캔들", price: "", customer: "", area: "", premises: false, online: true }), /보증금/, "온라인 가게는 자리 시세를 찾지 않는다");
+assert.match(FACTS_SYSTEM, /기억으로 아는 값이나 어림한 값은 쓰지 않습니다/);
+assert.ok(areaWords("서울 마포구", "망원동에서 카페").includes("망원동"));
+
+console.log("plan-local-facts ok");

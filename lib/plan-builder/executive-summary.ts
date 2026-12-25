@@ -4,6 +4,7 @@ import { coachAmount, checkCoachFeasibility } from "./coach-feasibility";
 import { intakeCashflowMoney, intakeScenarioInputs, readIntake } from "./intake-core";
 import { buildPlanBusinessContext, type ContextField } from "./context/build";
 import { calculateFinancials, collectFinancialInputs, describeFinancialFields } from "./financials";
+import { chartsCareful } from "./plan-money";
 import { breakEvenPer, cashflowFromFields, cashflowScenariosEnabled, headlineFigures, implausibleMoneyFromFields, perDayCount, type Scenario } from "./cashflow-scenarios";
 import { comparePeriods, metricValue, periodDays, periodLabel, previousPeriod, readOperatingState } from "./operating-records";
 import type { ServerPlan } from "./plan-server-store";
@@ -35,7 +36,7 @@ function excerpt(value: string, max: number) {
   return `${candidate.slice(0, boundary > max / 2 ? boundary : max - 1).replace(/[\d,.+-]+$/, "").trimEnd()}…`;
 }
 
-export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "planType" | "updatedAt" | "answers">, business: Business = {}): ExecutiveSummary {
+export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "planType" | "updatedAt" | "answers"> & { sections?: Record<string, { markdown?: string } | undefined> }, business: Business = {}): ExecutiveSummary {
   const coach = readCoach(plan.answers);
   const context = buildPlanBusinessContext({ answers: plan.answers, business: coach?.business ?? business });
   const fields = new Map(coach?.fields.map(field => [field.key, field]) ?? []);
@@ -157,15 +158,15 @@ export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "p
     version: 1, title: plan.title, planType: plan.planType, sourceVersion: `${plan.id}:${plan.updatedAt}:coach-${coach ? coachDocumentRevision(coach) : "legacy"}:operations-${operations.revision}`,
     abbreviated, note, blocks,
     ...(flow && !implausible.length && flow.contribution > 0 && flow.breakEven > 0 ? { easy: {
-      headline: easyHeadline(flow), unit: flow.unit, price: flow.unitPrice, perDay: flow.daily && flow.breakEven / flow.days >= 1, days: flow.days, dailyBreakEven: breakEvenPer(flow.breakEven, flow.days), enroll: flow.shape.cycle === "enroll", contribution: flow.contribution, fixed: flow.monthlyFixedCost,
+      headline: easyHeadline(flow, chartsCareful(plan.sections)), unit: flow.unit, price: flow.unitPrice, perDay: flow.daily && flow.breakEven / flow.days >= 1, days: flow.days, dailyBreakEven: breakEvenPer(flow.breakEven, flow.days), enroll: flow.shape.cycle === "enroll", contribution: flow.contribution, fixed: flow.monthlyFixedCost,
       breakEven: flow.breakEven, cap: flow.capacity?.volume ?? null, budget: flow.operating ? null : flow.budget, limit: flow.setupLimit, shortfall: flow.operating ? 0 : flow.reviewShortfall,
     } } : {}),
   };
 }
 
 /** 숫자 띠의 첫 자리 — 돈 장 표의 띠 경우 그대로. 띠가 하루로 보이면 돈 장의 '(하루 약 ○개)'와 같은 값 */
-function easyHeadline(flow: NonNullable<ReturnType<typeof cashflowFromFields>>): EasyHeadline | null {
-  const head = headlineFigures(flow);
+function easyHeadline(flow: NonNullable<ReturnType<typeof cashflowFromFields>>, careful: boolean): EasyHeadline | null {
+  const head = headlineFigures(flow, careful ? "careful" : undefined);
   if (!head) return null;
   const perDay = flow.daily && flow.breakEven / flow.days >= 1;
   return { key: head.key, label: head.label, volume: head.volume, count: perDay ? perDayCount(head.volume, flow.days) : head.volume, net: head.net };

@@ -1,5 +1,5 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
-import { callPlanSectionService, callPlanOutlineService, callCoachService, callDeckService, callProposalUpdateService, callArtifactChunkService, callIntakeService, type PlanSectionJob } from "./section-transport";
+import { callPlanSectionService, callPlanOutlineService, callPlanFactsService, callWholePlanService, callCoachService, callDeckService, callProposalUpdateService, callArtifactChunkService, callIntakeService, type PlanSectionJob } from "./section-transport";
 import type { IntakeJobRequest } from "./intake-types";
 import { ARTIFACT_MAX_CHUNKS, type ArtifactJobRequest } from "./artifact-updates";
 import type { ProposalBackgroundJob } from "./proposal-background";
@@ -14,7 +14,8 @@ import { SECTION_CONCURRENCY, sectionWaves } from "./section-waves";
  * 섹션이 사라졌다. 이제 '다음 단계'를 누르면 서버가 이어서 만든다 —
  * 사용자가 창을 닫아도, 휴대폰을 꺼도 계속된다.
  *
- * 먼저 문서 설계도(섹션별로 맡을 범위)를 만들고, 섹션은 최대 SECTION_CONCURRENCY개씩 동시에 만든다.
+ * 먼저 동네 조사(인터넷에서 찾은 값) → 계획서 전체를 한 번에 쓴다(whole-plan.ts, 2026-12-25). 못 쓴 장만 아래 예전 길로 채운다.
+ * 예전 길: 문서 설계도(섹션별로 맡을 범위)를 만들고, 섹션은 최대 SECTION_CONCURRENCY개씩 동시에 만든다.
  * 예전엔 앞 섹션 본문을 뒤 섹션이 참고하느라 하나씩 만들어 한 부에 약 20분 걸렸다(운영 2026-09-29~30).
  * 전체를 정리하는 요약(summary/executive)은 다른 섹션이 끝난 뒤 마지막에 만든다.
  * 설계도를 못 만들면 예전처럼 하나씩 차례로 만든다.
@@ -90,13 +91,36 @@ export class PlanSectionsWorkflow extends WorkflowEntrypoint<CloudflareEnv, Plan
     const done: string[] = [];
     const failed: string[] = [];
 
-    let outline: string | undefined;
+    /*
+     * 전체를 한 번에 쓰기 — 조사도 쓰기도 실패하면 그냥 넘어간다(예전 길이 모두 쓴다). 이미 쓴 장은 서비스가 건너뛴다.
+     * 조사는 돈이 드는 호출이라 다시 부르지 않고, 쓰기는 한 번만 더 해 본다(예전 길로 다시 쓰는 값보다 싸다).
+     */
     if (sections.length >= 3) {
+      const service = this.env.WORKER_SELF_REFERENCE;
+      const secret = this.env.SUPABASE_SERVICE_ROLE_KEY;
+      try {
+        const found = await step.do("00 동네 조사", { timeout: "14 minutes", retries: { limit: 0, delay: "5 seconds" } }, async () => {
+          if (!service) throw new Error("SELF_REFERENCE_MISSING");
+          return callPlanFactsService(service, secret, { ownerHash, planId });
+        }).catch(() => ({ ok: false }) as { ok: boolean; facts?: string });
+        const whole = await step.do("00 계획서 전체 쓰기", { timeout: "20 minutes", retries: { limit: 1, delay: "20 seconds" } }, async () => {
+          if (!service) throw new Error("SELF_REFERENCE_MISSING");
+          return callWholePlanService(service, secret, { ownerHash, planId, sections, ...(found.facts ? { facts: found.facts } : {}) });
+        });
+        done.push(...(whole.written ?? []));
+      } catch {
+        // 못 쓰면 아래 예전 길이 장마다 쓴다
+      }
+    }
+    const left = sections.filter(target => !done.includes(`${target.chapterId}/${target.sectionId}`));
+
+    let outline: string | undefined;
+    if (left.length >= 3) {
       try {
         const result = await step.do("00 문서 설계도", { timeout: "3 minutes", retries: { limit: 1, delay: "10 seconds" } }, async () => {
           const service = this.env.WORKER_SELF_REFERENCE;
           if (!service) throw new Error("SELF_REFERENCE_MISSING");
-          return callPlanOutlineService(service, this.env.SUPABASE_SERVICE_ROLE_KEY, { ownerHash, planId, sections });
+          return callPlanOutlineService(service, this.env.SUPABASE_SERVICE_ROLE_KEY, { ownerHash, planId, sections: left });
         });
         outline = result.ok ? result.outline : undefined;
       } catch {
@@ -123,7 +147,7 @@ export class PlanSectionsWorkflow extends WorkflowEntrypoint<CloudflareEnv, Plan
     };
 
     // 설계도가 없으면 앞 섹션 본문이 겹침을 막아 주도록 예전처럼 하나씩 만든다
-    for (const wave of sectionWaves(order, outline ? SECTION_CONCURRENCY : 1)) {
+    for (const wave of sectionWaves(left.map(target => `${target.chapterId}/${target.sectionId}`), outline ? SECTION_CONCURRENCY : 1)) {
       await Promise.all(wave.map(runSection));
     }
 
