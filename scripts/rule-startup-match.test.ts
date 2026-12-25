@@ -224,17 +224,18 @@ const serviceChecks = (async () => {
   assert.ok(all.ok && all.notices.length === STARTUP_NOTICE_MAX, `공고는 ${STARTUP_NOTICE_MAX}건까지(${all.ok && all.notices.length})`);
 
   // 분야 하나만 실패 — 다른 분야는 새것, 실패한 분야는 지난 성공본(출처 전체를 잃지 않는다)
-  let broken = ""; let t = NOW.getTime();
+  let broken = ""; let t = NOW.getTime(); const behind: Promise<unknown>[] = [];
   const flaky = (async (input: RequestInfo | URL) => {
     const url = String(input), c = new URL(url).searchParams.get("searchLclasId") ?? "";
     if (c === broken) return new Response("x", { status: 500 });
     return json({ jsonArray: [bRow(`B${c}-${t}`, `${NAMES[c]} 공고 ${t}`, NAMES[c])] });
   }) as typeof fetch;
-  const service = createStartupInfoService({ mode: { kind: "live", keys: { bizinfo: "B" } }, fetch: flaky, now: () => t });
+  const service = createStartupInfoService({ mode: { kind: "live", keys: { bizinfo: "B" } }, fetch: flaky, now: () => t, keepAlive: (work) => { behind.push(work); } });
   const first = await service.load();
   assert.ok(first.ok && first.notices.length === BIZINFO_CATEGORIES.length, "분야마다 한 건");
   const firstTitles = first.ok ? first.notices.map((n) => n.title) : [];
   broken = "02"; t += 7 * 60 * 60 * 1000;
+  await service.load(); await Promise.all(behind); // 새것은 뒤에서 받는다(rule-startup-info-fast)
   const second = await service.load();
   assert.ok(second.ok && second.notices.length === BIZINFO_CATEGORIES.length, "실패한 분야도 지난 것이 남는다");
   const titles = second.ok ? second.notices.map((n) => n.title) : [];
