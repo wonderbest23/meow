@@ -95,7 +95,8 @@ export class PlanSectionsWorkflow extends WorkflowEntrypoint<CloudflareEnv, Plan
      * 전체를 한 번에 쓰기 — 조사도 쓰기도 실패하면 그냥 넘어간다(예전 길이 모두 쓴다). 이미 쓴 장은 서비스가 건너뛴다.
      * 조사는 돈이 드는 호출이라 다시 부르지 않고, 쓰기는 한 번만 더 해 본다(예전 길로 다시 쓰는 값보다 싸다).
      */
-    if (sections.length >= 3) {
+    // 계획서 만들기(prepare)에서 온 부탁만 — 장을 골라 부르는 길(queue)은 부를 때마다 새 작업이라 조사와 전체 쓰기 값이 겹쳐 나갈 수 있다
+    if (reviewedBusiness && sections.length >= 3) {
       const service = this.env.WORKER_SELF_REFERENCE;
       const secret = this.env.SUPABASE_SERVICE_ROLE_KEY;
       try {

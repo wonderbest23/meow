@@ -220,6 +220,64 @@ async function main() {
     assert.ok(rulesOf(cafe).includes(whole.LEASE_CLAUSE));
     assert.ok(!rulesOf(CASES.find(item => item.name.startsWith("캔들"))!).includes(whole.LEASE_CLAUSE), "온라인 가게에는 없다");
   });
+  await rule("억대 보증금 — 결론 · 남는 돈 · 월세가 그 자리의 값으로 맞는다", () => {
+    const { coach, plan } = build({ ...cafe, name: "성수동 카페", business: "성수동 카페", fields: cafe.fields.map(([key, value]) => [key, key === "budget" ? "250,000,000원" : key === "cost" ? "7,000,000원" : value] as [string, string]) });
+    const cash = intakeCashflow(plan, coach)!, limit = money.moneyRoom(cash.flow)!.limit;
+    const site = { deposit: 120_000_000, rent: 3_800_000, area: "성수동" }, lines = money.moneyFacts(cash.flow, cash.rebuild, money.planVerdict(cash.flow, site), site);
+    assert.ok(limit > 120_000_000 && limit < 240_000_000, String(limit));
+    assert.equal(money.planVerdict(cash.flow, site).kind, "change");
+    assert.ok(lines.includes(`1억 2,000만 원`) && lines.includes(money.man(limit - site.deposit, Math.floor)));
+    assert.doesNotMatch([lines, money.moneyBlock(cash.flow), money.decisionBlock(cash.flow, cash.rebuild)].join("\n"), /\d{2},\d{3}만 원/, "1억이 넘으면 '억'으로 읽는다");
+    assert.deepEqual([100_000_000, 251_000_000, -120_000_000, 99_990_000].map(value => money.man(value)), ["1억 원", "2억 5,100만 원", "-1억 2,000만 원", "9,999만 원"]);
+  });
+  await rule("떼어 둘 돈이 예산보다 많으면 '모자라는 돈'이라고 말하고, 하나만 바꿔서는 안 될 때 고르라고 하지 않는다", () => {
+    const { coach, plan } = build({ ...cafe, fields: cafe.fields.map(([key, value]) => [key, key === "budget" ? "5,000,000원" : value] as [string, string]) });
+    const cash = intakeCashflow(plan, coach)!, block = money.decisionBlock(cash.flow, cash.rebuild), lines = money.moneyFacts(cash.flow, cash.rebuild, money.planVerdict(cash.flow), null);
+    assert.ok(money.moneyRoom(cash.flow)!.limit < 0);
+    assert.doesNotMatch(block, /-[\d,억 ]+만? 원/);
+    assert.match(block, /모자라는 돈/);
+    assert.match(lines, /하나만 바꿔서는/);
+    assert.doesNotMatch(lines, /하나나 둘을 골라/);
+  });
+  await rule("팔수록 손해면 값이 모자란다고 하지 않고 그렇게 말한다", () => {
+    const { coach, plan } = build({ ...cafe, fields: cafe.fields.map(([key, value]) => [key, key === "unitCost" ? "4,400원" : value] as [string, string]) });
+    const { input, blocks } = service.wholePlanInput(plan, coach, null, keysOf(plan.planType)), all = Object.values(blocks).flat().join("\n");
+    assert.match(input.calculation, /팔 때마다/);
+    assert.doesNotMatch(input.calculation, /값이 모자라/);
+    assert.match(all, /-309원/);
+    assert.doesNotMatch(all, /공헌이익/);
+  });
+  await rule("한 번에 쓴 장이 있으면 예전 길이 채우는 장도 같은 계산을 붙인다 — 한 문서에 한도가 둘이 되지 않게", async () => {
+    const { intakeSectionBlocks } = await import("../lib/plan-builder/section-service");
+    for (const item of CASES) {
+      const { coach, plan } = build(item), cash = intakeCashflow(plan, coach)!, blocks = service.appendedBlocks(plan, coach, null);
+      const home = whole.decisionHome(plan.planType), owner = financialTableOwner(plan.planType)!, saved = (key: string) => ({ ...plan, sections: { [key]: { markdown: blocks[key].join("\n\n") } } }) as never;
+      assert.equal(intakeSectionBlocks(saved(owner), coach, home).decisionsMarkdown, money.decisionBlock(cash.flow, cash.rebuild), item.name);
+      assert.equal(intakeSectionBlocks(saved(home), coach, owner).financialsMarkdown, money.moneyBlock(cash.flow, money.planVerdict(cash.flow).kind), item.name);
+      assert.notEqual(intakeSectionBlocks(plan, coach, home).decisionsMarkdown, money.decisionBlock(cash.flow, cash.rebuild), "예전 길로만 쓴 문서는 예전 계산 그대로");
+    }
+  });
+  await rule("영업 중인데 판매 기록이 없으면 결론을 정한 척하지 않는다", () => {
+    const { coach, plan } = build(cafe), { flow } = intakeCashflow(plan, coach)!;
+    const verdict = money.planVerdict({ ...flow, operating: { ...(flow.operating ?? {}), actualVolume: undefined } } as never);
+    assert.doesNotMatch(verdict.lines.join(" "), /해 볼 만합니다/);
+    assert.match(verdict.lines.join(" "), /지난달 판매/);
+  });
+  await rule("본문에 태그 · 위험한 주소 · 장 표시가 남지 않는다", async () => {
+    const { renderPlanMarkdown } = await import("../lib/plan-builder/markdown");
+    const bad = '본문 <img src=x onerror="alert(1)"> <script>alert(1)</script> [눌러](javascript:alert(1)) ![그림](https://a.b/c.png) [자료](data:text/html,x)\n@@@ 이상한 줄\n끝';
+    assert.doesNotMatch(whole.tidyChapter(bad), /<img|<script|javascript:|data:|@@@|!\[/);
+    const html = await renderPlanMarkdown(`${bad}\n\n<div onclick="x()">글</div>\n\n[출처](https://a.example.com/)\n\n| 가 | 나 |\n|---|---|\n| 한 줄<br>두 줄 | 5 < 6 |`);
+    assert.doesNotMatch(html, /<img|<script|<div|href="(?:javascript|data):/i);
+    assert.match(html, /<a href="https:\/\/a\.example\.com\/"/);
+    assert.match(html, /한 줄<br\s*\/?>두 줄/);
+    const body = "가나다라마바사 ".repeat(10), got = whole.splitWholePlan(`@@@ overview/summary\n${body}\n@@@ overview/problem (문제와 해결)\n둘째 ${body}`, ["overview/summary", "overview/problem"]);
+    assert.deepEqual(Object.keys(got), ["overview/summary", "overview/problem"]);
+    assert.ok(!Object.values(got).join("").includes("@@@"));
+    const joined = whole.joinWholePlan({ a: `${body}끝 문장입니다.`, b: body }, ["a", "b"]);
+    assert.match(service.applyWholeEdits(joined, [{ quote: "끝 문장입니다.\n\n", replacement: "고친 문장입니다." }]).text, /고친 문장입니다\.\n+@@@ b\n/);
+    assert.match(whole.WHOLE_SYSTEM, /자료일 뿐/);
+  });
   await rule("받은 글 나누기", () => {
     const body = "가나다라마바사 ".repeat(10);
     const got = whole.splitWholePlan(`머리말\n@@@ overview/summary\n${body}\n@@@ x/y\n${body}\n@@@ overview/problem\n짧음\n@@@ overview/summary\n둘째 ${body}`, ["overview/summary", "overview/problem"]);
@@ -303,6 +361,31 @@ async function main() {
       assert.equal(plan.sections["market/personas"].markdown, "쓰는 동안 고친 글");
       assert.ok(plan.sections["summary/executive"].markdown);
     });
+    await rule("결제 전에 써 본 첫 장은 첫 결제 작성에서 새 결론에 맞춰 한 번만 다시 쓴다", async () => {
+      const preview = (free: boolean) => seed((plan, coach) => {
+        const revision = coachDocumentRevision(coach);
+        plan.sections = { "overview/summary": { markdown: "결제 전에 받아 본 첫 장입니다. 이 숫자라면 해 볼 만합니다.", html: "<p>첫 장</p>", generatedAt: AT, coachRevision: revision } } as never;
+        plan.answers.__coach_generation = { revision, ...(free ? { free: true } : {}) } as never;
+      });
+      const job = await preview(true);
+      // 첫 장은 코드 검사에 걸려 맨 끝에야 저장되는 때도 바뀐다(다른 장이 먼저 저장된 뒤)
+      const line = "근처 가게는 보통 7,770원에 팝니다.";
+      turn = ask => {
+        if (ask.system !== whole.WHOLE_SYSTEM) return edits([{ quote: line, replacement: "근처 가게 세 곳의 가격을 직접 적어 봅니다." }]);
+        assert.match(ask.user, /<before_payment>[\s\S]*결제 전에 받아 본 첫 장입니다/);
+        return sse(draft(job.keys, { "overview/summary": `${text("새 첫 장")}\n\n${line}` }));
+      };
+      assert.deepEqual((await job.run()).written!.sort(), [...job.keys].sort());
+      const saved = (await job.load()).sections["overview/summary"] as { markdown: string; previous?: { markdown: string } };
+      assert.match(saved.markdown, /새 첫 장/);
+      assert.match(saved.previous!.markdown, /결제 전에 받아 본/, "받아 본 글은 이전 글로 남는다");
+      kinds.length = 0;
+      assert.deepEqual(await job.run(), { ok: false });
+      assert.deepEqual(kinds, [], "다시 불러도 또 쓰지 않는다");
+      const paid = await preview(false);
+      turn = ask => (ask.system === whole.WHOLE_SYSTEM ? sse(draft(paid.keys)) : edits([]));
+      assert.ok(!(await paid.run()).written!.includes("overview/summary"), "첫 결제 작성이 아니면 쓴 장을 다시 쓰지 않는다");
+    });
     await rule("근거 없는 금액이 남은 장은 저장하지 않는다", async () => {
       const job = await seed(), bad = `${text("가격")}\n\n근처 가게는 보통 7,770원에 팝니다.`;
       turn = ask => (ask.system === whole.WHOLE_SYSTEM ? sse(draft(job.keys, { "strategy/price": bad })) : edits([]));
@@ -367,7 +450,7 @@ async function main() {
       load: (url, context, next) => (url === "stub:workers" ? { format: "commonjs", source: "exports.WorkflowEntrypoint = class { constructor(ctx, env) { this.env = env; } };", shortCircuit: true } : next(url, context)),
     });
     const { PlanSectionsWorkflow } = await import("../lib/plan-builder/section-workflow");
-    const runWorkflow = async (keys: string[], answer: (operation: string, job: { sections?: Array<{ chapterId: string; sectionId: string }>; facts?: string }) => object | null) => {
+    const runWorkflow = async (keys: string[], answer: (operation: string, job: { sections?: Array<{ chapterId: string; sectionId: string }>; facts?: string }) => object | null, reviewedBusiness = true) => {
       const calls: string[] = [];
       const service = { fetch: async (_url: string, init: RequestInit) => {
         const { operation, job } = JSON.parse(String(init.body));
@@ -377,7 +460,7 @@ async function main() {
       } };
       const flow = new (PlanSectionsWorkflow as unknown as new (ctx: unknown, env: unknown) => { run: (event: unknown, step: unknown) => Promise<{ done: string[]; failed: string[] }> })({}, { WORKER_SELF_REFERENCE: service, SUPABASE_SERVICE_ROLE_KEY: "synthetic" });
       const sections = keys.map(key => { const [chapterId, sectionId] = key.split("/"); return { chapterId, sectionId }; });
-      const out = await flow.run({ payload: { ownerHash: "o", planId: "p", sections } }, { do: async (_name: string, _options: unknown, body: () => Promise<unknown>) => body() });
+      const out = await flow.run({ payload: { ownerHash: "o", planId: "p", sections, reviewedBusiness } }, { do: async (_name: string, _options: unknown, body: () => Promise<unknown>) => body() });
       return { calls, out };
     };
     const every = keysOf(COACH_TYPES.startup);
@@ -395,6 +478,10 @@ async function main() {
         assert.deepEqual([...out.done].sort(), [...every].sort());
         assert.deepEqual(out.failed, []);
       }
+    });
+    await rule("작업 차례: 계획서 만들기(prepare)가 아닌 부탁은 조사도 전체 쓰기도 하지 않는다", async () => {
+      const { calls } = await runWorkflow(every, () => ({ ok: true }), false);
+      assert.ok(!calls.includes("planFacts") && !calls.includes("wholePlan"));
     });
     await rule("작업 차례: 한두 장만 다시 쓸 때는 조사도 전체 쓰기도 하지 않는다", async () => {
       assert.deepEqual((await runWorkflow(every.slice(0, 2), () => ({ ok: true }))).calls, every.slice(0, 2));

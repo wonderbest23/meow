@@ -21,7 +21,10 @@ export const won = (value: number) => `${num(value)}원`;
 /** 만 원 단위 — 표에서 읽기 쉽게. 1만 원보다 작거나 딱 떨어지지 않아도 되는 자리에는 원 단위를 쓴다 */
 export function man(value: number, round: (n: number) => number = Math.round): string {
   if (Math.abs(value) < MAN) return won(value);
-  return `${round(value / MAN).toLocaleString("ko-KR")}만 원`;
+  const all = round(value / MAN), eok = Math.trunc(Math.abs(all) / 10_000), rest = Math.abs(all) % 10_000;
+  // 1억이 넘으면 '25,100만 원'이 아니라 '2억 5,100만 원'
+  if (eok) return `${all < 0 ? "-" : ""}${num(eok)}억${rest ? ` ${num(rest)}만` : ""} 원`;
+  return `${num(all)}만 원`;
 }
 /** 통장 잔고 칸 — 만 원으로 반올림해 0이면 '0원'(반올림 찌꺼기 '12원'을 보이지 않는다) */
 const balance = (value: number) => (Math.abs(value) < MAN / 2 ? "0원" : man(value));
@@ -116,6 +119,8 @@ export function moneyRoom(flow: CashflowScenarios, next: CashflowScenarios = flo
 
 /** 저장된 계획서의 그래프가 조심스러운 경우인가 — 맨 위 숫자 띠(executive-summary)가 그래프 · 결론과 같은 경우에서 시작하게 */
 export const chartsCareful = (sections: Record<string, { markdown?: string } | undefined> | undefined) => Object.values(sections ?? {}).some(section => /"title":\s*"조심스러운 경우 통장/.test(section?.markdown ?? ""));
+/** 한 번에 쓰는 길이 계산을 붙인 장이 있는가 — 그 길만 쓰는 표 제목으로 안다 */
+export const wroteWhole = (sections: Record<string, { markdown?: string } | undefined> | undefined) => Object.values(sections ?? {}).some(section => /^### (?:얼마를 남기려면|하나를 바꾸면 얼마나 달라지나|가진 돈 나누기)/m.test(section?.markdown ?? ""));
 /** 돈 장 끝에 붙는 계산(새로 시작하는 사업). 결론이 '어렵습니다'면 그래프는 조심스러운 경우 — 잘 되는 경우만 그리면 결론과 반대로 읽힌다 */
 export function moneyBlock(flow: CashflowScenarios, verdict: PlanVerdict["kind"] = "go"): string {
   const { unit } = flow, more = costSensitivity(flow), shown = verdict === "change" ? carefulOf(flow) : headlineScenario(flow);
@@ -170,7 +175,7 @@ export function budgetSplit(flow: CashflowScenarios): SplitRow[] {
     ...(room.shortfall > 0 ? [{ label: `${words.after} 모자랄 돈`, amount: room.shortfall, why: `조심스러운 경우 ${room.months}개월 동안 빠지는 돈입니다(가정)` }] : []),
     ...(room.setup != null
       ? [{ label: "처음 드는 비용", amount: room.setup, why: "대표님이 정한 값입니다" }, { label: room.limit >= room.setup ? "남는 돈" : "모자라는 돈", amount: room.limit - room.setup, strong: true, why: room.limit >= room.setup ? "예상 밖의 지출에 씁니다" : "이만큼 줄이거나 더 마련해야 합니다" }]
-      : [{ label: placeLabel(flow), amount: room.limit, strong: true, why: room.limit <= 0 ? "떼어 둘 돈이 준비 예산보다 많습니다" : premises ? "보증금, 권리금, 인테리어 공사, 장비, 간판을 모두 합친 한도입니다" : "장비, 재료, 첫 홍보비를 모두 합친 한도입니다" }]),
+      : [{ label: room.limit < 0 ? "모자라는 돈" : placeLabel(flow), amount: room.limit, strong: true, why: room.limit < 0 ? "떼어 둘 돈이 준비 예산보다 많습니다. 이만큼 더 마련하거나 매달 나가는 돈을 줄여야 합니다" : room.limit === 0 ? "떼어 두면 처음에 쓸 돈이 남지 않습니다" : premises ? "보증금, 권리금, 인테리어 공사, 장비, 간판을 모두 합친 한도입니다" : "장비, 재료, 첫 홍보비를 모두 합친 한도입니다" }]),
   ];
 }
 
@@ -218,14 +223,14 @@ export function decisionBlock(flow: CashflowScenarios, rebuild: MoneyRebuild): s
   const split = budgetSplit(flow), changes = whatIf(flow, rebuild);
   if (!split.length) return "";
   // 떼어 둘 돈은 올리고 쓸 돈은 내려, 만 원 단위로 보여도 줄을 더한 값이 예산을 넘지 않는다
-  const cell = (row: SplitRow) => (row.strong ? man(row.amount, Math.floor) : man(row.amount, Math.ceil));
+  const cell = (row: SplitRow) => (row.amount < 0 ? man(-row.amount, Math.ceil) : row.strong ? man(row.amount, Math.floor) : man(row.amount, Math.ceil)), short = split.some(row => row.amount < 0);
   return [
     "### 가진 돈 나누기",
     "",
     "| 순서대로 떼어 둘 돈 | 금액 | 까닭 |",
     "| --- | ---: | --- |",
     ...split.map(row => (row.strong ? `| **${row.label}** | **${cell(row)}** | ${row.why} |` : `| ${row.label} | ${cell(row)} | ${row.why} |`)),
-    `| 준비 예산 | ${man(flow.budget!)} | 위 줄을 모두 더한 돈입니다 |`,
+    `| 준비 예산 | ${man(flow.budget!)} | ${short ? "떼어 둘 돈을 더하고 모자라는 돈을 뺀 값입니다" : "위 줄을 모두 더한 돈입니다"} |`,
     ...(changes.length > 1 ? [
       "",
       "### 하나를 바꾸면 얼마나 달라지나",
@@ -263,6 +268,8 @@ export function planVerdict(flow: CashflowScenarios, site?: SiteCost | null): Pl
       ? { kind: "go", lines: [`지금 판매(${volumeText(flow, now.volume, false)})는 본전(${volumeText(flow, flow.breakEven)})을 넘어 한 달에 약 ${man(now.profit)}이 남습니다.`, ...goal] }
       : { kind: "change", lines: [`지금 판매(${volumeText(flow, now.volume, false)})는 본전(${volumeText(flow, flow.breakEven)})에 못 미쳐 한 달에 약 ${man(-now.profit)}이 모자랍니다.`, ...goal] };
   }
+  // 영업 중인데 지난 판매를 모르면 되는지 안 되는지 말할 수 없다
+  if (flow.operating) return { kind: "go", lines: [`지금 얼마나 남는지는 지난달 판매를 세어야 정할 수 있습니다. 본전은 ${volumeText(flow, flow.breakEven)}입니다. 지난달에 이보다 많았는지부터 봅니다.`] };
   const reasons: string[] = [], room = moneyRoom(flow), where = onSite(flow) ? "자리와 시설" : "장비와 첫 준비";
   if (flow.capacity && flow.breakEven > flow.capacity.volume) reasons.push(`본전이 한 달 ${amount(flow.breakEven, flow.unit)}인데 지금 ${flow.goods ? "만들 수 있는" : "받을 수 있는"} 양은 한 달 ${amount(flow.capacity.volume, flow.unit)}입니다.`);
   if (room && room.setup != null && room.limit < room.setup) reasons.push(`처음 드는 비용 ${man(room.setup)}을 쓰면 떼어 둘 돈이 ${man(room.setup - room.limit, Math.ceil)} 모자랍니다.`);
@@ -287,7 +294,8 @@ export function moneyFacts(flow: CashflowScenarios, rebuild: MoneyRebuild, verdi
   const now = runningNow(flow), place = site && onSite(flow) && !now ? site : null;
   // 보증금은 자리와 시설에 쓸 돈 안에 있다 — 늘어난 한도만 말하면 해결된 것처럼 읽힌다(2026-12-25 비교: '1,741만 원'에서 보증금을 빼면 741만 원)
   const afterDeposit = (limit: number | null) => (place && limit != null && limit > place.deposit ? `(찾은 가장 낮은 보증금을 빼면 공사와 장비에 ${man(limit - place.deposit, Math.floor)})` : "");
-  const cut = niceStep(flow.monthlyFixedCost);
+  const cut = niceStep(flow.monthlyFixedCost), changes = whatIf(flow, rebuild).slice(1);
+  const stuck = changes.length > 0 && changes.every(row => row.limit != null && row.limit <= (place?.deposit ?? 0));
   const lossAtFloor = flow.monthlyFixedCost - flow.decision.floor * flow.contribution;
   const keepLine = now
     ? `계속할지 정하는 선: 매달 판매를 세어 지금(한 달 ${amount(now.volume, unit)})보다 늘면 하던 방법을 이어 가고, 두 달 동안 늘지 않으면 방법을 바꿈, 본전(한 달 ${amount(flow.breakEven, unit)}) 아래로 내려가면 새로 돈 쓰는 일을 멈추고 매달 나가는 돈부터 줄임`
@@ -296,7 +304,7 @@ export function moneyFacts(flow: CashflowScenarios, rebuild: MoneyRebuild, verdi
       : `계속할지 정하는 선: ${flow.words.after} 8주가 지났을 때 ${go}에 가까우면 계속, ${flow.decision.floor > 0 ? `${floor}보다 적으면` : `한 ${unit}도 없으면`} ${change}, 그 사이면 아직 달마다 돈이 빠지는 중(${flow.decision.floor > 0 ? `${floor}일 때 ` : "많으면 "}한 달 약 ${man(lossAtFloor)})이니 4주마다 하나씩 바꾸고 다시 셈${room ? `, 통장이 ${man(flow.stopReserve!)}에 닿으면 멈추고 다시 정함` : ""}`;
   return [
     `결론: ${verdict.lines.join(" ")}`,
-    verdict.kind === "change" ? "결론 바로 다음 문장에서 아래 '바꾸면' 값 가운데 무엇을 바꾸면 나아지는지 하나나 둘을 골라, 바꾼 뒤에 남는 돈까지 말합니다. 해결됐다고 하지 않고, 그 돈으로 되는지는 견적으로 정한다고 씁니다." : "",
+    verdict.kind === "change" && stuck ? "아래 '바꾸면' 값은 하나만 바꿔서는 처음에 쓸 돈이 생기지 않는다는 뜻입니다. 결론 바로 다음 문장에서 두 가지를 함께 바꾸거나 더 작게 시작해야 한다고 말하고, 하나로 해결된다고 쓰지 않습니다." : verdict.kind === "change" ? "결론 바로 다음 문장에서 아래 '바꾸면' 값 가운데 무엇을 바꾸면 나아지는지 하나나 둘을 골라, 바꾼 뒤에 남는 돈까지 말합니다. 해결됐다고 하지 않고, 그 돈으로 되는지는 견적으로 정한다고 씁니다." : "",
     `한 ${unit}: 판매가 ${won(flow.unitPrice)}, 비용 ${won(unitCostOf(flow))}${flow.vat ? `, 부가세 ${won(flow.vat)}` : ""}, 실제 남는 돈 ${won(flow.contribution)}`,
     `월 고정비: ${won(flow.monthlyFixedCost)}`,
     place?.rent && place.rent < flow.monthlyFixedCost ? `월세를 낸 뒤 남는 고정비: 찾은 자리의 월세 ${man(place.rent)}을 내면 월 고정비에서 ${man(flow.monthlyFixedCost - place.rent)}이 남음. 관리비, 전기·수도, 장비 빌리는 값, 보험료를 모두 여기서 냄${cut && flow.monthlyFixedCost - cut > place.rent ? `. 월 고정비를 ${man(cut)} 줄이면 ${man(flow.monthlyFixedCost - cut - place.rent)}이 자리를 고르는 기준` : ""}` : "",
@@ -305,10 +313,26 @@ export function moneyFacts(flow: CashflowScenarios, rebuild: MoneyRebuild, verdi
     flow.capacity ? `할 수 있는 양: 한 달 ${amount(flow.capacity.volume, unit)}(${flow.capacity.note})` : "",
     flow.shape.cycle === "enroll" ? "" : `단골로 본전을 채운다면: ${amount(regulars.people, "명")}(${regulars.assumption})`,
     traffic ? `본전에 필요한 ${flow.online ? "방문" : "유동 인구"}: ${traffic}` : "",
-    split.length ? `가진 돈 나누기: ${split.map(row => `${row.label} ${row.strong ? man(row.amount, Math.floor) : man(row.amount, Math.ceil)}`).join(" + ")} = 준비 예산 ${man(flow.budget!)}` : "",
-    ...whatIf(flow, rebuild).slice(1).map(row => `${row.label}: 본전 ${volumeText(flow, row.breakEven)}${row.limit == null ? "" : `, ${placeLabel(flow)} ${row.limit <= 0 ? "없음" : man(row.limit, Math.floor)}${afterDeposit(row.limit)}`}${row.label.startsWith("가격을") ? " (판매량이 그대로일 때)" : ""}`),
+    split.length ? `가진 돈 나누기: ${split.filter(row => row.amount >= 0).map(row => `${row.label} ${row.strong ? man(row.amount, Math.floor) : man(row.amount, Math.ceil)}`).join(" + ")}${split.filter(row => row.amount < 0).map(row => ` - ${row.label} ${man(-row.amount, Math.ceil)}`).join("")} = 준비 예산 ${man(flow.budget!)}` : "",
+    ...changes.map(row => `${row.label}: 본전 ${volumeText(flow, row.breakEven)}${row.limit == null ? "" : `, ${placeLabel(flow)} ${row.limit <= 0 ? "없음" : man(row.limit, Math.floor)}${afterDeposit(row.limit)}`}${row.label.startsWith("가격을") ? " (판매량이 그대로일 때)" : ""}`),
     prices.length ? `가격을 바꾸면(한 ${unit}당 비용은 같다고 볼 때): ${prices.map(item => `${won(item.price)}이면 본전 ${volumeText(flow, item.breakEven)}`).join(", ")}` : "",
     keepLine,
     flow.prep.openWeek ? `개업(첫 판매) 주차: ${flow.prep.openWeek}주차${flow.prep.startWeek > 1 && flow.prep.startWeek < flow.prep.openWeek && onSite(flow) ? `, 계약 ${flow.prep.startWeek}주차` : ""}` : "",
   ].filter(Boolean).map(line => `- ${line}`).join("\n");
 }
+
+/* ── 팔수록 손해인 값(plan-cashflow.ts intakeLoss) — 본전이 없어 위 표를 만들 수 없다 ── */
+type Loss = { unitPrice: number; unitCost: number; vat: number; left: number };
+export const lossFacts = (loss: Loss): string => [
+  `결론: 지금 가격과 비용으로는 하나 팔 때마다 ${loss.left < 0 ? `${won(-loss.left)}씩 손해입니다` : "남는 돈이 없습니다"}. 많이 팔아도 나아지지 않으니 가격이나 한 건당 비용을 먼저 바꿔야 합니다.`,
+  `한 건: 판매가 ${won(loss.unitPrice)}, 비용 ${won(loss.unitCost)}${loss.vat ? `, 부가세 ${won(loss.vat)}` : ""}, 남는 돈 ${won(loss.left)}`,
+  "본전 판매량은 아직 셀 수 없습니다. 표의 본전 칸에는 '가격을 고친 뒤 셈'이라고 씁니다. 자리 계약이나 장비 구입보다 가격과 비용을 고치는 일이 먼저입니다.",
+].map(line => `- ${line}`).join("\n");
+export const lossBlock = (loss: Loss): string => [
+  "### 한 건에 실제 남는 돈", "", "| 항목 | 한 건당 |", "| --- | ---: |",
+  `| 판매가 | ${won(loss.unitPrice)} |`,
+  ...(loss.vat > 0 ? [`| 부가세(일반과세자로 볼 때) | -${won(loss.vat)} |`] : []),
+  `| 한 건당 비용 | -${won(loss.unitCost)} |`,
+  `| **남는 돈** | **${won(loss.left)}** |`, "",
+  "이 값으로는 많이 팔수록 손해가 커지거나 그대로입니다. 가격이나 한 건당 비용을 고친 뒤에 본전과 12개월 통장을 셈합니다.",
+].join("\n");

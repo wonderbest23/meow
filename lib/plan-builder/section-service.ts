@@ -55,6 +55,7 @@ import { FACTS_MAX_CHARS } from "./local-facts";
 import { planFinancialReference } from "./intake-core";
 import { intakeCashflow, intakeFinancialTable } from "./plan-cashflow";
 import { cashflowMarkdownParts } from "./cashflow-scenarios";
+import { decisionBlock, moneyBlock, planVerdict, wroteWhole } from "./plan-money";
 export type { PlanSectionJob, PlanOutlineJob } from "./section-protocol";
 export { callPlanSectionService, callPlanOutlineService, callCoachService, callDeckService, callProposalUpdateService, callArtifactChunkService, callIntakeService } from "./section-transport";
 
@@ -66,11 +67,13 @@ export { intakeFinancialTable } from "./plan-cashflow";
  * 두 묶음을 합치면 intakeFinancialTable(돈 장 한 곳에 모두)과 같은 내용이다(규칙 시험 rule-plan-length-budget).
  * 왜(2026-12-13 망원동 카페 전체 점검): 돈 장에 계산 블록만 4,319자가 붙어 장 하나 한도 3,000자를 넘었다(장 6,148자).
  */
-export function intakeSectionBlocks(plan: Pick<ServerPlan, "planType" | "answers">, coach: CoachState, key: string): { financialsMarkdown?: string; decisionsMarkdown?: string; decisionsIn?: string } {
+export function intakeSectionBlocks(plan: Pick<ServerPlan, "planType" | "answers"> & Partial<Pick<ServerPlan, "sections">>, coach: CoachState, key: string): { financialsMarkdown?: string; decisionsMarkdown?: string; decisionsIn?: string } {
   const owner = financialTableOwner(plan.planType), decision = decisionBlockOwner(plan.planType);
   if (key !== owner && key !== decision) return {};
   const cash = decision ? intakeCashflow(plan, coach) : null;
   if (!cash) return key === owner ? { financialsMarkdown: intakeFinancialTable(plan, coach, key) } : {};
+  // 한 번에 쓴 장이 이미 있으면(그 길이 못 쓴 장만 여기로 온다) 같은 계산을 붙인다 — 처음에 쓸 돈의 한도가 한 문서에 둘이 되지 않게
+  if (!cash.flow.operating && wroteWhole(plan.sections)) return key === owner ? { financialsMarkdown: moneyBlock(cash.flow, planVerdict(cash.flow).kind), decisionsIn: decision! } : { decisionsMarkdown: decisionBlock(cash.flow, cash.rebuild) };
   const parts = cashflowMarkdownParts(cash.flow);
   if (key === owner) return { financialsMarkdown: cash.decorate(parts.money), ...(parts.decisions ? { decisionsIn: decision! } : {}) };
   return parts.decisions ? { decisionsMarkdown: parts.decisions } : {};

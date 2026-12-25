@@ -10,6 +10,7 @@ import { structureFieldLabels } from "./business-structure";
 import { applySectionEdits } from "./coach-review";
 import { documentOperatingContext, documentSector } from "./document-editorial";
 import { rewriteAllowed } from "./first-paid-run";
+import { PREVIEW_SECTION_COUNT } from "./free-tier";
 import { essentialGroup, essentialsForChapter } from "./industry-essentials";
 import { effectiveStructure, planFinancialReference, readIntake } from "./intake-core";
 import { confirmedIntakeContext } from "./intake-context";
@@ -17,8 +18,8 @@ import { areaWords, factsForPrompt, factsTable, lowestSite, parseLocalFacts, typ
 import { searchLocalFacts } from "./local-facts-search";
 import { renderPlanMarkdown } from "./markdown";
 import { quoteCandidatesForSection } from "./philosophy-quotes";
-import { intakeCashflow, intakeFinancialTable } from "./plan-cashflow";
-import { decisionBlock, moneyBlock, moneyFacts, planVerdict, targetTable } from "./plan-money";
+import { intakeCashflow, intakeFinancialTable, intakeLoss } from "./plan-cashflow";
+import { decisionBlock, lossBlock, lossFacts, moneyBlock, moneyFacts, planVerdict, targetTable } from "./plan-money";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { guardSectionQuotes } from "./quote-guard";
 import { plainStyle } from "./section-generator";
@@ -41,18 +42,26 @@ const configFor = (ownerHash: string): LLMConfig | null => {
 };
 const planKeys = (planType: string) => chaptersForType(planType).flatMap(chapter => chapter.sections.map(section => `${chapter.id}/${section.id}`));
 
+/**
+ * 결제 전에 써 본 첫 장을 다시 맞춰 쓸 때인가 — 첫 결제 작성이고, 아직 그 장뿐일 때 한 번. 그 장은 동네 값을 찾기 전에 쓴 글이라 그대로 두면 새 결론과 어긋난다.
+ * 다른 장이 하나라도 있으면(이어 쓰기 · 다시 부르기) 다시 쓰지 않는다. 받아 본 글은 이전 글(previous)로 남는다.
+ */
+function isPreview(plan: Pick<ServerPlan, "planType" | "sections" | "answers">, coach: CoachState, key: string): boolean {
+  const written = Object.entries(plan.sections).filter(([, section]) => section?.markdown).map(([name]) => name), first = planKeys(plan.planType).slice(0, PREVIEW_SECTION_COUNT);
+  return first.includes(key) && written.every(name => first.includes(name)) && rewriteAllowed(plan.answers.__coach_generation, coachDocumentRevision(coach));
+}
 /** 이번에 써도 되는 장 — 고친 장 · 잠근 장 · 이미 이 답으로 쓴 장 · 답이 없는 장은 뺀다. 첫 결제 작성에서는 결제 전에 써 본 장도 다시 맞춰 쓴다 */
 export function writableKeys(plan: Pick<ServerPlan, "planType" | "sections" | "answers">, coach: CoachState, requested: readonly string[]): string[] {
   const revision = coachDocumentRevision(coach), wanted = new Set(requested);
   return planKeys(plan.planType).filter(key => {
     const existing = plan.sections[key], answers = plan.answers[key];
     if (!wanted.has(key) || existing?.edited || existing?.locked || !answers || !Object.keys(answers).length) return false;
-    return !existing?.markdown || existing.coachRevision !== revision && rewriteAllowed(plan.answers.__coach_generation, revision);
+    return !existing?.markdown || existing.coachRevision !== revision && rewriteAllowed(plan.answers.__coach_generation, revision) || isPreview(plan, coach, key);
   });
 }
 
 const field = (coach: CoachState, key: string) => coach.fields.find(item => item.key === key)?.value ?? "";
-/** 동네 조사에 넘길 말 — 사람 이름 · 연락처 · 예산은 넘기지 않는다 */
+/** 동네 조사에 넘길 말 — 연락처 칸 · 예산은 넘기지 않고, 글에 섞인 전화 · 메일은 factsRequest 가 지운다. 이름은 검색어에 넣지 말라고 지시한다(FACTS_SYSTEM) */
 export function factRequestFor(coach: CoachState, answers: ServerPlan["answers"]): FactRequest {
   const cash = intakeCashflow({ planType: COACH_TYPES.startup, answers }, coach)?.flow;
   const business = field(coach, "business") || coach.business.description;
@@ -112,7 +121,9 @@ export function appendedBlocks(plan: Pick<ServerPlan, "planType" | "answers">, c
   add(homes.costs, factsTable(facts, ["site", "setup", "fee"], "견적을 받기 전에 볼 시세"));
   const owner = financialTableOwner(plan.planType);
   if (!owner) return out;
-  if (!cash) add(owner, intakeFinancialTable(plan, coach, owner));
+  const loss = cash ? null : intakeLoss(plan, coach);
+  if (loss) add(owner, lossBlock(loss));
+  else if (!cash) add(owner, intakeFinancialTable(plan, coach, owner));
   else if (cash.flow.operating) {
     const parts = cashflowMarkdownParts(cash.flow);
     add(owner, cash.decorate(parts.money));
@@ -131,20 +142,22 @@ export function wholePlanInput(plan: ServerPlan, coach: CoachState, facts: Local
   const group = essentialGroup({ intakeContext, documentSector: documentSector({ business: coach.business }), description: coach.business.description });
   const quotes = quoteCandidatesForSection(plan.id, all, "summary/executive");
   const blocks = appendedBlocks(plan, coach, facts);
+  const loss = cash ? null : intakeLoss(plan, coach), preview = keys.find(key => plan.sections[key]?.markdown && plan.sections[key].coachRevision === coachDocumentRevision(coach));
   const written = Object.fromEntries(all.filter(key => !keys.includes(key) && plan.sections[key]?.markdown).map(key => [key, plan.sections[key].markdown]));
   const input: WholePlanInput = {
     planType: plan.planType, planTitle: plan.title, keys,
     business: businessLines(plan, coach),
     direction: directionLines(coach),
-    calculation: cash ? moneyFacts(cash.flow, cash.rebuild, planVerdict(cash.flow, lowestSite(facts)), lowestSite(facts)) : `결론: 돈 계산에 필요한 값이 모자라 아직 정하지 못했습니다. 첫 문단에서 무엇을 알아내면 정할 수 있는지 씁니다.\n${planFinancialReference(coach, plan.answers) ?? ""}`,
+    calculation: cash ? moneyFacts(cash.flow, cash.rebuild, planVerdict(cash.flow, lowestSite(facts)), lowestSite(facts)) : loss ? lossFacts(loss) : `결론: 돈 계산에 필요한 값이 모자라 아직 정하지 못했습니다. 첫 문단에서 무엇을 알아내면 정할 수 있는지 씁니다.\n${planFinancialReference(coach, plan.answers) ?? ""}`,
     found: factsForPrompt(facts),
     industry: industryLines(plan.answers),
     rules: [...new Set([...(cash && !operating && cash.flow.shape.premises && !cash.flow.online ? [LEASE_CLAUSE] : []), ...all.flatMap(key => essentialsForChapter(key, group, present, { operating }))])],
     written,
+    ...(preview ? { preview: plan.sections[preview].markdown } : {}),
     quotes: quotes.map(quote => `${quote.source}: "${quote.ko}"${quote.hint ? ` (${quote.hint})` : ""}`),
   };
   // 저장 전 금액 대조의 근거: AI 에게 준 자료 + 시스템이 붙이는 표 + 공통 사업 정보
-  const source = [wholeUserPrompt({ ...input, written: undefined }), ...Object.values(blocks).flat(), coachContext(coach, planFinancialReference(coach, plan.answers))].join("\n");
+  const source = [wholeUserPrompt({ ...input, written: undefined, preview: undefined }), ...Object.values(blocks).flat(), coachContext(coach, planFinancialReference(coach, plan.answers))].join("\n");
   return { input, blocks, source };
 }
 
@@ -166,7 +179,9 @@ quote는 본문에 딱 한 번 나오는 그대로의 글(줄바꿈 없이 한 �
 export function applyWholeEdits(text: string, edits: unknown): { text: string; applied: number } {
   let out = text, applied = 0;
   for (const item of (Array.isArray(edits) ? edits : []).slice(0, 20)) {
-    const { quote, replacement } = (item ?? {}) as { quote?: unknown; replacement?: unknown };
+    const { quote: given, replacement } = (item ?? {}) as { quote?: unknown; replacement?: unknown };
+    // 인용이 줄바꿈까지 물면 다음 장의 표시 줄이 앞 줄에 붙는다
+    const quote = typeof given === "string" ? given.replace(/^\n+|\n+$/g, "") : null;
     if (typeof quote !== "string" || typeof replacement !== "string" || !quote.trim() || quote === replacement || quote.includes("@@@") || replacement.includes("@@@") || replacement.length > quote.length + 600) continue;
     const next = applySectionEdits(out, [{ quote, replacement }]);
     if (next) { out = next; applied++; }
@@ -198,7 +213,7 @@ export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, s
   const seen: string[] = [];
   // 다음 장 표시가 나오면 앞 장은 끝난 글이다
   const tell = () => {
-    const marks = [...heard.matchAll(/^@@@ [a-z]+\/[a-z]+[ \t]*\n/gm)];
+    const marks = [...heard.matchAll(/^[ \t]*@@@[ \t]*[a-z]+\/[a-z]+(?![a-z/]).*\n/gm)];
     for (; told < marks.length - 1; told++) {
       const [key, body] = Object.entries(shape(splitWholePlan(heard.slice(marks[told].index, marks[told + 1].index), input.keys)))[0] ?? [];
       if (!key || !body || !checkWholePlan({ [key]: body }, [key], source).passed.length || !options.onChapter) continue;
@@ -222,7 +237,7 @@ export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, s
   return chapters;
 }
 
-type SaveContext = { job: WholePlanJob; planType: string; revision: number; operatingContext: string; blocks: Record<string, string[]>; /** 이번에 내가 저장한 장 → 그 시각. 검토로 고친 글은 내가 쓴 글 위에만 덮는다 */ mine: Map<string, string> };
+type SaveContext = { job: WholePlanJob; planType: string; revision: number; operatingContext: string; blocks: Record<string, string[]>; /** 이번에 내가 저장한 장 → 그 시각. 검토로 고친 글은 내가 쓴 글 위에만 덮는다 */ mine: Map<string, string>; /** 결제 전에 써 본 장 → 그 글의 시각. 그 글이 그대로일 때만 덮는다 */ preview: Map<string, string | undefined> };
 async function saveChapters(context: SaveContext, chapters: Record<string, string>): Promise<void> {
   const { job, mine } = context;
   const ready = await Promise.all(Object.entries(chapters).map(async ([key, body]) => { const markdown = withAppended(body, context.blocks[key] ?? []); return { key, markdown, html: await renderPlanMarkdown(markdown) }; }));
@@ -232,7 +247,8 @@ async function saveChapters(context: SaveContext, chapters: Record<string, strin
     if (!target || !coach || target.planType !== context.planType || coachDocumentRevision(coach) !== context.revision || documentOperatingContext(target.answers) !== context.operatingContext) throw new Error("BUSINESS_CONTEXT_CHANGED");
     const open = new Set(writableKeys(target, coach, ready.map(item => item.key)));
     const own = (key: string) => { const now = target.sections[key]; return !!now && !now.edited && !now.locked && now.generatedAt === mine.get(key); };
-    const saved = ready.filter(item => (open.has(item.key) || own(item.key)) && target.sections[item.key]?.markdown !== item.markdown);
+    const untouched = (key: string) => { const now = target.sections[key]; return !!now && context.preview.has(key) && !mine.has(key) && !now.edited && !now.locked && now.generatedAt === context.preview.get(key); };
+    const saved = ready.filter(item => (open.has(item.key) || own(item.key) || untouched(item.key)) && target.sections[item.key]?.markdown !== item.markdown);
     if (!saved.length) return;
     const updatedAt = target.updatedAt;
     const generatedAt = new Date(Math.max(Date.now(), Date.parse(updatedAt) + 1 || 0, ...saved.map(item => Date.parse(target.sections[item.key]?.generatedAt ?? "") + 1 || 0))).toISOString();
@@ -260,7 +276,7 @@ export async function generateAndSaveWholePlan(job: WholePlanJob): Promise<{ ok:
   // 한두 장만 남았으면(실패한 장 다시 쓰기) 예전 길이 앞 장을 보고 쓴다
   if (keys.length < 3) return { ok: false };
   const { input, blocks, source } = wholePlanInput(plan, coach, parseLocalFacts(job.facts), keys);
-  const context: SaveContext = { job, planType: plan.planType, revision: coachDocumentRevision(coach), operatingContext: documentOperatingContext(plan.answers), blocks, mine: new Map() };
+  const context: SaveContext = { job, planType: plan.planType, revision: coachDocumentRevision(coach), operatingContext: documentOperatingContext(plan.answers), blocks, mine: new Map(), preview: new Map(keys.filter(key => plan.sections[key]?.markdown).map(key => [key, plan.sections[key].generatedAt])) };
   const quoteIds = quoteCandidatesForSection(plan.id, planKeys(plan.planType), "summary/executive").map(quote => quote.id);
   const chapters = await writeWholePlan(config, input, source, { quoteIds, onChapter: (key, body) => saveChapters(context, { [key]: body }) });
   if (Object.keys(chapters).length) await saveChapters(context, chapters);

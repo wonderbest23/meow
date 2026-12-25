@@ -1,7 +1,7 @@
 import type { CoachState } from "./coach";
 import type { ServerPlan } from "./plan-server-store";
 import { intakeCashflowMoney, intakeScenarioInputs, readIntake } from "./intake-core";
-import { cashflowFromFields, cashflowMarkdown, cashflowScenariosEnabled, fixedCostAssumptionMarkdown, fixedCostAssumptionsFromFields, implausibleMoneyFromFields, implausibleMoneyMarkdown, type CashflowScenarios } from "./cashflow-scenarios";
+import { cashflowFromFields, cashflowMarkdown, cashflowScenariosEnabled, fixedCostAssumptionMarkdown, fixedCostAssumptionsFromFields, implausibleMoneyFromFields, implausibleMoneyMarkdown, realUnitMargin, vatInPrice, type CashflowScenarios } from "./cashflow-scenarios";
 import { financialTableOwner } from "./blueprint";
 import { calculateFinancials, financialsToMarkdown } from "./financials";
 import type { MoneyRebuild } from "./plan-money";
@@ -10,6 +10,13 @@ import type { MoneyRebuild } from "./plan-money";
  * 계획서 한 부의 돈 계산을 꺼내는 한 곳 — 장마다 쓰는 길(section-service.ts)과 한 번에 쓰는 길(whole-plan-service.ts)이 같은 값을 쓴다.
  * rebuild: 가격 · 월 고정비 · 준비 예산 가운데 하나를 바꿔 같은 규칙으로 다시 계산한다('바꾸면 달라지는 값' 표, plan-money.ts).
  */
+/** 부가세와 비용을 빼면 한 건에 남는 돈이 없는 사업 — 값은 다 있으므로 '모자라 정하지 못했다'고 하지 않는다. 아니면 null */
+export function intakeLoss(plan: Pick<ServerPlan, "answers">, coach: CoachState): { unitPrice: number; unitCost: number; vat: number; left: number } | null {
+  const intake = readIntake(plan.answers), scenario = intake ? intakeScenarioInputs(coach, intake) : null;
+  if (!intake || !scenario || "missing" in scenario || implausibleMoneyFromFields(coach.fields).length) return null;
+  const { unitPrice, unitVariableCost: unitCost, shape } = scenario, left = realUnitMargin(unitPrice, unitCost, shape?.vat);
+  return unitPrice > 0 && left <= 0 ? { unitPrice, unitCost, vat: shape?.vat === "exempt" ? 0 : vatInPrice(unitPrice), left } : null;
+}
 /** 돈 장 계산(세 경우의 통장 흐름) — 계산할 수 없으면 null. decorate는 표의 '대표님이 정한 값'과 운영 중인 사업의 판매량 기준 줄을 고친다 */
 export function intakeCashflow(plan: Pick<ServerPlan, "planType" | "answers">, coach: CoachState): { flow: CashflowScenarios; decorate: (markdown: string) => string; rebuild: MoneyRebuild } | null {
   const intake = readIntake(plan.answers);
