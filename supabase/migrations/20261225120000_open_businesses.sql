@@ -54,6 +54,10 @@ exception when duplicate_object then null; end $$;
 do $$ begin
   alter table public.open_businesses add constraint open_businesses_size check (char_length(name) between 1 and 40 and char_length(line) between 1 and 60 and char_length(learned) <= 300);
 exception when duplicate_object then null; end $$;
+-- 앞 꼴의 표가 이미 있는 시험용 DB — 가려짐을 새 칸으로 옮기고 처지의 허용 값을 다시 건다(운영에는 이 표가 없었다)
+alter table public.open_suggestions add column if not exists held boolean not null default false;
+alter table public.open_suggestions drop constraint if exists open_suggestions_state;
+update public.open_suggestions set held = true, state = 'new' where state = 'held';
 do $$ begin
   alter table public.open_suggestions add constraint open_suggestions_state check (state in ('new', 'used', 'hidden'));
 exception when duplicate_object then null; end $$;
@@ -64,6 +68,8 @@ do $$ begin
   alter table public.open_suggestions add constraint open_suggestions_size check (char_length(text) between 1 and 200);
 exception when duplicate_object then null; end $$;
 create index if not exists open_businesses_updated_at on public.open_businesses (state, updated_at desc);
+-- 두 번 눌러도 하나만 — 같은 계정의 똑같은 글은 한 줄
+create unique index if not exists open_businesses_same_text on public.open_businesses (owner_hash, name, line, learned);
 create index if not exists open_businesses_owner_hash on public.open_businesses (owner_hash);
 create index if not exists open_suggestions_business_id on public.open_suggestions (business_id, created_at desc);
 create index if not exists open_suggestions_owner_hash on public.open_suggestions (owner_hash);

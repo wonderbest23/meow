@@ -20,7 +20,8 @@ export interface OpenStore {
   list(limit: number): Promise<OpenRow[]>;
   get(id: string): Promise<OpenRow | null>;
   ofOwner(owner: string): Promise<OpenRow[]>;
-  add(row: OpenRow): Promise<void>;
+  /** 이미 있는 번호이거나 같은 계정의 똑같은 글이면 false(두 번 누름) */
+  add(row: OpenRow): Promise<boolean>;
   change(id: string, when: OpenWhen, patch: Partial<Omit<OpenRow, "id" | "owner">>): Promise<boolean>;
   /** 지운다(받은 고칠 점도 함께) */
   remove(id: string, when: OpenWhen): Promise<boolean>;
@@ -45,7 +46,7 @@ export function memoryOpenStore(): OpenStore {
     async list(limit) { return [...rows.values()].filter((row) => row.state === "open").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit).map(copy); },
     async get(id) { const row = rows.get(id); return row ? copy(row) : null; },
     async ofOwner(owner) { return [...rows.values()].filter((row) => row.owner === owner).map(copy); },
-    async add(row) { if (rows.has(row.id)) throw new Error("이미 있는 번호"); rows.set(row.id, copy(row)); },
+    async add(row) { if (rows.has(row.id) || [...rows.values()].some((item) => item.owner === row.owner && item.name === row.name && item.line === row.line && item.learned === row.learned)) return false; rows.set(row.id, copy(row)); return true; },
     async change(id, when, patch) { const row = rows.get(id); if (!row || !fits(when, row.state === "held", row.reporters)) return false; rows.set(id, copy({ ...row, ...patch })); return true; },
     async remove(id, when) {
       const row = rows.get(id);
@@ -91,7 +92,7 @@ export function supabaseOpenStore(supabase: Supa): OpenStore {
     async list(limit) { return rowsOf<OpenRow>(await supabase.from(OPEN_TABLE).select("*").eq("state", "open").order("updated_at", { ascending: false }).limit(limit)); },
     async get(id) { return oneOf<OpenRow>(await supabase.from(OPEN_TABLE).select("*").eq("id", id).maybeSingle()); },
     async ofOwner(owner) { return rowsOf<OpenRow>(await supabase.from(OPEN_TABLE).select("*").eq("owner_hash", owner)); },
-    async add(row) { must(await supabase.from(OPEN_TABLE).insert(toDb(row))); },
+    async add(row) { const result = await supabase.from(OPEN_TABLE).insert(toDb(row)); if (result.error?.code === "23505") return false; must(result); return true; },
     async change(id, when, patch) { return only(supabase.from(OPEN_TABLE).update(toDb(patch)), id, businessHeld(when), when.reporters); },
     async remove(id, when) { return only(supabase.from(OPEN_TABLE).delete(), id, businessHeld(when), when.reporters); },
     async suggestions(businessId, limit) { return rowsOf<OpenSuggestionRow>(await supabase.from(OPEN_SUGGESTIONS_TABLE).select("*").eq("business_id", businessId).order("created_at", { ascending: false }).limit(limit)); },

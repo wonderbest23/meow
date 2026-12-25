@@ -150,6 +150,17 @@ const list = async (identity: AgentIdentity | null, deps: OpenDeps) => ((await l
   assert.equal((await again.store.closed(A.ownerHash)).length, 0, "다시 올린 뒤에도 내린 표시가 남았다");
   assert.equal((await writeOpen(OP, { op: "close", id: bad }, again.deps)).status, 200); assert.equal(codeOf(await sent(A, {})), "OPEN_REMOVED", "운영팀이 지운 글이 다시 올라왔다");
 
+  // 내리는 사이 신고가 하나 더 들어와도 그 신고까지 이어진다 · 내리다 만 표시가 남아도 막히지 않는다 · 두 번 눌러도 하나만 올라간다
+  const late = setup(), leaving = await share(A, late.deps, { line: text.line }); await reports(late.deps, "business", leaving, ["r1"]);
+  assert.equal((await writeOpen(A, { op: "close", id: leaving }, between(late.deps, late.store, "get", () => reports(late.deps, "business", leaving, ["r2"])))).status, 200);
+  assert.equal(codeOf(await writeOpen(A, { ...good, op: "edit", id: await share(A, late.deps), line: text.line }, late.deps)), "OPEN_AGAIN", "가려진 적 없는 글을 확인 중이라고 말했다");
+  const taps = await Promise.all([1, 2].map(() => writeOpen(A, { ...good, line: text.line }, late.deps))); assert.deepEqual(taps.map((tap) => tap.status).sort(), [200, 409], "두 번 누르니 서버 오류가 났다");
+  assert.equal((await late.store.get(leaving))!.reporters.length, 2, "내리는 사이 들어온 신고가 사라졌다");
+  const stuck = setup(), live = await share(A, stuck.deps, { line: text.line }); await reports(stuck.deps, "business", live, ["r1"]);
+  await writeOpen(A, { op: "close", id: live }, { ...stuck.deps, store: () => ({ ...stuck.store, remove: async () => { throw new Error("끊김"); } }) }).catch(() => null);
+  assert.equal((await stuck.store.closed(A.ownerHash)).length, 1); assert.equal((await writeOpen(A, { ...good, ...fresh(), op: "edit", id: live }, stuck.deps)).status, 200);
+  assert.equal((await writeOpen(A, { ...good, line: text.line }, stuck.deps)).status, 200, "내리다 만 표시 때문에 올리지 못했다");
+
   const two = setup(), warned = await share(A, two.deps, { line: text.line }); await reports(two.deps, "business", warned, ["r1", "r2"]);
   await writeOpen(A, { op: "close", id: warned }, two.deps); assert.equal(await share(A, two.deps, { line: text.line }), warned);
   await reports(two.deps, "business", warned, ["r1"]); assert.deepEqual([(await two.store.get(warned))!.state, (await two.store.get(warned))!.reporters.length], ["open", 2], "같은 계정의 신고를 두 번 셌거나 앞의 신고를 잊었다");
@@ -179,6 +190,9 @@ const list = async (identity: AgentIdentity | null, deps: OpenDeps) => ((await l
     return chain;
   } };
   const real = supabaseOpenStore(fakeDb);
+  // 같은 글이 이미 있다는 DB 의 답(23505)은 오류가 아니라 '이미 있다' · 다른 오류는 그대로 오류
+  const refusing = (code: string) => supabaseOpenStore({ from: () => ({ insert: async () => ({ data: null, error: { code, message: "x" } }) }) }), line = { id: "a" } as Parameters<OpenStore["add"]>[0];
+  assert.equal(await refusing("23505").add(line), false); await assert.rejects(refusing("23514").add(line));
   assert.equal(await real.change("x", { held: false }, { name: "새 이름", costBand: null }), true);
   assert.equal(await real.change("x", { held: false, reporters: ["ab", "-cd"] }, { reporters: ["ab", "-cd", "ef"], state: "held" }), true);
   assert.equal(await real.changeSuggestion("y", { held: false }, { state: "used" }), true);
@@ -214,6 +228,9 @@ const list = async (identity: AgentIdentity | null, deps: OpenDeps) => ((await l
     assert.match(sql, new RegExp(`create table if not exists public\\.${table}`)); assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security`));
     assert.match(read("lib/account-delete.ts"), new RegExp(`optionalDelete\\("${table}", "owner_hash", ownerHash\\)`), `탈퇴할 때 ${table} 를 지우지 않는다`);
   }
+  assert.match(sql, /create unique index if not exists open_businesses_same_text on public\.open_businesses \(owner_hash, name, line, learned\)/, "두 번 누르면 같은 글이 두 줄 생긴다");
+  // 앞 꼴의 표가 있는 DB(시험용)에서도 새 칸이 생긴다 — 있는 표는 create table 이 건너뛴다
+  assert.match(sql, /alter table public\.open_suggestions add column if not exists held boolean not null default false/); assert.match(sql, /drop constraint if exists open_suggestions_state;/);
   assert.match(sql, /revoke all on public\.open_businesses, public\.open_suggestions, public\.open_closed from public, anon, authenticated/);
   // 올리기 화면은 사람 이름 · 연락처 칸을 두지 않고, 모든 화면이 서버 판단만 믿는다
   assert.doesNotMatch(read("app/plan/explore/open/new/OpenForm.tsx"), /type="(?:tel|email|url)"/);

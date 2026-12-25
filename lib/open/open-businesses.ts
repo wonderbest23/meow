@@ -47,10 +47,11 @@ async function prints(owner: string, text: Pick<OpenRow, "name" | "line" | "lear
   }));
 }
 /** 이 계정의 같은 글 — 지금 있는 글(가려진 것 먼저)이나 신고가 있던 채 내린 자리 */
-async function twinOf(store: OpenStore, owner: string, rows: readonly OpenRow[], text: Pick<OpenRow, "name" | "line" | "learned">): Promise<OpenRow["state"] | OpenClosed | null> {
+async function twinOf(store: OpenStore, owner: string, rows: readonly OpenRow[], text: Pick<OpenRow, "name" | "line" | "learned">, self?: string): Promise<OpenRow["state"] | OpenClosed | null> {
   const mine = await prints(owner, text), same = (list: readonly string[]) => list.some((print) => mine.includes(print));
-  for (const row of [...rows].sort((a, b) => Number(b.state === "held") - Number(a.state === "held"))) if (same(await prints(owner, row))) return row.state;
-  return (await store.closed(owner)).find((item) => same(item.prints)) ?? null;
+  for (const row of [...rows].sort((a, b) => Number(b.state === "held") - Number(a.state === "held"))) if (row.id !== self && same(await prints(owner, row))) return row.state;
+  // 아직 있는 사업의 번호를 단 표시는 내리다 만 것 — 없는 것으로 본다
+  return (await store.closed(owner)).find((item) => same(item.prints) && !rows.some((row) => row.id === item.id)) ?? null;
 }
 /** 겹치면 다시 읽고 다시 한다 — 신고 여럿이 한꺼번에 들어올 때 */
 const TURNS = 8;
@@ -139,7 +140,8 @@ export async function writeOpen(identity: AgentIdentity | null, body: unknown, d
     if (!(await deps.admit("share", owner, OPEN_LIMITS.sharesPerDay))) return fail(429, "OPEN_DAILY");
     // 신고가 있던 글을 내렸다가 다시 올리면 그 번호 · 그 신고로 돌아간다(가려졌던 글은 가려진 채)
     const id = twin?.id ?? newId();
-    await store.add({ id, owner, ...next, from: sampleOf(from) || parent?.state === "open" ? from : null, state: twin?.state ?? "open", reporters: twin?.reporters ?? [], createdAt: now, updatedAt: now });
+    const added = await store.add({ id, owner, ...next, from: sampleOf(from) || parent?.state === "open" ? from : null, state: twin?.state ?? "open", reporters: twin?.reporters ?? [], createdAt: now, updatedAt: now });
+    if (!added) return fail(409, "OPEN_SAME");
     if (twin) await store.dropClosed(id);
     return { status: 200, body: { id } };
   }
@@ -179,8 +181,8 @@ export async function writeOpen(identity: AgentIdentity | null, body: unknown, d
   if (input.op === "edit") {
     const next = clean(input);
     if (typeof next === "string") return fail(400, next);
-    const twin = await twinOf(store, owner, (await store.ofOwner(owner)).filter((item) => item.id !== row.id), next);
-    if (twin) return fail(409, twin === "open" ? "OPEN_SAME" : twin !== "held" && twin.state === "removed" ? "OPEN_REMOVED" : "OPEN_HELD");
+    const twin = await twinOf(store, owner, await store.ofOwner(owner), next, row.id);
+    if (twin) return fail(409, twin === "open" ? "OPEN_SAME" : twin === "held" ? "OPEN_HELD" : twin.state === "removed" ? "OPEN_REMOVED" : twin.state === "held" ? "OPEN_HELD" : "OPEN_AGAIN");
     if (!(await deps.admit("edit", owner, OPEN_LIMITS.editsPerDay))) return fail(429, "OPEN_DAILY");
     return (await store.change(row.id, { held: false }, { ...next, updatedAt: raised(row, now) })) ? { status: 200, body: { id: row.id } } : fail(404, "OPEN_MISSING");
   }

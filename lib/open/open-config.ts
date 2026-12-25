@@ -135,6 +135,7 @@ export const OPEN_ERROR: Record<string, string> = {
   OPEN_DAILY: "오늘은 더 할 수 없어요. 내일 다시 해 주세요.",
   OPEN_SAME: "같은 글을 이미 올렸어요.",
   OPEN_HELD: "신고가 들어와 확인 중인 글이에요.",
+  OPEN_AGAIN: "전에 내린 글이에요. 새로 올려 주세요.",
   OPEN_REMOVED: "운영팀이 내린 글이에요.",
   OPEN_MISSING: "내려간 사업이에요.",
 };
