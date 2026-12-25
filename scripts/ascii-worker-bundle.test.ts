@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-expect-error 배포 스크립트(.mjs)라 타입 선언이 없다
-import { escapeNonAscii, OUT_DIR } from "./ascii-worker-bundle.mjs";
+import { escapeNonAscii, OUT_DIR, SIZE_MAX_MIB, sizeProblem } from "./ascii-worker-bundle.mjs";
 
 /**
  * 배포 파일을 ASCII로 바꿔도 코드 동작이 같은지 본다(scripts/ascii-worker-bundle.mjs).
@@ -22,10 +22,18 @@ assert.deepEqual(run(text), run(source), "정규식 · 템플릿 · 이름 · �
 assert.deepEqual(run(text), [true, false, "주말만", "월세 1만원 😀", "한글 이름", true, true]);
 assert.deepEqual(escapeNonAscii("plain ascii"), { text: "plain ascii", count: 0 });
 
-// 배포 · 올리기 명령이 ASCII로 바꾼 파일을 다시 묶지 않고 그대로 올리는지
+// 배포 · 올리기 · PR 검사가 같은 묶기 한 줄을 쓰고(빌드 → 되풀이 한 벌로 → ASCII · 크기), ASCII로 바꾼 파일을 다시 묶지 않고 그대로 올리는지
 const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts as Record<string, string>;
+assert.equal(scripts["bundle:server"], "opennextjs-cloudflare build && node scripts/share-bundle-parts.mjs && node scripts/ascii-worker-bundle.mjs", "묶는 차례");
 for (const name of ["deploy", "upload"]) {
-  assert.match(scripts[name], /opennextjs-cloudflare build && node scripts\/ascii-worker-bundle\.mjs && opennextjs-cloudflare /, `${name}: 빌드 뒤 ASCII로 바꾼다`);
+  assert.match(scripts[name], /&& npm run bundle:server && opennextjs-cloudflare /, `${name}: 같은 묶기 한 줄을 쓴다`);
   assert.ok(scripts[name].endsWith(`${OUT_DIR}/cloudflare-worker.js --no-bundle`), `${name}: 바꾼 파일을 그대로 올린다`);
 }
+const checks = readFileSync(".github/workflows/pr-checks.yml", "utf8"), required = checks.slice(checks.indexOf("\n  checks:"), checks.indexOf("\n  screen-rules:"));
+assert.match(required, /^ +run: npm run bundle:server$/m, "병합을 막는 검사(checks)가 배포와 같은 묶기로 크기를 본다");
+
+// 크기: 한도에 닿기 전에 걸리고, 기준은 한도보다 넉넉히 아래다
+assert.ok(SIZE_MAX_MIB <= 58, "클라우드플레어 한도 63.9MiB 보다 6 넘게 아래");
+assert.equal(sizeProblem(SIZE_MAX_MIB * 1048576), null);
+assert.match(sizeProblem((SIZE_MAX_MIB + 1) * 1048576) ?? "", /배포가 막혀요/);
 console.log("ascii-worker-bundle: ok");
