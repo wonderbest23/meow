@@ -64,11 +64,14 @@ function isSheet({ heading, lines }: Block): boolean {
 }
 
 const demote = (block: Block) => (block.heading ? `${"#".repeat(Math.min(6, Math.max(4, block.level + 2)))} ${FORMAL_NAMES[block.heading] ?? block.heading}\n\n` : "") + block.lines.join("\n").trim();
-/** 돈은 한 꼴로 — '1500만원' · '15000000원' → '1,500만 원'. 세 자리 묶음이 아닌 쉼표('1,2만원' = 한두 만 원)와 '~'로 이은 수는 손대지 않는다 */
+/** 돈은 한 꼴로 — '1500만원' · '15000000원' → '1,500만 원', '150000000원' → '1억 5,000만 원'. 세 자리 묶음이 아닌 쉼표('1,2만원' = 한두 만 원)와 '~'로 이은 수는 손대지 않는다 */
 const amount = (value: string) => value.replace(/(\d억)\s*(?=\d)/g, "$1 ")
-  .replace(/(?<![\d.,]|\d\s?[~\-–]\s?)(\d{1,3}(?:,\d{3})+|\d+)(\s*만)?\s*원/g, (all, digits: string, man?: string) => {
+  .replace(/(?<![\d.,]|\d\s?[~\-–]\s?)(\d{1,3}(?:,\d{3})+|\d+)(\s*만)?\s*원/g, (all: string, digits: string, man: string | undefined, at: number, whole: string) => {
     const count = Number(digits.replace(/,/g, "")), tens = man ? count : count / 10_000;
-    return man || (count >= 1_000_000 && Number.isInteger(tens)) ? `${tens.toLocaleString("ko-KR")}만 원` : all;
+    if (!man && (count < 1_000_000 || !Number.isInteger(tens))) return all;
+    // 1억부터는 '1억 5,000만 원'. 앞에 이미 '억'이 있으면 그 뒤의 만 단위만 맞춘다
+    const eok = /억\s*$/.test(whole.slice(0, at)) ? 0 : Math.floor(tens / 10_000), rest = tens - eok * 10_000;
+    return `${eok ? `${eok.toLocaleString("ko-KR")}억${rest ? " " : ""}` : ""}${rest || !eok ? `${rest.toLocaleString("ko-KR")}만` : ""} 원`;
   }).replace(/(?<=\d\s?[~\-–]\s?)(\d{1,3}(?:,\d{3})+|\d+)만원/g, "$1만 원");
 /** 답을 마크다운 표의 한 칸에 — 줄바꿈은 칸 안의 줄바꿈으로, 막대와 꾸밈 기호는 글자로 */
 const inCell = (value: string) => value.split("\n").map(line => line.replace(/^\s*(?:[-*]|>|#+)\s+/, "").trim().replace(/[\\`*_[\]<>|~&]/g, "\\$&")).filter(Boolean).join("<br>");
@@ -80,15 +83,15 @@ function answers(plan: PlanSource | null | undefined) {
     const field = fields.get(key), value = field?.value ? amount(coachFieldDisplay(field.value)).trim() : "";
     return !value || (!guesses && field!.basis !== "user") ? null : `${key === "hoursPerWeek" && /^\d/.test(value) ? "주 " : ""}${value}${field!.basis === "user" ? "" : " (제안)"}`;
   };
-  let breakEven: string | null = null, summaryLine: string | null = null;
+  let breakEven: string | null = null;
+  // 사업 방향을 정리하며 AI 가 만든 한 문장이 있으면 그것(제안), 없으면 손님이 말한 그대로 — 한 장 요약처럼 줄이면 '술은 안 팔 거예요'가 사라진다
+  const pitch = coach?.design?.identity?.pitch?.trim().replace(/\.$/, ""), summaryLine = pitch ? `${amount(pitch)} (제안)` : said("business");
   try {
     const summary = plan && coach ? buildExecutiveSummary(plan) : null, easy = summary?.easy;
     const guessed = (["price", "unitCost", "cost"] as const).some(key => fields.get(key) && fields.get(key)!.basis !== "user");
     // 하루 몫은 한 달 영업일로 나눈 값이라 며칠로 셈했는지 함께 적는다
     const how = [guessed && "제안한 값", easy?.perDay && `월 ${easy.days}일 영업`].filter(Boolean).join(" · ");
     if (easy) breakEven = `${easy.perDay ? `하루 ${easy.dailyBreakEven.toLocaleString("ko-KR")}` : `한 달 ${easy.breakEven.toLocaleString("ko-KR")}`}${easy.unit} (${how ? `${how}으로 ` : ""}계산)`;
-    const line = summary?.blocks[0]?.lines[0];
-    if (line && line.basis !== "missing") summaryLine = `${amount(line.value).trim().replace(/\.$/, "")}${line.basis === "proposal" ? " (제안)" : ""}`;
   } catch { /* 실적 기록을 읽지 못하면 요약 표의 그 줄만 비운다 */ }
   return { said, breakEven, summaryLine };
 }

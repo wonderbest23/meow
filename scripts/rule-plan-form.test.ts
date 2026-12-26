@@ -146,7 +146,7 @@ assert.equal(cell("팀 구성"), "◦ 대표 투입 시간: 주 60시간", "짐�
 assert.ok(!made.markdown.includes("주방 경력"), "짐작한 경력이 본문 표에도 없다");
 /* 짐작한 값은 어느 칸에서나 '(제안)' — 칸마다 값 하나만 짐작으로 바꿔 본다. 돈은 '1,500만 원' 꼴이고, 그 밖에는 손님이 한 말 그대로다 */
 const formOf = (list: unknown[], more: object = {}) => assemblePlanForm({ title: "가", planType: type, sections, plan: { id: "p", title: "가", planType: type, updatedAt: date.toISOString(), answers: { ...coach(list), ...more }, sections: {} } as never, date }).form;
-const VALUES: Array<[string, string, string]> = [["business", "퇴근길 반찬 묶음을 파는 가게예요. 배달은 나중에 해요.", "퇴근길 반찬 묶음을 파는 가게예요. 배달은 나중에 해요"], ["problem", "반찬 만들 시간이 없어요", "반찬 만들 시간이 없어요"], ["customer", "퇴근길 직장인", "퇴근길 직장인"], ["offer", "반찬 4가지 묶음", "반찬 4가지 묶음"], ["price", "15000원", "15,000원"], ["channel", "당근마켓", "당근마켓"], ["goal", "6개월 안에 월 1500만원", "6개월 안에 월 1,500만 원"], ["budget", "1억5000만원", "1억 5,000만 원"], ["cost", "월 1400000원", "월 140만 원"]];
+const VALUES: Array<[string, string, string]> = [["business", "퇴근길 반찬 묶음을 파는 가게예요. 배달은 나중에 해요.", "퇴근길 반찬 묶음을 파는 가게예요. 배달은 나중에 해요."], ["problem", "반찬 만들 시간이 없어요", "반찬 만들 시간이 없어요"], ["customer", "퇴근길 직장인", "퇴근길 직장인"], ["offer", "반찬 4가지 묶음", "반찬 4가지 묶음"], ["price", "15000원", "15,000원"], ["channel", "당근마켓", "당근마켓"], ["goal", "6개월 안에 월 1500만원", "6개월 안에 월 1,500만 원"], ["budget", "1억5000만원", "1억 5,000만 원"], ["cost", "월 1400000원", "월 140만 원"]];
 for (const [key, , shown] of VALUES) {
   const form = formOf(VALUES.map(([one, value]) => answer(one, value, one === key ? "proposal" : "user"))), cells = form.overview.flatMap(one => one.value.split("\n"));
   assert.deepEqual(cells.filter(line => line.includes("(제안)")).map(line => line.replace(/^◦ (?:[^:]{1,8}: )?/, "")), [`${shown} (제안)`], `짐작한 ${key}에만 '(제안)'`);
@@ -163,9 +163,9 @@ for (let round = 0; round < 1500; round += 1) {
 }
 /* 돈은 꼴만 바꾸고 값은 바꾸지 않는다. '1,2만 원'(한두 만 원)처럼 세 자리 묶음이 아닌 쉼표는 손대지 않는다 */
 const priceOf = (value: string) => formOf([answer("business", "가게", "user"), answer("problem", "없음", "user"), answer("price", value, "user"), answer("goal", "목표", "user")]).overview.find(one => one.label.startsWith("실현"))!.value.replace(/^◦ 가격: /, "");
-for (const [said, shown] of [["객단가 1,2만원", "객단가 1,2만원"], ["3,4만원 정도", "3,4만원 정도"], ["50,000,000~70,000,000원", "50,000,000~70,000,000원"], ["3~5만원", "3~5만 원"], ["1.5만원", "1.5만원"], ["10,5000만원", "10,5000만원"], ["1,500만원", "1,500만 원"], ["3억2000만원", "3억 2,000만 원"], ["$1,2만", "$1,2만"]]) assert.equal(priceOf(said), shown);
+for (const [said, shown] of [["100000000원", "1억 원"], ["150,000,000원", "1억 5,000만 원"], ["15000만원", "1억 5,000만 원"], ["2억5000만원", "2억 5,000만 원"], ["1억원", "1억원"], ["123,456,789원", "123,456,789원"], ["객단가 1,2만원", "객단가 1,2만원"], ["3,4만원 정도", "3,4만원 정도"], ["50,000,000~70,000,000원", "50,000,000~70,000,000원"], ["3~5만원", "3~5만 원"], ["1.5만원", "1.5만원"], ["10,5000만원", "10,5000만원"], ["1,500만원", "1,500만 원"], ["3억2000만원", "3억 2,000만 원"], ["$1,2만", "$1,2만"]]) assert.equal(priceOf(said), shown);
 /** 글에 적힌 돈을 차례로 원으로 */
-const worth = (value: string) => [...value.matchAll(/(?:(\d+)억\s*)?(?:([\d,.]+)\s*만\s*)?(?:([\d,.]+)\s*)?원/g)].map(([, eok, man, won]) => Number(eok ?? 0) * 1e8 + Number((man ?? "0").replace(/,/g, "")) * 1e4 + Number((won ?? "0").replace(/,/g, "")));
+const worth = (value: string) => [...value.matchAll(/(?:([\d,]+)억\s*)?(?:([\d,.]+)\s*만\s*)?(?:([\d,.]+)\s*)?원/g)].map(([, eok, man, won]) => Number((eok ?? "0").replace(/,/g, "")) * 1e8 + Number((man ?? "0").replace(/,/g, "")) * 1e4 + Number((won ?? "0").replace(/,/g, "")));
 for (let round = 0; round < 4000; round += 1) {
   const digits = pick(9), won = (1 + pick(999)) * 10 ** Math.min(6, digits), man = 1 + pick(99999), eok = 1 + pick(30), comma = (value: number) => value.toLocaleString("ko-KR"), gap = ["", " "][pick(2)];
   const forms = [`${won}원`, `${comma(won)}원`, `${man}만${gap}원`, `${comma(man)}만${gap}원`, `${eok}억${gap}${1 + man % 9999}만${gap}원`, `${eok}억${gap}원`], said = `${forms[pick(forms.length)]}에서 ${forms[pick(forms.length)]} 사이`;
@@ -181,7 +181,10 @@ assert.ok(nouns.size > 400, `이름 ${nouns.size}개`);
 const shownAs = (value: string) => { const form = formOf([answer("business", value, "user"), answer("problem", value, "user"), answer("goal", "목표", "user")]); return ["아이템 개요", "문제 인식"].map(label => form.overview.find(one => one.label.startsWith(label))!.value.replace(/^◦ /, "")); };
 const ENDINGS = ["요", "예요", "입니다", "를 붙입니다", "를 팔아요", "를 열 거예요", ""];
 [...nouns, "피겨", "퍼니쳐", "매니져", "쌀겨", "댄써"].forEach((noun, at) => { const said = `${noun}${ENDINGS[at % ENDINGS.length]}`; assert.deepEqual(shownAs(said), [said, said]); });
-for (const said of ["수집용 피겨요", "값을 낮춰 손님을 높입니다", "동네 카페예요. 저녁에 열어요", "배달도 하나요? 네, 해요"]) assert.deepEqual(shownAs(said), [said, said]);
+for (const said of ["수집용 피겨요", "값을 낮춰 손님을 높입니다", "동네 카페예요. 저녁에 열어요", "배달도 하나요? 네, 해요", "카페를 열고 싶은데 술은 안 팔 거예요", "네일샵을 차리려고 했지만 지금은 출장만 해요", `동네 카페입니다. ${"커피와 빵을 팝니다. ".repeat(20)}끝`]) assert.deepEqual(shownAs(said), [said, said]);
+/* AI 가 정리한 한 문장 소개가 있으면 그것을 '(제안)'으로 */
+const pitched = (() => { const list = [answer("business", "카페", "user"), answer("problem", "없음", "user"), answer("goal", "목표", "user")], base = coach(list).__business_coach.state; return assemblePlanForm({ title: "가", planType: type, sections, date, plan: { id: "p", title: "가", planType: type, updatedAt: date.toISOString(), answers: { __business_coach: { state: { ...base, design: { identity: { pitch: "출근길 손님에게 커피를 파는 가게입니다." } } } } }, sections: {} } as never }).form.overview.find(one => one.label === "아이템 개요")?.value; })();
+assert.equal(pitched, "출근길 손님에게 커피를 파는 가게입니다 (제안)");
 /* 짐작한 값으로 셈한 본전은 그렇다고 적고, 하루 몫은 한 달 며칠로 나눴는지 적는다 */
 const earned = (basis: string) => { const list = [answer("business", "동네 카페", "user"), answer("problem", "없음", "user"), answer("offer", "커피", "user"), answer("price", "4500원", "user"), answer("unitCost", "1200원", basis), answer("cost", "3800000원", "user"), answer("budget", "40000000원", "user"), answer("capacity", "대표 혼자 / 하루 120잔", "user")]; const state = { ...coach(list).__business_coach.state, business: { industry: "카페" } }; return formOf(list, { __business_coach: { state }, __business_intake: { state: createIntake(state as never, "startup", date.toISOString()) } }).overview.find(one => one.label.startsWith("실현"))!.value.split("\n").at(-1); };
 assert.match(earned("user")!, /^◦ 본전: 하루 \d+잔 \(월 \d+일 영업으로 계산\)$/); assert.match(earned("proposal")!, /^◦ 본전: 하루 \d+잔 \(제안한 값 · 월 \d+일 영업으로 계산\)$/);
