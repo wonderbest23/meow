@@ -145,17 +145,60 @@ export function citedLines(blocks: readonly TurnBlock[]): Array<{ line: string; 
   return out;
 }
 
-/** 검색 결과에 적힌 글의 날짜(주소 → 'YYYY-MM'). 못 읽으면 넣지 않는다 */
-export function pageDates(blocks: readonly TurnBlock[]): Map<string, Date> {
+/**
+ * 검색 결과에 적힌 글의 날짜 하나. 실제 응답은 '740 days ago' 꼴이다(기록 일곱 편의 날짜가 모두 이 꼴이었고, 날짜 꼴만 읽던 코드는 한 번도 읽지 못했다 — 2026-12-26).
+ * 해가 적힌 날짜 글도 읽는다. 못 읽거나 앞날이면 null — 모르는 날짜를 지어내지 않는다.
+ */
+const DAY_MS = 86_400_000, UNIT_DAYS: Record<string, number> = { second: 0, minute: 0, hour: 1 / 24, day: 1, week: 7, month: 30.44, year: 365.25 };
+export function pageDate(raw: unknown, now: Date): Date | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.trim(), ago = text.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/^(an?|\d{1,6}) (second|minute|hour|day|week|month|year)s? ago$/i);
+  // 'March 1, 2024'는 컴퓨터의 시간대로 읽혀 한국에서는 앞달이 된다 — 세계 표준시로 읽는다
+  const time = ago ? now.getTime() - (Number(ago[1]) || 1) * UNIT_DAYS[ago[2].toLowerCase()] * DAY_MS : /\b(?:19|20)\d\d\b/.test(text) ? Date.parse(/^[a-z]+\.? (?:\d{1,2}, )?\d{4}$/i.test(text) ? `${text} UTC` : text) : NaN;
+  return Number.isFinite(time) && time <= now.getTime() + DAY_MS ? new Date(time) : null;
+}
+/** 주소 → 글의 날짜 */
+function pageDates(blocks: readonly TurnBlock[], now: Date): Map<string, Date> {
   const out = new Map<string, Date>();
   for (const block of blocks) {
     if (block?.type !== "web_search_tool_result" || !Array.isArray(block.content)) continue;
     for (const item of block.content as Array<{ url?: unknown; page_age?: unknown }>) {
-      const url = safeUrl(item?.url), time = typeof item?.page_age === "string" ? Date.parse(item.page_age) : NaN;
-      if (url && Number.isFinite(time)) out.set(url, new Date(time));
+      const url = safeUrl(item?.url), date = pageDate(item?.page_age, now);
+      if (url && date) out.set(url, date);
     }
   }
   return out;
+}
+/** 한국 날짜 — 찾은 날과 글의 나이를 같은 날짜로 센다 */
+export const koreaDate = (now: Date) => new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+const pageMonth = (page: Date | undefined) => (page ? `${page.getUTCFullYear()}-${String(page.getUTCMonth() + 1).padStart(2, "0")}` : undefined);
+/** 한 해가 넘은 글이면 '약 2년 전 글' — 표와 글 쓰는 AI 의 자료에 값과 함께 붙는다. 메모에 섞지 않고 보여 줄 때 셈해, 어떤 메모가 와도 빠지지 않는다 */
+function pageAge(fact: Pick<LocalFact, "page">, checkedOn: string): string {
+  const [year, month] = (fact.page ?? "").split("-").map(Number), [nowYear, nowMonth] = checkedOn.split("-").map(Number);
+  const months = year && month ? (nowYear - year) * 12 + nowMonth - month : 0;
+  return months >= 12 ? `약 ${Math.round(months / 12)}년 전 글` : "";
+}
+export type OldFact = { name: string; value: string; age: string };
+const noteWithAge = (fact: LocalFact, checkedOn: string) => [fact.note, pageAge(fact, checkedOn)].filter(Boolean).join(", ");
+/** 글을 언제 썼는지만 말하는 토막 — '약 2년 전 게시' · '2026.3 답변' · '2026 상반기 발표 기준'. '2019년식' · '24개월 약정' · '2026.3까지 할인'은 아니다 */
+const WROTE = "(?:\\s*(?:글|게시글?|작성|등록|후기|자료|기준|값|답변|발표|방문|조사|시점|시세|공지|기사|판매점|업체|블로그|개인))";
+const SAID_AGE = new RegExp(`^(?:약\\s*)?\\d+\\s*(?:년|개월|달)\\s*전${WROTE}*$`);
+const SAID_DATE = new RegExp(`^(?:19|20)\\d\\d(?:(?:\\s*년)?${WROTE}+|(?:\\s*년\\s*\\d{1,2}\\s*월(?:\\s*\\d{1,2}\\s*일)?|(?:\\s*[.\\-/]\\s*\\d{1,2}){1,2}\\.?|(?:\\s*년)?\\s*[상하]반기)${WROTE}*)$`);
+/** 주의만 하는 토막 — 다른 토막이 빠져도 뜻이 바뀌지 않는다. '무료' · '별도' · '무료(재고 확인 필요)'는 앞 토막에 매인 말일 수 있다 */
+const CAUTION = /^(?!.*(?:무료|할인|없음|포함|무권리|가능|저렴|최저|특가|좋))[가-힣A-Za-z0-9 ]{1,16}(?:모름|미상|미확인|불명|확인\s?필요)$/;
+/**
+ * 메모에서 근거에 없는 수가 든 토막을 뺀다. 글 날짜만 말한 토막이면 나머지는 그대로 두고(코드도 그 날짜를 모르면 확인하라고 남긴다),
+ * 조건이나 값을 말한 토막이면 주의하라는 말만 남긴다 — '24개월 약정, 설치비 무료'에서 약정만 빼면 없던 좋은 조건이 된다.
+ */
+function supportedMemo(memo: string, evidence: string, page: { known: boolean; old: boolean }): string {
+  if (!memo || BADMOUTH.test(memo) || COMMAND.test(memo)) return "";
+  const parts = memo.split(/(,\s+(?![^()]*\))|\s*·\s*(?![^()]*\)))/), texts = parts.map(part => part.trim());
+  const lost = (at: number) => /\d/.test(texts[at]) && !numbersSupported(texts[at], evidence), when = (at: number) => SAID_AGE.test(texts[at]) || SAID_DATE.test(texts[at]);
+  const spots = texts.flatMap((text, at) => (at % 2 || !text ? [] : [at])), broken = spots.some(at => lost(at) && !when(at));
+  // 오래된 글이면 '약 2년 전 글'을 코드가 붙이니, 메모가 스스로 말한 나이는 겹쳐 적지 않는다
+  const kept = spots.filter(at => !lost(at) && !(page.old && SAID_AGE.test(texts[at])) && (!broken || CAUTION.test(texts[at])));
+  const out = kept.map((at, index) => (index ? parts[at - 1] : "") + texts[at]).join("");
+  return !page.known && spots.some(at => lost(at) && when(at)) ? [out, "글 날짜 확인 필요"].filter(Boolean).join(", ") : out;
 }
 const comma = (text: string) => text.replace(/([가-힣]?)(\d{4,})(?=\s*원)/g, (_, before: string, digits: string) => `${before}${before ? " " : ""}${Number(digits).toLocaleString("ko-KR")}`);
 const PRICED = /\d\s*(?:원|[만천백]\s*원|억)/, UNSURE = /불확실|미상|모름|알\s*수\s*없/;
@@ -204,7 +247,8 @@ function withUnits(kind: FactKind, raw: string): string {
   const text = value.replace(new RegExp(`(\\d\\s*(?:억|천만|백만|만))${END}`, "g"), "$1 원");
   return kind === "competitor" ? text.replace(new RegExp(`(\\d{1,3}(?:,\\d{3})+)${END}`, "g"), "$1원") : text;
 }
-const OLD_YEARS = 3;
+/** 이보다 오래된 글의 값은 쓰지 않는다(해). 자리는 한 해가 지나면 이미 나간 자리다 — 결론이 '가장 싼 자리'로 고르면 안 된다 */
+const MAX_YEARS = (kind: FactKind) => (kind === "site" ? 1 : 3);
 const UNKNOWN_AREA = "이 동네인지 확인 필요";
 /**
  * 보내 주는 일을 시작하는 대표에게는 동네를 모르는 곳도 견줄 값이다. 다만 우리 동네까지 온다고 말하지 않는다 —
@@ -316,7 +360,7 @@ export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date
   const home = options.area.map(word => sidosOf([word])).find(sidos => sidos.size === 1) ?? new Set<string>(), sharedKitchen = (name: string, evidence: string) => { const there = SHARED_KITCHEN.test(name) && SHARED_KITCHEN.test(evidence) ? writtenPlace(evidence, "") : null; return !!there && home.has(there.sido); };
   // 대표가 구를 말했고 글의 동이 그 구 안이면 우리 동네다. 여러 시도에 있는 이름(중구)은 이것으로 가르지 않는다
   const mine = options.area.filter(word => UNITS.get(word)?.size === 1), placeIn = (kind: FactKind, name: string, evidence: string, memo: string) => (kind === "site" ? writtenPlace(evidence, "", `${name} ${memo}`) : writtenPlace(evidence, name, memo)), ours = (place: ReturnType<typeof writtenPlace>) => !!place && place.units.some(unit => mine.includes(unit));
-  const dates = pageDates(blocks), seen = new Set<string>(), per = new Map<FactKind, number>(), far = new Set<string>(), out: LocalFact[] = [];
+  const dates = pageDates(blocks, options.now), seen = new Set<string>(), per = new Map<FactKind, number>(), far = new Set<string>(), out: LocalFact[] = [];
   let known = 0;
   for (const { line, citations } of citedLines(blocks)) {
     const cells = line.replace(/^[-*•\s]+/, "").replace(/^\||\|$/g, "").split("|").map(cell => cell.trim());
@@ -328,7 +372,7 @@ export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date
     const fits = citations.find(cite => {
       const evidence = evidenceOf(cite), value = valueIn(cite);
       const age = dates.get(cite.url);
-      if (age && options.now.getTime() - age.getTime() > OLD_YEARS * 365 * 86_400_000) return false;
+      if (age && options.now.getTime() - age.getTime() > MAX_YEARS(kind) * 365 * DAY_MS) return false;
       if (!numbersSupported(value, evidence)) return false;
       if (kind === "site" && !rolesSupported(value, evidence)) return false;
       if (GONE[kind]?.test(`${name} ${rawNote} ${evidence}`)) return false;
@@ -345,14 +389,14 @@ export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date
     const evidence = evidenceOf(fits), value = valueIn(fits), place = kind === "competitor" || kind === "site" ? placeIn(kind, name, evidence, rawNote) : null, where = named(evidence) ?? (ours(place) ? place!.label : undefined);
     const near = (kind !== "competitor" && kind !== "site") || !options.area.length || !!where, away = near ? undefined : place?.label;
     const carried = kind === "competitor" && !near && !!options.delivers && CARRIED.test(`${name} ${value} ${evidence}`);
-    // 메모의 숫자도 근거에 있는 것만(없으면 메모를 비운다)
-    const memo = kind === "site" ? siteMemo(rawNote, evidence, value) : rawNote, noteOk = memo && !BADMOUTH.test(memo) && !COMMAND.test(memo) && (!/\d/.test(memo) || numbersSupported(memo, evidence));
-    const page = dates.get(fits.url);
+    const page = dates.get(fits.url), said = kind === "site" ? siteMemo(rawNote, evidence, value) : rawNote, kept = supportedMemo(said, evidence, { known: !!page, old: !!pageAge({ page: pageMonth(page) }, koreaDate(options.now)) });
+    // 자리는 토막을 뺀 뒤에도 권리금 말이 남아 있는지 다시 본다
+    const memo = kind === "site" && kept !== said ? siteMemo(kept, evidence, value) : kept;
     seen.add(key);
     if (!near && !carried) far.add(name);
     if (near && kind === "competitor") known += 1;
     per.set(kind, (per.get(kind) ?? 0) + 1);
-    const row = { kind, name, value: withUnits(kind, value), note: near ? (noteOk ? memo : kind === "site" ? siteMemo("", evidence, value) : "") : carried ? UNKNOWN_REACH : away ? `글에 적힌 곳: ${away}` : UNKNOWN_AREA, url: fits.url, source: sourceName(fits.url), ...(page ? { page: `${page.getUTCFullYear()}-${String(page.getUTCMonth() + 1).padStart(2, "0")}` } : {}), ...(kind === "site" && (where ?? away) ? { area: where ?? away } : {}) };
+    const row = { kind, name, value: withUnits(kind, value), note: near ? memo : carried ? UNKNOWN_REACH : away ? `글에 적힌 곳: ${away}` : UNKNOWN_AREA, url: fits.url, source: sourceName(fits.url), ...(page ? { page: pageMonth(page) } : {}), ...(kind === "site" && (where ?? away) ? { area: where ?? away } : {}) };
     // 한 줄이 틀을 벗어나면 그 줄만 뺀다 — 넘길 때 전체를 한 번에 확인해, 하나가 틀리면 찾은 것이 모두 사라진다
     if (factSchema.safeParse(row).success) out.push(row);
   }
@@ -408,15 +452,20 @@ export function factsTable(facts: LocalFacts | null, kinds: readonly FactKind[],
     // 휴대폰에서는 한 줄이 카드 한 장이 되고 첫 칸이 제목이다 — 이름을 앞에 두고 메모는 값 옆에 붙인다
     "| 이름 | 찾은 값 | 출처 |",
     "| --- | --- | --- |",
-    ...rows.map(row => `| ${row.name} | ${row.value}${row.note ? ` (${row.note})` : ""} | [${row.source.replace(/\.com$/, "")}](${row.url})${row.page ? ` ${row.page}` : ""} |`),
+    ...rows.map(row => {
+      const note = noteWithAge(row, facts.checkedOn), [year, month] = (row.page ?? "").split("-").map(Number);
+      return `| ${row.name} | ${row.value}${note ? ` (${note})` : ""} | [${row.source.replace(/\.com$/, "")}](${row.url})${year && month ? ` ${year}년 ${month}월` : ""} |`;
+    }),
   ].join("\n");
 }
 
 /** 글을 쓰는 AI 에게 넘기는 줄 — 주소는 빼고 값만(본문에 주소를 쓰지 않는다. 출처는 코드가 붙이는 표에 있다) */
 export function factsForPrompt(facts: LocalFacts | null): string {
   if (!facts) return "";
-  return shownFacts(facts).map(fact => `- [${FACT_LABELS[fact.kind]}] ${fact.name}: ${fact.value}${fact.note ? ` (${fact.note})` : ""}`).join("\n");
+  return shownFacts(facts).map(fact => { const note = noteWithAge(fact, facts.checkedOn); return `- [${FACT_LABELS[fact.kind]}] ${fact.name}: ${fact.value}${note ? ` (${note})` : ""}`; }).join("\n");
 }
+/** 한 해 넘은 글에서 온 값 — 본문이 지금 값처럼 말하지 않는지 볼 때(whole-plan.ts oldValueMentions) */
+export const oldFacts = (facts: LocalFacts | null): OldFact[] => shownFacts(facts).flatMap(fact => { const age = pageAge(fact, facts!.checkedOn); return age ? [{ name: fact.name, value: fact.value, age }] : []; });
 
 /* ── 무엇을 찾을지 ── */
 export type FactRequest = { business: string; offer: string; price: string; customer: string; area: string; premises: boolean; online: boolean; place?: PlaceSpec; /** 가게 없이 음식을 만들어 파는 일 — 영업 신고가 되는 만들 곳이 필요하다 */ kitchen?: boolean; /** 만들어 보내 주는 일(손님이 가게로 오지 않는다) — 전국으로 보내는 곳도 견줄 상대다 */ delivers?: boolean };

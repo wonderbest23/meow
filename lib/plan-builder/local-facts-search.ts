@@ -3,7 +3,7 @@ import { streamToolTurn, type TurnBlock, type TurnMessage } from "../llm/tool-tu
 import type { LLMConfig } from "../llm/complete";
 import { priceFor } from "../llm/cost";
 import { stillOpen } from "./local-facts-live";
-import { areaWords, factsRequest, FACTS_SYSTEM, verifiedFacts, type FactRequest, type LocalFacts } from "./local-facts";
+import { areaWords, factsRequest, FACTS_SYSTEM, verifiedFacts, type FactRequest, type LocalFacts, koreaDate } from "./local-facts";
 
 /*
  * 동네 사실 찾기 — Anthropic 웹 검색 도구로 한 번 찾는다(계획서 한 부에 한 번). 찾은 줄의 대조는 local-facts.ts, 지금도 있는지는 local-facts-live.ts.
@@ -23,7 +23,6 @@ export function localFactsModel(env: Env = process.env): string {
   return wanted && /^claude-/.test(wanted) && priceFor(wanted) ? wanted : PLAN_FACTS_DEFAULT_MODEL;
 }
 
-const koreaDate = (now: Date) => new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
 
 /** 못 찾거나 실패하면 null — 계획서 쓰기를 막지 않는다 */
 export async function searchLocalFacts(config: LLMConfig | null, request: FactRequest, now = new Date()): Promise<LocalFacts | null> {

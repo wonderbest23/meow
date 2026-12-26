@@ -445,6 +445,8 @@ suites.push("rule-plan-worth"); // 돈을 받는 계획서의 값어치(2026-12-
 suites.push("rule-start-path"); // 계획서 끝 '이제 시작해요' — 사업자등록 · 사무실 · 세무사 · 홈페이지 · 첫 홍보로 가는 길이 실제로 있는 곳만, 업종에 맞게
 suites.push("rule-docx-columns"); // 워드 표는 칸마다 실제 폭을 가진다(2026-12-26 아이폰 · 맥 미리보기에서 계획서 표가 한 글자 폭으로 찌그러짐) — 워드를 만드는 세 곳 모두
 suites.push("rule-file-pages"); // 돈 내고 받는 파일의 쪽 나누기 — 표의 마지막 한 줄만 다음 쪽에 홀로 남지 않고, 워드 쪽 넘김이 미리보기에서 빈 네모로 보이지 않는다
+suites.push("rule-file-words"); // 화면에 보이는 글은 받는 파일(PDF · 워드)에도 모두 있다 — 2026-12-26 실제 카페 계획서의 '부동산에 물어볼 말' 상자가 비어 있었다
+suites.push("rule-old-values"); // 오래된 글에서 찾은 값은 '약 2년 전 글'이 붙는다 — 검색의 날짜('740 days ago')를 한 번도 읽지 못하고 있었다(2026-12-26)
 suites.push("rule-model-map"); // AI 모델 이름과 요금은 표 한 곳(lib/llm/models.ts · cost.ts) · 새 모델 살피기(scripts/model-watch.mts)가 못 읽으면 멈춘다 — 2026-12-26 사장님 "새 모델이 나오면 바로바로 적용"
 suites.push("rule-plan-exam"); // 새 모델 견주기 시험지는 늘 돌아간다 — 가짜 AI 로 0원, 편당 쓰기 · 검토 두 번
 for (const suite of suites) {

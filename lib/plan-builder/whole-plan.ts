@@ -1,6 +1,8 @@
 import { chapterRef, chaptersForType, financialTableOwner } from "./blueprint";
 import { COACH_TYPES } from "./coach";
+import { parseAmount } from "./financials";
 import { checkDocumentQuality, qualityRepairIssues } from "./document-quality";
+import type { OldFact } from "./local-facts";
 import type { SplitTotals } from "./plan-split";
 import { decisionBlockOwner, sectionCharCount, PLAN_LENGTH_LIMITS } from "./length-budget";
 
@@ -92,6 +94,7 @@ export const WHOLE_SYSTEM = `한국에서 작은 사업을 하는 대표와 함�
 - 장끼리 어긋나지 않게 씁니다. 권하는 가격은 '문제와 해결'에서 정한 우리 자리와 맞아야 합니다. 가격을 올리거나 멈추는 신호로 정한 수는 할 수 있는 양 안에서 닿을 수 있어야 합니다. 결론의 까닭으로 든 값은 <found>의 값과 맞아야 합니다.
 - <found>에 '이 동네인지 확인 필요'라고 적힌 곳은 우리 동네의 경쟁 가게로 단정하지 않고, 그 가게를 이길 수 있다거나 없다고 견주지도 않습니다. '글에 적힌 곳: ○○'이라고 적힌 곳은 우리 동네인지 확인하지 못한 값입니다. 그곳 이름과 함께 견줄 값으로만 쓰고, 우리 동네 값은 어디서 볼지 이어 씁니다. '우리 동네에 오는지 확인 필요'라고 적힌 곳은 값과 구성만 견주고, 우리 동네로 보내 주는지는 그 가게에 물을 일로 씁니다.
 - <found>의 값 하나는 그 가게, 그 물건 하나의 값입니다. 하나를 보고 '중고도 살 수 없다', '이 동네는 다 비싸다'처럼 넓혀 말하지 않습니다. 비싼 모델 값만 찾았으면 더 싼 것이 얼마인지 누구에게 물을지 씁니다.
+- <found>에 '약 ○년 전 글'이라고 적힌 값은 지금 값이 아닐 수 있습니다. 본문에서 그 값을 말할 때는 몇 년 전 글의 값인지 함께 적고, 그 값 하나로 '가장 싸다'거나 '이만큼 든다'고 정하지 않습니다.
 - 대표의 개인 생활비 이야기는 쓰지 않습니다. 이 문서는 사업에 드는 돈만 다룹니다.
 - 매출이나 성공을 약속하지 않습니다. 전화 한 통이나 설문으로 '증명된다'고 하지 않고 '그럴 가능성을 본다'고 씁니다. 어려운 조건은 숨기지 말고, 무엇을 바꾸면 되는지와 함께 말합니다.
 </facts>
@@ -126,6 +129,8 @@ export type WholePlanInput = {
   direction?: string;
   calculation: string;
   found?: string;
+  /** 찾은 값 가운데 한 해 넘은 글에서 온 것 — 본문을 살필 때만 쓴다(AI 에게는 found 안에 적혀 있다) */
+  old?: readonly OldFact[];
   /** 업종 가이드 · 사업 유형 · 신고(JSON) */
   industry?: string;
   /** 이 사업에 해당할 수 있는 법 · 신고 · 보험 · 위생 사실(industry-essentials.ts) */
@@ -210,6 +215,59 @@ export function checkWholePlan(chapters: Record<string, string>, keys: readonly 
     prior.push(text);
   }
   return { passed, problems };
+}
+
+/** 글에 적힌 돈 · 비율 하나 — '1,500원' · '4만 9,900원' · '180만 원' · '1,000만' · '0.4%'. '10평' · '3만 명' · '0.4%p'는 아니다 */
+const BIG = "(?:천만|백만|[억만천])", DIGITS = "\\d[\\d,]*(?:\\.\\d+)?";
+const AMOUNT = new RegExp(`${DIGITS}(?:\\s*${BIG}\\s*${DIGITS}\\s*${BIG}?\\s*원|\\s*${BIG}(?:\\s*${DIGITS}\\s*${BIG})?(?:\\s*원)?(?!\\s*\\d)|\\s*원|\\s*%(?!p))(?!\\s*(?:명|번|개|회|건|곳|잔))`, "g");
+const amountKey = (text: string) => (text.endsWith("%") ? `${parseFloat(text)}%` : String(parseAmount(text)));
+/** 그 값이 오래된 글의 것이라고 문장이 이미 말했는가 — '3년 전 문을 연 가게'는 아니다 */
+const SAYS_OLD = /년 전(?:에는|엔|의)?\s*(?:글|게시|자료|후기|값|가격|\d)|(?:오래된|옛)\s*(?:글|게시|자료|후기|값|가격)/;
+const ageNote = ({ name, age }: OldFact) => `${name}의 값은 ${age}`;
+/** 오래된 글의 값을 지금 값처럼 말한 첫 문장과 그 자리. 그 장이 이 값이 오래됐다고 한 번이라도 말했으면 없다 */
+function oldMention(text: string, fact: OldFact): { line: string; at: number } | null {
+  if (text.includes(ageNote(fact))) return null;
+  // 이름은 한 낱말로 줄여 부르기도 한다. '10평' · '중고' · '망원동'처럼 흔한 말뿐인 이름은 두 낱말이 함께 나올 때만. 그 값까지 말한 문장만 본다
+  const words = fact.name.split(/[\s()]+/).filter(word => word.length >= 2), own = words.find(word => word.length >= 3 && !/\d|[동구시역]$/.test(word));
+  const called = (line: string) => (own ? line.includes(own) : words.length > 1 ? words.filter(word => line.includes(word)).length > 1 : line.includes(fact.name)), values = new Set([...fact.value.matchAll(AMOUNT)].map(match => amountKey(match[0])));
+  let found: ReturnType<typeof oldMention> = null, from = 0, fenced = false;
+  for (const line of text.split(/(?<=\n)|(?<=[.!?] )/)) {
+    const at = from; from += line.length;
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    if (fenced || !called(line) || ![...line.replaceAll(fact.name, " ").matchAll(AMOUNT)].some(match => values.has(amountKey(match[0])))) continue;
+    if (SAYS_OLD.test(line)) return null;
+    found ??= { line: line.trim(), at };
+  }
+  return found;
+}
+/** 오래된 값을 지금 값처럼 말한 문장을 검토가 고칠 곳으로 넘긴다(장을 버리지는 않는다) */
+export function oldValueMentions(chapters: Record<string, string>, old: readonly OldFact[]): ChapterProblem[] {
+  return Object.entries(chapters).flatMap(([key, text]) => {
+    const issues = old.flatMap(fact => { const found = oldMention(text, fact); return found ? [{ quote: found.line, reason: `${fact.name}의 값은 ${fact.age}에서 찾았습니다. 지금 값처럼 말하지 말고 몇 년 전 글의 값인지 붙입니다` }] : []; });
+    return issues.length ? [{ key, issues }] : [];
+  });
+}
+/**
+ * 검토가 고치지 않았어도 손님이 보는 글에는 꼭 남는다 — 그 값을 말한 대목(다음 제목 앞)의 끝에 한 문장을 따로 붙인다.
+ * 문장 안에 끼워 넣지 않는다: 괄호 · 범위 · 다른 값 옆에서 말이 깨지거나 엉뚱한 값에 붙는다(2026-12-26 독립 대조). 따로 붙인 문장은 어디에 붙어도 사실이다.
+ */
+export function withOldAges(text: string, old: readonly OldFact[]): string {
+  const notes = new Map<number, OldFact[]>();
+  for (const fact of old) {
+    const found = oldMention(text, fact);
+    if (!found) continue;
+    let end = 0, fenced = false;
+    for (const line of text.split(/(?<=\n)/)) {
+      if (/^\s*```/.test(line)) fenced = !fenced;
+      if (!fenced && end > found.at && /^#{1,6}\s/.test(line)) break;
+      end += line.length;
+    }
+    notes.set(end, [...(notes.get(end) ?? []), fact]);
+  }
+  return [...notes].sort(([a], [b]) => b - a).reduce((body, [end, facts]) => {
+    const after = body.slice(end);
+    return `${body.slice(0, end).trimEnd()}\n\n${facts.map(ageNote).join(", ")}에서 찾았습니다. 지금 값은 다시 확인합니다.${after ? `\n\n${after}` : ""}`;
+  }, text);
 }
 
 /** 장 본문 + 시스템이 붙이는 표. 붙인 뒤에도 장 하나 한도(3,000자)를 넘으면 붙이는 차례의 뒤쪽 표를 다음 후보 장으로 넘기지 않고 그대로 둔다 — 한도는 시험이 지킨다 */
