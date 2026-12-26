@@ -294,7 +294,7 @@ export function whatIf(flow: CashflowScenarios, rebuild: MoneyRebuild): WhatIfRo
     ...row(`가격을 ${won(up)} 올리면`, rebuild({ unitPrice: flow.unitPrice + up })),
     // '하나만 바꿔서는 안 된다'고 하면서 둘을 바꾸면 되는지는 셈이 없었다(2026-12-26 심사)
     ...(cut ? row(`월 고정비를 ${man(cut)} 줄이고 가격도 ${won(up)} 올리면`, rebuild({ monthlyFixedCost: flow.monthlyFixedCost - cut, unitPrice: flow.unitPrice + up })).map(item => ({ ...item, both: true })) : []),
-    ...(add ? row(`준비 예산을 ${man(add)} 늘리면`, rebuild({ budgetAdd: add })) : []),
+    ...(add ? row(`준비 예산을 ${man(add)} 늘리면`, rebuild({ budgetAdd: add, monthlyFixedCost: flow.monthlyFixedCost })) : []),
   ];
 }
 /** 하루(일주일)에 그만큼 팔면 한 달에 얼마 남는지 — 시간표로 다시 짠 양이 몇이든 글쓴이가 그 줄을 골라 '꽉 채워도 얼마'라고 쓴다(2026-12-26 심사: 네 건이 끝이라면서 네 건일 때 남는 돈이 없었다) */
@@ -489,7 +489,9 @@ function goalShort(flow: CashflowScenarios): number | null {
   return goal && goal < flow.breakEven ? goal : null;
 }
 /** 준비 예산에 맞춰 월 고정비를 줄여 잡았다는 말 — 말없이 줄이면 보통 크기로도 된다고 읽힌다 */
-const fittedNote = (flow: CashflowScenarios) => ((flow.proposed?.costFrom ?? 0) > flow.monthlyFixedCost ? ` 처음 어림한 크기(월 고정비 ${man(flow.proposed!.costFrom!)})로 하기에는 준비 예산이 모자라, 이 돈으로 되는 크기에 맞췄습니다.` : "");
+const fittedNote = (flow: CashflowScenarios) => ((flow.proposed?.costFrom ?? 0) > flow.monthlyFixedCost ? ` 처음 어림한 크기(월 고정비 ${man(flow.proposed!.costFrom!)})로 하기에는 준비 예산이 모자라, 월 고정비 ${man(flow.monthlyFixedCost)}으로 줄여 잡았습니다.` : "");
+/** 처음 어림한 월 고정비 — 예산에 맞춰 줄인 값이면 줄이기 전 값. '절반까지만 줄인다'는 늘 여기서 센다(두 번 줄여 반의 반이 되지 않게) */
+const firstCost = (flow: CashflowScenarios) => Math.max(flow.proposed?.costFrom ?? 0, flow.monthlyFixedCost);
 /** 가게를 빌릴 돈이 안 될 때 먼저 알아볼 자리 — cashflow-scenarios.ts ALTERNATIVE_SITES 의 첫 줄과 같은 자리. 그런 자리가 없는 업종(펜션 · 무인점)에는 말하지 않는다 */
 const BORROWED = { food: "공유주방", beauty: "숍인숍이나 공유 미용실", lesson: "시간 단위로 빌리는 강의실이나 연습실", other: "" } as const;
 export type PlanVerdict = { kind: "go" | "change"; lines: string[] };
@@ -536,6 +538,10 @@ export function planVerdict(flow: CashflowScenarios, site?: SiteCost | null, mis
 
 /** 이렇게 바꾸면 위 다섯 까닭이 모두 없어지는가 — planVerdict 와 같은 선으로 본다(규칙 시험이 둘을 견준다). 팔리는 양은 지금 셈 그대로 둔다('바꾸면 달라지는 값' 표와 같은 수) */
 export function wouldWork(flow: CashflowScenarios, next: CashflowScenarios, site?: SiteCost | null): boolean {
+  // 바꾼 값을 그대로 답했을 때의 결론도 '된다'여야 길이다 — 떼어 둘 달 수를 지금 조건으로만 세어, 답하면 다시 모자란다고 했다(치킨집 · 꽃집)
+  return workable(flow, next, site) && (next === flow || workable(next, next, site));
+}
+function workable(flow: CashflowScenarios, next: CashflowScenarios, site?: SiteCost | null): boolean {
   if (flow.capacity && next.breakEven > flow.capacity.volume) return false;
   const now = moneyRoom(flow), room = now ? moneyRoom(flow, next, now.months) : null, goal = goalShort(flow);
   if (goal && next.breakEven > goal) return false;
@@ -547,7 +553,7 @@ export function wouldWork(flow: CashflowScenarios, next: CashflowScenarios, site
 /** 숫자를 바꾸는 길이면 바꾼 셈, 자리만 바꾸는 길이거나 길이 없으면 null */
 export const changedOf = (flow: CashflowScenarios, way: Way | null): CashflowScenarios | null => (way && way.next !== flow ? way.next : null);
 /** 바꾼 조건을 괄호에 적는 말 — 예산만 늘리는 길에 '판매가 50,000원, 월 고정비 180만 원'이라고 적어 무엇을 바꿨는지 안 보였다 */
-const changedTo = (flow: CashflowScenarios, next: CashflowScenarios) => (next.unitPrice === flow.unitPrice && next.monthlyFixedCost === flow.monthlyFixedCost && next.budget != null ? `준비 예산 ${man(next.budget)}` : `판매가 ${won(next.unitPrice)}, 월 고정비 ${man(next.monthlyFixedCost)}`);
+const changedTo = (flow: CashflowScenarios, next: CashflowScenarios) => (next.budget != null && next.budget !== flow.budget ? `준비 예산 ${man(next.budget)}${next.monthlyFixedCost === flow.monthlyFixedCost ? "" : `, 월 고정비 ${man(next.monthlyFixedCost)}`}` : `판매가 ${won(next.unitPrice)}, 월 고정비 ${man(next.monthlyFixedCost)}`);
 /** 결론이 '어렵습니다'일 때 권하는 길 — 표 · 글 · 화면이 모두 이것 하나를 쓴다 */
 export const recommendedWay = (flow: CashflowScenarios, rebuild: MoneyRebuild, site?: SiteCost | null): Way | null => (planVerdict(flow, site).kind === "change" ? wayForward(flow, rebuild, site) : null);
 /**
@@ -564,7 +570,7 @@ export function wayForward(flow: CashflowScenarios, rebuild: MoneyRebuild, site?
   const pick = (label: string, next: CashflowScenarios | null, at = site): Way[] => (next && wouldWork(flow, next, at) && (left(next) ?? WAY_PROFIT) >= WAY_PROFIT ? [{ label, next, profit: left(next) }] : []);
   const change = (times: number): Way[] => {
     const less = cut * times, more = up * times, extra = add * times;
-    const cutOk = cut > 0 && less <= flow.monthlyFixedCost / 2, upOk = more <= flow.unitPrice * 0.4, addOk = add > 0 && extra <= flow.budget! / 2;
+    const cutOk = cut > 0 && flow.monthlyFixedCost - less >= firstCost(flow) / 2, upOk = more <= flow.unitPrice * 0.4, addOk = add > 0 && extra <= flow.budget! / 2;
     return [
       ...(cutOk ? pick(`월 고정비를 ${man(less)} 줄이면`, rebuild({ monthlyFixedCost: flow.monthlyFixedCost - less })) : []),
       ...(upOk ? pick(`가격을 ${won(more)} 올리면`, rebuild({ unitPrice: flow.unitPrice + more })) : []),
@@ -581,7 +587,8 @@ export function wayForward(flow: CashflowScenarios, rebuild: MoneyRebuild, site?
 }
 /** 목표가 본전보다 작은 것만 문제인 사업 — 그대로 두고 WAY_PROFIT 이 남는 판매량(할 수 있는 양을 넘거나 다른 까닭이 있으면 null) */
 function goalToWork(flow: CashflowScenarios, site?: SiteCost | null): number | null {
-  if (!goalShort(flow) || goalOver(flow) || !wouldWork({ ...flow, goal: null }, flow, site)) return null;
+  const free = { ...flow, goal: null };
+  if (!goalShort(flow) || goalOver(flow) || !wouldWork(free, free, site)) return null;
   const volume = Math.ceil((flow.monthlyFixedCost + WAY_PROFIT) / flow.contribution - 1e-9);
   return flow.capacity && volume > flow.capacity.volume ? null : volume;
 }
@@ -606,23 +613,25 @@ export function wayText(flow: CashflowScenarios, rebuild: MoneyRebuild, site?: S
     const more = goalToWork(flow, site);
     if (more) return `길은 있습니다. 목표를 한 달 ${amount(more, flow.unit)}${hasFinal(flow.unit) ? "으로" : "로"} 올리면 해 볼 만한 숫자가 됩니다. 그때 한 달에 많아야 ${man(more * flow.contribution - flow.monthlyFixedCost, Math.floor)}이 남습니다(${beforeMissing(flow)}).`;
     // '크기를 줄여 다시 셈하라'고만 하고 얼마로 줄이면 되는지는 말하지 않았다(2026-12-26) — 셈해서 말한다. 절반으로 줄여도 안 되면 얼마를 모으면 되는지
-    const size = sizeThatFits(flow.monthlyFixedCost, rebuild), least = size ? null : leastBudget(flow.monthlyFixedCost, rebuild), shared = onSite(flow) ? BORROWED[flow.shape.trade ?? "other"] : "";
+    const size = sizeThatFits(firstCost(flow), rebuild), least = size ? null : leastBudget(firstCost(flow), rebuild), shared = onSite(flow) ? BORROWED[flow.shape.trade ?? "other"] : "";
     if (least) return `가격이나 고정비를 조금 바꾸는 것으로는 되지 않습니다. 월 고정비를 ${man(least.monthlyFixedCost)}까지 줄여 작게 시작해도 준비 예산이 모두 ${man(least.budget!)}은 있어야 합니다. 그 돈을 모으기 전에는 ${onSite(flow) ? "자리 계약도 장비 구입도 하지 않습니다" : "장비나 물건을 미리 사 두지 않습니다"}.${shared ? ` 더 일찍 시작하려면 가게를 빌리지 않고 ${shared}처럼 빌려 쓰는 자리에서 드는 돈부터 알아봅니다.` : ""}`;
     const rich = budgetFor(flow, rebuild, site), within = size && onSite(flow) ? moneyRoom(size) : null;
-    return `가격이나 고정비를 조금 바꾸는 것으로는 되지 않습니다. ${size ? `이 예산에 맞는 크기는 월 고정비를 모두 ${man(size.monthlyFixedCost)} 안으로${within && within.setup == null ? `, 보증금과 권리금은 더해서 ${man(placeWithin(within.limit))} 안으로` : ""} 맞추는 것입니다. ` : ""}${rich ? `지금 크기로 하려면 준비 예산이 모두 ${man(rich.budget!)}은 있어야 합니다. ` : ""}문을 열기 전에 알았으니, 크기를 줄인 계획으로 다시 셈하는 것이 먼저입니다.`;
+    return `가격이나 고정비를 조금 바꾸는 것으로는 되지 않습니다. ${size ? `이 예산에 맞는 크기는 월 고정비를 모두 ${man(size.monthlyFixedCost)} 안으로${within && within.setup == null ? `, 보증금과 권리금은 더해서 ${man(placeWithin(within.limit))} 안으로` : ""} 맞추는 것입니다. ` : ""}${rich ? `${rich.monthlyFixedCost === flow.monthlyFixedCost ? "지금 크기로" : `월 고정비 ${man(rich.monthlyFixedCost)} 크기로`} 하려면 준비 예산이 모두 ${man(rich.budget!)}은 있어야 합니다. ` : ""}문을 열기 전에 알았으니, 크기를 줄인 계획으로 다시 셈하는 것이 먼저입니다.`;
   }
   if (way.place != null) {
     // 찾은 자리의 삼분의 일 값인 자리를 찾으라고만 하면 막막하다 — 모두 얼마면 되는지를 함께 말한다(2026-12-26 심사)
     const small = `보증금과 권리금을 더해 ${man(way.place)} 안쪽인 자리`, why = ` ${man(way.place)}은 ${placeLabel(flow)}의 절반입니다. 찾은 자리 가운데는 아직 없어 더 찾아야 합니다.${flow.proposed?.cost || rentOver(flow, site) ? ` 월세까지 모두 합쳐 매달 ${man(flow.monthlyFixedCost)} 안에 들어와야 합니다.` : ""}`;
     // 권하는 길 하나를 먼저, 다른 길은 그다음 — '길은 둘입니다'로 열면 결론이 늦다(2026-12-26 7차 심사)
-    return `길은 있습니다. ${small}를 찾아 작게 시작합니다.${why}${way.rich ? ` 끝내 없으면 준비 예산을 모두 ${man(way.rich.budget!)}으로 늘려야 합니다.` : ""}`;
+    return `길은 있습니다. ${small}를 찾아 작게 시작합니다.${why}${way.rich ? ` 끝내 없으면 준비 예산을 모두 ${man(way.rich.budget!)}으로 ${way.rich.monthlyFixedCost === flow.monthlyFixedCost ? "늘려야 합니다" : `늘립니다. 그 돈이면 월 고정비 ${man(way.rich.monthlyFixedCost)} 크기로 시작할 수 있습니다`}.` : ""}`;
   }
   return `길은 있습니다. ${way.label} 해 볼 만한 숫자가 됩니다.${way.rich && site?.premiumUnknown ? " 권리금이 있으면 그만큼 더 듭니다." : ""}${way.profit == null ? "" : ` ${goalProfitText(flow, way.next, way.profit)}`}`;
 }
 /** 문서 맨 앞에 그대로 옮기는 결론 — 되는 길이 있으면 길부터, 그다음에 지금 조건이 왜 어려운지. '어렵습니다'로 시작하면 덮어 버린다(2026-12-26 심사) */
 export function conclusion(flow: CashflowScenarios, rebuild: MoneyRebuild, verdict: PlanVerdict, site?: SiteCost | null): string {
   const way = verdict.kind === "change" ? wayText(flow, rebuild, site) : "";
-  return [...(/^길은 /.test(way) ? [way, ...verdict.lines] : [...verdict.lines, way])].filter(Boolean).join(" ");
+  // 줄여 잡은 크기로 말하는 결론이면 '된다'가 아니어도 줄였다고 말한다('해 볼 만합니다'에는 planVerdict 가 이미 붙였다)
+  const note = verdict.kind === "change" ? fittedNote(flow).trim() : "";
+  return [...(/^길은 /.test(way) ? [way, note, ...verdict.lines] : [...verdict.lines, note, way])].filter(Boolean).join(" ");
 }
 
 /** 가격을 올리라고 권한 값이 빠진 비용까지 감당하는지 — 반찬: 65,000원이면 본전 76가구라 권했는데 용기와 수수료를 넣으면 100가구가 넘었다(2026-12-26 심사) */
@@ -665,14 +674,14 @@ export function moneyFacts(flow: CashflowScenarios, rebuild: MoneyRebuild, verdi
     `결론: ${conclusion(flow, rebuild, verdict, place)}`,
     next ? `이 문서의 조건: 결론이 권한 대로 바꾼 조건 하나로 끝까지 씀. 아래는 모두 바꾼 조건의 값. 지금 조건은 판매가 ${won(flow.unitPrice)}, 월 고정비 ${man(flow.monthlyFixedCost)}, ${next.budget !== flow.budget && flow.budget ? `준비 예산 ${man(flow.budget)}, ` : ""}본전 ${volumeText(flow, flow.breakEven)}이고, 견주어야 할 때 한 번만 씀` : "",
     `한 ${unit}: 판매가 ${won(base.unitPrice)}${base.unitPrice === flow.unitPrice ? "" : "(제안)"}, 비용 ${won(unitCostOf(base))}${base.vat ? `, 부가세 ${won(base.vat)}` : ""}, 실제 남는 돈 ${won(base.contribution)}`,
-    `월 고정비: ${won(base.monthlyFixedCost)}${base.monthlyFixedCost === flow.monthlyFixedCost ? flow.proposed?.cost ? `(제안. 대표가 아직 정하지 않은 값이라 우리가 ${flow.proposed.costFrom ? "준비 예산에 맞춰 " : ""}잡은 것으로 말함)` : "" : `(제안, ${flow.proposed?.cost ? "처음 어림한" : "지금 생각하신"} 값에서 ${man(flow.monthlyFixedCost - base.monthlyFixedCost)} 줄임). 월세, 관리비, 전기, 빌리는 값, 보험료를 모두 더해 이 안에 들어와야 함. 어디서 줄일지 한 번 말함`}`,
+    `월 고정비: ${won(base.monthlyFixedCost)}${base.monthlyFixedCost === flow.monthlyFixedCost ? flow.proposed?.cost ? `(제안. 대표가 아직 정하지 않은 값이라 우리가 ${flow.proposed.costFrom ? "준비 예산에 맞춰 " : ""}잡은 것으로 말함)` : "" : `(제안, ${flow.proposed?.costFrom ? "준비 예산에 맞춰 잡은" : flow.proposed?.cost ? "처음 어림한" : "지금 생각하신"} 값에서 ${man(flow.monthlyFixedCost - base.monthlyFixedCost)} 줄임). 월세, 관리비, 전기, 빌리는 값, 보험료를 모두 더해 이 안에 들어와야 함. 어디서 줄일지 한 번 말함`}`,
     fittedNote(flow) ? `월 고정비를 맞춘 까닭: 처음에는 매달 ${man(flow.proposed!.costFrom!)}이 드는 크기로 어림했지만, 준비 예산으로 버틸 수 있는 가장 큰 값인 ${man(flow.monthlyFixedCost)}으로 줄여 잡음. 직원 없이 작게 시작하고 손님이 늘면 키우는 계획으로 씀` : "",
     totals.first ? `처음 쓸 돈 나누기: 나눌 돈 ${man(totals.first, Math.floor)}. '비용' 장의 표에서 항목마다 몫을 제안하고, 더하면 꼭 이 값` : "",
     totals.monthly && !flow.operating ? `월 고정비 맞추기: 나눌 돈 ${man(totals.monthly, Math.floor)}. '비용' 장의 표에서 항목마다 몫을 제안하고, 더하면 꼭 이 값` : "",
     !flow.operating && flow.shape.trade === "food" && !onSite(flow) ? "만들 곳: 음식을 직접 만들어 팔면 영업 신고가 된 주방(공유주방이나 작은 상가)이 있어야 함. 그 보증금은 장비와 첫 준비에 쓸 돈에서, 이용료나 월세는 월 고정비에서 냄. <found>에 자리 값이 있으면 이 돈으로 되는지 견주어 씀" : "",
     place && !place.premium ? "권리금: 위 보증금에 들어 있지 않음. 찾은 자리에 권리금이 있으면 그만큼 더 드니 계약 전에 물어봐야 함" : "",
     way?.place != null ? `보증금과 권리금을 더해 ${man(way.place)} 안쪽인 자리: 자리와 시설에 쓸 돈의 절반까지만 들어갈 때 쓰고 나머지로 공사와 장비를 하려는 값. 찾은 자리 가운데는 없으니, 2층이나 골목 안, 다른 가게 한쪽을 빌리는 방식처럼 보증금이 적은 자리를 누구에게 물어볼지 씀. 이런 자리에 큰길의 유동 인구를 요구하지 않음` : "",
-    way?.rich ? `준비 예산 ${man(way.rich.budget!)}의 까닭: 찾은 자리의 ${entryName(place!)} ${man(entry(place!))}과 공사 · 장비에 쓸 같은 만큼의 돈, 비상금, 처음에 모자랄 돈을 모두 더한 값. <found>의 공사와 장비 값이 이보다 크면 더 듦` : "",
+    way?.rich ? `준비 예산 ${man(way.rich.budget!)}의 까닭: ${way.rich.monthlyFixedCost === flow.monthlyFixedCost ? "" : `월 고정비 ${man(way.rich.monthlyFixedCost)} 크기로 시작할 때, `}찾은 자리의 ${entryName(place!)} ${man(entry(place!))}과 공사 · 장비에 쓸 같은 만큼의 돈, 비상금, 처음에 모자랄 돈을 모두 더한 값. <found>의 공사와 장비 값이 이보다 크면 더 듦` : "",
     place?.rent && place.rent < base.monthlyFixedCost ? `월세를 낸 뒤 남는 고정비: 찾은 자리의 월세 ${man(place.rent)}을 내면 월 고정비에서 ${man(base.monthlyFixedCost - place.rent)}이 남음. 관리비, 전기·수도, 장비 빌리는 값, 보험료를 모두 여기서 냄` : "",
     none ? `본전: 매달 나가는 돈이 없어 한 ${unit}부터 남음. 본전 판매량을 셈하거나 표로 만들지 않음` : `본전(이익 0원, 대표가 가져가는 돈도 0원): 한 달 ${amount(base.breakEven, unit)}${period ? `, ${period.label} ${each(period, base.breakEven)}${unit}` : ""}`,
     targets.length ? `남길 돈별 판매: ${targets.map(row => `${man(row.profit)}이면 ${volumeText(base, row.volume)}${row.possible ? "" : "(지금 할 수 있는 양을 넘음)"}`).join(", ")}` : "",

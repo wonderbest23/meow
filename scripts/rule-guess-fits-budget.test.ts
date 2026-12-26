@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { IntakeCommand } from "../lib/plan-builder/intake-types";
-import type { SiteCost } from "../lib/plan-builder/plan-money";
+import type { MoneyRebuild, SiteCost } from "../lib/plan-builder/plan-money";
 import type { LocalFacts } from "../lib/plan-builder/local-facts";
 
 /*
@@ -15,6 +15,10 @@ import type { LocalFacts } from "../lib/plan-builder/local-facts";
  *   5) 손님이 말한 월 고정비 · 이미 글을 쓴 계획서 · 영업 중인 사업은 건드리지 않는다. 말한 고정비로 안 되면 되는 크기나 필요한 돈을 셈해서 말한다.
  *   6) 맞춘 뒤의 결론은 되거나(줄였다는 말과 월 고정비 선이 들어 있다), 찾은 자리가 비싸면 얼마 안쪽 자리여야 하는지 말한다. 찾은 자리의 월세만으로 월 고정비를 넘으면 된다고 하지 않는다.
  *   7) 손님이 말하지 않은 값을 '말씀하신 · 대표님 목표 · 생각하신 값'이라고 부르지 않는다. 말한 값이면 그렇게 부른다.
+ *   8) 같은 답이면 답한 차례와 상관없이 같은 결론이다. 줄였던 흔적(사람 · 할 수 있는 양)이 까닭이 없어진 뒤에 남지 않는다(독립 대조 2차: 예산을 먼저 답했다는 것만으로 '해 볼 만'이 '어렵다'가 됐다).
+ *   9) 줄였으면 결론이 무엇이든(된다 · 길이 있다) 결론과 맨 위 카드가 그렇다고 말한다. 지금 예산으로 처음 크기가 되면 '예산이 모자라'라고 하지 않는다 — 글을 쓴 뒤 예산을 올린 계획서도.
+ *  10) 권한 대로 답하면(예산을 그만큼 늘리거나 가격 · 월 고정비를 그만큼 바꾸면) 정말 '해 볼 만합니다'가 된다. 예산을 늘리면 우리가 크기도 다시 키우므로, 필요한 예산은 키운 크기로 센다 —
+ *      줄인 크기로 세어 '3,400만 원으로 늘려야 합니다'라 하고, 그대로 답하면 다시 모자란다고 했다(200가지 가운데 200가지).
  * 유료 AI 호출 없음. 숫자는 시험에 적지 않고 계산에서 읽는다.
  */
 process.env.SUPABASE_URL = ""; process.env.INTAKE_ESTIMATE = "1"; delete process.env.ANTHROPIC_API_KEY;
@@ -33,7 +37,8 @@ async function main() {
   const { saveIntakeCommand } = await import("../lib/plan-builder/intake-service");
   const { readCoach } = await import("../lib/plan-builder/coach");
   const { readIntake, intakeQuestions } = await import("../lib/plan-builder/intake-core");
-  const { intakeCashflow } = await import("../lib/plan-builder/plan-cashflow");
+  const { intakeCashflow, sizeForBudget } = await import("../lib/plan-builder/plan-cashflow");
+  const { CAPACITY_PEOPLE } = await import("../lib/plan-builder/intake-options");
   const { fitGuessedCost } = await import("../lib/plan-builder/fit-guess");
   const { planLead } = await import("../lib/plan-builder/plan-lead");
   const money = await import("../lib/plan-builder/plan-money");
@@ -51,7 +56,8 @@ async function main() {
       const people = intakeQuestions(intake, coach).find(item => item.fieldKey === "capacity")!;
       return { plan: saved.plan, coach, intake, cash, question, people, capacity: String(intake.answers[people.id]?.value ?? ""), cost: intake.answers[question.id]?.value as number, field: coach.fields.find(item => item.key === "cost")! };
     };
-    return { answer, read };
+    const id = (key: string) => intakeQuestions(readIntake(saved.plan.answers)!, readCoach(saved.plan.answers)!).find(item => item.fieldKey === key)!.id;
+    return { answer, read, id };
   };
   const seen = { kept: 0, lowered: 0, short: 0, go: 0, place: 0, other: 0 };
 
@@ -109,6 +115,7 @@ async function main() {
       for (const site of [null, ...SITES]) {
         if (site && !(flow.shape.premises && !flow.online)) continue;
         const verdict = money.planVerdict(flow, site), way = money.recommendedWay(flow, rebuild, site), text = money.conclusion(flow, rebuild, verdict, site);
+        if (cost < guess) { assert.ok(text.includes(why), `${name}: 줄였다고 말하지 않는다 — ${text}`); assert.ok(planLead(text)!.detail.includes(why), `${name}: 카드가 말하지 않는다 — ${text}`); }
         assert.equal(money.wouldWork(flow, flow, site), verdict.kind === "go", `${name}: 길을 보는 선과 결론의 선이 같다`);
         if (way && way.place == null && site) assert.ok(site.rent! < way.next.monthlyFixedCost, `${name}: 권하는 길에서도 월세가 월 고정비 안에 든다`);
         assert.doesNotMatch(text, /조금 바꾸는 것으로는 되지 않습니다|크기를 줄인 계획으로 다시/, `${name}: ${text}`);
@@ -122,6 +129,99 @@ async function main() {
     assert.equal(plan.read().cost, end, `${business}: 다시 늘리면 같은 값으로 돌아온다`); assert.equal(plan.read().capacity, endTeam, business);
   }
   assert.ok(hired > 0 && seen.kept > 10 && seen.lowered > 10 && seen.short > 10 && seen.go > 10 && seen.place > 10, `갈래를 모두 지났다 ${JSON.stringify(seen)}`);
+
+  // 답한 차례와 상관없이 같은 결론 — 예산을 여러 번 바꾸거나 고정비 · 양 · 목표를 나중에 말해도
+  const state = (plan: Awaited<ReturnType<typeof open>>) => { const { cash, cost, capacity } = plan.read(); return JSON.stringify([cost, capacity, cash && money.conclusion(cash.flow, cash.rebuild, money.planVerdict(cash.flow))]); };
+  type Step = ["budget" | "cost" | "capacity" | "goal", string | number];
+  for (const business of ["동네 반찬가게", "테이크아웃 커피 카페", "필라테스 1:1 레슨 스튜디오", "빈티지 옷 온라인 편집숍"]) for (const last of [[["budget", 200_000_000]], [["budget", 200_000_000], ["cost", 6_000_000]], [["budget", 200_000_000], ["cost", 3_500_000]], [["budget", 20_000_000], ["goal", "3개월 안에 흑자"]], [["budget", 20_000_000], ["capacity", "대표자 혼자 / 하루 20개"]], [["cost", 2_000_000], ["budget", 30_000_000]]] as Step[][]) {
+    const say = async (plan: Awaited<ReturnType<typeof open>>, steps: Step[]) => { for (const [key, value] of steps) await plan.answer(key === "budget" ? "budget" : plan.id(key), value); return state(plan); };
+    const direct = await say(await open(business), last), name = `${business} · ${JSON.stringify(last)}`;
+    for (const before of [[["budget", 20_000_000]], [["budget", 15_000_000], ["budget", 1_000_000], ["budget", 30_000_000]]] as Step[][]) {
+      assert.equal(await say(await open(business), [...before, ...last]), direct, `${name}: 앞서 다른 예산을 답했다고 결론이 달라졌다`);
+      assert.equal(await say(await open(business), [...before, ...last.slice().reverse()]), direct, `${name}: 차례를 바꾸니 결론이 달라졌다`);
+    }
+  }
+  // 직원을 빼고 양까지 줄인 사업도, 가격이 얼마든 줄였으면 말한다 — 줄이기 전 크기를 이미 줄인 양으로 셈하면 말이 빠진다(무작위 16,492가지 가운데 한 가지)
+  {
+    let lowered = 0;
+    for (const business of ["1인 분식집", "동네 반찬가게", "테이크아웃 커피 카페"]) {
+      const plan = await open(business), guess = plan.read().cost, price = plan.read().cash!.flow.unitPrice; await plan.answer("budget", 20_000_000);
+      for (let share = 60; share <= 130; share += 2) {
+        await plan.answer("price", Math.round(price * share / 10_000) * 100);
+        const { cash, cost } = plan.read(); if (!cash) continue;
+        const text = money.conclusion(cash.flow, cash.rebuild, money.planVerdict(cash.flow));
+        assert.equal(text.includes("처음 어림한 크기"), cost < guess, `${business} · 가격 ${share}% · 월 고정비 ${cost}: ${text}`); if (cost < guess) lowered++;
+        // 줄인 값은 줄인 양으로도 된다 — 양을 줄이니 본전에 못 미치면 줄이지 않는다
+        if (cost < guess) assert.ok(money.fitsBudget(cash.flow), `${business} · 가격 ${share}% · 월 고정비 ${cost}: 줄였는데 안 된다`);
+      }
+    }
+    assert.ok(lowered > 30, String(lowered));
+    // 하루 몇 건뿐인 사업은 양을 줄여 내림하면 본전에 못 미친다 — 그런 값은 줄이지 않고 처음 짐작을 둔다
+    const plan = await open("동네 반찬가게"), guess = plan.read().cost; await plan.answer("budget", 20_000_000); const { cash } = plan.read(); let kept = 0;
+    for (let count = 2; count <= 12; count++) for (let price = 10_000; price <= 90_000; price += 1_000) {
+      const team = `${CAPACITY_PEOPLE[2]} / 하루 ${count}건`, by = (one: string | null): MoneyRebuild => patch => cash!.withTeam(one)({ ...patch, unitPrice: price }), size = sizeForBudget(guess, team, by);
+      if (size.cost < guess) assert.ok(money.fitsBudget(size.flow!), `하루 ${count}건 · ${price}원: 줄였는데 안 된다`); else if (money.sizeThatFits(guess, by(team))) kept++;
+    }
+    assert.ok(kept > 0, String(kept));
+  }
+  // 이미 줄인 월 고정비를 더 줄이라고 권할 때도 처음 짐작의 절반 아래로는 가지 않는다 — 줄인 값의 절반이면 처음의 3분의 1이 된다
+  {
+    let further = 0, held = 0;
+    for (const business of ["동네 반찬가게", "1인 분식집", "테이크아웃 커피 카페", "1인 네일샵", "필라테스 1:1 레슨 스튜디오", "동네 서점"]) for (const budget of [15_000_000, 20_000_000, 25_000_000]) {
+      const plan = await open(business), guess = plan.read().cost, price = plan.read().cash!.flow.unitPrice; await plan.answer("budget", budget);
+      for (const share of [60, 70, 80, 100]) for (const goal of ["하루 5개", "하루 10개", "하루 20개"]) {
+        await plan.answer("price", Math.round(price * share / 10_000) * 100); await plan.answer(plan.id("goal"), goal);
+        const { cash, cost } = plan.read(); if (!cash || cost >= guess) continue;
+        const { flow, rebuild } = cash, name = `${business} · ${budget} · 가격 ${share}% · ${goal}`;
+        for (const site of [null, ...SITES]) {
+          if (money.planVerdict(flow, site).kind !== "change") continue;
+          const way = money.recommendedWay(flow, rebuild, site); if (!way) continue;
+          assert.ok(way.next.monthlyFixedCost >= guess / 2, `${name}: 처음 ${guess} → ${cost} → ${way.next.monthlyFixedCost}`);
+          if (way.next.monthlyFixedCost < cost) further++; else held++;
+        }
+      }
+    }
+    assert.ok(further > 0 && held > 0, `더 줄이라고 한 경우 ${further}, 다른 길 ${held}`);
+  }
+  // 직원을 쓴다고 손님이 말했으면 사람 값까지 줄인 크기로 '된다'고 하지 않는다 — '직원 1~2명'이라고 답했는데 월 고정비 200만 원에 '직원 없이'라고 적었다
+  for (const business of ["동네 반찬가게", "치킨집", "필라테스 1:1 레슨 스튜디오"]) {
+    const plan = await open(business), guess = plan.read().cost, name = `${business} · 직원을 쓴다고 말함`; await plan.answer("budget", 20_000_000);
+    await plan.answer(plan.read().people.id, "직원·아르바이트 1~2명 / 하루 50건");
+    const { cash, cost, capacity } = plan.read(), verdict = money.planVerdict(cash!.flow);
+    assert.equal(cost, guess, name); assert.equal(capacity, "직원·아르바이트 1~2명 / 하루 50건", name); assert.equal(verdict.kind, "change", name);
+    assert.doesNotMatch(money.moneyFacts(cash!.flow, cash!.rebuild, verdict), /직원 없이|처음 어림한 크기/, name);
+    // 필요한 돈을 말하더라도 직원까지 두는 크기가 그 돈으로 된다고 하지 않는다
+    assert.ok(!money.fitsBudget(cash!.flow), name);
+    // 혼자 한다고 고쳐 말하면 다시 맞춘다
+    await plan.answer(plan.read().people.id, "대표자 혼자 / 하루 35건"); assert.ok(plan.read().cost < guess, name);
+  }
+  // 권한 대로 답하면 정말 된다 — 셈 함수끼리가 아니라 손님이 답하는 길 그대로
+  {
+    const done: Record<string, number> = {};
+    for (const business of ["동네 반찬가게", "필라테스 1:1 레슨 스튜디오", "치킨집", "꽃집", "무인 아이스크림 할인점"]) for (const budget of [15_000_000, 20_000_000, 30_000_000]) for (const share of [70, 100]) for (const goal of ["", "하루 15개"]) {
+      const start = async () => { const plan = await open(business), price = plan.read().cash!.flow.unitPrice; await plan.answer("budget", budget); if (share < 100) await plan.answer("price", Math.round(price * share / 10_000) * 100); if (goal) await plan.answer(plan.id("goal"), goal); return plan; };
+      const { cash } = (await start()).read(); if (!cash) continue;
+      const { flow, rebuild } = cash;
+      for (const site of flow.shape.premises && !flow.online ? [null, { deposit: 5_000_000, rent: 500_000, area: "망원동" }, { deposit: 10_000_000, rent: 800_000, area: "망원동" }] : [null]) {
+        const way = money.recommendedWay(flow, rebuild, site), next = way?.rich ?? (way?.place == null ? way?.next : null); if (!next) continue;
+        const plan = await start(), kinds: string[] = [];
+        if (next.budget !== flow.budget) { await plan.answer("budget", next.budget!); kinds.push("budget"); }
+        if (!way!.rich && next.unitPrice !== flow.unitPrice) { await plan.answer("price", next.unitPrice); kinds.push("price"); }
+        if (!way!.rich && next.budget === flow.budget && next.monthlyFixedCost !== flow.monthlyFixedCost) { await plan.answer(plan.id("cost"), next.monthlyFixedCost); kinds.push("cost"); }
+        const after = plan.read().cash!, verdict = money.planVerdict(after.flow, site), key = `${kinds.join("+")}${flow.proposed?.costFrom ? " 줄인 뒤" : ""}`;
+        assert.equal(verdict.kind, "go", `${business} · ${budget} · 가격 ${share}% · ${goal} · 자리 ${site?.deposit}: ${money.conclusion(flow, rebuild, money.planVerdict(flow, site), site)}\n그대로 답하면: ${money.conclusion(after.flow, after.rebuild, verdict, site)}`);
+        done[key] = (done[key] ?? 0) + 1;
+      }
+    }
+    assert.ok(done["budget 줄인 뒤"] > 5 && done.budget > 3 && done.cost > 3, JSON.stringify(done));
+  }
+  // 글을 쓴 뒤 예산을 올리거나 내려도, 줄인 까닭은 지금 예산으로 참일 때만 말한다
+  {
+    const plan = await open("동네 반찬가게"), guess = plan.read().cost; await plan.answer("budget", 20_000_000);
+    const small = plan.read(), text = (budget: number) => { const coach = structuredClone(small.coach); coach.fields.find(field => field.key === "budget")!.value = `${budget}원`; const cash = intakeCashflow(small.plan, coach)!; return `${money.conclusion(cash.flow, cash.rebuild, money.planVerdict(cash.flow))}\n${money.moneyFacts(cash.flow, cash.rebuild, money.planVerdict(cash.flow))}`; };
+    assert.ok(small.cost < guess); assert.match(text(20_000_000), /예산이 모자라/);
+    for (const budget of [40_000_000, 100_000_000]) assert.doesNotMatch(text(budget), /예산이 모자라|처음 어림한 크기|준비 예산에 맞춰/, `예산 ${budget}`);
+  }
 
   let wouldFit = 0;
   // 예산이 까닭이 아니면 줄이지 않고, 예산이 모자란다고도 하지 않는다 — 가격이 낮거나 할 수 있는 양이 적거나 예산을 답하지 않았다

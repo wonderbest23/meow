@@ -4,7 +4,8 @@ import { intakeCashflowMoney, intakeQuestions, intakeScenarioInputs, readIntake 
 import { cashflowFromFields, cashflowMarkdown, cashflowScenariosEnabled, fixedCostAssumptionMarkdown, fixedCostAssumptionsFromFields, implausibleMoneyFromFields, implausibleMoneyMarkdown, realUnitMargin, vatInPrice, type CashflowScenarios } from "./cashflow-scenarios";
 import { financialTableOwner } from "./blueprint";
 import { calculateFinancials, financialsToMarkdown } from "./financials";
-import type { MoneyRebuild } from "./plan-money";
+import { fitsBudget, onlyBudget, sizeThatFits, type MoneyRebuild } from "./plan-money";
+import { CAPACITY_PEOPLE } from "./intake-options";
 
 /*
  * 계획서 한 부의 돈 계산을 꺼내는 한 곳 — 장마다 쓰는 길(section-service.ts)과 한 번에 쓰는 길(whole-plan-service.ts)이 같은 값을 쓴다.
@@ -17,25 +18,55 @@ export function intakeLoss(plan: Pick<ServerPlan, "answers">, coach: CoachState)
   const { unitPrice, unitVariableCost: unitCost, shape } = scenario, left = realUnitMargin(unitPrice, unitCost, shape?.vat);
   return unitPrice > 0 && left <= 0 ? { unitPrice, unitCost, vat: shape?.vat === "exempt" ? 0 : vatInPrice(unitPrice), left } : null;
 }
+/** 사람 값이 나가는 운영 방식 — 혼자 · 동업자나 가족은 아니다 */
+const HIRED = CAPACITY_PEOPLE.slice(2);
+/**
+ * 처음 짐작한 크기(월 고정비 · 사람 / 할 수 있는 양)를 예산에 맞춘 크기 — 답을 고칠 때(fit-guess.ts)와 '예산을 늘리면'을 셀 때 같은 셈을 쓴다.
+ * 월 고정비에는 사람 값이 들어 있어, 줄이면 사람을 빼고 할 수 있는 양도 같은 만큼 줄인다. team 이 null 이면 손님이 말한 양이라 그대로 둔다.
+ */
+export function sizeForBudget(guess: number, team: string | null, by: (team: string | null) => MoneyRebuild): { cost: number; team: string | null; flow: CashflowScenarios | null } {
+  const size = sizeThatFits(guess, by(team)), cost = size?.monthlyFixedCost ?? guess, first = { cost: guess, team, flow: by(team)({ monthlyFixedCost: guess }) };
+  if (cost >= guess) return first;
+  const hired = team == null ? undefined : HIRED.find(text => team.startsWith(text));
+  const less = team != null && hired ? `${CAPACITY_PEOPLE[0]}${team.slice(hired.length).replace(/\d[\d,]*/, count => String(Math.max(1, Math.floor(Number(count.replace(/,/g, "")) * cost / guess))))}` : team;
+  const flow = by(less)({ monthlyFixedCost: cost });
+  return flow && fitsBudget(flow) ? { cost, team: less, flow } : first;
+}
 /** 돈 장 계산(세 경우의 통장 흐름) — 계산할 수 없으면 null. decorate는 표의 '대표님이 정한 값'과 운영 중인 사업의 판매량 기준 줄을 고친다 */
-export function intakeCashflow(plan: Pick<ServerPlan, "planType" | "answers">, coach: CoachState): { flow: CashflowScenarios; decorate: (markdown: string) => string; rebuild: MoneyRebuild } | null {
+export function intakeCashflow(plan: Pick<ServerPlan, "planType" | "answers">, coach: CoachState): { flow: CashflowScenarios; decorate: (markdown: string) => string; rebuild: MoneyRebuild; /** 사람 / 할 수 있는 양을 바꿔 셈한다(null 이면 그대로) */ withTeam: (team: string | null) => MoneyRebuild } | null {
   const intake = readIntake(plan.answers);
   const scenario = intake ? intakeScenarioInputs(coach, intake) : null;
   if (!intake || !scenario || "missing" in scenario || implausibleMoneyFromFields(coach.fields).length || !cashflowScenariosEnabled()) return null;
   const money = intakeCashflowMoney(intake, scenario), fields = coach.fields;
   // 표의 '대표님이 정한 값'은 직접 답한 값일 때만 맞다 — AI 초안으로 채운 값이면 그렇게 적는다
   const drafted = (key: string) => coach.fields.find(field => field.key === key)?.basis === "proposal";
-  const costId = drafted("cost") ? intakeQuestions(intake, coach).find(question => question.fieldKey === "cost")?.id : undefined, costFrom = costId ? intake.answers[costId]?.fittedFrom : undefined;
-  const proposed = { cost: drafted("cost"), capacity: drafted("capacity"), goal: drafted("goal"), setup: drafted("setupCost"), ...(typeof costFrom === "number" ? { costFrom } : {}) };
+  const proposed: NonNullable<CashflowScenarios["proposed"]> = { cost: drafted("cost"), capacity: drafted("capacity"), goal: drafted("goal"), setup: drafted("setupCost") };
   const marked = (one: CashflowScenarios | null) => (one ? { ...one, proposed } : null);
   const flow = marked(cashflowFromFields(fields, money));
   if (!flow) return null;
+  const from = (source: typeof fields): MoneyRebuild => patch => marked(cashflowFromFields(
+    patch.budgetAdd ? source.map(field => (field.key === "budget" ? { ...field, value: `${(flow.budget ?? 0) + patch.budgetAdd!}원` } : field)) : source,
+    { ...money, ...(patch.unitPrice ? { unitPrice: patch.unitPrice } : {}), ...(patch.monthlyFixedCost != null ? { monthlyFixedCost: patch.monthlyFixedCost } : {}) },
+  ));
+  const withTeam = (team: string | null) => from(team == null ? fields : fields.map(field => (field.key === "capacity" ? { ...field, value: team } : field)));
+  const plain = from(fields);
+  let rebuild = plain;
+  // 예산에 맞춰 줄인 값(fit-guess.ts)이면 줄이기 전 크기를 함께 둔다. 지금 예산 때문에 정말 안 될 때만 — 글을 쓴 뒤 예산을 올린 계획서가 '예산이 모자라 줄였다'고 했다(독립 대조 2차)
+  const firstOf = (key: string) => { const id = drafted(key) ? intakeQuestions(intake, coach).find(question => question.fieldKey === key)?.id : undefined; return id ? intake.answers[id]?.fittedFrom : undefined; };
+  const cost = firstOf("cost"), capacity = firstOf("capacity");
+  if (typeof cost === "number" && cost > flow.monthlyFixedCost) {
+    // 줄이기 전 크기는 줄이기 전 사람 · 할 수 있는 양으로 셈한다
+    const team = drafted("capacity") ? String(capacity ?? fields.find(field => field.key === "capacity")?.value ?? "") || null : null, before = withTeam(team), full = before({ monthlyFixedCost: cost });
+    if (full && !fitsBudget(full) && onlyBudget(cost, before)) {
+      proposed.costFrom = cost;
+      // 예산을 늘리면 우리가 크기도 다시 키운다 — 줄인 크기로 세어 '3,400만 원으로 늘려야 합니다'라 하고, 그대로 답하면 다시 모자란다고 했다
+      rebuild = patch => (patch.budgetAdd && patch.monthlyFixedCost == null ? sizeForBudget(cost, team, one => more => withTeam(one)({ ...patch, ...more, budgetAdd: patch.budgetAdd! + (more.budgetAdd ?? 0) })).flow : plain(patch));
+    }
+  }
   return {
     flow,
-    rebuild: patch => marked(cashflowFromFields(
-      patch.budgetAdd ? fields.map(field => (field.key === "budget" ? { ...field, value: `${(flow.budget ?? 0) + patch.budgetAdd!}원` } : field)) : fields,
-      { ...money, ...(patch.unitPrice ? { unitPrice: patch.unitPrice } : {}), ...(patch.monthlyFixedCost != null ? { monthlyFixedCost: patch.monthlyFixedCost } : {}) },
-    )),
+    rebuild,
+    withTeam,
     decorate: markdown => {
       const table = markdown.split("\n").map(row => /^\| 판매가 \|/.test(row) && drafted("price") || /^\| 한 [^|]+당 비용 \|/.test(row) && drafted("unitCost") ? row.replace("대표님이 정한 값", "AI 초안 값(확인 필요)") : row).join("\n");
       // 운영 중인 사업은 '지금 실적'이 어디서 왔는지(실적 매출 ÷ 기간 ÷ 가격)를 표 아래에 그대로 밝힌다
