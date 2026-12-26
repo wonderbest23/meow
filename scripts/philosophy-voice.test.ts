@@ -233,6 +233,9 @@ async function main() {
     assert.equal(guardPhilosophyQuotes(body('손자는 『손자병법』에서 "상대를 알고 나를 알면 백 번 겨뤄도 이긴다"고 했습니다.')).removed, 1);
     assert.equal(guardPhilosophyQuotes(body('맹자는 『맹자』에서 "하늘이 누군가에게 큰일을 맡기려 할 때는 먼저 마음을 괴롭게 하고 몸을 고단하게 한다."라고 했습니다.')).removed, 1, "Mencius without the hopeful second half");
     assert.equal(guardPhilosophyQuotes(body('에머슨은 『자기 신뢰』에서 "너 자신을 알라"라고 했습니다.')).removed, 1);
+    // 인용을 지우면 그것을 가리키던 다음 문장도 함께 — 인용에 기대지 않는 문장은 남는다(2026-12-26 카페 견본: '손님을 세는 일이 그 용기입니다'만 남았다)
+    for (const lean of ["점심 길에서 손님을 세는 일이 그 용기입니다.", "이 말은 첫 손님 앞에서도 맞습니다."]) assert.equal(guardPhilosophyQuotes(`첫 문장입니다. 에머슨은 『자기 신뢰』에서 "너 자신을 알라"라고 했습니다. ${lean} 이번 주에 세 곳을 봅니다.`).markdown, "첫 문장입니다. 이번 주에 세 곳을 봅니다.", lean);
+    assert.equal(guardPhilosophyQuotes('에머슨은 『자기 신뢰』에서 "너 자신을 알라"라고 했습니다. 이 가게의 첫 손님은 이웃입니다.').markdown, "이 가게의 첫 손님은 이웃입니다.");
     // 따옴표 없는 블록 인용 + 다음 줄 출처
     const block = "> 천 리 길도 한 걸음부터 시작된다\n> — 노자\n\n이번 주에는 관심 조사 글을 올립니다.";
     assert.equal(guardPhilosophyQuotes(block).markdown, "이번 주에는 관심 조사 글을 올립니다.");

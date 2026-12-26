@@ -37,11 +37,11 @@ export function htmlToText(html: string): string {
 
 
 
-const titleOf = (html: string) => htmlToText(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? "");
+export const titleOf = (html: string) => htmlToText(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? "");
 const blocked = (reason: Extract<CheckResult, { state: "blocked" }>["reason"]): CheckResult => ({ state: "blocked", reason });
 
 /** 몸통을 앞 max 바이트까지만 읽는다(아주 큰 화면을 통째로 받지 않는다) */
-async function boundedText(res: Response, max: number): Promise<string> {
+export async function boundedText(res: Response, max: number): Promise<string> {
   if (!res.body) return "";
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];

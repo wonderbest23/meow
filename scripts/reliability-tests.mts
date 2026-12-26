@@ -440,6 +440,11 @@ suites.push("rule-benefit-attach"); // 혜택 붙이기(2026-12-22 사장님 "�
 suites.push("rule-device-talk-owner"); // 기기 대화의 주인(2026-12-23 미리보기: 계정 A 의 사업 전 대화가 같은 브라우저의 계정 B 화면에 보이고 B 의 서버 기록으로 올라갔다) — 사본에 주인을 적고 서버가 확인한 지금 계정일 때만 읽는다 · 로그아웃 · 계정 바뀜 뒤 oneulstart.talk.* 0 · 주인 확인 없는 읽기 길 없음(소스) · 확인이 없으면 올리지 않고 서버도 주인이 다르면 거절 · 옛 화면의 쓰기(말 보내기 · 기록 올리기 · 지우기)는 그 화면의 주인을 싣고 서버가 지금 계정과 다르면 내용을 쓰기 전에 거절(길을 직접 부름) · 그 답에 화면은 많아야 한 번 새로 고침 · 스스로 새로 불러오는 화면은 이미 한 새 대화 지시(?new=1)를 되풀이하지 않음
 suites.push("rule-device-keys"); // 기기 저장소 열쇠 표 한 곳(lib/client/device-keys.json) — 소스의 localStorage · sessionStorage 자리는 모두 표에 있다(모르는 열쇠 = 빨강 · 식으로 만든 열쇠는 이름을 적는다) · 계정 것은 로그아웃 · 계정 바뀜 뒤 하나도 없다 · 지우기는 표를 읽는다 · 남기는 계정 것은 시험의 목록과 같다
 suites.push("rule-stated-business-name"); // 손님이 댄 가게 이름이 사업 이름(2026-12-24 운영: "가게 이름은 '꽃담'이에요 …" → '새가게' 등 아홉 건) — 사업을 시작하는 말에서 가게 · 업체 · 상호 이름을 분명히 댔으면 코드가 읽어 확정(칩 [새 사업으로] · 첫 사업 문장 · save_facts 세 길 모두 · 목록 · 물음에 그 이름) · 못 정함 · 고민 · 물음 · 사람 이름은 읽지 않음 · 절차 말('새 사업으로 시작할게요')은 지은 이름 · 업종 짐작을 바꾸지 않음 · 이름을 댄 문장의 업종 짐작은 이름 읽기를 끈 것과 같음(짐작하는 길은 이름 읽기를 부르지 않는다) · 표현 틀은 표 한 곳(data/talk/stated-name.json)
+suites.push("plan-local-facts"); // 계획서의 '찾은 값' — 주소 · 숫자 · 이름 · 동네가 찾은 쪽 글과 맞는 값만 표에 오른다(2026-12-25)
+suites.push("rule-plan-worth"); // 돈을 받는 계획서의 값어치(2026-12-25 사장님 "계획서를 9,900원 값어치 하게 고쳐") — 돈 나누기 · 남길 돈별 판매 · 바꾸면 · 코드가 정한 결론 · 출처 · 짧음 · 한 번에 쓰기와 예전 길
+suites.push("rule-start-path"); // 계획서 끝 '이제 시작해요' — 사업자등록 · 사무실 · 세무사 · 홈페이지 · 첫 홍보로 가는 길이 실제로 있는 곳만, 업종에 맞게
+suites.push("rule-docx-columns"); // 워드 표는 칸마다 실제 폭을 가진다(2026-12-26 아이폰 · 맥 미리보기에서 계획서 표가 한 글자 폭으로 찌그러짐) — 워드를 만드는 세 곳 모두
+suites.push("rule-file-pages"); // 돈 내고 받는 파일의 쪽 나누기 — 표의 마지막 한 줄만 다음 쪽에 홀로 남지 않고, 워드 쪽 넘김이 미리보기에서 빈 네모로 보이지 않는다
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";

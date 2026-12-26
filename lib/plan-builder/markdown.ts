@@ -51,9 +51,20 @@ export function splitLeadLabel(tokens: Token[] | undefined): { label: string; re
  * ```plan-chart 펜스는 코드 블록이 아니라 인라인 SVG 차트로 그리고,
  * 나머지 코드 블록은 기본 렌더러에 맡긴다(false 반환).
  */
+const escapeHtml = (text: string) => text.replace(/&(?!(?:#\d+|#x[\da-f]+|[a-z]+);)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const planMarked = new Marked({ async: true }).use(NO_STRIKETHROUGH).use({
   walkTokens: alignNumericColumns,
   renderer: {
+    /*
+     * 본문은 AI 와 웹에서 온 글이 섞인 자료다 — 태그는 글자로 보이고(줄바꿈 <br>만 그대로), 누르는 주소는 http(s) · 메일 · 전화 · 문서 안만, 그림은 설명 글만 남긴다.
+     * 화면이 이 HTML 을 그대로 그리므로(DocumentWorkspace) 여기 한 곳에서 막는다.
+     */
+    html({ text }) { return /^\s*<br\s*\/?>\s*$/i.test(text) ? "<br>" : escapeHtml(text); },
+    link({ href, tokens }) {
+      const inner = this.parser.parseInline(tokens);
+      return /^(?:https?:\/\/|mailto:|tel:|#|\/(?!\/))/i.test(href.trim()) ? `<a href="${escapeHtml(href.trim())}">${inner}</a>` : inner;
+    },
+    image({ text }) { return escapeHtml(text); },
     code({ text, lang }) {
       if (lang !== CHART_FENCE_LANG) return false;
       const spec = parseChartSpec(text);

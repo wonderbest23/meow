@@ -157,6 +157,8 @@ function sentences(line: string, spans: Span[]): Array<{ start: number; end: num
 type Judge = (quote: string, context: string, linked?: boolean) => QuoteGuardReason | null;
 
 /** 본문에서 출처가 맞지 않는 명언 문장을 지운다. 지운 것이 없으면 본문은 글자 그대로다 */
+/** 앞의 인용을 가리키는 문장 — '이 말은 …', '… 그 용기입니다' */
+const LEANS_ON_QUOTE = /(?:^|\s)(?:이|그)\s*(?:말|뜻|문장|이야기|구절|가르침|글)(?=[은는이을를도처의에\s,])|(?:^|\s)(?:이|그)\s[가-힣]{1,8}(?:입니다|이다|인 셈입니다)[.!]?$/;
 export function guardPhilosophyQuotes(markdown: string, options: { allowedIds?: readonly string[]; maxQuotes?: number; keepFrom?: string } = {}): QuoteGuardResult {
   const allowed = options.allowedIds ? new Set(options.allowedIds) : null;
   // AI가 기존 본문을 다시 쓸 때, 원래 본문에 이미 있던 인용(대표가 직접 넣은 말 등)은 건드리지 않는다 — 새로 생긴 인용만 거른다
@@ -207,6 +209,9 @@ export function guardPhilosophyQuotes(markdown: string, options: { allowedIds?: 
         reject(reason, span.inner);
         cut(i, range);
         if (lead) cut(i, lead);
+        // 인용을 받아 잇는 문장도 함께 — 인용만 지우면 '손님을 세는 일이 그 용기입니다'처럼 가리킬 것이 없는 문장이 남는다
+        const after = at >= 0 ? ranges[at + 1] : undefined;
+        if (after && LEANS_ON_QUOTE.test(line.slice(after.start, after.end).trim())) cut(i, after);
         if (nextAttribution) dropLine.add(i + 1);
       }
     } else {

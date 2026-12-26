@@ -963,4 +963,9 @@ export const zh: Catalog = {
   "homepage.pick.done.edit": "修改",
   "consents.photo.on": "已同意在生成主页AI方案和照片时发送给Google。",
   "consents.photo.off": "已关闭同意。今后生成AI方案和照片时不会发送给Google。",
+  "plan.start.title": "现在开始吧",
+  "plan.start.done": "已完成",
+  "plan.lead.label": "这份计划的结论",
+  "plan.lead.today": "今天要做的事",
+  "plan.money.fold": "卖多少{unit}能剩多少钱",
 };

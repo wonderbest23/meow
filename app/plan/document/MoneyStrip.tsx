@@ -1,5 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import type { EasySummary } from "../../../lib/plan-builder/executive-summary";
+import type { PlanLead } from "../../../lib/plan-builder/plan-lead";
+import { useT } from "../../../lib/i18n/client";
 import styles from "./MoneyStrip.module.css";
 
 const man = (value: number) => Math.round(Math.abs(value) / 10000).toLocaleString("ko-KR");
@@ -23,6 +25,16 @@ export function GoodPoints({ easy }: { easy: EasySummary }) {
   </aside>;
 }
 
+/** 계획서를 열면 처음 보이는 카드 — 결론, 되는 길, 오늘 할 일. 글은 '한눈에 보기' 장에서 그대로 온다(plan-lead.ts) */
+export function PlanLeadCard({ lead }: { lead: PlanLead }) {
+  const t = useT();
+  return <section className={styles.lead} aria-label={t("plan.lead.label")}>
+    <h2>{lead.title}</h2>
+    {lead.detail && <p>{lead.detail}</p>}
+    {lead.first && <div className={styles.first}><span>{t("plan.lead.today")}</span><b>{lead.first}</b></div>}
+  </section>;
+}
+
 /*
  * 계획서 위 숫자 띠(대표 결정 2026-11-30) — 예전 '쉽게 보기' 화면을 없애고 그 안의 막대 하나만 남겼다.
  * 계획서(종이) 바깥 위쪽에 따로 두고 접을 수 있다. 숫자는 문서 돈 장과 같은 계산 값이다(executive-summary.ts easy · 하루 환산은 돈 장과 같은 한 달 영업일).
@@ -30,10 +42,10 @@ export function GoodPoints({ easy }: { easy: EasySummary }) {
  * 처음 자리는 돈 장 표의 띠 경우(easy.headline)다 — 그 자리에서는 경우 이름과 표의 한 달 남는 돈을 그대로 보인다.
  * 예전엔 '본전 + 1'에서 시작해 표에 없는 판매량 · 남는 돈('한 달 31건 팔면 17만 원')이 본문('39건이면 86만 원')과 따로 놀았다(2026-12-13 손님 눈 점검).
  */
-export default function MoneyStrip({ easy }: { easy: EasySummary }) {
+export default function MoneyStrip({ easy, folded = false }: { easy: EasySummary; /** 위에 결론 카드가 있으면 접어 둔다 — 첫 화면의 큰 글씨가 결론과 따로 놀지 않게 */ folded?: boolean }) {
   // 하루 환산은 돈 장과 같은 영업일 · 같은 올림(executive-summary dailyBreakEven) — 예전엔 26일 고정 · 반올림이라 '본전 12개'를 팔아도 모자랐다(손님 여정 2026-11-30 2회차 장면 33)
   const days = easy.perDay ? easy.days : 1, per = easy.perDay ? "하루" : "한 달", unit = easy.unit;
-  const head = easy.headline;
+  const t = useT(), head = easy.headline;
   const safe = Math.max(1, easy.perDay ? easy.dailyBreakEven : easy.breakEven), most = easy.cap ? Math.floor(easy.cap / days) : null;
   // 띠 경우가 처리량 끝에 걸려 반올림으로 한 칸 넘어도 막대 안에 들게 한다
   const cap = most != null && head ? Math.max(most, head.count) : most;
@@ -45,9 +57,11 @@ export default function MoneyStrip({ easy }: { easy: EasySummary }) {
   const named = head && sell === head.count ? head : null;
   const gain = named ? named.net : sell * days * easy.contribution - easy.fixed;
   const at = (count: number) => (count - 1) / Math.max(1, cap - 1);
-  return <details className={styles.strip} open>
+  // 위에 결론 카드가 있으면 접어 두고 이름만 보인다. 펴면 같은 막대다
+  return <details className={styles.strip} data-folded={folded || undefined} open={!folded}>
     <summary aria-label="몇 개 팔면 얼마 남는지 — 누르면 접거나 펴요">
-      <span>
+      {folded && <span className={styles.name}>{t("plan.money.fold", { unit })}</span>}
+      <span className={styles.count}>
         <span className={styles.if}>{named ? `${named.label} · ` : ""}{per} <b>{num(sell)}{unit}</b> {easy.enroll ? "오면" : "팔면"}</span>
         <span className={styles.then} data-neg={gain < 0 || undefined} role="status">{gain >= 0 && gain < 5000
           ? <><em>딱 본전</em>이에요</>

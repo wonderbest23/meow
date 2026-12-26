@@ -1,5 +1,6 @@
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import PptxGenJS from "pptxgenjs";
+import { docxColumnWidths } from "../delivery/docx-columns";
 import { renderLightweightPdf } from "../delivery/lightweight-pdf";
 import { safeFileName } from "../work/make";
 import { buildXlsx, type XlsxCell } from "../work/xlsx";
@@ -26,7 +27,7 @@ async function docx(spec: DocSpec): Promise<Uint8Array> {
     for (const block of section.blocks) {
       if (block.type === "paragraph") children.push(new Paragraph({ spacing: { after: 120 }, children: [run(block.text)] }));
       else if (block.type === "bullets") for (const item of block.items) children.push(new Paragraph({ bullet: { level: 0 }, children: [run(item)] }));
-      else children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [new TableRow({ tableHeader: true, children: block.columns.map((name) => cell(name, true)) }), ...block.rows.map((row) => new TableRow({ children: row.map((text) => cell(text)) }))] }), new Paragraph({ spacing: { after: 120 }, children: [] }));
+      else children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: docxColumnWidths([block.columns, ...block.rows]), rows: [new TableRow({ tableHeader: true, children: block.columns.map((name) => cell(name, true)) }), ...block.rows.map((row) => new TableRow({ children: row.map((text) => cell(text)) }))] }), new Paragraph({ spacing: { after: 120 }, children: [] }));
     }
   }
   const doc = new Document({ creator: "오늘창업", title: spec.title, sections: [{ properties: { page: { margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } }, children }] });

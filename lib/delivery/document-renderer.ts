@@ -1,4 +1,6 @@
+import { readableUrl } from "./readable-url";
 import JSZip from "jszip";
+import { DOCX_TEXT_WIDTH, docxColumnWidths, docxShares } from "./docx-columns";
 import { officialDate } from "./official-date";
 import { stripBidiControls } from "../text/bidi";
 import {
@@ -9,8 +11,8 @@ import {
   Header,
   HeadingLevel,
   Packer,
-  PageBreak,
   PageNumber,
+  LineRuleType,
   Paragraph,
   ShadingType,
   Table,
@@ -97,6 +99,8 @@ class TextRun extends DocxTextRun {
 function inlineText(tokens: Token[] | undefined, fallback = ""): string {
   if (!tokens?.length) return fallback.replace(/\s+/g, " ").trim();
   return tokens.map((token) => {
+    // 표 칸도 주소까지 남긴다(PDF 와 같은 표기) — 예전 Word 는 표 안의 출처가 이름만 남아 따라갈 수 없었다
+    if (token.type === "link") return `${inlineText(token.tokens, token.text)} (${readableUrl(token.href)})`;
     if ("tokens" in token && Array.isArray(token.tokens)) return inlineText(token.tokens, "text" in token ? String(token.text) : "");
     if (token.type === "br") return "\n";
     if ("text" in token) return String(token.text);
@@ -117,7 +121,7 @@ function docxRuns(tokens: Token[] | undefined, fallback = ""): TextRun[] {
       return [new TextRun({ text: token.text, font: "Consolas", shading: { type: ShadingType.CLEAR, fill: "EEF2F0" } })];
     }
     if (token.type === "link") {
-      return [new TextRun({ text: `${inlineText(token.tokens, token.text)} (${token.href})`, color: colors.ink, underline: {} })];
+      return [new TextRun({ text: `${inlineText(token.tokens, token.text)} (${readableUrl(token.href)})`, color: colors.ink, underline: {} })];
     }
     if (token.type === "br") return [new TextRun({ break: 1 })];
     if ("tokens" in token && Array.isArray(token.tokens)) return docxRuns(token.tokens, "text" in token ? String(token.text) : "");
@@ -158,7 +162,8 @@ function fieldTable(fields: Array<{ label: string; value: string }>, pairs: 1 | 
       ]),
     }));
   }
-  return new Table({ width: { size: width, type: WidthType.PERCENTAGE }, alignment: AlignmentType.CENTER, borders: formBorders, rows });
+  const shares = pairs === 2 ? [labelWidth, 50 - labelWidth, labelWidth, 50 - labelWidth] : [labelWidth, 100 - labelWidth];
+  return new Table({ width: { size: width, type: WidthType.PERCENTAGE }, columnWidths: docxShares(shares, Math.round(DOCX_TEXT_WIDTH * width / 100)), alignment: AlignmentType.CENTER, borders: formBorders, rows });
 }
 
 /** '□ 소제목' 줄 — 본문 안 작은 제목과 굵은 머리말 문단이 같이 쓴다 */
@@ -218,6 +223,7 @@ function chartTable(points: ChartPoint[], breakEvenMonth: number | null): Table 
 
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
+    columnWidths: docxShares([22, 28, 28, 22]),
     borders: {
       top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
       bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
@@ -335,6 +341,7 @@ function docxBlocks(document: BusinessDocument, overviewFields?: DocumentProject
       const aligns = table.header.map((_, column): CellAlign => table.align[column] === "center" ? "center" : table.align[column] === "right" ? "right" : "left");
       blocks.push(new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
+        columnWidths: docxColumnWidths(rows.map(row => row.map(cell => inlineText(cell.tokens, cell.text)))),
         borders: formBorders,
         rows: rows.map((row, rowIndex) => new TableRow({
           tableHeader: rowIndex === 0,
@@ -378,6 +385,9 @@ function docxBlocks(document: BusinessDocument, overviewFields?: DocumentProject
   return blocks;
 }
 
+/** 새 쪽에서 시작 — 쪽 넘김 글자(PageBreak)는 아이폰 · 맥 미리보기에서 빈 네모로 보여, 높이 없는 문단의 '앞에서 쪽 나누기'로 넘긴다 */
+const nextPage = () => new Paragraph({ pageBreakBefore: true, spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT }, children: [] });
+
 function coverBlocks(document: BusinessDocument, project: DocumentProjectMeta, first: boolean): Array<Paragraph | Table> {
   const fields = project.coverFields?.length ? project.coverFields : [
     { label: "프로젝트", value: project.title },
@@ -386,7 +396,7 @@ function coverBlocks(document: BusinessDocument, project: DocumentProjectMeta, f
     { label: "문서 버전", value: document.versionLabel },
   ];
   return [
-    ...(!first ? [new Paragraph({ children: [new PageBreak()] })] : []),
+    ...(!first ? [nextPage()] : []),
     // 제목을 굵은 검정 줄 두 개 사이에 가운데로 둔다
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -415,7 +425,7 @@ function coverBlocks(document: BusinessDocument, project: DocumentProjectMeta, f
       indent: { left: 120, right: 120 },
       spacing: { before: 2000, after: 100 },
     }),
-    new Paragraph({ children: [new PageBreak()] }),
+    nextPage(),
   ];
 }
 

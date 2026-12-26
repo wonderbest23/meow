@@ -975,6 +975,11 @@ export const ko = {
   "homepage.pick.done.edit": "고치기",
   "consents.photo.on": "홈페이지 AI 시안 · 사진을 만들 때 구글로 보내는 데 동의했어요.",
   "consents.photo.off": "동의를 껐어요. 이제 AI 시안 · 사진을 만들 때 구글로 보내지 않아요.",
+  "plan.start.title": "이제 시작해요",
+  "plan.start.done": "끝났어요",
+  "plan.lead.label": "이 계획의 결론",
+  "plan.lead.today": "오늘 할 일",
+  "plan.money.fold": "몇 {unit} 팔면 얼마 남나",
 } as const;
 
 export type MessageKey = keyof typeof ko;

@@ -4,8 +4,10 @@ import { coachAmount, checkCoachFeasibility } from "./coach-feasibility";
 import { intakeCashflowMoney, intakeScenarioInputs, readIntake } from "./intake-core";
 import { buildPlanBusinessContext, type ContextField } from "./context/build";
 import { calculateFinancials, collectFinancialInputs, describeFinancialFields } from "./financials";
+import { chartsCareful } from "./plan-money";
 import { breakEvenPer, cashflowFromFields, cashflowScenariosEnabled, headlineFigures, implausibleMoneyFromFields, perDayCount, type Scenario } from "./cashflow-scenarios";
 import { comparePeriods, metricValue, periodDays, periodLabel, previousPeriod, readOperatingState } from "./operating-records";
+import { planLead, type PlanLead } from "./plan-lead";
 import type { ServerPlan } from "./plan-server-store";
 
 export type SummaryLine = { label: string; value: string; basis: "user" | "proposal" | "calculation" | "missing"; sourceIds: string[] };
@@ -15,6 +17,8 @@ export type ExecutiveSummary = {
   note: string;
   /** 쉽게 보기(2026-11-13) — 문서 돈 장과 같은 계산 값. 새로 시작하는 사업에서 계산이 될 때만 있다 */
   easy?: EasySummary;
+  /** 맨 위 카드 — 결론 · 되는 길 · 오늘 할 일(plan-lead.ts). '한눈에 보기' 장이 그 꼴일 때만 */
+  lead?: PlanLead;
 };
 /*
  * 띠 경우(2026-12-13) — 숫자 띠가 처음 보이는 판매량과 한 달 남는 돈. 돈 장 표의 한 줄(같은 이름 · 같은 판매량 · 같은 남는 돈)이고,
@@ -35,7 +39,7 @@ function excerpt(value: string, max: number) {
   return `${candidate.slice(0, boundary > max / 2 ? boundary : max - 1).replace(/[\d,.+-]+$/, "").trimEnd()}…`;
 }
 
-export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "planType" | "updatedAt" | "answers">, business: Business = {}): ExecutiveSummary {
+export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "planType" | "updatedAt" | "answers"> & { sections?: Record<string, { markdown?: string } | undefined> }, business: Business = {}): ExecutiveSummary {
   const coach = readCoach(plan.answers);
   const context = buildPlanBusinessContext({ answers: plan.answers, business: coach?.business ?? business });
   const fields = new Map(coach?.fields.map(field => [field.key, field]) ?? []);
@@ -145,6 +149,7 @@ export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "p
     "숫자는 계획 값이에요(실적 아님).",
     baseline && period && periodDays(baseline) !== periodDays(period) ? "비교 기간 길이가 달라 합계 차이만으로 나아졌다고 보기 어려워요." : "",
   ].filter(Boolean).join(" ");
+  const lead = planLead(plan.sections?.["overview/summary"]?.markdown, plan.sections?.["summary/executive"]?.markdown);
   const blocks = [
       { id: "business", title: "사업과 고객", lines: [businessLine, customer] },
       { id: "offer", title: "제공안과 판매", lines: [offer, line("거래 조건", `${price.value} / ${channel.value}`, price.basis === "proposal" || channel.basis === "proposal" ? "proposal" : "user", [...price.sourceIds, ...channel.sourceIds], 120)] },
@@ -156,16 +161,17 @@ export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "p
   return {
     version: 1, title: plan.title, planType: plan.planType, sourceVersion: `${plan.id}:${plan.updatedAt}:coach-${coach ? coachDocumentRevision(coach) : "legacy"}:operations-${operations.revision}`,
     abbreviated, note, blocks,
+    ...(lead ? { lead } : {}),
     ...(flow && !implausible.length && flow.contribution > 0 && flow.breakEven > 0 ? { easy: {
-      headline: easyHeadline(flow), unit: flow.unit, price: flow.unitPrice, perDay: flow.daily && flow.breakEven / flow.days >= 1, days: flow.days, dailyBreakEven: breakEvenPer(flow.breakEven, flow.days), enroll: flow.shape.cycle === "enroll", contribution: flow.contribution, fixed: flow.monthlyFixedCost,
+      headline: easyHeadline(flow, chartsCareful(plan.sections)), unit: flow.unit, price: flow.unitPrice, perDay: flow.daily && flow.breakEven / flow.days >= 1, days: flow.days, dailyBreakEven: breakEvenPer(flow.breakEven, flow.days), enroll: flow.shape.cycle === "enroll", contribution: flow.contribution, fixed: flow.monthlyFixedCost,
       breakEven: flow.breakEven, cap: flow.capacity?.volume ?? null, budget: flow.operating ? null : flow.budget, limit: flow.setupLimit, shortfall: flow.operating ? 0 : flow.reviewShortfall,
     } } : {}),
   };
 }
 
 /** 숫자 띠의 첫 자리 — 돈 장 표의 띠 경우 그대로. 띠가 하루로 보이면 돈 장의 '(하루 약 ○개)'와 같은 값 */
-function easyHeadline(flow: NonNullable<ReturnType<typeof cashflowFromFields>>): EasyHeadline | null {
-  const head = headlineFigures(flow);
+function easyHeadline(flow: NonNullable<ReturnType<typeof cashflowFromFields>>, careful: boolean): EasyHeadline | null {
+  const head = headlineFigures(flow, careful ? "careful" : undefined);
   if (!head) return null;
   const perDay = flow.daily && flow.breakEven / flow.days >= 1;
   return { key: head.key, label: head.label, volume: head.volume, count: perDay ? perDayCount(head.volume, flow.days) : head.volume, net: head.net };

@@ -1,0 +1,42 @@
+/*
+ * 계획서 맨 위 카드 — 결론 하나, 되는 길 하나, 오늘 할 일 하나(2026-12-26 사장님: 읽고 나면 실제로 시작하게).
+ * 휴대폰에서 계획서를 열면 첫 말이 숫자 띠의 '한 달에 190만 원 모자라요'였고, 무엇을 하면 되는지는 한참 아래에 있었다.
+ *
+ * 새로 셈하지 않는다. '한눈에 보기' 장에 적힌 글에서 그대로 뽑는다 — 첫 문단은 계산이 정한 결론(plan-money.ts)이고,
+ * 카드와 본문이 다른 말을 할 수 없다. 그 꼴이 아니면(예전 계획서 · 손님이 고친 글) 카드를 그리지 않는다.
+ */
+export type PlanLead = { title: string; detail: string; first: string | null };
+
+const plain = (text: string) => text.replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+
+/** 마지막 장의 끝 문장 — 지시문이 '오늘 할 일 하나'로 끝맺게 한다. 그 뒤에 시스템이 돈 표를 붙이므로 맨 끝 문단이 아니라 '오늘 …'으로 끝나는 마지막 문단을 찾는다 */
+function todayTask(markdown: string | undefined | null): string | null {
+  const last = (markdown ?? "").split(/\n\s*\n/).reverse().map(block => plain(block).match(/(?:^|[.!?]\s+)(오늘(?=[은\s:]).{8,140}?[.!?])$/)?.[1]).find(Boolean);
+  const task = last?.replace(/^오늘(?:\s*(?:할|하실)\s*일)?(?:은|:)?\s*(?:하나(?:입니다)?[,.:]?\s*)?/, "").trim();
+  return task && task.length >= 8 ? task : null;
+}
+
+/** '이번 주에 할 일' 첫 줄의 첫 문장 */
+function firstTask(markdown: string): string | null {
+  const lines = markdown.split("\n"), at = lines.findIndex(line => /^#{2,3}\s*이번 주에 할 일/.test(line));
+  if (at < 0) return null;
+  const after = lines.slice(at + 1), end = after.findIndex(line => /^#{1,3}\s/.test(line));
+  const item = (end < 0 ? after : after.slice(0, end)).find(line => /^\s*(?:1[.)]|[-*])\s+/.test(line));
+  const text = item ? plain(item.replace(/^\s*(?:1[.)]|[-*])\s+/, "")) : "";
+  return text.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? (text || null);
+}
+
+/** 결론이 길면 한 문단이 벽처럼 보인다 — 되는 길 · 지금 조건 · 계약 전에 볼 것을 문단으로 나눈다(글은 그대로) */
+export const splitWay = (markdown: string) => markdown.replace(/^((?:[^\n]*[.!?] )?길은 [^\n]*?[.!?])[ \t]+(?=지금 조건 그대로는 어렵습니다\.)/m, "$1\n\n").replace(/^(지금 조건 그대로는 어렵습니다\.[^\n]*?[.!?])[ \t]+(?=건축물대장에 오피스텔)/m, "$1\n\n");
+
+/** summary: '한눈에 보기' 장 · closing: 마지막 장 */
+export function planLead(markdown: string | undefined | null, closing?: string | null): PlanLead | null {
+  if (!markdown) return null;
+  const first = plain(markdown.replace(/^\s*#.*\n/, "").split(/^#{1,3}\s/m)[0]);
+  const way = first.match(/^(길은 (?:있습니다|하나입니다|둘입니다))\. (.+?[.!?])(?= 지금 조건 그대로는 어렵습니다\.|$)/);
+  const task = todayTask(closing) ?? firstTask(markdown);
+  if (way) return { title: way[1], detail: way[2], first: task };
+  const go = first.match(/이 숫자라면 해 볼 만합니다\.(?: 조건은 (.+?)입니다\.)?/);
+  if (go) return { title: "해 볼 만합니다", detail: go[1] ? `조건은 ${go[1]}입니다.` : "", first: task };
+  return null;
+}

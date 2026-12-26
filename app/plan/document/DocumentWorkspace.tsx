@@ -19,9 +19,12 @@ import editorStyles from "../InlineDocEditor.module.css";
 import DocumentSourceReview, { type DocumentReviewSource } from "./DocumentSourceReview";
 import type { StoredSection } from "../../../lib/plan-builder/plan-store";
 import type { ExecutiveSummary } from "../../../lib/plan-builder/executive-summary";
-import MoneyStrip, { GoodPoints } from "./MoneyStrip";
+import { useT } from "../../../lib/i18n/client";
+import MoneyStrip, { GoodPoints, PlanLeadCard } from "./MoneyStrip";
 import { useHomepageStatus } from "../use-homepage";
 import { journeyNext, type HomepageStatus } from "../../../lib/plan-builder/journey";
+import { startPath } from "../../../lib/plan-builder/start-path";
+import { trackFunnel } from "../../../lib/funnel/client";
 import { loadState } from "../../../lib/plan-builder/plan-store";
 import { PPT_GENERATION_VERIFIED } from "../../../lib/plan-builder/deck-availability";
 import { FactCard, FactPopover, highlightFacts, pendingFactChanges, previewFactChanges, useFactEdit } from "./FactEdit";
@@ -149,6 +152,24 @@ function NextStepButton({ planId, homepage, header = false, size = "default" }: 
   /* 머리줄(PC) 단추는 이름만 — '다음 단계 · 홈페이지 만들기'의 앞말은 단추 자리가 이미 말한다(r37 글 점검). 낭독기는 aria-label 로 듣는다 */
   if (header) return <AppButton variant="primary" size="small" className={`${paneHeader.btn} ${paneHeader.primary}`} href={next.href} aria-label={`다음 단계: ${next.title}`}><b>{next.title}</b><ChevronRight size={16} aria-hidden="true" /></AppButton>;
   return <AppButton variant="primary" size={size} className={styles.nextButton} href={next.href}><span>다음 단계</span><b>{next.title}</b><ChevronRight size={20} aria-hidden="true" /></AppButton>;
+}
+
+/** 계획서 맨 끝 '이제 시작해요' — 신고 · 주소 · 사업자등록 · 홈페이지 · 세무 · 홍보로 바로 가는 줄. 이 사업에 필요 없는 줄은 없다 */
+function StartPath({ planId, homepage }: { planId: string; homepage: HomepageStatus }) {
+  const plan = loadState().plans.find(item => item.id === planId), steps = plan ? startPath(plan, homepage) : [];
+  // 계획서가 실제 시작으로 이어지는지 — 어느 줄에서 멈추는지 세어야 고친다. 사업 내용은 보내지 않는다
+  const count = steps.length, finished = steps.filter(step => step.done).length;
+  useEffect(() => { if (count) trackFunnel("start_path_view", { steps: count, done: finished }); }, [planId, count, finished]);
+  const t = useT();
+  if (!steps.length) return null;
+  return <section className={styles.startPath} aria-labelledby="start-path-title" data-start-path="">
+    <h2 id="start-path-title">{t("plan.start.title")}</h2>
+    <ol>{steps.map(step => <li key={step.id}><Link href={step.href} data-start-step={step.id} data-done={step.done || undefined} onClick={() => trackFunnel("start_path_click", { step: step.id })}>
+      <i aria-hidden="true">{step.done ? <Check size={16} strokeWidth={2.5} /> : null}</i>
+      <span><b>{step.title}</b><small>{step.done ? t("plan.start.done") : step.line}</small></span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </Link></li>)}</ol>
+  </section>;
 }
 
 /**
@@ -586,8 +607,9 @@ export default function DocumentWorkspace(props: Props) {
    * 숫자 띠(대표 결정 2026-11-30) — 예전 '쉽게 보기' 화면 대신 계획서 맨 앞(1장 · 전체 이어 읽기) 위, 종이 바깥에 막대 하나만 둔다.
    * 쓰는 중 · 고치는 중에는 숫자가 바뀌는 중이라 두지 않는다.
    */
-  const moneyStrip = props.summary?.easy && !props.writing && !factMode && !editing && (continuous || chapter === 0)
-    ? <div className={styles.moneyWrap}><MoneyStrip easy={props.summary.easy} /></div> : null;
+  const front = !props.writing && !factMode && !editing && (continuous || chapter === 0);
+  const moneyStrip = front && (props.summary?.lead || props.summary?.easy)
+    ? <div className={styles.moneyWrap}>{props.summary.lead && <PlanLeadCard lead={props.summary.lead} />}{props.summary.easy && <MoneyStrip easy={props.summary.easy} folded={!!props.summary.lead} />}</div> : null;
   const stripEdit = <button type="button" className={styles.stripButton} disabled={!grouped.length || (factEditable && !!props.writing)} onClick={() => { if (factEditable) { setFactMode(true); return; } setEditing(!editing); }}><PenLine size={14} aria-hidden="true" />{editing ? "수정 마치기" : "직접 고치기"}</button>;
   return <Root ref={rootRef as never} className={`${frame.page} ${styles.page}`} data-embedded={pane ? "" : undefined} data-studio-pc={studioPc ? "" : undefined} data-bar-hidden={studioHeader && !wide && !factMode ? "" : undefined} onClickCapture={paneLinkCapture(nav, planId)}>
     <BusinessAppChrome title="사업계획서" backHref={back} showRail={!isSample} documentToc={documentToc} titleHeading={!bodyTitle}>
@@ -644,7 +666,8 @@ export default function DocumentWorkspace(props: Props) {
                   actions={studioPc && list.some(section => previews.has(section.key)) ? <><StatusBadge tone="info">대화로 고치는 중</StatusBadge>{chapterActions(index, name)}</> : chapterActions(index, name)} />
                 {/* 전체 문서 돈 장 머리 — 표를 읽기 전에 이 계획의 좋은 점을 계산 값으로 먼저 보인다(대표 결정 2026-11-13) */}
                 {props.summary?.easy && !isSample && !factMode && /재무|돈/.test(name) && <GoodPoints easy={props.summary.easy} />}
-                {index === 0 && !!props.overview?.length && <table className={styles.overview}><caption>일반 현황</caption><tbody>{props.overview.map(field => <tr key={field.label}><th scope="row">{field.label}</th><td>{field.value}</td></tr>)}</tbody></table>}
+                {/* 결론 카드가 맨 앞에 있으면 사업명 · 업종 · 진행 단계를 되풀이하는 표는 화면에 두지 않는다(내려받는 PDF · Word 의 양식에는 그대로) */}
+                {index === 0 && !!props.overview?.length && !props.summary?.lead && <table className={styles.overview}><caption>일반 현황</caption><tbody>{props.overview.map(field => <tr key={field.label}><th scope="row">{field.label}</th><td>{field.value}</td></tr>)}</tbody></table>}
                 {list.map(section => <section className={styles.section} key={section.key} id={`sec-${section.key.replace("/", "-")}`} data-redo={redoKeys.has(section.key) || undefined}>
                   <DocumentSectionHeading number={props.numbering.get(section.key)?.num} title={section.sectionTitle} />
                   {redoKeys.has(section.key) && <p className={styles.redoTag} role="status">바뀐 내용으로 다시 쓰는 중이에요</p>}
@@ -677,6 +700,8 @@ export default function DocumentWorkspace(props: Props) {
                   {studioPc && <AppButton type="button" variant="primary" className={styles.lockedOutlinePay} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton>}
                 </div>
               </section>}
+              {/* 마지막 장 끝 — 읽은 자리에서 실제 시작으로(start-path.ts). 쓰는 중 · 결제 전 · 예시에는 두지 않는다 */}
+              {showNext && planId && !editing && !factMode && (continuous || chapter === grouped.length - 1) && <StartPath planId={planId} homepage={homepage} />}
               {!continuous && !studioPc && <nav className={styles.paging} aria-label="문서 장 이동"><button disabled={chapter === 0} onClick={() => selectChapter(chapter - 1)}><ChevronLeft size={18} />이전 장</button><button disabled={chapter === grouped.length - 1} onClick={() => selectChapter(chapter + 1)}>다음 장<ChevronRight size={18} /></button></nav>}
               {/* 휴대폰 · 좁은 화면: 결제 단추를 화면 아래에 늘 붙여 둔다 — 카드를 끝까지 내려야 단추가 나왔다(대표 지적 2026-11-27, 결제 화면 아래 줄과 같은 방식) */}
               {props.lockedOutline && !props.writing && !factMode && !studioPc && <div className={styles.stickyPay} data-sticky-pay>

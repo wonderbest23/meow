@@ -9,6 +9,7 @@
  *   node --require ./scripts/ledger-test-runtime.cjs --import tsx scripts/plan-eval/run.mts --cases bakery,senior-match
  *   ANTHROPIC_API_KEY=… node --require ./scripts/ledger-test-runtime.cjs --import tsx scripts/plan-eval/run.mts --spend --yes
  *   옵션: --sections market/personas,financials/expenses,summary/roadmap,summary/executive  --legacy  --no-ai-grade  --dump-prompts  --key-from <.env 파일>  --out <폴더>
+ *         --old-path  전체 한 번에 쓰기(whole-plan.ts)를 건너뛰고 예전처럼 장마다 쓴다(비교용)   --whole-only  못 쓴 장을 예전 길로 채우지 않는다
  *         --max-krw 30000  실제 원가 누적이 이 금액에 닿으면 다음 사업을 시작하지 않는다(기본 3만 원)
  */
 import { randomUUID } from "node:crypto";
@@ -26,7 +27,7 @@ const spend = flag("spend");
  */
 const legacy = flag("legacy");
 const variant = legacy ? "legacy" : "current";
-if (legacy) Object.assign(process.env, { PLAN_SECTION_PROMPT: "v1", PLAN_CASHFLOW_SCENARIOS: "0" });
+if (legacy) Object.assign(process.env, { PLAN_SECTION_PROMPT: "v1", PLAN_CASHFLOW_SCENARIOS: "0", PLAN_WHOLE_WRITER: "0" });
 if (spend && !flag("yes")) throw new Error("실제 AI 비용이 듭니다. --spend --yes 를 함께 주세요.");
 
 // ---- 환경: 운영 DB 차단, AI 제공자 고정 ------------------------------------------------------------
@@ -66,9 +67,25 @@ if (capture) {
   await import("../synthetic-e2e/fake-anthropic.mjs");
   const fake = globalThis.fetch;
   const text = (value: unknown) => (typeof value === "string" ? value : Array.isArray(value) ? value.map(block => (block as { text?: string }).text ?? "").join("\n") : "");
+  // 흘려 받는 호출(동네 조사 · 전체 쓰기)에는 같은 답을 흐름(SSE)으로 — 답 파일이 '['로 시작하면 블록 목록(인용이 붙은 글)으로 읽는다
+  const reply = (stream: boolean, answer: string) => {
+    type Block = { type: string; text?: string; citations?: unknown[]; [key: string]: unknown };
+    let blocks: Block[] = [{ type: "text", text: answer }];
+    if (answer.startsWith("[")) { try { blocks = JSON.parse(answer) as Block[]; } catch { /* 글 그대로 */ } }
+    const usage = { input_tokens: 0, output_tokens: 0 };
+    if (!stream) return new Response(JSON.stringify({ id: "offline", type: "message", role: "assistant", model: "claude-opus-5-6", content: blocks, stop_reason: "end_turn", usage }), { status: 200, headers: { "content-type": "application/json" } });
+    const events: unknown[] = [{ type: "message_start", message: { usage } }];
+    blocks.forEach((block, index) => {
+      if (block.type !== "text") { events.push({ type: "content_block_start", index, content_block: block }, { type: "content_block_stop", index }); return; }
+      events.push({ type: "content_block_start", index, content_block: { type: "text", text: "" } }, ...(block.citations ?? []).map(citation => ({ type: "content_block_delta", index, delta: { type: "citations_delta", citation } })),
+        ...(block.text ?? "").split(/(?<=\n)/).map(text => ({ type: "content_block_delta", index, delta: { type: "text_delta", text } })), { type: "content_block_stop", index });
+    });
+    events.push({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage }, { type: "message_stop" });
+    return new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream" } });
+  };
   globalThis.fetch = async (input, init) => {
     if (String(input instanceof Request ? input.url : input).includes("api.anthropic.com") && typeof init?.body === "string") {
-      const body = JSON.parse(init.body) as { system?: unknown; messages?: Array<{ content: unknown }> };
+      const body = JSON.parse(init.body) as { stream?: boolean; system?: unknown; messages?: Array<{ content: unknown }> };
       const system = text(body.system), user = text(body.messages?.[0]?.content);
       const key = user.match(/작성할 장: [^\n]*\(([a-z]+\/[a-z]+)\)/)?.[1];
       if (key && system.includes("<role>") && system.includes("<sources>")) {
@@ -81,8 +98,7 @@ if (capture) {
       if (offlineDir) {
         const base = join(offlineDir, offlineCase, `call-${++offlineCall}`);
         if (existsSync(`${base}.response.txt`)) {
-          const answer = readFileSync(`${base}.response.txt`, "utf8").trim();
-          return new Response(JSON.stringify({ id: "offline", type: "message", role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: answer }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
+          return reply(body.stream === true, readFileSync(`${base}.response.txt`, "utf8").trim());
         }
         const { messages: _messages, system: _system, ...rest } = body as Record<string, unknown>;
         mkdirSync(join(offlineDir, offlineCase), { recursive: true });
@@ -113,8 +129,10 @@ const { gradeByAi, AI_ITEMS, RUBRIC } = await import("./grade-ai");
 const { saveIntakeCommand, executeIntakeJob } = await import("../../lib/plan-builder/intake-service");
 const { loadPlanState, savePlanState } = await import("../../lib/plan-builder/plan-server-store");
 const { generatePlanOutline, generateAndSaveSection, intakeFinancialTable } = await import("../../lib/plan-builder/section-service");
+const { findPlanFacts, generateAndSaveWholePlan, wholePlanInput } = await import("../../lib/plan-builder/whole-plan-service");
+const { parseLocalFacts } = await import("../../lib/plan-builder/local-facts");
 const { chaptersForType, financialTableOwner } = await import("../../lib/plan-builder/blueprint");
-const { readCoach, coachContext } = await import("../../lib/plan-builder/coach");
+const { readCoach, coachContext, COACH_TYPES } = await import("../../lib/plan-builder/coach");
 const { planFinancialReference } = await import("../../lib/plan-builder/intake-core");
 const { sectionWaves, SECTION_CONCURRENCY } = await import("../../lib/plan-builder/section-waves");
 const { setLlmUsageListener } = await import("../../lib/llm/usage");
@@ -189,17 +207,32 @@ async function runCase(c: Case) {
   const allKeys = chaptersForType(plan.planType).flatMap(chapter => chapter.sections.map(section => ({ chapterId: chapter.id, sectionId: section.id })));
   for (const { chapterId, sectionId } of allKeys) plan.answers[`${chapterId}/${sectionId}`] ??= { planning_source: "사업 기획 대화의 공통 정보" };
   await savePlanState(owner, state);
-  const outline = await generatePlanOutline({ ownerHash: owner, planId, sections: allKeys });
-  // --sections all: 계획서 전체(장 순서대로). 실제 서비스처럼 4개씩 묶어 쓰고 실행 요약은 마지막 묶음(section-workflow.ts)
-  const keys = SECTIONS[0] === "all" ? allKeys.map(item => `${item.chapterId}/${item.sectionId}`) : SECTIONS.filter(key => allKeys.some(item => `${item.chapterId}/${item.sectionId}` === key));
-  for (const wave of sectionWaves(keys, outline.ok && outline.outline ? SECTION_CONCURRENCY : 1)) {
-    await Promise.all(wave.map(key => { const [chapterId, sectionId] = key.split("/"); return generateAndSaveSection({ ownerHash: owner, planId, chapterId, sectionId, ...(outline.ok && outline.outline ? { outline: outline.outline } : {}) }).catch(error => { log.push(`장 ${key} 실패: ${error instanceof Error ? error.message : error}`); }); }));
+  // 실제 서비스와 같은 차례(section-workflow.ts): 동네 조사 → 전체 한 번에 쓰기 → 못 쓴 장만 설계도 + 장마다. --old-path: 예전 길만(비교용)
+  const wanted = SECTIONS[0] === "all" ? allKeys : allKeys.filter(item => SECTIONS.includes(`${item.chapterId}/${item.sectionId}`));
+  const keys = wanted.map(item => `${item.chapterId}/${item.sectionId}`), written: string[] = [];
+  let foundFacts: string | undefined, waves: string[][] = [];
+  if (!flag("old-path") && wanted.length >= 3) {
+    const facts = await findPlanFacts({ ownerHash: owner, planId }).catch(error => { log.push(`동네 조사 실패: ${error}`); return { ok: false } as { ok: boolean; facts?: string }; });
+    log.push(`동네 조사: ${facts.facts ? `${JSON.parse(facts.facts).facts.length}줄` : "없음"}`);
+    const whole = await generateAndSaveWholePlan({ ownerHash: owner, planId, sections: wanted, ...(facts.facts ? { facts: facts.facts } : {}) }).catch(error => { log.push(`전체 쓰기 실패: ${error}`); return { ok: false } as { ok: boolean; written?: string[] }; });
+    written.push(...(whole.written ?? []));
+    foundFacts = facts.facts;
+    log.push(`한 번에 쓴 장: ${written.length}/${keys.length}`);
+  }
+  const left = wanted.filter(item => !written.includes(`${item.chapterId}/${item.sectionId}`));
+  if (left.length && !flag("whole-only")) {
+    const outline = await generatePlanOutline({ ownerHash: owner, planId, sections: left });
+    waves = sectionWaves(left.map(item => `${item.chapterId}/${item.sectionId}`), outline.ok && outline.outline ? SECTION_CONCURRENCY : 1);
+    for (const wave of waves) {
+      await Promise.all(wave.map(key => { const [chapterId, sectionId] = key.split("/"); return generateAndSaveSection({ ownerHash: owner, planId, chapterId, sectionId, ...(outline.ok && outline.outline ? { outline: outline.outline } : {}) }).catch(error => { log.push(`장 ${key} 실패: ${error instanceof Error ? error.message : error}`); }); }));
+    }
   }
   // 결과 모으기
   const final = (await loadPlanState(owner)).plans.find(item => item.id === planId)!, coach = readCoach(final.answers)!;
   const sections = Object.fromEntries(keys.map(key => [key, final.sections[key]?.markdown ?? ""]));
   const tableKey = financialTableOwner(final.planType);
-  const source = [coachContext(coach, planFinancialReference(coach, final.answers)), tableKey ? intakeFinancialTable(final, coach, tableKey) ?? "" : ""].join("\n");
+  // 근거: 대표의 답 · 계산 · (새 길이면) 출처를 대조한 찾은 값과 시스템이 붙인 표
+  const source = [coachContext(coach, planFinancialReference(coach, final.answers)), tableKey ? intakeFinancialTable(final, coach, tableKey) ?? "" : "", written.length ? wholePlanInput(final, coach, parseLocalFacts(foundFacts), keys).source : ""].join("\n");
   const num = (key: string) => typeof c.answers[key] === "number" ? c.answers[key] as number : undefined;
   const facts = { price: num("price"), unitCost: num("structure.unitCost"), fixedCost: num("structure.cost"), budget: num("budget"), hoursPerWeek: num("hoursPerWeek") };
   const code = gradeByCode({ caseId: c.id, sections, source, facts });
@@ -208,12 +241,13 @@ async function runCase(c: Case) {
   if (capture) {
     const dir = join(outDir, "capture", c.id);
     mkdirSync(dir, { recursive: true });
-    const waves = sectionWaves(keys, outline.ok && outline.outline ? SECTION_CONCURRENCY : 1);
     writeFileSync(join(dir, "capture.json"), JSON.stringify({ caseId: c.id, label: c.label, waves, prompts: captured, financials: tableKey ? { key: tableKey, markdown: intakeFinancialTable(final, coach, tableKey) ?? "" } : null, facts, source }, null, 1));
   }
   return { id: c.id, label: c.label, tags: c.tags, design: !!coach.design, title: final.title, sections, code, ai: graded?.scores ?? null, aiReasons: graded?.reasons ?? null, log };
 }
 
+const TITLES = new Map(["startup", "operating"].flatMap(mode => chaptersForType(COACH_TYPES[mode as "startup" | "operating"]).flatMap(chapter => chapter.sections.map(section => [`${chapter.id}/${section.id}`, section.title] as const))));
+const titleOf = (key: string) => TITLES.get(key) ?? key;
 const results = [];
 let stoppedAt: string | null = null;
 for (const c of cases) {
@@ -229,6 +263,8 @@ for (const c of cases) {
   results.push({ ...entry, cost });
   console.log(`[plan-eval] ${c.id} ${Math.round((Date.now() - started) / 1000)}초 · ${cost.krw.toLocaleString()}원(호출 ${cost.calls}${cost.unpriced ? `, 요금 미확인 ${cost.unpriced}` : ""}) · 누적 ${costOf(calls).krw.toLocaleString()}원 / 상한 ${MAX_KRW.toLocaleString()}원`);
   writeFileSync(join(outDir, "results.json"), JSON.stringify(results, null, 1));
+  // 사람이 읽을 전체 글(화면 차례 그대로) — 견줄 때 쓴다
+  if ("sections" in entry && entry.sections) writeFileSync(join(outDir, `${c.id}.md`), Object.entries(entry.sections).filter(([, text]) => text).map(([key, text]) => `# ${titleOf(key)}\n\n${text}`).join("\n\n"));
 }
 writeFileSync(join(outDir, "calls.json"), JSON.stringify(calls, null, 1));
 if (promptDumps.length) writeFileSync(join(outDir, "prompts.json"), JSON.stringify(promptDumps, null, 1));

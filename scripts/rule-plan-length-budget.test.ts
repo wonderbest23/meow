@@ -208,6 +208,19 @@ async function main() {
       assert.match(saved, /\| 주차 \| 할 일 \| 끝났다고 볼 기준 \|/, "머리글은 그대로");
       assert.deepEqual(terseCells(saved), []);
       assert.equal(politeTableCells("평일 아침에 삼"), "평일 아침에 삼", "표 밖 글은 건드리지 않는다");
+      assert.equal(politeTableCells("| 볼 것 | 계약 | 그만 |\n|---|---|---|\n| 위반건축물 | 없음 | 있음 |\n| 시설 | 물이 있음 | 자리가 없음 |"), "| 볼 것 | 계약 | 그만 |\n|---|---|---|\n| 위반건축물 | 없음 | 있음 |\n| 시설 | 물이 있습니다 | 자리가 없습니다 |", "한 낱말 답은 그대로, 문장만 바꾼다");
+      // 물건 이름은 문장이 아니다 — '의자·램프·소독함 | 120만 원'이 '의자·램프·소독합니다'가 됐다(2026-12-26 네일샵 글). 이름은 첫 칸의 띄어쓰기 없는 말과 가운뎃점으로 이은 말
+      const names = "| 항목 | 한도 | 넘으면 |\n|---|---|---|\n| 의자·램프·소독함 | 120만 원 | 의자·소독함 |\n| 도구함 | 3만 원 | 새로 깔아야 함 |\n| 손님이 25잔보다 적음 | 가격을 바꿈 | 손이 더 듦. 값이 비싸짐 |\n| 라떼 | 날짜를 기록함 | 달라짐 |";
+      assert.equal(politeTableCells(names), names.replace("깔아야 함", "깔아야 합니다").replace("적음", "적습니다").replace("바꿈", "바꿉니다").replace("더 듦", "더 듭니다").replace("비싸짐", "비싸집니다").replace("기록함", "기록합니다").replace("달라짐", "달라집니다"));
+      assert.deepEqual(terseCells(politeTableCells(names)), []);
+      // 쉼표로 늘어놓은 물건 이름 · 띄어 쓴 이름 · 화상 회의 '줌'은 그대로, 같은 글자라도 하는 일이면 바꾼다(2026-12-26 4차 대조: '전단, 명함' → '전단, 명합니다')
+      const things = ["의자, 램프, 소독함", "전단, 명함", "로고 명함", "새 도구함", "네일 소독함", "화상 수업은 줌", "줌", "간판, 명함. 전단", "공구함 2개", "사물함", "무인 택배함", "신발함"], doing = [["도구를 소독함", "도구를 소독합니다"], ["쓸 때마다 소독함", "쓸 때마다 소독합니다"], ["견적을 받고, 확인함", "견적을 받고, 확인합니다"], ["첫 손님에게 쿠폰을 줌", "첫 손님에게 쿠폰을 줍니다"], ["다음 예약 날을 알려 줌", "다음 예약 날을 알려 줍니다"], ["물이 새면, 바꿈", "물이 새면, 바꿉니다"]];
+      const row = (cell: string) => `| 볼 것 | 할 일 |\n|---|---|\n| ${cell} | ${cell} |`;
+      for (const cell of things) assert.equal(politeTableCells(row(cell)), row(cell), cell);
+      for (const [cell, polite] of doing) assert.equal(politeTableCells(row(cell)), row(polite), cell);
+      // 새 글(2026-12-26)에서 본문 말투와 섞여 남았던 줄인 말 — '을/를' 뒤의 '봄'만 '봅니다'(계절 '봄'은 그대로), '아님' 한 낱말은 답이라 그대로
+      const mixed = "| 값 | 이럴 때 |\n|---|---|\n| 자리 | 다른 자리를 봄. 권리금은 못 돌려받습니다 |\n| 4,000원 | 내려도 체인보다 비쌈 |\n| 5,500원 | 지금은 아님. 손질이 번거로움 |\n| 보증금 | 한도를 넘음 |\n| 때 | 가을 봄 |\n| 신고 | 아님 |";
+      assert.equal(politeTableCells(mixed), mixed.replace("자리를 봄", "자리를 봅니다").replace("비쌈", "비쌉니다").replace("지금은 아님", "지금은 아닙니다").replace("번거로움", "번거롭습니다").replace("넘음", "넘습니다"));
       assert.deepEqual(terseCells(SECTION_PROMPT_V3_EXAMPLES), [], "지시문 예시 표도 같은 말투");
       assert.deepEqual(nestedParenLines(SECTION_PROMPT_V3_EXAMPLES), []);
       assert.equal(flattenNestedParensInMarkdown("```plan-chart\n{\"a\":\"(b(c))\"}\n```"), "```plan-chart\n{\"a\":\"(b(c))\"}\n```", "그래프 블록은 그대로");
