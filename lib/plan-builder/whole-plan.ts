@@ -1,5 +1,6 @@
 import { chapterRef, chaptersForType, financialTableOwner } from "./blueprint";
 import { COACH_TYPES } from "./coach";
+import { parseAmount } from "./financials";
 import { checkDocumentQuality, qualityRepairIssues } from "./document-quality";
 import type { OldFact } from "./local-facts";
 import type { SplitTotals } from "./plan-split";
@@ -216,18 +217,38 @@ export function checkWholePlan(chapters: Record<string, string>, keys: readonly 
   return { passed, problems };
 }
 
-/** 오래된 글의 값을 지금 값처럼 말한 문장 — 그 장에 오래된 값이라는 말이 없을 때, 검토가 고칠 곳으로 넘긴다(장을 버리지는 않는다) */
+/** 글에 적힌 돈 · 비율 하나 — '1,500원' · '180만 원' · '1,000만' · '0.4%'. '10평' · '3만 명'은 아니다 */
+const AMOUNT = /\d[\d,]*(?:\.\d+)?(?:\s*(?:천만|백만|[억만천])(?:\s*\d[\d,]*\s*(?:천만|백만|[만천]))?(?:\s*원)?|\s*원|\s*%)(?!\s*(?:명|번|개|회|건|곳|잔))/g;
+const amountKey = (text: string) => (text.endsWith("%") ? `${parseFloat(text)}%` : String(parseAmount(text)));
+/** 오래된 글의 값을 지금 값처럼 말한 첫 문장과, 그 값이 끝나는 자리. 그 장이 오래된 값이라고 한 번이라도 말했으면 없다 */
+function oldMention(text: string, { name, value }: OldFact): { line: string; at: number; open: boolean } | null {
+  // 이름은 첫 낱말로 줄여 부르기도 한다. 그 값까지 함께 말한 문장만 본다 — '10평' · '제빙기'처럼 흔한 첫 낱말에 걸리지 않게
+  const [short] = name.split(/[\s(]/), call = short.length >= 3 ? short : name, values = new Set([...value.matchAll(AMOUNT)].map(match => amountKey(match[0])));
+  let found: ReturnType<typeof oldMention> = null, from = 0, fenced = false;
+  for (const line of text.split(/(?<=\n)|(?<=[.!?] )/)) {
+    const start = from; from += line.length;
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    if (fenced || !line.includes(call)) continue;
+    const said = [...line.replaceAll(name, " ".repeat(name.length)).matchAll(AMOUNT)].find(match => values.has(amountKey(match[0])));
+    if (!said) continue;
+    if (/년 전|오래된|옛/.test(line)) return null;
+    const end = said.index + said[0].length + (line.slice(said.index + said[0].length).match(/^\s*(?:~|∼|–|-|에서)\s*\d[\d,.]*\s*[억만천백]*\s*원/)?.[0].length ?? 0), before = line.slice(0, end);
+    found ??= { line: line.trim(), at: start + end, open: before.lastIndexOf("(") > before.lastIndexOf(")") };
+  }
+  return found;
+}
+/** 오래된 값을 지금 값처럼 말한 문장을 검토가 고칠 곳으로 넘긴다(장을 버리지는 않는다) */
 export function oldValueMentions(chapters: Record<string, string>, old: readonly OldFact[]): ChapterProblem[] {
   return Object.entries(chapters).flatMap(([key, text]) => {
-    const issues = old.flatMap(({ name, value, age }) => {
-      // 이름은 첫 낱말로 줄여 부르기도 한다. 그 값까지 함께 말한 문장만 본다 — '10평' · '제빙기'처럼 흔한 첫 낱말에 걸리지 않게
-      const [short] = name.split(/[\s(]/), call = short.length >= 3 ? short : name, amounts = (value.match(/\d[\d,.]*\d/g) ?? []).map(amount => new RegExp(`(?<![\\d,.])${amount.replace(/\./g, "\\.")}(?!\\d|[,.]\\d)`));
-      const said = text.split(/\n|(?<=[.!?]) /).filter(line => line.includes(call) && amounts.some(amount => amount.test(line.replaceAll(name, ""))));
-      return said.length && !said.some(line => /년 전|오래된|옛/.test(line)) ? [{ quote: said[0].trim(), reason: `${name}의 값은 ${age}에서 찾았습니다. 지금 값처럼 말하지 말고 몇 년 전 글의 값인지 붙입니다` }] : [];
-    });
+    const issues = old.flatMap(fact => { const found = oldMention(text, fact); return found ? [{ quote: found.line, reason: `${fact.name}의 값은 ${fact.age}에서 찾았습니다. 지금 값처럼 말하지 말고 몇 년 전 글의 값인지 붙입니다` }] : []; });
     return issues.length ? [{ key, issues }] : [];
   });
 }
+/** 검토가 고치지 않았어도 손님이 보는 글에는 꼭 붙는다 — '1,500원부터'는 '1,500원(약 2년 전 글)부터'로 */
+export const withOldAges = (text: string, old: readonly OldFact[]): string => old.reduce((body, fact) => {
+  const found = oldMention(body, fact);
+  return found ? `${body.slice(0, found.at)}${found.open ? `, ${fact.age}` : `(${fact.age})`}${body.slice(found.at)}` : body;
+}, text);
 
 /** 장 본문 + 시스템이 붙이는 표. 붙인 뒤에도 장 하나 한도(3,000자)를 넘으면 붙이는 차례의 뒤쪽 표를 다음 후보 장으로 넘기지 않고 그대로 둔다 — 한도는 시험이 지킨다 */
 export const withAppended = (body: string, blocks: Array<string | undefined>) => [body.trim(), ...blocks.map(block => block?.trim()).filter(Boolean)].join("\n\n");

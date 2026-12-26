@@ -33,7 +33,8 @@ export function blockLines(tokens: readonly Token[], level = 0): BlockLine[] {
     if (token.type === "blockquote") return blockLines(token.tokens ?? [], level);
     if (token.type === "table") {
       const table = token as Tokens.Table;
-      return [table.header, ...table.rows].map((row, at) => ({ mark: "", level, text: row.map(cell => inlineText(cell.tokens, cell.text)).filter(Boolean).join(" | "), ...(at ? {} : { bold: true as const }) }));
+      // 빈 칸도 자리를 지킨다 — 빼면 다음 칸의 값이 앞 칸의 것으로 읽힌다
+      return [table.header, ...table.rows].map((row, at) => ({ cells: row.map(cell => inlineText(cell.tokens, cell.text) || "-"), at })).filter(({ cells }) => cells.some(cell => cell !== "-")).map(({ cells, at }) => ({ mark: "", level, text: cells.join(" | "), ...(at ? {} : { bold: true as const }) }));
     }
     // 차트 자료는 글이 아니다 — 원시 JSON 을 문서에 흘리지 않는다
     if (token.type === "code") return (token as Tokens.Code).lang === CHART_FENCE_LANG ? [] : (token as Tokens.Code).text.split("\n").map(text => ({ mark: "", level, text }));
@@ -45,7 +46,7 @@ export function blockLines(tokens: readonly Token[], level = 0): BlockLine[] {
 
 /** 목록 — 'ㅇ', 안쪽은 '-', 번호 목록은 화면과 같은 수부터 */
 function listLines(list: Tokens.List, level: number): BlockLine[] {
-  const first = Number(list.start) || 1;
+  const first = typeof list.start === "number" ? list.start : 1;
   return list.items.flatMap((item, index) => {
     let marked = false;
     return item.tokens.flatMap((child): BlockLine[] => {

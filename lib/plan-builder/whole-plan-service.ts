@@ -27,7 +27,7 @@ import { guardSectionQuotes } from "./quote-guard";
 import { plainStyle } from "./section-generator";
 import type { PlanFactsJob, WholePlanJob } from "./section-protocol";
 import { splitWay } from "./plan-lead";
-import { briefsFor, checkWholePlan, decisionHome, factHomes, joinWholePlan, LEASE_CLAUSE, oldValueMentions, QUOTE_HOMES, splitWholePlan, tidyChapter, wholeUserPrompt, wholeWriterEnabled, withAppended, WHOLE_SYSTEM, type ChapterProblem, type WholePlanInput } from "./whole-plan";
+import { briefsFor, checkWholePlan, decisionHome, factHomes, joinWholePlan, LEASE_CLAUSE, oldValueMentions, QUOTE_HOMES, splitWholePlan, tidyChapter, wholeUserPrompt, wholeWriterEnabled, withAppended, withOldAges, WHOLE_SYSTEM, type ChapterProblem, type WholePlanInput } from "./whole-plan";
 
 /*
  * 계획서 전체 쓰기(서버) — 순서와 까닭은 whole-plan.ts. 부르는 곳: section-workflow.ts(동네 조사 → 전체 쓰기 → 못 쓴 장만 예전 길).
@@ -255,7 +255,7 @@ export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, s
       if (key && body) finished[key] = body;
       if (!key || !body || !checkWholePlan({ [key]: body }, [key], grounded(finished)).passed.length || !options.onChapter) continue;
       seen.push(key);
-      chain = chain.then(() => options.onChapter!(key, body));
+      chain = chain.then(() => options.onChapter!(key, withOldAges(body, input.old ?? [])));
     }
   };
   const done = await streamText(config, { system: WHOLE_SYSTEM, user: prompt, maxOutputTokens: Math.round(budget * 1.8) + WRITE_ROOM, effort: "medium", kind: WHOLE_WRITE_KIND, timeoutMs: WRITE_TIMEOUT_MS, allowFallback: false, onFailure: event => { failure = event.code; } }, chunk => { heard += chunk; if (chunk.includes("\n")) tell(); });
@@ -271,7 +271,8 @@ export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, s
   const next = shape({ ...chapters, ...reviewed }), last = checkWholePlan(next, input.keys, grounded(next));
   chapters = Object.fromEntries(input.keys.flatMap(key => (last.passed.includes(key) ? [[key, next[key]]] : first.passed.includes(key) ? [[key, chapters[key]]] : [])));
   console.info("[whole-plan]", JSON.stringify({ asked: input.keys.length, written: Object.keys(raw).length, saved: Object.keys(chapters).length, early: seen.length, failed: input.keys.filter(key => !chapters[key]), failure: failure ?? null }));
-  return chapters;
+  // 검토가 끝난 뒤 — 오래된 값이라는 말은 AI 가 고쳤는지와 상관없이 남는다
+  return Object.fromEntries(Object.entries(chapters).map(([key, text]) => [key, withOldAges(text, input.old ?? [])]));
 }
 
 type SaveContext = { job: WholePlanJob; planType: string; revision: number; operatingContext: string; blocks: Record<string, string[]>; /** 이번에 내가 저장한 장 → 그 시각. 검토로 고친 글은 내가 쓴 글 위에만 덮는다 */ mine: Map<string, string>; /** 결제 전에 써 본 장 → 그 글의 시각. 그 글이 그대로일 때만 덮는다 */ preview: Map<string, string | undefined> };

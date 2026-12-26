@@ -282,9 +282,8 @@ assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "�
     for (const text of ["권리금 3,000", "권리금 협의", "권리금 3,000만 원", "권리 있음"]) assert.deepEqual([pick(text)?.deposit, pick(text)?.premiumUnknown], [20_000_000, undefined], text);
     assert.equal(pick("권리금 협의")?.unpriced, 5_000_000); assert.equal(pick("권리금 3,000")?.unpriced, undefined);
   }
-  // 메모에서 근거 없는 토막을 빼거나 통째로 비울 때도 권리금 말은 남는다
-  assert.equal(facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원 | 유동 인구 9,999명, 권리금 있음", cite("https://a.example.com/", "망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원 권리금 협의"))])[0]?.note, "권리금 있음");
-  assert.equal(facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원 | 불친절, 권리금 있음", cite("https://a.example.com/", "망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원 권리금 협의"))])[0]?.note, "권리금 확인 필요");
+  // 메모를 비울 때도 권리금 말은 남는다
+  assert.equal(facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원 | 유동 인구 9,999명, 권리금 있음", cite("https://a.example.com/", "망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원 권리금 협의"))])[0]?.note, "권리금 확인 필요");
   // 긴 빈칸이 든 글도 바로 읽는다
   { const start = Date.now(); facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원, 권리금 3,000만 원 |", cite("https://a.example.com/", `망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원 ${`권리금${" ".repeat(3000)}관리비${" ".repeat(3000)}`.repeat(3)}`))]); assert.ok(Date.now() - start < 1500, `${Date.now() - start}ms`); }
   // 메모에 적힌 '무권리'도 근거를 본다

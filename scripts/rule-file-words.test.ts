@@ -99,6 +99,9 @@ async function main() {
   assert.match(await renderPlanMarkdown(later), /start="3"/);
   assert.match(readPdf(await renderPdf(document(later), meta as never)).rows.map(row => `${row.text} `).join("").replace(/\s+/g, " "), /3\. 셋째 4\. 넷째/);
   assert.match(await readDocx(await renderDocx(document(later), meta as never)), /3\. 셋째\s+4\. 넷째/);
+  // 0번부터 세는 목록도, 상자 안 표의 빈 칸도 화면과 같은 자리에 — 빈 칸을 빼면 다음 값이 앞 칸의 것으로 읽힌다
+  const kept = "0. 영번\n1. 일번\n\n> | 가게 | 값 |\n> |---|---|\n> |  | 삼천원 |";
+  for (const text of [readPdf(await renderPdf(document(kept), meta as never)).rows.map(row => `${row.text} `).join("").replace(/\s+/g, " "), (await readDocx(await renderDocx(document(kept), meta as never))).replace(/\s+/g, " ")]) { assert.match(text, /0\. 영번 1\. 일번/); assert.match(text, /가게 \| 값 - \| 삼천원/); }
 
   // 4) 상자가 어디서 시작하고 얼마나 길어도 — 글이 쪽 아래로 나가지 않고, 쪽마다 상자 안에 있다
   let crossed = 0;
