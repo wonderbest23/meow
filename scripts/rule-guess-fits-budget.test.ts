@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import type { IntakeCommand } from "../lib/plan-builder/intake-types";
+import { INTAKE_KEY, type IntakeCommand } from "../lib/plan-builder/intake-types";
 import type { MoneyRebuild, SiteCost } from "../lib/plan-builder/plan-money";
 import type { LocalFacts } from "../lib/plan-builder/local-facts";
 
@@ -59,7 +59,7 @@ async function main() {
       return { plan: saved.plan, coach, intake, cash, question, people, capacity: String(intake.answers[people.id]?.value ?? ""), cost: intake.answers[question.id]?.value as number, field: coach.fields.find(item => item.key === "cost")! };
     };
     const id = (key: string) => intakeQuestions(readIntake(saved.plan.answers)!, readCoach(saved.plan.answers)!).find(item => item.fieldKey === key)!.id;
-    return { answer, read, id };
+    return { owner, answer, read, id };
   };
   const HIRED = /^(?:직원|프리랜서|필요할)/;
   const seen = { kept: 0, lowered: 0, short: 0, go: 0, place: 0, other: 0 };
@@ -215,6 +215,11 @@ async function main() {
       await plan.answer(plan.read().people.id, "대표자 혼자 / 하루 9건"); await plan.answer(plan.id("cost"), said); assert.equal(plan.read().capacity, "대표자 혼자 / 하루 9건", name);
     }
     assert.ok(confirmed > 10, String(confirmed));
+    // 이 표시(forCost)가 없던 때 저장한 계획서도 같다 — 첫 저장이 '월 고정비는 이만큼'이어도 직원이 남지 않는다(독립 대조 4차)
+    const { loadPlanState, savePlanState } = await import("../lib/plan-builder/plan-server-store");
+    const old = await open("동네 반찬가게"), was = old.read(), state = structuredClone(await loadPlanState(old.owner)), stored = (state.plans[0].answers[INTAKE_KEY] as { state: { answers: Record<string, { forCost?: number }> } }).state.answers[was.people.id];
+    assert.match(was.capacity, HIRED); assert.equal(stored.forCost, was.cost); delete stored.forCost; await savePlanState(old.owner, state);
+    await old.answer(was.question.id, money.smallestCost(was.cost)); assert.match(old.read().capacity, /^대표자 혼자 \//);
   }
   // '이 예산에 맞는 크기'는 지금보다 작고, 그대로 답하면(그 값 안쪽의 자리로) 정말 된다
   {
@@ -252,7 +257,7 @@ async function main() {
         done[key] = (done[key] ?? 0) + 1;
       }
     }
-    assert.ok(done["budget 줄인 뒤"] > 5 && done.budget > 3 && done.cost > 3, JSON.stringify(done));
+    assert.ok(done["budget 줄인 뒤"] > 5 && done.budget > 3 && (done.cost ?? 0) + (done["cost 줄인 뒤"] ?? 0) > 3, JSON.stringify(done));
   }
   // 글을 쓴 뒤 예산을 올리거나 내려도, 줄인 까닭은 지금 예산으로 참일 때만 말한다
   {
@@ -286,7 +291,7 @@ async function main() {
     const verdict = money.planVerdict(flow, SITES.at(-1)!), text = money.conclusion(flow, rebuild, verdict, SITES.at(-1)!);
     assert.equal(verdict.kind, "change");
     if (!money.recommendedWay(flow, rebuild, SITES.at(-1)!)) {
-      const size = text.match(/월 고정비를 모두 ([\d,]+)만 원 안으로/), need = text.match(/준비 예산이 모두 ([\d,]+)만 원은 있어야 합니다\. 그 돈을 모으기 전에는/);
+      const size = text.match(/월 고정비를 모두 ([\d,]+)만 원 안으로/), need = text.match(/준비 예산이 모두 ([\d,]+)만 원은 있어야 합니다\.(?: [^.]+\.)* 그 돈을 모으기 전에는/);
       assert.ok(size || need, `되는 크기나 필요한 돈을 말한다 — ${text}`); size ? told.size++ : told.need++;
       if (size) assert.ok(money.fitsBudget(rebuild({ monthlyFixedCost: Number(size[1].replace(/,/g, "")) * 10_000 })!), text);
     }

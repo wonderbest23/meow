@@ -16,7 +16,7 @@ import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-sto
 import { INTAKE_KEY, type IntakeCommand, type IntakeJob, type IntakeJobRequest, type IntakeState } from "./intake-types";
 import { answeredIntakeQuestion, applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, refitFounder, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX, keepFilledCostBelowPrice } from "./intake-core";
 import { statedBusinessName } from "./stated-name";
-import { fitGuessedCost } from "./fit-guess";
+import { fitGuessedCost, tieTeamToCost } from "./fit-guess";
 import { REFIT_FIELDS, refitAnswers, refitGuess, RUNNING_SIGNAL, SHAPED_SIGNAL, understandIdea, understoodAnswers } from "./idea-understanding";
 import { resolveTextLLMConfig } from "../llm/config";
 import { suggestionConfig } from "./answer-suggestions";
@@ -138,6 +138,7 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       plan.answers.__intake_legacy_job = structuredClone(plan.answers.__coach_job);
       plan.answers.__coach_job = { ...plan.answers.__coach_job, token: crypto.randomUUID(), status: "failed", updatedAt: at };
     }
+    tieTeamToCost(coach, intake);
     let before = intakeBusinessFingerprint(coach, plan.answers);
     const beforeIdeas = ideaInputFingerprint(coach, intake);
     if (intakeJobExpired(intake.job, Date.now())) {

@@ -43,3 +43,10 @@ export function fitGuessedCost(plan: Pick<ServerPlan, "planType" | "answers" | "
   }
   return seen() !== before;
 }
+
+/** 저장하기 전에 — 이 표시가 없던 때 만든 계획서도, 손님이 월 고정비를 말하는 순간 짐작한 사람과 양이 어느 월 고정비에 딸린 것이었는지 알 수 있게 적어 둔다 */
+export function tieTeamToCost(coach: CoachState, intake: IntakeState): void {
+  const answer = (key: string) => { const id = intakeQuestions(intake, coach).find(item => item.fieldKey === key)?.id; return id && guessedAnswer(intake.answers[id]) ? { id, ...intake.answers[id] } : null; };
+  const cost = answer("cost"), people = answer("capacity"), guess = cost?.fittedFrom ?? cost?.value;
+  if (people && people.forCost == null && typeof guess === "number") intake.answers[people.id] = { ...intake.answers[people.id], forCost: guess };
+}

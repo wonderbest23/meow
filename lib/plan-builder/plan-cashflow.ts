@@ -57,17 +57,15 @@ export function intakeCashflow(plan: Pick<ServerPlan, "planType" | "answers">, c
   // 짐작한 사람과 양은 월 고정비를 따라간다 — '월 고정비를 줄이면'도 줄인 사람과 양으로 센다
   const people = answerOf("capacity"), team = drafted("capacity") ? String(people?.fittedFrom ?? fields.find(field => field.key === "capacity")?.value ?? "") || null : null;
   const plain: MoneyRebuild = patch => (patch.monthlyFixedCost != null && team && people?.forCost ? withTeam(teamAt(team, patch.monthlyFixedCost / people.forCost)) : from(fields))(patch);
-  let rebuild = plain;
-  // 예산에 맞춰 줄인 값(fit-guess.ts)이면 줄이기 전 크기를 함께 둔다. 지금 예산 때문에 정말 안 될 때만 — 글을 쓴 뒤 예산을 올린 계획서가 '예산이 모자라 줄였다'고 했다(독립 대조 2차)
-  const cost = answerOf("cost")?.fittedFrom;
-  if (typeof cost === "number" && cost > flow.monthlyFixedCost) {
+  // 가격이나 예산을 고쳐 답하면 우리가 짐작한 크기도 다시 맞춘다(fit-guess.ts 와 같은 조건 · 같은 셈) — 지금 크기로만 세어 '예산을 3,400만 원으로' · '가격을 8,000원 올리면'이라 하고, 그대로 답하면 다시 안 됐다
+  const cost = answerOf("cost"), first = cost?.fittedFrom ?? cost?.value, resized = typeof first === "number" && intake.mode !== "operating" && !intake.running && (team != null || !paysPeople(fields.find(field => field.key === "capacity")?.value ?? ""));
+  const rebuild: MoneyRebuild = patch => (resized && patch.monthlyFixedCost == null && (patch.budgetAdd || patch.asAnswered)
+    ? sizeForBudget(first, team, one => more => withTeam(one)({ ...patch, ...more, budgetAdd: (patch.budgetAdd ?? 0) + (more.budgetAdd ?? 0) })).flow : plain(patch));
+  // 예산에 맞춰 줄인 값이면 줄이기 전 크기를 함께 둔다. 지금 예산 때문에 정말 안 될 때만 — 글을 쓴 뒤 예산을 올린 계획서가 '예산이 모자라 줄였다'고 했다(독립 대조 2차)
+  if (typeof cost?.fittedFrom === "number" && cost.fittedFrom > flow.monthlyFixedCost) {
     // 줄이기 전 크기는 줄이기 전 사람 · 할 수 있는 양으로 셈한다
-    const before = withTeam(team), full = before({ monthlyFixedCost: cost });
-    if (full && !fitsBudget(full) && onlyBudget(cost, before)) {
-      proposed.costFrom = cost;
-      // 예산을 늘리면 우리가 크기도 다시 키운다 — 줄인 크기로 세어 '3,400만 원으로 늘려야 합니다'라 하고, 그대로 답하면 다시 모자란다고 했다
-      rebuild = patch => (patch.budgetAdd && patch.monthlyFixedCost == null ? sizeForBudget(cost, team, one => more => withTeam(one)({ ...patch, ...more, budgetAdd: patch.budgetAdd! + (more.budgetAdd ?? 0) })).flow : plain(patch));
-    }
+    const before = withTeam(team), full = before({ monthlyFixedCost: cost.fittedFrom });
+    if (full && !fitsBudget(full) && onlyBudget(cost.fittedFrom, before)) proposed.costFrom = cost.fittedFrom;
   }
   return {
     flow,
