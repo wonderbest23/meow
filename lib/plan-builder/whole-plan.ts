@@ -217,23 +217,26 @@ export function checkWholePlan(chapters: Record<string, string>, keys: readonly 
   return { passed, problems };
 }
 
-/** 글에 적힌 돈 · 비율 하나 — '1,500원' · '180만 원' · '1,000만' · '0.4%'. '10평' · '3만 명'은 아니다 */
-const AMOUNT = /\d[\d,]*(?:\.\d+)?(?:\s*(?:천만|백만|[억만천])(?:\s*\d[\d,]*\s*(?:천만|백만|[만천]))?(?:\s*원)?|\s*원|\s*%)(?!\s*(?:명|번|개|회|건|곳|잔))/g;
+/** 글에 적힌 돈 · 비율 하나 — '1,500원' · '4만 9,900원' · '180만 원' · '1,000만' · '0.4%'. '10평' · '3만 명' · '0.4%p'는 아니다 */
+const BIG = "(?:천만|백만|[억만천])", DIGITS = "\\d[\\d,]*(?:\\.\\d+)?";
+const AMOUNT = new RegExp(`${DIGITS}(?:\\s*${BIG}\\s*${DIGITS}\\s*${BIG}?\\s*원|\\s*${BIG}(?:\\s*${DIGITS}\\s*${BIG})?(?:\\s*원)?(?!\\s*\\d)|\\s*원|\\s*%(?!p))(?!\\s*(?:명|번|개|회|건|곳|잔))`, "g");
 const amountKey = (text: string) => (text.endsWith("%") ? `${parseFloat(text)}%` : String(parseAmount(text)));
-/** 오래된 글의 값을 지금 값처럼 말한 첫 문장과, 그 값이 끝나는 자리. 그 장이 오래된 값이라고 한 번이라도 말했으면 없다 */
-function oldMention(text: string, { name, value }: OldFact): { line: string; at: number; open: boolean } | null {
-  // 이름은 첫 낱말로 줄여 부르기도 한다. 그 값까지 함께 말한 문장만 본다 — '10평' · '제빙기'처럼 흔한 첫 낱말에 걸리지 않게
-  const [short] = name.split(/[\s(]/), call = short.length >= 3 ? short : name, values = new Set([...value.matchAll(AMOUNT)].map(match => amountKey(match[0])));
+/** 그 값이 오래된 글의 것이라고 문장이 이미 말했는가 — '3년 전 문을 연 가게'는 아니다 */
+const SAYS_OLD = /년 전(?:에는|엔|의)?\s*(?:글|게시|자료|후기|값|가격|\d)|(?:오래된|옛)\s*(?:글|게시|자료|후기|값|가격)/;
+const ageNote = ({ name, age }: OldFact) => `${name}의 값은 ${age}`;
+/** 오래된 글의 값을 지금 값처럼 말한 첫 문장과 그 자리. 그 장이 이 값이 오래됐다고 한 번이라도 말했으면 없다 */
+function oldMention(text: string, fact: OldFact): { line: string; at: number } | null {
+  if (text.includes(ageNote(fact))) return null;
+  // 이름은 한 낱말로 줄여 부르기도 한다. '10평' · '중고' · '망원동'처럼 흔한 말뿐인 이름은 두 낱말이 함께 나올 때만. 그 값까지 말한 문장만 본다
+  const words = fact.name.split(/[\s()]+/).filter(word => word.length >= 2), own = words.find(word => word.length >= 3 && !/\d|[동구시역]$/.test(word));
+  const called = (line: string) => (own ? line.includes(own) : words.length > 1 ? words.filter(word => line.includes(word)).length > 1 : line.includes(fact.name)), values = new Set([...fact.value.matchAll(AMOUNT)].map(match => amountKey(match[0])));
   let found: ReturnType<typeof oldMention> = null, from = 0, fenced = false;
   for (const line of text.split(/(?<=\n)|(?<=[.!?] )/)) {
-    const start = from; from += line.length;
+    const at = from; from += line.length;
     if (/^\s*```/.test(line)) fenced = !fenced;
-    if (fenced || !line.includes(call)) continue;
-    const said = [...line.replaceAll(name, " ".repeat(name.length)).matchAll(AMOUNT)].find(match => values.has(amountKey(match[0])));
-    if (!said) continue;
-    if (/년 전|오래된|옛/.test(line)) return null;
-    const end = said.index + said[0].length + (line.slice(said.index + said[0].length).match(/^\s*(?:~|∼|–|-|에서)\s*\d[\d,.]*\s*[억만천백]*\s*원/)?.[0].length ?? 0), before = line.slice(0, end);
-    found ??= { line: line.trim(), at: start + end, open: before.lastIndexOf("(") > before.lastIndexOf(")") };
+    if (fenced || !called(line) || ![...line.replaceAll(fact.name, " ").matchAll(AMOUNT)].some(match => values.has(amountKey(match[0])))) continue;
+    if (SAYS_OLD.test(line)) return null;
+    found ??= { line: line.trim(), at };
   }
   return found;
 }
@@ -244,11 +247,28 @@ export function oldValueMentions(chapters: Record<string, string>, old: readonly
     return issues.length ? [{ key, issues }] : [];
   });
 }
-/** 검토가 고치지 않았어도 손님이 보는 글에는 꼭 붙는다 — '1,500원부터'는 '1,500원(약 2년 전 글)부터'로 */
-export const withOldAges = (text: string, old: readonly OldFact[]): string => old.reduce((body, fact) => {
-  const found = oldMention(body, fact);
-  return found ? `${body.slice(0, found.at)}${found.open ? `, ${fact.age}` : `(${fact.age})`}${body.slice(found.at)}` : body;
-}, text);
+/**
+ * 검토가 고치지 않았어도 손님이 보는 글에는 꼭 남는다 — 그 값을 말한 대목(다음 제목 앞)의 끝에 한 문장을 따로 붙인다.
+ * 문장 안에 끼워 넣지 않는다: 괄호 · 범위 · 다른 값 옆에서 말이 깨지거나 엉뚱한 값에 붙는다(2026-12-26 독립 대조). 따로 붙인 문장은 어디에 붙어도 사실이다.
+ */
+export function withOldAges(text: string, old: readonly OldFact[]): string {
+  const notes = new Map<number, OldFact[]>();
+  for (const fact of old) {
+    const found = oldMention(text, fact);
+    if (!found) continue;
+    let end = 0, fenced = false;
+    for (const line of text.split(/(?<=\n)/)) {
+      if (/^\s*```/.test(line)) fenced = !fenced;
+      if (!fenced && end > found.at && /^#{1,6}\s/.test(line)) break;
+      end += line.length;
+    }
+    notes.set(end, [...(notes.get(end) ?? []), fact]);
+  }
+  return [...notes].sort(([a], [b]) => b - a).reduce((body, [end, facts]) => {
+    const after = body.slice(end);
+    return `${body.slice(0, end).trimEnd()}\n\n${facts.map(ageNote).join(", ")}에서 찾았습니다. 지금 값은 다시 확인합니다.${after ? `\n\n${after}` : ""}`;
+  }, text);
+}
 
 /** 장 본문 + 시스템이 붙이는 표. 붙인 뒤에도 장 하나 한도(3,000자)를 넘으면 붙이는 차례의 뒤쪽 표를 다음 후보 장으로 넘기지 않고 그대로 둔다 — 한도는 시험이 지킨다 */
 export const withAppended = (body: string, blocks: Array<string | undefined>) => [body.trim(), ...blocks.map(block => block?.trim()).filter(Boolean)].join("\n\n");

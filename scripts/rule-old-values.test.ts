@@ -62,7 +62,17 @@ assert.equal(memoOf("망원동, 약 2년 전 게시", "망원동 커피오름 �
 assert.equal(memoOf("2026.3 답변, 지역 모름", "커피 머신 300만 원"), "지역 모름, 글 날짜 확인 필요", "날짜를 코드가 모르면 확인하라고 남긴다");
 assert.equal(memoOf("2026.3 답변, 지역 모름", "커피 머신 300만 원", undefined, "275 days ago"), "지역 모름");
 // 조건이나 값을 말한 토막이 근거에 없으면, 주의하라는 말만 남긴다 — 남은 말이 없던 좋은 조건으로 읽히지 않게(2026-12-26 독립 대조)
-for (const memo of ["24개월 약정, 설치비 무료", "2년 약정 시 · 무료", "설치비 30만 원 · 포함 아님", "부가세 40만 원, 별도", "설치비 무료, 24개월 약정", "2026.3까지, 무료 설치", "2026 상반기 한정 · 무료", "2년 전용 약정, 무료", "중고, 2019년식", "새것·보증 3년·설치비 별도"]) assert.equal(memoOf(memo, "커피 머신 300만 원"), "", memo);
+for (const memo of ["24개월 약정, 설치비 무료", "2년 약정 시 · 무료", "설치비 30만 원 · 포함 아님", "부가세 40만 원, 별도", "설치비 무료, 24개월 약정", "2026.3까지, 무료 설치", "2026 상반기 한정 · 무료", "2년 전용 약정, 무료", "중고, 2019년식", "중고, 2019년, 상태 좋음", "새것·보증 3년·설치비 별도", "24개월 약정, 설치비 무료(재고 확인 필요)", "3년 약정·무료(모델명 미상)", "24개월 약정, 무료지만 재고 확인 필요"]) assert.equal(memoOf(memo, "커피 머신 300만 원"), "", memo);
+// 조건 · 좋은 말 · 주의를 섞은 모든 차례 — 근거 없는 조건이 빠졌으면 좋은 말은 어떤 꼴로도 남지 않고, 주의는 남는다
+{
+  const terms = ["24개월 약정", "2년 약정 시", "부가세 40만 원", "3년 이상 계약", "2026.3까지 한정", "1,000대 이상 주문"], goods = ["설치비 무료", "무료(재고 확인 필요)", "별도", "포함 아님", "권리금 없음", "상태 좋음", "할인 가능 여부 확인 필요 없음"], warns = ["재고 모름", "판매 여부 미확인", "배송 지역 확인 필요"];
+  let mixed = 0;
+  for (const term of terms) for (const good of goods) for (const warn of ["", ...warns]) for (const joint of [", ", " · ", "·"]) for (const order of [[term, good, warn], [good, term, warn], [warn, good, term]]) {
+    const memo = order.filter(Boolean).join(joint), note = memoOf(memo, "커피 머신 300만 원") ?? "";
+    assert.equal(note, warn, memo); mixed += 1;
+  }
+  assert.ok(mixed > 1000, String(mixed));
+}
 assert.equal(memoOf("24개월 약정, 설치비 무료, 재고 모름", "커피 머신 300만 원"), "재고 모름");
 assert.equal(memoOf("24개월 약정, 설치비 무료", "커피 머신 300만 원 24개월 약정"), "24개월 약정, 설치비 무료", "근거가 있으면 조건과 함께");
 assert.equal(memoOf("약 2년 전 게시, 24개월 약정, 설치비 무료", "커피 머신 300만 원"), "글 날짜 확인 필요");
@@ -87,21 +97,39 @@ assert.match(memoOf("전용 23㎡, 권리금 3,000만 원", "망원동 1층 10�
   assert.equal(oldValueMentions({ a: "커피오름은 1,500원입니다." }, old).length, 1, "줄여 부른 이름");
   // 이름의 첫 낱말이 흔한 말이어도, 다른 값을 말한 문장은 건드리지 않는다
   const setup = [{ name: "10평 카페 공사", value: "1,500만 원", age: "약 2년 전 글" }];
+  assert.deepEqual(oldValueMentions({ a: "10평 자리의 보증금은 1,500만 원입니다." }, setup), []);
   assert.deepEqual(oldValueMentions({ a: "10평 자리에서 하루 51잔을 팝니다. 10평에 11,500만 원은 많습니다." }, setup), []);
   assert.equal(oldValueMentions({ a: "10평 공사는 1,500만 원입니다." }, setup).length, 1);
   assert.deepEqual(oldValueMentions({ a: "10평 자리 앞을 하루 1,500만 명이 지납니다." }, setup), []);
   // 같은 돈은 어떻게 적어도 같은 값이다
   for (const [value, said] of [["아메리카노 1,500원~", "1500원"], ["1,800,000원", "180만 원"], ["5만 원", "50,000원"], ["1억 2,000만 원", "1억 2천만 원"], ["1,000만~2,000만 원", "1,000만 원"], ["0.4%", "0.4%"]]) assert.equal(oldValueMentions({ a: `커피오름은 ${said}입니다.` }, [{ name: "커피오름", value, age: "약 2년 전 글" }]).length, 1, `${value} · ${said}`);
 
-  // 7) 검토가 고치지 않았어도 손님이 보는 글에는 꼭 붙는다. 그 밖의 글은 한 글자도 바뀌지 않는다
-  const aged = (text: string, facts = old) => { const out = withOldAges(text, facts); assert.deepEqual(oldValueMentions({ a: out }, facts), [], out); assert.equal(withOldAges(out, facts), out, "두 번 붙지 않는다"); return out; };
-  assert.equal(aged(quiet), "## 자리\n찾은 값으로는 커피오름 망원점이 1,500원(약 2년 전 글)부터로 가장 쌉니다. 달빛커피는 3,500원입니다.");
-  assert.equal(aged("이웃(커피오름 1,500원)보다 비쌉니다."), "이웃(커피오름 1,500원, 약 2년 전 글)보다 비쌉니다.");
-  assert.equal(aged("| 커피오름 | **1,500원** |\n| 우리 | 4,500원 |"), "| 커피오름 | **1,500원(약 2년 전 글)** |\n| 우리 | 4,500원 |");
-  assert.equal(aged("10평 공사는 1,500만 원입니다. 하루 51잔입니다.", setup), "10평 공사는 1,500만 원(약 2년 전 글)입니다. 하루 51잔입니다.");
-  assert.equal(aged("커피오름은 150만 원 ~ 200만 원을 받습니다.", [{ name: "커피오름", value: "150만 원 ~ 200만 원", age: "약 1년 전 글" }]), "커피오름은 150만 원 ~ 200만 원(약 1년 전 글)을 받습니다.");
+  // 이름의 한 낱말이 흔한 말이면 이름 전체로만 본다. 큰 수를 나눠 적어도 한 값으로 읽는다
+  assert.deepEqual(oldValueMentions({ a: "망원동 손님은 1,500원을 아낍니다." }, [{ name: "망원동 커피집", value: "1,500원", age: "약 2년 전 글" }]), []);
+  assert.deepEqual(oldValueMentions({ a: "커피오름 세트는 4만 9,900원입니다. 커피오름은 3만 5,500원, 0.4%p 올랐습니다." }, [{ name: "커피오름", value: "세트 4만 원, 3만 원, 0.4%", age: "약 2년 전 글" }]), []);
+  assert.equal(oldValueMentions({ a: "3년 전 문을 연 커피오름은 1,500원입니다." }, old).length, 1, "문 연 해는 글의 나이가 아니다");
+
+  // 7) 검토가 고치지 않았어도 손님이 보는 글에는 꼭 남는다 — 원래 글은 한 글자도 바뀌지 않고, 그 대목 끝에 한 문장이 따로 붙는다
+  const moon = { name: "달빛커피", value: "아메리카노 2,000원", age: "약 1년 전 글" }, both = [...old, moon];
+  const NOTE = /\n\n([^\n]*의 값은 약 \d년 전 글[^\n]*에서 찾았습니다\. 지금 값은 다시 확인합니다\.)(?=\n\n|$)/g;
+  const SAID = ["커피오름 망원점이 1,500원부터로 가장 쌉니다.", "가까운 곳(커피오름 1,500원부터)과 겨루지 않습니다.", "커피오름(아메리카노 1,500원~)이 가장 쌉니다.", "이웃(커피오름 1500원, 라떼 2,200원)도 봅니다.", "**커피오름** 값은 **1,500원**입니다.", "커피오름은 1,500원대입니다!", "커피오름과 [달빛커피](https://a.example.com/1500)는 1,500원, 2,000원입니다.", "커피오름보다 1,500원 비쌉니다. 3년 전 문을 연 커피오름입니다."];
+  const SHAPES: Array<(said: string) => string> = [said => said, said => `- 첫째\n- ${said}\n- 셋째`, said => `1. 첫째\n\n2. ${said}\n\n3. 셋째`, said => `> ${said}\n> 둘째`, said => `| 곳 | 말 |\n|---|---|\n| 이웃 | ${said} |\n| 우리 | 4,500원 |`, said => `이렇게 읽습니다.\n\n${said}\n\n\`\`\`chart\n# {"label":"커피오름","value":"1,500원"}\n\`\`\`\n끝 문장입니다.`];
+  let swept = 0;
+  for (const said of SAID) for (const shape of SHAPES) for (const facts of [old, both]) for (const [before, after] of [["", ""], ["### 앞\n우리는 4,500원입니다.\n\n", ""], ["", "\n\n### 뒤\n우리는 4,500원입니다."], ["첫 문단입니다.\n\n", "\n\n## 뒤\n- 목록\n\n### 끝\n달빛커피는 2,000원입니다."]]) {
+    const text = `${before}${shape(said)}${after}`, out = withOldAges(text, facts), notes = [...out.matchAll(NOTE)].map(match => match[1]), squeeze = (body: string) => body.replace(/\n{2,}/g, "\n\n").trim();
+    assert.equal(squeeze(out.replace(NOTE, "")), squeeze(text), `원래 글이 그대로: ${text}\n→ ${out}`);
+    for (const fact of facts) {
+      const told = notes.filter(note => note.includes(`${fact.name}의 값은 ${fact.age}`)).length, needed = oldValueMentions({ a: text }, [fact]).length;
+      assert.equal(told, needed, `${fact.name}: ${text}\n→ ${out}`); if (fact !== moon) assert.equal(needed, 1, text);
+    }
+    if (after && !after.includes("달빛")) assert.ok(out.indexOf("에서 찾았습니다") < out.indexOf("### 뒤"), "그 대목 안에");
+    assert.equal(withOldAges(out, facts), out, "두 번 붙지 않는다"); swept += 1;
+  }
+  assert.ok(swept > 300, String(swept));
+  assert.equal(withOldAges(quiet, old), `${quiet}\n\n커피오름 망원점의 값은 약 2년 전 글에서 찾았습니다. 지금 값은 다시 확인합니다.`);
+  assert.match(withOldAges("커피오름은 1,500원, 달빛커피는 2,000원입니다.", both), /커피오름 망원점의 값은 약 2년 전 글, 달빛커피의 값은 약 1년 전 글에서 찾았습니다\./);
   const chart = '```chart\n{"label":"커피오름","value":"1,500원"}\n```';
-  for (const same of [chart, "우리는 1,500원을 깎아 줍니다.", "커피오름은 손님이 많습니다.", "커피오름은 2년 전 글에서 1,500원이었습니다. 커피오름보다 1,500원 비쌉니다.", ""]) assert.equal(aged(same), same);
+  for (const same of [chart, "우리는 1,500원을 깎아 줍니다.", "커피오름은 손님이 많습니다.", "커피오름의 2년 전 글에는 1,500원이었습니다. 커피오름보다 1,500원 비쌉니다.", ""]) assert.equal(withOldAges(same, old), same);
   assert.equal(withOldAges(quiet, []), quiet);
 }
 console.log("ok rule-old-values");
