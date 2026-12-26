@@ -409,7 +409,15 @@ async function main() {
       if (!flow.operating) assert.equal(money.wouldWork(flow, flow, place), verdict.kind === "go", `${item.name}: 길을 보는 선과 결론의 선이 같다`);
       if (verdict.kind === "go" || flow.operating) { assert.doesNotMatch(line, /길은 (?:있습니다|둘|하나)/, item.name); continue; }
       const way = money.wayForward(flow, rebuild, place);
-      if (!way) { none++; assert.match(line, /크기를 줄인 계획으로 다시 셈/, item.name); continue; }
+      if (!way) {
+        none++;
+        // 절반으로 줄여도 안 되는 예산이면 '줄여서 다시 셈하라'는 틀린 말이다 — 모두 얼마가 있어야 하는지 말하고, 그 돈이면 정말 되고 100만 원 적으면 안 된다(2026-12-26)
+        const need = line.match(/월 고정비를 ([\d,]+)만 원까지 줄여 작게 시작해도 준비 예산이 모두 ([\d,]+)만 원은 있어야 합니다/)?.slice(1).map(text => Number(text.replace(/,/g, "")) * 10_000);
+        if (!need) { assert.match(line, /크기를 줄인 계획으로 다시 셈/, item.name); continue; }
+        const at = (budget: number) => money.fitsBudget(rebuild({ monthlyFixedCost: need[0], budgetAdd: budget - flow.budget! })!);
+        assert.ok(at(need[1]) && !at(need[1] - 1_000_000), `${item.name}: ${line}`);
+        continue;
+      }
       found++;
       // 되는 길이 먼저, 왜 어려운지가 다음 — '어렵습니다'로 시작하면 거기서 덮는다(2026-12-26 심사)
       assert.match(line, /^- 결론: 길은 .*지금 조건 그대로는 어렵습니다\./, item.name);

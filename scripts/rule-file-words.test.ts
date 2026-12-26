@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import JSZip from "jszip";
 import { renderDocx, renderPdf } from "../lib/delivery/document-renderer";
 import { renderPlanMarkdown } from "../lib/plan-builder/markdown";
+import { BOTTOM, PAGE_HEIGHT, readDocx, readPdf, squash, unescape } from "./read-files";
 
 /*
  * 규칙 — 화면에 보이는 글은 받는 파일(PDF · 워드)에도 모두, 같은 차례로, 쪽 안에 있다.
@@ -11,28 +11,6 @@ import { renderPlanMarkdown } from "../lib/plan-builder/markdown";
 const meta = { title: "시험", sector: "사업", model: "계획서", customer: "-", generatedAt: "2026-12-26T00:00:00.000Z", sample: false, coverFields: [{ label: "사업명", value: "시험" }] };
 const document = (markdown: string) => [{ id: "a", title: "시험", type: "일반 사업계획서", versionLabel: "1", markdown: `# 시험\n\n## 1. 장\n\n${markdown}` }] as never;
 
-const PAGE_HEIGHT = 841.89, BOTTOM = 72;
-type Row = { page: number; x: number; y: number; size: number; text: string };
-type Box = { page: number; top: number; bottom: number };
-/** PDF 를 읽는다 — 글자는 글꼴 표(ToUnicode)로 되돌리고, 상자는 왼쪽 굵은 줄(폭 3)로 찾는다. y 는 위에서부터 */
-function readPdf(pdf: Buffer): { rows: Row[]; boxes: Box[] } {
-  const raw = pdf.toString("latin1"), glyphs = new Map<string, string>();
-  for (const [, from, to] of raw.matchAll(/<([0-9A-F]{4})>\s*<([0-9A-F]{4,8})>/g)) glyphs.set(from, Buffer.from(to, "hex").swap16().toString("utf16le"));
-  const rows: Row[] = [], boxes: Box[] = [];
-  [...raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(match => match[1]).filter(body => /\/F1 [\d.]+ Tf/.test(body)).forEach((body, page) => {
-    for (const [, size, x, y, hex] of body.matchAll(/\/F1 ([\d.]+) Tf .*? 1 0 0 1 ([\d.-]+) ([\d.-]+) Tm <([0-9A-F]*)> Tj/g)) {
-      rows.push({ page, x: Number(x), y: PAGE_HEIGHT - Number(y), size: Number(size), text: (hex.match(/.{4}/g) ?? []).map(glyph => glyphs.get(glyph) ?? "?").join("") });
-    }
-    for (const [, y, height] of body.matchAll(/ rg [\d.]+ ([\d.-]+) 3\.00 ([\d.]+) re f Q/g)) boxes.push({ page, top: PAGE_HEIGHT - Number(y) - Number(height), bottom: PAGE_HEIGHT - Number(y) });
-  });
-  return { rows, boxes };
-}
-const unescape = (text: string) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
-const squash = (text: string) => text.replace(/\s+/g, "");
-async function readDocx(bytes: Buffer): Promise<string> {
-  const xml = await (await JSZip.loadAsync(bytes)).file("word/document.xml")!.async("string");
-  return unescape([...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:br\/>|<\/w:p>/g)].map(match => match[1] ?? "\n").join(""));
-}
 /** 화면의 낱말 — '낱말12끝'처럼 하나뿐인 말만 센다 */
 const words = (text: string) => squash(text).match(/낱말\d+끝/g) ?? [];
 

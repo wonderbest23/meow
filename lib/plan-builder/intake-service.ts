@@ -533,11 +533,13 @@ async function refitGuesses<T extends { plan: ServerPlan; coach: CoachState; int
 async function fitClaimed<T extends { plan: ServerPlan; coach: CoachState; intake: IntakeState }>(request: IntakeJobRequest, claimed: T): Promise<T> {
   const trial = structuredClone({ plan: claimed.plan, coach: claimed.coach, intake: claimed.intake });
   if (!fitGuessedCost(trial.plan, trial.coach, trial.intake)) return claimed;
-  const next = await updateIntakeJob(request, (plan, coach, intake, current) => {
-    if (current.status !== "running") throw new IntakeError("job_superseded", "기한이 지난 작업이에요", 409);
-    fitGuessedCost(plan, coach, intake);
-  });
-  return { ...claimed, ...next };
+  try {
+    const next = await updateIntakeJob(request, (plan, coach, intake, current) => {
+      if (current.status !== "running") throw new IntakeError("job_superseded", "기한이 지난 작업이에요", 409);
+      fitGuessedCost(plan, coach, intake);
+    });
+    return { ...claimed, ...next };
+  } catch (error) { if (error instanceof IntakeError && error.code === "job_superseded") throw error; return claimed; }
 }
 
 export async function executeIntakeJob(request: IntakeJobRequest, execution: { reserveCost?: import("../llm/intake-policy").IntakeCostReservation; budgetFailure?: () => { code: string; message: string } | null } = {}): Promise<{ ok: boolean }> {
