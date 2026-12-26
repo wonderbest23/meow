@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import { MODEL_PRICES as RUN_PRICES } from "../lib/agent/run/cost-meter";
 import { MODEL_PRICES, priceFor } from "../lib/llm/cost";
 import { FALLBACK_MODELS, MODEL_ROLES } from "../lib/llm/models";
+import { MODEL_NOTES } from "../lib/llm/model-notes";
 import { compareModels, readPrices } from "../lib/llm/model-watch";
 
 /*
@@ -20,8 +21,24 @@ assert.deepEqual(stray, [], "모델 이름은 lib/llm/models.ts 에만");
 for (const [key, role] of Object.entries(MODEL_ROLES)) {
   const priced = priceFor(role.model);
   assert.ok(priced, `${key}: 요금표에 있는 모델만 쓴다(값을 모르면 쓴 돈을 셀 수 없다)`);
-  assert.ok(role.work && role.tested, `${key}: 무슨 일이고 무엇으로 견주었는지 적는다`);
+  const note = MODEL_NOTES[key as keyof typeof MODEL_NOTES]; assert.ok(note.work && note.tested, `${key}: 무슨 일이고 무엇으로 견주었는지 적는다`);
+  assert.deepEqual(Object.keys(role).sort(), ["env", "model"], `${key}: 이름표에는 이름만(설명과 드는 돈은 model-notes.ts)`);
   assert.ok(MODEL_PRICES.some(row => row.prefix === role.model), `${key}: 날짜를 붙이지 않은 이름`);
+}
+/* 손님 화면이 끌어 쓰는 파일에는 편당 드는 돈 · 견준 기록 · 요금표가 없다 — "use client" 파일에서 import 를 따라 닿는 파일을 모두 본다(2026-12-26 독립 대조: 대화 화면 → talk/config → 모델 표) */
+{
+  const sources = [...files("app"), ...files("components"), ...files("lib")], seen = new Set<string>(), from = new Map<string, string>();
+  const resolve = (file: string, spec: string) => { const base = spec.startsWith("@/") ? spec.slice(2) : spec.startsWith(".") ? normalize(join(dirname(file), spec)) : null; return base == null ? null : [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find(path => /\.tsx?$/.test(path) && existsSync(path)) ?? null; };
+  // 운영자만 보는 관리자 화면(app/admin)은 드는 돈을 보여 주는 곳이라 출발점에서 뺀다
+  const queue = sources.filter(file => !file.startsWith("app/admin/") && /^\s*(?:\/\*[\s\S]*?\*\/\s*)?["']use client["']/.test(readFileSync(file, "utf8")));
+  assert.ok(queue.length > 50, "손님 화면 파일을 찾지 못했다");
+  while (queue.length) {
+    const file = queue.pop()!; if (seen.has(file)) continue; seen.add(file);
+    // 형만 가져오는 import 는 화면에 실리지 않는다
+    for (const [, spec] of readFileSync(file, "utf8").matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?from\s+)?["']([^"']+)["']/gm)) { const next = resolve(file, spec); if (next && !seen.has(next)) { from.set(next, file); queue.push(next); } }
+  }
+  assert.ok(seen.has("lib/talk/config.ts"), "대화 화면이 쓰는 설정까지 따라가야 시험이 된다");
+  for (const secret of ["lib/llm/model-notes.ts", "lib/llm/cost.ts", "lib/llm/model-watch.ts"]) assert.ok(!seen.has(secret), `손님 화면에 실림: ${secret} ← ${from.get(secret)}`);
 }
 // 다음 말 채우기의 모델은 data/talk/next-say.json 에 있다 — 그 이름도 요금표에 있어야 한다
 assert.ok(priceFor((JSON.parse(readFileSync("data/talk/next-say.json", "utf8")) as { fill: { model: string } }).fill.model));

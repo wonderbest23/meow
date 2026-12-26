@@ -1,5 +1,6 @@
 import { MODEL_PRICES } from "./cost";
-import { MODEL_ROLES } from "./models";
+import { MODEL_NOTES } from "./model-notes";
+import { MODEL_ROLES, type ModelRoleKey } from "./models";
 
 /*
  * 공개 요금표를 읽어 우리 표와 견준다(부르는 곳: scripts/model-watch.mts · 규칙 시험 scripts/rule-model-map.test.ts).
@@ -50,7 +51,8 @@ export type WatchResult = {
   upgrades: Array<{ role: string; work: string; model: string; newest: string; price: "더 쌈" | "값 같음" | "더 비쌈" }>;
 };
 
-export function compareModels(prices: PublicPrice[], known = MODEL_PRICES, roles: Record<string, { model: string; work: string }> = MODEL_ROLES): WatchResult {
+const ROLES = Object.fromEntries(Object.entries(MODEL_ROLES).map(([role, { model }]) => [role, { model, work: MODEL_NOTES[role as ModelRoleKey].work }]));
+export function compareModels(prices: PublicPrice[], known = MODEL_PRICES, roles: Record<string, { model: string; work: string }> = ROLES): WatchResult {
   const say = (row: { input: number; output: number; cacheRead: number }) => `입력 $${row.input} · 출력 $${row.output} · 다시 읽기 $${row.cacheRead}`;
   // 표에 없는 옛 모델(쓰지 않는 4.x)은 새 소식이 아니다 — 같은 계열에서 우리가 아는 것보다 새것만
   const unknown = prices.filter(row => known.filter(entry => familyOf(entry.prefix) === familyOf(row.model)).every(entry => newer(row.model, entry.prefix) > 0));
