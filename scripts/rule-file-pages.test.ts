@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import JSZip from "jszip";
 import { breakTableBefore, tableLead } from "../lib/delivery/lightweight-pdf";
 import { readFileSync } from "node:fs";
+import { FORM } from "../lib/delivery/form-style";
 import { renderDocx, renderPdf } from "../lib/delivery/document-renderer";
 
 /*
@@ -44,18 +45,20 @@ async function main() {
 
   // 3) 쪽 맨 아래에 제목만 홀로 남지 않는다 — 장 → 절 → 소제목 → 짧은 문장 → 표로 시작하는 장(2026-12-26 반찬 계획서 PDF 4쪽 · 8쪽 아래에 장 제목만 있었다)
   const font = new Uint8Array(readFileSync(new URL("../public/fonts/NanumGothic-Regular.ttf", import.meta.url)));
-  const HEADINGS = [14, 12.5, 10.5], table = ["| 상품 | 왜 | 시간 |", "| --- | --- | --- |", ...["가", "나", "다", "라"].map(name => `| ${name} | 저녁 한 끼 | 45분 |`)].join("\n");
+  const HEADINGS: number[] = [FORM.chapter, FORM.chapterSub, FORM.section, FORM.point, FORM.caption, FORM.box], table = ["| 상품 | 왜 | 시간 |", "| --- | --- | --- |", ...["가", "나", "다", "라"].map(name => `| ${name} | 저녁 한 끼 | 45분 |`)].join("\n");
   let turned = 0;
-  for (const opening of ["## 2. 고객과 시장\n\n### 2.1 상품\n\n#### 네 가지를 같은 틀로 짭니다\n\n메뉴는 매주 바꿉니다.", "월 고정비 140만 원일 때입니다."]) for (let lines = 14; lines <= 40; lines += 1) {
+  // 정부 양식 모양(form)과 표지로 여는 모양 둘 다 같은 규칙을 지킨다
+  const form = { heading: "반찬 사업계획서", notice: "확인해야 합니다.", status: [{ label: "사업명", value: "반찬" }], overview: [] };
+  for (const shape of [{}, { form }]) for (const opening of ["## 2. 고객과 시장\n\n### 2.1 상품\n\n#### 네 가지를 같은 틀로 짭니다\n\n메뉴는 매주 바꿉니다.", "#### 묶음 하나만 팝니다\n\n메뉴는 매주 바꿉니다.", "#### 사업추진 일정\n\n12주입니다.", "월 고정비 140만 원일 때입니다."]) for (let lines = 14; lines <= 40; lines += 1) {
     const markdown = `# 반찬\n\n## 1. 개요\n\n${Array.from({ length: lines }, (_, at) => `${at + 1}번째 줄입니다.`).join("\n\n")}\n\n${opening}\n\n${table}\n\n끝입니다.`;
-    const pdf = (await renderPdf([{ ...document, markdown }] as never, { title: "반찬", sector: "음식", model: "계획서", customer: "-", generatedAt: "2026-12-26T00:00:00.000Z", sample: false, coverFields: [{ label: "사업명", value: "반찬" }] } as never, font)).toString("latin1");
-    // 쪽마다 글자를 그린 차례대로 크기만 — 쪽 머리(7.5)와 쪽 번호(8)는 뺀다
-    const sizes = [...pdf.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(([, body]) => [...body.matchAll(/\/F1 ([\d.]+) Tf/g)].map(match => Number(match[1])).filter(size => size !== 7.5 && size !== 8)).filter(list => list.length);
-    assert.ok(sizes.length >= 2 && sizes.flat().includes(14) && sizes.flat().includes(8.2), "쪽과 장 제목을 읽는다");
+    const pdf = (await renderPdf([{ ...document, markdown }] as never, { title: "반찬", sector: "음식", model: "계획서", customer: "-", generatedAt: "2026-12-26T00:00:00.000Z", sample: false, coverFields: [{ label: "사업명", value: "반찬" }], ...shape } as never, font)).toString("latin1");
+    // 쪽마다 글자를 그린 차례대로 크기만 — 쪽 번호는 뺀다
+    const sizes = [...pdf.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(([, body]) => [...body.matchAll(/\/F1 ([\d.]+) Tf/g)].map(match => Number(match[1])).filter(size => size !== FORM.page)).filter(list => list.length);
+    assert.ok(sizes.length >= 2 && sizes.flat().includes(FORM.table) && (!opening.startsWith("#") || sizes.flat().some(size => HEADINGS.includes(size))), "쪽과 장 제목을 읽는다");
     if (sizes.length > 2) turned += 1;
     for (const page of sizes.slice(0, -1)) assert.ok(!HEADINGS.includes(page.at(-1)!), `쪽 맨 아래에 제목만: ${lines}줄`);
     // 표를 여는 한 줄도 표와 같은 쪽에 둔다 — 앞 쪽이 문단으로 끝나고 다음 쪽이 표 머리로 시작하면 갈라진 것이다
-    sizes.slice(1).forEach((page, at) => assert.ok(!(page[0] === 8.2 && sizes[at].at(-1) === 10), `여는 줄과 표가 갈라짐: ${lines}줄`));
+    sizes.slice(1).forEach((page, at) => assert.ok(!(page[0] === FORM.table && [FORM.body, FORM.note].includes(sizes[at].at(-1) as never)), `여는 줄과 표가 갈라짐: ${lines}줄`));
   }
   assert.ok(turned > 5, "쪽을 넘기는 경우가 시험에 들어 있다");
   console.log("ok rule-file-pages");

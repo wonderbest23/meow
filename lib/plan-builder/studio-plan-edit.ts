@@ -10,22 +10,22 @@ import { classifyEditRequest } from "./intake-edit-filter";
 /** 채팅 수정 한 번에 보낼 수 있는 글자 수 — 서버(intake-service 의 edit_too_long)와 같다 */
 export const PLAN_EDIT_MAX_LENGTH = 1200;
 
-/** 입력창 위에 보일 이름 — 예: "3장 시장과 고객 고치기" */
-export function planChapterEditLabel(number: number, title: string): string {
-  return `${number}장 ${title.replace(/\s+/g, " ").trim()} 고치기`;
+/** 입력창 위에 보일 이름 — 예: "2장 실현 가능성 고치기", 번호 없는 장은 "개요(요약) 고치기". 장 이름은 partLabel(blueprint.ts)이 만든다 */
+export function planChapterEditLabel(chapter: string): string {
+  return `${chapter.replace(/\s+/g, " ").trim()} 고치기`;
 }
 
 /**
  * 계획서 칸이 대화 칸에 보내는 요청(StudioComposeRequest 와 같은 모양).
  * sectionId 는 그 장의 첫 항목 열쇠(예: "market/size") — 문서 안 자리(#sec-market-size)도 이 값으로 찾는다.
  */
-export function planChapterComposeRequest(number: number, title: string, sectionKeys: readonly string[]): { target: "plan-section"; label: string; sectionId?: string } {
+export function planChapterComposeRequest(chapter: string, sectionKeys: readonly string[]): { target: "plan-section"; label: string; sectionId?: string } {
   const sectionId = sectionKeys.find(key => key.trim());
-  return { target: "plan-section", label: planChapterEditLabel(number, title), ...(sectionId ? { sectionId } : {}) };
+  return { target: "plan-section", label: planChapterEditLabel(chapter), ...(sectionId ? { sectionId } : {}) };
 }
 
 /**
- * 대화 칸이 '이 장 고치기'로 보낼 글 — 손님 말 앞에 "[3장 시장과 고객]"을 붙인다.
+ * 대화 칸이 '이 장 고치기'로 보낼 글 — 손님 말 앞에 "[2장 실현 가능성]"을 붙인다.
  * 서버의 규칙 거르기(classifyEditRequest)는 붙인 글 전체를 보므로, 붙여서 갈래가 달라지면(장 이름의 숫자·'톤' 같은 낱말 때문에
  * 말투 요청이 AI 로 넘어가는 등) 붙이지 않고 손님 말만 보낸다. 빈 말·너무 긴 말도 손님 말 그대로(서버가 정해진 답·오류로 끝낸다).
  */
@@ -44,6 +44,6 @@ export function planSectionEditMessage(label: string, text: string, maxLength = 
  * 머리표가 없거나 본문이 비면 tag 없이 글 그대로.
  */
 export function splitSectionEditMessage(text: string): { tag: string | null; body: string } {
-  const match = /^\[(\d+장 [^\]\n]{1,60})\] ([\s\S]+)$/.exec(text);
+  const match = /^\[(\d+장 [^\]\n]{1,60}|개요\(요약\))\] ([\s\S]+)$/.exec(text);
   return match && match[2].trim() ? { tag: match[1], body: match[2] } : { tag: null, body: text };
 }

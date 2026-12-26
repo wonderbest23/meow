@@ -475,8 +475,9 @@ async function main() {
       if (!next) { assert.doesNotMatch(shown, /\| 지금 \| 바꾸면 \|/, item.name); continue; }
       seen++;
       const row = (label: string) => shown.split("\n").find(line => line.startsWith(`| ${label}`)) ?? "";
-      assert.equal(row("판매가"), `| 판매가 | ${money.won(flow.unitPrice)} | ${money.won(next.unitPrice)} |`, item.name);
-      assert.equal(row("월 고정비"), `| 월 고정비 | ${money.man(flow.monthlyFixedCost)} | ${money.man(next.monthlyFixedCost)} |`, item.name);
+      const pair = (a: string, b: string) => (row("볼 것").includes("바꾸면") ? `${a} | ${b}` : (assert.equal(a, b, `${item.name}: 다른 값을 한 칸에 숨겼다`), a));
+      assert.equal(row("판매가"), `| 판매가 | ${pair(money.won(flow.unitPrice), money.won(next.unitPrice))} |`, item.name);
+      assert.equal(row("월 고정비"), `| 월 고정비 | ${pair(money.man(flow.monthlyFixedCost), money.man(next.monthlyFixedCost))} |`, item.name);
       assert.ok(row("준비 예산").split("|").length === 5, item.name);
       assert.ok(row("0원(본전)").includes(String(next.breakEven.toLocaleString("ko-KR"))), `${item.name}: 뒤의 표는 바꾼 조건 하나`);
       // 통장 표 · 글쓴이에게 준 '돈이 남기 시작하는 때'가 바꾼 조건의 같은 셈에서 나온다
@@ -537,10 +538,56 @@ async function main() {
       if (flow.capacity) for (const one of cases) assert.ok(Math.max(...one.volumes) <= flow.capacity.volume, `${item.name}: ${one.label}`);
       if (cases[0].volumes[0] > 0) assert.match(shown, /- 조심스러운 경우: 첫 달부터 [^\n]*에서 더 늘지 않는데 그대로 이어 갈 때/, item.name);
       // 첫 달이 같은 두 경우는 같은 수로 적는다 — 한쪽은 25잔, 한쪽은 26잔이라 하지 않게
-      const from = [shown.match(/- 조심스러운 경우: 첫 달부터 (?:한 달 )?([^\n(]*?)(?:\([^\n)]*\))?에서 더/)?.[1], shown.match(/- (?!조심)[^\n:]+: 첫 달 ([^\n]*?)에서 \d+개월째/)?.[1]];
+      const from = [shown.match(/- 조심스러운 경우: 첫 달부터 (?:한 달 )?([^\n(]*?)(?:\([^\n)]*\))?에서 더/)?.[1], shown.match(/- (?!조심)[^\n:]+: 첫 달 ([^\n(]*?)(?:\([^\n)]*\))?에서 \d+개월째/)?.[1]];
       if (from[0] && from[1] && cases[0].volumes[0] === cases.find(one => one.key !== "careful")?.volumes[0]) { assert.equal(from[1], from[0], item.name); sameStart++; }
     }
     assert.ok(sameStart >= 3, `견준 사업 ${sameStart}`);
+  });
+  /*
+   * 2026-12-27 예전 글과 새 글의 숫자를 다시 셈해 본 검사 둘이 같은 흠을 찾았다: 글은 '하루 25잔에서 더 늘지 않는데'인데 표는 한 달 658잔(하루 25.3잔)으로 셈했다.
+   * 하루 25잔으로 다시 셈하면 12개월째는 1만 원 남는 것이 아니라 26만 원이 모자란다. 읽는 사람은 글에 적힌 수로만 다시 셈할 수 있다.
+   */
+  await rule("글에 적힌 판매량으로 다시 셈하면 통장 표와 같다", () => {
+    const read = (text: string) => { const flat = text.replace(/[,\s*]/g, ""), eok = Number(flat.match(/([\d.]+)억/)?.[1] ?? 0), rest = Number(flat.match(/([\d.]+)만/)?.[1] ?? 0); return (flat.startsWith("-") ? -1 : 1) * (eok * 10_000 + rest); };
+    let counted = 0;
+    for (const item of everyCase) {
+      const { cash, shown } = materials(item), next = money.changedOf(cash.flow, money.recommendedWay(cash.flow, cash.rebuild)), base = next ?? cash.flow;
+      const said = shown.match(/- 조심스러운 경우: 첫 달부터 ([^\n]*?)에서 더 늘지 않는데/)?.[1];
+      if (!said) continue;
+      const monthly = Number(said.match(/한 달 ([\d,]+)/)?.[1].replace(/,/g, "") ?? NaN);
+      assert.ok(monthly > 0, `${item.name}: 표를 셈한 한 달 수가 글에 없다 — ${said}`);
+      const opening = read(shown.match(/고정비를? ?(?:만 )?뺀 ([^\n]*?원)에서 시작합니다/)?.[1] ?? "0만 원");
+      for (const month of money.TABLE_MONTHS) {
+        const cell = shown.match(new RegExp(`^\\| ${month}개월차 \\| ([^|]+) \\|`, "m"))?.[1];
+        if (!cell) continue;
+        const again = opening + month * (monthly * base.contribution - base.monthlyFixedCost) / 10_000;
+        assert.ok(Math.abs(read(cell) - again) <= 2, `${item.name} ${month}개월차: 표는 ${cell}, 글의 수로는 ${Math.round(again)}만 원`);
+        counted++;
+      }
+      const best = shown.match(/- (?!조심)[^\n:]+: 첫 달 ([\d,]+)[^\n]*에서 \d+개월째 ([^\n]*)까지 늘 때/), other = money.bankCases(cash.flow, next).find(one => one.key !== "careful");
+      if (best) { assert.equal(Number(best[1].replace(/,/g, "")), other!.volumes[0], item.name); assert.ok(best[2].includes(`${other!.volumes.at(-1)!.toLocaleString("ko-KR")}`), `${item.name}: 닿는 한 달 수가 글에 없다 — ${best[2]}`); }
+    }
+    assert.ok(counted >= 20, `다시 셈한 칸 ${counted}`);
+  });
+  await rule("첫 표의 '지금'과 '바꾸면'이 모든 줄에서 같으면 한 칸만 둔다 — 준비 예산만 늘리는 길", () => {
+    let one = 0, two = 0;
+    for (const item of everyCase) {
+      const { flow, rebuild } = materials(item).cash;
+      if (!flow.budget || flow.operating) continue;
+      const ways = [["준비 예산을 800만 원 늘리면", { budgetAdd: 8_000_000 }], ["가격을 1,000원 올리면", { unitPrice: flow.unitPrice + 1_000 }], ["월 고정비를 50만 원 줄이면", { monthlyFixedCost: flow.monthlyFixedCost - 500_000 }]] as const;
+      for (const [label, change] of ways) {
+        const next = rebuild(change); if (!next || next.monthlyFixedCost <= 0) continue;
+        const block = money.glanceBlock(flow, rebuild, { label, next, profit: null });
+        const table = block.split("## 가진 돈 나누기")[0].split("\n").filter(line => /^\| (?!볼 것|---)/.test(line)).map(line => line.split("|").slice(1, -1).map(text => text.trim()));
+        assert.ok(table.length >= 3 && new Set(table.map(cells => cells.length)).size === 1, item.name);
+        if (table[0].length === 3) { assert.ok(table.some(cells => cells[1] !== cells[2]), `${item.name} · ${label}: 견줄 것이 없는 두 칸`); two++; }
+        else { assert.ok(next.unitPrice === flow.unitPrice && next.monthlyFixedCost === flow.monthlyFixedCost, `${item.name} · ${label}: 달라지는 값을 숨겼다`); one++; }
+        // 무엇을 바꾼 것인지는 '바꾸면' 칸이 처음 나온 표 뒤에 한 번만 말한다
+        const says = block.indexOf("'바꾸면'은 "), column = block.indexOf("지금 | 바꾸면");
+        assert.ok(column >= 0 && says > column && block.indexOf("'바꾸면'은 ", says + 1) < 0, `${item.name} · ${label}: 바꾼 조건의 설명`);
+      }
+    }
+    assert.ok(one >= 5 && two >= 10, `한 칸 ${one} · 두 칸 ${two}`);
   });
   await rule("바꾼 조건의 첫 달은 그 조건의 본전 절반에서 시작한다 — 본전 50가구에 첫 달부터 46가구라고 하지 않게", () => {
     let seen = 0;
