@@ -14,8 +14,9 @@ import { enforceDesignStepOrder, playbookStepOrder } from "./design-step-order";
 import { businessProfile } from "./business-launch";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { INTAKE_KEY, type IntakeCommand, type IntakeJob, type IntakeJobRequest, type IntakeState } from "./intake-types";
-import { answeredIntakeQuestion, applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, refitFounder, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX } from "./intake-core";
+import { answeredIntakeQuestion, applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, refitFounder, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX, keepFilledCostBelowPrice } from "./intake-core";
 import { statedBusinessName } from "./stated-name";
+import { fitGuessedCost } from "./fit-guess";
 import { REFIT_FIELDS, refitAnswers, refitGuess, RUNNING_SIGNAL, SHAPED_SIGNAL, understandIdea, understoodAnswers } from "./idea-understanding";
 import { resolveTextLLMConfig } from "../llm/config";
 import { suggestionConfig } from "./answer-suggestions";
@@ -412,6 +413,8 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
         coach.messages.push({id:command.requestId,role:"user",text:command.message!,at});
       }
     } else if (command.action === "prepare") throw new IntakeError("prepare_handler", "문서 생성 경로에서 처리해야 하는 요청이에요");
+    // 사업 정보가 바뀌었으면 우리가 짐작한 월 고정비를 손님 예산에 다시 맞춘다 — 짐작 때문에 '예산을 늘리세요'로 끝나지 않게(fit-guess.ts). 이름만 바꾼 저장은 건드리지 않는다
+    if (before !== intakeBusinessFingerprint(coach, plan.answers, intake)) { keepFilledCostBelowPrice(coach, intake, `cost-check-${coach.revision + 1}`, at); fitGuessedCost(plan, coach, intake); }
     if (!finishIntakeMutation(coach, before, plan.answers, intake) && redoDirection) coach.documentRevision = coachDocumentRevision(coach) + 1;
     if (beforeIdeas !== ideaInputFingerprint(coach, intake)) intake.ideaInputRevision = (intake.ideaInputRevision ?? 0) + 1;
     if (created) created.baseDocumentRevision = coachDocumentRevision(coach);
@@ -524,6 +527,17 @@ async function refitGuesses<T extends { plan: ServerPlan; coach: CoachState; int
     console.info("[business-intake-job]", JSON.stringify({ event: "guess-refit", jobId, ok: true, applied }));
     return { ...claimed, ...next };
   } catch (error) { if (error instanceof IntakeError && error.code === "job_superseded") throw error; return claimed; }
+}
+
+/** 다시 짐작한 월 고정비도 손님 예산에 맞춘다(fit-guess.ts) — 사업 방향 글과 계획서가 같은 수를 쓰게. 바뀔 것이 없으면 저장하지 않는다 */
+async function fitClaimed<T extends { plan: ServerPlan; coach: CoachState; intake: IntakeState }>(request: IntakeJobRequest, claimed: T): Promise<T> {
+  const trial = structuredClone({ plan: claimed.plan, coach: claimed.coach, intake: claimed.intake });
+  if (!fitGuessedCost(trial.plan, trial.coach, trial.intake)) return claimed;
+  const next = await updateIntakeJob(request, (plan, coach, intake, current) => {
+    if (current.status !== "running") throw new IntakeError("job_superseded", "기한이 지난 작업이에요", 409);
+    fitGuessedCost(plan, coach, intake);
+  });
+  return { ...claimed, ...next };
 }
 
 export async function executeIntakeJob(request: IntakeJobRequest, execution: { reserveCost?: import("../llm/intake-policy").IntakeCostReservation; budgetFailure?: () => { code: string; message: string } | null } = {}): Promise<{ ok: boolean }> {
@@ -727,6 +741,7 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
        */
       claimed = await rereadFirstMessage(request, claimed, job.id);
       claimed = await refitGuesses(request, claimed, job.id);
+      claimed = await fitClaimed(request, claimed);
       let raw: Record<string, unknown> | null = null;
       // 업종 가이드가 있으면 신고·등록 순서를 따로 넘긴다 — 가이드가 길이 때문에 맥락에서 빠져도 순서는 남게(2026-10-22 사업자등록 순서 어긋남)
       const guide = businessProfile(claimed.plan).playbook;

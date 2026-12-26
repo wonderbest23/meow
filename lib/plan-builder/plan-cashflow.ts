@@ -1,6 +1,6 @@
 import type { CoachState } from "./coach";
 import type { ServerPlan } from "./plan-server-store";
-import { intakeCashflowMoney, intakeScenarioInputs, readIntake } from "./intake-core";
+import { intakeCashflowMoney, intakeQuestions, intakeScenarioInputs, readIntake } from "./intake-core";
 import { cashflowFromFields, cashflowMarkdown, cashflowScenariosEnabled, fixedCostAssumptionMarkdown, fixedCostAssumptionsFromFields, implausibleMoneyFromFields, implausibleMoneyMarkdown, realUnitMargin, vatInPrice, type CashflowScenarios } from "./cashflow-scenarios";
 import { financialTableOwner } from "./blueprint";
 import { calculateFinancials, financialsToMarkdown } from "./financials";
@@ -23,16 +23,19 @@ export function intakeCashflow(plan: Pick<ServerPlan, "planType" | "answers">, c
   const scenario = intake ? intakeScenarioInputs(coach, intake) : null;
   if (!intake || !scenario || "missing" in scenario || implausibleMoneyFromFields(coach.fields).length || !cashflowScenariosEnabled()) return null;
   const money = intakeCashflowMoney(intake, scenario), fields = coach.fields;
-  const flow = cashflowFromFields(fields, money);
-  if (!flow) return null;
   // 표의 '대표님이 정한 값'은 직접 답한 값일 때만 맞다 — AI 초안으로 채운 값이면 그렇게 적는다
   const drafted = (key: string) => coach.fields.find(field => field.key === key)?.basis === "proposal";
+  const costId = drafted("cost") ? intakeQuestions(intake, coach).find(question => question.fieldKey === "cost")?.id : undefined, costFrom = costId ? intake.answers[costId]?.fittedFrom : undefined;
+  const proposed = { cost: drafted("cost"), capacity: drafted("capacity"), goal: drafted("goal"), setup: drafted("setupCost"), ...(typeof costFrom === "number" ? { costFrom } : {}) };
+  const marked = (one: CashflowScenarios | null) => (one ? { ...one, proposed } : null);
+  const flow = marked(cashflowFromFields(fields, money));
+  if (!flow) return null;
   return {
     flow,
-    rebuild: patch => cashflowFromFields(
+    rebuild: patch => marked(cashflowFromFields(
       patch.budgetAdd ? fields.map(field => (field.key === "budget" ? { ...field, value: `${(flow.budget ?? 0) + patch.budgetAdd!}원` } : field)) : fields,
-      { ...money, ...(patch.unitPrice ? { unitPrice: patch.unitPrice } : {}), ...(patch.monthlyFixedCost ? { monthlyFixedCost: patch.monthlyFixedCost } : {}) },
-    ),
+      { ...money, ...(patch.unitPrice ? { unitPrice: patch.unitPrice } : {}), ...(patch.monthlyFixedCost != null ? { monthlyFixedCost: patch.monthlyFixedCost } : {}) },
+    )),
     decorate: markdown => {
       const table = markdown.split("\n").map(row => /^\| 판매가 \|/.test(row) && drafted("price") || /^\| 한 [^|]+당 비용 \|/.test(row) && drafted("unitCost") ? row.replace("대표님이 정한 값", "AI 초안 값(확인 필요)") : row).join("\n");
       // 운영 중인 사업은 '지금 실적'이 어디서 왔는지(실적 매출 ÷ 기간 ÷ 가격)를 표 아래에 그대로 밝힌다

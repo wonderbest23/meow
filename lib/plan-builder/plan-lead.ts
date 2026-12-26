@@ -36,7 +36,8 @@ export function planLead(markdown: string | undefined | null, closing?: string |
   const way = first.match(/^(길은 (?:있습니다|하나입니다|둘입니다))\. (.+?[.!?])(?= 지금 조건 그대로는 어렵습니다\.|$)/);
   const task = todayTask(closing) ?? firstTask(markdown);
   if (way) return { title: way[1], detail: way[2], first: task };
-  const go = first.match(/이 숫자라면 해 볼 만합니다\.(?: 조건은 (.+?)입니다\.)?/);
-  if (go) return { title: "해 볼 만합니다", detail: go[1] ? `조건은 ${go[1]}입니다.` : "", first: task };
+  // 준비 예산에 맞춰 크기를 줄였으면 카드에서도 말한다 — 조건만 보이면 보통 크기로도 된다고 읽힌다(plan-money.ts fittedNote)
+  const go = first.match(/이 숫자라면 해 볼 만합니다\.(?: 조건은 (.+?)입니다\.)?( 처음 어림한 크기\([^)]*\)로 하기에는 .+?맞췄습니다\.)?/);
+  if (go) return { title: "해 볼 만합니다", detail: `${go[1] ? `조건은 ${go[1]}입니다.` : ""}${go[2] ?? ""}`.trim(), first: task };
   return null;
 }

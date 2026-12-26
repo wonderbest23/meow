@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { IntakeCommand } from "../lib/plan-builder/intake-types";
+import type { SiteCost } from "../lib/plan-builder/plan-money";
+import type { LocalFacts } from "../lib/plan-builder/local-facts";
+
+/*
+ * 규칙: 우리가 짐작해 넣은 값 때문에 손님에게 '어렵습니다 · 예산을 늘리세요'라고 하지 않는다(2026-12-26).
+ * 왜: 실제 AI 로 만든 반찬가게 계획서가 '준비 예산이 모두 6,000만 원은 있어야 합니다'로 끝났다. 손님이 말한 것은 사업 · 예산 2,000만 원 · 주 60시간뿐이고,
+ *     어렵게 만든 월 고정비 350만 원은 AI 가 짐작한 값이었다. 질문 네 개만 답한 손님(가장 흔하다)은 예산 2,000만 원까지 업종 대부분이 '길 없음'이었다.
+ *   1) 손님이 답한 예산이 있고 월 고정비가 짐작이면, 짐작을 그 예산에서 되는 가장 큰 값으로 맞춘다. 되는 짐작은 그대로 둔다. 짐작보다 올리지 않는다.
+ *   2) 예산을 다시 답하면 처음 짐작에서 다시 맞춘다(한 번 줄었다고 작은 채로 남지 않는다).
+ *   3) 손님이 말한 월 고정비 · 이미 글을 쓴 계획서 · 영업 중인 사업은 건드리지 않는다.
+ *   4) 맞춘 뒤의 결론은 되거나(조건에 월 고정비 선이 들어 있다), 찾은 자리가 비싸면 얼마 안쪽 자리여야 하는지 말한다.
+ *   5) 손님이 말하지 않은 값을 '말씀하신 · 대표님 목표 · 생각하신 값'이라고 부르지 않는다. 말한 값이면 그렇게 부른다.
+ *   6) 찾은 자리의 월세만으로 월 고정비를 넘으면 된다고 하지 않는다 — 고정비만 줄여 되는 척하지 않게.
+ *   7) 손님이 말한 고정비로 안 되면, 되는 크기(월 고정비 얼마 안)를 셈해서 말한다.
+ * 유료 AI 호출 없음. 숫자는 시험에 적지 않고 계산에서 읽는다.
+ */
+process.env.SUPABASE_URL = ""; process.env.INTAKE_ESTIMATE = "1"; delete process.env.ANTHROPIC_API_KEY;
+
+const BUSINESSES = ["동네 반찬가게", "테이크아웃 커피 카페", "1인 분식집", "동네 떡집", "1인 미용실", "1인 네일샵", "필라테스 1:1 레슨 스튜디오", "초등 영어 공부방", "중등 수학 학원", "꽃집", "동네 서점", "수제 쿠키 스마트스토어", "빈티지 옷 온라인 편집숍", "캔들 공방", "출장 세차", "반려견 미용실", "동네 사진관", "무인 아이스크림 할인점", "스터디카페", "코인 세탁소", "제주 소형 펜션", "인스타 게시물 제작 대행", "반려견 산책 대행", "1인 피부관리실"];
+const BUDGETS = [3_000_000, 10_000_000, 20_000_000, 30_000_000, 50_000_000];
+const SITES: SiteCost[] = [
+  { deposit: 3_000_000, rent: 300_000, area: "우리 동네" },
+  // 보증금은 싸고 월세만 비싼 자리 — 들어갈 돈만 견주면 된다고 하게 된다
+  { deposit: 500_000, rent: 1_600_000, area: "우리 동네" },
+  { deposit: 10_000_000, rent: 800_000, area: "우리 동네" },
+  { deposit: 20_000_000, rent: 1_600_000, area: "우리 동네", premiumUnknown: true },
+];
+
+async function main() {
+  const { saveIntakeCommand } = await import("../lib/plan-builder/intake-service");
+  const { readCoach } = await import("../lib/plan-builder/coach");
+  const { readIntake, intakeQuestions } = await import("../lib/plan-builder/intake-core");
+  const { intakeCashflow } = await import("../lib/plan-builder/plan-cashflow");
+  const { fitGuessedCost } = await import("../lib/plan-builder/fit-guess");
+  const { planLead } = await import("../lib/plan-builder/plan-lead");
+  const money = await import("../lib/plan-builder/plan-money");
+  const service = await import("../lib/plan-builder/whole-plan-service");
+
+  type Saved = Awaited<ReturnType<typeof saveIntakeCommand>>;
+  const open = async (business: string) => {
+    const owner = `fit-${randomUUID()}`;
+    let saved: Saved = await saveIntakeCommand(owner, { action: "start", mode: "startup", revision: 0, requestId: randomUUID() });
+    const answer = async (questionId: string, value: IntakeCommand["value"]) => { saved = await saveIntakeCommand(owner, { action: "answer", questionId, value, planId: saved.plan.id, revision: saved.snapshot.coach.revision, requestId: randomUUID() }); return saved; };
+    await answer("business", business);
+    const read = () => {
+      const coach = readCoach(saved.plan.answers)!, intake = readIntake(saved.plan.answers)!, cash = intakeCashflow(saved.plan, coach);
+      const question = intakeQuestions(intake, coach).find(item => item.fieldKey === "cost")!;
+      return { plan: saved.plan, coach, intake, cash, question, cost: intake.answers[question.id]?.value as number, field: coach.fields.find(item => item.key === "cost")! };
+    };
+    return { answer, read };
+  };
+  const seen = { kept: 0, lowered: 0, go: 0, place: 0, other: 0 };
+
+  for (const business of BUSINESSES) {
+    const plan = await open(business), guess = plan.read().cost;
+    assert.ok(guess > 0, `${business}: 짐작한 월 고정비가 있다`);
+    let last = 0;
+    for (const budget of BUDGETS) {
+      const name = `${business} · 예산 ${budget / 10_000}만 원`;
+      await plan.answer("budget", budget);
+      const { cash, cost, field, coach, plan: saved } = plan.read();
+      assert.ok(cash, `${name}: 셈이 된다`);
+      const { flow, rebuild } = cash;
+      // 화면 · AI 에 보이는 칸과 셈이 같은 값이고, 여전히 우리 제안이다
+      assert.equal(Number(field.value.replace(/[^\d]/g, "")), cost, name); assert.equal(field.basis, "proposal", name); assert.equal(flow.monthlyFixedCost, cost, name);
+      assert.ok(cost <= guess, `${name}: 짐작보다 올리지 않는다`);
+      assert.ok(cost >= last, `${name}: 예산이 늘면 줄지 않는다`); last = cost;
+      if (cost === guess) seen.kept++;
+      else {
+        seen.lowered++;
+        // 되는 값 가운데 가장 크다 — 한 칸만 올려도 안 된다
+        const more = rebuild({ monthlyFixedCost: money.costStepUp(cost) })!;
+        assert.ok(!money.fitsBudget(more), `${name}: 더 크게 해도 되는데 줄였다(${cost})`);
+        // 줄였다는 것을 결론과 맨 위 카드가 함께 말한다 — 말없이 줄이면 보통 크기로도 된다고 읽힌다
+        const why = `처음 어림한 크기(월 고정비 ${money.man(guess)})`;
+        assert.ok(money.planVerdict(flow).lines.join(" ").includes(why), name);
+        assert.ok(planLead(money.planVerdict(flow).lines.join(" "))!.detail.includes(why), name);
+      }
+      assert.ok(money.fitsBudget(flow), `${name}: 맞춘 값으로 된다(${cost})`);
+      const room = money.moneyRoom(flow)!;
+      assert.ok(room.limit >= cost * 3, `${name}: 처음에 쓸 돈이 월 고정비 세 달치는 남는다(${room.limit})`);
+
+      const alone = money.planVerdict(flow, null), said = alone.lines.join(" ");
+      assert.equal(alone.kind, "go", `${name}: ${said}`);
+      assert.ok(said.includes(`월 고정비를 ${money.man(cost)} 안으로`), `${name}: 우리가 정한 고정비 선을 조건으로 말한다 — ${said}`);
+
+      for (const site of [null, ...SITES]) {
+        if (site && !(flow.shape.premises && !flow.online)) continue;
+        const verdict = money.planVerdict(flow, site), way = money.recommendedWay(flow, rebuild, site), text = money.conclusion(flow, rebuild, verdict, site);
+        assert.equal(money.wouldWork(flow, flow, site), verdict.kind === "go", `${name}: 길을 보는 선과 결론의 선이 같다`);
+        if (way && way.place == null && site) assert.ok(site.rent! < way.next.monthlyFixedCost, `${name}: 권하는 길에서도 월세가 월 고정비 안에 든다`);
+        assert.doesNotMatch(text, /조금 바꾸는 것으로는 되지 않습니다|크기를 줄인 계획으로 다시/, `${name}: ${text}`);
+        if (verdict.kind === "go") { seen.go++; if (site?.rent) assert.ok(site.rent < flow.monthlyFixedCost, `${name}: 월세 ${site.rent}만으로 고정비를 넘는데 된다고 했다`); }
+        else { assert.ok(way, `${name}: 길이 있다`); assert.match(text, /^길은 있습니다\. /, name); if (way.place != null) { seen.place++; assert.ok(text.includes(`월세까지 모두 합쳐 매달 ${money.man(flow.monthlyFixedCost)} 안`), name); } else seen.other++; }
+      }
+
+      const facts: LocalFacts = { checkedOn: "2026-12-26", area: "우리 동네", facts: [{ kind: "site", name: "1층 10평", value: "보증금 2,000만 원, 월세 160만 원", note: "", url: "https://example.com/1", source: "example.com" }] };
+      const input = service.wholePlanInput(saved, coach, facts, ["overview/summary"]).input, all = [input.calculation, ...Object.values(service.appendedBlocks(saved, coach, facts)).flat()].join("\n");
+      assert.doesNotMatch(all, /말씀하신|대표님 목표|대표님이 정한 값|생각하신/, `${name}: 말하지 않은 값을 말했다고 했다 — ${all.match(/.{0,30}(?:말씀하신|대표님 목표|대표님이 정한 값|생각하신).{0,30}/)?.[0]}`);
+    }
+    // 예산을 도로 줄이면 다시 작아지고, 다시 늘리면 처음 짐작에서 센다
+    await plan.answer("budget", BUDGETS[0]); const small = plan.read().cost;
+    await plan.answer("budget", BUDGETS.at(-1)!); assert.equal(plan.read().cost, last, `${business}: 다시 늘리면 같은 값으로 돌아온다`);
+    assert.ok(small <= last);
+  }
+  assert.ok(seen.kept > 10 && seen.lowered > 10 && seen.go > 10 && seen.place > 10, `갈래를 모두 지났다 ${JSON.stringify(seen)}`);
+
+  // 0원으로 시작하는 일(집 · 찾아가는 일)은 매달 나가는 돈 없이 시작하는 셈이 된다 — 가게는 그럴 수 없으니 되는 척하지 않는다
+  {
+    const walk = await open("반려견 산책 대행"); await walk.answer("budget", 0);
+    const { cash } = walk.read(), started = money.planVerdict(cash!.flow); assert.equal(started.kind, "go");
+    assert.match(started.lines.join(" "), /조건은 장비를 새로 사지 않고 가진 것으로 시작하기입니다\..*매달 나가는 돈 없이/);
+    const shop = await open("동네 반찬가게"); await shop.answer("budget", 0);
+    const store = shop.read(); assert.equal(money.planVerdict(store.cash!.flow).kind, "change");
+    const text = money.conclusion(store.cash!.flow, store.cash!.rebuild, money.planVerdict(store.cash!.flow));
+    assert.match(text, /준비 예산이 모두 [\d,억 ]+만 원/, `얼마를 모으면 되는지 말한다 — ${text}`);
+  }
+
+  // 손님이 말한 고정비는 그대로 — 안 되면 되는 크기를 숫자로 말한다
+  for (const [budget, cost] of [[10_000_000, 2_500_000], [20_000_000, 3_500_000], [5_000_000, 3_000_000]]) {
+    const plan = await open("동네 반찬가게"); await plan.answer("budget", budget); await plan.answer(plan.read().question.id, cost);
+    const { cash, cost: kept, field } = plan.read(), { flow, rebuild } = cash!;
+    assert.equal(kept, cost); assert.equal(field.basis, "user");
+    const verdict = money.planVerdict(flow, SITES.at(-1)!), text = money.conclusion(flow, rebuild, verdict, SITES.at(-1)!);
+    assert.equal(verdict.kind, "change");
+    if (!money.recommendedWay(flow, rebuild, SITES.at(-1)!)) {
+      const size = text.match(/월 고정비를 모두 ([\d,]+)만 원 안으로/);
+      assert.ok(size, `되는 크기를 말한다 — ${text}`);
+      assert.ok(money.fitsBudget(rebuild({ monthlyFixedCost: Number(size[1].replace(/,/g, "")) * 10_000 })!), text);
+    }
+  }
+  // 손님이 말한 양 · 목표는 말했다고 부른다
+  {
+    const plan = await open("동네 반찬가게"); await plan.answer("budget", 30_000_000); await plan.answer(plan.read().question.id, 2_000_000); await plan.answer("capacity", "대표자 혼자 / 하루 15개");
+    const { cash } = plan.read(); assert.match(money.targetTable(cash!.flow), /말씀하신 양을 넘음/);
+  }
+
+  // 글을 쓴 계획서 · 영업 중인 사업은 건드리지 않는다
+  {
+    const plan = await open("동네 반찬가게"), before = plan.read();
+    before.coach.fields.push({ key: "budget", value: "3000000원", basis: "user", quote: "300만원", messageId: "m" });
+    const copy = () => ({ plan: structuredClone(before.plan), coach: structuredClone(before.coach), intake: structuredClone(before.intake) });
+    const fresh = copy(); assert.equal(fitGuessedCost(fresh.plan, fresh.coach, fresh.intake), true);
+    assert.equal(fitGuessedCost(fresh.plan, fresh.coach, fresh.intake), false, "두 번 맞춰도 같은 값");
+    const written = copy(); written.plan.sections["overview/summary"] = { markdown: "글", html: "<p>글</p>", status: "done" } as never; assert.equal(fitGuessedCost(written.plan, written.coach, written.intake), false);
+    const running = copy(); running.intake.running = true; assert.equal(fitGuessedCost(running.plan, running.coach, running.intake), false);
+    const operating = copy(); operating.intake.mode = "operating"; assert.equal(fitGuessedCost(operating.plan, operating.coach, operating.intake), false);
+  }
+  // 사업 방향을 정리하기 직전 AI 가 다시 짐작한 값도 맞춘다 — 방향 글과 계획서가 같은 수를 쓴다
+  const { readFileSync } = await import("node:fs"), source = readFileSync(new URL("../lib/plan-builder/intake-service.ts", import.meta.url), "utf8");
+  assert.match(source, /claimed = await refitGuesses\(request, claimed, job\.id\);\n\s*claimed = await fitClaimed\(request, claimed\);/);
+  console.log(`rule-guess-fits-budget: ${BUSINESSES.length * BUDGETS.length}가지 ${JSON.stringify(seen)} ok`);
+}
+main().catch(error => { console.error(error); process.exit(1); });
