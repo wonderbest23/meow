@@ -671,7 +671,7 @@ class PdfLayout {
          * 제목은 다음 덩어리와 같은 쪽에 둔다 — 제목 바로 뒤가 또 제목(장 → 절)이거나 표면, 그 뒤 첫 덩어리까지 함께 잰다.
          * (실제 생성 2026-10-22: '2.2 핵심 고객'만 5쪽 맨 아래에 남고 본문은 6쪽에서 시작했다.)
          */
-        const together = this.leadHeight(tokens, index), opens = form?.overview.length && isBoxTitle(text);
+        const together = this.leadHeight(tokens, index), opens = token.depth <= 2 && form?.overview.length && isBoxTitle(text);
         if (this.formed && isAppendix(text) && this.page.cursor > TOP) this.newPage();
         this.ensure(opens ? 200 : together <= PAGE_BODY ? together : this.headingHeight(text, token.depth, table) + 24);
         this.heading(text, token.depth, table);

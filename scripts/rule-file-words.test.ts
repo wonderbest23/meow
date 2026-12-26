@@ -38,6 +38,15 @@ const LEAVES: Array<[string, () => string]> = [
 ];
 
 async function main() {
+  /* 눈에 안 보이는 제어 문자가 섞여 와도 파일은 열리고 글은 남는다 */
+  const hidden = "앞말\u0000\u000b\u001f뒷말 \ud800끝";
+  const { default: JSZip } = await import("jszip"), packed = await (await JSZip.loadAsync(await renderDocx(document(hidden), { ...meta, title: hidden } as never))).file("word/document.xml")!.async("string");
+  assert.ok(!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|\ufffd/.test(packed) && squash(packed).includes("앞말뒷말끝"), "워드에 제어 문자가 남았다");
+  assert.ok(squash(readPdf(await renderPdf(document(hidden), meta as never)).rows.map(row => row.text).join("")).includes("앞말뒷말끝"));
+  /* 요약 표는 '□ 개요(요약)' 한 곳에만 — 본문 소제목이 '□'로 시작해도 다시 그리지 않는다 */
+  const boxed = "# 가\n\n## □ 개요(요약)\n\n### 한눈에 보기\n\n#### □ 핵심 고객\n\n글입니다.\n\n#### □ 상품\n\n글입니다.", form = { heading: "가 사업계획서", notice: "안내", status: [{ label: "사업명", value: "가" }], overview: [{ label: "명칭", value: "한번만" }] };
+  assert.equal(readPdf(await renderPdf(document(boxed), { ...meta, form } as never)).rows.filter(row => row.text.includes("한번만")).length, 1);
+  assert.equal((await readDocx(await renderDocx(document(boxed), { ...meta, form } as never))).split("한번만").length, 2);
   // 1) 모양을 두 겹까지 서로 넣어 본 것 모두 — 화면의 말이 두 파일에 빠짐없이, 같은 차례로
   const cases: Array<[string, string]> = [];
   for (const [leaf, make] of LEAVES) {

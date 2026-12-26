@@ -500,11 +500,16 @@ function collectDeliveryText(documents: BusinessDocument[], project: DocumentPro
   return parts.join("\n");
 }
 
+/** 눈에 안 보이는 제어 문자 · 짝 잃은 글자를 덜어 낸다 — 하나만 있어도 워드가 파일을 열지 못한다 */
+const printable = <T>(value: T): T => (typeof value === "string" ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "")
+  : Array.isArray(value) ? value.map(printable) : value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, printable(one)])) : value) as T;
+
 export async function renderDocx(
   documents: BusinessDocument[],
   project: DocumentProjectMeta,
   fontData?: DeliveryFontData,
 ): Promise<Buffer> {
+  [documents, project] = printable([documents, project] as const) as [BusinessDocument[], DocumentProjectMeta];
   const onePage = documents.length === 1 && !!documents[0].executiveSummary;
   const children = documents.flatMap((document, index) => document.executiveSummary ? summaryDocxBlocks(document.executiveSummary) : [
     ...(project.form ? frontBlocks(document, project.form, index === 0) : coverBlocks(document, project, index === 0)),
@@ -582,6 +587,7 @@ export async function renderPdf(
 ): Promise<Buffer> {
   // 수학 빼기 기호(−, U+2212)는 나눔고딕에 글자가 없어 PDF에서 빈 네모로 찍힌다 — 붙임표로 바꿔 그린다
   // shortcut: 지금 본문에서 글꼴에 없는 글자는 이것 하나다(2026-11-13 실제 계획서 4건 대조), 다른 글자가 보이면 여기에 더한다
+  [documents, project] = printable([documents, project] as const) as [BusinessDocument[], DocumentProjectMeta];
   return renderLightweightPdf(documents.map(document => ({ ...document, markdown: document.markdown.replace(/\u2212/g, "-") })), project, deliveryFontData(fontData));
 }
 
