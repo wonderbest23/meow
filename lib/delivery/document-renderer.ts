@@ -1,7 +1,8 @@
 import { readableUrl } from "./readable-url";
-import { blockLines, inlineText, isBreak } from "./block-lines";
+import { blockLines, inlineText, isBreak, tableText } from "./block-lines";
+import { chapterName, FORM, isAppendix, isBoxTitle, isTableName, NOTE_LENGTH, type PlanForm } from "./form-style";
 import JSZip from "jszip";
-import { DOCX_TEXT_WIDTH, docxColumnWidths, docxShares } from "./docx-columns";
+import { DOCX_TEXT_WIDTH, docxShares, docxTableLayout } from "./docx-columns";
 import { officialDate } from "./official-date";
 import { stripBidiControls } from "../text/bidi";
 import {
@@ -9,13 +10,13 @@ import {
   BorderStyle,
   Document,
   Footer,
-  Header,
   HeadingLevel,
   Packer,
   PageNumber,
   LineRuleType,
   Paragraph,
   ShadingType,
+  VerticalAlign,
   Table,
   TableCell,
   TableRow,
@@ -54,23 +55,20 @@ export type DocumentProjectMeta = {
    * 지정하지 않으면 기존 기본 항목(프로젝트·목표 고객·수익 방식·문서 버전)을 사용한다.
    */
   coverFields?: Array<{ label: string; value: string }>;
-  /** 첫 장 머리의 '일반 현황' 표 항목(선택) — 입력받은 값만 넣는다. 주면 첫 장을 새 쪽에서 시작한다. */
-  overviewFields?: Array<{ label: string; value: string }>;
+  /** 정부 양식의 첫 쪽과 요약 표(선택) — 주면 표지 대신 제목 띠 · 일반현황 · 목차로 시작한다(plan-form.ts) */
+  form?: PlanForm;
 };
 
-// 공문서 양식처럼 검정·회색만 쓴다(PDF 와 같은 값)
-const colors = {
-  ink: "111111",
-  body: "222222",
-  muted: "5F6368",
-  line: "9AA0A6",
-  pale: "F1F2F4",
-};
+// 공문서 양식처럼 검정·회색만 쓴다(PDF 와 같은 값 — form-style.ts)
+const colors = { ink: FORM.ink, body: FORM.body_ink, muted: FORM.muted, line: FORM.line, head: FORM.grey, pale: FORM.box_fill };
+/** 워드 글자 크기(반 포인트) · 줄 사이(240 = 한 줄) */
+const half = (pt: number) => Math.round(pt * 2);
+const LINE = Math.round(240 * FORM.leading * 0.86);
 const rule = (color: string, size: number, space = 0) => ({ style: BorderStyle.SINGLE, color, size, space });
 /** 양식 표 테두리 — 위·아래는 검정, 안쪽은 회색 */
 const formBorders = {
-  top: rule(colors.ink, 10),
-  bottom: rule(colors.ink, 6),
+  top: rule(colors.ink, 12),
+  bottom: rule(colors.ink, 12),
   left: rule(colors.line, 4),
   right: rule(colors.line, 4),
   insideHorizontal: rule(colors.line, 4),
@@ -121,24 +119,24 @@ function docxRuns(tokens: Token[] | undefined, fallback = ""): TextRun[] {
 type CellAlign = "left" | "right" | "center";
 const docxAlign = (align: CellAlign) => align === "right" ? AlignmentType.RIGHT : align === "center" ? AlignmentType.CENTER : AlignmentType.LEFT;
 
-function docxTableCell(text: string, header: boolean, align: CellAlign = "left", extra: Partial<ITableCellOptions> = {}): TableCell {
+function docxTableCell(text: string, header: boolean, align: CellAlign = "left", extra: Partial<ITableCellOptions> = {}, fit: { size: number; pad: number } = { size: FORM.table, pad: 110 }): TableCell {
   const options: ITableCellOptions = {
     ...extra,
-    shading: header ? { type: ShadingType.CLEAR, fill: colors.pale } : undefined,
-    margins: { top: 100, bottom: 100, left: 120, right: 120 },
+    shading: header ? { type: ShadingType.CLEAR, fill: colors.head } : undefined,
+    verticalAlign: VerticalAlign.CENTER,
+    margins: { top: 90, bottom: 90, left: fit.pad, right: fit.pad },
     children: [new Paragraph({
       // 머리칸은 양식처럼 가운데(숫자 열은 오른쪽 그대로)
       alignment: header && align === "left" ? AlignmentType.CENTER : docxAlign(align),
-      children: textRuns(text, { bold: header, size: header ? 19 : 18, color: header ? colors.ink : colors.body }),
-      spacing: { after: 0 },
+      children: textRuns(text, { bold: header, size: half(fit.size), color: header ? colors.ink : colors.body }),
+      spacing: { after: 0, line: 290 },
     })],
   };
   return new TableCell(options);
 }
 
 /** 표지·일반 현황의 '항목 | 값' 표 — pairs 가 2면 한 줄에 두 쌍을 놓는다 */
-function fieldTable(fields: Array<{ label: string; value: string }>, pairs: 1 | 2, width = 100): Table {
-  const labelWidth = pairs === 2 ? 16 : 28;
+function fieldTable(fields: Array<{ label: string; value: string }>, pairs: 1 | 2, width = 100, labelWidth = pairs === 2 ? 17 : 28): Table {
   const rows: TableRow[] = [];
   for (let index = 0; index < fields.length; index += pairs) {
     const row = fields.slice(index, index + pairs);
@@ -155,23 +153,43 @@ function fieldTable(fields: Array<{ label: string; value: string }>, pairs: 1 | 
   return new Table({ width: { size: width, type: WidthType.PERCENTAGE }, columnWidths: docxShares(shares, Math.round(DOCX_TEXT_WIDTH * width / 100)), alignment: AlignmentType.CENTER, borders: formBorders, rows });
 }
 
-/** '□ 소제목' 줄 — 본문 안 작은 제목과 굵은 머리말 문단이 같이 쓴다 */
-function boxHeading(runs: TextRun[]): Paragraph {
+/** 제목 뒤 문단이 어떤 모양인지 — 절 바로 아래 '◦', '◦' 제목 아래 '-', 표 이름 아래 '※' (PDF 와 같은 규칙) */
+type Mark = "" | "◦" | "-" | "·" | "※";
+/**
+ * 표시와 글 — 둘째 줄부터는 글에 맞춘다(1/20pt). 표시 폭만큼 내어 쓰고 빈칸 하나로 잇는다.
+ * 탭으로 맞추면 휴대폰 · 맥의 미리보기가 탭 자리를 읽지 못해 표시와 글이 한참 벌어졌다(2026-12-27 미리보기로 확인).
+ */
+const HANG = 260;
+const markWidth = (mark: string) => (mark === "-" || mark === "·" ? 150 : HANG);
+const markRun = (mark: string, options: IRunOptions = {}) => new TextRun({ ...options, text: `${mark} `, font: docxFont });
+const hanging = (left: number, mark: string) => ({ indent: { left: left + markWidth(mark), hanging: markWidth(mark) } });
+
+/** '◦ 소제목' 줄 — 본문 안 작은 제목과 굵은 머리말 문단이 같이 쓴다. 더 작은 제목은 '-' */
+function pointHeading(runs: TextRun[], depth = 4): Paragraph {
   return new Paragraph({
     heading: HeadingLevel.HEADING_3,
-    children: [new TextRun({ text: "□ ", font: docxFont }), ...runs],
+    children: [markRun(depth <= 4 ? "◦" : "-"), ...runs],
     keepNext: true,
     keepLines: true,
-    spacing: { before: 200, after: 100 },
+    ...hanging(depth <= 4 ? 0 : HANG, depth <= 4 ? "◦" : "-"),
+    spacing: { before: 170, after: 60 },
   });
 }
+/** 표 이름 — '< 사업추진 일정 >'처럼 가운데 */
+const tableName = (text: string) => new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, keepLines: true, spacing: { before: 200, after: 90 }, children: [new TextRun({ text: `< ${text} >`, bold: true, size: half(FORM.caption), color: colors.ink, font: docxFont })] });
+/** 작은 안내 줄 — '※ …' */
+const noteLine = (runs: TextRun[], mark: string, keepNext = false, after = 120) => new Paragraph({ keepNext, children: [markRun(mark, { size: half(FORM.note), color: colors.muted }), ...runs], ...hanging(0, mark), spacing: { after, line: 280 } });
+/** '□ 일반현황' 같은 큰 제목 */
+const boxTitle = (text: string) => new Paragraph({ heading: HeadingLevel.HEADING_1, keepNext: true, keepLines: true, spacing: { before: 280, after: 120 }, children: [new TextRun({ text, bold: true, size: half(FORM.box), color: colors.ink, font: docxFont })] });
+const gapLine = (after = 140) => new Paragraph({ children: [], spacing: { before: 0, after, line: 20, lineRule: LineRuleType.EXACT } });
 
-/** 목록 — 'ㅇ', 안쪽은 '-'. 목차 줄('1.1 …')은 표시 없이 둔다(PDF 와 같은 규칙 — block-lines.ts) */
-function listBlocks(list: Tokens.List): Paragraph[] {
+/** 목록 — 'ㅇ', 안쪽은 '-'. 양식 모양에서는 '-' 줄 아래라 한 칸 안으로, 표시는 '·' */
+function listBlocks(list: Tokens.List, formed: boolean): Paragraph[] {
+  const base = formed ? HANG * 2 : 240;
   return blockLines([list]).map(({ mark, level, text, tokens, bold, numbered }) => new Paragraph({
-    children: [...(mark ? [new TextRun({ text: `${mark} `, font: docxFont })] : []), ...(tokens && !bold ? docxRuns(tokens, text) : textRuns(text, { bold }))],
-    indent: { left: 300 + level * 280 + (numbered ? 0 : 260), hanging: mark ? 260 : 0 },
-    spacing: { after: numbered ? 20 : 80, line: numbered ? 280 : 310 },
+    children: [...(mark ? [markRun(formed && mark === "ㅇ" ? "·" : mark)] : []), ...(tokens && !bold ? docxRuns(tokens, text) : textRuns(text, { bold }))],
+    ...(mark ? hanging(base + level * 280, "·") : { indent: { left: base + level * 280 + (numbered ? 0 : HANG) } }),
+    spacing: { after: numbered ? 20 : 70, line: LINE },
   }));
 }
 
@@ -229,17 +247,17 @@ function chartTable(points: ChartPoint[], breakEvenMonth: number | null): Table 
             margins: { top: 40, bottom: 40, left: 0, right: 80 },
             children: [new Paragraph({
               alignment: AlignmentType.RIGHT,
-              children: [new TextRun({ text: label(p, i), size: 16, color: breakEvenMonth === i + 1 ? "0F9D66" : colors.muted, bold: breakEvenMonth === i + 1, font: docxFont })],
+              children: [new TextRun({ text: label(p, i), size: 17, color: breakEvenMonth === i + 1 ? colors.ink : colors.muted, bold: breakEvenMonth === i + 1, font: docxFont })],
               spacing: { after: 0 },
             })],
           }),
-          barCell(negative ? blocks : 0, "F2A6B2", AlignmentType.RIGHT),
-          barCell(negative ? 0 : blocks, "9BD9BC", AlignmentType.LEFT),
+          barCell(negative ? blocks : 0, "BFBFBF", AlignmentType.RIGHT),
+          barCell(negative ? 0 : blocks, "595959", AlignmentType.LEFT),
           new TableCell({
             width: { size: 22, type: WidthType.PERCENTAGE },
             margins: { top: 40, bottom: 40, left: 80, right: 0 },
             children: [new Paragraph({
-              children: [new TextRun({ text: `${shortWon(p.value)}원`, size: 16, color: negative ? "B23A4E" : "0F7A52", font: docxFont })],
+              children: [new TextRun({ text: `${shortWon(p.value)}원`, size: 17, color: negative ? colors.muted : colors.ink, font: docxFont })],
               spacing: { after: 0 },
             })],
           }),
@@ -249,11 +267,16 @@ function chartTable(points: ChartPoint[], breakEvenMonth: number | null): Table 
   });
 }
 
-function docxBlocks(document: BusinessDocument, overviewFields?: DocumentProjectMeta["overviewFields"]): Array<Paragraph | Table> {
+function docxBlocks(document: BusinessDocument, form?: PlanForm): Array<Paragraph | Table> {
   const blocks: Array<Paragraph | Table> = [];
-  const tokens = lexPlanMarkdown(document.markdown);
-  let skippedTitle = false;
-  let overviewPending = !!overviewFields?.length;
+  const tokens = lexPlanMarkdown(document.markdown), formed = !!form;
+  let skippedTitle = false, mark: Mark = "";
+  const after = (index: number) => tokens.slice(index + 1).filter(next => next.type !== "space");
+  const paragraph = (runs: TextRun[], text: string, keepNext = false) => {
+    if (formed && (mark === "※" || text.startsWith("※"))) return noteLine(text.startsWith("※") ? textRuns(text.replace(/^※\s*/, ""), { size: half(FORM.note), color: colors.muted }) : textRuns(text, { size: half(FORM.note) }), "※", keepNext);
+    const left = mark === "-" ? HANG : mark === "·" ? HANG * 2 : 0;
+    return new Paragraph({ keepNext, children: mark ? [markRun(mark), ...runs] : runs, ...(mark ? hanging(left, mark) : {}), spacing: { after: 110, line: LINE } });
+  };
 
   for (const [index, token] of tokens.entries()) {
     if (token.type === "heading") {
@@ -261,86 +284,81 @@ function docxBlocks(document: BusinessDocument, overviewFields?: DocumentProject
         skippedTitle = true;
         continue;
       }
+      const text = inlineText(token.tokens, token.text);
       if (token.depth >= 4) {
-        blocks.push(boxHeading(docxRuns(token.tokens, token.text)));
+        const [first, second] = after(index);
+        const named = formed && isTableName(text) && (first?.type === "table" || (first?.type === "paragraph" && second?.type === "table" && inlineText(first.tokens, first.text).length <= NOTE_LENGTH));
+        blocks.push(named ? tableName(text) : pointHeading(docxRuns(token.tokens, token.text), token.depth));
+        mark = !formed ? "" : named ? "※" : token.depth === 4 ? "-" : "·";
         continue;
       }
-      // 첫 장('1. …')은 새 쪽에서 시작하고 바로 아래에 일반 현황 표를 둔다
-      const firstChapter = overviewPending && token.depth <= 2 && /^\d+\.\s/.test(token.text);
+      mark = formed ? "◦" : "";
+      if (token.depth <= 2 && isBoxTitle(text)) {
+        blocks.push(boxTitle(text));
+        if (form?.overview.length) blocks.push(fieldTable(form.overview, 1, 100, 18), gapLine());
+        continue;
+      }
+      const { name, sub } = chapterName(text);
+      if (formed && isAppendix(text)) blocks.push(nextPage());
       blocks.push(new Paragraph({
         heading: token.depth <= 2 ? HeadingLevel.HEADING_1 : HeadingLevel.HEADING_2,
-        children: docxRuns(token.tokens, token.text),
+        children: sub ? [new TextRun({ text: name, font: docxFont }), new TextRun({ text: `_${sub}`, bold: false, size: half(FORM.chapterSub), font: docxFont })] : docxRuns(token.tokens, token.text),
         // 제목만 쪽 끝에 홀로 남지 않게 다음 문단과 붙여 둔다
         keepNext: true,
         keepLines: true,
-        pageBreakBefore: firstChapter,
-        // 장 제목 띠 — 위는 굵은 검정 줄, 아래는 가는 줄
-        ...(token.depth <= 2 ? {
-          shading: { type: ShadingType.CLEAR, fill: colors.pale },
-          border: { top: rule(colors.ink, 14, 5), bottom: rule(colors.ink, 4, 5) },
-        } : {}),
-        spacing: { before: token.depth <= 2 ? 360 : 240, after: token.depth <= 2 ? 200 : 100 },
+        // 장 제목 — 검은 테두리 이름표
+        ...(token.depth <= 2 ? { indent: { left: 100, right: 100 }, border: { top: rule(colors.ink, 10, 5), bottom: rule(colors.ink, 10, 5), left: rule(colors.ink, 10, 5), right: rule(colors.ink, 10, 5) } } : {}),
+        spacing: { before: token.depth <= 2 ? 400 : 240, after: token.depth <= 2 ? 200 : 90 },
       }));
-      if (firstChapter) {
-        overviewPending = false;
-        blocks.push(boxHeading([new TextRun({ text: "일반 현황", font: docxFont })]));
-        blocks.push(fieldTable(overviewFields!, 2));
-        blocks.push(new Paragraph({ text: "", spacing: { after: 140 } }));
-      }
       continue;
     }
     if (token.type === "paragraph") {
       const lead = splitLeadLabel(token.tokens);
       if (lead) {
-        blocks.push(boxHeading([new TextRun({ text: lead.label, font: docxFont })]));
+        blocks.push(pointHeading([new TextRun({ text: lead.label, font: docxFont })]));
+        mark = formed ? "-" : "";
         const [head, ...tail] = lead.rest;
         if (!lead.rest.some((rest) => rest.raw.trim())) continue;
-        blocks.push(new Paragraph({
-          children: docxRuns(head.type === "text" ? [{ ...head, text: head.text.trimStart() } as Token, ...tail] : lead.rest),
-          spacing: { after: 150, line: 340 },
-        }));
+        blocks.push(paragraph(docxRuns(head.type === "text" ? [{ ...head, text: head.text.trimStart() } as Token, ...tail] : lead.rest), inlineText(lead.rest)));
         continue;
       }
-      blocks.push(new Paragraph({
-        children: docxRuns(token.tokens, token.text),
-        // 상자를 여는 문장은 그 상자와 같은 쪽에 둔다(PDF 와 같은 규칙)
-        keepNext: tokens.slice(index + 1).find(next => next.type !== "space")?.type === "blockquote",
-        spacing: { after: 150, line: 340 },
-      }));
+      // 상자나 표를 여는 문장은 그것과 같은 쪽에 둔다(PDF 와 같은 규칙)
+      blocks.push(paragraph(docxRuns(token.tokens, token.text), inlineText(token.tokens, token.text), ["blockquote", "table"].includes(after(index)[0]?.type)));
       continue;
     }
     if (token.type === "blockquote") {
       blocks.push(new Paragraph({
         keepLines: true,
         // 상자 하나는 문단 하나다 — 문단을 나누면 미리보기에서 상자가 줄마다 끊긴다
-        children: textRuns(blockLines(token.tokens ?? []).map(line => `${"\u00a0".repeat(line.level * 3)}${line.mark ? `${line.mark} ` : ""}${line.text}`).join("\n"), { color: colors.muted }),
+        children: textRuns(blockLines(token.tokens ?? []).map(line => `${"\u00a0".repeat(line.level * 3)}${line.mark ? `${line.mark} ` : ""}${line.text}`).join("\n"), { color: colors.body }),
         shading: { type: ShadingType.CLEAR, fill: colors.pale },
         border: { left: rule(colors.ink, 18, 8) },
         indent: { left: 180 },
-        spacing: { before: 80, after: 180, line: 320 },
+        spacing: { before: 80, after: 180, line: LINE },
       }));
       continue;
     }
     if (token.type === "list") {
-      blocks.push(...listBlocks(token as Tokens.List));
+      blocks.push(...listBlocks(token as Tokens.List, formed));
       continue;
     }
     if (token.type === "table") {
-      const table = token as Tokens.Table;
-      const rows = [table.header, ...table.rows];
+      const table = token as Tokens.Table, { rows, sources } = tableText(table);
       // 숫자 열은 화면처럼 오른쪽에 맞춘다(머리줄 ---:, 없으면 금액 열 — lexPlanMarkdown 이 정해 둔다)
       const aligns = table.header.map((_, column): CellAlign => table.align[column] === "center" ? "center" : table.align[column] === "right" ? "right" : "left");
+      const layout = docxTableLayout(rows);
       blocks.push(new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
-        columnWidths: docxColumnWidths(rows.map(row => row.map(cell => inlineText(cell.tokens, cell.text)))),
+        columnWidths: layout.widths,
         borders: formBorders,
         rows: rows.map((row, rowIndex) => new TableRow({
           tableHeader: rowIndex === 0,
           cantSplit: true,
-          children: row.map((cell, column) => docxTableCell(inlineText(cell.tokens, cell.text), rowIndex === 0, aligns[column])),
+          children: row.map((cell, column) => docxTableCell(cell, rowIndex === 0, aligns[column], {}, layout)),
         })),
       }));
-      blocks.push(new Paragraph({ text: "", spacing: { after: 140 } }));
+      // 칸에는 이름과 번호만 두고, 주소는 표 아래에 모은다
+      blocks.push(gapLine(sources.length ? 40 : 140), ...sources.map((source, at) => new Paragraph({ children: [new TextRun({ text: `${at ? "" : "출처 "}${source}`, size: half(FORM.source), color: colors.muted, font: docxFont })], ...(at ? { indent: { left: 380 } } : {}), spacing: { after: at === sources.length - 1 ? 160 : 10, line: 260 } })));
       continue;
     }
     if (token.type === "hr") {
@@ -353,27 +371,58 @@ function docxBlocks(document: BusinessDocument, overviewFields?: DocumentProject
         // 형식이 어긋나면 원시 JSON을 문서에 흘리지 않는다
         if (spec) {
           // 화면 차트와 같은 제목 — 막대표만 있으면 무슨 값인지 알 수 없었다
-          if (spec.title) blocks.push(new Paragraph({
-            keepNext: true,
-            children: [
-              new TextRun({ text: spec.title, bold: true, size: 19, color: colors.ink, font: docxFont }),
-              new TextRun({ text: "  (단위: 원)", size: 16, color: colors.muted, font: docxFont }),
-            ],
-            spacing: { before: 120, after: 80 },
-          }));
+          if (spec.title) blocks.push(tableName(spec.title), new Paragraph({ keepNext: true, alignment: AlignmentType.RIGHT, spacing: { after: 40 }, children: [new TextRun({ text: "(단위: 원)", size: half(FORM.source), color: colors.muted, font: docxFont })] }));
           blocks.push(chartTable(spec.points, spec.breakEvenMonth));
-          blocks.push(new Paragraph({ text: "", spacing: { after: 160 } }));
+          blocks.push(gapLine(160));
         }
         continue;
       }
       blocks.push(new Paragraph({
         children: [new TextRun({ text: token.text, font: "Consolas", size: 18 })],
-        shading: { type: ShadingType.CLEAR, fill: "F3F5F4" },
+        shading: { type: ShadingType.CLEAR, fill: colors.pale },
         spacing: { after: 150 },
       }));
     }
   }
   return blocks;
+}
+
+/** 목차의 항목 칸 — 회색 바탕에 굵게, 머리줄만 가운데 */
+const contentsCell = (text: string, header: boolean) => new TableCell({
+  shading: { type: ShadingType.CLEAR, fill: colors.head }, verticalAlign: VerticalAlign.CENTER, margins: { top: 90, bottom: 90, left: 140, right: 110 },
+  children: [new Paragraph({ alignment: header ? AlignmentType.CENTER : AlignmentType.LEFT, spacing: { after: 0, line: 290 }, children: [new TextRun({ text, bold: true, size: half(FORM.table), color: colors.ink, font: docxFont })] })],
+});
+/** 정부 양식의 첫 쪽 — 회색 제목 띠, 안내 한 줄, □ 일반현황, □ 목차(항목 · 세부항목) */
+function frontBlocks(document: BusinessDocument, form: PlanForm, first: boolean): Array<Paragraph | Table> {
+  const contents: string[][] = [["항목", "세부항목"]];
+  for (const token of lexPlanMarkdown(document.markdown)) {
+    if (token.type !== "heading" || (token.depth !== 2 && token.depth !== 3)) continue;
+    const text = inlineText(token.tokens, token.text), row = contents[contents.length - 1];
+    if (token.depth === 3 && contents.length > 1) row[1] += `${row[1] ? "\n" : ""}${text}`;
+    else if (token.depth === 2) {
+      if (contents.length > 1 && !row[1]) row[1] = chapterName(row[0]).sub;
+      contents.push([text, ""]);
+    }
+  }
+  const last = contents[contents.length - 1];
+  if (!last[1]) last[1] = chapterName(last[0]).sub;
+  const title = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [DOCX_TEXT_WIDTH],
+    borders: { ...formBorders, left: rule(colors.ink, 8), right: rule(colors.ink, 8), top: rule(colors.ink, 8), bottom: rule(colors.ink, 8) },
+    rows: [new TableRow({ children: [new TableCell({ shading: { type: ShadingType.CLEAR, fill: colors.head }, margins: { top: 160, bottom: 160, left: 160, right: 160 }, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0, line: 360 }, children: [new TextRun({ text: form.heading, bold: true, size: half(FORM.title), color: colors.ink, font: docxFont })] })] })] })],
+  });
+  return [
+    ...(first ? [] : [nextPage()]),
+    title, gapLine(100),
+    noteLine([new TextRun({ text: form.notice, size: half(FORM.note), color: colors.muted, font: docxFont })], "※", false, 60),
+    boxTitle("□ 일반현황"), fieldTable(form.status, 2), gapLine(60),
+    boxTitle("□ 목차"),
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: docxShares([36, 64]), borders: formBorders,
+      rows: contents.map(([part, items], at) => new TableRow({ cantSplit: true, tableHeader: at === 0, children: [contentsCell(chapterName(part).name, at === 0), docxTableCell(items, at === 0)] })),
+    }),
+    nextPage(),
+  ];
 }
 
 /** 새 쪽에서 시작 — 쪽 넘김 글자(PageBreak)는 아이폰 · 맥 미리보기에서 빈 네모로 보여, 높이 없는 문단의 '앞에서 쪽 나누기'로 넘긴다 */
@@ -432,7 +481,7 @@ function deliveryFontData(fontData?: DeliveryFontData) {
 function collectDeliveryText(documents: BusinessDocument[], project: DocumentProjectMeta): string {
   const parts: string[] = [
     // 표지·바닥글·메타에서 쓰는 고정 라벨(coverBlocks/footer/Document)
-    "창업 실행 캔버스 프로젝트 목표 고객 수익 방식 문서 버전 작성일 일반 현황 □ ㅇ ※ - 전체 창업 실행 문서 한국 초보 창업자를 위한 실행 문서 년 월 일 (단위: 원) 개월차 월 흑자 전환",
+    "창업 실행 캔버스 프로젝트 목표 고객 수익 방식 문서 버전 작성일 일반현황 목차 항목 세부항목 출처 □ ㅇ ◦ · ※ - < > _ 전체 창업 실행 문서 한국 초보 창업자를 위한 실행 문서 년 월 일 (단위: 원) 개월차 월 흑자 전환",
     // 숫자·영문·문장부호 안전망
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,·|()[]{}<>-–—:;/%~!?\"'`@#&*+=₩$…“”‘’",
     project.title,
@@ -441,7 +490,8 @@ function collectDeliveryText(documents: BusinessDocument[], project: DocumentPro
     project.sector,
     officialDate(project.generatedAt),
     // 커스텀 표지 항목(라벨·값)도 서브셋 대상에 포함
-    ...([...(project.coverFields ?? []), ...(project.overviewFields ?? [])].flatMap((f) => [f.label, f.value])),
+    ...([...(project.coverFields ?? []), ...(project.form?.status ?? []), ...(project.form?.overview ?? [])].flatMap((f) => [f.label, f.value])),
+    project.form?.heading ?? "", project.form?.notice ?? "",
   ];
   for (const document of documents) {
     parts.push(document.title, document.type, document.versionLabel, document.markdown);
@@ -450,15 +500,20 @@ function collectDeliveryText(documents: BusinessDocument[], project: DocumentPro
   return parts.join("\n");
 }
 
+/** 눈에 안 보이는 제어 문자 · 짝 잃은 글자를 덜어 낸다 — 하나만 있어도 워드가 파일을 열지 못한다 */
+const printable = <T>(value: T): T => (typeof value === "string" ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "")
+  : Array.isArray(value) ? value.map(printable) : value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, printable(one)])) : value) as T;
+
 export async function renderDocx(
   documents: BusinessDocument[],
   project: DocumentProjectMeta,
   fontData?: DeliveryFontData,
 ): Promise<Buffer> {
+  [documents, project] = printable([documents, project] as const) as [BusinessDocument[], DocumentProjectMeta];
   const onePage = documents.length === 1 && !!documents[0].executiveSummary;
   const children = documents.flatMap((document, index) => document.executiveSummary ? summaryDocxBlocks(document.executiveSummary) : [
-    ...coverBlocks(document, project, index === 0),
-    ...docxBlocks(document, project.overviewFields),
+    ...(project.form ? frontBlocks(document, project.form, index === 0) : coverBlocks(document, project, index === 0)),
+    ...docxBlocks(document, project.form),
   ]);
   // 실제 쓰인 글리프만 담은 서브셋을 임베드한다(4MB → 수백KB). 실패 시 전체 폰트로 폴백.
   const fullFont = deliveryFontData(fontData);
@@ -470,24 +525,17 @@ export async function renderDocx(
     fonts: [{ name: docxFont, data: embeddedFont }],
     styles: {
       default: {
-        document: { run: { font: docxFontAttributes, language: { value: "ko-KR", eastAsia: "ko-KR" }, size: 20, color: colors.body }, paragraph: { spacing: { line: 320 } } },
-        heading1: { run: { font: docxFontAttributes, language: { value: "ko-KR", eastAsia: "ko-KR" }, size: 30, bold: true, color: colors.ink } },
-        heading2: { run: { font: docxFontAttributes, language: { value: "ko-KR", eastAsia: "ko-KR" }, size: 25, bold: true, color: colors.ink } },
-        heading3: { run: { font: docxFontAttributes, language: { value: "ko-KR", eastAsia: "ko-KR" }, size: 21, bold: true, color: colors.ink } },
+        document: { run: { font: docxFontAttributes, language: { value: "ko-KR", eastAsia: "ko-KR" }, size: half(FORM.body), color: colors.body }, paragraph: { spacing: { line: LINE } } },
+        heading1: { run: { font: docxFontAttributes, language: { value: "ko-KR", eastAsia: "ko-KR" }, size: half(FORM.chapter), bold: true, color: colors.ink } },
+        heading2: { run: { font: docxFontAttributes, language: { value: "ko-KR", eastAsia: "ko-KR" }, size: half(FORM.section), bold: true, color: colors.ink } },
+        heading3: { run: { font: docxFontAttributes, language: { value: "ko-KR", eastAsia: "ko-KR" }, size: half(FORM.point), bold: true, color: colors.ink } },
       },
     },
     sections: [{
       // 상세 문서는 표지에 머리말·쪽 번호를 찍지 않는다
       // 여백: 위 · 좌우 20mm(1134), 아래 15mm(850) — 정부 서식 설계기준(행정업무규정 시행규칙 별표: 위 · 좌우 20mm). 한 장 요약은 한 쪽에 담으려고 예전 값 그대로
-      properties: { titlePage: !onePage, page: { ...(onePage ? { size: { width: 11906, height: 16838 } } : {}), margin: onePage ? { top: 760, right: 900, bottom: 760, left: 900 } : { top: 1134, right: 1134, bottom: 850, left: 1134 } } },
+      properties: { titlePage: !onePage && !project.form, page: { ...(onePage ? { size: { width: 11906, height: 16838 } } : {}), margin: onePage ? { top: 760, right: 900, bottom: 760, left: 900 } : { top: 1134, right: 1134, bottom: 850, left: 1134 } } },
       children,
-      headers: onePage ? undefined : {
-        default: new Header({ children: [new Paragraph({
-          border: { bottom: rule(colors.line, 4, 4) },
-          children: [new TextRun({ text: documents.length === 1 ? documents[0].title : project.title, color: colors.muted, size: 15, font: docxFont })],
-        })] }),
-        first: new Header({ children: [new Paragraph("")] }),
-      },
       footers: onePage ? {
         default: new Footer({ children: [new Paragraph({
           alignment: AlignmentType.RIGHT,
@@ -500,9 +548,9 @@ export async function renderDocx(
         default: new Footer({ children: [new Paragraph({
           alignment: AlignmentType.CENTER,
           children: [
-            new TextRun({ text: "- ", color: colors.muted, size: 16, font: docxFont }),
-            new TextRun({ children: [PageNumber.CURRENT], color: colors.muted, size: 16 }),
-            new TextRun({ text: " -", color: colors.muted, size: 16, font: docxFont }),
+            new TextRun({ text: "- ", color: colors.ink, size: half(FORM.page), font: docxFont }),
+            new TextRun({ children: [PageNumber.CURRENT], color: colors.ink, size: half(FORM.page) }),
+            new TextRun({ text: " -", color: colors.ink, size: half(FORM.page), font: docxFont }),
           ],
         })] }),
         first: new Footer({ children: [new Paragraph("")] }),
@@ -539,6 +587,7 @@ export async function renderPdf(
 ): Promise<Buffer> {
   // 수학 빼기 기호(−, U+2212)는 나눔고딕에 글자가 없어 PDF에서 빈 네모로 찍힌다 — 붙임표로 바꿔 그린다
   // shortcut: 지금 본문에서 글꼴에 없는 글자는 이것 하나다(2026-11-13 실제 계획서 4건 대조), 다른 글자가 보이면 여기에 더한다
+  [documents, project] = printable([documents, project] as const) as [BusinessDocument[], DocumentProjectMeta];
   return renderLightweightPdf(documents.map(document => ({ ...document, markdown: document.markdown.replace(/\u2212/g, "-") })), project, deliveryFontData(fontData));
 }
 

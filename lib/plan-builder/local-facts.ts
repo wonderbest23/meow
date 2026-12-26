@@ -179,7 +179,24 @@ function pageAge(fact: Pick<LocalFact, "page">, checkedOn: string): string {
   return months >= 12 ? `약 ${Math.round(months / 12)}년 전 글` : "";
 }
 export type OldFact = { name: string; value: string; age: string };
-const noteWithAge = (fact: LocalFact, checkedOn: string) => [fact.note, pageAge(fact, checkedOn)].filter(Boolean).join(", ");
+/**
+ * 여러 물건이 모인 주소인가(검색 결과 · 상품 목록) — 물건이 팔리거나 순서가 바뀌면 그 주소에서 값이 사라진다(2026-12-27: 하루 뒤 열어 본 중고 기계 세 줄이 모두 없었다).
+ * 사이트 이름이 아니라 주소의 꼴로 본다. 먼저 물건 · 글 하나를 가리키는 번호가 있으면 아니다(검색을 거쳐 온 주소에는 찾은 말도 함께 붙어 있다).
+ * 그다음 길에 '검색 · 갈래 · 목록'이 있거나, 물건 모음 이름으로 끝나거나, 찾는 말 · 쪽수 · 지도 자리가 붙은 것이 목록이다.
+ */
+const ITEM_KEY = /^(?:(?:product|prod|goods|item|article|ntt|post|log|wr|idx|doc|document|story|news)_?(?:no|id|idx|code|seq|srl|uid)|branduid|idxno|pcode|rid)$/i;
+const ITEM_PATH = /\/(?:products?|goods|items?|place|articles?|posts?|store|shop)\/(?:(?!categor|search|list)[^/]+\/)?\d{3,}(?:\/|$)/i;
+const LIST_KEY = /^(?:q|query|kwd|keyword|search\w*|in|page(?:no|num|index)?|sc_\w+|bo_table|lat)$/i;
+const LIST_PART = /^(?:(?:d|[a-z]+[-_])?search|category|categories|station|shopbrand|(?:[a-z]+[_-])?list)(?:\.\w+)?$|^[a-z]+list\.\w+$/;
+const COLLECTION = /^(?:buy-sell|realty|products|items|goods|offices|stores)$/, MAP_SPOT = /\d{2}\.\d+[:,]\d{2,3}\.\d+/;
+export function isListing(raw: string): boolean {
+  try {
+    const url = new URL(raw), parts = url.pathname.toLowerCase().split("/").filter(Boolean), keys = [...url.searchParams.keys()];
+    if (keys.some(key => ITEM_KEY.test(key)) || ITEM_PATH.test(url.pathname)) return false;
+    return parts.some(part => LIST_PART.test(part)) || COLLECTION.test(parts.at(-1) ?? "") || keys.some(key => LIST_KEY.test(key)) || MAP_SPOT.test(decodeURIComponent(url.pathname + url.search));
+  } catch { return false; }
+}
+const noteWithAge = (fact: LocalFact, checkedOn: string) => [fact.note, pageAge(fact, checkedOn), isListing(fact.url) ? "목록에서 찾음, 바뀌었을 수 있음" : ""].filter(Boolean).join(", ");
 /** 글을 언제 썼는지만 말하는 토막 — '약 2년 전 게시' · '2026.3 답변' · '2026 상반기 발표 기준'. '2019년식' · '24개월 약정' · '2026.3까지 할인'은 아니다 */
 const WROTE = "(?:\\s*(?:글|게시글?|작성|등록|후기|자료|기준|값|답변|발표|방문|조사|시점|시세|공지|기사|판매점|업체|블로그|개인))";
 const SAID_AGE = new RegExp(`^(?:약\\s*)?\\d+\\s*(?:년|개월|달)\\s*전${WROTE}*$`);

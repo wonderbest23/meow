@@ -3,40 +3,15 @@ import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { coachDocumentSnapshot } from "../../../../lib/plan-builder/coach-document";
-import { documentBusiness, overviewFields } from "../../../../lib/plan-builder/document-context";
+import { documentBusiness } from "../../../../lib/plan-builder/document-context";
 import { buildExecutiveSummary, hasExecutiveSummaryContent, type ExecutiveSummary } from "../../../../lib/plan-builder/executive-summary";
 
 export const runtime = "nodejs";
 
-// 플랜 문서 내보내기 — 생성된 섹션들을 표지·목차와 함께 하나의 문서로 조립해 PDF/DOCX로 렌더.
+// 플랜 문서 내보내기 — 생성된 섹션들을 정부 사업계획서 양식의 차례로 조립해 PDF/DOCX로 렌더.
 // 기존 lib/delivery 렌더러(한글 폰트 서브셋 임베드)를 그대로 재사용.
 
-import { withoutRepeatedSectionHeading } from "../../../../lib/delivery/document-section";
-
-type SectionInput = { chapterTitle?: string; sectionTitle?: string; markdown?: string };
-
-/**
- * 섹션 본문의 헤딩을 두 단계 낮춘다.
- * 문서 구조를 챕터(##) > 섹션(###) > 본문 소제목(####~)으로 맞추기 위함.
- */
-function demoteHeadings(markdown: string): string {
-  return markdown.replace(/^(#{1,4})\s+/gm, (_m, hashes: string) => `${"#".repeat(Math.min(hashes.length + 2, 6))} `);
-}
-
-/** 챕터 순서를 유지하며 그룹화 */
-function groupByChapter(sections: SectionInput[]) {
-  const order: string[] = [];
-  const map = new Map<string, SectionInput[]>();
-  for (const s of sections) {
-    const chapter = s.chapterTitle || "본문";
-    if (!map.has(chapter)) {
-      map.set(chapter, []);
-      order.push(chapter);
-    }
-    map.get(chapter)!.push(s);
-  }
-  return order.map((chapter) => ({ chapter, items: map.get(chapter)! }));
-}
+import { assemblePlanForm, type PlanFormInput, type PlanFormSection as SectionInput } from "../../../../lib/delivery/plan-form";
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as {
@@ -64,12 +39,14 @@ export async function POST(req: Request) {
 
   let manualReview: string[] = [];
   let summary: ExecutiveSummary | undefined;
+  let source: PlanFormInput["plan"] = null;
   if (body.view === "summary" && !body.planId) return Response.json({ message: "요약할 사업을 선택해 주세요." }, { status: 400 });
   if (body.planId) {
     const identity = await requireGuestIdentity();
     const state = await loadPlanState(identity.hash);
     const plan = state.plans.find(p => p.id === body.planId);
     if (!plan) return Response.json({ message: "문서를 찾을 수 없어요." }, { status: 404 });
+    source = plan;
     if (body.view === "summary") {
       try { summary = buildExecutiveSummary(plan, state.business); }
       catch { return Response.json({ message: "저장된 실적 기록을 읽지 못했어요. 원본은 변경하지 않았어요." }, { status: 409 }); }
@@ -97,48 +74,18 @@ export async function POST(req: Request) {
     return new Response(JSON.stringify({ error: "no sections" }), { status: 400, headers: { "Content-Type": "application/json" } });
   }
 
-  const grouped = groupByChapter(sections);
-
-  // ── 목차 ──
-  const tocLines: string[] = ["## 목차", ""];
-  grouped.forEach(({ chapter, items }, ci) => {
-    tocLines.push(`**${ci + 1}. ${chapter}**`, "");
-    items.forEach((s, si) => {
-      tocLines.push(`- ${ci + 1}.${si + 1} ${s.sectionTitle || "섹션"}`);
-    });
-    tocLines.push("");
-  });
-
-  // ── 본문: 챕터(##) > 섹션(###) > 내용(####~) ──
-  const bodyLines: string[] = [];
-  grouped.forEach(({ chapter, items }, ci) => {
-    bodyLines.push(`## ${ci + 1}. ${chapter}`, "");
-    items.forEach((s, si) => {
-      bodyLines.push(`### ${ci + 1}.${si + 1} ${s.sectionTitle || "섹션"}`, "");
-      bodyLines.push(demoteHeadings(withoutRepeatedSectionHeading((s.markdown || "").trim(), s.sectionTitle || "섹션")), "");
-    });
-  });
-
-  // 첫 h1은 PDF 렌더러가 표지 중복으로 건너뛰므로 문서 제목을 배치한다(DOCX에서는 제목으로 표시).
-  const assembled = [`# ${title}`, "", ...tocLines, ...bodyLines, ...(manualReview.length ? ["", "## 참고 사항", `직접 수정한 항목은 보존되어 있습니다. 최근 사업 정보와의 일치 여부를 확인해주세요: ${manualReview.join(", ")}`] : [])].join("\n");
+  const biz = body.business ?? {};
+  // 정부 사업계획서 양식의 차례로 조립한다 — 예시 굽기와 같은 한 곳(plan-form.ts)
+  const { markdown, form } = assemblePlanForm({ title, planType: body.planType, sections, business: biz, plan: source, date: new Date(), review: manualReview });
 
   const document: BusinessDocument = {
     id: "plan",
     title,
     type: body.planType || "사업계획서",
     versionLabel: "초안",
-    markdown: assembled,
+    markdown,
     ...(summary ? { executiveSummary: summary } : {}),
   };
-
-  const biz = body.business ?? {};
-  const coverFields = [
-    { label: "사업명", value: biz.name || title },
-    biz.industry ? { label: "업종", value: biz.industry } : null,
-    biz.region ? { label: "지역", value: biz.region } : null,
-    biz.stage ? { label: "진행 단계", value: biz.stage } : null,
-    { label: "구성", value: `${grouped.length}개 장 · ${sections.length}개 항목` },
-  ].filter((f): f is { label: string; value: string } => f !== null);
 
   const project: DocumentProjectMeta = {
     title: biz.name || title,
@@ -147,8 +94,7 @@ export async function POST(req: Request) {
     customer: biz.description || "-",
     generatedAt: new Date().toISOString(),
     sample: false,
-    coverFields,
-    overviewFields: overviewFields({ ...biz, name: biz.name || title }, body.planType, new Date()),
+    form,
   };
 
   /*
@@ -170,7 +116,7 @@ export async function POST(req: Request) {
   } catch (error) {
     // 큰 문서에서만 재현되는 렌더 실패를 추적하려고 원인은 서버 로그에 남긴다 — 응답에는 내부 오류 원문을 싣지 않는다
     const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    console.error("plan document render failed", { format, sections: sections.length, chars: assembled.length, detail });
+    console.error("plan document render failed", { format, sections: sections.length, chars: markdown.length, detail });
     return new Response(JSON.stringify({ error: "render_failed", message: "문서 파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요." }), { status: 500, headers: { "Content-Type": "application/json" } });
   }
   const safe = `${title}${summary ? " 한 장 요약" : ""}`.replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, "-").slice(0, 60);
