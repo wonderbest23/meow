@@ -615,8 +615,16 @@ export function wayText(flow: CashflowScenarios, rebuild: MoneyRebuild, site?: S
     // '크기를 줄여 다시 셈하라'고만 하고 얼마로 줄이면 되는지는 말하지 않았다(2026-12-26) — 셈해서 말한다. 절반으로 줄여도 안 되면 얼마를 모으면 되는지
     const size = sizeThatFits(firstCost(flow), rebuild), least = size ? null : leastBudget(firstCost(flow), rebuild), shared = onSite(flow) ? BORROWED[flow.shape.trade ?? "other"] : "";
     if (least) return `가격이나 고정비를 조금 바꾸는 것으로는 되지 않습니다. 월 고정비를 ${man(least.monthlyFixedCost)}까지 줄여 작게 시작해도 준비 예산이 모두 ${man(least.budget!)}은 있어야 합니다. 그 돈을 모으기 전에는 ${onSite(flow) ? "자리 계약도 장비 구입도 하지 않습니다" : "장비나 물건을 미리 사 두지 않습니다"}.${shared ? ` 더 일찍 시작하려면 가게를 빌리지 않고 ${shared}처럼 빌려 쓰는 자리에서 드는 돈부터 알아봅니다.` : ""}`;
-    const rich = budgetFor(flow, rebuild, site), within = size && onSite(flow) ? moneyRoom(size) : null;
-    return `가격이나 고정비를 조금 바꾸는 것으로는 되지 않습니다. ${size ? `이 예산에 맞는 크기는 월 고정비를 모두 ${man(size.monthlyFixedCost)} 안으로${within && within.setup == null ? `, 보증금과 권리금은 더해서 ${man(placeWithin(within.limit))} 안으로` : ""} 맞추는 것입니다. ` : ""}${rich ? `${rich.monthlyFixedCost === flow.monthlyFixedCost ? "지금 크기로" : `월 고정비 ${man(rich.monthlyFixedCost)} 크기로`} 하려면 준비 예산이 모두 ${man(rich.budget!)}은 있어야 합니다. ` : ""}문을 열기 전에 알았으니, 크기를 줄인 계획으로 다시 셈하는 것이 먼저입니다.`;
+    const rich = budgetFor(flow, rebuild, site), within = size && onSite(flow) ? moneyRoom(size) : null, most = within && within.setup == null ? placeWithin(within.limit) : null;
+    // 지금보다 작고, 그대로 답하면 정말 될 때만 권한다 — 목표가 작아서 안 되는 200만 원짜리 사업에 '200만 원 안으로 맞추라'고 했다(독립 대조 3차)
+    const smaller = size && size.monthlyFixedCost < flow.monthlyFixedCost && wouldWork(flow, size, most == null ? site : { deposit: most, rent: null, area: "" }) ? size : null;
+    // 맨 끝 문장은 안 되는 까닭을 따라간다 — 자리값이 비싸서 안 되는데 '크기를 줄이라' · '가격을 다시 정하라'고 했다
+    const free = { ...flow, goal: null }, firstFix = smaller ? "크기를 줄인 계획으로 다시 셈하는 것이"
+      : flow.capacity && flow.breakEven > flow.capacity.volume ? "가격과 한 달에 팔 수 있는 양을 다시 정하는 것이"
+        : rentOver(flow, site) ? "월세가 월 고정비 안에 드는 자리를 찾거나 월 고정비를 다시 정하는 것이"
+          : site && onSite(flow) && !wouldWork(free, free, site) ? "처음에 드는 돈이 더 적은 자리를 찾는 것이"
+            : "가격과 한 달에 팔 수 있는 양을 다시 정하는 것이";
+    return `가격이나 고정비를 조금 바꾸는 것으로는 되지 않습니다. ${smaller ? `이 예산에 맞는 크기는 월 고정비를 모두 ${man(smaller.monthlyFixedCost)} 안으로${most == null ? "" : `, 보증금과 권리금은 더해서 ${man(most)} 안으로`} 맞추는 것입니다. ` : ""}${rich ? `${rich.monthlyFixedCost === flow.monthlyFixedCost ? "지금 크기로" : `월 고정비 ${man(rich.monthlyFixedCost)} 크기로`} 하려면 준비 예산이 모두 ${man(rich.budget!)}은 있어야 합니다. ` : ""}문을 열기 전에 알았으니, ${firstFix} 먼저입니다.`;
   }
   if (way.place != null) {
     // 찾은 자리의 삼분의 일 값인 자리를 찾으라고만 하면 막막하다 — 모두 얼마면 되는지를 함께 말한다(2026-12-26 심사)

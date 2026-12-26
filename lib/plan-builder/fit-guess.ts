@@ -2,7 +2,7 @@ import type { CoachState } from "./coach";
 import type { ServerPlan } from "./plan-server-store";
 import { INTAKE_KEY, type IntakeState } from "./intake-types";
 import { guessedAnswer, intakeQuestions, replaceGuess } from "./intake-core";
-import { intakeCashflow, sizeForBudget } from "./plan-cashflow";
+import { intakeCashflow, paysPeople, sizeForBudget, teamAt } from "./plan-cashflow";
 
 /*
  * 우리가 짐작한 월 고정비를 손님이 말한 예산에 맞춘다(2026-12-26).
@@ -19,16 +19,22 @@ export function fitGuessedCost(plan: Pick<ServerPlan, "planType" | "answers" | "
   const questions = intakeQuestions(intake, coach), find = (key: string) => { const question = questions.find(item => item.fieldKey === key); return question && guessedAnswer(intake.answers[question.id]) ? question : undefined; };
   const cost = find("cost"), people = find("capacity"), both = [cost, people].filter(question => question != null);
   const first = (question: (typeof both)[number]) => intake.answers[question.id].fittedFrom ?? intake.answers[question.id].value;
-  const seen = () => JSON.stringify(both.map(question => [intake.answers[question.id].value, intake.answers[question.id].fittedFrom])), before = seen();
+  const seen = () => JSON.stringify(both.map(question => { const { value, fittedFrom, forCost } = intake.answers[question.id]; return [value, fittedFrom, forCost]; })), before = seen();
   const guess = cost ? first(cost) : null, team = people ? String(first(people)) : "";
   const restore = () => { for (const question of both) replaceGuess(coach, intake, question, first(question)); };
   if (intake.mode === "operating" || intake.running || Object.keys(plan.sections).length) return false;
-  // 손님이 월 고정비를 말했으면 줄일 까닭이 없어졌다 — 그 때문에 줄여 둔 사람 · 할 수 있는 양도 처음 짐작으로 돌린다
-  if (!cost || typeof guess !== "number") { restore(); return seen() !== before; }
   restore();
-  // 직원을 쓴다고 손님이 말했으면 줄이지 않는다 — 월 고정비를 사람 값도 안 되게 적어 놓고 된다고 하게 된다
-  const said = questions.find(item => item.fieldKey === "capacity"), stated = said && !people ? intake.answers[said.id]?.value : null;
-  if (typeof stated === "string" && /직원|아르바이트|알바/.test(stated)) return seen() !== before;
+  const valueOf = (key: string) => { const question = questions.find(item => item.fieldKey === key); return question ? intake.answers[question.id]?.value : undefined; };
+  if (!cost || typeof guess !== "number") {
+    // 손님이 월 고정비를 말했으면 예산에 맞춰 줄이지 않는다. 짐작한 사람과 양은 그 돈에 맞춘다 — 우리가 맞춘 200만 원을 그대로 확인했더니 뺐던 직원이 되살아났다(독립 대조 3차)
+    const said = valueOf("cost"), base = people && intake.answers[people.id].forCost;
+    if (people && base && typeof said === "number") replaceGuess(coach, intake, people, teamAt(team, said / base));
+    return seen() !== before;
+  }
+  if (people) intake.answers[people.id] = { ...intake.answers[people.id], forCost: guess };
+  // 사람을 쓴다고 손님이 말했으면 줄이지 않는다 — 월 고정비를 사람 값도 안 되게 적어 놓고 된다고 하게 된다
+  const stated = people ? null : valueOf("capacity");
+  if (typeof stated === "string" && paysPeople(stated)) return seen() !== before;
   const cash = intakeCashflow({ planType: plan.planType, answers: { ...plan.answers, [INTAKE_KEY]: { state: intake } } }, coach);
   if (cash) {
     const size = sizeForBudget(guess, people ? team : null, cash.withTeam);

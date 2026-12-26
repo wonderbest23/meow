@@ -20,16 +20,20 @@ export function intakeLoss(plan: Pick<ServerPlan, "answers">, coach: CoachState)
 }
 /** 사람 값이 나가는 운영 방식 — 혼자 · 동업자나 가족은 아니다 */
 const HIRED = CAPACITY_PEOPLE.slice(2);
+export const paysPeople = (team: string) => HIRED.some(text => team.startsWith(text)) || /직원|아르바이트|알바/.test(team);
+/** 월 고정비가 이 비율로 줄었을 때의 사람 / 할 수 있는 양 — 월 고정비에는 사람 값이 들어 있어, 사람을 빼고 양도 같은 만큼 줄인다. 혼자 하는 짐작은 그대로 */
+export function teamAt(team: string, ratio: number): string {
+  const hired = ratio < 1 ? HIRED.find(text => team.startsWith(text)) : undefined;
+  return hired ? `${CAPACITY_PEOPLE[0]}${team.slice(hired.length).replace(/\d[\d,]*/, count => String(Math.max(1, Math.floor(Number(count.replace(/,/g, "")) * ratio))))}` : team;
+}
 /**
  * 처음 짐작한 크기(월 고정비 · 사람 / 할 수 있는 양)를 예산에 맞춘 크기 — 답을 고칠 때(fit-guess.ts)와 '예산을 늘리면'을 셀 때 같은 셈을 쓴다.
- * 월 고정비에는 사람 값이 들어 있어, 줄이면 사람을 빼고 할 수 있는 양도 같은 만큼 줄인다. team 이 null 이면 손님이 말한 양이라 그대로 둔다.
+ * team 이 null 이면 손님이 말한 양이라 그대로 둔다.
  */
 export function sizeForBudget(guess: number, team: string | null, by: (team: string | null) => MoneyRebuild): { cost: number; team: string | null; flow: CashflowScenarios | null } {
   const size = sizeThatFits(guess, by(team)), cost = size?.monthlyFixedCost ?? guess, first = { cost: guess, team, flow: by(team)({ monthlyFixedCost: guess }) };
   if (cost >= guess) return first;
-  const hired = team == null ? undefined : HIRED.find(text => team.startsWith(text));
-  const less = team != null && hired ? `${CAPACITY_PEOPLE[0]}${team.slice(hired.length).replace(/\d[\d,]*/, count => String(Math.max(1, Math.floor(Number(count.replace(/,/g, "")) * cost / guess))))}` : team;
-  const flow = by(less)({ monthlyFixedCost: cost });
+  const less = team == null ? null : teamAt(team, cost / guess), flow = by(less)({ monthlyFixedCost: cost });
   return flow && fitsBudget(flow) ? { cost, team: less, flow } : first;
 }
 /** 돈 장 계산(세 경우의 통장 흐름) — 계산할 수 없으면 null. decorate는 표의 '대표님이 정한 값'과 운영 중인 사업의 판매량 기준 줄을 고친다 */
@@ -49,14 +53,16 @@ export function intakeCashflow(plan: Pick<ServerPlan, "planType" | "answers">, c
     { ...money, ...(patch.unitPrice ? { unitPrice: patch.unitPrice } : {}), ...(patch.monthlyFixedCost != null ? { monthlyFixedCost: patch.monthlyFixedCost } : {}) },
   ));
   const withTeam = (team: string | null) => from(team == null ? fields : fields.map(field => (field.key === "capacity" ? { ...field, value: team } : field)));
-  const plain = from(fields);
+  const answerOf = (key: string) => { const id = drafted(key) ? intakeQuestions(intake, coach).find(question => question.fieldKey === key)?.id : undefined; return id ? intake.answers[id] : undefined; };
+  // 짐작한 사람과 양은 월 고정비를 따라간다 — '월 고정비를 줄이면'도 줄인 사람과 양으로 센다
+  const people = answerOf("capacity"), team = drafted("capacity") ? String(people?.fittedFrom ?? fields.find(field => field.key === "capacity")?.value ?? "") || null : null;
+  const plain: MoneyRebuild = patch => (patch.monthlyFixedCost != null && team && people?.forCost ? withTeam(teamAt(team, patch.monthlyFixedCost / people.forCost)) : from(fields))(patch);
   let rebuild = plain;
   // 예산에 맞춰 줄인 값(fit-guess.ts)이면 줄이기 전 크기를 함께 둔다. 지금 예산 때문에 정말 안 될 때만 — 글을 쓴 뒤 예산을 올린 계획서가 '예산이 모자라 줄였다'고 했다(독립 대조 2차)
-  const firstOf = (key: string) => { const id = drafted(key) ? intakeQuestions(intake, coach).find(question => question.fieldKey === key)?.id : undefined; return id ? intake.answers[id]?.fittedFrom : undefined; };
-  const cost = firstOf("cost"), capacity = firstOf("capacity");
+  const cost = answerOf("cost")?.fittedFrom;
   if (typeof cost === "number" && cost > flow.monthlyFixedCost) {
     // 줄이기 전 크기는 줄이기 전 사람 · 할 수 있는 양으로 셈한다
-    const team = drafted("capacity") ? String(capacity ?? fields.find(field => field.key === "capacity")?.value ?? "") || null : null, before = withTeam(team), full = before({ monthlyFixedCost: cost });
+    const before = withTeam(team), full = before({ monthlyFixedCost: cost });
     if (full && !fitsBudget(full) && onlyBudget(cost, before)) {
       proposed.costFrom = cost;
       // 예산을 늘리면 우리가 크기도 다시 키운다 — 줄인 크기로 세어 '3,400만 원으로 늘려야 합니다'라 하고, 그대로 답하면 다시 모자란다고 했다
