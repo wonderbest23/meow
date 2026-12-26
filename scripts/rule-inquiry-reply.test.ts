@@ -75,6 +75,7 @@ async function main() {
   const { replyTransferPolicyLines, publicReplyNotice } = await import("../lib/cs-reply/transfer");
   const server = await import("../lib/cs-reply/server");
   const config = await import("../lib/cs-reply/config");
+  const { CS_REPLY_MODEL } = await import("../lib/cs-reply/model");
   const copy = await import("../lib/cs-reply/copy");
   const { createLandingDraft } = await import("../lib/landing/domain");
   const { memoryDailyUsageStore } = await import("../lib/daily-usage");
@@ -1822,9 +1823,9 @@ async function main() {
   });
 
   await rule("7) AI 부르기 — Anthropic 의 정해 둔 모델 하나 · 열쇠가 없으면 부르지 않는다", async () => {
-    // 모델은 블라인드 대조로 고른다(lib/cs-reply/config.ts 머리말) — 여기서는 Anthropic 모델이고 값을 아는지(비용 기록)만 본다
+    // 모델은 블라인드 대조로 고른다(lib/cs-reply/model.ts 머리말) — 여기서는 Anthropic 모델이고 값을 아는지(비용 기록)만 본다
     const { MODEL_PRICES } = await import("../lib/llm/cost");
-    assert.ok(/^claude-/.test(config.CS_REPLY_MODEL) && MODEL_PRICES.some((row) => config.CS_REPLY_MODEL.startsWith(row.prefix)), `Anthropic 모델 · 값표에 있음: ${config.CS_REPLY_MODEL}`);
+    assert.ok(/^claude-/.test(CS_REPLY_MODEL) && MODEL_PRICES.some((row) => CS_REPLY_MODEL.startsWith(row.prefix)), `Anthropic 모델 · 값표에 있음: ${CS_REPLY_MODEL}`);
     const realFetch = globalThis.fetch;
     const keys = { anthropic: process.env.ANTHROPIC_API_KEY, openai: process.env.OPENAI_API_KEY, model: process.env.ANTHROPIC_MODEL };
     const seen: Array<{ url: string; body: Record<string, unknown> }> = [];
@@ -1838,7 +1839,7 @@ async function main() {
       const out = await server.completeReplyWithAnthropic({ system: REPLY_SYSTEM, user: replyUserText({ facts, inquiry: "케이크 문의" }) });
       assert.equal(out?.draft, GOOD.draft, "답을 읽는다");
       assert.ok(seen.length >= 1 && seen.every((call) => call.url.startsWith("https://api.anthropic.com/")), `Anthropic 만 — ${seen.map((call) => call.url).join(", ")}`);
-      assert.ok(seen.every((call) => call.body.model === config.CS_REPLY_MODEL), `서버 설정의 모델(${process.env.ANTHROPIC_MODEL})이 아니라 정해 둔 모델 — ${seen.map((call) => call.body.model).join(", ")}`);
+      assert.ok(seen.every((call) => call.body.model === CS_REPLY_MODEL), `서버 설정의 모델(${process.env.ANTHROPIC_MODEL})이 아니라 정해 둔 모델 — ${seen.map((call) => call.body.model).join(", ")}`);
       // 요즘 모델은 생각이 기본으로 켜져 있다 — 답 상한 위에 생각 몫이 없으면 초안 JSON 이 끊긴다(2026-12-20 Haiku 표본 19건 중 2건)
       const { THINKING_HEADROOM } = await import("../lib/llm/complete");
       assert.ok(seen.every((call) => call.body.max_tokens === config.CS_REPLY_LIMITS.maxOutputTokens + THINKING_HEADROOM.medium), `생각 몫까지 — ${seen.map((call) => call.body.max_tokens).join(", ")}`);

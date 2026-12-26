@@ -8,21 +8,12 @@
  * 스위치 CS_REPLY_ENABLED — 우리 처리방침 · 약관에 재위탁 줄을 넣는 PR(사장님 "병합해") 전까지 운영에서 꺼 둔다. 꺼지면 화면 · 길이 모두 없던 것과 같다.
  * 규칙 시험: scripts/rule-inquiry-reply.test.ts · 화면 scripts/ui-rules.d/inquiry-reply.mjs
  */
+
 type Env = Record<string, string | undefined>;
 
 export function csReplyEnabled(env: Env = process.env): boolean {
   return env.CS_REPLY_ENABLED === "1";
 }
-
-/*
- * 모델 — 사장님 이름으로 손님에게 나가는 글이라 말투 · 실수 없음이 값보다 앞선다.
- *   2026-12-20 실제 문의 19건 블라인드 대조(누가 쓴 글인지 모르는 판정): Sonnet 14승 · Haiku 3승 · 비김 2, 그대로 보내면 곤란한 초안 4개가 모두 Haiku
- *   ('가게 정보에 없어서' 두 번 · 위생 불만에 '환불은 약속드리기 어려워서' · 완결된 답 끝의 빈 '다시 연락드릴게요'). 값은 보통 초안 하나 약 10~20원(Haiku 약 0.5원).
- *   최악의 값: 출력 상한 900 + 생각 여유 4,096 토큰(lib/llm/complete.ts THINKING_HEADROOM.medium)과 근거 6,000자를 다 쓰면 한 번에 약 100원 —
- *   하루 전체 상한 1,000건이라 최악 하루 약 10만 원. 한 문의에 부르는 횟수는 attemptsPerLead 로 막는다.
- * 다른 회사(OpenAI)로 넘기지 않는다(처리방침의 받는 곳은 Anthropic 하나).
- */
-export const CS_REPLY_MODEL = "claude-sonnet-5-5";
 
 /*
  * 손님 쪽 근거 — 'notice': 처리방침 공개 + 문의 양식의 거부 칸(개인정보 보호법 28조의8 ① 3호 가목 · 계약 체결 전 요청 처리를 위한 위탁).

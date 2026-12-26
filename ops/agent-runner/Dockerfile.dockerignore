@@ -1,6 +1,8 @@
 # 이미지에 필요한 것만 빌드 자리에 넣는다(나머지 저장소 · 비밀값 파일은 보내지 않는다)
 *
 !lib/agent
+!lib/llm/cost.ts
+!lib/llm/models.ts
 !lib/prefs/autonomy.ts
 !lib/rules/human-demands.json
 !lib/rules/identity-methods.json

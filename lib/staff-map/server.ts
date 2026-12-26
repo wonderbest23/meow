@@ -7,7 +7,8 @@ import { withUsageContext } from "../llm/usage-context";
 import { checkRateLimit } from "../rate-limit";
 import { syntheticPreviewEnabled } from "../synthetic-preview";
 import type { KeyRing } from "../agent/vault-sealed/crypto";
-import { staffGoogleClient, staffMapOn, STAFF_MAP_MODEL, STAFF_MAP_PREVIEW_COOKIE, STAFF_MAP_USAGE_KIND } from "./config";
+import { staffGoogleClient, staffMapOn, STAFF_MAP_PREVIEW_COOKIE, STAFF_MAP_USAGE_KIND } from "./config";
+import { STAFF_MAP_MODEL } from "./model";
 import { STAFF_COOKIE_TTL_MS, STAFF_GRANT_COOKIE, STAFF_PENDING_COOKIE } from "./google-grant";
 import type { StaffMapDeps } from "./service";
 

@@ -1,3 +1,4 @@
+import { modelFor } from "../llm/models";
 import { streamToolTurn, type TurnBlock, type TurnMessage } from "../llm/tool-turn";
 import type { LLMConfig } from "../llm/complete";
 import { priceFor } from "../llm/cost";
@@ -10,7 +11,7 @@ import { areaWords, factsRequest, FACTS_SYSTEM, verifiedFacts, type FactRequest,
  * 끄기: PLAN_LOCAL_FACTS=0 (꺼도 계획서는 그대로 만든다 — 찾은 값 표만 없다). 모델 바꾸기: PLAN_FACTS_MODEL(값을 아는 claude- 이름만).
  */
 export const PLAN_FACTS_KIND = "plan-local-facts";
-export const PLAN_FACTS_DEFAULT_MODEL = "claude-sonnet-5-6";
+export const PLAN_FACTS_DEFAULT_MODEL = modelFor("planFacts");
 export const PLAN_FACTS_MAX_SEARCHES = 8;
 /** 검색이 길어지면 서버가 쉬었다 이으라고 답한다(pause_turn) — 받은 블록을 그대로 돌려보내 잇는다 */
 const MAX_TURNS = 3;

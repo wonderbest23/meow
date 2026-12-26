@@ -390,7 +390,8 @@ async function main() {
     const cheapest = [...MODEL_PRICES].sort((a, b) => (a.price.input + a.price.output) - (b.price.input + b.price.output))[0];
     assert.ok(NEXT_SAY.fill.model.startsWith(cheapest.prefix), `가장 싼 모델 ${cheapest.prefix}`);
     assert.ok(priceFor(NEXT_SAY.fill.model), "요금표에 있어 사업별 하루 비용 상한이 센다(요금 미확인으로 빠지지 않는다)");
-    assert.match(read("app/api/plan/chat/read/route.ts"), new RegExp(`"${NEXT_SAY.fill.model}"`), "저장소가 이미 쓰는 모델");
+    const { MODEL_ROLES } = await import("../lib/llm/models");
+    assert.ok(Object.values(MODEL_ROLES).some(role => role.model === NEXT_SAY.fill.model), "저장소가 이미 쓰는 모델");
     assert.ok(USAGE_KIND_LABELS[NEXT_SAY.fill.kind], "관리자 'API 사용량'에 따로");
     assert.match(read("app/api/talk/route.ts"), /fill: talkNextSayFill\(/, "대화 API");
     assert.match(read("lib/schedule/server.ts"), /fill: talkNextSayFill\(/, "예약 실행");

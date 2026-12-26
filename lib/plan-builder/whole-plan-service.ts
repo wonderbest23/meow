@@ -1,3 +1,4 @@
+import { modelFor } from "../llm/models";
 import "server-only";
 import { completeJson, streamText, type LLMConfig, type LLMFailure } from "../llm/complete";
 import { resolvePlanWritingLLMConfig, planWritingModel } from "../llm/config";
@@ -34,7 +35,7 @@ import { briefsFor, checkWholePlan, decisionHome, factHomes, joinWholePlan, LEAS
  */
 export const WHOLE_WRITE_KIND = "plan-whole-write";
 export const WHOLE_REVIEW_KIND = "plan-whole-review";
-export const WHOLE_DEFAULT_MODEL = "claude-opus-5-6";
+export const WHOLE_DEFAULT_MODEL = modelFor("planWrite");
 const WRITE_TIMEOUT_MS = 12 * 60_000, REVIEW_TIMEOUT_MS = 4 * 60_000;
 /** 글 몫 위에 더 두는 자리 — 열 장을 함께 맞추느라 생각이 길다(5,500~9,700토큰). 공통 생각 몫 4,096으로는 모자라 마지막 장이 잘렸다(2026-12-26). 쓴 만큼만 값을 낸다 */
 const WRITE_ROOM = 12_000;

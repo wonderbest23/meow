@@ -1,6 +1,7 @@
 import type { BrainwaveNode } from "../../components/brainwave-page";
 import { composeDraft, defaultFactsTree, readFactsTree, takeDraftSlots, type CompleteReply } from "../cs-reply/compose";
-import { CS_REPLY_LIMITS, CS_REPLY_MODEL } from "../cs-reply/config";
+import { CS_REPLY_LIMITS } from "../cs-reply/config";
+import { CS_REPLY_MODEL } from "../cs-reply/model";
 import { publishedConfig } from "../cs-reply/facts";
 import { sensitiveKind } from "../cs-reply/sensitive";
 import { completeReplyWithAnthropic } from "../cs-reply/server";

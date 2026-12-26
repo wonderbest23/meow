@@ -10,6 +10,8 @@
  *   TALK_CUSTOMER_DAILY_TURNS  운영자가 아닌 손님 계정 하나의 하루 말 수(기본 30, 0 이면 손님은 못 보낸다). 운영자는 TALK_DAILY_TURN_LIMIT 그대로
  * 규칙 시험: scripts/talk-engine.test.ts · scripts/talk-entry.test.ts
  */
+import { FALLBACK_MODELS, modelFor } from "../llm/models";
+
 type Env = Record<string, string | undefined>;
 
 export const TALK_ENABLED_ENV = "TALK_ENABLED";
@@ -20,7 +22,7 @@ export const TALK_DAILY_TURN_LIMIT_ENV = "TALK_DAILY_TURN_LIMIT";
 export const TALK_OPEN_TO_ALL_ENV = "TALK_OPEN_TO_ALL";
 export const TALK_CUSTOMER_DAILY_TURNS_ENV = "TALK_CUSTOMER_DAILY_TURNS";
 
-export const TALK_DEFAULT_MODEL = "claude-sonnet-5-5";
+export const TALK_DEFAULT_MODEL = modelFor("talk");
 export const TALK_DEFAULTS = { maxSteps: 6, maxOutputTokens: 1500, dailyTurns: 200, customerDailyTurns: 30 } as const;
 /** 사용량 기록(llm_usage.kind)의 이름 — 관리자 화면 'API 사용량'에 '자율 채팅'으로 보인다 */
 export const TALK_USAGE_KIND = "talk";
@@ -42,6 +44,4 @@ export const talkOpenToAll = (env: Env = process.env) => env[TALK_OPEN_TO_ALL_EN
 export const talkCustomerDailyTurnLimit = (env: Env = process.env) => whole(env[TALK_CUSTOMER_DAILY_TURNS_ENV], TALK_DEFAULTS.customerDailyTurns, 0, 5000);
 /* 이 계정의 하루 말 수(운영자 TALK_DAILY_TURN_LIMIT · 손님 TALK_CUSTOMER_DAILY_TURNS)는 계정 한도 표 lib/account-limits.ts 한 곳에서 고른다 */
 
-/** 거절을 서버 쪽에서 다른 모델로 이어 받는 기능(beta)을 받는 모델 — 이름 앞부분으로 견준다. 표에 없는 모델에는 보내지 않는다 */
-const FALLBACK_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2"];
 export const talkModelTakesFallbacks = (model: string) => FALLBACK_MODELS.some((prefix) => model === prefix || model.startsWith(`${prefix}-`));

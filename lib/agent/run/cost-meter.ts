@@ -7,18 +7,17 @@
  *     손님 A 가 자기 상한을 다 써도 손님 B 는 시작된다. 서버 전체 상한에 닿으면 모두 멈춘다. 멈춘 까닭의 겹은 stopScope 로 읽는다
  * 이 파일은 node · 네트워크를 쓰지 않는다 — 파일 장부는 scripts/agent-runner/claude-client.ts, 시험은 메모리 장부.
  */
+import { MODEL_PRICES as PRICE_ROWS } from "../../llm/cost";
+
 
 /** 백만 토큰당 달러 */
 export type ModelPrice = { input: number; output: number; cacheWrite5m: number; cacheWrite1h: number; cacheRead: number };
 
 /**
- * 모델 단가표 — 출처: https://platform.claude.com/docs/en/about-claude/pricing (2026-12-03 확인).
+ * 모델 단가표 — 요금은 lib/llm/cost.ts 한 곳에서 읽는다(두 표를 따로 두었더니 Sonnet 5.5 캐시 읽기 값이 서로 달랐다, 2026-12-26). 1시간 캐시 쓰기는 입력 요금의 두 배.
  * 표에 없는 모델은 돌리지 않는다(값을 모르면 셀 수 없다).
  */
-export const MODEL_PRICES: Readonly<Record<string, ModelPrice>> = {
-  "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1 },
-  "claude-opus-5-5": { input: 4, output: 20, cacheWrite5m: 5, cacheWrite1h: 8, cacheRead: 0.2 },
-};
+export const MODEL_PRICES: Readonly<Record<string, ModelPrice>> = Object.fromEntries(PRICE_ROWS.map(({ prefix, price }) => [prefix, { input: price.input, output: price.output, cacheWrite5m: price.cacheWrite, cacheWrite1h: price.input * 2, cacheRead: price.cacheRead }]));
 
 /** 응답 usage 가운데 돈 계산에 쓰는 것 — SDK 의 Usage 와 같은 이름 */
 export type UsageLike = {

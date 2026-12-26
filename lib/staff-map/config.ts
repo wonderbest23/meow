@@ -1,5 +1,3 @@
-import { priceFor } from "../llm/cost";
-
 /*
  * 직원 연결 1단계 — 권한 한 번 → 자동 분류 → 일 지도. 설정 · 상한은 이 파일 한 곳(값은 환경값 이름만 — 값은 어디에도 적지 않는다).
  *   STAFF_MAP_ENABLED        "1" 일 때만 연다(기본 꺼짐 · 운영 설정 wrangler.jsonc 에 넣지 않았다). 켜져 있어도 운영자 계정만
@@ -32,8 +30,6 @@ export const STAFF_GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",
 ] as const;
 
-/** 분류 모델 — 요금표(lib/llm/cost.ts)에 있는 것만(사용량 · 비용 상한이 센다) */
-export const STAFF_MAP_MODEL = "claude-sonnet-5-5";
 /** llm_usage 의 kind — 관리자 'API 사용량'에 이 이름으로 보인다 */
 export const STAFF_MAP_USAGE_KIND = "staff_map";
 
@@ -79,16 +75,4 @@ export function staffGoogleCallback(env: Env = process.env): string {
   const raw = env[STAFF_GOOGLE_CALLBACK_ENV]?.trim();
   if (!raw) return DEFAULT_STAFF_GOOGLE_CALLBACK;
   try { const url = new URL(raw); return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash ? url.toString() : DEFAULT_STAFF_GOOGLE_CALLBACK; } catch { return DEFAULT_STAFF_GOOGLE_CALLBACK; }
-}
-
-/**
- * 한 번 훑기의 AI 비용 상한(원) — 상한 값만으로 계산한다(실제는 이보다 적다).
- * 입력 = 지시문 + 묶음마다(설명 줄 + 대표 자료 글자) · 한국어 한 글자를 토큰 하나로 넉넉히 잡는다. 답 = 상한 토큰 전부.
- */
-export function staffMapCostCeiling(limits: StaffMapLimits = STAFF_MAP_LIMITS, krwPerUsd = 1400) {
-  const price = priceFor(STAFF_MAP_MODEL)?.price;
-  if (!price) return null;
-  const inputPerCall = limits.systemCharsMax + limits.clustersPerCall * (limits.clusterMetaChars + limits.samplesPerCluster * limits.sampleChars);
-  const usdPerCall = (inputPerCall * price.input + limits.aiOutputTokens * price.output) / 1_000_000;
-  return { calls: limits.aiCallsMax, inputPerCall, usdPerCall, usd: usdPerCall * limits.aiCallsMax, krw: Math.ceil(usdPerCall * limits.aiCallsMax * krwPerUsd) };
 }

@@ -6,8 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 OUT="${1:?모을 폴더를 주세요}"
 rm -rf "$OUT"
-mkdir -p "$OUT/lib/prefs" "$OUT/lib/rules" "$OUT/lib/staff-learn" "$OUT/lib/staff-map" "$OUT/lib/talk" "$OUT/scripts" "$OUT/ops"
+mkdir -p "$OUT/lib/llm" "$OUT/lib/prefs" "$OUT/lib/rules" "$OUT/lib/staff-learn" "$OUT/lib/staff-map" "$OUT/lib/talk" "$OUT/scripts" "$OUT/ops"
 cp -R lib/agent "$OUT/lib/agent"
+# AI 모델 이름 표 · 요금표(순수 모듈) — 두뇌와 비용 계량기가 읽는다
+cp lib/llm/cost.ts "$OUT/lib/llm/cost.ts"
+cp lib/llm/models.ts "$OUT/lib/llm/models.ts"
 cp lib/prefs/autonomy.ts "$OUT/lib/prefs/autonomy.ts"
 cp lib/rules/human-demands.json "$OUT/lib/rules/human-demands.json"
 cp lib/rules/identity-methods.json "$OUT/lib/rules/identity-methods.json"
