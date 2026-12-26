@@ -457,11 +457,12 @@ class PdfLayout {
       else parts[parts.length - 1]?.items.push(heading.text);
     }
     for (const part of parts) {
-      const { name, sub } = chapterName(part.text), wrapped = part.items.map((item) => this.wrap(item, widths[1] - 12, size)[0]);
+      const { name, sub } = chapterName(part.text), wrapped = part.items.map((item) => this.wrap(item, widths[1] - 12, size));
+      // 긴 이름은 두 줄로 잇고, 쪽수는 그 이름의 첫 줄에 적는다
       this.gridRow([
         { x: LEFT, width: widths[0], pad: 8, right: 4, fill: FILL, color: INK, bold: true, middle: true, repeat: true, lines: this.wrap(name, widths[0] - 12, size).map(text => ({ text })) },
-        { x: LEFT + widths[0], width: widths[1], pad: 8, right: 4, fill: "FFFFFF", color: INK, middle: true, lines: (part.items.length ? wrapped : [sub ?? ""]).map(text => ({ text })) },
-        { x: LEFT + widths[0] + widths[1], width: widths[2], pad: 0, fill: "FFFFFF", color: INK, middle: true, lines: (part.items.length ? part.items : [part.text]).map(page => ({ text: "", page })) },
+        { x: LEFT + widths[0], width: widths[1], pad: 8, right: 4, fill: "FFFFFF", color: INK, middle: true, lines: (part.items.length ? wrapped.flat() : [sub ?? ""]).map(text => ({ text })) },
+        { x: LEFT + widths[0] + widths[1], width: widths[2], pad: 0, fill: "FFFFFF", color: INK, middle: true, lines: part.items.length ? wrapped.flatMap((lines, at) => lines.map((_, line) => (line ? { text: "" } : { text: "", page: part.items[at] }))) : [{ text: "", page: part.text }] },
       ], size, turn);
     }
     this.rule(this.page.cursor, INK, 1.4);

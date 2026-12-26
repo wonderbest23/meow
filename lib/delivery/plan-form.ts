@@ -9,7 +9,7 @@ import type { FormField, PlanForm } from "./form-style";
 /*
  * 계획서 파일을 정부 사업계획서 양식의 차례로 조립한다 — 내려받기(/api/plan/document)와 예시 굽기(bake-sample-files.mts)가 이것 하나를 쓴다.
  *   제목 띠 → □ 일반현황 → □ 목차 → □ 개요(요약) → 1. 문제 인식 → 2. 실현 가능성 → 3. 성장전략 → 4. 팀 구성 → 붙임
- * 본문은 양식에 있는 것만 둔다. 대표가 혼자 쓰는 것(이번 주에 할 일 · 그대로 보낼 글 · 물어볼 말 · 용기를 주는 말)은 버리지 않고 '붙임'으로 옮긴다
+ * 대표가 혼자 쓰는 것('이번 주에 할 일' · 제목이 보낼 글이나 물어볼 말이라고 하는 덩어리)은 버리지 않고 '붙임'으로 옮긴다
  * (2026-12-27 사장님: "이번주에할일 같은게 계획서에 들어가는게맞는거야?" — 양식에는 '사업추진 일정'만 있다).
  * 표의 값은 저장된 답에서만 온다. AI 가 짐작한 값에는 '(제안)'을 붙이고, 없는 칸은 만들지 않는다.
  * 규칙 시험: scripts/rule-plan-form.test.ts
@@ -38,7 +38,7 @@ function splitBlocks(markdown: string): Block[] {
   let fenced = false;
   for (const line of markdown.split("\n")) {
     if (/^\s*(?:```|~~~)/.test(line)) fenced = !fenced;
-    const heading = fenced ? null : line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+    const heading = fenced ? null : line.match(/^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/);
     if (heading) blocks.push({ heading: heading[2], level: heading[1].length, lines: [] });
     else blocks[blocks.length - 1].lines.push(line);
   }
@@ -46,51 +46,21 @@ function splitBlocks(markdown: string): Block[] {
 }
 const filled = (lines: readonly string[]) => lines.some(line => line.trim());
 
-/** 덩어리를 이루는 조각 — 상자('>') · 물어볼 말 목록은 대표가 쓰는 글(work), 나머지는 계획 본문 */
-type Piece = { lines: string[]; work: boolean; text: boolean };
-const LISTED = /^\s*(?:[-*+]|\d+[.)])\s/, QUOTED = /^\s*>/, FENCE = /^\s*(?:```|~~~)/, ROW = /^\s*\|/;
-/** 줄 → 조각. 빈 줄은 앞 조각에 붙여 두어, 이어 붙이면 처음 글이 된다 */
-function piecesOf(lines: readonly string[]): Piece[] {
-  const pieces: Piece[] = [];
-  for (let at = 0; at < lines.length;) {
-    const first = lines[at], from = at, plain = (line: string | undefined) => !!line?.trim() && ![LISTED, QUOTED, FENCE, ROW].some(kind => kind.test(line));
-    let work = false, text = false;
-    at += 1;
-    if (!first.trim()) { if (pieces.length) { pieces[pieces.length - 1].lines.push(first); continue; } }
-    else if (FENCE.test(first)) { while (at < lines.length && !FENCE.test(lines[at])) at += 1; at += 1; }
-    // 상자 — '>' 없이 이어 쓴 다음 줄까지. '추가 정의 필요'는 채워야 할 자리를 알리는 본문이다
-    else if (QUOTED.test(first)) { while (at < lines.length && (QUOTED.test(lines[at]) || plain(lines[at]))) at += 1; work = !lines.slice(from, at).some(line => /^\s*>\s*(?:\*\*)?추가 정의 필요/.test(line)); }
-    else if (ROW.test(first)) { while (at < lines.length && ROW.test(lines[at])) at += 1; }
-    else if (LISTED.test(first)) {
-      // 같은 단계에서 기호가 바뀌면('-' ↔ '1.') 다른 목록이다
-      const indent = first.search(/\S/), numbered = /^\s*\d/.test(first), same = (line = "") => LISTED.test(line) && (line.search(/\S/) > indent || /^\s*\d/.test(line) === numbered);
-      while (at < lines.length && (same(lines[at]) || plain(lines[at]) || (!lines[at].trim() && same(lines[at + 1])))) at += 1;
-      const items = lines.slice(from, at).join("\n").split(/\n(?=\s*(?:[-*+]|\d+[.)])\s)/);
-      work = items.length >= 3 && items.every(item => item.includes("?"));
-    } else { while (plain(lines[at])) at += 1; text = true; }
-    pieces.push({ lines: lines.slice(from, at), work, text });
-  }
-  return pieces;
-}
-/** 바로 뒤의 글을 여는 말('부동산에 이렇게 묻습니다.' · '특약입니다.')이거나 그 이름표('**가게 앞 판**') — 한 줄이고 수가 없다. 그 밖의 문장은 계획을 말하는 본문이라 옮기지 않는다 */
-const isOpener = (text: string) => /^(?:\*\*)?[^.!?\n\d*|]{2,40}(?<!다)(?:\*\*)?:?$/.test(text) || /^[^.!?\n\d]{2,60}[.:]?$/.test(text) && /이렇게|그대로|아래|다음|문자|문구|특약|질문|여쭤|읽|묻|물어|보냅|보낼|말합|남깁|올립/.test(text);
-
-/** 철학자의 말로 여는 문단 · 마지막의 '오늘 …' 한마디 — 대표에게 건네는 말이라 계획 본문이 아니다. 결론을 말하다가 끌어온 말은 결론이 딸려 가므로 그 자리에 둔다 */
-const isCheer = (paragraph: string) => /^[^.!?|>#]{0,40}『[^』]+』[^"“]{0,20}["“][^"”]+["”]\s*(?:이?라|하)?(?:고|는)\s/.test(paragraph.trim());
-const isToday = (paragraph: string) => /^오늘(?:은|:)\s.{8,160}[.!?]$/.test(paragraph.trim()) && !paragraph.includes("\n");
-
 /**
- * 대표가 혼자 쓰는 글(보낼 문구 · 물어볼 말)과 그것을 여는 말만 떼어 낸다. 표 · 차례 · 설명은 길이가 어떻든 제자리에 남는다.
- * 바로 앞의 짧은 설명('묻는 글입니다. 3주차에 올립니다.')은 본문에 두고 붙임에도 적는다 — 붙임만 펴도 어느 글인지 안다.
- * 남는 글이 없으면 덩어리가 통째로 그런 글이다(stay 가 빈 배열).
+ * 붙임으로 가는 덩어리인가 — 덩어리는 쪼개지 않는다. 제목이 스스로 '이번 주에 할 일'이나 '그대로 보낼 글 · 물어볼 말'이라고 말할 때만 통째로 간다.
+ * 그 밖의 상자 · 물음은 앞뒤 글이 가리키는 자리('아래 문구로 묻고')에 그대로 둔다. 표 · 차트 · 돈이 든 덩어리는 제목이 어떻든 계획 본문이다.
+ * (2026-12-27 독립 대조 네 번: 글 모양을 보고 문장을 떼어 옮기면 결론 · 경고 · 월세 한도까지 딸려 가고, 본문의 말이 끊긴다. 철학자의 말도 바로 뒤 문장이 이 가게의 기준과 이어져 있어 본문에 둔다)
  */
-function takeWork(lines: readonly string[]): { stay: string[]; title: string | null; text: string } | null {
-  const pieces = piecesOf(lines), said = (piece: Piece) => piece.lines.join("\n").trim(), opens = pieces.map((piece, at) => piece.text && !!pieces[at + 1]?.work), goes = pieces.map((piece, at) => piece.work || (opens[at] && isOpener(said(piece))));
-  if (!goes.some(Boolean)) return null;
-  const stay = pieces.filter((piece, at) => !goes[at] && filled(piece.lines)), taken = pieces.filter((piece, at) => goes[at] || (opens[at] && said(piece).length <= 120));
-  const opener = stay.length && taken[0].text && !stay.includes(taken[0]) ? said(taken[0]).replace(/[.:]$/, "") : null, title = opener && opener.length <= 40 ? opener : null;
-  const join = (list: Piece[]) => list.map(piece => piece.lines.join("\n").trimEnd()).join("\n\n");
-  return { stay: stay.length ? join(stay).split("\n") : [], title, text: join(title ? taken.slice(1) : taken) };
+const SCRIPT_NAME = new RegExp([
+  "(?:이렇게|그대로)\\s(?:묻|물어|여쭤|말합)", "(?:에|에게|에는|에게는|께)\\s(?:이렇게|그대로)\\s읽",
+  // '올립니다 · 보냅니다 · 씁니다'는 값 · 물건 · 돈에도 쓰는 말이라, 글을 올리고 보낸다고 할 때만
+  "(?:글|말|문구|문자|메시지|안내문)[을를]?\\s(?:이렇게|그대로)\\s(?:올립|보냅|씁|남깁|읽)", "(?:보낼|물어볼|올릴|읽을|바로 쓸|그대로 쓸)\\s(?:글|말|문구|문자|질문)",
+].join("|"));
+function isSheet({ heading, lines }: Block): boolean {
+  if (/^이번 주에 할 일/.test(heading)) return true;
+  if (!SCRIPT_NAME.test(heading) || lines.some(line => /^\s*(?:\||```|~~~)|추가 정의 필요/.test(line))) return false;
+  const quoted = lines.filter(line => /^\s*>/.test(line)), asked = lines.filter(line => /^\s*(?:[-*+]|\d+[.)])\s.*\?/.test(line));
+  return (quoted.length > 0 || asked.length >= 3) && !lines.some(line => !/^\s*>/.test(line) && /\d\s*[천만억]*\s*원|%/.test(line));
 }
 
 const demote = (block: Block) => (block.heading ? `${"#".repeat(Math.min(6, Math.max(4, block.level + 2)))} ${FORMAL_NAMES[block.heading] ?? block.heading}\n\n` : "") + block.lines.join("\n").trim();
@@ -100,55 +70,25 @@ const amount = (value: string) => value.replace(/(\d억)\s*(?=\d)/g, "$1 ")
     const count = Number(digits.replace(/,/g, "")), tens = man ? count : count / 10_000;
     return man || (count >= 1_000_000 && Number.isInteger(tens)) ? `${tens.toLocaleString("ko-KR")}만 원` : all;
   }).replace(/(?<=\d\s?[~\-–]\s?)(\d{1,3}(?:,\d{3})+|\d+)만원/g, "$1만 원");
-/**
- * 대화에서 받은 '…해요' 말끝을 공문서의 '…합니다'로. 아는 동사의 말끝만 바꾼다 — 이름에 '요'를 붙인 답('연어요' · '장비 대여요')이나 모르는 말끝이
- * 하나라도 있으면 글 전체를 그대로 둔다(틀린 말을 만들거나 말투를 섞지 않는다). [말끝의 꼴, 바꾼 말끝]이고 앞의 것이 먼저다.
- */
-const SPOKEN: ReadonlyArray<readonly [RegExp, string]> = ([
-  ["(?<=[\\s할열될팔낼줄볼갈살둘쓸])거예요", "것입니다"], ["아니에요", "아닙니다"], ["이에요", "입니다"], ["(?<!(?<![가-힣])[가-힣]|집행유|생활도|전통도)예요|(?<=(?<![가-힣])[거저제뭐])예요", "입니다"], ["(?<=[가-힣]{2}|(?<![가-힣])(?:안|못|잘|다|더|정|권|전|원|통|편|향|변|구|취)?)해요", "합니다"], ["돼요|되어요", "됩니다"],
-  // 받침이 한자 말에 없는 것(ㅆ · ㅎ · ㅈ · ㅍ …)이면 동사다: 있어요 · 좋아요 · 받아요. 한자 말에도 있는 받침(ㄱ · ㅁ · ㅂ)은 아는 말만
-  ["(?<=[작담참남감삼잡좁뽑])아요|(?<=[적먹찍익식썩심넘숨품듬입접씹집])어요", "습니다"],
-  ["(?<=만)들어요", "듭니다"], ["팔아요", "팝니다"], ["(?<![가-힣])열어요", "엽니다"], ["(?<=모)아요", "읍니다"], ["(?<![가-힣])물어요", "묻습니다"], ["골라요", "고릅니다"], ["(?<![가-힣])달라요", "다릅니다"], ["쉬어요", "쉽니다"], ["만나요", "만납니다"], ["비싸요", "비쌉니다"], ["보내요", "보냅니다"], ["끝내요", "끝냅니다"],
-  ["(?<=들어|나|돌아|올라|찾아)가요", "갑니다"], ["(?<=나|들어|찾아|돌아|가져)와요", "옵니다"], ["봐요", "봅니다"], ["줘요", "줍니다"], ["둬요", "둡니다"], ["써요", "씁니다"], ["(?<![가-힣])커요", "큽니다"],
-  ["(?<=[올내알열걸팔달돌살빌늘틀말몰질그다드흘버눌풀])려요", "립니다"], ["(?<=[보붙모쌓줄높먹울직섞쓰놓녹끓절숙덮])여요", "입니다"], ["(?<=다)녀요", "닙니다"], ["겨요", "깁니다"], ["쳐요", "칩니다"], ["져요", "집니다"], ["켜요", "킵니다"], ["춰요", "춥니다"], ["꿔요", "꿉니다"], ["눠요", "눕니다"],
-  ["키워요", "키웁니다"], ["채워요", "채웁니다"], ["비워요", "비웁니다"], ["세워요", "세웁니다"], ["배워요", "배웁니다"], ["구워요", "굽습니다"], ["쉬워요", "쉽습니다"], ["려워요", "렵습니다"], ["거워요", "겁습니다"], ["까워요", "깝습니다"], ["벼워요", "볍습니다"], ["(?<![가-힣])도와요", "돕습니다"],
-] as const).map(([from, to]) => [new RegExp(`(?:${from})$`), to] as const);
-/** 한자 말에 있는 받침: 없음 · ㄱ · ㄴ · ㄹ · ㅁ · ㅂ · ㅇ */
-const NOUN_FINALS = [0, 1, 4, 8, 16, 17, 21];
-const verbStem = (char: string) => { const at = char.charCodeAt(0) - 0xac00; return at >= 0 && at < 11172 && !NOUN_FINALS.includes(at % 28); };
-export function formalEnding(text: string): string {
-  if (/요\?/.test(text)) return text;
-  let known = true;
-  const out = text.replace(/[가-힣]+요(?=[.!]?(?:\s|$))/g, (word, at: number) => {
-    // '예요'는 받침 없는 말에만 붙는다 — '가죽공예요'는 '가죽공예' + '요'
-    if (/예요$/.test(word) && word.length > 2 && (word.charCodeAt(word.length - 3) - 0xac00) % 28) { known = false; return word; }
-    if (/[아어]요$/.test(word) && word.length > 2 && verbStem(word.at(-3)!)) return `${word.slice(0, -2)}습니다`;
-    const before = text.slice(0, at), hit = SPOKEN.find(([from]) => from.test(before + word));
-    // 수나 영어에 바로 붙은 말은 '…예요'만 안다
-    if (!hit || (/[\dA-Za-z]$/.test(before) && !hit[1].endsWith("입니다"))) { known = false; return word; }
-    return (before + word).replace(hit[0], hit[1]).slice(before.length);
-  });
-  return known ? out : text;
-}
 /** 답을 마크다운 표의 한 칸에 — 줄바꿈은 칸 안의 줄바꿈으로, 막대와 꾸밈 기호는 글자로 */
 const inCell = (value: string) => value.split("\n").map(line => line.replace(/^\s*(?:[-*]|>|#+)\s+/, "").trim().replace(/[\\`*_[\]<>|~&]/g, "\\$&")).filter(Boolean).join("<br>");
 
-/** 저장된 답 → 표의 값. 짐작한 값에는 '(제안)' */
+/** 저장된 답 → 표의 값. 돈의 꼴 말고는 손님이 한 말을 고치지 않는다(말끝을 공문서처럼 바꾸면 '피겨요'가 '피깁니다'가 된다). 짐작한 값에는 '(제안)' */
 function answers(plan: PlanSource | null | undefined) {
   const coach = plan ? readCoach(plan.answers) : null, fields = new Map((coach?.fields ?? []).map(field => [field.key, field]));
   const said = (key: CoachField["key"], guesses = true): string | null => {
-    const field = fields.get(key), value = field?.value ? formalEnding(amount(coachFieldDisplay(field.value)).trim()) : "";
+    const field = fields.get(key), value = field?.value ? amount(coachFieldDisplay(field.value)).trim() : "";
     return !value || (!guesses && field!.basis !== "user") ? null : `${key === "hoursPerWeek" && /^\d/.test(value) ? "주 " : ""}${value}${field!.basis === "user" ? "" : " (제안)"}`;
   };
   let breakEven: string | null = null, summaryLine: string | null = null;
   try {
     const summary = plan && coach ? buildExecutiveSummary(plan) : null, easy = summary?.easy;
     const guessed = (["price", "unitCost", "cost"] as const).some(key => fields.get(key) && fields.get(key)!.basis !== "user");
-    if (easy) breakEven = `${easy.perDay ? `하루 ${easy.dailyBreakEven.toLocaleString("ko-KR")}` : `한 달 ${easy.breakEven.toLocaleString("ko-KR")}`}${easy.unit} (${guessed ? "제안한 값으로 계산" : "계산"})`;
+    // 하루 몫은 한 달 영업일로 나눈 값이라 며칠로 셈했는지 함께 적는다
+    const how = [guessed && "제안한 값", easy?.perDay && `월 ${easy.days}일 영업`].filter(Boolean).join(" · ");
+    if (easy) breakEven = `${easy.perDay ? `하루 ${easy.dailyBreakEven.toLocaleString("ko-KR")}` : `한 달 ${easy.breakEven.toLocaleString("ko-KR")}`}${easy.unit} (${how ? `${how}으로 ` : ""}계산)`;
     const line = summary?.blocks[0]?.lines[0];
-    // 한 문장이면 '…가게'로 끝맺고, 여러 문장이면 문장마다 '…입니다'
-    const formal = line && line.basis !== "missing" ? amount(formalEnding(line.value)).trim().replace(/\.$/, "") : null;
-    summaryLine = formal && `${/[.!?]\s/.test(formal) ? formal : formal.replace(/(?<!것)입니다$/, "")}${line!.basis === "proposal" ? " (제안)" : ""}`;
+    if (line && line.basis !== "missing") summaryLine = `${amount(line.value).trim().replace(/\.$/, "")}${line.basis === "proposal" ? " (제안)" : ""}`;
   } catch { /* 실적 기록을 읽지 못하면 요약 표의 그 줄만 비운다 */ }
   return { said, breakEven, summaryLine };
 }
@@ -174,30 +114,25 @@ export function assemblePlanForm(input: PlanFormInput): { markdown: string; form
   const overview = summaryRows.length >= 3 ? [{ label: "명칭", value: input.title }, ...(industry ? [{ label: "범주", value: industry }] : []), ...summaryRows] : [];
 
   // ── 본문: 양식의 부분 → 절. 번호는 '1-1.'
-  const sheets: Array<{ heading: string; from: string; text: string }> = [], cheers: string[] = [], body: string[] = [];
-  const lastName = sections[sections.length - 1]?.name;
+  const sheets: Array<{ heading: string; text: string }> = [], body: string[] = [];
   const sectionText = (section: (typeof sections)[number]) => {
-    const blocks = splitBlocks(withoutRepeatedSectionHeading(section.markdown!.trim(), section.name).trim()), kept: Block[] = [], moved: number[] = [];
+    const blocks = splitBlocks(withoutRepeatedSectionHeading(section.markdown!.trim(), section.name).trim()).filter(block => block.heading || filled(block.lines)), kept: Block[] = [];
+    // 아래에 더 작은 제목이 딸린 제목은 옮기지 않는다 — 딸린 글이 주인을 잃는다. 옮기면 절이 비는 글도 그 자리에 둔다
+    const goes = blocks.map((block, at) => isSheet(block) && !(blocks[at + 1]?.level > block.level)), empties = !blocks.some((block, at) => !goes[at] && filled(block.lines));
+    let see: Block | null = null;
     blocks.forEach((block, at) => {
-      if (!block.heading && !filled(block.lines)) return;
-      // 아래에 더 작은 제목이 딸린 제목은 옮기지 않는다 — 딸린 글이 주인을 잃는다
-      const leaf = !(blocks[at + 1] && block.heading && blocks[at + 1].level > block.level);
-      const alone = !!block.heading && leaf && blocks.length > 2, work = takeWork(block.lines);
-      if (alone && (/^이번 주에 할 일/.test(block.heading) || work?.stay.length === 0)) {
-        sheets.push({ heading: block.heading, from: section.name, text: block.lines.join("\n").trim() });
-        moved.push(sheets.length);
+      if (goes[at] && !empties) {
+        sheets.push({ heading: block.heading, text: block.lines.join("\n").trim() });
+        // 가리키는 말은 글이 있던 자리에 남긴다
+        const name = `붙임 ${sheets.length} 「${block.heading}」`;
+        if (see) see.lines = [see.lines[0].replace(/ 참조$/, `, ${name} 참조`)];
+        else kept.push(see = { heading: "", level: 0, lines: [`※ ${name} 참조`] });
         return;
       }
-      if (work?.stay.length) {
-        sheets.push({ heading: work.title ?? (/(?:이렇게|그대로)\s/.test(block.heading) ? block.heading : `그대로 쓸 글 — ${(FORMAL_NAMES[block.heading] ?? block.heading) || section.name}`), from: section.name, text: work.text });
-        block = { ...block, lines: [...work.stay, "", `※ 붙임 ${sheets.length} 「${sheets[sheets.length - 1].heading}」 참조`] };
-      }
-      const paragraphs = block.lines.join("\n").split(/\n\s*\n/), stay = paragraphs.filter(paragraph => !isCheer(paragraph) && !(isToday(paragraph) && at === blocks.length - 1 && section.name === lastName));
-      if (stay.length < paragraphs.length && filled(stay)) { cheers.push(...paragraphs.filter(paragraph => !stay.includes(paragraph))); kept.push({ ...block, lines: stay.join("\n\n").split("\n") }); }
-      else kept.push(block);
+      see = null;
+      kept.push(block);
     });
-    const see = moved.map(at => `붙임 ${at} 「${sheets[at - 1].heading}」`);
-    return [...kept.map(demote), ...(see.length ? [`※ ${see.join(", ")} 참조`] : [])].join("\n\n");
+    return kept.map(demote).join("\n\n");
   };
   const parts = documentArrangement(input.planType), known = new Set(parts.flatMap(part => part.keys));
   const extra = [...new Set(sections.filter(section => !known.has(section.key)).map(section => section.chapterTitle || "본문"))]
@@ -213,7 +148,6 @@ export function assemblePlanForm(input: PlanFormInput): { markdown: string; form
   }
 
   // ── 붙임
-  if (cheers.length) sheets.push({ heading: "시작하는 대표님께", from: "", text: cheers.join("\n\n") });
   if (sheets.length) body.push("## 붙임. 대표가 쓰는 실행 자료", ...sheets.flatMap((sheet, at) => [`### 붙임 ${at + 1}. ${sheet.heading}`, sheet.text]));
   if (input.review?.length) body.push("## 참고 사항", `직접 수정한 항목은 보존되어 있습니다. 최근 사업 정보와의 일치 여부를 확인해주세요: ${input.review.join(", ")}`);
 

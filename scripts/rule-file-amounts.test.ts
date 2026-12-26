@@ -66,6 +66,8 @@ async function main() {
   assert.ok(Math.min(...rows.map(row => row.size)) >= OFFICIAL_FORM.smallest, "양식의 가장 작은 글자");
   // 3) 줄글 어디에서 줄이 바뀌어도 — 앞말 길이를 한 자씩 늘려 모든 자리에 걸어 본다
   for (let length = 1; length <= 60; length += 1) await look(`줄글 ${length}자 뒤`, `${"가".repeat(length % 7 + 1)} ${"나 다라 ".repeat(Math.floor(length / 3))}${"마".repeat(length % 3 + 1)} 1,234만 원 그리고 12,345,678원(부가세 1,234,567원 포함)입니다.`);
+  // 4) 띄어쓰기 없이 이어 쓴 긴 말 속의 수도 — 줄이 바뀌는 자리를 한 자씩 옮겨 본다
+  for (let length = 24; length <= 56; length += 1) await look(`붙여 쓴 ${length}자 뒤`, `${"가".repeat(length)}1,234,567원${"나".repeat(12)}`);
   assert.deepEqual(split, [], `쪼개진 수 ${split.length}곳`);
   assert.ok(seen > 900, `본 수 ${seen}`); assert.ok(least >= 7, `가장 작은 글자 ${least}`);
   // 4) 구워 둔 예시 파일 — 금액이 조각난 줄('0원' · '원')이 없다

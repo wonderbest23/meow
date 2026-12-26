@@ -4,7 +4,7 @@
  *  "이번주에할일 같은게 계획서에 들어가는게맞는거야?")
  *   ① 어느 종류든 모든 절이 네 부분에 꼭 한 번씩 들어간다
  *   ② 첫 쪽은 제목 띠 · 일반현황 · 목차, 그다음 개요(요약) → 1. 문제 인식 → 2. 실현 가능성 → 3. 성장전략 → 4. 팀 구성 → 붙임
- *   ③ 옮길 뿐 버리지 않는다 — 넣은 글은 모두 나온다. 혼자 쓰는 자료(이번 주에 할 일 · 보낼 글 · 물어볼 말 · 건네는 말)는 붙임에만 있다
+ *   ③ 옮길 뿐 버리지 않는다 — 넣은 글은 모두 나온다. 혼자 쓰는 자료(이번 주에 할 일 · 제목이 보낼 글이나 물어볼 말이라고 하는 덩어리)는 통째로 붙임에만 있다
  *   ④ 표의 값은 저장된 답에서만. 짐작에는 '(제안)', 없는 칸은 만들지 않는다
  *   ⑤ 글자는 양식보다 작아지지 않는다(표 10pt · 가장 작은 글 9pt), 본문은 11pt 이상
  *   ⑥ 목차에 적힌 쪽에 그 제목이 있고, 긴 주소는 칸 밖(표 아래)에 다 남는다
@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import type { Tokens } from "marked";
-import { assemblePlanForm, formalEnding, FORMAL_NAMES } from "../lib/delivery/plan-form";
+import { assemblePlanForm, FORMAL_NAMES } from "../lib/delivery/plan-form";
 import { FORM, isTableName, OFFICIAL_FORM } from "../lib/delivery/form-style";
 import { renderDocx, renderPdf, type BusinessDocument, type DocumentProjectMeta } from "../lib/delivery/document-renderer";
 import { chaptersForType, documentArrangement, FORM_PARTS, partLabel, partNumber, PLAN_BLUEPRINT, PLAN_TYPE_SECTIONS } from "../lib/plan-builder/blueprint";
@@ -52,7 +52,7 @@ const text: Record<string, string> = {
   "overview/summary": "퇴근길 손님에게 반찬 묶음을 팝니다.\n\n노자는 『도덕경』에서 \"천 리 길도 발밑 한 걸음에서 시작된다.\"라고 했습니다. 그 걸음은 값을 적는 일입니다.\n\n## 이번 주에 할 일\n\n1. 이웃 가게 세 곳의 값을 적습니다.\n2. 구청에 신고 업종을 묻습니다.\n\n## 숫자로 보면\n\n| 볼 것 | 숫자 |\n| --- | ---: |\n| 판매가 | 15,000원 |\n\n남는 돈은 대표님이 가져가기 전 값입니다.",
   "overview/problem": "## 산 반찬은 질립니다\n\n늘 같은 반찬이 아쉽습니다.\n\n## 비슷한 곳과 가격\n\n인터넷에서 찾은 값입니다.\n\n| 이름 | 찾은 값 | 출처 |\n| --- | --- | --- |\n| 가나찬 | 3,000원 | [예시](https://example.com/a-very-long-address/that-would-fill-the-cell?in=seoul&type=month) |\n| 다라찬 | 5,000원 | [예시둘](https://example.org/b) |",
   "market/products": "## 묶음 하나만 팝니다\n\n네 가지를 담습니다.\n\n### 담는 순서\n\n무거운 것부터 담습니다.",
-  "strategy/distribution": "## 자리는 이렇게 봅니다\n\n설비를 갖춘 자리만 봅니다.\n\n## 부동산에 이렇게 묻습니다\n\n- 전에 음식을 팔던 자리인가요?\n- 관리비에 무엇이 들어 있나요?\n- 환기 시설이 있나요?\n\n계약서에 넣을 특약입니다.\n\n> 영업신고를 할 수 없으면 계약을 해제한다.",
+  "strategy/distribution": "## 자리는 이렇게 봅니다\n\n설비를 갖춘 자리만 봅니다.\n\n## 자리를 계약하기 전에 부동산과 건물 주인에게 이렇게 묻습니다\n\n- 전에 음식을 팔던 자리인가요?\n- 관리비에 무엇이 들어 있나요?\n- 환기 시설이 있나요?\n\n계약서에 넣을 특약입니다.\n\n> 영업신고를 할 수 없으면 계약을 해제한다.",
   "summary/roadmap": "## 12주 할 일\n\n구청에 이렇게 묻습니다.\n\n> 어떤 업종으로 신고하나요?\n\n| 주차 | 할 일 |\n| --- | --- |\n| 1~2주 | 시험 조리를 합니다 |",
   "summary/executive": "## 지금 정할 것\n\n1. 자리를 정합니다.\n\n오늘은 이웃 반찬가게 세 곳의 값을 적습니다.",
 };
@@ -65,7 +65,7 @@ const made = assemblePlanForm({ title: "동네 반찬가게", planType: type, se
 
 /* ② 차례 */
 assert.deepEqual(made.markdown.match(/^##? .+$/gm), ["# 동네 반찬가게", "## □ 개요(요약)", "## 1. 문제 인식 (Problem)_창업 아이템의 필요성", "## 2. 실현 가능성 (Solution)_창업 아이템의 개발 계획", "## 3. 성장전략 (Scale-up)_사업화 추진 전략", "## 4. 팀 구성 (Team)_대표자 및 팀원 구성 계획", "## 붙임. 대표가 쓰는 실행 자료"]);
-assert.deepEqual(made.markdown.match(/^### .+$/gm), ["### 한눈에 보기", "### 1-1. 문제와 해결", "### 2-1. 상품·서비스", "### 2-2. 유통 전략", "### 3-1. 12주 할 일과 매달 볼 숫자", "### 3-2. 실행 요약", "### 붙임 1. 이번 주에 할 일", "### 붙임 2. 부동산에 이렇게 묻습니다", "### 붙임 3. 구청에 이렇게 묻습니다", "### 붙임 4. 시작하는 대표님께"]);
+assert.deepEqual(made.markdown.match(/^### .+$/gm), ["### 한눈에 보기", "### 1-1. 문제와 해결", "### 2-1. 상품·서비스", "### 2-2. 유통 전략", "### 3-1. 12주 할 일과 매달 볼 숫자", "### 3-2. 실행 요약", "### 붙임 1. 이번 주에 할 일", "### 붙임 2. 자리를 계약하기 전에 부동산과 건물 주인에게 이렇게 묻습니다"]);
 
 /* ③ 버리지 않고, 혼자 쓰는 자료는 붙임에만 */
 const plain = (markdown: string) => markdown.replace(/^#+ (?!붙임 \d).*$|^※ 붙임 \d.*$/gm, "").replace(/[\s|#>*-]/g, "");
@@ -80,73 +80,54 @@ function keepsEverything(input: readonly { markdown?: string }[], output: string
 }
 keepsEverything(sections, made.markdown, "시험 글");
 const [body, appendix] = made.markdown.split("## 붙임. ");
-for (const only of ["이웃 가게 세 곳의 값을 적습니다", "전에 음식을 팔던 자리인가요?", "> 영업신고를", "천 리 길도", "오늘은 이웃"]) assert.ok(!body.includes(only) && appendix.includes(only), `붙임에만 있어야 한다 — ${only}`);
-assert.ok(body.includes("※ 붙임 1 「이번 주에 할 일」 참조") && body.includes("※ 붙임 2 「부동산에 이렇게 묻습니다」 참조"), "본문이 붙임을 가리킨다");
+for (const only of ["이웃 가게 세 곳의 값을 적습니다", "전에 음식을 팔던 자리인가요?", "계약서에 넣을 특약입니다", "> 영업신고를"]) assert.ok(!body.includes(only) && appendix.includes(only), `붙임에만 있어야 한다 — ${only}`);
+assert.ok(body.includes("※ 붙임 1 「이번 주에 할 일」 참조") && body.includes("※ 붙임 2 「자리를 계약하기 전에 부동산과 건물 주인에게 이렇게 묻습니다」 참조"), "본문이 붙임을 가리킨다");
+assert.ok(["천 리 길도", "그 걸음은 값을 적는 일입니다", "오늘은 이웃"].every(line => body.includes(line)), "용기를 주는 말은 뒤 문장이 가게의 기준과 이어져 있어 본문에 둔다");
 assert.ok(body.includes("#### 사업추진 일정(12주)") && body.includes("시험 조리를 합니다"), "일정표는 본문에 남는다");
-/* 그대로 보내거나 읽을 문구('>' 상자)는 표 옆에 붙어 있어도 붙임으로 — 표와 나머지 글은 본문에 그 차례대로 남고, 그 대목 끝이 붙임을 가리킨다 */
-const spoken = (markdown: string) => markdown.split("## 붙임. ")[0].split("\n").filter(line => /^\s*>/.test(line) && !/^\s*>\s*(?:\*\*)?추가 정의 필요/.test(line));
-assert.deepEqual(spoken(made.markdown), []);
-assert.match(body, /\| 1~2주 \| 시험 조리를 합니다 \|\n\n※ 붙임 \d 「구청에 이렇게 묻습니다」 참조/, "가리키는 말은 그 대목 끝에 — 제목 바로 밑에 두면 표가 붙임에 있는 것처럼 읽힌다");
-/* 상자 밖에서 계획을 설명하는 글 · 할 일 차례 · '추가 정의 필요'는 본문이다 — 상자 하나가 붙어 있다고 설명까지 붙임으로 보내지 않는다 */
-const explain = "관심 조사는 2주 동안 당근마켓에 글을 올려 받습니다. 날짜와 수량을 남긴 사람만 셉니다. 한 사람이 일주일에 두 묶음을 산다고 보면 106명이 필요하고, 그보다 적으면 여는 날을 미룹니다. 지인의 답은 절반만 셉니다.";
-for (const [name, block, stays, goes] of [
-  ["설명이 긴 덩어리", `${explain}\n\n> 어느 요일에 반찬을 사시나요?`, [explain], ["어느 요일에"]],
-  ["차례가 든 덩어리", "1. 값을 적습니다.\n2. 글을 올립니다.\n\n> 어느 요일에 반찬을 사시나요?\n\n3. 답을 셉니다.", ["값을 적습니다", "답을 셉니다"], ["어느 요일에"]],
-  ["추가 정의 필요", "아직 정하지 않았습니다.\n\n> **추가 정의 필요** — 배달 지역", ["아직 정하지", "배달 지역"], []],
-  ["짧은 말로 여는 상자", "당근마켓에 올립니다.\n\n> 어느 요일에 반찬을 사시나요?", [], ["당근마켓에 올립니다", "어느 요일에"]],
-] as const) {
-  const markdown = `앞글입니다.\n\n## 손님에게 묻기\n\n${block}\n\n## 다음\n\n뒷글입니다.`;
-  const out = assemblePlanForm({ title: "가", planType: type, sections: [{ key: "strategy/distribution", sectionTitle: "유통 전략", markdown }], date }).markdown, [front, back = ""] = out.split("## 붙임. ");
-  keepsEverything([{ markdown }], out, name);
-  for (const only of stays) assert.ok(front.includes(only) && !back.includes(only), `${name}: 본문에 — ${only}`);
-  for (const only of goes) assert.ok(back.includes(only) && !front.includes(only), `${name}: 붙임에 — ${only}`);
-}
-const table = "| 볼 것 | 계약 |\n|---|---|\n| 월세 | 100만 원 |";
-for (const [name, markdown, left, right] of [
-  ["글 바로 아래 상자", `## 자리\n${table}\n\n부동산에 이렇게 읽습니다.\n> 1. 용도가 무엇인가요?\n> 2. 권리금이 있나요?\n\n특약입니다.\n> 계약금을 돌려준다.\n\n맞는 자리가 없으면 나눠 씁니다.`, ["월세", "맞는 자리가 없으면"], ["용도가 무엇", "특약입니다", "돌려준다"]],
-  ["앞글이 긴 상자", `## 자리\n${table}\n\n${"이 동네는 저녁에 지나는 사람이 많고 낮에는 적어서 저녁 장사에 맞춥니다. ".repeat(4)}\n\n> 용도가 무엇인가요?`, ["월세", "저녁 장사에 맞춥니다"], ["용도가 무엇"]],
-  ["제목 없는 상자", `앞글입니다.\n\n${table}\n\n> 용도가 무엇인가요?`, ["앞글입니다", "월세"], ["용도가 무엇"]],
-  ["글 속의 철학자", `이 숫자라면 해 볼 만합니다. 칸트는 『답변』에서 "용기를 내라."라고 했습니다.\n\n아리스토텔레스는 『정치학』에서 "시작이 반이다."라는 옛말을 인용했습니다. 시작은 세는 일입니다.\n\n${table}`, ["해 볼 만합니다", "월세"], ["시작이 반"]],
-] as const) {
-  const out = assemblePlanForm({ title: "가", planType: type, sections: [{ key: "strategy/distribution", sectionTitle: "유통 전략", markdown }], date }).markdown, [front, back = ""] = out.split("## 붙임. ");
-  keepsEverything([{ markdown }], out, name);
-  assert.deepEqual(spoken(out), [], name);
-  for (const only of left) assert.ok(front.includes(only) && !back.includes(only), `${name}: 본문에 — ${only}`);
-  for (const only of right) assert.ok(back.includes(only) && !front.includes(only), `${name}: 붙임에 — ${only}`);
-  assert.match(back.includes(">") ? front : "※ 붙임 1 ", /※ 붙임 1 /, name);
-}
 /*
- * 만들어 돌린다 — 조각을 섞어 만든 덩어리에서, 계획을 말하는 글은 하나도 본문을 떠나지 않고, 보낼 글과 물어볼 말은 하나도 본문에 남지 않는다.
- * (2026-12-27 독립 대조: 짧은 설명 문단이 여럿이면 월세 한도까지 붙임으로 갔다 — 길이로 재면 늘 빠져나갈 틈이 있다)
+ * 덩어리는 쪼개지 않는다 — 제목이 스스로 '이번 주에 할 일'이나 '그대로 보낼 글 · 물어볼 말'이라고 말할 때만 통째로 붙임에 가고, 나머지는 글자 하나까지 그 차례 그대로 본문에 있다.
+ * (2026-12-27 독립 대조 네 번: 글 모양을 보고 문장을 떼어 옮기면 결론 · 경고 · 월세 한도까지 딸려 가고, '아래 문구로 묻고' 아래가 비었다)
  */
-const PIECES: ReadonlyArray<readonly [kind: "stay" | "go" | "lead", make: (id: string) => string]> = [
-  ["stay", id => `월세는 ${id}만 원까지만 씁니다.`], ["stay", id => `보증금은 돌려받습니다 ${id}. 특약에 적습니다.`], ["stay", id => `${id}주차에는 답을 셉니다. 적으면 미룹니다.`], ["stay", id => `이 동네는 저녁에 사람이 많습니다 ${id}.\n그래서 저녁에 엽니다.`],
-  ["stay", id => `1. 값을 적습니다 ${id}.\n2. 글을 올립니다.\n3. 답을 셉니다.`], ["stay", id => `- 전단은 ${id}장입니다.\n- 문 앞에 붙입니다.`], ["stay", id => `| 볼 것 | 값 |\n| --- | --- |\n| 월세 | ${id}만 원 |`], ["stay", id => `> **추가 정의 필요** — 배달 지역 ${id}`], ["stay", id => `\`\`\`chart\n> ${id}\n\`\`\``],
-  ["go", id => `> 안녕하세요. ${id} 자리를 보고 싶습니다.`], ["go", id => `> 첫 줄입니다 ${id}.\n이어 쓴 둘째 줄입니다 ${id}.`], ["go", id => `> 1. 용도가 무엇인가요? ${id}\n>\n> 2. 권리금이 있나요?`], ["go", id => `- 음식을 팔던 자리인가요? ${id}\n- 관리비에 무엇이 드나요?\n- 환기가 되나요?`],
-  ["lead", () => "부동산에 이렇게 묻습니다."], ["lead", () => "특약입니다."], ["lead", () => "**가게 앞 판**"], ["lead", () => "지도 서비스 소개글"], ["lead", () => "아래 문자를 보냅니다:"],
-];
-let state = 20261227; const pick = (count: number) => { state = (Math.imul(state, 1103515245) + 12345) >>> 0; return (state >>> 8) % count; };
-const shapes = new Set<string>();
-for (let round = 0; round < 9000; round += 1) {
-  const chosen = Array.from({ length: 1 + pick(7) }, () => PIECES[pick(PIECES.length)]), made = chosen.map(([kind, make], at) => ({ kind, id: String(700000 + round * 10 + at), text: "" })).map((one, at) => ({ ...one, text: chosen[at][1](one.id) }));
-  // 같은 기호의 목록 둘이 붙으면 마크다운에서는 한 목록이다
-  if (made.some((one, at) => at && /^(?:-|1\.) /.test(one.text) && one.text.slice(0, 2) === made[at - 1].text.slice(0, 2))) continue;
-  const block = made.map(one => one.text).join("\n\n"), markdown = `앞글입니다.\n\n## 자리 계약 전에\n\n${block}\n\n## 다음\n\n뒷글입니다.`;
-  const out = assemblePlanForm({ title: "가", planType: type, sections: [{ key: "strategy/distribution", sectionTitle: "유통 전략", markdown }], date }).markdown, [front, back = ""] = out.split("## 붙임. ");
-  keepsEverything([{ markdown }], out, block);
-  for (const one of made) {
-    if (one.kind === "lead") continue;
-    const [here, there] = one.kind === "stay" ? [front, back] : [back, front];
-    assert.ok(here.includes(one.text) || one.kind === "go" && here.replace(/^> ?/gm, "").includes(one.text.replace(/^> ?/gm, "")), `${one.kind === "stay" ? "계획을 말하는 글이 본문을 떠났다" : "보낼 글이 본문에 남았다"} — ${one.text}\n---\n${block}`);
-    const times = (text: string) => text.split(one.id).length - 1, before = one.kind === "stay" && /^[^\-1|>`]/.test(one.text) && made[made.indexOf(one) + 1]?.kind === "go";
-    assert.equal(times(here), times(one.text), `두 번 나왔다 — ${one.text}`);
-    // 문구 바로 앞의 설명은 붙임에도 적는다 — 붙임만 펴도 어느 글인지 알게
-    assert.equal(times(there), before ? 1 : 0, `${before ? "붙임의 글이 무엇인지 알 수 없다" : "두 자리에 나왔다"} — ${one.text}`);
-  }
-  if (made.some(one => one.kind === "go")) assert.match(front, /※ 붙임 1 /, block);
-  shapes.add(chosen.map(one => PIECES.indexOf(one)).join());
+assert.ok(body.includes("구청에 이렇게 묻습니다.\n\n> 어떤 업종으로 신고하나요?\n\n| 주차 | 할 일 |"), "일정표 앞의 물을 말은 가리키는 말과 함께 그 자리에");
+const split = (markdown: string) => { const [front, back = ""] = assemblePlanForm({ title: "가", planType: type, sections: [{ key: "strategy/distribution", sectionTitle: "유통 전략", markdown }], date }).markdown.split("## 붙임. "); return { front, back }; };
+for (const [heading, block] of [
+  ["결론", "> **이 가게는 지금 조건으로는 어렵습니다.** 월세를 낮춰야 합니다."], ["주의할 점", "계약 전에 봅니다.\n\n> 주의: 위반건축물이면 영업신고가 안 됩니다. 계약하지 않습니다."],
+  ["검증할 가설", "아래 셋이 맞아야 문을 엽니다.\n\n1. 주민이 일주일에 두 번 오는가?\n2. 4,500원을 내는가?\n3. 혼자 80잔을 만들 수 있는가?"], ["원칙", "방문 손님에게는 팔지 않고 문자 주문만 받습니다.\n\n> 안녕하세요, 주문 부탁드립니다."],
+  ["첫 실행 순서", "1. 공지를 올립니다. 사용할 문구는 다음과 같습니다.\n\n> 안녕하세요.\n\n2. 시간표를 정합니다."], ["월 고정비를 이렇게 맞춥니다", "부동산에 이렇게 읽습니다.\n\n> 관리비는 얼마인가요?"],
+  ["지켜야 할 선", "앞 문단입니다.\n\n니체는 『우상의 황혼』에서 \"살아야 할 이유가 있는 사람은 거의 어떤 방식도 견딘다.\"라고 했습니다. 그래서 월세는 100만 원을 넘기지 않습니다.\n\n- 하루 25잔보다 적으면 멈춥니다."], ["C# 과외", "오늘은 이웃 학원 세 곳의 값을 적습니다."],
+  // 제목은 보낼 글인데 표 · 차트 · 돈 · 채울 자리가 들었으면 계획이다
+  ["손님에게 이렇게 말합니다", "값은 4,500원으로 정합니다.\n\n> 어서 오세요."], ["부동산에 이렇게 묻습니다", "| 볼 것 | 값 |\n| --- | --- |\n| 월세 | 100 |\n\n> 관리비는요?"], ["이 글을 그대로 올립니다", "> **추가 정의 필요** — 배달 지역"], ["값을 그대로 올립니다", "재료비가 오르면 그만큼 올립니다."],
+] as const) assert.deepEqual([split(`앞글입니다.\n\n## ${heading}\n\n${block}\n\n## 다음\n\n뒷글입니다.`)].map(({ front, back }) => [front.includes(`#### ${heading}\n\n${block}\n\n#### 다음`), back]), [[true, ""]], `본문에 그대로 — ${heading}`);
+for (const [heading, block] of [
+  ["부동산에 이렇게 묻습니다", "- 용도가 무엇인가요?\n- 권리금이 있나요?\n- 환기가 되나요?\n\n특약입니다.\n\n> 영업신고를 할 수 없으면 해제한다."], ["이 글을 그대로 올립니다", "묻는 글입니다. 3~4주차에 올립니다.\n\n> 언제 사시나요?\n\n여는 글입니다.\n\n> 문을 엽니다. 커피 3,000원"],
+  ["바로 쓸 문구 세 가지", "**가게 앞 판**\n\n> 오늘 저녁 반찬\n\n**소개글**\n\n> 동네 반찬가게입니다."], ["구청에 물어볼 말", "> 어떤 업종인가요?"],
+] as const) {
+  const { front, back } = split(`앞글입니다.\n\n## 자리\n\n아래 말로 묻습니다.\n\n## ${heading}\n\n${block}\n\n## 다음\n\n뒷글입니다.`);
+  assert.ok(back.endsWith(`### 붙임 1. ${heading}\n\n${block}`), `통째로 붙임에 — ${heading}`);
+  assert.ok(front.includes(`아래 말로 묻습니다.\n\n※ 붙임 1 「${heading}」 참조\n\n#### 다음`), `글이 있던 자리가 붙임을 가리킨다 — ${heading}`);
 }
-assert.ok(shapes.size > 4000, `서로 다른 모양 ${shapes.size}가지`);
+assert.match(split("앞글입니다.\n\n## 이번 주에 할 일\n\n1. 값을 봅니다.\n\n## 구청에 물어볼 말\n\n> 되나요?").front, /앞글입니다\.\n\n※ 붙임 1 「이번 주에 할 일」, 붙임 2 「구청에 물어볼 말」 참조\s*$/, "잇따라 옮긴 글은 한 줄로 가리킨다");
+/* 만들어 돌린다 — 어떤 조각을 섞어도 덩어리는 통째로 한 자리에만, 이음새 하나 바뀌지 않고 있다 */
+const PIECES: ReadonlyArray<(id: string) => string> = [
+  id => `월세는 ${id}만 원까지만 씁니다.`, id => `보증금은 돌려받습니다 ${id}. 특약에 적습니다.`, id => `이 동네는 저녁에 사람이 많습니다 ${id}.\n그래서 저녁에 엽니다.`, id => `1. 값을 적습니다 ${id}.\n2. 글을 올립니다.\n3. 답을 셉니다.`, id => `| 볼 것 | 값 |\n| --- | --- |\n| 월세 | ${id}만 원 |`,
+  id => `> **추가 정의 필요** — 배달 지역 ${id}`, id => `\`\`\`chart\n> ${id}\n\`\`\``, id => `> 안녕하세요. ${id} 자리를 보고 싶습니다.`, id => `> 첫 줄입니다 ${id}.\n이어 쓴 둘째 줄입니다.`, id => `- 음식을 팔던 자리인가요? ${id}\n- 관리비에 무엇이 드나요?\n- 환기가 되나요?`,
+  id => `부동산에 이렇게 묻습니다 ${id}.`, id => `**가게 앞 판 ${id}**`, id => `아래 문자를 보냅니다 ${id}:`,
+  id => `노자는 『도덕경』에서 "천 리 길도 발밑 한 걸음에서 시작된다."라고 했습니다. 그래서 ${id}주째에 다시 정합니다.`, id => `오늘은 이웃 가게 ${id}곳의 값을 적습니다.`,
+];
+const HEADINGS = ["자리 계약 전에", "결론", "월 고정비를 이렇게 맞춥니다", "문구를 정하는 기준", "예산을 이렇게 씁니다", "값을 이렇게 올립니다", "물건을 그대로 보냅니다", "숫자를 이렇게 읽습니다", "부동산에 이렇게 묻습니다", "이 글을 그대로 올립니다", "이번 주에 할 일"];
+let state = 20261227; const pick = (count: number) => { state = (Math.imul(state, 1103515245) + 12345) >>> 0; return (state >>> 8) % count; };
+const shapes = new Set<string>(), seen = { moved: 0, stayed: 0 };
+for (let round = 0; round < 9000; round += 1) {
+  const chosen = Array.from({ length: 1 + pick(6) }, () => pick(PIECES.length)), block = chosen.map((piece, at) => PIECES[piece](String(700000 + round * 10 + at))).join("\n\n"), at = pick(HEADINGS.length), heading = HEADINGS[at];
+  const markdown = `앞글입니다.\n\n## ${heading}\n\n${block}\n\n## 다음\n\n뒷글입니다.`, { front, back } = split(markdown), moved = back !== "";
+  assert.equal(moved ? back.split(block).length : front.split(`#### ${heading}\n\n${block}\n\n#### 다음`).length, 2, `덩어리가 쪼개지거나 두 번 나왔다 — ${heading}\n${block}`);
+  assert.equal(front.includes(block), !moved);
+  assert.equal(front.includes("※ 붙임 1 "), moved);
+  if (at < 8) assert.ok(!moved, `계획을 말하는 글이 본문을 떠났다 — ${heading}`);
+  if (at === HEADINGS.length - 1) assert.ok(moved, "이번 주에 할 일은 늘 붙임에");
+  seen[moved ? "moved" : "stayed"] += 1; shapes.add(`${at}:${chosen}`);
+}
+assert.ok(shapes.size > 4000 && seen.moved > 700 && seen.stayed > 1000, `서로 다른 모양 ${shapes.size}가지 · ${JSON.stringify(seen)}`);
 const lone = assemblePlanForm({ title: "가", planType: type, sections: [{ key: "overview/summary", sectionTitle: "한눈에 보기", markdown: "## 이번 주에 할 일\n\n1. 값을 적습니다." }], date });
 assert.ok(lone.markdown.includes("값을 적습니다") && !lone.markdown.includes("붙임"), "옮기면 절이 비는 글은 그 자리에 둔다");
 const fenced = assemblePlanForm({ title: "가", planType: type, sections: [{ key: "financials/expenses", sectionTitle: "비용", markdown: "앞글입니다.\n\n```chart\n# 제목이 아니다\n```\n\n뒷글입니다." }], date });
@@ -163,9 +144,9 @@ assert.equal(cell("문제 인식"), "◦ 매일 반찬 만들 시간이 없음 (
 assert.match(cell("실현 가능성")!, /^◦ 상품: 반찬 4가지 묶음\n◦ 가격: 15,?000원 \(제안\)/);
 assert.equal(cell("팀 구성"), "◦ 대표 투입 시간: 주 60시간", "짐작한 경력은 팀 구성에 적지 않는다");
 assert.ok(!made.markdown.includes("주방 경력"), "짐작한 경력이 본문 표에도 없다");
-/* 짐작한 값은 어느 칸에서나 '(제안)' — 칸마다 값 하나만 짐작으로 바꿔 본다. 돈은 '1,500만 원' 꼴, 말끝은 공문서처럼 '합니다' */
+/* 짐작한 값은 어느 칸에서나 '(제안)' — 칸마다 값 하나만 짐작으로 바꿔 본다. 돈은 '1,500만 원' 꼴이고, 그 밖에는 손님이 한 말 그대로다 */
 const formOf = (list: unknown[], more: object = {}) => assemblePlanForm({ title: "가", planType: type, sections, plan: { id: "p", title: "가", planType: type, updatedAt: date.toISOString(), answers: { ...coach(list), ...more }, sections: {} } as never, date }).form;
-const VALUES: Array<[string, string, string]> = [["business", "퇴근길 반찬 묶음을 파는 가게예요. 배달은 나중에 해요.", "퇴근길 반찬 묶음을 파는 가게입니다. 배달은 나중에 합니다"], ["problem", "반찬 만들 시간이 없어요", "반찬 만들 시간이 없습니다"], ["customer", "퇴근길 직장인", "퇴근길 직장인"], ["offer", "반찬 4가지 묶음", "반찬 4가지 묶음"], ["price", "15000원", "15,000원"], ["channel", "당근마켓", "당근마켓"], ["goal", "6개월 안에 월 1500만원", "6개월 안에 월 1,500만 원"], ["budget", "1억5000만원", "1억 5,000만 원"], ["cost", "월 1400000원", "월 140만 원"]];
+const VALUES: Array<[string, string, string]> = [["business", "퇴근길 반찬 묶음을 파는 가게예요. 배달은 나중에 해요.", "퇴근길 반찬 묶음을 파는 가게예요. 배달은 나중에 해요"], ["problem", "반찬 만들 시간이 없어요", "반찬 만들 시간이 없어요"], ["customer", "퇴근길 직장인", "퇴근길 직장인"], ["offer", "반찬 4가지 묶음", "반찬 4가지 묶음"], ["price", "15000원", "15,000원"], ["channel", "당근마켓", "당근마켓"], ["goal", "6개월 안에 월 1500만원", "6개월 안에 월 1,500만 원"], ["budget", "1억5000만원", "1억 5,000만 원"], ["cost", "월 1400000원", "월 140만 원"]];
 for (const [key, , shown] of VALUES) {
   const form = formOf(VALUES.map(([one, value]) => answer(one, value, one === key ? "proposal" : "user"))), cells = form.overview.flatMap(one => one.value.split("\n"));
   assert.deepEqual(cells.filter(line => line.includes("(제안)")).map(line => line.replace(/^◦ (?:[^:]{1,8}: )?/, "")), [`${shown} (제안)`], `짐작한 ${key}에만 '(제안)'`);
@@ -190,20 +171,20 @@ for (let round = 0; round < 4000; round += 1) {
   const forms = [`${won}원`, `${comma(won)}원`, `${man}만${gap}원`, `${comma(man)}만${gap}원`, `${eok}억${gap}${1 + man % 9999}만${gap}원`, `${eok}억${gap}원`], said = `${forms[pick(forms.length)]}에서 ${forms[pick(forms.length)]} 사이`;
   assert.deepEqual(worth(priceOf(said)), worth(said), `값이 달라졌다 — ${said} → ${priceOf(said)}`);
 }
-/* 말끝을 바꾸는 것은 아는 동사뿐 — 이름에 '요'를 붙인 답('연어요')은 그대로다. 이 저장소의 글에서 '○○를'로 쓰인 이름을 모두 넣어 본다 */
+/*
+ * 손님이 답한 말은 고치지 않는다 — 말끝을 공문서처럼 바꾸면 '피겨요'가 '피깁니다'가 되고 '붙입니다'에서 '입니다'를 떼면 '붙'이 남는다.
+ * 이 저장소의 글에서 '○○를'로 쓰인 이름에 말끝을 하나씩 붙여 모두 넣어 본다.
+ */
 const nouns = new Set("장어 연어 방어 단어 광어 문어 북어 잉어 붕어 언어 영어 한국어 인어 청어 민어 활어 육아 유아 치아 배려 고려 염려 격려 우려 대여 참여 기여 소녀 손녀 자녀 남녀 스티커 비커 타워 샤워 파워 손해 이해 남해 동해 피해 새해 오해 방해 콜라 기와 장난감대여 정수기대여 한국타워 광어랑연어 가죽공예 공예 원예 도예 서예 수예 집행유예".split(" "));
 for (const file of readdirSync("lib/plan-builder", { recursive: true, encoding: "utf8" })) if (/\.(?:ts|json)$/.test(file)) for (const [, noun] of readFileSync(`lib/plan-builder/${file}`, "utf8").matchAll(/([가-힣]{2,})를(?=[\s.,])/g)) nouns.add(noun);
 assert.ok(nouns.size > 400, `이름 ${nouns.size}개`);
-for (const noun of nouns) assert.equal(formalEnding(`${noun}요`), `${noun}요`);
-const openPitch = (value: string) => formOf([answer("business", value, "user"), answer("problem", "없음", "user"), answer("goal", "목표", "user")]).overview.find(one => one.label === "아이템 개요")!.value;
-for (const [said, shown] of [["동네 카페를 열 거예요", "동네 카페를 열 것입니다"], ["저녁에 문을 열 거예요.", "저녁에 문을 열 것입니다"], ["동네 카페예요.", "동네 카페"], ["반찬가게입니다", "반찬가게"], ["연어요", "연어요"], ["카페를 열어요", "카페를 엽니다"]]) assert.equal(openPitch(said), shown);
-for (const [said, formal] of [["직접 만들어요.", "직접 만듭니다."], ["세 가지를 팔아요.", "세 가지를 팝니다."], ["아침에 열어요.", "아침에 엽니다."], ["손님이 많아요.", "손님이 많습니다."], ["예약을 받았어요.", "예약을 받았습니다."], ["집으로 보내요.", "집으로 보냅니다."], ["값을 낮춰요.", "값을 낮춥니다."], ["직접 그려요.", "직접 그립니다."], ["그대로 둬요.", "그대로 둡니다."], ["많이 써요.", "많이 씁니다."], ["값이 됩니다.", "값이 됩니다."], ["반찬이 필요", "반찬이 필요"], ["모두 쉬워요.", "모두 쉽습니다."], ["커피가 주요.", "커피가 주요."],
-  ["손님에게 물어요.", "손님에게 묻습니다."], ["강아지를 키워요.", "강아지를 키웁니다."], ["직접 골라요.", "직접 고릅니다."], ["돈을 모아요.", "돈을 모읍니다."], ["내년에 열 거예요.", "내년에 열 것입니다."], ["내년에 할거예요.", "내년에 할것입니다."], ["우유예요.", "우유입니다."], ["3명이에요.", "3명입니다."], ["100달라요.", "100달라요."], ["배달은 안 해요. 혼자 있어요!", "배달은 안 합니다. 혼자 있습니다!"], ["손님이 붙여요.", "손님이 붙입니다."],
-  // 모르는 말끝 · 묻는 말이 섞이면 글 전체를 그대로 둔다
-  ["직접 만들어요. 곧 할게요.", "직접 만들어요. 곧 할게요."], ["좋네요.", "좋네요."], ["배달도 하나요? 네, 해요.", "배달도 하나요? 네, 해요."], ["바빠요. 많아요.", "바빠요. 많아요."]]) assert.equal(formalEnding(said), formal);
-/* 짐작한 값으로 셈한 본전은 그렇다고 적는다 */
+const shownAs = (value: string) => { const form = formOf([answer("business", value, "user"), answer("problem", value, "user"), answer("goal", "목표", "user")]); return ["아이템 개요", "문제 인식"].map(label => form.overview.find(one => one.label.startsWith(label))!.value.replace(/^◦ /, "")); };
+const ENDINGS = ["요", "예요", "입니다", "를 붙입니다", "를 팔아요", "를 열 거예요", ""];
+[...nouns, "피겨", "퍼니쳐", "매니져", "쌀겨", "댄써"].forEach((noun, at) => { const said = `${noun}${ENDINGS[at % ENDINGS.length]}`; assert.deepEqual(shownAs(said), [said, said]); });
+for (const said of ["수집용 피겨요", "값을 낮춰 손님을 높입니다", "동네 카페예요. 저녁에 열어요", "배달도 하나요? 네, 해요"]) assert.deepEqual(shownAs(said), [said, said]);
+/* 짐작한 값으로 셈한 본전은 그렇다고 적고, 하루 몫은 한 달 며칠로 나눴는지 적는다 */
 const earned = (basis: string) => { const list = [answer("business", "동네 카페", "user"), answer("problem", "없음", "user"), answer("offer", "커피", "user"), answer("price", "4500원", "user"), answer("unitCost", "1200원", basis), answer("cost", "3800000원", "user"), answer("budget", "40000000원", "user"), answer("capacity", "대표 혼자 / 하루 120잔", "user")]; const state = { ...coach(list).__business_coach.state, business: { industry: "카페" } }; return formOf(list, { __business_coach: { state }, __business_intake: { state: createIntake(state as never, "startup", date.toISOString()) } }).overview.find(one => one.label.startsWith("실현"))!.value.split("\n").at(-1); };
-assert.match(earned("user")!, /^◦ 본전: .+\(계산\)$/); assert.match(earned("proposal")!, /^◦ 본전: .+\(제안한 값으로 계산\)$/);
+assert.match(earned("user")!, /^◦ 본전: 하루 \d+잔 \(월 \d+일 영업으로 계산\)$/); assert.match(earned("proposal")!, /^◦ 본전: 하루 \d+잔 \(제안한 값 · 월 \d+일 영업으로 계산\)$/);
 const blank = assemblePlanForm({ title: "가 사업계획서", planType: type, sections, date });
 assert.deepEqual([blank.form.heading, blank.form.overview], ["가 사업계획서", []], "답이 없으면 요약 표를 만들지 않고, 이름을 두 번 붙이지 않는다");
 assert.ok(!/undefined|null|NaN/.test(JSON.stringify([made, blank])));
@@ -218,7 +199,6 @@ async function main() {
   })];
   for (const file of files) {
     keepsEverything(file.sections, file.made.markdown, file.id);
-    assert.deepEqual(spoken(file.made.markdown), [], `${file.id}: 본문에 보낼 문구가 남았다`);
     const { rows } = readPdf(await renderPdf([document(file.title, file.made.markdown)], meta(file.made.form, file.title), font));
     const pages = Array.from({ length: rows.at(-1)!.page + 1 }, (_, page) => rows.filter(row => row.page === page));
     const pageText = pages.map(page => page.map(row => row.text).join("\n"));
@@ -238,6 +218,7 @@ async function main() {
       assert.ok(row, `${file.id}: 첫 쪽 목차에 '${heading}'이 없다`);
       const page = Number(front.find(line => Math.abs(line.y - row.y) < 1 && /^\d+$/.test(line.text) && line.x > row.x)?.text);
       assert.ok(page > 1 && squash(pageText[page - 1]).includes(squash(heading)), `${file.id}: 목차의 '${heading}' ${page}쪽이 틀리다`);
+      assert.ok(squash(front.filter(line => line.x === row.x).map(line => line.text).join("")).includes(squash(heading)), `${file.id}: 목차에서 이름이 잘렸다 — ${heading}`);
     }
     const word = await readDocx(await renderDocx([document(file.title, file.made.markdown)], meta(file.made.form, file.title), font));
     const wordText = squash(word);
