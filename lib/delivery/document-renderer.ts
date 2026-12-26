@@ -1,4 +1,5 @@
 import { readableUrl } from "./readable-url";
+import { blockLines, inlineText, isBreak } from "./block-lines";
 import JSZip from "jszip";
 import { DOCX_TEXT_WIDTH, docxColumnWidths, docxShares } from "./docx-columns";
 import { officialDate } from "./official-date";
@@ -28,7 +29,7 @@ import { lexPlanMarkdown, splitLeadLabel } from "../plan-builder/markdown";
 import { CHART_FENCE_LANG, chartScale, parseChartSpec, shortWon, type ChartPoint } from "../plan-builder/chart";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { renderLightweightPdf, SELF_NUMBERED } from "./lightweight-pdf";
+import { renderLightweightPdf } from "./lightweight-pdf";
 import { subsetTrueType, glyphIdsForText } from "./font-subset";
 import { summaryBasisLabel, type ExecutiveSummary } from "../plan-builder/executive-summary";
 
@@ -96,18 +97,6 @@ class TextRun extends DocxTextRun {
   }
 }
 
-function inlineText(tokens: Token[] | undefined, fallback = ""): string {
-  if (!tokens?.length) return fallback.replace(/\s+/g, " ").trim();
-  return tokens.map((token) => {
-    // 표 칸도 주소까지 남긴다(PDF 와 같은 표기) — 예전 Word 는 표 안의 출처가 이름만 남아 따라갈 수 없었다
-    if (token.type === "link") return `${inlineText(token.tokens, token.text)} (${readableUrl(token.href)})`;
-    if ("tokens" in token && Array.isArray(token.tokens)) return inlineText(token.tokens, "text" in token ? String(token.text) : "");
-    if (token.type === "br") return "\n";
-    if ("text" in token) return String(token.text);
-    return "";
-  }).join("").replace(/[ \t]+/g, " ").trim();
-}
-
 function docxRuns(tokens: Token[] | undefined, fallback = ""): TextRun[] {
   if (!tokens?.length) return [new TextRun({ text: fallback, font: docxFont })];
   return tokens.flatMap((token): TextRun[] => {
@@ -123,7 +112,7 @@ function docxRuns(tokens: Token[] | undefined, fallback = ""): TextRun[] {
     if (token.type === "link") {
       return [new TextRun({ text: `${inlineText(token.tokens, token.text)} (${readableUrl(token.href)})`, color: colors.ink, underline: {} })];
     }
-    if (token.type === "br") return [new TextRun({ break: 1 })];
+    if (isBreak(token)) return [new TextRun({ break: 1 })];
     if ("tokens" in token && Array.isArray(token.tokens)) return docxRuns(token.tokens, "text" in token ? String(token.text) : "");
     return [new TextRun({ text: "text" in token ? String(token.text) : "", font: docxFont })];
   });
@@ -140,7 +129,7 @@ function docxTableCell(text: string, header: boolean, align: CellAlign = "left",
     children: [new Paragraph({
       // 머리칸은 양식처럼 가운데(숫자 열은 오른쪽 그대로)
       alignment: header && align === "left" ? AlignmentType.CENTER : docxAlign(align),
-      children: [new TextRun({ text, bold: header, size: header ? 19 : 18, color: header ? colors.ink : colors.body, font: docxFont })],
+      children: textRuns(text, { bold: header, size: header ? 19 : 18, color: header ? colors.ink : colors.body }),
       spacing: { after: 0 },
     })],
   };
@@ -177,20 +166,18 @@ function boxHeading(runs: TextRun[]): Paragraph {
   });
 }
 
-/** 목록 — 'ㅇ', 안쪽은 '-'. 목차 줄('1.1 …')은 표시 없이 둔다(PDF 와 같은 규칙) */
-function listBlocks(list: Tokens.List, level = 0): Paragraph[] {
-  return list.items.flatMap((item, index) => {
-    const numbered = SELF_NUMBERED.test(item.text);
-    const mark = numbered ? "" : list.ordered ? `${index + 1}. ` : level ? "- " : "ㅇ ";
-    return [
-      new Paragraph({
-        children: [...(mark ? [new TextRun({ text: mark, font: docxFont })] : []), ...docxRuns(item.tokens.filter((child) => child.type !== "list"), item.text)],
-        indent: { left: 300 + level * 280 + (mark ? 260 : 0), hanging: mark ? 260 : 0 },
-        spacing: { after: numbered ? 20 : 80, line: numbered ? 280 : 310 },
-      }),
-      ...item.tokens.flatMap((child) => child.type === "list" ? listBlocks(child as Tokens.List, level + 1) : []),
-    ];
-  });
+/** 목록 — 'ㅇ', 안쪽은 '-'. 목차 줄('1.1 …')은 표시 없이 둔다(PDF 와 같은 규칙 — block-lines.ts) */
+function listBlocks(list: Tokens.List): Paragraph[] {
+  return blockLines([list]).map(({ mark, level, text, tokens, bold, numbered }) => new Paragraph({
+    children: [...(mark ? [new TextRun({ text: `${mark} `, font: docxFont })] : []), ...(tokens && !bold ? docxRuns(tokens, text) : textRuns(text, { bold }))],
+    indent: { left: 300 + level * 280 + (numbered ? 0 : 260), hanging: mark ? 260 : 0 },
+    spacing: { after: numbered ? 20 : 80, line: numbered ? 280 : 310 },
+  }));
+}
+
+/** 줄 바꿈이 든 글 → 줄마다 끊어 쓴 글자 */
+function textRuns(text: string, options: IRunOptions = {}): TextRun[] {
+  return text.split("\n").map((line, at) => new TextRun({ ...options, text: line, font: docxFont, ...(at ? { break: 1 } : {}) }));
 }
 
 /** 막대 한 칸 — 공백에 음영을 넣어 길이로 크기를 표현한다(Word에 그림을 넣지 않고 그린다). */
@@ -268,7 +255,7 @@ function docxBlocks(document: BusinessDocument, overviewFields?: DocumentProject
   let skippedTitle = false;
   let overviewPending = !!overviewFields?.length;
 
-  for (const token of tokens) {
+  for (const [index, token] of tokens.entries()) {
     if (token.type === "heading") {
       if (!skippedTitle && token.depth === 1) {
         skippedTitle = true;
@@ -316,13 +303,17 @@ function docxBlocks(document: BusinessDocument, overviewFields?: DocumentProject
       }
       blocks.push(new Paragraph({
         children: docxRuns(token.tokens, token.text),
+        // 상자를 여는 문장은 그 상자와 같은 쪽에 둔다(PDF 와 같은 규칙)
+        keepNext: tokens.slice(index + 1).find(next => next.type !== "space")?.type === "blockquote",
         spacing: { after: 150, line: 340 },
       }));
       continue;
     }
     if (token.type === "blockquote") {
       blocks.push(new Paragraph({
-        children: [new TextRun({ text: inlineText(token.tokens, token.text), color: colors.muted, font: docxFont })],
+        keepLines: true,
+        // 상자 하나는 문단 하나다 — 문단을 나누면 미리보기에서 상자가 줄마다 끊긴다
+        children: textRuns(blockLines(token.tokens ?? []).map(line => `${"\u00a0".repeat(line.level * 3)}${line.mark ? `${line.mark} ` : ""}${line.text}`).join("\n"), { color: colors.muted }),
         shading: { type: ShadingType.CLEAR, fill: colors.pale },
         border: { left: rule(colors.ink, 18, 8) },
         indent: { left: 180 },

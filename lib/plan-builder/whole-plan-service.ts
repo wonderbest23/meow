@@ -15,7 +15,7 @@ import { PREVIEW_SECTION_COUNT } from "./free-tier";
 import { essentialGroup, essentialsForChapter } from "./industry-essentials";
 import { effectiveStructure, planFinancialReference, readIntake } from "./intake-core";
 import { confirmedIntakeContext } from "./intake-context";
-import { areaWords, factsForPrompt, factsTable, lowestSite, parseLocalFacts, placeOf, type FactRequest, type LocalFacts } from "./local-facts";
+import { areaWords, factsForPrompt, factsTable, lowestSite, oldFacts, parseLocalFacts, placeOf, type FactRequest, type LocalFacts } from "./local-facts";
 import { searchLocalFacts } from "./local-facts-search";
 import { renderPlanMarkdown } from "./markdown";
 import { quoteCandidatesForSection } from "./philosophy-quotes";
@@ -27,7 +27,7 @@ import { guardSectionQuotes } from "./quote-guard";
 import { plainStyle } from "./section-generator";
 import type { PlanFactsJob, WholePlanJob } from "./section-protocol";
 import { splitWay } from "./plan-lead";
-import { briefsFor, checkWholePlan, decisionHome, factHomes, joinWholePlan, LEASE_CLAUSE, QUOTE_HOMES, splitWholePlan, tidyChapter, wholeUserPrompt, wholeWriterEnabled, withAppended, WHOLE_SYSTEM, type ChapterProblem, type WholePlanInput } from "./whole-plan";
+import { briefsFor, checkWholePlan, decisionHome, factHomes, joinWholePlan, LEASE_CLAUSE, oldValueMentions, QUOTE_HOMES, splitWholePlan, tidyChapter, wholeUserPrompt, wholeWriterEnabled, withAppended, WHOLE_SYSTEM, type ChapterProblem, type WholePlanInput } from "./whole-plan";
 
 /*
  * 계획서 전체 쓰기(서버) — 순서와 까닭은 whole-plan.ts. 부르는 곳: section-workflow.ts(동네 조사 → 전체 쓰기 → 못 쓴 장만 예전 길).
@@ -181,6 +181,7 @@ export function wholePlanInput(plan: ServerPlan, coach: CoachState, facts: Local
     direction: directionLines(coach),
     calculation: cash ? [moneyFacts(cash.flow, cash.rebuild, planVerdict(cash.flow, lowestSite(facts), cash.flow.shape.premises && !cash.flow.online ? misplaced(coach, plan.answers) : ""), lowestSite(facts)), perVisit(changedOf(cash.flow, recommendedWay(cash.flow, cash.rebuild, lowestSite(facts))) ?? cash.flow, field(coach, "offer"), field(coach, "business"), coach.business.description)].filter(Boolean).join("\n- ") : loss ? lossFacts(loss) : `결론: 돈 계산에 필요한 값이 모자라 아직 정하지 못했습니다. 첫 문단에서 무엇을 알아내면 정할 수 있는지 씁니다.\n${planFinancialReference(coach, plan.answers) ?? ""}`,
     found: factsForPrompt(facts),
+    old: oldFacts(facts),
     industry: industryLines(plan.answers),
     rules: [...new Set([...(cash && !operating && cash.flow.shape.premises && !cash.flow.online ? [LEASE_CLAUSE] : []), ...all.flatMap(key => essentialsForChapter(key, group, present, { operating }))])],
     written,
@@ -265,7 +266,7 @@ export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, s
   let chapters = shape(raw);
   if (!Object.keys(chapters).length) { console.error("[whole-plan] empty", JSON.stringify({ failure: failure ?? null })); return {}; }
   const first = checkWholePlan(chapters, input.keys, grounded(chapters));
-  const reviewed = splitWholePlan(await reviewWholePlan(config, joinWholePlan(chapters, input.keys), prompt, first.problems), input.keys);
+  const reviewed = splitWholePlan(await reviewWholePlan(config, joinWholePlan(chapters, input.keys), prompt, [...first.problems, ...oldValueMentions(chapters, input.old ?? [])]), input.keys);
   // 고친 글이 검사에 새로 걸리면 그 장은 고치기 전 글을 쓴다
   const next = shape({ ...chapters, ...reviewed }), last = checkWholePlan(next, input.keys, grounded(next));
   chapters = Object.fromEntries(input.keys.flatMap(key => (last.passed.includes(key) ? [[key, next[key]]] : first.passed.includes(key) ? [[key, chapters[key]]] : [])));

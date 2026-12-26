@@ -1,9 +1,9 @@
-import { readableUrl } from "./readable-url";
 import type { Token, Tokens } from "marked";
 import { lexPlanMarkdown, splitLeadLabel } from "../plan-builder/markdown";
 import { summaryBasisLabel, type ExecutiveSummary } from "../plan-builder/executive-summary";
 import { CHART_FENCE_LANG, parseChartSpec, chartScale, chartTicks, shortWon } from "../plan-builder/chart";
 import { subsetTrueType } from "./font-subset";
+import { blockLines, inlineText } from "./block-lines";
 import { officialDate } from "./official-date";
 
 type PdfDocumentInput = {
@@ -70,23 +70,14 @@ const BODY = "222222";
 const MUTED = "5F6368";
 const BORDER = "9AA0A6";
 const FILL = "F1F2F4";
-/** '1.1 한눈에 보기'처럼 스스로 번호를 단 목록 항목(목차) — 글머리표를 또 붙이지 않는다 */
-export const SELF_NUMBERED = /^\d+(\.\d+)+\s/;
+/** 앞의 짧은 문장이 여는 것 — 그 문장과 같은 쪽에 둔다 */
+const OPENED = new Set(["table", "blockquote"]);
+/** 상자('>' 글) — 글자 크기, 줄 높이, 안쪽 여백, 줄 사이 */
+const QUOTE_SIZE = 9, QUOTE_LINE = 14, QUOTE_PAD = 10, QUOTE_GAP = 3, QUOTE_WIDTH = CONTENT_WIDTH - 32;
 
 /** 장(2단계)은 띠 제목, 절(3단계)은 굵은 번호 제목, 그 아래는 '□' 소제목 */
 function headingStyle(depth: number) {
   return { size: depth <= 2 ? 14 : depth === 3 ? 12.5 : 10.5, gap: depth <= 2 ? 14 : depth === 3 ? 10 : 6 };
-}
-
-function inlineText(tokens: Token[] | undefined, fallback = ""): string {
-  if (!tokens?.length) return fallback.replace(/\s+/g, " ").trim();
-  return tokens.map((token) => {
-    /* 링크는 주소까지 남긴다 — 종이에서는 글자만 남으면 출처를 따라갈 수 없다(DOCX 와 같은 표기) */
-    if (token.type === "link") return `${inlineText(token.tokens, token.text)} (${readableUrl(token.href)})`;
-    if ("tokens" in token && Array.isArray(token.tokens)) return inlineText(token.tokens, "text" in token ? String(token.text) : "");
-    if (token.type === "br") return "\n";
-    return "text" in token ? String(token.text) : "";
-  }).join("").replace(/[ \t]+/g, " ").trim();
 }
 
 function tableRecord(font: Buffer, tag: string) {
@@ -440,16 +431,50 @@ class PdfLayout {
     this.page.cursor += height + 12;
   }
 
-  private list(list: Tokens.List, level = 0) {
-    list.items.forEach((item, index) => {
-      const text = inlineText(item.tokens.filter((child) => child.type !== "list"), item.text);
-      const mark = list.ordered ? `${index + 1}.` : level ? "-" : "ㅇ";
-      const numbered = SELF_NUMBERED.test(text);
+  private list(list: Tokens.List) {
+    for (const line of blockLines([list])) {
       // 목차 줄('1.1 …')은 표시 없이 촘촘하게 — 한 장에 들어가도록
-      this.text(numbered ? text : `${mark} ${text}`, { indent: 12 + level * 14, gap: numbered ? 2 : 5 });
-      // 안쪽 목록은 한 칸 들여 '-' 로 잇는다(예전엔 PDF 에서 빠졌다)
-      for (const child of item.tokens) if (child.type === "list") this.list(child as Tokens.List, level + 1);
+      this.text(line.mark ? `${line.mark} ${line.text}` : line.text, { indent: 12 + line.level * 14 + (line.mark || line.numbered ? 0 : 12), gap: line.numbered ? 2 : 5, ...(line.bold ? { bold: true, color: INK } : {}) });
+    }
+  }
+
+  /** 상자에 그릴 줄 — 글머리표 뒤로 글을 맞추고, 문단과 항목 사이를 조금 띄운다 */
+  private quoteRows(tokens: Token[]) {
+    return blockLines(tokens).flatMap((line, at) => {
+      const x = line.level * 12, hang = line.mark ? this.textWidth(`${line.mark} `, QUOTE_SIZE) : 0;
+      return this.wrap(line.text, QUOTE_WIDTH - x - hang, QUOTE_SIZE).map((text, row) => ({ text, mark: row ? "" : line.mark, x, hang, bold: line.bold, gap: at && !row ? QUOTE_GAP : 0 }));
     });
+  }
+
+  /** 상자 높이 — 첫 줄 위의 띄움은 빼고 센다 */
+  private quoteHeight(rows: ReadonlyArray<{ gap: number }>) {
+    return Math.max(38, rows.reduce((sum, row, at) => sum + QUOTE_LINE + (at ? row.gap : 0), 0) + QUOTE_PAD * 2);
+  }
+
+  private quote(tokens: Token[]) {
+    let rows = this.quoteRows(tokens);
+    if (!rows.length) return;
+    // 한 쪽에 드는 상자는 통째로 두고, 한 쪽보다 긴 상자만 쪽마다 나눠 그린다
+    if (this.quoteHeight(rows) + 10 <= PAGE_BODY) this.ensure(this.quoteHeight(rows) + 10);
+    while (rows.length) {
+      let fit = rows.length;
+      while (fit > 1 && this.page.cursor + this.quoteHeight(rows.slice(0, fit)) > PAGE_HEIGHT - BOTTOM) fit -= 1;
+      if (fit < Math.min(MIN_SPLIT_LINES, rows.length) && this.page.cursor > TOP) { this.newPage(); continue; }
+      const part = rows.slice(0, fit), height = this.quoteHeight(part), top = this.page.cursor;
+      rows = rows.slice(fit);
+      this.rect(LEFT, top, CONTENT_WIDTH, height, FILL);
+      this.rect(LEFT, top, 3, height, INK);
+      let y = top + QUOTE_PAD - 1;
+      part.forEach((row, at) => {
+        y += at ? row.gap : 0;
+        const x = 70 + row.x, style = { size: QUOTE_SIZE, lineHeight: QUOTE_LINE, ...(row.bold ? { bold: true, color: INK } : {}) };
+        if (row.mark) this.drawText(row.mark, x, y, style);
+        this.drawText(row.text, x + row.hang, y, { ...style, width: QUOTE_WIDTH - row.x - row.hang + 1 });
+        y += QUOTE_LINE;
+      });
+      this.page.cursor += height + 10;
+      if (rows.length) this.newPage();
+    }
   }
 
   /** tokens[index] 부터 '떼어 놓으면 안 되는 앞부분'의 높이 — 제목이면 다음 덩어리의 첫 부분까지 더한다 */
@@ -468,16 +493,16 @@ class PdfLayout {
       const next = nextIndex();
       // 머리말('□ 문제')만 있는 문단은 소제목처럼 다음 덩어리와 함께 잰다
       const lines = body ? this.wrap(body, CONTENT_WIDTH, 10).length : 0;
-      // 표를 여는 한두 줄('… 인터넷에서 찾은 값입니다')은 그 표와 같은 쪽에 둔다
-      const table = lines && lines <= 2 && next >= 0 && depth < LEAD_DEPTH && tokens[next].type === "table" ? this.leadHeight(tokens, next, depth + 1) : 0;
+      // 표나 상자를 여는 한두 줄('… 인터넷에서 찾은 값입니다' · '부동산에 이렇게 읽습니다.')은 그것과 같은 쪽에 둔다
+      const table = lines && lines <= 2 && next >= 0 && depth < LEAD_DEPTH && OPENED.has(tokens[next].type) ? this.leadHeight(tokens, next, depth + 1) : 0;
       return (lead ? this.headingHeight(lead.label, 4) : 0) + table
         + (body ? Math.min(3, lines) * 15.5 + 8 : next >= 0 && depth < LEAD_DEPTH ? this.leadHeight(tokens, next, depth + 1) : 0);
     }
     if (token.type === "list") {
-      const first = (token as Tokens.List).items[0];
-      return first ? Math.min(3, this.wrap(`ㅇ ${inlineText(first.tokens, first.text)}`, CONTENT_WIDTH - 12, 10).length) * 15.5 + 5 : 0;
+      const [first] = blockLines([token]);
+      return first ? Math.min(3, this.wrap(`ㅇ ${first.text}`, CONTENT_WIDTH - 12, 10).length) * 15.5 + 5 : 0;
     }
-    if (token.type === "blockquote") return Math.max(38, this.wrap(inlineText(token.tokens, token.text), CONTENT_WIDTH - 32, 9).length * 14 + 20) + 10;
+    if (token.type === "blockquote") return this.quoteHeight(this.quoteRows(token.tokens ?? [])) + 10;
     if (token.type === "table") {
       const { rows } = this.measureTable(token as Tokens.Table);
       // 작은 표는 통째로 옮겨지므로 표 전체, 큰 표는 머리줄과 첫 줄(나머지는 쪽을 넘겨 이어 그린다)
@@ -525,24 +550,16 @@ class PdfLayout {
           if (rest) this.text(rest);
           continue;
         }
-        // 표를 여는 한두 줄은 그 표와 함께 넘긴다
+        // 표나 상자를 여는 한두 줄은 그것과 함께 넘긴다
         const after = tokens.slice(index + 1).find((next) => next.type !== "space");
-        if (after?.type === "table" && this.wrap(inlineText(token.tokens, token.text), CONTENT_WIDTH, 10).length <= 2) this.ensure(Math.min(this.leadHeight(tokens, index), PAGE_BODY));
+        if (after && OPENED.has(after.type) && this.wrap(inlineText(token.tokens, token.text), CONTENT_WIDTH, 10).length <= 2) this.ensure(Math.min(this.leadHeight(tokens, index), PAGE_BODY));
         // 목차의 장 이름처럼 통째로 굵은 문단은 굵게 둔다
         const allBold = token.tokens?.length === 1 && token.tokens[0].type === "strong";
         this.text(inlineText(token.tokens, token.text), allBold ? { bold: true, color: INK } : undefined);
         continue;
       }
       if (token.type === "blockquote") {
-        const text = inlineText(token.tokens, token.text);
-        const lines = this.wrap(text, CONTENT_WIDTH - 32, 9);
-        const height = Math.max(38, lines.length * 14 + 20);
-        this.ensure(height + 10);
-        const top = this.page.cursor;
-        this.rect(LEFT, top, CONTENT_WIDTH, height, FILL);
-        this.rect(LEFT, top, 3, height, INK);
-        this.drawText(text, 70, top + 9, { size: 9, width: CONTENT_WIDTH - 32, lineHeight: 14 });
-        this.page.cursor += height + 10;
+        this.quote(token.tokens ?? []);
         continue;
       }
       if (token.type === "list") {
