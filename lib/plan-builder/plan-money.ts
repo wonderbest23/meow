@@ -90,7 +90,7 @@ export function targetTable(flow: CashflowScenarios): string {
     "| --- | ---: |",
     ...rows.map(row => `| ${row.profit ? man(row.profit) : "0원(본전)"} | ${period ? `${each(period, row.volume)}${flow.unit} (한 달 ${amount(row.volume, flow.unit)})` : amount(row.volume, flow.unit)}${row.possible ? "" : ", 말씀하신 양을 넘음"} |`),
     // 대표가 말한 양의 몇 %인지는 적지 않는다 — 시간표로 다시 짠 양(하루 4건)으로는 못 하는 줄이 '70%'로 여유 있어 보였다(2026-12-26 심사)
-    ...(flow.operating ? [] : ["", "하루 시간표에 적은 양보다 많은 줄은 혼자서는 어렵습니다."]),
+    ...(flow.operating ? [] : ["", "하루 시간표에 적은 양보다 많은 줄이 있으면, 그 줄은 혼자서는 어렵습니다."]),
   ].join("\n");
 }
 
@@ -438,11 +438,12 @@ export function runningNow(flow: CashflowScenarios): { volume: number; profit: n
 }
 
 /** 인터넷에서 찾은 자리 가운데 들어갈 때 드는 돈이 가장 낮은 곳(local-facts.ts lowestSite). premium: 글에 적힌 권리금 */
-export type SiteCost = { deposit: number; premium?: number; rent: number | null; area: string };
+export type SiteCost = { deposit: number; premium?: number; premiumUnknown?: true; unpriced?: number; rent: number | null; area: string };
 const entry = (site: SiteCost) => site.deposit + (site.premium ?? 0);
-const entryName = (site: SiteCost) => (site.premium ? "보증금과 권리금" : "보증금");
+const entryName = (site: SiteCost) => (site.premium ? "보증금과 권리금" : site.premiumUnknown ? "보증금(권리금은 따로)" : "보증금");
 /** 보증금이 가장 싼 자리가 아니라 권리금까지 더해 가장 적게 드는 자리다 — '가장 싼 자리의 보증금 2,000만 원'이라 했는데 표에는 보증금 1,000만 원(권리금 2,500만 원)이 있었다(2026-12-26 심사) */
-const cheapest = (site: SiteCost) => `${site.area}에서 찾은 자리 가운데 들어갈 때 드는 돈이 가장 적은 곳`;
+const picked = (site: SiteCost) => (site.premiumUnknown ? "찾은 자리 하나" : `${site.unpriced ? "권리금을 확인해야 하는 자리를 빼고 " : "찾은 자리 가운데 "}글에 적힌 보증금과 권리금의 합이 가장 적은 곳`);
+const cheapest = (site: SiteCost) => `${site.area}에서 ${picked(site)}`;
 /** 자리를 못 찾았을 때 보증금과 장비를 함께 낼 만한 돈인지 — 월 고정비 몇 달치(가정) */
 const PLACE_MONTHS = 3;
 /** 대표가 말한 목표 판매량이 본전보다 적으면 그 판매량. 여섯 달이 안 되는 첫 목표는 도중의 값이라 보지 않는다 */
@@ -469,7 +470,7 @@ export function planVerdict(flow: CashflowScenarios, site?: SiteCost | null, mis
   else if (room && site && onSite(flow) && entry(site) * 2 > room.limit) {
     const left = room.limit - entry(site);
     const kept = room.shortfall > 0 ? `비상금과 ${flow.words.after} ${room.months}개월 동안 모자랄 돈을` : "비상금을";
-    reasons.push(`${kept} 떼어 두면 자리와 시설에 쓸 돈은 ${man(room.limit, Math.floor)}입니다. ${cheapest(site)}도 ${entryName(site)}이 ${man(entry(site))}이라 ${left > 0 ? `공사와 장비에 ${man(left, Math.floor)}만 남습니다` : "빌리고 나면 남는 돈이 없습니다"}.`);
+    reasons.push(`${kept} 떼어 두면 자리와 시설에 쓸 돈은 ${man(room.limit, Math.floor)}입니다. ${cheapest(site)}${site.premiumUnknown ? "는" : "도"} ${entryName(site)}이 ${man(entry(site))}이라 ${left > 0 ? `공사와 장비에 ${man(left, Math.floor)}만 남습니다` : "빌리고 나면 남는 돈이 없습니다"}.${site.unpriced ? ` 보증금 ${man(site.unpriced)}인 자리도 찾았지만, 권리금이 얼마인지 먼저 물어봐야 합니다.` : ""}`);
   } else if (room && room.setup == null && onSite(flow) && !site && room.limit < flow.monthlyFixedCost * PLACE_MONTHS) {
     // 네일샵: 한도 244만 원으로 자리와 장비를 다 하라면서 '해 볼 만합니다'라고 했다 — 심사 세 번이 모두 짚었다
     reasons.push(`비상금과 ${flow.words.after} ${room.months}개월 동안 모자랄 돈을 떼어 두면 자리와 시설에 쓸 돈은 ${man(room.limit, Math.floor)}입니다. 보증금과 장비값을 함께 내기에는 빠듯합니다. 보증금이 적고 시설이 남은 자리라야 시작할 수 있습니다.`);
@@ -483,8 +484,10 @@ export function planVerdict(flow: CashflowScenarios, site?: SiteCost | null, mis
   const sell = flow.breakEven <= 0 ? "" : `${volumeText(flow, flow.breakEven)} 이상 ${flow.terms.verb === "팔" ? "팔기" : flow.terms.verb === "성사시킬" ? "성사시키기" : "받기"}`;
   // 견줄 자리를 못 찾았으면 이 한도로 되는지 아직 모른다
   const unseen = room && room.setup == null && onSite(flow) && !site ? " 이 돈 안에 보증금과 공사비까지 들어오는 자리를 찾아야 시작할 수 있습니다. 그런 자리가 있는지는 아직 모릅니다." : "";
+  // 권리금을 모르는 자리로 된다고만 하면, 그 권리금이 얼마든 된다는 말이 된다
+  const asked = room && site?.premiumUnknown && onSite(flow) ? ` 찾은 자리의 권리금은 따로 확인해야 합니다. 보증금과 권리금을 더해 ${man(room.limit / 2, Math.floor)} 안쪽일 때만 계약합니다.` : "";
   const conditions = [...check, ...(sell ? [sell] : []), ...(room ? [`${where}에 ${man(room.setup ?? room.limit, Math.floor)}까지만 쓰기`] : []), ...(room && room.months < REVIEW_MONTHS ? [`${flow.words.after} ${room.months}개월째에 계속할지 정하기`] : [])];
-  return { kind: "go", lines: [...(misplaced ? [misplaced] : []), `이 숫자라면 해 볼 만합니다.${conditions.length ? ` 조건은 ${conditions.join(", ")}입니다.` : ""}${unseen}`] };
+  return { kind: "go", lines: [...(misplaced ? [misplaced] : []), `이 숫자라면 해 볼 만합니다.${conditions.length ? ` 조건은 ${conditions.join(", ")}입니다.` : ""}${unseen}${asked}`] };
 }
 
 /** 이렇게 바꾸면 위 다섯 까닭이 모두 없어지는가 — planVerdict 와 같은 선으로 본다(규칙 시험이 둘을 견준다). 팔리는 양은 지금 셈 그대로 둔다('바꾸면 달라지는 값' 표와 같은 수) */
@@ -567,7 +570,7 @@ export function wayText(flow: CashflowScenarios, rebuild: MoneyRebuild, site?: S
     // 권하는 길 하나를 먼저, 다른 길은 그다음 — '길은 둘입니다'로 열면 결론이 늦다(2026-12-26 7차 심사)
     return `길은 있습니다. ${small}를 찾아 작게 시작합니다.${why}${way.rich ? ` 끝내 없으면 준비 예산을 모두 ${man(way.rich.budget!)}으로 늘려야 합니다.` : ""}`;
   }
-  return `길은 있습니다. ${way.label} 해 볼 만한 숫자가 됩니다.${way.profit == null ? "" : ` ${goalProfitText(flow, way.next, way.profit)}`}`;
+  return `길은 있습니다. ${way.label} 해 볼 만한 숫자가 됩니다.${way.rich && site?.premiumUnknown ? " 권리금이 있으면 그만큼 더 듭니다." : ""}${way.profit == null ? "" : ` ${goalProfitText(flow, way.next, way.profit)}`}`;
 }
 /** 문서 맨 앞에 그대로 옮기는 결론 — 되는 길이 있으면 길부터, 그다음에 지금 조건이 왜 어려운지. '어렵습니다'로 시작하면 덮어 버린다(2026-12-26 심사) */
 export function conclusion(flow: CashflowScenarios, rebuild: MoneyRebuild, verdict: PlanVerdict, site?: SiteCost | null): string {
@@ -592,7 +595,7 @@ export function moneyFacts(flow: CashflowScenarios, rebuild: MoneyRebuild, verdi
   const change = `${onSite(flow) ? "가격·자리·시간" : "가격·판매 방법·시간"} 가운데 하나를 바꿈`;
   const now = runningNow(flow), changes = way ? [] : whatIf(flow, rebuild).slice(1);
   // 보증금은 자리와 시설에 쓸 돈 안에 있다 — 늘어난 한도만 말하면 해결된 것처럼 읽힌다(2026-12-25 비교: '1,741만 원'에서 보증금을 빼면 741만 원)
-  const afterDeposit = (limit: number | null) => (place && limit != null && limit > entry(place) ? `(찾은 자리 가운데 가장 적게 드는 곳의 ${entryName(place)}을 빼면 공사와 장비에 ${man(limit - entry(place), Math.floor)})` : "");
+  const afterDeposit = (limit: number | null) => (place && limit != null && limit > entry(place) ? `(${picked(place)}의 ${entryName(place)}을 빼면 공사와 장비에 ${man(limit - entry(place), Math.floor)})` : "");
   const cases = bankCases(flow, next), best = cases.find(item => item.key !== "careful"), goal = next ? atGoal(flow, rebuild) : null;
   /*
    * 계속 · 바꿈의 선은 그달의 목표와 같은 수다 — 둘째 달 목표(본전보다 많으면 본전)를 채우면 계속, 첫 달 목표에도 못 미치면 바꾼다.

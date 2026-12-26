@@ -104,12 +104,12 @@ assert.ok(!table.split("\n").filter(line => line.startsWith("|")).some(line => /
 assert.equal(factsTable(null, ["site"], "x"), "");
 assert.ok(!factsForPrompt(found).includes("http"), "글 쓰는 AI 에게는 주소를 주지 않는다");
 assert.equal(lowestSite(found)?.deposit, 20_000_000);
-assert.deepEqual(lowestSite({ ...found, facts: [{ ...good[1], value: "보증금 1,000~3,000만 원" }] }), { deposit: 10_000_000, rent: null, area: "망원동" });
-assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "보증금 1,000만 원, 월세 100만 원" }] }), { deposit: 10_000_000, rent: 1_000_000, area: "망원동" }, "가장 낮은 자리의 월세를 함께");
+assert.deepEqual(lowestSite({ ...found, facts: [{ ...good[1], value: "보증금 1,000~3,000만 원" }] }), { deposit: 10_000_000, rent: null, area: "망원동", premiumUnknown: true }, "메모의 '권리금 별도'는 모르는 권리금이다");
+assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "보증금 1,000만 원, 월세 100만 원" }] }), { deposit: 10_000_000, rent: 1_000_000, area: "망원동", premiumUnknown: true }, "가장 낮은 자리의 월세를 함께");
 
 // 억 단위 보증금도 끝까지 읽고, 월세는 그 자리의 것을 쓴다(2026-12-25 독립 대조: '1억 2,000만 원'을 1억 원으로 읽고 다른 매물의 월세를 붙였다)
 {
-  const at = (...values: string[]) => lowestSite({ ...found, area: "성수동", facts: values.map(value => ({ ...good[1], area: undefined, value })) });
+  const at = (...values: string[]) => lowestSite({ ...found, area: "성수동", facts: values.map(value => ({ ...good[1], area: undefined, value, note: "" })) });
   assert.deepEqual(at("보증금 1억 5,000만 원, 월세 450만 원", "보증금 1억 2,000만 원, 월세 380만 원", "보증금 2억 원, 월세 600만 원"), { deposit: 120_000_000, rent: 3_800_000, area: "성수동" });
   for (const [value, deposit, rent] of [
     ["보증금 1억2천만원 월세 300만원", 120_000_000, 3_000_000], ["보증금 1억 5천, 월세 300", 150_000_000, 3_000_000], ["보증금 3천5백만 원", 35_000_000, null],
@@ -175,14 +175,164 @@ assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "�
 {
   const note = (where: string[], evidence: string) => facts([block("비슷한 곳 | 메세나네일 | 젤네일 50,000원 |", cite("https://a.example.com/", `${evidence} 메세나네일 젤네일 50,000원`))], where)[0]?.note;
   assert.equal(note(["합정역"], "합정점"), "");
-  assert.equal(note(["서울역"], "서울 강동구"), "이 동네인지 확인 필요");
+  // 다른 동네라고 적혀 있으면 그 동네를 말한다(우리 동네 값처럼 보이지 않게). 아무 말도 없으면 모른다고 적는다
+  assert.equal(note(["서울역"], "서울 강동구"), "글에 적힌 곳: 강동구");
+  assert.equal(note(["합정역"], "부평구 부평동"), "글에 적힌 곳: 부평동");
+  assert.equal(note(["합정역"], "예쁜"), "이 동네인지 확인 필요");
+  // 동네 이름은 행정구역 표에 있고 그 구나 시가 함께 적힌 것만 — '냉동 택배' · '우동' · '대구 매운탕'은 동네가 아니고, 구 이름만으로 갈리지 않으면 시도까지 말한다
+  for (const word of ["냉동 택배", "해동 후", "반려동 동반", "직화구이", "맛있구", "대구 매운탕", "부산 우동", "서울 맛집", "중구", "강남구 성동구 지점"]) assert.equal(note(["합정역"], word), "이 동네인지 확인 필요", word);
+  assert.equal(note(["합정역"], "부산 중구"), "글에 적힌 곳: 부산 중구");
+  assert.equal(note(["합정역"], "해운대구 우동"), "글에 적힌 곳: 해운대구");
+  assert.equal(note(["합정역"], "부천시 원미구 중동"), "글에 적힌 곳: 원미구");
+  // 구 이름이 없어도 조사 메모와 근거가 같은 동네를 말하고, 그 이름이 전국에 하나뿐이면 말한다. '연남동 감성'처럼 근거에만 있는 말은 믿지 않는다
+  const memo = (text: string, evidence: string) => facts([block(`비슷한 곳 | 메세나네일 | 젤네일 50,000원 | ${text}`, cite("https://a.example.com/", `${evidence} 메세나네일 젤네일 50,000원`))], ["합정역"])[0]?.note;
+  assert.equal(memo("망원동, 후기 많음", "망원동 네일샵"), "글에 적힌 곳: 망원동");
+  for (const [text, evidence] of [["", "연남동 감성 네일"], ["연남동", "부천점 네일"], ["중동", "중동 네일"], ["신당동", "신당동 네일"]]) assert.equal(memo(text, evidence), "이 동네인지 확인 필요", `${text} / ${evidence}`);
+  // 우리 구 안의 동은 우리 동네다. 대표가 동이나 역만 말했으면 구 이름은 적힌 대로만 옮긴다 — 어느 쪽도 '다른 동네'라고 하지 않는다(10차 독립 대조)
+  const near = (area: string[], text: string, evidence: string) => facts([block(`비슷한 곳 | 가나네일 | 젤네일 50,000원 | ${text}`, cite("https://a.example.com/", `가나네일 ${evidence} 젤네일 50,000원`))], area)[0]?.note;
+  assert.equal(near(["마포구"], "망원동, 후기 많음", "망원동 월드컵로"), "망원동, 후기 많음");
+  assert.equal(near(["마포구"], "후기 많음", "서울 마포 망원동 월드컵로"), "후기 많음");
+  assert.equal(near(["성동구"], "후기 많음", "서울 성동구 성수동1가"), "후기 많음");
+  for (const [area, evidence, place] of [["망원동", "서울 마포구 월드컵로", "마포구"], ["합정역", "서울 마포구 양화로", "마포구"], ["성수동", "서울 성동구 왕십리로", "성동구"], ["마포구", "서울 은평구 응암동", "응암동"]]) assert.equal(near([area], "후기 많음", evidence), `글에 적힌 곳: ${place}`, `${area} / ${evidence}`);
+  assert.equal(facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원 | 역 5분", cite("https://a.example.com/", "서울 망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원"))], ["마포구"])[0]?.area, "망원동", "구만 말한 대표에게 그 구 안의 자리를 버리지 않는다");
+  // 더 긴 땅 이름의 끝부분은 우리 동네가 아니다. 붙여 쓴 주소는 읽는다
+  for (const [area, evidence, ours] of [["동구", "서울 강동구 둔촌동", false], ["동구", "고양시 일산동구 설문동", false], ["동구", "대전 동구 천동", true], ["망원동", "서울마포구망원동 12", true]] as const) assert.equal(near([area], "후기 많음", evidence) === "후기 많음", ours, `${area} / ${evidence}`);
+  // 음식 이름 속 '대구 · 광주 · 인천'은 도시가 아니다(11차 독립 대조)
+  for (const evidence of ["중구 황학동 동태전 대구전 모둠전", "남구 대연동 광주리 반찬", "동구 인천산 꽃게"]) assert.doesNotMatch(near(["마포구"], "후기 많음", evidence)!, /대구|광주|인천/, evidence);
+  // 가게 이름에 든 동네는 그 가게가 있는 곳이 아니다
+  assert.equal(facts([block("비슷한 곳 | 신당동 떡볶이 | 떡볶이 5,000원 |", cite("https://a.example.com/", "신당동 떡볶이 서울 중구 신당동에서 시작 부천시 점 떡볶이 5,000원"))], ["합정역"])[0]?.note, "이 동네인지 확인 필요");
 }
+// 보내 주는 일은 동네를 몰라도 견줄 값이다 — 버리지 않되, 우리 동네까지 온다고도 말하지 않는다(2026-12-26 실제 AI: 정기배송 80,200원을 버렸다)
+{
+  const row = (name: string, evidence: string, memo = "") => block(`비슷한 곳 | ${name} | 정기배송 80,200원 | ${memo}\n`, cite(`https://a.example.com/${encodeURIComponent(name)}`, `${name} 정기배송 80,200원 ${evidence}`));
+  const rows = [row("반찬하나", "마포구"), row("반찬둘둘", "마포구"), row("반찬셋셋", "전국 익일배송 가능", "4가지, 전국 배송"), row("반찬다섯", "부산 해운대구 배달")];
+  const names = (delivers: boolean) => verifiedFacts(rows as never, { now, area: ["마포구"], delivers }).map(fact => fact.name);
+  assert.deepEqual(names(true), ["반찬하나", "반찬둘둘", "반찬셋셋", "반찬다섯"]);
+  assert.deepEqual(names(false), ["반찬하나", "반찬둘둘"], "가게로 오는 일에는 견줄 상대가 아니다");
+  // 어떤 글에서도 '온다'고 단정하지 않는다. 비교 글에는 가게가 여럿이고 단서가 뒤에 붙는다(7차 · 8차 독립 대조: 말을 가르는 규칙은 두 번 다 새는 곳이 있었다)
+  for (const evidence of ["완도군 전복과 횡성군 한우를 씁니다", "부산 해운대구 배달", "전국 배송 가능", "전국 배송 하지 않습니다", "전국배송 가능! 단, 반찬류는 수도권만", "예전에는 전국 배송 가능했는데 지금은 서울만 합니다", "부산 해운대 직접 배달 / 가나반찬 4주 75,000원 전국 무료배송", "전국 익일배송 가능 업체 추천", "전국 택배 가능합니다 (제주 제외)"]) {
+    const [fact] = verifiedFacts([row("반찬셋셋", evidence, "전국 배송")] as never, { now, area: ["마포구"], delivers: true });
+    assert.equal(fact?.note, "우리 동네에 오는지 확인 필요", evidence);
+  }
+  assert.equal(verifiedFacts([block("비슷한 곳 | 현관반찬 정기배송 | 4주 95,200원 |\n", cite("https://b.example.com/", "현관반찬 4주 95,200원"))] as never, { now, area: ["마포구"], delivers: true })[0]?.note, "우리 동네에 오는지 확인 필요", "이름이 배송을 말해도 같다");
+  // 손님이 가게로 오는 곳은 영업 중이어도 전국 배송 가게를 견주지 않는다 — 부탁이 그렇게 말할 때만
+  assert.ok(!factsRequest({ business: "반찬", offer: "반찬", price: "", customer: "", area: "마포구", premises: false, online: false }).includes("전국"));
+}
+// 자리의 관리비 · 권리금 액수만 근거에 없으면 액수를 빼고 '확인 필요'로 남긴다 — 보증금 · 월세가 근거에 없으면 줄을 버린다(인용 글은 뒤가 잘려 온다)
+{
+  const site = (value: string) => facts([block(`자리 | 망원동 1층 10평 | ${value} |`, cite("https://a.example.com/", "망원동 상가 보증금 6,500 만원 월세 305 만원 공급면적 33.06㎡ (10평)..."))])[0]?.value;
+  assert.equal(site("보증금 6,500만 원, 월세 305만 원, 관리비 6만 원, 권리금 있음"), "보증금 6,500만 원, 월세 305만 원, 관리비 확인 필요, 권리금 있음");
+  assert.equal(site("보증금 6,500만 원, 월세 305만 원, 권리금 3,000만 원"), "보증금 6,500만 원, 월세 305만 원, 권리금 확인 필요");
+  // 근거가 받치는 액수는 그대로, 못 받치면 '확인 필요'. '없음'은 근거가 통째로 없다고 할 때만 — 모르는 돈을 다른 말로 바꾸거나 지우지 않는다
+  const said = (value: string, evidence: string) => facts([block(`자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원, ${value} |`, cite("https://a.example.com/", `망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원 ${evidence}`))])[0]?.value.replace("보증금 1,000만 원, 월세 80만 원, ", "");
+  for (const [value, evidence, shown] of [
+    ["권리금 3,000만 원", "권리금 있음", "권리금 확인 필요"], ["권리금 80만 원", "", "권리금 확인 필요"], ["권리금 있음", "", "권리금 있음"], ["권리금 없음(0원)", "권리금 없음", "권리금 없음"],
+    ["관리비 0원", "관리비 없음", "관리비 없음"], ["관리비 0원", "", "관리비 확인 필요"], ["관리비 10만 원(주차 없음)", "관리비 10만 원(주차 없음)", "관리비 10만 원(주차 없음)"],
+    ["관리비 5만 원 · 권리금 3,000만 원", "관리비 5만 원", "관리비 5만 원 · 권리금 확인 필요"], ["월세에 관리비 포함", "", "월세에 관리비 포함"],
+  ]) assert.equal(said(value, evidence), shown, `${value} / ${evidence}`);
+  // 값과 근거의 모든 짝에서(9차 독립 대조: '권리금 3,000만 원(영업권리금 없음)'이 '권리금 없음'이 됐다)
+  const values = ["권리금 3,000만 원(영업권리금 없음)", "권리금 2,000만 원(바닥권리 없음)", "권리금 2,500만 원(조정 여지 없음)", "권리금 3,000만 원", "권리금 없음", "권리금 0원", "무권리", "권리금 X", "권리금 협의", "권리금 정보 없음"];
+  const none = ["무권리", "무권리 상가", "권리금 없음", "권리금 0원", "권리금: 없음", "권리금 없이 바로 입주", "권리금 X"];
+  const some = ["", "바닥권리금 없음", "시설 권리금 없음", "영업권리 없음", "무권리 아님", "권리금 협의", "권리금 정보 없음", "1층 권리금 없음, 2층 권리금 5,000만원", ...values.slice(0, 4)];
+  for (const value of values) for (const evidence of [...none, ...some]) {
+    const shown = said(value, evidence) ?? "", amount = value.match(/[1-9][\d,]*만/)?.[0], where = `${value} / ${evidence} → ${shown}`;
+    assert.match(shown, /권리금/, `지우지 않는다: ${where}`);
+    if (/^권리금 없음/.test(shown)) assert.ok(none.includes(evidence), `없다고 하지 않은 글이다: ${where}`);
+    assert.equal(!!amount && shown.includes(amount), !!amount && evidence.includes(amount), `액수는 근거가 받칠 때만, 받치면 꼭: ${where}`);
+    const cost = lowestSite({ ...found, facts: [{ ...good[1], value: `보증금 1,000만 원, ${shown}`, note: "" }] })!;
+    assert.equal(!!cost.premiumUnknown, !cost.premium && shown !== "권리금 없음", `모르는 권리금은 모른다고 넘긴다: ${where}`);
+  }
+  // 한 줄이 길어져도 그 줄 때문에 찾은 것 전부를 잃지 않는다(10차: 메모가 61자가 되자 표가 통째로 사라졌다)
+  {
+    const memo = "대로변 코너 자리로 유동 인구가 많고 화장실이 안에 있으며 현재는 분식집으로 운영 중인 곳, 무권리", rows = facts([block(`자리 | 망원동 1층 10평 | 3,000/250만원, 관리비 0원, 권리금 X, ${"가".repeat(50)} | ${memo}\n`, cite("https://a.example.com/", "망원동 상가 10평 보증금 3,000만원 월세 250만원")), block("자리 | 망원동 2층 9평 | 보증금 1,000만 원, 월세 80만 원 |", cite("https://b.example.com/", "망원동 2층 상가 9평 보증금 1,000만 원 월세 80만 원"))]);
+    assert.ok(parseLocalFacts(JSON.stringify({ ...found, facts: rows }))?.facts.some(fact => fact.name === "망원동 2층 9평")); assert.equal(rows.length, 2);
+  }
+  for (const [text, shown] of [["바닥권리금 없음", true], ["권리금은 없음", true], ["공실이라 권리금 없음", true]] as const) {
+    const [fact] = facts([block(`자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원, ${text} |`, cite("https://a.example.com/", "망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원"))]);
+    assert.equal(!!lowestSite({ ...found, facts: [fact] })?.premiumUnknown, shown, `근거에 없는 '없음': ${text} → ${fact.value}`);
+  }
+  assert.match(facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원, 공실이라 권리금 없음 |", cite("https://a.example.com/", "망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원 공실 무권리"))])[0]!.value, /공실이라 권리금 없음$/);
+  // 매물 글을 여러 꼴로 만들어, 나간 권리금이 글의 권리금과 늘 같은지 본다 — 사례를 하나씩 더하는 대신 틀 전체를 지킨다(11차 독립 대조)
+  {
+    const amounts = ["3,000만 원", "3000만원", "1억 5,000만 원", "3,000"], won = [30_000_000, 30_000_000, 150_000_000, 30_000_000];
+    const written: Array<[string, number | "none" | "unknown"]> = [
+      ...amounts.flatMap((amount, at) => [`권리금 ${amount}`, `권리 ${amount}`, `권리금은 ${amount}`, `권리금: ${amount}`, `권리금(시설 포함) ${amount}`, `권리금 약 ${amount}`, `권리금 ${amount}(영업권리금 없음)`].map(text => [text, won[at]] as [string, number])),
+      ...["무권리", "권리금 없음", "권리금 0원", "권리금은 없음", "권리금 X", "권리금 無", "권리금 전혀 없음"].map(text => [text, "none"] as [string, "none"]),
+      ...["권리금 협의", "권리금 있음", "권리금 별도", "바닥권리금 없음", "시설 권리금 없음", "무권리 아님", "무권리는 아니에요", "권리금 없음은 아니고 협의", ""].map(text => [text, "unknown"] as [string, "unknown"]),
+    ];
+    let read = 0;
+    for (const [truth, amount] of written) for (const [claim] of written) for (const [value, memo] of [[claim, ""], ["", claim], [claim, "권리금 없음(1층)"]]) {
+      const [fact] = facts([block(`자리 | 망원동 1층 10평 | ${["보증금 1,000만 원", "월세 80만 원", value].filter(Boolean).join(", ")} | ${memo}`, cite("https://a.example.com/", `망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원 관리비 5만 원 ${truth}`))]);
+      if (!fact) continue;
+      const site = lowestSite({ ...found, facts: [fact] })!, line = `글 '${truth}' · 적은 말 '${value}' '${memo}' → ${fact.value} | ${fact.note}`;
+      assert.equal(site.deposit, 10_000_000, line);
+      if (site.premium !== undefined) { assert.equal(site.premium, amount, line); read += 1; }
+      // 글이 '없다'고 하지 않는데 권리금 말이 나가면 반드시 모르는 것으로 넘긴다. 글이 없다고 했고 그대로 적었으면 모르는 것이 아니다
+      else if (amount !== "none") assert.ok(site.premiumUnknown || !/권리/.test(`${fact.value} ${fact.note}`), line);
+      else if (value === truth && !memo || memo === truth && !value) assert.ok(!site.premiumUnknown, line);
+      if (value === truth && typeof amount === "number") assert.equal(site.premium, amount, `글에 있는 액수를 못 읽음: ${line}`);
+      if (/권리/.test(truth) && amount !== "none") assert.ok(site.premium !== undefined || site.premiumUnknown, `글에는 권리금 말이 있는데 0원으로 넘김: ${line}`);
+      assert.doesNotMatch(fact.value, /권리금[^,|]*\d(?![\d,.]*\s*[\d억천백만원])/, `단위 없는 돈: ${line}`);
+    }
+    assert.ok(read > 100, `읽은 권리금 ${read}건`);
+  }
+  // 권리금을 못 읽은 자리가 결론을 뒤집지 않는다(12차 독립 대조: '권리금 3,000'을 못 읽어 어려운 숫자가 해 볼 만하다고 나왔다)
+  {
+    const pick = (text: string) => lowestSite({ ...found, facts: facts([block(`자리 | 망원동 1층 8평 | 보증금 500만 원, 월세 60만 원, ${text} | 카페\n`, cite("https://a.example.com/", `망원동 1층 상가 8평 보증금 500 월세 60 ${text} 현 카페`)), block("자리 | 망원동 2층 9평 | 보증금 2,000만 원, 월세 150만 원, 권리금 없음 |", cite("https://b.example.com/", "망원동 2층 상가 9평 보증금 2,000만 원 월세 150만 원 무권리"))]) });
+    for (const text of ["권리금 3,000", "권리금 협의", "권리금 3,000만 원", "권리 있음"]) assert.deepEqual([pick(text)?.deposit, pick(text)?.premiumUnknown], [20_000_000, undefined], text);
+    assert.equal(pick("권리금 협의")?.unpriced, 5_000_000); assert.equal(pick("권리금 3,000")?.unpriced, undefined);
+  }
+  // 메모를 비울 때도 권리금 말은 남는다
+  assert.equal(facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원 | 유동 인구 9,999명, 권리금 있음", cite("https://a.example.com/", "망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원 권리금 협의"))])[0]?.note, "권리금 확인 필요");
+  // 긴 빈칸이 든 글도 바로 읽는다
+  { const start = Date.now(); facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원, 권리금 3,000만 원 |", cite("https://a.example.com/", `망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원 ${`권리금${" ".repeat(3000)}관리비${" ".repeat(3000)}`.repeat(3)}`))]); assert.ok(Date.now() - start < 1500, `${Date.now() - start}ms`); }
+  // 메모에 적힌 '무권리'도 근거를 본다
+  assert.equal(facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원 | 무권리", cite("https://a.example.com/", "망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원"))])[0]?.note, "권리금 확인 필요");
+  // 결론에 쓰는 자리는 글에 적힌 돈이 가장 적은 곳 — 권리금을 모르는 싼 자리를 숨기고 비싼 자리를 '가장 적은 곳'이라 하지 않는다
+  assert.deepEqual(lowestSite({ ...found, facts: ["보증금 5,000만 원, 월세 300만 원, 권리금 없음", "보증금 500만 원, 월세 50만 원, 권리금 있음"].map(value => ({ ...good[1], area: undefined, value, note: "" })) }), { deposit: 50_000_000, rent: 3_000_000, area: "망원동", unpriced: 5_000_000 }, "결론은 돈을 다 아는 자리로 내고, 뺀 자리가 더 싸 보이면 함께 넘긴다");
+  assert.equal(lowestSite({ ...found, facts: ["보증금 1,000만 원, 월세 80만 원, 권리금 있음", "보증금 1,000만 원, 월세 90만 원, 권리금 없음"].map(value => ({ ...good[1], value, note: "" })) })?.premiumUnknown, undefined, "적힌 돈이 같으면 권리금까지 아는 자리");
+  assert.equal(site("보증금 5,500만 원, 월세 305만 원, 관리비 6만 원"), undefined);
+  assert.equal(site("관리비 6만 원"), undefined, "액수가 하나도 없으면 값이 아니다");
+}
+// 매물 글의 줄임 표기는 풀어서 보여 준다 — '월세 3,000 / 250만 원'은 월세가 3,000이라는 말로 읽힌다
+{
+  const site = (value: string) => facts([block(`자리 | 망원동 1층 14평 | ${value} |`, cite("https://a.example.com/", "망원동 상가 월세 3,000 / 250만원 14평"))])[0]?.value;
+  for (const value of ["월세 3,000 / 250만원", "보증금/월세 3,000/250만 원", "3,000/250만원"]) assert.equal(site(value), "보증금 3,000만 원, 월세 250만 원", value);
+  assert.equal(site("월세 3,000 / 250만원, 권리금 있음"), "보증금 3,000만 원, 월세 250만 원, 권리금 있음");
+  // 근거에 '앞 / 뒤'로 적혀 있고 앞이 보증금답게 클 때만 푼다. 거꾸로 · 관리비 짝 · 범위 · 지분은 우리가 보증금과 월세를 지어내는 일이다(7차 독립 대조)
+  const raw = (value: string, evidence: string) => facts([block(`자리 | 망원동 1층 14평 | ${value} |`, cite("https://a.example.com/", `망원동 상가 14평 ${evidence}`))])[0]?.value ?? "";
+  for (const [value, evidence] of [["250/3,000만 원", "250/3,000만원"], ["월세 250/3,000만 원", "월세 250/3,000만원"], ["임대료 150/10만 원", "임대료 150 관리비 10만원"], ["임대료 150/10만 원", "임대료/관리비 150/10만원"], ["임대료 150/10만 원", "150/10만원(관리비)"], ["월세 200/250만원", "월세 200~250만원"], ["2/3만 원", "2/3 지분 만원"], ["2,020/12", "2,020/12 준공 만원"]]) assert.doesNotMatch(raw(value, evidence), /보증금/, `${value} / ${evidence}`);
+  assert.equal(raw("3,000/250만원", "보증금 3,000만원 월세 250만원"), "보증금 3,000만 원, 월세 250만 원");
+  assert.equal(raw("3,000/250만원", "3000/250만원 관리비 5만원"), "보증금 3,000만 원, 월세 250만 원");
+}
+// 가게 없이 음식을 만드는 일은 공유주방 값이 먼저다 — 우리 동네에 없으면 다른 동네 것이라도 그 동네 이름과 함께(2026-12-26 실제 AI: 보증금 2,000만~5,000만 원 상가 셋만 보여 줬다)
+{
+  const rows = [
+    block("자리 | 성수 공유주방 1인실 | 보증금 500만 원, 월세 120만 원 |\n", cite("https://k.example.com/", "성동구 성수동 공유주방 1인실 보증금 500만 원 월세 120만 원")),
+    block("자리 | 성수동 1층 상가 10평 | 보증금 3,000만 원, 월세 200만 원 |\n", cite("https://s.example.com/", "성수동 1층 상가 10평 보증금 3,000만 원 월세 200만 원")),
+  ];
+  const found = (kitchen: boolean) => verifiedFacts(rows as never, { now, area: ["마포구"], kitchen });
+  assert.deepEqual(found(true).map(fact => [fact.name, fact.note, fact.area]), [["성수 공유주방 1인실", "글에 적힌 곳: 성수동", "성수동"]]);
+  assert.deepEqual(found(false), []);
+  // 이름이 공유주방인 곳만, 같은 시도 안에서만, 동네를 확인한 곳만
+  const kitchen = (name: string, evidence: string) => verifiedFacts([block(`자리 | ${name} | 보증금 500만 원, 월세 120만 원 |\n`, cite("https://k.example.com/", `${evidence} 보증금 500만 원 월세 120만 원`))] as never, { now, area: ["마포구"], kitchen: true }).length;
+  assert.equal(kitchen("성수 공유주방", "성동구 성수동 공유주방"), 1);
+  // 이름에 동네가 들어 있어도 그 자리의 동네다 — 비워 두면 결론이 우리 동네 값이라고 말한다
+  assert.deepEqual(verifiedFacts([block("자리 | 성동구 성수동 공유주방 1인실 | 보증금 500만 원, 월세 120만 원 |\n", cite("https://k.example.com/", "성동구 성수동 공유주방 1인실 보증금 500만 원 월세 120만 원"))] as never, { now, area: ["마포구"], kitchen: true }).map(fact => [fact.note, fact.area]), [["글에 적힌 곳: 성수동", "성수동"]]);
+  assert.equal(verifiedFacts([block("자리 | 해운대 공유주방 | 보증금 500만 원, 월세 120만 원 |\n", cite("https://k.example.com/", "부산 해운대구 공유주방 보증금 500만 원 월세 120만 원"))] as never, { now, area: ["합정역"], kitchen: true }).length, 0, "우리 시도를 모르면 다른 동네 주방을 들이지 않는다");
+  for (const [name, evidence] of [["성수동 1층 상가", "성동구 성수동 1층 상가 근처에 공유주방 많음"], ["해운대 공유주방", "부산 해운대구 공유주방"], ["하나 공유주방", "공유주방 냉동 창고 포함"]]) assert.equal(kitchen(name, evidence), 0, name);
+  const ask = factsRequest({ business: "반찬 정기배송", offer: "반찬", price: "59000", customer: "", area: "마포구", premises: false, online: false, kitchen: true });
+  assert.match(ask, /공유주방[^\n]*같은 시 전체/); assert.match(ask, /공유주방을 하나도 못 찾았을 때만/);
+}
+// 우리 동네 값을 못 찾아도 빈손으로 끝내지 않는다 — 가까운 동네 값을 그 동네 이름과 함께
+assert.match(factsRequest({ business: "네일샵", offer: "젤네일", price: "45000", customer: "", area: "마포구 합정역", premises: true, online: false }), /하나도 못 찾으면[^\n]*메모에 그 동네/);
 // 들어갈 때 드는 돈은 보증금 + 권리금 — 2026-12-25 실제 검색: 보증금이 가장 낮은 자리(1,000만)에 권리금 2,500만이 붙어 있었는데 결론은 '공사에 341만 원 남음'이라고 했다
 {
   const at = (...values: Array<[string, string?]>) => lowestSite({ ...found, area: "망원동", facts: values.map(([value, note]) => ({ ...good[1], area: undefined, value, note: note ?? "" })) });
   assert.deepEqual(at(["보증금 2,000만 원, 월세 150만 원"], ["월세 80만(부가세 별도), 보증금 1,000만, 권리금 2,500만, 관리비 3만"]), { deposit: 20_000_000, rent: 1_500_000, area: "망원동" });
   assert.deepEqual(at(["보증금 1,000만 원, 월세 80만 원", "권리금 500만 원"], ["보증금 2,000만 원, 월세 150만 원"]), { deposit: 10_000_000, premium: 5_000_000, rent: 800_000, area: "망원동" });
-  for (const none of ["무권리", "권리금 없음", "권리금 0원", "권리금 협의"]) assert.deepEqual(at([`보증금 1,000만 원, 월세 80만 원, ${none}`]), { deposit: 10_000_000, rent: 800_000, area: "망원동" }, none);
+  for (const none of ["무권리", "권리금 없음", "권리금 0원"]) assert.deepEqual(at([`보증금 1,000만 원, 월세 80만 원, ${none}`]), { deposit: 10_000_000, rent: 800_000, area: "망원동" }, none);
+  for (const asked of ["권리금 협의", "권리금 별도", "권리금 있음"]) assert.deepEqual(at([`보증금 1,000만 원, 월세 80만 원, ${asked}`]), { deposit: 10_000_000, rent: 800_000, area: "망원동", premiumUnknown: true }, `${asked} — 0원이 아니라 모르는 돈`);
 }
 // 자리의 지역은 그 매물 글에서 확인한 낱말로 — 구 이름만 맞은 자리를 '망원동에서 찾은'이라고 하지 않는다
 {

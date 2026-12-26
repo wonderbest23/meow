@@ -62,6 +62,8 @@ export function breakTableBefore(heights: readonly number[], at: number, room: n
 }
 /** 쪽을 넘겨 나누는 문단은 앞뒤 쪽에 이만큼 줄을 남긴다 */
 const MIN_SPLIT_LINES = 2;
+/** 제목이 다음 덩어리까지 내려다보는 깊이 — 장 → 절 → 소제목 → 여는 문장 → 표. 모자라면 아래 제목만 다음 쪽으로 가고 장 제목이 홀로 남는다 */
+const LEAD_DEPTH = 6;
 /* 공문서 양식 — 검정·회색만 쓴다(차트만 화면과 같은 색) */
 const INK = "111111";
 const BODY = "222222";
@@ -457,7 +459,7 @@ class PdfLayout {
     const nextIndex = () => { for (let i = index + 1; i < tokens.length; i += 1) if (tokens[i].type !== "space") return i; return -1; };
     if (token.type === "heading") {
       const next = nextIndex();
-      return this.headingHeight(inlineText(token.tokens, token.text), token.depth) + (next >= 0 && depth < 3 ? this.leadHeight(tokens, next, depth + 1) : 0);
+      return this.headingHeight(inlineText(token.tokens, token.text), token.depth) + (next >= 0 && depth < LEAD_DEPTH ? this.leadHeight(tokens, next, depth + 1) : 0);
     }
     // 문단·목록은 쪽을 넘겨 나뉠 수 있으므로 첫 몇 줄만(제목과 함께 둘 만큼)
     if (token.type === "paragraph") {
@@ -467,9 +469,9 @@ class PdfLayout {
       // 머리말('□ 문제')만 있는 문단은 소제목처럼 다음 덩어리와 함께 잰다
       const lines = body ? this.wrap(body, CONTENT_WIDTH, 10).length : 0;
       // 표를 여는 한두 줄('… 인터넷에서 찾은 값입니다')은 그 표와 같은 쪽에 둔다
-      const table = lines && lines <= 2 && next >= 0 && depth < 3 && tokens[next].type === "table" ? this.leadHeight(tokens, next, depth + 1) : 0;
+      const table = lines && lines <= 2 && next >= 0 && depth < LEAD_DEPTH && tokens[next].type === "table" ? this.leadHeight(tokens, next, depth + 1) : 0;
       return (lead ? this.headingHeight(lead.label, 4) : 0) + table
-        + (body ? Math.min(3, lines) * 15.5 + 8 : next >= 0 && depth < 3 ? this.leadHeight(tokens, next, depth + 1) : 0);
+        + (body ? Math.min(3, lines) * 15.5 + 8 : next >= 0 && depth < LEAD_DEPTH ? this.leadHeight(tokens, next, depth + 1) : 0);
     }
     if (token.type === "list") {
       const first = (token as Tokens.List).items[0];
@@ -523,6 +525,9 @@ class PdfLayout {
           if (rest) this.text(rest);
           continue;
         }
+        // 표를 여는 한두 줄은 그 표와 함께 넘긴다
+        const after = tokens.slice(index + 1).find((next) => next.type !== "space");
+        if (after?.type === "table" && this.wrap(inlineText(token.tokens, token.text), CONTENT_WIDTH, 10).length <= 2) this.ensure(Math.min(this.leadHeight(tokens, index), PAGE_BODY));
         // 목차의 장 이름처럼 통째로 굵은 문단은 굵게 둔다
         const allBold = token.tokens?.length === 1 && token.tokens[0].type === "strong";
         this.text(inlineText(token.tokens, token.text), allBold ? { bold: true, color: INK } : undefined);

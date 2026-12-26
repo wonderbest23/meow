@@ -161,9 +161,17 @@ async function main() {
     assert.equal(money.planVerdict(flow, null).kind, "go");
     assert.equal(money.planVerdict(flow, { deposit: Math.floor(limit * 0.4), rent: null, area: "망원동" }).kind, "go");
     const hard = money.planVerdict(flow, { deposit: Math.ceil(limit * 0.7), rent: null, area: "망원동" });
+    // 권리금이 있다는데 액수를 모르는 자리의 보증금은 들어갈 때 드는 돈 전부가 아니다
+    assert.match(money.planVerdict(flow, { deposit: Math.ceil(limit * 0.7), rent: null, area: "망원동", premiumUnknown: true }).lines.join(" "), /망원동에서 찾은 자리 하나는 보증금\(권리금은 따로\)이/);
+    // 권리금을 모르는데 된다고만 말하지 않는다 — 얼마까지면 되는지 함께 말한다
+    const open = money.planVerdict(flow, { deposit: Math.floor(limit * 0.4), rent: null, area: "망원동", premiumUnknown: true });
+    assert.equal(open.kind, "go"); assert.match(open.lines.join(" "), /찾은 자리의 권리금은 따로 확인해야 합니다\. 보증금과 권리금을 더해 [\d,억 ]+만 원 안쪽일 때만 계약합니다/);
     assert.equal(hard.kind, "change");
     assert.doesNotMatch(hard.lines.join(" "), /해 볼 만합니다/);
-    assert.match(hard.lines.join(" "), /망원동에서 찾은 자리 가운데 들어갈 때 드는 돈이 가장 적은 곳도 보증금이/);
+    assert.match(hard.lines.join(" "), /망원동에서 찾은 자리 가운데 글에 적힌 보증금과 권리금의 합이 가장 적은 곳도 보증금이/);
+    // 권리금을 확인해야 하는 자리를 빼고 견줬으면 그렇다고 말하고, 뺀 자리도 알린다
+    const left = money.planVerdict(flow, { deposit: Math.ceil(limit * 0.7), rent: null, area: "망원동", unpriced: 5_000_000 });
+    assert.equal(left.kind, "change"); assert.match(left.lines.join(" "), /권리금을 확인해야 하는 자리를 빼고 글에 적힌 보증금과 권리금의 합이 가장 적은 곳도 .*보증금 500만 원인 자리도 찾았지만, 권리금이 얼마인지 먼저 물어봐야 합니다/);
     // '어렵다'가 무엇을 떼어 둔 뒤의 말인지 함께 말한다(2026-12-25 눈가림 채점: '꽤 엄격한 가정이라는 점이 첫머리에 없다')
     assert.match(hard.lines.join(" "), /비상금과 문 연 뒤 \d개월 동안 모자랄 돈을 떼어 두면 자리와 시설에 쓸 돈은/);
   });
@@ -302,7 +310,7 @@ async function main() {
     // 문서의 조건(바꾼 가격)을 나눈 값이라야 한다 — 71,000원을 권하면서 '한 번에 7,375원'(59,000원의 것)이라고 쓴 일(2026-12-26)
     const price = (money.changedOf(cash.flow, money.recommendedWay(cash.flow, cash.rebuild)) ?? cash.flow).unitPrice;
     assert.ok(input.calculation.split("\n").find(line => line.startsWith("- 한 번에:"))?.includes(`한 번에 ${money.won(Math.round(price / 8))}을 받고`)); assert.match(input.calculation, /한 번에: [^\n]*3,250원/);
-    if (!cash.flow.capacity) assert.match(money.targetTable(cash.flow), /하루 시간표에 적은 양보다 많은 줄은/);
+    if (!cash.flow.capacity) assert.match(money.targetTable(cash.flow), /하루 시간표에 적은 양보다 많은 줄이 있으면/);
     assert.match(input.calculation, /결론: 길은 있습니다\. [^\n]*지금 조건 그대로는 어렵습니다\. 목표인 한 달 80가구를 채워도/);
     // '4주 8회'는 한 주에 여덟 번이 아니다
     assert.equal(money.perVisit(cash.flow, "4주 8회 정기배송"), "");
@@ -369,7 +377,7 @@ async function main() {
       if (cash.flow.operating) continue;
       const over = money.profitTargets(cash.flow).filter(row => !row.possible).length;
       assert.equal(table.split("말씀하신 양을 넘음").length - 1, over, `${item.name}: 말한 양을 넘는 줄은 넘는다고 적는다`);
-      assert.match(table, /하루 시간표에 적은 양보다 많은 줄은/, item.name);
+      assert.match(table, /하루 시간표에 적은 양보다 많은 줄이 있으면/, item.name);
       assert.doesNotMatch(table, /견주지 않았습니다/, item.name);
     }
   });
@@ -438,7 +446,7 @@ async function main() {
   await rule("가장 적게 드는 자리는 보증금과 권리금을 더해 고른 것이라고 말한다", () => {
     const { cash } = materials(cafe), { limit } = money.moneyRoom(cash.flow)!, site = { deposit: Math.ceil(limit * 1.5 / 1_000_000) * 1_000_000, rent: 1_500_000, area: "망원동" }, verdict = money.planVerdict(cash.flow, site), all = `${verdict.lines.join(" ")}\n${money.moneyFacts(cash.flow, cash.rebuild, verdict, site)}`;
     assert.doesNotMatch(all, /가장 싼 자리/, "보증금만 더 싼 자리가 표에 있으면 틀린 말이 된다");
-    assert.match(verdict.lines.join(" "), /들어갈 때 드는 돈이 가장 적은/);
+    assert.match(verdict.lines.join(" "), /글에 적힌 보증금과 권리금의 합이 가장 적은/);
   });
   await rule("하나로 안 될 때 고정비와 가격을 함께 바꾼 값도 셈한다", () => {
     for (const item of everyCase) {
@@ -641,6 +649,8 @@ async function main() {
     assert.match(whole.WHOLE_SYSTEM, /표 칸도 명사나 '~합니다'로 끝냅니다/);
     assert.match(whole.WHOLE_SYSTEM, /'아직 넣지 않은 비용'을 '들어 있는지 보라'고 쓰지 않습니다/);
     assert.match(whole.WHOLE_SYSTEM, /빌리는 요일이나 시간/);
+    // 실제 AI 글의 심사(2026-12-26): '평일 저녁' 손님인데 주말 저녁까지 세어 본전에 닿는다고 했고, 기준 금액 없이 '기준 안인지 묻습니다'라고 했다
+    assert.match(whole.WHOLE_SYSTEM, /그 요일에 있는 자리만/); assert.match(whole.WHOLE_SYSTEM, /무엇과 견줄지 모르는 확인/); assert.match(whole.WHOLE_SYSTEM, /'글에 적힌 곳: ○○'/);
     assert.match(whole.STARTUP_BRIEFS["strategy/distribution"].role, /월세 칸은 '월세를 내고 [^']+ 남으면'처럼/);
     // 지시문 예시의 금액은 글에 그대로 옮겨 적힐 수 있다 — 자리 줄의 예시에는 금액을 두지 않는다
     assert.doesNotMatch(whole.STARTUP_BRIEFS["strategy/distribution"].role, /\d[\d,]*(?:만 )?원/);
@@ -831,14 +841,19 @@ async function main() {
 
   /* ── 가짜 AI 로 끝까지 ── */
   const owner = "rule-plan-worth-owner", text = (name: string) => `## ${name}에서 정할 것\n\n${name}에 대해 대표님이 이번 주에 확인할 일을 순서대로 적은 본문입니다. 가게 앞에서 직접 세어 봅니다.`;
-  type Turn = (body: { system: string; user: string; stream: boolean }) => Response | Promise<Response>;
+  type Turn = (body: { system: string; user: string; stream: boolean; room: number }) => Response | Promise<Response>;
   let turn: Turn = () => { throw new Error("no fake"); };
-  const kinds: string[] = [], realFetch = globalThis.fetch;
+  const kinds: string[] = [], realFetch = globalThis.fetch, briefs: Record<string, { chars: number }> = { ...whole.briefsFor(COACH_TYPES.operating), ...whole.briefsFor(COACH_TYPES.startup) };
   globalThis.fetch = async (url, init) => {
     if (!String(url).includes("api.anthropic.com")) throw new Error(`외부 호출: ${String(url)}`);
     const body = JSON.parse(String(init?.body)), flat = (value: unknown): string => (typeof value === "string" ? value : Array.isArray(value) ? value.map(part => flat((part as { text?: string }).text ?? "")).join("\n") : "");
-    const ask = { system: flat(body.system), user: flat(body.messages?.at(-1)?.content), stream: body.stream === true };
+    const ask = { system: flat(body.system), user: flat(body.messages?.at(-1)?.content), stream: body.stream === true, room: Number(body.max_tokens) };
     kinds.push(ask.system === whole.WHOLE_SYSTEM ? "write" : ask.system.startsWith(service.WHOLE_REVIEW_SYSTEM) ? "review" : "other");
+    // 답 상한에는 글 몫과 생각 몫이 따로 있어야 한다 — 전체 쓰기는 생각에 9,659토큰까지 썼고, 그때 마지막 장이 잘렸다(2026-12-26 실제 AI). 잰 값의 1.5배를 남긴다
+    if (ask.system === whole.WHOLE_SYSTEM) {
+      const asked = [...ask.user.matchAll(/^- ([a-z]+\/[a-z]+) \(/gm)].reduce((sum, [, key]) => sum + (briefs[key]?.chars ?? 0), 0);
+      assert.ok(asked > 0, "쓸 장을 읽는다"); assert.ok(ask.room - asked * 1.8 >= 9_659 * 1.5, `생각 몫 ${ask.room - asked * 1.8}`);
+    }
     return turn(ask);
   };
   const sse = (answer: string, options: { cut?: boolean; pause?: () => Promise<void> } = {}) => {

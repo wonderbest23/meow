@@ -36,6 +36,8 @@ export const WHOLE_WRITE_KIND = "plan-whole-write";
 export const WHOLE_REVIEW_KIND = "plan-whole-review";
 export const WHOLE_DEFAULT_MODEL = "claude-opus-5-6";
 const WRITE_TIMEOUT_MS = 12 * 60_000, REVIEW_TIMEOUT_MS = 4 * 60_000;
+/** 글 몫 위에 더 두는 자리 — 열 장을 함께 맞추느라 생각이 길다(5,500~9,700토큰). 공통 생각 몫 4,096으로는 모자라 마지막 장이 잘렸다(2026-12-26). 쓴 만큼만 값을 낸다 */
+const WRITE_ROOM = 12_000;
 const COMMIT_ATTEMPTS = 8;
 
 /** 이 길만의 모델 — PLAN_WHOLE_MODEL(새 모델을 견줄 때). 예전 길의 PLAN_ANTHROPIC_MODEL 은 보지 않는다: 그 값은 장마다 34번 부르던 길의 비용을 줄이려고 넣은 것이고, 이 길은 따로 시험했다 */
@@ -91,6 +93,8 @@ export function factRequestFor(coach: CoachState, answers: ServerPlan["answers"]
     // 이미 자리가 있는 가게(영업 중)에는 새 자리 보증금 · 공사비를 찾지 않는다
     premises: coach.stage !== "operating" && (cash?.shape.premises ?? false), online: cash?.online ?? !area.length,
     kitchen: coach.stage !== "operating" && cash?.shape.trade === "food" && !(cash.shape.premises && !cash.online),
+    // 영업 중인 가게도 손님이 오는 곳이면 아니다(premises 는 영업 중이면 늘 거짓이라 여기서 다시 본다)
+    delivers: !!cash && !cash.shape.premises && /배송|배달|택배/.test(`${business} ${field(coach, "offer")}`),
     // 신고가 안 되는 자리의 값은 찾지 않는다 — 대신 구해야 하는 자리(작은 상가)를 찾는다
     place: misplaced(coach, answers) ? { ...saidPlace(coach), type: null } : saidPlace(coach),
   };
@@ -252,7 +256,7 @@ export async function writeWholePlan(config: LLMConfig, input: WholePlanInput, s
       chain = chain.then(() => options.onChapter!(key, body));
     }
   };
-  const done = await streamText(config, { system: WHOLE_SYSTEM, user: prompt, maxOutputTokens: Math.round(budget * 1.8) + 2_000, effort: "medium", kind: WHOLE_WRITE_KIND, timeoutMs: WRITE_TIMEOUT_MS, allowFallback: false, onFailure: event => { failure = event.code; } }, chunk => { heard += chunk; if (chunk.includes("\n")) tell(); });
+  const done = await streamText(config, { system: WHOLE_SYSTEM, user: prompt, maxOutputTokens: Math.round(budget * 1.8) + WRITE_ROOM, effort: "medium", kind: WHOLE_WRITE_KIND, timeoutMs: WRITE_TIMEOUT_MS, allowFallback: false, onFailure: event => { failure = event.code; } }, chunk => { heard += chunk; if (chunk.includes("\n")) tell(); });
   await chain;
   const raw = splitWholePlan(done ?? heard, input.keys);
   // 중간에 끊긴 글은 마지막 장이 잘렸다 — 그 장만 버리고 앞 장은 살린다
