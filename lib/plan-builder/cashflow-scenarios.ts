@@ -295,6 +295,8 @@ export type CashflowScenarios = {
   terms: Terms;
   /** 면세일 수 있는 사업에서 일반과세자라면 본전(부가세 1/11을 뺄 때) — 두 경우를 함께 보인다 */
   taxableBreakEven: number | null;
+  /** 손님이 말하지 않아 우리가 제안한 값(plan-cashflow.ts 가 넣는다) — 이 값을 '말씀하신 · 대표님 목표'라고 부르지 않는다. costFrom: 예산에 맞춰 줄이기 전 처음 어림한 월 고정비 */
+  proposed?: { cost?: boolean; capacity?: boolean; goal?: boolean; setup?: boolean; costFrom?: number };
 };
 
 const MONTHS = 12;

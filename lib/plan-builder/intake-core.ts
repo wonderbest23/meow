@@ -1188,6 +1188,23 @@ export function keepFilledCostBelowPrice(coach: CoachState, intake: IntakeState,
   } catch { /* 형식 검사에 막히면 그대로 둔다 */ }
 }
 
+/** 우리가 짐작해 넣은 답인가 — 손님이 말하거나 고른 값이면 아니다 */
+export const guessedAnswer = (answer: IntakeState["answers"][string] | undefined) => answer?.status === "answered" && answer.messageId.endsWith(ESTIMATE_SUFFIX);
+/**
+ * 짐작한 값을 다른 짐작으로 바꾼다(fit-guess.ts) — 근거는 그대로 '제안'이고 처음 짐작을 함께 남긴다. 손님이 답한 칸이면 아무것도 하지 않는다.
+ * 묶음 번호(messageId)를 그대로 두어 화면이 채우는 움직임을 다시 재생하지 않는다(fill-thinking.ts).
+ */
+export function replaceGuess(coach: CoachState, intake: IntakeState, question: IntakeQuestion, raw: IntakeValue): boolean {
+  const now = intake.answers[question.id];
+  if (!now || !guessedAnswer(now)) return false;
+  const first = now.fittedFrom ?? now.value, value = validatedAnswer(question, raw);
+  if (displayIntakeValue(value) === displayIntakeValue(now.value)) return false;
+  const { fittedFrom: _old, ...rest } = now;
+  intake.answers[question.id] = { ...rest, value, ...(displayIntakeValue(first) === displayIntakeValue(value) ? {} : { fittedFrom: first }) };
+  if (question.fieldKey) setField(coach, question.fieldKey, `${displayIntakeValue(value)}${question.kind === "number" && typeof value === "number" ? question.unit ?? "" : ""}`, now.messageId, "", "proposal");
+  return true;
+}
+
 /*
  * 대화 중 적은 말에서 AI가 읽은 것을 넣는다(intake-reader, 2026-11-16). applyUnderstood(첫 문장)와 달리 사용자가 방금 한 말이므로
  * 직접 답한 칸도 새 값으로 바꾼다("아니 아까 말한 건 취소, 예산 천만원"). 형식이 안 맞는 값은 버린다 — 지금 값이 그대로 남는다.
