@@ -254,6 +254,74 @@ async function main() {
     assert.ok(/가입하지 않음/.test(cleared.final) && /비웠어요/.test(cleared.final), cleared.final);
   });
 
+  await rule("6-3) 약속이 든 계약서를 AI 가 새 문서로 다시 써도 앞의 약속이 말없이 사라지지 않는다 · 다른 사람 계약서의 약속을 가져오지 않는다", async () => {
+    // 2026-12-27 독립 대조: '4대보험 가입하는 걸로 바꿔서'에 AI 가 artifact_id 없이 make_document 를 불러, 밥값 약속이 빠진 새 계약서로 서명 카드가 나갔다(빠졌다는 말 없음)
+    const history: Array<{ role: "user" | "assistant"; text: string }> = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }];
+    const sign = { id: "s", name: "request_signature", input: { document: "latest", signer_name: "김민지" } }, again = { ...sign, id: "s2" };
+    const make = (more: Record<string, unknown> = {}) => ({ id: "m", name: "make_document", input: { title: "김민지 근로계약서", format: "docx", request: "근로계약서", ...more } });
+    const said = "4대보험은 가입 안 해요. 밥값은 매일 줘요.", fields = { insurance: { value: "가입하지 않음", said: ["4대보험은 가입 안 해요."] }, extra: { value: "밥값 매일 지급", said: ["밥값은 매일 줘요."] } };
+    const CHANGE = "아 4대보험 가입하는 걸로 바꿔서 서명 받아 주세요", read = { insurance: { value: "가입", said: [CHANGE] } };
+    for (const script of [[{ calls: [make({ fields: read })] }, {}], [{ calls: [sign] }, { calls: [make({ fields: read })] }, {}]] as Step[][]) {
+      const w = await world(false); await w.turn(`${T2} ${said}`, history, [{ calls: [make({ fields })] }, {}]);
+      const out = await w.turn(CHANGE, [...history, { role: "user", text: `${T2} ${said}` }, { role: "assistant", text: "만들었어요." }], script);
+      assert.equal(out.tickets.length, 1, out.final);
+      const text = follow.documentText(await specOf(w.store, out.tickets[0]!.artifactId));
+      assert.ok(/4대 보험: 가입(?!하지)/.test(text) && text.includes("밥값 매일 지급"), text);
+      assert.ok(out.final.includes("- 4대 보험: 가입\n- 그 밖의 약속: 밥값 매일 지급"), out.final);
+      assert.equal((await w.store.list("o".repeat(64))).length, 1, "같은 사람 계약서는 새 판으로");
+    }
+    // 다른 사람의 새 계약서 — 앞 사람의 약속은 들어가지도, 그 사람 계약서로 서명 카드가 나가지도 않는다
+    const other = T2.replace("김민지", "이수진");
+    for (const script of [[{ calls: [sign] }, { calls: [again] }, {}], [{ calls: [sign] }, {}], [{ calls: [make({ title: "이수진 근로계약서" })] }, {}]] as Step[][]) {
+      const w = await world(false); await w.turn(`${T2} ${said}`, history, [{ calls: [make({ fields })] }, {}]);
+      const minji = (await w.store.list("o".repeat(64)))[0]!.id, past: typeof history = [...history, { role: "user", text: `${T2} ${said}` }, { role: "assistant", text: "만들었어요." }];
+      const out = await w.turn(other, past, script);
+      assert.ok(!out.final.includes("밥값 매일 지급"), out.final);
+      for (const ticket of out.tickets) assert.notEqual(ticket.artifactId, minji, out.final);
+      const next = await w.turn("이대로 서명 받아 줘", [...past, { role: "user", text: other }, { role: "assistant", text: out.final }], [{ calls: [sign] }, { calls: [again] }, {}]);
+      for (const ticket of next.tickets) assert.notEqual(ticket.artifactId, minji, `앞 사람 계약서로 서명 카드 — ${next.final}`);
+      if (!out.tickets.length) assert.equal(next.tickets.length, 1, next.final);
+    }
+  });
+  await rule("6-4) 약속 이야기가 아닌 말은 보통 흐름을 바꾸지 않는다 · 돌려보낸 뒤 AI 가 아무것도 안 해도 다음 말에 서명까지 간다", async () => {
+    const history: Array<{ role: "user" | "assistant"; text: string }> = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }];
+    const sign = { id: "s", name: "request_signature", input: { document: "latest", signer_name: "김민지" } }, again = { ...sign, id: "s2" };
+    const job = (words: string) => T2.replace("하는 일은 서빙", `하는 일은 ${words}`);
+    const plain = [job("보험 상담"), job("보험 영업"), job("보험 가입 상담"), job("숙소 청소"), job("숙소 관리"), job("유니폼 판매"), job("신규 가입 접수"), job("회원 가입 안내"), T2.replace("가나카페", "한빛보험")];
+    for (const words of plain) {
+      const w = await world(false), out = await w.turn(words, history, [{ calls: [sign] }, {}]);
+      assert.equal(out.tickets.length, 1, `${words} — ${out.final}`); assert.ok(!/적지 않았어요/.test(out.final), `${words} — ${out.final}`);
+    }
+    // 앞서 다른 보험을 물은 대화
+    const asked: typeof history = [{ role: "user", text: "가게 화재보험은 꼭 가입해야 하나요?" }, { role: "assistant", text: "의무는 업종에 따라 달라요." }, ...history];
+    const w = await world(false), out = await w.turn(T2, asked, [{ calls: [sign] }, {}]);
+    assert.equal(out.tickets.length, 1, out.final); assert.ok(!/적지 않았어요/.test(out.final), out.final);
+    // 진짜 약속 이야기 — 돌려보냈는데 AI 가 아무것도 안 했다: 나가는 길을 알려 주고, 다음 말에는 AI 가 서명만 불러도 계약서와 카드가 나간다
+    const x = await world(false), message = `${T2} 4대보험은 가입 안 해요.`, first = await x.turn(message, history, [{ calls: [sign] }, {}]);
+    assert.ok(first.final.includes("4대 보험은 아직 적지 않았어요") && first.final.includes("이대로 서명 받아 줘"), first.final);
+    for (const next of ["서명 받아 주세요", "이대로 서명 받아 줘"]) {
+      const y = await world(false); await y.turn(message, history, [{ calls: [sign] }, {}]);
+      const go = await y.turn(next, [...history, { role: "user", text: message }, { role: "assistant", text: first.final }], [{ calls: [sign] }, {}]);
+      assert.equal(go.tickets.length, 1, `${next} — ${go.final}`); assert.equal(go.docCards.length > 0, true, go.final);
+      // 한 번 알린 '아직 적지 않았어요'를 카드마다 되풀이하지 않는다
+      const later = await y.turn("기한은 3일로 해 주세요", [...history, { role: "user", text: message }, { role: "assistant", text: first.final }, { role: "user", text: next }, { role: "assistant", text: go.final }], [{ calls: [{ ...sign, input: { ...sign.input, days: 3 } }] }, {}]);
+      assert.equal(later.tickets.length, 1, later.final); assert.ok(!/적지 않았어요/.test(later.final), later.final);
+    }
+  });
+  await rule("6-5) 바뀐 것이 없다는 답을 받은 AI 가 '바꿔서 준비했어요'라고 써도 그 글은 나가지 않는다 · 근거가 틀린 약속이면 서명 카드를 잡는다", async () => {
+    const history: Array<{ role: "user" | "assistant"; text: string }> = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }];
+    const sign = { id: "s", name: "request_signature", input: { document: "latest", signer_name: "김민지" } }, again = { ...sign, id: "s2" };
+    const make = (more: Record<string, unknown> = {}) => ({ id: "m", name: "make_document", input: { title: "김민지 근로계약서", format: "docx", request: "근로계약서", ...more } });
+    const message = `${T2} 4대보험은 가입 안 해요.`, fields = { insurance: { value: "가입하지 않음", said: ["4대보험은 가입 안 해요."] } }, CHANGE = "4대보험 가입으로 바꾸고 시급도 12,000원으로 올려서 서명 받아 주세요";
+    const start = async () => { const w = await world(false); await w.turn(message, history, [{ calls: [make({ fields })] }, {}]); return { ...w, id: (await w.store.list("o".repeat(64)))[0]!.id }; };
+    const past: typeof history = [...history, { role: "user", text: message }, { role: "assistant", text: "만들었어요." }];
+    const a = await start(), lied = await a.turn("4대보험 가입으로 바꿔서 서명 받아 주세요", past, [{ calls: [sign] }, { calls: [make({ artifact_id: a.id })] }, { text: "네, 가입으로 바꿔서 서명 링크를 준비했어요." }]);
+    assert.equal(lied.tickets.length, 0); assert.ok(!lied.final.includes("준비했어요") && lied.final.includes("- 4대 보험: 가입하지 않음") && lied.final.includes("이대로 서명 받아 줘"), lied.final);
+    assert.equal(lied.final.split("4대 보험").length - 1, 1, lied.final);
+    const b = await start(), wrong = await b.turn(CHANGE, past, [{ calls: [make({ artifact_id: b.id, fields: { wage: "12,000원", insurance: { value: "가입", said: ["가입하기로 하셨어요"] } } })] }, { calls: [again] }, {}]);
+    assert.equal(wrong.tickets.length, 0, wrong.final); assert.ok(/비웠어요/.test(wrong.final), wrong.final);
+  });
+
   await rule("5) 조건 판별 — 14차 23 2차례 글의 조건 · 서명 설정 말('기한은 3일로')은 조건이 아니다 · 서명 흐름 밖이면 없음", () => {
     const history = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }];
     assert.deepEqual(follow.signTerms({ said: [T1, T2_REAL], history }), ["김민지", "11000원", "2시", "6시", "12월", "15일"]);

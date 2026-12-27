@@ -6,8 +6,8 @@ import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailu
 import { SIGN_NEEDS, signAfterDocument, signFlowKind, signFlowLines } from "../integrations/sign-follow";
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
 import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, templateDoc } from "../integrations/document-fields";
-import { promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
-import { answerAsked, showPromises } from "../sign-link/tool";
+import { openPromises, promiseFields, promiseLine, readPromises, withPromises, writtenPromises, type PromiseRead } from "../integrations/document-promises";
+import { answerAsked, askPromises, showPromises } from "../sign-link/tool";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -114,14 +114,29 @@ function contractBuild(context: TalkToolContext, kind: DocumentAskKind, values: 
     // 적은 약속을 답 끝에 그대로 — 잘못 읽었으면 손님이 서명 전에 바로잡는다
     // 고친 것이 없어 저장하지 않았을 때도(unchanged) — 넘긴 약속을 코드가 버렸으면 손님이 안다
     tell: (result, artifactId) => {
-      const same = !result.ok && result.code === "unchanged" ? before : null, id = result.ok ? result.summary.id : artifactId;
+      const same = !result.ok && result.code === "unchanged" ? before : null, id = result.ok ? result.summary.id : artifactId, signing = Boolean(signFlowKind(context.said));
       const now = same ?? (result.ok && result.version.content.kind === "document" ? readFields(kind, result.version.content.spec) : null);
       if (!now || !context.turn) return;
-      answerAsked(context);
       if (id) (context.turn.promiseRead ??= []).push(...Object.keys(promises.read).map((field) => `${id}:${field}`));
-      showPromises(context, promiseLine(kind, now, same ?? before, promises, before ? saidLines(context) : context.said, Boolean(signFlowKind(context.said))));
+      if (id && !same) (context.turn.promiseCleared ??= []).push(...promiseFields(kind).filter((field) => field.id in promises.unsure && before?.[field.id] && !now[field.id]).map((field) => `${id}:${field.id}`));
+      const open = openPromises(kind, now, context), line = promiseLine(kind, now, same ?? before, promises, open, signing);
+      // 서명 흐름에서 이번 말이 약속을 짚었는데 고친 것이 없다 — '바꿔서 준비했어요' 같은 AI 글 대신 지금 적힌 약속이 답이다(AI 가 다시 고치거나 서명을 부르면 거둔다)
+      if (same && signing && [...open.values()].some(Boolean)) return askPromises(context, line);
+      answerAsked(context);
+      showPromises(context, line);
     },
   };
+}
+/**
+ * 그 사람의 약속이 적힌 계약서(가장 새것) — 없으면 null. 이름은 손님 말의 칸 값, 없으면 AI 가 붙인 제목(title)에 든 이름.
+ * AI 가 artifact_id 없이 같은 사람 계약서를 다시 쓰면 새 문서가 되어 적힌 약속이 말없이 사라졌다(2026-12-28 독립 대조) — 그 문서의 새 판으로 쓴다
+ */
+export async function contractWithPromises(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title = ""): Promise<string | null> {
+  const store = context.artifacts?.store, rows = await store?.list(context.ownerHash).catch(() => []) ?? [], named = kindTitle(kind, values);
+  const found = rows.filter((row) => row.kind === "document" && documentKind(row.title)?.id === kind.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .find((row) => { const name = row.title.match(/\(([^()]+)\)$/)?.[1]; return Boolean(name) && (named === kind.title ? title.includes(name!) : named === `${kind.title} (${name})`); });
+  const version = found ? await store!.version(context.ownerHash, found.id).catch(() => null) : null;
+  return version?.content.kind === "document" && writtenPromises(kind, readFields(kind, version.content.spec)).length ? found!.id : null;
 }
 /*
  * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).
@@ -160,8 +175,9 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       const kind = documentKind(title);
       const values = kind && kindFields(kind).length ? fieldValues(context, kind, input.fields) : null;
       const contract = kind && values ? contractBuild(context, kind, values, title, input.fields) : null;
-      const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(contract?.make ?? {}) });
-      contract?.tell(result, idOf(input.artifact_id));
+      const target = idOf(input.artifact_id) ?? (kind && values ? await contractWithPromises(context, kind, values, title) : null);
+      const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: target, format: input.format, ...(contract?.make ?? {}) });
+      contract?.tell(result, target);
       if (result.ok && result.remind && context.turn) (context.turn.tail ??= []).push(result.remind);
       return finish(context, callId, result);
     },
