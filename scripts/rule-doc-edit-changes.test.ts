@@ -204,7 +204,7 @@ async function main() {
     const { documentFieldValues } = await import("../lib/integrations/document-fields"), { readPromises } = await import("../lib/integrations/document-promises");
     const { DOCUMENT_ASK_KINDS } = await import("../lib/integrations/document-asks");
     const kind = DOCUMENT_ASK_KINDS.find((item) => item.id === "labor-contract")!;
-    for (const unit of [" ", "\t", "가입 ", "네 ", "말고 ", "4대보험 ", "특약 ", "안 ", "월급 ", "원하면 ", "만 ", "4대보험 가입, ", "특약은 식대 지급, "]) for (const head of ["4대보험 ", "특약은 "]) {
+    for (const unit of [" ", "\t", "\n", "\r\n", " \n", "가\n", "시급\n", "가입 ", "네 ", "말고 ", "4대보험 ", "특약 ", "안 ", "월급 ", "원하면 ", "만 ", "4대보험 가입, ", "특약은 식대 지급, "]) for (const head of ["4대보험 ", "특약은 "]) {
       const text = head + unit.repeat(Math.ceil(4000 / unit.length)), from = performance.now();
       documentFieldValues(kind, [text, text]);
       readPromises(kind, { insurance: read("가입", text), extra: read(text, text) }, [text, text]);

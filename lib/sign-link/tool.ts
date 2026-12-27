@@ -7,7 +7,7 @@ import { cleanName, squashName } from "./domain";
 import { documentKind } from "../integrations/document-asks";
 import { kindSigner, needsLine, readFields } from "../integrations/document-fields";
 import { heardOf, whoseContract } from "../integrations/contract-person";
-import { onlySigning, openPromises, promiseFields, promisesHeld, promisesOf, promisesOn, touches } from "../integrations/document-promises";
+import { onlySigning, openPromises, PROMISE_WRONG, promiseFields, promisesHeld, promisesOf, promisesOn, touches, WHO_LINE } from "../integrations/document-promises";
 
 /*
  * 대화 도구 request_signature 의 자체 서명 링크 갈래 — 스위치 SIGN_LINK_ENABLED 가 켜졌을 때만(context.integrations.ownSign). 도구 이름 · 카드 종류(outbound · sign)는 그대로.
@@ -72,8 +72,18 @@ export function answerAsked(context: TalkToolContext, doc: PromiseDoc): void {
   if (turn.owed === turn.promiseOwed) turn.owed = undefined;
   turn.promiseOwed = undefined;
 }
-/** 약속 글이 어느 계약서 것인지 — 번호와 제목('근로계약서 (김민지)') */
-type PromiseDoc = { id: string; title: string };
+/** 누구의 계약서인지 AI 에게 되물었다(lib/artifacts/talk.ts make_document) — AI 가 도구 없이 끝내면 이 물음이 답이다. 다시 도구를 부르면 거둔다 */
+export function askWhose(context: TalkToolContext): boolean {
+  const turn = context.turn;
+  if (!turn || turn.whoseAsked) return false;
+  turn.owed = turn.whoseAsked = () => WHO_LINE;
+  return true;
+}
+export function whoseAnswered(context: TalkToolContext): void {
+  if (context.turn?.whoseAsked && context.turn.owed === context.turn.whoseAsked) context.turn.owed = undefined;
+}
+/** 약속 글이 어느 계약서 것인지 — 번호와 제목('근로계약서 (김민지)'). crowd: 여러 사람의 계약서가 있다 — 하나만 보여도 누구 것인지 적는다 */
+type PromiseDoc = { id: string; title: string; crowd?: boolean };
 type PromisePart = NonNullable<NonNullable<TalkToolContext["turn"]>["promiseShown"]>[number];
 /** 답 끝의 약속 글 — 계약서마다 하나(뒤의 것이 앞의 것을 대신한다). 빈 글이면 앞의 것도 그대로 */
 export function showPromises(context: TalkToolContext, line: string, doc: PromiseDoc): void {
@@ -89,12 +99,13 @@ function tellPromises(turn: NonNullable<TalkToolContext["turn"]>, part: PromiseP
   if (turn.promiseTail) (turn.tail ??= []).push(turn.promiseTail);
 }
 const promiseText = (turn: NonNullable<TalkToolContext["turn"]>): string => {
-  const all = turn.promiseShown ?? [];
-  return all.filter((item) => item.line && !item.held).map((item) => (all.length > 1 ? promisesOf(item.title, item.line) : item.line)).join("\n\n");
+  const all = turn.promiseShown ?? [], rows = all.filter((item) => item.line && !item.held);
+  if (rows.length < 2) return rows.map((item) => (all.length > 1 || item.crowd ? promisesOf(item.title, item.line) : item.line)).join("");
+  return [...rows.map((item) => promisesOf(item.title, item.line, true)), ...(rows.some((item) => item.line.includes(PROMISE_WRONG)) ? [PROMISE_WRONG] : [])].join("\n\n");
 };
 const heldPromises = (turn: NonNullable<TalkToolContext["turn"]>): string => {
-  const all = turn.promiseShown ?? [];
-  return all.filter((item) => item.held).map((item) => (all.length > 1 ? promisesHeld(promisesOf(item.title, item.line), item.title.match(/\(([^()]+)\)$/)?.[1]) : promisesHeld(item.line))).join("\n\n");
+  const all = turn.promiseShown ?? [], rows = all.filter((item) => item.held);
+  return rows.map((item) => (all.length > 1 || item.crowd ? promisesHeld(promisesOf(item.title, item.line, rows.length > 1), item.title.match(/\(([^()]+)\)$/)?.[1]) : promisesHeld(item.line))).join("\n\n");
 };
 /**
  * 서명 카드를 내기 직전 — 계약서의 약속(4대 보험 · 그 밖의 약속). 문서에 약속이 적혀 있으면 손님이 어떤 낱말로 말했든 카드 곁에 늘 보인다.
@@ -104,7 +115,7 @@ const heldPromises = (turn: NonNullable<TalkToolContext["turn"]>): string => {
  */
 async function holdPromises(context: TalkToolContext, doc: { artifactId: string; version: number; title: string }, kind: ReturnType<typeof documentKind>, now: Record<string, string>, callId: string): Promise<Record<string, unknown> | null> {
   const turn = context.turn, whose = kind ? await whoseContract(context, kind, { id: doc.artifactId }) : null, heard = whose ? heardOf(context, whose) : context;
-  const line = promisesOn(kind, now, openPromises(kind, now, heard)), part = { id: doc.artifactId, title: doc.title };
+  const line = promisesOn(kind, now, openPromises(kind, now, heard)), part = { id: doc.artifactId, title: doc.title, crowd: whose?.crowd };
   if (!turn) return null;
   if (!line) { showPromises(context, "", part); return null; }
   const latest = String(context.said.at(-1) ?? ""), made = turn.docs?.includes(doc.artifactId) ?? false, of = (field: { id: string }) => `${doc.artifactId}:${field.id}`;

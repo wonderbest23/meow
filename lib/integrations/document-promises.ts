@@ -2,6 +2,7 @@ import raw from "../../data/talk/document-asks.json";
 import { saidByFounder, squashSaid } from "../talk/said";
 import type { DocumentAskKind } from "./document-asks";
 import { BLANK, cleanValue, givenFields, kindFields, type DocField } from "./document-fields";
+import { numbersIn } from "./numbers-said";
 
 /*
  * 계약서의 약속 칸(표의 ask_ai — 4대 보험 · 그 밖의 약속) — 뜻은 AI 가 읽고, 코드는 그 근거가 손님 말에 있는지만 본다.
@@ -14,7 +15,7 @@ import { BLANK, cleanValue, givenFields, kindFields, type DocField } from "./doc
  *   ⑤ 아직 적히지 않은 약속은 손님이 꺼낸 뒤 한 번만 알린다(openPromises) — 카드마다 되풀이하지 않는다. 가게 이름 · 하는 일에 든 '보험 · 숙소'는 약속 이야기가 아니다(2026-12-28 독립 대조: '하는 일은 보험 상담'에 계약서도 카드도 나오지 않았다)
  * 규칙 시험: scripts/rule-doc-edit-changes.test.ts ⑤⑦⑧⑨ · scripts/rule-sign-doc-terms.test.ts 6) ~ 6-5)
  */
-type Say = { /** 한 차례에 계약서가 여럿일 때 — 누구 것인지 */ whose: string; lead: string; stands: string; keep: string; keepOf: string; row: string; wrong: string; removed: string; cleared: string; left: string };
+type Say = { /** 누구의 계약서인지 모를 때 */ who: string; /** 한 차례에 계약서가 여럿일 때 — 누구 것인지 */ whose: string; lead: string; stands: string; keep: string; keepOf: string; row: string; wrong: string; removed: string; cleared: string; left: string };
 /** 어느 말에나 나오는 낱말(표의 promiseCommon) */
 const COMMON = new RegExp((raw as unknown as { promiseCommon: string }).promiseCommon);
 const SAY = (raw as unknown as { promiseSay: Say }).promiseSay;
@@ -36,30 +37,13 @@ function grounded(quotes: readonly string[], said: readonly string[]): boolean {
   const parts = [...new Set(quotes.flatMap((quote) => quote.split(/[.!?\n]+/)).map(squashSaid).filter(Boolean))], whole = new Set(said.flatMap(sentences));
   return parts.length > 0 && parts.every((needle) => (needle.length < SHORT ? whole.has(needle) : saidByFounder(needle, said) && !cutShort(needle, whole)));
 }
-const DIGIT = "영일이삼사오육칠팔구", UNIT: Record<string, number> = { 십: 10, 백: 100, 천: 1000, 만: 10_000, 억: 100_000_000 };
-/** '9천' · '1만5천' · '오십만' → 수. 만 · 억은 앞에 쌓인 수에 곱한다 */
-function valueOf(text: string): number {
-  let total = 0, block = 0, now: number | null = null;
-  for (const [part] of text.replace(/[,\s]/g, "").matchAll(/\d+(?:\.\d+)?|[가-힣]/g)) {
-    const unit = UNIT[part];
-    if (!unit) { now = DIGIT.includes(part) ? DIGIT.indexOf(part) : Number(part); continue; }
-    if (unit < 10_000) block += (now ?? 1) * unit; else { total += ((block + (now ?? 0)) || 1) * unit; block = 0; }
-    now = null;
-  }
-  return total + block + (now ?? 0);
-}
-/** 글에 적힌 수 — '9천원' · '9,000원' · '구천 원'은 같은 수다(한글로 쓴 수는 '원 · 개월'이 붙은 것만). 단위(만 · 천)로 이어진 것만 한 수다 — '매달 10, 5만원'은 10 과 5만 */
-const NUMBER = "\\d+(?:,\\d{3})*(?:\\.\\d+)?", UNITS = "\\s*[십백천만억]+", NUMBERS = new RegExp(`(?:${NUMBER}${UNITS}\\s*)*${NUMBER}(?:${UNITS})?|[영일이삼사오육칠팔구십백천만억]+(?=\\s*(?:원|개월|퍼센트|프로))|(?<![가-힣])[일이삼사오육칠팔구십백천]+[천만억](?![가-힣]*[개년월일])`, "g");
-/** 우리말로 센 수 — '석 달' · '두 배' */
-const NATIVE: Record<string, number> = { 한: 1, 두: 2, 세: 3, 석: 3, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20 }, NATIVES = new RegExp(`(?<![가-힣])(${Object.keys(NATIVE).join("|")})(?=\\s*(?:달|배|번|시간|명|주|해|끼|잔|개|날))`, "g"), DAYS: Record<string, number> = { 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5 };
-const numbersIn = (text: string) => { const plain = text.normalize("NFKC"); return [...[...plain.matchAll(NUMBERS)].map(([run]) => valueOf(run)), ...[...plain.matchAll(NATIVES)].map(([, word]) => NATIVE[word!]!), ...Object.keys(DAYS).filter((word) => plain.includes(word)).map((word) => DAYS[word]!)]; };
 /** 값의 수가 모두 근거로 댄 그 문장에 있나 — 대화 전체를 보면 '매달 10일'의 10 이 '교통비 월 10만원'의 근거가 된다 */
 const numbersSaid = (value: string, quotes: readonly string[]) => { const all = new Set(quotes.flatMap(numbersIn)); return numbersIn(value).every((number) => all.has(number)); };
 
 /** 약속마다(가운뎃점 · 쉼표로 나눈 것) 그 낱말 하나는 근거로 댄 문장에 있나 — 지어낸 특약('무단결근 시 벌금')이 아무 문장이나 대고 들어가지 않게 */
 function worded(value: string, quotes: readonly string[]): boolean {
   const from = quotes.map(squashSaid).join("\n");
-  return value.split(/\s*[·,;]\s*(?!\d{3})/).every((part) => { const words = (part.match(/[가-힣]{2,}/g) ?? []).filter((word) => !COMMON.test(word)); return !words.length || words.some((word) => from.includes(word.slice(0, 2))); });
+  return value.split(/\s*[·,;()]\s*(?!\d{3})|\s+(?:및|그리고)\s+/).every((part) => { const words = (part.match(/[가-힣]{2,}/g) ?? []).filter((word) => !COMMON.test(word)); return !words.length || words.some((word) => from.includes(word.slice(0, 2))); });
 }
 /** make_document fields 의 약속 칸을 읽는다. said: 이 대화에서 손님이 쓴 말 전부 */
 export function readPromises(kind: DocumentAskKind | null | undefined, fromAi: unknown, said: readonly string[]): PromiseRead {
@@ -87,7 +71,7 @@ export function withPromises(kind: DocumentAskKind | null | undefined, before: R
 const patterns = new Map<string, RegExp>();
 const pattern = (source: string) => { let found = patterns.get(source); if (!found) patterns.set(source, (found = new RegExp(source))); return found; };
 /** 다른 칸의 값(가게 이름 '한빛보험' · 하는 일 '숙소 청소')을 덜어 낸 글 — 그 글자는 약속 이야기가 아니다 */
-const apart = (kind: DocumentAskKind | null | undefined, line: string) => Object.values(givenFields(kind, [line])).reduce((text, value) => (value ? text.split(value).join(" ") : text), line.replace(/[^\S\n]+/g, " "));
+const apart = (kind: DocumentAskKind | null | undefined, line: string) => Object.values(givenFields(kind, [line])).reduce((text, value) => (value ? text.split(value).join(" ") : text), line.replace(/[^\S\n]+/g, " ").replace(/ ?\n[ \n]*/g, "\n"));
 /** 이 글에 그 꼴이 있나 — 다른 칸의 값을 덜어 낸 뒤에도 남는 것만(덜어 내는 셈은 꼴이 보일 때만) */
 const stands = (kind: DocumentAskKind | null | undefined, line: string, test: (text: string) => boolean) => test(line) && test(apart(kind, line));
 /** 손님 말이 이 칸 이야기를 꺼냈나 — 값을 읽지 않는다. 적은 것을 보여 줄지, AI 에게 다시 읽게 할지만 정한다 */
@@ -135,8 +119,9 @@ export function promiseLine(kind: DocumentAskKind | null | undefined, now: Recor
 }
 /** 이미 만든 계약서에 적힌 약속 전부 · 손님이 꺼냈는데 적지 않은 칸(고치지 않고 서명할 때). 보일 것이 없으면 빈 글 */
 export const promisesOn = (kind: DocumentAskKind | null | undefined, now: Record<string, string>, open: ReadonlyMap<string, boolean>): string => promiseLine(kind, now, now, { read: {}, unsure: {} }, open);
-/** 한 차례에 계약서가 여럿이면 누구 것인지와 함께 */
-export const promisesOf = (title: string, line: string): string => `${SAY.whose.replace("{title}", title)}\n${line}`;
+/** 누구 것인지와 함께 — 한 차례에 여럿(bare)이면 되풀이되는 앞뒤 말은 빼고 줄만 */
+export const promisesOf = (title: string, line: string, bare = false): string => [SAY.whose.replace("{title}", title), ...line.split("\n").filter((item) => !bare || ![SAY.lead, SAY.stands, SAY.wrong].includes(item))].join("\n");
+export const PROMISE_WRONG = SAY.wrong, WHO_LINE = SAY.who;
 /** 카드를 잡았을 때의 글 — 적힌 약속 + 그대로 서명받는 길(계약서가 여럿이면 이름을 넣어) */
 export const promisesHeld = (line: string, name = ""): string => `${line}\n${name ? SAY.keepOf.replace("{name}", name) : SAY.keep}`;
 /** 이미 만든 계약서에 적힌 것 — 이번 말이 다른 값을 준 칸(changed)을 먼저, 이어서 약속(promisesOn) */
