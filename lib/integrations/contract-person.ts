@@ -2,9 +2,9 @@ import raw from "../../data/talk/document-asks.json";
 import type { DocSpec } from "../artifacts/types";
 import { signFlowKind, signFlowLines } from "./sign-follow";
 import { documentKind, type DocumentAskKind } from "./document-asks";
-import { cleanValue, flat, givenFields, kindFields, readFields, signerField } from "./document-fields";
-import { writtenPromises } from "./document-promises";
-import { amountsOver, numbersIn } from "./numbers-said";
+import { calledByName, cleanValue, flat, givenFields, kindFields, readFields, saidIn, signerField, withoutRefused, type DocField } from "./document-fields";
+import { strayFields, writtenPromises } from "./document-promises";
+import { amountsOver, moneyIn, numbersIn } from "./numbers-said";
 import { daysIn, reckonedDates, saysYes, spelled, wordIn } from "./value-match";
 import { withEunNeun } from "../josa";
 import type { TalkToolContext } from "../talk/tools";
@@ -61,6 +61,7 @@ const literal = (person: string, line: string) => Boolean(given(person)) && !WOR
 /** 앞 사람과 같은 조건이라는 말 */
 const SAME = new RegExp((raw as unknown as { sameTerms: string }).sameTerms);
 /** 여러 사람에게 한꺼번에 — '둘 다 서명 받아 주세요' */
+const { another, replyKeep } = (raw as unknown as { whichSay: { another: string; replyKeep: string } }).whichSay, ANOTHER = new RegExp(another), KEEP = new RegExp(replyKeep), RECENT = 6;
 const EACH = new RegExp((raw as unknown as { each: string }).each);
 /** 누구의 계약서든 같은 칸(표의 shared — 가게 이름 · 대표자 · 주소) */
 function sharedFields(kind: DocumentAskKind, lines: readonly string[]): Record<string, string> {
@@ -159,13 +160,48 @@ export const agreedTo = (ours: string | undefined, reply: string): string => (ou
 /** 그렇게 답한 값 — 칸마다 */
 export const agreedFields = (kind: DocumentAskKind, agreed: string): Record<string, string> => Object.fromEntries(agreed.split("\n").flatMap((line) => kindFields(kind).flatMap((field) => { const value = line.startsWith(`${withEunNeun(field.label)} `) ? cleanValue(field, line.slice(field.label.length + 2)) : ""; return value ? [[field.id, value]] : []; })));
 const WROTE = (raw as unknown as { promiseSay: { lead: string } }).promiseSay.lead;
-/** 우리가 '계약서에 이렇게 적었어요'라고 보여 준 날짜 — 어제 '내일부터'를 셈해 적은 날짜는 오늘 다시 셈하면 하루 밀린다 */
-const shownDates = (ours: string): string[] => ours.split(/\n\s*\n/).filter((block) => block.includes(WROTE)).flatMap((block) => [...block.matchAll(/^- [^:\n]+: ((?:\d{4}년 )?\d{1,2}월 \d{1,2}일)$/gm)].map(([, date]) => date!));
-/** 손님의 말 전부 — 우리가 쓴 값에 '네'라고 한 것 · '다음 달 5일'을 셈한 날짜 · 그렇게 셈해 적었다고 보여 준 날짜까지 */
+/** 우리가 '계약서에 이렇게 적었어요'라고 보여 준 글과 그 값들 — 셈해 적은 값('내일부터' · '3일 당겨')은 손님 말에 그 글자가 없고, 오늘 다시 셈하면 밀린다 */
+const wroteBlocks = (ours: string): string[] => ours.split(/\n\s*\n/).filter((block) => block.includes(WROTE));
+const shownValues = (ours: string): string[] => wroteBlocks(ours).flatMap((block) => [...block.matchAll(/^- [^:\n]+: (.+)$/gm)].map(([, value]) => value!));
+/** 손님의 말 전부 — 우리가 쓴 값에 '네'라고 한 것 · '다음 달 5일'을 셈한 날짜 · 적었다고 보여 준 값까지 */
 export function saidWith(context: Pick<TalkToolContext, "said" | "history" | "now">): string[] {
   const turns = context.history ?? [], agreed = [...turns, { role: "user", text: String(context.said.at(-1) ?? "") }].map((turn, index, all) => (turn.role === "user" && all[index - 1]?.role === "assistant" ? agreedTo(all[index - 1]!.text, turn.text) : "")).filter(Boolean);
   const spoken = context.said.map((line) => String(line ?? "")), at = typeof context.now === "function" ? context.now() : new Date();
-  return [...agreed, ...turns.flatMap((turn) => (turn.role === "assistant" ? shownDates(turn.text) : [])), ...spoken.flatMap((line) => reckonedDates(line, at)), ...spoken];
+  return [...agreed, ...turns.flatMap((turn) => (turn.role === "assistant" ? shownValues(turn.text) : [])), ...spoken.flatMap((line) => reckonedDates(line, at)), ...spoken];
+}
+/**
+ * 적힌 값(old)을 적은 뒤에 한 말들 — 거꾸로 거슬러, 우리가 '이렇게 적었어요 - 시급: 12,000원'이라고 보여 준 뒤나 손님이 그 값을 말한 곳에서 멈춘다. 이번 말은 늘 들어간다.
+ * 한 말에 옛 값과 새 값이 함께 있으면('12,000원으로요. 지금은 11,000원이잖아요') 그 말은 새 값의 근거다
+ */
+export function saidSince(context: Pick<TalkToolContext, "said" | "history" | "now">, whose: Whose, field: DocField, old: string, value: string): { all: string[]; spoken: string[] } | undefined {
+  // 서명할 사람의 이름은 어느 계약서인지를 정하는 값이다 — 누구 것인지 물은 뒤의 답까지 which-contract.ts 가 따로 본다
+  if (field.id === signerField(whose.kind)) return undefined;
+  const turns = context.history ?? [], said = context.said.map((line) => String(line ?? "")), at = typeof context.now === "function" ? context.now() : new Date(), name = whose.written[signerField(whose.kind) ?? ""] ?? "", all: string[] = [], spoken: string[] = [];
+  const plain = (text: string) => text.replace(/^\d{4}\s*년\s*/, "").replace(/^매[주달월]\s*/, ""), holds = (text: string, line: string) => (field.shape === "money" ? numbersIn(text).some((number) => moneyIn(line).includes(number)) : saidIn(plain(text), [line]));
+  const row = `- ${field.label}: ${old}`, users = turns.flatMap((turn, index) => (turn.role === "user" ? [index] : []));
+  for (let back = 0; back < said.length; back++) {
+    const line = said[said.length - 1 - back]!, index = back === 0 ? turns.length : users[users.length - back] ?? -1, next = back === 1 ? turns.length : users[users.length - back + 1] ?? turns.length;
+    if (back > 0) {
+      // 새 직원 이야기('한 명 더 뽑았어요. 시급 10,500원이에요')가 아니면, 누구 것인지 말하지 않은 말('시급 12,000원으로 바꿔 주세요' 뒤에 '김민지 거요')은 앞사람 이야기로 세어져 있어도 근거다
+      const theirs = whose.others.has(line), ours = index >= 0 ? turns.slice(index + 1, next).filter((turn) => turn.role === "assistant").map((turn) => turn.text) : [], clean = withoutRefused(line);
+      if (ours.some((text) => wroteBlocks(text).some((block) => block.split("\n").some((item) => item.trim() === row)) && (!whose.crowd || !name || text.includes(name))) || (!theirs && holds(old, clean) && !(value && holds(value, clean)))) break;
+      if ((ANOTHER.test(line) && !(name && line.includes(name))) || (theirs && !whose.lines.includes(line))) continue;
+    }
+    const before = index > 0 && turns[index - 1]?.role === "assistant" ? turns[index - 1]!.text : "", agreed = agreedTo(before, line);
+    all.unshift(...(agreed ? [agreed] : []), ...reckonedDates(line, at), line);
+    spoken.unshift(line);
+  }
+  return { all, spoken };
+}
+/** 손님이 말한 요일 · 시각 · 날인데 그 칸에 적히지 않은 것('토요일도 나와요') — 그 칸의 값을 적거나 보인 뒤에 한 말에서만 본다('이대로 서명 받아 줘'면 없음). 이 차례에 고친 칸은 뺀다. 이 계약 이야기인지는 AI 가 읽는다 */
+export function strayOf(context: Pick<TalkToolContext, "said" | "history" | "now" | "turn">, whose: Whose, written: Record<string, string>): DocField[] {
+  if (whose.mixed || KEEP.test(String(context.said.at(-1) ?? ""))) return [];
+  const turns = context.history ?? [], name = written[signerField(whose.kind) ?? ""] ?? "";
+  return strayFields(whose.kind, written, (field) => {
+    if (context.turn?.rewrote?.includes(`${whose.id}:${field.id}`)) return "";
+    const row = `- ${field.label}: ${written[field.id]}`, shown = turns.map((turn) => turn.role === "assistant" && turn.text.split("\n").some((item) => item.trim() === row) && (!whose.crowd || turn.text.includes(name))).lastIndexOf(true);
+    return (saidSince(context, whose, field, written[field.id]!, "")?.spoken ?? []).slice(-Math.min(RECENT, shown < 0 ? RECENT : turns.slice(shown + 1).filter((turn) => turn.role === "user").length + 1)).join("\n");
+  });
 }
 /** 이 대화에서 쓴 계약서인가 — 적힌 값이 모두 이 대화의 손님 말에 있나. 다른 대화에서 만든 예전 계약서는 아니다(정해진 말로 바꾼 값 · 코드가 정한 값 · 코드가 붙인 해 · 약속은 보지 않는다) */
 export function ofThisTalk(kind: DocumentAskKind, written: Record<string, string>, said: readonly string[]): boolean {
@@ -182,7 +218,9 @@ export const personValues = (whose: Whose, said: readonly string[], all = false)
   const { kind, id, written, lines, mine, read, signer } = whose, key = signerField(kind) ?? "", from = all && !id ? mine : read, latest = lines.slice(-1);
   const heard = (list: readonly string[], common: readonly string[]) => ({ ...sharedFields(kind, common), ...givenFields(kind, list) });
   const now = heard(from.filter((line) => line === latest[0]), latest), kept = id && ofThisTalk(kind, written, said) ? Object.fromEntries(kindFields(kind).filter((field) => written[field.id] && !field.derive && !field.ask_ai).map((field) => [field.id, written[field.id]!])) : {};
-  const { [key]: _loose, ...values } = { ...heard(from, lines), ...kept, ...whose.told, ...now } as Record<string, string>;
+  // '가게는 …'에서 코드가 읽은 글로는 이미 적힌 가게 이름을 덮지 않는다 — 가게 이야기일 수 있다(2026-12-28 독립 대조 14차). '가게 이름은 …'이거나 AI 가 넘긴 값만 바꾼다
+  const stay = Object.fromEntries(kindFields(kind).filter((field) => kept[field.id] && !calledByName(field, String(lines.at(-1) ?? ""))).map((field) => [field.id, kept[field.id]!]));
+  const { [key]: _loose, ...values } = { ...heard(from, lines), ...kept, ...whose.told, ...now, ...stay } as Record<string, string>;
   return { ...values, ...(signer ? { [key]: signer } : {}) };
 };
 /** AI 가 성을 빼고 넘긴 이름('민지')은 그 사람의 온전한 이름으로 — 계약서의 근로자 이름에서 성이 사라졌다(2026-12-28). 바로잡기 전의 옛 이름은 손님이 이번 말에 다시 말했을 때만('김민지라고 잘못 말했던'은 아니다) */

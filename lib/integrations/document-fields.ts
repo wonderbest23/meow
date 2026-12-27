@@ -2,7 +2,7 @@ import raw from "../../data/talk/document-asks.json";
 import type { DocSpec } from "../artifacts/types";
 import type { DocumentAskKind } from "./document-asks";
 import { amountsIn, amountsOver, changedFrom, numbersIn, withoutChange } from "./numbers-said";
-import { changeSaid, groundedYear, onlyPiece, samePieces, wholeDays } from "./value-match";
+import { changeSaid, dayWords, groundedYear, movedValue, onlyPiece, reckonedDates, samePieces, wholeDays, withoutMoves } from "./value-match";
 
 /*
  * 서명할 문서의 칸 한 표(data/talk/document-asks.json kinds[].fields) — 묻는 목록 · 빈 칸 검사 · 대화 → 문서 칸 옮기기가 같은 표를 읽는다.
@@ -27,11 +27,11 @@ export type DocField = {
   /** 손님이 말하지 않으면 코드가 정하는 값 */ derive?: "today";
   /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true; /** 약속 칸 — AI 에게 주는 설명 */ tell?: string; /** 손님이 그 이야기를 꺼냈는지(값을 읽지 않는다) — mention: 그대로 · loose: 다른 칸의 값(가게 이름 · 하는 일)을 덜어 낸 글에서 · touch: 이미 적힌 약속이 있을 때만 · others: 이름이 비슷한 다른 이야기(화재보험) */ mention?: string; loose?: string; touch?: string; others?: string; /** 다시 써 달라고 할 때의 보기 */ example?: string;
 };
-type FieldParse = { split: string; marker: string; also: string; alsoShapes: string[]; tails: string; change: string; request: string; honor: string; unknown: string; instead: string; notNames: string[]; notNameLetters: string; shapes: Record<string, string>; signCells: string[] };
+type FieldParse = { split: string; marker: string; also: string; alsoShapes: string[]; tails: string; change: string; request: string; story: Record<"same" | "nameWord" | "verb" | "plain" | "copula" | "joined" | "other" | "loose", string>; honor: string; unknown: string; instead: string; notNames: string[]; notNameLetters: string; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
 const NOT_NAME = new RegExp(PARSE.notNameLetters);
 /** 손님이 쓴 글 그대로인 칸 — 가게 이름 · 주소 · 하는 일 */
-const WORDY = new Set(["text", "address", "job"]);
+export const WORDY = new Set(["text", "address", "job"]);
 type SignNeedsText = { blanks: string; blanksAny: string };
 const NEEDS = (raw as unknown as { signNeeds: SignNeedsText }).signNeeds;
 export const BLANK = "확인 필요";
@@ -42,7 +42,7 @@ const squash = (text: string) => text.replace(/\s+/g, "");
 /** 견줄 때의 글 — 빈칸 · 쉼표 · 가운뎃점을 뺀다 */
 export const flat = (text: string) => text.replace(/[\s,·]/g, "");
 
-const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), CHANGE = new RegExp(PARSE.change), REQUEST = new RegExp(PARSE.request), HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), INSTEAD = new RegExp(PARSE.instead, "g");
+const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), CHANGE = new RegExp(PARSE.change), REQUEST = new RegExp(PARSE.request), STORY = Object.fromEntries(Object.entries(PARSE.story).map(([key, word]) => [key, new RegExp(word)])) as Record<keyof typeof PARSE.story, RegExp>, HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), INSTEAD = new RegExp(PARSE.instead, "g");
 /** 칸 이름과 값 사이 — '을 · 를'은 바꿔 달라는 말('주휴일을 월요일로 바꿔 주세요')에서만. '주소를 알려 드릴게요'의 뒷말은 값이 아니다 */
 const MARKER = `(?:${PARSE.marker}|\\s*(?:을|를)\\s+(?=[^\\n]{1,60}?${PARSE.change}))`;
 const SHAPES = Object.fromEntries(Object.entries(PARSE.shapes).map(([key, source]) => [key, new RegExp(source)]));
@@ -76,8 +76,22 @@ export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocFiel
 }
 /** 이어진 빈칸 · 줄바꿈은 하나로(줄은 그대로 나뉜다) — 빈칸 · 줄바꿈만 수천 개 붙여 넣은 글에서 표의 꼴 검사가 몇십 초 걸리지 않게 */
 const oneSpace = (line: unknown) => String(line ?? "").replace(/[^\S\n]+/g, " ").replace(/ ?\n[ \n]*/g, "\n");
+/** 손님이 물린 값을 덜어 낸 말 */
+export const withoutRefused = (line: string): string => oneSpace(line).replace(INSTEAD, "");
 /** 손님이 아니라고 한 값 — '월·수·금 말고 화·목으로'의 '월·수·금' · '서빙이 아니라'의 '서빙' */
 export const refusedValues = (line: string): string[] => [...oneSpace(line).matchAll(INSTEAD)].flatMap(([run]) => { const word = run.replace(/\s*(?:말고|아니고|아니라|에서)\s*$/, "").trim(); return [...new Set([word, word.replace(/(?:이|가)$/, "").trim()])]; }).filter(Boolean);
+/** 글 칸에서 코드가 읽은 글이 값이 아니라 이야기인가(표: story) — '가게가 요즘 바빠서 …'가 가게 이름이 되었다(2026-12-28 독립 대조 14차). named: 칸을 이름으로 부른 말('가게 이름은 …') · run: 다듬기 전 글 */
+function isStory(field: DocField, named: boolean, run: string, value: string): boolean {
+  if (!WORDY.has(field.shape)) return false;
+  // '이사했 · 크게 써 놨어' — 지난 일을 말하는 끝(받침 ㅆ)
+  const stem = value.replace(/[어다]$/, "");
+  if (STORY.same.test(value) || (stem.charCodeAt(stem.length - 1) - 0xac00) % 28 === 20) return true;
+  if (field.shape !== "text" || named) return false;
+  const rest = run.slice(run.indexOf(value) + value.length);
+  return STORY.verb.test(rest) || (!rest.trim() && STORY.plain.test(value)) || STORY.joined.test(value) || STORY.other.test(value) || (!STORY.copula.test(rest) && STORY.loose.test(value));
+}
+/** 그 칸을 이름으로 불렀나 — '가게 이름은 · 주소는 · 하는 일은'. '가게는 …'은 가게 이야기일 수 있다 */
+export const calledByName = (field: DocField, line: string): boolean => field.shape !== "text" || STORY.nameWord.test(line);
 /** 손님 말 한 줄의 짧은 마디들 */
 const clauses = (line: string) => line.split(SPLIT).filter((part): part is string => typeof part === "string").map((part) => part.trim()).filter(Boolean);
 
@@ -89,14 +103,15 @@ export function givenFields(kind: DocumentAskKind | null | undefined, lines: rea
   const fields = kindFields(kind).filter((field) => !field.ask_ai), out: Record<string, string> = {};
   for (const line of [...lines].map((item) => oneSpace(item).replace(INSTEAD, "")).reverse()) {
     // 금액 칸은 '500원 올려 주세요'의 바뀌는 폭을 덜어 낸 글에서 — 시급 500원으로 적힌 계약서에 서명 카드가 나갔다(2026-12-28 독립 대조)
-    const whole = line, parts = clauses(whole), sums = withoutChange(whole), same = sums === whole;
+    //   날 · 시간 칸도 같다('월급날을 3일 당겨 주세요'의 3일)
+    const whole = withoutMoves(line), parts = clauses(whole), sums = withoutChange(whole), same = sums === whole;
     for (const field of fields) {
       if (out[field.id] !== undefined) continue;
       const line = field.shape === "money" && !same ? sums : whole, every = line === whole ? parts : clauses(line);
       const { cues, finds } = patternsOf(field);
       let value = "";
       for (const find of finds) { const match = line.match(find)?.[1]; if (match && (value = cleanValue(field, match))) break; }
-      if (!value) outer: for (const part of every) for (const cue of cues) { const match = part.match(cue)?.[1]; if (match && (value = cleanValue(field, match))) break outer; }
+      if (!value) outer: for (const part of every) for (const cue of cues) { const match = part.match(cue)?.[1]; if (match && (value = cleanValue(field, match)) && !isStory(field, STORY.nameWord.test(part.slice(0, part.indexOf(match))), match, value)) break outer; value = ""; }
       // '음료 만들고 계산하는 거예요'에서 끊긴 '음료 만들'은 하는 일이 아니다
       if (value && field.shape === "job" && /^(?:고|며|면서)\s/.test(whole.slice(whole.indexOf(value) + value.length))) value = "";
       if (value) out[field.id] = value;
@@ -108,11 +123,11 @@ export function givenFields(kind: DocumentAskKind | null | undefined, lines: rea
 /** 다른 칸의 값으로 말한 글자를 덜어 낸 말 — '주휴일은 토요일로'의 토요일은 일하는 요일의 근거가 아니다 */
 const apartFrom = (kind: DocumentAskKind | null | undefined, field: DocField, line: string): string => Object.entries(givenFields(kind, [line])).reduce((text, [id, value]) => (id !== field.id && value ? text.split(value).join(" ") : text), line);
 /** 적은 까닭을 보일 칸(composed) · 근거를 찾지 못한 값(unfit — 해가 없으면 at 기준 다가오는 해를 붙여 묻는다) */
-export type FieldNotes = { /** 바로 앞에 우리가 물은 값 */ offered?: Record<string, string>; /** 손님이 쓴 글자 그대로 — '모레'를 셈한 날짜는 여기에 없어 무엇을 적었는지 보인다 */ own?: readonly string[]; composed: string[]; unfit: Record<string, string>; at: Date };
+export type FieldNotes = { /** 바로 앞에 우리가 물은 값 */ offered?: Record<string, string>; /** 지금 적힌 값을 적은 뒤에 한 말들 — 적힌 값을 바꾸는 근거는 여기서만 찾는다. all: '네'라고 한 값 · 셈한 날짜까지 · spoken: 손님이 쓴 그대로 */ since?: (field: DocField, old: string, value: string) => { all: string[]; spoken: string[] } | undefined; /** 손님이 쓴 글자 그대로 — '모레'를 셈한 날짜는 여기에 없어 무엇을 적었는지 보인다 */ own?: readonly string[]; composed: string[]; unfit: Record<string, string>; /** 앞서 적혀 있던 값을 AI 가 다시 넘긴 칸 */ stale?: string[]; /** 물은 값에 '네'라고 한 칸 → 그 값 */ agreed?: Record<string, string>; /** 물은 값을 마다했다('그냥 두세요') */ declined?: boolean; at: Date };
 /** AI 가 make_document fields 로 넘기는 칸 — 꼭 필요한 칸 + 표가 허락한 칸(ask_ai) */
 const fromTool = (field: DocField) => field.required || field.ask_ai === true;
 /** 값이 손님 말에 있나(빈칸 · 쉼표 · 가운뎃점은 견주지 않는다) — AI 가 넘긴 값을 믿기 전에. 수로 시작하는 값은 더 긴 수의 끝이 아니어야 한다('1월 5일' ← '11월 5일') */
-const saidIn = (value: string, lines: readonly string[]) => { const apart = (text: string) => flat(text.replace(/(?<=\d)\s+(?=\d)/g, "|")), needle = apart(value), from = /^\d/.test(needle); return needle.length > 0 && lines.some((line) => { const text = apart(String(line ?? "")); for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) if (!from || !/\d/.test(text[at - 1] ?? "")) return true; return false; }); };
+export const saidIn = (value: string, lines: readonly string[]) => { const apart = (text: string) => flat(text.replace(/(?<=\d)\s+(?=\d)/g, "|")), needle = apart(value), from = /^\d/.test(needle); return needle.length > 0 && lines.some((line) => { const text = apart(String(line ?? "")); for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) if (!from || !/\d/.test(text[at - 1] ?? "")) return true; return false; }); };
 /**
  * 문서에 넣을 칸 값 — AI 가 넘긴 값(make_document fields — 손님이 이 대화에서 말한 것만) 위에, 빈 칸은 손님 말에서 코드가 찾은 값(givenFields)
  */
@@ -120,32 +135,61 @@ export function documentFieldValues(kind: DocumentAskKind | null | undefined, li
   const out = read ? { ...read } : givenFields(kind, lines);
   const ai = fromAi && typeof fromAi === "object" ? fromAi as Record<string, unknown> : {};
   for (const field of kindFields(kind).filter((item) => item.required)) {
-    // 바뀐 조각만 넘겼으면('월·수·금·토' · '7시까지') 적힌 값의 나머지를 붙인 것이 값이다(clean)
-    const given = typeof ai[field.id] === "string" ? (ai[field.id] as string).trim() : "";
-    const recent = lines.slice(-3).reverse().map((line) => String(line ?? "")), old = written[field.id] ?? "", clean = given ? cleanValue(field, wholeDays(field, given, old)) : "", dated = field.shape === "date" && clean ? groundedYear(clean, `${old} ${notes?.offered?.[field.id] ?? ""}`, recent) : clean;
-    // 정해진 말로 바꾼 값('계좌이체' → '근로자 명의 계좌로 입금')은 AI 가 넘긴 글이 손님 말에 있는지로 본다
-    // 돈은 수로 견준다 — 손님은 '만이천원', AI 는 '12,000원'.
-    //   올리고 내린 금액은 적힌 금액에서 셈해 맞을 때만 — 바뀌는 폭(500원)은 금액이 아니다
-    if (field.shape === "money") {
-      const now = numbersIn(written[field.id] ?? "")[0], over = amountsOver(lines), wide = (number: number) => now !== undefined && number * 2 >= now && lines.some((line) => amountsIn(String(line ?? "")).includes(number));
-      if (clean && numbersIn(clean).every((number) => over.has(number) || wide(number) || (now !== undefined && changedFrom(now, String(lines.at(-1) ?? "")).includes(number)))) out[field.id] = clean;
-      else if (clean && notes) notes.unfit[field.id] = clean;
-      continue;
-    }
-    const value = dated ?? clean;
-    if (!value) continue;
-    // 적힌 값을 고칠 때는 조각으로도 본다('6시 말고 7시까지' → '월·수·금 오후 2시부터 7시까지'). 한 조각만 넘긴 값으로는 덮지 않는다
-    const piece = onlyPiece(field, value, old);
-    // 손님 말에서 코드가 온전한 값을 읽었으면 AI 가 넘긴 한 조각보다 그것이 먼저다('화·목 2시부터 7시까지로'에 '7시까지')
-    if (onlyPiece(field, given, old) && out[field.id] && out[field.id] !== old && !onlyPiece(field, out[field.id]!, old)) continue;
-    if (!piece && (saidIn(value, lines) || saidIn(given, lines))) { out[field.id] = value; if (value !== clean || ((field.shape === "days" || field.shape === "date") && !saidIn(value, notes?.own ?? lines))) notes?.composed.push(field.id); }
-    // 코드가 손님 말에서 읽은 값과 같은 뜻이면 그대로
-    else if (out[field.id] && samePieces(field, value, out[field.id]!)) continue;
-    else if (!piece && dated !== null && changeSaid(field, value, old, recent.map((line) => apartFrom(kind, field, line)), notes?.offered?.[field.id])) { out[field.id] = value; notes?.composed.push(field.id); }
-    // 글 칸은 코드가 손님 말에서 떼어 낸 글('영어로 바꿔 주세요'의 '영어')도 믿지 않는다 — AI 와 다르면 적힌 값을 두고 묻는다
-    else if (notes) { if (WORDY.has(field.shape) && old) out[field.id] = old; notes.unfit[field.id] = field.year === "upcoming" ? withYear(value, notes.at) : value; }
+    const given = typeof ai[field.id] === "string" ? (ai[field.id] as string).trim() : "", old = written[field.id] ?? "";
+    const yes = old ? notes?.agreed?.[field.id] : undefined;
+    // 코드가 시각만 읽었으면('민지는 10시부터 2시까지') 적힌 요일을 붙인다 — 요일이 사라진 계약서가 되었다
+    if (old && out[field.id] && onlyPiece(field, out[field.id]!, old)) out[field.id] = wholeDays(field, out[field.id]!, old);
+    // 우리가 물은 값에 '네'라고 했으면 그 값이 답이다 — AI 가 다르게 넘겨도
+    if (yes && !sameValue(field, given, yes)) out[field.id] = yes;
+    else if (given) fromReader(kind, field, given, old, lines, out, notes);
+    // 코드가 손님 말에서 읽어 적힌 값을 바꾼 칸(AI 는 넘기지 않았거나 다르게 읽었다)은 무엇을 적었는지 보인다
+    if (old && out[field.id] && !sameValue(field, out[field.id]!, old) && !sameValue(field, out[field.id]!, given)) notes?.composed.push(field.id);
   }
   return out;
+}
+/** 같은 뜻으로 적은 값인가 — '11000원'과 '11,000원' · '매주 일요일'과 '일요일' */
+const sameValue = (field: DocField, one: string, two: string): boolean => flat(one) === flat(two) || (field.shape === "money" ? numbersIn(one).join() === numbersIn(two).join() : samePieces(field, one, two));
+/** AI 가 넘긴 칸 하나(given)를 근거와 견주어 out 에 적거나, 적지 않고 notes.unfit 에 남긴다 */
+function fromReader(kind: DocumentAskKind | null | undefined, field: DocField, given: string, old: string, lines: readonly string[], out: Record<string, string>, notes?: FieldNotes): void {
+  const put = (value: string, show: boolean) => { out[field.id] = value; if (show) notes?.composed.push(field.id); };
+  // 적힌 값을 바꾸는 근거는 그 값을 적은 뒤에 한 말이다 — '주휴일은 토요일로'에 AI 가 앞의 시급까지 다시 넘기자 올린 시급이 말없이 옛 값으로 돌아갔다(2026-12-28 독립 대조 14차)
+  const since = old ? notes?.since?.(field, old, given) : undefined, heard = since?.all ?? lines, spoken = (since?.spoken ?? lines).slice(-3).reverse().map((line) => String(line ?? ""));
+  // 정해진 말로 바꾼 값('계좌이체' → '근로자 명의 계좌로 입금')은 AI 가 넘긴 글이 손님 말에 있는지로 본다
+  // 돈은 수로 견준다 — 손님은 '만이천원', AI 는 '12,000원'.
+  //   올리고 내린 금액은 적힌 금액에서 셈해 맞을 때만 — 바뀌는 폭(500원)은 금액이 아니다
+  if (field.shape === "money") {
+    const clean = cleanValue(field, given), now = numbersIn(old)[0], over = amountsOver(heard), plain = new Set(heard.flatMap((line) => amountsIn(String(line ?? "")))), numbers = numbersIn(clean);
+    const wide = (number: number) => now !== undefined && number * 2 >= now && plain.has(number), summed = (number: number) => now !== undefined && changedFrom(now, String(lines.at(-1) ?? "")).includes(number);
+    if (clean && numbers.every((number) => number === now || over.has(number) || wide(number) || summed(number))) put(clean, numbers.some((number) => number !== now && !plain.has(number)));
+    else if (clean && notes) { if (since && numbers.every((number) => amountsOver(lines).has(number))) (notes.stale ??= []).push(field.id); notes.unfit[field.id] = clean; }
+    return;
+  }
+  // 바뀐 조각만 넘겼으면('월·수·금·토' · '7시까지') 적힌 값의 나머지를 붙인 것이 값이다(clean)
+  const clean = cleanValue(field, wholeDays(field, given, old)), dated = field.shape === "date" && clean ? groundedYear(clean, `${old} ${notes?.offered?.[field.id] ?? ""}`, spoken) : clean, value = dated ?? clean;
+  if (!value) return;
+  // '3일 당겨 주세요 · 10분 더' — 적힌 값에서 코드가 셈한 값과 같아야 한다. 폭(3일)은 값이 아니다
+  const moved = spoken.map((line) => movedValue(field, old, line)).find(Boolean) ?? "", words = heard.map((line) => withoutMoves(String(line ?? "")));
+  if (moved && samePieces(field, value, moved)) return put(value, true);
+  // 적힌 값을 고칠 때는 조각으로도 본다('6시 말고 7시까지' → '월·수·금 오후 2시부터 7시까지'). 한 조각만 넘긴 값으로는 덮지 않는다
+  const piece = onlyPiece(field, value, old);
+  // 손님 말에서 코드가 온전한 값을 읽었으면 AI 가 넘긴 한 조각보다 그것이 먼저다('화·목 2시부터 7시까지로'에 '7시까지')
+  if (onlyPiece(field, given, old) && out[field.id] && out[field.id] !== old && !onlyPiece(field, out[field.id]!, old)) return;
+  if (!piece && (saidIn(value, words) || saidIn(given, words))) return put(value, value !== clean || ((field.shape === "days" || field.shape === "date") && !saidIn(value, notes?.own ?? lines)));
+  // 코드가 손님 말에서 읽은 값과 같은 뜻이면 그대로
+  if (out[field.id] && samePieces(field, value, out[field.id]!)) return;
+  const clear = (line: string) => apartFrom(kind, field, withoutMoves(field.shape === "date" ? dayWords(line, value) : line));
+  if (!piece && dated !== null && changeSaid(field, value, old, spoken.map(clear), notes?.offered?.[field.id])) return put(value, true);
+  if (!notes) return;
+  // 마다한 값을 AI 가 또 넘겼다 — 다시 묻지 않는다
+  if (notes.declined && notes.offered?.[field.id] && sameValue(field, value, notes.offered[field.id]!)) { if (old) out[field.id] = old; return; }
+  if (since && (saidIn(value, lines) || saidIn(given, lines))) (notes.stale ??= []).push(field.id);
+  // 글 칸은 코드가 손님 말에서 떼어 낸 글('영어로 바꿔 주세요'의 '영어')도 믿지 않는다 — AI 와 다르면 적힌 값을 두고 묻는다
+  if (WORDY.has(field.shape) && old) out[field.id] = old;
+  // 묻는 값은 코드가 셈할 수 있으면 셈한 것('내일부터'를 하루 틀리게 넘겼을 때)
+  // '일 년만 할게요'에 AI 가 셈한 '2027년 12월 14일'은 해까지 묻는다 — 해를 떼면 나흘 뒤(2026년)로 물었다. 지난 날이면 AI 가 해를 잘못 붙인 것이라 다가오는 해로
+  const reckoned = field.shape === "date" ? reckonedDates(spoken[0] ?? "", notes.at) : [], on = field.shape === "date" ? clean.match(/^(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/) : null;
+  const ahead = on !== null && Date.UTC(Number(on[1]), Number(on[2]) - 1, Number(on[3])) >= notes.at.getTime() - 86400_000;
+  notes.unfit[field.id] = moved || (reckoned.length === 1 ? reckoned[0]! : ahead ? clean : field.year === "upcoming" ? withYear(value, notes.at) : value);
 }
 
 /** 문서 표의 칸 이름 → 표의 칸(끝이 같은 이름 가운데 가장 긴 것 · 괄호 속은 빼고 본다) */

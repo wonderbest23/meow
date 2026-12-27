@@ -3,12 +3,12 @@ import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
 import { askPromises, askSigner, holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showPromises, showSignedDocument, signerFromDocument, signShown } from "../sign-link/tool";
 import { makeSignDocument } from "../artifacts/talk";
-import { agreedFields, agreedTo, heardOf, keepsPromises, ofThisTalk, personValues, saidWith, whoseContract } from "./contract-person";
+import { agreedFields, agreedTo, heardOf, keepsPromises, ofThisTalk, personValues, saidWith, strayOf, whoseContract } from "./contract-person";
 import { askWhich, differs, documentHere, refusedIn, spokenDocument, toldTerms, whichContract, noContract, type Which, misnamed } from "./which-contract";
 import { notWritten } from "./not-written";
 import { carriesTerms, owedBlanks, signAllTerms, signFlowKind, signTermsGate } from "./sign-follow";
 import { givenFields, kindFields, kindTitle, readFields, signerField } from "./document-fields";
-import { onlySigning, openPromises, promiseFields, termsOn, touches, writtenPromises } from "./document-promises";
+import { movedFields, onlySigning, openPromises, promiseFields, termsOn, touches, writtenPromises } from "./document-promises";
 import { documentKind, isDocumentAskText, missingDocumentAsk, preDocumentAsk, type DocumentAskKind } from "./document-asks";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import { providersFor, type IntegrationEntry } from "./catalog";
@@ -227,7 +227,7 @@ async function freshSignDocument(context: TalkToolContext, { whose, reply }: Whi
   const left = doc && spec && !other && !reply && read[signerField(kind) ?? ""] ? (await notWritten(context, whose, { id: doc.artifactId, spec })).lines : [], agreed = agreedTo([...(context.history ?? [])].reverse().find((turn) => turn.role === "assistant")?.text, String(context.said.at(-1) ?? "")), latest = [...left, ...(agreed ? [agreed] : []), context.said.at(-1)].join("\n");
   const written = other ? {} : read, heard = heardOf(context, whose), wrote = writtenPromises(kind, written);
   // 이번 말이 준 칸 값(이름은 '토요일이 근무일이에요'처럼 잘못 읽힐 수 있어 누구 계약서인지 정한 답을 쓴다). 한 말에 두 사람의 조건('김민지는 11,500원, 이수진은 11,000원으로')이면 코드가 쓰지 않는다 — 누구 값인지 AI 가 읽는다
-  const key = signerField(kind) ?? "", { [key]: _loose, ...given } = givenFields(kind, [latest]), told: Record<string, string> = { ...agreedFields(kind, agreed), ...given, ...(read[key] && whose.signer !== read[key] ? { [key]: whose.signer } : {}) }, onPromise = !whose.mixed && promiseFields(kind).some((field) => touches(kind, field, written[field.id] ?? "", latest)), said = [...toldTerms(kind, latest, onPromise ? {} : read), ...(!reply && misnamed(whose, read[key] ?? "", latest) ? [key] : [])];
+  const key = signerField(kind) ?? "", { [key]: _loose, ...given } = givenFields(kind, [latest]), moves = Object.fromEntries(movedFields(kind, read, String(context.said.at(-1) ?? "")).filter(({ field }) => doc && !context.turn?.rewrote?.includes(`${doc.artifactId}:${field.id}`)).map(({ field, value }) => [field.id, value])), told: Record<string, string> = { ...agreedFields(kind, agreed), ...moves, ...given, ...(read[key] && whose.signer !== read[key] ? { [key]: whose.signer } : {}) }, onPromise = !whose.mixed && promiseFields(kind).some((field) => touches(kind, field, written[field.id] ?? "", latest)), said = [...toldTerms(kind, latest, onPromise ? {} : read), ...(!reply && misnamed(whose, read[key] ?? "", latest) ? [key] : [])];
   // '월·수·금 말고 화·목으로' — 아니라고 한 값이 아직 적혀 있으면 무엇으로 바꿀지 코드가 읽지 못해도 AI 가 읽는다
   const refused = whose.mixed ? [] : refusedIn(kind, latest, read);
   said.push(...refused.map((field) => field.id), ...Object.keys(agreedFields(kind, agreed)));
@@ -245,6 +245,8 @@ async function freshSignDocument(context: TalkToolContext, { whose, reply }: Whi
   // 이번 말이 준 칸 값이 그 계약서에 적힌 것과 다르다('시급은 12,000원으로 바꿔서 서명 받아 주세요') — 고치라는 말인지도 AI 가 읽는다. 읽고도 그대로 서명을 부르면 지금 적힌 값을 카드 곁에 보인다
   const asked = whose.name || doc?.artifactId || kind.id, again = context.turn?.promiseAsked?.includes(asked) ?? false;
   const changed = both && doc && spec && !other ? own : doc && spec && !renew ? unlike : [];
+  // 칸 이름 없이 말한 요일 · 시각('토요일도 나와요. 서명 받아 주세요') — 이 계약 이야기인지 AI 가 한 번 더 읽는다. 읽고도 서명을 부르면 지금 적힌 값을 카드 곁에 보인다(lib/sign-link/tool.ts holdPromises)
+  const stray = doc && spec && !renew && !other ? strayOf(context, whose, written).filter((field) => !changed.includes(field)) : [];
   // 누구 것인지 AI 도 손님도 말하지 않았고 값이 다르다 — 그 계약서로 서명받지 않고 묻는다
   if (stands && again && !whose.sure && !left.length) return askWhich(context, "sign", whose, { id: whose.id ?? doc!.artifactId, name: whose.name }, "");
   // 바꾸라는 값이 아직 적히지 않았다 — 옛 값으로 서명 카드를 내지 않고 지금 적힌 값을 보인다. 그대로가 맞으면 '이대로 서명 받아 줘'
@@ -253,12 +255,12 @@ async function freshSignDocument(context: TalkToolContext, { whose, reply }: Whi
     askPromises(context, termsOn(kind, written, open, changed), { id: doc!.artifactId, title: doc!.title, crowd: whose.crowd });
     return { status: "needs_details", sign: "needs", note: "The founder gave a value that is not in this contract, and the document was not changed, so no signing card was shown. The service showed what the document says now. Your turn ends here: write nothing." };
   }
-  if ((promises.length || changed.length || (both && other)) && context.turn && !again) {
+  if ((promises.length || changed.length || stray.length || (both && other)) && context.turn && !again) {
     (context.turn.promiseAsked ??= []).push(asked);
-    const standing = termsOn(kind, written, open, changed), says = standing.split("\n").slice(0, 6).join(" / "), now = promises.some((field) => touches(kind, field, written[field.id] ?? "", latest));
+    const standing = termsOn(kind, written, open, [...changed, ...stray]), says = standing.split("\n").slice(0, 6).join(" / "), now = promises.some((field) => touches(kind, field, written[field.id] ?? "", latest));
     askPromises(context, standing, { id: doc && !other ? doc.artifactId : "", title: kindTitle(kind, { ...written, ...values }), crowd: whose.crowd });
     const labels = (promises.length ? promises : own).map((field) => field.label).join(" and "), ids = promises.map((field) => field.id).join(" and "), mine = doc && !other && Object.keys(written).length > 0;
-    if (mine && !renew && !promises.length) return { status: "needs_fields", artifact_id: doc.artifactId, note: `The ${kind.title} says now: ${says}. The founder's latest message gives another value for ${changed.map((field) => field.label).join(" and ")}. If they want that change, call make_document with artifact_id "${doc.artifactId}", passing everything that message changes in \`fields\`; then the signing card follows by itself. If they do not, call request_signature again. Write nothing before it.` };
+    if (mine && !renew && !promises.length) return { status: "needs_fields", artifact_id: doc.artifactId, note: `The ${kind.title} says now: ${says}. The founder's latest message ${changed.length ? "gives another value for" : "mentions a day, date or time that is not in"} ${(changed.length ? changed : stray).map((field) => field.label).join(" and ")}. If they want that change, call make_document with artifact_id "${doc.artifactId}", passing everything that message changes in \`fields\`; then the signing card follows by itself. If they do not, call request_signature again. Write nothing before it.` };
     if (mine && !renew) return { status: "needs_fields", artifact_id: doc.artifactId, note: `This contract carries promises about ${labels}, and only you can read what the founder decided last. The ${kind.title} says now: ${says}. If that is not what they decided last${now ? ", or their latest message says anything about it at all" : ""}, call make_document with artifact_id "${doc.artifactId}", passing \`fields\` with \`value\` and \`said\` for ${ids}. ${now ? "Then" : "Otherwise"} call request_signature again.${more ? " If their latest message changes anything else in the contract (wage, days, dates …), pass that in `fields` too." : ""} Write nothing before it.` };
     return { status: "needs_fields", note: `The founder wrote about ${labels} in this chat, and only you can read what they decided. Call make_document now for the ${kind.title}, passing \`fields\` with every value they gave ${ids ? ` and, for ${ids}, \`value\` and \`said\` (leave it out if they only asked or have not decided)` : ` for ${whose.name}`}. The signing card follows by itself.${mine && wrote.length ? ` The ${kind.title} made before says: ${says}. If this is the same person's contract, pass artifact_id "${doc.artifactId}" so these stay unless the founder changed them.` : ""} Write nothing before it.` };
   }

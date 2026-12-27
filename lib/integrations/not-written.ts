@@ -3,9 +3,9 @@ import type { DocSpec } from "../artifacts/types";
 import type { TalkToolContext } from "../talk/tools";
 import { agreedFields, agreedTo, offersIn, ofThisTalk, saidWith, type Whose } from "./contract-person";
 import { flat, givenFields, kindFields, readFields, refusedValues, signerField, type DocField } from "./document-fields";
-import { mentioned, promiseFields } from "./document-promises";
+import { mentioned, movedFields, promiseFields } from "./document-promises";
 import { changedFrom, moneyIn, numbersIn } from "./numbers-said";
-import { samePieces } from "./value-match";
+import { samePieces, withoutPassing } from "./value-match";
 import { differs, misnamed, refusedIn, stillHas } from "./which-contract";
 
 /*
@@ -17,6 +17,8 @@ import { differs, misnamed, refusedIn, stillHas } from "./which-contract";
  * 규칙 시험: scripts/rule-sign-doc-terms.test.ts 6-13)
  */
 const { replyKeep, another } = (raw as unknown as { whichSay: { replyKeep: string; another: string } }).whichSay, KEEP = new RegExp(replyKeep), ANOTHER = new RegExp(another);
+/** 물은 값을 마다하거나 그대로 두라는 답 */
+export const declines = (reply: string): boolean => KEEP.test(reply) || /아니|아녜|이대로/.test(reply);
 /** 견줄 판 수 · 다른 계약서 수 */
 const VERSIONS = 12, OTHERS = 5;
 export type NotWritten = { /** 적히지 않은 칸 */ fields: DocField[]; /** 그 말들(먼저 한 것부터) */ lines: string[]; /** 그 가운데 코드가 읽은 값(이름은 뺀다) */ values: Record<string, string> };
@@ -33,7 +35,7 @@ export function unanswered(context: TalkToolContext, whose: Whose, id: string, n
     const { role, text } = turns[at]!;
     if (role === "user") { Object.keys(givenFields(kind, [text])).forEach((field) => done.add(field)); continue; }
     if (whose.crowd && name && !text.includes(name)) continue;
-    const reply = turns[at + 1]?.role === "user" ? turns[at + 1]!.text : "", closed = KEEP.test(reply) || /아니|아녜|이대로/.test(reply), offered = agreedFields(kind, offersIn(text).join("\n"));
+    const reply = turns[at + 1]?.role === "user" ? turns[at + 1]!.text : "", closed = declines(reply), offered = agreedFields(kind, offersIn(text).join("\n"));
     for (const field of kindFields(kind)) {
       if (text.includes(`${field.label}: ${now[field.id]}`)) done.add(field.id);
       const value = offered[field.id];
@@ -60,21 +62,26 @@ export async function notWritten(context: TalkToolContext, whose: Whose, doc: { 
   for (const [index, turn] of turns.entries()) {
     if (turn.role !== "user") { shown += `\n${turn.text}`; continue; }
     if (++count > earlier) break;
+    // '요즘 최저시급이 10,030원이라던데 맞나요?'는 이 계약서를 고쳐 달라는 말이 아니다 — 값은 그 문장을 덜어 낸 글에서 읽는다
+    const plain = withoutPassing(turn.text);
+    if (!plain.trim()) continue;
     const had = left.length;
     // 우리가 쓴 값에 '네'라고 했으면 그 값을 말한 것이다
-    const agreed = agreedTo(turns[index + 1]?.role === "assistant" ? turns[index + 1]!.text : "", turn.text), line = turn.text, given: Record<string, string> = { ...agreedFields(kind, agreed), ...givenFields(kind, [line]) }, name = given[signer] ?? "", known = rows.some((row) => row.name === name);
+    const agreed = agreedTo(turns[index + 1]?.role === "assistant" ? turns[index + 1]!.text : "", turn.text), line = turn.text, given: Record<string, string> = { ...agreedFields(kind, agreed), ...givenFields(kind, [plain]) }, name = given[signer] ?? "", known = rows.some((row) => row.name === name);
     loose &&= !rows.some((row) => row.name && (line.includes(row.name) || line.includes(row.name.slice(1))));
     // 다른 직원 이야기 — 이 계약서의 이름을 바로잡는 말('이름이 틀렸어요 김민주예요 · 이름은 김민주고 시급은 …')만은 이 계약서 이야기다
     const wrong = !known && !said.has(signer) && misnamed({ ...whose, newName: /이름|성함|성명/.test(line) && !ANOTHER.test(line) && !whose.former.has(name) ? name : "" }, now[signer] ?? "", line);
     if ((whose.others.has(line) && !wrong && !(loose && !name)) || rows.some((row) => row.name && row.name !== now[signer] && line.includes(row.name) && !line.includes(now[signer] || row.name))) continue;
-    const refused = refusedIn(kind, line, now);
+    const refused = refusedIn(kind, plain, now), moves = movedFields(kind, now, plain), rewrote = context.turn?.rewrote ?? [];
     const called = Boolean(now[signer]) && line.includes(now[signer]!) && !promiseFields(kind).some((field) => mentioned(kind, field, line));
     for (const field of fields) {
       const written = now[field.id]!;
       if (said.has(field.id)) continue;
       if (field.id === signer) { if (wrong) { said.add(field.id); left.push({ field, line, value: "", heard: (value, _spec, own) => Boolean(value) && (name ? value === name : own ? value !== written : line.includes(value)) }); } continue; }
-      const value = given[field.id] ?? "", from = field.shape === "money" ? numbersIn(written)[0] ?? 0 : 0, raised = from ? changedFrom(from, line) : [], amounts = field.shape === "money" ? moneyIn(line) : [];
+      const value = given[field.id] ?? "", from = field.shape === "money" ? numbersIn(written)[0] ?? 0 : 0, raised = from ? changedFrom(from, plain) : [], amounts = field.shape === "money" ? moneyIn(plain) : [];
       if (!value && !raised.length && !(called && amounts.length)) {
+        // '월급날을 3일 당겨 주세요' — 그 뒤에 이 칸을 고쳤으면(보여 준 뒤면 아래에서, 이 차례면 rewrote) 들은 말이다
+        if (moves.some((item) => item.field.id === field.id) && !rewrote.includes(`${doc.id}:${field.id}`)) { said.add(field.id); left.push({ field, line, value: "", heard: () => false }); continue; }
         if (refused.includes(field)) { const words = refusedValues(line); said.add(field.id); left.push({ field, line, value: "", refused: words, heard: (text) => Boolean(text) && !stillHas(words, text) }); }
         continue;
       }
