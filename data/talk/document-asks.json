@@ -472,7 +472,7 @@
           "shape": "promise",
           "cues": [],
           "finds": [],
-          "mention": "보험|(?<!회원)(?<!회원 )가입|3\\.3",
+          "mention": "보험(?=은|을|도|료|에|이|만|들|가입|넣|안|처리|적용|[^가-힣]|$)|(?<!(?:회원|카드|멤버십)\\s?)가입(?!\\s*권유)|(?<![\\d.])3\\.3\\s*(?:%|퍼센트|프로|떼|공제|로|만)",
           "example": "4대보험은 가입",
           "maps": [
             {
@@ -500,7 +500,7 @@
           "shape": "promise",
           "cues": [],
           "finds": [],
-          "mention": "특약|추가\\s*(?:조건|사항)",
+          "mention": "특약|추가\\s*(?:조건|사항)|식대|식비|교통비|차비|상여|보너스|성과급|인센티브|유니폼|기숙사|숙소",
           "example": "특약은 식대 지급",
           "tell": "그 밖의 약속(특약) — every special promise the founder decided on, as one short contract phrase in their words that keeps each amount, condition and limit (교통비 월 5만원 지원(만근한 달만)); several promises joined with ' · '"
         }
@@ -837,7 +837,7 @@
       "도장"
     ]
   },
-  "promiseSayAbout": "계약서의 약속 칸을 손님에게 보여 주는 글(코드가 답 끝에 붙인다) — lead: 이번에 적은 것의 첫 줄 · stands: 이미 적혀 있는 것의 첫 줄 · keep: 서명 카드를 잡았을 때 그대로 서명받는 길 · row: 한 줄 · wrong: 바로잡는 길 · removed: 뺀 것 · left: 적지 못한 것. 읽는 곳: lib/integrations/document-promises.ts promiseLine",
+  "promiseSayAbout": "계약서의 약속 칸을 손님에게 보여 주는 글(코드가 답 끝에 붙인다) — lead: 이번에 적은 것의 첫 줄 · stands: 이미 적혀 있는 것의 첫 줄 · keep: 서명 카드를 잡았을 때 그대로 서명받는 길 · row: 한 줄 · wrong: 바로잡는 길 · removed: 뺀 것 · cleared: 앞에 적혀 있었는데 근거를 찾지 못해 비운 것 · left: 적지 못한 것. 읽는 곳: lib/integrations/document-promises.ts promiseLine",
   "promiseSay": {
     "lead": "계약서에 이렇게 적었어요.",
     "stands": "계약서에 이렇게 적혀 있어요.",
@@ -845,6 +845,9 @@
     "row": "- {label}: {value}",
     "wrong": "다르면 말해 주세요.",
     "removed": "{labels}은 뺐어요.",
+    "cleared": "앞에 적힌 ‘{label}: {value}’는 맞는지 확인이 안 되어 비웠어요. ‘{example}’처럼 한 문장으로 써 주시면 넣을게요.",
     "left": "{label}은 아직 적지 않았어요. ‘{example}’처럼 한 문장으로 써 주시면 넣을게요."
-  }
+  },
+  "aboutSignOnly": "서명 부탁뿐인 말을 이루는 낱말 — 이 말들을 지우고 남는 글자가 없으면 다른 이야기가 없는 말이다. 하나라도 남으면 약속 이야기일 수 있다고 보고 AI 에게 적힌 약속과 견주게 한다. 읽는 곳: lib/integrations/document-promises.ts onlySigning",
+  "signOnly": "근로계약서|계약서|서류|문서|이대로|그대로|그러면|그럼|이제|바로|서명|사인|싸인|링크|요청|부탁|진행|받아|받을|받고|받게|보내|만들어|만들|주세요|합니다|드립니다|드려요|할게요|해요|해|줘요|줘|좋아요|좋아|그래요|그래|네|넵|예|응|좀|을|를|로|요"
 }

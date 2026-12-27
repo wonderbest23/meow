@@ -7,7 +7,7 @@ import { SIGN_NEEDS, signAfterDocument, signFlowKind, signFlowLines } from "../i
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
 import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, templateDoc } from "../integrations/document-fields";
 import { promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
-import { showPromises } from "../sign-link/tool";
+import { answerAsked, showPromises } from "../sign-link/tool";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -84,13 +84,13 @@ async function finish(context: TalkToolContext, callId: string, result: MakeResu
  * 서명 흐름에서 이번 대화의 조건으로 문서를 새로 만든다 — request_signature 가 맨 위 문서가 이번 조건을 담지 않았다고 볼 때(lib/integrations/tools.ts · 2026-12-10 점검 14차 23).
  * make_document 와 같은 길(문서 카드 · 서명 카드 또는 필요한 한 문장 — finish → signAfterDocument). 결과물 저장소가 없으면 null
  */
-export async function makeSignDocument(context: TalkToolContext, input: { title: string; brief: string; kind: DocumentAskKind; values: Record<string, string> }, callId: string): Promise<Record<string, unknown> | null> {
+export async function makeSignDocument(context: TalkToolContext, input: { title: string; brief: string; kind: DocumentAskKind; values: Record<string, string>; /** 같은 사람의 약속이 적힌 계약서면 그 문서의 새 판으로 — 새로 쓰면 적힌 약속이 사라진다 */ artifactId?: string | null }, callId: string): Promise<Record<string, unknown> | null> {
   const deps = context.artifacts;
   if (!deps) return null;
   const title = text(input.title, 80);
   const contract = contractBuild(context, input.kind, input.values, title);
-  const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.kind, input.values), artifactId: null, format: "docx", ...contract.make });
-  contract.tell(result);
+  const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.kind, input.values), artifactId: input.artifactId ?? null, format: "docx", ...contract.make });
+  contract.tell(result, input.artifactId);
   return finish(context, `${callId}-doc`.slice(-120), result) as Promise<Record<string, unknown>>;
 }
 /**
@@ -117,8 +117,9 @@ function contractBuild(context: TalkToolContext, kind: DocumentAskKind, values: 
       const same = !result.ok && result.code === "unchanged" ? before : null, id = result.ok ? result.summary.id : artifactId;
       const now = same ?? (result.ok && result.version.content.kind === "document" ? readFields(kind, result.version.content.spec) : null);
       if (!now || !context.turn) return;
+      answerAsked(context);
       if (id) (context.turn.promiseRead ??= []).push(...Object.keys(promises.read).map((field) => `${id}:${field}`));
-      showPromises(context, promiseLine(kind, now, same ?? before, promises, before ? saidLines(context) : context.said));
+      showPromises(context, promiseLine(kind, now, same ?? before, promises, before ? saidLines(context) : context.said, Boolean(signFlowKind(context.said))));
     },
   };
 }

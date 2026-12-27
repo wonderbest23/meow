@@ -9,10 +9,11 @@ import { BLANK, cleanValue, kindFields, type DocField } from "./document-fields"
  *   낱말을 더하면 다음 손님 말에서 또 뒤집힌다. 그래서 이 칸은 코드가 손님 말에서 값을 읽지 않는다.
  *   ① AI 가 값(value)과 근거가 된 손님 문장(said)을 함께 넘긴다  ② 코드는 그 문장이 손님 글에 그대로 있는지, 값의 숫자가 손님 글에 있는지만 본다 — 아니면 비운다(앞 판의 값도 남기지 않는다)
  *   ③ 적은 것 · 뺀 것 · 적지 못한 것을 코드가 답 끝에 그대로 보여 준다 — 잘못 읽었으면 손님이 서명 전에 바로잡는다(promiseLine)
- *   ④ 서명 카드 앞의 문(lib/sign-link/tool.ts holdPromises) — 이번 말이 약속을 말했는데 AI 가 그 뜻을 읽어 그 문서와 맞추지 않았으면 카드를 잡고 적힌 약속을 보여 준다
- * 규칙 시험: scripts/rule-doc-edit-changes.test.ts ⑤⑦⑧⑨ · scripts/rule-sign-doc-terms.test.ts 6)
+ *   ④ 서명 카드 앞의 문(lib/sign-link/tool.ts holdPromises) — 문을 켜는 것은 손님이 쓴 낱말이 아니라 문서다: 약속이 적힌 계약서는 서명 카드 곁에 그 약속이 늘 보인다.
+ *     이번 말이 그 약속을 말했는데 AI 가 뜻을 읽어 문서와 맞추지 않았으면 카드를 잡는다. 약속이 적혀 있고 이번 말에 서명 부탁 말고 다른 이야기가 있으면 AI 에게 적힌 것과 한 번 견주게 한다(lib/integrations/tools.ts)
+ * 규칙 시험: scripts/rule-doc-edit-changes.test.ts ⑤⑦⑧⑨ · scripts/rule-sign-doc-terms.test.ts 6) · 6-2)
  */
-type Say = { lead: string; stands: string; keep: string; row: string; wrong: string; removed: string; left: string };
+type Say = { lead: string; stands: string; keep: string; row: string; wrong: string; removed: string; cleared: string; left: string };
 const SAY = (raw as unknown as { promiseSay: Say }).promiseSay;
 export const promiseFields = (kind: DocumentAskKind | null | undefined): DocField[] => kindFields(kind).filter((field) => field.ask_ai);
 
@@ -23,9 +24,12 @@ export type PromiseRead = { read: Record<string, string>; unsure: Record<string,
 const sentences = (text: string) => text.split(/[.!?\n]+/).map(squashSaid).filter(Boolean);
 /** 이보다 짧은 근거('네')는 어느 글에나 들어 있다 — 손님이 쓴 문장 하나와 똑같을 때만 */
 const SHORT = 4;
+/** 근거를 문장 중간에서 잘랐나 — 손님 글에서 바로 뒤가 '안 · 못 · 말고 · 빼고'면 뜻이 뒤집힌 조각이다('4대보험은 가입' ← '4대보험은 가입 안 해요') */
+const TURNED = /^(?:을|를|은|는|이|가|도|하지|하진|하지는)?(?:안|않|못|말고|말아|빼|아니|없)/;
+const cutShort = (needle: string, whole: Iterable<string>) => { let cut = false; for (const line of whole) { const at = line.indexOf(needle); if (at < 0) continue; if (!TURNED.test(line.slice(at + needle.length))) return false; cut = true; } return cut; };
 function grounded(quotes: readonly string[], said: readonly string[]): boolean {
   const parts = [...new Set(quotes.flatMap((quote) => quote.split(/[.!?\n]+/)).map(squashSaid).filter(Boolean))], whole = new Set(said.flatMap(sentences));
-  return parts.length > 0 && parts.every((needle) => (needle.length < SHORT ? whole.has(needle) : saidByFounder(needle, said)));
+  return parts.length > 0 && parts.every((needle) => (needle.length < SHORT ? whole.has(needle) : saidByFounder(needle, said) && !cutShort(needle, whole)));
 }
 const DIGIT = "영일이삼사오육칠팔구", UNIT: Record<string, number> = { 십: 10, 백: 100, 천: 1000, 만: 10_000, 억: 100_000_000 };
 /** '9천' · '1만5천' · '오십만' → 수. 만 · 억은 앞에 쌓인 수에 곱한다 */
@@ -39,8 +43,9 @@ function valueOf(text: string): number {
   }
   return total + block + (now ?? 0);
 }
-/** 글에 적힌 수 — '9천원' · '9,000원' · '구천 원'은 같은 수다(한글로 쓴 수는 '원'이 붙은 금액만) */
-const numbersIn = (text: string) => [...text.matchAll(/(?:\d[\d,]*(?:\.\d+)?\s*[십백천만억]*\s*)*\d[\d,]*(?:\.\d+)?\s*[십백천만억]*|[영일이삼사오육칠팔구십백천만억]+(?=\s*원)/g)].flatMap(([run]) => (/[십백천만억]/.test(run) ? [valueOf(run)] : run.trim().split(/\s+/).map(valueOf)));
+/** 글에 적힌 수 — '9천원' · '9,000원' · '구천 원'은 같은 수다(한글로 쓴 수는 '원 · 개월'이 붙은 것만). 단위(만 · 천)로 이어진 것만 한 수다 — '매달 10, 5만원'은 10 과 5만 */
+const NUMBER = "\\d+(?:,\\d{3})*(?:\\.\\d+)?", UNITS = "\\s*[십백천만억]+", NUMBERS = new RegExp(`(?:${NUMBER}${UNITS}\\s*)*${NUMBER}(?:${UNITS})?|[영일이삼사오육칠팔구십백천만억]+(?=\\s*(?:원|개월))`, "g");
+const numbersIn = (text: string) => [...text.normalize("NFKC").matchAll(NUMBERS)].map(([run]) => valueOf(run));
 /** 값의 수가 모두 근거로 댄 그 문장에 있나 — 대화 전체를 보면 '매달 10일'의 10 이 '교통비 월 10만원'의 근거가 된다 */
 const numbersSaid = (value: string, quotes: readonly string[]) => { const all = new Set(quotes.flatMap(numbersIn)); return numbersIn(value).every((number) => all.has(number)); };
 
@@ -75,21 +80,33 @@ export function mentioned(field: DocField, lines: readonly string[]): boolean {
   if (!found) mentions.set(field.id, (found = new RegExp(field.mention)));
   return lines.some((line) => found.test(line));
 }
+/** 이 말이 적힌 약속을 짚었나 — 표의 낱말이거나, 적힌 값의 낱말('교통비 월 5만원 지원'의 교통비). 값을 읽지 않는다 — 카드를 잡고 다시 물을지만 정한다 */
+export function touches(field: DocField, value: string, line: string): boolean {
+  return mentioned(field, [line]) || (value.match(/[가-힣]{2,}/g) ?? []).some((word) => line.includes(word));
+}
+const SIGN_ONLY = new RegExp((raw as unknown as { signOnly: string }).signOnly, "g");
+/** 서명 부탁뿐인 말인가('이대로 서명 받아 줘') — 다른 이야기가 조금이라도 있으면 아니다(모르는 말은 있는 것으로 본다) */
+export const onlySigning = (line: string): boolean => !/[\p{L}\p{N}]/u.test(line.replace(SIGN_ONLY, ""));
+/** 그 문서에 적힌 약속 칸 — 하나라도 있으면 서명 앞에서 보인다 */
+export const writtenPromises = (kind: DocumentAskKind | null | undefined, now: Record<string, string>): DocField[] => promiseFields(kind).filter((field) => now[field.id]);
 /**
  * 계약서의 약속을 손님에게 그대로 보여 주는 글 — 보일 것이 없으면 빈 글.
- * 적은 것: 처음 만들었거나 · 바뀌었거나 · 이번 말이 그 이야기이거나 · 요즘 그 이야기가 있었는데 AI 가 이번에 넘기지 않았을 때(앞 판의 약속이 말없이 남지 않게). 뺀 것: 앞 판에 있던 것이 없어졌을 때. 적지 못한 것: AI 가 근거 없이 넘겼거나, 손님이 꺼낸 이야기를 AI 가 넘기지 않았을 때. lines: 새 계약서면 이 대화의 손님 말 전부, 고친 것이면 요즘 말
+ * 적은 것: 바뀌었거나 · AI 가 이번에 읽어 넘기지 않았거나(앞 판의 약속이 말없이 남지 않게) · 이번 말이 그 이야기이거나 · 서명 흐름(all)이면 늘. 뺀 것: 앞 판에 있던 것이 없어졌을 때 — 근거를 찾지 못해 비운 것이면 앞에 적힌 값과 함께. 적지 못한 것: AI 가 근거 없이 넘겼거나, 손님이 꺼낸 이야기를 AI 가 넘기지 않았을 때.
+ * lines: 새 계약서면 이 대화의 손님 말 전부, 고친 것이면 요즘 말
  */
-export function promiseLine(kind: DocumentAskKind | null | undefined, now: Record<string, string>, before: Record<string, string> | null, promises: PromiseRead, lines: readonly string[]): string {
+export function promiseLine(kind: DocumentAskKind | null | undefined, now: Record<string, string>, before: Record<string, string> | null, promises: PromiseRead, lines: readonly string[], all = false): string {
   const rows: string[] = [], removed: string[] = [], left: string[] = [];
+  let wrote = false;
   for (const field of promiseFields(kind)) {
     const value = now[field.id] ?? "", old = before?.[field.id] ?? "";
-    if (value) { if (value !== old || mentioned(field, promises.read[field.id] === undefined ? lines : lines.slice(-1))) rows.push(SAY.row.replace("{label}", field.label).replace("{value}", value)); }
+    if (value) { if (all || value !== old || promises.read[field.id] === undefined || mentioned(field, lines.slice(-1))) { rows.push(SAY.row.replace("{label}", field.label).replace("{value}", value)); wrote ||= value !== old; } }
     else if (promises.read[field.id] === "") { if (old) removed.push(field.label); }
+    else if (old && field.id in promises.unsure) left.push(SAY.cleared.replace("{label}", field.label).replace("{value}", old).replace("{example}", field.example ?? ""));
     else if (field.id in promises.unsure || mentioned(field, lines)) left.push(SAY.left.replace("{label}", field.label).replace("{example}", field.example ?? ""));
   }
-  return [...(rows.length ? [now === before ? SAY.stands : SAY.lead, ...rows, SAY.wrong] : []), ...(removed.length ? [SAY.removed.replace("{labels}", removed.join(" · "))] : []), ...left].join("\n");
+  return [...(rows.length ? [wrote ? SAY.lead : SAY.stands, ...rows, SAY.wrong] : []), ...(removed.length ? [SAY.removed.replace("{labels}", removed.join(" · "))] : []), ...left].join("\n");
 }
-/** 이미 만든 계약서에 적힌 약속 — 대화에서 꺼낸 칸만(고치지 않고 서명할 때). 보일 것이 없으면 빈 글 */
+/** 이미 만든 계약서에 적힌 약속 전부 · 대화에서 꺼냈는데 적지 않은 칸(고치지 않고 서명할 때). 보일 것이 없으면 빈 글 */
 export const promisesOn = (kind: DocumentAskKind | null | undefined, now: Record<string, string>, said: readonly string[]): string => promiseLine(kind, now, now, { read: {}, unsure: {} }, said);
 /** 카드를 잡았을 때의 글 — 적힌 약속 + 그대로 서명받는 길 */
 export const promisesHeld = (line: string): string => `${line}\n${SAY.keep}`;

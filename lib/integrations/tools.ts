@@ -1,11 +1,11 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
-import { askSigner, holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showSignedDocument, signerFromDocument } from "../sign-link/tool";
+import { askPromises, askSigner, holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showSignedDocument, signerFromDocument } from "../sign-link/tool";
 import { makeSignDocument } from "../artifacts/talk";
 import { carriesTerms, owedBlanks, signAllTerms, signFlowKind, signFlowLines } from "./sign-follow";
 import { documentFieldValues, kindTitle, readFields } from "./document-fields";
-import { mentioned, promiseFields, promisesOn, promisesSeen } from "./document-promises";
+import { mentioned, onlySigning, promiseFields, promisesOn, promisesSeen, touches, writtenPromises } from "./document-promises";
 import { documentKind, isDocumentAskText, missingDocumentAsk, preDocumentAsk } from "./document-asks";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import { providersFor, type IntegrationEntry } from "./catalog";
@@ -200,22 +200,27 @@ async function freshSignDocument(context: TalkToolContext, ref: string, callId: 
   const spec = version?.content.kind === "document" ? version.content.spec : null;
   const renew = terms.length > 0 && !(spec && carriesTerms(spec, terms)), lines = signFlowLines(context.said);
   // 손님이 약속(4대 보험 · 특약) 이야기를 했으면 코드가 문서를 쓰지 않는다 — 뜻은 AI 가 읽어 make_document 로 넘긴다(lib/integrations/document-promises.ts). 새로 쓸 때는 서명 부탁보다 먼저 한 말도 본다. 한 차례에 한 번만 돌려보낸다
-  //   이미 만든 계약서면 지금 적힌 약속을 함께 알려 준다 — 손님이 마지막으로 정한 것과 같으면 그대로 서명, 다르면 고친다. 손님이 적힌 약속을 보고 난 뒤면 다시 읽게 하지 않는다
-  const promises = promiseFields(kind).filter((field) => mentioned(field, context.said));
-  const standing = !renew && spec && documentKind(doc?.title ?? "")?.id === kind.id ? promisesOn(kind, readFields(kind, spec), context.said) : "";
-  const now = promises.filter((field) => mentioned(field, context.said.slice(-1)));
-  const known = Boolean(standing) && !now.length && promisesSeen(standing, promises, context.history ?? []);
+  //   이미 만든 계약서면 지금 적힌 약속을 함께 알려 준다 — 손님이 마지막으로 정한 것과 같으면 그대로 서명, 다르면 고친다. 손님이 적힌 약속을 보고 난 뒤 서명 부탁만 했으면 다시 읽게 하지 않는다
+  //   약속이 적힌 계약서면 손님이 어떤 낱말로 말했든 본다 — 이번 말에 서명 부탁 말고 다른 이야기가 있으면 그것이 약속 이야기일 수 있다(2026-12-27 독립 대조: '교통비 빼고 서명 받아 주세요')
+  const latest = String(context.said.at(-1) ?? ""), written = spec && documentKind(doc?.title ?? "")?.id === kind.id ? readFields(kind, spec) : {};
+  const wrote = writtenPromises(kind, written), more = !onlySigning(latest);
+  const promises = promiseFields(kind).filter((field) => mentioned(field, context.said) || (more && wrote.includes(field)));
+  const standing = Object.keys(written).length ? promisesOn(kind, written, context.said) : "", stands = !renew && standing;
+  const now = promises.filter((field) => touches(field, written[field.id] ?? "", latest));
+  const known = Boolean(stands) && !now.length && !(more && wrote.length) && promisesSeen(standing, promises, context.history ?? []);
   if (promises.length && !known && context.turn && !context.turn.promiseAsked) {
-    context.turn.promiseAsked = true;
+    askPromises(context, standing || promisesOn(kind, {}, context.said), wrote.length ? doc : null);
     const labels = promises.map((field) => field.label).join(" and "), ids = promises.map((field) => field.id).join(" and ");
-    if (standing && doc) return { status: "needs_fields", artifact_id: doc.artifactId, note: `The founder wrote about ${labels} in this chat, and only you can read what they decided last. The ${kind.title} says now: ${standing.split("\n").slice(0, 6).join(" / ")}. If that is not what they decided last${now.length ? ", or their latest message says anything about it at all" : ""}, call make_document with artifact_id "${doc.artifactId}", passing \`fields\` with \`value\` and \`said\` for ${ids}. ${now.length ? "Then" : "Otherwise"} call request_signature again. Write nothing before it.` };
-    return { status: "needs_fields", note: `The founder wrote about ${labels} in this chat, and only you can read what they decided. Call make_document now${doc && documentKind(doc.title)?.id === kind.id && !renew ? ` with artifact_id \"${doc.artifactId}\"` : ""} for the ${kind.title}, passing \`fields\` with every value they gave and, for ${ids}, \`value\` and \`said\` (leave it out if they only asked or have not decided). The signing card follows by itself. Write nothing before it.` };
+    if (stands && doc) return { status: "needs_fields", artifact_id: doc.artifactId, note: `This contract carries promises about ${labels}, and only you can read what the founder decided last. The ${kind.title} says now: ${standing.split("\n").slice(0, 6).join(" / ")}. If that is not what they decided last${now.length ? ", or their latest message says anything about it at all" : ""}, call make_document with artifact_id "${doc.artifactId}", passing \`fields\` with \`value\` and \`said\` for ${ids}. ${now.length ? "Then" : "Otherwise"} call request_signature again. Write nothing before it.` };
+    return { status: "needs_fields", note: `The founder wrote about ${labels} in this chat, and only you can read what they decided. Call make_document now${doc && documentKind(doc.title)?.id === kind.id && !renew ? ` with artifact_id \"${doc.artifactId}\"` : ""} for the ${kind.title}, passing \`fields\` with every value they gave and, for ${ids}, \`value\` and \`said\` (leave it out if they only asked or have not decided). The signing card follows by itself.${wrote.length && doc ? ` The ${kind.title} made before says: ${standing.split("\n").slice(0, 6).join(" / ")}. If this is the same person's contract, pass artifact_id "${doc.artifactId}" so these stay unless the founder changed them.` : ""} Write nothing before it.` };
   }
   if (renew) {
     const values = documentFieldValues(kind, lines);
     // 문서 제목은 코드가 칸 표의 서명할 사람 칸으로('근로계약서 (김민지)' — 16차 23: 대표자 이름 '박서연'이 제목에 · 17차 23: 서명할 사람이 제목에서 잘린 '민지네커')
     const brief = [`${kind.title} — 손님이 이 대화에서 준 조건 그대로:`, ...lines].join(" ");
-    const made = await makeSignDocument(context, { title: kindTitle(kind, values), brief, kind, values }, callId);
+    // 같은 사람의 약속이 적힌 계약서면 그 문서의 새 판으로 — 새로 쓰면 적힌 약속이 말없이 사라진다. 이번에 이름을 다시 말하지 않았으면 같은 사람으로 본다
+    const same = wrote.length > 0 && [kind.title, kindTitle(kind, written)].includes(kindTitle(kind, values));
+    const made = await makeSignDocument(context, { title: kindTitle(kind, values), brief, kind, values, artifactId: same ? doc!.artifactId : null }, callId);
     return made && made.status === "made" ? made : null;
   }
   // 그 종류 문서인데 서명에 꼭 필요한 칸이 '확인 필요'로 남았으면 서명 카드 대신 그 칸을 묻는 한 문장(빈 칸이 있는 계약서에 서명을 받지 않는다 — make_document 뒤와 같은 규칙).

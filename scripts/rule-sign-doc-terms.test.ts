@@ -201,6 +201,59 @@ async function main() {
     assert.equal(five.tickets.length, 1); assert.ok(!/적지 않았어요|적었어요/.test(five.final), five.final);
   });
 
+  await rule("6-2) 약속이 적힌 계약서는 손님이 어떤 낱말로 말했든 서명 앞에서 그 약속이 보인다 — 보이지 않은 채 서명 카드가 나가지 않는다", async () => {
+    /*
+     * 2026-12-27 독립 대조: 보여 주기 · 돌려보내기 · 서명 앞 문이 모두 손님 글의 낱말(특약 · 보험)로만 켜져, '교통비 빼고 서명 받아 주세요'에 교통비 약속이 남은 계약서로 서명 카드가 말없이 나갔다.
+     * 규칙: 문을 켜는 것은 낱말이 아니라 문서다 — 약속이 적혀 있으면 서명 카드 곁에 늘 보이고, 이번 말에 다른 이야기가 있으면 AI 가 적힌 것과 한 번 견준다
+     */
+    const history: Array<{ role: "user" | "assistant"; text: string }> = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }];
+    const sign = { id: "s", name: "request_signature", input: { document: "latest", signer_name: "김민지" } }, again = { ...sign, id: "s2" };
+    const make = (more: Record<string, unknown> = {}) => ({ id: "m", name: "make_document", input: { title: "김민지 근로계약서", format: "docx", request: "근로계약서", ...more } });
+    const starts: Array<[string, Record<string, { value: string; said: string[] }>, string, string[]]> = [
+      ["교통비도 월 5만원 지원해요.", { extra: { value: "교통비 월 5만원 지원", said: ["교통비도 월 5만원 지원해요."] } }, "- 그 밖의 약속: 교통비 월 5만원 지원", ["교통비 빼고 서명 받아 주세요", "그건 없던 걸로 하고 서명 받아 주세요", "시급은 12,000원으로 바꿔서 서명 받아 주세요"]],
+      ["그리고 밥값도 매일 주기로 했어요.", { extra: { value: "밥값 매일 지급", said: ["그리고 밥값도 매일 주기로 했어요."] } }, "- 그 밖의 약속: 밥값 매일 지급", ["아 밥값은 빼고 서명 받아 주세요"]],
+      ["고용이랑 산재만 들어 줄 거예요.", { insurance: { value: "고용 · 산재만", said: ["고용이랑 산재만 들어 줄 거예요."] } }, "- 4대 보험: 고용 · 산재만", ["아 그냥 다 들어 주는 걸로 바꿔서 서명 받아 주세요"]],
+    ];
+    for (const [words, fields, row, asksAgain] of starts) for (const change of asksAgain) {
+      const scripts: Array<[string, (id: string) => Step[]]> = [
+        ["서명만", () => [{ calls: [sign] }, { calls: [again] }, {}]],
+        ["시급만 고침", (at) => [{ calls: [make({ artifact_id: at, fields: { wage: "12,000원" } })] }, { calls: [again] }, {}]],
+        ["돌려보낸 뒤 말만", () => [{ calls: [sign] }, { text: "네, 바꿔서 서명 링크를 준비했어요." }]],
+        ["돌려보낸 뒤 아무것도 안 함", () => [{ calls: [sign] }, {}]],
+      ];
+      for (const [name, script] of scripts) {
+        const w = await world(false), message = `${T2} ${words}`;
+        const first = await w.turn(message, history, [{ calls: [make({ fields })] }, {}]); assert.ok(first.final.includes(row), first.final);
+        const id = (await w.store.list("o".repeat(64)))[0]!.id, later: typeof history = [...history, { role: "user", text: message }, { role: "assistant", text: first.final }];
+        const out = await w.turn(change, later, script(id)), where = `${change} · ${name} — ${out.final}`;
+        assert.ok(out.final.includes(row), `적힌 약속이 보인다: ${where}`);
+        assert.equal(out.final.split(row).length - 1, 1, `한 번만: ${where}`);
+        assert.ok(!out.final.includes("준비했어요"), `하지 않은 일을 했다고 하지 않는다: ${where}`);
+        for (const ticket of out.tickets) assert.ok(follow.documentText(await specOf(w.store, ticket.artifactId)).includes(row.slice(2)), `보인 약속이 서명할 문서의 것이다: ${where}`);
+        assert.ok(!(out.tickets.length && /교통비|밥값/.test(change)), `그 약속을 짚어 말했는데 맞추지 않았으면 카드를 잡는다: ${where}`);
+        // 그대로 서명받는 길은 늘 열려 있다
+        const go = await w.turn("이대로 서명 받아 줘", [...later, { role: "user", text: change }, { role: "assistant", text: out.final }], [{ calls: [sign] }, {}]);
+        assert.equal(go.tickets.length, 1, `이대로 서명: ${where}`); assert.ok(go.final.includes(row), go.final);
+      }
+      // AI 가 읽어 빼면 그대로 된다
+      const w = await world(false), message = `${T2} ${words}`; await w.turn(message, history, [{ calls: [make({ fields })] }, {}]);
+      const id = (await w.store.list("o".repeat(64)))[0]!.id, field = Object.keys(fields)[0]!;
+      const read = await w.turn(change, [...history, { role: "user", text: message }, { role: "assistant", text: row }], [{ calls: [sign] }, { calls: [make({ artifact_id: id, fields: { [field]: { value: "", said: [change] } } })] }, {}]);
+      assert.equal(read.tickets.length, 1, read.final); assert.ok(read.final.includes("뺐어요") && !read.final.includes(row), read.final);
+    }
+    // 가게 이름 · 날짜 · 시급에 든 글자는 약속 이야기가 아니다 — 돌려보내지도, 군말을 붙이지도 않는다
+    for (const words of [T2.replace("가나카페", "가나보험카페"), T2.replace("12월 15일부터", "3.31까지 일해요. 12월 15일부터"), T2.replace("하는 일은 서빙", "하는 일은 카드 가입 권유")]) {
+      const w = await world(false), out = await w.turn(words, history, [{ calls: [sign] }, {}]);
+      assert.equal(out.tickets.length, 1, `${words} — ${out.final}`); assert.ok(!/적지 않았어요/.test(out.final), out.final);
+    }
+    // 근거를 찾지 못해 비운 약속은 '아직 안 적었다'가 아니라 비웠다고 말한다
+    const c = await world(false), message = `${T2} 4대보험은 가입 안 해요.`;
+    await c.turn(message, history, [{ calls: [make({ fields: { insurance: { value: "가입하지 않음", said: ["4대보험은 가입 안 해요."] } } })] }, {}]);
+    const id = (await c.store.list("o".repeat(64)))[0]!.id;
+    const cleared = await c.turn("시급 12,000원으로 고쳐 주세요", [...history, { role: "user", text: message }, { role: "assistant", text: "만들었어요." }], [{ calls: [make({ artifact_id: id, fields: { wage: "12,000원", insurance: { value: "가입", said: ["가입하기로 하셨어요"] } } })] }, {}]);
+    assert.ok(/가입하지 않음/.test(cleared.final) && /비웠어요/.test(cleared.final), cleared.final);
+  });
+
   await rule("5) 조건 판별 — 14차 23 2차례 글의 조건 · 서명 설정 말('기한은 3일로')은 조건이 아니다 · 서명 흐름 밖이면 없음", () => {
     const history = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }];
     assert.deepEqual(follow.signTerms({ said: [T1, T2_REAL], history }), ["김민지", "11000원", "2시", "6시", "12월", "15일"]);
