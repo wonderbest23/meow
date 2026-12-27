@@ -1,13 +1,14 @@
-import type { TalkArtifactCard } from "../artifacts/types";
+import type { DocSpec, TalkArtifactCard } from "../artifacts/types";
 import type { TalkOutboundCard } from "../integrations/card";
 import raw from "../../data/talk/document-asks.json";
 import type { TalkToolContext } from "../talk/tools";
 import { SIGN_LIMITS } from "./config";
 import { cleanName, squashName } from "./domain";
 import { documentKind } from "../integrations/document-asks";
-import { kindSigner, needsLine, readFields } from "../integrations/document-fields";
+import { kindFields, kindSigner, needsLine, readFields } from "../integrations/document-fields";
 import { heardOf, whoseContract } from "../integrations/contract-person";
-import { onlySigning, openPromises, PROMISE_WRONG, promiseFields, promisesHeld, promisesOf, promisesOn, touches } from "../integrations/document-promises";
+import { notWritten, unanswered } from "../integrations/not-written";
+import { fieldsOn, onlySigning, openPromises, PROMISE_WRONG, promiseFields, promisesHeld, promisesOf, promisesOn, termsOn, touches } from "../integrations/document-promises";
 
 /*
  * 대화 도구 request_signature 의 자체 서명 링크 갈래 — 스위치 SIGN_LINK_ENABLED 가 켜졌을 때만(context.integrations.ownSign). 도구 이름 · 카드 종류(outbound · sign)는 그대로.
@@ -47,7 +48,7 @@ export async function holdUnready(context: TalkToolContext, doc: { artifactId: s
   const version = await context.artifacts?.store.version(context.ownerHash, doc.artifactId).catch(() => null);
   const spec = version?.content.kind === "document" ? version.content.spec : null;
   const line = needsLine(documentKind(doc.title), spec, doc.title);
-  if (!line) return spec ? holdPromises(context, doc, documentKind(doc.title), readFields(documentKind(doc.title), spec), callId) : null;
+  if (!line) return spec ? holdPromises(context, { ...doc, spec }, documentKind(doc.title), readFields(documentKind(doc.title), spec), callId) : null;
   await showSignedDocument(context, doc, callId);
   if (context.turn) context.turn.owed = () => line;
   return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The document still has blank fields, so no signing card was shown. The service showed the document and asked the founder only for the blank fields. Your turn ends here: write nothing." };
@@ -73,7 +74,7 @@ export function answerAsked(context: TalkToolContext, doc: PromiseDoc): void {
   turn.promiseOwed = undefined;
 }
 /** 약속 글이 어느 계약서 것인지 — 번호와 제목('근로계약서 (김민지)'). crowd: 여러 사람의 계약서가 있다 — 하나만 보여도 누구 것인지 적는다 */
-type PromiseDoc = { id: string; title: string; crowd?: boolean };
+type PromiseDoc = { id: string; title: string; crowd?: boolean; /** 서명 이야기가 아니면 그대로 서명받는 길은 적지 않는다 */ plain?: boolean };
 type PromisePart = NonNullable<NonNullable<TalkToolContext["turn"]>["promiseShown"]>[number];
 /** 답 끝의 약속 글 — 계약서마다 하나(뒤의 것이 앞의 것을 대신한다). 빈 글이면 앞의 것도 그대로 */
 export function showPromises(context: TalkToolContext, line: string, doc: PromiseDoc): void {
@@ -95,23 +96,36 @@ const promiseText = (turn: NonNullable<TalkToolContext["turn"]>): string => {
 };
 const heldPromises = (turn: NonNullable<TalkToolContext["turn"]>): string => {
   const all = turn.promiseShown ?? [], rows = all.filter((item) => item.held);
-  return rows.map((item) => (all.length > 1 || item.crowd ? promisesHeld(promisesOf(item.title, item.line, rows.length > 1), item.title.match(/\(([^()]+)\)$/)?.[1]) : promisesHeld(item.line))).join("\n\n");
+  return rows.map((item) => (item.plain ? (all.length > 1 || item.crowd ? promisesOf(item.title, item.line, rows.length > 1) : item.line) : all.length > 1 || item.crowd ? promisesHeld(promisesOf(item.title, item.line, rows.length > 1), item.title.match(/\(([^()]+)\)$/)?.[1]) : promisesHeld(item.line))).join("\n\n");
 };
 /**
  * 서명 카드를 내기 직전 — 계약서의 약속(4대 보험 · 그 밖의 약속). 문서에 약속이 적혀 있으면 손님이 어떤 낱말로 말했든 카드 곁에 늘 보인다.
  * 이번 말이 그 약속을 짚었는데 AI 가 이 차례에 뜻을 읽어 그 문서와 맞추지 않았으면 카드를 잡는다 — 2026-12-27 독립 대조: '가입하는 걸로 바꿔서 서명 받아 주세요'에 '가입하지 않음'인 계약서로 서명 카드가 말없이 나갔다.
- * AI 가 넘긴 값의 근거가 손님 글에 없어 앞의 약속을 비웠을 때도 잡는다(promiseCleared) — 손님이 정한 약속이 빠진 계약서다.
+ * AI 가 넘긴 값의 근거가 손님 글에 없어 앞의 약속을 비웠을 때도 잡는다(promiseCleared) — 손님이 정한 약속이 빠진 계약서다. 새로 쓴 계약서에 손님이 꺼낸 약속이 빠졌을 때도 같다.
  * 손님이 말했는데 적지 못했고 아직 그 사실을 본 적이 없는 약속(open)이 있으면 먼저 보여 준다 — '아직 적지 않았어요'와 서명 카드가 같은 차례에 함께 나갔다(2026-12-28). 두 사람의 약속을 한 말에 했으면(mixed) 누구 것인지는 AI 가 읽었다.
+ * 손님이 앞서 말한 값이 이 계약서에 적힌 적이 없으면(notWritten) 이 차례에 만든 문서여도 잡고, 그 칸에 지금 적힌 값을 보인다.
  * 이 차례에 만들거나 고친 문서여도 남아 있는 약속을 짚은 말이면 잡는다. '이대로 서명 받아 줘'처럼 서명 부탁뿐인 말은 잡지 않는다(나가는 길). 규칙 시험: scripts/rule-sign-doc-terms.test.ts 6) ~ 6-5)
  */
-async function holdPromises(context: TalkToolContext, doc: { artifactId: string; version: number; title: string }, kind: ReturnType<typeof documentKind>, now: Record<string, string>, callId: string): Promise<Record<string, unknown> | null> {
+async function holdPromises(context: TalkToolContext, doc: { artifactId: string; version: number; title: string; spec: DocSpec }, kind: ReturnType<typeof documentKind>, now: Record<string, string>, callId: string): Promise<Record<string, unknown> | null> {
   const turn = context.turn, whose = kind ? await whoseContract(context, kind, { id: doc.artifactId }) : null, heard = whose ? heardOf(context, whose) : context;
   const open = openPromises(kind, now, heard), line = promisesOn(kind, now, open), part = { id: doc.artifactId, title: doc.title, crowd: whose?.crowd };
   if (!turn) return null;
-  if (!line) { showPromises(context, "", part); return null; }
-  const latest = String(context.said.at(-1) ?? ""), made = turn.docs?.includes(doc.artifactId) ?? false, of = (field: { id: string }) => `${doc.artifactId}:${field.id}`;
+  const latest = String(context.said.at(-1) ?? ""), made = turn.docs?.includes(doc.artifactId) ?? false, of = (field: { id: string }) => `${doc.artifactId}:${field.id}`, missing = promiseFields(kind).some((field) => !now[field.id] && turn.promiseCleared?.includes(of(field)));
+  const left = whose ? (await notWritten(context, whose, { id: doc.artifactId, spec: doc.spec })).fields : [];
+  // 이 차례에 AI 가 고쳐 넘겼는데 근거를 찾지 못해 적지 않은 값이 있다 — 옛 값으로 서명받지 않는다
+  const unfit = (turn.unfit ?? []).filter((item) => item.id === doc.artifactId).flatMap((item) => kindFields(kind).filter((field) => field.id === item.field).map((field) => ({ field, value: item.value })));
+  // 앞서 '…로 고칠까요?'라고 물은 것에 답을 듣지 못했다
+  if (whose) unfit.push(...unanswered(context, whose, doc.artifactId, now).filter((item) => !unfit.some((other) => other.field.id === item.field.id)));
+  left.push(...unfit.map((item) => item.field).filter((field) => !left.includes(field)));
+  if (left.length) {
+    await showSignedDocument(context, doc, callId);
+    tellPromises(turn, { ...part, line: fieldsOn(termsOn(kind, now, open, left), now, [], unfit), held: true });
+    turn.owed = () => heldPromises(turn);
+    return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The founder gave a value earlier that was never written in this contract, so no signing card was shown. The service showed what the document says now. Your turn ends here: write nothing." };
+  }
+  if (!line && !missing) { showPromises(context, "", part); return null; }
   const unread = !onlySigning(whose?.plain ?? latest) && promiseFields(kind).some((field) => (now[field.id] ? touches(kind, field, now[field.id]!, latest) : open.has(field.id) && !(made && whose?.mixed)) && !turn.promiseRead?.includes(of(field)));
-  if (!unread && !promiseFields(kind).some((field) => turn.promiseCleared?.includes(of(field)))) { if (!turn.promiseShown?.some((item) => item.id === part.id)) showPromises(context, line, part); return null; }
+  if (!unread && !missing) { if (!turn.promiseShown?.some((item) => item.id === part.id)) showPromises(context, line, part); return null; }
   await showSignedDocument(context, doc, callId);
   tellPromises(turn, { ...part, line: (made && turn.promiseShown?.find((item) => item.id === part.id)?.line) || line, held: true });
   turn.owed = () => heldPromises(turn);
