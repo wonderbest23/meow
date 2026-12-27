@@ -119,13 +119,14 @@ function docxRuns(tokens: Token[] | undefined, fallback = ""): TextRun[] {
 type CellAlign = "left" | "right" | "center";
 const docxAlign = (align: CellAlign) => align === "right" ? AlignmentType.RIGHT : align === "center" ? AlignmentType.CENTER : AlignmentType.LEFT;
 
-function docxTableCell(text: string, header: boolean, align: CellAlign = "left", extra: Partial<ITableCellOptions> = {}, fit: { size: number; pad: number } = { size: FORM.table, pad: 110 }): TableCell {
+function docxTableCell(text: string, header: boolean, align: CellAlign = "left", extra: Partial<ITableCellOptions> = {}, fit: { size: number; pad: number } = { size: FORM.table, pad: 110 }, keepNext = false): TableCell {
   const options: ITableCellOptions = {
     ...extra,
     shading: header ? { type: ShadingType.CLEAR, fill: colors.head } : undefined,
     verticalAlign: VerticalAlign.CENTER,
     margins: { top: 90, bottom: 90, left: fit.pad, right: fit.pad },
     children: [new Paragraph({
+      keepNext,
       // 머리칸은 양식처럼 가운데(숫자 열은 오른쪽 그대로)
       alignment: header && align === "left" ? AlignmentType.CENTER : docxAlign(align),
       children: textRuns(text, { bold: header, size: half(fit.size), color: header ? colors.ink : colors.body }),
@@ -181,12 +182,13 @@ const tableName = (text: string) => new Paragraph({ alignment: AlignmentType.CEN
 const noteLine = (runs: TextRun[], mark: string, keepNext = false, after = 120) => new Paragraph({ keepNext, children: [markRun(mark, { size: half(FORM.note), color: colors.muted }), ...runs], ...hanging(0, mark), spacing: { after, line: 280 } });
 /** '□ 일반현황' 같은 큰 제목 */
 const boxTitle = (text: string) => new Paragraph({ heading: HeadingLevel.HEADING_1, keepNext: true, keepLines: true, spacing: { before: 280, after: 120 }, children: [new TextRun({ text, bold: true, size: half(FORM.box), color: colors.ink, font: docxFont })] });
-const gapLine = (after = 140) => new Paragraph({ children: [], spacing: { before: 0, after, line: 20, lineRule: LineRuleType.EXACT } });
+const gapLine = (after = 140, keepNext = false) => new Paragraph({ keepNext, children: [], spacing: { before: 0, after, line: 20, lineRule: LineRuleType.EXACT } });
 
 /** 목록 — 'ㅇ', 안쪽은 '-'. 양식 모양에서는 '-' 줄 아래라 한 칸 안으로, 표시는 '·' */
-function listBlocks(list: Tokens.List, formed: boolean): Paragraph[] {
+function listBlocks(list: Tokens.List, formed: boolean, noted = false): Paragraph[] {
   const base = formed ? HANG * 2 : 240;
-  return blockLines([list]).map(({ mark, level, text, tokens, bold, numbered }) => new Paragraph({
+  return blockLines([list]).map(({ mark, level, text, tokens, bold, numbered }, at, all) => new Paragraph({
+    keepNext: noted && at === all.length - 1,
     children: [...(mark ? [markRun(formed && mark === "ㅇ" ? "·" : mark)] : []), ...(tokens && !bold ? docxRuns(tokens, text) : textRuns(text, { bold }))],
     ...(mark ? hanging(base + level * 280, "·") : { indent: { left: base + level * 280 + (numbered ? 0 : HANG) } }),
     spacing: { after: numbered ? 20 : 70, line: LINE },
@@ -272,6 +274,11 @@ function docxBlocks(document: BusinessDocument, form?: PlanForm): Array<Paragrap
   const tokens = lexPlanMarkdown(document.markdown), formed = !!form;
   let skippedTitle = false, mark: Mark = "";
   const after = (index: number) => tokens.slice(index + 1).filter(next => next.type !== "space");
+  /** 바로 아래가 딸린 줄('※' 안내)인지 — 표 · 문단 · 상자의 끝을 그것과 같은 쪽에 둔다(PDF 의 tailHeight 와 같은 규칙) */
+  const noted = (index: number) => {
+    const [next] = after(index);
+    return formed && next?.type === "paragraph" && !splitLeadLabel(next.tokens) && ((tokens[index].type === "table" && mark === "※") || inlineText(next.tokens, next.text).startsWith("※"));
+  };
   const paragraph = (runs: TextRun[], text: string, keepNext = false) => {
     if (formed && (mark === "※" || text.startsWith("※"))) return noteLine(text.startsWith("※") ? textRuns(text.replace(/^※\s*/, ""), { size: half(FORM.note), color: colors.muted }) : textRuns(text, { size: half(FORM.note) }), "※", keepNext);
     const left = mark === "-" ? HANG : mark === "·" ? HANG * 2 : 0;
@@ -319,15 +326,16 @@ function docxBlocks(document: BusinessDocument, form?: PlanForm): Array<Paragrap
         mark = formed ? "-" : "";
         const [head, ...tail] = lead.rest;
         if (!lead.rest.some((rest) => rest.raw.trim())) continue;
-        blocks.push(paragraph(docxRuns(head.type === "text" ? [{ ...head, text: head.text.trimStart() } as Token, ...tail] : lead.rest), inlineText(lead.rest)));
+        blocks.push(paragraph(docxRuns(head.type === "text" ? [{ ...head, text: head.text.trimStart() } as Token, ...tail] : lead.rest), inlineText(lead.rest), noted(index)));
         continue;
       }
       // 상자나 표를 여는 문장은 그것과 같은 쪽에 둔다(PDF 와 같은 규칙)
-      blocks.push(paragraph(docxRuns(token.tokens, token.text), inlineText(token.tokens, token.text), ["blockquote", "table"].includes(after(index)[0]?.type)));
+      blocks.push(paragraph(docxRuns(token.tokens, token.text), inlineText(token.tokens, token.text), ["blockquote", "table"].includes(after(index)[0]?.type) || noted(index)));
       continue;
     }
     if (token.type === "blockquote") {
       blocks.push(new Paragraph({
+        keepNext: noted(index),
         keepLines: true,
         // 상자 하나는 문단 하나다 — 문단을 나누면 미리보기에서 상자가 줄마다 끊긴다
         children: textRuns(blockLines(token.tokens ?? []).map(line => `${"\u00a0".repeat(line.level * 3)}${line.mark ? `${line.mark} ` : ""}${line.text}`).join("\n"), { color: colors.body }),
@@ -339,14 +347,14 @@ function docxBlocks(document: BusinessDocument, form?: PlanForm): Array<Paragrap
       continue;
     }
     if (token.type === "list") {
-      blocks.push(...listBlocks(token as Tokens.List, formed));
+      blocks.push(...listBlocks(token as Tokens.List, formed, noted(index)));
       continue;
     }
     if (token.type === "table") {
       const table = token as Tokens.Table, { rows, sources } = tableText(table);
       // 숫자 열은 화면처럼 오른쪽에 맞춘다(머리줄 ---:, 없으면 금액 열 — lexPlanMarkdown 이 정해 둔다)
       const aligns = table.header.map((_, column): CellAlign => table.align[column] === "center" ? "center" : table.align[column] === "right" ? "right" : "left");
-      const layout = docxTableLayout(rows);
+      const layout = docxTableLayout(rows), below = noted(index), kept = below || sources.length > 0;
       blocks.push(new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
         columnWidths: layout.widths,
@@ -354,11 +362,11 @@ function docxBlocks(document: BusinessDocument, form?: PlanForm): Array<Paragrap
         rows: rows.map((row, rowIndex) => new TableRow({
           tableHeader: rowIndex === 0,
           cantSplit: true,
-          children: row.map((cell, column) => docxTableCell(cell, rowIndex === 0, aligns[column], {}, layout)),
+          children: row.map((cell, column) => docxTableCell(cell, rowIndex === 0, aligns[column], {}, layout, kept && rowIndex === rows.length - 1)),
         })),
       }));
       // 칸에는 이름과 번호만 두고, 주소는 표 아래에 모은다
-      blocks.push(gapLine(sources.length ? 40 : 140), ...sources.map((source, at) => new Paragraph({ children: [new TextRun({ text: `${at ? "" : "출처 "}${source}`, size: half(FORM.source), color: colors.muted, font: docxFont })], ...(at ? { indent: { left: 380 } } : {}), spacing: { after: at === sources.length - 1 ? 160 : 10, line: 260 } })));
+      blocks.push(gapLine(sources.length ? 40 : 140, kept), ...sources.map((source, at) => new Paragraph({ keepNext: below || at < sources.length - 1, children: [new TextRun({ text: `${at ? "" : "출처 "}${source}`, size: half(FORM.source), color: colors.muted, font: docxFont })], ...(at ? { indent: { left: 380 } } : {}), spacing: { after: at === sources.length - 1 ? 160 : 10, line: 260 } })));
       continue;
     }
     if (token.type === "hr") {

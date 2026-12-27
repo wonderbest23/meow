@@ -104,7 +104,8 @@ export function assemblePlanForm(input: PlanFormInput): { markdown: string; form
 
   // ── 표 두 개: 일반현황 · 개요(요약)
   const status: FormField[] = [
-    ...overviewFields({ ...input.business, name: input.title }, input.planType, input.date),
+    // 예시에는 지어낸 작성일을 적지 않는다
+    ...overviewFields({ ...input.business, name: input.title }, input.planType, input.date).map(field => (input.sample && field.label === "작성일" ? { ...field, value: "예시 문서" } : field)),
     ...([["준비 예산", said("budget", false)], ["투입 시간", said("hoursPerWeek", false)]] as Array<[string, string | null]>).flatMap(([label, value]) => (value ? [{ label, value }] : [])),
   ];
   const summaryRows: FormField[] = [
@@ -158,7 +159,7 @@ export function assemblePlanForm(input: PlanFormInput): { markdown: string; form
     markdown: [`# ${input.title}`, ...body].join("\n\n"),
     form: {
       heading: /사업\s?계획서$/.test(input.title) ? input.title : `${input.title} 사업계획서`,
-      notice: input.sample ? "이 문서는 화면 검증용 가상 사례입니다. 실제 사업 판단에는 사용할 수 없습니다." : "확정 표시가 없는 시장 수치와 가정은 인터뷰, 계약서, 견적서 또는 공식 자료로 다시 확인해야 합니다.",
+      notice: input.sample ? "어떤 계획서가 나오는지 보여 드리는 예시입니다. 실제 사업 판단에는 쓰지 마세요." : "확정 표시가 없는 시장 수치와 가정은 인터뷰, 계약서, 견적서 또는 공식 자료로 다시 확인해야 합니다.",
       status, overview,
     },
   };

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import JSZip from "jszip";
 import { renderDocx, renderPdf } from "../lib/delivery/document-renderer";
 import { OFFICIAL_FORM } from "../lib/delivery/form-style";
+import { SAMPLE_DOCS } from "../lib/plan-builder/samples";
 import { readPdf, squash, unescape } from "./read-files";
 
 /*
@@ -70,10 +71,18 @@ async function main() {
   for (let length = 24; length <= 56; length += 1) await look(`붙여 쓴 ${length}자 뒤`, `${"가".repeat(length)}1,234,567원${"나".repeat(12)}`);
   assert.deepEqual(split, [], `쪼개진 수 ${split.length}곳`);
   assert.ok(seen > 900, `본 수 ${seen}`); assert.ok(least >= 7, `가장 작은 글자 ${least}`);
-  // 4) 구워 둔 예시 파일 — 금액이 조각난 줄('0원' · '원')이 없다
+  // 5) 구워 둔 예시 파일 — 금액이 조각난 줄('0원' · '원')이 없다. 표 한 칸에 처음부터 '800원'만 적힌 값은 그 칸 수만큼만 온전한 것으로 센다
+  const pieces = (lines: string[], markdown: string) => {
+    const whole = markdown.split("\n").flatMap(line => line.split("|")).map(squash), found = lines.map(squash).filter(line => /^(?:0{0,3}원|\d?0{1,2}원|,\d{3}원?)$/.test(line) && line !== "0원");
+    return [...new Set(found)].filter(line => found.filter(one => one === line).length > whole.filter(one => one === line).length);
+  };
+  assert.deepEqual(pieces(["12,8", "00원", "800원", "800원"], "| 12,800원 | 800원 |"), ["00원", "800원"], "조각은 잡고, 적힌 칸보다 많은 800원도 잡는다");
+  assert.deepEqual(pieces(["1,", "800원"], "한 세트에 800원이 더 들면 1,800원입니다."), ["800원"], "문장 속의 800원은 홀로 선 줄의 까닭이 되지 않는다");
+  assert.deepEqual(pieces(["1,800원", "800원"], "| 1,800원 | 800원 |"), [], "처음부터 800원인 칸은 조각이 아니다");
   for (const name of ["banchan_easy", "coffee", "flower_fm", "flower_psst", "pilates"]) {
-    const pieces = readPdf(readFileSync(new URL(`../public/samples/sample_${name}.pdf`, import.meta.url))).rows.filter(row => /^(?:0{0,3}원|\d?0{1,2}원|,\d{3}원?)$/.test(squash(row.text)) && squash(row.text) !== "0원");
-    assert.deepEqual(pieces.map(row => `${row.page + 1}쪽 ${row.text}`), [], name);
+    const doc = SAMPLE_DOCS.find(one => one.id === `sample_${name}`)!;
+    const lines = readPdf(readFileSync(new URL(`../public/samples/sample_${name}.pdf`, import.meta.url))).rows.map(row => row.text);
+    assert.deepEqual(pieces(lines, Object.values(doc.sections).map(section => section.markdown).join("\n")), [], name);
   }
   console.log(`rule-file-amounts ok (수 ${seen}곳 · 가장 작은 글자 ${least}pt)`);
 }
