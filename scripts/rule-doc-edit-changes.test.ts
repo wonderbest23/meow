@@ -163,10 +163,13 @@ async function main() {
     const { readPromises } = await import("../lib/integrations/document-promises"), { DOCUMENT_ASK_KINDS } = await import("../lib/integrations/document-asks");
     const kind = DOCUMENT_ASK_KINDS.find((item) => item.id === "labor-contract")!;
     const extra = (value: unknown, ...said: string[]) => readPromises(kind, { extra: { value, said } }, ["월급날은 매달 10일이에요. 시급 11,000원", ...said]);
-    for (const [value, said] of [["교통비 월 10만원 지원", "특약은 교통비 지원"], ["식대 하루 9만원 지급", "특약은 식대 하루 9천원"], ["상여금 오십만원 지급", "특약은 상여금 지급"], ["교통비 10일마다 지급", "특약은 교통비 지급"]] as const) {
+    for (const [value, said] of [["교통비 월 10만원 지원", "특약은 교통비 지원"], ["식대 하루 9만원 지급", "특약은 식대 하루 9천원"], ["상여금 오십만원 지급", "특약은 상여금 지급"], ["교통비 10일마다 지급", "특약은 교통비 지급"], ["교통비 월 ５０００００원", "특약은 교통비 5만원"], ["수습 육개월", "특약은 수습 3개월"], ["교통비 105만원", "특약은 매달 10, 5만원 교통비"], ["식대 35만원", "특약은 주 3 5만원 식대"]] as const) {
       const out = extra(value, said); assert.ok(!("extra" in out.read) && "extra" in out.unsure, `${said} → ${value}`);
     }
     for (const [value, said] of [["식대 하루 9,000원 지급", "특약은 식대 하루 9천원"], ["상여금 500,000원 지급", "특약은 상여금 오십만 원"], ["교통비 월 15,000원", "특약은 교통비 월 1만5천원"], ["식대 하루 9천원", "특약은 식대 하루 9000원 주기로"], ["수습 3개월 90%", "특약은 수습 3개월 동안 90%"]] as const) assert.equal(extra(value, said).read.extra, value, `${said} → ${value}`);
+    // 문장 중간에서 잘라 뜻이 뒤집힌 근거 — 손님 글에서 바로 뒤가 '안 · 말고 · 빼고'다. 같은 말을 자르지 않고 쓴 곳이 있으면 근거가 된다
+    const cut = (value: string, quote: string, ...said: string[]) => readPromises(kind, { insurance: { value, said: [quote] } }, said).read.insurance;
+    assert.deepEqual([cut("가입", "4대보험은 가입", "4대보험은 가입 안 해요"), cut("가입", "4대보험 가입", "4대보험 가입은 빼고 써 주세요"), cut("가입", "4대보험은 가입", "4대보험은 가입 안 해요", "생각해 보니 4대보험은 가입할게요"), cut("가입하지 않음", "4대보험은 가입 안 해요", "4대보험은 가입 안 해요")], [undefined, undefined, "가입", "가입하지 않음"]);
     for (const odd of ["확인 필요", { a: 1 }, ["식대"], true]) { const out = extra(odd, "특약은 식대 지급"); assert.deepEqual([out.read, out.unsure], [{}, { extra: "" }], JSON.stringify(odd)); }
   });
   await rule("⑨ 적은 것 · 적지 못한 것을 답 끝에 그대로 보여 준다 · 바뀐 것이 없으면 말하지 않는다", async () => {
