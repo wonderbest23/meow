@@ -6,7 +6,7 @@ import { SIGN_LIMITS } from "./config";
 import { cleanName, squashName } from "./domain";
 import { documentKind } from "../integrations/document-asks";
 import { kindSigner, needsLine, readFields } from "../integrations/document-fields";
-import { onlySigning, promiseFields, promisesHeld, promisesOn, touches } from "../integrations/document-promises";
+import { onlySigning, openPromises, promiseFields, promisesHeld, promisesOn, touches } from "../integrations/document-promises";
 
 /*
  * 대화 도구 request_signature 의 자체 서명 링크 갈래 — 스위치 SIGN_LINK_ENABLED 가 켜졌을 때만(context.integrations.ownSign). 도구 이름 · 카드 종류(outbound · sign)는 그대로.
@@ -55,13 +55,13 @@ export async function holdUnready(context: TalkToolContext, doc: { artifactId: s
  * AI 에게 약속을 읽어 달라고 돌려보낼 때(lib/integrations/tools.ts freshSignDocument) — 그 뒤 AI 가 문서도 서명도 부르지 않고 끝내면 이 글이 답이다.
  * 2026-12-27 독립 대조: 돌려받은 AI 가 도구 없이 "가입으로 바꿔서 서명 링크를 준비했어요."라고만 쓰면 그 거짓 글이 그대로 나갔다(카드 없음). 아무 말도 안 하면 답 없는 차례가 됐다
  */
-export function askPromises(context: TalkToolContext, line: string, doc: { artifactId: string; version: number; title: string } | null): void {
+export function askPromises(context: TalkToolContext, line: string): void {
   const turn = context.turn;
   if (!turn) return;
   turn.promiseAsked = true;
   if (!line) return;
   dropPromises(turn);
-  turn.owed = turn.promiseOwed = () => (doc ? promisesHeld(line) : line);
+  turn.owed = turn.promiseOwed = () => promisesHeld(line);
 }
 /** 돌려보낸 일에 답이 왔다(문서를 썼거나 서명 카드 앞까지 갔다) — 맡아 둔 글을 거둔다 */
 export function answerAsked(context: TalkToolContext): void {
@@ -85,17 +85,19 @@ function dropPromises(turn: NonNullable<TalkToolContext["turn"]>): void {
 /**
  * 서명 카드를 내기 직전 — 계약서의 약속(4대 보험 · 그 밖의 약속). 문서에 약속이 적혀 있으면 손님이 어떤 낱말로 말했든 카드 곁에 늘 보인다.
  * 이번 말이 그 약속을 짚었는데 AI 가 이 차례에 뜻을 읽어 그 문서와 맞추지 않았으면 카드를 잡는다 — 2026-12-27 독립 대조: '가입하는 걸로 바꿔서 서명 받아 주세요'에 '가입하지 않음'인 계약서로 서명 카드가 말없이 나갔다.
- * 이 차례에 만들거나 고친 문서는 만들 때 이미 보여 주었다(lib/artifacts/talk.ts contractBuild) — 남아 있는 약속을 짚은 말이면 그때도 잡는다. '이대로 서명 받아 줘'처럼 서명 부탁뿐인 말은 잡지 않는다(나가는 길). 규칙 시험: scripts/rule-sign-doc-terms.test.ts 6) · 6-2)
+ * AI 가 넘긴 값의 근거가 손님 글에 없어 앞의 약속을 비웠을 때도 잡는다(promiseCleared) — 손님이 정한 약속이 빠진 계약서다.
+ * 이 차례에 만들거나 고친 문서는 만들 때 이미 보여 주었다(lib/artifacts/talk.ts contractBuild) — 남아 있는 약속을 짚은 말이면 그때도 잡는다. '이대로 서명 받아 줘'처럼 서명 부탁뿐인 말은 잡지 않는다(나가는 길). 규칙 시험: scripts/rule-sign-doc-terms.test.ts 6) ~ 6-5)
  */
 async function holdPromises(context: TalkToolContext, doc: { artifactId: string; version: number; title: string }, kind: ReturnType<typeof documentKind>, now: Record<string, string>, callId: string): Promise<Record<string, unknown> | null> {
-  const turn = context.turn, line = promisesOn(kind, now, context.said);
+  const turn = context.turn, line = promisesOn(kind, now, openPromises(kind, now, context));
   if (!turn || !line) return null;
-  const latest = String(context.said.at(-1) ?? ""), made = turn.docs?.includes(doc.artifactId) ?? false;
-  const open = !onlySigning(latest) && promiseFields(kind).some((field) => touches(field, now[field.id] ?? "", latest) && (now[field.id] || !made) && !turn.promiseRead?.includes(`${doc.artifactId}:${field.id}`));
-  if (!open) { if (!made || !turn.promiseShown) showPromises(context, line); return null; }
+  const latest = String(context.said.at(-1) ?? ""), made = turn.docs?.includes(doc.artifactId) ?? false, of = (field: { id: string }) => `${doc.artifactId}:${field.id}`;
+  const unread = !onlySigning(latest) && promiseFields(kind).some((field) => touches(kind, field, now[field.id] ?? "", latest) && (now[field.id] || !made) && !turn.promiseRead?.includes(of(field)));
+  if (!unread && !promiseFields(kind).some((field) => turn.promiseCleared?.includes(of(field)))) { if (!made || !turn.promiseShown) showPromises(context, line); return null; }
   await showSignedDocument(context, doc, callId);
+  const shown = (made && turn.promiseShown) || line;
   dropPromises(turn);
-  turn.owed = () => promisesHeld(line);
+  turn.owed = () => promisesHeld(shown);
   return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The founder's latest message talks about a promise in this contract, but the document was not matched to it, so no signing card was shown. The service showed what the document says now. Your turn ends here: write nothing." };
 }
 /**

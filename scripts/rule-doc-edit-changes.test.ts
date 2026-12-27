@@ -170,6 +170,12 @@ async function main() {
     // 문장 중간에서 잘라 뜻이 뒤집힌 근거 — 손님 글에서 바로 뒤가 '안 · 말고 · 빼고'다. 같은 말을 자르지 않고 쓴 곳이 있으면 근거가 된다
     const cut = (value: string, quote: string, ...said: string[]) => readPromises(kind, { insurance: { value, said: [quote] } }, said).read.insurance;
     assert.deepEqual([cut("가입", "4대보험은 가입", "4대보험은 가입 안 해요"), cut("가입", "4대보험 가입", "4대보험 가입은 빼고 써 주세요"), cut("가입", "4대보험은 가입", "4대보험은 가입 안 해요", "생각해 보니 4대보험은 가입할게요"), cut("가입하지 않음", "4대보험은 가입 안 해요", "4대보험은 가입 안 해요")], [undefined, undefined, "가입", "가입하지 않음"]);
+    // 끝이 '안 · 못'이 아니어도 뜻이 뒤집힌 조각이다(2026-12-28 독립 대조) — 정한 말('해야 해요')은 그대로 근거다
+    for (const tail of ["은 어려워요", "은 무리예요", "은 절대 안 해요", "은 생각 없어요", "해야 하나요?", "할까 말까 해요"]) assert.equal(cut("가입", "4대보험 가입", `4대보험 가입${tail}`), undefined, tail);
+    assert.equal(cut("가입", "4대보험 가입", "4대보험 가입해야 해요"), "가입");
+    // 한글로 쓴 수도 같은 수로 견준다
+    for (const [value, quote] of [["식대 월 5만원 지급", "식대는 월 오만 줄게요"], ["수습 3개월", "수습은 석 달이에요"], ["휴일 근무 2배 지급", "휴일 근무는 두 배로 줘요"]] as const) assert.equal(extra(value, quote).read.extra, value, quote);
+    for (const [value, quote] of [["식대 월 오만 지급", "식대는 월 3만원 줄게요"], ["수습 두 달", "수습은 석 달이에요"], ["휴일 근무 세 배 지급", "휴일 근무는 두 배로 줘요"]] as const) assert.equal(extra(value, quote).read.extra, undefined, quote);
     for (const odd of ["확인 필요", { a: 1 }, ["식대"], true]) { const out = extra(odd, "특약은 식대 지급"); assert.deepEqual([out.read, out.unsure], [{}, { extra: "" }], JSON.stringify(odd)); }
   });
   await rule("⑨ 적은 것 · 적지 못한 것을 답 끝에 그대로 보여 준다 · 바뀐 것이 없으면 말하지 않는다", async () => {
