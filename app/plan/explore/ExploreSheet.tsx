@@ -40,11 +40,13 @@ export function ExploreSheet({ task, steps, onStart, onClose, onPick }: { task: 
   const [whole, setWhole] = useState(false);
   const body = useRef<HTMLDivElement | null>(null);
   const show = (next: boolean) => { setWhole(next); requestAnimationFrame(() => { body.current?.scrollTo(0, 0); titleRef.current?.focus({ preventScroll: true }); }); };
-  /* 전체 보기에서 휴대폰 · 브라우저의 뒤로 가기 = ← (시트로). 열 때 뒤로 가기 한 칸, 닫힐 때 그 칸이 맨 위면 되돌린다 — components/agent-device-screen.tsx 와 같은 규칙 */
+  /* 전체 보기에서 휴대폰 · 브라우저의 뒤로 가기 = ← (시트로). 열 때 뒤로 가기 한 칸, 닫힐 때 그 칸이 맨 위면 되돌린다 — components/agent-device-screen.tsx 와 같은 규칙.
+     표시는 열 때마다 새로 짓는다: 전체 보기에서 맡기기를 눌러 떠났다가 돌아오면 옛 표시가 그 칸에 남아 있다 */
   useEffect(() => {
     if (!whole) return;
-    const marked = () => Boolean((window.history.state as { exploreSample?: boolean } | null)?.exploreSample);
-    if (!marked()) window.history.pushState({ ...(window.history.state as object | null), exploreSample: true }, "");
+    const mark = `${Date.now()}-${Math.random()}`;
+    const marked = () => (window.history.state as { exploreSample?: string } | null)?.exploreSample === mark;
+    window.history.pushState({ ...(window.history.state as object | null), exploreSample: mark }, "");
     const onPop = () => { if (!marked()) show(false); };
     window.addEventListener("popstate", onPop);
     return () => {
@@ -62,7 +64,7 @@ export function ExploreSheet({ task, steps, onStart, onClose, onPick }: { task: 
       <span className={styles.handle} aria-hidden="true" data-explore-handle="" />
       <div className={styles.sheetHead} data-whole={whole ? "" : undefined}>
         {whole ? <button type="button" className={styles.sheetBack} aria-label={EXPLORE_SHEET_TEXT.back} onClick={() => show(false)} data-explore-sheet-back=""><ChevronLeft size={24} strokeWidth={2} aria-hidden="true" /></button> : null}
-        <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.sheetTitle}>{task.title}{whole ? <> <i>{EXPLORE_SHEET_TEXT.sampleTag}</i></> : null}</h2>
+        <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.sheetTitle}>{task.title}{whole ? <> <i>{made?.masked ? EXPLORE_SHEET_TEXT.sampleTagMasked : EXPLORE_SHEET_TEXT.sampleTag}</i></> : null}</h2>
       </div>
       {whole && made ? <div ref={body} className={styles.sheetBody} data-explore-sheet-body="" data-explore-sheet-whole=""><TaskSampleTalk sample={made} /></div> : <div ref={body} className={styles.sheetBody} data-explore-sheet-body="">
         <p className={styles.sheetLine}>{task.line}</p>

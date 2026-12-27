@@ -32,6 +32,7 @@ export const EXPLORE_SHEET_TEXT = {
   get: "받는 것",
   sample: "이렇게 만들어져요",
   sampleTag: "(예시)",
+  sampleTagMasked: "(예시 · 업체 이름 가림)",
   sampleOpen: "전체 보기",
   back: "뒤로 가기",
   more: "자세히",

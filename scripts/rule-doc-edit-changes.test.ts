@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
  *   ③-2 손님이 바꿔 달라고 한 체결일 · 제목 · 아이콘은 그것만 바뀌어도 고친 것이다(2026-12-27 독립 대조: 앞 판을 오늘 날짜로 다시 써서 견주는 바람에 '체결일은 12월 29일' 이 버려졌다)
  *   ④ 4대 보험 · 그 밖의 약속은 AI 가 넘겨도 손님이 쓴 글일 때만 들어간다 · 개인 정보 칸은 도구 입력에 없다
  *   ⑤ AI 가 반대로 넘겨도 계약서에는 손님 말대로 — '가입 안 해요'에 AI 가 '가입'을 넘기면 가입하지 않음. 다른 이야기에 든 낱말 · 묻는 말은 값이 아니다
+ *   ⑥ 고친 것이 있는지는 저장된 글과 견준다(체결일만 빼고) — 예전 틀로 쓴 계약서도 새 칸을 넣을 수 있다
  * 실제 AI 0 — 진짜 도구(make_document · make_miniapp) + 메모리 저장소
  */
 let failed = 0;
@@ -110,6 +111,52 @@ async function main() {
       const text = await me.spec(String((await me.run("make_document", contract({ fields }))).artifact_id));
       if (want) assert.ok(text.includes(`"${want}"`), `'${line}' + AI ${JSON.stringify(fields)} → '${want}' 아님: ${text.match(/"(?:4대 보험|그 밖의 약속):[^"]*"/g)}`);
       else assert.doesNotMatch(text, /4대 보험:|그 밖의 약속:/, `'${line}' + AI ${JSON.stringify(fields)}`);
+    }
+  });
+
+  await rule("⑤ 약속 칸은 뜻대로 — 하지 않겠다는 말 · 정하지 못한 말 · 묻는 말 · '빼지 말고' · 나중 말이 먼저", async () => {
+    const YES = "4대 보험: 가입", NO = "4대 보험: 가입하지 않음";
+    for (const [lines, want] of [
+      [["4대보험 가입은 안 할게요"], NO], [["4대보험은 가입 못 해요"], NO], [["4대보험 가입 대상이 아니에요"], NO], [["4대보험은 빼 주세요"], NO], [["4대보험은 필요 없어요"], NO],
+      [["4대보험 가입할지 아직 못 정했어요"], null], [["4대보험은 나중에 정할게요"], null], [["4대보험 꼭 들어야 해?"], null], [["4대보험 들어야 하는지 알려줘"], null], [["4대보험 가입 여부 칸 넣어 줘"], null], [["4대보험이 뭐야? 시급은 그대로예요"], null],
+      [["4대보험은 가입이에요", "4대보험 빼지 말고 넣어 줘"], YES], [["4대보험은 가입이에요", "4대보험 빼지 말고 그대로 둬"], YES], [["4대보험은 가입이에요", "아니 4대보험은 안 할게요"], NO], [["4대보험은 가입이에요", "4대보험은 아직 못 정했어요"], null],
+      [["4대보험은 안 들어요", "4대보험 가입 여부 칸 넣어 줘"], NO], [["4대보험은 가입 안 해요", "4대보험 가입해야 해?"], NO], [["4대보험은 가입 안 해요", "아니다 4대보험 가입할게요"], YES],
+    ] as Array<[string[], string | null]>) for (const fields of [{}, { insurance: "가입" }, { insurance: "가입하지 않음" }]) {
+      const me = desk(); me.state.said.push(ALL, ...lines);
+      const text = await me.spec(String((await me.run("make_document", contract({ fields }))).artifact_id));
+      assert.equal(text.match(/4대 보험:[^"]*/)?.[0] ?? null, want, `${JSON.stringify(lines)} + AI ${JSON.stringify(fields)}`);
+    }
+    for (const [line, fields, want] of [
+      ["알바가 들어줘서 고마워요", { insurance: "가입" }, null], ["식대 지급하고 야간 수당은 없어요", { extra: "식대 지급" }, "그 밖의 약속: 식대 지급"], ["식대 제공, 다른 수당은 없음", { extra: "식대 제공" }, "그 밖의 약속: 식대 제공"], ["식대 지급은 안 해요", { extra: "식대 지급" }, null],
+      ["계약일은 1월 4일 말고 1월 5일", {}, "계약 체결일: 2027년 1월 5일"],
+    ] as Array<[string, Record<string, string>, string | null]>) {
+      const me = desk(); me.state.said.push(ALL, line);
+      const text = await me.spec(String((await me.run("make_document", contract({ fields }))).artifact_id));
+      if (want) assert.ok(text.includes(`"${want}"`), `'${line}' → '${want}' 아님`); else assert.doesNotMatch(text, /4대 보험:|그 밖의 약속:/, `'${line}'`);
+    }
+    const me = desk(); me.state.said.push(ALL, "시급은 11,000원 말고 11,500원으로 해 줘");
+    const text = await me.spec(String((await me.run("make_document", contract())).artifact_id));
+    assert.ok(text.includes("11,500원") && !text.includes("11,000원"), "말고 뒤의 값");
+  });
+
+  await rule("⑥ 저장된 글과 견준다 — 예전 틀 · 작성자가 쓴 예전 계약서도 새 틀의 칸이 들어가면 고친 것이다", async () => {
+    const me = desk(); me.state.said.push(ALL);
+    const id = String((await me.run("make_document", contract())).artifact_id);
+    const version = me.store.version.bind(me.store), stored = (await version(OWNER, id))!;
+    assert.ok(stored.content.kind === "document");
+    const full = (stored.content as { spec: Spec }).spec;
+    const noRow: Spec = { ...full, sections: full.sections.map((section) => ({ ...section, blocks: section.blocks.map((block) => (block.type === "table" ? { ...block, rows: block.rows.filter((row) => row[0] !== "주휴수당") } : block)) })) };
+    assert.notDeepEqual(noRow, full, "틀에 주휴수당 줄이 있다");
+    const byAi: Spec = { title: full.title, sections: [{ title: "임금", blocks: [{ type: "table", columns: ["항목", "내용"], rows: [["시급", "11,000원"]] }, { type: "paragraph", text: "4대 보험: 확인 필요" }] }] };
+    for (const old of [noRow, byAi]) {
+      const you = desk(); you.state.said.push(ALL);
+      const mine = String((await you.run("make_document", contract())).artifact_id), read = you.store.version.bind(you.store);
+      you.store.version = async (...args: Parameters<typeof read>) => { const found = await read(...args); return found && found.content.kind === "document" && found.version === 1 ? { ...found, content: { ...found.content, spec: old } } : found; };
+      you.state.said.push("주휴수당도 넣어 줘");
+      const next = await you.run("make_document", contract({ artifact_id: mine, request: "주휴수당도 넣어 줘" }));
+      assert.equal(next.version, 2, JSON.stringify(next));
+      assert.ok((await you.spec(mine)).includes("주휴수당"));
+      assert.match(String((await you.run("make_document", contract({ artifact_id: mine, request: "고쳐 줘" }))).error), /nothing in it changed/, "이제 같은 글");
     }
   });
 

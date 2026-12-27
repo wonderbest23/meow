@@ -337,16 +337,23 @@ export function guideWords(row: Partial<Pick<PricedService, "sources" | "kinds" 
  * 2026-12-10 점검 9차 12: '판교 비상주 사무실 가격'에 판교 직영점 + 성남 분당 1 · 2 · 3호점 — 나머지가 가까운 지점이라는 말이 없었다. 규칙 시험: scripts/rule-price-near-rows.test.ts
  */
 export function nearLine(asked: string, names: readonly string[]): string {
+  const near = nearCount(asked, names);
+  if (!near) return "";
+  const { area, wider, inside, outside } = near;
+  return inside ? `${area} ${placesWord(inside)}과 가까운 ${wider} ${placesWord(outside)}을 모았어요.` : `${area} 이름이 붙은 곳은 없고, 가까운 ${wider} ${placesWord(outside)}을 모았어요.`;
+}
+/** 카드 제목의 곳 — 물은 동네의 줄이 하나도 없으면 '공덕역 근처'(제목은 '공덕역 세무 기장료'인데 글은 '공덕역 이름이 붙은 곳은 없고'였다 · 2026-12-27) */
+export const titlePlace = (title: string, asked: string, names: readonly string[]): string => (title && nearCount(asked, names)?.inside === 0 ? `${title} 근처` : title);
+function nearCount(asked: string, names: readonly string[]): { area: string; wider: string; inside: number; outside: number } | null {
   // '서울 성수동'처럼 여러 낱말이면 맨 끝 낱말이 손님이 말한 동네(같은 신호 — lib/providers/rank.ts askedArea · nameInArea, 같은 값일 때 그 곳 줄이 픽)
   const unit = placeOf(asked)?.unit, area = askedArea(asked);
-  if (!area || !unit || !names.length) return "";
+  if (!area || !unit || !names.length) return null;
   const parts = unit.split(" ");
   const wider = parts.length > 1 ? parts.map((part) => part.replace(/[시군구]$/, "")).join(" ") : unit;
   // 시군구를 그대로 물었으면(분당 · 분당구 · 마포구) 가까운 곳이 아니다
-  if (parts.some((part) => stemPlace(part) === stemPlace(area))) return "";
+  if (parts.some((part) => stemPlace(part) === stemPlace(area))) return null;
   const inside = names.filter((name) => nameInArea(name, asked)).length, outside = names.length - inside;
-  if (!outside) return "";
-  return inside ? `${area} ${placesWord(inside)}과 가까운 ${wider} ${placesWord(outside)}을 모았어요.` : `${area} 이름이 붙은 곳은 없고, 가까운 ${wider} ${placesWord(outside)}을 모았어요.`;
+  return outside ? { area, wider, inside, outside } : null;
 }
 
 /*
@@ -728,7 +735,7 @@ async function showPriceRows(context: TalkToolContext, deps: { apply: boolean },
   input = { ...input, rows: byKind.kept };
   const intro = input.from ? PRICE_SAY.widenedIntro(input.from, input.title, input.label) : PRICE_SAY.intro(input.region, input.label);
   const area = input.applyRegion ?? input.region;
-  const card = input.rows.length ? priceCompareCard(row, input.label, input.title, input.rows, `${callId}-cmp`.slice(-120), input.unit, intro, area, input.kinds ?? []) : null;
+  const card = input.rows.length ? priceCompareCard(row, input.label, titlePlace(input.title, area, input.rows.map((item) => item.name)), input.rows, `${callId}-cmp`.slice(-120), input.unit, intro, area, input.kinds ?? []) : null;
   if (card) context.emit({ type: "card", card });
   let next = card && row.next === "provider_page" ? PRICE_SAY.page : "";
   // 신청 카드는 물은 종류의 견줄 줄을 하나라도 보였거나 손님이 신청하겠다고 했을 때만(2026-12-10 점검 11차 11: 소호 자리를 못 찾은 차례에 사무실 계약 신청 카드 · scripts/rule-apply-card-needs-rows.test.ts)

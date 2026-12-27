@@ -25,7 +25,7 @@ export type DocField = {
   /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true;
   /** 정해진 말뿐인 칸(4대 보험)에 칸 이름 없이 답만 한 줄('네 가입이요') */ answer?: string;
 };
-type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; question: string; refused: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
+type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; question: string; refused: string; instead: string; otherTopic: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
 type SignNeedsText = { blanks: string; blanksAny: string };
 const NEEDS = (raw as unknown as { signNeeds: SignNeedsText }).signNeeds;
@@ -37,7 +37,7 @@ const squash = (text: string) => text.replace(/\s+/g, "");
 /** 견줄 때의 글 — 빈칸 · 쉼표 · 가운뎃점을 뺀다 */
 export const flat = (text: string) => text.replace(/[\s,·]/g, "");
 
-const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), QUESTION = new RegExp(PARSE.question), REFUSED = new RegExp(PARSE.refused), MARKER = PARSE.marker;
+const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), QUESTION = new RegExp(PARSE.question), REFUSED = new RegExp(PARSE.refused), INSTEAD = new RegExp(PARSE.instead, "g"), OTHER_TOPIC = new RegExp(PARSE.otherTopic), MARKER = PARSE.marker;
 const SHAPES = Object.fromEntries(Object.entries(PARSE.shapes).map(([key, source]) => [key, new RegExp(source)]));
 const compiled = new Map<string, { cues: RegExp[]; finds: RegExp[] }>();
 function patternsOf(field: DocField) {
@@ -64,25 +64,29 @@ export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocFiel
   return out && (!shape || shape.test(out)) ? out : "";
 }
 /** 손님 말 한 줄의 짧은 마디들 */
+/** 묻는 문장을 뺀 글 — 마디로 자르면 물음표가 사라지므로 문장에서 먼저 본다('4대보험 꼭 들어야 해?') */
+const toldPart = (line: string) => (line.match(/[^.!?\n]*[.!?\n]?/g) ?? []).filter((sentence) => !QUESTION.test(sentence.trim())).join("");
+/** 약속 칸을 아직 정하지 못했다는 말 — 앞에 한 말도, 앞 판의 값도 쓰지 않는다 */
+const UNDECIDED = "미정";
 const clauses = (line: string) => line.split(SPLIT).filter((part): part is string => typeof part === "string").map((part) => part.trim()).filter(Boolean);
 
 /**
  * 손님 말 → 칸 값(코드가 읽는 쪽 — AI 가 넘긴 값이 비었을 때의 바탕). 새 말이 먼저(같은 칸을 두 번 말하면 나중 말).
- * 값은 손님이 쓴 글 그대로(모양 검사 — 지어내지 않는다)
+ * 값은 손님이 쓴 글 그대로(모양 검사 — 지어내지 않는다). 빈 글: 약속 칸을 아직 정하지 못했다고 한 것(앞 판의 값도 덮는다)
  */
 export function givenFields(kind: DocumentAskKind | null | undefined, lines: readonly string[]): Record<string, string> {
   const fields = kindFields(kind), out: Record<string, string> = {};
-  for (const line of [...lines].map((item) => String(item ?? "")).reverse()) {
-    const every = clauses(line), told = every.filter((part) => !QUESTION.test(part));
+  for (const line of [...lines].map((item) => String(item ?? "").replace(INSTEAD, "")).reverse()) {
+    const every = clauses(line), told = clauses(toldPart(line)).filter((part) => !QUESTION.test(part));
     for (const field of fields) {
-      if (out[field.id]) continue;
+      if (out[field.id] !== undefined) continue;
       // 약속 칸(4대 보험 …)은 묻는 말('가입해야 하나요?')에서 읽지 않는다
       const parts = field.ask_ai ? told : every;
       const { cues, finds } = patternsOf(field);
       let value = "";
       for (const find of finds) { const match = line.match(find)?.[1]; if (match && (value = cleanValue(field, match))) break; }
       if (!value) outer: for (const part of parts) for (const cue of cues) { const match = part.match(cue)?.[1]; if (match && (value = cleanValue(field, match))) break outer; }
-      if (value) out[field.id] = value;
+      if (value) out[field.id] = field.ask_ai && value === UNDECIDED ? "" : value;
     }
   }
   return out;
@@ -100,13 +104,17 @@ const saidIn = (value: string, lines: readonly string[]) => { const needle = fla
  */
 function promised(field: DocField, given: string, lines: readonly string[], read: string | undefined): string {
   if (field.maps) {
-    if (read) return read;
+    if (read !== undefined) return read;
     const answer = field.answer ? mapsOf(field.answer) : null, line = answer && lines.flatMap((item) => String(item ?? "").split("\n")).map((item) => item.trim()).findLast((item) => answer.test(item) && !QUESTION.test(item));
     return line ? cleanValue(field, line) : "";
   }
   const value = cleanValue(field, given), needle = flat(value);
   if (!needle) return "";
-  return lines.flatMap((line) => String(line ?? "").split(/[.!?\n]/)).map(flat).some((part) => { const at = part.indexOf(needle); return at >= 0 && !/(?:(?:^|[^동])안|못)$/.test(part.slice(0, at)) && !REFUSED.test(part.slice(at + needle.length)); }) ? value : "";
+  const wanted = new RegExp([...needle].map(escape).join("[\\s,·]*"));
+  return lines.flatMap((line) => String(line ?? "").split(/[.!?\n]/)).some((part) => {
+    const found = wanted.exec(part);
+    return Boolean(found) && !/(?:(?:^|[^동])안|못)$/.test(flat(part.slice(0, found!.index))) && !REFUSED.test(flat(part.slice(found!.index + found![0].length).split(OTHER_TOPIC)[0]!));
+  }) ? value : "";
 }
 /**
  * 문서에 넣을 칸 값 — AI 가 넘긴 값(make_document fields — 손님이 이 대화에서 말한 것만) 위에, 빈 칸은 손님 말에서 코드가 찾은 값(givenFields)

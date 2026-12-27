@@ -35,11 +35,12 @@ function shops(cards: TalkCard[]): Array<[string, string]> {
     return [[name, inside && !person ? `${shown} (${inside})` : shown], [base.trim(), shown], ...(person ? [[inside, shown] as [string, string]] : [])];
   }).filter(([name]) => name.length >= 2).sort((a, b) => b[0].length - a[0].length);
 }
-/** 비교 카드 → 표. 줄의 이름 · 값을 그대로 옮긴다(주소 · 후기 수는 싣지 않는다) */
+/** 비교 카드 → 표. 줄의 이름 · 값 · 찾은 곳(사이트 이름)을 그대로 옮긴다(업체 쪽 주소는 싣지 않는다). 찾은 곳은 값과 한 칸에 — 따로 세우면 휴대폰에서 오른쪽이 잘린다 */
+const [, MONTH, DAY] = MADE.split("-").map(Number);
 function cardDoc(card: TalkCard): DocSpec | null {
   const compare = compareOf(card);
   if (!compare) return null;
-  const table = compare.rows.length ? { columns: compare.columns.map((name, at) => name || ["항목", "값"][at]), rows: compare.rows.map((row) => [row.name, row.value]) } : { columns: ["업체", "값"], rows: compare.items.map((item) => [item.name, item.sub]) };
+  const table = compare.rows.length ? { columns: compare.columns.map((name, at) => name || ["항목", "값"][at]), rows: compare.rows.map((row) => [row.name, row.value]) } : { columns: ["업체", `값 · 찾은 곳(${MONTH}월 ${DAY}일)`], rows: compare.items.map((item) => [item.name, `${item.sub} · ${item.source || "찾은 곳 확인 필요"}`]) };
   return table.rows.length ? { title: compare.title, sections: [{ title: compare.line || compare.title, blocks: [{ type: "table", ...table }] }] } as DocSpec : null;
 }
 /** 문서 결과물의 내용(판 하나 { kind, format, spec })에서 글만 */
@@ -58,7 +59,10 @@ for (const task of EXPLORE_TASKS) {
   state = JSON.parse(readFileSync(found, "utf8"));
   const cards = state.messages.flatMap((message) => message.cards ?? []);
   const doc = Object.values(state.docs).map(specOf).findLast(Boolean) ?? cards.map(cardDoc).findLast(Boolean) ?? undefined;
-  const sample: TaskSample = hideWith([...mask, ...shops(cards)])({ id: task.id, made: MADE, model: modelOf[task.id] ?? MODEL, turns: state.messages.map((message) => ({ who: message.role === "user" ? "me" as const : "ai" as const, text: sourceTitles(message.text), ...(message.files?.length ? { files: message.files.map((file) => file.name) } : {}) })).filter((turn) => turn.text || turn.files), ...(doc ? { doc } : {}) });
+  const plain: TaskSample = { id: task.id, made: MADE, model: modelOf[task.id] ?? MODEL, turns: state.messages.map((message) => ({ who: message.role === "user" ? "me" as const : "ai" as const, text: sourceTitles(message.text), ...(message.files?.length ? { files: message.files.map((file) => file.name) } : {}) })).filter((turn) => turn.text || turn.files), ...(doc ? { doc } : {}) };
+  const names = [...mask.filter(([real]) => !/^[\d-]+$/.test(real)), ...shops(cards)], hidden = hideWith([...mask, ...shops(cards)])(plain);
+  // 업체 이름을 가렸으면 화면이 제목 옆에 알린다(전화번호만 가린 것은 아니다)
+  const sample: TaskSample = { ...hidden, ...(names.some(([real]) => JSON.stringify(plain).includes(real)) ? { masked: true as const } : {}) };
   const read = readTaskSample(sample);
   if (!read) { console.log(`!! ${task.id}: 화면이 읽지 못하는 모양`); continue; }
   writeFileSync(join(OUT, `${task.id}.json`), `${JSON.stringify(read)}\n`);

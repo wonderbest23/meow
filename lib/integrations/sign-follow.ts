@@ -76,7 +76,7 @@ export function signTerms(context: Pick<TalkToolContext, "said" | "history">): s
 export function signAllTerms(context: Pick<TalkToolContext, "said" | "history">): string[] {
   const kind = signFlowKind(context.said);
   if (!kind || !signTermsGate(context)) return [];
-  const fields = Object.values(givenFields(kind, signFlowLines(context.said)));
+  const fields = Object.values(givenFields(kind, signFlowLines(context.said))).filter(Boolean);
   return [...new Set([...signTerms(context), ...fields])];
 }
 /** 문서 글 전체(제목 · 칸 · 표 · 글) */

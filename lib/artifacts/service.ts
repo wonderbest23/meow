@@ -87,7 +87,7 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
 /** fill: 작성자가 쓴 내용을 고른 뒤 코드가 칸 값을 넣는 곳(서명 문서의 칸 표 — lib/integrations/document-fields.ts applyFields · 2026-12-10 점검 15차 23) */
 /** build: 문서 틀이 있는 종류(근로계약서)는 코드가 칸 값으로 문서를 쓴다 — 작성자(AI)를 부르지 않는다(lib/integrations/document-fields.ts templateDoc · 2026-12-10 점검 16차 23) */
 /** name: 칸 표가 있는 종류(근로계약서)는 제목도 코드가 다 쓴 문서의 칸 값으로 쓴다('근로계약서 (김민지)' — lib/integrations/document-fields.ts kindTitle · 2026-12-10 점검 17차 23) */
-export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat; fill?: (spec: DocSpec) => DocSpec; build?: (previous: DocSpec | undefined, asBefore?: boolean) => DocSpec | null; name?: (spec: DocSpec) => string }): Promise<MakeResult> {
+export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat; fill?: (spec: DocSpec) => DocSpec; build?: (previous: DocSpec | undefined, sameDay?: boolean) => DocSpec | null; name?: (spec: DocSpec) => string }): Promise<MakeResult> {
   const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
   if (!title || !brief) return { ok: false, code: "invalid", why: "title and request are required" };
   const found = await target(deps, input, "document");
@@ -101,9 +101,10 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
     const checked = cleanDocSpec(built, title);
     if (!checked.ok) return { ok: false, code: "invalid", why: checked.why };
     const out = named(checked.spec);
-    // 앞 판의 칸 값만으로 다시 쓴 글과 견준다 — 손님 말 없이 계약 체결일(오늘)만 달라진 것은 고친 것이 아니다(손님이 말한 체결일은 앞 판에 적힌 날과 견준다 — lib/artifacts/talk.ts templateBuild)
-    const before = previous && sameFormat ? cleanDocSpec(input.build?.(previous, true) ?? previous, title) : null;
-    if (before?.ok && same(named(before.spec).spec, out.spec)) return { ok: false, code: "unchanged" };
+    // 저장된 글과 견준다 — 손님 말 없이 계약 체결일(오늘)만 달라지는 것은 고친 것이 아니므로, 체결일을 앞 판에 적힌 날로 두고 쓴 글로 본다(lib/artifacts/talk.ts templateBuild).
+    // 2026-12-27 독립 대조: 앞 판을 새 틀로 다시 쓴 글과 견주면, 새 틀에 생긴 칸(주휴수당)을 예전 계약서에 넣을 수 없었다
+    const sameDay = previous && sameFormat ? cleanDocSpec(input.build?.(previous, true) ?? built, title) : null;
+    if (sameDay?.ok && found.title === out.title && same(previous, named(sameDay.spec).spec)) return { ok: false, code: "unchanged" };
     return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
   }
   const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);

@@ -92,11 +92,12 @@ export async function makeSignDocument(context: TalkToolContext, input: { title:
  * 문서 틀이 있는 종류(근로계약서)면 코드가 칸 값으로 문서를 쓴다 — 작성자(AI)를 부르지 않는다. 고칠 때는 예전 판의 칸 값 위에 이번 대화의 값.
  * 2026-12-10 점검 16차 23: 작성자가 쓴 계약서에 칸 표로 알아볼 수 없는 '확인 필요'가 여덟 군데 남아 그대로 서명 카드가 나갔다(lib/integrations/document-fields.ts templateDoc)
  */
-function templateBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string): { build?: (previous: DocSpec | undefined, asBefore?: boolean) => DocSpec | null } {
+function templateBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string): { build?: (previous: DocSpec | undefined, sameDay?: boolean) => DocSpec | null } {
   if (!kindTemplate(kind)) return {};
   const now = typeof context.now === "function" ? context.now() : new Date();
-  // asBefore: 이번 값 없이 앞 판의 칸 값만으로 — 고친 것이 있는지 견줄 때(lib/artifacts/service.ts makeDocument). 손님이 코드가 정하는 칸(체결일)을 말했으면 앞 판에 적힌 날도 읽어 견준다
-  return { build: (previous, asBefore) => templateDoc(kind, asBefore ? readFields(kind, previous, Object.keys(values)) : { ...readFields(kind, previous), ...values }, title, now) };
+  // sameDay: 코드가 정하는 칸(체결일)은 앞 판에 적힌 날 그대로 — 고친 것이 있는지 저장된 글과 견줄 때(lib/artifacts/service.ts makeDocument). 손님이 체결일을 말했으면 그 말
+  const dated = kindFields(kind).filter((field) => field.derive).map((field) => field.id);
+  return { build: (previous, sameDay) => templateDoc(kind, { ...readFields(kind, previous, sameDay ? dated : []), ...values }, title, now) };
 }
 /*
  * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).

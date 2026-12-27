@@ -2,7 +2,7 @@
  * 찾아보기 일감 시트의 첫 화면에서 예시가 잘리지 않는다 — 지금 되는 모든 일감, 휴대폰 폭.
  * 까닭(2026-12-27): 예시를 처음 넣었을 때 칸이 넷 이상인 표 여덟 개의 오른쪽 칸이 잘려 보였다. 첫 화면의 종이는 옆으로 밀 수 없다(전체 보기에서는 민다).
  * 함께 본다: ① 표가 종이 폭 안에 있다 ② 결과 글이 보인다(빈 종이가 아니다) ③ '이 일 맡기기'가 스크롤 없이 보인다 ④ 시트가 옆으로 넘치지 않는다
- * 전체 보기에서 뒤로 가기는 시트로 돌아온다(2026-12-27 독립 대조: 찾아보기를 떠나 앞 화면으로 갔다). ← 로 닫은 뒤에는 뒤로 가기 칸이 남지 않는다
+ * 전체 보기에서 뒤로 가기는 시트로 돌아온다(2026-12-27 독립 대조: 찾아보기를 떠나 앞 화면으로 갔다). ← 로 닫은 뒤에는 뒤로 가기 칸이 남지 않는다. 떠났다 돌아온 화면(옛 표시가 남은 칸)에서도 같다
  * 소스 쪽 규칙: scripts/rule-task-samples.test.ts
  */
 import { readdirSync } from "node:fs";
@@ -44,14 +44,15 @@ export default async function exploreSampleFit({ page, BASE, width, mobile, viol
     await page.waitForFunction(() => !document.querySelector("dialog[data-explore-sheet]"), { timeout: 5000 }).catch(() => {});
   }
   // 전체 보기 → 뒤로 가기 → 시트, 전체 보기 → ← → 시트(뒤로 가기 칸도 되돌아감)
-  const state = () => page.evaluate(() => ({ sheet: Boolean(document.querySelector("dialog[data-explore-sheet][open]")), whole: Boolean(document.querySelector("[data-explore-sheet-whole]")), mark: Boolean(history.state?.exploreSample), path: location.pathname }));
-  const until = (want) => page.waitForFunction((on) => Boolean(document.querySelector("[data-explore-sheet-whole]")) === on && Boolean(history.state?.exploreSample) === on, { timeout: 5000 }, want).catch(() => {});
+  const state = () => page.evaluate(() => ({ sheet: Boolean(document.querySelector("dialog[data-explore-sheet][open]")), whole: Boolean(document.querySelector("[data-explore-sheet-whole]")), mark: Boolean(history.state?.exploreSample && history.state.exploreSample !== "옛 표시"), path: location.pathname }));
+  const until = (want) => page.waitForFunction((on) => Boolean(document.querySelector("[data-explore-sheet-whole]")) === on && Boolean(history.state?.exploreSample && history.state.exploreSample !== "옛 표시") === on, { timeout: 5000 }, want).catch(() => {});
   await page.evaluate((id) => document.querySelector(`[data-explore-open="${id}"]`)?.click(), IDS[0]);
   await page.waitForSelector("button[data-explore-sheet-sample]", { timeout: 8000 }).catch(() => {});
-  for (const how of ["뒤로 가기", "←"]) {
+  for (const how of ["뒤로 가기", "←", "돌아온 화면의 뒤로 가기", "돌아온 화면의 ←"]) {
+    if (how.startsWith("돌아온")) await page.evaluate(() => history.replaceState({ ...history.state, exploreSample: "옛 표시" }, ""));
     await page.evaluate(() => document.querySelector("button[data-explore-sheet-sample]")?.click()); await until(true);
     if (!(await state()).whole) bad("검사 못 함: 전체 보기가 안 열려요");
-    await page.evaluate((back) => { if (back) history.back(); else document.querySelector("[data-explore-sheet-back]")?.click(); }, how === "뒤로 가기"); await until(false);
+    await page.evaluate((back) => { if (back) history.back(); else document.querySelector("[data-explore-sheet-back]")?.click(); }, how.endsWith("뒤로 가기")); await until(false);
     const now = await state();
     if (!now.sheet || now.whole || now.mark || now.path !== "/plan/explore") bad(`전체 보기에서 ${how} → 시트로 돌아오지 않아요(${JSON.stringify(now)})`);
   }

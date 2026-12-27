@@ -10,7 +10,7 @@ import { EXPLORE_TASK_DETAILS } from "./task-details";
  * 규칙 시험: scripts/rule-task-samples.test.ts
  */
 export type TaskSampleTurn = { who: "me" | "ai"; text: string; files?: string[] };
-export type TaskSample = { id: string; made: string; model: string; turns: TaskSampleTurn[]; doc?: DocSpec };
+export type TaskSample = { id: string; made: string; model: string; turns: TaskSampleTurn[]; doc?: DocSpec; /** 실제 업체 이름을 가린 예시 — 화면이 제목 옆에 알린다 */ masked?: true };
 
 /** 예시를 두지 않는 일감 — 손님 계정으로 로그인한 사이트 안에서 하는 일이라, 보여 줄 결과물이 손님의 실제 접수 · 장바구니뿐인 것 */
 export const TASKS_WITHOUT_SAMPLE: Readonly<Record<string, string>> = {
@@ -35,7 +35,7 @@ export function readTaskSample(raw: unknown): TaskSample | null {
   if (!input || !text(input.id) || turns[0]?.who !== "me" || !turns.some((turn) => turn.who === "ai")) return null;
   const doc = input.doc ? cleanDocSpec(input.doc) : null;
   if (doc && !doc.ok) return null;
-  return { id: text(input.id), made: text(input.made), model: text(input.model), turns, ...(doc?.ok ? { doc: doc.spec } : {}) };
+  return { id: text(input.id), made: text(input.made), model: text(input.model), turns, ...(doc?.ok ? { doc: doc.spec } : {}), ...(input.masked === true ? { masked: true as const } : {}) };
 }
 /** 결과만 — 문서가 있으면 문서, 없으면 마지막 답 */
 export const sampleAnswer = (sample: TaskSample): string => sample.turns.findLast((turn) => turn.who === "ai")?.text ?? "";
