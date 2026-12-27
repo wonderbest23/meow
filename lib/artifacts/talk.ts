@@ -107,6 +107,12 @@ function fieldValues(context: TalkToolContext, kind: DocumentAskKind, fromAi: un
   const lines = signFlowKind(context.said) ? signFlowLines(context.said) : [...context.said].slice(-4).map((line) => String(line ?? ""));
   return documentFieldValues(kind, lines, fromAi);
 }
+/** AI 가 넘겼지만 손님 말에서 뜻이 분명하지 않아 비운 약속 칸 — 넣었다고 말하지 않게 결과로 알린다('안 넣으면 안 돼요 · 형편 봐서요') */
+const LEFT_OUT_NOTE = "these parts are NOT in the document because what the founder wrote was not clear enough to put in a contract - never say they are in it: name them in one short line and ask for one clear sentence (for example \"4대보험은 가입\", \"특약은 식대 지급\")";
+function leftOut(kind: DocumentAskKind, values: Record<string, string>, fromAi: unknown): string[] {
+  const given = fromAi && typeof fromAi === "object" ? fromAi as Record<string, unknown> : {};
+  return kindFields(kind).filter((field) => field.ask_ai && typeof given[field.id] === "string" && (given[field.id] as string).trim() && !values[field.id]).map((field) => field.label);
+}
 /** 작성자에게 넘기는 부탁 글 끝에 칸 값 한 줄(작성자가 그 칸에 쓰게 — 코드가 다시 넣고 본다) */
 function withFields(brief: string, kind: DocumentAskKind, values: Record<string, string>): string {
   const rows = kindFields(kind).filter((field) => values[field.id]).map((field) => `${field.label}: ${values[field.id]}`);
@@ -137,7 +143,9 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       // 제목도 코드가 다 쓴 문서의 칸 값으로('근로계약서 (김민지)' — AI 가 지은 '민지네커피 근로계약서'가 서명할 사람 '민지네커'가 되었다 · 17차 23)
       const kind = documentKind(title);
       const values = kind && kindFields(kind).length ? fieldValues(context, kind, input.fields) : null;
-      return finish(context, callId, await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(kind && values ? { fill: (spec: DocSpec) => applyFields(spec, kind, values), name: (spec: DocSpec) => kindTitle(kind, readFields(kind, spec)), ...templateBuild(context, kind, values, title) } : {}) }));
+      const done = await finish(context, callId, await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(kind && values ? { fill: (spec: DocSpec) => applyFields(spec, kind, values), name: (spec: DocSpec) => kindTitle(kind, readFields(kind, spec)), ...templateBuild(context, kind, values, title) } : {}) })) as Record<string, unknown>;
+      const out = kind && values && !done.error ? leftOut(kind, values, input.fields) : [];
+      return out.length ? { ...done, left_out: out, left_out_note: LEFT_OUT_NOTE } : done;
     },
   },
   {
