@@ -217,6 +217,9 @@ async function main() {
     const ask = base.commonBaseAsk({ ...LOOK, said, read: { task: "menu-board", shop: "other" }, otherShop: true });
     assert.match(ask, /손님 자기 가게 이야기도 섞여 있을 수 있다: 그 다른 가게에 대해 한 말만 그 가게의 사실로 쓰고[^\n]*\n- 우리 꽃집은/);
     assert.ok(!base.commonBaseAsk({ ...LOOK, said, read: { task: "menu-board", shop: "mine" } }).includes("섞여 있을 수 있다"));
+    // 거꾸로도 — 친구 가게 이야기를 하다 우리 가게 일로 돌아온 차례
+    const back = ["친구 카페 리뷰 답글 써 줘. 친구네는 월요일 휴무고 아메리카노 3000원이래", "우리 가게 휴무 안내문 써 줘"];
+    assert.match(base.commonBaseAsk({ ...LOOK, said: back, read: { task: "notice-text", shop: "mine" } }), /② 우리 가게[^\n]*다른 가게에 대해 한 말은 우리 가게의 사실로 쓰지 않는다/);
   });
   await rule("7-3) 그림을 그리는 AI 에게도 다른 가게 일이면 저장된 사업의 값을 넘기지 않는다", () => {
     const source = readFileSync(new URL("../lib/artifacts/server.ts", import.meta.url), "utf8");
@@ -263,6 +266,13 @@ async function main() {
       for (const watch of row.watch) { assert.ok(watch.must.length, row.id); for (const url of watch.urls) assert.match(new URL(url).hostname, /(^|\.)(law|moel|nts|korea)\.go\.kr$|(^|\.)korea\.kr$/, `${row.id} ${url}`); }
       assert.ok(row.covered.some((word) => row.say.replace(/\s+/g, "").includes(word.replace(/\s+/g, ""))), `${row.id} — 이 줄 스스로는 '적힌 것'으로 보여야 한다`);
     }
+  });
+  await rule("6-1b) 예외가 있는 규정은 예외까지 적고, 적은 조문은 모두 날마다 다시 읽는다", () => {
+    const row = (id: string) => STANDARDS.find((item) => item.id === id)!, urls = (id: string) => decodeURIComponent(row(id).watch.flatMap((watch) => watch.urls).join(" "));
+    // 맞춤 케이크 · 주문 제작 — 미리 알리고 글로 동의받으면 무르기를 거절할 수 있다(시행령 제21조)
+    assert.match(row("online-refund").say, /주문받아 따로 만드는 것은 미리 알리고 글로 동의받은 때만/); assert.match(urls("online-refund"), /시행령&joNo=002100/);
+    // 약속한 시간을 넘긴 일에 더 주는 것은 시간제 직원 — 하루 종일 일하는 직원은 하루 8시간 · 한 주 40시간을 넘긴 때다
+    assert.match(row("extra-pay").say, /하루 8시간이나 한 주 40시간을 넘긴 일\(시간제 직원은 약속한 시간을 넘긴 일\)/); for (const jo of ["joNo=005000", "joNo=005600", "joNo=000600"]) assert.ok(urls("extra-pay").includes(jo), jo);
   });
   await rule("6-2) 끝난 줄 · 공식 글이 바뀐 줄은 쓰지 않는다 · 날마다 확인이 이 표도 읽는다(운영 서버의 6시간 다시 읽기에는 싣지 않는다)", async () => {
     assert.deepEqual(standardsFor(["min-wage"], "2028-01-01", undefined, []), []);
@@ -324,6 +334,16 @@ async function main() {
     const replies = ["답글 세 개를 써 봤어요.", "1. 달걀말이를 맛있게 드셨다니 기뻐요. 내일도 같은 시간에 부쳐 둘게요.", "다음에도 정성껏 준비하겠습니다. 감사합니다.", "2. 양이 적으셨다니 아쉬워요. 큰 통도 있으니 말씀해 주세요.", "다음에도 정성껏 준비하겠습니다. 감사합니다."];
     assert.deepEqual(uniqueBlocks(replies, { drafts: true }), replies);
     assert.deepEqual(uniqueBlocks([...replies, ...replies], { drafts: true }), replies, "통째로 다시 쓴 답");
+    // 답글마다 인사 · 본문 · 맺음말을 빈 줄로 나눠 써도 인사가 저마다 남는다(2026-12-27 독립 대조: 아홉 덩어리가 다섯이 됐다)
+    const hello = "안녕하세요, 동네 꽃집이에요. 소중한 리뷰 남겨 주셔서 정말 감사합니다.", bye = "다음에도 싱싱한 꽃으로 준비해 두겠습니다.";
+    const parted = ["장미가 오래갔다니 기뻐요.", "배송이 늦어 속상하셨죠. 다음엔 한 시간 먼저 나설게요.", "포장을 예쁘게 봐 주셔서 힘이 나요."].flatMap((body) => [hello, body, bye]);
+    assert.deepEqual(uniqueBlocks(parted, { drafts: true }), parted);
+    assert.deepEqual(uniqueBlocks([...parted, ...parted], { drafts: true }), parted, "통째로 다시 쓴 답");
+    assert.deepEqual(uniqueBlocks([hello, parted[1]!, bye, hello, parted[1]!, bye], { drafts: true }), [hello, parted[1]!, bye], "답글 하나를 다시 쓴 답");
+    const { dropRepeatedBlocks } = await import("../lib/talk/repeat-blocks"), whole = parted.join("\n\n");
+    assert.equal(dropRepeatedBlocks(`답글을 써 봤어요.\n\n${whole}\n\n${whole}`, { drafts: true }), `답글을 써 봤어요.\n\n${whole}`, "첫머리 한 줄은 빼고 다시 쓴 답");
+    // 흐르는 동안 — 한 번 보인 글이 줄어들지 않는다
+    for (let at = 1, shown = 0; at <= whole.length; at++) { const now = dropRepeatedBlocks(whole.slice(0, at), { drafts: true }).trimEnd().length; assert.ok(now >= shown, whole.slice(at - 20, at)); shown = now; }
     // 끝난 답을 화면이 자를 때도 엔진이 남긴 맺음말을 다시 지우지 않는다
     const { talkBubbles } = await import("../lib/talk/stream-events");
     assert.equal(talkBubbles(replies.join("\n\n"), undefined).join("\n").split("다음에도 정성껏").length, replies.join("\n").split("다음에도 정성껏").length);

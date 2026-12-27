@@ -97,6 +97,7 @@ const calendar = (today: string, said: readonly string[]) => { const line = holi
 type Look = { today: string; held?: ReadonlySet<string>; /** 읽는 AI 가 고른 일 */ read?: JobRead; /** 저장된 가게가 아닌 다른 가게의 일(lib/talk/business-line.ts aboutOtherShop) */ otherShop?: boolean };
 /** ② 의 머리 — 다른 가게 일에 저장된 가게의 값을 섞지 않는다 */
 const OWN_MIXED = "아래에는 손님 자기 가게 이야기도 섞여 있을 수 있다: 그 다른 가게에 대해 한 말만 그 가게의 사실로 쓰고, 손님 자기 가게의 메뉴 · 값 · 쉬는 날은 쓰지 않는다";
+const OTHER_MIXED = "다른 가게에 대해 한 말은 우리 가게의 사실로 쓰지 않는다";
 const OTHER_SHOP = "② 그 가게(저장된 사업이 아니라 손님이 이 대화에서 말한 다른 가게 — 저장된 사업의 이름 · 메뉴 · 값은 쓰지 않는다)";
 
 /** 상태 덩어리에 싣는 칸 — 표의 일이 아니면 빈 글(범용 대화는 예전 그대로) */
@@ -138,7 +139,7 @@ export function commonBaseAsk(input: CommonBaseInput): string {
   const must = hit ? standardsFor(hit.job.must ?? [], input.today, input.held, input.said) : [];
   return [
     ...(hit ? [goal(hit)] : []),
-    ...(lines.length ? [`${input.otherShop ? OTHER_SHOP : "② 우리 가게"} — 손님이 이 대화에서 한 말(그대로 · 맨 끝이 이번 부탁)${input.otherShop ? `. ${OWN_MIXED}` : ""}${hit?.job.own ? ` · 결과를 정하는 것: ${list(hit.job.own)}` : ""}`, ...lines.map((line) => `- ${line}`)] : []),
+    ...(lines.length ? [`${input.otherShop ? OTHER_SHOP : "② 우리 가게"} — 손님이 이 대화에서 한 말(그대로 · 맨 끝이 이번 부탁)${input.otherShop ? `. ${OWN_MIXED}` : lines.length > 1 ? `. ${OTHER_MIXED}` : ""}${hit?.job.own ? ` · 결과를 정하는 것: ${list(hit.job.own)}` : ""}`, ...lines.map((line) => `- ${line}`)] : []),
     ...(hit?.job.each ? [`${hit.job.each}.`] : []),
     ...(hit?.job.form ? [`표준 칸 — ${list(hit.job.form)}`] : []),
     ...(must.length ? ["③ 어느 가게나 지킬 것(공식 조문을 확인한 줄)", ...must.map(mustRow)] : []),

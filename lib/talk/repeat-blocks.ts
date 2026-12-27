@@ -19,7 +19,7 @@ const bare = (text: string) => text.replace(/\s+/g, "");
  * 2026-12-27: 리뷰 답글 셋의 같은 맺음말('다음에도 정성껏 준비하겠습니다.')이 둘째 · 셋째에서 지워졌다 — 손님이 하나씩 복사해 쓰는 글이라 저마다 있어야 한다(scripts/rule-common-base.test.ts 7-2).
  *   그 예외는 보낼 글을 쓰는 차례(drafts — lib/talk/common-base.ts draftTurn)와 엔진이 이미 거른 확정 답에만. 다른 차례는 예전 그대로 앞에 다 든 덩어리를 뺀다 — 도구 뒤에 질문만 다시 쓴 글이 두 번 보였다(독립 대조).
  */
-const REWRITE = (raw as { rewrite: { startChars: number; share: number } }).rewrite;
+const REWRITE = (raw as { rewrite: { startChars: number; /** 글마다 같은 맺음말 + 인사가 짧은 답글 묶음의 절반을 넘기도 해서 넉넉히 */ share: number } }).rewrite;
 
 /** 앞에 쓴 글을 다시 쓴 덩어리를 뺀 목록 — 바뀐 것이 없으면 같은 목록. drafts: 글마다 같은 문단이 있어도 되는 글(다시 쓴 답만 뺀다) */
 export function uniqueBlocks(blocks: readonly string[], options: { drafts?: boolean } = {}): string[] {
@@ -27,6 +27,8 @@ export function uniqueBlocks(blocks: readonly string[], options: { drafts?: bool
   const drop = blocks.map(() => false);
   // 긴 덩어리 — 앞에 남긴 글자에 다 들었고, 그 이어진 자리가 다시 쓴 답이면 뺀다
   let seen = "", rewriting = !options.drafts;
+  // 첫 덩어리에 이어 둘째 덩어리까지 그 차례로 다시 나왔나 — 첫 덩어리만 다시 나온 것은 글마다 같은 인사일 수 있다
+  const restarts = (at: number, end: number) => at + 1 < end && keys[at + 1] !== "" && seen.startsWith(keys[at] + keys[at + 1]);
   for (let index = 0; index < keys.length;) {
     if (!(keys[index].length >= MIN_CHARS && seen.includes(keys[index]))) { seen += keys[index]; index++; continue; }
     let end = index;
@@ -35,7 +37,9 @@ export function uniqueBlocks(blocks: readonly string[], options: { drafts?: bool
     // 다시 쓰기 시작한 자리 — 답의 첫 덩어리가 다시 나온 곳(그 앞의 든 덩어리는 글마다 같은 맺음말일 수 있어 남긴다), 없으면 이어진 자리가 앞 글의 큰 몫일 때 통째로
     if (!rewriting) {
       let from = index;
-      while (from < end && !(keys[from] && seen.startsWith(keys[from]) && rest(from) >= REWRITE.startChars)) from++;
+      while (from < end && !(keys[from] && rest(from) >= REWRITE.startChars && restarts(from, end))) from++;
+      // 첫머리 한 줄('답글을 써 봤어요')은 빼고 다시 쓴 답 — 앞 글과 똑같이 이어지는 자리부터(그 앞의 맺음말은 마지막 글의 것이다)
+      if (from === end) { from = index; while (from < end && !(rest(from) >= seen.length * REWRITE.share && (seen + keys.slice(index, from).join("")).includes(keys.slice(from, end).join("")))) from++; }
       if (from === end) from = rest(index) >= seen.length * REWRITE.share ? index : end;
       rewriting = from < end;
       for (; index < from; index++) seen += keys[index];
