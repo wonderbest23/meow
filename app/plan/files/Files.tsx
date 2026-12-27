@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { ImageViewer } from "../../../components/image-viewer";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { LineArt } from "../../../components/line-art";
+import { fileArtUrl } from "../../../lib/files/art";
 import { Camera, ChevronRight, FileArchive, FileStack, FileText, Globe, ImageIcon, LayoutGrid, Plus, Stamp } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { TalkSheet } from "../../../components/talk-sheet";
@@ -109,13 +111,13 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
             <p className={styles.day}>{group.label}</p>
             {group.items.map((item) => {
               if (isArtifact(item)) {
-                const body = <><span className={styles.itemText}><b>{item.title}</b><small>{item.label}</small></span><ChevronRight className={styles.itemGo} aria-hidden="true" /></>;
+                const body = <><LineArt src={fileArtUrl(item.kind)} className={styles.art} /><span className={styles.itemText}><b>{item.title}</b><small>{item.label}</small></span><ChevronRight className={styles.itemGo} aria-hidden="true" /></>;
                 const own = { className: styles.item, onClick: notAfterPress, "data-files-item": item.kind, ...press({ id: item.key, text: item.title, role: "assistant" }) };
                 if (item.viewer) return <a key={item.key} href={item.href} {...own} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewingFile(item.key); } }}>{body}</a>;
                 return item.kind === "miniapp" ? <Link key={item.key} href={item.href} {...own}>{body}</Link> : <a key={item.key} href={item.href} {...own}>{body}</a>;
               }
               return <Link key={item.key} href={item.href} className={styles.item} data-files-item={item.kind}>
-              <span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span><ChevronRight className={styles.itemGo} aria-hidden="true" />
+              <LineArt src={fileArtUrl(item.kind)} className={styles.art} /><span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span><ChevronRight className={styles.itemGo} aria-hidden="true" />
             </Link>; })}
           </section>)}
         </div> : empty("아직 만든 문서가 없어요", FileText, true))

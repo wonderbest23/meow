@@ -28,15 +28,34 @@
   "files": {
     "item": "64px",
     "kind": "72px",
-    "kindIcon": "24px"
+    "kindIcon": "24px",
+    "art": {
+      "dir": "public/icons/files",
+      "size": "28px",
+      "kinds": [
+        "plan",
+        "homepage",
+        "prep",
+        "document",
+        "image",
+        "miniapp",
+        "bundle",
+        "capture"
+      ]
+    }
   },
   "explore": {
-    "_": "일감 한 줄 = 제목(굵게) + 한 줄 설명, 줄 끝 › 또는 '준비 중'. 줄 사이 가는 줄",
-    "columns": "minmax(0, 1fr) auto",
+    "_": "일감 한 줄 = 선 그림 + 제목(굵게) + 한 줄에 다 보이는 설명, 줄 끝 › 또는 '준비 중'. 줄 사이 가는 줄",
+    "columns": "28px minmax(0, 1fr) auto",
     "title": "17px",
     "titleWeight": "700",
     "line": "14px",
-    "recent": "22px"
+    "recent": "22px",
+    "art": {
+      "dir": "public/icons/explore",
+      "size": "28px"
+    },
+    "lineMax": 18
   },
   "bar": "var(--ui-accent)",
   "fill": "var(--tab-fill)",

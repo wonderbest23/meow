@@ -54,8 +54,11 @@
 .groupLabel { margin: 28px 0 2px; color: var(--ui-ink); font-size: 18px; font-weight: 700; line-height: 1.35; }
 .group:first-child .groupLabel { margin-top: 12px; }
 .list { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
-.row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-width: 0; padding: 15px 0; border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); }
+.row { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; column-gap: 14px; min-width: 0; padding: 15px 0; border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); }
 .open { position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* 일감 그림 — 제목 앞 선 그림 한 장. 색 네모 없이 글과 같은 색(components/line-art.tsx) */
+.art { display: block; width: 28px; height: 28px; background: currentColor; pointer-events: none; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: contain; mask-size: contain; }
+.row[data-state=soon] .art { color: var(--ui-sub); }
 .body { display: grid; gap: 3px; min-width: 0; pointer-events: none; }
 .title { min-width: 0; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 23px; word-break: keep-all; overflow-wrap: anywhere; }
 .line { min-width: 0; margin: 0; overflow: hidden; color: var(--ui-sub); font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
