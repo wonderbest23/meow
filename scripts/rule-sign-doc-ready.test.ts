@@ -143,8 +143,9 @@ async function main() {
     assert.ok(text(fields.templateDoc(kind, all, "t", new Date("2026-12-10T16:00:00Z"))).includes("계약 체결일: 2026년 12월 11일"), "체결일은 한국 시각의 오늘");
     // 손님이 준 체결일은 그대로
     assert.ok(text(fields.templateDoc(kind, { ...all, ...fields.givenFields(kind, ["계약일은 12월 12일이에요"]) }, "t", NOW)).includes("계약 체결일: 2026년 12월 12일"));
-    // 꼭 필요하지 않은 칸을 말하면 그 줄이 생긴다
-    const extra = fields.templateDoc(kind, { ...all, ...fields.givenFields(kind, ["4대 보험은 가입해요"]) }, "t", NOW)!;
+    // 꼭 필요하지 않은 칸은 값이 있으면 그 줄이 생긴다 — 약속 칸의 값은 AI 가 읽는다(코드는 손님 말에서 읽지 않는다: scripts/rule-doc-edit-changes.test.ts ⑤)
+    assert.equal(fields.givenFields(kind, ["4대 보험은 가입해요"]).insurance, undefined);
+    const extra = fields.templateDoc(kind, { ...all, insurance: "가입" }, "t", NOW)!;
     assert.ok(text(extra).includes("4대 보험: 가입") && !fields.hasBlank(extra));
     // 빠진 칸 하나씩 — 그 자리만 '확인 필요' · 묻는 글은 그 칸만
     for (const id of LAW_FIELDS) {

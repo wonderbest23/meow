@@ -22,11 +22,9 @@ export type DocField = {
   /** 문서에 쓸 때 바꾸는 값 */ show?: Record<string, string>;
   /** 날짜에 해가 없으면 다가오는 날의 해 */ year?: "upcoming";
   /** 손님이 말하지 않으면 코드가 정하는 값 */ derive?: "today";
-  /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true;
-  /** 정해진 말뿐인 약속 칸(4대 보험)을 읽는 표 — 문장 전체가 yes · no 꼴일 때만 정해진 말, own 은 문장 그대로, slot 은 칸 이야기, 그 밖은 비운다 */ read?: { parts: Record<string, string>; yes: string[]; no: string[]; own: string; open: string; slot: string; again: string; undo: string };
+  /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true; /** 약속 칸 — AI 에게 주는 설명 */ tell?: string; /** 손님이 그 이야기를 꺼냈는지(값을 읽지 않는다) */ mention?: string; /** 다시 써 달라고 할 때의 보기 */ example?: string;
 };
-type PromiseWord = "request" | "bare" | "keepOut" | "none" | "lead" | "against" | "plain" | "term" | "field" | "limit" | "undo" | "depends";
-type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; question: string; promise: Record<PromiseWord, string>; instead: string; otherTopic: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
+type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; instead: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
 type SignNeedsText = { blanks: string; blanksAny: string };
 const NEEDS = (raw as unknown as { signNeeds: SignNeedsText }).signNeeds;
@@ -38,8 +36,7 @@ const squash = (text: string) => text.replace(/\s+/g, "");
 /** 견줄 때의 글 — 빈칸 · 쉼표 · 가운뎃점을 뺀다 */
 export const flat = (text: string) => text.replace(/[\s,·]/g, "");
 
-const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), QUESTION = new RegExp(PARSE.question), INSTEAD = new RegExp(PARSE.instead, "g"), OTHER_TOPIC = new RegExp(PARSE.otherTopic), MARKER = PARSE.marker;
-const PROMISE = Object.fromEntries(Object.entries(PARSE.promise).map(([key, source]) => [key, new RegExp(source)])) as Record<PromiseWord, RegExp>;
+const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), INSTEAD = new RegExp(PARSE.instead, "g"), MARKER = PARSE.marker;
 const SHAPES = Object.fromEntries(Object.entries(PARSE.shapes).map(([key, source]) => [key, new RegExp(source)]));
 const compiled = new Map<string, { cues: RegExp[]; finds: RegExp[] }>();
 function patternsOf(field: DocField) {
@@ -52,8 +49,10 @@ function patternsOf(field: DocField) {
 const mapCache = new Map<string, RegExp>();
 const mapsOf = (source: string) => { let found = mapCache.get(source); if (!found) mapCache.set(source, (found = new RegExp(source))); return found; };
 /** 값 다듬기 — 끝말(이에요 · 예요 …) · 이름 뒤 존칭을 떼고, 정해진 말(maps)이면 그 말, 모양이 맞으면 그 값(아니면 빈 글) */
-export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocField, "maps">>, value: string): string {
+export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocField, "maps" | "ask_ai">>, value: string): string {
   let out = value.replace(/\s+/g, " ").trim();
+  // 약속 칸은 AI 가 다 쓴 말이다 — 끝말을 떼거나 '없음'을 모른다는 말로 보지 않는다
+  if (field.ask_ai) { const word = field.maps?.find((item) => mapsOf(item.when).test(out))?.value ?? out; return SHAPES[field.shape]!.test(word) ? word : ""; }
   for (let k = 0; k < 2; k++) out = out.replace(TAILS, "").trim();
   if (field.shape === "name") out = out.replace(HONOR, "").trim();
   // 정해진 말로 바꾸는 값('없어요' → '없음' · '계좌이체' → '근로자 명의 계좌로 입금') — '없어 · 정하지'도 여기서는 값이다(16차 23)
@@ -65,112 +64,27 @@ export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocFiel
   const shape = SHAPES[field.shape];
   return out && (!shape || shape.test(out)) ? out : "";
 }
-/** 묻는 문장을 뺀 글 — 마디로 자르면 물음표가 사라지므로 문장에서 먼저 본다('4대보험 꼭 들어야 해?') */
-const toldPart = (line: string) => (line.match(/[^.!?\n]*[.!?\n]?/g) ?? []).filter((sentence) => !QUESTION.test(sentence.trim())).join("");
-/** 약속 칸을 아직 정하지 못했다는 말 — 앞에 한 말도, 앞 판의 값도 쓰지 않는다 */
-const UNDECIDED = "미정";
 /** 이어진 빈칸은 하나로(줄바꿈은 그대로) — 빈칸만 수천 개 붙여 넣은 글에서 표의 꼴 검사가 몇십 초 걸리지 않게 */
 const oneSpace = (line: unknown) => String(line ?? "").replace(/[^\S\n]+/g, " ");
 /** 손님 말 한 줄의 짧은 마디들 */
 const clauses = (line: string) => line.split(SPLIT).filter((part): part is string => typeof part === "string").map((part) => part.trim()).filter(Boolean);
 
-/** 끝의 부탁하는 말 · 앞의 군말을 뗀 글 */
-const bareWords = (text: string) => { let out = text.replace(/\s+/g, " ").trim().replace(PROMISE.lead, "").replace(PROMISE.request, "").trim(); for (let k = 0; k < 2; k++) out = out.replace(TAILS, "").trim(); return out; };
-/** 한 문장씩 — 쉼표로 이어진 조각은 joined('3.3%'의 점은 문장 끝이 아니다). 마디('하고 · 이고')로는 자르지 않는다: 자르면 뜻이 뒤집힌다 */
-type Part = { text: string; joined: boolean };
-const partsOf = (line: string): Part[] => toldPart(line).split(/[!?\n]|\.(?!\d)/).filter((item) => item.trim() && !QUESTION.test(item.trim())).flatMap((item) => item.split(/,(?!\d{3})/).map((part) => part.trim()).filter(Boolean).map((text, at) => ({ text, joined: at > 0 })));
-
-type ReadTable = { yes: RegExp[]; no: RegExp[]; own: RegExp; open: RegExp; slot: RegExp; again: RegExp; undo: RegExp; other: RegExp };
-const readCache = new Map<string, ReadTable>();
-function readTable(field: DocField): ReadTable {
-  const found = readCache.get(field.id);
-  if (found) return found;
-  const { parts, yes, no, own, open, slot, again, undo } = field.read!;
-  const full = (source: string): string => { const next = source.replace(/\{([a-z_]+)\}/g, (all, name: string) => parts[name] ?? all); return next === source ? next : full(next); };
-  const made = { yes: yes.map((item) => new RegExp(full(item))), no: no.map((item) => new RegExp(full(item))), own: new RegExp(full(own)), open: new RegExp(open), slot: new RegExp(slot), again: new RegExp(again), undo: new RegExp(undo), other: new RegExp(`^${full("{other}")}`) };
-  readCache.set(field.id, made);
-  return made;
-}
-/** 정해진 말뿐인 칸 — 문장 전체가 아는 꼴인가. 빈 글: 칸 이야기(앞에 한 말을 그대로) · UNDECIDED: 알아듣지 못했다(비운다) */
-function fixedWord(field: DocField, text: string): string {
-  const table = readTable(field), said = text.replace(/[~^ㅎㅋㅠㅜ;]+/g, "").replace(/\s+/g, " ").trim();
-  if (table.yes.some((item) => item.test(said))) return "가입";
-  if (table.no.some((item) => item.test(said))) return "가입하지 않음";
-  if (table.own.test(said)) { const own = bareWords(said); if (SHAPES[field.shape]!.test(own)) return own; }
-  return table.slot.test(said) && !table.open.test(said) ? "" : UNDECIDED;
-}
-/** 약속 뒤에 이어진 조건 · 약속을 떼지 않고 붙인다('식대 지급' + '단 주말만'). 뒤집는 말이면 UNDECIDED */
-function withLimits(value: string, parts: readonly Part[], at: number, listed = false): string {
-  let out = value;
-  for (const next of parts.slice(at + 1)) {
-    if (PROMISE.undo.test(next.text)) return UNDECIDED;
-    const more = bareWords(next.text);
-    if (PROMISE.field.test(next.text) || PROMISE.keepOut.test(next.text) || !(PROMISE.limit.test(next.text) || (listed && next.joined && PROMISE.term.test(more)))) break;
-    out += `, ${more}`;
-  }
-  return out;
-}
-/** 칸 이름 앞에 건 조건('직원이 원하면 4대보험 가입') — 떼면 약속이 넓어진다 */
-const dependsBefore = (parts: readonly Part[], at: number, before: string) => PROMISE.depends.test((before.split(/(?:고|며)\s/).at(-1) ?? "").trim() || (parts[at]!.joined ? parts[at - 1]!.text : ""));
-/**
- * 약속 칸을 손님 말 한 번(line)에서 읽는다 — 계약서에는 손님 말의 뜻만 들어간다: 문장 전체가 아는 꼴이면 정해진 말, 아니면 손님이 쓴 문장 그대로, 그도 아니면 비운다.
- * 답: 값 · UNDECIDED(약속이 없거나 알아듣지 못했다 — 앞에 한 말도 쓰지 않는다) · 빈 글(이 말에는 이 칸 이야기가 없다)
- */
-function promiseIn(field: DocField, line: string, cues: readonly RegExp[]): string {
-  const parts = partsOf(line);
-  for (let at = parts.length - 1; at >= 0; at--) {
-    const text = parts[at]!.text, found = cues.map((cue) => cue.exec(text)).find((item) => item?.[1]);
-    if (!found) continue;
-    const said = found[1]!.trim(), before = text.slice(0, found.index);
-    if (field.read) {
-      const word = fixedWord(field, said.replace(/^(?:중에?서?|아니고)\s+/, ""));
-      if (!word) continue;
-      const table = readTable(field), after = parts.slice(at + 1);
-      const next = after.findIndex((item) => table.other.test(item.text)), near = next < 0 ? after : after.slice(0, next);
-      return dependsBefore(parts, at, before) || near.some((item) => table.undo.test(item.text)) ? UNDECIDED : word;
-    }
-    const value = bareWords(said);
-    if (PROMISE.none.test(value) || PROMISE.none.test(said.replace(PROMISE.lead, ""))) return UNDECIDED;
-    if (PROMISE.keepOut.test(said) || PROMISE.bare.test(value) || !PROMISE.term.test(value)) continue;
-    const whole = dependsBefore(parts, at, before) ? UNDECIDED : withLimits(value, parts, at, true);
-    return whole === UNDECIDED || SHAPES[field.shape]!.test(whole) ? whole : UNDECIDED;
-  }
-  return "";
-}
-/** 앞에 정한 약속을 칸 이름 없이 뒤집은 나중 말 — '식대 지급은 취소해 주세요 · 식대는 빼 줘' */
-function takenBack(value: string, later: readonly string[]): boolean {
-  const head = value.split(/\s/)[0]!.replace(/(?:은|는|을|를|이|가|도)$/, "");
-  return head.length > 1 && later.some((line) => partsOf(line).some((part) => part.text.includes(head) && (PROMISE.against.test(part.text) || PROMISE.keepOut.test(part.text))));
-}
-
 /**
  * 손님 말 → 칸 값(코드가 읽는 쪽 — AI 가 넘긴 값이 비었을 때의 바탕). 새 말이 먼저(같은 칸을 두 번 말하면 나중 말).
- * 값은 손님이 쓴 글 그대로(모양 검사 — 지어내지 않는다). 빈 글: 약속 칸을 아직 정하지 못했다고 한 것(앞 판의 값도 덮는다)
+ * 값은 손님이 쓴 글 그대로(모양 검사 — 지어내지 않는다). 약속 칸(ask_ai)은 여기서 읽지 않는다 — 뜻은 AI 가 읽는다(lib/integrations/document-promises.ts)
  */
 export function givenFields(kind: DocumentAskKind | null | undefined, lines: readonly string[]): Record<string, string> {
-  const fields = kindFields(kind), out: Record<string, string> = {};
-  const later: string[] = [];
+  const fields = kindFields(kind).filter((field) => !field.ask_ai), out: Record<string, string> = {};
   for (const line of [...lines].map((item) => oneSpace(item).replace(INSTEAD, "")).reverse()) {
     const every = clauses(line);
     for (const field of fields) {
       if (out[field.id] !== undefined) continue;
       const { cues, finds } = patternsOf(field);
-      // 약속 칸(4대 보험 …)은 묻는 말('가입해야 하나요?')에서 읽지 않는다
-      if (field.ask_ai) {
-        let value = promiseIn(field, line, cues);
-        if (!value) continue;
-        // 칸 이름 없이 바꾼 나중 말('아니 가입 안 할래요 · 식대는 빼 줘')이 앞말을 이긴다
-        if (field.read) for (const part of later.flatMap(partsOf)) { if (!readTable(field).again.test(part.text)) continue; const word = fixedWord(field, part.text.replace(/^(?:아니다?|근데)\s+/, "")); if (word) { value = word; break; } }
-        else if (value !== UNDECIDED && takenBack(value, later)) value = UNDECIDED;
-        out[field.id] = value === UNDECIDED ? "" : value;
-        continue;
-      }
       let value = "";
       for (const find of finds) { const match = line.match(find)?.[1]; if (match && (value = cleanValue(field, match))) break; }
       if (!value) outer: for (const part of every) for (const cue of cues) { const match = part.match(cue)?.[1]; if (match && (value = cleanValue(field, match))) break outer; }
       if (value) out[field.id] = value;
     }
-    later.push(line);
   }
   return out;
 }
@@ -180,50 +94,13 @@ const fromTool = (field: DocField) => field.required || field.ask_ai === true;
 /** 값이 손님 말에 있나(빈칸 · 쉼표 · 가운뎃점은 견주지 않는다) — AI 가 넘긴 값을 믿기 전에 */
 const saidIn = (value: string, lines: readonly string[]) => { const needle = flat(value); return needle.length > 0 && lines.some((line) => flat(String(line ?? "")).includes(needle)); };
 /**
- * 약속 칸(ask_ai — 4대 보험 · 그 밖의 약속)에 AI 가 넘긴 글 — 계약서에 손님 말과 반대인 약속이 들어가지 않게 필수 칸보다 좁게 믿는다.
- *   정해진 말뿐인 칸: 손님이 칸 이름과 함께 말했으면 코드가 읽은 값 그대로(AI 값은 보지 않는다), 아니면 답만 한 줄('네 가입이요')에서 코드가 다시 읽는다
- *   글 칸: 손님이 칸 이름('특약은 …')으로 말했으면 코드가 읽은 문장 그대로. 아니면 AI 가 넘긴 글이 든 문장을 찾아
- *     앞에 건 조건이 없고 뒤가 뜻을 바꾸지 않는 말뿐이면(plain) 그 글, 약속으로 끝나는 문장이면 손님이 쓴 문장 그대로, 그 밖에는 비운다
- * 2026-12-27 독립 대조: '4대보험은 가입 안 해요'에 AI 가 '가입'을 넘기면 '4대 보험: 가입'이, '주말에만 식대 지급해요'에 '식대 지급'을 넘기면 그대로 들어갔다. 규칙 시험: scripts/rule-doc-edit-changes.test
- */
-function promised(field: DocField, given: string, lines: readonly string[], read: string | undefined): string {
-  if (read !== undefined) return read;
-  const all = lines.map(oneSpace).reverse();
-  if (field.read) {
-    for (const part of all.flatMap((line) => partsOf(line).reverse())) {
-      if (!/가입|들/.test(part.text)) continue;
-      const word = fixedWord(field, part.text);
-      if (word === "가입" || word === "가입하지 않음") return word;
-    }
-    return "";
-  }
-  const value = bareWords(given), needle = flat(value);
-  if (!needle || PROMISE.none.test(value) || !SHAPES[field.shape]!.test(value)) return "";
-  const wanted = new RegExp([...needle].map(escape).join("[\\s,·]*"));
-  for (const [back, line] of all.entries()) {
-    const parts = partsOf(line);
-    for (let at = parts.length - 1; at >= 0; at--) {
-      const text = parts[at]!.text, found = wanted.exec(text);
-      if (!found) continue;
-      const before = text.slice(0, found.index), after = text.slice(found.index + found[0].length);
-      if (PROMISE.keepOut.test(text) || takenBack(value, all.slice(0, back))) return "";
-      const own = !before.trim() || /(?:고|며)\s*$/.test(before) || PROMISE.lead.test(before);
-      const whole = own && PROMISE.plain.test(flat(after.split(OTHER_TOPIC)[0]!)) ? value : !PROMISE.against.test(text) && PROMISE.term.test(bareWords(text)) ? bareWords(text) : "";
-      const full = whole ? withLimits(whole, parts, at) : "";
-      return full !== UNDECIDED && SHAPES[field.shape]!.test(full) ? full : "";
-    }
-  }
-  return "";
-}
-/**
  * 문서에 넣을 칸 값 — AI 가 넘긴 값(make_document fields — 손님이 이 대화에서 말한 것만) 위에, 빈 칸은 손님 말에서 코드가 찾은 값(givenFields)
  */
 export function documentFieldValues(kind: DocumentAskKind | null | undefined, lines: readonly string[], fromAi?: unknown): Record<string, string> {
   const out = givenFields(kind, lines);
   const ai = fromAi && typeof fromAi === "object" ? fromAi as Record<string, unknown> : {};
-  for (const field of kindFields(kind).filter(fromTool)) {
+  for (const field of kindFields(kind).filter((item) => item.required)) {
     const given = typeof ai[field.id] === "string" ? (ai[field.id] as string).trim() : "";
-    if (field.ask_ai) { const value = given ? promised(field, given, lines, out[field.id]) : ""; if (value) out[field.id] = value; continue; }
     const value = given ? cleanValue(field, given) : "";
     // 정해진 말로 바꾼 값('계좌이체' → '근로자 명의 계좌로 입금')은 AI 가 넘긴 글이 손님 말에 있는지로 본다
     if (value && (saidIn(value, lines) || saidIn(given, lines))) out[field.id] = value;
@@ -477,10 +354,19 @@ export function kindSigner(kind: DocumentAskKind | null | undefined, spec: DocSp
 }
 
 /** AI 도구 입력 모양 — make_document 의 fields(표의 칸마다 한 글). 표에 칸이 있는 문서 종류의 이름 */
-export function fieldsSchema(kinds: readonly DocumentAskKind[]): { type: "object"; description: string; properties: Record<string, { type: "string"; description: string }> } {
-  const properties: Record<string, { type: "string"; description: string }> = {};
+type FieldInput = { type: "string"; description: string } | { type: "object"; description: string; properties: Record<string, unknown>; required: string[] };
+/** 약속 칸 하나의 입력 — 값과 근거가 된 손님 문장(lib/integrations/document-promises.ts 가 그 문장이 손님 글에 있는지 본다) */
+const promiseInput = (field: DocField): FieldInput => ({
+  type: "object", description: field.tell ?? field.label, required: ["value", "said"],
+  properties: {
+    value: { type: "string", description: "The founder's latest decision as it should read in the contract, numbers written exactly as the founder wrote them. Empty only when the founder decided there is none, or wants it taken out." },
+    said: { type: "array", items: { type: "string" }, description: "The founder's own sentences this decision comes from, copied letter for letter - with any sentence that adds a condition or changes an earlier decision." },
+  },
+});
+export function fieldsSchema(kinds: readonly DocumentAskKind[]): { type: "object"; description: string; properties: Record<string, FieldInput> } {
+  const properties: Record<string, FieldInput> = {};
   // AI 가 넘기는 자리는 서명에 꼭 필요한 칸과 표가 허락한 칸(ask_ai)만 — 연락처 · 생년월일 같은 개인 정보 칸은 도구 입력에 두지 않는다(agent-identity 시험: 도구 입력에 본인 정보 자리 없음). 그런 칸은 손님 말에서 코드가 찾는다
-  for (const kind of kinds) for (const field of kindFields(kind)) if (fromTool(field)) properties[field.id] ??= { type: "string", description: `${field.label} (${field.required ? "needed to sign" : "only if the founder said it"})` };
+  for (const kind of kinds) for (const field of kindFields(kind)) if (fromTool(field)) properties[field.id] ??= field.ask_ai ? promiseInput(field) : { type: "string", description: `${field.label} (needed to sign)` };
   const names = kinds.filter((kind) => kindFields(kind).length).map((kind) => kind.title).join(", ");
-  return { type: "object", description: `Only for these documents: ${names}. Every value the founder gave in this chat for each field, copied exactly as they wrote it (for example worker_name 김민지, wage 11,000원, shop_name, owner_name, shop_address). Leave out a field they did not give - never guess.`, properties };
+  return { type: "object", description: `Only for these documents: ${names}. Every value the founder gave in this chat for each field, copied exactly as they wrote it (for example worker_name 김민지, wage 11,000원, shop_name, owner_name, shop_address). Leave out a field they did not give - never guess. ${kinds.flatMap(kindFields).filter((field) => field.ask_ai).map((field) => field.id).join(" and ")} are promises that bind both sides: read everything the founder wrote about it, take the newest decision with all its conditions, and pass \`value\` with \`said\`. A question, a wish, what someone else wants or something still undecided is not a decision - leave that field out.`, properties };
 }

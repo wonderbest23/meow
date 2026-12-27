@@ -6,6 +6,7 @@ import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailu
 import { SIGN_NEEDS, signAfterDocument, signFlowKind, signFlowLines } from "../integrations/sign-follow";
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
 import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, templateDoc } from "../integrations/document-fields";
+import { promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -34,7 +35,7 @@ const FAIL: Record<MakeFailure["code"], string> = {
   invalid: "what was made did not pass the checks - nothing was saved; say you could not make it and offer to try again with a simpler request",
   full: "the founder's storage is full - nothing was saved; say so and suggest deleting old items in 모음함",
   store_failed: "could not save it right now - nothing was saved; say so in one short line",
-  unchanged: `nothing in it changed, so nothing was saved - never say it was changed. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, only values the founder wrote go in: tell the founder in one or two short lines what to write for the part they asked about (for example "4대보험은 가입", "가게 주소는 서울 마포구 …", "특약은 …"), then make it again with \`fields\``,
+  unchanged: `nothing in it changed, so nothing was saved - never say it was changed. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, only values the founder wrote go in: if the founder did write it, call again with \`fields\` (for insurance and extra: \`value\` and the founder's exact sentences in \`said\`); if not, tell them in one or two short lines what to write for the part they asked about (for example "4대보험은 가입", "가게 주소는 서울 마포구 …", "특약은 …")`,
   engine_off: "image making is not connected yet - say 오늘창업 is preparing it (\"준비하고 있어요\")",
 };
 
@@ -86,33 +87,43 @@ export async function makeSignDocument(context: TalkToolContext, input: { title:
   const deps = context.artifacts;
   if (!deps) return null;
   const title = text(input.title, 80);
-  return finish(context, `${callId}-doc`.slice(-120), await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.kind, input.values), artifactId: null, format: "docx", fill: (spec) => applyFields(spec, input.kind, input.values), name: (spec) => kindTitle(input.kind, readFields(input.kind, spec)), ...templateBuild(context, input.kind, input.values, title) })) as Promise<Record<string, unknown>>;
+  const contract = contractBuild(context, input.kind, input.values, title);
+  const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.kind, input.values), artifactId: null, format: "docx", ...contract.make });
+  contract.tell(result);
+  return finish(context, `${callId}-doc`.slice(-120), result) as Promise<Record<string, unknown>>;
 }
 /**
  * 문서 틀이 있는 종류(근로계약서)면 코드가 칸 값으로 문서를 쓴다 — 작성자(AI)를 부르지 않는다. 고칠 때는 예전 판의 칸 값 위에 이번 대화의 값.
  * 2026-12-10 점검 16차 23: 작성자가 쓴 계약서에 칸 표로 알아볼 수 없는 '확인 필요'가 여덟 군데 남아 그대로 서명 카드가 나갔다(lib/integrations/document-fields.ts templateDoc)
  */
-function templateBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string): { build?: (previous: DocSpec | undefined, sameDay?: boolean) => DocSpec | null } {
-  if (!kindTemplate(kind)) return {};
+type ContractMake = { fill: (spec: DocSpec) => DocSpec; name: (spec: DocSpec) => string; build?: (previous: DocSpec | undefined, sameDay?: boolean) => DocSpec | null };
+function contractBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string, fromAi?: unknown): { make: ContractMake; tell: (result: MakeResult) => void } {
   const now = typeof context.now === "function" ? context.now() : new Date();
+  // 약속 칸(4대 보험 · 그 밖의 약속)은 AI 가 읽고 코드가 근거만 본다 — 근거는 이 대화의 손님 말 전부에서(lib/integrations/document-promises.ts)
+  const promises: PromiseRead = readPromises(kind, fromAi, context.said);
+  let before: Record<string, string> | null = null;
   // sameDay: 코드가 정하는 칸(체결일)은 앞 판에 적힌 날 그대로 — 고친 것이 있는지 저장된 글과 견줄 때(lib/artifacts/service.ts makeDocument). 손님이 체결일을 말했으면 그 말
   const dated = kindFields(kind).filter((field) => field.derive).map((field) => field.id);
-  return { build: (previous, sameDay) => templateDoc(kind, { ...readFields(kind, previous, sameDay ? dated : []), ...values }, title, now) };
+  const filled = (previous: DocSpec | undefined, sameDay?: boolean) => { if (previous) before = readFields(kind, previous); return withPromises(kind, { ...readFields(kind, previous, sameDay ? dated : []), ...values }, promises); };
+  return {
+    make: {
+      fill: (spec) => applyFields(spec, kind, { ...values, ...promises.read }), name: (spec) => kindTitle(kind, readFields(kind, spec)),
+      ...(kindTemplate(kind) ? { build: (previous, sameDay) => templateDoc(kind, filled(previous, sameDay), title, now) } : {}),
+    },
+    // 적은 약속을 답 끝에 그대로 — 잘못 읽었으면 손님이 서명 전에 바로잡는다
+    tell: (result) => {
+      if (!result.ok || result.version.content.kind !== "document") return;
+      const line = promiseLine(kind, readFields(kind, result.version.content.spec), before, promises, before ? saidLines(context) : context.said);
+      if (line && context.turn) (context.turn.tail ??= []).push(line);
+    },
+  };
 }
 /*
  * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).
  * 2026-12-10 점검 15차 23: 손님이 준 가게 이름 · 대표자 · 주소가 문서에 '확인 필요'로 남았다. 손님 말은 서명 흐름의 말(서명 부탁부터), 아니면 최근 말
  */
-function fieldValues(context: TalkToolContext, kind: DocumentAskKind, fromAi: unknown): Record<string, string> {
-  const lines = signFlowKind(context.said) ? signFlowLines(context.said) : [...context.said].slice(-4).map((line) => String(line ?? ""));
-  return documentFieldValues(kind, lines, fromAi);
-}
-/** AI 가 넘겼지만 손님 말에서 뜻이 분명하지 않아 비운 약속 칸 — 넣었다고 말하지 않게 결과로 알린다('안 넣으면 안 돼요 · 형편 봐서요') */
-const LEFT_OUT_NOTE = "these parts are NOT in the document because what the founder wrote was not clear enough to put in a contract - never say they are in it: name them in one short line and ask for one clear sentence (for example \"4대보험은 가입\", \"특약은 식대 지급\")";
-function leftOut(kind: DocumentAskKind, values: Record<string, string>, fromAi: unknown): string[] {
-  const given = fromAi && typeof fromAi === "object" ? fromAi as Record<string, unknown> : {};
-  return kindFields(kind).filter((field) => field.ask_ai && typeof given[field.id] === "string" && (given[field.id] as string).trim() && !values[field.id]).map((field) => field.label);
-}
+const saidLines = (context: TalkToolContext) => (signFlowKind(context.said) ? signFlowLines(context.said) : [...context.said].slice(-4).map((line) => String(line ?? "")));
+const fieldValues = (context: TalkToolContext, kind: DocumentAskKind, fromAi: unknown): Record<string, string> => documentFieldValues(kind, saidLines(context), fromAi);
 /** 작성자에게 넘기는 부탁 글 끝에 칸 값 한 줄(작성자가 그 칸에 쓰게 — 코드가 다시 넣고 본다) */
 function withFields(brief: string, kind: DocumentAskKind, values: Record<string, string>): string {
   const rows = kindFields(kind).filter((field) => values[field.id]).map((field) => `${field.label}: ${values[field.id]}`);
@@ -143,9 +154,10 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       // 제목도 코드가 다 쓴 문서의 칸 값으로('근로계약서 (김민지)' — AI 가 지은 '민지네커피 근로계약서'가 서명할 사람 '민지네커'가 되었다 · 17차 23)
       const kind = documentKind(title);
       const values = kind && kindFields(kind).length ? fieldValues(context, kind, input.fields) : null;
-      const done = await finish(context, callId, await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(kind && values ? { fill: (spec: DocSpec) => applyFields(spec, kind, values), name: (spec: DocSpec) => kindTitle(kind, readFields(kind, spec)), ...templateBuild(context, kind, values, title) } : {}) })) as Record<string, unknown>;
-      const out = kind && values && !done.error ? leftOut(kind, values, input.fields) : [];
-      return out.length ? { ...done, left_out: out, left_out_note: LEFT_OUT_NOTE } : done;
+      const contract = kind && values ? contractBuild(context, kind, values, title, input.fields) : null;
+      const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(contract?.make ?? {}) });
+      contract?.tell(result);
+      return finish(context, callId, result);
     },
   },
   {
