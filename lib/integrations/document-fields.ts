@@ -1,7 +1,7 @@
 import raw from "../../data/talk/document-asks.json";
 import type { DocSpec } from "../artifacts/types";
 import type { DocumentAskKind } from "./document-asks";
-import { numbersIn } from "./numbers-said";
+import { amountsIn, numbersIn } from "./numbers-said";
 
 /*
  * 서명할 문서의 칸 한 표(data/talk/document-asks.json kinds[].fields) — 묻는 목록 · 빈 칸 검사 · 대화 → 문서 칸 옮기기가 같은 표를 읽는다.
@@ -26,8 +26,9 @@ export type DocField = {
   /** 손님이 말하지 않으면 코드가 정하는 값 */ derive?: "today";
   /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true; /** 약속 칸 — AI 에게 주는 설명 */ tell?: string; /** 손님이 그 이야기를 꺼냈는지(값을 읽지 않는다) — mention: 그대로 · loose: 다른 칸의 값(가게 이름 · 하는 일)을 덜어 낸 글에서 · touch: 이미 적힌 약속이 있을 때만 */ mention?: string; loose?: string; touch?: string; /** 다시 써 달라고 할 때의 보기 */ example?: string;
 };
-type FieldParse = { split: string; marker: string; also: string; alsoShapes: string[]; tails: string; change: string; honor: string; unknown: string; instead: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
+type FieldParse = { split: string; marker: string; also: string; alsoShapes: string[]; tails: string; change: string; honor: string; unknown: string; instead: string; notNames: string[]; notNameLetters: string; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
+const NOT_NAME = new RegExp(PARSE.notNameLetters);
 type SignNeedsText = { blanks: string; blanksAny: string };
 const NEEDS = (raw as unknown as { signNeeds: SignNeedsText }).signNeeds;
 export const BLANK = "확인 필요";
@@ -63,7 +64,7 @@ export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocFiel
   // 정해진 말로 바꾸는 값('없어요' → '없음' · '계좌이체' → '근로자 명의 계좌로 입금') — '없어 · 정하지'도 여기서는 값이다(16차 23)
   const mapped = out ? field.maps?.find((item) => mapsOf(item.when).test(out)) : undefined;
   if (mapped) return mapped.value;
-  if ((field.shape === "name" && PARSE.notNames.includes(out)) || UNKNOWN.test(out)) return "";
+  if ((field.shape === "name" && (PARSE.notNames.includes(out) || NOT_NAME.test(out))) || UNKNOWN.test(out)) return "";
   // 날짜는 날짜만 — '1월 4일로 해 줘'의 부탁하는 말은 값이 아니다
   if (field.shape === "date") out = out.match(DATE_PARTS)?.[0].trim() ?? out;
   const shape = SHAPES[field.shape];
@@ -109,7 +110,7 @@ export function documentFieldValues(kind: DocumentAskKind | null | undefined, li
     const value = given ? cleanValue(field, given) : "";
     // 정해진 말로 바꾼 값('계좌이체' → '근로자 명의 계좌로 입금')은 AI 가 넘긴 글이 손님 말에 있는지로 본다
     // 돈은 수로 견준다 — 손님은 '만이천원', AI 는 '12,000원'
-    const counted = field.shape === "money" && lines.some((line) => { const all = numbersIn(String(line ?? "")); return numbersIn(value).every((number) => all.includes(number)); });
+    const counted = field.shape === "money" && lines.some((line) => { const all = amountsIn(String(line ?? "")); return numbersIn(value).every((number) => all.includes(number)); });
     if (value && (saidIn(value, lines) || saidIn(given, lines) || counted)) out[field.id] = value;
   }
   return out;

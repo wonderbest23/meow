@@ -183,6 +183,15 @@ async function main() {
       ["밥값 매일 지급하되 지각 시 벌금 부과", "밥값은 매일 줘요", false], ["주휴일 근무 시 수당 없음", "주휴일은 일요일", false], ["교통비 월급에서 공제", "교통비 월급날 같이 줘요", false],
       ["퇴사 한 달 전 통보", "퇴사할 땐 한 달 전에 말해 주기로 했어요", true], ["퇴사 보름 전 통보", "그만둘 땐 퇴사 15일 전에 말해 줘요", true], ["지각 시 벌금 5천원", "지각하면 벌금 오천원이에요", true], ["식대 미지급", "식대는 안 줘요", true], ["유니폼 비용 공제 없음", "유니폼 비용은 월급에서 공제 안 해요", true],
     ] as const) assert.equal(extra(value, quote).read.extra, ok ? value : undefined, `${value} ← ${quote}`);
+    // 가벼운 말로 붙인 조건 · 줄을 바꿔 숨긴 약속 · 바뀐 단위 · 날짜의 수 · 거둔 말의 조각(2026-12-28 독립 대조 11차)
+    for (const [value, quote, ok] of [
+      ["밥값 매일 지급(지각한 날은 지급 중단)", "밥값은 매일 줘요", false], ["지각하면 밥값 주지 아니함", "밥값은 매일 줘요. 지각하면 어떡하죠?", false], ["수습 3개월 동안 시급 일부만 지급", "수습은 3개월이에요", false],
+      ["밥값 매일 지급\n퇴사 시 교육비 청구", "밥값은 매일 줘요", false], ["밥값 매일 지급\n퇴사 시 교육비 납부", "밥값은 매일 줘요", false], ["밥값 매일 지급 퇴사 시 교육비 납부", "밥값은 매일 줘요", false],
+      ["교통비 주 5만원 지원", "교통비는 월 5만원 줘요", false], ["교통비 월 5만원 지원", "교통비는 한 달에 5만원 줘요", true], ["교통비 월 5만원 지원", "교통비는 매달 5만원 줘요", true], ["식대 주 2만원 지급", "식대는 일주일에 2만원 줘요", true], ["식대 주 2만원 지급", "식대는 매주 2만원 줘요", true],
+      ["교통비 월 10원 지원", "교통비는 매달 10일에 줘요", false], ["명절 상여금 지급", "명절엔 보너스 줘요", true], ["성과급 지급", "성과급은 일부 직원에게 줘요", true],
+    ] as const) { const got = extra(value, quote).read.extra; assert.equal(got !== undefined, ok, `${value} ← ${quote} → ${got}`); }
+    for (const [value, quote, whole] of [["식대 지급", "식대는 주기로", "식대는 주기로 했다가 취소했어요"], ["식대 지급", "식대는 주려고", "식대는 주려고 했는데 고민이에요"]] as const) assert.equal(readPromises(kind, { extra: { value, said: [quote] } }, [whole]).read.extra, undefined, whole);
+    assert.equal(cut("가입", "4대보험 가입하려고", "4대보험 가입하려고 했는데 그만뒀어요"), undefined); assert.equal(readPromises(kind, { extra: { value: "밥값 매일 지급", said: ["밥값은 매일 주기로 했고"] } }, ["밥값은 매일 주기로 했고 교통비는 주려다 취소했어요"]).read.extra, "밥값 매일 지급", "다른 약속을 거둔 말");
     // 한글로 쓴 수도 같은 수로 견준다
     for (const [value, quote] of [["식대 월 5만원 지급", "식대는 월 오만 줄게요"], ["수습 3개월", "수습은 석 달이에요"], ["휴일 근무 2배 지급", "휴일 근무는 두 배로 줘요"]] as const) assert.equal(extra(value, quote).read.extra, value, quote);
     for (const [value, quote] of [["식대 월 오만 지급", "식대는 월 3만원 줄게요"], ["수습 두 달", "수습은 석 달이에요"], ["휴일 근무 세 배 지급", "휴일 근무는 두 배로 줘요"], ["식대 하루 팔천 지급", "식대는 하루 구천원 줘요"], ["식사 두 끼 제공", "식사는 한 끼 제공해요"], ["휴가 사흘 지급", "휴가는 이틀 지급해요"], ["교육 스무 시간 지급", "교육은 열 시간 지급해요"]] as const) assert.equal(extra(value, quote).read.extra, undefined, quote);

@@ -627,6 +627,60 @@ async function main() {
     { const t = await talk(); t.forget(); const out = await t.say("김민지 근로계약서 서명 받아 주세요", [{ calls: [sign("김민지")] }, {}]); assert.deepEqual(out.tickets.map((ticket) => ticket.artifactId), [await pick(t, "김민지")], out.final); }
   });
 
+  await rule("6-11) 한 사람의 계약서는 이 대화에서 하나다 — AI 가 새것이라고 해도 약속이 말없이 사라지지 않고, 새 직원의 조건이 앞 직원 계약서를 덮지 않고, 옛 이름 · 날짜의 수가 계약서로 들어가지 않는다", async () => {
+    // 2026-12-28 독립 대조(11차): '김민지 계약서 새로 뽑아 주세요. 교통비 월 5만원 추가요'에 AI 가 artifact_id "new" 로 부르자 4대 보험 · 밥값이 빠진 계약서가 하나 더 생기고 서명 카드가 나갔다
+    type Past = Array<{ role: "user" | "assistant"; text: string }>;
+    const owner = "o".repeat(64), start: Past = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }], FARE = { extra: { value: "교통비 월 5만원 지원", said: ["교통비 월 5만원"] } };
+    const make = (title: string, more: Record<string, unknown> = {}, id = "m") => ({ id, name: "make_document", input: { title, format: "docx", request: title, ...more } }), sign = (name: string, id = "s", document = "latest") => ({ id, name: "request_signature", input: { document, signer_name: name } });
+    const talk = async () => { const w = await world(false); let past = start; const t = { id: "", async say(words: string, script: Step[]) { const out = await w.turn(words, past, script); past = [...past, { role: "user", text: words }, { role: "assistant", text: out.final || "네." }]; return out; }, rows: () => w.store.list(owner), async text(id: string) { return follow.documentText(await specOf(w.store, id)); } };
+      await t.say(`${T2} 4대보험은 가입 안 해요. 밥값은 매일 줘요.`, [{ calls: [make("김민지 근로계약서", { fields: { insurance: { value: "가입하지 않음", said: ["4대보험은 가입 안 해요."] }, extra: { value: "밥값 매일 지급", said: ["밥값은 매일 줘요."] } } })] }, {}]); t.id = (await t.rows())[0]!.id; return t; };
+    // ① 같은 사람을 새것으로 — 그 계약서의 새 판 · 앞 약속은 남거나, 뺐다고 말한다
+    for (const [words, script] of [
+      ["김민지 계약서 새로 뽑아 주세요. 교통비 월 5만원 추가요", [make("김민지 근로계약서", { artifact_id: "new", fields: { worker_name: "김민지", ...FARE } })]],
+      ["김민지 계약서 새로 뽑아 주세요. 교통비 월 5만원 추가요", [make("근로계약서", { artifact_id: "new", fields: { worker_name: "김민지", ...FARE } })]],
+      ["민지 계약서 새로 만들어 주세요. 교통비 월 5만원 넣어서요", [make("민지 근로계약서", { artifact_id: "new", fields: FARE })]],
+      ["교통비 월 5만원도 넣어서 서명 받아 주세요", [sign("김민지"), make("김민지 근로계약서", { artifact_id: "new", fields: { worker_name: "김민지", ...FARE } })]],
+    ] as const) {
+      const t = await talk(), out = await t.say(words, [...script.map((call) => ({ calls: [call] })), {}]), text = await t.text(t.id), at = `${words} · ${script.map((call) => call.name).join(" → ")}`;
+      assert.equal((await t.rows()).length, 1, `${at} — 같은 사람의 계약서가 둘이 되었다: ${out.final}`); assert.ok(text.includes("교통비 월 5만원") && text.includes("가입하지 않음") && text.includes("11,000원"), `${at} — ${text}`);
+      assert.ok(text.includes("밥값") || out.final.includes("뺀 약속: 밥값"), `${at} — 밥값이 말없이 빠졌다: ${out.final}`); for (const ticket of out.tickets) assert.equal(ticket.artifactId, t.id, at);
+    }
+    // 우리 물음에 손님이 '새로'라고 답했으면 AI 가 앞 계약서의 번호를 넘겨도 새 계약서다 · '고쳐 주세요'면 "new" 를 넘겨도 그 계약서다
+    for (const [reply, input, count] of [["새로 만들어 주세요", "id", 2], ["새로 만들어 주세요", "new", 2], ["이름만 바꿔 주세요", "new", 1]] as const) {
+      const t = await talk(), renamed = (more: Record<string, unknown> = {}, id = "m") => make("김민주 근로계약서", { fields: { worker_name: "김민주" }, ...more }, id), was = await t.text(t.id);
+      await t.say("아 이름이 김민지가 아니라 김민주예요", [{ calls: [renamed()] }, { calls: [renamed({}, "m2")] }, {}]);
+      const out = await t.say(reply, [{ calls: [renamed({ artifact_id: input === "id" ? t.id : "new" })] }, {}]); assert.equal((await t.rows()).length, count, `${reply} · ${input} — ${out.final}`);
+      if (count === 2) assert.equal(await t.text(t.id), was, `${reply} · ${input} — 앞 계약서가 바뀌었다`); else assert.ok((await t.text(t.id)).includes("김민주") && (await t.text(t.id)).includes("밥값 매일 지급"), reply);
+    }
+    // ② 새 직원을 말했는데 AI 가 앞 직원의 번호로 고친다 — 쓰지 않고 묻는다. 이름을 말했어도 앞 직원의 이름을 바꾸지 않는다
+    for (const [words, fields] of [["한 명 더 뽑았어요. 시급 10,500원에 화·목 오전 9시부터 1시까지 일해요. 서명 받아 주세요", { wage: "10,500원" }], ["알바 한 분 더 구했어요. 시급 10,500원에 화·목 오전 9시부터 1시까지예요", { wage: "10,500원" }], ["한 명 더 뽑았어요. 이름은 이수진이고 시급 10,500원이에요", { worker_name: "이수진", wage: "10,500원" }]] as const) {
+      const t = await talk(), was = await t.text(t.id), out = await t.say(words, [{ calls: [make("근로계약서", { artifact_id: t.id, fields })] }, { calls: [make("근로계약서", { artifact_id: t.id, fields }, "m2")] }, {}]);
+      assert.equal(await t.text(t.id), was, `${words} — 앞 직원 계약서가 바뀌었다: ${out.final}`); assert.equal(out.tickets.length, 0, `${words} — ${out.final}`); assert.ok(/새로 만들까요\?/.test(out.final), `${words} — ${out.final}`);
+    }
+    { const t = await talk(), out = await t.say("한 명 더 뽑았어요. 그리고 김민지는 시급 11,500원으로 올려 주세요", [{ calls: [make("김민지 근로계약서", { artifact_id: t.id, fields: { wage: "11,500원" } })] }, {}]); assert.ok((await t.text(t.id)).includes("11,500원"), `이름을 짚은 것은 그대로 고친다: ${out.final}`); }
+    // ③ 시급은 손님이 말한 금액에서만 — '20일 · 10일'의 수가 시급이 되지 않는다. '원' 없이 말한 시급은 된다
+    { const t = await talk(); await t.say("시작일을 12월 20일로 바꿔 주세요", [{ calls: [make("김민지 근로계약서", { artifact_id: t.id, fields: { wage: "20원", start_date: "12월 20일" } })] }, {}]); const text = await t.text(t.id); assert.ok(text.includes("11,000원") && !/(?<![\d,])20원/.test(text), text); }
+    { const t = await talk(); await t.say("시급 11500으로 올려 주세요", [{ calls: [make("김민지 근로계약서", { artifact_id: t.id, fields: { wage: "11,500원" } })] }, {}]); assert.ok((await t.text(t.id)).includes("11,500원")); }
+    // ④ 이름을 바로잡은 뒤 AI 가 옛 이름을 넘겨도 지금 이름 그대로. 손님이 다시 그 이름을 말하면 그 이름
+    { const t = await talk(); await t.say("아 이름이 김민지가 아니라 김민주예요", [{ calls: [make("김민주 근로계약서", { artifact_id: t.id, fields: { worker_name: "김민주" } })] }, {}]);
+      await t.say("시급 11,500원으로 올려 주세요", [{ calls: [make("김민지 근로계약서", { artifact_id: t.id, fields: { worker_name: "김민지", wage: "11,500원" } })] }, {}]); let text = await t.text(t.id); assert.ok(text.includes("김민주") && !text.includes("김민지") && text.includes("11,500원"), text);
+      await t.say("아니다 이름은 김민지가 맞아요", [{ calls: [make("김민지 근로계약서", { artifact_id: t.id, fields: { worker_name: "김민지" } })] }, {}]); text = await t.text(t.id); assert.ok(text.includes("김민지") && !text.includes("김민주"), text); }
+    // ⑤ 이름이 틀렸다는 말에 서명만 부른다(옛 이름으로) — 틀린 이름의 계약서에 서명 카드를 내지 않는다
+    for (const words of ["아 이름이 김민지가 아니라 김민주예요", "이름은 김민주예요. 서명 받아 주세요", "이름 잘못 썼어요. 김민주예요", "민지가 아니고 민주예요. 서명 받아 주세요"]) { const t = await talk(), out = await t.say(words, [{ calls: [sign("김민지")] }, { calls: [sign("김민지", "s2")] }, {}]); assert.equal(out.tickets.length, 0, `${words} — ${out.final}`); if (out.final.includes("김민지 님 계약서에서 이름만 바꿀까요, 김민주 님 계약서를 새로 만들까요?")) continue;
+      assert.ok(out.final.includes("- 근로자 성명: 김민지") && out.final.includes("이대로 서명 받아 줘"), `${words} — ${out.final}`); assert.ok(out.seen.includes(t.id), "AI 에게 번호를 알려 준다");
+      const then = await t.say("이대로 서명 받아 줘", [{ calls: [sign("김민지")] }, {}]); assert.deepEqual(then.tickets.map((ticket) => ticket.artifactId), [t.id], `${words} — ${then.final}`); }
+    // 다른 이름(대표 · 가게)을 바꾸는 말 · 이름이 맞다는 말은 근로자 이름 이야기가 아니다
+    for (const words of ["이름 확인했어요. 서명 받아 주세요", "이름 맞아요. 서명 받아 주세요", "이름 봤어요. 이대로 서명 받아 주세요"]) { const t = await talk(), out = await t.say(words, [{ calls: [sign("김민지")] }, { calls: [sign("김민지", "s2")] }, {}]); assert.deepEqual(out.tickets.map((ticket) => ticket.artifactId), [t.id], `${words} — ${out.final}`); }
+    { const t = await talk(), out = await t.say("대표 이름은 박서준으로 바꿔서 서명 받아 주세요", [{ calls: [sign("김민지")] }, { calls: [sign("김민지", "s2")] }, {}]); assert.ok(out.final.includes("- 대표자 성명: 박서연") && !out.final.includes("근로자 성명"), out.final); }
+    // '계약서 새로 뽑아 주세요'의 뽑다는 사람을 뽑는 말이 아니다
+    { const t = await talk(), out = await t.say("계약서 새로 뽑아 주세요. 시급 11,500원으로 바꿔서요", [{ calls: [make("김민지 근로계약서", { artifact_id: t.id, fields: { wage: "11,500원" } })] }, {}]); assert.ok((await t.text(t.id)).includes("11,500원"), out.final); }
+    // ⑥ 한 차례에 같은 문서의 서명 카드는 하나 · '둘 다'면 한 사람에 한 장씩
+    { const t = await talk(); await t.say(`한 명 더 뽑았어요. ${T2.replace("김민지", "이수진")}`, [{ calls: [make("이수진 근로계약서", { artifact_id: "new", fields: { worker_name: "이수진" } })] }, {}]); assert.equal((await t.rows()).length, 2);
+      for (const names of [["이수진", "김민지"], ["김민지", "이수진"]] as const) { const out = await t.say("둘 다 서명 받아 주세요", [{ calls: names.map((name, index) => sign(name, `s${index}`)) }, {}]); assert.deepEqual(out.tickets.map((ticket) => ticket.title).sort(), ["근로계약서 (김민지)", "근로계약서 (이수진)"], names.join(" · ")); } }
+    { const t = await talk(), out = await t.say("서명 받아 주세요", [{ calls: [sign("김민지"), sign("김민지", "s2")] }, {}]); assert.equal(out.tickets.length, 1, "서명을 두 번 불렀다"); }
+    { const t = await talk(), out = await t.say("시급 11,500원으로 바꿔서 서명 받아 주세요", [{ calls: [make("김민지 근로계약서", { artifact_id: t.id, fields: { wage: "11,500원" } }), sign("김민지")] }, {}]); assert.equal(out.tickets.length, 1, "만들며 서명까지 불렀다"); }
+  });
+
   await rule("5) 조건 판별 — 14차 23 2차례 글의 조건 · 서명 설정 말('기한은 3일로')은 조건이 아니다 · 서명 흐름 밖이면 없음", () => {
     const history = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }];
     assert.deepEqual(follow.signTerms({ said: [T1, T2_REAL], history }), ["김민지", "11000원", "2시", "6시", "12월", "15일"]);
