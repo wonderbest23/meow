@@ -18,13 +18,14 @@ export type DocField = {
   id: string; ask: number | null; label: string; labels: string[]; required: boolean; shape: string; cues: string[]; finds: string[];
   /** 빈 칸을 다시 물을 때 그 칸 한 줄 */ need?: string;
   /** 끝말을 뗀 값이 이 꼴이면 이 값(모른다는 말 검사보다 먼저) */ maps?: Array<{ when: string; value: string }>;
+  /** 누구의 계약서든 같은 칸(가게 이름 · 대표자 · 주소) */ shared?: true; /** 약속 칸 — 값의 낱말이 근거로 댄 문장에 있어야 한다 */ own_words?: true;
   /** 문서에 쓸 때 앞말(이미 '매'로 시작하면 그대로) */ prefix?: string;
   /** 문서에 쓸 때 바꾸는 값 */ show?: Record<string, string>;
   /** 날짜에 해가 없으면 다가오는 날의 해 */ year?: "upcoming";
   /** 손님이 말하지 않으면 코드가 정하는 값 */ derive?: "today";
   /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true; /** 약속 칸 — AI 에게 주는 설명 */ tell?: string; /** 손님이 그 이야기를 꺼냈는지(값을 읽지 않는다) — mention: 그대로 · loose: 다른 칸의 값(가게 이름 · 하는 일)을 덜어 낸 글에서 · touch: 이미 적힌 약속이 있을 때만 */ mention?: string; loose?: string; touch?: string; /** 다시 써 달라고 할 때의 보기 */ example?: string;
 };
-type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; instead: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
+type FieldParse = { split: string; marker: string; tails: string; change: string; honor: string; unknown: string; instead: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
 type SignNeedsText = { blanks: string; blanksAny: string };
 const NEEDS = (raw as unknown as { signNeeds: SignNeedsText }).signNeeds;
@@ -36,7 +37,9 @@ const squash = (text: string) => text.replace(/\s+/g, "");
 /** 견줄 때의 글 — 빈칸 · 쉼표 · 가운뎃점을 뺀다 */
 export const flat = (text: string) => text.replace(/[\s,·]/g, "");
 
-const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), INSTEAD = new RegExp(PARSE.instead, "g"), MARKER = PARSE.marker;
+const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), CHANGE = new RegExp(PARSE.change), HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), INSTEAD = new RegExp(PARSE.instead, "g");
+/** 칸 이름과 값 사이 — '을 · 를'은 바꿔 달라는 말('주휴일을 월요일로 바꿔 주세요')에서만. '주소를 알려 드릴게요'의 뒷말은 값이 아니다 */
+const MARKER = `(?:${PARSE.marker}|\\s*(?:을|를)\\s+(?=[^\\n]{1,60}?${PARSE.change}))`;
 const SHAPES = Object.fromEntries(Object.entries(PARSE.shapes).map(([key, source]) => [key, new RegExp(source)]));
 const compiled = new Map<string, { cues: RegExp[]; finds: RegExp[] }>();
 function patternsOf(field: DocField) {
@@ -53,6 +56,7 @@ export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocFiel
   let out = value.replace(/\s+/g, " ").trim();
   // 약속 칸은 AI 가 다 쓴 말이다 — 끝말을 떼거나 '없음'을 모른다는 말로 보지 않는다
   if (field.ask_ai) { const word = field.maps?.find((item) => mapsOf(item.when).test(out))?.value ?? out; return SHAPES[field.shape]!.test(word) ? word : ""; }
+  out = out.replace(CHANGE, "").trim();
   for (let k = 0; k < 2; k++) out = out.replace(TAILS, "").trim();
   if (field.shape === "name") out = out.replace(HONOR, "").trim();
   // 정해진 말로 바꾸는 값('없어요' → '없음' · '계좌이체' → '근로자 명의 계좌로 입금') — '없어 · 정하지'도 여기서는 값이다(16차 23)
@@ -96,8 +100,8 @@ const saidIn = (value: string, lines: readonly string[]) => { const needle = fla
 /**
  * 문서에 넣을 칸 값 — AI 가 넘긴 값(make_document fields — 손님이 이 대화에서 말한 것만) 위에, 빈 칸은 손님 말에서 코드가 찾은 값(givenFields)
  */
-export function documentFieldValues(kind: DocumentAskKind | null | undefined, lines: readonly string[], fromAi?: unknown): Record<string, string> {
-  const out = givenFields(kind, lines);
+export function documentFieldValues(kind: DocumentAskKind | null | undefined, lines: readonly string[], fromAi?: unknown, /** 손님 말에서 코드가 읽어 둔 값(한 사람의 것만 — lib/integrations/contract-person.ts personValues) */ read?: Record<string, string>): Record<string, string> {
+  const out = read ? { ...read } : givenFields(kind, lines);
   const ai = fromAi && typeof fromAi === "object" ? fromAi as Record<string, unknown> : {};
   for (const field of kindFields(kind).filter((item) => item.required)) {
     const given = typeof ai[field.id] === "string" ? (ai[field.id] as string).trim() : "";

@@ -73,10 +73,10 @@ export function signTerms(context: Pick<TalkToolContext, "said" | "history">): s
  * 서명할 문서가 담아야 할 조건 전부 — 이번 말의 숫자 · 이름(signTerms)에 더해 서명 흐름의 손님 말(서명 부탁부터)에 든 칸 표의 값(가게 이름 · 대표자 · 주소 …, givenFields).
  * 2026-12-10 점검 15차 23: 숫자 · 이름만 보아서, 같은 이름 · 시급 · 시간으로 예전에 만든 계약서(사업장 칸이 빈)를 '이번 문서'로 다시 썼다
  */
-export function signAllTerms(context: Pick<TalkToolContext, "said" | "history">): string[] {
+export function signAllTerms(context: Pick<TalkToolContext, "said" | "history">, /** 서명할 사람의 칸 값(lib/integrations/contract-person.ts) — 없으면 서명 흐름의 말 전부에서 */ values?: Record<string, string>): string[] {
   const kind = signFlowKind(context.said);
   if (!kind || !signTermsGate(context)) return [];
-  const fields = Object.values(givenFields(kind, signFlowLines(context.said))).filter(Boolean);
+  const fields = Object.values(values ?? givenFields(kind, signFlowLines(context.said))).filter(Boolean);
   return [...new Set([...signTerms(context), ...fields])];
 }
 /** 문서 글 전체(제목 · 칸 · 표 · 글) */

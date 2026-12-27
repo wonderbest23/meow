@@ -212,7 +212,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     const more = input.ensure?.(final, turn.cards);
     if (more) turn.tail.push(more);
     // 이미 나간 글과 같은 줄은 다시 붙이지 않는다(말 없이 끝나 결과 글이 방금 나간 경우)
-    const tail = turn.tail.filter((line) => line && !final.includes(line)).join(" ");
+    // 여러 줄 글(계약서의 약속 · 물음)은 문단으로 나눈다 — 한 줄로 이으면 앞 사람 글 끝에 다음 사람 제목이 붙는다
+    const tail = turn.tail.filter((line) => line && !final.includes(line)).reduce((text, line) => (text ? `${text}${/\n/.test(text + line) ? "\n\n" : " "}${line}` : line), "");
     turn.tail = [];
     if (tail) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${tail}`, seg: seg || 1 }); spoke = true; turn.tail = []; }
   };
