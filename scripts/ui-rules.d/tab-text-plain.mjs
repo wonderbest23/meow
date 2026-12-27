@@ -3,7 +3,8 @@
  * 단위 규칙: scripts/rule-card-text-plain.test.ts 15
  *   ① 모음함(/plan/files) 빈 상태 — [파일] · [미디어] 두 칸 모두 아이콘 · 제목 · (단추)뿐, 설명 글 줄이 없다(HANDOFF 빈 상태 = 제목 + 단추)
  *   ② 사람(/plan/people) 직원 연결 카드 — 제목 · [직원 연결]뿐, 설명 글 줄이 없다
- *   ③ 찾아보기(/plan/explore) 일감 줄 — 종류는 묶음 제목 한 번(2026-12-25 새 모양, 줄마다 되풀이하지 않는다) · 줄은 제목과 한 줄 설명뿐 · 아직 안 되는 일만 오른쪽 '준비 중' 글자
+ *   ③ 찾아보기(/plan/explore) 일감 줄 — 종류는 묶음 제목 한 번(2026-12-25 새 모양, 줄마다 되풀이하지 않는다) · 줄은 그림 · 제목 · 한 줄 설명뿐 · 아직 안 되는 일만 오른쪽 '준비 중' 글자
+ *      그림(2026-12-27 사장님 '구별하기 편하게 … 제목앞에') — 줄마다 다른 그림 한 장이 제목 왼쪽에 실제로 그려지고, 설명은 320px 에서도 한 줄에 다 보인다
  *   ④ 세 화면 모두 가로 넘침 없음
  *   ⑤ 사람 탭 묶음의 빈 상태(친구 칸 — 미리보기 시험 쿠키 syn_friends=1 · 친구가 없는 새 합성 계정) — 빈 줄은 짧은 사실 한 문장 · 되풀이 도움 문장 꼴(data/talk/card-text.json helper —
  *      '초대 링크를 보내 보세요' 같은 권유)이 아니다. 일 지도 빈 상태는 scripts/ui-rules.d/staff-map.mjs 가 같은 표로 잰다. 단위 규칙: scripts/rule-card-text-plain.test.ts 16
@@ -27,10 +28,10 @@ function emptyLines([selector]) {
   return { title: cleanIn(title?.textContent), lines, buttons: host.querySelectorAll("a, button").length };
 }
 
-function exploreRows() {
+async function exploreRows() {
   const cleanIn = (text) => (text ?? "").replace(/⁠/g, "").replace(/ /g, " ").replace(/\s+/g, " ").trim();
   const rows = [...document.querySelectorAll("[data-explore-task]")];
-  const out = [];
+  const out = [], seen = new Map();
   for (const row of rows) {
     const id = row.getAttribute("data-explore-task");
     // 새 모양(2026-12-25) — 종류는 줄마다 붙이는 표가 아니라 묶음 제목 한 번. 줄에는 제목 · 한 줄 설명, 아직 안 되는 일만 오른쪽에 '준비 중'
@@ -41,7 +42,16 @@ function exploreRows() {
     const t = title.getBoundingClientRect(), l = line.getBoundingClientRect();
     if (l.top < t.bottom - 1 || Math.abs(l.left - t.left) > 1) out.push(`${id}: 설명이 제목 바로 아래 왼쪽 줄 맞춤이 아니에요`);
     if (l.height > parseFloat(getComputedStyle(line).lineHeight) + 1) out.push(`${id}: 설명이 두 줄이에요`);
-    if (innerWidth >= 375 && line.scrollWidth > line.clientWidth) out.push(`${id}: 설명이 '…'로 잘려요(${line.scrollWidth - line.clientWidth}px 넘침)`);
+    // 그림 — 제목 왼쪽에 하나, 줄 가운데, 글과 겹치지 않고 색 네모가 없다(틀 그림 파일이 없으면 색 네모가 그대로 보인다 → 파일을 실제로 열어 본다)
+    const arts = [...row.querySelectorAll("[data-line-art]")], a = arts[0]?.getBoundingClientRect(), src = arts[0] && (getComputedStyle(arts[0]).maskImage || getComputedStyle(arts[0]).webkitMaskImage).match(/url\("?([^")]+)/)?.[1];
+    if (arts.length !== 1 || !src) out.push(`${id}: 제목 앞 그림이 ${arts.length}개예요`);
+    else {
+      if (a.right > t.left - 8 || a.left < box.left - 1 || a.width < 24 || Math.abs(a.width - a.height) > 1) out.push(`${id}: 그림이 제목 왼쪽 제자리가 아니에요(${Math.round(a.left)}~${Math.round(a.right)}, 제목 ${Math.round(t.left)})`);
+      if (Math.abs((a.top + a.bottom) / 2 - (t.top + l.bottom) / 2) > 2) out.push(`${id}: 그림이 글 가운데가 아니에요`);
+      if (seen.has(src)) out.push(`${id}: ${seen.get(src)} 와 같은 그림이에요`); seen.set(src, id);
+      const image = new Image(); image.src = src; if (!(await image.decode().then(() => image.naturalWidth > 0, () => false))) out.push(`${id}: 그림 파일이 열리지 않아요(${src})`);
+    }
+    if (line.scrollWidth > line.clientWidth) out.push(`${id}: 설명이 '…'로 잘려요(${line.scrollWidth - line.clientWidth}px 넘침)`);
     if ((row.dataset.state === "soon") !== Boolean(soon)) out.push(`${id}: '준비 중' 표시와 실제 상태가 달라요`);
     for (const el of [title, line, soon].filter(Boolean)) if (el.getBoundingClientRect().right > box.right + 0.5) out.push(`${id}: '${cleanIn(el.textContent)}'가 줄 밖이에요`);
   }

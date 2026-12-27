@@ -19,9 +19,11 @@
 .groups { display: grid; gap: 12px; padding-bottom: 72px; }
 .groups section { display: grid; min-width: 0; }
 .day { margin: 12px 0 2px; color: var(--ui-sub); font-size: 14px; font-weight: 500; }
-.item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 64px; padding: 12px 0; border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); text-decoration: none; box-sizing: border-box; }
+.item { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 64px; padding: 12px 0; border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); text-decoration: none; box-sizing: border-box; }
+/* 파일 그림 — 이름 앞 선 그림 한 장. 색 네모 없이 글과 같은 색(components/line-art.tsx) */
+.art { flex: none; display: block; width: 28px; height: 28px; background: currentColor; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: contain; mask-size: contain; }
 .itemGo { flex: none; width: 18px; height: 18px; color: var(--ui-faint); }
-.itemText { display: grid; gap: 2px; min-width: 0; }
+.itemText { flex: 1; display: grid; gap: 2px; min-width: 0; }
 .itemText b { overflow: hidden; font-size: 16px; font-weight: 600; line-height: 22px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: anywhere; }
 .itemText small { color: var(--ui-sub); font-size: 13px; line-height: 17px; }
 .media { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding-bottom: 72px; }

@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { LineArt } from "../../../components/line-art";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { useT } from "../../../lib/i18n/client";
-import { EXPLORE_ALL_VIEWS, EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_EMPTY, EXPLORE_TASKS, EXPLORE_VIEW_LABEL, exploreCleanHash, exploreStartHref, exploreViewHash, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
+import { EXPLORE_ALL_VIEWS, EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_EMPTY, EXPLORE_TASKS, EXPLORE_VIEW_LABEL, exploreArtUrl, exploreCleanHash, exploreRowLine, exploreStartHref, exploreViewHash, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
 import { orderByTaste, topField, topicTag } from "../../../lib/explore/taste";
 import { showcaseCategoryLabel, type ShowcaseCategoryId } from "../../../lib/explore/showcase-data";
 import type { HubLessonView } from "../../../lib/startup-hub/lessons";
@@ -26,7 +27,7 @@ const EXPLORE_SOON = "준비 중";
  * 찾아보기 — 세 보기를 한 화면에서(2026-12-25 사장님 "이 세가지 커뮤니티에 모든핵심이있어 이게 제일중요해"). 모양은 나노바나나 3 시안(lib/look/editorial.json): 흰 종이 · 검정 글 · 가는 줄 · 큰 글자.
  *   보기 전환 맡길 일 · 사업 구경 · 창업 정보(밑줄 탭). 주소 #showcase · #startup(안쪽 칸은 #startup/learn 처럼)
  *   한 줄     그 아래 둘뿐(ExploreBar — 세 보기가 같다): 왼쪽 '지금 보는 것 ⌄' · 오른쪽 '맞추기'(고르기와 내 조건). 탭 두 줄 · 펼침 단추 여럿을 한꺼번에 보이지 않는다
- *   맡길 일   분류는 왼쪽 단추 안에 → 가는 줄로 나눈 목록(제목 + 한 줄). 맨 위 '최근에 본 일' 하나는 크게. 줄을 누르면 상세 시트(ExploreSheet) — 맡기는 단추는 시트의 [이 일 맡기기] 하나
+ *   맡길 일   분류는 왼쪽 단추 안에 → 가는 줄로 나눈 목록(그림 + 제목 + 한 줄). 맨 위 '최근에 본 일' 하나는 크게. 줄을 누르면 상세 시트(ExploreSheet) — 맡기는 단추는 시트의 [이 일 맡기기] 하나
  *   준비 중   제목 옆 '준비 중' — 시트에서도 맡길 수 없다
  *   순서      맞춤(use-taste.ts · lib/explore/taste.ts) — 이 기기에서만 배운다. 배운 것이 없으면 표의 순서 그대로
  *   창업 정보 성공 사례 · 투자 · 배우기는 늘 있고, 지원사업 칸은 서버가 켜짐이라고 넘길 때만(startupInfo)
@@ -93,9 +94,10 @@ export default function Explore({ selfSteps = {}, startupInfo = false, people = 
             const href = exploreStartHref(task);
             return <li key={task.id} className={styles.row} data-explore-task={task.id} data-state={href ? "ready" : "soon"}>
               <button type="button" className={styles.open} onClick={() => show(task)} aria-label={`${task.title} 자세히 보기`} aria-haspopup="dialog" data-explore-open={task.id} />
+              <LineArt src={exploreArtUrl(task.id)} className={styles.art} />
               <div className={styles.body}>
                 <strong className={styles.title} data-explore-title="">{task.title}</strong>
-                <p className={styles.line} data-explore-line="">{task.line}</p>
+                <p className={styles.line} data-explore-line="">{exploreRowLine(task)}</p>
               </div>
               {href ? <ChevronRight className={styles.chevron} aria-hidden="true" data-explore-chevron="" /> : <span className={styles.soon} data-explore-soon="">{EXPLORE_SOON}</span>}
             </li>;
