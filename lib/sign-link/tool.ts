@@ -6,7 +6,7 @@ import { SIGN_LIMITS } from "./config";
 import { cleanName, squashName } from "./domain";
 import { documentKind } from "../integrations/document-asks";
 import { kindFields, kindSigner, needsLine, readFields } from "../integrations/document-fields";
-import { heardOf, whoseContract } from "../integrations/contract-person";
+import { heardOf, strayOf, whoseContract } from "../integrations/contract-person";
 import { notWritten, unanswered } from "../integrations/not-written";
 import { fieldsOn, onlySigning, openPromises, PROMISE_WRONG, promiseFields, promisesHeld, promisesOf, promisesOn, termsOn, touches } from "../integrations/document-promises";
 
@@ -123,9 +123,11 @@ async function holdPromises(context: TalkToolContext, doc: { artifactId: string;
     turn.owed = () => heldPromises(turn);
     return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The founder gave a value earlier that was never written in this contract, so no signing card was shown. The service showed what the document says now. Your turn ends here: write nothing." };
   }
-  if (!line && !missing) { showPromises(context, "", part); return null; }
+  // 말한 요일 · 시각이 적힌 것과 다른데 AI 가 읽고도 서명을 불렀다 — 지금 적힌 값을 카드 곁에 보인다('토요일도 나와요. 서명 받아 주세요')
+  const stray = kind && whose ? strayOf(context, whose, now) : [], beside = stray.length ? termsOn(kind, now, open, stray) : line;
+  if (!line && !missing) { showPromises(context, turn.promiseShown?.some((item) => item.id === part.id && item.line) ? "" : beside, part); return null; }
   const unread = !onlySigning(whose?.plain ?? latest) && promiseFields(kind).some((field) => (now[field.id] ? touches(kind, field, now[field.id]!, latest) : open.has(field.id) && !(made && whose?.mixed)) && !turn.promiseRead?.includes(of(field)));
-  if (!unread && !missing) { if (!turn.promiseShown?.some((item) => item.id === part.id)) showPromises(context, line, part); return null; }
+  if (!unread && !missing) { if (!turn.promiseShown?.some((item) => item.id === part.id)) showPromises(context, beside, part); return null; }
   await showSignedDocument(context, doc, callId);
   tellPromises(turn, { ...part, line: (made && turn.promiseShown?.find((item) => item.id === part.id)?.line) || line, held: true });
   turn.owed = () => heldPromises(turn);

@@ -218,7 +218,8 @@ async function main() {
     assert.equal(me.tails.join("\n"), "계약서에 이렇게 적었어요.\n- 4대 보험: 가입하지 않음\n- 그 밖의 약속: 식대 지급(주말만)\n다르면 말해 주세요.");
     const same = { insurance: read("가입하지 않음", "4대보험은 가입 안 해요"), extra: read("식대 지급(주말만)", "특약은 식대 지급", "주말만요") };
     me.state.said.push("시급은 11,500원으로 할게요"); await me.run("make_document", contract({ artifact_id: id, fields: same }));
-    assert.equal(me.tails.join(""), "", "다른 칸만 고침 — 약속은 그대로 읽었다");
+    // AI 가 넘기지 않아 코드가 손님 말에서 읽어 바꾼 칸은 무엇을 적었는지 보인다(2026-12-28 독립 대조 14차 — 코드가 잘못 읽은 '3일'이 말없이 적혔다)
+    assert.equal(me.tails.join("\n"), "계약서에 이렇게 적었어요.\n- 시급: 11,500원\n다르면 말해 주세요.", "다른 칸만 고침 — 약속은 그대로 읽었다");
     // 손님이 보험 이야기를 했는데 AI 가 넘기지 않았다(그 말 바로 뒤 · 한 차례 지난 뒤) — 지금 적힌 값을 보여 준다(옛 값이 말없이 남지 않게)
     me.state.said.push("아 가입하는 걸로요. 시급도 올릴게요", "11,700원이요, 시급은 11,700원"); await me.run("make_document", contract({ artifact_id: id }));
     assert.match(me.tails.join(""), /4대 보험: 가입하지 않음/);
@@ -234,8 +235,8 @@ async function main() {
     const { documentFieldValues } = await import("../lib/integrations/document-fields"), { readPromises } = await import("../lib/integrations/document-promises");
     const { DOCUMENT_ASK_KINDS } = await import("../lib/integrations/document-asks");
     const kind = DOCUMENT_ASK_KINDS.find((item) => item.id === "labor-contract")!;
-    for (const unit of ["1", "1000", "1,", "일이삼", "500원 더 올려 ", "화재보험 ", " ", "\t", "\n", "\r\n", " \n", "가\n", "시급\n", "가입 ", "네 ", "말고 ", "4대보험 ", "특약 ", "안 ", "월급 ", "원하면 ", "만 ", "4대보험 가입, ", "특약은 식대 지급, "]) for (const head of ["4대보험 ", "특약은 "]) {
-      const text = head + unit.repeat(Math.ceil(4000 / unit.length)), from = performance.now();
+    for (const unit of ["1", "1000", "1,", "일이삼", "500원 더 올려 ", "화재보험 ", " ", "\t", "\n", "\r\n", " \n", "가\n", "시급\n", "가입 ", "네 ", "말고 ", "4대보험 ", "특약 ", "안 ", "월급 ", "원하면 ", "만 ", "4대보험 가입, ", "특약은 식대 지급, ", "월·", "토요일도 ", "7시까지 ", "3일 당겨 ", "요즘 ", "가게가 "]) for (const head of ["4대보험 ", "특약은 "]) {
+      const text = head + unit.repeat(Math.ceil(12_000 / unit.length)), from = performance.now();
       documentFieldValues(kind, [text, text]);
       readPromises(kind, { insurance: read("가입", text), extra: read(text, text) }, [text, text]);
       assert.ok(performance.now() - from < 2_000, `${JSON.stringify(head + unit)} 되풀이 ${Math.round(performance.now() - from)}ms`);

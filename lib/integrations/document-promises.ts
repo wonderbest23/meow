@@ -3,7 +3,7 @@ import { saidByFounder, squashSaid } from "../talk/said";
 import type { DocumentAskKind } from "./document-asks";
 import { BLANK, cleanValue, flat, givenFields, kindFields, type DocField } from "./document-fields";
 import { amountsIn, moneyIn, numbersIn } from "./numbers-said";
-import { mayChange } from "./value-match";
+import { backTo, mayChange, movedValue, strays, withoutPassing } from "./value-match";
 import { withEunNeun, withRo } from "../josa";
 
 /*
@@ -156,11 +156,23 @@ export const PROMISE_WRONG = SAY.wrong;
 /** 카드를 잡았을 때의 글 — 적힌 약속 + 그대로 서명받는 길(계약서가 여럿이면 이름을 넣어) */
 export const promisesHeld = (line: string, name = ""): string => `${line}\n${name ? SAY.keepOf.replace("{name}", name) : SAY.keep}`;
 const named = (field: DocField, part: string) => [field.label, ...(field.labels ?? [])].some((label) => part.includes(label)) || field.cues.some((cue) => pattern(cue).test(part));
-/** 이번 말에 이 칸을 바꾸라는 이야기가 있을 수 있나 — 다른 칸의 값을 말한 마디('시작일은 12월 20일로')와 서명 부탁은 뺀다. AI 가 지어낸 값(손님은 날짜만 말했는데 시급)을 손님께 권하지 않게 */
-export function maybeAbout(kind: DocumentAskKind | null | undefined, field: DocField, latest: string): boolean {
+const partsIn = (text: string) => text.split(/[.!?\n]|,(?!\d)|(?<=고)\s/);
+/** 이번 말에 이 칸을 바꾸라는 이야기가 있을 수 있나 — 다른 칸의 값을 말한 마디('시작일은 12월 20일로')와 서명 부탁은 뺀다. AI 가 지어낸 값(손님은 날짜만 말했는데 시급)을 손님께 권하지 않게. stale: 앞서 적혀 있던 값을 다시 넘긴 것 — 그 칸을 불렀거나 되돌려 달라는 말일 때만 */
+export function maybeAbout(kind: DocumentAskKind | null | undefined, field: DocField, latest: string, stale = false): boolean {
   const others = Object.entries(givenFields(kind, [latest])).filter(([id]) => id !== field.id).map(([, value]) => flat(value));
-  return latest.split(/[.!?\n]|,(?!\d)|(?<=고)\s/).some((part) => part.trim() && !onlySigning(part) && !others.some((value) => flat(part).includes(value)) && (["text", "address", "money"].includes(field.shape) ? named(field, part) && mayChange(part) : (field.shape === "job" && named(field, part)) || mayChange(part)));
+  return partsIn(latest).some((part) => part.trim() && !onlySigning(part) && !others.some((value) => flat(part).includes(value)) && (stale ? named(field, part) || backTo(part) : ["text", "address", "money"].includes(field.shape) ? named(field, part) && mayChange(part) : (field.shape === "job" && named(field, part)) || mayChange(part)));
 }
+/** 손님이 말한 요일 · 시각 · 날인데 그 칸에 적히지 않은 것('토요일도 나와요 · 시작일을 20일로 할 수 있어요?') — 이 계약 이야기인지는 AI 가 읽는다. 날짜는 그 칸을 불렀을 때만 */
+export function strayFields(kind: DocumentAskKind | null | undefined, written: Record<string, string>, linesOf: (field: DocField) => string): DocField[] {
+  return kindFields(kind).filter((field) => {
+    if (field.ask_ai || field.derive || !written[field.id] || !["days", "date", "payday"].includes(field.shape)) return false;
+    const text = withoutPassing(linesOf(field)), others = Object.entries(givenFields(kind, [text])).filter(([id]) => id !== field.id).map(([, value]) => flat(value));
+    // '밥값은 주말에만 줘요'의 주말은 약속에 든 요일이다
+    return partsIn(text).some((part) => part.trim() && !onlySigning(part) && !promiseFields(kind).some((other) => mentioned(kind, other, part)) && strays(field, part, written[field.id]!) && (field.shape === "days" || named(field, part)) && !others.some((value) => flat(part).includes(value)));
+  });
+}
+/** '월급날을 3일 당겨 주세요'가 그 이름을 부른 칸과, 적힌 값에서 코드가 셈한 값(lib/integrations/value-match.ts movedValue) */
+export const movedFields = (kind: DocumentAskKind | null | undefined, written: Record<string, string>, line: string): Array<{ field: DocField; value: string }> => kindFields(kind).filter((field) => !field.ask_ai && !field.derive && written[field.id]).flatMap((field) => { const value = movedValue(field, written[field.id]!, line); return value && named(field, line) ? [{ field, value }] : []; });
 /** 고친 칸(put — 무엇을 적었는지)과 근거를 찾지 못해 고치지 못한 값(unfit)을 약속 글에 더한다 */
 export type Unfit = { field: DocField; value: string };
 export function fieldsOn(line: string, now: Record<string, string>, put: readonly DocField[], unfit: readonly Unfit[]): string {
