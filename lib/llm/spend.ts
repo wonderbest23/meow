@@ -19,8 +19,8 @@ type CallEnd = { ok: boolean; usage?: CallUsage | null; failure?: string };
 
 /** AI 회사가 받지 않고 돌려보낸 답 — 쓴 양(usage)도 오지 않았으면 값이 나가지 않았다. 여기 없는 까닭(끊음 · 시간 초과 · 모름)은 나갔을 수 있다고 본다 */
 const NOT_CHARGED = new Set(["quota_exhausted", "rate_limited", "unavailable", "invalid_request", "authentication"]);
-/** 답을 받다가 끊겼다 — 알려 온 양이 전부가 아닐 수 있다 */
-const CUT = new Set(["cancelled", "timeout", "unavailable"]);
+/** 답을 받다가 끊겼다 — 알려 온 양이 전부가 아닐 수 있다(broken: 흘려 받던 글이 끝 표시 없이 끊김) */
+const CUT = new Set(["cancelled", "timeout", "unavailable", "broken"]);
 /** 답 없이 끊긴 연결(unavailable) — 바로 끊겼으면 시작도 못 한 것이지만, 이만큼 기다렸으면 쓰고 있었을 수 있다 */
 const MAY_HAVE_WORKED_MS = 10_000;
 /** 웹 검색 한 번이 입력에 더하는 글(토큰) — 2026-12-26 실측(검색 8번 안쪽에 447원)보다 넉넉히 */

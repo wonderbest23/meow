@@ -43,14 +43,14 @@ internals._load = function (name: string, ...rest: unknown[]) {
 /* 가짜 AI — 보낸 글이 길면 입력도 길고(한글 한 글자 = 1토큰), 늘 받을 수 있는 가장 긴 답을 낸 것으로 친다. 나간 돈을 요금표로 센다 */
 type Sent = { model: string; max_tokens: number; stream?: boolean; messages: unknown; system: unknown };
 let calls = 0, money = 0, answer: (sent: Sent) => Response | Promise<Response> = (sent) => ok(sent), during: () => Promise<void> = async () => {};
-let priced: (model: string, input: number, output: number) => number = () => { throw new Error("요금표를 먼저 읽는다"); };
+let priced: (model: string, input: number, output: number) => number = () => { throw new Error("요금표를 먼저 읽는다"); }, searchPrice: (times: number) => number = () => { throw new Error("요금표를 먼저 읽는다"); };
 const TEXT = `## 우리가 푸는 문제\n\n${"출근길 손님이 줄을 서지 않고 커피를 받아 갑니다. ".repeat(12)}`;
 const letters = (sent: Sent) => JSON.stringify([sent.messages, sent.system]).length;
-const ok = (sent: Sent, output = sent.max_tokens) => {
-  const usage = { input_tokens: letters(sent), output_tokens: output };
-  money += priced(sent.model, usage.input_tokens, output);
-  if (!sent.stream) return Response.json({ content: [{ type: "text", text: TEXT }], stop_reason: "end_turn", model: sent.model, usage });
-  const events = [{ type: "message_start", message: { model: sent.model, usage: { input_tokens: usage.input_tokens, output_tokens: 1 } } }, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: TEXT } }, { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: output } }, { type: "message_stop" }];
+const ok = (sent: Sent, output = sent.max_tokens, text = TEXT, search?: { times: number; read: number }) => {
+  const usage = { input_tokens: letters(sent) + (search?.read ?? 0), output_tokens: output };
+  money += priced(sent.model, usage.input_tokens, output) + (search ? searchPrice(search.times) : 0);
+  if (!sent.stream) return Response.json({ content: [{ type: "text", text }], stop_reason: "end_turn", model: sent.model, usage });
+  const events = [{ type: "message_start", message: { model: sent.model, usage: { input_tokens: usage.input_tokens, output_tokens: 1 } } }, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }, { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: output, ...(search ? { server_tool_use: { web_search_requests: search.times } } : {}) } }, { type: "message_stop" }];
   return new Response(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
 };
 const refuse = (status: number, type: string) => () => Response.json({ type: "error", error: { type, message: "no" } }, { status });
@@ -80,6 +80,7 @@ async function main() {
   const { SECTION_CONCURRENCY } = await import("../lib/plan-builder/section-waves").catch(() => ({ SECTION_CONCURRENCY: 0 }));
   const { PLAN_WORK_DAILY_LIMIT_KRW: MINE, PLAN_WORK_DAILY_TOTAL_KRW: ALL, PLAN_WORK_NEED_KRW, PLAN_FREE_DAILY_LIMIT, PLAN_FREE_DAILY_TOTAL, PLAN_LIMIT_CODE } = price;
   priced = (model, input, output) => { const usd = cost.rowCostUsd({ kind: null, model, ok: true, input_tokens: input, output_tokens: output, created_at: "" }); assert.ok(usd !== null, `요금표에 없는 모델 ${model}`); return usd * cost.krwPerUsd(); };
+  searchPrice = (times) => cost.webSearchCostUsd(times) * cost.krwPerUsd();
   const OLD = "창업 초기 · 사업계획서", KEY = { chapterId: "overview", sectionId: "problem" }, at = "2026-12-01T00:00:00.000Z";
   const targets = blueprint.PLAN_BLUEPRINT.flatMap((chapter) => chapter.sections.map((section) => ({ chapterId: chapter.id, sectionId: section.id })));
   const business = { name: "새벽커피", description: "", role: "", industry: "", region: "", stage: "" };
@@ -180,6 +181,39 @@ async function main() {
     assert.ok(PLAN_WORK_NEED_KRW.resume >= section && PLAN_WORK_NEED_KRW.extra >= section, `${section}`);
   });
 
+  await rule("③ 손님이 가장 많이 쓰는 길(동네 값 찾기 → 전체 쓰기 → 검토)도 셈 안에서 돌고, 시작시킨 만큼만 남아도 끝까지 쓴다", async () => {
+    const { emptyCoach } = await import("../lib/plan-builder/coach-job"), { COACH_KEY } = await import("../lib/plan-builder/coach"), { INTAKE_KEY } = await import("../lib/plan-builder/intake-types");
+    const { createIntake, applyIntakeAnswer } = await import("../lib/plan-builder/intake-core"), { WHOLE_SYSTEM } = await import("../lib/plan-builder/whole-plan"), { WHOLE_REVIEW_SYSTEM } = await import("../lib/plan-builder/whole-plan-service");
+    const coach = emptyCoach(); coach.stage = "startup"; coach.business.stage = "사업 기획";
+    const intake = createIntake(coach, "startup", at), planId = "whole", plan = { id: planId, title: "망원동 카페", planType: COACH_TYPES.startup, createdAt: at, updatedAt: at, sections: {}, answers: { [COACH_KEY]: { state: coach }, [INTAKE_KEY]: { state: intake } } as Record<string, unknown> };
+    for (const [index, [questionId, value]] of ([["industry", "food_beverage"], ["business", "마포구 망원동 10평 동네 카페"]] as const).entries()) applyIntakeAnswer(plan as never, coach, intake, { action: "answer", revision: coach.revision, requestId: `00000000-0000-4000-8000-00000000000${index}`, questionId, value }, at);
+    for (const [key, value] of [["offer", "핸드드립 커피"], ["customer", "동네 주민"], ["price", "4,500원"], ["unitCost", "1,500원"], ["cost", "2,500,000원"], ["budget", "50,000,000원"]]) coach.fields.push({ key, value, basis: "user", quote: value, messageId: "m-test" } as never);
+    const sections = blueprint.chaptersForType(plan.planType).flatMap((chapter) => chapter.sections.map((section) => ({ chapterId: chapter.id, sectionId: section.id })));
+    for (const item of sections) plan.answers[`${item.chapterId}/${item.sectionId}`] = { note: ["답"] };
+    await store.savePlanState(owner, store.normalizeState({ business, activePlanId: planId, plans: [plan] } as never));
+    // 2026-12-26 실제 AI 한 편과 비슷한 크기 — 찾기 447원 · 쓰기 506원 · 검토 211원
+    const seen: string[] = [], flat = (value: unknown) => JSON.stringify(value);
+    answer = (sent) => {
+      const system = flat(sent.system), step = system.includes(flat(WHOLE_SYSTEM).slice(1, 80)) ? "쓰기" : system.includes(flat(WHOLE_REVIEW_SYSTEM).slice(1, 80)) ? "검토" : "찾기"; seen.push(step);
+      if (step === "찾기") return ok(sent, 2_000, "찾은 값이 없습니다.", { times: 8, read: 45_000 });
+      if (step === "검토") return ok(sent, 4_500, JSON.stringify({ edits: [] }));
+      return ok(sent, 16_000, sections.map((item) => `@@@ ${item.chapterId}/${item.sectionId}\n## ${item.sectionId}에서 정할 것\n\n이번 주에 확인할 일을 순서대로 적은 본문입니다. 가게 앞에서 직접 세어 봅니다.`).join("\n"));
+    };
+    process.env.PLAN_LOCAL_FACTS = "1";
+    try {
+      const counter = free.defaultFreePlanStore(), used = MINE - PLAN_WORK_NEED_KRW.start;
+      await counter.bump("plan-work", owner, kstDay(), 1_000_000, used, null);
+      assert.deepEqual(await free.startFreePlan({ userId: user, ownerHash: owner, planId }), { ok: true });
+      assert.equal((await quiet(() => work("planFacts", { ownerHash: owner, planId }))).status, 200);
+      const done = await quiet(() => work("wholePlan", { ownerHash: owner, planId, sections }));
+      assert.equal(done.status, 200);
+      assert.deepEqual(seen, ["찾기", "쓰기", "검토"]);
+      assert.equal(((await done.json()) as { result: { written?: string[] } }).result.written?.length, sections.length, "모든 장을 쓴다");
+      const counted = await spent() - used;
+      assert.ok(money > 1_000 && counted >= money && counted <= money + seen.length, `센 값 ${counted}원 · 실제 ${money.toFixed(1)}원`);
+    } finally { process.env.PLAN_LOCAL_FACTS = "0"; }
+  });
+
   await rule("④ 센 값은 실제 값이다 — 짧게 끝난 호출은 덜 센다", async () => {
     await put("exact"); answer = (sent) => ok(sent, 500);
     const { POST } = await import("../app/api/plan/generate/route");
@@ -211,6 +245,17 @@ async function main() {
     const lose = () => quiet(() => work("generateSection", { ownerHash: owner, planId: "lost", ...KEY }));
     await lose(); assert.ok(calls > 0); assert.equal(await spent(), 0);
     wait = 30_000; await lose(); assert.ok(await spent() > 0, "우리가 값을 모르는 호출을 0원으로 치지 않는다");
+  });
+
+  await rule("④ 흘려 받던 글이 끝 표시 없이 끊겨도 받은 만큼만 세지 않는다", async () => {
+    answer = (sent) => new Response(`data: ${JSON.stringify({ type: "message_start", message: { model: sent.model, usage: { input_tokens: 10, output_tokens: 1 } } })}\n\ndata: ${JSON.stringify({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "앞부분" } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
+    const { streamText } = await import("../lib/llm/complete"), { streamToolTurn } = await import("../lib/llm/tool-turn");
+    const held = spend.callCeilingKrw({ model: config.model, input: [], maxOutputTokens: 4_000 });
+    for (const call of [() => streamText(config, { system: "", user: "글", maxOutputTokens: 4_000, allowFallback: false }, () => undefined), () => streamToolTurn(config, { system: "", tools: [], messages: [{ role: "user", content: "글" }], maxOutputTokens: 4_000, kind: "test" })] as Array<() => Promise<unknown>>) {
+      const before = await spent(), sent = calls;
+      await quiet(() => free.planMeter({ ownerHash: owner, planId: "cut" }).run(call));
+      assert.equal(calls, sent + 1); assert.ok(await spent() - before >= held, `${await spent() - before}원 — 잡은 값은 ${held}원 넘게`);
+    }
   });
 
   await rule("④ 끊은 호출은 잡아 둔 값을 센다 — 화면을 닫았다 열며 되풀이해도 끝이 있다", async () => {
