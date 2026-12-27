@@ -1,28 +1,15 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { activePlan } from "../../lib/plan-builder/plan-store";
-import { Lock } from "lucide-react";
 import { SIDE_LOGIN_LINE, TalkLoginGate } from "../../components/talk-side-screen";
-import { EmptyIcon } from "./BusinessEmptyState";
-import styles from "./PlanGate.module.css";
-import { AppButton } from "../../components/app-button";
 
-export interface PlanGateProps {
-  reason: "login_required" | "payment_required";
-  /** 무료로 열리는 섹션 이름들 (예: "1.1 한눈에 보기") */
-  freeLabels?: string[];
-  /** 결제 금액 */
-  price?: number;
-  /** 지금 보고 있는 섹션 이름 */
-  sectionTitle?: string;
-}
+export interface PlanGateProps { reason: "login_required" }
 
 /**
- * 로그인·결제가 필요할 때 질문 대신 보여주는 안내.
- * 실제 차단은 서버(/api/plan/generate)가 하고, 여기서는 이유와 다음 행동만 알린다.
+ * 로그인이 필요할 때 보여주는 안내. 실제 차단은 서버가 하고, 여기서는 이유와 다음 행동만 알린다.
+ * 결제 갈래('여기부터는 유료예요')는 뺐다 — 사업계획서는 누구에게나 무료다(2026-12-27 사장님).
  */
-export default function PlanGate({ reason, freeLabels = [], price, sectionTitle }: PlanGateProps) {
+export default function PlanGate({ reason }: PlanGateProps) {
   /*
    * 로그인 후 지금 보던 자리로 돌아오게 한다.
    *
@@ -35,50 +22,9 @@ export default function PlanGate({ reason, freeLabels = [], price, sectionTitle 
   const backTo = (pathname || "/plan") + search;
 
   /*
-   * 로그인 전 — 대화 · 옆 화면 · 내 계정과 같은 한 벌(TalkLoginGate: 가운데 한 줄 17 + 검정 알약 45 × 158, 참고 앱 빈 상태 실측 12-2-a). 2026-12-06 모양을 하나로 맞춤.
+   * 로그인 전 — 대화 · 옆 화면 · 내 계정과 같은 한 벌(TalkLoginGate: 가운데 한 줄 17 + 검정 알약 45 × 158, 참고 앱 빈 상태 실측 12-2-a).
    * '완성 예시 보기'(/plan)는 뺐다 — /plan 이 로그인 화면으로 되돌려 보내 막다른 길이었다(2026-11-02)
    */
   if (reason === "login_required") return <TalkLoginGate line={SIDE_LOGIN_LINE} next={backTo} />;
-
-  // 결제 길(값 그대로 — 로그인 갈래를 빼면서 단추 줄에서 함수로만 옮김)
-  const payHref = () => {
-    const p = typeof window === "undefined" ? null : activePlan();
-    const q = p ? `?planId=${encodeURIComponent(p.id)}&planType=${encodeURIComponent(p.planType)}` : "";
-    return `/plan/pay${q}`;
-  };
-
-  return (
-    <section className={styles.wrap} aria-label="결제 필요">
-      <EmptyIcon icon={Lock} />
-      <h2 className={styles.title}>
-        {sectionTitle ? `'${sectionTitle}'부터는 유료예요` : "여기부터는 유료예요"}
-      </h2>
-      <p className={styles.desc}>
-        {freeLabels.length > 0 ? (
-          <>
-            <b>{freeLabels.join(", ")}</b>까지는 무료로 써 보실 수 있어요.
-            <br />
-            이어서 나머지 섹션을 작성하려면 결제가 필요해요.
-          </>
-        ) : (
-          <>사업계획서 문서는 결제한 뒤에 작성해요.</>
-        )}
-      </p>
-      {price ? (
-        <div className={styles.price}>
-          {price.toLocaleString("ko-KR")}원 <span>이 문서 1부 · 1회 결제</span>
-        </div>
-      ) : null}
-      <AppButton
-        href={payHref()}
-        variant="primary"
-        className={styles.primary}
-      >
-        이 문서 결제하고 계속하기
-      </AppButton>
-      <p className={styles.note}>
-        지금까지 답한 내용은 그대로 남아 있어요. 결제 후 이 화면으로 돌아오면 이어서 작성돼요.
-      </p>
-    </section>
-  );
+  return null;
 }

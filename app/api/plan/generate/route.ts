@@ -7,9 +7,10 @@ import { readCoach, coachContext } from "../../../../lib/plan-builder/coach";
 import { collectFinancialInputs, calculateFinancials, financialsToMarkdown, financialsToReference, projectYears, yearsToMarkdown } from "../../../../lib/plan-builder/financials";
 import { findConsistencyIssues, issuesForSection } from "../../../../lib/plan-builder/consistency";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
-import { resolvePlanAccess, checkSectionAccess, freePlanLimitReached } from "../../../../lib/plan-builder/access";
+import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
+import { planLimitResponse, startFreePlan } from "../../../../lib/plan-builder/free-plan";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
-import { loadFreeUsedDeletedIds, loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
+import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { firstGenerationRecorded, recordFirstGeneration, REWRITE_CLOSED_CODE, REWRITE_CLOSED_MESSAGE } from "../../../../lib/plan-builder/first-generation";
 import { loadPlanEvidence, evidenceForSection, toPromptEvidence, sectionUsesEvidence } from "../../../../lib/plan-builder/market-research";
 import { buildPlanBusinessContext } from "../../../../lib/plan-builder/context/build";
@@ -127,19 +128,7 @@ export async function POST(req: Request) {
 
   // 화면만 가려서는 우회할 수 있으므로 생성 자체를 서버에서 막는다.
   const access = await resolvePlanAccess(body.planType, body.planId);
-  const reason = checkSectionAccess(access, sectionKey);
-  if (reason !== "ok") {
-    return NextResponse.json(
-      {
-        error: reason,
-        message:
-          reason === "login_required"
-            ? "로그인 후 이용할 수 있어요."
-            : "사업계획서 작성은 결제한 뒤에 시작해요. 결제를 마치면 바로 이어서 쓸 수 있어요.",
-      },
-      { status: reason === "login_required" ? 401 : 402 },
-    );
-  }
+  if (!access.authenticated) return NextResponse.json({ error: "login_required", message: "로그인 후 이용할 수 있어요." }, { status: 401 });
 
   const identity = await requireGuestIdentity();
   const savedState = await loadPlanState(identity.hash);
@@ -148,7 +137,7 @@ export async function POST(req: Request) {
    * 서버에 저장된 내 문서(내 소유 · 지우지 않은 문서)가 있어야 만든다.
    *
    * 예전엔 결제 기록만 보고 통과시켜, 지운 문서 번호나 문서 번호 없이도 생성이 나갔다. 그 경우 저장된 본문이
-   * 없으니 '다시 생성' 횟수도 세지 않았다 — 결제한 사람이 Opus 비용을 끝없이 부를 수 있는 길이었다.
+   * 없으니 '다시 생성' 횟수도 세지 않았다 — 한 사람이 AI 비용을 끝없이 부를 수 있는 길이었다.
    */
   const savedPlan = body.planId ? savedState.plans.find((p) => p.id === body.planId) : undefined;
   if (!body.planId || !savedPlan) {
@@ -157,27 +146,7 @@ export async function POST(req: Request) {
   const coach = readCoach(savedPlan.answers ?? {});
 
   /*
-   * 무료로 본문을 써 본 문서 수 제한.
-   *
-   * 무료 2개 섹션이 문서마다 열리는데 문서 개수에는 제한이 없었다. 문서를
-   * 열 개 만들면 결제 없이 본문 스무 개가 나간다 — 그게 그대로 실비다.
-   * 결제한 문서는 세지 않고, 이미 무료로 쓰기 시작한 문서도 막지 않는다.
-   */
-  if (!access.paid && !access.allAccess) {
-    // 지운 문서(본문이 있던 것)까지 센다 — 지우고 새로 만들어 다시 무료가 되지 않게
-    if (freePlanLimitReached(body.planId, savedState.plans, access.paidPlanIds, await loadFreeUsedDeletedIds(identity.hash))) {
-      return NextResponse.json(
-        {
-          error: "free_plan_limit",
-          message: "사업계획서 작성은 결제한 뒤에 시작해요. 이 문서를 결제하면 바로 이어서 쓸 수 있어요.",
-        },
-        { status: 402 },
-      );
-    }
-  }
-
-  /*
-   * 이미 본문이 있는 항목은 AI로 다시 쓰지 않는다(대표 결정 2026-11-30 — 결제한 계획서는 직접 고치기만). 예전엔 '다시 생성' 횟수를 세어 팔았다.
+   * 이미 본문이 있는 항목은 AI로 다시 쓰지 않는다(대표 결정 2026-11-30 — 다 쓴 계획서는 직접 고치기만). 예전엔 '다시 생성' 횟수를 세어 팔았다.
    * 화면이 보낸 값을 믿지 않는다 — 서버가 저장해 둔 본문이 있는지로 판정한다. 그래야 요청을 손으로 만들어 우회할 수 없다.
    * 저장된 본문이 없어도, 이 항목의 첫 생성이 이미 AI 로 나갔으면 다시 쓰기로 본다(first-generation.ts). 예전 방식 경로는 결과를 서버에 저장하지 않아서,
    * 화면이 저장하지 않으면 같은 항목을 무제한 '첫 생성'으로 부를 수 있었다. 대화형(coach) 문서는 서버가 생성과 저장을 함께 하므로 저장된 본문으로 충분하다.
@@ -194,6 +163,9 @@ export async function POST(req: Request) {
     }
     if (existing?.markdown || firstServed) return NextResponse.json({ error: REWRITE_CLOSED_CODE, message: REWRITE_CLOSED_MESSAGE }, { status: 409 });
   }
+  // 이 계획서를 처음 쓰기 시작하면 오늘 몫을 하나 쓴다 — 같은 계획서의 다음 항목은 세지 않는다(free-plan.ts)
+  const start = await startFreePlan({ userId: access.userId ?? "", planId: savedPlan.id, paidBefore: access.paidBefore });
+  if (!start.ok) return planLimitResponse(start.reason);
   /* 첫 생성이 AI 로 나갔으면 남긴다 — 다음 생성은 다시 쓰기로 보고 막는다 */
   const markFirstGeneration = async () => {
     if (coach) return;
@@ -210,8 +182,6 @@ export async function POST(req: Request) {
     : [];
 
   if (coach && body.planId) {
-    const actualAccess = await resolvePlanAccess(savedPlan.planType, savedPlan.id);
-    if (checkSectionAccess(actualAccess, sectionKey) !== "ok") return NextResponse.json({ message: "사업계획서 작성은 결제한 뒤에 시작해요. 결제를 마치면 바로 이어서 쓸 수 있어요." }, { status: 402 });
     try {
       await generateAndSaveSection({ ownerHash: identity.hash, planId: savedPlan.id, chapterId: chapter.id, sectionId: section.id });
       const saved = (await loadPlanState(identity.hash)).plans.find(p => p.id === savedPlan.id)?.sections[sectionKey];

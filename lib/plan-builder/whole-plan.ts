@@ -135,9 +135,9 @@ export type WholePlanInput = {
   industry?: string;
   /** 이 사업에 해당할 수 있는 법 · 신고 · 보험 · 위생 사실(industry-essentials.ts) */
   rules?: string[];
-  /** 이미 써 둔 장(결제 전에 써 본 첫 장 등) — 되풀이하지 않게 */
+  /** 이미 써 둔 장(예전 미리보기로 써 둔 첫 장 등) — 되풀이하지 않게 */
   written?: Record<string, string>;
-  /** 결제 전에 대표가 받아 본 첫 장 — 이번에 새 결론에 맞춰 다시 쓴다 */
+  /** 예전 미리보기로 대표가 먼저 받아 본 첫 장 — 이번에 새 결론에 맞춰 다시 쓴다 */
   preview?: string;
   /** 항목마다 나눌 돈(원) — 나누기 표의 합을 맞추고, 맞은 몫만 근거로 인정한다(plan-split.ts) */
   splits?: SplitTotals;
@@ -162,7 +162,7 @@ export function wholeUserPrompt(input: WholePlanInput): string {
     tag("industry", input.industry),
     tag("rules", (input.rules ?? []).map(item => `- ${item}`).join("\n")),
     written.length ? tag("already_written", [`이미 대표가 받아 본 장입니다. 되풀이하지 않습니다. 이 장의 결론이 <calculation>의 '결론'과 다르면, ${chapterRef("summary/executive")} 첫 문단에서 무엇을 새로 찾아 달라졌는지 밝힙니다.`, ...written.map(([key, text]) => `@@@ ${key}\n${text}`)].join("\n")) : "",
-    tag("before_payment", input.preview ? `결제 전에 대표가 받아 본 첫 장입니다. 그때는 동네 값을 찾기 전이었습니다. 이번에 이 장도 새로 씁니다. 결론이 달라졌으면 첫 장의 결론 다음에 무엇을 새로 찾아 달라졌는지 한 문장으로 밝힙니다. 결론이 같으면 말하지 않습니다.\n${input.preview}` : ""),
+    tag("before_payment", input.preview ? `대표가 먼저 받아 본 첫 장입니다. 그때는 동네 값을 찾기 전이었습니다. 이번에 이 장도 새로 씁니다. 결론이 달라졌으면 첫 장의 결론 다음에 무엇을 새로 찾아 달라졌는지 한 문장으로 밝힙니다. 결론이 같으면 말하지 않습니다.\n${input.preview}` : ""),
     tag("chapters", input.keys.map(key => `- ${key} (${titles.get(key) ?? key}, ${(briefs[key]?.chars ?? 700).toLocaleString("ko-KR")}자 안): ${briefs[key]?.role ?? "이 장이 맡은 일만 씁니다."}`).join("\n")),
     ...QUOTE_HOMES.filter(home => input.keys.includes(home.key) && input.quotes?.[home.key]?.length).map(home => `${chapterRef(home.key)}의 ${home.where}에 아래 말 가운데 하나를 글자 그대로 한 번 넣고, 바로 다음 문장에서 이 사업의 장면과 잇습니다. 누가 어디서 한 말인지 밝힙니다. 어울리는 말이 없으면 쓰지 않습니다.\n${input.quotes![home.key].map(quote => `- ${quote}`).join("\n")}`),
     input.quotes ? "철학자의 말은 위에 적힌 자리에만 씁니다. 다른 장에는 쓰지 않습니다." : "",

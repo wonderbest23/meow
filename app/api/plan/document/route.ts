@@ -25,16 +25,10 @@ export async function POST(req: Request) {
     business?: { name?: string; description?: string; industry?: string; region?: string; stage?: string };
   };
 
-  /*
-   * 내보내기는 유료 구간이다 — 무료 초입은 '답변 작성 + 앞 2개 섹션 생성'까지.
-   * 화면만 가리면 API 직접 호출로 뚫리므로 여기서 막는다.
-   */
+  // 내려받기는 로그인한 사람에게 무료다(2026-12-27 계획서 무료) — 화면만 가리면 직접 호출로 뚫리므로 여기서 본다
   const access = await resolvePlanAccess(body.planType, typeof body.planId === "string" ? body.planId : undefined);
   if (!access.authenticated) {
     return new Response(JSON.stringify({ error: "login_required", message: "로그인 후 이용할 수 있어요." }), { status: 401, headers: { "Content-Type": "application/json" } });
-  }
-  if (!access.paid) {
-    return new Response(JSON.stringify({ error: "payment_required", message: "PDF·Word 내려받기는 결제 후 이용할 수 있어요." }), { status: 402, headers: { "Content-Type": "application/json" } });
   }
 
   let manualReview: string[] = [];

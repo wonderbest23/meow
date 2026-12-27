@@ -20,7 +20,7 @@
 import { withIeyo } from "../lib/josa";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, ClipboardCheck, Download, FileText, Globe, ListChecks, MessageCircle, ReceiptText, type LucideIcon } from "lucide-react";
-import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../lib/payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PLAN_FREE_DAILY_LIMIT } from "../lib/payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../lib/plan-builder/deck-availability";
 import { studioHref } from "../lib/plan-builder/studio";
 import { TALK_HOME } from "../lib/talk/entry";
@@ -260,8 +260,8 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
     {/* 머리말 '이용 요금'(#price)이 바로 이 구간으로 온다 */}
     <section id="price" className={styles.trust} aria-labelledby="home-price-title">
       <ReceiptText className={styles.trustIcon} size={46} strokeWidth={1.6} aria-hidden="true" />
-      <h2 id="home-price-title" className={styles.trustTitle}>대화와 사업 방향 정리는<br />무료예요</h2>
-      <p className={styles.trustLead}>사업계획서는 사업 하나당 {withIeyo(won(PACKAGE_AMOUNT))}.<br />최종 금액은 결제 화면에서 확인해요.</p>
+      <h2 id="home-price-title" className={styles.trustTitle}>사업계획서도 홈페이지도<br />무료예요</h2>
+      <p className={styles.trustLead}>로그인하면 바로 만들 수 있어요.<br />사업계획서는 하루 {PLAN_FREE_DAILY_LIMIT}편까지예요.</p>
       <div className={styles.trustLinks}>
         <a href="/terms">이용약관</a>
         <a href="/refund">취소·환불 기준</a>
@@ -275,7 +275,7 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
         </article>
         <article className={styles.tile} data-featured="">
           <h3 className={styles.tileName}>사업계획서</h3>
-          <strong className={styles.price}>{won(PACKAGE_AMOUNT)}</strong>
+          <strong className={styles.price}>무료</strong>
           <p>사업계획서 작성, {formats} 내려받기, <span className={styles.nowrap}>글 직접 고치기</span></p>
         </article>
         <article className={styles.tile}>
@@ -284,9 +284,8 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
           <p>만들기·고치기·공개, AI 채우기 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번</p>
         </article>
       </div>
-      <p className={styles.note}>사업 하나당 · 부가세 포함</p>
       {/* 홈페이지 주소(도메인) 비용 — 약관에만 있고 요금표에 없었다(점검 2026-11-16). 값은 결제 상수 그대로 */}
-      <p className={styles.note}>홈페이지는 무료 주소로 공개돼요. 이미 가진 도메인을 연결하면 1년 {withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}.</p>
+      <p className={styles.note}>홈페이지는 무료 주소로 공개돼요. 이미 가진 도메인을 연결하면 1년 {withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}(부가세 포함).</p>
     </section>
 
     {/* 문구는 예전 첫 화면(home-service-overview)의 질문·답 그대로 — 금액은 결제 상수에서 */}
@@ -294,7 +293,7 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
       <h2 id="home-faq-title" className={styles.faqTitle}>자주 묻는 질문</h2>
       <div className={styles.faqList}>
         <details open><summary>아이디어가 없거나 이미 사업 중이어도 되나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>네. 관심 있는 일, 해 본 일, 지금 사업에서 바꾸고 싶은 점을 이야기해 주세요. 사업자등록 없이도 사업안을 기획할 수 있어요.</p></details>
-        <details><summary>어디까지 무료이고, 언제 결제하나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 것, 홈페이지를 만들고 고치고 공개하는 것은 무료예요. 사업계획서 문서 작성과 {formats} 내려받기는 사업 하나당 {won(PACKAGE_AMOUNT)} 결제 후 시작해요. 결제 전에 확인한 답으로 쓰고, 결제한 뒤에는 글을 직접 고칠 수 있어요. 최종 금액과 제공 범위는 결제 화면에서 확인해 주세요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 제공 준비 중이며 현재 결제 제공 범위에 포함되지 않아요."}</p></details>
+        <details><summary>어디까지 무료이고, 언제 결제하나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>대화와 사업 방향 정리, 사업계획서 작성과 {formats} 내려받기, 홈페이지를 만들고 고치고 공개하는 것이 모두 무료예요(로그인 필요). 사업계획서는 한 사람당 하루 {PLAN_FREE_DAILY_LIMIT}편까지 만들 수 있어요. 결제는 이미 가진 도메인을 홈페이지에 연결할 때만 해요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 아직 준비 중이에요."}</p></details>
         <details><summary>완성한 내용을 그대로 제출해도 되나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>내용과 수치를 직접 확인한 뒤 사용해 주세요. 시장 조사나 전문가 검토를 대신하지 않으며, 지원사업 제출 적합성이나 사업 성공을 보장하지 않아요.</p></details>
         <details><summary>홈페이지·사업자등록도 자동인가요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>사업계획서에 정리한 내용으로 홈페이지 초안을 자동 생성해요. 만들기·고치기·공개는 무료이고, AI로 다시 채우기는 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지예요. 사업자등록·세무·계약이 자동으로 완료되는 서비스는 아니에요.</p></details>
         <details><summary>홈페이지 주소(도메인) 비용은 따로 있나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>홈페이지는 추가 비용 없이 무료 주소로 공개돼요. 내 도메인(예: 가게이름.com)을 쓰고 싶을 때만 선택해요. 이미 가진 도메인을 연결하면 1년 {withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}. 도메인이 없으면 가비아 · 카페24 같은 등록 업체에서 직접 산 뒤 연결해요.</p></details>

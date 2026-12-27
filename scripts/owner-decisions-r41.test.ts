@@ -19,7 +19,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 
 // 1) 새로 주문하기
 assert.equal(reorderHref(reorderTarget({ planId: "plan_1", planType: "창업 초기 · 사업계획서", product: "homepage" })), "/plan", "홈페이지는 무료라 다시 주문할 것이 없다(2026-12-05)");
-assert.equal(reorderHref(reorderTarget({ planId: "plan_1", planType: "t", product: "plan" })), "/plan/pay?planId=plan_1&planType=t&product=plan");
+assert.equal(reorderHref(reorderTarget({ planId: "plan_1", planType: "t", product: "plan" })), "/plan", "사업계획서도 무료라 다시 주문할 것이 없다(2026-12-27)");
 assert.equal(reorderHref(reorderTarget({ planId: "plan_1", planType: "t", product: "domain-purchase", domainRequest: { domain: "mybrand.com", status: "requested" } })), "/plan/pay?planId=plan_1&planType=t&product=domain-purchase&domain=mybrand.com");
 for (const missing of [null, {}, { planId: "plan_1", planType: "t" }, { planId: "plan_1", product: "plan" }, { planType: "t", product: "plan" }, { planId: "plan_1", planType: "t", product: "unknown" }, { title: "예전 진단 주문" }]) {
   assert.equal(reorderHref(reorderTarget(missing as Record<string, unknown> | null)), "/plan", `주문에서 모르면 내 사업으로: ${JSON.stringify(missing)}`);

@@ -3,31 +3,26 @@
 // (진단 상품을 산 사람에게 플랜 빌더가 덤으로 열리면 안 되고, 그 반대도 마찬가지)
 
 import { randomUUID } from "node:crypto";
-import { testPlanPrice } from "./test-price";
 import { getServerSupabase } from "../persistence";
 import { readDomainRequest, type DomainRequest } from "../landing/domain-purchase";
-import { PACKAGE_AMOUNT, BUNDLE_PRODUCT_NAME, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_TOKENS } from "./domain";
+import { BUNDLE_PRODUCT_NAME, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_TOKENS } from "./domain";
 
 /*
  * 주문에 적히는 상품 — 계획서 / 도메인 연결+호스팅 / 도메인 구매+연결.
- * 판매를 마친 예전 상품 — "regen"(다시 생성 10회) · "tokens"(AI 수정 토큰, 2026-11-30), "homepage"(홈페이지 단독) · "bundle"(계획서 + 홈페이지, 2026-12-05 홈페이지 무료로).
+ * 판매를 마친 예전 상품 — "regen"(다시 생성 10회) · "tokens"(AI 수정 토큰, 2026-11-30), "homepage"(홈페이지 단독) · "bundle"(계획서 + 홈페이지, 2026-12-05 홈페이지 무료로) · "plan"(사업계획서, 2026-12-27 계획서 무료로).
  * 예전 주문을 읽고(내 계정 결제 내역 · 권한 · 환불) 이름을 보이려고만 남긴다. 예전 주문의 금액은 주문에 적힌 값을 쓴다.
  */
 export type PlanProduct = "plan" | "homepage" | "bundle" | "regen" | "domain" | "domain-purchase" | "tokens";
-/** 지금 파는 상품 — 결제 화면 · 서버 결제 준비 · 앱 결제가 이 목록만 받는다 */
-export const SELLABLE_PRODUCTS = ["plan", "domain", "domain-purchase"] as const satisfies readonly PlanProduct[];
+/** 지금 파는 상품 — 결제 화면 · 서버 결제 준비가 이 목록만 받는다(앱에서 파는 상품은 없다) */
+export const SELLABLE_PRODUCTS = ["domain", "domain-purchase"] as const satisfies readonly PlanProduct[];
 export type SellableProduct = (typeof SELLABLE_PRODUCTS)[number];
 export function sellableProduct(value: unknown): SellableProduct | null {
   return SELLABLE_PRODUCTS.find(product => product === value) ?? null;
 }
 
 /** 새 주문의 금액 — 지금 파는 상품만(판매를 마친 상품은 금액이 없다) */
-export function productAmount(product: SellableProduct, planType: string): number {
-  switch (product) {
-    case "domain": return DOMAIN_PRODUCT_AMOUNT;
-    case "domain-purchase": return DOMAIN_PURCHASE_PRODUCT_AMOUNT;
-    default: return planPrice(planType);
-  }
+export function productAmount(product: SellableProduct): number {
+  return product === "domain" ? DOMAIN_PRODUCT_AMOUNT : DOMAIN_PURCHASE_PRODUCT_AMOUNT;
 }
 export function productName(product: PlanProduct): string {
   switch (product) {
@@ -47,29 +42,6 @@ export const PLAN_PRODUCT_NAME = "사업계획서 플랜 빌더";
  * 예전 홈페이지 단독 상품 이름 — 2026-12-05 홈페이지가 무료가 되어 판매를 마쳤다. 예전 주문을 알아볼 때만 쓴다.
  */
 export const HOMEPAGE_PRODUCT_NAME = "사업계획서 홈페이지";
-export const PLAN_PRODUCT_AMOUNT = PACKAGE_AMOUNT;
-
-/*
- * 문서(플랜) 1부당 가격.
- * 결제 단위가 계정 전체 이용권에서 문서 단위로 바뀌었다 — 같은 계정이
- * 유형·문서마다 따로 결제한다. 가격은 분량·용도 무게로 나눴다.
- * 여기 없는 유형(과거 데이터)은 기본가로 판다.
- */
-export const PLAN_TYPE_PRICING: Record<string, number> = {
-  "간단 · 사업계획서": PACKAGE_AMOUNT,
-  "내부용 · 사업계획서": PACKAGE_AMOUNT,
-  "창업 초기 · 재무 예측": PACKAGE_AMOUNT,
-  "창업 초기 · 사업계획서": PACKAGE_AMOUNT,
-  "성장·확장 · 사업계획서": PACKAGE_AMOUNT,
-  "정밀 · 재무 모델": PACKAGE_AMOUNT,
-  "정부지원 · PSST 사업계획서": PACKAGE_AMOUNT,
-};
-export const PLAN_DEFAULT_PRICE = PACKAGE_AMOUNT;
-
-export function planPrice(planType?: string): number {
-  return (planType && PLAN_TYPE_PRICING[planType]) || PLAN_DEFAULT_PRICE;
-}
-
 /** 결제창을 띄우기 전에 만들어 두는 주문 */
 export interface PlanOrder {
   orderId: string;
@@ -84,11 +56,11 @@ export async function createPlanOrder(input: {
   ownerId: string;
   guestTokenHash: string;
   customerEmail: string | null;
-  /** 이 결제로 열리는 플랜 — 문서 단위 결제의 연결 고리 */
+  /** 이 결제가 붙는 사업 — 도메인은 그 사업의 홈페이지에 연결된다 */
   planId: string;
   planType: string;
-  /** 무엇을 사는 결제인지 — 계획서(기본) / 도메인 연결 / 도메인 구매 */
-  product?: SellableProduct;
+  /** 무엇을 사는 결제인지 — 도메인 연결 / 도메인 구매 */
+  product: SellableProduct;
   /** 결제 화면에서 받은 필수 동의 항목(모두 true). terms_agreed_at과 함께 주문에 남긴다. */
   terms?: Record<string, boolean>;
   /** 도메인 구매 대행 — 사 달라고 한 주소. 운영자가 등록하면 status 가 registered 로 바뀐다 */
@@ -98,15 +70,14 @@ export async function createPlanOrder(input: {
 }): Promise<PlanOrder> {
   const now = new Date();
   const orderId = `PB-${now.getTime().toString(36)}-${randomUUID().replaceAll("-", "").slice(0, 12)}`;
-  const product: SellableProduct = input.product ?? "plan";
+  const { product } = input;
   /*
    * 금액은 서버가 정한다. 화면이 보낸 값을 쓰면 4,900원짜리를 100원으로
    * 바꿔 보내는 요청 하나로 뚫린다.
    */
   const order: PlanOrder = {
     orderId,
-    // 운영 실제 결제 시험 — 정해 둔 시험 계정의 계획서만 임시 값(lib/payments/test-price.ts, 꺼져 있으면 그대로)
-    amount: (product === "plan" ? testPlanPrice(input.customerEmail) : null) ?? productAmount(product, input.planType),
+    amount: productAmount(product),
     orderName: productName(product),
     status: "created",
     ownerId: input.ownerId,

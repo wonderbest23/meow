@@ -21,7 +21,7 @@ const MODULES = [
   "app/account/Account.module.css", "app/account/support/support.module.css", "app/not-found.module.css",
   "app/plan/BusinessHub.module.css", "app/plan/BusinessRailTree.module.css", "app/plan/DeletedBusinessGuard.module.css",
   "app/plan/GenerationProgress.module.css", "app/plan/InlineDocEditor.module.css", "app/plan/MyBusinessList.module.css",
-  "app/plan/PlanGate.module.css", "app/plan/PlanLoading.module.css", "app/plan/PlanRailNav.module.css", "app/plan/PlanShell.module.css",
+  "app/plan/PlanLoading.module.css", "app/plan/PlanRailNav.module.css", "app/plan/PlanShell.module.css",
   "app/plan/RailMenu.module.css", "app/plan/chat/intake-ui/idea-exploration.module.css", "app/plan/chat/intake-ui/resource-panel.module.css",
   "app/plan/chat/intake.module.css", "app/plan/chat/page.module.css", "app/plan/document/DocumentWorkspace.module.css",
   "app/plan/homepage/PublishedMenu.module.css", "app/plan/homepage/page.module.css", "app/plan/me/PlanMe.module.css",

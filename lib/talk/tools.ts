@@ -557,7 +557,7 @@ export const TALK_TOOLS: TalkTool[] = [
     name: "make_plan", status: "ready", activity: STATUS_WORDS.command,
     ends: switchAskedResult,
     when: "the founder wants the business plan written, or agrees when you offer it",
-    description: "Offer to write the business plan. This only shows a confirmation card with one button; nothing is written and nothing is charged until the founder presses it. Do not say the plan is being written.",
+    description: "Offer to write the business plan. This only shows a confirmation card with one button; nothing is written until the founder presses it. Do not say the plan is being written.",
     input_schema: { type: "object", properties: { ...SWITCH_INPUTS, business: { type: "string", description: "Only with business_relation \"other\": the founder's exact words naming the business they want the plan for." } } },
     async run(context, input, callId) {
       // 이번 말이 저장된 사업과 다른 사업이면 계획서 카드 대신 한 번 묻는다(옛 사업으로 계획서를 만들지 않는다 · businessSwitchStep 한 문)

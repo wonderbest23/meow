@@ -1050,7 +1050,12 @@ try {
     // 결제 화면
     if (await clickText(page, "사업계획서 만들기")) { await sleep(6000); }
     const planId = new URL(page.url()).searchParams.get("planId");
-    if (planId) { await page.goto(`${BASE}/plan/pay?planId=${encodeURIComponent(planId)}&planType=${encodeURIComponent("창업 초기 · 사업계획서")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {}); await sleep(3000); await check(page, "결제 화면", width); }
+    // 사업계획서는 무료라(2026-12-27) 결제 화면이 파는 것은 도메인 연결 하나 — 상품 없이 열면 사업 화면으로 돌려보내므로 상품을 달고 연다
+    if (planId) {
+      await page.goto(`${BASE}/plan/pay?planId=${encodeURIComponent(planId)}&product=domain`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {}); await sleep(3000);
+      if (!new URL(page.url()).pathname.startsWith("/plan/pay")) violations.push(`${width}px · 결제 화면 · 검사 못 함: 도메인 결제 화면이 열리지 않았어요(${page.url().replace(BASE, "")})`);
+      await check(page, "결제 화면", width);
+    }
     else violations.push(`${width}px · 결제 화면 · 검사 못 함: 사업 방향까지 가지 못했어요(${page.url().replace(BASE, "")})`);
     // 실행판(대신 준비해 드리는 일) → 준비 화면(사업자등록) — 준비 중인 일을 하나 펼치고, 주소 줄을 열어 글을 쓴 상태로 본다. 사업이 주소에 없으면 지금 고른 사업으로 열린다
     const agentQuery = planId ? `?planId=${encodeURIComponent(planId)}` : "";

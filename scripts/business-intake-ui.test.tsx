@@ -750,9 +750,9 @@ async function main() {
   assert.ok(opened.includes("사업계획서 문서 열기</a>") && !opened.includes("작성하기</button>") && !opened.includes("정리하기</button>"), "after the documents exist the step is opening them");
   const resumeMissing = nextMarkup({ hasDocuments: true, missingSections: 8 }, currentDesign);
   assert.ok(resumeMissing.includes("남은 8개 항목 이어서 작성하기</button>") && !resumeMissing.includes("계획서에 반영하기") && !resumeMissing.includes("다시 생성 횟수"), "unwritten sections resume without a rewrite confirm");
-  assert.ok(needsPlan.includes("결제 전에는 첫 항목만 먼저 써서 보여 드려요") && !needsPlan.includes("무료로 만들어요"), "the first document step says only the first section comes before payment");
-  const unpaidResume = renderToStaticMarkup(<NextStepAction snapshot={nextSnapshot({ hasDocuments: true, missingSections: 9 }, currentDesign)} prepared={false} disabled={false} aiBusy={false} unpaid payLabel="결제하기 →" onDesign={noop} onPrepare={noop} />);
-  assert.ok(unpaidResume.includes("결제하기 →</button>") && !unpaidResume.includes("<small") && unpaidResume.includes("data-pay-cta") && !unpaidResume.includes("이어서 작성하기"), "after the first section an unpaid plan shows one pay button that says it pays, with no note under it; data-pay-cta lets the PC plan pane hide its duplicate pay button");
+  assert.ok(needsPlan.includes("무료") && !/결제(?! ?방법)|\d원/.test(needsPlan.slice(needsPlan.indexOf("data-step=\"prepare\""), needsPlan.indexOf("처음 적은 설명"))), "the first document step says the plan is free and never mentions payment (2026-12-27)");
+  const firstOnly = renderToStaticMarkup(<NextStepAction snapshot={nextSnapshot({ hasDocuments: true, missingSections: 9 }, currentDesign)} prepared={false} disabled={false} aiBusy={false} onDesign={noop} onPrepare={noop} />);
+  assert.ok(firstOnly.includes("남은 9개 항목 이어서 작성하기</button>") && !/결제|data-pay-cta|\/plan\/pay/.test(firstOnly), "a plan that stopped after its first section (before the plan became free) resumes with one button and no payment");
   // 결제한 계획서는 AI로 다시 쓰지 않는다(2026-11-30) — 바뀐 답이 있어도(예전 기록) '계획서에 반영하기' · '다시 쓸까요' 단추와 횟수 안내가 없다
   const staleDocument = nextMarkup({ hasDocuments: true, documentStatus: "stale" }, currentDesign);
   assert.ok(!staleDocument.includes("반영하기") && !staleDocument.includes("data-rewrite-open") && !staleDocument.includes("다시 생성"), "a paid stale document offers no AI rewrite");
@@ -851,15 +851,13 @@ async function main() {
   // '펼치기 없음'(2026-10-09) → 2026-11-29 접힌 카드 하나 → 2026-11-30 사장님: 접는 것 없이 다 펼친다
   for (const text of ["AI 제안", "이유 하나", "키프리스", "설명 문장"]) assert.ok(!result.includes(text), `result should not include: ${text}`);
   assert.equal(result.match(/<details/g), null, "nothing folded");
-  const pricedPrepare = renderToStaticMarkup(<NextStepAction snapshot={nextSnapshot({}, currentDesign)} prepared={false} disabled={false} aiBusy={false} minimal payNote="첫 항목 먼저 보기 · 전체 49,000원" onDesign={noop} onPrepare={noop} />);
-  assert.ok(pricedPrepare.includes("첫 항목 먼저 보기 · 전체 49,000원"), "the plan button shows the price before payment");
   const minimalPrepare = renderToStaticMarkup(<NextStepAction snapshot={nextSnapshot({}, currentDesign)} prepared={false} disabled={false} aiBusy={false} minimal onDesign={noop} onPrepare={noop} />);
-  assert.ok(minimalPrepare.includes("사업계획서 만들기</button>") && minimalPrepare.includes("몇 분 걸려요.") && !minimalPrepare.includes("진행 단계"), "the result screen ends with one plan button");
+  assert.ok(minimalPrepare.includes("사업계획서 만들기</button>") && minimalPrepare.includes("무료 · 몇 분 걸려요</small>") && !/결제|\d원/.test(minimalPrepare) && !minimalPrepare.includes("진행 단계"), "the result screen ends with one plan button");
   // 손님이 '사업계획서 만들기'를 누른 뒤 — 단추 아래 옅은 안내 한 줄(오류 알림 · 빨간 글자 아님). 가격 줄 자리를 대신한다(2026-11-17 사장님)
   for (const minimal of [true, false]) {
-    const guestPrepare = renderToStaticMarkup(<NextStepAction snapshot={nextSnapshot({}, currentDesign)} prepared={false} disabled={false} aiBusy={false} minimal={minimal} payNote="첫 항목 먼저 보기 · 전체 49,000원" loginNote="로그인하면 첫 항목을 바로 볼 수 있어요" onDesign={noop} onPrepare={noop} />);
-    assert.match(guestPrepare, /<small class="[^"]*" role="status">로그인하면 첫 항목을 바로 볼 수 있어요<\/small>/, `안내 한 줄(옅은 글자) — ${guestPrepare}`);
-    assert.ok(!guestPrepare.includes('role="alert"') && !guestPrepare.includes("작성을 시작하지 못했어요") && !guestPrepare.includes("첫 항목 먼저 보기 · 전체"), guestPrepare);
+    const guestPrepare = renderToStaticMarkup(<NextStepAction snapshot={nextSnapshot({}, currentDesign)} prepared={false} disabled={false} aiBusy={false} minimal={minimal} note="로그인하면 바로 만들 수 있어요" onDesign={noop} onPrepare={noop} />);
+    assert.match(guestPrepare, /<small class="[^"]*" role="status">로그인하면 바로 만들 수 있어요<\/small>/, `안내 한 줄(옅은 글자) — ${guestPrepare}`);
+    assert.ok(!guestPrepare.includes('role="alert"') && !guestPrepare.includes("작성을 시작하지 못했어요") && !guestPrepare.includes("무료 · 몇 분 걸려요"), guestPrepare);
     assert.ok(!guestPrepare.includes("사업계획서 준비하고 있어요"), "기다림 표시 없이 바로");
   }
   // 사업 방향 정리 중: 마지막 답을 보낸 순간부터 지금 하는 일 목록이 보인다(작업 접수 전에도). 경과 시간으로 돌리던 고정 네 단계 이름은 없다(2026-11-17 — 실제 신호만)
@@ -1001,8 +999,9 @@ async function main() {
   assert.match(source, /const savedRevision = savedPlan \? `\$\{savedPlan\.planId\}:\$\{savedPlan\.coach\.revision\}` : null;/);
   assert.match(source, /if \(!embedded \|\| !savedRevision \|\| !before \|\| before === savedRevision \|\| !paneVisible\.current\) return;\n\s*studioNav\?\.markActivity\?\.\("chat"\);/);
   // 작성 진행 카드가 나타나면 카드 전체가 보이게 내린다(사업안 카드 아래에서 반쯤 잘렸다)
-  // 결제한 사업이면 진행 카드 바로 위에 영수증 한 줄(결제 뒤 화면 시안 B, 2026-11-29)
-  assert.match(source, /\? <div ref=\{runCard\}>\{paidReceipt\}<GenerationCard /);
+  // 2026-12-27 무료 — 진행 카드 위에 영수증 줄이 없다
+  assert.match(source, /\? <div ref=\{runCard\}><GenerationCard /);
+  assert.doesNotMatch(source, /paidReceipt|결제하기/);
   assert.match(source, /top = Math\.min\(bottom, Math\.max\(top, Math\.min\(cardTop - 16, cardBottom \+ 16 - container\.clientHeight\)\)\);/);
   assert.match(source, /if \(!runShown\) return;\n\s*follow\.current = true;/);
   // 요약 단추: 작업실 안에서는 칸 단추 줄(actions)로 넘기지 않고 진행 막대와 한 줄(paneBar)에 둔다
@@ -1301,7 +1300,7 @@ async function main() {
     // 새로고침해도 서버에 남은 채팅 수정(정리 중 · 고르기 전 제안)이 있으면 채팅 수정 화면을 다시 연다 — 대화에 '아래에서 확인해 주세요'만 남던 문제
     assert.match(intake, /const editJobOpen = !!editJob && \(\["queued", "running"\]\.includes\(editJob\.status\) \|\| editJob\.status === "complete" && !!editJob\.proposal\?\.length && !editJob\.proposalStatus\);/);
     assert.match(intake, /const chatEditMode = coach && !rewriteClosed && \(searchParams\.get\("edit"\) === "chat" \|\| chatEditLocal \|\| editJobOpen\);/, "a paid plan never opens chat editing (2026-11-30)");
-    assert.match(intake, /const rewriteClosed = paidPlan && !!plan\?\.hasDocuments;/);
+    assert.match(intake, /const rewriteClosed = !!plan\?\.hasDocuments;/);
     assert.match(intake, /const editChatReady = COACH_EDIT_CHAT && !!plan\?\.hasDocuments && !rewriteClosed;/);
     // 새 모양은 넓은 작업실에서만 — 휴대폰 작업실 · 예전 대화 화면은 그대로
     assert.match(intake, /const pro = embedded && wide;/);
@@ -1346,9 +1345,9 @@ async function main() {
     assert.match(intake, /const loginHref = `\/account\?next=\$\{encodeURIComponent\(loginNext\)\}`;/);
     assert.match(intake, /const loginNext = unloadedPlanId \? embedded \? studioHref\(unloadedPlanId, "chat"\) : `\/plan\/chat\?planId=\$\{encodeURIComponent\(unloadedPlanId\)\}`\n\s*: embedded \? plan \? studioHref\(plan\.planId, "chat"\) : `\$\{STUDIO_PATH\}\?new=1` : `\/plan\/chat\$\{plan \? `\?planId=\$\{encodeURIComponent\(plan\.planId\)\}` : "\?new=1"\}`;/);
     // 안내 한 줄은 손님일 때만, 다른 사업을 열면 거둔다
-    assert.match(intake, /const PREPARE_LOGIN_NOTE = "로그인하면 첫 항목을 바로 볼 수 있어요";/);
+    assert.match(intake, /const PREPARE_LOGIN_NOTE = "로그인하면 바로 써 드려요";/);
     assert.match(intake, /const prepareLoginNote = prepareLoginAsked && !signedIn \? PREPARE_LOGIN_NOTE : null;/);
-    assert.equal([...intake.matchAll(/<NextStepAction [^\n]*?payNote=\{payNote\} payLabel=\{payLabel\} loginNote=\{prepareLoginNote\}/g)].length, [...intake.matchAll(/<NextStepAction /g)].length, "다음 단계 단추마다 안내 한 줄을 넘긴다");
+    assert.equal([...intake.matchAll(/<NextStepAction [^\n]*?note=\{prepareNote\}/g)].length, [...intake.matchAll(/<NextStepAction /g)].length, "다음 단계 단추마다 안내 한 줄을 넘긴다");
     assert.match(intake, /setLogin\(false\); setPrepareLoginAsked\(false\);/, "다른 사업을 불러오면 안내를 거둔다");
     // 로그인 창 열기는 창 이벤트 하나(서버 호출 없음) — 받는 쪽이 없으면 예전처럼 /account?next= 로
     const core = readFileSync(new URL("../components/login-dialog-core.ts", import.meta.url), "utf8");

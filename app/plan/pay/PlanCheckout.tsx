@@ -4,15 +4,12 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { loadNicepaySdk } from "../../../lib/payments/nicepay-sdk";
-import { finishNativePurchase, nativePlatform, nativePurchase } from "../../../lib/native-app";
-import { AlertCircle, CheckCircle2, ChevronRight, LogIn, Unlock } from "lucide-react";
+import { nativePlatform } from "../../../lib/native-app";
+import { AlertCircle, ChevronRight, LogIn, Unlock } from "lucide-react";
 import styles from "./PlanCheckout.module.css";
-import { AnswerCheck } from "./AnswerCheck";
 import { ConsentList } from "../../../components/consent-list";
-import { documentHref } from "../../../lib/plan-builder/business-hub";
-import { homepageHref, payBackHref } from "../../../lib/plan-builder/journey";
+import { payBackHref } from "../../../lib/plan-builder/journey";
 import { Spinner } from "../PlanLoading";
-import { PPT_GENERATION_VERIFIED } from "../../../lib/plan-builder/deck-availability";
 import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT } from "../../../lib/payments/domain";
 import { normalizePurchaseDomain, validateRegistrant } from "../../../lib/landing/domain-purchase";
 import { AddressSearchButton } from "../../../components/address-search";
@@ -32,11 +29,10 @@ type Agreements = Record<(typeof AGREEMENT_KEYS)[number], boolean>;
 const NO_AGREEMENTS: Agreements = { service: false, privacy: false, aiLimitations: false, refund: false, digitalSupply: false, personalizedDigitalNoRefund: false };
 
 /** 상품별 제공 시점. 카드 결제는 승인 즉시 열린다(계좌이체처럼 관리자 확인을 기다리지 않는다). */
-const SUPPLY: Record<string, string> = {
-  plan: "결제가 승인되면 바로 이 사업계획서의 전체 항목이 열리고 이용이 시작돼요.",
+const SUPPLY = {
   domain: "결제가 승인되면 바로 도메인 연결 기능이 열리고 1년 호스팅 기간이 시작돼요.",
   "domain-purchase": "결제가 승인되면 1년 호스팅 기간이 시작되고, 아래 명의자 이름으로 도메인을 등록해 연결 준비를 마칩니다(.com 은 보통 몇 분, .kr·.co.kr 은 영업일 1~2일).",
-};
+} as const;
 
 declare global {
   interface Window {
@@ -45,35 +41,32 @@ declare global {
 }
 
 /**
- * 결제 시작 화면.
+ * 결제 시작 화면 — 파는 것은 홈페이지에 붙이는 내 도메인뿐이다(2026-12-27 사업계획서 무료).
  * 주문번호·금액은 서버가 정하고(/api/payments/plan/prepare), 여기서는 결제창만 연다.
  * 승인은 returnUrl(/api/payments/plan/return)에서 서버가 처리한다.
  */
 export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmail?: boolean }) {
-  // 어느 문서를 여는 결제인지 — 관문에서 붙여 보낸다
+  // 어느 사업의 홈페이지에 붙는 결제인지
   const params = useSearchParams();
   const planId = params.get("planId") ?? "";
   const planType = params.get("planType") ?? "";
-  /* 돌아갈 곳은 그 사업의 계획서 — 옛 '플랜 개요'로 보내지 않는다 */
-  const planHref = planId ? documentHref(planId) : "/plan";
   /*
-   * 판매를 마친 예전 상품 — regen · tokens(2026-11-30), homepage(2026-12-05 홈페이지 무료). 예전 링크로 오면 그 사업 화면으로 돌려보낸다(서버도 받지 않는다).
-   * 묶음(bundle) 링크는 계획서 결제로 보인다 — 홈페이지는 따로 결제할 것이 없다.
+   * 도메인이 아닌 상품(사업계획서 2026-12-27 · 묶음과 홈페이지 2026-12-05 · 다시 생성과 토큰 2026-11-30)은 판매를 마쳤다.
+   * 예전 링크로 오면 결제 화면을 보이지 않고 그 사업 화면으로 돌려보낸다(서버도 받지 않는다).
    */
-  const closedProduct = params.get("product") === "regen" || params.get("product") === "tokens" || params.get("product") === "homepage";
-  /* 홈페이지 부가 상품 — 도메인 연결+호스팅 1년. 홈페이지가 열린 뒤에만 */
   const isDomain = params.get("product") === "domain";
   /* 도메인 구매 대행 — 살 주소(domain)가 함께 온다 */
   const isDomainPurchase = params.get("product") === "domain-purchase";
   const purchaseDomain = isDomainPurchase ? normalizePurchaseDomain(params.get("domain") ?? "") : null;
-  const product = isDomain ? "domain" : isDomainPurchase ? "domain-purchase" : "plan";
-  const COPY: Record<string, { title: string; desc: string; price: number; unit: string }> = {
+  const closedProduct = !isDomain && !isDomainPurchase;
+  const product = isDomainPurchase ? "domain-purchase" : "domain";
+  const COPY: Record<typeof product, { title: string; desc: string; price: number; unit: string }> = {
     domain: { title: "내 도메인 연결하고 1년 호스팅", desc: "가비아 등에서 산 도메인(예: mybusiness.kr)을 이 홈페이지에 연결해요. 1년 동안 호스팅·보안 인증서·연결 관리를 맡아 드려요.", price: DOMAIN_PRODUCT_AMOUNT, unit: "홈페이지 1개 · 1년" },
     "domain-purchase": { title: purchaseDomain ? `${purchaseDomain} 사서 연결하기` : "도메인 구매하고 연결하기", desc: `원하는 주소를 이용자 명의로 등록하고 이 홈페이지에 연결해요. 첫해 등록비(${DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원)와 1년 동안의 호스팅·보안 인증서·연결 관리가 포함돼요.`, price: DOMAIN_PURCHASE_PRODUCT_AMOUNT, unit: "주소 1개 · 1년" },
   };
-  const extra = COPY[product];
-  /* '나중에 하기'는 머리줄 ← 와 같은 곳 — 그 사업의 계획서, 홈페이지 쪽 상품이면 그 사업의 홈페이지 */
-  const laterHref = payBackHref(product, planId);
+  const copy = COPY[product];
+  /* 머리줄 ← 와 같은 곳 — 도메인이면 그 사업의 홈페이지, 판매를 마친 상품이면 그 사업의 계획서 */
+  const laterHref = payBackHref(params.get("product"), planId);
   const [phase, setPhase] = useState<Phase>("idle");
   const [agreements, setAgreements] = useState<Agreements>(NO_AGREEMENTS);
   const agreed = AGREEMENT_KEYS.every(key => agreements[key]);
@@ -100,7 +93,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
   const registrantCheck = isDomainPurchase ? validateRegistrant(registrant) : null;
   const pickAddress = useCallback((picked: { postalCode: string; address: string }) => setRegistrant(current => ({ ...current, postalCode: picked.postalCode, address: picked.address })), []);
   const setReg = (key: keyof typeof registrant) => (event: { target: { value: string } }) => setRegistrant(current => ({ ...current, [key]: event.target.value }));
-  const [info, setInfo] = useState<{ price: number; productName: string; paid: boolean; payable: boolean; authenticated: boolean; unavailable?: boolean } | null>(null);
+  const [info, setInfo] = useState<{ payable: boolean; authenticated: boolean; unavailable?: boolean } | null>(null);
   const started = useRef(false);
   /* 결제 정보를 아예 받지 못함 — 예전엔 '확인하는 중…'에서 영원히 돌았다. 다시 확인 단추를 보인다 */
   const [infoFailed, setInfoFailed] = useState(false);
@@ -116,18 +109,12 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
     return () => { alive = false; };
   }, [planId]);
   /*
-   * 앱(아이폰·안드로이드) 안에서는 스토어 결제(인앱결제)로만 판다 — 스토어 규칙상 앱 안 디지털 상품은 카드 결제창을 띄울 수 없다.
-   * 도메인은 앱에서 팔지 않는다(lib/payments/iap-products.ts).
+   * 앱(아이폰·안드로이드) 안에서는 팔지 않는다 — 스토어 규칙상 앱 안에서는 카드 결제창을 띄울 수 없고, 앱에서 파는 상품은 없다(lib/payments/iap-products.ts).
    */
-  const [native, setNative] = useState<"ios" | "android" | null>(null);
-  useEffect(() => { setNative(nativePlatform()); }, []);
-  const appSellable = product === "plan";
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => { setInApp(nativePlatform() !== null); }, []);
 
   const router = useRouter();
-  // 계획서 결제인데 주소에 계획서 종류가 없으면 결제 준비가 거절된다('결제할 사업 정보가 없어요') — 누르면 실패하는 단추를 보이지 않고 그 사업 화면으로 돌려보낸다(거기 결제 단추는 종류를 싣는다)
-  useEffect(() => {
-    if (product === "plan" && planId && !planType) router.replace(laterHref);
-  }, [product, planId, planType, laterHref, router]);
   useEffect(() => {
     if (closedProduct) router.replace(laterHref);
   }, [closedProduct, laterHref, router]);
@@ -135,10 +122,10 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
     let alive = true;
     setInfoFailed(false);
     fetchWithTimeout(`/api/plan/access?planType=${encodeURIComponent(planType)}&planId=${encodeURIComponent(planId)}`)
-      /* 오류 응답(JSON 이어도)은 실패로 — 가격 없이 그리면 화면이 깨졌다 */
+      /* 오류 응답(JSON 이어도)은 실패로 */
       .then((r) => { if (!r.ok) throw new Error("access"); return r.json(); })
       .then((d) => {
-        if (alive) setInfo({ price: d.price, productName: d.productName, paid: d.paid, payable: d.payable, authenticated: d.authenticated, unavailable: d.unavailable === true });
+        if (alive) setInfo({ payable: d.payable, authenticated: d.authenticated, unavailable: d.unavailable === true });
       })
       .catch(() => {
         if (alive) { setInfo(null); setInfoFailed(true); }
@@ -160,7 +147,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
       const res = await fetch("/api/payments/plan/prepare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId, planType, ...(product !== "plan" ? { product } : {}), ...(purchaseDomain ? { domain: purchaseDomain } : {}), ...(phoneDigits ? { noticePhone: phoneDigits } : {}), ...(registrantCheck?.ok ? { registrant: registrantCheck.value } : {}), terms: agreements }),
+        body: JSON.stringify({ planId, planType, product, ...(purchaseDomain ? { domain: purchaseDomain } : {}), ...(phoneDigits ? { noticePhone: phoneDigits } : {}), ...(registrantCheck?.ok ? { registrant: registrantCheck.value } : {}), terms: agreements }),
       });
       const data = (await res.json()) as {
         clientId?: string; sdkUrl?: string; orderId?: string; amount?: number; goodsName?: string; buyerEmail?: string | null;
@@ -201,42 +188,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
     }
   }
 
-  /* 앱 결제: 서버가 규칙을 보고(시작) → 스토어 결제창 → 서버가 영수증 확인·반영(완료) → 아이폰은 거래 마무리 → 결제한 곳으로 */
-  async function startAppPayment() {
-    if (started.current || !agreed || !native) return;
-    started.current = true;
-    setPhase("preparing");
-    setMessage(null);
-    setPaymentsClosed(false);
-    try {
-      const startRes = await fetch("/api/payments/iap/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planId, product, terms: agreements }) });
-      const start = (await startRes.json().catch(() => ({}))) as { productId?: string; appAccountToken?: string; message?: string; error?: string };
-      if (!startRes.ok || !start.productId || !start.appAccountToken) {
-        setPhase("error"); setPaymentsClosed(start.error === "paid_launch_blocked"); setMessage(koreanText(start.message, "결제를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.")); started.current = false; return;
-      }
-      setPhase("opening");
-      let purchase: Awaited<ReturnType<typeof nativePurchase>>;
-      try {
-        purchase = await nativePurchase(start.productId, start.appAccountToken);
-      } catch (error) {
-        const text = error instanceof Error ? error.message : "";
-        // 결제창을 닫은 경우는 오류로 보이지 않는다
-        if (/cancel|취소/i.test(text)) { setPhase("idle"); started.current = false; return; }
-        throw error;
-      }
-      const doneRes = await fetch("/api/payments/iap/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ platform: native, product, planId, planType, jws: purchase.jws, purchaseToken: purchase.purchaseToken }) });
-      const done = (await doneRes.json().catch(() => ({}))) as { ok?: boolean; message?: string };
-      if (!doneRes.ok || !done.ok) {
-        setPhase("error"); setMessage(koreanText(done.message, "결제는 됐지만 반영하지 못했어요. 앱을 다시 열면 다시 시도해요.")); started.current = false; return;
-      }
-      if (native === "ios") await finishNativePurchase(purchase.transactionId).catch(() => undefined);
-      window.location.assign(laterHref);
-    } catch {
-      setPhase("error");
-      setMessage("결제창을 여는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.");
-      started.current = false;
-    }
-  }
+  if (closedProduct) return null;
 
   /* 결제 여부를 확인하지 못했으면 결제를 권하지 않는다 — 이미 산 사람이 두 번 결제하지 않게 */
   if (info?.unavailable && info.authenticated) {
@@ -282,17 +234,6 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
     );
   }
 
-  /*
-   * 이미 산 것인지 판정.
-   *
-   * 예전에는 상품과 상관없이 계획서 결제 여부(info.paid)만 봤다. 그래서 계획서를
-   * 산 사람이 홈페이지를 사러 오면 "이미 열려 있습니다"로 막혀 결제 자체가
-   * 불가능했다 — 파는 쪽이 못 팔게 막고 있었다. 상품마다 따로 본다.
-   */
-  /* 도메인은 '이미 샀다'는 개념이 없다(서버가 중복·갱신 시점을 따로 판정) */
-  const alreadyOwned = extra ? false : info?.paid === true;
-
-  if (closedProduct) return null;
 
   if (isDomainPurchase && !purchaseDomain) {
     return (
@@ -307,29 +248,12 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
     );
   }
 
-  if (alreadyOwned) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.card}>
-          <div className={styles.icon} aria-hidden="true"><CheckCircle2 size={30} strokeWidth={1.8} /></div>
-          <h1 className={styles.title}>이 사업계획서는 이미 열려 있어요</h1>
-          <p className={styles.desc}>결제가 확인돼서 전체 항목을 쓸 수 있어요.</p>
-          <AppButton variant="primary" href={planHref} className={`${styles.primary} ${styles.nav}`}>사업계획서로 돌아가기<ChevronRight size={18} aria-hidden="true" /></AppButton>
-        </div>
-      </div>
-    );
-  }
-
-  const payAmount: number | null = extra ? extra.price : info ? info.price : null;
   /*
    * 지금 이 화면에서 결제할 수 없는 경우 — 결제 줄·결제 뒤 안내를 빼고 짧은 안내와 돌아가기만 둔다.
    * 앱에서 팔지 않는 상품(도메인)은 '다른 곳에서 사라'고 안내하지 않는다(App Store 3.1.1).
    */
-  const notSoldInApp = native !== null && !appSellable;
-  const paymentsOff = native === null && info !== null && !info.payable;
-  const blocked = notSoldInApp || paymentsOff;
-  const storeName = native === "android" ? "Google Play" : "Apple(App Store)";
-  const showTerms = native ? appSellable : !(info && !info.payable);
+  const paymentsOff = info !== null && !info.payable;
+  const blocked = inApp || paymentsOff;
   return (
     <div className={styles.page}>
       <div className={styles.card}>
@@ -337,47 +261,21 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
         <div className={styles.summary}>
         {/* 맨 위 그림은 사는 것(여는 것)의 그림 하나 — 결제를 못 여는 때도 경고(!)로 바꾸지 않는다. 그 사정은 아래 결제 줄 자리의 안내가 말한다(손님 여정 3회차 점검 3위) */}
         <div className={styles.icon} aria-hidden="true"><Unlock size={30} strokeWidth={1.8} /></div>
-        <h1 className={styles.title}>{extra ? extra.title : "사업계획서 전체 열기"}</h1>
-        <p className={styles.desc}>
-          {extra ? extra.desc : (
-            <>
-              {/* 문서 종류를 고르는 화면은 없어졌다 — 종류 이름(planType)이나 '다른 유형' 안내 대신 이 사업의 계획서로 말한다 */}
-              이 사업의 사업계획서 전체 항목이 열리고, 완성 후 {PPT_GENERATION_VERIFIED ? "PDF·Word·발표용 PPT" : "PDF·Word"}로 내려받을 수 있어요.
-              {!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 준비 중이라 이번 결제에는 들어가지 않아요."}
-            </>
-          )}
-        </p>
-        {/* 결제 바로 전 — 계획서에 들어갈 답을 한 번 보이고, 다르면 결제 전에 고치게 한다(결제한 계획서는 다시 쓰지 않는다 · 2026-11-30) */}
-        {product === "plan" && planId && !isSamplePlan(planId) && info?.paid === false && !notSoldInApp && <AnswerCheck planId={planId} />}
+        <h1 className={styles.title}>{copy.title}</h1>
+        <p className={styles.desc}>{copy.desc}</p>
 
-        {notSoldInApp ? null : extra ? (
-          <div className={styles.price}>
-            {extra.price.toLocaleString("ko-KR")}원
-            <span>{extra.unit} · 부가세 포함</span>
-          </div>
-        ) : infoFailed ? (
-          /* 홈페이지 상품도 결제 여부를 못 받았으면 알린다 — 예전엔 가격만 보이고 실패가 드러나지 않았다(점검 r41-A) */
-          <div className={styles.price} role="alert">
-            <span>결제 정보를 확인하지 못했어요. 연결을 확인해 주세요.</span>
-            <AppButton type="button" variant="secondary" className={styles.retry} onClick={() => setInfoAttempt((n) => n + 1)}>다시 확인하기</AppButton>
-          </div>
-        ) : info ? (
-          <div className={styles.price}>
-            {info.price.toLocaleString("ko-KR")}원
-            <span>사업계획서 1부 · 1회 결제 · 부가세 포함</span>
-          </div>
-        ) : (
-          /* 가격 확인 전 — 자리를 비워두면 화면이 덜컥거린다 */
-          <div className={styles.price} aria-busy="true" role="status">
-            <Spinner />
-            <span>결제 정보를 확인하는 중…</span>
-          </div>
-        )}
+        {!inApp && <div className={styles.price}>
+          {copy.price.toLocaleString("ko-KR")}원
+          <span>{copy.unit} · 부가세 포함</span>
+        </div>}
+        {/* 결제 정보를 못 받았으면 알린다 — 예전엔 가격만 보이고 실패가 드러나지 않았다(점검 r41-A) */}
+        {!inApp && infoFailed && <div className={styles.price} role="alert">
+          <span>결제 정보를 확인하지 못했어요. 연결을 확인해 주세요.</span>
+          <AppButton type="button" variant="secondary" className={styles.retry} onClick={() => setInfoAttempt((n) => n + 1)}>다시 확인하기</AppButton>
+        </div>}
 
-        {/* 앱 결제(애플·구글)는 웹 카드 결제(나이스페이) 설정과 상관없다 — 웹 결제가 꺼져 있어도 앱에서는 동의 항목을 보여야 '앱에서 결제하기'가 켜진다 */}
-        {showTerms && <p className={styles.supply}><strong>제공 시점</strong>{SUPPLY[product]}</p>}
-        {/* 결제 안내 문자는 카드 결제용 — 앱 결제는 스토어가 영수증을 보낸다 */}
-        {showTerms && !native && <div className={`${styles.phone} ${styles.noticePhone}`}>
+        {!blocked && <p className={styles.supply}><strong>제공 시점</strong>{SUPPLY[product]}</p>}
+        {!blocked && <div className={`${styles.phone} ${styles.noticePhone}`}>
           <FieldLabel className={styles.phone}>
             <span>결제 안내 받을 휴대폰 <small>(선택)</small></span>
             <TextField type="tel" inputMode="numeric" autoComplete="tel" placeholder="01012345678" maxLength={13} value={noticePhone} onChange={event => setNoticePhone(event.target.value)} aria-invalid={phoneInvalid} aria-describedby="notice-phone-help" />
@@ -385,7 +283,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
           {phoneInvalid ? <FieldError id="notice-phone-help">010으로 시작하는 11자리로 적어 주세요.</FieldError> : <FieldHelp id="notice-phone-help">{`결제 완료 문자 1회${receiptByEmail ? " · 영수증은 가입한 이메일로도 가요" : ""}`}</FieldHelp>}
         </div>}
         </div>
-        {showTerms && (
+        {!blocked && (
           <section className={styles.terms} aria-label="결제 전 필수 확인">
             {isDomainPurchase ? <fieldset className={styles.registrant}>
               <legend>도메인 명의자 <small>(도메인은 이 분 이름으로 등록돼요)</small></legend>
@@ -408,16 +306,11 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
               { key: "privacy", label: "개인정보 수집·이용 동의", href: "/privacy" },
               { key: "aiLimitations", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },
               { key: "refund", label: "취소·환불 기준 동의", href: "/refund" },
-              { key: "digitalSupply", label: product === "plan" ? "‘사업계획서 만들기’를 누르면 맞춤 작성이 바로 시작됨을 확인" : "결제 즉시 디지털 콘텐츠 제공 시작 확인" },
-              { key: "personalizedDigitalNoRefund", ...(native && product === "plan" ? (
-                  /* 앱 결제 — 환불은 스토어가 한다. 직접 환불을 약속하지 않는다 */
-                  { label: "결제 후 바로 작성 시작과 환불 제한에 동의", note: <>결제가 끝나면 사업계획서 작성이 바로 시작돼요. 작성이 시작되지 못했거나 실패하면 전액 환불 대상이에요. 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않아요(내 사업에 맞춘 디지털 콘텐츠라 전자상거래법 제17조 제2항에 따라 단순 변심에 따른 청약철회가 제한돼요). 앱에서 결제한 주문의 환불은 {storeName}에 신청해요.</> }
-                ) : product === "domain-purchase" ? (
+              { key: "digitalSupply", label: "결제 즉시 디지털 콘텐츠 제공 시작 확인" },
+              { key: "personalizedDigitalNoRefund", ...(product === "domain-purchase" ? (
                   { label: "도메인 구매·연결 환불 기준에 동의", note: <>도메인을 등록하기 전에는 전액 환불합니다. 등록한 뒤에는 첫해 등록비 {DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원을 뺀 {DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원에 연결·호스팅 환불 기준(연결 완료 후 7일 이내 전액, 그 뒤 남은 개월 수만큼 월할)을 적용합니다. 등록한 도메인은 이용자 명의이며, 환불하거나 해지해도 도메인은 이용자에게 남습니다. 등록을 위해 등록 명의자 이름·이메일·연락처·주소를 도메인 등록기관(.com 은 Cloudflare, Inc.(미국), .kr·.co.kr 은 ㈜가비아 등)에 제공하는 데 동의합니다.</> }
-                ) : product === "domain" ? (
-                  { label: "도메인 연결 환불 기준에 동의", note: <>연결을 완료하기 전이나 연결 완료 후 7일 이내에는 전액 환불하고, 그 이후에는 남은 개월 수만큼 월할로 환불합니다(사용한 달은 한 달로 계산, 수수료 없음). 가비아 등에서 직접 구매한 도메인 등록비는 환불 대상이 아닙니다.</> }
                 ) : (
-                  { label: "결제 후 바로 작성 시작과 환불 제한에 동의", note: <>결제가 끝나면 사업계획서 작성이 바로 시작됩니다. 작성이 시작되지 못했거나 실패하면 전액 환불됩니다. 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않습니다(내 사업에 맞춘 디지털 콘텐츠라 전자상거래법 제17조 제2항에 따라 단순 변심에 따른 청약철회가 제한됩니다). 제공된 내용에 하자가 있거나 표시·광고와 다르게 제공된 경우에는 관계 법령에 따라 환불받을 수 있습니다.</> }
+                  { label: "도메인 연결 환불 기준에 동의", note: <>연결을 완료하기 전이나 연결 완료 후 7일 이내에는 전액 환불하고, 그 이후에는 남은 개월 수만큼 월할로 환불합니다(사용한 달은 한 달로 계산, 수수료 없음). 가비아 등에서 직접 구매한 도메인 등록비는 환불 대상이 아닙니다.</> }
                 )) },
             ]} values={agreements} onChange={(next) => setAgreements({ ...NO_AGREEMENTS, ...next } as Agreements)} />
             </div>
@@ -429,7 +322,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
         {blocked ? (
           <>
             {/* 결제를 아직 열지 않았을 때(출시 전·결제 설정 전) — '잠시 후 다시'는 기다리면 될 것처럼 읽혔다(감사 2026-10-23) */}
-            <p className={styles.notice} role="status">{notSoldInApp ? "이 상품은 앱에서 결제할 수 없어요." : <>아직 결제를 열기 전이에요 · <Link href="/account/support">고객센터</Link></>}</p>
+            <p className={styles.notice} role="status">{inApp ? "이 상품은 앱에서 결제할 수 없어요." : <>아직 결제를 열기 전이에요 · <Link href="/account/support">고객센터</Link></>}</p>
             <AppButton href={laterHref} variant="primary" className={`${styles.primary} ${styles.nav} ${styles.blockedBack}`}>돌아가기<ChevronRight size={18} aria-hidden="true" /></AppButton>
           </>
         ) : (
@@ -442,23 +335,21 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
                 type="button"
                 variant="primary"
                 className={styles.payBarButton}
-                onClick={!agreed ? askAgree : native ? startAppPayment : startPayment}
-                disabled={phase === "preparing" || phase === "opening" || (agreed && !native && registrantCheck !== null && !registrantCheck.ok)}
+                onClick={!agreed ? askAgree : startPayment}
+                disabled={phase === "preparing" || phase === "opening" || (agreed && registrantCheck !== null && !registrantCheck.ok)}
               >
-                {phase === "preparing" ? <><Spinner /> 결제 준비 중…</> : phase === "opening" ? <><Spinner /> 결제창을 여는 중…</> : <>{payAmount !== null ? `${payAmount.toLocaleString("ko-KR")}원 ` : ""}{native ? "결제하기" : "카드로 결제하기"}</>}
+                {phase === "preparing" ? <><Spinner /> 결제 준비 중…</> : phase === "opening" ? <><Spinner /> 결제창을 여는 중…</> : `${copy.price.toLocaleString("ko-KR")}원 카드로 결제하기`}
               </AppButton>
             </div>
           </div>
         )}
 
         {blocked ? null : <>
-          {/*
-            * 결제 뒤 할 일 — 도메인만 남긴다(직접 해야 할 일이 있다). 계획서·홈페이지·묶음 등은 위 '제공 시점'과 같은 말이라 걷었다(군더더기 점검 r37)
-            */}
-          {product === "domain" || product === "domain-purchase" ? <p className={styles.note}>
+          {/* 결제 뒤 직접 해야 할 일 */}
+          <p className={styles.note}>
             {product === "domain" ? "결제가 끝나면 홈페이지 화면에서 가지고 있는 도메인의 www 주소를 넣고 ‘연결 시작’을 눌러요(홈페이지를 먼저 공개해야 해요). 도메인을 산 곳에서 안내대로 한 줄(CNAME)만 설정하면 보통 몇 분 안에 연결돼요."
               : "결제가 끝나면 적어 주신 명의자 이름으로 도메인을 등록해요(.com 은 보통 몇 분, .kr·.co.kr 은 영업일 1~2일). 진행 상황은 홈페이지 화면에서 볼 수 있어요."}
-          </p> : null}
+          </p>
         </>}
       </div>
     </div>

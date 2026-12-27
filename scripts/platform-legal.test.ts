@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { DOMAIN_PRODUCT_AMOUNT, PACKAGE_AMOUNT } from "../lib/payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_NAME, PLAN_FREE_DAILY_LIMIT, TERMS_VERSION } from "../lib/payments/domain";
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
 import { readFileSync } from "node:fs";
 import { applyCurrentPlatformPolicy, countryNamesKo, createLegalDocument, defaultPlatformLegalSettings, evaluatePlatformLaunchReadiness, formatRoadAddress, platformLegalSettingsSchema } from "../lib/platform-legal/domain";
@@ -48,10 +48,12 @@ assert.equal(evaluatePlatformLaunchReadiness(complete, { authConfigured: false, 
 
 const business = createLegalDocument("business", complete);
 assert.ok(business.sections[0].items?.some((item) => item.includes("123-45-67890")));
-assert.ok(business.sections.some((section) => section.items?.some((item) => item.includes(won(PACKAGE_AMOUNT)))));
+// 2026-12-27 사업계획서 무료 — 판매 목록의 값은 도메인 연결뿐이고, 계획서 줄은 무료와 하루 편수(가격표 한 곳)를 말한다
+assert.ok(business.sections.some((section) => section.items?.some((item) => item.includes(DOMAIN_PRODUCT_NAME) && item.includes(won(DOMAIN_PRODUCT_AMOUNT)))));
+assert.ok(business.sections.some((section) => section.items?.some((item) => item.startsWith("사업계획서") && item.includes("무료(로그인 필요)") && item.includes(`하루 ${PLAN_FREE_DAILY_LIMIT}편`) && !/\d원/.test(item))));
 const businessText = JSON.stringify(business);
 assert.ok(!businessText.includes("카카오뱅크 계좌이체"), "받지 않는 결제 수단을 안내하지 않는다");
-for (const expected of ["신용·체크카드", "나이스페이먼츠", won(PACKAGE_AMOUNT), "만들기·수정·공개: 무료"]) assert.ok(businessText.includes(expected), expected);
+for (const expected of ["신용·체크카드", "나이스페이먼츠", won(DOMAIN_PRODUCT_AMOUNT), "만들기·수정·공개: 무료"]) assert.ok(businessText.includes(expected), expected);
 for (const gone of ["사업계획서 + 홈페이지:", "49,000원", "19,000원", "59,000원"]) assert.ok(!businessText.includes(gone), `판매를 마친 값 ${gone}`);
 // 다시 생성 10회 추가는 2026-11-30 판매를 마쳤다 — 판매 목록 · 환불 확인 문장에 없다
 for (const gone of ["다시 생성 10회 추가", "다시 생성 추가 횟수는 남은"]) assert.ok(!businessText.includes(gone), gone);
@@ -71,8 +73,8 @@ const terms = JSON.stringify(createLegalDocument("terms", complete));
 for (const expected of ["충전일부터 1년", "도메인 등록(구매)은 이용자가"]) assert.ok(terms.includes(expected), expected);
 // 약관 4항에 AI 수정 토큰 가격이 있다(새로 팔지 않는 상품이라 이미 충전한 토큰의 기준으로) — 사업자 정보의 판매 목록에는 없다
 assert.ok(terms.includes("AI 수정 토큰: 지금은 새로 판매하지 않습니다. 이미 충전한 토큰은 20만 토큰 9,900원(부가세 포함) 기준"), "terms state the token price");
-// 결제한 사업계획서 고치기(2026-11-30 대표 승인) — 표대로, 코드로 확인한 사실만
-for (const text of ["7. 결제한 사업계획서 고치기", "결제한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 내려받기에 그대로 들어갑니다.", "고친 문장이 그대로 옮겨지지 않을 수 있습니다.", "따로 산 추가 횟수 중 쓰지 않은 횟수는 그만큼 환불을 요청할 수 있습니다."]) assert.ok(terms.includes(text), text);
+// 사업계획서 고치기(2026-11-30 대표 승인 · 2026-12-27 무료가 된 뒤에도 AI 로 다시 쓰지 않는다) — 표대로, 코드로 확인한 사실만
+for (const text of ["7. 사업계획서 고치기", "작성을 시작한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 내려받기에 그대로 들어갑니다.", "고친 문장이 그대로 옮겨지지 않을 수 있습니다.", "따로 산 추가 횟수 중 쓰지 않은 횟수는 그만큼 환불을 요청할 수 있습니다."]) assert.ok(terms.includes(text), text);
 assert.ok(!terms.includes("7. 다시 생성 횟수") && !terms.includes("Word·PDF·PPT 내려받기에 그대로"), "PPT 에 고친 문장이 그대로 들어간다고 약속하지 않는다");
 {
   const refundText = JSON.stringify(createLegalDocument("refund", complete));
@@ -80,21 +82,24 @@ assert.ok(!terms.includes("7. 다시 생성 횟수") && !terms.includes("Word·P
   assert.ok(!refundText.includes("다시 생성 추가 구매") && !refundText.includes("AI 수정 토큰·다시 생성"), "환불 요약에 판매를 마친 상품이 없다");
 }
 assert.ok(!businessText.includes("AI 수정 토큰: 지금은"), "the business-info sales list does not list tokens");
-// 앱 안에서 여는 안내는 스토어 결제만 말한다(App Store 3.1.1 — 앱 안에서 카드·웹 결제를 안내하지 않는다)
+// 앱 안에서 여는 안내는 앱에서 파는 상품이 없다고만 말한다(App Store 3.1.1 — 앱 안에서 카드·웹 결제를 안내하지 않는다 · 2026-12-27 사업계획서 무료)
 const appBusiness = JSON.stringify(createLegalDocument("business", complete, { inApp: true }));
 const appTerms = JSON.stringify(createLegalDocument("terms", complete, { inApp: true }));
 for (const text of [appBusiness, appTerms]) {
-  assert.ok(text.includes("App Store"), "app documents name the store payment");
+  assert.ok(text.includes("앱 안에서는 지금 판매하는 상품이 없습니다"), "app documents say nothing is sold in the app");
   assert.ok(!/결제 방법: [^"]*(카드|나이스)/.test(text), "app documents do not list card payment as a way to pay");
 }
-assert.ok(terms.includes("Google Play"), "the web terms also say how the apps take payment");
+assert.ok(terms.includes("앱 안에서는 지금 판매하는 상품이 없습니다"), "the web terms also say the apps sell nothing");
 const refund = createLegalDocument("refund", complete);
 assert.match(refund.summary, /단순 변심 환불이 제한/);
 assert.ok(refund.sections.some((section) => section.paragraphs?.some((paragraph) => paragraph.includes("표시·광고 또는 계약 내용과 다르게"))));
 const refundText = JSON.stringify(refund);
 for (const expected of ["reportaproblem.apple.com", won(Math.floor((DOMAIN_PRODUCT_AMOUNT * 9) / 12)), "5,940원", "연결을 완료한 날부터 7일 이내", "충전일부터 1년", "승인 취소", "3영업일 이내"]) assert.ok(refundText.includes(expected), expected);
 const upgradedPolicy = applyCurrentPlatformPolicy({ ...complete, policyEffectiveDate: "2026-07-19", refundAfterSupply: "이전 기준" });
-assert.equal(upgradedPolicy.policyEffectiveDate, "2026-12-07", "시행일 2026-12-07(AI 비서 · 대행 · 금고 조항)");
+assert.equal(upgradedPolicy.policyEffectiveDate, "2027-01-05", "시행일 2027-01-05(사업계획서 무료)");
+// 16조 — 바뀐 내용은 시행 전에 이 글에서 알린다. 약관 판 이름도 같은 날짜다
+assert.ok(terms.includes("17. 이번에 바뀐 내용") && terms.includes("시행일 2027-01-05: 사업계획서를 무료로 바꾸고"), "무엇이 언제 바뀌는지 약관에 적는다");
+assert.ok(TERMS_VERSION.startsWith("2027-01-05"), "결제 때 남기는 약관 판도 같은 날짜");
 assert.match(upgradedPolicy.serviceSupplyTiming, /NicePay/);
 assert.match(upgradedPolicy.refundAfterSupply, /단순 변심/);
 
@@ -111,9 +116,17 @@ for (const text of [refundText, terms, businessText]) {
 }
 const appRefund = JSON.stringify(createLegalDocument("refund", complete, { inApp: true }));
 assert.ok(appRefund.includes("작성이 시작되지 못했거나 실패했다면 전액 환불 대상") && appRefund.includes("App Store"), "app refund page keeps the store path with the same rule");
+assert.ok(readFileSync("lib/support-chat/faq.ts", "utf8").includes("작성이 시작되지 못했거나 실패하면 전액 환불"), "자주 묻는 질문도 예전 계획서 주문의 같은 기준");
+{
+  // 결제 화면은 이제 도메인만 판다(2026-12-27) — 결제 전에 읽는 환불 문장이 약관의 도메인 환불 기준과 같은 말을 한다
+  const checkout = readFileSync("app/plan/pay/PlanCheckout.tsx", "utf8");
+  const domainRefund = JSON.stringify(refund.sections.find((section) => section.title.includes("도메인 연결")));
+  for (const [onScreen, inTerms] of [["연결을 완료하기 전이나 연결 완료 후 7일 이내에는 전액 환불", "연결을 완료한 날부터 7일 이내에 요청하면 전액 환불"], ["남은 개월 수만큼 월할로 환불", "남은 개월 수만큼 월할로 환불"], ["수수료 없음", "환불 수수료는 받지 않습니다"]] as const) {
+    assert.ok(checkout.includes(onScreen), `결제 화면: ${onScreen}`); assert.ok(domainRefund.includes(inTerms), `환불 기준: ${inTerms}`);
+  }
+}
 for (const path of ["app/plan/pay/PlanCheckout.tsx", "lib/support-chat/faq.ts"]) {
   const source = readFileSync(path, "utf8");
-  assert.ok(source.includes("작성이 시작되지 못했거나 실패하면 전액 환불"), `${path}: 결제 화면·자주 묻는 질문도 같은 기준`);
   assert.ok(!source.includes("인공지능 작성이 시작되기 전에는") && !source.includes("결제가 승인되면 바로 내 사업에 맞춘"), `${path}: 예전 환불 기준 문구가 남았다`);
 }
 

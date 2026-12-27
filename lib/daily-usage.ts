@@ -12,7 +12,8 @@ import { getServerSupabase } from "./persistence";
 /* landing-ai-drafts: 홈페이지 AI 시안 그림(한 번 = 그림 셋, lib/landing/design-mockup.ts) · landing-ai-drafts-all: 그 하루 전체 합계 */
 /* cs-reply-draft: 홈페이지 문의 AI 답 초안(owner = 홈페이지 id) · cs-reply-draft-all: 그 하루 전체 합계(owner "all") · cs-reply-regen: 다시 쓰기(홈페이지마다) — lib/cs-reply/server.ts */
 /* landing-ai-fill-all: 글 채우기의 하루 전체 합계(owner "all" — 계정 한도를 풀어 둔 동안에도 하루에 나가는 값에 끝이 있게, 2026-12-24) */
-export type DailyUsageKind = "landing-ai-fill" | "landing-ai-fill-all" | "upload-image" | "landing-ai-photos" | "landing-ai-photos-all" | "landing-ai-drafts" | "landing-ai-drafts-all" | "cs-reply-draft" | "cs-reply-draft-all" | "cs-reply-regen";
+/* plan-free: 무료 사업계획서 새로 쓰기(계정마다) · plan-free-all: 그 하루 전체 합계(owner "all") · plan-free-doc:<계획서>: 이미 시작한 계획서 표시(날짜 없는 줄) · plan-extra(-all): 계획서로 더 만드는 AI 일 — lib/plan-builder/free-plan.ts */
+export type DailyUsageKind = "plan-free" | "plan-free-all" | `plan-free-doc:${string}` | "plan-extra" | "plan-extra-all" | "landing-ai-fill" | "landing-ai-fill-all" | "upload-image" | "landing-ai-photos" | "landing-ai-photos-all" | "landing-ai-drafts" | "landing-ai-drafts-all" | "cs-reply-draft" | "cs-reply-draft-all" | "cs-reply-regen";
 
 /** 사진 올리기 하루 상한(한국 날짜, 계정마다) — 장수와 바이트 합 둘 다(app/api/uploads) */
 export const UPLOAD_DAILY_CAPS = {

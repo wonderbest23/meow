@@ -597,8 +597,8 @@ export function EditChatTurn({ snapshot, disabled, onSend, onApply, onDismiss, p
  * 고치는 길의 이름은 '대화로 고치기' · '직접 고치기' 두 가지로만 부른다(계획서 칸과 같다).
  */
 export function DocumentLockedTurn({ planId, chatEdit, onChatEdit, pro = false, partial, remaining, onPlan }: { planId: string; chatEdit: boolean; onChatEdit?: () => void;
-  /** 아직 안 쓴 항목이 남았다 — preview: 결제 전 첫 항목만 씀, missing: 작성 중 건너뜀. '완성됐어요'라고 하지 않고 남은 수를 말한다(바로 아래 '전체 받기 →'·'이어서 작성하기' 단추가 붙는다) */
-  partial?: "preview" | "missing"; remaining?: number;
+  /** 아직 안 쓴 항목이 남았다(작성 중 건너뜀). '완성됐어요'라고 하지 않고 남은 수를 말한다(바로 아래 '이어서 작성하기' 단추가 붙는다) */
+  partial?: boolean; remaining?: number;
   /** 작업실에서 방금 끝난 차례: '계획서 보기'를 링크 대신 칸 전환으로 */
   onPlan?: () => void;
   /** 작업실 PC: 안내 아래 복사 줄만 두고 단추 줄은 뺀다 — 계획서 보기는 칸 탭, 대화로 고치기는 늘 열린 입력창, 직접 고치기는 계획서 칸에 있다 */
@@ -606,14 +606,14 @@ export function DocumentLockedTurn({ planId, chatEdit, onChatEdit, pro = false, 
   const id = encodeURIComponent(planId);
   /* 여기가 마지막 단계다 — 끝났다는 느낌이 들게 축하 말을 앞에 두고 단추는 오른쪽 끝에(대표 요청 2026-11-13). 무엇을 할지는 따로 말하지 않는다(r37 글 점검) */
   const left = remaining ? `남은 ${remaining}개 항목` : "남은 항목";
-  const text = partial === "preview" ? `첫 항목을 먼저 써 봤어요. 읽어 보시고 괜찮으면 ${left}도 이어서 써 드려요.` : partial === "missing" ? `${left}을 아직 쓰지 못했어요. 아래에서 이어서 쓸 수 있어요.` : "축하합니다! 사업계획서가 완성됐어요.";
+  const text = partial ? `${left}을 아직 쓰지 못했어요. 아래에서 이어서 쓸 수 있어요.` : "축하합니다! 사업계획서가 완성됐어요.";
   const message = partial ? <p>{text}</p> : <p><strong>축하합니다!</strong> 사업계획서가 완성됐어요.</p>;
-  if (partial) return <section className={styles.lockedTurn} aria-label={partial === "preview" ? "첫 항목 작성 완료" : "사업계획서 일부 작성"} data-document-locked data-partial={partial}>
+  if (partial) return <section className={styles.lockedTurn} aria-label="사업계획서 일부 작성" data-document-locked data-partial>
     <div className={styles.assistantMessage}>{message}</div>
     <MessageMeta text={text} />
     <div className={styles.chipRow}>
-      {onPlan ? <button type="button" className={`${styles.chip} ${styles.chipStrong}`} onClick={onPlan}>{partial === "preview" ? "첫 항목 보기" : "계획서 보기"}</button>
-        : <Link className={`${styles.chip} ${styles.chipStrong}`} href={`/plan/document?planId=${id}`}>{partial === "preview" ? "첫 항목 보기" : "계획서 보기"}<ChevronRight size={16} aria-hidden="true" /></Link>}
+      {onPlan ? <button type="button" className={`${styles.chip} ${styles.chipStrong}`} onClick={onPlan}>계획서 보기</button>
+        : <Link className={`${styles.chip} ${styles.chipStrong}`} href={`/plan/document?planId=${id}`}>계획서 보기<ChevronRight size={16} aria-hidden="true" /></Link>}
     </div>
   </section>;
   if (pro) return <section className={styles.lockedTurn} aria-label="사업계획서 완성" data-document-locked>
@@ -1069,22 +1069,16 @@ export function JobProgress({ snapshot, announce = false, variant = "gauge" }: {
  * 지금 눌러야 할 다음 단계 하나. 사업안(방향 요약) → 계획서(전체 문서) → 계획서 열기 순서로 한 번에 하나만 보인다.
  * 작업이 돌고 있으면 버튼 자리에 진행 게이지가 나온다. secondary에는 선택형 구체화 버튼을 놓는다.
  */
-export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign, onPrepare, secondary, announce = false, minimal = false, preparing = false, payNote, payLabel, loginNote = null, unpaid = false, reflect = "button" }: {
+export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign, onPrepare, secondary, announce = false, minimal = false, preparing = false, note = null, reflect = "button" }: {
   snapshot: IntakeSnapshot; prepared: boolean; disabled: boolean; aiBusy: boolean; onDesign: () => void; onPrepare: () => void; secondary?: ReactNode; announce?: boolean;
   /**
    * 계획서가 이미 있을 때 '계획서에 반영하기'의 모양 — 작업실 PC 에서 오른쪽에 계획서 칸이 보이면 그 칸 위 파란 단추 하나만이라 두지 않고(none),
    * 계획서 칸이 안 보이면 대화 칸에 작은 글 링크(link). 휴대폰 · 예전 화면은 큰 단추(button) 그대로(r37 점검: 세 번 보였다 · 대표 결정 r42: chatReflectStyle)
    */
   reflect?: "button" | "link" | "none";
-  /** '사업계획서 만들기' 아래 한 줄 — 결제 전이면 가격(웹), 이미 결제했으면 바로 작성. 없으면 기본 안내 */
-  payNote?: string;
-  /** 로그인하지 않은 손님이 '사업계획서 만들기'를 누른 뒤 단추 아래 한 줄 — 로그인 창은 부르는 쪽이 바로 띄운다. 오류가 아니라 안내라 같은 옅은 글자로 */
-  loginNote?: string | null;
-  /** 결제 전인 것을 확인한 사업 — 첫 항목만 받은 뒤의 단추가 결제 단추(결제 화면으로)가 된다 */
-  unpaid?: boolean;
-  /** 결제 단추 글자 — '결제하기 →'. '전체 받기'만으로는 결제인지 몰랐고 값은 아래 작은 글씨에 따로 있었다 · 값은 결제 화면이 알린다(대표 결정 2026-11-27) */
-  payLabel?: string;
-  /** '사업계획서 만들기'를 눌러 서버 확인·결제 화면 이동을 기다리는 중 — 단추가 그냥 흐려지기만 해 멈춘 줄 알았다(대표 지적 2026-10-16) */
+  /** '사업계획서 만들기'를 눌렀는데 시작하지 않은 까닭 한 줄(로그인 · 오늘 몫) — 로그인 창은 부르는 쪽이 바로 띄운다. 오류가 아니라 안내라 같은 옅은 글자로 */
+  note?: string | null;
+  /** '사업계획서 만들기'를 눌러 서버 확인을 기다리는 중 — 단추가 그냥 흐려지기만 해 멈춘 줄 알았다(대표 지적 2026-10-16) */
   preparing?: boolean;
   /** 코치 채팅 결과 화면: 단계 표시·긴 설명 없이 버튼과 한 줄만(DesignResult 아래) */
   minimal?: boolean;
@@ -1105,21 +1099,19 @@ export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign,
    */
   const sectionCount = chaptersForType(snapshot.planType).reduce((total, chapter) => total + chapter.sections.length, 0);
   const hint = step === "design" ? "먼저 답변을 바탕으로 사업 방향을 한 장으로 요약해요. 사업계획서 문서는 다음 단계에서 만들어요."
-    : step === "prepare" ? `지금까지 만든 건 사업 방향 요약이에요. 이 버튼을 누르면 이 내용으로 정식 사업계획서 문서를 작성해요. 전체는 ${sectionCount}개 항목(재무표 포함)이고, 결제 전에는 첫 항목만 먼저 써서 보여 드려요. 나머지는 결제한 뒤에 이어서 써요. 몇 분 걸리고, 다 되면 바로 열 수 있어요.`
+    : step === "prepare" ? `지금까지 만든 건 사업 방향 요약이에요. 이 버튼을 누르면 이 내용으로 정식 사업계획서 문서를 작성해요. 전체는 ${sectionCount}개 항목(재무표 포함)이고 무료예요. 몇 분 걸리고, 다 되면 바로 열 수 있어요.`
     : "사업계획서 문서는 언제든 다시 열 수 있어요.";
   const reapply = step === "prepare" && snapshot.hasDocuments && snapshot.documentStatus === "stale";
-  // 결제 전인데 답을 고쳤으면 결제가 다음 단계다 — 결제 전에는 다시 써 주지 않고, 결제하면 고친 내용으로 전체를 쓴다(2026-11-29 운영: 단추가 사라지거나 '무료 5번 남음'이 떴다)
-  if (step === "prepare" && snapshot.hasDocuments && reapply && unpaid && !jobActive) return <div className={styles.rewriteAction} data-step={step} data-pay-cta><AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked} onClick={onPrepare}><FileText size={18} aria-hidden="true" />{payLabel ?? "결제하기 →"}</AppButton></div>;
-  // 바뀐 내용은 없고 아직 안 쓴 항목만 남았으면(결제 전 첫 항목만 있음, 작성 중 실패) 남은 항목만 이어서 쓴다(이미 쓴 항목은 다시 쓰지 않는다)
-  if (step === "prepare" && snapshot.hasDocuments && !reapply && snapshot.missingSections) return <div className={styles.rewriteAction} data-step={step} data-pay-cta={unpaid && !jobActive || undefined}>{jobActive ? <JobProgress snapshot={snapshot} announce={announce} /> : <AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked} onClick={onPrepare}><FileText size={18} aria-hidden="true" />{unpaid ? payLabel ?? "결제하기 →" : `남은 ${snapshot.missingSections}개 항목 이어서 작성하기`}</AppButton>}</div>;
+  // 바뀐 내용은 없고 아직 안 쓴 항목만 남았으면(작성 중 실패 · 예전에 첫 항목만 받은 계획서) 남은 항목만 이어서 쓴다(이미 쓴 항목은 다시 쓰지 않는다)
+  if (step === "prepare" && snapshot.hasDocuments && !reapply && snapshot.missingSections) return <div className={styles.rewriteAction} data-step={step}>{jobActive ? <JobProgress snapshot={snapshot} announce={announce} /> : <AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked} onClick={onPrepare}><FileText size={18} aria-hidden="true" />{`남은 ${snapshot.missingSections}개 항목 이어서 작성하기`}</AppButton>}</div>;
   if (minimal && !jobActive && (step === "prepare" && !snapshot.hasDocuments || step === "open")) return <div className={styles.resultAction} data-step={step}>
     {step === "prepare" ? <AppButton type="button" variant="primary" size="large" className={styles.primaryButton} disabled={locked || preparing} aria-busy={preparing || undefined} onClick={onPrepare}>{preparing ? <><Spinner />사업계획서 준비하고 있어요</> : <><FileText size={18} aria-hidden="true" />사업계획서 만들기</>}</AppButton>
       : <AppButton variant="primary" className={styles.primaryButton} href={`/plan/document?planId=${encodeURIComponent(snapshot.planId)}`}><FileText size={18} aria-hidden="true" />사업계획서 열기</AppButton>}
-    {step === "prepare" && <small className={styles.nextStepHint} role={preparing || loginNote ? "status" : undefined}>{preparing ? "잠시만요. 곧 시작해요." : loginNote ?? payNote ?? "몇 분 걸려요."}</small>}
+    {step === "prepare" && <small className={styles.nextStepHint} role={preparing || note ? "status" : undefined}>{preparing ? "잠시만요. 곧 시작해요." : note ?? "무료 · 몇 분 걸려요"}</small>}
   </div>;
   /*
-   * 결제한 계획서는 AI로 다시 쓰지 않는다(대표 결정 2026-11-30) — 예전 '계획서에 반영하기' 확인창 단추가 있던 자리.
-   * 결제 뒤에는 답도 바뀌지 않아(서버 paid_locked) 보통 오지 않는다. 돌고 있는 작업이 있으면 그 진행만 보인다.
+   * 쓴 계획서는 AI로 다시 쓰지 않는다(대표 결정 2026-11-30) — 예전 '계획서에 반영하기' 확인창 단추가 있던 자리.
+   * 쓰기 시작한 뒤에는 답도 바뀌지 않아(서버 paid_locked) 보통 오지 않는다. 돌고 있는 작업이 있으면 그 진행만 보인다.
    */
   if (step === "prepare" && snapshot.hasDocuments) return jobActive && reflect !== "none" ? <div className={styles.rewriteAction} data-step={step}><JobProgress snapshot={snapshot} announce={announce} /></div> : null;
   return <div className={styles.nextStep} data-active data-step={step}>
@@ -1133,7 +1125,7 @@ export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign,
       {step === "open" && <AppButton variant="primary" className={styles.primaryButton} href={`/plan/document?planId=${encodeURIComponent(snapshot.planId)}`}><FileText size={18} aria-hidden="true" />사업계획서 문서 열기</AppButton>}
       {secondary}
     </div>}
-    {!jobActive && step === "prepare" && !snapshot.hasDocuments && loginNote ? <small className={styles.nextStepHint} role="status">{loginNote}</small>
+    {!jobActive && step === "prepare" && !snapshot.hasDocuments && note ? <small className={styles.nextStepHint} role="status">{note}</small>
       : !jobActive && <small className={styles.nextStepHint}>{hint}</small>}
   </div>;
 }
@@ -1178,7 +1170,7 @@ export function BusinessIdentityHero({ snapshot, disabled, onName, compact = fal
 }
 
 /*
- * 코치 채팅의 1단계 결과 — 사업 이름 추천과 직접 수정하기, 사업 방향 요약만 둔다. 그 아래 '사업계획서 만들기'(결제로 이어짐) 하나.
+ * 코치 채팅의 1단계 결과 — 사업 이름 추천과 직접 수정하기, 사업 방향 요약만 둔다. 그 아래 '사업계획서 만들기' 하나.
  * 예전엔 'AI 제안' 아이콘, 이름마다 붙은 이유, 상표 안내, 제안 이유 펼치기까지 붙어 읽기 어려웠다(소유자 피드백 2026-10-09).
  * 자세한 제안 이유·확인할 내용은 요약 패널(DesignDirection)에 그대로 남아 있다.
  */

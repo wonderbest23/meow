@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
+import { planLimitResponse, startPlanExtra } from "../../../../lib/plan-builder/free-plan";
 import { resolveLLMConfig, resolvePlanningLLMConfig } from "../../../../lib/llm/config";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { coachDocumentSnapshot } from "../../../../lib/plan-builder/coach-document";
@@ -36,7 +37,7 @@ export async function GET(req: Request) {
   let plan = state.plans.find(p => p.id === planId);
   if (!plan) return json({ message: "문서를 찾을 수 없어요." }, 404);
   const access = await resolvePlanAccess(plan.planType, planId);
-  if (!access.authenticated || !access.paid) return json({ message: "발표자료는 로그인 및 결제 후 이용할 수 있어요." }, access.authenticated ? 402 : 401);
+  if (!access.authenticated) return json({ message: "로그인 후 이용할 수 있어요." }, 401);
   let job = readDeckJob(plan.answers);
   if (job && deckJobActive(job)) {
     try {
@@ -73,7 +74,7 @@ export async function GET(req: Request) {
 }
 
 // 완성한 계획서로 발표용 PPT를 만든다.
-// 유료 결과물이므로 결제 여부를 먼저 확인한다.
+// 로그인한 사람에게 무료다 — AI 값은 하루 몫(free-plan.ts)이 막는다.
 
 export async function POST(req: Request) {
   // AI·렌더 비용이 드는 호출 — 화면 제어와 별개로 서버에서 빈도를 제한한다
@@ -97,12 +98,6 @@ export async function POST(req: Request) {
   const access = await resolvePlanAccess(body.planType, typeof body.planId === "string" ? body.planId : undefined);
   if (!access.authenticated) {
     return NextResponse.json({ error: "login_required", message: "로그인 후 이용할 수 있어요." }, { status: 401 });
-  }
-  if (!access.paid) {
-    return NextResponse.json(
-      { error: "payment_required", message: "발표자료는 결제 후 만들 수 있어요." },
-      { status: 402 },
-    );
   }
 
   const identity = await requireGuestIdentity();
@@ -128,6 +123,8 @@ export async function POST(req: Request) {
     if (retry.retryAfterSeconds) return NextResponse.json({ message: `짧은 시간에 여러 번 제작을 시도했어요. ${Math.ceil(retry.retryAfterSeconds / 60)}분 후 다시 시도해 주세요. 보관한 초안은 유지돼요.`, code: "retry_limited", reference: old?.token }, { status: 429, headers: { "Cache-Control": "private, no-store", "Retry-After": String(retry.retryAfterSeconds) } });
     const workflow = await workflowBinding();
     if (!workflow) return json({ message: "현재 환경에는 발표자료 제작 서버가 연결되어 있지 않아요." }, 503);
+    const slot = await startPlanExtra({ userId: access.userId ?? "" });
+    if (!slot.ok) return planLimitResponse(slot.reason, "extra");
     const token = crypto.randomUUID();
     const job: DeckJob = { token, runId: `deck-${token}`, fingerprint, status: "queued", phase: "queued", updatedAt: new Date().toISOString(), attempt: retry.attempt, retryWindowStartedAt: retry.retryWindowStartedAt,
       ...(presentation.data ? { presentation: presentation.data } : {}),
@@ -149,7 +146,7 @@ export async function POST(req: Request) {
     const snapshot = coachDocumentSnapshot(saved);
     const coach = readCoach(saved.answers);
     if (snapshot && coach) {
-      // 아직 안 쓴 항목이 있을 때만 막는다 — 결제한 계획서는 다시 쓰지 않아 바꾼 답이 안 들어간 항목을 맞출 길이 없다(2026-11-30, 내려받기와 같은 기준)
+      // 아직 안 쓴 항목이 있을 때만 막는다 — 다 쓴 계획서는 다시 쓰지 않아 바꾼 답이 안 들어간 항목을 맞출 길이 없다(2026-11-30, 내려받기와 같은 기준)
       if (snapshot.missing.length) {
         return NextResponse.json({ message: "아직 쓰지 않은 항목이 있어요. 사업계획서를 다 쓴 뒤 발표자료를 만들어 주세요." }, { status: 409 });
       }
@@ -178,6 +175,8 @@ export async function POST(req: Request) {
   }
 
   const config = businessContext ? resolvePlanningLLMConfig(identity.hash) : resolveLLMConfig(identity.hash, "anthropic");
+  const slot = await startPlanExtra({ userId: access.userId ?? "" });
+  if (!slot.ok) return planLimitResponse(slot.reason, "extra");
 
   const reference = crypto.randomUUID();
   let lastEvent: DeckBuildEvent | undefined;

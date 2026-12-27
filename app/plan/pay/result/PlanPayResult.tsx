@@ -41,14 +41,10 @@ export default function PlanPayResult() {
     } catch { setReason("아직 결과를 확인하지 못했어요. 다시 결제하지 말고 잠시 후 확인해 주세요."); }
     finally { inFlight.current = false; setChecking(false); }
   }
-  // 실패 시 같은 문서로 다시 시도할 수 있게 — 이게 빠지면 재시도 화면이 결제할 문서를 모른다
   const planId = params.get("planId");
   const planType = params.get("planType");
   const product = params.get("product") ?? "plan";
   const domain = params.get("domain");
-  const retryHref = planId
-    ? `/plan/pay?planId=${encodeURIComponent(planId)}${planType ? `&planType=${encodeURIComponent(planType)}` : ""}${product !== "plan" ? `&product=${product}` : ""}${domain ? `&domain=${encodeURIComponent(domain)}` : ""}`
-    : "/plan";
   /*
    * 돌아갈 곳은 '그 사업'의 화면 — 홈페이지 상품은 홈페이지, 나머지는 사업계획서.
    * 예전엔 옛 '플랜 개요'(/plan/overview)로 보내, 대화로 만든 사업은 결제 직후 낯선 화면에 떨어졌다.
@@ -56,13 +52,18 @@ export default function PlanPayResult() {
   const homepageProduct = product === "homepage" || product === "domain" || product === "domain-purchase";
   const planHref = planId ? documentHref(planId) : "/plan";
   const siteHref = planId ? homepageHref(planId) : "/plan/homepage";
-  /* 계획서·묶음은 결제해야 작성을 시작한다(무료 체험 없음) — 상담 화면으로 돌아가 바로 작성을 시작한다(?start=1, BusinessIntake) */
+  // 실패 시 — 지금 파는 상품(도메인)은 같은 사업 · 같은 상품의 결제 화면으로, 판매를 마친 상품은 그 사업 화면으로(사업계획서는 무료라 다시 결제할 것이 없다)
+  const sellable = product === "domain" || product === "domain-purchase" ? product : null;
+  const retryHref = sellable && planId
+    ? `/plan/pay?product=${sellable}&planId=${encodeURIComponent(planId)}${planType ? `&planType=${encodeURIComponent(planType)}` : ""}${domain ? `&domain=${encodeURIComponent(domain)}` : ""}`
+    : homepageProduct ? siteHref : planHref;
+  /* 예전에 산 계획서·묶음 주문의 결과 — 상담 화면으로 돌아가 바로 작성을 시작한다(?start=1, BusinessIntake) */
   const startsDocument = (product === "plan" || product === "bundle") && !!planId;
   /*
    * 작업실로 보낼 수 있으면(작업실 + 새 대화 화면이 둘 다 켜짐 — STUDIO_REDIRECT) 작업실 대화 칸에서 작성을 시작한다(?start=1 은 그대로).
    * 작업실만 켜져 있으면 작업실이 예전 대화로 되돌려 보내니, 처음부터 예전 대화 화면의 start=1 로 간다.
    */
-  const startHref = startsDocument ? (STUDIO_REDIRECT ? studioHref(planId!, "chat", { start: "1", paid: "1" }) : `/plan/chat?${new URLSearchParams({ planId: planId!, start: "1" }).toString()}`) : null;
+  const startHref = startsDocument ? (STUDIO_REDIRECT ? studioHref(planId!, "chat", { start: "1" }) : `/plan/chat?${new URLSearchParams({ planId: planId!, start: "1" }).toString()}`) : null;
   const doneHref = startHref ?? (homepageProduct ? siteHref : planHref);
   /*
    * 계획서·묶음 결제가 승인되면 누르지 않아도 작성 화면으로 넘어간다(거기서 ?start=1 이 작성을 시작한다).
@@ -74,8 +75,7 @@ export default function PlanPayResult() {
   const autoStart = ok && !!startHref;
   useEffect(() => {
     if (!autoStart || !startHref) return;
-    // 기다리지 않는다 — '결제됐어요' 순간은 작업실이 크게 한 번 보인다(결제 뒤 화면 시안 B, 2026-11-29)
-    const timer = window.setTimeout(() => router.replace(startHref), STUDIO_REDIRECT ? 150 : 1500);
+    const timer = window.setTimeout(() => router.replace(startHref), 1500);
     return () => window.clearTimeout(timer);
   }, [autoStart, startHref, router]);
   const doneLabel = startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 고치러 가기" : product === "domain" ? "도메인 연결하러 가기" : product === "domain-purchase" ? "진행 상황 보기" : "사업계획서로 가기";
@@ -97,7 +97,7 @@ export default function PlanPayResult() {
           loginRequired ? <AppButton href={`/account?next=${encodeURIComponent(`/plan/pay/result?${params.toString()}`)}`} variant="primary" className={`${styles.primary} ${styles.nav}`}>로그인하고 결과 확인<ChevronRight size={18} aria-hidden="true" /></AppButton>
             : <AppButton type="button" onClick={checkPayment} disabled={checking || !orderId} variant="primary" className={`${styles.primary} ${styles.statusAction}`}><RefreshCw size={18} aria-hidden="true" />{checking ? "확인 중" : "결제 결과 확인"}</AppButton>
         ) : (
-          <AppButton href={retryHref} variant="primary" className={`${styles.primary} ${styles.nav}`}>{planId ? "다시 시도하기" : "내 사업으로 가기"}<ChevronRight size={18} aria-hidden="true" /></AppButton>
+          <AppButton href={retryHref} variant="primary" className={`${styles.primary} ${styles.nav}`}>{sellable && planId ? "다시 시도하기" : "내 사업으로 가기"}<ChevronRight size={18} aria-hidden="true" /></AppButton>
         )}
         {/* 큰 단추와 같은 곳으로 가는 작은 링크는 두지 않는다 — 다음 할 일은 단추 하나 */}
       </div>

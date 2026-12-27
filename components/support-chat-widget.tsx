@@ -878,10 +878,10 @@ export function SupportChatWidget({ initialOpen = false, initialChat, initialBad
                         onClick={() => trackFunnel("consult_cta_click", { variant: "main" })}
                       >
                         <Sparkles />
-                        {/* 약관 3조와 같은 말 — 사업 방향 정리는 무료, 사업계획서는 첫 항목만 먼저 보여 주고 나머지는 결제 후 */}
+                        {/* 약관 3조와 같은 말 — 사업 방향 정리도 사업계획서도 무료(로그인) */}
                         <span>
                           <strong>이 내용으로 사업계획서 시작하기</strong>
-                          <small>사업 방향 정리까지는 무료예요 · 사업계획서는 첫 항목을 먼저 보고 결제해요</small>
+                          <small>사업 방향 정리도 사업계획서도 무료예요</small>
                         </span>
                       </a>
                     )}
@@ -1044,7 +1044,7 @@ export function SupportChatWidget({ initialOpen = false, initialChat, initialBad
                 ) : mode === "support" && chat.messages.length === 0 && quickMessages.length === 0 ? (
                   <div className="support-chat-bot-message">
                     <span><img src="/support-agent-avatar-2026.png" alt="" width="34" height="34" /></span>
-                    <div><strong>{operatorMode ? "문의 내용을 남겨 주세요." : "무엇이 궁금한가요?"}</strong><p>{operatorMode ? "확인 후 이 대화창으로 답변해 드릴게요." : "예) 결제한 문서를 다시 내려받고 싶어요 — 이렇게 한 줄로 적어 주세요."}</p></div>
+                    <div><strong>{operatorMode ? "문의 내용을 남겨 주세요." : "무엇이 궁금한가요?"}</strong><p>{operatorMode ? "확인 후 이 대화창으로 답변해 드릴게요." : "예) 만든 문서를 다시 내려받고 싶어요 — 이렇게 한 줄로 적어 주세요."}</p></div>
                   </div>
                 ) : null}
                 {/* 직접 문의 — 입력칸 위 '전달돼요 · 질문 다시 고르기' 줄 대신 말풍선 아래 작은 되돌아가기 하나(2026-11-05 사장님) */}

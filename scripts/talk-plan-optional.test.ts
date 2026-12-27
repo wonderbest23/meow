@@ -10,7 +10,7 @@ import type { TalkCard, TalkEvent } from "../lib/talk/protocol";
  *   c) 코드 문     make_plan 은 ① 첫 사업 문장 차례 ② 이미 권한 뒤 ③ 손님이 거절한 뒤에는 손님이 원할 때만 카드를 낸다(AI 가 불러도) — 결제 카드가 강제로 뜨지 않는다
  *   d) 가짜 AI 20+ 첫 문장  계획서 · 결제 카드 없이 대화가 이어지고, 지금 할 수 있는 일(홈페이지 · 사업자등록)을 말한다. 금액 질문 · '결제' 없음
  *   e) 거절해도 계속  "계획서는 괜찮아요" 뒤에도 홈페이지 · 사업자등록 · 보관함 도구가 돌고, 대출 이야기에도 계획서 카드가 다시 뜨지 않는다. 손님이 원하면 그때 옵션 카드
- *   f) 결제 화면으로 가는 길은 옵션 카드 하나 — 자율 채팅 소스에서 /plan/pay 는 ConfirmPlanCard 안에만
+ *   f) 계획서는 무료(2026-12-27) — 자율 채팅 소스에 결제 화면으로 가는 길이 하나도 없다
  *   g) 계획서 모델  PLAN_ANTHROPIC_MODEL(요금표에 있는 Claude 모델만) — 기본은 지금 그대로, 계획서 쓰기 길(설계도 · 장 · 직접 생성)만 바뀐다
  *   h) 이어 하기 · 저장  다시 들어와도 '사업계획서 만들기'로 이끌지 않는다. 홈페이지 · 보관함 결과 카드와 옵션 카드 표시는 기기 기록에 남는다
  */
@@ -260,21 +260,18 @@ async function main() {
     assert.ok(ignored.result.toolCalls.includes("make_homepage"), "무시하고 다른 일을 해도 그대로 한다");
   });
 
-  await rule("f) 결제 화면으로 가는 길은 옵션 카드 하나 — 자율 채팅 소스의 /plan/pay 는 ConfirmPlanCard 안에만", async () => {
+  await rule("f) 계획서는 무료 — 자율 채팅 소스에 결제 화면으로 가는 길이 없고, 고르는 카드는 무료라고 먼저 말한다", async () => {
     const cards = read("app/plan/talk/TalkCards.tsx");
-    const hits = [...cards.matchAll(/\/plan\/pay/g)];
-    assert.equal(hits.length, 1, "TalkCards 안에 하나");
+    assert.ok(!/\/plan\/pay|결제하기|PACKAGE_AMOUNT/.test(cards.replace(/\/\*[\s\S]*?\*\//g, "")), "TalkCards 에 결제 주소 · 결제 단추 · 값이 없다");
     const from = cards.indexOf("function ConfirmPlanCard("), to = cards.indexOf("\nfunction ", from + 10);
-    assert.ok(hits[0].index! > from && hits[0].index! < to, "ConfirmPlanCard 안");
+    assert.ok(from > 0 && to > from, "ConfirmPlanCard");
     for (const file of ["lib/talk/plan-optional.ts", "lib/talk/tools.ts", "app/plan/talk/Talk.tsx", "lib/talk/resume.ts"]) assert.ok(!/\/plan\/pay/.test(read(file)), `${file} 에는 결제 주소가 없다`);
-    // 옵션 카드는 값을 먼저 보인다(앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다 — 기존 대화와 같은 문구)
+    // 옵션 카드는 무료라는 말을 먼저 보인다 — 웹과 앱이 같은 글
     const confirm = cards.slice(from, to);
-    // 2026-12-20 — 줄 만들기는 표(data/talk/paid-offers.json)를 읽는 함수 하나(lib/talk/paid-offers.ts planOfferLine)로 옮겼다(AI 글과 같은 표). 손님이 보는 글자는 그대로 — 웹은 값, 앱은 값 없이
-    assert.match(confirm, /card\.optional/); assert.match(confirm, /planOfferLine\(nativePlatform\(\) \?\? "web"\)/); assert.match(read("app/plan/talk/TalkCards.tsx"), /const PLAN_OFFER = planOfferLine\(null\);/);
+    // 2026-12-20 — 줄 만들기는 표(data/talk/paid-offers.json)를 읽는 함수 하나(lib/talk/paid-offers.ts planOfferLine)로 옮겼다(AI 글과 같은 표). 손님이 보는 글자는 그대로
+    assert.match(confirm, /card\.optional/); assert.match(confirm, /card\.optional \? PLAN_OFFER : ""/); assert.match(cards, /const PLAN_OFFER = planOfferLine\(\);/);
     const { planOfferLine } = await import("../lib/talk/paid-offers");
-    const { PACKAGE_AMOUNT } = await import("../lib/payments/domain");
-    assert.equal(planOfferLine("web"), `원하시면 만들어 드려요 · 첫 항목 먼저 보기 · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원`, "웹 카드 줄 글자 그대로");
-    for (const platform of ["ios", "android", null] as const) assert.equal(planOfferLine(platform), "원하시면 만들어 드려요 · 첫 항목 먼저 보기", `${platform}: 앱 · 첫 그림 카드 줄 글자 그대로(값 없음)`);
+    assert.equal(planOfferLine(), "무료예요 · 몇 분 걸려요", "카드 줄 글자 그대로");
   });
 
   await rule("g) 계획서 모델 — 기본 그대로, PLAN_ANTHROPIC_MODEL(요금표에 있는 Claude)만, 계획서 쓰기 길만", () => {

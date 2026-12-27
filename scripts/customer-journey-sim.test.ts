@@ -159,7 +159,7 @@ async function main() {
 
   // ── c ──
   let planId = "";
-  await rule("c) 사업 첫마디 → 저장 · 되묻기 → '계획서 만들어 줘' → 고르는 계획서 카드 → 결제 안 한 손님은 결제 길(402), 운영자만 결제 없이", async () => {
+  await rule("c) 사업 첫마디 → 저장 · 되묻기 → '계획서 만들어 줘' → 고르는 계획서 카드 → 산 적 없는 손님도 무료로 열리고(하루 몫), 계획서 결제 길은 닫혀 있다", async () => {
     as(CUSTOMER_UID);
     const first = await send("동네에서 작은 꽃집을 하고 싶어요");
     planId = String(first.events.find((event) => event.type === "plan")?.planId ?? "");
@@ -175,22 +175,32 @@ async function main() {
     try {
       const { resolvePlanAccess } = await import("../lib/plan-builder/access");
       const access = await resolvePlanAccess(undefined, planId);
-      assert.ok(access.authenticated && !access.paid && !access.allAccess, "손님: 로그인 · 결제 전");
-      assert.equal(access.price, 9900, "값 표 한 곳(lib/payments/domain.ts)의 계획서 값");
+      assert.ok(access.authenticated && access.paid && !access.allAccess && !access.paidBefore && !access.hasAnyPaid, "손님: 로그인만 하면 열린다 · 산 적은 없다");
       const queue = await import("../app/api/plan/queue/route");
-      const blocked = await read(queue.POST(req("/api/plan/queue", "POST", { planId, sections: [{ chapterId: "overview", sectionId: "summary" }] })));
-      assert.equal(blocked.status, 402, `결제 안 한 손님은 작성 시작이 결제 길로: ${blocked.text.slice(0, 160)}`);
-      assert.equal(blocked.json?.error, "payment_required"); assert.match(String(blocked.json?.message), /결제/);
+      const opened = await read(queue.POST(req("/api/plan/queue", "POST", { planId, sections: [{ chapterId: "overview", sectionId: "summary" }] })));
+      assert.equal(opened.status, 200, `산 적 없는 손님도 작성이 열린다: ${opened.text.slice(0, 160)}`);
+      // 하루 몫 — 이 손님이 오늘 몫을 다 쓰면 429 와 손님이 읽을 한 줄(결제 이야기 없음)
+      const { startFreePlan, planLimitResponse } = await import("../lib/plan-builder/free-plan");
+      const { PLAN_FREE_DAILY_LIMIT } = await import("../lib/payments/domain");
+      for (let index = 0; index < PLAN_FREE_DAILY_LIMIT; index++) assert.deepEqual(await startFreePlan({ userId: "journey-daily", planId: `daily_${index}` }), { ok: true });
+      const over = await startFreePlan({ userId: "journey-daily", planId: "daily_over", recheckMs: [1] });
+      assert.ok(!over.ok && over.reason === "mine");
+      const limited = planLimitResponse("mine"); const said = await limited.json() as { code: string; message: string };
+      assert.equal(limited.status, 429); assert.equal(said.code, "plan_daily_limit"); assert.ok(/내일 다시/.test(said.message) && !/결제/.test(said.message), said.message);
       const prepare = await import("../app/api/payments/plan/prepare/route");
       const terms = { service: true, privacy: true, aiLimitations: true, refund: true, digitalSupply: true, personalizedDigitalNoRefund: true };
       const noTerms = await read(prepare.POST(req("/api/payments/plan/prepare", "POST", { planId, planType: "startup" })));
       assert.equal(noTerms.status, 400, "필수 약관 동의 없이는 결제 준비가 안 된다"); assert.equal(noTerms.json?.error, "terms_required");
+      const closed = await read(prepare.POST(req("/api/payments/plan/prepare", "POST", { planId, planType: "startup", terms })));
+      assert.equal(closed.status, 410, "사업계획서는 결제가 열리지 않는다"); assert.equal(closed.json?.error, "product_closed"); assert.match(String(closed.json?.message), /무료/);
       as(null);
-      const guest = await read(prepare.POST(req("/api/payments/plan/prepare", "POST", { planId, planType: "startup", terms })));
+      const guest = await read(prepare.POST(req("/api/payments/plan/prepare", "POST", { planId, planType: "startup", product: "domain", terms })));
       assert.equal(guest.status, 401, "로그인 전 결제 준비는 401");
+      const guestQueue = await read(queue.POST(req("/api/plan/queue", "POST", { planId, sections: [{ chapterId: "overview", sectionId: "summary" }] })));
+      assert.ok([401, 404].includes(guestQueue.status), `로그인 전에는 작성이 시작되지 않는다: ${guestQueue.status}`);
       as(OPERATOR_UID);
       const operator = await resolvePlanAccess(undefined, "any-plan");
-      assert.ok(operator.paid && operator.allAccess, "결제 없이 쓰기는 운영자만(같은 결제 기록 0건)");
+      assert.ok(operator.paid && operator.allAccess && operator.paidBefore, "하루 몫과 상관없이 쓰기는 운영자만(같은 결제 기록 0건)");
     } finally { noOrders = false; }
   });
 

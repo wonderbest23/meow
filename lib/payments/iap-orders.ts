@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { getServerSupabase } from "../persistence";
-import { LEGACY_BUNDLE_IAP_AMOUNT, LEGACY_HOMEPAGE_IAP_AMOUNT, LEGACY_IAP_TERMS_MARKER, PREVIOUS_TERMS_FROM_MS, PREVIOUS_TERMS_VERSION, TERMS_VERSION } from "./domain";
+import { LEGACY_BUNDLE_IAP_AMOUNT, LEGACY_HOMEPAGE_IAP_AMOUNT, LEGACY_IAP_TERMS_MARKER, PACKAGE_AMOUNT, PLAN_LAST_SOLD_TERMS_VERSION, PREVIOUS_TERMS_FROM_MS, PREVIOUS_TERMS_VERSION } from "./domain";
 import type { IapCompletionProduct } from "./iap-products";
-import { productAmount, productName } from "./plan-orders";
+import { productName } from "./plan-orders";
 import { isProductionPaymentRuntime } from "./production-runtime";
 import { isEditorPreviewAccount } from "../landing/editor-preview";
 
@@ -62,16 +62,16 @@ export function iapEnvironmentAllowed(input: Pick<IapRecordInput, "platform" | "
   return sandboxPurchaseAllowed(input.email);
 }
 
-/** 주문에 적을 금액 — 판매를 마친 묶음 · 홈페이지 영수증은 결제했던 예전 값 그대로 */
-export function iapOrderAmount(product: IapCompletionProduct, planType: string): number {
+/** 주문에 적을 금액 — 앱에서 파는 상품은 없다. 이미 낸 영수증을 결제했던 값 그대로 적는다 */
+export function iapOrderAmount(product: IapCompletionProduct): number {
   if (product === "bundle") return LEGACY_BUNDLE_IAP_AMOUNT;
   if (product === "homepage") return LEGACY_HOMEPAGE_IAP_AMOUNT;
-  return productAmount(product, planType);
+  return PACKAGE_AMOUNT;
 }
 
-/** 주문에 적을 약관 판 — 판매를 마친 묶음 · 홈페이지는 새 약관으로 판 적이 없어 결제 당시 판(모르면 예전 판 표시) */
+/** 주문에 적을 약관 판 — 앱에서 판 상품은 지금 약관으로 판 적이 없다. 계획서는 마지막으로 팔던 판, 묶음 · 홈페이지는 결제 당시 판(모르면 예전 판 표시) */
 export function iapTermsVersion(product: IapCompletionProduct, purchasedAt?: number | null): string {
-  if (product !== "bundle" && product !== "homepage") return TERMS_VERSION;
+  if (product !== "bundle" && product !== "homepage") return PLAN_LAST_SOLD_TERMS_VERSION;
   return typeof purchasedAt === "number" && Number.isFinite(purchasedAt) && purchasedAt >= PREVIOUS_TERMS_FROM_MS ? PREVIOUS_TERMS_VERSION : LEGACY_IAP_TERMS_MARKER;
 }
 
@@ -85,7 +85,7 @@ export async function recordIapPurchase(input: IapRecordInput): Promise<{ orderI
   const supabase = getServerSupabase();
   if (!supabase) throw new IapOrderError("IAP_STORE_UNAVAILABLE", "결제 기록 저장소에 연결하지 못했습니다.", 503);
   const now = new Date().toISOString();
-  const amount = iapOrderAmount(input.product, input.planType);
+  const amount = iapOrderAmount(input.product);
   const { error } = await supabase.from("payment_orders").insert({
     id: randomUUID(),
     order_id: orderId,

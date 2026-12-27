@@ -18,7 +18,8 @@ import type { ProjectRecord } from "./service-domain";
  *    빌려 쓰면 무료 계정이 돈 드는 AI 라우트를 열게 된다.
  */
 
-const PAYMENT_REQUIRED_MESSAGE = "이 기능은 결제한 사업에서 쓸 수 있어요.";
+/* 예전 방식 사업의 AI 기능 — 2026-12-27 계획서가 무료가 된 뒤에도 새로 열지 않는다(예전 구매자만). 같은 일은 대화에서 무료로 한다 */
+const PAYMENT_REQUIRED_MESSAGE = "이 기능은 예전에 구매한 사업에서만 쓸 수 있어요. 사업계획서와 홈페이지는 대화에서 무료로 만들 수 있어요.";
 
 export type PlanEntitlementDeps = { paidPlanEntitlement: typeof paidPlanEntitlement; paidHomepagePlanIds: typeof paidHomepagePlanIds };
 const defaultDeps: PlanEntitlementDeps = { paidPlanEntitlement, paidHomepagePlanIds };

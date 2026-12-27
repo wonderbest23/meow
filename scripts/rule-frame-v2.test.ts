@@ -258,7 +258,6 @@ rule("F8 결제 — 흰 바탕 · 테두리 카드(그림자 없음) · 아래 �
   assert.equal(icon.background, "var(--frame-tint)"); assert.equal(icon.color, L.accent);
   const bar = decl(css, ".payBar");
   assert.equal(bar["border-top"], L.hair); assert.equal(bar["box-shadow"], "none"); assert.equal(bar.background, L.page);
-  assert.equal(decl(css, ".answers").border, L.hair);
   // 틀 · 단추는 그대로 — 결제 단추는 공통 주 단추(틀 안에서 납작한 검정), 주소 · 흐름은 건드리지 않는다
   assert.match(read("app/plan/pay/page.tsx"), /<AppFrame title="결제" backHref=\{payBackHref\(one\(query\.product\), one\(query\.planId\)\)\}>/);
   assert.match(read("app/plan/pay/result/page.tsx"), /<AppFrame title="결제 결과" backHref=\{payResultBackHref\(one\(query\.product\), one\(query\.planId\)\)\}>/);

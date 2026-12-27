@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
-import { resolvePlanAccess, checkSectionAccess } from "../../../../lib/plan-builder/access";
+import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
+import { planLimitResponse, startFreePlan } from "../../../../lib/plan-builder/free-plan";
 import { PLAN_BLUEPRINT } from "../../../../lib/plan-builder/blueprint";
 import { pendingSectionKeys } from "../../../../lib/plan-builder/pending-sections";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
@@ -73,36 +74,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "login_required", message: "로그인 후 이용할 수 있어요." }, { status: 401 });
   }
 
-  /*
-   * 섹션마다 권한을 따로 본다 — 무료 구간을 넘는 섹션이 섞여 있으면
-   * 그것만 빼고 나머지를 만든다. 통째로 거절하면 무료 사용자는 아무것도 못 만든다.
-   */
+  // 계획서 틀에 있는 항목만 — 모르는 항목은 뺀다
   const allowed: Array<{ chapterId: string; sectionId: string }> = [];
-  let blocked = 0;
   for (const item of body.sections.slice(0, 40)) {
     const chapter = PLAN_BLUEPRINT.find((c) => c.id === item.chapterId);
     const section = chapter?.sections.find((s) => s.id === item.sectionId);
-    if (!chapter || !section) continue;
-    const key = `${chapter.id}/${section.id}`;
-    if (checkSectionAccess(access, key) !== "ok") {
-      blocked += 1;
-      continue;
-    }
-    allowed.push({ chapterId: chapter.id, sectionId: section.id });
+    if (chapter && section) allowed.push({ chapterId: chapter.id, sectionId: section.id });
   }
-
-  if (allowed.length === 0) {
-    return NextResponse.json(
-      { error: "payment_required", message: "사업계획서 작성은 결제한 뒤에 시작해요. 결제를 마치면 바로 이어서 쓸 수 있어요.", blocked },
-      { status: 402 },
-    );
-  }
+  if (allowed.length === 0) return NextResponse.json({ error: "unknown_sections", message: "만들 항목을 찾지 못했어요. 계획서를 다시 열어 주세요." }, { status: 400 });
 
   const workflow = await workflowBinding();
   if (!workflow) {
     // 로컬 개발에는 워크플로 바인딩이 없다 — 브라우저가 직접 만들도록 알린다
-    return NextResponse.json({ started: false, supported: false, queued: 0, blocked });
+    return NextResponse.json({ started: false, supported: false, queued: 0 });
   }
+
+  // 이 계획서를 처음 쓰기 시작하면 오늘 몫을 하나 쓴다(free-plan.ts)
+  const start = await startFreePlan({ userId: access.userId ?? "", planId: plan.id, paidBefore: access.paidBefore });
+  if (!start.ok) return planLimitResponse(start.reason);
 
   /*
    * 실행 아이디를 결정적으로 만든다 — 같은 플랜으로 1분 안에 다시 오면
@@ -118,7 +107,7 @@ export async function POST(request: Request) {
       id: instanceId,
       params: { ownerHash: identity.hash, planId: plan.id, sections: allowed },
     });
-    return NextResponse.json({ started: true, supported: true, runId: run.id, queued: allowed.length, blocked });
+    return NextResponse.json({ started: true, supported: true, runId: run.id, queued: allowed.length });
   } catch (error) {
     /*
      * 아이디 충돌 = 방금 같은 플랜으로 이미 시작된 런이 있다 — 그 런이 일을
@@ -127,9 +116,9 @@ export async function POST(request: Request) {
      */
     const existing = await workflow.get(instanceId).catch(() => null);
     if (existing) {
-      return NextResponse.json({ started: true, supported: true, runId: instanceId, deduped: true, queued: allowed.length, blocked });
+      return NextResponse.json({ started: true, supported: true, runId: instanceId, deduped: true, queued: allowed.length });
     }
     console.error("[plan-queue] workflow create 실패:", error instanceof Error ? error.message : error);
-    return NextResponse.json({ started: false, supported: true, queued: 0, blocked }, { status: 500 });
+    return NextResponse.json({ started: false, supported: true, queued: 0 }, { status: 500 });
   }
 }

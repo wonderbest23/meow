@@ -62,7 +62,6 @@ function BusinessCoach() {
   const [login, setLogin] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [runStatus, setRunStatus] = useState<string | null>(null);
-  const [paid, setPaid] = useState(false);
   const [view, setView] = useState<"chat" | "brief">("chat");
   const [changed, setChanged] = useState<CoachField["key"][]>([]);
   const [unseen, setUnseen] = useState(false);
@@ -92,7 +91,6 @@ function BusinessCoach() {
     // 사업 이름이 바뀌면 왼쪽 목록에 알린다(대화는 서버에만 저장해 목록이 옛 이름을 보였다)
     if (data.plan && (before?.planId !== data.plan.planId || before.title !== data.plan.title)) announcePlanTitle({ planId: data.plan.planId, title: data.plan.title, updatedAt: data.plan.updatedAt ?? "" });
     if (data.authenticated !== undefined) setAuthenticated(data.authenticated);
-    if (data.paid !== undefined) setPaid(data.paid);
     if (data.runStatus !== undefined) setRunStatus(data.runStatus);
   }, []);
   const refresh = useCallback(async (id?: string, signal?: AbortSignal) => {
@@ -128,7 +126,7 @@ function BusinessCoach() {
     setLoaded(false); setLoadFailed(false); setError(""); setLogin(false);
     setBusy(false); setOptimistic(null); setView("chat");
     setChanged([]); setUnseen(false); setEditDirty(false); follow.current = true;
-    accept({ plan: null, paid: false, runStatus: null });
+    accept({ plan: null, runStatus: null });
     storageKey.current = `coach-input:${query.get("planId") ?? "new"}`;
     try {
       const draft = sessionStorage.getItem(storageKey.current);
@@ -225,9 +223,9 @@ function BusinessCoach() {
   }
   /* 계획서를 여는 중 — 서버와 맞추는 동안 단추를 잠가 여러 번 눌러 동기화가 겹치지 않게 */
   const [opening, setOpening] = useState(false);
-  async function openDocument(pay = false) {
+  async function openDocument() {
     if (!plan || opening) return; setError(""); setOpening(true);
-    try { await hydrateFromServer(); setActivePlan(plan.planId); router.push(pay ? `/plan/pay?planId=${encodeURIComponent(plan.planId)}&planType=${encodeURIComponent(plan.planType)}` : `/plan/document?planId=${encodeURIComponent(plan.planId)}`); }
+    try { await hydrateFromServer(); setActivePlan(plan.planId); router.push(`/plan/document?planId=${encodeURIComponent(plan.planId)}`); }
     catch { setError("계획서를 열지 못했어요. 잠시 후 다시 시도해 주세요."); setOpening(false); }
   }
   function edit(value: string) { setView("chat"); setText(value); pendingId.current = null; window.setTimeout(() => input.current?.focus(), 0); }
@@ -244,8 +242,8 @@ function BusinessCoach() {
   }
 
   const actions = <>
-    {generating ? <div className={styles.generation} role="status"><span>계획서를 작성하고 있어요</span><progress aria-label="문서 제작 진행" value={completed} max={targetKeys.length} /><small>{completed}/{targetKeys.length}개 항목 완료 · 서버에서 계속 제작합니다.</small></div> : documentCurrent ? <><p className={styles.completionLabel}><Check size={15} aria-hidden="true" />{completed >= (plan?.total ?? Infinity) ? "계획서 작성 완료" : "미리보기 준비 완료"}</p><AppButton variant="primary" className={`${styles.primary} ${styles.finishButton}`} disabled={opening} onClick={() => void openDocument()}><FileCheck2 size={22} aria-hidden="true" /><span>{opening ? "계획서를 여는 중…" : "계획서 보기"}</span><ChevronRight size={20} aria-hidden="true" /></AppButton>{!paid && <AppButton variant="text" className={styles.textButton} disabled={opening} onClick={() => void openDocument(true)}>전체 문서와 파일 제작 신청</AppButton>}</> : <>
-      <small>{plan?.hasDocuments ? "업데이트 필요 · 기존 문서는 그대로 보관 중이에요." : !authenticated ? "로그인 후 제작할 수 있어요. 지금 대화는 그대로 이어집니다." : !paid ? "결제한 뒤에 문서 작성을 시작해요. 누르면 결제 화면으로 이동해요." : "확인한 사업안으로 문서를 만들어요."}</small>
+    {generating ? <div className={styles.generation} role="status"><span>계획서를 작성하고 있어요</span><progress aria-label="문서 제작 진행" value={completed} max={targetKeys.length} /><small>{completed}/{targetKeys.length}개 항목 완료 · 서버에서 계속 제작합니다.</small></div> : documentCurrent ? <><p className={styles.completionLabel}><Check size={15} aria-hidden="true" />{completed >= (plan?.total ?? Infinity) ? "계획서 작성 완료" : "미리보기 준비 완료"}</p><AppButton variant="primary" className={`${styles.primary} ${styles.finishButton}`} disabled={opening} onClick={() => void openDocument()}><FileCheck2 size={22} aria-hidden="true" /><span>{opening ? "계획서를 여는 중…" : "계획서 보기"}</span><ChevronRight size={20} aria-hidden="true" /></AppButton></> : <>
+      <small>{plan?.hasDocuments ? "업데이트 필요 · 기존 문서는 그대로 보관 중이에요." : !authenticated ? "로그인하면 무료로 만들 수 있어요. 지금 대화는 그대로 이어집니다." : "확인한 사업안으로 문서를 만들어요."}</small>
       {!authenticated ? <AppButton variant="primary" className={styles.primary} href={loginHref}>로그인하고 계획서 만들기<ChevronRight size={18} aria-hidden="true" /></AppButton> : <AppButton variant="primary" className={styles.primary} disabled={blocked} onClick={() => void submit("", "prepare")}>{plan?.hasDocuments ? "수정 내용을 계획서에 반영하기" : "이 내용으로 계획서 만들기"}</AppButton>}
       {(plan?.hasDocuments || !!plan?.completed.length) && <AppButton variant="text" className={styles.textButton} disabled={opening} onClick={() => void openDocument()}>기존 계획서 보기</AppButton>}
     </>}

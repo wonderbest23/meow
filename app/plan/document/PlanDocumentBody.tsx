@@ -20,7 +20,6 @@ import { useDocumentEdits } from "./use-document-edits";
 import { coachDocumentRevision, currentBusinessDesign, readCoach } from "../../../lib/plan-builder/coach";
 import type { DocumentReviewSource } from "./DocumentSourceReview";
 import { buildExecutiveSummary, hasExecutiveSummaryContent, type ExecutiveSummary } from "../../../lib/plan-builder/executive-summary";
-import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
 import { businessHubState } from "../../../lib/plan-builder/business-hub";
 import { businessDisplayName } from "../../../lib/plan-builder/business-name";
 import { showNotice } from "../../../components/confirm-dialog";
@@ -65,8 +64,8 @@ export function PlanDocumentBody() {
   /* 주소의 사업이 없다(지웠거나 다른 계정 것) */
   const [missing, setMissing] = useState(false);
   const [isSample, setIsSample] = useState(false);
-  /** 이 문서의 결제 상태 — null이면 확인 중. 잠겨 있으면 버튼에 미리 보여준다 */
-  const [access, setAccess] = useState<{ paid: boolean; price: number } | null>(null);
+  /** 로그인한 사람의 화면인지 — null이면 확인 중. 계획서는 무료라 로그인만 본다(2026-12-27) */
+  const [access, setAccess] = useState<{ paid: boolean } | null>(null);
   const [accessError, setAccessError] = useState(false);
   const [documentPlanId, setDocumentPlanId] = useState<string | null>(null);
   /*
@@ -187,8 +186,8 @@ export function PlanDocumentBody() {
         if (!isSamplePlan(p.id)) {
           fetch(`/api/plan/access?planType=${encodeURIComponent(p.planType)}&planId=${encodeURIComponent(p.id)}`)
             .then((r) => { if (!r.ok) throw new Error("access unavailable"); return r.json(); })
-            // 결제 확인을 못 했다(unavailable)를 '미결제'로 읽지 않는다 — 결제한 사람에게 결제하라고 했다
-            .then((d) => { if (d.unavailable) throw new Error("access unavailable"); if (alive) setAccess({ paid: !!d.paid, price: Number(d.price) || PACKAGE_AMOUNT }); })
+            // 확인하지 못했다(unavailable)를 '로그인 안 함'으로 읽지 않는다
+            .then((d) => { if (d.unavailable) throw new Error("access unavailable"); if (alive) setAccess({ paid: !!d.paid }); })
             .catch(() => { if (alive) setAccessError(true); });
         }
       }
@@ -229,7 +228,7 @@ export function PlanDocumentBody() {
     edits.save(key, nextHtml);
   }
 
-  /** 완성한 계획서로 발표용 PPT를 만든다(결제 확인은 서버가 한다). */
+  /** 완성한 계획서로 발표용 PPT를 만든다(로그인 · 하루 몫 확인은 서버가 한다). */
   async function handleDeck() {
     if (sections.length) await deck.startOrDownload();
   }
@@ -255,11 +254,7 @@ export function PlanDocumentBody() {
           sections: exportSections,
         }),
       });
-      if (res.status === 402) {
-        await showNotice("PDF·Word 내려받기는 결제 후 이용할 수 있어요. 결제 화면으로 이동할게요.", { confirmLabel: "결제 화면으로" });
-        goPay();
-        return false;
-      }
+      if (res.status === 401) { goLogin(); return false; }
       if (!res.ok) {
         const failure = await res.json().catch(() => ({}));
         throw new Error(failure.message || "파일을 만들지 못했어요. 저장된 문서는 그대로 있어요.");
@@ -277,13 +272,13 @@ export function PlanDocumentBody() {
     }
   }
 
-  const locked = !isSample && access !== null && !access.paid;
+  const loggedOut = !isSample && access !== null && !access.paid;
   const busy = exporting !== null || !sections.length || isSample || edits.pending;
 
   /*
    * 예시의 PDF·Word 는 미리 구워 둔 파일을 그냥 내려준다.
    *
-   * 예시는 결제 대상이 아니라서 /api/plan/document 가 막는다. 서버 검사에 예외를
+   * 예시는 내 사업이 아니라서 /api/plan/document 가 막는다. 서버 검사에 예외를
    * 내면 그 구멍으로 실제 문서도 새어 나가므로, 파일을 미리 만들어 두고
    * (scripts/bake-sample-files.mts) 정적 파일로 건넨다. 누를 때마다 만들지
    * 않으니 기다림도 없다.
@@ -300,23 +295,21 @@ export function PlanDocumentBody() {
     return `/samples/${samplePlanId}.${ext}`;
   }
 
-  /** 결제 전이면 서버 왕복 없이 바로 결제 화면으로 */
-  function goPay() {
+  /** 로그인이 풀렸으면 서버 왕복 없이 로그인 화면으로 — 마치면 이 계획서로 돌아온다 */
+  function goLogin() {
     if (!documentPlanId) return;
-    router.push(`/plan/pay?planId=${encodeURIComponent(documentPlanId)}&planType=${encodeURIComponent(planType)}`);
+    router.push(`/account?next=${encodeURIComponent(`/plan/document?planId=${encodeURIComponent(documentPlanId)}`)}`);
   }
 
-  /* 결제 전인데 아직 안 쓴 항목 — 문서 끝에 목차로 보여 준다(작성 중 · 예시 · 결제 확인 전에는 없다) */
-  const lockedOutline = useMemo(() => {
-    if (!locked || writing || !sections.length) return null;
+  /* 아직 안 쓴 항목 — 문서 끝에 목차로 보이고 바로 이어 쓰게 한다(작성 중 · 예시 · 만들지 못한 항목 안내가 떠 있을 때는 없다). 예전에 첫 항목만 받은 계획서가 여기 걸린다 */
+  const restOutline = useMemo(() => {
+    if (isSample || writing || !sections.length || missingTitles.length || !coachHref) return null;
     const written = new Set(sections.map(section => section.key));
     const titles = new Map<string, string>(chaptersForType(planType).flatMap(chapter => chapter.sections.map(section => [`${chapter.id}/${section.id}`, section.title] as const)));
     const chapters = arrangement.map(part => ({ name: part.title, items: part.keys.flatMap(key => written.has(key) ? [] : titles.get(key) ?? []) })).filter(chapter => chapter.items.length);
     const count = chapters.reduce((sum, chapter) => sum + chapter.items.length, 0);
-    return count ? { chapters, count, price: access?.price ?? PACKAGE_AMOUNT, onPay: goPay } : null;
-    // goPay 는 사업 번호·종류만 본다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locked, writing, sections, planType, arrangement, access?.price, documentPlanId]);
+    return count ? { chapters, count, href: `${coachHref}&start=1` } : null;
+  }, [isSample, writing, sections, missingTitles, coachHref, planType, arrangement]);
 
   async function retryAccess() {
     if (!documentPlanId) return;
@@ -326,7 +319,7 @@ export function PlanDocumentBody() {
       if (!response.ok) throw new Error("access unavailable");
       const data = await response.json();
       if (data.unavailable) throw new Error("access unavailable");
-      setAccess({ paid: !!data.paid, price: Number(data.price) || PACKAGE_AMOUNT });
+      setAccess({ paid: !!data.paid });
     } catch { setAccessError(true); }
   }
 
@@ -422,7 +415,7 @@ export function PlanDocumentBody() {
     grouped={grouped} numbering={numbering} subs={subs} isSample={isSample} coachHref={coachHref}
     notice={contextNotice} editStates={edits.states} onSave={saveEdit} onDraft={edits.stage}
     restoreKeys={edits.restoreKeys} onRestore={edits.restore} onRetrySave={edits.retry} onDiscardDraft={edits.discard}
-    exporting={exporting} locked={locked} paid={!isSample && access?.paid === true} lockedOutline={lockedOutline} accessPending={!isSample && access === null}
+    exporting={exporting} loggedOut={loggedOut} paid={!isSample && access?.paid === true} restOutline={restOutline} accessPending={!isSample && access === null}
     accessError={accessError} onRetryAccess={() => void retryAccess()}
     deckStatus={isSample ? "" : deck.message} deckLabel={isSample ? "PPT 샘플 내려받기" : deck.label}
     error={deckError || deck.error} onDownload={async (format, view) => {
@@ -437,7 +430,7 @@ export function PlanDocumentBody() {
       }
       if (edits.hasPending()) { setDeckError("고친 내용을 먼저 저장한 뒤 파일을 받아 주세요."); return false; }
       setDeckError(null);
-      if (locked) { goPay(); return false; }
+      if (loggedOut) { goLogin(); return false; }
       if (format === "pptx") { void handleDeck(); return false; }
       return handleExport(format, view);
     }} canDownload={(format, view) => !!sampleFile(format) || (view === "summary" ? !!summary && exporting === null && !isSample && !edits.pending && format !== "pptx" : !busy && (format !== "pptx" || (!deck.busy && deck.canRequest)))} />;

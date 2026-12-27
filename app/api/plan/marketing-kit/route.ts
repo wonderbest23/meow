@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireAuthenticatedIdentity } from "../../../../lib/api-auth";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
-import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
+import { planLimitMessage, startPlanExtra } from "../../../../lib/plan-builder/free-plan";
 import { resolveLLMConfig } from "../../../../lib/llm/config";
 import { completeJson } from "../../../../lib/llm/complete";
 import { withUsageContext } from "../../../../lib/llm/usage-context";
@@ -16,7 +16,7 @@ const bodySchema = z.object({ planId: z.string().min(1).max(60) }).strict();
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 
 /*
- * 홍보 키트 + SNS 4주 운영표 만들기. 결제한 사업만 쓸 수 있고, AI 비용을 지키려고 사람마다 하루 5번까지만 만든다.
+ * 홍보 키트 + SNS 4주 운영표 만들기. 로그인하면 쓸 수 있고, AI 비용을 지키려고 사람마다 하루 5번 · 모두 합쳐 하루 몫(free-plan.ts) 안에서만 만든다.
  * 결과는 돌려주기만 하고, 저장은 화면이 사업 기록(__marketing_kit)에 한다 — 사람이 고친 글을 서버가 덮지 않게.
  */
 export async function POST(request: Request) {
@@ -29,13 +29,13 @@ export async function POST(request: Request) {
     const identity = await requireAuthenticatedIdentity();
     const plan = (await loadPlanState(identity.hash)).plans.find(item => item.id === parsed.data.planId);
     if (!plan) return json({ error: { code: "PLAN_NOT_FOUND", message: "사업을 찾을 수 없어요." } }, 404);
-    const access = await resolvePlanAccess(plan.planType, plan.id);
-    if (!access.paid) return json({ error: { code: "PAYMENT_REQUIRED", message: "홍보 키트는 결제한 사업에서 만들 수 있어요." } }, 402);
-    /* 하루 5번은 계정마다 — 결제·사업 확인을 통과한 실제 생성 요청만 센다 */
+    /* 하루 5번은 계정마다 — 로그인·사업 확인을 통과한 실제 생성 요청만 센다 */
     const limited = await enforceRateLimit("marketing-kit", request, { key: identity.hash, limit: 5, windowMs: 24 * 60 * 60_000, message: "홍보 키트는 하루 5번까지 만들 수 있어요. 내일 다시 시도해 주세요." });
     if (limited) return limited;
     const config = resolveLLMConfig(identity.hash, "anthropic");
     if (!config) return json({ error: { code: "AI_UNAVAILABLE", message: "지금은 홍보 키트를 만들 수 없어요. 잠시 후 다시 시도해 주세요." } }, 503);
+    const slot = await startPlanExtra({ userId: identity.userId });
+    if (!slot.ok) return json({ error: { code: "DAILY_LIMIT", message: planLimitMessage(slot.reason, "extra") } }, slot.reason === "unavailable" ? 503 : 429);
     const prompt = marketingKitPrompt(plan);
     /*
      * 형식이 깨진 답(JSON이 아니거나 칸이 모자람)이면 한 번만 다시 부른다. 금지 표현은 걸린 말만 고쳐 쓰고(kit.ts), 고쳐도 못 쓰면 실패로 둔다.

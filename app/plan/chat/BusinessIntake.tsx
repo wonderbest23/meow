@@ -2,7 +2,6 @@
 
 import { koreanNumeralsToDigits } from "../../../lib/plan-builder/answer-number";
 import { chaptersForType } from "../../../lib/plan-builder/blueprint";
-import { PREVIEW_SECTION_COUNT } from "../../../lib/plan-builder/free-tier";
 import { createPortal } from "react-dom";
 import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -41,7 +40,6 @@ import { meaninglessText, NOT_A_BUSINESS_HINT } from "../../../lib/plan-builder/
 import { businessDescriptionText, incompleteChoiceText, isGreetingOnly, nextRefinementQuestion, questionPromptText } from "./intake-ui/model";
 import { composerEnterSends, composerLimitNote, resultUpdateNotice, resumeSummary, visibleComposerText } from "./intake-ui/guidance";
 import { nativePlatform } from "../../../lib/native-app";
-import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
 import { LANDING_IDEA_PARAM, clearLandingIdea, readLandingIdea, stashLandingIdea, withoutLandingIdea } from "../../../lib/plan-builder/landing-idea";
 import { ENTRY_PARAM, isEntryMode, STUDIO_PATH, studioHref, type StudioTab } from "../../../lib/plan-builder/studio";
 import { homepageHref } from "../../../lib/plan-builder/journey";
@@ -66,6 +64,7 @@ import { AgentTurn, savedAgentTurn, type AgentChatTurn } from "./intake-ui/Agent
 import { agentOfferEntries } from "./intake-ui/AgentOffer";
 import { agentChatReply } from "../../../lib/agent/chat-ask";
 import { useBackLayer } from "../../../lib/client/back-stack";
+import { PLAN_LIMIT_CODE } from "../../../lib/payments/domain";
 
 type SaveStatus = "saved" | "draft" | "saving" | "failed" | "conflict";
 type CommandInput = Omit<IntakeCommand, "requestId" | "revision" | "planId">;
@@ -81,7 +80,7 @@ function rememberLastIntake(planId: string, signedIn: boolean) {
 /** 로그인 전 방문자에게 질문 대신 보여 주는 첫 화면 — 안내 버튼을 한 번 더 누르지 않게 로그인 폼을 바로 펼친다. 로그인하면 지금 주소(새 대화·사업)로 돌아온다. */
 /*
  * 로그인이 필요한 대화 칸.
- * 작업실(guestStudio, PC · 휴대폰): 안내 상자를 세워 두지 않고 완성 예시 작업실로 보낸다 — 결제한 사람의 작업실처럼 왼쪽에 만들어진 사업,
+ * 작업실(guestStudio, PC · 휴대폰): 안내 상자를 세워 두지 않고 완성 예시 작업실로 보낸다 — 실제로 쓰는 사람의 작업실처럼 왼쪽에 만들어진 사업,
  * 오른쪽에 그 계획서가 보이고 로그인 · 회원가입은 왼쪽 아래에 있다(대표 요청 2026-11-14). 오던 주소는 적어 두었다가 로그인 뒤 그리로 돌아간다.
  * 작업실 밖(예전 대화 화면): 예시만 볼 수 있다는 안내와 예시 아래에 로그인 폼을 그 자리에 펼친다.
  */
@@ -223,11 +222,9 @@ function friendlyError(caught: unknown): string | null {
  * 예전엔 둘 다 '사업 정보를 불러오지 못했어요 · 최신 내용 불러오기'로 보여 무엇을 해야 할지 몰랐다(점검 2026-10-23).
  */
 const SESSION_LOST_TEXT = "로그인이 풀렸어요. 입력한 내용은 이 기기에 보관해 뒀어요.";
-/** 결제 직후 큰 체크를 보일 때까지(ms 시각) — 대화 칸이 다시 그려져도 이어 보이게 모듈에 둔다 */
-let paidMomentUntil = 0;
 const BUSY_TEXT = "요청이 잠시 많아요. 잠시 후 다시 시도해 주세요.";
 /** 손님이 '사업계획서 만들기'를 누른 뒤 단추 아래 한 줄 — 로그인 창은 바로 뜬다. 오류가 아니라 안내라 옅은 글자로(빨간 알림 아님) */
-const PREPARE_LOGIN_NOTE = "로그인하면 첫 항목을 바로 볼 수 있어요";
+const PREPARE_LOGIN_NOTE = "로그인하면 바로 써 드려요";
 class SnapshotError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
@@ -385,7 +382,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    * 예전에 전문가 방식(depth 값)으로 저장된 사업도 같은 방식으로 이어 간다(서버는 그 값을 읽지 않는다, scripts/no-expert-mode.test.ts).
    */
   const [busy, setBusy] = useState(false);
-  // '사업계획서 만들기' 대기 표시 — 결제 화면으로 넘어가는 동안(주소 이동은 몇 초 걸린다)에도 유지한다(대표 지적 2026-10-16: 눌러도 멈춘 것 같았다)
+  // '사업계획서 만들기' 대기 표시 — 서버가 받을 때까지 유지한다(대표 지적 2026-10-16: 눌러도 멈춘 것 같았다)
   const [preparing, setPreparing] = useState(false);
   /* '사업계획서 만들기'가 실패했는지 — 답은 저장돼 있으니 맨 위에 '저장하지 못했어요' 대신 '작성을 시작하지 못했어요 · 다시 시도'(점검 2026-11-16) */
   const [prepareFailed, setPrepareFailed] = useState(false);
@@ -394,7 +391,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    * 예전엔 6초쯤 '사업계획서 준비하고 있어요'가 돈 뒤 빨간 '작성을 시작하지 못했어요 · 로그인하고 이어가기'가 떠 오류처럼 보였다(2026-11-17 사장님).
    */
   const [prepareLoginAsked, setPrepareLoginAsked] = useState(false);
-  const leavingForPay = useRef(false);
+  /* 하루 몫이 차서 오늘은 시작하지 않은 것 — 다시 눌러도 오늘은 같으니 실패로 띄우지 않고, 서버가 준 한 줄(내일 다시)을 단추 아래에 둔다 */
+  const [prepareLimitNote, setPrepareLimitNote] = useState("");
   /* 작업실: 이 화면에서 지켜본 계획서 작성이 방금 끝났는지 — 진행 카드 자리에 마무리 말(계획서 보기 · 홈페이지 만들기)을 남긴다 */
   const [justFinished, setJustFinished] = useState(false);
   const sawGenerating = useRef(false);
@@ -419,8 +417,6 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     const saved = agentPlanId ? savedAgentTurn(agentPlanId) : null;
     if (saved) setAgentTurns(current => (current.planId === agentPlanId && current.turns.length ? current : { planId: agentPlanId, turns: [saved] }));
   }, [agentPlanId]);
-  /* 결제 여부를 '사업계획서 만들기'·'전체 받기'가 보일 때 미리 알아 둔다 — 결제 전에 첫 항목을 이미 받았으면 누르는 즉시 결제 화면으로(서버 왕복 두 번을 건너뛴다). 작성 여부는 서버가 다시 막는다 */
-  const [payAccess, setPayAccess] = useState<{ planId: string; paid: boolean; authenticated: boolean } | null>(null);
   const router = useRouter();
   /* 화면 안 이동 — 작업실 안에서는 같은 사업의 화면이면 탭만 바꾸고(나머지는 작업실이 실제로 이동), 밖에서는 예전처럼 router */
   const navigate = (href: string) => { if (studioNav) studioNav.push(href); else router.push(href); };
@@ -565,7 +561,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     const controller = new AbortController();
     controllers.current.add(controller);
     const timeout = window.setTimeout(() => controller.abort(), 20000);
-    setLoaded(false); setLoadFailed(false); setNewEntry(startNew); setError(""); setLogin(false); setPrepareLoginAsked(false); setPreparedRevision(null); setResume(""); setConnectionError(false); setView("input"); setOwnerChanged(false); setSessionLost(false); setPlanLimit(false);
+    setLoaded(false); setLoadFailed(false); setNewEntry(startNew); setError(""); setLogin(false); setPrepareLoginAsked(false); setPrepareLimitNote(""); setPreparedRevision(null); setResume(""); setConnectionError(false); setView("input"); setOwnerChanged(false); setSessionLost(false); setPlanLimit(false);
     busyRef.current = false; setBusy(false); planRef.current = null; setPlan(null); setPreview(null); ownerScope.current = null; lastDesign.current = ""; setAmountCheck(null); setJustFinished(false); sawGenerating.current = false; runFinishedAt.current = null;
     setEditTarget(null); setStudioText(""); setChatEditLocal(false); setChatSent(false);
     draftRef.current = emptyDraft(); setDraft(draftRef.current); conflictRef.current = false; earlyAction.current = null;
@@ -741,7 +737,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     const lastSaid = planRef.current?.coach.messages.filter(message => message.role === "user").at(-1)?.text.trim();
     if (SENT_BUBBLE_ACTIONS.has(pending.command.action) && pending.command.message?.trim() && pending.command.message.trim() !== lastSaid) setSentBase({ requestId: pending.command.requestId, users: planRef.current?.coach.messages.filter(message => message.role === "user").length ?? 0 });
     else setSentBase(null);
-    busyRef.current = true; setBusy(true); setStatus("saving"); setError(""); setLogin(false); setResume(""); setPrepareFailed(false);
+    busyRef.current = true; setBusy(true); setStatus("saving"); setError(""); setLogin(false); setResume(""); setPrepareFailed(false); setPrepareLimitNote("");
     // Keep the edited question visible until acknowledgement; a failed request must retain its composer.
     writeDraft({ ...draftRef.current, pending });
     // 기다리는 답이 더 있으면 그 답까지 얹어 그린다 — 서버 응답 사이에 이미 넘긴 질문이 다시 나타나지 않게
@@ -805,12 +801,9 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
           if (data?.code === "owner_changed" || data?.ownerScope && data.ownerScope !== ownerScope.current) { freezeForOwnerChange(); return; }
         }
       }
-      // 결제한 계획서는 답을 바꾸지 않는다(서버 paid_locked · rewrite_closed) — 충돌로 막지 않고 한 줄로 알린다. 적은 글은 입력칸에 남긴다
+      // 쓰기 시작한 계획서는 답을 바꾸지 않는다(서버 paid_locked · rewrite_closed) — 충돌로 막지 않고 한 줄로 알린다. 적은 글은 입력칸에 남긴다
       if (response.status === 409 && (data?.code === "paid_locked" || data?.code === "rewrite_closed")) {
-        // 결제한 줄 몰랐던 화면이면 지금 알게 한다 — 다음 말부터는 질문으로 보낸다
-        const lockedPlan = planRef.current;
-        if (lockedPlan) setPayAccess(current => ({ planId: lockedPlan.planId, paid: true, authenticated: current?.authenticated ?? true }));
-        writeDraft({ ...draftRef.current, pending: null }); setStatus("saved"); setError(data.message || "결제한 사업계획서는 답을 바꾸지 않아요. 글은 계획서에서 직접 고칠 수 있어요."); return;
+        writeDraft({ ...draftRef.current, pending: null }); setStatus("saved"); setError(data.message || "쓰기 시작한 사업계획서는 답을 바꾸지 않아요. 글은 계획서에서 직접 고칠 수 있어요."); return;
       }
       // 앞 요청을 아직 처리 중이라는 답(ai_busy)은 '다른 곳에서 바뀜'이 아니다 — 화면을 잠그지 않고, 적은 글은 그대로 둔 채 한 줄만 알린다(2026-11-29 운영: '다른 곳에서 바뀌었어요'로 잠겼다)
       if (response.status === 409 && data?.code === "ai_busy") { writeDraft({ ...draftRef.current, pending: null }); setStatus("failed"); setError("앞 요청을 정리하고 있어요. 끝나면 다시 보내 주세요."); return; }
@@ -819,17 +812,15 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
         setStatus("conflict"); setError(data?.message || "다른 곳에서 이 사업의 내용이 바뀌었어요. 최신 내용을 불러온 뒤 답변을 다시 확인해 주세요."); return;
       }
       if (data?.loginRequired) setLoginGate(true);
-      // 결제 전에는 첫 항목만 쓴다(free-tier.ts PREVIEW_SECTION_COUNT) — 그 뒤는 이 사업의 결제 화면으로 보낸다. 결제가 끝나면 ?start=1 로 돌아와 이어서 작성한다.
-      if (response.status === 402 && data?.code === "payment_required" && pending.command.action === "prepare" && planRef.current) {
-        writeDraft({ ...draftRef.current, pending: null });
-        leavingForPay.current = true;
-        navigate(payHref(planRef.current));
-        return;
-      }
       if (!response.ok || data?.login) {
         setLogin(!!data?.login || response.status === 401);
         if (pending.command.action === "prepare") setPrepareFailed(true);
         if (data?.code === "plan_limit") setPlanLimit(true);
+        // 하루 몫이 찼다 — 실패가 아니라 '내일 다시'다. 맨 위 '작성을 시작하지 못했어요 · 다시 시도'는 까닭을 숨기고, 눌러도 오늘은 같은 답이다
+        if (pending.command.action === "prepare" && data?.code === PLAN_LIMIT_CODE && data.message) {
+          setPrepareFailed(false); setPrepareLimitNote(data.message); writeDraft({ ...draftRef.current, pending: null });
+          setStatus(hasLocalInput(draftRef.current) ? "draft" : "saved"); return;
+        }
         /*
          * 요청이 잠시 많아 막혔으면(저장 횟수 제한 · 서버 앞단의 요청 제한) 서버는 아무것도 하지 않았다 — 같은 요청을 들고 있다가 [다시 시도]로 보낸다.
          * 하루 한도(ai_limit)처럼 기다려도 안 풀리는 429 는 예전처럼 안내만 한다.
@@ -964,7 +955,6 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const answerQueueOpen = coach && busy && draft.pending?.command.action === "answer" && !replyTurn && status !== "conflict" && !loadFailed && !ownerChanged;
   const answerBlocked = blocked && !answerQueueOpen;
   const aiBusy = ["queued", "running"].includes(plan?.intake.job?.status ?? "");
-  const payHref = (target: IntakeSnapshot) => `/plan/pay?${new URLSearchParams({ planId: target.planId, planType: target.planType }).toString()}`;
   const startPrepare = () => {
     /*
      * 손님(화면이 이미 아는 로그인 상태 — 불러올 때 서버가 알려 준 authenticated)이면 서버에 묻지 않고 바로 로그인 창 — 서버도 손님의 작성은 401 로 막는다.
@@ -973,13 +963,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     if (!signedInRef.current) { setPrepareLoginAsked(true); openLogin(loginNext); return; }
     /* 계획서가 있는 사업에서 [계획서에 반영하기]를 눌러 실패해도 지난 실패로 숨기지 않는다(점검 r42: 503 이 나도 아무 안내 없이 단추만 돌아왔다) */
     setPreparing(true); setChatSent(true);
-    const current = planRef.current;
-    if (current?.hasDocuments && payAccess?.planId === current.planId && payAccess.authenticated && !payAccess.paid) {
-      leavingForPay.current = true;
-      navigate(payHref(current));
-      return;
-    }
-    void send({ action: "prepare" }).finally(() => { if (!leavingForPay.current) setPreparing(false); });
+    void send({ action: "prepare" }).finally(() => setPreparing(false));
   };
   const job = plan?.intake.job;
   const lastIntake = !plan && loaded && !newEntry ? readLastIntake() : null;
@@ -1148,7 +1132,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     if (!composerVisible) return;
     // Plan edit chat: every message is an edit request; the server filters it before any AI call.
     // 묻는 말('?'로 끝나거나 '어떻게…')이면 바꾸기 대신 AI 답으로 — 계획서가 있어도 궁금한 걸 물을 수 있다
-    // 계획서 뒤 대화: 결제 전이면 무엇을 적든 edit(AI 한 번이 답 · 바꿀 값을 함께 정한다, 2026-12-01), 결제했으면 답을 바꾸지 않으니 질문 답
+    // 계획서 뒤 대화: 쓴 계획서는 답을 바꾸지 않으니 질문 답(help)으로 간다
     if (editTurn) { if (rewriteClosed) { if (!aiBusy) void send({ action: "help", message: composerVisible }, { composer: captureComposer() }); } else void send({ action: "edit", message: composerVisible }, { composer: captureComposer() }); return; }
     // In coach chat the composer is the industry search box on the industry turn; results appear as chips to tap.
     // 보내기를 눌러도 아무 일이 없던 문제(2026-10-22) — 찾은 업종을 누르라고 한 줄로 알려 준다
@@ -1389,89 +1373,32 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const runStalled = generationStalled(generation.state);
   // 작성 중에는 아직 안 쓴 항목이 있어도 '이어서 작성' 대신 진행 중으로 본다
   /*
-   * 맡은 항목을 다 쓰고 끝났는데 안 쓴 항목이 남았으면(결제 전 첫 항목만 씀 · 작성 중 건너뜀) '시작됨'으로 보지 않는다.
-   * 그대로 두면 '전체 받기'가 화면을 새로 열어야 나왔다 — 돈을 낼 마음이 생긴 순간에 길이 없었다(흐름 캡처 2026-11-25).
+   * 맡은 항목을 다 쓰고 끝났는데 안 쓴 항목이 남았으면(작성 중 건너뜀) '시작됨'으로 보지 않는다.
+   * 그대로 두면 '남은 항목 이어서 쓰기'가 화면을 새로 열어야 나온다(흐름 캡처 2026-11-25).
    */
-  const unpaidNow = !!plan && payAccess?.planId === plan.planId && !payAccess.paid;
-  const partDone = justFinished && !generating && !!plan?.hasDocuments && (unpaidNow || !!plan.missingSections);
+  const partDone = justFinished && !generating && !!plan?.hasDocuments && !!plan.missingSections;
   const started = (prepared || generating) && !partDone;
   const nextStep = plan ? intakeNextStep(plan, started) : null;
   const prepareVisible = nextStep === "prepare" && !!plan && !plan.hasDocuments;
   const resumeVisible = nextStep === "prepare" && !!plan?.hasDocuments && !!plan.missingSections;
   /*
-   * '사업계획서 만들기' 아래에 가격을 미리 보여 준다 — 눌러야 결제 화면에서야 값을 알았다(여정 점검 2026-10-22).
-   * 앱에서는 스토어가 값을 정하므로 웹 가격을 적지 않는다. 이미 결제한 사업이면 바로 작성한다고만 알린다.
-   */
-  const [inApp, setInApp] = useState(false);
-  useEffect(() => { setInApp(nativePlatform() !== null); }, []);
-  const paidPlan = !!plan && payAccess?.planId === plan.planId && payAccess.paid;
-  /*
-   * 결제한 계획서는 AI로 다시 쓰지 않는다(대표 결정 2026-11-30: "수정 자체를 없애자 … 직접 고치기는 남기자").
-   * 계획서가 있는 결제한 사업에서는 대화로 고치기(바꾼 값 카드 → 바꾸기 · 계획서에 반영하기)를 열지 않고, 적은 말은 모두 질문(help)으로 보낸다.
+   * 쓴 계획서는 AI로 다시 쓰지 않는다(대표 결정 2026-11-30: "수정 자체를 없애자 … 직접 고치기는 남기자").
+   * 계획서가 있는 사업에서는 대화로 고치기(바꾼 값 카드 → 바꾸기 · 계획서에 반영하기)를 열지 않고, 적은 말은 모두 질문(help)으로 보낸다.
    * 글은 계획서 칸의 '직접 고치기'로 고친다. 서버도 같은 규칙으로 막는다(intake-service paid_locked).
    */
-  const rewriteClosed = paidPlan && !!plan?.hasDocuments;
-  const unpaidPlan = !!plan && payAccess?.planId === plan.planId && !payAccess.paid;
-  // 결제 전: 첫 항목은 먼저 써서 보여 주고(값은 전체 값만), 그 뒤 단추는 '결제하기 →' 하나 — 값과 홈페이지 묶음 값은 결제 화면이 알린다(대표 결정 2026-11-27)
+  const rewriteClosed = !!plan?.hasDocuments;
   const prepareLoginNote = prepareLoginAsked && !signedIn ? PREPARE_LOGIN_NOTE : null;
-  const payNote = paidPlan ? "몇 분 걸려요" : plan?.hasDocuments ? undefined : inApp ? "첫 항목 먼저 보기" : `첫 항목 먼저 보기 · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원`;
-  const payLabel = "결제하기 →";
-  useEffect(() => {
-    // 계획서가 있는 사업도 읽는다 — 결제했으면 대화는 질문만 받는다(rewriteClosed · 2026-11-30)
-    if (!prepareVisible && !resumeVisible && !plan?.hasDocuments || !plan) return;
-    let alive = true;
-    if (prepareVisible || resumeVisible) router.prefetch(payHref(plan));
-    fetch(`/api/plan/access?${new URLSearchParams({ planType: plan.planType, planId: plan.planId }).toString()}`, { cache: "no-store" })
-      .then(response => response.ok ? response.json() : null)
-      .then((data: { paid?: unknown; authenticated?: unknown; unavailable?: unknown } | null) => {
-        // 확인하지 못했으면(unavailable·오류) 예전처럼 서버에 물어 본다
-        if (alive && data && data.unavailable !== true && typeof data.paid === "boolean") setPayAccess({ planId: plan.planId, paid: data.paid, authenticated: data.authenticated === true });
-      })
-      .catch(() => undefined);
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 사업이 바뀌거나 단계가 보일 때만
-  }, [prepareVisible, resumeVisible, plan?.planId, plan?.hasDocuments]);
+  /** 만들기 단추 아래 한 줄 — 로그인 안내 · 오늘 몫이 찼다는 안내(없으면 '무료 · 몇 분 걸려요') */
+  const prepareNote = prepareLoginNote ?? (prepareLimitNote || null);
   /*
-   * 주소에 ?start=1 이 있으면 손님이 다시 누르지 않아도 사업계획서 작성을 한 번 시작한다 — 결제 결과 화면과
-   * 계획서 칸의 '아직 만들기 전이에요 · 사업계획서 만들기'가 여기로 보낸다. 아래 '사업계획서 만들기' 단추와 같은 길(startPrepare)이라
-   * 로그인 전이면 로그인 창이 뜨고, 결제 전이면 첫 항목부터 쓴다.
+   * 주소에 ?start=1 이 있으면 손님이 다시 누르지 않아도 사업계획서 작성을 한 번 시작한다 — 계획서 칸의 '아직 만들기 전이에요 · 사업계획서 만들기'가 여기로 보낸다. 아래 '사업계획서 만들기' 단추와 같은 길(startPrepare)이라
+   * 로그인 전이면 로그인 창이 뜬다.
    */
-  /*
-   * 결제 직후(결제 결과 화면이 ?paid=1 을 싣는다) 작업실 위에 큰 초록 체크를 한 번 — '결제됐어요 · 지금부터 N개 항목을 써요'(결제 뒤 화면 시안 B, 2026-11-29).
-   * 예전엔 결제 전과 똑같은 작업실로 돌아와 결제가 된 건지, 어디서 무엇이 써지는지 알기 어려웠다(사장님).
-   */
-  const [paidMoment, setPaidMoment] = useState(false);
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("paid") === "1") {
-      url.searchParams.delete("paid");
-      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-      paidMomentUntil = Date.now() + (matchMedia("(prefers-reduced-motion: reduce)").matches ? 2400 : 1900);
-    }
-    // 휴대폰 작업실은 처음 열 때 대화 칸을 한 번 다시 그린다 — 주소의 표시는 이미 지웠으니 시각으로 이어 보인다
-    const left = paidMomentUntil - Date.now();
-    if (left <= 0) return;
-    setPaidMoment(true);
-    const timer = window.setTimeout(() => setPaidMoment(false), left);
-    return () => window.clearTimeout(timer);
-  }, []);
   const autoStarted = useRef(false);
   useEffect(() => {
     if (autoStarted.current || !plan || !loaded || blocked || aiBusy) return;
     const url = new URL(window.location.href);
-    if (url.searchParams.get("start") !== "1") {
-      /*
-       * 결제했는데 아직 쓰기 전인 사업(결제 전 첫 항목만 있음)을 열면 한 번 시작한다 — 결제 결과 화면을 닫아 ?start=1 을 놓친 손님이
-       * 돌아왔을 때 스스로 단추를 찾지 않게(2026-11-29). 실패가 되풀이돼도 AI를 계속 부르지 않도록 브라우저 세션에 사업마다 한 번만.
-       */
-      const total = chaptersForType(plan.planType).reduce((sum, chapter) => sum + chapter.sections.length, 0);
-      if (!paidPlan || nextStep !== "prepare" || !plan.hasDocuments || !plan.missingSections || total - plan.missingSections > PREVIEW_SECTION_COUNT) return;
-      const key = `oneul:paid-autostart:${plan.planId}`;
-      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch { return; }
-      autoStarted.current = true;
-      startPrepare();
-      return;
-    }
+    if (url.searchParams.get("start") !== "1") return;
     autoStarted.current = true;
     url.searchParams.delete("start");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
@@ -1532,7 +1459,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const retryPrepare = () => {
     if (!draftRef.current.pending) { startPrepare(); return; }
     setPreparing(true); setChatSent(true);
-    void send().finally(() => { if (!leavingForPay.current) setPreparing(false); });
+    void send().finally(() => setPreparing(false));
   };
   const editTurn = chatEditMode && COACH_EDIT_CHAT && !!plan?.hasDocuments && !generating && !draft.editingId;
   // One input per turn: chip turns invite free text quietly, typing turns show an example, the industry turn searches.
@@ -1541,7 +1468,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const changeConfirmOpen = job?.kind === "edit" && job.status === "complete" && (!!job.proposal?.length || !!job.rethink) && !job.proposalStatus;
   const placeState = composerState({
     hasPlan: !!plan, question: !!question, waitingQuestion: !!replyTurn, designing: designRunning || designStarting, directionShown,
-    writing: generating, documents: !!plan?.hasDocuments, missing: plan?.missingSections ?? 0, paid: paidPlan, unpaid: unpaidPlan,
+    writing: generating, documents: !!plan?.hasDocuments, missing: plan?.missingSections ?? 0,
     planPane: !pro || !studioSide || studioSide === "plan", editable: !rewriteClosed,
     replying: chatReplying, confirming: changeConfirmOpen, rethinkOnly: changeConfirmOpen && !job?.proposal?.length,
   });
@@ -1665,16 +1592,14 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       if (data.ownerScope !== ownerScope.current) { freezeForOwnerChange(); return; }
       if (data.plan) installPlan(data.plan);
     }).catch(() => { /* 기록을 못 받아 와도 마무리 말과 단추는 그대로 쓸 수 있다 */ });
-    if (paneVisible.current) setAnnouncement(payAccess?.planId === id && !payAccess.paid ? "첫 항목을 먼저 써 봤어요. 계획서 보기와 결제하기 중에 고를 수 있어요." : "사업계획서를 다 만들었어요. 계획서 보기와 홈페이지 만들기 중에 고를 수 있어요.");
+    if (paneVisible.current) setAnnouncement("사업계획서를 다 만들었어요. 계획서 보기와 홈페이지 만들기 중에 고를 수 있어요.");
     else studioNav?.markActivity?.("chat");
     // plan 전체가 아니라 사업이 바뀔 때와 작성 상태가 바뀔 때만 본다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [embedded, plan?.planId, generating, generation.state]);
   /* 작업실 대화 칸의 작성 진행 카드(팝업 대신) · 끝난 뒤 마무리 말 — 작업실 밖에서는 둘 다 없다. 멈춘 이유를 알면 카드 바로 아래에 */
-  /* 결제한 사업의 영수증 한 줄 — 작성 진행 · 마무리 말 바로 위에 남는다(시안 B) */
-  const paidReceipt = embedded && (paidPlan || (generation.state?.total ?? 0) > PREVIEW_SECTION_COUNT) ? <div className={styles.paidReceipt} data-paid-receipt><i aria-hidden="true"><Check size={13} strokeWidth={3} /></i><b>결제됐어요</b><span>사업계획서 전체</span></div> : null;
   const studioRun = embedded && plan && generation.state && (generating || runStalled)
-    ? <div ref={runCard}>{paidReceipt}<GenerationCard state={generation.state} onRetry={startPrepare} retryDisabled={blocked || aiBusy || preparing} onOpen={() => showPlan(plan.planId)} note={null} compact={pro} /></div> : null;
+    ? <div ref={runCard}><GenerationCard state={generation.state} onRetry={startPrepare} retryDisabled={blocked || aiBusy || preparing} onOpen={() => showPlan(plan.planId)} note={null} compact={pro} /></div> : null;
   /* 진행 카드가 처음 나타나면(방금 '사업계획서 만들기'를 눌렀다) 따라 내려가 카드 전체를 보인다 — 그 뒤 진행으로 카드 키가 바뀌면 ResizeObserver 가 따라간다 */
   const runShown = !!studioRun;
   useEffect(() => {
@@ -1684,9 +1609,9 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     return () => cancelAnimationFrame(frame);
   }, [runShown, scrollToCurrent]);
   const studioTurn = studioRun ?? (embedded && plan && justFinished
-    ? unpaidNow || plan.missingSections
-      ? <DocumentLockedTurn pro={pro} planId={plan.planId} chatEdit={COACH_EDIT_CHAT} onChatEdit={() => showPlan(plan.planId)} partial={unpaidNow ? "preview" : "missing"} remaining={plan.missingSections} onPlan={() => showPlan(plan.planId)} />
-      : <>{paidReceipt}<GenerationFinishedTurn onPlan={() => showPlan(plan.planId)} onHomepage={() => navigate(homepageHref(plan.planId))} /></> : null);
+    ? plan.missingSections
+      ? <DocumentLockedTurn pro={pro} planId={plan.planId} chatEdit={COACH_EDIT_CHAT} onChatEdit={() => showPlan(plan.planId)} partial remaining={plan.missingSections} onPlan={() => showPlan(plan.planId)} />
+      : <GenerationFinishedTurn onPlan={() => showPlan(plan.planId)} onHomepage={() => navigate(homepageHref(plan.planId))} /> : null);
 
   /*
    * ── 작업실 3단계: 대화로 고치기 · 계획서를 쓰는 동안 보낸 요청 ──────────
@@ -1954,7 +1879,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   }, [studioSide, paneActive]);
   /* 계획서 한 장 고치기 — 그 장의 처리기가 있으면 카드로, 없으면 예전 채팅 수정(장 이름을 앞에 붙여 · 하루 한도 · 거르기 그대로), 그것도 꺼져 있으면 메모로 */
   const sendSectionEdit = (label: string, text: string, sectionId?: string) => {
-    // 결제한 계획서는 다시 쓰지 않는다 — 그 장에 대해 적은 말은 질문으로 답한다
+    // 쓴 계획서는 다시 쓰지 않는다 — 그 장에 대해 적은 말은 질문으로 답한다
     if (rewriteClosed) { follow.current = true; void send({ action: "help", message: label ? `${label}: ${text}` : text }); return; }
     if (studioNav?.editHandler?.("plan-section")) { startProposal("plan-section", label, text, sectionId); return; }
     if (editChatReady) { setChatEditLocal(true); follow.current = true; void send({ action: "edit", message: planSectionEditMessage(label, text) }); return; }
@@ -1974,8 +1899,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
      */
     if (COACH_EDIT_CHAT && directionShown && !plan?.hasDocuments) { void send({ action: "edit", message: text }); return; }
     /*
-     * 계획서 뒤(결제 전)도 같다 — 무엇을 적든 서버로 보내 AI 한 번이 답과 바꿀 값을 함께 정한다. 예전엔 물음표로 갈라 "가격을 9,000원으로 바꿔 주실 수 있나요?"가
-     * 질문 답으로 빠져 바꾸기 카드가 뜨지 않았다(2026-12-01 점검). 결제한 계획서는 답을 바꾸지 않으니 질문 답으로.
+     * 쓴 계획서는 답을 바꾸지 않으니(2026-11-30 · 무료가 된 뒤에도 그대로) 질문 답으로 보낸다. 글은 계획서에서 직접 고친다.
      */
     if (editChatReady) { setChatEditLocal(true); void send({ action: "edit", message: text }); return; }
     if (isConsultationText(text) || rewriteClosed) { void send({ action: "help", message: text }); return; }
@@ -2331,7 +2255,6 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
           onKeyDown={event => { if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(event.key)) { manualScroll.current = true; if (["PageUp", "Home", "ArrowUp"].includes(event.key)) follow.current = false; } }}
           onScroll={event => { if (!manualScroll.current) return; const node = event.currentTarget; follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; if (follow.current) setUnseen(false); }}><div className={styles.inputContent}>
           {/* '사업계획서 만들기'를 누른 뒤 — 단추가 화면 밖으로 밀려도 알 수 있게 화면 전체에 같은 로딩(얇은 원)을 덮는다 */}
-          {paidMoment && typeof document !== "undefined" && createPortal(<div className={`${theme.tokens} ${styles.paidMoment}`} role="status" data-paid-moment><div><i aria-hidden="true"><Check size={30} strokeWidth={3} /></i><b>결제됐어요</b><span>지금부터 {plan ? chaptersForType(plan.planType).reduce((sum, chapter) => sum + chapter.sections.length, 0) : 10}개 항목을 써요</span></div></div>, document.body)}
           {preparing && <div className={styles.prepareCover}><PlanLoading fill={!embedded} note="사업계획서를 준비하고 있어요" /></div>}
           {!loaded && !earlyNew ? (onLoadingChange ? null : <PlanLoading fill={!embedded} note="대화를 불러오고 있어요" />) : loginGate ? <LoginGate guestStudio={embedded} wide={pro} /> : !plan ? replyTurn ? <>{/* 사업이 저장되기 전(첫 말을 보낸 직후)도 같은 한 목록 — 첫 말 · 그 말에 대한 AI 한마디 · 끝에 지금 차례 */ orderTimeline<ReactNode>([
             { key: "first", place: { kind: "stored", at: -Infinity }, value: <article className={styles.userMessage} data-coach-message="user"><p>{replyTurn.initialText}</p></article> },
@@ -2381,7 +2304,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
               /* 지금 차례 — 질문 카드 · 입력 중 점은 늘 맨 끝. 계획서를 쓰기 시작한 뒤의 진행 · 마무리 카드는 작성 시작 시각 자리(그 뒤 대화 · 고치기는 아래로) */
               { key: "current", place: closingTurn ? { kind: "local", at: timelineTime(generation.state?.startedAt), rank: generation.state?.startedAt ? 0 : -1 } : resultInPlace ? designResultPlace(plan) : { kind: "end", rank: 18 }, value: /* 첫 말의 AI 한마디가 다 나온 뒤에 다음 질문 — 한마디가 질문 위로 끼어들지 않게(LiveComment holding) */ liveComment.holding ? null : <div ref={currentTurn} className={styles.currentTurn} data-timeline={closingTurn || resultInPlace && designResultPlace(plan).kind === "local" ? "local" : "end"} aria-busy={!!replyTurn} hidden={showReview || understandHold} data-reveal-skip={revealSkip === question?.id || undefined} onPointerDownCapture={() => setRevealSkip(question?.id ?? null)}>
               {/* 쓰는 동안 받아 둔 요청을 보내 채팅 수정 화면이 되어도 마무리 말(계획서 보기 · 홈페이지 만들기)을 먼저 남기고 그 아래에 제안 카드 */}
-              {editTurn && !replyTurn ? <>{studioTurn}<EditChatTurn intro={!embedded} pro={pro} chapters={editChapters} snapshot={plan} disabled={blocked || aiBusy} onSend={text => void send({ action: "edit", message: text })} onApply={() => void send({ action: "edit-apply" })} onDismiss={() => void send({ action: "edit-dismiss" })} />{nextStep === "prepare" && <NextStepAction reflect={reflectStyle} preparing={preparing} payNote={payNote} payLabel={payLabel} loginNote={prepareLoginNote} unpaid={unpaidPlan} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}</> : locked && !replyTurn ? <>{studioTurn ?? (plan.documentStatus === "stale" ? null : <DocumentLockedTurn pro={pro} planId={plan.planId} chatEdit={COACH_EDIT_CHAT} onChatEdit={embedded ? () => { follow.current = true; focusComposer(); } : undefined} partial={plan.missingSections ? unpaidPlan ? "preview" : "missing" : undefined} remaining={plan.missingSections} onPlan={embedded ? () => showPlan(plan.planId) : undefined} />)}{nextStep === "prepare" && !studioRun && <NextStepAction reflect={reflectStyle} preparing={preparing} payNote={payNote} payLabel={payLabel} loginNote={prepareLoginNote} unpaid={unpaidPlan} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}</> : replyTurn ? <ReplyTyping /> : amountConfirmation || sectorConfirmation || (question ? <QuestionForm key={`${question.id}:${draft.editingId ?? "current"}`} inChat cardLabel={questionCardLabel} cardFoot={questionCardFoot} question={question} snapshot={plan} draft={questionDraft} editing={!!draft.editingId} refining={draft.refiningId === question.id} suggestions={answerSuggestions.forQuestion(question.id)} disabled={answerBlocked} onChange={(answer, submit) => { editDraft({ ...draftRef.current, mode: "answer", answers: { ...draftRef.current.answers, [question.id]: { ...answer, label: question.label } } }); if (submit) autoSubmit.current = question.id; }} coach={coach} ksicQuery={coach && question.id === "industry" ? questionDraft.text : undefined} onCarry={carryDraft} onComposer={focusComposer} onAnswer={answerQuestion} onCancel={() => { follow.current = true; writeDraft({ ...draftRef.current, editingId: null, refiningId: null }); }} /> : draft.editingId ? <section className={styles.complete}><h2>이전 질문의 입력이 남아 있어요</h2><p>현재 사업 정보에 맞춰 질문 구성이 달라졌습니다.</p><AppButton type="button" variant="secondary" className={styles.secondaryButton} onClick={() => writeDraft({ ...draftRef.current, editingId: null, refiningId: null })}>현재 질문으로</AppButton></section> : <section className={styles.complete}>
+              {editTurn && !replyTurn ? <>{studioTurn}<EditChatTurn intro={!embedded} pro={pro} chapters={editChapters} snapshot={plan} disabled={blocked || aiBusy} onSend={text => void send({ action: "edit", message: text })} onApply={() => void send({ action: "edit-apply" })} onDismiss={() => void send({ action: "edit-dismiss" })} />{nextStep === "prepare" && <NextStepAction reflect={reflectStyle} preparing={preparing} note={prepareNote} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}</> : locked && !replyTurn ? <>{studioTurn ?? (plan.documentStatus === "stale" ? null : <DocumentLockedTurn pro={pro} planId={plan.planId} chatEdit={COACH_EDIT_CHAT} onChatEdit={embedded ? () => { follow.current = true; focusComposer(); } : undefined} partial={!!plan.missingSections} remaining={plan.missingSections} onPlan={embedded ? () => showPlan(plan.planId) : undefined} />)}{nextStep === "prepare" && !studioRun && <NextStepAction reflect={reflectStyle} preparing={preparing} note={prepareNote} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}</> : replyTurn ? <ReplyTyping /> : amountConfirmation || sectorConfirmation || (question ? <QuestionForm key={`${question.id}:${draft.editingId ?? "current"}`} inChat cardLabel={questionCardLabel} cardFoot={questionCardFoot} question={question} snapshot={plan} draft={questionDraft} editing={!!draft.editingId} refining={draft.refiningId === question.id} suggestions={answerSuggestions.forQuestion(question.id)} disabled={answerBlocked} onChange={(answer, submit) => { editDraft({ ...draftRef.current, mode: "answer", answers: { ...draftRef.current.answers, [question.id]: { ...answer, label: question.label } } }); if (submit) autoSubmit.current = question.id; }} coach={coach} ksicQuery={coach && question.id === "industry" ? questionDraft.text : undefined} onCarry={carryDraft} onComposer={focusComposer} onAnswer={answerQuestion} onCancel={() => { follow.current = true; writeDraft({ ...draftRef.current, editingId: null, refiningId: null }); }} /> : draft.editingId ? <section className={styles.complete}><h2>이전 질문의 입력이 남아 있어요</h2><p>현재 사업 정보에 맞춰 질문 구성이 달라졌습니다.</p><AppButton type="button" variant="secondary" className={styles.secondaryButton} onClick={() => writeDraft({ ...draftRef.current, editingId: null, refiningId: null })}>현재 질문으로</AppButton></section> : <section className={styles.complete}>
                 {designRunning || designStarting ? <DesignProgress snapshot={plan} announce /> : <>
                 {pro && (nextStep === "prepare" || nextStep === "open") && <WorkLog items={[designLogItem(plan)]} />}
                 <ChatSpeaker />
@@ -2398,12 +2321,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
                   {/* 전부 보인다 — 돈과 닿는 값(가격 · 한 건 비용 · 매달 비용 · 예산)을 앞에 둔다. 나머지 값을 접어 두던 줄은 없앴다(2026-11-30 사장님: 접기가 더 없어 보이고 자리도 엉뚱했다) */}
                   <div>{[...filledAnswers].sort((a, b) => Number(!MONEY_FIRST.has(a.id)) - Number(!MONEY_FIRST.has(b.id))).map(item => <button type="button" key={item.id} disabled={blocked} onClick={() => editQuestion(item.id)}><small>{item.label}</small>{item.value}</button>)}</div>
                 </section>}
-                {studioTurn ?? <NextStepAction reflect={reflectStyle} preparing={preparing} payNote={payNote} payLabel={payLabel} loginNote={prepareLoginNote} unpaid={unpaidPlan} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce minimal={coach && !!currentIdentity(plan)} onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}
+                {studioTurn ?? <NextStepAction reflect={reflectStyle} preparing={preparing} note={prepareNote} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce minimal={coach && !!currentIdentity(plan)} onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}
                 {/* 사업 방향을 정리한 직후 한 번 — 다음 할 일을 카카오톡으로 받을지 권한다(계정에 한 번만) */}
                 {nextStep === "prepare" && signedIn && <StageAlertOffer />}
                 </>}
                 {generating && generation.state && !embedded && <AppButton type="button" variant="secondary" className={styles.secondaryButton} onClick={() => setGenerationOpen(true)}>사업계획서 작성 중 {generation.state.done}/{generation.state.total} · 진행 보기</AppButton>}
-                {/* '지금까지 답변 보기' 글 단추는 뺐다 — 결제 단추 하나만 남긴다(2026-11-07 사장님). 답 고치기는 입력칸의 ＋에서 */}
+                {/* '지금까지 답변 보기' 글 단추는 뺐다 — 다음 단추 하나만 남긴다(2026-11-07 사장님). 답 고치기는 입력칸의 ＋에서 */}
               </section>)}
             </div> },
               /* 작업실 3단계: 대화로 고치기 기록 · 쓰는 동안 보낸 요청 — 이 기기에서만 그리는 대화. 생길 때의 마지막 저장된 말(after) 뒤 */

@@ -4,6 +4,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
+import { planLimitResponse, startPlanExtra } from "../../../../lib/plan-builder/free-plan";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { ProposalError, proposalCommandSchema } from "../../../../lib/plan-builder/proposal-editor";
 import { loadProposalEditor, saveProposalEditor } from "../../../../lib/plan-builder/proposal-editor-service";
@@ -32,8 +33,7 @@ async function owner(planId: string) {
   if (!plan) throw new ProposalError("not_found", "이 사업을 찾을 수 없어요", 404);
   const access = await resolvePlanAccess(plan.planType, planId);
   if (!access.authenticated) throw new ProposalError("login_required", "로그인 후 제안서를 편집할 수 있어요", 401);
-  if (!access.paid) throw new ProposalError("payment_required", "이 사업의 문서 이용 권한이 필요해요", 402);
-  return identity.hash;
+  return { hash: identity.hash, userId: access.userId ?? "" };
 }
 function failure(error: unknown) {
   if (error instanceof RequestBodyError) return json({ code: error.code, message: error.message }, error.status);
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     const query = new URL(request.url).searchParams;
     const id = idSchema.safeParse(query.get("planId"));
     if (!id.success) return json({ message: "사업을 선택해 주세요" }, 400);
-    const hash = await owner(id.data);
+    const { hash } = await owner(id.data);
     if (query.get("preview") === "document") return json(await previewDocumentRefresh(hash, id.data, query.getAll("section"), await workflow() ? documentRefreshRuntime(hash) : null));
     if (query.get("preview") === "source") return json(await previewProposalRewrite(hash, id.data, await workflow() ? proposalRewriteRuntime(hash) : null));
     const data = await loadProposalEditor(hash, id.data);
@@ -68,9 +68,12 @@ export async function POST(request: Request) {
     const body = await readBoundedJson(request, MAX_BODY_BYTES);
     const parsed = z.object({ planId: idSchema, command: z.union([proposalCommandSchema, rewriteCommandSchema, documentRefreshCommandSchema]) }).strict().safeParse(body);
     if (!parsed.success) return json({ message: "수정 값과 배치 범위를 확인해 주세요" }, 400);
-    const hash = await owner(parsed.data.planId), command = parsed.data.command;
+    const { hash, userId } = await owner(parsed.data.planId), command = parsed.data.command;
     if (command.type === "document_generate" || command.type === "generate") {
-      await queueProposalUpdate(hash, parsed.data.planId, command, await workflow(), command.type === "document_generate" ? documentRefreshRuntime(hash) : proposalRewriteRuntime(hash));
+      const flow = await workflow();
+      // 예전엔 결제한 사업만 여기 왔다 — 무료가 된 지금은 하루 몫이 AI 값의 끝이다(free-plan.ts). 작업 서버가 없으면 쓰지 않고 아래에서 거절한다
+      if (flow) { const slot = await startPlanExtra({ userId }); if (!slot.ok) return planLimitResponse(slot.reason, "extra"); }
+      await queueProposalUpdate(hash, parsed.data.planId, command, flow, command.type === "document_generate" ? documentRefreshRuntime(hash) : proposalRewriteRuntime(hash));
       return json(await loadProposalEditor(hash, parsed.data.planId), 202);
     }
     if (command.type === "document_apply" || command.type === "document_dismiss") {

@@ -101,7 +101,7 @@ export async function POST(request: Request) {
 
   /*
    * 홈페이지 저장소는 프로젝트 단위다. 플랜당 하나의 그릇을 만들어 두고 재사용한다.
-   * 홈페이지는 무료라 그릇 자체는 결제 완료 상태로 만든다(돈 드는 AI 라우트는 lib/project-ai-access.ts 가 계획서 결제를 따로 본다).
+   * 홈페이지는 무료라 그릇 자체는 결제 완료 상태로 만든다(돈 드는 예전 AI 라우트는 lib/project-ai-access.ts 가 예전 구매 기록을 따로 본다).
    */
   const projectId = await ensureProjectForPlan(plan, identity);
 
