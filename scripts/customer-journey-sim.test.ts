@@ -182,8 +182,8 @@ async function main() {
       // 하루 몫 — 이 손님이 오늘 몫을 다 쓰면 429 와 손님이 읽을 한 줄(결제 이야기 없음)
       const { startFreePlan, planLimitResponse } = await import("../lib/plan-builder/free-plan");
       const { PLAN_FREE_DAILY_LIMIT } = await import("../lib/payments/domain");
-      for (let index = 0; index < PLAN_FREE_DAILY_LIMIT; index++) assert.deepEqual(await startFreePlan({ userId: "journey-daily", planId: `daily_${index}` }), { ok: true });
-      const over = await startFreePlan({ userId: "journey-daily", planId: "daily_over", recheckMs: [1] });
+      for (let index = 0; index < PLAN_FREE_DAILY_LIMIT; index++) assert.deepEqual(await startFreePlan({ userId: "journey-daily", ownerHash: "journey-daily", planId: `daily_${index}` }), { ok: true });
+      const over = await startFreePlan({ userId: "journey-daily", ownerHash: "journey-daily", planId: "daily_over", recheckMs: [1] });
       assert.ok(!over.ok && over.reason === "mine");
       const limited = planLimitResponse("mine"); const said = await limited.json() as { code: string; message: string };
       assert.equal(limited.status, 429); assert.equal(said.code, "plan_daily_limit"); assert.ok(/내일 다시/.test(said.message) && !/결제/.test(said.message), said.message);

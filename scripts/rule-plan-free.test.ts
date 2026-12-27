@@ -27,7 +27,7 @@ const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const stripComments = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[\s;{}(),])\/\/[^\n]*/g, "$1");
 /** 자리가 없을 때 다시 보는 기다림만 짧게(제품 기본 0.15 · 0.35초) — 셈은 그대로 */
-const startFreePlan = (input: Parameters<typeof start>[0]) => start({ recheckMs: [5, 20], ...input });
+const startFreePlan = (input: Omit<Parameters<typeof start>[0], "ownerHash">) => start({ recheckMs: [5, 20], ownerHash: `hash-${input.userId}`, ...input });
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const DAY = Date.parse("2027-01-10T03:00:00Z"), NEXT = DAY + 86_400_000;
 
@@ -38,6 +38,7 @@ function slowStore(): FreePlanStore & { used(kind: string): number } {
   return {
     used: (kind) => counts.get(kind) ?? 0,
     async has(...args) { await tick(); const out = await base.has(...args); await tick(); return out; },
+    async spent(...args) { await tick(); return base.spent(...args); },
     async bump(...args) { await tick(); const out = await base.bump(...args); if (out !== null && out > 0) move(args[0], 1); await tick(); return out; },
     async release(...args) { await tick(); await base.release(...args); move(args[0], -1); await tick(); },
   };
@@ -157,12 +158,13 @@ async function main() {
   });
 
   await rule("⑤ 못 읽으면 시작하지 않는다 · 어느 걸음에서 끊겨도 정한 편수를 넘지 않는다", async () => {
-    const steps: Array<string | "has"> = ["has", "plan-free", "plan-free-all", "plan-free-doc:x"];
+    const steps: Array<string | "has" | "spent"> = ["has", "spent", "plan-free", "plan-free-all", "plan-free-doc:x"];
     for (const step of steps) for (const how of ["null", "throw"] as const) {
       const base = slowStore();
       let broken = true;
       const flaky: FreePlanStore = {
         async has(...args) { if (broken && step === "has") throw new Error("db"); return base.has(...args); },
+        async spent(...args) { if (broken && step === "spent") throw new Error("db"); return base.spent(...args); },
         async bump(kind: DailyUsageKind, ...rest) { if (broken && kind === step) { if (how === "throw") throw new Error("db"); return null; } return base.bump(kind, ...rest); },
         release: (...args) => base.release(...args),
       };
@@ -177,7 +179,7 @@ async function main() {
     }
     // 돌려주기까지 실패해도 넘치지 않는다(덜 나갈 뿐)
     const base = slowStore();
-    const noRelease: FreePlanStore = { has: base.has, bump: base.bump, async release() { throw new Error("db"); } };
+    const noRelease: FreePlanStore = { has: base.has, spent: base.spent, bump: base.bump, async release() { throw new Error("db"); } };
     const results = await Promise.all(Array.from({ length: PLAN_FREE_DAILY_TOTAL + 10 }, (_, index) => startFreePlan({ userId: `r${index}`, planId: `r${index}`, store: noRelease, now: DAY })));
     assert.equal(results.filter((item) => item.ok).length, PLAN_FREE_DAILY_TOTAL);
     // DB 답이 오류면 '없음'이 아니라 실패로 읽는다
@@ -193,7 +195,7 @@ async function main() {
     assert.equal(store.used("plan-free"), 0);
     const access = stripComments(read("lib/plan-builder/access.ts"));
     assert.match(access, /paidBefore: allAccess \|\| \(planId \? ent\.planIds\.has\(planId\) : false\)/, "이 계획서를 정말 샀을 때만");
-    for (const path of ["app/api/plan/chat/route.ts", "app/api/plan/generate/route.ts", "app/api/plan/queue/route.ts"]) assert.match(stripComments(read(path)), /startFreePlan\(\{ userId: access\.userId \?\? "", planId: \w+\.id, paidBefore: access\.paidBefore \}\)/, `${path}: 로그인한 손님 · 저장된 계획서 · 산 기록을 서버가 읽은 값으로`);
+    for (const path of ["app/api/plan/chat/route.ts", "app/api/plan/generate/route.ts", "app/api/plan/queue/route.ts"]) assert.match(stripComments(read(path)), /startFreePlan\(\{ userId: access\.userId \?\? "", ownerHash(?:: identity\.hash)?, planId: \w+\.id, paidBefore: access\.paidBefore \}\)/, `${path}: 로그인한 손님 · 저장된 계획서 · 산 기록을 서버가 읽은 값으로`);
   });
 
   await rule("⑦ 더 만드는 AI 일도 하루 몫 — 한 계정 · 모두 합쳐", async () => {
@@ -287,7 +289,7 @@ async function main() {
   await rule("⑫ 몫이 찬 까닭이 화면까지 간다 — '다시 시도'로 가리지 않고, 만드는 화면마다 서버의 한 줄을 읽는다", () => {
     const intake = stripComments(read("app/plan/chat/BusinessIntake.tsx"));
     const refused = intake.slice(intake.indexOf("if (!response.ok || data?.login) {"));
-    const limit = refused.indexOf('pending.command.action === "prepare" && data?.code === PLAN_LIMIT_CODE && data.message');
+    const limit = refused.indexOf('pending.command.action === "prepare" && (data?.code === PLAN_LIMIT_CODE || data?.code === PLAN_USED_CODE) && data.message');
     assert.ok(limit > 0 && limit < refused.indexOf('setStatus(aiUnavailable'), "실패로 띄우기 전에 가른다");
     const branch = refused.slice(limit, refused.indexOf("return;", limit));
     assert.match(branch, /setPrepareFailed\(false\); setPrepareLimitNote\(data\.message\);/); assert.doesNotMatch(branch, /"failed"/);

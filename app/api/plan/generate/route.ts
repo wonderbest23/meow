@@ -8,7 +8,7 @@ import { collectFinancialInputs, calculateFinancials, financialsToMarkdown, fina
 import { findConsistencyIssues, issuesForSection } from "../../../../lib/plan-builder/consistency";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
-import { planLimitResponse, startFreePlan } from "../../../../lib/plan-builder/free-plan";
+import { planLimitResponse, PlanWorkRefused, startFreePlan, takePlanWork } from "../../../../lib/plan-builder/free-plan";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { firstGenerationRecorded, recordFirstGeneration, REWRITE_CLOSED_CODE, REWRITE_CLOSED_MESSAGE } from "../../../../lib/plan-builder/first-generation";
@@ -164,7 +164,7 @@ export async function POST(req: Request) {
     if (existing?.markdown || firstServed) return NextResponse.json({ error: REWRITE_CLOSED_CODE, message: REWRITE_CLOSED_MESSAGE }, { status: 409 });
   }
   // 이 계획서를 처음 쓰기 시작하면 오늘 몫을 하나 쓴다 — 같은 계획서의 다음 항목은 세지 않는다(free-plan.ts)
-  const start = await startFreePlan({ userId: access.userId ?? "", planId: savedPlan.id, paidBefore: access.paidBefore });
+  const start = await startFreePlan({ userId: access.userId ?? "", ownerHash: identity.hash, planId: savedPlan.id, paidBefore: access.paidBefore });
   if (!start.ok) return planLimitResponse(start.reason);
   /* 첫 생성이 AI 로 나갔으면 남긴다 — 다음 생성은 다시 쓰기로 보고 막는다 */
   const markFirstGeneration = async () => {
@@ -190,7 +190,8 @@ export async function POST(req: Request) {
       return body.stream
         ? new Response(JSON.stringify({ t: "done", ...payload }) + "\n", { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } })
         : NextResponse.json(payload);
-    } catch {
+    } catch (error) {
+      if (error instanceof PlanWorkRefused) return planLimitResponse(error.reason);
       return NextResponse.json({ message: "검토를 마치지 못했어요. 저장된 문서는 유지돼요. 다시 시도해 주세요." }, { status: 502 });
     }
   }
@@ -212,6 +213,10 @@ export async function POST(req: Request) {
     evidence: evidence.length ? evidence : undefined,
     context,
   }, body.planId ? savedState.plans.find(p => p.id === body.planId)?.answers ?? {} : {});
+
+  // 이 계획서가 쓸 수 있는 AI 값에서 이번 항목 몫을 잡는다 — 같은 항목을 한꺼번에 여러 번 불러도, 받다가 끊어도 센다(free-plan.ts)
+  const work = await takePlanWork({ ownerHash: identity.hash, planId: savedPlan.id }, "oldSection");
+  if (!work.ok) return planLimitResponse(work.reason);
 
   // 실시간 생성 — 한 줄에 JSON 하나씩 흘려보낸다.
   if (body.stream && !coach) {
@@ -239,12 +244,12 @@ export async function POST(req: Request) {
           }
         };
         try {
-          const { markdown, source } = await streamSection(
+          const { markdown, source } = await work.run(() => streamSection(
             config,
             genInput,
             (chunk) => send({ t: "delta", v: chunk }),
             upstream.signal,
-          );
+          ));
           /* 손님이 떠난 생성은 전달된 것이 없다 */
           if (clientGone || upstream.signal.aborted) return;
           if (source === "failed") {
@@ -284,7 +289,7 @@ export async function POST(req: Request) {
   }
 
   /* 요청이 끊기면(탭 닫기) 모델 호출도 같이 끊는다 — 받는 사람 없는 출력은 실비 낭비다 */
-  const { markdown, source } = await generateSection(config, genInput, req.signal);
+  const { markdown, source } = await work.run(() => generateSection(config, genInput, req.signal));
 
   /*
    * AI 호출이 실패했으면 본문을 만들지 않는다.

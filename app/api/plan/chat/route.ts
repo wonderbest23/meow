@@ -198,7 +198,7 @@ async function preparePlan(ownerHash: string, planId: string | undefined, input:
       const free = firstPaidRun || resumesFree;
       // 새로 쓰기 시작하는 계획서만 오늘 몫을 하나 쓴다 — 접수해 둔 작업을 잇거나 이미 시작한 계획서를 이어 쓰는 것은 세지 않는다(free-plan.ts)
       if (!reusable) {
-        const start = await startFreePlan({ userId: access.userId ?? "", planId: plan.id, paidBefore: access.paidBefore });
+        const start = await startFreePlan({ userId: access.userId ?? "", ownerHash, planId: plan.id, paidBefore: access.paidBefore });
         if (!start.ok) return planLimitResponse(start.reason);
       }
       const runId = reusable ? existing!.runId : `coach-${createHash("sha256").update(`${ownerHash}\0${planId}\0${input.requestId}`).digest("hex").slice(0, 48)}`;

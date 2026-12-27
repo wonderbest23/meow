@@ -7,12 +7,17 @@ let usageListener: ((entry: UsageEntry) => void) | null = null;
 /** 시험 도구(scripts/plan-eval)가 DB 없이 호출별 원가를 모으는 자리 — 운영에서는 비어 있다 */
 export function setLlmUsageListener(listener: ((entry: UsageEntry) => void) | null) { usageListener = listener; }
 
+/** 서버가 받지 않고 돌려보낸 답 — 값이 나가지 않는다. 여기 없는 까닭(끊음 · 시간 초과 · 모름)은 나갔을 수 있다고 본다 */
+const NOT_CHARGED = new Set(["quota_exhausted", "rate_limited", "unavailable", "invalid_request", "authentication"]);
+
 /**
  * LLM 호출 1건을 기록한다 — 어드민 대시보드의 'API 사용량' 원천.
  * 로깅 실패가 본 기능을 깨면 안 되므로 어떤 오류도 삼킨다.
  * (llm_usage 테이블이 아직 없으면 그냥 조용히 넘어간다)
  */
 export async function recordLlmUsage(kind: string, provider: string, ok: boolean, usage?: { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number; /** Anthropic 서버 웹 검색 번 수 — 0 보다 크면 값 줄을 하나 더 남긴다(lib/llm/cost.ts WEB_SEARCH_USAGE_MODEL) */ webSearchRequests?: number }, metadata?: { model: string; elapsedMs: number; failureCode?: string }): Promise<void> {
+  const spend = currentUsageContext()?.spend;
+  if (spend && (ok || !!usage && usage.inputTokens + usage.outputTokens > 0 || !NOT_CHARGED.has(metadata?.failureCode ?? ""))) spend.charged = true;
   const searches = Math.max(0, Math.floor(Number(usage?.webSearchRequests) || 0));
   try {
     usageListener?.({ kind, provider, ok, model: metadata?.model ?? null, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, cacheReadTokens: usage?.cacheReadTokens ?? 0, cacheWriteTokens: usage?.cacheWriteTokens ?? 0 });

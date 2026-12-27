@@ -75,13 +75,17 @@ export async function POST(request: Request) {
   }
 
   // 계획서 틀에 있는 항목만 — 모르는 항목은 뺀다
-  const allowed: Array<{ chapterId: string; sectionId: string }> = [];
+  const known: Array<{ chapterId: string; sectionId: string }> = [];
   for (const item of body.sections.slice(0, 40)) {
     const chapter = PLAN_BLUEPRINT.find((c) => c.id === item.chapterId);
     const section = chapter?.sections.find((s) => s.id === item.sectionId);
-    if (chapter && section) allowed.push({ chapterId: chapter.id, sectionId: section.id });
+    if (chapter && section) known.push({ chapterId: chapter.id, sectionId: section.id });
   }
-  if (allowed.length === 0) return NextResponse.json({ error: "unknown_sections", message: "만들 항목을 찾지 못했어요. 계획서를 다시 열어 주세요." }, { status: 400 });
+  if (known.length === 0) return NextResponse.json({ error: "unknown_sections", message: "만들 항목을 찾지 못했어요. 계획서를 다시 열어 주세요." }, { status: 400 });
+
+  // 이미 쓴 항목은 다시 쓰지 않는다 — 남은 것이 없으면 작업도 걸지 않고 오늘 몫도 쓰지 않는다(예전엔 다 쓴 계획서도 맡길 때마다 작업이 새로 떠 설계도 AI 를 불렀다)
+  const allowed = known.filter((item) => !plan.sections[`${item.chapterId}/${item.sectionId}`]?.markdown);
+  if (allowed.length === 0) return NextResponse.json({ started: false, supported: true, queued: 0 });
 
   const workflow = await workflowBinding();
   if (!workflow) {
@@ -90,7 +94,7 @@ export async function POST(request: Request) {
   }
 
   // 이 계획서를 처음 쓰기 시작하면 오늘 몫을 하나 쓴다(free-plan.ts)
-  const start = await startFreePlan({ userId: access.userId ?? "", planId: plan.id, paidBefore: access.paidBefore });
+  const start = await startFreePlan({ userId: access.userId ?? "", ownerHash: identity.hash, planId: plan.id, paidBefore: access.paidBefore });
   if (!start.ok) return planLimitResponse(start.reason);
 
   /*

@@ -51,6 +51,7 @@ import { betaApiBoundary } from "../staging/beta-boundary";
 import { verifyBody } from "./section-signature";
 import { PLAN_SECTION_INTERNAL_PATH, PLAN_SECTION_API_PATH, type PlanSectionJob, type PlanOutlineJob } from "./section-protocol";
 import { findPlanFacts, generateAndSaveWholePlan } from "./whole-plan-service";
+import { PlanWorkRefused, withPlanWork } from "./free-plan";
 import { FACTS_MAX_CHARS } from "./local-facts";
 import { planFinancialReference } from "./intake-core";
 import { intakeCashflow, intakeFinancialTable } from "./plan-cashflow";
@@ -96,7 +97,7 @@ export async function generatePlanOutline(job: PlanOutlineJob): Promise<{ ok: bo
   const config = coach ? resolvePlanWritingLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
   if (!config) return { ok: false };
   const context = coach ? coachContext(coach, planFinancialReference(coach, plan.answers)) : JSON.stringify(state.business ?? {});
-  const outline = await buildSectionOutline(config, { planTitle: plan.title, planType: plan.planType, context, keys: job.sections.map(s => `${s.chapterId}/${s.sectionId}`) });
+  const outline = await withPlanWork(job, "outline", () => buildSectionOutline(config, { planTitle: plan.title, planType: plan.planType, context, keys: job.sections.map(s => `${s.chapterId}/${s.sectionId}`) }));
   return outline ? { ok: true, outline } : { ok: false };
 }
 
@@ -191,7 +192,7 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
 
   const coach = readCoach(plan.answers);
   const config = coach ? resolvePlanWritingLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
-  const { markdown: written, source } = await generateSection(config, {
+  const { markdown: written, source } = await withPlanWork(job, coach ? "section" : "oldSection", () => generateSection(config, {
     chapter,
     section,
     answers,
@@ -213,7 +214,7 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
     evidence: evidence.length ? evidence : undefined,
     context,
     outline: job.outline,
-  });
+  }));
 
   /*
    * 실패했으면 저장하지 않고 던진다 — 워크플로가 다시 시도하고,
@@ -375,6 +376,11 @@ async function runServiceOperation(input: z.infer<typeof serviceRequestSchema>) 
       case "artifactChunk": return Response.json({ result: await executeArtifactChunk(input.job.ownerHash, input.job.planId, input.job.jobId, input.job.index, input.job.attempt) });
     }
   } catch (error) {
+    // 쓸 값이 다 차서 부르지 않은 것은 고장이 아니다 — 사장님께 가는 실패 알림에 넣지 않고 까닭만 남긴다
+    if (error instanceof PlanWorkRefused && error.reason !== "unavailable") {
+      console.warn("[plan-work] refused", JSON.stringify({ operation: input.operation, reason: error.reason }));
+      return Response.json({ error: "PLAN_WORK_REFUSED" }, { status: 429 });
+    }
     // 실패 이름을 남긴다(본문·개인정보 없이). 예전엔 버려서 로그에 "500"만 보였다.
     console.error("[plan-service] failed", JSON.stringify({ operation: input.operation, error: error instanceof Error ? error.message.slice(0, 120) : "UNKNOWN" }));
     if (input.operation !== "sweepLeadNotifications") await recordServiceFailure("plan", input.operation);
