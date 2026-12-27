@@ -59,9 +59,8 @@ export function ExploreSheet({ task, steps, onStart, onClose, onPick }: { task: 
           </> : null}
         </section> : null}
         {sample ? <a href={PUBLIC_SAMPLE.href[sample]} className={styles.sheetSample} data-explore-sheet-sample="">
-          <span className={styles.sheetSampleHead}><b>{EXPLORE_SHEET_TEXT.sample}</b><span>{EXPLORE_SHEET_TEXT.sampleOpen}<ChevronRight size={16} strokeWidth={2} aria-hidden="true" /></span></span>
+          <span className={styles.sheetSampleHead}><b>{EXPLORE_SHEET_TEXT.sample} <i>{EXPLORE_SHEET_TEXT.sampleTag}</i></b><span>{EXPLORE_SHEET_TEXT.sampleOpen}<ChevronRight size={16} strokeWidth={2} aria-hidden="true" /></span></span>
           <span className={styles.sheetPages} data-explore-sheet-pages="">{PUBLIC_SAMPLE.pages[sample].map((page) => <img key={page.src} {...page} alt="" decoding="async" />)}</span>
-          <small>예시 · {PUBLIC_SAMPLE.name}</small>
         </a> : detail ? <>
           <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.get}</h3>
           <ul className={styles.sheetDots} data-explore-sheet-part="get">{detail.get.map((line) => <li key={line}>{line}</li>)}</ul>

@@ -31,6 +31,7 @@ export const EXPLORE_SHEET_TEXT = {
   bringNote: "몰라도 괜찮아요 · 대화에서 하나씩 여쭤봐요",
   get: "받는 것",
   sample: "이렇게 만들어져요",
+  sampleTag: "(예시)",
   sampleOpen: "전체 보기",
   more: "자세히",
   self: "직접 하실 일",

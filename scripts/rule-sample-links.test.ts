@@ -92,7 +92,9 @@ rule("3) 예시와 같은 결과를 받는 일감은 시트에 [예시 보기]",
   assert.match(sheet, /const sample = href \? detail\?\.sample \?\? null : null;/, "준비 중이면 예시 없음");
   assert.match(sheet, /<a href=\{PUBLIC_SAMPLE\.href\[sample\]\}[^\n]*data-explore-sheet-sample=""/, "주소는 PUBLIC_SAMPLE 에서");
   assert.match(sheet, /PUBLIC_SAMPLE\.pages\[sample\]\.map\(/, "그림도 PUBLIC_SAMPLE 에서");
-  assert.match(sheet, /예시 · \$?\{PUBLIC_SAMPLE\.name\}/, "무엇의 예시인지 이름이 보인다");
+  // 2026-12-27 사장님 "하단문구도없애 그냥 상단에 (예시) 이렇게 제목옆에있으면되잖아"
+  assert.match(sheet, /<b>\{EXPLORE_SHEET_TEXT\.sample\} <i>\{EXPLORE_SHEET_TEXT\.sampleTag\}<\/i><\/b>/, "예시라는 말은 제목 옆에");
+  assert.match(sheet, /PUBLIC_SAMPLE\.pages\[sample\]\.map\([^\n]*<\/span>\s*<\/a>/, "그림 아래에는 글이 없다");
   for (const [kind, pages] of Object.entries(pub.pages)) { assert.ok(pages.length >= 3, `${kind}: 그림이 셋은 있다`); for (const page of pages) picture(kind, page); }
 });
 
