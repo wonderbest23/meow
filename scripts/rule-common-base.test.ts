@@ -184,6 +184,22 @@ async function main() {
     assert.ok(rows("직원 주간 근무표", "표로", ["직원 주간 근무표를 짜 줘"]).includes(rest), "근무표에는 그대로 붙는다");
     assert.ok(rows("직원 주간 근무표", "표로", ["직원 주간 근무표를 짜 줘", "표로 만들어 줘"], { task: null }).includes(rest), "이어진 짧은 말을 못 알아들었어도 제목이 근무표다");
   });
+  await rule("5-6) 손님 · 직원이 받아 보는 종이에는 어떤 길로도 지킬 것이 붙지 않는다 — 읽은 일이 밖으로 보내는 글이거나, 제목이 안내 · 행사 · 계약서다", () => {
+    // 2026-12-27 독립 대조: '영수증 리뷰 이벤트 안내' 끝에 세금 장부 규정이 붙었다. 못 읽은 차례 · 이어진 짧은 말 · 다른 일로 읽은 차례도 같다
+    const rows = (title: string, read?: CommonBaseInput["read"], said = [`${title} 만들어 줘`]) => base.withCommonBase(PAPER(title, "내용"), { title, brief: said[0]!, format: "pdf", said, found: [], ...LOOK, read }).sections.map((section) => section.title);
+    const reads: CommonBaseInput["read"][] = [{ task: "event-notice", shop: "mine" }, { task: null }, undefined, { task: "receipt-sort", shop: "mine" }];
+    for (const title of ["영수증 리뷰 이벤트 안내", "영수증 지참 시 할인 안내", "영수증 정리 이벤트 공지", "직원 근무표 안내문", "알바 근로계약서"]) for (const read of reads)
+      assert.deepEqual(rows(title, read), ["표"], `${title} · ${JSON.stringify(read)}`);
+    for (const title of ["영수증 인증 방법", "월급 계산 이야기"]) assert.deepEqual(rows(title, { task: "event-notice", shop: "mine" }), ["표"], `밖으로 보내는 글로 읽었다 — ${title}`);
+    for (const said of ["영수증 리뷰 이벤트 안내 만들어 줘", "영수증 지참 시 할인 안내 써 줘"]) assert.equal(base.jobOf(said)?.job.out, true, `못 읽은 차례의 낱말 — ${said}`);
+    // 가게 안에서 쓰는 종이에는 그대로 붙는다
+    for (const [title, read] of [["12월 영수증 정리표", { task: "receipt-sort", shop: "mine" }], ["12월 영수증 정리표", undefined], ["직원 주간 근무표", { task: null }]] as const) assert.deepEqual(rows(title, read), ["표", base.MUST_TITLE], title);
+  });
+  await rule("7-3) 그림을 그리는 AI 에게도 다른 가게 일이면 저장된 사업의 값을 넘기지 않는다", () => {
+    const source = readFileSync(new URL("../lib/artifacts/server.ts", import.meta.url), "utf8");
+    assert.match(source, /const business = async \(\) => \(input\.base\?\.\(\)\?\.otherShop \? "" : input\.business\(\)\)/);
+    assert.ok(!/business: input\.business[^(]/.test(source), "걸러지지 않은 값을 바로 넘기는 곳이 없다");
+  });
   await rule("5-1) 가게에서 쓰는 문서 — 지킬 것이 빠졌으면 끝에 붙고, 이미 적혔으면 붙지 않는다", async () => {
     const bare = spy(PAPER("직원 주간 근무표", "월 A, 화 B"), { ...LOOK, said: SCHEDULE });
     const spec = specOf(await make(bare.deps, "직원 주간 근무표", "표로"));

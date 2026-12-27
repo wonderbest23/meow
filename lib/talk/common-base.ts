@@ -31,6 +31,8 @@ export type CommonJob = {
   /** 찾아 온 값에 붙일 것 */ found?: string;
 };
 export const COMMON_JOBS: readonly CommonJob[] = (raw as unknown as { jobs: CommonJob[] }).jobs;
+/** 제목에 이 말이 있으면 손님 · 직원이 받아 보는 종이다 — 사장님께 드리는 '지킬 것'을 끝에 붙이지 않는다 */
+const OUT_TITLES = (raw as unknown as { outTitles: string[] }).outTitles;
 
 export const COMMON_BASE_RULE = [
   "[공통 기준 - comes before every rule below about how to do a job] Every job here is one step in someone's business. Before you write, lay four things side by side and read them together, not one after another:",
@@ -161,13 +163,15 @@ function documentJob(title: string, brief: string, said: readonly string[], read
 }
 /**
  * 빠진 것만 끝에 붙인다 — ③ 은 표의 줄 가운데 글에 없는 것(어떤 경우에만 맞는 줄은 뺀다 — 납품 계약서 검토에 월세 줄이 붙지 않게), ④ 는 찾은 곳이 있는데 하나도 적지 않았을 때.
- * 손님이 밖으로 보내는 글 · 발표 자료(PPT)는 그대로 둔다
+ * 손님이 밖으로 보내는 글 · 발표 자료(PPT)는 그대로 둔다. 지킬 것은 읽은 일이 밖으로 보내는 글이거나 제목이 안내 · 행사 · 계약서여도 붙이지 않는다 —
+ * 사장님께 드리는 말이라, 빠지는 것보다 손님 앞에 붙는 것이 더 나쁘다('영수증 리뷰 이벤트 안내' 끝의 세금 장부 줄)
  */
 export function withCommonBase(spec: DocSpec, input: CommonBaseInput & { title: string; brief: string; format: string }): DocSpec {
   const hit = documentJob(input.title, input.brief, input.said, input.read);
   if (!hit || hit.job.out || input.format === "pptx") return spec;
   const text = plainOf(spec), add: DocSpec["sections"] = [];
-  const missing = standardsFor(hit.job.must ?? [], input.today, input.held, input.said).filter((row) => !row.only && !standardCovered(row, text));
+  const outside = Boolean(jobInPlay(input.said, input.read)?.job.out) || OUT_TITLES.some((word) => saysWord(input.title, word));
+  const missing = outside ? [] : standardsFor(hit.job.must ?? [], input.today, input.held, input.said).filter((row) => !row.only && !standardCovered(row, text));
   if (missing.length) add.push({ title: MUST_TITLE, blocks: [{ type: "bullets", items: missing.map((row) => `${row.say} (${row.law})`) }] });
   // 읽고 옮긴 글(snippet — 인용 · 가격 페이지)이 있는 곳만. 검색에 나오기만 한 곳을 근거라고 적지 않는다
   const found = hit.job.found ? (input.found ?? []).filter((item) => item.snippet).slice(0, FOUND_MAX) : [];
