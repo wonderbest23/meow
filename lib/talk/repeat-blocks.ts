@@ -23,6 +23,11 @@ const REWRITE = (raw as { rewrite: { startChars: number; /** 글마다 같은 �
 
 /** 앞에 쓴 글을 다시 쓴 덩어리를 뺀 목록 — 바뀐 것이 없으면 같은 목록. drafts: 글마다 같은 문단이 있어도 되는 글(다시 쓴 답만 뺀다) */
 export function uniqueBlocks(blocks: readonly string[], options: { drafts?: boolean } = {}): string[] {
+  const drop = repeatedBlocks(blocks, options);
+  return blocks.filter((_block, index) => !drop[index]);
+}
+/** 덩어리마다 다시 쓴 것인가 */
+export function repeatedBlocks(blocks: readonly string[], options: { drafts?: boolean } = {}): boolean[] {
   const keys = blocks.map(bare);
   const drop = blocks.map(() => false);
   // 긴 덩어리 — 앞에 남긴 글자에 다 들었고, 그 이어진 자리가 다시 쓴 답이면 뺀다
@@ -52,7 +57,7 @@ export function uniqueBlocks(blocks: readonly string[], options: { drafts?: bool
     if (key && key.length < MIN_CHARS && (drop[index - 1] || drop[index + 1]) && before.includes(key)) drop[index] = true;
     if (!drop[index]) before += key;
   });
-  return drop.some(Boolean) ? blocks.filter((_block, index) => !drop[index]) : [...blocks];
+  return drop;
 }
 
 /** 글 안의 같은 문단(빈 줄로 나뉜 덩어리)을 한 번만 — 바뀐 것이 없으면 같은 글 */

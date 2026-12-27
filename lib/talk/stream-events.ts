@@ -1,7 +1,7 @@
-import { bubbleParts, holdPartial, plainText, settledCuts, splitByParts } from "./bubbles";
+import { bubbleParts, holdPartial, normalizeParts, plainText, settledCuts, splitByParts } from "./bubbles";
 import type { TalkEvent, TalkMessage } from "./protocol";
 import { breakTagsToLines, customerText } from "./customer-words";
-import { uniqueBlocks } from "./repeat-blocks";
+import { repeatedBlocks } from "./repeat-blocks";
 
 /*
  * 대화 흐름의 사건 — 참고 앱 앱 코드 사실(명세 02 §2-3 `B/r93.java:1263-1495` · 01 §2-3 `JADX/b12.java:100-113` · 00 §5)과 우리 규칙(01 ② A-3 · A-4 · B-7)을 한 곳에.
@@ -29,18 +29,26 @@ export const talkModelRetryEnabled = (env: Record<string, string | undefined> = 
 /** 다시 불러 볼 만한 실패 — 연결 · 혼잡 · 시간 초과. 요청 모양 · 인증 · 거절 · 취소는 다시 해도 같다 */
 export const TALK_RETRYABLE = new Set(["unavailable", "rate_limited", "timeout"]);
 
+/** 이 자리가 빈 줄(문단 사이)인가 — 자리 둘레의 빈칸만 본다 */
+const NEAR = 40, betweenParagraphs = (text: string, at: number) => `${text.slice(Math.max(0, at - NEAR), at).match(/\s*$/)![0]}${text.slice(at, at + NEAR).match(/^\s*/)![0]}`.split("\n").length > 2;
 /** 화면의 말풍선 — parts 가 있으면 그 위치로, 없으면(예전 기록) 같은 규칙으로 계산. 서식 표시는 말풍선마다 지운다 */
 export function talkBubbles(text: string, parts: readonly number[] | undefined, options: { keepBold?: boolean; /** 아직 흐르는 글 — 확정 답은 엔진이 이미 되풀이를 걸렀다 */ live?: boolean } = {}): string[] {
   // 줄바꿈 태그(<br>)는 말풍선을 자르기 전에 줄바꿈으로 — 자른 뒤에 바꾸면 태그만 든 문단이 글자 없는 말풍선이 된다(2026-12-23 독립 대조 · scripts/rule-text-letters-kept.test.ts 1-4).
   // 자리(parts)가 온 글은 그 자리 그대로 자른다(확정 답은 엔진이 이미 바꿨다 · 태그가 든 채 저장된 옛 기록의 자리는 옛 글 기준) — 그래서 글자 없는 조각은 어느 길에서든 버린다
   const source = parts ? text : breakTagsToLines(text);
-  const pieces = parts ? splitByParts(text, parts) : splitByParts(source, bubbleParts(source));
+  const cuts = [0, ...normalizeParts(parts ?? bubbleParts(source), source.length), source.length];
+  const pieces = cuts.slice(1).map((cut, index) => splitByParts(source.slice(cuts[index], cut), undefined)[0] ?? "");
   // keepBold: **굵게** 표시를 남긴다 — 화면이 말풍선마다 첫 한 번만 굵게(lib/talk/reply-style.ts boldOnce)
   // 흐르는 동안 보이는 말풍선도 같은 거르기 — 내부 이름이 든 문장은 확정 답 전에도 비치지 않는다(lib/talk/customer-words.ts · 확정 답은 엔진이 이미 거른다)
   // 같은 말풍선은 한 번만 — 예전 기록에 두 번 든 답 · 흐르는 동안 다시 쓰는 답(lib/talk/repeat-blocks.ts · 2026-12-11 점검 18차 2)
   //   끝난 답에서는 통째로 다시 쓴 답만 — 보낼 글 셋의 같은 맺음말은 엔진이 남긴 것이다
   const drafts = !options.live;
-  return uniqueBlocks(pieces.map((piece) => customerText(plainText(piece, options).trim(), { drafts })).filter((piece) => piece.trim()), { drafts });
+  const bubbles = pieces.map((piece) => customerText(plainText(piece, options).trim(), { drafts })).map((bubble, index) => ({ text: bubble, glued: index > 0 && !betweenParagraphs(source, cuts[index]!) })).filter((bubble) => bubble.text.trim());
+  // 상한 때문에 문단 가운데서 나눈 말풍선은 앞 말풍선과 한 덩어리로 견준다 — 한 문단의 뒷부분이 앞부분을 '다시 쓴 글'일 수는 없다(scripts/talk-bubble-delivery.test.ts 1)
+  const groups: string[][] = [];
+  for (const { text: bubble, glued } of bubbles) { if (glued && groups.length) groups.at(-1)!.push(bubble); else groups.push([bubble]); }
+  const drop = repeatedBlocks(groups.map((group) => group.join("\n")), { drafts });
+  return groups.filter((_group, index) => !drop[index]).flat();
 }
 
 /**
