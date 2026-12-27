@@ -1,6 +1,7 @@
 import raw from "../../data/talk/document-asks.json";
 import type { DocSpec } from "../artifacts/types";
 import type { DocumentAskKind } from "./document-asks";
+import { numbersIn } from "./numbers-said";
 
 /*
  * 서명할 문서의 칸 한 표(data/talk/document-asks.json kinds[].fields) — 묻는 목록 · 빈 칸 검사 · 대화 → 문서 칸 옮기기가 같은 표를 읽는다.
@@ -25,7 +26,7 @@ export type DocField = {
   /** 손님이 말하지 않으면 코드가 정하는 값 */ derive?: "today";
   /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true; /** 약속 칸 — AI 에게 주는 설명 */ tell?: string; /** 손님이 그 이야기를 꺼냈는지(값을 읽지 않는다) — mention: 그대로 · loose: 다른 칸의 값(가게 이름 · 하는 일)을 덜어 낸 글에서 · touch: 이미 적힌 약속이 있을 때만 */ mention?: string; loose?: string; touch?: string; /** 다시 써 달라고 할 때의 보기 */ example?: string;
 };
-type FieldParse = { split: string; marker: string; tails: string; change: string; honor: string; unknown: string; instead: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
+type FieldParse = { split: string; marker: string; also: string; alsoShapes: string[]; tails: string; change: string; honor: string; unknown: string; instead: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
 type SignNeedsText = { blanks: string; blanksAny: string };
 const NEEDS = (raw as unknown as { signNeeds: SignNeedsText }).signNeeds;
@@ -45,7 +46,7 @@ const compiled = new Map<string, { cues: RegExp[]; finds: RegExp[] }>();
 function patternsOf(field: DocField) {
   const found = compiled.get(field.id);
   if (found) return found;
-  const made = { cues: field.cues.map((cue) => new RegExp(`(?:^|\\s)(?:${cue})${MARKER}(.+)$`)), finds: field.finds.map((find) => new RegExp(find)) };
+  const marker = PARSE.alsoShapes.includes(field.shape) ? `(?:${MARKER}|${PARSE.also})` : MARKER, made = { cues: field.cues.map((cue) => new RegExp(`(?:^|\\s)(?:${cue})${marker}(.+)$`)), finds: field.finds.map((find) => new RegExp(find)) };
   compiled.set(field.id, made);
   return made;
 }
@@ -68,8 +69,8 @@ export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocFiel
   const shape = SHAPES[field.shape];
   return out && (!shape || shape.test(out)) ? out : "";
 }
-/** 이어진 빈칸은 하나로(줄바꿈은 그대로) — 빈칸만 수천 개 붙여 넣은 글에서 표의 꼴 검사가 몇십 초 걸리지 않게 */
-const oneSpace = (line: unknown) => String(line ?? "").replace(/[^\S\n]+/g, " ");
+/** 이어진 빈칸 · 줄바꿈은 하나로(줄은 그대로 나뉜다) — 빈칸 · 줄바꿈만 수천 개 붙여 넣은 글에서 표의 꼴 검사가 몇십 초 걸리지 않게 */
+const oneSpace = (line: unknown) => String(line ?? "").replace(/[^\S\n]+/g, " ").replace(/ ?\n[ \n]*/g, "\n");
 /** 손님 말 한 줄의 짧은 마디들 */
 const clauses = (line: string) => line.split(SPLIT).filter((part): part is string => typeof part === "string").map((part) => part.trim()).filter(Boolean);
 
@@ -107,7 +108,9 @@ export function documentFieldValues(kind: DocumentAskKind | null | undefined, li
     const given = typeof ai[field.id] === "string" ? (ai[field.id] as string).trim() : "";
     const value = given ? cleanValue(field, given) : "";
     // 정해진 말로 바꾼 값('계좌이체' → '근로자 명의 계좌로 입금')은 AI 가 넘긴 글이 손님 말에 있는지로 본다
-    if (value && (saidIn(value, lines) || saidIn(given, lines))) out[field.id] = value;
+    // 돈은 수로 견준다 — 손님은 '만이천원', AI 는 '12,000원'
+    const counted = field.shape === "money" && lines.some((line) => { const all = numbersIn(String(line ?? "")); return numbersIn(value).every((number) => all.includes(number)); });
+    if (value && (saidIn(value, lines) || saidIn(given, lines) || counted)) out[field.id] = value;
   }
   return out;
 }

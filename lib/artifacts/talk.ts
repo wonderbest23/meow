@@ -7,8 +7,8 @@ import { SIGN_NEEDS, signAfterDocument, signFlowKind } from "../integrations/sig
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
 import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, signerField, templateDoc } from "../integrations/document-fields";
 import { openPromises, promiseFields, promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
-import { answerAsked, askPromises, showPromises } from "../sign-link/tool";
-import { heardOf, keepsPromises, personValues, whoseContract, type Whose } from "../integrations/contract-person";
+import { answerAsked, askPromises, askWhose, showPromises, whoseAnswered } from "../sign-link/tool";
+import { fullName, heardOf, keepsPromises, personValues, whoseContract, type Whose } from "../integrations/contract-person";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -120,7 +120,7 @@ function contractBuild(context: TalkToolContext, whose: Whose, values: Record<st
       if (!now || !context.turn) return;
       if (id) (context.turn.promiseRead ??= []).push(...Object.keys(promises.read).map((field) => `${id}:${field}`));
       if (id && !same) (context.turn.promiseCleared ??= []).push(...promiseFields(kind).filter((field) => field.id in promises.unsure && before?.[field.id] && !now[field.id]).map((field) => `${id}:${field.id}`));
-      const doc = { id: id ?? "", title: result.ok ? result.summary.title : kindTitle(kind, now) }, open = openPromises(kind, now, heardOf(context, whose)), line = promiseLine(kind, now, same ?? before, promises, open, signing);
+      const doc = { id: id ?? "", title: result.ok ? result.summary.title : kindTitle(kind, now), crowd: whose.crowd }, open = openPromises(kind, now, heardOf(context, whose)), line = promiseLine(kind, now, same ?? before, promises, open, signing);
       // 서명 흐름에서 이번 말이 약속을 짚었는데 고친 것이 없다 — '바꿔서 준비했어요' 같은 AI 글 대신 지금 적힌 약속이 답이다(AI 가 다시 고치거나 서명을 부르면 거둔다)
       if (same && signing && [...open.values()].some(Boolean)) return askPromises(context, line, doc);
       answerAsked(context, doc);
@@ -132,7 +132,10 @@ function contractBuild(context: TalkToolContext, whose: Whose, values: Record<st
  * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).
  * 2026-12-10 점검 15차 23: 손님이 준 가게 이름 · 대표자 · 주소가 문서에 '확인 필요'로 남았다. 손님 말은 그 사람 이야기만(lib/integrations/contract-person.ts)
  */
-const fieldValues = (whose: Whose, fromAi: unknown): Record<string, string> => documentFieldValues(whose.kind, whose.lines, fromAi, personValues(whose, true));
+const fieldValues = (whose: Whose, fromAi: unknown, said: readonly string[]): Record<string, string> => {
+  const values = documentFieldValues(whose.kind, whose.lines, fromAi, personValues(whose, said, true)), signer = signerField(whose.kind) ?? "";
+  return values[signer] ? { ...values, [signer]: fullName(whose, values[signer]!) } : values;
+};
 /** 작성자에게 넘기는 부탁 글 끝에 칸 값 한 줄(작성자가 그 칸에 쓰게 — 코드가 다시 넣고 본다) */
 function withFields(brief: string, kind: DocumentAskKind, values: Record<string, string>): string {
   const rows = kindFields(kind).filter((field) => values[field.id]).map((field) => `${field.label}: ${values[field.id]}`);
@@ -164,8 +167,11 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       const kind = documentKind(title);
       const id = idOf(input.artifact_id), fields = input.fields && typeof input.fields === "object" ? input.fields as Record<string, unknown> : {};
       // 누구의 계약서인지는 한 곳에서 정한다 — 값도 그 사람 이야기에서만, 번호 없이 다시 쓴 것도 그 사람의 약속이 적힌 계약서면 그 문서의 새 판으로
-      const whose = kind && kindFields(kind).length ? await whoseContract(context, kind, { signer: fields[signerField(kind) ?? ""], label: title, id }) : null;
-      const values = whose ? fieldValues(whose, fields) : null, target = !whose ? id : id ? whose.id : await keepsPromises(context, whose);
+      const whose = kind && kindFields(kind).length ? await whoseContract(context, kind, { signer: fields[signerField(kind) ?? ""], label: title, id, fresh: input.artifact_id === "new" }) : null;
+      // 번호도 이름도 없이 쓴 계약서 — 앞서 이야기하던 사람의 것인지 새로 뽑은 사람의 것인지는 AI 가 읽는다. 한 번 되묻는다(2026-12-28 독립 대조: '한 명 더 뽑았어요 …'가 앞 사람의 계약서를 덮었다)
+      whoseAnswered(context);
+      if (whose?.id && !whose.sure && askWhose(context)) return { status: "needs_fields", note: `There is already a ${kind!.title} for ${whose.name} (artifact_id "${whose.id}"). If this is a change to that contract, call make_document again with that artifact_id. If it is for another person, call it again with their name in \`fields.${signerField(kind!)}\`, or with artifact_id "new" if the founder has not given the name yet. Write nothing before it.` };
+      const values = whose ? fieldValues(whose, fields, context.said) : null, target = !whose ? id : id ? whose.id : keepsPromises(whose);
       const contract = whose && values ? contractBuild(context, whose, values, title, fields) : null;
       const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: target, format: input.format, ...(contract?.make ?? {}) });
       contract?.tell(result, target);
