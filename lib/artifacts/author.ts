@@ -48,7 +48,7 @@ export const DOCUMENT_AUTHOR_RULES = [
   "PPT (pptx): 4-10 sections, each one slide with a short title and at most 6 short bullets or one small table. Excel (xlsx): mostly tables with clear column names. Word (docx) and PDF: sections with paragraphs, bullets and tables.",
   "Write plain Korean. Do not invent numbers, prices, dates, laws or names: use only what the request, the business notes and [공통 기준] give, and write 확인 필요 where a value is unknown.",
   BASE_FOR_AUTHOR,
-  "For something the shop keeps for itself (a schedule, a table, a plan), put what every shop must do in its own short section titled 어느 가게나 지킬 것, apart from what was fitted to this shop. In a table of looked-up values, give each row its own 찾은 곳 cell. A paper that goes out to a customer or a partner carries neither: only what that reader needs.",
+  "For something the shop keeps for itself (a schedule, a table, a plan), put what every shop must do in its own short section titled 어느 가게나 지킬 것, apart from what was fitted to this shop - unless it will be handed to, posted for or signed by a worker or a customer (a pay slip, a receipt, a notice), because that section speaks to the owner. In a table of looked-up values, give each row its own 찾은 곳 cell. A paper that goes out to a customer or a partner carries neither: only what that reader needs.",
   "When the current content is given, change only what the request asks for and keep the rest.",
 ].join("\n");
 

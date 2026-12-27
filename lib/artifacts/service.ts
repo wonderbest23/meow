@@ -1,4 +1,4 @@
-import { commonBaseAsk, withCommonBase, type CommonBaseInput } from "../talk/common-base";
+import { commonBaseAsk, mustReminder, withCommonBase, type CommonBaseInput } from "../talk/common-base";
 import { maskPii } from "../talk/pii";
 import type { ArtifactAuthor } from "./author";
 import { ARTIFACT_LIMITS } from "./config";
@@ -36,7 +36,7 @@ export function artifactIcon(value: unknown): string | null {
   return parts.length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(text) && !/[\p{L}\p{N}]/u.test(text.replace(/\p{Regional_Indicator}/gu, "")) ? text : null;
 }
 export type MakeFailure = { ok: false; code: "not_found" | "author_failed" | "invalid" | "full" | "store_failed" | "engine_off" | "unchanged"; why?: string };
-export type MakeResult = { ok: true; summary: ArtifactSummary; version: ArtifactVersion; created: boolean } | MakeFailure;
+export type MakeResult = { ok: true; summary: ArtifactSummary; version: ArtifactVersion; created: boolean; /** 처음 만든 문서에 빠진 지킬 것 — 종이가 아니라 대화로 사장님께 알린다(lib/talk/common-base.ts mustReminder) */ remind?: string } | MakeFailure;
 
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 export const artifactTitle = (value: unknown) => line(value, ARTIFACT_LIMITS.title);
@@ -122,11 +122,12 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
   // 칸을 넣은 내용도 같은 검사를 지난다(넘치면 넣기 전 내용)
   const filled = input.fill ? cleanDocSpec(input.fill(cleaned.spec), title) : null;
   const written = filled?.ok ? filled.spec : cleaned.spec;
-  // 처음 만든 문서에 지킬 것 · 찾은 곳이 빠졌으면 붙인다. 고친 문서는 손님이 부탁한 것만 바뀐다(lib/talk/common-base.ts withCommonBase)
+  // 처음 만든 문서에 찾은 곳이 빠졌으면 붙이고, 지킬 것이 빠졌으면 대화로 알린다. 고친 문서는 손님이 부탁한 것만 바뀐다(lib/talk/common-base.ts)
   const checked = base && !previous ? cleanDocSpec(withCommonBase(written, { ...base, title, brief, format: input.format }), title) : null;
   const out = named(checked?.ok ? checked.spec : written);
   if (sameFormat && found.title === out.title && same(previous, out.spec)) return { ok: false, code: "unchanged" };
-  return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
+  const saved = await save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief), remind = base && !previous ? mustReminder(out.spec, { ...base, title, brief }) : "";
+  return saved.ok && remind ? { ...saved, remind } : saved;
 }
 
 const toBase64 = (bytes: Uint8Array) => { let text = ""; for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000)); return btoa(text); };

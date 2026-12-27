@@ -162,6 +162,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       const contract = kind && values ? contractBuild(context, kind, values, title, input.fields) : null;
       const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(contract?.make ?? {}) });
       contract?.tell(result, idOf(input.artifact_id));
+      if (result.ok && result.remind && context.turn) (context.turn.tail ??= []).push(result.remind);
       return finish(context, callId, result);
     },
   },

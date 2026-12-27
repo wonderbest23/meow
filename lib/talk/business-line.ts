@@ -143,8 +143,11 @@ export function namesSavedBusiness(text: string, names: readonly string[], messa
 const OUR_SHOP = /(?:우리|저희|제|내)\s*(?:가게|매장|업장|사업장)/, OUR_WORDS = /(?:^|[\s,.])(?:우리|저희|제|내)\s*([가-힣]{1,8})/g;
 /** 다른 가게를 새로 여는 이야기 — 맡긴 일(할 일 순서 · 허가)이라도 저장된 가게의 일이 아니다 */
 const STARTING = /창업|개업|차리/;
-/** 앞서 하겠다고 밝힌 마지막 사업이 저장된 사업과 다른 업종인가 */
-const statedOther = (said: readonly string[], names: readonly string[]) => { const stated = [...said].reverse().find((line) => isIntentLine(line) && kindsIn(line).size > 0); return Boolean(stated && provablyOther(stated, names)); };
+/** 업종 바로 뒤에 '그 장사를 하겠다'는 말이 이어지나 — '치킨집 해보려고요' · '카페로 바꾸려고요'. '치킨 먹으려고요' · '네일 받으려고요' · '카페 새로 생겼던데 가보려고요'는 손님으로 가는 이야기다 */
+const RUNS = /^[가-힣]{0,2}\s*(?:을|를|도|이나|으로|로)?\s*(?:새로|하나|직접|따로|한번|작게)?\s*(?:창업|개업|오픈|차리|차려|차릴|열|운영|시작|하(?=려|고|면|기|는|게|자)|해|할(?=까|래|거|게)|바꾸|바꿔|옮기)[가-힣\s]{0,5}?(?:려|싶|까|거|준비|예정|생각|계획)/;
+const meansToRun = (line: string, isNew: boolean) => { const rest = line.replace(SERVICE_WORDS, " "); return (isNew || isIntentLine(line)) && BUSINESS_KINDS.some(([test]) => { const hit = rest.match(new RegExp(test.source, test.flags.replace("g", ""))); return Boolean(hit && RUNS.test(rest.slice(hit.index! + hit[0].length))); }); };
+/** 앞서 하겠다고 밝힌 마지막 사업이 저장된 사업과 다른 업종인가 — 2026-12-27 독립 대조: '점심에 치킨 먹으려고요' 한 줄 뒤에 맡긴 우리 가게 리뷰 답글이 다른 가게 일이 됐다 */
+const statedOther = (said: readonly string[], names: readonly string[], read?: JobRead) => { const stated = [...said].reverse().find((line) => meansToRun(line, read?.shop === "new")); return Boolean(stated && provablyOther(stated, names)); };
 /**
  * 저장된 사업이 이 차례에 이야기할 사업인가 — said 는 이 대화에서 손님이 한 말(지난 말 + 이번 말).
  * 누구 가게 일인지는 읽는 AI 가 뜻으로 읽는다(lib/talk/read-job.ts shop). 2026-12-27 독립 대조: 맡긴 일이면 다 내 가게로 봤더니 저장된 꽃집에 '친구 카페 리뷰 답글' · '치킨집 해보려고 하는데 원가 계산'이 묶였다.
@@ -161,7 +164,7 @@ export function savedBusinessInPlay(business: { title: string; about?: string },
   if (namesBusiness(latest, names)) return true;
   const mine = read?.shop ? read.shop === "mine" : OUR_SHOP.test(latest) && !STARTING.test(latest);
   if (!mine && provablyOther(latest, names)) return false;
-  if (mine || read?.shop === "new" || jobInPlay(said, read)) return !provablyOther([...latest.matchAll(OUR_WORDS)].map((hit) => hit[1]).join("\n"), names) && !statedOther(said, names);
+  if (mine || read?.shop === "new" || jobInPlay(said, read)) return !provablyOther([...latest.matchAll(OUR_WORDS)].map((hit) => hit[1]).join("\n"), names) && !statedOther(said, names, read);
   // 이번 말이 사업을 말했는데 다른 사업이라고 보일 수 없으면(종류를 모름) 그 사업일 수 있다 — 표시를 붙이지 않는다
   return statesBusiness(latest);
 }
@@ -170,7 +173,7 @@ export function aboutOtherShop(business: { title: string; about?: string } | nul
   // 가게 이야기가 아닌 말('치킨 먹고 싶다')은 다른 가게의 일도 아니다
   if (!business || read?.shop === "none" || savedBusinessInPlay(business, said, read)) return false;
   const names = savedNames(business), latest = said.at(-1) ?? "";
-  return read?.shop === "other" || provablyOther(latest, names) || statedOther(said, names);
+  return read?.shop === "other" || provablyOther(latest, names) || statedOther(said, names, read);
 }
 /** 상태 덩어리에 싣는 표시 줄 — 저장된 사업이 지금 사업이 아닐 때만(아니면 빈 글) */
 export function savedAsideState(business: { title: string; about?: string } | null, said: readonly string[], read?: JobRead): string {

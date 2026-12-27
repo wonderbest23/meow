@@ -99,6 +99,9 @@ async function main() {
     assert.ok(base.commonBaseAsk({ ...LOOK, said: ask, read: { task: "notice-text" } }).includes("설 연휴 2월 6일(토)~2월 9일(화)"), "문서를 쓰는 쪽도");
     assert.ok(!holidayLine("2027-02-10").includes("설 연휴") && holidayLine("2027-02-08").includes("설 연휴"), "지난 날은 빠진다");
     assert.equal(holidayLine("2028-01-01"), "");
+    // 손님이 이름을 말한 날은 멀어도 놓아 준다
+    for (const [said, want] of [["추석 휴무 안내 써 줘", "추석 연휴 9월 14일(화)~9월 16일(목)"], ["어린이날 행사 공지", "어린이날 5월 5일(수)"], ["크리스마스 이벤트 문구", "성탄절 12월 25일(토)"]] as const) { assert.ok(holidayLine(TODAY, said).includes(want), said); assert.ok(base.commonBaseState([said], { ...LOOK, read: { task: "notice-text" } }).includes(want), said); }
+    assert.ok(!holidayLine(TODAY, "메뉴 설명 써 줘").includes("추석"));
     for (const item of HOLIDAYS) for (let at = new Date(`${item.from}T00:00:00Z`); at.toISOString().slice(0, 10) <= item.to; at.setUTCDate(at.getUTCDate() + 1)) assert.ok(isClosedDay(new Date(at)), `${item.name} ${at.toISOString().slice(0, 10)}`);
     assert.equal(base.commonBaseState(["안녕"], LOOK), "", "일이 아니면 달력도 없다");
   });
@@ -177,36 +180,54 @@ async function main() {
     }
     assert.ok(base.commonBaseState(["임대차 계약서 읽어줘"], { ...LOOK, read: { task: "contract-read" } }).includes(lease[0]!.say), "AI 는 가게 자리 계약이면 쓸 수 있다");
   });
-  await rule("5-5) 문서 끝에 붙일 지킬 것은 제목으로 — 긴 부탁 글에 스친 낱말로 정하지 않는다", () => {
-    const rows = (title: string, brief: string, said: string[], read?: CommonBaseInput["read"]) => JSON.stringify(base.withCommonBase(PAPER(title, "내용"), { title, brief, format: "pdf", said, found: [], ...LOOK, read }));
+  const remind = (title: string, brief: string, said: string[], read?: CommonBaseInput["read"], body = "내용") => base.mustReminder(PAPER(title, body), { title, brief, said, found: [], ...LOOK, read });
+  await rule("5-5) 알려 드릴 지킬 것은 제목으로 — 긴 부탁 글에 스친 낱말로 정하지 않는다", () => {
     const rest = STANDARDS.find((row) => row.id === "rest-break")!.say;
-    for (const [title, brief, said] of [["손님 응대 매뉴얼", "인사말, 주문 받는 법, 근무표 보는 법, 마감 정리", "새로 온 알바한테 줄 매뉴얼 만들어줘"], ["우리 가게 손익 정리", "월세, 재료비, 알바 급여 계산, 순이익", "한 달 손익 좀 정리해줘"]] as const) for (const read of [{ task: null }, undefined]) assert.ok(!rows(title, brief, [said], read).includes(rest), title);
-    assert.ok(rows("직원 주간 근무표", "표로", ["직원 주간 근무표를 짜 줘"]).includes(rest), "근무표에는 그대로 붙는다");
-    assert.ok(rows("직원 주간 근무표", "표로", ["직원 주간 근무표를 짜 줘", "표로 만들어 줘"], { task: null }).includes(rest), "이어진 짧은 말을 못 알아들었어도 제목이 근무표다");
+    for (const [title, brief, said] of [["손님 응대 매뉴얼", "인사말, 주문 받는 법, 근무표 보는 법, 마감 정리", "새로 온 알바한테 줄 매뉴얼 만들어줘"], ["우리 가게 손익 정리", "월세, 재료비, 알바 급여 계산, 순이익", "한 달 손익 좀 정리해줘"]] as const) for (const read of [{ task: null }, undefined]) assert.equal(remind(title, brief, [said], read), "", title);
+    assert.ok(remind("직원 주간 근무표", "표로", ["직원 주간 근무표를 짜 줘"]).includes(rest), "근무표에는 알린다");
+    assert.ok(remind("직원 주간 근무표", "표로", ["직원 주간 근무표를 짜 줘", "표로 만들어 줘"], { task: null }).includes(rest), "이어진 짧은 말을 못 알아들었어도 제목이 근무표다");
   });
-  await rule("5-6) 손님 · 직원이 받아 보는 종이에는 어떤 길로도 지킬 것이 붙지 않는다 — 읽은 일이 밖으로 보내는 글이거나, 제목이 안내 · 행사 · 계약서다", () => {
-    // 2026-12-27 독립 대조: '영수증 리뷰 이벤트 안내' 끝에 세금 장부 규정이 붙었다. 못 읽은 차례 · 이어진 짧은 말 · 다른 일로 읽은 차례도 같다
-    const rows = (title: string, read?: CommonBaseInput["read"], said = [`${title} 만들어 줘`]) => base.withCommonBase(PAPER(title, "내용"), { title, brief: said[0]!, format: "pdf", said, found: [], ...LOOK, read }).sections.map((section) => section.title);
-    const reads: CommonBaseInput["read"][] = [{ task: "event-notice", shop: "mine" }, { task: null }, undefined, { task: "receipt-sort", shop: "mine" }];
-    for (const title of ["영수증 리뷰 이벤트 안내", "영수증 지참 시 할인 안내", "영수증 정리 이벤트 공지", "직원 근무표 안내문", "알바 근로계약서"]) for (const read of reads)
-      assert.deepEqual(rows(title, read), ["표"], `${title} · ${JSON.stringify(read)}`);
-    for (const title of ["영수증 인증 방법", "월급 계산 이야기"]) assert.deepEqual(rows(title, { task: "event-notice", shop: "mine" }), ["표"], `밖으로 보내는 글로 읽었다 — ${title}`);
+  await rule("5-6) 종이에는 코드가 지킬 것을 붙이지 않는다 — 사장님께 드리는 말은 사장님만 보는 답에만(모든 일 × 읽음 · 못 읽음)", async () => {
+    // 2026-12-27 독립 대조 두 번: '영수증 리뷰 이벤트 안내' 끝에 장부 규정 · 직원에게 주는 '급여명세서'와 손님에게 주는 '간이영수증' 끝에 사장님용 안내
+    const papers: Array<[string, string, string]> = [["영수증 리뷰 이벤트 안내", "event-notice", "tax-papers"], ["영수증 지참 시 할인 안내", "event-notice", "tax-papers"], ["김민지 12월 급여명세서", "wage-calc", "wage"], ["김민지 급여 지급 내역", "wage-calc", "wage"], ["간이영수증", "receipt-sort", "tax-papers"], ["직원 근무표 안내문", "notice-text", "schedule"], ["알바 근로계약서", "labor-contract", "labor"],
+      ...ready.map((task): [string, string, string] => [task.title, task.id, ""])];
+    for (const [title, task] of papers) for (const read of [{ task, shop: "mine" }, { task: null }, undefined] as CommonBaseInput["read"][]) {
+      const { deps } = spy(PAPER(title, "내용"), { ...LOOK, said: [`${title} 만들어 줘`], read }), made = await make(deps, title, `${title} 만들어 줘`);
+      assert.deepEqual(names(specOf(made)), ["표"], `${title} · ${JSON.stringify(read)}`);
+    }
+    // 밖으로 내보이는 글이면 대화로도 알리지 않는다(닿지 않는 이야기)
+    for (const title of ["영수증 리뷰 이벤트 안내", "영수증 지참 시 할인 안내", "영수증 정리 이벤트 공지"]) for (const read of [{ task: "event-notice", shop: "mine" }, { task: null }, undefined] as CommonBaseInput["read"][]) assert.equal(remind(title, "만들어 줘", [`${title} 만들어 줘`], read), "", title);
     for (const said of ["영수증 리뷰 이벤트 안내 만들어 줘", "영수증 지참 시 할인 안내 써 줘"]) assert.equal(base.jobOf(said)?.job.out, true, `못 읽은 차례의 낱말 — ${said}`);
-    // 가게 안에서 쓰는 종이에는 그대로 붙는다
-    for (const [title, read] of [["12월 영수증 정리표", { task: "receipt-sort", shop: "mine" }], ["12월 영수증 정리표", undefined], ["직원 주간 근무표", { task: null }]] as const) assert.deepEqual(rows(title, read), ["표", base.MUST_TITLE], title);
+    // 처음 만든 문서에 빠졌으면 대화로 알린다 — 도구가 답 끝에 붙인다
+    const w = spy(PAPER("직원 주간 근무표", "월 A"), { ...LOOK, said: SCHEDULE }), { ARTIFACT_TOOLS } = await import("../lib/artifacts/talk");
+    const turn = { say: [], question: "", cards: 0, tail: [] as string[] };
+    await ARTIFACT_TOOLS.find((tool) => tool.name === "make_document")!.run!({ ownerHash: "o".repeat(64), planId: null, said: SCHEDULE, history: [], emit: () => {}, artifacts: w.deps, turn } as never, { title: "직원 주간 근무표", format: "pdf", request: "표로" }, "c1");
+    assert.ok(turn.tail.join("\n").startsWith(`${base.MUST_TITLE}이에요.\n- `) && turn.tail.join("\n").includes("30분"), turn.tail.join("\n"));
+  });
+  await rule("7-4) 손님으로 가는 이야기는 다른 가게의 일이 아니다 — 내 가게로 읽은 일에 저장된 사업이 빠지지 않는다", async () => {
+    const { aboutOtherShop, savedAsideState } = await import("../lib/talk/business-line");
+    const shop = { title: "우리 꽃집", about: "동네에서 꽃집을 해요" };
+    for (const chat of ["점심에 치킨 먹으려고요", "퇴근하고 헬스장 등록하려고요", "주말에 네일 받으려고요", "우리 가게 옆에 카페 새로 생겼던데 가보려고요", "가방 하나 사려고요", "카페에서 좀 쉬려고요"]) for (const [say, task] of [["리뷰 답글 써 줘", "review-reply"], ["설 연휴 휴무 안내 써 줘", "notice-text"], ["직원 근무표 짜 줘", "work-schedule"]] as const) for (const read of [{ task, shop: "mine" }, undefined] as CommonBaseInput["read"][])
+      assert.deepEqual([aboutOtherShop(shop, [chat, say], read), savedAsideState(shop, [chat, say], read)], [false, ""], `${chat} → ${say} · ${JSON.stringify(read)}`);
+    // 그 장사를 하겠다는 말은 그대로 다른 사업이다
+    for (const plan of ["치킨집 해보려고요", "네일숍 차리려고요", "카페로 바꾸려고요", "카페 창업 준비 중이에요", "헬스장 하나 열고 싶어요", "치킨집을 할까 해요"]) assert.equal(aboutOtherShop(shop, [plan, "단골 문자 써 줘"], { task: "regular-message", shop: "new" }), true, plan);
+  });
+  await rule("7-5) 다른 가게 일 — 손님 자기 가게에 대해 한 말을 그 가게의 사실이라고 넘기지 않는다", () => {
+    const said = ["우리 꽃집은 장미 한 다발 35000원에 팔고 일요일은 쉬어요", "친구 카페 메뉴판 만들어 줘. 아메리카노 3000원, 라떼 3500원"];
+    const ask = base.commonBaseAsk({ ...LOOK, said, read: { task: "menu-board", shop: "other" }, otherShop: true });
+    assert.match(ask, /손님 자기 가게 이야기도 섞여 있을 수 있다: 그 다른 가게에 대해 한 말만 그 가게의 사실로 쓰고[^\n]*\n- 우리 꽃집은/);
+    assert.ok(!base.commonBaseAsk({ ...LOOK, said, read: { task: "menu-board", shop: "mine" } }).includes("섞여 있을 수 있다"));
   });
   await rule("7-3) 그림을 그리는 AI 에게도 다른 가게 일이면 저장된 사업의 값을 넘기지 않는다", () => {
     const source = readFileSync(new URL("../lib/artifacts/server.ts", import.meta.url), "utf8");
     assert.match(source, /const business = async \(\) => \(input\.base\?\.\(\)\?\.otherShop \? "" : input\.business\(\)\)/);
     assert.ok(!/business: input\.business[^(]/.test(source), "걸러지지 않은 값을 바로 넘기는 곳이 없다");
   });
-  await rule("5-1) 가게에서 쓰는 문서 — 지킬 것이 빠졌으면 끝에 붙고, 이미 적혔으면 붙지 않는다", async () => {
-    const bare = spy(PAPER("직원 주간 근무표", "월 A, 화 B"), { ...LOOK, said: SCHEDULE });
-    const spec = specOf(await make(bare.deps, "직원 주간 근무표", "표로"));
-    assert.equal(spec.sections.at(-1)!.title, base.MUST_TITLE);
-    assert.match(JSON.stringify(spec.sections.at(-1)), /4시간 일하면 30분/);
-    const full = spy(PAPER("직원 주간 근무표", "4시간 일하면 쉬는 시간 30분 · 주휴수당은 주 15시간부터 · 근로계약서와 같은 시간"), { ...LOOK, said: SCHEDULE });
-    assert.deepEqual(names(specOf(await make(full.deps, "직원 주간 근무표", "표로"))), ["표"]);
+  await rule("5-1) 가게에서 쓰는 문서 — 지킬 것이 빠졌으면 대화로 알리고, 이미 적혔으면 알리지 않는다", async () => {
+    const bare = await make(spy(PAPER("직원 주간 근무표", "월 A, 화 B"), { ...LOOK, said: SCHEDULE }).deps, "직원 주간 근무표", "표로");
+    assert.deepEqual(names(specOf(bare)), ["표"]); assert.ok(bare.ok); assert.match(bare.remind ?? "", /4시간 일하면 30분/);
+    const full = await make(spy(PAPER("직원 주간 근무표", "4시간 일하면 쉬는 시간 30분 · 주휴수당은 주 15시간부터 · 근로계약서와 같은 시간"), { ...LOOK, said: SCHEDULE }).deps, "직원 주간 근무표", "표로");
+    assert.ok(full.ok && !full.remind);
   });
   await rule("5-2) 찾은 값이 든 문서 — 찾은 곳이 하나도 없으면 붙는다", async () => {
     const found = [{ title: "검색에 나오기만 한 글", url: "https://other.example.org/x" }, { title: "마포구 반찬가게 메뉴", url: "https://www.example.com/a", snippet: "달걀말이 4,500원" }, { title: "마포구 반찬가게 메뉴", url: "https://www.example.com/b", snippet: "콩나물 3,000원" }];
@@ -230,6 +251,7 @@ async function main() {
     const first = await make(edit.deps, "직원 주간 근무표", "표로"); assert.ok(first.ok);
     text = "월 B";
     assert.deepEqual(names(specOf(await make(edit.deps, "직원 주간 근무표", "월요일은 B로", { artifactId: first.summary.id }))), ["표"], "고친 문서 — 부탁한 것만 바뀐다");
+    const again = await make(edit.deps, "직원 주간 근무표", "화요일은 C로", { artifactId: first.summary.id }); assert.ok(!("remind" in again && again.remind), "고친 문서 — 처음에 알린 것을 되풀이하지 않는다");
   });
 
   await rule("6-1) 지킬 것마다 근거 조문 · 공식 주소 · 확인한 날 · 겹치지 않는 이름", () => {
