@@ -3,7 +3,7 @@ import type { WorkCard } from "../work/checklist";
 import { businessFacts } from "../work/business";
 import type { WorkDeps } from "../work/tool";
 import type { Fact, WorkUpload } from "../work/types";
-import { loadBusiness, type BusinessStore } from "./business";
+import { guessedRowText, loadBusiness, type BusinessStore, type TalkBusiness } from "./business";
 import { maskPii } from "./pii";
 import type { TalkCard } from "./protocol";
 
@@ -54,4 +54,18 @@ export function documentsAction(card: Pick<WorkCard, "boardId" | "ready">): { la
 
 export function documentsCard(id: string, card: WorkCard, note?: string): Extract<TalkCard, { kind: "documents" }> {
   return { kind: "documents", id, title: card.title.slice(0, 80), line: card.line.slice(0, 300), card, ...(note ? { note: note.slice(0, 4000) } : {}) };
+}
+
+/**
+ * 문서 · 미니앱 · 그림을 쓰는 AI 에게 넘기는 사업 메모 — 손님이 말한 값은 그대로, 서비스가 짐작한 값은 짐작이라고 적어서(lib/talk/business.ts guessedRowText).
+ * 2026-12-27: 서류에 넣는 값(businessFacts)만 넘겼더니 짐작한 '파는 것 · 파는 곳'이 '손님이 말한 것' 칸에 섞였고, 손님이 말한 나머지(하루 몇 개 · 여는 시간)는 빠졌다. 규칙 시험: scripts/rule-common-base.test.ts 4-3
+ */
+export function businessNote(rows: Pick<TalkBusiness, "known" | "guessed">, facts: readonly Fact[]): string {
+  // 서류 값 가운데 손님이 말한 줄에 이미 있거나 짐작 줄에 있는 것은 빼고 — 짐작은 아래에서 짐작이라고 적힌 줄로만 간다
+  const listed = (value: string) => [...rows.known, ...rows.guessed].some((row) => row.value.trim() === value.trim());
+  return [...[...rows.known, ...facts.filter((fact) => !listed(fact.value))].map((row) => `${row.label}: ${row.value}`), ...rows.guessed.map(guessedRowText)].join("\n");
+}
+export async function talkBusinessNote(store: BusinessStore, ownerHash: string, planId: string | null, now: Date = new Date()): Promise<string> {
+  const current = await loadBusiness(store, ownerHash, planId).catch(() => null);
+  return current ? businessNote(current.business, businessFacts(current.plan, koreaToday(now))) : "";
 }

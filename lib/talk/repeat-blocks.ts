@@ -14,16 +14,33 @@ import { isListLine, sentencesOf } from "./sentences";
 const MIN_CHARS: number = (raw as { minChars: number }).minChars;
 const bare = (text: string) => text.replace(/\s+/g, "");
 
-/** 앞 덩어리들에 글자가 이미 다 든 덩어리를 뺀 목록 — 바뀐 것이 없으면 같은 목록(같은 배열) */
+/*
+ * 다시 쓴 답인가 — 앞 글에 다 든 덩어리가 이어진 자리(run)가 답의 처음부터 다시 쓴 것이거나, 앞 글의 큰 몫일 때만 뺀다. 한 번 다시 쓴 답이면 그 뒤의 든 덩어리도 모두 뺀다.
+ * 2026-12-27: 리뷰 답글 셋의 같은 맺음말('다음에도 정성껏 준비하겠습니다.')이 둘째 · 셋째에서 지워졌다 — 손님이 하나씩 복사해 쓰는 글이라 저마다 있어야 한다(scripts/rule-common-base.test.ts 7-2).
+ */
+const REWRITE = (raw as { rewrite: { startChars: number; share: number } }).rewrite;
+
+/** 앞에 쓴 글을 다시 쓴 덩어리를 뺀 목록 — 바뀐 것이 없으면 같은 목록 */
 export function uniqueBlocks(blocks: readonly string[]): string[] {
   const keys = blocks.map(bare);
   const drop = blocks.map(() => false);
-  // 긴 덩어리 — 앞에 남긴 글자에 다 들었으면 뺀다
-  let seen = "";
-  keys.forEach((key, index) => {
-    if (key.length >= MIN_CHARS && seen.includes(key)) drop[index] = true;
-    else seen += key;
-  });
+  // 긴 덩어리 — 앞에 남긴 글자에 다 들었고, 그 이어진 자리가 다시 쓴 답이면 뺀다
+  let seen = "", rewriting = false;
+  for (let index = 0; index < keys.length;) {
+    if (!(keys[index].length >= MIN_CHARS && seen.includes(keys[index]))) { seen += keys[index]; index++; continue; }
+    let end = index;
+    while (end < keys.length && seen.includes(keys[end])) end++;
+    const rest = (from: number) => keys.slice(from, end).join("").length;
+    // 다시 쓰기 시작한 자리 — 답의 첫 덩어리가 다시 나온 곳(그 앞의 든 덩어리는 글마다 같은 맺음말일 수 있어 남긴다), 없으면 이어진 자리가 앞 글의 큰 몫일 때 통째로
+    if (!rewriting) {
+      let from = index;
+      while (from < end && !(keys[from] && seen.startsWith(keys[from]) && rest(from) >= REWRITE.startChars)) from++;
+      if (from === end) from = rest(index) >= seen.length * REWRITE.share ? index : end;
+      rewriting = from < end;
+      for (; index < from; index++) seen += keys[index];
+    }
+    for (; index < end; index++) if (keys[index].length >= MIN_CHARS) drop[index] = true; else seen += keys[index];
+  }
   // 짧은 덩어리 — 빠진 덩어리 바로 옆이고 앞 글에 들었으면 함께 뺀다
   let before = "";
   keys.forEach((key, index) => {
@@ -99,6 +116,8 @@ const objectOf = (sentence: string, verb: RegExp) => new Set(keyWords(plainMarks
 const bareObjectOf = (sentence: string, verb: RegExp) => new Set(rawWords(plainMarks(sentence).trim().replace(verb, "").replace(TIMES, " ")).filter((word) => !notObject(word)).map(stripParticle).filter(Boolean));
 const within = (small: ReadonlySet<string>, big: ReadonlySet<string>) => [...small].every((word) => big.has(word));
 const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && within(a, b);
+/** 문장의 뜻 열쇠 — 짧으면 빈 글(견주지 않는다) · 묻는 말은 '?'를 앞에 */
+const sentenceKey = (sentence: string) => { const key = keyWords(sentence).join(""); return key.length >= SENTENCES.minKeyChars ? `${/[?？]\s*$/.test(sentence) ? "?" : ""}${key}` : ""; };
 const CARD_WORDS = new Set(SENTENCES.cardWords);
 /** 카드 제목의 낱말(조사 뗀 꼴 함께) — 빈 대상 '했어요'가 가리키는 띄운 카드 */
 const titleWords = (titles: readonly string[]) => new Set(titles.flatMap((title) => rawWords(title).flatMap((word) => [word, stripParticle(word)])));
@@ -112,8 +131,11 @@ const countsOf = (sentence: string) => new Set([...plainMarks(sentence).matchAll
   return !/^\s*더(?![가-힣])/.test(after) && !/다시\s*$/.test(before);
 }).map((hit) => hit[0].replace(/\s+/g, "")));
 
-/** 한 차례 글에서 같은 내용의 문장을 한 번만 — 바뀐 것이 없으면 같은 글 */
-export function dropRepeatedSentences(text: string, options: { cardTitles?: readonly string[] } = {}): string {
+/**
+ * 한 차례 글에서 같은 내용의 문장을 한 번만 — 바뀐 것이 없으면 같은 글.
+ * keep: 손님이 복사해 보내는 글(답글 셋 · 문자 둘)을 쓴 마지막 걸음의 글 — 그 안에서 되풀이된 문장은 되풀이된 만큼 남기고, 그보다 많은 것(도구 앞에 미리 쓴 것)만 앞에서부터 뺀다
+ */
+export function dropRepeatedSentences(text: string, options: { cardTitles?: readonly string[]; keep?: string } = {}): string {
   const shown = titleWords(options.cardTitles ?? []);
   if (!text.trim()) return text;
   type Unit = { text: string; key: string; detail: string; will: Set<string> | null; bareWill: Set<string> | null; counts: Set<string>; card: boolean; family: string; doneFamily: string; dropped: boolean };
@@ -121,17 +143,21 @@ export function dropRepeatedSentences(text: string, options: { cardTitles?: read
     if (!line.trim() || isListLine(line)) return { lead: "", units: null as Unit[] | null, line };
     const lead = line.match(/^\s*/)?.[0] ?? "";
     return { lead, line, units: sentencesOf(line).map((sentence): Unit => {
-      const words = keyWords(sentence), key = words.join(""), will = WILL.exec(plainMarks(sentence).trim());
-      return { text: sentence, key: key.length >= SENTENCES.minKeyChars ? `${/[?？]\s*$/.test(sentence) ? "?" : ""}${key}` : "", detail: detailOf(sentence), will: will && !CONDITION.test(sentence) ? objectOf(sentence, WILL) : null, bareWill: will && !CONDITION.test(sentence) ? bareObjectOf(sentence, WILL) : null, counts: countsOf(sentence), card: saysCard(sentence), family: will ? verbFamily(will[0]) : "", doneFamily: "", dropped: false };
+      const will = WILL.exec(plainMarks(sentence).trim());
+      return { text: sentence, key: sentenceKey(sentence), detail: detailOf(sentence), will: will && !CONDITION.test(sentence) ? objectOf(sentence, WILL) : null, bareWill: will && !CONDITION.test(sentence) ? bareObjectOf(sentence, WILL) : null, counts: countsOf(sentence), card: saysCard(sentence), family: will ? verbFamily(will[0]) : "", doneFamily: "", dropped: false };
     }) };
   });
   let changed = false;
   const seen: Unit[] = [];
+  const kept = new Map<string, number>();
+  for (const line of (options.keep ?? "").split("\n")) if (line.trim() && !isListLine(line)) for (const sentence of sentencesOf(line)) { const key = sentenceKey(sentence); if (key) kept.set(key, (kept.get(key) ?? 0) + 1); }
   for (const unit of lines.flatMap((line) => line.units ?? [])) {
     // ①② 같은 내용 — 앞 문장을 빼고 이 자리에 더 자세한 글. 괄호 말이 둘 다 있으면 낱말이 모두 같을 때만
     if (unit.key) {
+      let extra = seen.filter((before) => !before.dropped && before.key === unit.key).length + 1 - (kept.get(unit.key) ?? 1);
       for (const before of seen) {
         if (before.dropped || before.key !== unit.key) continue;
+        if (extra-- <= 0) break;
         if (before.detail && unit.detail && before.detail !== unit.detail) continue;
         if (before.detail && !unit.detail) { unit.text = before.text; unit.detail = before.detail; }
         before.dropped = true; changed = true;
@@ -144,7 +170,7 @@ export function dropRepeatedSentences(text: string, options: { cardTitles?: read
       const did = objectOf(unit.text, DID), bareDid = bareObjectOf(unit.text, DID), didCounts = countsOf(unit.text);
       let matched = false;
       for (const before of seen) {
-        if (before.dropped || !before.will || before.family !== family) continue;
+        if (before.dropped || !before.will || before.family !== family || kept.has(before.key)) continue;
         // 언제 · 어떻게 말을 뺀 맨 대상은 똑같을 때만 — 한쪽에 든다로 넓히면 '곧 계약서' · '어제 계약서'가 짝이 된다
         if (!before.will.size || within(before.will, did) || (did.size > 0 && within(did, before.will)) || (before.bareWill && same(before.bareWill, bareDid) && same(before.counts, didCounts))) { before.dropped = matched = true; changed = true; }
       }

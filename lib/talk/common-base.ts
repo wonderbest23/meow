@@ -1,0 +1,163 @@
+import raw from "../../data/talk/common-base.json";
+import { EXPLORE_TASK_DETAILS } from "../explore/task-details";
+import type { DocSpec } from "../artifacts/types";
+import { holidayLine } from "../facts/holidays";
+import { standardCovered, standardsFor, type Standard } from "../facts/standards";
+import { maskPii } from "./pii";
+
+/*
+ * 공통 기준 — 대화의 맨 위 한 곳. 모든 부탁을 '사업의 한 걸음'으로 보고, 쓰기 전에 네 가지를 나란히 놓는다:
+ *   ① 하려는 것(누가 읽고 어디에 쓰나)  ② 우리 가게(말한 것 · 저장된 것 · 붙여 넣은 것)  ③ 어느 가게나 지킬 것(확인한 공식 조문)  ④ 찾은 곳(값 옆에 출처와 날짜)
+ * 2026-12-27 사장님: "애초에 맨 위에 공통 기준을 사업이라는 메커니즘으로 … 내가 세세하게 수정해 주는 게 아니라 … 더 촘촘하게 병렬로 세우는 거지".
+ *   앞서 사장님이 하나씩 짚은 것 — 리뷰 답글이 리뷰마다 달라야 한다 · 가격 조사에 어디서 찾았는지가 없다 · 근무표에 표준과 우리 가게 맞춤이 섞여 있다 — 은 일감마다의 흠이 아니라 이 네 가지 가운데 하나가 빠진 것이었다.
+ *   ⓐ 규칙   COMMON_BASE_RULE — 지침(lib/talk/prompt.ts)의 역할 바로 다음. 모든 말에 쓴다
+ *   ⓞ 읽기   readTalkJob(lib/talk/read-job.ts) — 이번 말이 어느 일인지 가장 싼 읽는 AI 가 뜻으로 고른다. 일감 버튼의 말이면 바로, 못 읽으면 표의 낱말로
+ *   ⓑ 재료   commonBaseState — 이번 말이 표(data/talk/common-base.json)의 일이면 그 일의 네 가지를 상태 덩어리에 싣는다(app/api/talk/route.ts). 저장된 사업 값은 상태 덩어리의 사업 칸에 이미 있다
+ *   ⓒ 쓰는 쪽  commonBaseAsk — 문서 · 미니앱을 따로 쓰는 AI 는 대화를 보지 못한다. 같은 네 가지와 손님 말을 그대로 넘긴다(lib/artifacts/author.ts)
+ *   ⓓ 확인   withCommonBase — 다 쓴 문서에 ③ · ④ 가 빠졌으면 코드가 붙인다(가게 안에서 쓰는 문서만). 밖으로 보내는 글에는 아무것도 붙이지 않는다
+ *   ⓔ 초안 지키기  draftTurn — 손님이 복사해 보내는 글이면 되풀이 거르기가 초안을 건드리지 않는다(lib/talk/engine.ts)
+ * 새 일감은 표에 넣어야 시험이 통과한다. 일마다 다른 문장을 여기나 지침에 덧붙이지 않는다 — 표의 칸만 채운다. 규칙 시험: scripts/rule-common-base.test.ts
+ */
+export type CommonJob = {
+  id: string; name: string;
+  /** 일감 번호(lib/explore/tasks.ts) → 그 일을 부탁하는 말의 낱말 묶음 */ tasks: Record<string, string[][]>;
+  /** 자기 길이 따로 있는 일(계획서 · 홈페이지 · 신청) — 재료를 싣지 않는다 */ flow?: true;
+  /** 누가 어디에 쓰나 */ reader?: string;
+  /** 손님이 복사해 밖으로 보내는 글 */ out?: true;
+  /** 결과를 정하는 우리 가게 값 */ own?: string[];
+  /** 붙여 넣은 것이 여럿일 때 */ each?: string;
+  /** 어느 가게나 있는 표준 칸 */ form?: string[];
+  /** data/facts/standards.json 의 id */ must?: string[];
+  /** 찾아 온 값에 붙일 것 */ found?: string;
+};
+export const COMMON_JOBS: readonly CommonJob[] = (raw as unknown as { jobs: CommonJob[] }).jobs;
+
+export const COMMON_BASE_RULE = [
+  "[공통 기준 - comes before every rule below about how to do a job] Every job here is one step in someone's business. Before you write, lay four things side by side and read them together, not one after another:",
+  "① 하려는 것 - what they will do with this next, and who will read or use it. That decides the shape and the length.",
+  "② 우리 가게 - what makes this shop itself: the saved facts, what they said in this conversation, what they pasted or attached. When they gave you several things (three reviews, two quotes), answer each on its own points; an answer that would fit another shop or another review just as well is missing ②.",
+  "③ 어느 가게나 지킬 것 - what every shop must do for this job. Take it only from the state block or a source you looked up in this turn, never from memory as if it were checked.",
+  "④ 찾은 곳 - every value you looked up keeps where it came from and its date right beside it.",
+  "Keep ② and ③ visibly apart when both appear in a result, so they can tell what they chose from what they must do, and mention only what touches this job. If one missing fact would change the result, ask for that one and nothing else; otherwise go ahead and mark in a word what is not confirmed. Do all this silently: never name these four things or this standard, and do not lecture. Greetings, small talk and questions that have nothing to do with a business are answered as before.",
+].join("\n");
+
+/* ───────── 어느 일인가 ───────── */
+const squash = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+export type JobHit = { job: CommonJob; task: string };
+/** 이 말이 부탁하는 일 — 한 묶음의 낱말이 모두 들어 있으면 맞다. 여럿이면 낱말이 더 많이(길게) 맞은 쪽 */
+export function jobOf(message: unknown): JobHit | null {
+  const said = squash(typeof message === "string" ? message : "");
+  let best: (JobHit & { score: number }) | null = null;
+  for (const job of COMMON_JOBS) for (const [task, groups] of Object.entries(job.tasks)) for (const words of groups) {
+    if (!words.length || !words.every((word) => said.includes(squash(word)))) continue;
+    const score = words.reduce((sum, word) => sum + squash(word).length, 0);
+    if (!best || score > best.score) best = { job, task, score };
+  }
+  return best && { job: best.job, task: best.task };
+}
+/** 이어지는 말을 몇 마디 앞까지 볼까 — '공덕역 근처고 네 가지 묶음 15,000원이에요'는 앞말의 일(가격 조사)에 이어진 말이다 */
+const LOOK_BACK = 3;
+/** 읽는 AI 가 뜻으로 고른 것(lib/talk/read-job.ts) — 일감 번호 · 표의 일이 아님(null) · 읽지 않았거나 못 읽음(undefined) */
+export type JobRead = string | null | undefined;
+/** 이 차례의 일 — 읽는 AI 가 뜻으로 고른 것, 못 읽었으면 이번 말의 낱말, 그것도 없으면 바로 앞 몇 마디. said 는 이 대화에서 손님이 한 말(마지막이 이번 말) */
+export function jobInPlay(said: readonly string[], read?: JobRead): (JobHit & { now: boolean }) | null {
+  if (read !== undefined) { const job = read ? COMMON_JOBS.find((item) => read in item.tasks) : undefined; return job && read ? { job, task: read, now: true } : null; }
+  const named = jobOf(said.at(-1));
+  if (named) return { ...named, now: true };
+  for (let back = 1; back <= LOOK_BACK && back < said.length; back++) {
+    const hit = jobOf(said[said.length - 1 - back]);
+    if (hit) return { ...hit, now: false };
+  }
+  return null;
+}
+const ready = (hit: JobHit | null) => (hit && !hit.job.flow ? hit : null);
+
+/* ───────── 네 가지 ───────── */
+export const COMMON_BASE_HEAD = "[이 일의 공통 기준]";
+const OUT_MARK = "밖으로 보내는 글";
+const list = (items: readonly string[]) => items.join(" · ");
+const mustRow = (row: Standard) => `- ${row.say} (${row.law} · 확인 ${row.checked})`;
+const goal = (hit: JobHit) => `① 하려는 것 — ${list(EXPLORE_TASK_DETAILS[hit.task]?.get ?? [hit.job.name])}. ${hit.job.reader ?? ""}.`;
+const outLine = (job: CommonJob) => (job.out ? [`${OUT_MARK} — 손님이 그대로 복사해 보낸다. 보낼 글만 한 덩어리로 두고, 근거 · 주의 · 물을 것은 글 밖에 짧게 적는다.`] : []);
+/** 날짜가 걸리는 부탁(휴무 · 근무표 · 행사)에 바로 채울 수 있는 확인된 날 — '확인한 것만 쓰라'고만 하면 날짜가 통째로 빈다 */
+const calendar = (today: string) => { const line = holidayLine(today); return line ? [`${line}. 이 날에 관한 부탁이면 이 날짜로 채우고 바꿀 수 있다고 짧게 말한다.`] : []; };
+type Look = { today: string; held?: ReadonlySet<string>; /** 읽는 AI 가 고른 일 */ read?: JobRead };
+
+/** 상태 덩어리에 싣는 칸 — 표의 일이 아니면 빈 글(범용 대화는 예전 그대로) */
+export function commonBaseState(said: readonly string[], look: Look): string {
+  const hit = ready(jobInPlay(said, look.read));
+  if (!hit) return "";
+  const { job } = hit, must = standardsFor(job.must ?? [], look.today, look.held, said);
+  return [
+    `${COMMON_BASE_HEAD} ${job.name} — 쓰기 전에 아래 네 가지를 나란히 놓고 함께 본다. 이번 말이 이 일이 아니면 이 칸은 없는 것으로 본다.`,
+    goal(hit),
+    `② 우리 가게 — 결과를 정하는 것: ${list(job.own ?? [])}. 말했거나 저장된 것은 그대로 쓰고 다시 묻지 않는다.${job.each ? ` ${job.each}.` : ""}`,
+    ...(job.form ? [`표준 칸 — ${list(job.form)}`] : []),
+    ...(must.length ? ["③ 어느 가게나 지킬 것(공식 조문을 확인한 줄 — 이 일에 닿는 것만 쓴다)", ...must.map(mustRow)] : ["③ 어느 가게나 지킬 것 — 확인해 둔 줄이 없다. 법 · 규정을 말하려면 이번에 찾은 곳을 댄다."]),
+    ...(job.found ? [`④ 찾은 곳 — ${job.found}.`] : []),
+    ...calendar(look.today),
+    ...outLine(job),
+  ].join("\n");
+}
+/** 상태 덩어리에서 다시 읽는다 — 손님이 복사해 보내는 글을 쓰는 차례인가 */
+export function draftTurn(state: string): boolean {
+  const at = state.indexOf(COMMON_BASE_HEAD);
+  return at >= 0 && state.slice(at).includes(`\n${OUT_MARK}`);
+}
+
+/* ───────── 문서 · 미니앱을 쓰는 쪽 ───────── */
+export type FoundSource = { title: string; url: string; snippet?: string };
+export type CommonBaseInput = Look & { /** 이 대화에서 손님이 한 말 */ said: readonly string[]; /** 이번 차례에 찾은 곳 */ found?: readonly FoundSource[] };
+/** 손님 말 — 마지막 몇 마디를 그대로(한 마디가 길어도 자르는 곳은 넉넉히: 붙여 넣은 리뷰 · 견적이 여기 있다) */
+const SAID_LINES = 6, SAID_MAX = 1500, FOUND_MAX = 10;
+const flat = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max);
+const siteOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const koreanDay = (day: string) => { const [year, month, date] = day.split("-").map(Number); return `${year}년 ${month}월 ${date}일`; };
+
+/** 작성자에게 넘기는 네 가지 — 사업 값(②의 저장된 것)은 '사업 메모' 칸으로 따로 간다 */
+export function commonBaseAsk(input: CommonBaseInput): string {
+  const hit = ready(jobInPlay(input.said, input.read));
+  const lines = input.said.slice(-SAID_LINES).map((line) => maskPii(line).trim().slice(0, SAID_MAX)).filter(Boolean);
+  const found = [...(input.found ?? [])].sort((a, b) => Number(Boolean(b.snippet)) - Number(Boolean(a.snippet))).slice(0, FOUND_MAX);
+  const must = hit ? standardsFor(hit.job.must ?? [], input.today, input.held, input.said) : [];
+  return [
+    ...(hit ? [goal(hit)] : []),
+    ...(lines.length ? [`② 우리 가게 — 손님이 이 대화에서 한 말(그대로)${hit?.job.own ? ` · 결과를 정하는 것: ${list(hit.job.own)}` : ""}`, ...lines.map((line) => `- ${line}`)] : []),
+    ...(hit?.job.each ? [`${hit.job.each}.`] : []),
+    ...(hit?.job.form ? [`표준 칸 — ${list(hit.job.form)}`] : []),
+    ...(must.length ? ["③ 어느 가게나 지킬 것(공식 조문을 확인한 줄)", ...must.map(mustRow)] : []),
+    ...(found.length ? [`④ 찾은 곳(${koreanDay(input.today)}에 본 것)`, ...found.map((item) => `- ${flat(item.title, 120)} | ${siteOf(item.url)}${item.snippet ? ` | ${flat(item.snippet, 200)}` : ""}`)] : []),
+    ...(hit ? calendar(input.today) : []),
+    ...(hit ? outLine(hit.job) : []),
+  ].join("\n");
+}
+
+/* ───────── 다 쓴 문서 확인 ───────── */
+export const MUST_TITLE = "어느 가게나 지킬 것", FOUND_TITLE = "찾은 곳";
+const plainOf = (spec: DocSpec) => [spec.title, ...spec.sections.flatMap((section) => [section.title, ...section.blocks.flatMap((block) => (block.type === "paragraph" ? [block.text] : block.type === "bullets" ? block.items : [...block.columns, ...block.rows.flat()]))])].join("\n");
+/**
+ * 이 문서가 어느 일의 결과인가 — 제목 · 부탁 글이 말하는 일. 거기서 안 잡히면 이 차례의 일이되, 제목에 그 일의 낱말이 하나는 있을 때만('근무표'를 이야기하다 만든 '행사 안내'에 쉬는 시간을 붙이지 않게)
+ */
+function documentJob(title: string, brief: string, said: readonly string[], read: JobRead): JobHit | null {
+  const named = jobOf(title) ?? jobOf(brief);
+  if (named) return ready(named);
+  const hit = jobInPlay(said, read);
+  return hit && hit.job.tasks[hit.task].flat().some((word) => word.length > 1 && squash(title).includes(squash(word))) ? ready(hit) : null;
+}
+/**
+ * 빠진 것만 끝에 붙인다 — ③ 은 표의 줄 가운데 글에 없는 것, ④ 는 찾은 곳이 있는데 하나도 적지 않았을 때.
+ * 손님이 밖으로 보내는 글 · 발표 자료(PPT)는 그대로 둔다
+ */
+export function withCommonBase(spec: DocSpec, input: CommonBaseInput & { title: string; brief: string; format: string }): DocSpec {
+  const hit = documentJob(input.title, input.brief, input.said, input.read);
+  if (!hit || hit.job.out || input.format === "pptx") return spec;
+  const text = plainOf(spec), add: DocSpec["sections"] = [];
+  const missing = standardsFor(hit.job.must ?? [], input.today, input.held, input.said).filter((row) => !standardCovered(row, text));
+  if (missing.length) add.push({ title: MUST_TITLE, blocks: [{ type: "bullets", items: missing.map((row) => `${row.say} (${row.law})`) }] });
+  // 읽고 옮긴 글(snippet — 인용 · 가격 페이지)이 있는 곳만. 검색에 나오기만 한 곳을 근거라고 적지 않는다
+  const found = hit.job.found ? (input.found ?? []).filter((item) => item.snippet).slice(0, FOUND_MAX) : [];
+  const names = found.map((item) => ({ name: flat(item.title, 80) || siteOf(item.url), site: siteOf(item.url) }));
+  if (names.length && !names.some(({ name, site }) => (name && text.includes(name)) || (site && text.includes(site))) && !/찾은\s*곳|출처/.test(text))
+    add.push({ title: FOUND_TITLE, blocks: [{ type: "bullets", items: [...new Set(names.map(({ name, site }) => (site && name !== site ? `${name} (${site})` : name)))].concat(`${koreanDay(input.today)}에 본 것이에요.`) }] });
+  return add.length ? { ...spec, sections: [...spec.sections, ...add] } : spec;
+}

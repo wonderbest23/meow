@@ -9,6 +9,7 @@ import { SOURCE_SENTENCE_RULE, STATE_WORDS_RULE } from "./customer-words";
 import { BUSINESS_LINE_HEAD } from "./business-line";
 import { paidOffersLine } from "./paid-offers";
 import { START_VOICE_RULE } from "./start-voice";
+import { COMMON_BASE_RULE } from "./common-base";
 
 /*
  * 자율 채팅의 지침 — 표에서 조립한다(사업별 땜질 문장을 넣지 않는다).
@@ -153,7 +154,8 @@ export const GENERAL_BUSINESS_SPECIAL: ReadonlyArray<{ id: string; text: string 
 ];
 
 export const TALK_RULES: ReadonlyArray<{ id: string; text: string }> = TALK_PLAN_FIRST_RULES.flatMap((rule) =>
-  rule.id === "role" ? [{ id: "role", text: GENERAL_ROLE }]
+  // 공통 기준은 역할 바로 다음 — 아래 모든 규칙보다 먼저(2026-12-27 사장님 "애초에 맨 위에" · lib/talk/common-base.ts)
+  rule.id === "role" ? [{ id: "role", text: GENERAL_ROLE }, { id: "base", text: COMMON_BASE_RULE }]
   : rule.id === "loose" ? [{ id: "business", text: GENERAL_BUSINESS }, { id: "plan", text: GENERAL_PLAN }, ...GENERAL_BUSINESS_SPECIAL]
   : rule.id === "work" ? [{ id: "work", text: rule.text.replace(WORK_ASK_SITE, WORK_GOAL_ONLY) }, ...GENERAL_HANDLING]
   : rule.id === "reply" ? [rule, { id: "latest", text: GENERAL_LATEST }, { id: "steer", text: GENERAL_STEER }, { id: "recommend", text: GENERAL_RECOMMEND }, { id: "free", text: GENERAL_FREE }]

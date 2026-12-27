@@ -35,9 +35,9 @@ export type Checked = { item: WatchItem; urls: string[]; verdict: Verdict; /** �
  *   ahead     그날 시행되는 판도 함께 읽어(법령정보센터 조문 주소만) 곧 없어질 구절과, 먼저 나온 기다리던 구절 · 새 개정 표시를 찾는다
  *   deadline  이때를 넘기면 남은 주소는 읽지 않는다(못 읽음 — 판정을 바꾸지 않는다)
  */
-export async function checkFacts(today: string, read: ReadPage, opts: { ahead?: string; deadline?: number; clock?: () => number } = {}): Promise<Checked[]> {
+export async function checkFacts(today: string, read: ReadPage, opts: { ahead?: string; deadline?: number; clock?: () => number; standards?: boolean } = {}): Promise<Checked[]> {
   const clock = opts.clock ?? Date.now;
-  const plan = watchItems(today).map((item) => {
+  const plan = watchItems(today, { standards: opts.standards }).map((item) => {
     const urls = urlsFor(item.watch, today, item.from);
     // 미리보기 주소로 읽는 판(아직 시행 전)과 날짜를 고정한 주소는 앞날 판을 따로 읽지 않는다
     const later = opts.ahead && urls === item.watch.urls ? urls.map((url) => aheadUrl(url, opts.ahead!) ?? url) : null;

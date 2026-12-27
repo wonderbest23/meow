@@ -1,3 +1,4 @@
+import { commonBaseAsk, withCommonBase, type CommonBaseInput } from "../talk/common-base";
 import { maskPii } from "../talk/pii";
 import type { ArtifactAuthor } from "./author";
 import { ARTIFACT_LIMITS } from "./config";
@@ -21,6 +22,8 @@ export type ArtifactDeps = {
   image: ImageEngine | null;
   /** 손님이 말한 사업 정보 몇 줄(없으면 빈 글) */
   business?: () => Promise<string>;
+  /** 공통 기준의 재료 — 손님이 한 말 · 이번 차례에 찾은 곳 · 오늘(lib/talk/common-base.ts). 없으면 예전 그대로 */
+  base?: () => CommonBaseInput;
 };
 export type MakeInput = { ownerHash: string; planId: string | null; title: string; brief: string; artifactId?: string | null };
 
@@ -67,6 +70,8 @@ const inOrder = (value: unknown): unknown => (Array.isArray(value) ? value.map(i
 /** 칸 차례는 보지 않는다 — 저장소(jsonb)가 차례를 바꿔 돌려준다 */
 const same = (before: unknown, after: unknown) => JSON.stringify(inOrder(before)) === JSON.stringify(inOrder(after));
 
+/** 쓰는 AI 에게 넘길 네 가지 — 없으면 칸을 만들지 않는다 */
+const baseAsk = (base: CommonBaseInput | null) => { const text = base ? commonBaseAsk(base) : ""; return text ? { base: text } : {}; };
 const businessNote = async (deps: ArtifactDeps) => maskPii((await deps.business?.().catch(() => "")) ?? "").slice(0, 2000);
 
 export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?: unknown }): Promise<MakeResult> {
@@ -75,7 +80,7 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
   const found = await target(deps, input, "miniapp");
   if (!found.ok) return found;
   const previous = found.previous?.content.kind === "miniapp" ? found.previous.content.html : undefined;
-  const raw = await deps.author.miniapp({ title, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
+  const raw = await deps.author.miniapp({ title, brief, ...(previous ? { previous } : {}), ...baseAsk(deps.base?.() ?? null), business: await businessNote(deps) }).catch(() => null);
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanMiniappHtml(raw);
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
@@ -107,13 +112,17 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
     if (sameDay?.ok && found.title === out.title && same(previous, named(sameDay.spec).spec)) return { ok: false, code: "unchanged" };
     return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
   }
-  const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
+  const base = deps.base?.() ?? null;
+  const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), ...baseAsk(base), business: await businessNote(deps) }).catch(() => null);
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanDocSpec(raw, title);
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
   // 칸을 넣은 내용도 같은 검사를 지난다(넘치면 넣기 전 내용)
   const filled = input.fill ? cleanDocSpec(input.fill(cleaned.spec), title) : null;
-  const out = named(filled?.ok ? filled.spec : cleaned.spec);
+  const written = filled?.ok ? filled.spec : cleaned.spec;
+  // 처음 만든 문서에 지킬 것 · 찾은 곳이 빠졌으면 붙인다. 고친 문서는 손님이 부탁한 것만 바뀐다(lib/talk/common-base.ts withCommonBase)
+  const checked = base && !previous ? cleanDocSpec(withCommonBase(written, { ...base, title, brief, format: input.format }), title) : null;
+  const out = named(checked?.ok ? checked.spec : written);
   if (sameFormat && found.title === out.title && same(previous, out.spec)) return { ok: false, code: "unchanged" };
   return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
 }
