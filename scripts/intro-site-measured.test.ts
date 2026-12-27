@@ -1,3 +1,4 @@
+import { PUBLIC_SAMPLE } from "../lib/plan-builder/sample-id";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { INTRO_SITE_ENV, INTRO_SITE_OPEN_ENV, INTRO_SITE_PREVIEW_COOKIE, introLayerOpacity, introSiteChoice } from "../lib/landing/intro-site";
@@ -350,7 +351,9 @@ rule("링크 · 그림 — 있는 화면 · 있는 파일 · 같은 쪽 구간�
   for (const [, src] of tsx.matchAll(/src="([^"]+)"/g)) assert.ok(has(`public${src}`), `${src} 그림이 없다`);
   assert.doesNotMatch(tsx + css, /https?:\/\/(?!apps\.apple\.com|www\.w3\.org\/2000\/svg)/, "바깥 그림 · 영상 주소 없음(SVG 이름표 xmlns 는 주소가 아니다)");
   assert.match(css, /--research-mask: url\("data:image\/svg\+xml,(?=[^"]*rx='74')(?=[^"]*stdDeviation='24\.35')(?=[^"]*width='375' height='481\.375')/, "결과물 가리개 = 실측 마스크 값(r74 · 흐림 24.35)");
-  for (const media of ["/home-media/talk/", "/home-media/showcase/"]) assert.ok((tsx + read("components/home-prompt-sections.tsx")).includes(media), `우리 그림(${media})`);
+  assert.ok((tsx + read("components/home-prompt-sections.tsx")).includes("/home-media/talk/"), "우리 그림(/home-media/talk/)");
+  for (const [, kind] of tsx.matchAll(/\{\.\.\.PUBLIC_SAMPLE\.image\.(\w+)\}/g)) { const { src } = PUBLIC_SAMPLE.image[kind as keyof typeof PUBLIC_SAMPLE.image]; assert.ok(src.startsWith("/home-media/showcase/") && has(`public${src}`), `우리 예시 그림(${src})`); }
+  assert.equal((tsx.match(/\{\.\.\.PUBLIC_SAMPLE\.image\.\w+\}/g) ?? []).length, 4, "예시 그림 넷(흐린 뒤판 · 결과물 카드 · 요금 타일 둘)");
   assert.match(tsx, /APP_STORE_URL/, "앱 받기는 우리 App Store 주소");
 });
 

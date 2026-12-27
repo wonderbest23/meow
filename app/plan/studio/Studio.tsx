@@ -25,6 +25,7 @@ import { journeySteps, launchProgress, JOURNEY_ORDER, WORKSPACE_TAB_EVENT, type 
 import { businessChatHref, businessHubState, shouldResumeBusinessChat } from "../../../lib/plan-builder/business-hub";
 import { launchStatus, launchSteps, readLaunch } from "../../../lib/plan-builder/business-launch";
 import { readCoach } from "../../../lib/plan-builder/coach";
+import { PUBLIC_SAMPLE } from "../../../lib/plan-builder/sample-id";
 import { businessDisplayName, draftBusinessTitle } from "../../../lib/plan-builder/business-name";
 import { newChatHref, studioChatComplete, studioChips, studioLockedStep, studioRedirectHref, studioStatusText, studioSteps, studioSwitchUrl, studioTabForStep, studioTabParam, studioTarget, STUDIO_REDIRECT, studioTabLabel, studioHref, type StudioChip, type StudioTab, type StudioTarget } from "../../../lib/plan-builder/studio";
 import type { IntakeSnapshot } from "../../../lib/plan-builder/intake-types";
@@ -90,7 +91,7 @@ const LAUNCH_PRIMARY: { label: string; command: StudioCommand } = { label: "다�
  * 다른 방식으로 만든 예시와 방식 이름표는 뺐다. 옛 예시 주소는 서버가 이 예시로 보낸다(sample-id retiredSampleHref).
  */
 const GUEST_SAMPLES = [
-  { id: "sample_banchan_easy", title: "퇴근길 반찬가게", how: "질문 4개만 답했어요", note: "나머지는 AI가 업종 기준값으로 채움" },
+  { id: PUBLIC_SAMPLE.id, title: PUBLIC_SAMPLE.name, how: "질문 4개만 답했어요", note: "나머지는 AI가 업종 기준값으로 채움" },
 ] as const;
 function guestNext() { try { return sessionStorage.getItem(GUEST_NEXT_KEY) || "/plan/studio?new=1"; } catch { return "/plan/studio?new=1"; } }
 const LEAVE_MESSAGE = "저장하지 않은 수정이 있어요. 이 화면을 나가면 고친 내용이 사라져요. 나갈까요?";

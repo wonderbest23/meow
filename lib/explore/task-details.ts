@@ -2,10 +2,12 @@ import type { ExploreTool } from "./tasks";
 
 /*
  * 찾아보기 일감 시트의 '맡기기 전에 알고 싶은 것' — 일감 표(lib/explore/tasks.ts)의 번호마다 한 줄씩. 순수 데이터(화면 · 시험이 같이 쓴다).
- * 시트 순서: ① 해 드리는 일(순서) ② 미리 알려 주시면 좋아요(말해 줄 것 · 붙일 파일) ③ 받는 것 ④ 직접 하실 일 ⑤ 쓰는 도구
+ * 시트에 먼저 보이는 것은 결과물(예시 그림, 없으면 ③ 받는 것)뿐이고 나머지 글은 '자세히'에 접어 둔다(2026-12-27 사장님 "텍스트로 덕지덕지 다 설명써놓는거보다 … 샘플로보여지게").
+ * 순서: ① 해 드리는 일(순서) ② 미리 알려 주시면 좋아요(말해 줄 것 · 붙일 파일) ③ 받는 것 ④ 직접 하실 일 ⑤ 쓰는 도구
  *   does   해 드리는 일 — 그 일을 맡으면 대화가 실제로 하는 순서 2~4줄
  *   bring  미리 알려 주시면 좋은 것 — 손님이 말해 줄 것 · 붙일 파일 1~4줄(없어도 대화가 물어 가며 한다 — 화면에 그렇게 적는다)
  *   get    받는 것 — 결과물 1~3줄
+ *   sample 받는 것과 같은 종류의 예시(PUBLIC_SAMPLE.href 의 이름) — 있으면 시트가 글 대신 그 그림(PUBLIC_SAMPLE.pages)을 보여 주고 누르면 예시가 열린다. 지금 되는 일에만(규칙 시험 scripts/rule-sample-links.test.ts)
  *   self   직접 하실 일 — 인증 · 제출 · 결제 · 서명 · 올리기처럼 손님이 해야 하는 걸음. 작업 설명서(lib/agent/recipes.ts)에 손님 몫(customerActions)이
  *          적힌 일은 설명서가 정본이라 여기 적지 않는다(한 곳). 설명서가 없는데 설명(line)에 '직접'이 있거나 selfSubmit 인 일은 여기 꼭 적는다
  *   soon   준비 중인 일만 — 왜 아직인지 쉬운 한 줄 + 대신 지금 할 수 있는 일(지금 되는 일의 번호)
@@ -17,6 +19,7 @@ export type ExploreTaskDetail = {
   does: readonly string[];
   bring: readonly string[];
   get: readonly string[];
+  sample?: "plan" | "homepage";
   self?: readonly string[];
   soon?: { why: string; instead: readonly string[] };
 };
@@ -27,6 +30,9 @@ export const EXPLORE_SHEET_TEXT = {
   bring: "미리 알려 주시면 좋아요",
   bringNote: "몰라도 괜찮아요 · 대화에서 하나씩 여쭤봐요",
   get: "받는 것",
+  sample: "이렇게 만들어져요",
+  sampleOpen: "전체 보기",
+  more: "자세히",
   self: "직접 하실 일",
   tools: "쓰는 도구",
   soon: "아직 준비 중이에요",
@@ -53,6 +59,7 @@ export const EXPLORE_TASK_DETAILS: Readonly<Record<string, ExploreTaskDetail>> =
     does: ["대화로 정리한 내용을 계획서 목차에 맞춰 나눠요", "시장 · 비용 · 손익 칸을 채워 계획서 초안을 써요", "고칠 곳을 말해 주시면 그 부분만 다시 써요"],
     bring: ["정리해 둔 사업 이야기(없으면 대화로 같이 정해요)", "예상 비용 · 가격 · 손님 수"],
     get: ["사업계획서 한 편(읽기 · 내려받기)"],
+    sample: "plan",
     self: ["다 쓴 계획서 읽고 고칠 곳 말하기"],
   },
   "market-check": {
@@ -173,6 +180,7 @@ export const EXPLORE_TASK_DETAILS: Readonly<Record<string, ExploreTaskDetail>> =
     does: ["사업 내용으로 홈페이지 첫 판을 만들어요", "소개 · 메뉴 · 위치 · 연락 칸을 채워요", "고칠 곳을 말하면 그 부분을 바꿔요"],
     bring: ["가게 소개 · 파는 것", "위치 · 영업시간 · 연락 방법"],
     get: ["홈페이지 초안(미리 보기 주소)"],
+    sample: "homepage",
     self: ["공개 전에 내용 확인", "주소 연결이 필요하면 결제"],
   },
   "channel-compare": {

@@ -15,14 +15,39 @@ export function isSamplePlan(planId: string | null | undefined): boolean {
 /** 공개 예시에서 실제 가게 이름과 매물 주소를 가린 표 아래에 붙는 한 줄(scripts/bake-plan-sample.mts) */
 export const SAMPLE_MASK_NOTE = "※ 예시라서 가게 이름과 주소는 가렸습니다. 내 계획서에는 찾은 곳의 주소가 함께 나옵니다.";
 
+/*
+ * 손님에게 내거는 예시 하나 — 소개 화면 · 찾아보기 시트 · 도움말 · 로그인 전 안내가 모두 여기서 읽는다(화면마다 주소를 적지 않는다).
+ * 예시를 바꾸면 이 표만 고치고 그림은 scripts/preview/shoot-sample-media.mts 로 다시 찍는다. 규칙 시험: scripts/rule-sample-links.test.ts
+ */
+const PUBLIC_ID = "sample_banchan_easy";
+/** 찾아보기 시트에 옆으로 넘겨 보는 결과물 그림 — 받는 파일의 쪽 · 홈페이지 화면을 같은 종이 비율로 */
+const pages = (what: "plan" | "homepage", count: number) => Array.from({ length: count }, (_, at) => ({ src: `/home-media/showcase/banchan-${what}-${at + 1}.webp`, width: 600, height: 849 }));
+export const PUBLIC_SAMPLE = {
+  id: PUBLIC_ID,
+  name: "퇴근길 반찬가게",
+  /** 모두 로그인 없이 열린다 */
+  href: {
+    plan: `/plan/document?planId=${PUBLIC_ID}`,
+    homepage: `/plan/homepage?planId=${PUBLIC_ID}`,
+    operations: `/plan/studio?planId=${PUBLIC_ID}&tab=operations`,
+    pdf: `/samples/${PUBLIC_ID}.pdf`,
+  },
+  image: {
+    plan: { src: "/home-media/showcase/banchan-plan-tall.webp", width: 780, height: 4800 },
+    planCard: { src: "/home-media/showcase/banchan-plan-card.webp", width: 600, height: 800 },
+    homepage: { src: "/home-media/showcase/banchan-homepage.webp", width: 780, height: 1600 },
+  },
+  pages: { plan: pages("plan", 4), homepage: pages("homepage", 3) },
+} as const;
+
 /** 내 사업 목록의 '완성 예시'에 보이는 샘플 */
-export const LISTED_SAMPLE_IDS: ReadonlySet<string> = new Set(["sample_banchan_easy", "sample_pilates"]);
+export const LISTED_SAMPLE_IDS: ReadonlySet<string> = new Set([PUBLIC_ID, "sample_pilates"]);
 
 /*
  * 뺀 예시의 옛 주소 → 남은 예시. 대화 방식이 하나가 되며(2026-12-04 사장님) 다른 방식으로 만든 반찬가게 예시를 뺐다 —
  * 그 주소(공유 링크 · 즐겨찾기)로 들어오면 같은 가게의 남은 예시로 보낸다(middleware).
  */
-const RETIRED_SAMPLES: Readonly<Record<string, string>> = { sample_banchan_expert: "sample_banchan_easy" };
+const RETIRED_SAMPLES: Readonly<Record<string, string>> = { sample_banchan_expert: PUBLIC_ID };
 
 /** 주소의 planId 가 뺀 예시면 남은 예시로 바꾼 주소, 아니면 null */
 export function retiredSampleHref(pathWithSearch: string): string | null {
