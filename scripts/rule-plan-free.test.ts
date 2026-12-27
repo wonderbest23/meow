@@ -19,7 +19,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { memoryDailyUsageStore, type DailyUsageKind, type DailyUsageStore } from "../lib/daily-usage";
+import { memoryDailyUsageStore, type DailyUsageKind } from "../lib/daily-usage";
 import { PACKAGE_AMOUNT, PLAN_EXTRA_DAILY_LIMIT, PLAN_EXTRA_DAILY_TOTAL, PLAN_FREE_DAILY_LIMIT, PLAN_FREE_DAILY_TOTAL, PLAN_LIMIT_CODE } from "../lib/payments/domain";
 import { memoryFreePlanStore, planLimitMessage, planLimitResponse, retireFreePlan, startFreePlan as start, startPlanExtra, supabaseFreePlanStore, type FreePlanStore } from "../lib/plan-builder/free-plan";
 
@@ -199,11 +199,11 @@ async function main() {
   });
 
   await rule("⑦ 더 만드는 AI 일도 하루 몫 — 한 계정 · 모두 합쳐", async () => {
-    const mine = slowStore() as DailyUsageStore;
-    const own = await Promise.all(Array.from({ length: PLAN_EXTRA_DAILY_LIMIT + 5 }, () => startPlanExtra({ userId: "u9", store: mine, now: DAY })));
+    const mine = slowStore();
+    const own = await Promise.all(Array.from({ length: PLAN_EXTRA_DAILY_LIMIT + 5 }, () => startPlanExtra({ userId: "u9", ownerHash: "u9", store: mine, now: DAY })));
     assert.equal(own.filter((item) => item.ok).length, PLAN_EXTRA_DAILY_LIMIT);
-    const all = slowStore() as DailyUsageStore;
-    const everyone = await Promise.all(Array.from({ length: PLAN_EXTRA_DAILY_TOTAL + 9 }, (_, index) => startPlanExtra({ userId: `e${index}`, store: all, now: DAY })));
+    const all = slowStore();
+    const everyone = await Promise.all(Array.from({ length: PLAN_EXTRA_DAILY_TOTAL + 9 }, (_, index) => startPlanExtra({ userId: `e${index}`, ownerHash: `e${index}`, store: all, now: DAY })));
     assert.equal(everyone.filter((item) => item.ok).length, PLAN_EXTRA_DAILY_TOTAL);
   });
 
@@ -223,7 +223,7 @@ async function main() {
     assert.doesNotMatch(stripComments(read(READ_ONLY[0]!)), /\.create\(|LLMConfig/, "상태 읽기 길은 AI 일을 만들지 않는다");
     // 몫은 AI 를 부르기 앞에서 잡는다
     const before = (path: string, call: RegExp) => { const body = stripComments(read(path)).replace(/^import [^\n]*\n/gm, ""); const start = body.indexOf("await startFreePlan("), at = body.slice(start).search(call); assert.ok(start > 0 && at > 0 && !call.test(body.slice(0, start).split("export async function POST")[1] ?? ""), `${path}: 몫을 잡기 전에 AI 를 부른다`); };
-    before("app/api/plan/generate/route.ts", /await (?:generateAndSaveSection|generateSection|streamSection)\(/);
+    before("app/api/plan/generate/route.ts", /\b(?:generateAndSaveSection|generateSection|streamSection)\(/);
     before("app/api/plan/queue/route.ts", /workflow\.create\(/);
     // 몫이 찼을 때 — 화면이 읽는 모양 · 손님 말
     for (const reason of ["mine", "all"] as const) { const response = planLimitResponse(reason); assert.equal(response.status, 429); assert.match(planLimitMessage(reason), /내일 다시/); assert.doesNotMatch(planLimitMessage(reason), /결제|유료|구매/); }
@@ -289,7 +289,7 @@ async function main() {
   await rule("⑫ 몫이 찬 까닭이 화면까지 간다 — '다시 시도'로 가리지 않고, 만드는 화면마다 서버의 한 줄을 읽는다", () => {
     const intake = stripComments(read("app/plan/chat/BusinessIntake.tsx"));
     const refused = intake.slice(intake.indexOf("if (!response.ok || data?.login) {"));
-    const limit = refused.indexOf('pending.command.action === "prepare" && (data?.code === PLAN_LIMIT_CODE || data?.code === PLAN_USED_CODE) && data.message');
+    const limit = refused.indexOf('pending.command.action === "prepare" && data?.code === PLAN_LIMIT_CODE && data.message');
     assert.ok(limit > 0 && limit < refused.indexOf('setStatus(aiUnavailable'), "실패로 띄우기 전에 가른다");
     const branch = refused.slice(limit, refused.indexOf("return;", limit));
     assert.match(branch, /setPrepareFailed\(false\); setPrepareLimitNote\(data\.message\);/); assert.doesNotMatch(branch, /"failed"/);

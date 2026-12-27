@@ -11,7 +11,7 @@ async function main() {
   let generated = "## 개선 계획\n\n운영 중인 사업에서 제공된 결과를 바탕으로 현재 상품을 유지하고 고객 반응을 기록하는 작은 실험을 제안합니다. 모르는 실적은 추정하지 않고 다음 확인 대상으로 남깁니다.";
   let stored: { data: ServerPlanState; updated_at: string } = { data: normalizeState({}), updated_at: at };
   let race: (() => void) | undefined;
-  let aiCalls = 0, held = 0, writes = 0, finalReads = 0, regenRecords = 0;
+  let aiCalls = 0, writes = 0, finalReads = 0, regenRecords = 0;
   let repeatRace = false;
   // 결제 뒤 첫 작성(free) — 결제 전 첫 항목(기존 문서)을 맞춰 다시 쓸 수 있는 유일한 때(2026-11-30). 끄면 이미 쓴 항목은 다시 쓰지 않는다
   let rewriteRun = true;
@@ -19,7 +19,7 @@ async function main() {
   function seed() {
     const coach = { ...emptyCoach(), revision: 2, documentRevision: 2, stage: "operating" as const, ready: true, business: { ...emptyCoach().business, name: "운영 사업", stage: "운영 중" } };
     stored = { updated_at: at, data: normalizeState({ plans: [{ id: "race-plan", title: "운영 사업", planType: "사업 운영·개선 계획서", createdAt: at, updatedAt: at, answers: { [COACH_KEY]: { state: coach }, [key]: { planning_source: "coach" }, ...(rewriteRun ? { __coach_generation: { revision: 2, runId: "race-first-paid", keys: [key], paid: true, receipts: [], free: true } } : {}) }, sections: { [key]: { markdown: "기존 문서", html: "<p>기존 문서</p>", generatedAt: at, coachRevision: 1 } } }] }) };
-    aiCalls = 0; held = 0; writes = 0; finalReads = 0; regenRecords = 0; race = undefined; repeatRace = false;
+    aiCalls = 0; writes = 0; finalReads = 0; regenRecords = 0; race = undefined; repeatRace = false;
   }
   function changed() {
     stored.updated_at = new Date(Date.parse(stored.updated_at) + 1).toISOString();
@@ -41,9 +41,6 @@ async function main() {
     }
     if (table === "plan_regen_packs") return Response.json([]);
     if (table === "payment_orders") return Response.json([]);
-    // 한 편이 쓰는 AI 값의 셈(free-plan.ts takePlanWork) — 이 계획서 몫과 오늘 전체 몫, 두 번
-    if (table === "bump_daily_usage") { held++; return Response.json(held); }
-    if (table === "release_daily_usage") { held--; return Response.json(null); }
     assert.equal(table, "plan_states");
     if (method === "GET") {
       const snapshot = structuredClone(stored);
@@ -68,7 +65,6 @@ async function main() {
     assert.equal((await generateAndSaveSection(job)).skipped, "USER_EDITED");
     assert.equal(stored.data.plans[0].sections[key].markdown, "다른 탭에서 직접 쓴 문서");
     assert.equal(writes, 0); assert.equal(regenRecords, 0); assert.equal(aiCalls, 2);
-    assert.equal(held, 2, "결과를 버려도 쓴 값은 돌려주지 않는다");
 
     seed();
     race = () => { changed(); stored.data.plans[0].sections["overview/problem"] = { markdown: "다른 항목 수정", html: "<p>다른 항목 수정</p>", edited: true, generatedAt: stored.updated_at }; };
@@ -104,7 +100,7 @@ async function main() {
     rewriteRun = false; seed();
     assert.equal((await generateAndSaveSection(job)).skipped, "REWRITE_CLOSED");
     assert.equal(stored.data.plans[0].sections[key].markdown, "기존 문서");
-    assert.equal(aiCalls, 0); assert.equal(held, 0, "부르지 않았으면 값도 잡지 않는다"); assert.equal(writes, 0); assert.equal(regenRecords, 0);
+    assert.equal(aiCalls, 0); assert.equal(writes, 0); assert.equal(regenRecords, 0);
     console.log("section save races: manual edit, independent edit, competing generation, business revision and bounded retries passed (mock AI/PostgREST)");
   } finally { globalThis.fetch = original; }
 }

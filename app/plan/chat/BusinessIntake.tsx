@@ -64,7 +64,7 @@ import { AgentTurn, savedAgentTurn, type AgentChatTurn } from "./intake-ui/Agent
 import { agentOfferEntries } from "./intake-ui/AgentOffer";
 import { agentChatReply } from "../../../lib/agent/chat-ask";
 import { useBackLayer } from "../../../lib/client/back-stack";
-import { PLAN_LIMIT_CODE, PLAN_USED_CODE } from "../../../lib/payments/domain";
+import { PLAN_LIMIT_CODE } from "../../../lib/payments/domain";
 
 type SaveStatus = "saved" | "draft" | "saving" | "failed" | "conflict";
 type CommandInput = Omit<IntakeCommand, "requestId" | "revision" | "planId">;
@@ -817,7 +817,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
         if (pending.command.action === "prepare") setPrepareFailed(true);
         if (data?.code === "plan_limit") setPlanLimit(true);
         // 하루 몫이 찼다 — 실패가 아니라 '내일 다시'다. 맨 위 '작성을 시작하지 못했어요 · 다시 시도'는 까닭을 숨기고, 눌러도 오늘은 같은 답이다
-        if (pending.command.action === "prepare" && (data?.code === PLAN_LIMIT_CODE || data?.code === PLAN_USED_CODE) && data.message) {
+        if (pending.command.action === "prepare" && data?.code === PLAN_LIMIT_CODE && data.message) {
           setPrepareFailed(false); setPrepareLimitNote(data.message); writeDraft({ ...draftRef.current, pending: null });
           setStatus(hasLocalInput(draftRef.current) ? "draft" : "saved"); return;
         }

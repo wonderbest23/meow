@@ -17,7 +17,7 @@ import { opportunitySnapshotSchema } from "../service-domain";
  * 2026-12-27 사장님: "계획서 자체가 무료로 나오는 게 맞겠네, 100명 한정이 아니라 … 부가적으로 홈페이지 제작이나 사무실 계약으로 돈 벌면 되잖아"
  *  - 사업계획서: 무료(로그인 필요). 더 팔지 않는다. PACKAGE_AMOUNT 는 예전 주문을 읽고 끝맺을 때(결제 내역 · 환불 · 이미 낸 앱 영수증)만 쓰고 손님 화면에 보이지 않는다.
  *  - 대신 하루에 쓰는 편 수에 끝이 있다: 한 편 AI 원가 약 1,400원(2026-12-26 실측 1,378원) × PLAN_FREE_DAILY_TOTAL 30편 = 보통 하루 많아야 약 42,000원.
- *  - 편 수는 '새로 시작하는 편'만 세므로, 시작한 계획서가 쓰는 AI 값에도 따로 끝을 둔다: 한 편 PLAN_WORK_LIMIT_KRW · 모두 합쳐 하루 PLAN_WORK_DAILY_TOTAL_KRW.
+ *  - 편 수는 '새로 시작하는 편'만 세므로, AI 값 자체에도 끝을 둔다: 한 사람 하루 PLAN_WORK_DAILY_LIMIT_KRW · 모두 합쳐 하루 PLAN_WORK_DAILY_TOTAL_KRW.
  */
 export const PACKAGE_AMOUNT = 9_900;
 /** 무료 사업계획서 — 한 계정이 하루에 새로 쓰기 시작할 수 있는 편 수(한국 시간 자정에 다시 센다). 이어 쓰기 · 다시 시도는 세지 않는다 */
@@ -27,17 +27,15 @@ export const PLAN_FREE_DAILY_TOTAL = 30;
 /** 하루 몫이 찼을 때 서버 답의 이유 코드 — 화면은 이 코드면 실패가 아니라 '내일 다시'로 보여 준다 */
 export const PLAN_LIMIT_CODE = "plan_daily_limit";
 /*
- * 계획서를 쓰는 AI 일마다 미리 잡아 두는 값(원, 어림) — 실제 청구가 아니라 끝을 재는 자다.
- * 근거: 2026-12-27 실제 AI 한 편 — 동네 값 찾기 447원 · 전체 쓰기 506 + 검토 211 = 717원. 장마다 쓰던 예전 길은 열 장 남짓에 5,319원(2026-12-25)이라 한 장 약 500원.
- * oldSection 은 대화 없이 만든 예전 계획서의 한 장(쓰기 한 번, 검토 없음).
+ * 계획서를 쓰는 AI 값의 끝(원, 한국 날짜로 하루). 부를 때마다 실제로 든 값을 센다(lib/llm/spend.ts · lib/plan-builder/free-plan.ts planMeter).
+ * 계획서로 더 만드는 AI 일(홍보 키트 · 발표자료 · 제안서 · 문서 맞추기)도 같은 셈에 든다.
  */
-export const PLAN_WORK_KRW = { facts: 450, whole: 750, outline: 200, section: 500, oldSection: 200 } as const;
-/** 계획서 한 편이 처음부터 끝까지 쓸 수 있는 AI 값 — 전체 쓰기가 두 번 다 실패해 장마다 다시 쓰는 날도 끝나는 크기(규칙 시험 rule-plan-work-end ③) */
-export const PLAN_WORK_LIMIT_KRW = 9_000;
-/** 모든 손님의 계획서가 하루에 쓰는 AI 값의 끝(한국 날짜) — 무슨 일이 있어도 하루에 이보다 더 나가지 않는다 */
+/** 한 사람이 하루에 쓸 수 있는 값 — 보통 두 편은 약 2,800원. 전체 쓰기가 두 번 다 실패해 장마다 다시 쓰는 날(약 8,600원)도 한 편은 그날 끝난다 */
+export const PLAN_WORK_DAILY_LIMIT_KRW = 12_000;
+/** 모든 손님을 합쳐 하루에 쓰는 값의 끝 — 무료로 쓰는 계획서는 하루에 이보다 더 나가지 않는다. 예전에 돈을 낸 계획서만 그 뒤에도 쓴다(한 사람 몫까지) */
 export const PLAN_WORK_DAILY_TOTAL_KRW = 60_000;
-/** 한 편이 쓸 수 있는 만큼 다 썼을 때 서버 답의 이유 코드 — 기다려도 풀리지 않으므로 '내일 다시'(PLAN_LIMIT_CODE)와 가른다 */
-export const PLAN_USED_CODE = "plan_work_used";
+/** 이만큼은 남아 있어야 시작시킨다 — 시작해 놓고 몇 분 뒤 멈추지 않게(새 계획서 한 편 · 이어 쓰기 · 더 만들기). 부를 때 잡는 값은 가장 길게 나올 때라 실제 값보다 크다 */
+export const PLAN_WORK_NEED_KRW = { start: 2_000, resume: 900, extra: 900 } as const;
 /** 계획서로 더 만드는 AI 일(홍보 키트 · 발표자료 · 제안서 · 문서 맞추기) — 한 계정 하루 횟수 · 모두 합친 하루 횟수 */
 export const PLAN_EXTRA_DAILY_LIMIT = 10;
 export const PLAN_EXTRA_DAILY_TOTAL = 100;

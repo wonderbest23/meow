@@ -23,7 +23,6 @@ import { intakeCashflow, intakeFinancialTable, intakeLoss } from "./plan-cashflo
 import { changedOf, GLANCE_HOME, glanceBlock, lossBlock, lossFacts, moneyBlock, moneyFacts, planVerdict, recommendedWay, splitTotals, targetTable, perVisit } from "./plan-money";
 import { fitSplits, splitAmounts } from "./plan-split";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
-import { withPlanWork } from "./free-plan";
 import { guardSectionQuotes } from "./quote-guard";
 import { plainStyle } from "./section-generator";
 import type { PlanFactsJob, WholePlanJob } from "./section-protocol";
@@ -105,7 +104,7 @@ export function factRequestFor(coach: CoachState, answers: ServerPlan["answers"]
 export async function findPlanFacts(job: PlanFactsJob): Promise<{ ok: boolean; facts?: string }> {
   const plan = (await loadPlanState(job.ownerHash)).plans.find(item => item.id === job.planId), coach = plan ? readCoach(plan.answers) : null;
   if (!plan || !coach || !wholeWriterEnabled() || !briefsFor(plan.planType) || writableKeys(plan, coach, planKeys(plan.planType)).length < 3) return { ok: false };
-  const facts = await withPlanWork(job, "facts", () => searchLocalFacts(configFor(job.ownerHash), factRequestFor(coach, plan.answers)));
+  const facts = await searchLocalFacts(configFor(job.ownerHash), factRequestFor(coach, plan.answers));
   return facts ? { ok: true, facts: JSON.stringify(facts) } : { ok: false };
 }
 
@@ -317,7 +316,7 @@ export async function generateAndSaveWholePlan(job: WholePlanJob): Promise<{ ok:
   const { input, blocks, source } = wholePlanInput(plan, coach, parseLocalFacts(job.facts), keys);
   const context: SaveContext = { job, planType: plan.planType, revision: coachDocumentRevision(coach), operatingContext: documentOperatingContext(plan.answers), blocks, mine: new Map(), preview: new Map(keys.filter(key => plan.sections[key]?.markdown).map(key => [key, plan.sections[key].generatedAt])) };
   const quoteIds = Object.fromEntries(QUOTE_HOMES.map(({ key }) => [key, quoteCandidatesForSection(plan.id, planKeys(plan.planType), key).map(quote => quote.id)]));
-  const chapters = await withPlanWork(job, "whole", () => writeWholePlan(config, input, source, { quoteIds, onChapter: (key, body) => saveChapters(context, { [key]: body }) }));
+  const chapters = await writeWholePlan(config, input, source, { quoteIds, onChapter: (key, body) => saveChapters(context, { [key]: body }) });
   if (Object.keys(chapters).length) await saveChapters(context, chapters);
   return context.mine.size ? { ok: true, written: [...context.mine.keys()] } : { ok: false };
 }

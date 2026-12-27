@@ -6,10 +6,12 @@
  * 서버 입구가 가져오는 usage-context.ts 에만 두고, 여기서는 그 파일이 전역에 걸어 둔
  * 읽기 함수만 부른다. 아무도 걸어 두지 않았으면(브라우저·입구 밖) 문맥 없음.
  */
+import type { SpendMeter } from "./spend";
+
 export type UsageContext = {
   planId?: string; ownerHash?: string;
-  /** 이 안에서 부른 AI 가운데 값이 나갔을 수 있는 것이 하나라도 있었나 — 미리 잡아 둔 값을 돌려줄지 정한다(lib/plan-builder/free-plan.ts takePlanWork) */
-  spend?: { charged: boolean };
+  /** 이 안에서 부르는 AI 는 모두 값을 먼저 잡는다(lib/llm/spend.ts) — 하루에 쓸 수 있는 값에 끝을 두는 일만 건다 */
+  meter?: SpendMeter;
 };
 
 export const USAGE_CONTEXT_KEY = Symbol.for("oneulstart.llm.usageContext");

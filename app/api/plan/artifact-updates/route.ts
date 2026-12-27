@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     if (command.type === "cancel") return json({ job: publicArtifactUpdate(await cancelArtifactUpdate(identity.hash, planId, command)) });
     const workflow = await binding(), ai = workflow ? artifactRuntime(identity.hash) : null;
     // 예전엔 결제한 사업만 여기 왔다 — 무료가 된 지금은 하루 몫이 AI 값의 끝이다(free-plan.ts)
-    if (workflow) { const slot = await startPlanExtra({ userId: identity.userId }); if (!slot.ok) return planLimitResponse(slot.reason, "extra"); }
+    if (workflow) { const slot = await startPlanExtra({ userId: identity.userId, ownerHash: identity.hash }); if (!slot.ok) return planLimitResponse(slot.reason, "extra"); }
     const job = command.type === "generate" ? await reserveArtifactUpdate(identity.hash, planId, command, ai) : await resumeArtifactUpdate(identity.hash, planId, command, ai);
     return json({ job: publicArtifactUpdate(await queueArtifactUpdate(job, workflow)) }, 202);
   } catch (error) { return failure(error); }

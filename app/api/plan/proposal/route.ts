@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     if (command.type === "document_generate" || command.type === "generate") {
       const flow = await workflow();
       // 예전엔 결제한 사업만 여기 왔다 — 무료가 된 지금은 하루 몫이 AI 값의 끝이다(free-plan.ts). 작업 서버가 없으면 쓰지 않고 아래에서 거절한다
-      if (flow) { const slot = await startPlanExtra({ userId }); if (!slot.ok) return planLimitResponse(slot.reason, "extra"); }
+      if (flow) { const slot = await startPlanExtra({ userId, ownerHash: hash }); if (!slot.ok) return planLimitResponse(slot.reason, "extra"); }
       await queueProposalUpdate(hash, parsed.data.planId, command, flow, command.type === "document_generate" ? documentRefreshRuntime(hash) : proposalRewriteRuntime(hash));
       return json(await loadProposalEditor(hash, parsed.data.planId), 202);
     }

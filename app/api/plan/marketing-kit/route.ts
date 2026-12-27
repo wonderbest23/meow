@@ -3,10 +3,9 @@ import { z } from "zod";
 import { requireAuthenticatedIdentity } from "../../../../lib/api-auth";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
-import { planLimitMessage, startPlanExtra } from "../../../../lib/plan-builder/free-plan";
+import { planLimitMessage, planMeter, startPlanExtra } from "../../../../lib/plan-builder/free-plan";
 import { resolveLLMConfig } from "../../../../lib/llm/config";
 import { completeJson } from "../../../../lib/llm/complete";
-import { withUsageContext } from "../../../../lib/llm/usage-context";
 import { MARKETING_KIT_OUTPUT_SCHEMA, marketingKitPrompt, marketingKitResult } from "../../../../lib/marketing/kit";
 
 export const runtime = "nodejs";
@@ -34,16 +33,16 @@ export async function POST(request: Request) {
     if (limited) return limited;
     const config = resolveLLMConfig(identity.hash, "anthropic");
     if (!config) return json({ error: { code: "AI_UNAVAILABLE", message: "지금은 홍보 키트를 만들 수 없어요. 잠시 후 다시 시도해 주세요." } }, 503);
-    const slot = await startPlanExtra({ userId: identity.userId });
+    const slot = await startPlanExtra({ userId: identity.userId, ownerHash: identity.hash });
     if (!slot.ok) return json({ error: { code: "DAILY_LIMIT", message: planLimitMessage(slot.reason, "extra") } }, slot.reason === "unavailable" ? 503 : 429);
-    const prompt = marketingKitPrompt(plan);
+    const prompt = marketingKitPrompt(plan), meter = planMeter({ ownerHash: identity.hash, planId: plan.id });
     /*
      * 형식이 깨진 답(JSON이 아니거나 칸이 모자람)이면 한 번만 다시 부른다. 금지 표현은 걸린 말만 고쳐 쓰고(kit.ts), 고쳐도 못 쓰면 실패로 둔다.
      * 버린 까닭은 내용 없이 코드·칸 이름만 남긴다(2026-10-22: 모델은 답했는데 첫 시도가 502로 끝나 까닭을 알 수 없었다).
      */
     for (let attempt = 1; attempt <= 2; attempt++) {
       let failure: string | undefined;
-      const raw = await withUsageContext({ planId: plan.id, ownerHash: identity.hash }, () => completeJson(config, {
+      const raw = await meter.run(() => completeJson(config, {
         kind: "marketing-kit", system: prompt.system, user: prompt.user, effort: "medium", maxOutputTokens: 8000, timeoutMs: 150_000,
         jsonSchema: MARKETING_KIT_OUTPUT_SCHEMA, anthropicJsonSchema: true, onFailure: event => { failure = event.code; },
       }));
@@ -57,6 +56,7 @@ export async function POST(request: Request) {
       // 다시 부르는 건 형식이 깨졌을 때뿐 — 한도·장애·시간 초과는 다시 불러도 같다
       if (result.reason !== "format") break;
     }
+    if (meter.refused) return json({ error: { code: "DAILY_LIMIT", message: planLimitMessage(meter.refused, "extra") } }, meter.refused === "unavailable" ? 503 : 429);
     return json({ error: { code: "AI_FAILED", message: "홍보 글을 만들지 못했어요. 잠시 후 다시 시도해 주세요." } }, 502);
   } catch (error) {
     if (error instanceof Error && error.message === "ACCOUNT_LOGIN_REQUIRED") return json({ error: { code: "ACCOUNT_LOGIN_REQUIRED", message: "로그인 후 이용해 주세요." } }, 401);

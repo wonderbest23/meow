@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
-import { planLimitResponse, startPlanExtra } from "../../../../lib/plan-builder/free-plan";
+import { planLimitResponse, planMeter, startPlanExtra } from "../../../../lib/plan-builder/free-plan";
 import { resolveLLMConfig, resolvePlanningLLMConfig } from "../../../../lib/llm/config";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { coachDocumentSnapshot } from "../../../../lib/plan-builder/coach-document";
@@ -123,7 +123,7 @@ export async function POST(req: Request) {
     if (retry.retryAfterSeconds) return NextResponse.json({ message: `짧은 시간에 여러 번 제작을 시도했어요. ${Math.ceil(retry.retryAfterSeconds / 60)}분 후 다시 시도해 주세요. 보관한 초안은 유지돼요.`, code: "retry_limited", reference: old?.token }, { status: 429, headers: { "Cache-Control": "private, no-store", "Retry-After": String(retry.retryAfterSeconds) } });
     const workflow = await workflowBinding();
     if (!workflow) return json({ message: "현재 환경에는 발표자료 제작 서버가 연결되어 있지 않아요." }, 503);
-    const slot = await startPlanExtra({ userId: access.userId ?? "" });
+    const slot = await startPlanExtra({ userId: access.userId ?? "", ownerHash: identity.hash });
     if (!slot.ok) return planLimitResponse(slot.reason, "extra");
     const token = crypto.randomUUID();
     const job: DeckJob = { token, runId: `deck-${token}`, fingerprint, status: "queued", phase: "queued", updatedAt: new Date().toISOString(), attempt: retry.attempt, retryWindowStartedAt: retry.retryWindowStartedAt,
@@ -175,12 +175,13 @@ export async function POST(req: Request) {
   }
 
   const config = businessContext ? resolvePlanningLLMConfig(identity.hash) : resolveLLMConfig(identity.hash, "anthropic");
-  const slot = await startPlanExtra({ userId: access.userId ?? "" });
+  const slot = await startPlanExtra({ userId: access.userId ?? "", ownerHash: identity.hash });
   if (!slot.ok) return planLimitResponse(slot.reason, "extra");
 
   const reference = crypto.randomUUID();
   let lastEvent: DeckBuildEvent | undefined;
-  const plan = await buildDeckPlan(config, {
+  const meter = planMeter({ ownerHash: identity.hash, planId: body.planId ?? "" });
+  const plan = await meter.run(() => buildDeckPlan(config, {
     businessName: String(body.businessName ?? "").slice(0, 60) || "사업 제안서",
     businessDescription: body.businessDescription ? String(body.businessDescription).slice(0, 500) : undefined,
     planType: body.planType,
@@ -188,9 +189,10 @@ export async function POST(req: Request) {
     allAnswers: body.allAnswers ?? {},
     businessContext,
     ...(presentation.data ? { presentation: presentation.data } : {}),
-  }, event => { lastEvent = event; console.log("[deck]", JSON.stringify({ reference, ...event })); });
+  }, event => { lastEvent = event; console.log("[deck]", JSON.stringify({ reference, ...event })); }));
 
   if (!plan) {
+    if (meter.refused) return planLimitResponse(meter.refused, "extra");
     return NextResponse.json(
       { error: "deck_failed", message: "발표자료를 만들지 못했어요. 잠시 후 다시 시도해 주세요.", reference, code: lastEvent?.code },
       { status: 502 },

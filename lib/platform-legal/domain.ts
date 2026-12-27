@@ -230,7 +230,7 @@ export type LegalDocumentOptions = { inApp?: boolean };
 const paymentMethods = (options: LegalDocumentOptions) => options.inApp ? APP_PAYMENT_METHODS : PAYMENT_METHODS;
 
 const PRODUCT_ITEMS = [
-  `사업계획서 작성·직접 고치기·파일 내려받기: 무료(로그인 필요). 새로 작성하는 것은 이용자 한 사람당 하루 ${PLAN_FREE_DAILY_LIMIT}편까지이며, 하루에 작성할 수 있는 전체 편수가 다 차면 다음 날 작성할 수 있습니다. 한 편을 쓰는 데 쓰는 AI 작업에도 한도가 있어, 되풀이해 다시 쓰면 그 편은 더 작성할 수 없습니다`,
+  `사업계획서 작성·직접 고치기·파일 내려받기: 무료(로그인 필요). 새로 작성하는 것은 이용자 한 사람당 하루 ${PLAN_FREE_DAILY_LIMIT}편까지이며, 하루에 작성할 수 있는 전체 편수가 다 차면 다음 날 작성할 수 있습니다. 하루에 쓸 수 있는 AI 작업의 양에도 한도가 있어, 한도가 차면 쓴 글은 그대로 두고 다음 날 이어서 작성할 수 있습니다`,
   `홈페이지(사업계획서로 만든 홈페이지) 만들기·수정·공개: 무료(로그인 필요). 계획서로 홈페이지 글을 채우는 AI 기능은 이용자 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}회까지 쓸 수 있습니다`,
   `${DOMAIN_PRODUCT_NAME}: ${won(DOMAIN_PRODUCT_AMOUNT)}(부가세 포함, 결제일부터 1년. 도메인 등록비는 별도)`,
   `${DOMAIN_PURCHASE_PRODUCT_NAME}: ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(부가세 포함, 결제일부터 1년. 연결·호스팅 ${won(DOMAIN_PRODUCT_AMOUNT)}에 .com·.kr·.co.kr 주소의 첫해 등록비 ${withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 더한 금액)`,
