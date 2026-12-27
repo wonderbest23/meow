@@ -3,11 +3,12 @@ import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { isDocFormat } from "./document";
 import type { ImageShape } from "./image";
 import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailure, type MakeResult } from "./service";
-import { SIGN_NEEDS, signAfterDocument, signFlowKind, signFlowLines } from "../integrations/sign-follow";
+import { SIGN_NEEDS, signAfterDocument, signFlowKind } from "../integrations/sign-follow";
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
-import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, templateDoc } from "../integrations/document-fields";
-import { openPromises, promiseFields, promiseLine, readPromises, withPromises, writtenPromises, type PromiseRead } from "../integrations/document-promises";
+import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, signerField, templateDoc } from "../integrations/document-fields";
+import { openPromises, promiseFields, promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
 import { answerAsked, askPromises, showPromises } from "../sign-link/tool";
+import { heardOf, keepsPromises, personValues, whoseContract, type Whose } from "../integrations/contract-person";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -84,12 +85,12 @@ async function finish(context: TalkToolContext, callId: string, result: MakeResu
  * 서명 흐름에서 이번 대화의 조건으로 문서를 새로 만든다 — request_signature 가 맨 위 문서가 이번 조건을 담지 않았다고 볼 때(lib/integrations/tools.ts · 2026-12-10 점검 14차 23).
  * make_document 와 같은 길(문서 카드 · 서명 카드 또는 필요한 한 문장 — finish → signAfterDocument). 결과물 저장소가 없으면 null
  */
-export async function makeSignDocument(context: TalkToolContext, input: { title: string; brief: string; kind: DocumentAskKind; values: Record<string, string>; /** 같은 사람의 약속이 적힌 계약서면 그 문서의 새 판으로 — 새로 쓰면 적힌 약속이 사라진다 */ artifactId?: string | null }, callId: string): Promise<Record<string, unknown> | null> {
+export async function makeSignDocument(context: TalkToolContext, input: { title: string; brief: string; whose: Whose; values: Record<string, string>; /** 같은 사람의 약속이 적힌 계약서면 그 문서의 새 판으로 — 새로 쓰면 적힌 약속이 사라진다 */ artifactId?: string | null }, callId: string): Promise<Record<string, unknown> | null> {
   const deps = context.artifacts;
   if (!deps) return null;
   const title = text(input.title, 80);
-  const contract = contractBuild(context, input.kind, input.values, title);
-  const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.kind, input.values), artifactId: input.artifactId ?? null, format: "docx", ...contract.make });
+  const contract = contractBuild(context, input.whose, input.values, title);
+  const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.whose.kind, input.values), artifactId: input.artifactId ?? null, format: "docx", ...contract.make });
   contract.tell(result, input.artifactId);
   return finish(context, `${callId}-doc`.slice(-120), result) as Promise<Record<string, unknown>>;
 }
@@ -98,8 +99,8 @@ export async function makeSignDocument(context: TalkToolContext, input: { title:
  * 2026-12-10 점검 16차 23: 작성자가 쓴 계약서에 칸 표로 알아볼 수 없는 '확인 필요'가 여덟 군데 남아 그대로 서명 카드가 나갔다(lib/integrations/document-fields.ts templateDoc)
  */
 type ContractMake = { fill: (spec: DocSpec) => DocSpec; name: (spec: DocSpec) => string; build?: (previous: DocSpec | undefined, sameDay?: boolean) => DocSpec | null };
-function contractBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string, fromAi?: unknown): { make: ContractMake; tell: (result: MakeResult, artifactId?: string | null) => void } {
-  const now = typeof context.now === "function" ? context.now() : new Date();
+function contractBuild(context: TalkToolContext, whose: Whose, values: Record<string, string>, title: string, fromAi?: unknown): { make: ContractMake; tell: (result: MakeResult, artifactId?: string | null) => void } {
+  const now = typeof context.now === "function" ? context.now() : new Date(), kind = whose.kind;
   // 약속 칸(4대 보험 · 그 밖의 약속)은 AI 가 읽고 코드가 근거만 본다 — 근거는 이 대화의 손님 말 전부에서(lib/integrations/document-promises.ts)
   const promises: PromiseRead = readPromises(kind, fromAi, context.said);
   let before: Record<string, string> | null = null;
@@ -119,31 +120,19 @@ function contractBuild(context: TalkToolContext, kind: DocumentAskKind, values: 
       if (!now || !context.turn) return;
       if (id) (context.turn.promiseRead ??= []).push(...Object.keys(promises.read).map((field) => `${id}:${field}`));
       if (id && !same) (context.turn.promiseCleared ??= []).push(...promiseFields(kind).filter((field) => field.id in promises.unsure && before?.[field.id] && !now[field.id]).map((field) => `${id}:${field.id}`));
-      const open = openPromises(kind, now, context), line = promiseLine(kind, now, same ?? before, promises, open, signing);
+      const doc = { id: id ?? "", title: result.ok ? result.summary.title : kindTitle(kind, now) }, open = openPromises(kind, now, heardOf(context, whose)), line = promiseLine(kind, now, same ?? before, promises, open, signing);
       // 서명 흐름에서 이번 말이 약속을 짚었는데 고친 것이 없다 — '바꿔서 준비했어요' 같은 AI 글 대신 지금 적힌 약속이 답이다(AI 가 다시 고치거나 서명을 부르면 거둔다)
-      if (same && signing && [...open.values()].some(Boolean)) return askPromises(context, line);
-      answerAsked(context);
-      showPromises(context, line);
+      if (same && signing && [...open.values()].some(Boolean)) return askPromises(context, line, doc);
+      answerAsked(context, doc);
+      showPromises(context, line, doc);
     },
   };
 }
-/**
- * 그 사람의 약속이 적힌 계약서(가장 새것) — 없으면 null. 이름은 손님 말의 칸 값, 없으면 AI 가 붙인 제목(title)에 든 이름.
- * AI 가 artifact_id 없이 같은 사람 계약서를 다시 쓰면 새 문서가 되어 적힌 약속이 말없이 사라졌다(2026-12-28 독립 대조) — 그 문서의 새 판으로 쓴다
- */
-export async function contractWithPromises(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title = ""): Promise<string | null> {
-  const store = context.artifacts?.store, rows = await store?.list(context.ownerHash).catch(() => []) ?? [], named = kindTitle(kind, values);
-  const found = rows.filter((row) => row.kind === "document" && documentKind(row.title)?.id === kind.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .find((row) => { const name = row.title.match(/\(([^()]+)\)$/)?.[1]; return Boolean(name) && (named === kind.title ? title.includes(name!) : named === `${kind.title} (${name})`); });
-  const version = found ? await store!.version(context.ownerHash, found.id).catch(() => null) : null;
-  return version?.content.kind === "document" && writtenPromises(kind, readFields(kind, version.content.spec)).length ? found!.id : null;
-}
 /*
  * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).
- * 2026-12-10 점검 15차 23: 손님이 준 가게 이름 · 대표자 · 주소가 문서에 '확인 필요'로 남았다. 손님 말은 서명 흐름의 말(서명 부탁부터), 아니면 최근 말
+ * 2026-12-10 점검 15차 23: 손님이 준 가게 이름 · 대표자 · 주소가 문서에 '확인 필요'로 남았다. 손님 말은 그 사람 이야기만(lib/integrations/contract-person.ts)
  */
-const saidLines = (context: TalkToolContext) => (signFlowKind(context.said) ? signFlowLines(context.said) : [...context.said].slice(-4).map((line) => String(line ?? "")));
-const fieldValues = (context: TalkToolContext, kind: DocumentAskKind, fromAi: unknown): Record<string, string> => documentFieldValues(kind, saidLines(context), fromAi);
+const fieldValues = (whose: Whose, fromAi: unknown): Record<string, string> => documentFieldValues(whose.kind, whose.lines, fromAi, personValues(whose, true));
 /** 작성자에게 넘기는 부탁 글 끝에 칸 값 한 줄(작성자가 그 칸에 쓰게 — 코드가 다시 넣고 본다) */
 function withFields(brief: string, kind: DocumentAskKind, values: Record<string, string>): string {
   const rows = kindFields(kind).filter((field) => values[field.id]).map((field) => `${field.label}: ${values[field.id]}`);
@@ -173,9 +162,11 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       // 칸 표가 있는 종류(근로계약서 …)면 손님이 준 값을 칸에 넣는다 — AI 가 넘긴 값 위에 빈 칸은 손님 말에서(15차 23).
       // 제목도 코드가 다 쓴 문서의 칸 값으로('근로계약서 (김민지)' — AI 가 지은 '민지네커피 근로계약서'가 서명할 사람 '민지네커'가 되었다 · 17차 23)
       const kind = documentKind(title);
-      const values = kind && kindFields(kind).length ? fieldValues(context, kind, input.fields) : null;
-      const contract = kind && values ? contractBuild(context, kind, values, title, input.fields) : null;
-      const target = idOf(input.artifact_id) ?? (kind && values ? await contractWithPromises(context, kind, values, title) : null);
+      const id = idOf(input.artifact_id), fields = input.fields && typeof input.fields === "object" ? input.fields as Record<string, unknown> : {};
+      // 누구의 계약서인지는 한 곳에서 정한다 — 값도 그 사람 이야기에서만, 번호 없이 다시 쓴 것도 그 사람의 약속이 적힌 계약서면 그 문서의 새 판으로
+      const whose = kind && kindFields(kind).length ? await whoseContract(context, kind, { signer: fields[signerField(kind) ?? ""], label: title, id }) : null;
+      const values = whose ? fieldValues(whose, fields) : null, target = !whose ? id : id ? whose.id : await keepsPromises(context, whose);
+      const contract = whose && values ? contractBuild(context, whose, values, title, fields) : null;
       const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: target, format: input.format, ...(contract?.make ?? {}) });
       contract?.tell(result, target);
       if (result.ok && result.remind && context.turn) (context.turn.tail ??= []).push(result.remind);
