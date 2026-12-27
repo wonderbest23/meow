@@ -7,7 +7,7 @@ import { cleanName, squashName } from "./domain";
 import { documentKind } from "../integrations/document-asks";
 import { kindSigner, needsLine, readFields } from "../integrations/document-fields";
 import { heardOf, whoseContract } from "../integrations/contract-person";
-import { onlySigning, openPromises, PROMISE_WRONG, promiseFields, promisesHeld, promisesOf, promisesOn, touches, WHO_LINE } from "../integrations/document-promises";
+import { onlySigning, openPromises, PROMISE_WRONG, promiseFields, promisesHeld, promisesOf, promisesOn, touches } from "../integrations/document-promises";
 
 /*
  * 대화 도구 request_signature 의 자체 서명 링크 갈래 — 스위치 SIGN_LINK_ENABLED 가 켜졌을 때만(context.integrations.ownSign). 도구 이름 · 카드 종류(outbound · sign)는 그대로.
@@ -71,16 +71,6 @@ export function answerAsked(context: TalkToolContext, doc: PromiseDoc): void {
   if (turn.owed === turn.promiseOwed && turn.promiseShown.some((part) => part.held)) return;
   if (turn.owed === turn.promiseOwed) turn.owed = undefined;
   turn.promiseOwed = undefined;
-}
-/** 누구의 계약서인지 AI 에게 되물었다(lib/artifacts/talk.ts make_document) — AI 가 도구 없이 끝내면 이 물음이 답이다. 다시 도구를 부르면 거둔다 */
-export function askWhose(context: TalkToolContext): boolean {
-  const turn = context.turn;
-  if (!turn || turn.whoseAsked) return false;
-  turn.owed = turn.whoseAsked = () => WHO_LINE;
-  return true;
-}
-export function whoseAnswered(context: TalkToolContext): void {
-  if (context.turn?.whoseAsked && context.turn.owed === context.turn.whoseAsked) context.turn.owed = undefined;
 }
 /** 약속 글이 어느 계약서 것인지 — 번호와 제목('근로계약서 (김민지)'). crowd: 여러 사람의 계약서가 있다 — 하나만 보여도 누구 것인지 적는다 */
 type PromiseDoc = { id: string; title: string; crowd?: boolean };

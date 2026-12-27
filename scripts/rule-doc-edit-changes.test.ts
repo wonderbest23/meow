@@ -177,6 +177,12 @@ async function main() {
     // 근거로 댄 문장에 없는 약속은 적지 않는다(지어낸 특약)
     assert.equal(readPromises(kind, { extra: { value: "퇴직금 없음 · 무단결근 시 벌금", said: ["서명 받아 주세요"] } }, ["서명 받아 주세요"]).read.extra, undefined);
     assert.equal(readPromises(kind, { extra: { value: "식대 지급 · 무단결근 시 벌금 지급", said: ["식대 지급해요"] } }, ["식대 지급해요"]).read.extra, undefined);
+    // 한 약속 안에 섞어 넣은 벌금 · 뒤집힌 뜻 · 한글로 쓴 다른 수 — 근거 문장에 없으면 적지 않는다(2026-12-28 독립 대조)
+    for (const [value, quote, ok] of [
+      ["퇴사 시 위약금 이백 지급", "퇴사할 땐 한 달 전에 말해 주기로 했어요", false], ["퇴사 삼십 일 전 통보", "퇴사할 땐 한 달 전에 말해 주기로 했어요", false], ["퇴사 보름 전 통보", "퇴사할 땐 한 달 전에 말해 주기로 했어요", false],
+      ["밥값 매일 지급하되 지각 시 벌금 부과", "밥값은 매일 줘요", false], ["주휴일 근무 시 수당 없음", "주휴일은 일요일", false], ["교통비 월급에서 공제", "교통비 월급날 같이 줘요", false],
+      ["퇴사 한 달 전 통보", "퇴사할 땐 한 달 전에 말해 주기로 했어요", true], ["퇴사 보름 전 통보", "그만둘 땐 퇴사 15일 전에 말해 줘요", true], ["지각 시 벌금 5천원", "지각하면 벌금 오천원이에요", true], ["식대 미지급", "식대는 안 줘요", true], ["유니폼 비용 공제 없음", "유니폼 비용은 월급에서 공제 안 해요", true],
+    ] as const) assert.equal(extra(value, quote).read.extra, ok ? value : undefined, `${value} ← ${quote}`);
     // 한글로 쓴 수도 같은 수로 견준다
     for (const [value, quote] of [["식대 월 5만원 지급", "식대는 월 오만 줄게요"], ["수습 3개월", "수습은 석 달이에요"], ["휴일 근무 2배 지급", "휴일 근무는 두 배로 줘요"]] as const) assert.equal(extra(value, quote).read.extra, value, quote);
     for (const [value, quote] of [["식대 월 오만 지급", "식대는 월 3만원 줄게요"], ["수습 두 달", "수습은 석 달이에요"], ["휴일 근무 세 배 지급", "휴일 근무는 두 배로 줘요"], ["식대 하루 팔천 지급", "식대는 하루 구천원 줘요"], ["식사 두 끼 제공", "식사는 한 끼 제공해요"], ["휴가 사흘 지급", "휴가는 이틀 지급해요"], ["교육 스무 시간 지급", "교육은 열 시간 지급해요"]] as const) assert.equal(extra(value, quote).read.extra, undefined, quote);

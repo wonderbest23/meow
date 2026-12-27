@@ -30,7 +30,11 @@ export type Whose = {
   /** 계약서가 둘 이상이거나 여러 사람 이야기 — 약속 글에 누구 것인지 적는다 */ crowd: boolean;
   /** 이번 말에서 사람 이름을 뺀 글 — 서명 부탁뿐인지 볼 때('김민지 계약서 서명 받아 주세요') */ plain: string;
   /** 서명할 사람 칸에 쓸 이름 — 이름을 바로잡는 말이면 새 이름 */ signer: string;
+  /** 있는 계약서들(새것부터) */ rows: Array<{ id: string; name: string }>;
+  /** 이 사람의 계약서는 없는데, 이 대화에서 이야기한 다른 이름의 계약서가 있다 — 이름을 바로잡는 말일 수도 있다(lib/integrations/which-contract.ts). 이 사람의 조건을 손님이 다 말했으면 새 계약서가 분명해 null */ rival: { id: string; name: string } | null;
+  /** 다른 사람의 이름만 나온 말 — 이 사람 약속의 근거가 아니다 */ theirs: ReadonlySet<string>;
 };
+export type WhoseHint = { /** AI 가 서명할 사람 칸에 넘긴 이름 */ signer?: unknown; /** AI 가 붙인 제목 — 계약서가 있거나 손님 말에서 읽은 이름일 때만 듣는다 */ label?: string; /** AI 가 서명 부탁에 넘긴 이름 — 이번 말에 이름이 없으면 방금 이야기하던 사람이 먼저다('이대로 서명 받아 줘'에 앞 사람 이름을 넘긴다) */ asked?: unknown; /** AI 가 가리킨 문서 */ id?: string | null; /** 새 계약서라고 AI(또는 손님의 답)가 말했다 */ fresh?: boolean; /** 이번 말은 우리 물음의 답이다 — 조건은 그 앞말에 있다 */ replied?: boolean };
 
 /** 제목 끝의 이름 — '근로계약서 (김민지)'(lib/integrations/document-fields.ts kindTitle) */
 const titleName = (title: string) => title.match(/\(([가-힣]{2,4})\)\s*$/)?.[1] ?? "";
@@ -48,6 +52,8 @@ function called(line: string, names: readonly string[]): string[] {
 }
 /** AI 가 고른 사람의 이름이 글에 그대로 있나 — 뒤에 붙은 말이 표에 없어도 그 사람이다(뜻은 AI 가 읽고 코드는 글자만 본다) */
 const literal = (person: string, line: string) => Boolean(given(person)) && !WORDS.test(given(person)) && new RegExp(`(?<![가-힣])${given(person)}`).test(line);
+/** 앞 사람과 같은 조건이라는 말 */
+const SAME = new RegExp((raw as unknown as { sameTerms: string }).sameTerms);
 /** 누구의 계약서든 같은 칸(표의 shared — 가게 이름 · 대표자 · 주소) */
 function sharedFields(kind: DocumentAskKind, lines: readonly string[]): Record<string, string> {
   const all = givenFields(kind, lines);
@@ -63,14 +69,13 @@ const specOf = async (context: TalkToolContext, id: string, version?: number): P
   return found?.content.kind === "document" ? found.content.spec : null;
 };
 
-export async function whoseContract(context: TalkToolContext, kind: DocumentAskKind, hint: { /** AI 가 서명할 사람 칸에 넘긴 이름 */ signer?: unknown; /** AI 가 붙인 제목 — 계약서가 있거나 손님 말에서 읽은 이름일 때만 듣는다 */ label?: string; /** AI 가 서명 부탁에 넘긴 이름 — 이번 말에 이름이 없으면 방금 이야기하던 사람이 먼저다('이대로 서명 받아 줘'에 앞 사람 이름을 넘긴다) */ asked?: unknown; /** AI 가 가리킨 문서 */ id?: string | null; /** 이름을 아직 모르는 새 사람의 계약서라고 AI 가 말했다 */ fresh?: boolean }): Promise<Whose> {
+export async function whoseContract(context: TalkToolContext, kind: DocumentAskKind, hint: WhoseHint): Promise<Whose> {
   const said = context.said.slice(-SAID).map((line) => String(line ?? "")), lines = signFlowKind(context.said) ? signFlowLines(context.said) : said.slice(-4);
   const signer = signerField(kind), field = kindFields(kind).find((item) => item.id === signer), latest = lines.at(-1) ?? "";
   const rows = [...await context.artifacts?.store.list(context.ownerHash).catch(() => []) ?? []].filter((row) => row.kind === "document" && documentKind(row.title)?.id === kind.id)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((row) => ({ id: row.id, name: titleName(row.title), version: row.version }));
-  const alone: Whose = { kind, name: "", id: hint.id ?? null, written: {}, lines, mine: lines, read: lines, others: new Set(), mixed: false, named: false, sure: true, crowd: false, plain: latest, signer: "" };
+  const alone: Whose = { kind, name: "", id: hint.id ?? null, written: {}, lines, mine: lines, read: lines, others: new Set(), mixed: false, named: false, sure: true, crowd: false, plain: latest, signer: "", rows, rival: null, theirs: new Set() };
   if (!signer || !field) return alone;
-  if (hint.fresh) return { ...alone, id: null, mine: [latest], read: [latest], others: new Set(said.slice(0, -1)), crowd: rows.length > 0 };
   const isRow = (name: string) => rows.some((row) => row.name === name), values = said.map((line) => givenFields(kind, [line])), text = (value: unknown) => (typeof value === "string" ? value : "");
   // 지금 계약서에 없는 이름이 나오면 — 어느 계약서의 옛 이름인지 본다
   const former = new Map<string, string>();
@@ -87,7 +92,7 @@ export async function whoseContract(context: TalkToolContext, kind: DocumentAskK
   // 이름만 부른 것('민지')은 성까지 아는 그 사람(같은 이름이 둘이면 고르지 않는다)
   const whole = (word: string) => { const same = known.filter((name) => given(name) === word); return same.length === 1 ? same[0]! : same.length ? "" : word; };
   const shared = Object.values(sharedFields(kind, lines)), signerSaid = whole(cleanValue(field, text(hint.signer) || text(hint.asked))), label = `${hint.label ?? ""} ${text(hint.asked)}`, labelled = called(label, known);
-  const pointed = today(signerSaid && (known.includes(signerSaid) || (hint.signer && !shared.some((value) => value.includes(signerSaid)) && said.some((line) => line.includes(signerSaid)))) ? signerSaid : labelled.length === 1 ? labelled[0]! : "");
+  const pointed = today(signerSaid && (known.includes(signerSaid) || ((hint.signer || latest.includes(signerSaid)) && !shared.some((value) => value.includes(signerSaid)) && said.some((line) => line.includes(signerSaid)))) ? signerSaid : labelled.length === 1 ? labelled[0]! : "");
   // 말마다 나온 사람들 — 가게 이름('민지네커피') 같은 다른 칸의 글자는 뺀다
   const names = pointed && !known.includes(pointed) ? [...known, pointed] : known;
   const everyone = said.map((line, index) => {
@@ -95,37 +100,48 @@ export async function whoseContract(context: TalkToolContext, kind: DocumentAskK
     return [...new Set([whole(read[index]!), ...called(plain, names), index === said.length - 1 && literal(pointed, plain) ? pointed : ""].filter(Boolean).map(today))];
   });
   const people = everyone.slice(-lines.length), now = people.at(-1) ?? [], row = rows.find((item) => item.id === hint.id);
+  // 새 계약서인데 이름을 아직 모른다 — 값은 이번 말(우리 물음의 답이면 그 앞말까지)에서만
+  const newcomer = pointed && !(hint.replied && isRow(pointed)) ? pointed : (now.length === 1 && !isRow(now[0]!) ? now[0]! : ""), recent = lines.slice(hint.replied ? -2 : -1);
+  if (hint.fresh && !newcomer) return { ...alone, id: null, mine: recent, read: recent, others: new Set(said.filter((line) => !recent.includes(line))), crowd: rows.length > 0 };
   // 앞서 이야기하던 사람 — 마지막으로 이름이 나온 말의 사람(여럿이면 AI 가 고른 사람, 아니면 가장 새 계약서의 사람)
   const talked = [...people].reverse().find((item) => item.length > 0) ?? [], earlier = talked.length === 1 || !talked.length ? talked[0] ?? "" : talked.includes(pointed) ? pointed : rows.find((item) => talked.includes(item.name))?.name ?? talked[0]!;
   const heard = now.includes(pointed) ? pointed : now.length === 1 ? now[0]! : hint.asked === undefined ? pointed || earlier : earlier || pointed;
   // AI 가 가리킨 문서의 사람 — 손님이 이번 말에 다른 사람만 짚었고 AI 가 붙인 이름도 그 사람이면 번호가 틀린 것이다
   const wrongId = Boolean(row?.name) && now.length === 1 && now[0] === pointed && pointed !== row!.name && isRow(pointed);
-  const byId = Boolean(hint.id) && !wrongId, name = (byId ? row?.name : "") || heard;
+  const byId = Boolean(hint.id) && !wrongId, name = (byId ? row?.name : "") || (hint.fresh ? newcomer : heard);
   let about = "";
   const own = everyone.map((item, index) => {
+    // 우리 물음에 새 사람이라고 답했다 — 물음을 부른 앞말(아무 이름도 없는 말)의 조건이 그 사람의 것이다
+    if (hint.fresh && hint.replied && index === said.length - 2 && !item.length) return true;
     if (item.length) about = item.length === 1 ? item[0]! : "";
     if (!name || !about || about === name || item.includes(name)) return true;
     // 가리킨 문서의 이름을 바로잡는 말('이름은 김민주예요')은 다른 사람 이야기가 아니다
     return byId && index === said.length - 1 && !isRow(about);
   }).slice(-lines.length), mine = lines.filter((_line, index) => own[index]);
   // 이름을 모른 채 이 대화에서 만든 계약서가 맨 위에 있으면 새로 나온 이름은 그 계약서의 것이다
-  const nameless = !byId && name && !isRow(name) && rows[0] && !rows[0].name ? readFields(kind, await specOf(context, rows[0].id) ?? undefined) : null;
-  const id = byId ? hint.id! : rows.find((item) => name && item.name === name)?.id ?? (nameless && ofThisTalk(kind, nameless, context.said) ? rows[0]!.id : null);
+  const nameless = !byId && !hint.fresh && name && !isRow(name) && rows[0] && !rows[0].name ? readFields(kind, await specOf(context, rows[0].id) ?? undefined) : null;
+  const id = byId ? hint.id! : hint.fresh ? null : rows.find((item) => name && item.name === name)?.id ?? (nameless && ofThisTalk(kind, nameless, context.said) ? rows[0]!.id : null);
   const written = !id ? {} : id === rows[0]?.id && nameless ? nameless : readFields(kind, await specOf(context, id) ?? undefined);
   // 아직 계약서가 없고 제 조건을 하나도 따로 말하지 않은 사람('이수진도 같은 조건으로')은 앞에서 말한 조건 그대로 — 앞에서 말한 약속도 '아직 적지 않았어요'로 알린다
-  const terms = givenFields(kind, mine), bare = !id && !Object.keys(terms).some((key) => key !== signer && !(key in sharedFields(kind, lines)));
+  //   같은 조건이라고 말하지 않았으면 옮기지 않는다 — '박지훈 씨 계약서도 만들어 주세요'에 앞 사람의 시급 · 요일이 말없이 적혔다(2026-12-28). 빈 칸은 손님에게 묻는다
+  const terms = givenFields(kind, mine), none = !id && !Object.keys(terms).some((key) => key !== signer && !(key in sharedFields(kind, lines))), bare = none && lines.slice(hint.replied ? -2 : -1).some((line) => SAME.test(line));
   const plain = [...now, ...[...former].filter(([, current]) => now.includes(current)).map(([old]) => old)].reduce((rest, person) => rest.replace(new RegExp(`(?:${person}|${given(person) || person})(?:${PARTICLES}|(?=[가-힣]))`, "g"), " "), latest);
   // 가리킨 문서의 이름을 바로잡는 말이면 새 이름 — 성을 빼고 부른 것('민지 씨 시급은 …')은 바로잡는 말이 아니다
   const told = whole(read.at(-1) ?? ""), renamed = byId && row?.name && told && !isRow(told) && !former.has(told) && given(row.name) !== told ? told : "";
   let other = "";
   const others = new Set(bare ? [] : said.filter((_line, index) => { const item = everyone[index]!; if (item.length) other = item.length === 1 ? item[0]! : ""; return Boolean(name && other && other !== name && !item.includes(name)); }).filter((line) => !mine.includes(line)));
+  // 이름을 바로잡는 말일 수 있나 — 이번 말에 나온 사람의 계약서부터, 없으면 이 대화에서 이야기한 사람의 것, 조건을 하나도 안 말한 사람이면 맨 위의 것
+  const complete = kindFields(kind).every((item) => !item.required || item.shared || item.derive || item.ask_ai || item.id === signer || terms[item.id]), spoken = new Set(everyone.flat()), rest = rows.filter((item) => item.name && item.name !== name);
+  const rival = byId || hint.fresh || id || !name || complete ? null : rest.find((item) => now.includes(item.name)) ?? rest.find((item) => spoken.has(item.name)) ?? (none ? rest[0] ?? null : null);
+  const theirs = new Set(bare ? [] : said.filter((_line, index) => name && everyone[index]!.length > 0 && !everyone[index]!.includes(name) && index < said.length - 1));
   return {
+    rows, rival: rival && { id: rival.id, name: rival.name }, theirs,
     kind, name, id, written, lines, mine: bare ? lines : mine, read: (bare ? lines : mine).filter((line) => people[lines.indexOf(line)]!.length < 2), others,
     mixed: now.length > 1, named: Boolean(name) && now.includes(name), sure: byId || now.length > 0 || Boolean(pointed), crowd: rows.length > 1 || new Set(everyone.flat()).size > 1, plain, signer: renamed || name,
   };
 }
 /** 이 대화에서 쓴 계약서인가 — 적힌 값이 모두 이 대화의 손님 말에 있나. 다른 대화에서 만든 예전 계약서는 아니다(정해진 말로 바꾼 값 · 코드가 정한 값 · 코드가 붙인 해 · 약속은 보지 않는다) */
-function ofThisTalk(kind: DocumentAskKind, written: Record<string, string>, said: readonly string[]): boolean {
+export function ofThisTalk(kind: DocumentAskKind, written: Record<string, string>, said: readonly string[]): boolean {
   const text = said.map((line) => String(line ?? "")).join("\n"), whole = flat(text), numbers = new Set(numbersIn(text));
   const fields = kindFields(kind).filter((field) => written[field.id] && !field.derive && !field.ask_ai && !field.maps?.some((item) => item.value === written[field.id]));
   return fields.length > 0 && fields.every((field) => { const value = written[field.id]!, digits = numbersIn(field.year ? value.replace(/\d{4}\s*년/, "") : value); return digits.length ? digits.every((number) => numbers.has(number)) : whole.includes(flat(field.prefix ? value.replace(field.prefix, "") : value)); });
@@ -144,8 +160,8 @@ export const personValues = (whose: Whose, said: readonly string[], all = false)
 };
 /** AI 가 성을 빼고 넘긴 이름('민지')은 그 사람의 온전한 이름으로 — 계약서의 근로자 이름에서 성이 사라졌다(2026-12-28) */
 export const fullName = ({ signer }: Whose, name: string): string => (given(signer) === name ? signer : name);
-/** 약속이 적힌 계약서면 그 번호 — 번호 없이 같은 사람 계약서를 다시 쓰면 새 문서가 되어 적힌 약속이 말없이 사라졌다(2026-12-28 독립 대조). 그 문서의 새 판으로 쓴다. 이름을 모른 채 만든 계약서도 그 문서에 이어 쓴다 */
-export const keepsPromises = ({ kind, id, written }: Whose): string | null => (id && (writtenPromises(kind, written).length || !written[signerField(kind) ?? ""]) ? id : null);
+/** 이 대화에서 쓴 계약서나 약속이 적힌 계약서면 그 번호 — 번호 없이 같은 사람 계약서를 다시 쓰면 새 문서가 되어 적힌 약속이 말없이 사라졌다(2026-12-28 독립 대조). 그 문서의 새 판으로 쓴다. 같은 사람의 계약서가 둘이 되면 옛것에 서명받을 수도 있다. 이름을 모른 채 만든 계약서도 그 문서에 이어 쓴다 */
+export const keepsPromises = ({ kind, id, written }: Whose, said: readonly string[]): string | null => (id && (writtenPromises(kind, written).length || !written[signerField(kind) ?? ""] || ofThisTalk(kind, written, said)) ? id : null);
 /** 약속 이야기를 볼 때의 손님 말 — 다른 사람 이야기를 뺀 것 + 이번 말 */
 export const heardOf = (context: Pick<TalkToolContext, "said" | "history">, { others }: Whose) => {
   const said = context.said.filter((line, index) => index === context.said.length - 1 || !others.has(String(line ?? "")));

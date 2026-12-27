@@ -7,8 +7,9 @@ import { SIGN_NEEDS, signAfterDocument, signFlowKind } from "../integrations/sig
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
 import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, signerField, templateDoc } from "../integrations/document-fields";
 import { openPromises, promiseFields, promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
-import { answerAsked, askPromises, askWhose, showPromises, whoseAnswered } from "../sign-link/tool";
-import { fullName, heardOf, keepsPromises, personValues, whoseContract, type Whose } from "../integrations/contract-person";
+import { answerAsked, askPromises, showPromises } from "../sign-link/tool";
+import { fullName, heardOf, keepsPromises, personValues, type Whose } from "../integrations/contract-person";
+import { whichContract } from "../integrations/which-contract";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -102,7 +103,7 @@ type ContractMake = { fill: (spec: DocSpec) => DocSpec; name: (spec: DocSpec) =>
 function contractBuild(context: TalkToolContext, whose: Whose, values: Record<string, string>, title: string, fromAi?: unknown): { make: ContractMake; tell: (result: MakeResult, artifactId?: string | null) => void } {
   const now = typeof context.now === "function" ? context.now() : new Date(), kind = whose.kind;
   // 약속 칸(4대 보험 · 그 밖의 약속)은 AI 가 읽고 코드가 근거만 본다 — 근거는 이 대화의 손님 말 전부에서(lib/integrations/document-promises.ts)
-  const promises: PromiseRead = readPromises(kind, fromAi, context.said);
+  const promises: PromiseRead = readPromises(kind, fromAi, context.said, whose.theirs);
   let before: Record<string, string> | null = null;
   // sameDay: 코드가 정하는 칸(체결일)은 앞 판에 적힌 날 그대로 — 고친 것이 있는지 저장된 글과 견줄 때(lib/artifacts/service.ts makeDocument). 손님이 체결일을 말했으면 그 말
   const dated = kindFields(kind).filter((field) => field.derive).map((field) => field.id);
@@ -142,7 +143,7 @@ function withFields(brief: string, kind: DocumentAskKind, values: Record<string,
   return rows.length ? `${brief}\n[칸] ${rows.join(" / ")}`.slice(0, 2400) : brief;
 }
 /** 만들었으면 차례를 닫는다 — 서명 흐름에서 업체 서명(받을 곳이 더 필요)이면 AI 가 같은 차례에 request_signature 를 부르도록 닫지 않는다 */
-const made = (result: unknown) => (result as { status?: unknown } | null)?.status === "made" && (result as { sign?: unknown }).sign !== "model";
+const made = (result: unknown) => { const { status, sign } = (result ?? {}) as { status?: unknown; sign?: unknown }; return (status === "made" && sign !== "model") || status === "needs_details"; };
 const COMMON = {
   title: { type: "string", description: "Short Korean name for it (2-30 characters), e.g. 매출 장부 · 가게 홍보 포스터 · 3월 행사 안내." },
   request: { type: "string", description: "What the founder asked for, in their words plus details you agreed on (one to five sentences). For an edit, only the change." },
@@ -154,7 +155,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   {
     name: "make_document", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a document file - a PPT, Word, Excel or PDF (for example 메뉴판 PDF, 행사 안내 PPT, 매출 정리 엑셀), or a change to one already made; ${PREPARING}. ${noTopic("a document", "문서 만들어 줘", "메뉴판 PDF")}`,
-    description: `Make a document file and save it in 모음함 (a card appears). Pass \`title\`, \`format\` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and \`request\`. To change one already made, also pass \`artifact_id\`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요. The writer cannot open pages you looked up: put every looked-up value into \`request\` together with where it came from and its date. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, also pass \`fields\` with every value the founder gave in this chat (${FIELD_KINDS.flatMap((kind) => kindFields(kind).filter((field) => field.required).map((field) => field.id)).join(", ")}).`,
+    description: `Make a document file and save it in 모음함 (a card appears). Pass \`title\`, \`format\` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and \`request\`. To change one already made, also pass \`artifact_id\`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요. The writer cannot open pages you looked up: put every looked-up value into \`request\` together with where it came from and its date. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, also pass \`fields\` with every value the founder gave in this chat (${FIELD_KINDS.flatMap((kind) => kindFields(kind).filter((field) => field.required).map((field) => field.id)).join(", ")}). If one is already made, always say which: its \`artifact_id\` when the founder changes it (a corrected name too), or \`artifact_id\` "new" when it is for another person.`,
     input_schema: { type: "object", properties: { ...COMMON, format: { type: "string", enum: [...DOC_FORMATS] }, fields: fieldsSchema(FIELD_KINDS) }, required: ["title", "format", "request"] },
     available: (context) => Boolean(context.artifacts),
     async run(context, input, callId) {
@@ -167,11 +168,11 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       const kind = documentKind(title);
       const id = idOf(input.artifact_id), fields = input.fields && typeof input.fields === "object" ? input.fields as Record<string, unknown> : {};
       // 누구의 계약서인지는 한 곳에서 정한다 — 값도 그 사람 이야기에서만, 번호 없이 다시 쓴 것도 그 사람의 약속이 적힌 계약서면 그 문서의 새 판으로
-      const whose = kind && kindFields(kind).length ? await whoseContract(context, kind, { signer: fields[signerField(kind) ?? ""], label: title, id, fresh: input.artifact_id === "new" }) : null;
-      // 번호도 이름도 없이 쓴 계약서 — 앞서 이야기하던 사람의 것인지 새로 뽑은 사람의 것인지는 AI 가 읽는다. 한 번 되묻는다(2026-12-28 독립 대조: '한 명 더 뽑았어요 …'가 앞 사람의 계약서를 덮었다)
-      whoseAnswered(context);
-      if (whose?.id && !whose.sure && askWhose(context)) return { status: "needs_fields", note: `There is already a ${kind!.title} for ${whose.name} (artifact_id "${whose.id}"). If this is a change to that contract, call make_document again with that artifact_id. If it is for another person, call it again with their name in \`fields.${signerField(kind!)}\`, or with artifact_id "new" if the founder has not given the name yet. Write nothing before it.` };
-      const values = whose ? fieldValues(whose, fields, context.said) : null, target = !whose ? id : id ? whose.id : keepsPromises(whose);
+      // 이미 있는 계약서를 고치는 말인지 새로 쓰는 말인지 모르면 쓰지 않는다 — AI 에게 한 번, 그래도 모르면 손님에게 묻는다(lib/integrations/which-contract.ts)
+      const which = kind && kindFields(kind).length ? await whichContract(context, kind, { signer: fields[signerField(kind) ?? ""], label: title, id, fresh: input.artifact_id === "new" }, "make") : null;
+      if (which?.stop) return which.stop;
+      const whose = which?.whose ?? null;
+      const values = whose ? fieldValues(whose, fields, context.said) : null, target = !whose ? id : id || which?.reply === "fix" ? whose.id : keepsPromises(whose, context.said);
       const contract = whose && values ? contractBuild(context, whose, values, title, fields) : null;
       const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: target, format: input.format, ...(contract?.make ?? {}) });
       contract?.tell(result, target);
