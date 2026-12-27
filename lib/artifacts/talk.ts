@@ -7,6 +7,7 @@ import { SIGN_NEEDS, signAfterDocument, signFlowKind, signFlowLines } from "../i
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
 import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, templateDoc } from "../integrations/document-fields";
 import { promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
+import { showPromises } from "../sign-link/tool";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -97,7 +98,7 @@ export async function makeSignDocument(context: TalkToolContext, input: { title:
  * 2026-12-10 점검 16차 23: 작성자가 쓴 계약서에 칸 표로 알아볼 수 없는 '확인 필요'가 여덟 군데 남아 그대로 서명 카드가 나갔다(lib/integrations/document-fields.ts templateDoc)
  */
 type ContractMake = { fill: (spec: DocSpec) => DocSpec; name: (spec: DocSpec) => string; build?: (previous: DocSpec | undefined, sameDay?: boolean) => DocSpec | null };
-function contractBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string, fromAi?: unknown): { make: ContractMake; tell: (result: MakeResult) => void } {
+function contractBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string, fromAi?: unknown): { make: ContractMake; tell: (result: MakeResult, artifactId?: string | null) => void } {
   const now = typeof context.now === "function" ? context.now() : new Date();
   // 약속 칸(4대 보험 · 그 밖의 약속)은 AI 가 읽고 코드가 근거만 본다 — 근거는 이 대화의 손님 말 전부에서(lib/integrations/document-promises.ts)
   const promises: PromiseRead = readPromises(kind, fromAi, context.said);
@@ -111,10 +112,13 @@ function contractBuild(context: TalkToolContext, kind: DocumentAskKind, values: 
       ...(kindTemplate(kind) ? { build: (previous, sameDay) => templateDoc(kind, filled(previous, sameDay), title, now) } : {}),
     },
     // 적은 약속을 답 끝에 그대로 — 잘못 읽었으면 손님이 서명 전에 바로잡는다
-    tell: (result) => {
-      if (!result.ok || result.version.content.kind !== "document") return;
-      const line = promiseLine(kind, readFields(kind, result.version.content.spec), before, promises, before ? saidLines(context) : context.said);
-      if (line && context.turn) (context.turn.tail ??= []).push(line);
+    // 고친 것이 없어 저장하지 않았을 때도(unchanged) — 넘긴 약속을 코드가 버렸으면 손님이 안다
+    tell: (result, artifactId) => {
+      const same = !result.ok && result.code === "unchanged" ? before : null, id = result.ok ? result.summary.id : artifactId;
+      const now = same ?? (result.ok && result.version.content.kind === "document" ? readFields(kind, result.version.content.spec) : null);
+      if (!now || !context.turn) return;
+      if (id) (context.turn.promiseRead ??= []).push(...Object.keys(promises.read).map((field) => `${id}:${field}`));
+      showPromises(context, promiseLine(kind, now, same ?? before, promises, before ? saidLines(context) : context.said));
     },
   };
 }
@@ -156,7 +160,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       const values = kind && kindFields(kind).length ? fieldValues(context, kind, input.fields) : null;
       const contract = kind && values ? contractBuild(context, kind, values, title, input.fields) : null;
       const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(contract?.make ?? {}) });
-      contract?.tell(result);
+      contract?.tell(result, idOf(input.artifact_id));
       return finish(context, callId, result);
     },
   },

@@ -837,9 +837,11 @@
       "도장"
     ]
   },
-  "promiseSayAbout": "계약서의 약속 칸을 손님에게 보여 주는 글(코드가 답 끝에 붙인다) — lead: 적은 것의 첫 줄 · row: 한 줄 · wrong: 바로잡는 길 · removed: 뺀 것 · left: 적지 못한 것. 읽는 곳: lib/integrations/document-promises.ts promiseLine",
+  "promiseSayAbout": "계약서의 약속 칸을 손님에게 보여 주는 글(코드가 답 끝에 붙인다) — lead: 이번에 적은 것의 첫 줄 · stands: 이미 적혀 있는 것의 첫 줄 · keep: 서명 카드를 잡았을 때 그대로 서명받는 길 · row: 한 줄 · wrong: 바로잡는 길 · removed: 뺀 것 · left: 적지 못한 것. 읽는 곳: lib/integrations/document-promises.ts promiseLine",
   "promiseSay": {
     "lead": "계약서에 이렇게 적었어요.",
+    "stands": "계약서에 이렇게 적혀 있어요.",
+    "keep": "이대로 서명받으려면 ‘이대로 서명 받아 줘’라고 써 주세요.",
     "row": "- {label}: {value}",
     "wrong": "다르면 말해 주세요.",
     "removed": "{labels}은 뺐어요.",
