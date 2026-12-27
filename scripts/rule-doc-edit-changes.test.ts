@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
  *   ③-2 손님이 바꿔 달라고 한 체결일 · 제목 · 아이콘은 그것만 바뀌어도 고친 것이다(2026-12-27 독립 대조: 앞 판을 오늘 날짜로 다시 써서 견주는 바람에 '체결일은 12월 29일' 이 버려졌다)
  *   ④ 4대 보험 · 그 밖의 약속은 AI 가 넘겨도 손님이 쓴 글일 때만 들어간다 · 개인 정보 칸은 도구 입력에 없다
  *   ⑤ AI 가 반대로 넘겨도 계약서에는 손님 말대로 — '가입 안 해요'에 AI 가 '가입'을 넘기면 가입하지 않음. 다른 이야기에 든 낱말 · 묻는 말은 값이 아니다
+ *   ⑦ 알아들은 꼴이 아니면 손님이 쓴 문장 그대로이거나 비운다 — '적용 안 됨 · 고용보험만 · 식대 지급 안 함'이 잘려 반대로 적히지 않는다(2026-12-27 독립 대조 2차)
  *   ⑥ 고친 것이 있는지는 저장된 글과 견준다(체결일만 빼고) — 예전 틀로 쓴 계약서도 새 칸을 넣을 수 있다
  * 실제 AI 0 — 진짜 도구(make_document · make_miniapp) + 메모리 저장소
  */
@@ -137,6 +138,35 @@ async function main() {
     const me = desk(); me.state.said.push(ALL, "시급은 11,000원 말고 11,500원으로 해 줘");
     const text = await me.spec(String((await me.run("make_document", contract())).artifact_id));
     assert.ok(text.includes("11,500원") && !text.includes("11,000원"), "말고 뒤의 값");
+  });
+
+  await rule("⑦ 계약서에는 손님 말의 뜻만 — 알아들은 꼴이 아니면 손님이 쓴 문장 그대로이거나 비운다(잘라서 뒤집지 않는다)", async () => {
+    const YES = "4대 보험: 가입", NO = "4대 보험: 가입하지 않음", own = (text: string) => `4대 보험: ${text}`, more = (text: string) => `그 밖의 약속: ${text}`;
+    for (const [line, want] of [
+      ["4대보험 적용 안 됨", NO], ["4대보험 적용 안 함", NO], ["4대보험 적용 안 돼요", NO], ["4대보험 가입하면 안 돼요", NO], ["4대보험 가입은 직원이 원하지 않아요", NO], ["4대보험 대신 3.3% 떼요", NO], ["4대보험 없이 3.3% 공제", NO], ["4대보험 가입 예정 없음", NO], ["4대보험 가입은 어려워요", NO], ["4대보험은 안 들고 월급은 그대로예요", NO],
+      ["4대보험 적용 제외 아님", YES], ["4대보험 적용해요", YES], ["4대보험 다 들어줄 거예요", YES], ["4대보험은 가입이고 식대는 없어요", YES], ["4대보험 가입하고 월급날은 10일", YES],
+      ["4대보험 중 고용보험만 가입", own("고용보험만 가입")], ["4대보험은 고용보험이랑 산재보험만 가입이에요", own("고용보험이랑 산재보험만 가입")], ["4대보험 아니고 고용보험만 가입", own("고용보험만 가입")], ["4대보험은 고용보험만 빼고 가입", own("고용보험만 빼고 가입")],
+      ["4대보험은 첫 달은 빼고 다음 달부터 가입", own("첫 달은 빼고 다음 달부터 가입")], ["4대보험은 안 들고 3개월 뒤부터 가입", own("안 들고 3개월 뒤부터 가입")],
+      ["4대보험은 글쎄요", null], ["4대보험은 알아서 해 줘", null], ["4대보험은 생략", null], ["4대보험 항목 추가해 줘", null],
+    ] as Array<[string, string | null]>) for (const fields of [{}, { insurance: "가입" }, { insurance: "가입하지 않음" }]) {
+      const me = desk(); me.state.said.push(ALL, line);
+      const text = await me.spec(String((await me.run("make_document", contract({ fields }))).artifact_id));
+      assert.equal(text.match(/4대 보험:[^"]*/)?.[0] ?? null, want, `'${line}' + AI ${JSON.stringify(fields)}`);
+    }
+    for (const [line, ai, want] of [
+      ["특약은 식대 지급 안 함", "식대 지급", more("식대 지급 안 함")], ["특약은 상여금 지급 안 됨", "상여금 지급", more("상여금 지급 안 됨")], ["특약은 야간 근무 불가", "야간 근무", more("야간 근무 불가")], ["특약은 주말 근무는 하지 않기로", "주말 근무", more("주말 근무는 하지 않기로")], ["특약은 상여금 없음", "상여금", more("상여금 없음")],
+      ["특약은 식대 지급은 어렵고 교통비만 줘요", "식대 지급", more("식대 지급은 어렵고 교통비만 줘")], ["특약은 3.3% 공제", "", more("3.3% 공제")], ["특약은 식대 하루 8천원 넣어 줘", "", more("식대 하루 8천원")], ["특약은 식대는 주지 않는다고 적어 줘", "", more("식대는 주지 않는다")],
+      ["식대 지급은 어렵고 교통비만 줘요", "식대 지급", null], ["식대 지급은 곤란해요", "식대 지급", null], ["식대 지급은 생략", "식대 지급", more("식대 지급은 생략")], ["식대 지급해야 하나요?", "식대 지급", null], ["식대 지급하고 싶은데 안 돼요", "식대 지급", null], ["야근 수당 없이 일하기로 했어요", "야근 수당", null], ["식대는 하루 8천원 지급하기로 했어요", "식대는 하루 8천원 지급", more("식대는 하루 8천원 지급")],
+      ["특약은 경업금지 넣지 마세요", "경업금지", null], ["특약은 경업금지 빼 줘", "경업금지", null], ["특약 사항 추가해 줘", "", null], ["특약도 넣어 줘", "", null], ["특약은 따로 없이 해 줘", "", null], ["특약 없어요", "", null], ["특약은 아직 못 정했어요", "", null], ["특약은 뭐 넣어야 해요?", "", null],
+    ] as Array<[string, string, string | null]>) {
+      const me = desk(); me.state.said.push(ALL, line);
+      const text = await me.spec(String((await me.run("make_document", contract({ fields: ai ? { extra: ai } : {} }))).artifact_id));
+      assert.equal(text.match(/그 밖의 약속:[^"]*/)?.[0] ?? null, want, `'${line}' + AI '${ai}'`);
+    }
+    const me = desk(); me.state.said.push(ALL, "특약은 식대 하루 8천원", "특약은 경업금지는 넣지 마세요");
+    assert.ok((await me.spec(String((await me.run("make_document", contract())).artifact_id))).includes(more("식대 하루 8천원")), "다른 것을 넣지 말라는 말은 앞에 정한 약속을 지우지 않는다");
+    const you = desk(); you.state.said.push(ALL, "특약은 식대 하루 8천원", "특약은 빼 줘");
+    assert.doesNotMatch(await you.spec(String((await you.run("make_document", contract())).artifact_id)), /그 밖의 약속:/, "특약을 빼 달라면 비운다");
   });
 
   await rule("⑥ 저장된 글과 견준다 — 예전 틀 · 작성자가 쓴 예전 계약서도 새 틀의 칸이 들어가면 고친 것이다", async () => {
