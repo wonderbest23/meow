@@ -5,6 +5,7 @@ import { askSigner, holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showSignedDocu
 import { makeSignDocument } from "../artifacts/talk";
 import { carriesTerms, owedBlanks, signAllTerms, signFlowKind, signFlowLines } from "./sign-follow";
 import { documentFieldValues, kindTitle } from "./document-fields";
+import { mentioned, promiseFields } from "./document-promises";
 import { documentKind, isDocumentAskText, missingDocumentAsk, preDocumentAsk } from "./document-asks";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import { providersFor, type IntegrationEntry } from "./catalog";
@@ -197,8 +198,14 @@ async function freshSignDocument(context: TalkToolContext, ref: string, callId: 
   if (doc && context.turn?.docs?.includes(doc.artifactId)) return null;
   const version = doc ? await context.artifacts.store.version(context.ownerHash, doc.artifactId).catch(() => null) : null;
   const spec = version?.content.kind === "document" ? version.content.spec : null;
-  if (terms.length && !(spec && carriesTerms(spec, terms))) {
-    const lines = signFlowLines(context.said);
+  const renew = terms.length > 0 && !(spec && carriesTerms(spec, terms)), lines = signFlowLines(context.said);
+  // 손님이 약속(4대 보험 · 특약) 이야기를 했으면 코드가 문서를 쓰지 않는다 — 뜻은 AI 가 읽어 make_document 로 넘긴다(lib/integrations/document-promises.ts). 새로 쓸 때는 서명 부탁보다 먼저 한 말도 본다. 한 차례에 한 번만 돌려보낸다
+  const promises = promiseFields(kind).filter((field) => mentioned(field, renew ? context.said : lines.slice(-1)));
+  if (promises.length && context.turn && !context.turn.promiseAsked) {
+    context.turn.promiseAsked = true;
+    return { status: "needs_fields", note: `The founder wrote about ${promises.map((field) => field.label).join(" and ")} in this chat, and only you can read what they decided. Call make_document now${doc && documentKind(doc.title)?.id === kind.id && !renew ? ` with artifact_id \"${doc.artifactId}\"` : ""} for the ${kind.title}, passing \`fields\` with every value they gave and, for ${promises.map((field) => field.id).join(" and ")}, \`value\` and \`said\` (leave it out if they only asked or have not decided). The signing card follows by itself. Write nothing before it.` };
+  }
+  if (renew) {
     const values = documentFieldValues(kind, lines);
     // 문서 제목은 코드가 칸 표의 서명할 사람 칸으로('근로계약서 (김민지)' — 16차 23: 대표자 이름 '박서연'이 제목에 · 17차 23: 서명할 사람이 제목에서 잘린 '민지네커')
     const brief = [`${kind.title} — 손님이 이 대화에서 준 조건 그대로:`, ...lines].join(" ");

@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
  *   2) 서명 카드가 있는 차례에는 늘 그 문서의 문서 카드(같은 문서 번호)
  *   3) 조건을 준 차례 — 서명할 문서(서명 표의 문서 번호)는 그 조건(이름 · 시급 · 시간 · 날짜)을 모두 담는다 · 예전 빈 문서가 아니다
  *   4) 서명 카드가 있는 차례의 글 — '카드에서 … 눌러 주세요' · '… 만들까요?' 문장이 없다(묻는 것은 카드의 질문 하나)
+ *   6) 손님이 약속(4대 보험 · 특약) 이야기를 했으면 코드가 그 약속을 빼고 계약서를 쓰지 않는다 — AI 에게 한 번 돌려보내 읽게 하고, 그래도 넘기지 않으면 적지 않았다고 손님에게 말한다(2026-12-27)
  *   5) 조건 판별 — '기한은 3일로 해 주세요' 같은 서명 설정 말은 조건이 아니다 · 14차 23 2차례 글의 조건
  */
 let failed = 0;
@@ -52,7 +53,7 @@ async function main() {
 
   async function world(older: boolean) {
     let n = 0;
-    const store = new MemoryArtifactStore(() => new Date(Date.UTC(2026, 11, 10, 3, 0, n)), () => `doc${++n}`.padEnd(12, "0"));
+    const store = new MemoryArtifactStore(() => new Date(Date.UTC(2026, 11, 10, 3, 0, n)), () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`);
     if (older) await store.create("o".repeat(64), { kind: "document", title: OLDER.title, planId: null, format: "docx", content: { kind: "document", format: "docx", spec: OLDER }, note: "예전 대화" });
     const tickets: Array<{ artifactId: string; title: string }> = [];
     const integrations = {
@@ -126,6 +127,47 @@ async function main() {
       }
     }
     assert.equal(cells, 8);
+  });
+
+  await rule("6) 약속(4대 보험 · 특약)을 말한 서명 부탁 — 서명할 문서에 그 약속이 있거나, 적지 않았다고 말한다 · 옛 약속에 서명 카드가 나가지 않는다", async () => {
+    const PROMISES = "4대보험은 가입 안 해요. 특약은 식대 지급. 주말만요", message = `${T2} ${PROMISES}`;
+    const history: Array<{ role: "user" | "assistant"; text: string }> = [{ role: "user", text: T1 }, { role: "assistant", text: asks.documentAskText(kind, "link") }];
+    const sign = { id: "s", name: "request_signature", input: { document: "latest", signer_name: "김민지" } };
+    const fields = { insurance: { value: "가입하지 않음", said: ["4대보험은 가입 안 해요."] }, extra: { value: "식대 지급(주말만)", said: ["특약은 식대 지급.", "주말만요"] } };
+    const make = (more: Record<string, unknown> = {}) => ({ id: "m", name: "make_document", input: { title: "김민지 근로계약서", format: "docx", request: "근로계약서", ...more } });
+    const has = async (store: InstanceType<typeof MemoryArtifactStore>, id: string) => follow.documentText(await specOf(store, id)).match(/(?:4대 보험|그 밖의 약속): [^\n]*?(?= (?:그 밖의 약속|서명)|$)/g) ?? [];
+    for (const older of [true, false]) {
+      // AI 가 문서 없이 서명부터 불렀다 — 한 번 돌려보내고, AI 가 읽어 넘기면 그 약속이 든 문서에 서명
+      const a = await world(older), one = await a.turn(message, history, [{ calls: [sign] }, { calls: [make({ fields })] }, {}]);
+      assert.equal(one.tickets.length, 1, `예전 ${older}: 서명 카드 하나 — ${one.final}`);
+      const text = follow.documentText(await specOf(a.store, one.tickets[0]!.artifactId));
+      assert.ok(text.includes("4대 보험: 가입하지 않음") && text.includes("그 밖의 약속: 식대 지급(주말만)"), text);
+      assert.ok(one.final.includes("- 4대 보험: 가입하지 않음\n- 그 밖의 약속: 식대 지급(주말만)\n다르면 말해 주세요."), one.final);
+      // 돌려보냈는데도 서명만 다시 불렀다 — 맴돌지 않고 문서를 만들되, 적지 않았다고 말한다
+      const b = await world(older), two = await b.turn(message, history, [{ calls: [sign] }, { calls: [{ ...sign, id: "s2" }] }, {}]);
+      assert.equal(two.tickets.length, 1, two.final);
+      assert.deepEqual(await has(b.store, two.tickets[0]!.artifactId), []);
+      assert.ok(two.final.includes("4대 보험은 아직 적지 않았어요") && two.final.includes("그 밖의 약속은 아직 적지 않았어요"), two.final);
+      // 약속을 빼고 make_document 를 불렀다
+      const c = await world(older), three = await c.turn(message, history, [{ calls: [make()] }, {}]);
+      assert.ok(three.final.includes("4대 보험은 아직 적지 않았어요"), three.final);
+    }
+    // 이미 만든 계약서의 약속을 바꾸며 다시 서명을 부탁했다 — 옛 약속이 든 문서에 바로 서명 카드를 내지 않는다
+    const d = await world(false);
+    await d.turn(message, history, [{ calls: [make({ fields })] }, {}]);
+    const later: typeof history = [...history, { role: "user", text: message }, { role: "assistant", text: "계약서를 만들었어요." }];
+    const id = (await d.store.list("o".repeat(64)))[0]!.id;
+    const four = await d.turn("아 4대보험 가입하는 걸로 바꿔서 서명 받아 주세요", later, [{ calls: [sign] }, { calls: [make({ artifact_id: id, fields: { insurance: { value: "가입", said: ["아 4대보험 가입하는 걸로 바꿔서 서명 받아 주세요"] } } })] }, {}]);
+    assert.equal(four.tickets.length, 1, four.final);
+    const last = follow.documentText(await specOf(d.store, four.tickets[0]!.artifactId));
+    assert.ok(/4대 보험: 가입(?!하지)/.test(last) && last.includes("식대 지급(주말만)"), last);
+    // 서명 부탁보다 먼저 한 약속 이야기도 새 계약서에서 사라지지 않는다
+    const f = await world(false), early: typeof history = [{ role: "user", text: PROMISES }, { role: "assistant", text: "네, 알겠어요." }, ...history];
+    const six = await f.turn(T2, early, [{ calls: [sign] }, { calls: [make({ fields })] }, {}]);
+    assert.ok(six.final.includes("- 4대 보험: 가입하지 않음"), six.final);
+    // 약속 이야기가 없는 서명 부탁은 전과 같다(돌려보내지 않는다)
+    const e = await world(false), five = await e.turn(T2, history, [{ calls: [sign] }, {}]);
+    assert.equal(five.tickets.length, 1); assert.ok(!/적지 않았어요|적었어요/.test(five.final), five.final);
   });
 
   await rule("5) 조건 판별 — 14차 23 2차례 글의 조건 · 서명 설정 말('기한은 3일로')은 조건이 아니다 · 서명 흐름 밖이면 없음", () => {
