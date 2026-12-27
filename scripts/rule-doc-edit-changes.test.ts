@@ -10,6 +10,9 @@ import assert from "node:assert/strict";
  *   ④ 4대 보험 · 그 밖의 약속은 AI 가 넘겨도 손님이 쓴 글일 때만 들어간다 · 개인 정보 칸은 도구 입력에 없다
  *   ⑤ AI 가 반대로 넘겨도 계약서에는 손님 말대로 — '가입 안 해요'에 AI 가 '가입'을 넘기면 가입하지 않음. 다른 이야기에 든 낱말 · 묻는 말은 값이 아니다
  *   ⑦ 알아들은 꼴이 아니면 손님이 쓴 문장 그대로이거나 비운다 — '적용 안 됨 · 고용보험만 · 식대 지급 안 함'이 잘려 반대로 적히지 않는다(2026-12-27 독립 대조 2차)
+ *   ⑧ 뜻이 분명한 꼴만 정해진 말로 — '안 넣으면 안 돼요 · 가입하고 싶지만 못 해요 · 단 주말만'처럼 섞인 말은 비우거나 문장 그대로, 알아듣지 못한 나중 말이 앞말을 되살리지 않는다(2026-12-27 독립 대조 3차)
+ *   ⑨ 비워 둔 약속 칸은 결과(left_out)가 알린다 — AI 가 '넣었다'고 말하지 않는다
+ *   ⑩ 되풀이 글 · 긴 빈칸에도 멈추지 않는다
  *   ⑥ 고친 것이 있는지는 저장된 글과 견준다(체결일만 빼고) — 예전 틀로 쓴 계약서도 새 칸을 넣을 수 있다
  * 실제 AI 0 — 진짜 도구(make_document · make_miniapp) + 메모리 저장소
  */
@@ -167,6 +170,60 @@ async function main() {
     assert.ok((await me.spec(String((await me.run("make_document", contract())).artifact_id))).includes(more("식대 하루 8천원")), "다른 것을 넣지 말라는 말은 앞에 정한 약속을 지우지 않는다");
     const you = desk(); you.state.said.push(ALL, "특약은 식대 하루 8천원", "특약은 빼 줘");
     assert.doesNotMatch(await you.spec(String((await you.run("make_document", contract())).artifact_id)), /그 밖의 약속:/, "특약을 빼 달라면 비운다");
+  });
+
+  await rule("⑧ 뜻이 분명한 꼴만 정해진 말로 — 섞인 말 · 건 조건 · 뒤에 바꾼 말은 비우거나 손님 문장 그대로(반대로도, 넓혀서도 적지 않는다)", async () => {
+    const YES = "가입", NO = "가입하지 않음";
+    const read = async (label: string, lines: string[], fields: Record<string, string>) => {
+      const me = desk(); me.state.said.push(ALL, ...lines);
+      const text = await me.spec(String((await me.run("make_document", contract({ fields }))).artifact_id));
+      return text.match(new RegExp(`${label}: ([^"]*)`))?.[1] ?? null;
+    };
+    // 4대 보험 — 어느 AI 값이 와도 같은 답
+    for (const [said, want] of [
+      // 겹친 부정 · 하고 싶지만 못 함 · 남의 말 · 뒤집은 말: 비운다
+      ["4대보험 안 넣으면 안 돼요", null], ["4대보험 안 들어주면 안 돼요", null], ["4대보험 안 해 주면 안 되죠", null], ["4대보험 가입 안 시키면 안 돼요", null], ["4대보험 미가입은 안 돼요", null], ["4대보험 안 하면 벌금이래요 가입해 주세요", null],
+      ["4대보험 가입하고 싶지만 저희는 못 해요", null], ["4대보험 가입해 주고 싶은데 형편이 안 돼요", null], ["4대보험 가입은 하고 싶은데 지금은 안 돼요", null], ["4대보험 가입하라고 하는데 저는 안 할 거예요", null], ["4대보험 가입해야 하지만 직원이 원치 않아요", null],
+      ["4대보험 가입. 아니 안 할게요", null], ["4대보험 가입, 아니 취소", null], ["4대보험 대신 3.3% 떼면 안 돼요", null], ["4대보험 가입 안 하는 건 아니에요", null], ["4대보험 가입했다가 해지했어요", null], ["4대보험 가입하려다 말았어요", null],
+      // 조건은 문장 그대로이거나 비운다
+      ["4대보험 원하면 가입", "원하면 가입"], ["직원이 원하면 4대보험 가입", null], ["3개월 지나면 4대보험 가입해요", null], ["직원이 원하면, 4대보험 가입", null], ["4대보험 가입, 단 3개월 뒤부터", null], ["4대보험은 가입이요, 국민연금은 빼고요", null], ["4대보험 안 해요. 아 아니에요 할게요", null], ["4대보험 가입. 수습 기간은 제외", null],
+      // 분명한 말
+      ["4대보험 가입할 건데 식대는 없어요", YES], ["4대보험 가입해 주세요 상여 없이", YES], ["4대보험 가입하고 식대는 안 줘요", YES], ["시급은 11,000원이고 4대보험 가입", YES], ["4대보험 가입, 월급날은 10일", YES], ["4대보험 가입할게요", YES], ["4대보험 가입시켜 줄 거예요", YES], ["4대 보험은 다 들어줘요", YES],
+      ["4대보험 가입 안 해요", NO], ["4대보험은 안 들어요", NO], ["4대보험 미가입", NO], ["4대보험은 가입하지 않기로 했어요", NO], ["4대보험 없어요", NO], ["4대보험 말고 3.3% 뗄게요", NO],
+    ] as Array<[string, string | null]>) for (const fields of [{}, { insurance: YES }, { insurance: NO }] as Array<Record<string, string>>) assert.equal(await read("4대 보험", [said], fields), want, `'${said}' + AI ${JSON.stringify(fields)}`);
+    // 나중 말이 앞말을 바꾼다 — 알아듣지 못한 나중 말도 앞말을 되살리지 않는다. 칸 이야기 · 묻는 말은 앞말을 지우지 않는다
+    for (const [first, then, want] of [
+      ["4대보험 가입", "아 4대보험 말고 그냥 3.3% 뗄게요", NO], ["4대보험 가입", "4대보험은 형편 봐서요", null], ["4대보험 가입", "아니 가입 안 할래요", NO], ["4대보험 가입", "가입은 다시 생각해 볼게요", null], ["4대보험 가입", "그냥 3.3%로 할게요", null], ["4대보험 가입 안 해요", "4대보험도 가입할게요", YES], ["4대보험 가입 안 해요", "4대보험 가입으로 바꿔 줘", YES],
+      ["4대보험 가입", "4대보험 항목 추가해 줘", YES], ["4대보험 가입", "4대보험 꼭 들어야 하나요?", YES], ["4대보험 가입", "시급은 12,000원으로 해 줘", YES],
+    ] as Array<[string, string, string | null]>) for (const fields of [{}, { insurance: YES }] as Array<Record<string, string>>) assert.equal(await read("4대 보험", [first, then], fields), want, `'${first}' → '${then}' + AI ${JSON.stringify(fields)}`);
+    // 그 밖의 약속 — 조건이 사라지지 않고, 약속이 아닌 말 · 취소한 약속이 남지 않는다
+    for (const [lines, ai, want] of [
+      [["특약은 식대 지급, 단 주말만"], "", "식대 지급, 단 주말만"], [["특약은 식대 지급. 주말은 제외"], "", "식대 지급, 주말은 제외"], [["특약은 식대 지급, 단 주말만"], "식대 지급", "식대 지급, 단 주말만"],
+      [["주말에만 식대 지급해요"], "식대 지급", "주말에만 식대 지급해"], [["석 달 지나면 식대 지급해요"], "식대 지급", "석 달 지나면 식대 지급해"], [["식대 지급해요. 주말은 제외"], "식대 지급", "식대 지급, 주말은 제외"],
+      [["특약은 식대 지급", "아 특약은 취소할게요"], "", null], [["특약은 식대 지급", "특약 바꿔 줘. 교통비 지급"], "", null], [["특약은 식대 지급", "식대 지급은 취소해 주세요"], "식대 지급", null], [["특약은 식대 지급", "식대는 빼 줘"], "", null],
+      [["특약 내용은 나중에 알려 줄게"], "", null], [["특약이 꼭 필요해"], "", null], [["특약은 어떤 걸 넣는 게 좋아"], "", null], [["야간 근무 가능한 사람이면 좋겠어요"], "야간 근무", null],
+      [["특약은 식대 지급", "특약은 교통비 지급으로 바꿔 줘"], "", "교통비 지급"], [["특약은 식대 지급", "시급은 12,000원으로 해 줘"], "식대 지급", "식대 지급"],
+    ] as Array<[string[], string, string | null]>) assert.equal(await read("그 밖의 약속", lines, ai ? { extra: ai } : {}), want, `${JSON.stringify(lines)} + AI '${ai}'`);
+  });
+
+  await rule("⑨ 뜻이 분명하지 않아 비운 약속 칸은 결과가 알린다 — AI 가 '넣었다'고 말하지 않게", async () => {
+    const make = async (line: string, fields: Record<string, string>) => { const me = desk(); me.state.said.push(ALL, line); return me.run("make_document", contract({ fields })); };
+    const unclear = await make("4대보험 가입하고 싶지만 저희는 못 해요", { insurance: "가입" });
+    assert.equal(unclear.status, "made"); assert.deepEqual(unclear.left_out, ["4대 보험"]); assert.match(String(unclear.left_out_note), /NOT in the document/);
+    assert.deepEqual((await make("상여금 지급하는 가게도 있대요", { extra: "상여금 지급" })).left_out, ["그 밖의 약속"]);
+    assert.equal((await make("4대보험 가입, 특약은 식대 지급", { insurance: "가입", extra: "식대 지급" })).left_out, undefined, "들어간 칸은 알리지 않는다");
+    assert.equal((await make("고마워요", {})).left_out, undefined);
+  });
+
+  await rule("⑩ 되풀이 글 · 긴 빈칸에도 칸 읽기가 멈추지 않는다", async () => {
+    const { documentFieldValues } = await import("../lib/integrations/document-fields");
+    const { DOCUMENT_ASK_KINDS } = await import("../lib/integrations/document-asks");
+    const kind = DOCUMENT_ASK_KINDS.find((item) => item.id === "labor-contract")!;
+    for (const unit of [" ", "\t", "가입 ", "네 ", "말고 ", "4대보험 ", "특약 ", "안 ", "월급 ", "원하면 ", "만 ", "4대보험 가입, ", "특약은 식대 지급, "]) for (const head of ["4대보험 ", "특약은 "]) {
+      const text = head + unit.repeat(Math.ceil(4000 / unit.length)), from = performance.now();
+      documentFieldValues(kind, [text, text], { insurance: "가입", extra: "식대 지급" });
+      assert.ok(performance.now() - from < 2_000, `${JSON.stringify(head + unit)} 되풀이 ${Math.round(performance.now() - from)}ms`);
+    }
   });
 
   await rule("⑥ 저장된 글과 견준다 — 예전 틀 · 작성자가 쓴 예전 계약서도 새 틀의 칸이 들어가면 고친 것이다", async () => {
