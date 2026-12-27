@@ -95,6 +95,7 @@ const SAMPLE_DATA_ALLOWLIST = new Map<string, string>([
   ["lib/payments/domain.ts", "가격표 자체"],
   ["app/legacy-project-workspace.tsx", "예전 작업실 예시 보고서('비상 연락망 등록 월 19,000원')"],
   ["app/dev/kits/page.tsx", "개발용 업종 키트 예시('기본 출장 49,000원')"],
+  ["lib/plan-builder/sample-answers.ts", "커피집 예시의 답변(객단가 4,900원) — 손님 사업 값, 2026-12-27 계획서 값과 우연히 같다"],
   ["lib/plan-builder/questions.ts", "질문 입력칸 예시('예: 49,000원') — 손님 상품 가격 예"],
   ["lib/plan-builder/analyzer/packs.ts", "업종 질문 입력칸 예시('예: 4만9천원') — 손님 상품 가격 예"],
 ]);

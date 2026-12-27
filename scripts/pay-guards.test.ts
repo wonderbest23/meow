@@ -52,6 +52,17 @@ async function purchaseRules() {
   assert.equal(iapCompletionProduct("bundle"), "bundle"); assert.equal(iapCompletionProduct("homepage"), "homepage"); assert.equal(iapCompletionProduct("regen"), null);
   assert.equal(iapCompletionStoreId("bundle"), "oneulstart.bundle"); assert.equal(iapCompletionStoreId("homepage"), "oneulstart.homepage");
   assert.equal(iapOrderAmount("bundle", ""), LEGACY_BUNDLE_IAP_AMOUNT); assert.equal(iapOrderAmount("homepage", ""), LEGACY_HOMEPAGE_IAP_AMOUNT); assert.equal(iapOrderAmount("plan", "t"), PACKAGE_AMOUNT);
+  /*
+   * 규칙: 앱 결제 주문에 적는 금액 = 손님이 스토어에서 실제로 낸 돈. 스토어 값과 우리 가격표는 따로 바뀌므로(스토어 값은 사람이 콘솔에서 바꾼다)
+   * 영수증이 값을 말하면 그 값을 적고(애플 price 는 1,000배 정수), 말하지 않거나 원화가 아니거나 말이 안 되면 가격표 값을 적는다.
+   */
+  for (const paid of [9_900, 4_900, 5_000, 59_000]) for (const product of ["plan", "bundle", "homepage"] as const) {
+    assert.equal(iapOrderAmount(product, "t", { price: paid * 1000, currency: "KRW" }), paid, `${product}: 영수증의 ${paid}원`);
+  }
+  for (const receipt of [null, undefined, {}, { price: 4_990_000 }, { price: 4_990_000, currency: "USD" }, { price: null, currency: "KRW" }, { price: 0, currency: "KRW" }, { price: -9_900_000, currency: "KRW" }, { price: 9_900_500, currency: "KRW" }, { price: Number.NaN, currency: "KRW" }, { price: Number.POSITIVE_INFINITY, currency: "KRW" }]) {
+    assert.equal(iapOrderAmount("plan", "t", receipt), PACKAGE_AMOUNT, `영수증이 원화 값을 말하지 않음: ${JSON.stringify(receipt)}`);
+    assert.equal(iapOrderAmount("bundle", "", receipt), LEGACY_BUNDLE_IAP_AMOUNT);
+  }
   // 예전 영수증의 약관 판 — 새 판(2026-12-05)이 아니라 결제 당시 판, 모르면 예전 판 표시
   const { iapTermsVersion } = await import("../lib/payments/iap-orders");
   const { TERMS_VERSION, PREVIOUS_TERMS_VERSION, LEGACY_IAP_TERMS_MARKER } = await import("../lib/payments/domain");
@@ -63,6 +74,7 @@ async function purchaseRules() {
   const iapComplete = readFileSync(new URL("../app/api/payments/iap/complete/route.ts", import.meta.url), "utf8");
   assert.match(iapComplete, /const product = iapCompletionProduct\(body\.product\)/, "완료는 예전 영수증도 받는다");
   assert.equal(iapComplete.match(/purchasedAt: /g)?.length, 2, "아이폰 · 안드로이드 모두 스토어 결제 시각을 넘긴다");
+  assert.match(iapComplete, /paid: \{ price: transaction\.price, currency: transaction\.currency \}/, "아이폰 영수증(서명 확인됨)의 값을 주문에 넘긴다");
   assert.match(iapComplete, /verifyAppleTransaction\(body\.jws, \{ bundleId: APP_BUNDLE_ID, productId,/, "영수증의 상품 ID 를 그 상품으로 확인한다");
   assert.doesNotMatch(readFileSync(new URL("../app/api/payments/iap/start/route.ts", import.meta.url), "utf8"), /iapCompletionProduct/, "시작은 지금 파는 상품만");
   assert.match(prepare, /product === "domain" \|\| product === "domain-purchase"\) \{\s*\/\/[^\n]*\n\s*const missing = await planNotInMyList\(planId, identity\.hash\);/);

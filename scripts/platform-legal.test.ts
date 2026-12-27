@@ -4,7 +4,7 @@ const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
 import { readFileSync } from "node:fs";
 import { applyCurrentPlatformPolicy, countryNamesKo, createLegalDocument, defaultPlatformLegalSettings, evaluatePlatformLaunchReadiness, formatRoadAddress, platformLegalSettingsSchema } from "../lib/platform-legal/domain";
 import { ftcBusinessCheckUrl } from "../lib/platform-legal/footer";
-import { AI_TRANSFER_AGENT_ITEMS } from "../lib/platform-legal/domain";
+import { AI_TRANSFER_AGENT_ITEMS, PRIVACY_POLICY_HISTORY } from "../lib/platform-legal/domain";
 import { RETENTION_DAYS } from "../lib/retention/rules";
 import { AUTONOMY_DEFAULT, AUTONOMY_LEVELS } from "../lib/prefs/autonomy";
 import { hashIdentityToken, userProjectToken } from "../lib/identity-tokens";
@@ -94,7 +94,12 @@ assert.ok(refund.sections.some((section) => section.paragraphs?.some((paragraph)
 const refundText = JSON.stringify(refund);
 for (const expected of ["reportaproblem.apple.com", won(Math.floor((DOMAIN_PRODUCT_AMOUNT * 9) / 12)), "5,940원", "연결을 완료한 날부터 7일 이내", "충전일부터 1년", "승인 취소", "3영업일 이내"]) assert.ok(refundText.includes(expected), expected);
 const upgradedPolicy = applyCurrentPlatformPolicy({ ...complete, policyEffectiveDate: "2026-07-19", refundAfterSupply: "이전 기준" });
-assert.equal(upgradedPolicy.policyEffectiveDate, "2026-12-07", "시행일 2026-12-07(AI 비서 · 대행 · 금고 조항)");
+assert.equal(upgradedPolicy.policyEffectiveDate, "2026-12-28", "시행일 2026-12-28(사업계획서 가격 내림)");
+assert.equal(createLegalDocument("terms", upgradedPolicy).effectiveDate, "2026-12-28", "가격이 적힌 약관의 시행일");
+{
+  const privacy = createLegalDocument("privacy", upgradedPolicy), dates = PRIVACY_POLICY_HISTORY.map(entry => entry.date);
+  assert.equal(privacy.effectiveDate, [...dates].sort().at(-1), "처리방침 시행일 = 변경 이력의 가장 최근 날");
+}
 assert.match(upgradedPolicy.serviceSupplyTiming, /NicePay/);
 assert.match(upgradedPolicy.refundAfterSupply, /단순 변심/);
 

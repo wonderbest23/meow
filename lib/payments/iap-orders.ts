@@ -12,7 +12,7 @@ import { isEditorPreviewAccount } from "../landing/editor-preview";
  * 카드 결제와 같은 표에 '완료(done)'로 넣기 때문에 계획서·홈페이지 열림 확인(paidPlanEntitlement 등)은 바꾸지 않아도 된다.
  * 주문번호는 스토어 거래 번호로 정한다 — 같은 영수증을 두 번 보내도 한 번만 반영되고(주문번호 unique),
  * 다른 계정이 남의 영수증을 쓰려 하면 거절한다.
- * 금액은 우리 가격표 값으로 남긴다(스토어 수수료를 뺀 정산액이 아니다 — 정산은 스토어 보고서로 본다).
+ * 금액은 손님이 스토어에서 낸 값으로 남긴다(iapOrderAmount). 스토어 수수료를 뺀 정산액이 아니다 — 정산은 스토어 보고서로 본다.
  */
 export type IapRecordInput = {
   platform: "ios" | "android";
@@ -29,7 +29,12 @@ export type IapRecordInput = {
   raw: Record<string, unknown>;
   /** 스토어가 알려 준 결제 시각(ms) — 판매를 마친 상품의 약관 판을 고를 때 쓴다 */
   purchasedAt?: number | null;
+  /** 서명을 확인한 영수증이 말하는 값 — 애플만 준다(구글 구매 조회에는 값이 없다) */
+  paid?: StorePaid | null;
 };
+
+/** 스토어 영수증의 값 — 애플 price 는 그 나라 돈의 1,000배 정수다(4,900원 = 4900000) */
+export type StorePaid = { price?: number | null; currency?: string | null };
 
 export class IapOrderError extends Error {
   constructor(public readonly code: string, message: string, public readonly status = 409) { super(message); }
@@ -62,8 +67,13 @@ export function iapEnvironmentAllowed(input: Pick<IapRecordInput, "platform" | "
   return sandboxPurchaseAllowed(input.email);
 }
 
-/** 주문에 적을 금액 — 판매를 마친 묶음 · 홈페이지 영수증은 결제했던 예전 값 그대로 */
-export function iapOrderAmount(product: IapCompletionProduct, planType: string): number {
+/**
+ * 주문에 적을 금액 — 영수증이 원화 값을 말하면 그 값(스토어 값과 가격표가 다를 때도 실제로 낸 돈이 남는다).
+ * 말하지 않으면 가격표 값, 판매를 마친 묶음 · 홈페이지는 결제했던 예전 값.
+ */
+export function iapOrderAmount(product: IapCompletionProduct, planType: string, paid?: StorePaid | null): number {
+  const won = paid?.currency === "KRW" && typeof paid.price === "number" ? paid.price / 1000 : 0;
+  if (Number.isSafeInteger(won) && won > 0) return won;
   if (product === "bundle") return LEGACY_BUNDLE_IAP_AMOUNT;
   if (product === "homepage") return LEGACY_HOMEPAGE_IAP_AMOUNT;
   return productAmount(product, planType);
@@ -85,7 +95,7 @@ export async function recordIapPurchase(input: IapRecordInput): Promise<{ orderI
   const supabase = getServerSupabase();
   if (!supabase) throw new IapOrderError("IAP_STORE_UNAVAILABLE", "결제 기록 저장소에 연결하지 못했습니다.", 503);
   const now = new Date().toISOString();
-  const amount = iapOrderAmount(input.product, input.planType);
+  const amount = iapOrderAmount(input.product, input.planType, input.paid);
   const { error } = await supabase.from("payment_orders").insert({
     id: randomUUID(),
     order_id: orderId,

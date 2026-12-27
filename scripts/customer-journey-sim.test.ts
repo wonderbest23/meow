@@ -176,7 +176,7 @@ async function main() {
       const { resolvePlanAccess } = await import("../lib/plan-builder/access");
       const access = await resolvePlanAccess(undefined, planId);
       assert.ok(access.authenticated && !access.paid && !access.allAccess, "손님: 로그인 · 결제 전");
-      assert.equal(access.price, 9900, "값 표 한 곳(lib/payments/domain.ts)의 계획서 값");
+      assert.equal(access.price, 4900, "값 표 한 곳(lib/payments/domain.ts)의 계획서 값");
       const queue = await import("../app/api/plan/queue/route");
       const blocked = await read(queue.POST(req("/api/plan/queue", "POST", { planId, sections: [{ chapterId: "overview", sectionId: "summary" }] })));
       assert.equal(blocked.status, 402, `결제 안 한 손님은 작성 시작이 결제 길로: ${blocked.text.slice(0, 160)}`);

@@ -81,8 +81,9 @@ export const defaultPlatformLegalSettings: PlatformLegalSettings = {
    * 2026-11-17: 환불 기준을 '작성이 시작되기 전(시작 못 함·실패)/시작된 뒤' 하나로 — 결제하면 작성이 바로 시작되는 지금 흐름 그대로(대표 결정) — 날짜를 올려야 저장된 예전 환불 문구가 새 기준으로 바뀐다(applyCurrentPlatformPolicy)
    * 2026-11-30: 결제한 사업계획서는 AI로 다시 쓰지 않는다 — '다시 생성' 포함 횟수 · 10회 추가 상품을 없애고 7조를 '결제한 사업계획서 고치기'로(대표 승인 2026-11-30)
    * 2026-12-05: 가격 개편 — 홈페이지 무료(AI 채우기 하루 상한), 묶음 · 홈페이지 단독 상품 판매 종료, 사업계획서 · 도메인 연결 가격 변경(대표 결정 "가격 추천대로 해")
-   * 2026-12-07: 지금 앱이 하는 일과 대조 — AI 비서 무료 대화와 하루 한도, 대신 하기(대행)의 승인 원칙, 금고, 약관 변경 조항, 처리방침의 대화 · 대행 · 금고 · 알림 항목 */
-  policyEffectiveDate: "2026-12-07",
+   * 2026-12-07: 지금 앱이 하는 일과 대조 — AI 비서 무료 대화와 하루 한도, 대신 하기(대행)의 승인 원칙, 금고, 약관 변경 조항, 처리방침의 대화 · 대행 · 금고 · 알림 항목
+   * 2026-12-28: 사업계획서 가격 내림(9,900원 → 4,900원, 대표 결정 2026-12-27) */
+  policyEffectiveDate: "2026-12-28",
   accountRetention: "회원 탈퇴 시까지 보관하며, 법령상 보존 의무가 있는 정보는 해당 기간 동안 분리 보관합니다.",
   projectRetention: "사용자가 프로젝트를 삭제하거나 회원 탈퇴를 요청할 때까지 보관합니다.",
   infrastructureRecipients: "Supabase, Inc. 및 Cloudflare, Inc.",
@@ -555,7 +556,8 @@ function privacyDocument(settings: PlatformLegalSettings): LegalDocument {
   return {
     title: "개인정보처리방침",
     summary: `${settings.serviceName}은 필요한 개인정보만 수집하고, 이용 목적과 보관 기간을 분명하게 공개합니다.`,
-    effectiveDate: settings.policyEffectiveDate,
+    /* 방침의 시행일은 방침이 마지막으로 바뀐 날 — 약관 · 가격만 바뀐 날(policyEffectiveDate)로 적지 않는다 */
+    effectiveDate: PRIVACY_POLICY_HISTORY[0].date,
     sections: [
       {
         title: "1. 처리하는 개인정보와 이용 목적",
