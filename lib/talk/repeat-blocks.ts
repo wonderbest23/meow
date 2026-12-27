@@ -17,15 +17,16 @@ const bare = (text: string) => text.replace(/\s+/g, "");
 /*
  * 다시 쓴 답인가 — 앞 글에 다 든 덩어리가 이어진 자리(run)가 답의 처음부터 다시 쓴 것이거나, 앞 글의 큰 몫일 때만 뺀다. 한 번 다시 쓴 답이면 그 뒤의 든 덩어리도 모두 뺀다.
  * 2026-12-27: 리뷰 답글 셋의 같은 맺음말('다음에도 정성껏 준비하겠습니다.')이 둘째 · 셋째에서 지워졌다 — 손님이 하나씩 복사해 쓰는 글이라 저마다 있어야 한다(scripts/rule-common-base.test.ts 7-2).
+ *   그 예외는 보낼 글을 쓰는 차례(drafts — lib/talk/common-base.ts draftTurn)와 엔진이 이미 거른 확정 답에만. 다른 차례는 예전 그대로 앞에 다 든 덩어리를 뺀다 — 도구 뒤에 질문만 다시 쓴 글이 두 번 보였다(독립 대조).
  */
 const REWRITE = (raw as { rewrite: { startChars: number; share: number } }).rewrite;
 
-/** 앞에 쓴 글을 다시 쓴 덩어리를 뺀 목록 — 바뀐 것이 없으면 같은 목록 */
-export function uniqueBlocks(blocks: readonly string[]): string[] {
+/** 앞에 쓴 글을 다시 쓴 덩어리를 뺀 목록 — 바뀐 것이 없으면 같은 목록. drafts: 글마다 같은 문단이 있어도 되는 글(다시 쓴 답만 뺀다) */
+export function uniqueBlocks(blocks: readonly string[], options: { drafts?: boolean } = {}): string[] {
   const keys = blocks.map(bare);
   const drop = blocks.map(() => false);
   // 긴 덩어리 — 앞에 남긴 글자에 다 들었고, 그 이어진 자리가 다시 쓴 답이면 뺀다
-  let seen = "", rewriting = false;
+  let seen = "", rewriting = !options.drafts;
   for (let index = 0; index < keys.length;) {
     if (!(keys[index].length >= MIN_CHARS && seen.includes(keys[index]))) { seen += keys[index]; index++; continue; }
     let end = index;
@@ -51,10 +52,10 @@ export function uniqueBlocks(blocks: readonly string[]): string[] {
 }
 
 /** 글 안의 같은 문단(빈 줄로 나뉜 덩어리)을 한 번만 — 바뀐 것이 없으면 같은 글 */
-export function dropRepeatedBlocks(text: string): string {
+export function dropRepeatedBlocks(text: string, options: { drafts?: boolean } = {}): string {
   const blocks = text.split(/\n[ \t]*\n+/);
   if (blocks.length < 2) return text;
-  const kept = uniqueBlocks(blocks);
+  const kept = uniqueBlocks(blocks, options);
   return kept.length === blocks.length ? text : kept.join("\n\n");
 }
 

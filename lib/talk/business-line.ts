@@ -143,25 +143,34 @@ export function namesSavedBusiness(text: string, names: readonly string[], messa
 const OUR_SHOP = /(?:우리|저희|제|내)\s*(?:가게|매장|업장|사업장)/, OUR_WORDS = /(?:^|[\s,.])(?:우리|저희|제|내)\s*([가-힣]{1,8})/g;
 /** 다른 가게를 새로 여는 이야기 — 맡긴 일(할 일 순서 · 허가)이라도 저장된 가게의 일이 아니다 */
 const STARTING = /창업|개업|차리/;
-/** 저장된 사업이 이 차례에 이야기할 사업인가 — said 는 이 대화에서 손님이 한 말(지난 말 + 이번 말) */
+/** 앞서 하겠다고 밝힌 마지막 사업이 저장된 사업과 다른 업종인가 */
+const statedOther = (said: readonly string[], names: readonly string[]) => { const stated = [...said].reverse().find((line) => isIntentLine(line) && kindsIn(line).size > 0); return Boolean(stated && provablyOther(stated, names)); };
+/**
+ * 저장된 사업이 이 차례에 이야기할 사업인가 — said 는 이 대화에서 손님이 한 말(지난 말 + 이번 말).
+ * 누구 가게 일인지는 읽는 AI 가 뜻으로 읽는다(lib/talk/read-job.ts shop). 2026-12-27 독립 대조: 맡긴 일이면 다 내 가게로 봤더니 저장된 꽃집에 '친구 카페 리뷰 답글' · '치킨집 해보려고 하는데 원가 계산'이 묶였다.
+ *   내 가게 일(mine)  글에 섞인 다른 업종 낱말(옆 카페 · 네일숍 들렀다)은 내 사업이 아니다 — 그것 때문에 '지금 사업 아님'이 붙어 '(광고)퇴근길 반찬가게' 줄이 통째로 지워졌었다
+ *   남의 가게 일(other)  저장된 가게가 아니다
+ *   새로 열 가게(new) · 못 읽음  다른 업종 낱말이 있으면 다른 사업으로 본다
+ */
 export function savedBusinessInPlay(business: { title: string; about?: string }, said: readonly string[], read?: JobRead): boolean {
-  const names = savedNames(business);
+  const names = savedNames(business), latest = said.at(-1) ?? "";
+  // 업종이 같아도 남의 가게다('꽃집'을 저장한 손님의 '친구 꽃집 리뷰 답글')
+  if (read?.shop === "other") return false;
   if (names.some((name) => businessIsCurrent(name, said))) return true;
-  const latest = said.at(-1) ?? "";
   if (!latest) return false;
   if (namesBusiness(latest, names)) return true;
-  // 가게 일을 맡긴 말(리뷰 답글 · 단골 문자 · 근무표 … — 공통 기준 표의 일)과 그 값을 이어 말한 차례, '우리 가게'를 말한 차례 — 그 가게는 저장된 가게다. 글에 섞인 다른 업종 낱말(옆 카페 · 꽃집 옆)은 내 사업이 아니다.
-  //   2026-12-27: 단골 문자에 다른 업종 낱말이 들어가자 '지금 사업 아님'이 붙어 '(광고)퇴근길 반찬가게' 줄이 통째로 지워졌다(scripts/rule-common-base.test.ts 7-1).
-  //   다른 사업이라고 볼 때 — 이번 말의 '우리 …'가 다른 업종이거나, 앞서 하겠다고 밝힌 마지막 사업이 다른 업종일 때
-  const job = jobInPlay(said, read), other = provablyOther(latest, names);
-  if ((job || OUR_SHOP.test(latest)) && !(other && (STARTING.test(latest) || (job && !job.now && /[?？]$/.test(latest.trim()))))) {
-    const ours = [...latest.matchAll(OUR_WORDS)].map((hit) => hit[1]).join("\n");
-    if (provablyOther(ours, names)) return false;
-    const stated = [...said].reverse().find((line) => isIntentLine(line) && kindsIn(line).size > 0);
-    return !stated || !provablyOther(stated, names);
-  }
+  const mine = read?.shop ? read.shop === "mine" : OUR_SHOP.test(latest) && !STARTING.test(latest);
+  if (!mine && provablyOther(latest, names)) return false;
+  if (mine || read?.shop === "new" || jobInPlay(said, read)) return !provablyOther([...latest.matchAll(OUR_WORDS)].map((hit) => hit[1]).join("\n"), names) && !statedOther(said, names);
   // 이번 말이 사업을 말했는데 다른 사업이라고 보일 수 없으면(종류를 모름) 그 사업일 수 있다 — 표시를 붙이지 않는다
-  return statesBusiness(latest) && !provablyOther(latest, names);
+  return statesBusiness(latest);
+}
+/** 이 차례가 저장된 사업이 아닌 다른 가게의 일이라고 보일 수 있는가 — 그 일에 저장된 가게의 값(메뉴 · 시간 · 이름)을 섞지 않는다. 그냥 분명하지 않은 차례는 아니다 */
+export function aboutOtherShop(business: { title: string; about?: string } | null, said: readonly string[], read?: JobRead): boolean {
+  // 가게 이야기가 아닌 말('치킨 먹고 싶다')은 다른 가게의 일도 아니다
+  if (!business || read?.shop === "none" || savedBusinessInPlay(business, said, read)) return false;
+  const names = savedNames(business), latest = said.at(-1) ?? "";
+  return read?.shop === "other" || provablyOther(latest, names) || statedOther(said, names);
 }
 /** 상태 덩어리에 싣는 표시 줄 — 저장된 사업이 지금 사업이 아닐 때만(아니면 빈 글) */
 export function savedAsideState(business: { title: string; about?: string } | null, said: readonly string[], read?: JobRead): string {

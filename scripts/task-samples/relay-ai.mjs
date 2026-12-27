@@ -20,13 +20,13 @@ const relayed = (body) => {
   const system = systemOf(body);
   return (body.stream === true && ((body.tools ?? []).some((tool) => tool?.name === "save_facts") || system.includes("[자율 채팅 규칙]") || JSON.stringify(body.messages ?? "").includes("Copy the text exactly."))) || system.startsWith("[오늘창업 결과물 만들기]") || process.env.RELAY_ALL === "1";
 };
-/** 이번 말이 어느 일인지 읽는 호출(lib/talk/read-job.ts) — 2.5초 안에 답해야 해서 미리 적어 둔 표({ 손님 말: 일감 | none })에서 답한다. 표에 없으면 못 읽은 것으로(서비스는 낱말로 본다) */
+/** 이번 말이 어느 일인지 읽는 호출(lib/talk/read-job.ts) — 2.5초 안에 답해야 해서 미리 적어 둔 표({ 손님 말: 일감 | none, 남의 가게 일이면 { task, shop } })에서 답한다. 표에 없으면 못 읽은 것으로(서비스는 낱말로 본다) */
 const readJob = (body) => {
   if (!systemOf(body).startsWith("작은 가게를 하는(또는 하려는) 한국 손님이")) return null;
   const file = join(DIR, "jobs.json"), content = body.messages?.at(-1)?.content, asked = typeof content === "string" ? content : (content ?? []).map((block) => block.text ?? "").join("");
   const task = existsSync(file) ? JSON.parse(readFileSync(file, "utf8"))[asked.split("[방금 한 말]\n").at(-1)] : undefined;
   console.log(`[relay] 일 읽기: ${task ?? "표에 없음"}`);
-  return reply({ text: task ? JSON.stringify({ task }) : "표에 없음" }, body, "job");
+  return reply({ text: task ? JSON.stringify(typeof task === "string" ? { task, shop: "mine" } : task) : "표에 없음" }, body, "job");
 };
 let turn = Date.now();
 const save = (file, value) => { writeFileSync(`${file}.part`, value); renameSync(`${file}.part`, file); };

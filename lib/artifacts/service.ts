@@ -72,7 +72,8 @@ const same = (before: unknown, after: unknown) => JSON.stringify(inOrder(before)
 
 /** 쓰는 AI 에게 넘길 네 가지 — 없으면 칸을 만들지 않는다 */
 const baseAsk = (base: CommonBaseInput | null) => { const text = base ? commonBaseAsk(base) : ""; return text ? { base: text } : {}; };
-const businessNote = async (deps: ArtifactDeps) => maskPii((await deps.business?.().catch(() => "")) ?? "").slice(0, 2000);
+/** 사업 메모 — 이 차례가 저장된 가게가 아닌 다른 가게의 일이면 넘기지 않는다(친구 카페 메뉴판에 우리 꽃집 값이 섞이지 않게) */
+const businessNote = async (deps: ArtifactDeps, base: CommonBaseInput | null) => (base?.otherShop ? "" : maskPii((await deps.business?.().catch(() => "")) ?? "").slice(0, 2000));
 
 export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?: unknown }): Promise<MakeResult> {
   const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
@@ -80,7 +81,8 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
   const found = await target(deps, input, "miniapp");
   if (!found.ok) return found;
   const previous = found.previous?.content.kind === "miniapp" ? found.previous.content.html : undefined;
-  const raw = await deps.author.miniapp({ title, brief, ...(previous ? { previous } : {}), ...baseAsk(deps.base?.() ?? null), business: await businessNote(deps) }).catch(() => null);
+  const base = deps.base?.() ?? null;
+  const raw = await deps.author.miniapp({ title, brief, ...(previous ? { previous } : {}), ...baseAsk(base), business: await businessNote(deps, base) }).catch(() => null);
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanMiniappHtml(raw);
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
@@ -113,7 +115,7 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
     return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
   }
   const base = deps.base?.() ?? null;
-  const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), ...baseAsk(base), business: await businessNote(deps) }).catch(() => null);
+  const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), ...baseAsk(base), business: await businessNote(deps, base) }).catch(() => null);
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanDocSpec(raw, title);
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };

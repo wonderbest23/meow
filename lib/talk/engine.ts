@@ -133,11 +133,12 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 이 차례에 없는 카드를 '아래 카드에서 …'라고 한 문장 — 앞 대화(기기가 보낸 기록의 카드 줄)에 그 종류 카드가 있으면 자리 말만 '위'로, 없으면 뺀다(history)
     // 서명 카드 없는 차례의 서명 약속은 아래 signPromiseKept 가 빼고 필요한 한 문장을 붙인다 — 그 문장은 그 규칙에 맡긴다(owned)
     if (reason !== "failed") final = cardSaidWhere(final, { cards: shownCards, say: turn.say, history: input.history, ...(signCard ? {} : { owned: signPromise }) });
-    if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message, listTitles: false });
+    if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message, listTitles: false, drafts: draftTurn(input.state) });
     // 내가 누르고 멈추는 것을 말하는 문장은 그 일을 하는 차례에만 — 카드를 냈거나 돌고 있는 일 · 기다리는 승인 요청이 있거나 이번 말이 부탁일 때(2026-12-11 점검 21차 20 · scripts/rule-self-conduct-only-when-asked.test.ts)
     if (reason !== "failed") final = dropUnaskedSelfConduct(final, { acted: turn.cards > 0 || workOnScreen(input.state), message: input.message });
     // 지금 이야기하는 사업이 아닌 저장된 사업에 잇는 문장은 뺀다 — 상태 덩어리의 표시 줄이 있을 때만(2026-12-11 점검 22차 20 · scripts/rule-saved-business-not-current.test.ts)
-    if (reason !== "failed") final = dropSavedBusinessTie(final, { names: savedAsideIn(input.state), message: input.message });
+    // 손님이 복사해 보내는 글에서는 줄을 지우지 않는다 — 누구 가게인지 못 읽은 차례에 '(광고)퇴근길 반찬가게' 줄이 통째로 빠졌다(꺼내지 말라는 상태 덩어리의 줄은 그대로 간다)
+    if (reason !== "failed" && !draftTurn(input.state)) final = dropSavedBusinessTie(final, { names: savedAsideIn(input.state), message: input.message });
     // 아직 문을 열기 전 손님의 정책자금 답 — 사업자등록 뒤에 신청한다는 문장 · 예비창업자가 물어볼 곳(상태 덩어리가 준 확인된 문장) 가운데 답에 없는 것만 첫 문단으로(2026-12-11 점검 24차 17 · scripts/rule-pre-opening-funds.test.ts)
     if (reason !== "failed") final = preOpeningTail(final, preOpeningIn(input.state));
     // 사업으로 잇는 한 줄(상태 덩어리가 준 문장)이 답에 있으면 맨 끝 문단에 그 한 문장만 — 같은 문단의 다른 권유 · 만들 것 목록은 뺀다(2026-12-10 점검 12차 22 · lib/talk/business-line.ts)

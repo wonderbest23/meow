@@ -88,19 +88,24 @@ async function main() {
   });
   await rule("2-1b) 이번 부탁에 닿지 않는 지킬 것은 따라오지 않는다 — 휴무 안내문에 환불 규정 없음", () => {
     const refund = STANDARDS.find((row) => row.id === "online-refund")!;
-    assert.ok(!base.commonBaseState(["설 연휴에 쉰다고 가게 문에 붙일 안내문 하나 써줘요"], { ...LOOK, read: "notice-text" }).includes(refund.say));
-    for (const said of ["교환이랑 환불 안내 문구 써 줘", "택배로 보낸 건 어떻게 되는지 자주 묻는 질문에 넣어 줘"]) assert.ok(base.commonBaseState([said], { ...LOOK, read: "notice-text" }).includes(refund.say), said);
-    assert.ok(base.commonBaseState(["스마트스토어 안내 문구 써 줘", "환불은 안 받는다고 적어 줘"], { ...LOOK, read: "notice-text" }).includes(refund.say), "이어진 말");
+    assert.ok(!base.commonBaseState(["설 연휴에 쉰다고 가게 문에 붙일 안내문 하나 써줘요"], { ...LOOK, read: { task: "notice-text" } }).includes(refund.say));
+    for (const said of ["교환이랑 환불 안내 문구 써 줘", "택배로 보낸 건 어떻게 되는지 자주 묻는 질문에 넣어 줘"]) assert.ok(base.commonBaseState([said], { ...LOOK, read: { task: "notice-text" } }).includes(refund.say), said);
+    assert.ok(base.commonBaseState(["스마트스토어 안내 문구 써 줘", "환불은 안 받는다고 적어 줘"], { ...LOOK, read: { task: "notice-text" } }).includes(refund.say), "이어진 말");
   });
   await rule("2-1c) 다가오는 공휴일 — 확인된 날짜를 놓아 준다 · 표가 끝나면 말하지 않는다 · 세금 마감 표와 같은 날", async () => {
     const { HOLIDAYS, holidayLine } = await import("../lib/facts/holidays"), { isClosedDay } = await import("../lib/facts/tax-basics");
     const ask = ["설 연휴에 쉰다고 가게 문에 붙일 안내문 하나 써줘요"];
-    assert.ok(base.commonBaseState(ask, { ...LOOK, read: "notice-text" }).includes("설 연휴 2월 6일(토)~2월 9일(화)"), base.commonBaseState(ask, { ...LOOK, read: "notice-text" }));
-    assert.ok(base.commonBaseAsk({ ...LOOK, said: ask, read: "notice-text" }).includes("설 연휴 2월 6일(토)~2월 9일(화)"), "문서를 쓰는 쪽도");
+    assert.ok(base.commonBaseState(ask, { ...LOOK, read: { task: "notice-text" } }).includes("설 연휴 2월 6일(토)~2월 9일(화)"), base.commonBaseState(ask, { ...LOOK, read: { task: "notice-text" } }));
+    assert.ok(base.commonBaseAsk({ ...LOOK, said: ask, read: { task: "notice-text" } }).includes("설 연휴 2월 6일(토)~2월 9일(화)"), "문서를 쓰는 쪽도");
     assert.ok(!holidayLine("2027-02-10").includes("설 연휴") && holidayLine("2027-02-08").includes("설 연휴"), "지난 날은 빠진다");
     assert.equal(holidayLine("2028-01-01"), "");
     for (const item of HOLIDAYS) for (let at = new Date(`${item.from}T00:00:00Z`); at.toISOString().slice(0, 10) <= item.to; at.setUTCDate(at.getUTCDate() + 1)) assert.ok(isClosedDay(new Date(at)), `${item.name} ${at.toISOString().slice(0, 10)}`);
     assert.equal(base.commonBaseState(["안녕"], LOOK), "", "일이 아니면 달력도 없다");
+  });
+  await rule("1-5) 낱말로 볼 때 — 앞 낱말의 끝과 뒤 낱말의 처음이 이어진 것은 그 낱말이 아니다", () => {
+    for (const said of ["병원 가야 해서 오늘은 쉬어요", "직원 가게 앞에서 만났어요", "이 사업도 지원 가능한가요"]) assert.notEqual(base.jobOf(said)?.task, "cost-sheet", said);
+    for (const said of ["원가표 만들어 줘", "원 가 표 만들어 줘", "김밥 원가 계산해 줘"]) assert.equal(base.jobOf(said)?.task, "cost-sheet", said);
+    assert.equal(base.jobOf("설 연휴 휴무 공지 써 줘")?.task, "notice-text");
   });
   await rule("2-2) 이어지는 말에도 — 값만 말한 둘째 말", () => {
     for (const task of ready.filter((item) => !owner(item.id)[0].flow)) assert.ok(base.commonBaseState([task.say, "네, 공덕역 근처고 15,000원이에요"], LOOK).includes(EXPLORE_TASK_DETAILS[task.id].get[0]), task.id);
@@ -159,6 +164,26 @@ async function main() {
     for (const line of note.split("\n").filter((item) => item.includes("스마트스토어"))) assert.match(line, /짐작/, line);
   });
 
+  await rule("5-4) 어떤 경우에만 맞는 지킬 것 — 가게 자리 계약 줄은 그 경우라고 적어 놓고, 다른 계약서 끝에 붙지 않는다", async () => {
+    // 2026-12-27 독립 대조: '납품 계약서 좀 봐줘' · '프랜차이즈 계약서 읽어줘'의 결과 끝에 월세 · 권리금 줄 넷이 붙었다
+    const lease = STANDARDS.filter((row) => row.id.startsWith("lease-"));
+    assert.ok(lease.length >= 4 && lease.every((row) => row.only), "가게 자리 계약 줄은 모두 어떤 경우인지 적는다");
+    for (const said of ["납품 계약서 좀 봐줘", "프랜차이즈 계약서 읽어줘"]) for (const read of [{ task: "contract-read" }, { task: null }, undefined]) {
+      const state = base.commonBaseState([said], { ...LOOK, read });
+      for (const row of lease) assert.ok(!state.includes(`- ${row.say}`) , `${said} — 어떤 경우인지 없이 실린 ${row.id}`);
+      const { deps } = spy(PAPER("계약서 요약", "납품 대금은 다음 달 10일에 받아요"), { ...LOOK, said: [said], read });
+      const text = JSON.stringify(specOf(await make(deps, "납품 계약서 요약", "계약서에서 볼 곳")));
+      for (const row of lease) assert.ok(!text.includes(row.say), `${said} — 문서 끝에 ${row.id}`);
+    }
+    assert.ok(base.commonBaseState(["임대차 계약서 읽어줘"], { ...LOOK, read: { task: "contract-read" } }).includes(lease[0]!.say), "AI 는 가게 자리 계약이면 쓸 수 있다");
+  });
+  await rule("5-5) 문서 끝에 붙일 지킬 것은 제목으로 — 긴 부탁 글에 스친 낱말로 정하지 않는다", () => {
+    const rows = (title: string, brief: string, said: string[], read?: CommonBaseInput["read"]) => JSON.stringify(base.withCommonBase(PAPER(title, "내용"), { title, brief, format: "pdf", said, found: [], ...LOOK, read }));
+    const rest = STANDARDS.find((row) => row.id === "rest-break")!.say;
+    for (const [title, brief, said] of [["손님 응대 매뉴얼", "인사말, 주문 받는 법, 근무표 보는 법, 마감 정리", "새로 온 알바한테 줄 매뉴얼 만들어줘"], ["우리 가게 손익 정리", "월세, 재료비, 알바 급여 계산, 순이익", "한 달 손익 좀 정리해줘"]] as const) for (const read of [{ task: null }, undefined]) assert.ok(!rows(title, brief, [said], read).includes(rest), title);
+    assert.ok(rows("직원 주간 근무표", "표로", ["직원 주간 근무표를 짜 줘"]).includes(rest), "근무표에는 그대로 붙는다");
+    assert.ok(rows("직원 주간 근무표", "표로", ["직원 주간 근무표를 짜 줘", "표로 만들어 줘"], { task: null }).includes(rest), "이어진 짧은 말을 못 알아들었어도 제목이 근무표다");
+  });
   await rule("5-1) 가게에서 쓰는 문서 — 지킬 것이 빠졌으면 끝에 붙고, 이미 적혔으면 붙지 않는다", async () => {
     const bare = spy(PAPER("직원 주간 근무표", "월 A, 화 B"), { ...LOOK, said: SCHEDULE });
     const spec = specOf(await make(bare.deps, "직원 주간 근무표", "표로"));
@@ -210,19 +235,67 @@ async function main() {
     assert.match(read("scripts/facts-watch.mts"), /standards: true/);
   });
 
-  await rule("7-1) 가게 일을 맡긴 말에는 저장된 가게가 지금 사업이다 — 글에 다른 업종 낱말이 섞여도", async () => {
+  await rule("7-1) 가게 일을 맡긴 말에는 저장된 가게가 지금 사업이다 — 글에 다른 업종 낱말이 섞여도(누구 가게인지는 읽는 AI 가 읽는다)", async () => {
     const { savedAsideState } = await import("../lib/talk/business-line");
     // 2026-12-27 예시를 만들며: 단골 문자에 '김치'가 들어가자 '지금 사업 아님'이 붙어 '(광고)퇴근길 반찬가게' 줄이 통째로 지워졌다
-    for (const said of [["단골 손님께 보낼 문자 문구를 써 줘", "근처 카페 커피 쿠폰을 같이 드려요"], ["리뷰 답글을 써 줘. '꽃집 옆이라 찾기 쉬웠어요. 네일숍 들렀다 샀어요'"], ["우리 가게 소개 글 써 줘. 옆 빵집 손님도 와요"]]) assert.equal(savedAsideState(SHOP, said), "", said.join(" / "));
+    for (const said of [["단골 손님께 보낼 문자 문구를 써 줘", "근처 카페 커피 쿠폰을 같이 드려요"], ["리뷰 답글을 써 줘. '꽃집 옆이라 찾기 쉬웠어요. 네일숍 들렀다 샀어요'"], ["우리 가게 소개 글 써 줘. 옆 빵집 손님도 와요"]]) assert.equal(savedAsideState(SHOP, said, { task: "review-reply", shop: "mine" }), "", said.join(" / "));
     // 다른 사업을 말했으면 예전 그대로
     assert.notEqual(savedAsideState(SHOP, ["동네에 작은 꽃집을 열고 싶어요", "가게 소개 글 써 줘"]), "", "앞서 다른 사업을 하겠다고 했다");
     assert.notEqual(savedAsideState(SHOP, ["우리 꽃집 리뷰 답글 써 줘"]), "", "이번 말이 다른 가게를 말한다");
   });
+  await rule("7-1b) 남의 가게 · 새로 열 가게의 일은 저장된 가게의 일이 아니다 — 읽었을 때도 못 읽었을 때도", async () => {
+    // 2026-12-27 독립 대조: 맡긴 일이면 모두 내 가게로 봤더니 저장된 꽃집에 아래 다섯이 모두 묶였다. 누구 가게인지는 낱말이 아니라 뜻이라 읽는 AI 가 함께 읽는다
+    const { savedAsideState, aboutOtherShop } = await import("../lib/talk/business-line"), FLOWER = { title: "망원동 꽃집", about: "동네에서 작은 꽃집을 해요" };
+    const others: Array<[string, string, "other" | "new"]> = [
+      ["친구 카페 리뷰 답글 써줘", "review-reply", "other"], ["동생네 치킨집 알바 공고 써줘", "hiring-post", "other"], ["아는 언니 네일샵 단골 문자 써줘", "regular-message", "other"],
+      ["치킨집 해보려고 하는데 원가 계산해줘", "cost-sheet", "new"], ["카페 열려고 하는데 영업신고 뭐부터 해", "permit-check", "new"],
+    ];
+    for (const [said, task, shop] of others) for (const read of [{ task, shop }, { task }, undefined]) {
+      assert.notEqual(savedAsideState(FLOWER, [said], read), "", `「${said}」 ${JSON.stringify(read)}`);
+      assert.equal(aboutOtherShop(FLOWER, [said], read), true, `「${said}」 ${JSON.stringify(read)} — 저장된 값을 싣지 않는다`);
+    }
+    // 업종 낱말이 없거나 업종이 같아도 읽었으면 안다 · 가게 이야기가 아닌 말은 다른 가게의 일도 아니다
+    assert.equal(aboutOtherShop(FLOWER, ["친구 가게 리뷰 답글 좀 써 줘"], { task: "review-reply", shop: "other" }), true);
+    assert.equal(aboutOtherShop({ title: "꽃집", about: "꽃집 하고 싶어요" }, ["친구 꽃집 리뷰 답글 써줘"], { task: "review-reply", shop: "other" }), true);
+    assert.equal(aboutOtherShop(FLOWER, ["치킨 먹고 싶다"], { task: null, shop: "none" }), false);
+    // 저장된 사업이 곧 새로 열 가게인 손님 · 남의 가게 일을 마치고 내 가게로 돌아온 말
+    assert.equal(savedAsideState(FLOWER, ["꽃집 열려고 하는데 뭐부터 해"], { task: "todo-order", shop: "new" }), ""); assert.equal(savedAsideState(FLOWER, ["가게 자리 계약서 봐 줘"], { task: "contract-read", shop: "new" }), "");
+    assert.equal(savedAsideState(FLOWER, ["친구 카페 리뷰 답글 써줘", "이제 우리 가게 알바 공고 써줘"], { task: "hiring-post", shop: "mine" }), "");
+    // 내 가게 일이면 글에 섞인 다른 업종은 상관없다
+    for (const said of ["네일숍 들렀다 샀다는 리뷰에 답글 써줘", "옆 카페랑 같이 하는 행사 안내문 써줘"]) for (const task of ["review-reply", "event-notice"]) assert.equal(savedAsideState(FLOWER, [said], { task, shop: "mine" }), "", said);
+    // 재료 · 문서 — 저장된 가게의 값을 섞지 않는다
+    const said = [others[0]![0]], look = { ...LOOK, read: { task: "review-reply", shop: "other" as const }, otherShop: true };
+    assert.ok(base.commonBaseState(said, look).includes("② 그 가게(저장된 사업이 아니라") && !base.commonBaseState(said, look).includes("저장된 것은 그대로"));
+    const { deps, asks } = spy(PAPER("친구 카페 메뉴판", "표"), { ...look, said }); await make(deps, "친구 카페 메뉴판", "메뉴판");
+    assert.ok(!documentUser(asks[0]!).includes("저녁 반찬 묶음"), "저장된 사업 메모를 넘기지 않는다"); assert.ok(documentUser(asks[0]!).includes("② 그 가게("));
+  });
+  await rule("7-1c) 보낼 글을 쓰는 차례에는 누구 가게인지 못 읽었어도 손님 글의 줄을 지우지 않는다", async () => {
+    const { savedAsideState } = await import("../lib/talk/business-line"), { runTalkTurn } = await import("../lib/talk/engine"), { TALK_TOOLS } = await import("../lib/talk/tools");
+    const said = "단골 손님께 문자 써줘. 옆 카페 쿠폰도 같이 드려요", DRAFT = "(광고)퇴근길 반찬가게\n이번 주 새 반찬이 나왔어요. 옆 카페 쿠폰도 함께 드려요.";
+    const aside = savedAsideState(SHOP, [said]); assert.notEqual(aside, "", "못 읽은 차례 — 다른 업종 낱말이 있어 표시가 붙는다");
+    const run = async (state: string) => {
+      const events: TalkEvent[] = [], context = { ownerHash: "rule-common-base", planId: null, said: [said], store: { async loadPlan() { return null; }, async save() { return {}; } } as unknown as TalkToolContext["store"], emit: (event: TalkEvent) => { events.push(event); }, turn: {} } as unknown as TalkToolContext;
+      const model: TalkModel = async (request) => { request.onText(DRAFT); return { ok: true, content: [], text: "", calls: [] } as unknown as Awaited<ReturnType<TalkModel>>; };
+      await runTalkTurn({ message: said, history: [], state }, { model, system: "s", tools: TALK_TOOLS, context, maxSteps: 2 });
+      return events.findLast((event): event is Extract<TalkEvent, { type: "assistant" }> => event.type === "assistant")!.text;
+    };
+    assert.ok((await run(`[지금 상태]\n${aside}\n${base.commonBaseState([said], LOOK)}`)).includes("(광고)퇴근길 반찬가게"));
+  });
   await rule("7-2) 글마다 같은 맺음말은 다시 씀이 아니다 · 답을 통째로 다시 쓴 것은 여전히 한 번", async () => {
     const { uniqueBlocks } = await import("../lib/talk/repeat-blocks");
     const replies = ["답글 세 개를 써 봤어요.", "1. 달걀말이를 맛있게 드셨다니 기뻐요. 내일도 같은 시간에 부쳐 둘게요.", "다음에도 정성껏 준비하겠습니다. 감사합니다.", "2. 양이 적으셨다니 아쉬워요. 큰 통도 있으니 말씀해 주세요.", "다음에도 정성껏 준비하겠습니다. 감사합니다."];
-    assert.deepEqual(uniqueBlocks(replies), replies);
-    assert.deepEqual(uniqueBlocks([...replies, ...replies]), replies, "통째로 다시 쓴 답");
+    assert.deepEqual(uniqueBlocks(replies, { drafts: true }), replies);
+    assert.deepEqual(uniqueBlocks([...replies, ...replies], { drafts: true }), replies, "통째로 다시 쓴 답");
+    // 끝난 답을 화면이 자를 때도 엔진이 남긴 맺음말을 다시 지우지 않는다
+    const { talkBubbles } = await import("../lib/talk/stream-events");
+    assert.equal(talkBubbles(replies.join("\n\n"), undefined).join("\n").split("다음에도 정성껏").length, replies.join("\n").split("다음에도 정성껏").length);
+  });
+  await rule("7-2b) 보낼 글이 아니면 도구 뒤에 질문만 다시 써도 한 번", async () => {
+    const { uniqueBlocks, dropRepeatedBlocks } = await import("../lib/talk/repeat-blocks");
+    // 2026-12-27 독립 대조: 안내 문단 + 번호 질문 뒤에 같은 번호 질문만 다시 쓴 답이 두 번 보였다(전에는 한 번)
+    const guide = "가게 자리를 볼 때는 유동 인구와 월세를 함께 보는 게 좋아요. 지금 생각하는 동네가 있으면 거기부터 볼게요.", ask = "1. 어느 동네를 생각하세요?\n2. 월세는 얼마까지 괜찮으세요?";
+    assert.deepEqual(uniqueBlocks([guide, ask, ask]), [guide, ask]);
+    assert.equal(dropRepeatedBlocks([guide, ask, "찾아봤어요.", ask].join("\n\n")), [guide, ask, "찾아봤어요."].join("\n\n"));
   });
   await rule("7-3) 엔진 — 보낼 글을 쓰는 차례에는 글마다 같은 문장이 남고, 도구 앞뒤로 다시 쓴 글은 한 번", async () => {
     const { runTalkTurn } = await import("../lib/talk/engine");
@@ -254,13 +327,13 @@ async function main() {
       ["공덕역 근처 반찬가게들은 얼마에 파는지 알아봐서 표로 만들어줘요", "rival-price", "find-compare"], ["자주 오시는 분들께 새 메뉴 나왔다고 보내고 싶어", "regular-message", "send-message"],
     ];
     for (const [said, task, job] of natural) {
-      const state = base.commonBaseState([said], { ...LOOK, read: task }), hit = base.jobInPlay([said], task)!;
+      const state = base.commonBaseState([said], { ...LOOK, read: { task } }), hit = base.jobInPlay([said], { task })!;
       assert.equal(hit.job.id, job, `「${said}」`); assert.equal(hit.now, true);
       assert.ok(state.includes(hit.job.name), `「${said}」 → 그 일의 재료`);
-      const ask = base.commonBaseAsk({ title: "표", brief: "", said: [said], found: [], ...LOOK, read: task } as CommonBaseInput);
+      const ask = base.commonBaseAsk({ title: "표", brief: "", said: [said], found: [], ...LOOK, read: { task } } as CommonBaseInput);
       assert.ok(ask.includes(said), "문서를 쓰는 AI 에게도 같은 일로");
     }
-    assert.equal(base.commonBaseState(["직원 주간 근무표를 짜 줘", "근데 내일 서울 날씨 어때?"], { ...LOOK, read: null }), "", "표의 일이 아니라고 읽었으면 앞말의 일로 넘겨짚지 않는다");
+    assert.equal(base.commonBaseState(["직원 주간 근무표를 짜 줘", "근데 내일 서울 날씨 어때?"], { ...LOOK, read: { task: null } }), "", "표의 일이 아니라고 읽었으면 앞말의 일로 넘겨짚지 않는다");
     assert.match(base.commonBaseState(["직원 주간 근무표를 짜 줘", "민지는 화목 저녁이요"], LOOK), /근무표/, "못 읽었으면(늦음 · 실패) 앞말의 낱말로");
   });
   await rule("9-2) 읽는 AI — 가장 싼 모델에 표와 손님 말만(개인 정보는 가림) · 버튼 말이면 부르지 않음 · 실패해도 대화는 그대로", async () => {
@@ -270,27 +343,30 @@ async function main() {
     const asked: Array<{ url: string; body: Record<string, any> }> = [], real = globalThis.fetch, beta = process.env.INTAKE_BETA_SAFETY; delete process.env.INTAKE_BETA_SAFETY;
     let reply: () => Response | Promise<Response> = () => new Response("{}", { status: 500 });
     globalThis.fetch = (async (url: unknown, init: RequestInit) => { asked.push({ url: String(url), body: JSON.parse(String(init.body)) }); return reply(); }) as typeof fetch;
-    const says = (task: string) => () => new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ task }) }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
+    const says = (task: string, shop = "mine") => () => new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ task, shop }) }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
     const config = { provider: "anthropic" as const, apiKey: "k", model: modelFor("talk") };
     try {
       reply = says("review-reply");
-      assert.equal(await readTalkJob(config, ["리뷰 봐 줘", "손님 번호는 010-1234-5678이고 주민번호 900101-1234567, 별로였다고 써놨어 뭐라고 해"]), "review-reply");
+      assert.deepEqual(await readTalkJob(config, ["리뷰 봐 줘", "손님 번호는 010-1234-5678이고 주민번호 900101-1234567, 별로였다고 써놨어 뭐라고 해"]), { task: "review-reply", shop: "mine" });
       assert.equal(asked.length, 1); const body = asked[0]!.body, sent = JSON.stringify(body);
       assert.equal(body.model, modelFor("reader")); assert.ok(!sent.includes("900101-1234567"), "주민등록번호 모양은 가린다");
       assert.deepEqual(body.output_config.format.schema.properties.task.enum.toSorted(), [...ready.map((task) => task.id), "none"].toSorted(), "표에 있는 답만 고른다");
-      reply = says("none"); assert.equal(await readTalkJob(config, ["오늘은 비도 오고 좀 지치네요"]), null);
+      assert.deepEqual(body.output_config.format.schema.properties.shop.enum.toSorted(), ["mine", "new", "none", "other"], "누구 가게 일인지도 함께");
+      reply = says("review-reply", "other"); assert.deepEqual(await readTalkJob(config, ["친구 카페 리뷰에 답글 써줘"]), { task: "review-reply", shop: "other" });
+      reply = says("none", "none"); assert.deepEqual(await readTalkJob(config, ["오늘은 비도 오고 좀 지치네요"]), { task: null, shop: "none" });
       asked.length = 0;
-      for (const task of ready) assert.equal(await readTalkJob(config, [task.say]), task.id, `버튼 말 ${task.id}`);
+      for (const task of ready) assert.deepEqual(await readTalkJob(config, [task.say]), { task: task.id }, `버튼 말 ${task.id}`);
       assert.equal(await readTalkJob(config, ["안녕"]), undefined); assert.equal(asked.length, 0, "버튼 말 · 첫 인사에는 부르지 않는다");
       for (const bad of [() => new Response("x", { status: 500 }), () => { throw new TypeError("끊김"); }, says("없는-일감"), () => new Response(JSON.stringify({ content: [{ type: "text", text: "글쎄요" }], stop_reason: "end_turn" }), { status: 200 })]) { reply = bad; assert.equal(await readTalkJob(config, ["알바 둘인데 누가 언제 나올지 정리해줘"]), undefined, "못 읽으면 undefined — 낱말로 본다"); }
     } finally { globalThis.fetch = real; if (beta !== undefined) process.env.INTAKE_BETA_SAFETY = beta; }
-    assert.equal(readJobAnswer({ task: "none" }), null); assert.equal(readJobAnswer(null), undefined); assert.equal(needsReading(["리뷰 답글", "네"]), true, "이어지는 짧은 말은 앞말과 함께 읽는다");
+    assert.deepEqual(readJobAnswer({ task: "none" }), { task: null }); assert.deepEqual(readJobAnswer({ task: "faq-answer", shop: "남의 가게" }), { task: "faq-answer" }, "모르는 답은 버린다"); assert.equal(readJobAnswer(null), undefined); assert.equal(needsReading(["리뷰 답글", "네"]), true, "이어지는 짧은 말은 앞말과 함께 읽는다");
   });
   await rule("9-3) 쓰는 곳 — 한 번 읽은 것이 재료 · 저장된 가게 · 문서 쓰는 AI 셋에 똑같이 간다 · 결과를 전하는 차례에는 읽지 않는다", () => {
     const route = read("app/api/talk/route.ts");
     assert.match(route, /const reading = report \? null : withUsageContext\(/);
     assert.match(route, /savedAsideState\(current\?\.business \?\? null, context\.said, job\)/);
-    assert.equal(route.match(/read: job/g)?.length, 2, "재료 · 문서");
+    assert.equal(route.match(/read: job, otherShop: elsewhere/g)?.length, 2, "재료 · 문서");
+    assert.match(route, /elsewhere = !report && aboutOtherShop\(current\?\.business \?\? null, context\.said, job\)/);
     assert.ok(route.indexOf("const reading =") < route.indexOf("await loadBusiness(") && route.indexOf("job = reading ? await reading : undefined") > route.indexOf("await loadBusiness("), "다른 준비와 나란히 — 기다리는 시간이 겹친다");
   });
 
