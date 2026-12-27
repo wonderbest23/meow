@@ -40,11 +40,11 @@ export const artifactTitle = (value: unknown) => line(value, ARTIFACT_LIMITS.tit
 export const artifactBrief = (value: unknown) => maskPii(line(value, ARTIFACT_LIMITS.brief));
 
 /** 고칠 결과물 — 번호가 있으면 이 계정의 같은 종류여야 한다 */
-async function target(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind): Promise<{ ok: true; previous: ArtifactVersion | null; title: string | null } | MakeFailure> {
-  if (!input.artifactId) return { ok: true, previous: null, title: null };
+async function target(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind): Promise<{ ok: true; previous: ArtifactVersion | null; title: string | null; icon: string | null } | MakeFailure> {
+  if (!input.artifactId) return { ok: true, previous: null, title: null, icon: null };
   const found = await deps.store.read(input.ownerHash, input.artifactId).catch(() => null);
   if (!found || found.summary.kind !== kind) return { ok: false, code: "not_found" };
-  return { ok: true, title: found.summary.title, previous: await deps.store.version(input.ownerHash, input.artifactId).catch(() => null) };
+  return { ok: true, title: found.summary.title, icon: found.summary.icon ?? null, previous: await deps.store.version(input.ownerHash, input.artifactId).catch(() => null) };
 }
 
 async function save(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind, title: string, format: DocFormat | null, content: ArtifactContent, note: string, icon: string | null = null): Promise<MakeResult> {
@@ -60,6 +60,7 @@ async function save(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind, ti
 
 /**
  * 고친 판이 앞 판과 같은가 — 같으면 저장하지 않고 'unchanged'(카드가 '고쳤어요'라고 하지 않게). 형식을 바꾼 것(워드 → PDF)은 고친 것이다.
+ * 제목 · 아이콘 · 손님이 말한 체결일만 바꾼 것도 고친 것이다(독립 대조에서 그 셋이 버려졌다).
  * 2026-12-27: 근로계약서에 '4대보험이랑 근무 장소도 넣어 줘' → '2번째 판으로 고쳤어요.'인데 글이 한 자도 안 바뀌었다. 규칙 시험: scripts/rule-doc-edit-changes.test.ts
  */
 const inOrder = (value: unknown): unknown => (Array.isArray(value) ? value.map(inOrder) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, item]) => [key, inOrder(item)])) : value);
@@ -78,8 +79,9 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanMiniappHtml(raw);
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
-  if (previous !== undefined && previous === cleaned.html && found.title === title) return { ok: false, code: "unchanged" };
-  return save(deps, input, "miniapp", title, null, { kind: "miniapp", html: cleaned.html }, brief, artifactIcon(input.icon));
+  const icon = artifactIcon(input.icon);
+  if (previous !== undefined && previous === cleaned.html && found.title === title && (!icon || icon === found.icon)) return { ok: false, code: "unchanged" };
+  return save(deps, input, "miniapp", title, null, { kind: "miniapp", html: cleaned.html }, brief, icon);
 }
 
 /** fill: 작성자가 쓴 내용을 고른 뒤 코드가 칸 값을 넣는 곳(서명 문서의 칸 표 — lib/integrations/document-fields.ts applyFields · 2026-12-10 점검 15차 23) */
@@ -99,7 +101,7 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
     const checked = cleanDocSpec(built, title);
     if (!checked.ok) return { ok: false, code: "invalid", why: checked.why };
     const out = named(checked.spec);
-    // 앞 판의 칸 값만으로 다시 쓴 글과 견준다 — 계약 체결일(오늘)만 달라진 것은 고친 것이 아니다
+    // 앞 판의 칸 값만으로 다시 쓴 글과 견준다 — 손님 말 없이 계약 체결일(오늘)만 달라진 것은 고친 것이 아니다(손님이 말한 체결일은 앞 판에 적힌 날과 견준다 — lib/artifacts/talk.ts templateBuild)
     const before = previous && sameFormat ? cleanDocSpec(input.build?.(previous, true) ?? previous, title) : null;
     if (before?.ok && same(named(before.spec).spec, out.spec)) return { ok: false, code: "unchanged" };
     return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
@@ -111,7 +113,7 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
   // 칸을 넣은 내용도 같은 검사를 지난다(넘치면 넣기 전 내용)
   const filled = input.fill ? cleanDocSpec(input.fill(cleaned.spec), title) : null;
   const out = named(filled?.ok ? filled.spec : cleaned.spec);
-  if (sameFormat && same(previous, out.spec)) return { ok: false, code: "unchanged" };
+  if (sameFormat && found.title === out.title && same(previous, out.spec)) return { ok: false, code: "unchanged" };
   return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
 }
 

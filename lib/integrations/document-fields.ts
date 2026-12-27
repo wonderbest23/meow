@@ -23,8 +23,9 @@ export type DocField = {
   /** 날짜에 해가 없으면 다가오는 날의 해 */ year?: "upcoming";
   /** 손님이 말하지 않으면 코드가 정하는 값 */ derive?: "today";
   /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true;
+  /** 정해진 말뿐인 칸(4대 보험)에 칸 이름 없이 답만 한 줄('네 가입이요') */ answer?: string;
 };
-type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
+type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; question: string; refused: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
 type SignNeedsText = { blanks: string; blanksAny: string };
 const NEEDS = (raw as unknown as { signNeeds: SignNeedsText }).signNeeds;
@@ -36,7 +37,7 @@ const squash = (text: string) => text.replace(/\s+/g, "");
 /** 견줄 때의 글 — 빈칸 · 쉼표 · 가운뎃점을 뺀다 */
 export const flat = (text: string) => text.replace(/[\s,·]/g, "");
 
-const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), MARKER = PARSE.marker;
+const SPLIT = new RegExp(PARSE.split, "g"), TAILS = new RegExp(PARSE.tails), HONOR = new RegExp(PARSE.honor), UNKNOWN = new RegExp(PARSE.unknown), QUESTION = new RegExp(PARSE.question), REFUSED = new RegExp(PARSE.refused), MARKER = PARSE.marker;
 const SHAPES = Object.fromEntries(Object.entries(PARSE.shapes).map(([key, source]) => [key, new RegExp(source)]));
 const compiled = new Map<string, { cues: RegExp[]; finds: RegExp[] }>();
 function patternsOf(field: DocField) {
@@ -57,6 +58,8 @@ export function cleanValue(field: Pick<DocField, "shape"> & Partial<Pick<DocFiel
   const mapped = out ? field.maps?.find((item) => mapsOf(item.when).test(out)) : undefined;
   if (mapped) return mapped.value;
   if ((field.shape === "name" && PARSE.notNames.includes(out)) || UNKNOWN.test(out)) return "";
+  // 날짜는 날짜만 — '1월 4일로 해 줘'의 부탁하는 말은 값이 아니다
+  if (field.shape === "date") out = out.match(DATE_PARTS)?.[0].trim() ?? out;
   const shape = SHAPES[field.shape];
   return out && (!shape || shape.test(out)) ? out : "";
 }
@@ -70,9 +73,11 @@ const clauses = (line: string) => line.split(SPLIT).filter((part): part is strin
 export function givenFields(kind: DocumentAskKind | null | undefined, lines: readonly string[]): Record<string, string> {
   const fields = kindFields(kind), out: Record<string, string> = {};
   for (const line of [...lines].map((item) => String(item ?? "")).reverse()) {
-    const parts = clauses(line);
+    const every = clauses(line), told = every.filter((part) => !QUESTION.test(part));
     for (const field of fields) {
       if (out[field.id]) continue;
+      // 약속 칸(4대 보험 …)은 묻는 말('가입해야 하나요?')에서 읽지 않는다
+      const parts = field.ask_ai ? told : every;
       const { cues, finds } = patternsOf(field);
       let value = "";
       for (const find of finds) { const match = line.match(find)?.[1]; if (match && (value = cleanValue(field, match))) break; }
@@ -88,6 +93,22 @@ const fromTool = (field: DocField) => field.required || field.ask_ai === true;
 /** 값이 손님 말에 있나(빈칸 · 쉼표 · 가운뎃점은 견주지 않는다) — AI 가 넘긴 값을 믿기 전에 */
 const saidIn = (value: string, lines: readonly string[]) => { const needle = flat(value); return needle.length > 0 && lines.some((line) => flat(String(line ?? "")).includes(needle)); };
 /**
+ * 약속 칸(ask_ai — 4대 보험 · 그 밖의 약속)에 AI 가 넘긴 글 — 계약서에 손님 말과 반대인 약속이 들어가지 않게 필수 칸보다 좁게 믿는다.
+ *   정해진 말뿐인 칸: 손님이 칸 이름과 함께 말했으면 코드가 읽은 값 그대로(AI 값은 보지 않는다), 아니면 답만 한 줄('네 가입이요')에서 코드가 다시 읽는다
+ *   글 칸: 손님이 쓴 글이고, 그 바로 뒤가 하지 말라는 말('경업금지는 넣지 마세요' · '주지 않아요')이 아닐 때
+ * 2026-12-27 독립 대조: '4대보험은 가입 안 해요'에 AI 가 '가입'을 넘기면 '4대 보험: 가입'이 되었다. 규칙 시험: scripts/rule-doc-edit-changes.test.ts ⑤
+ */
+function promised(field: DocField, given: string, lines: readonly string[], read: string | undefined): string {
+  if (field.maps) {
+    if (read) return read;
+    const answer = field.answer ? mapsOf(field.answer) : null, line = answer && lines.flatMap((item) => String(item ?? "").split("\n")).map((item) => item.trim()).findLast((item) => answer.test(item) && !QUESTION.test(item));
+    return line ? cleanValue(field, line) : "";
+  }
+  const value = cleanValue(field, given), needle = flat(value);
+  if (!needle) return "";
+  return lines.flatMap((line) => String(line ?? "").split(/[.!?\n]/)).map(flat).some((part) => { const at = part.indexOf(needle); return at >= 0 && !/(?:(?:^|[^동])안|못)$/.test(part.slice(0, at)) && !REFUSED.test(part.slice(at + needle.length)); }) ? value : "";
+}
+/**
  * 문서에 넣을 칸 값 — AI 가 넘긴 값(make_document fields — 손님이 이 대화에서 말한 것만) 위에, 빈 칸은 손님 말에서 코드가 찾은 값(givenFields)
  */
 export function documentFieldValues(kind: DocumentAskKind | null | undefined, lines: readonly string[], fromAi?: unknown): Record<string, string> {
@@ -95,6 +116,7 @@ export function documentFieldValues(kind: DocumentAskKind | null | undefined, li
   const ai = fromAi && typeof fromAi === "object" ? fromAi as Record<string, unknown> : {};
   for (const field of kindFields(kind).filter(fromTool)) {
     const given = typeof ai[field.id] === "string" ? (ai[field.id] as string).trim() : "";
+    if (field.ask_ai) { const value = given ? promised(field, given, lines, out[field.id]) : ""; if (value) out[field.id] = value; continue; }
     const value = given ? cleanValue(field, given) : "";
     // 정해진 말로 바꾼 값('계좌이체' → '근로자 명의 계좌로 입금')은 AI 가 넘긴 글이 손님 말에 있는지로 본다
     if (value && (saidIn(value, lines) || saidIn(given, lines))) out[field.id] = value;
@@ -259,6 +281,8 @@ function showValue(field: DocField, value: string, now: Date): string {
   if (field.prefix && !/^매/.test(out) && !field.show?.[value]) out = `${field.prefix}${out}`;
   return out;
 }
+/** 손님이 코드가 정하는 칸에 '오늘'이라고 말한 값(표의 maps) */
+const TODAY = "오늘";
 /** 코드가 정하는 값(derive) — 손님이 말하지 않았을 때 */
 function derived(field: DocField, now: Date): string {
   if (field.derive !== "today") return "";
@@ -278,7 +302,7 @@ export function templateDoc(kind: DocumentAskKind | null | undefined, values: Re
     const out = text.replace(PLACE, (_, id: string) => {
       const field = byId.get(id);
       if (!field) return "";
-      const value = values[id] || derived(field, now);
+      const value = (field.derive && values[id] === TODAY ? "" : values[id]) || derived(field, now);
       if (!value) { if (field.required) missingRequired = true; else missingOptional = true; return ""; }
       return showValue(field, value, now);
     });
@@ -297,17 +321,18 @@ export function templateDoc(kind: DocumentAskKind | null | undefined, values: Re
   })).filter((section) => section.blocks.length);
   return { title, sections };
 }
-/** 예전 판 문서에서 칸 값을 읽는다(고칠 때 — 이번 대화에 없는 값을 잃지 않게). '확인 필요' · 빈 칸 · 서명 칸은 읽지 않는다 */
-export function readFields(kind: DocumentAskKind | null | undefined, spec: DocSpec | null | undefined): Record<string, string> {
+/** 예전 판 문서에서 칸 값을 읽는다(고칠 때 — 이번 대화에 없는 값을 잃지 않게). '확인 필요' · 빈 칸 · 서명 칸은 읽지 않는다. 코드가 정하는 칸(체결일)은 withDerived 에 든 것만 */
+export function readFields(kind: DocumentAskKind | null | undefined, spec: DocSpec | null | undefined, withDerived: readonly string[] = []): Record<string, string> {
   const out: Record<string, string> = {};
   if (!kind || !spec) return out;
+  const skip = (field: DocField) => Boolean(field.derive) && !withDerived.includes(field.id);
   for (const section of spec.sections ?? []) for (const block of section.blocks) {
     if (block.type !== "table") {
       // 글 · 목록의 '칸 이름: 값' 줄(4대 보험: 가입 · 계약 체결일: …)
       for (const line of block.type === "paragraph" ? [block.text] : block.items) {
         const match = line.match(/^\s*([^:：]{1,20})[:：]\s*(.+)$/);
         const field = match ? fieldForLabel(kind, match[1]!) : null;
-        if (!field || out[field.id] || field.derive || isBlank(match![2])) continue;
+        if (!field || out[field.id] || skip(field) || isBlank(match![2])) continue;
         const value = cleanValue(field, match![2]!);
         if (value) out[field.id] = value;
       }
@@ -316,7 +341,7 @@ export function readFields(kind: DocumentAskKind | null | undefined, spec: DocSp
     for (const row of block.rows) for (let index = 1; index < row.length; index++) {
       if (isBlank(row[index]) || isSignCell(block.columns?.[index])) continue;
       const field = labelField(kind, block.columns ?? [], row, index);
-      if (!field || out[field.id] || field.derive) continue;
+      if (!field || out[field.id] || skip(field)) continue;
       const value = cleanValue(field, String(row[index]));
       if (value) out[field.id] = value;
     }

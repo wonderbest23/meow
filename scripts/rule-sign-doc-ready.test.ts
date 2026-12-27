@@ -134,6 +134,8 @@ async function main() {
     assert.ok(doc.includes("매월 10일") || doc.includes("매달 10일"), "지급일");
     assert.ok(doc.includes("매주 일요일"), "주휴일");
     assert.ok(doc.includes("근로기준법에서 정하는 바에 따라"), "연차 유급휴가는 법이 정한 말");
+    // 근로기준법 제17조 — 임금의 구성항목. 시급만 적힌 계약서는 주휴수당이 시급에 들었는지 다툼이 된다(2026-12-27 일감 예시 대조)
+    assert.match(doc, /주휴수당[^\n]{0,12}근로기준법에서 정하는 바에 따라 준다/, "임금 칸에 주휴수당");
     for (const optional of ["연락처", "생년월일", "근로자 주소", "4대 보험", "그 밖의 약속"]) assert.ok(!doc.includes(optional), `말하지 않은 '${optional}' 줄은 뺀다`);
     for (const invented of ["30분", "1시간", "25일", "토요일"]) assert.ok(!doc.includes(invented), `지어낸 조건 '${invented}'`);
     assert.ok(!/ \(|\($/.test(doc.replace(/"/g, "\n")), "문서 글에 '(' 앞 빈칸 · 여는 괄호로 끝나는 글");

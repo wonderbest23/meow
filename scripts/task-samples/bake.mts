@@ -5,10 +5,12 @@ import type { DocSpec } from "../../lib/artifacts/types";
 import { EXPLORE_TASKS } from "../../lib/explore/tasks";
 import { readTaskSample, taskSampleUrl, type TaskSample } from "../../lib/explore/task-sample";
 import type { TalkCard, TalkMessage } from "../../lib/talk/protocol";
+import cardText from "../../data/talk/card-text.json";
 
 /*
  * 찾아보기 일감 예시 만들기 ② 굽기 — talk.mts 가 남긴 대화를 public/samples/tasks/<일감>.json 으로.
- * AI 가 쓴 글은 고치지 않는다. 하는 일은 셋뿐이다: 비교 카드를 표로 옮기기(줄 · 값 그대로), 실제 업체 이름 가리기, 서비스가 답 끝에 붙인 '출처' 줄에서 긴 주소를 떼고 제목만 두기(대화 화면에서는 제목이 링크다).
+ * AI 가 쓴 글은 고치지 않는다. 하는 일은 넷뿐이다: 비교 카드를 표로 옮기기(줄 · 값 그대로), 실제 업체 이름 가리기, 서비스가 답 끝에 붙인 '출처' 줄에서 긴 주소를 떼고 제목만 두기(대화 화면에서는 제목이 링크다),
+ * 코드가 카드 앞에 붙인 한 줄(data/talk/card-text.json lead — '직접 보내기 전에는 …') 빼기: 예시에는 그 카드가 없어 무엇을 말하는지 알 수 없다.
  *   비교 카드에 나온 업체는 저절로 'A 업체' · 'B 업체' …가 된다(괄호 속 사람 이름까지). 글에만 나온 이름은 --mask 표로 더한다(저장소 밖에 둔다).
  *   node --import tsx scripts/task-samples/bake.mts --state=<폴더>[,<폴더>] --mask=<파일.json> --model=<모델 이름>[,<일감>:<모델 이름>…] --made=2026-12-27 [--only=a,b]
  */
@@ -43,7 +45,8 @@ function cardDoc(card: TalkCard): DocSpec | null {
 /** 문서 결과물의 내용(판 하나 { kind, format, spec })에서 글만 */
 const specOf = (content: unknown) => { const made = cleanDocSpec((content as { spec?: unknown } | null)?.spec); return made.ok ? made.spec : null; };
 
-const sourceTitles = (text: string) => text.replace(/^(- .+?) https?:\/\/\S+$/gm, "$1");
+const LEADS = new Set(Object.values(cardText.lead).map((lead) => lead.text).filter(Boolean));
+const sourceTitles = (text: string) => text.replace(/^(- .+?) https?:\/\/\S+$/gm, "$1").split("\n\n").filter((part) => !LEADS.has(part.trim())).join("\n\n");
 
 mkdirSync(OUT, { recursive: true });
 const only = new Set((arg("only") ?? "").split(",").filter(Boolean));

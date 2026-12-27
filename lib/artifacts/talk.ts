@@ -95,8 +95,8 @@ export async function makeSignDocument(context: TalkToolContext, input: { title:
 function templateBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string): { build?: (previous: DocSpec | undefined, asBefore?: boolean) => DocSpec | null } {
   if (!kindTemplate(kind)) return {};
   const now = typeof context.now === "function" ? context.now() : new Date();
-  // asBefore: 이번 값 없이 앞 판의 칸 값만으로 — 고친 것이 있는지 견줄 때(lib/artifacts/service.ts makeDocument)
-  return { build: (previous, asBefore) => templateDoc(kind, { ...readFields(kind, previous), ...(asBefore ? {} : values) }, title, now) };
+  // asBefore: 이번 값 없이 앞 판의 칸 값만으로 — 고친 것이 있는지 견줄 때(lib/artifacts/service.ts makeDocument). 손님이 코드가 정하는 칸(체결일)을 말했으면 앞 판에 적힌 날도 읽어 견준다
+  return { build: (previous, asBefore) => templateDoc(kind, asBefore ? readFields(kind, previous, Object.keys(values)) : { ...readFields(kind, previous), ...values }, title, now) };
 }
 /*
  * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).

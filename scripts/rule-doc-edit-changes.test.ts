@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
  *   ① 고친 판이 앞 판과 같으면 저장하지 않고 카드도 내지 않는다(틀로 쓰는 문서 · 작성자가 쓰는 문서 · 미니앱). AI 에게는 '바뀐 것이 없다'가 간다
  *   ② 값이 하나라도 바뀌면 새 판이 생기고 그 값이 글에 있다 — 앞에 준 값은 그대로
  *   ③ 형식만 바꾼 것(워드 → PDF)은 고친 것이다 · 날이 바뀌어 체결일만 달라진 것은 고친 것이 아니다
+ *   ③-2 손님이 바꿔 달라고 한 체결일 · 제목 · 아이콘은 그것만 바뀌어도 고친 것이다(2026-12-27 독립 대조: 앞 판을 오늘 날짜로 다시 써서 견주는 바람에 '체결일은 12월 29일' 이 버려졌다)
  *   ④ 4대 보험 · 그 밖의 약속은 AI 가 넘겨도 손님이 쓴 글일 때만 들어간다 · 개인 정보 칸은 도구 입력에 없다
+ *   ⑤ AI 가 반대로 넘겨도 계약서에는 손님 말대로 — '가입 안 해요'에 AI 가 '가입'을 넘기면 가입하지 않음. 다른 이야기에 든 낱말 · 묻는 말은 값이 아니다
  * 실제 AI 0 — 진짜 도구(make_document · make_miniapp) + 메모리 저장소
  */
 let failed = 0;
@@ -58,6 +60,66 @@ async function main() {
     me.state.day = "2026-12-29T03:00:00Z"; me.state.said.push("고쳐 줘");
     assert.match(String((await me.run("make_document", contract({ artifact_id: id }))).error), /nothing in it changed/);
     assert.equal((await me.run("make_document", contract({ artifact_id: id, format: "pdf" }))).version, 2, "워드 → PDF");
+  });
+
+  await rule("③-2 체결일 — 손님이 바꿔 달라면 그날로 새 판, 같은 말을 되풀이하면 그대로", async () => {
+    for (const [line, want] of [["계약 체결일은 12월 29일이에요", "2026년 12월 29일"], ["계약 체결일을 오늘 날짜로 바꿔 줘", "2026년 12월 29일"], ["계약일은 1월 4일로 해 줘", "2027년 1월 4일"], ["체결일을 12월 30일로 바꿔 줘", "2026년 12월 30일"]] as const) {
+      const me = desk(); me.state.said.push(ALL);
+      const id = String((await me.run("make_document", contract())).artifact_id);
+      assert.ok((await me.spec(id)).includes("계약 체결일: 2026년 12월 27일"));
+      me.state.day = "2026-12-29T03:00:00Z"; me.state.said.push(line);
+      const next = await me.run("make_document", contract({ artifact_id: id, request: line }));
+      assert.equal(next.version, 2, `'${line}' → ${JSON.stringify(next)}`);
+      assert.ok((await me.spec(id)).includes(`"계약 체결일: ${want}"`), `'${line}' → ${await me.spec(id)}`);
+      assert.match(String((await me.run("make_document", contract({ artifact_id: id, request: line }))).error), /nothing in it changed/, `'${line}' 되풀이`);
+    }
+  });
+
+  await rule("③-2 제목만 · 아이콘만 바꾼 것도 고친 것이다", async () => {
+    const me = desk(); me.state.said.push("메뉴판 만들어 줘");
+    me.state.doc = { title: "메뉴판", sections: [{ title: "묶음", blocks: [{ type: "paragraph", text: "반찬 네 가지 묶음" }] }] };
+    const id = String((await me.run("make_document", { title: "메뉴판", format: "pdf", request: "메뉴판" })).artifact_id);
+    assert.equal((await me.run("make_document", { title: "봄 메뉴판", format: "pdf", request: "이름을 봄 메뉴판으로", artifact_id: id })).version, 2);
+    assert.equal((await me.store.read(OWNER, id))!.summary.title, "봄 메뉴판");
+    me.state.app = `<!doctype html><html><head><meta charset="utf-8"><title>장부</title></head><body><h1>장부</h1><button>더하기</button></body></html>`;
+    const app = String((await me.run("make_miniapp", { title: "매출 장부", emoji: "📒", request: "매출 장부" })).artifact_id);
+    assert.equal((await me.run("make_miniapp", { title: "매출 장부", emoji: "🍱", request: "아이콘을 도시락으로", artifact_id: app })).version, 2);
+    assert.equal((await me.store.read(OWNER, app))!.summary.icon, "🍱");
+    assert.match(String((await me.run("make_miniapp", { title: "매출 장부", request: "고쳐 줘", artifact_id: app })).error), /nothing in it changed/, "아이콘을 넘기지 않으면 앞 아이콘 그대로");
+  });
+
+  await rule("① 저장소가 칸 차례를 바꿔 돌려줘도(jsonb) 같은 글이면 같은 판", async () => {
+    const me = desk(); me.state.said.push("메뉴판 만들어 줘");
+    const spec: Spec = { title: "메뉴판", sections: [{ title: "묶음", blocks: [{ type: "table", columns: ["메뉴", "값"], rows: [["묶음", "15,000원"]] }] }] };
+    me.state.doc = spec;
+    const id = String((await me.run("make_document", { title: "메뉴판", format: "pdf", request: "메뉴판" })).artifact_id);
+    const turned = (value: unknown): unknown => (Array.isArray(value) ? value.map(turned) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).reverse().map(([key, item]) => [key, turned(item)])) : value);
+    const version = me.store.version.bind(me.store);
+    me.store.version = async (...args: Parameters<typeof version>) => turned(await version(...args)) as Awaited<ReturnType<typeof version>>;
+    assert.match(String((await me.run("make_document", { title: "메뉴판", format: "pdf", request: "고쳐 줘", artifact_id: id })).error), /nothing in it changed/);
+  });
+
+  await rule("⑤ AI 가 반대로 넘겨도 손님 말대로 · 다른 이야기에 든 낱말과 묻는 말은 값이 아니다", async () => {
+    for (const [line, fields, want] of [
+      ["4대보험은 가입 안 해요", { insurance: "가입" }, "4대 보험: 가입하지 않음"], ["4대 보험은 안 들어요", { insurance: "들어" }, "4대 보험: 가입하지 않음"], ["4대보험은 가입하지 않아요", { insurance: "가입" }, "4대 보험: 가입하지 않음"],
+      ["4대보험은 가입이에요", { insurance: "가입 안" }, "4대 보험: 가입"], ["네 가입이요", { insurance: "가입" }, "4대 보험: 가입"], ["아니요 안 들어요", { insurance: "들어" }, "4대 보험: 가입하지 않음"],
+      ["홈페이지 회원가입은 어떻게 해요", { insurance: "가입" }, null], ["쉬는 시간은 없음", { insurance: "없음" }, null], ["4대보험은 가입해야 하나요?", { insurance: "가입" }, null], ["4대보험은 가입해야 하나요?", {}, null],
+      ["경업금지는 넣지 마세요", { extra: "경업금지" }, null], ["식대는 주지 않아요", { extra: "식대는 주" }, null], ["식대는 주지 않는다고 적어 줘", { extra: "식대는 주지 않는다" }, "그 밖의 약속: 식대는 주지 않는다"],
+    ] as Array<[string, Record<string, string>, string | null]>) {
+      const me = desk(); me.state.said.push(ALL, line);
+      const text = await me.spec(String((await me.run("make_document", contract({ fields }))).artifact_id));
+      if (want) assert.ok(text.includes(`"${want}"`), `'${line}' + AI ${JSON.stringify(fields)} → '${want}' 아님: ${text.match(/"(?:4대 보험|그 밖의 약속):[^"]*"/g)}`);
+      else assert.doesNotMatch(text, /4대 보험:|그 밖의 약속:/, `'${line}' + AI ${JSON.stringify(fields)}`);
+    }
+  });
+
+  await rule("⑤ 앞 판의 '가입하지 않음'은 다른 칸을 고쳐도 그대로 · 날짜 칸에 부탁하는 말이 남지 않는다", async () => {
+    const me = desk(); me.state.said.push(ALL, "4대보험은 가입하지 않아요");
+    const id = String((await me.run("make_document", contract())).artifact_id);
+    for (const line of ["시급은 11,500원으로 할게요", "주휴일은 토요일", "하는 일은 조리예요", "주소는 서울 마포구 공덕동 999-8", "시작일은 1월 20일로 바꿔 줘"]) { me.state.said.push(line); assert.equal(typeof (await me.run("make_document", contract({ artifact_id: id, request: line }))).version, "number", line); }
+    const text = await me.spec(id);
+    assert.ok(text.includes('"4대 보험: 가입하지 않음"'), String(text.match(/"4대 보험:[^"]*"/)));
+    assert.ok(text.includes("2027년 1월 20일") && !/바꿔|해 줘|할게/.test(text), text);
   });
 
   await rule("② 값이 바뀌면 새 판에 그 값이 있고 앞에 준 값도 그대로 — 칸마다", async () => {

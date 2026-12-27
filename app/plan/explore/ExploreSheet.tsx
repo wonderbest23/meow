@@ -40,6 +40,18 @@ export function ExploreSheet({ task, steps, onStart, onClose, onPick }: { task: 
   const [whole, setWhole] = useState(false);
   const body = useRef<HTMLDivElement | null>(null);
   const show = (next: boolean) => { setWhole(next); requestAnimationFrame(() => { body.current?.scrollTo(0, 0); titleRef.current?.focus({ preventScroll: true }); }); };
+  /* 전체 보기에서 휴대폰 · 브라우저의 뒤로 가기 = ← (시트로). 열 때 뒤로 가기 한 칸, 닫힐 때 그 칸이 맨 위면 되돌린다 — components/agent-device-screen.tsx 와 같은 규칙 */
+  useEffect(() => {
+    if (!whole) return;
+    const marked = () => Boolean((window.history.state as { exploreSample?: boolean } | null)?.exploreSample);
+    if (!marked()) window.history.pushState({ ...(window.history.state as object | null), exploreSample: true }, "");
+    const onPop = () => { if (!marked()) show(false); };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.setTimeout(() => { if (marked() && !document.querySelector("[data-explore-sheet-whole]")) window.history.back(); }, 0);
+    };
+  }, [whole]);
   // ④ 직접 하실 일 — 작업 설명서의 손님 몫이 정본, 없으면 일감 시트 자료
   const self = steps.length ? steps : detail?.self ?? [];
   const instead = (detail?.soon?.instead ?? []).map((id) => EXPLORE_TASKS.find((item) => item.id === id)).filter((item): item is ExploreTask => Boolean(item && exploreStartHref(item)));

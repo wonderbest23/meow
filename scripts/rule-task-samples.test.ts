@@ -44,6 +44,8 @@ rule("2) 예시는 그 일감에 맡긴 말로 시작하고 결과가 있다", (
     assert.equal(sample.turns.at(-1)!.who, "ai", `${task.id}: 답으로 끝나지 않는다`);
     assert.ok(sample.doc ? sample.doc.sections.some((section) => section.blocks.length) : sampleAnswer(sample).length >= 80, `${task.id}: 결과가 비었다`);
     assert.doesNotMatch(raw, /미리보기 가짜|synthetic/i, `${task.id}: 가짜 AI 의 글`);
+    // 예시에 없는 것을 가리키는 글 — 가려서 뜻이 없어진 전화번호, 싣지 않은 신청 카드의 말(2026-12-27 독립 대조)
+    assert.doesNotMatch(raw, /○○○-?○{3,4}|보내기 전에는 아무 데도/, `${task.id}: 예시에 없는 것을 가리킨다`);
     assert.ok(statSync(join(ROOT, path)).size <= 32_000, `${task.id}: 너무 크다`);
   }
 });
