@@ -53,6 +53,14 @@ export function volumeText(flow: CashflowScenarios, monthly: number, up = true):
   if (value < 1) return month;
   return value < 10 ? `${month}(${period.label} 평균 ${each(period, monthly)}${flow.unit})` : `${period.label} ${each(period, monthly, up)}${flow.unit}`;
 }
+/**
+ * 표를 셈한 바로 그 수 — '한 달 658잔(하루 약 25잔)'. 통장 표는 한 달 수로 셈하므로 한 달 수를 앞에 둔다.
+ * '하루 25잔에서 더 늘지 않는데'라고만 적었더니 하루 25잔(한 달 650잔)으로 다시 셈한 값이 표와 달랐다(2026-12-27 숫자 검사)
+ */
+export function countedVolume(flow: CashflowScenarios, monthly: number): string {
+  const period = countPeriod(flow);
+  return period && monthly / period.days >= 10 ? `한 달 ${amount(monthly, flow.unit)}(${period.label} 약 ${each(period, monthly, false)}${flow.unit})` : volumeText(flow, monthly, false);
+}
 /** 여러 수를 한 줄에 늘어놓을 때 — 하루 평균은 빼고 짧게 */
 const shortVolume = (flow: CashflowScenarios, monthly: number, up = true) => volumeText(flow, monthly, up).replace(/\([^)]*\)$/, "");
 
@@ -190,7 +198,7 @@ export function moneyBlock(flow: CashflowScenarios, verdict: PlanVerdict["kind"]
   const start = at && spend != null ? base.budget! - spend - base.prepCost : null, opening = start != null && start >= 0 ? start : null;
   const what = opening != null ? "통장 잔고" : "통장 누적", reserve = base.stopReserve ?? 0;
   const low = careful.volumes.at(-1)!, top = other?.volumes.at(-1) ?? 0, reached = other ? other.volumes.indexOf(top) : 0;
-  const aim = !other ? "" : other.key !== "goal" ? volumeText(flow, top, false) : goalOver(flow) ? `할 수 있는 가장 많은 양인 ${volumeText(flow, top, false)}` : `${flow.proposed?.goal ? "첫 목표로 잡은" : "대표님 목표인"} ${goalText(flow, top)}`;
+  const aim = !other ? "" : other.key !== "goal" ? countedVolume(flow, top) : goalOver(flow) ? `할 수 있는 가장 많은 양인 ${countedVolume(flow, top)}` : `${flow.proposed?.goal ? "첫 목표로 잡은" : "대표님 목표인"} ${goalText(flow, top, true)}`;
   return [
     `## 한 ${unit}에 실제 남는 돈`,
     "",
@@ -221,8 +229,8 @@ export function moneyBlock(flow: CashflowScenarios, verdict: PlanVerdict["kind"]
     "",
     // 판매량이 멈추는 달은 표에서 읽는다 — '6개월 동안'으로 굳혀 두면 1년 목표인 사업의 표와 어긋난다
     ...(other ? [
-      `- ${careful.label}: ${low > 0 ? `첫 달부터 ${volumeText(flow, low, false)}에서 더 늘지 않는데 그대로 이어 갈 때` : `한 ${unit}${flow.goods ? "도 팔지 못할 때" : "도 없을 때"}`}`,
-      `- ${other.label}: ${reached > 0 ? `${other.volumes[0] > 0 ? `첫 달 ${shortVolume(flow, other.volumes[0], false).replace(/^한 달 /, "")}에서` : "첫 달에는 없다가"} ${reached + 1}개월째 ${aim}까지 늘 때` : `첫 달부터 ${aim}일 때`}`,
+      `- ${careful.label}: ${low > 0 ? `첫 달부터 ${countedVolume(flow, low)}에서 더 늘지 않는데 그대로 이어 갈 때` : `한 ${unit}${flow.goods ? "도 팔지 못할 때" : "도 없을 때"}`}`,
+      `- ${other.label}: ${reached > 0 ? `${other.volumes[0] > 0 ? `첫 달 ${countedVolume(flow, other.volumes[0]).replace(/^한 달 /, "")}에서` : "첫 달에는 없다가"} ${reached + 1}개월째 ${aim}까지 늘 때` : `첫 달부터 ${aim}일 때`}`,
       "",
     ] : []),
     `| ${what} | ${columns.map(s => s.label).join(" | ")} |`,
@@ -313,11 +321,11 @@ export function priceOptions(flow: CashflowScenarios, rebuild: MoneyRebuild, nex
 }
 
 /** 대표가 말한 목표를 부르는 말 — 우리가 바꿔 센 판매량이면 대표의 말을 앞에: '재방문 고객 100명(한 달 109건)' */
-function goalText(flow: CashflowScenarios, volume: number): string {
-  const [said, converted] = (flow.goal?.label ?? "").split(" — "), count = volumeText(flow, volume, false);
+function goalText(flow: CashflowScenarios, volume: number, counted = false): string {
+  const [said, converted] = (flow.goal?.label ?? "").split(" — "), count = counted ? countedVolume(flow, volume) : volumeText(flow, volume, false), short = counted ? `한 달 ${amount(volume, flow.unit)}` : shortVolume(flow, volume);
   // 괄호 안에 괄호를 넣지 않는다
-  if (/^흑자\(/.test(said)) return `흑자(${shortVolume(flow, volume)})`;
-  return said && converted ? `${said}(${shortVolume(flow, volume)})` : count;
+  if (/^흑자\(/.test(said)) return `흑자(${short})`;
+  return said && converted ? `${said}(${short})` : count;
 }
 /** 대표가 말한 목표가 할 수 있는 양보다 많은가 — 줄인 양을 '대표님 목표'라고 부르지 않는다. 많으면 말한 목표를 돌려준다 */
 function goalOver(flow: CashflowScenarios): string {
@@ -372,7 +380,7 @@ export function trafficLine(flow: CashflowScenarios): string {
  */
 export function glanceBlock(flow: CashflowScenarios, rebuild: MoneyRebuild, way: Way | null = null): string {
   if (flow.operating) return "";
-  const next = changedOf(flow, way), side = beside(next, "숫자"), goal = atGoal(flow, rebuild), split = budgetSplit(flow), more = next ?? way?.rich ?? null, after = more ? budgetSplit(flow, more) : [], two = beside(more, "금액");
+  const next = changedOf(flow, way), goal = atGoal(flow, rebuild), split = budgetSplit(flow), more = next ?? way?.rich ?? null, after = more ? budgetSplit(flow, more) : [], two = beside(more, "금액");
   const want = GOAL_PROFIT, need = (one: CashflowScenarios) => profitTargets(one).find(row => row.profit === want);
   const left = (one: CashflowScenarios) => { const profit = Math.round(goal!.volume * one.contribution - one.monthlyFixedCost); return Math.abs(profit) < MAN ? "거의 없음" : profit < 0 ? `${man(-profit, Math.ceil)} 모자람` : man(profit, Math.floor); };
   const reached = goal && !/^흑자/.test(flow.goal?.label ?? "") ? goal : null;
@@ -383,20 +391,26 @@ export function glanceBlock(flow: CashflowScenarios, rebuild: MoneyRebuild, way:
   // 빠진 비용(포장 · 수수료)이 들었을 때의 본전 — 맨 뒤 장에만 두면 첫 장의 '118만 원이 남습니다'를 믿고 계약한다(2026-12-26 심사)
   const base = next ?? flow, extra = costSteps(base)[1]?.extra, dearer = (one: CashflowScenarios) => (one.contribution > extra! ? shortVolume(one, Math.ceil(one.monthlyFixedCost / (one.contribution - extra!) - 1e-9)) : "본전 없음");
   const kept = reached && extra ? Math.round(reached.volume * (base.contribution - extra) - base.monthlyFixedCost) : null;
+  const lines: Array<[string, (one: CashflowScenarios) => string]> = [
+    ["판매가", one => won(one.unitPrice)],
+    ["월 고정비", one => man(one.monthlyFixedCost)],
+    ["본전", one => (one.breakEven > 0 ? shortVolume(one, one.breakEven) : `한 ${one.unit}부터 남음`)],
+    ...(extra && base.breakEven > 0 ? [[`비용이 한 ${flow.unit}에 ${won(extra)} 더 들면 본전`, dearer] as [string, typeof dearer]] : []),
+    ...(need(flow) ? [[`한 달 ${man(want)}을 남기려면`, one => shortVolume(one, need(one)!.volume)] as [string, typeof dearer]] : []),
+    ...(reached ? [[`${goalOver(flow) ? "할 수 있는 가장 많은 양" : "목표"}(${shortVolume(flow, reached.volume)})${goalOver(flow) ? "을" : "를"} 채우면 남는 돈`, left] as [string, typeof dearer]] : []),
+  ];
+  // 준비 예산만 늘리는 길은 이 표의 값이 하나도 달라지지 않는다 — 같은 값을 두 칸에 적지 않는다(2026-12-27 숫자 검사). 바꾼 조건의 설명은 두 칸이 처음 나오는 표 뒤에
+  const side = beside(next && lines.some(([, cellOf]) => cellOf(flow) !== cellOf(next)) ? next : null, "숫자"), both = side.head !== "숫자";
+  const changed = next ? `'바꾸면'은 ${way!.label.replace(/([이리])면$/, (_all, last: string) => (last === "이" ? "인" : "린"))} 조건입니다(제안).${next.monthlyFixedCost > flow.monthlyFixedCost ? " 월 고정비도 그 조건에 맞춰 다시 잡았습니다." : ""}` : "";
   return [
     "## 숫자로 보면",
     "",
     `| 볼 것 | ${side.head} |`,
     `| --- | ${side.line} |`,
-    `| 판매가 | ${side.cells(flow, one => won(one.unitPrice))} |`,
-    `| 월 고정비 | ${side.cells(flow, one => man(one.monthlyFixedCost))} |`,
-    `| 본전 | ${side.cells(flow, one => (one.breakEven > 0 ? shortVolume(one, one.breakEven) : `한 ${one.unit}부터 남음`))} |`,
-    ...(extra && base.breakEven > 0 ? [`| 비용이 한 ${flow.unit}에 ${won(extra)} 더 들면 본전 | ${side.cells(flow, dearer)} |`] : []),
-    ...(need(flow) ? [`| 한 달 ${man(want)}을 남기려면 | ${side.cells(flow, one => shortVolume(one, need(one)!.volume))} |`] : []),
-    ...(reached ? [`| ${goalOver(flow) ? "할 수 있는 가장 많은 양" : "목표"}(${shortVolume(flow, reached.volume)})${goalOver(flow) ? "을" : "를"} 채우면 남는 돈 | ${side.cells(flow, left)} |`] : []),
+    ...lines.map(([label, cellOf]) => `| ${label} | ${side.cells(flow, cellOf)} |`),
     "",
     [
-      next ? `'바꾸면'은 ${way!.label.replace(/([이리])면$/, (_all, last: string) => (last === "이" ? "인" : "린"))} 조건입니다(제안).${next.monthlyFixedCost > flow.monthlyFixedCost ? " 월 고정비도 그 조건에 맞춰 다시 잡았습니다." : ""}` : "",
+      both ? changed : "",
       "남는 돈은 대표님이 가져가기 전 값입니다.",
       extra ? `${missingCosts(flow)}${josa(missingCosts(flow), "은", "는")} 아직 빼지 않았습니다. ${won(extra)}은 판매가의 ${Math.max(1, Math.round(extra / base.unitPrice * 100))}%쯤으로 잡은 값입니다(가정).${kept != null ? ` 한 ${flow.unit}에 ${won(extra)}이 더 들면 ${filled(flow)} 채워도 ${Math.abs(kept) < MAN ? "남는 돈이 거의 없습니다" : kept < 0 ? `한 달에 ${man(-kept, Math.ceil)}이 모자랍니다` : `한 달에 ${man(kept, Math.floor)}이 남습니다`}.` : ""}` : "",
     ].filter(Boolean).join(" "),
@@ -410,7 +424,7 @@ export function glanceBlock(flow: CashflowScenarios, rebuild: MoneyRebuild, way:
       line(`**${end!.amount < 0 ? "모자라는 돈" : end!.label}**`, `**${cell(shownNow, last(split))}**`, `**${cell(shownNext, last(after))}**`),
       line("준비 예산", man(flow.budget!), man((more ?? flow).budget!)),
       "",
-      splitNote(flow, split.concat(after)),
+      [both ? "" : changed, splitNote(flow, split.concat(after))].filter(Boolean).join(" "),
     ] : []),
   ].join("\n");
 }

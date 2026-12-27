@@ -23,7 +23,7 @@ export function coachDocumentSnapshot(plan: ServerPlan) {
   return {
     business: coach.business, revision, missing, stale, manualReview, outdated, operatingFingerprint: operatingSourceFingerprint(plan.answers),
     sections: entries.filter(({ key }) => plan.sections[key]?.markdown.trim()).map(({ key, ...titles }) => ({
-      ...titles, markdown: plan.sections[key].markdown,
+      key, ...titles, markdown: plan.sections[key].markdown,
     })),
   };
 }

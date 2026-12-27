@@ -449,6 +449,10 @@ suites.push("rule-advice-holds"); // 결론이 말하는 숫자 권고는 손님
 suites.push("rule-sample-files"); // 보이는 완성 예시의 PDF · 워드가 있고 화면의 글과 같다(2026-12-26 운영: 반찬가게 예시 받기가 404)
 suites.push("rule-file-pages"); // 돈 내고 받는 파일의 쪽 나누기 — 표의 마지막 한 줄만 다음 쪽에 홀로 남지 않고, 워드 쪽 넘김이 미리보기에서 빈 네모로 보이지 않는다
 suites.push("rule-file-words"); // 화면에 보이는 글은 받는 파일(PDF · 워드)에도 모두 있다 — 2026-12-26 실제 카페 계획서의 '부동산에 물어볼 말' 상자가 비어 있었다
+suites.push("rule-plan-form"); // 계획서 파일은 정부 사업계획서 양식(2026 예비창업패키지 별첨1)의 차례 · 표 · 글자 크기를 따르고, 대표가 혼자 쓰는 할 일은 붙임에 둔다(2026-12-27 사장님: "제대로된 정부 규격에 맞춘, 그리고 가독성높은 레이아웃")
+suites.push("rule-file-amounts"); // 받는 파일(PDF · 워드)에서 금액 · 수는 두 줄로 쪼개지지 않는다 — 2026-12-27 표 글자를 키우자 여덟 칸 표의 누적이 '109,920,00 / 0원'으로 갈라졌다
+suites.push("rule-file-inside-paper"); // 받는 PDF 의 글은 어떤 모양에 얼마나 길어도 종이 안에 있고 사라지지 않는다 — 2026-12-27 답이 길면 개요 표가 종이 아래로 나갔다
+suites.push("rule-listing-values"); // 검색 결과 · 상품 목록 주소에서 찾은 값은 바뀌었을 수 있다고 밝힌다 — 하루 뒤 열어 본 중고 기계 세 줄이 그 주소에 없었다(2026-12-27)
 suites.push("rule-old-values"); // 오래된 글에서 찾은 값은 '약 2년 전 글'이 붙는다 — 검색의 날짜('740 days ago')를 한 번도 읽지 못하고 있었다(2026-12-26)
 suites.push("rule-model-map"); // AI 모델 이름과 요금은 표 한 곳(lib/llm/models.ts · cost.ts) · 새 모델 살피기(scripts/model-watch.mts)가 못 읽으면 멈춘다 — 2026-12-26 사장님 "새 모델이 나오면 바로바로 적용"
 suites.push("rule-plan-exam"); // 새 모델 견주기 시험지는 늘 돌아간다 — 가짜 AI 로 0원, 편당 쓰기 · 검토 두 번

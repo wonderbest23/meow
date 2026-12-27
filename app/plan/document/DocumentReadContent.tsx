@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Download } from "lucide-react";
 import { StatusBadge } from "../../../components/status-badge";
+import { partLabel, partNumber } from "../../../lib/plan-builder/blueprint";
 import styles from "./DocumentWorkspace.module.css";
 
 /**
@@ -44,16 +45,17 @@ export function DocumentReadHeading({ title, isSample, completed, identity, onDo
 
 /**
  * actions — 작업실 안에서 장 머리 오른쪽 위에 붙는 작은 단추들(대화로 고치기 · 직접 고치기). 없으면 예전 그대로
- * pc — 작업실 PC 새 화면: 파란 작은 글 '1장 · 사업 개요' 아래 큰 제목. 1장은 사업 한 줄 소개(lead)를 큰 제목으로, 설명을 첫 문단으로 둔다.
- *   (장 이름이 큰 제목과 겹치지 않게 다른 장은 작은 글에 'N장'만)
+ * pc — 작업실 PC 새 화면: 작은 글(장 설명) 아래 큰 제목. 맨 앞 장은 사업 한 줄 소개(lead)를 큰 제목으로, 설명을 첫 문단으로 둔다.
+ * 제목은 받는 파일과 같은 '1. 문제 인식 (Problem)', 작은 글은 양식의 설명 '창업 아이템의 필요성'
  */
-export function DocumentChapterHeading({ number, title, actions, pc = false, lead }: { number: number; title: string; actions?: ReactNode; pc?: boolean; lead?: { headline: string; pitch: string } }) {
+export function DocumentChapterHeading({ title, sub, actions, pc = false, lead }: { title: string; sub?: string; actions?: ReactNode; pc?: boolean; lead?: { headline: string; pitch: string } }) {
+  const number = partNumber(title), label = partLabel(title), full = `${number ? `${number}. ` : "□ "}${title}`;
   if (pc) return <header className={styles.chapterLead} data-lead={lead ? "" : undefined}>
-    <div className={styles.chapterEyebrow}><span>{lead ? `${number}장 · ${title}` : `${number}장`}</span>{actions && <div className={styles.chapterActions} role="group" aria-label={`${number}장 고치기`}>{actions}</div>}</div>
-    <h2>{lead ? <><span className={styles.srOnly}>{title} — </span>{lead.headline}</> : title}</h2>
+    <div className={styles.chapterEyebrow}><span>{lead ? full : sub ?? (number ? `${number}장` : "")}</span>{actions && <div className={styles.chapterActions} role="group" aria-label={`${label} 고치기`}>{actions}</div>}</div>
+    <h2>{lead ? <><span className={styles.srOnly}>{full} — </span>{lead.headline}</> : full}</h2>
     {lead?.pitch && <p className={styles.chapterPitch}>{lead.pitch}</p>}
   </header>;
-  return <header className={styles.chapterHeading}>{actions ? <div className={styles.chapterHeadingTop}><span>{number}장</span><div className={styles.chapterActions} role="group" aria-label={`${number}장 고치기`}>{actions}</div></div> : <span>{number}장</span>}<h2>{title}</h2></header>;
+  return <header className={styles.chapterHeading}>{actions ? <div className={styles.chapterHeadingTop}><span>{sub}</span><div className={styles.chapterActions} role="group" aria-label={`${label} 고치기`}>{actions}</div></div> : sub && <span>{sub}</span>}<h2>{full}</h2></header>;
 }
 
 export function DocumentSectionHeading({ number, title }: { number?: string; title: string }) {

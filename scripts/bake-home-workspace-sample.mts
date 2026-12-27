@@ -10,8 +10,6 @@ const sample = {
   title: SAMPLE.title,
   planType: SAMPLE.planType,
   count: Object.keys(SAMPLE.sections).length,
-  chapters: chaptersForType(SAMPLE.planType).length,
-  chapter: chapter.title,
   section: section.title,
   html: SAMPLE.sections[key as keyof typeof SAMPLE.sections].html,
   description: SAMPLE_ANSWERS["overview/summary"].value_prop,
@@ -22,4 +20,4 @@ const sample = {
   ],
 };
 await writeFile(new URL("../public/home-media/results/workspace-sample.json", import.meta.url), JSON.stringify(sample, null, 2) + "\n");
-console.log(`Baked public workspace sample: ${sample.count} sections, ${sample.chapters} chapters, ${key}`);
+console.log(`Baked public workspace sample: ${sample.count} sections, ${key}`);

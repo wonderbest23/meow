@@ -11,15 +11,25 @@ import { readableUrl } from "./readable-url";
 /** '1.1 한눈에 보기'처럼 스스로 번호를 단 목록 항목(목차) — 글머리표를 또 붙이지 않는다 */
 export const SELF_NUMBERED = /^\d+(\.\d+)+\s/;
 
-export function inlineText(tokens: Token[] | undefined, fallback = ""): string {
+export function inlineText(tokens: Token[] | undefined, fallback = "", link = (label: string, url: string) => `${label} (${url})`): string {
   if (!tokens?.length) return fallback.replace(/\s+/g, " ").trim();
   return tokens.map((token) => {
     // 링크는 주소까지 남긴다 — 종이에서는 글자만 남으면 출처를 따라갈 수 없다
-    if (token.type === "link") return `${inlineText(token.tokens, token.text)} (${readableUrl(token.href)})`;
-    if ("tokens" in token && Array.isArray(token.tokens)) return inlineText(token.tokens, "text" in token ? String(token.text) : "");
+    if (token.type === "link") return link(inlineText(token.tokens, token.text), readableUrl(token.href));
+    if ("tokens" in token && Array.isArray(token.tokens)) return inlineText(token.tokens, "text" in token ? String(token.text) : "", link);
     if (isBreak(token)) return "\n";
     return "text" in token ? String(token.text) : "";
   }).join("").replace(/[ \t]+/g, " ").trim();
+}
+/**
+ * 표의 글자 — 칸에는 출처 이름과 번호만('polle 1)'), 주소는 표 아래 '출처' 줄로 내린다(공문서 표의 '주 1)' 방식).
+ * 주소를 칸에 넣으면 긴 주소 한 줄이 표 폭을 다 차지해 정작 값을 읽을 수 없었다(2026-12-27). 같은 주소는 같은 번호를 쓴다.
+ */
+export function tableText(table: Tokens.Table): { rows: string[][]; sources: string[] } {
+  const urls: string[] = [];
+  const cite = (label: string, url: string) => { if (!urls.includes(url)) urls.push(url); return `${label} ${urls.indexOf(url) + 1})`; };
+  const rows = [table.header, ...table.rows].map(row => row.map(cell => inlineText(cell.tokens, cell.text, cite)));
+  return { rows, sources: urls.map((url, at) => `${at + 1}) ${url}`) };
 }
 /** 줄 바꿈 — 화면처럼 '<br>'도 글자로 보이지 않고 줄을 바꾼다 */
 export const isBreak = (token: Token) => token.type === "br" || (token.type === "html" && /^\s*<br\s*\/?>\s*$/i.test(token.raw));

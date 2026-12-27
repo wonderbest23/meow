@@ -9,7 +9,7 @@ import DocumentWorkspace from "./DocumentWorkspace";
 import PlanLoading from "../PlanLoading";
 import MissingBusinessScreen from "../MissingBusiness";
 import { hydrateFromServer, lastHydrationFailed, assembleSections, activePlan, loadState, isSamplePlan, sampleDocs, setActivePlan, type Plan } from "../../../lib/plan-builder/plan-store";
-import { chaptersForType, documentArrangement } from "../../../lib/plan-builder/blueprint";
+import { chaptersForType, documentArrangement, partNumber } from "../../../lib/plan-builder/blueprint";
 import { htmlToMarkdown } from "../../../lib/plan-builder/html-to-markdown";
 import { coachDocumentSnapshot, completedDocumentKey } from "../../../lib/plan-builder/coach-document";
 import { documentBusiness, documentContext, overviewFields } from "../../../lib/plan-builder/document-context";
@@ -199,49 +199,28 @@ export function PlanDocumentBody() {
     };
   }, [router, panePlanId]);
 
-  /*
-   * 문서 배치. PSST처럼 재배치가 정의된 유형은 그 순서·제목으로 묶고,
-   * 아니면 작성 챕터 그대로 묶는다. 번호(1.1식)도 배치를 따른다.
-   */
+  /* 문서 배치 — 받는 파일(plan-form.ts)과 같은 정부 양식의 차례 · 제목. 절 번호는 파일처럼 '있는 절'만 차례로 센다 */
   const arrangement = useMemo(() => documentArrangement(planType || undefined), [planType]);
-
+  const subs = useMemo(() => new Map(arrangement.flatMap(part => part.sub ? [[part.title, part.sub] as const] : [])), [arrangement]);
   const numbering = useMemo(() => {
-    const map = new Map<string, { num: string; chapterNum: number }>();
-    if (arrangement) {
-      arrangement.forEach((part, ci) => {
-        part.keys.forEach((k, si) => map.set(k, { num: `${ci + 1}.${si + 1}`, chapterNum: ci + 1 }));
-      });
-      return map;
-    }
-    chaptersForType(planType || undefined).forEach((ch, ci) => {
-      ch.sections.forEach((s, si) => map.set(`${ch.id}/${s.id}`, { num: `${ci + 1}.${si + 1}`, chapterNum: ci + 1 }));
-    });
-    return map;
-  }, [planType, arrangement]);
+    const made = new Set(sections.map(section => section.key));
+    return new Map(arrangement.flatMap(part => part.keys.filter(key => made.has(key)).flatMap((key, at) => partNumber(part.title) ? [[key, `${partNumber(part.title)}-${at + 1}.`] as const] : [])));
+  }, [arrangement, sections]);
 
   /* 만들지 못한 항목(두 번 거절돼 건너뜀) — 문서 위에 알리고, 그 항목을 가리키는 문장은 보여 줄 때 · 내려받을 때 뺀다(저장된 글은 그대로) */
   const missingTitles = useMemo(() => generationStalled(generation.state) ? (generation.state?.sections ?? []).filter(section => !section.done).map(section => section.title) : [], [generation.state]);
   const shown = useMemo(() => missingTitles.length ? sections.map(section => ({ ...section, markdown: dropMissingReferences(section.markdown, missingTitles, "markdown"), html: dropMissingReferences(section.html, missingTitles, "html") })) : sections, [sections, missingTitles]);
   // 챕터별 그룹 (문서 흐름·목차 공용)
   const grouped = useMemo(() => {
-    if (arrangement) {
-      const byKey = new Map(shown.map((s) => [s.key, s]));
-      return arrangement
-        .map((part) => [part.title, part.keys.map((k) => byKey.get(k)).filter((x): x is (typeof sections)[number] => !!x)] as const)
-        .filter(([, list]) => list.length > 0) as Array<[string, typeof sections]>;
-    }
-    const map = new Map<string, typeof sections>();
-    for (const s of shown) {
-      const list = map.get(s.chapterTitle) ?? [];
-      list.push(s);
-      map.set(s.chapterTitle, list);
-    }
-    return [...map.entries()];
+    const byKey = new Map(shown.map((s) => [s.key, s]));
+    return arrangement
+      .map((part) => [part.title, part.keys.map((k) => byKey.get(k)).filter((x): x is (typeof sections)[number] => !!x)] as const)
+      .filter(([, list]) => list.length > 0) as Array<[string, typeof sections]>;
   }, [shown, arrangement]);
 
   /** 내보내기용 — 화면과 같은 배치·같은 챕터 제목으로 보낸다 */
   const exportSections = useMemo(
-    () => grouped.flatMap(([chapterTitle, list]) => list.map((s) => ({ chapterTitle, sectionTitle: s.sectionTitle, markdown: s.markdown }))),
+    () => grouped.flatMap(([chapterTitle, list]) => list.map((s) => ({ key: s.key, chapterTitle, sectionTitle: s.sectionTitle, markdown: s.markdown }))),
     [grouped],
   );
 
@@ -331,12 +310,13 @@ export function PlanDocumentBody() {
   const lockedOutline = useMemo(() => {
     if (!locked || writing || !sections.length) return null;
     const written = new Set(sections.map(section => section.key));
-    const chapters = chaptersForType(planType).map((chapter, index) => ({ id: chapter.id, number: index + 1, name: chapter.title, items: chapter.sections.filter(section => !written.has(`${chapter.id}/${section.id}`)).map(section => section.title) })).filter(chapter => chapter.items.length);
+    const titles = new Map<string, string>(chaptersForType(planType).flatMap(chapter => chapter.sections.map(section => [`${chapter.id}/${section.id}`, section.title] as const)));
+    const chapters = arrangement.map(part => ({ name: part.title, items: part.keys.flatMap(key => written.has(key) ? [] : titles.get(key) ?? []) })).filter(chapter => chapter.items.length);
     const count = chapters.reduce((sum, chapter) => sum + chapter.items.length, 0);
     return count ? { chapters, count, price: access?.price ?? PACKAGE_AMOUNT, onPay: goPay } : null;
     // goPay 는 사업 번호·종류만 본다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locked, writing, sections, planType, access?.price, documentPlanId]);
+  }, [locked, writing, sections, planType, arrangement, access?.price, documentPlanId]);
 
   async function retryAccess() {
     if (!documentPlanId) return;
@@ -439,7 +419,7 @@ export function PlanDocumentBody() {
       edits.acceptReviewed(documentPlanId, key, section, updatedAt);
     }}
     completionKey={completionKey} allWritten={allWritten}
-    grouped={grouped} numbering={numbering} isSample={isSample} coachHref={coachHref}
+    grouped={grouped} numbering={numbering} subs={subs} isSample={isSample} coachHref={coachHref}
     notice={contextNotice} editStates={edits.states} onSave={saveEdit} onDraft={edits.stage}
     restoreKeys={edits.restoreKeys} onRestore={edits.restore} onRetrySave={edits.retry} onDiscardDraft={edits.discard}
     exporting={exporting} locked={locked} paid={!isSample && access?.paid === true} lockedOutline={lockedOutline} accessPending={!isSample && access === null}

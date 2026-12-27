@@ -361,35 +361,47 @@ export function needsMultiYear(planType?: string): boolean {
 
 
 /**
- * 완성 문서의 챕터 재배치.
- * 정의된 유형은 문서 화면·PDF·Word에서 이 순서·이 제목으로 묶인다.
- * 작성 화면(위저드·개요)은 원래 챕터 구조를 그대로 쓴다 — 편집기와
- * 제출물의 구조는 달라도 된다.
+ * 완성 문서의 차례 — 정부 사업계획서 양식(2026년 예비창업패키지 별첨 1)의 네 부분을 그대로 따른다(2026-12-27 사장님: "제대로된 정부 규격에 맞춘").
+ * 문서 화면 · PDF · 워드가 모두 이 차례와 이 제목으로 묶인다. 쓰는 화면(질문 · 작성)은 원래 챕터 구조를 그대로 쓴다.
+ * 절 제목은 바꾸지 않는다 — 본문이 "'유통 전략' 장"처럼 그 이름으로 서로를 가리킨다(chapterRef).
+ * 시험 rule-plan-form: 모든 종류의 모든 절이 꼭 한 번씩 들어 있다.
  */
 export interface DocumentArrangement {
+  /** 양식의 부분 이름 */
   title: string;
+  /** 이름 뒤 설명 — '1. 문제 인식 (Problem)_창업 아이템의 필요성' */
+  sub?: string;
+  /** 번호를 다는 부분인지 — '개요(요약)'은 양식처럼 번호 없이 '□'로 연다 */
+  numbered: boolean;
   keys: string[];
 }
 
-const PSST_ARRANGEMENT: DocumentArrangement[] = [
+export const FORM_PARTS: DocumentArrangement[] = [
+  { title: "개요(요약)", numbered: false, keys: ["overview/summary"] },
+  { title: "문제 인식 (Problem)", sub: "창업 아이템의 필요성", numbered: true, keys: ["overview/problem", "overview/mission", "market/segments", "market/personas"] },
   {
-    title: "문제인식 (Problem)",
-    keys: ["overview/summary", "overview/problem", "market/segments", "market/personas"],
+    title: "실현 가능성 (Solution)", sub: "창업 아이템의 개발 계획", numbered: true,
+    keys: ["market/products", "strategy/product", "market/competitors", "overview/ip", "strategy/price", "strategy/distribution", "funding/requirements", "financials/expenses", "financials/staffing", "financials/assets"],
   },
   {
-    title: "실현가능성 (Solution)",
-    keys: ["market/products", "market/competitors", "strategy/product", "strategy/price", "strategy/distribution"],
+    title: "성장전략 (Scale-up)", sub: "사업화 추진 전략", numbered: true,
+    keys: ["overview/achievements", "market/swot", "objectives/corporate", "strategy/promotion", "financials/revenue", "financials/financing", "strategy/exit", "summary/roadmap", "summary/executive"],
   },
-  {
-    title: "성장전략 (Scale-up)",
-    keys: ["objectives/corporate", "strategy/promotion", "funding/requirements", "financials/revenue", "financials/expenses", "financials/financing"],
-  },
-  {
-    title: "팀 구성 (Team)",
-    keys: ["overview/structure", "strategy/people", "summary/executive"],
-  },
+  { title: "팀 구성 (Team)", sub: "대표자 및 팀원 구성 계획", numbered: true, keys: ["overview/structure", "strategy/people"] },
 ];
+/** 부분의 번호 — 어느 계획서든 '문제 인식'이 1, '팀 구성'이 4다. 번호 없이 여는 '개요(요약)'은 null */
+export function partNumber(title: string): number | null {
+  const at = FORM_PARTS.findIndex(part => part.title === title);
+  return at > 0 ? at : null;
+}
+/** 화면에서 장을 부르는 짧은 이름 — '1장 문제 인식', 번호 없는 장은 '개요(요약)' */
+export function partLabel(title: string): string {
+  const number = partNumber(title);
+  return `${number ? `${number}장 ` : ""}${title.replace(/ \([A-Za-z-]+\)$/, "")}`;
+}
+/** 이미 운영하는 사업은 '창업 아이템'이 아니다 */
+const OPERATING_SUBS = ["", "지금 상황과 개선할 점", "개선 실행 계획", "매출 확대 전략", "대표자 및 팀원 구성 계획"];
 
-export function documentArrangement(planType?: string): DocumentArrangement[] | null {
-  return planType === "정부지원 · PSST 사업계획서" ? PSST_ARRANGEMENT : null;
+export function documentArrangement(planType?: string): DocumentArrangement[] {
+  return planType === "사업 운영·개선 계획서" ? FORM_PARTS.map((part, at) => ({ ...part, sub: OPERATING_SUBS[at] || undefined })) : FORM_PARTS;
 }

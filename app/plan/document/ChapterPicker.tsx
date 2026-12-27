@@ -8,7 +8,7 @@ import theme from "../../../components/workspace-theme.module.css";
 import { useBackLayer } from "../../../lib/client/back-stack";
 
 /**
- * 작업실 PC 머리줄 가운데 알약 — '📄 1장 사업 개요 ⌄'. 누르면 장 목록(+ 전체 이어 읽기)이 열린다.
+ * 작업실 PC 머리줄 가운데 알약 — '📄 1장 문제 인식 ⌄'. 누르면 장 목록(+ 전체 이어 읽기)이 열린다.
  * 예전 PC 작업실은 문서 왼쪽에 목차 칸(190px)이 있어 본문이 좁았다(작업실 새 화면 2026-10-24).
  * 키보드: 단추에서 Enter·Space·↓ 로 열고, 목록 안은 ↑↓·Home·End 로 옮기고 Enter 로 고른다. Esc·Tab·바깥 누르기로 닫고 초점은 단추로 돌아온다.
  * 목록은 문서 맨 위(body)에 띄운다 — 머리줄 안에 두면 아래 오른쪽 카드가 목록 윗부분을 덮었다.
@@ -62,7 +62,7 @@ export default function ChapterPicker({ chapters, current, onSelect }: { chapter
     else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); }
     else if (event.key === "Tab") { event.preventDefault(); setOpen(false); button.current?.focus(); }
   };
-  const label = current === "all" ? "전체 이어 읽기" : `${current + 1}장 ${chapters[current] ?? ""}`;
+  const label = current === "all" ? "전체 이어 읽기" : chapters[current] ?? "";
   const count = current === "all" ? `${total}장` : `${current + 1} / ${total}`;
   return <div ref={wrap} className={styles.picker}>
     <button ref={button} type="button" className={styles.pickerButton} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}

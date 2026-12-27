@@ -35,6 +35,7 @@ import { withTableCellLabels } from "../../../lib/plan-builder/table-cells";
 import { sendStudioCommand, useStudioCommand, useStudioHeaderActions, useStudioHeaderCenter, useStudioNav, useStudioPane } from "../studio/StudioContext";
 import paneHeader from "../workspace/PaneHeaderActions.module.css";
 import { paneLinkCapture } from "./pane-link";
+import { partLabel, partNumber } from "../../../lib/plan-builder/blueprint";
 import { planChapterComposeRequest } from "../../../lib/plan-builder/studio-plan-edit";
 
 /** Chat edits after the plan exists (phase B); the choice stays hidden until the server side is live. */
@@ -59,7 +60,10 @@ type Props = {
   /** 모든 항목이 써졌는지 — 다음 단계 칸을 띄우는 기준 */
   allWritten?: boolean;
   grouped: Array<[string, ReturnType<typeof assembleSections>]>;
-  numbering: Map<string, { num: string; chapterNum: number }>;
+  /** 절 번호(1-1) — 받는 파일과 같다 */
+  numbering: Map<string, string>;
+  /** 장 이름 뒤 설명(창업 아이템의 필요성) */
+  subs?: Map<string, string>;
   isSample: boolean; coachHref: string | null; notice: string;
   /** 만드는 중이면 진행(완성 수·지금 쓰는 장) — 문서 위에 '쓰는 중' 표시 */
   writing?: { done: number; total: number; current: string | null; sections?: Array<{ key: string; title: string; done: boolean }> } | null;
@@ -73,7 +77,7 @@ type Props = {
   /** 결제 전 첫 항목만 있는 문서 끝에 붙이는 '남은 항목' 목차 — 무엇이 더 들어 있는지 보여 주고 결제로 잇는다 */
   /** 이 계획서를 결제했는지 — 결제한 계획서는 AI로 다시 쓰지 않는다(2026-11-30). 값 고치기 · 반영하기 · 대화로 고치기 대신 글자 직접 고치기만 */
   paid?: boolean;
-  lockedOutline?: { chapters: Array<{ id?: string; number: number; name: string; items: string[] }>; count: number; price: number; onPay: () => void } | null;
+  lockedOutline?: { chapters: Array<{ name: string; items: string[] }>; count: number; price: number; onPay: () => void } | null;
   accessError: boolean; onRetryAccess: () => void;
   deckStatus?: string; deckLabel?: string;
   /** 내려받기 — 파일을 받았으면 true(창을 닫고 '내려받았어요'를 잠깐 보인다) */
@@ -176,21 +180,9 @@ function StartPath({ planId, homepage }: { planId: string; homepage: HomepageSta
  * 결제 전 '나머지 장' 카드에 쓰는 '이 장에서 무엇을 받는지' 한 줄 — 장 이름만으로는 무엇이 들어 있는지 몰랐다(대표 지적 2026-11-27).
  * 사업마다 달라지는 숫자는 쓰지 않는다(아직 쓰지 않은 장이라 지어낸 값이 된다). 남은 항목에 따라 말이 맞게 고른다.
  */
-function chapterGain(chapter: { id?: string; name: string; items: string[] }): string {
-  const has = (title: string) => chapter.items.includes(title);
-  switch (chapter.id) {
-    case "overview": return "이 사업이 무엇을, 누구에게, 왜 하는지 한눈에";
-    case "market": return has("핵심 고객") ? "무엇을 팔고 누가 사는지, 대표 손님이 사기까지의 흐름" : "무엇을 팔고 누구에게 파는지";
-    case "objectives": return "숫자로 확인할 수 있는 목표";
-    case "strategy": {
-      const parts = ([["상품 전략", "무엇을 내세우고"], ["유통 전략", "어디서 팔고"], ["가격 전략", "얼마에 팔고"], ["홍보 전략", "어떻게 알리고"], ["인력 전략", "누구와 일하고"], ["출구 전략", "나중에 어떻게 거둘지"]] as const).filter(([title]) => has(title)).map(([, phrase]) => phrase);
-      return parts.length ? parts.join(", ").replace(/고$/, "지") : chapter.items.join(" · ");
-    }
-    case "funding": return "필요한 돈과 쓸 곳";
-    case "financials": return chapter.items.length === 1 && has("비용") ? "매달 나가는 돈 — 고정비와 변동비 정리" : "들어오고 나가는 돈을 표로 정리";
-    case "summary": return has("12주 할 일과 매달 볼 숫자") ? "12주 동안 할 일과 매달 확인할 숫자" : "계획 전체를 한 장으로 요약";
-    default: return chapter.items.join(" · ");
-  }
+function chapterGain(chapter: { name: string; items: string[] }): string {
+  const parts = ([["문제와 해결", "손님이 왜 사는지"], ["핵심 고객", "누가 사는지"], ["상품·서비스", "무엇을 팔지"], ["가격 전략", "얼마에 팔지"], ["유통 전략", "어디서 팔지"], ["비용", "돈이 얼마나 드는지"], ["홍보 전략", "어떻게 알릴지"], ["12주 할 일과 매달 볼 숫자", "12주 동안 무엇을 할지"], ["인력 전략", "누구와 일할지"]] as const).filter(([title]) => chapter.items.includes(title)).map(([, gain]) => gain);
+  return parts.length ? parts.slice(0, 4).join(", ") : chapter.items.join(" · ");
 }
 
 export default function DocumentWorkspace(props: Props) {
@@ -432,7 +424,7 @@ export default function DocumentWorkspace(props: Props) {
   /* PC에서는 목차가 왼쪽 메뉴의 이 사업 아래에 붙는다(내 사업 → 사업 → 사업계획서 → 장) */
   /* 작업실 안에는 왼쪽 메뉴가 없다 — 목차를 머리줄로 넘기지 않고 문서 옆에 그린다 */
   const documentToc = planId && !isSample && !pane && grouped.length > 0 ? {
-    planId, chapters: grouped.map(([name]) => name), current: continuous ? "all" as const : chapter,
+    planId, chapters: grouped.map(([name]) => partLabel(name)), current: continuous ? "all" as const : chapter,
     onSelect: (index: number | "all") => index === "all" ? readAll() : selectChapter(index),
   } : undefined;
   function selectChapter(index: number) {
@@ -442,7 +434,7 @@ export default function DocumentWorkspace(props: Props) {
   }
 
   const toc = () => <nav className={styles.toc} aria-label="문서 목차">
-    {grouped.map(([name], index) => <button key={name} aria-current={!continuous && chapter === index ? "page" : undefined} onClick={() => selectChapter(index)}><span>{String(index + 1).padStart(2, "0")}</span><strong>{name}</strong></button>)}
+    {grouped.map(([name], index) => <button key={name} aria-current={!continuous && chapter === index ? "page" : undefined} onClick={() => selectChapter(index)}><span>{partNumber(name) ?? "□"}</span><strong>{name}</strong></button>)}
     <button className={styles.continuous} aria-current={continuous ? "page" : undefined} onClick={readAll}>전체 이어 읽기</button>
   </nav>;
 
@@ -467,15 +459,15 @@ export default function DocumentWorkspace(props: Props) {
   const askChatEdit = (index: number) => {
     const entry = grouped[index];
     if (!entry || !nav?.composeInChat) return;
-    nav.composeInChat(planChapterComposeRequest(index + 1, entry[0], entry[1].map(section => section.key)));
+    nav.composeInChat(planChapterComposeRequest(partLabel(entry[0]), entry[1].map(section => section.key)));
   };
   const directEdit = () => { if (factEditable) { setFactMode(true); } else setEditing(true); };
   const directEditable = !(factEditable && props.writing);
   /* 작업실은 장 머리에 '대화로 고치기'만 — '직접 고치기'는 PC 칸 위 얇은 줄 · ⋯ 메뉴, 휴대폰 페이지 알약 메뉴에 하나(plan-edit) */
   const directInChapter = directEditable && !studioHeader;
   const chapterActions = (index: number, name: string) => !pane || isSample || !planId || factMode || editing || !(chatEdit || directInChapter) ? undefined : <>
-    {chatEdit && <AppButton type="button" variant="text" size="small" className={`${styles.chapterAction} ${styles.chapterChatAction}`} aria-label={`${index + 1}장 ${name} — 대화로 고치기`} onClick={() => askChatEdit(index)}><MessageSquare size={14} aria-hidden="true" />대화로 고치기</AppButton>}
-    {directInChapter && <AppButton type="button" variant="text" size="small" className={styles.chapterAction} aria-label={`${index + 1}장 ${name} — 직접 고치기`} onClick={directEdit}><PenLine size={14} aria-hidden="true" />직접 고치기</AppButton>}
+    {chatEdit && <AppButton type="button" variant="text" size="small" className={`${styles.chapterAction} ${styles.chapterChatAction}`} aria-label={`${partLabel(name)} — 대화로 고치기`} onClick={() => askChatEdit(index)}><MessageSquare size={14} aria-hidden="true" />대화로 고치기</AppButton>}
+    {directInChapter && <AppButton type="button" variant="text" size="small" className={styles.chapterAction} aria-label={`${partLabel(name)} — 직접 고치기`} onClick={directEdit}><PenLine size={14} aria-hidden="true" />직접 고치기</AppButton>}
   </>;
   /*
    */
@@ -517,7 +509,7 @@ export default function DocumentWorkspace(props: Props) {
    * PC 새 화면: 머리줄 가운데 알약 '1장 사업 개요 1 / 5 ⌄' — 누르면 장 목록 · 전체 이어 읽기. 작업실이 가운데 자리를 주지 않으면(setHeaderCenter 없음)
    * 칸 위 얇은 줄 안에 같은 알약을 그린다.
    */
-  const chapterNames = grouped.map(([name]) => name);
+  const chapterNames = grouped.map(([name]) => partLabel(name));
   const chapterKey = chapterNames.join("\n");
   const pickerCurrent = continuous ? "all" as const : chapter;
   const picker = useMemo(() => !studioPc || !ready || !chapterNames.length ? null
@@ -582,7 +574,7 @@ export default function DocumentWorkspace(props: Props) {
    * 그 제안(작업 id)의 것임을 같이 올려 카드가 앞 제안의 장을 잘못 보이지 않게 한다. 제안이 닫히거나 이 칸이 사라지면 내린다.
    */
   const pendingJobId = pendingJson !== "[]" ? facts.snapshot?.intake.job?.id ?? null : null;
-  const changingChapters = grouped.flatMap(([name, list], index) => list.some(section => changedSections.has(section.key)) ? [`${index + 1}장 ${name}`] : []).join("\n");
+  const changingChapters = grouped.flatMap(([name, list]) => list.some(section => changedSections.has(section.key)) ? [partLabel(name)] : []).join("\n");
   const publishChapters = nav?.setEditPreviewChapters;
   useEffect(() => {
     publishChapters?.(pendingJobId && changingChapters ? { jobId: pendingJobId, chapters: changingChapters.split("\n") } : null);
@@ -592,9 +584,9 @@ export default function DocumentWorkspace(props: Props) {
   const publishEditList = nav?.setEditChapterList;
   const editListKey = chatEdit && studioPc && !isSample ? grouped.map(([name, list]) => `${name}\u0000${list.map(section => section.key).join(",")}`).join("\u0001") : "";
   useEffect(() => {
-    publishEditList?.(editListKey ? editListKey.split("\u0001").map((entry, index) => {
+    publishEditList?.(editListKey ? editListKey.split("\u0001").map(entry => {
       const [name, keys] = entry.split("\u0000");
-      return planChapterComposeRequest(index + 1, name, keys ? keys.split(",") : []);
+      return planChapterComposeRequest(partLabel(name), keys ? keys.split(",") : []);
     }) : null);
   }, [publishEditList, editListKey]);
   useEffect(() => () => publishEditList?.(null), [publishEditList]);
@@ -633,8 +625,8 @@ export default function DocumentWorkspace(props: Props) {
           </div>}
           {/* 고치는 중이면 휴대폰도 이 줄(위에 붙어 있다)에 '수정 마치기 · 계획서에 반영하기' — 아래 단추 줄은 문서 끝에 있어 보이지 않았다(대표 결정 r39) */}
           {!studioPc && <div className={styles.readingBar} data-fact-mode={factMode || undefined}>
-            <button className={styles.tocToggle} onClick={() => setModal("toc")} disabled={!grouped.length}><List size={19} aria-hidden="true" /><span className={styles.tocLabel}>{!continuous && grouped[chapter] ? `${chapter + 1}장 ${grouped[chapter][0]}` : "목차"}</span><ChevronDown size={16} aria-hidden="true" /></button>
-            <span className={styles.pageCount}>{continuous ? "전체 이어 읽기" : grouped.length ? `${chapter + 1} / ${grouped.length}장` : "사업계획서"}</span>
+            <button className={styles.tocToggle} onClick={() => setModal("toc")} disabled={!grouped.length}><List size={19} aria-hidden="true" /><span className={styles.tocLabel}>{!continuous && grouped[chapter] ? partLabel(grouped[chapter][0]) : "목차"}</span><ChevronDown size={16} aria-hidden="true" /></button>
+            <span className={styles.pageCount}>{continuous ? "전체 이어 읽기" : grouped.length ? `${chapter + 1} / ${grouped.length}` : "사업계획서"}</span>
             {/* '대화로 고치기'는 장 머리에만 — 도구 줄에도 있어 한 화면에 둘씩 보였다(2026-11-02 사장님) */}
             {toolbarHas && <div className={styles.toolbarActions} data-next={(showNext && !studioHeader) || undefined}>{toolbarButtons}</div>}
           </div>}
@@ -662,14 +654,14 @@ export default function DocumentWorkspace(props: Props) {
                 ? props.lockedOutline ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton> : null
                 : factEditable ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={() => { setFactMode(true); }}>직접 고치기</AppButton> : coachHref && <AppButton variant="primary" size="small" className={styles.noticeAction} href={coachHref}>대화로 고치기</AppButton>}{facts.error && <span className={styles.factError} role="alert">{facts.error.message} {facts.error.href && <Link href={facts.error.href}>{facts.error.label}</Link>}{facts.error.retry && <AppButton type="button" variant="secondary" size="small" className={styles.factRetry} disabled={facts.busy} onClick={retryReflect}><RefreshCw size={15} aria-hidden="true" />다시 시도</AppButton>}</span>}</div>}
               {grouped.map(([name, list], index) => (continuous || chapter === index) && <div key={name} className={styles.chapter} data-changing={(studioPc && list.some(section => previews.has(section.key))) || undefined}>
-                <DocumentChapterHeading number={index + 1} title={name} pc={studioPc} lead={studioPc && index === 0 ? props.identity : undefined}
+                <DocumentChapterHeading title={name} sub={props.subs?.get(name)} pc={studioPc} lead={studioPc && index === 0 ? props.identity : undefined}
                   actions={studioPc && list.some(section => previews.has(section.key)) ? <><StatusBadge tone="info">대화로 고치는 중</StatusBadge>{chapterActions(index, name)}</> : chapterActions(index, name)} />
-                {/* 전체 문서 돈 장 머리 — 표를 읽기 전에 이 계획의 좋은 점을 계산 값으로 먼저 보인다(대표 결정 2026-11-13) */}
-                {props.summary?.easy && !isSample && !factMode && /재무|돈/.test(name) && <GoodPoints easy={props.summary.easy} />}
+                {/* 전체 문서 돈 이야기가 처음 나오는 장 머리 — 표를 읽기 전에 이 계획의 좋은 점을 계산 값으로 먼저 보인다(대표 결정 2026-11-13) */}
+                {props.summary?.easy && !isSample && !factMode && index === grouped.findIndex(([, items]) => items.some(section => section.key.startsWith("financials/"))) && <GoodPoints easy={props.summary.easy} />}
                 {/* 결론 카드가 맨 앞에 있으면 사업명 · 업종 · 진행 단계를 되풀이하는 표는 화면에 두지 않는다(내려받는 PDF · Word 의 양식에는 그대로) */}
-                {index === 0 && !!props.overview?.length && !props.summary?.lead && <table className={styles.overview}><caption>일반 현황</caption><tbody>{props.overview.map(field => <tr key={field.label}><th scope="row">{field.label}</th><td>{field.value}</td></tr>)}</tbody></table>}
+                {index === 0 && !!props.overview?.length && !props.summary?.lead && <table className={styles.overview}><caption>일반현황</caption><tbody>{props.overview.map(field => <tr key={field.label}><th scope="row">{field.label}</th><td>{field.value}</td></tr>)}</tbody></table>}
                 {list.map(section => <section className={styles.section} key={section.key} id={`sec-${section.key.replace("/", "-")}`} data-redo={redoKeys.has(section.key) || undefined}>
-                  <DocumentSectionHeading number={props.numbering.get(section.key)?.num} title={section.sectionTitle} />
+                  <DocumentSectionHeading number={props.numbering.get(section.key)} title={section.sectionTitle} />
                   {redoKeys.has(section.key) && <p className={styles.redoTag} role="status">바뀐 내용으로 다시 쓰는 중이에요</p>}
                   <div className={styles.body} data-fresh={props.freshKeys?.has(section.key) || undefined}>{factMode
                     ? <div className={`tiptap ${styles.factBody}`} onClick={event => pickFact(event.target)} onKeyDown={event => { if (event.key === "Enter") pickFact(event.target); }} dangerouslySetInnerHTML={{ __html: withBodyHeadingLevels(highlightFacts(withTableCellLabels(restoreRangeTildes(section.html)), facts.facts)) }} />
@@ -689,7 +681,7 @@ export default function DocumentWorkspace(props: Props) {
                 <h2 id="locked-outline-title">나머지 {props.lockedOutline.chapters.length}개 장 · {props.lockedOutline.count}개 항목</h2>
                 <p>결제하면 지금 사업 내용으로 이어서 써요.</p>
                 <ol className={styles.lockedGrid}>{props.lockedOutline.chapters.map(chapter => <li key={chapter.name} className={styles.lockedCard}>
-                  <span className={styles.lockedCardHead}><Lock size={14} aria-hidden="true" />{chapter.number}장 {chapter.name}</span>
+                  <span className={styles.lockedCardHead}><Lock size={14} aria-hidden="true" />{partLabel(chapter.name)}</span>
                   <strong className={styles.lockedGain}>{chapterGain(chapter)}</strong>
                   <span className={styles.lockedLines} aria-hidden="true"><i /><i /><i /></span>
                   <small>{chapter.items.join(" · ")}</small>
@@ -714,7 +706,7 @@ export default function DocumentWorkspace(props: Props) {
           {studioPc && ready && !continuous && grouped.length > 1 && <nav className={styles.pager} aria-label="문서 장 이동">
             <button type="button" className={styles.pagerIcon} aria-label="이전 장" disabled={chapter === 0} onClick={() => selectChapter(chapter - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
             {chapter < grouped.length - 1
-              ? <button type="button" className={styles.pagerNext} onClick={() => selectChapter(chapter + 1)} aria-label={`다음 장: ${chapter + 2}장 ${grouped[chapter + 1][0]}`}><span>{chapter + 2}장 {grouped[chapter + 1][0]}</span><ChevronRight size={16} aria-hidden="true" /></button>
+              ? <button type="button" className={styles.pagerNext} onClick={() => selectChapter(chapter + 1)} aria-label={`다음 장: ${partLabel(grouped[chapter + 1][0])}`}><span>{partLabel(grouped[chapter + 1][0])}</span><ChevronRight size={16} aria-hidden="true" /></button>
               : <button type="button" className={styles.pagerNext} onClick={readAll}><span>전체 이어 읽기</span></button>}
           </nav>}
           {hasActions && !notMade && <footer className={styles.actions} data-next={showNext || undefined} data-single={singleAction || undefined} data-fact-mode={factMode || undefined}>{actionButtons()}</footer>}

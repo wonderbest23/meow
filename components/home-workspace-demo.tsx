@@ -11,6 +11,7 @@ import workspace from "../app/plan/BusinessHub.module.css";
 import theme from "./workspace-theme.module.css";
 import documentStyles from "../app/plan/document/DocumentWorkspace.module.css";
 import styles from "./home-workspace-demo.module.css";
+import { documentArrangement } from "../lib/plan-builder/blueprint";
 import { AppButton } from "./app-button";
 
 const sampleFields: CoachField[] = sample.fields.map(field => ({ key: field.key as CoachField["key"], value: field.value, basis: "user", quote: field.value, messageId: "public-sample" }));
@@ -146,12 +147,12 @@ export function HomeWorkspaceDemo({ previewProgress }: { previewProgress?: numbe
           <div className={styles.pointer}><span /><MousePointer2 size={30} fill="#202632" stroke="#fff" strokeWidth={1.5} /></div>
           <div className={styles.report}>
             <div className={styles.reportToolbar}><ChevronLeft size={24} /><div><strong>사업계획서</strong><span>오늘창업</span></div><MoreHorizontal size={24} /></div>
-            <div className={`${documentStyles.readingBar} ${styles.readingBar}`}><button className={documentStyles.tocToggle}><List size={19} />목차</button><span>1 / {sample.chapters}장</span><span className={documentStyles.mode}>예시 문서</span><button className={documentStyles.help}>문의</button></div>
+            <div className={`${documentStyles.readingBar} ${styles.readingBar}`}><button className={documentStyles.tocToggle}><List size={19} />목차</button><span>1 / {documentArrangement(sample.planType).length}</span><span className={documentStyles.mode}>예시 문서</span><button className={documentStyles.help}>문의</button></div>
             <div className={styles.reportPages}><article className={`${documentStyles.article} ${styles.reportReader}`}>
               <DocumentReadHeading title={sample.title} planType={sample.planType} isSample />
               <div className={documentStyles.chapter}>
-                <DocumentChapterHeading number={1} title={sample.chapter} />
-                <section className={documentStyles.section}><DocumentSectionHeading number="1.1" title={sample.section} /><div className={documentStyles.body}><div className="tiptap" contentEditable={false} dangerouslySetInnerHTML={{ __html: sample.html }} /></div></section>
+                <DocumentChapterHeading title={documentArrangement(sample.planType)[0].title} />
+                <section className={documentStyles.section}><DocumentSectionHeading title={sample.section} /><div className={documentStyles.body}><div className="tiptap" contentEditable={false} dangerouslySetInnerHTML={{ __html: sample.html }} /></div></section>
               </div>
             </article></div>
             <footer className={`${documentStyles.actions} ${styles.readerActions}`}><AppButton variant="secondary" className={documentStyles.secondary} disabled>예시 · 읽기 전용</AppButton><AppButton variant="primary" className={documentStyles.primary}>내려받기</AppButton></footer>
