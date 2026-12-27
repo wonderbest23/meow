@@ -34,26 +34,39 @@ const TURNED = /^(?:을|를|은|는|이|가|도|하지|하진|하지는|하기|�
 const DENIED = /(?:미|비|안|못|불)$/;
 /** 뒤이어 거둔 말인가 — '식대는 주기로' ← '주기로 했다가 취소했어요' */
 const UNDONE = new RegExp((raw as unknown as { promiseUndone: string }).promiseUndone);
+/** 조각이 든 마디의 남은 말에 '않 · 못 · 없'이 있나 — '4대보험 가입' ← '4대보험 가입시키지 않아요'. 다음 마디(고 · 며 · 요 …)의 다른 이야기는 보지 않는다 */
+const DENIES = new RegExp((raw as unknown as { promiseDenied: string }).promiseDenied);
 const cutShort = (needle: string, whole: Iterable<string>) => { let cut = false; for (const line of whole) { const at = line.indexOf(needle); if (at < 0) continue; const rest = line.slice(at + needle.length); if (!TURNED.test(rest) && !UNDONE.test(rest) && !DENIED.test(line.slice(0, at))) return false; cut = true; } return cut; };
+/** 쉼표로 나눈 마디 안에서 본다 — '4대보험은 가입, 특약은 야간수당 없음'의 '없음'은 뒤 마디의 것이다 */
+const denied = (needle: string, said: readonly string[]) => { const rests = said.flatMap((text) => text.split(/[.!?\n,;·]+/)).map(squashSaid).filter((part) => part.includes(needle)).map((part) => part.slice(part.indexOf(needle) + needle.length)); return !/(?:요|다|음|함|죠)$/.test(needle) && rests.length > 0 && rests.every((rest) => DENIES.test(rest)); };
 function grounded(quotes: readonly string[], said: readonly string[]): boolean {
   const parts = [...new Set(quotes.flatMap((quote) => quote.split(/[.!?\n]+/)).map(squashSaid).filter(Boolean))], whole = new Set(said.flatMap(sentences));
-  return parts.length > 0 && parts.every((needle) => (needle.length < SHORT ? whole.has(needle) : saidByFounder(needle, said) && !cutShort(needle, whole)));
+  return parts.length > 0 && parts.every((needle) => (needle.length < SHORT ? whole.has(needle) : saidByFounder(needle, said) && !cutShort(needle, whole) && !denied(needle, said)));
 }
 /** 값의 수가 모두 근거로 댄 그 문장에 있나 — 대화 전체를 보면 '매달 10일'의 10 이 '교통비 월 10만원'의 근거가 된다 */
 const numbersSaid = (value: string, quotes: readonly string[]) => { const all = new Set(quotes.flatMap(numbersIn)), money = new Set(quotes.flatMap(amountsIn)); return numbersIn(value).every((number) => all.has(number)) && moneyIn(value).every((amount) => money.has(amount)) && spanSaid(value, quotes); };
 /** 금액 앞의 '월 · 주 · 연'도 근거와 같아야 한다 — '월 5만원'이라고 했는데 '주 5만원'으로 적지 않게. 근거에 그런 말이 아예 없으면 보지 않는다 */
-const SPANS = { 월: /월|달/, 주: /(?<![가-힣])(?:매주|주(?![가-힣])|일주일|한\s*주)|주(?=\s*\d)/, 연: /(?<![가-힣])(?:매년|연|년|일\s*년)|해마다/ };
-const spanSaid = (value: string, quotes: readonly string[]) => { const from = quotes.join("\n"), said = Object.entries(SPANS).filter(([, mark]) => mark.test(from)).map(([span]) => span); return !said.length || [...value.matchAll(/(?<![가-힣])매?(월|주|연)\s*(?=\d)/g)].every(([, span]) => said.includes(span!)); };
+const SPANS = { 일: /매일|하루|날마다|일당|(?<![가-힣])일\s*(?=\d)/, 월: /월|달/, 주: /(?<![가-힣])(?:매주|주(?![가-힣])|일주일|한\s*주)|주(?=\s*\d)/, 연: /(?<![가-힣])(?:매년|연|년|일\s*년)|해마다/ };
+const spanSaid = (value: string, quotes: readonly string[]) => { const from = quotes.join("\n"), said = Object.entries(SPANS).filter(([, mark]) => mark.test(from)).map(([span]) => span); return !said.length || [...value.matchAll(/(?<![가-힣])(?:매?(월|주|연|일)|하루)\s*(?=\d)/g)].every(([, span]) => said.includes(span ?? "일")); };
 
 /** 약속마다(가운뎃점 · 쉼표로 나눈 것) 그 낱말 하나는 근거로 댄 문장에 있나 — 지어낸 특약('무단결근 시 벌금')이 아무 문장이나 대고 들어가지 않게 */
-function worded(value: string, quotes: readonly string[]): boolean {
-  const from = quotes.join("\n"), squashed = quotes.map(squashSaid).join("\n");
-  return HEAVY.every((heavy) => !heavy.test(value) || heavy.test(from)) && partsOf(value).every((part) => { const words = wordsOf(part), found = words.filter((word) => squashed.includes(word.slice(0, 2))).length; return !words.length || (found > 0 && found * 3 >= words.length); });
+//   정해진 말(표의 maps — '가입하지 않음')은 낱말을 견주지 않는다. 그 밖에 붙은 말은 어느 약속 칸이든 같은 확인을 받는다(4대 보험 칸으로 '무단결근 시 벌금'이 들어갔다 — 2026-12-28 독립 대조)
+function worded(field: DocField, value: string, quotes: readonly string[]): boolean {
+  const from = quotes.join("\n"), squashed = quotes.map(squashSaid).join("\n"), parts = partsOf(value).filter((part) => !field.maps?.some((item) => item.value === part.trim())), rest = parts.join(" · ");
+  return HEAVY.every((heavy) => !heavy.test(rest) || heavy.test(from)) && parts.every((part) => { const words = wordsOf(part).filter((word) => !HEAVY.some((heavy) => heavy.test(word))), found = words.filter((word) => squashed.includes(word.slice(0, 2))).length; return !words.length || (found > 0 && found * 3 >= words.length); });
 }
 /** 약속 하나하나 · 그 안의 낱말(어느 말에나 나오는 것은 뺀다) */
 const partsOf = (value: string) => value.split(/\s*[·,;()]\s*(?!\d{3})|\s+(?:및|그리고)\s+/).filter(Boolean), wordsOf = (part: string) => (part.match(/[가-힣]{2,}/g) ?? []).filter((word) => !COMMON.test(word));
 /** 뜻이 무거운 말(벌금 · 공제 · 해고 · '없음' …)은 값에 있으면 근거 문장에도 같은 뜻의 말이 있어야 한다 — '밥값은 매일 줘요'를 대고 '지각 시 벌금 부과'를 붙여 넣지 못하게(2026-12-28 독립 대조). 넣는 데 쓰지 않고 막는 데만 쓴다 */
 const HEAVY = (raw as unknown as { promiseHeavy: string[] }).promiseHeavy.map((source) => new RegExp(source));
+/** 우리 물음에 짧게 답한 말('네' · '안 해요')의 길이 */
+const ANSWER = 6;
+/** 근거로 댄 문장이 이 칸 이야기인가 — 짚는 말(표의 touch)이 있는 칸만. 이름이 비슷한 다른 이야기(표의 others — 화재보험)는 아니다. 문장에 그 말이 없으면('그냥 다 들어 주는 걸로') 이 대화에서 꺼낸 이야기이고 다른 칸의 값('쉬는 시간 없음')이나 서명 부탁이 아닐 때만 */
+function aboutField(kind: DocumentAskKind | null | undefined, field: DocField, quotes: readonly string[], lines: readonly string[]): boolean {
+  if (!field.touch) return true;
+  const touch = pattern(field.touch), other = (line: string) => Boolean(field.others && pattern(field.others).test(line)), about = (line: string) => mentioned(kind, field, line) || (!other(line) && stands(kind, line, (text) => touch.test(text)));
+  return quotes.some(about) || ((lines.some(about) || quotes.every((quote) => squashSaid(quote).length <= ANSWER)) && quotes.every((quote) => !other(quote) && !Object.keys(givenFields(kind, [quote])).length && (squashSaid(quote).length <= ANSWER || !onlySigning(quote))));
+}
 /** make_document fields 의 약속 칸을 읽는다. said: 이 대화에서 손님이 쓴 말 전부 · theirs: 그 가운데 다른 사람만 말한 것 — 근거가 모두 그 말이면 이 사람의 약속이 아니다 */
 export function readPromises(kind: DocumentAskKind | null | undefined, fromAi: unknown, said: readonly string[], theirs: ReadonlySet<string> = new Set()): PromiseRead {
   const out: PromiseRead = { read: {}, unsure: {} }, lines = said.map((line) => String(line ?? "")), own = lines.filter((line) => !theirs.has(line));
@@ -66,7 +79,7 @@ export function readPromises(kind: DocumentAskKind | null | undefined, fromAi: u
     // 글이 아닌 값 · '확인 필요'는 약속이 아니다 — 적지 않고 다시 묻는다
     const odd = value !== undefined && value !== null && (typeof value === "object" || typeof value === "boolean" || text.includes(BLANK)), clean = text && !odd ? cleanValue(field, text) : "";
     if (!text && !odd && !quotes.length) continue;
-    if (!odd && grounded(quotes, lines) && (own.length === lines.length || quotes.some((quote) => grounded([quote], own))) && (!text || (clean && numbersSaid(clean, quotes) && (!field.own_words || worded(clean, quotes))))) out.read[field.id] = clean;
+    if (!odd && grounded(quotes, lines) && (own.length === lines.length || quotes.some((quote) => grounded([quote], own))) && (!text || (clean && numbersSaid(clean, quotes) && aboutField(kind, field, quotes, lines) && worded(field, clean, quotes)))) out.read[field.id] = clean;
     else out.unsure[field.id] = clean;
   }
   return out;

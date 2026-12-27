@@ -4,7 +4,7 @@ import { signFlowKind, signFlowLines } from "./sign-follow";
 import { documentKind, type DocumentAskKind } from "./document-asks";
 import { cleanValue, flat, givenFields, kindFields, readFields, signerField } from "./document-fields";
 import { writtenPromises } from "./document-promises";
-import { numbersIn } from "./numbers-said";
+import { amountsOver, numbersIn } from "./numbers-said";
 import type { TalkToolContext } from "../talk/tools";
 
 /*
@@ -147,9 +147,9 @@ export async function whoseContract(context: TalkToolContext, kind: DocumentAskK
 }
 /** 이 대화에서 쓴 계약서인가 — 적힌 값이 모두 이 대화의 손님 말에 있나. 다른 대화에서 만든 예전 계약서는 아니다(정해진 말로 바꾼 값 · 코드가 정한 값 · 코드가 붙인 해 · 약속은 보지 않는다) */
 export function ofThisTalk(kind: DocumentAskKind, written: Record<string, string>, said: readonly string[]): boolean {
-  const text = said.map((line) => String(line ?? "")).join("\n"), whole = flat(text), numbers = new Set(numbersIn(text));
+  const text = said.map((line) => String(line ?? "")).join("\n"), whole = flat(text), numbers = new Set(numbersIn(text)), amounts = amountsOver(said);
   const fields = kindFields(kind).filter((field) => written[field.id] && !field.derive && !field.ask_ai && !field.maps?.some((item) => item.value === written[field.id]));
-  return fields.length > 0 && fields.every((field) => { const value = written[field.id]!, digits = numbersIn(field.year ? value.replace(/\d{4}\s*년/, "") : value); return digits.length ? digits.every((number) => numbers.has(number)) : whole.includes(flat(field.prefix ? value.replace(field.prefix, "") : value)); });
+  return fields.length > 0 && fields.every((field) => { const value = written[field.id]!, digits = numbersIn(field.year ? value.replace(/\d{4}\s*년/, "") : value); return digits.length ? digits.every((number) => numbers.has(number) || (field.shape === "money" && amounts.has(number))) : whole.includes(flat(field.prefix ? value.replace(field.prefix, "") : value)); });
 }
 /**
  * 그 사람 계약서에 적을 값 — 이번 말이 준 값 → 이 대화에서 쓴 계약서에 지금 적힌 값 → 앞에서 말한 값(빈 칸만). 가게 칸은 대화 전부에서, 나머지는 그 사람 이야기에서만.
@@ -163,8 +163,9 @@ export const personValues = (whose: Whose, said: readonly string[], all = false)
   const { [key]: _loose, ...values } = { ...heard(from, lines), ...kept, ...now } as Record<string, string>;
   return { ...values, ...(signer ? { [key]: signer } : {}) };
 };
-/** AI 가 성을 빼고 넘긴 이름('민지')은 그 사람의 온전한 이름으로 — 계약서의 근로자 이름에서 성이 사라졌다(2026-12-28). 바로잡기 전의 옛 이름은 손님이 이번 말에 다시 말했을 때만 */
-export const fullName = ({ signer, former, lines }: Whose, name: string): string => (given(signer) === name || (former.has(name) && !String(lines.at(-1) ?? "").includes(name)) ? signer : name);
+/** AI 가 성을 빼고 넘긴 이름('민지')은 그 사람의 온전한 이름으로 — 계약서의 근로자 이름에서 성이 사라졌다(2026-12-28). 바로잡기 전의 옛 이름은 손님이 이번 말에 다시 말했을 때만('김민지라고 잘못 말했던'은 아니다) */
+export const fullName = ({ signer, former, lines }: Whose, name: string): string => (given(signer) === name || (former.has(name) && !again(name, String(lines.at(-1) ?? ""))) ? signer : name);
+const again = (name: string, line: string) => line.includes(name) && !new RegExp(`${name}(?:이|가|은|는)?(?:이?라고|으?로)?[^.!?\\n]{0,8}(?:잘못|아니|말고|틀)`).test(line);
 /** 이 대화에서 쓴 계약서나 약속이 적힌 계약서면 그 번호 — 번호 없이 같은 사람 계약서를 다시 쓰면 새 문서가 되어 적힌 약속이 말없이 사라졌다(2026-12-28 독립 대조). 그 문서의 새 판으로 쓴다. 같은 사람의 계약서가 둘이 되면 옛것에 서명받을 수도 있다. 이름을 모른 채 만든 계약서도 그 문서에 이어 쓴다 */
 export const keepsPromises = ({ kind, id, written }: Whose, said: readonly string[]): string | null => (id && (writtenPromises(kind, written).length || !written[signerField(kind) ?? ""] || ofThisTalk(kind, written, said)) ? id : null);
 /** 약속 이야기를 볼 때의 손님 말 — 다른 사람 이야기를 뺀 것 + 이번 말 */

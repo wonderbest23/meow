@@ -101,15 +101,16 @@ const heldPromises = (turn: NonNullable<TalkToolContext["turn"]>): string => {
  * 서명 카드를 내기 직전 — 계약서의 약속(4대 보험 · 그 밖의 약속). 문서에 약속이 적혀 있으면 손님이 어떤 낱말로 말했든 카드 곁에 늘 보인다.
  * 이번 말이 그 약속을 짚었는데 AI 가 이 차례에 뜻을 읽어 그 문서와 맞추지 않았으면 카드를 잡는다 — 2026-12-27 독립 대조: '가입하는 걸로 바꿔서 서명 받아 주세요'에 '가입하지 않음'인 계약서로 서명 카드가 말없이 나갔다.
  * AI 가 넘긴 값의 근거가 손님 글에 없어 앞의 약속을 비웠을 때도 잡는다(promiseCleared) — 손님이 정한 약속이 빠진 계약서다.
- * 이 차례에 만들거나 고친 문서는 만들 때 이미 보여 주었다(lib/artifacts/talk.ts contractBuild) — 남아 있는 약속을 짚은 말이면 그때도 잡는다. '이대로 서명 받아 줘'처럼 서명 부탁뿐인 말은 잡지 않는다(나가는 길). 규칙 시험: scripts/rule-sign-doc-terms.test.ts 6) ~ 6-5)
+ * 손님이 말했는데 적지 못했고 아직 그 사실을 본 적이 없는 약속(open)이 있으면 먼저 보여 준다 — '아직 적지 않았어요'와 서명 카드가 같은 차례에 함께 나갔다(2026-12-28). 두 사람의 약속을 한 말에 했으면(mixed) 누구 것인지는 AI 가 읽었다.
+ * 이 차례에 만들거나 고친 문서여도 남아 있는 약속을 짚은 말이면 잡는다. '이대로 서명 받아 줘'처럼 서명 부탁뿐인 말은 잡지 않는다(나가는 길). 규칙 시험: scripts/rule-sign-doc-terms.test.ts 6) ~ 6-5)
  */
 async function holdPromises(context: TalkToolContext, doc: { artifactId: string; version: number; title: string }, kind: ReturnType<typeof documentKind>, now: Record<string, string>, callId: string): Promise<Record<string, unknown> | null> {
   const turn = context.turn, whose = kind ? await whoseContract(context, kind, { id: doc.artifactId }) : null, heard = whose ? heardOf(context, whose) : context;
-  const line = promisesOn(kind, now, openPromises(kind, now, heard)), part = { id: doc.artifactId, title: doc.title, crowd: whose?.crowd };
+  const open = openPromises(kind, now, heard), line = promisesOn(kind, now, open), part = { id: doc.artifactId, title: doc.title, crowd: whose?.crowd };
   if (!turn) return null;
   if (!line) { showPromises(context, "", part); return null; }
   const latest = String(context.said.at(-1) ?? ""), made = turn.docs?.includes(doc.artifactId) ?? false, of = (field: { id: string }) => `${doc.artifactId}:${field.id}`;
-  const unread = !onlySigning(whose?.plain ?? latest) && promiseFields(kind).some((field) => touches(kind, field, now[field.id] ?? "", latest) && (now[field.id] || !made) && !turn.promiseRead?.includes(of(field)));
+  const unread = !onlySigning(whose?.plain ?? latest) && promiseFields(kind).some((field) => (now[field.id] ? touches(kind, field, now[field.id]!, latest) : open.has(field.id) && !(made && whose?.mixed)) && !turn.promiseRead?.includes(of(field)));
   if (!unread && !promiseFields(kind).some((field) => turn.promiseCleared?.includes(of(field)))) { if (!turn.promiseShown?.some((item) => item.id === part.id)) showPromises(context, line, part); return null; }
   await showSignedDocument(context, doc, callId);
   tellPromises(turn, { ...part, line: (made && turn.promiseShown?.find((item) => item.id === part.id)?.line) || line, held: true });

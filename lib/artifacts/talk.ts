@@ -5,7 +5,7 @@ import type { ImageShape } from "./image";
 import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailure, type MakeResult } from "./service";
 import { SIGN_NEEDS, signAfterDocument, signFlowKind } from "../integrations/sign-follow";
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
-import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, signerField, templateDoc } from "../integrations/document-fields";
+import { applyFields, changedMoney, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, signerField, templateDoc } from "../integrations/document-fields";
 import { openPromises, promiseFields, promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
 import { answerAsked, askPromises, showPromises } from "../sign-link/tool";
 import { fullName, heardOf, keepsPromises, personValues, type Whose } from "../integrations/contract-person";
@@ -134,7 +134,7 @@ function contractBuild(context: TalkToolContext, whose: Whose, values: Record<st
  * 2026-12-10 점검 15차 23: 손님이 준 가게 이름 · 대표자 · 주소가 문서에 '확인 필요'로 남았다. 손님 말은 그 사람 이야기만(lib/integrations/contract-person.ts)
  */
 const fieldValues = (whose: Whose, fromAi: unknown, said: readonly string[]): Record<string, string> => {
-  const values = documentFieldValues(whose.kind, whose.lines, fromAi, personValues(whose, said, true)), signer = signerField(whose.kind) ?? "";
+  const values = documentFieldValues(whose.kind, whose.lines, fromAi, personValues(whose, said, true), whose.written), signer = signerField(whose.kind) ?? "";
   return values[signer] ? { ...values, [signer]: fullName(whose, values[signer]!) } : values;
 };
 /** 작성자에게 넘기는 부탁 글 끝에 칸 값 한 줄(작성자가 그 칸에 쓰게 — 코드가 다시 넣고 본다) */
@@ -176,7 +176,9 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       const contract = whose && values ? contractBuild(context, whose, values, title, fields) : null;
       const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: target, format: input.format, ...(contract?.make ?? {}) });
       contract?.tell(result, target);
-      return finish(context, callId, result);
+      // 올리고 내리는 폭만 넘겨 아무것도 바뀌지 않았으면 적힌 값에서 셈한 금액을 알려 준다
+      const sums = whose && !result.ok && result.code === "unchanged" ? changedMoney(kind, whose.written, String(context.said.at(-1) ?? "")) : "";
+      return finish(context, callId, sums && !result.ok ? { ...result, why: `if the founder asked to raise or lower it: ${sums} - pass that value` } : result);
     },
   },
   {
