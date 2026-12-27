@@ -102,7 +102,7 @@ const doc = ["doc"] as const, web = ["browser"] as const, attach = ["attachment"
 export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   // 아이디어 · 시장 — 무엇을 누구에게 팔지, 될 만한지
   { id: "idea-shape", category: "idea", title: "사업 아이디어 정리", line: "대충 말해도 팔 것 · 손님 · 가격을 한 장으로 정리해요.", say: "아직 정한 사업이 없어요. 같이 정해 줘", status: "ready", tools: doc, featured: true },
-  { id: "plan-write", category: "idea", title: "사업계획서 쓰기", line: "대화로 정리한 내용으로 계획서를 써요. 결제는 직접.", say: "사업계획서 만들어 줘", status: "ready", tools: doc, featured: true, selfSubmit: true },
+  { id: "plan-write", category: "idea", title: "사업계획서 쓰기", line: "대화로 정리한 내용으로 계획서를 써요. 무료예요.", say: "사업계획서 만들어 줘", status: "ready", tools: doc, featured: true },
   { id: "market-check", category: "idea", title: "상권 · 수요 살펴보기", line: "하려는 동네의 비슷한 가게와 오가는 사람을 찾아봐요.", say: "내가 하려는 동네 상권을 살펴봐 줘", status: "ready", tools: web },
   { id: "similar-cases", category: "idea", title: "비슷한 사업 사례 찾기", line: "다른 곳에서 해 본 비슷한 사업을 찾아 정리해요.", say: "내 아이디어와 비슷한 사업 사례를 찾아 줘", status: "ready", tools: web },
   { id: "rival-price", category: "idea", title: "경쟁 가게 가격 조사", line: "근처 가게의 메뉴와 값을 찾아 표로 만들어요.", say: "근처 경쟁 가게의 가격을 조사해 줘", status: "ready", tools: web },
@@ -131,7 +131,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "product-desc", category: "product", title: "상품 설명 글 쓰기", line: "파는 물건의 좋은 점과 쓰는 법을 상세 글로 써요.", say: "내 상품 상세 설명 글을 써 줘", status: "ready", tools: doc },
 
   // 판매 채널 — 어디서 팔고 어떻게 돈을 받을지
-  { id: "homepage-make", category: "sell", title: "홈페이지 초안 만들기", line: "홈페이지 초안을 열어요. 공개와 결제는 직접.", say: "내 사업 홈페이지 만들어 줘", status: "ready", tools: doc, featured: true, selfSubmit: true },
+  { id: "homepage-make", category: "sell", title: "홈페이지 초안 만들기", line: "홈페이지 초안을 무료로 만들어요. 공개는 직접.", say: "내 사업 홈페이지 만들어 줘", status: "ready", tools: doc, featured: true, selfSubmit: true },
   { id: "channel-compare", category: "sell", title: "온라인 판매처 비교", line: "판매처마다 수수료와 입점 조건을 찾아 견줘요.", say: "온라인으로 팔 곳들의 수수료와 입점 조건을 비교해 줘", status: "ready", tools: web },
   { id: "pg-compare", category: "sell", title: "카드 수수료 비교", line: "결제사와 단말기의 수수료를 찾아 견줘요.", say: "카드 결제 수수료를 비교해 줘", status: "ready", tools: web },
   { id: "store-join", category: "sell", title: "온라인 스토어 입점 신청", line: "입점 신청서 내용을 채워요. 로그인과 인증은 직접.", say: "온라인 스토어 입점 신청 준비해 줘", status: "soon", tools: web, recipeId: "smartstore-join", selfSubmit: true },

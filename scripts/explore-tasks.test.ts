@@ -4,6 +4,7 @@ import { AGENT_RECIPES } from "../lib/agent/recipes";
 import { own } from "../lib/look/own-look.mjs";
 import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_TASK_EMOJI, EXPLORE_TASKS, EXPLORE_TOOLS, exploreCleanHash, exploreSentence, exploreStartHref, exploreTasksIn, exploreViewOf, type ExploreTask } from "../lib/explore/tasks";
 import { EXPLORE_SHEET_TEXT, EXPLORE_TASK_DETAILS, EXPLORE_TOOL_LINE } from "../lib/explore/task-details";
+import { PAID_OFFERS } from "../lib/talk/paid-offers";
 
 /*
  * 둘러보기(/plan/explore)의 규칙 — 일감 표(lib/explore/tasks.ts)와 화면 소스로 본다(크롬 없이 PR 마다 돈다).
@@ -21,6 +22,7 @@ import { EXPLORE_SHEET_TEXT, EXPLORE_TASK_DETAILS, EXPLORE_TOOL_LINE } from "../
  *   (h) 일감 시트 자료(2026-12-08 — lib/explore/task-details.ts 한 곳) — 62개 모두 ① 해 드리는 일 ② 미리 알려 주시면 좋아요 ③ 받는 것 ⑤ 쓰는 도구가 있고,
  *       '직접'이 들어간 일은 ④ 직접 하실 일이 정확히 한 곳(작업 설명서 손님 몫 또는 자료)에 있다. 준비 중인 일은 왜 아직인지 + 대신 할 '지금 되는 일'.
  *       같은 줄 복사 붙이기 · 지어낸 숫자 · 시간 장담이 없다. 시트는 대신 할 일을 링크가 아니라 단추로(맡기기 링크는 하나)
+ *   (j) 무료인 일(값 표 data/talk/paid-offers.json 의 paid: false)의 줄 · 시트는 결제를 말하지 않는다 — 따로 돈이 드는 주소 연결을 말할 때만(2026-12-27 사업계획서가 무료가 된 뒤에도 '결제는 직접'이 남아 있었다)
  *   (i) 보기 주소 — #showcase · #showcase/mine 만 사업 구경, 겹친 해시(#showcase#showcase)도 하나로 접힌다
  * 진짜로 눌러 보는 확인(375px 넘침)은 scripts/ui-rules.mjs 의 '둘러보기' 장면.
  */
@@ -175,6 +177,26 @@ for (const task of ready) {
     if (actions.some((action) => /제출|결제|납부|발행|서명|계약|신고/.test(action))) assert.ok(task.selfSubmit, `${task.id}: 작업 설명서에 손님이 직접 하는 일(${actions.join(" · ")})이 있다 — selfSubmit 을 붙이고 설명에 '직접'을 밝힌다`);
   }
   assert.ok(EXPLORE_TASKS.filter((task) => task.selfSubmit).length >= 5 && EXPLORE_TASKS.some((task) => task.selfSubmit && SELF.test(task.line)), "제출 · 결제가 들어가는 일이 표에 있다(이 규칙이 실제로 돈다)");
+}
+
+// ── (j) 무료인 일은 결제를 말하지 않는다 — 무엇이 무료인지는 값 표가 정한다 ──
+{
+  const NAMES: Record<string, RegExp> = { plan: /계획서/, homepage: /홈페이지/ };
+  const PAY = /결제|유료|구매|\d\s*원/, PAID_PART = /주소 연결|도메인/;
+  const wrong = (text: string) => PAY.test(text) && !PAID_PART.test(text);
+  // 이 규칙이 실제로 잡는지 — 고치기 전의 두 줄은 걸리고, 따로 돈이 드는 주소 연결 줄은 지나간다
+  for (const bad of ["대화로 정리한 내용으로 계획서를 써요. 결제는 직접.", "홈페이지 초안을 열어요. 공개와 결제는 직접."]) assert.ok(wrong(bad), `잡아야 하는 줄: ${bad}`);
+  assert.ok(!wrong("주소 연결이 필요하면 결제"), "따로 돈이 드는 주소 연결은 말해도 된다");
+  for (const offer of PAID_OFFERS.filter((item) => !item.paid && item.tools.length > 0)) {
+    const name = NAMES[offer.id];
+    assert.ok(name, `${offer.id}: 무료인 일이 늘었다 — 이 규칙의 이름 표에 더한다`);
+    const tasks = EXPLORE_TASKS.filter((task) => name.test(task.title));
+    assert.ok(tasks.length > 0, `${offer.id}: 찾아보기에 그 일감이 있다`);
+    for (const task of tasks) {
+      const detail = EXPLORE_TASK_DETAILS[task.id];
+      for (const text of [task.line, ...detail.does, ...detail.bring, ...detail.get, ...(detail.self ?? [])]) assert.ok(!wrong(text), `${task.id}: 무료인 일인데 결제를 말한다 — '${text}'`);
+    }
+  }
 }
 
 // ── (h) 일감 시트 자료 — 62개 모두 · 한 곳 · 그 일에 맞는 말 ──
