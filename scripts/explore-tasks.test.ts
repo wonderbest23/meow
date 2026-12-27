@@ -101,7 +101,7 @@ for (const task of ready) {
   assert.match(sheet, /<dialog /, "시트는 dialog(초점이 안에서 돌고 Esc 로 닫힌다)");
   assert.match(sheet, /showModal\(\)/, "막(바깥) 위에 뜬다");
   assert.match(sheet, /if \(event\.target === event\.currentTarget\) onClose\(\)/, "바깥(막)을 누르면 닫힌다(실측)");
-  assert.match(sheet, /onCancel=\{\(event\) => \{ event\.preventDefault\(\); onClose\(\); \}\}/, "Esc 로도 닫힌다");
+  assert.match(sheet, /onCancel=\{\(event\) => \{ event\.preventDefault\(\); if \(whole\) show\(false\); else onClose\(\); \}\}/, "Esc 로도 닫힌다(예시 전체를 보던 중이면 시트로 돌아온다)");
 }
 
 // ── (f) 시트의 번호 목록은 작업 설명서에서만 · 이모지 표는 참고 판(운영자)에서만 쓴다 ──

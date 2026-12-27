@@ -22,7 +22,8 @@ type Card = Pick<TalkArtifactCard, "artifactId" | "version">;
  * 문서 글 — 보기 시트와 파일 카드 미리보기(작게)가 같이 쓴다. 글은 말풍선과 같은 묶음 그리기(boundText — 짧은 괄호 무리 · 숫자 + 단위는 한 묶음)로:
  * 2026-12-10 점검 16차 23 보기 시트에서 '…매장 업무 (' / '사용자 (' 처럼 줄이 여는 괄호로 끝났다
  */
-export function DocBody({ spec }: { spec: DocSpec }) {
+export function DocBody({ spec, tight = false }: { spec: DocSpec; /** 옆으로 밀 수 없는 자리(찾아보기 예시의 첫 화면) — 표의 칸은 낱말마다 줄을 바꿔 폭에 다 들어온다. 금액과 단위만 붙인다 */ tight?: boolean }) {
+  const cellText = (cell: string) => (tight ? cell.replace(/(\d[만억천백]*) (?=[만억천백]*\s?(?:원|개|명|곳|장|일)(?![가-힣]))/g, "$1\u00a0") : boundText(cell));
   return <div className={styles.doc}>
     <h2>{boundText(spec.title)}</h2>
     {spec.sections.map((section, index) => <Fragment key={index}>
@@ -30,8 +31,8 @@ export function DocBody({ spec }: { spec: DocSpec }) {
       {section.blocks.map((block, at) => (block.type === "paragraph" ? <p key={at}>{boundText(block.text)}</p>
         : block.type === "bullets" ? <ul key={at}>{block.items.map((item, line) => <li key={line}>{boundText(item)}</li>)}</ul>
         : <div key={at} className={styles.scroller}><table data-fit={block.columns.length <= DOC_TABLE_FIT_COLUMNS ? "" : undefined}>
-          <thead><tr>{block.columns.map((cell, column) => <th key={column}>{boundText(cell)}</th>)}</tr></thead>
-          <tbody>{block.rows.map((row, line) => <tr key={line}>{row.map((cell, column) => <td key={column}>{boundText(cell)}</td>)}</tr>)}</tbody>
+          <thead><tr>{block.columns.map((cell, column) => <th key={column}>{cellText(cell)}</th>)}</tr></thead>
+          <tbody>{block.rows.map((row, line) => <tr key={line}>{row.map((cell, column) => <td key={column}>{cellText(cell)}</td>)}</tr>)}</tbody>
         </table></div>))}
     </Fragment>)}
   </div>;

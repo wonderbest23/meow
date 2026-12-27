@@ -53,6 +53,7 @@ export function talkArtifacts(input: { operator: boolean; config: LLMConfig; con
   if (!artifactsOpen(input.operator, input.env)) return undefined;
   const ai = aiArtifactAuthor(input.config, { signal: input.signal });
   const scoped = <T>(work: () => Promise<T>) => withUsageContext({ planId: input.context.planId ?? undefined, ownerHash: input.context.ownerHash }, work);
-  const author: ArtifactAuthor = syntheticPreviewEnabled() ? fakeArtifactAuthor : { miniapp: (ask) => scoped(() => ai.miniapp(ask)), document: (ask) => scoped(() => ai.document(ask)) };
+  // 미리보기의 문서 · 미니앱은 정해진 가짜 내용 — 일감 예시를 만들 때(scripts/task-samples/serve.sh)만 운영과 같은 길로 쓴다
+  const author: ArtifactAuthor = syntheticPreviewEnabled() && process.env.SYNTHETIC_ARTIFACT_AUTHOR !== "service" ? fakeArtifactAuthor : { miniapp: (ask) => scoped(() => ai.miniapp(ask)), document: (ask) => scoped(() => ai.document(ask)) };
   return { store: artifactStore(), author, image: imageEngineFrom(input.env ?? process.env, syntheticPreviewEnabled(), undefined, (ask) => scoped(() => aiSvgWriter(input.config, { signal: input.signal, business: input.business })(ask))), business: input.business };
 }

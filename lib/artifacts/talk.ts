@@ -34,6 +34,7 @@ const FAIL: Record<MakeFailure["code"], string> = {
   invalid: "what was made did not pass the checks - nothing was saved; say you could not make it and offer to try again with a simpler request",
   full: "the founder's storage is full - nothing was saved; say so and suggest deleting old items in 모음함",
   store_failed: "could not save it right now - nothing was saved; say so in one short line",
+  unchanged: `nothing in it changed, so nothing was saved - never say it was changed. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, only values the founder wrote go in: tell the founder in one or two short lines what to write for the part they asked about (for example "4대보험은 가입", "가게 주소는 서울 마포구 …", "특약은 …"), then make it again with \`fields\``,
   engine_off: "image making is not connected yet - say 오늘창업 is preparing it (\"준비하고 있어요\")",
 };
 
@@ -91,10 +92,11 @@ export async function makeSignDocument(context: TalkToolContext, input: { title:
  * 문서 틀이 있는 종류(근로계약서)면 코드가 칸 값으로 문서를 쓴다 — 작성자(AI)를 부르지 않는다. 고칠 때는 예전 판의 칸 값 위에 이번 대화의 값.
  * 2026-12-10 점검 16차 23: 작성자가 쓴 계약서에 칸 표로 알아볼 수 없는 '확인 필요'가 여덟 군데 남아 그대로 서명 카드가 나갔다(lib/integrations/document-fields.ts templateDoc)
  */
-function templateBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string): { build?: (previous: DocSpec | undefined) => DocSpec | null } {
+function templateBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string): { build?: (previous: DocSpec | undefined, asBefore?: boolean) => DocSpec | null } {
   if (!kindTemplate(kind)) return {};
   const now = typeof context.now === "function" ? context.now() : new Date();
-  return { build: (previous) => templateDoc(kind, { ...readFields(kind, previous), ...values }, title, now) };
+  // asBefore: 이번 값 없이 앞 판의 칸 값만으로 — 고친 것이 있는지 견줄 때(lib/artifacts/service.ts makeDocument)
+  return { build: (previous, asBefore) => templateDoc(kind, { ...readFields(kind, previous), ...(asBefore ? {} : values) }, title, now) };
 }
 /*
  * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).

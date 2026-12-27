@@ -77,7 +77,11 @@ document.getElementById("add").addEventListener("submit",function(e){e.preventDe
 </script></body></html>`;
 
 export const fakeArtifactAuthor: ArtifactAuthor = {
-  async miniapp(ask) { return FAKE_MINIAPP_HTML.replace("할 일 목록", ask.title.replace(/[<>&"]/g, "") || "미니앱").replace("<title>미니앱</title>", `<title>${ask.title.replace(/[<>&"]/g, "") || "미니앱"}</title>`); },
+  async miniapp(ask) {
+    const plain = (text: string) => text.replace(/[<>&"]/g, "").slice(0, 60), name = plain(ask.title) || "미니앱";
+    // 고칠 때는 부탁한 말이 앱에 한 줄로 보인다 — 진짜 작성자처럼 고친 판은 앞 판과 다르다(같은 글이면 새 판이 생기지 않는다 · lib/artifacts/service.ts)
+    return FAKE_MINIAPP_HTML.replace("할 일 목록", name).replace("<title>미니앱</title>", `<title>${name}</title>`).replace('<p id="count"></p>', `<p id="count"></p>${ask.previous ? `<p>${plain(ask.brief)}</p>` : ""}`);
+  },
   async document(ask) {
     return { title: ask.title, sections: [
       { title: "요약", blocks: [{ type: "paragraph", text: ask.brief.slice(0, 300) || "부탁하신 내용을 정리했어요." }, { type: "bullets", items: ["첫째 항목(미리보기)", "둘째 항목(미리보기)"] }] },

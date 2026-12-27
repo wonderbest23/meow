@@ -22,6 +22,7 @@ export type DocField = {
   /** 문서에 쓸 때 바꾸는 값 */ show?: Record<string, string>;
   /** 날짜에 해가 없으면 다가오는 날의 해 */ year?: "upcoming";
   /** 손님이 말하지 않으면 코드가 정하는 값 */ derive?: "today";
+  /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true;
 };
 type FieldParse = { split: string; marker: string; tails: string; honor: string; unknown: string; notNames: string[]; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
@@ -82,6 +83,8 @@ export function givenFields(kind: DocumentAskKind | null | undefined, lines: rea
   return out;
 }
 
+/** AI 가 make_document fields 로 넘기는 칸 — 꼭 필요한 칸 + 표가 허락한 칸(ask_ai) */
+const fromTool = (field: DocField) => field.required || field.ask_ai === true;
 /** 값이 손님 말에 있나(빈칸 · 쉼표 · 가운뎃점은 견주지 않는다) — AI 가 넘긴 값을 믿기 전에 */
 const saidIn = (value: string, lines: readonly string[]) => { const needle = flat(value); return needle.length > 0 && lines.some((line) => flat(String(line ?? "")).includes(needle)); };
 /**
@@ -90,7 +93,7 @@ const saidIn = (value: string, lines: readonly string[]) => { const needle = fla
 export function documentFieldValues(kind: DocumentAskKind | null | undefined, lines: readonly string[], fromAi?: unknown): Record<string, string> {
   const out = givenFields(kind, lines);
   const ai = fromAi && typeof fromAi === "object" ? fromAi as Record<string, unknown> : {};
-  for (const field of kindFields(kind).filter((item) => item.required)) {
+  for (const field of kindFields(kind).filter(fromTool)) {
     const given = typeof ai[field.id] === "string" ? (ai[field.id] as string).trim() : "";
     const value = given ? cleanValue(field, given) : "";
     // 정해진 말로 바꾼 값('계좌이체' → '근로자 명의 계좌로 입금')은 AI 가 넘긴 글이 손님 말에 있는지로 본다
@@ -344,8 +347,8 @@ export function kindSigner(kind: DocumentAskKind | null | undefined, spec: DocSp
 /** AI 도구 입력 모양 — make_document 의 fields(표의 칸마다 한 글). 표에 칸이 있는 문서 종류의 이름 */
 export function fieldsSchema(kinds: readonly DocumentAskKind[]): { type: "object"; description: string; properties: Record<string, { type: "string"; description: string }> } {
   const properties: Record<string, { type: "string"; description: string }> = {};
-  // AI 가 넘기는 자리는 서명에 꼭 필요한 칸만 — 연락처 · 생년월일 같은 개인 정보 칸은 도구 입력에 두지 않는다(agent-identity 시험: 도구 입력에 본인 정보 자리 없음). 그런 칸은 손님 말에서 코드가 찾는다
-  for (const kind of kinds) for (const field of kindFields(kind)) if (field.required) properties[field.id] ??= { type: "string", description: `${field.label} (needed to sign)` };
+  // AI 가 넘기는 자리는 서명에 꼭 필요한 칸과 표가 허락한 칸(ask_ai)만 — 연락처 · 생년월일 같은 개인 정보 칸은 도구 입력에 두지 않는다(agent-identity 시험: 도구 입력에 본인 정보 자리 없음). 그런 칸은 손님 말에서 코드가 찾는다
+  for (const kind of kinds) for (const field of kindFields(kind)) if (fromTool(field)) properties[field.id] ??= { type: "string", description: `${field.label} (${field.required ? "needed to sign" : "only if the founder said it"})` };
   const names = kinds.filter((kind) => kindFields(kind).length).map((kind) => kind.title).join(", ");
   return { type: "object", description: `Only for these documents: ${names}. Every value the founder gave in this chat for each field, copied exactly as they wrote it (for example worker_name 김민지, wage 11,000원, shop_name, owner_name, shop_address). Leave out a field they did not give - never guess.`, properties };
 }

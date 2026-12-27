@@ -33,6 +33,7 @@ export const EXPLORE_SHEET_TEXT = {
   sample: "이렇게 만들어져요",
   sampleTag: "(예시)",
   sampleOpen: "전체 보기",
+  back: "뒤로 가기",
   more: "자세히",
   self: "직접 하실 일",
   tools: "쓰는 도구",

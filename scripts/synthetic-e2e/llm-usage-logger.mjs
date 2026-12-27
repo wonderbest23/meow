@@ -8,7 +8,9 @@ const LOG = process.env.LLM_USAGE_LOG || "/tmp/llm-usage.jsonl";
 const MAX_KRW = Number(process.env.LLM_MAX_KRW) || 20000;
 const RATE = Number(process.env.AI_COST_KRW_PER_USD) || 1400;
 // 100만 토큰당 달러(lib/llm/cost.ts 와 같은 값) — 입력 · 출력 · 캐시 읽기
-const PRICES = [["claude-opus-5-5", 4, 20, 0.2], ["claude-opus-5", 5, 25, 0.5], ["claude-sonnet-5-5", 2, 10, 0.2], ["claude-haiku", 1, 5, 0.1]];
+const PRICES = [["claude-opus-5-6", 4, 20, 0.2], ["claude-opus-5-5", 4, 20, 0.2], ["claude-opus-5", 5, 25, 0.5], ["claude-sonnet-5-6", 2, 10, 0.1], ["claude-sonnet-5-5", 2, 10, 0.1], ["claude-haiku", 1, 5, 0.1]];
+// 웹 검색 한 번 — 토큰 값과 따로 낸다(lib/llm/cost.ts WEB_SEARCH_USD_PER_REQUEST 와 같은 값). 상한이 이 돈도 센다
+const SEARCH_USD = 10 / 1000;
 const priceOf = model => PRICES.find(([p]) => String(model).startsWith(p)) ?? [model, 5, 25, 0.5];
 
 let spentKrw = 0;
@@ -16,7 +18,7 @@ if (existsSync(LOG)) for (const line of readFileSync(LOG, "utf8").split("\n")) {
 
 function costKrw(model, u) {
   const [, input, output, cacheRead] = priceOf(model);
-  const usd = ((u.input_tokens ?? 0) * input + (u.output_tokens ?? 0) * output + (u.cache_read_input_tokens ?? 0) * cacheRead + (u.cache_creation_input_tokens ?? 0) * input * 1.25) / 1e6;
+  const usd = ((u.input_tokens ?? 0) * input + (u.output_tokens ?? 0) * output + (u.cache_read_input_tokens ?? 0) * cacheRead + (u.cache_creation_input_tokens ?? 0) * input * 1.25) / 1e6 + (u.server_tool_use?.web_search_requests ?? 0) * SEARCH_USD;
   return Math.round(usd * RATE * 10) / 10;
 }
 
