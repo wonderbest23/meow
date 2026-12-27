@@ -1,10 +1,10 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
-import { askPromises, askSigner, holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showPromises, showSignedDocument, signerFromDocument } from "../sign-link/tool";
+import { askPromises, askSigner, holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showPromises, showSignedDocument, signerFromDocument, signShown } from "../sign-link/tool";
 import { makeSignDocument } from "../artifacts/talk";
 import { heardOf, keepsPromises, ofThisTalk, personValues, whoseContract } from "./contract-person";
-import { askWhich, differs, documentHere, spokenDocument, toldTerms, whichContract, type Which } from "./which-contract";
+import { askWhich, differs, documentHere, spokenDocument, toldTerms, whichContract, type Which, misnamed } from "./which-contract";
 import { carriesTerms, owedBlanks, signAllTerms, signFlowKind, signTermsGate } from "./sign-follow";
 import { givenFields, kindFields, kindTitle, readFields, signerField } from "./document-fields";
 import { onlySigning, openPromises, promiseFields, termsOn, touches, writtenPromises } from "./document-promises";
@@ -187,6 +187,8 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
     const held = await holdUnready(context, doc, callId);
     if (held) return held;
     const days = Math.min(14, Math.max(1, Math.round(typeof input.days === "number" && Number.isFinite(input.days) ? input.days : 7)));
+    const shown = signShown(context, doc);
+    if (shown) return shown;
     const ticket = await integrations.signTicket({ id: callId, provider: signing.entry.id, artifactId: doc.artifactId, version: doc.version, title: doc.title, signer, days });
     const rows = [
       { name: "문서", value: doc.title },
@@ -221,7 +223,7 @@ async function freshSignDocument(context: TalkToolContext, { whose, reply }: Whi
   const theirs = read[signerField(kind) ?? ""] ?? "", other = !whose.id && Boolean(whose.name && theirs) && theirs !== whose.name;
   const written = other ? {} : read, heard = heardOf(context, whose), wrote = writtenPromises(kind, written);
   // 이번 말이 준 칸 값(이름은 '토요일이 근무일이에요'처럼 잘못 읽힐 수 있어 누구 계약서인지 정한 답을 쓴다). 한 말에 두 사람의 조건('김민지는 11,500원, 이수진은 11,000원으로')이면 코드가 쓰지 않는다 — 누구 값인지 AI 가 읽는다
-  const key = signerField(kind) ?? "", { [key]: _loose, ...given } = givenFields(kind, [latest]), told: Record<string, string> = { ...given, ...(read[key] && whose.signer !== read[key] ? { [key]: whose.signer } : {}) }, onPromise = !whose.mixed && promiseFields(kind).some((field) => touches(kind, field, written[field.id] ?? "", latest)), said = toldTerms(kind, latest, onPromise ? {} : read);
+  const key = signerField(kind) ?? "", { [key]: _loose, ...given } = givenFields(kind, [latest]), told: Record<string, string> = { ...given, ...(read[key] && whose.signer !== read[key] ? { [key]: whose.signer } : {}) }, onPromise = !whose.mixed && promiseFields(kind).some((field) => touches(kind, field, written[field.id] ?? "", latest)), said = [...toldTerms(kind, latest, onPromise ? {} : read), ...(!reply && misnamed(whose, read[key] ?? "", latest) ? [key] : [])];
   const own = kindFields(kind).filter((field) => said.includes(field.id)), both = whose.mixed && own.length > 0;
   // 적힌 값과 다른 값 — 이 대화에서 쓴 계약서(약속이 적힌 것도)의 적힌 값은 코드가 바꾸지 않는다. 빈 칸만 채운다
   //   2026-12-28 독립 대조: '한 명 더 뽑았어요. 시급 10,500원에 …'에 AI 가 앞 직원의 서명만 부르자 앞 직원 계약서의 시급 · 요일이 바뀌고 서명 카드가 나갔다

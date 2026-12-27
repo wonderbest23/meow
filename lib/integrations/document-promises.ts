@@ -2,7 +2,7 @@ import raw from "../../data/talk/document-asks.json";
 import { saidByFounder, squashSaid } from "../talk/said";
 import type { DocumentAskKind } from "./document-asks";
 import { BLANK, cleanValue, givenFields, kindFields, type DocField } from "./document-fields";
-import { numbersIn } from "./numbers-said";
+import { amountsIn, moneyIn, numbersIn } from "./numbers-said";
 
 /*
  * 계약서의 약속 칸(표의 ask_ai — 4대 보험 · 그 밖의 약속) — 뜻은 AI 가 읽고, 코드는 그 근거가 손님 말에 있는지만 본다.
@@ -32,18 +32,23 @@ const SHORT = 4;
 const TURNED = /^(?:을|를|은|는|이|가|도|하지|하진|하지는|하기|하기는|할)?(?:절대|전혀|아직|좀|생각|마음|계획)?(?:은|이|도)?(?:안|않|못|말고|말아|빼|아니|없|싫|어려|어렵|무리|힘들|곤란|나중|할까|할지|하나요|되나요|인가요|어떻게|달라고|(?:하|들|넣으)?면(?:안|못)|해야(?:하나|할까|되나))/;
 /** 바로 앞 글자가 뜻을 뒤집나 — '미가입해요'의 '가입해요' */
 const DENIED = /(?:미|비|안|못|불)$/;
-const cutShort = (needle: string, whole: Iterable<string>) => { let cut = false; for (const line of whole) { const at = line.indexOf(needle); if (at < 0) continue; if (!TURNED.test(line.slice(at + needle.length)) && !DENIED.test(line.slice(0, at))) return false; cut = true; } return cut; };
+/** 뒤이어 거둔 말인가 — '식대는 주기로' ← '주기로 했다가 취소했어요' */
+const UNDONE = new RegExp((raw as unknown as { promiseUndone: string }).promiseUndone);
+const cutShort = (needle: string, whole: Iterable<string>) => { let cut = false; for (const line of whole) { const at = line.indexOf(needle); if (at < 0) continue; const rest = line.slice(at + needle.length); if (!TURNED.test(rest) && !UNDONE.test(rest) && !DENIED.test(line.slice(0, at))) return false; cut = true; } return cut; };
 function grounded(quotes: readonly string[], said: readonly string[]): boolean {
   const parts = [...new Set(quotes.flatMap((quote) => quote.split(/[.!?\n]+/)).map(squashSaid).filter(Boolean))], whole = new Set(said.flatMap(sentences));
   return parts.length > 0 && parts.every((needle) => (needle.length < SHORT ? whole.has(needle) : saidByFounder(needle, said) && !cutShort(needle, whole)));
 }
 /** 값의 수가 모두 근거로 댄 그 문장에 있나 — 대화 전체를 보면 '매달 10일'의 10 이 '교통비 월 10만원'의 근거가 된다 */
-const numbersSaid = (value: string, quotes: readonly string[]) => { const all = new Set(quotes.flatMap(numbersIn)); return numbersIn(value).every((number) => all.has(number)); };
+const numbersSaid = (value: string, quotes: readonly string[]) => { const all = new Set(quotes.flatMap(numbersIn)), money = new Set(quotes.flatMap(amountsIn)); return numbersIn(value).every((number) => all.has(number)) && moneyIn(value).every((amount) => money.has(amount)) && spanSaid(value, quotes); };
+/** 금액 앞의 '월 · 주 · 연'도 근거와 같아야 한다 — '월 5만원'이라고 했는데 '주 5만원'으로 적지 않게. 근거에 그런 말이 아예 없으면 보지 않는다 */
+const SPANS = { 월: /월|달/, 주: /(?<![가-힣])(?:매주|주(?![가-힣])|일주일|한\s*주)|주(?=\s*\d)/, 연: /(?<![가-힣])(?:매년|연|년|일\s*년)|해마다/ };
+const spanSaid = (value: string, quotes: readonly string[]) => { const from = quotes.join("\n"), said = Object.entries(SPANS).filter(([, mark]) => mark.test(from)).map(([span]) => span); return !said.length || [...value.matchAll(/(?<![가-힣])매?(월|주|연)\s*(?=\d)/g)].every(([, span]) => said.includes(span!)); };
 
 /** 약속마다(가운뎃점 · 쉼표로 나눈 것) 그 낱말 하나는 근거로 댄 문장에 있나 — 지어낸 특약('무단결근 시 벌금')이 아무 문장이나 대고 들어가지 않게 */
 function worded(value: string, quotes: readonly string[]): boolean {
   const from = quotes.join("\n"), squashed = quotes.map(squashSaid).join("\n");
-  return HEAVY.every((heavy) => !heavy.test(value) || heavy.test(from)) && partsOf(value).every((part) => { const words = wordsOf(part); return !words.length || words.some((word) => squashed.includes(word.slice(0, 2))); });
+  return HEAVY.every((heavy) => !heavy.test(value) || heavy.test(from)) && partsOf(value).every((part) => { const words = wordsOf(part), found = words.filter((word) => squashed.includes(word.slice(0, 2))).length; return !words.length || (found > 0 && found * 3 >= words.length); });
 }
 /** 약속 하나하나 · 그 안의 낱말(어느 말에나 나오는 것은 뺀다) */
 const partsOf = (value: string) => value.split(/\s*[·,;()]\s*(?!\d{3})|\s+(?:및|그리고)\s+/).filter(Boolean), wordsOf = (part: string) => (part.match(/[가-힣]{2,}/g) ?? []).filter((word) => !COMMON.test(word));
@@ -57,7 +62,7 @@ export function readPromises(kind: DocumentAskKind | null | undefined, fromAi: u
     const given = ai[field.id];
     if (given === undefined || given === null) continue;
     const { value, said: from } = typeof given === "object" ? given as { value?: unknown; said?: unknown } : { value: given, said: undefined };
-    const text = typeof value === "string" || typeof value === "number" ? String(value).trim() : "", quotes = (Array.isArray(from) ? from : [from]).filter((item): item is string => typeof item === "string").slice(0, 12).map((item) => item.slice(0, 600));
+    const text = typeof value === "string" || typeof value === "number" ? String(value).trim().replace(/\s*\n\s*/g, " · ") : "", quotes = (Array.isArray(from) ? from : [from]).filter((item): item is string => typeof item === "string").slice(0, 12).map((item) => item.slice(0, 600));
     // 글이 아닌 값 · '확인 필요'는 약속이 아니다 — 적지 않고 다시 묻는다
     const odd = value !== undefined && value !== null && (typeof value === "object" || typeof value === "boolean" || text.includes(BLANK)), clean = text && !odd ? cleanValue(field, text) : "";
     if (!text && !odd && !quotes.length) continue;

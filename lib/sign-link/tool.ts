@@ -137,6 +137,13 @@ export function askSigner(context: TalkToolContext): Record<string, unknown> {
 const said = (value: string, lines: readonly string[]) => { const needle = squashName(value); return needle.length > 0 && lines.some((line) => squashName(String(line ?? "")).includes(needle)); };
 const clip = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
+/** 이 차례에 이 문서의 서명 카드를 이미 냈나 — AI 가 한 걸음에 만들기와 서명을 함께 부르면 같은 문서에 서명 카드가 둘 나갔다. 처음이면 적어 두고 null */
+export function signShown(context: TalkToolContext, doc: { artifactId: string; version: number }): Record<string, unknown> | null {
+  const key = `${doc.artifactId}:${doc.version}`, turn = context.turn;
+  if (turn?.signed?.includes(key)) return { status: "waiting_for_approval", sent: false, narrated: true, note: "The signing card for this very document is already shown in this turn, so no second one was made. For another document pass its own id. Write nothing." };
+  if (turn) (turn.signed ??= []).push(key);
+  return null;
+}
 export async function runOwnSignature(context: TalkToolContext, input: Record<string, unknown>, callId: string): Promise<unknown> {
   const integrations = context.integrations;
   if (!integrations?.ownSign) return { error: "signature requests are not available right now" };
@@ -154,6 +161,8 @@ export async function runOwnSignature(context: TalkToolContext, input: Record<st
   const name = fixed ?? asked;
   if (!name || (fixed === null && !said(name, context.said))) return { error: "the founder did not give this signer name in the chat - ask them for it" };
   const days = Math.min(SIGN_LIMITS.maxDays, Math.max(SIGN_LIMITS.minDays, Math.round(typeof input.days === "number" && Number.isFinite(input.days) ? input.days : 7)));
+  const shown = signShown(context, doc);
+  if (shown) return shown;
   const ticket = await integrations.signTicket({ id: callId, provider: "own", artifactId: doc.artifactId, version: doc.version, title: doc.title, signer: { name, via: "link", contact: "" }, days, ...(sender ? { sender } : {}) });
   const rows = [
     { name: "문서", value: doc.title },
