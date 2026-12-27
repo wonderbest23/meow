@@ -309,7 +309,7 @@ async function main() {
     const cards = read("app/plan/talk/TalkCards.tsx");
     assert.match(cards, /<CardTitle title=\{`\$\{card\.title\} 만들기`\} tag=\{CARD_STATUS\["confirm-plan"\]\[state\.step\]\} state=\{state\.step\} \/>/, "사업계획서 만들기: 단계마다 제목 옆 표");
     for (const literal of cards.matchAll(/set\(\{ step: "\w+", line: "([^"]*)" \}\)|line: card\.optional \? PLAN_OFFER : "([^"]*)"/g)) assert.equal(cardHelperLine(literal[1] ?? literal[2] ?? ""), "", `사업계획서 만들기 사실 줄 '${literal[1] ?? literal[2]}'`);
-    assert.deepEqual(Object.keys(text.CARD_STATUS["confirm-plan"]).sort(), ["declined", "direction", "failed", "idle", "login", "pay", "started", "starting"], "단계 모두 표가 있다");
+    assert.deepEqual(Object.keys(text.CARD_STATUS["confirm-plan"]).sort(), ["declined", "direction", "failed", "idle", "limit", "login", "started", "starting"], "단계 모두 표가 있다(결제 단계는 없다 — 2026-12-27 무료)");
     // 서류 표 — 서류 표 체크리스트(task)면 있어요 수 / 공무원 확인을 뺀 수, 서류가 없으면 표 없음(수는 한 곳 documentsCount — scripts/rule-doc-card-count.test.ts)
     const { WORK_SOURCE_LABEL } = await import("../lib/work/types");
     assert.equal(text.documentsTag({ ready: 0, total: 3, task: "t", rows: [{ source: WORK_SOURCE_LABEL.make, status: "customer" }, { source: WORK_SOURCE_LABEL.issue, status: "customer", has: true }, { source: WORK_SOURCE_LABEL.check, status: "customer" }] }), "준비 1/2");

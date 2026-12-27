@@ -100,7 +100,7 @@ for (let seed = 1; seed <= 400; seed++) {
 
 // 5) 입력칸 회색 글 — 상태마다 한 줄(규칙 표 한 곳). 사실만: 계획서가 없으면 '완성'이라 하지 않는다(2026-12-01 사장님)
 {
-  const base = { hasPlan: true, question: false, waitingQuestion: false, designing: false, directionShown: false, writing: false, documents: false, missing: 0, paid: false, unpaid: false, planPane: true, editable: true };
+  const base = { hasPlan: true, question: false, waitingQuestion: false, designing: false, directionShown: false, writing: false, documents: false, missing: 0, planPane: true, editable: true };
   const pick = (over: Partial<typeof base>) => composerState({ ...base, ...over });
   assert.equal(pick({ hasPlan: false }), "first");
   assert.equal(pick({ question: true }), null, "질문 중에는 질문마다 맞는 예시");
@@ -108,10 +108,10 @@ for (let seed = 1; seed <= 400; seed++) {
   assert.equal(pick({ designing: true }), "designing");
   assert.equal(pick({ directionShown: true }), "designed");
   assert.equal(pick({ directionShown: true, writing: true }), "writing");
-  assert.equal(pick({ directionShown: true, documents: true, missing: 9, unpaid: true }), "preview");
-  assert.equal(pick({ directionShown: true, documents: true, missing: 3, paid: true, editable: false }), "partial");
-  assert.equal(pick({ directionShown: true, documents: true, paid: true, editable: false }), "done");
-  assert.equal(pick({ directionShown: true, documents: true, paid: true, editable: false, planPane: false }), "other-pane");
+  assert.equal(pick({ directionShown: true, documents: true, missing: 9 }), "partial", "첫 항목만 받아 둔 예전 계획서도 이어서 쓰는 계획서다(결제 안내 없음 — 2026-12-27 무료)");
+  assert.equal(pick({ directionShown: true, documents: true, missing: 3, editable: false }), "partial");
+  assert.equal(pick({ directionShown: true, documents: true, editable: false }), "done");
+  assert.equal(pick({ directionShown: true, documents: true, editable: false, planPane: false }), "other-pane");
   assert.match(composerPlaceholder("designed", true), /^사업 방향이 정리됐어요! .*사업계획서를 만들어 보세요/);
   assert.match(composerPlaceholder("designed", false), /^방향이 정리됐어요! 계획서를 만들어 보세요$/);
   assert.equal(composerPlaceholder("done", true), "사업계획서가 완성됐어요! 궁금한 점을 물어보세요");
@@ -141,7 +141,7 @@ for (let seed = 1; seed <= 400; seed++) {
     if (input.confirming) { assert.equal(state, "confirm-change", `${label}: 바꾸기 카드가 있으면 늘 그 안내`); continue; }
     assert.notEqual(state, "confirm-change", label);
     if (input.documents) assert.ok(state !== "designed" && state !== "designing" || input.designing && !input.waitingQuestion && !input.question, `${label}: 계획서가 있는데 '방향 정리' 안내`);
-    if (state === "done") assert.ok(input.documents && !input.unpaid, `${label}: 계획서가 없거나 결제 전인데 '완성'`);
+    if (state === "done") assert.ok(input.documents, `${label}: 계획서가 없는데 '완성'`);
     if (state) assert.ok(COMPOSER_PLACEHOLDERS[state], label);
   }
 }

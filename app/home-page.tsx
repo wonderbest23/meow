@@ -210,7 +210,7 @@ function Home({
               <ul className="home-footer-notes">
                 <li>인공지능 생성 내용은 반드시 원문과 현장 자료로 확인해 주세요.</li>
                 <li>사진과 화면 예시는 AI로 만든 브랜드 이미지와 가상 사업 예시이며 실제 고객이나 실적이 아니에요.</li>
-                <li>전체 문서 생성과 파일 내려받기는 결제 후 이용할 수 있어요.</li>
+                <li>사업계획서 만들기와 파일 내려받기는 로그인하면 무료예요.</li>
               </ul>
             </div>
             <p className="home-footer-credits">

@@ -6,7 +6,7 @@ import { amountRanges } from "../client/amount-highlight";
  *   무엇을 = data/talk/card-text.json emphasis 한 곳(카드 종류마다 역할 또는 '없음'), 그리는 부품 = components/talk-key-value.tsx KeyValue, 생김새 = lib/look/ours.json emphasis.
  *   한 카드에 역할은 emphasisLimit 가지까지 — 강조가 죽지 않게. 규칙 시험: scripts/rule-key-values.test.ts · scripts/ui-rules.d/key-values.mjs
  */
-type Entry = { roles?: Record<string, string>; pairs?: string[]; prefix?: string; first?: boolean; quiet?: string[]; none?: string };
+type Entry = { roles?: Record<string, string>; pairs?: string[]; words?: string[]; prefix?: string; first?: boolean; quiet?: string[]; none?: string };
 const TABLE: Readonly<Record<string, Entry>> = table.emphasis;
 export type KeyKind = keyof typeof table.emphasis;
 /** 굵게 할 자리 — 카드 종류와 그 종류의 역할(표에 있어야 그린다) */
@@ -43,7 +43,9 @@ export function keyRanges(text: string, kind?: KeyKind): [number, number][] {
   // 표의 prefix(기간 말 '월 ' 따위)가 금액 바로 앞에 있으면 함께 — 앞 금액이 끝난 자리보다 앞으로는 가지 않는다
   const prefix = kind && TABLE[kind]?.prefix ? new RegExp(TABLE[kind].prefix!) : null;
   let last = 0;
-  const found = amountRanges(plain);
+  // 표의 words('무료' 따위) — 숫자가 아닌 값. 낱말 첫머리에서만('유무료'의 '무료'는 아님)
+  const words = (kind && TABLE[kind]?.words) || [];
+  const found = [...amountRanges(plain), ...words.flatMap((word) => [...plain.matchAll(new RegExp(`(?<![가-힣A-Za-z0-9])${word}`, "g"))].map((match): [number, number] => [match.index, match.index + word.length]))].sort((a, b) => a[0] - b[0]);
   // first — 값 줄의 대표 값(첫 금액) 하나만
   return (kind && TABLE[kind]?.first ? found.slice(0, 1) : found).map(([start, end]): [number, number] => {
     const before = prefix?.exec(plain.slice(last, start));

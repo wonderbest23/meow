@@ -43,10 +43,10 @@ assert.ok(!intake.slice(notice, notice + 1200).includes("NextStepAction"), "실�
 // 계획서 칸의 파란 단추와 그 실패 안내 — 단추가 남아 있어 다시 누를 수 있다
 const workspace = read("app/plan/document/DocumentWorkspace.tsx");
 assert.doesNotMatch(workspace, /RewriteConfirm|계획서에 반영하기"/, "계획서 칸에도 다시 쓰기 단추가 없다(2026-11-30)");
-assert.match(workspace, /const factEditable = factEditAllowed\(factGate\);/, "결제한 계획서의 '직접 고치기'는 글자 편집기(lib/plan-builder/fact-edit-gate)");
+assert.match(workspace, /const factEditable = factEditAllowed\(factGate\);/, "쓴 계획서의 '직접 고치기'는 글자 편집기(lib/plan-builder/fact-edit-gate)");
 assert.match(workspace, /\{facts\.error && <span className=\{styles\.factError\} role="alert">/, "계획서 칸에서 반영이 실패해도 안내가 보인다");
-// 결제 전이면 같은 자리에 결제 단추가 온다(결제 전에는 다시 써 주지 않는다 — 2026-11-29)
-assert.match(workspace, /\{factsUnapplied && props\.lockedOutline && <AppButton [^>]*onClick=\{props\.lockedOutline\.onPay\}>결제하기 →<\/AppButton>\}/, "결제 전에 고친 답은 결제하면 그 답으로 전체를 쓴다");
+// 2026-12-27 무료 — 계획서 칸 어디에도 결제 단추가 없다
+assert.doesNotMatch(workspace, /결제하기|onPay|\/plan\/pay/, "계획서 칸이 결제로 보내지 않는다");
 // 계획서 칸에서 반영이 잠시 실패하면(503 · 연결 끊김) 안내 옆에 [다시 시도] — 대화 칸 알림과 같다. 횟수 모자람(402)·로그인(401)·충돌(409)은 지금처럼 각자의 안내
 const factEdit = read("app/plan/document/FactEdit.tsx");
 assert.equal(factEdit.match(/\.\.\.\(command\.action === "prepare" \? \{ retry: true \} : \{\}\)/g)?.length, 2, "잠시 실패(서버 오류 · 연결 끊김)일 때만 다시 시도");

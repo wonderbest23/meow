@@ -17,8 +17,8 @@ import { StatusBadge } from "../../../components/status-badge";
 import { CardTitle } from "../../../components/card-tag";
 import { CARD_STATUS, cardFactLine, documentsDone, documentsTag } from "../../../lib/talk/card-text";
 import { TalkPill } from "../../../components/talk-pill";
-import { nativePlatform } from "../../../lib/native-app";
 import { planOfferLine } from "../../../lib/talk/paid-offers";
+import { PLAN_LIMIT_CODE } from "../../../lib/payments/domain";
 import { APPROVAL_DECLINE } from "../../../lib/agent/run/approval";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
 import { TalkRestCard } from "../../../components/talk-rest-cards";
@@ -132,29 +132,23 @@ function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind;
 /*
  * ── 확인 카드: 사업계획서 만들기 ── 비용이 큰 일이라 손님이 눌러야 시작한다. 기존 길(/api/plan/chat)을 그대로 부른다.
  * 생김새는 승인 카드 부품 그대로(명세 09 §5-1 — components/agent-approval-card.module.css): 흰 카드 · 제목 · [취소] / 동사 한 단어 · 질문은 카드 다음 말풍선. 상태는 제목 옆 작은 표(만들기 전 · 방향 정리 중 · 만드는 중 …
- * — data/talk/card-text.json status['confirm-plan'], 2026-12-11 사장님 '상태는 제목 옆 작은 표'. 예전 이름–값 '상태' 줄은 없앴다), 표가 말하지 않는 사실(1~2분 걸려요 · 결제한 뒤에 만들어요 · 실패 까닭)만 표 아래 작은 한 줄. 누르면 곧바로 답한 모양(카드 회색 · 고른 쪽 ✓ · 안 고른 쪽 짙은 회색).
- * 결제 · 로그인이 필요하거나 시작하지 못했으면 같은 카드가 다시 열리고 오른쪽 단추가 [결제] · [로그인] · [다시 만들기]가 된다(기존 흐름 그대로 — 결제 화면 · 로그인 화면으로 간다).
+ * — data/talk/card-text.json status['confirm-plan'], 2026-12-11 사장님 '상태는 제목 옆 작은 표'. 예전 이름–값 '상태' 줄은 없앴다), 표가 말하지 않는 사실(무료예요 · 1~2분 걸려요 · 실패 까닭)만 표 아래 작은 한 줄. 누르면 곧바로 답한 모양(카드 회색 · 고른 쪽 ✓ · 안 고른 쪽 짙은 회색).
+ * 로그인이 필요하거나 시작하지 못했으면 같은 카드가 다시 열리고 오른쪽 단추가 [로그인] · [다시 만들기]가 된다. 오늘 몫을 다 쓴 것은 실패가 아니다 — 표는 '내일 가능', 까닭 한 줄, 단추는 [만들기] 그대로. 계획서는 누구에게나 무료라 결제 갈래가 없다(2026-12-27).
  */
-type PlanState = { step: "idle" | "direction" | "starting" | "started" | "pay" | "login" | "failed" | "declined"; line: string };
+type PlanState = { step: "idle" | "direction" | "starting" | "started" | "login" | "limit" | "failed" | "declined"; line: string };
 /** 오른쪽 실행 단추 글 — 승인 카드처럼 동사 한 단어(짧은 명사구) */
-const PLAN_VERB = { make: "만들기", retry: "다시 만들기", pay: "결제", login: "로그인" } as const;
+const PLAN_VERB = { make: "만들기", retry: "다시 만들기", login: "로그인" } as const;
 const PLAN_QUESTION = "사업계획서를 지금 만들까요?";
-/** 고르는 옵션 카드의 아래 줄 — 값을 쓸지는 표 한 곳(data/talk/paid-offers.json)이 기기마다 정한다(lib/talk/paid-offers.ts planOfferLine). 기기를 모르는 첫 그림은 값 없이 */
-const PLAN_OFFER = planOfferLine(null);
-type IntakeReply = { plan?: { coach?: { revision?: number; design?: unknown }; intake?: { job?: { status?: string; kind?: string } | null }; hasDocuments?: boolean } | null; message?: string; code?: string; started?: boolean; pay?: boolean; login?: boolean };
+/** 고르는 옵션 카드의 아래 줄 — 표 한 곳(data/talk/paid-offers.json · lib/talk/paid-offers.ts planOfferLine) */
+const PLAN_OFFER = planOfferLine();
+type IntakeReply = { plan?: { coach?: { revision?: number; design?: unknown }; intake?: { job?: { status?: string; kind?: string } | null }; hasDocuments?: boolean } | null; message?: string; code?: string; started?: boolean; login?: boolean };
 const INTAKE = { "content-type": "application/json", "x-business-intake": "2" };
 const requestId = () => crypto.randomUUID();
 
 function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extract<TalkCard, { kind: "confirm-plan" }>; onPlanReady(): void; questionClassName: string }) {
   const router = useRouter();
-  /*
-   * 고르는 옵션 카드(card.optional — lib/talk/plan-optional.ts)는 표 아래 한 줄에 값을 먼저 보인다(기존 대화의 '사업계획서 만들기' 아래 줄과 같은 말 — app/plan/chat/BusinessIntake.tsx payNote).
-   * 앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다(값 자리는 표 한 곳 data/talk/paid-offers.json — AI 글도 같은 표). 결제 화면은 [만들기]를 고른 뒤에만(아래 go — 기존 길 그대로).
-   */
+  /* 고르는 옵션 카드(card.optional — lib/talk/plan-optional.ts)는 표 아래 한 줄에 무료라는 말을 먼저 보인다 */
   const [state, setState] = useState<PlanState>({ step: "idle", line: card.optional ? PLAN_OFFER : "" });
-  useEffect(() => {
-    if (card.optional) setState((now) => (now.step === "idle" ? { ...now, line: planOfferLine(nativePlatform() ?? "web") } : now));
-  }, [card.optional]);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const set = (next: PlanState) => { if (alive.current) setState(next); };
@@ -184,22 +178,21 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
         }
         if (!now?.plan?.coach?.design) return failed();
       }
-      // ② 작성 시작 — 결제 전에는 첫 항목만, 그 뒤는 결제 화면으로(기존 규칙 그대로)
+      // ② 작성 시작 — 무료. 오늘 몫을 다 썼으면 서버가 그 까닭을 글로 준다
       set({ step: "starting", line: "" });
       const started = await post("prepare", now.plan.coach.revision ?? 0);
       if (started.body.started) { onPlanReady(); return set({ step: "started", line: "몇 분 걸려요. 여기서 계속 이야기해도 돼요." }); }
-      if (started.status === 402 || started.body.pay) return set({ step: "pay", line: "나머지 항목은 결제한 뒤에 만들어요." });
       if (started.status === 401 || started.body.login) return set({ step: "login", line: "" });
+      if (started.body.code === PLAN_LIMIT_CODE && started.body.message) return set({ step: "limit", line: started.body.message });
       return failed(started.status >= 500 ? undefined : started.body.message);
     } catch { failed(); }
   }
 
-  /* 답한 모양 — 만드는 중 · 시작함은 [만들기]를 고른 것, [취소]를 누르면 취소를 고른 것. 결제 · 로그인 · 실패는 다시 묻는 카드(아무것도 고르지 않음) */
+  /* 답한 모양 — 만드는 중 · 시작함은 [만들기]를 고른 것, [취소]를 누르면 취소를 고른 것. 로그인 · 실패는 다시 묻는 카드(아무것도 고르지 않음) */
   const chosen = state.step === "declined" ? "decline" : state.step === "direction" || state.step === "starting" || state.step === "started" ? "approve" : null;
-  const verb = state.step === "pay" ? PLAN_VERB.pay : state.step === "login" ? PLAN_VERB.login : state.step === "failed" ? PLAN_VERB.retry : PLAN_VERB.make;
+  const verb = state.step === "login" ? PLAN_VERB.login : state.step === "failed" ? PLAN_VERB.retry : PLAN_VERB.make;
   const go = () => {
     if (chosen) return;
-    if (state.step === "pay") return router.push(`/plan/pay?${query}`);
     if (state.step === "login") return router.push(`/account?next=${encodeURIComponent(`/plan/talk?${query}`)}`);
     void make();
   };

@@ -396,7 +396,8 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
       assert.doesNotMatch(studio, /쉽게 보기|plan-summary|usePlanView/, "작업실 머리의 계획서 단추는 내려받기 하나");
       assert.doesNotMatch(read("../app/plan/document/DocumentWorkspace.module.css"), /\.pager \{[^}]*position:sticky/, "장 넘기기는 글 아래 제자리 — 떠서 본문을 가리지 않는다");
     }
-    assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /props\.lockedOutline && !props\.writing && !factMode && <section className=\{styles\.lockedOutline\}/);
+    // 2026-12-27 무료 — 결제로 잠근 목차 대신 아직 안 쓴 항목을 이어서 쓰게 한다
+    assert.doesNotMatch(read("../app/plan/document/DocumentWorkspace.tsx"), /lockedOutline|결제/);
     /* 계획서를 쓰기 전에는 페이지 메뉴에 꺼진 계획서 도구(목차 · 내려받기 · 직접 고치기)를 두지 않는다 */
     assert.match(read("../app/plan/studio/Studio.tsx"), /\.\.\.\(rightTab === "plan" && planTools \? \[/);
   }
@@ -407,7 +408,7 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   // 작업실에서는 상담 버튼을 띄우지 않는다(대화 입력칸 · 마무리 단추와 겹쳤다)
   assert.match(read("../components/support-chat-visibility.ts"), /pathname === "\/plan\/studio"/);
   // 결제 결과의 작성 시작 — 작업실로 보낼 수 있을 때만 작업실, 아니면 예전 대화의 start=1(작업실이 예전 대화로 되돌릴 때도 start=1 을 싣는다)
-  assert.match(read("../app/plan/pay/result/PlanPayResult.tsx"), /startsDocument \? \(STUDIO_REDIRECT \? studioHref\(planId!, "chat", \{ start: "1", paid: "1" \}\) : `\/plan\/chat\?/);
+  assert.match(read("../app/plan/pay/result/PlanPayResult.tsx"), /startsDocument \? \(STUDIO_REDIRECT \? studioHref\(planId!, "chat", \{ start: "1" \}\) : `\/plan\/chat\?/);
   assert.match(studio, /`\$\{businessChatHref\(planId\)\}\$\{start \? `&start=\$\{encodeURIComponent\(start\)\}` : ""\}`/);
 }
 

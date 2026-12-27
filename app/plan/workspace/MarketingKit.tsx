@@ -26,16 +26,14 @@ export default function MarketingKitPanel({ plan, onSaved }: { plan: Plan; onSav
   const [saved, setSaved] = useState<Saved | null>(() => readSaved(plan));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [needsPayment, setNeedsPayment] = useState(false);
 
   async function generate() {
     if (busy) return;
-    setBusy(true); setMessage(""); setNeedsPayment(false);
+    setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/plan/marketing-kit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planId: plan.id }) });
       const data = await response.json().catch(() => null) as { kit?: MarketingKit; generatedAt?: string; error?: { code?: string; message?: string } } | null;
       if (response.status === 401) { openLogin(); return; }
-      if (response.status === 402) { setNeedsPayment(true); setMessage(data?.error?.message ?? "결제한 사업에서 만들 수 있어요."); return; }
       if (!response.ok || !data?.kit || !data.generatedAt) { setMessage(data?.error?.message ?? "홍보 키트를 만들지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
       const next = { kit: data.kit, generatedAt: data.generatedAt };
       if (!saveAnswers(MARKETING_KIT_KEY, next as unknown as Record<string, unknown>, plan.id)) { setMessage("만든 글을 저장하지 못했어요. 사업을 다시 열어 주세요."); return; }
@@ -66,7 +64,6 @@ export default function MarketingKitPanel({ plan, onSaved }: { plan: Plan; onSav
       <div><strong>홍보 키트 · SNS 4주 운영표</strong><p>계획서의 상품·고객·채널로 {labels.placeIntro}, {labels.openingMessage}, {labels.flyer}, 첫 게시물 3개, {labels.reviewRequest}, 4주 SNS 운영표를 한 번에 만들어요.</p></div>
     </div>
     <AppButton variant={kit ? "secondary" : "primary"} className={kit ? styles.secondary : styles.primary} disabled={busy} onClick={() => void generate()}>{busy ? "만드는 중… (1분 안팎)" : kit ? <><RefreshCw size={16} aria-hidden="true" />다시 만들기</> : "홍보 키트 만들기"}</AppButton>
-    {needsPayment && <Link className={styles.textLink} href={`/plan/pay?planId=${encodeURIComponent(plan.id)}&planType=${encodeURIComponent(plan.planType)}&product=plan`}>사업계획서 결제하고 홍보 키트 열기</Link>}
     {message && <p role="status">{message}</p>}
     {kit && <>
       <small>만든 날 {new Date(saved!.generatedAt).toLocaleDateString("ko-KR")} · [가격]·[주소]처럼 대괄호는 직접 채워 주세요. 후기·실적은 넣지 않았어요.</small>

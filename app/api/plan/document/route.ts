@@ -1,6 +1,7 @@
 import { renderPdf, renderDocx, type BusinessDocument, type DocumentProjectMeta } from "../../../../lib/delivery/document-renderer";
 import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
+import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { coachDocumentSnapshot } from "../../../../lib/plan-builder/coach-document";
 import { documentBusiness } from "../../../../lib/plan-builder/document-context";
@@ -14,6 +15,9 @@ export const runtime = "nodejs";
 import { assemblePlanForm, type PlanFormInput, type PlanFormSection as SectionInput } from "../../../../lib/delivery/plan-form";
 
 export async function POST(req: Request) {
+  // 로그인만 하면 누구나 받을 수 있어(2026-12-27 무료) 파일 만들기를 끝없이 부르지 못하게 한다
+  const limited = await enforceRateLimit("plan-document", req, { limit: 30, windowMs: 10 * 60_000, message: "파일 요청이 너무 많아요. 잠시 후 다시 받아 주세요." });
+  if (limited) return limited;
   const body = (await req.json().catch(() => ({}))) as {
     title?: string;
     format?: "pdf" | "docx";
@@ -25,16 +29,10 @@ export async function POST(req: Request) {
     business?: { name?: string; description?: string; industry?: string; region?: string; stage?: string };
   };
 
-  /*
-   * 내보내기는 유료 구간이다 — 무료 초입은 '답변 작성 + 앞 2개 섹션 생성'까지.
-   * 화면만 가리면 API 직접 호출로 뚫리므로 여기서 막는다.
-   */
+  // 내려받기는 로그인한 사람에게 무료다(2026-12-27 계획서 무료) — 화면만 가리면 직접 호출로 뚫리므로 여기서 본다
   const access = await resolvePlanAccess(body.planType, typeof body.planId === "string" ? body.planId : undefined);
   if (!access.authenticated) {
     return new Response(JSON.stringify({ error: "login_required", message: "로그인 후 이용할 수 있어요." }), { status: 401, headers: { "Content-Type": "application/json" } });
-  }
-  if (!access.paid) {
-    return new Response(JSON.stringify({ error: "payment_required", message: "PDF·Word 내려받기는 결제 후 이용할 수 있어요." }), { status: 402, headers: { "Content-Type": "application/json" } });
   }
 
   let manualReview: string[] = [];

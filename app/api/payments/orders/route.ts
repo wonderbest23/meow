@@ -7,12 +7,12 @@ import { reorderTarget } from "../../../../lib/payments/reorder";
 
 export async function POST(request: Request) {
   /*
-   * 예전 계좌이체 신청 창구 — 결제는 이제 카드(/plan/pay)로만 받는다(약관 2026-10-05).
+   * 예전 계좌이체 신청 창구 — 사업계획서는 무료가 됐고(2026-12-27), 도메인 결제는 카드(/plan/pay)로만 받는다.
    * 이미 받은 계좌이체 주문의 조회(GET)·환불은 그대로 둔다.
    */
   void request;
   return NextResponse.json(
-    { error: { code: "PAYMENT_METHOD_NOT_AVAILABLE", message: "계좌이체 신청은 종료됐어요. 결제는 사업계획서 화면에서 카드로 진행해 주세요.", retryable: false } },
+    { error: { code: "PAYMENT_METHOD_NOT_AVAILABLE", message: "계좌이체 신청은 끝났어요. 사업계획서는 이제 무료라 결제 없이 만들 수 있어요.", retryable: false } },
     { status: 410 },
   );
 }

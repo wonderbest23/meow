@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import Module, { createRequire } from "node:module";
 import type { ServerPlan, ServerPlanState } from "../lib/plan-builder/plan-server-store";
-import { TERMS_VERSION } from "../lib/payments/domain";
+import { PLAN_FREE_DAILY_LIMIT, TERMS_VERSION } from "../lib/payments/domain";
+import { chaptersForType } from "../lib/plan-builder/blueprint";
 
 type Generation = {
   revision: number; runId: string; keys: string[]; paid: boolean;
@@ -19,6 +20,8 @@ function deferred() {
 }
 
 async function main() {
+  // 끝까지 가야 통과 — 중간에 멈추면(풀리지 않는 기다림) node 가 조용히 0 으로 끝나 '통과'로 보였다(2026-12-27). 맨 끝에서만 0 으로 바꾼다
+  process.exitCode = 1;
   Object.assign(process.env, {
     NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "",
     NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_ANON_KEY: "", RATE_LIMIT_BACKEND: "memory",
@@ -80,14 +83,13 @@ async function main() {
       await saveHook(args[1], args[2]);
       return store.savePlanState(...args);
     } });
-    let owner = "", authenticated = true, paid = true, freeLimit = false;
+    let owner = "", authenticated = true, paidBefore = false;
     let accessHook: () => Promise<void> = async () => undefined;
-    mock("../lib/api-auth", { requireGuestIdentity: async () => ({ hash: owner, userId: authenticated ? "fixture-user" : null }) });
+    mock("../lib/api-auth", { requireGuestIdentity: async () => ({ hash: owner, userId: authenticated ? owner : null }) });
     mock("../lib/rate-limit", { enforceRateLimit: async () => null });
     mock("../lib/plan-builder/access", {
-      resolvePlanAccess: async () => { await accessHook(); return { authenticated, paid, paidPlanIds: new Set<string>() }; },
-      freePlanLimitReached: () => freeLimit,
-      checkSectionAccess: (_access: unknown, key: string) => ["overview/summary", "overview/problem"].includes(key) ? "ok" : "locked",
+      // 2026-12-27 부터 로그인하면 열려 있다(paid) — 하루 몫은 진짜 free-plan.ts 가 메모리로 센다(검사마다 다른 계정)
+      resolvePlanAccess: async () => { await accessHook(); return { authenticated, paid: authenticated, paidBefore, userId: authenticated ? owner : null }; },
     });
     const attempts: Dispatch[] = [], workflows = new Map<string, string>();
     let statusUnavailable = false, bindingAvailable = true;
@@ -116,14 +118,16 @@ async function main() {
     const { COACH_KEY, COACH_TYPES, readCoach } = require("../lib/plan-builder/coach") as typeof import("../lib/plan-builder/coach");
     const { INTAKE_KEY } = require("../lib/plan-builder/intake-types") as typeof import("../lib/plan-builder/intake-types");
     const { createIntake, readIntake } = require("../lib/plan-builder/intake-core") as typeof import("../lib/plan-builder/intake-core");
+    const { readIntakePayload } = require("../app/plan/chat/intake-ui/model") as typeof import("../app/plan/chat/intake-ui/model");
     const { updateIntakeJob } = require("../lib/plan-builder/intake-service") as typeof import("../lib/plan-builder/intake-service");
 
+    const ALL_KEYS = chaptersForType(COACH_TYPES.startup).flatMap(chapter => chapter.sections.map(section => `${chapter.id}/${section.id}`));
     let passed = 0;
     const failures: string[] = [];
     async function check(name: string, run: () => Promise<void>) {
       owner = `prepare-test-${randomUUID()}`;
-      authenticated = paid = quotaAvailable = bindingAvailable = true;
-      quotaThrows = statusUnavailable = freeLimit = false; quotaReads = 0;
+      authenticated = quotaAvailable = bindingAvailable = true;
+      quotaThrows = statusUnavailable = paidBefore = false; quotaReads = 0;
       usage = { count: 0, error: null }; packs = { data: [], error: null }; orders = { data: [], error: null };
       attempts.length = networkCalls.length = 0; workflows.clear();
       saveHook = async () => undefined; accessHook = async () => undefined; createHook = async () => undefined;
@@ -149,8 +153,8 @@ async function main() {
       if (options.preview) plan.answers.__coach_generation = { revision: 1, runId: "coach-preview", keys: ["overview/summary"], paid: false, receipts: [], dispatchState: "reserved" };
       if (options.freeUsed) plan.answers.__coach_generation = { revision: 1, runId: "coach-earlier", keys: [], paid: false, receipts: [], dispatchState: "reserved", freeReflects: [at, at, at, at, at] };
       if (options.allWritten) {
-        for (const key of ["overview/summary", "overview/problem"]) plan.sections[key] = { markdown: `Written ${key}`, html: `<p>Written ${key}</p>`, generatedAt: at, coachRevision: 1 };
-        plan.answers.__coach_generation = { revision: 1, runId: "coach-paid-earlier", keys: ["overview/summary", "overview/problem"], paid: true, receipts: [], dispatchState: "dispatched" };
+        for (const key of ALL_KEYS) plan.sections[key] = { markdown: `Written ${key}`, html: `<p>Written ${key}</p>`, generatedAt: at, coachRevision: 1 };
+        plan.answers.__coach_generation = { revision: 1, runId: "coach-paid-earlier", keys: ALL_KEYS, paid: true, receipts: [], dispatchState: "dispatched" };
       }
       await store.savePlanState(owner, store.normalizeState({ plans: [plan], activePlanId: id }));
       return id;
@@ -172,7 +176,7 @@ async function main() {
       if (options.scope) headers["x-business-intake-owner"] = options.scope;
       const response = await POST(new Request("http://localhost/api/plan/chat", { method: "POST", headers,
         body: JSON.stringify({ action: "prepare", planId: id, revision: options.revision ?? 2, requestId, ...(options.message ? { message: options.message } : {}) }) }));
-      return { status: response.status, body: await response.json() as { started?: boolean; code?: string; flowVersion?: number; plan?: { planId: string }; login?: boolean } };
+      return { status: response.status, body: await response.json() as { started?: boolean; code?: string; message?: string; flowVersion?: number; plan?: { planId: string }; login?: boolean } };
     }
 
     await check("legacy prepare reserves atomically and completed replay never dispatches twice", async () => {
@@ -307,7 +311,7 @@ async function main() {
     });
 
     await check("the first paid run rewrites a stale preview section without a quota lookup or a free reflect (2026-11-29)", async () => {
-      // 결제 전에 첫 항목을 받고 답을 고친 뒤 결제한 손님 — 횟수 확인이 죽어 있어도 첫 작성은 시작하고, 무료 반영 번수를 쓰지 않는다
+      // 예전에 첫 항목만 받고 답을 고친 손님 — 무료가 된 뒤 전체 첫 작성을 시작하고, 무료 반영 번수를 쓰지 않는다
       const id = await seed({ section: true, preview: true }), before = attempts.length;
       const started = await prepare(id, randomUUID());
       assert.equal(started.status, 200, JSON.stringify(started.body));
@@ -326,25 +330,33 @@ async function main() {
       assert.equal(attempts.length, 1); assert.equal(quotaReads, 0);
       // 다 쓰고 나면(쓴 항목만 남음) 더는 시작하지 않는다
       workflows.set(generation.runId, "complete");
-      await mutate(id, plan => { plan.sections["overview/problem"] = { markdown: "Written", html: "<p>Written</p>", generatedAt: new Date().toISOString(), coachRevision: 2 }; });
+      await mutate(id, plan => { for (const key of ALL_KEYS) plan.sections[key] ??= { markdown: "Written", html: "<p>Written</p>", generatedAt: new Date().toISOString(), coachRevision: 2 }; });
       const closed = await prepare(id, randomUUID());
       assert.equal(closed.status, 409); assert.equal(closed.body.code, "rewrite_closed"); assert.equal(attempts.length, 1);
     });
 
-    await check("unpaid plans get the first section once, then are sent to payment", async () => {
-      paid = false;
-      const id = await seed();
-      assert.equal((await prepare(id)).status, 200);
-      const { keys } = (await read(id)).generation!;
-      assert.equal(keys.length, 1, "only the first section is written before payment"); assert.equal(attempts.length, 1);
-      await mutate(id, plan => { plan.sections[keys[0]] = { markdown: "First", html: "<p>First</p>", generatedAt: new Date().toISOString(), coachRevision: 2 }; });
-      const saved = (await read(id)).state;
-      const again = await prepare(id);
-      assert.equal(again.status, 402); assert.equal(again.body.code, "payment_required");
-      assert.deepEqual((await read(id)).state, saved); assert.equal(attempts.length, 1, "no second free run");
-      freeLimit = true;
-      const other = await seed(), limited = await prepare(other);
-      assert.equal(limited.status, 402, "the free document limit sends new plans to payment"); assert.equal(attempts.length, 1);
+    await check("the plan is free: everything is written at once, a third new plan today waits for tomorrow, a started plan continues (2026-12-27)", async () => {
+      const ids: string[] = [];
+      for (let index = 0; index < PLAN_FREE_DAILY_LIMIT; index++) {
+        const id = await seed();
+        ids.push(id);
+        assert.equal((await prepare(id)).status, 200);
+        assert.deepEqual((await read(id)).generation!.keys, ALL_KEYS, "every section, not a first-section preview");
+      }
+      const extra = await seed({ intake: true }), saved = (await read(extra)).state;
+      process.env.NEXT_PUBLIC_BUSINESS_INTAKE_V2 = "1"; // 화면이 부르는 입구로
+      const limited = await prepare(extra, randomUUID(), { v2: true });
+      process.env.NEXT_PUBLIC_BUSINESS_INTAKE_V2 = "0";
+      assert.equal(limited.status, 429); assert.equal(limited.body.code, "plan_daily_limit"); assert.ok(/내일 다시/.test(limited.body.message ?? "") && !/결제/.test(limited.body.message ?? ""), String(limited.body.message));
+      // 화면(BusinessIntake)이 이 답을 읽을 수 있어야 까닭이 보인다 — 못 읽는 모양이면 '작성을 시작하지 못했어요'만 남는다
+      const seen = readIntakePayload(limited.body); assert.equal(seen?.code, "plan_daily_limit"); assert.equal(seen?.message, limited.body.message); assert.equal(seen?.plan?.planId, limited.body.plan?.planId);
+      assert.deepEqual((await read(extra)).state, saved, "a refused start changes nothing"); assert.equal(attempts.length, PLAN_FREE_DAILY_LIMIT, "no AI work for a refused start");
+      // 이미 시작한 계획서를 이어 쓰는 것은 몫을 더 쓰지 않는다
+      workflows.set((await read(ids[0])).generation!.runId, "complete");
+      assert.equal((await prepare(ids[0])).status, 200); assert.equal(attempts.length, PLAN_FREE_DAILY_LIMIT + 1);
+      // 예전에 돈을 낸 계획서는 오늘 몫과 상관없이 쓴다
+      paidBefore = true;
+      assert.equal((await prepare(extra)).status, 200);
     });
 
     await check("a finished first paid run with a skipped section resumes it at the same revision, still the first run", async () => {
@@ -503,7 +515,7 @@ async function main() {
 
     await check("legacy completed generation is adopted without another workflow", async () => {
       const id = await seed(), runId = "coach-legacy-fixture";
-      await mutate(id, plan => { plan.answers.__coach_generation = { revision: 2, runId, keys: ["overview/summary", "overview/problem"], paid: true }; });
+      await mutate(id, plan => { plan.answers.__coach_generation = { revision: 2, runId, keys: ALL_KEYS, paid: true }; });
       workflows.set(runId, "complete");
       assert.equal((await prepare(id)).status, 200);
       assert.equal(attempts.length, 0); assert.equal((await read(id)).generation!.runId, runId);
@@ -518,6 +530,7 @@ async function main() {
 
     console.log(`business intake prepare: ${passed} passed, ${failures.length} failed (memory and mocked boundaries only)`);
     assert.deepEqual(failures, []);
+    process.exitCode = 0;
   } finally {
     globalThis.fetch = originalFetch;
     for (const [id, original] of originals) {

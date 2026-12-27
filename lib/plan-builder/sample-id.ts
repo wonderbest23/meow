@@ -12,6 +12,9 @@ export function isSamplePlan(planId: string | null | undefined): boolean {
   return isSampleId(planId ?? null);
 }
 
+/** 공개 예시에서 실제 가게 이름과 매물 주소를 가린 표 아래에 붙는 한 줄(scripts/bake-plan-sample.mts) */
+export const SAMPLE_MASK_NOTE = "※ 예시라서 가게 이름과 주소는 가렸습니다. 내 계획서에는 찾은 곳의 주소가 함께 나옵니다.";
+
 /** 내 사업 목록의 '완성 예시'에 보이는 샘플 */
 export const LISTED_SAMPLE_IDS: ReadonlySet<string> = new Set(["sample_banchan_easy", "sample_pilates"]);
 

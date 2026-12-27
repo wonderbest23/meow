@@ -9,9 +9,10 @@ import { emptyCoach, generateAndSaveCoach, updateCoachJob } from "../../../../li
 import { COACH_JOB_KEY, readCoachJob, isCoachJobActive, isCoachJobStale, type CoachJob } from "../../../../lib/plan-builder/coach-job-types";
 import { reconcileCoachJob } from "../../../../lib/plan-builder/coach-job-status";
 import { serverPersistenceMode } from "../../../../lib/persistence";
-import { loadFreeUsedDeletedIds, loadPlanState, savePlanState, type ServerPlan } from "../../../../lib/plan-builder/plan-server-store";
+import { loadPlanState, savePlanState, type ServerPlan } from "../../../../lib/plan-builder/plan-server-store";
 import { chaptersForType } from "../../../../lib/plan-builder/blueprint";
-import { checkSectionAccess, freePlanLimitReached, resolvePlanAccess } from "../../../../lib/plan-builder/access";
+import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
+import { planLimitResponse, startFreePlan } from "../../../../lib/plan-builder/free-plan";
 import { PREVIEW_SECTION_COUNT } from "../../../../lib/plan-builder/free-tier";
 import { COACH_KEY, COACH_TYPES, readCoach, coachDocumentRevision } from "../../../../lib/plan-builder/coach";
 import { coachDocumentSnapshot } from "../../../../lib/plan-builder/coach-document";
@@ -158,18 +159,11 @@ async function preparePlan(ownerHash: string, planId: string | undefined, input:
       const access = await resolvePlanAccess(plan.planType, plan.id);
       if (!access.authenticated) return json({ message: "대화는 보관했어요. 로그인 후 초안을 만들 수 있어요.", login: true }, 401);
       if (receipt?.accepted) return json({ plan: publicPlan(plan), started: true, paid: receipt.paid });
-      // 결제 전에는 첫 항목만 한 번 써서 보여 준다(free-tier.ts PREVIEW_SECTION_COUNT) — 이미 썼거나 무료 문서 수를 넘겼으면 결제로. 화면은 이 응답을 받으면 결제 화면으로 보낸다.
-      const allKeys = chaptersForType(plan.planType).flatMap(chapter => chapter.sections.map(section => `${chapter.id}/${section.id}`));
-      const previewKeys = allKeys.slice(0, PREVIEW_SECTION_COUNT);
-      // 무료 문서 수는 지운 문서(본문이 있던 것)까지 센다 — 지우고 새로 만들어 다시 무료가 되지 않게(lib/plan-builder/access.ts)
-      const freeUsedDeleted = access.paid ? [] : await loadFreeUsedDeletedIds(ownerHash);
-      const previewLeft = previewKeys.some(key => !plan.sections[key]?.markdown) && !freePlanLimitReached(plan.id, state.plans, access.paidPlanIds, freeUsedDeleted);
-      if (!access.paid && !previewLeft) return json({ code: "payment_required", message: "나머지 항목은 결제 후에 작성해요. 결제 화면으로 이동할게요.", pay: true }, 402);
       if (coach.revision !== input.revision) return prepareConflict();
       if (!coach.ready) return json({ message: "먼저 어떤 사업인지 대화로 알려 주세요." }, 400);
       const coachJob = readCoachJob(plan.answers);
       if (isCoachJobActive(coachJob) && !isCoachJobStale(coachJob!)) return prepareConflict();
-      const keys = access.paid ? allKeys.filter(key => checkSectionAccess(access, key) === "ok") : previewKeys;
+      const keys = chaptersForType(plan.planType).flatMap(chapter => chapter.sections.map(section => `${chapter.id}/${section.id}`));
       const workflow = await binding();
       if (!workflow) return prepareUnavailable();
       const revision = coachDocumentRevision(coach);
@@ -191,17 +185,22 @@ async function preparePlan(ownerHash: string, planId: string | undefined, input:
         if (status === null) return prepareUnavailable();
         if (!["complete", "errored", "terminated"].includes(status)) return prepareConflict();
       }
-      // 결제 뒤 첫 작성을 이어 쓰는 작업(같은 기준)은 그대로 첫 작성으로 본다
+      // 첫 작성을 이어 쓰는 작업(같은 기준)은 그대로 첫 작성으로 본다
       const resumesFree = !reusable && existing?.revision === revision && existing.free === true;
-      // 결제 뒤 첫 작성 — 결제 전에 써 둔 첫 항목이 그 뒤(결제 전) 고친 답과 안 맞으면 함께 다시 쓴다. 처음 쓰는 일의 일부다
+      // 예전에 첫 항목만 먼저 받아 둔 계획서(free-tier.ts)의 전체 첫 작성 — 그 항목이 뒤에 고친 답과 안 맞으면 함께 다시 쓴다
       const firstPaidRun = access.paid && existing?.paid === false && Object.values(plan.sections).filter(section => section?.markdown).length <= PREVIEW_SECTION_COUNT;
       /*
-       * 그 밖에는 이미 쓴 항목을 AI로 다시 쓰지 않는다(대표 결정 2026-11-30). 결제 뒤에는 답도 바꿀 수 없어(intake-service paidLocked) 보통 여기 오지 않는다 —
-       * 예전에 결제 뒤 답을 바꾼 계획서만 남는다. 아직 못 쓴 항목이 있으면 그것만 쓰고(항목 작성이 이미 쓴 항목을 건너뛴다, section-service), 없으면 시작하지 않는다.
+       * 그 밖에는 이미 쓴 항목을 AI로 다시 쓰지 않는다(대표 결정 2026-11-30). 쓰기 시작한 뒤에는 답도 바꿀 수 없어(intake-service paidLocked) 보통 여기 오지 않는다 —
+       * 예전에 답을 바꾼 계획서만 남는다. 아직 못 쓴 항목이 있으면 그것만 쓰고(항목 작성이 이미 쓴 항목을 건너뛴다, section-service), 없으면 시작하지 않는다.
        */
       const stale = !reusable && !firstPaidRun && !resumesFree && staleRewriteCount(plan.sections, revision, keys) > 0;
       if (stale && !keys.some(key => { const section = plan.sections[key]; return !section?.markdown && !section?.edited && !section?.locked; })) return json({ code: REWRITE_CLOSED_CODE, message: REWRITE_CLOSED_MESSAGE }, 409);
       const free = firstPaidRun || resumesFree;
+      // 새로 쓰기 시작하는 계획서만 오늘 몫을 하나 쓴다 — 접수해 둔 작업을 잇거나 이미 시작한 계획서를 이어 쓰는 것은 세지 않는다(free-plan.ts)
+      if (!reusable) {
+        const start = await startFreePlan({ userId: access.userId ?? "", ownerHash, planId: plan.id, paidBefore: access.paidBefore });
+        if (!start.ok) return planLimitResponse(start.reason);
+      }
       const runId = reusable ? existing!.runId : `coach-${createHash("sha256").update(`${ownerHash}\0${planId}\0${input.requestId}`).digest("hex").slice(0, 48)}`;
       const legacy = existing ? { ...(Array.isArray(existing.freeReflects) && existing.freeReflects.length ? { freeReflects: existing.freeReflects } : {}), ...(typeof existing.freeReflectsTotal === "number" ? { freeReflectsTotal: existing.freeReflectsTotal } : {}) } : {};
       const generation: PrepareGeneration = reusable ? existing! : { revision, runId, keys, paid: access.paid, receipts: existing?.receipts ?? [], dispatchState: "reserved", ...(free ? { free: true } : {}), ...legacy };

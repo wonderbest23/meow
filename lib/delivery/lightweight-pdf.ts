@@ -63,12 +63,19 @@ export function tableLead(heights: readonly number[]): number {
   const total = heights.reduce((sum, height) => sum + height, 0) + 15;
   return total <= KEEP_TABLE_WHOLE || (heights.length <= 3 && total <= PAGE_BODY) ? total : heights[0] + (heights[1] ?? 0) + 3;
 }
-/** 이 줄 앞에서 쪽을 넘길까 — 안 들어가면 넘기고, 마지막 한 줄만 다음 쪽에 홀로 남게 되면 그 앞 줄부터 함께 넘긴다. room 은 이 쪽에 남은 높이 */
-export function breakTableBefore(heights: readonly number[], at: number, room: number): boolean {
+/**
+ * 이 줄 앞에서 쪽을 넘길까 — 안 들어가면 넘기고, 마지막 한 줄만 다음 쪽에 홀로 남게 되면 그 앞 줄부터 함께 넘긴다. room 은 이 쪽에 남은 높이,
+ * tail 은 표 바로 아래 딸린 줄(출처 · 안내)의 높이 — 마지막 줄은 딸린 줄까지 들어갈 때만 이 쪽에 둔다
+ */
+export function breakTableBefore(heights: readonly number[], at: number, room: number, tail = 0): boolean {
   if (at < 1) return false;
-  if (heights[at] + 3 > room) return true;
-  return at > 1 && at === heights.length - 2 && heights[at] + heights[at + 1] + 3 > room;
+  if (heights[at] + 3 + (at === heights.length - 1 ? tail : 0) > room) return true;
+  return at > 1 && at === heights.length - 2 && heights[at] + heights[at + 1] + 3 + tail > room;
 }
+/** 딸린 줄은 이 높이(안내 대여섯 줄)까지 위의 글과 붙여 둔다 — 더 길면 넘치는 만큼은 이어 쓴다 */
+const KEEP_TAIL = 120;
+/** 상자는 이 높이까지 통째로 옮긴다 — 한 쪽에서 위의 제목들(장 · 절 · 소제목과 여는 말)이 놓일 자리를 뺀 만큼. 더 길면 쪽마다 나눠 그려 제목과 떨어지지 않게 한다 */
+const KEEP_QUOTE_WHOLE = PAGE_BODY - 160;
 /** 쪽을 넘겨 나누는 문단은 앞뒤 쪽에 이만큼 줄을 남긴다 */
 const MIN_SPLIT_LINES = 2;
 /** 제목이 다음 덩어리까지 내려다보는 깊이 — 장 → 절 → 소제목 → 여는 문장 → 표. 모자라면 아래 제목만 다음 쪽으로 가고 장 제목이 홀로 남는다 */
@@ -317,9 +324,9 @@ class PdfLayout {
 
   /** 마지막으로 그린 글의 첫 줄이 놓인 쪽 — 목차 쪽수가 쓴다 */
   private started: PdfPage | null = null;
-  /** mark: 첫 줄 앞 표시('◦' · '-' · '※' · '1.') — 둘째 줄부터는 표시 뒤 글에 맞춘다. 글보다 먼저 그린다(파일에서 글을 복사하면 그린 차례로 나온다) */
-  text(text: string, options: { size?: number; color?: string; indent?: number; gap?: number; bold?: boolean; width?: number; mark?: string } = {}) {
-    const { mark, color, bold } = options, size = options.size ?? FORM.body, left = LEFT + (options.indent ?? 0);
+  /** tail: 바로 아래 딸린 줄의 높이 — 끝 두 줄은 그것과 같은 쪽에 둔다. mark: 첫 줄 앞 표시('◦' · '-' · '※' · '1.') — 둘째 줄부터는 표시 뒤 글에 맞춘다. 글보다 먼저 그린다(파일에서 글을 복사하면 그린 차례로 나온다) */
+  text(text: string, options: { size?: number; color?: string; indent?: number; gap?: number; bold?: boolean; width?: number; mark?: string; tail?: number } = {}) {
+    const { mark, color, bold, tail = 0 } = options, size = options.size ?? FORM.body, left = LEFT + (options.indent ?? 0);
     const hang = mark ? Math.max(STEP - 2, this.textWidth(`${mark} `, size)) : 0;
     const width = (options.width ?? CONTENT_WIDTH - (options.indent ?? 0)) - hang, gap = options.gap ?? 8;
     const lineHeight = size * FORM.leading;
@@ -331,7 +338,7 @@ class PdfLayout {
       first = false;
     };
     /* 긴 문단은 통째로 다음 쪽으로 미루지 않고 이어 쓴다(몇 쪽이든) — 앞뒤 쪽에 두 줄 이상씩 남긴다 */
-    while (this.page.cursor + Math.max(1, rest.length) * lineHeight + gap > PAGE_HEIGHT - BOTTOM) {
+    while (this.page.cursor + Math.max(1, rest.length) * lineHeight + gap + tail > PAGE_HEIGHT - BOTTOM) {
       const fit = Math.min(Math.floor((PAGE_HEIGHT - BOTTOM - this.page.cursor) / lineHeight), rest.length - MIN_SPLIT_LINES);
       if (fit >= MIN_SPLIT_LINES) { draw(rest.slice(0, fit)); rest = rest.slice(fit); } else if (this.page.cursor <= TOP) break;
       this.newPage();
@@ -568,11 +575,12 @@ class PdfLayout {
     this.page.cursor += box.height + after;
   }
 
-  private list(list: Tokens.List) {
-    for (const line of blockLines([list])) {
+  private list(list: Tokens.List, tail = 0) {
+    const lines = blockLines([list]);
+    for (const [at, line] of lines.entries()) {
       // 양식 모양에서는 '-' 줄 아래의 목록이라 한 칸 안으로, 표시는 '·'
       const mark = this.formed && line.mark === "ㅇ" ? "·" : line.mark, base = this.formed ? STEP * 2 : 12;
-      this.text(line.text, { mark, indent: base + line.level * 14 + (line.mark || line.numbered ? 0 : STEP), gap: line.numbered ? 2 : 4, ...(line.bold ? { bold: true, color: INK } : {}) });
+      this.text(line.text, { mark, indent: base + line.level * 14 + (line.mark || line.numbered ? 0 : STEP), gap: line.numbered ? 2 : 4, tail: at === lines.length - 1 && tail ? tail + 3 : 0, ...(line.bold ? { bold: true, color: INK } : {}) });
     }
   }
 
@@ -589,14 +597,14 @@ class PdfLayout {
     return Math.max(38, rows.reduce((sum, row, at) => sum + QUOTE_LINE + (at ? row.gap : 0), 0) + QUOTE_PAD * 2);
   }
 
-  private quote(tokens: Token[]) {
+  private quote(tokens: Token[], tail = 0) {
     let rows = this.quoteRows(tokens);
     if (!rows.length) return;
-    // 한 쪽에 드는 상자는 통째로 두고, 한 쪽보다 긴 상자만 쪽마다 나눠 그린다
-    if (this.quoteHeight(rows) + 10 <= PAGE_BODY) this.ensure(this.quoteHeight(rows) + 10);
+    // 제목과 함께 한 쪽에 드는 상자는 통째로 두고, 그보다 긴 상자만 쪽마다 나눠 그린다
+    if (this.quoteHeight(rows) + 10 + tail <= KEEP_QUOTE_WHOLE) this.ensure(this.quoteHeight(rows) + 10 + tail);
     while (rows.length) {
       let fit = rows.length;
-      while (fit > 1 && this.page.cursor + this.quoteHeight(rows.slice(0, fit)) > PAGE_HEIGHT - BOTTOM) fit -= 1;
+      while (fit > 1 && this.page.cursor + this.quoteHeight(rows.slice(0, fit)) + (fit === rows.length ? 10 + tail : 0) > PAGE_HEIGHT - BOTTOM) fit -= 1;
       if (fit < Math.min(MIN_SPLIT_LINES, rows.length) && this.page.cursor > TOP) { this.newPage(); continue; }
       const part = rows.slice(0, fit), height = this.quoteHeight(part), top = this.page.cursor;
       rows = rows.slice(fit);
@@ -615,6 +623,38 @@ class PdfLayout {
     }
   }
 
+  /**
+   * 바로 아래 딸린 줄('※' 안내)의 높이 — 표 · 문단 · 상자의 끝과 같은 쪽에 둘 만큼.
+   * (2026-12-27 실제 AI 계획서: 팀 구성 표는 13쪽 끝에 있고 안내 한 줄만 14쪽으로 넘어가 한 줄뿐인 쪽이 생겼다. 규칙 시험: scripts/rule-file-notes.test.ts)
+   */
+  private tailHeight(tokens: Token[], index: number): number {
+    if (!this.formed) return 0;
+    const rest = tokens.slice(index + 1).filter(next => next.type !== "space"), named = tokens[index].type === "table" && this.underTableName(tokens, index);
+    let height = 0;
+    for (const [at, token] of rest.entries()) {
+      if (token.type !== "paragraph" || splitLeadLabel(token.tokens)) break;
+      const text = inlineText(token.tokens, token.text), own = text.startsWith("※");
+      if (!own && !named) break;
+      const lines = this.wrap(text.replace(/^※\s*/, ""), CONTENT_WIDTH - STEP, FORM.note).length;
+      // 다음 표나 상자를 여는 한두 줄은 그쪽에 붙는다
+      if (rest[at + 1] && OPENED.has(rest[at + 1].type) && lines <= 2) break;
+      height += lines * FORM.note * FORM.leading + 6;
+    }
+    return Math.min(height, KEEP_TAIL);
+  }
+  /** 이 덩어리가 표 이름('< 입지 조사 >') 아래인지 — 그 아래 문단은 모두 '※' 안내로 그린다 */
+  private underTableName(tokens: Token[], index: number): boolean {
+    for (let at = index - 1; at >= 0; at -= 1) {
+      if (tokens[at].type === "heading") return this.tableName(tokens, at);
+      if (tokens[at].type === "paragraph" && splitLeadLabel((tokens[at] as Tokens.Paragraph).tokens)) return false;
+    }
+    return false;
+  }
+  /** 표 아래 출처 줄의 높이 */
+  private sourcesHeight(sources: readonly string[]): number {
+    return sources.reduce((sum, source) => sum + this.wrap(source, CONTENT_WIDTH - 40, FORM.source).length * FORM.source * FORM.leading + 1, sources.length ? 10 : 0);
+  }
+
   /** tokens[index] 부터 '떼어 놓으면 안 되는 앞부분'의 높이 — 제목이면 다음 덩어리의 첫 부분까지 더한다 */
   private leadHeight(tokens: Token[], index: number, depth = 0): number {
     const token = tokens[index];
@@ -624,7 +664,8 @@ class PdfLayout {
       const next = nextIndex();
       return this.headingHeight(inlineText(token.tokens, token.text), token.depth, this.tableName(tokens, index)) + (next >= 0 && depth < LEAD_DEPTH ? this.leadHeight(tokens, next, depth + 1) : 0);
     }
-    // 문단·목록은 쪽을 넘겨 나뉠 수 있으므로 첫 몇 줄만(제목과 함께 둘 만큼)
+    // 문단·목록은 쪽을 넘겨 나뉠 수 있으므로 첫 몇 줄만(제목과 함께 둘 만큼). 나뉘지 않는 짧은 글은 딸린 줄까지 함께 옮겨지므로 그 높이도 더한다
+    const opening = (lines: number, tail: number) => Math.min(3, lines) * BODY_LINE + (lines <= MIN_SPLIT_LINES * 2 ? tail : 0);
     if (token.type === "paragraph") {
       const lead = splitLeadLabel(token.tokens);
       const body = lead ? inlineText(lead.rest) : inlineText(token.tokens, token.text);
@@ -634,20 +675,32 @@ class PdfLayout {
       // 표나 상자를 여는 한두 줄('… 인터넷에서 찾은 값입니다' · '부동산에 이렇게 읽습니다.')은 그것과 같은 쪽에 둔다
       const table = lines && lines <= 2 && next >= 0 && depth < LEAD_DEPTH && OPENED.has(tokens[next].type) ? this.leadHeight(tokens, next, depth + 1) : 0;
       return (lead ? this.headingHeight(lead.label, 4) : 0) + table
-        + (body ? Math.min(3, lines) * BODY_LINE + 8 : next >= 0 && depth < LEAD_DEPTH ? this.leadHeight(tokens, next, depth + 1) : 0);
+        + (body ? opening(lines, body.startsWith("※") ? 0 : this.tailHeight(tokens, index)) + 8 : next >= 0 && depth < LEAD_DEPTH ? this.leadHeight(tokens, next, depth + 1) : 0);
     }
     if (token.type === "list") {
-      const [first] = blockLines([token]);
-      return first ? Math.min(3, this.wrap(`ㅇ ${first.text}`, BODY_WIDTH, FORM.body).length) * BODY_LINE + 5 : 0;
+      const [first, second] = blockLines([token]);
+      return first ? opening(this.wrap(`ㅇ ${first.text}`, BODY_WIDTH, FORM.body).length, second ? 0 : this.tailHeight(tokens, index) + 3) + 5 : 0;
     }
-    if (token.type === "blockquote") return this.quoteHeight(this.quoteRows(token.tokens ?? [])) + 10;
+    if (token.type === "blockquote") {
+      const rows = this.quoteRows(token.tokens ?? []), whole = this.quoteHeight(rows) + 10 + this.tailHeight(tokens, index);
+      return whole <= KEEP_QUOTE_WHOLE ? whole : this.quoteHeight(rows.slice(0, MIN_SPLIT_LINES)) + 10;
+    }
     if (token.type === "table") {
-      const { rows } = this.measureTable(token as Tokens.Table);
-      // 작은 표는 통째로 옮겨지므로 표 전체, 큰 표는 머리줄과 첫 줄(나머지는 쪽을 넘겨 이어 그린다)
-      return tableLead(rows.map(row => Math.min(row.height, KEEP_TABLE_WHOLE)));
+      const { rows, sources } = this.measureTable(token as Tokens.Table);
+      // 작은 표는 딸린 줄까지 통째로 옮겨지므로 표 전체, 큰 표는 머리줄과 첫 줄(나머지는 쪽을 넘겨 이어 그린다)
+      return this.tableStart(rows.map(row => Math.min(row.height, KEEP_TABLE_WHOLE)), this.tableTail(tokens, index, sources));
     }
     if (token.type === "code") return (token as Tokens.Code).lang === CHART_FENCE_LANG ? CHART_HEIGHT + 40 : this.wrap(token.text, CONTENT_WIDTH - 12, FORM.source).length * FORM.source * FORM.leading + 8;
     return 24;
+  }
+
+  private tableTail(tokens: Token[], index: number, sources: readonly string[]): number {
+    return Math.min(this.sourcesHeight(sources) + this.tailHeight(tokens, index), KEEP_TAIL);
+  }
+  /** 표를 시작할 자리 — 한 쪽에 통째로 두는 표는 딸린 줄까지 */
+  private tableStart(heights: readonly number[], tail: number): number {
+    const lead = tableLead(heights), whole = heights.reduce((sum, height) => sum + height, 0) + 15;
+    return lead === whole && whole + tail <= PAGE_BODY ? whole + tail : lead;
   }
 
   /** 정부 양식 모양으로 그리는지 — 글머리표(◦ · - · ※)와 표 이름이 붙는다. 대화에서 만든 문서는 문단을 그대로 둔다 */
@@ -658,11 +711,11 @@ class PdfLayout {
     let skippedTitle = false;
     /* 지금 문단 앞에 붙일 표시 — 절 바로 아래는 '◦', '◦' 제목 아래는 '-', 표 이름 아래는 '※' */
     let mark = "";
-    const paragraph = (text: string, bold = false) => {
-      if (!this.formed || bold) { this.text(text, bold ? { bold: true, color: INK } : {}); return; }
+    const paragraph = (text: string, tail: number, bold = false) => {
+      if (!this.formed || bold) { this.text(text, bold ? { bold: true, color: INK, tail } : {}); return; }
       if (text.startsWith("※")) { this.text(text.replace(/^※\s*/, ""), { mark: "※", size: FORM.note, color: MUTED, gap: 6 }); return; }
       if (mark === "※") { this.text(text, { mark, size: FORM.note, color: BODY, gap: 6 }); return; }
-      this.text(text, { mark, indent: mark === "◦" || !mark ? 0 : mark === "-" ? STEP : STEP * 2, gap: 5 });
+      this.text(text, { mark, indent: mark === "◦" || !mark ? 0 : mark === "-" ? STEP : STEP * 2, gap: 5, tail });
     };
     for (const [index, token] of tokens.entries()) {
       if (token.type === "heading") {
@@ -689,27 +742,27 @@ class PdfLayout {
           this.ensure(Math.min(this.leadHeight(tokens, index), PAGE_BODY));
           this.heading(lead.label, 4);
           mark = this.formed ? "-" : "";
-          if (rest) paragraph(rest);
+          if (rest) paragraph(rest, this.tailHeight(tokens, index));
           continue;
         }
         // 표나 상자를 여는 한두 줄은 그것과 함께 넘긴다
         const after = tokens.slice(index + 1).find((next) => next.type !== "space"), text = inlineText(token.tokens, token.text);
         if (after && OPENED.has(after.type) && this.wrap(text, BODY_WIDTH, FORM.body).length <= 2) this.ensure(Math.min(this.leadHeight(tokens, index), PAGE_BODY));
         // 통째로 굵은 문단은 굵게 둔다
-        paragraph(text, token.tokens?.length === 1 && token.tokens[0].type === "strong");
+        paragraph(text, this.tailHeight(tokens, index), token.tokens?.length === 1 && token.tokens[0].type === "strong");
         continue;
       }
       if (token.type === "blockquote") {
-        this.quote(token.tokens ?? []);
+        this.quote(token.tokens ?? [], this.tailHeight(tokens, index));
         continue;
       }
       if (token.type === "list") {
-        this.list(token as Tokens.List);
+        this.list(token as Tokens.List, this.tailHeight(tokens, index));
         this.page.cursor += 3;
         continue;
       }
       if (token.type === "table") {
-        this.table(token as Tokens.Table);
+        this.table(token as Tokens.Table, this.tailHeight(tokens, index));
         continue;
       }
       if (token.type === "hr") {
@@ -878,10 +931,12 @@ class PdfLayout {
    * 표 — 작은 표는 한 쪽에 통째로, 큰 표는 머리줄과 첫 줄만 붙여 두고 나머지는 쪽을 넘겨 이어 그린다.
    * 넘어간 쪽 첫머리에는 머리줄을 다시 그린다(무슨 칸인지 알 수 있게).
    */
-  private table(token: Tokens.Table) {
+  private table(token: Tokens.Table, notes = 0) {
     // 큰 줄은 나눠 그리므로, 쪽을 넘길지 정할 때는 '이만큼은 있어야 한다'까지만 센다
     const { widths, aligns, rows, sources, size, pad } = this.measureTable(token), heights = rows.map(row => Math.min(row.height, KEEP_TABLE_WHOLE)), edges: Array<[PdfPage, number]> = [];
-    this.ensure(tableLead(heights));
+    // 출처와 안내는 표의 마지막 줄과 같은 쪽에 둔다(11은 표 아래 띄움)
+    const tail = Math.min(this.sourcesHeight(sources) + notes, KEEP_TAIL), below = tail ? tail + 11 : 0;
+    this.ensure(this.tableStart(heights, tail));
     const cells = (values: string[], header: boolean): GridCell[] => values.map((value, column) => ({
       x: LEFT + widths.slice(0, column).reduce((sum, one) => sum + one, 0), width: widths[column], pad, fill: header ? FILL : "FFFFFF", color: header ? INK : BODY, bold: header,
       // 머리줄은 가운데(숫자 열은 값과 같은 쪽)
@@ -892,7 +947,7 @@ class PdfLayout {
     const turn = () => { this.rule(this.page.cursor, INK, 1.4); this.newPage(); head(true); };
     rows.forEach((row, rowIndex) => {
       if (!rowIndex) { head(false); return; }
-      if (breakTableBefore(heights, rowIndex, PAGE_HEIGHT - BOTTOM - this.page.cursor)) turn();
+      if (breakTableBefore(heights, rowIndex, PAGE_HEIGHT - BOTTOM - this.page.cursor, below)) turn();
       this.gridRow(cells(row.values, false), size, turn);
     });
     this.topEdges(edges);

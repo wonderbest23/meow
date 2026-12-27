@@ -8,12 +8,37 @@ import { opportunitySnapshotSchema } from "../service-domain";
  *
  * 2026-12-05 가격 개편(대표 결정 "가격 추천대로 해"):
  *  - 홈페이지: 무료. 대신 AI 채우기는 손님 한 사람당 하루 HOMEPAGE_AI_FILL_DAILY_LIMIT 번(1회 원가 약 120원).
- *  - 사업계획서: PACKAGE_AMOUNT. 계획서 쓰기 모델을 Sonnet 5.5 로 바꾸는 조건(PLAN_ANTHROPIC_MODEL) — 실제 AI 2편 확인 결과는 PR 본문.
+ *  - 사업계획서: PACKAGE_AMOUNT 에 팔았다(2026-12-27 까지).
  *  - 도메인 연결: DOMAIN_PRODUCT_AMOUNT + (대신 사 드릴 때만) 도메인 첫해 등록비.
  *  - 묶음(계획서 + 홈페이지)과 홈페이지 단독 상품은 판매를 마쳤다 — 이름만 예전 주문을 읽으려고 남긴다.
  * 운영 실측 AI 원가: 계획서 1부 Opus 5.5 약 5~8천원(Sonnet 5.5 는 PR 본문 실측), 홈페이지 AI 채우기 1회 약 120원.
  */
+/*
+ * 2026-12-27 사장님: "계획서 자체가 무료로 나오는 게 맞겠네, 100명 한정이 아니라 … 부가적으로 홈페이지 제작이나 사무실 계약으로 돈 벌면 되잖아"
+ *  - 사업계획서: 무료(로그인 필요). 더 팔지 않는다. PACKAGE_AMOUNT 는 예전 주문을 읽고 끝맺을 때(결제 내역 · 환불 · 이미 낸 앱 영수증)만 쓰고 손님 화면에 보이지 않는다.
+ *  - 대신 하루에 쓰는 편 수에 끝이 있다: 한 편 AI 원가 약 1,400원(2026-12-26 실측 1,378원) × PLAN_FREE_DAILY_TOTAL 30편 = 보통 하루 많아야 약 42,000원.
+ *  - 편 수는 '새로 시작하는 편'만 세므로, AI 값 자체에도 끝을 둔다: 한 사람 하루 PLAN_WORK_DAILY_LIMIT_KRW · 모두 합쳐 하루 PLAN_WORK_DAILY_TOTAL_KRW.
+ */
 export const PACKAGE_AMOUNT = 9_900;
+/** 무료 사업계획서 — 한 계정이 하루에 새로 쓰기 시작할 수 있는 편 수(한국 시간 자정에 다시 센다). 이어 쓰기 · 다시 시도는 세지 않는다 */
+export const PLAN_FREE_DAILY_LIMIT = 2;
+/** 무료 사업계획서 — 모든 손님을 합쳐 하루에 새로 쓰기 시작하는 편 수(값이 드는 호출의 안전판) */
+export const PLAN_FREE_DAILY_TOTAL = 30;
+/** 하루 몫이 찼을 때 서버 답의 이유 코드 — 화면은 이 코드면 실패가 아니라 '내일 다시'로 보여 준다 */
+export const PLAN_LIMIT_CODE = "plan_daily_limit";
+/*
+ * 계획서를 쓰는 AI 값의 끝(원, 한국 날짜로 하루). 부를 때마다 실제로 든 값을 센다(lib/llm/spend.ts · lib/plan-builder/free-plan.ts planMeter).
+ * 계획서로 더 만드는 AI 일(홍보 키트 · 발표자료 · 제안서 · 문서 맞추기)도 같은 셈에 든다.
+ */
+/** 한 사람이 하루에 쓸 수 있는 값 — 보통 두 편은 약 2,800원. 전체 쓰기가 두 번 다 실패해 장마다 다시 쓰는 날(약 8,600원)도 한 편은 그날 끝난다 */
+export const PLAN_WORK_DAILY_LIMIT_KRW = 12_000;
+/** 모든 손님을 합쳐 하루에 쓰는 값의 끝 — 무료로 쓰는 계획서는 하루에 이보다 더 나가지 않는다. 예전에 돈을 낸 계획서만 그 뒤에도 쓴다(한 사람 몫까지) */
+export const PLAN_WORK_DAILY_TOTAL_KRW = 60_000;
+/** 이만큼은 남아 있어야 시작시킨다 — 시작해 놓고 몇 분 뒤 멈추지 않게(새 계획서 한 편 · 이어 쓰기 · 더 만들기). 부를 때 잡는 값은 가장 길게 나올 때라 실제 값보다 크다 */
+export const PLAN_WORK_NEED_KRW = { start: 2_000, resume: 900, extra: 900 } as const;
+/** 계획서로 더 만드는 AI 일(홍보 키트 · 발표자료 · 제안서 · 문서 맞추기) — 한 계정 하루 횟수 · 모두 합친 하루 횟수 */
+export const PLAN_EXTRA_DAILY_LIMIT = 10;
+export const PLAN_EXTRA_DAILY_TOTAL = 100;
 export const CUSTOM_HOMEPAGE_FROM_AMOUNT = 490_000;
 /** 홈페이지 AI 채우기 — 손님(계정) 한 사람당 하루 몇 번까지(모든 사업 합쳐서, 한국 시간 자정에 다시 센다). 홈페이지 수정 · 공개 자체는 무료 */
 export const HOMEPAGE_AI_FILL_DAILY_LIMIT = 3;
@@ -51,8 +76,10 @@ export const REGEN_PACK_NAME = "다시 생성 10회";
 /** 예전 주문의 결제 금액(9,900원) — 예전 주문을 다시 만들지 않으므로 새 결제에는 쓰지 않는다 */
 export const LEGACY_REGEN_PACK_AMOUNT = 9_900;
 
-/** 결제 때 동의한 약관 판 — 주문에 남는다. 2026-11-30: 결제한 계획서는 AI로 다시 쓰지 않음(7조) · 2026-12-05: 가격 개편(홈페이지 무료 · 묶음 판매 종료) · 2026-12-07: AI 비서 무료 대화 · 대행 승인 · 금고 · 약관 변경(3 · 14~16조) */
-export const TERMS_VERSION = "2026-12-07-agent-terms";
+/** 결제 때 동의한 약관 판 — 주문에 남는다. 2026-11-30: 결제한 계획서는 AI로 다시 쓰지 않음(7조) · 2026-12-05: 가격 개편(홈페이지 무료 · 묶음 판매 종료) · 2026-12-07: AI 비서 무료 대화 · 대행 승인 · 금고 · 약관 변경(3 · 14~16조) · 2027-01-05: 사업계획서 무료 */
+export const TERMS_VERSION = "2027-01-05-plan-free";
+/** 사업계획서를 마지막으로 팔던 때의 약관 판 — 무료가 되기 전에 앱에서 낸 영수증이 뒤늦게 들어오면 새 약관이 아니라 이 판으로 적는다(lib/payments/iap-orders.ts) */
+export const PLAN_LAST_SOLD_TERMS_VERSION = "2026-12-07-agent-terms";
 /*
  * 판매를 마친 묶음 · 홈페이지 앱 영수증의 약관 판 — 그 상품은 새 약관(2026-12-05)으로 판 적이 없다.
  * 스토어 결제 시각이 2026-11-30 판 시행(한국 2026-11-30 0시) 뒤면 그 판, 아니면(또는 시각을 모르면) 예전 판이라는 표시.

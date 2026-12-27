@@ -53,7 +53,8 @@ const coffeeOperations = () => twoMonths("새벽커피", COFFEE_PERIODS, REPORT,
 
 /*
  * 퇴근길 반찬가게 예시 둘 — 결제한 사람이 두 달 쓴 모습(대표 요청 2026-11-14: 예시의 유지보수 칸이 '아직 기간 기록이 없어요'로 비어 보였다).
- * 수치는 지어낸 예시 값이고 예시 계획서의 값에 맞췄다: 15,000원 · 한 묶음 비용 7,500원 · 월 고정비 280만원(본전 약 457묶음). 나간 돈 = 판 묶음 × 한 묶음 비용 + 월 고정비.
+ * 수치는 지어낸 예시 값이고 예시 계획서의 값에 맞췄다: 15,000원 · 한 묶음 비용 6,000원 · 월 고정비 200만원. 판 묶음은 계획서의 '잘 되는 경우' 4 · 5개월째(288 · 341묶음).
+ * 나간 돈 = 판 묶음 × 한 묶음 비용 + 월 고정비. 매출 · 나간 돈이 계획서의 가격 · 비용과 어긋나면 scripts/sample-finished.test.ts 가 잡는다.
  */
 const banchanPeriods = (prefix: string, months: [orders: number, inquiries: number][], price: number, unitCost: number, fixed: number): Array<{ id: string; at: string; input: PeriodInput }> => [
   {
@@ -82,7 +83,7 @@ const banchanPeriods = (prefix: string, months: [orders: number, inquiries: numb
   },
 ];
 const BANCHAN: Record<string, () => OperatingState> = {
-  sample_banchan_easy: () => twoMonths("퇴근길 반찬가게", banchanPeriods("5b2e7c10-9a4d-4e31-b7f2-1c6d8e0a2f", [[380, 24], [470, 41]], 15_000, 7_500, 2_800_000), "5b2e7c10-9a4d-4e31-b7f2-1c6d8e0a2f03", "2026-11-02T09:10:00.000Z"),
+  sample_banchan_easy: () => twoMonths("퇴근길 반찬가게", banchanPeriods("5b2e7c10-9a4d-4e31-b7f2-1c6d8e0a2f", [[288, 24], [341, 41]], 15_000, 6_000, 2_000_000), "5b2e7c10-9a4d-4e31-b7f2-1c6d8e0a2f03", "2026-11-02T09:10:00.000Z"),
 };
 
 /** 예시 사업의 운영 기록 — 새벽커피와 퇴근길 반찬가게 둘은 두 달 기록과 리포트 하나, 다른 예시는 빈 기록 */

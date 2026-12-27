@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuthenticatedIdentity } from "../../../../../lib/api-auth";
-import { createPlanOrder, domainEntitlement, productName, sellableProduct, PLAN_PRODUCT_NAME, type SellableProduct } from "../../../../../lib/payments/plan-orders";
-import { planNotInMyList, purchaseBlocked } from "../../../../../lib/payments/purchase-rules";
+import { createPlanOrder, domainEntitlement, productName, sellableProduct } from "../../../../../lib/payments/plan-orders";
+import { planNotInMyList } from "../../../../../lib/payments/purchase-rules";
 import { nicepayClientKey, nicepayConfigured, nicepaySdkUrl } from "../../../../../lib/payments/nicepay-client";
 import { evaluatePlatformLaunchReadiness } from "../../../../../lib/platform-legal/domain";
 import { getPlatformLegalSettings } from "../../../../../lib/platform-legal/repository";
@@ -31,24 +31,19 @@ export async function POST(request: Request) {
   if (!CARD_TERMS_KEYS.every((key) => body.terms?.[key] === true)) {
     return NextResponse.json({ error: "terms_required", message: "결제 전 필수 항목에 모두 동의해 주세요." }, { status: 400 });
   }
-  // 계획서와 홈페이지는 별개 상품이다 — 어느 쪽 결제인지 여기서 갈린다
   /*
-   * 판매를 마친 상품 — 다시 생성 10회(2026-11-30: 결제한 계획서는 AI로 다시 쓰지 않는다) · AI 수정 토큰(2026-10-08) ·
-   * 묶음 · 홈페이지 단독(2026-12-05: 홈페이지는 무료).
-   * 알 수 없는 상품을 계획서 값으로 받지 않게 여기서 끊는다(예전 화면이 product=bundle 로 와도 계획서 결제로 바뀌지 않게).
+   * 판매를 마친 상품 — 다시 생성 10회(2026-11-30: 다 쓴 계획서는 AI로 다시 쓰지 않는다) · AI 수정 토큰(2026-10-08) ·
+   * 묶음 · 홈페이지 단독(2026-12-05: 홈페이지는 무료) · 사업계획서(2026-12-27: 계획서는 무료). 상품 이름이 없는 예전 화면의 요청은 계획서 결제였다.
    */
-  if (body.product === "regen" || body.product === "tokens") return NextResponse.json({ error: "product_closed", message: body.product === "regen" ? "다시 생성 횟수는 더 이상 팔지 않아요. 결제한 사업계획서는 글을 직접 고칠 수 있어요." : "AI 수정 토큰은 지금 판매하지 않아요." }, { status: 410 });
+  if (body.product === "regen" || body.product === "tokens") return NextResponse.json({ error: "product_closed", message: body.product === "regen" ? "다시 생성 횟수는 더 이상 팔지 않아요. 사업계획서는 글을 직접 고칠 수 있어요." : "AI 수정 토큰은 지금 판매하지 않아요." }, { status: 410 });
   if (body.product === "bundle" || body.product === "homepage") return NextResponse.json({ error: "product_closed", message: "홈페이지는 이제 무료예요. 결제 없이 고치고 공개할 수 있어요." }, { status: 410 });
-  if (body.product !== undefined && body.product !== null && body.product !== "" && !sellableProduct(body.product)) return NextResponse.json({ error: "product_unknown", message: "알 수 없는 상품이에요. 화면을 새로고침한 뒤 다시 시도해 주세요." }, { status: 400 });
-  const product: SellableProduct = sellableProduct(body.product) ?? "plan";
+  if (!body.product || body.product === "plan") return NextResponse.json({ error: "product_closed", message: "사업계획서는 이제 무료예요. 결제 없이 대화에서 바로 만들 수 있어요." }, { status: 410 });
+  const product = sellableProduct(body.product);
+  if (!product) return NextResponse.json({ error: "product_unknown", message: "알 수 없는 상품이에요. 화면을 새로고침한 뒤 다시 시도해 주세요." }, { status: 400 });
   const planId = typeof body.planId === "string" ? body.planId.slice(0, 60) : "";
   const planType = typeof body.planType === "string" ? body.planType.slice(0, 120) : "";
-  /*
-   * 문서 종류(planType)는 계획서 값(종류별 가격)을 정할 때만 쓴다.
-   * 홈페이지에서 여는 도메인·토큰 결제는 종류를 모르고 오므로, 예전처럼 모든 상품에 요구하면 결제가 늘 막혔다.
-   */
-  if (!planId || (product === "plan" && !planType)) {
-    return NextResponse.json({ error: "plan_required", message: "결제할 사업 정보가 없어요. 사업계획서 화면에서 다시 시도해 주세요." }, { status: 400 });
+  if (!planId) {
+    return NextResponse.json({ error: "plan_required", message: "결제할 사업 정보가 없어요. 홈페이지 화면에서 다시 시도해 주세요." }, { status: 400 });
   }
   /* 도메인 구매 대행은 살 주소가 있어야 한다(.com·.kr·.co.kr) */
   const purchaseDomain = product === "domain-purchase" ? normalizePurchaseDomain(typeof body.domain === "string" ? body.domain : "") : null;
@@ -87,33 +82,27 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "login_required", message: "로그인한 뒤에 결제할 수 있어요." }, { status: 401 });
   }
 
-  if (product === "domain" || product === "domain-purchase") {
-    // 지운 문서·남의 문서 번호로는 도메인도 결제하지 않는다(계획서·홈페이지와 같은 확인)
-    const missing = await planNotInMyList(planId, identity.hash);
-    if (missing) return missing;
-    const ent = await domainEntitlement(identity.userId, planId);
-    // 이미 사 드린 주소를 다시 결제하면 갱신 — 새로 등록하지 않고(자동 등록·연결 알림 건너뜀) 운영자에게 '갱신'으로 알린다
-    renewal = Boolean(purchaseDomain && ent.purchase?.domain === purchaseDomain);
-    // 오픈 범위(2026-10-08): 새 도메인 대신 사 드리기는 받지 않는다(자동 등록 미검증·.kr 은 손으로 처리) — 이미 사 드린 주소의 갱신만
-    if (product === "domain-purchase" && !renewal) {
-      return NextResponse.json({ error: "product_closed", message: "도메인을 대신 사 드리는 서비스는 지금 받지 않아요. 이미 가진 도메인은 연결할 수 있어요." }, { status: 410 });
-    }
-    // 연결 설정(Cloudflare)이 없으면 결제만 받고 연결을 못 한다 — 결제 전에 막는다
-    if (!cloudflareSaasConfigured()) {
-      return NextResponse.json({ error: "domain_unavailable", message: "도메인 연결을 지금 준비하고 있어요. 잠시 후 다시 시도해 주세요." }, { status: 503 });
-    }
-    /* 만료 30일 전부터 갱신을 받는다 — 그 전에는 이미 산 것 */
-    if (ent.active && ent.expiresAt && new Date(ent.expiresAt).getTime() - Date.now() > 30 * 86_400_000) {
-      return NextResponse.json({ error: "already_paid", message: `이미 연결해 쓰고 있어요(${ent.expiresAt.slice(0, 10)}까지). 끝나기 30일 전부터 갱신할 수 있어요.` }, { status: 409 });
-    }
-    /* 새로 살 주소가 이미 남의 것이면 받지 않는다(우리가 사 준 주소의 갱신은 예외) */
-    if (purchaseDomain && ent.purchase?.domain !== purchaseDomain && (await checkDomainAvailability(purchaseDomain)) === "taken") {
-      return NextResponse.json({ error: "domain_taken", message: `${purchaseDomain} 은(는) 이미 다른 사람이 등록한 주소예요. 다른 주소를 골라 주세요.` }, { status: 409 });
-    }
-  } else {
-    // 계획서 — 앱 인앱결제와 같은 규칙(lib/payments/purchase-rules.ts)
-    const blocked = await purchaseBlocked(product, planId, { userId: identity.userId, hash: identity.hash });
-    if (blocked) return blocked;
+  // 지운 문서·남의 문서 번호로는 결제하지 않는다
+  const missing = await planNotInMyList(planId, identity.hash);
+  if (missing) return missing;
+  const ent = await domainEntitlement(identity.userId, planId);
+  // 이미 사 드린 주소를 다시 결제하면 갱신 — 새로 등록하지 않고(자동 등록·연결 알림 건너뜀) 운영자에게 '갱신'으로 알린다
+  renewal = Boolean(purchaseDomain && ent.purchase?.domain === purchaseDomain);
+  // 오픈 범위(2026-10-08): 새 도메인 대신 사 드리기는 받지 않는다(자동 등록 미검증·.kr 은 손으로 처리) — 이미 사 드린 주소의 갱신만
+  if (product === "domain-purchase" && !renewal) {
+    return NextResponse.json({ error: "product_closed", message: "도메인을 대신 사 드리는 서비스는 지금 받지 않아요. 이미 가진 도메인은 연결할 수 있어요." }, { status: 410 });
+  }
+  // 연결 설정(Cloudflare)이 없으면 결제만 받고 연결을 못 한다 — 결제 전에 막는다
+  if (!cloudflareSaasConfigured()) {
+    return NextResponse.json({ error: "domain_unavailable", message: "도메인 연결을 지금 준비하고 있어요. 잠시 후 다시 시도해 주세요." }, { status: 503 });
+  }
+  /* 만료 30일 전부터 갱신을 받는다 — 그 전에는 이미 산 것 */
+  if (ent.active && ent.expiresAt && new Date(ent.expiresAt).getTime() - Date.now() > 30 * 86_400_000) {
+    return NextResponse.json({ error: "already_paid", message: `이미 연결해 쓰고 있어요(${ent.expiresAt.slice(0, 10)}까지). 끝나기 30일 전부터 갱신할 수 있어요.` }, { status: 409 });
+  }
+  /* 새로 살 주소가 이미 남의 것이면 받지 않는다(우리가 사 준 주소의 갱신은 예외) */
+  if (purchaseDomain && ent.purchase?.domain !== purchaseDomain && (await checkDomainAvailability(purchaseDomain)) === "taken") {
+    return NextResponse.json({ error: "domain_taken", message: `${purchaseDomain} 은(는) 이미 다른 사람이 등록한 주소예요. 다른 주소를 골라 주세요.` }, { status: 409 });
   }
 
   try {
@@ -134,7 +123,7 @@ export async function POST(request: Request) {
         sdkUrl: nicepaySdkUrl(),
         orderId: order.orderId,
         amount: order.amount,
-        goodsName: (product === "plan" ? `${PLAN_PRODUCT_NAME} · ${planType}` : productName(product)).slice(0, 40),
+        goodsName: productName(product).slice(0, 40),
         buyerEmail: identity.email,
       },
       { headers: { "Cache-Control": "private, no-store, max-age=0" } },

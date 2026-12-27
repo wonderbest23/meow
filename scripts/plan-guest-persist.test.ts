@@ -71,9 +71,9 @@ async function main() {
   assert.match(list, /readLandingDraft\(storage, now\) \|\| readLandingIdea\("", storage, now\)/, "첫 화면은 초안과 보낼 때 맡긴 글을 모두 읽어 다시 채운다");
   assert.match(list, /onChange=\{event => edit\(event\.target\.value\)\}/);
   assert.match(list, /stashLandingIdea\(storage, idea, Date\.now\(\)\);\n\s*clearLandingDraft\(storage\);/);
-  // 결제한 사업을 지울 때는 경고를 더한다(전체 이용권은 빼고, 확인 못 하면 평소 문구)
+  // 예전에 돈을 낸 사업을 지울 때는 경고를 더한다(전체 이용권은 빼고, 확인 못 하면 평소 문구)
   assert.match(list, /const PAID_DELETE_WARNING = "결제한 문서예요\. 지우면 다시 받을 수 없어요\. ";/);
-  assert.match(list, /return !!access\.paid && !access\.allAccess;/);
+  assert.match(list, /return !!access\.paidBefore && !access\.allAccess;/);
   assert.match(list, /message: `\$\{paid \? PAID_DELETE_WARNING : ""\}대화·사업계획서와/);
 
   console.log("plan-guest-persist: all assertions passed");

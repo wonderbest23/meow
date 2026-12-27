@@ -41,6 +41,6 @@ export async function recordFirstGeneration(planId: string, ownerHash: string, s
   }
 }
 
-/** 결제한 계획서를 AI로 다시 쓰려 할 때 손님에게 보일 말 — 화면 · 서버가 같은 말을 쓴다 */
+/** 다 쓴 계획서를 AI로 다시 쓰려 할 때 손님에게 보일 말 — 화면 · 서버가 같은 말을 쓴다 */
 export const REWRITE_CLOSED_CODE = "rewrite_closed";
-export const REWRITE_CLOSED_MESSAGE = "결제한 사업계획서는 AI로 다시 쓰지 않아요. 글은 계획서에서 직접 고칠 수 있어요.";
+export const REWRITE_CLOSED_MESSAGE = "다 쓴 사업계획서는 AI로 다시 쓰지 않아요. 글은 계획서에서 직접 고칠 수 있어요.";

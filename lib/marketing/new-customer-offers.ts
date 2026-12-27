@@ -18,7 +18,6 @@ export interface NewCustomerOffer {
 }
 
 export const NEW_CUSTOMER_OFFERS: Record<SellableProduct, NewCustomerOffer> = {
-  plan: { onSale: true, prices: ["PACKAGE_AMOUNT"] },
   domain: { onSale: true, prices: ["DOMAIN_PRODUCT_AMOUNT"] },
   "domain-purchase": {
     onSale: false,

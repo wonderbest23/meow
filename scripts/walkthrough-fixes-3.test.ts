@@ -44,10 +44,10 @@ ok(() => {
   assert.match(popover, /\{edit\.error && <p className=\{styles\.factError\} role="alert" data-fact-popover-error>\{edit\.error\.message\}/);
   assert.match(fact, /data\?\.code === "paid_locked" \|\| data\?\.code === "rewrite_closed"\)\) \{ setError\(/);
 });
-// 1 결제한 사업 요약: '대화로 수정하기' 대신 '계획서 보기', 태블릿·PC 에서 글자 너비
+// 1 계획서를 쓴 사업 요약: '대화로 수정하기' 대신 '계획서 보기', 태블릿·PC 에서 글자 너비
 ok(() => {
   const bw = read("app/plan/workspace/BusinessWorkspace.tsx");
-  assert.match(bw, /\{paidPlan \? <AppButton variant="primary" className=\{styles\.primary\} onClick=\{openDocument\}>계획서 보기/);
+  assert.match(bw, /\{written \? <AppButton variant="primary" className=\{styles\.primary\} onClick=\{openDocument\}>계획서 보기/);
   assert.match(read("app/plan/BusinessHub.module.css"), /@media \(min-width:600px\) \{ \.section > \.primary, \.section > \.secondary \{ width:var\(--app-state-button\);/);
 });
 // 2 휴대폰 설정 목록 = PC 메뉴 묶음 + 보안·기기, 바닥 꽉 찬 '사업 설정' 단추 없음

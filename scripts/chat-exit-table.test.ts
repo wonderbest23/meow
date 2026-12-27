@@ -26,7 +26,7 @@ export const CHAT_EXIT_TABLE: Row[] = [
   { file: "app/plan/talk/Talk.tsx", pattern: "location", count: 1, who: "app", why: "입장 제한(ENTRY_GATE) 초대 코드 화면 — 운영에 스위치 없음(안 탐) · 서버가 막은 답일 때만" },
   { file: "app/plan/talk/use-talk-extras.ts", pattern: "location", count: 1, who: "customer", why: "메뉴의 일 시작 — 손님이 고른 메뉴" },
   { file: "app/plan/talk/TalkLinkPreview.tsx", pattern: "_blank", count: 1, who: "customer", why: "링크 미리보기 카드를 누름(참고 앱도 바깥 브라우저)" },
-  { file: "app/plan/talk/TalkCards.tsx", pattern: "router", count: 2, who: "customer", why: "계획서 카드 [결제] · [로그인]" },
+  { file: "app/plan/talk/TalkCards.tsx", pattern: "router", count: 1, who: "customer", why: "계획서 카드 [로그인]" },
   { file: "app/plan/talk/PushAskScreen.tsx", pattern: "portal", count: 1, who: "app", why: "일이 끝난 뒤 한 번 알림 묻기 전 화면(참고 앱 코드 틀 · 뜨는 때는 lib/push/ask-moment.ts 표 — 도는 중 · 키보드 중에는 안 뜸)" },
   { file: "app/plan/talk/TalkFrame.tsx", pattern: "router", count: 1, who: "customer", why: "아래 탭 · 서랍 누름" },
   { file: "app/plan/talk/search/TalkSearch.tsx", pattern: "router", count: 1, who: "customer", why: "검색 화면 닫기" },

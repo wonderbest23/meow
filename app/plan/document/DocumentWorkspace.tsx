@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, List, Lock, X, FileDown, FileText, Presentation, Check, RotateCcw, RefreshCw, Download, MessageSquare, PenLine, Highlighter } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, List, X, FileDown, FileText, Presentation, Check, RotateCcw, RefreshCw, Download, MessageSquare, PenLine, Highlighter } from "lucide-react";
 import { highlightAmounts } from "../../../lib/client/amount-highlight";
 import BusinessAppChrome from "../BusinessAppChrome";
 import InlineDocEditor, { withBodyHeadingLevels } from "../InlineDocEditor";
@@ -73,11 +73,11 @@ type Props = {
   restoreKeys: string[]; onRestore: (key: string) => void; onRetrySave: (key: string) => void; onDiscardDraft: (key: string) => void;
   onSave: (key: string, html: string) => void;
   onDraft: (key: string, html: string) => void;
-  exporting: Format | null; locked: boolean; accessPending: boolean; error: string | null;
-  /** 결제 전 첫 항목만 있는 문서 끝에 붙이는 '남은 항목' 목차 — 무엇이 더 들어 있는지 보여 주고 결제로 잇는다 */
-  /** 이 계획서를 결제했는지 — 결제한 계획서는 AI로 다시 쓰지 않는다(2026-11-30). 값 고치기 · 반영하기 · 대화로 고치기 대신 글자 직접 고치기만 */
+  exporting: Format | null; loggedOut: boolean; accessPending: boolean; error: string | null;
+  /** 로그인한 사람의 계획서인지 — 쓴 계획서는 AI로 다시 쓰지 않는다(2026-11-30). 값 고치기 · 반영하기 · 대화로 고치기 대신 글자 직접 고치기만 */
   paid?: boolean;
-  lockedOutline?: { chapters: Array<{ name: string; items: string[] }>; count: number; price: number; onPay: () => void } | null;
+  /** 아직 안 쓴 항목이 남은 문서 끝에 붙이는 '남은 항목' 목차 — 무엇이 더 들어가는지 보여 주고 이어 쓰기로 잇는다 */
+  restOutline?: { chapters: Array<{ name: string; items: string[] }>; count: number; href: string } | null;
   accessError: boolean; onRetryAccess: () => void;
   deckStatus?: string; deckLabel?: string;
   /** 내려받기 — 파일을 받았으면 true(창을 닫고 '내려받았어요'를 잠깐 보인다) */
@@ -97,8 +97,8 @@ type Props = {
 const DOC_TOP_HASH = "doc-top";
 
 /*
- * 작업실 계획서 칸 맨 위의 항목 지도(대표 결정 2026-11-29, 결제 뒤 화면 시안 B) — 다 씀 ✓ · 지금 쓰는 중 · 다시 씀 · 기다림.
- * 문서를 내리지 않아도 어디까지 왔는지 보인다. 다 쓴 항목을 누르면 그 항목으로 간다. 결제 전 첫 항목처럼 옛 글이 있는 항목은 '다시 씀'.
+ * 작업실 계획서 칸 맨 위의 항목 지도(대표 결정 2026-11-29, 시안 B) — 다 씀 ✓ · 지금 쓰는 중 · 다시 씀 · 기다림.
+ * 문서를 내리지 않아도 어디까지 왔는지 보인다. 다 쓴 항목을 누르면 그 항목으로 간다. 옛 글이 있는 항목은 '다시 씀'.
  */
 function WritingMap({ sections, written, onJump }: { sections: Array<{ key: string; title: string; done: boolean }>; written: ReadonlySet<string>; onJump: (key: string) => void }) {
   const current = sections.find(section => !section.done)?.key;
@@ -177,7 +177,7 @@ function StartPath({ planId, homepage }: { planId: string; homepage: HomepageSta
 }
 
 /**
- * 결제 전 '나머지 장' 카드에 쓰는 '이 장에서 무엇을 받는지' 한 줄 — 장 이름만으로는 무엇이 들어 있는지 몰랐다(대표 지적 2026-11-27).
+ * '나머지 장' 카드에 쓰는 '이 장에서 무엇을 받는지' 한 줄 — 장 이름만으로는 무엇이 들어 있는지 몰랐다(대표 지적 2026-11-27).
  * 사업마다 달라지는 숫자는 쓰지 않는다(아직 쓰지 않은 장이라 지어낸 값이 된다). 남은 항목에 따라 말이 맞게 고른다.
  */
 function chapterGain(chapter: { name: string; items: string[] }): string {
@@ -205,10 +205,10 @@ export default function DocumentWorkspace(props: Props) {
   const [modal, setModal] = useState<"toc" | "download" | "edit" | null>(null);
   /*
    * 계획서가 있는 사업의 "수정하기"(소유자 결정 2026-10-07): 본문 전체 자유 편집 대신 핵심 사실만 고친다.
-   * 결제 전에 고친 답은 결제하면 그 답으로 전체를 쓴다. 결제한 계획서는 AI로 다시 쓰지 않는다(2026-11-30) — 그때 '직접 고치기'는 글자 편집기다.
+   * 쓴 계획서는 AI로 다시 쓰지 않는다(2026-11-30) — 그때 '직접 고치기'는 글자 편집기다.
    */
-  /* 결제한 계획서는 답을 바꿔 다시 쓰지 않는다(대표 결정 2026-11-30) — '직접 고치기'는 글자를 바로 고치는 편집기(editing)로 연다 */
-  /* 결제 여부를 아직 모르면(이용 권한 불러오는 중·실패) 켜지 않는다 — lib/plan-builder/fact-edit-gate.ts */
+  /* 쓴 계획서는 답을 바꿔 다시 쓰지 않는다(대표 결정 2026-11-30) — '직접 고치기'는 글자를 바로 고치는 편집기(editing)로 연다 */
+  /* 로그인했는지 아직 모르면(이용 권한 불러오는 중·실패) 켜지 않는다 — lib/plan-builder/fact-edit-gate.ts */
   const factGate = { hasCoach: !!coachHref, hasPlan: !!planId, sample: isSample, paid: !!props.paid, accessPending: !!props.accessPending, accessError: !!props.accessError };
   const factEditable = factEditAllowed(factGate);
   const factEntry = factEntryMode(factGate);
@@ -224,7 +224,7 @@ export default function DocumentWorkspace(props: Props) {
   const paneNav = pane?.nav ?? 0;
   const handledEdit = useRef<number | null>(null);
   useEffect(() => {
-    /* 결제 여부를 아는 뒤에만 주소를 읽는다. 결제한 계획서로 온 edit=facts(예전 탭·메일 링크)는 글자 편집기로 연다 */
+    /* 로그인했는지 아는 뒤에만 주소를 읽는다. 내 계획서로 온 edit=facts(예전 탭·메일 링크)는 글자 편집기로 연다 */
     if (factEntry === "wait" || factEntry === "none" || new URLSearchParams(location.search).get("edit") !== "facts") return;
     if (pane) {
       if (!paneActive || handledEdit.current === paneNav) return;
@@ -232,7 +232,7 @@ export default function DocumentWorkspace(props: Props) {
     }
     if (factEntry === "facts") setFactMode(true); else setEditing(true);
   }, [factEntry, paneActive, paneNav]); // eslint-disable-line react-hooks/exhaustive-deps
-  /* 값 고치기가 열린 뒤 결제됨이 확인되면 닫는다 — 결제한 계획서는 답을 바꿔 다시 쓰지 않는다 */
+  /* 값 고치기가 열린 뒤 로그인이 확인되면 닫는다 — 쓴 계획서는 답을 바꿔 다시 쓰지 않는다 */
   useEffect(() => { if (!factEditable && factMode) { setFactMode(false); setFactPick(null); } }, [factEditable, factMode]);
   const pickFact = (target: EventTarget | null) => {
     const mark = target instanceof Element ? target.closest<HTMLElement>("mark[data-fact]") : null;
@@ -312,7 +312,7 @@ export default function DocumentWorkspace(props: Props) {
   }, [ready]);
   useEffect(() => { if (zoomTable && zoomDialog.current && !zoomDialog.current.open) zoomDialog.current.showModal(); }, [zoomTable]);
   /* 계획서가 다 만들어지면 오른쪽에 다음 단계를 늘 띄워 둔다(좁은 화면에서는 문서 위에) */
-  /* 지금 화면에 글이 있는 항목 — 쓰는 중에 이 중 아직 안 끝난 항목은 옛 글(결제 전 첫 항목 · 바꾸기 전 글)이라 흐리게 '다시 쓰는 중' */
+  /* 지금 화면에 글이 있는 항목 — 쓰는 중에 이 중 아직 안 끝난 항목은 옛 글(먼저 받은 첫 항목 · 바꾸기 전 글)이라 흐리게 '다시 쓰는 중' */
   const writtenKeys = new Set<string>(props.grouped.flatMap(([, list]) => list).filter(section => !!(section.html?.trim() || section.markdown?.trim())).map(section => section.key));
   const redoKeys = new Set((props.writing?.sections ?? []).filter(section => !section.done && writtenKeys.has(section.key)).map(section => section.key));
   const showNext = !isSample && !!planId && (!!props.completionKey || !!props.allWritten) && !props.writing;
@@ -438,8 +438,6 @@ export default function DocumentWorkspace(props: Props) {
     <button className={styles.continuous} aria-current={continuous ? "page" : undefined} onClick={readAll}>전체 이어 읽기</button>
   </nav>;
 
-  /* 고친 내용이 아직 계획서에 반영되지 않았는지 — 예전엔 '계획서에 반영하기'가 화면 위 카드에만 있어 아래 '수정 마치기'로 그냥 끝내기 쉬웠다 */
-  const factsUnapplied = factMode && facts.snapshot?.documentStatus === "stale";
   /* 이번에 직접 고친 사실이 있을 때만 '반영하지 않고 마칠까요?'를 묻는다 — 대화로 고친 뒤 열기만 하고 닫아도 물었다(r37 점검) */
   const [factSavedHere, setFactSavedHere] = useState(false);
   useEffect(() => { if (!factMode) setFactSavedHere(false); }, [factMode]);
@@ -476,7 +474,6 @@ export default function DocumentWorkspace(props: Props) {
       setFactMode(false); setFactPick(null);
     }}>수정 마치기</AppButton>
     {/* 반영 단추는 여기 하나뿐 — 노란 카드에도 있어 두 번 보였다(대표 결정 r39). 바로 다시 쓸까요? 확인창을 연다 */}
-    {factsUnapplied && props.lockedOutline && <AppButton type="button" variant="primary" size={size} className={styles.primary} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton>}
   </> : isSample ? null /* 예시에는 단추 없음 — 내 사업 시작은 대화 칸·첫 화면에 있어 여기서는 헷갈리기만 했다(2026-11-10 사장님) */ : <>
     {/* 한 장 요약은 읽기 전용 요약이라 수정 단추를 두지 않는다 · 내려받기는 문서 위 '작성 완료' 옆으로 옮겼다(대표 요청 2026-10-17) */}
     {editButton(size)}
@@ -639,7 +636,7 @@ export default function DocumentWorkspace(props: Props) {
             {notMade && props.writing ? <article className={styles.article}><DocumentReadHeading level={pane ? 2 : 1} studio={studioHeader} title={title} planType={props.planType} isSample={isSample} identity={props.identity} /><WritingStatus {...props.writing} slim={!!pane} /></article> : notMade ? <EmptyState className={styles.empty} data-pane={pane ? "" : undefined} data-not-made="" icon={FileText} heading={pane ? "h2" : "h1"} title="아직 만들기 전이에요"
               /*
                * 빈 화면은 제목과 단추만(대표 결정 2026-11-26). 단추는 '사업계획서 만들기' — 대화 칸으로 가서 그 칸의 같은 단추를 누른 것처럼
-               * 바로 쓰기 시작한다(?start=1, BusinessIntake: 로그인 전이면 로그인 창, 결제 전이면 첫 항목부터). 예전 '만들기'·'대화로 가기'는
+               * 바로 쓰기 시작한다(?start=1, BusinessIntake: 로그인 전이면 로그인 창). 예전 '만들기'·'대화로 가기'는
                * 대화로 데려가기만 해서 한 번 더 눌러야 했다. 대화 없이 만든 예전 사업(coachHref 없음)만 돌아가는 단추.
                */
               actions={coachHref ? <AppButton variant="primary" href={`${coachHref}&start=1`}>사업계획서 만들기<ChevronRight size={18} aria-hidden="true" /></AppButton> : <AppButton variant={pane ? "primary" : "secondary"} href={back}>{pane ? "대화로 가기" : "사업안으로 돌아가기"}</AppButton>} /> : <>{moneyStrip}<article className={styles.article}>
@@ -649,9 +646,7 @@ export default function DocumentWorkspace(props: Props) {
                             {props.writing?.sections?.length && pane && !factMode ? <WritingMap sections={props.writing.sections} written={writtenKeys} onJump={key => document.getElementById(`sec-${key.replace("/", "-")}`)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })} /> : null}
                             {props.writing && arrival && arrival.index !== chapter && !continuous && <button type="button" className={styles.arrival} onClick={() => { setChapter(arrival.index); const id = arrival.id; setArrival(null); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>새 항목이 써졌어요 · <b>{arrival.title}</b> 보기<ChevronRight size={18} aria-hidden="true" /></button>}
               {factMode && <FactCard edit={facts} onPick={(id, rect) => setFactPick({ id, rect })} onRetry={retryReflect} />}
-              {props.notice && !props.paid && !props.writing && !factMode && <div className={`${styles.notice} ${styles.noticeRow}`} role="status"><span>{props.notice}</span>{factEditable && facts.snapshot?.documentStatus === "stale"
-                /* 결제 전에 고친 답은 결제하면 전체를 그 답으로 쓴다 — 결제한 계획서는 다시 쓰지 않는다(2026-11-30) */
-                ? props.lockedOutline ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton> : null
+              {props.notice && !props.paid && !props.writing && !factMode && <div className={`${styles.notice} ${styles.noticeRow}`} role="status"><span>{props.notice}</span>{factEditable && facts.snapshot?.documentStatus === "stale" ? null
                 : factEditable ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={() => { setFactMode(true); }}>직접 고치기</AppButton> : coachHref && <AppButton variant="primary" size="small" className={styles.noticeAction} href={coachHref}>대화로 고치기</AppButton>}{facts.error && <span className={styles.factError} role="alert">{facts.error.message} {facts.error.href && <Link href={facts.error.href}>{facts.error.label}</Link>}{facts.error.retry && <AppButton type="button" variant="secondary" size="small" className={styles.factRetry} disabled={facts.busy} onClick={retryReflect}><RefreshCw size={15} aria-hidden="true" />다시 시도</AppButton>}</span>}</div>}
               {grouped.map(([name, list], index) => (continuous || chapter === index) && <div key={name} className={styles.chapter} data-changing={(studioPc && list.some(section => previews.has(section.key))) || undefined}>
                 <DocumentChapterHeading title={name} sub={props.subs?.get(name)} pc={studioPc} lead={studioPc && index === 0 ? props.identity : undefined}
@@ -676,28 +671,24 @@ export default function DocumentWorkspace(props: Props) {
                   {!factMode && !isSample && planId && props.reviewSource?.sections[section.key] && props.onReviewed && <DocumentSourceReview key={`${section.key}:${props.reviewSource.revision}:${props.reviewSource.sections[section.key]}`} planId={planId} sectionKey={section.key} source={props.reviewSource} disabled={editing || ["saving", "failed"].includes(props.editStates[section.key]?.status ?? "")} onReviewed={props.onReviewed} />}
                 </section>)}
               </div>)}
-              {props.lockedOutline && !props.writing && !factMode && <section className={styles.lockedOutline} aria-labelledby="locked-outline-title" data-locked-outline>
-                {/* 잠긴 목차가 아니라 '무엇을 받는지' 카드로(대표 지적 2026-11-27: 이름만 있어 없어 보였다) — 장마다 얻는 것 한 줄 + 흐린 본문 줄 + 항목 이름. 숫자는 지어내지 않는다 */}
-                <h2 id="locked-outline-title">나머지 {props.lockedOutline.chapters.length}개 장 · {props.lockedOutline.count}개 항목</h2>
-                <p>결제하면 지금 사업 내용으로 이어서 써요.</p>
-                <ol className={styles.lockedGrid}>{props.lockedOutline.chapters.map(chapter => <li key={chapter.name} className={styles.lockedCard}>
-                  <span className={styles.lockedCardHead}><Lock size={14} aria-hidden="true" />{partLabel(chapter.name)}</span>
-                  <strong className={styles.lockedGain}>{chapterGain(chapter)}</strong>
-                  <span className={styles.lockedLines} aria-hidden="true"><i /><i /><i /></span>
+              {props.restOutline && !props.writing && !factMode && <section className={styles.restOutline} aria-labelledby="rest-outline-title" data-rest-outline>
+                {/* 이름만 늘어놓지 않고 '무엇을 받는지' 카드로(대표 지적 2026-11-27: 이름만 있어 없어 보였다) — 장마다 얻는 것 한 줄 + 흐린 본문 줄 + 항목 이름. 숫자는 지어내지 않는다 */}
+                <h2 id="rest-outline-title">나머지 {props.restOutline.chapters.length}개 장 · {props.restOutline.count}개 항목</h2>
+                <ol className={styles.restGrid}>{props.restOutline.chapters.map(chapter => <li key={chapter.name} className={styles.restCard}>
+                  <span className={styles.restCardHead}>{partLabel(chapter.name)}</span>
+                  <strong className={styles.restGain}>{chapterGain(chapter)}</strong>
+                  <span className={styles.restLines} aria-hidden="true"><i /><i /><i /></span>
                   <small>{chapter.items.join(" · ")}</small>
                 </li>)}</ol>
-                <div className={styles.lockedFoot}>
-                  <span className={styles.lockedFormats} aria-label={`받는 파일: PDF, Word${PPT_GENERATION_VERIFIED ? ", PPT" : ""}`}><span><FileText size={14} aria-hidden="true" />PDF</span><span><FileText size={14} aria-hidden="true" />Word</span>{PPT_GENERATION_VERIFIED && <span><Presentation size={14} aria-hidden="true" />PPT</span>}</span>
-                  {/* PC 작업실만 여기 단추 — 휴대폰 · 좁은 화면은 아래 고정 단추가 맡는다(두 번 보이지 않게) */}
-                  {studioPc && <AppButton type="button" variant="primary" className={styles.lockedOutlinePay} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton>}
-                </div>
+                {/* PC 작업실만 여기 단추 — 휴대폰 · 좁은 화면은 아래 고정 단추가 맡는다(두 번 보이지 않게) */}
+                {studioPc && <AppButton variant="primary" className={styles.restContinue} href={props.restOutline.href}>이어서 쓰기<ChevronRight size={18} aria-hidden="true" /></AppButton>}
               </section>}
-              {/* 마지막 장 끝 — 읽은 자리에서 실제 시작으로(start-path.ts). 쓰는 중 · 결제 전 · 예시에는 두지 않는다 */}
+              {/* 마지막 장 끝 — 읽은 자리에서 실제 시작으로(start-path.ts). 쓰는 중 · 안 쓴 항목이 남음 · 예시에는 두지 않는다 */}
               {showNext && planId && !editing && !factMode && (continuous || chapter === grouped.length - 1) && <StartPath planId={planId} homepage={homepage} />}
               {!continuous && !studioPc && <nav className={styles.paging} aria-label="문서 장 이동"><button disabled={chapter === 0} onClick={() => selectChapter(chapter - 1)}><ChevronLeft size={18} />이전 장</button><button disabled={chapter === grouped.length - 1} onClick={() => selectChapter(chapter + 1)}>다음 장<ChevronRight size={18} /></button></nav>}
-              {/* 휴대폰 · 좁은 화면: 결제 단추를 화면 아래에 늘 붙여 둔다 — 카드를 끝까지 내려야 단추가 나왔다(대표 지적 2026-11-27, 결제 화면 아래 줄과 같은 방식) */}
-              {props.lockedOutline && !props.writing && !factMode && !studioPc && <div className={styles.stickyPay} data-sticky-pay>
-                <AppButton type="button" variant="primary" className={styles.stickyPayButton} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton>
+              {/* 휴대폰 · 좁은 화면: 이어 쓰기 단추를 화면 아래에 늘 붙여 둔다 — 카드를 끝까지 내려야 단추가 나왔다(대표 지적 2026-11-27) */}
+              {props.restOutline && !props.writing && !factMode && !studioPc && <div className={styles.stickyContinue} data-sticky-continue>
+                <AppButton variant="primary" className={styles.stickyContinueButton} href={props.restOutline.href}>이어서 쓰기<ChevronRight size={18} aria-hidden="true" /></AppButton>
               </div>}
               {props.writing && pane && !factMode && <WritingStatus {...props.writing} slim />}
                           </article></>}
@@ -719,11 +710,11 @@ export default function DocumentWorkspace(props: Props) {
         {EDIT_CHAT && coachHref && <Link href={`${coachHref}&edit=chat`} onClick={() => setModal(null)}><strong>대화로 고치기</strong><small>“가격을 올려줘”처럼 말하기</small></Link>}
         <button onClick={() => { setModal(null); setFactMode(true); }}><strong>직접 고치기</strong><small>숫자·사실을 눌러 바꾸기</small></button>
       </div> : modal === "toc" ? toc() : <div className={styles.downloads}>
-        {props.locked && <p className={styles.notice}>파일 내려받기는 결제 후 이용할 수 있어요. 형식을 선택하면 결제로 이어져요.</p>}
+        {props.loggedOut && <p className={styles.notice}>로그인하면 파일을 받을 수 있어요.</p>}
         {props.accessError ? <div className={styles.notice} role="alert">이용 권한을 확인하지 못했어요. <button className={styles.help} onClick={props.onRetryAccess}>다시 확인</button></div> : props.accessPending && <p role="status">이용 권한을 확인하고 있어요.</p>}
         {([{ format: "pdf", name: "PDF", description: "인쇄하거나 공유할 때", Icon: FileDown }, { format: "docx", name: "Word", description: "문서를 직접 고쳐 쓸 때", Icon: FileText }, { format: "pptx", name: props.deckLabel || "발표자료 PPT", description: "계획서를 발표자료로 만들 때", Icon: Presentation }] as const)
-          /* PPT 는 제공 준비 중이거나 결제 전이면 줄 자체를 두지 않는다 — 결제 전 사람에게 꺼진 'PPT 상태 다시 확인'이 보였다(운영 2026-11-29) */
-          .filter(({ format }) => format !== "pptx" || (PPT_GENERATION_VERIFIED && !props.locked)).map(({ format, name, description, Icon }) => <button key={format} disabled={props.exporting !== null || props.accessPending || !props.canDownload(format, "detailed")} onClick={() => void download(format)}><Icon size={24} /><span><strong>{props.exporting === format ? "파일을 준비하고 있어요…" : name}</strong>{props.exporting === format ? <><small role="status">10~15초쯤 걸려요 · 이 화면에 그대로 계세요</small><progress aria-label="파일 준비 중" /></> : format === "pptx" && props.deckStatus ? <small role="status" aria-live="polite">{props.deckStatus}</small> : <small>{description}</small>}</span><ChevronRight size={20} /></button>)}
+          /* PPT 는 제공 준비 중이거나 로그인 전이면 줄 자체를 두지 않는다 */
+          .filter(({ format }) => format !== "pptx" || (PPT_GENERATION_VERIFIED && !props.loggedOut)).map(({ format, name, description, Icon }) => <button key={format} disabled={props.exporting !== null || props.accessPending || !props.canDownload(format, "detailed")} onClick={() => void download(format)}><Icon size={24} /><span><strong>{props.exporting === format ? "파일을 준비하고 있어요…" : name}</strong>{props.exporting === format ? <><small role="status">10~15초쯤 걸려요 · 이 화면에 그대로 계세요</small><progress aria-label="파일 준비 중" /></> : format === "pptx" && props.deckStatus ? <small role="status" aria-live="polite">{props.deckStatus}</small> : <small>{description}</small>}</span><ChevronRight size={20} /></button>)}
         {Object.values(props.editStates).some(state => state.status !== "saved") && <p role="status">저장이 끝난 뒤 파일을 받을 수 있어요. 저장에 실패한 항목은 본문에서 확인해 주세요.</p>}
         {props.error && <p role="alert">{props.error}</p>}
       </div>}

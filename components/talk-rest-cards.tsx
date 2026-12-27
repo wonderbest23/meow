@@ -104,7 +104,7 @@ function PaymentCard({ card, onOpened }: { card: Extract<RestCard, { kind: "paym
       <span className={styles.payTitle}>{card.title}</span>
     </div>
     <p className={styles.payLine}>{card.line}</p>
-    <Link href={`/plan/pay?planId=${encodeURIComponent(card.planId)}`} className={`${styles.go} ${styles.payGo}`} onClick={() => onOpened(card.id)} data-rest-go="">카드 정보 입력</Link>
+    <Link href={`/plan/pay?planId=${encodeURIComponent(card.planId)}&product=domain`} className={`${styles.go} ${styles.payGo}`} onClick={() => onOpened(card.id)} data-rest-go="">카드 정보 입력</Link>
   </div>;
 }
 

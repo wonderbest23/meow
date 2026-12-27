@@ -1,4 +1,5 @@
 import { httpFailure, THINKING_HEADROOM, type LLMConfig, type LLMFailure } from "./complete";
+import { holdCall } from "./spend";
 import { recordLlmUsage } from "./usage";
 
 /*
@@ -83,7 +84,9 @@ export function toolTurnBody(model: string, params: ToolTurnParams) {
 export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams): Promise<ToolTurnResult> {
   const startedAt = Date.now();
   const empty = (failure: LLMFailure["code"]): ToolTurnResult => ({ ok: false, content: [], text: "", calls: [], stopReason: null, usage: null, failure });
+  let finish: (result: ToolTurnResult) => Promise<void> = async () => undefined;
   const done = async (result: ToolTurnResult) => {
+    await finish(result);
     const usage = result.usage ? { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, cacheReadTokens: result.usage.cacheReadTokens, cacheWriteTokens: result.usage.cacheWriteTokens, ...(result.usage.webSearchRequests ? { webSearchRequests: result.usage.webSearchRequests } : {}) } : undefined;
     console.log("[llm] call", JSON.stringify({ kind: params.kind, provider: "anthropic", model: config.model, ok: result.ok, validation: "tools", code: result.failure, stop: result.stopReason, elapsedMs: Date.now() - startedAt, inputTokens: usage?.inputTokens ?? null, outputTokens: usage?.outputTokens ?? null, cacheRead: usage?.cacheReadTokens ?? null }));
     await recordLlmUsage(params.kind, "anthropic", result.ok, usage, { model: config.model, elapsedMs: Date.now() - startedAt, ...(result.failure ? { failureCode: result.failure } : {}) });
@@ -94,12 +97,17 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
   const signal = params.signal && typeof AbortSignal.any === "function" ? AbortSignal.any([timeout, params.signal]) : timeout;
   const failed = (error: unknown): LLMFailure["code"] => (params.signal?.aborted ? "cancelled" : timeout.aborted || (error instanceof Error && error.name === "TimeoutError") ? "timeout" : "unavailable");
 
+  const body = toolTurnBody(config.model, params);
+  const settle = await holdCall({ model: config.model, input: [JSON.stringify([body.system, body.tools, body.messages])], maxOutputTokens: body.max_tokens, searches: (params.serverTools ?? []).reduce((sum, tool) => sum + (Number(tool.max_uses) || 0), 0) });
+  if (!settle) return empty("quota_exhausted");
+  finish = (result) => settle({ ok: result.ok, usage: result.usage, failure: result.failure });
+
   let response: Response;
   try {
     response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": config.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json", ...(params.fallbacks ? { "anthropic-beta": FALLBACK_BETA } : {}) },
-      body: JSON.stringify(toolTurnBody(config.model, params)),
+      body: JSON.stringify(body),
       cache: "no-store",
       signal,
     });

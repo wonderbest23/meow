@@ -1,5 +1,5 @@
 import { withIeyo } from "../josa";
-import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PLAN_FREE_DAILY_LIMIT } from "../payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../plan-builder/deck-availability";
 import { journeyStepsText } from "../plan-builder/journey-steps";
 import { RETENTION_DAYS } from "../retention/rules";
@@ -11,17 +11,17 @@ const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
  * 상담 도우미(AI)까지 없는 기능을 약속했다.
  * 2026-12-20 마지막 다듬기: 문의 화면에 보이는 질문(묶음마다 첫 질문)이 옛 '사업계획서 만들기' 앱을 설명했다 → 지금 앱(대화 먼저 · 무료 대화 하루 한도 · 사업계획서 · 홈페이지는 고르는 일)으로.
  *   탭 이름은 지금 다섯 칸(대화 · 찾아보기 · 사람 · 모음함 · 내 설정) · 휴대폰에 없는 ☰ 메뉴 안내는 뺐다. 대화 기록은 서버 대화 기록(운영 TALK_HISTORY_ENABLED=1)에 맞춰 '계정에도 둔다'.
- *   결제 · 환불 · 가격 · 약관 문장은 한 글자도 바꾸지 않았다(새 약속을 쓰지 않는다). 규칙 시험: scripts/rule-final-ui-pass.test.ts U5 · U6
+ *   2026-12-27: 사업계획서가 누구에게나 무료가 되어 가격 · 결제 · 환불 문장을 맞췄다(예전에 결제한 주문의 환불 기준은 그대로). 규칙 시험: scripts/rule-final-ui-pass.test.ts U5 · U6
  */
-/* 결제 전에는 첫 항목 하나만 먼저 써서 보여 준다(대표 결정 2026-11-10, free-tier.ts PREVIEW_SECTION_COUNT) — 약관 3조와 같은 말 */
-const FREE_RULE = "사업계획서는 결제 전에 첫 항목 하나를 먼저 써서 보여 드려요. 나머지 항목 작성과 파일 내려받기는 결제한 뒤에 시작해요. 완성 예시로 결과물을 미리 볼 수도 있어요";
+/* 사업계획서는 누구에게나 무료 · 하루 몫만 있다(대표 결정 2026-12-27, lib/plan-builder/free-plan.ts) — 약관 3조와 같은 말 */
+const FREE_RULE = `사업계획서도 로그인하면 전체를 무료로 써 드리고 파일로 받을 수 있어요. 한 사람당 하루 ${PLAN_FREE_DAILY_LIMIT}편까지이고, 하루에 쓸 수 있는 전체 양이 다 차면 다음 날 다시 만들 수 있어요`;
 const FILES = PPT_GENERATION_VERIFIED ? "PDF·Word·발표용 PPT" : "PDF·Word";
-/* 앱 안 결제 안내 — 카드·웹 결제는 말하지 않는다(App Store 3.1.1) */
-const APP_PAY_METHOD = "앱에서는 스토어 결제로 결제해요. 아이폰은 App Store(Apple), 안드로이드는 Google Play 결제창이 열리고, 결제가 확인되면 바로 열려요.";
+/* 앱 안 결제 안내 — 앱에서는 지금 파는 상품이 없다(2026-12-27). 카드·웹 결제는 말하지 않는다(App Store 3.1.1) */
+const APP_PAY_METHOD = "앱에서는 결제할 것이 없어요. 대화와 사업계획서, 홈페이지 만들기가 모두 무료예요.";
 const APP_REFUND = "앱에서 결제한 주문의 환불은 결제한 스토어(아이폰은 Apple App Store, 안드로이드는 Google Play)에 신청해요. 아이폰은 Apple 문제 신고 페이지(reportaproblem.apple.com), 안드로이드는 Google Play 주문 내역에서 신청하고, 환불 여부는 스토어가 정해요. 상품별 기준은 취소·환불 안내에서 볼 수 있어요.";
 const PPT_NOTE = PPT_GENERATION_VERIFIED
   ? "완성한 계획서로 발표용 슬라이드(PPTX)도 만들 수 있어요."
-  : "발표용 PPT 자동 생성은 아직 준비 중이라 현재 결제 범위에 포함되지 않아요.";
+  : "발표용 PPT 자동 생성은 아직 준비 중이에요.";
 export type SupportFaqItem = {
   id: string;
   question: string;
@@ -67,7 +67,7 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     description: "대화와 계획서 작성",
     items: [
       { id: "write-flow", question: "작성은 어떤 순서로 진행되나요?", answer: `${journeyStepsText()} 순서예요. 홈페이지는 건너뛰고 시작 준비부터 해도 돼요. 다음에 할 일을 대화에서 말하면 이어 가고, 만든 것은 아래 ‘모음함’ 탭에서 다시 열어요.`, keywords: ["순서", "진행", "단계", "다음 단계"], link: { href: "/plan/files", label: "모음함 열기" } },
-      { id: "write-reuse", question: "결제한 계획서를 고칠 수 있나요?", answer: "네. 계획서 화면의 ‘직접 고치기’로 글을 바로 고칠 수 있고, 횟수 제한과 추가 비용이 없어요. 고친 글은 내려받는 파일에도 그대로 들어가요. 결제한 계획서는 AI로 다시 쓰지 않으니, 가격·비용 같은 답은 결제하기 전에 확인하고 고쳐 주세요.", keywords: ["다시 쓰기", "수정 요청", "대화로 고치", "다시 생성", "고치", "수정"] },
+      { id: "write-reuse", question: "다 쓴 계획서를 고칠 수 있나요?", answer: "네. 계획서 화면의 ‘직접 고치기’로 글을 바로 고칠 수 있고, 횟수 제한과 비용이 없어요. 고친 글은 내려받는 파일에도 그대로 들어가요. 다 쓴 계획서는 AI로 다시 쓰지 않으니, 가격·비용 같은 답은 만들기 전에 대화에서 확인하고 고쳐 주세요.", keywords: ["다시 쓰기", "수정 요청", "대화로 고치", "다시 생성", "고치", "수정"] },
       { id: "write-finance", question: "재무 숫자도 계산해주나요?", answer: "가격, 원가, 고정비처럼 대화에서 알려 주신 숫자를 근거로 12개월 손익표를 계산해 계획서에 넣어요. 알려 주지 않은 숫자는 지어내지 않고 ‘추가 정의 필요’로 표시해요.", keywords: ["재무", "손익", "숫자 계산", "매출 추정"] },
       { id: "write-facts", question: "인공지능이 없는 실적을 지어내지 않나요?", answer: "확인되지 않은 매출·고객·제휴를 완료 사실처럼 쓰지 않고, 근거가 부족한 부분은 ‘추가 정의 필요’로 표시해 확인할 곳(상권정보시스템, 통계청 등)을 안내해요. 대화에서 구체적으로 알려 주실수록 계획서도 정확해져요.", keywords: ["지어내", "허구", "가짜", "정확", "사실"] },
       { id: "write-continue", question: "중간에 나가면 작성 내용이 사라지나요?", answer: "아니요. 대화와 계획서는 자동 저장돼요. 계정에도 보관되어 다른 기기에서 같은 계정으로 이어서 할 수 있어요.", keywords: ["중간에 나가", "사라지", "저장되", "이어서"], link: { href: "/plan/talk", label: "대화 열기" } },
@@ -78,11 +78,11 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     label: "가격·결제",
     description: "상품별 가격과 결제 방식",
     items: [
-      { id: "pay-price", question: "가격은 얼마인가요?", answer: `사업계획서는 사업 하나당 ${withIeyo(won(PACKAGE_AMOUNT))}. 계획서로 만든 홈페이지는 무료로 고치고 공개할 수 있어요(AI로 다시 채우기는 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지). 이미 가진 도메인 연결(1년)은 ${withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}. 모두 1회 결제이며 구독이 아니에요.`, keywords: ["가격", "얼마", "비용", "요금"] },
-      { id: "pay-scope", question: "결제하면 무엇이 열리나요?", answer: `사업계획서를 결제하면 그 사업의 계획서 전체 항목 작성과 ${FILES} 내려받기가 열려요. ${PPT_NOTE} 홈페이지 만들기·편집·공개는 결제 없이 무료예요.`, keywords: ["결제하면", "뭐가 열려", "포함", "범위"] },
+      { id: "pay-price", question: "가격은 얼마인가요?", answer: `대화와 사업계획서, 홈페이지는 무료예요. 사업계획서는 한 사람당 하루 ${PLAN_FREE_DAILY_LIMIT}편까지, 홈페이지를 AI로 다시 채우기는 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지 쓸 수 있어요. 돈이 드는 것은 이미 가진 도메인을 연결하는 것 하나로, 1년에 ${withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}. 1회 결제이며 구독이 아니에요.`, keywords: ["가격", "얼마", "비용", "요금"] },
+      { id: "pay-scope", question: "결제하면 무엇이 열리나요?", answer: `결제하는 상품은 도메인 연결 하나예요. 결제하면 이미 가진 도메인을 그 사업의 홈페이지에 1년 동안 연결할 수 있어요. 사업계획서 작성과 ${FILES} 내려받기, 홈페이지 만들기·편집·공개는 결제 없이 무료예요. ${PPT_NOTE}`, keywords: ["결제하면", "뭐가 열려", "포함", "범위"] },
       { id: "pay-method", question: "결제 수단은 무엇인가요?", answer: "신용·체크카드로 결제할 수 있으며 나이스페이 결제창에서 안전하게 진행돼요. 결제가 승인되면 바로 열려요.", appAnswer: APP_PAY_METHOD, keywords: ["결제 수단", "카드", "계좌이체", "카카오페이", "토스"] },
-      { id: "pay-multi", question: "한 계정으로 여러 사업을 결제할 수 있나요?", answer: "네. 사업마다 따로 결제하는 방식이라 한 계정에서 여러 사업을 각각 결제할 수 있어요. 결제 내역은 아래 ‘나’ 탭의 ‘결제 내역’에서 확인해요.", keywords: ["여러 번", "여러 사업", "여러 문서", "추가 결제", "또 결제"], link: { href: "/plan/me#me-payments", label: "결제 내역 열기" } },
-      { id: "pay-refund", question: "환불은 어떻게 되나요?", answer: "결제가 끝나면 사업계획서 작성이 바로 시작돼요. 작성이 시작되지 못했거나 실패하면 전액 환불돼요. 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않아요(단순 변심 환불이 제한돼요). 다만 결과물 미제공이나 중대한 하자 등 법정 예외는 재제작·환급을 요청할 수 있어요. 아이폰 앱 안에서 결제했다면 Apple 문제 신고 페이지(reportaproblem.apple.com)에서, 안드로이드 앱이면 Google Play 주문 내역에서 환불을 신청해요. 도메인·토큰 등 상품별 기준은 취소·환불 안내에서 확인하세요.", appAnswer: APP_REFUND, keywords: ["환불", "취소", "환급", "변심"], link: { href: "/plan/info?doc=refund", label: "취소·환불 기준 보기" } },
+      { id: "pay-multi", question: "한 계정으로 여러 사업을 만들 수 있나요?", answer: "네. 사업마다 계획서와 홈페이지를 따로 만들 수 있어요. 도메인 연결만 사업마다 따로 결제해요. 결제 내역은 아래 ‘나’ 탭의 ‘결제 내역’에서 확인해요.", keywords: ["여러 번", "여러 사업", "여러 문서", "추가 결제", "또 결제"], link: { href: "/plan/me#me-payments", label: "결제 내역 열기" } },
+      { id: "pay-refund", question: "환불은 어떻게 되나요?", answer: "사업계획서는 지금 무료라 환불할 것이 없어요. 예전에 결제한 사업계획서는 작성이 시작되지 못했거나 실패하면 전액 환불돼요. 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않아요(단순 변심 환불이 제한돼요). 다만 결과물 미제공이나 중대한 하자 등 법정 예외는 재제작·환급을 요청할 수 있어요. 아이폰 앱 안에서 결제했던 주문은 Apple 문제 신고 페이지(reportaproblem.apple.com)에서, 안드로이드 앱이면 Google Play 주문 내역에서 환불을 신청해요. 도메인·토큰 등 상품별 기준은 취소·환불 안내에서 확인하세요.", appAnswer: APP_REFUND, keywords: ["환불", "취소", "환급", "변심"], link: { href: "/plan/info?doc=refund", label: "취소·환불 기준 보기" } },
     ],
   },
   {
@@ -91,19 +91,19 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     description: "완성 문서와 홈페이지",
     items: [
       { id: "files-view", question: "만든 계획서와 홈페이지는 어디서 보나요?", answer: "아래 ‘모음함’ 탭에 만든 사업계획서와 홈페이지가 모여요. 누르면 바로 열려요.", keywords: ["어디서 보", "문서 보기", "완성 문서", "열람", "모음함"], link: { href: "/plan/files", label: "모음함 열기" } },
-      { id: "files-download", question: "어떤 파일로 받을 수 있나요?", answer: `${FILES} 파일로 내려받을 수 있어요. 내려받기는 계획서 맨 위 ‘작성 완료’ 옆 ‘내려받기’에서 하고, 그 사업을 결제한 뒤 열려요.`, keywords: ["PDF", "워드", "PPT", "파일", "내려받"] },
+      { id: "files-download", question: "어떤 파일로 받을 수 있나요?", answer: `${FILES} 파일로 내려받을 수 있어요. 내려받기는 계획서 맨 위 ‘작성 완료’ 옆 ‘내려받기’에서 해요. 로그인하면 무료예요.`, keywords: ["PDF", "워드", "PPT", "파일", "내려받"] },
       { id: "files-edit", question: "완성 문서를 수정할 수 있나요?", answer: "계획서 화면에서 글을 직접 고칠 수 있고, 사업 내용 자체를 바꾸려면 같은 사업의 대화에서 말하면 돼요. 세부 서식은 Word로 내려받아 자유롭게 편집하세요.", keywords: ["수정", "고치", "편집", "문구 변경"] },
       { id: "files-ppt", question: "발표자료(PPT)도 만들어주나요?", answer: PPT_NOTE, keywords: ["발표자료", "PPT", "슬라이드", "피칭"] },
-      { id: "files-homepage", question: "홈페이지는 어떻게 만들고 공개하나요?", answer: `사업 방향 정리(대화)를 마치면 ‘홈페이지’ 칸에서 바로 만들 수 있어요(사업계획서를 결제하거나 완성하지 않아도 돼요). 대화로 정리한 내용으로 초안이 만들어지고, 미리 볼 수 있어요. 고치고 인터넷에 공개하는 것도 무료이며(로그인 필요), 무료 주소로 공개돼요. 내 도메인을 쓰려면 도메인 연결(${won(DOMAIN_PRODUCT_AMOUNT)}/1년)을 따로 신청해요.`, keywords: ["홈페이지", "공개", "도메인", "사이트"] },
+      { id: "files-homepage", question: "홈페이지는 어떻게 만들고 공개하나요?", answer: `사업 방향 정리(대화)를 마치면 ‘홈페이지’ 칸에서 바로 만들 수 있어요(사업계획서를 완성하지 않아도 돼요). 대화로 정리한 내용으로 초안이 만들어지고, 미리 볼 수 있어요. 고치고 인터넷에 공개하는 것도 무료이며(로그인 필요), 무료 주소로 공개돼요. 내 도메인을 쓰려면 도메인 연결(${won(DOMAIN_PRODUCT_AMOUNT)}/1년)을 따로 신청해요.`, keywords: ["홈페이지", "공개", "도메인", "사이트"] },
       { id: "files-inquiries", question: "홈페이지로 들어온 손님 문의는 어디서 보나요?", answer: "아래 ‘손님 문의 열기’를 누르면 모든 사업의 홈페이지 문의를 최신순으로 봐요. 문의를 누르면 손님 메시지와 연락처가 보이고, 전화·문자·메일로 바로 연락하거나 ‘처리 완료’로 표시할 수 있어요. 새 문의를 문자로 받을 휴대폰은 홈페이지 화면 5번 ‘문의 알림’에서 정해요.", keywords: ["문의 확인", "손님 문의", "들어온 문의", "내 문의", "문의 어디", "신청 확인"], link: { href: "/plan/inquiries", label: "손님 문의 열기" } },
     ],
   },
   {
     id: "sample",
-    label: "예시·결제 전 범위",
-    description: "결제 전에 확인할 수 있는 것",
+    label: "예시·무료 범위",
+    description: "무료로 쓸 수 있는 것",
     items: [
-      { id: "sample-free", question: "결제 전에는 어디까지 무료인가요?", answer: `대화는 무료예요(하루에 쓸 수 있는 양만 정해져 있어요). 사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 데까지도 무료예요. ${FREE_RULE}.`, keywords: ["어디까지 무료", "무료 범위", "결제 전", "체험", "무료 체험"], link: { href: "/plan/talk?new=1", label: "사업 이야기 시작하기" } },
+      { id: "sample-free", question: "어디까지 무료인가요?", answer: `대화는 무료예요(하루에 쓸 수 있는 양만 정해져 있어요). 사업 방향을 한 장으로 정리하는 것도, 홈페이지를 만들고 공개하는 것도 무료예요. ${FREE_RULE}.`, keywords: ["어디까지 무료", "무료 범위", "결제 전", "체험", "무료 체험"], link: { href: "/plan/talk?new=1", label: "사업 이야기 시작하기" } },
       { id: "sample-docs", question: "완성본 예시를 미리 볼 수 있나요?", answer: "네. ‘내 사업’ 화면 아래 ‘완성 예시 보기’를 펼치면 실제 인공지능으로 만든 완성 예시(소그룹 필라테스 ‘퇴근필라’)를 처음부터 끝까지 읽어볼 수 있어요. 첫 화면에서는 다른 예시의 PDF도 받아볼 수 있어요.", keywords: ["샘플", "미리 보", "예시", "완성본"], link: { href: "/plan", label: "완성 예시 보기" } },
       { id: "sample-quality", question: "예시와 내 계획서 품질이 같은가요?", answer: "네. 예시는 별도 손질 없이 실제 서비스와 같은 인공지능·같은 과정으로 만든 문서예요. 대화에서 구체적으로 알려 주실수록 결과도 더 구체적으로 나와요.", keywords: ["품질", "샘플과 같", "예시와 같", "진짜로 이렇게"] },
     ],
@@ -139,7 +139,7 @@ export const supportFaqCategories: SupportFaqCategory[] = [
 const WEB_PAY_FACT = "결제 수단은 신용·체크카드이며 나이스페이 결제창에서 진행돼요. 결제가 승인되면 바로 열려요.";
 const WEB_ACCOUNT_FACT_HEAD = "아래 ‘나’ 탭 맨 아래 계정 카드 ‘내 계정’(/plan/me)에서 계정 정보, 내 사업 목록, 결제 내역을 확인하고 카드 결제 환불을 요청해요.";
 const WEB_ACCOUNT_FACT = `${WEB_ACCOUNT_FACT_HEAD} 앱 안 결제(App Store·Google Play)의 환불은 결제한 스토어에 신청해요(아이폰: reportaproblem.apple.com). 회원 탈퇴는 ‘나’ 탭의 ‘로그아웃 · 회원 탈퇴’에서 하고, 계정과 작성한 사업·문서가 모두 삭제되며 결제·환불 기록만 법령상 보존 의무로 사람과 연결되지 않는 형태로 남아요. 비밀번호를 잊었으면 로그인 화면의 ‘비밀번호 재설정’에서 가입 이메일로 다시 정해요.`;
-const WEB_REFUND_FACT = "환불: 결제가 끝나면 사업계획서 작성이 바로 시작돼요. 작성이 시작되지 못했거나 실패하면 전액 환불돼요. 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않아요(단순 변심 환불이 제한돼요). 결과물 미제공, 계약 불일치, 중대한 하자 등 법정 예외는 재제작이나 환급을 요청할 수 있으며, 도메인·토큰 등 상품별 기준은 취소·환불 안내(/plan/info?doc=refund)를 우선해요.";
+const WEB_REFUND_FACT = "환불: 사업계획서는 지금 무료라 환불할 것이 없어요. 예전에 결제한 사업계획서는 작성이 시작되지 못했거나 실패하면 전액 환불돼요. 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않아요(단순 변심 환불이 제한돼요). 결과물 미제공, 계약 불일치, 중대한 하자 등 법정 예외는 재제작이나 환급을 요청할 수 있으며, 도메인·토큰 등 상품별 기준은 취소·환불 안내(/plan/info?doc=refund)를 우선해요.";
 /*
  * 앱 안에서 묻는 사람에게는 카드·웹 결제를 근거로 주지 않는다(App Store 3.1.1) — 같은 자리를 앱용 사실로 바꾼다.
  * 도메인·AI 수정 토큰은 앱에서 팔지 않지만, 어디서 사라고 안내하지 않는다.
@@ -152,11 +152,11 @@ const APP_FACT_SWAPS = new Map<string, string>([
 
 export const supportPlatformFacts = [
   "오늘창업은 대화로 사업안을 정리하고(아래 ‘대화’ 탭, /plan/talk), 그 내용으로 사업계획서를 만들고(/plan/document), 계획서로 홈페이지를 만들고(/plan/homepage), 공개 후 유지보수(홈페이지 고치기·실적 관리)까지 한 사업 안에서 이어가는 서비스예요. 만든 사업계획서 · 홈페이지는 아래 ‘모음함’ 탭(/plan/files)에, 홈페이지로 들어온 손님 문의는 모든 사업 것이 ‘손님 문의’ 화면(/plan/inquiries)에 모여요. 아래 탭은 대화 · 찾아보기 · 사람 · 모음함 · 내 설정 다섯 칸이에요. 문서 유형을 고르는 화면이나 섹션마다 누르는 ‘이 섹션 만들기’ 버튼은 없어요.",
-  `가격: 사업계획서 사업 하나당 ${won(PACKAGE_AMOUNT)}, 홈페이지 편집·공개는 무료(AI 채우기는 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번), 이미 가진 도메인 연결 1년 ${won(DOMAIN_PRODUCT_AMOUNT)}. 새 도메인을 대신 사 드리지는 않아요(도메인은 등록 업체에서 직접 산 뒤 연결). 묶음 상품과 홈페이지 단독 상품은 없어요. 모두 1회 결제이며 구독이 아니에요.`,
+  `가격: 사업계획서는 무료(한 사람당 하루 ${PLAN_FREE_DAILY_LIMIT}편), 홈페이지 만들기·편집·공개도 무료(AI 채우기는 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번), 이미 가진 도메인 연결 1년 ${won(DOMAIN_PRODUCT_AMOUNT)}. 새 도메인을 대신 사 드리지는 않아요(도메인은 등록 업체에서 직접 산 뒤 연결). 사업계획서와 홈페이지는 무료라 따로 파는 상품이 없어요. 도메인 연결은 1회 결제이며 구독이 아니에요.`,
   WEB_PAY_FACT,
   `무료 범위: 대화(하루에 쓸 수 있는 양만 정해져 있고 매일 다시 채워져요), 무료 창업 상담, 사업 방향 정리는 무료예요. ${FREE_RULE}.`,
-  `사업계획서를 결제하면 그 사업의 전체 항목 작성과 ${FILES} 내려받기가 열려요. ${PPT_NOTE}`,
-  "결제한 계획서는 AI로 다시 쓰지 않아요(다시 생성 상품도 없어요). 글은 계획서 화면의 ‘직접 고치기’로 횟수 제한 없이 무료로 고쳐요. 답(가격·비용 등)은 결제하기 전, 결제 화면의 ‘이 답으로 써요’에서 확인하고 고쳐요.",
+  `사업계획서는 로그인하면 결제 없이 전체 항목 작성과 ${FILES} 내려받기를 쓸 수 있어요. ${PPT_NOTE}`,
+  "다 쓴 계획서는 AI로 다시 쓰지 않아요(다시 생성 상품도 없어요). 글은 계획서 화면의 ‘직접 고치기’로 횟수 제한 없이 무료로 고쳐요. 답(가격·비용 등)은 계획서를 만들기 전에 대화에서 확인하고 고쳐요.",
   "완성 예시는 ‘내 사업’ 화면 아래 ‘완성 예시 보기’에 있는 소그룹 필라테스 ‘퇴근필라’ 사업계획서예요. 로그인 없이 전체를 읽을 수 있어요.",
   `홈페이지는 완성한 계획서 화면의 ‘다음 단계 · 홈페이지 만들기’에서 초안을 만들고 미리 봐요. 편집과 공개는 로그인하면 무료로 열리며 무료 주소로 공개돼요. 내 도메인 연결은 별도 상품(${won(DOMAIN_PRODUCT_AMOUNT)}/1년)이에요.`,
   "재무 숫자는 대화에서 알려 준 가격·원가·고정비 등을 근거로 12개월 손익표를 계산해 넣어요. 확인되지 않은 매출·고객·제휴를 완료 사실처럼 쓰지 않으며, 근거가 부족한 부분은 ‘추가 정의 필요’로 표시해요.",

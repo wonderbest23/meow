@@ -78,7 +78,7 @@ export function newIntakeJob(coach: CoachState, intake: IntakeState, kind: Intak
 /** 못 읽은 답을 미정으로 두고 넘어갈 때의 안내 한 줄 */
 export const movedOnNotice = (label: string) => `${label}${topicParticle(label)} 아직 미정으로 두고 넘어갈게요. 정해지면 눌러서 고칠 수 있어요.`;
 
-export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand, options: { aiAvailable?: boolean; aiAllowed?: boolean; editRoute?: EditRoute; beforeAiJob?: (kind: IntakeJob["kind"]) => Promise<boolean>; /** 이 사업의 계획서를 결제했는지 — 결제 뒤 작성이 시작됐으면 답을 바꾸는 명령을 막는다(first-paid-run.ts) */ isPaid?: (plan: ServerPlan) => Promise<boolean> } = {}) {
+export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand, options: { aiAvailable?: boolean; aiAllowed?: boolean; editRoute?: EditRoute; beforeAiJob?: (kind: IntakeJob["kind"]) => Promise<boolean>; /** 이 사업의 계획서를 쓸 수 있는 손님인지(로그인) — 전체 작성이 시작됐으면 답을 바꾸는 명령을 막는다(first-paid-run.ts) */ isPaid?: (plan: ServerPlan) => Promise<boolean> } = {}) {
   let aiJobAllowed: Promise<boolean> | undefined;
   const allowAiJob = async (kind: IntakeJob["kind"]) => {
     if (!options.beforeAiJob) return;
@@ -122,7 +122,7 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
     if ((previous?.revision ?? 0) !== command.revision) throw new IntakeError("revision_conflict", "다른 화면에서 수정됐어요. 입력은 보관하고 최신 내용과 비교해 주세요", 409);
     if (plan && !previous && !reused) throw new IntakeError("legacy_plan", "이 문서는 기존 사업 편집 화면에서 계속할 수 있어요", 409);
     if (previous?.messages.some(message => message.id === command.requestId)) throw new IntakeError("request_reused", "이미 사용한 요청 번호예요", 409);
-    // 결제한 사업계획서는 AI로 다시 쓰지 않는다(대표 결정 2026-11-30) — 결제 뒤 작성이 시작되면 답 · 사업 방향을 바꾸는 명령을 받지 않는다. 대화는 질문(help)만
+    // 쓰기 시작한 사업계획서는 AI로 다시 쓰지 않는다(대표 결정 2026-11-30) — 전체 작성이 시작되면 답 · 사업 방향을 바꾸는 명령을 받지 않는다. 대화는 질문(help)만
     if (plan && previous && options.isPaid && PAID_LOCKED_ACTIONS.has(command.action) && paidWritingStarted(plan, PREVIEW_SECTION_COUNT) && await options.isPaid(plan)) throw new IntakeError("paid_locked", PAID_LOCKED_MESSAGE, 409);
     if (!plan && state.plans.filter(item => readCoach(item.answers)).length >= PLAN_LIMIT) throw new IntakeError("plan_limit", `사업은 최대 ${PLAN_LIMIT}개까지 만들 수 있어요. 내 사업에서 쓰지 않는 사업을 정리하거나 기존 사업에서 이어가 주세요`, 429);
     const oldAt = plan?.updatedAt ?? null, at = nextTimestamp(oldAt ?? undefined);
@@ -209,7 +209,7 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       // 계획서 전에는 고칠 문장이 없다 — 말투 · 새 사업처럼 보이는 말("친근하게 다가가는 동네 가게로 하고 싶어요")도 사업 이야기로 AI가 읽는다.
       // 정말 다른 사업이면 AI가 '새 대화'로 안내한다(chatIntake). 빈 말 · 인사만 정해진 답으로 끝난다.
       /*
-       * 계획서 뒤(결제 전 미리보기)도 같다 — 겉말 규칙은 "예약은 앱으로 하고 싶어요"(새 사업) · "가격을 자연스럽게 올리고 싶어"(말투)처럼 사업 이야기를 잘못 걸러
+       * 계획서 뒤(예전 첫 항목 미리보기)도 같다 — 겉말 규칙은 "예약은 앱으로 하고 싶어요"(새 사업) · "가격을 자연스럽게 올리고 싶어"(말투)처럼 사업 이야기를 잘못 걸러
        * '새 대화에서 시작하세요' · '말투는 안 바꿔요'라는 엉뚱한 답을 냈다(2026-12-01 점검). 이제 AI 한 번이 판단한다(chatIntake: 다른 사업 · 문장 다듬기도 AI가 안내).
        */
       const route = classified === "style" || classified === "new_business" ? "in_scope" : classified;
@@ -251,7 +251,7 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
           const questions = intakeQuestions(intake, coach);
           const labels = proposal.map(change => questions.find(question => question.id === change.questionId)?.label).filter((label): label is string => !!label);
           coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: labels.length ? `말씀하신 대로 ${labels.join(", ")}${objectParticle(labels.at(-1)!)} 바꿨어요. 이 기준으로 사업 방향을 다시 정리할게요.` : "말씀하신 내용을 넣어 사업 방향을 다시 정리할게요.", at });
-        } else coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: "바꿨어요. 결제하면 바뀐 내용으로 계획서 전체를 써요.", at });
+        } else coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: "바꿨어요. 바뀐 내용으로 계획서 전체를 써 드릴게요.", at });
       } else {
         job.proposalStatus = "dismissed";
         coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: "그대로 둘게요. 다른 바꿀 내용이 있으면 말씀해 주세요.", at });
@@ -336,7 +336,7 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
        * 사업 방향의 다른 시작 방법을 고른다(2026-11-30 사장님: "AI 추천으로 이렇게도 바꿀 수 있어요 하면서 여러 시나리오를 주고 고르게").
        * AI 를 다시 부르지 않는다 — 대안마다 먼저 해볼 일 · 완료 기준이 이미 있어서, 고른 안이 '이렇게 시작해요'와 '먼저 해볼 일'이 되고
        * 지금 시작안은 대안 자리로 옮긴다(다시 되돌릴 수 있게). 계획서 작성은 startingPlan 을 '고른 안'으로 쓴다(section-prompt-v3 · coach.ts).
-       * 사업 정보(fields)는 그대로라 방향이 낡지 않는다. 계획서를 쓴 뒤에는 바꾸지 않는다(계획서와 어긋나므로) — 결제 뒤 잠금은 PAID_LOCKED_ACTIONS.
+       * 사업 정보(fields)는 그대로라 방향이 낡지 않는다. 계획서를 쓴 뒤에는 바꾸지 않는다(계획서와 어긋나므로) — 작성이 시작된 뒤 잠금은 PAID_LOCKED_ACTIONS.
        */
       if (Object.keys(plan.sections).length) throw new IntakeError("start_option_locked", "계획서를 만든 뒤에는 계획서에서 고칠 수 있어요", 409);
       const design = coach.design;
@@ -612,7 +612,7 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
       });
       /*
        * 계획서 전(사업 방향만 본 상태)에는 AI 한 번이 답할 말 · 바꿀 칸 · 방향을 다시 정리할지를 함께 정한다(chatIntake) — 묻는 말에는 답하고,
-       * 바꿀 말이면 확인 카드로 묻는다. 계획서 뒤(결제 전)도 같다(2026-12-01) — 방향 다시 정리만 하지 않는다.
+       * 바꿀 말이면 확인 카드로 묻는다. 계획서 뒤(예전 미리보기)도 같다(2026-12-01) — 방향 다시 정리만 하지 않는다.
        */
       const beforeDocument = !Object.keys(claimed.plan.sections).length;
       const design = claimed.coach.design;

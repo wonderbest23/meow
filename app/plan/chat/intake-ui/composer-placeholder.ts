@@ -4,7 +4,7 @@
  * "바꿀 내용이나 궁금한 점"처럼 지금 할 일을 말하지 않았다. 지금 상태를 사실대로 말하고 다음 할 일을 한 번 권한다.
  *
  * 규칙
- *  - 사실만: 계획서가 아직 없으면 '완성'이라고 하지 않는다(결제 전 첫 항목 · 다 안 쓴 계획서도 마찬가지).
+ *  - 사실만: 계획서가 아직 없으면 '완성'이라고 하지 않는다(다 안 쓴 계획서도 마찬가지).
  *  - 입력칸 안내는 한 줄(넘치면 잘린다, intake.module.css). 넓은 화면(wide)은 긴 글, 좁은 화면은 360px 입력칸(글 폭 304px)에
  *    들어가는 24자 이하의 짧은 글(narrow) — 없으면 wide 가 그 안에 들어가야 한다.
  *  - 질문 중에는 질문마다 맞는 예시(어떤 사업인지 · 업종 이름 · 보기 질문)를 그대로 쓴다 — 이 표는 그 밖의 상태를 정한다.
@@ -19,10 +19,9 @@ export type ComposerState =
   | "confirm-rethink"  // 바꿀 값 없이 '방향 다시 정리' 카드 — 단추가 다시 정리하기 · 그대로 두기
   | "designed"         // 사업 방향 정리 끝 · 계획서 전('사업계획서 만들기' 단추가 보인다)
   | "writing"          // 계획서를 쓰는 중(보낸 말은 다 쓴 뒤에 이어서)
-  | "preview"          // 결제 전 · 첫 항목만 써 본 계획서
-  | "partial"          // 결제 뒤 · 아직 다 쓰지 않은 계획서
-  | "done"             // 결제 뒤 · 다 쓴 계획서(다시 쓰기는 닫힘 — 궁금한 점만)
-  | "done-edit"        // 다 쓴 계획서 · 대화로 바꿀 수 있는 상태(결제 전 계획서 · 예전 채팅 수정 화면)
+  | "partial"          // 아직 다 쓰지 않은 계획서
+  | "done"             // 다 쓴 계획서(다시 쓰기는 닫힘 — 궁금한 점만)
+  | "done-edit"        // 다 쓴 계획서 · 대화로 바꿀 수 있는 상태(예전 채팅 수정 화면)
   | "other-pane"       // PC 오른쪽에 계획서가 아닌 칸(홈페이지 등)이 보일 때
   | "homepage"         // 홈페이지 고치기 칩
   | "section"          // 계획서 한 장 고치기 칩
@@ -37,7 +36,6 @@ export const COMPOSER_PLACEHOLDERS: Record<ComposerState, { wide: string; narrow
   "confirm-rethink": { wide: "아래에서 '다시 정리하기'나 '그대로 두기'를 눌러 다음 단계로 넘어가 주세요", narrow: "아래 단추 중 하나를 눌러 주세요" },
   designed: { wide: "사업 방향이 정리됐어요! 버튼을 눌러 사업계획서를 만들어 보세요 · 궁금한 점도 물어보세요", narrow: "방향이 정리됐어요! 계획서를 만들어 보세요" },
   writing: { wide: "계획서를 쓰는 동안은 잠시 멈춰요" },
-  preview: { wide: "첫 항목을 써 봤어요! 바꿀 내용이나 궁금한 점을 적어 주세요", narrow: "바꿀 내용이나 궁금한 점을 적어 주세요" },
   partial: { wide: "남은 항목은 이어서 써요. 궁금한 점을 물어보세요", narrow: "궁금한 점을 물어보세요" },
   done: { wide: "사업계획서가 완성됐어요! 궁금한 점을 물어보세요", narrow: "계획서가 완성됐어요! 궁금한 점을 물어보세요" },
   "done-edit": { wide: "사업계획서가 나왔어요! 바꿀 내용이나 궁금한 점을 적어 주세요", narrow: "바꿀 내용이나 궁금한 점을 적어 주세요" },
@@ -53,13 +51,13 @@ export function composerPlaceholder(state: ComposerState, wide: boolean): string
 }
 
 /**
- * 질문이 없는 차례의 상태 — 사업 · 계획서 · 결제 상태로 고른다. 질문 중이면 null(질문마다 맞는 예시를 쓴다).
- * documents: 계획서 항목이 하나라도 있다 · missing: 아직 안 쓴 항목 수 · paid/unpaid: 이 사업의 결제 여부를 안다
+ * 질문이 없는 차례의 상태 — 사업 · 계획서 상태로 고른다. 질문 중이면 null(질문마다 맞는 예시를 쓴다).
+ * documents: 계획서 항목이 하나라도 있다 · missing: 아직 안 쓴 항목 수
  */
 export function composerState(input: {
   hasPlan: boolean; question: boolean; waitingQuestion: boolean;
   designing: boolean; directionShown: boolean;
-  writing: boolean; documents: boolean; missing: number; paid: boolean; unpaid: boolean;
+  writing: boolean; documents: boolean; missing: number;
   planPane: boolean; editable: boolean;
   /** '이렇게 바꿀게요'(바꾸기 · 그대로 두기) 카드가 답을 기다린다 — 방향 정리 끝 · 계획서 뒤 어느 쪽이든 이것이 먼저 */
   confirming?: boolean;
@@ -77,8 +75,7 @@ export function composerState(input: {
   if (input.designing) return "designing";
   if (input.documents) {
     if (!input.planPane) return "other-pane";
-    if (input.unpaid) return "preview";
-    if (input.missing > 0) return input.paid ? "partial" : "preview";
+    if (input.missing > 0) return "partial";
     return input.editable ? "done-edit" : "done";
   }
   if (input.directionShown) return "designed";

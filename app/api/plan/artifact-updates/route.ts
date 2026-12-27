@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
-import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
+import { planLimitResponse, startPlanExtra } from "../../../../lib/plan-builder/free-plan";
 import { loadArtifactContext } from "../../../../lib/plan-builder/artifact-update-store";
 import { artifactCommandSchema, artifactErrorMessage, publicArtifactUpdate, type ArtifactJobRequest } from "../../../../lib/plan-builder/artifact-updates";
 import { applyHomepageArtifactUpdate, approveArtifactUpdate, artifactRuntime, cancelArtifactUpdate, listArtifactUpdates, previewArtifactUpdate, queueArtifactUpdate, readArtifactUpdate, reconcileArtifactUpdate, reserveArtifactUpdate, resumeArtifactUpdate } from "../../../../lib/plan-builder/artifact-update-service";
@@ -59,11 +59,7 @@ export async function POST(request: Request) {
   try {
     const { planId, command } = parsed.data, identity = await requireGuestIdentity();
     if (!identity.userId) return json({ code: "login_required", message: "로그인 후 이용할 수 있어요" }, 401);
-    const { plan, site } = await loadArtifactContext(identity.hash, planId);
-    if (command.type !== "homepage_apply" && command.type !== "cancel") {
-      const access = await resolvePlanAccess(plan.planType, planId);
-      if (!access.paid) return json({ code: "payment_required", message: "이 사업의 문서 이용 권한이 필요해요" }, 402);
-    }
+    const { site } = await loadArtifactContext(identity.hash, planId);
     if (command.type === "homepage_apply" || command.type === "approve" && command.homepage === "replace" || command.type === "generate" && command.includeHomepage) {
       if (!site) return json({ code: "homepage_missing", message: "연결된 홈페이지가 없어요" }, 409);
       const access = await checkLandingEditAccess(site.projectId, identity.hash, identity.userId, identity.email);
@@ -76,6 +72,8 @@ export async function POST(request: Request) {
     if (command.type === "approve") return json({ job: publicArtifactUpdate(await approveArtifactUpdate(identity.hash, planId, command)) });
     if (command.type === "cancel") return json({ job: publicArtifactUpdate(await cancelArtifactUpdate(identity.hash, planId, command)) });
     const workflow = await binding(), ai = workflow ? artifactRuntime(identity.hash) : null;
+    // 예전엔 결제한 사업만 여기 왔다 — 무료가 된 지금은 하루 몫이 AI 값의 끝이다(free-plan.ts)
+    if (workflow) { const slot = await startPlanExtra({ userId: identity.userId, ownerHash: identity.hash }); if (!slot.ok) return planLimitResponse(slot.reason, "extra"); }
     const job = command.type === "generate" ? await reserveArtifactUpdate(identity.hash, planId, command, ai) : await resumeArtifactUpdate(identity.hash, planId, command, ai);
     return json({ job: publicArtifactUpdate(await queueArtifactUpdate(job, workflow)) }, 202);
   } catch (error) { return failure(error); }

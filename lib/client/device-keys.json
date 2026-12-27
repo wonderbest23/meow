@@ -34,7 +34,6 @@
     { "store": "session", "match": "exact", "key": "oneulstart:homepage-status", "class": "held", "seen": "split", "why": "홈페이지 공개 상태 기억(사업별) — 서버 확인이 끝나면 서버 값으로 바뀐다 · 탭을 닫으면 사라진다" },
     { "store": "session", "match": "prefix", "key": "oneulstart:support-draft:", "class": "held", "seen": "split", "why": "쓰던 문의 초안(주인 구분값별) · 탭을 닫으면 사라진다" },
     { "store": "session", "match": "prefix", "key": "business-intake:v2:", "class": "held", "seen": "split", "why": "쓰던 사업 질문 답(주인 구분값 · 사업별) · 탭을 닫으면 사라진다" },
-    { "store": "session", "match": "prefix", "key": "oneul:paid-autostart:", "class": "held", "seen": "split", "why": "결제 뒤 만들기를 한 번 시작했다는 표시(사업별)" },
     { "store": "session", "match": "prefix", "key": "oneul-reply-hint:", "class": "held", "seen": "split", "why": "작업실 답 힌트 보관(사업별)" },
     { "store": "session", "match": "prefix", "key": "oneul:studio-text:", "class": "held", "seen": "split", "why": "작업실 입력창의 보내지 않은 글(사업별)" },
     { "store": "session", "match": "prefix", "key": "oneul:studio-edit-turns:", "class": "held", "seen": "split", "why": "작업실 고치기 카드 기록(사업별)" },

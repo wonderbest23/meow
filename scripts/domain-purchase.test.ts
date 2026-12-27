@@ -30,7 +30,7 @@ assert.equal(readDomainRequest({ domain: "bad" }), null);
 assert.equal(readDomainRequest(null), null);
 
 // 상품: 도메인 구매 = 연결·호스팅 + 실제 첫해 등록비(2026-12-05 가격 개편: 9,900 + 20,000 = 29,900원)
-assert.equal(productAmount("domain-purchase", ""), 29_900);
+assert.equal(productAmount("domain-purchase"), 29_900);
 assert.equal(productName("domain-purchase"), DOMAIN_PURCHASE_PRODUCT_NAME);
 assert.equal(DOMAIN_PURCHASE_PRODUCT_AMOUNT - DOMAIN_PURCHASE_REGISTRATION_AMOUNT, DOMAIN_PRODUCT_AMOUNT);
 assert.equal(DOMAIN_PURCHASE_REGISTRATION_AMOUNT, 20_000);

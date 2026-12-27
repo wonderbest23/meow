@@ -14,7 +14,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import * as table from "../lib/payments/domain";
 import { SELLABLE_PRODUCTS, productAmount } from "../lib/payments/plan-orders";
-import { IAP_PRODUCT_IDS } from "../lib/payments/iap-products";
+import * as iapProducts from "../lib/payments/iap-products";
 import { createLegalDocument, defaultPlatformLegalSettings, type LegalDocumentType } from "../lib/platform-legal/domain";
 import { faqAnswer, supportFaqCategories, supportKnowledgeText } from "../lib/support-chat/faq";
 import { kstDayStartIso } from "../lib/landing/ai-fill-usage";
@@ -187,24 +187,24 @@ rule(`c) 그려지는 약관 · 사업자 정보 · 환불 기준 · FAQ ${rende
   for (const [label, text] of rendered) assert.ok(!LIST_PRICE.test(text), `${label}: 정가·할인 표시 '${text.match(LIST_PRICE)?.[0]}'`);
   for (const [label, text] of rendered) assert.ok(!/묶음으로|홈페이지 상품|홈페이지만 [0-9]/.test(text), `${label}: 판매를 마친 묶음 · 홈페이지 상품을 말한다`);
   const terms = rendered.find(([label]) => label === "법적 문서 terms")![1];
-  assert.ok(terms.includes(won(table.PACKAGE_AMOUNT)), "약관에 사업계획서 가격");
+  assert.ok(terms.includes(`하루 ${table.PLAN_FREE_DAILY_LIMIT}편까지`), "약관에 사업계획서 무료 · 하루 편수");
   assert.ok(terms.includes(won(table.DOMAIN_PRODUCT_AMOUNT)) && terms.includes(won(table.DOMAIN_PURCHASE_PRODUCT_AMOUNT)), "약관에 도메인 가격");
   assert.ok(terms.includes(`하루 ${table.HOMEPAGE_AI_FILL_DAILY_LIMIT}회`), "약관에 홈페이지 무료 · AI 채우기 하루 상한");
   const price = rendered.find(([label]) => label === "FAQ pay-price")![1];
-  assert.ok(price.includes(won(table.PACKAGE_AMOUNT)) && price.includes("무료"), "FAQ 가격 답");
+  assert.ok(price.includes(won(table.DOMAIN_PRODUCT_AMOUNT)) && price.includes(`하루 ${table.PLAN_FREE_DAILY_LIMIT}편`) && price.includes("무료"), "FAQ 가격 답");
   for (const [label, text] of rendered) for (const old of OLD_PRICES) assert.ok(!text.includes(won(old)), `${label}: 옛 가격 ${won(old)}`);
 });
 
 rule("d) 가격표 모양 — 정가 상수 없음 · 묶음/홈페이지 단독은 팔지 않음 · 하루 상한 한 상수 · 도메인 구매 = 연결 + 첫해 등록비", () => {
   assert.ok(!Object.keys(table).some(key => /LIST|ORIGINAL|REGULAR|DISCOUNT/.test(key)), "정가·할인 상수를 두지 않는다");
   assert.ok(!("HOMEPAGE_PRODUCT_AMOUNT" in table) && !("BUNDLE_PRODUCT_AMOUNT" in table), "홈페이지 · 묶음 가격 상수는 없다(홈페이지 무료)");
-  assert.deepEqual([...SELLABLE_PRODUCTS].sort(), ["domain", "domain-purchase", "plan"]);
-  assert.deepEqual(Object.keys(IAP_PRODUCT_IDS), ["plan"], "앱 결제는 계획서만");
+  assert.deepEqual([...SELLABLE_PRODUCTS].sort(), ["domain", "domain-purchase"], "사업계획서는 팔지 않는다(2026-12-27 무료)");
+  assert.ok(!("IAP_PRODUCT_IDS" in iapProducts), "앱에서 새로 파는 상품이 없다");
+  for (const key of ["PLAN_FREE_DAILY_LIMIT", "PLAN_FREE_DAILY_TOTAL", "PLAN_EXTRA_DAILY_LIMIT", "PLAN_EXTRA_DAILY_TOTAL"] as const) assert.ok(Number.isInteger(table[key]) && table[key] > 0, key);
   assert.ok(Number.isInteger(table.HOMEPAGE_AI_FILL_DAILY_LIMIT) && table.HOMEPAGE_AI_FILL_DAILY_LIMIT > 0);
   assert.equal(table.DOMAIN_PURCHASE_PRODUCT_AMOUNT, table.DOMAIN_PRODUCT_AMOUNT + table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT);
-  assert.equal(productAmount("plan", "창업 초기 · 사업계획서"), table.PACKAGE_AMOUNT);
-  assert.equal(productAmount("domain", ""), table.DOMAIN_PRODUCT_AMOUNT);
-  assert.equal(productAmount("domain-purchase", ""), table.DOMAIN_PURCHASE_PRODUCT_AMOUNT);
+  assert.equal(productAmount("domain"), table.DOMAIN_PRODUCT_AMOUNT);
+  assert.equal(productAmount("domain-purchase"), table.DOMAIN_PURCHASE_PRODUCT_AMOUNT);
 });
 
 rule("e) 홈페이지 AI 채우기는 가격표의 하루 상한으로 센다 — 라우트가 상수를 쓰고, 한국 날짜 0시부터 센다", () => {

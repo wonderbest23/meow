@@ -50,15 +50,15 @@ const EXAMPLE_IDEA = "성수동에 작은 쿠키 공방을 열고 싶어요";
 /** 결제한 사업을 지울 때 삭제 확인 문구 앞에 붙는 경고 */
 const PAID_DELETE_WARNING = "결제한 문서예요. 지우면 다시 받을 수 없어요. ";
 
-/** 이 사업을 따로 결제했는지 — 결제 확인(/api/plan/access)을 3초까지만 기다리고, 모르면 false */
+/** 이 사업을 예전에 따로 결제했는지 — 확인(/api/plan/access)을 3초까지만 기다리고, 모르면 false */
 async function paidPlan(plan: Plan): Promise<boolean> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 3000);
   try {
     const response = await fetch(`/api/plan/access?${new URLSearchParams({ planId: plan.id, planType: plan.planType }).toString()}`, { cache: "no-store", signal: controller.signal });
     if (!response.ok) return false;
-    const access = await response.json() as { paid?: boolean; allAccess?: boolean };
-    return !!access.paid && !access.allAccess;
+    const access = await response.json() as { paidBefore?: boolean; allAccess?: boolean };
+    return !!access.paidBefore && !access.allAccess;
   } catch { return false; }
   finally { window.clearTimeout(timer); }
 }

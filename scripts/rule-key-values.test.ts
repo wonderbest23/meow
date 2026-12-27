@@ -16,6 +16,7 @@ import { renderToStaticMarkup } from "react-dom/server";
  *   5) 칸 고르기 — 칸 순서대로 · 표에 있는 이름만 · 남은 자리까지
  *   6) 말풍선 금액 — 금액 · 비율 꼴은 모두 굵은 자리 안 · 다른 글은 굵지 않다 · 글자 · 빈칸 · 줄바꿈 하나 바뀌지 않는다(줄바꿈 묶음 글자만 빼면 원래 글) · 묶음(data-nobreak) 그대로
  *   7) 카드 그림 — 비교 카드 줄의 값(금액만 굵게 · 출처 · 후기 수는 옅게) · 서류 기한 · 승인 카드 돈 칸 · 전화 카드 번호 · 상대 · 예약 때 · 끝난 일 결과 값 · 한 줄 굵은 자리 ≤ 상한
+ *  10) 글 속 값을 찾아 굵게 하는 카드(사업계획서) — 카드가 지금 실제로 보여 주는 줄에 굵은 자리가 있다. 값이 숫자가 아니라 말(무료)이면 표의 words 로(2026-12-27 무료로 바뀌며 굵은 자리가 사라진 것을 화면 규칙 CI 만 잡았다)
  *   9) 화면 규칙(scripts/ui-rules.d)이 쓰는 앱 값은 앱이 내보낸 값 그대로 — 앱 코드를 글로 읽지 않는다(2026-12-20 PR #961: 금액 꼴을 new RegExp 로 바꾸자 화면 규칙이 빈 꼴을 읽었다)
  *   8) 금액 꼴 읽기 — 조항 번호(제7조 · 제2항)와 '원'으로 시작하는 낱말(원상복구 · 원칙 · 원래 · 원인)은 금액이 아니다 · 진짜 금액은 뒤에 오는 말(조사 · 짜리 · 대 · 가량 …)과 함께 그대로 · 말풍선 · 카드 값 · 창업 정보 형광펜이 같은 꼴(2026-12-20 손님 대화 점검: '제7조 원상복구'의 '7조 원'이 굵게)
  */
@@ -31,7 +32,7 @@ function* walk(dir: string): Generator<string> {
     else if (/\.tsx?$/.test(name)) yield path;
   }
 }
-type Entry = { roles?: Record<string, string>; pairs?: string[]; quiet?: string[]; none?: string };
+type Entry = { roles?: Record<string, string>; pairs?: string[]; words?: string[]; quiet?: string[]; none?: string };
 const TABLE = JSON.parse(read("data/talk/card-text.json")) as { kinds: Record<string, string[]>; emphasis?: Record<string, Entry>; emphasisLimit?: number };
 const LOOK = (JSON.parse(read("lib/look/ours.json")) as Record<string, { vars?: Record<string, string> }>).emphasis?.vars ?? {};
 const WJ = "⁠";
@@ -286,7 +287,18 @@ async function main() {
     assert.equal(lineRule.TAG_LINE_EM, lineApp.TAG_LINE_EM, "화면 규칙의 줄 폭(TAG_LINE_EM) = 앱 값");
   });
 
+  await rule("10) 글 속 값을 굵게 하는 카드는 지금 보여 주는 줄에 굵은 자리가 있다 — 값이 말(무료)이어도 · 낱말 첫머리에서만 · 글자 그대로", async () => {
+    const { boundText } = await import("../components/bound-text");
+    const { planOfferLine } = await import("../lib/talk/paid-offers");
+    const show = (text: string) => { const html = renderToStaticMarkup(createElement("p", null, boundText(text, undefined, { kind: "confirm-plan", role: "price" }) as ReactNode)); assert.equal(textOf(html), text, "글자 그대로"); return keysOf(html).map((key) => `${key.role}:${key.text}`); };
+    assert.match(read("app/plan/talk/TalkCards.tsx"), /boundText\(state\.line, undefined, \{ kind: "confirm-plan", role: "price" \}\)/, "사업계획서 카드의 줄은 이 길로 그린다");
+    assert.deepEqual(show(planOfferLine()), ["price:무료"], `카드 줄 '${planOfferLine()}'`);
+    assert.deepEqual(show("전체 9,900원 · 첫 장은 무료예요"), ["price:9,900원", "price:무료"], "금액과 말이 함께면 앞에서부터");
+    assert.deepEqual(show("유무료 구분 없이 써요"), [], "낱말 가운데는 떼지 않는다");
+    for (const [kind, entry] of Object.entries(table)) if (entry.words) { assert.ok(entry.roles?.price, `'${kind}': words 는 값(price) 역할과 함께만`); assert.ok(entry.words.length > 0 && entry.words.every((word) => word.trim().length >= 2), `'${kind}': 빈 words`); }
+  });
+
   if (failed) { console.log(`\nrule-key-values: ${failed}개 실패`); process.exit(1); }
-  console.log("\nrule-key-values: 집중 값 규칙 9개 통과");
+  console.log("\nrule-key-values: 집중 값 규칙 10개 통과");
 }
 void main();

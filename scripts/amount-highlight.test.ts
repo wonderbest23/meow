@@ -13,7 +13,7 @@ assert.deepEqual(found("비슷한 상품 10개와 주문 1건"), [], "개수 · 
 const periods = sampleOperatingState("sample_banchan_easy").periods;
 assert.equal(latestPeriod(periods)?.end, [...periods].map(p => p.end).sort().at(-1));
 const summary = recordSummary(periods);
-assert.match(summary, /매출 7,050,000원\(이전 기간보다 \+23\.7%\)/);
+assert.match(summary, /매출 5,115,000원\(이전 기간보다 \+18\.4%\)/);
 assert.match(summary, /문의 41건/);
 assert.equal(recordSummary([]), "");
 console.log("amount-highlight ok");

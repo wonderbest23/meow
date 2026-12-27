@@ -1,5 +1,4 @@
 import TABLE from "../../data/talk/paid-offers.json";
-import { PACKAGE_AMOUNT } from "../payments/domain";
 
 /*
  * 돈이 드는 것과 값이 보이는 자리 — 표 한 곳(data/talk/paid-offers.json)을 카드 줄 · AI 지침 · 도구 설명이 같이 읽는다.
@@ -46,9 +45,5 @@ export function paidOffersLine(): string {
   return [head, ...paid.map((offer) => `${offer.label}: ${priceWhere(offer.id)}.`), "Never quote a price from memory."].join(" ");
 }
 
-/** 사업계획서 고르는 카드의 아래 줄 — 그 플랫폼의 카드에 값이 그려질 때만 값(전체 N원). platform 을 아직 모르면(서버 그림) 값 없이 */
-export function planOfferLine(platform: Platform | null): string {
-  const offer = paidOffer("plan");
-  const line = offer.cardLine ?? "";
-  return platform && offer.shown?.[platform]?.includes("card") ? `${line} · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원` : line;
-}
+/** 사업계획서 고르는 카드의 아래 줄 — 무료라 값이 없다(2026-12-27). 기기를 가리지 않고 표의 한 줄 그대로 */
+export const planOfferLine = (): string => paidOffer("plan").cardLine ?? "";

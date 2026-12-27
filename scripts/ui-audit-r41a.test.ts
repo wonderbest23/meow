@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 /*
  * 화면 점검 r41-A(상태별 화면·접근성) — 고친 것이 다시 흩어지지 않게 소스로 지킨다.
  * 1) 로그인·가입·계정 확인이 실패해도 "Failed to fetch"·"Unexpected token '<'" 같은 원문을 보이지 않는다
- * 2) 결제 화면: 결제 여부 확인 실패(500·끊김·시간 초과)는 홈페이지 상품에서도 안내와 '다시 확인하기'를 보인다.
+ * 2) 결제 화면: 결제 정보 확인 실패(500·끊김·시간 초과)는 안내와 '다시 확인하기'를 보인다.
  *    오류 응답을 정상 값으로 읽어 '로그인이 필요해요'를 띄우지 않는다
  * 3) 결제·결제 결과 화면은 불러오는 동안 빈 칸 대신 불러오는 중 안내
  * 4) 홈페이지 탭 연결 실패는 '사업을 찾지 못했어요'가 아니라 '사업을 불러오지 못했어요'
@@ -23,8 +23,7 @@ for (const path of ["components/account-auth-form.tsx", "app/account/page.tsx"])
 const checkout = read("app/plan/pay/PlanCheckout.tsx");
 assert.match(checkout, /fetchWithTimeout\(`\/api\/plan\/access/, "결제 여부 확인에 시간 제한이 없다");
 assert.match(checkout, /if \(!r\.ok\) throw new Error\("access"\)/, "결제 여부 오류 응답을 정상 값으로 읽는다(로그인이 필요해요가 뜬다)");
-const priceBlock = checkout.slice(checkout.indexOf("{notSoldInApp ? null : extra ? ("), checkout.indexOf(") : isHomepage ? (", checkout.indexOf("{notSoldInApp ? null : extra ? (")));
-assert.match(priceBlock, /infoFailed \?/, "홈페이지 상품에서 결제 여부 확인 실패가 드러나지 않는다");
+assert.match(checkout, /\{!inApp && infoFailed && <div className=\{styles\.price\} role="alert">[\s\S]{0,400}다시 확인하기<\/AppButton>/, "결제 정보 확인 실패가 드러나지 않는다");
 
 for (const path of ["app/plan/pay/page.tsx", "app/plan/pay/result/page.tsx"]) {
   assert.doesNotMatch(read(path), /fallback=\{null\}/, `${path}: 불러오는 동안 빈 칸이 보인다`);

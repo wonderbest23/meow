@@ -52,7 +52,7 @@ suites.push("agent-open-switch", "agent-guest-nosave", "agent-live-isolation"); 
 suites.push("open-to-all-pairs"); // 모두에게 열기(*_OPEN_TO_ALL)가 켜진 기능은 주 값(…_ENABLED)도 켜짐 — wrangler.jsonc vars 짝 검사(2026-12-06 웹 검색 · 예약이 운영에서 꺼져 있던 버그)
 suites.push("feature-switches-open"); // 막아 둔 손님 기능이 없게 — 스위치 한 표(ops/feature-switches.ts)와 운영 설정이 맞고, 운영자 조건은 허용 목록에만(2026-12-08 사장님 "막고있던 모든기능을 다 열어")
 suites.push("open-all-signed-in", "open-to-all"); // open-to-all = 로그인한 계정은 운영자든 아니든 같은 문 · 같은 한도(코드 기본값, 2026-12-06 사장님 "그냥 오픈하라고") · 모두에게 열기 — 운영자에게만 보이던 문을 로그인한 모든 계정에게 한 스위치로 · 돈 · 한도 · 관리는 운영자만 · 문 목록 한 표(lib/access/feature-gates.ts) · 꺼지면 무변화(2026-12-06 사장님 "그냥 다 열어")
-suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
+suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
 suites.push("homepage-copy-coverage");
@@ -144,7 +144,6 @@ suites.push("rule-card-sheet-same-values"); // 대화의 작업 카드와 [넣�
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
 suites.push("rule-talk-steers-to-business"); // 벗어난 대화는 거절 없이 짧게 답하고 한 줄로 손님의 사업에 잇는다(지침 한 곳 · 한 번씩 · 싫으면 그만 · 인사와 맡긴 일은 벗어남이 아니다) · 대화는 무료(하루 한도) — 2026-12-07 사장님
 suites.push("rule-client-abort-counts"); // 손님이 스스로 끊은 차례는 보인 글이 없어도 하루 대화 횟수를 돌려주지 않는다 — 돌려주는 것은 우리 쪽 실패뿐(24 칸) — 2026-12-07 점검 '보내고 바로 끊기' 한도 우회
-suites.push("rule-free-count-includes-deleted"); // 무료로 써 본 문서 수는 지운 문서(본문 있던 것)까지 센다 — 지우고 새로 만들어 다시 무료가 되지 않게 — 2026-12-07 점검
 suites.push("rule-call-end-says-why"); // 손님이 끊지 않았는데 통화가 끝나면 까닭 한 줄(표 하나 lib/voice/call-end-reason.ts — 서버 404 · 429 · 마이크 없음 · 권한 거절 · 소리 틀 · 받아쓰기 연결 실패 · 통화 중 끊김), 실패 화면은 손님이 닫을 때까지 — 2026-12-07 운영 iOS 시뮬레이터 말없이 닫힘
 suites.push("rule-no-silent-press"); // 눌렀는데 아무 일도 안 하는 단추는 없다 — AI 동의 단계 [동의하고 시작] 8 칸 · 칸이 비면 칸 바로 아래 한 줄 + 빨간 동그라미(누를 때마다) · 동그라미 자체로도 체크 — 2026-12-07 운영 iOS
 suites.push("rule-advertised-products-on-sale"); // 화면이 값과 함께 말하는 상품은 서버가 실제로 파는 상품뿐(판매 중 목록 lib/marketing/new-customer-offers.ts ↔ 결제 준비 길 · 손님 화면 전부) — 2026-12-07 점검 '도메인 구매까지 맡기면 29,900원'
@@ -452,6 +451,10 @@ suites.push("rule-file-words"); // 화면에 보이는 글은 받는 파일(PDF 
 suites.push("rule-plan-form"); // 계획서 파일은 정부 사업계획서 양식(2026 예비창업패키지 별첨1)의 차례 · 표 · 글자 크기를 따르고, 대표가 혼자 쓰는 할 일은 붙임에 둔다(2026-12-27 사장님: "제대로된 정부 규격에 맞춘, 그리고 가독성높은 레이아웃")
 suites.push("rule-file-amounts"); // 받는 파일(PDF · 워드)에서 금액 · 수는 두 줄로 쪼개지지 않는다 — 2026-12-27 표 글자를 키우자 여덟 칸 표의 누적이 '109,920,00 / 0원'으로 갈라졌다
 suites.push("rule-file-inside-paper"); // 받는 PDF 의 글은 어떤 모양에 얼마나 길어도 종이 안에 있고 사라지지 않는다 — 2026-12-27 답이 길면 개요 표가 종이 아래로 나갔다
+suites.push("rule-file-notes"); // 받는 파일에서 '※' 안내 · 출처는 딸린 표 · 문단 · 상자의 끝과 같은 쪽에 있다 — 2026-12-27 실제 AI 계획서에서 안내 한 줄만 다음 쪽에 홀로 남았다
+suites.push("rule-plan-work-end"); // 계획서를 쓰는 AI 값에는 하루의 끝이 있고 실제로 든 돈으로 잰다 — 한꺼번에 여러 번 · 아주 긴 글 · 며칠 모아 두었다 몰아 쓰기로 정한 값을 넘길 수 있었다(2026-12-27 독립 검토 2 · 3차)
+suites.push("rule-plan-free"); // 사업계획서는 누구에게나 무료 · 하루 몫(계정 · 전체)은 동시에 눌러도, DB 가 끊겨도, 지우고 새로 만들어도 지켜진다 · AI 로 쓰는 서버 길은 모두 그 셈을 지난다 · 살 수 있는 길과 결제로 잇는 글이 없다 — 2026-12-27 사장님 "계획서 자체가 무료로 나오는 게 맞겠네"
+suites.push("rule-sample-private"); // 누구나 보는 완성 예시(화면 · PDF · 워드)에 웹에서 찾은 실제 가게 이름 자리와 매물 주소가 없고, 가렸으면 가렸다고 적는다(2026-12-27)
 suites.push("rule-listing-values"); // 검색 결과 · 상품 목록 주소에서 찾은 값은 바뀌었을 수 있다고 밝힌다 — 하루 뒤 열어 본 중고 기계 세 줄이 그 주소에 없었다(2026-12-27)
 suites.push("rule-old-values"); // 오래된 글에서 찾은 값은 '약 2년 전 글'이 붙는다 — 검색의 날짜('740 days ago')를 한 번도 읽지 못하고 있었다(2026-12-26)
 suites.push("rule-model-map"); // AI 모델 이름과 요금은 표 한 곳(lib/llm/models.ts · cost.ts) · 새 모델 살피기(scripts/model-watch.mts)가 못 읽으면 멈춘다 — 2026-12-26 사장님 "새 모델이 나오면 바로바로 적용"
@@ -462,9 +465,11 @@ for (const suite of suites) {
   const result = spawnSync(process.execPath, ["--require", new URL("./ledger-test-runtime.cjs", import.meta.url).pathname, "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; ${suite === "business-hub" ? "process.argv.push('--state-only');" : ""} ${directEntry} await import(${JSON.stringify(url)});`], { cwd: new URL("..", import.meta.url), env, encoding: "utf8", timeout: 60000 });
   // 60초를 넘겨 끊긴 시험은 출력 없이 FAIL 로만 보여 가끔 실패하는 시험처럼 보였다(r42) — 시간 초과를 따로 적는다
   const timedOut = result.signal === "SIGTERM" || (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
-  console.log(`\n[${suite}] ${result.status === 0 ? "PASS" : timedOut ? "FAIL (60초 시간 초과)" : "FAIL"}\n${result.stdout}${result.stderr}`);
+  // 끝난 값이 0 이어도 시험이 스스로 'FAIL …' 줄을 찍었으면 실패다 — 중간에 멈춘 시험이 0 으로 끝나 통과로 세어졌다(2026-12-27 business-intake-prepare)
+  const hiddenFail = result.status === 0 && /^FAIL /m.test(`${result.stdout}\n${result.stderr}`);
+  console.log(`\n[${suite}] ${hiddenFail ? "FAIL (통과로 끝났지만 FAIL 줄이 있음)" : result.status === 0 ? "PASS" : timedOut ? "FAIL (60초 시간 초과)" : "FAIL"}\n${result.stdout}${result.stderr}`);
   writeFileSync(join(logDir, `${suite}.log`), `${result.stdout ?? ""}`);
-  if (result.status !== 0) failures++;
+  if (result.status !== 0 || hiddenFail) failures++;
 }
 console.log(`${suites.length - failures}/${suites.length} reliability suites passed`);
 process.exitCode = failures ? 1 : 0;
