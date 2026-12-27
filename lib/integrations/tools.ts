@@ -3,8 +3,9 @@ import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "../phone/number";
 import { askPromises, askSigner, holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showPromises, showSignedDocument, signerFromDocument, signShown } from "../sign-link/tool";
 import { makeSignDocument } from "../artifacts/talk";
-import { heardOf, keepsPromises, ofThisTalk, personValues, whoseContract } from "./contract-person";
-import { askWhich, differs, documentHere, spokenDocument, toldTerms, whichContract, type Which, misnamed } from "./which-contract";
+import { agreedFields, agreedTo, heardOf, keepsPromises, ofThisTalk, personValues, saidWith, whoseContract } from "./contract-person";
+import { askWhich, differs, documentHere, refusedIn, spokenDocument, toldTerms, whichContract, noContract, type Which, misnamed } from "./which-contract";
+import { notWritten } from "./not-written";
 import { carriesTerms, owedBlanks, signAllTerms, signFlowKind, signTermsGate } from "./sign-follow";
 import { givenFields, kindFields, kindTitle, readFields, signerField } from "./document-fields";
 import { onlySigning, openPromises, promiseFields, termsOn, touches, writtenPromises } from "./document-promises";
@@ -155,7 +156,8 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
     if (which?.stop) return which.stop;
     if (which?.whose.id) input = { ...input, document: which.whose.id };
     const fresh = which ? await freshSignDocument(context, which, clean(input.document, 60), callId) : null;
-    if (fresh && fresh.sign !== "model") return fresh.sign ? { ...fresh, status: fresh.sign === "card" ? "waiting_for_approval" : "needs_details", narrated: true } : fresh;
+    // 서명 흐름이 끝난 뒤(되물음이 길어졌을 때) 코드가 새로 쓴 계약서면 곧바로 그 계약서의 서명으로 — 만들기만 하고 끝내면 AI 가 다시 부른 서명이 앞 직원의 계약서로 갔다(2026-12-28)
+    if (fresh && fresh.sign !== "model" && !(fresh.status === "made" && !fresh.sign && fresh.artifact_id)) return fresh.sign ? { ...fresh, status: fresh.sign === "card" ? "waiting_for_approval" : "needs_details", narrated: true } : fresh;
     if (fresh) input = { ...input, document: fresh.artifact_id };
     if (integrations.ownSign) return runOwnSignature(context, input, callId);
     // 서명할 사람은 문서의 칸 값(칸 표가 있는 종류 — 17차 23). 표가 없는 종류만 AI 가 넘긴 이름(손님이 말한 것)
@@ -213,7 +215,7 @@ async function freshSignDocument(context: TalkToolContext, { whose, reply }: Whi
   const { kind, lines } = whose, integrations = context.integrations;
   if (!integrations || !context.artifacts) return null;
   // 이번 말의 조건 전부 — 숫자 · 이름에 더해 칸 표의 값(가게 이름 · 대표자 · 주소 …). 15차 23: 숫자 · 이름만 보아 사업장 칸이 빈 예전 문서를 다시 썼다
-  const values = personValues(whose, context.said), latest = String(context.said.at(-1) ?? "");
+  const values = personValues(whose, saidWith(context));
   const doc = await integrations.document(ref || "latest").catch(() => null);
   if (doc && !reply && context.turn?.docs?.includes(doc.artifactId) && (whose.id || !whose.name)) return null;
   const version = doc ? await context.artifacts.store.version(context.ownerHash, doc.artifactId).catch(() => null) : null;
@@ -221,14 +223,19 @@ async function freshSignDocument(context: TalkToolContext, { whose, reply }: Whi
   const read = spec && documentKind(doc?.title ?? "")?.id === kind.id ? readFields(kind, spec) : {};
   // '맨 위 문서'가 이 대화에서 말한 사람의 것이 아니면 그 문서로 서명받지 않는다 — 앞 사람의 약속을 보여 주지도, 그 계약서에 카드를 내지도 않는다(2026-12-28 독립 대조)
   const theirs = read[signerField(kind) ?? ""] ?? "", other = !whose.id && Boolean(whose.name && theirs) && theirs !== whose.name;
+  //   앞서 말했는데 이 계약서에 적힌 적이 없는 값도 이번 말과 함께 본다 — 틀렸다고 한 이름 · 새 조건이 적히지 않은 계약서로 서명 카드가 나갔다(2026-12-28 독립 대조 13차 · lib/integrations/not-written.ts)
+  const left = doc && spec && !other && !reply && read[signerField(kind) ?? ""] ? (await notWritten(context, whose, { id: doc.artifactId, spec })).lines : [], agreed = agreedTo([...(context.history ?? [])].reverse().find((turn) => turn.role === "assistant")?.text, String(context.said.at(-1) ?? "")), latest = [...left, ...(agreed ? [agreed] : []), context.said.at(-1)].join("\n");
   const written = other ? {} : read, heard = heardOf(context, whose), wrote = writtenPromises(kind, written);
   // 이번 말이 준 칸 값(이름은 '토요일이 근무일이에요'처럼 잘못 읽힐 수 있어 누구 계약서인지 정한 답을 쓴다). 한 말에 두 사람의 조건('김민지는 11,500원, 이수진은 11,000원으로')이면 코드가 쓰지 않는다 — 누구 값인지 AI 가 읽는다
-  const key = signerField(kind) ?? "", { [key]: _loose, ...given } = givenFields(kind, [latest]), told: Record<string, string> = { ...given, ...(read[key] && whose.signer !== read[key] ? { [key]: whose.signer } : {}) }, onPromise = !whose.mixed && promiseFields(kind).some((field) => touches(kind, field, written[field.id] ?? "", latest)), said = [...toldTerms(kind, latest, onPromise ? {} : read), ...(!reply && misnamed(whose, read[key] ?? "", latest) ? [key] : [])];
+  const key = signerField(kind) ?? "", { [key]: _loose, ...given } = givenFields(kind, [latest]), told: Record<string, string> = { ...agreedFields(kind, agreed), ...given, ...(read[key] && whose.signer !== read[key] ? { [key]: whose.signer } : {}) }, onPromise = !whose.mixed && promiseFields(kind).some((field) => touches(kind, field, written[field.id] ?? "", latest)), said = [...toldTerms(kind, latest, onPromise ? {} : read), ...(!reply && misnamed(whose, read[key] ?? "", latest) ? [key] : [])];
+  // '월·수·금 말고 화·목으로' — 아니라고 한 값이 아직 적혀 있으면 무엇으로 바꿀지 코드가 읽지 못해도 AI 가 읽는다
+  const refused = whose.mixed ? [] : refusedIn(kind, latest, read);
+  said.push(...refused.map((field) => field.id), ...Object.keys(agreedFields(kind, agreed)));
   const own = kindFields(kind).filter((field) => said.includes(field.id)), both = whose.mixed && own.length > 0;
   // 적힌 값과 다른 값 — 이 대화에서 쓴 계약서(약속이 적힌 것도)의 적힌 값은 코드가 바꾸지 않는다. 빈 칸만 채운다
   //   2026-12-28 독립 대조: '한 명 더 뽑았어요. 시급 10,500원에 …'에 AI 가 앞 직원의 서명만 부르자 앞 직원 계약서의 시급 · 요일이 바뀌고 서명 카드가 나갔다
-  const unlike = kindFields(kind).filter((field) => spec && field.id in written && (told[field.id] ? differs(told[field.id]!, written[field.id] ?? "", spec) : own.includes(field)));
-  const stands = !reply && !other && unlike.some((field) => written[field.id]) && (wrote.length > 0 || ofThisTalk(kind, written, context.said));
+  const unlike = kindFields(kind).filter((field) => spec && field.id in written && (refused.includes(field) || (told[field.id] ? differs(field, told[field.id]!, written[field.id] ?? "", spec) : own.includes(field))));
+  const stands = !reply && !other && unlike.some((field) => written[field.id]) && (wrote.length > 0 || ofThisTalk(kind, written, saidWith(context)));
   const terms = both ? [] : signAllTerms(context, values), renew = Boolean(reply) || other || (!stands && terms.length > 0 && !(spec && carriesTerms(spec, terms)));
   // 손님이 약속(4대 보험 · 특약) 이야기를 했으면 코드가 문서를 쓰지 않는다 — 뜻은 AI 가 읽어 make_document 로 넘긴다(lib/integrations/document-promises.ts). 서명 부탁보다 먼저 한 말도 본다. 한 차례에 한 번만 돌려보낸다
   //   이미 만든 계약서면 지금 적힌 약속을 함께 알려 준다 — 손님이 마지막으로 정한 것과 같으면 그대로 서명, 다르면 고친다. 손님이 그 약속을 말한 뒤 적힌 것(또는 '아직 적지 않았어요')을 이미 보았으면 다시 읽게 하지 않는다
@@ -239,7 +246,7 @@ async function freshSignDocument(context: TalkToolContext, { whose, reply }: Whi
   const asked = whose.name || doc?.artifactId || kind.id, again = context.turn?.promiseAsked?.includes(asked) ?? false;
   const changed = both && doc && spec && !other ? own : doc && spec && !renew ? unlike : [];
   // 누구 것인지 AI 도 손님도 말하지 않았고 값이 다르다 — 그 계약서로 서명받지 않고 묻는다
-  if (stands && again && !whose.sure) return askWhich(context, "sign", whose, { id: whose.id ?? doc!.artifactId, name: whose.name }, "");
+  if (stands && again && !whose.sure && !left.length) return askWhich(context, "sign", whose, { id: whose.id ?? doc!.artifactId, name: whose.name }, "");
   // 바꾸라는 값이 아직 적히지 않았다 — 옛 값으로 서명 카드를 내지 않고 지금 적힌 값을 보인다. 그대로가 맞으면 '이대로 서명 받아 줘'
   if (changed.length && again) {
     await showSignedDocument(context, doc!, callId);
@@ -255,14 +262,14 @@ async function freshSignDocument(context: TalkToolContext, { whose, reply }: Whi
     if (mine && !renew) return { status: "needs_fields", artifact_id: doc.artifactId, note: `This contract carries promises about ${labels}, and only you can read what the founder decided last. The ${kind.title} says now: ${says}. If that is not what they decided last${now ? ", or their latest message says anything about it at all" : ""}, call make_document with artifact_id "${doc.artifactId}", passing \`fields\` with \`value\` and \`said\` for ${ids}. ${now ? "Then" : "Otherwise"} call request_signature again.${more ? " If their latest message changes anything else in the contract (wage, days, dates …), pass that in `fields` too." : ""} Write nothing before it.` };
     return { status: "needs_fields", note: `The founder wrote about ${labels} in this chat, and only you can read what they decided. Call make_document now for the ${kind.title}, passing \`fields\` with every value they gave ${ids ? ` and, for ${ids}, \`value\` and \`said\` (leave it out if they only asked or have not decided)` : ` for ${whose.name}`}. The signing card follows by itself.${mine && wrote.length ? ` The ${kind.title} made before says: ${says}. If this is the same person's contract, pass artifact_id "${doc.artifactId}" so these stay unless the founder changed them.` : ""} Write nothing before it.` };
   }
-  if (other && !signFlowKind(context.said)) return { error: `there is no ${kind.title} for ${whose.name} yet - make it first with make_document` };
+  if (other && !signFlowKind(context.said)) return noContract(context, whose);
   if (renew) {
     // 문서 제목은 코드가 칸 표의 서명할 사람 칸으로('근로계약서 (김민지)' — 16차 23: 대표자 이름 '박서연'이 제목에 · 17차 23: 서명할 사람이 제목에서 잘린 '민지네커')
     const brief = [`${kind.title} — 손님이 이 대화에서 준 조건 그대로:`, ...lines].join(" ");
     // 같은 사람의 약속이 적힌 계약서면 그 문서의 새 판으로 — 새로 쓰면 적힌 약속이 말없이 사라진다
-    const made = await makeSignDocument(context, { title: kindTitle(kind, values), brief, whose, values, artifactId: reply === "fix" ? whose.id : other || reply ? null : doc && wrote.length ? doc.artifactId : keepsPromises(whose, context.said) }, callId);
+    const made = await makeSignDocument(context, { title: kindTitle(kind, values), brief, whose, values, artifactId: reply === "fix" ? whose.id : other || reply ? null : doc && wrote.length ? doc.artifactId : keepsPromises(whose, saidWith(context)) }, callId);
     // 그 사람 계약서를 만들지 못했으면 남의 계약서로 넘어가지 않는다
-    return made && made.status === "made" ? made : other ? { error: `there is no ${kind.title} for this person yet - make it first with make_document` } : null;
+    return made && made.status === "made" ? made : other ? noContract(context, whose) : null;
   }
   // 그 종류 문서인데 서명에 꼭 필요한 칸이 '확인 필요'로 남았으면 서명 카드 대신 그 칸을 묻는 한 문장(빈 칸이 있는 계약서에 서명을 받지 않는다 — make_document 뒤와 같은 규칙).
   // 묻는 그 문서 카드도 같은 차례에(15차 23: 문서를 볼 수 없었다)

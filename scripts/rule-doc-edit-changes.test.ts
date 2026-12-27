@@ -32,10 +32,10 @@ async function main() {
   /** 손님 한 사람의 자리 — said: 손님 말 · day: 오늘 · doc/app: 작성자가 돌려줄 것 */
   function desk() {
     const store = new MemoryArtifactStore(), cards: Array<Record<string, unknown>> = [], tails: string[] = [];
-    const state = { said: [] as string[], day: "2026-12-27T03:00:00Z", doc: null as Spec | null, app: "" };
+    const state = { said: [] as string[], day: "2026-12-27T03:00:00Z", doc: null as Spec | null, app: "", /** 손님이 답하기 전에 우리가 한 말 */ history: [] as Array<{ role: string; text: string }> };
     const context = () => ({
       turn: { say: [], question: "", cards: 0, tail: tails },
-      ownerHash: OWNER, planId: null, said: state.said, now: () => new Date(state.day), emit: (event: { card?: Record<string, unknown> }) => { if (event.card) cards.push(event.card); },
+      ownerHash: OWNER, planId: null, said: state.said, history: state.history, now: () => new Date(state.day), emit: (event: { card?: Record<string, unknown> }) => { if (event.card) cards.push(event.card); },
       artifacts: { store, image: null, author: { document: async () => state.doc, miniapp: async () => state.app } },
     }) as unknown as Ctx;
     let call = 0;
@@ -143,7 +143,7 @@ async function main() {
     assert.deepEqual(promisesIn(await won.spec(String((await won.run("make_document", contract({ fields: { extra: read("교통비 월 50,000원", "특약은 교통비 월 50000원") } }))).artifact_id))), ["그 밖의 약속: 교통비 월 50,000원"], "쉼표만 다른 숫자");
     // 앞서 물은 말에 '네'라고만 답했어도 그 말이 손님 문장 하나면 근거다 · 오래된 말도 근거다 · 띄어쓰기 · 문장부호는 보지 않는다
     for (const lines of [["네"], ["네, 가입이요!"], ["4대보험은  가입할게요.", "가", "나", "다", "라", "마"]]) {
-      const me = desk(); me.state.said.push(ALL, ...lines);
+      const me = desk(); me.state.said.push(ALL, ...lines); me.state.history.push({ role: "assistant", text: "4대보험은 가입하실 건가요?" });
       assert.deepEqual(promisesIn(await me.spec(String((await me.run("make_document", contract({ fields: { insurance: read("가입", lines[0]!.replace(/\s+/g, " ")) } }))).artifact_id))), ["4대 보험: 가입"], lines[0]);
     }
   });
@@ -202,6 +202,11 @@ async function main() {
     for (const [quote, whole] of [["밥값은 매일 줘요", "밥값은 매일 줘요 교통비는 없어요"], ["밥값은 매일 주", "밥값은 매일 주고 교통비는 안 줘요"], ["밥값은 매일", "밥값은 매일 드리는데 교통비는 없어요"]] as const) assert.equal(readPromises(kind, { extra: { value: "밥값 매일 지급", said: [quote] } }, [whole]).read.extra, "밥값 매일 지급", whole);
     for (const [value, quote] of [["지각 시 임금 감액", "지각하면 안 돼요"], ["교통비 매일 5만원 지원", "교통비는 월 5만원 줘요"], ["식대 하루 5천원 지급", "식대는 한 달에 5천원 줘요"]] as const) assert.equal(extra(value, quote).read.extra, undefined, `${value} ← ${quote}`);
     assert.equal(extra("식대 매일 5천원 지급", "식대는 하루에 5천원 줘요").read.extra, "식대 매일 5천원 지급"); assert.equal(extra("식대 매일 5천원 지급", "일하는 날마다 식대 5천원 줘요").read.extra, "식대 매일 5천원 지급");
+    for (const [value, quote] of [["밥값 본인 부담", "밥값은 매일 줘요"], ["밥값은 급여에 포함", "밥값은 매일 줘요"], ["밥값 지급은 근로자 책임", "밥값은 매일 줘요"], ["밥값 첫 달만 지급", "밥값은 매일 줘요"]] as const) assert.equal(extra(value, quote).read.extra, undefined, `${value} ← ${quote}`);
+    for (const [value, quote] of [["식대는 시급에 포함", "식대는 시급에 포함이에요"], ["식대 시급에 포함", "식대까지 다 해서 시급이에요"], ["유니폼 세탁비 직원 부담", "유니폼 세탁비는 직원 부담이에요"], ["밥값 첫 달만 지급", "밥값은 처음 한 달만 줘요"]] as const) assert.equal(extra(value, quote).read.extra, value, `${value} ← ${quote}`);
+    // '네'는 그 약속을 물었을 때만 근거다 — 우리가 묻지도, 손님이 꺼내지도 않은 보험이 '네' 한마디로 적혔다
+    const yes = (ours: string[]) => readPromises(kind, { insurance: { value: "가입", said: ["네"] } }, ["시급 11,000원", "네"], new Set(), ours).read.insurance;
+    assert.equal(yes(["서명 링크를 만들까요?"]), undefined); assert.equal(yes(["4대보험은 가입하실 건가요?"]), "가입");
     // 한글로 쓴 수도 같은 수로 견준다
     for (const [value, quote] of [["식대 월 5만원 지급", "식대는 월 오만 줄게요"], ["수습 3개월", "수습은 석 달이에요"], ["휴일 근무 2배 지급", "휴일 근무는 두 배로 줘요"]] as const) assert.equal(extra(value, quote).read.extra, value, quote);
     for (const [value, quote] of [["식대 월 오만 지급", "식대는 월 3만원 줄게요"], ["수습 두 달", "수습은 석 달이에요"], ["휴일 근무 세 배 지급", "휴일 근무는 두 배로 줘요"], ["식대 하루 팔천 지급", "식대는 하루 구천원 줘요"], ["식사 두 끼 제공", "식사는 한 끼 제공해요"], ["휴가 사흘 지급", "휴가는 이틀 지급해요"], ["교육 스무 시간 지급", "교육은 열 시간 지급해요"]] as const) assert.equal(extra(value, quote).read.extra, undefined, quote);
@@ -229,7 +234,7 @@ async function main() {
     const { documentFieldValues } = await import("../lib/integrations/document-fields"), { readPromises } = await import("../lib/integrations/document-promises");
     const { DOCUMENT_ASK_KINDS } = await import("../lib/integrations/document-asks");
     const kind = DOCUMENT_ASK_KINDS.find((item) => item.id === "labor-contract")!;
-    for (const unit of ["1", "일이삼", "500원 더 올려 ", "화재보험 ", " ", "\t", "\n", "\r\n", " \n", "가\n", "시급\n", "가입 ", "네 ", "말고 ", "4대보험 ", "특약 ", "안 ", "월급 ", "원하면 ", "만 ", "4대보험 가입, ", "특약은 식대 지급, "]) for (const head of ["4대보험 ", "특약은 "]) {
+    for (const unit of ["1", "1000", "1,", "일이삼", "500원 더 올려 ", "화재보험 ", " ", "\t", "\n", "\r\n", " \n", "가\n", "시급\n", "가입 ", "네 ", "말고 ", "4대보험 ", "특약 ", "안 ", "월급 ", "원하면 ", "만 ", "4대보험 가입, ", "특약은 식대 지급, "]) for (const head of ["4대보험 ", "특약은 "]) {
       const text = head + unit.repeat(Math.ceil(4000 / unit.length)), from = performance.now();
       documentFieldValues(kind, [text, text]);
       readPromises(kind, { insurance: read("가입", text), extra: read(text, text) }, [text, text]);

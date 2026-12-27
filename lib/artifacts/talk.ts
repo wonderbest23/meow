@@ -5,10 +5,11 @@ import type { ImageShape } from "./image";
 import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailure, type MakeResult } from "./service";
 import { SIGN_NEEDS, signAfterDocument, signFlowKind } from "../integrations/sign-follow";
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
-import { applyFields, changedMoney, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, signerField, templateDoc } from "../integrations/document-fields";
-import { openPromises, promiseFields, promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
+import { applyFields, changedMoney, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, signerField, templateDoc, type FieldNotes } from "../integrations/document-fields";
+import { fieldsOn, maybeAbout, openPromises, promiseFields, promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
 import { answerAsked, askPromises, showPromises } from "../sign-link/tool";
-import { fullName, heardOf, keepsPromises, personValues, type Whose } from "../integrations/contract-person";
+import { agreedFields, fullName, heardOf, keepsPromises, offersIn, personValues, saidWith, type Whose } from "../integrations/contract-person";
+import { otherValue } from "../integrations/value-match";
 import { whichContract } from "../integrations/which-contract";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
@@ -100,10 +101,10 @@ export async function makeSignDocument(context: TalkToolContext, input: { title:
  * 2026-12-10 점검 16차 23: 작성자가 쓴 계약서에 칸 표로 알아볼 수 없는 '확인 필요'가 여덟 군데 남아 그대로 서명 카드가 나갔다(lib/integrations/document-fields.ts templateDoc)
  */
 type ContractMake = { fill: (spec: DocSpec) => DocSpec; name: (spec: DocSpec) => string; build?: (previous: DocSpec | undefined, sameDay?: boolean) => DocSpec | null };
-function contractBuild(context: TalkToolContext, whose: Whose, values: Record<string, string>, title: string, fromAi?: unknown): { make: ContractMake; tell: (result: MakeResult, artifactId?: string | null) => void } {
+function contractBuild(context: TalkToolContext, whose: Whose, values: Record<string, string>, title: string, fromAi?: unknown, notes?: FieldNotes): { make: ContractMake; tell: (result: MakeResult, artifactId?: string | null) => void } {
   const now = typeof context.now === "function" ? context.now() : new Date(), kind = whose.kind;
   // 약속 칸(4대 보험 · 그 밖의 약속)은 AI 가 읽고 코드가 근거만 본다 — 근거는 이 대화의 손님 말 전부에서(lib/integrations/document-promises.ts)
-  const promises: PromiseRead = readPromises(kind, fromAi, context.said, whose.theirs);
+  const promises: PromiseRead = readPromises(kind, fromAi, context.said, whose.theirs, (context.history ?? []).filter((turn) => turn.role === "assistant").map((turn) => turn.text));
   let before: Record<string, string> | null = null;
   // sameDay: 코드가 정하는 칸(체결일)은 앞 판에 적힌 날 그대로 — 고친 것이 있는지 저장된 글과 견줄 때(lib/artifacts/service.ts makeDocument). 손님이 체결일을 말했으면 그 말
   const dated = kindFields(kind).filter((field) => field.derive).map((field) => field.id);
@@ -121,9 +122,17 @@ function contractBuild(context: TalkToolContext, whose: Whose, values: Record<st
       if (!now || !context.turn) return;
       if (id) (context.turn.promiseRead ??= []).push(...Object.keys(promises.read).map((field) => `${id}:${field}`));
       if (id && !same) (context.turn.promiseCleared ??= []).push(...promiseFields(kind).filter((field) => field.id in promises.unsure && before?.[field.id] && !now[field.id]).map((field) => `${id}:${field.id}`));
-      const doc = { id: id ?? "", title: result.ok ? result.summary.title : kindTitle(kind, now), crowd: whose.crowd }, open = openPromises(kind, now, heardOf(context, whose)), line = promiseLine(kind, now, same ?? before, promises, open, signing);
+      const doc = { id: id ?? "", title: result.ok ? result.summary.title : kindTitle(kind, now), crowd: whose.crowd }, open = openPromises(kind, now, heardOf(context, whose));
+      // 조각으로 근거를 본 값은 무엇을 적었는지 보이고, 근거를 찾지 못한 값은 고치지 못했다고 알린다 — 말없이 버리지 않는다(2026-12-28 · lib/integrations/value-match.ts)
+      const old = same ?? before, latest = String(context.said.at(-1) ?? ""), turn = context.turn, all = kindFields(kind).filter((field) => !field.ask_ai);
+      const unfit = old && id && notes ? all.filter((field) => notes.unfit[field.id] && now[field.id] === old[field.id] && otherValue(field, notes.unfit[field.id]!, now[field.id] ?? "", latest) && maybeAbout(kind, field, latest) && !(field.shape === "money" && changedMoney(kind, old, latest))).map((field) => ({ field, value: notes.unfit[field.id]! })) : [];
+      if (id && old) (turn.rewrote ??= []).push(...all.filter((field) => now[field.id] !== old[field.id]).map((field) => `${id}:${field.id}`));
+      if (id) turn.unfit = [...(turn.unfit ?? []).filter((item) => item.id !== id || (!unfit.some(({ field }) => field.id === item.field) && (now[item.field] ?? "") === item.was)), ...unfit.map(({ field, value }) => ({ id, field: field.id, value, was: now[field.id] ?? "" }))];
+      const line = fieldsOn(promiseLine(kind, now, old, promises, open, signing), now, same ? [] : all.filter((field) => old && notes?.composed.includes(field.id) && now[field.id] !== old[field.id]), unfit);
       // 서명 흐름에서 이번 말이 약속을 짚었는데 고친 것이 없다 — '바꿔서 준비했어요' 같은 AI 글 대신 지금 적힌 약속이 답이다(AI 가 다시 고치거나 서명을 부르면 거둔다)
-      if (same && signing && [...open.values()].some(Boolean)) return askPromises(context, line, doc);
+      if (same && (unfit.length || (signing && [...open.values()].some(Boolean)))) return askPromises(context, line, { ...doc, plain: !signing });
+      // 새로 쓴 계약서에 손님이 꺼낸 약속이 빠졌으면 서명 카드보다 '아직 적지 않았어요'가 먼저다('조건은 똑같아요' — 앞 직원의 약속은 저절로 옮기지 않는다)
+      if (id && !before && !whose.mixed) (context.turn.promiseCleared ??= []).push(...promiseFields(kind).filter((field) => open.has(field.id) && !now[field.id]).map((field) => `${id}:${field.id}`));
       answerAsked(context, doc);
       showPromises(context, line, doc);
     },
@@ -133,8 +142,10 @@ function contractBuild(context: TalkToolContext, whose: Whose, values: Record<st
  * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).
  * 2026-12-10 점검 15차 23: 손님이 준 가게 이름 · 대표자 · 주소가 문서에 '확인 필요'로 남았다. 손님 말은 그 사람 이야기만(lib/integrations/contract-person.ts)
  */
-const fieldValues = (whose: Whose, fromAi: unknown, said: readonly string[]): Record<string, string> => {
-  const values = documentFieldValues(whose.kind, whose.lines, fromAi, personValues(whose, said, true), whose.written), signer = signerField(whose.kind) ?? "";
+const fieldValues = (whose: Whose, fromAi: unknown, context: TalkToolContext, notes?: FieldNotes): Record<string, string> => {
+  const said = context.said, whole = saidWith(context), agreed = whole.slice(0, whole.length - said.length);
+  // AI 가 넘긴 값은 이 대화에서 그 사람을 두고 한 말 어디에든 있으면 받는다 — 서명 이야기로 몇 마디 지난 뒤 '고쳐 주세요'라고 하자 앞서 말한 시급을 받지 않았다
+  const values = documentFieldValues(whose.kind, [...agreed, ...said.filter((line) => !whose.others.has(line) && !whose.lines.includes(line)), ...whose.lines], fromAi, personValues(whose, whole, true), whose.written, notes), signer = signerField(whose.kind) ?? "";
   return values[signer] ? { ...values, [signer]: fullName(whose, values[signer]!) } : values;
 };
 /** 작성자에게 넘기는 부탁 글 끝에 칸 값 한 줄(작성자가 그 칸에 쓰게 — 코드가 다시 넣고 본다) */
@@ -172,14 +183,17 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       const which = kind && kindFields(kind).length ? await whichContract(context, kind, { signer: fields[signerField(kind) ?? ""], label: title, id, fresh: input.artifact_id === "new" }, "make") : null;
       if (which?.stop) return which.stop;
       const whose = which?.whose ?? null;
-      const values = whose ? fieldValues(whose, fields, context.said) : null, target = !whose ? id : id || which?.reply === "fix" ? whose.id : keepsPromises(whose, context.said);
-      const contract = whose && values ? contractBuild(context, whose, values, title, fields) : null;
+      const asked = [...(context.history ?? [])].reverse().find((item) => item.role === "assistant")?.text ?? "", notes: FieldNotes = { offered: kind ? agreedFields(kind, offersIn(asked).join("\n")) : {}, own: context.said, composed: [], unfit: {}, at: typeof context.now === "function" ? context.now() : new Date() }, values = whose ? fieldValues(whose, fields, context, notes) : null, target = !whose ? id : id || which?.reply === "fix" ? whose.id : keepsPromises(whose, saidWith(context));
+      const contract = whose && values ? contractBuild(context, whose, values, title, fields, notes) : null;
       const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: target, format: input.format, ...(contract?.make ?? {}) });
       contract?.tell(result, target);
       if (result.ok && result.remind && context.turn) (context.turn.tail ??= []).push(result.remind);
       // 올리고 내리는 폭만 넘겨 아무것도 바뀌지 않았으면 적힌 값에서 셈한 금액을 알려 준다
       const sums = whose && !result.ok && result.code === "unchanged" ? changedMoney(kind, whose.written, String(context.said.at(-1) ?? "")) : "";
-      return finish(context, callId, sums && !result.ok ? { ...result, why: `if the founder asked to raise or lower it: ${sums} - pass that value` } : result);
+      // 한 조각만 넘겼거나('7시까지') 근거를 찾지 못했다 — 지금 적힌 값과 함께, 바뀐 뒤의 값 전체를 다시 넘기게
+      const whole = whose && !result.ok && result.code === "unchanged" ? kindFields(kind).filter((field) => notes.unfit[field.id] && whose.written[field.id] && field.shape !== "money").map((field) => `${field.label} says now "${whose.written[field.id]}" - pass the whole value as it should read after the change, using only what the founder wrote`) : [];
+      const why = [...(sums ? [`if the founder asked to raise or lower it: ${sums} - pass that value`] : []), ...whole].join("; ");
+      return finish(context, callId, why && !result.ok ? { ...result, why } : result);
     },
   },
   {
