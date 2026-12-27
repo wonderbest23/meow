@@ -15,7 +15,9 @@ function valueOf(text: string): number {
   return total + block + (now ?? 0);
 }
 /** 글에 적힌 수 — '9천원' · '9,000원' · '구천 원'은 같은 수다(한글로 쓴 수는 '원 · 개월'이 붙은 것만). 단위(만 · 천)로 이어진 것만 한 수다 — '매달 10, 5만원'은 10 과 5만 */
-const NUMBER = "\\d+(?:,\\d{3})*(?:\\.\\d+)?", UNITS = "\\s*[십백천만억]+", NUMBERS = new RegExp(`(?:${NUMBER}${UNITS}\\s*)*${NUMBER}(?:${UNITS})?|[영일이삼사오육칠팔구십백천만억]+(?=\\s*(?:원|개월|퍼센트|프로))|(?<![가-힣])[일이삼사오육칠팔구십백천]+[천만억](?![가-힣]*[개년월일])`, "g");
+const NUMBER = "\\d+(?:,\\d{3})*(?:\\.\\d+)?", UNITS = "\\s*[십백천만억]+", NUMBERS = new RegExp(`(?:${NUMBER}${UNITS}\\s*)*${NUMBER}(?:${UNITS})?|[영일이삼사오육칠팔구십백천만억]+(?=\\s*(?:원|개월|퍼센트|프로))|(?<![가-힣])[일이삼사오육칠팔구]?[십백][일이삼사오육칠팔구십]*(?=\\s*(?:일|시간|분|명|회)(?![가-힣]))|(?<![가-힣])[일이삼사오육칠팔구십백천]+[십백천만억](?![가-힣]*[개년월일])`, "g");
 /** 우리말로 센 수 — '석 달' · '두 배' */
-const NATIVE: Record<string, number> = { 한: 1, 두: 2, 세: 3, 석: 3, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20 }, NATIVES = new RegExp(`(?<![가-힣])(${Object.keys(NATIVE).join("|")})(?=\\s*(?:달|배|번|시간|명|주|해|끼|잔|개|날))`, "g"), DAYS: Record<string, number> = { 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5 };
+const NATIVE: Record<string, number> = { 한: 1, 두: 2, 세: 3, 석: 3, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20 }, NATIVES = new RegExp(`(?<![가-힣])(${Object.keys(NATIVE).join("|")})(?=\\s*(?:달|배|번|시간|명|주|해|끼|잔|개|날))`, "g"), DAYS: Record<string, number> = { 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 열흘: 10, 보름: 15 };
 export const numbersIn = (text: string) => { const plain = text.normalize("NFKC"); return [...[...plain.matchAll(NUMBERS)].map(([run]) => valueOf(run)), ...[...plain.matchAll(NATIVES)].map(([, word]) => NATIVE[word!]!), ...Object.keys(DAYS).filter((word) => plain.includes(word)).map((word) => DAYS[word]!)]; };
+/** 글에 적힌 금액('원'이 붙은 수) */
+export const moneyIn = (text: string) => [...text.normalize("NFKC").matchAll(new RegExp(`(?:${NUMBER}(?:${UNITS})?|[일이삼사오육칠팔구십백천만억]+)\\s*원`, "g"))].flatMap(([run]) => numbersIn(run));
