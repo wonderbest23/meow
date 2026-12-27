@@ -5,7 +5,8 @@ import type { TalkToolContext } from "../talk/tools";
 import { SIGN_LIMITS } from "./config";
 import { cleanName, squashName } from "./domain";
 import { documentKind } from "../integrations/document-asks";
-import { kindSigner, needsLine } from "../integrations/document-fields";
+import { kindSigner, needsLine, readFields } from "../integrations/document-fields";
+import { mentioned, promiseFields, promisesHeld, promisesOn } from "../integrations/document-promises";
 
 /*
  * 대화 도구 request_signature 의 자체 서명 링크 갈래 — 스위치 SIGN_LINK_ENABLED 가 켜졌을 때만(context.integrations.ownSign). 도구 이름 · 카드 종류(outbound · sign)는 그대로.
@@ -44,10 +45,38 @@ export async function holdUnready(context: TalkToolContext, doc: { artifactId: s
   const version = await context.artifacts?.store.version(context.ownerHash, doc.artifactId).catch(() => null);
   const spec = version?.content.kind === "document" ? version.content.spec : null;
   const line = needsLine(documentKind(doc.title), spec, doc.title);
-  if (!line) return null;
+  if (!line) return spec ? holdPromises(context, doc, documentKind(doc.title), readFields(documentKind(doc.title), spec), callId) : null;
   await showSignedDocument(context, doc, callId);
   if (context.turn) context.turn.owed = () => line;
   return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The document still has blank fields, so no signing card was shown. The service showed the document and asked the founder only for the blank fields. Your turn ends here: write nothing." };
+}
+/** 답 끝의 약속 글 — 한 차례에 하나만(뒤의 것이 앞의 것을 대신한다). 빈 글이면 앞의 것도 그대로 */
+export function showPromises(context: TalkToolContext, line: string): void {
+  const turn = context.turn;
+  if (!turn || !line) return;
+  dropPromises(turn);
+  (turn.tail ??= []).push(line);
+  turn.promiseShown = line;
+}
+function dropPromises(turn: NonNullable<TalkToolContext["turn"]>): void {
+  const at = turn.promiseShown ? (turn.tail ?? []).indexOf(turn.promiseShown) : -1;
+  if (at >= 0) turn.tail!.splice(at, 1);
+  turn.promiseShown = undefined;
+}
+/**
+ * 서명 카드를 내기 직전 — 계약서의 약속(4대 보험 · 그 밖의 약속). 이 대화에서 약속 이야기가 있었으면 그 문서에 적힌 약속이 카드 곁에 늘 보인다.
+ * 이번 말이 그 약속을 말했는데 AI 가 이 차례에 뜻을 읽어 그 문서와 맞추지 않았으면 카드를 잡는다 — 2026-12-27 독립 대조: '가입하는 걸로 바꿔서 서명 받아 주세요'에 '가입하지 않음'인 계약서로 서명 카드가 말없이 나갔다.
+ * 이 차례에 만들거나 고친 문서는 만들 때 이미 보여 주었다(lib/artifacts/talk.ts contractBuild). 규칙 시험: scripts/rule-sign-doc-terms.test.ts 6)
+ */
+async function holdPromises(context: TalkToolContext, doc: { artifactId: string; version: number; title: string }, kind: ReturnType<typeof documentKind>, now: Record<string, string>, callId: string): Promise<Record<string, unknown> | null> {
+  const turn = context.turn, line = promisesOn(kind, now, context.said);
+  if (!turn || !line || turn.docs?.includes(doc.artifactId)) return null;
+  const latest = context.said.slice(-1), open = promiseFields(kind).some((field) => mentioned(field, latest) && !turn.promiseRead?.includes(`${doc.artifactId}:${field.id}`));
+  if (!open) { showPromises(context, line); return null; }
+  await showSignedDocument(context, doc, callId);
+  dropPromises(turn);
+  turn.owed = () => promisesHeld(line);
+  return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The founder's latest message talks about a promise in this contract, but the document was not matched to it, so no signing card was shown. The service showed what the document says now. Your turn ends here: write nothing." };
 }
 /**
  * 서명할 사람 — 칸 표가 있는 문서 종류(근로계약서)면 그 문서의 서명할 사람 칸 값(AI 가 넘긴 이름은 보지 않는다). 표에 그 칸이 없는 종류면 null(AI 가 넘긴 이름 — 손님이 말한 것만).

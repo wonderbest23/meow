@@ -165,6 +165,37 @@ async function main() {
     const f = await world(false), early: typeof history = [{ role: "user", text: PROMISES }, { role: "assistant", text: "네, 알겠어요." }, ...history];
     const six = await f.turn(T2, early, [{ calls: [sign] }, { calls: [make({ fields })] }, {}]);
     assert.ok(six.final.includes("- 4대 보험: 가입하지 않음"), six.final);
+    /*
+     * 2026-12-27 독립 대조: 이미 만든 계약서의 약속을 바꾸며 서명을 부탁했는데 AI 가 바로 넘기지 못한 네 길에서, 옛 약속 그대로 서명 카드가 말없이 나갔다('서명할 문서예요.' 한 줄).
+     * 규칙: 이번 말이 약속을 말했는데 AI 가 그 뜻을 읽어 그 문서와 맞추지 않았으면 서명 카드를 잡고 지금 적힌 약속을 보여 준다. 앞서 말한 약속이면 카드 곁에 적힌 약속이 함께 보인다
+     */
+    const CHANGE = "아 4대보험 가입하는 걸로 바꿔서 서명 받아 주세요", again = { ...sign, id: "s2" };
+    const wrong = { insurance: { value: "가입", said: ["4대보험 가입으로 넣어 달라고 하셨어요"] } };
+    const made = async (first: Record<string, unknown>) => { const w = await world(false); await w.turn(message, history, [{ calls: [make({ fields: first })] }, {}]); return { ...w, id: (await w.store.list("o".repeat(64)))[0]!.id }; };
+    const stuck: Array<[string, (id: string) => Step[]]> = [
+      ["서명만 다시", () => [{ calls: [sign] }, { calls: [again] }, {}]],
+      ["약속 칸 없이 고치기", (at) => [{ calls: [sign] }, { calls: [make({ artifact_id: at })] }, { calls: [again] }, {}]],
+      ["근거가 틀린 약속", (at) => [{ calls: [sign] }, { calls: [make({ artifact_id: at, fields: wrong })] }, { calls: [again] }, {}]],
+    ];
+    for (const [name, script] of stuck) for (const first of [fields, { extra: fields.extra }]) {
+      const w = await made(first), out = await w.turn(CHANGE, later, script(w.id)), old = "insurance" in first;
+      if (out.tickets.length) { const text = follow.documentText(await specOf(w.store, out.tickets[0]!.artifactId)); assert.ok(!text.includes("가입하지 않음"), `${name}: 옛 약속에 서명 카드 — ${out.final}`); }
+      assert.equal(out.docCards.length > 0, true, `${name}: 문서 카드`);
+      assert.ok(old ? /4대 보험(?:: 가입하지 않음|은 아직 적지 않았어요)/.test(out.final) : out.final.includes("4대 보험은 아직 적지 않았어요"), `${name}: 지금 적힌 것을 보여 준다 — ${out.final}`);
+      assert.equal(out.final.split("4대 보험").length - 1, 1, `${name}: 한 번만 — ${out.final}`);
+    }
+    // 잡힌 다음 말 '이대로 서명 받아 줘' — 적힌 약속을 보고 한 말이라 서명 카드가 나간다(적힌 약속도 곁에)
+    const g = await made(fields), held = await g.turn(CHANGE, later, [{ calls: [sign] }, { calls: [again] }, {}]);
+    assert.equal(held.tickets.length, 0); assert.ok(held.final.includes("이대로 서명 받아 줘"), held.final);
+    const go = await g.turn("이대로 서명 받아 줘", [...later, { role: "user", text: CHANGE }, { role: "assistant", text: held.final }], [{ calls: [sign] }, {}]);
+    assert.equal(go.tickets.length, 1, go.final); assert.ok(go.final.includes("- 4대 보험: 가입하지 않음"), go.final);
+    // 앞 차례에 말했는데 AI 가 '네'라고만 했다 — 한 번 돌려보내 읽게 하고, 그래도 서명이면 적힌 약속이 카드 곁에 보인다
+    const h = await made(fields), quiet = await h.turn("서명 받아 주세요", [...later, { role: "user", text: "4대보험은 가입하는 걸로 할게요" }, { role: "assistant", text: "네, 알겠어요." }], [{ calls: [sign] }, { calls: [again] }, {}]);
+    assert.equal(quiet.calls, 2, "한 번 돌려보낸다"); assert.equal(quiet.tickets.length, 1); assert.ok(quiet.final.includes("- 4대 보험: 가입하지 않음"), quiet.final);
+    // 그대로 두라는 말 — AI 가 같은 값으로 넘기면 고친 것이 없어도 맞춘 것이다
+    const KEEP = "4대보험은 가입 안 하는 그대로 서명 받아 주세요", k = await made(fields);
+    const kept = await k.turn(KEEP, later, [{ calls: [sign] }, { calls: [make({ artifact_id: k.id, fields: { insurance: { value: "가입하지 않음", said: [KEEP] } } })] }, { calls: [again] }, {}]);
+    assert.equal(kept.tickets.length, 1, kept.final); assert.ok(kept.final.includes("- 4대 보험: 가입하지 않음"), kept.final);
     // 약속 이야기가 없는 서명 부탁은 전과 같다(돌려보내지 않는다)
     const e = await world(false), five = await e.turn(T2, history, [{ calls: [sign] }, {}]);
     assert.equal(five.tickets.length, 1); assert.ok(!/적지 않았어요|적었어요/.test(five.final), five.final);

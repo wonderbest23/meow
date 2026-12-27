@@ -4,8 +4,8 @@ import { checkPhoneNumber } from "../phone/number";
 import { askSigner, holdUnready, OWN_SIGN_SHAPE, runOwnSignature, showSignedDocument, signerFromDocument } from "../sign-link/tool";
 import { makeSignDocument } from "../artifacts/talk";
 import { carriesTerms, owedBlanks, signAllTerms, signFlowKind, signFlowLines } from "./sign-follow";
-import { documentFieldValues, kindTitle } from "./document-fields";
-import { mentioned, promiseFields } from "./document-promises";
+import { documentFieldValues, kindTitle, readFields } from "./document-fields";
+import { mentioned, promiseFields, promisesOn, promisesSeen } from "./document-promises";
 import { documentKind, isDocumentAskText, missingDocumentAsk, preDocumentAsk } from "./document-asks";
 import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
 import { providersFor, type IntegrationEntry } from "./catalog";
@@ -200,10 +200,16 @@ async function freshSignDocument(context: TalkToolContext, ref: string, callId: 
   const spec = version?.content.kind === "document" ? version.content.spec : null;
   const renew = terms.length > 0 && !(spec && carriesTerms(spec, terms)), lines = signFlowLines(context.said);
   // 손님이 약속(4대 보험 · 특약) 이야기를 했으면 코드가 문서를 쓰지 않는다 — 뜻은 AI 가 읽어 make_document 로 넘긴다(lib/integrations/document-promises.ts). 새로 쓸 때는 서명 부탁보다 먼저 한 말도 본다. 한 차례에 한 번만 돌려보낸다
-  const promises = promiseFields(kind).filter((field) => mentioned(field, renew ? context.said : lines.slice(-1)));
-  if (promises.length && context.turn && !context.turn.promiseAsked) {
+  //   이미 만든 계약서면 지금 적힌 약속을 함께 알려 준다 — 손님이 마지막으로 정한 것과 같으면 그대로 서명, 다르면 고친다. 손님이 적힌 약속을 보고 난 뒤면 다시 읽게 하지 않는다
+  const promises = promiseFields(kind).filter((field) => mentioned(field, context.said));
+  const standing = !renew && spec && documentKind(doc?.title ?? "")?.id === kind.id ? promisesOn(kind, readFields(kind, spec), context.said) : "";
+  const now = promises.filter((field) => mentioned(field, context.said.slice(-1)));
+  const known = Boolean(standing) && !now.length && promisesSeen(standing, promises, context.history ?? []);
+  if (promises.length && !known && context.turn && !context.turn.promiseAsked) {
     context.turn.promiseAsked = true;
-    return { status: "needs_fields", note: `The founder wrote about ${promises.map((field) => field.label).join(" and ")} in this chat, and only you can read what they decided. Call make_document now${doc && documentKind(doc.title)?.id === kind.id && !renew ? ` with artifact_id \"${doc.artifactId}\"` : ""} for the ${kind.title}, passing \`fields\` with every value they gave and, for ${promises.map((field) => field.id).join(" and ")}, \`value\` and \`said\` (leave it out if they only asked or have not decided). The signing card follows by itself. Write nothing before it.` };
+    const labels = promises.map((field) => field.label).join(" and "), ids = promises.map((field) => field.id).join(" and ");
+    if (standing && doc) return { status: "needs_fields", artifact_id: doc.artifactId, note: `The founder wrote about ${labels} in this chat, and only you can read what they decided last. The ${kind.title} says now: ${standing.split("\n").slice(0, 6).join(" / ")}. If that is not what they decided last${now.length ? ", or their latest message says anything about it at all" : ""}, call make_document with artifact_id "${doc.artifactId}", passing \`fields\` with \`value\` and \`said\` for ${ids}. ${now.length ? "Then" : "Otherwise"} call request_signature again. Write nothing before it.` };
+    return { status: "needs_fields", note: `The founder wrote about ${labels} in this chat, and only you can read what they decided. Call make_document now${doc && documentKind(doc.title)?.id === kind.id && !renew ? ` with artifact_id \"${doc.artifactId}\"` : ""} for the ${kind.title}, passing \`fields\` with every value they gave and, for ${ids}, \`value\` and \`said\` (leave it out if they only asked or have not decided). The signing card follows by itself. Write nothing before it.` };
   }
   if (renew) {
     const values = documentFieldValues(kind, lines);

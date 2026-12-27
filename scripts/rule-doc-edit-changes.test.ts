@@ -159,6 +159,16 @@ async function main() {
     assert.equal(out.out.version, 2); assert.deepEqual(out.now, ["4대 보험: 가입"]); assert.match(gone.me.tails.join("\n"), /그 밖의 약속은 뺐어요/);
   });
 
+  await rule("⑦-2 값의 수는 근거로 댄 그 문장에 있는 수 — 대화 다른 곳의 수로는 안 된다 · 글이 아닌 값과 '확인 필요'는 적지 않는다", async () => {
+    const { readPromises } = await import("../lib/integrations/document-promises"), { DOCUMENT_ASK_KINDS } = await import("../lib/integrations/document-asks");
+    const kind = DOCUMENT_ASK_KINDS.find((item) => item.id === "labor-contract")!;
+    const extra = (value: unknown, ...said: string[]) => readPromises(kind, { extra: { value, said } }, ["월급날은 매달 10일이에요. 시급 11,000원", ...said]);
+    for (const [value, said] of [["교통비 월 10만원 지원", "특약은 교통비 지원"], ["식대 하루 9만원 지급", "특약은 식대 하루 9천원"], ["상여금 오십만원 지급", "특약은 상여금 지급"], ["교통비 10일마다 지급", "특약은 교통비 지급"]] as const) {
+      const out = extra(value, said); assert.ok(!("extra" in out.read) && "extra" in out.unsure, `${said} → ${value}`);
+    }
+    for (const [value, said] of [["식대 하루 9,000원 지급", "특약은 식대 하루 9천원"], ["상여금 500,000원 지급", "특약은 상여금 오십만 원"], ["교통비 월 15,000원", "특약은 교통비 월 1만5천원"], ["식대 하루 9천원", "특약은 식대 하루 9000원 주기로"], ["수습 3개월 90%", "특약은 수습 3개월 동안 90%"]] as const) assert.equal(extra(value, said).read.extra, value, `${said} → ${value}`);
+    for (const odd of ["확인 필요", { a: 1 }, ["식대"], true]) { const out = extra(odd, "특약은 식대 지급"); assert.deepEqual([out.read, out.unsure], [{}, { extra: "" }], JSON.stringify(odd)); }
+  });
   await rule("⑨ 적은 것 · 적지 못한 것을 답 끝에 그대로 보여 준다 · 바뀐 것이 없으면 말하지 않는다", async () => {
     const me = desk(); me.state.said.push(ALL, "4대보험은 가입 안 해요. 특약은 식대 지급. 주말만요");
     const id = String((await me.run("make_document", contract({ fields: { insurance: read("가입하지 않음", "4대보험은 가입 안 해요"), extra: read("식대 지급(주말만)", "특약은 식대 지급", "주말만요") } }))).artifact_id);
