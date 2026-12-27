@@ -142,7 +142,9 @@ rule("T7 그림 — 찾아보기 일감 · 모음함 파일 앞에 같은 선 �
   assert.match(read("components/line-art.tsx"), /WebkitMaskImage: image, maskImage: image/); assert.match(read("components/line-art.tsx"), /aria-hidden="true"/);
   for (const [path, screen, size, use] of [["app/plan/explore/explore.module.css", "app/plan/explore/Explore.tsx", L.explore.art.size, /<LineArt src=\{exploreArtUrl\(task\.id\)\} className=\{styles\.art\} \/>/g], ["app/plan/files/files.module.css", "app/plan/files/Files.tsx", L.files.art.size, /<LineArt src=\{fileArtUrl\(item\.kind\)\} className=\{styles\.art\} \/>/g]] as const) {
     const art = decl(read(path), ".art"); assert.equal(art.width, size); assert.equal(art.height, size); assert.equal(art.background, "currentColor"); assert.equal(art["mask-size"], "contain"); assert.equal(art["-webkit-mask-size"], "contain");
-    assert.ok(!art.border && !art["border-radius"] && !art["box-shadow"], `${path}: 그림에 테 · 그림자`); assert.ok(read(screen).match(use)?.length, `${screen}: 줄 앞에 그림`);
+    assert.ok(!art.border && !art["border-radius"] && !art["box-shadow"], `${path}: 그림에 테 · 그림자`);
+    // 다른 선택자로 덮어써도 같다 — .art 를 건드리는 다른 규칙은 글 색(color)만 바꾼다(준비 중 줄의 회색)
+    for (const [, sel, inner] of read(path).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/\.art(?![\w-])/.test(sel!) && sel!.trim() !== ".art") assert.match(inner!.trim(), /^color:[^;]+;?$/, `${path}: '${sel!.trim()}' 는 글 색만 바꾼다`); assert.ok(read(screen).match(use)?.length, `${screen}: 줄 앞에 그림`);
   }
   // 그 밖의 자리에는 그림 타일을 두지 않는다 — 시트 · 사업 구경(사진) · 창업 정보 · 사람. 이모지는 어디에도 없다
   for (const path of ["app/plan/explore/Explore.tsx", "app/plan/explore/ExploreSheet.tsx", "app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/StartupHub.tsx", "app/plan/explore/StartupInfoSection.tsx", "app/plan/files/Files.tsx", "app/plan/people/People.tsx"]) {
