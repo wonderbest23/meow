@@ -1,7 +1,7 @@
 import raw from "../../data/talk/document-asks.json";
 import type { DocSpec } from "../artifacts/types";
 import type { DocumentAskKind } from "./document-asks";
-import { amountsIn, numbersIn } from "./numbers-said";
+import { amountsIn, amountsOver, changedFrom, numbersIn, withoutChange } from "./numbers-said";
 
 /*
  * 서명할 문서의 칸 한 표(data/talk/document-asks.json kinds[].fields) — 묻는 목록 · 빈 칸 검사 · 대화 → 문서 칸 옮기기가 같은 표를 읽는다.
@@ -24,7 +24,7 @@ export type DocField = {
   /** 문서에 쓸 때 바꾸는 값 */ show?: Record<string, string>;
   /** 날짜에 해가 없으면 다가오는 날의 해 */ year?: "upcoming";
   /** 손님이 말하지 않으면 코드가 정하는 값 */ derive?: "today";
-  /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true; /** 약속 칸 — AI 에게 주는 설명 */ tell?: string; /** 손님이 그 이야기를 꺼냈는지(값을 읽지 않는다) — mention: 그대로 · loose: 다른 칸의 값(가게 이름 · 하는 일)을 덜어 낸 글에서 · touch: 이미 적힌 약속이 있을 때만 */ mention?: string; loose?: string; touch?: string; /** 다시 써 달라고 할 때의 보기 */ example?: string;
+  /** 꼭 필요하지 않지만 AI 가 넘길 수 있는 칸(4대 보험 · 그 밖의 약속 — 개인 정보가 아닌 것만) */ ask_ai?: true; /** 약속 칸 — AI 에게 주는 설명 */ tell?: string; /** 손님이 그 이야기를 꺼냈는지(값을 읽지 않는다) — mention: 그대로 · loose: 다른 칸의 값(가게 이름 · 하는 일)을 덜어 낸 글에서 · touch: 이미 적힌 약속이 있을 때만 · others: 이름이 비슷한 다른 이야기(화재보험) */ mention?: string; loose?: string; touch?: string; others?: string; /** 다시 써 달라고 할 때의 보기 */ example?: string;
 };
 type FieldParse = { split: string; marker: string; also: string; alsoShapes: string[]; tails: string; change: string; honor: string; unknown: string; instead: string; notNames: string[]; notNameLetters: string; shapes: Record<string, string>; signCells: string[] };
 const PARSE = (raw as unknown as { fieldParse: FieldParse }).fieldParse;
@@ -82,9 +82,11 @@ const clauses = (line: string) => line.split(SPLIT).filter((part): part is strin
 export function givenFields(kind: DocumentAskKind | null | undefined, lines: readonly string[]): Record<string, string> {
   const fields = kindFields(kind).filter((field) => !field.ask_ai), out: Record<string, string> = {};
   for (const line of [...lines].map((item) => oneSpace(item).replace(INSTEAD, "")).reverse()) {
-    const every = clauses(line);
+    // 금액 칸은 '500원 올려 주세요'의 바뀌는 폭을 덜어 낸 글에서 — 시급 500원으로 적힌 계약서에 서명 카드가 나갔다(2026-12-28 독립 대조)
+    const whole = line, parts = clauses(whole), sums = withoutChange(whole), same = sums === whole;
     for (const field of fields) {
       if (out[field.id] !== undefined) continue;
+      const line = field.shape === "money" && !same ? sums : whole, every = line === whole ? parts : clauses(line);
       const { cues, finds } = patternsOf(field);
       let value = "";
       for (const find of finds) { const match = line.match(find)?.[1]; if (match && (value = cleanValue(field, match))) break; }
@@ -102,16 +104,21 @@ const saidIn = (value: string, lines: readonly string[]) => { const needle = fla
 /**
  * 문서에 넣을 칸 값 — AI 가 넘긴 값(make_document fields — 손님이 이 대화에서 말한 것만) 위에, 빈 칸은 손님 말에서 코드가 찾은 값(givenFields)
  */
-export function documentFieldValues(kind: DocumentAskKind | null | undefined, lines: readonly string[], fromAi?: unknown, /** 손님 말에서 코드가 읽어 둔 값(한 사람의 것만 — lib/integrations/contract-person.ts personValues) */ read?: Record<string, string>): Record<string, string> {
+export function documentFieldValues(kind: DocumentAskKind | null | undefined, lines: readonly string[], fromAi?: unknown, /** 손님 말에서 코드가 읽어 둔 값(한 사람의 것만 — lib/integrations/contract-person.ts personValues) */ read?: Record<string, string>, /** 그 계약서에 지금 적힌 값 — 올리고 내린 금액을 셈할 때 */ written: Record<string, string> = {}): Record<string, string> {
   const out = read ? { ...read } : givenFields(kind, lines);
   const ai = fromAi && typeof fromAi === "object" ? fromAi as Record<string, unknown> : {};
   for (const field of kindFields(kind).filter((item) => item.required)) {
     const given = typeof ai[field.id] === "string" ? (ai[field.id] as string).trim() : "";
     const value = given ? cleanValue(field, given) : "";
     // 정해진 말로 바꾼 값('계좌이체' → '근로자 명의 계좌로 입금')은 AI 가 넘긴 글이 손님 말에 있는지로 본다
-    // 돈은 수로 견준다 — 손님은 '만이천원', AI 는 '12,000원'
-    const counted = field.shape === "money" && lines.some((line) => { const all = amountsIn(String(line ?? "")); return numbersIn(value).every((number) => all.includes(number)); });
-    if (value && (saidIn(value, lines) || saidIn(given, lines) || counted)) out[field.id] = value;
+    // 돈은 수로 견준다 — 손님은 '만이천원', AI 는 '12,000원'.
+    //   올리고 내린 금액은 적힌 금액에서 셈해 맞을 때만 — 바뀌는 폭(500원)은 금액이 아니다
+    if (field.shape === "money") {
+      const now = numbersIn(written[field.id] ?? "")[0], over = amountsOver(lines), wide = (number: number) => now !== undefined && number * 2 >= now && lines.some((line) => amountsIn(String(line ?? "")).includes(number));
+      if (value && numbersIn(value).every((number) => over.has(number) || wide(number) || (now !== undefined && changedFrom(now, String(lines.at(-1) ?? "")).includes(number)))) out[field.id] = value;
+      continue;
+    }
+    if (value && (saidIn(value, lines) || saidIn(given, lines))) out[field.id] = value;
   }
   return out;
 }
@@ -377,4 +384,9 @@ export function fieldsSchema(kinds: readonly DocumentAskKind[]): { type: "object
   for (const kind of kinds) for (const field of kindFields(kind)) if (fromTool(field)) properties[field.id] ??= field.ask_ai ? promiseInput(field) : { type: "string", description: `${field.label} (needed to sign)` };
   const names = kinds.filter((kind) => kindFields(kind).length).map((kind) => kind.title).join(", ");
   return { type: "object", description: `Only for these documents: ${names}. Every value the founder gave in this chat for each field, copied exactly as they wrote it (for example worker_name 김민지, wage 11,000원, shop_name, owner_name, shop_address). Leave out a field they did not give - never guess. ${kinds.flatMap(kindFields).filter((field) => field.ask_ai).map((field) => field.id).join(" and ")} are promises that bind both sides: read everything the founder wrote about it, take the newest decision with all its conditions, and pass \`value\` with \`said\`. A question, a wish, what someone else wants or something still undecided is not a decision - leave that field out.`, properties };
+}
+/** 이번 말이 올리거나 내린 금액을 적힌 값에서 셈한 것 — '시급 is 11,000원 now, so it becomes 11,500원'. 폭(500원)만 넘긴 AI 가 다시 넘길 값이다. 셈은 코드가, 어느 칸 이야기인지는 AI 가 */
+export function changedMoney(kind: DocumentAskKind | null | undefined, written: Record<string, string>, latest: string): string {
+  const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
+  return kindFields(kind).filter((field) => field.shape === "money" && written[field.id]).flatMap((field) => { const now = numbersIn(written[field.id]!)[0]; return now ? changedFrom(now, latest).map((next) => `${field.label} is ${won(now)} now, so it becomes ${won(next)}`) : []; }).join("; ");
 }

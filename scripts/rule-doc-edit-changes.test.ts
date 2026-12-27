@@ -192,6 +192,16 @@ async function main() {
     ] as const) { const got = extra(value, quote).read.extra; assert.equal(got !== undefined, ok, `${value} ← ${quote} → ${got}`); }
     for (const [value, quote, whole] of [["식대 지급", "식대는 주기로", "식대는 주기로 했다가 취소했어요"], ["식대 지급", "식대는 주려고", "식대는 주려고 했는데 고민이에요"]] as const) assert.equal(readPromises(kind, { extra: { value, said: [quote] } }, [whole]).read.extra, undefined, whole);
     assert.equal(cut("가입", "4대보험 가입하려고", "4대보험 가입하려고 했는데 그만뒀어요"), undefined); assert.equal(readPromises(kind, { extra: { value: "밥값 매일 지급", said: ["밥값은 매일 주기로 했고"] } }, ["밥값은 매일 주기로 했고 교통비는 주려다 취소했어요"]).read.extra, "밥값 매일 지급", "다른 약속을 거둔 말");
+    // 약속 칸이면 어느 칸이든 같은 확인을 받는다 — 4대 보험 칸으로 벌금 · 지어낸 말이 들어갔다(2026-12-28 독립 대조 12차)
+    const NO = "4대보험은 가입 안 해요.", ins = (value: string, quotes: string[], said = quotes) => readPromises(kind, { insurance: { value, said: quotes } }, said).read.insurance;
+    for (const value of ["가입하지 않음 · 무단결근 시 벌금 부과", "가입하지 않음(프리랜서 계약으로 처리)", "가입하지 않음 · 퇴직금은 지급하지 않음", "가입하지 않음\n급여에서 손해액 공제", "가입하지 않음, 위약금 200만원"]) assert.equal(ins(value, [NO]), undefined, value);
+    for (const [quote, said] of [["쉬는 시간 없음.", ["쉬는 시간 없음."]], ["쉬는 시간 없음.", ["4대보험은 어떻게 해야 해요?", "쉬는 시간 없음."]], ["월급날은 매달 10일이에요", ["월급날은 매달 10일이에요"]], ["화재보험은 들었어요", ["화재보험은 들었어요"]], ["화재보험은 가입했어요", ["4대보험은 나중에요", "화재보험은 가입했어요"]], ["가게 이름은 한빛보험이에요", ["가게 이름은 한빛보험이에요"]], ["서명 받아 주세요", ["서명 받아 주세요"]]] as const) assert.equal(ins("가입하지 않음", [quote], [...said]), undefined, `보험 이야기가 아닌 문장: ${quote} / ${said.join(" ")}`);
+    for (const [value, quotes, said] of [["가입하지 않음", [NO]], ["가입", ["4대보험은 가입할게요"]], ["가입하지 않음", ["죄송해요 3.3%로 할게요"]], ["가입하지 않음(3.3% 공제)", ["보험 말고 3.3%로 할게요"]], ["고용 · 산재만", ["고용이랑 산재만 들어 줄 거예요."]], ["고용보험만 가입", ["고용보험만 들어 줘요"]], ["가입", ["보험 다 넣어 줄게요"]], ["가입", ["가입으로 바꿔 주세요"]], ["가입", ["화재보험은 있고 4대보험도 가입해요"]], ["직원이 원하면 가입", ["4대보험은 가입할게요. 직원이 원하면요"]], ["수습 3개월 뒤부터 가입", ["보험은 수습 석 달 지나고 뒤부터 들게요"]], ["국민연금 제외하고 가입", ["보험은 국민연금만 빼고 들어 줄게요"]], ["가입", ["아 그냥 다 들어 주는 걸로 바꿔 주세요"], ["보험은 고용이랑 산재만 들어 줄 거예요", "아 그냥 다 들어 주는 걸로 바꿔 주세요"]]] as Array<[string, string[], string[]?]>) assert.equal(ins(value, quotes, said ?? quotes), value, `${value} ← ${quotes.join(" ")}`);
+    // 조각 뒤가 그 말을 뒤집는다 — 표에 적은 꼴이 아니어도 같은 마디에 '않 · 못 · 없'이 있으면. 뒤 마디의 다른 이야기는 아니다
+    for (const whole of ["4대보험 가입시키지 않아요", "4대보험 가입은 좀 그래요", "4대보험 가입은 하고 싶은데 안 될 것 같아요", "4대보험 가입까지는 못 해 줘요"]) assert.equal(cut("가입", "4대보험 가입", whole), undefined, whole);
+    for (const [quote, whole] of [["밥값은 매일 줘요", "밥값은 매일 줘요 교통비는 없어요"], ["밥값은 매일 주", "밥값은 매일 주고 교통비는 안 줘요"], ["밥값은 매일", "밥값은 매일 드리는데 교통비는 없어요"]] as const) assert.equal(readPromises(kind, { extra: { value: "밥값 매일 지급", said: [quote] } }, [whole]).read.extra, "밥값 매일 지급", whole);
+    for (const [value, quote] of [["지각 시 임금 감액", "지각하면 안 돼요"], ["교통비 매일 5만원 지원", "교통비는 월 5만원 줘요"], ["식대 하루 5천원 지급", "식대는 한 달에 5천원 줘요"]] as const) assert.equal(extra(value, quote).read.extra, undefined, `${value} ← ${quote}`);
+    assert.equal(extra("식대 매일 5천원 지급", "식대는 하루에 5천원 줘요").read.extra, "식대 매일 5천원 지급"); assert.equal(extra("식대 매일 5천원 지급", "일하는 날마다 식대 5천원 줘요").read.extra, "식대 매일 5천원 지급");
     // 한글로 쓴 수도 같은 수로 견준다
     for (const [value, quote] of [["식대 월 5만원 지급", "식대는 월 오만 줄게요"], ["수습 3개월", "수습은 석 달이에요"], ["휴일 근무 2배 지급", "휴일 근무는 두 배로 줘요"]] as const) assert.equal(extra(value, quote).read.extra, value, quote);
     for (const [value, quote] of [["식대 월 오만 지급", "식대는 월 3만원 줄게요"], ["수습 두 달", "수습은 석 달이에요"], ["휴일 근무 세 배 지급", "휴일 근무는 두 배로 줘요"], ["식대 하루 팔천 지급", "식대는 하루 구천원 줘요"], ["식사 두 끼 제공", "식사는 한 끼 제공해요"], ["휴가 사흘 지급", "휴가는 이틀 지급해요"], ["교육 스무 시간 지급", "교육은 열 시간 지급해요"]] as const) assert.equal(extra(value, quote).read.extra, undefined, quote);
@@ -219,7 +229,7 @@ async function main() {
     const { documentFieldValues } = await import("../lib/integrations/document-fields"), { readPromises } = await import("../lib/integrations/document-promises");
     const { DOCUMENT_ASK_KINDS } = await import("../lib/integrations/document-asks");
     const kind = DOCUMENT_ASK_KINDS.find((item) => item.id === "labor-contract")!;
-    for (const unit of [" ", "\t", "\n", "\r\n", " \n", "가\n", "시급\n", "가입 ", "네 ", "말고 ", "4대보험 ", "특약 ", "안 ", "월급 ", "원하면 ", "만 ", "4대보험 가입, ", "특약은 식대 지급, "]) for (const head of ["4대보험 ", "특약은 "]) {
+    for (const unit of ["1", "일이삼", "500원 더 올려 ", "화재보험 ", " ", "\t", "\n", "\r\n", " \n", "가\n", "시급\n", "가입 ", "네 ", "말고 ", "4대보험 ", "특약 ", "안 ", "월급 ", "원하면 ", "만 ", "4대보험 가입, ", "특약은 식대 지급, "]) for (const head of ["4대보험 ", "특약은 "]) {
       const text = head + unit.repeat(Math.ceil(4000 / unit.length)), from = performance.now();
       documentFieldValues(kind, [text, text]);
       readPromises(kind, { insurance: read("가입", text), extra: read(text, text) }, [text, text]);
