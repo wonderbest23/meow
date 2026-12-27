@@ -18,6 +18,7 @@ import { CardTitle } from "../../../components/card-tag";
 import { CARD_STATUS, cardFactLine, documentsDone, documentsTag } from "../../../lib/talk/card-text";
 import { TalkPill } from "../../../components/talk-pill";
 import { planOfferLine } from "../../../lib/talk/paid-offers";
+import { PLAN_LIMIT_CODE } from "../../../lib/payments/domain";
 import { APPROVAL_DECLINE } from "../../../lib/agent/run/approval";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
 import { TalkRestCard } from "../../../components/talk-rest-cards";
@@ -132,9 +133,9 @@ function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind;
  * ── 확인 카드: 사업계획서 만들기 ── 비용이 큰 일이라 손님이 눌러야 시작한다. 기존 길(/api/plan/chat)을 그대로 부른다.
  * 생김새는 승인 카드 부품 그대로(명세 09 §5-1 — components/agent-approval-card.module.css): 흰 카드 · 제목 · [취소] / 동사 한 단어 · 질문은 카드 다음 말풍선. 상태는 제목 옆 작은 표(만들기 전 · 방향 정리 중 · 만드는 중 …
  * — data/talk/card-text.json status['confirm-plan'], 2026-12-11 사장님 '상태는 제목 옆 작은 표'. 예전 이름–값 '상태' 줄은 없앴다), 표가 말하지 않는 사실(무료예요 · 1~2분 걸려요 · 실패 까닭)만 표 아래 작은 한 줄. 누르면 곧바로 답한 모양(카드 회색 · 고른 쪽 ✓ · 안 고른 쪽 짙은 회색).
- * 로그인이 필요하거나 시작하지 못했으면(오늘 몫을 다 쓴 때 포함) 같은 카드가 다시 열리고 오른쪽 단추가 [로그인] · [다시 만들기]가 된다. 계획서는 누구에게나 무료라 결제 갈래가 없다(2026-12-27).
+ * 로그인이 필요하거나 시작하지 못했으면 같은 카드가 다시 열리고 오른쪽 단추가 [로그인] · [다시 만들기]가 된다. 오늘 몫을 다 쓴 것은 실패가 아니다 — 표는 '내일 가능', 까닭 한 줄, 단추는 [만들기] 그대로. 계획서는 누구에게나 무료라 결제 갈래가 없다(2026-12-27).
  */
-type PlanState = { step: "idle" | "direction" | "starting" | "started" | "login" | "failed" | "declined"; line: string };
+type PlanState = { step: "idle" | "direction" | "starting" | "started" | "login" | "limit" | "failed" | "declined"; line: string };
 /** 오른쪽 실행 단추 글 — 승인 카드처럼 동사 한 단어(짧은 명사구) */
 const PLAN_VERB = { make: "만들기", retry: "다시 만들기", login: "로그인" } as const;
 const PLAN_QUESTION = "사업계획서를 지금 만들까요?";
@@ -182,6 +183,7 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
       const started = await post("prepare", now.plan.coach.revision ?? 0);
       if (started.body.started) { onPlanReady(); return set({ step: "started", line: "몇 분 걸려요. 여기서 계속 이야기해도 돼요." }); }
       if (started.status === 401 || started.body.login) return set({ step: "login", line: "" });
+      if (started.body.code === PLAN_LIMIT_CODE && started.body.message) return set({ step: "limit", line: started.body.message });
       return failed(started.status >= 500 ? undefined : started.body.message);
     } catch { failed(); }
   }

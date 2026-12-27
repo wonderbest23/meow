@@ -427,8 +427,12 @@ export async function savePlanState(ownerHash: string, state: ServerPlanState, g
   throw new Error("PLAN_VERSION_CONFLICT");
 }
 
-/** 플랜 삭제 — 병합 저장에서는 페이로드 누락이 삭제가 아니므로, 삭제는 이 경로로만 한다. */
-export async function deletePlanById(ownerHash: string, planId: string): Promise<void> {
+/**
+ * 플랜 삭제 — 병합 저장에서는 페이로드 누락이 삭제가 아니므로, 삭제는 이 경로로만 한다.
+ * beforeRemove: 저장본에 정말 있는 사업을 지우기 바로 앞에 부른다(던지면 지우지 않는다 — 화면이 다시 지운다). 지운 목록(deletedPlanIds)은
+ * 최근 MAX_DELETED_IDS 개만 남아 오래된 번호는 다시 만들 수 있으므로, 번호로 세는 무료 몫은 여기서 따로 표시한다(free-plan.ts retireFreePlan).
+ */
+export async function deletePlanById(ownerHash: string, planId: string, beforeRemove?: () => Promise<void>): Promise<void> {
   await assertPlanAvailable(ownerHash, [planId]);
   if (planAccountLinkingEnabled() && getServerSupabase()) {
     const supabase = getServerSupabase()!;
@@ -445,6 +449,7 @@ export async function deletePlanById(ownerHash: string, planId: string): Promise
       }
       const plans = stored.plans.filter(plan => plan.id !== planId);
       if (plans.length === stored.plans.length && stored.deletedPlanIds?.includes(planId)) return;
+      if (plans.length !== stored.plans.length) await beforeRemove?.();
       const next = { ...stored, plans, activePlanId: stored.activePlanId === planId ? plans[0]?.id ?? null : stored.activePlanId, deletedPlanIds: withDeleted(stored, planId) };
       const active = plans.find(plan => plan.id === next.activePlanId) ?? plans[0];
       const result = await supabase.rpc("commit_plan_state", {
@@ -472,7 +477,8 @@ export async function deletePlanById(ownerHash: string, planId: string): Promise
   };
   if (!supabase) {
     // 원본에서 지운다 — 숨긴 사업까지 함께 덮어 지우지 않게
-    const next = deleteFrom(await loadRawPlanState(ownerHash));
+    const stored = await loadRawPlanState(ownerHash), next = deleteFrom(stored);
+    if (next && next.plans.length !== stored.plans.length) await beforeRemove?.();
     if (next) memoryStore.set(ownerHash, next);
     return;
   }
@@ -484,8 +490,9 @@ export async function deletePlanById(ownerHash: string, planId: string): Promise
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data: row, error: readError } = await supabase.from("plan_states").select("data,updated_at").eq("owner_hash", ownerHash).maybeSingle();
     if (readError) throw new Error("PLAN_LOAD_FAILED");
-    const next = deleteFrom(normalizeState((row?.data ?? null) as Partial<ServerPlanState> | null));
+    const stored = normalizeState((row?.data ?? null) as Partial<ServerPlanState> | null), next = deleteFrom(stored);
     if (!next) return;
+    if (next.plans.length !== stored.plans.length) await beforeRemove?.();
     const active = next.plans.find((p) => p.id === next.activePlanId) ?? next.plans[0];
     const payload = {
       owner_hash: ownerHash,

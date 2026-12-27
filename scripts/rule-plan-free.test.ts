@@ -5,7 +5,7 @@
  *  ① 한 계정이 사업 여러 개로 동시에 눌러도 하루 PLAN_FREE_DAILY_LIMIT 편 — 다음 날 다시 채워진다
  *  ② 여러 사람이 동시에 눌러도 하루 꼭 PLAN_FREE_DAILY_TOTAL 편 — 못 받은 사람의 자리는 돌려준다
  *  ③ 한 편은 한 번만 센다 — 두 번 누르기 · 이어 쓰기 · 다음 날 이어 쓰기는 몫을 더 쓰지 않는다
- *  ④ 지우고 새로 만들어도 오늘 몫은 돌아오지 않는다(문서가 아니라 날짜로 센다)
+ *  ④ 지우고 새로 만들어도 오늘 몫은 돌아오지 않는다(문서가 아니라 날짜로 센다) — 지운 번호를 되살려도 몫 없이 다시 쓰지 못한다
  *  ⑤ 못 읽으면 시작하지 않는다 · 어느 걸음에서 끊겨도 정한 편수를 넘지 않는다
  *  ⑥ 예전에 산 계획서는 몫과 상관없이 쓴다
  *  ⑦ 더 만드는 AI 일(홍보 키트 · 발표자료 · 제안서 · 문서 맞추기)도 하루 몫이 있다
@@ -13,13 +13,15 @@
  *  ⑨ 살 수 없다 — 웹 · 앱 어디서도 계획서 주문이 만들어지지 않는다. 결제 화면으로 가는 링크는 파는 상품 이름을 단다
  *  ⑩ 손님이 읽는 글 어디에도 계획서를 결제 · 유료 · 값과 잇는 문장이 없다(예전 주문 이야기만 예외)
  *  ⑪ 편수는 가격표 한 곳(lib/payments/domain.ts)에서만 — 화면 · 약관 · 도움말에 숫자를 글자로 적지 않는다
+ *  ⑫ 몫이 찬 까닭이 화면까지 간다 — 작업실 · 대화 카드 어디서도 '실패'로 가리지 않는다
+ *  ⑬ 손님을 막는 한도는 약관에도 있다(한 사람 몫 · 하루 전체 몫) · 내려받기는 요청 제한을 지난다
  */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { memoryDailyUsageStore, type DailyUsageKind, type DailyUsageStore } from "../lib/daily-usage";
 import { PACKAGE_AMOUNT, PLAN_EXTRA_DAILY_LIMIT, PLAN_EXTRA_DAILY_TOTAL, PLAN_FREE_DAILY_LIMIT, PLAN_FREE_DAILY_TOTAL, PLAN_LIMIT_CODE } from "../lib/payments/domain";
-import { memoryFreePlanStore, planLimitMessage, planLimitResponse, startFreePlan as start, startPlanExtra, supabaseFreePlanStore, type FreePlanStore } from "../lib/plan-builder/free-plan";
+import { memoryFreePlanStore, planLimitMessage, planLimitResponse, retireFreePlan, startFreePlan as start, startPlanExtra, supabaseFreePlanStore, type FreePlanStore } from "../lib/plan-builder/free-plan";
 
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -114,6 +116,44 @@ async function main() {
       await saved.deletePlanById(owner, id);
     }
     assert.equal(started, PLAN_FREE_DAILY_LIMIT);
+  });
+
+  await rule("④-2 지운 번호를 되살려도 몫 없이 다시 쓰지 못한다 — 지운 목록을 가득 채워 밀어내도", async () => {
+    process.env.PERSISTENCE_MODE = "demo-memory";
+    const saved = await import("../lib/plan-builder/plan-server-store");
+    const store = slowStore(), owner = `revive-${Date.now()}`, at = new Date().toISOString(), userId = "u5b";
+    const business = { name: "동네 빵집", description: "", role: "", industry: "", region: "", stage: "" };
+    const put = (id: string) => saved.savePlanState(owner, { business, plans: [{ id, title: id, planType: "창업 초기 · 사업계획서", createdAt: at, updatedAt: at, answers: {}, sections: {} }], activePlanId: id });
+    const drop = (id: string) => saved.deletePlanById(owner, id, () => retireFreePlan({ userId, planId: id, store }));
+    const there = async (id: string) => (await saved.loadRawPlanState(owner)).plans.some((plan) => plan.id === id);
+    await put("again");
+    assert.deepEqual(await startFreePlan({ userId, planId: "again", store, now: DAY }), { ok: true });
+    await drop("again");
+    for (let index = 0; index < 220; index++) await drop(`none-${index}`);
+    await put("again");
+    assert.equal(await there("again"), true, "시험 전제: 지운 목록에서 밀려난 번호는 다시 만들어진다");
+    for (const now of [DAY, NEXT]) assert.deepEqual(await startFreePlan({ userId, planId: "again", store, now }), { ok: false, reason: "gone" });
+    assert.equal(store.used("plan-free"), 1, "막힌 시작은 몫도 쓰지 않는다");
+    assert.equal(store.used("plan-free-gone:none-0"), 0, "없는 번호를 지우면 표시도 남기지 않는다");
+    // 지우기와 쓰기 시작이 겹쳐도 — 되살린 뒤에는 시작되지 않는다
+    await put("race");
+    await Promise.all([startFreePlan({ userId, planId: "race", store, now: NEXT }), drop("race")]);
+    assert.deepEqual(await startFreePlan({ userId, planId: "race", store, now: NEXT }), { ok: false, reason: "gone" });
+    // 표시하지 못하면 지우지 않는다(화면이 다시 지운다)
+    await put("keep");
+    const broken: FreePlanStore = { ...store, async bump() { return null; } };
+    await assert.rejects(saved.deletePlanById(owner, "keep", () => retireFreePlan({ userId, planId: "keep", store: broken })));
+    assert.equal(await there("keep"), true);
+    // 다른 계정의 같은 번호는 상관없다
+    assert.deepEqual(await startFreePlan({ userId: "someone", planId: "again", store, now: DAY }), { ok: true });
+    // 사업을 지우는 길은 모두 이 표시를 남긴다
+    const callers = files("app", (path) => /\.tsx?$/.test(path)).concat(files("lib", (path) => /\.tsx?$/.test(path))).filter((path) => path !== "lib/plan-builder/plan-server-store.ts" && /deletePlanById\(/.test(stripComments(read(path))));
+    assert.ok(callers.length > 0);
+    for (const path of callers) for (const call of stripComments(read(path)).matchAll(/deletePlanById\(([^\n]*)/g)) assert.match(call[1]!, /retireFreePlan\(/, `${path}: 지우기 앞에 표시를 남긴다`);
+    const store_ = stripComments(read("lib/plan-builder/plan-server-store.ts"));
+    const body = store_.slice(store_.indexOf("export async function deletePlanById("), store_.indexOf("export async function saveSupportProfile("));
+    assert.equal(body.match(/await beforeRemove\?\.\(\)/g)?.length, 3, "지우기 길 셋(계정 연결 · 데모 · 예전 저장) 모두 저장 앞에서 부른다");
+    const gone = planLimitResponse("gone"); assert.equal(gone.status, 410); assert.doesNotMatch(planLimitMessage("gone"), /결제|유료|구매/);
   });
 
   await rule("⑤ 못 읽으면 시작하지 않는다 · 어느 걸음에서 끊겨도 정한 편수를 넘지 않는다", async () => {
@@ -253,6 +293,11 @@ async function main() {
     assert.match(branch, /setPrepareFailed\(false\); setPrepareLimitNote\(data\.message\);/); assert.doesNotMatch(branch, /"failed"/);
     assert.match(intake, /const prepareNote = prepareLoginNote \?\? \(prepareLimitNote \|\| null\);/);
     assert.equal(intake.split("note={prepareNote}").length - 1, intake.split("<NextStepAction ").length - 1, "만들기 단추마다 까닭 한 줄을 넘긴다");
+    // 대화 카드도 — '못 만듦 · 다시 만들기'가 아니라 까닭 한 줄과 [만들기] 그대로
+    const card = stripComments(read("app/plan/talk/TalkCards.tsx"));
+    const told = card.indexOf('if (started.body.code === PLAN_LIMIT_CODE && started.body.message) return set({ step: "limit", line: started.body.message });');
+    assert.ok(told > 0 && told < card.indexOf("return failed(started.status >= 500"), "실패로 띄우기 전에 가른다");
+    assert.equal((JSON.parse(read("data/talk/card-text.json")) as { status: Record<string, Record<string, string>> }).status["confirm-plan"]!.limit, "내일 가능");
     // 몫을 세는 서버 길(⑤)을 부르는 화면은 서버가 준 까닭을 읽는다
     const counted = files("app/api/plan", (path) => path.endsWith("route.ts")).filter((path) => /\bstart(?:FreePlan|PlanExtra)\(/.test(stripComments(read(path)))).map((path) => `/${path.slice(4, -"/route.ts".length)}`);
     assert.ok(counted.length >= 7, counted.join(" "));
@@ -260,6 +305,14 @@ async function main() {
       .filter((path) => counted.some((url) => new RegExp(`fetch\\(["\`]${url}["\`?][^;]*method: "POST"`, "s").test(stripComments(read(path)))));
     assert.ok(callers.length >= 6, callers.join(" "));
     assert.deepEqual(callers.filter((path) => !/\bmessage\b|apiMessage\(/.test(stripComments(read(path)).replace(/setMessage/g, ""))), []);
+  });
+
+  await rule("⑬ 정한 한도는 약관에도 있다 — 한 사람 몫과 하루 전체 몫 · 내려받기는 요청 제한을 지난다", async () => {
+    const legal = await import("../lib/platform-legal/domain");
+    const terms = JSON.stringify(legal.createLegalDocument("terms", legal.defaultPlatformLegalSettings));
+    assert.match(terms, new RegExp(`한 사람당 하루 ${PLAN_FREE_DAILY_LIMIT}편까지이며, 하루에 작성할 수 있는 전체 편수가 다 차면 다음 날`));
+    assert.match(stripComments(read("app/api/plan/document/route.ts")), /enforceRateLimit\("plan-document"/);
+    assert.match(stripComments(read("app/plan/document/PlanDocumentBody.tsx")), /failure\.message \|\| failure\.error\?\.message/, "요청 제한에 걸린 까닭이 화면까지 간다");
   });
 
   if (failed) { console.log(`\n${failed}개 규칙이 지켜지지 않아요`); process.exitCode = 1; }

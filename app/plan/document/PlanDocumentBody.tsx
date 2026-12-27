@@ -257,7 +257,7 @@ export function PlanDocumentBody() {
       if (res.status === 401) { goLogin(); return false; }
       if (!res.ok) {
         const failure = await res.json().catch(() => ({}));
-        throw new Error(failure.message || "파일을 만들지 못했어요. 저장된 문서는 그대로 있어요.");
+        throw new Error(failure.message || failure.error?.message || "파일을 만들지 못했어요. 저장된 문서는 그대로 있어요.");
       }
       const blob = await res.blob();
       // 앱 안에서는 <a download> 가 아무 일도 하지 않는다 — 휴대폰 공유 창으로 건넨다(lib/save-file.ts)

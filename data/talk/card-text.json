@@ -22,7 +22,7 @@
     "approval": {"waiting": "{verb} 전", "button": "누르기 전"},
     "call": {"waiting": "걸기 전"},
     "contact": {"send": "보내기 전", "call": "걸기 전", "opened": "열어 둠"},
-    "confirm-plan": {"idle": "만들기 전", "direction": "방향 정리 중", "starting": "시작하는 중", "started": "만드는 중", "login": "로그인 전", "failed": "못 만듦", "declined": "만들지 않음"},
+    "confirm-plan": {"idle": "만들기 전", "direction": "방향 정리 중", "starting": "시작하는 중", "started": "만드는 중", "login": "로그인 전", "limit": "내일 가능", "failed": "못 만듦", "declined": "만들지 않음"},
     "documents": {"count": "준비 {ready}/{total}"},
     "task": {"done": "완료"},
     "browser": {"done": "완료", "failed": "못 끝냄", "stopped": "멈춤", "expired": "만료됨"}

@@ -1,6 +1,7 @@
 import { renderPdf, renderDocx, type BusinessDocument, type DocumentProjectMeta } from "../../../../lib/delivery/document-renderer";
 import { resolvePlanAccess } from "../../../../lib/plan-builder/access";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
+import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { coachDocumentSnapshot } from "../../../../lib/plan-builder/coach-document";
 import { documentBusiness } from "../../../../lib/plan-builder/document-context";
@@ -14,6 +15,9 @@ export const runtime = "nodejs";
 import { assemblePlanForm, type PlanFormInput, type PlanFormSection as SectionInput } from "../../../../lib/delivery/plan-form";
 
 export async function POST(req: Request) {
+  // 로그인만 하면 누구나 받을 수 있어(2026-12-27 무료) 파일 만들기를 끝없이 부르지 못하게 한다
+  const limited = await enforceRateLimit("plan-document", req, { limit: 30, windowMs: 10 * 60_000, message: "파일 요청이 너무 많아요. 잠시 후 다시 받아 주세요." });
+  if (limited) return limited;
   const body = (await req.json().catch(() => ({}))) as {
     title?: string;
     format?: "pdf" | "docx";

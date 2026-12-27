@@ -5,6 +5,7 @@ import { readPlanQuarantine } from "../../../../lib/plan-builder/quarantine.serv
 import { planAccountLinkingEnabled, planOwnerKey } from "../../../../lib/plan-builder/account-linking";
 import { hiddenBefore } from "../../../../lib/visibility/hidden-before";
 import { loadPlanState, loadRawPlanState, savePlanState, deletePlanById, normalizeState, preserveServerCoachRecords, type ServerPlanState, loadDeletedPlanIds } from "../../../../lib/plan-builder/plan-server-store";
+import { retireFreePlan } from "../../../../lib/plan-builder/free-plan";
 import { deletePlanHomepage } from "../../../../lib/plan-builder/plan-homepage-cleanup";
 
 export const runtime = "nodejs";
@@ -84,7 +85,8 @@ export async function DELETE(request: Request) {
   const planId = new URL(request.url).searchParams.get("planId");
   if (!planId) return NextResponse.json({ error: "planId required" }, { status: 400 });
   try {
-    await deletePlanById(identity.hash, planId);
+    // 지운 계획서 번호를 되살려 무료 몫 없이 다시 쓰지 못하게, 지우기 바로 앞에 표시한다. 표시하지 못하면 지우지 않는다(화면이 다시 지운다)
+    await deletePlanById(identity.hash, planId, async () => { if (identity.userId) await retireFreePlan({ userId: identity.userId, planId }); });
     // 그 사업으로 만든 홈페이지(공개 사이트·문의·도메인 연결)도 함께 — 화면이 '함께 삭제'를 약속한다
     await deletePlanHomepage(identity.hash, planId).catch(error => console.error("[plan-delete] homepage cleanup failed", planId, error));
   } catch (error) {
