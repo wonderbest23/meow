@@ -11,7 +11,7 @@
 /* 파랑 — 밝은 화면에서는 --ui-blue 를 짙게(흰 바탕 글자 대비 4.5 이상), 어두운 화면에서는 --ui-blue 그대로. 시트는 화면 밖에 그려져 시트 안(.first)도 값을 든다 */
 .wrap, .first { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
 :global(html[data-app-theme="dark"]) :is(.wrap, .first) { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
-.wrap { display: grid; gap: 12px; min-width: 0; }
+.wrap { display: grid; gap: 12px; min-width: 0; border-top: 1px solid var(--ui-hair); }
 .head { display: flex; align-items: center; gap: 4px; min-height: 48px; margin: 0; padding: 0; color: var(--ui-ink); font-size: 18px; font-weight: 700; }
 .count { color: var(--ui-sub); font-weight: 400; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -28,11 +28,10 @@
 .group { margin: 0; padding: 12px 0 4px; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; }
 .more { justify-self: start; height: 44px; margin-top: 12px; border: 1px solid var(--ui-ink); background: transparent; font-weight: 600; }
 .none { margin: 0; padding: 0; color: var(--ui-sub); font-size: 14px; line-height: 18px; }
-.idea { display: grid; gap: 4px; box-sizing: border-box; min-width: 0; padding: 16px 0; border-bottom: 1px solid var(--ui-hair); background: transparent; }
+.idea { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-width: 0; padding: 16px 0; border-bottom: 1px solid var(--ui-hair); background: transparent; }
+.text { display: grid; flex: 1; gap: 4px; min-width: 0; }
 .name { margin: 0; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; word-break: keep-all; }
 .line { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 18px; word-break: keep-all; }
-.when { margin: 0; color: var(--ui-ink); font-size: 14px; line-height: 18px; word-break: keep-all; }
-.foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; margin-top: 4px; }
 .tag { min-width: 0; color: var(--ui-sub); font-size: 14px; line-height: 18px; word-break: keep-all; }
 /* [해 보기] — 가는 테 네모(줄마다 채운 단추를 두지 않는다 — 채운 단추는 [직원 연결] 하나) */
 .open { flex: none; min-height: 44px; padding: 0 16px; border: 1px solid var(--ui-ink); border-radius: var(--ui-r); background: transparent; color: var(--ui-ink); font-size: 15px; font-weight: 600; cursor: pointer; }

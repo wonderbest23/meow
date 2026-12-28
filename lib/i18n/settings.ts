@@ -22,8 +22,8 @@ export function localRow<T extends MenuRow>(row: T, locale: Locale): T {
 export const localRows = (rows: ReadonlyArray<MenuRow>, locale: Locale): ReadonlyArray<MenuRow> => (locale === "ko" ? rows : rows.map((row) => localRow(row, locale)));
 
 function localNote(note: MenuNote, locale: Locale): MenuNote {
-  const title = `my.note.${note.id}.title`, line = `my.note.${note.id}.line`;
-  return { ...note, title: hasMessage(title) ? t(locale, title) : note.title, line: hasMessage(line) ? t(locale, line) : note.line };
+  const title = `my.note.${note.id}.title`;
+  return { ...note, title: hasMessage(title) ? t(locale, title) : note.title };
 }
 
 export function localGroup(group: MenuGroup, locale: Locale): MenuGroup {

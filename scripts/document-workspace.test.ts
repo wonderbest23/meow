@@ -91,7 +91,7 @@ async function main() {
       await page.waitForFunction(() => location.pathname === "/plan/pay");
       assert.equal(exports.length, 1, "미결제 다운로드는 생성 API를 부르지 않음");
       if (width === 390) {
-        await page.goto("http://localhost:8083/plan/document?planId=sample_coffee", { waitUntil: "networkidle0" });
+        await page.goto("http://localhost:8083/plan/document?planId=sample_banchan_easy", { waitUntil: "networkidle0" });
         await page.waitForSelector('.tiptap[contenteditable="false"]');
         assert.equal(await page.$('.tiptap[contenteditable="true"]'), null, "예시 문서는 읽기 전용");
         assert.ok(await page.$eval("footer button", el => (el as HTMLButtonElement).disabled));

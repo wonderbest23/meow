@@ -18,7 +18,6 @@ import styles from "./SettingsMenu.module.css";
  */
 export type SettingsKey = "me" | "business" | "payments" | "alerts" | "support" | "guide" | "policy";
 export type SettingsMenuItem = { key: SettingsKey; href: string; label: string; icon?: LucideIcon; words: string };
-/* 휴대폰 계정 설정 목록(settings/SettingsIndex)도 이 묶음을 그대로 쓴다 — PC에만 있고 휴대폰에 없는 줄이 생기지 않게(손님 여정 3회차 점검 2위) */
 export const SETTINGS_MENU_GROUPS: Array<{ label: string; items: SettingsMenuItem[] }> = [
   { label: "계정", items: [
     { key: "me", href: "/plan/me", label: "내 계정", words: "이메일 로그인 로그아웃 이용 상태 탈퇴 보안 계정" },

@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, Clock3, List, NotebookText, Pencil, Plus, Share2, X } from "lucide-react";
-import { useLocale, useT } from "../../../../lib/i18n/client";
+import { useT } from "../../../../lib/i18n/client";
 import { kstDay, memoryDayLabel, memorySummary, type MemoryItem } from "../../../../lib/talk/memory-view";
 import { calendarMonths, calendarWeeks, memoryFullDate, PROFILE_CREATE_ASK, profileHref, profileRecommendHref, type ProfileDoneItem, type ProfileSchedule, type ProfileTab } from "../../../../lib/talk/profile-view";
-import { withIGa } from "../../../../lib/josa";
 import { TALK_PARTNER } from "../talk-partner";
 import { ScreenBackdrop } from "../../../../components/screen-backdrop";
 import { ProfileDone, ProfileSchedules } from "./ProfileTabs";
@@ -15,7 +14,7 @@ import tabs from "./tabs.module.css";
 
 /*
  * 대화 상대 프로필 — 참고 앱 실측(10 문서 12-2 · 2026-12-06 실측 041 ~ 090 · 값 lib/talk/memory-measured.json · lib/measured/registry.json profile/* · 모양 profile.module.css 머리 주석).
- *   ← 원 · 가운데 로고 원 80 · 이름 · 나눔 단추 3칸(아이콘만: 목록 · 시계 · 공책) · 묶음 제목.
+ *   ← 원 · 가운데 로고 원 80 · 이름 · 나눔 단추 3칸(아이콘 + 이름: 완료 · 예약 · 기록 — 참고 앱은 아이콘만이라 눌러 보기 전에는 무엇인지 알 수 없었다, 2026-12-29 · lib/look/own-look.json profile.tabNames) · 묶음 제목.
  *   셋째 칸 = 함께한 기록: 날짜 묶음(오늘 · 어제 · yyyy. M. d + 개수) · 카드(제목 두 줄까지 + 요약 한 줄) · 최신이 위 · 카드를 누르면 상세(→ ✎ 고치기 · 지우기).
  *   첫째(한 일) · 둘째(예약한 작업) 칸은 ProfileTabs.tsx. 들어오면 첫 칸(한 일)이 골라져 있다(캡처 12-2-a) — 주소 ?tab= 이면 그 칸.
  *   둘째 칸에는 기다림 문이 켜졌을 때만 '기다리는 일' 화면 링크 한 줄(app/plan/talk/waits).
@@ -42,7 +41,6 @@ type MemoriesBody = { items?: MemoryItem[]; next_cursor?: string | null; day_cou
 
 export function TalkProfile({ tab: first, on, initial, schedules, done = [], now, waitsHref = null }: { tab: Tab; on: { memory: boolean; schedule: boolean }; initial: { items: MemoryItem[]; next: string | null } | null; schedules: ProfileSchedule[] | null; done?: ProfileDoneItem[]; now: number; /** 기다리는 일 화면 — 기다림 문이 켜졌을 때만 */ waitsHref?: string | null }) {
   const tr = useT();
-  const locale = useLocale();
   const [tab, setTab] = useState<Tab>(first);
   const [items, setItems] = useState<MemoryItem[]>(initial?.items ?? []);
   const [next, setNext] = useState<string | null>(initial?.next ?? null);
@@ -121,7 +119,7 @@ export function TalkProfile({ tab: first, on, initial, schedules, done = [], now
     const last = groups.at(-1);
     if (last && last.label === label) last.items.push(item); else groups.push({ label, items: [item] });
   }
-  const section = tab === "done" ? tr("profile.section.done", { subject: locale === "ko" ? withIGa(TALK_PARTNER) : TALK_PARTNER }) : tr(tab === "scheduled" ? "profile.section.scheduled" : "profile.section.memory");
+  const section = tr(`profile.section.${tab}`);
   const week = tr("profile.calendar.week").split(" ");
   const card = (item: MemoryItem) => <li key={item.path}>
     <Link href={`/plan/talk/profile/memory/${encodeURIComponent(item.path)}`} className={styles.card} data-memory-card={item.path}>
@@ -142,7 +140,7 @@ export function TalkProfile({ tab: first, on, initial, schedules, done = [], now
       <h1 className={styles.name} data-talk-profile-name="">{TALK_PARTNER}</h1>
     </div>
     <div className={styles.seg} role="tablist" aria-label={tr("profile.tabs")} data-talk-profile-segment="">
-      {TABS.map(({ id, Icon }) => <button key={id} type="button" role="tab" aria-selected={tab === id} aria-label={tr(`profile.tab.${id}`)} onClick={() => pick(id)} data-talk-profile-tab={id}><Icon aria-hidden="true" strokeWidth={2} /></button>)}
+      {TABS.map(({ id, Icon }) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => pick(id)} data-talk-profile-tab={id}><Icon aria-hidden="true" strokeWidth={2} />{tr(`profile.tab.${id}`)}</button>)}
     </div>
     {shared && <p className={styles.soon} role="status">{shared}</p>}
     <section role="tabpanel" aria-label={tr(`profile.tab.${tab}`)} className={tabs.panel} data-talk-profile-panel={tab}>

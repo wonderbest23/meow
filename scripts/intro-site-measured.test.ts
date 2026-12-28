@@ -394,7 +394,7 @@ rule("요금 타일 그림은 지금 앱 화면 — 옛 캡처(머리줄 가운�
   const price = tsx.slice(tsx.indexOf('id="price"'), tsx.indexOf('id="faq"'));
   assert.ok(!price.includes("/home-media/talk/"), "요금 타일이 옛 대화 캡처(/home-media/talk/)를 쓴다");
   assert.ok(price.includes("/home-media/intro/price-tile-chat.webp") && has("public/home-media/intro/price-tile-chat.webp"), "요금 첫 타일 = public/home-media/intro/price-tile-chat.webp");
-  assert.ok(has("scripts/preview/shoot-intro-tile.mjs"), "그림을 다시 찍는 스크립트(scripts/preview/shoot-intro-tile.mjs)");
+  assert.ok(read("scripts/preview/shoot-sample-media.mts").includes("price-tile-chat.webp"), "그림을 다시 찍는 스크립트(scripts/preview/shoot-sample-media.mts)");
 });
 
 rule("바닥글 하나 · 법적 링크는 바닥글에만 한 번씩 — 2026-12-05 사장님: \"아래약관하고 다있는데 위에또 왜존재하는거야?\"", () => {

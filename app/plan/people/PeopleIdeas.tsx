@@ -13,6 +13,7 @@ import styles from "./people-ideas.module.css";
  * 스위치(PEOPLE_IDEAS_ENABLED)가 꺼져 있으면 아무것도 그리지 않는다(PeopleIdeasSlot). 이 화면은 서버 · AI · 발송을 직접 부르지 않는다 —
  *   큰 단추는 대화로 가는 링크 하나(lib/people/idea-start.ts ideaStartHref — 번호 · 고른 값의 순번만), 둘째 단추는 이 앱의 연결 · 업무 가르치기 화면(ideaGoHref).
  * 갈래 칩(전체 + IDEA_CATEGORIES · 가로로 밀기)이 먼저, 꼬리표 칩(옅은 칩)이 둘째 줄. 머리 숫자 = 고른 결과 수. '전체' 면 갈래 이름 아래 묶음마다 3장 + [더 보기](숨는 장이 3장 이상일 때만).
+ * 줄 = 이름 + 한 줄 + [맡기기]. 바로 되는 일에는 표를 달지 않고, 연결 · 법률 확인이 필요한 일에만 표 한 줄(2026-12-29).
  * 첫 화면(시트): 머리(이름 + 닫기) · 안내 · 연결 필요면 필요한 연결 · 법 확인이면 먼저 확인할 것 · 조각(보기 조각엔 '예시') · 맨 아래에 붙은 단추.
  * 생김새는 사람 탭 · 시트 실측 값 대입(people-ideas.module.css). 시험: scripts/people-ideas.test.ts · scripts/ui-rules.d/people-ideas.mjs
  */
@@ -61,14 +62,12 @@ function PeopleIdeas({ learn }: { learn: boolean }) {
 }
 
 function IdeaCard({ idea, onOpen }: { idea: PeopleIdea; onOpen: (idea: PeopleIdea) => void }) {
-  return <article className={styles.idea} data-people-idea={idea.id} data-people-idea-category={idea.category}>
-    <h3 className={styles.name} data-people-idea-name="">{idea.name}</h3>
-    <p className={styles.line}>{idea.line}</p>
-    <p className={styles.when}>{IDEAS_TEXT.whenLabel} · {idea.when}</p>
-    <div className={styles.foot}>
-      <span className={styles.tag} data-people-idea-tag={idea.tag}>{ideaTagLine(idea)}</span>
-      <button type="button" className={styles.open} onClick={() => onOpen(idea)} data-people-idea-open={idea.id}>{IDEAS_TEXT.open}</button>
+  return <article className={styles.idea} data-people-idea={idea.id} data-people-idea-category={idea.category} data-people-idea-tag={idea.tag}>
+    <div className={styles.text}>
+      <h3 className={styles.name} data-people-idea-name="">{idea.name}</h3>
+      {idea.tag !== "now" && <span className={styles.tag} data-people-idea-need="">{ideaTagLine(idea)}</span>}
     </div>
+    <button type="button" className={styles.open} onClick={() => onOpen(idea)} data-people-idea-open={idea.id}>{IDEAS_TEXT.open}</button>
   </article>;
 }
 
@@ -79,6 +78,7 @@ function IdeaFirst({ idea, learn }: { idea: PeopleIdea; learn: boolean }) {
   const go = ideaGoHref(idea.go, { learn });
   const href = ideaStartHref(idea, choices);
   return <div className={styles.first} data-people-idea-first={idea.id}>
+    <p className={styles.line}>{idea.line}</p>
     <p className={styles.note}>{idea.first.note}</p>
     {idea.needs?.length ? <Needs idea={idea} /> : null}
     {idea.tag === "law" && idea.checks?.length ? <div className={styles.block} data-idea-checks="">

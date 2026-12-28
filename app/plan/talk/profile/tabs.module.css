@@ -32,7 +32,6 @@
  */
 .ask { --help-accent: var(--ui-accent); --help-fill: var(--ui-fill); margin-top: 20px; }
 .askTitle { margin: 0; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; word-break: keep-all; }
-.askText { margin: 4px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 20px; word-break: keep-all; }
 .askHead { margin: 24px 0 0; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 22px; }
 .askList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
 .askList > li { min-width: 0; }
@@ -40,7 +39,6 @@
 .askIcon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--ui-r); background: var(--ui-tint); color: var(--help-accent); }
 .askBody { flex: 1; min-width: 0; }
 .askName { display: block; color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 21px; word-break: keep-all; }
-.askLine { display: block; margin-top: 2px; color: var(--ui-sub); font-size: 14px; line-height: 19px; word-break: keep-all; overflow-wrap: anywhere; }
 .askGo { flex: none; color: var(--ui-faint); }
 .askButton { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-height: 48px; margin-top: 16px; padding: 0 16px; border-radius: var(--ui-r); background: var(--help-fill); color: var(--ui-on-fill); font-size: 16px; font-weight: 700; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .askCard:focus-visible, .askButton:focus-visible { outline: 2px solid var(--app-focus-ring, #111111); outline-offset: 2px; }

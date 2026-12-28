@@ -112,11 +112,13 @@ for (let seed = 1; seed <= 400; seed++) {
   assert.equal(pick({ directionShown: true, documents: true, missing: 3, editable: false }), "partial");
   assert.equal(pick({ directionShown: true, documents: true, editable: false }), "done");
   assert.equal(pick({ directionShown: true, documents: true, editable: false, planPane: false }), "other-pane");
-  assert.match(composerPlaceholder("designed", true), /^사업 방향이 정리됐어요! .*사업계획서를 만들어 보세요/);
-  assert.match(composerPlaceholder("designed", false), /^방향이 정리됐어요! 계획서를 만들어 보세요$/);
-  assert.equal(composerPlaceholder("done", true), "사업계획서가 완성됐어요! 궁금한 점을 물어보세요");
+  // 이 칸에 적을 것만 — 바로 위 단추를 되풀이하지 않고 감탄하지 않는다(2026-12-29 화면 점검)
+  assert.equal(composerPlaceholder("designed", true), "고칠 내용 입력");
+  assert.equal(composerPlaceholder("designed", false), "고칠 내용 입력");
+  assert.equal(composerPlaceholder("done", true), "궁금한 점을 물어보세요");
+  for (const [state, text] of Object.entries(COMPOSER_PLACEHOLDERS)) assert.ok(!/[!！]/.test(text.wide + (text.narrow ?? "")), `${state}: 입력칸 안내에 느낌표가 없다`);
   for (const [state, text] of Object.entries(COMPOSER_PLACEHOLDERS)) {
-    if (!["done"].includes(state)) assert.ok(!/완성/.test(text.wide + (text.narrow ?? "")), `${state}: 다 쓴 계획서가 아니면 '완성'이라 하지 않는다`);
+    assert.ok(!/완성/.test(text.wide + (text.narrow ?? "")), `${state}: 입력칸 안내에서 '완성'이라 하지 않는다`);
     // 입력칸 안내는 한 줄 — 360px 입력칸(글 폭 304px)에 24자 남짓. 넘으면 끝이 잘린다(2026-12-01 실측)
     assert.ok((text.narrow ?? text.wide).length <= 24, `${state}: 좁은 화면 글은 24자 안(${(text.narrow ?? text.wide).length}자)`);
   }

@@ -43,7 +43,7 @@ export function AiConsentRow({ docHref }: { docHref?: string } = {}) {
   return <div className={styles.row} data-ai-consent-setting={state === null ? "unknown" : state.agreed ? "agreed" : "not"}>
     <span className={styles.text}>
       <b>AI 국외 이전 동의</b>
-      <span>{state === null ? "상태를 불러오는 중이에요" : state.agreed ? `동의함${day ? ` · ${day}` : ""}` : "동의하지 않음 — AI 기능은 쉬어요"}</span>
+      <span>{state === null ? "상태를 불러오는 중이에요" : state.agreed ? `동의함${day ? ` · ${day}` : ""}` : "AI 기능을 쓸 수 없어요"}</span>
       {note && <span className={styles.note} role="status">{note}</span>}
       {docHref && <a className={styles.doc} href={docHref}>전문 보기</a>}
     </span>

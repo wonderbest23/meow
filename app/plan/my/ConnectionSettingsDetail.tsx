@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { ConnectionSettingsView } from "../../../lib/agent/connection-settings-api";
-import type { ConnectionAudience, ConnectionGroup, ConnectionMode } from "../../../lib/agent/connection-settings";
+import { UNSET_LINE, type ConnectionAudience, type ConnectionGroup, type ConnectionMode } from "../../../lib/agent/connection-settings";
 import { ChoiceSheet } from "./ChoiceSheet";
 import { ConnectionGlyph } from "./ConnectionGlyph";
 import styles from "./settings-detail.module.css";
@@ -59,9 +59,8 @@ export function ConnectionSettingsDetail({ initial }: { initial: ConnectionSetti
         <ChevronRight className={styles.protChev} aria-hidden="true" />
       </button>
     </div>
-    <p className={styles.protNote}>{view.sharing.note}</p>
     <p className={styles.protSaved} role="status" data-failed={note && note !== "saved" ? "" : undefined}>{note === "saved" ? "저장했어요" : note === "failed" ? "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요." : note ?? ""}</p>
-    {row ? <ChoiceSheet title={row.label} line={`${view.connection.name}에서 ${row.line}`} options={row.modes} value={row.mode} onPick={(mode) => pickMode(row.kind, mode)} onClose={close} /> : null}
+    {row ? <ChoiceSheet title={row.label} line={row.unset ? UNSET_LINE : `${view.connection.name}에서 ${row.line}`} options={row.modes} value={row.mode} onPick={(mode) => pickMode(row.kind, mode)} onClose={close} /> : null}
     {open === "sharing" ? <ChoiceSheet title="학습한 내용" line={`${view.connection.name}으로 알게 된 내용을 다른 사람에게`} options={view.sharing.options} value={view.sharing.audience} onPick={pickAudience} onClose={close} /> : null}
   </div>;
 }

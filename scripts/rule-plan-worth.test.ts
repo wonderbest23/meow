@@ -127,6 +127,8 @@ async function main() {
       assert.deepEqual(balances.map(line => Number(line.match(/\d+/)![0])), [...money.TABLE_MONTHS]);
       const drawn = [...text.matchAll(/"kind":"cumulative".*?"points":(\[.*?\])/g)].map(match => JSON.parse(match[1]).length);
       assert.ok(drawn.length >= 1 && drawn.every(count => count === 12), `그래프는 열두 달: ${drawn}`);
+      // 표는 만 원으로 반올림해 '0원'인데 그래프는 '1,896원'이었다(2026-12-29)
+      assert.ok([...text.matchAll(/"kind":"cumulative".*?"points":(\[.*?\])/g)].every(match => (JSON.parse(match[1]) as Array<{ value: number }>).every(point => point.value % 10_000 === 0)), "그래프의 값도 표와 같은 만 원 단위다");
       assert.ok(balances.every(line => line.split("|").slice(2, -1).every(cell => /^ (?:0원|-?[\d,]+만 원) $/.test(cell))), "통장 잔고는 만 원 단위로만(반올림 찌꺼기 '12원' 없이)");
       assert.doesNotMatch(text.split("\n").filter(line => !balances.includes(line)).join("\n"), /-\d[\d,]*만 원/, "잔고 표 밖에는 빠지는 돈을 음수로 쓰지 않는다");
       assert.doesNotMatch(text, /생활비 \d|대표님 몫은 0원/);
@@ -361,14 +363,52 @@ async function main() {
    * 2026-12-26 눈가림 심사 세 편(이겼지만 5,000~7,000원)에서 겹친 흠 — 모두 글이 아니라 계산이 글쓴이에게 덜 준 것이었다.
    */
   const everyCase = [...CASES, NAIL, SIDE], materials = (item: Case, found: LocalFacts | null = null) => { const { coach, plan } = build(item), cash = intakeCashflow(plan, coach)!, calculation = service.wholePlanInput(plan, coach, found, keysOf(plan.planType)).input.calculation; return { coach, plan, cash, calculation, shown: Object.values(service.appendedBlocks(plan, coach, found)).flat().join("\n\n") }; };
-  await rule("한 달 수를 하루로 나눈 값은 다시 곱하면 그 한 달 수다 — 올림한 '하루 5건'으로 '날마다 다섯 자리가 차야 한다'고 쓰지 않게", () => {
+  // 넘어야 하는 양(본전 · 목표)은 올린 수, 이미 있는 양과 앞날의 어림은 '평균' — 표는 '16세트 (한 달 393세트)', 바로 아래 글은 '한 달 393세트(하루 약 15세트)'였다(2026-12-29 화면 점검)
+  const perPeriod = (text: string, label: string) => { const read = (one: string) => Number(one.replace(/,/g, "")); return [...[...text.matchAll(/한 달 ([\d,]+)[^\d\s()]*\((하루|일주일) (평균 |약 )?([\d,.]+)/g)].filter(m => m[2] === label).map(m => ({ month: read(m[1]), each: read(m[4]), mean: m[3] })), ...[...text.matchAll(/\| ([\d,.]+)[^\d\s()|]* \(한 달 ([\d,]+)/g)].map(m => ({ month: read(m[2]), each: read(m[1]), mean: undefined }))]; };
+  await rule("한 달 수를 하루로 나눈 값은 다시 곱하면 그 한 달 수다 — '평균'이거나, 넘어야 하는 양을 올린 수. 올림한 '하루 5건'으로 '날마다 다섯 자리가 차야 한다'고 쓰지 않게", () => {
     for (const item of everyCase) {
       const { cash, calculation, shown } = materials(item), period = money.countPeriod(cash.flow); if (!period) continue;
-      const read = (text: string) => Number(text.replace(/,/g, "")), all = `${shown}\n${calculation}`;
-      const pairs = [...[...all.matchAll(/한 달 ([\d,]+)[^\d\s()]*\((하루|일주일) (?:평균 )?([\d,.]+)/g)].filter(m => m[2] === period.label).map(m => [read(m[1]), read(m[3])]), ...[...all.matchAll(/\| ([\d,.]+)[^\d\s()|]* \(한 달 ([\d,]+)/g)].map(m => [read(m[2]), read(m[1])])];
-      for (const [month, each] of pairs) assert.ok(Math.abs(each * period.days - month) <= (each < 10 ? 0.051 : 1) * period.days, `${item.name}: 한 달 ${month} = ${period.label} ${each}`);
+      for (const { month, each, mean } of perPeriod(`${shown}\n${calculation}`, period.label)) {
+        assert.notEqual(mean, "약 ", `${item.name}: 한 달 ${month} — 어림이라고만 적지 않는다`);
+        assert.ok(mean || month / period.days < 10 ? Math.abs(each - month / period.days) <= 0.051 : each === Math.ceil(month / period.days - 1e-9), `${item.name}: 한 달 ${month} = ${period.label} ${mean ?? ""}${each}`);
+      }
+      // 계획서 위 숫자 띠('하루 76잔 팔면')와 본문의 평균(76.3잔)은 같은 수다(2026-12-29 독립 대조: 본문만 올려 77잔)
+      const head = headlineFigures(cash.flow); if (period.label !== "하루" || !head?.daily) continue;
+      for (const { month, each, mean } of perPeriod(shown, period.label)) if (mean && month === head.volume) assert.ok(Math.abs(each - head.daily) <= 0.5, `${item.name}: 띠 ${head.daily} · 본문 ${each}`);
     }
     assert.ok(materials(NAIL).shown.includes("하루 평균 "), "작은 수는 평균이라고 밝힌다");
+  });
+  await rule("견주는 두 판매량은 다르면 다르게 보이고, 지금 파는 양과 할 수 있는 양은 실제보다 크게 적지 않는다", () => {
+    // 2026-12-29 화면 점검 · 독립 대조: 지금 한 달 420 · 본전 428 이 '지금 판매(하루 17세트)는 본전(하루 17세트)에 못 미쳐', 한 달 365(하루 14.04)가 '하루 15세트'
+    const flowOf = (patch: object) => buildCashflowScenarios({ unitPrice: 9000, unitVariableCost: 3500, monthlyFixedCost: 2_000_000, capacity: "대표자 혼자 / 하루 40세트", shape: cashflowShapeFor({ sector: "food_beverage", text: "골목 도시락집" } as never), ...patch } as never)!;
+    const monthOf = (text: string, days: number) => { const read = (one: string) => Number(one.replace(/,/g, "")), month = text.match(/^한 달 ([\d,]+)/), day = text.match(/^하루 ([\d,]+)/); assert.ok(month || day, text); return month ? read(month[1]) : read(day![1]) * days; };
+    for (let actualVolume = 100; actualVolume <= 560; actualVolume++) {
+      const flow = flowOf({ operating: { actualVolume } }), line = money.planVerdict(flow, null).lines[0], said = line.match(/^지금 판매\((.+?)\)는 본전\((.+?)\)(을 넘어|에 못 미쳐) 한 달에 약 (?:([\d,]+)만 )?/);
+      if (actualVolume === flow.breakEven) { assert.match(line, /^지금 판매\(한 달 [\d,]+세트\)는 본전과 같아 /); continue; }
+      assert.ok(said, line);
+      const now = monthOf(said[1], flow.days), even = monthOf(said[2], flow.days);
+      assert.equal(now, actualVolume, `지금 파는 양은 그대로 적는다: ${line}`);
+      assert.equal(now >= even, said[3] === "을 넘어", `적힌 두 수로 견줘도 같은 말이다: ${line}`);
+      if (said[4]) assert.ok(Math.abs(Math.abs(now - even) * flow.contribution - Number(said[4].replace(/,/g, "")) * 10_000) < 15_000, `적힌 두 수로 셈하면 적힌 돈이다: ${line}`);
+      for (const goal of [0, 520, 545]) for (const monthlyFixedCost of [2_000_000, 1_200_000]) {
+        const lines = money.planVerdict(flowOf({ operating: { actualVolume }, monthlyFixedCost, ...(goal ? { goal: `6개월 안에 월 매출 ${goal * 9000}원` } : {}) }), null).lines.slice(0, goal ? 2 : 1).join(" ");
+        const kinds = new Set([...lines.matchAll(/(?:판매\(|본전\(|목표까지는 )(한 달|하루) [\d,]+/g)].map(one => one[1])); assert.equal(kinds.size, 1, `견주는 수는 모두 하루이거나 모두 한 달이다: ${lines}`);
+      }
+    }
+    let seenGoals = 0;
+    // 목표를 채워도 본전이 안 될 때 — 목표 · 할 수 있는 양과 본전
+    for (let goal = 300; goal <= 427; goal++) {
+      const flow = flowOf({ goal: `6개월 안에 월 매출 ${goal * 9000}원`, ...(goal % 2 ? { capacity: `대표자 혼자 / 한 달 ${goal - 5}세트` } : {}) });
+      const line = money.planVerdict(flow, null).lines.find(text => text.includes("채워도 본전")); if (!line) continue;
+      const said = line.match(/^(?:목표인|할 수 있는 가장 많은 양인) (한 달 [\d,]+|하루 [\d,]+).*?채워도 본전\((한 달 [\d,]+|하루 [\d,]+)/);
+      assert.ok(said, line); assert.ok(monthOf(said[1], flow.days) < monthOf(said[2], flow.days), line); seenGoals++;
+    }
+    assert.ok(seenGoals > 20, `목표와 본전을 견준 줄 ${seenGoals}`);
+    // 나란히 놓인 표와 줄 — 비용이 조금 다른 본전들이 같은 수로 보이지 않는다
+    for (let cost = 1_800_000; cost <= 2_600_000; cost += 40_000) for (const unitPrice of [9000, 16000]) {
+      const flow = flowOf({ monthlyFixedCost: cost, unitPrice }), steps = money.costSteps(flow), rows = [...money.moneyBlock(flow).matchAll(/^\| [\d,]+원 \| (.+?) \|$/gm)].map(m => m[1]);
+      if (steps.length && flow.breakEven > 0) { assert.equal(rows.length, steps.length); assert.equal(new Set(rows).size, new Set(steps.map(step => step.volume)).size, `월 고정비 ${cost}: ${rows.join(" · ")}`); }
+    }
   });
   await rule("남길 돈 표에는 '몇 %'가 없다 — 대표가 말한 양(하루 6건)으로 센 70%가, 시간표로는 못 하는 양(하루 4건의 105%)을 여유 있어 보이게 했다", () => {
     for (const item of everyCase) {
@@ -427,7 +467,7 @@ async function main() {
         assert.ok(line.includes(`${money.man(way.place)} 안쪽인 자리`), item.name);
         // 찾은 자리로 하려면 모두 얼마가 있어야 하는지 — 그 돈이면 되고, 100만 원 적으면 안 된다
         assert.match(line, /결론: 길은 있습니다\. 보증금과 권리금을 더해/, `${item.name}: 권하는 길 하나가 먼저`);
-        if (way.rich) { assert.ok(line.includes(`끝내 없으면 준비 예산을 모두 ${money.man(way.rich.budget!)}으로`), item.name); assert.ok(money.wouldWork(flow, way.rich, place)); assert.ok(!money.wouldWork(flow, rebuild({ budgetAdd: way.rich.budget! - flow.budget! - 1_000_000 })!, place), `${item.name}: 더 적은 돈으로도 된다`); }
+        if (way.rich) { assert.ok(line.includes(`그런 자리가 끝내 없으면 준비 예산을 모두 ${money.man(way.rich.budget!)}으로`), item.name); assert.ok(money.wouldWork(flow, way.rich, place)); assert.ok(!money.wouldWork(flow, rebuild({ budgetAdd: way.rich.budget! - flow.budget! - 1_000_000 })!, place), `${item.name}: 더 적은 돈으로도 된다`); }
       }
       const at = way.place == null ? place : { ...place!, deposit: way.place, premium: 0 };
       assert.ok(money.wouldWork(flow, way.next, at), `${item.name}: ${way.label}`);
@@ -669,10 +709,10 @@ async function main() {
       const best = money.bankCases(cash.flow, money.changedOf(cash.flow, way)).find(entry => entry.key !== "careful");
       if (!best || base.breakEven <= 0) continue;
       const go = Math.max(1, Math.min(best.volumes[1], base.breakEven));
-      assert.ok(line.includes(money.volumeText(base, go, false)), `${item.name}: ${line}`);
+      assert.ok(line.includes(money.volumeText(base, go)), `${item.name}: ${line}`);
       // 둘째 달 목표가 아직 본전 아래면, 계속하는 동안 얼마가 빠지는지도 말한다
       // 빠지는 돈은 화면에 적힌 수로 셈한 값 — '하루 35잔이면 114만 원'을 손님이 셈하면 117만 원이었다(2026-12-26 7차 심사)
-      const said = money.volumeText(base, go, false).match(/^하루 ([\d,]+)/), loss = base.monthlyFixedCost - (said ? Number(said[1].replace(/,/g, "")) * money.countPeriod(base)!.days : go) * base.contribution;
+      const said = money.volumeText(base, go).match(/^하루 ([\d,]+)/), loss = base.monthlyFixedCost - (said ? Number(said[1].replace(/,/g, "")) * money.countPeriod(base)!.days : go) * base.contribution;
       if (loss >= 10_000) assert.ok(line.includes(`약 ${money.man(loss)}이 빠지는 것`), `${item.name}: ${line}`);
       if (best.volumes[0] === 0 && go === 1) assert.match(line, /한 [가-힣]+도 없으면 새로 돈 쓰는 일을 멈추고 [^,]+ 하나를 바꿈/, item.name);
       else if (best.volumes[0] < go) assert.match(line, /적으면 새로 돈 쓰는 일을 멈추고 [^,]+ 하나를 바꿈, 그 사이면 하던 방법에서 한 가지만 고치고 4주/, item.name);
@@ -814,7 +854,7 @@ async function main() {
     // 2026-12-25 네일: 표는 '5건 (한 달 109건)', 바로 아래 글은 '한 달 109건(하루 4건)'
     for (const item of [...CASES, NAIL]) {
       const { coach, plan } = build(item), text = [...Object.values(service.appendedBlocks(plan, coach, null)).flat(), service.wholePlanInput(plan, coach, null, keysOf(plan.planType)).input.calculation].join("\n"), seen = new Map<string, string>();
-      const pairs = [...[...text.matchAll(/한 달 ([\d,]+)[^\d\s()]*\((?:하루|일주일) (?:평균 )?([\d,.]+)/g)].map(m => [m[1], m[2]]), ...[...text.matchAll(/\| ([\d,.]+)[^\d\s()|]* \(한 달 ([\d,]+)/g)].map(m => [m[2], m[1]])];
+      const pairs = [...[...text.matchAll(/한 달 ([\d,]+)[^\d\s()]*\((?:하루|일주일) (평균 )?([\d,.]+)/g)].map(m => [`${m[1]}${m[2] ?? ""}`, m[3]]), ...[...text.matchAll(/\| ([\d,.]+)[^\d\s()|]* \(한 달 ([\d,]+)/g)].map(m => [m[2], m[1]])];
       for (const [month, day] of pairs) { assert.equal(seen.get(month) ?? day, day, `${item.name}: 한 달 ${month}`); seen.set(month, day); }
     }
   });

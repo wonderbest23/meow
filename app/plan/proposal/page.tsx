@@ -5,13 +5,13 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import PlanLoading from "../PlanLoading";
 import { useSearchParams } from "next/navigation";
-import { Check, Download, FolderSearch, LogIn, History, LoaderCircle, Plus, RefreshCw, Save, Undo2, Redo2, RotateCcw, ChevronLeft, ChevronRight, Copy, Trash2, ArrowUp, ArrowDown, AlignLeft, AlignCenter, AlignRight, PanelTop, Scissors } from "lucide-react";
-import { EmptyIcon } from "../BusinessEmptyState";
+import { Check, Download, FileText, FolderSearch, LogIn, History, LoaderCircle, Plus, RefreshCw, Save, Undo2, Redo2, RotateCcw, ChevronLeft, ChevronRight, Copy, Trash2, ArrowUp, ArrowDown, AlignLeft, AlignCenter, AlignRight, PanelTop, Scissors } from "lucide-react";
+import { EmptyIcon, EmptyState } from "../BusinessEmptyState";
 import type { SavedProposal, ProposalCommand } from "../../../lib/plan-builder/proposal-editor";
 import { proposalEditsSchema } from "../../../lib/plan-builder/proposal-editor";
 import { renderableProposal, validateProposalBox, proposalPages, proposalElementLabel, splitProposalPage, type ProposalPage, type ProposalBox, type ProposalElement, type ProposalSlideEdits } from "../../../lib/plan-builder/proposal-revision";
 import { proposalScenes, proposalLayoutIssues } from "../../../lib/plan-builder/proposal-scene";
-import { PROPOSAL_LAYOUTS, PROPOSAL_LAYOUT_LABELS, PROPOSAL_SECTORS, SECTOR_PROFILES, PROPOSAL_PURPOSES, PURPOSE_LABELS, type ProposalLayout, type ProposalSector, type ProposalPurpose } from "../../../lib/plan-builder/proposal-blueprint";
+import { PROPOSAL_LAYOUTS, PROPOSAL_LAYOUT_LABELS, type ProposalLayout } from "../../../lib/plan-builder/proposal-blueprint";
 import type { PublicDeckJob } from "../../../lib/plan-builder/deck-job-types";
 import { proposalEntryState } from "../../../lib/plan-builder/deck-export-state";
 import ProposalCanvas from "./ProposalCanvas";
@@ -26,7 +26,7 @@ import frame from "../chat/page.module.css";
 import { AppButton } from "../../../components/app-button";
 import { FieldLabel, Select, TextArea, TextField } from "../../../components/app-field";
 
-type View = { title: string; saved: Omit<SavedProposal, "receipts"> | null; sourceChanged: boolean; affectedSlides: string[]; business: BusinessConditionsView | null; generationEnabled: boolean; generation: (PublicDeckJob & { editable: boolean }) | null };
+type View = { title: string; saved: Omit<SavedProposal, "receipts"> | null; sourceChanged: boolean; affectedSlides: string[]; business: BusinessConditionsView | null; planReady: boolean; industry: string; generationEnabled: boolean; generation: (PublicDeckJob & { editable: boolean }) | null };
 type Edits = Record<string, ProposalSlideEdits>;
 type SaveStatus = "saved" | "dirty" | "saving" | "failed" | "conflict";
 type Draft = { edits: Edits; pages: ProposalPage[] };
@@ -37,8 +37,6 @@ function Editor() {
   const [edits, setEdits] = useState<Edits>({});
   const [pages, setPages] = useState<ProposalPage[]>([]);
   const [newLayout, setNewLayout] = useState<ProposalLayout>("columns");
-  const [sector, setSector] = useState<ProposalSector>("general");
-  const [purpose, setPurpose] = useState<ProposalPurpose>("introduction");
   const [slideIndex, setSlideIndex] = useState(0); const [element, setElement] = useState<ProposalElement>("title");
   const [status, setStatus] = useState<SaveStatus>("saved"); const [message, setMessage] = useState("");
   const [access, setAccess] = useState(0); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false);
@@ -164,7 +162,7 @@ function Editor() {
       const response = await fetch(`/api/plan/proposal?planId=${encodeURIComponent(planId)}&download=1&revision=${view.saved.revision}`, { cache: "no-store", signal: AbortSignal.timeout(90000) });
       if (!response.ok) { const data = await response.json(); throw new Error(apiMessage(data, "")); }
       const url = URL.createObjectURL(await response.blob()); const a = window.document.createElement("a");
-      a.href = url; a.download = `${view.title} 제안서 v${view.saved.revision}.pptx`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      a.href = url; a.download = `${view.title} 사업 소개서 v${view.saved.revision}.pptx`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) { setMessage(userErrorMessage(error, "다운로드하지 못했어요")); } finally { setBusy(false); }
   }
   function keepLocalCopy() {
@@ -174,7 +172,7 @@ function Editor() {
   async function generate() {
     if (busy || !view?.generationEnabled) return; setBusy(true); setMessage("");
     try {
-      const response = await fetch("/api/plan/deck", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planId, background: true, presentation: { sector, purpose } }), signal: AbortSignal.timeout(20000) });
+      const response = await fetch("/api/plan/deck", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planId, background: true }), signal: AbortSignal.timeout(20000) });
       const data = await response.json(); if (!response.ok) throw new Error(apiMessage(data, "")); await refresh(true);
     } catch (error) { setMessage(userErrorMessage(error, "생성 상태를 확인해 주세요")); await refresh(); } finally { setBusy(false); }
   }
@@ -194,7 +192,7 @@ function Editor() {
   const entry = proposalEntryState({ job: view?.generation ?? null, editable: view?.generation?.editable ?? false, generationEnabled: view?.generationEnabled ?? false });
   const backToPlan = planId ? `/plan/document?planId=${encodeURIComponent(planId)}` : "/plan";
   /* 다른 화면과 같은 머리줄(← 제목 ☰)과 메뉴 — 편집 칸이 넓어야 해서 고정 왼쪽 메뉴는 두지 않고 ☰ 서랍으로 연다 */
-  return <main className={frame.page}><BusinessAppChrome title={view?.title ?? "제안서 편집"} subtitle={`${view?.saved?.document.deck.blueprint ? PURPOSE_LABELS[view.saved.document.deck.blueprint.purpose] : "제안서"}${view?.saved ? ` · v${view.saved.revision}` : ""}`} backHref={backToPlan} showRail={false}
+  return <main className={frame.page}><BusinessAppChrome title={view?.title ?? "사업 소개서"} subtitle={view?.saved ? `사업 소개서 · v${view.saved.revision}` : undefined} backHref={backToPlan} showRail={false}
     actions={view?.saved ? <div className={styles.headerTools}><span className={styles.status} role="status">{status === "saving" ? <LoaderCircle size={15} className={styles.spin} /> : status === "saved" ? <Check size={15} /> : null}{stateLabel}</span><button title="저장" aria-label="저장" disabled={status === "saved" || status === "saving" || status === "conflict"} onClick={save}><Save size={19} /></button><button title="버전 기록" aria-label="버전 기록" aria-pressed={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}><History size={19} /></button><AppButton variant="primary" size="small" className={styles.primary} aria-label="PPT 다운로드" disabled={busy || status !== "saved" || !!layoutIssues.length} onClick={() => void download()}><Download size={18} /><span>PPT 다운로드</span></AppButton></div> : undefined}>
   <div className={`${styles.page} ${styles.inChrome}`}>
     {/* 사업을 못 찾았거나 권한이 없으면 아래 빈 화면 제목이 같은 말을 한다 — 위 알림 줄까지 두 번 보였다(감사 r36) */}
@@ -202,7 +200,15 @@ function Editor() {
     {view?.saved && view.business && <BusinessConditionsPanel key={planId} planId={planId} business={view.business} sourceChanged={view.sourceChanged} canUpdate={status === "saved" && !busy && !sourceWorking && !documentWorking} onUpdated={refresh} onWorking={setBusinessWorking} />}
     {view?.saved && view.business && <DocumentRefreshPanel key={`document-${planId}`} planId={planId} business={view.business} saved={view.saved} canUpdate={status === "saved" && !busy && !sourceWorking && !businessWorking} onUpdated={refresh} onWorking={setDocumentWorking} />}
     {view?.saved && <SourceUpdatePanel planId={planId} saved={view.saved} sourceChanged={view.sourceChanged} canUpdate={status === "saved" && !busy && !businessWorking && !documentWorking} onUpdated={refresh} onWorking={setSourceWorking} />}
-    {loading ? <PlanLoading fill note="제안서를 불러오고 있어요" /> : access ? <div className={styles.empty}><EmptyIcon icon={access === 401 ? LogIn : FolderSearch} /><h2>{access === 401 ? "로그인이 필요해요" : "사업을 찾을 수 없어요"}</h2><AppButton variant="primary" href={access === 401 ? `/account?next=${encodeURIComponent(`/plan/proposal?planId=${encodeURIComponent(planId)}`)}` : backToPlan}>{access === 401 ? "로그인하기" : "사업계획서로 돌아가기"}<ChevronRight size={18} aria-hidden="true" /></AppButton></div> : view && !view.saved ? <div className={styles.empty}><h2>사업 제안서</h2><div className={styles.generationOptions}><FieldLabel>업종<Select value={sector} onChange={event => setSector(event.target.value as ProposalSector)}>{PROPOSAL_SECTORS.map(value => <option key={value} value={value}>{SECTOR_PROFILES[value].label}</option>)}</Select></FieldLabel><FieldLabel>사용 목적<Select value={purpose} onChange={event => setPurpose(event.target.value as ProposalPurpose)}>{PROPOSAL_PURPOSES.map(value => <option key={value} value={value}>{PURPOSE_LABELS[value]}</option>)}</Select></FieldLabel></div><p role="status">{generationMessage || entry.message}</p>{entry.action === "initialize" ? <AppButton variant="primary" className={styles.primary} disabled={inFlight.current} onClick={() => void send({ type: "initialize", generationToken: view.generation!.token, expectedRevision: 0, requestId: crypto.randomUUID() }, {})}><Plus size={18} />{entry.label}</AppButton> : <><AppButton variant="primary" className={styles.primary} disabled={busy || entry.action !== "generate"} onClick={() => void generate()}><Plus size={18} />{entry.label}</AppButton><AppButton variant="secondary" disabled={busy} onClick={() => void refresh(true)}><RefreshCw size={18} />제작 상태 다시 확인</AppButton><AppButton variant="text" href={`/plan/document?planId=${encodeURIComponent(planId)}`}>기존 사업계획서 열기</AppButton></>}</div> : deck && slide && scene && <div className={styles.layout}>
+    {loading ? <PlanLoading fill note="사업 소개서를 불러오고 있어요" /> : access ? <div className={styles.empty}><EmptyIcon icon={access === 401 ? LogIn : FolderSearch} /><h2>{access === 401 ? "로그인이 필요해요" : "사업을 찾을 수 없어요"}</h2><AppButton variant="primary" href={access === 401 ? `/account?next=${encodeURIComponent(`/plan/proposal?planId=${encodeURIComponent(planId)}`)}` : backToPlan}>{access === 401 ? "로그인하기" : "사업계획서로 돌아가기"}<ChevronRight size={18} aria-hidden="true" /></AppButton></div> : view && !view.saved ? <div className={styles.start}><h2>사업 소개서</h2>
+      {/* 계획서가 없으면 할 일은 하나 — 계획서 만들기. 업종은 고르게 하지 않고 저장된 값을 보인다(고른 값은 서버가 받지도 않았다: app/api/plan/deck presentation) */}
+      {!view.planReady && !view.generation ? <EmptyState icon={FileText} heading="p" title="사업계획서가 먼저 필요해요" actions={<AppButton variant="primary" href={`/plan/chat?planId=${encodeURIComponent(planId)}&start=1`}>사업계획서 만들기<ChevronRight size={18} aria-hidden="true" /></AppButton>} /> : <>
+        {view.industry && <dl className={styles.facts}><div><dt>업종</dt><dd>{view.industry}</dd></div></dl>}
+        {(generationMessage || entry.message) && <p role="status">{generationMessage || entry.message}</p>}
+        {entry.action === "initialize" ? <AppButton variant="primary" disabled={inFlight.current} onClick={() => void send({ type: "initialize", generationToken: view.generation!.token, expectedRevision: 0, requestId: crypto.randomUUID() }, {})}>{entry.label}</AppButton>
+          : <AppButton variant="primary" disabled={busy || entry.action !== "generate"} onClick={() => void generate()}>{entry.label}</AppButton>}
+        <AppButton variant="text" href={`/plan/document?planId=${encodeURIComponent(planId)}`}>사업계획서</AppButton></>}
+    </div> : deck && slide && scene && <div className={styles.layout}>
       <nav className={styles.slides} aria-label="슬라이드 목록">{deck.slides.map((item, index) => <button key={item.id} aria-current={index === slideIndex ? "page" : undefined} onClick={() => { setSlideIndex(index); setElement("title"); }}><span>{String(index + 1).padStart(2, "0")}</span><strong>{item.eyebrow || item.title}</strong></button>)}</nav>
       <section className={styles.stage}><div className={styles.toolbar}><span>{slideIndex + 1} / {deck.slides.length}</span><button aria-label="이전 슬라이드" title="이전 슬라이드" disabled={!slideIndex} onClick={() => setSlideIndex(slideIndex - 1)}><ChevronLeft size={18} /></button><button aria-label="다음 슬라이드" title="다음 슬라이드" disabled={slideIndex === deck.slides.length - 1} onClick={() => setSlideIndex(slideIndex + 1)}><ChevronRight size={18} /></button><span className={styles.spacer} /><button aria-label="편집 되돌리기" title="편집 되돌리기" disabled={!undo.current.length || inFlight.current} onClick={() => travel(true)}><Undo2 size={18} /></button><button aria-label="편집 다시 실행" title="편집 다시 실행" disabled={!redo.current.length || inFlight.current} onClick={() => travel(false)}><Redo2 size={18} /></button><button aria-label="이 슬라이드 편집 초기화" title="이 슬라이드 편집 초기화" disabled={!edits[slide.id!]} onClick={() => { const next = { ...edits }; delete next[slide.id!]; change(next); }}><RotateCcw size={18} /></button></div>
         <div className={styles.pageTools} inert={sourceWorking || businessWorking || documentWorking}><Select aria-label="페이지 판형" value={newLayout} onChange={event => setNewLayout(event.target.value as ProposalLayout)}>{PROPOSAL_LAYOUTS.map(value => <option key={value} value={value}>{PROPOSAL_LAYOUT_LABELS[value]}</option>)}</Select><button title="선택 판형으로 페이지 추가" aria-label="페이지 추가" disabled={pages.length >= 60 || inFlight.current} onClick={() => pageAction("add")}><Plus size={17} /></button><button title="현재 페이지 판형 변경" aria-label="판형 변경" disabled={inFlight.current} onClick={() => pageAction("layout")}><PanelTop size={17} /></button><button title="페이지 복제" aria-label="페이지 복제" disabled={pages.length >= 60 || inFlight.current} onClick={() => pageAction("duplicate")}><Copy size={17} /></button><button title="페이지 위로" aria-label="페이지 위로" disabled={!slideIndex || inFlight.current} onClick={() => pageAction("up")}><ArrowUp size={17} /></button><button title="페이지 아래로" aria-label="페이지 아래로" disabled={slideIndex === pages.length - 1 || inFlight.current} onClick={() => pageAction("down")}><ArrowDown size={17} /></button><button title="페이지 삭제" aria-label="페이지 삭제" disabled={pages.length === 1 || inFlight.current} onClick={() => pageAction("delete")}><Trash2 size={17} /></button><label className={styles.appendix}><input type="checkbox" checked={!!pages[slideIndex]?.appendix} onChange={() => pageAction("appendix")} />부록</label></div>
@@ -224,4 +230,4 @@ function Editor() {
   </div>
   </BusinessAppChrome></main>;
 }
-export default function ProposalPage() { return <Suspense fallback={<PlanLoading fullPage note="제안서를 불러오고 있어요" />}><Editor /></Suspense>; }
+export default function ProposalPage() { return <Suspense fallback={<PlanLoading fullPage note="사업 소개서를 불러오고 있어요" />}><Editor /></Suspense>; }

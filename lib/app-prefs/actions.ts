@@ -110,13 +110,11 @@ export const APP_PREFS_TABLE: ActionTable<AppPrefsCtx> = {
   },
 };
 
-const TAB_LABEL: Record<string, string> = { talk: "대화", explore: "찾아보기", people: "사람", files: "모음함", my: "나" };
+/** 화면은 닫았다(2026-12-29 — /plan/my/app-prefs 는 내 설정으로 간다). 서버 길의 응답에만 언어 · 대화방을 남긴다 */
 export function appPrefsScreen(doc: AppPrefsDoc): ScreenSection[] {
   const rooms = Object.entries(doc.rooms).filter(([, r]) => !r.deletedAt && !r.leftAt);
   return [
     { id: "language", title: "언어", rows: LANGUAGES.map((lang) => ({ id: lang.id, label: lang.label, value: doc.language === lang.id ? "✓ 쓰는 중" : undefined, buttons: doc.language === lang.id ? [] : [{ label: "선택", action: "set_language", params: { language: lang.id } }] })) },
-    { id: "tabs", title: "아래 탭 순서", rows: doc.tabs.map((tab, index) => ({ id: tab, label: `${index + 1}. ${TAB_LABEL[tab]}`, buttons: tab === "talk" || index <= 1 ? [] : [{ label: "앞으로", action: "tab_layout_move", params: { id: tab, after: doc.tabs[index - 2]! } }] })) },
-    { id: "guides", title: "안내", rows: GUIDES.map((guide) => ({ id: guide, label: GUIDE_LABEL[guide], toggle: { action: "set_guide_dismissed", params: { guide }, key: "dismissed", on: Boolean(doc.guides[guide]) } })), buttons: [{ label: "첫 대화 다시 시작", action: "welcome_chat_now" }] },
     { id: "rooms", title: "대화방", empty: "아직 바꾼 대화방이 없어요. 대화방에서 길게 누르면 여기 모여요.", rows: rooms.map(([id, r]) => ({ id, label: r.title ?? "대화", value: [r.pinned ? "고정" : "", r.muted ? "알림 끔" : "", r.stored ? "보관" : ""].filter(Boolean).join(" · ") || undefined, toggle: { action: "set_room_notifications", params: { room_id: id }, key: "muted", on: Boolean(r.muted) }, buttons: [
       { label: r.pinned ? "고정 해제" : "고정", action: "set_room_pinned", params: { room_id: id, pinned: !r.pinned } },
       { label: "이름 변경", action: "extra_conversation_rename", params: { id }, fields: [{ name: "title", label: "새 이름", required: true, max: 40 }] },
@@ -124,7 +122,5 @@ export function appPrefsScreen(doc: AppPrefsDoc): ScreenSection[] {
       { label: "나가기", action: "leave_room", params: { room_id: id }, danger: true, confirm: "이 대화방에서 나갈까요?" },
       { label: "삭제", action: "extra_conversation_delete", params: { id }, danger: true, confirm: "이 대화를 지울까요? 되돌릴 수 없어요." },
     ] })) },
-    { id: "report", title: "문제 신고", rows: doc.reports.slice(-3).reverse().map((report) => ({ id: report.id, label: REPORT_CATEGORIES.find((c) => c.id === report.category)?.label ?? "기타", value: `${report.at.slice(0, 10)} · ${report.description.slice(0, 40)}${report.images ? ` · 그림 ${report.images}장` : ""}` })), empty: "보낸 신고가 없어요.", buttons: [{ label: "문제 알리기", action: "issue_report", fields: [{ name: "category", label: `분류(${REPORT_CATEGORIES.map((c) => c.id).join(" · ")})`, max: 10, value: "other" }, { name: "description", label: "무슨 일이 있었나요", required: true, max: 2000 }, { name: "images", label: "그림(3장까지)", type: "image" }] }] },
   ];
 }
-const GUIDE_LABEL: Record<(typeof GUIDES)[number], string> = { "talk-first": "대화 첫 안내 닫기", "explore-intro": "찾아보기 안내 닫기", "people-intro": "사람 안내 닫기", "files-intro": "모음함 안내 닫기", "connections-intro": "연결 안내 닫기" };

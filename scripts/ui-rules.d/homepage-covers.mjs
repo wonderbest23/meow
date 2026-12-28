@@ -40,7 +40,8 @@ export function measureCover(selector) {
   const inside = [...cover.querySelectorAll("button, a[href], [role=button]")].filter(shown);
   // ② 닫는 길
   const closers = inside.filter((el) => !el.disabled && (el.hasAttribute("data-cover-close") || /^(닫기|뒤로|이전)/.test(label(el))));
-  // ③ 위쪽 도구 줄
+  // ③ 위쪽 도구 줄 — 옆으로 넘기는 칸에서 화면 밖으로 넘어가 있는 카드는 깔린 것이 아니다(그 칸을 넘기면 나온다)
+  const swipedOut = (el) => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2; if (x >= rect.left && x <= rect.right) return false; for (let n = el.parentElement; n && n !== cover; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowX) && n.scrollWidth > n.clientWidth + 1) return true; return false; };
   const topRow = inside.filter((el) => { const r = el.getBoundingClientRect(); return r.top < rect.top + 120 && r.bottom > rect.top; });
   // ④ 창 밖 단추
   const outside = [...document.querySelectorAll("header button, header a[href]")].filter((el) => !cover.contains(el) && shown(el));
@@ -50,7 +51,7 @@ export function measureCover(selector) {
     rect: [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)],
     traps,
     closers: closers.map((el) => ({ name: label(el), hit: hitSelf(el) })),
-    buried: topRow.filter((el) => !hitSelf(el)).map(label),
+    buried: topRow.filter((el) => !hitSelf(el) && !swipedOut(el)).map(label),
     outside: outside.map((el) => ({ name: label(el), hit: hitWhere(el) })),
   };
 }
@@ -81,6 +82,10 @@ export default async function homepageCovers({ page, BASE, width, mobile, check,
   if (!(await stageIs("pick"))) { bad("시안 고르기", "검사 못 함: 고르는 화면이 열리지 않았어요"); return; }
   await sleep(400);
   judge("시안 고르기", await page.evaluate(measureCover, "[data-pick-stage]"));
+  // 자가 점검 — 옆으로 넘어가 있는 카드만 빼고, 다른 것에 덮인 단추와 넘기는 칸이 아닌데 화면 밖에 있는 단추는 여전히 잡는다
+  await page.evaluate(() => document.querySelector("[data-pick-stage]").insertAdjacentHTML("beforeend", `<div data-proof style="position:absolute;top:5vh;left:0;width:100%;height:5vh;z-index:99"><button style="position:absolute;left:2vw;width:20vw;height:4vh">덮인 단추</button><i style="position:absolute;left:0;width:30vw;height:5vh;background:white"></i><button style="position:absolute;left:240vw;width:20vw;height:4vh">밖으로 나간 단추</button><div style="position:absolute;left:40vw;width:30vw;height:5vh;overflow-x:auto"><button style="margin-left:240vw;width:20vw;height:4vh">넘기면 나오는 카드</button></div></div>`));
+  const proof = await page.evaluate(measureCover, "[data-pick-stage]"); await page.evaluate(() => document.querySelector("[data-proof]").remove());
+  if (["덮인 단추", "밖으로 나간 단추"].some((name) => !proof.buried.includes(name)) || proof.buried.includes("넘기면 나오는 카드")) bad("자가 점검", `깔린 단추를 제대로 못 가린다(${proof.buried.join(", ")})`);
   await check(page, "홈페이지 시안 고르기", width);
   // 고른다 → (동의 시트가 뜨면 '직접 할게요') → 완성 창
   await page.evaluate(() => [...document.querySelectorAll("[data-pick-stage] button")].find((el) => /이걸로/.test(el.innerText))?.click());

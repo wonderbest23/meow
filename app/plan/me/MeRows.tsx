@@ -11,7 +11,7 @@ import styles from "./PlanMe.module.css";
  * 2차 시안(사장님 2026-12-16 — lib/look/sub-v2-account.json, 규칙 시험 scripts/rule-sub-v2-account.test.ts): 흰 바탕 · 카드는 가는 선 · 맨 위는 프로필 구역(ProfileLine) ·
  *   묶음 라벨은 짙은 파란 선 아이콘 + 굵은 이름 · 목록이 없는 묶음은 요약 카드(look="summary"). 줄 안쪽 치수는 실측 그대로.
  */
-export function MeGroup({ id, title, aside, icon, look, children }: { id: string; title?: string; /** 라벨 오른쪽 한 마디(개수 등) */ aside?: ReactNode; /** 라벨 앞 선 아이콘(짙은 파랑) */ icon?: ReactNode; /** summary = 나란히 놓는 요약 카드(목록이 없을 때 — 아이콘 · 이름 · 안내 · 단추) */ look?: "summary"; children: ReactNode }) {
+export function MeGroup({ id, title, aside, icon, look, children }: { id: string; title?: string; /** 라벨 오른쪽 한 마디(개수 등) */ aside?: ReactNode; /** 라벨 앞 선 아이콘(짙은 파랑) */ icon?: ReactNode; /** summary = 요약 카드(목록이 없을 때 — 아이콘 · 이름 · 안내 · 단추) */ look?: "summary"; children: ReactNode }) {
   return <section id={id} className={styles.group} data-me-group={id} data-look={look} aria-labelledby={title ? `${id}-title` : undefined}>
     {title && <h2 id={`${id}-title`} className={styles.groupLabel}>{icon ? <span className={styles.groupIcon} aria-hidden="true">{icon}</span> : null}{title}{aside ? <span className={styles.groupAside}>{aside}</span> : null}</h2>}
     {children}

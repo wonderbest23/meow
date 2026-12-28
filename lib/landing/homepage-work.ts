@@ -83,6 +83,7 @@ export const HOMEPAGE_WORK_MESSAGES = {
   DOMAIN_TAKEN: "이미 사용 중인 도메인이에요. 다른 도메인을 입력해 주세요.",
   SLUG_TAKEN: "이 무료 주소는 다른 홈페이지가 쓰고 있어요.",
   HOMEPAGE_BEING_MADE: "제작 중이에요. 완료되면 공개할 수 있어요.",
+  HOMEPAGE_REFUND_ASKED: "환불 요청을 확인하고 있어요. 답변을 받은 뒤 공개할 수 있어요.",
   HOMEPAGE_MAKE_ADDRESS: "홈페이지 제작에 포함된 도메인이에요. ‘다른 도메인 요청’을 눌러 주세요.",
 } as const;
 
@@ -133,9 +134,10 @@ export const careRenewable = (terms: Array<{ until: string }>, now = Date.now())
 
 /** 환불 제안(now = 손님이 요청한 때) — 약관(lib/platform-legal/domain.ts HOMEPAGE_WORK_REFUND_ITEMS)과 같은 셈. 카드 취소는 운영자가 확인하고 누른다 */
 export function homepageMakeRefund(amount: number, work: HomepageWork, address: { registeredAt?: string } | null, now = Date.now()): { suggested: number; why: string } {
-  if (!work.approvedAt) return { suggested: amount, why: "공개 전 — 전액" };
+  /* 요청한 때까지 있었던 일만 본다 — 요청한 뒤에 공개되거나 도메인이 등록돼도 손님 몫이 줄지 않는다 */
+  if (!work.approvedAt || now < Date.parse(work.approvedAt)) return { suggested: amount, why: work.approvedAt ? "요청할 때는 공개 전 — 전액" : "공개 전 — 전액" };
   /* 공개 뒤 — 만든 값은 단순 변심으로 돌려주지 않고, 아직 드리지 않은 주소 몫만(전자상거래법 17조 2항 단서: 나눌 수 있고 아직 제공하지 않은 부분) */
-  if (!address?.registeredAt) return { suggested: Math.min(amount, HOMEPAGE_MAKE_ADDRESS_AMOUNT), why: "공개 뒤 · 도메인 등록 전 — 도메인 비용" };
+  if (!address?.registeredAt || now < Date.parse(address.registeredAt)) return { suggested: Math.min(amount, HOMEPAGE_MAKE_ADDRESS_AMOUNT), why: "공개 뒤 · 도메인 등록 전 — 도메인 비용" };
   if (now - Date.parse(address.registeredAt) <= 7 * DAY) return { suggested: Math.min(amount, DOMAIN_PRODUCT_AMOUNT), why: "도메인 등록 뒤 7일 이내 — 연결·호스팅 비용 전액. 약속과 다르면 수정해 드리거나 환불" };
   const months = Math.min(12, Math.max(1, Math.ceil((now - Date.parse(address.registeredAt)) / (30 * DAY))));
   return { suggested: Math.floor((DOMAIN_PRODUCT_AMOUNT * (12 - months)) / 12), why: `도메인 등록 뒤 ${months}개월 — 연결·호스팅 ${12 - months}개월분. 약속과 다르면 수정해 드리거나 환불` };

@@ -29,8 +29,9 @@ export type HomepagePickStage = "loading" | "pick" | "photos" | "done";
 /*
  * 휴대폰 폭으로 그린 뒤 줄인다 — 렌더러는 자기 폭(clientWidth)으로 휴대폰 배치를 고르는데 transform 은 폭을 바꾸지 않는다.
  *   fit    고르는 카드 — 홈페이지 전체(위에서 아래까지)가 카드 안에 들어가게: scale = min(카드 높이 / 페이지 높이, 카드 폭 / 그린 폭), 가로 가운데.
- *          카드 안 스크롤 없음. 글은 아주 작다 — 배치를 한눈에 보는 것이 목적이고, 읽는 것은 카드를 눌러 크게 본다(2026-12-18 사장님 "전체 배치가 보여야").
- *   (없음) 완성 화면 — 폭에 맞춰 줄이고 위쪽부터 보인다.
+ *          카드 안 스크롤 없음. 글은 아주 작다 — 배치를 한눈에 보는 것이 목적이다(2026-12-18 사장님 "전체 배치가 보여야").
+ *   (없음) 폭에 맞춰 줄이고 위쪽부터 보인다 — 완성 화면, 그리고 고르는 카드의 큰 쪽.
+ * 고르는 카드는 둘을 나란히 둔다: 왼쪽 가는 칸에 전체 배치(fit), 오른쪽 넓은 칸에 첫 화면. 전체만 두면 손톱 폭이라 글도 사진도 안 보였다(2026-12-29 화면 점검).
  * 페이지 높이는 사진이 늦게 들어오면 바뀐다 — 안쪽 페이지도 ResizeObserver 로 지켜보고 다시 잰다.
  */
 const RENDER_WIDTH = 390;
@@ -187,11 +188,11 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, fillLimit
       {stage === "pick" && <>
       <header className={styles.head}>
         <button type="button" className={styles.back} aria-label={tr("homepage.pick.back")} onClick={onBack}><ArrowLeft size={22} aria-hidden="true" /></button>
-        <span className={styles.counter} aria-live="polite" aria-atomic="true">{tr("homepage.pick.counter", { n: index + 1, total: options.length })}</span>
+        {/* 보이는 위치 표시는 아래 점 하나 — '1 / 3'은 낭독기에만 */}
+        <span className={styles.srOnly} aria-live="polite" aria-atomic="true">{tr("homepage.pick.counter", { n: index + 1, total: options.length })}</span>
       </header>
       <div className={styles.titles}>
         <h1 id={headingId} tabIndex={-1} className={styles.title}>{tr("homepage.pick.title")}</h1>
-        <p className={styles.sub}>{tr("homepage.pick.sub")}</p>
         {fillFailed && <p className={styles.note} role="status">{fillLimited ? tr("homepage.pick.fillLimit") : tr("homepage.pick.fillFailed")}</p>}
         {options.some((option) => option.image) && <p className={styles.mockupNote}>{tr("homepage.pick.mockupNote")}</p>}
       </div>
@@ -201,7 +202,7 @@ export function HomepagePickThree({ stage, draft, options, fillFailed, fillLimit
             <div ref={(node) => { cards.current[i] = node; }} className={styles.card} data-current={i === index || undefined}
               role="button" tabIndex={0} aria-label={tr("homepage.pick.open", { name })}
               onClick={() => setOpen(i)} onKeyDown={(event) => onCardKey(event, i)} onFocus={() => { if (i !== index) goTo(i); }}>
-              {options[i].image ? <img className={styles.mockup} src={options[i].image} alt="" data-pick-mockup="" /> : <ScaledHomepage draft={item} fit />}
+              {options[i].image ? <img className={styles.mockup} src={options[i].image} alt="" data-pick-mockup="" /> : <div className={styles.pair}><div className={styles.whole}><ScaledHomepage draft={item} fit /></div><div className={styles.first}><ScaledHomepage draft={item} /></div></div>}
               <span className={styles.zoom} aria-hidden="true"><Maximize2 size={13} aria-hidden="true" />{tr("homepage.pick.zoom")}</span>
             </div>
             <p className={styles.name} aria-hidden="true">{name}</p>

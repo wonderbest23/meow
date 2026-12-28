@@ -21,6 +21,8 @@ export const appHref = (key: string) => `${APPS_HREF}/${encodeURIComponent(key)}
 
 /** 화면에 가는 한 줄 — 주소 · 판별 규칙 · 암호문 · 열쇠는 싣지 않는다 */
 export type AppState = "connected" | "ready" | "soon" | "each-time" | "blocked";
+/** 로그인을 저장하지 않는 곳을 부르는 말 — 연결 상세 · 연결 권한 목록이 같이 쓴다 */
+export const EACH_TIME_LABEL = "사용할 때마다 인증";
 /** login: 로그인 방법(종류만 — 값은 싣지 않는다) */
 export type AppItem = { key: string; category: ConnectionCategory; name: string; summary: string; state: AppState; reason: string | null; connectedAt: string | null; lastUsedAt: string | null; login: LoginMethod | null };
 
@@ -32,7 +34,8 @@ export function appItems(input: { rows: ReadonlyArray<ConnectionRow>; canConnect
       : row.status === "ready" && !row.saves ? "each-time"
       : row.status === "ready" && input.canConnect ? "ready"
       : "soon";
-    const reason = state === "soon" ? row.reason ?? "지금은 연결을 시작할 수 없어요. 준비되면 여기서 바로 연결해요." : state === "blocked" || state === "each-time" ? row.reason : null;
+    // 준비 중은 상태 표시 하나로 끝낸다 — 만든 쪽 사정(확인하고 있어요 …)은 손님에게 싣지 않는다
+    const reason = state === "blocked" || state === "each-time" ? row.reason : null;
     return { key: row.id, category: row.category, name: row.name, summary: row.summary, state, reason, connectedAt: row.connectedAt, lastUsedAt: row.lastUsedAt, login: row.login ?? null };
   });
 }
@@ -77,6 +80,17 @@ export function appDoLine(item: Pick<AppItem, "name" | "summary">, asked: string
   const rest = said.startsWith(name) ? said.slice(name.length) : said;
   if (rest && fold(item.summary).includes(rest)) return item.summary;
   return `${withObject(asked!.trim())} 로그인 없이 이어서 해요.`;
+}
+
+/**
+ * 목록 · 상세의 설명 한 줄 — 지금 쓸 수 있는 것(연결됨 · 연결할 수 있음 · 쓸 때마다 인증)만 '이어서 해요'라고 말한다.
+ * 준비 중 · 막힌 곳은 무엇을 할 때 쓰는지만 남긴다(2026-12-29 화면 점검: '준비 중' 바로 아래에 '로그인 없이 이어서 해요'). 서비스마다 글을 따로 두지 않는다.
+ */
+export function appLine(item: Pick<AppItem, "name" | "summary" | "state">, asked?: string | null): string {
+  const line = appDoLine(item, asked);
+  if (item.state !== "soon" && item.state !== "blocked") return line;
+  const use = line.replace(/(?:[을를])? 로그인 없이 이어서 해요\.$/, "");
+  return use === line ? line : use.endsWith("때") ? `${use} 써요.` : use;
 }
 
 /** 목록에 없을 때 대화로 넘기는 초안 — 이 기기 세션 저장소의 이름 · 주소 표시 · 글 상한 */

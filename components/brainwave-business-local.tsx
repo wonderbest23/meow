@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Clock, MapPin, Navigation } from "lucide-react";
+import { Clock, MapPin, Navigation } from "lucide-react";
 import type { ReactNode } from "react";
 import { LOCAL_ADDRESS_PENDING, LOCAL_HOURS_PENDING } from "../lib/landing/brainwave/business-content";
 import { kitPieces, revealProps, useKitMotion, type BusinessDesignProps } from "./brainwave-business-pieces";
@@ -101,11 +101,8 @@ export function BusinessLocal0_2226({ overrides, hidden, sectionOrder, onPick, d
       if (!points.length) return null;
       return <section key={FEATURES} data-bw-node={FEATURES} className={styles.points}>
         {points.map(([title, body], index) => <article key={title} className={styles.point} {...revealProps(index)}>
-          <span className={styles.check} aria-hidden><Check size={18} /></span>
-          <div>
-            {Text({ id: title, as: "h3" })}
-            {Text({ id: body })}
-          </div>
+          {Text({ id: title, as: "h3" })}
+          {Text({ id: body })}
         </article>)}
       </section>;
     },

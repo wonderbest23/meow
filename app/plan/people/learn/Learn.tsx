@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AgentRunCard } from "../../../../components/agent-run-card";
 import { useT } from "../../../../lib/i18n/client";
@@ -14,7 +15,7 @@ import styles from "./learn.module.css";
 
 /*
  * 업무 가르치기(/plan/people/learn) — 직원 연결 2단계 '한 번 보고 따라 하기'. 스위치 STAFF_LEARN_ENABLED(기본 꺼짐)일 때만 page.tsx 가 그린다.
- *   시작 층   무엇을 적고 무엇을 적지 않는지 세 줄 + 업무 이름 · 시작할 사이트 주소 + [보여 주기 시작]
+ *   시작 층   업무 이름 · 시작할 사이트 주소 + [기록 시작] + 무엇을 적지 않는지 한 줄(누르면 적는 것 · 적지 않는 것 모두)
  *             → /api/agent/runs {kind:"learn", startUrl} — 작업 서버가 그 화면을 열고 곧바로 사람에게 넘긴다(AI 0번 · 금고 없음)
  *   보여 주기 화면 전체 팝업(components/agent-run-card.tsx)에서 평소처럼 한 번 → [다 했어요]
  *             → 끝(done)이면 /api/people/learn {runId, name} — 코드가 초안을 짓고 그 초안 화면으로. 멈춤 · 실패면 다시 시작하라는 한 줄
@@ -85,17 +86,12 @@ export default function LearnScreen() {
   const rows = [
     { label: t("learn.row.records.label"), value: t("learn.row.records.value") },
     { label: t("learn.row.skips.label"), value: t("learn.row.skips.value") },
-    { label: t("learn.row.ai.label"), value: t("learn.row.ai.value") },
   ];
 
   return <SubScreen id="staff-learn" title={t("learn.title")} tone="white" back={{ href: "/plan/people", label: t("learn.back") }}>
     <div className={styles.screen} data-staff-learn="" aria-busy={busy}>
       <p className={styles.status} role="status" data-staff-learn-status={phase.kind}>{status}</p>
       <section className={styles.layer} data-staff-learn-start="">
-        <h2>{t("learn.start.title")}</h2>
-        <dl className={styles.rows}>
-          {rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
-        </dl>
         <form className={styles.form} onSubmit={(event) => void start(event)} data-staff-learn-form="">
           <label className={styles.label}>{t("learn.name.label")}
             <input className={styles.field} value={name} onChange={(event) => setName(event.target.value)} maxLength={LEARN_LIMITS.name} placeholder={t("learn.name.placeholder")} disabled={busy} data-staff-learn-name="" />
@@ -105,6 +101,12 @@ export default function LearnScreen() {
           </label>
           <button type="submit" className={`${explore.sheetStart} ${styles.press}`} disabled={busy} data-staff-learn-go="">{t("learn.start.button")}</button>
         </form>
+        <details className={styles.fold} data-staff-learn-private="">
+          <summary>{t("learn.private")}<ChevronDown size={18} strokeWidth={2} aria-hidden="true" /></summary>
+          <dl className={styles.rows}>
+            {rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
+          </dl>
+        </details>
       </section>
       {attached && connect && <AgentRunCard key={attached.runId} connect={connect} title={t("learn.run.title", { name: attached.name })} defaultOpen
         onStatus={(state) => {
@@ -113,13 +115,12 @@ export default function LearnScreen() {
         }}
         onGone={() => { if (finishing.current !== attached.runId) { setAttached(null); setPhase({ kind: "error", message: t("learn.ended") }); } }}
         onDismiss={() => { if (finishing.current !== attached.runId) setAttached(null); }} />}
-      <section className={styles.layer} data-staff-learn-list="">
+      {/* 등록한 업무가 없으면 구역을 그리지 않는다 — 못 불러왔을 때만 그 한 줄 */}
+      {(items === null ? loadFailed : items.length > 0) && <section className={styles.layer} data-staff-learn-list="">
         <h2>{t("learn.list.title")}</h2>
         {items === null
-          ? <p className={styles.small}>{loadFailed ? t("learn.failed") : ""}</p>
-          : items.length === 0
-            ? <p className={styles.small} data-staff-learn-empty="">{t("learn.empty")}</p>
-            : <ul className={styles.list}>
+          ? <p className={styles.small}>{t("learn.failed")}</p>
+          : <ul className={styles.list}>
               {items.map((item) => <li key={item.id}>
                 <Link href={learnItemHref(item.id)} className={styles.item} data-staff-learn-item={item.status}>
                   <span className={styles.itemHead}><b>{item.name}</b><span className={styles.tag}>{item.status === "active" ? t("learn.active") : t("learn.draft")}</span></span>
@@ -127,7 +128,7 @@ export default function LearnScreen() {
                 </Link>
               </li>)}
             </ul>}
-      </section>
+      </section>}
     </div>
   </SubScreen>;
 }

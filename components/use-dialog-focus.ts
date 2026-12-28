@@ -8,7 +8,8 @@ import { useBackLayer } from "../lib/client/back-stack";
  *
  * 예전엔 창이 열려도 초점이 뒤 화면에 남아 Tab 이 뒤 화면으로 빠져나갔고, Esc 로 닫히지 않았고,
  * 닫으면 초점이 문서 맨 앞(body)으로 가 키보드·화면 낭독 사용자는 어디에 있는지 잃었다.
- *  - 열리면 창 안 첫 단추로 초점을 옮긴다(글자 칸에는 저절로 두지 않는다 — 자판이 올라와 창을 가린다 · pickInitialFocus)
+ *  - 열리면 창 안으로 초점을 옮긴다 — 키보드로 열었으면 첫 단추(글자 칸에는 저절로 두지 않는다 — 자판이 올라와 창을 가린다 · pickInitialFocus),
+ *    손가락 · 마우스로 열었으면 창 자체(첫 줄에 초점 테두리가 떠서 아무것도 안 눌렀는데 골라진 것처럼 보였다 — 2026-12-29 화면 점검). Tab 을 누르면 첫 단추부터 간다
  *  - Tab·Shift+Tab 은 창 안에서만 돈다
  *  - Esc 는 onEscape 에 맡긴다(저장하지 않은 수정이 있으면 확인을 묻는 등 창마다 다르다)
  *  - 닫히면 연 단추로 초점을 돌려준다
@@ -72,6 +73,13 @@ export function pickInitialFocus<E extends Pick<HTMLElement, "tagName" | "getAtt
   return items.find((el) => !isTypingField(el)) ?? null;
 }
 
+/** 마지막 조작이 키보드였나 — 글자 칸에서 친 글자는 세지 않는다(휴대폰 자판도 keydown 을 낸다). Tab 은 어디서 눌러도 키보드 */
+let byKeyboard = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", (event) => { byKeyboard = event.key === "Tab" || !(event.target instanceof HTMLElement && isTypingField(event.target)); }, true);
+  document.addEventListener("pointerdown", () => { byKeyboard = false; }, true);
+}
+
 export function useDialogFocus<T extends HTMLElement>(open: boolean, options: { onEscape?: () => void; initialFocus?: () => HTMLElement | null | undefined } = {}) {
   const ref = useRef<T | null>(null);
   const latest = useRef(options);
@@ -93,8 +101,8 @@ export function useDialogFocus<T extends HTMLElement>(open: boolean, options: { 
     const start = () => {
       if (node.contains(document.activeElement)) return;
       const target = latest.current.initialFocus?.() ?? pickInitialFocus(focusableIn(node));
-      if (target) target.focus({ preventScroll: true });
-      else { if (!node.hasAttribute("tabindex")) node.setAttribute("tabindex", "-1"); node.focus({ preventScroll: true }); }
+      if (target && (byKeyboard || latest.current.initialFocus)) target.focus({ preventScroll: true });
+      else { if (!node.hasAttribute("tabindex")) node.setAttribute("tabindex", "-1"); node.style.outline = "none"; node.focus({ preventScroll: true }); }
     };
     // 창 안 내용이 한 박자 늦게 그려지는 경우가 있어 다음 프레임에 한 번 더 확인한다
     start();

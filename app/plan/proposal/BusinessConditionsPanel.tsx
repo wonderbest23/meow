@@ -58,7 +58,7 @@ export default function BusinessConditionsPanel({ planId, business, sourceChange
       if (!coach) throw new Error("저장 결과를 확인하지 못했어요");
       pending.current = null;
       const latest = { ...business, revision: coach.revision, fields: coach.fields };
-      setBase(latest); setValues(valuesFor(latest)); setMessage("공통 조건을 저장했어요. 기존 문서와 제안서는 보관되어 있어요");
+      setBase(latest); setValues(valuesFor(latest)); setMessage("공통 조건을 저장했어요. 기존 문서와 사업 소개서는 보관되어 있어요");
       await onUpdated();
     } catch (error) { setMessage(userErrorMessage(error, "저장 응답을 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요")); }
     finally { setBusy(false); }
@@ -70,7 +70,7 @@ export default function BusinessConditionsPanel({ planId, business, sourceChange
   return <section id="business-conditions" className={styles.sourceUpdate} aria-label="공통 사업 조건">
     <div className={styles.updateHeading}><SlidersHorizontal size={19} /><div><strong>공통 사업 조건</strong><p>상품과 가격을 바꾸고 문서별 반영 상태를 확인하세요</p></div><AppButton variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)}><ChevronDown size={16} />{open ? "접기" : "조건 수정"}</AppButton></div>
     {open && <div className={styles.updateBody}>
-      <ol className={styles.businessSteps}><li data-done={!dirty}><Check size={15} />사업 조건 {dirty ? "수정 중" : "저장됨"}</li><li data-done={!needsDocuments}><FileText size={15} />계획서 {documents.current}/{documents.total}</li><li data-done={!sourceChanged}><Check size={15} />제안서 {sourceChanged ? "반영 필요" : "반영됨"}</li></ol>
+      <ol className={styles.businessSteps}><li data-done={!dirty}><Check size={15} />사업 조건 {dirty ? "수정 중" : "저장됨"}</li><li data-done={!needsDocuments}><FileText size={15} />계획서 {documents.current}/{documents.total}</li><li data-done={!sourceChanged}><Check size={15} />사업 소개서 {sourceChanged ? "반영 필요" : "반영됨"}</li></ol>
       {(staleForm || conflict) && <p role="alert">다른 화면에서 사업 정보를 수정했어요. 작성한 값은 유지됩니다</p>}
       <form onSubmit={event => { event.preventDefault(); void save(); }}>
         <fieldset className={styles.businessFields} disabled={busy || !canUpdate || !!pending.current}>
@@ -81,9 +81,9 @@ export default function BusinessConditionsPanel({ planId, business, sourceChange
         <div className={styles.updateActions}>{(dirty || conflict || pending.current) && <AppButton variant="secondary" type="button" disabled={busy} onClick={reset}>저장된 조건 불러오기</AppButton>}<AppButton type="submit" variant="primary" className={styles.primary} disabled={(!dirty && !pending.current) || busy || !canUpdate || conflict || staleForm}>{busy ? <LoaderCircle size={16} className={styles.spin} /> : <Save size={16} />}{pending.current && !busy ? "같은 요청으로 저장 확인" : "공통 조건 저장"}</AppButton></div>
       </form>
       <div className={styles.documentNext}>
-        <div><strong>{dirty ? "공통 조건을 먼저 저장해 주세요" : needsDocuments ? "계획서에 바뀐 조건을 반영해 주세요" : sourceChanged ? "최신 계획서로 제안서 변경분을 확인하세요" : "문서와 제안서가 같은 조건을 사용하고 있어요"}</strong>
+        <div><strong>{dirty ? "공통 조건을 먼저 저장해 주세요" : needsDocuments ? "계획서에 바뀐 조건을 반영해 주세요" : sourceChanged ? "최신 계획서로 사업 소개서 변경분을 확인하세요" : "문서와 사업 소개서가 같은 조건을 사용하고 있어요"}</strong>
           {documents.manualReview.length > 0 && <p>직접 수정한 항목 확인 필요: {documents.manualReview.join(" · ")}</p>}
-          <p>{needsDocuments ? "기존 본문은 유지됩니다. 계획서 갱신과 직접 수정한 항목의 검토를 마친 뒤 제안서를 비교할 수 있어요" : "제안서 문안은 변경분을 검토하고 승인한 뒤에만 바뀝니다"}</p></div>
+          <p>{needsDocuments ? "계획서를 먼저 고치면 사업 소개서와 비교할 수 있어요" : "사업 소개서는 확인한 뒤에만 바뀌어요"}</p></div>
         <AppButton variant="secondary" aria-disabled={dirty || busy} onClick={event => { if (dirty || busy) event.preventDefault(); }} href={`/plan/document?planId=${encodeURIComponent(planId)}`}><FileText size={16} />계획서 확인</AppButton>
       </div>
     </div>}

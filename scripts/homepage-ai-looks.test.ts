@@ -251,7 +251,7 @@ async function main() {
 
   await rule("⑧ 고르는 화면 — 시안 그림이 있으면 그 그림(잘라 내지 않음) · 없으면 실제 페이지 · 이름 · 문구 다섯 언어", () => {
     const picker = read("app/plan/homepage/HomepagePickThree.tsx");
-    assert.match(picker, /options\[i\]\.image \? <img className=\{styles\.mockup\} src=\{options\[i\]\.image\} alt="" data-pick-mockup="" \/> : <ScaledHomepage draft=\{item\} fit \/>/);
+    assert.match(picker, /options\[i\]\.image \? <img className=\{styles\.mockup\} src=\{options\[i\]\.image\} alt="" data-pick-mockup="" \/> : <div className=\{styles\.pair\}><div className=\{styles\.whole\}><ScaledHomepage draft=\{item\} fit \/>/);
     assert.match(read("app/plan/homepage/HomepagePickThree.module.css"), /\.mockup \{[^}]*object-fit: contain;/);
     assert.match(picker, /const optionKey = \(option: HomepageDraftOption\) => option\.look\?\.id \?\?/, "셋이 같은 디자인이라 열쇠는 설계도 id");
     const names = makeDesignLooks(seeded(2)).map((look) => { const keys = homepagePickNameKeys({ page: LOOK_PAGE, theme: undefined, look }); return `${CATALOGS.ko[keys.mood as keyof typeof CATALOGS.ko]} ${CATALOGS.ko[keys.design as keyof typeof CATALOGS.ko]}`; });

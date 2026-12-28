@@ -1,4 +1,4 @@
-import { ACTION_KINDS, type ActionKind } from "../prefs/autonomy";
+import { ACTION_KINDS, ALWAYS_ASK_LINE, type ActionKind } from "../prefs/autonomy";
 import { AGENT_CONNECTIONS, connectionForSite, findConnection, type AgentConnection } from "./connections";
 import { APPS_HREF } from "./apps-href";
 
@@ -33,6 +33,8 @@ export const CONNECTION_MODES: ReadonlyArray<{ id: ConnectionMode; label: string
 export const CONNECTION_MODE_DEFAULT: ConnectionMode = "ask";
 /** 화면에서 빈칸에 보이는 이름 */
 export const UNSET_LABEL = "기본 설정";
+/** 빈칸인 줄을 눌렀을 때 고르는 시트 위 한 줄 — 빈칸이 무엇을 따르는지는 고르는 자리에서만 말한다 */
+export const UNSET_LINE = "정하지 않으면 '자동 처리 범위'를 따라요.";
 export const modeLabel = (mode: ConnectionMode) => CONNECTION_MODES.find((item) => item.id === mode)!.label;
 
 /**
@@ -61,9 +63,9 @@ export const CONNECTION_GROUPS: ReadonlyArray<{ id: ConnectionGroup; label: stri
 ];
 /**
  * 쓰기 묶음을 '바로 하기'로 두어도 늘 먼저 묻는 것 — 어느 단계에서도 묻는 행동(ACTION_KINDS.auto 가 null).
- * 누가 누르나는 되돌리기 어려운 상태 변경 표(run/guard.ts)와 같게: 최종 제출 · 지우기는 먼저 묻고, 결제 · 송금은 손님이 직접(hand)
+ * 누가 누르나는 되돌리기 어려운 상태 변경 표(run/guard.ts)와 같게: 최종 제출 · 지우기는 먼저 묻고, 결제 · 송금은 손님이 직접(hand). 자동 처리 범위 화면과 같은 한 줄을 쓴다.
  */
-export const ALWAYS_ASK_NOTE = "정하지 않은 일은 '자동 처리 범위' 설정을 따라요. 최종 제출 · 삭제는 '허용'이어도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요.";
+export const ALWAYS_ASK_NOTE = ALWAYS_ASK_LINE;
 const GROUP_IDS = new Set<string>(CONNECTION_GROUPS.map((item) => item.id));
 export const isConnectionGroup = (value: unknown): value is ConnectionGroup => typeof value === "string" && GROUP_IDS.has(value);
 export const groupOf = (kind: ConnectionKind): ConnectionGroup => CONNECTION_GROUPS.find((item) => item.kinds.includes(kind))!.id;
@@ -157,8 +159,6 @@ export const CONNECTION_AUDIENCES: ReadonlyArray<{ id: ConnectionAudience; label
 ];
 /** 기본값(R26) */
 export const CONNECTION_AUDIENCE_DEFAULT: ConnectionAudience = "none";
-/** 화면 아래 한 줄(명세 03 118줄 화면 설명의 뜻) */
-export const SHARING_NOTE = "연결한 앱으로 알게 된 내용은 상대의 공개 범위를 넓히는 것만으로는 말하지 않아요.";
 export const cleanAudience = (raw: unknown): ConnectionAudience | null => (raw === "none" || raw === "by_level" ? raw : null);
 export type ConnectionSharingTable = Readonly<Record<string, ConnectionAudience>>;
 export const audienceFor = (table: ConnectionSharingTable | null | undefined, source: string): ConnectionAudience => cleanAudience(table?.[source]) ?? CONNECTION_AUDIENCE_DEFAULT;

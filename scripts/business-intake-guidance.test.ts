@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createIntake, intakeDocumentStatus, intakeSnapshot } from "../lib/plan-builder/intake-core";
 import type { CoachState } from "../lib/plan-builder/coach";
 import type { ServerPlan } from "../lib/plan-builder/plan-server-store";
-import { mentionedAnswer, undecidedHelp, resultUpdateNotice, resumeSummary, composerEnterSends } from "../app/plan/chat/intake-ui/guidance";
+import { mentionedAnswer, undecidedHelp, resultUpdateNotice, composerEnterSends } from "../app/plan/chat/intake-ui/guidance";
 import { emptyAnswer, emptyDraft, intakeNextStep, parseDraft, previewIntakeAnswer } from "../app/plan/chat/intake-ui/model";
 import { parseIntakeNote } from "../lib/plan-builder/intake-note-parser";
 
@@ -103,13 +103,10 @@ try {
     assert.equal(intakeNextStep(changed), "prepare", "new design does not turn the previous document into a current one");
     assert.equal(changed.intake.job, null, "no automatic regeneration or provider call");
   });
-  check("resume recap uses saved question labels, no speculative progress", () => {
-    const { snapshot } = fixture();
-    // 다음 질문이 카드로 바로 보이면 '…까지 남겼어요' 말풍선은 두지 않는다(r37 글 점검)
-    assert.equal(resumeSummary(snapshot), "");
-    snapshot.nextQuestion = null;
-    assert.match(resumeSummary(snapshot), /마무리 단계/);
-    assert.equal(resumeSummary({ ...snapshot, hasDocuments: true }), "", "a plan that already has documents gets no resume notice");
+  check("reopening a conversation shows no 'loaded your answers' notice", () => {
+    // 다시 열면 다음 질문 · 결과 · 진행 카드가 이미 보인다 — 불러왔다는 만든 쪽 상태를 알림으로 띄우지 않는다(2026-12-29 화면 점검)
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+    for (const path of ["../app/plan/chat/BusinessIntake.tsx", "../app/plan/chat/intake-ui/guidance.ts"]) assert.doesNotMatch(read(path), /resumeSummary|resumeNotice|저장한 답변을 불러왔어요/, path);
   });
   check("mobile Return, IME and Shift+Enter never submit; desktop Enter still does", () => {
     const enter = { key: "Enter", shiftKey: false };

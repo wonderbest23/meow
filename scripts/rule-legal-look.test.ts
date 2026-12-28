@@ -15,6 +15,7 @@ function rule(name: string, body: () => void) { try { body(); console.log(`ok   
 const text = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const L = JSON.parse(text("lib/look/legal-look.json"));
 const E = JSON.parse(text("lib/look/editorial.json"));
+const TAP: number = JSON.parse(text("lib/look/frame-v2.json")).tap;
 const bare = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const plain = (value: string | undefined) => (value ?? "").replace(/\s*!important$/, "");
 /** 맨 바깥(@media 밖) 규칙 — 같은 선택자가 여러 번 나오면 뒤가 이긴다 */
@@ -49,7 +50,7 @@ rule("L1 토큰 — 화면 범위에서 다시 정하고 앱 토큰의 밝은 �
   for (const [selector, inner] of targetRules(globals)) for (const [, name] of inner.matchAll(/var\((--(?:ui|legal)-[a-z-]+)/g)) assert.ok(name in scope, `${selector}: ${name} 는 화면 범위에서 정한 토큰이 아니다`);
 });
 
-rule("L2 약관 문서 — 흰 바탕 · 가는 선 · 강조색 하나 · 옅은 기운 안내 띠", () => {
+rule("L2 약관 문서 — 흰 바탕 · 가는 선 · 강조색 하나 · 준비 상태를 손님에게 보이지 않는다", () => {
   assert.equal(decl(globals, ".platform-legal-page").background, L.page);
   const head = decl(globals, ".platform-legal-header");
   assert.equal(head["border-bottom"], L.hair); assert.equal(head.background, L.page); assert.equal(head.height, "var(--topbar-h)", "머리줄 높이는 그대로");
@@ -63,9 +64,10 @@ rule("L2 약관 문서 — 흰 바탕 · 가는 선 · 강조색 하나 · 옅�
   assert.equal(doc.border, L.hair); assert.equal(doc["border-radius"], L.radius); assert.equal(doc.background, L.page);
   const top = decl(globals, ".platform-legal-document > header");
   assert.equal(top.background, L.page); assert.equal(top["border-bottom"], L.hair);
-  assert.equal(decl(globals, ".platform-legal-document > header > span").color, L.accent);
-  const draft = decl(globals, ".platform-legal-draft");
-  assert.equal(draft.background, L.tint); assert.equal(draft.border, "0"); assert.equal(draft["border-radius"], L.radius);
+  // 휴대폰은 짧은 이름의 글자 탭 한 줄 — 상자 다섯이 세 줄로 쌓이지 않는다(2026-12-29)
+  const tab = bare(globals).match(/\.platform-legal-layout > aside a \{ min-height: (\d+)px; padding: 0; border: 0; border-radius: 0; font-size: \.875rem; \}/);
+  assert.ok(tab && Number(tab[1]) >= TAP, "이름만 있는 탭 · 누르는 높이");
+  assert.match(bare(globals), /\.platform-legal-layout > aside a\.active \{ border: 0; border-bottom: \d+px solid var\(--legal-accent\); background: none; \}/);
   assert.equal(decl(globals, ".platform-legal-document > section")["border-bottom"], L.hair);
   assert.equal(decl(globals, ".platform-legal-document > section a").color, L.accent);
   assert.equal(decl(globals, ".platform-legal-document > footer").background, L.page);
@@ -128,8 +130,8 @@ rule("L5 그대로 — 어두운 화면 표식은 붙지 않는다 · 화면은 
   assert.ok(users.length > 0, "테마 표식을 붙이는 레이아웃"); for (const path of users) assert.match(path, /^app\/(plan|account)\//, `${path}: 공개 문서 · 결제 안내 쪽에서 테마 표식을 붙이지 않는다`);
   for (const [selector] of targetRules(globals)) assert.ok(!/data-app-theme/.test(selector), `${selector}: 붙지 않는 표식에 기대는 규칙`);
   const legal = text("components/platform-legal-page.tsx");
-  for (const name of ["platform-legal-page", "platform-legal-header", "platform-legal-layout", "platform-legal-document", "platform-legal-draft"]) assert.ok(legal.includes(`className="${name}"`), name);
-  assert.match(legal, /<LegalBackLink \/>/); assert.match(legal, /item === type \? "active" : ""/);
+  for (const name of ["platform-legal-page", "platform-legal-header", "platform-legal-layout", "platform-legal-document"]) assert.ok(legal.includes(`className="${name}"`), name);
+  assert.match(legal, /<LegalBackLink \/>/); assert.match(legal, /tab\.id === type \? "active" : ""/);
   const deletion = text("app/account-deletion/page.tsx");
   for (const name of ["platform-legal-page", "platform-legal-header", "platform-legal-layout", "platform-legal-document"]) assert.ok(deletion.includes(`className="${name}"`), `계정 삭제 안내: ${name}`);
   const transfer = text("app/payment/transfer/page.tsx");

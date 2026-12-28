@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ChevronUp, Link2 } from "lucide-react";
+import { ChevronUp } from "lucide-react";
 import { TalkSheet } from "../../../components/talk-sheet";
 import { FRIEND_LIMITS, FRIENDS_TEXT, friendsError, type FriendView } from "../../../lib/people/friends-config";
 import { PERSON_LEVELS } from "../../../lib/people/store";
@@ -106,8 +106,8 @@ function FriendsSection() {
   return <>
   <section className={styles.card} data-friends="" aria-label={FRIENDS_TEXT.section} aria-busy={rows === null || busy}>
     <div className={f.head}>
-      <h2 className={f.title}><span>{FRIENDS_TEXT.section}</span><span className={styles.count} data-friends-count="">{friends.length}</span></h2>
-      <button type="button" className={f.invite} aria-label={FRIENDS_TEXT.invite} onClick={() => setInviting(true)} data-friends-invite=""><Link2 aria-hidden="true" /></button>
+      <h2 className={f.title}><span>{FRIENDS_TEXT.section}</span>{friends.length > 0 && <span className={styles.count} data-friends-count="">{friends.length}</span>}</h2>
+      <button type="button" className={f.invite} onClick={() => setInviting(true)} data-friends-invite="">{FRIENDS_TEXT.invite}</button>
     </div>
     {error && <p className={f.error} role="alert" data-friends-error="">{error}</p>}
     {received.map((row) => <div key={row.link} className={styles.row} data-friend="received" data-friend-link={row.link}>
@@ -126,7 +126,6 @@ function FriendsSection() {
       <span className={f.acts}><button type="button" className={f.pill} disabled={busy} onClick={() => void act(row.link, "cancel")} data-friend-cancel="">{FRIENDS_TEXT.cancel}</button>
         <button type="button" className={f.pill} disabled={busy} onClick={() => setReportLink({ link: row.link, surface: "friend" })} data-report-entry="friend">{REPORT_TEXT.open}</button></span>
     </div>)}
-    {rows !== null && !received.length && !friends.length && !sent.length && <p className={f.note} data-friends-empty="">{FRIENDS_TEXT.empty}</p>}
     {blocked.length > 0 && <>
       <button type="button" className={f.subHead} aria-expanded={showBlocked} onClick={() => setShowBlocked((value) => !value)} data-friends-blocked-fold="">
         <span>{FRIENDS_TEXT.blockedList}</span><span>{blocked.length}</span><ChevronUp aria-hidden="true" />

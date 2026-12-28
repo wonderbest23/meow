@@ -1,7 +1,11 @@
-import AppFrame from "../../AppFrame";
-import Devices from "./Devices";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { settingsHome } from "../../../../lib/prefs/settings-home";
+import { talkPageGate } from "../../../../lib/talk/server";
 
-/* 기기 및 앱(휴대폰 계정 설정 → 기기 및 앱) — 지금 쓰는 곳 · 화면 설정(프로필 메뉴의 '화면 설정'과 같은 안내) */
-export default function DevicesPage() {
-  return <AppFrame title="기기 및 앱" settings="back" backHref="/plan/settings"><Devices /></AppFrame>;
+export const dynamic = "force-dynamic";
+
+/* 옛 주소 — 누를 것 없이 설명만 있던 화면이라 없앴다(2026-12-29 화면 점검). 설정 첫 화면으로(lib/prefs/settings-home.ts) */
+export default async function DevicesPage() {
+  redirect(settingsHome((await talkPageGate()).ok, (await headers()).get("user-agent")));
 }

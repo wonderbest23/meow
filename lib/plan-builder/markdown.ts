@@ -9,6 +9,14 @@ import { isNumericColumn, isShortCell } from "./table-cells";
  */
 export const NO_STRIKETHROUGH: MarkedExtension = { tokenizer: { del: () => undefined } };
 
+/*
+ * 굵은 글 뒤에 조사가 바로 붙는다 — '**절화 재고(꽃 자체)**를', '**재구매율 25%**는'.
+ * 표준 규칙은 닫는 별표 앞이 괄호 · 따옴표 · %이고 뒤가 글자면 굵은 글로 보지 않아, 손님 화면에 별표가 그대로 보였다(2026-12-29 화면 점검 — 예시 셋).
+ * 띄어쓰기 없이 감싼 '**…**' 는 언제나 굵은 글이다.
+ */
+const BOLD = /^\*\*(?=[^\s*])((?:[^*\n]|\*(?!\*))*?[^\s*])\*\*(?!\*)/;
+const KOREAN_BOLD: MarkedExtension = { tokenizer: { emStrong(src) { const hit = src.match(BOLD); return hit ? { type: "strong", raw: hit[0], text: hit[1]!, tokens: this.lexer.inlineTokens(hit[1]!) } : false; } } };
+
 /**
  * 숫자 열 정렬 — 머리줄에 정렬(---:)이 없어도 금액·수량만 든 열은 오른쪽에 맞춘다.
  * 화면(renderPlanMarkdown)과 PDF·Word(lexPlanMarkdown)가 같은 표를 같은 정렬로 그리게 여기 한 곳에서 정한다.
@@ -25,7 +33,7 @@ function alignNumericColumns(token: Token) {
 }
 
 /** PDF·Word 가 쓰는 마크다운 분해기 — 화면과 같은 규칙(GFM 표, 취소선 없음, 숫자 열 오른쪽) */
-const documentMarked = new Marked({ gfm: true }).use(NO_STRIKETHROUGH);
+const documentMarked = new Marked({ gfm: true }).use(NO_STRIKETHROUGH, KOREAN_BOLD);
 export function lexPlanMarkdown(markdown: string): Token[] {
   const tokens = documentMarked.lexer(markdown);
   documentMarked.walkTokens(tokens, alignNumericColumns);
@@ -52,7 +60,7 @@ export function splitLeadLabel(tokens: Token[] | undefined): { label: string; re
  * 나머지 코드 블록은 기본 렌더러에 맡긴다(false 반환).
  */
 const escapeHtml = (text: string) => text.replace(/&(?!(?:#\d+|#x[\da-f]+|[a-z]+);)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const planMarked = new Marked({ async: true }).use(NO_STRIKETHROUGH).use({
+const planMarked = new Marked({ async: true }).use(NO_STRIKETHROUGH, KOREAN_BOLD).use({
   walkTokens: alignNumericColumns,
   renderer: {
     /*

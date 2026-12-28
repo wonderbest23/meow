@@ -32,7 +32,8 @@ async function main() {
   });
 
   await rule("2) 전문 보기 — 이미 있는 문서 · 화면으로만(새 약관 글 없음) · 광고 수신은 줄 설명 한 줄", async () => {
-    const docs = read("app/plan/info/page.tsx");
+    const docs = read("lib/platform-legal/tabs.ts");
+    assert.match(read("app/plan/info/page.tsx"), /LEGAL_TABS/, "약관 화면이 문서 표(lib/platform-legal/tabs.ts)를 읽지 않아요");
     for (const kind of ACCOUNT_CONSENT_KINDS) {
       if (kind.doc === null) { assert.equal(kind.id, "marketing"); continue; }
       const doc = /^\/plan\/info\?doc=(\w+)$/.exec(kind.doc);

@@ -40,8 +40,8 @@ import { usageBand } from "./usage-band";
  * 계정 정보(2026-12-06): 이름 · 전화번호는 우리가 실제로 가진 값만(간편 가입의 이름 · 진행 단계 안내에 등록한 번호, 가린 값) — 없으면 줄을 만들지 않는다.
  *   생년월일 · 사용 국가는 받지 않고, AI 학습 동의는 학습에 쓰지 않아서, 위치 약관은 위치 기능이 없어서 줄이 없다.
  * 2차 시안(사장님 2026-12-16 — 값 lib/look/sub-v2-account.json · 규칙 시험 scripts/rule-sub-v2-account.test.ts): 흰 바탕 · 강조색 파랑 하나.
- *   맨 위 프로필 구역(둥근 파란 기운 얼굴 + 이름 · 이메일 · 전화번호, 복사 단추 그대로) → 이용 상태는 파란 기운 띠 → 내 사업 · 결제 내역 요약 카드 둘(나란히)
- *   → 동의(제목 띠 + 줄 목록) → 로그아웃 · 회원 탈퇴 글자 줄. 사업 · 결제 줄이 있으면 그 묶음은 폭을 다 쓰고 목록을 그대로 보인다(감추지 않는다). 기능 · 글 · 자리(#me-*)는 그대로.
+ *   맨 위 프로필 구역(둥근 파란 기운 얼굴 + 이름 · 이메일 · 전화번호, 복사 단추 그대로) → 이용 상태는 파란 기운 띠 → 내 사업 → 결제 내역
+ *   → 동의(제목 띠 + 줄 목록) → 로그아웃 · 회원 탈퇴 글자 줄. 결제가 없으면 빈 상자 대신 한 줄(결제 내역 · 없음) — 2026-12-28 사장님 "굳이 섹션나뉘어서". 줄이 있으면 목록을 그대로 보인다(감추지 않는다). 기능 · 글 · 자리(#me-*)는 그대로.
  * 동의(2026-12-06): 동의 종류 × 상태 × 바꾼 때를 한 표로(components/account-consents · lib/consent/account-consents.ts). 광고 알림의 수신거부 길이 여기(#me-consents).
  */
 
@@ -186,7 +186,7 @@ export default function PlanMePage() {
     catch { setCopied("복사하지 못했어요. 길게 눌러 직접 복사해 주세요."); }
   };
 
-  /* 2차 시안 — 줄 목록이 없는 묶음(빈 칸 · 불러오는 중 · 못 불러옴 한 줄)은 요약 카드. 둘 다 그럴 때만 나란히 놓고, 목록이 있으면 폭을 다 쓴다 */
+  /* 사업이 없으면 요약 카드(한 줄 + 할 일 하나) · 결제 줄이 없으면(없음 · 불러오는 중 · 못 불러옴) 한 줄로 끝낸다 */
   const plansBrief = !myPlans.length && !plansStale;
   const paymentsBrief = !payments?.length;
   const UsageIcon = usage?.tone === "success" ? CircleCheck : CircleAlert;
@@ -202,22 +202,23 @@ export default function PlanMePage() {
       {band && <p className={styles.usage} data-usage={band} data-tone={band === "unknown" ? "danger" : usage!.tone}><UsageIcon size={20} strokeWidth={2} aria-hidden="true" /><span className={styles.srOnly}>이용 상태 </span>{usage!.label}</p>}
     </section>
 
-    <div className={styles.pair} data-split={plansBrief && paymentsBrief ? "" : undefined}>
-    <MeGroup id="me-business" title="내 사업" icon={<FolderOpen size={22} strokeWidth={1.8} />} look={plansBrief ? "summary" : undefined} aside={myPlans.length ? `사업 ${myPlans.length}개` : undefined}>
+    <div className={styles.pair}>
+    <MeGroup id="me-business" title="내 사업" icon={<FolderOpen size={22} strokeWidth={1.8} />} look={plansBrief ? "summary" : undefined} aside={myPlans.length > 1 ? `사업 ${myPlans.length}개` : undefined}>
       {myPlans.length ? <MeCard>
         {myPlans.slice(0, 5).map((plan) => <PlanRow key={plan.id} plan={plan} />)}
-        {/* 사업이 없으면 볼 목록도 없다 — 빈 목록으로 가는 줄을 두지 않는다(PC 점검 2026-10-24) */}
-        <MeRow title="전체 보기" href={`/plan?view=${PLAN_VIEW_ALL}`} />
+        {/* 사업이 없거나 하나면 더 볼 목록이 없다 — 목록으로 가는 줄을 두지 않는다(PC 점검 2026-10-24 · 2026-12-28) */}
+        {myPlans.length > 1 && <MeRow title="전체 보기" href={`/plan?view=${PLAN_VIEW_ALL}`} />}
       </MeCard> : plansStale ? <MeCard>
         <p className={styles.notice} role="alert">사업 목록을 불러오지 못했어요. 새로고침해 다시 확인해 주세요.</p>
         <MeRow title="전체 보기" href={`/plan?view=${PLAN_VIEW_ALL}`} />
       </MeCard> : <EmptyState icon={FolderOpen} heading="p" size="compact" title="아직 시작한 사업이 없어요." actions={<AppButton href="/plan/chat?new=1" variant="secondary">새 대화로 시작하기</AppButton>} />}
     </MeGroup>
 
-    <MeGroup id="me-payments" title="결제 내역" icon={<Receipt size={22} strokeWidth={1.8} />} look={paymentsBrief ? "summary" : undefined}>
-        {payments === null ? <PlanLoading variant="compact" note="결제 내역을 불러오는 중…" /> : payments.length === 0 ? (
-          paymentsFailed ? <p className={styles.notice} role="alert">결제 내역을 불러오지 못했어요. 새로고침해 주세요.</p> : <EmptyState icon={Receipt} heading="p" size="compact" title="아직 결제 내역이 없어요." />
-        ) : <MeCard>{payments.map((item) => {
+    {paymentsBrief ? <MeGroup id="me-payments"><MeCard>
+      <MeRow title="결제 내역" value={payments === null ? "불러오는 중" : paymentsFailed ? undefined : "없음"}
+        after={paymentsFailed ? <p className={styles.rowNotice} data-tone="danger" role="alert">결제 내역을 불러오지 못했어요. 새로고침해 주세요.</p> : undefined} />
+    </MeCard></MeGroup> : <MeGroup id="me-payments" title="결제 내역" icon={<Receipt size={22} strokeWidth={1.8} />}>
+        <MeCard>{payments.map((item) => {
           const refund = refunds[item.orderId];
           return (
             <Fragment key={item.orderId}>
@@ -271,9 +272,9 @@ export default function PlanMePage() {
                 </>} />
             </Fragment>
           );
-        })}</MeCard>}
+        })}</MeCard>
       {refundMessage && <p className={styles.refundMessage} role="status">{refundMessage}</p>}
-    </MeGroup>
+    </MeGroup>}
     </div>
 
     {/* 동의 — 종류 × 상태 × 바꾼 때 한 표. AI 국외 이전 줄은 이미 있는 철회 · 다시 동의 줄 그대로(모든 손님). 2차 시안: 제목 띠 + 가는 선으로 나눈 줄 목록(모양은 이 화면 CSS 에서만) */}

@@ -45,6 +45,9 @@ async function main() {
     const source = read("components/use-dialog-focus.ts");
     assert.match(source, /initialFocus\?\.\(\) \?\? pickInitialFocus\(focusableIn\(node\)\)/);
     assert.doesNotMatch(source, /initialFocus\?\.\(\) \?\? focusableIn\(node\)\[0\]/);
+    // 손가락으로 연 창은 첫 줄이 골라진 것처럼 보이지 않는다 — 첫 단추의 초점 테두리는 키보드로 열었을 때만(2026-12-29 화면 점검)
+    assert.match(source, /if \(target && \(byKeyboard \|\| latest\.current\.initialFocus\)\) target\.focus/);
+    assert.match(source, /addEventListener\("pointerdown", \(\) => \{ byKeyboard = false; \}, true\)/);
   });
 
   await rule("4) 대화 화면(app/plan/talk · components/talk-*)에 autoFocus 없음", () => {

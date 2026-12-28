@@ -6,11 +6,13 @@ import { ArrowLeft } from "lucide-react";
 import type { WaitScreen } from "../../../../lib/wait/screen";
 import { ScreenBackdrop } from "../../../../components/screen-backdrop";
 import base from "../profile/profile.module.css";
+import tabs from "../profile/tabs.module.css";
 import styles from "./waits.module.css";
 import { useT } from "../../../../lib/i18n/client";
 
 /*
  * 기다리는 일 — 프로필과 같은 틀(← 원 · 묶음 제목 · 카드). 한 줄 = 이름 · 무엇을 · 언제까지 · 몇 번 확인했나 · 상태, 열린 줄만 [그만두기].
+ * 비었을 때는 프로필의 빈 칸과 같은 모양 — 한 줄 + 대화로 가는 단추 하나(2026-12-29).
  * 알림 줄은 최신부터 제목 · 한 줄. 값은 서버가 만든 글 그대로(lib/wait/screen.ts) — 화면이 고쳐 쓰지 않는다.
  */
 
@@ -41,7 +43,7 @@ export function TalkWaits({ initial, loading = false }: { initial: WaitScreen | 
     <h1 className={styles.title}>{tr("waits.title")}</h1>
     <section aria-label={tr("waits.list")}>
       {!screen && !loading && <p className={base.soon} role="status">{FAILED}</p>}
-      {screen && !loading && !waits.length && <p className={base.soon} role="status">{EMPTY}</p>}
+      {screen && !loading && !waits.length && <div className={tabs.done} data-talk-waits-empty=""><p className={tabs.doneTitle}>{EMPTY}</p><Link href="/plan/talk" className={tabs.doneButton}>{tr("profile.done.empty.button")}</Link></div>}
       {note && <p className={base.soon} role="status">{note}</p>}
       {waits.length > 0 && <ul className={base.cards}>
         {waits.map((row) => <li key={row.id}>

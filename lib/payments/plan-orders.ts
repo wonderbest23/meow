@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { getServerSupabase } from "../persistence";
 import { readDomainRequest, type DomainRequest } from "../landing/domain-purchase";
 import { BUNDLE_PRODUCT_NAME, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_REGISTERING_PRODUCT_NAMES, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME, TOKEN_PACK_NAME, TOKEN_PACK_TOKENS } from "./domain";
+import { changeOrderRecord } from "./order-record";
 import { readHomepageWork, type HomepageWork } from "../landing/homepage-work";
 
 /*
@@ -405,24 +406,21 @@ export async function markDomainRegistered(orderId: string, at = new Date().toIS
   if (!supabase) return false;
   const { data, error } = await supabase
     .from("payment_orders")
-    .select("opportunity")
+    .select("order_id")
     .eq("order_id", orderId)
     .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES])
     .eq("status", "done")
     .maybeSingle();
   if (error) throw error;
-  const opportunity = (data?.opportunity ?? null) as Record<string, unknown> | null;
-  const request = readDomainRequest(opportunity?.domainRequest);
-  if (!opportunity || !request) return false;
-  if (request.status === "registered") return true;
-  const { error: updateError } = await supabase
-    .from("payment_orders")
+  if (!data) return false;
+  let already = false;
+  const saved = await changeOrderRecord(supabase, orderId, record => {
+    const request = readDomainRequest(record.domainRequest);
+    already = request?.status === "registered";
     // 원래 domainRequest 를 펼쳐 쓴다 — readDomainRequest 는 자동 등록 상태(auto)를 버려, 등록 완료 뒤 관리자 화면에서 사라졌다
-    .update({ opportunity: { ...opportunity, domainRequest: { ...(opportunity.domainRequest as Record<string, unknown>), ...request, status: "registered", registeredAt: at } }, updated_at: at })
-    .eq("order_id", orderId)
-    .eq("status", "done");
-  if (updateError) throw updateError;
-  return true;
+    return !request || already ? null : { ...record, domainRequest: { ...(record.domainRequest as Record<string, unknown>), ...request, status: "registered", registeredAt: at } };
+  });
+  return already || Boolean(saved);
 }
 
 /** 토큰 충전 건별 시각·수량 — 유효기간(충전일부터 1년) 계산용. 플랜 단위. */

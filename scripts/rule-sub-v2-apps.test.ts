@@ -74,6 +74,7 @@ rule("A3 안내 띠는 옅은 종이색 · 분류는 글자 탭 — 고른 칸�
   assert.match(src, /role="tablist" aria-label="분류" data-apps-pills=""/);
   assert.match(src, /role="tab" aria-selected=\{!searching && view === pill\.id\} className=\{styles\.pill\} onClick=\{\(\) => \{ setQuery\(""\); setView\(pill\.id\); \}\} data-apps-pill=\{pill\.id\}/, "칩 동작 그대로");
   assert.match(src, /<b data-apps-secure-title="">잠가서 보관 중이에요<\/b>/);
+  assert.match(src, /\{connected\.length > 0 && <Link href="\/plan\/my\/privacy" className=\{styles\.box\} data-apps-secure="">/, "보관 중이라는 안내는 연결한 것이 있을 때만(없는데 보관 중이라고 말하지 않는다)");
 });
 
 rule("A4 세 칸 타일 — 앱 칸 + 아래 이름 · 칸 전체가 연결 상세 링크 · 설명은 연결 상세에", () => {
@@ -93,25 +94,23 @@ rule("A4 세 칸 타일 — 앱 칸 + 아래 이름 · 칸 전체가 연결 상�
   assert.match(body, /<Link className=\{styles\.cell\} href=\{appHref\(item\.key\)\} data-apps-row=\{item\.key\} data-apps-cell="" data-state=\{item\.state\}>/, "칸 전체가 줄과 같은 곳으로 가는 링크");
   assert.match(body, /<AppTile name=\{item\.name\} kind="row" \/>/, "앱 칸은 줄과 같은 부품");
   assert.match(body, /<b className=\{styles\.cellName\} data-apps-row-name="">\{item\.name\}<\/b>/);
-  assert.ok(!body.includes("item.summary"), "타일 칸에는 설명 줄을 두지 않는다");
-  assert.match(read(DETAIL), /<dt>제공 기능<\/dt><dd data-apps-detail-do="">\{appDoLine\(item, back\?\.asked\)\}<\/dd>/, "설명은 연결 상세에 그대로");
+  assert.ok(!/item\.summary|appLine\(/.test(body), "타일 칸에는 설명 줄을 두지 않는다");
+  assert.match(read(DETAIL), /<dt>제공 기능<\/dt><dd data-apps-detail-do="">\{appLine\(item, back\?\.asked\)\}<\/dd>/, "설명은 연결 상세에 그대로");
   assert.match(read("lib/connect/apps.ts"), /if \(!said \|\| said === name\) return item\.summary;/);
   assert.equal(src.match(/<div className=\{styles\.grid\} data-apps-grid="">/g)?.length, 2, "분류 묶음 · '연결됨' 보기 둘 다 타일");
   assert.match(src, /\{group\.more && <button type="button" className=\{styles\.all\} onClick=\{\(\) => setView\(group\.id\)\} data-apps-all=\{group\.id\}>전체 보기/, "'전체 보기'는 그대로");
 });
 
-rule("A5 상태 — 연결됨은 검정 체크(이름 있음) · 연결 전은 +", () => {
+rule("A5 상태 — 연결됨은 검정 체크(이름 있음) · 연결 전은 아무 표시도 없다(칸 전체가 누르는 자리)", () => {
   const src = read(SCREEN), from = src.indexOf("function AppCell"), body = src.slice(from, src.indexOf("\n}", from));
   assert.match(body, /item\.state === "connected"/);
   assert.match(body, /<span className=\{styles\.cellDone\} role="img" aria-label=\{DONE\} data-apps-cell-done=""><Check strokeWidth=\{3\} aria-hidden="true" \/><\/span>/);
-  assert.match(body, /<Plus className=\{styles\.cellPlus\} strokeWidth=\{1\.5\} aria-hidden="true" data-apps-row-plus="" \/>/);
-  assert.match(src, /const DONE = "연결됨";/); assert.match(src, /<ChevronRight className=\{styles\.rowChevron\} strokeWidth=\{2\} aria-label=\{DONE\} \/>/, "줄의 읽어 주는 이름과 같은 말");
+  assert.ok(!/data-apps-row-plus|cellPlus|rowPlus/.test(src + read(CSS)), "어떤 칸에만 붙은 + 는 뜻을 알 수 없었다(2026-12-29 화면 점검)");
+  assert.match(src, /const DONE = "연결됨";/); assert.match(src, /<span data-apps-row-line="">\{item\.state === "connected" \? DONE : appLine\(item\)\}<\/span>/, "줄은 설명 자리에 같은 말");
   const css = read(CSS), done = decl(css, ".cellDone");
   assert.equal(done.position, "absolute"); assert.equal(done.width, "var(--v2-badge)"); assert.equal(done.height, "var(--v2-badge)"); assert.equal(done["border-radius"], "50%");
   assert.equal(done.background, "var(--v2-fill)"); assert.equal(done.color, L.onFill, "체크 = 채움 위 글(어두운 화면에서는 밝은 바탕에 짙은 체크)"); assert.equal(done.top, "var(--v2-badge-inset)"); assert.equal(done.right, "var(--v2-badge-inset)");
   assert.equal(decl(css, ".cellDone svg").width, "var(--v2-badge-icon)");
-  const plus = decl(css, ".cellPlus");
-  assert.equal(plus.position, "absolute"); assert.equal(plus.width, "var(--v2-plus)"); assert.equal(plus.color, "var(--apps-row-plusColor)");
   assert.ok(!/--v2-fill:/.test(bare(css).split(".v2 {")[1].split("}").slice(1).join("}")), "어두운 화면에서 체크 바탕만 따로 바꾸지 않는다 — 채움과 체크 색은 토큰이 함께 바꾼다(체크가 읽힌다)");
 });
 
@@ -121,7 +120,7 @@ rule("A6 찾는 중 — 예전 줄 모양", () => {
   assert.match(src, /className=\{searching \? styles\.group : `\$\{styles\.group\} \$\{styles\.tiles\}`\}/);
   const from = src.indexOf("function AppRow"), body = src.slice(from, src.indexOf("\n}", from));
   assert.match(body, /<Link className=\{styles\.row\} href=\{appHref\(item\.key\)\} data-apps-row=\{item\.key\} data-state=\{item\.state\}>/);
-  assert.match(body, /<b data-apps-row-name="">\{item\.name\}<\/b><span data-apps-row-line="">\{item\.summary\}<\/span>/);
+  assert.match(body, /<b data-apps-row-name="">\{item\.name\}<\/b><span data-apps-row-line="">\{item\.state === "connected" \? DONE : appLine\(item\)\}<\/span>/);
   assert.match(src, /const found = searchApps\(items, query\);/); assert.match(src, /<button type="button" className=\{styles\.row\} onClick=\{ask\} data-apps-ask="">/);
 });
 
@@ -134,6 +133,11 @@ rule("A7 머리줄 · 연결 상세는 그대로", () => {
   assert.equal(decl(css, ".head")["grid-template-columns"], "var(--apps-head-circle) minmax(0, 1fr) var(--apps-head-circle)");
   for (const selector of [".detailTop", ".detailFacts", ".blackPill", ".cut", ".dialog"]) assert.ok(!Object.values(decl(css, selector)).some((value) => value.includes("--v2-")), `${selector} 는 새 모양 값을 쓰지 않는다`);
   assert.equal(decl(css, ".blackPill").background, "var(--apps-pills-on)");
+  // 연결 상세 — 앱 이름은 한 번(머리줄은 화면 이름), 상태도 한 번(까닭 줄이 있으면 그 줄 이름으로만)
+  const detail = read(DETAIL);
+  assert.match(detail, /<h1 className=\{styles\.title\} data-apps-title="">\{APPS_TITLE\}<\/h1>/); assert.match(detail, /<b data-apps-detail-name="">\{item\.name\}<\/b>/);
+  assert.match(detail, /data-apps-detail-kind="">\{item\.reason \? category : `\$\{category\} · \$\{STATE_LINE\[item\.state\]\}`\}<\/span>/);
+  assert.match(detail, /: item\.state === "ready" && <div><dt>연결하면<\/dt>/, "'연결하면'은 지금 연결할 수 있을 때만");
 });
 
 rule("A8 쓰기 편하게 — 이름 줄바꿈 · 누르는 자리 · 초점 · 어두운 화면", () => {

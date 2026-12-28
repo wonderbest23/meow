@@ -7,7 +7,7 @@ import { ArrowLeft, Unplug } from "lucide-react";
 import { useConnectRun } from "../../../../../components/agent-connect";
 import { CONNECTION_CATEGORIES, CONNECTION_KEEP_DAYS } from "../../../../../lib/agent/connections";
 import { entrustedLine, LOGIN_METHOD_TEXT } from "../../../../../lib/agent/login-method";
-import { APPS_HREF, appDay, appDoLine, appsLookVars, type AppItem, type AppState } from "../../../../../lib/connect/apps";
+import { APPS_HREF, APPS_TITLE, EACH_TIME_LABEL, appDay, appLine, appsLookVars, type AppItem, type AppState } from "../../../../../lib/connect/apps";
 import type { TalkReturn } from "../../../../../lib/connect/talk-return";
 import { useTalkReturn } from "../../../../../components/use-talk-return";
 import { AppTile } from "../AppTile";
@@ -16,16 +16,16 @@ import { ScreenBackdrop } from "../../../../../components/screen-backdrop";
 
 /*
  * 연결 상세 — 참고 앱에서 못 본 화면(목록을 누를 수 없었다)이라 흐름은 03 사실, 값은 가장 가까운 실측 부품(lib/connect/apps-measured.json 의 detail · dialog 출처 줄):
- *   머리줄          목록과 같은 ← 원 44 + 가운데 제목(+ 없음)
- *   위              앱 칸 + 이름 19 굵게 + 분류 · 상태 한 줄(대입: 미니앱 시트 위 — 12-8-e)
+ *   머리줄          목록과 같은 ← 원 44 + 가운데 제목(+ 없음) — 제목은 목록 이름 그대로, 앱 이름은 아래 한 번만
+ *   위              앱 칸 + 이름 19 굵게 + 분류 · 상태 한 줄(대입: 미니앱 시트 위 — 12-8-e). 까닭이 있으면 상태는 사실 줄의 이름으로만(같은 말을 두 번 적지 않는다)
  *   사실 줄         할 수 있는 일 · 연결한 날 · 마지막으로 쓴 날(대입: 앱 줄 59 · 이름 16 / 설명 15 회색)
  *   로그인 방법      금고 줄 종류만(lib/agent/login-method.ts) — '아이디 / 비밀번호'(값은 가림) · '직접 로그인'. 값은 화면에 오지 않는다
  *   [연결 끊기]     빨간 줄(대입: 미니앱 시트 '삭제' 줄 40) → 확인 창(실측: 열쇠 안내창 12-12 모양) '○○ 연결을 끊을까요?' → 한 번 더 누르면 지운다(03 사실)
- *   연결 전         검정 알약 [연결하기](대입: 안내창 검정 알약 48) — 누르면 기존 연결 팝업에서 손님이 직접 로그인. 지금 시작할 수 없으면 까닭 한 줄
+ *   연결 전         검정 알약 [연결하기](대입: 안내창 검정 알약 48) — 누르면 기존 연결 팝업에서 손님이 직접 로그인. 준비 중이면 상태 표시뿐, 맡지 않는 곳 · 쓸 때마다 인증하는 곳은 까닭 한 줄
  * back(대화 카드에서 열었을 때 — lib/connect/talk-return.ts): ← · 로그인 팝업 닫기 · 연결 끝남 · 끊기 모두 그 대화로. '할 수 있는 일'은 카드가 보인 이름과 어긋나지 않게(appDoLine).
  *   back 이 없으면(설정에서 들어옴) 예전 그대로 — ← 는 앱 · 서비스 연결 목록, 팝업을 닫으면 이 화면에 작은 카드.
  */
-const STATE_LINE: Record<AppState, string> = { connected: "연결됨", ready: "연결할 수 있어요", soon: "준비 중", "each-time": "사용할 때마다 인증", blocked: "연결할 수 없어요" };
+const STATE_LINE: Record<AppState, string> = { connected: "연결됨", ready: "연결할 수 있어요", soon: "준비 중", "each-time": EACH_TIME_LABEL, blocked: "연결할 수 없어요" };
 
 export function AppDetail({ item, back = null }: { item: AppItem; back?: TalkReturn | null }) {
   const router = useRouter();
@@ -53,24 +53,24 @@ export function AppDetail({ item, back = null }: { item: AppItem; back?: TalkRet
     <ScreenBackdrop tone="white" />
     <header className={styles.head}>
       <Link href={back?.href ?? APPS_HREF} onClick={(event) => { if (toTalk()) event.preventDefault(); }} className={styles.circle} aria-label={back?.label ?? "앱 · 서비스 연결로 돌아가기"} data-apps-back="" data-apps-back-to={back ? "talk" : "apps"}><ArrowLeft className={styles.headIcon} strokeWidth={2} aria-hidden="true" /></Link>
-      <h1 className={styles.title} data-apps-title="">{item.name}</h1>
+      <h1 className={styles.title} data-apps-title="">{APPS_TITLE}</h1>
       <span aria-hidden="true" />
     </header>
 
     <div className={styles.detailTop} data-apps-detail-top="">
       <AppTile name={item.name} kind="detail" />
-      <div><b data-apps-detail-name="">{item.name}</b><span data-apps-detail-kind="">{category} · {STATE_LINE[item.state]}</span></div>
+      <div><b data-apps-detail-name="">{item.name}</b><span data-apps-detail-kind="">{item.reason ? category : `${category} · ${STATE_LINE[item.state]}`}</span></div>
     </div>
 
     <dl className={styles.detailFacts} data-apps-detail-facts="">
-      <div><dt>제공 기능</dt><dd data-apps-detail-do="">{appDoLine(item, back?.asked)}</dd></div>
+      <div><dt>제공 기능</dt><dd data-apps-detail-do="">{appLine(item, back?.asked)}</dd></div>
       {connected ? <>
         <div><dt>연결일</dt><dd>{appDay(item.connectedAt) || "기록이 없어요"}</dd></div>
         <div><dt>최근 사용일</dt><dd>{appDay(item.lastUsedAt) || "아직 쓰지 않았어요"} · {CONNECTION_KEEP_DAYS}일 동안 쓰지 않으면 자동으로 해제돼요</dd></div>
         {item.login && <div data-apps-login={item.login.kind}><dt>{LOGIN_METHOD_TEXT.label}</dt><dd>{LOGIN_METHOD_TEXT[item.login.kind].value} · {LOGIN_METHOD_TEXT[item.login.kind].note}</dd></div>}
         <div><dt>저장한 정보</dt><dd>{entrustedLine(item.login)}</dd></div>
       </> : item.reason ? <div><dt>{STATE_LINE[item.state]}</dt><dd>{item.reason}</dd></div>
-        : <div><dt>연결하면</dt><dd>한 번만 직접 로그인하면 다음부터 로그인 없이 이어서 해요.</dd></div>}
+        : item.state === "ready" && <div><dt>연결하면</dt><dd>한 번만 직접 로그인하면 다음부터 로그인 없이 이어서 해요.</dd></div>}
     </dl>
 
     {connected ? <button type="button" className={styles.cut} onClick={() => setAsking(true)} data-apps-cut=""><Unplug strokeWidth={1.75} aria-hidden="true" />연결 해제</button>

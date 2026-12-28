@@ -2,7 +2,7 @@
  * 화면 규칙 ⑯ — 나 탭 › 앱 · 서비스 연결 · 연결 상세(scripts/ui-rules.mjs 가 부른다. 소스 쪽은 scripts/connect-apps.test.ts).
  *   기준 = lib/connect/apps-measured.json(참고 앱 12-12-a 실측 · 대입 값 한 곳). 계산된 상자 · 스타일로 잰다:
  *   새 모양(사장님 2026-12-16 2차 시안 — 우리가 정한 값 lib/look/sub-v2-apps.json 의 seen, 소스 쪽은 scripts/rule-sub-v2-apps.test.ts):
- *   머리줄 ← · + 원 44(좌우 16) · 제목 19 / 검색 칸은 머리줄 아래(떠 있지 않다 · 높이 44 · 좌우 16 · r12) / 그 아래 옅은 파란 안내 띠 60 r20(좌우 16 · 타일 36 왼 14 · 글 78) /
+ *   머리줄 ← · + 원 44(좌우 16) · 제목 19 / 검색 칸은 머리줄 아래(떠 있지 않다 · 높이 44 · 좌우 16 · r12) / 그 아래 옅은 파란 안내 띠 60 r20(좌우 16 · 타일 36 왼 14 · 글 78 — 연결한 것이 있을 때만) /
  *   알약 29 · 사이 8 · 고른 칸은 옅은 파랑 + 파란 글 / 첫 묶음 머리 가운데 = 알약 아래 30 · 묶음마다 세 칸 타일(앱 칸 40 r10 + 아래 이름 가운데 · 연결됨은 파란 체크, 연결 전은 +) 3개까지 + 전체 보기.
  *   찾는 동안은 예전 줄 모양(ROWS): 머리 → 첫 아이콘 29 · 줄 간격 59 · 아이콘 40 r10 · 글 68 · + 24(오른 18) · 마지막 아이콘 → 다음 머리 42.
  *   동작: + → 검색 칸 · 전체 보기 → 그 분류 알약 · 검색 '네이버' → 목록의 네이버 서비스 셋(한 번씩) · 목록 밖 '토스' → '연결 추가' 줄 → 대화 입력창 초안(보내지 않음) · 상세 ← · 목록 밖 키 404 · [+] 메뉴 줄.
@@ -38,9 +38,11 @@ const LIST = (M, S) => `((M, S) => {
     if (!input || cs(input).fontSize !== v("search", "size") + "px") out.push("검색 글 " + (input ? cs(input).fontSize : "없음") + " ≠ 17");
     if (!icon || !near(box(icon).width, v("search", "icon")) || !near(box(icon).left - r.left, v("search", "iconLeft"))) out.push("돋보기 " + (icon ? box(icon).width + " · 왼 " + (box(icon).left - r.left) : "없음") + " ≠ 16 · 20");
   }
-  const s = q("[data-apps-secure]");
-  if (!s) out.push("보안 안내 띠가 없어요");
-  else {
+  // 안내 띠는 연결한 것이 있을 때만 — 없는데 '보관 중'이라고 말하지 않는다
+  const s = q("[data-apps-secure]"), kept = q("[data-apps-connected]");
+  if (!s && kept) out.push("연결한 것이 있는데 보안 안내 띠가 없어요");
+  if (s && !kept) out.push("연결한 것이 없는데 '보관 중' 안내 띠가 있어요");
+  if (s) {
     const r = box(s), tile = s.querySelector("span"), text = s.querySelector("b"), above = search ? box(search).bottom : b.bottom;
     if (!near(r.top - above, v("box", "top")) || !near(r.height, v("box", "height")) || !near(r.left, v("box", "side")) || !near(W - r.right, v("box", "side"))) out.push("안내 띠 위(검색 칸 아래) " + Math.round(r.top - above) + " · 높이 " + r.height + " · 좌우 " + r.left + "/" + (W - r.right) + " ≠ " + v("box", "top") + " · 60 · 16");
     if (cs(s).borderTopLeftRadius !== ${JSON.stringify(CORNER)} || !hue(cs(s).backgroundColor, S.tint)) out.push("안내 띠 r" + cs(s).borderTopLeftRadius + " · " + cs(s).backgroundColor + " ≠ 새 모양(모서리 · 옅은 종이색)");
@@ -54,7 +56,8 @@ const LIST = (M, S) => `((M, S) => {
   else {
     const a = box(pills[0]), c = box(pills[1]);
     if (pills[0].getAttribute("data-apps-pill") !== "all" || pills[0].getAttribute("aria-selected") !== "true") out.push("첫 알약이 고른 '전체'가 아니에요");
-    if (s && !near(a.top - box(s).bottom, v("pills", "top"))) out.push("알약 위 " + Math.round(a.top - box(s).bottom) + " ≠ 18");
+    const over = s ?? search;
+    if (over && !near(a.top - box(over).bottom, v("pills", "top"))) out.push("알약 위 " + Math.round(a.top - box(over).bottom) + " ≠ 18");
     if (!near(a.height, v("pills", "height")) || !near(a.left, v("pills", "side")) || !near(c.left - a.right, S.tabGap)) out.push("분류 높이 " + a.height + " · 왼 " + a.left + " · 사이 " + (c.left - a.right) + " ≠ 29 · 16 · 20(글자 탭)");
     if (cs(pills[0]).backgroundColor !== "rgba(0, 0, 0, 0)" || Number(cs(pills[0]).fontWeight) < 700 || Number(cs(pills[1]).fontWeight) >= 700 || cs(pills[0]).boxShadow === "none" || cs(pills[1]).boxShadow !== "none") out.push("분류 " + cs(pills[0]).fontWeight + " · " + cs(pills[0]).boxShadow + " / " + cs(pills[1]).fontWeight + " · " + cs(pills[1]).boxShadow + " ≠ 고른 칸만 굵은 글 + 밑줄(상자 없음)");
     if (cs(pills[0]).fontSize !== v("pills", "size") + "px") out.push("알약 글 " + cs(pills[0]).fontSize);
@@ -87,9 +90,9 @@ const LIST = (M, S) => `((M, S) => {
       if (!ic || !near(box(ic).width, v("row", "icon")) || !near(box(ic).height, v("row", "icon")) || cs(ic).borderTopLeftRadius !== ${JSON.stringify(CORNER)} || !near(box(ic).left + box(ic).width / 2, r.left + r.width / 2, 1.5) || !hue(cs(ic).backgroundColor, S.tint)) out.push(key + " 앱 칸 " + (ic ? box(ic).width + " · r" + cs(ic).borderTopLeftRadius + " · " + cs(ic).backgroundColor : "없음") + " ≠ 40 · 10 · 가운데 · 옅은 파랑");
       if (!name || cs(name).fontSize !== S.nameSize + "px" || cs(name).textAlign !== "center" || cs(name).whiteSpace === "nowrap" || (ic && !near(box(name).top - box(ic).bottom, S.nameTop)) || box(name).left < r.left - 0.5 || box(name).right > r.right + 0.5 || box(name).bottom > r.bottom + 0.5) out.push(key + " 이름 " + (name ? cs(name).fontSize + " · " + cs(name).textAlign + " · 앱 칸 아래 " + (ic ? Math.round(box(name).top - box(ic).bottom) : "?") : "없음") + " ≠ " + S.nameSize + " · 가운데 · " + S.nameTop + " · 칸 안(줄바꿈)");
       if (cell.querySelector("[data-apps-row-line]")) out.push(key + " 타일 칸에 설명 줄이 있어요(설명은 연결 상세에)");
-      const done = cell.querySelector("[data-apps-cell-done]"), plus = cell.querySelector("[data-apps-row-plus]");
-      if (cell.dataset.state === "connected") { if (!done || plus || !near(box(done).width, S.badge) || cs(done).borderTopLeftRadius !== "50%" || !hue(cs(done).backgroundColor, S.accent) || !hue(cs(done).color, S.white) || !done.getAttribute("aria-label") || !near(r.right - box(done).right, S.badgeInset + 1)) out.push(key + " 연결됨인데 파란 체크(" + S.badge + " 동그라미 · 읽어 주는 이름)가 없어요"); }
-      else if (!plus || done || !near(box(plus).width, S.plus) || !near(r.right - box(plus).right, S.badgeInset + 1)) out.push(key + " 연결 전인데 오른쪽 위 + (" + S.plus + ")가 없어요");
+      const done = cell.querySelector("[data-apps-cell-done]");
+      if (cell.dataset.state === "connected") { if (!done || !near(box(done).width, S.badge) || cs(done).borderTopLeftRadius !== "50%" || !hue(cs(done).backgroundColor, S.accent) || !hue(cs(done).color, S.white) || !done.getAttribute("aria-label") || !near(r.right - box(done).right, S.badgeInset + 1)) out.push(key + " 연결됨인데 파란 체크(" + S.badge + " 동그라미 · 읽어 주는 이름)가 없어요"); }
+      else if (done || cell.querySelectorAll("svg").length) out.push(key + " 연결 전인 칸에 표시가 붙었어요(칸 전체가 누르는 자리)");
     });
     const next = groups[groups.indexOf(g) + 1];
     if (next && !near(box(head(next)).top - gr.bottom, S.groupGap, 1.5)) out.push(g.dataset.appsGroup + " 타일 아래 → 다음 묶음 머리 " + Math.round(box(head(next)).top - gr.bottom) + " ≠ " + S.groupGap);
@@ -119,7 +122,6 @@ const ROWS = (M) => `((M) => {
       if (!name || !near(box(name).left, v("row", "textLeft")) || cs(name).fontSize !== v("row", "nameSize") + "px" || cs(name).color !== rgb(v("row", "nameColor"))) out.push(row.dataset.appsRow + " 이름 " + (name ? box(name).left + " · " + cs(name).fontSize : "없음") + " ≠ 68 · 16");
       if (!line || cs(line).fontSize !== v("row", "lineSize") + "px" || cs(line).color !== rgb(v("row", "lineColor")) || cs(line).whiteSpace !== "nowrap" || cs(line).textOverflow !== "ellipsis") out.push(row.dataset.appsRow + " 설명이 15 · 회색 · 한 줄 … 이 아니에요");
       if (!mark || !near(box(mark).width, v("row", "plus")) || !near(W - box(mark).right, v("row", "plusRight"))) out.push(row.dataset.appsRow + " 오른쪽 표시 " + (mark ? box(mark).width + " · 오른 " + (W - box(mark).right) : "없음") + " ≠ 24 · 18");
-      if (row.dataset.state !== "connected" && !row.querySelector("[data-apps-row-plus]")) out.push(row.dataset.appsRow + " 연결 전인데 + 가 없어요");
       if (i && !near(ri.top - box(icon(rows[i - 1])).top, v("row", "pitch"))) out.push(row.dataset.appsRow + " 줄 간격 " + Math.round(ri.top - box(icon(rows[i - 1])).top) + " ≠ 59");
       if (cs(row).borderTopWidth !== "0px" || cs(row).borderBottomWidth !== "0px") out.push(row.dataset.appsRow + " 구분선이 있어요(참고 앱에 없다)");
     });
@@ -199,11 +201,12 @@ export async function connectedAppsRule({ page, BASE, width, check, violations, 
   else {
     await check(page, "연결 상세(네이버)", width);
     const d = await page.evaluate(`(() => { const q = s => document.querySelector(s), cs = el => getComputedStyle(el), box = el => el.getBoundingClientRect(); const back = q("[data-apps-back]"), top = q("[data-apps-detail-top]"), name = q("[data-apps-detail-name]"), facts = q("[data-apps-detail-facts]");
-      return { state: q("[data-apps-detail]").getAttribute("data-state"), connect: !!q("[data-apps-connect]"), back: back?.getAttribute("href"), backW: back ? box(back).width : 0, topGap: top && back ? box(top).top - box(back).bottom : -1, name: name ? cs(name).fontSize + " " + cs(name).fontWeight : "", rows: facts ? [...facts.children].map(el => Math.round(box(el).height)) : [] }; })()`);
+      return { state: q("[data-apps-detail]").getAttribute("data-state"), connect: !!q("[data-apps-connect]"), back: back?.getAttribute("href"), backW: back ? box(back).width : 0, topGap: top && back ? box(top).top - box(back).bottom : -1, name: name ? cs(name).fontSize + " " + cs(name).fontWeight : "", named: name ? q("[data-apps-detail]").innerText.split("\\n").filter(line => line.trim() === name.textContent.trim()).length : 0, rows: facts ? [...facts.children].map(el => Math.round(box(el).height)) : [] }; })()`);
     if (d.state !== "ready" && d.connect) violations.push(`${width}px · 연결 상세 · 지금 시작할 수 없는데(${d.state}) [연결하기]가 있어요`);
     if (d.back !== "/plan/my/apps" || Math.abs(d.backW - MEASURED.head.circle.v) > 1) violations.push(`${width}px · 연결 상세 · ← 가 앱 · 서비스 연결로 가는 44 원이 아니에요(${d.back} · ${d.backW})`);
     if (Math.abs(d.topGap - MEASURED.detail.headTop.v) > 1) violations.push(`${width}px · 연결 상세 · 위 칸이 원 아래 ${MEASURED.detail.headTop.v} 에 있지 않아요(${d.topGap})`);
     if (d.name !== `${MEASURED.detail.nameSize.v}px 700`) violations.push(`${width}px · 연결 상세 · 이름이 19 굵게가 아니에요(${d.name})`);
+    if (d.named !== 1) violations.push(`${width}px · 연결 상세 · 앱 이름이 ${d.named}번 적혀 있어요(한 번만)`);
     if (!d.rows.length || d.rows.some(h => h < MEASURED.detail.rowHeight.v - 1)) violations.push(`${width}px · 연결 상세 · 사실 줄 높이가 ${MEASURED.detail.rowHeight.v} 보다 작아요(${d.rows})`);
   }
   // 목록에 없는 키 → '찾을 수 없어요'(흐름 응답이라 상태 번호 대신 화면 내용으로)

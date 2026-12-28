@@ -18,10 +18,12 @@ import { useGenerationProgress } from "../GenerationProgress";
 import frame from "../chat/page.module.css";
 import hub from "../BusinessHub.module.css";
 import styles from "./Studio.module.css";
+import { useT } from "../../../lib/i18n/client";
 import { GUEST_NEXT_KEY, sendStudioCommand, StudioNavContext, StudioPaneContext, type StudioCommand, type StudioComposeRequest, type StudioEditHandler, type StudioEditPreviewChapters, type StudioEditTarget, type StudioNav, type StudioPane, type StudioPrimary } from "./StudioContext";
 import { homepageOpensFor } from "../../../lib/landing/from-plan";
 import { hydrateFromServer, isSamplePlan, lastHydrationFailed, loadState, setActivePlan, subscribePlanState, subscribePlanTitle, type Plan } from "../../../lib/plan-builder/plan-store";
 import { journeySteps, launchProgress, JOURNEY_ORDER, WORKSPACE_TAB_EVENT, type JourneyState, type JourneyStepId } from "../../../lib/plan-builder/journey";
+import { JOURNEY_SHORT_LABELS } from "../../../lib/plan-builder/journey-steps";
 import { businessChatHref, businessHubState, shouldResumeBusinessChat } from "../../../lib/plan-builder/business-hub";
 import { launchStatus, launchSteps, readLaunch } from "../../../lib/plan-builder/business-launch";
 import { readCoach } from "../../../lib/plan-builder/coach";
@@ -531,6 +533,7 @@ export default function Studio() {
   }, []);
 
   /* 휴대폰 머리의 주 단추 — 칸이 지금 상태로 정한다(useStudioPrimary) */
+  const t = useT();
   const [panePrimary, setPanePrimaries] = useState<Partial<Record<StudioTab, StudioPrimary | null>>>({});
   const setPanePrimary = useCallback((target: StudioTab, next: StudioPrimary | null) => setPanePrimaries(current => ({ ...current, [target]: next })), []);
 
@@ -910,7 +913,7 @@ export default function Studio() {
   </header>;
 
   /*
-   * 휴대폰 머리(시안 MChat) — 대화: ✕(44 원, 첫 화면으로) · 사업명 알약 44 ▾(사업 전환 · 이름 바꾸기) · ›(44 원, 미리보기로).
+   * 휴대폰 머리(시안 MChat) — 대화: ✕(44 원, 첫 화면으로) · 사업명 알약 44 ▾(사업 전환 · 이름 바꾸기) · 열릴 페이지 이름(글 단추 44 — '›'만으로는 어디로 가는지 몰랐다, 2026-12-29 화면 점검).
    * 미리보기도 같은 자리 · 같은 모양: ‹(44 원, 대화로) · 페이지 이름 알약 ▾(페이지 바꾸기 · 도구) · 주 단추. 돌아가기는 늘 왼쪽 위에 있고 아래 막대는 없다(2026-11-10 사장님)
    */
   /* 유지보수 칸 앞쪽이 개업 준비인 동안(공개 전 · 준비가 남음)은 주 단추도 개업 준비 다음 단계 — BusinessWorkspace 의 careOpen · launchFront 와 같은 조건 */
@@ -923,13 +926,15 @@ export default function Studio() {
     <Link className={styles.tool} href="/plan" aria-label="새 대화" title="새 대화"><SquarePen aria-hidden="true" /></Link>
     <Link className={styles.tool} href={`/plan?view=${PLAN_VIEW_ALL}`} aria-label="내 사업" title="내 사업"><LayoutGrid aria-hidden="true" /></Link>
   </>;
+  /* 대화 머리 오른쪽 글 단추 — 자리가 좁아 사업계획서는 짧은 이름 */
+  const headTo = lastRight === "plan" ? JOURNEY_SHORT_LABELS.document : tabLabel(lastRight);
   const mobileHead = chatVisible ? <header className={styles.mHead} data-focus={focus || undefined}>
     <Link className={styles.round44} href="/plan" aria-label="첫 화면으로" title="첫 화면으로"><X aria-hidden="true" /></Link>
     {/* 사업을 찾지 못했거나 로그인이 필요하면 이름 알약 · 미리보기 단추를 두지 않는다 — 가운데 안내 · 단추만(2026-11-29) */}
     {missing ? <span className={styles.grow} /> : <BizMenu planId={planId} title={businessTitle} canRename={!!plan && !isSamplePlan(planId) && !missing} onRenamed={setTitle} className={styles.namePill} align="center"
       label={<><h1 className={styles.bizTitle}>{businessTitle}</h1><ChevronDown aria-hidden="true" /></>} />}
-    {!missing && <button type="button" className={styles.round44} aria-label={`미리보기 보기${anyUnread ? " (새 소식)" : ""}`} title={chatOnly ? "대화를 마치면 열려요" : "미리보기 보기"} disabled={chatOnly || missing} onClick={() => selectTab(lastRight, { focus: "heading" })}>
-      <ChevronRight aria-hidden="true" />{anyUnread && <i className={styles.dot} aria-hidden="true" />}
+    {!missing && <button type="button" className={styles.pane44} aria-label={`${headTo}${anyUnread ? " (새 소식)" : ""}`} title={chatOnly ? "대화를 마치면 열려요" : undefined} disabled={chatOnly || missing} onClick={() => selectTab(lastRight, { focus: "heading" })}>
+      {headTo}{anyUnread && <i className={styles.dot} aria-hidden="true" />}
     </button>}
   </header> : missing ? null : <header className={styles.mHead}>
     <button type="button" className={styles.round44} aria-label={`대화로 돌아가기${unread.includes("chat") ? " (새 소식)" : ""}`} title="대화로 돌아가기" onClick={() => selectTab("chat", { focus: "heading" })}>
@@ -942,7 +947,10 @@ export default function Studio() {
         { key: "tools", heading: "도구", items: toolItems },
       ]} />
     {/* 계획서의 주 단추는 내려받기 하나 — 보기 전환 두 단추는 없앴다(대표 결정 2026-11-30) */}
-    {locks[rightTab] || panePrimary[rightTab]?.hide || rightTab === "plan" && !planTools
+    {isSamplePlan(planId)
+      /* 예시는 구경하는 화면 — 다음 할 일은 하나, 내 사업으로 만들기(2026-12-28 사장님: 샘플로 보여 주고 단추를 누르게). 예전엔 검은 단추가 '다운로드' · '공개하기'라 남의 계획서를 내려받는 것이 할 일처럼 보였다. 내려받기는 이름 알약의 도구에 있다 */
+      ? <Link className={styles.primary44} href="/plan/chat?new=1" data-sample-start="">{t("sample.start")}</Link>
+      : locks[rightTab] || panePrimary[rightTab]?.hide || rightTab === "plan" && !planTools
       /* 칸이 같은 일을 직접 맡는 동안은 자리만 둔다. 아직 쓸 수 없는 주 단추(없는 홈페이지의 '공개하기' · 쓰기 전 계획서의 '내려받기')는 꺼서 보이지 않고 자리만 둔다 — 칸 안 안내가 갈 곳을 말한다 */
       ? <span className={styles.mHeadSpace} aria-hidden="true" />
       /* 공개한 홈페이지의 주 단추는 '공유'(주소 나누기) — 예전엔 공개한 뒤에도 '공개하기' 그대로라 공개가 안 된 줄 알았다(손님 여정 2026-11-30 장면 51).

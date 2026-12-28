@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { useT } from "../../../../lib/i18n/client";
 import { useBackLayer } from "../../../../lib/client/back-stack";
 import { TalkSheet } from "../../../../components/talk-sheet";
@@ -15,6 +15,7 @@ import own from "./integrations.module.css";
 
 /*
  * 앱 · 서비스 연결 › '문자 · 알림톡' · '전자서명' 묶음(lib/integrations/catalog.ts 의 표 그대로). 줄은 앱 줄과 같은 모양(apps.module.css).
+ *   줄은 연결했거나 지금 연결할 수 있는 것만 — 준비 중인 업체는 그리지 않는다
  *   줄을 누르면 아래에서 시트가 열린다 — 할 수 있는 일 한 줄 · 먼저 모을 것 · 가입하러 가기 · 넣을 칸 · [연결]
  *   연결한 뒤   보내는 번호 · 잔액 · 카카오 채널 · [끊기](한 번 더 묻는다)
  *   열쇠는 이 화면에서 서버로 한 번 보낼 뿐 다시 받지 않는다 — 연결한 뒤에는 칸도 끝 네 자리도 보이지 않는다
@@ -29,15 +30,15 @@ export function IntegrationsSection({ items, send, signLink = false, open }: { i
   const tr = useT();
   return <>
     {INTEGRATION_GROUPS.map((group) => {
-      const rows = items.filter((row) => row.group === group.id);
+      const rows = items.filter((row) => row.group === group.id && (row.connection || row.ready));
       const ownLink = group.id === "esign" && signLink;
       if (!rows.length && !ownLink) return null;
       return <section key={group.id} className={styles.group} aria-labelledby={`integrations-${group.id}`} data-integrations-group={group.id}>
         <h2 id={`integrations-${group.id}`} className={styles.groupHead}><b className={styles.groupTitle}>{group.label}</b></h2>
-        {rows.map((row) => <button key={row.id} type="button" className={styles.row} onClick={() => setPicked(row.id)} data-integrations-row={row.id} data-state={row.connection ? "connected" : row.ready ? "ready" : "soon"}>
+        {rows.map((row) => <button key={row.id} type="button" className={styles.row} onClick={() => setPicked(row.id)} data-integrations-row={row.id} data-state={row.connection ? "connected" : "ready"}>
           <AppTile name={row.name} kind="row" />
-          <span className={styles.rowText}><b>{row.name}</b><span>{row.connection ? tr("integ.connected") : row.ready ? row.summary : tr("integ.soon")}</span></span>
-          {row.connection ? <ChevronRight className={styles.rowChevron} strokeWidth={2} aria-label={tr("integ.connected")} /> : <Plus className={styles.rowPlus} strokeWidth={1.5} aria-hidden="true" />}
+          <span className={styles.rowText}><b>{row.name}</b><span>{row.connection ? tr("integ.connected") : row.summary}</span></span>
+          <ChevronRight className={styles.rowChevron} strokeWidth={2} aria-hidden="true" />
         </button>)}
         {ownLink ? <button type="button" className={styles.row} onClick={() => setLinkSheet(true)} data-integrations-row="sign-link" data-state="ready">
           <AppTile name={tr("integ.linkWhy")} kind="row" />

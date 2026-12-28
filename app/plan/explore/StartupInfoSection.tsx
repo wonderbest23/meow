@@ -83,7 +83,7 @@ function NoticeCard({ notice, today, hero, match, t }: { notice: StartupNotice; 
   const days = dDay(notice.endDate, today);
   const range = stageRange(notice);
   const group = groupOf(notice.field);
-  const facts = [notice.org, notice.region, range ? rangeText(range, t) : ""].filter(Boolean).join(" · ");
+  const facts = [t(`explore.startup.group.${group}`), notice.org, notice.region].filter(Boolean).join(" · ");
   const who = noticeKeyChips(notice).map((chip) => chipText(chip, t)).join(" · ");
   return <li className={styles.card} data-hero={hero ? "" : undefined} data-startup-card="" data-startup-notice={notice.id} data-source={notice.source}>
     <a className={styles.cardLink} target="_blank" rel="noopener noreferrer" href={safeHref(notice.url)} aria-label={t("explore.startup.openLabel", { title: notice.title })} data-startup-link="">
@@ -96,7 +96,7 @@ function NoticeCard({ notice, today, hero, match, t }: { notice: StartupNotice; 
         {match ? <span className={styles.verdict} data-verdict={match.verdict} data-startup-verdict={match.verdict}><b>{t(`explore.startup.match.verdict.${match.verdict}`)}</b><span data-startup-why="">{match.reasons.slice(0, 2).map((reason) => reasonText(reason, notice, t)).join(" · ")}</span></span> : null}
         {who ? <span className={styles.who} data-startup-keyrow="">{who}</span> : null}
         {hero && notice.summary ? <span className={styles.summary} data-startup-summary="">{summaryParts(notice.summary).map((part, index) => (part.key ? <b key={index}>{part.text}</b> : part.text))}</span> : null}
-        <span className={styles.facts} data-startup-group={group}>{[t(`explore.startup.group.${group}`), facts].filter(Boolean).join(" · ")}</span>
+        <span className={styles.facts} data-startup-group={group}>{facts}{range ? <> · <span className={styles.whole}>{rangeText(range, t)}</span></> : null}</span>
       </span>
     </a>
   </li>;

@@ -12,7 +12,7 @@ export function HomeWidgetAdd() {
   useEffect(() => { void homeWidgetAddable().then((value) => setMode(value ?? "web")); }, []);
   return <div className={`${styles.v2} ${styles.v2Card} ${styles.v2Widget}`} data-widget-add="">
     <div className={styles.widgetPreview} aria-hidden="true">
-      <span className={styles.widgetFace} />
+      <span className={styles.widgetFace}><img src="/today-startup-mark-2026-128.webp" width="43" height="43" alt="" /></span>
       <span className={styles.widgetName}>오늘창업</span>
       <span className={styles.widgetChat}><MessageCircle size={20} /></span>
       <span className={styles.widgetCall}><Phone size={18} /></span>

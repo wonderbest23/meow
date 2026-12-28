@@ -28,7 +28,7 @@ const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY,
 const OPERATOR: AgentIdentity = { userId: "user-operator", email: "op@example.com", ownerHash: "hash-op" };
 const CUSTOMER: AgentIdentity = { userId: "user-customer", email: "someone@example.com", ownerHash: "hash-someone" };
 const OTHER_OPERATOR: AgentIdentity = { userId: "user-operator-2", email: "op2@example.com", ownerHash: "hash-op2" };
-const coach = { state: { version: "test", messages: [], business: { name: "달빛 반찬" }, fields: [{ key: "offer", value: "수제 반찬 세트" }] } };
+const coach = { state: { version: "test", messages: [], business: { name: "달빛 반찬" }, fields: [{ key: "offer", value: "수제 반찬 세트" }, { key: "capacity", value: "대표자 혼자 / 하루 60개" }] } };
 const PLANS: Record<string, AgentPlan[]> = { "hash-op": [{ id: "plan-1", title: "달빛 반찬", answers: { __business_coach: coach } }], "hash-op2": [{ id: "plan-2", title: "다른 가게", answers: {} }] };
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: Record<string, unknown> | null };
@@ -206,7 +206,7 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.deepEqual(vault, { bizName: "가".repeat(200), brandName: "달빛 반찬", industry: "반찬·도시락 가게", items: "수제 반찬 세트", address: "서울 마포구 시험로 12", taxType: "간이과세", premises: "home", openDate: "2026-12-03", employees: "0명(혼자)" }, "준비 화면과 같은 값 — 계획에서 알아서 채운 값(짐작 포함, 개업일은 한국 시간의 오늘) + 손님이 고친 값(정해진 칸 · 모양만)");
   const wire = JSON.stringify(sent.body);
   for (const leak of [OPERATOR.userId, OPERATOR.email!, OPERATOR.ownerHash, "900101", "010-1234", "홍길동", "남의-가명", KEY]) assert.ok(!wire.includes(leak), `작업 서버로 개인정보 · 계정 정보가 갔다: ${leak}`);
-  assert.deepEqual(runnerVault({ id: "p", title: "", answers: {} }, { rrn: "1", phone: "2" }, new Date("2026-12-02T15:00:00Z")), { premises: "home", openDate: "2026-12-03", employees: "0명(혼자)", taxType: "간이과세" }, "모르는 칸은 버린다 — 이름 없는 계획에서 상호 · 주소를 지어내지 않는다");
+  assert.deepEqual(runnerVault({ id: "p", title: "", answers: {} }, { rrn: "1", phone: "2" }, new Date("2026-12-02T15:00:00Z")), { premises: "home", openDate: "2026-12-03", taxType: "간이과세" }, "모르는 칸은 버린다 — 이름 없는 계획에서 상호 · 주소를 지어내지 않는다");
   assert.equal(runnerVault({ id: "p", title: "가", answers: {} }, { openDate: "2027-01-05", taxType: "일반과세" }).openDate, "2027-01-05", "손님이 고친 값이 짐작보다 먼저");
   assert.match(uncomment(read("../lib/agent/remote/service.ts")), /withTyped\(autoVault\(plan, koreaToday\(now\)\), cleanTyped\(typed\)\)/, "서버 작업에도 준비 화면과 같은 채우기 함수를 쓴다");
   assert.match(uncomment(read("../app/plan/agent/use-agent-plan.ts")), /withTyped\(autoVault\(plan, koreaToday\(\)\), typed\)/, "준비 화면도 같은 함수");

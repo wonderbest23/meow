@@ -115,7 +115,7 @@ async function main() {
     }
     for (const group of menu.MY_MENU_GROUPS) {
       assert.equal(i18n.t("ko", `my.group.${group.id}` as never), group.title);
-      if (group.note) { assert.equal(i18n.t("ko", `my.note.${group.note.id}.title` as never), group.note.title); assert.equal(i18n.t("ko", `my.note.${group.note.id}.line` as never), group.note.line); }
+      if (group.note) { assert.equal(i18n.t("ko", `my.note.${group.note.id}.title` as never), group.note.title); assert.equal(group.note.title, menu.MY_SUB_SCREENS.privacy.title, "안내 카드의 이름 = 여는 화면의 제목"); }
       assert.equal(settings.localGroup(group, "ko"), group, "한국어면 표 그대로(같은 객체)");
     }
     for (const locale of i18n.LOCALES.filter((item) => item !== "ko")) for (const group of menu.MY_MENU_GROUPS) {
@@ -133,10 +133,9 @@ async function main() {
     for (const usage of [{ limit: 30, used: 6, resetAt, source: "counter" as const }, { limit: 30, used: null, resetAt: null, source: "none" as const }, { limit: 0, used: 0, resetAt: null, source: "counter" as const }, { limit: 30, used: 30, resetAt, source: "counter" as const }, { limit: 30, used: 30, resetAt: null, source: "counter" as const }]) {
       assert.deepEqual(settings.usageSummaryIn("ko", usage, now), usageSummary(usage, now), "한국어 사용량 = usageSummary");
       const ko2 = usageSummary(usage, now);
-      if (ko2.percent === null) assert.equal(i18n.t("ko", "my.usage.joined", { headline: ko2.headline, detail: ko2.detail }), `${ko2.headline}. ${ko2.detail}`);
       for (const locale of ["en", "ja", "zh", "vi"] as const) {
         const local = settings.usageSummaryIn(locale, usage, now);
-        assert.deepEqual([local.percent, local.remaining, local.exhausted], [ko2.percent, ko2.remaining, ko2.exhausted], `${locale}: 계산은 같다`);
+        assert.deepEqual([local.percent, local.used, local.limit, local.remaining, local.exhausted], [ko2.percent, ko2.used, ko2.limit, ko2.remaining, ko2.exhausted], `${locale}: 계산은 같다`);
         assert.ok(!HANGUL.test(local.headline + local.detail), `${locale}: 사용량 글이 번역됐다(${local.detail})`);
       }
     }

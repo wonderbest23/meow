@@ -179,7 +179,12 @@ rule("R4 제안서 편집 — 안내 띠는 옅은 기운 줄 · 흰 바탕", ()
   for (const [, selector, inner] of bare(css).matchAll(/([^{}]+?)\s*\{([^}]*)\}/g)) if (/\.notice/.test(selector)) assert.ok(!/--app-warning/.test(inner), `안내 띠에 분홍(경고) 값이 남았다: ${selector.trim()}`);
   // 머리줄은 틀(BusinessAppChrome)이 그린다 — 이 화면 CSS 가 틀의 머리줄을 다시 쓰지 않는다
   assert.ok(!/\.header\b|\.heading\b/.test(bare(css)), "쓰지 않는 예전 자체 머리줄 규칙이 없다(머리줄은 틀 값 하나)");
-  assert.match(view, /<main className=\{frame\.page\}><BusinessAppChrome title=\{view\?\.title \?\? "제안서 편집"\}/);
+  assert.match(view, /<main className=\{frame\.page\}><BusinessAppChrome title=\{view\?\.title \?\? "사업 소개서"\}/);
+  // 이름은 하나(사업 소개서) · 업종은 저장된 값 · 계획서가 없으면 계획서 만들기 하나 · 상태 확인 단추 없음(만드는 중에는 화면이 알아서 다시 읽는다, 2026-12-28)
+  assert.ok(!/제안서|<Select value=\{(?:sector|purpose)\}|제작 상태 다시 확인/.test(view));
+  assert.match(view, /\{!view\.planReady && !view\.generation \? <EmptyState icon=\{FileText\} heading="p" title="사업계획서가 먼저 필요해요" actions=\{<AppButton variant="primary" href=\{`\/plan\/chat\?planId=\$\{encodeURIComponent\(planId\)\}&start=1`\}>사업계획서 만들기/);
+  assert.match(view, /<dt>업종<\/dt><dd>\{view\.industry\}<\/dd>/); assert.match(text("lib/plan-builder/proposal-editor-service.ts"), /industry: documentIndustryLabel\(plan\)/);
+  assert.match(view, /if \(!view\?\.generation \|\| !\["queued", "running"\]\.includes\(view\.generation\.status\)\) return;\s*const timer = setInterval/);
   assert.match(view, /\{message && !\(access && !view\) && <div className=\{styles\.notice\} role="alert"><span>\{message\}<\/span>/);
 });
 

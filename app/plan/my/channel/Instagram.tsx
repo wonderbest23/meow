@@ -45,7 +45,7 @@ function PostLine({ say, post, onCancel }: { say: Say; post: IgPostView; onCance
   </div>;
 }
 
-/** 목록 화면 — 연결 줄 + 인스타그램에 보낸 글 */
+/** 목록 화면 — 연결 줄(지금 연결할 수 있을 때만) + 인스타그램에 보낸 글 */
 export function InstagramBox({ say, ig, reload }: { say: Say; ig: IgView; reload: () => Promise<void> }) {
   const [said, setSaid] = useState(""), [sure, setSure] = useState(false), [busy, setBusy] = useState(false);
   // 인스타그램에서 돌아온 길(?ig=connected · 실패 이름) — 한 번 말하고 주소에서 지운다
@@ -69,18 +69,21 @@ export function InstagramBox({ say, ig, reload }: { say: Say; ig: IgView; reload
     await reload();
     setSaid(done.ok ? say("channel.ig.canceled") : say(igErrorKey(done.code)));
   }
+  // 지금 연결할 수 없고(앱 · 서비스 연결 화면도 '준비 중') 보여 줄 글도 없으면 칸을 그리지 않는다 — 안 되는 연결을 권하지 않는다
+  const offer = !ig.account && ig.ready;
+  if (!ig.account && !offer && !ig.posts.length && !said) return null;
   return <section className={styles.ig} data-ig-box={ig.account ? "connected" : "open"}>
     {ig.account ? <div className={styles.igHead}>
       <b className={styles.igName} data-ig-name="">{ig.via === "browser" ? say("channel.ig.b.connected") : say("channel.ig.connected", { name: nameOf(ig) })}</b>
       {ig.account.reconnect ? <AppButton variant="secondary" onClick={connectVia(ig)} data-ig-reconnect="">{say("channel.ig.reconnect")}</AppButton>
         : ig.via === "browser" ? <AppButton variant="text" onClick={connectVia(ig)} data-ig-manage="">{say("channel.ig.manage")}</AppButton>
           : <AppButton variant="text" onClick={() => void disconnect()} loading={busy} data-ig-disconnect="">{say(sure ? "channel.ig.disconnect.sure" : "channel.ig.disconnect")}</AppButton>}
-    </div> : <div className={styles.igHead}>
+    </div> : offer ? <div className={styles.igHead}>
       <b className={styles.igName}>{say("channel.ig.connect.title")}</b>
-      {ig.ready ? <AppButton variant="secondary" onClick={connectVia(ig)} data-ig-connect="">{say("channel.ig.connect")}</AppButton> : null}
-    </div>}
+      <AppButton variant="secondary" onClick={connectVia(ig)} data-ig-connect="">{say("channel.ig.connect")}</AppButton>
+    </div> : null}
     {ig.account?.reconnect ? <p className={styles.note}>{say("channel.ig.err.reconnect")}</p> : null}
-    {!ig.account ? <p className={styles.note}>{say(ig.ready ? (ig.via === "browser" ? "channel.ig.b.connect.line" : "channel.ig.connect.line") : "channel.ig.err.notReady")}</p> : null}
+    {offer ? <p className={styles.note}>{say(ig.via === "browser" ? "channel.ig.b.connect.line" : "channel.ig.connect.line")}</p> : null}
     <p className={styles.said} role="status" data-ig-said="">{said}</p>
     {ig.posts.length ? <div className={styles.igPosts} data-ig-posts="">
       <p className={styles.fieldLabel}>{say("channel.ig.sent.title")}</p>

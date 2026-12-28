@@ -35,7 +35,8 @@ assert.equal(proposalEntryState({ job: null, editable: false, generationEnabled:
 const ready = { ...failed, status: "complete" as const, phase: "ready" as const, ready: true };
 assert.equal(proposalEntryState({ job: ready, editable: true, generationEnabled: false }).action, "initialize", "Existing verified editor results remain usable when generation is closed");
 assert.equal(proposalEntryState({ job: ready, editable: false, generationEnabled: false }).action, "blocked", "Legacy PPT is not an editable v2 proposal");
-assert.match(proposalEntryState({ job: ready, editable: false, generationEnabled: true }).label, /새 형식/);
+assert.match(proposalEntryState({ job: ready, editable: false, generationEnabled: true }).label, /^다시 만들기$/);
+assert.match(proposalEntryState({ job: ready, editable: false, generationEnabled: true }).message, /다운로드할 수 있어요.*편집하려면 다시 만들어야/, "Legacy PPT stays downloadable and says why it must be remade");
 for (const status of ["queued", "running"] as const) {
   const active = proposalEntryState({ job: { ...failed, status, phase: "reviewing" }, editable: false, generationEnabled: false });
   assert.equal(active.action, "wait");

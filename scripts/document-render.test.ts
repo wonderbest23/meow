@@ -4,6 +4,7 @@ import JSZip from "jszip";
 import { lexPlanMarkdown, renderPlanMarkdown, splitLeadLabel } from "../lib/plan-builder/markdown";
 import { overviewFields } from "../lib/plan-builder/document-context";
 import { officialDate } from "../lib/delivery/official-date";
+import { chartToSvg, type ChartSpec } from "../lib/plan-builder/chart";
 import { restoreRangeTildes } from "../lib/plan-builder/range-tildes";
 import { isAmountCell, isShortCell, tableHeaderLabels, withTableCellLabels } from "../lib/plan-builder/table-cells";
 import { splitCircledSteps } from "../lib/plan-builder/text-steps";
@@ -107,6 +108,24 @@ async function main() {
   assert.equal(withTableCellLabels(headless), headless);
   assert.deepEqual(tableHeaderLabels([{ header: true, text: " 주차 " }, { header: true, text: "할\n일" }]), ["주차", "할 일"]);
   assert.equal(tableHeaderLabels([{ header: true, text: "월" }, { header: false, text: "매출" }]), null);
+
+  // 굵은 글 뒤에 조사가 바로 붙는다 — 닫는 별표 앞이 괄호 · 따옴표 · % 면 화면과 파일에 별표가 그대로 보였다(2026-12-29 화면 점검, 예시 셋)
+  for (const [line, bold] of [["취약한 때는 **개점 초기(개점 후 1~3개월)**입니다.", "개점 초기(개점 후 1~3개월)"], [`**6번 "어디서 보고 오셨나요?"**를 더합니다.`, `6번 "어디서 보고 오셨나요?"`], ["부차 목표인 **재구매율 25%**는 다릅니다.", "재구매율 25%"], [`핵심은**"맛"**이에요. **둘째**도 있어요.`, `"맛"`]] as Array<[string, string]>) {
+    const drawn = await renderPlanMarkdown(line), strong = drawn.match(/<strong>([\s\S]*?)<\/strong>/)?.[1]?.replaceAll("&quot;", '"');
+    assert.deepEqual([strong, drawn.includes("**")], [bold, false], line);
+    assert.equal((lexPlanMarkdown(line)[0] as Tokens.Paragraph).tokens.find(token => token.type === "strong")?.raw, `**${bold}**`, `받는 파일도: ${line}`);
+  }
+  for (const line of ["별 두 개 ** 는 그대로", "2 ** 3 ** 4", "***둘 다***"]) assert.ok(!/<strong>\s|\s<\/strong>/.test(await renderPlanMarkdown(line)), line);
+  // 계획서 글을 그리는 곳은 이 규칙이 든 분해기만 쓴다 — 따로 부른 곳은 별표와 물결(2~3곳)이 깨졌다
+  assert.doesNotMatch(readFileSync(new URL("../components/delivery-document-preview.tsx", import.meta.url), "utf8"), /import \{ marked/);
+
+  // 그래프의 글자는 그림 안에 있고 이웃과 겹치지 않는다 — 끝 이름표 '12개월차'의 '차'가 잘렸다(2026-12-29)
+  for (const count of [6, 11, 12, 24]) for (const kind of ["monthly", "cumulative"] as const) {
+    const svg = chartToSvg({ kind, title: "통장 잔고", points: Array.from({ length: count }, (_, index) => ({ label: `${index + 1}개월차`, value: (index - 3) * 1_000_000 })) } as ChartSpec);
+    const labels = [...svg.matchAll(/<text x="([\d.]+)" y="280\.0"[^>]*>([^<]+)</g)].map(([, at, text]) => ({ at: Number(at), half: (text!.replace(/[0-9]/g, "").length * 12 + text!.replace(/[^0-9]/g, "").length * 7) / 2 }));
+    assert.ok(labels.length >= 3, `${count}: 이름표를 읽었다`);
+    for (const [index, one] of labels.entries()) { assert.ok(one.at + one.half <= 720 && one.at - one.half >= 0, `${count}달: 이름표가 그림 밖으로 나간다(${one.at} ± ${one.half})`); if (index) assert.ok(one.at - one.half >= labels[index - 1]!.at + labels[index - 1]!.half, `${count}달: 이웃 이름표와 겹친다`); }
+  }
 
   // 6. Workspace summary steps.
   const split = splitCircledSteps("소량 굽는 안이에요. 운영 순서는 ① 단지 직장인이 몇 시에 사는지 확인 ② 원가 시험 ③ 네이버 플레이스에 가게 등록이에요.");

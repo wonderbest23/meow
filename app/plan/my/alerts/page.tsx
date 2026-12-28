@@ -57,11 +57,10 @@ export default async function AlertsPage() {
       <div className={styles.v2List}>
         {ALERT_LINKS.map((link) => {
           const Icon = LINK_ICONS[link.id] ?? Bell;
-          return <Link key={link.id} className={styles.v2Row} href={link.href} aria-describedby={`my-alert-${link.id}`} data-my-alert-link={link.id}>
+          return <Link key={link.id} className={styles.v2Row} href={link.href} data-my-alert-link={link.id}>
             <Icon className={styles.v2Icon} aria-hidden="true" />
             <span className={styles.v2Text}>
               <span className={styles.v2Title}>{link.label}</span>
-              <span id={`my-alert-${link.id}`} className={styles.v2Line}>{link.line}</span>
             </span>
             <ChevronRight className={styles.v2Chev} aria-hidden="true" />
           </Link>;

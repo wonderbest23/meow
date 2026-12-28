@@ -12,15 +12,14 @@
 :global(html[data-app-theme="dark"]) :is(.pill, .level, .addCard) { --rest-accent: var(--ui-accent); --rest-fill: var(--ui-fill); --rest-on-fill: var(--ui-on-fill); }
 .head { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 0 0 8px; }
 .title { display: flex; gap: 4px; margin: 0; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; }
-.invite { display: grid; place-items: center; width: 48px; height: 48px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ui-icon); cursor: pointer; }
-.invite svg { width: 20px; height: 20px; }
+.invite { flex: none; min-height: 48px; margin-left: auto; padding: 0; border: 0; border-radius: var(--ui-r); background: none; color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.invite:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .who { display: grid; flex: 1; min-width: 0; }
 .sub { overflow: hidden; color: var(--ui-sub); font-size: 13px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .acts { display: flex; flex: none; gap: 6px; }
 .pill { height: 32px; padding: 0 12px; border: 0; border-radius: var(--ui-r); background: var(--ui-chip); color: var(--ui-ink); font-size: 15px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .pill[data-strong] { background: var(--rest-fill); color: var(--ui-on-fill); }
 .pill:disabled { opacity: .5; cursor: default; }
-.note { margin: 0; padding: 4px 8px 16px; color: var(--ui-sub); font-size: 14px; line-height: 18px; word-break: keep-all; }
 .error { margin: 0; padding: 0 8px 12px; color: var(--ui-danger); font-size: 14px; line-height: 18px; word-break: keep-all; }
 .subHead { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 44px; padding: 0 8px; border: 0; border-top: 1px solid var(--ui-card-line); background: none; color: var(--ui-sub); font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
 .subHead svg { width: 16px; height: 16px; margin-left: auto; transition: transform .15s ease-out; }

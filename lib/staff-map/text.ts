@@ -7,9 +7,6 @@ import type { Cadence, DelegateLevel, EvidenceKind, GapHint, GapKind, PeopleKind
 export const WORK_MAP_TEXT = {
   title: "업무 지도",
   back: "사람으로 돌아가기",
-  entryTitle: "업무 지도 만들기",
-  entryLine: "구글 드라이브와 메일을 한 번 훑어 되풀이하는 일을 찾아요.",
-  entryButton: "업무 지도",
   connectTitle: "드라이브 · 메일을 한 번 훑어요",
   connectRows: [
     { label: "수집 항목", value: "최근 90일 파일 이름 · 종류 · 날짜, 메일 제목 · 상대" },

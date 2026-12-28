@@ -10,7 +10,7 @@ import { openSupportChat } from "../../lib/client/open-support-chat";
 import { useDialogFocus } from "../../components/use-dialog-focus";
 import { accountInitial, accountName, type Account } from "./use-account";
 import styles from "./ProfileMenu.module.css";
-import { TALK_ENTRY_LABEL, TALK_HOME } from "../../lib/talk/entry";
+import { MY_LABEL, TALK_ENTRY_LABEL, TALK_HOME } from "../../lib/talk/entry";
 import { useTalkEntry } from "./use-talk-entry";
 
 /*
@@ -85,12 +85,12 @@ export default function ProfileMenu({ open, onClose, account, unanswered, inquir
           </>}
         {/* '내 사업 메뉴' 줄도 뺐다 — 아래 탭 '내 사업'과 같은 곳이다 */}
         {!signedIn && <div className={styles.hr} />}
-        {/* 네 줄만(2026-11-15 사장님: 복잡한 것은 자른다) — 프로필 · 이용 안내 · 화면 설정은 '계정 설정' 안에 있다 */}
+        {/* 네 줄만(2026-11-15 사장님: 복잡한 것은 자른다) — 프로필 · 이용 안내 · 화면 설정은 설정 안에 있다 */}
         {/* 대화를 쓸 수 있는 계정(지금은 운영자)의 휴대폰 시트에만 맨 위 '대화' 한 줄 — 손님 시트는 그대로 네 줄 */}
         {signedIn && anchor === "sheet" && talk?.open && row(TALK_HOME, <MessageCircle aria-hidden="true" />, TALK_ENTRY_LABEL, null, true)}
         {signedIn && <>
-          {/* 계정 설정 — 휴대폰은 전체 화면 목록(시안 MSettings: 내 계정 · 환경설정 · 보안 · 기기 및 앱), PC 는 설정 메뉴가 있는 내 계정 화면 */}
-          {row(anchor === "sheet" ? "/plan/settings" : "/plan/me#me-info", <Settings aria-hidden="true" />, "계정 설정", null, anchor === "sheet")}
+          {/* 휴대폰은 '내 설정'(열 수 없는 계정은 서버가 내 계정으로 — lib/prefs/settings-home.ts), PC 는 내 계정 화면 */}
+          {row(anchor === "sheet" ? "/plan/settings" : "/plan/me#me-info", <Settings aria-hidden="true" />, anchor === "sheet" ? MY_LABEL : "계정 설정", null, anchor === "sheet")}
           {row("/plan/me#me-payments", <CreditCard aria-hidden="true" />, "결제 내역")}
         </>}
         {row("/account/support", <CircleHelp aria-hidden="true" />, "고객센터", null, true, support)}

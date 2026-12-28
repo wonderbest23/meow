@@ -58,7 +58,7 @@ export function proposalRewriteRuntime(ownerHash: string): RewriteRuntime | null
 function makePreview(ownerHash: string, planId: string, state: ServerPlanState, plan: ServerPlan, saved: SavedProposal, target: RewriteTarget | null): RewritePreview {
   const latest = sourceFor(state, plan, saved);
   const document = proposalReviewDocument(plan, saved.document);
-  if (latest.fingerprint === saved.fingerprint && !document.retainedSlideIds?.length) throw new ProposalError("no_source_change", "저장된 제안서와 원문이 같아요");
+  if (latest.fingerprint === saved.fingerprint && !document.retainedSlideIds?.length) throw new ProposalError("no_source_change", "저장된 사업 소개서와 원문이 같아요");
   const impact = previewProposalSourceChange(document, latest.source);
   if (!impact.affected.length) throw new ProposalError("no_affected_slides", "이 변경과 연결된 페이지가 없어요. 결과물 연동 화면에서 전체 범위를 확인해 주세요");
   const byName = new Map(saved.document.source.sections.map(section => [`${section.chapterTitle} · ${section.sectionTitle}`, section.markdown]));
@@ -79,7 +79,7 @@ export async function previewProposalRewrite(ownerHash: string, planId: string, 
   const state = await loadPlanState(ownerHash), plan = state.plans.find(item => item.id === planId);
   if (!plan) throw new ProposalError("not_found", "이 사업을 찾을 수 없어요", 404);
   const saved = readSavedProposal(plan.answers);
-  if (!saved) throw new ProposalError("not_initialized", "저장된 제안서를 먼저 열어 주세요");
+  if (!saved) throw new ProposalError("not_initialized", "저장된 사업 소개서를 먼저 열어 주세요");
   return makePreview(ownerHash, planId, state, plan, saved, runtime?.target ?? null);
 }
 

@@ -74,7 +74,7 @@ export default function ProposalCanvas({ scene, selected, onSelect, onChange, re
       : { ...b, x: Math.max(0, Math.min(13.33 - b.w, b.x + dx)), y: Math.max(0, Math.min(7.5 - b.h, b.y + dy)) };
     onChange(current.element, next);
   }
-  return <div ref={root} className={styles.canvas} aria-label="제안서 슬라이드 미리보기">
+  return <div ref={root} className={styles.canvas} aria-label="사업 소개서 슬라이드 미리보기">
     <svg viewBox="0 0 1333 750" aria-hidden="true"><rect width="1333" height="750" fill={`#${scene.background}`} />{scene.nodes.map(node => <Node key={node.id} node={node} />)}</svg>
     {!readOnly && scene.nodes.flatMap((node, index) => {
       if (!("element" in node && node.element)) return [];

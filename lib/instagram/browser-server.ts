@@ -30,8 +30,9 @@ export const browserDeps: BrowserDeps = {
   images: () => instagramDeps.images(),
   admit: (ownerHash, limit) => instagramDeps.admit(ownerHash, limit),
   async connection(who) {
-    // 합성 미리보기(운영에서는 늘 거짓 — 금고도 작업 서버도 없다): 화면의 두 상태를 눌러 볼 수 있게 환경 값으로 고른다
-    if (serverPersistenceMode() === "demo-memory" && syntheticPreviewEnabled()) return { connected: process.env.INSTAGRAM_BROWSER_PREVIEW === "connected", canConnect: true };
+    // 합성 미리보기(운영에서는 늘 거짓 — 금고도 작업 서버도 없다): 환경 값을 준 때만 두 상태(ready · connected)를 눌러 본다. 안 주면 앱 · 서비스 연결 화면과 같은 답(두 화면이 다른 말을 하지 않게)
+    const preview = serverPersistenceMode() === "demo-memory" && syntheticPreviewEnabled() ? process.env.INSTAGRAM_BROWSER_PREVIEW : undefined;
+    if (preview === "ready" || preview === "connected") return { connected: preview === "connected", canConnect: true };
     const listed = await listConnections(agentOf(who), { ...agentDeps, vault: agentVaultStore() });
     if (!("items" in listed.body)) return { connected: false, canConnect: false };
     return { connected: listed.body.items.some((item) => item.id === "instagram" && item.connected), canConnect: listed.body.canConnect };

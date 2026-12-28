@@ -10,6 +10,8 @@ import { readFileSync } from "node:fs";
  *   d) 대화방 · 추가 대화     알림 · 고정(5개까지) · 이름 · 보관 · 나가기 · 지우기(서버 대화 기록이 있으면 실제로 지운다) · 남의 것과 섞이지 않음
  *   e) 신고                  1:1 문의로 보낸다 · 그림은 data:image 만 3장까지 · 못 보내면 '보냈다'고 하지 않는다
  *   f) 복사 · 공유            민감한 글(인증번호 · 카드 · 계좌)은 1분 뒤 비우기 · 말풍선 복사도 같은 함수를 쓴다(TalkPress)
+ *   화) 화면                닫았다 — 정한 언어 · 탭 순서를 읽는 곳이 없었다(2026-12-29 화면 점검). 주소는 내 설정으로 가고 서버 길은 그대로
+ *   공) 대화의 복사 · 그림 카드  화면을 닫아도 돈다(TalkPress 의 복사 · share_screenshot → share-card → 공유창)
  *   g) 문 · 스위치 · 표       기본 꺼짐 · 운영자 문 · 공유 카드도 같은 문 · 동의표 · 운영 상태 · 탈퇴
  */
 const failures: string[] = [];
@@ -88,11 +90,36 @@ async function main() {
     assert.match(read("app/plan/talk/TalkPress.tsx"), /await copyText\(target\.text\)/);
     assert.ok(!/navigator\.clipboard\.writeText\(target\.text\)/.test(read("app/plan/talk/TalkPress.tsx")));
   });
+  await rule("화) 화면은 닫혔다 — 주소는 내 설정으로 · 제목이 잠깐도 보이지 않는다", () => {
+    const page = read("app/plan/my/app-prefs/page.tsx");
+    assert.match(page, /redirect\(settingsHome\(\(await talkPageGate\(\)\)\.ok, \(await headers\(\)\)\.get\("user-agent"\)\)\);/);
+    for (const path of ["page.tsx", "loading.tsx"]) assert.doesNotMatch(read(`app/plan/my/app-prefs/${path}`), /title=|Panel|SubScreen|앱 설정/, `${path}: 닫은 화면을 그리지 않는다`);
+    assert.match(read("app/plan/my/app-prefs/loading.tsx"), /export \{ default \} from "\.\.\/loading";/, "옮겨 갈 내 설정의 머리");
+  });
+  await rule("공) 화면을 닫아도 대화의 복사 · 그림 카드 공유는 돈다", async () => {
+    const { copyText, shareCard, runClientEffect } = await import("../lib/app-prefs/share-client");
+    const written: string[] = [], timers: number[] = [], shared: Array<{ files?: File[]; text?: string }> = [], asked: string[] = [];
+    const old = { navigator: Object.getOwnPropertyDescriptor(globalThis, "navigator"), window: Object.getOwnPropertyDescriptor(globalThis, "window"), fetch: globalThis.fetch };
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async (text: string) => { written.push(text); }, readText: async () => written.at(-1) }, canShare: () => true, share: async (data: { files?: File[]; text?: string }) => { shared.push(data); } } });
+    Object.defineProperty(globalThis, "window", { configurable: true, value: { setTimeout: (_run: () => void, ms: number) => timers.push(ms) } });
+    globalThis.fetch = (async (url: string) => { asked.push(url); return new Response(new Blob(["png"], { type: "image/png" })); }) as typeof fetch;
+    try {
+      assert.equal(await copyText("내일 3시에 가게 열어요"), true); assert.deepEqual([written, timers], [["내일 3시에 가게 열어요"], []]);
+      assert.equal(await copyText("인증번호 482913"), true); assert.deepEqual(timers, [60_000], "민감한 글은 1분 뒤 비운다");
+      assert.equal(await shareCard("/api/app-prefs/share-card?text=a", ""), "shared"); assert.equal(shared[0]!.files?.[0]?.type, "image/png");
+      const made = await run("o-a", "share_screenshot", { message: "안녕" });
+      await runClientEffect((made.result as unknown as { data: Record<string, unknown> }).data);
+      assert.deepEqual(asked, ["/api/app-prefs/share-card?text=a", `/api/app-prefs/share-card?text=${encodeURIComponent("안녕")}`]); assert.equal(shared.length, asked.length, "서버 동작 → 그림 카드 → 공유창");
+    } finally {
+      for (const name of ["navigator", "window"] as const) { const before = old[name]; if (before) Object.defineProperty(globalThis, name, before); else Reflect.deleteProperty(globalThis, name); }
+      globalThis.fetch = old.fetch;
+    }
+  });
   await rule("g) 문 · 스위치 · 표 · 탈퇴", () => {
     assert.equal(appPrefsEnabled({}), false); assert.equal(appPrefsEnabled({ APP_PREFS_ENABLED: "1" }), true);
     assert.match(read("app/api/app-prefs/route.ts"), /systemActionsHandlers\(/);
     assert.match(read("app/api/app-prefs/share-card/route.tsx"), /systemActionsGate\(\(\) => appPrefsEnabled\(\)\)/);
-    assert.match(read("app/plan/my/app-prefs/page.tsx"), /!gate\.sees \|\| !appPrefsEnabled\(\)/);
+    assert.match(read("app/api/app-prefs/route.ts"), /enabled: \(\) => appPrefsEnabled\(\)/);
     assert.match(read("lib/consent/ai-routes.ts"), /path: "\/api\/app-prefs"/);
     assert.match(read("lib/schema-readiness.ts"), /app_prefs_docs.*onlyWhen: \{ env: "APP_PREFS_ENABLED"/);
     assert.match(read("lib/account-delete.ts"), /optionalDelete\("app_prefs_docs", "owner_hash", ownerHash\)/);

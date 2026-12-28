@@ -183,7 +183,7 @@ assert.match(landingDraftFromPlan({ ...unknownBusiness, business: { ...unknownBu
 assert.equal(landingDraftFromPlan(unknownBusiness).heroImageUrl, "");
 assert.equal(landingDraftFromPlan(unknownBusiness).pageData?.businessContent?.image, "");
 assert.match(landingDraftFromPlan({ ...unknownBusiness, business: { ...unknownBusiness.business, industry: "커피 전문점" } }).heroImageUrl, /unsplash/);
-assert.match(landingDraftFromPlan({ ...unknownBusiness, answers: { ...unknownBusiness.answers, "market/products": { main_offer: "주 2회 국·반찬 4종 정기배송" } } }).heroImageUrl, /1498654896293/, "offer text picks the food set");
+assert.match(landingDraftFromPlan({ ...unknownBusiness, answers: { ...unknownBusiness.answers, "market/products": { main_offer: "주 2회 국·반찬 4종 정기배송" } } }).heroImageUrl, /1783254995749/, "offer text picks the side-dish set");
 assert.match(withIdentity.slug, /^kapepideu-[0-9a-f]{4}$/);
 
 console.log("landing-from-plan: all assertions passed");

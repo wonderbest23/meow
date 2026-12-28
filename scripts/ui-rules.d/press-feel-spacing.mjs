@@ -306,6 +306,8 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
   const wordsToWrapLink = () => page.evaluate((word) => {
     const span = document.querySelector("[data-talk-band] span"), node = span?.firstChild, link = span?.querySelector("[data-talk-band-link]");
     if (!node || node.nodeType !== Node.TEXT_NODE || !link) return 0;
+    // 끝줄에 한 낱말만 남기지 않는 줄바꿈(globals.css text-wrap-style)이 켜져 있으면 링크만 넘어가는 장면이 안 생긴다 — 이 장면을 만들 때만 끈다(아래에서 되돌린다). 그 줄바꿈을 모르는 옛 브라우저에서는 이 장면이 실제로 나온다
+    span.style.setProperty("text-wrap-style", "auto");
     const kept = node.textContent;
     try {
       for (let count = 2; count <= 120; count++) {
@@ -516,6 +518,7 @@ export default async function pressFeelSpacing({ page, BASE, width, check, viola
         const wrapped = (await measure()).band;
         await shot(`band-link-linestart-${at}`);
         if (kept !== null) await setBandText(kept);
+        await page.evaluate(() => document.querySelector("[data-talk-band] span")?.style.removeProperty("text-wrap-style"));
         const rows = wrapped?.lines ?? [], last = rows[rows.length - 1];
         if (!wrapped?.link || rows.length < 2 || Math.abs(last.left - wrapped.link.left) > 0.5) fail(`${where}: 검사 못 함 — [동의하기]가 줄 맨 앞에 오지 않았어요(${rows.length}줄)`);
         else if (Math.abs(wrapped.link.left - rows[0].left) > 1) fail(`${where}: 줄 맨 앞에 온 [동의하기]가 글 줄과 시작점이 달라요(글 ${Math.round(rows[0].left)} · 링크 ${Math.round(wrapped.link.left)}) — 링크 앞 간격은 줄 맨 앞에서 0 이어야 해요`);

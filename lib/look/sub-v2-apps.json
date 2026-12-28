@@ -20,8 +20,7 @@
     "--v2-name-size": "14px",
     "--v2-badge": "20px",
     "--v2-badge-inset": "6px",
-    "--v2-badge-icon": "12px",
-    "--v2-plus": "16px"
+    "--v2-badge-icon": "12px"
   },
   "accentDark": "var(--ui-accent)",
   "onFill": "var(--ui-on-fill)",
@@ -46,7 +45,6 @@
     "nameSize": 14,
     "nameTop": 8,
     "badge": 20,
-    "badgeInset": 6,
-    "plus": 16
+    "badgeInset": 6
   }
 }

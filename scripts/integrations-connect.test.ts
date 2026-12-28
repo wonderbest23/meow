@@ -80,6 +80,8 @@ await rule("1) 표 — ready 줄마다 확인 조회 · 칸 · 준비 · 가입 
     assert.match(row.signupUrl, /^https:\/\//); assert.match(row.priceUrl, /^https:\/\//); assert.match(row.docsUrl, /^https:\/\//);
     assert.ok(row.jobs.length >= 1);
   }
+  // 목록에 보이는 업체의 설명은 375px 한 줄에 다 들어가는 짧은 말(잘리면 끝까지 읽을 수 없다)
+  for (const row of INTEGRATIONS.filter((item) => !item.hidden)) assert.ok([...row.summary].length <= 20, `${row.id}: 목록 설명은 20자 안 — ${row.summary}`);
   const solapi = findIntegration("solapi")!;
   assert.ok(solapi.prices && solapi.prices.checked && solapi.prices.source && solapi.prices.vat, "단가는 출처 · 확인한 날 · 부가세와 함께");
   assert.deepEqual(providersFor("sms", {}).map((row) => row.id), ["solapi"], "중계가 없으면 알리고는 보내는 길에 쓰이지 않는다");
@@ -216,6 +218,7 @@ await rule("10) 화면 — 묶음 두 개 · 시트 부품 · 연결 뒤 상태 
   assert.ok(existsSync(join(ROOT, "app/plan/my/apps/IntegrationsSection.tsx")));
   const screen = read("app/plan/my/apps/IntegrationsSection.tsx");
   for (const mark of ["data-integrations-group", "data-integrations-row", "data-integrations-sheet", "data-integrations-signup", "data-integrations-field", "data-integrations-connect", "data-integrations-status", "data-integrations-cut", "data-integrations-cut-yes", "data-integrations-cut-no"]) assert.ok(screen.includes(mark), `화면 부품 ${mark}`);
+  assert.match(screen, /items\.filter\(\(row\) => row\.group === group\.id && \(row\.connection \|\| row\.ready\)\)/, "줄은 연결했거나 지금 연결할 수 있는 것만 — 준비 중인 업체에 + 를 그리지 않는다"); assert.doesNotMatch(screen, /integ\.soon/);
   assert.match(screen, /item\.summary/, "할 수 있는 일 한 줄"); assert.match(screen, /item\.prepare\.map/, "먼저 모을 것"); assert.match(screen, /rel="noopener noreferrer"/);
   assert.match(screen, /onClick=\{\(\) => setAsking\(true\)\}[^>]*data-integrations-cut=/, "끊기는 한 번 더 묻는다");
   assert.match(screen, /field\.secret \? "password"/, "비밀 칸은 가린 입력");

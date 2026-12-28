@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
  *   T2 스위치 화면  AI 국외 이전 동의 · 앱 잠금(개인정보 › 앱 잠금)은 대표 카드, 앱 잠금 스위치 둘은 선으로 나눈 줄(앞 선 아이콘 · 제목과 설명 · 오른쪽 스위치)
  *   T3 단계 · 위젯 · 개인정보 안내  테두리 대표 카드 · 옅은 기운 요약 · 검정 단추 · 선으로 나눈 안내 줄 · 꺾쇠 줄
  *   T4 연결 권한 · 기기 · 2단계 인증 · 금고 기록  테두리 줄 · 대표 카드 · 묶음 이름 + 선으로 나눈 줄 · 검정 단추
- *   T5 서버가 보낸 화면(운영자 화면 다섯)  묶음 이름 + 선으로 나눈 줄 · 강조색 글 네모 단추(가는 테)
+ *   T5 서버가 보낸 화면(운영자 화면 셋)  묶음 이름 + 선으로 나눈 줄 · 강조색 글 네모 단추(가는 테)
  *   T6 색           고정 색(#hex · rgb) 없이 토큰만 · 강조색 글 = --ui-accent · 채운 단추 = --ui-fill + --ui-on-fill(두 테마) · 초점 테두리 · 누르는 자리 44
  *   T7 그대로       배선(data-* · 저장 길 · 잠금 조건 · 줄 차례) · 다른 화면이 같이 쓰는 부품(막대 · 6칸 코드 · 로그인 쪽 단추)
  * 실제 화면에서 재는 쪽은 scripts/ui-rules.mjs(MEASURED_AUTONOMY) · scripts/ui-rules-measured-values-2.mjs · scripts/ui-rules-safe-area.mjs · scripts/ui-rules.d/connection-settings.mjs.
@@ -101,15 +101,15 @@ rule("T3 단계 · 위젯 · 개인정보 안내 — 테두리 대표 카드 · 
   assert.equal(line["font-size"], V.summaryLine); assert.equal(line["line-height"], V.summaryLineHeight); assert.equal(line.color, R.note.color); assert.equal(line.margin, `${V.summaryGap} 0 0`);
   const levelNote = decl(css, ".v2LevelNote");
   assert.equal(levelNote["font-size"], V.note); assert.equal(levelNote.color, R.note.color); assert.ok(levelNote.margin.startsWith(`${V.noteTop} `));
-  const link = decl(css, ".v2Link");
-  assert.equal(link.color, L.accent); assert.equal(link["min-height"], V.linkMinHeight); assert.equal(link["font-weight"], V.linkWeight); assert.ok(px(link["min-height"]) >= L.tap, "링크 누르는 자리");
   assert.equal(px(V.cardPadding.split(" ")[0]), px(R.seen.level.cardPadTop)); assert.equal(V.summaryRadius, E.card.radius); assert.deepEqual([R.seen.level.summaryRadius, R.seen.level.cardRadius], [E.tokens["--ui-r"], E.tokens["--ui-r"]], "화면에서 재는 모서리 = 새 모양 토큰의 값"); assert.equal(px(V.summaryGap), R.seen.level.summaryGap); assert.equal(px(V.noteTop), R.seen.level.noteTop);
   // 카드 테두리 1 + 안쪽 15 + 막대 좌우 8 = 화면 규칙이 재는 24
   assert.equal(px(R.seen.level.cardBorder) + px(V.cardPadding.split(" ")[1]) + px(decl(css, ".slider")["margin-inline"]), R.seen.level.sliderSide);
 
   const slider = text("app/plan/my/AutonomySlider.tsx");
-  uses(slider, "styles", ["v2", "v2Card", "v2LevelCard", "v2Summary", "v2LevelNote", "v2Link", "slider", "track", "fill", "dot", "thumb", "range", "stops", "saveNote"], "얼마나 맡기실래요");
-  drops(slider, "styles", ["levelCard", "summary", "levelNote", "levelLink"], "얼마나 맡기실래요");
+  uses(slider, "styles", ["v2", "v2Card", "v2LevelCard", "v2Summary", "v2LevelNote", "slider", "track", "fill", "dot", "thumb", "range", "stops", "saveNote"], "얼마나 맡기실래요");
+  drops(slider, "styles", ["levelCard", "summary", "levelNote", "levelLink", "v2Link"], "얼마나 맡기실래요");
+  // 바꾸는 길은 손잡이 하나 — AI 는 단계를 바꾸지 못하니 대화로 가는 링크를 두지 않는다. 아래 안내는 한 줄뿐
+  assert.doesNotMatch(slider, /\/plan\/talk"|<Link/, "단계 화면에 대화로 바꾸는 링크가 없다"); assert.match(slider, /data-my-autonomy-note="">\{ALWAYS_ASK_LINE\}<\/p>/, "안내 = ALWAYS_ASK_LINE 한 줄"); assert.ok(!css.includes(".v2Link"), "쓰지 않는 링크 모양을 남기지 않는다");
   const autonomy = text("app/plan/my/autonomy/page.tsx");
   uses(autonomy, "styles", ["v2", "v2Group", "v2List", "v2Row", "v2Icon", "v2Title", "v2Chev"], "얼마나 맡기실래요 › 연결 줄");
   drops(autonomy, "styles", ["card", "levelConn", "row", "rowIcon", "rowLabel", "chev"], "얼마나 맡기실래요 › 연결 줄");
@@ -124,6 +124,7 @@ rule("T3 단계 · 위젯 · 개인정보 안내 — 테두리 대표 카드 · 
   uses(widget, "styles", ["v2", "v2Card", "v2Widget", "v2Button", "v2Steps", "v2Line", "widgetPreview"], "위젯");
   drops(widget, "styles", ["lockCard", "lockLine", "widgetButton", "widgetSteps"], "위젯");
   assert.match(widget, /<button type="button" className=\{styles\.v2Button\} data-widget-ask=""/);
+  assert.match(widget, /<span className=\{styles\.widgetFace\}><img src="\/today-startup-mark-2026-128\.webp"/, "미리 보기 얼굴 = 실제 위젯처럼 로고(빈 원이 아니다)");
   assert.equal(decl(css, ".v2Widget :is(.widgetFace, .widgetChat, .widgetCall)").background, L.tint);
 
   const F = R.facts, dt = decl(css, ".v2Facts dt"), dd = decl(css, ".v2Facts dd");
@@ -178,11 +179,12 @@ rule("T4 연결 권한 · 기기 · 2단계 인증 · 금고 기록 — 테두�
 
   const OLD = ["card", "rows", "row", "glyph", "value", "value15", "chev", "two", "tile", "head", "headTile", "headText", "note", "status", "danger", "more", "summary", "counts", "providers", "time", "groupLabel", "stepTitle", "stepLine", "qr", "secret", "error", "cta"];
   const list = text("app/plan/my/connection-settings/page.tsx");
-  uses(list, "styles", ["prot", "protRow", "protTile", "protText", "protName", "protSub", "protChev", "protNote"], "연결 권한 · 공유 목록"); drops(list, "styles", OLD, "연결 권한 · 공유 목록");
+  uses(list, "styles", ["prot", "protRow", "protTile", "protText", "protName", "protSub", "protChev"], "연결 권한 · 공유 목록"); drops(list, "styles", [...OLD, "protNote"], "연결 권한 · 공유 목록");
   assert.match(list, /className=\{styles\.protRow\} data-connection-row=\{item\.id\}>/); assert.match(list, /<div className=\{styles\.prot\} data-connection-settings-list="">/);
   const detail = text("app/plan/my/ConnectionSettingsDetail.tsx");
   uses(detail, "styles", ["protPage", "protHead", "protHeadBadge", "protHeadTitle", "protGroup", "protList", "protItem", "protIcon", "protName", "protValue", "protChev", "protNote", "protSaved"], "연결 상세"); drops(detail, "styles", OLD, "연결 상세");
   assert.match(detail, /className=\{styles\.protItem\} onClick=\{\(\) => setOpen\(item\.kind\)\} disabled=\{busy\} data-permission=\{item\.kind\} data-mode=\{item\.mode\}>/);
+  assert.equal(detail.match(/styles\.protNote\b/g)?.length, 1, "연결 상세의 안내는 한 줄(누가 누르나)뿐 — 공유 줄 아래에는 붙이지 않는다"); assert.match(detail, /line=\{row\.unset \? UNSET_LINE : /, "빈칸이 무엇을 따르는지는 고르는 시트에서");
   assert.match(detail, /className=\{styles\.protItem\} onClick=\{\(\) => setOpen\("sharing"\)\} disabled=\{busy\} data-sharing=\{view\.sharing\.audience\}>/);
   const devices = text("app/plan/my/LoginDevices.tsx");
   uses(devices, "styles", ["protPage", "protList", "protItem", "protIcon", "protText", "protName", "protSub", "protCut", "protDanger", "protSaved", "protDangerText"], "로그인된 기기"); drops(devices, "styles", OLD, "로그인된 기기");
@@ -197,7 +199,7 @@ rule("T4 연결 권한 · 기기 · 2단계 인증 · 금고 기록 — 테두�
   assert.match(activity, /className=\{styles\.protItem\} onClick=\{\(\) => setOpen\(group\)\} data-vault-row=\{group\.kind\}>/);
 });
 
-rule("T5 서버가 보낸 화면(계정 보호 허브 · 앱 설정 · AI 캐릭터 · 친구 · 프로필 · 금고) — 묶음 이름 + 선으로 나눈 줄 · 강조색 글 단추", () => {
+rule("T5 서버가 보낸 화면(계정 보호 허브 · 친구 · 프로필 · 금고) — 묶음 이름 + 선으로 나눈 줄 · 강조색 글 단추", () => {
   const css = text(PANEL), P = R.panel, view = text("app/plan/my/ActionPanel.tsx");
   assert.equal(decl(css, ".row").padding, P.rowPadding); assert.equal(decl(css, ".rowHead")["min-height"], P.rowMinHeight); assert.equal(P.rowMinHeight, L.alerts.row.minHeight);
   assert.equal(decl(css, ".value")["font-size"], P.value); assert.equal(decl(css, ".value").color, R.note.color);
@@ -215,13 +217,13 @@ rule("T5 서버가 보낸 화면(계정 보호 허브 · 앱 설정 · AI 캐릭
   assert.match(view, /<section key=\{section\.id\} className=\{styles\.v2Group\} data-action-section=\{section\.id\}>/);
   assert.match(view, /<h2 className=\{styles\.v2GroupLabel\}>\{section\.title\}<\/h2>/); assert.match(view, /<div className=\{styles\.v2List\}>/); assert.match(view, /<span className=\{styles\.v2Title\}>\{row\.label\}<\/span>/);
   drops(view, "styles", ["group", "groupLabel", "card", "rows", "rowLabel"], "ActionPanel");
-  for (const screen of ["account-security/page.tsx", "vault-info/page.tsx", "app-prefs/AppPrefsPanel.tsx", "character/CharacterPanel.tsx", "social/SocialPanel.tsx"]) assert.match(text(`app/plan/my/${screen}`), /<ActionPanel id="/, `${screen}: 같은 부품`);
+  for (const screen of ["account-security/page.tsx", "vault-info/page.tsx", "social/SocialPanel.tsx"]) assert.match(text(`app/plan/my/${screen}`), /<ActionPanel id="/, `${screen}: 같은 부품`);
 });
 
 rule("T6 색 — 토큰만 · 강조색 하나 · 채움은 새 모양 채움 · 초점 테두리", () => {
   const fixed = /#[0-9a-f]{3,8}\b|rgba?\(|\bwhite\b(?!-)/i;
   for (const [path, must, focus] of [
-    [MY, /\.v2/, [".v2Button:focus-visible", ".v2Link:focus-visible"]],
+    [MY, /\.v2/, [".v2Button:focus-visible"]],
     [DETAIL, /\.prot/, ["button.protItem:focus-visible", ".protCut:focus-visible", ".protDanger:focus-visible", ".protMore:focus-visible", ".protCta:focus-visible"]],
   ] as const) {
     const css = text(path), part = block(css, path);
@@ -263,7 +265,7 @@ rule("T7 그대로 — 배선 · 줄 차례 · 잠금 조건 · 다른 화면이
   const lock = text("app/plan/my/lock/AppLockSwitch.tsx");
   assert.match(lock, /checked=\{on\} disabled=\{busy\} aria-describedby="my-switch-app_lock"/); assert.match(lock, /data-my-app-lock=""/); assert.match(lock, /data-app-lock-toast=""/);
   const slider = text("app/plan/my/AutonomySlider.tsx");
-  for (const mark of ["data-my-autonomy={level.id}", 'data-my-autonomy-card=""', 'data-my-autonomy-track=""', 'data-my-autonomy-fill=""', 'data-my-autonomy-dot=""', 'data-my-autonomy-thumb=""', 'data-my-autonomy-range=""', "data-autonomy-option={item.id}", 'data-my-autonomy-summary=""', 'data-my-autonomy-note=""', 'data-my-autonomy-talk=""']) assert.ok(slider.includes(mark), `단계: ${mark}`);
+  for (const mark of ["data-my-autonomy={level.id}", 'data-my-autonomy-card=""', 'data-my-autonomy-track=""', 'data-my-autonomy-fill=""', 'data-my-autonomy-dot=""', 'data-my-autonomy-thumb=""', 'data-my-autonomy-range=""', "data-autonomy-option={item.id}", 'data-my-autonomy-summary=""', 'data-my-autonomy-note=""']) assert.ok(slider.includes(mark), `단계: ${mark}`);
   assert.match(slider, /fetch\("\/api\/prefs\/autonomy", \{ method: "PUT"/);
   const widget = text("app/plan/my/HomeWidgetAdd.tsx");
   for (const mark of ['data-widget-add=""', 'data-widget-ask=""', 'data-widget-guide=""']) assert.ok(widget.includes(mark), `위젯: ${mark}`);

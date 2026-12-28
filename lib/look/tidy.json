@@ -22,11 +22,9 @@
     "height": 44,
     "handmade": {
       "app/legacy-project-workspace.tsx": "옛 작업대의 문의 양식 미리보기(누르지 않는 그림)",
-      "app/plan/chat/StageAlertOffer.tsx": "알림 동의 한 줄",
       "app/plan/explore/open/new/OpenForm.tsx": "공개 글 동의 한 줄 — 칸 잘못 표시와 묶여 있다",
       "app/plan/proposal/DocumentRefreshPanel.tsx": "AI 전송 확인 한 줄",
       "app/plan/proposal/SourceUpdatePanel.tsx": "AI 전송 확인 한 줄",
-      "app/plan/settings/preferences/StageAlerts.tsx": "알림 동의 한 줄",
       "app/plan/talk/TalkApply.tsx": "신청서 시트 — 같은 순서, 접힌 한 줄(화면 규칙 apply-sheet-simple)",
       "app/plan/workspace/ArtifactUpdatePanel.tsx": "AI 전송 확인 한 줄",
       "app/plan/workspace/OperatingAnalysisPanel.tsx": "AI 전송 확인 한 줄",

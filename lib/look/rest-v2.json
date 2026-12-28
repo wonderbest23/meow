@@ -80,7 +80,7 @@
     "title": "22px",
     "titleWeight": "700",
     "button": "large",
-    "buttonWidth": "min(328px, 100%)"
+    "buttonWidth": "min(334px, 100%)"
   },
   "entry": {
     "width": "320px"

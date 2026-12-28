@@ -1,5 +1,5 @@
 {
-  "_": "내 설정 하위 화면 2차 시안 — 남은 화면(AI 국외 이전 동의 · 앱 잠금 · 얼마나 맡기실래요 · 위젯 · 연결 권한 · 공유 · 개인정보 안내 · 로그인된 기기 · 2단계 인증 · 운영자 화면 일곱). 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 바탕 · 강조색 · 옅은 기운 · 가는 선 · 묶음 이름 · 줄 값은 알림 · 계정 보호의 값 표(lib/look/sub-v2-my.json)를 그대로 읽고, 여기에는 이 화면들에 새로 생긴 값만 적는다. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-rest-my.test.ts 가 본다. 하위 화면 틀(← 단추 · 제목 · 좌우 16 · 단추 아래 21)은 그대로다. 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json)을 따른다.",
+  "_": "내 설정 하위 화면 2차 시안 — 남은 화면(AI 국외 이전 동의 · 앱 잠금 · 얼마나 맡기실래요 · 위젯 · 연결 권한 · 공유 · 개인정보 안내 · 로그인된 기기 · 2단계 인증 · 운영자 화면 다섯). 사장님 2026-12-17(남은 화면 맞추기)이 정한 우리 값이다. 참고 앱을 잰 값이 아니다(실측 표 lib/measured/registry.json 과 섞지 않는다). 바탕 · 강조색 · 옅은 기운 · 가는 선 · 묶음 이름 · 줄 값은 알림 · 계정 보호의 값 표(lib/look/sub-v2-my.json)를 그대로 읽고, 여기에는 이 화면들에 새로 생긴 값만 적는다. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-rest-my.test.ts 가 본다. 하위 화면 틀(← 단추 · 제목 · 좌우 16 · 단추 아래 21)은 그대로다. 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json)을 따른다.",
   "base": "lib/look/sub-v2-my.json",
   "tone": "white",
   "screens": [
@@ -15,8 +15,6 @@
     { "path": "app/plan/my/protection/two-factor", "id": "two-factor" },
     { "path": "app/plan/my/account-security", "id": "account-security" },
     { "path": "app/plan/my/activity", "id": "activity" },
-    { "path": "app/plan/my/app-prefs", "id": "app-prefs" },
-    { "path": "app/plan/my/character", "id": "character" },
     { "path": "app/plan/my/social", "id": "social" },
     { "path": "app/plan/my/vault-info", "id": "vault-info" }
   ],
@@ -50,9 +48,7 @@
     "summaryGap": "6px",
     "summaryPadding": "14px 16px",
     "note": "13px",
-    "noteTop": "16px",
-    "linkMinHeight": "44px",
-    "linkWeight": "600"
+    "noteTop": "16px"
   },
   "facts": {
     "title": "16px",
@@ -101,8 +97,7 @@
       "summaryLineHeight": "20px",
       "summaryGap": 6,
       "note": "13px",
-      "noteTop": 16,
-      "linkWeight": "600"
+      "noteTop": 16
     },
     "detail": {
       "row": 64

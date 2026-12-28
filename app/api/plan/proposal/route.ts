@@ -32,7 +32,7 @@ async function owner(planId: string) {
   const plan = (await loadPlanState(identity.hash)).plans.find(item => item.id === planId);
   if (!plan) throw new ProposalError("not_found", "이 사업을 찾을 수 없어요", 404);
   const access = await resolvePlanAccess(plan.planType, planId);
-  if (!access.authenticated) throw new ProposalError("login_required", "로그인 후 제안서를 편집할 수 있어요", 401);
+  if (!access.authenticated) throw new ProposalError("login_required", "로그인 후 사업 소개서를 편집할 수 있어요", 401);
   return { hash: identity.hash, userId: access.userId ?? "" };
 }
 function failure(error: unknown) {
@@ -58,7 +58,7 @@ export async function GET(request: Request) {
     if (limited) return limited;
     const deck = renderableProposal(data.saved.document);
     const buffer = await renderDeckPptx(deck, pickDeckTheme("", deck.brandName, ""));
-    return new Response(new Uint8Array(buffer), { headers: { ...headers, "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "Content-Disposition": `attachment; filename="proposal-v${data.saved.revision}.pptx"; filename*=UTF-8''${encodeURIComponent(`${deck.brandName} 제안서 v${data.saved.revision}.pptx`)}` } });
+    return new Response(new Uint8Array(buffer), { headers: { ...headers, "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "Content-Disposition": `attachment; filename="proposal-v${data.saved.revision}.pptx"; filename*=UTF-8''${encodeURIComponent(`${deck.brandName} 사업 소개서 v${data.saved.revision}.pptx`)}` } });
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request) {

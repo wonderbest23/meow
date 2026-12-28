@@ -48,7 +48,7 @@ export const rewriteProviderResultSchema = rewriteResultSchema.extend({
 
 export function rewriteErrorMessage(code?: string) {
   if (code === "target_changed") return "AI 전송 대상이 바뀌어 중단했어요. 변경분과 전송 대상을 다시 확인해 주세요";
-  return ({ timeout: "처리 시간이 초과됐어요. 기존 제안서는 그대로 보관되어 있어요", quota_exhausted: "AI 이용 한도를 확인해 주세요. 기존 제안서는 바뀌지 않았어요", rate_limited: "AI 요청이 몰렸어요. 잠시 뒤 다시 확인해 주세요", review_failed: "원문과 새 문안이 일치하는지 확인하지 못했어요. 자동 반영하지 않았어요", source_changed: "작성 중 원문이나 편집본이 바뀌어 반영을 중단했어요", invalid_response: "새 문안이 편집 규격을 통과하지 못했어요. 기존 내용은 유지됩니다", output_limit: "문안 분량이 처리 한도를 넘었어요. 원문을 간결하게 정리해 주세요" } as Record<string, string>)[code ?? ""] ?? "새 문안을 만들지 못했어요. 기존 제안서는 그대로 보관되어 있어요";
+  return ({ timeout: "처리 시간이 초과됐어요. 기존 사업 소개서는 그대로 보관되어 있어요", quota_exhausted: "AI 이용 한도를 확인해 주세요. 기존 사업 소개서는 바뀌지 않았어요", rate_limited: "AI 요청이 몰렸어요. 잠시 뒤 다시 확인해 주세요", review_failed: "원문과 새 문안이 일치하는지 확인하지 못했어요. 자동 반영하지 않았어요", source_changed: "작성 중 원문이나 편집본이 바뀌어 반영을 중단했어요", invalid_response: "새 문안이 편집 규격을 통과하지 못했어요. 기존 내용은 유지됩니다", output_limit: "문안 분량이 처리 한도를 넘었어요. 원문을 간결하게 정리해 주세요" } as Record<string, string>)[code ?? ""] ?? "새 문안을 만들지 못했어요. 기존 사업 소개서는 그대로 보관되어 있어요";
 }
 
 export function rewriteExpired(job: ProposalRewrite) {

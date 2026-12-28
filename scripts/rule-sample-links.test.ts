@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as sampleId from "../lib/plan-builder/sample-id";
 import { SAMPLE_DOCS } from "../lib/plan-builder/samples";
+import { OLD_PLAN_DOCS } from "./old-plan-docs";
 import { studioHref } from "../lib/plan-builder/studio";
 import { AGENT_RECIPES } from "../lib/agent/recipes";
 import { EXPLORE_TASKS } from "../lib/explore/tasks";
@@ -10,6 +11,8 @@ import { EXPLORE_SHEET_TEXT, EXPLORE_TASK_DETAILS } from "../lib/explore/task-de
 import { supportFaqCategories, supportPlatformFacts } from "../lib/support-chat/faq";
 import { talkHomeRedirect } from "../lib/talk/entry";
 import { talkLinkAction } from "../lib/talk/talk-links";
+// @ts-expect-error 형 없는 스크립트
+import { fileLook } from "./eye/look.mjs";
 
 /*
  * 규칙: 손님에게 내거는 예시는 하나이고, 어디서 눌러도 지금의 그 예시가 열린다(2026-12-27 사장님 "우리 제안서 샘플같은건 사용자들이 어떻게봐?" → "연결해").
@@ -23,7 +26,8 @@ import { talkLinkAction } from "../lib/talk/talk-links";
  *   4) 도움말 · 상담 도우미의 링크는 대화로 튕기는 주소가 아니고, 예시를 말하는 글은 지금 예시의 이름만 부른다
  *   5) 예시 링크는 어느 화면에서 눌러도 예시가 열린다 — 대화 틀(아래 탭 다섯 화면 · 서랍)이 예시 주소를 "계획서 만들어 줘" 부탁으로 바꾸지 않는다
  *      (2026-12-27 눌러 보기: 찾아보기의 [예시 보기]가 대화로 넘어갔다. 로그인한 손님이면 남의 예시로 계획서 만들기가 시작될 뻔했다)
- *   6) 소개 화면의 예시 그림은 링크가 여는 그 예시를 찍은 것이고, 그림 밑 글도 그 이름이다
+ *   7) 소개 화면의 휴대폰 속 대화는 바로 아래 걸린 예시와 같은 가게다 — 거기 적힌 숫자는 모두 예시 계획서에 있다(반찬 한 팩 5,000원짜리 대화 아래 15,000원짜리 계획서가 걸려 있었다, 2026-12-29)
+ *   6) 소개 화면의 예시 그림은 링크가 여는 그 예시를 찍은 것이고, 그림 밑 글도 그 이름이다. 그림이 지금 예시의 글로 찍은 것인지는 화면을 열어 봐야 알아서 화면 점검(scripts/eye/capture.mjs — lib/look/sample-shot.json)이 본다
  */
 const ROOT = new URL("..", import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -48,11 +52,15 @@ function picture(what: string, image: { src: string; width: number; height: numb
   assert.deepEqual([width, height], [image.width, image.height], `${what}: 적힌 크기와 그림이 다르다(글이 밀린다)`);
 }
 
-rule("1) 내거는 예시는 목록에 있고 이름 · 주소 · 파일이 맞다", () => {
+rule("1) 손님에게 보이는 예시는 하나이고 이름 · 주소 · 파일이 맞다", () => {
   const pub = must();
-  assert.ok(sampleId.LISTED_SAMPLE_IDS.has(pub.id), "목록에 없는 예시를 내건다");
-  const doc = SAMPLE_DOCS.find((item) => item.id === pub.id);
-  assert.ok(doc, "예시 본문이 없다");
+  // 예시를 여럿 두면 옛것이 틀린 채로 남는다 — 뺀 예시 넷의 셈이 틀렸고 만든 쪽 말이 보였다(2026-12-29)
+  assert.deepEqual(SAMPLE_DOCS.map((item) => item.id), [pub.id]);
+  const doc = SAMPLE_DOCS[0]!;
+  for (const old of OLD_PLAN_DOCS) assert.equal(sampleId.retiredSampleHref(`/plan/studio?planId=${old.id}&tab=plan`), `/plan/studio?planId=${pub.id}&tab=plan`, `${old.id}: 옛 주소가 남은 예시로 가지 않는다`);
+  assert.deepEqual(readdirSync(join(ROOT, "public/samples")).filter((file) => /^sample_.*\.(?:pdf|docx)$/.test(file) && !file.startsWith(`${pub.id}.`)), ["sample_coffee.pdf"], "뺀 예시의 받는 파일이 남아 있다(새벽커피 PDF 는 부르는 곳이 없는 옛 첫 화면의 시험만 쓴다)");
+  const uses = [...walk("app"), ...walk("components"), ...walk("lib")].filter((file) => /samples\/(?:coffee|flower-\w+|pilates)"/.test(read(file)));
+  assert.deepEqual(uses, [], "옛 방식으로 쓴 글을 화면이 다시 부른다");
   assert.equal(shopName(doc.title), pub.name, `이름 '${pub.name}' 이 본문 제목 '${doc.title}' 과 다르다`);
   assert.equal(pub.href.operations, studioHref(pub.id, "operations"));
   for (const [what, href] of Object.entries(pub.href)) {
@@ -123,7 +131,7 @@ rule("4) 도움말 · 상담 도우미 — 튕기는 주소 없음 · 지금 예
     assert.equal(talkHomeRedirect({ entry: { open: true, home: true }, pathname, search }), null, `${link.id}: '${link.label}'(${link.href}) 을 누르면 대화로 튕긴다`);
   }
   for (const id of ["sample-docs", "plan-samples"]) assert.equal(links.find((link) => link.id === id)?.href, pub.href.plan, `${id}: 지금 예시로 가지 않는다`);
-  const others = SAMPLE_DOCS.filter((doc) => doc.id !== pub.id).map((doc) => shopName(doc.title));
+  const others = OLD_PLAN_DOCS.map((doc) => shopName(doc.title));
   assert.ok(others.includes("퇴근필라") && others.every((name) => name.length >= 3), "다른 예시의 이름을 읽지 못했다");
   const texts = [...items.flatMap((item) => [item.answer, item.appAnswer ?? ""]), ...supportPlatformFacts];
   for (const text of texts) for (const name of [...others, "‘내 사업’ 화면 아래"]) assert.ok(!text.includes(name), `도움말이 옛 예시 · 없는 자리를 말한다('${name}'): ${text.slice(0, 70)}…`);
@@ -135,7 +143,7 @@ rule("4) 도움말 · 상담 도우미 — 튕기는 주소 없음 · 지금 예
 
 rule("5) 대화 틀 안에서 눌러도 예시가 열린다 — 내 사업 주소만 대화의 일이 된다", () => {
   const pub = must();
-  const pages = [pub.href.plan, pub.href.homepage, pub.href.operations, ...[...sampleId.LISTED_SAMPLE_IDS].flatMap((id) => [`/plan/document?planId=${id}`, `/plan/homepage?planId=${id}`, `/plan/studio?planId=${id}&tab=plan`])];
+  const pages = [pub.href.plan, pub.href.homepage, pub.href.operations, `/plan/studio?planId=${pub.id}&tab=plan`];
   for (const href of pages) assert.equal(talkLinkAction(href), null, `${href}: 누르면 예시 대신 대화로 간다`);
   assert.deepEqual(talkLinkAction("/plan/document?planId=p1"), { send: "plan", planId: "p1" }, "내 사업의 계획서는 그대로 대화의 일");
   assert.deepEqual(talkLinkAction("/plan/homepage"), { send: "homepage", planId: null });
@@ -144,13 +152,26 @@ rule("5) 대화 틀 안에서 눌러도 예시가 열린다 — 내 사업 주�
 rule("6) 소개 화면의 예시 그림 = 링크가 여는 그 예시", () => {
   const pub = must();
   for (const [what, image] of Object.entries(pub.image)) picture(what, image);
+  const shot = JSON.parse(read("lib/look/sample-shot.json")) as Record<string, string>, screens = (JSON.parse(read("lib/look/eye.json")) as { screens: Array<{ name: string }> }).screens.map(one => one.name);
+  assert.deepEqual(Object.keys(shot), ["예시 계획서", "예시 홈페이지", "소개 대화", "받는 PDF"], "그림을 찍은 때의 글이 적혀 있다(shoot-sample-media.mts 가 적는다)");
+  assert.equal(shot["받는 PDF"], fileLook(`public${pub.href.pdf}`, true), "찾아보기의 쪽 그림은 지금 받는 PDF 를 찍은 것이다 — PDF 를 다시 구웠으면 그림도 다시 찍는다(shoot-sample-media.mts)");
+  for (const [name, words] of Object.entries(shot)) assert.ok((screens.includes(name) || name === "소개 대화" || name === "받는 PDF") && /^[0-9a-f]{10}$/.test(words), `${name}: 화면 점검이 견줄 수 있다`);
   for (const file of ["components/intro-site/intro-site.tsx", "components/home-prompt-sections.tsx"]) {
     const source = uncomment(read(file));
     assert.doesNotMatch(source, /\/home-media\/showcase\//, `${file}: 예시 그림은 PUBLIC_SAMPLE.image 에서 읽는다`);
     assert.match(source, /PUBLIC_SAMPLE\.image\.plan/, file);
-    assert.match(source, /예시 사업 ‘\{PUBLIC_SAMPLE\.name\}’의 사업계획서예요/, `${file}: 그림 밑 글의 이름`);
+    assert.match(source, /\{PUBLIC_SAMPLE\.name\} <span>\(예시\)<\/span>/, `${file}: 그림 밑 글의 이름 옆에 (예시)`);
     for (const old of ["퇴근필라", "새벽커피"]) assert.ok(!source.includes(old), `${file}: 옛 예시 이름 '${old}'`);
   }
+});
+
+rule("7) 휴대폰 속 대화 = 예시와 같은 가게", () => {
+  const doc = SAMPLE_DOCS.find((item) => item.id === must().id)!, plan = Object.values(doc.sections ?? {}).map((one) => one.markdown).join("\n").replace(/\s/g, "");
+  const talk = read("components/intro-site/phone-screen.tsx").match(/\n  plan: \{\n([\s\S]*?)\n  \},\n/)?.[1] ?? "", said = [...talk.matchAll(/"([^"]*)"/g)].map(([, text]) => text).join(" ");
+  const numbers = [...said.matchAll(/[\d,]+\s*(?:만\s*)?(?:원|세트)/g)].map(([text]) => text.replace(/\s/g, ""));
+  assert.ok(numbers.length >= 6, `숫자를 읽었다(${numbers.join(" · ")})`);
+  for (const number of numbers) assert.ok(plan.includes(number), `대화의 ‘${number}’이 예시 계획서에 없다`);
+  assert.ok(said.includes(must().name), `대화의 가게가 예시(${must().name})와 다르다`);
 });
 
 if (failed) { console.error(`rule-sample-links: ${failed}개 실패`); process.exit(1); }

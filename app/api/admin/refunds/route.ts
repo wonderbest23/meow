@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getRefundRequest, listAllRefundRequests } from "../../../../lib/payments/refund-requests";
 import { refundBasis } from "../../../../lib/payments/refund-basis";
 import { RefundError, completeRefundRequest, recoverStuckRefund, rejectRefundRequest } from "../../../../lib/payments/refund-execution";
+import { scheduleDomainAutoRegistration } from "../../../../lib/payments/paid-notice-schedule";
 import { hasAdminSession } from "../../../../lib/support-chat/admin-auth";
 
 export const runtime = "nodejs";
@@ -56,7 +57,12 @@ export async function PATCH(request: Request) {
   if (!parsed.success) return privateJson({ error: { code: "BAD_REQUEST", message: "처리 내용을 확인해 주세요(금액은 숫자, 메모는 500자 이내)." } }, { status: 400 });
   const input = parsed.data;
   try {
-    if (input.status === "rejected") return privateJson({ request: await rejectRefundRequest(input.id, input.note) });
+    if (input.status === "rejected") {
+      const rejected = await rejectRefundRequest(input.id, input.note);
+      // 환불 요청 때문에 세워 둔 도메인 등록을 이어서 시작한다(도메인이 든 주문이 아니면 아무 일도 하지 않는다)
+      scheduleDomainAutoRegistration(rejected.orderId);
+      return privateJson({ request: rejected });
+    }
     if (input.status === "recover") return privateJson({ request: await recoverStuckRefund(input.id) });
     const current = await getRefundRequest(input.id);
     return privateJson({ request: await completeRefundRequest(input.id, { amount: input.amount ?? current?.amount ?? 0, note: input.note, manualTransfer: input.manualTransfer }) });

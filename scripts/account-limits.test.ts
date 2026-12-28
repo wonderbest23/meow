@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
  *   막는 곳(대화 문 · 작업 시작 문)과 보이는 곳(내 설정 사용량 카드)이 같은 값을 쓴다
  *   (2026-12-06 운영 실제 AI 3건 시험 I: 내 설정에 운영자 계정도 '하루 30마디'로 보였다 — 운영자는 따로(#711 맡긴 일 60 등)인데 표시가 그걸 말하지 않았다).
  *   1) 표의 칸마다(운영자 · 손님 × 환경값 여러 가지) 막는 값 = 표의 값: 대화 문(admitTalkTurn)이 세는 한도 · 작업 시작 문(startAgentRun)이 세는 한도
- *   2) 보이는 값 = 표의 값: 사용량 카드의 대화 한도(readTalkUsage) · 맡긴 일 줄 — 운영자는 운영자 한도라고 보인다
+ *   2) 보이는 값 = 표의 값: 사용량 카드의 대화 한도(readTalkUsage) — 운영자 계정이면 운영자 한도가 보인다
  *   3) 한 곳 — 한도 함수(talkTurnLimitFor · dailyRunLimit · operatorDailyRunLimit)를 표 밖에서 부르지 않는다(새로 부르는 곳이 생기면 떨어진다)
  * 실제 AI 0 · 운영 DB 0(가짜 장부).
  */
@@ -57,7 +57,7 @@ async function main() {
     }
   });
 
-  await rule("2) 보이는 값 = 표의 값 — 사용량 카드의 대화 한도 · 맡긴 일 줄(운영자는 운영자 한도라고)", async () => {
+  await rule("2) 보이는 값 = 표의 값 — 사용량 카드의 대화 한도(운영자는 운영자 한도)", async () => {
     const saved = { ...process.env };
     try {
       for (const extra of TALK_ENVS) for (const operator of [true, false]) {
@@ -68,14 +68,10 @@ async function main() {
       }
     } finally { for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]; Object.assign(process.env, saved); }
     const page = read("app/plan/my/page.tsx"), my = read("app/plan/my/My.tsx");
-    assert.match(page, /limits=\{accountLimits\(gate\.operator\)\}/, "내 설정은 표에서 이 계정의 한도를 읽어 넘긴다");
-    assert.match(page, /operator=\{gate\.operator\}/, "운영자인지도 넘긴다");
-    assert.match(my, /t\(locale, operator \? "my\.usage\.work\.operator" : "my\.usage\.work", \{ n: limits\.workStarts \}\)/, "맡긴 일 줄 — 표의 값 · 운영자면 운영자 한도");
-    for (const locale of ["ko", "en", "ja", "zh", "vi"]) {
-      const messages = read(`lib/i18n/messages/${locale}.ts`);
-      assert.match(messages, /"my\.usage\.work": "[^"]*\{n\}[^"]*"/, `${locale}: 맡긴 일 줄`);
-      assert.match(messages, /"my\.usage\.work\.operator": "[^"]*\{n\}[^"]*"/, `${locale}: 운영자 맡긴 일 줄`);
-    }
+    assert.match(page, /readTalkUsage\(identity\.userId, \{ operator: gate\.operator \}\)/, "내 설정은 운영자인지까지 넘겨 이 계정의 한도로 읽는다");
+    assert.match(my, /data-my-usage-count="">\{usage\.used\}\/\{usage\.limit\}</, "카드의 한도 = 읽은 값 그대로(쓴 수/한도)");
+    // 맡긴 일 한도 문장은 카드에서 뺐다(2026-12-29 화면 점검: 같은 사용량을 세 번 말했다) — 한도에 닿으면 시작하는 자리가 말한다. 카드가 표 밖의 한도 숫자를 적지 않는다
+    assert.ok(!/workStarts|dailyRunLimit|limits\.[a-z]+[A-Z]/.test(my), "카드에 다른 한도 숫자가 없다");
   });
 
   await rule("3) 한 곳 — 한도 함수는 표에서만 부른다", () => {

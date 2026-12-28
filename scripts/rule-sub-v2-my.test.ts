@@ -8,7 +8,7 @@ import { ko } from "../lib/i18n/messages/ko";
  * 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json) — 값 표가 그 표와 같은 값인지도 본다.
  *   S1 계정 보호  흰 바탕 · 맨 위 상태 카드(방패 원 + 2단계 인증의 실제 상태 한 줄 + 가는 막대 — 읽기 전에는 글 · 막대 없음) · 줄 셋은 테두리 줄 하나씩(앞 선 아이콘)
  *                 2단계 인증이 꺼져 있을 때만 검정 '켜기' 네모(같은 링크) · 로그인된 기기 'n개 ›' · 앱 잠금 '앱에서'(누르는 곳 아님)
- *   S2 알림       '알림 받기'는 큰 대표 카드 · 나머지 종류와 대신 하는 일 스위치는 묶음 이름 + 선으로 나눈 줄 목록(앞 선 아이콘 · 왼쪽 제목과 설명 · 오른쪽 스위치)
+ *   S2 알림       '알림 받기'는 큰 대표 카드 · 나머지 종류와 대신 하는 일 스위치는 묶음 이름 + 선으로 나눈 줄 목록(앞 선 아이콘 · 왼쪽 제목 · 오른쪽 스위치 — 이름을 되풀이하는 설명은 없다, 2026-12-29)
  *                 아래 링크는 꺾쇠 줄 · 알림 꺼짐 안내는 옅은 기운 줄
  *   S3 색         고정 색(#hex · rgb) 없이 --ui-* 토큰만 · 강조색 글 = --ui-accent(어두운 화면은 토큰이 밝아진다) · 채움 위 글 = --ui-on-fill · 초점 테두리
  *   S4 그대로     하위 화면 틀 · 다른 화면이 쓰는 알약(.pill) · 누르는 자리 44 · 저장 · 잠금 배선
@@ -116,16 +116,16 @@ rule("S2 알림 — 대표 카드 · 묶음 이름과 선으로 나눈 줄 · �
   const kinds = text("app/plan/my/AlertKinds.tsx");
   assert.match(kinds, /kind\.group === "main" \? styles\.v2Hero : styles\.v2Row/);
   assert.match(kinds, /ALERT_KIND_GROUPS\.map/); assert.match(kinds, /t\("ko", `alerts\.group\.\$\{group\}`\)/);
-  assert.match(kinds, /aria-describedby=\{`my-alert-kind-\$\{kind\.id\}`\}/); assert.match(kinds, /<span id=\{`my-alert-kind-\$\{kind\.id\}`\} className=\{styles\.v2Line\}>\{kind\.line\}<\/span>/);
+  assert.doesNotMatch(kinds, /v2Line|kind\.line|aria-describedby/, "종류 줄은 이름만");
   assert.match(kinds, /const ICONS: Record<AlertKindId, LucideIcon>/, "종류마다 아이콘(빠지면 타입이 막는다)");
   const work = text("app/plan/my/WorkAlerts.tsx");
   assert.match(work, /className=\{styles\.v2GroupLabel\}>\{t\("ko", "alerts\.group\.work"\)\}/); assert.match(work, /<label key=\{item\.id\} className=\{styles\.v2Row\} data-my-switch=\{item\.id\}>/);
-  assert.match(work, /const ICONS: Record<WorkAlertSwitch, LucideIcon>/); assert.match(work, /<span id=\{`my-switch-\$\{item\.id\}`\} className=\{styles\.v2Line\}>\{item\.line\}<\/span>/);
+  assert.match(work, /const ICONS: Record<WorkAlertSwitch, LucideIcon>/); assert.doesNotMatch(work, /v2Line|item\.line|aria-describedby/, "스위치 줄은 이름만");
   assert.match(work, /const locked = !values \|\| busy \|\| \(item\.id !== "enabled" && !values\.enabled\);/, "작업 알림을 끄면 아래는 잠근다");
   const schedule = text("app/plan/my/ScheduleAlertSwitch.tsx");
-  assert.match(schedule, /<label className=\{styles\.v2Row\} data-my-switch="system_owned_actions">/); assert.match(schedule, /role="status">\{failed \? FAILED : LINE\}/);
+  assert.match(schedule, /<label className=\{styles\.v2Row\} data-my-switch="system_owned_actions">/); assert.match(schedule, /<span role="status">\{failed \? <span className=\{styles\.v2Line\} data-failed="">\{FAILED\}<\/span> : null\}<\/span>/, "못 저장했을 때만 한 줄");
   const page = text("app/plan/my/alerts/page.tsx");
-  assert.match(page, /<Link key=\{link\.id\} className=\{styles\.v2Row\} href=\{link\.href\} aria-describedby=\{`my-alert-\$\{link\.id\}`\} data-my-alert-link=\{link\.id\}>/);
+  assert.match(page, /<Link key=\{link\.id\} className=\{styles\.v2Row\} href=\{link\.href\} data-my-alert-link=\{link\.id\}>/);
   assert.match(page, /className=\{styles\.v2GroupLabel\}>\{t\("ko", "alerts\.group\.more"\)\}/); assert.match(page, /<ChevronRight className=\{styles\.v2Chev\}/);
   const off = text("app/plan/my/AlertsOffNotice.tsx");
   assert.match(off, /className=\{styles\.v2Notice\} aria-describedby="my-alerts-off" onClick=\{\(\) => void openAppSettings\(OS_SETTINGS_TARGET\)\}/); assert.match(off, /data-alerts-off=""/);

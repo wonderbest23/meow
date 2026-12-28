@@ -25,7 +25,7 @@ export const AUTONOMY_DEFAULT: AutonomyLevel = "ask_irreversible";
 export const AUTONOMY_LEVELS: ReadonlyArray<{ id: AutonomyLevel; label: string; short: string; line: string; /** 2026-12-28 전 이름 — 저장된 대화의 고른 답을 알아본다 */ was: string }> = [
   { id: "ask_all", label: "항상 확인", short: "항상 확인", was: "다 물어보기", line: "사이트를 열거나 칸을 채우기 전에도 먼저 물어요." },
   { id: "ask_irreversible", label: "중요한 작업만 확인", short: "중요한 작업만", was: "되돌리기 어려운 것만 묻기", line: "찾아보기와 초안은 알아서 하고, 남에게 보내는 것은 물어요." },
-  { id: "max_auto", label: "자동 처리", short: "자동 처리", was: "최대한 알아서", line: "메시지 보내기 · 예약 · 전화까지 알아서 해요." },
+  { id: "max_auto", label: "자동 처리", short: "자동 처리", was: "최대한 알아서", line: "메시지 · 예약은 알아서 하고, 제출 · 삭제는 물어요." },
 ];
 /** 슬라이더 칸 번호 → 저장 값(운영 표 account_prefs.autonomy 의 세 값). 숫자가 아니면 기본 단계, 칸 밖이면 가까운 끝 칸 */
 export function autonomyAt(index: number): AutonomyLevel {
@@ -37,8 +37,8 @@ export function autonomyIndex(level: unknown): number {
   const at = AUTONOMY_LEVELS.findIndex((item) => item.id === level);
   return at >= 0 ? at : AUTONOMY_LEVELS.findIndex((item) => item.id === AUTONOMY_DEFAULT);
 }
-/** 세 단계 아래에 늘 보이는 한 줄 — 누가 누르나는 되돌리기 어려운 상태 변경 표(lib/agent/run/guard.ts)와 같게(결제 · 송금 · 탈퇴 · 서명 · 발행은 손님이 직접, 최종 제출 · 삭제는 여쭤본 뒤 — scripts/press-promise.test.ts) */
-export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 탈퇴 · 서명은 직접 누르시게 넘기고, 최종 제출 · 삭제는 먼저 물어요.";
+/** 세 단계 아래에 늘 보이는 한 줄(연결 권한 화면도 같은 줄) — 누가 누르나는 되돌리기 어려운 상태 변경 표(lib/agent/run/guard.ts)와 같게(결제 · 송금 · 탈퇴 · 서명 · 발행은 손님이 직접, 최종 제출 · 삭제는 여쭤본 뒤 — scripts/press-promise.test.ts) */
+export const ALWAYS_ASK_LINE = "결제 · 송금 · 탈퇴 · 서명은 직접, 제출 · 삭제는 확인 후";
 
 const RANK: Record<AutonomyLevel, number> = { ask_all: 0, ask_irreversible: 1, max_auto: 2 };
 

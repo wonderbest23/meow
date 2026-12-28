@@ -10,6 +10,7 @@ import {
   type HomepageFix, type HomepageMakeState, type HomepageWork, type HomepageWorkAction, type HomepageWorkError, type HomepageWorkKind,
 } from "../landing/homepage-work";
 import { HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_PRODUCT_NAME } from "./domain";
+import { refundAsked } from "./refund-requests";
 
 /*
  * 홈페이지 제작 · 홈페이지 관리 주문 — 결제된 주문(payment_orders)의 opportunity.work 에 일의 기록을 둔다(새 표 없음).
@@ -175,9 +176,16 @@ export async function homepageSearchTags(host: string): Promise<{ naver?: string
 
 /* ── 손님 ── */
 
-/** 만드는 중(또는 고치는 중)에는 반쯤 만든 초안이 손님에게 나가지 않게 공개를 멈춘다 — 다 만들었다고 알린 뒤에 공개한다 */
-export async function homepageBeingMade(ownerId: string, planId: string): Promise<boolean> {
-  return (await listHomepageWork({ ownerId, planId })).some(order => order.kind === "make" && homepageMakeState(order.work) === "making");
+/**
+ * 지금 공개하면 안 되는 까닭(없으면 null)
+ *   제작 중(또는 수정 중) — 반쯤 만든 초안이 손님에게 나가지 않게, 다 만들었다고 알린 뒤에 공개한다
+ *   환불 답을 기다리는 중 — 환불은 요청한 때로 세어 전액인데, 그 사이 공개하면 만든 홈페이지까지 남는다(2026-12-29 독립 대조). 요청이 거절되면 다시 열린다
+ */
+export async function homepagePublishBlock(ownerId: string, planId: string): Promise<"HOMEPAGE_BEING_MADE" | "HOMEPAGE_REFUND_ASKED" | null> {
+  const makes = (await listHomepageWork({ ownerId, planId })).filter(order => order.kind === "make");
+  if (makes.some(order => homepageMakeState(order.work) === "making")) return "HOMEPAGE_BEING_MADE";
+  for (const order of makes) if (homepageMakeState(order.work) === "ready" && await refundAsked(order.orderId)) return "HOMEPAGE_REFUND_ASKED";
+  return null;
 }
 
 /** 손님이 홈페이지를 공개했다 — 확인을 기다리던 주문이면 완성으로 적는다. 돌려주는 값은 완성된 주문(없으면 null) */

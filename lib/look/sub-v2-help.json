@@ -1,5 +1,5 @@
 {
-  "_": "하위 화면 2차 시안 — 대화 프로필(한 일 빈 화면) · 문의 · 문제 알리기 · 손님 문의(공개한 홈페이지가 없을 때)의 값. 참고 앱을 잰 값이 아니라 사장님이 2026-12-16 에 고른 2차 시안에 맞춰 우리가 정한 값이다: 흰 바탕 · 강조색은 짙은 초록(--ui-accent) 하나 · 옅은 회색 기운 · 가는 선 · 선 아이콘. 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json)을 따른다. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-help.test.ts 가 본다. 대화 화면(app/plan/talk/talk.module.css)은 건드리지 않는다.",
+  "_": "하위 화면 2차 시안 — 대화 프로필(한 일 빈 화면) · 문의 · 문제 알리기 · 손님 문의의 값. 참고 앱을 잰 값이 아니라 사장님이 2026-12-16 에 고른 2차 시안에 맞춰 우리가 정한 값이다: 흰 바탕 · 강조색은 짙은 초록(--ui-accent) 하나 · 옅은 회색 기운 · 가는 선 · 선 아이콘. 색 · 모서리 · 채운 단추는 2026-12-25 새 모양(lib/look/editorial.json)을 따른다. 화면 CSS 가 이 값인지는 scripts/rule-sub-v2-help.test.ts 가 본다. 대화 화면(app/plan/talk/talk.module.css)은 건드리지 않는다.",
   "mark": "2차 시안(2026-12-16)",
   "tint": "var(--ui-tint)",
   "accent": "var(--help-accent)",
@@ -22,7 +22,6 @@
   "support": {
     "tone": "white",
     "phone": "900px",
-    "heading": "1.375rem",
     "_types": "문의 종류는 옆으로 밀리는 칩 한 줄(2026-12-20 마지막 다듬기 — 예전 큰 칸 76 · 2열은 화면을 차지했다). 칩 높이 = 누르는 자리 44 · 고른 칩 = 옅은 기운 + 강조색 글 + 강조색 테",
     "row": { "display": "flex", "wrap": "nowrap", "overflow": "auto" },
     "tile": "44px",
@@ -30,10 +29,7 @@
     "chip": "var(--ui-chip)"
   },
   "inquiries": {
-    "steps": ["make", "publish", "receive"],
-    "phone": "760px",
-    "icon": "48px",
-    "iconRadius": "var(--ui-r)",
-    "title": "1.25rem"
+    "_": "공개한 홈페이지가 없을 때도 다른 빈 화면과 같은 공통 EmptyState(한 줄 + 할 일 하나). 2차 시안의 세 걸음 안내(아이콘 셋 · 번호 · 설명 세 줄)는 2026-12-28 사장님 말씀(뭔밑에 설명을 주구장창)과 화면 눈 기준(lib/look/eye.json empty · no-explaining)에 따라 걷었다",
+    "one": "홈페이지 만들기"
   }
 }

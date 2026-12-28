@@ -1,14 +1,8 @@
-// 결제 전 노출되는 샘플 문서 — 실제 AI로 만든 완성본.
-// 퇴근길 반찬가게(2026-12-27, Opus 5.6 — 지금 파는 계획서와 같은 길로 쓴 것)가 최신이다. 내 사업 목록에는 이것과 퇴근필라(2026-09-30)만 보인다(LISTED_SAMPLE_IDS). 나머지 3종은 홈의 PDF·PPT 예시·문서 화면 링크에서 계속 쓴다.
-// 저장되지 않는 읽기 전용 데이터로, 목록·개요·문서 화면에서만 존재한다.
+// 손님에게 보이는 완성 예시 — 퇴근길 반찬가게 하나(2026-12-27, Opus 5.6 — 지금 계획서와 같은 길로 쓴 것).
+// 저장되지 않는 읽기 전용 데이터로, 목록 · 개요 · 문서 화면에서만 존재한다.
+// 같은 폴더의 coffee · flower-* · pilates 는 옛 방식으로 쓴 글이라 손님에게 보이지 않는다 — 문서를 그리는 시험만 읽는다(scripts/old-plan-docs.ts).
 
-import { SAMPLE as COFFEE } from "./coffee";
-import { SAMPLE as FLOWER_PSST } from "./flower-psst";
-import { SAMPLE as FLOWER_FM } from "./flower-fm";
-import { SAMPLE as PILATES, SAMPLE_ANSWERS as PILATES_ANSWERS } from "./pilates";
 import { SAMPLE as BANCHAN_EASY, SAMPLE_ANSWERS as BANCHAN_EASY_ANSWERS } from "./banchan-easy";
-import { SAMPLE_ANSWERS as COFFEE_ANSWERS } from "../sample-answers";
-import { FLOWER_ANSWERS } from "../sample-answers-flower";
 
 export interface SampleDoc {
   id: string;
@@ -18,41 +12,13 @@ export interface SampleDoc {
   sections: Record<string, { markdown: string; html: string; coachRevision?: number | null }>;
   /** 업종 — 홈페이지 템플릿을 고르는 데 쓴다(없으면 일반 서비스로 잡힌다) */
   industry: string;
-  /*
-   * 이 문서를 만든 답변.
-   * 완성본만 보여주면 "무엇을 답하면 이런 글이 나오는지"를 알 수 없다.
-   * 답변이 있는 샘플은 질문 화면에서 그대로 보여준다(수정은 막는다).
-   */
+  /** 이 문서를 만든 답변 — 질문 화면에서 그대로 보여준다(수정은 막는다) */
   answers: Record<string, Record<string, unknown>>;
 }
 
-const SAMPLE_ANSWER_SETS: Record<string, Record<string, Record<string, unknown>>> = {
-  sample_pilates: PILATES_ANSWERS,
-  /* 비로그인 화면에서 구경하는 예시(2026-11-14). 같은 가게를 다른 대화 방식으로 만든 예시는 방식이 하나가 되며 뺐다(2026-12-04, sample-id RETIRED_SAMPLES) */
-  sample_banchan_easy: BANCHAN_EASY_ANSWERS,
-  sample_coffee: COFFEE_ANSWERS,
-  /* 꽃집 둘은 같은 사업을 다른 양식으로 쓴 것이라 답변을 공유한다 */
-  sample_flower_psst: FLOWER_ANSWERS,
-  sample_flower_fm: FLOWER_ANSWERS,
-};
-
-const SAMPLE_INDUSTRIES: Record<string, string> = {
-  sample_pilates: "수업·예약",
-  sample_banchan_easy: "카페·음식점",
-  sample_coffee: "카페·음식점",
-  sample_flower_psst: "매장·소매",
-  sample_flower_fm: "매장·소매",
-};
-
-export const SAMPLE_DOCS: SampleDoc[] = [BANCHAN_EASY, PILATES, COFFEE, FLOWER_PSST, FLOWER_FM].map((s) => ({
-  id: s.id,
-  title: s.title,
-  planType: s.planType,
-  sections: s.sections as SampleDoc["sections"],
-  industry: SAMPLE_INDUSTRIES[s.id] ?? "",
-  answers: SAMPLE_ANSWER_SETS[s.id] ?? {},
-}));
-
+export const SAMPLE_DOCS: SampleDoc[] = [
+  { id: BANCHAN_EASY.id, title: BANCHAN_EASY.title, planType: BANCHAN_EASY.planType, sections: BANCHAN_EASY.sections as SampleDoc["sections"], industry: "카페·음식점", answers: BANCHAN_EASY_ANSWERS },
+];
 
 /* 샘플인지 알아보는 함수는 본문 없이 쓸 수 있게 따로 둔다(서버 코드는 ../sample-id 를 직접 import 한다) */
-export { isSampleId, LISTED_SAMPLE_IDS } from "../sample-id";
+export { isSampleId } from "../sample-id";

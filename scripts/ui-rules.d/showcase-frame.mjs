@@ -2,12 +2,12 @@
  * 사업 구경(목록 · 상세) — 틀 안 화면은 틀 부품만: 화면에 실제로 그려진 값을 실측 표(lib/measured/registry.json)와 견준다. 소스 쪽은 scripts/frame-vocabulary.test.ts.
  * 까닭(2026-12-06): 이 화면이 예전 사이트 부품으로 그려져 참고 앱 규칙과 달랐는데, 그때 화면 규칙은 칩 · 알약 · 막대 몇 개만 쟀다. 이제 화면 전체를 본다.
  *   층      상자가 아니라 가는 줄 하나로 나눈다(2026-12-25 새 모양 — lib/look/editorial.json row): 모서리 0 · 바탕 없음 · 좌우 16 · 아래 가는 줄 · 층 사이 틈 없음
- *           순서: 맨 위 → 시작 노트 → 어떤 사업 → 하는 사람 → 숫자 → 보상 → 수수료 → 위험 → 소식 → 참여한 사람들 → 더 하기
+ *           순서: 맨 위 → 시작 노트 → 어떤 사업 → 하는 사람 → 숫자 → 보상 → 수수료 → 위험 → 소식 → 더 하기(참여한 수는 숫자 칸에 한 번 — 2026-12-29)
  *   글자    화면 안 모든 글자가 잰 크기이거나 새 모양의 큰 글자 넷(22 · 26 · 32 · 44) · 옆 테두리는 누르는 단추에만
  *   사진    맨 위 큰 사진 한 장(4:3)뿐 — AI 로 그렸다고 화면에 적고, 하는 사람 · 참여한 사람에게는 사진을 붙이지 않는다(지어낸 사람)
- *   아래    검정 네모 단추 48 하나가 처음부터 끝까지 화면 아래에 보인다 · 하는 사람을 누르면 프로필 시트
+ *   아래    검정 네모 단추 48 하나([이 사업처럼 시작하기])가 처음부터 끝까지 화면 아래에 보인다 · 금액은 없다(지어낸 모집) · 하는 사람을 누르면 프로필 시트
  *   보상    보상형 하나(2026-12-09 — 투자형 포기): 보상 목록 · '예시 모집이에요 · 실제 결제는 되지 않아요' · '목표(100%)에 못 미치면 모두 취소돼요' ·
- *           보상을 고르면 아래 단추 금액이 바뀐다 · 투자 · 수익 · 원금 같은 말이 보이지 않는다(옛 수익배분형 alley-lunchbox · 옛 보상형 tangerine-letter 두 곳)
+ *           고른 보상 금액이 확인 시트에 그대로 온다 · 투자 · 수익 · 원금 같은 말이 보이지 않는다(옛 수익배분형 alley-lunchbox · 옛 보상형 tangerine-letter 두 곳)
  * 휴대폰 폭(375)에서만 — 1440 은 같은 화면을 휴대폰 틀 안에 그린다.
  */
 import { pickPart } from "../explore-pick.mjs";
@@ -16,9 +16,18 @@ import { CORNER_PX, EDITORIAL, SHEET_CORNER_PX, editorialRgb } from "../../lib/l
 
 const FONT = [mv("doc10/2-8/shareCircleLabel.fontSize"), mv("mv5/row.faint"), mv("mv5/chip.text"), mv("mv5/primary.text"), mv("mv2/switchRow.title"), mv("mv5/row.title"), mv("mv1/sheet.title"), mv("doc10/12-4/name.fontSize"), mv("doc10/2-4/row.emojiSize"), ...["lead", "name", "money", "number"].map((key) => parseFloat(EDITORIAL.head[key]))].map(Number);
 // 시작 노트(note)는 맨 위 바로 아래(2026-12-25 — 이 화면에 온 까닭이 '나도 하면 얼마 들고 얼마 남나'라서 먼저 보인다)
-const ORDER = ["hero", "note", "about", "owner", "numbers", "rewards", "fee", "risks", "news", "backers", "more"];
+const ORDER = ["hero", "note", "about", "owner", "numbers", "rewards", "fee", "risks", "news", "more"];
 const near = (a, b, d = 0.6) => typeof a === "number" && Math.abs(a - b) <= d;
 const won = (text) => Number((text.match(/([\d,]+)원/)?.[1] ?? "").replace(/,/g, ""));
+
+/** 보상을 고르고 [예시로 참여하기] → 확인 시트의 금액 → [취소](넣지 않는다) */
+async function pickedAmount(page, sleep, amount) {
+  const click = (selector) => page.evaluate((s) => document.querySelector(s)?.click(), selector);
+  await click(`[data-showcase-amount='${amount}']`); await sleep(250); await click("[data-showcase-action=pledge]"); await sleep(400);
+  const seen = await page.evaluate(() => document.querySelector("dialog[data-showcase-confirm-sheet=ask][open] [data-showcase-confirm-amount]")?.innerText ?? "");
+  await click("[data-showcase-confirm=cancel]"); await sleep(300);
+  return won(seen);
+}
 
 export default async function showcaseFrame({ page, BASE, width, mobile, check, violations, sleep }) {
   if (!mobile) return;
@@ -39,13 +48,13 @@ export default async function showcaseFrame({ page, BASE, width, mobile, check, 
       if ((parseFloat(cs.borderLeftWidth) > 0 || parseFloat(cs.borderRightWidth) > 0) && !el.matches("button, a[href], input, select, textarea")) boxed.push(el.className || el.tagName);
       if ([...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())) { const size = parseFloat(cs.fontSize); if (!FONT.some((f) => Math.abs(f - size) < 0.05)) fonts.add(`${size}px(${(el.textContent || "").trim().slice(0, 10)})`); }
     }
-    const dock = [...root.querySelectorAll("[data-showcase-dock] a, [data-showcase-dock] button")].map((el) => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { h: r.height, bottom: r.bottom, bg: cs.backgroundColor, radius: parseFloat(cs.borderTopLeftRadius) }; });
+    const dock = [...root.querySelectorAll("[data-showcase-dock] a, [data-showcase-dock] button")].map((el) => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { h: r.height, bottom: r.bottom, bg: cs.backgroundColor, radius: parseFloat(cs.borderTopLeftRadius), text: el.innerText }; });
     const name = root.querySelector("[data-showcase-detail] h2");
     return {
       layers, fonts: [...fonts], boxed, dock, vh: innerHeight, card: probe("--ui-card"), page: probe("--ui-page"), ink: probe("--ui-ink"),
       screenBg: getComputedStyle(document.querySelector("[data-my-sub]")).backgroundColor,
       name: name ? { size: parseFloat(getComputedStyle(name).fontSize), weight: getComputedStyle(name).fontWeight } : null,
-      people: root.querySelector("[data-showcase-people]")?.innerText ?? "", owner: root.querySelector("[data-showcase-layer=owner]")?.innerText ?? "", imgs: [...root.querySelectorAll("img")].map((img) => ({ art: img.hasAttribute("data-showcase-art"), ratio: img.getBoundingClientRect().width / img.getBoundingClientRect().height, src: img.getAttribute("src") })),
+      people: root.querySelector("[data-showcase-layer=numbers]")?.innerText ?? "", owner: root.querySelector("[data-showcase-layer=owner]")?.innerText ?? "", imgs: [...root.querySelectorAll("img")].map((img) => ({ art: img.hasAttribute("data-showcase-art"), ratio: img.getBoundingClientRect().width / img.getBoundingClientRect().height, src: img.getAttribute("src") })),
       text: root.innerText, scroll: document.documentElement.scrollWidth,
     };
   }, FONT);
@@ -63,8 +72,9 @@ export default async function showcaseFrame({ page, BASE, width, mobile, check, 
   if (got.boxed.length) bad(`테두리 판이 있어요: ${got.boxed.slice(0, 4).join(" · ")}`);
   if (got.dock.filter((item) => item.bg !== clear).length !== 1 || !near(got.dock[0]?.h, pill) || got.dock[0].bg !== editorialRgb("--ui-fill") || !near(got.dock[0].radius, CORNER_PX)) bad(`아래 고정 단추 ${JSON.stringify(got.dock)} ≠ 검정 네모 ${pill} 하나`);
   else if (got.dock[0].bottom > got.vh + 0.5) bad(`아래 고정 단추가 처음 화면 밖에 있어요(아래 ${got.dock[0].bottom} > ${got.vh})`);
+  if (got.dock.some((item) => /\d|원/.test(item.text))) bad(`아래 고정 단추에 금액이 보여요 '${got.dock.map((item) => item.text).join(" / ")}'`);
   if (!got.name || !near(got.name.size, parseFloat(EDITORIAL.head.name)) || got.name.weight !== "700") bad(`사업 이름 ${JSON.stringify(got.name)} ≠ ${EDITORIAL.head.name} 굵게`);
-  if (!/\d+명/.test(got.people)) bad(`참여한 사람들 수가 안 보여요(${got.people})`);
+  if (!/\d+명/.test(got.people)) bad(`참여한 사람 수가 안 보여요(${got.people})`);
   if (!/가명/.test(got.owner)) bad("하는 사람이 가명이라는 말이 없어요");
   if (got.imgs.length !== 1 || !got.imgs[0].art || !near(got.imgs[0].ratio, 4 / 3, 0.02) || !got.imgs[0].src.startsWith("/showcase/")) bad(`사진 ${JSON.stringify(got.imgs)} ≠ 맨 위 큰 사진(4:3) 한 장`);
   if (!/사진은 AI로 그렸어요/.test(got.text)) bad("사진이 AI 그림이라는 말이 없어요");
@@ -73,13 +83,10 @@ export default async function showcaseFrame({ page, BASE, width, mobile, check, 
   if (got.scroll > width) bad(`가로 넘침(문서 폭 ${got.scroll}px)`);
   await check(page, "사업 구경 틀(상세)", width);
 
-  // 보상 — 고르면 아래 단추 금액이 바뀐다
+  // 보상 — 고른 금액이 확인 시트에 그대로 온다
   const amounts = await page.evaluate(() => [...document.querySelectorAll("[data-showcase-panel=reward] [data-showcase-amount]")].map((el) => el.getAttribute("data-showcase-amount")));
   if (amounts.length < 2) bad(`보상이 ${amounts.length}가지예요(2가지 이상)`);
-  else {
-    await click(`[data-showcase-amount='${amounts.at(-1)}']`); await sleep(250);
-    if (won(await page.evaluate(() => document.querySelector("[data-showcase-dock]")?.innerText ?? "")) !== Number(amounts.at(-1))) bad("보상을 바꿔도 아래 단추 금액이 그대로예요");
-  }
+  else for (const amount of [amounts.at(-1), amounts[0]]) if ((await pickedAmount(page, sleep, amount)) !== Number(amount)) bad(`보상 ${amount}원을 골라도 확인 시트 금액이 달라요`);
   // 끝까지 내려도 아래 단추가 화면 안에 있다
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await sleep(300);
   const end = await page.evaluate(() => { const r = document.querySelector("[data-showcase-dock] button, [data-showcase-dock] a")?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, vh: innerHeight } : null; });
@@ -93,7 +100,7 @@ export default async function showcaseFrame({ page, BASE, width, mobile, check, 
   await click("[data-showcase-owner-close]"); await sleep(300);
   if (await page.$("[data-showcase-owner-sheet]")) bad("[닫기]를 눌러도 프로필 시트가 남아 있어요");
 
-  // 옛 보상형이던 곳(tangerine-letter)도 같은 틀 — 보상 목록 · 입력칸 없음 · 고르면 아래 단추가 바뀐다
+  // 옛 보상형이던 곳(tangerine-letter)도 같은 틀 — 보상 목록 · 입력칸 없음 · 고른 금액이 확인 시트로
   await page.goto(`${BASE}/plan/explore/showcase/tangerine-letter`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.waitForSelector("[data-showcase-panel=reward]", { timeout: 30000 }).catch(() => {});
   if (await page.$("[data-showcase-action=pledge-cancel]")) { await click("[data-showcase-action=pledge-cancel]"); await sleep(300); }
@@ -102,13 +109,11 @@ export default async function showcaseFrame({ page, BASE, width, mobile, check, 
   else {
     if (reward.rewards.length < 2 || reward.fields) bad(`보상 ${JSON.stringify({ rewards: reward.rewards.length, fields: reward.fields })} — 보상 2개 이상 · 입력칸 없음`);
     if (!/예시 모집이에요 · 실제 결제는 되지 않아요/.test(reward.text) || /예상 수익|수익률|투자|원금/.test(reward.text)) bad("보상 층에 예시 안내가 없거나 수익 말이 섞였어요");
-    await click(`[data-showcase-amount='${reward.rewards.at(-1)}']`); await sleep(250);
-    const label = await page.evaluate(() => document.querySelector("[data-showcase-dock]")?.innerText ?? "");
-    if (won(label) !== Number(reward.rewards.at(-1)) || !/예시로 참여하기/.test(label)) bad(`보상을 골라도 아래 단추가 '${label}' 예요`);
+    if ((await pickedAmount(page, sleep, reward.rewards.at(-1))) !== Number(reward.rewards.at(-1))) bad("tangerine-letter: 고른 보상과 확인 시트 금액이 달라요");
   }
   await check(page, "사업 구경 틀(보상형)", width);
 
-  // 목록 — 첫 줄은 큰 사진(4:3 · 글과 같은 폭) + [이 사업으로 시작], 나머지는 72 사진 줄 · 펀딩 줄은 모은 돈 막대(가는 줄) · 줄마다 '예시' 표시
+  // 목록 — 첫 줄은 큰 사진(4:3 · 글과 같은 폭) + [이 사업처럼 시작하기], 나머지는 72 사진 줄 · 펀딩 줄은 모은 돈 막대(가는 줄) · 줄마다 '예시' 표시
   await page.goto(`${BASE}/plan/explore#showcase`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.waitForSelector("[data-showcase-card]", { timeout: 30000 }).catch(() => {});
   const thumb = parseFloat(EDITORIAL.photo.thumb), meter = parseFloat(EDITORIAL.photo.bar);
@@ -123,7 +128,7 @@ export default async function showcaseFrame({ page, BASE, width, mobile, check, 
       if (row.mark !== "예시") bad(`목록 줄(${purpose}) ${row.id} 에 '예시' 표시가 없어요`);
       if (purpose === "fund" ? !near(row.bar, meter) : row.bar !== null) bad(`목록 줄(${purpose}) ${row.id} 막대 ${row.bar} ≠ ${purpose === "fund" ? `모은 돈 막대 ${meter}` : "막대 없음(아이디어 줄)"}`);
     }
-    if (purpose === "idea" && (!list[0].take || list.slice(1).some((row) => row.take))) bad("[이 사업으로 시작]이 첫 사업 하나에만 있지 않아요");
+    if (purpose === "idea" && (!list[0].take || list.slice(1).some((row) => row.take))) bad("[이 사업처럼 시작하기]가 첫 사업 하나에만 있지 않아요");
     await check(page, `사업 구경 틀(목록 · ${purpose})`, width);
   }
 }

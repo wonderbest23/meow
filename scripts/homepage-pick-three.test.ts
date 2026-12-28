@@ -388,7 +388,7 @@ async function main() {
   await rule("⑧ 문구 — 고르기 · 완성 화면의 글은 다섯 언어 표에 모두 있다 · 한국어는 정한 글", () => {
     assert.ok(NEW_KEYS.length >= 25, `문구 ${NEW_KEYS.length}개`);
     assert.equal(ko["homepage.pick.title"], "홈페이지 시안 3개를 만들었어요");
-    assert.equal(ko["homepage.pick.sub"], "마음에 드는 걸 골라 주세요");
+    assert.ok(!("homepage.pick.sub" in ko), "'이걸로 할게요' 단추가 이미 말하는 '골라 주세요' 줄은 두지 않는다(2026-12-29 화면 점검)");
     assert.equal(ko["homepage.pick.choose"], "이걸로 할게요");
     assert.equal(ko["homepage.pick.done.title"], "홈페이지가 완성됐어요!");
     assert.equal(ko["homepage.pick.done.sub"], "공개하면 손님들이 볼 수 있어요");
@@ -423,7 +423,7 @@ async function main() {
     assert.match(picker, /<LandingBlocksRenderer data=/, "진짜 홈페이지 렌더러(캡처 그림이 아니다)");
     assert.match(picker, /transform: `scale\(\$\{scale\}\)`/, "고정 폭으로 그린 뒤 줄인다");
     assert.match(picker, /role="button"[^>]*aria-label=\{tr\("homepage\.pick\.open", \{ name \}\)\}|aria-label=\{tr\("homepage\.pick\.open", \{ name \}\)\}[^>]*role="button"/, "카드는 이름 있는 단추");
-    assert.match(picker, /aria-live="polite"/, "1 / 3 이 조용히 읽힌다");
+    assert.match(picker, /<span className=\{styles\.srOnly\} aria-live="polite" aria-atomic="true">\{tr\("homepage\.pick\.counter"/, "1 / 3 이 조용히 읽힌다 — 보이는 위치 표시는 점 하나");
     assert.match(picker, /ArrowRight/); assert.match(picker, /ArrowLeft/);
     assert.match(picker, /aria-roledescription=\{tr\("homepage\.pick\.carousel"\)\}/);
     assert.match(picker, /<AppButton[^>]*variant="primary"[^>]*size="large"/, "아래 고정 큰 주 단추");
@@ -451,6 +451,8 @@ async function main() {
     assert.match(picker, /new ResizeObserver\(measure\)/, "크기가 바뀌거나 사진이 늦게 들어와 페이지 높이가 바뀌면 다시 잰다");
     assert.match(picker, /observer\.observe\(page\)/, "안쪽 페이지도 지켜본다");
     assert.match(picker, /<ScaledHomepage draft=\{item\} fit \/>/, "고르는 카드는 전체 맞춤");
+    /* 전체만 두면 손톱 폭(약 59px)이라 알아볼 수 없었다 — 전체 옆에 첫 화면을 카드 폭만큼 크게(2026-12-29 화면 점검) */
+    assert.match(picker, /<div className=\{styles\.whole\}><ScaledHomepage draft=\{item\} fit \/><\/div><div className=\{styles\.first\}><ScaledHomepage draft=\{item\} \/><\/div>/, "왼쪽 전체 · 오른쪽 첫 화면");
     assert.match(picker, /tr\("homepage\.pick\.zoom"\)/, "'크게 보기' 표시");
     assert.match(picker, /onClick=\{\(\) => setOpen\(i\)\}/, "누르면 크게(읽을 수 있는) 미리보기는 그대로");
     const css = code(read("app/plan/homepage/HomepagePickThree.module.css"));
@@ -459,7 +461,8 @@ async function main() {
     assert.match(card, /overflow: hidden/);
     const fit = css.match(/\n\.fit \{([^}]*)\}/)?.[1] ?? "";
     assert.ok(fit && !/overflow(?:-[xy])?: (?:auto|scroll)/.test(fit), "맞춤 상자도 스크롤 없음");
-    assert.ok(!/\.(?:card|fit|sizer)[^{]*\{[^}]*overflow(?:-[xy])?: (?:auto|scroll)/.test(css), "카드 쪽 어디에도 안쪽 스크롤 없음");
+    assert.match(css, /\n\.pair \{[^}]*grid-template-columns: 64px minmax\(0, 1fr\)/, "첫 화면이 카드의 남은 폭을 다 쓴다");
+    assert.ok(!/\.(?:card|fit|sizer|pair|whole|first)[^{]*\{[^}]*overflow(?:-[xy])?: (?:auto|scroll)/.test(css), "카드 쪽 어디에도 안쪽 스크롤 없음");
     assert.match(css, /\n\.zoom \{/, "'크게 보기' 칩");
     assert.equal(ko["homepage.pick.zoom"], "크게 보기");
     for (const locale of ["en", "ja", "zh", "vi"] as const) assert.ok((CATALOGS[locale] as Record<string, string>)["homepage.pick.zoom"]?.trim(), `${locale} homepage.pick.zoom`);

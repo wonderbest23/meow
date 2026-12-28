@@ -108,7 +108,7 @@ export function useDeckExport(planId: string | null, enabled: boolean, title: st
         const blob = await response.blob();
         if (!current() || controller.signal.aborted) return;
         // 앱 안에서는 <a download> 가 아무 일도 하지 않는다 — 휴대폰 공유 창으로 건넨다
-        const saved = await saveFile(blob, `${title} 사업 제안서.pptx`);
+        const saved = await saveFile(blob, `${title} 사업 소개서.pptx`);
         if (saved === "unsupported") throw new Error(SAVE_UNSUPPORTED_MESSAGE);
       } else {
         const data = await response.json();

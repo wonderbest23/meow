@@ -117,8 +117,8 @@ export const SHOWCASE_REWARD_TEXT = {
   numbers: "모집", raised: "모였어요", goal: "목표", backers: "참여", days: "남은 기간", min: "최소 금액", ended: "끝났어요",
   title: "보상", group: "보상 선택", deliver: (month: string) => `돈이 아니라 물건 · 이용권으로 받아요 · ${month} 무렵부터 받아요`,
   fee: "수수료", feeLine: (rate: string) => `모이면 사업자가 모은 돈의 ${rate}%를 오늘창업에 내요(예시). 참여하는 분은 수수료를 내지 않아요.`,
-  risks: "위험 · 유의사항", cancel: "마감 전까지는 언제든 취소할 수 있어요", local: (joined: boolean) => (joined ? "응원 · 질문 · 예시 참여는 이 기기에만 남아요" : "응원 · 질문은 이 기기에만 남아요"),
-  people: (count: string) => `${count}명`, peopleTitle: "참여한 사람들", dayCount: (days: number) => `${days}일`, join: (amount: string) => `${amount} 예시로 참여하기`, joined: (amount: string) => `예시 참여 ${amount}`, undo: "취소하기",
+  risks: "위험 · 유의사항", cancel: "마감 전까지는 언제든 취소할 수 있어요", local: (joined: boolean) => (joined ? "저장 · 질문 · 예시 참여는 이 기기에만 남아요" : "저장 · 질문은 이 기기에만 남아요"),
+  people: (count: string) => `${count}명`, dayCount: (days: number) => `${days}일`, join: "예시로 참여하기", joined: (amount: string) => `예시 참여 ${amount}`, undo: "취소하기",
   undone: "예시 참여를 취소했어요 · 다시 고를 수 있어요", done: (amount: string) => `${amount} 예시로 참여했어요`,
 } as const;
 /** 참여 확인 시트의 글 */
@@ -400,13 +400,6 @@ export function showcaseStageLine(business: Pick<ShowcaseBusiness, "stage" | "ab
   const months = (kst.getUTCFullYear() - year) * 12 + (kst.getUTCMonth() + 1 - month);
   return `운영 ${Math.max(1, months)}개월째`;
 }
-/** 참여한 사람들 얼굴 원에 넣을 글자(지어낸 별명 첫 글자) — 사업마다 같은 다섯 */
-const BACKER_INITIALS = ["단", "하", "솔", "봄", "결", "온", "별", "린", "율", "담", "새", "누"];
-export function showcaseBackerFaces(business: Pick<ShowcaseBusiness, "id">, count = 5): string[] {
-  const start = [...business.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  return Array.from({ length: count }, (_, index) => BACKER_INITIALS[(start + index * 5) % BACKER_INITIALS.length]);
-}
-
 /** 모집이 열려 있나 — 시작일 0시부터 마감일 23:59(한국 시간)까지 */
 export function showcaseCampaignOpen(campaign: Pick<ShowcaseCampaign, "startsAt" | "endsAt">, now: Date): boolean {
   const start = Date.parse(`${campaign.startsAt}T00:00:00+09:00`), end = Date.parse(`${campaign.endsAt}T23:59:59+09:00`);
@@ -437,11 +430,11 @@ export const showcaseStageLabel = (id: ShowcaseStage) => labelOf(SHOWCASE_STAGES
 export const showcaseCostLabel = (id: ShowcaseCostBand) => labelOf(SHOWCASE_COST_BANDS, id);
 export const showcaseCollabLabel = (id: ShowcaseCollabKind) => labelOf(SHOWCASE_COLLAB_KINDS, id);
 
-/** 한 달 매출 범위 글 — 영업 중이 아니면 '아직 매출 없음' */
+/** 한 달 매출 범위 글 — 영업 중이 아니면 '아직 매출 없음'. 이름(월 매출)은 부르는 자리가 붙인다: 값에도 '월'이 있으면 '월 매출 월 …'이 되고, 이름이 없으면 남는 돈으로 읽힌다(2026-12-29 화면 점검) */
 export function showcaseRevenueLabel(revenue: ShowcaseBusiness["revenue"]): string {
   if (!revenue) return "아직 매출 없음";
   const won = (value: number) => (value >= 10000 ? `${(value / 10000).toFixed(value % 10000 ? 1 : 0)}억` : `${value.toLocaleString("ko-KR")}만`);
-  return `월 ${won(revenue.min)}~${won(revenue.max)} 원`;
+  return `${won(revenue.min)}~${won(revenue.max)} 원`;
 }
 
 /* ── 시작 노트 계산 · 비용대 범위 — 화면과 시험이 같은 함수를 쓴다 ── */
@@ -457,15 +450,15 @@ export const showcaseManLabel = (value: number) => (value >= 10000 ? `${(value /
 /** 시작 노트 글 — 화면이 이 표의 말만 쓴다 */
 export const SHOWCASE_NOTE_TEXT = {
   title: "시작 노트", by: "실제 비용은 동네 · 규모에 따라 달라요",
-  costs: "시작 비용 나눔", total: "합계", month: "한 달 손익 예시", sales: "매출", profit: "남는 돈(사장님 몫 · 세금 전)",
-  steps: "시작 방법", caution: "주의사항", start: "이 사업처럼 시작하기",
+  costs: "시작 비용", total: "합계", month: "한 달 손익 예시", sales: "매출", profit: "남는 돈(사장님 몫 · 세금 전)",
+  steps: "시작 방법", caution: "주의사항",
 } as const;
 
 /* ── 쓰임 — 예시 사업 · 펀딩 · 내 참여 · 저장 ── */
 export type ShowcasePurpose = "idea" | "fund" | "mine";
 /** 셋째 칸 '내 참여 · 저장' — 이 기기에서 예시로 참여한 사업(금액 · 보상 · 상태 · 합계)과 저장한 사업. 주소 #showcase/mine 으로도 바로 열린다 */
 export const SHOWCASE_PURPOSES: ReadonlyArray<{ id: ShowcasePurpose; label: string; /** 무엇이 있는지 한 줄 — 칸을 고르는 창에서 */ line: string }> = [
-  { id: "idea", label: "예시 사업", line: "가져와서 내 사업으로 고쳐 써요" }, { id: "fund", label: "펀딩", line: "지금 모으고 있는 예시 사업이에요" }, { id: "mine", label: "내 참여 · 저장", line: "참여하거나 저장한 사업이에요" },
+  { id: "idea", label: "예시 사업", line: "가져와서 내 사업으로 고쳐 써요" }, { id: "fund", label: "펀딩", line: "예시로 참여해 볼 수 있어요" }, { id: "mine", label: "내 참여 · 저장", line: "참여하거나 저장한 사업이에요" },
 ];
 /** '내 참여 · 저장' 칸의 글 — 화면은 이 표의 말만 쓴다 */
 export const SHOWCASE_MINE_TEXT = {

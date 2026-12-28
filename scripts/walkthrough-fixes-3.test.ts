@@ -48,13 +48,13 @@ ok(() => {
 ok(() => {
   const bw = read("app/plan/workspace/BusinessWorkspace.tsx");
   assert.match(bw, /\{written \? <AppButton variant="primary" className=\{styles\.primary\} onClick=\{openDocument\}>계획서 보기/);
+  // 대화로 가는 길은 한 화면에 하나 — 본문에 대화 단추가 있는 화면(요약 · 계획서)에는 위 '대화 이어가기'를 두지 않는다(2026-12-29 화면 점검)
+  assert.match(bw, /action=\{view === "operations" \|\| view === "documents" \|\| \(view === "summary" && !\(hub\.coach && written\)\) \? undefined : hub\.coach/);
   assert.match(read("app/plan/BusinessHub.module.css"), /@media \(min-width:600px\) \{ \.section > \.primary, \.section > \.secondary \{ width:var\(--app-state-button\);/);
 });
-// 2 휴대폰 설정 목록 = PC 메뉴 묶음 + 보안·기기, 바닥 꽉 찬 '사업 설정' 단추 없음
+// 2 휴대폰 설정은 내 설정 하나(2026-12-29) — PC 메뉴에 있는 줄은 그대로
 ok(() => {
-  const index = read("app/plan/settings/SettingsIndex.tsx");
-  assert.match(index, /SETTINGS_MENU_GROUPS\.map/);
-  assert.doesNotMatch(index, /사업 설정<\/AppButton>/);
+  assert.match(read("app/plan/settings/page.tsx"), /redirect\(settingsHome\(/);
   const menu = read("app/plan/SettingsMenu.tsx");
   for (const label of ["결제 내역", "알림 설정", "고객센터", "약관·정책"]) assert.match(menu, new RegExp(`label: "${label}"`));
 });
@@ -64,9 +64,9 @@ ok(() => {
   assert.doesNotMatch(pay, /\{blocked \? <AlertCircle/);
   assert.match(pay, /<section className=\{styles\.summary\}>\s*<h1 className=\{styles\.heading\}>\{copy\.title\}<\/h1>\s*\{!inApp && <p className=\{styles\.price\}>/);
 });
-// 4 내 계정 카드 안 빈 칸은 작은 공통 빈 상태
+// 4 내 계정 카드 안 빈 칸은 작은 공통 빈 상태(결제 내역은 2026-12-28 에 빈 상자 대신 한 줄 — rule-sub-v2-account A2)
 ok(() => {
-  assert.equal((read("app/plan/me/page.tsx").match(/<EmptyState [^>]*size="compact"/g) ?? []).length, 2);
+  assert.equal((read("app/plan/me/page.tsx").match(/<EmptyState [^>]*size="compact"/g) ?? []).length, 1);
   assert.match(read("app/plan/BusinessEmptyState.module.css"), /\.root\[data-size=compact\] \.title\[data-empty-part\]\[data-empty-part\] \{ color:var\(--app-muted\); font-size:\.9375rem; font-weight:500; \}/);
 });
 // 5 계좌이체 확인 실패: 단추 한 줄 같은 모양, 주문번호 없으면 로그인 단추 없음
@@ -91,7 +91,7 @@ ok(() => {
 });
 // 8 법률 휴대폰 탭 줄은 감싼다(옆으로 밀기 · 스크롤 막대 없음)
 ok(() => {
-  assert.match(read("app/globals.css"), /\.platform-legal-layout > aside nav \{ display: flex; flex-wrap: wrap; width: auto; overflow: visible; gap: 6px; \}/);
+  assert.match(read("app/globals.css"), /\.platform-legal-layout > aside nav \{ display: flex; flex-wrap: wrap; width: auto; overflow: visible; gap: 0 16px; \}/);
   assert.equal(existsSync(new URL("../components/legal-tab-scroll.tsx", import.meta.url)), false);
 });
 // 9 상담 단추는 모든 화면에서 아래로 읽는 동안 비켜 선다(휴대폰)

@@ -138,8 +138,8 @@ await rule("5) 스위치로 꺼 둔 /plan/my 하위 화면은 앞단 표에서 4
     // 계정 문 · 로그인 말고 '스위치'로 닫는 화면 — Enabled() · appLockOn( · Door( 다음의 notFound()
     if (/(?:[a-z]+Enabled\(\)|appLockOn\(|vaultActivityDoor\()[^\n]*\)\s*notFound\(\)/.test(source) || /if \(![a-zA-Z.]+ \|\| ![a-z]+Enabled\(\)\) notFound\(\)/.test(source)) switched.push(`/plan/my/${name}`);
   }
-  assert.ok(switched.length >= 7, `스위치 화면을 읽지 못했다: ${switched.join(", ")}`);
   const table = OFF_SCREENS.map((screen) => screen.path);
+  assert.deepEqual([...switched].sort(), [...table].sort(), "스위치로 닫는 화면과 앞단 표가 같다(빠진 화면도, 남은 줄도 없다)");
   for (const path of switched) assert.ok(table.includes(path), `${path}: 스위치로 닫는데 앞단 표(lib/prefs/off-screens.ts)에 없다 — 응답이 200 으로 나간다`);
   for (const path of table) {
     assert.equal(switchedOffScreen(path, {}), true, `${path}: 스위치가 꺼졌는데 앞단이 404 를 내지 않는다`);
@@ -147,7 +147,9 @@ await rule("5) 스위치로 꺼 둔 /plan/my 하위 화면은 앞단 표에서 4
   }
   assert.equal(switchedOffScreen("/plan/my/protection/two-factor", {}), true, "아래 화면도");
   assert.equal(switchedOffScreen("/plan/my/lock", { APP_LOCK_ENABLED: "1" }), false, "켜진 화면을 닫는다");
-  assert.equal(switchedOffScreen("/plan/my/character", { CHARACTER_ENABLED: "1" }), false);
+  assert.equal(switchedOffScreen("/plan/my/social", { SOCIAL_ENABLED: "1" }), false);
+  // 닫은 화면 둘은 404 가 아니다 — 스위치와 상관없이 page.tsx 까지 가서 내 설정으로 옮겨 간다(휴대폰 앱의 옛 링크)
+  for (const moved of ["/plan/my/character", "/plan/my/app-prefs"]) for (const env of [{}, { CHARACTER_ENABLED: "1", APP_PREFS_ENABLED: "1" }]) assert.equal(closedMyScreen(moved, env), false, `${moved}: 앞단이 404 로 막는다`);
   assert.equal(switchedOffScreen("/plan/my/activity", ENV), false);
   for (const open of ["/plan/my", "/plan/my/alerts", "/plan/my/autonomy", "/plan/my/locked", "/plan/talk"]) assert.equal(switchedOffScreen(open, {}), false, `${open}: 열린 화면을 닫는다`);
   const middleware = uncomment(read("middleware.ts"));
@@ -161,7 +163,7 @@ await rule("5) 스위치로 꺼 둔 /plan/my 하위 화면은 앞단 표에서 4
   assert.match(middleware, /if \(closedMyScreen\(pathname\)\) return withSecurityHeaders\(NextResponse\.rewrite\(new URL\("\/__closed", request\.url\), \{ status: 404 \}\)\);/, "앞단(middleware)이 표로 404 를 내지 않는다");
   // 표의 판단은 화면이 쓰는 스위치 함수 그대로
   const offSource = read("lib/prefs/off-screens.ts");
-  for (const name of ["appLockOn", "appPrefsEnabled", "characterEnabled", "socialEnabled", "vaultInfoEnabled", "accountSecurityEnabled", "accountProtectionEnabled", "vaultActivityEnabled"]) assert.ok(offSource.includes(`${name}(`), `앞단 표가 ${name} 을 쓰지 않는다`);
+  for (const name of ["appLockOn", "socialEnabled", "vaultInfoEnabled", "accountSecurityEnabled", "accountProtectionEnabled", "vaultActivityEnabled"]) assert.ok(offSource.includes(`${name}(`), `앞단 표가 ${name} 을 쓰지 않는다`);
 });
 
 await rule("6) 큰 글씨(200%)에서 옆 넘침 · 겹침 없음 — 알약 묶음 · 약관 탭 · 단계 이름(소스 쪽)", () => {

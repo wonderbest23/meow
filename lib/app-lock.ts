@@ -10,10 +10,11 @@ export const APP_LOCK_KEY = "oneulstart:app-lock:v1";
 export const APP_LOCK_OPEN_KEY = "oneulstart:app-lock:open";
 /** 숨겼다가 돌아올 때 이만큼 지났으면 다시 잠근다 */
 export const APP_LOCK_AFTER_MS = 60_000;
+/** 화면 글 — 브라우저의 잠금(/plan/my/lock)과 앱의 잠금(/plan/my/app-lock · lib/prefs/settings-menu.ts APP_LOCK_SWITCHES)이 같은 말을 쓴다 */
 export const APP_LOCK_TEXT = {
-  title: "앱 잠금", rowLabel: "앱 잠금 활성화", rowLine: "앱을 열 때 기기 잠금 수단으로 확인해요",
+  title: "앱 잠금", rowLabel: "앱 잠금 켜기", rowLine: "휴대폰 잠금으로 앱을 열어요",
   lockedTitle: "오늘창업이 잠겨 있어요", unlock: "잠금 해제",
-  noDeviceLock: "기기 잠금 수단을 먼저 설정해 주세요", failed: "확인하지 못했어요. 다시 눌러 주세요.",
+  noDeviceLock: "휴대폰 화면 잠금을 먼저 설정해 주세요", failed: "확인하지 못했어요. 다시 눌러 주세요.",
 } as const;
 export const appLockOn = (operator: boolean, env: Record<string, string | undefined> = process.env) => operator && env.APP_LOCK_ENABLED === "1";
 

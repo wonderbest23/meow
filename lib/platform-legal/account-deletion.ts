@@ -1,7 +1,7 @@
 /*
  * 계정 삭제 안내 글 — 공개 페이지(app/account-deletion)가 그대로 그린다. 구글 플레이 '데이터 보안'의 계정 삭제 주소가 그 페이지를 가리킨다
  * (앱 이름 · 삭제 요청 방법 · 지우는 것 · 남기는 것과 기간이 보여야 한다).
- * 실제 삭제는 앱 안 내 설정 › 보안 › 회원 탈퇴(app/plan/settings/security — /api/auth/delete — lib/account-delete.ts)가 한다.
+ * 실제 삭제는 앱 안 내 설정 › 로그아웃 · 회원 탈퇴(app/plan/settings/security — /api/auth/delete — lib/account-delete.ts)가 한다.
  * 보존 기간의 정본은 개인정보처리방침(lib/platform-legal/domain.ts 의 법정 보존 기간). 규칙 시험: scripts/account-deletion-page.test.ts
  */
 export type AccountDeletionLink = { href: string; label: string };
@@ -23,8 +23,8 @@ export function accountDeletionSections(email: string | null): AccountDeletionSe
   return [
     {
       title: "앱이나 웹에서 바로 삭제",
-      items: ["로그인한 뒤 내 설정 › 보안 › 회원 탈퇴를 눌러요.", "화면에 보이는 내 이메일을 그대로 적고 탈퇴를 누르면 바로 처리돼요."],
-      link: { href: "/plan/settings/security", label: "웹에서 보안 화면 열기" },
+      items: ["로그인한 뒤 내 설정 › 로그아웃 · 회원 탈퇴를 눌러요.", "화면에 보이는 내 이메일을 그대로 적고 탈퇴를 누르면 바로 처리돼요."],
+      link: { href: "/plan/settings/security", label: "회원 탈퇴 화면 열기" },
     },
     email
       ? { title: "로그인할 수 없을 때", paragraph: "가입한 이메일 주소를 적어 아래 주소로 계정 삭제를 요청해 주세요. 본인 확인 뒤 지워 드려요.", link: { href: `mailto:${email}`, label: email } }

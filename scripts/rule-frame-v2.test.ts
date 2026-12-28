@@ -131,13 +131,12 @@ rule("F2 단추 · 빈 상태 — 틀 안 주 단추는 납작한 검정 · 빈 
   assert.match(read("app/plan/MissingBusiness.tsx"), /<AppButton variant="primary" className=\{styles\.primary\} href="\/plan\?view=all">내 사업으로</);
 });
 
-rule("F3 실행판 — 테두리 줄(둥근 16 · 64 이상) · 묶음 이름 13 굵게 · 작은 모서리 칩", () => {
+rule("F3 실행판 — 테두리 줄(둥근 16 · 64 이상) · 되는 일만 · 작은 모서리 칩", () => {
   const css = read("app/plan/agent/agent.module.css"), offices = read("app/plan/agent/offices/offices.module.css");
   const row = decl(css, ".row");
   assert.equal(row["min-height"], L.row.minHeight); assert.equal(row["border-radius"], L.row.radius); assert.equal(row.border, L.hair); assert.equal(row.background, L.page);
   assert.ok(parseFloat(row["min-height"]) >= L.tap);
-  const label = decl(css, ".stage h2");
-  assert.equal(label["font-size"], L.group.label); assert.equal(label["font-weight"], L.group.labelWeight); assert.equal(label.color, L.ink);
+  assert.ok(!/\.(?:stage|soon)\b/.test(css), "단계 묶음 · 준비 중 줄 모양이 남았다 — 되는 일 줄만(2026-12-29)");
   const outline = decl(css, ".outline");
   assert.equal(outline.border, L.hair); assert.equal(outline["border-radius"], L.card.radius);
   assert.equal(decl(css, ".entry").background, "var(--frame-tint)", "앱 · 서비스 연결로 가는 줄 = 옅은 기운");
@@ -177,7 +176,7 @@ rule("F4 연결 화면은 하나 — 실행판 줄은 나 탭 › 앱 · 서비�
   const states = read("lib/connect/apps.ts");
   for (const state of ['"connected"', '"blocked"', '"ready"', '"each-time"', '"soon"']) assert.ok(states.includes(state), `상태 ${state}`);
   // 설명 · 까닭 · 연결한 날 · 마지막으로 쓴 날 — 연결 상세에
-  assert.match(detail, /<dd data-apps-detail-do="">\{appDoLine\(item, back\?\.asked\)\}<\/dd>/); assert.match(detail, /item\.reason \? <div><dt>\{STATE_LINE\[item\.state\]\}<\/dt><dd>\{item\.reason\}<\/dd><\/div>/);
+  assert.match(detail, /<dd data-apps-detail-do="">\{appLine\(item, back\?\.asked\)\}<\/dd>/); assert.match(detail, /item\.reason \? <div><dt>\{STATE_LINE\[item\.state\]\}<\/dt><dd>\{item\.reason\}<\/dd><\/div>/);
   assert.match(detail, /\{CONNECTION_KEEP_DAYS\}일 동안 쓰지 않으면 자동으로 해제돼요/);
   // 연결 · 끊기(확인 창) · 분류 · 금고 줄 · 대화로 돌아가기
   assert.match(detail, /onClick=\{\(\) => void run\.start\(\{ connectionId: item\.key, name: item\.name \}\)\}[^>]*data-apps-connect="">/);
@@ -209,31 +208,33 @@ rule("F5 설정 — 흰 바탕 · 회색 띠 대신 테두리 카드 + 묶음 �
   assert.equal(list.border, L.hair); assert.equal(list["border-radius"], L.card.radius);
   assert.equal(decl(css, ".secList.secList > :global([data-me-plain]) > button")["min-height"], L.row.minHeight);
   assert.equal(decl(css, ".secList.secList > * + *")["border-top"], L.hair);
-  // 진행 단계 안내 — 동의 칸 · 보내는 때 칩도 옅은 기운
-  const stage = read("app/plan/settings/preferences/StageAlerts.module.css");
-  assert.equal(decl(stage, ".agree").background, "var(--frame-tint)"); assert.equal(decl(stage, ".moments li").background, "var(--frame-tint)");
+  // 진행 단계 안내 — 카드 안에 또 상자(옅은 바탕 · 테두리)를 그리지 않는다. 동의는 공용 목록 한 줄, 보내는 때는 누를 수 있어 보이는 알약 대신 한 줄 글(2026-12-29 화면 점검)
+  const stage = read("app/plan/settings/preferences/StageAlerts.module.css").replace(/\/\*[\s\S]*?\*\//g, ""), stageView = read("app/plan/settings/preferences/StageAlerts.tsx");
+  assert.doesNotMatch(stage, /background|border|box-shadow/, "카드 안에 상자가 또 있다");
+  assert.match(stageView, /<ConsentList items=\{\[STAGE_ALERT_CONSENT_ITEM\]\}/); assert.match(stageView, /title="알림 종류" description=\{STAGE_ALERT_MOMENTS\.join\(" · "\)\}/);
+  // 구역 설명 · 이름을 되풀이하는 줄 설명이 없다
+  for (const path of ["app/plan/settings/preferences/Preferences.tsx", "app/plan/settings/preferences/StageAlerts.tsx"]) assert.doesNotMatch(read(path), /<SettingsSection [^>]*description=/, `${path}: 구역 설명`);
   // 설정은 그대로(공용 줄 부품 · 같은 값)
   const prefs = read("app/plan/settings/preferences/Preferences.tsx");
   for (const keep of [/<SettingsSegment label="화면 테마"/, /<SettingsToggle checked=\{badge\} onChange=\{changeBadge\}/, /`\$\{homepageHref\(plan\.id\)\}#hk-leads`/, /<StageAlerts \/>/]) assert.match(prefs, keep);
 });
 
-rule("F6 약관 — 문서 칩(고른 것 = 옅은 기운) · 테두리 카드 · 옅은 기운 안내 띠", () => {
+rule("F6 약관 — 글자 탭 한 줄(고른 것 = 밑줄) · 테두리 카드 · 준비 상태를 손님에게 보이지 않는다", () => {
   const css = read("app/plan/info/PlanInfo.module.css"), page = read("app/plan/info/page.tsx");
   assert.match(page, new RegExp(`<SubScreen id="policy" title=\\{POLICY_SCREEN_TITLE\\} tone="${L.sub.tone}"><div className=\\{styles\\.page\\}>`));
   const tab = decl(css, ".tab");
-  assert.equal(tab.border, L.hair); assert.equal(tab["border-radius"], L.chip.radius); assert.ok(!("box-shadow" in tab), "칩 안쪽 선(옛 모양) 없음");
+  assert.ok(!("border" in tab) && !("background" in tab) && !("box-shadow" in tab), "상자 없는 글자 탭"); assert.ok(parseFloat(tab["min-height"]) >= L.tap);
   const on = decl(css, ".tabOn");
-  assert.equal(on.background, "var(--frame-tint)"); assert.equal(on.color, L.accent); assert.equal(on["border-color"], "transparent");
+  assert.equal(on["box-shadow"], "inset 0 -2px 0 var(--ui-accent)"); assert.equal(on.color, L.ink); assert.equal(on["font-weight"], "700");
   const card = decl(css, ".page :global([data-settings-card])");
   assert.equal(card.border, L.hair); assert.equal(card["border-radius"], L.card.radius); assert.equal(card["box-shadow"], "none"); assert.equal(card.background, L.page);
   const label = decl(css, ".page.page section h2");
   assert.equal(label["font-size"], L.group.label); assert.equal(label["font-weight"], L.group.labelWeight);
-  const note = decl(css, ".page .notice > *");
-  assert.equal(note.background, "var(--frame-tint)"); assert.equal(note["box-shadow"], "none"); assert.equal(note.border, L.hair); assert.equal(note.color, L.ink);
-  assert.match(page, /\{!readiness\.ready \? \(\s*<div className=\{styles\.notice\}><SettingsNote title=/, "안내 띠는 옅은 기운 칸 안에(글은 그대로)");
+  assert.doesNotMatch(page, /readiness|정상 공개 중/, "준비 상태는 운영자 화면(/admin/legal)에만");
   assert.equal(decl(css, ".sourceList a").border, L.hair);
   // 문서 · 탭 · 글은 그대로
-  assert.deepEqual([...page.matchAll(/\{ id: "([a-z]+)", label: "/g)].map((hit) => hit[1]), ["business", "terms", "privacy", "ai", "refund"]);
+  assert.match(page, /LEGAL_TABS\.map\(/); assert.match(read("components/platform-legal-page.tsx"), /LEGAL_TABS\.map\(/, "안팎이 같은 탭 표");
+  assert.deepEqual([...read("lib/platform-legal/tabs.ts").matchAll(/\{ id: "([a-z]+)", label: "/g)].map((hit) => hit[1]), ["business", "terms", "privacy", "ai", "refund"]);
   assert.match(page, /href=\{`\/plan\/info\?doc=\$\{doc\.id\}`\}/); assert.match(page, /<LegalText text=\{paragraph\} \/>/);
 });
 

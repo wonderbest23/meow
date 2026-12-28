@@ -246,7 +246,7 @@ async function main() {
 
   await rule("i) 첫 인사는 범용 — 창업 · 계획서 말 없음, 짧게", () => {
     for (const text of INTRO_TEXTS) assert.ok(!/창업에|사업|계획서/.test(text.replace("오늘창업", "")), text);
-    assert.ok(INTRO_TEXTS[1].includes(`• ${pressPromiseKo()}`), "누가 누르나 — 표에서 만든 한 줄(직접 누르는 것 · 여쭤본 뒤 누르는 것)");
+    assert.ok(INTRO_TEXTS[1].endsWith(`\n${pressPromiseKo()}`), "누가 누르나 — 표에서 만든 한 줄(직접 누르는 것)");
   });
 
   if (failures.length) { console.error(`talk-general-assistant: ${failures.length}개 실패`); process.exit(1); }

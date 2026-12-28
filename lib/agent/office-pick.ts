@@ -3,12 +3,12 @@ import type { AgentVault } from "./types";
 
 /*
  * 사무실 주소 후보 고르기 — 실제 AI · 서버를 부르지 않는 순수 함수(규칙 시험 scripts/agent-offices.test.ts).
- * 가격 순위가 아니다: 조건에 맞는지(공식 사이트에서 확인됨 · 사업자등록 주소 가능 · 내 업종을 막지 않음 · 온라인으로 계약까지)를 먼저 보고,
- * 조건이 같은 것끼리만 지역 · 가격(같은 통화 · 같은 단위일 때) · 이름 순으로 놓는다. 광고 · 제휴 순서는 없다.
+ * 조건에 맞는지(공식 사이트에서 확인됨 · 사업자등록 주소 가능 · 내 업종을 막지 않음)로 먼저 묶고, 묶음 안은 낮은 가격순(같은 통화 · 같은 단위일 때)이다.
+ * 값이 같을 때만 온라인 계약 · 지역 · 이름 순. 광고 · 제휴 순서는 없다.
  * 이유 한 줄은 업체 표의 값에서만 만든다 — 표에 없는 말을 지어내지 않는다.
  */
 export type OfficeWhere = "kr" | "abroad";
-export type OfficeWish = { where: OfficeWhere; offer: OfficeOffer; /** 찾는 지역(예: '서울 마포구') — 없으면 지역으로 가리지 않는다 */ region?: string; /** 한 달 예산(원) — 한국 업체의 월 가격 숫자와만 견준다 */ monthlyBudget?: number };
+export type OfficeWish = { where: OfficeWhere; offer: OfficeOffer; /** 찾는 지역(예: '서울 마포구') — 없으면 지역으로 가리지 않는다 */ region?: string; };
 
 /** 손님 사업에서 읽은 것 — autoVault(lib/agent/vault.ts) 값과 온라인 판매 여부(sellsOnline) */
 export type OfficeProfile = { industry: string; tags: BusinessTag[]; region: string; online: boolean };
@@ -48,6 +48,8 @@ export type OfficePick = {
   warnings: string[];
   /** 내 업종은 지점 · 조건에 따라 다르니 신청 전에 확인하라는 안내 */
   asks: string[];
+  /** 이름 옆에 붙는 짧은 표 — 바로 신청할 수 있는 곳이 아니면 왜 아닌지(신청할 수 있는 곳은 없음) */
+  tag: string | null;
 };
 
 const KR = (office: Office) => office.country === "KR";
@@ -81,16 +83,33 @@ export function officeReason(office: Office, profile: OfficeProfile, wish: Offic
 }
 
 /** 조건 점수 — 클수록 앞. 가격은 여기에 들어가지 않는다 */
-function fitOf(office: Office, warnings: string[], offer: OfficeOffer): OfficePick["fit"] {
+function fitOf(office: Office, warnings: string[], asks: string[], offer: OfficeOffer): OfficePick["fit"] {
   if (warnings.length || office.bizAddress === "no") return "warn";
   if (!office.verified || office.contract === "unknown") return "check";
   // 법인 설립 대행은 주소가 아니라 설립을 맡기는 일 — 주소 조건(등록 대리인 주소 · 회사 주소)은 '알아 둘 것'에 적는다
   if (offer === "incorp") return "match";
   if (office.bizAddress !== "yes") return "check";
   // 한국 주소는 '안 되는 업종' 안내를 읽은 곳만 조건이 맞다고 본다 — 안내를 못 찾은 곳은 내 업종이 되는지 알 수 없다
-  if (KR(office) && office.blockedText === null) return "check";
+  if (KR(office) && (office.blockedText === null || asks.length)) return "check";
   return "match";
 }
+/**
+ * 이름 옆 표 하나 — 바로 신청할 수 있는 곳(match)이 아니면 왜 아닌지를 업체마다 한 낱말로 말한다(fitOf 가 보내는 까닭과 같은 차례).
+ * 화면 위에 업종 주의 줄을 따로 두지 않는다: 같은 말이 줄 · 표 · 묶음 제목에 세 번 나왔다(2026-12-29 화면 점검). 업체가 뭐라고 안내하는지는 카드를 펼치면 나온다.
+ * 우리가 공식 사이트에서 못 본 것은 손님이 할 일로 쓴다 — '업체에 확인'('정보 미확인'은 우리 사정이고, '확인'만 쓰면 했다는 말로 읽힌다).
+ */
+function tagOf(office: Office, fit: OfficePick["fit"], warnings: string[]): string | null {
+  if (fit === "match") return null;
+  if (fit === "warn") return warnings.length ? "업종 제한" : "주소 등록 불가";
+  if (!office.verified) return "업체에 확인";
+  if (office.contract === "unknown") return "계약 방식 확인";
+  return office.bizAddress !== "yes" ? "주소 조건 확인" : "업종 확인";
+}
+/** '낮은 가격순'이라고 적어도 되는 묶음 — 가격을 아는 곳이 둘 이상이고 모두 같은 통화 · 같은 단위일 때만(홍콩달러 다음에 미국달러가 오면 싼 순서가 아니다) */
+export const cheapestFirst = (rows: ReadonlyArray<OfficePick>) => {
+  const units = rows.filter((pick) => pick.office.price).map((pick) => priceKey(pick.office));
+  return units.length > 1 && new Set(units).size === 1;
+};
 const FIT_ORDER = { match: 0, check: 1, warn: 2 } as const;
 
 export function pickOffices(profile: OfficeProfile, wish: OfficeWish, offices: ReadonlyArray<Office> = OFFICES): OfficePick[] {
@@ -98,40 +117,23 @@ export function pickOffices(profile: OfficeProfile, wish: OfficeWish, offices: R
   const picks = pool.map((office) => {
     const hit = office.blocked.filter((item) => profile.tags.includes(item.tag));
     const warnings = [...new Set(hit.filter((item) => item.level === "no").map((item) => item.text))], asks = [...new Set(hit.filter((item) => item.level === "ask").map((item) => item.text))];
-    return { office, fit: fitOf(office, warnings, wish.offer), warnings, asks, reason: officeReason(office, profile, wish, warnings, asks) } satisfies OfficePick;
+    const fit = fitOf(office, warnings, asks, wish.offer);
+    return { office, fit, warnings, asks, reason: officeReason(office, profile, wish, warnings, asks), tag: tagOf(office, fit, warnings) } satisfies OfficePick;
   });
-  const overBudget = (office: Office) => wish.monthlyBudget != null && office.price?.currency === "KRW" && office.price.per === "month" && office.price.amount > wish.monthlyBudget;
   return picks.sort((a, b) => {
-    // 1) 조건: 맞음 → 확인 필요 → 경고
+    // 1) 조건: 맞음 → 확인 필요 → 경고 — 화면이 이 차례로 묶어 제목을 붙인다
     if (a.fit !== b.fit) return FIT_ORDER[a.fit] - FIT_ORDER[b.fit];
-    // 2) 온라인으로 계약까지 되는 곳이 먼저(확인된 줄에서만 online 일 수 있다)
-    const online = Number(b.office.contract === "online") - Number(a.office.contract === "online");
-    if (online) return online;
-    // 2-2) 내 업종을 '신청 전에 확인'하라는 안내가 없는 곳이 먼저
-    const ask = Number(a.asks.length > 0) - Number(b.asks.length > 0);
-    if (ask) return ask;
-    // 3) 찾는 지역에 지점이 있는 곳
-    const region = Number(regionMatches(b.office, wish.region)) - Number(regionMatches(a.office, wish.region));
-    if (region) return region;
-    // 4) 예산 안 → 예산 밖
-    const budget = Number(overBudget(a.office)) - Number(overBudget(b.office));
-    if (budget) return budget;
-    // 5) 가격 — 같은 통화 · 같은 단위일 때만
-    if (a.office.price && b.office.price && priceKey(a.office) === priceKey(b.office) && a.office.price.amount !== b.office.price.amount) return a.office.price.amount - b.office.price.amount;
-    // 6) 이름 순(가나다 · ABC) — 광고 순서가 아니다
+    // 2) 묶음 안은 낮은 가격순(사장님 2026-12-10 '모든 목록은 싼 순') — 같은 통화 · 같은 단위끼리, 가격을 모르는 곳은 뒤로
+    const key = Number(!a.office.price) - Number(!b.office.price) || priceKey(a.office).localeCompare(priceKey(b.office));
+    if (key) return key;
+    if (a.office.price && b.office.price && a.office.price.amount !== b.office.price.amount) return a.office.price.amount - b.office.price.amount;
+    // 3) 값이 같으면 온라인으로 계약까지 되는 곳 → 업종을 더 묻지 않는 곳 → 찾는 지역에 지점이 있는 곳
+    const same = Number(b.office.contract === "online") - Number(a.office.contract === "online") || Number(a.asks.length > 0) - Number(b.asks.length > 0)
+      || Number(regionMatches(b.office, wish.region)) - Number(regionMatches(a.office, wish.region));
+    if (same) return same;
+    // 4) 이름 순(가나다 · ABC) — 광고 순서가 아니다
     return a.office.name.localeCompare(b.office.name, "ko");
   });
-}
-
-/**
- * 맨 위 주의 한 줄 — 내 업종을 '비상주 주소로는 어렵다'고 안내한 업체가 표에 있을 때만, 그 업체 수와 업종 이름으로 만든다(일반론을 지어내지 않는다).
- * 음식 · 제조처럼 실제 영업장이 필요한 사업에 주소만 빌리는 곳을 권하는 일이 없게 한다.
- */
-export function industryCaution(profile: OfficeProfile, offices: ReadonlyArray<Office> = OFFICES): string | null {
-  const tags = profile.tags.filter((tag) => offices.some((office) => KR(office) && office.verified && office.blocked.some((item) => item.tag === tag && item.level === "no")));
-  if (!tags.length) return null;
-  const count = offices.filter((office) => KR(office) && office.verified && office.blocked.some((item) => tags.includes(item.tag) && item.level === "no")).length;
-  return `${tags.map((tag) => BUSINESS_TAG_LABEL[tag]).join(" · ")} 업종은 비상주 주소로 어렵다고 안내하는 업체가 ${count}곳 있어요. 실제 영업장이 필요한 사업인지 먼저 확인하세요.`;
 }
 
 /** 화면 단추 — 확인된 줄만 '신청 화면 열기'(온라인 계약), 상담이 필요한 곳은 '상담 신청 페이지 열기', 확인 못 한 줄은 '업체 사이트 열기'(온라인 계약이라고 말하지 않는다) */

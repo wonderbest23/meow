@@ -71,7 +71,7 @@ const emptyStates = (source: string) => {
 };
 const users: [string, number][] = [
   ["app/plan/inquiries/page.tsx", 2], ["app/plan/document/DocumentWorkspace.tsx", 1], ["app/plan/workspace/OperatingWorkspace.tsx", 2],
-  ["app/account/support/SupportCenter.tsx", 2], ["app/plan/me/page.tsx", 2], ["app/plan/BusinessEmptyState.tsx", 1],
+  ["app/account/support/SupportCenter.tsx", 2], ["app/plan/me/page.tsx", 1], ["app/plan/BusinessEmptyState.tsx", 1],
 ];
 for (const [path, count] of users) {
   const source = read(path);
@@ -106,7 +106,8 @@ const copies: [string, RegExp][] = [
   ["app/account/support/SupportCenter.tsx", /title="로그인 후 문의를 남겨 주세요" actions=\{<AppButton variant="primary" href=\{loginHref\}>/],
   ["app/account/support/SupportCenter.tsx", /title="아직 접수한 문의가 없어요\." actions=\{<AppButton variant="secondary" onClick=\{\(\) => setView\("write"\)\}>문의 남기기/],
   ["app/plan/me/page.tsx", /title="아직 시작한 사업이 없어요\." actions=\{<AppButton href="\/plan\/chat\?new=1" variant="secondary">새 대화로 시작하기/],
-  ["app/plan/me/page.tsx", /title="아직 결제 내역이 없어요\."/],
+  // 결제가 없으면 빈 상자 대신 한 줄(결제 내역 · 없음) — 규칙은 scripts/rule-sub-v2-account.test.ts A2
+  ["app/plan/me/page.tsx", /<MeRow title="결제 내역" value=\{payments === null \? "불러오는 중" : paymentsFailed \? undefined : "없음"\}/],
 ];
 for (const [path, pattern] of copies) assert.match(read(path), pattern, `${path}: 빈 화면 문구·동작이 예전과 다르다`);
 

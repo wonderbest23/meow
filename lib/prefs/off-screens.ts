@@ -1,6 +1,4 @@
 import { appLockOn } from "../app-lock";
-import { appPrefsEnabled } from "../app-prefs/config";
-import { characterEnabled } from "../character/config";
 import { socialEnabled } from "../social/config";
 import { vaultInfoEnabled } from "../vault-info/config";
 import { accountSecurityEnabled } from "../account-security/config";
@@ -12,14 +10,13 @@ import { runnerConfig } from "../agent/remote/config";
  * 스위치로 꺼 둔 내 설정 하위 화면 — 꺼져 있으면 주소로 열어도 '없는 화면'이고, 응답 번호도 404 다.
  * 화면(page.tsx)의 notFound() 만으로는 200 이 나간다: /plan · /plan/my 의 loading.tsx 가 먼저 흘러 나가 머리(200)가 이미 보내진 뒤라서다
  * (2026-12-07 점검 C-40). 그래서 서버 앞단(middleware.ts)이 그리기 전에 이 표로 404 를 낸다 — /dev 를 닫는 길(lib/launch-scope.ts)과 같은 방법.
+ * 닫은 화면(/plan/my/character · /plan/my/app-prefs)은 이 표에 없다 — 404 가 아니라 스위치와 상관없이 내 설정으로 간다(그 page.tsx).
  * 스위치 판단은 그 화면이 쓰는 함수 그대로(새 판단을 만들지 않는다). 계정마다 다른 문(운영자 · 모두에게 열기)은 화면이 그대로 본다 — 여기서는 스위치만.
  * 규칙 시험 scripts/site-check-doors.test.ts — /plan/my 아래 스위치로 notFound() 하는 화면은 모두 이 표에 있고, 표의 함수가 화면의 함수와 같다.
  */
 type Env = Record<string, string | undefined>;
 export const OFF_SCREENS: ReadonlyArray<{ path: string; on: (env: Env) => boolean }> = [
   { path: "/plan/my/lock", on: (env) => appLockOn(true, env) },
-  { path: "/plan/my/app-prefs", on: (env) => appPrefsEnabled(env) },
-  { path: "/plan/my/character", on: (env) => characterEnabled(env) },
   { path: "/plan/my/social", on: (env) => socialEnabled(env) },
   { path: "/plan/my/vault-info", on: (env) => vaultInfoEnabled(env) },
   { path: "/plan/my/account-security", on: (env) => accountSecurityEnabled(env) },

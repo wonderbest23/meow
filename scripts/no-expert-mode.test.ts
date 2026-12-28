@@ -51,8 +51,9 @@ for (const file of scripts) {
 assert.deepEqual(found, [], `모드 이름 · 전환이 남아 있다:\n${found.join("\n")}`);
 
 // 목록 · 작업실 예시에서 뺐고, 옛 주소는 남은 예시로 보낸다
-const { LISTED_SAMPLE_IDS, retiredSampleHref } = await import("../lib/plan-builder/sample-id");
-assert.ok(!LISTED_SAMPLE_IDS.has("sample_banchan_expert"), "완성 예시 목록에 전문가 예시가 남아 있다");
+const { retiredSampleHref } = await import("../lib/plan-builder/sample-id");
+const { SAMPLE_DOCS } = await import("../lib/plan-builder/samples");
+assert.ok(!SAMPLE_DOCS.some(doc => doc.id === "sample_banchan_expert"), "완성 예시 목록에 전문가 예시가 남아 있다");
 assert.equal(retiredSampleHref("/plan/document?planId=sample_banchan_expert"), "/plan/document?planId=sample_banchan_easy");
 assert.equal(retiredSampleHref("/plan/studio?planId=sample_banchan_expert&tab=plan"), "/plan/studio?planId=sample_banchan_easy&tab=plan");
 assert.equal(retiredSampleHref("/plan/document?planId=sample_banchan_easy"), null, "남은 예시는 그대로");

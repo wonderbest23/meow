@@ -89,7 +89,7 @@ export async function reconcileArtifactUpdate(job: ArtifactUpdate): Promise<Arti
 
 export async function queueArtifactUpdate(job: ArtifactUpdate, binding: Pick<Workflow<ArtifactJobRequest>, "create" | "get"> | null) {
   if (!["queued", "running"].includes(job.status)) return job;
-  if (!binding) throw new ProposalError("dispatch_pending", "변경 요청은 저장됐어요. 실행 접수를 다시 확인해 주세요", 503);
+  if (!binding) throw new ProposalError("dispatch_pending", "아직 시작하지 못했어요. 다시 확인을 눌러 주세요", 503);
   const params: ArtifactJobRequest = { operation: "artifact_update", ownerHash: job.ownerHash, planId: job.planId, jobId: job.id, attempt: job.dispatchAttempt };
   const id = `artifact-${job.id}-${job.dispatchAttempt}`;
   try { await binding.create({ id, params }); }

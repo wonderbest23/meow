@@ -13,7 +13,6 @@ import { chaptersForType, documentArrangement, partNumber } from "../../../lib/p
 import { htmlToMarkdown } from "../../../lib/plan-builder/html-to-markdown";
 import { coachDocumentSnapshot, completedDocumentKey } from "../../../lib/plan-builder/coach-document";
 import { documentBusiness, documentContext, overviewFields } from "../../../lib/plan-builder/document-context";
-import { LISTED_SAMPLE_IDS } from "../../../lib/plan-builder/sample-id";
 import { useDeckExport } from "./use-deck-export";
 import { PPT_GENERATION_VERIFIED } from "../../../lib/plan-builder/deck-availability";
 import { useDocumentEdits } from "./use-document-edits";
@@ -124,8 +123,7 @@ export function PlanDocumentBody() {
   function updateSourceStatus(plan: Plan) {
     try {
       const nextSummary = buildExecutiveSummary(plan, documentContext(loadState(), plan.id)?.business);
-      // 옛 예시(새벽커피·무인꽃집)는 답이 옛 형식이라 요약에 '미입력'이 섞인다 — 목록에 올린 예시(퇴근필라)만 보여 준다. 홈 화면이 이 요약을 소개한다
-      setSummary(isSamplePlan(plan.id) && !LISTED_SAMPLE_IDS.has(plan.id) || !hasExecutiveSummaryContent(nextSummary) ? null : nextSummary);
+      setSummary(hasExecutiveSummaryContent(nextSummary) ? nextSummary : null);
       setSummaryError("");
     } catch {
       setSummary(null); setSummaryError("저장된 실적 기록을 읽지 못해 위쪽 숫자 카드는 보여 드리지 않았어요. 기존 문서는 그대로 있어요.");
@@ -281,18 +279,11 @@ export function PlanDocumentBody() {
    * 예시는 내 사업이 아니라서 /api/plan/document 가 막는다. 서버 검사에 예외를
    * 내면 그 구멍으로 실제 문서도 새어 나가므로, 파일을 미리 만들어 두고
    * (scripts/bake-sample-files.mts) 정적 파일로 건넨다. 누를 때마다 만들지
-   * 않으니 기다림도 없다.
-   *
-   * 발표자료(PPTX)도 같은 자리에 둔다. 다만 슬라이드 구성은 AI 가 만들기 때문에
-   * 운영에서 한 번 뽑아 와야 굽을 수 있다(scripts/bake-sample-decks.mts).
-   * 못 구운 예시가 생기면 그 단추만 잠기도록 목록으로 둔다.
+   * 않으니 기다림도 없다. 발표자료(PPTX)는 구워 둔 것이 없다.
    */
   const samplePlanId = isSample ? documentPlanId : null;
-  const BAKED_DECKS = new Set(["sample_flower_fm", "sample_flower_psst", "sample_coffee"]);
   function sampleFile(ext: "pdf" | "docx" | "pptx"): string | null {
-    if (!samplePlanId) return null;
-    if (ext === "pptx" && !BAKED_DECKS.has(samplePlanId)) return null;
-    return `/samples/${samplePlanId}.${ext}`;
+    return samplePlanId && ext !== "pptx" ? `/samples/${samplePlanId}.${ext}` : null;
   }
 
   /** 로그인이 풀렸으면 서버 왕복 없이 로그인 화면으로 — 마치면 이 계획서로 돌아온다 */

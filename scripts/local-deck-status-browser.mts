@@ -116,21 +116,21 @@ try {
   await context.route(/\/api\/plan\/(?:proposal|deck)(?:\?|$)/, async (route: any) => {
     if (route.request().method() !== "GET") { proposalWrites++; return route.abort(); }
     proposalReads++;
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ title: "[QA] 중단된 제안서", saved: null, sourceChanged: false, affectedSlides: [], business: null, generationEnabled: false, generation }) });
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ title: "[QA] 중단된 제안서", saved: null, sourceChanged: false, affectedSlides: [], business: null, planReady: true, industry: "", generationEnabled: false, generation }) });
   });
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${origin}/plan/proposal?planId=proposal-status-qa`, { waitUntil: "networkidle" });
-    assert(await page.getByRole("button", { name: "새 제안서 생성 준비 중", exact: true }).isDisabled());
+    assert(await page.getByRole("button", { name: "준비 중", exact: true }).isDisabled());
     const status = page.getByRole("status");
     assert.match(await status.textContent(), /초안과 작업 기록.*보관.*727ee46b/);
     assert.doesNotMatch(await status.textContent(), /다시 시도하면|검토부터 이어갑니다/);
     const before = proposalReads;
     const refreshed = page.waitForResponse((response: any) => response.url().includes("/api/plan/proposal?") && response.status() === 200);
-    await page.getByRole("button", { name: "제작 상태 다시 확인", exact: true }).click();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await refreshed;
     assert(proposalReads > before);
-    assert.equal(await page.getByRole("link", { name: "기존 사업계획서 열기", exact: true }).getAttribute("href"), "/plan/document?planId=proposal-status-qa");
+    assert.equal(await page.getByRole("link", { name: "사업계획서", exact: true }).getAttribute("href"), "/plan/document?planId=proposal-status-qa");
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const screenshot = join(output, `proposal-closed-${width}.png`);
     await page.screenshot({ path: screenshot, fullPage: true }); screenshots.push(screenshot);

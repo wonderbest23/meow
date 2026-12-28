@@ -3,8 +3,8 @@
  * 참고 앱에 이 화면은 없다 — 같은 앱의 같은 종류 부품 실측 값이 화면에 그대로 나오는지 잰다. 자기 브라우저 맥락을 따로 열고 닫는다(이 기기 저장 반응이 섞이지 않게). 375 · 412px.
  *   모양은 새 모양(2026-12-25 사장님 "AI특유 슬롭 디자인쓰지말고 … 그걸로 다바꿔" — lib/look/editorial.json)이 이긴다. 크기 · 줄 · 글 크기는 잰 값 그대로
  *   X-14  업종 · 단계 · 비용 · 순서는 글자 고르기(누르는 자리 44 · 알약 · 바탕 · 테 없음) · 사업 줄 틀 없음 · 줄 사이 1px #E5E5E5 · 이름 17 굵게 · 설명 14
- *   X-15  상세 = 하위 화면: ← 원 44(둘러보기로) · 아래 탭 줄 없음 · [이 사업처럼 시작하기] 검정 네모 48 · 응원은 글자 단추(누르는 자리 44)
- *   X-16  [예시로 참여하기] 검정 네모 48 · 모은 돈 막대 3 · 못 누르는 [제안 남기기] = 회색 네모
+ *   X-15  상세 = 하위 화면: ← 원 44(둘러보기로) · 아래 탭 줄 없음 · [이 사업처럼 시작하기] 검정 네모 48 · [관심 저장]은 글자 단추(누르는 자리 44)
+ *   X-16  [예시로 참여하기] 보상 층 안 가는 테 네모(누르는 자리 44 · 채운 단추는 아래 고정 하나) · 모은 돈 막대 3 · 못 누르는 [제안 남기기] = 회색 네모
  *   대화  첫 화면 AI 말풍선 둘(연달아) — 이웃 쪽 왼쪽 모서리 6 · 바깥 20(bubbleGroup — 카드 담당에게서 넘어온 값)
  *   가로 넘침 없음
  * 혼자 돌리기: node scripts/ui-rules-measured-values-5.mjs http://127.0.0.1:60207
@@ -67,13 +67,13 @@ async function detail(page, base, at, where, violations) {
   await page.waitForSelector(`[data-showcase-detail="${CAMPAIGN}"]`, { timeout: 30000 }).catch(() => {});
   const head = await page.evaluate((measureSrc) => {
     const m = new Function(`return (${measureSrc})`)();
-    return { back: m("[data-my-back]"), tabs: !!document.querySelector("[data-talk-tabs]"), start: m("[data-showcase-dock] [data-showcase-action]"), cheer: m("[data-showcase-action=cheer]"), scroll: document.documentElement.scrollWidth };
+    return { back: m("[data-my-back]"), tabs: !!document.querySelector("[data-talk-tabs]"), start: m("[data-showcase-dock] [data-showcase-action]"), save: m("[data-showcase-action=save]"), scroll: document.documentElement.scrollWidth };
   }, measure.toString());
   const P = V.primary, corner = parseFloat(T["--ui-r"]);
   if (!head.back || !near(head.back.w, V.subScreen.back) || !near(head.back.h, V.subScreen.back) || head.back.href !== "/plan/explore#showcase") violations.push(`${where} · X-15 상세 머리 ← 원 ${JSON.stringify(head.back)} ≠ 44 · 둘러보기로`);
   if (head.tabs) violations.push(`${where} · X-15 상세(하위 화면)에 아래 탭 줄이 남아 있어요`);
   if (!head.start || !near(head.start.h, P.height) || flat(head.start.bg) !== rgb(T["--ui-fill"]) || flat(head.start.color) !== rgb(T["--ui-on-fill"]) || head.start.size !== `${P.text}px` || !near(head.start.radius, corner)) violations.push(`${where} · X-15 아래 고정 주 단추 ${JSON.stringify(head.start)} ≠ 검정 네모 ${P.height} · 모서리 ${corner} · 흰 글 ${P.text}`);
-  if (!head.cheer || head.cheer.h < parseFloat(ED.tab.tap) || flat(head.cheer.bg) !== "rgba(0,0,0,0)" || head.cheer.border !== "0px") violations.push(`${where} · X-15 [응원하기] ${JSON.stringify(head.cheer)} ≠ 글자 단추 · 누르는 자리 ${ED.tab.tap}`);
+  if (!head.save || head.save.h < parseFloat(ED.tab.tap) || flat(head.save.bg) !== "rgba(0,0,0,0)" || head.save.border !== "0px") violations.push(`${where} · X-15 [관심 저장] ${JSON.stringify(head.save)} ≠ 글자 단추 · 누르는 자리 ${ED.tab.tap}`);
   if (head.scroll > at) violations.push(`${where} · 사업 구경 상세 가로 넘침(문서 폭 ${head.scroll}px)`);
 
   // X-16 예시 모집(숫자 · 보상 층 — 보상형 하나, 2026-12-09). 모의 투자 금액 칩(칩 32)은 투자형과 함께 지웠다 — 보상은 보상 카드로 고른다
@@ -84,7 +84,7 @@ async function detail(page, base, at, where, violations) {
     return { go: m("[data-showcase-action=pledge]"), bar: bar ? { h: bar.getBoundingClientRect().height, bg: getComputedStyle(bar).backgroundColor, fill: fill ? getComputedStyle(fill).backgroundColor : null } : null, scroll: document.documentElement.scrollWidth };
   }, measure.toString());
   const M = V.meter;
-  if (!join.go || !near(join.go.h, P.height) || flat(join.go.bg) !== rgb(T["--ui-fill"]) || flat(join.go.color) !== rgb(T["--ui-on-fill"]) || join.go.border !== "0px") violations.push(`${where} · X-16 [예시로 참여하기] ${JSON.stringify(join.go)} ≠ 검정 네모 ${P.height} · 테두리 없음`);
+  if (!join.go || join.go.h < parseFloat(ED.tab.tap) || flat(join.go.bg) !== "rgba(0,0,0,0)" || flat(join.go.color) !== rgb(T["--ui-ink"]) || join.go.border !== "1px" || !near(join.go.radius, corner)) violations.push(`${where} · X-16 [예시로 참여하기] ${JSON.stringify(join.go)} ≠ 가는 테 네모 · 누르는 자리 ${ED.tab.tap} · 모서리 ${corner}`);
   if (!join.bar || !near(join.bar.h, parseFloat(ED.photo.bar)) || flat(join.bar.bg) !== rgb(M.track) || flat(join.bar.fill) !== rgb(M.fill)) violations.push(`${where} · X-16 모은 돈 막대 ${JSON.stringify(join.bar)} ≠ ${ED.photo.bar} · ${M.track} / ${M.fill}`);
   if (join.scroll > at) violations.push(`${where} · 예시 모집 가로 넘침(문서 폭 ${join.scroll}px)`);
 

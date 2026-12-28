@@ -460,6 +460,11 @@ suites.push("rule-homepage-make"); // 홈페이지 제작 99,000원 · 홈페이
 suites.push("rule-consent-list"); // 동의 받는 줄 — [필수] 이름 › …… 체크 · 전체동의는 셋부터 · 처음부터 체크 없음 · 공용 목록 하나(2026-12-28)
 suites.push("rule-app-words"); // 화면의 말 — 버튼 · 항목 이름은 한국 앱 · 서비스에서 직접 잰 말로만(lib/measured/ko-labels.json · lib/look/words.json, 2026-12-28 사장님 "제대로 REA하고 규칙에 새겨")
 suites.push("rule-tidy-screens"); // 가지런한 화면 — 간격 · 글자 · 모서리 · 채운 단추 하나 · 내부 번호 없음(2026-12-28)
+suites.push("rule-screen-eye"); // 사장님 눈 — 화면의 모습(글 · 짜임 · 스타일)이 바뀌면 AI 점검자가 캡처를 보고 통과시켜야 한다(lib/look/eye.json · scripts/eye, 2026-12-29)
+suites.push("rule-say-once"); // 첫 화면 점검이 찾은 흠의 규칙 — 동의할 내용은 자르지 않기 · 준비 중을 되는 것처럼 쓰지 않기 · 같은 글 두 번 없음 · 빈 칸은 표로(2026-12-29)
+suites.push("rule-css-as-written"); // 빌드된 스타일은 적은 그대로 이긴다 — 옛 브라우저 때문에 :is 가 더 센 이름으로 한 벌 더 나오지 않는다
+suites.push("rule-domain-money"); // 도메인 등록은 되돌릴 수 없는 돈 — 환불 답을 기다리는 주문은 등록하지 않고, 거절되면 이어지고, 돈을 낸 등록이 아무도 모르게 멈추지 않는다(가짜 DB · 가짜 등록업체로 실제 길을 돌린다)
+suites.push("rule-order-record"); // 결제된 주문의 기록은 겹쳐 써도 사라지지 않는다 — 읽은 때가 그대로일 때만 쓴다(lib/payments/order-record.ts, 2026-12-29)
 suites.push("rule-plan-free"); // 사업계획서는 누구에게나 무료 · 하루 몫(계정 · 전체)은 동시에 눌러도, DB 가 끊겨도, 지우고 새로 만들어도 지켜진다 · AI 로 쓰는 서버 길은 모두 그 셈을 지난다 · 살 수 있는 길과 결제로 잇는 글이 없다 — 2026-12-27 사장님 "계획서 자체가 무료로 나오는 게 맞겠네"
 suites.push("rule-sample-private"); // 누구나 보는 완성 예시(화면 · PDF · 워드)에 웹에서 찾은 실제 가게 이름 자리와 매물 주소가 없고, 가렸으면 가렸다고 적는다(2026-12-27)
 suites.push("rule-listing-values"); // 검색 결과 · 상품 목록 주소에서 찾은 값은 바뀌었을 수 있다고 밝힌다 — 하루 뒤 열어 본 중고 기계 세 줄이 그 주소에 없었다(2026-12-27)

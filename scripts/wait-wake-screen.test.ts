@@ -94,6 +94,9 @@ const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
   // 단추 글은 번역 표에서 읽는다(lib/i18n/messages/ko.ts) — 화면에 한국어를 직접 적지 않는다
   assert.match(view, /tr\("waits\.stop"\)/, "[그만두기] 단추 글은 번역 표에서");
   assert.equal(ko["waits.stop"], "중단");
+  // 비었을 때(2026-12-29) — 안내 두 문장 대신 공통 빈 화면: 한 줄 + 대화로 가는 단추 하나
+  assert.match(view, /!waits\.length && <div className=\{tabs\.done\} data-talk-waits-empty=""><p className=\{tabs\.doneTitle\}>\{EMPTY\}<\/p><Link href="\/plan\/talk" className=\{tabs\.doneButton\}>/, "비었을 때 = 한 줄 + 대화로 가는 단추 하나");
+  assert.doesNotMatch(ko["waits.empty"], /[.!?]/, "빈 화면은 한 줄");
 
   // ⑥ 청소
   const rule = RETENTION_RULES.find((item) => item.table === "talk_waits");

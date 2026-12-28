@@ -26,5 +26,5 @@ for (const id of ["sample_banchan_easy"]) {
   assert.ok(operations.periods.every(period => (period.metrics.revenue ?? 0) > (period.metrics.expenses ?? 0)));
 }
 // 다른 예시는 그대로 — 개업 준비 기록을 넣지 않는다
-assert.equal("__business_launch" in sampleLaunchAnswers("sample_pilates", {}), false);
+assert.equal("__business_launch" in sampleLaunchAnswers("sample_other", {}), false);
 console.log("sample finished: passed");

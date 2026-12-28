@@ -9,12 +9,13 @@
  *   '얼마나 맡기실래요'(옛 이름 '어디까지 알아서 할까요')는 참고 앱 '권한' 자리 — 줄을 누르면 하위 화면(3칸 슬라이더)으로 간다. '알림'도 하위 화면(따로 떨어진 알약 줄).
  * 줄은 네 가지뿐이다(줄 모양: 아이콘 + 이름 + ›, 설명 없음 — 실측).
  *   href     지금 있는 화면으로 간다. 주소는 저장소에 있는 화면이어야 하고, #칸이 있으면 그 칸이 있어야 한다
- *   soon     아직 없는 설정. 눌러도 가만히 있지 않고 '준비 중' + 지금은 어디서 할 수 있는지(now)를 보인다
+ *   soon     아직 없는 설정. 손님이 할 수 있는 것이 없어 화면에 그리지 않는다 — 되게 되면 이 표에서 href · action 으로 바꾸고 그때 보인다(2026-12-29 화면 점검)
  *   control  상태를 줄 오른쪽 회색 값으로 보이고, 누르면 그 설정의 하위 화면(CONTROL_SCREENS)에서 스위치로 바꾸는 설정 — 정해진 부품만(MENU_CONTROLS).
  *            참고 앱 '계정 보호 → 앱 잠금'(실측 12-3: 줄 = 이름 + 회색 값 + › → 하위 화면 스위치 줄)과 같은 구조. 지금은 AI 국외 이전 동의(components/ai-consent/AiConsentSetting.tsx)
  *   action   이 자리에서 바로 하는 일(하위 화면 없음) — 정해진 부품만(MENU_ACTIONS). 기록 지우기 2줄(app/plan/my/EraseRow.tsx — 줄을 누르면 확인 창이 한 번 묻는다)
  * 규칙 시험: scripts/settings-menu.test.ts(순서 · 묶음 · 주소 · 칸 · 준비 중 문구) · scripts/ui-rules.mjs(375 · 412px 에서 줄마다 눌러 보고 실측 치수를 잰다)
  */
+import { APP_LOCK_TEXT } from "../app-lock";
 import { CHANNEL_HREF, CHANNEL_TITLE } from "../channel/posts";
 
 /** 줄 자리에서 바로 바꾸는 설정 부품 — 화면(My.tsx)이 이름으로 부품을 고른다 */
@@ -31,8 +32,8 @@ export type MenuRow =
   | { id: string; label: string; icon: MenuIcon; soon: true; now: string }
   | { id: string; label: string; icon: MenuIcon; control: MenuControl }
   | { id: string; label: string; icon: MenuIcon; action: MenuAction };
-/** 묶음 맨 위의 안내 카드 — 아이콘 + 굵은 제목 + 회색 설명 + ›(실측: 개인정보 · 보안 묶음) */
-export type MenuNote = { id: string; title: string; line: string; icon: MenuIcon; href: string };
+/** 묶음 맨 위의 안내 카드 — 아이콘 + 굵은 제목 + ›(개인정보 · 보안 묶음). 이름은 여는 화면의 제목과 같다. 설명 줄은 뺐다(2026-12-29 화면 점검 — 다른 줄과 모양을 맞춘다) */
+export type MenuNote = { id: string; title: string; icon: MenuIcon; href: string };
 export type MenuGroup = { id: "privacy" | "app" | "support"; title: string; note?: MenuNote; rows: ReadonlyArray<MenuRow> };
 
 /** 화면 위에서 아래로 — 카드 · 묶음의 순서(실측 2-7, 계정 카드만 맨 위로 — 우리 모양) */
@@ -42,7 +43,7 @@ export const MY_LAYOUT = ["account", "usage", "connections", "privacy", "app", "
 export const MY_SUB_SCREENS = {
   autonomy: { href: "/plan/my/autonomy", title: "자동 처리 범위" },
   alerts: { href: "/plan/my/alerts", title: "알림" },
-  privacy: { href: "/plan/my/privacy", title: "개인정보 · 보안 안내" },
+  privacy: { href: "/plan/my/privacy", title: "개인정보 보호 안내" },
   aiConsent: { href: "/plan/my/ai-consent", title: "AI 국외 이전 동의" },
   appLock: { href: "/plan/my/app-lock", title: "앱 잠금" },
   widget: { href: "/plan/my/widget", title: "위젯" },
@@ -63,7 +64,7 @@ export const ERASE_ROW: MenuRow = { id: "erase", label: "연결 정보 전체 �
 
 export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
   { id: "privacy", title: "개인정보 · 보안",
-    note: { id: "privacy-facts", title: "개인정보 보호 안내", line: "로그인 정보는 암호화해서 다루고, 연결한 로그인은 잠가서 둬요.", icon: "shield", href: MY_SUB_SCREENS.privacy.href },
+    note: { id: "privacy-facts", title: MY_SUB_SCREENS.privacy.title, icon: "shield", href: MY_SUB_SCREENS.privacy.href },
     rows: [
       // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 기존 내 계정 화면의 결제 내역 칸
       { id: "payments", label: "결제 내역", icon: "card", href: "/plan/me#me-payments" },
@@ -94,22 +95,22 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
 /** 맨 위 계정 카드(참고 앱은 맨 아래) — 얼굴 아이콘 + 이메일(없으면 '내 계정') + 회색 한 줄 + ›(실측 2-7) */
 export const ACCOUNT_CARD: { id: string; fallback: string; line: string; icon: MenuIcon; href: string } = { id: "me", fallback: "내 계정", line: "내 계정", icon: "user", href: "/plan/me" };
 
-/** 대신 하는 일 알림 — 켜고 끄는 단위 셋(운영 표 work_notice_prefs 의 enabled · progress · hidden). 끈 종류는 서버가 아예 보내지 않는다. 설명(line)은 알약 아래 가운데 회색 한 줄 */
+/** 대신 하는 일 알림 — 켜고 끄는 단위 셋(운영 표 work_notice_prefs 의 enabled · progress · hidden). 끈 종류는 서버가 아예 보내지 않는다. 줄은 이름만(2026-12-29 화면 점검 — 이름을 되풀이하는 설명을 뺐다). 묶음 이름 '맡긴 일'을 줄 이름에서 되풀이하지 않는다 */
 export type WorkAlertSwitch = "enabled" | "progress" | "hidden";
 /**
  * 같은 값(운영 표 work_notice_prefs.hidden)의 이름은 하나 — 알림 화면 · 앱 잠금 화면 모두 이 글을 쓴다. 이름은 참고 앱 실측(12-3-b · lib/measured/registry.json app-lock 줄)
  * (2026-12-07 점검 C-23: 알림 화면 '알림에 내용 숨기기' · 앱 잠금 화면 '알림에서 내용 가리기'로 달랐다 — 규칙 시험 scripts/site-check-doors.test.ts)
  */
 export const HIDE_CONTENT_LABEL = "알림에서 내용 가리기";
-export const WORK_ALERT_SWITCHES: ReadonlyArray<{ id: WorkAlertSwitch; label: string; line: string }> = [
-  { id: "enabled", label: "대행 업무 알림", line: "확인할 일 · 완료 · 실패를 알려요" },
-  { id: "progress", label: "진행 중 알림", line: "일하는 동안의 소식도 받아요" },
-  { id: "hidden", label: HIDE_CONTENT_LABEL, line: "무슨 일인지 알림에 적지 않아요" },
+export const WORK_ALERT_SWITCHES: ReadonlyArray<{ id: WorkAlertSwitch; label: string }> = [
+  { id: "enabled", label: "확인 요청 · 완료 · 실패" },
+  { id: "progress", label: "진행 중" },
+  { id: "hidden", label: HIDE_CONTENT_LABEL },
 ];
 /** 알림 하위 화면의 둘째 묶음 — 이미 있는 설정 화면으로 가는 알약 줄(우리에게만 있는 것) */
-export const ALERT_LINKS: ReadonlyArray<{ id: string; label: string; line: string; href: string }> = [
-  { id: "stage-alerts", label: "진행 단계 안내 문자", line: "번호 등록 · 수신 설정", href: "/plan/settings/preferences#pref-stage-alerts" },
-  { id: "support-badge", label: "상담 답변 알림", line: "읽지 않은 답변 수 표시", href: "/plan/settings/preferences#pref-alerts" },
+export const ALERT_LINKS: ReadonlyArray<{ id: string; label: string; href: string }> = [
+  { id: "stage-alerts", label: "진행 단계 안내 문자", href: "/plan/settings/preferences#pref-stage-alerts" },
+  { id: "support-badge", label: "상담 답변 알림", href: "/plan/settings/preferences#pref-alerts" },
 ];
 
 export const SOON_LABEL = "준비 중";
@@ -119,7 +120,7 @@ export const isAction = (row: MenuRow): row is Extract<MenuRow, { action: MenuAc
 
 /** 앱 잠금 화면의 스위치 둘(실측 12-3-b) — ① 앱 잠금 켜기(제목 + 설명) ② 알림에서 내용 가리기(제목만, 작업 알림의 '내용 숨김'과 같은 값) */
 export const APP_LOCK_SWITCHES = [
-  { id: "lock", label: "앱 잠금 켜기", line: "앱을 열 때 휴대폰 잠금으로 확인해요" },
+  { id: "lock", label: APP_LOCK_TEXT.rowLabel, line: APP_LOCK_TEXT.rowLine },
   { id: "hidden", label: HIDE_CONTENT_LABEL },
 ] as const;
-export const APP_LOCK_TOAST = "휴대폰 화면 잠금을 먼저 설정해 주세요";
+export const APP_LOCK_TOAST = APP_LOCK_TEXT.noDeviceLock;

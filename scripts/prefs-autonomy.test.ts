@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { ACTION_KINDS, ALWAYS_ASK, AUTONOMY_COOKIE, AUTONOMY_DEFAULT, AUTONOMY_LEVELS, MemoryAutonomyStore, autonomyAt, autonomyCookieValue, autonomyIndex, isAutonomyLevel, mustAsk, readAutonomyCookie, saveAutonomy, type ActionKind, type AutonomyLevel } from "../lib/prefs/autonomy";
+import { FEATURE_SWITCHES } from "../ops/feature-switches";
 import { supportChatPhoneHide } from "../components/support-chat-visibility";
+import { CONNECTION_KEEP_DAYS } from "../lib/agent/connections";
 import { PRIVACY_FACTS } from "../lib/prefs/privacy";
 import { TALK_USAGE_BUCKET, usageSummary, usageWindow, type TalkUsage } from "../lib/prefs/usage";
 
@@ -11,13 +13,14 @@ import { TALK_USAGE_BUCKET, usageSummary, usageWindow, type TalkUsage } from "..
  *   (b) 단계가 올라갈수록 묻는 것이 줄어들 뿐, 늘지 않는다(다 물어보기 ⊇ 되돌리기 어려운 것만 ⊇ 최대한 알아서)
  *   (c) 저장 — 계정에 묶인다(같은 기기의 다른 계정 값은 읽히지 않는다) · 틀린 값은 저장되지 않고 기본 단계로 읽힌다
  *   (d) 사용량 — 하루 한도 대비 %와 초기화 시각. 쓴 양을 모르면 %를 지어내지 않는다
- *   (e) 개인정보 · 보안 안내 — 저장소의 실제 구현과 맞는 말만(과장하는 낱말이 없다 · 근거 파일이 있다)
+ *   (e) 개인정보 보호 안내 — 저장소의 실제 구현과 맞는 말만(과장하는 낱말이 없다 · 근거 파일이 있다)
  *   (f) 3칸 슬라이더 — 칸 번호 ↔ 저장 값 왕복이 운영 표(account_prefs.autonomy)의 세 값과 같고, 칸 밖 값은 더 알아서 하는 쪽으로 미끄러지지 않는다
  * 진짜로 눌러 보는 확인(375px 넘침)은 scripts/ui-rules.mjs 의 '내 설정' 장면.
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const LEVELS = AUTONOMY_LEVELS.map((level) => level.id);
 const KINDS = Object.keys(ACTION_KINDS) as ActionKind[];
+const phoneOn = FEATURE_SWITCHES.some((row) => row.env === "TALK_PHONE_ENABLED" && (row.state === "on" || row.state === "secret-on"));
 
 // ── (a) 결제 · 송금 · 최종 제출 · 삭제는 언제나 묻는다 ──
 {
@@ -64,6 +67,9 @@ const KINDS = Object.keys(ACTION_KINDS) as ActionKind[];
   for (const level of AUTONOMY_LEVELS) {
     assert.ok(level.label.length >= 4 && level.label.length <= 16 && level.line.length >= 10 && level.line.length <= 60 && !level.line.includes("\n"), `${level.id}: 이름 + 한 줄 설명`);
     assert.ok(!/(결제|송금|제출|삭제)[^.]*알아서/.test(level.line), `${level.id}: 결제 · 제출을 알아서 한다고 말하지 않는다`);
+    // 꺼 둔 기능을 한다고 말하지 않는다(2026-12-29 첫 화면 흠 — 전화 걸기는 운영에서 꺼져 있는데 '전화까지 알아서'라고 했다)
+    if (!phoneOn) assert.ok(!/전화|통화/.test(level.line), `${level.id}: 꺼 둔 전화를 한다고 말하지 않는다 — ${level.line}`);
+    else if (!mustAsk(level.id, "call")) assert.ok(/전화/.test(level.line), `${level.id}: 전화를 켰으면 묻지 않고 건다는 것을 알린다`);
   }
 }
 
@@ -137,7 +143,7 @@ async function storeRules() {
   assert.ok(!/bump_rate_limit|checkRateLimit\(/.test(server.replace(/\/\*[\s\S]*?\*\//g, "")), "읽기는 횟수를 올리지 않는다(카운터를 부르지 않고 표를 읽기만 한다)");
 }
 
-// ── (e) 개인정보 · 보안 안내 ──
+// ── (e) 개인정보 보호 안내 ──
 {
   assert.ok(PRIVACY_FACTS.length >= 5 && PRIVACY_FACTS.length <= 8, "안내는 한 장(5~8줄)");
   const HYPE = /완벽|절대|100\s*%|무조건|해킹\s*(불가|걱정 없)|군사|은행\s*(급|수준)|최고 수준|안전을 보장|보장합니다|보장해요|유출될 일|걱정하지 않아도|누구도 볼 수 없/;
@@ -151,7 +157,15 @@ async function storeRules() {
     }
   }
   const ids = PRIVACY_FACTS.map((fact) => fact.id);
-  for (const need of ["no-password", "sealed", "gov", "expire", "disconnect"]) assert.ok(ids.includes(need), `안내에 '${need}' 줄이 있다`);
+  for (const need of ["no-password", "sealed", "gov", "erase", "alias", "chat-history"]) assert.ok(ids.includes(need), `안내에 '${need}' 줄이 있다`);
+  // 줄을 합쳐도(2026-12-29 화면 점검: 여덟 줄 → 여섯 줄) 약속은 줄지 않는다 — 합친 줄이 앞의 약속을 모두 말하고, 그 근거를 그대로 가진다
+  const said = (id: string) => { const fact = PRIVACY_FACTS.find((item) => item.id === id)!; return `${fact.title} ${fact.line}`; }, based = (id: string) => PRIVACY_FACTS.find((item) => item.id === id)!.basis.map((basis) => basis.file);
+  assert.match(said("sealed"), /암호화.*하나씩.*푸는 열쇠는 다른 곳/, "잠그기 + 푸는 열쇠는 따로");
+  for (const file of ["lib/agent/vault-sealed/crypto.ts", "supabase/migrations/20261203120000_agent_sealed_items.sql", "lib/agent/vault-api.ts", "lib/agent/vault-sealed/remote-store.ts"]) assert.ok(based("sealed").includes(file), `sealed: 근거 ${file}`);
+  assert.match(said("erase"), new RegExp(`${CONNECTION_KEEP_DAYS}일 미사용.*연결 해제.*탈퇴`), "기간 · 끊기 · 탈퇴 셋 모두");
+  for (const file of ["lib/agent/connections.ts", "lib/agent/vault-api.ts", "lib/agent/connections-service.ts", "lib/agent/site-login-wipe.ts", "lib/account-delete.ts"]) assert.ok(based("erase").includes(file), `erase: 근거 ${file}`);
+  // 설명이 제목을 되풀이하지 않는다 — 제목의 낱말 절반 이상이 설명에 또 나오면 되풀이다
+  for (const fact of PRIVACY_FACTS) { const words = fact.title.split(/[\s·]+/).filter((word) => word.length >= 2); assert.ok(words.filter((word) => fact.line.includes(word)).length * 2 < words.length, `${fact.id}: 설명이 제목을 되풀이한다 — ${fact.title} / ${fact.line}`); }
 }
 
 // ── (f) 3칸 슬라이더 — 칸 번호 ↔ 저장 값 왕복이 운영 표 account_prefs.autonomy 의 세 값과 같다(참고 앱 실측 2-7-2 · 명세 6-0 의 10번) ──
@@ -193,8 +207,8 @@ async function storeRules() {
   assert.match(autonomyPage, /autonomyStore\(\)\.read\(identity\.ownerHash\)/, "단계 화면은 같은 저장(표 먼저 · 없으면 쿠키)에서 읽는다");
   assert.match(autonomyPage, /<AutonomySlider initial=\{level\} \/>/, "단계 화면은 슬라이더");
   assert.match(read("lib/prefs/autonomy.ts"), /export const ALWAYS_ASK_LINE = "[^"]*결제[^"]*송금[^"]*제출[^"]*삭제[^"]*"/, "그 한 줄에 네 가지가 모두 있다");
-  // 본인 정보 지우기 — 지금은 준비 중 줄(누르면 '준비 중이에요. 지금은 …'만 열린다 · scripts/settings-menu.test.ts). 지우는 길이 생기기 전에 지웠다고 말하지 않는다
-  assert.match(screen, /isSoon\(row\) \? <SoonRow/, "본인 정보 지우기는 준비 중 줄로 그린다");
+  // 본인 정보 지우기 — 지우는 길이 생기기 전까지 준비 중이라 그리지 않는다(scripts/settings-menu.test.ts). 지울 수 없는데 지울 수 있는 것처럼 보이지 않는다
+  assert.match(screen, /isSoon\(row\) \? null/, "본인 정보 지우기는 되기 전까지 그리지 않는다");
   for (const path of ["app/plan/my/My.tsx", "app/plan/my/AutonomySlider.tsx", "app/plan/my/autonomy/page.tsx", "app/plan/my/alerts/page.tsx", "app/plan/my/privacy/page.tsx", "app/plan/my/SubScreen.tsx", "lib/prefs/autonomy.ts", "lib/prefs/privacy.ts", "lib/prefs/settings-menu.ts"]) assert.ok(!/\uD53C\uD074|p[i]ckle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
   // 휴대폰에서 떠 있는 상담 단추가 카드 오른쪽의 [시작] · 상태 표시를 가리지 않는다(375px 캡처에서 겹쳤다) — 하위 화면도
   for (const path of ["/plan/explore", "/plan/my", "/plan/my/autonomy", "/plan/my/alerts", "/plan/my/privacy"]) assert.equal(supportChatPhoneHide(path), "", `${path}: 휴대폰에서 상담 단추를 숨긴다`);

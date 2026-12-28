@@ -1,6 +1,6 @@
 import { AGENT_CONNECTIONS, findConnection, type AgentConnection } from "./connections";
 import { loginSaveAllowed } from "./run/site-policy";
-import { ALWAYS_ASK_NOTE, CONNECTION_AUDIENCE_DEFAULT, CONNECTION_AUDIENCES, CONNECTION_GROUPS, CONNECTION_MODES, SHARING_NOTE, audienceFor, cleanAudience, cleanPermission, connectionSettingsEnabled, savedGroupModeFor, UNSET_LABEL, type ConnectionAudience, type ConnectionGroup, type ConnectionGroupTable, type ConnectionMode, type ConnectionPermissionTable } from "./connection-settings";
+import { ALWAYS_ASK_NOTE, CONNECTION_AUDIENCE_DEFAULT, CONNECTION_AUDIENCES, CONNECTION_GROUPS, CONNECTION_MODES, audienceFor, cleanAudience, cleanPermission, connectionSettingsEnabled, savedGroupModeFor, UNSET_LABEL, type ConnectionAudience, type ConnectionGroup, type ConnectionGroupTable, type ConnectionMode, type ConnectionPermissionTable } from "./connection-settings";
 import type { ConnectionPrefsStore } from "./connection-settings-store";
 import type { AgentIdentity, AgentResult } from "./remote/service";
 import { agentAccess } from "./remote/access";
@@ -27,7 +27,7 @@ export type ConnectionSettingsView = {
   connection: { id: string; name: string; summary: string };
   permissions: Array<{ kind: ConnectionGroup; label: string; line: string; glyph: string; mode: ConnectionMode | null; unset: boolean; modeLabel: string; modes: Array<{ id: ConnectionMode; label: string; line: string }> }>;
   note: string;
-  sharing: { audience: ConnectionAudience; options: typeof CONNECTION_AUDIENCES; note: string };
+  sharing: { audience: ConnectionAudience; options: typeof CONNECTION_AUDIENCES };
 };
 type GroupPrefs = { groups: ConnectionGroupTable; legacy: ConnectionPermissionTable };
 export function connectionSettingsView(connectionId: string, prefs: GroupPrefs, audience: ConnectionAudience): ConnectionSettingsView | null {
@@ -40,7 +40,7 @@ export function connectionSettingsView(connectionId: string, prefs: GroupPrefs, 
       return { kind: item.id, label: item.label, line: item.line, glyph: item.glyph, mode, unset: mode === null, modeLabel: mode ? CONNECTION_MODES.find((entry) => entry.id === mode)!.label : UNSET_LABEL, modes: [...CONNECTION_MODES] };
     }),
     note: ALWAYS_ASK_NOTE,
-    sharing: { audience, options: CONNECTION_AUDIENCES, note: SHARING_NOTE },
+    sharing: { audience, options: CONNECTION_AUDIENCES },
   };
 }
 
@@ -52,14 +52,14 @@ const neverSavesLogin = (item: AgentConnection) => item.keepDays === 0 || !login
  * 줄 = 연결한 서비스 + 권한 · 공유를 기본값에서 바꾼 서비스(엔진은 연결 여부와 상관없이 사이트 주소로 그 표를 적용한다 — connection-settings.ts connectionModeAt)
  *      + 로그인을 저장하지 않는 곳. 연결 상태를 모르면(금고 읽기 실패) 숨기지 않고 전체. 하나도 없으면 빈 목록 → 화면은 가운데 빈 화면 하나.
  */
-export async function readConnectionSettingsList(identity: AgentIdentity | null, deps: ConnectionSettingsDeps): Promise<AgentResult<{ items: Array<{ id: string; name: string; changed: number; audience: ConnectionAudience }> }>> {
+export async function readConnectionSettingsList(identity: AgentIdentity | null, deps: ConnectionSettingsDeps): Promise<AgentResult<{ items: Array<{ id: string; name: string; changed: number; audience: ConnectionAudience; /** 로그인을 저장하지 않는 곳 — 쓸 때마다 인증한다 */ eachTime: boolean }> }>> {
   const open = gate(identity, deps);
   if ("status" in open) return open;
   try {
     const [prefs, connected] = await Promise.all([open.store.read(open.identity.ownerHash), deps.connectedIds ? deps.connectedIds().catch(() => null) : Promise.resolve(null)]);
     const changedOf = (id: string) => CONNECTION_GROUPS.filter((group) => prefs.groups[id]?.[group.id] || group.kinds.some((kind) => prefs.legacy[id]?.[kind])).length;
     const shown = (item: AgentConnection) => connected === null || connected.has(item.id) || changedOf(item.id) > 0 || audienceFor(prefs.sharing, item.id) !== CONNECTION_AUDIENCE_DEFAULT || neverSavesLogin(item);
-    return { status: 200, body: { items: AGENT_CONNECTIONS.filter((item) => item.status !== "blocked" && shown(item)).map((item) => ({ id: item.id, name: item.name, changed: changedOf(item.id), audience: audienceFor(prefs.sharing, item.id) })) } };
+    return { status: 200, body: { items: AGENT_CONNECTIONS.filter((item) => item.status !== "blocked" && shown(item)).map((item) => ({ id: item.id, name: item.name, changed: changedOf(item.id), audience: audienceFor(prefs.sharing, item.id), eachTime: neverSavesLogin(item) })) } };
   } catch { return fail(503, "CONNECTION_SETTINGS_NOT_READY", "지금은 설정을 읽지 못했어요. 잠시 후 다시 열어 주세요."); }
 }
 

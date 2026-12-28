@@ -8,9 +8,9 @@ import { TALK_ASKS, talkAskHref } from "../lib/talk/asks";
  * 하위 화면 2차 시안(사장님 2026-12-16) — 대화 프로필 · 문의 · 문제 알리기 · 손님 문의.
  * 예전 모양 = 한 일 빈 화면은 작은 그림 하나와 빈 자리 · 문의 유형은 고르는 목록(select) · 손님 문의 빈 화면은 아이콘 + 제목 + 단추 하나.
  * 새 모양 = 흰 바탕 · 강조색은 짙은 초록(--ui-accent) 하나 · 채운 단추는 검정(2026-12-25 새 모양 lib/look/editorial.json) · 옅은 기운 칸 · 가는 선 · 선 아이콘. 값은 우리가 정한 것(lib/look/sub-v2-help.json) — 참고 앱을 잰 값이 아니다.
- *   H1 대화 프로필  한 일이 비었을 때: 제목 · 설명 → 맡길 수 있는 일 카드 셋(아이콘 + 이름 + 한 줄, 누르면 대화 초안) → 검정 단추(대화로). 기억 칸 빈 화면 · 대화 화면은 그대로
+ *   H1 대화 프로필  한 일이 비었을 때: 제목 → 맡길 수 있는 일 카드 셋(아이콘 + 이름, 누르면 대화 초안) → 검정 단추(대화로). 기억 칸 빈 화면 · 대화 화면은 그대로
  *   H2 문의        흰 바탕 · 굵은 물음 한 줄 · 문의 유형은 아이콘 칸(실제 라디오 묶음 — 보내는 값 · 접수 길은 그대로) · 휴대폰 2열
- *   H3 손님 문의    공개한 홈페이지가 없으면 세 걸음 안내(① 홈페이지 만들기 + 단추 ② 공개하기 ③ 손님 문의 받기). 다른 빈 화면은 공통 EmptyState 그대로
+ *   H3 손님 문의    공개한 홈페이지가 없어도 공통 EmptyState — 한 줄과 '홈페이지 만들기' 하나. 세 걸음 안내(아이콘 · 번호 · 설명 줄)는 2026-12-28 에 걷었고 돌아오면 떨어진다
  *   H4 글          새 글은 번역 표(다섯 언어)에서 읽고, 손님 글에 시험 · 테스트 · 영어가 없다
  * 기능 · 누르는 곳은 그대로(화면 코드의 data-* 자리는 다른 규칙 시험이 본다). 값을 실제 화면에서 재는 일은 scripts/ui-rules.d/profile-tabs.mjs.
  */
@@ -37,7 +37,7 @@ const tight = (value: string | undefined) => (value ?? "").replace(/\s+/g, "");
 const same = (actual: string | undefined, expected: string, what: string) => assert.equal(tight(actual), tight(expected), what);
 const L = JSON.parse(read("lib/look/sub-v2-help.json"));
 const E = JSON.parse(read("lib/look/editorial.json"));
-const KEYS = ["profile.done.suggest.title", ...L.profile.asks.flatMap((ask: string) => [`profile.done.suggest.${ask}`, `profile.done.suggest.${ask}.line`]), "support.heading", ...L.inquiries.steps.flatMap((step: string) => [`inquiries.step.${step}`, `inquiries.step.${step}.line`])];
+const KEYS = ["profile.done.suggest.title", ...L.profile.asks.flatMap((ask: string) => [`profile.done.suggest.${ask}`]), "sample.start"];
 
 rule("H1 대화 프로필 — 한 일 빈 화면: 맡길 수 있는 일 카드 셋 + 검정 단추, 기억 칸 · 대화 화면은 그대로", () => {
   const page = read("app/plan/talk/profile/ProfileTabs.tsx"), css = read("app/plan/talk/profile/tabs.module.css");
@@ -46,7 +46,9 @@ rule("H1 대화 프로필 — 한 일 빈 화면: 맡길 수 있는 일 카드 �
   for (const ask of asks) assert.equal(talkAskHref(ask as keyof typeof TALK_ASKS), `/plan/talk?ask=${ask}`, `${ask}: 대화 초안 표에 있는 열쇠`), assert.ok(TALK_ASKS[ask as keyof typeof TALK_ASKS]);
   assert.match(page, /<Link href=\{talkAskHref\(ask\)\} className=\{styles\.askCard\} data-profile-ask=\{ask\}>/, "카드는 누르면 대화 초안(죽은 단추 없음)");
   assert.match(page, /<Link href="\/plan\/talk" className=\{styles\.askButton\} data-profile-done-button="">\{tr\("profile\.done\.empty\.button"\)\}/, "주 단추 = 대화로 부탁하기");
-  assert.match(page, /className=\{styles\.askTitle\} data-profile-done-title="">\{tr\("profile\.done\.empty\.title"\)\}/); assert.match(page, /className=\{styles\.askText\} data-profile-done-text="">\{tr\("profile\.done\.empty\.text"\)\}/);
+  assert.match(page, /className=\{styles\.askTitle\} data-profile-done-title="">\{tr\("profile\.done\.empty\.title"\)\}/);
+  // 2026-12-29 화면 흠 — 카드 이름 · 단추가 하는 말을 되풀이하는 안내 문장 · 카드 설명 줄은 두지 않는다
+  const emptyDone = page.slice(page.indexOf('if (kind === "done")'), page.indexOf("styles.doneArt")); assert.ok(!/profile\.done\.empty\.text|\.line`|askText|askLine/.test(emptyDone), "안내 문장 · 설명 줄 없음");
   assert.match(page, /if \(kind === "done"\) return <div className=\{styles\.ask\} data-profile-done="">/, "새 모양은 한 일 칸만");
   assert.match(page, /return <div className=\{styles\.done\} data-profile-done="">\s*<svg className=\{styles\.doneArt\}/, "기억 칸 빈 화면은 실측 모양 그대로");
   assert.ok(!/맡긴 일 0|진행 중/.test(page.replace(/\/\*[\s\S]*?\*\//g, "")), "셀 수 없는 수(맡긴 일 · 진행 중)를 지어 넣지 않는다");
@@ -66,10 +68,13 @@ rule("H1 대화 프로필 — 한 일 빈 화면: 맡길 수 있는 일 카드 �
   assert.ok(!read("app/plan/talk/talk.module.css").includes(L.mark), "대화 화면 CSS 는 건드리지 않는다");
 });
 
-rule("H2 문의 · 문제 알리기 — 흰 바탕 · 굵은 물음 · 문의 유형은 칩 한 줄(라디오 묶음), 접수 길은 그대로", () => {
+rule("H2 문의 · 문제 알리기 — 흰 바탕 · 문의 유형은 칩 한 줄(라디오 묶음), 접수 길은 그대로", () => {
   const page = read("app/account/support/SupportCenter.tsx"), css = read("app/account/support/support.module.css");
   assert.match(page, new RegExp(`<SubScreen id="support" title=\\{SUPPORT_TITLE\\} tone="${L.support.tone}">`), "흰 바탕");
-  assert.match(page, /<h2 className=\{styles\.heading\} data-support-heading="">\{tr\("support\.heading"\)\}<\/h2>\s*<p>궁금한 점을 남기면 이 화면에서 답을 드려요\.<\/p>/, "굵은 물음 + 있던 안내 한 줄");
+  // 2026-12-29 화면 점검 — 머리 제목 · 굵은 물음 · 안내 문장 · '새 문의'가 첫 칸 앞에 네 겹이었다. 이름은 머리 제목 하나 · 첫 칸은 문의 유형
+  const body = page.slice(page.indexOf("<SubScreen"));
+  assert.ok(!/<h[1-3]\b|data-support-heading|styles\.heading|title="새 문의"/.test(body), "머리 제목 아래에 같은 뜻의 제목을 또 두지 않는다");
+  assert.match(body, /<SettingsSection id="support-new" label="문의하기">/, "보이는 제목 대신 읽기 프로그램용 이름");
   assert.match(page, /<SettingsRow stack title="문의 유형" titleId="support-category-label">\s*<div className=\{styles\.types\} role="radiogroup" aria-labelledby="support-category-label"/, "라디오 묶음 · 이름은 행 제목");
   assert.match(page, /\{inquiryCategories\.map\(category => \{ const Icon = SUPPORT_TYPE_ICON\[category\.value\];/, "있는 유형을 모두 칸으로");
   assert.match(page, /<input type="radio" name="support-category" value=\{category\.value\} checked=\{draft\.category === category\.value\} disabled=\{busy\} onChange=\{event => edit\(\{ category: inquiryCategory\(event\.target\.value\) \}\)\} \/>/, "고른 값은 예전과 같은 길(edit · inquiryCategory)");
@@ -80,7 +85,7 @@ rule("H2 문의 · 문제 알리기 — 흰 바탕 · 굵은 물음 · 문의 �
   assert.match(page, /inquirySchema\.safeParse\(draft\)/); assert.match(page, /<SettingsHelpLink href="\/plan\/info">이용 안내<\/SettingsHelpLink>/); assert.match(page, /\{ value: "write", label: "문의하기" \}, \{ value: "history", label: "문의 내역", count: inquiryCount \}/);
   same(decl(css, ".page")["--help-accent"], L.accentValue, "강조색 아이콘");
   same(decl(css, ':global(html[data-app-theme="dark"]) .page')["--help-accent"], L.accentDark, "어두운 화면은 밝은 강조색(토큰이 바꾼다)");
-  assert.equal(decl(css, ".heading")["font-size"], L.support.heading); assert.equal(decl(css, ".heading")["font-weight"], "700");
+  assert.ok(!/\.heading\b/.test(bare(css)) && !("heading" in L.support), "쓰지 않는 제목 모양 · 값이 남지 않는다");
   // 2026-12-20 마지막 다듬기: 큰 칸(76 · 2열) → 옆으로 밀리는 칩 한 줄(44). 값은 같은 표 L.support 에서 — 같은 세기로 다시 적었다
   const tile = decl(css, ".typeTile");
   assert.equal(tile["min-height"], L.support.tile); assert.equal(tile["border-radius"], L.support.tileRadius); assert.equal(L.support.tileRadius, E.chip.radius, "칩 모서리 = 새 모양"); assert.equal(tile.background, L.support.chip, "고르지 않은 칩 = 칩 바탕"); assert.equal(tile.flex, "none", "칩은 줄어들지 않는다");
@@ -96,24 +101,15 @@ rule("H2 문의 · 문제 알리기 — 흰 바탕 · 굵은 물음 · 문의 �
   assert.ok(css.includes(L.mark));
 });
 
-rule("H3 손님 문의 — 공개한 홈페이지가 없으면 세 걸음 안내, 다른 빈 화면은 그대로", () => {
+rule("H3 손님 문의 — 공개한 홈페이지가 없어도 한 줄과 할 일 하나(걸음 안내 · 설명 줄 없음)", () => {
   const page = read("app/plan/inquiries/page.tsx"), css = read("app/plan/inquiries/page.module.css");
-  const steps = [...(page.match(/const GUIDE_STEPS = \[(.*)\] as const;/)?.[1] ?? "").matchAll(/id: "([a-z]+)"/g)].map((hit) => hit[1]);
-  assert.deepEqual(steps, L.inquiries.steps, "① 만들기 ② 공개하기 ③ 문의 받기");
   assert.match(page, /const noSite = items\?\.length === 0 && published === 0;/, "문의도 없고 공개한 홈페이지도 없을 때만");
-  assert.match(page, /shown\.length === 0 \? \(noSite \? <div className=\{styles\.guide\} data-inquiries-guide="">\s*<p className=\{styles\.guideTitle\} data-inquiries-guide-title="">\{emptyTitle\}<\/p>\s*<ol className=\{styles\.steps\}>/, "제목은 그대로 · 걸음은 차례 목록");
-  assert.match(page, /\{id === "make" && <span className=\{styles\.stepAction\}><AppButton variant="primary" href=\{recentPlanId \? homepageHref\(recentPlanId\) : "\/plan\/chat\?new=1"\}>홈페이지 만들기</, "첫 걸음에 있던 검정 단추(같은 주소)");
-  assert.equal(decl(read("app/plan/inquiries/page.module.css"), ".stepAction > *")["white-space"], "nowrap", "걸음 단추는 한 줄 — 좁은 화면에서도 두 줄로 꺾이지 않는다(2026-12-16 사장님)");
+  assert.match(page, new RegExp(`shown\\.length === 0 \\? <EmptyState icon=\\{Inbox\\} heading="p" title=\\{emptyTitle\\}\\s*actions=\\{noSite \\? <AppButton variant="primary" href=\\{recentPlanId \\? homepageHref\\(recentPlanId\\) : "/plan/chat\\?new=1"\\}>${L.inquiries.one}<`), "빈 화면은 공통 부품 하나 · 단추는 만들기(같은 주소)");
   assert.equal(page.match(/<AppButton variant="primary" href=\{recentPlanId \? homepageHref\(recentPlanId\)/g)?.length, 1, "홈페이지 만들기 단추는 하나");
-  assert.match(page, /<\/div> : <EmptyState icon=\{Inbox\} heading="p" title=\{emptyTitle\}/, "다른 빈 화면은 공통 EmptyState");
+  assert.ok(!/<ol\b|guide(?:Title)?\}|GUIDE_STEPS|data-inquiries-guide|inquiries\.step/.test(page), "걸음 안내가 돌아오지 않는다");
+  assert.ok(!/\.(?:guide(?!Banner\b)|step)\w*[\s,{:]/.test(bare(css)), "걸음 안내 모양이 남지 않는다");
+  for (const table of Object.values(CATALOGS)) assert.deepEqual(Object.keys(table).filter((key) => key.startsWith("inquiries.step.")), [], "걸음 글이 번역 표에 남지 않는다");
   assert.match(page, /<BusinessAppChrome title="손님 문의" active="inquiries"/); assert.match(read("app/plan/inquiries/use-inquiries.ts"), /export function useInquiries/);
-  same(decl(css, ".guide")["--help-accent"], L.accentValue, "강조색 아이콘"); same(decl(css, ':global(html[data-app-theme="dark"]) .guide')["--help-accent"], L.accentDark, "어두운 화면은 밝은 강조색(토큰이 바꾼다)");
-  assert.equal(decl(css, ".guideTitle")["font-size"], L.inquiries.title);
-  const icon = decl(css, ".stepIcon");
-  assert.equal(icon.width, L.inquiries.icon); assert.equal(icon.height, L.inquiries.icon); assert.equal(icon["border-radius"], L.inquiries.iconRadius); same(icon.background, L.tint, "아이콘 칸 = 옅은 기운"); assert.equal(icon.color, L.accent);
-  assert.equal(decl(css, ".step:not(:last-child)::before").background, "var(--ui-hair)", "걸음 사이는 가는 선");
-  assert.equal(phoneDecl(css, L.inquiries.phone, ".wrap[data-empty] .list:has(.guide)")["align-content"], "start", "휴대폰은 위에서부터");
-  assert.ok(css.includes(L.mark));
 });
 
 rule("H4 글 — 새 글은 번역 표 다섯 언어에 있고, 손님 글에 시험 · 테스트 · 영어 · 지킬 수 없는 약속(몇 분 만에)이 없다", () => {

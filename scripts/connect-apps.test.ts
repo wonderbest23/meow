@@ -74,7 +74,8 @@ rule("2) 줄 = 우리 서비스 표뿐 · 상태 · [연결하기]는 지금 시
   const state = (key: string) => on.find((item) => item.key === key)?.state;
   assert.equal(state("naver"), "connected"); assert.equal(state("coupang-wing"), "ready"); assert.equal(state("google"), "soon");
   assert.equal(state("hometax"), "each-time", "로그인 상태를 저장하지 않는 정부 사이트"); assert.equal(state("gov24"), "blocked");
-  for (const item of on) if (item.state === "blocked" || item.state === "soon" || item.state === "each-time") assert.ok(item.reason, `${item.name}: 왜 안 되는지 한 줄`);
+  for (const item of on) if (item.state === "blocked" || item.state === "each-time") assert.ok(item.reason, `${item.name}: 왜 안 되는지 한 줄`);
+  for (const item of [...on, ...off]) if (item.state === "soon") assert.equal(item.reason, null, `${item.name}: 준비 중은 상태 표시 하나로 — 만든 쪽 사정을 풀어 쓰지 않는다`);
   for (const item of on) assert.deepEqual(Object.keys(item).sort(), ["category", "connectedAt", "key", "lastUsedAt", "login", "name", "reason", "state", "summary"], "화면에 가는 칸 — 주소 · 판별 규칙 · 암호문 없음(login 은 종류만 — scripts/connection-login-method.test.ts)");
   assert.deepEqual(connectedApps(on).map((item) => item.key), ["naver", "instagram"]);
 });

@@ -86,6 +86,9 @@ async function main() {
     const basis = read("lib/payments/refund-basis.ts");
     assert.match(basis, /const asked = Date\.parse\(request\.createdAt\) \|\| now;/); assert.ok(basis.includes("homepageMakeRefund(order.amount, work, address, asked)") && basis.includes("homepageCareRefund(order.amount, work, term.until, asked)"), "운영자가 늦게 처리해도 요청한 때로 센다");
     assert.equal(work.homepageMakeRefund(amount, approved, null, now).suggested, price.HOMEPAGE_MAKE_ADDRESS_AMOUNT, "공개 뒤 · 주소 전 — 주소 몫");
+    /* 요청한 때로 센다 — 요청 뒤에 공개 · 등록돼도 줄지 않는다(2026-12-29) */
+    assert.equal(work.homepageMakeRefund(amount, { ...approved, approvedAt: new Date(now + DAY).toISOString() }, { registeredAt: new Date(now + 2 * DAY).toISOString() }, now).suggested, amount, "요청할 때 공개 전이면 전액");
+    assert.equal(work.homepageMakeRefund(amount, approved, { registeredAt: new Date(now + DAY).toISOString() }, now).suggested, price.HOMEPAGE_MAKE_ADDRESS_AMOUNT, "요청할 때 도메인 등록 전이면 도메인 비용");
     const after = (days: number) => work.homepageMakeRefund(amount, approved, { registeredAt: new Date(now - days * DAY).toISOString() }, now).suggested;
     for (const days of [0, 1, 6, 7]) assert.equal(after(days), price.DOMAIN_PRODUCT_AMOUNT, `등록 뒤 ${days}일 — 7일 이내라 그 몫 전액(약관의 도메인 연결·호스팅 기준)`); assert.equal(after(7 + 1 / 86_400), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 11 / 12), "7일이 지나면 남은 달만큼"); assert.equal(after(8), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 11 / 12)); assert.equal(after(89), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 9 / 12)); assert.equal(after(400), 0);
     const until = new Date(now + DAY).toISOString(), care = price.HOMEPAGE_CARE_PRODUCT_AMOUNT, once = step("care", empty, fix, done), twice = step("care", once, fix, done);
@@ -100,7 +103,7 @@ async function main() {
     for (const line of [`${price.HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(amount)}`, `${price.HOMEPAGE_CARE_PRODUCT_NAME}: ${won(care)}`, "자동 결제 없음", `시행일 ${price.HOMEPAGE_WORK_SALE_FROM}: ${price.HOMEPAGE_MAKE_PRODUCT_NAME}`, "시행일 2027-01-05: 사업계획서를 무료로"]) assert.ok(terms.includes(line), line);
     const checkout = read("app/plan/pay/PlanCheckout.tsx");
     /* 결제 화면은 결제 전에 알아야 하는 한도(전액 · 공개 뒤 제한 · 주소 몫 값)만 짧게 적고, 전문은 그 줄이 여는 환불 기준(/refund — 위에서 본 약관 글)이 맡는다(2026-12-28 사장님 "설명을 주구장창") */
-    for (const line of ["공개 전에는 전액, 공개한 뒤에는 제작비를 빼고 도메인 비용 ${HOMEPAGE_MAKE_ADDRESS_AMOUNT.", "도메인을 등록한 뒤에는 ${DOMAIN_PRODUCT_AMOUNT.toLocaleString(\"ko-KR\")}원까지만 환불해요.", "사용하지 않은 수정 횟수만큼 환불해요. ${HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않아요."]) assert.ok(checkout.includes(line), `결제 화면: ${line}`);
+    for (const line of ["공개 전 전액 환불 · 공개 후 ${HOMEPAGE_MAKE_ADDRESS_AMOUNT.toLocaleString(\"ko-KR\")}원 환불", "도메인 등록 후 최대 ${DOMAIN_PRODUCT_AMOUNT.toLocaleString(\"ko-KR\")}원 환불", "사용하지 않은 수정 횟수만큼 환불해요. ${HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않아요."]) assert.ok(checkout.includes(line), `결제 화면: ${line}`);
     assert.match(checkout, /key: "refund", label: "취소·환불 기준 동의", href: "\/refund", note: REFUND\[product\]/, "결제 화면: 한도와 전문 링크가 동의 줄 하나에 있다");
     assert.match(checkout, /personalizedDigitalNoRefund: Boolean\(next\.refund\)/, "결제 화면: 그 줄 하나로 환불 제한 확인까지 받는다(서버는 둘 다 본다)");
   });
@@ -125,9 +128,9 @@ async function main() {
     seed("make-1", "make");
     assert.equal(await saleBlock("make"), "already_paid", "이미 맡긴 사업에 또 팔지 않는다"); assert.equal(await saleBlock("care"), "make_first", "공개하기 전에는 관리를 팔지 않는다");
     assert.equal(await codeOf(() => orders.openHomepageDraft("make-1")), "DOOR_CLOSED", "시작 전에는 안 열린다");
-    assert.equal(await orders.homepageBeingMade(owner, planId), false);
+    assert.equal(await orders.homepagePublishBlock(owner, planId), null);
     await orders.startHomepageMake("make-1");
-    assert.equal(await orders.homepageBeingMade(owner, planId), true, "만드는 중 — 공개 라우트가 막는다");
+    assert.equal(await orders.homepagePublishBlock(owner, planId), "HOMEPAGE_BEING_MADE", "만드는 중 — 공개 라우트가 막는다");
     const { site } = await orders.openHomepageDraft("make-1");
     const saved = await orders.saveHomepageDraft("make-1", { ...site.draft, headline: "담당자가 다듬은 제목" }, site.updatedAt);
     assert.equal(saved.draft.headline, "담당자가 다듬은 제목");
@@ -144,7 +147,7 @@ async function main() {
     assert.match(read("lib/payments/refund-effects.ts"), /if \(product === "homepage-make"\) await attempt\([^;]*restoreHomepageBefore\(order\.orderId\)\)/, "환불하면 되돌리기를 부른다");
     seed("make-1", "make", { status: "canceled" });
     assert.equal(await codeOf(() => orders.openHomepageDraft("make-1")), "NOT_FOUND", "환불한 주문은 열리지 않는다");
-    assert.match(read("app/api/projects/[projectId]/landing/publish/route.ts"), /await homepageBeingMade\(identity\.userId, planId\)\) \{\s*return[\s\S]{0,200}?status: 409[\s\S]{0,60}?\}\s*const site = await publishLanding\(/, "공개하기 전에 막는다");
+    assert.match(read("app/api/projects/[projectId]/landing/publish/route.ts"), /await homepagePublishBlock\(identity\.userId, planId\) : null;\s*if \(block\) return [^;]*status: 409 \}\);\s*const site = await publishLanding\(/, "공개하기 전에 막는다");
     assert.ok(read("app/api/admin/payments/homepage-work/route.ts").match(/const unauthorized = await authorize\(\);\s*if \(unauthorized\) return unauthorized;/g)?.length === 3, "처리함 길 셋 모두 관리자 로그인");
   });
 
@@ -238,7 +241,7 @@ async function main() {
     /* 자동 등록 확인은 결제한 때가 아니라 마지막으로 바뀐 때로 — 주소를 늦게 정해도 빠지지 않는다 */
     const registrar = read("lib/landing/domain-registrar.ts");
     assert.equal((registrar.match(/\.gte\("updated_at", since\)/g) ?? []).length, 2); assert.ok(!registrar.includes('.gte("created_at"'));
-    assert.ok(registrar.includes('.eq("opportunity->domainRequest->>domain", String(request.domain ?? ""))'), "비운 주소의 등록을 맡지 않는다");
+    assert.match(registrar, /return !request \|\| request\.auto \|\| request\.domain !== domain \? null :/, "비운 주소 · 이미 맡은 주소의 등록을 맡지 않는다(쓰기 직전에 다시 읽은 값으로 — rule-order-record)");
   });
 
   await rule("⑦ 홈페이지 관리 — 공개한 뒤에만 · 이어 붙고 · 끝나기 7일 전부터 더 산다", async () => {

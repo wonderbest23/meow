@@ -58,7 +58,7 @@ export function SettingsCard({ children, mobile = "card", as = "div", onSubmit, 
 
 type RowProps = {
   /** 행 제목(14/500) — titleFor 를 주면 그 입력칸의 <label> 이 된다 */
-  title: ReactNode;
+  title?: ReactNode;
   description?: ReactNode;
   /** 오른쪽 — 단추·입력칸·배지·토글 */
   control?: ReactNode;
@@ -84,8 +84,9 @@ type RowProps = {
 /** 행 하나 — 제목 + 설명 왼쪽, 동작 오른쪽, 사이 1px 구분선 */
 export function SettingsRow({ title, description, control, leading, stack = false, inline = false, titleFor, titleId, descriptionId, plain = false, href, onSelect, id, children }: RowProps) {
   const Title = titleFor ? "label" : onSelect ? "span" : "p";
-  const text = <div className={styles.text}>
-    <Title className={styles.t} id={titleId} htmlFor={titleFor} data-plain={plain || undefined}>{title}</Title>
+  /* 제목도 설명도 없는 줄(묶음 제목이 이미 이름을 말한 양식) — 빈 칸이 자리를 차지하지 않게 그리지 않는다 */
+  const text = title == null && !description ? null : <div className={styles.text}>
+    {title != null && <Title className={styles.t} id={titleId} htmlFor={titleFor} data-plain={plain || undefined}>{title}</Title>}
     {description && (onSelect ? <span className={styles.d} id={descriptionId}>{description}</span> : <p className={styles.d} id={descriptionId}>{description}</p>)}
   </div>;
   const body = <>

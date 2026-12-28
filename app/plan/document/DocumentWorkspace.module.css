@@ -601,6 +601,8 @@
 
 /* 금액 · 비율 형광펜 켜고 끄기 — 문서 맨 위 오른쪽의 작은 단추 */
 .emphasisBar { display:flex; justify-content:flex-end; max-width:1020px; margin:0 auto; padding:12px 44px 0; }
+.emphasisBar h2 { flex:1; min-width:0; align-self:center; margin:0; color:var(--app-text); font-size:1.0625rem; font-weight:700; line-height:1.4; word-break:keep-all; }
+:is(.emphasisBar h2, .heading :is(h1, .headingTitle)) small { color:var(--app-muted); font-size:.875rem; font-weight:500; white-space:nowrap; }
 .emphasisBar + .article { padding-top:20px; }
 .emphasisBar button { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 12px; border:1px solid var(--app-line); border-radius: var(--ui-r); background:transparent; color:var(--app-muted); font:inherit; font-size:.8125rem; cursor:pointer; }
 .emphasisBar button[aria-pressed="true"] { border-color:transparent; background:var(--app-marker); color:var(--app-on-marker); font-weight:600; }

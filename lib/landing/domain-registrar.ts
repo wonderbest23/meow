@@ -1,6 +1,8 @@
 import { getServerSupabase } from "../persistence";
 import { notifyOperator } from "../ops-alerts";
 import { DOMAIN_REGISTERING_PRODUCT_NAMES } from "../payments/domain";
+import { changeOrderRecord } from "../payments/order-record";
+import { refundAsked } from "../payments/refund-requests";
 import { markDomainRegistered } from "../payments/plan-orders";
 import { readDomainRequest, registrantContact, type DomainRegistrant } from "./domain-purchase";
 import { startRegisteredDomainConnection } from "./domain-auto-connect";
@@ -92,23 +94,18 @@ async function loadOrder(orderId: string): Promise<OrderRow | null> {
 }
 
 async function saveAuto(order: OrderRow, auto: AutoRegistration): Promise<void> {
-  const opportunity = order.opportunity ?? {};
-  const request = (opportunity.domainRequest ?? {}) as Record<string, unknown>;
-  const next = { ...opportunity, domainRequest: { ...request, auto } };
-  const { error } = await getServerSupabase()!.from("payment_orders").update({ opportunity: next, updated_at: new Date().toISOString() }).eq("order_id", order.order_id).eq("status", "done");
-  if (error) throw error;
-  order.opportunity = next;
+  const next = await changeOrderRecord(getServerSupabase()!, order.order_id, record => ({ ...record, domainRequest: { ...(record.domainRequest as Record<string, unknown> | undefined), auto } }));
+  if (next) order.opportunity = next;
 }
 
 /* 자동 등록을 이 실행이 맡는다 — 결제 복귀와 결과 확인이 동시에 와도 한쪽만 true(같은 도메인을 두 번 등록하지 않게). 그 사이 운영자가 주소를 비웠으면 맡지 않는다 */
 async function claimAuto(order: OrderRow, auto: AutoRegistration): Promise<boolean> {
-  const opportunity = order.opportunity ?? {};
-  const request = (opportunity.domainRequest ?? {}) as Record<string, unknown>;
-  const next = { ...opportunity, domainRequest: { ...request, auto } };
-  const { data, error } = await getServerSupabase()!.from("payment_orders").update({ opportunity: next, updated_at: new Date().toISOString() })
-    .eq("order_id", order.order_id).eq("status", "done").is("opportunity->domainRequest->auto", null).eq("opportunity->domainRequest->>domain", String(request.domain ?? "")).select("order_id");
-  if (error) throw error;
-  if (!data?.length) return false;
+  const domain = (order.opportunity?.domainRequest as { domain?: unknown } | undefined)?.domain;
+  const next = await changeOrderRecord(getServerSupabase()!, order.order_id, record => {
+    const request = record.domainRequest as Record<string, unknown> | undefined;
+    return !request || request.auto || request.domain !== domain ? null : { ...record, domainRequest: { ...request, auto } };
+  });
+  if (!next) return false;
   order.opportunity = next;
   return true;
 }
@@ -186,6 +183,8 @@ export async function startAutoRegistration(orderId: string, deps: { config?: Re
     if (!order || !request || request.status === "registered") return { started: false, reason: "NOT_PENDING" };
     if (!registrarSupports(request.domain)) return { started: false, reason: "TLD_MANUAL" };
     if (readAuto(order.opportunity)) return { started: false, reason: "ALREADY_STARTED" };
+    // 환불을 요청한 주문 — 전액 돌려드릴 주문의 도메인을 우리 돈으로 등록하지 않는다. 맡은 표시도 남기지 않아, 요청이 거절되면 그때 다시 시작한다(app/api/admin/refunds). 그 시작을 놓치면 5분 실행이 이어받거나 운영자에게 넘긴다
+    if (await refundAsked(orderId)) return { started: false, reason: "REFUND_ASKED" };
     // 갱신 결제 — 새로 등록하지 않는다. Cloudflare 자동 갱신을 켜 두고(만료 전 꺼 뒀을 수 있다) 등록 완료로만 표시
     if (request.renewal) {
       if (!(await claimAuto(order, { state: "checking", at: new Date().toISOString() }))) return { started: false, reason: "ALREADY_STARTED" };
@@ -233,12 +232,21 @@ export async function pollAutoRegistrations(deps: { config?: RegistrarConfig | n
     /*
      * 결제는 끝났는데 자동 등록 표시가 없는 주문 — 결제 직후 시작이 DB 오류로 표시 전에 멈췄거나 결제 확정 경로가 주문을
      * 못 읽어 시작하지 못한 경우다. 예전엔 여기서 건너뛰어 카드 결제만 되고 등록은 영영 안 됐다(운영자 메일은 '자동 등록 중').
-     * 결제 10분 뒤부터 이틀 안의 주문만 — 그보다 오래된 것은 사람이 손으로 처리했을 수 있다.
+     * 결제(제작은 주소를 정한 때) 10분 뒤부터 이틀 안이면 다시 시작한다. 이틀이 지나면 사람이 이미 손댔을 수 있어 저절로 등록하지 않고
+     * 운영자에게 한 번 넘긴다 — 말없이 건너뛰면 돈을 낸 손님의 도메인이 아무도 모르게 멈춘다(2026-12-29 독립 대조). 환불 답을 기다리는 주문은 그대로 둔다.
      */
     if (!auto) {
       const age = Date.now() - Date.parse(request.requestedAt ?? row.created_at ?? "");
-      if (!registrarSupports(request.domain) || !(age >= 10 * 60_000 && age <= 2 * 86_400_000)) continue;
+      if (!registrarSupports(request.domain) || !(age >= 10 * 60_000)) continue;
+      const waiting = await refundAsked(row.order_id).catch(error => { console.error("[domain-registrar] refund check failed", row.order_id, error); return true; });
+      if (waiting) continue;
       result.checked++;
+      if (age > 2 * 86_400_000) {
+        if (!(await claimAuto(row, { state: "checking", at: new Date().toISOString() }))) continue;
+        await handOver(row, request.domain, "이틀이 지나도록 자동 등록이 시작되지 않음 — 이미 등록했는지 확인하고, 아니면 직접 등록");
+        result.manual++;
+        continue;
+      }
       console.warn("[domain-registrar]", JSON.stringify({ event: "start_missed", orderId: row.order_id }));
       const started = await startAutoRegistration(row.order_id, deps);
       if (started.state === "manual") result.manual++;

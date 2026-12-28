@@ -45,7 +45,7 @@
     }
   },
   "explore": {
-    "_": "일감 한 줄 = 선 그림 + 제목(굵게) + 한 줄에 다 보이는 설명, 줄 끝 › 또는 '준비 중'. 줄 사이 가는 줄",
+    "_": "일감 한 줄 = 선 그림 + 제목(굵게), 줄 끝 › 또는 '준비 중'. 설명은 누르면 열리는 시트에(line 은 운영자 참고 판의 글 크기). 줄 사이 가는 줄",
     "columns": "28px minmax(0, 1fr) auto",
     "title": "17px",
     "titleWeight": "700",
@@ -54,8 +54,7 @@
     "art": {
       "dir": "public/icons/explore",
       "size": "28px"
-    },
-    "lineMax": 18
+    }
   },
   "bar": "var(--ui-accent)",
   "fill": "var(--tab-fill)",

@@ -200,15 +200,14 @@ export default function SupportCenter() {
    * 내 설정 › 문의 · 문제 알리기 — 다른 내 설정 하위 화면과 같은 틀(app/plan/my/SubScreen: ← 원 + 가운데 제목 · 아래 탭 줄 없음 · 화면 전체가 스크롤).
    * 2026-12-07 손님 375px 누르기: 옛 틀(떠 있는 아래 단추 둘 · 머리줄과 본문에 '고객센터' 제목 두 번 · ‹ 단추)이었다. 본문 제목은 빼고 머리줄 하나만 둔다.
    * 행 카드는 그대로 공용 부품(components/settings-row). '화면 캡처 붙이기'는 지금 문의 접수(/api/account/support)가 글만 받아 두지 않았다.
-   * 2차 시안(2026-12-16 사장님): 흰 바탕 · 머리줄 아래 굵은 물음 한 줄 · 문의 유형은 고르는 목록 대신 아이콘 칸(2열, 실제 라디오 묶음 — 보내는 값은 그대로).
+   * 2026-12-29 화면 점검: 머리 제목 · 굵은 물음 · 안내 문장 · '새 문의'가 첫 칸 앞에 네 겹이었다 → 머리 제목과 탭만.
+   * 2차 시안(2026-12-16 사장님): 흰 바탕 · 문의 유형은 고르는 목록 대신 아이콘 칸(2열, 실제 라디오 묶음 — 보내는 값은 그대로).
    *   값은 lib/look/sub-v2-help.json, 규칙 시험 scripts/rule-sub-v2-help.test.ts
    * 2026-12-20 마지막 다듬기(사용성 점검): 문의 종류 큰 칸 다섯이 화면을 차지해 → 옆으로 밀리는 칩 한 줄(같은 라디오 묶음 · 누르면 바로 고름 · 높이 44).
    *   제목 칸 · [문의 접수]는 작은 칸(32) 대신 48. 규칙 시험 scripts/rule-final-ui-pass.test.ts U1
    */
   return <SubScreen id="support" title={SUPPORT_TITLE} tone="white"><div className={`${styles.page} plan-ui`} data-fill={loggedOut && !loading ? "" : undefined}>
     <div className={styles.lead}>
-      <h2 className={styles.heading} data-support-heading="">{tr("support.heading")}</h2>
-      <p>궁금한 점을 남기면 이 화면에서 답을 드려요.</p>
       <div className={styles.leadActions}>
         {scope && !loading && <SettingsSegment label="고객센터 보기" value={view} onChange={setView} items={[{ value: "write", label: "문의하기" }, { value: "history", label: "문의 내역", count: inquiryCount }]} />}
         <SettingsHelpLink href="/plan/info">이용 안내</SettingsHelpLink>
@@ -223,7 +222,7 @@ export default function SupportCenter() {
             description={`"${firstWaiting.subject}" · ${shortDate(waiting[0].inquiry!.createdAt)} 접수`}
             action={<AppButton type="button" variant="soft" size="mini" onClick={() => showThread(waiting[0].inquiry?.id)}>문의 보기</AppButton>} />}
           {view === "write" && draft ? <>
-            <SettingsSection id="support-new" title="새 문의">
+            <SettingsSection id="support-new" label="문의하기">
               <SettingsCard as="form" onSubmit={submit} aria-busy={busy}>
                 <SettingsRow stack title="문의 유형" titleId="support-category-label">
                   <div className={styles.types} role="radiogroup" aria-labelledby="support-category-label" data-support-types="" data-scroll-x="" ref={typesRef}>

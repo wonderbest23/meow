@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { ABROAD_CAUTION, OFFICES, OFFICES_CHECKED_AT, OFFICE_KIND_LABEL, type Office } from "../lib/agent/offices";
-import { BIZ_ADDRESS_LABEL, BUSINESS_TAG_LABEL, CONTRACT_LABEL, NEEDS_CHECK, checkedDay, industryCaution, officeAction, officeProfile, pickOffices, priceShort, regionMatches, shown } from "../lib/agent/office-pick";
+import { BIZ_ADDRESS_LABEL, BUSINESS_TAG_LABEL, CONTRACT_LABEL, NEEDS_CHECK, cheapestFirst, checkedDay, officeAction, officeProfile, pickOffices, priceShort, regionMatches, shown } from "../lib/agent/office-pick";
 import { agentChatReply } from "../lib/agent/chat-ask";
 import { agentTaskHref } from "../lib/agent/links";
 import { findRecipe } from "../lib/agent/recipes";
@@ -93,7 +93,12 @@ assert.deepEqual(officeProfile({}, false).tags, [], "업종을 모르면 경고�
   // 같은 업체가 개발 사업에는 경고 없이 조건이 맞는다
   const forDev = pickOffices(dev, { where: "kr", offer: "address", region: dev.region });
   assert.equal(forDev.find((pick) => pick.office.id === "bisangju")!.fit, "match");
-  assert.equal(forDev[0].fit, "match"); assert.equal(forDev[0].office.contract, "online", "조건이 같으면 온라인으로 계약까지 되는 곳이 먼저");
+  // 묶음(조건) 안은 언제나 싼 순 (사장님 2026-12-10 '모든 목록은 싼 순' · 2026-12-29 화면 점검: 39,000원 다음에 20,900원)
+  for (const picks of [forDev, pickOffices(banchan, { where: "kr", offer: "address", region: "서울 마포구" }), pickOffices(dev, { where: "kr", offer: "seat", region: "부산" })]) for (const fit of ["match", "check", "warn"]) {
+    const prices = picks.filter((pick) => pick.fit === fit).map((pick) => pick.office.price).map((price) => (price ? [`${price.currency}/${price.per}`, price.amount] as const : null));
+    for (let i = 1; i < prices.length; i++) { const [a, b] = [prices[i - 1], prices[i]]; assert.ok(!b || (a && (a[0] !== b[0] || a[1] <= b[1])), `${fit} ${i}번째: 가격 순서가 어긋난다`); }
+  }
+  assert.equal(forDev[0].fit, "match");
   assert.ok(forDev.every((pick) => pick.warnings.length === 0));
 }
 {
@@ -102,39 +107,51 @@ assert.deepEqual(officeProfile({}, false).tags, [], "업종을 모르면 경고�
   const row = (extra: Partial<Office>): Office => ({ ...base, blockedText: "안내 있음", blocked: [], ...extra });
   const picks = pickOffices(dev, { where: "kr", offer: "address" }, [
     row({ id: "cheap-unverified", name: "가", verified: false, price: { amount: 100, currency: "KRW", per: "month" } }),
-    row({ id: "cheap-consult", name: "나", contract: "consult", price: { amount: 200, currency: "KRW", per: "month" } }),
+    row({ id: "same-consult", name: "나", contract: "consult", price: { amount: 30000, currency: "KRW", per: "month" } }),
+    row({ id: "no-price", name: "가나", price: undefined }),
     row({ id: "online-b", name: "라", price: { amount: 30000, currency: "KRW", per: "month" } }),
     row({ id: "online-a", name: "다", price: { amount: 20000, currency: "KRW", per: "month" } }),
     row({ id: "usd", name: "마", country: "US", kind: "abroad-address" }),
   ]);
-  assert.deepEqual(picks.map((pick) => pick.office.id), ["online-a", "online-b", "cheap-consult", "cheap-unverified"], "조건(확인됨 · 온라인 계약) 다음에 가격");
+  assert.deepEqual(picks.map((pick) => pick.office.id), ["online-a", "online-b", "same-consult", "no-price", "cheap-unverified"], "조건(확인됨) → 가격 → 값이 같으면 온라인 계약, 가격을 모르면 뒤");
   assert.match(picks.at(-1)!.reason, /확인하지 못했어요/, "확인 안 된 줄의 이유");
   assert.equal(officeAction(picks.at(-1)!.office).label, "업체 사이트 열기");
   assert.equal(officeAction(picks[0].office).label, "신청 화면 열기"); assert.equal(officeAction(picks[2].office).label, "상담 신청 페이지 열기");
-  // 예산 · 지역은 조건이 같은 것 안에서만
-  const budget = pickOffices(dev, { where: "kr", offer: "address", monthlyBudget: 25000 }, [row({ id: "over", name: "가", price: { amount: 30000, currency: "KRW", per: "month" } }), row({ id: "in", name: "나", price: { amount: 20000, currency: "KRW", per: "month" } })]);
+  // 지역은 값이 같을 때만
+  const budget = pickOffices(dev, { where: "kr", offer: "address" }, [row({ id: "over", name: "가", price: { amount: 30000, currency: "KRW", per: "month" } }), row({ id: "in", name: "나", price: { amount: 20000, currency: "KRW", per: "month" } })]);
   assert.deepEqual(budget.map((pick) => pick.office.id), ["in", "over"]);
-  const near = pickOffices(dev, { where: "kr", offer: "address", region: "부산 해운대구" }, [row({ id: "seoul", name: "가", region: "서울 강남", price: { amount: 100, currency: "KRW", per: "month" } }), row({ id: "busan", name: "나", region: "부산 · 대구" })]);
-  assert.deepEqual(near.map((pick) => pick.office.id), ["busan", "seoul"], "찾는 지역에 지점이 있는 곳이 가격보다 먼저");
+  const near = pickOffices(dev, { where: "kr", offer: "address", region: "부산 해운대구" }, [row({ id: "seoul", name: "가", region: "서울 강남" }), row({ id: "busan", name: "나", region: "부산 · 대구" })]);
+  assert.deepEqual(near.map((pick) => pick.office.id), ["busan", "seoul"], "값이 같으면 찾는 지역에 지점이 있는 곳이 먼저");
   assert.match(near[0].reason, /부산에 지점/);
   assert.ok(regionMatches(row({ region: "전국 250개 이상 지점" }), "제주 제주시")); assert.ok(!regionMatches(row({ region: "서울 강남" }), undefined)); assert.ok(!regionMatches(row({ region: null }), "서울"));
 }
-// 업종 주의 한 줄 — 내 업종을 안 된다고 안내한 업체가 표에 있을 때만, 그 수로 만든다
-assert.match(industryCaution(banchan)!, /음식 · 식품 · 제조 업종은 비상주 주소로 어렵다고 안내하는 업체가 \d+곳 있어요/);
-assert.equal(industryCaution(dev), null, "막는 업체가 없는 업종에는 주의를 지어내지 않는다"); assert.equal(industryCaution(officeProfile({}, false)), null);
+// 이름 옆 표 — 바로 신청할 수 있는 곳에는 없고, 아닌 곳에는 까닭이 꼭 하나 있다(묶음 제목만 보고 무엇을 확인할지 모르는 일이 없게)
+for (const [who, wish] of [[banchan, "address"], [dev, "address"], [banchan, "seat"], [dev, "seat"]] as const) for (const pick of pickOffices(who, { where: "kr", offer: wish })) {
+  assert.equal(pick.tag === null, pick.fit === "match", `${pick.office.id}: 표 '${pick.tag}' · ${pick.fit}`);
+  assert.equal(pick.tag === "업종 제한", pick.fit === "warn" && pick.warnings.length > 0, `${pick.office.id}: 업체가 내 업종을 안 된다고 안내했을 때만 '업종 제한'`);
+  assert.equal(pick.tag === "업체에 확인", pick.fit === "check" && !pick.office.verified, `${pick.office.id}: 못 본 곳만 '업체에 확인'`);
+}
+assert.ok(pickOffices(banchan, { where: "kr", offer: "address" }).some((pick) => pick.tag === "업종 제한"), "반찬 제조: 식품 · 제조를 안 된다고 안내한 곳이 보인다");
 assert.deepEqual(officeProfile({ industry: "생산성 앱 개발", items: "일정 관리 앱" }, false).tags, [], "'생산성'은 제조가 아니다");
 {
   // 카드의 사실 줄(계약 방식 · 주소 가능)을 이유가 되풀이하지 않는다
   for (const pick of pickOffices(dev, { where: "kr", offer: "address" })) assert.doesNotMatch(pick.reason, /온라인으로 계약까지|사업자등록 주소로 쓸 수 있어요/, `${pick.office.id}: 이유가 사실 줄을 되풀이한다`);
   const incorp = pickOffices(dev, { where: "abroad", offer: "incorp" });
   assert.ok(incorp.filter((pick) => pick.fit === "match").every((pick) => pick.office.verified && pick.office.contract !== "unknown"));
-  assert.equal(incorp[0].office.contract, "online");
 }
 for (const offer of ["address", "incorp"] as const) {
   const picks = pickOffices(dev, { where: "abroad", offer });
   assert.ok(picks.length >= 3, `해외 ${offer} 후보`); assert.ok(picks.every((pick) => pick.office.country !== "KR"));
 }
 assert.ok(pickOffices(dev, { where: "kr", offer: "seat" }).length >= 2, "한국 공유 좌석 후보");
+
+// '낮은 가격순' 이라고 적힌 묶음은 정말 싼 순서다 — 통화 · 단위가 섞인 묶음에는 적지 않는다(2026-12-29 해외 주소: HK$585 다음에 US$6.99)
+for (const who of [banchan, dev]) for (const [where, offers] of [["kr", ["address", "seat"]], ["abroad", ["address", "incorp"]]] as const) for (const offer of offers) for (const fit of ["match", "check", "warn"] as const) {
+  const rows = pickOffices(who, { where, offer }).filter((pick) => pick.fit === fit), known = rows.map((pick) => pick.office.price).filter((price) => !!price);
+  if (cheapestFirst(rows)) assert.ok(known.length > 1 && known.every((price, i) => price.currency === known[0].currency && price.per === known[0].per && (i === 0 || known[i - 1].amount <= price.amount)), `${where} ${offer} ${fit}: '낮은 가격순'인데 싼 순서가 아니다`);
+  else assert.ok(new Set(known.map((price) => `${price.currency}/${price.per}`)).size !== 1 || known.length < 2, `${where} ${offer} ${fit}: 싼 순서인데 적지 않는다`);
+}
+assert.equal(cheapestFirst(pickOffices(dev, { where: "abroad", offer: "address" })), false, "통화가 섞인 해외 주소");
 
 // 6) 연결
 const search = findRecipe("office-search")!, contract = findRecipe("office-contract")!;
@@ -151,7 +168,8 @@ for (const said of ["비상주 사무실 계약해 줘", "소호 오피스 계�
 for (const said of ["해외 주소로 배송해 줘", "해외 법인 설립해 줘", "사무실 청소 업체 찾아 줘"]) assert.ok(!agentChatReply(said, "p1")?.action?.href.includes("offices"), `${said}: 사무실 주소 찾기가 아니다`);
 const address = prepareFields(findRecipe("biz-registration")!, {}).find((field) => field.vaultKey === "address")!;
 assert.equal(address.before?.recipeId, "office-search", "사업자등록 준비 화면의 주소 줄 → 사무실 주소 찾기");
-assert.match(address.before!.text, /주소가 아직 없으면/);
+assert.equal(address.before!.text, "소호오피스 찾기", "가는 화면과 같은 이름으로 부른다");
+assert.ok(search.title.startsWith(address.before!.text));
 const task = uncomment(read("app/plan/agent/AgentTask.tsx"));
 assert.match(task, /findRecipe\(field\.before\.recipeId\)\?\.status === "ready" \? agentTaskHref\(field\.before\.recipeId, plan\.id\) : null/, "이어 주는 일은 열려 있을 때만");
 
@@ -164,6 +182,7 @@ for (const [tag] of screen.matchAll(/<(?:a|AppButton as="a")\b[^>]*href=\{[^>]*>
 assert.match(screen, /오늘창업과 제휴한 업체가 아니에요/, "제휴가 아니라는 한 줄");
 assert.match(screen, /가격과 조건은 \{checkedDay\(OFFICES_CHECKED_AT\)\}에 확인한 내용이에요\. 계약 전에 업체 화면에서 다시 확인하세요\./, "확인 날짜 한 줄");
 assert.match(screen, /계약 · 결제는 업체 화면에서 직접 하셔야 해요/, "계약 · 결제는 손님이 직접");
+assert.match(screen, /<section key=\{group\.fit\}[\s\S]*?\{group\.title\}\{cheapestFirst\(group\.rows\) && <span>낮은 가격순<\/span>\}<\/h2>/, "조건이 맞는 정도로 묶고 순서를 적는다"); assert.doesNotMatch(screen, /FIT_BADGE|조건에 맞는 순/, "카드마다 표를 되풀이하지 않는다");
 assert.match(screen, /pickOffices\(profile,/, "순서는 고르는 규칙이 정한다"); assert.match(screen, /officeAction\(office\)/, "단추는 규칙이 정한다");
 assert.equal(screen.split("data-office-open").length - 1, 1, "카드의 단추는 하나");
 for (const text of [...screen.matchAll(/>([^<>{}\n]*[가-힣][^<>{}\n]*)</g), ...screen.matchAll(/["'`]([^"'`\n]*[가-힣][^"'`\n]*)["'`]/g)].map((match) => match[1])) {

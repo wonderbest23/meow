@@ -22,7 +22,7 @@ export default async function peopleIdeas({ page, BASE, mobile, check, sleep, vi
     // 쓰기 전에 만든다(const 는 만들기 전에 부르면 ReferenceError — 2026-12-08 이 규칙이 그 때문에 늘 '검사 못 함' 이었다)
     const expandAll = async () => { await page.evaluate(`document.querySelectorAll('[data-people-idea-more][aria-expanded="false"]').forEach((el) => el.click())`); await sleep(150); };
     // 접힌 묶음 — 숨는 장이 기준(min-hidden) 이상이면 앞의 per-group 장 + [더 보기], 아니면 처음부터 모두
-    const cards = () => page.evaluate(`[...document.querySelectorAll("[data-people-ideas] [data-people-idea]")].map((el) => ({ id: el.getAttribute("data-people-idea"), cat: el.getAttribute("data-people-idea-category"), tag: el.querySelector("[data-people-idea-tag]")?.getAttribute("data-people-idea-tag") }))`);
+    const cards = () => page.evaluate(`[...document.querySelectorAll("[data-people-ideas] [data-people-idea]")].map((el) => ({ id: el.getAttribute("data-people-idea"), cat: el.getAttribute("data-people-idea-category"), tag: el.getAttribute("data-people-idea-tag"), need: Boolean(el.querySelector("[data-people-idea-need]")) }))`);
     const folded = await page.evaluate(`[...document.querySelectorAll("[data-people-idea-group]")].map((group) => ({ id: group.getAttribute("data-people-idea-group"), shown: group.querySelectorAll("[data-people-idea]").length, total: Number(group.querySelector("h3 span")?.textContent), more: Boolean(group.querySelector("[data-people-idea-more]")) }))`);
     // 접는 기준은 화면이 내보내는 표 값(lib/people/ideas.ts IDEAS_PER_GROUP · IDEAS_MIN_HIDDEN)을 읽는다
     const { per, minHidden } = await page.evaluate(`(() => { const el = document.querySelector("[data-people-ideas]"); return { per: Number(el?.dataset.perGroup), minHidden: Number(el?.dataset.minHidden) }; })()`);
@@ -36,7 +36,9 @@ export default async function peopleIdeas({ page, BASE, mobile, check, sleep, vi
     await expandAll();
     for (const group of await page.evaluate(`[...document.querySelectorAll("[data-people-idea-group]")].map((group) => ({ id: group.getAttribute("data-people-idea-group"), shown: group.querySelectorAll("[data-people-idea]").length, total: Number(group.querySelector("h3 span")?.textContent) }))`))
       if (group.shown !== group.total) say(`'${group.id}' 묶음을 펼쳐도 ${group.shown}/${group.total}장`);
-    const ids = (await cards()).map((card) => card.id);
+    const every = await cards(), ids = every.map((card) => card.id);
+    // 표는 연결 · 법률 확인이 필요한 일에만 — 바로 되는 일에 같은 표를 되풀이하지 않는다(2026-12-29)
+    for (const card of every) if (card.need === (card.tag === "now")) say(`'${card.id}' 줄의 표가 상태와 맞지 않아요(${card.tag} · 표 ${card.need ? "있음" : "없음"})`);
     await check(page, `직원 연결 아이디어(목록 ${width})`, width);
     // 가로로 밀어 보는 줄(overflow-x auto · scroll) 안의 것만 뺀다 — 공통 check(scripts/ui-rules.mjs)와 같은 판정. 그 줄 자체는 그대로 잰다
     const wide = (root) => page.evaluate(`(() => { const box = document.querySelector(${JSON.stringify(root)}); if (!box) return ["없음"]; const limit = document.documentElement.clientWidth + 0.5; const scrolled = (el) => { for (let node = el.parentElement; node && node !== box.parentElement; node = node.parentElement) if (/(auto|scroll)/.test(getComputedStyle(node).overflowX)) return true; return false; }; return [...box.querySelectorAll("*")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > limit || r.left < -0.5) && !scrolled(el); }).slice(0, 3).map((el) => el.className || el.tagName); })()`);

@@ -66,7 +66,7 @@ export async function GET(req: Request) {
   try {
     const exportPlan = useEdited ? renderableProposal(edited!.document) : job.result;
     const buffer = await renderDeckPptx(exportPlan, pickDeckTheme(plan.planType, exportPlan.brandName, ""));
-    return new Response(new Uint8Array(buffer), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "Cache-Control": "private, no-store", "Content-Disposition": `attachment; filename="business-plan.pptx"; filename*=UTF-8''${encodeURIComponent(`${job.result.brandName} 사업 제안서.pptx`)}` } });
+    return new Response(new Uint8Array(buffer), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "Cache-Control": "private, no-store", "Content-Disposition": `attachment; filename="business-plan.pptx"; filename*=UTF-8''${encodeURIComponent(`${job.result.brandName} 사업 소개서.pptx`)}` } });
   } catch {
     console.error("[deck]", JSON.stringify({ token: job.token, stage: "rendering", code: "render_failed" }));
     return json({ message: "파일 제작에 실패했어요. 완성된 발표자료 내용은 보관되어 있으니 다운로드를 다시 눌러 주세요.", code: "render_failed" }, 502);
@@ -93,7 +93,7 @@ export async function POST(req: Request) {
     allAnswers?: Record<string, Record<string, unknown>>;
   };
   const presentation = z.object({ sector: z.literal("b2b_service"), purpose: z.literal("sales") }).strict().optional().safeParse(body.presentation);
-  if (!presentation.success) return json({ message: "지원하는 제안서 유형을 선택해 주세요." }, 400);
+  if (!presentation.success) return json({ message: "지원하는 사업 소개서 유형을 선택해 주세요." }, 400);
 
   const access = await resolvePlanAccess(body.planType, typeof body.planId === "string" ? body.planId : undefined);
   if (!access.authenticated) {
@@ -205,7 +205,7 @@ export async function POST(req: Request) {
 
   const theme = pickDeckTheme(body.planType, String(body.businessName ?? ""), String(body.businessDescription ?? ""));
   const buffer = await renderDeckPptx(plan, theme);
-  const safe = `${plan.brandName} 사업 제안서`.replace(/[\\/:*?"<>|]/g, "").trim() || "사업 제안서";
+  const safe = `${plan.brandName} 사업 소개서`.replace(/[\\/:*?"<>|]/g, "").trim() || "사업 소개서";
   const ascii = safe.replace(/[^\x20-\x7E]/g, "_");
 
   return new Response(new Uint8Array(buffer), {

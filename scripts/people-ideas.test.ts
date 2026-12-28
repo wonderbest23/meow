@@ -148,7 +148,7 @@ function browser(start: string) {
     const tags = new Set<string>(IDEA_TAGS.map((tag) => tag.id));
     for (const idea of PEOPLE_IDEAS) {
       assert.match(idea.id, /^[a-z][a-z0-9]*$/, idea.id);
-      for (const text of [idea.name, idea.line, idea.when, idea.say, idea.first.note, idea.first.action]) assert.ok(text.trim(), `${idea.id} 빈 글`);
+      for (const text of [idea.name, idea.line, idea.say, idea.first.note, idea.first.action]) assert.ok(text.trim(), `${idea.id} 빈 글`);
       assert.ok(tags.has(idea.tag), `${idea.id} 꼬리표`);
       for (const block of idea.first.blocks) {
         if (block.kind === "list") assert.ok(block.rows.length && new Set(block.rows.map((row) => row.label)).size === block.rows.length, `${idea.id} 줄`);
@@ -204,7 +204,6 @@ function browser(start: string) {
     for (const idea of PEOPLE_IDEAS) {
       assert.ok([...idea.name].length <= 12, `${idea.id} 이름이 길다`);
       assert.ok([...idea.line].length <= 36, `${idea.id} 한 줄 설명이 길다(${[...idea.line].length})`);
-      assert.ok([...idea.when].length <= 28, `${idea.id} 어떤 때가 길다(${[...idea.when].length})`);
       assert.ok([...ideaActionLabel(idea)].length <= 10, `${idea.id} 단추 글이 길다`);
       assert.ok([...ideaTagLine(idea)].length <= 22, `${idea.id} 꼬리표 줄이 길다(${ideaTagLine(idea)})`);
       for (const item of idea.checks ?? []) assert.ok([...item].length <= 32, `${idea.id} 확인할 것이 길다(${item})`);
@@ -219,7 +218,8 @@ function browser(start: string) {
     for (const idea of PEOPLE_IDEAS) assert.ok([...idea.first.note].length <= 60, `${idea.id} 첫 화면 안내가 길다(${[...idea.first.note].length})`);
     assert.equal(ideaTagLine({ tag: "now" }), IDEA_TAGS[0].label);
     assert.equal(ideaTagLine({ tag: "law", need: "x" }), `${IDEA_TAGS[2].label} · x`);
-    assert.equal(ideaTagLine({ tag: "connect", needs: ["sms", "mail"] }), `${IDEA_TAGS[1].label} · ${IDEA_NEEDS.sms.label} · ${IDEA_NEEDS.mail.label}`);
+    assert.equal(ideaTagLine({ tag: "connect", needs: ["sms", "mail"] }), `${IDEAS_TEXT.closed} · ${IDEA_NEEDS.sms.label} · ${IDEA_NEEDS.mail.label}`, "아직 닫힌 길은 연결하면 되는 것처럼 적지 않는다");
+    assert.equal(ideaTagLine({ tag: "connect", needs: ["cert"] }), `${IDEA_TAGS[1].label} · ${IDEA_NEEDS.cert.label}`);
     const board = { left: ["a", "b"], right: ["c"] };
     assert.deepEqual(moveSplitItem(board, "a"), { left: ["b"], right: ["c", "a"] });
     assert.deepEqual(moveSplitItem(moveSplitItem(board, "a"), "a"), { left: ["b", "a"], right: ["c"] });
@@ -240,7 +240,7 @@ function browser(start: string) {
     const tabOn = decl(css, `.wrap > .chips > .chip[aria-pressed="true"]`); assert.equal(tabOn.background, "transparent"); assert.equal(tabOn["font-weight"], "700"); assert.equal(tabOn["text-decoration-color"], ED.tab.decoration); assert.equal(tabOn["text-decoration-thickness"], ED.tab.decorationSize);
     const idea = decl(css, ".idea"); assert.equal(idea.background, "transparent"); assert.equal(idea["border-bottom"], ED.row.line); assert.ok(!idea.border && !idea["border-radius"], "아이디어는 상자가 아니라 줄"); assert.equal(idea.padding, `${px(P.groupTextLeft)} 0`);
     assert.equal(decl(css, ".name")["font-size"], px(P.groupText));
-    for (const selector of [".line", ".when", ".tag", ".note", ".blockTitle", ".hint"]) assert.equal(decl(css, selector)["font-size"], px(P.emptyText), selector);
+    for (const selector of [".line", ".tag", ".note", ".blockTitle", ".hint"]) assert.equal(decl(css, selector)["font-size"], px(P.emptyText), selector);
     // [해 보기]는 가는 테 네모(줄마다 채운 단추를 두지 않는다) · 높이 44
     const open = decl(css, ".open"); assert.equal(open["min-height"], ED.tab.tap); assert.equal(open.background, "transparent"); assert.equal(open.border, ED.button.outline); assert.equal(open.color, "var(--ui-ink)"); assert.equal(open["border-radius"], ED.button.radius);
     const row = decl(css, ".row"); assert.equal(row["min-height"], px(P.row)); assert.equal(row.background, "transparent"); assert.equal(row["border-bottom"], ED.row.line); assert.equal(row["font-size"], px(S.title));

@@ -10,9 +10,11 @@ import { ensureMicrophone, hideCallNotice, onCallHangUp, showCallNotice } from "
 import { talkCallFeatures } from "../TalkVoice";
 import { VoiceButton } from "../../../dev/voice/VoiceButton";
 import { ScreenBackdrop } from "../../../../components/screen-backdrop";
+import base from "../profile/profile.module.css";
 import styles from "./voice.module.css";
 
 /*
+ * 뒤로 단추는 프로필 · 대기 화면과 같은 왼쪽 위 원 하나(profile.module.css .back)를 쓴다.
  * 음성 대화 화면 — 누르면 마이크(실측 12-6) → 통화. 계정 스위치는 /api/talk/calls(음성 · 미리 보기)가 정한다.
  *   미리 보기 계정: 가짜 업체(lib/voice/providers/fake.ts) — 글로 보내면 답을 읽는 흐름까지.
  *   음성이 켜진 계정이어도 실제 업체 연결 전에는 꺼진 단추 + 한 줄(사장님 차례: 업체 고르기).
@@ -62,7 +64,7 @@ export default function VoiceCall() {
   return <main className={styles.page} data-voice-state={state} data-screen-bg="white">
     <ScreenBackdrop tone="white" />
     <div className={styles.phone}>
-      <Link href="/plan/talk" className={styles.again} aria-label="대화로 돌아가기" data-voice-back=""><ArrowLeft aria-hidden size={20} /></Link>
+      <Link href="/plan/talk" className={base.back} aria-label="대화로 돌아가기" data-voice-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden /></Link>
       {view === null ? <section className={styles.idle}>
         <VoiceButton status={mode === "preview" ? { enabled: true, line: "" } : { enabled: false, line: mode === "loading" ? "" : VOICE_OFF_LINE }} onStart={() => { void start(); }} className={styles.startButton} lineClassName={styles.offLine} />
       </section> : <>
