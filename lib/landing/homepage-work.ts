@@ -136,6 +136,7 @@ export function homepageMakeRefund(amount: number, work: HomepageWork, address: 
   if (!work.approvedAt) return { suggested: amount, why: "공개 전 — 전액" };
   /* 공개 뒤 — 만든 값은 단순 변심으로 돌려주지 않고, 아직 드리지 않은 주소 몫만(전자상거래법 17조 2항 단서: 나눌 수 있고 아직 제공하지 않은 부분) */
   if (!address?.registeredAt) return { suggested: Math.min(amount, HOMEPAGE_MAKE_ADDRESS_AMOUNT), why: "공개 뒤 · 주소 등록 전 — 주소 몫" };
+  if (now - Date.parse(address.registeredAt) <= 7 * DAY) return { suggested: Math.min(amount, DOMAIN_PRODUCT_AMOUNT), why: "주소 등록 뒤 7일 이내 — 연결·호스팅 몫 전액. 약속과 다르면 고쳐 드리거나 환불" };
   const months = Math.min(12, Math.max(1, Math.ceil((now - Date.parse(address.registeredAt)) / (30 * DAY))));
   return { suggested: Math.floor((DOMAIN_PRODUCT_AMOUNT * (12 - months)) / 12), why: `주소 등록 뒤 ${months}개월 — 연결·호스팅 ${12 - months}개월분. 약속과 다르면 고쳐 드리거나 환불` };
 }

@@ -76,11 +76,12 @@ function FixForm({ left, post }: { left?: number; post: Post }) {
   </form>;
 }
 
-function AddressForm({ post }: { post: Post }) {
+function AddressForm({ post, alertMissing }: { post: Post; alertMissing: boolean }) {
   const t = useT();
   const [address, setAddress] = useState("");
   const [registrant, setRegistrant] = useState(NO_REGISTRANT);
   const [agreed, setAgreed] = useState(false);
+  const [alerts, setAlerts] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const submit = async (event: FormEvent) => {
@@ -90,7 +91,7 @@ function AddressForm({ post }: { post: Post }) {
     if (!domain) { setError(t("homepage.work.address.invalid")); return; }
     if (!who.ok) { setError(who.message); return; }
     setSending(true); setError("");
-    const failed = await post({ action: "address", domain, registrant: who.value, agreed });
+    const failed = await post({ action: "address", domain, registrant: who.value, agreed, ...(alerts ? { alerts } : {}) });
     setSending(false);
     if (failed) setError(failed);
   };
@@ -99,6 +100,7 @@ function AddressForm({ post }: { post: Post }) {
     <DomainRegistrantFields value={registrant} onChange={setRegistrant} />
     {/* 등록기관에 명의자 정보를 넘기는 동의 — 서버도 이 값이 없으면 받지 않는다 */}
     <label className={styles.agree}><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} /><span>{t("homepage.work.address.agree")} <DocLink href="/privacy" title={t("homepage.photoConsent.policyTitle")}>{t("apply.sheet.view")}</DocLink></span></label>
+    {alertMissing ? <label className={styles.agree}><input type="checkbox" checked={alerts} onChange={event => setAlerts(event.target.checked)} /><span>{t("homepage.work.address.alerts")}</span></label> : null}
     {error ? <FieldError role="alert">{error}</FieldError> : null}
     <AppButton type="submit" variant="primary" className={styles.wide} loading={sending} disabled={!address.trim() || !agreed}>{t("homepage.work.address.send")}</AppButton>
   </form>;
@@ -121,14 +123,14 @@ export function HomepageWorkStatus({ state, busy, publishedAt, onPublish }: { st
     const fix = make.fixes.find(item => !item.doneAt);
     return fix ? <Card title={t("homepage.work.fixing")} note={fix.text} /> : <Card title={t("homepage.work.making.title")} note={t("homepage.work.making.note")} />;
   }
-  if (make?.state === "ready") return <Card title={t(make.fixes.length ? "homepage.work.fixed.title" : "homepage.work.ready.title")} note={t("homepage.work.check")}>
+  if (make?.state === "ready") return <Card title={t(make.fixes.length ? "homepage.work.fixed.title" : "homepage.work.ready.title")} note={t("homepage.work.ready.note")}>
     <div className={styles.actions}>
       <AppButton variant="primary" disabled={busy} onClick={onPublish}>{t("homepage.work.publish")}</AppButton>
       {make.fixesLeft ? <AppButton variant="secondary" disabled={busy} aria-expanded={asking} onClick={() => setAsking(value => !value)}>{t("homepage.work.fix.send")}</AppButton> : null}
     </div>
     {asking && make.fixesLeft ? <FixForm left={make.fixesLeft} post={async body => { const failed = await post(body); if (!failed) setAsking(false); return failed; }} /> : null}
   </Card>;
-  if (make && !make.address) return <Card title={t("homepage.work.address.title")} note={t("homepage.work.address.note")}><AddressForm post={post} /></Card>;
+  if (make?.addressOpen) return <Card title={t("homepage.work.address.title")} note={t("homepage.work.address.note")}><AddressForm post={post} alertMissing={Boolean(view?.alertMissing)} /></Card>;
   const fix = care?.fixes.find(item => !item.doneAt);
   if (fix) return <Card title={t("homepage.work.fixing")} note={fix.text} />;
   /* 고친 뒤 아직 공개하지 않은 것 */

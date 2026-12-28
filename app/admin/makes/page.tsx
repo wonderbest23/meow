@@ -13,7 +13,7 @@ import styles from "../generation/page.module.css";
 import own from "./makes.module.css";
 
 type Order = {
-  orderId: string; kind: HomepageWorkKind; paidAt: string; amount: number; phone: string | null; email: string | null; state: HomepageMakeState; until: string | null; work: HomepageWork; door: boolean; address: string | null;
+  orderId: string; kind: HomepageWorkKind; paidAt: string; amount: number; phone: string | null; email: string | null; state: HomepageMakeState; until: string | null; work: HomepageWork; door: boolean; address: string | null; addressClosed: boolean;
   site: { name: string; live: string | null; customDomain: string | null } | null;
 };
 type Open = { order: Order; draft: LandingDraft; updatedAt: string; saved: boolean };
@@ -26,6 +26,7 @@ function todo(order: Order): string {
   if (order.state === "paid") return "만들기 시작";
   if (order.state === "making") return order.work.fixes.some(fix => !fix.doneAt) ? "고쳐 주세요" : "만드는 중";
   if (order.state === "ready") return "손님 확인 중";
+  if (order.addressClosed) return "끝남 · 주소 몫 환불";
   return !order.site?.customDomain ? "주소 연결 기다리는 중" : order.work.search?.at ? "끝남" : "검색 등록";
 }
 
@@ -124,7 +125,7 @@ export default function HomepageMakesAdminPage() {
           {order.site?.live ? <a className={own.button} href={order.site.live} target="_blank" rel="noreferrer">공개된 화면</a> : null}
           {order.address && !order.site?.customDomain ? <a className={own.button} href="/admin/domains">주소 처리 · {order.address}</a> : null}
         </div>
-        {order.kind === "make" && order.state === "approved" && order.site?.customDomain ? <SearchForm order={order} host={order.site.customDomain} busy={busy} onSave={body => post({ action: "search", orderId: order.orderId, ...body })} /> : null}
+        {order.kind === "make" && order.state === "approved" && !order.addressClosed && order.site?.customDomain ? <SearchForm order={order} host={order.site.customDomain} busy={busy} onSave={body => post({ action: "search", orderId: order.orderId, ...body })} /> : null}
       </section>)}
       {orders?.length === 0 && <p className={styles.empty}>아직 맡긴 홈페이지가 없어요</p>}
     </div>

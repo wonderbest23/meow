@@ -1,8 +1,9 @@
 import { getServerSupabase } from "../persistence";
 import { syntheticPreviewEnabled } from "../synthetic-preview";
 import { findProjectIdByPlan } from "../project-repository";
-import { getLandingForProject, saveLandingDraft } from "../landing/repository";
+import { getLandingAlertPhone, getLandingForProject, saveLandingDraft, setLandingAlertPhone } from "../landing/repository";
 import type { LandingDraft, LandingSiteRecord } from "../landing/domain";
+import { normalizeAlertPhone } from "../notify/customer-sms";
 import { readDomainRequest, type DomainRegistrant, type DomainRequest } from "../landing/domain-purchase";
 import {
   activeCareTerm, careRenewable, fixesLeft, HOMEPAGE_WORK_ERRORS, homepageCareTerms, homepageMakeState, homepageWorkOnSale, openFixes, readHomepageWork, stepHomepageWork,
@@ -26,10 +27,12 @@ export type HomepageWorkRow = {
 export type HomepageWorkOrder = {
   orderId: string; kind: HomepageWorkKind; planId: string; ownerId: string; ownerHash: string; email: string | null; phone: string | null; amount: number; paidAt: string;
   work: HomepageWork; address: DomainRequest | null; row: HomepageWorkRow;
+  /** 공개한 뒤 주소 몫을 돌려준 만들기 주문 — 만든 홈페이지는 손님 것으로 남고 주소만 닫힌다 */
+  addressClosed: boolean;
 };
 
 export class HomepageWorkFailure extends Error {
-  constructor(readonly code: HomepageWorkError | "NOT_FOUND" | "BUSY" | "NO_HOMEPAGE" | "DOOR_CLOSED" | "ADDRESS_TAKEN", message: string, readonly status = 409) { super(message); }
+  constructor(readonly code: HomepageWorkError | "NOT_FOUND" | "BUSY" | "NO_HOMEPAGE" | "DOOR_CLOSED" | "ADDRESS_TAKEN" | "ADDRESS_BUSY", message: string, readonly status = 409) { super(message); }
 }
 const fail = (code: HomepageWorkError) => new HomepageWorkFailure(code, HOMEPAGE_WORK_ERRORS[code]);
 const notFound = () => new HomepageWorkFailure("NOT_FOUND", "맡긴 주문을 찾지 못했어요.", 404);
@@ -46,19 +49,23 @@ function toOrder(row: HomepageWorkRow): HomepageWorkOrder | null {
   const opportunity = row.opportunity ?? {};
   const planId = typeof opportunity.planId === "string" ? opportunity.planId : "";
   if (!kind || !planId || !row.owner_id) return null;
+  const work = readHomepageWork(opportunity.work), addressClosed = row.status === "partial_canceled";
+  /* 일부 환불은 약관이 정한 '공개 뒤 주소 몫'일 때만 맡긴 일이 남는다. 그 밖의 일부 환불은 닫힌 주문 */
+  if (addressClosed && !(kind === "make" && work.approvedAt)) return null;
   const phone = typeof opportunity.noticePhone === "string" && /^010\d{8}$/.test(opportunity.noticePhone) ? opportunity.noticePhone : null;
-  return { orderId: row.order_id, kind, planId, ownerId: row.owner_id, ownerHash: row.guest_token_hash, email: row.customer_email, phone, amount: Number(row.amount), paidAt: row.confirmed_at ?? row.created_at, work: readHomepageWork(opportunity.work), address: readDomainRequest(opportunity.domainRequest), row };
+  return { orderId: row.order_id, kind, planId, ownerId: row.owner_id, ownerHash: row.guest_token_hash, email: row.customer_email, phone, amount: Number(row.amount), paidAt: row.confirmed_at ?? row.created_at, work, address: addressClosed ? null : readDomainRequest(opportunity.domainRequest), row, addressClosed };
 }
 
-/** 결제된(환불 안 한) 주문만 — 최신순 */
+/** 살아 있는 주문 — 결제됐고 전액 환불하지 않은 것(공개 뒤 주소 몫만 돌려준 만들기 주문도 남는다). 최신순 */
+const LIVE = ["done", "partial_canceled"];
 export async function listHomepageWork(filter: { ownerId?: string; planId?: string; orderId?: string } = {}): Promise<HomepageWorkOrder[]> {
   const supabase = getServerSupabase();
   let rows: HomepageWorkRow[];
   if (!supabase) {
-    rows = [...memory.values()].filter(row => row.status === "done" && (!filter.ownerId || row.owner_id === filter.ownerId) && (!filter.orderId || row.order_id === filter.orderId))
+    rows = [...memory.values()].filter(row => LIVE.includes(row.status) && (!filter.ownerId || row.owner_id === filter.ownerId) && (!filter.orderId || row.order_id === filter.orderId))
       .sort((a, b) => b.created_at.localeCompare(a.created_at)).map(row => structuredClone(row));
   } else {
-    let query = supabase.from("payment_orders").select(COLUMNS).in("order_name", Object.keys(NAMES)).eq("status", "done");
+    let query = supabase.from("payment_orders").select(COLUMNS).in("order_name", Object.keys(NAMES)).in("status", LIVE);
     if (filter.ownerId) query = query.eq("owner_id", filter.ownerId);
     if (filter.orderId) query = query.eq("order_id", filter.orderId);
     const { data, error } = await query.order("created_at", { ascending: false }).limit(200);
@@ -93,7 +100,7 @@ async function writeRow(order: HomepageWorkOrder, patch: { opportunity: Record<s
 async function change(orderId: string, make: (order: HomepageWorkOrder) => { opportunity: Record<string, unknown>; founder_profile?: Record<string, unknown> }, allow: (order: HomepageWorkOrder) => boolean = () => true): Promise<HomepageWorkOrder> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const order = await readOrder(orderId);
-    if (!allow(order)) throw notFound();
+    if (!allow(order) || order.addressClosed) throw notFound();
     if (await writeRow(order, make(order))) return readOrder(orderId);
   }
   throw new HomepageWorkFailure("BUSY", "다른 곳에서 방금 바꿨어요. 새로고침한 뒤 다시 눌러 주세요.");
@@ -188,9 +195,12 @@ export async function askHomepageFix(ownerId: string, planId: string, text: stri
   return change(target.orderId, order => ({ opportunity: stepped(order, { type: "fix", text }) }), order => order.ownerId === ownerId);
 }
 
+/** 주소를 정할 차례인지 — 공개했고, 아직 안 정했고, 주소 몫을 돌려주지 않았다 */
+const addressOpen = (order: HomepageWorkOrder) => order.kind === "make" && Boolean(order.work.approvedAt) && !order.address && !order.addressClosed;
+
 /** 공개한 뒤 고른 내 주소 — 도메인 처리함(/admin/domains)과 자동 등록이 읽는 자리에 적는다. 한 번 적으면 운영자가 비우기 전까지 바꾸지 않는다 */
 export async function askHomepageAddress(ownerId: string, planId: string, domain: string, registrant: DomainRegistrant): Promise<HomepageWorkOrder> {
-  const made = (await listHomepageWork({ ownerId, planId })).find(order => order.kind === "make" && order.work.approvedAt && !order.address);
+  const made = (await listHomepageWork({ ownerId, planId })).find(order => addressOpen(order));
   if (!made) throw fail("NOT_APPROVED");
   return change(made.orderId, order => {
     if (order.address) throw new HomepageWorkFailure("ADDRESS_TAKEN", "주소를 이미 정했어요.");
@@ -201,6 +211,9 @@ export async function askHomepageAddress(ownerId: string, planId: string, domain
 /** 운영자 — 등록할 수 없는 주소라 손님에게 다른 주소를 다시 받는다(등록을 마친 주소는 비우지 않는다) */
 export const clearHomepageAddress = (orderId: string) => change(orderId, order => {
   if (order.kind !== "make" || !order.address || order.address.status === "registered") throw notFound();
+  /* 자동 등록이 도는 동안 비우면 등록은 되고 기록만 사라진다 — 끝나거나 손으로 넘어온 뒤에만 비운다 */
+  const auto = (order.row.opportunity?.domainRequest as { auto?: { state?: string } } | undefined)?.auto?.state;
+  if (auto === "checking" || auto === "in_progress") throw new HomepageWorkFailure("ADDRESS_BUSY", "이 주소를 자동으로 등록하는 중이에요. 끝난 뒤 다시 눌러 주세요.");
   const { domainRequest: _cleared, ...rest } = order.row.opportunity ?? {};
   return { opportunity: rest };
 });
@@ -208,10 +221,12 @@ export const clearHomepageAddress = (orderId: string) => change(orderId, order =
 export type HomepageWorkView = {
   /** 새로 맡길 수 있는지(지금 파는지 · 이미 맡긴 주문이 있는지) */
   offer: boolean;
-  make: { state: HomepageMakeState; fixesLeft: number; fixes: HomepageFix[]; address: { domain: string; registered: boolean } | null } | null;
+  make: { state: HomepageMakeState; fixesLeft: number; fixes: HomepageFix[]; address: { domain: string; registered: boolean } | null; /** 지금 주소를 정할 차례 */ addressOpen: boolean } | null;
   care: { until: string; fixesLeft: number; fixes: HomepageFix[] } | null;
   /** 한 달 관리를 (더) 살 수 있는지 */
   careOffer: boolean;
+  /** 주소를 정할 차례인데 문의 문자를 받을 번호가 아직 없다 — 그 자리에서 함께 받는다(값에 든 '손님 문의 문자 알림') */
+  alertMissing?: boolean;
 };
 
 /** 손님 화면이 볼 만큼만 — 이름 · 주소 같은 명의자 정보와 주문 원본은 싣지 않는다 */
@@ -221,10 +236,40 @@ export function homepageWorkView(orders: HomepageWorkOrder[], open: boolean, now
   const care = activeCareTerm(terms, now);
   return {
     offer: open && !make,
-    make: make ? { state: homepageMakeState(make.work), fixesLeft: fixesLeft("make", make.work), fixes: make.work.fixes, address: make.address ? { domain: make.address.domain, registered: make.address.status === "registered" } : null } : null,
+    make: make ? { state: homepageMakeState(make.work), fixesLeft: fixesLeft("make", make.work), fixes: make.work.fixes, address: make.address ? { domain: make.address.domain, registered: make.address.status === "registered" } : null, addressOpen: addressOpen(make) } : null,
     care: care ? { until: terms[terms.length - 1].until, fixesLeft: fixesLeft("care", care.work), fixes: care.work.fixes } : null,
     careOffer: open && Boolean(make?.work.approvedAt) && careRenewable(terms, now),
   };
+}
+
+/** 손님 화면 — 주문을 읽고, 홈페이지에서 함께 볼 것(공개했는데 완성으로 못 적은 것 · 문의 문자 번호)을 맞춘다 */
+export async function homepageWorkViewFor(ownerId: string, ownerHash: string, planId: string): Promise<HomepageWorkView> {
+  const read = async () => homepageWorkView(await listHomepageWork({ ownerId, planId }), homepageWorkOpen());
+  let view = await read();
+  if (view.make?.state !== "ready" && !view.make?.addressOpen) return view;
+  const site = (await homepageSiteOf(planId, ownerHash))?.site;
+  if (!site) return view;
+  if (view.make.state === "ready") {
+    /* 공개는 됐는데 그 순간 기록이 실패한 주문 — 다 만들었다고 알린 뒤에 공개한 판이 있으면 여기서 완성으로 적는다 */
+    const ready = (await listHomepageWork({ ownerId, planId })).find(order => order.kind === "make")?.work.readyAt;
+    const published = site.status === "published" ? site.versions.find(version => version.version === site.publishedVersion)?.publishedAt : null;
+    if (!ready || !published || Date.parse(published) <= Date.parse(ready) || !await approveHomepageMake(ownerId, planId)) return view;
+    view = await read();
+  }
+  return { ...view, alertMissing: await getLandingAlertPhone(site.id).catch(() => undefined) === null };
+}
+
+/** 주소를 정하며 함께 동의한 문의 문자 번호 — 이미 적어 둔 번호가 있으면 바꾸지 않는다 */
+export async function setHomepageAlertPhone(ownerHash: string, planId: string, input: string): Promise<void> {
+  const phone = normalizeAlertPhone(input), site = phone ? (await homepageSiteOf(planId, ownerHash))?.site : null;
+  if (phone && site && await getLandingAlertPhone(site.id) === null) await setLandingAlertPhone(site.id, phone);
+}
+
+/** 카드 승인 바로 앞 — 두 창에서 따로 결제를 열었어도 같은 것을 두 번 받지 않는다. 돌려주는 값은 화면에 보일 까닭(없으면 null) */
+export async function homepageWorkPaidTwice(kind: HomepageWorkKind, ownerId: string, planId: string): Promise<string | null> {
+  const view = homepageWorkView(await listHomepageWork({ ownerId, planId }), true);
+  if (kind === "make" ? view.make : view.care && !view.careOffer) return kind === "make" ? "이미 맡긴 홈페이지라 결제하지 않았어요." : "이미 관리받고 있어 결제하지 않았어요.";
+  return null;
 }
 
 /** 결제 준비 — 이 상품을 지금 이 사업에 팔 수 없으면 화면에 보일 까닭 */

@@ -310,7 +310,7 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
               { key: "personalizedDigitalNoRefund", ...(product === "domain-purchase" ? (
                   { label: "도메인 구매·연결 환불 기준에 동의", note: <>도메인을 등록하기 전에는 전액 환불합니다. 등록한 뒤에는 첫해 등록비 {DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원을 뺀 {DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원에 연결·호스팅 환불 기준(연결 완료 후 7일 이내 전액, 그 뒤 남은 개월 수만큼 월할)을 적용합니다. 등록한 도메인은 이용자 명의이며, 환불하거나 해지해도 도메인은 이용자에게 남습니다. 등록을 위해 등록 명의자 이름·이메일·연락처·주소를 도메인 등록기관(.com 은 Cloudflare, Inc.(미국), .kr·.co.kr 은 ㈜가비아 등)에 제공하는 데 동의합니다.</> }
                 ) : isMake ? (
-                  { label: "대신 만들기 환불 기준에 동의", note: <>공개하기 전에는 전액 환불하고, 담당자가 만든 내용은 거두어 맡기기 전 모습으로 되돌립니다. 완성된 홈페이지를 공개하면 만들기가 끝난 것으로 보고, 그 뒤에는 만든 값을 단순 변심으로 환불하지 않습니다. 주소를 등록하기 전이면 주소 몫 {HOMEPAGE_MAKE_ADDRESS_AMOUNT.toLocaleString("ko-KR")}원을 환불하고, 등록한 뒤에는 연결·호스팅 몫만 남은 개월 수만큼 환불합니다. 약속한 내용과 다르면 고쳐 드리거나 환불합니다.</> }
+                  { label: "대신 만들기 환불 기준에 동의", note: <>공개하기 전에는 전액 환불하고, 담당자가 만든 내용은 거두어 맡기기 전 모습으로 되돌립니다. 완성된 홈페이지를 공개하면 만들기가 끝난 것으로 보고, 그 뒤에는 만든 값을 단순 변심으로 환불하지 않습니다. 주소를 등록하기 전이면 주소 몫 {HOMEPAGE_MAKE_ADDRESS_AMOUNT.toLocaleString("ko-KR")}원을 환불하고, 등록한 뒤에는 연결·호스팅 몫({DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원)만 환불합니다(7일 이내 전액, 그 뒤 남은 개월 수만큼). 약속한 내용과 다르면 고쳐 드리거나 환불합니다.</> }
                 ) : isCare ? (
                   { label: "한 달 관리 환불 기준에 동의", note: <>관리 기간 안에는 쓰지 않은 고치기만큼 환불합니다(쓰지 않았으면 전액, 1번 썼으면 절반, {HOMEPAGE_CARE_FIX_COUNT}번 모두 썼으면 환불 없음). {HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않습니다. 자동으로 다시 결제되지 않습니다.</> }
                 ) : (

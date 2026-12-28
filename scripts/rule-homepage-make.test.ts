@@ -9,6 +9,8 @@
  *  ⑦ 한 달 관리의 기간은 이어지고, 끝나기 7일 전부터만 더 산다
  *  ⑧ 검색 등록 — 확인 글자만 받고(태그째 붙여도), 손님 주소는 자기 주소만 말한다
  *  ⑨ 앱 안에서는 값 · 사는 길이 없다
+ *  ⑪ 공개 뒤 주소 몫만 돌려준 주문 — 만든 홈페이지와 한 달 관리는 남고, 주소와 다시 팔기만 닫힌다
+ *  ⑫ 돈을 두 번 받지 않고, 동시에 눌러도 한쪽 기록이 사라지지 않고, 공개 기록이 실패해도 다시 맞춘다
  *  ⑩ 파는 상품의 결제 문자는 문자 서버가 아는 이름으로 간다(모르는 이름이면 문자가 통째로 거절된다)
  */
 import assert from "node:assert/strict";
@@ -31,7 +33,8 @@ async function main() {
   const legal = await import("../lib/platform-legal/domain");
   const { NEW_CUSTOMER_OFFERS } = await import("../lib/marketing/new-customer-offers");
   const { createProject, findProjectIdByPlan } = await import("../lib/project-repository");
-  const { getLandingForProject, saveLandingDraft } = await import("../lib/landing/repository");
+  const { getLandingForProject, publishLanding, saveLandingDraft } = await import("../lib/landing/repository");
+  const { validateRegistrant } = await import("../lib/landing/domain-purchase");
   const { landingDraftFromPlan } = await import("../lib/landing/from-plan");
   const { customerSiteHost } = await import("../lib/landing/customer-host");
   const { summarizeDomainOrders } = await import("../lib/payments/plan-orders");
@@ -53,6 +56,7 @@ async function main() {
     assert.equal(orders.homepageWorkView([], true).offer, true);
     if (!work.homepageWorkOnSale()) assert.equal((await orders.homepageWorkSaleBlock("make", "u", "h", "p"))?.error, "not_open_yet");
     assert.match(read("app/api/payments/plan/prepare/route.ts"), /const block = await homepageWorkSaleBlock\(homepageWork, identity\.userId, identity\.hash, planId\);\s*if \(block\) return/, "결제 준비가 파는 날 · 살 수 있는지를 서버에서 본다");
+    assert.match(read("app/plan/pay/page.tsx"), /homepageWork=\{homepageWorkOpen\(\)\}/, "결제 화면에 넘기는 값도 서버가 정한 파는 날");
     assert.match(read("app/plan/pay/PlanCheckout.tsx"), /const isMake = homepageWork && /, "결제 화면은 서버가 연 때만 값을 보인다");
   });
 
@@ -80,7 +84,7 @@ async function main() {
     for (const before of [empty, step("make", empty, start), ready]) assert.equal(work.homepageMakeRefund(amount, before, null, now).suggested, amount, "공개 전 전액");
     assert.equal(work.homepageMakeRefund(amount, approved, null, now).suggested, price.HOMEPAGE_MAKE_ADDRESS_AMOUNT, "공개 뒤 · 주소 전 — 주소 몫");
     const after = (days: number) => work.homepageMakeRefund(amount, approved, { registeredAt: new Date(now - days * DAY).toISOString() }, now).suggested;
-    assert.equal(after(1), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 11 / 12)); assert.equal(after(89), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 9 / 12)); assert.equal(after(400), 0);
+    assert.equal(after(1), price.DOMAIN_PRODUCT_AMOUNT, "등록 뒤 7일 이내 — 그 몫 전액(약관의 도메인 연결·호스팅 기준)"); assert.equal(after(8), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 11 / 12)); assert.equal(after(89), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 9 / 12)); assert.equal(after(400), 0);
     const until = new Date(now + DAY).toISOString(), care = price.HOMEPAGE_CARE_PRODUCT_AMOUNT, once = step("care", empty, fix, done), twice = step("care", once, fix, done);
     assert.deepEqual([empty, once, twice].map(item => work.homepageCareRefund(care, item, until, now).suggested), [care, care / 2, 0]);
     assert.equal(work.homepageCareRefund(care, empty, new Date(now).toISOString(), now).suggested, 0, "기간이 끝나면 없음");
@@ -92,23 +96,28 @@ async function main() {
     const terms = JSON.stringify(legal.createLegalDocument("terms", legal.defaultPlatformLegalSettings));
     for (const line of [`${price.HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(amount)}`, `${price.HOMEPAGE_CARE_PRODUCT_NAME}: ${won(care)}`, "자동 결제 없음", `시행일 ${price.HOMEPAGE_WORK_SALE_FROM}: ${price.HOMEPAGE_MAKE_PRODUCT_NAME}`, "시행일 2027-01-05: 사업계획서를 무료로"]) assert.ok(terms.includes(line), line);
     const checkout = read("app/plan/pay/PlanCheckout.tsx");
-    for (const line of ["공개하기 전에는 전액 환불하고", "주소 몫 {HOMEPAGE_MAKE_ADDRESS_AMOUNT.", "쓰지 않은 고치기만큼 환불합니다"]) assert.ok(checkout.includes(line), `결제 화면: ${line}`);
+    for (const line of ["공개하기 전에는 전액 환불하고", "주소 몫 {HOMEPAGE_MAKE_ADDRESS_AMOUNT.", "7일 이내 전액, 그 뒤 남은 개월 수만큼", "쓰지 않은 고치기만큼 환불합니다"]) assert.ok(checkout.includes(line), `결제 화면: ${line}`);
   });
 
   /* ── 실제 서버 함수로(메모리) ── */
   const owner = "rule-owner", hash = "rule-hash", planId = "rule-plan";
   const project = await createProject({ opportunity: { title: "반찬가게", planId, source: "rule" }, founderProfile: {}, paymentStatus: "paid" } as never, hash as never) as { id: string };
-  const base = landingDraftFromPlan({ planTitle: "퇴근길 반찬", business: { industry: "반찬" }, answers: {} } as never);
+  const base = landingDraftFromPlan({ planTitle: "퇴근길 반찬", business: { industry: "반찬" }, answers: {}, contactEmail: "shop@example.invalid" } as never);
   const seed = (id: string, kind: "make" | "care", extra: Record<string, unknown> = {}, paidAt = new Date().toISOString()) => orders.seedHomepageWorkRow({
     order_id: id, order_name: kind === "make" ? price.HOMEPAGE_MAKE_PRODUCT_NAME : price.HOMEPAGE_CARE_PRODUCT_NAME, status: "done", amount: kind === "make" ? price.HOMEPAGE_MAKE_PRODUCT_AMOUNT : price.HOMEPAGE_CARE_PRODUCT_AMOUNT,
     owner_id: owner, guest_token_hash: hash, customer_email: "owner@example.invalid", opportunity: { planId, noticePhone: "01000000000", work: { wish: "메뉴를 크게" } }, confirmed_at: paidAt, created_at: paidAt, updated_at: paidAt, ...extra,
   });
+  /** 파는 날이 지난 것으로 보고 부른다 */
+  const onSale = async <T,>(run: () => Promise<T>): Promise<T> => { const real = Date.now, shift = Math.max(0, Date.parse(`${price.HOMEPAGE_WORK_SALE_FROM}T12:00:00+09:00`) - real()); Date.now = () => real() + shift; try { return await run(); } finally { Date.now = real; } };
+  const saleBlock = (kind: "make" | "care") => onSale(async () => (await orders.homepageWorkSaleBlock(kind, owner, hash, planId))?.error ?? null);
   const codeOf = async (run: () => Promise<unknown>) => { try { await run(); return null; } catch (error) { return (error as { code?: string }).code ?? String(error); } };
 
   await rule("④ · ⑤ 운영자의 문 · 공개 막기 · 공개 전 환불은 맡기기 전 모습으로", async () => {
     assert.equal(await findProjectIdByPlan(planId, hash), project.id, "시험용 사업");
     await saveLandingDraft(project.id, hash, base, { expectedUpdatedAt: null });
+    assert.equal(await saleBlock("make"), null, "맡긴 적 없으면 살 수 있다"); assert.equal(await saleBlock("care"), "make_first");
     seed("make-1", "make");
+    assert.equal(await saleBlock("make"), "already_paid", "이미 맡긴 사업에 또 팔지 않는다"); assert.equal(await saleBlock("care"), "make_first", "공개하기 전에는 관리를 팔지 않는다");
     assert.equal(await codeOf(() => orders.openHomepageDraft("make-1")), "DOOR_CLOSED", "시작 전에는 안 열린다");
     assert.equal(await orders.homepageBeingMade(owner, planId), false);
     await orders.startHomepageMake("make-1");
@@ -121,6 +130,12 @@ async function main() {
     assert.equal(await codeOf(() => orders.openHomepageDraft("make-1")), "DOOR_CLOSED", "손님이 확인하는 동안 닫힌다");
     await orders.restoreHomepageBefore("make-1");
     assert.equal((await getLandingForProject(project.id, hash))?.draft.headline, base.headline, "맡기기 전 모습");
+    /* 공개한 뒤의 환불은 손님이 쓰고 있는 홈페이지를 되돌리지 않는다 */
+    const kept = (await getLandingForProject(project.id, hash))!;
+    await saveLandingDraft(project.id, hash, { ...kept.draft, headline: "공개한 제목" }, { expectedUpdatedAt: kept.updatedAt });
+    await orders.approveHomepageMake(owner, planId); await orders.restoreHomepageBefore("make-1");
+    assert.equal((await getLandingForProject(project.id, hash))?.draft.headline, "공개한 제목", "공개 뒤에는 되돌리지 않는다");
+    assert.match(read("lib/payments/refund-effects.ts"), /if \(product === "homepage-make"\) await attempt\([^;]*restoreHomepageBefore\(order\.orderId\)\)/, "환불하면 되돌리기를 부른다");
     seed("make-1", "make", { status: "canceled" });
     assert.equal(await codeOf(() => orders.openHomepageDraft("make-1")), "NOT_FOUND", "환불한 주문은 열리지 않는다");
     assert.match(read("app/api/projects/[projectId]/landing/publish/route.ts"), /await homepageBeingMade\(identity\.userId, planId\)\) \{\s*return[\s\S]{0,200}?status: 409[\s\S]{0,60}?\}\s*const site = await publishLanding\(/, "공개하기 전에 막는다");
@@ -129,20 +144,78 @@ async function main() {
 
   await rule("⑥ 공개 뒤 주소 — 명의자 정보는 화면으로 안 나가고, 남의 주문은 못 만지고, 한 번 정하면 운영자가 비울 때까지 그대로", async () => {
     seed("make-1", "make", { opportunity: { planId, noticePhone: "01000000000", work: { startedAt: "2027-01-13T00:00:00Z", readyAt: "2027-01-14T00:00:00Z" } } });
-    const who = { name: "홍길동", phone: "01000000000", postalCode: "03900", address: "서울 어딘가", addressDetail: "" };
+    const who = { name: "홍길동", phone: "01000000000", postalCode: "03900", address: "서울특별시 마포구 월드컵로 12", addressDetail: "2층 201호" };
+    assert.ok(validateRegistrant(who).ok, "시험용 명의자는 실제로 받는 모양이어야 한다 — 아니면 저장이 안 돼 새는지도 볼 수 없다");
     assert.equal(await codeOf(() => orders.askHomepageAddress(owner, planId, "mybrand.kr", who)), "NOT_APPROVED", "공개 전에는 주소를 안 받는다");
     assert.equal(await codeOf(() => orders.askHomepageFix("someone-else", planId, fix.text)), "NOT_FOUND");
     assert.equal(await orders.approveHomepageMake("someone-else", planId), null);
     assert.ok(await orders.approveHomepageMake(owner, planId));
     await orders.askHomepageAddress(owner, planId, "mybrand.kr", who);
     assert.notEqual(await codeOf(() => orders.askHomepageAddress(owner, planId, "other.kr", who)), null, "두 번 못 정한다");
-    const shown = JSON.stringify(orders.homepageWorkView(await orders.listHomepageWork({ ownerId: owner, planId }), true));
-    assert.ok(shown.includes("mybrand.kr")); for (const secret of [who.name, who.phone, who.address, "owner@example.invalid", hash, "make-1"]) assert.ok(!shown.includes(secret), `화면으로 나갔다: ${secret}`);
+    assert.equal((await orders.listHomepageWork({ orderId: "make-1" }))[0].address?.registrant?.address, who.address, "주문에는 명의자가 남는다(등록에 쓴다)");
+    const shown = JSON.stringify(await orders.homepageWorkViewFor(owner, hash, planId));
+    assert.ok(shown.includes("mybrand.kr")); for (const secret of [who.name, who.phone, who.address, who.addressDetail, who.postalCode, "owner@example.invalid", hash, "make-1"]) assert.ok(!shown.includes(secret), `화면으로 나갔다: ${secret}`);
+    assert.equal((await orders.homepageWorkViewFor("someone-else", hash, planId)).make, null, "남에게는 내 주문이 안 보인다");
+    const api = read("app/api/plan/homepage-work/route.ts");
+    assert.match(api, /await homepageWorkViewFor\(ownerId, ownerHash, planId\)/); assert.equal((api.match(/await view\((?:identity\.userId, identity\.hash|userId, hash), planId\)/g) ?? []).length, 3, "로그인한 사람의 것만 읽는다");
+    /* 자동 등록이 도는 동안에는 운영자도 비우지 못한다 — 등록은 되고 기록만 사라지지 않게 */
+    const [asked] = await orders.listHomepageWork({ orderId: "make-1" });
+    for (const state of ["checking", "in_progress"]) {
+      orders.seedHomepageWorkRow({ ...asked.row, opportunity: { ...asked.row.opportunity, domainRequest: { ...(asked.row.opportunity!.domainRequest as object), auto: { state, at: "2027-02-01T00:00:00Z" } } } });
+      assert.equal(await codeOf(() => orders.clearHomepageAddress("make-1")), "ADDRESS_BUSY", state);
+    }
+    orders.seedHomepageWorkRow(asked.row);
     await orders.clearHomepageAddress("make-1");
     assert.equal((await orders.listHomepageWork({ orderId: "make-1" }))[0].address, null);
     /* 주소 1년은 결제일이 아니라 등록한 날부터 */
     const term = summarizeDomainOrders([{ order_name: price.HOMEPAGE_MAKE_PRODUCT_NAME, confirmed_at: "2027-01-12T00:00:00Z", created_at: "2027-01-12T00:00:00Z", order_id: "x", opportunity: { planId, work: { approvedAt: "2027-02-01T00:00:00Z" }, domainRequest: { domain: "mybrand.kr", status: "registered", registeredAt: "2027-02-10T00:00:00Z" } } }], planId, Date.parse("2027-03-01T00:00:00Z"));
     assert.equal(term.expiresAt?.slice(0, 10), "2028-02-10");
+  });
+
+  await rule("⑪ 공개 뒤 주소 몫만 환불 — 만든 홈페이지 · 한 달 관리는 남고 다시 팔지 않는다 · 공개 전이거나 관리의 일부 환불은 닫힌다", async () => {
+    const [made] = await orders.listHomepageWork({ orderId: "make-1" }), address = { domain: "mybrand.kr", status: "registered", registeredAt: "2027-02-10T00:00:00Z" };
+    for (const domainRequest of [undefined, address]) {
+      orders.seedHomepageWorkRow({ ...made.row, status: "partial_canceled", opportunity: { ...made.row.opportunity, ...(domainRequest ? { domainRequest } : {}) } });
+      const view = await orders.homepageWorkViewFor(owner, hash, planId);
+      assert.equal(view.offer, false, "완성한 손님에게 또 팔지 않는다"); assert.equal(view.make?.state, "approved");
+      assert.equal(view.make?.addressOpen, false, "돌려준 주소를 다시 받지 않는다"); assert.equal(view.make?.address, null);
+      assert.equal(await saleBlock("make"), "already_paid"); assert.equal(await saleBlock("care"), null, "한 달 관리는 살 수 있다");
+      assert.notEqual(await codeOf(() => orders.askHomepageAddress(owner, planId, "mybrand.kr", { name: "홍길동", phone: "01000000000", postalCode: "03900", address: "서울특별시 마포구 월드컵로 12", addressDetail: "" })), null);
+      assert.equal(await codeOf(() => orders.stepHomepageOrder("make-1", { type: "search", host: "www.mybrand.kr", naver: "", google: "", finished: false })), "NOT_FOUND");
+      assert.equal((await orders.listHomepageWork()).filter(order => order.orderId === "make-1").length, 1, "처리함에 남는다");
+    }
+    orders.seedHomepageWorkRow({ ...made.row, status: "partial_canceled", opportunity: { planId, work: { startedAt: "2027-01-13T00:00:00Z" } } });
+    assert.equal((await orders.homepageWorkViewFor(owner, hash, planId)).make, null, "공개 전의 일부 환불은 닫힌 주문");
+    orders.seedHomepageWorkRow(made.row);
+    seed("care-half", "care", { status: "partial_canceled" });
+    assert.equal((await orders.homepageWorkViewFor(owner, hash, planId)).care, null);
+    /* 환불 실행이 정말 이 상태로 바꾸는지 — 이름이 달라지면 위 시험이 헛돈다 */
+    assert.match(read("lib/payments/refund-execution.ts"), /status: full \? "refunded" : "partial_canceled"/);
+  });
+
+  await rule("⑫ 두 번 받지 않기 · 동시에 누르기 · 공개 기록 다시 맞추기", async () => {
+    assert.ok(await orders.homepageWorkPaidTwice("make", owner, planId), "이미 맡겼으면 카드 승인 앞에서 멈춘다"); assert.equal(await orders.homepageWorkPaidTwice("make", owner, "other-plan"), null);
+    assert.equal(await orders.homepageWorkPaidTwice("care", owner, planId), null);
+    seed("care-0", "care"); assert.ok(await orders.homepageWorkPaidTwice("care", owner, planId), "막 산 관리도 두 번 받지 않는다");
+    assert.match(read("lib/payments/nicepay-reconciliation.ts"), /const twice = await homepageWorkPaidTwice\([^;]+;\s*if \(twice\) return \{ status: "fail", reason: twice \};\s*\}\s*const claim = await db\.rpc\("claim_nicepay_plan_order"/, "승인을 맡기(claim) 앞에서 본다 — 카드에서 돈이 나가기 전");
+    /* 두 요청이 같은 때에 읽고 쓴다 — 읽은 때를 안 보면 하나가 사라진다 */
+    await Promise.all([orders.askHomepageFix(owner, planId, "첫째로 고칠 곳이에요"), orders.askHomepageFix(owner, planId, "둘째로 고칠 곳이에요")]);
+    assert.deepEqual((await orders.listHomepageWork({ orderId: "care-0" }))[0].work.fixes.map(item => item.text).sort(), ["둘째로 고칠 곳이에요", "첫째로 고칠 곳이에요"]);
+    seed("care-0", "care", { status: "refunded" });
+    /* 공개는 됐는데 완성으로 적지 못한 주문 */
+    const [made] = await orders.listHomepageWork({ orderId: "make-1" });
+    const pending = (readyAt: string) => orders.seedHomepageWorkRow({ ...made.row, opportunity: { planId, work: { startedAt: "2020-01-01T00:00:00Z", readyAt } } });
+    pending("2020-01-02T00:00:00Z");
+    assert.equal((await orders.homepageWorkViewFor(owner, hash, planId)).make?.state, "ready", "공개한 적이 없으면 그대로 확인 중");
+    const site = await publishLanding(project.id, hash, (await getLandingForProject(project.id, hash))!.updatedAt);
+    assert.equal(site.status, "published");
+    pending("2099-01-01T00:00:00Z"); assert.equal((await orders.homepageWorkViewFor(owner, hash, planId)).make?.state, "ready", "맡기기 전에 공개해 둔 것은 완성이 아니다");
+    pending("2020-01-02T00:00:00Z"); assert.equal((await orders.homepageWorkViewFor(owner, hash, planId)).make?.state, "approved", "다 만든 뒤 공개한 판이 있으면 완성으로 적는다");
+    orders.seedHomepageWorkRow(made.row);
+    /* 자동 등록 확인은 결제한 때가 아니라 마지막으로 바뀐 때로 — 주소를 늦게 정해도 빠지지 않는다 */
+    const registrar = read("lib/landing/domain-registrar.ts");
+    assert.equal((registrar.match(/\.gte\("updated_at", since\)/g) ?? []).length, 2); assert.ok(!registrar.includes('.gte("created_at"'));
+    assert.ok(registrar.includes('.eq("opportunity->domainRequest->>domain", String(request.domain ?? ""))'), "비운 주소의 등록을 맡지 않는다");
   });
 
   await rule("⑦ 한 달 관리 — 공개한 뒤에만 · 이어 붙고 · 끝나기 7일 전부터 더 산다", async () => {

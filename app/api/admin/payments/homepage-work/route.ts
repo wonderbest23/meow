@@ -43,7 +43,7 @@ async function row(order: HomepageWorkOrder, all: HomepageWorkOrder[]) {
   return {
     orderId: order.orderId, kind: order.kind, paidAt: order.paidAt, amount: order.amount, phone: order.phone, email: order.email,
     state: order.kind === "make" ? homepageMakeState(order.work) : openFixes(order.work).length ? "making" : "approved",
-    until: term?.until ?? null, work: order.work, door: homepageDoorOpen(order), address: order.address?.domain ?? null,
+    until: term?.until ?? null, work: order.work, door: homepageDoorOpen(order), address: order.address?.domain ?? null, addressClosed: order.addressClosed,
     site: site ? { name: site.draft.businessName, live: site.status === "published" ? `/launch/${site.publishedSlug ?? site.slug}` : null, customDomain: site.customDomain ?? null } : null,
   };
 }

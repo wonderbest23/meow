@@ -100,13 +100,13 @@ async function saveAuto(order: OrderRow, auto: AutoRegistration): Promise<void> 
   order.opportunity = next;
 }
 
-/* 자동 등록을 이 실행이 맡는다 — 결제 복귀와 결과 확인이 동시에 와도 한쪽만 true(같은 도메인을 두 번 등록하지 않게) */
+/* 자동 등록을 이 실행이 맡는다 — 결제 복귀와 결과 확인이 동시에 와도 한쪽만 true(같은 도메인을 두 번 등록하지 않게). 그 사이 운영자가 주소를 비웠으면 맡지 않는다 */
 async function claimAuto(order: OrderRow, auto: AutoRegistration): Promise<boolean> {
   const opportunity = order.opportunity ?? {};
   const request = (opportunity.domainRequest ?? {}) as Record<string, unknown>;
   const next = { ...opportunity, domainRequest: { ...request, auto } };
   const { data, error } = await getServerSupabase()!.from("payment_orders").update({ opportunity: next, updated_at: new Date().toISOString() })
-    .eq("order_id", order.order_id).eq("status", "done").is("opportunity->domainRequest->auto", null).select("order_id");
+    .eq("order_id", order.order_id).eq("status", "done").is("opportunity->domainRequest->auto", null).eq("opportunity->domainRequest->>domain", String(request.domain ?? "")).select("order_id");
   if (error) throw error;
   if (!data?.length) return false;
   order.opportunity = next;
@@ -221,10 +221,10 @@ export async function pollAutoRegistrations(deps: { config?: RegistrarConfig | n
   const supabase = getServerSupabase();
   const result = { checked: 0, done: 0, manual: 0 };
   if (!config || !supabase) return result;
-  // 홈페이지 대신 만들기는 결제하고 한참 뒤(공개한 뒤)에 주소를 정한다 — 넉넉히 반년 전 주문부터 보고, 때는 주소를 정한 때로 센다
+  // 홈페이지 대신 만들기는 결제하고 한참 뒤(공개한 뒤)에 주소를 정한다 — 결제한 때가 아니라 마지막으로 바뀐 때로 반년을 보고, 때는 주소를 정한 때로 센다
   const since = new Date(Date.now() - 180 * 86_400_000).toISOString();
   const { data, error } = await supabase.from("payment_orders").select("order_id, opportunity, amount, customer_email, created_at")
-    .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES]).eq("status", "done").gte("created_at", since).limit(500);
+    .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES]).eq("status", "done").gte("updated_at", since).limit(500);
   if (error) throw error;
   for (const row of (data ?? []) as Array<OrderRow & { created_at?: string }>) {
     const auto = readAuto(row.opportunity);
@@ -272,7 +272,7 @@ async function turnOffLapsedAutoRenew(config: RegistrarConfig, fetcher: Fetch = 
   if (!supabase) return;
   const since = new Date(Date.now() - 500 * 86_400_000).toISOString();
   const { data, error } = await supabase.from("payment_orders").select("order_id, opportunity, amount, customer_email, created_at")
-    .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES]).eq("status", "done").gte("created_at", since).limit(500);
+    .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES]).eq("status", "done").gte("updated_at", since).limit(500);
   if (error) throw error;
   const rows = (data ?? []) as Array<OrderRow & { created_at: string }>;
   for (const row of rows) {
