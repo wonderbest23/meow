@@ -161,6 +161,7 @@ async function main() {
     assert.equal((await orders.listHomepageWork({ orderId: "make-1" }))[0].address?.registrant?.address, who.address, "주문에는 명의자가 남는다(등록에 쓴다)");
     const kept = (await orders.listHomepageWork({ orderId: "make-1" }))[0].address!;
     assert.equal(kept.agreed?.to, "kr", "명의자 정보를 어느 등록기관에 전하기로 했는지 주문에 남는다"); assert.ok(Date.parse(kept.agreed!.at) > 0, "동의한 때가 남는다");
+    assert.doesNotMatch(read("app/api/payments/plan/prepare/route.ts"), /registrantConsent/, "결제 길은 이 동의를 따로 확인하지 않으니 받았다고 적지 않는다");
     assert.deepEqual(readDomainRequest(JSON.parse(JSON.stringify(kept)))?.agreed, kept.agreed, "등록을 마치며 다시 적어도 동의 기록은 그대로");
     const shown = JSON.stringify(await orders.homepageWorkViewFor(owner, hash, planId));
     assert.ok(shown.includes("mybrand.kr")); for (const secret of [who.name, who.phone, who.address, who.addressDetail, who.postalCode, "owner@example.invalid", hash, "make-1"]) assert.ok(!shown.includes(secret), `화면으로 나갔다: ${secret}`);

@@ -8,7 +8,7 @@ import { nicepayClientKey, nicepayConfigured, nicepaySdkUrl } from "../../../../
 import { evaluatePlatformLaunchReadiness } from "../../../../../lib/platform-legal/domain";
 import { getPlatformLegalSettings } from "../../../../../lib/platform-legal/repository";
 import { authConfigured } from "../../../../../lib/account-auth";
-import { normalizePurchaseDomain, registrantConsent, validateRegistrant } from "../../../../../lib/landing/domain-purchase";
+import { normalizePurchaseDomain, validateRegistrant } from "../../../../../lib/landing/domain-purchase";
 import { checkDomainAvailability } from "../../../../../lib/landing/domain-availability";
 import { cloudflareSaasConfigured } from "../../../../../lib/landing/custom-domain";
 import { normalizeAlertPhone } from "../../../../../lib/notify/customer-sms";
@@ -126,7 +126,7 @@ export async function POST(request: Request) {
       planType,
       product,
       terms: Object.fromEntries(CARD_TERMS_KEYS.map((key) => [key, true])),
-      ...(purchaseDomain ? { domainRequest: { domain: purchaseDomain, status: "requested" as const, ...(registrant?.ok ? { registrant: registrant.value, agreed: registrantConsent(purchaseDomain) } : {}), ...(renewal ? { renewal: true } : {}) } } : {}),
+      ...(purchaseDomain ? { domainRequest: { domain: purchaseDomain, status: "requested" as const, ...(registrant?.ok ? { registrant: registrant.value } : {}), ...(renewal ? { renewal: true } : {}) } } : {}),
       ...(noticePhone ? { noticePhone } : {}),
       ...(homepageWork ? { work: readHomepageWork({ wish: homepageWork === "make" ? body.wish : "" }) } : {}),
     });

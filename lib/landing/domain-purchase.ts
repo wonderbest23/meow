@@ -34,7 +34,7 @@ export type DomainRequestStatus = "requested" | "registered";
  * 예전엔 결제 뒤 계정 이메일로 따로 받았다. 결제 화면에서 받아 두면 .com 은 자동 등록, .kr 은 운영자가 바로 등록한다.
  */
 export type DomainRegistrant = { name: string; phone: string; postalCode: string; address: string; addressDetail: string };
-/** 명의자 정보 제공 동의 — 언제 · 어느 등록기관에 전하기로 했는지. 주문과 함께 남긴다 */
+/** 명의자 정보 제공 동의 — 언제 · 어느 등록기관에 전하기로 했는지. 서버가 그 동의를 따로 확인한 길(제작 뒤 도메인 신청)에서만 남긴다. 결제 길의 동의는 주문의 terms 에 있다 */
 export type RegistrantConsent = { at: string; to: "com" | "kr" };
 /** renewal — 이미 사 드린 주소의 1년 갱신 결제(새로 등록하지 않는다) */
 /** requestedAt — 결제한 뒤에 주소를 정하는 상품(홈페이지 제작)에서 주소를 정한 때. 없으면 결제한 때와 같다 */
