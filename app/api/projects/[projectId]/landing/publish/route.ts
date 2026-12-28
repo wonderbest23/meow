@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { checkLandingEditAccess, landingEditErrorResponse } from "../../../../../../lib/landing/plan-entitlement";
 import { requireGuestIdentity } from "../../../../../../lib/api-auth";
 import { publishLanding } from "../../../../../../lib/landing/repository";
+import { approveHomepageMake, homepageBeingMade } from "../../../../../../lib/payments/homepage-work-orders";
+import { tellOperator } from "../../../../../../lib/payments/homepage-work-notices";
+import { HOMEPAGE_WORK_MESSAGES } from "../../../../../../lib/landing/homepage-work";
+import { getProject } from "../../../../../../lib/project-repository";
 import { z } from "zod";
 import { LANDING_CONFLICT_MESSAGE } from "../../../../../../lib/landing/save-contract";
 import { publicErrorCode, publicErrorMessage } from "../../../../../../lib/api-errors";
@@ -23,7 +27,16 @@ export async function POST(
     const body = await request.json().catch(() => ({}));
     if (!body || !Object.hasOwn(body, "expectedUpdatedAt")) return NextResponse.json({ error: { code: "LANDING_VERSION_REQUIRED", message: "공개할 저장 버전을 확인해 주세요. 새로고침 후 다시 시도해 주세요." } }, { status: 428 });
     const { expectedUpdatedAt } = schema.parse(body);
+    /* 대신 만들기를 맡긴 홈페이지 — 만드는 중에는 공개를 멈추고, 다 만든 것을 공개하면 완성으로 적는다(lib/payments/homepage-work-orders.ts) */
+    const planId = identity.userId ? String(((await getProject(projectId, identity.hash))?.opportunity as { planId?: unknown } | undefined)?.planId ?? "") : "";
+    if (identity.userId && planId && await homepageBeingMade(identity.userId, planId)) {
+      return NextResponse.json({ error: { code: "HOMEPAGE_BEING_MADE", message: HOMEPAGE_WORK_MESSAGES.HOMEPAGE_BEING_MADE } }, { status: 409 });
+    }
     const site = await publishLanding(projectId, identity.hash, expectedUpdatedAt);
+    if (identity.userId && planId) {
+      const approved = await approveHomepageMake(identity.userId, planId).catch(error => { console.error("[homepage-work] approve failed", error); return null; });
+      if (approved) await tellOperator("published", approved.orderId);
+    }
     return NextResponse.json({ site, publicPath: `/launch/${site.publishedSlug ?? site.slug}` });
   } catch (error) {
     const message = error instanceof Error ? error.message : "홈페이지를 공개하지 못했어요.";

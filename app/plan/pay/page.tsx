@@ -4,6 +4,7 @@ import PlanCheckout from "./PlanCheckout";
 import AppFrame from "../AppFrame";
 import { payBackHref } from "../../../lib/plan-builder/journey";
 import { landingEmailConfiguration } from "../../../lib/landing/lead-email";
+import { homepageWorkOpen } from "../../../lib/payments/homepage-work-orders";
 
 export const metadata = { title: "결제 · 오늘창업" };
 
@@ -17,7 +18,7 @@ export default async function PlanPayPage({ searchParams }: { searchParams: Prom
     <AppFrame title="결제" backHref={payBackHref(one(query.product), one(query.planId))}>
       <Suspense fallback={<PlanLoading fill note="결제 화면을 불러오고 있어요" />}>
         {/* 영수증 메일은 발송 설정이 있을 때만 약속한다 */}
-        <PlanCheckout receiptByEmail={landingEmailConfiguration() !== null} />
+        <PlanCheckout receiptByEmail={landingEmailConfiguration() !== null} homepageWork={homepageWorkOpen()} />
       </Suspense>
     </AppFrame>
   );

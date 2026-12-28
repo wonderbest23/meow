@@ -1,11 +1,12 @@
 import { getServerSupabase } from "../persistence";
 import { cloudflareSaasConfigured, deleteLandingDomainConnection } from "../landing/custom-domain";
-import { BUNDLE_PRODUCT_NAME, DOMAIN_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_NAME, REGEN_PACK_NAME, TOKEN_PACK_NAME } from "./domain";
+import { BUNDLE_PRODUCT_NAME, DOMAIN_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_REGISTERING_PRODUCT_NAMES, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_PRODUCT_NAME, REGEN_PACK_NAME, TOKEN_PACK_NAME } from "./domain";
 import { HOMEPAGE_PRODUCT_NAME, summarizeDomainOrders, type PlanProduct } from "./plan-orders";
 import type { PaymentOrder } from "./domain";
 import { setAutoRenew } from "../landing/domain-registrar";
 import { registrarConfig, registrarSupports } from "../landing/registrar-config";
 import { readDomainRequest } from "../landing/domain-purchase";
+import { restoreHomepageBefore } from "./homepage-work-orders";
 
 /*
  * 환불한 상품을 실제로 닫는다.
@@ -25,6 +26,8 @@ export function orderProduct(order: Pick<PaymentOrder, "orderName" | "opportunit
     case REGEN_PACK_NAME: return "regen";
     case DOMAIN_PRODUCT_NAME: return "domain";
     case DOMAIN_PURCHASE_PRODUCT_NAME: return "domain-purchase";
+    case HOMEPAGE_MAKE_PRODUCT_NAME: return "homepage-make";
+    case HOMEPAGE_CARE_PRODUCT_NAME: return "homepage-care";
     case TOKEN_PACK_NAME: return "tokens";
     default: return "plan";
   }
@@ -55,7 +58,7 @@ async function otherDomainOrderActive(ownerId: string, planId: string, orderId: 
     .from("payment_orders")
     .select("order_id, order_name, opportunity, confirmed_at, created_at")
     .eq("owner_id", ownerId)
-    .in("order_name", [DOMAIN_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_NAME])
+    .in("order_name", [DOMAIN_PRODUCT_NAME, ...DOMAIN_REGISTERING_PRODUCT_NAMES])
     .eq("status", "done")
     .limit(50);
   if (error) throw error;
@@ -99,8 +102,11 @@ export async function closeRefundedProduct(order: PaymentOrder, options: { homep
     });
   }
 
+  // 홈페이지 대신 만들기 — 공개 전에 환불하면 담당자가 만든 내용을 걷고 맡기기 전 초안으로 되돌린다(약관 환불 기준)
+  if (product === "homepage-make") await attempt("맡기기 전 홈페이지로 되돌리기", () => restoreHomepageBefore(order.orderId));
+
   // 자동 등록한 .com — 환불하면 Cloudflare 자동 갱신을 끈다(안 끄면 내년에 우리 결제수단으로 갱신된다). 도메인은 사장님 명의로 남는다
-  if (product === "domain-purchase") {
+  if (product === "domain-purchase" || product === "homepage-make") {
     const domain = readDomainRequest((order.opportunity as { domainRequest?: unknown } | null)?.domainRequest)?.domain ?? "";
     const config = registrarConfig();
     if (config && registrarSupports(domain)) {
@@ -111,7 +117,7 @@ export async function closeRefundedProduct(order: PaymentOrder, options: { homep
   }
 
   // 도메인 연결·호스팅 — 같은 사업에 남은 도메인 주문(갱신분)이 없을 때만 연결을 끊는다
-  if (product === "domain" || product === "domain-purchase") {
+  if (product === "domain" || product === "domain-purchase" || product === "homepage-make") {
     await attempt("도메인 연결 종료", async () => {
       if (await otherDomainOrderActive(order.ownerId!, planId, order.orderId)) return;
       const site = await siteForPlan(order.ownerId!, planId);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { loadNicepaySdk } from "../../../lib/payments/nicepay-sdk";
@@ -10,16 +10,17 @@ import styles from "./PlanCheckout.module.css";
 import { ConsentList } from "../../../components/consent-list";
 import { payBackHref } from "../../../lib/plan-builder/journey";
 import { Spinner } from "../PlanLoading";
-import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT } from "../../../lib/payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME } from "../../../lib/payments/domain";
+import { HOMEPAGE_WISH_MAX } from "../../../lib/landing/homepage-work";
 import { normalizePurchaseDomain, validateRegistrant } from "../../../lib/landing/domain-purchase";
-import { AddressSearchButton } from "../../../components/address-search";
+import { DomainRegistrantFields, NO_REGISTRANT } from "../../../components/domain-registrant-fields";
 import { DocLink } from "../../../components/doc-sheet";
 import { hydrateFromServer, isSamplePlan, lastHydrationFailed } from "../../../lib/plan-builder/plan-store";
 import { MISSING_BUSINESS_TITLE } from "../../../lib/plan-builder/missing-business";
 import { fetchWithTimeout, koreanText } from "../../../lib/client/user-error";
 import { phoneFrameHost } from "../../../lib/client/phone-frame";
 import { AppButton } from "../../../components/app-button";
-import { FieldError, FieldHelp, FieldLabel, TextField } from "../../../components/app-field";
+import { FieldError, FieldHelp, FieldLabel, TextArea, TextField } from "../../../components/app-field";
 
 type Phase = "idle" | "preparing" | "opening" | "error";
 
@@ -32,6 +33,8 @@ const NO_AGREEMENTS: Agreements = { service: false, privacy: false, aiLimitation
 const SUPPLY = {
   domain: "결제가 승인되면 바로 도메인 연결 기능이 열리고 1년 호스팅 기간이 시작돼요.",
   "domain-purchase": "결제가 승인되면 1년 호스팅 기간이 시작되고, 아래 명의자 이름으로 도메인을 등록해 연결 준비를 마칩니다(.com 은 보통 몇 분, .kr·.co.kr 은 영업일 1~2일).",
+  "homepage-make": "결제가 승인되면 담당자가 만들기 시작하고, 다 만들면 알려 드려요. 주소(도메인)는 완성된 홈페이지를 공개한 뒤 이용자 명의로 등록해요.",
+  "homepage-care": `결제가 승인되면 바로 ${HOMEPAGE_CARE_DAYS}일 관리가 시작돼요(이미 관리받는 중이면 끝나는 날부터 이어져요).`,
 } as const;
 
 declare global {
@@ -41,11 +44,11 @@ declare global {
 }
 
 /**
- * 결제 시작 화면 — 파는 것은 홈페이지에 붙이는 내 도메인뿐이다(2026-12-27 사업계획서 무료).
+ * 결제 시작 화면 — 파는 것은 홈페이지에 붙이는 것뿐이다: 내 도메인 · 대신 만들기 · 한 달 관리(2026-12-27 사업계획서 무료).
  * 주문번호·금액은 서버가 정하고(/api/payments/plan/prepare), 여기서는 결제창만 연다.
  * 승인은 returnUrl(/api/payments/plan/return)에서 서버가 처리한다.
  */
-export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmail?: boolean }) {
+export default function PlanCheckout({ receiptByEmail = false, homepageWork = false }: { receiptByEmail?: boolean; /** 대신 만들기 · 한 달 관리를 지금 파는지 — 서버가 정한다(약관을 알린 날부터) */ homepageWork?: boolean }) {
   // 어느 사업의 홈페이지에 붙는 결제인지
   const params = useSearchParams();
   const planId = params.get("planId") ?? "";
@@ -58,11 +61,15 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
   /* 도메인 구매 대행 — 살 주소(domain)가 함께 온다 */
   const isDomainPurchase = params.get("product") === "domain-purchase";
   const purchaseDomain = isDomainPurchase ? normalizePurchaseDomain(params.get("domain") ?? "") : null;
-  const closedProduct = !isDomain && !isDomainPurchase;
-  const product = isDomainPurchase ? "domain-purchase" : "domain";
+  const isMake = homepageWork && params.get("product") === "homepage-make";
+  const isCare = homepageWork && params.get("product") === "homepage-care";
+  const closedProduct = !isDomain && !isDomainPurchase && !isMake && !isCare;
+  const product = isDomainPurchase ? "domain-purchase" : isMake ? "homepage-make" : isCare ? "homepage-care" : "domain";
   const COPY: Record<typeof product, { title: string; desc: string; price: number; unit: string }> = {
     domain: { title: "내 도메인 연결하고 1년 호스팅", desc: "가비아 등에서 산 도메인(예: mybusiness.kr)을 이 홈페이지에 연결해요. 1년 동안 호스팅·보안 인증서·연결 관리를 맡아 드려요.", price: DOMAIN_PRODUCT_AMOUNT, unit: "홈페이지 1개 · 1년" },
     "domain-purchase": { title: purchaseDomain ? `${purchaseDomain} 사서 연결하기` : "도메인 구매하고 연결하기", desc: `원하는 주소를 이용자 명의로 등록하고 이 홈페이지에 연결해요. 첫해 등록비(${DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원)와 1년 동안의 호스팅·보안 인증서·연결 관리가 포함돼요.`, price: DOMAIN_PURCHASE_PRODUCT_AMOUNT, unit: "주소 1개 · 1년" },
+    "homepage-make": { title: HOMEPAGE_MAKE_PRODUCT_NAME, desc: `담당자가 사진·글·디자인을 다듬어 완성해 드려요. 내 주소 1년, 네이버·구글 등록 신청, 고치기 ${HOMEPAGE_MAKE_FIX_COUNT}번이 들어 있어요.`, price: HOMEPAGE_MAKE_PRODUCT_AMOUNT, unit: "홈페이지 1개 · 한 번만" },
+    "homepage-care": { title: HOMEPAGE_CARE_PRODUCT_NAME, desc: `고칠 곳을 적으면 담당자가 고쳐요. ${HOMEPAGE_CARE_DAYS}일에 ${HOMEPAGE_CARE_FIX_COUNT}번이에요.`, price: HOMEPAGE_CARE_PRODUCT_AMOUNT, unit: `${HOMEPAGE_CARE_DAYS}일 · 자동 결제 없음` },
   };
   const copy = COPY[product];
   /* 머리줄 ← 와 같은 곳 — 도메인이면 그 사업의 홈페이지, 판매를 마친 상품이면 그 사업의 계획서 */
@@ -88,11 +95,12 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
   const [noticePhone, setNoticePhone] = useState("");
   const phoneDigits = noticePhone.replace(/[\s-]/g, "");
   const phoneInvalid = phoneDigits !== "" && !/^010\d{8}$/.test(phoneDigits);
+  /* 대신 만들기 — 담당자가 연락할 번호는 꼭 받고, 바라는 점은 비워도 된다 */
+  const phoneMissing = isMake && phoneDigits === "";
+  const [wish, setWish] = useState("");
   /* 도메인 명의자 — 이용자 명의 등록에 필요(예전엔 결제 뒤 이메일로 받았다). .com 은 결제 직후 자동 등록 */
-  const [registrant, setRegistrant] = useState({ name: "", phone: "", postalCode: "", address: "", addressDetail: "" });
+  const [registrant, setRegistrant] = useState(NO_REGISTRANT);
   const registrantCheck = isDomainPurchase ? validateRegistrant(registrant) : null;
-  const pickAddress = useCallback((picked: { postalCode: string; address: string }) => setRegistrant(current => ({ ...current, postalCode: picked.postalCode, address: picked.address })), []);
-  const setReg = (key: keyof typeof registrant) => (event: { target: { value: string } }) => setRegistrant(current => ({ ...current, [key]: event.target.value }));
   const [info, setInfo] = useState<{ payable: boolean; authenticated: boolean; unavailable?: boolean } | null>(null);
   const started = useRef(false);
   /* 결제 정보를 아예 받지 못함 — 예전엔 '확인하는 중…'에서 영원히 돌았다. 다시 확인 단추를 보인다 */
@@ -137,7 +145,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
 
   async function startPayment() {
     if (started.current || !agreed) return;
-    if (phoneInvalid) { setPhase("error"); setMessage("휴대폰 번호를 010으로 시작하는 11자리로 적어 주세요. 비워 둬도 결제할 수 있어요."); return; }
+    if (phoneInvalid || phoneMissing) { setPhase("error"); setMessage(isMake ? "연락받을 휴대폰을 010으로 시작하는 11자리로 적어 주세요." : "휴대폰 번호를 010으로 시작하는 11자리로 적어 주세요. 비워 둬도 결제할 수 있어요."); return; }
     if (registrantCheck && !registrantCheck.ok) { setPhase("error"); setMessage(registrantCheck.message); return; }
     started.current = true;
     setPhase("preparing");
@@ -147,7 +155,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
       const res = await fetch("/api/payments/plan/prepare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId, planType, product, ...(purchaseDomain ? { domain: purchaseDomain } : {}), ...(phoneDigits ? { noticePhone: phoneDigits } : {}), ...(registrantCheck?.ok ? { registrant: registrantCheck.value } : {}), terms: agreements }),
+        body: JSON.stringify({ planId, planType, product, ...(purchaseDomain ? { domain: purchaseDomain } : {}), ...(phoneDigits ? { noticePhone: phoneDigits } : {}), ...(isMake && wish.trim() ? { wish: wish.trim() } : {}), ...(registrantCheck?.ok ? { registrant: registrantCheck.value } : {}), terms: agreements }),
       });
       const data = (await res.json()) as {
         clientId?: string; sdkUrl?: string; orderId?: string; amount?: number; goodsName?: string; buyerEmail?: string | null;
@@ -277,27 +285,19 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
         {!blocked && <p className={styles.supply}><strong>제공 시점</strong>{SUPPLY[product]}</p>}
         {!blocked && <div className={`${styles.phone} ${styles.noticePhone}`}>
           <FieldLabel className={styles.phone}>
-            <span>결제 안내 받을 휴대폰 <small>(선택)</small></span>
+            {isMake ? <span>연락받을 휴대폰</span> : <span>결제 안내 받을 휴대폰 <small>(선택)</small></span>}
             <TextField type="tel" inputMode="numeric" autoComplete="tel" placeholder="01012345678" maxLength={13} value={noticePhone} onChange={event => setNoticePhone(event.target.value)} aria-invalid={phoneInvalid} aria-describedby="notice-phone-help" />
           </FieldLabel>
-          {phoneInvalid ? <FieldError id="notice-phone-help">010으로 시작하는 11자리로 적어 주세요.</FieldError> : <FieldHelp id="notice-phone-help">{`결제 완료 문자 1회${receiptByEmail ? " · 영수증은 가입한 이메일로도 가요" : ""}`}</FieldHelp>}
+          {phoneInvalid ? <FieldError id="notice-phone-help">010으로 시작하는 11자리로 적어 주세요.</FieldError> : <FieldHelp id="notice-phone-help">{`${isMake ? "결제 완료 · 다 만들었을 때 알려 드려요" : "결제 완료 문자 1회"}${receiptByEmail ? " · 영수증은 가입한 이메일로도 가요" : ""}`}</FieldHelp>}
+          {isMake ? <FieldLabel className={styles.phone}>
+            <span>바라는 점 <small>(선택)</small></span>
+            <TextArea rows={3} maxLength={HOMEPAGE_WISH_MAX} placeholder="예: 메뉴 사진을 크게, 전화 단추를 맨 위에" value={wish} onChange={event => setWish(event.target.value)} />
+          </FieldLabel> : null}
         </div>}
         </div>
         {!blocked && (
           <section className={styles.terms} aria-label="결제 전 필수 확인">
-            {isDomainPurchase ? <fieldset className={styles.registrant}>
-              <legend>도메인 명의자 <small>(도메인은 이 분 이름으로 등록돼요)</small></legend>
-              <FieldLabel className={styles.phone}><span>이름(실명)</span><TextField autoComplete="name" value={registrant.name} onChange={setReg("name")} placeholder="홍길동" /></FieldLabel>
-              <FieldLabel className={styles.phone}><span>휴대폰</span><TextField type="tel" inputMode="numeric" autoComplete="tel" value={registrant.phone} onChange={setReg("phone")} placeholder="01012345678" maxLength={13} /></FieldLabel>
-              {/* 주소는 카카오 우편번호 검색으로 채운다(오타·우편번호 누락 방지) — 못 불러오면 손으로 적어도 된다 */}
-              <div className={styles.registrantRow}>
-                <FieldLabel className={styles.phone}><span>우편번호</span><TextField inputMode="numeric" autoComplete="postal-code" value={registrant.postalCode} onChange={setReg("postalCode")} placeholder="03900" maxLength={5} /></FieldLabel>
-                <div className={styles.phone}><span>주소</span><AddressSearchButton onPick={pickAddress} label={registrant.address ? "다시 검색" : "주소 검색"} /></div>
-              </div>
-              <FieldLabel className={styles.phone}><TextField aria-label="주소" autoComplete="street-address" value={registrant.address} onChange={setReg("address")} placeholder="주소 검색을 누르면 채워져요" /></FieldLabel>
-              <FieldLabel className={styles.phone}><span>상세 주소 <small>(선택)</small></span><TextField value={registrant.addressDetail} onChange={setReg("addressDetail")} placeholder="2층 201호" /></FieldLabel>
-              <FieldHelp>등록기관(도메인 관리 기관)에 그대로 전달돼요. 사업자등록증의 주소와 같으면 좋아요.</FieldHelp>
-            </fieldset> : null}
+            {isDomainPurchase ? <DomainRegistrantFields value={registrant} onChange={setRegistrant} /> : null}
             {/* 약관 동의 — 공용 동의 목록(동그란 체크·(필수)·›, 대표 요청 2026-10-16). 환불 제한처럼 꼭 읽어야 할 설명은 그 줄 아래에 그대로 */}
             <div ref={consentRef} className={styles.consentAnchor}>
             {nudge && !agreed ? <p className={styles.nudge} role="alert">필수 항목에 모두 동의해 주세요</p> : null}
@@ -306,9 +306,13 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
               { key: "privacy", label: "개인정보 수집·이용 동의", href: "/privacy" },
               { key: "aiLimitations", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },
               { key: "refund", label: "취소·환불 기준 동의", href: "/refund" },
-              { key: "digitalSupply", label: "결제 즉시 디지털 콘텐츠 제공 시작 확인" },
+              { key: "digitalSupply", label: isMake || isCare ? "결제 즉시 서비스 제공 시작 확인" : "결제 즉시 디지털 콘텐츠 제공 시작 확인" },
               { key: "personalizedDigitalNoRefund", ...(product === "domain-purchase" ? (
                   { label: "도메인 구매·연결 환불 기준에 동의", note: <>도메인을 등록하기 전에는 전액 환불합니다. 등록한 뒤에는 첫해 등록비 {DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원을 뺀 {DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원에 연결·호스팅 환불 기준(연결 완료 후 7일 이내 전액, 그 뒤 남은 개월 수만큼 월할)을 적용합니다. 등록한 도메인은 이용자 명의이며, 환불하거나 해지해도 도메인은 이용자에게 남습니다. 등록을 위해 등록 명의자 이름·이메일·연락처·주소를 도메인 등록기관(.com 은 Cloudflare, Inc.(미국), .kr·.co.kr 은 ㈜가비아 등)에 제공하는 데 동의합니다.</> }
+                ) : isMake ? (
+                  { label: "대신 만들기 환불 기준에 동의", note: <>공개하기 전에는 전액 환불하고, 담당자가 만든 내용은 거두어 맡기기 전 모습으로 되돌립니다. 완성된 홈페이지를 공개하면 만들기가 끝난 것으로 보고, 그 뒤에는 만든 값을 단순 변심으로 환불하지 않습니다. 주소를 등록하기 전이면 주소 몫 {HOMEPAGE_MAKE_ADDRESS_AMOUNT.toLocaleString("ko-KR")}원을 환불하고, 등록한 뒤에는 연결·호스팅 몫만 남은 개월 수만큼 환불합니다. 약속한 내용과 다르면 고쳐 드리거나 환불합니다.</> }
+                ) : isCare ? (
+                  { label: "한 달 관리 환불 기준에 동의", note: <>관리 기간 안에는 쓰지 않은 고치기만큼 환불합니다(쓰지 않았으면 전액, 1번 썼으면 절반, {HOMEPAGE_CARE_FIX_COUNT}번 모두 썼으면 환불 없음). {HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않습니다. 자동으로 다시 결제되지 않습니다.</> }
                 ) : (
                   { label: "도메인 연결 환불 기준에 동의", note: <>연결을 완료하기 전이나 연결 완료 후 7일 이내에는 전액 환불하고, 그 이후에는 남은 개월 수만큼 월할로 환불합니다(사용한 달은 한 달로 계산, 수수료 없음). 가비아 등에서 직접 구매한 도메인 등록비는 환불 대상이 아닙니다.</> }
                 )) },
@@ -347,7 +351,8 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
         {blocked ? null : <>
           {/* 결제 뒤 직접 해야 할 일 */}
           <p className={styles.note}>
-            {product === "domain" ? "결제가 끝나면 홈페이지 화면에서 가지고 있는 도메인의 www 주소를 넣고 ‘연결 시작’을 눌러요(홈페이지를 먼저 공개해야 해요). 도메인을 산 곳에서 안내대로 한 줄(CNAME)만 설정하면 보통 몇 분 안에 연결돼요."
+            {isMake ? "결제가 끝나면 홈페이지 화면에서 진행을 볼 수 있어요." : isCare ? "결제가 끝나면 홈페이지 화면에서 고칠 곳을 적어 주세요."
+              : product === "domain" ? "결제가 끝나면 홈페이지 화면에서 가지고 있는 도메인의 www 주소를 넣고 ‘연결 시작’을 눌러요(홈페이지를 먼저 공개해야 해요). 도메인을 산 곳에서 안내대로 한 줄(CNAME)만 설정하면 보통 몇 분 안에 연결돼요."
               : "결제가 끝나면 적어 주신 명의자 이름으로 도메인을 등록해요(.com 은 보통 몇 분, .kr·.co.kr 은 영업일 1~2일). 진행 상황은 홈페이지 화면에서 볼 수 있어요."}
           </p>
         </>}

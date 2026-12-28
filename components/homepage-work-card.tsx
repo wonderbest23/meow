@@ -1,0 +1,175 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { koreanText } from "../lib/client/user-error";
+import { LOCALE_TAGS, type Locale } from "../lib/i18n";
+import { useLocale, useT } from "../lib/i18n/client";
+import { HOMEPAGE_FIX_MAX } from "../lib/landing/homepage-work";
+import { normalizePurchaseDomain, validateRegistrant } from "../lib/landing/domain-purchase";
+import type { HomepageWorkView } from "../lib/payments/homepage-work-orders";
+import { HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT } from "../lib/payments/domain";
+import { AppButton } from "./app-button";
+import { DocLink } from "./doc-sheet";
+import { FieldError, FieldHelp, FieldLabel, TextArea, TextField } from "./app-field";
+import { DomainRegistrantFields, NO_REGISTRANT } from "./domain-registrant-fields";
+import styles from "./homepage-work-card.module.css";
+
+/*
+ * 홈페이지 대신 만들기 · 한 달 관리 — 홈페이지 화면의 손님 쪽(2026-12-28 사장님 "이 값으로 시작").
+ *   HomepageWorkStatus — 화면 맨 위 한 칸: 만드는 중 → 다 만들었어요(공개 · 고쳐 주세요) → 내 주소 정하기 → 고치는 중
+ *   HomepageWorkOffer  — 접는 칸 안: 맡기기 · 한 달 관리(값은 웹에서만. 앱 안에서는 값 · 사는 길을 보이지 않는다)
+ * 할 수 있는지는 서버(app/api/plan/homepage-work)가 정하고 화면은 그 답만 그린다.
+ */
+type T = ReturnType<typeof useT>;
+const won = (t: T, value: number) => t("homepage.work.won", { n: value.toLocaleString("ko-KR") });
+const day = (iso: string, locale: Locale) => new Date(iso).toLocaleDateString(LOCALE_TAGS[locale], { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
+
+type Post = (body: Record<string, unknown>) => Promise<string | null>;
+export type HomepageWorkState = { view: HomepageWorkView | null; post: Post };
+
+/** publishedAt — 공개할 때마다 다시 읽는다(공개 = 만들기가 끝남. 어느 단추로 공개해도 같게) */
+export function useHomepageWork(planId: string | null, publishedAt: string | null): HomepageWorkState {
+  const t = useT();
+  const [view, setView] = useState<HomepageWorkView | null>(null);
+  useEffect(() => {
+    if (!planId) { setView(null); return; }
+    let alive = true;
+    fetch(`/api/plan/homepage-work?planId=${encodeURIComponent(planId)}`, { cache: "no-store" })
+      .then(response => (response.ok ? response.json() : null))
+      .then((data: HomepageWorkView | null) => { if (alive && data) setView(data); })
+      .catch(() => { /* 못 읽으면 이 칸 없이 예전 화면 그대로 */ });
+    return () => { alive = false; };
+  }, [planId, publishedAt]);
+  /** 보내고 새 상태로 — 돌려주는 값은 보일 오류(없으면 null) */
+  const post = useCallback<Post>(async body => {
+    try {
+      const response = await fetch("/api/plan/homepage-work", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planId, ...body }) });
+      const data = await response.json().catch(() => null) as (HomepageWorkView & { error?: { message?: string } }) | null;
+      if (!response.ok || !data) return koreanText(data?.error?.message, t("homepage.work.failed"));
+      setView(data);
+      return null;
+    } catch { return t("homepage.work.offline"); }
+  }, [planId, t]);
+  return { view, post };
+}
+
+function FixForm({ left, post }: { left?: number; post: Post }) {
+  const t = useT();
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (sending) return;
+    setSending(true); setError("");
+    const failed = await post({ action: "fix", text });
+    setSending(false);
+    if (failed) setError(failed); else setText("");
+  };
+  return <form className={styles.form} onSubmit={submit}>
+    <FieldLabel>
+      <span>{t("homepage.work.fix.label")}{left ? <> <small>{t("homepage.work.fix.left", { n: left })}</small></> : null}</span>
+      <TextArea rows={4} maxLength={HOMEPAGE_FIX_MAX} placeholder={t("homepage.work.fix.placeholder")} value={text} onChange={event => setText(event.target.value)} aria-invalid={error ? true : undefined} aria-describedby="homepage-fix-help" />
+    </FieldLabel>
+    {error ? <FieldError id="homepage-fix-help" role="alert">{error}</FieldError> : <FieldHelp id="homepage-fix-help">{t("homepage.work.fix.help")}</FieldHelp>}
+    <AppButton type="submit" variant="primary" className={styles.wide} loading={sending} disabled={text.trim().length < 5}>{t("homepage.work.fix.send")}</AppButton>
+  </form>;
+}
+
+function AddressForm({ post }: { post: Post }) {
+  const t = useT();
+  const [address, setAddress] = useState("");
+  const [registrant, setRegistrant] = useState(NO_REGISTRANT);
+  const [agreed, setAgreed] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (sending) return;
+    const domain = normalizePurchaseDomain(address), who = validateRegistrant(registrant);
+    if (!domain) { setError(t("homepage.work.address.invalid")); return; }
+    if (!who.ok) { setError(who.message); return; }
+    setSending(true); setError("");
+    const failed = await post({ action: "address", domain, registrant: who.value, agreed });
+    setSending(false);
+    if (failed) setError(failed);
+  };
+  return <form className={styles.form} onSubmit={submit}>
+    <FieldLabel><span>{t("homepage.work.address.label")}</span><TextField inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="mybrand.kr" value={address} onChange={event => setAddress(event.target.value)} /></FieldLabel>
+    <DomainRegistrantFields value={registrant} onChange={setRegistrant} />
+    {/* 등록기관에 명의자 정보를 넘기는 동의 — 서버도 이 값이 없으면 받지 않는다 */}
+    <label className={styles.agree}><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} /><span>{t("homepage.work.address.agree")} <DocLink href="/privacy" title={t("homepage.photoConsent.policyTitle")}>{t("apply.sheet.view")}</DocLink></span></label>
+    {error ? <FieldError role="alert">{error}</FieldError> : null}
+    <AppButton type="submit" variant="primary" className={styles.wide} loading={sending} disabled={!address.trim() || !agreed}>{t("homepage.work.address.send")}</AppButton>
+  </form>;
+}
+
+const Card = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => <section className={styles.card} data-homepage-work>
+  <h3 className={styles.title}>{title}</h3>
+  {note ? <p className={styles.note}>{note}</p> : null}
+  {children}
+</section>;
+
+/** 화면 맨 위 — 지금 손님이 알아야 할 것 하나만. 할 일이 없으면 아무것도 그리지 않는다 */
+export function HomepageWorkStatus({ state, busy, publishedAt, onPublish }: { state: HomepageWorkState; busy: boolean; publishedAt: string | null; onPublish: () => void }) {
+  const t = useT();
+  const [asking, setAsking] = useState(false);
+  const { view, post } = state;
+  const make = view?.make, care = view?.care;
+  if (make?.state === "paid") return <Card title={t("homepage.work.paid.title")} note={t("homepage.work.paid.note")} />;
+  if (make?.state === "making") {
+    const fix = make.fixes.find(item => !item.doneAt);
+    return fix ? <Card title={t("homepage.work.fixing")} note={fix.text} /> : <Card title={t("homepage.work.making.title")} note={t("homepage.work.making.note")} />;
+  }
+  if (make?.state === "ready") return <Card title={t(make.fixes.length ? "homepage.work.fixed.title" : "homepage.work.ready.title")} note={t("homepage.work.check")}>
+    <div className={styles.actions}>
+      <AppButton variant="primary" disabled={busy} onClick={onPublish}>{t("homepage.work.publish")}</AppButton>
+      {make.fixesLeft ? <AppButton variant="secondary" disabled={busy} aria-expanded={asking} onClick={() => setAsking(value => !value)}>{t("homepage.work.fix.send")}</AppButton> : null}
+    </div>
+    {asking && make.fixesLeft ? <FixForm left={make.fixesLeft} post={async body => { const failed = await post(body); if (!failed) setAsking(false); return failed; }} /> : null}
+  </Card>;
+  if (make && !make.address) return <Card title={t("homepage.work.address.title")} note={t("homepage.work.address.note")}><AddressForm post={post} /></Card>;
+  const fix = care?.fixes.find(item => !item.doneAt);
+  if (fix) return <Card title={t("homepage.work.fixing")} note={fix.text} />;
+  /* 고친 뒤 아직 공개하지 않은 것 */
+  if (care?.fixes.some(item => item.doneAt && (!publishedAt || Date.parse(item.doneAt) > Date.parse(publishedAt)))) return <Card title={t("homepage.work.fixed.title")} note={t("homepage.work.check")}><div className={styles.actions}><AppButton variant="primary" disabled={busy} onClick={onPublish}>{t("homepage.work.publish")}</AppButton></div></Card>;
+  if (make?.address && !make.address.registered) return <Card title={t("homepage.work.address.registering")} note={make.address.domain} />;
+  return null;
+}
+
+const Rows = ({ items }: { items: Array<[string, string]> }) => <dl className={styles.rows}>{items.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
+
+/** 접는 칸 제목 — null 이면 이 칸 대신 예전 '전문가 상담' */
+export function homepageWorkFold(view: HomepageWorkView | null, inApp: boolean, t: T): string | null {
+  if (view?.care || (view?.careOffer && !inApp)) return t("homepage.work.care.fold");
+  return view?.offer && !inApp ? t("homepage.work.make.fold") : null;
+}
+
+export function HomepageWorkOffer({ state, planId, inApp }: { state: HomepageWorkState; planId: string; inApp: boolean }) {
+  const t = useT(), locale = useLocale();
+  const { view, post } = state;
+  if (!view) return null;
+  if (view.care || view.careOffer) {
+    const care = view.care;
+    return <div className={styles.offer}>
+      {care ? <>
+        <p className={styles.until}>{t("homepage.work.care.until", { day: day(care.until, locale), n: care.fixesLeft })}</p>
+        {care.fixesLeft && !care.fixes.some(item => !item.doneAt) ? <FixForm post={post} /> : null}
+      </> : null}
+      {view.careOffer && !inApp ? <>
+        <p className={styles.price}>{won(t, HOMEPAGE_CARE_PRODUCT_AMOUNT)}<small>{t("homepage.work.care.month")}</small></p>
+        <Rows items={[[t("homepage.work.fix"), t("homepage.work.times", { n: HOMEPAGE_CARE_FIX_COUNT })], [t("homepage.work.care.auto"), t("homepage.work.care.none")]]} />
+        <AppButton href={`/plan/pay?product=homepage-care&planId=${encodeURIComponent(planId)}`} variant="primary" className={styles.wide}>{t(care ? "homepage.work.care.more" : "homepage.work.care.buy")}</AppButton>
+      </> : null}
+    </div>;
+  }
+  return <div className={styles.offer}>
+    <img className={styles.shot} src="/samples/homepage-make.webp" alt={t("homepage.work.make.alt")} width={600} height={480} loading="lazy" />
+    <h3 className={styles.title}>{t("homepage.work.make.title")} <small>{t("homepage.work.make.example")}</small></h3>
+    <p className={styles.price}>{won(t, HOMEPAGE_MAKE_PRODUCT_AMOUNT)}<small>{t("homepage.work.make.once")}</small></p>
+    <Rows items={[[t("homepage.work.make.address"), t("homepage.work.make.address.value")], [t("homepage.work.make.search"), t("homepage.work.make.search.value")], [t("homepage.work.make.inquiry"), t("homepage.work.make.inquiry.value")], [t("homepage.work.fix"), t("homepage.work.times", { n: HOMEPAGE_MAKE_FIX_COUNT })]]} />
+    <AppButton href={`/plan/pay?product=homepage-make&planId=${encodeURIComponent(planId)}`} variant="primary" className={styles.wide}>{t("homepage.work.make.buy")}</AppButton>
+    <p className={styles.promise}>{t("homepage.work.make.promise")}</p>
+    <Rows items={[[t("homepage.work.make.next"), t("homepage.work.make.next.value", { price: won(t, HOMEPAGE_MAKE_ADDRESS_AMOUNT) })], [t("homepage.work.care.row", { n: HOMEPAGE_CARE_FIX_COUNT }), t("homepage.work.care.price", { price: won(t, HOMEPAGE_CARE_PRODUCT_AMOUNT) })]]} />
+  </div>;
+}

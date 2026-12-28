@@ -31,7 +31,8 @@ export type DomainRequestStatus = "requested" | "registered";
  */
 export type DomainRegistrant = { name: string; phone: string; postalCode: string; address: string; addressDetail: string };
 /** renewal — 이미 사 드린 주소의 1년 갱신 결제(새로 등록하지 않는다) */
-export type DomainRequest = { domain: string; status: DomainRequestStatus; registeredAt?: string; registrant?: DomainRegistrant; renewal?: boolean };
+/** requestedAt — 결제한 뒤에 주소를 정하는 상품(홈페이지 대신 만들기)에서 주소를 정한 때. 없으면 결제한 때와 같다 */
+export type DomainRequest = { domain: string; status: DomainRequestStatus; registeredAt?: string; registrant?: DomainRegistrant; renewal?: boolean; requestedAt?: string };
 
 export function validateRegistrant(input: unknown): { ok: true; value: DomainRegistrant } | { ok: false; message: string } {
   const record = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -61,7 +62,7 @@ export function readDomainRequest(value: unknown): DomainRequest | null {
   if (!domain) return null;
   const status: DomainRequestStatus = record.status === "registered" ? "registered" : "requested";
   const registrant = record.registrant ? validateRegistrant(record.registrant) : null;
-  return { domain, status, ...(typeof record.registeredAt === "string" ? { registeredAt: record.registeredAt } : {}), ...(registrant?.ok ? { registrant: registrant.value } : {}), ...(record.renewal === true ? { renewal: true } : {}) };
+  return { domain, status, ...(typeof record.registeredAt === "string" ? { registeredAt: record.registeredAt } : {}), ...(typeof record.requestedAt === "string" ? { requestedAt: record.requestedAt } : {}), ...(registrant?.ok ? { registrant: registrant.value } : {}), ...(record.renewal === true ? { renewal: true } : {}) };
 }
 
 /* 등록 여부 확인(RDAP) — 등록돼 있으면 200, 없으면 404. 그 밖은 '모름' */

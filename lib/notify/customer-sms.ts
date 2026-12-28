@@ -80,11 +80,18 @@ export type RelayV4Params =
 /** 받는 번호(recipient) 또는 운영자 번호(ownerPhone — 요청에는 번호 대신 HMAC 확인값만 간다) */
 export type RelayV4Input = { eventId: string; eventType: RelayV4Event; params: RelayV4Params } & ({ recipient: string } | { ownerPhone: string });
 
+/*
+ * 중계가 아는 상품 열쇠는 정해져 있다(ops/owner-sms/relay.py PRODUCTS — 모르는 열쇠는 통째로 거절한다). 중계에 이름이 없는 새 상품은 아는 이름으로 보낸다.
+ * 홈페이지 대신 만들기 · 한 달 관리(2026-12-28) → "홈페이지". 금액과 주문번호가 함께 가서 어느 것인지 알 수 있다.
+ */
+const RELAY_PRODUCT: Record<string, string> = { "homepage-make": "homepage", "homepage-care": "homepage" };
+const relayParams = (params: RelayV4Params): RelayV4Params => ("product" in params ? { ...params, product: RELAY_PRODUCT[params.product] ?? params.product } : params);
+
 export async function sendRelayV4(config: CustomerSmsConfig, input: RelayV4Input, transport: typeof fetch = fetch, timeoutMs = 6000): Promise<CustomerSmsResult> {
   const target = "recipient" in input ? input.recipient : input.ownerPhone;
   if (!/^010\d{8}$/.test(target) || !z.string().uuid().safeParse(input.eventId).success) return { status: "blocked", code: "CUSTOMER_SMS_INPUT_INVALID" };
   const route = "recipient" in input ? { recipient: input.recipient } : { recipientCheck: await hmacHex(config.secret, `recipient:${input.ownerPhone}`) };
-  return postRelay(config, { version: 4, eventId: input.eventId, mode: config.mode, service: "oneulstart", eventType: input.eventType, ...route, params: input.params }, input.eventId, transport, timeoutMs);
+  return postRelay(config, { version: 4, eventId: input.eventId, mode: config.mode, service: "oneulstart", eventType: input.eventType, ...route, params: relayParams(input.params) }, input.eventId, transport, timeoutMs);
 }
 
 /** 중계가 이 요청 모양을 모른다(예전 중계) 또는 값이 틀을 벗어났다 — 다시 보내도 같다. 물러설 곳으로 */

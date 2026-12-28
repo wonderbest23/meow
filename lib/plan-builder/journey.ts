@@ -30,8 +30,8 @@ export const WORKSPACE_TAB_EVENT = "oneulstart:workspace-tab";
 export const WORKSPACE_TAB_REQUEST = "oneulstart:workspace-tab-request";
 
 /* 결제 화면에서 '나중에 하기'·← 가 돌아갈 곳 — 홈페이지 쪽 상품은 그 사업의 홈페이지, 나머지는 그 사업의 계획서 */
-const PAY_HOMEPAGE_PRODUCTS = ["homepage", "domain", "domain-purchase", "tokens", "bundle"];
-const RESULT_HOMEPAGE_PRODUCTS = ["homepage", "domain", "domain-purchase", "tokens"];
+const PAY_HOMEPAGE_PRODUCTS = ["homepage", "domain", "domain-purchase", "homepage-make", "homepage-care", "tokens", "bundle"];
+const RESULT_HOMEPAGE_PRODUCTS = ["homepage", "domain", "domain-purchase", "homepage-make", "homepage-care", "tokens"];
 function payReturn(homepageSide: boolean, planId: string | null | undefined) {
   if (homepageSide) return planId ? homepageHref(planId) : "/plan/homepage";
   return planId ? documentHref(planId) : "/plan";

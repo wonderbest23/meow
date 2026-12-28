@@ -916,3 +916,15 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **견주기**: `scripts/plan-eval/run.mts --exam`(가짜 AI, 0원) → `--exam --model <이름> --spend --yes`(실제 AI, 세 편 × 두 번 = 모델마다 여섯 번, 약 2,000원). 앞 단계 답과 동네 값은 `scripts/plan-eval/exam/` 에 얼려 두어 두 모델이 같은 자료를 받는다. 실제 AI 는 부르기 전에 사장님께 묻는다.
 - **바꾸는 차례**: 요금 한 줄 → 견주기 → 눈가림 심사 → `models.ts` 의 이름과 `model-notes.ts` 의 tested 를 고침. 견주지 않고 바꾸지 않는다.
 - **규칙 시험**: `rule-model-map` · `rule-plan-exam`.
+
+## 27. 홈페이지 대신 만들기 99,000원 · 한 달 관리 19,000원 (2026-12-28)
+
+- **까닭**: 2026-12-28 사장님 "이 값으로 시작". 계획서는 무료(2026-12-27)라서 돈은 홈페이지에서 번다. 먼저 세 곳에 팔아 볼 만큼만 만들었다.
+- **파는 날**: `lib/payments/domain.ts` 의 `HOMEPAGE_WORK_SALE_FROM`(2027-01-12, 한국 0시)부터 저절로 열린다. 약관을 7일 전에 알려야 해서다. 배포가 늦어지면 `HOMEPAGE_WORK_SALE_FROM` · `TERMS_VERSION` · `lib/platform-legal/domain.ts` 의 시행일을 **함께** 미룬다(`rule-homepage-make` ①이 셋이 같은 날인지 본다).
+- **손님 길**: 홈페이지 화면 '대신 만들어 드려요' → 결제(`/plan/pay?product=homepage-make`) → 화면 맨 위 칸(만드는 중 → 확인 → 고쳐 주세요 2번 → 이대로 공개하기) → 내 주소 정하기. 공개한 뒤 한 달 관리(자동 결제 없음). 앱 안에서는 값과 사는 길을 보이지 않는다.
+- **운영자 길**: `/admin/makes` — 만들기 시작 → 열어서 고치기 → 다 됐어요(메일, 안 되면 문자 쓰기) → 주소는 `/admin/domains` → 네이버 · 구글 확인 글자 저장 → 두 곳 다 등록했어요. 사진을 올리려면 같은 브라우저에서 사이트에도 로그인해 있어야 한다.
+- **기록 자리**: 새 표 없이 `payment_orders.opportunity.work`. 단계 규칙은 `lib/landing/homepage-work.ts` 한 곳, 읽고 쓰기는 `lib/payments/homepage-work-orders.ts`. 운영자가 손님 초안을 여는 문은 만드는 중이거나 고칠 요청이 남았을 때만 열린다.
+- **환불**: 공개 전 전액(맡기기 전 모습으로 되돌림) · 공개 뒤 주소 등록 전 29,900원 · 등록 뒤 연결·호스팅 몫(9,900원)의 남은 달 · 관리는 쓰지 않은 고치기만큼. 셈 · 약관 · 결제 화면이 같은지 시험이 본다.
+- **결제 문자**: 문자 서버는 상품 이름을 정해진 것만 받는다. 두 상품은 "홈페이지"로 보낸다(`lib/notify/customer-sms.ts`) — 문자 서버를 다시 올릴 필요가 없다.
+- **미리보기로 눌러 보기**: 합성 로그인 뒤 `/api/dev/synthetic-homepage-work?planId=<사업>`(관리는 `&kind=care`)을 열면 결제된 주문이 생긴다. 운영에서는 404.
+- **규칙 시험**: `rule-homepage-make`.

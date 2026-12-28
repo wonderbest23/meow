@@ -5,24 +5,29 @@
 import { randomUUID } from "node:crypto";
 import { getServerSupabase } from "../persistence";
 import { readDomainRequest, type DomainRequest } from "../landing/domain-purchase";
-import { BUNDLE_PRODUCT_NAME, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_TOKENS } from "./domain";
+import { BUNDLE_PRODUCT_NAME, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_REGISTERING_PRODUCT_NAMES, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME, TOKEN_PACK_NAME, TOKEN_PACK_TOKENS } from "./domain";
+import { readHomepageWork, type HomepageWork } from "../landing/homepage-work";
 
 /*
- * 주문에 적히는 상품 — 계획서 / 도메인 연결+호스팅 / 도메인 구매+연결.
+ * 주문에 적히는 상품 — 계획서 / 도메인 연결+호스팅 / 도메인 구매+연결 / 홈페이지 대신 만들기 / 홈페이지 한 달 관리.
  * 판매를 마친 예전 상품 — "regen"(다시 생성 10회) · "tokens"(AI 수정 토큰, 2026-11-30), "homepage"(홈페이지 단독) · "bundle"(계획서 + 홈페이지, 2026-12-05 홈페이지 무료로) · "plan"(사업계획서, 2026-12-27 계획서 무료로).
  * 예전 주문을 읽고(내 계정 결제 내역 · 권한 · 환불) 이름을 보이려고만 남긴다. 예전 주문의 금액은 주문에 적힌 값을 쓴다.
  */
-export type PlanProduct = "plan" | "homepage" | "bundle" | "regen" | "domain" | "domain-purchase" | "tokens";
+export type PlanProduct = "plan" | "homepage" | "bundle" | "regen" | "domain" | "domain-purchase" | "homepage-make" | "homepage-care" | "tokens";
 /** 지금 파는 상품 — 결제 화면 · 서버 결제 준비가 이 목록만 받는다(앱에서 파는 상품은 없다) */
-export const SELLABLE_PRODUCTS = ["domain", "domain-purchase"] as const satisfies readonly PlanProduct[];
+export const SELLABLE_PRODUCTS = ["domain", "domain-purchase", "homepage-make", "homepage-care"] as const satisfies readonly PlanProduct[];
 export type SellableProduct = (typeof SELLABLE_PRODUCTS)[number];
 export function sellableProduct(value: unknown): SellableProduct | null {
   return SELLABLE_PRODUCTS.find(product => product === value) ?? null;
 }
 
 /** 새 주문의 금액 — 지금 파는 상품만(판매를 마친 상품은 금액이 없다) */
+const AMOUNTS: Record<SellableProduct, number> = {
+  domain: DOMAIN_PRODUCT_AMOUNT, "domain-purchase": DOMAIN_PURCHASE_PRODUCT_AMOUNT,
+  "homepage-make": HOMEPAGE_MAKE_PRODUCT_AMOUNT, "homepage-care": HOMEPAGE_CARE_PRODUCT_AMOUNT,
+};
 export function productAmount(product: SellableProduct): number {
-  return product === "domain" ? DOMAIN_PRODUCT_AMOUNT : DOMAIN_PURCHASE_PRODUCT_AMOUNT;
+  return AMOUNTS[product];
 }
 export function productName(product: PlanProduct): string {
   switch (product) {
@@ -31,6 +36,8 @@ export function productName(product: PlanProduct): string {
     case "bundle": return BUNDLE_PRODUCT_NAME;
     case "domain": return DOMAIN_PRODUCT_NAME;
     case "domain-purchase": return DOMAIN_PURCHASE_PRODUCT_NAME;
+    case "homepage-make": return HOMEPAGE_MAKE_PRODUCT_NAME;
+    case "homepage-care": return HOMEPAGE_CARE_PRODUCT_NAME;
     case "tokens": return TOKEN_PACK_NAME;
     default: return PLAN_PRODUCT_NAME;
   }
@@ -67,6 +74,8 @@ export async function createPlanOrder(input: {
   domainRequest?: DomainRequest;
   /** 결제 안내 문자 받을 휴대폰(선택, 010 11자리) — 결제 완료 문자에만 쓴다(lib/payments/paid-notifications.ts) */
   noticePhone?: string;
+  /** 홈페이지 대신 만들기 · 한 달 관리 — 일의 기록(lib/landing/homepage-work.ts)의 처음 모습 */
+  work?: HomepageWork;
 }): Promise<PlanOrder> {
   const now = new Date();
   const orderId = `PB-${now.getTime().toString(36)}-${randomUUID().replaceAll("-", "").slice(0, 12)}`;
@@ -100,7 +109,7 @@ export async function createPlanOrder(input: {
     // 문서 단위 권한의 연결 고리 — 어떤 플랜을 여는 결제인지 여기 남긴다
     // (opportunity는 진단 흐름의 NOT NULL jsonb 컬럼을 재사용)
     // product 를 함께 남긴다 — 승인 시 무엇을 열어 줄지 여기서 읽는다
-    opportunity: { planId: input.planId, planType: input.planType, product: input.product ?? "plan", ...(input.terms ? { terms: input.terms } : {}), ...(input.domainRequest ? { domainRequest: input.domainRequest } : {}), ...(input.noticePhone && /^010\d{8}$/.test(input.noticePhone) ? { noticePhone: input.noticePhone } : {}) },
+    opportunity: { planId: input.planId, planType: input.planType, product: input.product ?? "plan", ...(input.terms ? { terms: input.terms } : {}), ...(input.domainRequest ? { domainRequest: input.domainRequest } : {}), ...(input.noticePhone && /^010\d{8}$/.test(input.noticePhone) ? { noticePhone: input.noticePhone } : {}), ...(input.work ? { work: input.work } : {}) },
     founder_profile: {},
     terms_version: TERMS_VERSION,
     terms_agreed_at: now.toISOString(),
@@ -317,6 +326,7 @@ export async function listPaymentHistory(userId: string): Promise<PaymentHistory
  * 새 연결·변경만 막고 갱신을 안내한다.
  * '도메인 구매 + 연결' 상품도 같은 1년 연결 권한을 준다. 가장 최근 구매 대행 주문은 purchase 로 알려 준다
  * (등록 진행 중인지, 어떤 주소인지 — 연결 화면과 갱신 링크가 쓴다).
+ * '홈페이지 대신 만들기'에도 같은 1년이 들어 있다 — 공개(완성)한 뒤부터이고, 주소를 등록했으면 등록한 날부터 센다(만드는 동안 1년이 줄지 않게).
  */
 export type DomainPurchaseInfo = DomainRequest & { orderId: string; paidAt: string };
 
@@ -328,19 +338,26 @@ export function summarizeDomainOrders(rows: Array<{ order_id?: unknown; order_na
    * 예전엔 결제일부터만 세서, 만료 30일 전에 갱신하면 남은 30일이 사라졌다(1년을 사고 335일).
    */
   const paidRows = rows.map(row => ({ row, paidAt: String(row.confirmed_at ?? row.created_at ?? "") }))
-    .map(item => ({ ...item, paid: new Date(item.paidAt).getTime() }))
+    .map(item => ({ ...item, paid: new Date(item.row.order_name === HOMEPAGE_MAKE_PRODUCT_NAME ? homepageDomainFrom(item.row.opportunity) : item.paidAt).getTime() }))
+    .filter(item => Number.isFinite(item.paid))
     .sort((a, b) => a.paid - b.paid);
   for (const { row, paidAt, paid } of paidRows) {
     const opportunity = (row.opportunity ?? null) as { planId?: string; domainRequest?: unknown } | null;
     if (String(opportunity?.planId ?? "") !== planId) continue;
-    if (!Number.isFinite(paid)) continue;
     latest = Math.max(paid, latest ?? paid) + DOMAIN_PRODUCT_DAYS * 86_400_000;
-    const request = row.order_name === DOMAIN_PURCHASE_PRODUCT_NAME ? readDomainRequest(opportunity?.domainRequest) : null;
+    const request = row.order_name !== DOMAIN_PRODUCT_NAME ? readDomainRequest(opportunity?.domainRequest) : null;
     if (request && (!purchase || paid > purchase.at)) purchase = { ...request, orderId: String(row.order_id ?? ""), paidAt, at: paid };
   }
   const info = purchase ? (({ at: _at, ...rest }) => rest)(purchase) : null;
   if (latest === null) return { active: false, expiresAt: null, purchase: info };
   return { active: latest > now, expiresAt: new Date(latest).toISOString(), purchase: info };
+}
+
+/** 대신 만들기에 든 주소 1년이 시작되는 때 — 공개 전이면 빈 글자(아직 시작 안 함) */
+function homepageDomainFrom(opportunity: unknown): string {
+  const record = (opportunity ?? {}) as { work?: unknown; domainRequest?: unknown };
+  const { approvedAt } = readHomepageWork(record.work);
+  return approvedAt ? readDomainRequest(record.domainRequest)?.registeredAt ?? approvedAt : "";
 }
 
 export async function domainEntitlement(userId: string | null, planId: string): Promise<{ active: boolean; expiresAt: string | null; purchase: DomainPurchaseInfo | null }> {
@@ -350,14 +367,15 @@ export async function domainEntitlement(userId: string | null, planId: string): 
     .from("payment_orders")
     .select("order_id, order_name, opportunity, confirmed_at, created_at")
     .eq("owner_id", userId)
-    .in("order_name", [DOMAIN_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_NAME])
+    .in("order_name", [DOMAIN_PRODUCT_NAME, ...DOMAIN_REGISTERING_PRODUCT_NAMES])
     .eq("status", "done")
     .limit(50);
   if (error) throw error;
   return summarizeDomainOrders(data ?? [], planId);
 }
 
-export type DomainPurchaseOrder = DomainPurchaseInfo & { customerEmail: string | null; planId: string; amount: number };
+/** homepageMake — 홈페이지 대신 만들기에 든 주소(주소만 못 구했을 때 전액 환불 대신 다른 주소를 다시 받는다) */
+export type DomainPurchaseOrder = DomainPurchaseInfo & { customerEmail: string | null; planId: string; amount: number; homepageMake: boolean };
 
 /** 관리자: 결제된 도메인 구매 대행 주문(최신순) */
 export async function listDomainPurchaseOrders(limit = 100): Promise<DomainPurchaseOrder[]> {
@@ -365,8 +383,8 @@ export async function listDomainPurchaseOrders(limit = 100): Promise<DomainPurch
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("payment_orders")
-    .select("order_id, opportunity, confirmed_at, created_at, customer_email, amount")
-    .eq("order_name", DOMAIN_PURCHASE_PRODUCT_NAME)
+    .select("order_id, order_name, opportunity, confirmed_at, created_at, customer_email, amount")
+    .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES])
     .eq("status", "done")
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -377,7 +395,7 @@ export async function listDomainPurchaseOrders(limit = 100): Promise<DomainPurch
     if (!request) return [];
     // 자동 등록(.com) 진행 상태 — lib/landing/domain-registrar.ts 가 domainRequest.auto 에 남긴다
     const auto = ((opportunity?.domainRequest ?? null) as { auto?: { state?: string; at?: string; reason?: string } } | null)?.auto;
-    return [{ ...request, orderId: String(row.order_id), paidAt: String(row.confirmed_at ?? row.created_at ?? ""), customerEmail: (row.customer_email as string | null) ?? null, planId: String(opportunity?.planId ?? ""), amount: Number(row.amount ?? 0), ...(auto?.state ? { auto: { state: auto.state, at: auto.at ?? "", reason: auto.reason ?? "" } } : {}) }];
+    return [{ ...request, orderId: String(row.order_id), paidAt: String(row.confirmed_at ?? row.created_at ?? ""), customerEmail: (row.customer_email as string | null) ?? null, planId: String(opportunity?.planId ?? ""), amount: Number(row.amount ?? 0), homepageMake: row.order_name === HOMEPAGE_MAKE_PRODUCT_NAME, ...(auto?.state ? { auto: { state: auto.state, at: auto.at ?? "", reason: auto.reason ?? "" } } : {}) }];
   });
 }
 
@@ -389,7 +407,7 @@ export async function markDomainRegistered(orderId: string, at = new Date().toIS
     .from("payment_orders")
     .select("opportunity")
     .eq("order_id", orderId)
-    .eq("order_name", DOMAIN_PURCHASE_PRODUCT_NAME)
+    .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES])
     .eq("status", "done")
     .maybeSingle();
   if (error) throw error;

@@ -7,7 +7,7 @@ import AdminLogin from "../AdminLogin";
 import { askConfirm, askText } from "../../../components/confirm-dialog";
 import styles from "../generation/page.module.css";
 
-type Order = { orderId: string; domain: string; status: "requested" | "registered"; registeredAt?: string; paidAt: string; customerEmail: string | null; planId: string; amount: number;
+type Order = { orderId: string; domain: string; status: "requested" | "registered"; registeredAt?: string; paidAt: string; customerEmail: string | null; planId: string; amount: number; homepageMake?: boolean;
   registrant?: { name: string; phone: string; postalCode: string; address: string; addressDetail: string };
   auto?: { state: string; at: string; reason: string } };
 
@@ -98,6 +98,20 @@ export default function DomainOrdersAdminPage() {
     finally { setBusy(false); }
   }
 
+  /* 홈페이지 대신 만들기에 든 주소를 못 구했을 때 — 주소 칸을 비워 손님이 다른 주소를 고르게 한다(제작비는 그대로) */
+  async function another(order: Order) {
+    if (busy) return;
+    if (!await askConfirm({ title: "다른 주소를 받을까요?", message: `${order.domain} 을(를) 비우면 손님 홈페이지 화면에 주소 정하기가 다시 열려요. 손님에게 문자로 알려 주세요.\n\n고객 ${order.customerEmail ?? "-"}`, confirmLabel: "비우기", cancelLabel: "닫기" })) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/admin/payments/domain-orders", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: order.orderId, action: "another" }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message ?? "비우지 못했어요");
+      setOrders(data.orders);
+    } catch (e) { setError(e instanceof Error ? e.message : "비우지 못했어요"); }
+    finally { setBusy(false); }
+  }
+
   const waiting = orders?.filter((order) => order.status === "requested").length ?? 0;
   if (login) return <AdminLogin title="도메인 구매" description="고객 명의 도메인 구매 주문을 처리해요." Icon={Globe2} onLoggedIn={() => { setLogin(false); setError(""); void load(); }} />;
   return <main className={styles.page}>
@@ -132,7 +146,8 @@ export default function DomainOrdersAdminPage() {
             {/* 자동 등록이 도는 중(확인·등록 중)이면 손 단추를 숨긴다 — 같이 누르면 두 길이 겹친다. 단추는 좁은 칸에서 글자가 접히지 않게 */}
             <td data-label="처리">{order.status === "requested" && !(order.auto && (order.auto.state === "checking" || order.auto.state === "in_progress")) && <div className={styles.actions}>
               <button style={BUTTON} disabled={busy} onClick={() => void registered(order)}><CheckCircle2 size={16} /> 등록 완료</button>
-              <button style={BUTTON} className={styles.danger} disabled={busy} onClick={() => void refund(order)}>전액 환불</button>
+              {order.homepageMake ? <button style={BUTTON} disabled={busy} onClick={() => void another(order)}>다른 주소 받기</button>
+                : <button style={BUTTON} className={styles.danger} disabled={busy} onClick={() => void refund(order)}>전액 환불</button>}
             </div>}</td>
           </tr>)}</tbody>
         </table></div>

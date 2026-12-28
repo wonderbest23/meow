@@ -1,0 +1,24 @@
+/* 홈페이지 대신 만들기 · 한 달 관리(손님 화면) — 값은 새 모양 토큰만(lib/look/editorial.json): 제목 22 · 금액 32 · 가는 선 · 모서리 6 */
+.card { display: grid; gap: 6px; padding: 18px; border: 1px solid var(--ui-ink); border-radius: var(--ui-r); background: var(--ui-card); }
+.title { margin: 0; color: var(--ui-ink); font-size: 22px; font-weight: 700; line-height: 1.35; letter-spacing: -.02em; word-break: keep-all; }
+.title small { color: var(--ui-sub); font-size: 13px; font-weight: 500; letter-spacing: 0; }
+.note { margin: 0; color: var(--ui-sub); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.actions > * { flex: 1 1 130px; }
+.form { display: grid; gap: 12px; min-width: 0; margin-top: 12px; }
+.form fieldset { margin: 0; }
+.form small { color: var(--ui-sub); font-weight: 400; }
+.agree { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; color: var(--ui-ink); font-size: 14px; line-height: 1.5; cursor: pointer; }
+.agree input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--ui-accent); }
+.agree a { color: var(--ui-accent); text-decoration: underline; text-underline-offset: 2px; }
+.wide { width: 100%; }
+.offer { display: grid; gap: 14px; min-width: 0; }
+.shot { display: block; width: 100%; height: auto; border-radius: var(--ui-r); }
+.price { display: flex; align-items: baseline; gap: 6px; margin: 0; color: var(--ui-ink); font-size: 32px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.price small { color: var(--ui-sub); font-size: 15px; font-weight: 500; letter-spacing: 0; }
+.rows { margin: 0; border-top: 1px solid var(--ui-ink); }
+.rows > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--ui-hair); }
+.rows dt { color: var(--ui-ink); font-size: 15px; font-weight: 600; word-break: keep-all; }
+.rows dd { flex: none; margin: 0; color: var(--ui-sub); font-size: 14px; font-variant-numeric: tabular-nums; }
+.promise { margin: 0; color: var(--ui-accent); font-size: 14px; font-weight: 600; text-align: center; }
+.until { margin: 0; color: var(--ui-ink); font-size: 15px; font-weight: 600; }

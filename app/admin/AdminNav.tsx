@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Banknote, BriefcaseBusiness, Coins, Database, Flag, Globe2, Headphones, LayoutDashboard, LogOut, PanelsTopLeft, RotateCcw, Settings } from "lucide-react";
+import { Activity, Banknote, BriefcaseBusiness, Coins, Database, Flag, Globe2, Hammer, Headphones, LayoutDashboard, LogOut, PanelsTopLeft, RotateCcw, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type MouseEvent } from "react";
@@ -52,6 +52,7 @@ export default function AdminNav({ title, subtitle, unsaved = false }: { title: 
     { href: "/admin/ai-cost", label: "AI 비용", Icon: Coins },
     { href: "/admin/support", label: "1:1 상담", Icon: Headphones },
     { href: "/admin/payments", label: "결제 주문", Icon: Banknote },
+    { href: "/admin/makes", label: "홈페이지 제작", Icon: Hammer },
     { href: "/admin/domains", label: "도메인 구매", Icon: Globe2 },
     { href: "/admin/refunds", label: "환불 요청", Icon: RotateCcw },
     { href: "/admin/services", label: "서비스 신청", Icon: BriefcaseBusiness },

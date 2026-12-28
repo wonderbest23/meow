@@ -142,11 +142,6 @@
 /* 라벨 글자는 공통 입력칸 라벨(components/app-field)과 같은 규격 — 주소 검색 줄처럼 <label> 이 아닌 칸도 같게 */
 .phone > span { font-size: .875rem; font-weight: 600; color: var(--app-text); }
 .phone span small { font-weight: 400; color: var(--app-muted); }
-/* 도메인 명의자 — 결제 전에 받는다 */
-.registrant { display: grid; gap: 10px; margin: 0 0 14px; padding: 14px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); }
-.registrant legend { padding: 0 6px; font-size: .875rem; font-weight: 800; color: var(--text-strong, var(--app-text)); }
-.registrant legend small { font-weight: 500; color: var(--app-muted); }
-.registrantRow { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
 
 /* 휴대폰 — 회색 바탕에 떠 있던 카드를 걷고 흰 바탕에 바로 놓는다. 100vh 로 잡으면 머리말(68px)
    만큼 가운데가 아래로 밀려 처져 보였으므로, 머리말을 뺀 높이 안에서 가운데(아래 여백을 더 줘서

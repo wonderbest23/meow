@@ -1,6 +1,6 @@
 import { getServerSupabase } from "../persistence";
 import { notifyOperator } from "../ops-alerts";
-import { DOMAIN_PURCHASE_PRODUCT_NAME } from "../payments/domain";
+import { DOMAIN_REGISTERING_PRODUCT_NAMES } from "../payments/domain";
 import { markDomainRegistered } from "../payments/plan-orders";
 import { readDomainRequest, registrantContact, type DomainRegistrant } from "./domain-purchase";
 import { startRegisteredDomainConnection } from "./domain-auto-connect";
@@ -86,7 +86,7 @@ async function loadOrder(orderId: string): Promise<OrderRow | null> {
   const supabase = getServerSupabase();
   if (!supabase) return null;
   const { data, error } = await supabase.from("payment_orders").select("order_id, opportunity, amount, customer_email")
-    .eq("order_id", orderId).eq("order_name", DOMAIN_PURCHASE_PRODUCT_NAME).eq("status", "done").maybeSingle();
+    .eq("order_id", orderId).in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES]).eq("status", "done").maybeSingle();
   if (error) throw error;
   return (data as OrderRow | null) ?? null;
 }
@@ -221,9 +221,10 @@ export async function pollAutoRegistrations(deps: { config?: RegistrarConfig | n
   const supabase = getServerSupabase();
   const result = { checked: 0, done: 0, manual: 0 };
   if (!config || !supabase) return result;
-  const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
+  // 홈페이지 대신 만들기는 결제하고 한참 뒤(공개한 뒤)에 주소를 정한다 — 넉넉히 반년 전 주문부터 보고, 때는 주소를 정한 때로 센다
+  const since = new Date(Date.now() - 180 * 86_400_000).toISOString();
   const { data, error } = await supabase.from("payment_orders").select("order_id, opportunity, amount, customer_email, created_at")
-    .eq("order_name", DOMAIN_PURCHASE_PRODUCT_NAME).eq("status", "done").gte("created_at", since).limit(100);
+    .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES]).eq("status", "done").gte("created_at", since).limit(500);
   if (error) throw error;
   for (const row of (data ?? []) as Array<OrderRow & { created_at?: string }>) {
     const auto = readAuto(row.opportunity);
@@ -235,7 +236,7 @@ export async function pollAutoRegistrations(deps: { config?: RegistrarConfig | n
      * 결제 10분 뒤부터 이틀 안의 주문만 — 그보다 오래된 것은 사람이 손으로 처리했을 수 있다.
      */
     if (!auto) {
-      const age = Date.now() - Date.parse(row.created_at ?? "");
+      const age = Date.now() - Date.parse(request.requestedAt ?? row.created_at ?? "");
       if (!registrarSupports(request.domain) || !(age >= 10 * 60_000 && age <= 2 * 86_400_000)) continue;
       result.checked++;
       console.warn("[domain-registrar]", JSON.stringify({ event: "start_missed", orderId: row.order_id }));
@@ -269,16 +270,16 @@ export async function pollAutoRegistrations(deps: { config?: RegistrarConfig | n
 async function turnOffLapsedAutoRenew(config: RegistrarConfig, fetcher: Fetch = fetch) {
   const supabase = getServerSupabase();
   if (!supabase) return;
-  const since = new Date(Date.now() - 400 * 86_400_000).toISOString();
+  const since = new Date(Date.now() - 500 * 86_400_000).toISOString();
   const { data, error } = await supabase.from("payment_orders").select("order_id, opportunity, amount, customer_email, created_at")
-    .eq("order_name", DOMAIN_PURCHASE_PRODUCT_NAME).eq("status", "done").gte("created_at", since).limit(500);
+    .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES]).eq("status", "done").gte("created_at", since).limit(500);
   if (error) throw error;
   const rows = (data ?? []) as Array<OrderRow & { created_at: string }>;
   for (const row of rows) {
     const auto = readAuto(row.opportunity);
     const request = readDomainRequest(row.opportunity?.domainRequest);
     if (!request || auto?.state !== "succeeded" || auto.autoRenewOff || !registrarSupports(request.domain)) continue;
-    if (Date.now() - Date.parse(row.created_at) < 335 * 86_400_000) continue;
+    if (Date.now() - Date.parse(request.requestedAt ?? row.created_at) < 335 * 86_400_000) continue;
     const renewedLater = rows.some((other) => other.order_id !== row.order_id && Date.parse(other.created_at) > Date.parse(row.created_at) && readDomainRequest(other.opportunity?.domainRequest)?.domain === request.domain);
     if (renewedLater) continue;
     const off = await setAutoRenew(config, request.domain, false, fetcher).catch(() => false);

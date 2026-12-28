@@ -704,6 +704,8 @@ export function HomepageScreen() {
       if (!res.ok || !data.site) {
         if (data.error?.code === "SLUG_TAKEN") showSlugError("이 주소는 다른 홈페이지가 쓰고 있어요. 다른 주소를 적어 주세요.");
         if (res.status === 401) { setSaveTrouble("login"); throw new Error(LANDING_LOGIN_MESSAGE); }
+        /* 대신 만드는 중이라 막은 것 — 결과를 모르는 게 아니라서 '확인하지 못했어요'를 앞에 붙이지 않는다 */
+        if (data.error?.code === "HOMEPAGE_BEING_MADE") draftSaved = false;
         throw new Error(apiMessage(data, "공개 결과를 확인하지 못했어요."));
       }
       siteRef.current = data.site; setSite(data.site);

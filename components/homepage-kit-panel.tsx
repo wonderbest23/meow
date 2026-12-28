@@ -16,6 +16,8 @@ import { InquiryReplySwitch } from "./inquiry-reply-switch";
 import { TalkTalkConnect } from "./talktalk-connect";
 import { KakaoConnect } from "./kakao-connect";
 import { HomepageExpertConsult } from "./homepage-expert-consult";
+import { homepageWorkFold, HomepageWorkOffer, HomepageWorkStatus, useHomepageWork } from "./homepage-work-card";
+import { useT } from "../lib/i18n/client";
 import { BRAINWAVE_PAGES } from "../lib/landing/brainwave/catalog";
 import { createBusinessTemplate } from "../lib/landing/brainwave/business-content";
 import { homepageMissingInfo } from "../lib/landing/publish-check";
@@ -285,6 +287,11 @@ export function HomepageKitPanel({
   }, [slugFocus]);
   /* 저장은 됐지만 아직 '새 버전 공개'를 안 누른 고친 내용 — '공개 중'만 보고 손님 화면도 바뀐 줄 알기 쉽다 */
   const unpublishedEdits = hasUnpublishedEdits(site);
+  /* 대신 만들기 · 한 달 관리를 맡긴 홈페이지의 지금 단계 */
+  const publishedAt = site?.versions.find(version => version.version === site.publishedVersion)?.publishedAt ?? null;
+  /* 예시 사업 · 아직 저장 안 된 홈페이지에는 맡기기가 없다 */
+  const work = useHomepageWork(projectId && planId ? planId : null, publishedAt), t = useT();
+  const workFold = homepageWorkFold(work.view, inApp, t);
   const liveUpToDate = isLiveUpToDate(site);
   const [domainReady, setDomainReady] = useState(false);
   /*
@@ -580,10 +587,12 @@ export function HomepageKitPanel({
       </a>
     </Fold>
 
-    {/* 6. 전문가 상담 — 담당자가 직접 고쳐 주는 개별 상담. 신청하면 운영자에게 문자가 간다 */}
-    <Fold step={(inApp ? 5 : 6) - (studio ? 1 : 0)} id="hk-expert" icon={<PhoneCall size={18} />} title="전문가 상담">
+    {/* 6. 대신 만들기 · 한 달 관리(2026-12-28) — 맡길 수 있거나 관리받는 중일 때. 만드는 동안은 맨 위 칸이 알리므로 비우고, 그 밖(앱 안 · 아직 안 파는 때)은 전문가 상담 그대로 */}
+    {workFold && planId ? <Fold step={(inApp ? 5 : 6) - (studio ? 1 : 0)} id="hk-expert" icon={<PhoneCall size={18} />} title={workFold}>
+      <HomepageWorkOffer state={work} planId={planId} inApp={inApp} />
+    </Fold> : work.view?.make ? null : <Fold step={(inApp ? 5 : 6) - (studio ? 1 : 0)} id="hk-expert" icon={<PhoneCall size={18} />} title="전문가 상담">
       <HomepageExpertConsult planId={planId ?? null} />
-    </Fold>
+    </Fold>}
   </>;
 
   return (
@@ -595,6 +604,8 @@ export function HomepageKitPanel({
       {/* 낭독기 알림 — 늘 붙어 있는 칸에 넣어야 빠짐없이 읽힌다(내용과 같이 생기는 칸은 놓칠 때가 있다). 실패·충돌은 alert로 */}
       <span style={SR_ONLY} role="status" aria-live="polite">{messageAlert ? "" : message}</span>
       <span style={SR_ONLY} role="alert">{messageAlert ? message : ""}</span>
+
+      <HomepageWorkStatus state={work} busy={busy} publishedAt={publishedAt} onPublish={onPublish} />
 
       {/*
         미리보기 — 예전엔 가짜 브라우저 창(신호등 점 + 주소창)에 담았는데 꾸밈이 많고 폰에서 옆으로 밀렸다(대표 요청 2026-10-15).

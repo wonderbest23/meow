@@ -1,7 +1,8 @@
 import { withEul } from "../josa";
 import { z } from "zod";
 import {
-  CUSTOM_HOMEPAGE_FROM_AMOUNT, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PLAN_FREE_DAILY_LIMIT,
+  CUSTOM_HOMEPAGE_FROM_AMOUNT, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT,
+  HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_CARE_RENEW_DAYS, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME, HOMEPAGE_WORK_SALE_FROM, PLAN_FREE_DAILY_LIMIT,
   TOKEN_PACK_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_TOKENS, TOKEN_VALIDITY_DAYS,
 } from "../payments/domain";
 import { RETENTION_DAYS } from "../retention/rules";
@@ -81,8 +82,9 @@ export const defaultPlatformLegalSettings: PlatformLegalSettings = {
    * 2026-11-30: 결제한 사업계획서는 AI로 다시 쓰지 않는다 — '다시 생성' 포함 횟수 · 10회 추가 상품을 없애고 7조를 '결제한 사업계획서 고치기'로(대표 승인 2026-11-30)
    * 2026-12-05: 가격 개편 — 홈페이지 무료(AI 채우기 하루 상한), 묶음 · 홈페이지 단독 상품 판매 종료, 사업계획서 · 도메인 연결 가격 변경(대표 결정 "가격 추천대로 해")
    * 2026-12-07: 지금 앱이 하는 일과 대조 — AI 비서 무료 대화와 하루 한도, 대신 하기(대행)의 승인 원칙, 금고, 약관 변경 조항, 처리방침의 대화 · 대행 · 금고 · 알림 항목
-   * 2027-01-05: 사업계획서를 누구에게나 무료로(대표 결정 2026-12-27) — 유료 판매를 마치고, 예전에 결제한 계획서의 환불 기준은 남긴다. 16조(시행 7일 전부터 알림)에 맞춰 올리는 날보다 7일 뒤로 잡았다 — 늦게 올리면 이 날짜도 미룬다 */
-  policyEffectiveDate: "2027-01-05",
+   * 2027-01-05: 사업계획서를 누구에게나 무료로(대표 결정 2026-12-27) — 유료 판매를 마치고, 예전에 결제한 계획서의 환불 기준은 남긴다. 16조(시행 7일 전부터 알림)에 맞춰 올리는 날보다 7일 뒤로 잡았다 — 늦게 올리면 이 날짜도 미룬다
+   * 2027-01-12: 홈페이지 대신 만들기 · 한 달 관리(대표 승인 2026-12-28 "이 값으로 시작") — 파는 날(lib/payments/domain.ts HOMEPAGE_WORK_SALE_FROM)과 같은 날. 늦게 올리면 둘을 같이 미룬다 */
+  policyEffectiveDate: "2027-01-12",
   accountRetention: "회원 탈퇴 시까지 보관하며, 법령상 보존 의무가 있는 정보는 해당 기간 동안 분리 보관합니다.",
   projectRetention: "사용자가 프로젝트를 삭제하거나 회원 탈퇴를 요청할 때까지 보관합니다.",
   infrastructureRecipients: "Supabase, Inc. 및 Cloudflare, Inc.",
@@ -97,7 +99,7 @@ export const defaultPlatformLegalSettings: PlatformLegalSettings = {
   overseasRefusalImpact: "인공지능 처리를 원하지 않으면 해당 생성 기능을 사용하지 않을 수 있습니다. 이 경우 기본 계산·서식 기능은 이용할 수 있지만 맞춤 문장·이미지 생성은 제한됩니다.",
   refundBeforeSupply: "사업계획서는 무료로 제공하므로 환불할 금액이 없습니다. 예전에 결제한 사업계획서는 작성이 시작되지 못했거나 작성이 실패하면 전액 환불됩니다. 카드 결제는 카드 승인 취소로 돌려드리며, 승인 전이라면 주문을 바로 취소할 수 있습니다.",
   refundAfterSupply: "예전에 결제한 사업계획서는 이용자 입력에 맞춘 인공지능 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않습니다. 제3자에게 재판매할 수 없는 맞춤 결과물이 만들어지므로, 전자상거래법 제17조 제2항에 따라 단순 변심에 따른 청약철회와 환불이 제한됩니다. 다만 약정한 핵심 결과물이 제공되지 않았거나 표시·광고 또는 계약 내용과 다르게 제공된 경우, 정상 이용할 수 없는 중대한 하자가 합리적인 기간 안에 고쳐지지 않은 경우와 그 밖에 관계 법령이 보장하는 경우에는 재제공, 일부 환급 또는 전액 환급을 요청할 수 있습니다.",
-  serviceSupplyTiming: "사업계획서의 맞춤 작성(인공지능 호출)은 로그인한 이용자가 사업계획서 만들기 버튼을 누를 때 시작합니다. 도메인 연결·호스팅은 신용·체크카드 결제가 NicePay(나이스페이먼츠)에서 승인되는 즉시 이용할 수 있습니다.",
+  serviceSupplyTiming: "사업계획서의 맞춤 작성(인공지능 호출)은 로그인한 이용자가 사업계획서 만들기 버튼을 누를 때 시작합니다. 도메인 연결·호스팅은 신용·체크카드 결제가 NicePay(나이스페이먼츠)에서 승인되는 즉시 이용할 수 있습니다. 홈페이지 대신 만들기는 결제가 승인되면 담당자가 만들기 시작하고 완성되면 알리며, 한 달 관리는 결제가 승인되는 즉시(이미 관리 기간이면 그 기간이 끝나는 날부터) 시작합니다.",
   legalReviewConfirmed: false,
   openAiRegionConfirmed: false,
   infrastructureRegionConfirmed: false,
@@ -229,11 +231,14 @@ const APP_PAYMENT_METHODS = "앱 안에서는 지금 판매하는 상품이 없�
 export type LegalDocumentOptions = { inApp?: boolean };
 const paymentMethods = (options: LegalDocumentOptions) => options.inApp ? APP_PAYMENT_METHODS : PAYMENT_METHODS;
 
+const SALE_FROM = HOMEPAGE_WORK_SALE_FROM.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1년 $2월 $3일");
 const PRODUCT_ITEMS = [
   `사업계획서 작성·직접 고치기·파일 내려받기: 무료(로그인 필요). 새로 작성하는 것은 이용자 한 사람당 하루 ${PLAN_FREE_DAILY_LIMIT}편까지이며, 하루에 작성할 수 있는 전체 편수가 다 차면 다음 날 작성할 수 있습니다. 하루에 쓸 수 있는 AI 작업의 양에도 한도가 있어, 한도가 차면 쓴 글은 그대로 두고 다음 날 이어서 작성할 수 있습니다`,
   `홈페이지(사업계획서로 만든 홈페이지) 만들기·수정·공개: 무료(로그인 필요). 계획서로 홈페이지 글을 채우는 AI 기능은 이용자 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}회까지 쓸 수 있습니다`,
   `${DOMAIN_PRODUCT_NAME}: ${won(DOMAIN_PRODUCT_AMOUNT)}(부가세 포함, 결제일부터 1년. 도메인 등록비는 별도)`,
   `${DOMAIN_PURCHASE_PRODUCT_NAME}: ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(부가세 포함, 결제일부터 1년. 연결·호스팅 ${won(DOMAIN_PRODUCT_AMOUNT)}에 .com·.kr·.co.kr 주소의 첫해 등록비 ${withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 더한 금액)`,
+  `${HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(HOMEPAGE_MAKE_PRODUCT_AMOUNT)}(부가세 포함, 홈페이지 하나에 한 번. 주소(도메인) 1년과 고치기 ${HOMEPAGE_MAKE_FIX_COUNT}번 포함. ${SALE_FROM}부터 판매)`,
+  `${HOMEPAGE_CARE_PRODUCT_NAME}: ${won(HOMEPAGE_CARE_PRODUCT_AMOUNT)}(부가세 포함, ${HOMEPAGE_CARE_DAYS}일 동안 고치기 ${HOMEPAGE_CARE_FIX_COUNT}번, 자동 결제 없음. ${SALE_FROM}부터 판매)`,
 ];
 /*
  * AI 수정 토큰 — 오픈 범위(2026-10-08)에서 새로 팔지 않는다. 그래서 판매 목록(PRODUCT_ITEMS, 사업자 정보의 '판매 사이트 정보')에는
@@ -262,6 +267,23 @@ const DOMAIN_PURCHASE_REFUND_ITEMS = [
   "도메인을 등록하기 전에 요청하면 전액 환불합니다.",
   `등록한 뒤에는 결제 금액에서 첫해 등록비 ${withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 뺀 금액(지금 가격이면 ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT - DOMAIN_PURCHASE_REGISTRATION_AMOUNT)})에 위 도메인 연결·호스팅 기준(연결 완료 후 7일 이내 전액, 그 뒤 남은 개월 수만큼 월할)을 적용합니다.`,
   "환불하면 홈페이지 연결과 호스팅이 종료되며, 등록한 도메인은 이용자 소유로 남습니다.",
+];
+
+/* 홈페이지 대신 만들기 · 한 달 관리 — 단계와 환불 셈은 lib/landing/homepage-work.ts 와 같다(scripts/rule-homepage-make.test.ts) */
+const HOMEPAGE_WORK_ITEMS = [
+  `${HOMEPAGE_MAKE_PRODUCT_NAME} 상품은 담당자가 이용자의 사업 정보와 적어 주신 바라는 점에 맞춰 홈페이지 하나를 만들어 드리는 일입니다. 만든 뒤 고치기 ${HOMEPAGE_MAKE_FIX_COUNT}번, 주소(도메인) 1년, 네이버·구글 검색 등록 신청이 들어 있습니다.`,
+  "담당자는 만들거나 고치는 동안에만 이용자의 홈페이지 초안을 열어 고칩니다. 만드는 동안에는 홈페이지를 새로 공개할 수 없습니다.",
+  "이용자가 완성된 홈페이지를 확인하고 공개하면 만들기가 끝난 것으로 봅니다. 고치기는 공개하기 전에 요청합니다.",
+  "고치기 한 번은 이용자가 한 번에 모아 적은 글·사진·색·배치 수정 요청 하나입니다. 예약이나 결제 같은 기능을 새로 만드는 일은 들어 있지 않습니다.",
+  `주소는 공개한 뒤 이용자가 고르며(.com·.kr·.co.kr), 이용자 명의로 등록하고 등록한 날부터 1년 동안 홈페이지에 연결해 호스팅합니다. 등록할 수 없는 주소면 다른 주소를 고를 수 있습니다. 2년째부터는 위 ${DOMAIN_PURCHASE_PRODUCT_NAME} 상품으로 이어 갑니다.`,
+  "네이버·구글 검색 등록은 신청을 대신 하는 일입니다. 검색 결과에 나오는 시기와 순서는 네이버·구글이 정하며 오늘창업이 보장하지 않습니다.",
+  `${HOMEPAGE_CARE_PRODUCT_NAME} 상품은 대신 만들기로 만든 홈페이지에 ${HOMEPAGE_CARE_DAYS}일 동안 고치기 ${HOMEPAGE_CARE_FIX_COUNT}번을 제공합니다. 자동으로 결제되지 않습니다. 끝나기 ${HOMEPAGE_CARE_RENEW_DAYS}일 전부터 이어서 살 수 있고, 그러면 끝나는 날부터 ${HOMEPAGE_CARE_DAYS}일이 더해집니다. 쓰지 않은 고치기는 다음 기간으로 넘어가지 않습니다.`,
+];
+const HOMEPAGE_WORK_REFUND_ITEMS = [
+  `${HOMEPAGE_MAKE_PRODUCT_NAME}: 공개하기 전에 요청하면 전액 환불합니다. 담당자가 만든 내용은 거두고 맡기기 전 모습으로 되돌립니다.`,
+  `${HOMEPAGE_MAKE_PRODUCT_NAME}: 공개한 뒤에는 이용자에게 맞춰 만든 일이 끝난 것이므로 만든 값은 단순 변심으로 환불하지 않습니다(전자상거래법 제17조 제2항). 다만 주소를 아직 등록하지 않았으면 주소 몫 ${withEul(won(HOMEPAGE_MAKE_ADDRESS_AMOUNT))} 환불하고, 등록한 뒤에는 연결·호스팅 몫(${won(DOMAIN_PRODUCT_AMOUNT)})을 위 도메인 연결·호스팅 기준에 따라 등록한 날부터 셈해 환불합니다.`,
+  `${HOMEPAGE_CARE_PRODUCT_NAME}: 관리 기간 안에 요청하면 쓰지 않은 고치기만큼 환불합니다(쓰지 않았으면 전액, ${HOMEPAGE_CARE_FIX_COUNT}번 모두 썼으면 환불 없음). ${HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않습니다.`,
+  "약속한 내용과 다르게 만들었거나 고치지 않은 경우에는 고쳐 드리거나 환불합니다. 환불 수수료는 받지 않습니다.",
 ];
 
 const TOKEN_REFUND_ITEMS = [
@@ -427,8 +449,8 @@ function businessDocument(settings: PlatformLegalSettings, options: LegalDocumen
       title: "판매 사이트 정보",
       items: [
         "판매 방식: 인터넷",
-        // 오픈 범위(2026-10-08): AI 수정 토큰·맞춤 홈페이지 제작은 팔지 않는다(이미 산 토큰의 환불 기준은 아래 그대로)
-        "취급 품목: 홈페이지 도메인 연결·호스팅(사업계획서와 홈페이지 만들기는 무료)",
+        // 오픈 범위(2026-10-08): AI 수정 토큰은 팔지 않는다(이미 산 토큰의 환불 기준은 아래 그대로)
+        "취급 품목: 홈페이지 도메인 연결·호스팅, 홈페이지 제작·관리(사업계획서와 홈페이지 만들기는 무료)",
         ...PRODUCT_ITEMS,
         `결제 방법: ${paymentMethods(options)}`,
         `서비스 제공 시기: ${settings.serviceSupplyTiming}`,
@@ -438,7 +460,7 @@ function businessDocument(settings: PlatformLegalSettings, options: LegalDocumen
       paragraphs: [
         settings.refundBeforeSupply,
         settings.refundAfterSupply,
-        "도메인 연결·호스팅과 AI 수정 토큰은 남은 기간·수량에 따라 환불하며, 자세한 기준은 ‘취소·환불 기준’에서 확인할 수 있습니다.",
+        "홈페이지 대신 만들기는 공개하기 전에 전액 환불합니다. 도메인 연결·호스팅, 한 달 관리와 AI 수정 토큰은 남은 기간·수량에 따라 환불하며, 자세한 기준은 ‘취소·환불 기준’에서 확인할 수 있습니다.",
       ],
     }],
   };
@@ -446,6 +468,7 @@ function businessDocument(settings: PlatformLegalSettings, options: LegalDocumen
 
 /** 개인정보처리방침 변경 이력 (최신이 위). 방침 본문을 바꾸면 여기에 한 줄 추가한다. */
 export const PRIVACY_POLICY_HISTORY = [
+  { date: "2027-01-12", summary: "홈페이지 대신 만들기·한 달 관리(선택 상품)의 수집 항목 추가 — 연락받을 휴대폰 번호, 바라는 점과 고칠 곳. 도메인 명의자 정보를 홈페이지 화면에서도 받음" },
   { date: "2026-12-18", summary: "홈페이지 AI 시안 그리기(선택) 추가 — Google LLC(미국)에 보내는 항목에 홈페이지 글(가게 이름·메뉴와 가격·소개 글·주소·영업시간, 전화번호 제외)을 더하고, 시안 그림 보관 기준(고르거나 홈페이지를 지우면 삭제) 추가. 사진 동의와 하나로 묶어 다시 동의를 받음" },
   { date: "2026-12-17", summary: "홈페이지 AI 사진 · 로고 만들기(선택)의 국외 이전 추가 — 받는 곳 Google LLC(미국), 이용자가 이 기능을 쓰면서 따로 동의한 경우에만 이전" },
   { date: "2026-12-09", summary: "사무실 계약 신청·세무사 상담 신청의 처리 항목·보유 기간·제3자 제공 추가" },
@@ -541,7 +564,7 @@ function overseasTransferItems(settings: PlatformLegalSettings) {
   const infraCountries = shown(countryNamesKo(settings.infrastructureCountries), "실제 Supabase 프로젝트와 Cloudflare 계약의 처리 지역 확인 후 입력");
   return [
     ...infrastructureTransferItems(settings, infraCountries),
-    "Cloudflare, Inc.(도메인 등록, privacyquestions@cloudflare.com) / 국가: 미국 / 항목: .com 도메인 구매 시 명의자 이름·이메일·휴대폰·주소 / 시기·방법: 도메인 구매 결제 직후 암호화된 통신망으로 등록 요청 / 목적: 이용자 명의 도메인 등록·관리와 등록기관의 법정 의무 이행 / 보유: 도메인 등록 기간과 등록기관이 정한 기간",
+    "Cloudflare, Inc.(도메인 등록, privacyquestions@cloudflare.com) / 국가: 미국 / 항목: .com 도메인 구매 시 명의자 이름·이메일·휴대폰·주소 / 시기·방법: 도메인 구매를 결제하거나 홈페이지 대신 만들기의 주소를 정한 직후 암호화된 통신망으로 등록 요청 / 목적: 이용자 명의 도메인 등록·관리와 등록기관의 법정 의무 이행 / 보유: 도메인 등록 기간과 등록기관이 정한 기간",
     "Google LLC(Google Play 결제 확인) / 국가: 미국 / 항목: 안드로이드 앱에서 결제한 상품 번호와 구매 토큰 / 시기·방법: 앱 안 결제 직후 암호화된 통신망으로 결제 내역 조회와 사용 처리 요청 / 목적: 결제 확인과 상품 제공 / 보유: Google Play 결제 기록 보관 기준에 따름",
     "Resend, Inc.(support@resend.com) / 국가: 미국 / 항목: 받는 사람 이메일, 메일 본문(결제·서비스 안내, 홈페이지 문의 알림) / 시기·방법: 메일 발송 시 암호화된 통신망으로 전송 / 목적: 서비스 이메일 발송 / 보유: 발송 기록 확인에 필요한 기간",
     aiTransferPolicyLines(settings).overview,
@@ -566,7 +589,8 @@ function privacyDocument(settings: PlatformLegalSettings): LegalDocument {
           "결제(카드): 주문번호, 상품명, 금액·상태, 결제일시, 구매자 이메일, 결제대행사 거래번호와 승인 결과(카드사명, 일부가 가려진 카드번호, 승인번호, 할부 개월) - 결제 확인, 취소·환불과 분쟁 대응. 전체 카드번호, 유효기간, CVC와 카드 비밀번호는 결제대행사(나이스페이먼츠)가 직접 처리하며 오늘창업은 수집·저장하지 않습니다.",
           "결제(앱 안 결제): 주문번호, 상품명, 금액·상태, 결제일시, 구매자 이메일, App Store·Google Play 거래번호와 결제 환경(실결제·시험 결제) - 결제 확인과 상품 제공, 환불·분쟁 대응. 카드번호 등 결제수단 정보는 Apple·Google이 직접 처리하며 오늘창업은 받지 않습니다.",
           "결제(이전 계좌이체 주문): 주문번호, 금액·상태, 입금자명, 연락처, 현금영수증 종류와 발급 식별정보 - 입금 확인, 현금영수증 발급, 취소·환급과 분쟁 대응. 계좌 비밀번호나 인터넷뱅킹 인증정보는 수집하지 않습니다.",
-          "도메인 구매 대행(선택): 원하는 주소, 등록 명의자 이름·이메일·연락처·주소 - 이용자 명의 도메인 등록과 갱신. 이 상품의 결제 화면에서 받습니다.",
+          "도메인 구매 대행(선택): 원하는 주소, 등록 명의자 이름·이메일·연락처·주소 - 이용자 명의 도메인 등록과 갱신. 이 상품의 결제 화면에서 받으며, 홈페이지 대신 만들기에 든 주소는 홈페이지 화면에서 받습니다.",
+          `${HOMEPAGE_MAKE_PRODUCT_NAME}·${HOMEPAGE_CARE_PRODUCT_NAME}(선택): 연락받을 휴대폰 번호, 바라는 점, 고칠 곳 - 담당자가 홈페이지를 만들고 고치는 일과 그 연락. 담당자는 만들거나 고치는 동안에만 홈페이지 초안을 엽니다. 주문 기록과 함께 보관합니다.`,
           "문자 알림(선택): 홈페이지 주인이 등록한 휴대폰 번호와 동의 시각 - 새 홈페이지 문의, 주간 리포트, 세금 신고 마감(7일·1일 전), 도메인 연결 시작 문자 발송. 번호는 홈페이지에 공개하지 않으며, 지우면 문자 알림이 멈춥니다.",
           "결제 안내 문자(선택): 결제 화면에 적은 휴대폰 번호 - 결제 완료 안내 문자 한 번 발송. 주문 기록과 함께 보관하며 다른 용도로 쓰지 않습니다.",
           "문의: 이메일 또는 대화 내용 - 고객 요청 처리",
@@ -588,7 +612,7 @@ function privacyDocument(settings: PlatformLegalSettings): LegalDocument {
         title: "3. 개인정보의 제3자 제공",
         paragraphs: ["이용자의 개인정보를 제3자에게 제공하지 않습니다. 다만 이용자가 미리 동의한 경우와 법령에 특별한 규정이 있거나 수사기관 등이 법령에 정한 절차에 따라 요구하는 경우에는 필요한 범위에서 제공할 수 있습니다."],
         items: [
-          "도메인 구매 대행을 결제하며 동의한 경우 — 제공받는 자: 도메인 등록기관(.com 은 Cloudflare, Inc.(미국 — 국외 이전 항목 참고), .kr·.co.kr 은 ㈜가비아 등. 실제 등록한 기관은 등록 완료 때 알립니다) / 목적: 이용자 명의 도메인 등록·관리와 등록기관의 법정 의무 이행(도메인 등록정보 관리 등) / 항목: 등록 명의자 이름, 이메일, 연락처, 주소 / 보유: 도메인 등록 기간과 등록기관이 정한 기간. 동의하지 않으면 도메인 구매 대행을 이용할 수 없고, 직접 산 도메인의 연결 상품은 그대로 이용할 수 있습니다.",
+          "도메인 구매 대행을 결제하거나 홈페이지 대신 만들기의 주소를 정하며 동의한 경우 — 제공받는 자: 도메인 등록기관(.com 은 Cloudflare, Inc.(미국 — 국외 이전 항목 참고), .kr·.co.kr 은 ㈜가비아 등. 실제 등록한 기관은 등록 완료 때 알립니다) / 목적: 이용자 명의 도메인 등록·관리와 등록기관의 법정 의무 이행(도메인 등록정보 관리 등) / 항목: 등록 명의자 이름, 이메일, 연락처, 주소 / 보유: 도메인 등록 기간과 등록기관이 정한 기간. 동의하지 않으면 도메인 구매 대행을 이용할 수 없고, 직접 산 도메인의 연결 상품은 그대로 이용할 수 있습니다.",
           "이용자가 대행을 맡겨 승인한 경우 — 이용자가 고른 사이트(예: 신청·예약 사이트)에 이용자가 승인한 값이 이용자 이름으로 입력·제출됩니다. 이는 이용자 본인의 요청에 따른 전달이며, 그 사이트에서의 처리는 그 사이트의 개인정보처리방침을 따릅니다.",
           "사무실 계약 신청 — 제공받는 자: 이용자가 고른 사무실 업체 / 항목: 이름, 휴대폰 번호, 이메일, 신청서에 고른 칸 / 목적: 계약 안내 / 회사가 이용자에게 연락해 확인한 뒤에 제공하며, 보유 기간은 그 업체의 처리방침을 따릅니다.",
           "세무사 상담 신청 — 제공받는 자: 이용자가 고른 세무사 / 항목: 이름, 휴대폰 번호, 신청서에 고른 칸 / 목적: 세무 상담 / 이용자가 세무사를 고른 뒤에만 제공하며, 회사는 세무사에게서 소개 대가를 받지 않습니다.",
@@ -753,7 +777,7 @@ function termsDocument(settings: PlatformLegalSettings, options: LegalDocumentOp
       { title: "1. 목적과 적용", paragraphs: ["이 약관은 운영자와 이용자 사이의 서비스 이용 조건, 권리와 책임을 정합니다. 결제 화면에 별도로 표시한 상품명, 금액, 제공 시기와 환불 조건도 계약 내용에 포함됩니다."] },
       { title: "2. 계정", items: ["이용자는 본인의 이메일 또는 카카오·구글·애플 계정으로 가입하고 자신의 계정을 안전하게 관리해야 합니다.", "타인의 계정을 사용하거나 계정을 양도할 수 없습니다.", "계정 분실 시 이메일 계정 복구 절차를 이용할 수 있습니다.", "만 14세 미만은 가입할 수 없습니다. 만 19세 미만 미성년자가 법정대리인의 동의 없이 유료 상품을 결제한 경우 본인 또는 법정대리인이 그 계약을 취소할 수 있습니다(민법)."] },
       { title: "3. 서비스 제공", items: ["로그인한 회원은 AI 비서 대화(웹 검색, 사진·파일 첨부, 대신 하기, 예약한 일 포함)를 대화 요금 없이 이용할 수 있습니다. 다만 하루에 쓸 수 있는 대화 수와 맡긴 일 시작 수에 한도가 있으며, 남은 횟수는 ‘내 설정’의 사용량에서 볼 수 있습니다.", "하루 한도와 무료로 제공하는 범위는 비용과 서비스 상황에 따라 바뀔 수 있습니다. 이용자에게 불리하게 바꿀 때는 ‘16. 약관 변경’에 따라 미리 알리며, 이미 결제한 상품의 제공 범위는 줄이지 않습니다.", `아이디어 탐색과 사업 방향 정리는 사업자등록 여부와 관계없이 무료로 이용할 수 있습니다. 사업계획서도 로그인한 회원에게 무료로 작성해 드리며, 직접 고치기와 파일 내려받기도 무료입니다. 새로 작성하는 것은 회원당 하루 ${PLAN_FREE_DAILY_LIMIT}편까지이고, 모든 회원이 하루에 작성한 수가 정해진 양에 이르면 다음 날부터 다시 작성할 수 있습니다.`, `서비스 제공 시기: ${settings.serviceSupplyTiming}`, "예전에 결제한 사업계획서는 결제 후 사업계획서 작성이 시작된 때가 맞춤 디지털 결과물 작성(제공) 개시 시점입니다.", "사용자의 입력과 승인에 따라 추천, 보고서, 사업계획서, 판매 페이지와 실행 안내를 제공합니다.", "베타 기능은 예고 후 변경될 수 있으나 이미 결제한 상품의 핵심 제공 범위를 일방적으로 축소하지 않습니다."] },
-      { title: "4. 상품, 가격과 결제", items: [...PRODUCT_ITEMS, TOKEN_PRICE_ITEM, options.inApp ? `결제 방법: ${APP_PAYMENT_METHODS}. 예전에 앱 안에서 결제한 주문의 결제수단 정보는 Apple·Google이 직접 처리했으며 오늘창업은 받지 않았습니다.` : `결제 방법: ${PAYMENT_METHODS}. 카드 결제는 결제대행사 화면에서 이뤄지며 오늘창업은 카드번호 등 결제수단 정보를 받지 않습니다.`, "도메인 연결·호스팅과 AI 수정 토큰은 결제할 때 고른 사업의 홈페이지에서만 사용할 수 있고 다른 홈페이지나 다른 계정으로 옮길 수 없습니다."] },
+      { title: "4. 상품, 가격과 결제", items: [...PRODUCT_ITEMS, TOKEN_PRICE_ITEM, options.inApp ? `결제 방법: ${APP_PAYMENT_METHODS}. 예전에 앱 안에서 결제한 주문의 결제수단 정보는 Apple·Google이 직접 처리했으며 오늘창업은 받지 않았습니다.` : `결제 방법: ${PAYMENT_METHODS}. 카드 결제는 결제대행사 화면에서 이뤄지며 오늘창업은 카드번호 등 결제수단 정보를 받지 않습니다.`, "도메인 연결·호스팅, 홈페이지 대신 만들기, 한 달 관리와 AI 수정 토큰은 결제할 때 고른 사업의 홈페이지에서만 사용할 수 있고 다른 홈페이지나 다른 계정으로 옮길 수 없습니다."] },
       { title: "5. 인공지능 결과", paragraphs: ["일부 결과는 생성형 인공지능이 작성한 초안입니다. 이용자는 실제 사업에 사용하기 전에 사실관계, 수치, 권리침해 여부와 관계 법령을 확인해야 합니다. AI의 답은 법률·세무·노무·회계 전문가의 자문이 아니며, 웹 검색으로 찾은 내용도 원문이 틀리거나 바뀌었을 수 있습니다. 운영자는 고의 또는 과실이 없는 한 이용자가 확인 없이 결과를 사용해 발생한 손해를 책임지지 않습니다."] },
       { title: "6. 맞춤 제작과 환불 제한(예전에 결제한 사업계획서)", paragraphs: [settings.refundAfterSupply] },
       {
@@ -773,14 +797,14 @@ function termsDocument(settings: PlatformLegalSettings, options: LegalDocumentOp
           "2026년 11월 30일 전에 결제한 문서에 포함됐던 ‘다시 생성’ 횟수와 따로 산 추가 횟수는 이날부터 쓸 수 없으며, 따로 산 추가 횟수 중 쓰지 않은 횟수는 그만큼 환불을 요청할 수 있습니다.",
         ],
       },
-      { title: "8. 도메인 연결·호스팅", items: [`${DOMAIN_PRODUCT_NAME} 상품은 결제일부터 1년 동안 이용자의 도메인을 홈페이지에 연결하고 호스팅합니다.`, `${DOMAIN_PRODUCT_NAME} 상품에서 도메인 등록(구매)은 이용자가 가비아 등 등록기관에서 직접 하며, 등록비와 등록기관의 약관은 이 계약에 포함되지 않습니다.`, "기간이 끝나면 갱신을 안내하며, 갱신 전까지 홈페이지 편집이 제한될 수 있습니다.", ...DOMAIN_REFUND_ITEMS.slice(0, 3), ...DOMAIN_PURCHASE_ITEMS] },
+      { title: "8. 도메인 연결·호스팅과 홈페이지 대신 만들기", items: [`${DOMAIN_PRODUCT_NAME} 상품은 결제일부터 1년 동안 이용자의 도메인을 홈페이지에 연결하고 호스팅합니다.`, `${DOMAIN_PRODUCT_NAME} 상품에서 도메인 등록(구매)은 이용자가 가비아 등 등록기관에서 직접 하며, 등록비와 등록기관의 약관은 이 계약에 포함되지 않습니다.`, "기간이 끝나면 갱신을 안내하며, 갱신 전까지 홈페이지 편집이 제한될 수 있습니다.", ...DOMAIN_REFUND_ITEMS.slice(0, 3), ...DOMAIN_PURCHASE_ITEMS, ...HOMEPAGE_WORK_ITEMS, ...HOMEPAGE_WORK_REFUND_ITEMS] },
       { title: "9. AI 수정 토큰", items: TOKEN_REFUND_ITEMS },
       { title: "10. 이용자의 콘텐츠와 권리", paragraphs: ["이용자가 입력한 콘텐츠의 권리는 이용자에게 남습니다. 이용자는 서비스 제공에 필요한 범위에서 해당 콘텐츠를 처리할 권한을 운영자에게 부여합니다. 타인의 저작권, 상표권, 개인정보를 침해하는 내용을 입력해서는 안 됩니다."] },
       { title: "11. 금지행위", items: ["서비스 또는 계정의 부정 사용", "보안 우회, 과도한 자동 요청, 역공학", "불법·기만적 사업이나 타인의 권리를 침해하는 결과물 제작", "생성 결과를 전문가의 확정 판단으로 허위 표시하는 행위", "남의 계정·로그인 정보를 금고에 맡기거나, 대행으로 남의 이름으로 신청·제출하게 하는 행위", "대행이나 예약한 일로 광고성 메시지를 대량으로 보내거나, 다른 사이트에 과도한 요청을 보내는 행위", "친구 요청·초대에 남을 사칭하는 이름을 쓰거나, 원하지 않는 상대에게 요청을 거듭 보내는 행위"] },
       { title: "12. 이용 종료", paragraphs: ["이용자는 계정 삭제를 요청할 수 있습니다. 운영자는 중대한 약관 위반이나 서비스 보안 위험이 있는 경우 사전 통지 후 이용을 제한할 수 있으며, 긴급한 위험은 먼저 제한한 뒤 사유를 알릴 수 있습니다."] },
       { title: "13. 책임과 분쟁", paragraphs: [`문의는 ${shown(settings.supportEmail)} 또는 ${shown(settings.supportPhone)}로 접수합니다. 분쟁은 먼저 협의하여 해결하고, 해결되지 않으면 관계 법령에 따른 관할 법원이나 소비자분쟁조정 절차를 이용할 수 있습니다.`] },
       ...AGENT_TERMS_SECTIONS,
-      { title: "17. 이번에 바뀐 내용", paragraphs: [`시행일 ${settings.policyEffectiveDate}: 사업계획서를 무료로 바꾸고 유료 판매를 마쳤습니다(3·4·6·7조). 이용자에게 유리한 변경이라 무료 제공은 시행일 전부터 합니다. 예전에 결제한 사업계획서의 제공 범위와 환불 기준은 그대로입니다.`] },
+      { title: "17. 이번에 바뀐 내용", paragraphs: [`시행일 ${settings.policyEffectiveDate}: ${HOMEPAGE_MAKE_PRODUCT_NAME}와 ${HOMEPAGE_CARE_PRODUCT_NAME} 상품을 새로 더했습니다(3·4·8조). 새 상품은 시행일부터 팔며, 이미 쓰고 있는 무료 기능과 도메인 상품은 그대로입니다.`, `시행일 2027-01-05: 사업계획서를 무료로 바꾸고 유료 판매를 마쳤습니다(3·4·6·7조). 이용자에게 유리한 변경이라 무료 제공은 시행일 전부터 합니다. 예전에 결제한 사업계획서의 제공 범위와 환불 기준은 그대로입니다.`] },
     ],
   };
 }
@@ -788,13 +812,13 @@ function termsDocument(settings: PlatformLegalSettings, options: LegalDocumentOp
 function refundDocument(settings: PlatformLegalSettings, options: LegalDocumentOptions = {}): LegalDocument {
   return {
     title: "취소·환불 기준",
-    summary: "사업계획서와 홈페이지 만들기는 무료입니다. 예전에 결제한 사업계획서는 작성이 시작되지 못했거나 실패하면 전액 환불되고, 작성이 시작된 뒤에는 AI 작성 비용이 들어 단순 변심 환불이 제한됩니다. 도메인 연결·AI 수정 토큰은 남은 기간·수량만큼 환불합니다. 미제공·계약 불일치·중대한 하자 등 법정 권리는 그대로 보장합니다.",
+    summary: "사업계획서와 홈페이지 만들기는 무료입니다. 예전에 결제한 사업계획서는 작성이 시작되지 못했거나 실패하면 전액 환불되고, 작성이 시작된 뒤에는 AI 작성 비용이 들어 단순 변심 환불이 제한됩니다. 홈페이지 대신 만들기는 공개하기 전에 전액 환불하고, 도메인 연결·한 달 관리·AI 수정 토큰은 남은 기간·수량만큼 환불합니다. 미제공·계약 불일치·중대한 하자 등 법정 권리는 그대로 보장합니다.",
     effectiveDate: settings.policyEffectiveDate,
     sections: [
       { title: "1. 서비스 제공 시기", paragraphs: [settings.serviceSupplyTiming] },
       { title: "2. 예전에 결제한 사업계획서: 작성이 시작되지 못했거나 실패한 경우", paragraphs: [settings.refundBeforeSupply] },
-      { title: "3. 예전에 결제한 사업계획서: 작성이 시작된 뒤", paragraphs: [settings.refundAfterSupply, "아래 도메인 연결·호스팅과 AI 수정 토큰은 이 제한 대신 각 항목의 기준을 따릅니다."] },
-      { title: "4. 결제 전 확인 방법", paragraphs: ["사업계획서와 홈페이지, AI 비서 대화는 무료라 결제할 것이 없습니다. 도메인 연결은 결제 화면에서 금액과 이용 기간, 환불 기준을 확인하고 동의한 뒤 결제합니다."] },
+      { title: "3. 예전에 결제한 사업계획서: 작성이 시작된 뒤", paragraphs: [settings.refundAfterSupply, "아래 도메인 연결·호스팅, 홈페이지 대신 만들기·한 달 관리와 AI 수정 토큰은 이 제한 대신 각 항목의 기준을 따릅니다."] },
+      { title: "4. 결제 전 확인 방법", paragraphs: ["사업계획서와 홈페이지, AI 비서 대화는 무료라 결제할 것이 없습니다. 도메인 연결과 홈페이지 대신 만들기·한 달 관리는 결제 화면에서 금액과 이용 기간, 환불 기준을 확인하고 동의한 뒤 결제합니다."] },
       { title: "5. 하자와 계약 불이행", paragraphs: ["약정한 핵심 결과물이 제공되지 않거나 표시·광고 또는 계약 내용과 다르게 제공된 경우, 정상적으로 이용할 수 없는 중대한 하자가 있고 합리적인 기간 안에 고쳐지지 않은 경우에는 관계 법령에 따라 재제공, 일부 환급 또는 전액 환급을 요청할 수 있습니다."] },
       {
         title: "6. 예전에 산 다시 생성 추가 횟수",
@@ -802,7 +826,7 @@ function refundDocument(settings: PlatformLegalSettings, options: LegalDocumentO
           "다시 생성 추가 횟수는 2026년 11월 30일에 판매를 마쳤습니다. 그 전에 산 추가 횟수 중 쓰지 않은 횟수는 남은 횟수에 해당하는 금액을 환급합니다.",
         ],
       },
-      { title: "7. 도메인 연결 + 호스팅 1년", items: [...DOMAIN_REFUND_ITEMS, ...DOMAIN_PURCHASE_REFUND_ITEMS.map((item) => `${DOMAIN_PURCHASE_PRODUCT_NAME}: ${item}`)] },
+      { title: "7. 도메인 연결 + 호스팅 1년, 홈페이지 대신 만들기와 한 달 관리", items: [...DOMAIN_REFUND_ITEMS, ...DOMAIN_PURCHASE_REFUND_ITEMS.map((item) => `${DOMAIN_PURCHASE_PRODUCT_NAME}: ${item}`), ...HOMEPAGE_WORK_REFUND_ITEMS] },
       { title: "8. AI 수정 토큰", items: TOKEN_REFUND_ITEMS },
       {
         title: "9. 신청 방법과 처리",
@@ -828,7 +852,7 @@ function refundDocument(settings: PlatformLegalSettings, options: LegalDocumentO
 function inAppSettings(settings: PlatformLegalSettings): PlatformLegalSettings {
   return {
     ...settings,
-    serviceSupplyTiming: settings.serviceSupplyTiming.replace(/ ?도메인 연결·호스팅은 신용·체크카드 결제가 [^.]*\./, "").replace(/^신용·체크카드 결제는 NicePay\(나이스페이먼츠\) 결제 승인 즉시, 앱 안 결제\(App Store·Google Play\)는/, "앱 안 결제(App Store·Google Play)는"),
+    serviceSupplyTiming: settings.serviceSupplyTiming.replace(/ ?도메인 연결·호스팅은 신용·체크카드 결제가 [^.]*\./, "").replace(/ ?홈페이지 대신 만들기는 결제가 [^.]*\./, "").replace(/^신용·체크카드 결제는 NicePay\(나이스페이먼츠\) 결제 승인 즉시, 앱 안 결제\(App Store·Google Play\)는/, "앱 안 결제(App Store·Google Play)는"),
     refundBeforeSupply: /^카드 결제/.test(settings.refundBeforeSupply) || settings.refundBeforeSupply === defaultPlatformLegalSettings.refundBeforeSupply
       ? "사업계획서는 무료로 제공하므로 환불할 금액이 없습니다. 예전에 앱 안에서 결제한 주문은 결제를 처리한 스토어(App Store·Google Play)에 취소·환불을 신청합니다. 사업계획서 작성이 시작되지 못했거나 실패했다면 전액 환불 대상입니다."
       : settings.refundBeforeSupply,

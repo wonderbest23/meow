@@ -28,7 +28,7 @@ function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[\s;{}(),])\/\/[^\n]*/g, "$1");
 }
 /* 우리 상품 값 — 지금 가격표 값과 옛 가격. 사업 예시 숫자(빵 5,000원 등)는 상품 값이 아니라 그냥 둔다 */
-const productPrices = new Set<number>([table.PACKAGE_AMOUNT, table.DOMAIN_PRODUCT_AMOUNT, table.DOMAIN_PURCHASE_PRODUCT_AMOUNT, table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT, table.CUSTOM_HOMEPAGE_FROM_AMOUNT]);
+const productPrices = new Set<number>([table.PACKAGE_AMOUNT, table.DOMAIN_PRODUCT_AMOUNT, table.DOMAIN_PURCHASE_PRODUCT_AMOUNT, table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT, table.CUSTOM_HOMEPAGE_FROM_AMOUNT, table.HOMEPAGE_MAKE_PRODUCT_AMOUNT, table.HOMEPAGE_CARE_PRODUCT_AMOUNT]);
 const OLD_PRICES = [49_000, 19_000, 59_000, 79_000, 199_000, 68_000, 14_900, 149_000];
 const isProductPrice = (value: number) => productPrices.has(value) || OLD_PRICES.includes(value);
 function koreanWon(text: string): number {
@@ -109,10 +109,19 @@ rule("a-2) 검사기 스스로 확인 — 가격표를 안 불러오는 화면�
   assert.deepEqual(wonTextProblems(`const a = "사업계획서 9900원"; const b = '49000 원';`), ["금액 글자 '9900원'", "금액 글자 '49000 원'"], "쉼표 없는 금액도");
   assert.ok(everyFile.includes("app/plan/PlanGate.tsx"), "PlanGate 가 검사 대상");
 });
+/*
+ * 다른 회사 · 손님 가게의 값이 우리 상품 값과 우연히 같은 자리 — 그 파일의 그 값 하나만 뺀다(그 파일의 나머지 상품 값은 그대로 걸린다).
+ */
+const OTHER_COMPANY_PRICES = new Map<string, { value: number; why: string }>([
+  ["lib/agent/offices.ts", { value: 99_000, why: "제휴 사무실의 공개 요금" }],
+  ["app/dev/talk-cards/TalkCardsFixture.tsx", { value: 99_000, why: "개발용 비교 카드 견본(세무사 · 법무 · 상표 업체 요금)" }],
+  ["lib/explore/showcase-data.ts", { value: 99_000, why: "찾아보기에 보이는 예시 가게의 상품 값" }],
+]);
+const otherCompany = (path: string, problem: string) => { const value = OTHER_COMPANY_PRICES.get(path)?.value.toLocaleString("ko-KR"); return Boolean(value) && (problem === `금액 글자 '${value}원'` || problem === `가격 숫자 '${value!.replaceAll(",", "_")}'`); };
 rule(`a-2) 모든 화면 · 서버 파일 ${everyFile.length}개 — 우리 상품 값을 '원' 글자로 적지 않는다(허용 목록 ${SAMPLE_DATA_ALLOWLIST.size}개)`, () => {
   assert.ok(everyFile.length > 500, `파일을 너무 적게 찾았다(${everyFile.length})`);
   for (const [path, why] of SAMPLE_DATA_ALLOWLIST) if (path !== "lib/payments/domain.ts") assert.ok(wonTextProblems(readFileSync(join(root, path), "utf8")).length > 0, `${path}(${why}): 허용 목록에 둘 까닭이 없다(걸리는 금액 없음)`);
-  const problems = everyFile.flatMap(path => wonTextProblems(readFileSync(join(root, path), "utf8")).map(problem => `${path}: ${problem}`));
+  const problems = everyFile.flatMap(path => wonTextProblems(readFileSync(join(root, path), "utf8")).filter(problem => !otherCompany(path, problem)).map(problem => `${path}: ${problem}`));
   assert.deepEqual(problems, [], "상품 값은 lib/payments/domain.ts 상수로");
 });
 
@@ -136,12 +145,20 @@ rule("a-3) 검사기 스스로 확인 — 가격표를 안 불러오는 화면�
   assert.deepEqual(numericPriceProblems(`// 예전 49000\nconst a = 1;`), []);
   assert.deepEqual(numericPriceProblems("const t = `사업계획서 ${(49000).toLocaleString()}원`;"), ["가격 숫자 '49000'"], "템플릿 식 안의 숫자도");
 });
+rule("a-2 · a-3) 검사기 스스로 확인 — 다른 회사 요금으로 뺀 파일도 그 값 말고는 그대로 잡는다", () => {
+  for (const [path, { value, why }] of OTHER_COMPANY_PRICES) {
+    assert.ok([...wonTextProblems(readFileSync(join(root, path), "utf8")), ...numericPriceProblems(readFileSync(join(root, path), "utf8"))].some(problem => otherCompany(path, problem)), `${path}(${why}): 뺄 까닭이 없다`);
+    assert.equal(otherCompany(path, `금액 글자 '${table.DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원'`), false, "다른 상품 값은 빼지 않는다");
+    assert.equal(value, table.HOMEPAGE_MAKE_PRODUCT_AMOUNT, `${path}: 우리 값이 바뀌었으면 이 줄을 지운다`);
+  }
+  assert.equal(otherCompany("app/plan/PlanGate.tsx", "금액 글자 '99,000원'"), false, "목록에 없는 화면은 그대로 잡는다");
+});
 rule("a-3) app · components · lib 모든 폴더(lib/plan-builder 포함) — 우리 상품 값과 같은 숫자 상수가 없다(값은 가격표 상수로)", () => {
   const targets = files.filter(path => path !== "lib/payments/domain.ts" && !NUMERIC_SAMPLE_ALLOWLIST.has(path) && !isSampleData(path));
   assert.ok(targets.length > 1000 && targets.includes("app/plan/PlanGate.tsx") && targets.includes("lib/plan-builder/financials.ts"), `대상 ${targets.length}`);
   /* 허용 목록은 실제로 걸리는 파일만 — 안 걸리는 파일을 두면 뜻 없는 예외가 쌓인다 */
   for (const [path] of NUMERIC_SAMPLE_ALLOWLIST) assert.ok(numericPriceProblems(readFileSync(join(root, path), "utf8")).length > 0, `${path}: 허용 목록에 둘 까닭이 없다(걸리는 숫자 없음)`);
-  const problems = targets.flatMap(path => numericPriceProblems(readFileSync(join(root, path), "utf8")).map(problem => `${path}: ${problem}`));
+  const problems = targets.flatMap(path => numericPriceProblems(readFileSync(join(root, path), "utf8")).filter(problem => !otherCompany(path, problem)).map(problem => `${path}: ${problem}`));
   assert.deepEqual(problems, [], "상품 값 숫자는 lib/payments/domain.ts 상수로");
 });
 
@@ -192,17 +209,23 @@ rule(`c) 그려지는 약관 · 사업자 정보 · 환불 기준 · FAQ ${rende
   assert.ok(terms.includes(`하루 ${table.HOMEPAGE_AI_FILL_DAILY_LIMIT}회`), "약관에 홈페이지 무료 · AI 채우기 하루 상한");
   const price = rendered.find(([label]) => label === "FAQ pay-price")![1];
   assert.ok(price.includes(won(table.DOMAIN_PRODUCT_AMOUNT)) && price.includes(`하루 ${table.PLAN_FREE_DAILY_LIMIT}편`) && price.includes("무료"), "FAQ 가격 답");
-  for (const [label, text] of rendered) for (const old of OLD_PRICES) assert.ok(!text.includes(won(old)), `${label}: 옛 가격 ${won(old)}`);
+  /* 옛 홈페이지 값과 같은 19,000원은 한 달 관리(2026-12-28)의 값으로만 — 상품 이름이 바로 앞에 붙은 그 줄을 빼면 옛 값은 하나도 없다 */
+  const carePrice = `${table.HOMEPAGE_CARE_PRODUCT_NAME}: ${won(table.HOMEPAGE_CARE_PRODUCT_AMOUNT)}`;
+  assert.ok(terms.includes(carePrice) && terms.includes(`${table.HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(table.HOMEPAGE_MAKE_PRODUCT_AMOUNT)}`), "약관에 대신 만들기 · 한 달 관리 가격");
+  for (const [label, text] of rendered) for (const old of OLD_PRICES) assert.ok(!text.replaceAll(carePrice, "").includes(won(old)), `${label}: 옛 가격 ${won(old)}`);
 });
 
 rule("d) 가격표 모양 — 정가 상수 없음 · 묶음/홈페이지 단독은 팔지 않음 · 하루 상한 한 상수 · 도메인 구매 = 연결 + 첫해 등록비", () => {
   assert.ok(!Object.keys(table).some(key => /LIST|ORIGINAL|REGULAR|DISCOUNT/.test(key)), "정가·할인 상수를 두지 않는다");
   assert.ok(!("HOMEPAGE_PRODUCT_AMOUNT" in table) && !("BUNDLE_PRODUCT_AMOUNT" in table), "홈페이지 · 묶음 가격 상수는 없다(홈페이지 무료)");
-  assert.deepEqual([...SELLABLE_PRODUCTS].sort(), ["domain", "domain-purchase"], "사업계획서는 팔지 않는다(2026-12-27 무료)");
+  assert.deepEqual([...SELLABLE_PRODUCTS].sort(), ["domain", "domain-purchase", "homepage-care", "homepage-make"], "사업계획서는 팔지 않는다(2026-12-27 무료)");
   assert.ok(!("IAP_PRODUCT_IDS" in iapProducts), "앱에서 새로 파는 상품이 없다");
   for (const key of ["PLAN_FREE_DAILY_LIMIT", "PLAN_FREE_DAILY_TOTAL", "PLAN_EXTRA_DAILY_LIMIT", "PLAN_EXTRA_DAILY_TOTAL"] as const) assert.ok(Number.isInteger(table[key]) && table[key] > 0, key);
   assert.ok(Number.isInteger(table.HOMEPAGE_AI_FILL_DAILY_LIMIT) && table.HOMEPAGE_AI_FILL_DAILY_LIMIT > 0);
   assert.equal(table.DOMAIN_PURCHASE_PRODUCT_AMOUNT, table.DOMAIN_PRODUCT_AMOUNT + table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT);
+  assert.equal(productAmount("homepage-make"), table.HOMEPAGE_MAKE_PRODUCT_AMOUNT);
+  assert.equal(productAmount("homepage-care"), table.HOMEPAGE_CARE_PRODUCT_AMOUNT);
+  assert.equal(table.HOMEPAGE_MAKE_ADDRESS_AMOUNT, table.DOMAIN_PURCHASE_PRODUCT_AMOUNT, "주소 1년 몫 = 2년째 갱신 값");
   assert.equal(productAmount("domain"), table.DOMAIN_PRODUCT_AMOUNT);
   assert.equal(productAmount("domain-purchase"), table.DOMAIN_PURCHASE_PRODUCT_AMOUNT);
 });
