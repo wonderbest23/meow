@@ -100,5 +100,13 @@ const vars = (JSON.parse(read("wrangler.jsonc").replace(/^\s*\/\/.*$/gm, "")) as
     assert.ok(curls.length > 0 && curls.every((line) => /-m 30\b/.test(line) && /\|\| true\s*$/.test(line)), "curl 마다 30초 제한 · 실패해도 계속(|| true)");
   });
 
+  // 2026-12-28: 코드 내려받기가 5초 대신 6분 걸린 날 20분 제한에 끊겨, 병합은 됐는데 사이트에는 올라가지 않았다. 배포는 같은 시험을 다 돌고 올리기까지 한다
+  await rule("g) 배포 시간 제한 — 같은 시험을 도는 PR 검사의 제한보다 짧지 않다", () => {
+    const limitOf = (path: string, job: string) => { const flow = read(path), at = flow.search(new RegExp(`^  ${job}:$`, "m")); assert.ok(at > 0, `${path} ${job}`); return Number(flow.slice(at).match(/timeout-minutes:\s*(\d+)/)?.[1]); };
+    assert.ok(read(".github/workflows/deploy.yml").includes("scripts/reliability-tests.mts"), "배포 앞에 전체 시험을 돈다");
+    const deploy = limitOf(".github/workflows/deploy.yml", "deploy"), checks = limitOf(".github/workflows/pr-checks.yml", "checks");
+    assert.ok(deploy >= checks, `배포 ${deploy}분 · PR 검사 ${checks}분`);
+  });
+
   if (failures.length) { console.log(`\n${failures.length}개 규칙 실패`); process.exitCode = 1; }
 })();

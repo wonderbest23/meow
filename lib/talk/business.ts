@@ -123,6 +123,8 @@ export const guessedRowText = (row: { label: string; value: string }): string =>
 export const GUESSED_NOTE = `The rows below, each marked (${GUESSED_ROW_MARK}), are the service's own guesses - the founder never said them. Never state one as a fact about the founder (something the founder has, does, uses or sells through). If one matters to your answer, put it as a condition ("…하신다면") or say that it is only a guess ("짐작으로 잡아 둔 값이에요").`;
 
 /** AI 에게 주는 사업 상태 한 덩어리 — 손님 말마다 맨 앞에 붙는다(서버가 만든 자료). 사업이 없으면 없다고 적는다 */
+/** 손님이 앞서 직접 말해 저장된 줄(짐작은 뺀다) — 공통 기준의 ② 에 그대로 싣는다(lib/talk/common-base.ts) */
+export const savedRows = (business: Pick<TalkBusiness, "known"> | null): string[] => (business?.known ?? []).map((row) => `${row.label}: ${row.value}`);
 export function businessState(business: TalkBusiness | null): string {
   if (!business) return "[지금 사업 상태 — 서버가 붙인 자료]\n아직 만든 사업이 없어요. The founder has not described a business yet.";
   const rows = (items: TalkRow[], text = (item: TalkRow) => `${item.label}: ${item.value}`) => (items.length ? items.map((item) => `- ${text(item)}`).join("\n") : "(none)");
@@ -135,6 +137,8 @@ export function businessState(business: TalkBusiness | null): string {
     `[save_facts 칸 이름]\n${business.keys.map((item) => `${item.key}=${item.label}`).join(", ")}`,
     ...(business.hasPlan ? ["[만들어 둔 것] 사업계획서"] : []),
     "This saved business is background for the conversation, not a checklist: do not steer toward 사업자등록, opening steps or a plan unless they ask. They may already be running it.",
+    // 2026-12-28 운영: '기록 이야기를 하지 말라'만 있고 '그 값을 쓰라'가 없어, 저장된 지역을 두고 "말씀하신 적이 없어서 비워 뒀어요"라고 했다(scripts/rule-saved-shop-used.test.ts)
+    "When they ask for something for this business, the rows under [예전에 저장해 둔 것] are facts they already told you: fill the work in with them, without asking again. A fact may sit inside a long sentence - the shop name and the area are often in 사업 소개. Never write that they have not told you something those rows hold, and never leave it blank, even if an earlier reply left it blank. What they say in this conversation wins over a saved row.",
     "Never talk about this saved record in your reply (no \"저장된 사업은 …\", no \"기록에는 …\", no saying what was or was not saved), and never present it as something the founder just said (no \"말씀하신 …\" unless they said it in this conversation). If the founder now talks about a different business, answer about what they said now; do not list saved rows that do not answer the request.",
   ].join("\n");
 }

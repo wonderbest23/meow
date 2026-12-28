@@ -244,7 +244,8 @@ export function placeTally(rows: readonly PriceRow[]): { rows: number; places: n
 export type PriceCheck = { accepted: PriceRow[]; dropped: { not_searched: number; no_price: number; incomplete: number } };
 /** AI 가 넘긴 줄의 원래 차례 — 섞인 줄에서 몫을 떼어 낸 뒤 그 차례에서 다시 세운다(kindRows · 떼어 낸 줄이 따로 적은 줄과 같은 자리에 서게) */
 const INPUT_ORDER = new WeakMap<object, number>();
-/** AI 가 넘긴 줄 거르기 — 이름 · 가격 글이 있고, 가격에 숫자가 있고, 주소가 이번 차례 검색에 나온 줄만(주소는 검색에 나온 그대로로 바꾼다). 같은 업체 · 주소는 한 번.
+const digitsOf = (text: string) => text.replace(/\D/g, "");
+/** AI 가 넘긴 줄 거르기 — 이름 · 가격 글이 있고, 가격에 숫자가 있고, 주소가 이번 차례 검색에 나온 줄만(주소는 검색에 나온 그대로로 바꾼다). 같은 업체 · 주소 · 값은 한 번 — 값이 다르면 다른 상품이다(scripts/rule-price-same-shop-rows.test.ts).
  * 후기 수는 그 주소의 검색 결과 글(제목 · 요약)에 '후기 N'으로 적힌 수일 때만 남긴다(lib/providers/rank.ts verifiedReviews). 순서는 한 문(rankRows) */
 export function checkPriceRows(rows: unknown, pool: SearchPool): PriceCheck {
   const out: PriceCheck = { accepted: [], dropped: { not_searched: 0, no_price: 0, incomplete: 0 } };
@@ -257,7 +258,7 @@ export function checkPriceRows(rows: unknown, pool: SearchPool): PriceCheck {
     const hit = pool.find(row.url);
     if (!hit) { out.dropped.not_searched += 1; continue; }
     if (!/\d/.test(price)) { out.dropped.no_price += 1; continue; }
-    if (out.accepted.some((seen) => seen.name === name && seen.url === hit.url)) continue;
+    if (out.accepted.some((seen) => seen.name === name && seen.url === hit.url && digitsOf(seen.whole ?? seen.price) === digitsOf(whole))) continue;
     const reviews = verifiedReviews(row.reviews, `${hit.title} ${hit.snippet}`);
     const accepted: PriceRow = { name, price, url: hit.url, ...(reviews !== undefined ? { reviews } : {}), ...(whole !== price ? { whole } : {}) };
     INPUT_ORDER.set(accepted, out.accepted.length);

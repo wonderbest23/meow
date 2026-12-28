@@ -12,7 +12,7 @@ import { maskPii } from "./pii";
  *   앞서 사장님이 하나씩 짚은 것 — 리뷰 답글이 리뷰마다 달라야 한다 · 가격 조사에 어디서 찾았는지가 없다 · 근무표에 표준과 우리 가게 맞춤이 섞여 있다 — 은 일감마다의 흠이 아니라 이 네 가지 가운데 하나가 빠진 것이었다.
  *   ⓐ 규칙   COMMON_BASE_RULE — 지침(lib/talk/prompt.ts)의 역할 바로 다음. 모든 말에 쓴다
  *   ⓞ 읽기   readTalkJob(lib/talk/read-job.ts) — 이번 말이 어느 일인지 가장 싼 읽는 AI 가 뜻으로 고른다. 일감 버튼의 말이면 바로, 못 읽으면 표의 낱말로
- *   ⓑ 재료   commonBaseState — 이번 말이 표(data/talk/common-base.json)의 일이면 그 일의 네 가지를 상태 덩어리에 싣는다(app/api/talk/route.ts). 저장된 사업 값은 상태 덩어리의 사업 칸에 이미 있다
+ *   ⓑ 재료   commonBaseState — 이번 말이 표(data/talk/common-base.json)의 일이면 그 일의 네 가지를 상태 덩어리에 싣는다(app/api/talk/route.ts). 저장된 우리 가게 값도 ② 에 그대로 놓는다(shopLines)
  *   ⓒ 쓰는 쪽  commonBaseAsk — 문서 · 미니앱을 따로 쓰는 AI 는 대화를 보지 못한다. 같은 네 가지와 손님 말을 그대로 넘긴다(lib/artifacts/author.ts)
  *   ⓓ 확인   다 쓴 문서에 ④ 가 빠졌으면 코드가 붙이고(withCommonBase — 가게 안에서 쓰는 문서만), ③ 이 빠졌으면 종이가 아니라 대화로 사장님께 알린다(mustReminder)
  *   ⓔ 초안 지키기  draftTurn — 손님이 복사해 보내는 글이면 되풀이 거르기가 초안을 건드리지 않는다(lib/talk/engine.ts)
@@ -94,12 +94,21 @@ const goal = (hit: JobHit) => `① 하려는 것 — ${list(EXPLORE_TASK_DETAILS
 const outLine = (job: CommonJob) => (job.out ? [`${OUT_MARK} — 손님이 그대로 복사해 보낸다. 보낼 글만 한 덩어리로 두고, 근거 · 주의 · 물을 것은 글 밖에 짧게 적는다.`] : []);
 /** 날짜가 걸리는 부탁(휴무 · 근무표 · 행사)에 바로 채울 수 있는 확인된 날 — '확인한 것만 쓰라'고만 하면 날짜가 통째로 빈다 */
 const calendar = (today: string, said: readonly string[]) => { const line = holidayLine(today, said.slice(-SAID_LINES).join(" ")); return line ? [`${line}. 이 날에 관한 부탁이면 이 날짜로 채우고 바꿀 수 있다고 짧게 말한다.`] : []; };
-type Look = { today: string; held?: ReadonlySet<string>; /** 읽는 AI 가 고른 일 */ read?: JobRead; /** 읽으려 했는데 못 읽은 차례(늦음 · 실패) */ missed?: boolean; /** 저장된 가게가 아닌 다른 가게의 일(lib/talk/business-line.ts aboutOtherShop) */ otherShop?: boolean };
+type Look = { today: string; held?: ReadonlySet<string>; /** 읽는 AI 가 고른 일 */ read?: JobRead; /** 읽으려 했는데 못 읽은 차례(늦음 · 실패) */ missed?: boolean; /** 저장된 가게가 아닌 다른 가게의 일(lib/talk/business-line.ts aboutOtherShop) */ otherShop?: boolean; /** 손님이 앞서 말해 저장된 우리 가게 값(lib/talk/business.ts savedRows) */ shop?: readonly string[] };
 /** ② 의 머리 — 다른 가게 일에 저장된 가게의 값을 섞지 않는다 */
 const OWN_MIXED = "아래에는 손님 자기 가게 이야기도 섞여 있을 수 있다: 그 다른 가게에 대해 한 말만 그 가게의 사실로 쓰고, 손님 자기 가게의 메뉴 · 값 · 쉬는 날은 쓰지 않는다";
 const OTHER_MIXED = "다른 가게에 대해 한 말은 우리 가게의 사실로 쓰지 않는다";
 const OTHER_SHOP = "② 그 가게(저장된 사업이 아니라 손님이 이 대화에서 말한 다른 가게 — 저장된 사업의 이름 · 메뉴 · 값은 쓰지 않는다)";
 
+/**
+ * ② 의 값 — 무엇이 결과를 정하는지만 적고 값이 없으면 AI 는 앞 답을 따라 비워 둔다(2026-12-28 운영: 소개 글에 이름과 지역이 있는데 "말씀하신 적이 없어서 비워 뒀어요").
+ * 값은 손님 말 그대로 둔다 — 이름 · 지역을 낱말 규칙으로 뽑아내지 않는다(뜻은 AI 가 읽는다). 규칙 시험: scripts/rule-saved-shop-used.test.ts
+ */
+const shopLines = (shop: readonly string[]) => (shop.length ? [
+  "저장된 값(손님이 앞서 직접 말해 둔 것) — 필요한 칸은 여기서 찾아 채운다. 가게 이름 · 지역처럼 긴 문장 속에 있는 것도 꺼내 쓴다. 여기 있는 것을 두고 '말씀하신 적이 없다'고 하지 않는다. 앞 답이 비워 두었어도 이번에는 채운다. 이 대화에서 한 말이 이 값과 다르면 새 값을 쓴다. 이 가게가 아닌 다른 가게(새로 여는 다른 가게도)의 일이면 쓰지 않는다.",
+  // 한 줄에 하나 — 소개 글 속 줄바꿈이 이 칸의 머리글('밖으로 보내는 글')처럼 읽히지 않게
+  ...shop.map((row) => `- ${row.replace(/\s+/g, " ").trim()}`),
+] : []);
 /**
  * 못 읽은 차례의 ③ — 확인한 줄을 모두, 어느 일의 것인지와 함께. 고르는 것은 답하는 AI 다(뜻은 AI 가 읽고 코드는 근거를 댄다).
  * ① · ② · ④ 는 지침(COMMON_BASE_RULE)만으로도 할 수 있지만 ③ 은 '상태 덩어리에 있는 것만 쓰라'고 해 두어서, 칸이 비면 아는 것도 말하지 못한다.
@@ -122,6 +131,7 @@ export function commonBaseState(said: readonly string[], look: Look): string {
     `${COMMON_BASE_HEAD} ${job.name} — 쓰기 전에 아래 네 가지를 나란히 놓고 함께 본다. ${missed.length ? "낱말로 짐작한 일이라, 이번 말이 이 일이 아니면 ③ 만 본다." : "이번 말이 이 일이 아니면 이 칸은 없는 것으로 본다."}`,
     goal(hit),
     `${look.otherShop ? OTHER_SHOP : "② 우리 가게"} — 결과를 정하는 것: ${list(job.own ?? [])}. ${look.otherShop ? "말한 것은" : "말했거나 저장된 것은"} 그대로 쓰고 다시 묻지 않는다.${job.each ? ` ${job.each}.` : ""}`,
+    ...(look.otherShop ? [] : shopLines(look.shop ?? [])),
     ...(job.form ? [`표준 칸 — ${list(job.form)}`] : []),
     ...(missed.length ? [`${MISSED_HEAD}.`, ...missed] : must.length ? ["③ 어느 가게나 지킬 것(공식 조문을 확인한 줄 — 이 일에 닿는 것만 쓴다)", ...must.map(mustRow)] : ["③ 어느 가게나 지킬 것 — 확인해 둔 줄이 없다. 법 · 규정을 말하려면 이번에 찾은 곳을 댄다."]),
     ...(job.found ? [`④ 찾은 곳 — ${job.found}.`] : []),
