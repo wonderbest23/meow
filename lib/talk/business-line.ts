@@ -1,5 +1,7 @@
 import raw from "../../data/talk/business-line.json";
 import services from "../../data/providers/services.json";
+import work from "../../data/talk/work-names.json";
+import { EXPLORE_TASKS } from "../explore/tasks";
 import { BUSINESS_KINDS } from "../plan-builder/business-kinds";
 import { jobInPlay, type JobRead } from "./common-base";
 import { isIntentLine } from "./light-questions";
@@ -54,10 +56,33 @@ const SERVICE_NAMES = (services as { services: Array<{ label: string; names?: st
   .sort((a, b) => b.length - a.length);
 const escapeName = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SERVICE_WORDS = new RegExp(SERVICE_NAMES.map(escapeName).join("|"), "gi");
-/** 글에서 찾은 세부 업종(사전의 줄 번호) — 앞선 줄이 이긴다(스터디카페가 카페보다 먼저: 찾은 낱말은 지우고 다음 줄을 본다). 맡기려는 서비스 이름은 먼저 지운다 */
+/*
+ * 맡기는 일의 이름(홈페이지 · 블로그 글 · 안내 문구 · 인테리어 업체 찾기 — 표 data/talk/work-names.json)도 손님의 사업이 아니다.
+ * 2026-12-28 운영: 치킨집 손님의 '홈페이지 초안부터 만들어 줘' 다음 말에서 홈페이지 제작을 다른 사업으로 읽어, 저장된 치킨집에 '지금 이야기하는 사업 아님'이 붙고 구인 글의 가게 위치가 비었다.
+ *   일감 버튼의 말은 우리가 쓴 말이라 통째로 뺀다. 직접 친 말은 '이름 + 사이 말 + 해 달라'로 끝까지 이어진 자리만 뺀다 — 표에 없는 말이 끼면 모르는 것이라 예전 그대로 센다.
+ *   앞뒤 낱말이 모두 아는 말(표 own · 업종 사전)일 때만 뺀다 — 모르는 낱말이 하나라도 있으면 누구 일인지 모르는 것이다('세무사인데 홈페이지 만들어 줘' · '병원 앱 만들어 줘' · '친구 홈페이지 만들어 줘'를 저장된 가게로 넘겨짚지 않는다).
+ * 규칙 시험: scripts/rule-task-is-not-business.test.ts
+ */
+const TASK_SAYS = new Set(EXPLORE_TASKS.map((task) => task.say.replace(/\s+/g, "")));
+const anyOf = (...lists: string[][]) => `(?:${lists.flat().join("|")})`;
+const asked = (names: string, fill: string, act: string) => `${names}${work.particle}(?:\\s*${fill}${work.particle}){0,6}\\s*(?:${act}${work.give}|부탁[가-힣]*)`;
+const WORK_ASKED = new RegExp([
+  asked(anyOf(work.hire, work.make), anyOf(work.hireFill), anyOf(work.hireDo)),
+  asked(anyOf(work.make), anyOf(work.makeFill, work.make), anyOf(work.makeDo)),
+  `${anyOf(work.hire, work.make)}${work.mail}[가-힣 ]{0,12}?${anyOf(work.makeDo)}${work.give}`,
+].join("|"), "gi");
+const wordOf = (list: string[]) => new RegExp(`^${anyOf(list)}${work.particle}$`, "i"), OWN_WORD = wordOf([...work.own, ...work.mine]), MINE_WORD = wordOf(work.mine), SHOP_WORD = wordOf(work.shop);
+/** 아는 낱말 — 표 own · 우리(내) 가게 · 업종 사전이 아는 종류(맡기려는 서비스 이름은 kindsIn 이 지우므로 종류로 치지 않는다) */
+const knownWord = (word: string, at: number, words: string[]) => OWN_WORD.test(word) || (SHOP_WORD.test(word) && (at === 0 || MINE_WORD.test(words[at - 1]!))) || BUSINESS_KINDS.some(([test]) => word.replace(SERVICE_WORDS, " ").search(test) >= 0);
+const withoutWork = (text: string) => text.split("\n").map((line) => {
+  if (TASK_SAYS.has(line.replace(/\s+/g, ""))) return " ";
+  const rest = line.replace(WORK_ASKED, " ");
+  return rest !== line && (rest.match(/[^\s,.!?~…·ㅎㅋㅠ^]+/g) ?? []).every(knownWord) ? rest : line;
+}).join("\n");
+/** 글에서 찾은 세부 업종(사전의 줄 번호) — 앞선 줄이 이긴다(스터디카페가 카페보다 먼저: 찾은 낱말은 지우고 다음 줄을 본다). 맡기려는 서비스 이름 · 맡기는 일의 이름은 먼저 지운다 */
 function kindsIn(text: string): Set<number> {
   const found = new Set<number>();
-  let rest = text.replace(SERVICE_WORDS, " ");
+  let rest = withoutWork(text).replace(SERVICE_WORDS, " ");
   BUSINESS_KINDS.forEach(([test], index) => {
     if (rest.search(test) < 0) return;
     found.add(index);

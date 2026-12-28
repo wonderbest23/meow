@@ -20,6 +20,7 @@ import type { TalkToolContext } from "../lib/talk/tools";
  *   6) 근거  지킬 것마다 공식 주소 · 확인한 날 · 끝나는 날 · 날마다 다시 읽기
  *   7) 초안  손님이 복사해 보내는 글을 거르기가 지우지 않는다(가게 이름 줄 · 글마다 같은 맺음말)
  *   9) 읽기  이번 말이 어느 일인지 뜻으로 — 편하게 친 말 70개 가운데 낱말은 1개만 맞혔다
+ *   10) 못 읽은 차례  읽는 AI 가 늦거나 실패해도 지킬 것이 비지 않는다 — 확인한 줄을 모두 건네고 답하는 AI 가 뜻으로 고른다(2026-12-28 운영 첫 마디: 최저임금을 못 짚음)
  * 실제 AI · 네트워크 0
  */
 const failures: string[] = [];
@@ -408,8 +409,10 @@ async function main() {
       assert.deepEqual(await readTalkJob(config, ["리뷰 봐 줘", "손님 번호는 010-1234-5678이고 주민번호 900101-1234567, 별로였다고 써놨어 뭐라고 해"]), { task: "review-reply", shop: "mine" });
       assert.equal(asked.length, 1); const body = asked[0]!.body, sent = JSON.stringify(body);
       assert.equal(body.model, modelFor("reader")); assert.ok(!sent.includes("900101-1234567"), "주민등록번호 모양은 가린다");
-      assert.deepEqual(body.output_config.format.schema.properties.task.enum.toSorted(), [...ready.map((task) => task.id), "none"].toSorted(), "표에 있는 답만 고른다");
-      assert.deepEqual(body.output_config.format.schema.properties.shop.enum.toSorted(), ["mine", "new", "none", "other"], "누구 가게 일인지도 함께");
+      // 답 모양은 지침의 글로 간다(틀을 따로 보내면 하루의 첫 마디가 준비하다 끊긴다 — scripts/rule-llm-short-wait-no-schema.test.ts). 표에 없는 답은 아래처럼 코드가 버린다
+      const shape = JSON.parse(String(typeof body.system === "string" ? body.system : body.system[0].text).split("출력 스키마: ")[1]!);
+      assert.deepEqual(shape.properties.task.enum.toSorted(), [...ready.map((task) => task.id), "none"].toSorted(), "표에 있는 답만 고른다");
+      assert.deepEqual(shape.properties.shop.enum.toSorted(), ["mine", "new", "none", "other"], "누구 가게 일인지도 함께");
       reply = says("review-reply", "other"); assert.deepEqual(await readTalkJob(config, ["친구 카페 리뷰에 답글 써줘"]), { task: "review-reply", shop: "other" });
       reply = says("none", "none"); assert.deepEqual(await readTalkJob(config, ["오늘은 비도 오고 좀 지치네요"]), { task: null, shop: "none" });
       asked.length = 0;
@@ -423,9 +426,31 @@ async function main() {
     const route = read("app/api/talk/route.ts");
     assert.match(route, /const reading = report \? null : withUsageContext\(/);
     assert.match(route, /savedAsideState\(current\?\.business \?\? null, context\.said, job\)/);
-    assert.equal(route.match(/read: job, otherShop: elsewhere/g)?.length, 2, "재료 · 문서");
+    assert.equal(route.match(/read: job, missed, otherShop: elsewhere/g)?.length, 2, "재료 · 문서");
     assert.match(route, /elsewhere = !report && aboutOtherShop\(current\?\.business \?\? null, context\.said, job\)/);
     assert.ok(route.indexOf("const reading =") < route.indexOf("await loadBusiness(") && route.indexOf("job = reading ? await reading : undefined") > route.indexOf("await loadBusiness("), "다른 준비와 나란히 — 기다리는 시간이 겹친다");
+  });
+
+  await rule("10-1) 못 읽은 차례 — 확인한 줄이 모두, 어느 일의 것인지와 함께 답하는 AI 에게 간다(문서 쓰는 AI 에게도) · 손님이 어떻게 말했든", () => {
+    const all = base.COMMON_JOBS.flatMap((job) => (job.must ?? []).map((id) => ({ job, id })));
+    assert.ok(all.length > 20);
+    for (const said of ["1월부터 일할 평일 저녁 알바 구하는 글 써줘요. 5시부터 9시까지고 시급은 10500원이요", "별로였다는데 뭐라고 하지", "단골들한테 새 메뉴 나왔다고 쫙 돌리고 싶은데", "직원 주간 근무표를 짜 줘"]) {
+      const state = base.commonBaseState([said], { ...LOOK, missed: true }), ask = base.commonBaseAsk({ ...LOOK, said: [said], missed: true });
+      for (const { job, id } of all) for (const row of standardsFor([id], TODAY, undefined, [said])) for (const [where, text] of [["답하는 AI", state], ["문서 쓰는 AI", ask]] as const) {
+        const line = text.split("\n").find((item) => item.includes(row.say));
+        assert.ok(line, `${where} 「${said}」 ${id}`); assert.ok(line.includes(row.law), `${id} 근거`);
+        if (where === "답하는 AI" && !base.jobOf(said)) assert.ok(line.includes(job.name), `${id} — ${job.name} 의 줄이라고 적는다`);
+      }
+      assert.ok(state.startsWith(base.COMMON_BASE_HEAD), said);
+    }
+    assert.match(base.commonBaseState(["1월부터 일할 평일 저녁 알바 구하는 글 써줘요. 시급은 10500원이요"], { ...LOOK, missed: true }), /2027년 1월 1일부터 10,700원/);
+  });
+  await rule("10-2) 못 읽은 차례가 아니면 그대로 — 표의 일이 아니라고 읽은 말 · 읽을 까닭이 없던 인사에는 아무것도 붙지 않는다 · 숨긴 줄(held)과 끝난 줄은 못 읽은 차례에도 없다", () => {
+    for (const said of ["오늘은 비도 오고 좀 지치네요", "안녕"]) { assert.equal(base.commonBaseState([said], { ...LOOK, read: { task: null } }), ""); assert.equal(base.commonBaseState([said], LOOK), ""); }
+    const one = STANDARDS.find((row) => row.id === "min-wage")!;
+    assert.ok(!base.commonBaseState(["알바 구해요"], { ...LOOK, missed: true, held: new Set(["standard:min-wage"]) }).includes(one.say));
+    assert.ok(!base.commonBaseState(["알바 구해요"], { today: "2028-01-01", missed: true }).includes(one.say));
+    assert.match(read("app/api/talk/route.ts"), /missed = Boolean\(reading\) && !job && needsReading\(saidNow\)/, "읽으려다 못 읽은 차례만 — 버튼 말 · 첫 인사 · 결과 차례는 아니다");
   });
 
   if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exitCode = 1; } else console.log("\nrule-common-base ok");

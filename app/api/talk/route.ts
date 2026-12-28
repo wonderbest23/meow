@@ -52,7 +52,7 @@ import { policyFundState, preOpeningState } from "../../../lib/facts/policy-fund
 import { benefitState, kstDay } from "../../../lib/facts/benefits";
 import { heldBenefits, readyHeld } from "../../../lib/facts/fresh";
 import { commonBaseState, type JobRead } from "../../../lib/talk/common-base";
-import { readTalkJob } from "../../../lib/talk/read-job";
+import { needsReading, readTalkJob } from "../../../lib/talk/read-job";
 import { withUsageContext } from "../../../lib/llm/usage-context";
 import { applyCardIfAsked, withApplyEnsure } from "../../../lib/apply/asked";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
@@ -198,7 +198,7 @@ export async function POST(request: Request) {
         // 이번 말이 어느 일인지 뜻으로 읽기(lib/talk/read-job.ts) — 표의 낱말로 이미 알면 부르지 않는다. 아래 준비와 나란히 돌고, 상태 덩어리를 만들기 직전에 받는다
         const saidNow = [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message];
         const reading = report ? null : withUsageContext({ planId: turn.planId ?? undefined, ownerHash: identity.ownerHash }, () => readTalkJob(config, saidNow, abort.signal)).catch(() => undefined);
-        let job: JobRead, elsewhere = false;
+        let job: JobRead, missed = false, elsewhere = false;
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const saved = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
         // 사업 바꾸기 물음의 답 — 보기 칩 글(새 사업으로 · ○○ 이어 가기)과 정확히 같으면 코드가 받는다(AI 없이). 새 사업이면 그 문장으로 사업을 만들고 이 차례부터 그 사업.
@@ -257,7 +257,7 @@ export async function POST(request: Request) {
           ...(phone ? { phone } : {}),
           ...(integrations ? { integrations } : {}),
           // 결과물(문서 · 그림 · 미니앱) — 스위치 + 운영자에게만. 사업 메모는 손님이 말한 값 + 짐작이라고 적은 짐작 · 공통 기준의 재료(손님 말 · 찾은 곳 — lib/talk/common-base.ts)
-          artifacts: talkArtifacts({ operator: sees, config, context: { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, signal: abort.signal, business: () => talkBusinessNote(talkStore, identity.ownerHash, context.planId), base: () => ({ said: context.said, found: context.searched?.list() ?? [], today: kstDay(new Date()), held: heldBenefits(), read: job, otherShop: elsewhere }) }),
+          artifacts: talkArtifacts({ operator: sees, config, context: { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, signal: abort.signal, business: () => talkBusinessNote(talkStore, identity.ownerHash, context.planId), base: () => ({ said: context.said, found: context.searched?.list() ?? [], today: kstDay(new Date()), held: heldBenefits(), read: job, missed, otherShop: elsewhere }) }),
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
           // 예약 초안(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만. 확정은 손님 단추(/api/talk/actions)뿐(lib/schedule/tool.ts)
           schedule: scheduleToolDeps(identity, sees, { planId: () => context.planId, autonomy: autonomy ? normalizeAutonomy(autonomy) : null }),
@@ -292,6 +292,8 @@ export async function POST(request: Request) {
         //   결과 차례(맡긴 일의 보고)에는 붙이지 않는다 — 보고 글은 그 일의 이야기다
         // 표의 일이 아니라고 읽었으면 null — 못 읽은 것(undefined)과 다르다: 앞말의 일로 넘겨짚지 않는다
         job = reading ? await reading : undefined;
+        // 읽으려다 못 읽은 차례(늦음 · 실패) — 버튼 말 · 첫 인사는 읽을 까닭이 없었던 것이라 아니다. 확인한 '지킬 것'을 모두 건넨다(lib/talk/common-base.ts missedMust)
+        missed = Boolean(reading) && !job && needsReading(saidNow);
         const aside = report ? "" : savedAsideState(current?.business ?? null, context.said, job);
         // 저장된 가게가 아닌 다른 가게의 일(친구 카페의 리뷰 답글)이면 저장된 가게의 값을 재료에도 문서에도 싣지 않는다
         elsewhere = !report && aboutOtherShop(current?.business ?? null, context.said, job);
@@ -301,7 +303,7 @@ export async function POST(request: Request) {
         // (lib/facts/fresh.ts — 나눠 쓰는 판정만 잠깐 기다리고, 다시 읽기는 응답 뒤에 돈다 · 미리보기 · 시험에서는 아무것도 읽지 않는다)
         await readyHeld(new Date(), (fresh) => void keepTurnAlive(fresh)).catch(() => undefined);
         // 공통 기준 — 이번 일의 네 가지(하려는 것 · 우리 가게 · 어느 가게나 지킬 것 · 찾은 곳)를 나란히. 표의 일이 아니면 빈 글(lib/talk/common-base.ts). 결과 차례에는 붙이지 않는다
-        const baseLine = report ? "" : commonBaseState(context.said, { today: kstDay(new Date()), held: heldBenefits(), read: job, otherShop: elsewhere });
+        const baseLine = report ? "" : commonBaseState(context.said, { today: kstDay(new Date()), held: heldBenefits(), read: job, missed, otherShop: elsewhere });
         const benefitFacts = report ? "" : benefitState(turn.message, context.said, kstDay(new Date()), heldBenefits());
         const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${businessLineState(current?.business ?? null, context.said)}${aside ? `\n${aside}` : ""}${baseLine ? `\n${baseLine}` : ""}${switchLine ? `\n${switchLine}` : ""}\n${todayState(new Date())}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true, workPlace(waiting))}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}${!report && factsState(turn.message, new Date()) ? `\n${factsState(turn.message, new Date())}` : ""}${!report && policyFundState(turn.message) ? `\n${policyFundState(turn.message)}` : ""}${!report && preOpeningState(turn.message, context.said) ? `\n${preOpeningState(turn.message, context.said)}` : ""}${benefitFacts ? `\n${benefitFacts}` : ""}${supportLine ? `\n${supportLine}` : ""}`, waitLine);
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
