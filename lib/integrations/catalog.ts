@@ -66,7 +66,7 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
       { name: "apiKey", label: "API Key", pattern: "^[A-Za-z0-9_-]{8,128}$", secret: true, placeholder: "알리고 관리자 › 연동형 API › 발급키" },
       { name: "userId", label: "아이디", pattern: "^[A-Za-z0-9][A-Za-z0-9_.@-]{1,79}$", secret: false, placeholder: "알리고 로그인 아이디" },
       // 발신번호 목록 조회 API 를 알리고 문서에서 확인하지 못해 손님이 적는다(알리고에 등록한 번호여야 보내진다)
-      { name: "sender", label: "보내는 번호", pattern: "^(0\\d{1,2}-?\\d{3,4}-?\\d{4}|1\\d{3}-?\\d{4})$", secret: false, placeholder: "알리고에 등록한 발신번호" },
+      { name: "sender", label: "발신번호", pattern: "^(0\\d{1,2}-?\\d{3,4}-?\\d{4}|1\\d{3}-?\\d{4})$", secret: false, placeholder: "알리고에 등록한 발신번호" },
     ],
     check: { what: "잔여 건수 조회(돈 안 듦, 중계 서버 통과)", method: "GET", path: "https://apis.aligo.in/remain/", docs: "https://smartsms.aligo.in/admin/api/spec.html" },
     prepare: [

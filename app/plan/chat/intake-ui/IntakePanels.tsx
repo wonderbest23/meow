@@ -463,7 +463,7 @@ function CostPriceHelper({ disabled, onCommit }: { disabled: boolean; onCommit: 
   const cost = /^\d+$/.test(costText.replace(/,/g, "")) ? Number(costText.replace(/,/g, "")) : null;
   const result = cost ? suggestPriceFromCost(cost, ratio) : null;
   return <details className={styles.costHelper}>
-    <summary>가격을 모르겠다면 원가로 계산해 보기</summary>
+    <summary>원가로 가격 계산</summary>
     <p className={styles.chipHelp}>상품 1개(서비스 1건)를 만드는 데 드는 재료·포장·외주비를 넣고, 판매가에서 원가가 차지할 비율을 골라 주세요. 업종마다 다르니 내 원가 구조에 맞는 비율을 고르면 돼요.</p>
     <FieldLabel className={styles.costHelperInput}><span>1개당 원가</span><FieldGroup as="span"><input inputMode="numeric" value={costText} placeholder="예: 1500" disabled={disabled} onChange={event => setCostText(event.target.value.replace(/[^\d,]/g, ""))} /><em>원</em></FieldGroup></FieldLabel>
     <div className={styles.chipRow} role="group" aria-label="원가 비율">{COST_RATIO_PRESETS.map(value => <button key={value} type="button" className={styles.chip} aria-pressed={ratio === value} data-selected={ratio === value || undefined} disabled={disabled} onClick={() => setRatio(value)}>원가 {value}%</button>)}</div>
@@ -955,12 +955,12 @@ export function SavedNotes({ snapshot, disabled, onExtract }: { snapshot: Intake
 const STRUCTURE_AXIS_LABEL: Record<StructureAxis, string> = { payer: "결제 고객", offering: "판매 상품", delivery: "제공 방식", revenue: "수익 방식", sides: "고객 종류", license: "신고·허가" };
 const STRUCTURE_VALUE_LABEL: Partial<Record<StructureAxis, Record<string, string>>> = {
   sides: { one: "고객 한 종류", two: "파는 쪽·사는 쪽 둘 다" },
-  offering: { mixed: "여러 가지 섞음" },
+  offering: { mixed: "복합 제공" },
   delivery: { mixed: "여러 방식 섞음" },
   revenue: { mixed: "여러 방식 섞음" },
 };
 
-const JOB_TITLES: Record<"extract" | "help" | "design" | "ideas" | "edit", string> = { edit: "바꿀 내용 정리 중", extract: "저장한 메모 정리 중", design: "사업 방향 정리 중", help: "AI 답변 작성 중", ideas: "새 사업 제안 받는 중" };
+const JOB_TITLES: Record<"extract" | "help" | "design" | "ideas" | "edit", string> = { edit: "변경 내용 정리 중", extract: "저장한 메모 정리 중", design: "사업 방향 정리 중", help: "AI 답변 작성 중", ideas: "새 사업 제안 받는 중" };
 const monotonicNow = () => typeof performance !== "undefined" ? performance.now() : Date.now();
 
 /*
@@ -1222,7 +1222,7 @@ export function DesignResult({ snapshot, disabled, onName, onStartOption }: { sn
   if (operating) return <section className={styles.result} aria-label="결과" data-result-open>
     {part(askShopName ? "지금 쓰는 가게 이름을 알려 주세요" : "현재 상호명", <>
       {onName ? <form className={styles.identityCustom} onSubmit={event => { event.preventDefault(); if (shopName && (askShopName || shopName !== current)) { onName(shopName); setCustom(null); } }}>
-          <TextField aria-label="현재 상호명" maxLength={40} value={shownName} onChange={event => setCustom(event.target.value)} placeholder="간판에 적힌 이름 (예: 망원 아침빵집)" />
+          <TextField aria-label="현재 상호명" maxLength={40} value={shownName} onChange={event => setCustom(event.target.value)} placeholder="예: 망원 아침빵집" />
           <AppButton type="submit" variant="secondary" className={styles.secondaryButton} disabled={disabled || !shopName || !askShopName && shopName === current}>이 이름으로</AppButton>
         </form> : <p className={styles.resultNameText}>{businessDisplayName(current)}</p>}
       <small className={styles.identityNote}>{askShopName ? "간판·스토어에 쓰는 이름을 적으면 계획서와 홈페이지에 그 이름이 들어가요. 적기 전까지는 임시 이름으로 둬요." : "계획서와 홈페이지에 이 이름이 들어가요."}</small>

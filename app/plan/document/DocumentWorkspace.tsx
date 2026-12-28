@@ -107,7 +107,7 @@ function WritingMap({ sections, written, onJump }: { sections: Array<{ key: stri
     <div className={styles.writingMapBar} aria-hidden="true">{sections.map(section => <i key={section.key} data-s={section.done ? "done" : section.key === current ? "now" : undefined} />)}<span>{done}/{sections.length} 완료</span></div>
     <ol>{sections.map(section => {
       const state = section.done ? "done" : section.key === current ? "now" : written.has(section.key) ? "redo" : "wait";
-      const label = state === "now" ? (written.has(section.key) ? "다시 쓰는 중" : "쓰는 중") : state === "redo" ? "다시 씀" : null;
+      const label = state === "now" ? (written.has(section.key) ? "다시 작성 중" : "작성 중") : state === "redo" ? "다시 작성됨" : null;
       return <li key={section.key} data-s={state}>{state === "done" ? <button type="button" onClick={() => onJump(section.key)}><b aria-hidden="true">✓</b>{section.title}</button> : <span><b aria-hidden="true" />{section.title}{label && <em>{label}</em>}</span>}</li>;
     })}</ol>
   </nav>;
@@ -121,14 +121,14 @@ function WritingStatus({ done, total, current, slim = false }: { done: number; t
    * data-writing-card 를 달지 않는다 — 새 장 따라가기가 이 줄이 아니라 새 장 머리로 내려가게.
    */
   if (slim) return current ? <div className={styles.writingSlim} data-writing-slim="">
-    <span className={styles.writingSlimLabel}>지금 쓰는 장</span>
+    <span className={styles.writingSlimLabel}>작성 중인 장</span>
     <p className={styles.writingSlimTitle}>{current}<i className={styles.caret} aria-hidden="true" /></p>
     <div className={styles.writingLines} aria-hidden="true"><i /><i /><i /></div>
   </div> : null;
   return <div className={styles.writing} role="status" aria-live="polite" data-writing-card="">
     <div className={styles.writingHead}><strong>사업계획서를 작성하고 있어요</strong><span>{done} / {total}</span></div>
     <progress value={done} max={total || 1} aria-label="작성한 항목" />
-    {current && <p className={styles.writingNow}>지금 쓰는 중 · <b>{current}</b><i className={styles.caret} aria-hidden="true" /></p>}
+    {current && <p className={styles.writingNow}>작성 중 · <b>{current}</b><i className={styles.caret} aria-hidden="true" /></p>}
     <div className={styles.writingLines} aria-hidden="true"><i /><i /><i /></div>
     <small>창을 닫아도 계속 써요.</small>
   </div>;
@@ -181,7 +181,7 @@ function StartPath({ planId, homepage }: { planId: string; homepage: HomepageSta
  * 사업마다 달라지는 숫자는 쓰지 않는다(아직 쓰지 않은 장이라 지어낸 값이 된다). 남은 항목에 따라 말이 맞게 고른다.
  */
 function chapterGain(chapter: { name: string; items: string[] }): string {
-  const parts = ([["문제와 해결", "손님이 왜 사는지"], ["핵심 고객", "누가 사는지"], ["상품·서비스", "무엇을 팔지"], ["가격 전략", "얼마에 팔지"], ["유통 전략", "어디서 팔지"], ["비용", "돈이 얼마나 드는지"], ["홍보 전략", "어떻게 알릴지"], ["12주 할 일과 매달 볼 숫자", "12주 동안 무엇을 할지"], ["인력 전략", "누구와 일할지"]] as const).filter(([title]) => chapter.items.includes(title)).map(([, gain]) => gain);
+  const parts = ([["문제와 해결", "구매 이유"], ["핵심 고객", "주요 고객"], ["상품·서비스", "판매 상품"], ["가격 전략", "판매 가격"], ["유통 전략", "판매 채널"], ["비용", "예상 비용"], ["홍보 전략", "홍보 방법"], ["12주 할 일과 매달 볼 숫자", "12주 일정"], ["인력 전략", "인력 계획"]] as const).filter(([title]) => chapter.items.includes(title)).map(([, gain]) => gain);
   return parts.length ? parts.slice(0, 4).join(", ") : chapter.items.join(" · ");
 }
 
@@ -650,7 +650,7 @@ export default function DocumentWorkspace(props: Props) {
                 : factEditable ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={() => { setFactMode(true); }}>직접 수정</AppButton> : coachHref && <AppButton variant="primary" size="small" className={styles.noticeAction} href={coachHref}>대화로 수정</AppButton>}{facts.error && <span className={styles.factError} role="alert">{facts.error.message} {facts.error.href && <Link href={facts.error.href}>{facts.error.label}</Link>}{facts.error.retry && <AppButton type="button" variant="secondary" size="small" className={styles.factRetry} disabled={facts.busy} onClick={retryReflect}><RefreshCw size={15} aria-hidden="true" />다시 시도</AppButton>}</span>}</div>}
               {grouped.map(([name, list], index) => (continuous || chapter === index) && <div key={name} className={styles.chapter} data-changing={(studioPc && list.some(section => previews.has(section.key))) || undefined}>
                 <DocumentChapterHeading title={name} sub={props.subs?.get(name)} pc={studioPc} lead={studioPc && index === 0 ? props.identity : undefined}
-                  actions={studioPc && list.some(section => previews.has(section.key)) ? <><StatusBadge tone="info">대화로 고치는 중</StatusBadge>{chapterActions(index, name)}</> : chapterActions(index, name)} />
+                  actions={studioPc && list.some(section => previews.has(section.key)) ? <><StatusBadge tone="info">대화로 수정 중</StatusBadge>{chapterActions(index, name)}</> : chapterActions(index, name)} />
                 {/* 전체 문서 돈 이야기가 처음 나오는 장 머리 — 표를 읽기 전에 이 계획의 좋은 점을 계산 값으로 먼저 보인다(대표 결정 2026-11-13) */}
                 {props.summary?.easy && !isSample && !factMode && index === grouped.findIndex(([, items]) => items.some(section => section.key.startsWith("financials/"))) && <GoodPoints easy={props.summary.easy} />}
                 {/* 결론 카드가 맨 앞에 있으면 사업명 · 업종 · 진행 단계를 되풀이하는 표는 화면에 두지 않는다(내려받는 PDF · Word 의 양식에는 그대로) */}
@@ -681,14 +681,14 @@ export default function DocumentWorkspace(props: Props) {
                   <small>{chapter.items.join(" · ")}</small>
                 </li>)}</ol>
                 {/* PC 작업실만 여기 단추 — 휴대폰 · 좁은 화면은 아래 고정 단추가 맡는다(두 번 보이지 않게) */}
-                {studioPc && <AppButton variant="primary" className={styles.restContinue} href={props.restOutline.href}>이어서 쓰기<ChevronRight size={18} aria-hidden="true" /></AppButton>}
+                {studioPc && <AppButton variant="primary" className={styles.restContinue} href={props.restOutline.href}>이어서 작성<ChevronRight size={18} aria-hidden="true" /></AppButton>}
               </section>}
               {/* 마지막 장 끝 — 읽은 자리에서 실제 시작으로(start-path.ts). 쓰는 중 · 안 쓴 항목이 남음 · 예시에는 두지 않는다 */}
               {showNext && planId && !editing && !factMode && (continuous || chapter === grouped.length - 1) && <StartPath planId={planId} homepage={homepage} />}
               {!continuous && !studioPc && <nav className={styles.paging} aria-label="문서 장 이동"><button disabled={chapter === 0} onClick={() => selectChapter(chapter - 1)}><ChevronLeft size={18} />이전 장</button><button disabled={chapter === grouped.length - 1} onClick={() => selectChapter(chapter + 1)}>다음 장<ChevronRight size={18} /></button></nav>}
               {/* 휴대폰 · 좁은 화면: 이어 쓰기 단추를 화면 아래에 늘 붙여 둔다 — 카드를 끝까지 내려야 단추가 나왔다(대표 지적 2026-11-27) */}
               {props.restOutline && !props.writing && !factMode && !studioPc && <div className={styles.stickyContinue} data-sticky-continue>
-                <AppButton variant="primary" className={styles.stickyContinueButton} href={props.restOutline.href}>이어서 쓰기<ChevronRight size={18} aria-hidden="true" /></AppButton>
+                <AppButton variant="primary" className={styles.stickyContinueButton} href={props.restOutline.href}>이어서 작성<ChevronRight size={18} aria-hidden="true" /></AppButton>
               </div>}
               {props.writing && pane && !factMode && <WritingStatus {...props.writing} slim />}
                           </article></>}

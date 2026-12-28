@@ -63,7 +63,7 @@ assert.doesNotMatch(md, /12개월 손익 추정|흑자 전환/, "the old max-cap
 assert.equal((md.match(/```plan-chart/g) ?? []).length, 1, "one chart");
 // 서비스(단위 '건')는 포장·폐기 대신 그 밖의 건당 비용, 온라인은 포장·택배와 스토어 수수료
 const service = cashflowMarkdown(buildCashflowScenarios({ unitPrice: 150_000, unitVariableCost: 20_000, monthlyFixedCost: 600_000, capacity: "대표자 혼자 / 일주일 8건", shape: { premises: false, cycle: "visits", vat: "general" } })!);
-assert.match(service, /\| 그 밖에 한 건마다 드는 돈\(이동비·소모품 등\) \| 알아본 뒤 채움 \|/);
+assert.match(service, /\| 기타 건당 비용\(이동비·소모품 등\) \| 알아본 뒤 채움 \|/);
 assert.doesNotMatch(service, /폐기|포장/);
 assert.match(cashflowMarkdown(buildCashflowScenarios({ ...bakery, online: true })!), /\| 포장·택배 \| 알아본 뒤 채움 \|[\s\S]*\| 스토어 판매·결제 수수료 \| 알아본 뒤 채움 \|/);
 

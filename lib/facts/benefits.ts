@@ -116,8 +116,8 @@ function zoneLine(row: BenefitRow, place: Place, today: string): string {
   if (!next || !row.nextChanged || !bases.some(moves)) return close(next && pending && row.nextAlone ? `${first} ${row.nextAlone.replace("{from}", koreanDate(next.from)).replace("{note}", pending)}` : first, shown);
   // 동네마다 갈리는 곳 — 달라지는 쪽만 말한다(긴 동 이름 목록을 두 번 읽히지 않는다)
   const split = zone === "mixed" ? zoneSplit(place) : null;
-  const sides = split ? [{ base: split.is, label: `${split.part} 안은` }, { base: otherOf(split.is), label: "그 외는" }].filter((side) => moves(side.base)) : [];
-  const main = split && sides.length === 1 ? `${sides[0]!.label} ${percent(next.values[sides[0]!.base].main, "line")}` : ratesText(row, next, place, "main");
+  const sides = split ? [{ base: split.is, where: `${split.part} 안은` }, { base: otherOf(split.is), where: "그 외는" }].filter((side) => moves(side.base)) : [];
+  const main = split && sides.length === 1 ? `${sides[0]!.where} ${percent(next.values[sides[0]!.base].main, "line")}` : ratesText(row, next, place, "main");
   const note = openNote(next, split && sides.length === 1 ? [sides[0]!.base] : bases);
   // 다음 판을 말하는 글에는 그 판에서 아직 정해지지 않은 것(lineNote)도 함께 간다 — 예고 문장 바로 뒤에, '그때의 …'로(지금 판의 창업에 붙는 말로 읽히지 않게)
   const ahead = row.nextNote && pending ? ` ${row.nextNote.replace("{note}", pending)}` : "";

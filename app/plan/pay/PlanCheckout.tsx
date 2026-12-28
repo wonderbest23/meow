@@ -12,9 +12,10 @@ import { payBackHref } from "../../../lib/plan-builder/journey";
 import { Spinner } from "../PlanLoading";
 import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME } from "../../../lib/payments/domain";
 import { HOMEPAGE_WISH_MAX } from "../../../lib/landing/homepage-work";
-import { normalizePurchaseDomain, validateRegistrant } from "../../../lib/landing/domain-purchase";
+import { normalizePurchaseDomain, registrarOf, validateRegistrant } from "../../../lib/landing/domain-purchase";
 import { DomainRegistrantFields, NO_REGISTRANT } from "../../../components/domain-registrant-fields";
 import { DocLink } from "../../../components/doc-sheet";
+import { useT } from "../../../lib/i18n/client";
 import { hydrateFromServer, isSamplePlan, lastHydrationFailed } from "../../../lib/plan-builder/plan-store";
 import { MISSING_BUSINESS_TITLE } from "../../../lib/plan-builder/missing-business";
 import { fetchWithTimeout, koreanText } from "../../../lib/client/user-error";
@@ -45,7 +46,7 @@ declare global {
  */
 export default function PlanCheckout({ receiptByEmail = false, homepageWork = false }: { receiptByEmail?: boolean; /** 홈페이지 제작 · 관리를 지금 파는지 — 서버가 정한다(약관을 알린 날부터) */ homepageWork?: boolean }) {
   // 어느 사업의 홈페이지에 붙는 결제인지
-  const params = useSearchParams();
+  const params = useSearchParams(), t = useT();
   const planId = params.get("planId") ?? "";
   const planType = params.get("planType") ?? "";
   /*
@@ -308,7 +309,7 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
               { key: "aiLimitations", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },
               { key: "digitalSupply", label: "결제 즉시 제공 시작 확인" },
               { key: "refund", label: "취소·환불 기준 동의", href: "/refund", note: REFUND[product] },
-              ...(isDomainPurchase ? [{ key: REGISTRANT_KEY, label: "명의자 정보 제공 동의", href: "/privacy", note: `이름·이메일·연락처·주소를 도메인 등록기관(${/\.com$/.test(purchaseDomain ?? "") ? "Cloudflare, Inc.(미국)" : "㈜가비아 등"})에 전해요.` }] : []),
+              ...(isDomainPurchase ? [{ key: REGISTRANT_KEY, label: "명의자 정보 제공 동의", href: "/privacy", note: t(`domain.registrar.${registrarOf(purchaseDomain)}`) }] : []),
             ]} values={{ ...agreements, [REGISTRANT_KEY]: sharesRegistrant }} onChange={(next) => {
               setSharesRegistrant(Boolean(next[REGISTRANT_KEY]));
               /* 환불 기준 한 줄이 '환불 기준'과 '제공이 시작된 뒤의 환불 제한' 두 확인을 함께 받는다(도메인 구매는 명의자 정보 제공까지) — 서버는 둘 다 본다 */

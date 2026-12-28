@@ -104,7 +104,7 @@ await rule("1) 도구는 카드만 — 업체 보내기 0 · 말한 휴대폰만
   assert.equal(sends(w).length, 0, "도구는 보내지 않는다");
   const card = w.cards[0];
   assert.equal(card.mode, "text"); assert.equal(card.verb, "보내기"); assert.equal(card.site, "솔라피", "업체 이름(주소 줄 자리)");
-  assert.deepEqual(card.rows.map((row) => row.name), ["보내는 번호", "받는 사람", "글", "종류", "요금"]);
+  assert.deepEqual(card.rows.map((row) => row.name), ["발신번호", "받는 사람", "글", "종류", "요금"]);
   assert.equal(card.rows[0].value, "010-9999-0000", "보내는 번호 = 업체에 등록된 발신번호");
   assert.equal(card.rows.find((row) => row.name === "글")?.value, MESSAGE, "글 전문");
   const notSaid = await SEND_TEXT_TOOL.run!(w.context(["문자 보내 줘"]), { to: ["010-1111-2222"], text: MESSAGE }, "call-2") as Record<string, unknown>;
@@ -333,7 +333,7 @@ await rule("13) 알리고 — 문자는 알리고 먼저 · 알림톡은 솔라�
   assert.equal(out.status, "waiting_for_approval");
   const card = w.cards[0];
   assert.equal(card.site, "알리고", "연결이 둘이면 문자는 알리고 먼저");
-  assert.deepEqual(card.rows.map((row) => row.name), ["보내는 번호", "받는 사람", "글", "종류"], "알리고 요금은 확인 못 해 요금 줄 없음");
+  assert.deepEqual(card.rows.map((row) => row.name), ["발신번호", "받는 사람", "글", "종류"], "알리고 요금은 확인 못 해 요금 줄 없음");
   assert.equal(card.rows[0].value, "02-1234-5678", "보내는 번호 = 손님이 적은 번호");
   assert.equal(relaySends().length, 0, "도구는 보내지 않는다");
   const sent = await sendText(OWNER, card.ticket, w.text);

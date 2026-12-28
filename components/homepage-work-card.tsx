@@ -5,7 +5,7 @@ import { koreanText } from "../lib/client/user-error";
 import { LOCALE_TAGS, type Locale } from "../lib/i18n";
 import { useLocale, useT } from "../lib/i18n/client";
 import { HOMEPAGE_FIX_MAX } from "../lib/landing/homepage-work";
-import { normalizePurchaseDomain, validateRegistrant } from "../lib/landing/domain-purchase";
+import { normalizePurchaseDomain, registrarOf, validateRegistrant } from "../lib/landing/domain-purchase";
 import type { HomepageWorkView } from "../lib/payments/homepage-work-orders";
 import { HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT } from "../lib/payments/domain";
 import { AppButton } from "./app-button";
@@ -86,6 +86,7 @@ function AddressForm({ post, alertMissing }: { post: Post; alertMissing: boolean
   const [address, setAddress] = useState("");
   const [registrant, setRegistrant] = useState(NO_REGISTRANT);
   const [consents, setConsents] = useState<Record<string, boolean>>({});
+  const registrar = registrarOf(normalizePurchaseDomain(address));
   const agreed = Boolean(consents.agreed), alerts = Boolean(consents.alerts);
   const [asked, setAsked] = useState(false);
   const [sending, setSending] = useState(false);
@@ -104,11 +105,15 @@ function AddressForm({ post, alertMissing }: { post: Post; alertMissing: boolean
     if (failed) setError(failed);
   };
   return <form className={styles.form} onSubmit={submit}>
-    <FieldLabel><span>{t("homepage.work.address.label")}</span><TextField inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="mybrand.kr" value={address} onChange={event => setAddress(event.target.value)} /></FieldLabel>
+    <FieldLabel><span>{t("homepage.work.address.label")}</span><TextField inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="mybrand.kr" value={address} onChange={event => {
+      // 끝자리가 바뀌면 정보를 받는 곳이 바뀐다 — 앞서 한 동의는 다른 곳에 대한 것이라 다시 받는다
+      if (registrarOf(normalizePurchaseDomain(event.target.value)) !== registrar) setConsents(now => ({ ...now, agreed: false }));
+      setAddress(event.target.value);
+    }} /></FieldLabel>
     <DomainRegistrantFields value={registrant} onChange={setRegistrant} />
     {/* 등록기관에 명의자 정보를 넘기는 동의 — 서버도 이 값이 없으면 받지 않는다 */}
     <ConsentList missing={asked} items={[
-      { key: "agreed", label: t("homepage.work.address.agree"), href: "/privacy" },
+      { key: "agreed", label: t("homepage.work.address.agree"), href: "/privacy", note: t(`domain.registrar.${registrar}`) },
       ...(alertMissing ? [{ key: "alerts", label: t("homepage.work.address.alerts"), required: false }] : []),
     ]} values={consents} onChange={setConsents} />
     {error ? <FieldError role="alert">{error}</FieldError> : null}

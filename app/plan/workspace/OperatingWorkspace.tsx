@@ -277,7 +277,7 @@ export default function OperatingWorkspace({ planId, onDirtyChange, chatRecord =
           {draft.metrics.inquiries !== String(homepage.inquiries) && <> <AppButton type="button" variant="secondary" size="small" className={styles.inlineButton} onClick={() => { autoInquiries.current = String(homepage.inquiries); setDraft({ ...draft, metrics: { ...draft.metrics, inquiries: String(homepage.inquiries) } }); }}>{homepage.inquiries}건으로 입력</AppButton></>}
           {!homepage.published && " 홈페이지를 공개하면 손님 문의가 여기에 저절로 쌓여요."}
         </p>}</fieldset>
-      <fieldset disabled={busy}><legend>돌아보기와 다음 행동</legend>{([
+      <fieldset disabled={busy}><legend>결과 정리와 다음 계획</legend>{([
         ["feedback", "고객 반응", 3000], ["keep", "유지 사항", 1500], ["change", "개선 사항", 1500], ["nextAction", "다음 개선 행동", 1500], ["successCriterion", "확인 기준", 1000],
       ] as const).map(([key, label, max]) => <FieldLabel key={key}>{label}<TextArea {...fieldProps(key)} value={draft[key]} maxLength={max} rows={key === "feedback" ? 3 : 2} onChange={e => { touched(key); setDraft({ ...draft, [key]: e.target.value }); }} />{fieldError(key)}</FieldLabel>)}</fieldset>
       <div className={styles.actions}><AppButton type="submit" variant="primary" className={styles.primary} disabled={busy}><Save size={18} />{busy ? "저장 중" : "기록 저장"}</AppButton><AppButton variant="secondary" type="button" disabled={busy} onClick={closeEditor}>취소</AppButton></div>

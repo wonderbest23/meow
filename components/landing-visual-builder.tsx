@@ -95,7 +95,7 @@ function MotionPanel() {
   const current = (selected.props as { motion?: string }).motion ?? "none";
   return (
     <div className="landing-motion-panel">
-      <small>고른 칸의 등장 방식</small>
+      <small>선택한 구역의 등장 효과</small>
       {MOTION_TEMPLATES.map((item) => (
         <button
           key={item.value}

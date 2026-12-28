@@ -24,6 +24,9 @@ export function normalizePurchaseDomain(input: string): string | null {
   return `${name}.${tld}`;
 }
 
+/** 명의자 정보를 받는 등록기관 — 끝자리로 갈린다(.com 은 자동 등록, 나머지는 운영자가 등록). 동의 줄의 받는 곳이 여기서 나온다 */
+export const registrarOf = (domain: string | null): "com" | "kr" => domain?.endsWith(".com") ? "com" : "kr";
+
 export type DomainRequestStatus = "requested" | "registered";
 /*
  * 도메인 명의자 — 이용자 명의로 등록하려면 등록기관에 실명·연락처·주소가 필요하다.

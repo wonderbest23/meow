@@ -234,7 +234,7 @@ export function GenerationCard({ state, onRetry, retryDisabled = false, onOpen, 
   const narration = planNarration({ total, sections: state.sections, finishedOrder, stalled, facts: state.narration?.facts, moneyKey: state.narration?.moneyKey, reviewed: state.narration?.reviewed, maxDone: compact ? 2 : 3 });
   if (compact && !stalled) return <section className={`${styles.card} ${styles.cardLine}`} aria-label="사업계획서 작성 진행" data-generation-card data-state="running">
     {/* 한 줄만 — 지금 쓰는 항목과 몇 번째인지(2026-11-29 사장님: Claude 의 '생각 중' 한 줄처럼). 글이 써지는 건 오른쪽 계획서 칸에서 본다 */}
-    <p className={styles.cardCurrent} role="status">{current ? `‘${current.title}’ 쓰는 중` : "사업계획서 만드는 중"}<span className={styles.cardCount}>{done}/{total || "–"} 완료</span></p>
+    <p className={styles.cardCurrent} role="status">{current ? `‘${current.title}’ 작성 중` : "사업계획서 만드는 중"}<span className={styles.cardCount}>{done}/{total || "–"} 완료</span></p>
     {/* 진행은 대화 칸 한 곳에만(대표 결정 2026-11-29) — 오른쪽 계획서 칸의 진행 카드를 없앤 대신 막대를 여기 둔다 */}
     <progress className={styles.cardLineBar} value={done} max={total || 1} aria-label={`작성한 항목 ${done}/${total}`} />
   </section>;
@@ -255,8 +255,8 @@ export function GenerationCard({ state, onRetry, retryDisabled = false, onOpen, 
     {(stalled || note !== null) && <p className={styles.cardNote}>{stalled ? done ? "다 쓴 장은 저장돼 있어요." : "한 장도 쓰지 못했어요. 계속 안 되면 고객센터로 알려 주세요." : note ?? "창을 닫아도 계속 써요."}</p>}
     {/* 쓰는 중에는 '쓴 부분 보기'를 두지 않는다 — 다 쓰기 전에 장을 열어 볼 이유가 없다(대표 지적 2026-11-29). 멈췄을 때만 다시 쓰기 · 쓴 부분 보기 */}
     {stalled && <div className={styles.cardActions}>
-      <AppButton type="button" variant="primary" size="small" className={styles.cardPrimary} disabled={retryDisabled} onClick={onRetry}><RefreshCw size={15} aria-hidden="true" />남은 항목 이어서 쓰기</AppButton>
-      {onOpen && done > 0 && <AppButton type="button" variant="secondary" size="small" className={styles.cardSecondary} onClick={onOpen}>쓴 부분 보기</AppButton>}
+      <AppButton type="button" variant="primary" size="small" className={styles.cardPrimary} disabled={retryDisabled} onClick={onRetry}><RefreshCw size={15} aria-hidden="true" />남은 항목 이어서 작성</AppButton>
+      {onOpen && done > 0 && <AppButton type="button" variant="secondary" size="small" className={styles.cardSecondary} onClick={onOpen}>작성된 부분 보기</AppButton>}
     </div>}
   </section>;
 }

@@ -255,7 +255,7 @@ async function main() {
     assert.match(read("app/plan/homepage/HomepagePickThree.module.css"), /\.mockup \{[^}]*object-fit: contain;/);
     assert.match(picker, /const optionKey = \(option: HomepageDraftOption\) => option\.look\?\.id \?\?/, "셋이 같은 디자인이라 열쇠는 설계도 id");
     const names = makeDesignLooks(seeded(2)).map((look) => { const keys = homepagePickNameKeys({ page: LOOK_PAGE, theme: undefined, look }); return `${CATALOGS.ko[keys.mood as keyof typeof CATALOGS.ko]} ${CATALOGS.ko[keys.design as keyof typeof CATALOGS.ko]}`; });
-    assert.deepEqual(names, ["사진이 큰 시안", "글이 깔끔한 시안", "색이 과감한 시안"]);
+    assert.deepEqual(names, ["사진 중심 시안", "글 중심 시안", "색상 강조 시안"]);
     for (const locale of ["ko", "en", "ja", "zh", "vi"] as const) {
       const table = CATALOGS[locale] as Record<string, string>;
       for (const key of ["homepage.pick.look.photo", "homepage.pick.look.text", "homepage.pick.look.bold", "homepage.pick.look.design", "homepage.pick.drafting", "homepage.pick.mockupNote"]) assert.ok(table[key]?.trim(), `${locale} ${key}`);

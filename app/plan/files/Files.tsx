@@ -41,7 +41,7 @@ const FILE_KINDS = [
 export const CREATE_LABEL = "만들기";
 export const CREATE_SHEET_TITLE = "어떤 걸 맡길까요?";
 /* 파일 종류 그림 — 선 그림 파일을 틀(mask)로 써서 화면의 파랑을 입힌다. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
-const KIND_LABEL: Record<FileKind, string> = { plan: "문서", homepage: "홈페이지", prep: "실행판" };
+const KIND_LABEL: Record<FileKind, string> = { plan: "문서", homepage: "홈페이지", prep: "실행 계획" };
 const ARTIFACT_ICON: Record<ArtifactKind, typeof FileText> = { document: FileStack, image: ImageIcon, miniapp: LayoutGrid, bundle: FileArchive, capture: Camera };
 
 type Loaded = { plans: Plan[]; homepages: Record<string, HomepageState>; media: MediaItem[]; artifacts: ArtifactFileItem[]; captures: ArtifactMediaItem[] };

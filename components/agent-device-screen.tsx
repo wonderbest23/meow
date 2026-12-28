@@ -82,7 +82,7 @@ function DeviceScreen(props: DeviceScreenProps) {
   }, []);
 
   const line = props.notice || (canAct ? props.line : DEVICE_SCREEN_TEXT.working);
-  return <section className={handover.screen} aria-label="휴대폰 안 브라우저 화면" data-agent-device-screen="" data-screen-bg="black" data-turn={canAct ? "human" : "agent"}>
+  return <section className={handover.screen} aria-label="휴대폰 브라우저 화면" data-agent-device-screen="" data-screen-bg="black" data-turn={canAct ? "human" : "agent"}>
     <ScreenBackdrop />
     <div className={styles.stage} ref={stage} data-agent-device-stage="">
       <div className={handover.wait} style={{ left: "50%", top: "50%" }} role="status">

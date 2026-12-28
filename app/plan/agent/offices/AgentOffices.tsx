@@ -80,7 +80,7 @@ export default function AgentOffices() {
   return <AgentFrame title={title} subtitle={planDisplayName(plan)} backHref={agentBoardHref(plan.id)}>
     <div className={base.scroll}><div className={base.content}>
       <p className={base.lead}>{profile.industry ? `${profile.industry}${online ? " · 온라인 판매" : ""} 사업에 맞춰 조건부터 봤어요.` : "사업자등록 주소로 쓸 수 있는지부터 봤어요."}</p>
-      <div className={styles.chips} role="group" aria-label="나라">
+      <div className={styles.chips} role="group" aria-label="국가">
         {WHERE.map((item) => <AppButton key={item.value} variant={where === item.value ? "primary" : "secondary"} size="small" aria-pressed={where === item.value} onClick={() => pickWhere(item.value)} data-office-where={item.value}>{item.label}</AppButton>)}
       </div>
       <div className={styles.chips} role="group" aria-label="검색 조건">

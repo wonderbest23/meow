@@ -17,7 +17,7 @@ export const AGENT_RECIPES: AgentRecipe[] = [
   { id: "office-contract", stage: "준비", title: "소호오피스 계약", summary: "고른 곳의 신청서를 채워 드려요.", mode: "screen",
     customerActions: ["계약 서명", "결제"], fields: [f("상호", { vaultKey: "bizName" }), f("업종", { vaultKey: "industry" }), me("계약자 이름 · 연락처")],
     done: "계약서와 사업장 주소를 받아요.", status: "soon" },
-  { id: "biz-registration", stage: "등록", title: "사업자등록", summary: "신청서에 넣을 내용을 칸 순서대로 준비해 드려요.", mode: "screen",
+  { id: "biz-registration", stage: "등록", title: "사업자등록", summary: "신청서에 넣을 내용을 항목별로 준비해 드려요.", mode: "screen",
     site: { name: "홈택스", url: "https://hometax.go.kr/" }, customerActions: ["간편인증 로그인", "내용 확인", "제출"],
     fields: [
       me("이름 · 주민등록번호 · 연락처", "로그인하면 홈택스가 채워요. 오늘창업은 받지 않아요."),

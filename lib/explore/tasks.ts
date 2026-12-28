@@ -113,7 +113,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
 
   // 등록 · 준비 — 문 열기 전에 해야 하는 신고 · 자리
   { id: "todo-order", category: "setup", title: "창업 할 일 순서 정리", line: "문 열기 전 할 일을 차례로 적어요.", say: "창업하려면 뭐부터 해야 하는지 할 일 목록 보여 줘", status: "ready", tools: doc },
-  { id: "biz-registration", category: "setup", title: "사업자등록 신청 준비", line: "신청서를 칸 순서대로 채워요. 인증과 제출은 직접.", say: "사업자등록 해 줘", status: "ready", tools: web, featured: true, recipeId: "biz-registration", selfSubmit: true },
+  { id: "biz-registration", category: "setup", title: "사업자등록 신청 준비", line: "신청서를 항목별로 채워요. 인증과 제출은 직접.", say: "사업자등록 해 줘", status: "ready", tools: web, featured: true, recipeId: "biz-registration", selfSubmit: true },
   { id: "office-compare", category: "setup", title: "소호오피스 비교", line: "사업자등록할 주소를 추려요. 계약과 결제는 직접.", say: "소호 오피스 찾아 줘", status: "ready", tools: doc, featured: true, recipeId: "office-search", selfSubmit: true },
   { id: "permit-check", category: "setup", title: "내 업종 허가 · 신고 찾기", line: "필요한 허가와 신고를 찾아요.", say: "내 업종에 필요한 허가나 신고가 뭔지 찾아 줘", status: "ready", tools: web },
   { id: "brand-search", category: "setup", title: "상호 · 상표 중복 확인", line: "같은 이름의 상표가 있는지 찾아요.", say: "내 상호와 같은 상표가 있는지 찾아 줘", status: "soon", tools: web, recipeId: "brand-search" },
@@ -122,7 +122,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
 
   // 돈 · 지원 — 얼마 들고 얼마 남는지, 모자란 돈은 어디서
   { id: "startup-budget", category: "money", title: "시작 비용 정리", line: "문 여는 데 드는 돈을 적어 봐요.", say: "가게 여는 데 드는 돈을 항목별로 정리해 줘", status: "ready", tools: doc },
-  { id: "profit-check", category: "money", title: "한 달 손익 계산", line: "가격과 손님 수로 남는 돈을 셈해요.", say: "한 달에 얼마 남는지 같이 계산해 줘", status: "ready", tools: doc, featured: true },
+  { id: "profit-check", category: "money", title: "한 달 손익 계산", line: "가격과 손님 수로 월 손익을 계산해요.", say: "한 달에 얼마 남는지 같이 계산해 줘", status: "ready", tools: doc, featured: true },
   { id: "break-even", category: "money", title: "손익분기점 계산", line: "언제부터 이익이 나는지 계산해요.", say: "한 달에 몇 개를 팔아야 본전인지 계산해 줘", status: "ready", tools: doc },
   { id: "funding-story", category: "money", title: "펀딩 소개 글 쓰기", line: "모집 페이지에 넣을 소개 글을 써요.", say: "펀딩 모집 페이지에 넣을 사업 소개 글을 써 줘", status: "ready", tools: doc },
   { id: "gov-support", category: "money", title: "받을 수 있는 지원금 찾기", line: "내 사업에 맞는 공고를 찾아요. 신청은 직접.", say: "내가 받을 수 있는 정부 지원금 찾아 줘", status: "soon", tools: web, recipeId: "gov-support", selfSubmit: true },
@@ -130,7 +130,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
 
   // 상품 · 가격 — 무엇을 얼마에
   { id: "price-setting", category: "product", title: "판매 가격 설정", line: "재료비와 시간으로 받을 값을 정해요.", say: "얼마를 받아야 할지 가격을 같이 정해 줘", status: "ready", tools: doc },
-  { id: "cost-sheet", category: "product", title: "원가표 만들기", line: "재료값을 모아 한 개 원가를 셈해요.", say: "메뉴 하나 원가를 계산하는 표를 만들어 줘", status: "ready", tools: doc },
+  { id: "cost-sheet", category: "product", title: "원가표 만들기", line: "재료값을 모아 한 개 원가를 계산해요.", say: "메뉴 하나 원가를 계산하는 표를 만들어 줘", status: "ready", tools: doc },
   { id: "menu-board", category: "product", title: "메뉴 · 가격표 정리", line: "파는 것과 값을 표로 정리해요.", say: "메뉴와 가격표를 정리해 줘", status: "ready", tools: doc },
   { id: "product-desc", category: "product", title: "상품 설명 글 쓰기", line: "좋은 점과 쓰는 법을 글로 써요.", say: "내 상품 상세 설명 글을 써 줘", status: "ready", tools: doc },
 
@@ -170,7 +170,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "hiring-post", category: "staff", title: "구인 글 초안", line: "시간 · 시급 · 하는 일로 구인 글을 써요.", say: "아르바이트 구인 글을 써 줘", status: "ready", tools: doc },
   { id: "work-schedule", category: "staff", title: "근무표 작성", line: "되는 시간에 맞춰 근무표를 짜요.", say: "직원 주간 근무표를 짜 줘", status: "ready", tools: doc },
   { id: "labor-contract", category: "staff", title: "근로계약서 초안", line: "근무 조건으로 계약서 초안을 써요. 서명은 직접.", say: "아르바이트 근로계약서 초안을 써 줘", status: "ready", tools: doc, selfSubmit: true },
-  { id: "wage-calc", category: "staff", title: "주휴수당 · 월급 계산", line: "시급과 시간으로 줄 돈을 셈해요.", say: "주휴수당을 넣어서 이번 달 월급을 계산해 줘", status: "ready", tools: doc },
+  { id: "wage-calc", category: "staff", title: "주휴수당 · 월급 계산", line: "시급과 시간으로 줄 돈을 계산해요.", say: "주휴수당을 넣어서 이번 달 월급을 계산해 줘", status: "ready", tools: doc },
   { id: "insurance", category: "staff", title: "직원 4대보험 신고 준비", line: "신고서 내용을 채워요. 인증과 제출은 직접.", say: "직원 4대보험 신고 준비해 줘", status: "soon", tools: web, recipeId: "insurance", selfSubmit: true },
 
   // 서류 · 세금

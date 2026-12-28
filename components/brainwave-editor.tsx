@@ -1270,7 +1270,7 @@ export function BrainwaveEditor({
               disabled={ai.busy}
             />
             <button type="button" onClick={() => void runAi()} disabled={ai.busy || !!uploading || !!pendingPatch || ai.instruction.trim().length < 2 || (ai.balance ? ai.balance.remaining < 2000 : false)}>
-              {ai.busy ? <><LoaderCircle className="spin" /> 고치는 중</> : "AI로 수정"}
+              {ai.busy ? <><LoaderCircle className="spin" /> 수정 중</> : "AI로 수정"}
             </button>
           </div>
           <div className="bw-ai-meta">

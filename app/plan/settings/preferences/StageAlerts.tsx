@@ -75,7 +75,7 @@ export default function StageAlerts() {
             control={<SettingsToggle checked={contact.enabled} disabled={busy} onChange={value => void send({ action: "toggle", enabled: value })} label="진행 단계 안내 받기" describedBy="stage-alert-desc" />} />
           <SettingsRow title="받는 번호" description={<>{contact.phone} <span className={styles.ok}>· {new Date(contact.agreedAt).toLocaleDateString("ko-KR", { dateStyle: "long" })} 동의</span></>}
             control={<span className={styles.acts}><AppButton type="button" variant="soft" size="adaptive" disabled={busy} onClick={() => { setEditing(true); setError(""); }}>변경</AppButton><AppButton type="button" variant="soft" size="adaptive" disabled={busy} onBlur={() => setConfirmRemove(false)} onClick={() => { if (confirmRemove) { setConfirmRemove(false); void send({ action: "remove" }); } else setConfirmRemove(true); }}>{confirmRemove ? "한 번 더 누르면 지워요" : "삭제"}</AppButton></span>} />
-          <SettingsRow title="보내는 시간" description="아침 8시 ~ 밤 9시. 밤에 생긴 알림은 아침에 보내요." />
+          <SettingsRow title="발송 시간" description="아침 8시 ~ 밤 9시. 밤에 생긴 알림은 아침에 보내요." />
           {error && <SettingsRow title="저장하지 못했어요" description={<span role="alert" className={styles.error}>{error}</span>} />}
         </>}
       <SettingsRow stack title="알림 종류">{moments}</SettingsRow>

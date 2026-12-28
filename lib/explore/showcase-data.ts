@@ -337,7 +337,7 @@ const UPDATES: Record<string, Array<[string, string]>> = {
 type NoteRow = [Array<[string, number]>, [number, Array<[string, number]>] | null, string[], string];
 const NOTES: Record<string, NoteRow> = {
   "sodam-banchan": [[["공유주방 보증금 · 첫 달", 300], ["냉장 · 조리 기구", 350], ["포장 용기 · 보냉 가방", 120], ["첫 재료비", 80], ["등록 · 홍보", 50]], [750, [["재료비", 300], ["주방 월세", 80], ["포장 · 배달비", 120], ["공과금 · 기타", 50]]], ["idea-shape", "cost-sheet", "biz-registration", "menu-board"], "반찬을 팔려면 식품 영업신고가 먼저예요"],
-  "morning-green": [[["주방 보증금 · 공사", 1500], ["냉장 · 조리 설비", 900], ["배달 차량 보증금", 400], ["포장 · 첫 재료", 300], ["홍보", 200]], null, ["market-check", "startup-budget", "break-even", "permit-check"], "새벽 배달은 사람 손이 많이 들어요 · 인건비부터 셈하세요"],
+  "morning-green": [[["주방 보증금 · 공사", 1500], ["냉장 · 조리 설비", 900], ["배달 차량 보증금", 400], ["포장 · 첫 재료", 300], ["홍보", 200]], null, ["market-check", "startup-budget", "break-even", "permit-check"], "새벽 배달은 사람 손이 많이 들어요 · 인건비부터 계산하세요"],
   "alley-lunchbox": [[["상가 보증금", 1500], ["주방 공사 · 설비", 1200], ["포장대 · 집기", 300], ["첫 재료 · 용기", 200], ["간판 · 홍보", 200]], [1300, [["재료비", 480], ["임대료", 180], ["아르바이트", 250], ["용기 · 공과금", 120]]], ["plan-write", "biz-registration", "cost-sheet", "notice-text"], "점심 두 시간에 몰려요 · 만들 양을 잘못 잡으면 버려요"],
   "wheel-bunsik": [[["중고 푸드트럭", 2200], ["트럭 개조 · 위생 설비", 800], ["조리 기구", 300], ["첫 재료 · 가스", 100], ["장터 자리값 첫 달", 100]], null, ["idea-shape", "market-check", "startup-budget", "permit-check"], "푸드트럭은 장사할 수 있는 자리가 정해져 있어요"],
   "roasting-alley": [[["가게 보증금", 500], ["중고 로스터기", 600], ["포장 · 저울", 120], ["생두 첫 구매", 150], ["간판 · 인테리어", 230]], [650, [["생두 · 포장재", 260], ["임대료", 70], ["가스 · 공과금", 40], ["기타", 30]]], ["plan-write", "supplier-mail", "price-setting", "channel-compare"], "볶은 지 오래된 원두는 못 팔아요 · 작게 볶아 시작하세요"],

@@ -152,7 +152,7 @@ export function previewFactChanges(html: string, changes: PendingFactChange[]): 
       wrap.setAttribute("data-plan-change", id);
       const was = doc.createElement("s"); was.textContent = text.slice(start, end);
       const next = doc.createElement("ins"); next.textContent = after.get(id) ?? "";
-      const hint = doc.createElement("span"); hint.className = "plan-change-hint"; hint.textContent = " → 바꿀 값 ";
+      const hint = doc.createElement("span"); hint.className = "plan-change-hint"; hint.textContent = " → 변경할 값 ";
       wrap.append(was, hint, next);
       fragment.append(wrap);
       cursor = end;

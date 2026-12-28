@@ -611,7 +611,7 @@ function unknownCostRows(result: CashflowScenarios): Array<{ item: string; note:
     ? [{ item: "포장·택배", note: notIncluded }]
     : result.goods || result.shape.trade === "food"
       ? [{ item: "포장·용기", note: notIncluded }, { item: "팔지 못해 버리는 몫(폐기)", note: "만든 양 가운데 버리는 비율을 재서 반영" }]
-      : [{ item: `그 밖에 한 ${result.unit}마다 드는 돈(${result.shape.service ? "문자·알림 발송비, 서버 사용료 등" : result.shape.premises ? "소모품 등" : result.shape.cycle === "enroll" ? "교재·이동비 등" : "이동비·소모품 등"})`, note: notIncluded }];
+      : [{ item: `기타 ${result.unit}당 비용(${result.shape.service ? "문자·알림 발송비, 서버 사용료 등" : result.shape.premises ? "소모품 등" : result.shape.cycle === "enroll" ? "교재·이동비 등" : "이동비·소모품 등"})`, note: notIncluded }];
   // 결제 방법(Q7): 매장은 카드 단말기, 온라인은 스토어 수수료, 매장 없는 서비스는 계좌이체면 수수료가 없다
   const payment = result.online ? { item: "스토어 판매·결제 수수료", note: "입점한 스토어의 수수료율 확인" }
     : result.shape.premises ? { item: "카드·결제 수수료", note: "가맹한 카드사·결제 서비스의 수수료율 확인" }

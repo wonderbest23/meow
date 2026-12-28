@@ -29,7 +29,7 @@ const SETUP_CHOICES = {
 } as const;
 const SETUP_KEYS = ["purpose", "workplace", "registered"] as const;
 const SETUP_TITLES = ["지금 무엇을 하려고 하세요?", "가게나 사무실이 필요한가요?", "세무서에 사업 신고(사업자등록)를 하셨나요?"];
-const SETUP_SHORT = { purpose: "지금 하려는 일", workplace: "가게 · 사무실", registered: "세무서에 사업 신고" } as const;
+const SETUP_SHORT = { purpose: "현재 목표", workplace: "가게 · 사무실", registered: "세무서에 사업 신고" } as const;
 const SETUP_ICON: Record<typeof SETUP_KEYS[number], LucideIcon> = { purpose: Hand, workplace: Store, registered: FileText };
 function setupLabel(key: typeof SETUP_KEYS[number], value: string) { return (SETUP_CHOICES[key] as ReadonlyArray<readonly [string, string]>).find(([v]) => v === value)?.[1] ?? value; }
 /* 할 일 카드의 상태 말 — 끝낸 일은 흐리게 '끝', 미룬 일은 '나중에', 지금 할 일 하나만 파란 테두리와 알약 */
@@ -228,8 +228,8 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
       {current.id === "tax" && <details><summary>근처 세무사 찾아보기</summary><FieldLabel className={styles.field}>희망 지역<TextField aria-label="세무사 희망 지역" maxLength={100} value={state.region} placeholder="예: 서울 마포구" onChange={e => setState({ ...state, region: e.target.value })} /></FieldLabel>{state.region.trim() && <a className={styles.textLink} target="_blank" rel="noopener noreferrer" href={`https://map.naver.com/p/search/${encodeURIComponent(`${state.region.trim()} 세무사`)}`}>지도에서 직접 찾아보기</a>}<p>외부 검색이며 제휴·추천·예약 서비스가 아니에요.</p></details>}
       {current.caution && <p className={styles.caution}>{current.caution}</p>}
       <Link className={styles.textLink} href={businessChatHref(plan.id, aiPrompt)} onClick={async e => { e.preventDefault(); if (await saveStep(record?.status ?? "pending", false, true)) router.push(businessChatHref(plan.id, aiPrompt)); }}>이 내용을 AI와 더 자세히 정하기</Link>
-      <div className={styles.stepActions}><AppButton variant="secondary" className={styles.secondary} disabled={busy} onClick={() => void saveStep("skipped", true)}>나중에 할게요</AppButton><AppButton variant="primary" className={styles.primary} disabled={busy} onClick={() => void saveStep("done", true)}>{busy ? "저장 중…" : "다 했어요 · 다음"}</AppButton></div>
-      <button className={styles.textLink} disabled={busy} onClick={() => void saveStep("pending", false)}>하는 중이에요 · 저장</button>
+      <div className={styles.stepActions}><AppButton variant="secondary" className={styles.secondary} disabled={busy} onClick={() => void saveStep("skipped", true)}>나중에 할게요</AppButton><AppButton variant="primary" className={styles.primary} disabled={busy} onClick={() => void saveStep("done", true)}>{busy ? "저장 중…" : "완료하고 다음"}</AppButton></div>
+      <button className={styles.textLink} disabled={busy} onClick={() => void saveStep("pending", false)}>진행 중으로 저장</button>
     </> : <>
       {readCoach(plan.answers)?.stage === "operating" && state.purpose === "launch" && <div className={styles.notice}>
         <p>이제 운영 중인 사업이에요. 시작할 때 남긴 기록은 그대로 두고, 할 일을 운영 중인 사업에 맞게 바꿀 수 있어요.</p>

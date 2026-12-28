@@ -22,9 +22,9 @@ import theme from "./workspace-theme.module.css";
  */
 export const HANDOVER_SCREEN_TEXT = {
   connecting: "서버 브라우저에 연결하는 중…",
-  helpTitle: "화면 다루는 법",
+  helpTitle: "조작 방법",
   trackpad: "트랙패드 모드",
-  recenter: "포인터 가운데로",
+  recenter: "포인터 중앙으로",
 } as const;
 /** 사용법 — 몸짓 7가지(참고 앱 시트의 항목 역할 그대로, 글은 우리 말 · 우리 동작대로. 오른쪽 클릭은 없다) */
 export const HANDOVER_HELP: ReadonlyArray<{ name: string; line: string }> = [

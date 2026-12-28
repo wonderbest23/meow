@@ -6,7 +6,7 @@ import styles from "./new-answer.module.css";
  * 무엇을 쓸지는 lib/talk/new-answer.ts, 값은 new-answer.module.css 머리 주석(lib/measured/registry.json).
  */
 export function TalkNewAnswer({ text, onOpen }: { text: string; onOpen: () => void }) {
-  return <button type="button" className={styles.pill} onClick={onOpen} aria-label={`새 답 보기: ${text}`} data-talk-new-answer="">
+  return <button type="button" className={styles.pill} onClick={onOpen} aria-label={`새 답변 보기: ${text}`} data-talk-new-answer="">
     <img src="/today-startup-mark-2026-128.webp" className={styles.face} alt="" />
     <span className={styles.text}>{text}</span>
   </button>;

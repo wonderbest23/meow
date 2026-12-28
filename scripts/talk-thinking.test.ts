@@ -133,13 +133,13 @@ async function main() {
     const stopped = patchWork([said, reply], { at: T0 + 9_000, outcome: { status: "stopped", line: "멈췄어요" }, run: { status: "stopped", steps: [] } }, T0 + 9_000);
     assert.equal(t.thinkingHead(t.thinkingPlan(stopped, {}).work.get("w1")!), "멈춤 · 9초");
     const failed = patchWork([said, reply], { at: T0 + 72_000, outcome: { status: "failed", line: "못 했어요" }, run: { status: "failed", steps: [] } }, T0 + 72_000);
-    assert.equal(t.thinkingHead(t.thinkingPlan(failed, {}).work.get("w1")!), "끝내지 못함 · 1분 12초");
+    assert.equal(t.thinkingHead(t.thinkingPlan(failed, {}).work.get("w1")!), "실패 · 1분 12초");
     // 말로 멈춘 일(stopped 소식 — 덩어리 없이 결과만 적힌 카드)도 멈춤
     const told = [said, { ...reply, cards: reply.cards?.map((card) => (card.kind === "work" ? { ...card, outcome: { status: "stopped" as const, line: "멈췄어요" } } : card)) }];
     assert.equal(t.thinkingPlan(told, {}).work.get("w1")?.state, "stopped");
     // AI 답만 있는 차례 — 실패면 끝내지 못함
     const plain: Msg = t.thinkingEnd({ id: "u2-a", role: "assistant", text: "지금은 답하지 못했어요.", at: T0, failed: true, thinking: t.thinkingStart(T0) }, T0 + 3_000);
-    assert.equal(t.thinkingHead(t.thinkingPlan([plain], {}).top.get("u2-a")!), "끝내지 못함 · 3초");
+    assert.equal(t.thinkingHead(t.thinkingPlan([plain], {}).top.get("u2-a")!), "실패 · 3초");
   });
 
   await rule("3) 단계 글에 주소의 쿼리 값 · 비밀 값 · 내부 오류 원문이 없다 — 사이트 이름 · 하는 일만", async () => {

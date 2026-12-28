@@ -109,7 +109,7 @@ async function main() {
     await clickCard(page, "무엇을 팔지 정해요");
     await page.waitForSelector('textarea[aria-label="실행 메모"]');
     await type(page, 'textarea[aria-label="실행 메모"]', "사진 5장 상품으로 시작");
-    await click(page, "다 했어요 · 다음");
+    await click(page, "완료하고 다음");
     await page.waitForFunction(() => document.body.textContent?.includes("처음엔 어디까지 할지 정해요"));
     assert.equal((server.plans[0].answers[LAUNCH_KEY].records as Record<string, { note: string }>).offer.note, "사진 5장 상품으로 시작");
     await page.reload({ waitUntil: "networkidle0" });

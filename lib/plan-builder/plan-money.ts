@@ -223,7 +223,7 @@ export function moneyBlock(flow: CashflowScenarios, verdict: PlanVerdict["kind"]
     targetTable(base),
     ...(newcomerNote(base) ? ["", newcomerNote(base)] : []),
     // 매달 나가는 돈도 목표도 없으면 열두 달이 모두 0원이다 — 0원뿐인 표와 그래프는 붙이지 않는다(2026-12-26 4차 대조)
-    ...(columns.every(s => s.net.every(value => value === 0)) ? ["", `매달 나가는 돈이 없어 한 ${unit}부터 바로 남습니다. 한 달에 몇 ${unit}${hasFinal(unit) ? "을" : "를"} 할지 목표를 정하면 12개월 통장도 셈할 수 있습니다.`] : [
+    ...(columns.every(s => s.net.every(value => value === 0)) ? ["", `매달 나가는 돈이 없어 한 ${unit}부터 바로 남습니다. 한 달에 몇 ${unit}${hasFinal(unit) ? "을" : "를"} 할지 목표를 정하면 12개월 통장도 계산할 수 있습니다.`] : [
     "",
     `## 12개월 ${what}`,
     "",

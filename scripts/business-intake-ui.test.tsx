@@ -1008,14 +1008,14 @@ async function main() {
   assert.match(source, /actions=\{embedded \? undefined : summaryToggle\}/);
   // 휴대폰 작업실은 44px 줄 대신 얇은 진행선만, 다 답하면 그것도 없다(소유자 2026-11-09) — 요약은 + 메뉴
   assert.match(source, /: embedded \? !plan\.coreComplete \? <div className=\{styles\.progressLine\} aria-hidden="true">/);
-  assert.match(source, /label: view === "summary" \? "대화로 돌아가기" : "지금까지 답 보기"/);
+  assert.match(source, /label: view === "summary" \? "대화로 돌아가기" : "지금까지 답변 보기"/);
   assert.match(css, /\.page\[data-embedded\] \.paneBar \{ display: flex;/);
   // 새 사업(주소에 planId 없음)을 작업실에서 시작해도 로그인 뒤 작업실로 돌아온다 · planId 는 지금 경로에 붙인다(tab 유지)
   assert.match(source, /embedded \? plan \? studioHref\(plan\.planId, "chat"\) : `\$\{STUDIO_PATH\}\?new=1`/);
   assert.match(source, /url\.searchParams\.set\("planId", id\); url\.searchParams\.delete\("new"\);\s*const target = `\$\{url\.pathname\}\$\{url\.search\}\$\{url\.hash\}`;/);
   const generationSource = readFileSync(new URL("../app/plan/GenerationProgress.tsx", import.meta.url), "utf8");
   assert.match(generationSource, /export function GenerationCard\(/);
-  assert.match(generationSource, /남은 항목 이어서 쓰기/);
+  assert.match(generationSource, /남은 항목 이어서 작성/);
   assert.match(generationSource, /useEffect\(\(\) => \{ setEta\(generationEta\(state, Date\.now\(\)\)\); \}, \[state\]\);/, "렌더 중에 시계를 읽지 않는다");
   {
     const startedAt = "2026-10-23T00:00:00.000Z", t0 = Date.parse(startedAt);

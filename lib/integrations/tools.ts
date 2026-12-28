@@ -98,7 +98,7 @@ export const SEND_TEXT_TOOL: TalkTool = {
     const estimate = textEstimate(texting.entry, type, who.to.length);
     const ticket = await integrations.textTicket({ id: callId, provider: texting.entry.id, from, to: who.to, type, text, ...(template ? { template } : {}) });
     const rows = [
-      { name: "보내는 번호", value: showNumber(from) },
+      { name: "발신번호", value: showNumber(from) },
       { name: "받는 사람", value: who.to.map(showNumber).join(", ") },
       ...(templateName ? [{ name: "템플릿", value: templateName }] : []),
       { name: "글", value: text },

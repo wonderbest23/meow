@@ -4,7 +4,7 @@
   "scenes": [
     { "fixture": "done", "state": "done", "seconds": 42, "lines": ["부탁 읽는 중", "웹 검색하는 중", "결과 표 만드는 중"], "reply": "1위는 가람 책이에요." },
     { "fixture": "stopped", "state": "stopped", "seconds": 9, "lines": ["부탁 읽는 중", "일 맡기는 중", "dalbit.example 여는 중"], "reply": "말씀대로 멈췄어요." },
-    { "fixture": "failed", "state": "failed", "seconds": 72, "lines": ["부탁 읽는 중", "일 맡기는 중", "dalbit.example 여는 중", "다시 해 보는 중"], "reply": "이번에는 끝내지 못했어요." },
+    { "fixture": "failed", "state": "failed", "seconds": 72, "lines": ["부탁 읽는 중", "일 맡기는 중", "dalbit.example 여는 중", "다시 시도 중"], "reply": "이번에는 끝내지 못했어요." },
     { "fixture": "waiting", "state": "waiting", "lines": ["부탁 읽는 중", "일 맡기는 중", "dalbit.example 여는 중", "예약 칸 채우는 중", "확인을 기다리는 중"], "approval": true },
     { "fixture": "live", "state": "live", "lines": ["부탁 읽는 중", "일 맡기는 중", "dalbit.example 여는 중", "베스트셀러 쪽 읽는 중", "1~5위 정리하는 중"] }
   ]

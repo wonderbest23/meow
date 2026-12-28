@@ -3,6 +3,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+import { registrarOf } from "../lib/landing/domain-purchase";
+import { createLegalDocument, defaultPlatformLegalSettings } from "../lib/platform-legal/domain";
 
 /*
  * 동의 받는 줄(lib/look/tidy.json consent) — 2026-12-28 사장님 "동의디자인은 이걸 참고해"(요즘IT 1174 약관 동의 설계).
@@ -13,12 +16,17 @@ import { renderToStaticMarkup } from "react-dom/server";
  *   라 빠졌을 때는 짧은 표시 한 번 + 빈 필수 칸만 빨갛게(문장 없음 · 선택은 그대로)
  *   마 동의는 공용 목록으로 받는다 — 손으로 그린 동의 칸은 표에 남은 것뿐, 늘지 않는다
  *   바 설명(환불 한도 · 수집 항목)은 체크에 이어 읽히고, 빠진 칸은 읽는 화면에도 빠졌다고 알린다 · 빠졌다는 표시는 체크 이름에 섞이지 않는다
+ *   사 다른 곳에 정보를 주는 동의는 받는 곳을 그 줄에 적는다 — 이름만 있으면 누구에게 주는지 모르고 누른다
  * 그린 화면(자리 · 높이 · 색 · 단추 바로 위)은 scripts/ui-rules.d/tidy-screens.mjs 가 잰다.
  */
 const require = createRequire(import.meta.url);
 require.extensions[".css"] = (module) => { module.exports = { default: new Proxy({}, { get: (_, key) => String(key) }) }; };
 const { ConsentList, CONSENT_ALL_FROM } = require("../components/consent-list") as typeof import("../components/consent-list");
 const { ko } = require("../lib/i18n/messages/ko") as typeof import("../lib/i18n/messages/ko");
+const { en } = require("../lib/i18n/messages/en") as typeof import("../lib/i18n/messages/en");
+const { ja } = require("../lib/i18n/messages/ja") as typeof import("../lib/i18n/messages/ja");
+const { zh } = require("../lib/i18n/messages/zh") as typeof import("../lib/i18n/messages/zh");
+const { vi } = require("../lib/i18n/messages/vi") as typeof import("../lib/i18n/messages/vi");
 
 const at = (path: string) => new URL(`../${path}`, import.meta.url);
 const read = (path: string) => readFileSync(at(path), "utf8");
@@ -97,6 +105,32 @@ rule("바 읽어 주는 이름과 설명", () => {
   assert.doesNotMatch(first!, /aria-describedby/, "설명이 없는데 이었다");
   assert.deepEqual([first, noted, optional].map(row => row!.includes('aria-invalid="true"')), [false, true, false], "빠진 필수 칸만 빠졌다고 알린다");
   assert.match(html, new RegExp(`data-consent-all[^>]*><input[^>]*aria-label="${ko["consent.all"]} ${ko["consent.allWithOptional"]}"`), "전체동의의 이름에 '동의 필요'가 섞인다");
+});
+
+rule("사 다른 곳에 정보를 주는 동의는 받는 곳을 적는다", () => {
+  // 2026-12-29 점검: 결제 화면은 '도메인 등록기관 Cloudflare …에 전해요'를 적는데 같은 동의를 받는 주소 신청 화면은 이름만 있었다
+  const shares = /(?:정보|제3자).*제공|제공 동의/, bare: string[] = []; let seen = 0;
+  for (const path of [...walk("app"), ...walk("components")].filter(one => !/^app\/dev\//.test(one))) {
+    const source = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const see = (node: ts.Node) => {
+      if (ts.isObjectLiteralExpression(node)) {
+        const cell = (name: string) => node.properties.find((one): one is ts.PropertyAssignment => ts.isPropertyAssignment(one) && one.name.getText() === name)?.initializer;
+        const label = cell("label")?.getText() ?? "", text = ko[label.match(/\bt\("([^"]+)"\)/)?.[1] as keyof typeof ko] ?? label;
+        if (cell("key") && cell("label") && shares.test(text)) { seen++; if (!cell("note") && !cell("detail")) bare.push(`${path}: ${text}`); }
+      }
+      ts.forEachChild(node, see);
+    };
+    see(source);
+  }
+  assert.ok(seen >= 2, `정보를 주는 동의를 못 찾았다(${seen})`); assert.deepEqual(bare, [], "받는 곳이 없는 동의");
+  // 받는 곳은 끝자리로 갈리고, 다섯 나라 말과 개인정보처리방침이 같은 곳을 말한다
+  assert.deepEqual(["a.com", "a.kr", "a.co.kr", null].map(registrarOf), ["com", "kr", "kr", "kr"]);
+  const names = { com: /Cloudflare, Inc\./, kr: /가비아|Gabia|ガビア/ }, privacy = JSON.stringify(createLegalDocument("privacy", defaultPlatformLegalSettings));
+  for (const [kind, name] of Object.entries(names)) {
+    for (const [language, table] of Object.entries({ ko, en, ja, zh, vi })) assert.match(table[`domain.registrar.${kind}` as "domain.registrar.com"], name, `${language} ${kind}`);
+    assert.match(privacy, name, `개인정보처리방침 ${kind}`);
+  }
+  assert.match(ko["domain.registrar.com"], /이름·이메일·연락처·주소.*미국/, "무엇을 · 어느 나라로");
 });
 
 rule("마 동의는 공용 목록으로 받는다", () => {

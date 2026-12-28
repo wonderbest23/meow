@@ -46,7 +46,7 @@ function EditReply({ turn, disabled, onApply, onDismiss, onUndo, onRetry, onActi
   if (!proposal) return null;
   const applied = turn.status === "applied" || turn.status === "undoing";
   const working = turn.status === "applying" || turn.status === "undoing";
-  const heading = turn.status === "applied" ? "바꿨어요" : turn.status === "applying" ? "바꾸는 중…" : turn.status === "undoing" ? "되돌리는 중…" : turn.status === "undone" ? "되돌렸어요" : turn.status === "dismissed" ? "그대로 뒀어요" : "변경 내용";
+  const heading = turn.status === "applied" ? "바꿨어요" : turn.status === "applying" ? "수정 중…" : turn.status === "undoing" ? "되돌리는 중…" : turn.status === "undone" ? "되돌렸어요" : turn.status === "dismissed" ? "그대로 뒀어요" : "변경 내용";
   /* 그대로 두기 · 되돌리기를 한 카드는 접어서 요약만 남긴다 */
   const closed = turn.status === "dismissed" || turn.status === "undone";
   return <div className={styles.assistantMessage}>

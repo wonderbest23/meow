@@ -59,6 +59,17 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
   };
   const label = (want) => page.evaluate((name) => { const el = [...document.querySelectorAll("button")].find((one) => one.getAttribute("aria-label") === name && one.checkVisibility() && !one.disabled); el?.click(); return !!el; }, want);
   const confirm = async (want) => { await sleep(500); if (!(await press(want, ":is([role=dialog], [role=alertdialog])"))) bad("준비", `검사 못 함: 확인 창의 ‘${want}’가 없어요`); };
+  /* 명의자 정보를 받는 곳은 적은 도메인의 끝자리로 갈린다 — 줄에 그 이름이 보이고, 받는 곳이 바뀌면 앞서 한 동의는 풀린다 */
+  const recipient = async (where) => {
+    const field = '[data-homepage-work] input[placeholder$=".kr"]', row = "[data-homepage-work] [data-consent-row]";
+    const type = async (text) => { await page.click(field, { clickCount: 3 }).catch(() => bad(where, "검사 못 함: 도메인 칸이 없어요")); await page.keyboard.press("Backspace"); await page.keyboard.type(text); await sleep(200); };
+    const seen = () => page.evaluate((want) => { const one = document.querySelector(want); return { text: one?.innerText ?? "", on: Boolean(one?.querySelector("input")?.checked) }; }, row);
+    await type("dalbit-bakery.com"); await page.evaluate((want) => document.querySelector(`${want} input`)?.click(), row); await sleep(150);
+    const com = await seen(); if (!/Cloudflare, Inc\.\(미국\)/.test(com.text) || !com.on) bad(where, `.com 을 적었는데 받는 곳이 Cloudflare 가 아니거나 동의가 안 돼요(${com.text.slice(0, 80)} · ${com.on})`);
+    await type("dalbit-bakery.kr"); const kr = await seen();
+    if (!/가비아/.test(kr.text) || /Cloudflare/.test(kr.text)) bad(where, `.kr 을 적었는데 받는 곳이 가비아가 아니에요(${kr.text.slice(0, 80)})`);
+    if (kr.on) bad(where, "받는 곳이 바뀌었는데 앞서 한 동의가 그대로예요");
+  };
   try {
     await home(); await press("이걸로 할게요"); await sleep(900); await press("직접 할게요"); await sleep(900); await home(); await openWork();
     await judge("신청", HOME, "99,000원");
@@ -89,7 +100,7 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
     await editContact();
     await publishWay("작업실 · 공개한 뒤 고침", ["새 버전 공개"]); await shareWay("작업실 · 공개한 뒤 고침");
     await notLive("작업실 · 공개한 뒤 고침");
-    await work({ step: "published" }); await home(); await judge("주소 정하기", HOME, "희망 도메인"); await consents("주소 정하기");
+    await work({ step: "published" }); await home(); await judge("주소 정하기", HOME, "희망 도메인"); await consents("주소 정하기"); await recipient("주소 정하기");
     await openWork(); await judge("공개한 뒤", HOME, "19,000원");
     await work({ kind: "care" }); await home(); await openWork(); await judge("관리 중", HOME, "회 남음");
     /* 아무것도 맡기지 않고 스스로 공개한 사업 — 가장 흔한 길 */

@@ -1371,7 +1371,7 @@ export function HomepageScreen() {
             </ul>
           )}
           <AppButton type="button" variant="primary" className={styles.cta} onClick={() => { if (blocked.cta === "retry") window.location.reload(); else go(blockedHref(blocked.cta)); }}>
-            {blocked.cta === "retry" ? "다시 시도" : blocked.cta === "login" ? "로그인하기" : blocked.cta === "list" ? "내 사업으로" : screenPlanId ? "계획서 이어 쓰기" : "대화로 사업 시작하기"}
+            {blocked.cta === "retry" ? "다시 시도" : blocked.cta === "login" ? "로그인하기" : blocked.cta === "list" ? "내 사업으로" : screenPlanId ? "계획서 이어서 작성" : "대화로 사업 시작하기"}
             {/* 다른 화면으로 가는 단추만 끝에 '>'(대표 규칙 2026-10-24) — 다시 시도는 이 화면에서 하는 일 */}
             {blocked.cta === "retry" ? null : <ChevronRight size={18} aria-hidden="true" />}
           </AppButton>

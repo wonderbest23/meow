@@ -34,7 +34,7 @@ export const HUB_TEXT = {
   fitClear: "초기화",
   fitLine: "고른 것과 본 것에 맞춰 순서를 바꿔요.",
   recent: "최근 본 항목", because: (field: string) => `자주 보신 ${field}부터 보여드려요`,
-  take: "가져와서 수정하기", share: "공유", shared: "주소를 복사했어요", shareFailed: "주소를 복사하지 못했어요",
+  take: "가져오기", share: "공유", shared: "주소를 복사했어요", shareFailed: "주소를 복사하지 못했어요",
   photoNote: "사진은 AI로 그렸어요",
 } as const;
 

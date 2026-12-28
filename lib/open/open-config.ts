@@ -103,7 +103,7 @@ export const OPEN_TEXT = {
   tab: "사람들 사업", tabLine: "다른 사장님이 올린 사업이에요", title: "사람들 사업",
   share: "내 사업 올리기", edit: "수정", save: "저장", close: "내리기", closeConfirm: "사업과 받은 제안이 모두 지워져요", closeYes: "내리기", keep: "그대로 두기",
   empty: "아직 올라온 사업이 없어요", failed: "불러오지 못했어요", retry: "다시",
-  take: "가져와서 수정하기", send: "공유", copied: "주소를 복사했어요", shareFailed: "공유하지 못했어요",
+  take: "가져오기", send: "공유", copied: "주소를 복사했어요", shareFailed: "공유하지 못했어요",
   from: (name: string) => `${name}에서 시작`, started: (count: number) => `여기서 시작한 사업 ${count}`, used: (count: number) => `반영한 제안 ${count}`,
   mcp: "다른 AI에서 쓰기", mcpCopied: "주소를 복사했어요. 쓰는 AI의 연결 추가에 붙여 넣으세요", mcpFailed: "복사하지 못했어요",
   learned: "해 보니", cost: "시작 비용",

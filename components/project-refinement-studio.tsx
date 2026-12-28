@@ -223,7 +223,7 @@ export function ProjectRefinementStudio({
 
           {step === 2 && <section className="refinement-step">
             <header><small>3 / 4</small><h3>시장 근거 확인</h3><p>출처 없는 숫자는 만들지 않습니다. 공식 원문을 찾거나, 현재 근거로 계속 진행할 수 있습니다.</p></header>
-            <div className="refinement-evidence-summary"><span><FileCheck2 /><b>{evidence.length}</b><small>저장된 근거</small></span><span><CheckCircle2 /><b>{verifiedCount}</b><small>공식 확인</small></span><button disabled={marketResearching} onClick={() => void onResearchMarket()}>{marketResearching ? <><LoaderCircle className="spin" /> 찾는 중</> : <><Search /> 공식 근거 더 찾기</>}</button></div>
+            <div className="refinement-evidence-summary"><span><FileCheck2 /><b>{evidence.length}</b><small>저장된 근거</small></span><span><CheckCircle2 /><b>{verifiedCount}</b><small>공식 확인</small></span><button disabled={marketResearching} onClick={() => void onResearchMarket()}>{marketResearching ? <><LoaderCircle className="spin" /> 검색 중</> : <><Search /> 공식 근거 더 찾기</>}</button></div>
             {marketMessage && <p className="refinement-status-message"><CircleHelp /> {marketMessage}</p>}
             <div className="refinement-evidence-list">
               {evidenceSorted.length > 0 ? evidenceSorted.slice(0, 6).map((item) => <article key={item.id}><span>{item.verification === "verified" ? <CheckCircle2 /> : <Clock3 />}</span><div><strong>{item.title}</strong><p>{item.metric}: {item.value}</p><small>{item.sourceName} · {item.observedAt}</small></div>{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">원문</a>}</article>) : <div className="refinement-empty-evidence"><Search /><strong>저장된 시장 출처가 아직 없습니다.</strong><p>공식 근거 찾기를 실행하지 않아도 초안 수정은 가능하지만, 시장 숫자는 확인 필요 상태로 표시됩니다.</p></div>}

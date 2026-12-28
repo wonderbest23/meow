@@ -8,7 +8,7 @@ import { WORK_SOURCE_LABEL, type WorkBoard, type WorkFile, type WorkRow } from "
  * 안내 글은 상황판에서만 조립한다(AI 없음): '준비됨' 개수 · '아직 없음' 개수가 상황판과 같다(scripts/work-parts.test.ts).
  * 우리 판단은 적지 않는다 — 무엇을 준비했고 무엇이 아직 없는지, 그리고 요청 글에서 이해하지 못한 부분을 그대로 되묻는 것만.
  */
-const MISSING_WORD: Record<Exclude<WorkRow["status"], "ready">, string> = { waiting: "준비 전", working: "준비하는 중", customer: "제가 챙기는 중", failed: "구하지 못함" };
+const MISSING_WORD: Record<Exclude<WorkRow["status"], "ready">, string> = { waiting: "준비 전", working: "준비하는 중", customer: "제가 챙기는 중", failed: "준비 실패" };
 
 export type WorkMessage = { text: string; ready: number; missing: number };
 

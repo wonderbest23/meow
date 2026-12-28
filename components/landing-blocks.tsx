@@ -194,7 +194,7 @@ const styleFields = {
     { label: "오른쪽", value: "right" },
   ] },
   bgZoom: { type: "select" as const, label: "사진 확대", options: [
-    { label: "칸에 꽉 채우기", value: "cover" }, { label: "전체 표시", value: "contain" },
+    { label: "꽉 채우기", value: "cover" }, { label: "전체 표시", value: "contain" },
     { label: "크게 (120%)", value: "z120" }, { label: "더 크게 (150%)", value: "z150" },
   ] },
   bgShade: { type: "select" as const, label: "사진 채우기", options: [
@@ -775,7 +775,7 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
           { label: "작게", value: "sm" }, { label: "보통", value: "md" }, { label: "크게", value: "lg" },
         ] },
         fit: { type: "select" as const, label: "사진 맞춤", options: [
-          { label: "칸에 꽉 채우기", value: "cover" }, { label: "전체 표시", value: "contain" },
+          { label: "꽉 채우기", value: "cover" }, { label: "전체 표시", value: "contain" },
         ] },
       },
       defaultProps: { imageUrl: "", caption: "", shape: "round", size: "md", fit: "cover" },
@@ -848,7 +848,7 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
         heading: liveText("제목"),
         description: liveArea("설명"),
         videoUrl: text("영상 주소 (유튜브)"),
-        posterUrl: imageField("덮개 사진"),
+        posterUrl: imageField("커버 사진"),
         ...styleFields,
       },
       defaultProps: { heading: "1분 영상으로 만나보세요", description: "", videoUrl: "", posterUrl: "", ...styleDefaults },
@@ -925,14 +925,14 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
       },
     },
     /*
-     * 페이지 맨 아래 가게 소개.
+     * 페이지 하단 가게 소개.
      *
      * 공개 페이지는 이미 사업자정보 푸터를 그린다(대표자·사업장·사업자등록번호·
      * 통신판매업). 그건 법으로 적어야 하는 것이라 여기서 고치거나 지울 수 없게
      * 두고, 이 블록은 그 위에 놓이는 가게 자신의 마무리 말만 맡는다.
      */
     FooterSection: {
-      label: "맨 아래 가게 소개",
+      label: "하단 가게 소개",
       fields: {
         brand: liveText("가게 이름"),
         tagline: liveArea("한 줄 소개"),

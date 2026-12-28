@@ -24,7 +24,7 @@ export const REFERENCE_TASKS: ReadonlyArray<ReferenceTask> = [
   { id: "work-inbox_replies", chip: "work", emoji: "✉️", title: "메일 답장 정리", line: "답할 메일을 추리고 답장 초안을 써요.", say: "받은 메일 중에 답할 것 정리하고 답장 초안 써 줘", tools: doc },
   { id: "work-renewal", chip: "work", emoji: "🔁", title: "갱신 · 기한 관리", line: "계약 · 신고 · 면허 기한을 모아 미리 알려요.", say: "챙겨야 할 갱신 기한 정리해서 알려 줘", tools: doc },
   { id: "headset-agent", chip: "work", emoji: "🎧", title: "고객센터 대신 연결", line: "고객센터에 대신 전화해 물어보고 정리해요.", say: "고객센터에 대신 전화해서 물어봐 줘", tools: call },
-  { id: "money-refund_chase", chip: "money", emoji: "💸", title: "환불 받아 내기", line: "환불 요청 글을 쓰고 진행을 챙겨요.", say: "환불 요청하는 것 도와줘", tools: doc },
+  { id: "money-refund_chase", chip: "money", emoji: "💸", title: "환불 요청", line: "환불 요청 글을 쓰고 진행을 챙겨요.", say: "환불 요청하는 것 도와줘", tools: doc },
   { id: "money-subscriptions", chip: "money", emoji: "🧾", title: "구독 정리 · 해지", line: "새는 구독을 찾아 해지 방법을 정리해요. 해지는 직접.", say: "내 구독 서비스 정리하고 해지 방법 알려 줘", tools: doc },
   { id: "home-call_for_me", chip: "home", emoji: "📞", title: "나 대신 전화", line: "물어볼 것을 정하면 대신 전화해 결과를 알려요.", say: "나 대신 전화해 줘", tools: call },
   { id: "home-morning_call", chip: "home", emoji: "⏰", title: "모닝콜", line: "정한 시각에 전화로 깨워요.", say: "내일 아침에 모닝콜 해 줘", tools: call },

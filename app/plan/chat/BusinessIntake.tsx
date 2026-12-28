@@ -1000,7 +1000,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    * 2026-10-28: 코치 채팅이 아닌 화면에서도 묻는다. 서버도 확인 전에는 다음 질문의 답을 받지 않는다(sector_check).
    */
   const sectorSuggestion = plan?.sectorSuggestion && !plan.hasDocuments && !draft.editingId && question && question.id !== "industry" && question.id !== "business" ? plan.sectorSuggestion : null;
-  const sectorConfirmation = sectorSuggestion && <section className={styles.intentPrompt} aria-label="업종 확인"><ChatSpeaker /><p>말씀하신 사업은 &apos;{sectorSuggestion.label}&apos;에 더 가까워 보여요. {sectorCheckPrompt(sectorSuggestion)}</p><p className={styles.intentQuestion}>지금 고른 업종: {sectorSuggestion.current}</p><div className={styles.intentActions}>
+  const sectorConfirmation = sectorSuggestion && <section className={styles.intentPrompt} aria-label="업종 확인"><ChatSpeaker /><p>말씀하신 사업은 &apos;{sectorSuggestion.label}&apos;에 더 가까워 보여요. {sectorCheckPrompt(sectorSuggestion)}</p><p className={styles.intentQuestion}>선택한 업종: {sectorSuggestion.current}</p><div className={styles.intentActions}>
     <AppButton type="button" variant="secondary" className={styles.secondaryButton} disabled={blocked} onClick={() => { follow.current = true; void send({ action: "answer", questionId: "industry", value: sectorSuggestion.sector }); }}>변경</AppButton>
     <AppButton type="button" variant="secondary" className={styles.secondaryButton} disabled={blocked} onClick={() => { follow.current = true; void send({ action: "sector-keep" }); }}>그대로 둘게요</AppButton>
   </div></section>;
@@ -1496,10 +1496,10 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const InputPane = embedded ? "section" : "main";
   // The header reads like a chat partner: who you're talking to and what they're doing right now (all real states).
   const coachStatus = !plan ? undefined
-    : aiBusy && job ? ({ extract: "메모 정리 중", design: "사업 방향 정리 중", help: "답변 쓰는 중", ideas: "새 사업 찾는 중", edit: "바꿀 내용 정리 중" } as const)[job.kind]
+    : aiBusy && job ? ({ extract: "메모 정리 중", design: "사업 방향 정리 중", help: "답변 작성 중", ideas: "새 사업 제안 중", edit: "변경 내용 정리 중" } as const)[job.kind]
     : busy && !answerQueueOpen || replyTurn ? "생각 중…"
     : plan.coreComplete ? question ? "선택 보완" : "마무리"
-    : `답을 기다리는 중 · ${plan.coreAnswered}/${plan.coreTotal}`;
+    : `답변 대기 중 · ${plan.coreAnswered}/${plan.coreTotal}`;
   // Receipt under the newest answer: in flight → saved → the next turn is on screen.
   // 답 저장은 뒤에서 하므로(answerQueueOpen) '보내는 중'으로 붙잡지 않는다 — 실패하면 오류 안내가 따로 뜬다
   // 메신저식 '읽음'은 달지 않는다 — AI 대화라 뜻이 없고 답 말풍선 아래 회색 글만 늘었다(여정 점검 2026-10-23)
@@ -2030,7 +2030,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   // 지난 답을 고칠 때는 카드 머리를 예전 '답변 수정 · 현재 질문으로' 줄이 맡는다
   const questionCard = pro && !!plan && !!question;
   /* 질문 번호는 칸 맨 위 진행 줄('사업 방향 정하기 ▬ 10 / 14')이 한 번만 말한다 — 카드·머리줄까지 세 번 보였다(PC 점검 2026-10-24) */
-  const questionCardLabel = questionCard && !draft.editingId && plan.coreComplete ? "더 알려 주면 좋은 질문" : undefined;
+  const questionCardLabel = questionCard && !draft.editingId && plan.coreComplete ? "추가 질문" : undefined;
   const questionCardFoot = questionCard ? <div className={styles.questionCardFoot}>
     {/* '보기에 없으면 아래에 바로 적어 주세요'는 뺐다 — 입력칸이 바로 아래 있다(2026-11-29 과한 설명 정리) */}
     {question?.id === "industry" && <span>업종 이름을 아래에 적으면 찾아 드려요</span>}
@@ -2169,7 +2169,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   useChipFlight(conversation, (loaded || earlyNew) && !!(plan || newEntry || earlyNew));
   /* 문서 첨부는 뺐다(대표 결정 2026-11-14) — 같은 글을 입력창에 붙여 넣으면 더 빠르고 싸게 같은 답이 채워진다(실측: 첨부 8.4초 · 39원, 붙여 넣기 3.2초 · 24원) */
   const plusItems: PopMenuItem[] = [
-    ...(plan && summaryToggle ? [{ key: "answers", label: view === "summary" ? "대화로 돌아가기" : "지금까지 답 보기", icon: <ListChecks />, onSelect: () => { if (view === "summary") setView("input"); else openSummary(); } }] : []),
+    ...(plan && summaryToggle ? [{ key: "answers", label: view === "summary" ? "대화로 돌아가기" : "지금까지 답변 보기", icon: <ListChecks />, onSelect: () => { if (view === "summary") setView("input"); else openSummary(); } }] : []),
     { key: "new", label: "새 대화 시작", icon: <SquarePen />, href: "/plan" },
   ];
   const homepageEditable = embedded && !!plan && loaded && !loginGate && !!studioNav?.editHandler?.("homepage") && studioNav?.editHandler?.("homepage")?.available?.() !== false;
@@ -2188,7 +2188,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    * 누르면 지금 질문(입력칸으로) · 지금까지 답 보기.
    */
   const questionPill = questionTarget && !modePill
-    ? <PopMenu placement="above" align="end" buttonClassName={styles.modePill} buttonLabel={`답하는 중: ${questionTarget} — 더 보기`} menuLabel="지금 답하는 질문" groups={[{ key: "question", items: [{ key: "current", label: questionTarget, icon: <Target />, current: true, onSelect: () => focusComposer() }, ...plusItems.filter(item => item.key === "answers")] }]} label={<><span className={styles.modePillLabel} data-question-target title={questionTarget}><span className={styles.modePillHint}>답하는 중:</span> {questionTarget}</span><ChevronDown aria-hidden="true" /></>} />
+    ? <PopMenu placement="above" align="end" buttonClassName={styles.modePill} buttonLabel={`답변 중: ${questionTarget} — 더 보기`} menuLabel="현재 질문" groups={[{ key: "question", items: [{ key: "current", label: questionTarget, icon: <Target />, current: true, onSelect: () => focusComposer() }, ...plusItems.filter(item => item.key === "answers")] }]} label={<><span className={styles.modePillLabel} data-question-target title={questionTarget}><span className={styles.modePillHint}>답하는 중:</span> {questionTarget}</span><ChevronDown aria-hidden="true" /></>} />
     : null;
   /* 입력창의 ＋ 메뉴는 뺐다(대표 결정 2026-11-14) — '지금까지 답 보기'는 질문 알약 · 정한 내용 알약에, '새 대화'는 왼쪽 메뉴에 있다 */
   /* 대화 방식 전환([일반 | 전문가])은 없앴다 — 방식은 하나뿐이다(2026-12-04 사장님) */
@@ -2386,7 +2386,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
             {!studioRoute && askingAI && <div className={styles.composerContext}><MessageCircle size={14} aria-hidden="true" />AI에게 질문<AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => storeComposerNote("memo")}><Bookmark size={14} aria-hidden="true" />메모로 저장</AppButton></div>}
             {(studioRoute ? studioNote : composerNote) && <p className={styles.composerHint} data-tone={studioRoute === "queue" ? "info" : undefined} role="status" aria-live="polite">{studioRoute ? studioNote : composerNote}</p>}
             <div className={styles.composerRow}>
-              <textarea ref={composerInput} id={directAnswer ? `intake-answer-${question!.id}` : "intake-memo"} aria-label="대화 내용" aria-disabled={studioRoute === "queue" || undefined} data-writing-lock={studioRoute === "queue" || undefined} data-reply-hint={replyHintText ? "" : undefined} placeholder={/* 기다리는 글은 대화 칸의 한 줄에만(2026-11-15) — 입력칸에도 같은 글이 겹쳐 나왔다 */ replyHintText ? replyHintText : studioRoute ? studioPlaceholder : coach ? coachPlaceholder : replyTurn ? "다음 질문을 준비하고 있어요" : choiceSubmission ? "덧붙일 설명 (선택 · 메모로 보관)" : !plan ? "생각을 들려주세요" : "답변이나 궁금한 점을 적어 주세요"} readOnly={studioRoute === "queue" || (!studioRoute && !!replyTurn)} disabled={!loaded && !earlyNew || loadFailed || ownerChanged || understandHold} rows={1} enterKeyHint="enter" maxLength={1200} value={studioRoute ? studioText : composerShown} onPaste={event => {
+              <textarea ref={composerInput} id={directAnswer ? `intake-answer-${question!.id}` : "intake-memo"} aria-label="대화 내용" aria-disabled={studioRoute === "queue" || undefined} data-writing-lock={studioRoute === "queue" || undefined} data-reply-hint={replyHintText ? "" : undefined} placeholder={/* 기다리는 글은 대화 칸의 한 줄에만(2026-11-15) — 입력칸에도 같은 글이 겹쳐 나왔다 */ replyHintText ? replyHintText : studioRoute ? studioPlaceholder : coach ? coachPlaceholder : replyTurn ? "다음 질문을 준비하고 있어요" : choiceSubmission ? "추가 설명 (선택 · 메모로 보관)" : !plan ? "생각을 들려주세요" : "답변이나 궁금한 점을 적어 주세요"} readOnly={studioRoute === "queue" || (!studioRoute && !!replyTurn)} disabled={!loaded && !earlyNew || loadFailed || ownerChanged || understandHold} rows={1} enterKeyHint="enter" maxLength={1200} value={studioRoute ? studioText : composerShown} onPaste={event => {
                 const input = event.currentTarget, pasted = event.clipboardData.getData("text");
                 setPasteCut(pasted.length > 1200 - (input.value.length - (input.selectionEnd - input.selectionStart)));
               }} onChange={event => {

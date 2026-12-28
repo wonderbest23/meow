@@ -25,7 +25,7 @@ import { ScreenBackdrop } from "../../../../../components/screen-backdrop";
  * back(대화 카드에서 열었을 때 — lib/connect/talk-return.ts): ← · 로그인 팝업 닫기 · 연결 끝남 · 끊기 모두 그 대화로. '할 수 있는 일'은 카드가 보인 이름과 어긋나지 않게(appDoLine).
  *   back 이 없으면(설정에서 들어옴) 예전 그대로 — ← 는 앱 · 서비스 연결 목록, 팝업을 닫으면 이 화면에 작은 카드.
  */
-const STATE_LINE: Record<AppState, string> = { connected: "연결됨", ready: "연결할 수 있어요", soon: "준비 중", "each-time": "쓸 때마다 직접 인증", blocked: "연결할 수 없어요" };
+const STATE_LINE: Record<AppState, string> = { connected: "연결됨", ready: "연결할 수 있어요", soon: "준비 중", "each-time": "사용할 때마다 인증", blocked: "연결할 수 없어요" };
 
 export function AppDetail({ item, back = null }: { item: AppItem; back?: TalkReturn | null }) {
   const router = useRouter();
