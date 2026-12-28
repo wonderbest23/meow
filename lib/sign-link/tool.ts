@@ -1,11 +1,14 @@
-import type { TalkArtifactCard } from "../artifacts/types";
+import type { DocSpec, TalkArtifactCard } from "../artifacts/types";
 import type { TalkOutboundCard } from "../integrations/card";
 import raw from "../../data/talk/document-asks.json";
 import type { TalkToolContext } from "../talk/tools";
 import { SIGN_LIMITS } from "./config";
 import { cleanName, squashName } from "./domain";
 import { documentKind } from "../integrations/document-asks";
-import { kindSigner, needsLine } from "../integrations/document-fields";
+import { kindFields, kindSigner, needsLine, readFields } from "../integrations/document-fields";
+import { heardOf, strayOf, whoseContract } from "../integrations/contract-person";
+import { notWritten, unanswered } from "../integrations/not-written";
+import { fieldsOn, onlySigning, openPromises, PROMISE_WRONG, promiseFields, promisesHeld, promisesOf, promisesOn, termsOn, touches } from "../integrations/document-promises";
 
 /*
  * 대화 도구 request_signature 의 자체 서명 링크 갈래 — 스위치 SIGN_LINK_ENABLED 가 켜졌을 때만(context.integrations.ownSign). 도구 이름 · 카드 종류(outbound · sign)는 그대로.
@@ -41,13 +44,94 @@ export async function showSignedDocument(context: TalkToolContext, doc: { artifa
  * 자체 서명 링크 · 업체 서명 모두 이 문 하나를 지난다(lib/integrations/tools.ts). 2026-12-10 점검 16차 23: '확인 필요' 여덟 군데인 계약서에 서명 카드가 나갔다 — 규칙 시험: scripts/rule-sign-doc-ready.test.ts
  */
 export async function holdUnready(context: TalkToolContext, doc: { artifactId: string; version: number; title: string }, callId: string): Promise<Record<string, unknown> | null> {
+  answerAsked(context, { id: doc.artifactId, title: doc.title });
   const version = await context.artifacts?.store.version(context.ownerHash, doc.artifactId).catch(() => null);
   const spec = version?.content.kind === "document" ? version.content.spec : null;
   const line = needsLine(documentKind(doc.title), spec, doc.title);
-  if (!line) return null;
+  if (!line) return spec ? holdPromises(context, { ...doc, spec }, documentKind(doc.title), readFields(documentKind(doc.title), spec), callId) : null;
   await showSignedDocument(context, doc, callId);
   if (context.turn) context.turn.owed = () => line;
   return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The document still has blank fields, so no signing card was shown. The service showed the document and asked the founder only for the blank fields. Your turn ends here: write nothing." };
+}
+/**
+ * AI 에게 약속을 읽어 달라고 돌려보낼 때(lib/integrations/tools.ts freshSignDocument) — 그 뒤 AI 가 문서도 서명도 부르지 않고 끝내면 이 글이 답이다.
+ * 2026-12-27 독립 대조: 돌려받은 AI 가 도구 없이 "가입으로 바꿔서 서명 링크를 준비했어요."라고만 쓰면 그 거짓 글이 그대로 나갔다(카드 없음). 아무 말도 안 하면 답 없는 차례가 됐다
+ */
+export function askPromises(context: TalkToolContext, line: string, doc: PromiseDoc): void {
+  const turn = context.turn;
+  if (!turn) return;
+  if (!line) return;
+  tellPromises(turn, { ...doc, line, held: true });
+  turn.owed = turn.promiseOwed = () => heldPromises(turn);
+}
+/** 돌려보낸 일에 답이 왔다(그 계약서를 썼거나 서명 카드 앞까지 갔다) — 맡아 둔 글을 거둔다. 다른 사람 계약서의 일이면 그대로 둔다('둘 다 서명 받아 주세요') */
+export function answerAsked(context: TalkToolContext, doc: PromiseDoc): void {
+  const turn = context.turn, answers = (part: PromisePart) => Boolean(part.held) && (!part.id || part.id === doc.id || part.title === doc.title);
+  if (!turn?.promiseOwed || !turn.promiseShown?.some(answers)) return;
+  if (turn.owed === turn.promiseOwed) tellPromises(turn, null, (part) => !answers(part));
+  if (turn.owed === turn.promiseOwed && turn.promiseShown.some((part) => part.held)) return;
+  if (turn.owed === turn.promiseOwed) turn.owed = undefined;
+  turn.promiseOwed = undefined;
+}
+/** 약속 글이 어느 계약서 것인지 — 번호와 제목('근로계약서 (김민지)'). crowd: 여러 사람의 계약서가 있다 — 하나만 보여도 누구 것인지 적는다 */
+type PromiseDoc = { id: string; title: string; crowd?: boolean; /** 서명 이야기가 아니면 그대로 서명받는 길은 적지 않는다 */ plain?: boolean };
+type PromisePart = NonNullable<NonNullable<TalkToolContext["turn"]>["promiseShown"]>[number];
+/** 답 끝의 약속 글 — 계약서마다 하나(뒤의 것이 앞의 것을 대신한다). 빈 글이면 앞의 것도 그대로 */
+export function showPromises(context: TalkToolContext, line: string, doc: PromiseDoc): void {
+  // 보일 약속이 없는 계약서도 센다 — 한 차례에 둘이면 하나만 약속이 있어도 누구 것인지 적는다
+  if (context.turn && (line || !context.turn.promiseShown?.some((item) => item.id === doc.id))) tellPromises(context.turn, { ...doc, line });
+}
+/** 한 차례에 계약서가 둘이면 둘 다 누구 것인지와 함께 — 2026-12-28 독립 대조: 뒤의 계약서 글이 앞 사람의 약속을 지운 채 서명 카드 두 장이 나갔다 */
+function tellPromises(turn: NonNullable<TalkToolContext["turn"]>, part: PromisePart | null, keep: (part: PromisePart) => boolean = () => true): void {
+  turn.promiseShown = [...(turn.promiseShown ?? []).filter((item) => keep(item) && item.id !== part?.id), ...(part ? [part] : [])];
+  const at = turn.promiseTail ? (turn.tail ?? []).indexOf(turn.promiseTail) : -1;
+  if (at >= 0) turn.tail!.splice(at, 1);
+  turn.promiseTail = promiseText(turn);
+  if (turn.promiseTail) (turn.tail ??= []).push(turn.promiseTail);
+}
+const promiseText = (turn: NonNullable<TalkToolContext["turn"]>): string => {
+  const all = turn.promiseShown ?? [], rows = all.filter((item) => item.line && !item.held);
+  if (rows.length < 2) return rows.map((item) => (all.length > 1 || item.crowd ? promisesOf(item.title, item.line) : item.line)).join("");
+  return [...rows.map((item) => promisesOf(item.title, item.line, true)), ...(rows.some((item) => item.line.includes(PROMISE_WRONG)) ? [PROMISE_WRONG] : [])].join("\n\n");
+};
+const heldPromises = (turn: NonNullable<TalkToolContext["turn"]>): string => {
+  const all = turn.promiseShown ?? [], rows = all.filter((item) => item.held);
+  return rows.map((item) => (item.plain ? (all.length > 1 || item.crowd ? promisesOf(item.title, item.line, rows.length > 1) : item.line) : all.length > 1 || item.crowd ? promisesHeld(promisesOf(item.title, item.line, rows.length > 1), item.title.match(/\(([^()]+)\)$/)?.[1]) : promisesHeld(item.line))).join("\n\n");
+};
+/**
+ * 서명 카드를 내기 직전 — 계약서의 약속(4대 보험 · 그 밖의 약속). 문서에 약속이 적혀 있으면 손님이 어떤 낱말로 말했든 카드 곁에 늘 보인다.
+ * 이번 말이 그 약속을 짚었는데 AI 가 이 차례에 뜻을 읽어 그 문서와 맞추지 않았으면 카드를 잡는다 — 2026-12-27 독립 대조: '가입하는 걸로 바꿔서 서명 받아 주세요'에 '가입하지 않음'인 계약서로 서명 카드가 말없이 나갔다.
+ * AI 가 넘긴 값의 근거가 손님 글에 없어 앞의 약속을 비웠을 때도 잡는다(promiseCleared) — 손님이 정한 약속이 빠진 계약서다. 새로 쓴 계약서에 손님이 꺼낸 약속이 빠졌을 때도 같다.
+ * 손님이 말했는데 적지 못했고 아직 그 사실을 본 적이 없는 약속(open)이 있으면 먼저 보여 준다 — '아직 적지 않았어요'와 서명 카드가 같은 차례에 함께 나갔다(2026-12-28). 두 사람의 약속을 한 말에 했으면(mixed) 누구 것인지는 AI 가 읽었다.
+ * 손님이 앞서 말한 값이 이 계약서에 적힌 적이 없으면(notWritten) 이 차례에 만든 문서여도 잡고, 그 칸에 지금 적힌 값을 보인다.
+ * 이 차례에 만들거나 고친 문서여도 남아 있는 약속을 짚은 말이면 잡는다. '이대로 서명 받아 줘'처럼 서명 부탁뿐인 말은 잡지 않는다(나가는 길). 규칙 시험: scripts/rule-sign-doc-terms.test.ts 6) ~ 6-5)
+ */
+async function holdPromises(context: TalkToolContext, doc: { artifactId: string; version: number; title: string; spec: DocSpec }, kind: ReturnType<typeof documentKind>, now: Record<string, string>, callId: string): Promise<Record<string, unknown> | null> {
+  const turn = context.turn, whose = kind ? await whoseContract(context, kind, { id: doc.artifactId }) : null, heard = whose ? heardOf(context, whose) : context;
+  const open = openPromises(kind, now, heard), line = promisesOn(kind, now, open), part = { id: doc.artifactId, title: doc.title, crowd: whose?.crowd };
+  if (!turn) return null;
+  const latest = String(context.said.at(-1) ?? ""), made = turn.docs?.includes(doc.artifactId) ?? false, of = (field: { id: string }) => `${doc.artifactId}:${field.id}`, missing = promiseFields(kind).some((field) => !now[field.id] && turn.promiseCleared?.includes(of(field)));
+  const left = whose ? (await notWritten(context, whose, { id: doc.artifactId, spec: doc.spec })).fields : [];
+  // 이 차례에 AI 가 고쳐 넘겼는데 근거를 찾지 못해 적지 않은 값이 있다 — 옛 값으로 서명받지 않는다
+  const unfit = (turn.unfit ?? []).filter((item) => item.id === doc.artifactId).flatMap((item) => kindFields(kind).filter((field) => field.id === item.field).map((field) => ({ field, value: item.value })));
+  // 앞서 '…로 고칠까요?'라고 물은 것에 답을 듣지 못했다
+  if (whose) unfit.push(...unanswered(context, whose, doc.artifactId, now).filter((item) => !unfit.some((other) => other.field.id === item.field.id)));
+  left.push(...unfit.map((item) => item.field).filter((field) => !left.includes(field)));
+  if (left.length) {
+    await showSignedDocument(context, doc, callId);
+    tellPromises(turn, { ...part, line: fieldsOn(termsOn(kind, now, open, left), now, [], unfit), held: true });
+    turn.owed = () => heldPromises(turn);
+    return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The founder gave a value earlier that was never written in this contract, so no signing card was shown. The service showed what the document says now. Your turn ends here: write nothing." };
+  }
+  // 말한 요일 · 시각이 적힌 것과 다른데 AI 가 읽고도 서명을 불렀다 — 지금 적힌 값을 카드 곁에 보인다('토요일도 나와요. 서명 받아 주세요')
+  const stray = kind && whose ? strayOf(context, whose, now) : [], beside = stray.length ? termsOn(kind, now, open, stray) : line;
+  if (!line && !missing) { showPromises(context, turn.promiseShown?.some((item) => item.id === part.id && item.line) ? "" : beside, part); return null; }
+  const unread = !onlySigning(whose?.plain ?? latest) && promiseFields(kind).some((field) => (now[field.id] ? touches(kind, field, now[field.id]!, latest) : open.has(field.id) && !(made && whose?.mixed)) && !turn.promiseRead?.includes(of(field)));
+  if (!unread && !missing) { if (!turn.promiseShown?.some((item) => item.id === part.id)) showPromises(context, beside, part); return null; }
+  await showSignedDocument(context, doc, callId);
+  tellPromises(turn, { ...part, line: (made && turn.promiseShown?.find((item) => item.id === part.id)?.line) || line, held: true });
+  turn.owed = () => heldPromises(turn);
+  return { status: "needs_details", sign: "needs", sent: false, narrated: true, note: "The founder's latest message talks about a promise in this contract, but the document was not matched to it, so no signing card was shown. The service showed what the document says now. Your turn ends here: write nothing." };
 }
 /**
  * 서명할 사람 — 칸 표가 있는 문서 종류(근로계약서)면 그 문서의 서명할 사람 칸 값(AI 가 넘긴 이름은 보지 않는다). 표에 그 칸이 없는 종류면 null(AI 가 넘긴 이름 — 손님이 말한 것만).
@@ -70,6 +154,13 @@ export function askSigner(context: TalkToolContext): Record<string, unknown> {
 const said = (value: string, lines: readonly string[]) => { const needle = squashName(value); return needle.length > 0 && lines.some((line) => squashName(String(line ?? "")).includes(needle)); };
 const clip = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
+/** 이 차례에 이 문서의 서명 카드를 이미 냈나 — AI 가 한 걸음에 만들기와 서명을 함께 부르면 같은 문서에 서명 카드가 둘 나갔다. 처음이면 적어 두고 null */
+export function signShown(context: TalkToolContext, doc: { artifactId: string; version: number }): Record<string, unknown> | null {
+  const key = `${doc.artifactId}:${doc.version}`, turn = context.turn;
+  if (turn?.signed?.includes(key)) return { status: "waiting_for_approval", sent: false, narrated: true, note: "The signing card for this very document is already shown in this turn, so no second one was made. For another document pass its own id. Write nothing." };
+  if (turn) (turn.signed ??= []).push(key);
+  return null;
+}
 export async function runOwnSignature(context: TalkToolContext, input: Record<string, unknown>, callId: string): Promise<unknown> {
   const integrations = context.integrations;
   if (!integrations?.ownSign) return { error: "signature requests are not available right now" };
@@ -87,6 +178,8 @@ export async function runOwnSignature(context: TalkToolContext, input: Record<st
   const name = fixed ?? asked;
   if (!name || (fixed === null && !said(name, context.said))) return { error: "the founder did not give this signer name in the chat - ask them for it" };
   const days = Math.min(SIGN_LIMITS.maxDays, Math.max(SIGN_LIMITS.minDays, Math.round(typeof input.days === "number" && Number.isFinite(input.days) ? input.days : 7)));
+  const shown = signShown(context, doc);
+  if (shown) return shown;
   const ticket = await integrations.signTicket({ id: callId, provider: "own", artifactId: doc.artifactId, version: doc.version, title: doc.title, signer: { name, via: "link", contact: "" }, days, ...(sender ? { sender } : {}) });
   const rows = [
     { name: "문서", value: doc.title },

@@ -6,7 +6,7 @@ import { SAMPLE_DOCS } from "../lib/plan-builder/samples";
 import { studioHref } from "../lib/plan-builder/studio";
 import { AGENT_RECIPES } from "../lib/agent/recipes";
 import { EXPLORE_TASKS } from "../lib/explore/tasks";
-import { EXPLORE_TASK_DETAILS } from "../lib/explore/task-details";
+import { EXPLORE_SHEET_TEXT, EXPLORE_TASK_DETAILS } from "../lib/explore/task-details";
 import { supportFaqCategories, supportPlatformFacts } from "../lib/support-chat/faq";
 import { talkHomeRedirect } from "../lib/talk/entry";
 import { talkLinkAction } from "../lib/talk/talk-links";
@@ -95,6 +95,9 @@ rule("3) 예시와 같은 결과를 받는 일감은 시트에 [예시 보기]",
   // 2026-12-27 사장님 "하단문구도없애 그냥 상단에 (예시) 이렇게 제목옆에있으면되잖아"
   assert.match(sheet, /<b>\{EXPLORE_SHEET_TEXT\.sample\} <i>\{EXPLORE_SHEET_TEXT\.sampleTag\}<\/i><\/b>/, "예시라는 말은 제목 옆에");
   assert.match(sheet, /PUBLIC_SAMPLE\.pages\[sample\]\.map\([^\n]*<\/span>\s*<\/a>/, "그림 아래에는 글이 없다");
+  const link = sheet.slice(sheet.indexOf("<a href={PUBLIC_SAMPLE.href[sample]}")), strip = link.slice(link.indexOf("PUBLIC_SAMPLE.pages[sample].map("));
+  assert.match(strip, /^PUBLIC_SAMPLE\.pages\[sample\]\.map\(\(\w+\) => <img [^\n]*? \/>\)\}<\/span>\s*<\/a> : /, "그림 줄 뒤에 바로 닫힌다 — 같은 줄 · 링크 뒤에도 글이 없다");
+  assert.equal(EXPLORE_SHEET_TEXT.sampleTag, "(예시)"); assert.ok(EXPLORE_SHEET_TEXT.sample.length >= 4, "제목이 비었다");
   for (const [kind, pages] of Object.entries(pub.pages)) { assert.ok(pages.length >= 3, `${kind}: 그림이 셋은 있다`); for (const page of pages) picture(kind, page); }
 });
 

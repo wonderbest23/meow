@@ -73,10 +73,10 @@ export function signTerms(context: Pick<TalkToolContext, "said" | "history">): s
  * 서명할 문서가 담아야 할 조건 전부 — 이번 말의 숫자 · 이름(signTerms)에 더해 서명 흐름의 손님 말(서명 부탁부터)에 든 칸 표의 값(가게 이름 · 대표자 · 주소 …, givenFields).
  * 2026-12-10 점검 15차 23: 숫자 · 이름만 보아서, 같은 이름 · 시급 · 시간으로 예전에 만든 계약서(사업장 칸이 빈)를 '이번 문서'로 다시 썼다
  */
-export function signAllTerms(context: Pick<TalkToolContext, "said" | "history">): string[] {
+export function signAllTerms(context: Pick<TalkToolContext, "said" | "history">, /** 서명할 사람의 칸 값(lib/integrations/contract-person.ts) — 없으면 서명 흐름의 말 전부에서 */ values?: Record<string, string>): string[] {
   const kind = signFlowKind(context.said);
   if (!kind || !signTermsGate(context)) return [];
-  const fields = Object.values(givenFields(kind, signFlowLines(context.said)));
+  const fields = Object.values(values ?? givenFields(kind, signFlowLines(context.said))).filter(Boolean);
   return [...new Set([...signTerms(context), ...fields])];
 }
 /** 문서 글 전체(제목 · 칸 · 표 · 글) */
@@ -126,7 +126,9 @@ export async function signAfterDocument(context: TalkToolContext, made: { artifa
   // 서명할 사람은 문서의 칸 값(칸 표의 signer — 17차 23: 제목에서 잘린 '민지네커'), 표에 그 칸이 없는 종류만 예전 짐작
   const name = kindSigner(kind, made.spec) ?? signerName(made.title, context.said, kind);
   if (!name) return need(SIGN_NEEDS.name);
-  const out = await runOwnSignature(context, { document: made.artifactId, signer_name: name }, `${callId}-sign`.slice(-120)).catch(() => null) as { status?: unknown } | null;
+  const out = await runOwnSignature(context, { document: made.artifactId, signer_name: name }, `${callId}-sign`.slice(-120)).catch(() => null) as { status?: unknown; sign?: unknown } | null;
+  // 서명 카드 앞의 문이 잡았으면(빈 칸 · 맞추지 않은 약속) 그 문이 쓴 글이 답이다
+  if (out?.sign === "needs") return "needs";
   return out?.status === "waiting_for_approval" ? "card" : need(SIGN_NEEDS.name);
 }
 

@@ -134,6 +134,8 @@ async function main() {
     assert.ok(doc.includes("매월 10일") || doc.includes("매달 10일"), "지급일");
     assert.ok(doc.includes("매주 일요일"), "주휴일");
     assert.ok(doc.includes("근로기준법에서 정하는 바에 따라"), "연차 유급휴가는 법이 정한 말");
+    // 근로기준법 제17조 — 임금의 구성항목. 시급만 적힌 계약서는 주휴수당이 시급에 들었는지 다툼이 된다(2026-12-27 일감 예시 대조)
+    assert.match(doc, /주휴수당[^\n]{0,80}÷ 40 × 8 × 시급/, "임금 칸에 주휴수당 — 셈하는 방법까지(근로기준법 제17조: 임금의 구성항목 · 계산방법)");
     for (const optional of ["연락처", "생년월일", "근로자 주소", "4대 보험", "그 밖의 약속"]) assert.ok(!doc.includes(optional), `말하지 않은 '${optional}' 줄은 뺀다`);
     for (const invented of ["30분", "1시간", "25일", "토요일"]) assert.ok(!doc.includes(invented), `지어낸 조건 '${invented}'`);
     assert.ok(!/ \(|\($/.test(doc.replace(/"/g, "\n")), "문서 글에 '(' 앞 빈칸 · 여는 괄호로 끝나는 글");
@@ -141,8 +143,9 @@ async function main() {
     assert.ok(text(fields.templateDoc(kind, all, "t", new Date("2026-12-10T16:00:00Z"))).includes("계약 체결일: 2026년 12월 11일"), "체결일은 한국 시각의 오늘");
     // 손님이 준 체결일은 그대로
     assert.ok(text(fields.templateDoc(kind, { ...all, ...fields.givenFields(kind, ["계약일은 12월 12일이에요"]) }, "t", NOW)).includes("계약 체결일: 2026년 12월 12일"));
-    // 꼭 필요하지 않은 칸을 말하면 그 줄이 생긴다
-    const extra = fields.templateDoc(kind, { ...all, ...fields.givenFields(kind, ["4대 보험은 가입해요"]) }, "t", NOW)!;
+    // 꼭 필요하지 않은 칸은 값이 있으면 그 줄이 생긴다 — 약속 칸의 값은 AI 가 읽는다(코드는 손님 말에서 읽지 않는다: scripts/rule-doc-edit-changes.test.ts ⑤)
+    assert.equal(fields.givenFields(kind, ["4대 보험은 가입해요"]).insurance, undefined);
+    const extra = fields.templateDoc(kind, { ...all, insurance: "가입" }, "t", NOW)!;
     assert.ok(text(extra).includes("4대 보험: 가입") && !fields.hasBlank(extra));
     // 빠진 칸 하나씩 — 그 자리만 '확인 필요' · 묻는 글은 그 칸만
     for (const id of LAW_FIELDS) {

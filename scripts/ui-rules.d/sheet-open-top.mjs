@@ -50,6 +50,25 @@ export const SHEET_SCENES = [
     async close({ page, sleep }) { await page.keyboard.press("Escape").catch(() => {}); await sleep(300); },
   },
   {
+    id: "explore-sample", operator: true, css: "app/plan/explore/explore.module.css", what: "둘러보기 상세 시트 › 예시 전체(같은 시트 안에서 바뀐다)",
+    sheet: "dialog[data-explore-sheet]", title: "dialog[data-explore-sheet] h2", actions: "[data-explore-sheet-start]",
+    // 표가 있는 긴 것 · 글만 있는 것 · 파일을 붙인 것
+    async variants({ page, BASE, uid }) {
+      await page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent("/plan/explore")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+      await page.waitForSelector("[data-explore-open]", { timeout: 20000 }).catch(() => {});
+      await pickPart(page, "[data-explore-chip=all]").catch(() => false);
+      return ["cost-sheet", "review-reply", "receipt-sort"];
+    },
+    async open({ page, sleep, key }) {
+      await page.evaluate((id) => document.querySelector(`[data-explore-open="${id}"]`)?.click(), key);
+      await page.waitForSelector("button[data-explore-sheet-sample]", { timeout: 10000 }).catch(() => {});
+      await page.evaluate(() => { document.querySelector("[data-explore-sheet-body]")?.scrollTo(0, 9999); document.querySelector("button[data-explore-sheet-sample]")?.click(); });
+      await page.waitForSelector("[data-explore-sheet-whole]", { timeout: 10000 });
+      await sleep(400);
+    },
+    async close({ page, sleep }) { for (let i = 0; i < 2; i++) { await page.keyboard.press("Escape").catch(() => {}); await sleep(300); } },
+  },
+  {
     id: "showcase-owner", operator: true, css: "app/plan/explore/explore.module.css", what: "사업 구경 › 사장 프로필 시트",
     sheet: "[data-showcase-owner-sheet]", title: "[data-showcase-owner-sheet] h2", actions: "[data-showcase-owner-close]",
     async open({ page, BASE, sleep, uid }) {

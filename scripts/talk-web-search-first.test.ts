@@ -195,7 +195,11 @@ async function main() {
     ]);
     assert.deepEqual(picked.map((item) => item.url), ["https://a.example.com/x", "https://b.example.com/y", "https://c.example.com", "https://d.example.com", "https://e.example.com"]);
     assert.equal(picked[1].title, "b.example.com", "제목에 번호 모양이면 사이트 이름");
-    assert.equal(sourcesLine(picked).split("\n").length, 1 + WEB_SOURCES_MAX, `출처는 ${WEB_SOURCES_MAX}개까지`);
+    // 2026-12-27 독립 대조: 네 상품의 값을 견준 답에 출처가 둘뿐이었다 — 상품 번호가 길어 주소가 사이트만 남자 같은 줄로 보았고, 셋까지만 실었다
+    const goods = citedSources([{ type: "text", text: "a", citations: [["1131396", "투명 용기"], ["1001353", "검정 봉투"], ["1064110", "흰 봉투"], ["1064110", "흰 봉투"]].map(([id, title]) => citation(`https://shop.example.com/goods/${id}`, title)) }]);
+    assert.deepEqual(goods, ["투명 용기", "검정 봉투", "흰 봉투"].map((title) => ({ title, url: "https://shop.example.com" })), "값마다 찾은 곳이 남는다");
+    assert.ok(WEB_SOURCES_MAX >= 5, "값을 다섯 곳까지 견주면 출처도 다섯");
+    assert.equal(sourcesLine([...picked, ...picked]).split("\n").length, 1 + WEB_SOURCES_MAX, `출처는 ${WEB_SOURCES_MAX}개까지`);
     assert.equal(sourcesLine([]), "", "인용이 없으면 출처 줄 없음");
   });
 

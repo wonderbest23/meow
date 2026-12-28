@@ -32,7 +32,9 @@ export const EXPLORE_SHEET_TEXT = {
   get: "받는 것",
   sample: "이렇게 만들어져요",
   sampleTag: "(예시)",
+  sampleTagMasked: "(예시 · 업체 이름 가림)",
   sampleOpen: "전체 보기",
+  back: "뒤로 가기",
   more: "자세히",
   self: "직접 하실 일",
   tools: "쓰는 도구",
@@ -74,7 +76,7 @@ export const EXPLORE_TASK_DETAILS: Readonly<Record<string, ExploreTaskDetail>> =
     get: ["비슷한 사례 정리(사례마다 출처 링크)"],
   },
   "rival-price": {
-    does: ["근처 경쟁 가게를 지도 · 배달 앱 화면에서 찾아요", "메뉴와 값을 한 표에 모아요", "내 값이 어디쯤인지 비교해 짚어요"],
+    does: ["근처 가게가 인터넷에 올린 값을 찾아요", "값마다 어디서 찾았는지 적어 한 표에 모아요", "내 값이 어디쯤인지 비교해 짚어요"],
     bring: ["내 가게 자리(동네)", "비교하고 싶은 메뉴나 상품"],
     get: ["경쟁 가게 가격표(가게 · 메뉴 · 값 · 찾은 곳)"],
   },

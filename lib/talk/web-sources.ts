@@ -16,7 +16,8 @@ import { searchPool, type SearchPool } from "../providers/pool";
  *   상한   검색 수 상한 · 값 계량은 그대로 web-search-server.ts(걸음당 TALK_WEB_SEARCH_MAX_USES · 손님 하루 상한 · 사용량 기록 llm_usage 값 줄 · 비용 상한)
  * 규칙 시험: scripts/talk-web-search-first.test.ts
  */
-export const WEB_SOURCES_MAX = 3;
+/** 견주는 답은 값마다 찾은 곳이 다르다 — 2026-12-27: 셋까지만 실어 네 번째 값의 출처가 빠졌다 */
+export const WEB_SOURCES_MAX = 6;
 export const WEB_SOURCES_HEAD = "출처:";
 /** AI 에게 가는 start_work 설명에 덧붙는 말 — 웹 검색이 붙은 차례에만(도구 표 · 지침의 표 줄은 그대로 — 판단 줄은 지침 끝 TALK_WEB_SEARCH_RULE). 판단은 AI 몫(코드가 손님 말을 가르지 않는다) */
 export const WORK_NOT_FOR_READS = "web_search is in this turn: a question that only needs reading (a fact, a fee, opening hours, a rule, news, a recommendation) is answered with web_search, not with this tool - do not open a site for it. Call this for a job that must be done on a particular site: log in, fill in, apply, book, buy, or read that site's own live listing (its search results, stock, seats, timetable), or when the search did not answer it.";
@@ -45,6 +46,9 @@ export function safeSourceUrl(raw: unknown): string | null {
 
 const flat = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
+/** 같은 출처 줄인가 — 주소가 같으면 같다. 사이트 주소만 남은 줄은 이름까지 같아야 같다 */
+const sameSource = (a: { title: string; url: string }, b: { title: string; url: string }) => a.url === b.url && (new URL(a.url).pathname !== "/" || a.title === b.title);
+
 /** 이 답에서 AI 가 인용한 출처 — 인용 순서대로, 같은 주소는 한 번, 거름을 지난 것만 */
 export function citedSources(blocks: readonly TurnBlock[]): Array<{ title: string; url: string }> {
   const out: Array<{ title: string; url: string }> = [];
@@ -53,9 +57,11 @@ export function citedSources(blocks: readonly TurnBlock[]): Array<{ title: strin
     for (const citation of block.citations as Array<Record<string, unknown> | null>) {
       if (citation?.type !== "web_search_result_location") continue;
       const url = safeSourceUrl(citation.url);
-      if (!url || out.some((item) => item.url === url)) continue;
-      const title = flat(citation.title, 60);
-      out.push({ title: title && !detectPii(title) && !/https?:/i.test(title) ? title : new URL(url).hostname, url });
+      if (!url) continue;
+      const said = flat(citation.title, 60), title = said && !detectPii(said) && !/https?:/i.test(said) ? said : new URL(url).hostname;
+      // 상품 번호가 길어 사이트 주소만 남은 줄은 주소가 같아도 다른 쪽이다 — 이름으로 가른다(한 쇼핑몰의 상품 넷 가운데 하나만 실렸다)
+      if (out.some((item) => sameSource(item, { title, url }))) continue;
+      out.push({ title, url });
     }
   }
   return out;
@@ -87,7 +93,7 @@ export function webSearchTurn(input: { serverTools: ReadonlyArray<unknown>; voic
     wrap: (model) => async (request) => {
       const result = await model({ ...request, tools: searchFirstDefinitions(request.tools) });
       if (result.ok) pool.collect(result.content);
-      if (result.ok) for (const source of citedSources(result.content)) if (!seen.some((item) => item.url === source.url)) seen.push(source);
+      if (result.ok) for (const source of citedSources(result.content)) if (!seen.some((item) => sameSource(item, source))) seen.push(source);
       return result;
     },
     ...(input.voice ? {} : { ensure: (said: string) => { const line = sourcesLine(seen); return line && !said.includes(line) ? line : ""; } }),

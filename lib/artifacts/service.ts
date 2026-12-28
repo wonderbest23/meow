@@ -32,7 +32,7 @@ export function artifactIcon(value: unknown): string | null {
   const parts = [...new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(text)];
   return parts.length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(text) && !/[\p{L}\p{N}]/u.test(text.replace(/\p{Regional_Indicator}/gu, "")) ? text : null;
 }
-export type MakeFailure = { ok: false; code: "not_found" | "author_failed" | "invalid" | "full" | "store_failed" | "engine_off"; why?: string };
+export type MakeFailure = { ok: false; code: "not_found" | "author_failed" | "invalid" | "full" | "store_failed" | "engine_off" | "unchanged"; why?: string };
 export type MakeResult = { ok: true; summary: ArtifactSummary; version: ArtifactVersion; created: boolean } | MakeFailure;
 
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -40,11 +40,11 @@ export const artifactTitle = (value: unknown) => line(value, ARTIFACT_LIMITS.tit
 export const artifactBrief = (value: unknown) => maskPii(line(value, ARTIFACT_LIMITS.brief));
 
 /** 고칠 결과물 — 번호가 있으면 이 계정의 같은 종류여야 한다 */
-async function target(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind): Promise<{ ok: true; previous: ArtifactVersion | null } | MakeFailure> {
-  if (!input.artifactId) return { ok: true, previous: null };
+async function target(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind): Promise<{ ok: true; previous: ArtifactVersion | null; title: string | null; icon: string | null } | MakeFailure> {
+  if (!input.artifactId) return { ok: true, previous: null, title: null, icon: null };
   const found = await deps.store.read(input.ownerHash, input.artifactId).catch(() => null);
   if (!found || found.summary.kind !== kind) return { ok: false, code: "not_found" };
-  return { ok: true, previous: await deps.store.version(input.ownerHash, input.artifactId).catch(() => null) };
+  return { ok: true, title: found.summary.title, icon: found.summary.icon ?? null, previous: await deps.store.version(input.ownerHash, input.artifactId).catch(() => null) };
 }
 
 async function save(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind, title: string, format: DocFormat | null, content: ArtifactContent, note: string, icon: string | null = null): Promise<MakeResult> {
@@ -58,6 +58,15 @@ async function save(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind, ti
   } catch { return { ok: false, code: "store_failed" }; }
 }
 
+/**
+ * 고친 판이 앞 판과 같은가 — 같으면 저장하지 않고 'unchanged'(카드가 '고쳤어요'라고 하지 않게). 형식을 바꾼 것(워드 → PDF)은 고친 것이다.
+ * 제목 · 아이콘 · 손님이 말한 체결일만 바꾼 것도 고친 것이다(독립 대조에서 그 셋이 버려졌다).
+ * 2026-12-27: 근로계약서에 '4대보험이랑 근무 장소도 넣어 줘' → '2번째 판으로 고쳤어요.'인데 글이 한 자도 안 바뀌었다. 규칙 시험: scripts/rule-doc-edit-changes.test.ts
+ */
+const inOrder = (value: unknown): unknown => (Array.isArray(value) ? value.map(inOrder) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, item]) => [key, inOrder(item)])) : value);
+/** 칸 차례는 보지 않는다 — 저장소(jsonb)가 차례를 바꿔 돌려준다 */
+const same = (before: unknown, after: unknown) => JSON.stringify(inOrder(before)) === JSON.stringify(inOrder(after));
+
 const businessNote = async (deps: ArtifactDeps) => maskPii((await deps.business?.().catch(() => "")) ?? "").slice(0, 2000);
 
 export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?: unknown }): Promise<MakeResult> {
@@ -70,18 +79,21 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanMiniappHtml(raw);
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
-  return save(deps, input, "miniapp", title, null, { kind: "miniapp", html: cleaned.html }, brief, artifactIcon(input.icon));
+  const icon = artifactIcon(input.icon);
+  if (previous !== undefined && previous === cleaned.html && found.title === title && (!icon || icon === found.icon)) return { ok: false, code: "unchanged" };
+  return save(deps, input, "miniapp", title, null, { kind: "miniapp", html: cleaned.html }, brief, icon);
 }
 
 /** fill: 작성자가 쓴 내용을 고른 뒤 코드가 칸 값을 넣는 곳(서명 문서의 칸 표 — lib/integrations/document-fields.ts applyFields · 2026-12-10 점검 15차 23) */
 /** build: 문서 틀이 있는 종류(근로계약서)는 코드가 칸 값으로 문서를 쓴다 — 작성자(AI)를 부르지 않는다(lib/integrations/document-fields.ts templateDoc · 2026-12-10 점검 16차 23) */
 /** name: 칸 표가 있는 종류(근로계약서)는 제목도 코드가 다 쓴 문서의 칸 값으로 쓴다('근로계약서 (김민지)' — lib/integrations/document-fields.ts kindTitle · 2026-12-10 점검 17차 23) */
-export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat; fill?: (spec: DocSpec) => DocSpec; build?: (previous: DocSpec | undefined) => DocSpec | null; name?: (spec: DocSpec) => string }): Promise<MakeResult> {
+export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat; fill?: (spec: DocSpec) => DocSpec; build?: (previous: DocSpec | undefined, sameDay?: boolean) => DocSpec | null; name?: (spec: DocSpec) => string }): Promise<MakeResult> {
   const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
   if (!title || !brief) return { ok: false, code: "invalid", why: "title and request are required" };
   const found = await target(deps, input, "document");
   if (!found.ok) return found;
   const previous: DocSpec | undefined = found.previous?.content.kind === "document" ? found.previous.content.spec : undefined;
+  const sameFormat = found.previous?.content.kind === "document" && found.previous.content.format === input.format;
   /** 코드가 정한 제목이 있으면 문서 머리와 저장 제목 모두 그 제목 */
   const named = (spec: DocSpec): { title: string; spec: DocSpec } => { const own = input.name ? artifactTitle(input.name(spec)) : ""; return own ? { title: own, spec: { ...spec, title: own } } : { title, spec }; };
   const built = input.build?.(previous) ?? null;
@@ -89,6 +101,10 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
     const checked = cleanDocSpec(built, title);
     if (!checked.ok) return { ok: false, code: "invalid", why: checked.why };
     const out = named(checked.spec);
+    // 저장된 글과 견준다 — 손님 말 없이 계약 체결일(오늘)만 달라지는 것은 고친 것이 아니므로, 체결일을 앞 판에 적힌 날로 두고 쓴 글로 본다(lib/artifacts/talk.ts templateBuild).
+    // 2026-12-27 독립 대조: 앞 판을 새 틀로 다시 쓴 글과 견주면, 새 틀에 생긴 칸(주휴수당)을 예전 계약서에 넣을 수 없었다
+    const sameDay = previous && sameFormat ? cleanDocSpec(input.build?.(previous, true) ?? built, title) : null;
+    if (sameDay?.ok && found.title === out.title && same(previous, named(sameDay.spec).spec)) return { ok: false, code: "unchanged" };
     return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
   }
   const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
@@ -98,6 +114,7 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
   // 칸을 넣은 내용도 같은 검사를 지난다(넘치면 넣기 전 내용)
   const filled = input.fill ? cleanDocSpec(input.fill(cleaned.spec), title) : null;
   const out = named(filled?.ok ? filled.spec : cleaned.spec);
+  if (sameFormat && found.title === out.title && same(previous, out.spec)) return { ok: false, code: "unchanged" };
   return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
 }
 

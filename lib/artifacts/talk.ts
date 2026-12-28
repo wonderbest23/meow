@@ -3,9 +3,15 @@ import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { isDocFormat } from "./document";
 import type { ImageShape } from "./image";
 import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailure, type MakeResult } from "./service";
-import { SIGN_NEEDS, signAfterDocument, signFlowKind, signFlowLines } from "../integrations/sign-follow";
+import { SIGN_NEEDS, signAfterDocument, signFlowKind } from "../integrations/sign-follow";
 import { DOCUMENT_ASK_KINDS, documentKind, type DocumentAskKind } from "../integrations/document-asks";
-import { applyFields, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, templateDoc } from "../integrations/document-fields";
+import { applyFields, changedMoney, documentFieldValues, fieldsSchema, kindFields, kindTemplate, kindTitle, readFields, signerField, templateDoc, type DocField, type FieldNotes } from "../integrations/document-fields";
+import { fieldsOn, maybeAbout, movedFields, openPromises, promiseFields, promiseLine, readPromises, withPromises, type PromiseRead } from "../integrations/document-promises";
+import { answerAsked, askPromises, showPromises } from "../sign-link/tool";
+import { agreedFields, agreedTo, fullName, heardOf, keepsPromises, offersIn, personValues, saidSince, saidWith, type Whose } from "../integrations/contract-person";
+import { declines } from "../integrations/not-written";
+import { otherValue } from "../integrations/value-match";
+import { whichContract } from "../integrations/which-contract";
 import { isArtifactId } from "./store";
 import { DOC_FORMAT_INFO, DOC_FORMATS, type DocSpec, type MadeKind, type TalkArtifactCard } from "./types";
 
@@ -34,6 +40,7 @@ const FAIL: Record<MakeFailure["code"], string> = {
   invalid: "what was made did not pass the checks - nothing was saved; say you could not make it and offer to try again with a simpler request",
   full: "the founder's storage is full - nothing was saved; say so and suggest deleting old items in 모음함",
   store_failed: "could not save it right now - nothing was saved; say so in one short line",
+  unchanged: `nothing in it changed, so nothing was saved - never say it was changed. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, only values the founder wrote go in: if the founder did write it, call again with \`fields\` (for insurance and extra: \`value\` and the founder's exact sentences in \`said\`); if not, tell them in one or two short lines what to write for the part they asked about (for example "4대보험은 가입", "가게 주소는 서울 마포구 …", "특약은 …")`,
   engine_off: "image making is not connected yet - say 오늘창업 is preparing it (\"준비하고 있어요\")",
 };
 
@@ -81,36 +88,74 @@ async function finish(context: TalkToolContext, callId: string, result: MakeResu
  * 서명 흐름에서 이번 대화의 조건으로 문서를 새로 만든다 — request_signature 가 맨 위 문서가 이번 조건을 담지 않았다고 볼 때(lib/integrations/tools.ts · 2026-12-10 점검 14차 23).
  * make_document 와 같은 길(문서 카드 · 서명 카드 또는 필요한 한 문장 — finish → signAfterDocument). 결과물 저장소가 없으면 null
  */
-export async function makeSignDocument(context: TalkToolContext, input: { title: string; brief: string; kind: DocumentAskKind; values: Record<string, string> }, callId: string): Promise<Record<string, unknown> | null> {
+export async function makeSignDocument(context: TalkToolContext, input: { title: string; brief: string; whose: Whose; values: Record<string, string>; /** 같은 사람의 약속이 적힌 계약서면 그 문서의 새 판으로 — 새로 쓰면 적힌 약속이 사라진다 */ artifactId?: string | null }, callId: string): Promise<Record<string, unknown> | null> {
   const deps = context.artifacts;
   if (!deps) return null;
   const title = text(input.title, 80);
-  return finish(context, `${callId}-doc`.slice(-120), await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.kind, input.values), artifactId: null, format: "docx", fill: (spec) => applyFields(spec, input.kind, input.values), name: (spec) => kindTitle(input.kind, readFields(input.kind, spec)), ...templateBuild(context, input.kind, input.values, title) })) as Promise<Record<string, unknown>>;
+  const contract = contractBuild(context, input.whose, input.values, title);
+  const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: withFields(text(input.brief, 2400), input.whose.kind, input.values), artifactId: input.artifactId ?? null, format: "docx", ...contract.make });
+  contract.tell(result, input.artifactId);
+  return finish(context, `${callId}-doc`.slice(-120), result) as Promise<Record<string, unknown>>;
 }
 /**
  * 문서 틀이 있는 종류(근로계약서)면 코드가 칸 값으로 문서를 쓴다 — 작성자(AI)를 부르지 않는다. 고칠 때는 예전 판의 칸 값 위에 이번 대화의 값.
  * 2026-12-10 점검 16차 23: 작성자가 쓴 계약서에 칸 표로 알아볼 수 없는 '확인 필요'가 여덟 군데 남아 그대로 서명 카드가 나갔다(lib/integrations/document-fields.ts templateDoc)
  */
-function templateBuild(context: TalkToolContext, kind: DocumentAskKind, values: Record<string, string>, title: string): { build?: (previous: DocSpec | undefined) => DocSpec | null } {
-  if (!kindTemplate(kind)) return {};
-  const now = typeof context.now === "function" ? context.now() : new Date();
-  return { build: (previous) => templateDoc(kind, { ...readFields(kind, previous), ...values }, title, now) };
+type ContractMake = { fill: (spec: DocSpec) => DocSpec; name: (spec: DocSpec) => string; build?: (previous: DocSpec | undefined, sameDay?: boolean) => DocSpec | null };
+function contractBuild(context: TalkToolContext, whose: Whose, values: Record<string, string>, title: string, fromAi?: unknown, notes?: FieldNotes): { make: ContractMake; tell: (result: MakeResult, artifactId?: string | null) => void } {
+  const now = typeof context.now === "function" ? context.now() : new Date(), kind = whose.kind;
+  // 약속 칸(4대 보험 · 그 밖의 약속)은 AI 가 읽고 코드가 근거만 본다 — 근거는 이 대화의 손님 말 전부에서(lib/integrations/document-promises.ts)
+  const promises: PromiseRead = readPromises(kind, fromAi, context.said, whose.theirs, (context.history ?? []).filter((turn) => turn.role === "assistant").map((turn) => turn.text));
+  let before: Record<string, string> | null = null;
+  // sameDay: 코드가 정하는 칸(체결일)은 앞 판에 적힌 날 그대로 — 고친 것이 있는지 저장된 글과 견줄 때(lib/artifacts/service.ts makeDocument). 손님이 체결일을 말했으면 그 말
+  const dated = kindFields(kind).filter((field) => field.derive).map((field) => field.id);
+  const filled = (previous: DocSpec | undefined, sameDay?: boolean) => { if (previous) before = readFields(kind, previous); return withPromises(kind, { ...readFields(kind, previous, sameDay ? dated : []), ...values }, promises); };
+  return {
+    make: {
+      fill: (spec) => applyFields(spec, kind, { ...values, ...promises.read }), name: (spec) => kindTitle(kind, readFields(kind, spec)),
+      ...(kindTemplate(kind) ? { build: (previous, sameDay) => templateDoc(kind, filled(previous, sameDay), title, now) } : {}),
+    },
+    // 적은 약속을 답 끝에 그대로 — 잘못 읽었으면 손님이 서명 전에 바로잡는다
+    // 고친 것이 없어 저장하지 않았을 때도(unchanged) — 넘긴 약속을 코드가 버렸으면 손님이 안다
+    tell: (result, artifactId) => {
+      const same = !result.ok && result.code === "unchanged" ? before : null, id = result.ok ? result.summary.id : artifactId, signing = Boolean(signFlowKind(context.said));
+      const now = same ?? (result.ok && result.version.content.kind === "document" ? readFields(kind, result.version.content.spec) : null);
+      if (!now || !context.turn) return;
+      if (id) (context.turn.promiseRead ??= []).push(...Object.keys(promises.read).map((field) => `${id}:${field}`));
+      if (id && !same) (context.turn.promiseCleared ??= []).push(...promiseFields(kind).filter((field) => field.id in promises.unsure && before?.[field.id] && !now[field.id]).map((field) => `${id}:${field.id}`));
+      const doc = { id: id ?? "", title: result.ok ? result.summary.title : kindTitle(kind, now), crowd: whose.crowd }, open = openPromises(kind, now, heardOf(context, whose));
+      // 조각으로 근거를 본 값은 무엇을 적었는지 보이고, 근거를 찾지 못한 값은 고치지 못했다고 알린다 — 말없이 버리지 않는다(2026-12-28 · lib/integrations/value-match.ts)
+      const old = same ?? before, latest = String(context.said.at(-1) ?? ""), turn = context.turn, all = kindFields(kind).filter((field) => !field.ask_ai);
+      const unfit = old && id && notes ? all.filter((field) => notes.unfit[field.id] && now[field.id] === old[field.id] && otherValue(field, notes.unfit[field.id]!, now[field.id] ?? "", latest) && maybeAbout(kind, field, latest, notes.stale?.includes(field.id)) && !(field.shape === "money" && changedMoney(kind, old, latest))).map((field) => ({ field, value: notes.unfit[field.id]! })) : [];
+      if (id && old) (turn.rewrote ??= []).push(...all.filter((field) => now[field.id] !== old[field.id]).map((field) => `${id}:${field.id}`));
+      if (id) turn.unfit = [...(turn.unfit ?? []).filter((item) => item.id !== id || (!unfit.some(({ field }) => field.id === item.field) && (now[item.field] ?? "") === item.was)), ...unfit.map(({ field, value }) => ({ id, field: field.id, value, was: now[field.id] ?? "" }))];
+      const line = fieldsOn(promiseLine(kind, now, old, promises, open, signing), now, same ? [] : all.filter((field) => notes?.composed.includes(field.id) && (old ? now[field.id] !== old[field.id] : field.shape === "date" && now[field.id])), unfit);
+      // 서명 흐름에서 이번 말이 약속을 짚었는데 고친 것이 없다 — '바꿔서 준비했어요' 같은 AI 글 대신 지금 적힌 약속이 답이다(AI 가 다시 고치거나 서명을 부르면 거둔다)
+      if (same && (unfit.length || (signing && [...open.values()].some(Boolean)))) return askPromises(context, line, { ...doc, plain: !signing });
+      // 새로 쓴 계약서에 손님이 꺼낸 약속이 빠졌으면 서명 카드보다 '아직 적지 않았어요'가 먼저다('조건은 똑같아요' — 앞 직원의 약속은 저절로 옮기지 않는다)
+      if (id && !before && !whose.mixed) (context.turn.promiseCleared ??= []).push(...promiseFields(kind).filter((field) => open.has(field.id) && !now[field.id]).map((field) => `${id}:${field.id}`));
+      answerAsked(context, doc);
+      showPromises(context, line, doc);
+    },
+  };
 }
 /*
  * 칸 표가 있는 문서 종류(근로계약서 …)의 칸 값 — AI 가 넘긴 fields(손님이 말한 값만) 위에 빈 칸은 손님 말에서 코드가 찾은 값(lib/integrations/document-fields.ts).
- * 2026-12-10 점검 15차 23: 손님이 준 가게 이름 · 대표자 · 주소가 문서에 '확인 필요'로 남았다. 손님 말은 서명 흐름의 말(서명 부탁부터), 아니면 최근 말
+ * 2026-12-10 점검 15차 23: 손님이 준 가게 이름 · 대표자 · 주소가 문서에 '확인 필요'로 남았다. 손님 말은 그 사람 이야기만(lib/integrations/contract-person.ts)
  */
-function fieldValues(context: TalkToolContext, kind: DocumentAskKind, fromAi: unknown): Record<string, string> {
-  const lines = signFlowKind(context.said) ? signFlowLines(context.said) : [...context.said].slice(-4).map((line) => String(line ?? ""));
-  return documentFieldValues(kind, lines, fromAi);
-}
+const fieldValues = (whose: Whose, fromAi: unknown, context: TalkToolContext, notes?: FieldNotes): Record<string, string> => {
+  const said = context.said, whole = saidWith(context), agreed = whole.slice(0, whole.length - said.length);
+  // AI 가 넘긴 값은 이 대화에서 그 사람을 두고 한 말 어디에든 있으면 받는다 — 서명 이야기로 몇 마디 지난 뒤 '고쳐 주세요'라고 하자 앞서 말한 시급을 받지 않았다
+  const values = documentFieldValues(whose.kind, [...agreed, ...said.filter((line) => !whose.others.has(line) && !whose.lines.includes(line)), ...whose.lines], fromAi, personValues(whose, whole, true), whose.written, notes), signer = signerField(whose.kind) ?? "";
+  return values[signer] ? { ...values, [signer]: fullName(whose, values[signer]!) } : values;
+};
 /** 작성자에게 넘기는 부탁 글 끝에 칸 값 한 줄(작성자가 그 칸에 쓰게 — 코드가 다시 넣고 본다) */
 function withFields(brief: string, kind: DocumentAskKind, values: Record<string, string>): string {
   const rows = kindFields(kind).filter((field) => values[field.id]).map((field) => `${field.label}: ${values[field.id]}`);
   return rows.length ? `${brief}\n[칸] ${rows.join(" / ")}`.slice(0, 2400) : brief;
 }
 /** 만들었으면 차례를 닫는다 — 서명 흐름에서 업체 서명(받을 곳이 더 필요)이면 AI 가 같은 차례에 request_signature 를 부르도록 닫지 않는다 */
-const made = (result: unknown) => (result as { status?: unknown } | null)?.status === "made" && (result as { sign?: unknown }).sign !== "model";
+const made = (result: unknown) => { const { status, sign } = (result ?? {}) as { status?: unknown; sign?: unknown }; return (status === "made" && sign !== "model") || status === "needs_details"; };
 const COMMON = {
   title: { type: "string", description: "Short Korean name for it (2-30 characters), e.g. 매출 장부 · 가게 홍보 포스터 · 3월 행사 안내." },
   request: { type: "string", description: "What the founder asked for, in their words plus details you agreed on (one to five sentences). For an edit, only the change." },
@@ -122,7 +167,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   {
     name: "make_document", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a document file - a PPT, Word, Excel or PDF (for example 메뉴판 PDF, 행사 안내 PPT, 매출 정리 엑셀), or a change to one already made; ${PREPARING}. ${noTopic("a document", "문서 만들어 줘", "메뉴판 PDF")}`,
-    description: `Make a document file and save it in 모음함 (a card appears). Pass \`title\`, \`format\` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and \`request\`. To change one already made, also pass \`artifact_id\`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, also pass \`fields\` with every value the founder gave in this chat (${FIELD_KINDS.flatMap((kind) => kindFields(kind).filter((field) => field.required).map((field) => field.id)).join(", ")}).`,
+    description: `Make a document file and save it in 모음함 (a card appears). Pass \`title\`, \`format\` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and \`request\`. To change one already made, also pass \`artifact_id\`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, also pass \`fields\` with every value the founder gave in this chat (${FIELD_KINDS.flatMap((kind) => kindFields(kind).filter((field) => field.required).map((field) => field.id)).join(", ")}). If one is already made, always say which: its \`artifact_id\` when the founder changes it (a corrected name too), or \`artifact_id\` "new" when it is for another person.`,
     input_schema: { type: "object", properties: { ...COMMON, format: { type: "string", enum: [...DOC_FORMATS] }, fields: fieldsSchema(FIELD_KINDS) }, required: ["title", "format", "request"] },
     available: (context) => Boolean(context.artifacts),
     async run(context, input, callId) {
@@ -133,8 +178,23 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       // 칸 표가 있는 종류(근로계약서 …)면 손님이 준 값을 칸에 넣는다 — AI 가 넘긴 값 위에 빈 칸은 손님 말에서(15차 23).
       // 제목도 코드가 다 쓴 문서의 칸 값으로('근로계약서 (김민지)' — AI 가 지은 '민지네커피 근로계약서'가 서명할 사람 '민지네커'가 되었다 · 17차 23)
       const kind = documentKind(title);
-      const values = kind && kindFields(kind).length ? fieldValues(context, kind, input.fields) : null;
-      return finish(context, callId, await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: idOf(input.artifact_id), format: input.format, ...(kind && values ? { fill: (spec: DocSpec) => applyFields(spec, kind, values), name: (spec: DocSpec) => kindTitle(kind, readFields(kind, spec)), ...templateBuild(context, kind, values, title) } : {}) }));
+      const id = idOf(input.artifact_id), fields = input.fields && typeof input.fields === "object" ? input.fields as Record<string, unknown> : {};
+      // 누구의 계약서인지는 한 곳에서 정한다 — 값도 그 사람 이야기에서만, 번호 없이 다시 쓴 것도 그 사람의 약속이 적힌 계약서면 그 문서의 새 판으로
+      // 이미 있는 계약서를 고치는 말인지 새로 쓰는 말인지 모르면 쓰지 않는다 — AI 에게 한 번, 그래도 모르면 손님에게 묻는다(lib/integrations/which-contract.ts)
+      const which = kind && kindFields(kind).length ? await whichContract(context, kind, { signer: fields[signerField(kind) ?? ""], label: title, id, fresh: input.artifact_id === "new" }, "make") : null;
+      if (which?.stop) return which.stop;
+      const whose = which?.whose ?? null;
+      const asked = [...(context.history ?? [])].reverse().find((item) => item.role === "assistant")?.text ?? "", notes: FieldNotes = { offered: kind ? agreedFields(kind, offersIn(asked).join("\n")) : {}, ...(kind && whose && (!whose.crowd || !whose.name || asked.includes(whose.name)) ? { agreed: agreedFields(kind, agreedTo(asked, String(context.said.at(-1) ?? ""))), declined: declines(String(context.said.at(-1) ?? "")) } : {}), own: context.said, ...(whose ? { since: (field: DocField, old: string, value: string) => saidSince(context, whose, field, old, value) } : {}), composed: [], unfit: {}, at: typeof context.now === "function" ? context.now() : new Date() }, values = whose ? fieldValues(whose, fields, context, notes) : null, target = !whose ? id : id || which?.reply === "fix" ? whose.id : keepsPromises(whose, saidWith(context));
+      const contract = whose && values ? contractBuild(context, whose, values, title, fields, notes) : null;
+      const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: target, format: input.format, ...(contract?.make ?? {}) });
+      contract?.tell(result, target);
+      // 올리고 내리는 폭만 넘겨 아무것도 바뀌지 않았으면 적힌 값에서 셈한 금액을 알려 준다
+      const sums = whose && !result.ok && result.code === "unchanged" ? changedMoney(kind, whose.written, String(context.said.at(-1) ?? "")) : "";
+      // 한 조각만 넘겼거나('7시까지') 근거를 찾지 못했다 — 지금 적힌 값과 함께, 바뀐 뒤의 값 전체를 다시 넘기게
+      const whole = whose && !result.ok && result.code === "unchanged" ? kindFields(kind).filter((field) => notes.unfit[field.id] && whose.written[field.id] && field.shape !== "money" && (!notes.stale?.includes(field.id) || maybeAbout(kind, field, String(context.said.at(-1) ?? ""), true))).map((field) => `${field.label} says now "${whose.written[field.id]}" - pass the whole value as it should read after the change, using only what the founder wrote`) : [];
+      const moves = whose && !result.ok && result.code === "unchanged" ? movedFields(kind, whose.written, String(context.said.at(-1) ?? "")).map(({ field, value }) => `${field.label} is ${whose.written[field.id]} now, so it becomes ${value}`).join("; ") : "";
+      const why = [...(moves ? [`if the founder asked to move it: ${moves} - pass that value`] : []), ...(sums ? [`if the founder asked to raise or lower it: ${sums} - pass that value`] : []), ...whole].join("; ");
+      return finish(context, callId, why && !result.ok ? { ...result, why } : result);
     },
   },
   {
