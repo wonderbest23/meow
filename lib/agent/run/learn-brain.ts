@@ -8,7 +8,7 @@ import type { AgentAction, Brain, BrainInput } from "./types";
  * 시작 화면을 열지 못하면(주소 규칙에 막힘) 사람에게 넘기지 않고 멈춘다.
  */
 export const LEARN_ASK = "평소처럼 일을 한 번 해 보여 주세요. 다 하면 [다 했어요]를 눌러 주세요";
-export const LEARN_DONE = "보여 주신 걸음을 받았어요";
+export const LEARN_DONE = "보여 주신 작업을 받았어요";
 
 export function createLearnBrain(start: string): Brain {
   return {

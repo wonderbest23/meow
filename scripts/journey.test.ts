@@ -22,7 +22,7 @@ assert.deepEqual(states(complete, null), ["chat:done", "document:done", "homepag
 
 // 다음 할 일에는 그 단계의 대화 세트(guide=)가 실린다 — journey-guides.test.ts
 assert.equal(journeyNext(complete, "none").href, "/plan/homepage?planId=p&guide=plan-complete");
-assert.equal(journeyNext(complete, "draft").title, "홈페이지 다듬고 공개하기");
+assert.equal(journeyNext(complete, "draft").title, "홈페이지 수정하고 공개하기");
 // 공개한 뒤에는 순서대로 4단계(사업 시작하기)부터 — 예전엔 4단계를 건너뛰고 유지보수로 갔다(여정 점검 2026-10-22)
 assert.equal(journeyNext(complete, "published").href, "/plan/workspace?planId=p&tab=launch&guide=homepage-published");
 assert.equal(journeyNext(complete, "published").secondary?.href, "/plan/workspace?planId=p&tab=operations");

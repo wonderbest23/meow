@@ -7,7 +7,7 @@ import { WORK_MAP_TEXT } from "../../../../lib/staff-map/text";
 import { talkPageGate } from "../../../../lib/talk/server";
 import WorkMapScreen from "./WorkMap";
 
-export const metadata: Metadata = { title: "일 지도 | 오늘창업" };
+export const metadata: Metadata = { title: "업무 지도 | 오늘창업" };
 export const dynamic = "force-dynamic";
 
 /*

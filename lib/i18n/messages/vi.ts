@@ -27,7 +27,7 @@ export const vi: Catalog = {
   "my.note.privacy-facts.title": "Cách chúng tôi xử lý thông tin của bạn",
   "my.note.privacy-facts.line": "Thông tin đăng nhập được xử lý ở dạng mã hóa, và đăng nhập đã kết nối luôn được khóa.",
   "my.row.payments": "Lịch sử thanh toán",
-  "my.row.autonomy": "Giao cho tôi bao nhiêu?",
+  "my.row.autonomy": "Phạm vi tự động xử lý",
   "my.row.app-lock": "Khóa ứng dụng",
   "my.row.ai-consent": "Chuyển dữ liệu AI ra nước ngoài",
   "my.row.security": "Đăng xuất · Xóa tài khoản",

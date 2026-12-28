@@ -27,7 +27,7 @@ export const zh: Catalog = {
   "my.note.privacy-facts.title": "我们如何处理你的信息",
   "my.note.privacy-facts.line": "登录信息会加密处理，已连接的登录会锁定保管。",
   "my.row.payments": "付款记录",
-  "my.row.autonomy": "想交给我多少",
+  "my.row.autonomy": "自动处理范围",
   "my.row.app-lock": "应用锁",
   "my.row.ai-consent": "AI 数据跨境传输同意",
   "my.row.security": "退出登录 · 注销账号",

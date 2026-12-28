@@ -1444,6 +1444,6 @@ function describe(action: AgentAction, observation: Observation, sealed: SealedR
     case "scroll": return scrollStep(action.dy);
     case "wait": return "화면이 뜨기를 기다렸어요";
     case "use_secret": { const ref = sealed.find((item) => item.id === action.ref); return action.part === "session" ? `저장해 둔 ${ref?.label ?? "로그인"}을(를) 불러왔어요` : action.part === "totp" ? "2단계 인증 코드를 넣었어요" : `저장해 둔 ${action.part === "username" ? "아이디" : "비밀번호"}를 넣었어요`; }
-    default: return "한 걸음 했어요";
+    default: return "한 단계 진행했어요";
   }
 }

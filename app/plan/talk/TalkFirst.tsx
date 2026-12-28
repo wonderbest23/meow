@@ -19,7 +19,7 @@ const LAST = AUTONOMY_LEVELS.length - 1;
 const START = autonomyIndex("max_auto");
 
 export function AutonomyChoice({ answered, onPicked }: { answered: string | null; onPicked(label: string, line: string): void }) {
-  const chosen = AUTONOMY_LEVELS.findIndex((level) => level.label === answered);
+  const chosen = AUTONOMY_LEVELS.findIndex((level) => level.label === answered || level.was === answered);
   const [moved, setMoved] = useState(START);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");

@@ -75,22 +75,22 @@ export function QueuedStudioRequests({ items, generating, onCancel, onEdit, dock
   /** 작업실 PC: 입력창 바로 위 '다음 요청' 줄 — 연필은 그 글을 입력창으로 되돌려 고치게 한다(기다리던 요청에서는 뺀다) */
   dock?: boolean; onEdit?: (item: QueuedStudioRequest) => void }) {
   if (!items.length) return null;
-  if (dock) return <div className={styles.queueDock} aria-label="기다리는 요청" data-studio-queue>
+  if (dock) return <div className={styles.queueDock} aria-label="다음 요청" data-studio-queue>
     {items.map(item => <div key={item.id} className={styles.queueRow} data-queued>
       <StatusBadge tone="info" className={styles.queueBadge}>다음 요청</StatusBadge>
       {/* 장 이름은 '[1장 사업 개요]' 날것 대신 작은 꼬리표로(PC 점검 2026-10-24) */}
       {item.section && sectionHint(item.section.label) && <StatusBadge tone="neutral" className={styles.queueTag}>{sectionHint(item.section.label)}</StatusBadge>}
       <span className={styles.queueText} title={item.text}>{item.text}</span>
-      {onEdit && <button type="button" className={styles.queueButton} aria-label={`기다리는 요청 수정: ${item.text.slice(0, 40)}`} title="수정" onClick={() => onEdit(item)}><PencilLine size={14} aria-hidden="true" /></button>}
-      <button type="button" className={styles.queueButton} aria-label={`기다리는 요청 취소: ${item.text.slice(0, 40)}`} title="취소" onClick={() => onCancel(item.id)}><X size={14} aria-hidden="true" /></button>
+      {onEdit && <button type="button" className={styles.queueButton} aria-label={`다음 요청 수정: ${item.text.slice(0, 40)}`} title="수정" onClick={() => onEdit(item)}><PencilLine size={14} aria-hidden="true" /></button>}
+      <button type="button" className={styles.queueButton} aria-label={`다음 요청 취소: ${item.text.slice(0, 40)}`} title="취소" onClick={() => onCancel(item.id)}><X size={14} aria-hidden="true" /></button>
     </div>)}
     {/* '다음 요청' 이름표가 이미 기다린다는 뜻이라 '대기 중 · 다 쓰면 반영할게요' 줄은 두지 않는다(r37 점검) */}
   </div>;
-  return <div className={styles.studioQueue} aria-label="기다리는 요청" data-studio-queue>
+  return <div className={styles.studioQueue} aria-label="대기 중인 요청" data-studio-queue>
     {items.map(item => <div key={item.id} className={styles.studioQueued} data-studio-item>
       {item.section && sectionHint(item.section.label) && <p className={styles.bubbleTag}><StatusBadge tone="neutral">{sectionHint(item.section.label)}</StatusBadge></p>}
       <article className={styles.userMessage} data-coach-message="user" data-queued><p>{item.text}</p></article>
-      <p className={styles.studioQueuedStatus}>{queuedRequestStatus(generating)}<button type="button" className={styles.studioQueuedCancel} aria-label={`기다리는 요청 취소: ${item.text.slice(0, 40)}`} onClick={() => onCancel(item.id)}><X size={13} aria-hidden="true" />취소</button></p>
+      <p className={styles.studioQueuedStatus}>{queuedRequestStatus(generating)}<button type="button" className={styles.studioQueuedCancel} aria-label={`다음 요청 취소: ${item.text.slice(0, 40)}`} onClick={() => onCancel(item.id)}><X size={13} aria-hidden="true" />취소</button></p>
     </div>)}
   </div>;
 }

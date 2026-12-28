@@ -1190,8 +1190,8 @@ async function main() {
     const dockQueue = renderToStaticMarkup(<QueuedStudioRequests dock items={[item("q1", "가격을 2만원으로", { label: "3장 시장과 고객 고치기" })]} generating onCancel={noop} onEdit={noop} />);
     assert.match(dockQueue, /다음 요청/);
     assert.match(dockQueue, /class="[^"]*queueTag"[^>]*data-tone="neutral"[^>]*><span[^>]*>3장 시장과 고객<\/span><\/span><span class="queueText"[^>]*>가격을 2만원으로<\/span>/);
-    assert.match(dockQueue, /기다리는 요청 수정/);
-    assert.match(dockQueue, /기다리는 요청 취소/);
+    assert.match(dockQueue, /다음 요청 수정/);
+    assert.match(dockQueue, /다음 요청 취소/);
     assert.doesNotMatch(dockQueue, /대기 중/, "'다음 요청' 이름표가 이미 말한다 — 대기 줄을 되풀이하지 않는다(r37)");
     assert.ok(!dockQueue.includes("data-studio-item"), "입력창 위 줄은 대화 끝 따라가기 대상이 아니다");
 

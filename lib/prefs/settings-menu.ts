@@ -40,7 +40,7 @@ export const MY_LAYOUT = ["account", "usage", "connections", "privacy", "app", "
 
 /** 하위 화면 — 왼쪽 ← 원 단추 + 가운데 제목, 아래 탭 없음(실측 2-1 · 2-7-2 · 2-7-3) */
 export const MY_SUB_SCREENS = {
-  autonomy: { href: "/plan/my/autonomy", title: "얼마나 맡기실래요" },
+  autonomy: { href: "/plan/my/autonomy", title: "자동 처리 범위" },
   alerts: { href: "/plan/my/alerts", title: "알림" },
   privacy: { href: "/plan/my/privacy", title: "개인정보 · 보안 안내" },
   aiConsent: { href: "/plan/my/ai-consent", title: "AI 국외 이전 동의" },
@@ -85,7 +85,7 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
     // 우리에게만 있는 줄 — 가게 인스타그램 글 만들기(사진 고치기 · 글 · 올릴 날). 이 기기에만 저장(lib/channel/posts.ts · 규칙 시험 scripts/rule-my-channel.test.ts)
     { id: "channel", label: CHANNEL_TITLE, icon: "megaphone", href: CHANNEL_HREF },
   ] },
-  { id: "support", title: "도움받기", rows: [
+  { id: "support", title: "고객센터", rows: [
     { id: "support", label: "문의 · 문제 신고", icon: "help", href: "/account/support" },
     { id: "policy", label: POLICY_SCREEN_TITLE, icon: "doc", href: "/plan/info?doc=terms" },
   ] },
@@ -102,14 +102,14 @@ export type WorkAlertSwitch = "enabled" | "progress" | "hidden";
  */
 export const HIDE_CONTENT_LABEL = "알림에서 내용 가리기";
 export const WORK_ALERT_SWITCHES: ReadonlyArray<{ id: WorkAlertSwitch; label: string; line: string }> = [
-  { id: "enabled", label: "대행 업무 알림", line: "직접 하실 일 · 끝남 · 실패를 알려요" },
+  { id: "enabled", label: "대행 업무 알림", line: "확인할 일 · 완료 · 실패를 알려요" },
   { id: "progress", label: "진행 중 알림", line: "일하는 동안의 소식도 받아요" },
   { id: "hidden", label: HIDE_CONTENT_LABEL, line: "무슨 일인지 알림에 적지 않아요" },
 ];
 /** 알림 하위 화면의 둘째 묶음 — 이미 있는 설정 화면으로 가는 알약 줄(우리에게만 있는 것) */
 export const ALERT_LINKS: ReadonlyArray<{ id: string; label: string; line: string; href: string }> = [
-  { id: "stage-alerts", label: "진행 단계 안내 문자", line: "번호 등록 · 받기 켜고 끄기", href: "/plan/settings/preferences#pref-stage-alerts" },
-  { id: "support-badge", label: "상담 답변 숫자", line: "읽지 않은 답변 수 보이기", href: "/plan/settings/preferences#pref-alerts" },
+  { id: "stage-alerts", label: "진행 단계 안내 문자", line: "번호 등록 · 수신 설정", href: "/plan/settings/preferences#pref-stage-alerts" },
+  { id: "support-badge", label: "상담 답변 알림", line: "읽지 않은 답변 수 표시", href: "/plan/settings/preferences#pref-alerts" },
 ];
 
 export const SOON_LABEL = "준비 중";

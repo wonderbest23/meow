@@ -55,10 +55,10 @@ export type UsageSummary = { percent: number | null; headline: string; detail: s
 export function usageSummary(usage: TalkUsage, now: Date): UsageSummary {
   const period = usage.period ?? "day";
   if (usage.limit <= 0) return { percent: null, headline: "지금은 쓸 수 없어요", detail: `${PERIOD_SPAN[period]} 한도가 0으로 맞춰져 있어요.`, remaining: 0, exhausted: true };
-  if (usage.used === null) return { percent: null, headline: `${PERIOD_SPAN[period]} ${usage.limit}마디까지 쓸 수 있어요`, detail: `${PERIOD_WORD[period]} 쓴 양은 아직 여기서 볼 수 없어요.`, remaining: null, exhausted: false };
+  if (usage.used === null) return { percent: null, headline: `${PERIOD_SPAN[period]} ${usage.limit}회까지 쓸 수 있어요`, detail: `${PERIOD_WORD[period]} 쓴 양은 아직 여기서 볼 수 없어요.`, remaining: null, exhausted: false };
   const used = Math.min(Math.max(0, Math.floor(usage.used)), usage.limit);
   const percent = used === 0 ? 0 : Math.min(100, Math.max(1, Math.round((used / usage.limit) * 100)));
   const exhausted = used >= usage.limit, refill = refillPhrase(usage.resetAt, now);
-  const detail = exhausted ? exhaustedLine(period, usage.resetAt, now) : `${PERIOD_SPAN[period]} ${usage.limit}마디 가운데 ${used}마디${refill ? ` · ${refill}에 다시 채워져요` : ""}`;
+  const detail = exhausted ? exhaustedLine(period, usage.resetAt, now) : `${PERIOD_SPAN[period]} ${usage.limit}회 중 ${used}회${refill ? ` · ${refill}에 다시 채워져요` : ""}`;
   return { percent, headline: `${PERIOD_WORD[period]} ${percent}% 썼어요`, detail, remaining: usage.limit - used, exhausted };
 }

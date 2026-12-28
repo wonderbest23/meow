@@ -59,7 +59,7 @@ export default function People({ ideas = false, staff = false, learn = false, fr
       </section>
       <label className={styles.search} data-people-search="">
         <Search aria-hidden="true" />
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름, 묶음 검색" aria-label="사람 찾기" enterKeyHint="search" />
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름, 그룹 검색" aria-label="사람 찾기" enterKeyHint="search" />
       </label>
       <div className={styles.list}>
         {PEOPLE_GROUPS.map((item) => {
@@ -84,7 +84,7 @@ export default function People({ ideas = false, staff = false, learn = false, fr
     <TalkSheet name="people" title="사람 추가" open={adding} onClose={() => setAdding(false)}>
       <form className={styles.form} onSubmit={submit} data-people-form="">
         <input name="name" className={styles.field} value={name} onChange={(event) => setName(event.target.value)} maxLength={PERSON_NAME_MAX} placeholder="이름 또는 상호" aria-label="이름 또는 상호" autoComplete="off" />
-        <div className={styles.picks} role="group" aria-label="묶음">
+        <div className={styles.picks} role="group" aria-label="그룹">
           {PEOPLE_GROUPS.map((item) => <button key={item.id} type="button" aria-pressed={group === item.id} onClick={() => setGroup(item.id)} data-people-pick={item.id}>{item.label}</button>)}
         </div>
         <button type="submit" className={styles.submit} disabled={!name.trim()}>추가</button>

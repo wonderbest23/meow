@@ -194,8 +194,9 @@ const rendered: Array<[string, string]> = [
     const doc = createLegalDocument(type, defaultPlatformLegalSettings, { inApp });
     return [`법적 문서 ${type}${inApp ? "(앱)" : ""}`, [doc.summary ?? "", ...doc.sections.flatMap(section => [section.title, ...(section.paragraphs ?? []), ...(section.items ?? [])])].join("\n")] as [string, string];
   })),
-  ...supportFaqCategories.flatMap(category => category.items.flatMap(item => [false, true].map(inApp => [`FAQ ${item.id}${inApp ? "(앱)" : ""}`, `${item.question}\n${faqAnswer(item, inApp)}`] as [string, string]))),
-  ["상담 지식", supportKnowledgeText()],
+  ...supportFaqCategories.flatMap(category => category.items.flatMap(item => [false, true].flatMap(inApp => [false, true].map(onSale => [`FAQ ${item.id}${inApp ? "(앱)" : ""}${onSale ? "(제작 · 관리 판매 뒤)" : ""}`, `${item.question}\n${faqAnswer(item, inApp, onSale)}`] as [string, string])))),
+  ["상담 지식", supportKnowledgeText("", { onSale: false })],
+  ["상담 지식(제작 · 관리 판매 뒤)", supportKnowledgeText("", { onSale: true })],
 ];
 
 rule(`c) 그려지는 약관 · 사업자 정보 · 환불 기준 · FAQ ${rendered.length}개 — 모든 'N원'이 가격표 값이고, 정가 · 할인 · 묶음 표시가 없다`, () => {
@@ -210,9 +211,9 @@ rule(`c) 그려지는 약관 · 사업자 정보 · 환불 기준 · FAQ ${rende
   const price = rendered.find(([label]) => label === "FAQ pay-price")![1];
   assert.ok(price.includes(won(table.DOMAIN_PRODUCT_AMOUNT)) && price.includes(`하루 ${table.PLAN_FREE_DAILY_LIMIT}편`) && price.includes("무료"), "FAQ 가격 답");
   /* 옛 홈페이지 값과 같은 19,000원은 홈페이지 관리(2026-12-28)의 값으로만 — 상품 이름이 바로 앞에 붙은 그 줄을 빼면 옛 값은 하나도 없다 */
-  const carePrice = `${table.HOMEPAGE_CARE_PRODUCT_NAME}: ${won(table.HOMEPAGE_CARE_PRODUCT_AMOUNT)}`;
+  const carePrice = `${table.HOMEPAGE_CARE_PRODUCT_NAME}: ${won(table.HOMEPAGE_CARE_PRODUCT_AMOUNT)}`, careLine = carePrice.replace(":", "");
   assert.ok(terms.includes(carePrice) && terms.includes(`${table.HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(table.HOMEPAGE_MAKE_PRODUCT_AMOUNT)}`), "약관에 홈페이지 제작 · 홈페이지 관리 가격");
-  for (const [label, text] of rendered) for (const old of OLD_PRICES) assert.ok(!text.replaceAll(carePrice, "").includes(won(old)), `${label}: 옛 가격 ${won(old)}`);
+  for (const [label, text] of rendered) for (const old of OLD_PRICES) assert.ok(!text.replaceAll(carePrice, "").replaceAll(careLine, "").includes(won(old)), `${label}: 옛 가격 ${won(old)}`);
 });
 
 rule("d) 가격표 모양 — 정가 상수 없음 · 묶음/홈페이지 단독은 팔지 않음 · 하루 상한 한 상수 · 도메인 구매 = 연결 + 첫해 등록비", () => {

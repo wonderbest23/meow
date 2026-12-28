@@ -12,6 +12,7 @@ import ts from "typescript";
  *   다 상품 표의 줄 이름은 표의 말만    결제 화면
  *   라 빼 둔 글은 정말 화면 글이 아니다  까닭 한 줄이 있고, 화면(tsx)은 뺄 수 없다. 쓸모없어진 줄도 남기지 않는다
  *   마 짧은 이름은 잰 말로만 짓는다    버튼 · 항목 이름의 낱말이 잰 표(lib/measured/ko-labels.json — 한국 앱 · 서비스 두 곳 이상)나 훑어본 표(words.json ours)에 있다
+ *   사 기능 · 화면 · 설정의 이름은 문장이 아니다   화면 제목과 표(named.tables)의 이름 — 얼마나 맡기실래요 → 자동 처리 범위
  *   바 잰 표가 살아 있다              서비스 수 · 이름표 수 · 풀어 쓴 이름의 수가 표와 맞고, 훑어본 표에 잰 말이 겹치지 않는다
  * 새 말을 쓰고 싶으면 실제 서비스 두 곳 이상의 화면에서 그 말을 확인하고 words.json ours.added 에 근거와 함께 적는다. 못 찾으면 그 말을 쓰지 않는다.
  */
@@ -26,7 +27,7 @@ const pages = (dir: string): string[] => readdirSync(join(root, dir), { withFile
 const file = (path: string) => [path, `${path}.tsx`, `${path}.ts`, `${path}/index.tsx`, `${path}/index.ts`].find(one => existsSync(join(root, one)) && statSync(join(root, one)).isFile()) ?? null;
 /** 화면에서 불러 쓰는 파일 — 다른 나라 말 표는 한국어가 아니다 */
 function reached(): string[] {
-  const got = new Set<string>(), queue = pages("app"), data = new Set<string>();
+  const got = new Set<string>(), queue = [...pages("app"), ...(T.also.files as string[])], data = new Set<string>();
   while (queue.length) {
     const path = queue.pop()!;
     if (got.has(path) || !/\.tsx?$/.test(path)) continue;
@@ -156,6 +157,35 @@ const labels = all.filter(({ path, text, label }) => label && text.replace(/\{\}
 rule("마 짧은 이름은 잰 말로만 짓는다", () => {
   assert.equal(labels.length > 1500, true, `이름 ${labels.length}개`);
   const off = labels.flatMap(one => (one.text.match(/[가-힣]+/g) ?? []).filter(word => !known(word)).map(word => ({ ...one, why: `‘${word}’ — 한국 앱 · 서비스에서 못 본 말. 잰 표에 있는 말로 바꾸거나, 두 곳 이상에서 확인하고 words.json ours.added 에 근거를 적는다` })));
+  assert.equal(off.length, 0, `${off.length}곳\n     ${show(off)}`);
+});
+
+/** 이름표 — 화면 제목(metadata title)과 표에 적은 파일의 이름 값 */
+function namesOf(): Text[] {
+  const out: Text[] = [], N = T.named as { tables: Record<string, string[]> };
+  for (const path of new Set([...files.filter(one => /^app\/.*\/?(?:page|layout)\.tsx$/.test(one)), ...Object.keys(N.tables)])) {
+    const source = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS), keys = N.tables[path];
+    const see = (node: ts.Node) => {
+      if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.initializer) && /[가-힣]/.test(node.initializer.text)) {
+        const key = node.name.getText().replace(/["']/g, ""), text = node.initializer.text;
+        if (!/\.(?:now|line)$/.test(key) && (keys ? keys.some(one => (one.endsWith("*") ? key.startsWith(one.slice(0, -1)) : key === one)) : key === "title" && / [|·] 오늘창업$/.test(text))) out.push({ path, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, text: text.replace(/ [|·] 오늘창업$/, ""), label: true });
+      }
+      ts.forEachChild(node, see);
+    };
+    see(source);
+  }
+  return out;
+}
+rule("사 기능 · 화면 · 설정의 이름은 문장이 아니다", () => {
+  const got = namesOf(), N = T.named as { tables: Record<string, string[]>; keep: Record<string, string> };
+  for (const [name, why] of Object.entries(N.keep)) assert.equal(got.some(one => one.text === name) && why.length >= 8, true, `keep ‘${name}’: 이제 없는 이름이거나 까닭이 없다 — 줄을 지운다`);
+  for (const path of Object.keys(N.tables)) assert.equal(got.some(one => one.path === path), true, `${path}: 읽은 이름이 없다 — 표의 줄을 고친다`);
+  assert.equal(got.length > 180, true, `이름 ${got.length}개`);
+  const off = got.filter(one => !(one.text in N.keep)).flatMap(one => {
+    const last = one.text.match(/[가-힣]+/g)!.at(-1)!;
+    if (/(?:요|다|죠|까)[.?!]?$/.test(one.text)) return [{ ...one, why: "문장으로 지은 이름을 명사로" }];
+    return /기$/.test(last) && !measured.has(last) ? [{ ...one, why: `‘${last}’ — 이름으로 쓰는 앱을 못 봤다. 명사로(관리 · 작성 · 준비 · 등록 …)` }] : [];
+  });
   assert.equal(off.length, 0, `${off.length}곳\n     ${show(off)}`);
 });
 

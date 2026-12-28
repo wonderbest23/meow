@@ -26,7 +26,7 @@ export const TALK_EXAMPLES_HEAD = "이렇게 물어보세요";
 export const TALK_EXAMPLES = ["카페 열려면 어떤 신고부터 해야 해요?", "마포구 세무사 기장료 싼 곳 비교해 줘", "마포구 비상주 사무실 찾아 줘"] as const;
 export const INTRO_TEXTS = [
   `${TALK_GREETING}. 오늘 할 일, 뭐부터 덜어 드릴까요? 말씀만 하시면 대신 해 드려요.`,
-  `이런 일을 맡기시면 돼요.\n• 사이트에서 할 일은 제 컴퓨터로 대신 해요. 본인 인증만 직접 해 주세요.\n• 찾아보기, 비교하기, 서류 챙기기도 맡겨 주세요.\n• ${pressPromiseKo()}`,
+  `이런 일을 맡기시면 돼요.\n• 사이트에서 할 일은 제 컴퓨터로 대신 해요. 본인 인증만 직접 해 주세요.\n• 찾아보기, 비교하기, 서류 준비도 맡겨 주세요.\n• ${pressPromiseKo()}`,
 ] as const;
 export const INTRO_QUESTION = "얼마나 맡기실래요?";
 /** 첫 대화의 자율 단계 막대 — 고른 자리를 저장하는 단추 · 고른 뒤 단추 자리에 남는 한 줄(app/plan/talk/TalkFirst.tsx) */

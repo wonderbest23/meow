@@ -187,7 +187,7 @@ export function DocumentEditorStudio({
       <div><small>결과물 수정</small><strong>{item.title}</strong><span>{selectedVersion ? `${selectedVersion}차 수정본` : "처음 만들어진 문서"}</span></div>
       <nav>
         <button className={checkOpen ? "active" : ""} onClick={() => setCheckOpen((open) => !open)}><ShieldCheck /> 최종 점검</button>
-        <button className={historyOpen ? "active" : ""} onClick={() => setHistoryOpen((open) => !open)}><History /> 판 기록</button>
+        <button className={historyOpen ? "active" : ""} onClick={() => setHistoryOpen((open) => !open)}><History /> 버전 기록</button>
         <button className="document-editor-save" disabled={busy !== "idle" || !dirty} onClick={() => void save()}>{busy === "saving" ? <LoaderCircle className="spin" /> : <Save />} 저장</button>
         <button className="document-editor-close" title="문서 수정 닫기" aria-label="문서 수정 닫기" onClick={onClose}>닫기</button>
       </nav>
@@ -211,7 +211,7 @@ export function DocumentEditorStudio({
         <section className="document-editor-workspace">
           <header>
             <div><small>{activeIndex + 1}번째 항목</small><h2>{activeSection?.title}</h2><p>이 항목만 고치면 됩니다. 표와 목록은 모양을 유지한 채 내용만 바꿔주세요.</p></div>
-            <div className="document-editor-mode"><button className={!preview ? "active" : ""} onClick={() => setPreview(false)}>내용 수정</button><button className={preview ? "active" : ""} onClick={() => setPreview(true)}>보이는 모습</button></div>
+            <div className="document-editor-mode"><button className={!preview ? "active" : ""} onClick={() => setPreview(false)}>내용 수정</button><button className={preview ? "active" : ""} onClick={() => setPreview(true)}>미리보기</button></div>
           </header>
 
           <div className="document-editor-assist-tools" aria-label="인공지능 문장 도움">
@@ -246,7 +246,7 @@ export function DocumentEditorStudio({
       </main>
 
       {(historyOpen || checkOpen) && <aside className="document-editor-sidepanel">
-        <header><div><small>{historyOpen ? "판 기록" : "최종 점검"}</small><strong>{historyOpen ? "이전 내용으로 돌아가기" : "공유 전 확인할 내용"}</strong></div><button title="옆 화면 닫기" aria-label="옆 화면 닫기" onClick={() => { setHistoryOpen(false); setCheckOpen(false); }}>닫기</button></header>
+        <header><div><small>{historyOpen ? "버전 기록" : "최종 점검"}</small><strong>{historyOpen ? "이전 내용으로 돌아가기" : "공유 전 확인할 내용"}</strong></div><button title="옆 화면 닫기" aria-label="옆 화면 닫기" onClick={() => { setHistoryOpen(false); setCheckOpen(false); }}>닫기</button></header>
         {historyOpen ? <div className="document-version-list">
           {draft?.versions.length ? [...draft.versions].reverse().map((version, index) => <article key={version.id} className={index === 0 ? "current" : ""}><span>{version.version}차</span><div><strong>{version.summary}</strong><small>{new Date(version.createdAt).toLocaleString("ko-KR")}</small></div>{index === 0 ? <em>현재</em> : <button disabled={busy !== "idle"} onClick={() => void restore(version)}>되돌리기</button>}</article>) : <p>아직 저장한 수정본이 없습니다.</p>}
           <button className="document-version-reset" disabled={busy !== "idle" || !draft} onClick={() => void reset()}><RotateCcw /> 처음 만들어진 문서로 되돌리기</button>

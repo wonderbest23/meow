@@ -81,7 +81,7 @@ export default function PersonProfile({ id }: { id: string }) {
     <div className={styles.card} data-person-card="">
       <button type="button" className={styles.row} onClick={() => setEdit("relation")} data-person-row="relation"><span className={styles.label}>나와의 관계</span><span className={styles.value}>{person.relation ?? "없음"}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" /></button>
       <Link href={`/plan/people/${encodeURIComponent(person.id)}/level`} className={styles.row} data-person-row="level">
-        <span className={styles.label}>말해도 되는 범위</span>
+        <span className={styles.label}>공개 범위</span>
         <span className={styles.value}><PersonDots on={level.dots} size={8} />{level.name}</span>
         <ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
       </Link>

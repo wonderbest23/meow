@@ -9,7 +9,7 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
 };
 
 export const PAYMENT_STATUS_LABELS: Record<string, string> = {
-  created: "결제 안 끝남",
+  created: "결제 미완료",
   confirming: "결제 확인 중",
   awaiting_deposit: "입금 대기",
   deposit_reported: "고객 입금 알림",

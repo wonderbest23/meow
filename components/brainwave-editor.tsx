@@ -972,12 +972,12 @@ export function BrainwaveEditor({
           <button type="button" className="bw-editor-pick" onClick={() => setPicking(true)} title={`지금 디자인: ${BRAINWAVE_PAGES.find((p) => p.id === page)?.ko ?? "기본"}`}>
             <LayoutTemplate size={15} /> 디자인 변경
           </button>
-          <div className="bw-editor-views" role="group" aria-label="보는 폭">
+          <div className="bw-editor-views" role="group" aria-label="화면 크기">
             <button type="button" className={view === "pc" ? "on" : ""} onClick={() => setView("pc")} title="컴퓨터 화면"><Monitor size={15} /> 컴퓨터</button>
             <button type="button" className={view === "mobile" ? "on" : ""} onClick={() => setView("mobile")} title="휴대폰 화면"><Smartphone size={15} /> 휴대폰</button>
           </div>
-          <button type="button" className={`bw-editor-preview ${previewMode ? "on" : ""}`} title={previewMode ? "편집으로" : "미리보기"} onClick={() => { finishText(); setMenu(null); deselect(); setPreviewMode((v) => !v); }}>
-            {previewMode ? <><Pencil size={14} /> 편집으로</> : <><Eye size={14} /> 미리보기</>}
+          <button type="button" className={`bw-editor-preview ${previewMode ? "on" : ""}`} title={previewMode ? "편집하기" : "미리보기"} onClick={() => { finishText(); setMenu(null); deselect(); setPreviewMode((v) => !v); }}>
+            {previewMode ? <><Pencil size={14} /> 편집하기</> : <><Eye size={14} /> 미리보기</>}
           </button>
         </div>
         <div className="bw-editor-right">

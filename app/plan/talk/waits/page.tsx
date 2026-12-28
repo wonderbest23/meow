@@ -7,7 +7,7 @@ import { waitStoreServer } from "../../../../lib/wait/server";
 import { TalkLogin } from "../TalkLogin";
 import { TalkWaits } from "./TalkWaits";
 
-export const metadata: Metadata = { title: "기다리는 일 | 오늘창업" };
+export const metadata: Metadata = { title: "대기 중인 작업 | 오늘창업" };
 export const dynamic = "force-dynamic";
 
 /*

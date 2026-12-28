@@ -136,7 +136,7 @@ export const EXPLORE_TASK_DETAILS: Readonly<Record<string, ExploreTaskDetail>> =
   "break-even": {
     does: ["한 달 고정비(월세 · 인건비 등)를 모아요", "한 개 팔 때 남는 돈을 셈해요", "본전이 되는 개수와 하루 몫으로 나눠 보여 드려요"],
     bring: ["한 달 고정비", "한 개 값과 그 원가"],
-    get: ["본전 계산(한 달 · 하루에 팔아야 할 양)"],
+    get: ["손익분기점 계산(한 달 · 하루에 팔아야 할 양)"],
   },
   "funding-story": {
     does: ["사업 이야기와 돈이 필요한 곳을 여쭤봐요", "왜 · 무엇을 · 어디에 쓰는지 순서로 소개 글을 써요", "참여하는 분이 받는 것을 분명히 적어요"],
@@ -240,7 +240,7 @@ export const EXPLORE_TASK_DETAILS: Readonly<Record<string, ExploreTaskDetail>> =
     does: ["올릴 글과 그림을 받아요", "정한 시간에 올리도록 예약해요", "올리기 전에 한 번 보여 드려요"],
     bring: ["올릴 글 · 그림", "올릴 날짜와 시간"],
     get: ["예약된 인스타 글"],
-    soon: { why: "계정 연결과 예약 올리기를 아직 시험하고 있어요", instead: ["insta-text"] },
+    soon: { why: "계정 연결과 예약 게시를 아직 시험하고 있어요", instead: ["insta-text"] },
   },
 
   // ── 손님 응대 ──

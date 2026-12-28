@@ -140,5 +140,5 @@ export async function finishHandoffRun(store: HandoffStore, runId: string, end: 
   if (!found || found.status !== "running") return null;
   const at = now.toISOString(), line = cleanText(end.summary, HANDOFF_LIMITS.result);
   const status: HandoffStatus = end.status === "done" ? "done" : end.status === "stopped" ? "cancelled" : "failed";
-  return store.save({ ...found, status, log: [...found.log, `${at} ${status === "done" ? "끝남" : status === "cancelled" ? "멈춤" : "못 끝냄"}`].slice(-HANDOFF_LIMITS.logLines), result: line || (status === "done" ? "끝났어요" : "끝내지 못했어요"), acknowledged: false, updatedAt: at });
+  return store.save({ ...found, status, log: [...found.log, `${at} ${status === "done" ? "완료" : status === "cancelled" ? "멈춤" : "못 끝냄"}`].slice(-HANDOFF_LIMITS.logLines), result: line || (status === "done" ? "끝났어요" : "끝내지 못했어요"), acknowledged: false, updatedAt: at });
 }

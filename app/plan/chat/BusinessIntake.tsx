@@ -1919,7 +1919,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     else if (studioRoute === "queue") {
       const section = editTarget?.target === "plan-section" ? { label: editTarget.label, ...(editTarget.sectionId ? { sectionId: editTarget.sectionId } : {}) } : undefined;
       const result = enqueueRequest(queuedRequests, { id: crypto.randomUUID(), text, ...(section ? { section } : {}), at: Date.now(), after: lastStoredId() });
-      if (!result.ok) { setInputHint(queuedRequests.length >= STUDIO_QUEUE_LIMIT ? `기다리는 요청은 ${STUDIO_QUEUE_LIMIT}개까지예요. 다 쓴 뒤에 이어서 보내 주세요.` : "같은 요청이 이미 기다리고 있어요."); return; }
+      if (!result.ok) { setInputHint(queuedRequests.length >= STUDIO_QUEUE_LIMIT ? `대기 중인 요청은 ${STUDIO_QUEUE_LIMIT}개까지예요. 다 쓴 뒤에 이어서 보내 주세요.` : "같은 요청이 이미 기다리고 있어요."); return; }
       setRequestQueue({ planId: studioPlanId, items: result.queue });
       follow.current = true;
       announceEdit("요청을 받아 뒀어요. 계획서를 다 쓰면 반영할게요.");
@@ -2225,7 +2225,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const MONEY_FIRST = new Set(["price", "structure.unitCost", "structure.cost", "cost", "budget", "sales"]);
   const filledSummary = (items: typeof filledAnswers) => `${items.length}개 · ${items.map(item => shownFieldLabel(item.label)).join(" · ")}`;
   /* 보내기 단추 — 예전 모양은 입력칸 오른쪽, PC 는 입력 카드 아래 줄 오른쪽 */
-  const sendButton = <button type="submit" className={styles.sendButton} aria-label={studioRoute ? studioRoute === "queue" ? "기다리는 요청으로 보내기" : "보내기" : sendLabel} title={studioRoute ? "보내기" : sendLabel} disabled={studioRoute ? studioSendDisabled || !visibleComposerText(studioText) : !loaded && !earlyNew || answerBlocked || ((draft.mode === "ideas" || askingAI) && aiBusy) || unfinishedText || !(plan ? composerVisible || choiceSubmission : entryMessage(draft))}>{!studioRoute && (busy && !answerQueueOpen || replyTurn) ? <LoaderCircle size={20} className={styles.spinner} /> : <ArrowUp size={21} />}</button>;
+  const sendButton = <button type="submit" className={styles.sendButton} aria-label={studioRoute ? studioRoute === "queue" ? "대기 중인 요청으로 보내기" : "보내기" : sendLabel} title={studioRoute ? "보내기" : sendLabel} disabled={studioRoute ? studioSendDisabled || !visibleComposerText(studioText) : !loaded && !earlyNew || answerBlocked || ((draft.mode === "ideas" || askingAI) && aiBusy) || unfinishedText || !(plan ? composerVisible || choiceSubmission : entryMessage(draft))}>{!studioRoute && (busy && !answerQueueOpen || replyTurn) ? <LoaderCircle size={20} className={styles.spinner} /> : <ArrowUp size={21} />}</button>;
   return <div data-reveal={revealOn || undefined} className={`${styles.page} ${chatUi.theme}`} data-coach={coach || undefined} data-embedded={embedded || undefined} data-studio-pro={pro || undefined} data-focus={focus && embedded || undefined} data-drawer={drawerOpen || undefined} data-keyboard={keyboardOpen || undefined}><BusinessAppChrome title={coach ? "오늘창업 코치" : !plan && newEntry ? "새 대화" : plan ? "오늘창업 코치" : "사업 기획"} active={newEntry ? "new" : "chat"} backHref="/plan" subtitle={!loaded && !earlyNew ? "불러오는 중" : coach && !plan ? busy || replyTurn ? "생각 중…" : newEntry ? "답을 기다리는 중" : undefined : locked ? "사업계획서 완성 · 대화 기록" : editTurn && !aiBusy ? "계획서 수정 중 · 이 사업 내용만" : coachStatus} actions={embedded ? undefined : summaryToggle}>
     {plan && <>
       {/*
@@ -2377,7 +2377,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
               {editTarget && <span title={targetChip}>{pro && (editTarget.target === "homepage" ? <Home size={13} aria-hidden="true" /> : <FileText size={13} aria-hidden="true" />)}<span className={styles.composerTargetLabel}>{targetChip}</span><button type="button" aria-label={`${targetChip} 취소`} title="취소" onClick={() => leaveEditTarget()}><X size={14} aria-hidden="true" /></button></span>}
               {/* 꽉 차면 보내기 단추만 꺼지고 이유가 안 보였다 — 이유를 그 자리에 적는다 */}
               {/* 꽉 찼을 때만 이유를 적는다 — '계획서를 다 쓰면 반영할게요'는 입력칸 안내와 같은 말이라 뺐다(r37 글 점검) */}
-              {studioRoute === "queue" && queuedRequests.length >= STUDIO_QUEUE_LIMIT && <small>{`기다리는 요청은 ${STUDIO_QUEUE_LIMIT}개까지예요 · 하나를 취소하면 더 적을 수 있어요`}</small>}
+              {studioRoute === "queue" && queuedRequests.length >= STUDIO_QUEUE_LIMIT && <small>{`대기 중인 요청은 ${STUDIO_QUEUE_LIMIT}개까지예요 · 하나를 취소하면 더 적을 수 있어요`}</small>}
               {/* 장 처리기가 없으면 예전 채팅 수정 — 사업 내용(가격·고객 등)만 바뀐다. 고칠 곳 칩 · 입력칸 예시(가격을 9,000원으로)가 이미 말해 안내 줄은 두지 않는다(r37 글 점검) */}
             </div>}
             {!studioRoute && draft.mode === "ideas" && plan?.intake.mode === "exploring" && <div className={styles.composerContext}>AI에게 다른 사업 제안 요청<AppButton type="button" variant="text" className={styles.textButton} onClick={() => editDraft({ ...draftRef.current, mode: "answer" })}>질문으로 돌아가기</AppButton></div>}

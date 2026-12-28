@@ -24,7 +24,7 @@ export function modeText(recipe: AgentRecipe) { return recipe.status === "ready"
 /** 준비 중인 일을 눌렀을 때 — 손님이 직접 누를 것과 끝나면 받는 것만 */
 export function TaskOutline({ recipe }: { recipe: AgentRecipe }) {
   return <dl className={styles.outline}>
-    <div><dt>직접 할 일</dt><dd>{recipe.customerActions.length ? recipe.customerActions.join(" · ") : "없어요"}</dd></div>
+    <div><dt>직접 할 일</dt><dd>{recipe.customerActions.length ? recipe.customerActions.join(" · ") : "없음"}</dd></div>
     <div><dt>완료 결과</dt><dd>{recipe.done}</dd></div>
   </dl>;
 }

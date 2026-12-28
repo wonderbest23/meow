@@ -44,6 +44,22 @@
       ]
     }
   },
+  "named": {
+    "_": "기능 · 화면 · 설정의 이름은 문장이 아니라 명사다 — '얼마나 맡기실래요 · 다 물어보기 · 받을 돈 챙기기'처럼 말하듯 지은 이름을 막는다(자동 처리 범위 · 항상 확인 · 미수금 관리). 이름표가 되는 곳은 화면 제목(metadata title)과 아래 표. '…기'로 끝나는 이름은 한국 앱 · 서비스에서 잰 것만(찾기 · 만들기 · 쓰기 …). keep 은 이름이 아니라 안내인 제목",
+    "tables": {
+      "lib/explore/tasks.ts": ["title", "label"],
+      "lib/people/ideas.ts": ["name"],
+      "lib/agent/recipes.ts": ["title"],
+      "lib/agent/connection-settings.ts": ["label", "title"],
+      "lib/prefs/settings-menu.ts": ["title", "label"],
+      "lib/prefs/autonomy.ts": ["label", "short"],
+      "lib/i18n/messages/ko.ts": ["my.row.*", "my.group.*"]
+    },
+    "keep": {
+      "찾아보기": "사장님이 쓰는 우리 서비스의 탭 이름",
+      "읽기": "연결 권한의 이름 — 휴대폰 권한 화면의 읽기 · 쓰기"
+    }
+  },
   "never": [
     {
       "word": "까닭",
@@ -112,6 +128,54 @@
     {
       "word": "^한 번만$",
       "say": "1회 결제"
+    },
+    {
+      "word": "\\{\\w*\\}마디",
+      "say": "회 (하루 200회 중 18회)"
+    },
+    {
+      "word": "(?:바깥|밖의) 사람",
+      "say": "외부 업체"
+    },
+    {
+      "word": "(?:^|[\\s·])끝남(?=$|[\\s·])",
+      "say": "완료 · 종료"
+    },
+    {
+      "word": "켜고 끄기",
+      "say": "설정"
+    },
+    {
+      "word": "묶음 검색",
+      "say": "그룹 검색"
+    },
+    {
+      "word": "받을 돈|보여 줄 모습",
+      "say": "미수금 · 미리보기"
+    },
+    {
+      "word": "챙기기",
+      "say": "관리 · 준비"
+    },
+    {
+      "word": "(?:^|\\s)알아서$",
+      "say": "자동 처리"
+    },
+    {
+      "word": "본전 계산",
+      "say": "손익분기점 계산"
+    },
+    {
+      "word": "(?:^|[>\\s])판 기록",
+      "say": "버전 기록"
+    },
+    {
+      "word": "어디까지 알아서 할까요",
+      "say": "화면에 있는 설정 이름(자동 처리 범위)"
+    },
+    {
+      "word": "숫자 보이기|수 보이기",
+      "say": "표시"
     }
   ],
   "product": {
@@ -128,7 +192,41 @@
       "자동 결제"
     ]
   },
+  "also": {
+    "_": "화면이 직접 불러 쓰지 않지만 손님에게 글이 가는 파일 — 작업 서버가 대화에 보내는 말, 환불 안내 문자 · 메일. 새로 만들면 여기에 더한다",
+    "files": [
+      "lib/agent/run/demands.ts",
+      "lib/agent/run/learn-brain.ts",
+      "lib/agent/run/payment-guard.ts",
+      "lib/agent/run/runner.ts",
+      "lib/agent/run/step-names.ts",
+      "lib/business/setup-wizard.ts",
+      "lib/draft-package/workflow.ts",
+      "lib/payments/refund-basis.ts",
+      "lib/payments/refund-execution.ts",
+      "lib/payments/refund-notifications.ts",
+      "lib/work/demo.ts"
+    ]
+  },
   "notShown": {
+    "lib/talk/report.ts": {
+      "why": "AI 에게 주는 자료 — 맡긴 일의 상태 한 줄(화면에는 결과 카드가 따로 나간다)",
+      "only": [
+        "끝남"
+      ]
+    },
+    "lib/talk/call-card.ts": {
+      "why": "AI 에게 다시 보내는 지난 대화의 한 줄(callCardHistory) — 화면 글이 아니다",
+      "only": [
+        "끝남 — "
+      ]
+    },
+    "lib/prefs/autonomy.ts": {
+      "why": "2026-12-28 전에 저장된 대화의 답을 알아보는 옛 이름 — 화면에는 새 이름만 나간다",
+      "only": [
+        "최대한 알아서"
+      ]
+    },
     "lib/consent/ai-routes.ts": "길마다 AI 를 부르는지 적어 둔 내부 표 — 시험만 읽는다",
     "lib/schema-readiness.ts": "운영자가 보는 DB 준비 상태 표",
     "lib/retention/rules.ts": "보관 기간 정리 작업의 내부 표(근거 글)",

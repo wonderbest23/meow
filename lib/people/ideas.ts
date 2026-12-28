@@ -37,7 +37,7 @@ export const IDEA_CATEGORIES = [
   { id: "staff", label: "직원 관리" },
   { id: "train", label: "교육 · 인수인계" },
   { id: "docs", label: "서류 · 세무" },
-  { id: "partners", label: "바깥 사람" },
+  { id: "partners", label: "외부 업체" },
 ] as const;
 export type IdeaCategoryId = (typeof IDEA_CATEGORIES)[number]["id"];
 /** '전체' 로 볼 때 묶음마다 먼저 보이는 장 수 — 나머지는 [더 보기] */
@@ -135,7 +135,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "review", category: "guest", name: "리뷰 답글 맡기기", line: "새 리뷰마다 답글 초안을 쓰고 확인 뒤에 올려요.", when: "리뷰 답글이 며칠씩 밀릴 때", tag: "now",
+    id: "review", category: "guest", name: "리뷰 답글 작성", line: "새 리뷰마다 답글 초안을 쓰고 확인 뒤에 올려요.", when: "리뷰 답글이 며칠씩 밀릴 때", tag: "now",
     say: "새 리뷰에 답글을 맡길게. 리뷰를 읽고 가게 말투로 답글 초안을 쓰고, 올리기 전에는 꼭 나한테 보여 줘.",
     first: { note: "올리기 전에 늘 보여 드려요. 별점이 낮은 리뷰는 고른 대로 해요.", action: "답글 맡기기", blocks: [
       { kind: "toggles", title: "어디 리뷰", say: "답글 채널", rows: [{ label: "네이버 플레이스", on: true }, { label: "배달의민족", on: true }, { label: "스마트스토어", on: false }] },
@@ -152,10 +152,10 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "solo", category: "guest", name: "AI 직원 두기", line: "직원이 없어도 역할별로 AI에게 일을 나눠 맡겨요.", when: "혼자 하는 가게라 연결할 직원이 없을 때", tag: "connect", needs: ["phone"],
+    id: "solo", category: "guest", name: "AI 직원 배정", line: "직원이 없어도 역할별로 AI에게 일을 나눠 맡겨요.", when: "혼자 하는 가게라 연결할 직원이 없을 때", tag: "connect", needs: ["phone"],
     say: "혼자 하는 가게라 직원 대신 AI에게 일을 나눠 맡기고 싶어. 고른 역할마다 지금 맡길 수 있는 일부터 정리해서 시작해 줘.",
     first: { note: "맡길 역할을 고르면 그 일부터 대화에서 시작해요.", action: "역할 맡기기", blocks: [
-      { kind: "toggles", title: "맡길 역할", rows: [{ label: "전화 받기", on: false }, { label: "주문 정리", on: true }, { label: "재고 챙기기", on: true }, { label: "리뷰 답글", on: false }] },
+      { kind: "toggles", title: "맡길 역할", rows: [{ label: "전화 받기", on: false }, { label: "주문 정리", on: true }, { label: "재고 관리", on: true }, { label: "리뷰 답글", on: false }] },
       { kind: "list", rows: [{ label: "하루 끝에", value: "한 일을 한 줄씩 알려 드려요" }] },
     ] },
   },
@@ -177,7 +177,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "where", category: "order", name: "배송 문의 답하기", line: "'언제 와요?' 문의에 배송 조회를 해서 답을 써요.", when: "배송 문의가 하루 종일 이어질 때", tag: "now",
+    id: "where", category: "order", name: "배송 문의 답변", line: "'언제 와요?' 문의에 배송 조회를 해서 답을 써요.", when: "배송 문의가 하루 종일 이어질 때", tag: "now",
     say: "'언제 와요?' 같은 배송 문의에 택배 조회를 해서 답장 초안을 써 줘. 보내기 전에는 나한테 보여 줘.",
     first: { note: "택배사 조회 결과를 붙여 답장 초안을 써요. 보내기 전에 승인받아요.", action: "조회해서 답하기", blocks: [
       { kind: "list", title: "조회 결과", sample: true, rows: [{ label: "주문 1042", value: "배송 중 · 내일 도착" }, { label: "주문 1047", value: "집하 전" }] },
@@ -218,7 +218,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "expiry", category: "stock", name: "유통기한 챙기기", line: "들어온 날을 적어 두고 기한이 가까운 것을 알려요.", when: "기한 지난 재료를 버리는 일이 잦을 때", tag: "now",
+    id: "expiry", category: "stock", name: "유통기한 관리", line: "들어온 날을 적어 두고 기한이 가까운 것을 알려요.", when: "기한 지난 재료를 버리는 일이 잦을 때", tag: "now",
     say: "재료 유통기한을 챙겨 줘. 내가 입고 사진이나 목록을 올리면 기한을 표로 적어 두고, 기한이 다가오면 알려 줘.",
     first: { note: "입고 사진에서 날짜를 읽어 적어요. 읽기 어려운 것만 사장님께 물어요.", action: "기한 맡기기", blocks: [
       { kind: "list", title: "이번 주 기한", sample: true, rows: [{ label: "생크림 1L", value: "12월 10일" }, { label: "치즈 슬라이스", value: "12월 12일" }] },
@@ -235,7 +235,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "receipts", category: "money", name: "영수증 모으기", line: "영수증 사진을 올리면 날짜 · 금액 표로 모아요.", when: "영수증이 지갑 · 서랍에 흩어질 때", tag: "now",
+    id: "receipts", category: "money", name: "영수증 정리", line: "영수증 사진을 올리면 날짜 · 금액 표로 모아요.", when: "영수증이 지갑 · 서랍에 흩어질 때", tag: "now",
     say: "영수증을 날짜 · 사용처 · 금액 표로 모아 줘. 사진을 올릴 테니 글씨가 흐린 것만 다시 물어봐 줘.",
     first: { note: "사진만 올리면 돼요. 글씨가 흐린 것만 다시 물어요.", action: "모으기 시작", blocks: [
       { kind: "list", title: "12월", sample: true, rows: [{ label: "식자재 마트", value: "8만 4천 원" }, { label: "철물점", value: "1만 2천 원" }, { label: "퀵 배송", value: "1만 5천 원" }] },
@@ -243,7 +243,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "approve", category: "money", name: "확인 줄", line: "AI가 한 일을 누가 확인할지 금액과 종류로 정해요.", when: "사장님 혼자 다 확인하기 벅찰 때", tag: "connect", needs: ["invite"],
+    id: "approve", category: "money", name: "승인 단계", line: "AI가 한 일을 누가 확인할지 금액과 종류로 정해요.", when: "사장님 혼자 다 확인하기 벅찰 때", tag: "connect", needs: ["invite"],
     say: "AI가 한 일을 누가 확인할지 기준표를 만들어 줘. 환불 · 손님 답장 · 발주처럼 일의 종류와 금액으로 나누고 싶어.",
     first: { note: "지금은 사장님이 모두 확인해요. 직원 초대가 열리면 이 표대로 나눠요.", action: "기준표 만들기", blocks: [
       { kind: "list", title: "누가 확인하나", sample: true, rows: [{ label: "작은 금액 환불", value: "김하늘" }, { label: "큰 금액 환불", value: "사장님" }, { label: "손님 답장", value: "박서준" }, { label: "발주 · 결제", value: "사장님" }] },
@@ -251,10 +251,10 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "dues", category: "money", name: "받을 돈 챙기기", line: "외상 · 납품 대금처럼 받을 돈을 모아 날짜를 챙겨요.", when: "받을 돈을 자꾸 잊어버릴 때", tag: "connect", needs: ["sms"],
-    say: "외상 · 납품 대금처럼 받을 돈을 목록으로 정리하고 기한을 챙겨 줘. 받을 곳마다 보낼 확인 글도 써 줘.",
-    first: { note: "받을 돈 목록과 보낼 글을 만들어 둬요. 기한이 되면 알려 드려요.", action: "목록 만들기", blocks: [
-      { kind: "list", title: "받을 돈", sample: true, rows: [{ label: "한빛카페 납품", value: "32만 원 · 3일 지남" }, { label: "단체 주문", value: "15만 원 · 12월 15일" }] },
+    id: "dues", category: "money", name: "미수금 관리", line: "외상 · 납품 대금 같은 미수금을 모아 입금 날짜를 확인해요.", when: "미수금을 자꾸 잊어버릴 때", tag: "connect", needs: ["sms"],
+    say: "외상 · 납품 대금 같은 미수금을 목록으로 정리하고 기한을 챙겨 줘. 받을 곳마다 보낼 확인 글도 써 줘.",
+    first: { note: "미수금 목록과 보낼 글을 만들어 둬요. 기한이 되면 알려 드려요.", action: "목록 만들기", blocks: [
+      { kind: "list", title: "미수금", sample: true, rows: [{ label: "한빛카페 납품", value: "32만 원 · 3일 지남" }, { label: "단체 주문", value: "15만 원 · 12월 15일" }] },
       { kind: "message", title: "보낼 글", sample: true, text: "안녕하세요, 11월 납품 대금 32만 원 확인 부탁드려요. 이미 보내셨다면 알려 주세요." },
       { kind: "picks", title: "언제 알릴까요", say: "알림 시점", options: ["기한 하루 전", "기한 다음 날"], on: 0 },
     ] },
@@ -270,7 +270,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "event", category: "promo", name: "행사 공지 맞추기", line: "할인 행사를 여러 곳에 같은 내용으로 걸어요.", when: "행사마다 공지를 곳곳에 고칠 때", tag: "now",
+    id: "event", category: "promo", name: "행사 공지 등록", line: "할인 행사를 여러 곳에 같은 내용으로 걸어요.", when: "행사마다 공지를 곳곳에 고칠 때", tag: "now",
     say: "할인 행사 공지를 여러 곳에 같은 내용으로 걸어 줘. 곳마다 맞는 길이로 고쳐 쓰고, 걸기 전에 보여 줘. 행사 기간과 혜택은 처음에 물어봐 줘.",
     first: { note: "한 번 말하면 곳마다 맞는 길이로 고쳐 써요. 걸기 전에 보여 드려요.", action: "공지 맞추기", blocks: [
       { kind: "list", title: "행사", sample: true, rows: [{ label: "기간", value: "12월 20일 – 25일" }, { label: "혜택", value: "케이크 10% 할인" }] },
@@ -286,7 +286,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "regulars", category: "promo", name: "단골 소식 보내기", line: "새 메뉴 · 행사 소식을 단골 손님에게 보내요.", when: "단골에게 소식을 알릴 길이 없을 때", tag: "law", need: "광고 수신 동의",
+    id: "regulars", category: "promo", name: "단골 소식 발송", line: "새 메뉴 · 행사 소식을 단골 손님에게 보내요.", when: "단골에게 소식을 알릴 길이 없을 때", tag: "law", need: "광고 수신 동의",
     checks: ["받는 데 동의한 손님인지(동의 기록)", "글 앞의 '(광고)' 표시와 가게 이름", "무료로 수신을 거부하는 방법", "밤늦은 시간에 보내도 되는지"],
     say: "새 메뉴 · 행사 소식을 단골 손님에게 광고 문자로 보내고 싶어.",
     first: { note: "광고 문자는 받는 데 동의한 손님에게만 보내야 해요. 확인 사항을 정리해요.", action: "보낼 글 쓰기", blocks: [
@@ -296,7 +296,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   },
   // ── 예약 · 일정 ──
   {
-    id: "bookings", category: "booking", name: "오늘 예약 나누기", line: "오늘 예약을 모아 담당 직원별로 나눠 보여 줘요.", when: "예약이 여러 곳에서 들어올 때", tag: "now",
+    id: "bookings", category: "booking", name: "예약 담당 배정", line: "오늘 예약을 모아 담당 직원별로 나눠 보여 줘요.", when: "예약이 여러 곳에서 들어올 때", tag: "now",
     say: "오늘 예약을 한곳에 모아서 담당 직원별로 나눠 보여 줘. 네이버 예약을 읽고, 전화로 받은 예약은 내가 적어 줄게.",
     first: { note: "네이버 예약과 전화 예약 메모를 한 줄로 모아요.", action: "오늘 예약 보기", blocks: [
       { kind: "list", title: "오늘", sample: true, rows: [{ label: "11:00 커트", value: "김하늘" }, { label: "13:30 펌", value: "박서준" }, { label: "16:00 염색", value: "김하늘" }] },
@@ -312,7 +312,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "dayoff", category: "booking", name: "쉬는 날 한 번에", line: "가게 쉬는 날을 정하면 예약 · 지도 · 공지를 같이 바꿔요.", when: "임시 휴무를 곳곳에 알려야 할 때", tag: "now",
+    id: "dayoff", category: "booking", name: "휴무일 일괄 등록", line: "가게 쉬는 날을 정하면 예약 · 지도 · 공지를 같이 바꿔요.", when: "임시 휴무를 곳곳에 알려야 할 때", tag: "now",
     say: "가게 쉬는 날을 정했어. 예약 · 지도 · 공지를 같이 바꿔 줘. 쉬는 날짜는 처음에 물어보고, 바꾸기 전에 바뀔 내용을 모두 보여 줘.",
     first: { note: "바꾸기 전에 바뀔 내용을 모두 보여 드려요.", action: "쉬는 날 정하기", blocks: [
       { kind: "list", title: "쉬는 날", sample: true, rows: [{ label: "12월 31일 – 1월 1일", value: "연말 휴무" }] },
@@ -320,7 +320,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "shift", category: "booking", name: "근무표 빈 시간", line: "근무표를 넣으면 사람이 없는 시간의 문의를 AI가 챙겨요.", when: "쉬는 시간 · 밤 · 휴무일 문의를 놓칠 때", tag: "now",
+    id: "shift", category: "booking", name: "근무 공백 관리", line: "근무표를 넣으면 사람이 없는 시간의 문의를 AI가 챙겨요.", when: "쉬는 시간 · 밤 · 휴무일 문의를 놓칠 때", tag: "now",
     say: "근무표에서 사람이 없는 시간에 들어온 문의를 챙겨 줘. 답장은 초안까지만 써 두고, 아침에 한 번에 보여 줘. 근무표는 내가 올릴게.",
     first: { note: "빈 시간에 온 문의는 초안을 써 두고, 아침에 한 번에 보여 드려요.", action: "빈 시간 맡기기", blocks: [
       { kind: "list", title: "이번 주 근무표", sample: true, rows: [{ label: "월 – 금 10시 – 19시", value: "김하늘" }, { label: "토 11시 – 17시", value: "박서준" }, { label: "평일 19시 뒤 · 일요일", value: "AI" }] },
@@ -329,7 +329,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   },
   // ── 직원 관리 ──
   {
-    id: "cover", category: "staff", name: "빈자리 채우기", line: "직원이 쉬거나 그만두면 그 사람 일을 AI가 이어서 해요.", when: "휴가 · 병가 · 퇴사로 자리가 빌 때", tag: "now",
+    id: "cover", category: "staff", name: "직원 공백 업무 대행", line: "직원이 쉬거나 그만두면 그 사람 일을 AI가 이어서 해요.", when: "휴가 · 병가 · 퇴사로 자리가 빌 때", tag: "now",
     say: "직원이 쉬는 동안 그 사람이 하던 일을 이어받고 싶어. AI에게 맡길 일은 하나씩 시작해 주고, 사람이 할 일은 누가 할지 정리해 줘.",
     first: { note: "줄을 누르면 AI · 사람 쪽이 바뀌어요.", action: "빈자리 맡기기", blocks: [
       { kind: "picks", title: "언제", say: "기간", options: ["하루", "휴가 기간", "그만둔 뒤 계속"], on: 0 },
@@ -338,7 +338,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "board", category: "staff", name: "오늘 맡기기 판", line: "오늘 할 일을 사람과 AI로 나눠 한눈에 봐요.", when: "아침마다 누가 무엇을 할지 정할 때", tag: "now",
+    id: "board", category: "staff", name: "오늘 업무 배정", line: "오늘 할 일을 사람과 AI로 나눠 한눈에 봐요.", when: "아침마다 누가 무엇을 할지 정할 때", tag: "now",
     say: "오늘 할 일을 나와 AI로 나눴어. AI 쪽 일을 시작하고, 저녁에 한 일을 한 번에 보여 줘.",
     first: { note: "줄을 누르면 반대쪽으로 옮겨져요.", action: "이대로 시작", blocks: [
       { kind: "split", move: true, say: { left: "사람이 할 일", right: "AI에게 맡길 일" }, left: { title: "사람", items: ["진열 변경", "거래처 전화", "택배 포장"] }, right: { title: "AI", items: ["어제 매출 정리", "문의 답장 초안", "세금계산서 확인", "재고 부족 알림"] } },
@@ -354,7 +354,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "access", category: "staff", name: "열람 범위", line: "직원마다 매출 · 손님 대화 · 금고를 어디까지 볼지 정해요.", when: "직원에게 일을 맡기되 다 보여 주기는 어려울 때", tag: "law", need: "개인정보",
+    id: "access", category: "staff", name: "열람 권한", line: "직원마다 매출 · 손님 대화 · 금고를 어디까지 볼지 정해요.", when: "직원에게 일을 맡기되 다 보여 주기는 어려울 때", tag: "law", need: "개인정보",
     checks: ["직원이 볼 손님 정보가 꼭 필요한 만큼인지", "누가 무엇을 봤는지 기록이 남는지", "그만둔 직원의 권한을 언제 거두는지"],
     say: "직원에게 가게 정보를 어디까지 보여 줄지 기준을 정하고 싶어.",
     first: { note: "직원 초대가 열리면 이 기준대로 보여요. 지금은 확인 사항을 정리해요.", action: "기준 정하기", blocks: [
@@ -363,7 +363,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "hiring", category: "staff", name: "구인 글 올리기", line: "시간 · 시급 · 하는 일을 말하면 구인 글을 써서 올려요.", when: "알바를 급하게 구해야 할 때", tag: "now",
+    id: "hiring", category: "staff", name: "구인 공고 등록", line: "시간 · 시급 · 하는 일을 말하면 구인 글을 써서 올려요.", when: "알바를 급하게 구해야 할 때", tag: "now",
     say: "아르바이트 구인 글을 써서 올려 줘. 요일 · 시간 · 시급 · 하는 일은 처음에 물어보고, 올리기 전에 글과 시급을 보여 줘. 시급이 올해 최저임금보다 낮으면 먼저 알려 줘.",
     first: { note: "올리기 전에 글과 시급을 보여 드려요. 시급이 최저임금보다 낮으면 먼저 알려 드려요.", action: "구인 글 쓰기", blocks: [
       { kind: "list", title: "구인 내용", sample: true, rows: [{ label: "요일 · 시간", value: "토 · 일 11시 – 17시" }, { label: "시급", value: "11,000원" }, { label: "하는 일", value: "계산 · 포장" }] },
@@ -381,7 +381,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   },
   // ── 교육 · 인수인계 ──
   {
-    id: "tell", category: "train", name: "말로 일 설명서", line: "직원이 자기 일을 말하면 AI가 설명서로 정리해요.", when: "일하는 법이 직원 머릿속에만 있을 때", tag: "connect", needs: ["sms"],
+    id: "tell", category: "train", name: "업무 설명서 작성", line: "직원이 자기 일을 말하면 AI가 설명서로 정리해요.", when: "일하는 법이 직원 머릿속에만 있을 때", tag: "connect", needs: ["sms"],
     say: "직원이 하는 일을 설명서로 남기고 싶어. 직원에게 물어볼 질문을 만들어 주고, 답을 받아 오면 설명서로 정리해 줘. 직원 답은 내가 받아서 올릴게.",
     first: { note: "지금은 물어볼 질문을 만들고, 받아 온 답을 설명서로 정리해요.", action: "질문 만들기", blocks: [
       { kind: "picks", title: "누구의 일", options: ["오래 일한 직원", "아르바이트", "가족"], on: 0 },
@@ -390,7 +390,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "watch", category: "train", name: "한 번 보고 따라 하기", line: "화면에서 하는 일을 한 번 보여 주면 다음부터 AI가 해요.", when: "매일 같은 순서로 누르는 일이 있을 때", tag: "now", go: "learn",
+    id: "watch", category: "train", name: "화면 업무 등록", line: "화면에서 하는 일을 한 번 보여 주면 다음부터 AI가 해요.", when: "매일 같은 순서로 누르는 일이 있을 때", tag: "now", go: "learn",
     say: "매일 같은 순서로 하는 일을 AI에게 넘기고 싶어. 어떤 순서로 하는지 하나씩 물어보고, 순서를 정리한 뒤 다음부터 대신해 줘. 돈이 나가거나 손님에게 보내는 단계는 늘 승인받아 줘.",
     first: { note: "순서를 적어 두면 다음부터는 승인만 하면 돼요.", action: "순서 알려 주기", blocks: [
       { kind: "picks", title: "배울 일", options: ["주문 엑셀 다운로드", "택배 송장 입력", "리뷰 답글"], on: 0 },
@@ -416,7 +416,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "askme", category: "train", name: "직원 질문 답하기", line: "'이건 어떻게 해요?' 하고 물으면 가게 설명서로 답해요.", when: "같은 질문에 사장님이 계속 답할 때", tag: "connect", needs: ["invite"],
+    id: "askme", category: "train", name: "직원 질문 답변", line: "'이건 어떻게 해요?' 하고 물으면 가게 설명서로 답해요.", when: "같은 질문에 사장님이 계속 답할 때", tag: "connect", needs: ["invite"],
     say: "직원들이 자주 묻는 '이건 어떻게 해요?'에 답할 가게 설명서를 만들어 줘. 자주 받는 질문부터 물어봐 줘.",
     first: { note: "지금은 설명서를 만들어요. 직원 초대가 열리면 직원이 직접 물어요.", action: "설명서 만들기", blocks: [
       { kind: "list", title: "자주 받은 질문", sample: true, rows: [{ label: "포인트 적립은 어떻게 해요?", value: "설명서 3쪽" }, { label: "카드 취소는요?", value: "설명서 5쪽" }] },
@@ -443,7 +443,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "vatprep", category: "docs", name: "부가세 자료 모으기", line: "홈택스의 카드 · 현금영수증 매입 내역을 미리 모아 둬요.", when: "신고 때마다 자료를 급하게 찾을 때", tag: "now",
+    id: "vatprep", category: "docs", name: "부가세 자료 준비", line: "홈택스의 카드 · 현금영수증 매입 내역을 미리 모아 둬요.", when: "신고 때마다 자료를 급하게 찾을 때", tag: "now",
     say: "홈택스에서 카드 · 현금영수증 매입 내역을 모아 줘. 신고서는 쓰지 말고 내역만 정리해 줘. 로그인은 대화 안 카드에서 내가 할게.",
     first: { note: "홈택스 로그인은 대화 안 로그인 카드에서 직접 해요. 신고서는 쓰지 않고 내역만 모아요.", action: "내역 모으기", blocks: [
       { kind: "list", title: "7 – 12월", sample: true, rows: [{ label: "카드 매입", value: "214건" }, { label: "현금영수증 매입", value: "37건" }, { label: "받은 세금계산서", value: "12건" }] },
@@ -459,7 +459,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "deadlines", category: "docs", name: "신고 기한 달력", line: "원천세 · 부가세 · 4대 보험료 기한을 미리 알려 줘요.", when: "기한을 놓쳐 가산세가 걱정될 때", tag: "now",
+    id: "deadlines", category: "docs", name: "신고 기한 알림", line: "원천세 · 부가세 · 4대 보험료 기한을 미리 알려 줘요.", when: "기한을 놓쳐 가산세가 걱정될 때", tag: "now",
     say: "원천세 · 부가세 · 4대 보험료처럼 내 가게에 해당하는 신고 · 납부 기한을 달력으로 정리하고, 기한 전에 알려 줘. 업종과 직원 수는 처음에 물어봐 줘.",
     first: { note: "업종 · 직원 수에 따라 기한이 다를 수 있어 처음에 한 번 확인해요.", action: "달력 만들기", blocks: [
       { kind: "list", title: "다가오는 기한", sample: true, rows: [{ label: "원천세 신고 · 납부", value: "매달 10일" }, { label: "4대 보험료 납부", value: "매달 10일" }, { label: "부가세 확정 신고", value: "1월 25일" }] },
@@ -467,7 +467,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "contract", category: "docs", name: "계약서 읽기", line: "임대 · 거래 계약서를 올리면 꼭 볼 곳을 짚어 줘요.", when: "계약서에 서명하기 전에", tag: "law", need: "계약 조건",
+    id: "contract", category: "docs", name: "계약서 요약", line: "임대 · 거래 계약서를 올리면 꼭 볼 곳을 짚어 줘요.", when: "계약서에 서명하기 전에", tag: "law", need: "계약 조건",
     checks: ["계약 기간과 자동 연장", "원상복구 범위", "중도 해지 조건과 위약금", "판단이 어려운 곳은 전문가에게 물을지"],
     say: "계약서에 서명하기 전에 꼭 볼 곳을 짚어 줘. 계약서는 대화에 올릴게.",
     first: { note: "AI는 읽고 짚기만 해요. 판단이 어려운 곳은 전문가에게 물어보시라고 표시해요.", action: "계약서 올리기", blocks: [
@@ -477,7 +477,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   },
   // ── 바깥 사람 ──
   {
-    id: "outside", category: "partners", name: "밖의 사람과 주고받기", line: "세무사 · 노무사 · 청소 업체와 오가는 일을 AI가 챙겨요.", when: "직원은 아니지만 일을 맡긴 사람이 있을 때", tag: "connect", needs: ["sms", "mail"],
+    id: "outside", category: "partners", name: "외부 업체 연락", line: "세무사 · 노무사 · 청소 업체와 오가는 일을 AI가 챙겨요.", when: "직원은 아니지만 일을 맡긴 사람이 있을 때", tag: "connect", needs: ["sms", "mail"],
     say: "세무사 · 노무사처럼 밖에서 일을 맡긴 사람과 주고받을 자료를 챙겨 줘. 사람마다 보낼 것을 목록으로 만들고, 보낼 글도 써 줘.",
     first: { note: "지금은 보낼 자료를 모으고 글을 써 둬요.", action: "주고받을 일 정하기", blocks: [
       { kind: "toggles", title: "누구와", say: "주고받는 사람", rows: [{ label: "세무사", on: true }, { label: "노무사", on: false }, { label: "인테리어 업체", on: false }, { label: "청소 업체", on: true }] },
@@ -493,7 +493,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "supplier", category: "partners", name: "거래처 문의 글", line: "문의 내용을 말하면 거래처에 보낼 문의 메일을 써요.", when: "견적 · 납품 날짜를 물어야 할 때", tag: "connect", needs: ["mail"],
+    id: "supplier", category: "partners", name: "거래처 문의 메일", line: "문의 내용을 말하면 거래처에 보낼 문의 메일을 써요.", when: "견적 · 납품 날짜를 물어야 할 때", tag: "connect", needs: ["mail"],
     say: "거래처에 보낼 문의 메일을 써 줘. 받을 곳과 자세한 내용은 처음에 물어봐 줘.",
     first: { note: "지금은 글까지 써 둬요. 보내기는 메일이 열리면 승인 뒤 해요.", action: "문의 글 쓰기", blocks: [
       { kind: "picks", title: "무엇을", say: "문의 내용", options: ["견적", "납품 날짜", "샘플"], on: 0 },
@@ -501,7 +501,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     ] },
   },
   {
-    id: "repair", category: "partners", name: "수리 기사 부르기", line: "고장이 나면 가까운 수리 업체와 연락처를 찾아 비교해요.", when: "냉장고 · 에어컨이 갑자기 멈췄을 때", tag: "connect", needs: ["phone", "booking"],
+    id: "repair", category: "partners", name: "수리 업체 찾기", line: "고장이 나면 가까운 수리 업체와 연락처를 찾아 비교해요.", when: "냉장고 · 에어컨이 갑자기 멈췄을 때", tag: "connect", needs: ["phone", "booking"],
     say: "가게 설비가 고장 났어. 가까운 수리 업체와 연락처를 찾아서 비교해 줘. 무엇이 고장 났는지는 처음에 물어봐 줘.",
     first: { note: "지금은 가까운 업체와 연락처를 찾아 모아요.", action: "업체 찾기", blocks: [
       { kind: "list", title: "찾은 업체", sample: true, rows: [{ label: "동네 냉동 수리", value: "2km · 리뷰 4.6" }, { label: "제조사 서비스센터", value: "방문 접수" }] },

@@ -99,7 +99,7 @@ export const DEMAND_SAY = {
   approvedByHuman: "휴대폰 앱에서 승인했어요",
   codeAsk: "문자나 앱으로 온 인증번호를 화면에 직접 넣어 주세요",
   foundId: (id: string) => `찾은 아이디는 ${id} 예요. 로그인 카드에 넣어 주세요`,
-  stopOption: "그만두기",
+  stopOption: "중단하기",
   resendFallback: "다시 받기",
 } as const;
 /** 앱 승인 카드의 앱 이름(사이트마다 다르다 — 화면 글에서 읽지 않고 한 이름으로) */

@@ -58,7 +58,7 @@ export const FRIENDS_TEXT = {
   empty: "아직 친구가 없어요.",
   blockedList: "차단한 사람",
   unblock: "차단 해제",
-  level: "말해도 되는 범위",
+  level: "공개 범위",
   levelLine: "이 친구에게 내 AI가 나에 대해 어디까지 말할지 정해요.",
   brief: "이 친구에게 비공개할 내용",
   briefHint: "예: 가게 매출 이야기는 하지 마",

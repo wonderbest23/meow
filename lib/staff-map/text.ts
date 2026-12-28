@@ -5,11 +5,11 @@ import type { Cadence, DelegateLevel, EvidenceKind, GapHint, GapKind, PeopleKind
  * 일 지도 화면 글 — 한 곳. 화면(app/plan/people/work-map/WorkMap.tsx)과 코드가 짓는 이름(scan.ts)이 여기서 읽는다.
  */
 export const WORK_MAP_TEXT = {
-  title: "일 지도",
+  title: "업무 지도",
   back: "사람으로 돌아가기",
-  entryTitle: "일 지도 만들기",
+  entryTitle: "업무 지도 만들기",
   entryLine: "구글 드라이브와 메일을 한 번 훑어 되풀이하는 일을 찾아요.",
-  entryButton: "일 지도",
+  entryButton: "업무 지도",
   connectTitle: "드라이브 · 메일을 한 번 훑어요",
   connectRows: [
     { label: "수집 항목", value: "최근 90일 파일 이름 · 종류 · 날짜, 메일 제목 · 상대" },
@@ -34,7 +34,7 @@ export const WORK_MAP_TEXT = {
   template: "서식",
   people: "관련",
   signals: "알림에서 찾은 신호",
-  signalsLine: "알림은 일 지도에 넣지 않고 신호로만 써요.",
+  signalsLine: "알림은 업무 지도에 넣지 않고 신호로만 써요.",
   gaps: "더 채우려면",
   /** 빈 상태 = 제목 + 사실 줄(훑은 수) — 설명 줄('이 계정에는 되풀이 자료가 적어요. 아래를 더 연결하면 채워져요.')은 제목 · 아래 '더 채우려면'이 말한다(scripts/rule-card-text-plain.test.ts 16) */
   emptyTitle: "되풀이 일이 아직 적게 보여요",

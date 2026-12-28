@@ -89,7 +89,7 @@ export default async function showcaseFrame({ page, BASE, width, mobile, check, 
   await click("[data-showcase-owner-open]"); await sleep(900);
   const sheet = await page.evaluate(() => { const el = document.querySelector("[data-showcase-owner-sheet]"); if (!el) return null; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { open: el.open, radius: parseFloat(cs.borderTopLeftRadius), bottom: innerHeight - r.bottom, left: r.left, text: el.innerText, imgs: el.querySelectorAll("img").length }; });
   if (!sheet || !sheet.open || !near(sheet.radius, SHEET_CORNER_PX) || !near(sheet.bottom, 0, 1) || !near(sheet.left, 0, 1) || sheet.imgs) bad(`프로필 시트 ${JSON.stringify(sheet && { ...sheet, text: undefined })} ≠ 아래 시트(위 모서리 ${SHEET_CORNER_PX} · 사람 사진 없음)`);
-  else if (!/가명/.test(sheet.text) || !/이력/.test(sheet.text) || !/지금까지 한 사업/.test(sheet.text)) bad("프로필 시트에 가명 표시 · 이력 · 사업 수가 없어요");
+  else if (!/가명/.test(sheet.text) || !/경력/.test(sheet.text) || !/현재 사업/.test(sheet.text)) bad("프로필 시트에 가명 표시 · 이력 · 사업 수가 없어요");
   await click("[data-showcase-owner-close]"); await sleep(300);
   if (await page.$("[data-showcase-owner-sheet]")) bad("[닫기]를 눌러도 프로필 시트가 남아 있어요");
 

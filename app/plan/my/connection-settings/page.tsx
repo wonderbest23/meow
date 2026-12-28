@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Plug } from "lucide-react";
 import { TalkSideLogin } from "../../../../components/talk-side-screen";
-import { CONNECTION_AUDIENCES } from "../../../../lib/agent/connection-settings";
+import { CONNECTION_AUDIENCES, UNSET_LABEL } from "../../../../lib/agent/connection-settings";
 import { readConnectionSettingsList } from "../../../../lib/agent/connection-settings-api";
 import { connectionPrefsStore } from "../../../../lib/agent/connection-settings-server";
 import { agentDeps } from "../../../../lib/agent/remote/server";
@@ -39,7 +39,7 @@ export default async function ConnectionSettingsListPage() {
       <div className={styles.prot} data-connection-settings-list="">
         {result.body.items.map((item) => <Link key={item.id} href={`/plan/my/connection-settings/${item.id}`} className={styles.protRow} data-connection-row={item.id}>
           <span className={styles.protTile} aria-hidden="true">{item.name.slice(0, 1)}</span>
-          <span className={styles.protText}><b className={styles.protName}>{item.name}</b><span className={styles.protSub}>{item.changed ? `직접 정한 묶음 ${item.changed}개` : "모두 먼저 묻기"} · {CONNECTION_AUDIENCES.find((entry) => entry.id === item.audience)!.label}</span></span>
+          <span className={styles.protText}><b className={styles.protName}>{item.name}</b><span className={styles.protSub}>{item.changed ? `직접 설정 ${item.changed}개` : UNSET_LABEL} · {CONNECTION_AUDIENCES.find((entry) => entry.id === item.audience)!.label}</span></span>
           <ChevronRight className={styles.protChev} aria-hidden="true" />
         </Link>)}
       </div>

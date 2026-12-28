@@ -141,8 +141,8 @@ export { SHOWCASE_INVEST_WORDS, SHOWCASE_MONEY_BACK_WORDS, showcaseInvestWord, s
 /* 협업 제안 — 고르기만(글 · 연락처 없음) */
 export type ShowcaseCollabKind = "sell-together" | "buy-together" | "promo-swap";
 export const SHOWCASE_COLLAB_KINDS: ReadonlyArray<{ id: ShowcaseCollabKind; label: string }> = [
-  { id: "sell-together", label: "같이 팔기" },
-  { id: "buy-together", label: "재료 같이 사기" },
+  { id: "sell-together", label: "공동 판매" },
+  { id: "buy-together", label: "재료 공동 구매" },
   { id: "promo-swap", label: "홍보 품앗이" },
 ];
 export const SHOWCASE_QUESTION_MAX = 200;
@@ -474,7 +474,7 @@ export const SHOWCASE_MINE_TEXT = {
   noSaved: "저장한 사업이 없어요 · 상세에서 '관심 저장'을 누르면 여기 모여요", toIdea: "예시 사업 보기",
   failed: "불러오지 못했어요", retry: "다시 불러오기",
   sum: (count: number, total: string) => `모두 ${count.toLocaleString("ko-KR")}건 · 합계 ${total}`,
-  split: (open: number, closed: number) => `모집 중 ${open}건 · 끝남 ${closed}건`,
+  split: (open: number, closed: number) => `모집 중 ${open}건 · 종료 ${closed}건`,
   mine: (amount: string) => `내 예시 참여 ${amount}`,
   row: "예시 참여",
   at: (day: string) => `${day}에 넣음`,
@@ -487,7 +487,7 @@ export const SHOWCASE_MISSING_TEXT = { title: "찾는 사업이 없어요", body
 export const showcaseCampaignFull = (campaign: Pick<ShowcaseCampaign, "raised" | "goal">) => campaign.raised >= campaign.goal;
 export function showcaseCampaignState(campaign: Pick<ShowcaseCampaign, "startsAt" | "endsAt" | "raised" | "goal">, now: Date): { open: boolean; label: string } {
   if (showcaseCampaignOpen(campaign, now)) return showcaseCampaignFull(campaign) ? { open: false, label: SHOWCASE_FULL_TEXT.state } : { open: true, label: `모집 중 · ${showcaseDaysLeftLabel(showcaseDaysLeft(campaign, now))}` };
-  return { open: false, label: now.getTime() < Date.parse(`${campaign.startsAt}T00:00:00+09:00`) ? "모집 전" : "모집 끝남" };
+  return { open: false, label: now.getTime() < Date.parse(`${campaign.startsAt}T00:00:00+09:00`) ? "모집 전" : "모집 종료" };
 }
 /** 상세의 처음 고른 금액 — 1만 원이 고를 수 있으면 1만 원, 아니면 가장 작은 금액(남은 모집 금액 안). 고를 금액이 없으면 0 */
 export function showcaseDefaultAmount(campaign: ShowcaseCampaign): number {

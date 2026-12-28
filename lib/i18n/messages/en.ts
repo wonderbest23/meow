@@ -27,7 +27,7 @@ export const en: Catalog = {
   "my.note.privacy-facts.title": "How we handle your information",
   "my.note.privacy-facts.line": "Login details are handled encrypted, and connected logins stay locked.",
   "my.row.payments": "Payment history",
-  "my.row.autonomy": "How much to leave to me",
+  "my.row.autonomy": "Automation",
   "my.row.app-lock": "App lock",
   "my.row.ai-consent": "AI data transfer consent",
   "my.row.security": "Log out or delete account",

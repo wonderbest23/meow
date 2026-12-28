@@ -27,7 +27,7 @@ export const ja: Catalog = {
   "my.note.privacy-facts.title": "お預かりした情報の扱いについて",
   "my.note.privacy-facts.line": "ログイン情報は暗号化して扱い、連携したログインはロックして保管します。",
   "my.row.payments": "お支払い履歴",
-  "my.row.autonomy": "どれくらい任せますか",
+  "my.row.autonomy": "自動処理の範囲",
   "my.row.app-lock": "アプリロック",
   "my.row.ai-consent": "AIデータの国外移転",
   "my.row.security": "ログアウト・退会",

@@ -22,10 +22,10 @@ export const AUTONOMY_DEFAULT: AutonomyLevel = "ask_irreversible";
  * 화면에 보이는 세 단계 — 이름 + 한 줄(무엇을 묻고 무엇을 알아서 하는지) + 슬라이더 칸 아래 짧은 이름(short).
  * 표의 순서가 곧 슬라이더 칸 순서다(왼쪽 0 = 다 물어보기 → 오른쪽 2 = 최대한 알아서) — autonomyAt · autonomyIndex.
  */
-export const AUTONOMY_LEVELS: ReadonlyArray<{ id: AutonomyLevel; label: string; short: string; line: string }> = [
-  { id: "ask_all", label: "다 물어보기", short: "다 물어보기", line: "사이트를 열거나 칸을 채우기 전에도 먼저 물어요." },
-  { id: "ask_irreversible", label: "되돌리기 어려운 것만 묻기", short: "어려운 것만 묻기", line: "찾아보기와 초안은 알아서 하고, 남에게 보내는 것은 물어요." },
-  { id: "max_auto", label: "최대한 알아서", short: "최대한 알아서", line: "메시지 보내기 · 예약 · 전화까지 알아서 해요." },
+export const AUTONOMY_LEVELS: ReadonlyArray<{ id: AutonomyLevel; label: string; short: string; line: string; /** 2026-12-28 전 이름 — 저장된 대화의 고른 답을 알아본다 */ was: string }> = [
+  { id: "ask_all", label: "항상 확인", short: "항상 확인", was: "다 물어보기", line: "사이트를 열거나 칸을 채우기 전에도 먼저 물어요." },
+  { id: "ask_irreversible", label: "중요한 작업만 확인", short: "중요한 작업만", was: "되돌리기 어려운 것만 묻기", line: "찾아보기와 초안은 알아서 하고, 남에게 보내는 것은 물어요." },
+  { id: "max_auto", label: "자동 처리", short: "자동 처리", was: "최대한 알아서", line: "메시지 보내기 · 예약 · 전화까지 알아서 해요." },
 ];
 /** 슬라이더 칸 번호 → 저장 값(운영 표 account_prefs.autonomy 의 세 값). 숫자가 아니면 기본 단계, 칸 밖이면 가까운 끝 칸 */
 export function autonomyAt(index: number): AutonomyLevel {
@@ -47,11 +47,11 @@ const RANK: Record<AutonomyLevel, number> = { ask_all: 0, ask_irreversible: 1, m
  * 행동을 더할 때: 되돌릴 수 없거나 돈 · 남의 것이 걸리면 null 로 둔다.
  */
 export const ACTION_KINDS: Record<ActionKind, { label: string; auto: AutonomyLevel | null }> = {
-  draft: { label: "대화 안에서 글 · 표 쓰기", auto: "ask_all" },
-  look: { label: "사이트 열어 찾아보기 · 읽기", auto: "ask_irreversible" },
-  fill: { label: "신청서 칸 채우기(보내기 전)", auto: "ask_irreversible" },
+  draft: { label: "글 · 표 작성", auto: "ask_all" },
+  look: { label: "사이트 검색 · 조회", auto: "ask_irreversible" },
+  fill: { label: "신청서 작성(제출 전)", auto: "ask_irreversible" },
   save: { label: "내 사업 정보 · 초안 저장", auto: "ask_irreversible" },
-  send: { label: "남에게 메시지 · 메일 보내기", auto: "max_auto" },
+  send: { label: "메시지 · 메일 발송", auto: "max_auto" },
   book: { label: "무료 예약", auto: "max_auto" },
   call: { label: "전화 걸기", auto: "max_auto" },
   auth: { label: "로그인 · 본인 인증", auto: null },

@@ -11,6 +11,7 @@
  *  ⑨ 앱 안에서는 값 · 사는 길이 없다
  *  ⑪ 공개 뒤 주소 몫만 돌려준 주문 — 만든 홈페이지와 홈페이지 관리는 남고, 주소와 다시 팔기만 닫힌다
  *  ⑫ 돈을 두 번 받지 않고, 동시에 눌러도 한쪽 기록이 사라지지 않고, 공개 기록이 실패해도 다시 맞춘다
+ *  ⑬ 고객센터 답 · 상담 도우미의 가격은 파는 날에 저절로 바뀐다(앱에서는 언제나 값이 없다)
  *  ⑩ 파는 상품의 결제 문자는 문자 서버가 아는 이름으로 간다(모르는 이름이면 문자가 통째로 거절된다)
  */
 import assert from "node:assert/strict";
@@ -259,6 +260,20 @@ async function main() {
     assert.equal((await orders.homepageSearchTags("www.mybrand.kr"))?.naver, "naverToken12345"); assert.equal(await orders.homepageSearchTags("www.other.kr"), null);
     assert.equal(customerSiteHost("www.mybrand.kr"), "www.mybrand.kr"); assert.equal(customerSiteHost("www.mybrand.co.kr:443"), "www.mybrand.co.kr");
     for (const ours of ["oneulstart.com", "www.oneulstart.com", "localhost:3000", "", null, "www.x"]) assert.equal(customerSiteHost(ours), null, String(ours));
+  });
+
+  await rule("⑬ 고객센터 답과 상담 도우미의 가격은 파는 날에 저절로 맞는다 — 전에는 말하지 않고, 뒤에는 '도메인 연결 하나'라고 하지 않고, 앱에서는 언제나 값이 없다", async () => {
+    const { faqAnswer, supportFaqCategories, supportKnowledgeText } = await import("../lib/support-chat/faq");
+    const items = supportFaqCategories.flatMap((category) => category.items), won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
+    const prices = [won(price.HOMEPAGE_MAKE_PRODUCT_AMOUNT), won(price.HOMEPAGE_CARE_PRODUCT_AMOUNT)], say = (inApp: boolean, onSale: boolean) => [...items.map((item) => faqAnswer(item, inApp, onSale)), supportKnowledgeText("가격", { inApp, onSale })].join("\n");
+    for (const value of prices) {
+      assert.equal(say(false, false).includes(value), false, `파는 날 전에 ${value}을 말한다`);
+      assert.equal(faqAnswer(items.find((item) => item.id === "pay-price")!, false, true).includes(value) && supportKnowledgeText("가격", { onSale: true }).includes(value), true, `파는 날 뒤에 ${value}을 말하지 않는다`);
+      for (const onSale of [false, true]) assert.equal(say(true, onSale).includes(value), false, `앱에서 ${value}을 말한다`);
+    }
+    assert.doesNotMatch(say(false, true), /도메인 연결 하나|연결하는 것 하나|파는 상품이 없|대신 사 드리지는 않아요/, "파는 날 뒤에 틀린 말");
+    // 기본값은 오늘이 파는 날을 지났는지다(부르는 곳이 날을 넘기지 않아도 맞는다)
+    assert.equal(faqAnswer(items.find((item) => item.id === "pay-price")!, false), faqAnswer(items.find((item) => item.id === "pay-price")!, false, work.homepageWorkOnSale()));
   });
 
   await rule("⑨ 앱 안에서는 값 · 사는 길을 보이지 않는다(App Store 3.1.1) · 결제 화면으로 가는 단추는 웹에서만", () => {
