@@ -14,7 +14,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 시험 전체(12~16분)와 만들기 · 올리기(3분)를 차례로 돈다. 코드 내려받기가 5초 대신 6분 걸린 날(2026-12-28) 20분에 끊겨, 병합만 되고 사이트에는 안 올라갔다 — PR 검사와 같은 한도로
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
